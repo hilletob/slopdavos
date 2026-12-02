@@ -12,6 +12,7 @@ import { bayKey, createLotRegistry } from './hijack.js';
 import { tracedMarkings } from './ground-markings-area.js';
 import { GROUND_MARKINGS } from './ground-markings-data.js';
 import { inPointRing as inside } from './ring.js';
+import { LEVEL_LOTS, buildLevelLots } from './level-lots.js';
 
 // The car parks OSM lacks (private yards and forecourts): their bays read from the paint traced in the aerial photo
 // (js/ground-markings-data.js lots, tools/markings-bays.mjs: kind 'traced', no asphalt of their own, the ground's photo)
@@ -154,7 +155,7 @@ function lineColour(lot, bayCount) {
 
 // The lines between the bays (and their back ends), draped on the lot, with the road paint's attributes (`paint`: metres
 // along, period, duty; `side`: offset from the line's centre, for the anti-aliased widening; `color`)
-function bayLines(bays) {
+function bayLines(bays, levelY = null) {
   const positions = [], paints = [], sides = [], colors = [];
   const quad = (ax, az, bx, bz, col) => {
     const L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L * LINE / 2, nz = (bx - ax) / L * LINE / 2;
@@ -180,6 +181,8 @@ function bayLines(bays) {
   g.setAttribute('paint', new THREE.Float32BufferAttribute(paints, 3));
   g.setAttribute('side', new THREE.Float32BufferAttribute(sides, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  // (on a level car park, js/level-lots.js: flat on its deck — draped, the lines along its edge would hang down its wall)
+  if (levelY !== null) { g.translate(0, levelY + LINE_LIFT, 0); return g; }
   const draped = drapeOverlay(g, { maxEdge: 3, lift: LINE_LIFT });
   g.dispose();
   return draped;
@@ -192,6 +195,15 @@ function lotSurface(lot) {
   if (ring.length > 2 && ring[0].x === ring[ring.length - 1].x && ring[0].z === ring[ring.length - 1].z) ring.pop();
   if (ring.length < 3) return null;
   const flatGeometry = mappedPolygonGeometry(ring, [], 0);
+  const level = LEVEL_LOTS[lot.id];
+  if (level) {
+    // (a level one: flat on its deck, js/level-lots.js — not draped, whose edge points would fall off the deck)
+    const flat = flatGeometry.index ? flatGeometry.toNonIndexed() : flatGeometry.clone();
+    flat.translate(0, level.y + SURFACE_LIFT, 0);
+    flat.computeVertexNormals();
+    flatGeometry.dispose();
+    return flat;
+  }
   const draped = drapeOverlay(flatGeometry, { maxEdge: 6, lift: SURFACE_LIFT });
   flatGeometry.dispose();
   return draped;
@@ -258,7 +270,10 @@ export function buildParking(scene, region = worldRegion()) {
   const lineGeometries = [];
   // (where the paint is traced from the aerial photo, js/vector-ground.js draws the real lines; the bays and their cars stay)
   const painted = bays.filter((b) => !tracedMarkings(b.x, b.z));
-  for (let i = 0; i < painted.length; i += 400) { const g = bayLines(painted.slice(i, i + 400)); if (g) lineGeometries.push(g); }
+  for (const levelY of [null, ...new Set(painted.map((b) => LEVEL_LOTS[b.lot]?.y).filter((y) => y !== undefined))]) {
+    const some = painted.filter((b) => (LEVEL_LOTS[b.lot]?.y ?? null) === levelY);
+    for (let i = 0; i < some.length; i += 400) { const g = bayLines(some.slice(i, i + 400), levelY); if (g) lineGeometries.push(g); }
+  }
   if (lineGeometries.length) {
     const material = snowyStreet(createRoadPaintMaterial(), { paint: true });
     material.polygonOffset = true; material.polygonOffsetFactor = -1; material.polygonOffsetUnits = -4;
@@ -269,6 +284,10 @@ export function buildParking(scene, region = worldRegion()) {
     lines.renderOrder = 1; // (after the asphalt, like the street markings)
     group.add(lines);
   }
+
+  // The car parks levelled on their retaining walls (js/level-lots.js): the walls and railings, solid
+  const level = buildLevelLots(lots);
+  for (const mesh of level.meshes) group.add(mesh);
 
   // The cars: about seven bays in ten (deterministic), sedans and SUVs, in the traffic's materials
   const cars = [];
@@ -294,7 +313,7 @@ export function buildParking(scene, region = worldRegion()) {
   }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
-  const colliders = [];
+  const colliders = [...level.colliders];
   const cellMeshes = [];
   const materials = sharedMaterials || (sharedMaterials = Object.fromEntries(KINDS.map((k) => [k, createLoftedCarMaterial(BODY_SPECS[k])])));
   const farGeometry = sharedFarGeometry || (sharedFarGeometry = Object.fromEntries(KINDS.map((k) => [k, buildCarProxyGeometry(BODY_SPECS[k])])));

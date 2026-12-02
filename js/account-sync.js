@@ -16,7 +16,7 @@ const PROGRESS_DELAY = 3000; // ms
 const WRITE_TRIES = 3;
 const KEEPALIVE_LIMIT = 60000; // bytes (browsers refuse more)
 // (these debug switches move the clock; such a session's world is not the player's)
-export const DEBUG_SWITCHES = /[?&](time|winter|summer|mission)\b/;
+export const DEBUG_SWITCHES = /[?&](time|winter|summer|mission|at|view)\b/;
 
 async function sessionUser() {
   const supabase = await getClient();

@@ -366,6 +366,31 @@ export function addPlatform(x, z, r, y) {
   }
 }
 
+/** Registers a level area: the polygon `ring` ([x, z, …]) whose surface lies at `y` — a car park levelled on its retaining
+ *  walls (js/level-lots.js). It counts as a landing platform for surfaceHeight() (the cars and whoever walks or drives
+ *  on it stand on its level), not as a bridge */
+export function addLevelArea(ring, y) {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < ring.length; i += 2) { minX = Math.min(minX, ring[i]); maxX = Math.max(maxX, ring[i]); minZ = Math.min(minZ, ring[i + 1]); maxZ = Math.max(maxZ, ring[i + 1]); }
+  const s = { poly: ring, y, minX, maxX, minZ, maxZ, platform: true };
+  for (let ix = Math.floor(minX / DECK_CELL); ix <= Math.floor(maxX / DECK_CELL); ix++) {
+    for (let iz = Math.floor(minZ / DECK_CELL); iz <= Math.floor(maxZ / DECK_CELL); iz++) {
+      const k = ix * 65536 + iz;
+      if (!deckCells.has(k)) deckCells.set(k, []);
+      deckCells.get(k).push(s);
+    }
+  }
+}
+const inLevelArea = (s, x, z) => {
+  if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) return false;
+  const r = s.poly;
+  let inside = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside;
+  }
+  return inside;
+};
+
 /** Height of the bridge deck under (x, z) (nearest bridge centreline within its half width), or NaN.
  *  `platforms` false: the bridges only, not the landing platforms on a roof (addPlatform) */
 export function deckHeight(x, z, platforms = true) {
@@ -374,6 +399,7 @@ export function deckHeight(x, z, platforms = true) {
   let best = Infinity, h = NaN;
   for (const s of list) {
     if (s.platform && !platforms) continue;
+    if (s.poly) { if (inLevelArea(s, x, z)) { best = 0; h = s.y; } continue; }
     const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz || 1e-9;
     const raw = ((x - s.ax) * dx + (z - s.az) * dz) / L2;
     if (s.lid && (raw < 0 || raw > 1)) continue; // (a rectangle, no round ends: its long sides fall away into the cut)

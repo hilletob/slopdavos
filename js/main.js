@@ -1090,8 +1090,55 @@ async function initApp() {
       case 'KeyN':
         if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) audioSystem.setEnabled(!audioSystem.enabled);
         break;
+      case 'KeyI': // (debug: the spot and the view to the clipboard, as a link that opens it again: ?at=…&view=…)
+        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) copyView();
+        break;
     }
   });
+
+  // I: where the player stands and where the camera looks, as one line and a link (?at=x,z,heading&view=camera,target
+  // &time=&summer|winter&weather=), to report an oddity in the town; the link puts the player there and holds the camera
+  function viewLink() {
+    const cam = cameraSystem.camera, ent = controllerManager.getActiveEntity();
+    const dir = cam.getWorldDirection(new THREE.Vector3()), look = cam.position.clone().addScaledVector(dir, 30);
+    const f = (v) => v.toFixed(1), m = gameClock.minute | 0;
+    const time = `${String((m / 60) | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const q = [
+      `at=${f(ent.position.x)},${f(ent.position.z)},${ent.heading.toFixed(2)}`,
+      `view=${[cam.position.x, cam.position.y, cam.position.z, look.x, look.y, look.z].map(f).join(',')}`,
+      `time=${time}`, gameClock.isWinter ? 'winter' : 'summer', `weather=${weatherNow.id}`
+    ].join('&');
+    const url = `${location.origin}${location.pathname}?${q}`;
+    return { url, line: `[view] ${getLocationLabel(ent.position.x, ent.position.z)} · ${controllerManager.activeMode} · ${url}` };
+  }
+  function copyView() {
+    const { url, line } = viewLink();
+    console.log(line);
+    navigator.clipboard?.writeText(line).catch(() => {});
+    history.replaceState(history.state, '', url.slice(location.origin.length));
+    let note = document.getElementById('view-copied');
+    if (!note) {
+      note = document.createElement('div');
+      note.id = 'view-copied';
+      note.style.cssText = 'position:fixed;left:50%;top:96px;transform:translateX(-50%);z-index:9999;padding:6px 12px;border-radius:8px;background:rgba(0,0,0,.75);color:#fff;font:13px system-ui;pointer-events:none';
+      document.body.append(note);
+    }
+    note.textContent = 'View copied';
+    note.style.opacity = '1';
+    clearTimeout(copyView.t);
+    copyView.t = setTimeout(() => { note.style.opacity = '0'; }, 1800);
+  }
+  // (?at=x,z,heading and ?view=px,py,pz,tx,ty,tz: once the town stands, the player there and the camera held on the view)
+  function applyViewLink() {
+    const q = new URLSearchParams(location.search), num = (s) => (s || '').split(',').map(Number);
+    const at = num(q.get('at')), view = num(q.get('view'));
+    if (at.length >= 2 && at.every(Number.isFinite)) teleportTo(at[0], at[1], at[2] ?? Math.PI);
+    if (view.length === 6 && view.every(Number.isFinite)) {
+      cameraSystem.fixedPos = new THREE.Vector3(view[0], view[1], view[2]);
+      cameraSystem.fixedLook = new THREE.Vector3(view[3], view[4], view[5]);
+      selectCamera('fixed', true);
+    }
+  }
 
   window.addEventListener('resize', () => {
     cameraSystem.onResize(window.innerWidth, window.innerHeight);
@@ -1329,6 +1376,7 @@ async function initApp() {
           heat: publicTrail ? heatTrail : null
         })).catch(() => { /* the game goes on without it */ });
         markWorldReady();
+        applyViewLink();
         // Spike test hooks (tools/probe.mjs, evidence screenshots)
         window.__slopdavos = {
           ready: true, firstFrameAt: performance.now(), init: initTimings.join(', '),
