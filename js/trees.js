@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, floor, frontFacing, mix, mx_noise_float, smoothstep, step, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, clamp, dot, float, floor, fract, frontFacing, length, mix, mx_noise_float, positionWorld, screenCoordinate, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { createTreeMaterial } from './tsl-materials.js';
 import { snowyRoof, winter } from './season.js';
 import { surfaceHeight } from './terrain.js';
@@ -1194,6 +1194,55 @@ function hashPos(x, y, z) {
 }
 
 /**
+ * A near-level tree geometry trimmed below `cut` (local height): the trunk stays whole (bark that does not sway: aTree.z
+ * is 0 on the trunk and rises out along the limbs, procedural and baked alike), every other triangle only if it lies
+ * wholly above the cut. Shares the source's attributes; only the index is new.
+ */
+function prunedGeometry(geo, cut) {
+  const y = geo.attributes.position, a = geo.attributes.aTree, src = geo.index.array;
+  const keep = [];
+  for (let k = 0; k < src.length; k += 3) {
+    const i0 = src[k], i1 = src[k + 1], i2 = src[k + 2];
+    const trunk = a.getX(i0) < 0.5 && Math.max(a.getZ(i0), a.getZ(i1), a.getZ(i2)) < 0.02;
+    if (trunk || Math.min(y.getY(i0), y.getY(i1), y.getY(i2)) >= cut) keep.push(i0, i1, i2);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const name of Object.keys(geo.attributes)) g.setAttribute(name, geo.attributes[name]);
+  g.setIndex(new THREE.BufferAttribute(new (src.constructor)(keep), 1));
+  g.boundingSphere = geo.boundingSphere;
+  g.boundingBox = geo.boundingBox;
+  g.userData = { ...geo.userData, pruned: cut };
+  return g;
+}
+
+/**
+ * The chase camera's view through the trees (GTA style): the leaves and twigs inside a cone from the camera to the
+ * followed entity (camera.userData.seeThrough, js/cameras.js: its focus and radius there), boughs and the trunk's piece
+ * in the way included, are dissolved in a screen-space dither, so a crown between the two no longer hides the player
+ * and the camera never looks out of a crown's inside; the rest of the tree and everything beyond the entity stay. A few ALU per tree fragment, no extra pass; the shadows
+ * are untouched. Returns the factor (1: kept, 0: dissolved) for the tree's alpha; its uniforms on
+ * material.userData.seeThrough.
+ */
+function seeThrough(material) {
+  const u = { focus: uniform(new THREE.Vector3()), radius: uniform(1.8), strength: uniform(0) };
+  material.userData.seeThrough = u;
+  const axis = u.focus.sub(cameraPosition);
+  const len2 = dot(axis, axis).max(1e-4);
+  const rel = positionWorld.sub(cameraPosition);
+  const t = dot(rel, axis).div(len2);
+  const off = length(rel.sub(axis.mul(clamp(t, 0, 1))));
+  // a cone from ~0.9 m round the camera to `radius` round the entity, closing just short of it (its own crown, when
+  // standing under a tree, stays over its head)
+  const reach = mix(float(0.9), u.radius, clamp(t, 0, 1));
+  const span = len2.sqrt();
+  const along = step(0, t).mul(float(1).sub(smoothstep(float(1).sub(float(1.2).div(span)), 1, t)));
+  const fade = float(1).sub(smoothstep(reach.mul(0.65), reach, off)).mul(along).mul(u.strength);
+  // interleaved gradient noise over the screen's pixels
+  const noise = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));
+  return step(fade, noise);
+}
+
+/**
  * Builds the instanced tree field for `sites` ({ x, y, z, scale, species, yaw?, sx?, sz?, tier? }) and keeps each
  * tree's level of detail up to date from the camera of every view pass (scene.onBeforeRender). Returns
  * { group, material, atlas, update(cameraPosition) }.
@@ -1245,8 +1294,8 @@ function createTreeField(scene, sites) {
     const keep = twig.max(remnant);
     rgb = mix(rgb, mix(vec3(0.16, 0.13, 0.1), vec3(0.2, 0.17, 0.13), leafTex.r), bare.mul(float(1).sub(twig)).mul(remnant));
     const alpha = mix(float(frontFacing), leafTex.a.mul(mix(float(1), keep, bare)), isLeaf);
-    material.colorNode = vec4(snowyRoof(rgb, 0.6), alpha);
-    material.maskShadowNode = alpha.greaterThan(0.5);
+    material.colorNode = vec4(snowyRoof(rgb, 0.6), alpha.mul(seeThrough(material)));
+    material.maskShadowNode = alpha.greaterThan(0.5); // (the shadows stay whole)
   }
 
   // Geometries: [species][variant][lod]
@@ -1390,12 +1439,13 @@ function createTreeField(scene, sites) {
   // A clearing (setClearing): the trees in it are left out, e.g. round the tower crane while its driver works (the
   // crowns stood between the camera and the load)
   const cleared = new Uint8Array(N);
+  const pruned = new Uint8Array(N); // (setPruning: left out of their cells for the while, trimmed as meshes of their own)
   function rebuild() {
     for (const cell of dirtyCells) {
       for (const mi of cell.meshes.values()) counts[mi] = 0;
       const l = cell.level;
       for (const i of cell.trees) {
-        if (lod[i] !== l || cleared[i]) continue;
+        if (lod[i] !== l || cleared[i] || pruned[i]) continue;
         const mi = meshOf[i * 3 + l];
         const c = counts[mi]++;
         if (c === 0) allocate(mi);
@@ -1468,6 +1518,12 @@ function createTreeField(scene, sites) {
   scene.onBeforeRender = function (renderer, scn, camera, target) {
     prevBeforeRender.call(this, renderer, scn, camera, target);
     if (camera.isOrthographicCamera === true || camera.isArrayCamera === true) return;
+    // (the chase camera's see-through, js/cameras.js: only for the view camera that asks for it)
+    const see = camera.userData.seeThrough, u = material.userData.seeThrough;
+    if (u) {
+      u.strength.value = see?.active ? 1 : 0;
+      if (see?.active) { u.focus.value.copy(see.focus); u.radius.value = see.radius; }
+    }
     update(viewPos.setFromMatrixPosition(camera.matrixWorld));
   };
 
@@ -1545,8 +1601,53 @@ function createTreeField(scene, sites) {
     rebuild();
   }
 
+  /**
+   * Prunes trees as a rope park's are trimmed: each tree for which `cutAt(x, z, reach)` (reach: how far its crown spreads
+   * from the trunk, m) answers a height keeps its trunk and whatever of its crown is above that height (world y); the
+   * branches and leaves below go. Such a tree leaves its cell and stands, at the near level, as its own mesh until
+   * setPruning(null); one wholly under its cut goes for the while. Returns how many trees were pruned.
+   */
+  let prunedMeshes = [];
+  function setPruning(cutAt) {
+    // (not disposed: a pruned geometry shares the near level's attributes, which dispose() would take off the GPU; its
+    // own small index buffer is left to the garbage collector)
+    for (const mesh of prunedMeshes) mesh.removeFromParent();
+    prunedMeshes = [];
+    for (let i = 0; i < N; i++) {
+      if (!pruned[i]) continue;
+      pruned[i] = 0;
+      if (lod[i] !== 255) dirtyCells.add(cellOf[i * 3 + lod[i]]);
+    }
+    if (cutAt) {
+      for (let i = 0; i < N; i++) {
+        const type = meshes[meshOf[i * 3]].type, bb = type.geo.boundingBox, o = i * 16;
+        const sx = Math.hypot(mats[o], mats[o + 1], mats[o + 2]), sy = Math.hypot(mats[o + 4], mats[o + 5], mats[o + 6]);
+        const reach = Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) * sx;
+        const cut = cleared[i] ? null : cutAt(px[i], pz[i], reach);
+        if (cut == null) continue;
+        pruned[i] = 1;
+        if (lod[i] !== 255) dirtyCells.add(cellOf[i * 3 + lod[i]]);
+        if (cut > mats[o + 13] + bb.max.y * sy - 1) continue; // (a shrub or a young tree wholly under the cut: cleared away, no stump left)
+        const geo = prunedGeometry(type.geo, (cut - mats[o + 13]) / sy);
+        geo.setAttribute('aTreeData', new THREE.InstancedBufferAttribute(data.slice(i * 4, i * 4 + 4), 4));
+        const mesh = new THREE.InstancedMesh(geo, material, 1);
+        if (template) mesh.instanceMatrix = new template.instanceMatrix.constructor(mats.slice(o, o + 16), 16);
+        else mesh.instanceMatrix.array.set(mats.subarray(o, o + 16));
+        mesh.name = `${type.name}_pruned`;
+        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
+        group.add(mesh);
+        mesh.updateMatrixWorld(true);
+        prunedMeshes.push(mesh);
+      }
+    }
+    rebuild();
+    return pruned.reduce((n, v) => n + v, 0);
+  }
+
   // (meshes: those made so far)
-  const field = { group, material, atlas, update, meshes: instanced.filter(Boolean), setFarShadows, setClearing, stats };
+  const field = { group, material, atlas, update, meshes: instanced.filter(Boolean), setFarShadows, setClearing, setPruning, stats };
   group.userData.field = field; // (found by name: scene.getObjectByName('Trees'))
   return field;
 }

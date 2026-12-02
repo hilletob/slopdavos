@@ -41,6 +41,51 @@ const cameraSpec = (type) => VEHICLE_SPECS[type]?.camera ?? CAMERA_DEFAULTS;
 const UP_WORLD = new THREE.Vector3(0, 1, 0);
 const UP_NORTH = new THREE.Vector3(0, 0, -1); // world z = 1185500 − N: north is −z
 
+// The chase camera's spring arm (GTA style): a building between the followed entity and the camera pulls the camera in
+// front of it. Traced against the player's own building colliders (js/controllers.js nearColliders: boxes and oriented
+// boxes with minY / maxY) rather than the scene's meshes, whose vertex arrays are gone once uploaded (js/gpu-memory.js).
+// The camera keeps CAMERA_CLEARANCE off a wall (its near plane's corners reach ~0.45 m), snaps in at once and eases back
+// out at ARM_RELEASE per second. Colliders lower than ARM_MIN_HEIGHT (parapets, low walls) and the parked vehicles are
+// left out; the trees aren't colliders here: their crowns turn see-through between the camera and the entity instead
+// (js/trees.js, camera.userData.seeThrough)
+const CAMERA_CLEARANCE = 0.5;
+const ARM_RELEASE = 2.6;
+const ARM_MIN_HEIGHT = 2.4;
+// Where along the segment a→b (0..1) it enters collider c grown by `grow` (null: it doesn't); a start within the
+// grown box counts as entering only if it is within the collider itself less than `grow` away from its faces
+function armEntry(c, ax, ay, az, bx, by, bz, grow) {
+  let minX = c.minX, maxX = c.maxX, minZ = c.minZ, maxZ = c.maxZ;
+  if (c.obb) {
+    const o = c.obb;
+    const x0 = ax - o.cx, z0 = az - o.cz, x1 = bx - o.cx, z1 = bz - o.cz;
+    ax = x0 * o.cs - z0 * o.sn; az = x0 * o.sn + z0 * o.cs;
+    bx = x1 * o.cs - z1 * o.sn; bz = x1 * o.sn + z1 * o.cs;
+    minX = -o.hx; maxX = o.hx; minZ = -o.hz; maxZ = o.hz;
+  }
+  let minY = c.minY ?? -Infinity, maxY = c.maxY;
+  // (the entity itself inside the box — a building one walks into, a hall — : that box says nothing about the camera)
+  if (ax > minX && ax < maxX && az > minZ && az < maxZ && ay > minY && ay < maxY) return null;
+  // (standing closer than `grow` to a wall: grow it only up to the entity, so the arm may still run along the wall)
+  const gap = Math.max(minX - ax, ax - maxX, minZ - az, az - maxZ, minY - ay, ay - maxY);
+  const g = Math.max(0, Math.min(grow, gap * 0.9));
+  minX -= g; maxX += g; minZ -= g; maxZ += g; minY -= g; maxY += g;
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  let enter = 0, exit = 1;
+  for (let k = 0; k < 3; k++) {
+    const a = k === 0 ? ax : k === 1 ? ay : az, d = k === 0 ? dx : k === 1 ? dy : dz;
+    const lo = k === 0 ? minX : k === 1 ? minY : minZ, hi = k === 0 ? maxX : k === 1 ? maxY : maxZ;
+    if (Math.abs(d) < 1e-9) {
+      if (a <= lo || a >= hi) return null;
+      continue;
+    }
+    const t0 = (lo - a) / d, t1 = (hi - a) / d;
+    enter = Math.max(enter, Math.min(t0, t1));
+    exit = Math.min(exit, Math.max(t0, t1));
+    if (enter >= exit) return null;
+  }
+  return enter;
+}
+
 const VIEWS = Object.fromEntries(Object.entries(VIEWPOINTS).map(([id, [pos, look]]) => [id, { pos: viewpoint(pos), look: viewpoint(look) }]));
 
 class CameraSystem {
@@ -74,6 +119,12 @@ class CameraSystem {
     this.smoothedSpeed = 0;
     this._desiredPos = new THREE.Vector3();
     this._desiredLook = new THREE.Vector3();
+    // The spring arm (see armEntry): its current length (Infinity: free) and the point it hangs from
+    this.armLength = Infinity;
+    this._pivot = new THREE.Vector3();
+    // What the trees fade out between (js/trees.js): the camera's position and this focus, the followed entity
+    this.seeThrough = { focus: new THREE.Vector3(), radius: 1.8, active: false };
+    (this.camera.userData ??= {}).seeThrough = this.seeThrough;
 
     this.bindPointerControls();
   }
@@ -183,6 +234,7 @@ class CameraSystem {
     this._clearPointers();
     this.isDragging = false;
     this.resetOrbit();
+    this.armLength = Infinity;
     this.smoothedSpeed = 0;
     this.followEntity = null;
     this.followOffset.set(0, 0, 0);
@@ -190,6 +242,50 @@ class CameraSystem {
     this.followBaseY = 0;
     // (the bird's-eye view is a way of playing, kept across a teleport; every other camera arrives as the chase)
     this.setCameraPreset(this.activePresetId === 'topdown' ? 'topdown' : 'chase', true);
+  }
+
+  // Pulls the camera in front of the buildings between it and the followed entity (see armEntry)
+  applySpringArm(entity, dt) {
+    const pivot = this._pivot.set(entity.position.x, entity.position.y + (entity.cameraTargetOffset?.y ?? 1.2), entity.position.z);
+    const cur = this.currentPos;
+    const dx = cur.x - pivot.x, dy = cur.y - pivot.y, dz = cur.z - pivot.z;
+    const length = Math.hypot(dx, dy, dz);
+    this.seeThrough.focus.copy(pivot);
+    this.seeThrough.radius = entity.type === 'person' || entity.type === 'cyclist' ? 1.6 : 2.6;
+    if (!(length > 0.3) || typeof this.controllerManager.nearColliders !== 'function') { this.armLength = Infinity; return; }
+    let free = length;
+    const mx = (pivot.x + cur.x) * 0.5, mz = (pivot.z + cur.z) * 0.5;
+    const solids = this._armSolids ??= [];
+    solids.length = 0;
+    for (const c of this.controllerManager.nearColliders(mx, mz, Math.hypot(dx, dz) * 0.5 + CAMERA_CLEARANCE + 0.5)) {
+      if (c.vehicle || c.parked || c.tree || c.post || !(c.maxY - (c.minY ?? -Infinity) >= ARM_MIN_HEIGHT)) continue;
+      solids.push(c);
+      const t = armEntry(c, pivot.x, pivot.y, pivot.z, cur.x, cur.y, cur.z, CAMERA_CLEARANCE);
+      if (t !== null && t * length < free) free = t * length;
+    }
+    // in at once, out eased (a frame inside a wall shows its inside; a camera springing back and forth is worse)
+    const ease = 1 - Math.exp(-dt * ARM_RELEASE);
+    const target = Math.min(free, length);
+    if (free < length && target < this.armLength) this.armLength = target;
+    else if (this.armLength < length) {
+      this.armLength += (target - this.armLength) * ease;
+      if (target >= length && this.armLength > length - 0.05) this.armLength = Infinity; // (back out: free again)
+    } else this.armLength = Infinity;
+    if (!(this.armLength < length)) return;
+    const k = Math.max(0, this.armLength) / length;
+    cur.set(pivot.x + dx * k, pivot.y + dy * k, pivot.z + dz * k);
+    // the shorter the arm, the more it rises, to look over the head or the roof instead of into the back of them (as
+    // far as an overhang or a balcony above lets it)
+    const lift = (1 - k) * (entity.type === 'person' || entity.type === 'cyclist' ? 0.12 : 1.0);
+    let room = 1;
+    for (const c of solids) {
+      const t = armEntry(c, cur.x, cur.y, cur.z, cur.x, cur.y + lift, cur.z, CAMERA_CLEARANCE);
+      if (t !== null && t < room) room = t;
+    }
+    cur.y += lift * room;
+    // and turns toward the entity, which would otherwise slip out of the frame's edge or bottom at that distance
+    this.currentLookAt.lerp(pivot, (1 - k) * 0.35);
+    cur.y = Math.max(cameraGround(cur.x, cur.z, entity.position.y) + 0.55, cur.y);
   }
 
   getActivePreset() {
@@ -404,6 +500,11 @@ class CameraSystem {
       this.currentPos.lerp(desiredPos, k);
       this.currentLookAt.lerp(desiredLook, k);
     }
+
+    const follow = this.activePresetId === 'chase' || this.activePresetId === 'action';
+    if (follow) this.applySpringArm(entity, dt);
+    else this.armLength = Infinity;
+    this.seeThrough.active = follow;
 
     this.camera.position.copy(this.currentPos);
     // (straight down, lookAt needs an up that isn't the view direction: north)

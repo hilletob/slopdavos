@@ -181,6 +181,33 @@ function buildCourse(run, rp, material) {
   run.group.add(mesh);
 }
 
+/**
+ * The park's trees trimmed as a rope park's are (js/trees.js setPruning): the decks stand on the real tree sites, and the
+ * spruces' and larches' lower branches filled the decks, the crossings and the camera behind the walker with needles.
+ * Every tree whose crown reaches within CLEAR_SIDE of the course keeps its trunk and its crown from CLEAR_UP over the
+ * course's walkway there; the rest of the forest is untouched. For the run only.
+ */
+const CLEAR_UP = 4.6, CLEAR_SIDE = 3.5, CLEAR_MAX = 13;
+function pruneCourseTrees(run, rp) {
+  const field = run.scene?.getObjectByName('Trees')?.userData.field;
+  if (!field?.setPruning) return;
+  // the walkway: deck to deck, and down the zipline to the mattress
+  const pts = ROPE_STATIONS.map((s, i) => [s.x, rp.decks[i], s.z]);
+  pts.push([ROPE.landing.x, rp.landY, ROPE.landing.z]);
+  rp.pruned = field.setPruning((x, z, reach) => {
+    let best = Infinity, y = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, ay, az] = pts[i], [bx, by, bz] = pts[i + 1];
+      const dx = bx - ax, dz = bz - az;
+      const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+      const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+      if (d < best) { best = d; y = ay + (by - ay) * t; }
+    }
+    return best < Math.min(reach + CLEAR_SIDE, CLEAR_MAX) ? y + CLEAR_UP : null;
+  });
+  run.cleanups.push(() => field.setPruning(null));
+}
+
 function ropeGuide(run, rp) {
   // the guide under the first bridge and two who came to watch (a small crowd of the city's figures)
   const spots = [
@@ -215,6 +242,7 @@ const ropePark = {
       rp.crossings.push(mesh);
     });
     ropeGuide(run, rp);
+    pruneCourseTrees(run, rp);
     // the lanyards and the helmet
     const line = new THREE.BoxGeometry(0.02, 0.02, 1).translate(0, 0, 0.5);
     const lanyardMat = new THREE.MeshStandardMaterial({ color: 0xe8862a, roughness: 0.7 });

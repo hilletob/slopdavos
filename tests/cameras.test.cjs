@@ -253,3 +253,25 @@ test('teleport releases every camera pointer and ignores old gestures before acc
   close(h.camera.orbitYawOffset, -0.065);
   assert.equal(h.camera.isDragging, true);
 });
+
+test('the chase camera is pulled in front of a building behind the player and eases back out once it is gone', () => {
+  const h = cameraHarness();
+  const wall = { minX: -10, maxX: 10, minZ: 94, maxZ: 95, minY: -1, maxY: 10 };
+  const low = { minX: -10, maxX: 10, minZ: 96, maxZ: 96.5, minY: -1, maxY: 0.8 }; // (a parapet: left out)
+  let colliders = [wall, low];
+  h.camera.controllerManager.nearColliders = () => colliders;
+  for (let i = 0; i < 120; i++) h.camera.update(1 / 60, i / 60);
+  const cam = h.camera.camera.position;
+  assert.ok(cam.z >= 95 + 0.45, `camera before the wall (z ${cam.z})`);
+  assert.ok(cam.z < 99, 'still behind the player');
+  colliders = [];
+  h.camera.update(1 / 60, 3);
+  assert.ok(cam.z < 95.6, 'eases out, no jump');
+  for (let i = 0; i < 240; i++) h.camera.update(1 / 60, 3 + i / 60);
+  assert.ok(cam.z < 94, `back at its full distance (z ${cam.z})`);
+  assert.equal(h.camera.armLength, Infinity);
+  // the player standing with his back at the wall: the arm runs along it, not into the player's head
+  colliders = [{ minX: 0.6, maxX: 10, minZ: 80, maxZ: 120, minY: -1, maxY: 10 }];
+  for (let i = 0; i < 60; i++) h.camera.update(1 / 60, 8 + i / 60);
+  assert.ok(cam.z < 94, `free along a side wall (z ${cam.z})`);
+});
