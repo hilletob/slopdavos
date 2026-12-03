@@ -29,7 +29,7 @@ export const VILLA_VECCHIA = {
   // swissBUILDINGS3D's batches (their centres): left out of the streamed tiles
   exclude: [{ x: 516.9, z: -1104.9, r: 3 }, { x: 516.8, z: -1112.1, r: 3 }, { x: 508.5, z: -1100.0, r: 3 }],
   base: 1.5, // how far down the walls reach (the lowest ground, on the east: 2.8)
-  plinth: 4.2, // the stone plinth's top (the east front's ground: 2.8 at its middle, 4.0 at its south end)
+  plinth: 4.32, // the stone plinth's top (the east front's ground: 2.7 at its middle, 4.1 at its south end)
   // The floors: the raised ground floor and three over it (the attic in the gables)
   ground: 4.8, storey: 3.3, floors: 4,
   // A window in its storey (m up from the floor), its half width, a shutter's width

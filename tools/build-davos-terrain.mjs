@@ -104,17 +104,28 @@ for (let j = 0; j < rows; j++) {
 }
 // (TERRAIN_STAGES=dir: the grid after each step as a terrain file, for tools/check-road-smoothness.mjs to tell which
 // step made a bump)
-const writeGrid = (file, src) => {
+// `fine` (the fine level at the houses' feet, below): appended after the heights as js/terrain-grid.js parseTerrain
+// reads it — 'FIN1', the cells' subdivision R (uint16), their count (uint32), the cells' indices (uint32, ascending),
+// then per cell its (R + 1)² vertices' residuals over the 8 m surface (int16, centimetres, rows of z)
+const writeGrid = (file, src, fine = null) => {
   const heights = new Int16Array(cols * rows);
   for (let k = 0; k < heights.length; k++) heights[k] = Math.round((src[k] - FRAME.H0) / scale);
   const header = Buffer.alloc(24);
   header.write('ZTR1', 0, 'ascii');
   header.writeUInt16LE(cols, 4); header.writeUInt16LE(rows, 6);
   header.writeFloatLE(cell, 8); header.writeFloatLE(minX, 12); header.writeFloatLE(minZ, 16); header.writeFloatLE(scale, 20);
-  fs.writeFileSync(file, Buffer.concat([header, Buffer.from(heights.buffer)]));
+  const parts = [header, Buffer.from(heights.buffer)];
+  if (fine) {
+    const head = Buffer.alloc(10);
+    head.write('FIN1', 0, 'ascii'); head.writeUInt16LE(fine.R, 4); head.writeUInt32LE(fine.cells.length, 6);
+    parts.push(head, Buffer.from(Uint32Array.from(fine.cells).buffer), Buffer.from(fine.residuals.buffer));
+  }
+  fs.writeFileSync(file, Buffer.concat(parts));
 };
 const stage = (name) => { if (process.env.TERRAIN_STAGES) writeGrid(path.join(process.env.TERRAIN_STAGES, `${name}.bin`), H); };
 stage('0-model');
+// (the model at the nodes, for the fine level at the houses' feet: what the 8 m sampling leaves out of it)
+const MODEL = Float32Array.from(H);
 
 // --- Fill the open cuts to the underground ----------------------------------------------------------------------------------
 // Candidates: nodes within a few metres of a way in a tunnel or below ground, outside the rivers and the lake (the
@@ -400,6 +411,10 @@ stage('3-railway');
 // levelled against the ground it actually got rather than against the model, so where a node is held the profile gives
 // way with it and is cut into the slope instead, which the ground can follow. Never more than MAX_GIVE m off the
 // surveyed road (medianly the streets end up where they lie: half of them within 0.3 m, none more than 3 m off).
+// (for the fine level at the houses' feet, below: the nodes the streets laid, and the last round's beds along the
+// carriageways, per 8 m cell of a segment's middle: [ax, az, bx, bz, bed at a, bed at b, half width, way id])
+let TOWN = null;
+const BED_SEGS = new Map();
 {
   const STEP = 2, SIGMA = 6, BANK = 1.5, EASE = 4, MAX_MOVE = 8, MAX_CONFLICT = 2.5, CONFLICT = 1.5, MAX_BUILDING = 2.5, MAX_BUILDING_CUT = 3;
   const ROUNDS = 16, MAX_GIVE = 3, MAX_ROAD_FILL = 4;
@@ -496,6 +511,13 @@ stage('3-railway');
         const det = w0 * w2 - w1 * w1;
         return det > 1e-6 ? (h0 * w2 - h1 * w1) / det : h0 / w0;
       });
+      if (round === ROUNDS - 1) {
+        for (let k = 1; k < S.length; k++) {
+          const c = Math.floor(((S[k - 1].z + S[k].z) / 2 - minZ) / cell) * cols + Math.floor(((S[k - 1].x + S[k].x) / 2 - minX) / cell);
+          if (!BED_SEGS.has(c)) BED_SEGS.set(c, []);
+          BED_SEGS.get(c).push([S[k - 1].x, S[k - 1].z, S[k].x, S[k].z, prof[k - 1], prof[k], half, e.id]);
+        }
+      }
       // Nodes of the triangles under the carriageway (the strip's points every metre, triangulated as terrain-grid.js)
       const core = new Set();
       const mark = (x, z) => {
@@ -566,6 +588,7 @@ stage('3-railway');
   }
   // (TERRAIN_STAGES: why a node near a street is not where the streets want it, for tools/check-road-smoothness.mjs)
   if (process.env.TERRAIN_STAGES) fs.writeFileSync(path.join(process.env.TERRAIN_STAGES, 'held.bin'), held);
+  TOWN = Uint8Array.from(blend, (b) => (b > 0 ? 1 : 0));
   log(`street beds: ${ways} ways in ${ROUNDS} rounds, ${set} grid nodes set (mean cut ${(cut / set).toFixed(2)} m, fill ${(fillUp / set).toFixed(2)} m, ${big} held at their limit)`);
 }
 stage('4-streets');
@@ -650,6 +673,225 @@ stage('4-streets');
   }
 }
 
-writeGrid(OUT, H);
+const FINE = fineLevel();
+writeGrid(OUT, H, FINE);
 log(`wrote ${OUT}: ${cols}x${rows} @ ${cell} m, ${(fs.statSync(OUT).size / 1048576).toFixed(2)} MB, ` +
   `heights ${lo.toFixed(1)}..${hi.toFixed(1)} m a.s.l., ${missing} missing`);
+
+// --- The fine level at the houses' feet ----------------------------------------------------------------------------------
+// The 8 m grid cannot hold a house front: its nodes stand under the houses at the model's height there (the bare earth
+// interpolated under them), and the triangles from them to the street's nodes ramp the sidewalk up the walls; where a
+// row of houses stands in the step between two streets on different levels (the Obere Strasse 8 m over the Promenade,
+// 25 m off), the nodes between belong to both streets' beds and take a blend of the two, a slope through the houses that
+// runs out under the lower street's arcades. So in the cells where that shows, the surface is drawn R × R finer
+// (js/terrain-grid.js: the fine vertices' residuals over the 8 m surface, zero on the cells' corners and wherever a fine
+// cell meets a plain one, so that the two meet without cracks). The fine vertices' heights:
+//  - under a carriageway: the 8 m surface (the street keeps the bed the rounds above laid);
+//  - outside the houses: the model's ground, i.e. the 8 m surface plus what its sampling left out there (by a wall, the
+//    slope it drew from a node under the house), and within SIDE m of a kerb (fading over FADE m beyond) the kerb's
+//    height plus the model's fall from the kerb, at most FALL per metre: the sidewalk and the forecourt lie level with
+//    their street up to the house;
+//  - in a house (OSM outlines, an arcade's floor with them): the height of the nearest vertex outside the houses (ties:
+//    the lower), so that the house hides the step between its streets.
+// Only in town cells near houses where some vertex outside the houses moves by PAYS m or more (and a cell round them,
+// where the fine level eases out); not by bridges, tunnels and underpasses (their decks, bridgeheads and cut mouths are
+// js/terrain.js's), not in the water or by the rails; the vertices on the lines where the terrain's chunks meet stay on
+// the 8 m surface (a chunk's coarse levels keep only those). TERRAIN_FINE_R / _PAYS / _SIDE / _FALL: the parameters.
+// Measured (R 2 against R 4, the sides and falls): tools' front metric — house fronts within 10 m of a carriageway, the
+// ground 0.3 m before the wall against the kerb — climbing more than 1 m: 1385 m of fronts → 404 m, falling more than
+// 1 m: 1251 → 686 m; 38k cells, 0.8 MB.
+function fineLevel() {
+  const R = +(process.env.TERRAIN_FINE_R || 2), V = R + 1, step = cell / R;
+  const PAYS = +(process.env.TERRAIN_FINE_PAYS || 0.2), SIDE = +(process.env.TERRAIN_FINE_SIDE || 12), FADE = 4, FALL = +(process.env.TERRAIN_FINE_FALL || 0.04), FILL_REACH = 14, QUANTUM = 0.03, CHUNK_LINE = 64;
+  const n = cols * rows;
+  const Q = new Float64Array(n);
+  for (let k = 0; k < n; k++) Q[k] = FRAME.H0 + Math.round((H[k] - FRAME.H0) / scale) * scale;
+  const surf = (A, x, z) => {
+    const u = (x - minX) / cell, v = (z - minZ) / cell;
+    let i = Math.floor(u), j = Math.floor(v);
+    if (i >= cols - 1) i = cols - 2;
+    if (j >= rows - 1) j = rows - 2;
+    const fu = u - i, fv = v - j, k = j * cols + i;
+    return fu >= fv ? A[k] + fu * (A[k + 1] - A[k]) + fv * (A[k + cols + 1] - A[k + 1]) : A[k] + fv * (A[k + cols] - A[k]) + fu * (A[k + cols + 1] - A[k + cols]);
+  };
+  const model = (x, z) => { const { E, N } = worldToLv95(x, z); return heightAt(E, N); };
+  const isOn = (v) => !!v && v !== 'no';
+  // The houses
+  const NO_WALLS = /^(roof|carport|canopy|construction|ruins|no)$/;
+  const rings = [], HC = 32, hash = new Map();
+  for (const e of osm.elements) {
+    const t = e.tags || {};
+    if (e.type === 'node' || !t.building || NO_WALLS.test(t.building) || (parseFloat(t.layer) || 0) < 0 || t.location === 'underground') continue;
+    for (const { ring, holes } of polygons(e)) {
+      const b = ringBox(ring);
+      if (b.x1 < minX || b.x0 > maxX || b.z1 < minZ || b.z0 > maxZ) continue;
+      const r = { ring, holes: holes || [], b };
+      rings.push(r);
+      for (let i = Math.floor(b.x0 / HC); i <= Math.floor(b.x1 / HC); i++) for (let j = Math.floor(b.z0 / HC); j <= Math.floor(b.z1 / HC); j++) {
+        const k = i * 65536 + j;
+        if (!hash.has(k)) hash.set(k, []);
+        hash.get(k).push(r);
+      }
+    }
+  }
+  const inHouse = (x, z) => (hash.get(Math.floor(x / HC) * 65536 + Math.floor(z / HC)) || [])
+    .some((r) => x >= r.b.x0 && x <= r.b.x1 && z >= r.b.z0 && z <= r.b.z1 && pip(r.ring, x, z) && !r.holes.some((h) => pip(h, x, z)));
+  // The cells left alone: by the bridges, tunnels, covered and underground ways and the underpasses (12 m round them),
+  // by the rails' held nodes, in the water
+  const kept = new Uint8Array(n);
+  const keepAlong = (pts, r) => {
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k], L = Math.hypot(b.x - a.x, b.z - a.z);
+      for (let f = 0; f <= L + 1e-6; f += 2) {
+        const x = a.x + ((b.x - a.x) * f) / Math.max(L, 1e-9), z = a.z + ((b.z - a.z) * f) / Math.max(L, 1e-9);
+        for (let j = Math.floor((z - r - minZ) / cell); j <= Math.floor((z + r - minZ) / cell); j++) for (let i = Math.floor((x - r - minX) / cell); i <= Math.floor((x + r - minX) / cell); i++) {
+          if (i >= 0 && j >= 0 && i < cols - 1 && j < rows - 1) kept[j * cols + i] = 1;
+        }
+      }
+    }
+  };
+  for (const e of osm.elements) {
+    const t = e.tags || {};
+    if (e.type !== 'way' || !e.geometry || !(t.highway || t.railway)) continue;
+    // (an arcade's covered footway, a building's passage: the ground they lie on is the fine level's)
+    const carried = isOn(t.bridge) || (isOn(t.tunnel) && t.tunnel !== 'building_passage');
+    const below = (t.location === 'underground' || (parseFloat(t.layer) || 0) < 0) && (t.railway || STREET_KINDS.test(t.highway || ''));
+    if (carried || below) keepAlong(e.geometry.map((p) => lonLatToWorld(p.lon, p.lat)), 12);
+  }
+  for (const u of findUnderpasses(osm)) keepAlong([u.a, u.b], 40);
+  for (let q = 0; q < n; q++) {
+    if (!railHeld[q]) continue;
+    for (const c of [q, q - 1, q - cols, q - cols - 1]) if (c >= 0) kept[c] = 1;
+  }
+  // The candidate cells: within a cell of a house, a corner laid by the streets
+  const candidate = new Uint8Array(n);
+  for (const { b } of rings) {
+    for (let j = Math.max(0, Math.floor((b.z0 - minZ) / cell) - 1); j <= Math.min(rows - 2, Math.floor((b.z1 - minZ) / cell) + 1); j++) {
+      for (let i = Math.max(0, Math.floor((b.x0 - minX) / cell) - 1); i <= Math.min(cols - 2, Math.floor((b.x1 - minX) / cell) + 1); i++) {
+        const k = j * cols + i;
+        if (kept[k] || !(TOWN[k] || TOWN[k + 1] || TOWN[k + cols] || TOWN[k + cols + 1])) continue;
+        candidate[k] = 1;
+      }
+    }
+  }
+  for (let k = 0; k < n; k++) {
+    if (!candidate[k]) continue;
+    const i = k % cols, j = (k - i) / cols, x = minX + i * cell, z = minZ + j * cell;
+    if (inWater(x, z) || inWater(x + cell, z) || inWater(x, z + cell) || inWater(x + cell, z + cell) || inWater(x + cell / 2, z + cell / 2)) candidate[k] = 0;
+  }
+  // The fine vertices of the candidate cells (global fine coordinates I, J; key J * W + I)
+  const W = (cols - 1) * R + 1;
+  const verts = new Map(); // key -> { x, z, inside, target }
+  const nearestBed = (x, z) => {
+    const ci = Math.floor((x - minX) / cell), cj = Math.floor((z - minZ) / cell);
+    let best = null;
+    const under = [];
+    for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
+      for (const sg of BED_SEGS.get((cj + dj) * cols + ci + di) || []) {
+        const [ax, az, bx, bz, ha, hb, half, id] = sg, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+        const f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+        const fx = ax + f * dx, fz = az + f * dz, d = Math.hypot(fx - x, fz - z), bed = ha + (hb - ha) * f;
+        if (d <= half + 1) under.push([bed, id]);
+        if (!best || d - half < best.d - best.half) best = { d, half, bed, fx, fz, id };
+      }
+    }
+    if (best) {
+      let lo = Infinity, hi = -Infinity;
+      for (const [bed] of under) { lo = Math.min(lo, bed); hi = Math.max(hi, bed); }
+      best.conflict = hi - lo > 0.3;
+    }
+    return best;
+  };
+  let candidates = 0;
+  for (let k = 0; k < n; k++) {
+    if (!candidate[k]) continue;
+    candidates++;
+    const i = k % cols, j = (k - i) / cols;
+    for (let b = 0; b <= R; b++) for (let a = 0; a <= R; a++) {
+      const I = i * R + a, J = j * R + b, key = J * W + I;
+      if (verts.has(key)) continue;
+      const x = minX + I * step, z = minZ + J * step, coarse = surf(Q, x, z);
+      const v = { x, z, coarse, inside: inHouse(x, z), target: coarse };
+      if (!v.inside) {
+        // (the model's ground here rather than the slope the 8 m surface draws from a node under a house: what the 8 m
+        // sampling left out, over the streets' changes to it)
+        const detail = model(x, z) - surf(MODEL, x, z);
+        if (Number.isFinite(detail)) v.target = coarse + detail;
+        const s = nearestBed(x, z);
+        if (s && s.d <= s.half + 0.3) v.target = coarse; // (the carriageway keeps its bed as the 8 m grid laid it)
+        else if (s && s.d <= s.half + SIDE) {
+          // (from the kerb: the carriageway's surface there, and the model's fall from the kerb to the vertex)
+          const kx = s.fx + ((x - s.fx) * s.half) / s.d, kz = s.fz + ((z - s.fz) * s.half) / s.d;
+          const run = s.d - s.half, fall = Math.max(-FALL * run, Math.min(FALL * run, model(x, z) - model(kx, kz)));
+          const tA = surf(Q, kx, kz) + fall, w = Math.max(0, Math.min(1, (s.half + SIDE - s.d) / FADE));
+          if (Number.isFinite(tA)) v.target += (tA - v.target) * w;
+        }
+      }
+      verts.set(key, v);
+    }
+  }
+  // The houses' vertices: the nearest vertex outside (ties: the lower), within FILL_REACH m
+  const reach = Math.ceil(FILL_REACH / step);
+  for (const [key, v] of verts) {
+    if (!v.inside) continue;
+    const I = key % W, J = (key - I) / W;
+    let best = Infinity, h = v.coarse;
+    for (let r = 1; r <= reach && r <= best + 1; r++) {
+      for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+        if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+        const o = verts.get((J + dj) * W + I + di);
+        if (!o || o.inside) continue;
+        const d = Math.hypot(di, dj);
+        if (d < best - 1e-6) { best = d; h = o.target; } else if (d < best + 1e-6) h = Math.min(h, o.target);
+      }
+    }
+    v.fill = h;
+  }
+  for (const v of verts.values()) if (v.inside) v.target = v.fill;
+  // The cells where it pays, and a cell round them
+  const pays = new Uint8Array(n), region = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    if (!candidate[k]) continue;
+    const i = k % cols, j = (k - i) / cols;
+    for (let b = 0; b <= R && !pays[k]; b++) for (let a = 0; a <= R; a++) {
+      const v = verts.get((j * R + b) * W + i * R + a);
+      if (!v.inside && Math.abs(v.target - v.coarse) >= PAYS) { pays[k] = 1; break; }
+    }
+  }
+  for (let k = 0; k < n; k++) {
+    if (!pays[k]) continue;
+    const i = k % cols, j = (k - i) / cols;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const c = k + dj * cols + di;
+      if (i + di >= 0 && j + dj >= 0 && i + di < cols - 1 && j + dj < rows - 1 && candidate[c]) region[c] = 1;
+    }
+  }
+  // Residuals: zero on the region's border, on the coarse nodes and on the chunks' lines, quantized
+  const residualAt = (I, J) => {
+    if (I % R === 0 && J % R === 0) return 0;
+    if (I % (CHUNK_LINE * R) === 0 || J % (CHUNK_LINE * R) === 0) return 0;
+    // (every cell holding the vertex must be in the region)
+    const i0 = Math.floor((I - 1) / R), i1 = Math.floor(I / R), j0 = Math.floor((J - 1) / R), j1 = Math.floor(J / R);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!region[j * cols + i]) return 0;
+    const v = verts.get(J * W + I);
+    const r = v.target - v.coarse;
+    return Math.abs(r) < QUANTUM || !Number.isFinite(r) ? 0 : Math.max(-327, Math.min(327, r));
+  };
+  const cells = [], res = [];
+  let most = 0;
+  for (let k = 0; k < n; k++) {
+    if (!region[k]) continue;
+    const i = k % cols, j = (k - i) / cols, block = new Int16Array(V * V);
+    let any = false;
+    for (let b = 0; b <= R; b++) for (let a = 0; a <= R; a++) {
+      const r = residualAt(i * R + a, j * R + b);
+      block[b * V + a] = Math.round(r * 100);
+      if (block[b * V + a]) { any = true; most = Math.max(most, Math.abs(r)); }
+    }
+    if (any) { cells.push(k); res.push(block); }
+  }
+  const residuals = new Int16Array(cells.length * V * V);
+  res.forEach((b, c) => residuals.set(b, c * V * V));
+  log(`fine level: ${cells.length} cells at ${step} m (of ${candidates} candidates near houses, ${pays.reduce((s, p) => s + p, 0)} paying), largest residual ${most.toFixed(1)} m, ${((10 + cells.length * (4 + V * V * 2)) / 1024).toFixed(0)} KB`);
+  return { R, cells, residuals };
+}

@@ -5,6 +5,12 @@
 // node (i + 1, j + 1). The rendered terrain mesh uses the same triangulation, so groundHeight() is exactly the height
 // of the drawn ground.
 
+// The fine level (grid.fine, optional: the file's 'FIN1' section, tools/build-davos-terrain.mjs fineLevel): some cells
+// are split R × R finer, in the same diagonal direction, the fine vertices carrying a residual over the 8 m surface
+// (zero at the cell's corners). The coarse diagonal runs along fine diagonals, so the surface stays planar per fine
+// triangle. Residuals belong to vertices: a vertex shared by two cells has the same residual in both, and a cell drawn
+// coarse has none on its edges, so fine and coarse cells meet without cracks. { R, mask (a bit per cell), slot (cell ->
+// offset into res), res (Float32Array, (R + 1)² per cell, rows of z) }.
 export function parseTerrain(buffer) {
   const view = new DataView(buffer);
   const magic = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
@@ -15,8 +21,84 @@ export function parseTerrain(buffer) {
   const raw = new Int16Array(buffer, 24, cols * rows);
   const heights = new Float32Array(cols * rows);
   for (let i = 0; i < heights.length; i++) heights[i] = raw[i] * scale;
-  return { cols, rows, cell, minX, minZ, maxX: minX + (cols - 1) * cell, maxZ: minZ + (rows - 1) * cell, heights };
+  const grid = { cols, rows, cell, minX, minZ, maxX: minX + (cols - 1) * cell, maxZ: minZ + (rows - 1) * cell, heights, fine: null };
+  let at = 24 + cols * rows * 2;
+  if (buffer.byteLength >= at + 10 && String.fromCharCode(view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2), view.getUint8(at + 3)) === 'FIN1') {
+    const R = view.getUint16(at + 4, true), count = view.getUint32(at + 6, true), V = (R + 1) * (R + 1);
+    at += 10;
+    const fine = { R, mask: new Uint8Array((cols * rows + 7) >> 3), slot: new Map(), res: new Float32Array(count * V) };
+    for (let c = 0; c < count; c++) {
+      const k = view.getUint32(at + c * 4, true);
+      fine.mask[k >> 3] |= 1 << (k & 7);
+      fine.slot.set(k, c * V);
+    }
+    at += count * 4;
+    for (let v = 0; v < count * V; v++) fine.res[v] = view.getInt16(at + v * 2, true) / 100;
+    grid.fine = fine;
+  }
+  return grid;
 }
+
+/** Whether a fine cell of `grid` overlaps the box (world x0..x1, z0..z1) */
+export function fineIn(grid, x0, x1, z0, z1) {
+  const f = grid.fine;
+  if (!f) return false;
+  const { cols, rows, cell, minX, minZ } = grid;
+  const i0 = Math.max(0, Math.floor((x0 - minX) / cell)), i1 = Math.min(cols - 2, Math.floor((x1 - minX) / cell));
+  const j0 = Math.max(0, Math.floor((z0 - minZ) / cell)), j1 = Math.min(rows - 2, Math.floor((z1 - minZ) / cell));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * cols + i; if (f.mask[k >> 3] & (1 << (k & 7))) return true; }
+  return false;
+}
+
+/** The offset of cell k's residuals in grid.fine.res, or -1 (a plain cell) */
+export function fineSlot(grid, k) {
+  const f = grid.fine;
+  if (!f || !(f.mask[k >> 3] & (1 << (k & 7)))) return -1;
+  return f.slot.get(k);
+}
+
+/**
+ * Drops the fine level's residuals of the vertices in the box (world x0..x1, z0..z1): where a module reshapes the 8 m
+ * nodes at load (a level car park, a lowered forecourt), the surface there is theirs. Every cell holding such a vertex
+ * loses it, so neighbours stay crack-free; a cell left with none is drawn plain again.
+ */
+export function clearFine(grid, x0, x1, z0, z1) {
+  const f = grid.fine;
+  if (!f) return 0;
+  const { cols, cell, minX, minZ } = grid, R = f.R, V = R + 1;
+  let cleared = 0;
+  for (let j = Math.max(0, Math.floor((z0 - minZ) / cell)); j <= Math.min(grid.rows - 2, Math.floor((z1 - minZ) / cell)); j++) {
+    for (let i = Math.max(0, Math.floor((x0 - minX) / cell)); i <= Math.min(cols - 2, Math.floor((x1 - minX) / cell)); i++) {
+      const k = j * cols + i, o = fineSlot(grid, k);
+      if (o < 0) continue;
+      let any = false;
+      for (let b = 0; b <= R; b++) for (let a = 0; a <= R; a++) {
+        const x = minX + (i + a / R) * cell, z = minZ + (j + b / R) * cell;
+        if (x >= x0 && x <= x1 && z >= z0 && z <= z1) { if (f.res[o + b * V + a]) cleared++; f.res[o + b * V + a] = 0; }
+        if (f.res[o + b * V + a]) any = true;
+      }
+      if (!any) { f.mask[k >> 3] &= ~(1 << (k & 7)); f.slot.delete(k); }
+    }
+  }
+  return cleared;
+}
+
+/** The fine level's residual at (fu, fv) in cell k (offset o), and its slopes per cell along u and v (into `out`) */
+function fineResidual(f, o, fu, fv, out) {
+  const R = f.R, V = R + 1, res = f.res;
+  let a = Math.floor(fu * R), b = Math.floor(fv * R);
+  if (a >= R) a = R - 1;
+  if (b >= R) b = R - 1;
+  const su = fu * R - a, sv = fv * R - b, p = o + b * V + a;
+  const r00 = res[p], r10 = res[p + 1], r01 = res[p + V], r11 = res[p + V + 1];
+  if (su >= sv) {
+    if (out) { out.su = (r10 - r00) * R; out.sv = (r11 - r10) * R; }
+    return r00 + su * (r10 - r00) + sv * (r11 - r10);
+  }
+  if (out) { out.su = (r11 - r01) * R; out.sv = (r01 - r00) * R; }
+  return r00 + sv * (r01 - r00) + su * (r11 - r01);
+}
+const _slope = { su: 0, sv: 0 };
 
 // Height of the triangulated surface of `grid` (a parsed terrain, or any { cols, rows, cell, minX, minZ, heights })
 export function gridHeight(grid, x, z) {
@@ -29,7 +111,10 @@ export function gridHeight(grid, x, z) {
   if (j >= rows - 1) j = rows - 2;
   const fu = u - i, fv = v - j, k = j * cols + i;
   const h00 = heights[k], h10 = heights[k + 1], h01 = heights[k + cols], h11 = heights[k + cols + 1];
-  return fu >= fv ? h00 + fu * (h10 - h00) + fv * (h11 - h10) : h00 + fv * (h01 - h00) + fu * (h11 - h01);
+  const h = fu >= fv ? h00 + fu * (h10 - h00) + fv * (h11 - h10) : h00 + fv * (h01 - h00) + fu * (h11 - h01);
+  const f = grid.fine;
+  if (f && f.mask[k >> 3] & (1 << (k & 7))) return h + fineResidual(f, f.slot.get(k), fu, fv, null);
+  return h;
 }
 
 // Unit normal of the surface triangle under (x, z), written into `out` ({ x, y, z })
@@ -43,10 +128,15 @@ export function gridNormal(grid, x, z, out = { x: 0, y: 1, z: 0 }) {
   if (j >= rows - 1) j = rows - 2;
   const k = j * cols + i;
   const h00 = heights[k], h10 = heights[k + 1], h01 = heights[k + cols], h11 = heights[k + cols + 1];
-  // Slopes dh/dx, dh/dz of the plane through the three corners of the triangle
+  // Slopes dh/dx, dh/dz of the plane through the three corners of the triangle (and of the fine level's, where it is)
   const upper = u - i >= v - j;
-  const sx = (upper ? h10 - h00 : h11 - h01) / cell;
-  const sz = (upper ? h11 - h10 : h01 - h00) / cell;
+  let sx = (upper ? h10 - h00 : h11 - h01) / cell;
+  let sz = (upper ? h11 - h10 : h01 - h00) / cell;
+  const f = grid.fine;
+  if (f && f.mask[k >> 3] & (1 << (k & 7))) {
+    fineResidual(f, f.slot.get(k), u - i, v - j, _slope);
+    sx += _slope.su / cell; sz += _slope.sv / cell;
+  }
   const n = Math.hypot(sx, 1, sz);
   out.x = -sx / n; out.y = 1 / n; out.z = -sz / n;
   return out;
@@ -122,11 +212,12 @@ export function fillCuts(grid, corridors, { skip = () => false, depth = 0.8, rin
 // can follow the terrain closely once each vertex is lifted onto it. `positions` is a flat [x, y, z, ...] triangle
 // list; returns { positions, weights, sources }: the new triangle list (y interpolated), and for every new vertex the
 // barycentric weights (3 per vertex) on the vertices of its source triangle (`sources`: source triangle index per new
-// vertex), so that any other attribute can be carried over.
-export function subdivideTriangles(positions, maxEdge) {
+// vertex), so that any other attribute can be carried over. `finer` ({ edge, test(x0, x1, z0, z1) }, optional): the
+// triangles over which test() holds (the fine level of the terrain under them) are split further, to `edge`.
+export function subdivideTriangles(positions, maxEdge, finer = null) {
   // (flat typed buffers, no array per vertex: drapeOverlay splits millions of triangles at the start, and the arrays
   // were most of the start's garbage; the same triangles in the same order as bisecting them one by one)
-  const max2 = maxEdge * maxEdge;
+  const max2 = maxEdge * maxEdge, fine2 = finer ? finer.edge * finer.edge : Infinity;
   let cap = Math.max(64, positions.length * 2), n = 0;
   let outPos = new Float32Array(cap), outW = new Float32Array(cap), outSrc = new Uint32Array(cap / 3);
   const grow = () => {
@@ -154,7 +245,7 @@ export function subdivideTriangles(positions, maxEdge) {
       for (let i = 0; i < 18; i++) tmp[i] = stack[top + i];
       const ab = (tmp[0] - tmp[6]) ** 2 + (tmp[2] - tmp[8]) ** 2, bc = (tmp[6] - tmp[12]) ** 2 + (tmp[8] - tmp[14]) ** 2, ca = (tmp[12] - tmp[0]) ** 2 + (tmp[14] - tmp[2]) ** 2;
       const longest = Math.max(ab, bc, ca);
-      if (longest > max2) {
+      if (longest > max2 || (longest > fine2 && finer.test(Math.min(tmp[0], tmp[6], tmp[12]), Math.max(tmp[0], tmp[6], tmp[12]), Math.min(tmp[2], tmp[8], tmp[14]), Math.max(tmp[2], tmp[8], tmp[14])))) {
         // Bisect the longest edge, keeping the winding
         const mid = (P, Q) => { for (let i = 0; i < 6; i++) tmp[18 + i] = (tmp[P + i] + tmp[Q + i]) / 2; };
         if (longest === ab) { mid(0, 6); push(0, 18, 12); push(18, 6, 12); }

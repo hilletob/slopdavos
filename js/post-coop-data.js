@@ -11,6 +11,7 @@
 // closed block and its glazed offices) and the Coop's west side on the Bahnhofstrasse (light grey ceramic panels, the
 // glazed corner tower under its glass canopy, the round windows of the restaurant).
 import { outwardRing, ringArea2, wallFrame } from './spital-data.js';
+import { clearFine } from './terrain-grid.js';
 
 export const POST_COOP = {
   // swissBUILDINGS3D's buildings (their centres): left out of the streamed tiles
@@ -144,6 +145,8 @@ export function lowerForecourt(T, { inside = 6.5, outside = 10, margin = [3, 10]
       if (T.heights[k] > y) { T.heights[k] = y; n++; }
     }
   }
+  // (the fine level at the houses' feet, js/terrain-grid.js, gives way to the forecourt there)
+  clearFine(T, mx - 48, mx + 48, mz - 48, mz + 48);
   return n;
 }
 

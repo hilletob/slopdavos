@@ -432,7 +432,7 @@ for (const h of HOUSES) h.parts = SURVEY[h.osm];
 export const SHOPFRONTS = [
   // Gourmet Käch: along the Promenade and round the north corner
   { house: 'w116881198', a: [325.59, -662.43], b: [310.35, -649.08], h: 3.7, canopy: 1.3, signs: [{ key: 'kaech', w: 3.6, near: [322.4, -659.6] }] },
-  { house: 'w116881198', a: [336.3, -650.19], b: [325.59, -662.43], h: 3.7, canopy: 1.3, from: 0.55 },
+  { house: 'w116881198', a: [336.3, -650.19], b: [325.59, -662.43], h: 3.55, canopy: 1.3, from: 0.55 },
   // La Piazza, towards the Promenade
   { house: 'w116881221', a: [341, -654.14], b: [352.73, -664.05], h: 3.3, canopy: 0, signs: [{ key: 'piazza', w: 2.8, near: [346.9, -659.1] }] },
   // Kopp's Coiffure and its neighbours on the Promenade side

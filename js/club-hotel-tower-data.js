@@ -32,7 +32,7 @@ export const CLUB_HOTEL_TOWER = {
     [-901.1, 545.4], [-901.5, 546.4], [-897.8, 547.7], [-898.2, 548.8], [-893.1, 550.7], [-893.0, 549.4], [-890.3, 550.4],
     [-890.9, 551.5], [-887.0, 552.8], [-887.5, 553.9], [-883.6, 555.3], [-884.0, 556.4], [-880.3, 557.7]],
   top: 22.09,
-  base: -4.0, // how far down the walls reach (under the garage's lane)
+  base: -4.4, // how far down the walls reach (under the garage's lane)
   // The floors: eight storeys of `storey` from `floor` (the Promenade's level) up to `line`, the top floor's top; the
   // wall from there to the roof the parapet behind the fascia
   floor: -2.6,

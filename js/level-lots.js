@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { abs, float, floor, fract, hash, mix, positionWorld, smoothstep, uv, vec3 } from 'three/tsl';
 import { PARKING_DATA } from './parking-data.js';
-import { TERRAIN, addLevelArea, groundHeight } from './terrain.js';
+import { TERRAIN, addLevelArea, clearFineGround, groundHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
 
 /**
@@ -76,6 +76,8 @@ for (const lot of lots) {
       if (T.heights[k] > target) { T.heights[k] = target; lowered++; }
     }
   }
+  // (the fine level at the houses' feet, js/terrain-grid.js, gives way to the lot and its walls)
+  clearFineGround(minX - 8, maxX + 8, minZ - 8, maxZ + 8);
 }
 export const levelLotStats = () => ({ lots: lots.length, lowered });
 

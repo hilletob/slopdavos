@@ -27,7 +27,7 @@ export const CASA_BELLINA = {
   exclude: [{ x: 454.6, z: -1160.9, r: 3 }, { x: 471.2, z: -1153.5, r: 3 }, { x: 473.5, z: -1163.0, r: 3 }],
   osm: 'w118240387',
   storey: 3.2,
-  base: 3.5, // how far down the walls reach (under the lowest ground, 4.7 on the north-east)
+  base: 3.0, // how far down the walls reach (under the lowest ground, 4.2 on the north-east)
   // The volumes, each a flat roof at `top` over its outline (world x, z). `foot`: the ground floor's foot (the floors'
   // grid counts up from it; `line` the top floor's top, the wall over it a parapet); `cellar`: a floor under the ground
   // floor comes out of the slope where the ground falls (its windows on the north side)

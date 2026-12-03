@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { parseTerrain, gridHeight, gridNormal, subdivideTriangles, fillCuts, gridLevels, pickLevel, cutTriangles } from './terrain-grid.js';
+import { parseTerrain, gridHeight, gridNormal, subdivideTriangles, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine } from './terrain-grid.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
 import { tunnelProfile, openRuns, runRects, isDrivableTunnel } from './tunnel-profile.js';
@@ -525,7 +525,7 @@ const waterLevel = () => WATER_LEVEL || (WATER_LEVEL = (() => {
     for (let d = Math.max(0, j - R); d <= Math.min(rows - 1, j + R); d++) m = Math.min(m, tmp[d * cols + i]);
     out[j * cols + i] = m;
   }
-  return { ...TERRAIN, heights: out };
+  return { ...TERRAIN, heights: out, fine: null };
 })());
 export const waterSurfaceHeight = (x, z) => gridHeight(waterLevel(), x, z);
 export const releaseWaterLevel = () => { WATER_LEVEL = null; };
@@ -809,16 +809,18 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
   const ys = scratch('ys', Float32Array, nc * nr);
   for (let v = 0; v < ys.length; v++) ys[v] = positions[v * 3 + 1];
   let { index, levels } = gridLevels(nc - 1, nr - 1, ys, LOD_STEPS, { view: !!steps });
-  const g = new THREE.BufferGeometry();
-  const box = new THREE.Box3().setFromArray(positions), sphere = box.getBoundingSphere(new THREE.Sphere());
   let pos = positions, nor = normals;
+  // The fine level's cells (terrain-grid.js grid.fine: the house fronts in town) drawn finer at full detail
+  if (!steps && TERRAIN.fine) ({ positions: pos, normals: nor, index, levels } = refineChunk(i0, j0, nc, nr, positions, normals, index, levels));
+  const g = new THREE.BufferGeometry();
+  const box = new THREE.Box3().setFromArray(pos), sphere = box.getBoundingSphere(new THREE.Sphere());
   if (!steps) {
     // A tunnel's mouth in this chunk: the surface is cut open there, in full detail at every distance (only the coarse
     // geometry, beyond TERRAIN_FULL, stays closed)
     const x0 = minX + i0 * cell, z0 = minZ + j0 * cell, x1 = x0 + (nc - 1) * cell, z1 = z0 + (nr - 1) * cell;
     const cuts = tunnelCuts().filter((r) => Math.max(r.ax, r.bx) + r.half >= x0 && Math.min(r.ax, r.bx) - r.half <= x1 && Math.max(r.az, r.bz) + r.half >= z0 && Math.min(r.az, r.bz) - r.half <= z1);
     if (cuts.length) {
-      const cut = cutTriangles(positions, normals, index, levels[0].start, levels[0].count, cuts);
+      const cut = cutTriangles(pos, nor, index, levels[0].start, levels[0].count, cuts);
       pos = cut.positions; nor = cut.normals; index = cut.index;
       levels = [{ ...levels[0], start: 0, count: index.length }];
     }
@@ -861,6 +863,82 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
   // the indexed chunk is a third of the size in JavaScript)
   return g;
 }
+/**
+ * A full chunk's geometry with its fine cells (terrain-grid.js grid.fine) split R × R: the full level's two triangles of
+ * such a cell give way to the fine ones (their inner and edge vertices appended, the corners the chunk's nodes, the
+ * carving interpolated from the corners as on a plain cell), and the coarse levels count the residuals they leave out
+ * in their error, so that the chunk is drawn in full wherever the fine level shows.
+ */
+function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
+  const { cols, cell, minX, minZ, fine } = TERRAIN, R = fine.R, V = R + 1, step = cell / R;
+  const cells = new Map(); // (c, r in the chunk) -> residuals' offset
+  let most = 0;
+  for (let r = 0; r < nr - 1; r++) for (let c = 0; c < nc - 1; c++) {
+    const o = fineSlot(TERRAIN, (j0 + r) * cols + i0 + c);
+    if (o < 0) continue;
+    cells.set(r * nc + c, o);
+    for (let v = 0; v < V * V; v++) most = Math.max(most, Math.abs(fine.res[o + v]));
+  }
+  if (!cells.size) return { positions, normals, index, levels };
+  // The full level's triangles of plain cells (each lies in one cell: its lowest corner's)
+  const l0 = levels[0], kept = [];
+  for (let t = l0.start; t < l0.start + l0.count; t += 3) {
+    const a = index[t], b = index[t + 1], c = index[t + 2];
+    const cc = Math.min(a % nc, b % nc, c % nc), rr = Math.min(Math.floor(a / nc), Math.floor(b / nc), Math.floor(c / nc));
+    if (!cells.has(rr * nc + cc)) kept.push(a, b, c);
+  }
+  const extra = [], ids = new Map(), tris = [];
+  const n0 = nc * nr;
+  const vertex = (c, r, a, b, o) => {
+    if (a % R === 0 && b % R === 0) return (r + b / R) * nc + c + a / R;
+    const key = (r * R + b) * (nc * R + 1) + c * R + a;
+    let id = ids.get(key);
+    if (id !== undefined) return id;
+    id = n0 + extra.length / 6;
+    ids.set(key, id);
+    // (the drawn corners, carving included, interpolated as the cell's triangles; plus the residual)
+    const p = (cr) => positions[cr * 3 + 1], k = r * nc + c;
+    const h00 = p(k), h10 = p(k + 1), h01 = p(k + nc), h11 = p(k + nc + 1), fu = a / R, fv = b / R;
+    const h = fu >= fv ? h00 + fu * (h10 - h00) + fv * (h11 - h10) : h00 + fv * (h01 - h00) + fu * (h11 - h01);
+    const x = minX + (i0 + c + fu) * cell, z = minZ + (j0 + r + fv) * cell;
+    const hl = gridHeight(TERRAIN, x - step, z), hr = gridHeight(TERRAIN, x + step, z), hu = gridHeight(TERRAIN, x, z - step), hd = gridHeight(TERRAIN, x, z + step);
+    const nx = (hl - hr) / (2 * step), nz = (hu - hd) / (2 * step), len = Math.hypot(nx, 1, nz);
+    extra.push(x, h + fine.res[o + b * V + a], z, Math.round((nx / len) * 127), Math.round((1 / len) * 127), Math.round((nz / len) * 127));
+    return id;
+  };
+  for (const [cr, o] of cells) {
+    const c = cr % nc, r = (cr - c) / nc;
+    for (let b = 0; b < R; b++) for (let a = 0; a < R; a++) {
+      const v00 = vertex(c, r, a, b, o), v10 = vertex(c, r, a + 1, b, o), v01 = vertex(c, r, a, b + 1, o), v11 = vertex(c, r, a + 1, b + 1, o);
+      tris.push(v00, v11, v10, v00, v01, v11);
+    }
+  }
+  const count = n0 + extra.length / 6;
+  const pos = new Float32Array(count * 3), nor = new Int8Array(count * 3);
+  pos.set(positions.subarray(0, n0 * 3)); nor.set(normals.subarray(0, n0 * 3));
+  for (let e = 0, v = n0 * 3; e < extra.length; e += 6, v += 3) {
+    pos[v] = extra[e]; pos[v + 1] = extra[e + 1]; pos[v + 2] = extra[e + 2];
+    nor[v] = extra[e + 3]; nor[v + 1] = extra[e + 4]; nor[v + 2] = extra[e + 5];
+  }
+  // The new index: the full level (plain cells' triangles, then the fine ones), then the coarse levels as they were
+  const rest = levels.slice(1).reduce((s, l) => s + l.count, 0);
+  const out = new (count > 65535 ? Uint32Array : Uint16Array)(kept.length + tris.length + rest);
+  out.set(kept); out.set(tris, kept.length);
+  let at = kept.length + tris.length;
+  const next = [{ ...l0, start: 0, count: at }];
+  for (const l of levels.slice(1)) {
+    out.set(index.subarray(l.start, l.start + l.count), at);
+    next.push({ ...l, start: at, error: Math.max(l.error, most) });
+    at += l.count;
+  }
+  return { positions: pos, normals: nor, index: out, levels: next };
+}
+const fineTest = (x0, x1, z0, z1) => fineIn(TERRAIN, x0, x1, z0, z1);
+/** How many cells the fine level holds (for the tests and the probes) */
+export const fineTerrainCells = () => TERRAIN.fine?.slot.size || 0;
+/** Drops the fine level in a box (a module that reshapes the 8 m nodes there at load, before the meshes: js/level-lots.js) */
+export const clearFineGround = (x0, x1, z0, z1) => clearFine(TERRAIN, x0, x1, z0, z1);
+
 export function buildTerrainMeshes(material, { chunk = CHUNK, carve = null, depths = null } = {}) {
   const { cols, rows, cell, minX, minZ } = TERRAIN;
   baseCut = new Uint16Array(cols * rows);
@@ -976,7 +1054,9 @@ export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEd
   if (QUALITY.drapeScale > 1 && maxEdge < 8) maxEdge = Math.min(8, maxEdge * QUALITY.drapeScale);
   const heightAt = deck ? (x, z) => surfaceHeight(x, z) : surface === 'water' ? waterSurfaceHeight : surface === 'trod' ? trodWide : groundHeight;
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
-  const { positions, weights, sources } = subdivideTriangles(g.attributes.position.array, maxEdge);
+  // (over the fine level, chords no longer than its cells: a layer laid over a house front's step keeps to it)
+  const finer = TERRAIN.fine && surface !== 'water' ? { edge: TERRAIN.cell / TERRAIN.fine.R, test: fineTest } : null;
+  const { positions, weights, sources } = subdivideTriangles(g.attributes.position.array, maxEdge, finer);
   const normals = new Float32Array(positions.length);
   const n = { x: 0, y: 1, z: 0 };
   for (let v = 0; v < positions.length; v += 3) {

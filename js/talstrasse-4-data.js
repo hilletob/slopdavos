@@ -200,7 +200,7 @@ export const HOUSES = [
     // 229729365576954 (from the north) its yellow north gable. The west side is guessed.
     id: 'w117012343', name: 'the house with the carved balconies',
     exclude: [{ x: 544.9, z: -704.9, r: 3 }, { x: 549.2, z: -708.2, r: 3 }],
-    floor: -11.5, storey: 2.9, base: -12.8, colour: [0.58, 0.5, 0.32], plinth: 0.4,
+    floor: -11.5, storey: 2.9, base: -13.0, colour: [0.58, 0.5, 0.32], plinth: 0.4,
     parts: [
       { ring: [[538.0, -698.1], [552.1, -698.6], [551.9, -705.3], [551.7, -711.4], [540.4, -711.1], [540.6, -706.3], [537.7, -706.2]], roofs: [0, 1] },
       // the gable front towards the street: the plaster under its timber apex
@@ -275,7 +275,7 @@ export const HOUSES = [
     // the retaining wall. The north and west sides are guessed.
     id: 'w117012213', name: 'the house with the ribbon windows',
     exclude: [{ x: 579.5, z: -808.7, r: 3 }, { x: 577.3, z: -808.6, r: 3 }],
-    floor: -6.7, storey: 3.0, base: -7.5, colour: [0.63, 0.63, 0.61], win: WIN_STYLE.ribbon, plinth: 0.4,
+    floor: -6.7, storey: 3.0, base: -8.1, colour: [0.63, 0.63, 0.61], win: WIN_STYLE.ribbon, plinth: 0.4,
     parts: [{ ring: [[566.8, -808.4], [586.2, -797.9], [592.1, -808.9], [583.6, -813.5], [583.3, -812.8], [582.9, -813.0], [580.4, -814.3], [580.7, -815.0], [572.7, -819.3]], top: 6.2 }],
     cornice: { out: 0.9, thick: 0.35, colour: [0.52, 0.52, 0.5] }
   },
@@ -288,7 +288,7 @@ export const HOUSES = [
     // the dormers are left out; the west side is guessed.
     id: 'w117012245', name: 'the ochre house with the timber gables',
     exclude: [{ x: 584.7, z: -849.1, r: 3 }],
-    floor: -6.1, storey: 3.0, base: -7.0, colour: C.timber, timber: true, plinth: 0.5,
+    floor: -6.1, storey: 3.0, base: -7.7, colour: C.timber, timber: true, plinth: 0.5,
     parts: [{ ring: OCHRE_GABLE, roofs: [0], bands: [[9.3, C.ochre]] }],
     roofs: [pitchedRoof(OCHRE_GABLE, [4.5, -16.1], { eaves: 9.0, ridge: 13.7, over: 1.2, hipped: false })]
   },
@@ -300,7 +300,7 @@ export const HOUSES = [
     // side right of the middle. The west side is guessed.
     id: 'w117012169', name: 'the beige house with the balconies',
     exclude: [{ x: 589.3, z: -877.7, r: 3 }],
-    floor: -5.0, storey: 2.9, base: -5.9, colour: [0.56, 0.5, 0.38], plinth: 0.4,
+    floor: -5.0, storey: 2.9, base: -7.4, colour: [0.56, 0.5, 0.38], plinth: 0.4,
     parts: [{ ring: [[578.9, -869.0], [581.9, -868.2], [582.3, -869.7], [590.3, -867.6], [591.3, -871.5], [595.9, -870.3], [597.0, -874.4], [595.0, -874.9], [596.7, -881.2], [598.6, -880.7], [599.7, -884.7], [587.9, -887.8], [586.0, -880.7], [583.4, -881.4], [580.9, -871.7], [579.8, -872.0]], top: 10.63 }],
     cornice: { out: 0.9, thick: 0.4, colour: [0.2, 0.08, 0.05] },
     balconies: [
@@ -337,7 +337,7 @@ export const HOUSES = [
     // photographs stands outside the survey: drawn as the canopy. The west side is guessed.
     id: 'w126895356', name: 'the house with the shop on the fields',
     exclude: [{ x: 599.4, z: -946.2, r: 3 }],
-    floor: -4.9, storey: 3.0, base: -5.8, colour: C.cream, plinth: 0.3,
+    floor: -4.9, storey: 3.0, base: -7.4, colour: C.cream, plinth: 0.3,
     parts: [{ ring: [[590.5, -942.4], [595.3, -942.0], [595.3, -942.7], [602.6, -942.1], [602.4, -940.0], [606.7, -939.6], [606.8, -940.7], [607.4, -940.7], [608.3, -950.5], [603.9, -950.9], [604.0, -952.1], [596.1, -952.8], [596.0, -951.8], [591.3, -952.2]], top: 7.94 }],
     cornice: { out: 0.5, thick: 0.35, colour: C.dark },
     shops: [

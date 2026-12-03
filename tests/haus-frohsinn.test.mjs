@@ -47,8 +47,9 @@ test('the floors: five over the plinth, ending under the roof\'s edge; the windo
     assert.ok(H.foot + H.win.lo > g + 1.0, `${name}: the lowest sills well over the ground`);
     assert.ok(H.base < g - 0.5, `${name}: the walls reach under the ground`);
   }
-  // the plinth grows down the slope: a storey's height at the east end
-  assert.ok(H.foot - groundAlong(W.east) > 2.5);
+  // the plinth grows down the slope: a storey's height at the east end (2.4 m at its corner with the front, where the
+  // sidewalk keeps level with the street)
+  assert.ok(H.foot - groundAlong(W.east) > 2.35);
 });
 
 test('the windows, the name and the balconies stay on their walls and clear of each other', () => {

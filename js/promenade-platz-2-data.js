@@ -103,7 +103,7 @@ export const PARTS = [
       [-149.2, -605.4], [-151.0, -608.5]] },
   // the white house (1747/1015 batch 1; its north-east corner's jog of 0.3 m left out) under its hipped roof
   // (its garages' storey on the south side closed: `closedUnder`)
-  { id: 'white', house: 'white', osm: 'w116881261', base: -13.5, top: 2.21, hip: 1.9, closedUnder: { edge: 3, y: -9.9 },
+  { id: 'white', house: 'white', osm: 'w116881261', base: -13.8, top: 2.21, hip: 1.9, closedUnder: { edge: 3, y: -9.9 },
     ring: [[-114.3, -594.2], [-119.3, -603.9], [-131.6, -597.6], [-126.4, -587.5]] },
   // the grey panelled block (1747/1015 batch 4)
   { id: 'panel', house: 'panel', osm: 'w116881242', base: -15.0, top: -0.06,
@@ -113,13 +113,13 @@ export const PARTS = [
   { id: 'trauffer', house: 'trauffer', osm: 'w123382365', base: -10.5, top: 6.14, cut: 'east' },
   { id: 'traufferWest', house: 'traufferWest', osm: 'w123382393', base: -10.5, top: 6.14, cut: 'west' },
   // the ARGO Laden's house (1746/1012 batch 1)
-  { id: 'argo', house: 'argo', osm: 'w123382392', base: -7.5, top: 3.7,
+  { id: 'argo', house: 'argo', osm: 'w123382392', base: -7.8, top: 3.7,
     ring: [[-420.5, -315.7], [-428.0, -322.6], [-437.1, -312.6], [-443.6, -305.5], [-442.4, -302.4], [-432.9, -300.6], [-428.8, -305.0], [-429.6, -305.7]] },
   // 1745/1011 batch 12: 47 Grad's house, the low strip north of it, Mountain's Akt, the Meng shop's glass house and its
   // low east end
-  { id: 'grad', house: 'grad', osm: 'w1529620021', base: -6.5, top: 12.42,
+  { id: 'grad', house: 'grad', osm: 'w1529620021', base: -7.4, top: 12.42,
     ring: [[-542.0, -224.8], [-546.3, -213.3], [-535.2, -209.1], [-530.9, -220.7]] },
-  { id: 'annex', house: 'annex', osm: 'w1529620020', base: -6.5, top: 3.45,
+  { id: 'annex', house: 'annex', osm: 'w1529620020', base: -7.6, top: 3.45,
     ring: [[-545.4, -215.6], [-545.9, -215.7], [-547.7, -211.1], [-536.1, -206.7], [-535.2, -209.1], [-546.3, -213.3]] },
   { id: 'akt', house: 'akt', osm: 'w219449796', base: -8.3, top: 3.73,
     ring: [[-528.6, -229.3], [-528.8, -229.0], [-537.5, -232.7], [-537.8, -232.8], [-543.1, -223.2], [-542.6, -223.0], [-542.0, -224.8],

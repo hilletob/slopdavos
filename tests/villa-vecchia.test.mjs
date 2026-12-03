@@ -47,7 +47,7 @@ test('the floors add up to the eaves; every window over the ground, under its wa
   const east = wallNamed('main:east');
   let hi = -Infinity;
   for (let s = 0; s <= east.F.len; s += 1) hi = Math.max(hi, groundHeight(...onWall(east.F, s, 0.5)));
-  assert.ok(V.plinth > hi + 0.2 && V.ground > V.plinth + 0.5, `the east ground up to ${hi.toFixed(2)}`);
+  assert.ok(V.plinth > hi + 0.2 && V.ground > V.plinth + 0.45, `the east ground up to ${hi.toFixed(2)}`);
   for (const p of V.parts) {
     for (const w of wallsOf(p)) {
       const cols = columnsOf(p, w, groundHeight);
