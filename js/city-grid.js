@@ -19,7 +19,7 @@ import {
   createTrailMaterial,
   createRoadPaintMaterial
 } from './tsl-materials.js';
-import { LANDMARK_EXCLUSIONS, BERGHAIN_TREE_SITES } from './landmarks.js';
+import { LANDMARK_EXCLUSIONS, BERGHAIN_TREE_SITES, SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { mappedPoints, mappedBounds, mappedPolygonGeometry, mappedStrip, mappedRoadSegments, mappedGeometryGroups } from './mapped-geometry.js';
 import { CROSSWALKS } from './crosswalks-data.js';
 import { streetCorners, cornersIn, convexPlanes, inCornerCut } from './street-corners.js';
@@ -40,7 +40,7 @@ import { isBenched } from './path-bench.js';
 import { PATH_BENCHES } from './terrain.js';
 import { BANK, stillWater, naturalBank, inWaterBody, bedCut, apronTriangles, bankStones } from './terrain.js';
 import { buildTerrainMeshes, carveRoads, drapeOverlay, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
-import { inFlatRing as inRing } from './ring.js';
+import { inFlatRing as inRing, inPairRing } from './ring.js';
 
 // Live construction data consumed by the building and street-detail builders after buildCityGrid().
 let parkTreeSites;
@@ -1135,9 +1135,15 @@ async function buildMappedCityGrid(scene) {
     if (evergreen === 0) return r < (groundHeight(x, z) + FRAME.H0 > 1600 ? 0.1 : 0.5) ? broad : (r2 < arveShare(x, z) ? TREE.arve : TREE.larch);
     return conifer(x, z, r2, 0.3);
   };
+  // (a house rebuilt on its survey can stand where OSM's outline left a tree outside: none grows out of its walls)
+  const surveyedRings = [...SURVEYED_FOOTPRINTS.values()].flat().filter(r => r.length > 2).map(r => {
+    const xs = r.map(p => p[0]), zs = r.map(p => p[1]);
+    return { r, minX: Math.min(...xs) - 1, maxX: Math.max(...xs) + 1, minZ: Math.min(...zs) - 1, maxZ: Math.max(...zs) + 1 };
+  });
+  const inSurveyed = (x, z) => surveyedRings.some(s => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && inPairRing(s.r, x, z));
   let tlmSingle = 0, tlmShrubs = 0;
   for (const [x, z, height, evergreen] of TLM_TREES?.trees || []) {
-    if (!plantedAt(x, z) || !clearSite(x, z, 0.8)) continue;
+    if (!plantedAt(x, z) || !clearSite(x, z, 0.8) || inSurveyed(x, z)) continue;
     const species = pickTreeSpecies(x, z, evergreen), r = tlmHash(x, z, 13);
     const scale = height > 0 ? Math.max(0.2, Math.min(1.7, height / TREE_HEIGHT[species])) : 0.6 + r * 0.5;
     parkTreeSites.push({ x, z, y: 0.09, scale, species, yaw: r * Math.PI * 2 });
