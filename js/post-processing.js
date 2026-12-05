@@ -94,7 +94,10 @@ function createPostProcessing(renderer, sceneColor, reflections) {
     winterBloomGate.value = s.wBloomGate;
   }
 
-  return { outputNode, applyLook };
+  // (screenExposure(): the exposure this chain gives the image, summer or winter; js/xr.js draws without the chain in
+  // VR and sets the renderer's tone mapping exposure from it)
+  const screenExposure = () => exposure.value * (1 + (winterExposure.value - 1) * winter.value);
+  return { outputNode, applyLook, exposure, screenExposure };
 }
 
 export { createPostProcessing };

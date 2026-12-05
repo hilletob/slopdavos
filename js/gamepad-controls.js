@@ -30,6 +30,8 @@ class GamepadControls {
     this.camera = cameraSystem;
     this.callbacks = callbacks;
     this.actions = callbacks.actions || null; // (js/actions.js: the actions with a gamepad slot, `pad`)
+    // (a pad of its own instead of the browser's: the VR controllers as one standard pad, js/xr.js)
+    this.padSource = callbacks.padSource || null;
     this.connected = false;
     this.enabled = true;
     this.padIndex = null;
@@ -52,6 +54,7 @@ class GamepadControls {
   }
 
   readPad() {
+    if (this.padSource) return this.padSource();
     // Some browsers expose the API but reject it through Permissions Policy.
     try {
       if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return null;
@@ -132,7 +135,8 @@ class GamepadControls {
 
     const target = document.activeElement;
     const typing = isTypingInField({ target }) || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
-    if (!this.focused || document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()) || typing) {
+    // (in VR the page has no say: the headset has the focus, not the window)
+    if (!this.padSource && (!this.focused || document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()) || typing)) {
       this.suppressedButtons = pressed.slice();
       this.controller.clearGamepadInput();
       return;

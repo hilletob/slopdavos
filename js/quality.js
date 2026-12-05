@@ -147,14 +147,42 @@ const PROFILES = {
     worldRadius: 1300,
   }
 };
+// A VR headset (Meta Quest in its browser, or ?vr=1; js/xr.js): the phone's profile on the WebGL 2 backend, which is
+// the one three.js renders WebXR with. Its hooks for Safari's GPU process (flatDraws, dropShaderModules,
+// oneFrameInFlight) are WebGPU-only and off; the scene is drawn twice a frame at 72 Hz, so the town round about is
+// smaller and the forest sparser still. ?qset= tunes it as any profile (xrScale: the eye buffers' scale, xrMultiview:
+// both eyes in one pass, xrVignette: the comfort vignette while moving).
+PROFILES.quest = {
+  ...PROFILES.mobile,
+  name: 'quest',
+  xr: true,
+  forceWebGL: true,
+  flatDraws: false,
+  dropShaderModules: false,
+  oneFrameInFlight: false,
+  shaderLog: false,
+  worldRadius: 1000,
+  treeShare: 0.18,
+  treeDistance: 0.5,
+  buildingNear: 200,
+  parkedFar: 450,
+  cars: 28, bikes: 36, pedestrians: 60, skiers: 16, crossCountrySkiers: 10,
+  xrScale: 1,
+  xrMultiview: false,
+  xrVignette: true,
+};
+for (const p of Object.values(PROFILES)) if (p.xr === undefined) Object.assign(p, { xr: false, xrScale: 1, xrMultiview: false, xrVignette: true });
 
 /** Why the profile was chosen (for the console and the tests) */
 export function detectProfile(env = globalThis) {
   const nav = env.navigator || {};
   const loc = env.location;
   const forced = loc ? new URLSearchParams(loc.search).get('quality') : null;
-  if (forced === 'mobile' || forced === 'desktop') return { name: forced, reason: `?quality=${forced}` };
+  if (forced === 'mobile' || forced === 'desktop' || forced === 'quest') return { name: forced, reason: `?quality=${forced}` };
+  const vr = loc ? new URLSearchParams(loc.search).get('vr') : null;
   const ua = nav.userAgent || '';
+  if (vr !== null && vr !== '0' && vr !== 'false') return { name: 'quest', reason: '?vr' };
+  if (/OculusBrowser|Quest/.test(ua)) return { name: 'quest', reason: 'Meta Quest' };
   const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1); // (iPadOS asks for the desktop site)
   if (iOS) return { name: 'mobile', reason: 'iOS' };
   if (/Android/.test(ua)) return { name: 'mobile', reason: 'Android' };

@@ -238,7 +238,8 @@ export function buildStreams(scene) {
   const prevBeforeRender = scene.onBeforeRender;
   scene.onBeforeRender = function (renderer, scn, camera, target) {
     prevBeforeRender.call(this, renderer, scn, camera, target);
-    if (camera.isOrthographicCamera === true || camera.isArrayCamera === true) return;
+    // (a VR headset's two eyes come as an array camera with the head's pose: js/xr.js)
+    if (camera.isOrthographicCamera === true || (camera.isArrayCamera === true && renderer.xr?.isPresenting !== true)) return;
     const e = camera.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14];
     const k = camera.projectionMatrix.elements[5] * (renderer.domElement?.clientHeight || 800) / 2 / MIN_PX; // px per metre at 1 m
     const snowedUnder = winter.value >= 1; // (the small creeks, fully faded out: not drawn at all)

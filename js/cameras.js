@@ -101,6 +101,7 @@ class CameraSystem {
     );
 
     this.activePresetId = 'chase';
+    this.xr = null; // (js/xr.js, the VR headset's rig, while it presents)
     this.orbitYawOffset = 0.0;
     this.orbitPitchOffset = 0.09;
     this.zoomMultiplier = 1.0;
@@ -299,6 +300,14 @@ class CameraSystem {
 
   update(dt, elapsed) {
     const entity = this.controllerManager.getActiveEntity();
+    // (in a VR headset the head is the camera: js/xr.js places the rig at the eye instead of a preset)
+    if (this.xr?.presenting) {
+      this.seeThrough.active = false;
+      this.armLength = Infinity;
+      this.initialized = false;
+      this.xr.place(entity, dt);
+      return;
+    }
     const desiredPos = this._desiredPos;
     const desiredLook = this._desiredLook;
 

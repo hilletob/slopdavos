@@ -219,7 +219,8 @@ async function initApp() {
     antialias: QUALITY.antialias,
     powerPreference: 'high-performance',
     reversedDepthBuffer: true,
-    forceWebGL: QUALITY.forceWebGL
+    forceWebGL: QUALITY.forceWebGL,
+    multiview: QUALITY.xr && QUALITY.xrMultiview // (a VR headset: both eyes in one pass where the browser can, js/xr.js)
   });
   renderer.setPixelRatio(QUALITY.pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -815,6 +816,20 @@ async function initApp() {
     onToggleMap: () => mapSystem.toggleFullMap(!mapSystem.isFullMapOpen),
     onCloseMap: () => mapSystem.toggleFullMap(false)
   });
+  // A VR headset (js/quality.js profile 'quest', js/xr.js): the rig at the player's eyes, the controllers as one pad
+  let xrPadControls = null;
+  const xr = QUALITY.xr ? (await import('./xr.js')).createXR({
+    renderer, scene, cameraSystem, controllerManager, actions, colorGrade,
+    onPresenting: (on) => {
+      if (on) mapSystem.toggleFullMap(false);
+      gamepadControls.reset();
+      xrPadControls?.reset();
+    }
+  }) : null;
+  if (xr) {
+    cameraSystem.xr = xr;
+    xrPadControls = new GamepadControls(controllerManager, xr.padCamera, { actions, padSource: xr.pad });
+  }
 
   // The key bar at the bottom and the touch buttons come from the register of actions (js/actions.js): each mode's
   // movement as hints, the vehicles' extras as actions (the keyboard: bindKeyboard below). The GTA mode (js/gta.js)
@@ -1253,6 +1268,9 @@ async function initApp() {
     }
   });
   const gameFrame = (now) => {
+    // (a VR session's frames carry the headset's clock, and the first window frame after one may come without a time:
+    // the page's own clock then, so that no step is ever NaN)
+    if (!Number.isFinite(now) || Math.abs(now - lastTime) > 60000) now = performance.now();
     const rawDt = (now - lastTime) * 0.001;
     lastTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
@@ -1267,7 +1285,8 @@ async function initApp() {
     else if (lightStepIn <= 0) applyClock();
 
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
-    gamepadControls.update(dt);
+    if (xr?.presenting) { xr.update(dt); xrPadControls.update(dt); } // (the headset's controllers, js/xr.js)
+    else gamepadControls.update(dt);
     // The trains first: in the rhb mode the player rides in one, and the controllers follow its cab this frame
     rhb.update(dt, { player: controllerManager.getActiveEntity().position });
     bergbahnen.update(dt, cameraSystem.camera.position); // (the cabins far from the camera move every fourth frame)
@@ -1356,7 +1375,8 @@ async function initApp() {
       markInit('warmup');
     }
     // (not behind the full map: it covers the screen, js/town-map.js fullMapCovers)
-    if (!warmedUp || !mapSystem.fullMapCovers) renderPipeline.render();
+    if (xr?.presenting) xr.render(); // (both eyes, without the post-processing chain: js/xr.js)
+    else if (!warmedUp || !mapSystem.fullMapCovers) renderPipeline.render();
     if (!warmedUp) {
       warmedUp = true;
       markInit('firstFrame');
@@ -1398,7 +1418,7 @@ async function initApp() {
             selectCamera('fixed', true);
           },
           info() { return renderer.info ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles } : null; },
-          quality: QUALITY, world,
+          quality: QUALITY, world, xr, // (xr: the VR headset's rig, js/xr.js; null off the 'quest' profile)
           get gta() { return gta; }, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
@@ -1447,9 +1467,16 @@ async function initApp() {
       // The street corner of the player on the follow cameras, of the camera itself on the scenic ones
       const where = cameraSystem.getActivePreset().category === 'follow' || vp?.at ? at : cameraSystem.currentPos;
       renderLocation(getLocationLabel(where.x, where.z));
+      // (in VR the same on the left wrist, js/xr-hud.js)
+      if (xr?.presenting) {
+        xr.updateHud({
+          place: elLocation?.textContent || '', kmh, altitude: altitudeM, mode: vp?.label || activeEnt.label || '',
+          time: document.getElementById('hud-clock-time')?.textContent || ''
+        });
+      }
     }
   };
-  const frame = (now) => frameGuard.run(gameFrame, () => renderPipeline.render(), now);
+  const frame = (now) => frameGuard.run(gameFrame, () => (xr?.presenting ? xr.render() : renderPipeline.render()), now);
   const queue = renderer.backend.device?.queue;
   if (QUALITY.oneFrameInFlight && queue?.onSubmittedWorkDone) {
     // One frame on the GPU at a time: a tick while the last frame is still being drawn is skipped. Safari's GPU process

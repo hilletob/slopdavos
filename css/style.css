@@ -2678,3 +2678,21 @@ body.touch-enabled .mission-waypoint.hud-top-center { left: max(var(--edge), env
 .leaderboard-body li[data-place="2"] .mission-board-place { color: #14181d; background: #cfd6df; }
 .leaderboard-body li[data-place="3"] .mission-board-place { color: #1d0f04; background: #c8814a; }
 .leaderboard-body .mission-board-time { font-weight: 700; }
+
+/* The VR headset's way in (js/xr.js; shown where the browser offers immersive VR, the 'quest' profile) */
+.xr-enter {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--edge, 16px) + 96px);
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 14px 28px;
+  border: 0;
+  border-radius: 999px;
+  background: #0b6cff;
+  color: #fff;
+  font: 600 18px/1 system-ui, sans-serif;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.xr-enter[hidden] { display: none; }
