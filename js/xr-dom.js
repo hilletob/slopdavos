@@ -20,10 +20,13 @@ import * as THREE from 'three/webgpu';
 // a prompt); the wrist panel's "Menu" brings it up with the toolbar (the missions, the map).
 
 const AMBIENT = '.hud-top-right, .hud-bottom-center';
+const TOOLBAR = '.hud-top-right', KEY_BAR = '.hud-bottom-center';
 const LEFT_OUT = '.hud-top-left, .hud-bottom-left, .hud-bottom-right, .hud-attribution, #touch-controls, .xr-enter, #loading-overlay, '
   + 'script, style, svg, noscript, template, link, meta, head, [data-xr-skip]';
 const CLICKABLE = 'button, a, input, select, textarea, label, summary, kbd, [role="button"], [tabindex], [onclick]';
-const PANEL_WIDTH = 2.0; // m
+// the panel shows the part of the page where there is something (a dialog, the list), this big: 2.4 mm a CSS pixel at
+// 1.35 m, a 12 px text some 29 mm high; at most 2.2 by 1.4 m (a part larger than that is shown smaller)
+const PX_M = 0.0024, MAX_W = 2.2, MAX_H = 1.4, MARGIN = 14; // (m a px, m, m, px)
 const PANEL_DISTANCE = 1.35;
 const MAX_CANVAS = 1600; // px across
 
@@ -44,9 +47,26 @@ export function keyOfCap(text) {
   return null;
 }
 
-/** A point on the panel (u, v from the bottom left, as three.js's uv) as the window's client coordinates */
-export function panelToClient(u, v, width, height) {
-  return { x: u * width, y: (1 - v) * height };
+/** A point on the panel (u, v from the bottom left, as three.js's uv) as the window's client coordinates; `view` the
+ *  part of the window the panel shows ({ x, y, w, h }, client px) */
+export function panelToClient(u, v, view) {
+  return { x: view.x + u * view.w, y: view.y + (1 - v) * view.h };
+}
+
+/** The part of the window ({ w, h }) to show: the boxes drawn with something in them (`content`), and those of the
+ *  HUD's key bar and toolbar (`ambient`) when `withAmbient`, a margin round them; the whole window when there is none */
+export function viewOf(content, ambient, withAmbient, w, h, margin = MARGIN) {
+  let b = content ? { ...content } : null;
+  if (withAmbient && ambient) b = b ? union(b, ambient) : { ...ambient };
+  if (!b) return { x: 0, y: 0, w, h };
+  const x0 = Math.max(0, b.x0 - margin), y0 = Math.max(0, b.y0 - margin);
+  const x1 = Math.min(w, b.x1 + margin), y1 = Math.min(h, b.y1 + margin);
+  if (x1 - x0 < 8 || y1 - y0 < 8) return { x: 0, y: 0, w, h };
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+function union(a, b) {
+  return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
 }
 
 export function createXRDom({ renderer, rig, camera, glCanvas, headPose, missionActive = () => false, extraTargets = [] }) {
@@ -98,7 +118,7 @@ export function createXRDom({ renderer, rig, camera, glCanvas, headPose, mission
   });
 
   const state = {
-    forced: false, content: false, size: { w: 1, h: 1 }, scale: 1, drawT: 0, placed: false,
+    forced: false, content: false, size: { w: 1, h: 1 }, view: { x: 0, y: 0, w: 1, h: 1 }, bounds: null, ambientBounds: null, typing: null, scale: 1, drawT: 0, placed: false,
     hover: null, mode: null, caps: [], x: 0, y: 0, down: null, downKey: null, capture: null, kbHover: null, tainted: new WeakSet(),
     lastTrigger: false, scrollAcc: 0, uiHit: false
   };
@@ -138,9 +158,20 @@ export function createXRDom({ renderer, rig, camera, glCanvas, headPose, mission
     ctx.clearRect(0, 0, cw, ch);
     ctx.setTransform(s, 0, 0, s, 0, 0);
     state.content = false;
+    state.bounds = null; state.ambientBounds = null;
     drawn = [];
     state.caps = [];
+    // (the key bar and the toolbar with the rest, but not round a dialog over the game: there they'd make it small)
+    const dialog = [...document.querySelectorAll('.mission-overlay, #mission-overlay')].some((o) => !o.hidden && o.getClientRects().length);
+    state.menuOnly = state.forced && !dialog;
     walk(document.body, 1, null, false);
+    state.view = viewOf(state.bounds, state.ambientBounds, !dialog, w, h);
+    // (the menu opened from the wrist closes once a dialog it led to is done: a mission picked and started)
+    if (state.forced && state.hadDialog && !dialog) state.forced = false;
+    state.hadDialog = dialog;
+    const v = state.view;
+    texture.repeat.set(v.w / w, v.h / h);
+    texture.offset.set(v.x / w, 1 - (v.y + v.h) / h);
     // what the ray points at, outlined
     const hov = state.mode === 'ui' && state.hover ? state.hover.closest(CLICKABLE) : null;
     if (hov) {
@@ -172,22 +203,37 @@ export function createXRDom({ renderer, rig, camera, glCanvas, headPose, mission
     if (cs.display === 'none' || cs.visibility === 'hidden' && !el.children.length) return;
     const op = alpha * (parseFloat(cs.opacity) || (cs.opacity === '0' ? 0 : 1));
     if (op < 0.02) return;
+    // (the toolbar only with the wrist's menu: by itself it would spread the panel over the whole window)
+    if (!state.forced && el.matches(TOOLBAR)) return;
+    if (state.menuOnly && el.matches(KEY_BAR)) return; // (and with it, the toolbar alone: big enough to read)
     const amb = ambient || el.matches(AMBIENT);
     const r = el.getBoundingClientRect();
     const wrapper = glCanvas && el.contains(glCanvas) || el.id === 'canvas-container';
     // (the key caps as drawn: the key bar lets the mouse through, pointer-events none, so the page can't name them)
     if (el.tagName === 'KBD' && r.width > 0 && !el.closest('button, a')) state.caps.push({ el, r }); // (the page's full-screen parents: their backgrounds are the 3D view's)
-    if (r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !wrapper && el !== document.body) {
-      if (drawBox(el, cs, r, op, clip) && !amb) state.content = true;
+    // (a dialog's backdrop over the whole window, dimming the game: not in VR, where it would hide the world and make the
+    // panel as big as the window)
+    const backdrop = r.width >= window.innerWidth * 0.9 && r.height >= window.innerHeight * 0.9 && !/^(CANVAS|IMG|VIDEO)$/.test(el.tagName);
+    if (r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !wrapper && !backdrop && el !== document.body) {
+      if (drawBox(el, cs, r, op, clip)) grow(amb, r, clip);
     }
     let inner = clip;
     if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') inner = intersect(clip, r);
     if (inner && (inner.w <= 0 || inner.h <= 0)) return;
     for (const child of el.childNodes) {
       if (child.nodeType === 3) {
-        if (cs.visibility !== 'hidden' && drawText(child, cs, op, inner) && !amb) state.content = true;
+        if (cs.visibility !== 'hidden' && drawText(child, cs, op, inner)) grow(amb, r, inner);
       } else if (child.nodeType === 1) walk(child, op, inner, amb);
     }
+  }
+
+  // what was drawn, as two boxes: the content's and the key bar's and toolbar's
+  function grow(amb, r, clip) {
+    let b = { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom };
+    if (clip) b = { x0: Math.max(b.x0, clip.x), y0: Math.max(b.y0, clip.y), x1: Math.min(b.x1, clip.x + clip.w), y1: Math.min(b.y1, clip.y + clip.h) };
+    if (b.x1 <= b.x0 || b.y1 <= b.y0) return;
+    if (amb) state.ambientBounds = state.ambientBounds ? union(state.ambientBounds, b) : b;
+    else { state.content = true; state.bounds = state.bounds ? union(state.bounds, b) : b; }
   }
 
   function clipTo(clip) {
@@ -356,7 +402,8 @@ export function createXRDom({ renderer, rig, camera, glCanvas, headPose, mission
     const show = state.content || state.forced;
     if (show && !panel.visible) state.placed = false;
     panel.visible = show;
-    keyboard.visible = show && isTextField(document.activeElement);
+    // (the keyboard for a field the ray clicked into, not one a dialog focuses by itself, the list's search)
+    keyboard.visible = show && isTextField(document.activeElement) && document.activeElement === state.typing;
     if (keyboard.visible) drawKeyboard();
     if (show) placePanel(dt);
 
@@ -402,7 +449,7 @@ export function createXRDom({ renderer, rig, camera, glCanvas, headPose, mission
     // the panel: the element under the ray
     let target = null, x = 0, y = 0;
     if (hit) {
-      ({ x, y } = panelToClient(hit.uv.x, hit.uv.y, state.size.w, state.size.h));
+      ({ x, y } = panelToClient(hit.uv.x, hit.uv.y, state.view));
       // (the topmost of the page's own elements there: not the 3D view, nor what wraps it full-screen, nor a left-out
       // HUD corner; a browser's or an emulator's layer over the page is passed through)
       for (const el of document.elementsFromPoint(x, y)) {
@@ -454,7 +501,7 @@ export function createXRDom({ renderer, rig, camera, glCanvas, headPose, mission
       fire(to, 'pointerdown', x, y, 1);
       fire(to, 'mousedown', x, y, 1);
       const focusable = target.closest?.('input, textarea, select, button, a, [tabindex]');
-      if (focusable) focusable.focus?.();
+      if (focusable) { focusable.focus?.(); if (state.mode === 'ui' && isTextField(focusable)) state.typing = focusable; }
       else if (isTextField(document.activeElement) && state.mode === 'ui') document.activeElement.blur();
       // a key cap pressed: the key (not one in a button, whose click is the button's)
       const cap = state.mode === 'ui' ? target.closest?.('kbd') : null;
@@ -487,10 +534,12 @@ export function createXRDom({ renderer, rig, camera, glCanvas, headPose, mission
 
   // the panel before the head, where it looks when the panel comes up, and again once the head has turned well away
   function placePanel(dt) {
-    const w = state.size.w, h = state.size.h;
-    panel.scale.set(PANEL_WIDTH, PANEL_WIDTH * h / w, 1);
-    keyboard.position.set(0, -0.5 - 0.2 / (PANEL_WIDTH * h / w), 0.02);
-    keyboard.scale.set(1 / PANEL_WIDTH, 1 / (PANEL_WIDTH * h / w), 1);
+    const { w, h } = state.view;
+    const k = Math.min(PX_M, MAX_W / w, MAX_H / h);
+    const pw = w * k, ph = h * k;
+    panel.scale.set(pw, ph, 1);
+    keyboard.position.set(0, -0.5 - 0.2 / ph, 0.02);
+    keyboard.scale.set(1 / pw, 1 / ph, 1);
     // (the head in the rig, as the headset last reported it: js/xr.js; none yet in the session's first frames)
     const head = headPose();
     if (!head) return;
@@ -502,9 +551,9 @@ export function createXRDom({ renderer, rig, camera, glCanvas, headPose, mission
       state.placed = true;
       state.targetYaw = yaw;
     }
-    const k = Math.min(1, dt * 4);
+    const ease = Math.min(1, dt * 4);
     const target = state.targetYaw ?? yaw;
-    const cur = panel.rotation.y + Math.atan2(Math.sin(target - panel.rotation.y), Math.cos(target - panel.rotation.y)) * (panel.userData.init ? k : 1);
+    const cur = panel.rotation.y + Math.atan2(Math.sin(target - panel.rotation.y), Math.cos(target - panel.rotation.y)) * (panel.userData.init ? ease : 1);
     panel.userData.init = true;
     panel.rotation.set(0, cur, 0);
     panel.position.set(headLocal.x - Math.sin(cur) * PANEL_DISTANCE, headLocal.y - 0.12, headLocal.z - Math.cos(cur) * PANEL_DISTANCE);
@@ -520,7 +569,7 @@ export function createXRDom({ renderer, rig, camera, glCanvas, headPose, mission
       const h = state.last;
       return { hit: h ? h.object.name : null, uv: h?.uv ? [+h.uv.x.toFixed(3), +h.uv.y.toFixed(3)] : null, mode: state.mode, hover: state.hover ? `${state.hover.tagName}.${state.hover.className || ''}` : null };
     },
-    toggleMenu() { state.forced = !state.forced; state.drawT = 0; },
+    toggleMenu() { state.forced = !state.forced; state.hadDialog = false; state.drawT = 0; },
     end() {
       if (state.down) release();
       panel.visible = false; keyboard.visible = false; ray.visible = false; dot.visible = false;
@@ -528,7 +577,7 @@ export function createXRDom({ renderer, rig, camera, glCanvas, headPose, mission
     },
     /** (tests) where the client point (x, y) lies on the panel, in the rig's frame */
     panelPoint(x, y) {
-      const u = x / state.size.w, v = 1 - y / state.size.h;
+      const u = (x - state.view.x) / state.view.w, v = 1 - (y - state.view.y) / state.view.h;
       return new THREE.Vector3(u - 0.5, v - 0.5, 0).applyMatrix4(panel.matrix);
     },
     panel

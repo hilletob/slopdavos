@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { QUALITY } from './quality.js';
-import { t } from './i18n.js';
+import { t, getLanguage } from './i18n.js';
 import { VEHICLE_SPECS, CAMERA_DEFAULTS } from './vehicle-specs.js';
-import { controllerPads, standardPad, snapTurn, rigPose } from './xr-controls.js';
-import { createWristHud, padHints } from './xr-hud.js';
+import { controllerPads, standardPad, snapTurn, rigPose, buttonEdge, XR_BUTTONS } from './xr-controls.js';
+import { createWristHud, createHelpCard, padHints } from './xr-hud.js';
 import { createXRDom } from './xr-dom.js';
 
 // js/xr.js
@@ -46,7 +46,7 @@ export function createXR({ renderer, scene, cameraSystem, controllerManager: cm,
   const tmpM = new THREE.Matrix4(), tmpV = new THREE.Vector3(), euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const state = {
     presenting: false, session: null, footYaw: 0, seatYaw: 0, seated: null, snap: { armed: true },
-    recenterIn: 0, vignette: 0, lastYaw: 0, lastSpeed: 0, savedNear: camera.near, person: null,
+    recenterIn: 0, vignette: 0, help: false, helpT: 0, helpPlaced: false, helpEdges: {}, lastYaw: 0, lastSpeed: 0, savedNear: camera.near, person: null,
     expectPos: new THREE.Vector3(), expectQ: new THREE.Quaternion(), override: null
   };
 
@@ -66,8 +66,37 @@ export function createXR({ renderer, scene, cameraSystem, controllerManager: cm,
   // --- the page in VR: the missions' dialogs and HUDs on a panel, the right hand's ray as the mouse (js/xr-dom.js) -----
   const dom = createXRDom({
     renderer, rig, camera, glCanvas: renderer.domElement, missionActive, headPose: () => (state.posed ? headLocal : null),
-    extraTargets: [{ mesh: hud.mesh, onPress: () => dom.toggleMenu() }] // (the wrist panel: the menu, the toolbar's missions and map)
+    // (the wrist panel: its left half the controls card, its right half the menu, the toolbar's missions and map)
+    extraTargets: [{ mesh: hud.mesh, onPress: (uv) => { if (uv && uv.x < 0.5) { if (!state.helpClosedNow) showHelp(!state.help); } else dom.toggleMenu(); } }]
   });
+
+  // --- the controls card: before the eyes at the start of a session, again from the wrist's "?" --------------------
+  const help = createHelpCard();
+  rig.add(help.mesh);
+  function showHelp(on) {
+    state.help = on;
+    state.helpT = 0;
+    state.helpPlaced = false;
+    help.mesh.visible = false; // (shown once it stands before the head: updateHelp)
+    if (on) help.draw(getLanguage() === 'en' ? 'en' : 'de');
+  }
+  function updateHelp(dt, left, right) {
+    const edge = buttonEdge(state.helpEdges, 'l', left, XR_BUTTONS.trigger) | buttonEdge(state.helpEdges, 'r', right, XR_BUTTONS.trigger);
+    state.helpClosedNow = false;
+    if (!state.help) return;
+    state.helpT += dt;
+    if (!state.helpPlaced && state.posed) {
+      headPos.setFromMatrixPosition(headLocal);
+      euler.setFromRotationMatrix(headLocal);
+      const yaw = euler.y;
+      help.mesh.position.set(headPos.x - Math.sin(yaw) * 1.1, headPos.y - 0.1, headPos.z - Math.cos(yaw) * 1.1);
+      help.mesh.rotation.set(0, yaw, 0);
+      help.mesh.visible = true;
+      state.helpPlaced = true;
+    }
+    // (a trigger closes it; the one that opened it from the wrist is let go of first)
+    if (edge && state.helpT > 0.4) { showHelp(false); state.helpClosedNow = true; } // (the wrist's "?" pressed with it: not again)
+  }
 
   // --- the comfort vignette: dark round the edge of the view, its opening narrowing with the motion --------------
   const vignette = buildVignette();
@@ -104,6 +133,7 @@ export function createXR({ renderer, scene, cameraSystem, controllerManager: cm,
     state.seated = null;
     state.footYaw = cm.getActiveEntity().heading + Math.PI; // (looking the way the player faces)
     state.recenterIn = 0.4; // (once the headset reports a pose)
+    showHelp(true);
     state.savedNear = camera.near;
     camera.near = NEAR_XR;
     camera.updateProjectionMatrix();
@@ -128,6 +158,7 @@ export function createXR({ renderer, scene, cameraSystem, controllerManager: cm,
     cm.setDirectionalSteering(cameraSystem.activePresetId === 'topdown');
     showPerson(false);
     dom.end();
+    showHelp(false);
     state.override = null;
     renderer.toneMappingExposure = 1;
     label('Play in VR');
@@ -171,7 +202,8 @@ export function createXR({ renderer, scene, cameraSystem, controllerManager: cm,
       state.seated = seated;
     }
     cm.setDirectionalSteering(!seated);
-    const { right } = pads();
+    const { left, right } = pads();
+    updateHelp(dt, left, right);
     dom.update(dt, right);
     if (!seated) state.footYaw += snapTurn(state.snap, right);
     if (state.recenterIn > 0) {
@@ -279,7 +311,7 @@ export function createXR({ renderer, scene, cameraSystem, controllerManager: cm,
   /** The wrist panel, on the HUD's beat (js/main.js) */
   function updateHud(info) {
     if (!state.presenting) return;
-    hud.draw({ ...info, hints: padHints(actions, t), menu: `☰ ${t(dom.menuOpen ? 'Close' : 'Menu')}` });
+    hud.draw({ ...info, hints: padHints(actions, t), menu: `☰ ${t(dom.menuOpen ? 'Close' : 'Menu')}`, help: `? ${t('Help')}` });
   }
 
   // the player's own figure: not seen from inside its head on foot (the wing's pilot is seen sitting); what the game
@@ -303,6 +335,8 @@ export function createXR({ renderer, scene, cameraSystem, controllerManager: cm,
 
   return {
     get presenting() { return state.presenting; },
+    get helpShown() { return state.help; },
+    showHelp,
     get missionCamera() { return !!state.override; }, // (a mission placing the camera: the rig there)
     pad, padCamera, update, place, render, updateHud, recenter, rig, dom,
     get button() { return button; }

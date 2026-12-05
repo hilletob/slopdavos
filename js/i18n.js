@@ -22,7 +22,7 @@ const pairs = [
   ['Davos emblem', 'Davos-Wappen'],
   ['3D Interactive GTA Davos Viewport', 'Interaktive 3D-Ansicht von GTA Davos'],
   ['Game time: fast-forward', 'Spielzeit: vorspulen'],
-  ['Menu', 'Menü'], ['Language', 'Sprache'], ['Sound', 'Ton'], ['On', 'An'], ['Off', 'Aus'], ['Unavailable', 'Nicht verfügbar'],
+  ['Menu', 'Menü'], ['Help', 'Hilfe'], ['Language', 'Sprache'], ['Sound', 'Ton'], ['On', 'An'], ['Off', 'Aus'], ['Unavailable', 'Nicht verfügbar'],
   ['Clean view', 'Freie Sicht'], ['About', 'Über'], ['Live map', 'Live-Karte'], ['Heat map', 'Heatmap'],
   ['Show me as a dot on the public live map', 'Mich als Punkt auf der öffentlichen Live-Karte zeigen'],
   ['Missions: points and medals', 'Missionen: Punkte und Medaillen'],
