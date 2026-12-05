@@ -820,8 +820,13 @@ async function initApp() {
   let xrPadControls = null;
   const xr = QUALITY.xr ? (await import('./xr.js')).createXR({
     renderer, scene, cameraSystem, controllerManager, actions, colorGrade,
+    missionActive: () => !!missions.active, // (the ray aims into the world for a mission: js/xr-dom.js)
     onPresenting: (on) => {
       if (on) mapSystem.toggleFullMap(false);
+      // (no touch screen in a headset: the missions take the keyboard's and the mouse's ways, js/xr-dom.js plays them)
+      touchControls.setEnabled(!on);
+      if (on) document.body.classList.remove('touch-enabled');
+      else touchControls.updateAvailability();
       gamepadControls.reset();
       xrPadControls?.reset();
     }

@@ -26,8 +26,8 @@ export function createWristHud() {
   mesh.rotation.set(-Math.PI / 3, 0, 0);
 
   let last = '';
-  function draw({ place = '', kmh = 0, altitude = 0, time = '', mode = '', hints = [] }) {
-    const key = [place, kmh, altitude, time, mode, hints.join('|')].join('/');
+  function draw({ place = '', kmh = 0, altitude = 0, time = '', mode = '', hints = [], menu = '' }) {
+    const key = [place, kmh, altitude, time, mode, hints.join('|'), menu].join('/');
     if (key === last) return;
     last = key;
     ctx.clearRect(0, 0, W, H);
@@ -47,7 +47,19 @@ export function createWristHud() {
     ctx.fillText(fit(ctx, `${mode}${mode ? ' · ' : ''}${altitude.toLocaleString('de-CH')} m ü. M.`, W - 52), 26, 144);
     ctx.font = '26px system-ui, sans-serif';
     ctx.fillStyle = '#9fe0ff';
-    hints.slice(0, 4).forEach((line, i) => ctx.fillText(fit(ctx, line, W - 52), 26, 196 + i * 32));
+    hints.slice(0, 3).forEach((line, i) => ctx.fillText(fit(ctx, line, W - 52), 26, 190 + i * 32));
+    // (the whole panel is a button for the right hand's ray: js/xr-dom.js extraTargets)
+    if (menu) {
+      ctx.fillStyle = 'rgba(11,108,255,0.9)';
+      ctx.beginPath();
+      ctx.roundRect(W - 210, H - 66, 184, 46, 23);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = '600 26px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(menu, W - 118, H - 34);
+      ctx.textAlign = 'left';
+    }
     texture.needsUpdate = true;
   }
 

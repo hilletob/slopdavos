@@ -1186,6 +1186,8 @@ const pairs = [
   ["Play in VR", "In VR spielen"],
   ["Leave VR", "VR verlassen"],
   ["VR not available", "VR nicht verfügbar"],
+  ["Menu", "Menü"],
+  ["Close", "Schliessen"],
   ["Squint", "Blinzeln"],
   ["Flip", "Umklappen"],
   ["One or two?", "Eins oder zwei?"],
