@@ -2819,6 +2819,19 @@ class ThirdPersonControllerManager {
 
     p.heading += turnRate * dt * this.turnInput(dt);
 
+    // Uphill the walk slows with the grade (rise over run along the way it goes): ~half the pace up 30°, at most
+    // down to 40 %; downhill as ever. Smoothed, so a kerb or a stair does not jerk the pace.
+    let climb = 1;
+    if (targetSpeed !== 0) {
+      const sin = Math.sin(p.heading), cos = Math.cos(p.heading), y = p.position.y, d = 0.6;
+      const front = this.getGroundHeight(p.position.x + sin * d, p.position.z + cos * d, 'person', y);
+      const back = this.getGroundHeight(p.position.x - sin * d, p.position.z - cos * d, 'person', y);
+      const grade = (front - back) / (2 * d) * Math.sign(targetSpeed);
+      if (grade > 0 && Number.isFinite(grade)) climb = Math.max(0.4, 1 - 0.9 * grade);
+    }
+    p.climb = (p.climb ?? 1) + (climb - (p.climb ?? 1)) * (1 - Math.exp(-dt / 0.3));
+    targetSpeed *= p.climb;
+
     const accelerating = Math.abs(targetSpeed) > Math.abs(p.speed) && p.speed * targetSpeed >= 0;
     const acceleration = accelerating ? 5.5 * Math.abs(targetSpeed) / maxSpeed : 12;
     p.speed += Math.max(-acceleration * dt, Math.min(acceleration * dt, targetSpeed - p.speed));
