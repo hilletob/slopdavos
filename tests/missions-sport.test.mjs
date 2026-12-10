@@ -7,7 +7,7 @@ import {
   MINIGOLF, MINIGOLF_HOLES, MINIGOLF_PAR, MINIGOLF_PATH, holeFrame, holeToWorld, onLane, holeHeight, createBall, puttBall, stepBall, simulatePutt,
   createMinigolfGame, minigolfPutt, minigolfStep, minigolfNext, minigolfScore, minigolfTotal,
   BOARD, SECTORS, scoreDart, fieldCentre, throwDart, swayAt, DART, createX01, x01Dart, dartsScore, checkoutHint,
-  BOWL, BOWL_SIGMA, SKATE, floorEdge, bowlSurface, createBoarder, stepBoarder, scoreAir, scoreGrind, createSkateScore, addTrick, tickScore, skateTotal, comboValue, bowlToWorld, SCHUESSLA
+  BOWL, BOWL_SIGMA, SKATE, floorEdge, bowlSurface, createBoarder, stepBoarder, airTricks, scoreGrind, createSkateScore, addTrick, tickScore, skateTotal, comboValue, comboMultiplier, bowlToWorld, SCHUESSLA
 } from '../js/missions-data-sport.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
@@ -285,56 +285,106 @@ test('the skate bowl: the transitions unrolled', () => {
   near(Math.abs(cross), 1, 1e-9);
 });
 
-test('the skate bowl: pumping makes airs, the landing is judged, grinds balance', () => {
-  // dropped in and pumped back and forth across the bowl: airs come
-  const b = createBoarder(0.3, -(BOWL.fb + BOWL_SIGMA - 0.05)); b.vz = 1.2;
-  let airs = 0, lands = 0, bails = 0;
-  for (let i = 0; i < 60 * 30; i++) {
-    const inAir = b.mode === 'air';
-    let err = (b.vz >= 0 ? 0 : Math.PI) - b.heading; err = Math.atan2(Math.sin(err), Math.cos(err));
-    for (const ev of stepBoarder(b, { pump: !inAir, steer: inAir ? (Math.abs(b.air.spin) < Math.PI - 0.1 ? 1 : 0) : Math.max(-1, Math.min(1, err * 2)), grab: inAir }, 1 / 60)) {
-      if (ev.type === 'air') airs++; if (ev.type === 'land') lands++; if (ev.type === 'bail') bails++;
+const DROP = () => { const b = createBoarder(0.3, -(BOWL.fb + BOWL_SIGMA - 0.05)); b.vz = 1.2; return b; };
+/** Plays the skater for `secs` with an input chosen each frame; the edges of Space and Q made from what is held */
+function ride(b, secs, policy) {
+  const out = { airs: 0, lands: [], bails: 0, grinds: 0, ends: [], specials: 0 };
+  let pj = false, pg = false;
+  for (let i = 0; i < secs * 60; i++) {
+    const inp = policy(b, i);
+    inp.jumpDown = !!inp.jump && !pj; inp.grabDown = !!inp.grab && !pg; pj = !!inp.jump; pg = !!inp.grab;
+    for (const ev of stepBoarder(b, inp, 1 / 60)) {
+      if (ev.type === 'air') out.airs++;
+      if (ev.type === 'land') out.lands.push(ev);
+      if (ev.type === 'bail') out.bails++;
+      if (ev.type === 'grind') out.grinds++;
+      if (ev.type === 'special') out.specials++;
+      if (ev.type === 'grindEnd' || ev.type === 'manualEnd') out.ends.push(ev);
     }
   }
-  assert.ok(airs >= 5 && lands >= 5, `airs ${airs}, landed ${lands}`);
-  assert.equal(bails, 0);
-  // without pumping the speed dies away: no air
-  const lazy = createBoarder(0.3, -(BOWL.fb + BOWL_SIGMA - 0.05)); lazy.vz = 1.2;
-  let lazyAirs = 0;
-  for (let i = 0; i < 60 * 20; i++) for (const ev of stepBoarder(lazy, { pump: false }, 1 / 60)) if (ev.type === 'air') lazyAirs++;
-  assert.equal(lazyAirs, 0);
-  // the air's points: rotation, grab, height; a crash scores nothing
-  const plain = scoreAir({ spin: Math.PI, peak: 0.5, time: 0.6 }), grabbed = scoreAir({ spin: Math.PI, grab: 0.5, peak: 0.5, time: 0.6 }), big = scoreAir({ spin: 2 * Math.PI + Math.PI, peak: 1, time: 0.9 });
-  assert.ok(grabbed.points > plain.points && big.points > plain.points);
-  assert.equal(scoreAir({ ok: false }).points, 0);
-  assert.match(big.name, /540/);
-  assert.match(scoreAir({ spin: 0, fakie: true }).name, /Fakie/);
-  // a grind: up to the coping slowly but fast along it; balanced it lasts, dropped in it scores
-  const g = createBoarder(0, -(BOWL.fb + BOWL_SIGMA - 0.005));
-  g.vx = 4; g.vz = -1.0;
-  let grind = null;
-  for (let i = 0; i < 10 && !grind; i++) for (const ev of stepBoarder(g, {}, 1 / 60)) if (ev.type === 'grind') grind = ev;
-  assert.ok(grind && g.mode === 'grind');
-  let end = null;
-  for (let i = 0; i < 60 * 4 && !end; i++) {
-    for (const ev of stepBoarder(g, { steer: -g.grind?.b * 2 || 0, drop: i === 60 }, 1 / 60)) if (ev.type === 'grindEnd' || ev.type === 'bail') end = ev;
-  }
-  assert.equal(end.type, 'grindEnd');
-  assert.ok(end.trick.points >= scoreGrind(1).points - 20);
+  return out;
+}
+
+test('the skate bowl: the skater pumps by itself, plain airs come round by themselves', () => {
+  // nothing pressed: the auto pump carries the skater from wall to wall, every air turns its half turn and lands
+  const idle = ride(DROP(), 30, () => ({ pump: true }));
+  assert.ok(idle.airs >= 8, `airs ${idle.airs}`);
+  assert.equal(idle.bails, 0);
+  assert.ok(idle.lands.every((l) => /Frontside Air|Backside Air/.test(l.tricks[0].name)), idle.lands.map((l) => l.tricks[0].name).join());
+  // W pumps harder: higher; without any pumping the speed dies away
+  const peak = (boost) => { let p = 0; ride(DROP(), 20, (b) => { if (b.air) p = Math.max(p, b.air.peak); return { pump: true, boost }; }); return p; };
+  assert.ok(peak(true) > peak(false));
+  assert.equal(ride(DROP(), 20, () => ({})).airs, 0);
+  // Space on the way up the wall: the ollie off the coping goes higher
+  let popped = 0, plain = 0;
+  ride(DROP(), 20, (b, i) => { if (b.air) (b.air.popped ? (popped = Math.max(popped, b.air.peak)) : (plain = Math.max(plain, b.air.peak))); return { pump: true, jump: !b.air && i % 20 < 10 && floorEdge(b.px, b.pz).sigma > 1.5 }; });
+  assert.ok(popped > plain + 0.05, `popped ${popped}, plain ${plain}`);
 });
 
-test('the skate bowl: combos multiply, a bail loses them, the run lasts 60 s', () => {
+test('the skate bowl: flips, grabs, spins and specials in the air', () => {
+  // a flip and a grab in each air: landed, they are tricks of their own
+  const r = ride(DROP(), 20, (b) => { const a = b.air; return a && !a.hop ? { pump: true, jump: a.t > 0.05 && a.t < 0.1, grab: a.t > 0.3 && a.t < 0.6 } : { pump: true }; });
+  assert.equal(r.bails, 0);
+  const names = r.lands.flatMap((l) => l.tricks.map((t) => t.name));
+  assert.ok(names.includes('Kickflip') && names.includes('Indy'), names.join());
+  // the direction held picks the variant; tapped twice quickly: a double
+  const v = ride(DROP(), 20, (b) => { const a = b.air; return a && !a.hop ? { pump: true, boost: true, dir: 's', jump: (a.t > 0.05 && a.t < 0.08) || (a.t > 0.12 && a.t < 0.15), grab: false } : { pump: true, boost: true }; });
+  assert.ok(v.lands.some((l) => l.tricks.some((t) => t.name === 'Double Heelflip')), v.lands.map((l) => l.tricks.map((t) => t.name).join('+')).join());
+  // a flip started too late is not caught: a bail
+  const late = ride(DROP(), 12, (b) => { const a = b.air; return a && !a.hop ? { pump: true, jump: a.vy < 0 && a.y < 0.08 } : { pump: true }; });
+  assert.ok(late.bails > 0);
+  // spun round (popped off the coping for the height): a 360 lands fakie, a 540 forward; the points grow with the rotation
+  const t180 = airTricks({ spin: Math.PI, peak: 0.6, t: 0.7, flips: [], grabs: [] })[0];
+  const t540 = airTricks({ spin: 3 * Math.PI, peak: 0.6, t: 0.7, flips: [], grabs: [] })[0];
+  assert.equal(t180.name, 'Frontside Air'); assert.equal(t540.name, 'FS 540');
+  assert.ok(t540.points > t180.points);
+  assert.ok(airTricks({ spin: Math.PI, peak: 0.6, t: 0.7, flips: [], grabs: [] }, 'sloppy')[0].points < t180.points);
+  const spun = ride(DROP(), 20, (b, i) => { const a = b.air; return a && !a.hop ? { pump: true, boost: true, steer: Math.abs(a.spin) < 2.4 * Math.PI ? 1 : 0 } : { pump: true, boost: true, jump: i % 20 < 10 && floorEdge(b.px, b.pz).sigma > 1.5 }; });
+  assert.ok(spun.lands.some((l) => /540/.test(l.tricks[0].name)), spun.lands.map((l) => l.tricks[0].name).join());
+  // the special: only with the meter full, Space and Q together
+  const sp = (special) => ride(DROP(), 10, (b) => { const a = b.air; return a && !a.hop ? { pump: true, special, grab: a.t > 0.1, jump: a.t > 0.1 } : { pump: true }; });
+  assert.equal(sp(false).specials, 0);
+  const full = sp(true);
+  assert.ok(full.specials > 0 && full.lands.some((l) => l.tricks.some((t) => t.special && t.name === 'Christ Air')));
+});
+
+test('the skate bowl: an ollie on the flat, a manual, a grind balanced and ollied out of', () => {
+  // the flat: Space hops with a flip, Q held rides a manual that ends at the wall (the needle leaning right: A, the left)
+  const flat = createBoarder(-2, 0); flat.vx = 3; flat.heading = Math.PI / 2;
+  const hop = ride(flat, 0.8, (b, i) => ({ jump: i < 3 || (i > 6 && i < 9) }));
+  assert.ok(hop.lands.some((l) => l.tricks.map((t) => t.name).join('+') === 'Ollie+Kickflip'), JSON.stringify(hop.lands));
+  const man = createBoarder(-3, 0); man.vx = 3; man.heading = Math.PI / 2;
+  const m = ride(man, 3, (b) => ({ grab: true, steer: b.manual ? b.manual.b * 2 + b.manual.bv * 0.5 : 0 }));
+  assert.ok(m.ends.some((e) => /Manual/.test(e.trick.name) && e.trick.points > 50), JSON.stringify(m.ends));
+  // a grind: up to the coping slowly but fast along it; balanced it lasts, Space ollies out into a little air
+  const g = createBoarder(0, -(BOWL.fb + BOWL_SIGMA - 0.005));
+  g.vx = 4; g.vz = -1.0;
+  const gr = ride(g, 2, (b, i) => ({ steer: b.grind ? b.grind.b * 2 + b.grind.bv * 0.5 : 0, jump: i === 60 }));
+  assert.equal(gr.grinds, 1);
+  assert.ok(gr.ends[0] && gr.ends[0].trick.name === '50-50 Grind' && gr.ends[0].trick.points >= scoreGrind(1).points - 20, JSON.stringify(gr.ends));
+  assert.equal(gr.bails, 0);
+  assert.ok(gr.lands.length >= 1, 'the ollie out landed back in the bowl');
+});
+
+test('the skate bowl: combos add up times their tricks, repeats count less, a bail loses them, the run lasts 60 s', () => {
   const sc = createSkateScore();
   addTrick(sc, { points: 100, name: 'a', ok: true });
-  tickScore(sc, 1);
+  tickScore(sc, 0.5);
   addTrick(sc, { points: 100, name: 'b', ok: true });
-  assert.equal(comboValue(sc.combo), 300);
+  assert.equal(comboMultiplier(sc.combo), 2);
+  assert.equal(comboValue(sc.combo), 400);
+  addTrick(sc, { points: 100, name: 'b', ok: true });
+  assert.equal(comboValue(sc.combo), (100 + 100 + 70) * 3, 'a repeat worth less');
   tickScore(sc, SKATE.comboGap + 0.1);
-  assert.equal(skateTotal(sc), 300);
+  assert.equal(skateTotal(sc), 810);
   assert.equal(sc.combo, null);
+  assert.ok(sc.special > 0, 'the banked combo fills the special meter');
   addTrick(sc, { points: 200, name: 'c', ok: true });
+  tickScore(sc, 3, true); // (busy: in the air, on the coping, in a manual: the combo holds)
+  assert.ok(sc.combo);
   addTrick(sc, { points: 0, name: 'Bail', ok: false });
-  assert.equal(skateTotal(sc), 300, 'the combo lost');
+  assert.equal(skateTotal(sc), 810, 'the combo lost');
+  assert.equal(sc.special, 0, 'and the meter');
   // the mission's clock: the drop, 60 s, over
   const state = SKATE_BOWL_MISSION.createState();
   state.started = true;

@@ -12,7 +12,7 @@ import {
   racerAt, aiSpeed,
   MINIGOLF, MINIGOLF_SITE, MINIGOLF_EXCLUDE, WALDHUUS_COURSE, ICE_MINIGOLF, ARKADENPLATZ_COURSE, onLane, holeFrame, holeToWorld, holeHeight, windmillAngle, minigolfPutt, minigolfStep, minigolfNext, minigolfTotal, strokeName,
   BOARD, SECTORS, DART, scoreDart, swayAt, throwDart, createX01, x01Dart,
-  BOWL, BOWL_SIGMA, SKATE, bowlSurface, floorEdge, createBoarder, stepBoarder, boarderSpeed, addTrick, comboValue, comboMultiplier, skateTotal, bowlToWorld, bowlHeadingToWorld, SCHUESSLA, SPORT_TEXT
+  BOWL, BOWL_SIGMA, SKATE, bowlSurface, floorEdge, createBoarder, stepBoarder, boarderSpeed, addTrick, comboMultiplier, skateTotal, bowlToWorld, bowlHeadingToWorld, SCHUESSLA, SPORT_TEXT
 } from './missions-data-sport.js';
 import { el } from './dom.js';
 
@@ -1488,16 +1488,70 @@ function buildBowl() {
   return g;
 }
 
+const TAU = Math.PI * 2;
+/** The skateboard: a deck with round nose and tail, its kicktails bent up, grip tape on top, a graphic underneath, two
+ *  trucks and four wheels. The `flip` child turns about the deck's middle (the kickflips, the shove-its) */
 function createSkateboard() {
+  const L = 0.8, W = 0.21, r = W / 2, h = L / 2 - r, KICK = 0.27, TAIL_RISE = 0.38;
+  const outline = (k) => {
+    const s = new THREE.Shape();
+    s.moveTo(r * k, -h * k); s.lineTo(r * k, h * k);
+    s.absarc(0, h * k, r * k, 0, Math.PI, false);
+    s.lineTo(-r * k, -h * k);
+    s.absarc(0, -h * k, r * k, Math.PI, TAU, false);
+    return s;
+  };
+  // (the shape's y along the board: turned to the board's z, the extrusion's depth up; then the kicktails bent)
+  const bend = (g, y0) => {
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i), over = Math.abs(z) - KICK;
+      p.setY(i, p.getY(i) + y0 + (over > 0 ? over * TAIL_RISE + over * over * 0.6 : 0));
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  const deck = bend(new THREE.ExtrudeGeometry(outline(1), { depth: 0.008, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.004, bevelSegments: 2, curveSegments: 14 }).rotateX(-Math.PI / 2).toNonIndexed(), 0.066);
+  // the colours: the maple's edge, the graphic underneath in bands along the board
+  {
+    const p = deck.attributes.position, n = deck.attributes.normal, col = new Float32Array(p.count * 3), c = new THREE.Color();
+    const bands = [0xff4fd8, 0x9b5cff, 0x2f7bff, 0x3fd6ff, 0xffc83d];
+    for (let i = 0; i < p.count; i++) {
+      if (n.getY(i) < -0.5) c.set(bands[clamp(Math.floor((p.getZ(i) / L + 0.5) * bands.length), 0, bands.length - 1)]);
+      else c.set(0xd9b98a);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    deck.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  const grip = bend(new THREE.ShapeGeometry(outline(0.975), 14).rotateX(-Math.PI / 2), 0.066 + 0.0115);
+  const metal = [];
+  for (const z of [-0.235, 0.235]) {
+    metal.push(new THREE.BoxGeometry(0.055, 0.012, 0.075).translate(0, 0.058, z)); // the baseplate
+    metal.push(new THREE.CylinderGeometry(0.016, 0.022, 0.03, 10).translate(0, 0.041, z)); // the kingpin's bushing
+    metal.push(new THREE.BoxGeometry(0.15, 0.02, 0.028).translate(0, 0.03, z)); // the hanger
+    metal.push(new THREE.CylinderGeometry(0.0045, 0.0045, 0.205, 8).rotateZ(Math.PI / 2).translate(0, 0.027, z)); // the axle
+  }
+  const wheels = [];
+  for (const z of [-0.235, 0.235]) for (const x of [-0.088, 0.088]) {
+    wheels.push(new THREE.CylinderGeometry(0.027, 0.027, 0.032, 18).rotateZ(Math.PI / 2).translate(x, 0.027, z));
+  }
+  const strip = (g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k); return g.index ? g.toNonIndexed() : g; };
+  const flip = new THREE.Group();
+  flip.position.y = 0.07;
+  const add = (g, mat, shadow) => { const m = mesh(g, mat, shadow); m.position.y = -0.07; flip.add(m); };
+  add(deck, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), true);
+  add(grip, new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.97 }), false);
+  add(mergeGeometries(metal.map(strip)), new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: 0.8, roughness: 0.35 }), true);
+  add(mergeGeometries(wheels.map(strip)), new THREE.MeshStandardMaterial({ color: 0xf4efe0, roughness: 0.45 }), false);
   const g = new THREE.Group();
-  const deck = mesh(new THREE.BoxGeometry(0.21, 0.018, 0.8).translate(0, 0.075, 0), new THREE.MeshStandardMaterial({ color: 0x9b5cff, roughness: 0.6 }), true);
-  const grip = mesh(new THREE.BoxGeometry(0.205, 0.004, 0.78).translate(0, 0.086, 0), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.95 }), false);
-  const wheelGeo = new THREE.CylinderGeometry(0.027, 0.027, 0.032, 10).rotateZ(Math.PI / 2);
-  const wm = new THREE.MeshStandardMaterial({ color: 0xf2f2e6, roughness: 0.5 });
-  g.add(deck, grip);
-  for (const z of [-0.27, 0.27]) for (const x of [-0.085, 0.085]) { const w = mesh(wheelGeo, wm); w.position.set(x, 0.028, z); g.add(w); }
+  g.add(flip);
+  g.userData.flip = flip;
   return g;
 }
+// How the board turns in a flip: about its long axis (roll: −1 the kickflip's way, +1 the heelflip's), and about up
+// (yaw: the shove-it's half turns)
+const FLIP_MOTION = { Kickflip: [-1, 0], Heelflip: [1, 0], 'Varial Kickflip': [-1, 1], Hardflip: [-1, -1] };
+const fmtPts = (n) => Math.round(n).toLocaleString('en-US');
 
 const _qTilt = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _vT = new THREE.Vector3(), _vN = new THREE.Vector3(), _vUp = new THREE.Vector3(0, 1, 0), _piv = new THREE.Vector3();
 /** Tilts a posed rig about the pivot (the board's contact) by the quaternion (the wall's normal) */
@@ -1512,9 +1566,28 @@ function tiltRig(rig, q, pivot) {
   }
 }
 
+const SKATE_STYLE = `
+.sk-special{position:relative;width:220px;height:9px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}
+.sk-special span{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ff8a00,#ffd23d)}
+.sk-special.is-full{animation:sk-glow .5s ease-in-out infinite alternate}
+.sk-special.is-full span{background:linear-gradient(90deg,#ffd23d,#fff6a8,#ffd23d)}
+@keyframes sk-glow{from{box-shadow:0 0 4px #ffd23d}to{box-shadow:0 0 16px #ffd23d,0 0 2px #fff}}
+.sk-label{font:800 10px Inter,system-ui,sans-serif;letter-spacing:.12em;opacity:.7;margin-bottom:-4px}
+.sk-names{max-width:min(560px,90vw);font:italic 800 14px Inter,system-ui,sans-serif;color:#fff;text-shadow:0 2px 0 #000,0 0 6px rgba(0,0,0,.6);line-height:1.25;min-height:18px}
+.sk-combo{font:italic 900 26px Inter,system-ui,sans-serif;color:#ffd23d;text-shadow:2px 2px 0 #7a2b00,0 0 10px rgba(0,0,0,.5);min-height:30px;letter-spacing:.02em}
+.sk-combo small{font-size:18px;color:#fff;margin-left:6px}
+.sk-gap{width:160px;height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
+.sk-gap span{display:block;height:100%;width:100%;background:#ffd23d;transform-origin:left}
+.sport-big.sk-bank{color:#5be08c;font-style:italic;text-shadow:3px 3px 0 #0b4d24,0 3px 14px rgba(0,0,0,.6)}
+.sport-big.sk-bail{color:#ff5b4f;font-style:italic;text-shadow:3px 3px 0 #5a0a05,0 3px 14px rgba(0,0,0,.6)}
+.sport-big.sk-special-on{color:#ffd23d;font-style:italic;text-shadow:3px 3px 0 #7a2b00,0 3px 14px rgba(0,0,0,.6)}
+.sk-land{font:italic 900 15px Inter,system-ui,sans-serif;min-height:18px}
+.sk-land.is-perfect{color:#3fd6ff}.sk-land.is-sloppy{color:#ffb15b}
+`;
+
 const skateBowl = {
   setup(run) {
-    const sb = run.sb = { deckY: bowlDeckY(), blips: new Blips(run.hooks.audio), cam: null, flashAt: 0 };
+    const sb = run.sb = { deckY: bowlDeckY(), blips: new Blips(run.hooks.audio), cam: null, flashAt: 0, landAt: 0, banked: 0 };
     const g = sb.group = buildBowl();
     g.name = 'Schuessla';
     const c0 = bowlToWorld(0, 0);
@@ -1530,11 +1603,19 @@ const skateBowl = {
     sb.ground = () => sb.deckY;
     for (const p of sb.crowd.people) p.rig.reset(p.x, p.z, p.yaw, sb.ground);
     const { hud, big } = hudPanel(run);
-    sb.ui = { hud, big, time: el('span', 'sport-flash is-gold'), score: el('span', 'sport-flash'), combo: el('div', 'sport-flash is-good'), trick: el('div', 'sport-flash'), bal: el('div', 'sport-balance') };
+    const style = el('style'); style.textContent = SKATE_STYLE; document.head.append(style);
+    run.cleanups.push(() => style.remove());
+    sb.ui = {
+      hud, big, time: el('span', 'sport-flash is-gold'), score: el('span', 'sport-flash'),
+      specialLabel: el('div', 'sk-label', 'SPECIAL'), special: el('div', 'sk-special'), specialFill: el('span'),
+      names: el('div', 'sk-names'), combo: el('div', 'sk-combo'), gap: el('div', 'sk-gap'), gapFill: el('span'),
+      land: el('div', 'sk-land'), trick: el('div', 'sport-flash'), bal: el('div', 'sport-balance')
+    };
+    sb.ui.special.append(sb.ui.specialFill); sb.ui.gap.append(sb.ui.gapFill);
     sb.ui.balNeedle = el('span'); sb.ui.bal.append(sb.ui.balNeedle); sb.ui.bal.hidden = true;
     const row = el('div', 'sport-row'); row.append(sb.ui.time, sb.ui.score);
-    hud.append(row, sb.ui.combo, sb.ui.trick, sb.ui.bal);
-    run.hints([[['W'], 'pump'], [['A', 'D'], 'carve / spin · grind: balance'], [['Space'], 'hold: grab · grind: drop in'], [['S'], 'brake']]);
+    hud.append(row, sb.ui.specialLabel, sb.ui.special, sb.ui.names, sb.ui.combo, sb.ui.gap, sb.ui.land, sb.ui.trick, sb.ui.bal);
+    run.hints([[['W'], 'speed'], [['A', 'D'], 'steer · spin · balance'], [['Space'], 'ollie · flip'], [['Q'], 'grab · manual'], [['Space', 'Q'], 'special']]);
     const cm = run.hooks.controllerManager;
     run.vehiclePanel({ label: 'Skateboard', topSpeedKmh: 30, camera: false }); // (the cluster at the bottom right, js/main.js: the person's speed)
     cm.personDriver = (dt) => skateBowl.drive(run, dt, cm);
@@ -1556,22 +1637,24 @@ const skateBowl = {
     const sb = run.sb;
     sb.cam = null;
     run._sportEdge_up = true;
-    touchButton(run, 'up', 'Grab');
+    run._sportEdge_down = true;
+    touchButton(run, 'up', 'Ollie');
+    touchButton(run, 'down', 'Grab');
   },
   drive(run, dt, cm) {
     const p = cm.entities.person, sb = run.sb, st = run.state, k = cm.keys;
     if (!st) return;
-    const dropKey = edge(run, cm, 'up');
+    const jumpDown = edge(run, cm, 'up'), grabDown = edge(run, cm, 'down');
     if (!st.started) {
       // on the deck at the coping, ready to drop in
       const w = bowlToWorld(0, -(BOWL.fb + BOWL.R + 0.25));
       p.position.set(w.x, sb.deckY, w.z);
       p.heading = bowlHeadingToWorld(0);
       p.speed = 0;
-      if (live(run) && (k.forward || dropKey)) {
+      if (live(run) && (k.forward || jumpDown)) {
         st.started = true;
         st.boarder = createBoarder(0.3, -(BOWL.fb + BOWL_SIGMA - 0.05));
-        st.boarder.vz = 1.2; st.boarder.vx = 0.4;
+        st.boarder.vz = 1.6; st.boarder.vx = 0.4;
         sb.blips.thud(1);
       }
       return;
@@ -1579,13 +1662,17 @@ const skateBowl = {
     const b = st.boarder;
     if (!st.over && live(run)) {
       const steer = cm.turnInput?.(dt) ?? (+k.left || 0) - (+k.right || 0); // (eased like a stick, js/controllers.js)
-      const ev = stepBoarder(b, { pump: !!k.forward, back: +k.backward || 0, steer, grab: !!k.up, drop: dropKey }, Math.min(dt, 0.05));
+      const dir = k.forward ? 'n' : k.backward ? 's' : (k.left || k.right) ? 'side' : null;
+      const ev = stepBoarder(b, {
+        pump: !k.backward, boost: !!k.forward, back: +k.backward || 0, steer, dir,
+        jump: !!k.up, jumpDown, grab: !!k.down, grabDown, special: st.score.special >= 1, chain: st.score.combo?.count || 0
+      }, Math.min(dt, 0.05));
       for (const e of ev) skateBowl.event(run, e);
-    } else if (b.mode === 'air' || b.mode === 'grind') {
-      for (const e of stepBoarder(b, { pump: false, steer: 0, grab: false, drop: true }, Math.min(dt, 0.05))) skateBowl.event(run, e);
+    } else if (b.mode !== 'ride' && b.mode !== 'bail') {
+      for (const e of stepBoarder(b, { steer: 0 }, Math.min(dt, 0.05))) skateBowl.event(run, e);
     } else {
       // (after the whistle: rolling out)
-      stepBoarder(b, { pump: false, back: 1, steer: 0 }, Math.min(dt, 0.05));
+      stepBoarder(b, { back: 1, steer: 0 }, Math.min(dt, 0.05));
     }
     const s = bowlSurface(b.px, b.pz);
     const w = bowlToWorld(s.x, s.z);
@@ -1593,84 +1680,134 @@ const skateBowl = {
     p.speed = boarderSpeed(b);
   },
   event(run, e) {
-    const sb = run.sb, st = run.state;
-    if (e.type === 'air') sb.blips.click(0.8);
-    else if (e.type === 'grind') sb.blips.tone(240, 0.3, { type: 'sawtooth', vol: 0.05 });
-    if (e.trick) {
-      const combo = addTrick(st.score, e.trick);
-      st.last = e.trick;
-      if (e.trick.ok) {
-        sb.blips.thud(0.9);
-        setText(sb.ui.trick, `${e.trick.name} +${e.trick.points}`); sb.ui.trick.className = 'sport-flash is-good';
-        if (combo && combo.count > 1) bigText(run, sb.ui.big, `×${comboMultiplier(combo)}`, e.trick.name, 900);
-      } else {
-        sb.blips.tone(150, 0.35, { slide: 0.5, vol: 0.2 });
-        setText(sb.ui.trick, SPORT_TEXT.comboLost(e.trick.name)); sb.ui.trick.className = 'sport-flash is-bad';
-        bigText(run, sb.ui.big, 'Bail!', '', 800);
+    const sb = run.sb, st = run.state, sc = st.score;
+    const flash = (text, cls) => { setText(sb.ui.trick, text); sb.ui.trick.className = `sport-flash ${cls}`; sb.flashAt = performance.now(); };
+    const add = (trick) => { addTrick(sc, trick); st.last = trick; };
+    switch (e.type) {
+      case 'air': sb.blips.click(e.popped ? 1.2 : 0.8); if (e.popped) sb.blips.tone(420, 0.08, { type: 'triangle', vol: 0.12, slide: 1.6 }); break;
+      case 'hop': sb.blips.click(1); break;
+      case 'flip': sb.blips.tone(900, 0.07, { type: 'triangle', vol: 0.1, slide: 1.5 }); break;
+      case 'grab': sb.blips.tone(330, 0.12, { type: 'sine', vol: 0.1, slide: 1.3 }); break;
+      case 'special':
+        sb.blips.tone(520, 0.5, { type: 'square', vol: 0.08, slide: 2 });
+        sb.ui.big.className = 'sport-big sk-special-on'; bigText(run, sb.ui.big, 'SPECIAL!', e.name, 900);
+        break;
+      case 'grind': sb.blips.tone(240, 0.3, { type: 'sawtooth', vol: 0.05 }); break;
+      case 'manual': sb.blips.tone(600, 0.06, { type: 'triangle', vol: 0.06 }); break;
+      case 'land': {
+        sb.blips.thud(e.quality === 'sloppy' ? 1.2 : 0.9);
+        for (const t of e.tricks) add(t);
+        const qt = e.quality === 'perfect' ? 'Perfect landing!' : e.quality === 'sloppy' ? 'Sloppy landing' : e.fakie ? 'Fakie' : '';
+        setText(sb.ui.land, qt); sb.ui.land.className = `sk-land is-${e.quality}`; sb.landAt = performance.now();
+        break;
       }
-      sb.flashAt = performance.now();
+      case 'grindEnd': case 'manualEnd': add(e.trick); break;
+      case 'bail':
+        add(e.trick);
+        sb.blips.tone(150, 0.35, { slide: 0.5, vol: 0.2 });
+        flash(e.trick.name, 'is-bad');
+        sb.ui.big.className = 'sport-big sk-bail'; bigText(run, sb.ui.big, 'Bail!', '', 900);
+        break;
+      default: break;
     }
   },
   pose(run, dt, p) {
-    const sb = run.sb, st = run.state, b = st?.boarder;
-    const rig = p.rig;
-    let yawB = 0, crouch = 0.45, arms = 'swing', tiltQ = null, s = null;
+    const st = run.state, b = st?.boarder;
+    const rig = p.rig, keys = run.hooks.controllerManager.keys;
+    let yawB = 0, crouch = 0.45, arms = 'swing', tiltQ = null, s = null, board = null;
     if (!b) {
-      yawB = 0;
-      const r = poseSkater(rig, p.position.x, p.position.y, p.position.z, bowlHeadingToWorld(yawB), { crouch: 0.2, phase: 0, push: 0, lean: 0, arms: 'swing' });
-      skateBowl.placeBoard(run, p.position, bowlHeadingToWorld(yawB), null, r);
+      const r = poseSkater(rig, p.position.x, p.position.y, p.position.z, bowlHeadingToWorld(0), { crouch: 0.2, phase: 0, push: 0, lean: 0, arms: 'swing' });
+      skateBowl.placeBoard(run, p.position, bowlHeadingToWorld(0), null, r, null);
       return;
     }
     s = bowlSurface(b.px, b.pz);
     if (b.mode === 'air') {
-      // facing out of the bowl at the takeoff, turning with the spin; grabbed: tucked
-      const out = Math.atan2(b.air.tx * 0 + s.ox, s.oz);
-      yawB = out + b.air.spin;
-      crouch = b.air.grab > 0.05 || run.hooks.controllerManager.keys.up ? 1 : 0.6;
-      arms = crouch >= 1 ? 'back' : 'swing';
+      const a = b.air;
+      // off the coping facing out of the bowl, turning with the spin; on the flat along the way
+      yawB = a.hop ? b.heading : Math.atan2(s.ox, s.oz) + a.spin;
+      const grabbing = !!a.grab || !!a.special;
+      crouch = grabbing ? 1 : 0.7;
+      arms = grabbing ? 'broom' : a.special ? 'back' : 'swing';
+      // the board: the flips turning it, a grab tipping it
+      let roll = 0, yaw = 0;
+      for (const f of a.flips) { const m = FLIP_MOTION[f.name] || [-1, 0]; roll += m[0] * f.p * f.n * TAU; yaw += m[1] * f.p * Math.PI; }
+      board = { roll, yaw, pitch: grabbing ? 0.28 : 0, lift: a.flips.some((f) => f.p < 1) ? 0.14 : 0 };
+      if (a.special === 'Christ Air' || a.special === 'Rocket Air') arms = 'back';
     } else if (b.mode === 'grind') {
       yawB = Math.atan2(b.grind.tx, b.grind.tz);
       crouch = 0.55;
-      arms = 'swing';
+      board = { roll: 0, yaw: b.grind.name === 'Crooked Grind' ? 0.35 : 0, pitch: b.grind.name === 'Nosegrind' ? -0.12 : b.grind.name === '5-0 Grind' ? 0.12 : 0, lift: 0 };
     } else {
       yawB = b.heading;
       crouch = b.mode === 'bail' ? 1 : 0.35 + 0.4 * Math.min(1, s.theta / 1.2);
+      if (b.manual) { crouch = 0.3; arms = 'stick'; board = { roll: 0, yaw: 0, pitch: b.manual.name === 'Nose Manual' ? -0.2 : 0.2, lift: 0.04 }; }
       // on the wall: the body tilted onto it (the wall's normal), the board along the way up or down
       if (s.theta > 0.02) {
         const w = bowlToWorld(s.x + s.nx, s.z + s.nz), c = bowlToWorld(s.x, s.z);
         _vN.set(w.x - c.x, s.ny, w.z - c.z).normalize();
         tiltQ = _qTilt.setFromUnitVectors(_vUp, _vN);
-        // (the board's heading on the wall: its direction projected back to the floor plane: the unrolled one)
       }
     }
     const yaw = bowlHeadingToWorld(yawB);
-    const lean = b.mode === 'ride' ? clamp(-((+run.hooks.controllerManager.keys.left || 0) - (+run.hooks.controllerManager.keys.right || 0)) * 0.25, -0.3, 0.3) : 0;
+    const lean = b.mode === 'ride' && !b.manual ? clamp(-((+keys.left || 0) - (+keys.right || 0)) * 0.25, -0.3, 0.3)
+      : b.manual ? clamp(b.manual.b * 0.3, -0.3, 0.3) : b.mode === 'grind' ? clamp(b.grind.b * 0.3, -0.3, 0.3) : 0;
     const r = poseSkater(rig, p.position.x, p.position.y, p.position.z, yaw, { crouch, phase: Math.PI / 2, push: 0, lean, arms });
     if (tiltQ) { _piv.copy(p.position); tiltRig(rig, tiltQ, _piv); }
-    skateBowl.placeBoard(run, p.position, yaw, tiltQ, r);
+    skateBowl.placeBoard(run, p.position, yaw, tiltQ, r, board);
   },
-  placeBoard(run, pos, yaw, tiltQ, r) {
-    const bd = run.sb.board;
+  placeBoard(run, pos, yaw, tiltQ, r, m) {
+    const bd = run.sb.board, flip = bd.userData.flip;
     bd.position.copy(pos);
     bd.quaternion.setFromAxisAngle(_vUp, yaw);
     if (tiltQ) bd.quaternion.premultiply(tiltQ);
-    // (the feet's yaw is the stance's: the board under them, along the travel)
+    flip.rotation.set(m ? m.pitch : 0, m ? m.yaw : 0, m ? m.roll : 0, 'YXZ');
+    flip.position.y = 0.07 + (m ? m.lift : 0);
     void r;
   },
   update(run, ctx, dt) {
     const sb = run.sb, st = run.state;
     if (!st) return;
+    const sc = st.score, ui = sb.ui;
     const left = Math.max(0, SKATE.runTime - st.t);
-    setText(sb.ui.time, st.started ? `${left.toFixed(1)} s` : 'Drop in: W');
-    setText(sb.ui.score, `${skateTotal(st.score)} pts`);
-    const c = st.score.combo;
-    setText(sb.ui.combo, c && c.count > 1 ? SPORT_TEXT.combo(comboMultiplier(c), comboValue(c)) : '');
-    const b = st.boarder;
-    sb.ui.bal.hidden = !(b && b.mode === 'grind');
-    if (b && b.mode === 'grind') sb.ui.balNeedle.style.left = `${clamp((b.grind.b + 1) / 2, 0, 1) * 100}%`;
-    if (sb.flashAt && performance.now() - sb.flashAt > 1600) { sb.ui.trick.textContent = ''; sb.flashAt = 0; }
-    if (st.over && !sb.whistled) { sb.whistled = true; sb.blips.beep(true); bigText(run, sb.ui.big, 'Time!', `${skateTotal(st.score)} pts`, 2000); }
-    poseCrowd(sb.crowd, dt, sb.ground, st.score.combo && st.score.combo.count > 2 ? 1 : 0);
+    setText(ui.time, st.started ? `${left.toFixed(1)} s` : 'Drop in: W');
+    setText(ui.score, `${fmtPts(skateTotal(sc))} pts`);
+    // the special meter
+    ui.specialFill.style.width = `${Math.round(sc.special * 100)}%`;
+    ui.special.classList.toggle('is-full', sc.special >= 1);
+    // the combo: the tricks so far (and the one in the air), its points × the multiplier, the time left to link
+    const b = st.boarder, c = sc.combo;
+    const names = c ? c.names.slice(-7) : [];
+    const a = b?.air;
+    if (a) {
+      for (const f of a.flips) names.push(f.n > 1 ? `${['', 'Double ', 'Triple '][f.n - 1]}${f.name}` : f.name);
+      if (a.grab) names.push(a.grab.name);
+      if (a.special) names.push(a.special);
+    }
+    if (b?.grind) names.push(b.grind.name);
+    if (b?.manual) names.push(b.manual.name);
+    setText(ui.names, `${c && c.names.length > 7 ? '… + ' : ''}${names.join(' + ')}`);
+    if (c) { ui.combo.replaceChildren(document.createTextNode(fmtPts(c.base)), el('small', null, `× ${comboMultiplier(c)}`)); ui.combo._v = 1; }
+    else if (ui.combo._v) { ui.combo.textContent = ''; ui.combo._v = 0; }
+    const busy = b && (b.mode !== 'ride' || b.manual);
+    ui.gap.hidden = !c;
+    ui.gapFill.style.transform = `scaleX(${busy ? 1 : clamp(1 - sc.sinceTrick / SKATE.comboGap, 0, 1)})`;
+    // a combo banked: its points big and green
+    if (sc.combos !== sb.banked) {
+      sb.banked = sc.combos;
+      if (sc.lastBank > 0) {
+        sb.ui.big.className = 'sport-big sk-bank';
+        bigText(run, sb.ui.big, `+${fmtPts(sc.lastBank)}`, sc.lastBank >= 5000 ? 'Sick combo!' : sc.lastBank >= 2000 ? 'Nice combo' : '', 1100);
+        sb.blips.tone(660, 0.12, { type: 'triangle', vol: 0.1 }); sb.blips.tone(990, 0.18, { type: 'triangle', vol: 0.1, delay: 0.1 });
+      }
+    }
+    // the balance (a grind, a manual)
+    const bal = b?.grind || b?.manual;
+    ui.bal.hidden = !bal;
+    if (bal) ui.balNeedle.style.left = `${clamp((bal.b + 1) / 2, 0, 1) * 100}%`;
+    if (sb.flashAt && performance.now() - sb.flashAt > 1600) { ui.trick.textContent = ''; sb.flashAt = 0; }
+    if (sb.landAt && performance.now() - sb.landAt > 1000) { ui.land.textContent = ''; sb.landAt = 0; }
+    if (st.over && !sb.whistled) { sb.whistled = true; sb.blips.beep(true); sb.ui.big.className = 'sport-big'; bigText(run, sb.ui.big, 'Time!', `${fmtPts(skateTotal(sc))} pts`, 2000); }
+    poseCrowd(sb.crowd, dt, sb.ground, (c && c.count > 3) || sc.special >= 1 ? 1 : 0);
   },
   after(run, ctx, dt) {
     const sb = run.sb;

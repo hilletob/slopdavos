@@ -974,23 +974,31 @@ export const DARTS_MISSION = {
 // vertical at the coping, R below the deck. The skater lives in the floor's plane "unrolled": beyond the floor's edge
 // the distance σ along the transition's arc counts as if flat (σ = 0 at the floor's edge, σmax = πR/2 at the coping);
 // the slope pulls back down the arc (g · sin θ, θ = σ/R). At the coping: fast enough out of the bowl -> an air
-// (straight up, along the coping while in the air, spin and grab; land facing back in, or fakie); slow up but quick
-// along the coping -> a grind (balance it with A/D); else the skater stalls and drops back in.
+// (straight up, along the coping while in the air, spin, flips and grabs; land facing back in, or fakie); slow up but
+// quick along the coping -> a grind (balance it with A/D); else the skater stalls and drops back in. Played like the
+// skate games: the skater pumps by itself, Space and Q do the tricks, a combo's points times its number of tricks.
 export const BOWL = { fa: 4.4, fb: 2.4, fc: 2.2, R: 2.2, deck: 0.9, coping: 0.06 };
 export const BOWL_SIGMA = (Math.PI * BOWL.R) / 2;
 export const SKATE = {
   friction: 0.16, drag: 0.006, // m/s², 1/m
-  pump: 5, pumpUp: 0.6, // m/s² pumping down a transition (W), its cost going up
-  push: 1.6, pushMax: 3.2, // pushing on the flat when slow
+  pump: 3.4, boost: 6.2, pumpUp: 0.4, // m/s²: the skater pumps down the walls by itself (input.pump), W harder (input.boost)
+  push: 1.8, pushMax: 3.4, boostPushMax: 5, // pushing on the flat when slow
   brake: 3,
-  turn: 2.3, // rad/s at most when carving
-  airMin: 1.4, // m/s out of the coping: an air
-  grindMin: 1.8, // m/s along the coping (and slower out of it): a grind
-  spinRate: 5.4, // rad/s in the air (A/D)
-  landTol: 0.62, // rad the landing may be off
-  grindDrift: 2.4, grindPull: 1.5, grindFix: 3.4, grindDecay: 0.35,
-  bailTime: 1.3, // s on the floor after a bail
-  comboGap: 2.6, comboMax: 5,
+  vmax: 8.5, // m/s: the fastest the skater rolls
+  turn: 2.6, // rad/s at most when carving
+  airMin: 1.4, airMax: 6.2, // m/s out of the coping: an air; its upward speed at most
+  ollieBoost: 1.6, popWindow: 0.45, // Space on the way up a wall: the ollie off the coping, so much higher, this long before
+  hopV: 2.7, // m/s: an ollie on the flat
+  grindMin: 1.5, // m/s along the coping (and slower out of it): a grind
+  spinRate: 7.5, spinAssist: 4, // rad/s in the air (A/D); the turn to the next half turn once A/D is let go
+  flipTime: 0.3, flipChain: 0.45, flipCatch: 0.8, // s a flip turns; a second tap this soon doubles it; landed before 80 %: a bail
+  landTol: 0.9, perfectTol: 0.22, sloppyTol: 0.55, // rad the landing may be off; perfect within, sloppy beyond
+  grabMin: 0.15, // s held to count
+  grindDrift: 1.7, grindPull: 1.2, grindFix: 3.6, grindDecay: 0.3,
+  manualDrift: 1.5, manualPull: 1.1, manualFix: 3.4,
+  bailTime: 1.2, // s on the floor after a bail
+  comboGap: 1.0, multMax: 20, repeatCut: 0.3, // s rolling between tricks (a manual across the floor links the walls); the multiplier's cap; a repeat in a combo worth 30 % less
+  specialFill: 3500, // the points banked that fill the special meter
   runTime: 60
 };
 
@@ -1021,7 +1029,7 @@ export function bowlSurface(px, pz, B = BOWL) {
 }
 
 export function createBoarder(px = 0, pz = -(BOWL.fb + BOWL_SIGMA - 0.05)) {
-  return { px, pz, vx: 0, vz: 0, heading: 0, mode: 'ride', air: null, grind: null, bailT: 0, y: 0, airs: 0, grinds: 0, bails: 0, rand: seededRandom(11) };
+  return { px, pz, vx: 0, vz: 0, heading: 0, mode: 'ride', air: null, grind: null, manual: null, pop: 0, bailT: 0, y: 0, airs: 0, grinds: 0, manuals: 0, flips: 0, bails: 0, rand: seededRandom(11) };
 }
 export const boarderSpeed = (b) => Math.hypot(b.vx, b.vz);
 
@@ -1032,13 +1040,57 @@ function onCoping(b) {
   return e;
 }
 
+// The tricks: the variant by the direction held when the button goes down (input.dir: 'n' W, 's' S, 'side' A/D, null)
+const FLIPS = { none: ['Kickflip', 150], s: ['Heelflip', 150], side: ['Varial Kickflip', 200], n: ['Hardflip', 250] };
+const GRABS = { none: ['Indy', 150], s: ['Tailgrab', 150], side: ['Melon', 200], n: ['Nosegrab', 170] };
+const GRINDS = { none: ['50-50 Grind', 100], s: ['5-0 Grind', 120], side: ['Crooked Grind', 150], n: ['Nosegrind', 130], grab: ['Smith Grind', 160] };
+const SPECIALS = { none: 'Christ Air', s: 'Judo Air', side: 'Madonna', n: 'Rocket Air' };
+const MULTI = ['', 'Double ', 'Triple '];
+const pick = (table, dir) => table[dir && table[dir] ? dir : 'none'];
+
+/** A new air: off the coping (along it at vt), out of a grind, or an ollie on the flat (hop) */
+function startAir(b, vy, vt, tx, tz, hop = false) {
+  b.mode = 'air';
+  b.air = { y: 0, vy, vt, tx, tz, hop, spin: 0, spinV: 0, spinDir: 0, steered: false, t: 0, peak: 0, flips: [], grabs: [], grab: null, special: null };
+  b.manual = null; b.pop = 0;
+}
+const flipName = (f) => `${MULTI[f.n - 1]}${f.name}`;
+const flipPoints = (f) => Math.round(f.base * [1, 2.4, 4][f.n - 1]);
+/** The tricks of an air once landed (the spin's, the flips', the grabs', the special's) */
+export function airTricks(a, quality = 'ok') {
+  const out = [];
+  const k = quality === 'sloppy' ? 0.75 : quality === 'perfect' ? 1.1 : 1;
+  const rot = Math.round(Math.abs(a.spin) / Math.PI) * 180;
+  if (a.hop) out.push({ name: 'Ollie', points: 25, ok: true });
+  else {
+    const side = a.spin >= 0 ? 'FS' : 'BS';
+    let name, pts = 100 + Math.round(a.peak * 80 + a.t * 30);
+    if (rot === 0) { name = 'Fakie Air'; pts += 20; }
+    else if (rot === 180) name = a.spin >= 0 ? 'Frontside Air' : 'Backside Air';
+    else { name = `${side} ${rot}`; pts += ((rot - 180) / 180) * 200 + (rot >= 900 ? 500 : 0); }
+    out.push({ name, points: Math.round(pts * k), ok: true, rot });
+  }
+  for (const f of a.flips) out.push({ name: flipName(f), points: Math.round(flipPoints(f) * k), ok: true });
+  for (const g of a.grabs) out.push({ name: g.name, points: Math.round((g.base + g.t * 150) * k), ok: true });
+  if (a.special) out.push({ name: a.special, points: 1000, ok: true, special: true });
+  return out;
+}
+/** The points of a grind: a second on the coping and its length */
+export function scoreGrind(t, dist = 0, name = '50-50 Grind', base = 100) {
+  return { points: Math.round(base + t * 140 + dist * 4), name, ok: true };
+}
+const scoreManual = (m) => ({ points: Math.round(m.base + m.t * 90), name: m.name, ok: true });
+
 /**
- * One step of the skater. `input`: { pump (W), back (S), steer -1..1 (positive: left), grab (Space held), drop (Space
- * went down) }. Returns the events: { type: 'air' | 'land' | 'grind' | 'grindEnd' | 'bail' | 'stall', trick? }.
+ * One step of the skater. `input`: { pump (the skater pumps by itself), boost (W), back (S), steer -1..1 (positive:
+ * left), dir ('n' | 's' | 'side' | null: the variant of a trick), jump (Space held), jumpDown (it went down), grab (Q
+ * held), grabDown, special (the meter is full), chain (the tricks in the combo: a manual wobbles more the longer it is) }. Returns the events: { type: 'air' | 'hop' | 'flip' | 'grab' |
+ * 'special' | 'land' (tricks, quality) | 'grind' | 'grindEnd' (trick) | 'manual' | 'manualEnd' (trick) | 'bail' | 'stall' }.
  */
 export function stepBoarder(b, input, dt, S = SKATE) {
   const ev = [];
   const steer = clamp(input.steer || 0, -1, 1);
+  const dir = input.dir || null;
   if (b.mode === 'bail') {
     b.bailT -= dt;
     const v = boarderSpeed(b), dec = Math.min(v, 4 * dt);
@@ -1047,39 +1099,7 @@ export function stepBoarder(b, input, dt, S = SKATE) {
     if (b.bailT <= 0) b.mode = 'ride';
     return ev;
   }
-  if (b.mode === 'air') {
-    const a = b.air;
-    a.t += dt;
-    a.y += a.vy * dt; a.vy -= G * dt;
-    a.peak = Math.max(a.peak, a.y);
-    a.spin += steer * S.spinRate * dt;
-    if (input.grab) a.grab += dt;
-    // along the coping
-    b.px += a.tx * a.vt * dt; b.pz += a.tz * a.vt * dt;
-    const e = onCoping(b);
-    a.tx = -e.nz; a.tz = e.nx;
-    if (a.vt < 0) { /* (keeps its sign: the tangent flips with the edge's direction only at the ends, not here) */ }
-    b.y = a.y;
-    if (a.y <= 0 && a.vy < 0) {
-      // the landing: facing back into the bowl (half a turn) or fakie (none)
-      const r = a.spin;
-      const forward = Math.abs(wrapPi(r - Math.PI)) < S.landTol || Math.abs(wrapPi(r + Math.PI)) < S.landTol;
-      const fakie = Math.abs(wrapPi(r)) < S.landTol;
-      const ok = forward || fakie;
-      const trick = scoreAir({ spin: r, grab: a.grab, peak: a.peak, time: a.t, fakie: fakie && !forward, ok });
-      // back in: down the wall, the speed along the coping kept
-      const e2 = floorEdge(b.px, b.pz);
-      const back = Math.abs(a.vy) * (ok ? 0.92 : 0.4);
-      b.px = e2.ex + e2.nx * (BOWL_SIGMA - 0.02); b.pz = e2.ez + e2.nz * (BOWL_SIGMA - 0.02);
-      b.vx = -e2.nx * back + a.tx * a.vt * (ok ? 1 : 0.4);
-      b.vz = -e2.nz * back + a.tz * a.vt * (ok ? 1 : 0.4);
-      b.mode = ok ? 'ride' : 'bail';
-      if (!ok) { b.bailT = S.bailTime; b.bails++; }
-      b.air = null; b.y = 0;
-      ev.push({ type: ok ? 'land' : 'bail', trick });
-    }
-    return ev;
-  }
+  if (b.mode === 'air') return stepAir(b, input, dt, S, steer, dir, ev);
   if (b.mode === 'grind') {
     const gr = b.grind;
     gr.t += dt;
@@ -1089,7 +1109,7 @@ export function stepBoarder(b, input, dt, S = SKATE) {
     gr.v = Math.max(0, gr.v - S.grindDecay * dt);
     b.px += gr.tx * gr.v * dt; b.pz += gr.tz * gr.v * dt;
     const e = onCoping(b);
-    gr.tx = -e.nz * Math.sign(gr.dir); gr.tz = e.nx * Math.sign(gr.dir);
+    gr.tx = -e.nz * gr.dir; gr.tz = e.nx * gr.dir;
     b.heading = Math.atan2(gr.tx, gr.tz);
     if (Math.abs(gr.b) > 1) {
       // off balance: down into the bowl
@@ -1100,49 +1120,95 @@ export function stepBoarder(b, input, dt, S = SKATE) {
       ev.push({ type: 'bail', trick: { points: 0, name: 'Slipped off the coping', ok: false } });
       return ev;
     }
-    if (input.drop || gr.v < 0.8) {
+    gr.dist += gr.v * dt;
+    if (input.jumpDown) {
+      // an ollie out of the grind: a little air along the coping, back into the bowl
+      const trick = scoreGrind(gr.t, gr.dist, gr.name, gr.base);
+      b.grind = null;
+      ev.push({ type: 'grindEnd', trick });
+      startAir(b, S.hopV, gr.v * gr.dir, -e.nz, e.nx);
+      ev.push({ type: 'air' });
+      return ev;
+    }
+    if (gr.v < 0.8 || (input.back && gr.t > 0.3)) {
       b.mode = 'ride';
       b.px = e.ex + e.nx * (BOWL_SIGMA - 0.03); b.pz = e.ez + e.nz * (BOWL_SIGMA - 0.03);
       b.vx = gr.tx * gr.v - e.nx * 1.2; b.vz = gr.tz * gr.v - e.nz * 1.2;
-      const trick = scoreGrind(gr.t, gr.dist);
+      const trick = scoreGrind(gr.t, gr.dist, gr.name, gr.base);
       b.grind = null;
       ev.push({ type: 'grindEnd', trick });
-      return ev;
     }
-    gr.dist += gr.v * dt;
     return ev;
   }
   // --- riding: the floor and the transitions ---
   const e = floorEdge(b.px, b.pz);
   const v = boarderSpeed(b);
+  b.pop = Math.max(0, b.pop - dt);
+  // a manual: Q held on the flat; balanced with A/D (no carving meanwhile); it keeps the combo going
+  if (!b.manual && input.grab && e.sigma <= 0 && v > 1) {
+    const [name, base] = dir === 'n' ? ['Nose Manual', 70] : ['Manual', 50];
+    b.manual = { name, base, b: 0, bv: 0, t: 0 };
+    b.manuals++;
+    ev.push({ type: 'manual' });
+  }
+  if (b.manual) {
+    const m = b.manual;
+    m.t += dt;
+    m.bv += ((b.rand() * 2 - 1) * S.manualDrift * (1 + 0.06 * Math.min(15, input.chain || 0)) + m.b * S.manualPull - steer * S.manualFix) * dt;
+    m.bv *= 1 - Math.min(1, dt * 1.2);
+    m.b += m.bv * dt;
+    if (Math.abs(m.b) > 1) {
+      b.manual = null; b.mode = 'bail'; b.bailT = S.bailTime; b.bails++;
+      ev.push({ type: 'bail', trick: { points: 0, name: 'Tail scraped', ok: false } });
+      return ev;
+    }
+    if (!input.grab || e.sigma > 0.25 || input.jumpDown) {
+      const trick = scoreManual(m);
+      b.manual = null;
+      ev.push({ type: 'manualEnd', trick });
+    }
+  }
+  // Space: on the flat an ollie, on the way up a wall the pop at the coping
+  if (input.jumpDown && !b.manual) {
+    const vout = b.vx * e.nx + b.vz * e.nz;
+    if (e.sigma > 0.3 && vout > 0) b.pop = S.popWindow;
+    else if (e.sigma <= 0.3) {
+      startAir(b, S.hopV, 0, 0, 0, true);
+      ev.push({ type: 'hop' });
+      return ev;
+    }
+  }
   let ax = 0, az = 0;
+  const pumpK = input.boost ? S.boost : input.pump ? S.pump : 0;
   if (e.sigma > 0) {
     const th = Math.min(e.sigma, BOWL_SIGMA) / BOWL.R, s = Math.sin(th);
     ax -= e.nx * G * s; az -= e.nz * G * s;
     // pumping: down the wall adds speed along the way, up it costs a little
     const vout = b.vx * e.nx + b.vz * e.nz;
-    if (input.pump && v > 0.3) {
-      const k = vout < 0 ? S.pump * s : -S.pumpUp * s;
+    if (pumpK && v > 0.3) {
+      const k = vout < 0 ? pumpK * s : -S.pumpUp * s;
       ax += (b.vx / v) * k; az += (b.vz / v) * k;
     }
-  } else if (input.pump && v < S.pushMax) {
+  } else if (pumpK && !b.manual && v < (input.boost ? S.boostPushMax : S.pushMax)) {
     const hx = Math.sin(b.heading), hz = Math.cos(b.heading);
     ax += hx * S.push; az += hz * S.push;
   }
   const res = (v > 0.05 ? S.friction : 0) + S.drag * v * v + (input.back || 0) * S.brake;
   if (v > 1e-6) { ax -= (b.vx / v) * res; az -= (b.vz / v) * res; }
   b.vx += ax * dt; b.vz += az * dt;
+  let v2 = boarderSpeed(b);
+  if (v2 > S.vmax) { b.vx *= S.vmax / v2; b.vz *= S.vmax / v2; v2 = S.vmax; }
   // carving: the velocity turns with the board
-  const v2 = boarderSpeed(b);
-  if (v2 > 0.2 && steer) {
-    const w = steer * Math.min(S.turn, 7 / Math.max(1, v2)) * dt;
+  const carve = b.manual ? 0 : steer;
+  if (v2 > 0.2 && carve) {
+    const w = carve * Math.min(S.turn, 7 / Math.max(1, v2)) * dt;
     const c = Math.cos(w), s = Math.sin(w);
     // (heading convention: x = sin h, z = cos h; turning left raises h)
     const nvx = b.vx * c + b.vz * s, nvz = -b.vx * s + b.vz * c;
     b.vx = nvx; b.vz = nvz;
   }
   if (v2 > 0.3) b.heading = Math.atan2(b.vx, b.vz);
-  else if (steer) b.heading = wrapPi(b.heading + steer * 1.5 * dt);
+  else if (carve) b.heading = wrapPi(b.heading + carve * 1.5 * dt);
   rideMove(b, dt);
   // the coping
   const e2 = floorEdge(b.px, b.pz);
@@ -1152,16 +1218,18 @@ export function stepBoarder(b, input, dt, S = SKATE) {
     const vt = b.vx * tx + b.vz * tz;
     onCoping(b);
     if (vout >= S.airMin) {
-      b.mode = 'air';
-      b.air = { y: 0, vy: vout, vt, tx, tz, spin: 0, grab: 0, t: 0, peak: 0 };
+      const popped = b.pop > 0;
+      startAir(b, Math.min(S.airMax, vout + (popped ? S.ollieBoost : 0)), vt, tx, tz);
+      b.air.popped = popped;
       b.airs++;
-      ev.push({ type: 'air' });
+      ev.push({ type: 'air', popped });
     } else if (Math.abs(vt) >= S.grindMin) {
       b.mode = 'grind';
-      const dir = Math.sign(vt);
-      b.grind = { b: 0, bv: 0, t: 0, v: Math.abs(vt), dir, tx: tx * dir, tz: tz * dir, dist: 0 };
+      const sgn = Math.sign(vt);
+      const [name, base] = input.grab ? GRINDS.grab : pick(GRINDS, dir);
+      b.grind = { b: 0, bv: 0, t: 0, v: Math.abs(vt), dir: sgn, tx: tx * sgn, tz: tz * sgn, dist: 0, name, base };
       b.grinds++;
-      ev.push({ type: 'grind' });
+      ev.push({ type: 'grind', name });
     } else {
       // a stall: the speed out of the bowl is gone, back down
       b.vx -= e2.nx * Math.max(0, vout); b.vz -= e2.nz * Math.max(0, vout);
@@ -1170,52 +1238,125 @@ export function stepBoarder(b, input, dt, S = SKATE) {
   }
   return ev;
 }
+
+function stepAir(b, input, dt, S, steer, dir, ev) {
+  const a = b.air;
+  a.t += dt;
+  a.y += a.vy * dt; a.vy -= G * dt;
+  a.peak = Math.max(a.peak, a.y);
+  // the special: Space and Q together with the meter full
+  const both = (input.grabDown && input.jump) || (input.jumpDown && input.grab);
+  if (input.special && both && !a.special && !a.hop) {
+    a.special = SPECIALS[dir && SPECIALS[dir] ? dir : 'none'];
+    if (a.grab) a.grab = null;
+    // (Space a moment before Q: that tap was the special's, not a flip)
+    const last = a.flips[a.flips.length - 1];
+    if (last && last.n === 1 && a.t - last.t0 < 0.15) { a.flips.pop(); b.flips--; }
+    ev.push({ type: 'special', name: a.special });
+  } else {
+    // a flip on Space (tapped again quickly: a double, a triple)
+    if (input.jumpDown) {
+      const last = a.flips[a.flips.length - 1];
+      const [name, base] = pick(FLIPS, dir);
+      if (last && last.name === name && last.n < 3 && a.t - last.t0 < S.flipChain + (last.n - 1) * S.flipTime) { last.n++; last.dur += S.flipTime; ev.push({ type: 'flip', name: flipName(last) }); }
+      else if (!last || last.p >= S.flipCatch) { a.flips.push({ name, base, n: 1, t0: a.t, dur: S.flipTime, p: 0 }); b.flips++; ev.push({ type: 'flip', name }); }
+    }
+    // a grab while Q is held
+    if (input.grab && !a.special) {
+      if (!a.grab) { const [name, base] = pick(GRABS, dir); a.grab = { name, base, t: 0 }; ev.push({ type: 'grab', name }); }
+      a.grab.t += dt;
+    } else if (a.grab) { if (a.grab.t >= S.grabMin) a.grabs.push(a.grab); a.grab = null; }
+  }
+  for (const f of a.flips) f.p = Math.min(1, (a.t - f.t0) / f.dur);
+  if (a.hop) {
+    // an ollie on the flat: the board rolls on under the skater
+    if (steer && boarderSpeed(b) > 0.2) {
+      const w = steer * S.turn * 0.6 * dt, c = Math.cos(w), s = Math.sin(w);
+      const nvx = b.vx * c + b.vz * s, nvz = -b.vx * s + b.vz * c;
+      b.vx = nvx; b.vz = nvz;
+      b.heading = Math.atan2(b.vx, b.vz);
+    }
+    rideMove(b, dt);
+  } else {
+    // the spin: A/D; let go, it turns on to the next half turn; never touched, the plain air's half turn by itself
+    const tLeft = Math.max(0.05, (a.vy + Math.sqrt(Math.max(0, a.vy * a.vy + 2 * G * a.y))) / G);
+    if (steer) { a.steered = true; a.spinV = steer * S.spinRate; a.spinDir = Math.sign(steer); }
+    else {
+      // (the turn carries on: past a third of the next half turn it is finished, else taken back)
+      const target = a.steered ? Math.round(a.spin / Math.PI + 0.35 * a.spinDir) * Math.PI : Math.PI * (Math.sign(a.vt) || 1);
+      const rest = target - a.spin;
+      const w = Math.min(12, Math.max(S.spinAssist, Math.abs(rest) / tLeft));
+      a.spinV = Math.abs(rest) < 1e-3 ? 0 : Math.sign(rest) * Math.min(w, Math.abs(rest) / dt);
+    }
+    a.spin += a.spinV * dt;
+    // along the coping
+    b.px += a.tx * a.vt * dt; b.pz += a.tz * a.vt * dt;
+    const e = onCoping(b);
+    a.tx = -e.nz; a.tz = e.nx;
+  }
+  b.y = a.y;
+  if (a.y > 0 || a.vy >= 0) return ev;
+  // --- the landing ---
+  if (a.grab) { if (a.grab.t >= S.grabMin) a.grabs.push(a.grab); a.grab = null; }
+  const off = Math.abs(wrapPi(a.spin - Math.round(a.spin / Math.PI) * Math.PI));
+  const flipOpen = a.flips.find((f) => f.p < S.flipCatch);
+  const flipLate = a.flips.some((f) => f.p < 1);
+  const ok = !flipOpen && off < S.landTol;
+  const quality = !ok ? 'bail' : off > S.sloppyTol || flipLate ? 'sloppy' : off < S.perfectTol ? 'perfect' : 'ok';
+  const fakie = Math.abs(wrapPi(a.spin)) < Math.PI / 2;
+  if (a.hop) {
+    b.air = null; b.y = 0;
+    if (ok) { b.mode = 'ride'; ev.push({ type: 'land', tricks: airTricks(a, quality), quality, fakie: false }); }
+    else { b.mode = 'bail'; b.bailT = S.bailTime; b.bails++; ev.push({ type: 'bail', trick: { points: 0, name: 'Board flipped away', ok: false } }); }
+    return ev;
+  }
+  // back in: down the wall, the speed along the coping kept
+  const e2 = floorEdge(b.px, b.pz);
+  const back = Math.abs(a.vy) * (ok ? 0.92 : 0.4);
+  b.px = e2.ex + e2.nx * (BOWL_SIGMA - 0.02); b.pz = e2.ez + e2.nz * (BOWL_SIGMA - 0.02);
+  b.vx = -e2.nx * back + a.tx * a.vt * (ok ? 1 : 0.4);
+  b.vz = -e2.nz * back + a.tz * a.vt * (ok ? 1 : 0.4);
+  b.heading = Math.atan2(b.vx, b.vz);
+  b.mode = ok ? 'ride' : 'bail';
+  b.air = null; b.y = 0;
+  if (ok) ev.push({ type: 'land', tricks: airTricks(a, quality), quality, fakie });
+  else { b.bailT = S.bailTime; b.bails++; ev.push({ type: 'bail', trick: { points: 0, name: flipOpen ? 'Board flipped away' : 'Landed sideways', ok: false } }); }
+  return ev;
+}
 function rideMove(b, dt) {
   b.px += b.vx * dt; b.pz += b.vz * dt;
   const e = floorEdge(b.px, b.pz);
   if (e.sigma > BOWL_SIGMA) { b.px = e.ex + e.nx * BOWL_SIGMA; b.pz = e.ez + e.nz * BOWL_SIGMA; }
 }
 
-const GRABS = ['Indy', 'Melon', 'Stalefish', 'Mute'];
-/** The points of an air: { spin (rad), grab (s), peak (m over the coping), time, fakie, ok } */
-export function scoreAir({ spin = 0, grab = 0, peak = 0, time = 0, fakie = false, ok = true }) {
-  if (!ok) return { points: 0, name: 'Bail', ok: false, rot: 0 };
-  // the rotation in half turns (the basic air turns 180° to come back in forward)
-  const rot = Math.round(Math.abs(spin) / Math.PI) * 180;
-  const grabbed = grab >= 0.22;
-  let points = 60 + Math.round(peak * 45) + Math.round(time * 20);
-  points += Math.max(0, rot - 180) / 180 * 90 + (fakie ? 40 : 0);
-  if (grabbed) points += 50 + Math.round(Math.min(0.6, grab - 0.22) * 80);
-  const side = spin >= 0 ? 'Frontside' : 'Backside';
-  const parts = [];
-  if (fakie) parts.push(rot ? `Fakie ${rot}` : 'Fakie air');
-  else parts.push(rot <= 180 ? `${side} air` : `${side} ${rot}`);
-  if (grabbed) parts.push(GRABS[Math.min(GRABS.length - 1, Math.floor(grab * 3))]);
-  return { points: Math.round(points), name: parts.join(' '), ok: true, rot };
-}
-/** The points of a grind: a second on the coping and its length */
-export function scoreGrind(t, dist = 0) {
-  const points = Math.round(40 + t * 70 + dist * 4);
-  return { points, name: t > 1.5 ? 'Long 50-50 grind' : '50-50 grind', ok: true };
-}
-
-/** The run's score: tricks chained within SKATE.comboGap s build a combo, its points × (1 + ½ a trick after the first),
- *  banked at SKATE.comboMax tricks (×3) or when the chain breaks; a bail loses the combo */
-export function createSkateScore() { return { total: 0, combo: null, tricks: [], best: null, sinceTrick: 99 }; }
+/** The run's score, as the skate games count it: the tricks of a combo add up, times their number (at most
+ *  SKATE.multMax); a trick repeated in the same combo is worth less each time. The combo goes on while the skater is in
+ *  the air, on the coping or in a manual and SKATE.comboGap s rolling after; then it is banked (and fills the special
+ *  meter). A bail loses the combo and empties the meter. */
+export function createSkateScore() { return { total: 0, combo: null, tricks: [], best: null, bestCombo: 0, combos: 0, lastBank: 0, sinceTrick: 99, special: 0 }; }
 export function addTrick(sc, trick) {
-  if (!trick || !trick.ok) { sc.combo = null; return null; }
+  if (!trick || !trick.ok) { dropCombo(sc); return null; }
+  if (!(sc.combo && sc.sinceTrick <= SKATE.comboGap)) { bankCombo(sc); sc.combo = { count: 0, base: 0, names: [], seen: {} }; }
+  const c = sc.combo;
+  const k = c.seen[trick.name] || 0;
+  c.seen[trick.name] = k + 1;
+  c.count++; c.base += Math.round(trick.points * Math.max(0.25, 1 - SKATE.repeatCut * k)); c.names.push(trick.name);
   sc.tricks.push(trick);
   if (!sc.best || trick.points > sc.best.points) sc.best = trick;
-  if (sc.combo && sc.sinceTrick <= SKATE.comboGap) { sc.combo.count++; sc.combo.base += trick.points; sc.combo.names.push(trick.name); }
-  else { bankCombo(sc); sc.combo = { count: 1, base: trick.points, names: [trick.name] }; }
   sc.sinceTrick = 0;
-  const combo = sc.combo;
-  if (combo.count >= SKATE.comboMax) bankCombo(sc);
-  return combo;
+  return c;
 }
-export const comboMultiplier = (c) => (c ? 1 + 0.5 * (Math.min(SKATE.comboMax, c.count) - 1) : 1);
+export const comboMultiplier = (c) => (c ? Math.max(1, Math.min(SKATE.multMax, c.count)) : 1);
 export const comboValue = (c) => (c ? Math.round(c.base * comboMultiplier(c)) : 0);
-export function bankCombo(sc) { if (sc.combo) { sc.total += comboValue(sc.combo); sc.combo = null; } }
+export function bankCombo(sc) {
+  if (!sc.combo) return 0;
+  const v = comboValue(sc.combo);
+  sc.total += v; sc.bestCombo = Math.max(sc.bestCombo, v); sc.combos++; sc.lastBank = v;
+  sc.special = Math.min(1, sc.special + v / SKATE.specialFill);
+  sc.combo = null;
+  return v;
+}
+export function dropCombo(sc) { sc.combo = null; sc.special = 0; }
 /** The clock between tricks: a combo left alone too long is banked */
 export function tickScore(sc, dt, busy = false) {
   if (busy) return;
@@ -1239,14 +1380,15 @@ export const bowlHeadingToWorld = (h, site = SCHUESSLA) => wrapPi(h + site.headi
 export const SKATE_BOWL_MISSION = {
   id: 'skate-bowl',
   title: 'Skating the Schüssla',
-  intro: 'The Schüssla in the Färich, the concrete bowl Davos\' skaters designed themselves. You drop in for a 60 s run: W pumps down the walls for speed (and pushes on the flat), A/D carve. Out over the coping fast enough and you are in the air: A/D spin, hold Space to grab; come back in facing down the wall (half a turn) or fakie. Ride up slowly but fast along the rim and you lock into a grind: balance it with A/D, Space drops back in. Tricks within 2.6 s of each other build a combo (×1.5 … ×3 at five tricks); a bail loses it.',
+  intro: 'The Schüssla in the Färich, the concrete bowl Davos\' skaters designed themselves: a 60 s session. The board pumps by itself (W: faster, S: brake, A/D: steer). Off the coping you fly: Space flips the board (tap twice: a double), Q grabs, A/D spins; let go and you come round by yourself. W, S or A/D held change the trick. Space on the way up a wall pops you higher. Slow along the rim you grind it (A/D: balance, Space: ollie out); on the flat Space is an ollie and Q held a manual. Every trick adds its points and raises the multiplier; the combo holds in the air, on the coping, in a manual and one second after. Banked combos fill the special meter: full, Space + Q throw a special. A bail loses the combo and the meter.',
   mode: 'person',
   season: 'summer',
   time: 'golden',
   features: ['skateBowl'],
   scoreMode: true,
   scoreUnit: 'pts',
-  medals: { gold: 6000, silver: 3500, bronze: 1500 },
+  medals: { gold: 60000, silver: 30000, bronze: 10000 },
+  board: 'skate-bowl-2', // (the skate game's scoring of 2026-12-10: a new list, supabase/migrations/20261210120000_skate_bowl_2.sql)
   colour: '#9b5cff',
   icon: 'skateboard',
   finish: 'Session over: the locals on the deck bang their boards on the coping.',
@@ -1263,9 +1405,8 @@ export const SKATE_BOWL_MISSION = {
   score: (state) => skateTotal(state.score),
   summary(state) {
     const sc = state.score, b = state.boarder;
-    const best = sc.best ? `${sc.best.name} (${sc.best.points})` : '';
-    const lines = [msg('{n} tricks{best}', (q) => `${q.n} Tricks${q.name ? ` · beste: ${q.name}` : ''}`, { n: sc.tricks.length, best: best && ` · best: ${best}`, name: best })];
-    if (b) lines.push(msg('{a} airs · {b} grinds · {c} {bails}', (q) => `${q.a} Airs · ${q.b} Grinds · ${q.c} ${q.c === 1 ? 'Sturz' : 'Stürze'}`, { a: b.airs, b: b.grinds, c: b.bails, bails: b.bails === 1 ? 'bail' : 'bails' }));
+    const lines = [msg('{n} tricks · best combo {c}', '{n} Tricks · beste Kombo {c}', { n: sc.tricks.length, c: sc.bestCombo.toLocaleString('en-US') })];
+    if (b) lines.push(msg('{a} airs · {f} flips · {g} grinds · {m} manuals · {c} {bails}', (q) => `${q.a} Airs · ${q.f} Flips · ${q.g} Grinds · ${q.m} Manuals · ${q.c} ${q.c === 1 ? 'Sturz' : 'Stürze'}`, { a: b.airs, f: b.flips, g: b.grinds, m: b.manuals, c: b.bails, bails: b.bails === 1 ? 'bail' : 'bails' }));
     return lines;
   },
   objectives: [
@@ -1280,7 +1421,7 @@ export const SKATE_BOWL_MISSION = {
       check(ctx, state) {
         const sc = state.score;
         const left = Math.max(0, SKATE.runTime - state.t);
-        const combo = sc.combo ? ` · combo ×${comboMultiplier(sc.combo)} (${comboValue(sc.combo)})` : '';
+        const combo = sc.combo ? ` · combo ${comboValue(sc.combo)}` : '';
         return { done: state.over, progress: Math.min(1, state.t / SKATE.runTime), text: `${Math.ceil(left)} s · ${skateTotal(sc)} pts${combo}`, target: null, hint: state.last ? `${state.last.name}${state.last.points ? ` +${state.last.points}` : ''}` : null };
       }
     }
@@ -1316,8 +1457,5 @@ export const SPORT_TEXT = {
   backTo: (n) => msg('back to {n}', 'zurück auf {n}', { n }),
   x01: (left) => msg('301 double out · {n} left', '301 Double Out · noch {n}', { n: left }),
   dartLine: (darts) => msg('Dart {a} of {b} · turn {c}, dart {d}', 'Pfeil {a} von {b} · Runde {c}, Pfeil {d}',
-    { a: Math.min(DART.maxDarts, darts + 1), b: DART.maxDarts, c: Math.floor(darts / 3) + 1, d: (darts % 3) + 1 }),
-  // the bowl: a combo lost on a trick, the combo running
-  comboLost: (trick) => msg('{n}: combo lost', '{n|t}: Kombo verloren', { n: trick }),
-  combo: (m, v) => msg('Combo ×{m} · {v}', 'Kombo ×{m} · {v}', { m, v })
+    { a: Math.min(DART.maxDarts, darts + 1), b: DART.maxDarts, c: Math.floor(darts / 3) + 1, d: (darts % 3) + 1 })
 };

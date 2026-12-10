@@ -763,13 +763,12 @@ test('the fun, bar, sport and golf missions translate their HUDs, key bars and r
   says(SPORT_TEXT.darts(7), 'darts: 7', 'Pfeile: 7');
   says(SPORT_TEXT.dartLine(3), `Dart 4 of ${sport.DART.maxDarts} · turn 2, dart 1`, `Pfeil 4 von ${sport.DART.maxDarts} · Runde 2, Pfeil 1`);
   says(SPORT_TEXT.x01(120), '301 double out · 120 left', '301 Double Out · noch 120');
-  says(SPORT_TEXT.combo(2, 340), 'Combo ×2 · 340', 'Kombo ×2 · 340');
-  says(SPORT_TEXT.comboLost('Bail'), 'Bail: combo lost', 'Sturz: Kombo verloren');
   // the HUDs' fixed words, the key bars' labels (run.actions, run.hints) and the pieces, roles and holes they name
   const words = [
     'SHOOT', 'La Onda scores', 'slide the rod', 'pick a rod', 'Send cabin', 'Move', 'Turn', 'Drop', 'The cabin is leaving …', 'Doors closed: depart', 'missed',
     'aim, then strike in the green', 'a station · the usual: the drink', 'the station at work: stop in the green',
     'Classic', 'GO!', 'Power', 'Putt', 'Overview', 'In the ditch!', 'Throw', 'BUST', 'Miss', 'game on', 'Drop in: W', 'Bail!', 'Time!', 'Cart',
+    'Perfect landing!', 'Sloppy landing', 'Sick combo!', 'Nice combo', 'Tail scraped', 'Board flipped away', 'Landed sideways', 'speed', 'steer · spin · balance', 'ollie · flip', 'grab · manual', 'special',
     ...Object.values(fun.GONDOLA_PIECES).map((p) => p.label).filter((l) => l !== 'Snowboarder'),
     ...fun.FOOSBALL_RODS.map((r) => r.role), ...sport.MINIGOLF_HOLES.map((h) => h.name)
   ];
