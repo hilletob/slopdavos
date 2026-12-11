@@ -6,6 +6,8 @@
 // each a prism down to the ground; heights in the world frame (y = m a.s.l. − 1558, js/davos-frame.js).
 //  - OpenStreetMap w107675929 (the SLF and the restaurant), batches 1, 3, 4, 6, 7, 10, 12, 13, 15 of 11/1737/1048
 //    (13 is a lower block wholly under batch 10's roof: left out of the tiles, not rebuilt);
+//  - w25675180 (OSM names it a sports club; the photographs show it is the institute's long block east of the stone
+//    tower with the emblem), batches 3, 4, 5 of 11/1738/1048, left in the tiles in the first round;
 //  - w107675934 (the top station), batches 5, 8, 9; w1526307047 (the tall slab west of it), batch 14; east of them,
 //    on no footprint of OSM's, batches 0, 2, 11; the gallery over the funicular's last metres south of the station,
 //    batches 1 and 3 of 11/1737/1047. (Batches 0 and 2 of 11/1737/1047 are flat decks at y 1095, under the ground:
@@ -23,6 +25,12 @@
 // lower blocks before it. Each wall carries the look of the photograph it faces (at the heights the ground leaves it
 // there); the walls neither shows are light grey plaster over a rubble-stone foot with some windows, a band of
 // windows under the tallest roofs towards the valley.
+// Second round, after web photographs (the piste below in winter, the institute from the south, the Berghaus at dusk and
+// from the west, the complex from above in summer): the institute's skin on every face of its blocks (stone storeys
+// with shuttered windows down to the slope, the panels and the larch storey under the roof, white storeys on the
+// higher blocks), its emblem on the tower's light head, the Berghaus' other faces stone with its red ribbon of windows
+// in timber, the station's blocks board-marked concrete with few large openings and the station's name, railings,
+// masts and the weather mast on the roofs.
 
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
@@ -36,6 +44,8 @@ export const WEISSFLUHJOCH = {
     [-1997.6, -4132.6], [-1958.7, -4147.4], [-2001.6, -4133.5], [-1970.3, -4142.8],
     // the top station (11/1737/1048)
     [-1906.7, -4096.5], [-1917.6, -4087.0], [-1942.8, -4086.4], [-1935.1, -4084.7], [-1934.1, -4101.7], [-1918.6, -4094.8], [-1963.5, -4088.0],
+    // the institute's long block east of it (11/1738/1048)
+    [-1889.9, -4095.0], [-1890.5, -4104.7], [-1881.5, -4093.6],
     // the gallery (11/1737/1047)
     [-1924.5, -4066.5], [-1922.6, -4052.6]
   ].map(([x, z]) => ({ x, z, r: 3 })),
@@ -62,32 +72,33 @@ export const WEISSFLUHJOCH = {
   // whose walls they stand in for (none: the module's own colliders); `windows: false` closed
   parts: [
     // the institute: its middle (batch 3), the strip towards the gondola's hall, its west end, the stair tower
-    { id: 'slf-west', style: 'plain', look: { track: 'slf', north: 'yellow' }, osm: 'w107675929', top: 1114.0,
+    { id: 'slf-west', style: 'plain', look: { track: 'slf', north: 'yellow', other: 'slf' }, osm: 'w107675929', top: 1114.0,
       ring: [[-1976.9, -4136.9], [-1989.5, -4137.5], [-1990.2, -4128.0], [-1990.3, -4126.0], [-1992.8, -4126.3], [-1993.0, -4121.5], [-2001.8, -4123.0],
         [-2001.7, -4121.7], [-2003.5, -4121.9], [-2004.0, -4111.0], [-1977.7, -4119.7], [-1984.3, -4127.7], [-1977.3, -4127.4]] },
-    { id: 'slf-link', style: 'plain', look: { track: 'slf' }, osm: 'w107675929', top: 1114.25,
+    { id: 'slf-link', style: 'plain', look: { track: 'slf', other: 'slf' }, osm: 'w107675929', top: 1114.25,
       ring: [[-1965.0, -4137.1], [-1971.2, -4136.6], [-1977.3, -4127.4], [-1951.7, -4131.5], [-1951.7, -4133.7], [-1954.5, -4133.3], [-1965.2, -4131.8]] },
-    { id: 'slf-main', style: 'plain', look: { track: 'slf', north: 'yellow' }, osm: 'w107675929', top: 1117.2,
+    { id: 'slf-main', style: 'plain', look: { track: 'slf', north: 'yellow', other: 'slf' }, osm: 'w107675929', top: 1117.2, roofRail: true,
+      antennas: [[0.12, 0.3, 6.0]], weatherMast: [0.93, 0.6, 9.0],
       ring: [[-1991.5, -4141.8], [-1991.7, -4137.6], [-1971.2, -4136.6], [-1970.6, -4148.6], [-1991.2, -4149.5], [-1991.3, -4147.0], [-1990.3, -4146.9], [-1990.6, -4141.8]] },
-    { id: 'slf-north', style: 'plain', look: { track: 'slf', north: 'oxblood' }, osm: 'w107675929', top: 1115.8,
+    { id: 'slf-north', style: 'plain', look: { track: 'slf', north: 'oxblood', other: 'slf' }, osm: 'w107675929', top: 1115.8,
       ring: [[-1988.6, -4152.4], [-1988.8, -4149.4], [-1991.2, -4149.5], [-1991.3, -4147.0], [-1994.0, -4147.1], [-1994.2, -4143.4], [-1997.2, -4143.6], [-1996.8, -4152.7]] },
-    { id: 'slf-tower', style: 'plain', look: { track: 'slf' }, osm: 'w107675929', top: 1123.7, antennas: [[0.3, 0.35, 7.5], [0.7, 0.6, 4.5]],
+    { id: 'slf-tower', style: 'plain', look: { track: 'slf', other: 'slf' }, osm: 'w107675929', top: 1123.7, antennas: [[0.3, 0.35, 7.5], [0.7, 0.6, 4.5]],
       ring: [[-1994.5, -4147.6], [-1994.8, -4141.4], [-1990.1, -4141.2], [-1989.8, -4147.4]] },
     // the Gipfelbahn's hall (batch 10, over batch 13): a roof falling east; the rope leaves through its west wall
     { id: 'gipfelbahn', style: 'plain', look: { track: 'slf', north: 'oxblood' }, osm: 'w107675929', roof: { y0: 1104.25, gx: -0.2778, gz: -0.0362 },
       ring: [[-1994.2, -4142.7], [-2003.3, -4143.9], [-2004.0, -4138.4], [-2005.3, -4128.8], [-2006.0, -4123.3], [-2004.5, -4121.8], [-2001.5, -4121.4],
         [-1992.7, -4121.2], [-1992.5, -4126.0], [-1990.1, -4125.7], [-1989.3, -4137.5], [-1991.7, -4137.6], [-1991.5, -4141.8], [-1994.3, -4141.9]] },
     // the pavilion behind the low wing (batch 15)
-    { id: 'pavilion', style: 'plain', look: { track: 'slf' }, osm: 'w107675929', top: 1110.1,
+    { id: 'pavilion', style: 'plain', look: { track: 'slf', other: 'slf' }, osm: 'w107675929', top: 1110.1,
       ring: [[-1964.6, -4148.4], [-1965.0, -4136.6], [-1971.2, -4136.9], [-1970.7, -4148.5]] },
     // the low wing on the north side (batch 7)
-    { id: 'terrace-wing', style: 'plain', look: { track: 'slf' }, osm: 'w107675929', top: 1106.6,
+    { id: 'terrace-wing', style: 'plain', look: { track: 'slf', other: 'slf' }, osm: 'w107675929', top: 1106.6,
       ring: [[-1962.8, -4155.2], [-1963.1, -4148.5], [-1970.6, -4148.4], [-1982.6, -4149.1], [-1982.5, -4156.1]] },
     // the Schifer gondola's hall (batch 12); the rope leaves through its north wall
     { id: 'gondola', style: 'plain', look: { track: 'slf', north: 'redblock' }, redRoof: true, osm: 'w107675929', top: 1116.8, antennas: [[0.5, 0.2, 3.5]],
       ring: [[-1962.5, -4162.6], [-1963.1, -4148.5], [-1964.6, -4148.5], [-1965.2, -4131.8], [-1953.5, -4133.5], [-1952.3, -4162.2]] },
     // the east block (batch 4), its long face towards the station
-    { id: 'parsenn', style: 'plain', look: { track: 'slf' }, osm: 'w107675929', top: 1117.9,
+    { id: 'parsenn', style: 'plain', look: { track: 'slf', other: 'slf' }, osm: 'w107675929', top: 1117.9, roofRail: true, antennas: [[0.75, 0.45, 5.0]],
       ring: [[-1953.5, -4133.4], [-1952.4, -4161.0], [-1922.5, -4159.9], [-1922.8, -4153.0]] },
     // the Parsennbahn's top station and the buildings round it (`band`: a row of windows under the roof towards the
     // valley); over the track's end the restaurant (batch 2), east of it the stone tower with the head (batch 0)
@@ -100,12 +111,27 @@ export const WEISSFLUHJOCH = {
     { id: 'station-top', style: 'plain', band: true, osm: 'w107675934', top: 1130.7, ring: [[-1940.1, -4083.0], [-1941.1, -4092.7], [-1923.5, -4094.5], [-1922.5, -4084.8]] },
     { id: 'station-south', style: 'plain', band: true, osm: 'w107675934', top: 1133.8,
       ring: [[-1922.5, -4099.0], [-1923.2, -4106.3], [-1945.8, -4104.3], [-1945.1, -4097.0], [-1939.4, -4097.5]] },
-    { id: 'station-slab', style: 'plain', band: true, osm: 'w1526307047', top: 1138.3, ring: [[-1958.3, -4073.8], [-1966.2, -4073.1], [-1968.8, -4102.1], [-1961.0, -4102.8]] },
-    { id: 'station-east', style: 'plain', look: { track: 'parsenn' }, top: 1119.8,
+    { id: 'station-slab', style: 'plain', band: true, osm: 'w1526307047', top: 1138.3, antennas: [[0.5, 0.25, 7.0], [0.4, 0.7, 4.0]], roofRail: true, ring: [[-1958.3, -4073.8], [-1966.2, -4073.1], [-1968.8, -4102.1], [-1961.0, -4102.8]] },
+    { id: 'station-east', style: 'plain', look: { track: 'parsenn', other: 'berghaus' }, top: 1119.8,
       ring: [[-1922.1, -4073.6], [-1912.8, -4072.4], [-1911.5, -4082.8], [-1915.1, -4083.5], [-1915.5, -4092.4], [-1911.6, -4092.3], [-1910.3, -4099.9],
         [-1923.3, -4101.5], [-1923.1, -4099.5], [-1925.0, -4099.3], [-1925.6, -4094.0], [-1924.3, -4094.1], [-1923.1, -4080.9], [-1922.2, -4081.0]] },
     { id: 'station-tower', style: 'plain', band: true, top: 1130.8, ring: [[-1915.3, -4090.1], [-1921.2, -4089.6], [-1922.1, -4099.3], [-1916.2, -4099.8]] },
     { id: 'station-annex', style: 'tower', head: 1121.5, top: 1128.7, ring: [[-1910.0, -4102.0], [-1911.6, -4092.2], [-1903.6, -4090.8], [-1901.9, -4100.7]] },
+    // the institute's long block east of the stone tower with the emblem (11/1738/1048 batch 5; OSM's footprint
+    // w25675180, named a sports club there): its windows from `sill` up (the photographs: four or five storeys of stone
+    // over the slope), the panels and the larch storey under its roof; its set-back white top storey at the east end
+    // (batch 5's higher roof), the white stair tower beside it (batch 3) and the tall white block behind (batch 4),
+    // the white storeys' skin from `white` up
+    { id: 'slf-block', style: 'plain', look: { track: 'slf', other: 'slf' }, osm: 'w25675180', top: 1134.05, sill: 1113.4, roofRail: true,
+      antennas: [[0.2, 0.55, 5.5]], weatherMast: [0.55, 0.3, 8.0],
+      ring: [[-1901.2, -4104.4], [-1901.8, -4104.5], [-1904.2, -4089.9], [-1878.1, -4085.4], [-1877.1, -4091.0], [-1877.6, -4091.1], [-1887.0, -4092.7],
+        [-1886.4, -4096.1], [-1885.7, -4099.7], [-1901.5, -4102.4]] },
+    { id: 'slf-top', style: 'plain', look: { other: 'slf' }, white: 1100, osm: 'w25675180', top: 1136.76, roofRail: true,
+      ring: [[-1876.9, -4099.5], [-1885.5, -4100.9], [-1886.5, -4095.1], [-1877.9, -4093.6]] },
+    { id: 'slf-stair', style: 'plain', look: { other: 'slf' }, white: 1100, osm: 'w25675180', top: 1139.07, antennas: [[0.5, 0.5, 4.0]],
+      ring: [[-1886.8, -4096.6], [-1887.6, -4092.3], [-1876.2, -4090.4], [-1875.5, -4094.7]] },
+    { id: 'slf-back', style: 'plain', look: { other: 'slf' }, white: 1100, osm: 'w25675180', top: 1145.89, roofRail: true, antennas: [[0.3, 0.5, 6.5], [0.8, 0.4, 3.5]],
+      ring: [[-1880.5, -4098.4], [-1902.1, -4102.0], [-1900.5, -4110.9], [-1879.0, -4107.3]] },
     // the gallery over the funicular's last metres (11/1737/1047): roofs rising north, closed walls
     { id: 'gallery', style: 'plain', windows: false,
       roof: { y0: 1117.067, gx: -0.0754, gz: -0.2944, kink: { y0: 1119.846, gx: -0.0407, gz: -0.4057 } },
@@ -127,8 +153,16 @@ export const WEISSFLUHJOCH = {
     { a: [-1922.1, -4073.6], b: [-1912.8, -4072.4], from: 0.7, to: 9.1, out: 3.0, posts: 2.9 }
   ],
   lookout: { ring: [[-1920.5, -4074.5], [-1914.0, -4073.7], [-1913.2, -4079.5], [-1919.8, -4080.3]], height: 3.0 },
-  // The stone tower's front towards the track: its head with the institute's name
-  towerFront: { a: [-1911.6, -4092.2], b: [-1903.6, -4090.8], name: { from: 1.1, to: 7.0, y0: 1123.4, y1: 1125.75 } },
+  // The stone tower's front towards the track: its head with the institute's emblem and name
+  towerFront: { a: [-1911.6, -4092.2], b: [-1903.6, -4090.8], name: { from: 1.1, to: 7.0, y0: 1123.4, y1: 1126.3 } },
+  // More lettering (a wall a → b of the part, `from`–`to` m along it, y0–y1; `cell` the atlas' cell): the emblem on the
+  // light cube at the institute's west end (its south face, over the Gipfelbahn's roof), the station's name high on the
+  // tallest block towards the track, BERGHAUS on the restaurant's stone band towards the east (guessed: the dusk
+  // photograph shows it on the house's stone wall, not which)
+  decals: [
+    { part: 'station-slab', a: [-1966.2, -4073.1], b: [-1958.3, -4073.8], from: 1.25, to: 6.7, y0: 1130.0, y1: 1131.7, cell: 'sign' },
+    { part: 'station-east', a: [-1912.8, -4072.4], b: [-1911.5, -4082.8], from: 0.7, to: 9.8, y0: 1110.8, y1: 1112.4, cell: 'berghaus' }
+  ],
   // The track's way into the gallery over its last metres (its south wall, centred on the track; the bore itself is
   // js/tunnels.js', its portal ~40 m further down): a dark opening in a concrete frame
   portal: { a: [-1925.4, -4047.9], b: [-1918.2, -4049.4], half: 1.85, y0: 1092.45, y1: 1097.2 },
@@ -174,12 +208,12 @@ export function facesPhoto(F, which = 'track') {
   return (F.n[0] * dx + F.n[1] * dz) / d > 0.3;
 }
 
-/** The skin of a part's wall: the part's look for the photograph the wall faces, else the plain one (the tower's
- *  stone all round) */
+/** The skin of a part's wall: the part's look for the photograph the wall faces, else its `other` look or the plain
+ *  one (the tower's stone all round) */
 export function skinOf(part, F) {
   if (part.style === 'tower') return 'tower';
   for (const which of ['track', 'north']) if (part.look?.[which] && facesPhoto(F, which)) return part.look[which];
-  return 'plain';
+  return part.look?.other || 'plain';
 }
 
 /** A wall's frame from p to q, turned so that its outside faces away from `ring` */

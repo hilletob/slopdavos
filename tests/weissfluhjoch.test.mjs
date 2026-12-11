@@ -39,12 +39,12 @@ function* samples(mesh, n = 4) {
 test('the volumes: outlines of some size, roofs over the walls\' base, the footprints registered', () => {
   for (const p of W.parts) {
     assert.ok(p.ring.length >= 4 && Math.abs(ringArea2(p.ring)) / 2 > 25, `${p.id}: an outline of some size`);
-    for (const [x, z] of p.ring) assert.ok(roofAt(p, x, z) > W.base + 8 && roofAt(p, x, z) < 1140, `${p.id}: its roof at ${roofAt(p, x, z)}`);
+    for (const [x, z] of p.ring) assert.ok(roofAt(p, x, z) > W.base + 8 && roofAt(p, x, z) < 1150, `${p.id}: its roof at ${roofAt(p, x, z)}`);
   }
   // the excluded batches: each centre lies in or within a few metres of a part
   for (const e of W.exclude) assert.ok(W.parts.some((p) => pointInRing(p.ring, e.x, e.z) || p.ring.some(([x, z]) => Math.hypot(x - e.x, z - e.z) < 8)), `${e.x} ${e.z}`);
   const F = footprints();
-  assert.deepEqual(Object.keys(F).sort(), ['w107675929', 'w107675934', 'w1526307047']);
+  assert.deepEqual(Object.keys(F).sort(), ['w107675929', 'w107675934', 'w1526307047', 'w25675180']);
   assert.equal(F[W.osm].length, 10);
 });
 
@@ -123,7 +123,7 @@ test('the building in Node: every vertex finite, five meshes, nothing in the fun
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);
     for (let i = 0; i < p.array.length; i++) assert.ok(Number.isFinite(p.array[i]), `${m.name}: a vertex`);
-    for (let i = 1; i < p.array.length; i += 3) assert.ok(p.array[i] >= W.base - 1 && p.array[i] < 1150, `${m.name}: a height of ${p.array[i]}`);
+    for (let i = 1; i < p.array.length; i += 3) assert.ok(p.array[i] >= W.base - 1 && p.array[i] < 1160, `${m.name}: a height of ${p.array[i]}`);
   }
   // the hall: the last 45 m of the track and 8 m past its end
   assert.ok(HALL.length > 10);
@@ -184,4 +184,40 @@ test('the summer photograph from the north: the yellow block, the red-brown Gipf
   // the walls no photograph shows are the plain skin
   const S = partById('station-slab'), r = outwardRing(S.ring);
   assert.ok(r.map((q, i) => skinOf(S, wallFrame(q, r[(i + 1) % r.length]))).every((k) => k === 'plain'));
+});
+
+test('the institute\'s long block east of the emblem\'s tower: its own footprint, the stone, panels and larch towards the valley, white behind', () => {
+  const B = partById('slf-block'), r = outwardRing(B.ring), walls = r.map((q, i) => wallFrame(q, r[(i + 1) % r.length]));
+  assert.ok(walls.filter((F) => F.len > 10 && F.n[1] > 0.9).every((F) => skinOf(B, F) === 'slf'), 'the long south front in the institute\'s skin');
+  assert.ok(walls.every((F) => skinOf(B, F) === 'slf'), 'all round');
+  for (const id of ['slf-top', 'slf-stair', 'slf-back']) assert.equal(partById(id).osm, 'w25675180');
+  assert.equal(footprints().w25675180.length, 4);
+  // (its windows from the sill up, the stone under the panels: the sill under the lowest panels, over the ground before it)
+  const S = W.slf, shift = S.white - B.top;
+  assert.ok(B.sill < S.solar1 - shift - 4 * S.storey + 0.1 && B.sill > groundHeight(-1890, -4086) + 5);
+  // the long block stands against the stone tower with the emblem (its west wall along the tower's east wall)
+  const T = partById('station-annex');
+  assert.ok(T.ring.some(([x, z]) => B.ring.some(([u, v]) => Math.hypot(x - u, z - v) < 1.2)));
+});
+
+test('the lettering: each decal on a wall of its part, facing out, inside the wall, the atlas\' aspect kept', async () => {
+  globalThis.document ||= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => ({ width: 10 }) }), style: {} }) };
+  const { ATLAS } = await import('../js/weissfluhjoch.js');
+  const list = [...W.decals, { part: 'station', a: W.front.a, b: W.front.b, ...W.front.name, cell: 'parsenn' }, { part: 'station-annex', a: W.towerFront.a, b: W.towerFront.b, ...W.towerFront.name, cell: 'slf' }];
+  for (const d of list) {
+    const P = partById(d.part), F = outFrame(d.a, d.b, P.ring);
+    assert.ok(isWall(P, d.a, d.b), `${d.cell}: a wall of ${d.part}`);
+    assert.ok(d.from >= 0 && d.to <= F.len && d.y1 < roofAt(P, ...d.a), `${d.cell}: inside the wall`);
+    assert.equal(partAt(...onWall(F, (d.from + d.to) / 2, 0.4)), null, `${d.cell}: on an open face`);
+    const [, , w, h] = ATLAS[d.cell];
+    assert.ok(Math.abs((d.to - d.from) / (d.y1 - d.y0) / (w / h) - 1) < 0.08, `${d.cell}: the letters' aspect`);
+  }
+});
+
+test('every triangle of the build has a unit normal (no degenerate quads)', async () => {
+  const { group } = await build(false);
+  for (const m of group.children) {
+    const n = m.geometry.attributes.normal.array;
+    for (let i = 0; i < n.length; i += 3) assert.ok(Math.abs(Math.hypot(n[i], n[i + 1], n[i + 2]) - 1) < 1e-3, `${m.name}: a normal`);
+  }
 });
