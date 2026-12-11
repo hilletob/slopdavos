@@ -1,5 +1,5 @@
 // The houses along the Obere Strasse in Davos Platz from the Club Hotel (south-west) to the Kurpark (north-east)
-// (js/obere-strasse-1.js): eighteen houses by hand in one module, each its surveyed volumes, its roofs and its look.
+// (js/obere-strasse-1.js): seventeen houses by hand in one module, each its surveyed volumes, its roofs and its look.
 // Pure data and frame maths, shared by the browser module and the tests.
 //
 // Sources: swissBUILDINGS3D (tiles 11/1742/1003–1004, 11/1743/1005–1009; the batches named at each house): the
@@ -368,20 +368,6 @@ export const HOUSES = [
     ],
     cornice: { out: 0.4, thick: 0.3, colour: DARK },
     balconies: [{ on: [[-779.7, 178.7], [-782.3, 198.0]], s0: 1.5, s1: 17.0, floors: [20.51, 23.41], depth: 1.4, rail: 'glass' }]
-  },
-  {
-    // The tall block beside the Hotel National (batch 28 of 11/1743/1008): six storeys to a flat roof at 32.8. No
-    // photograph: white render, grey shutters, glass balconies towards the street, guessed.
-    id: 'w1529974852', name: 'the tall block beside the National',
-    exclude: [{ x: -773.5, z: 149.0, r: 3 }],
-    floor: 13.7, base: 13.1, colour: C.white, shutters: SHUTTERS.grey, bay: 1.0, plinth: 0.4,
-    parts: [{
-      ring: [[-762.3, 144.1], [-766.1, 157.4], [-767.4, 157.0], [-768.0, 159.1], [-784.8, 154.2], [-784.2, 153.2], [-781.5, 143.8], [-782.8, 143.4],
-        [-782.0, 139.0], [-773.0, 141.6], [-772.8, 141.0]],
-      top: 32.78
-    }],
-    cornice: { out: 0.4, thick: 0.35, colour: GREYC },
-    balconies: [{ on: [[-762.3, 144.1], [-766.1, 157.4]], s0: 1.5, s1: 12.3, floors: [16.6, 19.5, 22.4, 25.3, 28.2], depth: 1.5, rail: 'glass' }]
   },
   {
     // The big block on the slope above the street (batch 25 of 11/1743/1008): seven storeys on the street side to a

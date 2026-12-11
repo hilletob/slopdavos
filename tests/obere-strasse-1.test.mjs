@@ -16,15 +16,15 @@ const osmRing = (id) => {
   return r;
 };
 const IDS = ['w123384794', 'w122816778', 'w97292456', 'w123384807', 'w97292398', 'w97292378', 'w97292308', 'w97292323', 'w97292472',
-  'w117012149', 'w123385325', 'w1529977470', 'w127671912', 'w123385338', 'w1529974852', 'w965238323', 'w127671945', 'w1529974854'];
+  'w117012149', 'w123385325', 'w1529977470', 'w127671912', 'w123385338', 'w965238323', 'w127671945', 'w1529974854'];
 // (the houses of the stretch without a batch of their own: left to js/buildings.js)
 const LEFT = ['w97292364', 'w97292348', 'w97292337', 'w123385309', 'w127671917'];
 
-test('the row: its eighteen houses, each excluding its surveyed batches, none excluded twice', () => {
+test('the row: its seventeen houses, each excluding its surveyed batches, none excluded twice', () => {
   assert.deepEqual(HOUSES.map((h) => h.id).sort(), [...IDS].sort());
   for (const id of LEFT) assert.ok(!IDS.includes(id));
   const all = HOUSES.flatMap((h) => h.exclude);
-  assert.equal(all.length, 21);
+  assert.equal(all.length, 20);
   for (const e of all) assert.ok(e.r === 3 && Number.isFinite(e.x) && Number.isFinite(e.z));
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
     assert.ok(Math.hypot(all[i].x - all[j].x, all[i].z - all[j].z) > 3, 'two exclusions apart');
