@@ -445,7 +445,7 @@ function buildSign() {
   tex.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicNodeMaterial({ map: tex, side: THREE.DoubleSide }));
   // (on the footprint's south wall, z = -1876.1, over the door, looking south into the alley)
-  mesh.position.set(SLF.door.x, groundHeight(SLF.door.x, SLF.door.z) + 2.4, -1875.9);
+  mesh.position.set(SLF.door.x, groundHeight(SLF.door.x, SLF.door.z) + 2.4, -1875.7); // (just before the SLF west wing's surveyed wall, js/slf.js)
   return mesh;
 }
 

@@ -57,9 +57,10 @@ test('the T-bars, drag lifts, gondolas and tramways get terminals at both ends, 
     if (t.mode === 'housed') assert.ok(t.exit >= 0 && t.exit < 60, `${t.lift}: the cable exit ${t.exit} m out`);
     if (t.hut || t.rack) assert.ok(t.valley && t.mode === 'frame', `${t.lift}: hut and rack at the valley end only`);
   }
-  // the Jakobshornbahn's own valley station; its other ends and the Rinerhornbahn's in their swissBUILDINGS3D buildings
-  assert.equal(end('Jakobshornbahn Sektion 1', true).mode, 'custom');
-  for (const [name, valley] of [['Jakobshornbahn Sektion 1', false], ['Jakobshornbahn Sektion 2', true], ['Rinerhornbahn', true], ['Rinerhornbahn', false], ['Pischabahn', true]]) assert.equal(end(name, valley).mode, 'housed', name);
+  // the Jakobshornbahn's own valley station and Jschalp's two halls (js/jschalp.js); its top and the Rinerhornbahn's
+  // ends in their buildings
+  for (const [name, valley] of [['Jakobshornbahn Sektion 1', true], ['Jakobshornbahn Sektion 1', false], ['Jakobshornbahn Sektion 2', true]]) assert.equal(end(name, valley).mode, 'custom', name);
+  for (const [name, valley] of [['Jakobshornbahn Sektion 2', false], ['Rinerhornbahn', true], ['Rinerhornbahn', false], ['Pischabahn', true]]) assert.equal(end(name, valley).mode, 'housed', name);
   assert.equal(end('Güggel', false).mode, 'station');
   assert.equal(end('Jatz Junior', true).mode, 'frame');
   assert.ok(end('Jatz Junior', true).hut && !end('Jatz Junior', false).hut);
