@@ -82,3 +82,5 @@ fs.writeFileSync(path.join(staging, 'index.json'), JSON.stringify({
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.renameSync(staging, OUT);
 log(`stored ${tiles.length} images, ${(bytes / 1048576).toFixed(1)} MB -> ${OUT}`);
+// the blemishes that read wrong on the terrain painted out (js/ortho-retouch.js)
+execFileSync(process.execPath, [path.join(DIR, 'retouch-swissimage.mjs'), HIRES ? '--hires' : '--light'], { stdio: 'inherit' });

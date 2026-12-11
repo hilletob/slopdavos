@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FLAT_FLAG, packHeight, unpackHeight, alongWall, townWallColour, townRoofColour, WALL_PALETTE, ROOF_PALETTE, balconySide, hasBalconies } from '../js/town-houses.js';
+import { FLAT_FLAG, DOOR_FLAG, GARAGE_FLAG, packHeight, unpackHeight, alongWall, townWallColour, townRoofColour, WALL_PALETTE, ROOF_PALETTE, balconySide, hasBalconies,
+  packWall, unpackWall, packOrigin, unpackOrigin, ORIGIN_PACKED, encodeGround, decodeGround, bayWidth, bayLayout, bayAt, doorBayAt, balconyBay, groupWalls, entranceWall, roadIndex } from '../js/town-houses.js';
 import { RURAL_FLAG } from '../js/rural-houses.js';
 import { FACADE } from '../js/gwr.js';
 
@@ -80,4 +81,74 @@ test('balconies on the sunny sides of blocks of flats', () => {
   assert.ok(!hasBalconies(FACADE.HOTEL, 6, 0.1), 'hotels keep their own');
   assert.ok(!hasBalconies(FACADE.CHALET, 3, 0.1), 'chalets keep their timber');
   assert.ok(hasBalconies(FACADE.PLAIN, 5, 0.2) && !hasBalconies(FACADE.PLAIN, 5, 0.5), 'a share of the plain blocks');
+});
+
+test('the wall flags and the wall pack into one float exactly', () => {
+  assert.ok(DOOR_FLAG >= 2 * FLAT_FLAG && GARAGE_FLAG >= 2 * DOOR_FLAG && GARAGE_FLAG * 2 === 256);
+  for (const [k, L, d] of [[3, 0, 0], [3 + FLAT_FLAG + DOOR_FLAG, 17.3, 2], [8 + RURAL_FLAG + GARAGE_FLAG + DOOR_FLAG + FLAT_FLAG, 511.5, 63], [4, 2.6, 0]]) {
+    const z = Math.fround(packWall(k, L, d));
+    assert.ok(z < 2 ** 24 && Number.isInteger(z));
+    const w = unpackWall(z);
+    assert.equal(w.kindFlags, k);
+    assert.ok(Math.abs(w.length - L) <= 0.25);
+    assert.equal(w.doorBay, d);
+  }
+});
+
+test('the ground under a wall in the colour alpha, the roofs\' 255 kept free', () => {
+  for (const g of [-12.7, -3.24, 0, 1.06, 12.7]) assert.ok(Math.abs(decodeGround(encodeGround(g)) - g) <= 0.051);
+  assert.equal(encodeGround(40), 254);
+  assert.equal(encodeGround(-40), 0);
+});
+
+test('bays: whole bays centred on the wall, the door bay off the corners', () => {
+  for (const r of [0, 0.3, 0.77]) { const w = bayWidth(r); assert.ok(w >= 2.7 && w <= 3.4); }
+  const { n, margin } = bayLayout(16, 3);
+  assert.equal(n, 5); assert.ok(Math.abs(margin - 0.5) < 1e-9);
+  assert.equal(bayAt(0.2, 16, 3), -1); // in the corner's margin
+  assert.equal(bayAt(8, 16, 3), 2); // the middle bay
+  assert.equal(bayAt(15.8, 16, 3), 5);
+  assert.equal(doorBayAt(0.5, 16, 3), 1, 'not the corner bay');
+  assert.equal(doorBayAt(8.4, 16, 3), 2);
+  assert.equal(doorBayAt(1, 5, 3), 0, 'a short wall: its one bay');
+});
+
+test('balconies in groups of one to three bays, never in the corner bays', () => {
+  for (let k = 0; k < 50; k++) {
+    const r = (k + 0.5) / 50, n = 9, bays = [];
+    for (let i = 0; i < n; i++) bays.push(balconyBay(i, n, r));
+    assert.ok(!bays[0] && !bays[n - 1], 'closed corners');
+    assert.ok(bays.some(Boolean), 'some balconies');
+    // runs of at most three, a gap between
+    let run = 0;
+    for (const b of bays) { run = b ? run + 1 : 0; assert.ok(run <= 3); }
+  }
+  assert.ok(balconyBay(0, 2, 0.5) && balconyBay(1, 2, 0.5), 'a two-bay wall: one balcony across it');
+  assert.ok(!balconyBay(2, 2, 0.5) && !balconyBay(-1, 3, 0.5), 'not in the margins');
+  assert.ok(balconyBay(0, 0, 0.5, false), 'an unmeasured wall: the band as before');
+});
+
+test('wall planes and the entrance facing the road', () => {
+  const { of, planes } = groupWalls([{ nx: 0, nz: 1, d: 10 }, { nx: 0, nz: 1, d: 10.1 }, { nx: 1, nz: 0, d: 4 }, { nx: 0, nz: 1, d: 13 }]);
+  assert.deepEqual([...of], [0, 0, 1, 2]);
+  assert.equal(planes.length, 3);
+  const walls = [{ nx: 0, nz: 1, x: 0, z: 5, length: 12 }, { nx: 0, nz: -1, x: 0, z: -5, length: 12 }, { nx: 1, nz: 0, x: 6, z: 0, length: 10 }, { nx: -1, nz: 0, x: -6, z: 0, length: 1 }];
+  assert.equal(entranceWall(walls, 0, 20), 0, 'the road to the south: the south wall');
+  assert.equal(entranceWall(walls, 30, -2), 2, 'to the east: the east wall');
+  assert.equal(entranceWall(walls, -30, 0), -1, 'only a sliver of wall faces it');
+  const near = roadIndex([{ kind: 'residential', pts: [0, 0, 100, 0] }, { kind: 'path', pts: [0, 5, 100, 5] }]);
+  assert.deepEqual(near(50, 8).map((v) => +v.toFixed(3)), [50, 0, 8], 'paths are no entrance roads');
+  assert.equal(near(50, 200), null);
+});
+
+test('a town house\'s r and storey origin in one float, the side valleys\' r untouched', () => {
+  for (const [r, o] of [[-1, 0], [0.123, 1.37], [0.999, -10], [0.5, 30], [0.01, 2.2]]) {
+    const x = Math.fround(packOrigin(r, o));
+    assert.ok(Number.isInteger(x) && x < 2 ** 24 && x >= ORIGIN_PACKED);
+    const u = unpackOrigin(x);
+    assert.ok(Math.abs(u.r - r) <= 1 / 1024 + 1e-9, `r ${r} -> ${u.r}`);
+    assert.ok(Math.abs(u.origin - o) <= 0.051, `origin ${o} -> ${u.origin}`);
+  }
+  assert.deepEqual(unpackOrigin(0.37), { r: 0.37, origin: 0 });
+  assert.deepEqual(unpackOrigin(-1), { r: -1, origin: 0 });
 });

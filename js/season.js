@@ -7,6 +7,7 @@ import { presetMinute } from './day-cycle.js';
 // slush, a few lines of WGSL instead of a few hundred in every snowed-on material; `SIMPLE` read when a material is built)
 const SIMPLE = () => QUALITY.simpleMaterials;
 const SNOW = vec3(0.8, 0.83, 0.89);
+const WOODS_FLOOR = vec3(0.07, 0.075, 0.07); // (linear: the darkest the snowed-in woods' floor gets between the trees)
 
 // The season: summer (0) or winter (1), one shared uniform that the ground, roof, surroundings and lake materials mix
 // towards snow and ice by. The game's clock has the say (js/game-clock.js, applied in js/main.js), and two things are kept
@@ -64,7 +65,9 @@ export function snowyGround(base, { slope = normalWorld.y } = {}) {
     const cover = smoothstep(0.5, 0.74, slope);
     const forest = smoothstep(0.12, 0.06, lum);
     const snow = SNOW.mul(mix(float(0.8), float(1.03), smoothstep(0.02, 0.3, lum)));
-    const winterColour = mix(mix(base, snow, cover), mix(base.mul(0.7), snow.mul(0.86), cover.mul(0.55)), forest);
+    const woodsCover = smoothstep(0.28, 0.52, slope); // (see below: the woods hold their snow on steeper ground)
+    const woods = mix(max(base.mul(0.7), WOODS_FLOOR), snow.mul(0.86), woodsCover.mul(0.55));
+    const winterColour = mix(mix(base, snow, cover), woods, forest);
     return mix(base, winterColour, winter);
   }
   const lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
@@ -92,7 +95,12 @@ export function snowyGround(base, { slope = normalWorld.y } = {}) {
   // keeps the woods darker than the open snow around)
   const near = smoothstep(2600, 900, positionWorld.sub(cameraPosition).length());
   const underTrees = mix(mix(float(0.3), float(0.55), high), mix(float(0.62), float(0.85), high), near);
-  const woods = mix(base.mul(0.7), snow.mul(0.86), cover.mul(underTrees).mul(fine.mul(0.4).add(0.7)).min(1));
+  // The woods hold their snow on steeper ground than the open slopes (the trees anchor it; no wind slab sliding off):
+  // full to ~58°, gone only past ~74°. With the open slopes' edges, a wooded ravine in deep shade (the photo nearly
+  // black there) kept 0.7 of that black and drew a soot-like smudge in the snowy forest above Davos Platz. And the
+  // floor between the trees never goes darker than shaded needle litter (WOODS_FLOOR), whatever the photo's shade.
+  const woodsCover = smoothstep(lowEdge.sub(0.22), highEdge.sub(0.2), slope.add(drift.sub(0.5).mul(0.12))).mul(float(1).sub(rocky));
+  const woods = mix(max(base.mul(0.7), WOODS_FLOOR), snow.mul(0.86), woodsCover.mul(underTrees).mul(fine.mul(0.4).add(0.7)).min(1));
   const slush = mix(base, vec3(0.42, 0.44, 0.47), cover.mul(0.55));
   const winterColour = mix(mix(open, slush, paved), woods, forest);
   return mix(base, winterColour, winter);

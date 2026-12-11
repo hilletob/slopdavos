@@ -19,6 +19,7 @@ import {
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { winter } from './season.js';
 import { QUALITY } from './quality.js';
+import { STORM_CONTRAST } from './storm-air.js';
 
 // Scene-linear color grading and lens bloom, composed in the existing final render pass.
 
@@ -83,7 +84,7 @@ function createPostProcessing(renderer, sceneColor, reflections) {
   function applyLook(s, wx = null) {
     const o = wx ? wx.overcast : 0;
     exposure.value = s.exposure;
-    contrast.value = s.contrast * (1 - 0.12 * o);
+    contrast.value = s.contrast * (1 - 0.12 * o) * (1 + STORM_CONTRAST * (wx ? wx.storm : 0)); // (a storm's flat light: js/storm-air.js)
     saturation.value = s.saturation * (1 - 0.2 * o);
     balance.value.set(s.balanceR, s.balanceG, s.balanceB);
     bloomPass.strength.value = s.bloom;

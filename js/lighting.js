@@ -31,6 +31,7 @@ import { cityUniforms } from './tsl-materials.js';
 import { winter } from './season.js';
 import { QUALITY } from './quality.js';
 import { TIME_PRESETS, createSample, sampleDay, presetMinute } from './day-cycle.js';
+import { STORM_CLOUD_BASE, STORM_CLOUD_DENSITY, STORM_CLOUD_RAMP, STORM_SHADE_DOWN, STORM_SHADE_SKY, stormFogHeight } from './storm-air.js';
 
 // js/lighting.js
 // Physically-Based Atmospheric Sky (Preetham SkyMesh + Beer-Powder Clouds),
@@ -133,6 +134,7 @@ class LightingSystem {
     // brightness without its blue and without the glow round the sun, a little darker overhead than at the horizon
     this.uOvercast = uniform(0.0);
     this.uFlash = uniform(0.0); // a lightning's flash (js/lightning.js setFlash)
+    this.uStorm = uniform(0.0); // a thunderstorm (js/weather.js `storm`): the cloud's dark base and its layer (js/storm-air.js)
     const rawSkyNode = this.sky.material.colorNode;
     this.sky.material.colorNode = Fn(() => {
       const raw = rawSkyNode;
@@ -144,7 +146,9 @@ class LightingSystem {
       const limited = float(SKY_KNEE).add(float(SKY_TOP - SKY_KNEE).mul(float(1).sub(exp(peak.sub(SKY_KNEE).div(SKY_TOP - SKY_KNEE).negate())))).div(peak);
       const shaped = dayCol.mul(select(peak.greaterThan(SKY_KNEE), limited, float(1))).toVar();
       const luma = shaped.r.mul(0.2126).add(shaped.g.mul(0.7152)).add(shaped.b.mul(0.0722));
-      const grey = vec3(0.93, 0.95, 1.0).mul(min(luma, OVERCAST_SKY_MAX)).mul(float(1).sub(max(up, 0).mul(0.2)));
+      // (in a storm the cloud's base overhead is dark, the horizon lighter, where the light comes in under it)
+      const stormShade = float(1).sub(this.uStorm.mul(STORM_SHADE_SKY).mul(smoothstep(-0.05, 0.6, up).mul(0.5).add(0.5)));
+      const grey = vec3(0.93, 0.95, 1.0).mul(min(luma, OVERCAST_SKY_MAX)).mul(float(1).sub(max(up, 0).mul(0.2))).mul(stormShade);
       const finalSky = mix(mix(shaped, grey, this.uOvercast.mul(0.92)), this.uNightSkyColor, this.uNightFactor);
       return vec4(finalSky.add(vec3(0.55, 0.6, 0.8).mul(this.uFlash)), float(1.0));
     })();
@@ -202,7 +206,7 @@ class LightingSystem {
     this.fill = 0;
     this.env = 0;
     this.sample = createSample();
-    this.baked = { at: -Infinity, x: 0, y: 0, z: 0, night: -1, exposure: -1, turbidity: -1, w: -1, overcast: -1, fog: -1 };
+    this.baked = { at: -Infinity, x: 0, y: 0, z: 0, night: -1, exposure: -1, turbidity: -1, w: -1, overcast: -1, fog: -1, storm: -1 };
     this.bakes = 0;
     this.applyPreset('golden');
 
@@ -229,8 +233,16 @@ class LightingSystem {
     const ea = exp(ya.div(H).negate());
     const eb = exp(yb.div(H).negate());
     const meanDensity = select(abs(dy).greaterThan(1.0), ea.sub(eb).mul(H).div(dy), ea);
-    const tau = this.uFogDensity.mul(mix(float(1), this.uWinterHaze, winter)).mul(dist).mul(meanDensity);
-    return fog(skyColor, float(1.0).sub(exp(tau.mul(tau).negate())));
+    const haze = this.uFogDensity.mul(mix(float(1), this.uWinterHaze, winter)).mul(dist).mul(meanDensity);
+    // A thunderstorm's cloud above the rain (js/storm-air.js rampMean: the share of the ray above its base), and the
+    // haze darker looking down, in the rain under the cloud
+    const b0 = float(STORM_CLOUD_BASE), w = float(STORM_CLOUD_RAMP);
+    const ramp = (y) => select(y.lessThan(b0), float(0), select(y.lessThan(b0.add(w)), y.sub(b0).mul(y.sub(b0)).div(w.mul(2)), y.sub(b0).sub(w.mul(0.5))));
+    const ra = positionWorld.y, rb = cameraPosition.y, rdy = rb.sub(ra);
+    const inCloud = select(abs(rdy).greaterThan(1.0), ramp(rb).sub(ramp(ra)).div(rdy), ra.sub(b0).div(w).clamp(0, 1));
+    const tau = haze.add(this.uStorm.mul(STORM_CLOUD_DENSITY).mul(dist).mul(inCloud));
+    const shade = float(1).sub(this.uStorm.mul(STORM_SHADE_DOWN).mul(smoothstep(0.0, -0.35, dir.y)));
+    return fog(skyColor.mul(shade), float(1.0).sub(exp(tau.mul(tau).negate())));
   }
 
   bakeEnvironmentMap() {
@@ -286,7 +298,8 @@ class LightingSystem {
     this.scene.fog.color.setRGB(s.fogColorR, s.fogColorG, s.fogColorB, THREE.SRGBColorSpace);
     this.scene.fog.density = s.fogDensity;
     if (this.uFogDensity) this.uFogDensity.value = s.fogDensity * HAZE * (1 + OVERCAST_HAZE * o + FOG_HAZE * f);
-    if (this.uFogHeight) this.uFogHeight.value = FOG_HEIGHT + (VALLEY_FOG_HEIGHT - FOG_HEIGHT) * f;
+    if (this.uFogHeight) this.uFogHeight.value = stormFogHeight(FOG_HEIGHT + (VALLEY_FOG_HEIGHT - FOG_HEIGHT) * f, st);
+    this.uStorm.value = st;
     if (this.uWinterHaze) this.uWinterHaze.value = s.wHaze;
 
     // The physical Preetham SkyMesh, its air between the summer's and the winter's by the season's blend
@@ -325,12 +338,13 @@ class LightingSystem {
       || Math.abs(sky.turbidity.value - b.turbidity) > 0.4
       || Math.abs(w - b.w) > 0.05
       || Math.abs(o - b.overcast) > BAKE_WEATHER
-      || Math.abs(f - b.fog) > BAKE_WEATHER);
+      || Math.abs(f - b.fog) > BAKE_WEATHER
+      || Math.abs(st - b.storm) > BAKE_WEATHER);
     if (bake || moved) {
       this.bakeEnvironmentMap();
       b.at = now; b.x = s.skyDirX; b.y = s.skyDirY; b.z = s.skyDirZ;
       b.night = s.nightFactor; b.exposure = s.skyExposure; b.turbidity = sky.turbidity.value; b.w = w;
-      b.overcast = o; b.fog = f;
+      b.overcast = o; b.fog = f; b.storm = st;
       this.bakes++;
     }
   }

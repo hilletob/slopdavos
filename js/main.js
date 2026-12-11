@@ -1456,6 +1456,7 @@ async function initApp() {
     else if (!warmedUp || !mapSystem.fullMapCovers) renderPipeline.render();
     if (!warmedUp) {
       warmedUp = true;
+      swissStream?.endWarmup?.(); // (the buildings' later materials: compiled by now, js/swissbuildings3d.js)
       markInit('firstFrame');
       // The loading screen stays up until the GPU has got through the first frame (and the pipelines its warm-up
       // compiled), i.e. until the city is actually on screen

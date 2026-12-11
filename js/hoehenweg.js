@@ -9,6 +9,7 @@ import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { funicularTrack } from './funicular-track.js';
+import { buildSnowFences } from './snow-fences.js';
 import { inFlatRing } from './ring.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, worldNoise } from './building-kit.js';
 import {
@@ -485,6 +486,7 @@ export function buildHoehenweg(scene) {
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);
+  scene.add(buildSnowFences()); // (the three snow fences west of the track below the station: js/snow-fences.js)
   addLevelArea(deckRing().flat(), DECK);
   return { group: root, colliders: ownColliders() };
 }
