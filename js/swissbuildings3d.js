@@ -11,7 +11,8 @@ import { snowyRoof } from './season.js';
 import { FACADES } from './facades-data.js';
 import { FACADE, gwrBuilding } from './gwr.js';
 import { hintAt, hintKind, hintStoreyHeight } from './facade-hints.js';
-import { RURAL_FLAG, isRural, ruralKind, minAreaRect, wantsSaddleRoof, roofParams, saddleRoof } from './rural-houses.js';
+import { RURAL_FLAG, isRural, ruralKind, minAreaRect, wantsSaddleRoof, roofParams, saddleRoof, triangleNormal } from './rural-houses.js';
+import { FLAT_FLAG, packHeight, alongWall, townWallColour, townRoofColour } from './town-houses.js';
 import { QUALITY } from './quality.js';
 import { releaseImageAfterUpload } from './gpu-memory.js';
 import { orthophotoIndex, orthophotoAt, orthophotoCovers, orthophotoTexture, setOrthophotoUV, updateTerrainDetail } from './swissimage.js';
@@ -90,14 +91,13 @@ const median = (values) => {
 
 // Davos palette: light plaster and larch-wood facades, grey slate and tin roofs, grey flat roofs
 const color = new THREE.Color();
-function facadeColor(seed, kind, rural = false) {
+function facadeColor(seed, kind, rural = false, size = undefined) {
   const r = hash(seed + 1), s = hash(seed * 7 + 3);
   if (rural) return color.setHSL(0.09 + s * 0.04, 0.04 + s * 0.06, 0.66 + r * 0.14); // whitewash, a little grey
   if (/Kirche|Kapelle/.test(kind)) return color.setHSL(0.09 + s * 0.03, 0.08, 0.58 + r * 0.08);
-  if (r < 0.45) return color.setHSL(0.10 + s * 0.04, 0.18 + r * 0.2, 0.74 + s * 0.12); // cream / ochre plaster
-  if (r < 0.75) return color.setHSL(0.08 + s * 0.06, 0.04 + s * 0.06, 0.70 + r * 0.12); // light grey / white
-  if (r < 0.9) return color.setHSL(0.07 + s * 0.03, 0.22, 0.56 + s * 0.12); // sandstone
-  return color.setHSL(0.02 + s * 0.04, 0.26, 0.48 + s * 0.12); // muted red / rose
+  // the town's houses (js/town-houses.js): white, broken white, cream, pale ochre, pink, grey, a few stronger ones
+  const [cr, cg, cb] = townWallColour(r, s, size);
+  return color.setRGB(cr, cg, cb);
 }
 // A measured facade colour (linear, 0-255), a quarter desaturated and kept to plausible plaster and timber brightness
 // (the street images' exposure varies)
@@ -117,7 +117,19 @@ function hintOf(batchTable, b) {
   const w = lonLatToWorld(batchTable.Longitude[b], batchTable.Latitude[b]);
   return hintAt(w.x, w.z);
 }
-function roofColor(seed, pitched, rural = false) {
+// (copper roofs on old houses only: chalets and churches)
+const oldKind = (z) => z % 16 === FACADE.CHALET || z % 16 === FACADE.CHURCH;
+// aStyle.y of vertices [from, to): the coordinate along the wall (js/town-houses.js alongWall) from each triangle's exact
+// normal. (The shader took it from its flat-shaded normal, the derivatives of the position: noisy by ~1e-4, times the
+// world's ~1000 m that shifted the bays by centimetres from one 2×2 pixel block to the next, the windows' and
+// shutters' sides frayed into static)
+function setAlong(style, positions, from, to) {
+  for (let t = from; t < to; t += 3) {
+    const [nx, , nz] = triangleNormal(positions, t / 3);
+    for (let j = t; j < t + 3; j++) style[j * 4 + 1] = alongWall(positions[j * 3], positions[j * 3 + 2], nx, nz);
+  }
+}
+function roofColor(seed, pitched, rural = false, old = false) {
   const r = hash(seed * 13 + 5), s = hash(seed * 3 + 11);
   // the side valleys' farmhouses and barns (js/rural-houses.js): slate, eternit, stone slabs, grey sheet
   if (rural && pitched) {
@@ -125,10 +137,9 @@ function roofColor(seed, pitched, rural = false) {
     if (r < 0.8) return color.setHSL(0.08, 0.06, 0.11 + s * 0.05); // weathered stone slabs
     return color.setHSL(0.55, 0.07, 0.07 + s * 0.04); // dark sheet
   }
-  if (!pitched) return color.setHSL(0.1, 0.03, 0.16 + r * 0.1); // gravel, membrane and tin flat roofs (linear: mid grey)
-  if (r < 0.78) return color.setHSL(0.025 + s * 0.025, 0.45 + r * 0.15, 0.32 + s * 0.08); // clay tiles
-  if (r < 0.9) return color.setHSL(0.47 + s * 0.04, 0.22, 0.42 + s * 0.08); // weathered copper
-  return color.setHSL(0.6, 0.06, 0.28 + s * 0.06); // slate / eternit
+  // the town (js/town-houses.js): grey eternit, dark slate, brown and red tiles, copper on a few old ones; gravel
+  const [cr, cg, cb] = townRoofColour(r, s, pitched, old);
+  return color.setRGB(cr, cg, cb);
 }
 
 // Bakes a decoded tile into one engine-space geometry: position, vertex colour, and the height above the building's
@@ -452,7 +463,10 @@ export function bakeTile(gltf, tile, stats) {
       rural.add(b);
       kind = ruralKind(kind, height, p.flat + p.pitched, hash(seed * 41 + 7), { plastered: !!f && f[3] < 20, hinted: !!h });
     }
-    facadeOf.set(b, [r, height, rural.has(b) ? kind + RURAL_FLAG : kind, storeyH]);
+    // (a mostly flat roof: in town its walls end in a parapet line, js/town-houses.js)
+    const flatRoof = p && p.flat > 0.6 * (p.flat + p.pitched) ? FLAT_FLAG : 0;
+    facadeOf.set(b, [r, height, (rural.has(b) ? kind + RURAL_FLAG : kind) + flatRoof, storeyH]);
+    if (p) p.area = p.flat + p.pitched;
   }
   stats.rural = (stats.rural || 0) + rural.size;
   let minY = Infinity;
@@ -466,14 +480,18 @@ export function bakeTile(gltf, tile, stats) {
     above[i] = y - base;
     const seed = (egids[b] || 0) * 31 + b + (tile.seed || 0);
     const f = measured.get(b);
-    style.set(facadeOf.get(b), i * 4);
+    // per vertex: the house's random number, the coordinate along its wall (set below), its kind and flags, its height
+    // and storey height packed (js/town-houses.js)
+    const fs = facadeOf.get(b);
+    style[i * 4] = fs[0]; style[i * 4 + 2] = fs[2]; style[i * 4 + 3] = packHeight(fs[1], fs[3]);
     const roof = normalsY[i] > 0.35;
     const h = hinted.get(b);
-    const c = roof ? (h?.roof && (normalsY[i] < 0.97 || h.roofKind === 'flat') ? hintColor(h.roof, 0.5) : roofColor(seed, normalsY[i] < 0.97, rural.has(b)))
-      : h ? hintColor(h.wall, 0.65) : f ? measuredColor(f) : facadeColor(seed, kinds[b] || '', rural.has(b));
+    const c = roof ? (h?.roof && (normalsY[i] < 0.97 || h.roofKind === 'flat') ? hintColor(h.roof, 0.5) : roofColor(seed, normalsY[i] < 0.97, rural.has(b), oldKind(fs[2])))
+      : h ? hintColor(h.wall, 0.65) : f ? measuredColor(f) : facadeColor(seed, kinds[b] || '', rural.has(b), { height: fs[1], area: plan.get(b)?.area });
     colors[i * 4] = c.r * 255; colors[i * 4 + 1] = c.g * 255; colors[i * 4 + 2] = c.b * 255; colors[i * 4 + 3] = roof ? 255 : 0;
     if (!roof && rural.has(b) && !wallColour.has(b)) wallColour.set(b, [colors[i * 4], colors[i * 4 + 1], colors[i * 4 + 2]]);
   }
+  setAlong(style, positions, 0, total);
   // The passages carved through (the funiculars' station halls)
   if (CARVES.length) {
     const cut = carveTriangles(total, [[positions, 3], [colors, 4], [above, 1], [style, 4], [batchOf, 1], [normalsY, 1]]);
@@ -595,7 +613,7 @@ function addSaddleRoofs({ total, positions, normalsY, batchOf, rural, facadeOf, 
       for (let j = 0; j < 3; j++, v++) {
         out.positions.set(roof.positions.subarray(o + j * 3, o + j * 3 + 3), v * 3);
         out.above[v] = roof.positions[o + j * 3 + 1] - base;
-        out.style.set(style, v * 4);
+        out.style[v * 4] = style[0]; out.style[v * 4 + 2] = style[2]; out.style[v * 4 + 3] = packHeight(style[1], style[3]);
         out.batch[v] = b;
         out.normalsY[v] = p === 0 ? 0.9 : p === 1 ? -0.9 : 0;
         // slab top: the roof's grey; its underside and edges: dark weathered boards; the gables: the house's wall
@@ -604,6 +622,7 @@ function addSaddleRoofs({ total, positions, normalsY, batchOf, rural, facadeOf, 
       }
     }
   }
+  setAlong(out.style, out.positions, 0, count);
   stats.saddleRoofs = (stats.saddleRoofs || 0) + parts.length;
   stats.saddleTriangles = (stats.saddleTriangles || 0) + count / 3;
   return out;
@@ -655,10 +674,16 @@ function sharedMaterial(roof, pages = 0) {
 }
 function createMaterial(roofMap = false, sharp = 0) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0, flatShading: true });
+  // (the phone, js/quality.js simpleMaterials: the town's finest parts — pickets, sash bars, curtains — left out)
+  const lean = !!QUALITY.simpleMaterials;
   const above = attribute('aGround', 'float');
-  const st = attribute('aStyle', 'vec4'), r = st.x, height = st.y, storeyGwr = st.w;
-  // (the side valleys' houses carry RURAL_FLAG on their kind, js/rural-houses.js)
-  const rural = step(RURAL_FLAG - 0.5, st.z), kind = st.z.sub(rural.mul(RURAL_FLAG));
+  // aStyle (js/town-houses.js): x the house's random number, y the coordinate along its wall (baked per triangle), z its
+  // facade kind (js/gwr.js) with the flags (RURAL_FLAG: the side valleys' look, js/rural-houses.js; FLAT_FLAG: a flat
+  // roof), w its height (to 0.1 m) and storey height packed
+  const st = attribute('aStyle', 'vec4'), r = st.x, along = st.y;
+  const flatRoof = step(FLAT_FLAG - 0.5, st.z), zk = st.z.sub(flatRoof.mul(FLAT_FLAG));
+  const rural = step(RURAL_FLAG - 0.5, zk), kind = zk.sub(rural.mul(RURAL_FLAG)), town = float(1).sub(rural);
+  const hq = st.w.div(8).floor(), height = hq.div(10), storeyGwr = st.w.sub(hq.mul(8));
   const is = (k) => step(kind.sub(k).abs(), 0.5); // (one facade kind of js/gwr.js)
   const known = step(0.5, kind); // a register entry decides the type
   const plain = is(FACADE.PLAIN), church = is(FACADE.CHURCH), barn = is(FACADE.BARN), shed = is(FACADE.SHED);
@@ -666,15 +691,16 @@ function createMaterial(roofMap = false, sharp = 0) {
   const roof = vertexColor().a;
   const n = normalWorld;
   const wall = step(n.y.abs(), 0.35).mul(float(1).sub(roof));
-  const near = smoothstep(220, 60, positionWorld.distance(cameraPosition)); // detail fades with distance
+  const dist = positionWorld.distance(cameraPosition);
+  const near = smoothstep(220, 60, dist); // detail fades with distance
   const r2 = fract(r.mul(7.31)), r3 = fract(r.mul(13.7));
   // (r < -0.5: a measured timber facade, a chalet at any height — js/facades-data.js; it comes before the register)
   const chalet = mix(step(height, 11).mul(step(r, 0.5)), is(FACADE.CHALET), known).max(step(r, -0.5)).mul(float(1).sub(barn).sub(church));
   const hotel = mix(step(13, height).mul(step(r, 0.55)), is(FACADE.HOTEL), known).mul(float(1).sub(chalet));
   const south = smoothstep(0.35, 0.6, n.z); // facing south (+z)
+  const townHouse = town.mul(float(1).sub(chalet)); // (the town's plastered houses: its own shutters, glass, balconies)
 
   // Facade grid: bays along the wall, storeys up from the foot
-  const along = positionWorld.x.mul(n.z.abs()).add(positionWorld.z.mul(n.x.abs()));
   // (the register's storey count sets the storey height where it has one)
   const bayW = mix(float(2.7), float(3.4), r2), storeyH = mix(mix(float(2.95), float(2.6), chalet), storeyGwr, step(0.5, storeyGwr));
   const u = fract(along.div(bayW)), v = fract(above.div(storeyH)), storey = above.div(storeyH).floor();
@@ -688,28 +714,66 @@ function createMaterial(roofMap = false, sharp = 0) {
   };
   // How resolved the bay is on screen: 1 when a bay spans 25+ px, 0 below ~10 px (then the small parts fade out)
   const resolved = smoothstep(0.1, 0.04, fwidth(u));
+  // Every window's own number: the wall's facing (front and back walls share `along`), its bay, its storey, the house
+  // (its glass by day, its light at night: windowLights)
+  const face = n.x.mul(4).round().add(4).add(n.z.mul(4).round().add(4).mul(9));
+  const building = gpuHash(r.add(2).mul(1e6).floor().add(face.mul(3.1e6)));
+  const bayN = along.div(bayW).floor().add(16384);
+  const wh = gpuHash(bayN.add(storey.add(2).mul(32768)).add(building.mul(4e6).floor()));
+  // Shop fronts on the ground floor of town houses (register: of shops, restaurants, mixed use, and some hotels; in
+  // town a house without a register entry seldom)
+  const shops = mix(step(r2, mix(float(0.45), float(0.2), town)).mul(float(1).sub(chalet)), is(FACADE.SHOPS).mul(step(r2, 0.9)).max(hotel.mul(step(r2, 0.45))), known);
+  const shop = step(0.5, above).mul(step(above, 3.1)).mul(shops).mul(box(0.08, 0.92, 0, 1, 0.03));
+  // The town's ground floors without shops: windows over the plinth and, in some bays, the door
+  const groundFloor = float(1).sub(step(0.5, storey)).mul(town).mul(float(1).sub(shops)).mul(windowed);
+  const doorBay = step(fract(wh.mul(13.7)), 0.16).mul(groundFloor);
   // (offices and churches: windows on the ground floor too; none on the plinth under the foot, down a slope)
-  const upper = step(0.5, storey).max(plain).max(church).mul(step(0, above));
-  // Windows (hotels: wide balcony doors; offices: wide; churches: tall and narrow), their frames, the shutters
-  // The side valleys' farmhouses: dark weathered logs (most; a few modern ones in honey larch), smaller windows
+  const upper = step(0.5, storey).max(plain).max(church).max(groundFloor).mul(step(0, above)).mul(float(1).sub(doorBay));
+  // Balconies on the town's blocks of flats (js/town-houses.js hasBalconies, balconySide): 3+ storeys, the south and
+  // west walls, every storey over the ground floor up to the top one
+  const storeys = height.div(storeyH), rb = fract(r.mul(5.9));
+  const balconyHouse = townHouse.mul(float(1).sub(hotel)).mul(step(2.95, storeys))
+    .mul(is(FACADE.TOWNHOUSE).mul(step(rb, 0.75)).add(plain.mul(step(rb, 0.35))));
+  const sunny = smoothstep(0.3, 0.6, n.z).max(smoothstep(0.3, 0.6, n.x.negate()));
+  const balcony2 = balconyHouse.mul(sunny).mul(step(0.5, storey)).mul(step(storey.add(0.7), storeys)).mul(wall);
+  // Windows (hotels: wide balcony doors; offices: wide; churches: tall and narrow; behind a balcony: doors), their
+  // frames, the shutters. The side valleys' farmhouses: dark weathered logs (most; a few modern ones in honey larch),
+  // smaller windows
   const ruralChalet = rural.mul(chalet), r4 = fract(r.mul(23.1));
   const aged = rural.mul(step(fract(r.mul(17.3)), 0.85));
   const winW = mix(mix(mix(mix(mix(float(0.2), float(0.27), chalet), float(0.31), ruralChalet), float(0.1), plain), float(0.4), church), float(0.08), hotel.mul(south)); // inset from each side of the bay
-  const winV = mix(mix(mix(float(0.3), float(0.36), ruralChalet), float(0.12), church), float(0.06), hotel.mul(south)); // sill
+  const winV = mix(mix(mix(mix(float(0.3), float(0.36), ruralChalet), float(0.12), church), float(0.06), hotel.mul(south)), float(0.08), step(0.5, balcony2)); // sill
   const glassMask = box(winW, float(1).sub(winW), winV, 0.84).mul(upper).mul(windowed);
   const frame = box(winW.sub(0.04), float(1.04).sub(winW), winV.sub(0.03), 0.87).mul(upper).mul(windowed).sub(glassMask).max(0);
-  // shutters: on some town houses, most register chalets; never on hotels, offices, churches, sheds
-  const shutterable = mix(float(1).sub(hotel), chalet.add(is(FACADE.TOWNHOUSE)).add(is(FACADE.SHOPS)).min(1), known);
-  const shuttered = step(r3, mix(mix(float(0.55), float(0.8), chalet.mul(known)), float(0.75), ruralChalet)).mul(shutterable);
+  // shutters: on some town houses (none on blocks over four storeys, nor behind balconies), most register chalets; never
+  // on hotels, offices, churches, sheds
+  const shutterable = mix(float(1).sub(hotel), chalet.add(is(FACADE.TOWNHOUSE)).add(is(FACADE.SHOPS)).min(1), known)
+    .mul(float(1).sub(townHouse.mul(step(14, height)))).mul(float(1).sub(step(0.5, balcony2)));
+  const shuttered = step(r3, mix(mix(mix(float(0.55), float(0.8), chalet.mul(known)), float(0.75), ruralChalet), float(0.45), townHouse)).mul(shutterable);
   const shutter = box(winW.sub(0.15), winW.sub(0.045), 0.3, 0.84).max(box(float(1.045).sub(winW), float(1.15).sub(winW), 0.3, 0.84)).mul(upper).mul(shuttered).mul(resolved);
   // (the louvres only where they span a few pixels)
   const slats = smoothstep(0.35, 0.5, fract(above.mul(14)).sub(0.5).abs()).mul(0.25).mul(smoothstep(0.4, 0.15, fwidth(above.mul(14))));
-  const shutterColour = mix(vec3(0.07, 0.2, 0.09), vec3(0.32, 0.07, 0.04), step(0.5, fract(r.mul(3.3)))).mul(float(1).sub(slats));
+  // (the side valleys and chalets: green or ox-red; the town's houses: green, brown or grey, one colour a house)
+  const sc = fract(r.mul(3.3));
+  const townShutter = mix(mix(vec3(0.07, 0.2, 0.09), vec3(0.17, 0.095, 0.045), step(0.4, sc)), vec3(0.3, 0.31, 0.3), step(0.75, sc));
+  const shutterColour = mix(mix(vec3(0.07, 0.2, 0.09), vec3(0.32, 0.07, 0.04), step(0.5, sc)), townShutter, townHouse).mul(float(1).sub(slats));
   // Hotel balconies on the south fronts: a wooden balustrade band and the slab's shade over each storey
   const balcony = hotel.mul(south).mul(upper);
-  const rail = smoothstep(0.0, 0.02, v).mul(smoothstep(0.34, 0.32, v)).mul(balcony);
+  const hotelRail = smoothstep(0.0, 0.02, v).mul(smoothstep(0.34, 0.32, v)).mul(balcony);
   const railWood = mix(vec3(0.25, 0.14, 0.065), mix(vec3(0.2, 0.11, 0.05), vec3(0.3, 0.17, 0.08), smoothstep(0.3, 0.5, fract(along.mul(9)).sub(0.5).abs())), smoothstep(0.4, 0.15, fwidth(along.mul(9))));
-  const loggia = smoothstep(0.86, 0.98, v).mul(balcony);
+  const loggia = smoothstep(0.86, 0.98, v).mul(balcony.max(balcony2));
+  // The blocks' balconies: the slab's edge, the parapet (timber, white or dark metal, one a house) with its pickets
+  // fading out by ~30 m
+  const slabEdge = smoothstep(0.0, 0.008, v).mul(smoothstep(0.055, 0.047, v)).mul(balcony2);
+  const parapet = smoothstep(0.05, 0.058, v).mul(smoothstep(0.36, 0.352, v)).mul(balcony2);
+  const pc = fract(r.mul(8.3));
+  let parapetColour = mix(mix(vec3(0.19, 0.105, 0.05), vec3(0.66, 0.66, 0.64), step(0.4, pc)), vec3(0.09, 0.1, 0.11), step(0.75, pc));
+  if (!lean) {
+    const pickets = smoothstep(0.3, 0.42, fract(along.mul(7)).sub(0.5).abs()).mul(smoothstep(36, 22, dist)).mul(smoothstep(0.4, 0.15, fwidth(along.mul(7))))
+      .mul(step(v, 0.33)).mul(step(0.08, v));
+    parapetColour = parapetColour.mul(float(1).sub(pickets.mul(0.55)));
+  }
+  const rail = hotelRail.max(parapet);
   // Chalets: larch boarding above the ground floor; barns: above the plinth. In the side valleys some farmhouses are
   // log down to the plinth, and the barns and stables stand on a rubble base up to a storey high
   const logLow = aged.mul(step(fract(r.mul(5.3)), 0.4));
@@ -724,36 +788,63 @@ function createMaterial(roofMap = false, sharp = 0) {
   const logCourse = fract(above.mul(4.5)).sub(0.5).abs(); // (a log or board each 0.22 m, its joint dark)
   const wood = mix(larch, agedWood, aged)
     .mul(float(1).sub(smoothstep(0.42, 0.5, logCourse).mul(mix(float(0.35), float(0.6), aged)).mul(smoothstep(0.4, 0.15, fwidth(above.mul(4.5))))));
-  // Shop fronts on the ground floor of town houses (register: of shops, restaurants, mixed use, and some hotels)
-  const shops = mix(step(r2, 0.45).mul(float(1).sub(chalet)), is(FACADE.SHOPS).mul(step(r2, 0.9)).max(hotel.mul(step(r2, 0.45))), known);
-  const shop = step(0.5, above).mul(step(above, 3.1)).mul(shops).mul(box(0.08, 0.92, 0, 1, 0.03));
   // Plaster: a fine grain, rain streaks under the eaves and the windows; the stone plinth
   const grain = mx_noise_float(positionWorld.mul(0.6)).mul(0.08).add(0.96);
   const streaks = mx_noise_float(vec3(along.mul(1.3), above.mul(0.08), r.mul(30))).mul(0.5).add(0.5);
   const plaster = vertexColor().rgb.mul(grain).mul(mix(float(1), streaks.mul(0.12).add(0.88), near));
-  const plinthTop = mix(float(0.75), barnBase, barn);
+  // (the town's houses: a lower plinth of dark grey render)
+  const plinthTop = mix(mix(float(0.75), barnBase, barn), float(0.55), townHouse);
   const plinth = smoothstep(plinthTop, plinthTop.sub(0.1), above).mul(wall);
   // (rural: rubble stone, courses of ~0.3 m and staggered joints, lighter mortar)
   const stoneRow = above.mul(3.3);
   const mortar = smoothstep(0.8, 0.95, fract(stoneRow)).max(smoothstep(0.86, 0.97, fract(along.mul(1.9).add(stoneRow.floor().mul(0.37)))))
     .mul(rural).mul(near).mul(smoothstep(0.4, 0.15, fwidth(stoneRow)));
-  const stone = mix(vec3(0.26, 0.255, 0.24).mul(grain), vec3(0.38, 0.37, 0.34), mortar);
+  const stone = mix(mix(vec3(0.26, 0.255, 0.24), vec3(0.15, 0.15, 0.145), townHouse).mul(grain), vec3(0.38, 0.37, 0.34), mortar);
   // Flower boxes under the farmhouses' windows (not on the north walls; on about half of the houses)
   const boxV0 = winV.sub(0.13), boxV1 = winV.sub(0.02);
   const flowerBox = box(winW.sub(0.03), float(1.03).sub(winW), boxV0, boxV1).mul(upper).mul(ruralChalet).mul(step(fract(r.mul(9.7)), 0.55))
     .mul(step(-0.3, n.z)).mul(near).mul(resolved);
   const blossom = step(0.45, fract(along.mul(9).add(above.mul(7))));
   const flowers = mix(mix(vec3(0.05, 0.12, 0.03), vec3(0.42, 0.03, 0.04), blossom), vec3(0.1, 0.06, 0.035), step(v, boxV0.add(0.05)));
+  // The town's doors: wood or dark glass in a light frame, from the ground up 2.3 m
+  const door = box(0.32, 0.68, -0.1, 0.78).mul(doorBay).mul(wall);
+  const doorFrame = box(0.29, 0.71, -0.1, 0.81).mul(doorBay).mul(wall).sub(door).max(0);
+  const doorColour = mix(vec3(0.12, 0.068, 0.035), vec3(0.06, 0.07, 0.08), step(0.55, fract(r.mul(6.7))));
+  // The flat roofs' parapet: a metal coping along the walls' top
+  const coping = townHouse.mul(flatRoof).mul(wall).mul(smoothstep(height.sub(0.42), height.sub(0.36), above));
+  const frameColour = mix(vec3(0.8, 0.79, 0.76), vec3(0.3, 0.31, 0.32), plain);
   let facade = mix(plaster, wood, boards);
   facade = mix(facade, stone, plinth);
-  facade = mix(facade, railWood, rail);
+  facade = mix(facade, railWood, hotelRail);
   facade = mix(facade, facade.mul(0.55), loggia);
-  facade = mix(facade, mix(vec3(0.8, 0.79, 0.76), vec3(0.3, 0.31, 0.32), plain), frame.mul(near.mul(0.7).add(0.3)).mul(resolved.mul(0.7).add(0.3)));
+  facade = mix(facade, frameColour, frame.mul(near.mul(0.7).add(0.3)).mul(resolved.mul(0.7).add(0.3)));
   facade = mix(facade, shutterColour, shutter.mul(near));
   facade = mix(facade, flowers, flowerBox);
+  // The glass: in the side valleys the sky's gradient as before; in town a calm dark blue-grey pane, the sky's
+  // reflection brighter towards its top, each window its own shade, curtains drawn in some (a pale band under the
+  // lintel, a few sheer over the whole pane), a sash bar (and on some houses a transom). No noise: nothing finer than
+  // the pane shimmers
   const sky = mix(vec3(0.05, 0.065, 0.085), vec3(0.22, 0.27, 0.33), v);
-  facade = mix(facade, sky, glassMask.mul(0.88));
+  const pv = smoothstep(winV, float(0.84), v);
+  let glass = mix(vec3(0.03, 0.038, 0.05), vec3(0.15, 0.185, 0.23).mul(wh.mul(0.6).add(0.7)), pv.mul(0.75).add(0.1));
+  let sash = float(0);
+  if (!lean) {
+    const cw = fract(wh.mul(3.1)).mul(0.12).add(0.08);
+    const curtain = smoothstep(float(0.84).sub(cw).sub(0.012), float(0.84).sub(cw), v).mul(step(fract(wh.mul(7.3)), 0.38));
+    glass = mix(glass, mix(vec3(0.42, 0.4, 0.36), vec3(0.5, 0.44, 0.36), fract(wh.mul(11.1))), curtain);
+    glass = mix(glass, vec3(0.26, 0.26, 0.25), step(0.88, fract(wh.mul(5.3))).mul(0.55));
+    const tv = winV.add(float(0.84).sub(winV).mul(0.7));
+    sash = box(0.488, 0.512, winV, 0.84, 0.004).max(box(winW, float(1).sub(winW), tv.sub(0.012), tv.add(0.012), 0.004).mul(step(fract(r.mul(2.9)), 0.5)))
+      .mul(glassMask).mul(townHouse).mul(resolved).mul(near);
+  }
+  facade = mix(facade, mix(glass, sky, rural), glassMask.mul(mix(float(0.97), float(0.88), rural)));
+  facade = mix(facade, frameColour, sash);
   facade = mix(facade, vec3(0.1, 0.11, 0.12), shop.mul(0.8));
+  facade = mix(facade, doorColour, door);
+  facade = mix(facade, vec3(0.72, 0.71, 0.68), doorFrame.mul(resolved));
+  facade = mix(facade, vec3(0.55, 0.55, 0.53), slabEdge);
+  facade = mix(facade, parapetColour, parapet);
+  facade = mix(facade, vec3(0.3, 0.31, 0.32), coping);
 
   // Roofs: slate courses across the fall line (pitched), gravel (flat)
   const pitched = roof.mul(step(n.y, 0.97)), flat = roof.mul(step(0.97, n.y));
@@ -762,16 +853,24 @@ function createMaterial(roofMap = false, sharp = 0) {
   const row = course.div(0.32);
   const joint = smoothstep(0.82, 0.98, fract(row)).max(smoothstep(0.9, 0.99, fract(across.div(0.42).add(row.floor().mul(0.5)))).mul(0.6));
   const gravel = mx_noise_float(positionWorld.xz.mul(7)).mul(0.5).add(0.5);
-  // (roofMap: uv.x < 0 marks a roof the orthophoto shows as ground, drapeRoofs: the roof colour instead)
+  // (roofMap: uv.x < 0 marks a roof the orthophoto shows as ground, drapeRoofs: the roof colour instead. In town, where
+  // the photo reads washed-out white — overexposed eternit and gravel, a roof's sunlit side — the house's roof colour)
+  const LUMA = vec3(0.2126, 0.7152, 0.0722);
+  // (flat roofs: only what the photo shows clearly dark stays — solar panels, a dark membrane, a roof garden —, the light
+  // gravel and its blotches take the roof's grey)
+  const washed = (c) => smoothstep(mix(float(0.3), float(0.1), flat), mix(float(0.55), float(0.22), flat), c.dot(LUMA)).mul(town);
   let roofBase = vertexColor().rgb.mul(grain);
-  if (roofMap) roofBase = mix(objectTexture((u) => u.orthoMap, uv()).rgb, roofBase, step(uv().x, -0.5));
+  if (roofMap) {
+    const ortho = objectTexture((u) => u.orthoMap, uv()).rgb;
+    roofBase = mix(ortho, roofBase, step(uv().x, -0.5).max(washed(ortho)));
+  }
   let photo = float(0); // how much of the roof shows the sharp crop (it carries its own tiles and gravel)
   if (sharp) {
     const at = attribute('aRoof', 'vec3');
     // the page: at.z - 1 (up to MAX_PAGES atlas pages per tile)
     let crop = objectTexture((u) => u.roofPages?.[0], at.xy).rgb;
     for (let p = 1; p < sharp; p++) crop = mix(crop, objectTexture((u) => u.roofPages?.[p], at.xy).rgb, step(p + 0.5, at.z));
-    photo = step(0.5, at.z).mul(smoothstep(520, 380, positionWorld.distance(cameraPosition)));
+    photo = step(0.5, at.z).mul(smoothstep(520, 380, dist)).mul(float(1).sub(washed(crop)));
     roofBase = mix(roofBase, crop, photo);
   }
   let roofColour = mix(roofBase, roofBase.mul(0.72), joint.mul(pitched).mul(near).mul(float(1).sub(photo.mul(0.75))));
@@ -780,10 +879,10 @@ function createMaterial(roofMap = false, sharp = 0) {
   m.colorNode = snowyRoof(mix(facade, roofColour, roof), roof);
   // Glossy only well inside the panes (and only where they resolve): a soft pane edge would hand the frames a little
   // metalness, and the half-resolution reflections (main.js) then fray them into speckles
-  const pane = step(0.6, glassMask.add(shop).min(1)).mul(float(1).sub(roof)).mul(step(0.5, resolved));
+  const pane = step(0.6, glassMask.add(shop).min(1)).mul(float(1).sub(roof)).mul(step(0.5, resolved)).mul(step(rail, 0.5)); // (not behind a balcony's parapet)
   m.roughnessNode = mix(float(0.92), float(0.12), pane);
   m.metalnessNode = mix(float(0), float(0.5), pane.mul(step(0.6, glassMask)));
-  m.emissiveNode = windowLights({ r, kind: { chalet, hotel, plain, church }, along, above, bayW, storeyH, u, v, n, glassMask, shop, rail, wall, near, resolved, winW, winV, upper, windowed });
+  m.emissiveNode = windowLights({ r, kind: { chalet, hotel, plain, church }, wh, building, bayN, above, u, v, glassMask, shop, rail, wall, near, resolved, winW, winV, upper, windowed });
   return m;
 }
 
@@ -797,16 +896,12 @@ function createMaterial(roofMap = false, sharp = 0) {
 // night. Shop fronts on the ground floor are brightly lit. Where the bays get too small on screen to tell one window
 // from the next (as with the facade's `resolved`), the expected glow of the facade's glass is shown instead of a
 // shimmer of single windows: the town still glows from the heli and across the valley.
-function windowLights({ r, kind, along, above, bayW, storeyH, u, v, n, glassMask, shop, rail, wall, near, resolved, winW, winV, upper, windowed }) {
+function windowLights({ r, kind, wh, building, bayN, above, u, v, glassMask, shop, rail, wall, near, resolved, winW, winV, upper, windowed }) {
   const { chalet, hotel, plain, church } = kind;
   const night = nightGlow(); // golden 0, twilight ~0.7, midnight 1
   const late = lateNight(); // towards midnight fewer lights
-  // Integer keys: the wall's facing (front and back walls share `along`), the bay, the storey, the building
-  const face = n.x.mul(4).round().add(4).add(n.z.mul(4).round().add(4).mul(9));
-  const building = gpuHash(r.add(2).mul(1e6).floor().add(face.mul(3.1e6)));
-  const bay = along.div(bayW).floor().add(16384), storey = above.div(storeyH).floor().add(2);
-  const key = bay.add(storey.mul(32768)).add(building.mul(4e6).floor());
-  const h = gpuHash(key);
+  // (the window's number, its bay and house: createMaterial's, from the wall's facing, the bay, the storey, the house)
+  const h = wh, bay = bayN;
   const hn = (i) => gpuHash(h.mul(1.6e7).floor().add(i)); // further numbers of the same window
   // Who is home: a share of the buildings by use (Davos: many second homes)
   const townhouse = float(1).sub(chalet).sub(hotel).sub(plain).sub(church).max(0);
