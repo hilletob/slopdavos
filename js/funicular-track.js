@@ -19,6 +19,12 @@ const STATION_COVER = 40; // m: a tunnel this short at a path's end is the stati
 const PLAN_SIGMA = 3;
 const APPROACH = 12; // samples (~24 m) of open track kept with a tunnel's stretch, for the cut before its portal // samples (~6 m): the plan's easing
 
+// Valley ends where OSM's way runs on past the station: the Schatzalpbahn's ran ~24 m on, across the Obere Strasse, and the
+// station's carved hall stood in the road. The track starts at swisstopo's end (swissTLM3D, the railway's last vertex),
+// the station by the north-west side of the road; the samples below it are dropped.
+const VALLEY_ENDS = { 'Schatzalp-Bahn': [-630.6, -163.8] };
+const valleyEnd = (f) => VALLEY_ENDS[String(f.id).split('|')[0]];
+
 const WAYS = (DAVOS_DATA.railways || []).filter((r) => r.kind === 'funicular');
 const TUNNEL_WAYS = WAYS.filter((r) => r.tunnel).map((r) => r.pts);
 const BRIDGE_WAYS = WAYS.filter((r) => r.bridge && !r.tunnel).map((r) => r.pts);
@@ -118,11 +124,17 @@ const cache = new Map();
  */
 export function funicularTrack(f) {
   if (cache.has(f.id)) return cache.get(f.id);
+  const end = valleyEnd(f);
   const paths = f.paths.map((flat) => {
-    const raw = [];
+    let raw = [];
     for (let i = 0; i < flat.length; i += 3) {
       const x = flat[i], z = flat[i + 2];
       raw.push({ x, y: flat[i + 1], z, tunnel: near(TUNNEL_WAYS, x, z), bridge: near(BRIDGE_WAYS, x, z) });
+    }
+    if (end) { // (from the sample nearest swisstopo's end, within the path's first 60 m)
+      let best = 0, bd = Infinity;
+      for (let i = 0; i < Math.min(raw.length, 30); i++) { const d = Math.hypot(raw[i].x - end[0], raw[i].z - end[1]); if (d < bd) { bd = d; best = i; } }
+      raw = raw.slice(best);
     }
     // (a short tunnel at a path's end is the station's cover, under a building: the track runs in at the ground's level)
     for (const ends of [raw, [...raw].reverse()]) {

@@ -192,10 +192,11 @@ test('the row in Node: every vertex finite, five meshes, the phone\'s materials 
     assert.ok(w && w.d < 4 && w.F.len >= Sg.w, `${h.id}: the sign ${Sg.key} on a wall long enough`);
     assert.ok(Sg.y1 < Math.max(...h.parts.map((p) => p.top ?? -Infinity)), `${h.id}: the sign ${Sg.key} under the roof`);
   }
-  // the Schatzalpbahn's hall: its boxes over the track's start, in the station's outline
+  // the Schatzalpbahn's hall: its boxes over the track's start. The track starts at swisstopo's end, north-west of the
+  // Obere Strasse (js/funicular-track.js), so the hall stays out of the station house south-east of the road
   assert.ok(HALL_BOXES.length >= 8);
   const station = groundOutlines().get('w123384643');
-  assert.ok(HALL_BOXES.some((b) => station.some((r) => pointInRing(r, b.x, b.z))), 'the hall in the station');
+  assert.ok(!HALL_BOXES.some((b) => station.some((r) => pointInRing(r, b.x, b.z))), 'the hall off the road and the house');
   for (const simple of [false, true]) {
     const { QUALITY } = await import('../js/quality.js');
     const was = QUALITY.simpleMaterials;

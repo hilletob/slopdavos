@@ -79,9 +79,12 @@ test('the T-bars, drag lifts, gondolas and tramways get terminals at both ends, 
 test('the funiculars\' track: a smooth grade line, never under the ground in the open, the stations where they were', () => {
   for (const f of BERGBAHNEN.funiculars) {
     const [p, q] = funicularTrack(f);
-    assert.equal(p.length, f.paths[0].length / 3);
-    // the ends stay at the stations (within a few centimetres)
-    assert.ok(Math.hypot(p[0].x - f.paths[0][0], p[0].z - f.paths[0][2]) < 0.01, f.label);
+    // the ends stay at the stations (within a few centimetres); the Schatzalpbahn's starts at swisstopo's valley end,
+    // north-west of the Obere Strasse (OSM's way ran on across the road)
+    const cut = /Schatzalp/.test(f.name) ? f.paths[0].length / 3 - p.length : 0;
+    assert.ok(cut >= 0 && cut < 30);
+    assert.ok(Math.hypot(p[0].x - f.paths[0][cut * 3], p[0].z - f.paths[0][cut * 3 + 2]) < 0.01, f.label);
+    if (cut) assert.ok(Math.hypot(p[0].x + 630.6, p[0].z + 163.8) < 1.5, 'the Schatzalpbahn starts at swisstopo\'s end');
     let s = 0, worst = Infinity, kink = 0;
     for (let i = 1; i < p.length - 1; i++) {
       if (!p[i].tunnel) worst = Math.min(worst, p[i].y - p[i].ground);
