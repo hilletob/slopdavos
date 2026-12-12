@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { parseTerrain, gridHeight, gridNormal, subdivideTriangles, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine } from './terrain-grid.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
-import { tunnelProfile, openRuns, runRects, isDrivableTunnel } from './tunnel-profile.js';
+import { tunnelProfile, openRuns, runRects, sideRects, isDrivableTunnel, isGallery, GALLERY_FOOT } from './tunnel-profile.js';
 import { funicularTunnels } from './funicular-track.js';
 import { createBenches } from './path-bench.js';
 import { inFlatRing } from './ring.js';
@@ -265,7 +265,20 @@ export function funicularEnclosedAt(x, z) {
   }
   return false;
 }
-const tunnelCuts = () => cutRects || (cutRects = [...allTunnels(), ...getFunicularTunnels()].flatMap((t) => runRects(t, tunnelOpenRuns(t), t.width / 2 + 0.1)));
+const tunnelCuts = () => cutRects || (cutRects = [...allTunnels(), ...getFunicularTunnels()].flatMap((t) => [
+  ...runRects(t, tunnelOpenRuns(t), t.width / 2 + 0.1),
+  // (a gallery: GALLERY_FOOT m more on its valley side, where js/tunnels.js lays the foot of its wall)
+  ...(isGallery(t.name) ? sideRects(t, tunnelOpenRuns(t), t.width / 2, t.width / 2 + 0.1 + GALLERY_FOOT, galleryValley(t)) : [])
+]));
+/** The side of a gallery the valley lies on: +1 right of its centreline, -1 left (where the ground a few metres out is lower, mostly) */
+export function galleryValley(t) {
+  let votes = 0;
+  for (let s = 5; s < t.length; s += 10) {
+    const p = t.at(s), o = t.width / 2 + 4;
+    votes += groundHeight(p.x - p.dz * o, p.z + p.dx * o) < groundHeight(p.x + p.dz * o, p.z - p.dx * o) ? 1 : -1;
+  }
+  return votes >= 0 ? 1 : -1;
+}
 export function railTunnelHeight(x, z) {
   for (const tunnel of getRhBTunnels()) { const p = tunnel.project(x, z, 4); if (p) return p.y; }
   return NaN;

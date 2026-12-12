@@ -11,6 +11,7 @@ import { QUALITY, worldRegion } from './quality.js';
 import { GROUND_KINDS, groundKindNodes } from './ground-kinds.js';
 import { strokePolyline, linePoints, ringDistance, ringBounds, chunkCoverage } from './ground-geometry.js';
 import { GROUND_SPORTS } from './ground-sports-data.js';
+import { SEEGALERIE_GROUND } from './seegalerie-lot.js';
 import { GROUND_MARKINGS } from './ground-markings-data.js';
 import { decodeMarkingsCell } from './ground-markings-area.js';
 
@@ -30,7 +31,8 @@ import { decodeMarkingsCell } from './ground-markings-area.js';
 // groundCoverage(): the share of a rectangle the surfaces cover, for the orthophoto loader (js/swissimage.js), which
 // can leave out the photo of a chunk the vector ground covers whole (not yet: QUALITY.orthoSkipCoverage).
 
-export const GROUND_LAYERS = [GROUND_SPORTS]; // (built whole, or per cell of js/world-stream.js; the markings: streamGroundMarkings)
+export const GROUND_LAYERS = [GROUND_SPORTS, SEEGALERIE_GROUND]; // (the campers' gravel pitches below the Seegalerie laid by hand, js/seegalerie-lot.js)
+// (built whole, or per cell of js/world-stream.js; the markings: streamGroundMarkings)
 const SURFACE_LIFT = 0.06, LINE_LIFT = 0.085, ROAD_PAINT_LIFT = 0.13, SURFACE_EDGE = 4, LINE_EDGE = 3;
 const LINE_COLOURS = { w: [0.9, 0.89, 0.86], y: [0.91, 0.68, 0.13], b: [0.16, 0.38, 0.78], r: [0.7, 0.1, 0.08] };
 // (the road paint: js/road-paint.js's white and the Swiss yellow, 0xe6e2d6 and 0xf6bf10 in linear terms)

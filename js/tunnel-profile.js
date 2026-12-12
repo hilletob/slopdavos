@@ -8,6 +8,8 @@ const DRIVABLE_TUNNELS = new Set(['Landwassertunnel', 'Landwasserstrasse', 'Haup
 export const isDrivableTunnel = (name) => DRIVABLE_TUNNELS.has(name);
 // The galleries among them: open on the valley side under a roof (js/tunnels.js)
 export const isGallery = (name) => name === 'Seegalerie';
+// How far out of a gallery's valley wall the terrain is cut too (js/terrain.js), for the foot js/tunnels.js lays there
+export const GALLERY_FOOT = 5.5;
 
 export function tunnelProfile(record, groundHeight, halfWidth) {
   const pts = record.pts;
@@ -75,6 +77,16 @@ export function openRuns(profile, groundHeight, roof, { cover = 1.5, step = 2, m
     else merged.push({ ...r });
   }
   return merged;
+}
+
+/** Rectangles covering the strip `from` … `to` m to the right (`valley` +1) or left (-1) of a tunnel's centreline over its
+ *  open runs, one per straight piece (a gallery's foot, cut beside its own cut) */
+export function sideRects(profile, runs, from, to, valley) {
+  return runRects(profile, runs, (to - from) / 2).map((r) => {
+    const dx = r.bx - r.ax, dz = r.bz - r.az, d = Math.hypot(dx, dz) || 1, o = valley * (from + to) / 2;
+    const ox = -dz / d * o, oz = dx / d * o;
+    return { ...r, ax: r.ax + ox, az: r.az + oz, bx: r.bx + ox, bz: r.bz + oz };
+  });
 }
 
 /** Rectangles covering a tunnel's open runs, one per straight piece: the terrain is cut along them (terrain-grid.js cutTriangles) */

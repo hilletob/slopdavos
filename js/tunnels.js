@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cameraPosition, clamp, exp, float, fract, fwidth, max, mix, normalize, positionWorld, smoothstep, vec3 } from 'three/tsl';
-import { getRoadTunnels, getRhBTunnels, getFunicularTunnels, funicularTunnelParts, tunnelOpenRuns, groundHeight, TUNNEL_ROOF, ROAD_TOP } from './terrain.js';
-import { isGallery } from './tunnel-profile.js';
+import { Fn, attribute, cameraPosition, clamp, exp, float, fract, fwidth, max, mix, mx_noise_float, normalize, positionWorld, smoothstep, vec3 } from 'three/tsl';
+import { getRoadTunnels, getRhBTunnels, getFunicularTunnels, funicularTunnelParts, tunnelOpenRuns, groundHeight, TUNNEL_ROOF, ROAD_TOP, TERRAIN, PATH_BENCHES, clearFineGround, galleryValley } from './terrain.js';
+import { isGallery, GALLERY_FOOT } from './tunnel-profile.js';
 import { cityUniforms } from './tsl-materials.js';
+import { drapeLikeTerrain } from './swissimage.js';
+import { snowyGround } from './season.js';
 
 // The mountain is the roof above a tunnel; terrain.js cuts its surface open at the mouths. Drawn here, at the height of
 // the road or the track: the open cut (floor and retaining walls up to the ground) and, from the mouth on, the bore
@@ -29,10 +31,46 @@ export const RAIL_BORE = {
   wallPaint: 0, wallAlbedo: 0.26, paintAlbedo: 0.26, crownAlbedo: 0.12, floorAlbedo: 0.09, sos: 0
 };
 const DASH = { first: 4, period: 12, length: 3 };
-// A gallery (the Seegalerie along the Davosersee): a road along a slope under a concrete roof, the hillside wall closed,
-// the valley side open between pillars. The survey runs the slope over the roof, too little cover for a bore, so its
-// whole length is an open cut (terrain.js): here the cut gets its roof, the uphill wall up to it and the pillars.
-const GALLERY = { roof: 5.2, slab: 0.6, overhang: 0.6, pillar: 0.6, pillarEvery: 6, parapet: 1.1 };
+// A gallery (the Seegalerie along the Davosersee): a road along a slope under a roof covered with earth and meadow, the
+// hillside wall closed, on the valley side a white wall with a band of windows (dark glass between posts, a mullion in
+// each) under a high lintel and a coping. The survey runs the slope over the roof, too little cover for a bore, so its
+// whole length is an open cut (terrain.js): here the cut gets its roof, the uphill wall up to it, the valley wall, and
+// over the roof the meadow, draped with the terrain's own photograph (js/swissimage.js drapeLikeTerrain) from the
+// coping up the slope to where the terrain takes over.
+const GALLERY = {
+  roof: 5.2, wall: 0.45, top: 6.6, coping: 0.22, copingDepth: 0.35,
+  bay: 4.2, post: 0.7, sill: 2.6, head: 4.6, mullion: 0.12, uphill: 3.5, cover: 0.15, chunk: 64
+};
+/**
+ * Lays the terrain's 8 m nodes along a gallery's valley wall at the foot of the wall: the survey's ground runs up its
+ * white face there (the slope it was built into, smoothed over the wall), up to 4 m over the road, and would bury the
+ * windows. Nodes from just inside the wall to GALLERY_FOOT m outside it go down to the road less 0.6 m, or to the path
+ * along the foot where it is benched (the cycleway under the Seegalerie, js/path-bench.js). Returns the nodes lowered.
+ */
+export function lowerGalleryFeet() {
+  const T = TERRAIN;
+  let lowered = 0;
+  for (const t of getRoadTunnels()) {
+    if (!isGallery(t.name)) continue;
+    const half = t.width / 2, reach = half + GALLERY_FOOT, valley = galleryValley(t);
+    const i0 = Math.max(0, Math.floor((t.minX - reach - T.minX) / T.cell)), i1 = Math.min(T.cols - 1, Math.ceil((t.maxX + reach - T.minX) / T.cell));
+    const j0 = Math.max(0, Math.floor((t.minZ - reach - T.minZ) / T.cell)), j1 = Math.min(T.rows - 1, Math.ceil((t.maxZ + reach - T.minZ) / T.cell));
+    const lower = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = T.minX + i * T.cell, z = T.minZ + j * T.cell, q = t.project(x, z, reach, true);
+      if (!q) continue;
+      const p = t.at(q.s), side = -(x - p.x) * p.dz + (z - p.z) * p.dx;
+      const out = side * valley;
+      if (out < half - 1 || out > reach) continue;
+      const bench = PATH_BENCHES.heightAt(x, z, 2);
+      lower.push([j * T.cols + i, Math.max(p.y - 0.6, bench === bench ? bench - 0.05 : -Infinity)]);
+    }
+    for (const [k, y] of lower) if (T.heights[k] > y) { T.heights[k] = y; lowered++; }
+    clearFineGround(t.minX - reach - 8, t.maxX + reach + 8, t.minZ - reach - 8, t.maxZ + reach + 8);
+  }
+  return lowered;
+}
+
 const SOS_FIRST = 75; // (a niche every ROAD_BORE.sos metres from here on)
 
 const coord = attribute('tunnelCoord', 'vec4');
@@ -128,9 +166,17 @@ const MATERIALS = {
   roadLining: boreLiningMaterial(ROAD_BORE),
   railFloor: boreFloorMaterial(RAIL_BORE, false),
   railLining: boreLiningMaterial(RAIL_BORE),
-  signs: new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }) // (the SOS niches, by their vertex `tone`)
+  signs: new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }), // (the SOS niches, by their vertex `tone`)
+  galleryWall: new THREE.MeshStandardNodeMaterial({ color: 0xc9c7bf, roughness: 0.9, side: THREE.DoubleSide }), // (the Seegalerie's white concrete)
+  galleryGlass: new THREE.MeshStandardNodeMaterial({ color: 0x1b2226, roughness: 0.12, metalness: 0.35, side: THREE.DoubleSide }),
+  galleryFoot: new THREE.MeshStandardNodeMaterial({ roughness: 1, side: THREE.DoubleSide }) // (the grass at the Seegalerie's foot)
 };
+// (mown grass and darker clumps of shrub in the meadow's green; snowed over in winter, as the terrain)
+MATERIALS.galleryFoot.colorNode = snowyGround(mix(vec3(0.075, 0.12, 0.04), vec3(0.15, 0.21, 0.075),
+  smoothstep(-0.4, 0.5, mx_noise_float(positionWorld.xz.mul(0.35))).mul(0.7).add(mx_noise_float(positionWorld.xz.mul(3.1)).mul(0.15).add(0.15))));
 MATERIALS.signs.colorNode = attribute('tone', 'vec3');
+// (at night the Seegalerie's windows glow with the sodium light inside)
+MATERIALS.galleryGlass.emissiveNode = vec3(1.0, 0.62, 0.3).mul(smoothstep(0.7, 1.45, cityUniforms.uInteriorGlow).mul(0.55));
 const BORE_MESHES = new Set(['roadFloor', 'roadLining', 'railFloor', 'railLining']);
 
 const quad = (out, a, b, c, d) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
@@ -198,6 +244,108 @@ function addMouth(parts, p, half, height, dir, arch) {
   }
 }
 
+// The meadow over a gallery's roof between cross-sections a and b: from the coping's inner edge on the valley side,
+// rising gently across the roof and on up the slope GALLERY.uphill metres past the hillside wall, lying on the ground
+// wherever that is higher (a little over it: the terrain's own triangles end at the cut). Its quads go to the piece of
+// `cover` they start in, one per terrain chunk (GALLERY.chunk nodes square, as data/swissimage/index.json's), so that
+// each takes that chunk's image.
+function coverHeight(p, side, half, valley) {
+  const out = valley * side; // (metres towards the valley: half + wall at the coping, negative uphill)
+  const roofTop = GALLERY.top - 0.12 + (half + GALLERY.wall - out) * 0.06;
+  return Math.max(roofTop, groundAt(p, side) - p.y + GALLERY.cover);
+}
+function galleryCover(cover, a, b, half, valley) {
+  const sides = [half + GALLERY.wall, -half, -half - GALLERY.uphill].map((o) => o * valley);
+  const span = GALLERY.chunk * TERRAIN.cell, key = `${Math.floor((a.x - TERRAIN.minX) / span)}/${Math.floor((a.z - TERRAIN.minZ) / span)}`;
+  if (!cover[key]) cover[key] = [];
+  for (let i = 0; i + 1 < sides.length; i++) {
+    // (wound to face up, whichever side the valley lies: the terrain's material draws front faces only)
+    const [s0, s1] = valley > 0 ? [sides[i], sides[i + 1]] : [sides[i + 1], sides[i]];
+    quad(cover[key], at(a, s0, coverHeight(a, s0, half, valley)), at(b, s0, coverHeight(b, s0, half, valley)),
+      at(b, s1, coverHeight(b, s1, half, valley)), at(a, s1, coverHeight(a, s1, half, valley)));
+  }
+}
+
+// A gallery's valley wall over one open run: bays of GALLERY.bay metres, each a post and a window (sill, dark glass,
+// a mullion) under the lintel, the wall's outer face down to the ground below the road, the coping along its top, and
+// at the run's two ends the wall's and the roof's end faces up to the meadow.
+function addGalleryWall(parts, profile, half, run) {
+  const G = GALLERY, out = parts.galleryWall, glass = parts.galleryGlass;
+  const valley = galleryValley(profile), valleyAt = () => valley;
+  // The foot's level over the road (footY): the path along the wall where it is benched (js/path-bench.js), else the
+  // terrain at the cut's outer edge, never over the road; smoothed along the wall over ±8 m (the 8 m grid's bumps)
+  const edge = half + 0.1 + GALLERY_FOOT, raw = [];
+  for (let s = run.from; s <= run.to + 2; s += 2) {
+    const p = profile.at(Math.min(s, run.to)), x = p.x - p.dz * valley * (half + 3.5), z = p.z + p.dx * valley * (half + 3.5);
+    const bench = PATH_BENCHES.heightAt(x, z, 2);
+    raw.push(Math.min(0, (bench === bench ? bench - 0.05 : groundAt(p, valley * edge)) - p.y));
+  }
+  const footY = (p) => {
+    const k = (p.s - run.from) / 2;
+    let sum = 0, n = 0;
+    for (let i = Math.max(0, Math.round(k) - 4); i <= Math.min(raw.length - 1, Math.round(k) + 4); i++) { sum += raw[i]; n++; }
+    return sum / n + 0.03;
+  };
+  const length = run.to - run.from, n = Math.max(1, Math.round(length / G.bay)), bay = length / n;
+  // A strip of the wall between s0 and s1 from up0 to up1, on the inner face, the outer face, or both
+  const face = (s0, s1, up0, up1, inner = true, outer = true) => {
+    const a = profile.at(s0), b = profile.at(s1), v = valleyAt(a);
+    const lo = (p, up) => (up === 'ground' ? Math.min(0, footY(p) - 0.4) : up);
+    if (inner) quad(out, at(a, v * half, Math.max(0, lo(a, up0))), at(b, v * half, Math.max(0, lo(b, up0))), at(b, v * half, up1), at(a, v * half, up1));
+    if (outer) quad(out, at(a, v * (half + G.wall), lo(a, up0)), at(b, v * (half + G.wall), lo(b, up0)), at(b, v * (half + G.wall), up1), at(a, v * (half + G.wall), up1));
+  };
+  // A level face across the wall's thickness (a sill's top or a lintel's underside) and an upright one (a jamb)
+  const across = (s0, s1, up) => {
+    const a = profile.at(s0), b = profile.at(s1), v = valleyAt(a);
+    quad(out, at(a, v * half, up), at(b, v * half, up), at(b, v * (half + G.wall), up), at(a, v * (half + G.wall), up));
+  };
+  const jamb = (s, up0, up1) => {
+    const p = profile.at(s), v = valleyAt(p);
+    quad(out, at(p, v * half, up0), at(p, v * (half + G.wall), up0), at(p, v * (half + G.wall), up1), at(p, v * half, up1));
+  };
+  for (let k = 0; k < n; k++) {
+    const s0 = run.from + k * bay, s1 = s0 + bay, w0 = s0 + G.post / 2, w1 = s1 - G.post / 2, mid = (s0 + s1) / 2;
+    face(s0, s1, 'ground', G.sill); // (below the windows: the inner face from the road up)
+    face(s0, s1, G.head, G.roof, true, false);
+    face(s0, s1, G.head, G.top - G.coping, false, true);
+    face(s0, w0, G.sill, G.head); face(w1, s1, G.sill, G.head); // (the posts' halves)
+    across(w0, w1, G.sill); across(w0, w1, G.head);
+    jamb(w0, G.sill, G.head); jamb(w1, G.sill, G.head);
+    // the mullion, and the glass a little in from the outer face (seen from inside, the mullion's shadow is all one misses)
+    const m0 = profile.at(mid - G.mullion / 2), m1 = profile.at(mid + G.mullion / 2), v = valleyAt(m0), f = v * (half + G.wall * 0.8);
+    quad(out, at(m0, f, G.sill), at(m1, f, G.sill), at(m1, f, G.head), at(m0, f, G.head)); // (one face, outside the glass)
+    const a = profile.at(w0), b = profile.at(w1), g = v * (half + G.wall * 0.62);
+    quad(glass, at(a, g, G.sill), at(b, g, G.sill), at(b, g, G.head), at(a, g, G.head));
+  }
+  // the coping: standing out from the outer face, its top over the wall and its underside; and the meadow over the roof
+  const steps = Math.max(1, Math.ceil(length / 4));
+  for (let i = 0; i < steps; i++) {
+    const a = profile.at(run.from + length * i / steps), b = profile.at(run.from + length * (i + 1) / steps), v = valleyAt(a);
+    const o = v * (half + G.wall + G.copingDepth - 0.15), inner = v * (half - 0.05);
+    quad(out, at(a, inner, G.top), at(b, inner, G.top), at(b, o, G.top), at(a, o, G.top));
+    quad(out, at(a, o, G.top - G.coping), at(b, o, G.top - G.coping), at(b, o, G.top), at(a, o, G.top));
+    quad(out, at(a, v * (half + G.wall), G.top - G.coping), at(b, v * (half + G.wall), G.top - G.coping), at(b, o, G.top - G.coping), at(a, o, G.top - G.coping));
+    quad(out, at(a, inner, G.top), at(b, inner, G.top), at(b, inner, G.top - 0.35), at(a, inner, G.top - 0.35));
+    galleryCover(parts.cover, a, b, half, v);
+    // the foot: grass from the wall level out to under the path along it, then down (or up) to the terrain's cut edge
+    const outs = [half + G.wall - 0.05, half + 4.6, edge];
+    const y = (p, o) => (o < edge ? footY(p) : groundAt(p, v * edge) - p.y + 0.02);
+    for (let k = 0; k + 1 < outs.length; k++) {
+      quad(parts.galleryFoot, at(a, v * outs[k], y(a, outs[k])), at(b, v * outs[k], y(b, outs[k])), at(b, v * outs[k + 1], y(b, outs[k + 1])), at(a, v * outs[k + 1], y(a, outs[k + 1])));
+    }
+  }
+  // the two ends: the roof's section from its underside up to the meadow, and the wall's end
+  for (const s of [run.from, run.to]) {
+    const p = profile.at(s), v = valleyAt(p);
+    const sides = [half + G.wall, -half].map((o) => o * v);
+    for (let i = 0; i + 1 < sides.length; i++) {
+      quad(out, at(p, sides[i], G.roof), at(p, sides[i + 1], G.roof), at(p, sides[i + 1], coverHeight(p, sides[i + 1], half, v)), at(p, sides[i], coverHeight(p, sides[i], half, v)));
+    }
+    quad(out, at(p, v * half, Math.min(0, footY(p) - 0.4)), at(p, v * (half + G.wall), Math.min(0, footY(p) - 0.4)),
+      at(p, v * (half + G.wall), G.roof), at(p, v * half, G.roof));
+  }
+}
+
 function addTunnel(parts, profile, railway) {
   const bore = railway ? RAIL_BORE : ROAD_BORE, gallery = !railway && isGallery(profile.name);
   const half = profile.width / 2, height = bore.roof;
@@ -226,12 +374,12 @@ function addTunnel(parts, profile, railway) {
     if (open) {
       quad(railway ? parts.ballastOut : parts.asphaltOut, at(a, -half, floorUp), at(a, half, floorUp), at(b, half, floorUp), at(b, -half, floorUp));
       // (a gallery: which side is the valley's, the lower ground a few metres out)
-      const valley = gallery ? (groundAt(a, half + 4) < groundAt(a, -half - 4) ? 1 : -1) : 0;
+      const valley = gallery ? galleryValley(profile) : 0;
       for (const side of [-half, half]) {
         let topA = groundAt(a, side) - a.y + 0.15, topB = groundAt(b, side) - b.y + 0.15;
         if (gallery) {
-          const top = Math.sign(side) === valley ? GALLERY.parapet : GALLERY.roof;
-          topA = Math.max(topA, top); topB = Math.max(topB, top);
+          if (Math.sign(side) === valley) continue; // (the valley wall: addGalleryWall)
+          topA = Math.max(topA, GALLERY.roof); topB = Math.max(topB, GALLERY.roof);
         }
         if (topA <= 0 && topB <= 0) continue;
         quad(parts.concrete, at(a, side, 0), at(b, side, 0), at(b, side, Math.max(topB, 0)), at(a, side, Math.max(topA, 0)));
@@ -246,23 +394,14 @@ function addTunnel(parts, profile, railway) {
       boreStrip(lining, a, b, -crown[0], crown[1], crown[0], crown[1], ma, mb);
     }
     if (gallery && open) {
-      const r0 = GALLERY.roof, r1 = r0 + GALLERY.slab, w = half + GALLERY.overhang;
-      quad(parts.concrete, at(a, -w, r0), at(a, w, r0), at(b, w, r0), at(b, -w, r0));
-      quad(parts.concrete, at(a, -w, r1), at(a, w, r1), at(b, w, r1), at(b, -w, r1));
-      for (const side of [-w, w]) quad(parts.concrete, at(a, side, r0), at(b, side, r0), at(b, side, r1), at(a, side, r1));
+      quad(parts.concrete, at(a, -half, GALLERY.roof), at(a, half, GALLERY.roof), at(b, half, GALLERY.roof), at(b, -half, GALLERY.roof));
     }
     if (railway && open) {
       for (const offset of [-0.5, 0.5]) quad(parts.steel,
         at(a, offset - 0.055, 0.14), at(a, offset + 0.055, 0.14), at(b, offset + 0.055, 0.14), at(b, offset - 0.055, 0.14));
     }
   }
-  if (gallery) {
-    for (let s = GALLERY.pillarEvery / 2; s < profile.length; s += GALLERY.pillarEvery) {
-      if (!isOpen(s)) continue;
-      const p = profile.at(s), valley = groundAt(p, half + 4) < groundAt(p, -half - 4) ? 1 : -1;
-      box(parts.concrete, p, valley * (half + GALLERY.pillar / 2), 0, GALLERY.pillar / 2, GALLERY.roof, 0, GALLERY.pillar);
-    }
-  }
+  if (gallery) for (const r of runs) addGalleryWall(parts, profile, half, r);
   if (!railway) {
     for (let s = DASH.first; s < profile.length - DASH.first; s += DASH.period) {
       if (!isOpen(s) || !isOpen(s + DASH.length)) continue;
@@ -347,9 +486,21 @@ export function buildTunnels(scene) {
   for (const name of Object.keys(MATERIALS)) {
     parts[name] = BORE_MESHES.has(name) ? { position: [], tunnelCoord: [] } : name === 'signs' ? { position: [], tone: [] } : [];
   }
+  parts.cover = {}; // (the galleries' meadow, by piece: drawn as the terrain, below)
   for (const profile of getRoadTunnels()) addTunnel(parts, profile, false);
   for (const profile of getRhBTunnels()) addTunnel(parts, profile, true);
   for (const profile of getFunicularTunnels()) addFunicularTunnel(parts, profile);
+  for (const [key, vertices] of Object.entries(parts.cover)) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry);
+    mesh.name = `tunnels gallery meadow ${key}`;
+    mesh.receiveShadow = true;
+    drapeLikeTerrain(mesh);
+    group.add(mesh);
+  }
+  delete parts.cover;
   for (const [name, part] of Object.entries(parts)) {
     const vertices = part.position || part;
     if (!vertices.length) continue;
@@ -366,3 +517,6 @@ export function buildTunnels(scene) {
   scene.add(group);
   return group;
 }
+
+// (on import, before the terrain's meshes are built, as js/post-coop.js does: the ground at the galleries' feet)
+lowerGalleryFeet();

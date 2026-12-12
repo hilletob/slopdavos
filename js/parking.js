@@ -13,10 +13,15 @@ import { tracedMarkings } from './ground-markings-area.js';
 import { GROUND_MARKINGS } from './ground-markings-data.js';
 import { inPointRing as inside } from './ring.js';
 import { LEVEL_LOTS, buildLevelLots } from './level-lots.js';
+import { SEEGALERIE_LOT_ID, SEEGALERIE_BAYS, SEEGALERIE_HOLES, SEEGALERIE_FLOOR } from './seegalerie-lot.js';
 
 // The car parks OSM lacks (private yards and forecourts): their bays read from the paint traced in the aerial photo
 // (js/ground-markings-data.js lots, tools/markings-bays.mjs: kind 'traced', no asphalt of their own, the ground's photo)
 const ALL_LOTS = [...(PARKING_DATA || []), ...(GROUND_MARKINGS.cells || []).flatMap((c) => c.lots || [])];
+// The lots laid out by hand: their bays ([x, z, angle, w, l, occupied, kind, pitch]: kind a body type for the campers,
+// pitch a gravel pitch without lines) and the pieces left out of their asphalt
+const HAND_LOTS = { [SEEGALERIE_LOT_ID]: { bays: SEEGALERIE_BAYS, holes: SEEGALERIE_HOLES, floor: SEEGALERIE_FLOOR } };
+for (const lot of ALL_LOTS) if (HAND_LOTS[lot.id]) lot.bays = HAND_LOTS[lot.id].bays;
 
 // The open-air car parks of Davos (js/parking-data.js, tools/fetch-parking.mjs: OSM amenity=parking areas) with their
 // bays and parked cars. In each lot the bays are laid out along its longest edge: thin lots (street-side and lane
@@ -42,6 +47,10 @@ const SURFACE_LIFT = 0.06, LINE_LIFT = 0.085; // m over the terrain (the streets
 const LINE_COLOURS = { white: [0.9, 0.89, 0.86], yellow: [0.91, 0.68, 0.13], blue: [0.16, 0.38, 0.78] };
 const OCCUPANCY = 0.7, CELL = 200, NEAR = 100, FAR = QUALITY.parkedFar;
 const KINDS = ['sedan', 'suv'];
+// (and the campers of the hand-laid lots: a white minibus, or a coachbuilt motorhome with its windows, BODY_SPECS.camper)
+const ALL_KINDS = [...KINDS, 'van', 'camper'];
+const CAMPER_PALETTE = [0xf2f2ee, 0xe9e7e0, 0xdcdcd8, 0xf4f1e8, 0xc9cdd1];
+const BODY = { sedan: { halfWidth: 0.95, top: 1.5 }, suv: { halfWidth: 0.95, top: 1.75 }, van: { halfWidth: 0.96, top: 2.0 }, camper: { halfWidth: 1.2, top: 3.3 } };
 // Swiss car colours (linear-ish sRGB hex, as the traffic palettes): greys, black, white, silver, dark blue, red, green
 const PALETTE = [0x16191e, 0xf0f3f7, 0xbec6cf, 0x52575e, 0x2b3038, 0x1d3b6c, 0x6e1f24, 0x28382e, 0x8a8f96, 0xdadfe4, 0x3a434d, 0x5c1418];
 
@@ -194,7 +203,8 @@ function lotSurface(lot) {
   const ring = flatPts(lot.ring);
   if (ring.length > 2 && ring[0].x === ring[ring.length - 1].x && ring[0].z === ring[ring.length - 1].z) ring.pop();
   if (ring.length < 3) return null;
-  const flatGeometry = mappedPolygonGeometry(ring, [], 0);
+  const holes = (HAND_LOTS[lot.id]?.holes || []).map(flatPts);
+  const flatGeometry = mappedPolygonGeometry(ring, holes, 0);
   const level = LEVEL_LOTS[lot.id];
   if (level) {
     // (a level one: flat on its deck, js/level-lots.js — not draped, whose edge points would fall off the deck)
@@ -204,9 +214,32 @@ function lotSurface(lot) {
     flatGeometry.dispose();
     return flat;
   }
-  const draped = drapeOverlay(flatGeometry, { maxEdge: 6, lift: SURFACE_LIFT });
+  const hand = HAND_LOTS[lot.id];
+  const draped = drapeOverlay(flatGeometry, { maxEdge: hand ? 3 : 6, lift: SURFACE_LIFT });
   flatGeometry.dispose();
-  return draped;
+  // (a hand-laid lot keeps to its level ground, no lower than its `floor`: OSM's outline runs on down the bank and the
+  // ramp to the lake, where the terrain's coarser levels of detail, seen from afar, stood through the asphalt in shards)
+  return hand ? withoutSteep(draped, 0.93, hand.floor + SURFACE_LIFT) : draped;
+}
+
+// `g` (non-indexed, with the drape's normals) without the triangles any of whose corners lies on ground steeper than
+// the normal's `minUp`, or lower than `minY`
+function withoutSteep(g, minUp, minY = -Infinity) {
+  const n = g.attributes.normal.array, y = g.attributes.position.array, count = n.length / 9, keep = [];
+  for (let t = 0; t < count; t++) {
+    const o = t * 9;
+    if (n[o + 1] >= minUp && n[o + 4] >= minUp && n[o + 7] >= minUp && y[o + 1] >= minY && y[o + 4] >= minY && y[o + 7] >= minY) keep.push(t);
+  }
+  if (keep.length === count) return g;
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const size = a.itemSize, arr = new a.array.constructor(keep.length * 3 * size);
+    keep.forEach((t, k) => arr.set(a.array.subarray(t * 3 * size, (t + 1) * 3 * size), k * 3 * size));
+    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  g.dispose();
+  out.computeBoundingSphere(); out.computeBoundingBox();
+  return out;
 }
 
 /** The parked cars built so far and the taken bays (js/hijack.js createLotRegistry) */
@@ -245,9 +278,9 @@ export function buildParking(scene, region = worldRegion()) {
       // The bays painted on the ground, as found in SWISSIMAGE (tools/detect-parking-bays.mjs): the back line on the row
       // line, a car where the photo shows one (none where a building stands)
       photographed++;
-      for (const [x, z, angle, w, l, occupied] of lot.bays) {
+      for (const [x, z, angle, w, l, occupied, kind, pitch] of lot.bays) {
         if (obs.blocked(x, z, false)) continue; // (buildings and water only: the painted bays know the aisles)
-        bays.push({ x, z, ux: Math.sin(angle), uz: Math.cos(angle), w, l, occupied: !!occupied, lot: lot.id });
+        bays.push({ x, z, ux: Math.sin(angle), uz: Math.cos(angle), w, l, occupied: !!occupied, lot: lot.id, kind: kind || null, pitch: !!pitch });
       }
     } else for (const b of layoutLot(lot, obs)) bays.push({ ...b, lot: lot.id });
     const colour = lineColour(lot, bays.length - first);
@@ -269,7 +302,7 @@ export function buildParking(scene, region = worldRegion()) {
   // Lines (one merged mesh), pulled forward over the asphalt
   const lineGeometries = [];
   // (where the paint is traced from the aerial photo, js/vector-ground.js draws the real lines; the bays and their cars stay)
-  const painted = bays.filter((b) => !tracedMarkings(b.x, b.z));
+  const painted = bays.filter((b) => !b.pitch && !tracedMarkings(b.x, b.z));
   for (const levelY of [null, ...new Set(painted.map((b) => LEVEL_LOTS[b.lot]?.y).filter((y) => y !== undefined))]) {
     const some = painted.filter((b) => (LEVEL_LOTS[b.lot]?.y ?? null) === levelY);
     for (let i = 0; i < some.length; i += 400) { const g = bayLines(some.slice(i, i + 400), levelY); if (g) lineGeometries.push(g); }
@@ -294,8 +327,9 @@ export function buildParking(scene, region = worldRegion()) {
   bays.forEach((b, i) => {
     const h = hash(Math.round(b.x * 10) * 73856093 ^ Math.round(b.z * 10) * 19349663);
     if (b.occupied === undefined ? h > OCCUPANCY : !b.occupied) return;
-    const kind = KINDS[hash(i * 7 + 3) < 0.55 ? 0 : 1];
-    const col = new THREE.Color(PALETTE[Math.floor(hash(i * 13 + 5) * PALETTE.length)]);
+    const kind = b.kind || KINDS[hash(i * 7 + 3) < 0.55 ? 0 : 1];
+    const palette = b.kind ? CAMPER_PALETTE : PALETTE;
+    const col = new THREE.Color(palette[Math.floor(hash(i * 13 + 5) * palette.length)]);
     // Nose in or nose out
     const flip = hash(i * 31 + 7) < 0.35 ? -1 : 1;
     const key = bayKey(b.x, b.z);
@@ -308,18 +342,23 @@ export function buildParking(scene, region = worldRegion()) {
   const cells = new Map();
   for (const c of cars) {
     const key = `${Math.floor(c.x / CELL)},${Math.floor(c.z / CELL)}`;
-    if (!cells.has(key)) cells.set(key, { x: (Math.floor(c.x / CELL) + 0.5) * CELL, z: (Math.floor(c.z / CELL) + 0.5) * CELL, cars: { sedan: [], suv: [] } });
+    if (!cells.has(key)) cells.set(key, { x: (Math.floor(c.x / CELL) + 0.5) * CELL, z: (Math.floor(c.z / CELL) + 0.5) * CELL, cars: Object.fromEntries(ALL_KINDS.map((k) => [k, []])) });
     cells.get(key).cars[c.kind].push(c);
   }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const colliders = [...level.colliders];
   const cellMeshes = [];
-  const materials = sharedMaterials || (sharedMaterials = Object.fromEntries(KINDS.map((k) => [k, createLoftedCarMaterial(BODY_SPECS[k])])));
-  const farGeometry = sharedFarGeometry || (sharedFarGeometry = Object.fromEntries(KINDS.map((k) => [k, buildCarProxyGeometry(BODY_SPECS[k])])));
+  // (the campers' bodies only where some stand: each is one more material to compile)
+  const kinds = ALL_KINDS.filter((k) => KINDS.includes(k) || cars.some((c) => c.kind === k));
+  const materials = sharedMaterials || (sharedMaterials = {}), farGeometry = sharedFarGeometry || (sharedFarGeometry = {});
+  for (const k of kinds) {
+    materials[k] ||= createLoftedCarMaterial(BODY_SPECS[k]);
+    farGeometry[k] ||= buildCarProxyGeometry(BODY_SPECS[k]);
+  }
   for (const cell of cells.values()) {
     const entry = { x: cell.x, z: cell.z, far: [], cars: [] };
-    for (const kind of KINDS) {
+    for (const kind of kinds) {
       const list = cell.cars[kind];
       if (!list.length) continue;
       const spec = BODY_SPECS[kind], half = (spec.zFront - spec.zRear) / 2;
@@ -332,21 +371,22 @@ export function buildParking(scene, region = worldRegion()) {
         // On the slope: pitched along the car, rolled across it
         const yaw = Math.atan2(c.ux, c.uz), sx = -c.uz, sz = c.ux;
         const yf = surfaceHeight(c.x + c.ux * half, c.z + c.uz * half), yb = surfaceHeight(c.x - c.ux * half, c.z - c.uz * half);
+        const hw = BODY[kind].halfWidth;
         const yl = surfaceHeight(c.x - sx * 0.85, c.z - sz * 0.85), yr = surfaceHeight(c.x + sx * 0.85, c.z + sz * 0.85);
         e.set(-Math.atan2(yf - yb, 2 * half), yaw, Math.atan2(yr - yl, 1.7));
         c.y = (yf + yb) / 2 + 0.02;
         c.matrix = m.compose(p.set(c.x, c.y, c.z), q.setFromEuler(e), one).clone();
         c.paint = [Math.fround(c.col.r), Math.fround(c.col.g), Math.fround(c.col.b)];
         c.mesh = mesh; c.slot = i; c.near = false;
-        c.heading = yaw; c.half = half; c.halfWidth = 0.95; c.setTaken = setTaken;
+        c.heading = yaw; c.half = half; c.halfWidth = hw; c.setTaken = setTaken;
         mesh.setMatrixAt(i, c.matrix);
         paint.set(c.paint, i * 3);
         entry.cars.push(c);
         c.collider = {
-          minX: c.x - Math.abs(c.ux) * half - Math.abs(sx) * 0.95, maxX: c.x + Math.abs(c.ux) * half + Math.abs(sx) * 0.95,
-          minZ: c.z - Math.abs(c.uz) * half - Math.abs(sz) * 0.95, maxZ: c.z + Math.abs(c.uz) * half + Math.abs(sz) * 0.95,
-          minY: 0, maxY: kind === 'suv' ? 1.75 : 1.5,
-          obb: { cx: c.x, cz: c.z, hx: 0.95, hz: half, cs: Math.cos(yaw), sn: Math.sin(yaw) }
+          minX: c.x - Math.abs(c.ux) * half - Math.abs(sx) * hw, maxX: c.x + Math.abs(c.ux) * half + Math.abs(sx) * hw,
+          minZ: c.z - Math.abs(c.uz) * half - Math.abs(sz) * hw, maxZ: c.z + Math.abs(c.uz) * half + Math.abs(sz) * hw,
+          minY: 0, maxY: BODY[kind].top,
+          obb: { cx: c.x, cz: c.z, hx: hw, hz: half, cs: Math.cos(yaw), sn: Math.sin(yaw) }
         };
         if (!c.taken) colliders.push(c.collider);
         lotCars.add(c);
@@ -363,7 +403,7 @@ export function buildParking(scene, region = worldRegion()) {
     cellMeshes.push(entry);
   }
   // (capacity at least one: WebGPU rejects zero-sized buffers)
-  const near = Object.fromEntries(KINDS.map((kind) => {
+  const near = Object.fromEntries(kinds.map((kind) => {
     const n = Math.max(1, cars.filter((c) => c.kind === kind).length);
     const geo = buildCarGeometry(BODY_SPECS[kind], true);
     geo.setAttribute('paintColor', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3));
@@ -405,7 +445,7 @@ export function buildParking(scene, region = worldRegion()) {
       }
       c.anyNear = any;
     }
-    for (const kind of KINDS) {
+    for (const kind of kinds) {
       const mesh = near[kind], paint = mesh.geometry.attributes.paintColor;
       let n = 0;
       for (const car of nearCars) {
@@ -456,6 +496,6 @@ export function lotBays(lotId) {
   const lot = ALL_LOTS.find((l) => l.id === lotId);
   if (!lot) return [];
   const obs = sharedObstacles || (sharedObstacles = obstacles());
-  if (lot.bays?.length) return lot.bays.filter(([x, z]) => !obs.blocked(x, z, false)).map(([x, z, angle, w, l, occupied]) => ({ x, z, ux: Math.sin(angle), uz: Math.cos(angle), w, l, occupied: !!occupied }));
+  if (lot.bays?.length) return lot.bays.filter(([x, z, , , , , , pitch]) => !pitch && !obs.blocked(x, z, false)).map(([x, z, angle, w, l, occupied]) => ({ x, z, ux: Math.sin(angle), uz: Math.cos(angle), w, l, occupied: !!occupied }));
   return layoutLot(lot, obs).map((b) => ({ ...b, occupied: hash(Math.round(b.x * 10) * 73856093 ^ Math.round(b.z * 10) * 19349663) <= OCCUPANCY }));
 }

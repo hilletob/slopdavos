@@ -499,6 +499,18 @@ BODY_SPECS.truck = {
   rails: false,
   rearWiper: false
 };
+// A camper (a coachbuilt motorhome on the lorry's chassis, the white box behind the cab): the box's windows, its door
+// with a window of its own (on the left, -x side) and a grey stripe along it, drawn by the shared material (`camper`:
+// windows [z, half width, y, half height], door [z, half width, bottom, top], stripe [bottom, top])
+BODY_SPECS.camper = {
+  ...BODY_SPECS.truck,
+  name: 'camper',
+  camper: {
+    windows: [[0.55, 0.42, 2.08, 0.3], [-1.45, 0.55, 2.08, 0.3], [-2.85, 0.36, 2.12, 0.26]],
+    door: [-0.4, 0.31, 0.95, 2.55],
+    stripe: [1.18, 1.3]
+  }
+};
 // Davos taxis: ordinary estates (black, white or dark grey) with a lit roof sign
 BODY_SPECS.taxi = Object.assign({}, BODY_SPECS.sedan, { name: 'taxi', sign: true, rails: false });
 for (const spec of Object.values(BODY_SPECS)) {
@@ -1164,7 +1176,7 @@ const coverage = (d) => {
 const _carMaterialCache = new Map();
 // The most pillars, door shut lines and handles a body has (the shared shader is built for that many; a body with
 // fewer puts the rest CAR_FAR metres away, where no vertex is)
-const CAR_PILLARS = 3, CAR_DOORS = 3, CAR_HANDLES = 2, CAR_FAR = 1000;
+const CAR_PILLARS = 3, CAR_DOORS = 3, CAR_HANDLES = 2, CAR_FAR = 1000, CAMPER_WINDOWS = 3;
 /**
  * Creates the TSL material for lofted vehicles.
  * Instanced traffic reads the per-instance `paintColor` (vec3) and `carState` (vec4: brake, left (+x) & right (-x)
@@ -1400,6 +1412,29 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
   let body = mix(painted.mul(ao), color(0x1e2124), cladding);
   body = body.mul(one.sub(seams.mul(onDoors).mul(0.55))).mul(one.sub(panelSeam.mul(0.5)));
   body = mix(body, color(0x15181b), cowlPanel);
+  // A camper's box (BODY_SPECS.camper): framed windows, the door with its own window, a stripe (a body without them puts
+  // them CAR_FAR metres away)
+  const cp = spec.camper || {}, cpWin = cp.windows || [], cpDoor = cp.door || [CAR_FAR, 0.1, 0, 0.1], cpStripe = cp.stripe || [CAR_FAR, CAR_FAR];
+  const onBoxSide = isSide.mul(isBody);
+  let boxGlass = float(0.0), boxFrame = float(0.0);
+  for (let k = 0; k < CAMPER_WINDOWS; k++) {
+    const [wz, ww, wy, wh] = cpWin[k] || [CAR_FAR, 0.1, 0, 0.1];
+    const at = vec2(p.z.sub(U(wz)), p.y.sub(U(wy)));
+    boxGlass = max(boxGlass, roundedRect(at, vec2(U(ww), U(wh)), 0.07));
+    boxFrame = max(boxFrame, roundedRect(at, vec2(U(ww + 0.035), U(wh + 0.035)), 0.09));
+  }
+  const doorMid = U((cpDoor[2] + cpDoor[3]) / 2), doorHalf = U((cpDoor[3] - cpDoor[2]) / 2);
+  const doorAt = vec2(p.z.sub(U(cpDoor[0])), p.y.sub(doorMid));
+  const doorLine = roundedRect(doorAt, vec2(U(cpDoor[1]), doorHalf), 0.05).sub(roundedRect(doorAt, vec2(U(cpDoor[1] - 0.018), doorHalf.sub(0.018)), 0.04))
+    .mul(step(p.x, 0.0));
+  const doorWin = roundedRect(vec2(p.z.sub(U(cpDoor[0])), p.y.sub(doorMid.add(doorHalf.mul(0.45)))), vec2(U(cpDoor[1] - 0.09), doorHalf.mul(0.22)), 0.05).mul(step(p.x, 0.0));
+  boxGlass = max(boxGlass, doorWin).mul(onBoxSide);
+  boxFrame = max(boxFrame, doorLine).mul(onBoxSide);
+  const boxStripe = smoothstep(U(cpStripe[0]).sub(0.005), U(cpStripe[0]), p.y).mul(smoothstep(U(cpStripe[1]).add(0.005), U(cpStripe[1]), p.y))
+    .mul(onBoxSide).mul(step(p.z, U(1.15)));
+  body = mix(body, color(0x5d6369), boxStripe);
+  body = mix(body, color(0x26292c), boxFrame);
+  body = mix(body, mix(color(0x141b21), color(0x2b3640), smoothstep(-0.4, 0.4, p.y.sub(U(2.1)))), boxGlass);
 
   // Nose: slatted grilles and broad divided reflectors inside squared lamp housings, with outer amber indicators.
   const slats = step(0.5, fract(p.y.mul(42.0))).mul(0.4).add(0.6);
@@ -1456,7 +1491,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
 
   // ---- Roughness & metalness ---------------------------------------------------------------------------------------
   const alloySpokes = max(spokes, rimRing).mul(isAlloy);
-  const glossy = max(max(max(glass, chromeBelt), mirrorGlass), lamp);
+  const glossy = max(max(max(max(glass, chromeBelt), mirrorGlass), lamp), boxGlass);
   let rough = mix(float(0.26), float(0.15), glossy);
   rough = mix(rough, float(0.4), plates);
   rough = mix(rough, float(0.35), isSign);

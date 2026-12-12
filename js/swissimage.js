@@ -248,6 +248,36 @@ function unload(c) {
 }
 
 /** Streams the terrain chunks' images by distance from `camera` (nearest first, a few at a time); call every frame. */
+// Meshes that lie on the ground as the terrain does and should look like it (the Seegalerie's earth-covered roof,
+// js/tunnels.js): the terrain's material, and the image, rectangle and class map of the terrain chunk under each one's
+// centre, read through from that chunk's userData (so they stream and turn to snow with it). A mesh must stay within
+// its chunk's image (the chunk and the index's margin round it).
+const terrainFollowers = [];
+export function drapeLikeTerrain(mesh) {
+  mesh.material = groundMaterial();
+  terrainFollowers.push(mesh);
+  bindTerrainFollowers();
+}
+function bindTerrainFollowers() {
+  for (let i = terrainFollowers.length - 1; i >= 0; i--) {
+    const m = terrainFollowers[i];
+    if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+    const { x, z } = m.geometry.boundingSphere.center;
+    let best = null, bestD = Infinity;
+    for (const c of chunks) {
+      if (x < c.rect.x0 || x >= c.rect.x1 || z < c.rect.z0 || z >= c.rect.z1) continue;
+      const d = Math.hypot(c.x - x, c.z - z);
+      if (d < bestD) { best = c; bestD = d; }
+    }
+    if (!best) continue;
+    const from = best.mesh.userData;
+    Object.defineProperties(m.userData, {
+      orthoMap: { get: () => from.orthoMap }, orthoRect: { get: () => from.orthoRect }, classMap: { get: () => from.classMap }
+    });
+    terrainFollowers.splice(i, 1);
+  }
+}
+
 export function updateTerrainDetail(camera) {
   const now = performance.now();
   if (now - lastTick < 250 || !chunks.length) return;
@@ -343,6 +373,7 @@ export async function drapeTerrainOrthophotos(meshes, { center = { x: 0, z: 0 } 
     added.push(chunk);
   }
   chunks.push(...added);
+  bindTerrainFollowers();
   if (QUALITY.orthoWhenSeen) return added.length; // (updateTerrainDetail loads them as they come into sight)
   added.sort((p, q) => Math.hypot(p.x - center.x, p.z - center.z) - Math.hypot(q.x - center.x, q.z - center.z));
   // First pass: every chunk gets its light image (or the small one) — six at a time; hi-res comes with the streaming
