@@ -305,6 +305,7 @@ function buildStreetDetails(scene) {
   // the hit mast changes, in place: no new geometry or draw.
   const knockablePosts = [];
   const falling = [];
+  let signInst = null; // the street name blades (below), some on a mast: they go down with it
   const FALL_MS = 600, FALL_ANGLE = Math.PI / 2 * 0.97;
   const _fallM = new THREE.Matrix4(), _fallR = new THREE.Matrix4(), _fallAxis = new THREE.Vector3();
   function addKnockable(mesh, lens, matrices, sites, r) {
@@ -318,6 +319,8 @@ function buildStreetDetails(scene) {
         const e = targets[0].base.elements;
         const proxy = locateShadowProxy(e[12], e[13], e[14]);
         if (proxy) targets.push(target(proxy)); // its sun shadow goes down with it
+        const sign = signInst && locateInstance(signInst, post, true);
+        if (sign) targets.push({ ...target(sign), pivot: [e[12], e[13], e[14]] }); // the street's name blade on it, about the mast's foot
         const glow = lens && locateInstance(lens, post);
         if (glow) { glow.mesh.setMatrixAt(glow.i, _fallM.makeScale(0, 0, 0)); glow.mesh.instanceMatrix.needsUpdate = true; } // the lamp goes out
         if (sites[post.i]) sites[post.i].off = true;
@@ -331,10 +334,11 @@ function buildStreetDetails(scene) {
   }
   // scene-culling.js may have cut `mesh` into per-cell chunks (sharing its vertex attributes) and taken it out of the
   // group: the instance standing at the post is then the chunk's whose matrix puts it there. { mesh, i } or null.
-  function locateInstance(mesh, post) {
-    if (mesh.parent) return { mesh, i: post.i };
+  // byPlace: look the instance up by where it stands (a mesh not indexed like the posts, the name blades).
+  function locateInstance(mesh, post, byPlace = false) {
+    if (mesh.parent && !byPlace) return { mesh, i: post.i };
     const position = mesh.geometry.attributes.position;
-    for (const c of group.children) {
+    for (const c of mesh.parent ? [mesh] : group.children) {
       if (!c.isInstancedMesh || c.geometry.attributes.position !== position) continue;
       const a = c.instanceMatrix.array;
       for (let j = 0; j < c.count; j++) if (Math.abs(a[j * 16 + 12] - post.x) < 0.01 && Math.abs(a[j * 16 + 14] - post.z) < 0.01) return { mesh: c, i: j };
@@ -365,8 +369,9 @@ function buildStreetDetails(scene) {
       const p = Math.min(1, (now - f.t0) / FALL_MS);
       _fallR.makeRotationAxis(_fallAxis.set(f.ax, 0, f.az).normalize(), FALL_ANGLE * p * p); // (gaining speed as it goes)
       for (const t of f.targets) {
-        const e = t.base.elements;
-        _fallM.copy(t.base).setPosition(0, 0, 0).premultiply(_fallR).setPosition(e[12], e[13], e[14]);
+        const e = t.base.elements, [px, py, pz] = t.pivot || [e[12], e[13], e[14]];
+        _fallM.copy(t.base).setPosition(e[12] - px, e[13] - py, e[14] - pz).premultiply(_fallR);
+        _fallM.elements[12] += px; _fallM.elements[13] += py; _fallM.elements[14] += pz;
         t.mesh.setMatrixAt(t.i, _fallM);
         t.mesh.instanceMatrix.needsUpdate = true; // (main.js may have swapped the attribute for a storage one: look it up)
       }
@@ -398,7 +403,7 @@ function buildStreetDetails(scene) {
     const tile = attribute('aSignTile', 'vec2');
     signMat.colorNode = texture(atlas.texture, uv().add(vec2(tile.x, float(atlas.rows - 1).sub(tile.y))).div(vec2(SIGN_ATLAS_COLS, atlas.rows)));
     const signs = labels.flatMap((name, i) => streetSignMatrices.get(name).map((m) => [m, i]));
-    const signInst = new THREE.InstancedMesh(unitBox.clone(), signMat, signs.length);
+    signInst = new THREE.InstancedMesh(unitBox.clone(), signMat, signs.length);
     const tiles = new Float32Array(signs.length * 2);
     signs.forEach(([m, i], k) => {
       signInst.setMatrixAt(k, m);

@@ -155,6 +155,50 @@ import { buildBuendaOst } from './buenda-ost.js';
 import { buildMuseumstrasse } from './museumstrasse.js';
 import { buildZentrumRest } from './zentrum-rest.js';
 import { buildDorfstrasse } from './dorfstrasse.js';
+import { buildEinzelbauten6 } from './einzelbauten-6.js';
+import { buildHohePromenade } from './hohe-promenade.js';
+import { buildBoertjistrasse } from './boertjistrasse.js';
+import { buildHofstrasse } from './hofstrasse.js';
+import { buildHoehwaldstrasse } from './hoehwaldstrasse.js';
+import { buildGruenistrasse } from './gruenistrasse.js';
+import { buildSkistrasse } from './skistrasse.js';
+import { buildWolfgang } from './wolfgang.js';
+import { buildSeeufer } from './seeufer.js';
+import { buildHochgebirgsklinik } from './hochgebirgsklinik.js';
+import { buildDorfNord } from './dorf-nord.js';
+import { buildDorfOst } from './dorf-ost.js';
+import { buildDorfWest } from './dorf-west.js';
+import { buildSchiaweg } from './schiaweg.js';
+import { buildTurbanstrasse } from './turbanstrasse.js';
+import { buildEdenstrasse } from './edenstrasse.js';
+import { buildAlbertistrasse } from './albertistrasse.js';
+import { buildTobelmuehlestrasse } from './tobelmuehlestrasse.js';
+import { buildJenatschstrasse } from './jenatschstrasse.js';
+import { buildRossweidstrasse } from './rossweidstrasse.js';
+import { buildWildenerstrasse } from './wildenerstrasse.js';
+import { buildBolgenstrasse } from './bolgenstrasse.js';
+import { buildLandwasserstrasse } from './landwasserstrasse.js';
+import { buildLaerchenring } from './laerchenring.js';
+import { buildRiedstrasse } from './riedstrasse.js';
+import { buildHertistrasse } from './hertistrasse.js';
+import { buildAlteinring } from './alteinring.js';
+import { buildSpinnelenweg } from './spinnelenweg.js';
+import { buildPanoramaHotel } from './panorama-hotel.js';
+import { buildSeewiesenstrasse } from './seewiesenstrasse.js';
+import { buildNachzuegler } from './nachzuegler.js';
+import { buildAnemonenweg } from './anemonenweg.js';
+import { buildErbalpweg } from './erbalpweg.js';
+import { buildBobbahnstrasse } from './bobbahnstrasse.js';
+import { buildArbaweg } from './arbaweg.js';
+import { buildCrestannes } from './crestannes.js';
+import { buildEggastrasse } from './eggastrasse.js';
+import { buildSpitalweg } from './spitalweg.js';
+import { buildObereHofstrasse } from './obere-hofstrasse.js';
+import { buildTalstrasse } from './talstrasse.js';
+import { buildFoehrenweg } from './foehrenweg.js';
+import { buildMattastrasse } from './mattastrasse.js';
+import { buildSchwarzhornweg } from './schwarzhornweg.js';
+import { buildBedraweg } from './bedraweg.js';
 import { placeOnTerrain, liftColliders, streamTerrain, releaseWaterLevel, refreshTerrainChunks, constrainToTunnel } from './terrain.js';
 import { WorldStreamer, groundBuilder, paintBuilder, trackBuilder, parkingBuilder, vectorGroundBuilder } from './world-stream.js';
 import { buildVectorGround, groundCoverage, streamGroundMarkings } from './vector-ground.js';
@@ -569,6 +613,50 @@ async function initApp() {
   const museumstrasse = skipped('museumstrasse') ? { colliders: [] } : buildMuseumstrasse(scene); // the Museumstrasse, thirteen houses and two garages by hand (js/museumstrasse.js) (js/museumstrasse.js)
   const zentrumRest = skipped('zentrumRest') ? { colliders: [] } : buildZentrumRest(scene); // the last generic houses on the Kurgarten-, Guggerbach-, Tal-, Scaletta- and Mattastrasse (js/zentrum-rest.js) (js/zentrum-rest.js)
   const dorfstrasse = skipped('dorfstrasse') ? { colliders: [] } : buildDorfstrasse(scene); // the Dorfstrasse, nineteen houses and the VBD depot by hand (js/dorfstrasse.js) (js/dorfstrasse.js)
+  const einzelbauten6 = skipped('einzelbauten6') ? { colliders: [] } : buildEinzelbauten6(scene); // the Krawattenhaus, the Rose, the Hotel Casanna, the Caselva and the SAMD's Aula by hand (js/einzelbauten-6.js)
+  const hohePromenade = skipped('hohePromenade') ? { colliders: [] } : buildHohePromenade(scene); // the houses along the Hohe Promenade by hand (js/hohe-promenade.js)
+  const boertjistrasse = skipped('boertjistrasse') ? { colliders: [] } : buildBoertjistrasse(scene); // the Börtjistrasse's houses by hand (js/boertjistrasse.js)
+  const hofstrasse = skipped('hofstrasse') ? { colliders: [] } : buildHofstrasse(scene); // the Hofstrasse's houses, the Alpenhof and the farm buildings by hand (js/hofstrasse.js)
+  const hoehwaldstrasse = skipped('hoehwaldstrasse') ? { colliders: [] } : buildHoehwaldstrasse(scene); // the houses along the Höhwaldstrasse in Davos Dorf (js/hoehwaldstrasse.js)
+  const gruenistrasse = skipped('gruenistrasse') ? { colliders: [] } : buildGruenistrasse(scene); // the houses along the Grüenistrasse, with the Castelmont school and the Davosersonne (js/gruenistrasse.js)
+  const skistrasse = skipped('skistrasse') ? { colliders: [] } : buildSkistrasse(scene); // the houses along the Skistrasse, with the Sport Hotel Bolgenschanze (js/skistrasse.js)
+  const wolfgang = skipped('wolfgang') ? { colliders: [] } : buildWolfgang(scene); // the hamlet of Wolfgang: the Dählenwaldstrasse and the Prättigauerstrasse (js/wolfgang.js)
+  const seeufer = skipped('seeufer') ? { colliders: [] } : buildSeeufer(scene); // the lakeside between Davos Dorf and Wolfgang, with the Oberst von Sprecher Haus (js/seeufer.js)
+  const hochgebirgsklinik = skipped('hochgebirgsklinik') ? { colliders: [] } : buildHochgebirgsklinik(scene); // the Hochgebirgsklinik Davos at Wolfgang, its campus and staff houses (js/hochgebirgsklinik.js)
+  const dorfNord = skipped('dorfNord') ? { colliders: [] } : buildDorfNord(scene); // Davos Dorf north: the Tschuggenstrasse, the Seewerstrasse, the Château Bruxelles and the Calanda (js/dorf-nord.js)
+  const dorfOst = skipped('dorfOst') ? { colliders: [] } : buildDorfOst(scene); // Davos Dorf east: the Mühlestrasse, the Goristrasse, the Bedraweg and the upper Museumstrasse (js/dorf-ost.js)
+  const dorfWest = skipped('dorfWest') ? { colliders: [] } : buildDorfWest(scene); // Davos Dorf west: the Palüdastrasse, the Salzgäbastrasse and the Stockenstrasse (js/dorf-west.js)
+  const schiaweg = skipped('schiaweg') ? { colliders: [] } : buildSchiaweg(scene); // the Schiaweg, the Bobbahnstrasse and the Horlaubenstrasse, with the Schiarain and the New Apostolic Church (js/schiaweg.js)
+  const turbanstrasse = skipped('turbanstrasse') ? { colliders: [] } : buildTurbanstrasse(scene); // the Turbanstrasse, the Parkstrasse, the Alexander-Spengler-Strasse and the Ortstrasse (js/turbanstrasse.js)
+  const edenstrasse = skipped('edenstrasse') ? { colliders: [] } : buildEdenstrasse(scene); // the Edenstrasse, the Obere Strasse, the Strelastrasse and the Schatzalpstrasse, with the Esplanade and the Strela (js/edenstrasse.js)
+  const albertistrasse = skipped('albertistrasse') ? { colliders: [] } : buildAlbertistrasse(scene); // the Obere Albertistrasse, the Parkstrasse and the Grüenistrasse's west end, with the Hotel Larix and the Chesa Plonta (js/albertistrasse.js)
+  const tobelmuehlestrasse = skipped('tobelmuehlestrasse') ? { colliders: [] } : buildTobelmuehlestrasse(scene); // the Tobelmühlestrasse, the Rosenhügelweg, the Schulstrasse and the Eisbahnstrasse, with the GKB, the Merkatorium and the Molkerei (js/tobelmuehlestrasse.js)
+  const jenatschstrasse = skipped('jenatschstrasse') ? { colliders: [] } : buildJenatschstrasse(scene); // the Jörg-Jenatsch-Strasse, the Alte Flüelastrasse and the Dorfstrasse, with the Parsennresidenz, the Sporthof and the post office in Dorf (js/jenatschstrasse.js)
+  const rossweidstrasse = skipped('rossweidstrasse') ? { colliders: [] } : buildRossweidstrasse(scene); // the Rossweidstrasse, the Scalettastrasse, the Symondsstrasse and the Aelastrasse, with the Scarlett, am Hof and the Bellagio (js/rossweidstrasse.js)
+  const wildenerstrasse = skipped('wildenerstrasse') ? { colliders: [] } : buildWildenerstrasse(scene); // the Wildenerstrasse, the Färbistrasse, the Maienstrasse and the Dammweg (js/wildenerstrasse.js)
+  const bolgenstrasse = skipped('bolgenstrasse') ? { colliders: [] } : buildBolgenstrasse(scene); // the Tanzbühlstrasse, the Bolgenstrasse and the Brämabüelstrasse, with Adula, the Bolgenhof and the farms up the Bolgenstrasse (js/bolgenstrasse.js)
+  const landwasserstrasse = skipped('landwasserstrasse') ? { colliders: [] } : buildLandwasserstrasse(scene); // the Landwasserstrasse, Crestannes and the Clavadelerstrasse, with the KMA's halls (js/landwasserstrasse.js)
+  const laerchenring = skipped('laerchenring') ? { colliders: [] } : buildLaerchenring(scene); // the Lärchenring, the Brämabüelstrasse, the Skistrasse and the Talstrasse's east end, with the Pfarrhaus, the Campanula and the Suvretta (js/laerchenring.js)
+  const riedstrasse = skipped('riedstrasse') ? { colliders: [] } : buildRiedstrasse(scene); // the Riedstrasse, the Flurstrasse and the Lärchenring's lower loop, with the Firnblick and Talstrasse 28 (js/riedstrasse.js)
+  const hertistrasse = skipped('hertistrasse') ? { colliders: [] } : buildHertistrasse(scene); // the Hertistrasse, the Linardstrasse and the Talstrasse by the golf course, with the Hertihof, Riedwiese and the Carlton am Golfplatz (js/hertistrasse.js)
+  const alteinring = skipped('alteinring') ? { colliders: [] } : buildAlteinring(scene); // the Alteinring, the Alteinstrasse, the Reginaweg and the upper Scalettastrasse, with the Golfresidenz, the Hotel Elli and the Villa Davosia (js/alteinring.js)
+  const spinnelenweg = skipped('spinnelenweg') ? { colliders: [] } : buildSpinnelenweg(scene); // the Dischmastrasse, the Bündastrasse, the Spinnelenweg and the Mühlestrasse, with the Bünda-Brücke and the Bünda-Mühle (js/spinnelenweg.js)
+  const panoramaHotel = skipped('panoramaHotel') ? { colliders: [] } : buildPanoramaHotel(scene); // the Panorama Hotel on the Promenade: the slab with its painted loggia fronts, the café pavilion, the terrace and the garage deck (js/panorama-hotel.js)
+  const seewiesenstrasse = skipped('seewiesenstrasse') ? { colliders: [] } : buildSeewiesenstrasse(scene); // the Seewiesenstrasse, the Parsennstrasse, the Pischastrasse and the Stillistrasse, with the Nino Unold garage, Chesa Nova and Zur Stilli (js/seewiesenstrasse.js)
+  const nachzuegler = skipped('nachzuegler') ? { colliders: [] } : buildNachzuegler(scene); // the last four generic houses of the town: Sonnenborn, Larix, Mattawaldstrasse 4 and the HCD training hall (js/nachzuegler.js)
+  const anemonenweg = skipped('anemonenweg') ? { colliders: [] } : buildAnemonenweg(scene); // the small houses, chalets and garages along the Edenstrasse, Obere Strasse, Edelweissweg and Anemonenweg (js/anemonenweg.js) (js/anemonenweg.js)
+  const erbalpweg = skipped('erbalpweg') ? { colliders: [] } : buildErbalpweg(scene); // the stables, chalets and garages along the Erbalpweg, Grüenialpweg, Obere Albertistrasse and the Promenade's west end (js/erbalpweg.js) (js/erbalpweg.js)
+  const bobbahnstrasse = skipped('bobbahnstrasse') ? { colliders: [] } : buildBobbahnstrasse(scene); // the small houses, villas and garages along the Schatzalpstrasse, Bobbahnstrasse, Obere Strasse and Guggerbachstrasse (js/bobbahnstrasse.js) (js/bobbahnstrasse.js)
+  const arbaweg = skipped('arbaweg') ? { colliders: [] } : buildArbaweg(scene); // the small houses, chalets, barns and garages along the Arbaweg, Tschuggenstrasse, Dorfstrasse and Seewerstrasse (js/arbaweg.js) (js/arbaweg.js)
+  const crestannes = skipped('crestannes') ? { colliders: [] } : buildCrestannes(scene); // the chalets, barns and garages along the Crestannes, Landwasserstrasse, Brüchweg and Clavadelerstrasse (js/crestannes.js) (js/crestannes.js)
+  const eggastrasse = skipped('eggastrasse') ? { colliders: [] } : buildEggastrasse(scene); // the chalets, small houses and blocks along the Börtjistrasse, Eggastrasse, Salzgäbastrasse and Stockenstrasse (js/eggastrasse.js) (js/eggastrasse.js)
+  const spitalweg = skipped('spitalweg') ? { colliders: [] } : buildSpitalweg(scene); // the small houses, pairs, barns and garages along the Färbistrasse, Spitalweg, Dammweg and Maienstrasse (js/spitalweg.js) (js/spitalweg.js)
+  const obereHofstrasse = skipped('obereHofstrasse') ? { colliders: [] } : buildObereHofstrasse(scene); // the small houses, chalets, barns and garages along the Hofstrasse, Obere Hofstrasse, Färbistrasse and Landwasserstrasse (js/obere-hofstrasse.js) (js/obere-hofstrasse.js)
+  const talstrasse = skipped('talstrasse') ? { colliders: [] } : buildTalstrasse(scene); // the small houses, chalets, garages and barns along the Talstrasse, Hofstrasse, Bolgenstrasse and Dammweg (js/talstrasse.js) (js/talstrasse.js)
+  const foehrenweg = skipped('foehrenweg') ? { colliders: [] } : buildFoehrenweg(scene); // the small houses, pairs, garages and stables along the Heimstrasse, Föhrenweg, Riedstrasse and Talstrasse (js/foehrenweg.js) (js/foehrenweg.js)
+  const mattastrasse = skipped('mattastrasse') ? { colliders: [] } : buildMattastrasse(scene); // the small houses, chalets, garages, carports and stables along the Lärchenring, Mattastrasse, Skistrasse, Gämpeweg and Jatzstrasse (js/mattastrasse.js) (js/mattastrasse.js)
+  const schwarzhornweg = skipped('schwarzhornweg') ? { colliders: [] } : buildSchwarzhornweg(scene); // the small houses, farms, stables, garages and the Solaria rows along the Dischmastrasse, Schwarzhornweg, Schiaweg and Spinnelenweg (js/schwarzhornweg.js) (js/schwarzhornweg.js)
+  const bedraweg = skipped('bedraweg') ? { colliders: [] } : buildBedraweg(scene); // the row houses, chalets, stables, garages and the Bünda lift station along the Bündastrasse, Bedraweg, Stillistrasse and Dischmastrasse (js/bedraweg.js) (js/bedraweg.js)
   const stJohann = skipped('stjohann') ? { setTime: NOOP } : buildStJohann(scene); // the tower of St. Johann with its twisted spire, its dials at the game's time (js/st-johann.js)
   markInit('cityGrid');
   await breathe();
@@ -633,7 +721,7 @@ async function initApp() {
   if (skipped('buildings')) scene.remove(cityBlocks.group); // (the colliders stay)
   markInit('blocks');
   if (world) await world.settle(); // (the track bed and the car parks of the start's cells: their colliders below)
-  const allColliders = liftColliders([...landmarkColliders, ...cityBlocks.colliders, ...(cityGrid.colliders || []), ...parking.colliders, ...detailHouses.colliders, ...landmarkBuildings.colliders, ...pfadiheim.colliders, ...spital.colliders, ...samd.colliders, ...kirchnerMuseum.colliders, ...centralSporthotel.colliders, ...seehof.colliders, ...ameron.colliders, ...schweizerhof.colliders, ...hiltonGardenInn.colliders, ...meierhof.colliders, ...montana.colliders, ...sportHotelParsenn.colliders, ...symondpark.colliders, ...buendnerhof.colliders, ...hotelPostMorosani.colliders, ...grischa.colliders, ...casaBellina.colliders, ...stTheodul.colliders, ...turmhotelVictoria.colliders, ...gredighaus.colliders, ...villaVecchia.colliders, ...schneiders.colliders, ...hotelAltePost.colliders, ...hausFrohsinn.colliders, ...schneidersChalet.colliders, ...pischa.colliders, ...weber.colliders, ...migrosDorf.colliders, ...sparDorf.colliders, ...bubenbrunnen.colliders, ...parsennbahnTal.colliders, ...feuerwehrDorf.colliders, ...parsennGada.colliders, ...talstrasseBlock.colliders, ...talstrasseChalet.colliders, ...ettingerSport.colliders, ...seeliPark.colliders, ...hardRockHotel.colliders, ...tinzenblick.colliders, ...pauluskirche.colliders, ...schweizerhaus.colliders, ...fegDavos.colliders, ...pischaTerminal.colliders, ...clubHotel.colliders, ...bristol.colliders, ...hofmaenner.colliders, ...europeBlock.colliders, ...promenadeMansard.colliders, ...clubHotelTower.colliders, ...gkbPlatz.colliders, ...dischmaRowA.colliders, ...dischmaRowB.colliders, ...schulenPlatz.colliders, ...promenadePlatz.colliders, ...promenadeDorf.colliders, ...promenadeNord.colliders, ...promenadeMitte.colliders, ...talstrasse2.colliders, ...talstrasse1.colliders, ...talstrasse3.colliders, ...talstrasse4.colliders, ...mattastrasse1.colliders, ...mattastrasse2.colliders, ...obereStrasse2.colliders, ...obereStrasse1.colliders, ...ettingerPlatz.colliders, ...schuleBuenda.colliders, ...promenadeWest.colliders, ...promenadePlatzNord.colliders, ...promenadeMitte2.colliders, ...promenadePlatz2.colliders, ...promenadeDorfNord.colliders, ...altePost.colliders, ...postCoop.colliders, ...raetiaCenter.colliders, ...belvedere.colliders, ...marienkirche.colliders, ...bhfWest.colliders, ...jakobshornBerg.colliders, ...weissfluhjoch.colliders, ...jschalp.colliders, ...schatzalp.colliders, ...buenda.colliders, ...alpengold.colliders, ...waldhotel.colliders, ...flueela.colliders, ...herzJesu.colliders, ...rathaus.colliders, ...slf.colliders, ...pmod.colliders, ...concordia.colliders, ...mountainPlaza.colliders, ...tobelmuehle.colliders, ...national.colliders, ...faerbi.colliders, ...seebuel.colliders, ...edelweiss.colliders, ...josephsHouse.colliders, ...kulm.colliders, ...bolgenPlaza.colliders, ...aoFoundation.colliders, ...youthpalace.colliders, ...flueelaHospiz.colliders, ...rhbStations.colliders, ...hoehenweg.colliders, ...langlaufzentrum.colliders, ...bhfDorfUmgebung.colliders, ...flueelastrasse.colliders, ...herti.colliders, ...buendaWest.colliders, ...buendaOst.colliders, ...museumstrasse.colliders, ...zentrumRest.colliders, ...dorfstrasse.colliders, ...(world ? world.colliders() : [])]);
+  const allColliders = liftColliders([...landmarkColliders, ...cityBlocks.colliders, ...(cityGrid.colliders || []), ...parking.colliders, ...detailHouses.colliders, ...landmarkBuildings.colliders, ...pfadiheim.colliders, ...spital.colliders, ...samd.colliders, ...kirchnerMuseum.colliders, ...centralSporthotel.colliders, ...seehof.colliders, ...ameron.colliders, ...schweizerhof.colliders, ...hiltonGardenInn.colliders, ...meierhof.colliders, ...montana.colliders, ...sportHotelParsenn.colliders, ...symondpark.colliders, ...buendnerhof.colliders, ...hotelPostMorosani.colliders, ...grischa.colliders, ...casaBellina.colliders, ...stTheodul.colliders, ...turmhotelVictoria.colliders, ...gredighaus.colliders, ...villaVecchia.colliders, ...schneiders.colliders, ...hotelAltePost.colliders, ...hausFrohsinn.colliders, ...schneidersChalet.colliders, ...pischa.colliders, ...weber.colliders, ...migrosDorf.colliders, ...sparDorf.colliders, ...bubenbrunnen.colliders, ...parsennbahnTal.colliders, ...feuerwehrDorf.colliders, ...parsennGada.colliders, ...talstrasseBlock.colliders, ...talstrasseChalet.colliders, ...ettingerSport.colliders, ...seeliPark.colliders, ...hardRockHotel.colliders, ...tinzenblick.colliders, ...pauluskirche.colliders, ...schweizerhaus.colliders, ...fegDavos.colliders, ...pischaTerminal.colliders, ...clubHotel.colliders, ...bristol.colliders, ...hofmaenner.colliders, ...europeBlock.colliders, ...promenadeMansard.colliders, ...clubHotelTower.colliders, ...gkbPlatz.colliders, ...dischmaRowA.colliders, ...dischmaRowB.colliders, ...schulenPlatz.colliders, ...promenadePlatz.colliders, ...promenadeDorf.colliders, ...promenadeNord.colliders, ...promenadeMitte.colliders, ...talstrasse2.colliders, ...talstrasse1.colliders, ...talstrasse3.colliders, ...talstrasse4.colliders, ...mattastrasse1.colliders, ...mattastrasse2.colliders, ...obereStrasse2.colliders, ...obereStrasse1.colliders, ...ettingerPlatz.colliders, ...schuleBuenda.colliders, ...promenadeWest.colliders, ...promenadePlatzNord.colliders, ...promenadeMitte2.colliders, ...promenadePlatz2.colliders, ...promenadeDorfNord.colliders, ...altePost.colliders, ...postCoop.colliders, ...raetiaCenter.colliders, ...belvedere.colliders, ...marienkirche.colliders, ...bhfWest.colliders, ...jakobshornBerg.colliders, ...weissfluhjoch.colliders, ...jschalp.colliders, ...schatzalp.colliders, ...buenda.colliders, ...alpengold.colliders, ...waldhotel.colliders, ...flueela.colliders, ...herzJesu.colliders, ...rathaus.colliders, ...slf.colliders, ...pmod.colliders, ...concordia.colliders, ...mountainPlaza.colliders, ...tobelmuehle.colliders, ...national.colliders, ...faerbi.colliders, ...seebuel.colliders, ...edelweiss.colliders, ...josephsHouse.colliders, ...kulm.colliders, ...bolgenPlaza.colliders, ...aoFoundation.colliders, ...youthpalace.colliders, ...flueelaHospiz.colliders, ...rhbStations.colliders, ...hoehenweg.colliders, ...langlaufzentrum.colliders, ...bhfDorfUmgebung.colliders, ...flueelastrasse.colliders, ...herti.colliders, ...buendaWest.colliders, ...buendaOst.colliders, ...museumstrasse.colliders, ...zentrumRest.colliders, ...dorfstrasse.colliders, ...einzelbauten6.colliders, ...hohePromenade.colliders, ...boertjistrasse.colliders, ...hofstrasse.colliders, ...hoehwaldstrasse.colliders, ...gruenistrasse.colliders, ...skistrasse.colliders, ...wolfgang.colliders, ...seeufer.colliders, ...hochgebirgsklinik.colliders, ...dorfNord.colliders, ...dorfOst.colliders, ...dorfWest.colliders, ...schiaweg.colliders, ...turbanstrasse.colliders, ...edenstrasse.colliders, ...albertistrasse.colliders, ...tobelmuehlestrasse.colliders, ...jenatschstrasse.colliders, ...rossweidstrasse.colliders, ...wildenerstrasse.colliders, ...bolgenstrasse.colliders, ...landwasserstrasse.colliders, ...laerchenring.colliders, ...riedstrasse.colliders, ...hertistrasse.colliders, ...alteinring.colliders, ...spinnelenweg.colliders, ...panoramaHotel.colliders, ...seewiesenstrasse.colliders, ...nachzuegler.colliders, ...anemonenweg.colliders, ...erbalpweg.colliders, ...bobbahnstrasse.colliders, ...arbaweg.colliders, ...crestannes.colliders, ...eggastrasse.colliders, ...spitalweg.colliders, ...obereHofstrasse.colliders, ...talstrasse.colliders, ...foehrenweg.colliders, ...mattastrasse.colliders, ...schwarzhornweg.colliders, ...bedraweg.colliders, ...(world ? world.colliders() : [])]);
 
   const streetDetails = skipped('details')
     ? { footprints: [], signalIntersections: [], trees: [], knockablePosts: [], audioSignals: [], signalClock: { value: 0 }, update: null }

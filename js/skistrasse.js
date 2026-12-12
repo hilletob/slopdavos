@@ -1,0 +1,594 @@
+import * as THREE from 'three/webgpu';
+import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
+import { groundHeight } from './terrain.js';
+import { SURVEYED_FOOTPRINTS } from './landmarks.js';
+import { excludeBuildings } from './swissbuildings3d.js';
+import { SHOP_EXCLUSIONS } from './shops.js';
+import { QUALITY } from './quality.js';
+import { SIMPLE_SKINS } from './landmark-buildings.js';
+import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
+import {
+  ATLAS, ATLAS_SIZE, BAY, BOLGEN_SHOP, HOUSES, STOREY, WIN, groundOutlines, onWall, outwardRing, partTop, pointInRing, roofEdges, roofY, solid, storeyOf, wallFrame,
+  wallOut, winOf
+} from './skistrasse-data.js';
+
+export { HOUSES };
+
+// The houses along the Skistrasse rebuilt by hand (js/skistrasse-data.js), standing in for their swissBUILDINGS3D volumes,
+// which the streamed tiles drew as the town's generic houses: each house's surveyed volumes and its roofs as the survey
+// has them (the Bolgenschanze's of brown tiles, the barn's grey, the chalet's dark; a soffit and a fascia board along
+// their edges), its render's colour, the barn and the chalet all in boards, windows drawn by the walls' material from
+// their uv (metres along the wall from its middle, the house's storeys up a nominal grid) with the shutters of their house
+// or the dark frames of today, balconies storey by storey where the wall stands high enough over the slope (their
+// parapets one panel of boards or bars drawn by the walls' material, no rods), the Bolgenschanze's gallery on red posts
+// over its red restaurant, doors, garage and barn doors, the staircases' strips of glass, eaves slabs round the flat
+// roofs and the lettering of the hotel, its restaurant and the Süesswichel from one canvas atlas. One merged mesh per
+// material for all of them: the walls (their colours as vertex colours), the dark, the tiled and the grey roofs, the trim
+// (vertex colours), the glass, the lettering.
+
+for (const h of HOUSES) excludeBuildings(h.exclude);
+// (the player's walls on the surveyed walls at the ground, one union outline per house: js/landmarks.js)
+// (and the neighbour OpenStreetMap draws apart that a house's batches hold: its walls are the house's)
+for (const h of HOUSES) if (h.id) for (const [id, rings] of groundOutlines(h)) SURVEYED_FOOTPRINTS.set(id, rings);
+// (the Bolgenschanze's name is on its gable and its restaurant: no hanging sign of the shop layer)
+SHOP_EXCLUSIONS.add(BOLGEN_SHOP);
+
+const S = STOREY;
+// v of a wall: nominal metres up its house's storeys' grid (a house's storey drawn as S; the ground floor's foot at 40
+// storeys); closed walls carry v − CLOSED, boards ± TIMBER (all multiples of a storey: the window grid's place stays)
+const UP = 40 * S, CLOSED = 300 * S, TIMBER = 1000 * S;
+const vOf = (house, y) => ((y - house.floor) * S) / storeyOf(house) + UP;
+// aHalf: the half length the bays are laid out on (in the house's scaled metres), + 1000 × the shutters' kind +
+// 10000 × the house's index (its lit windows of its own)
+const halfCode = (hi, house, half) => half + 1000 * house.shutters + 10000 * hi;
+
+// --- Materials (linear colours) ----------------------------------------------------------------------------------------
+const ROOF = [0.1, 0.096, 0.092], TILES = [0.3, 0.12, 0.07], SLATE = [0.26, 0.26, 0.25], FRAME_C = [0.6, 0.6, 0.57];
+function materials() {
+  const M = {};
+  M.roof = SIMPLE_SKINS.snowRoof(ROOF, 0.85);
+  M.tiles = SIMPLE_SKINS.snowRoof(TILES, 0.8);
+  M.slate = SIMPLE_SKINS.snowRoof(SLATE, 0.85);
+  M.trim = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.02 });
+  M.glass = SIMPLE_SKINS.glow([0.03, 0.036, 0.042], 0.1, 0.5, [1.0, 0.8, 0.56], 0.3);
+  if (QUALITY.simpleMaterials) {
+    // (the mobile profile: the houses' colours from the vertices, a window per bay and floor, lit at night)
+    M.walls = SIMPLE_SKINS.windowed([1, 1, 1], S, WIN.lo / S, WIN.hi / S, 0.85, 0.3, { bay: BAY, half: WIN.half });
+    M.walls.vertexColors = true;
+    return M;
+  }
+  const fine = fade(8, 28), near = fade(40, 160), glow = nightGlow();
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
+  const U = uv().x, V = uv().y, A = attribute('aHalf', 'float');
+  const hi = floor(A.add(0.5).div(10000)), rest = A.sub(hi.mul(10000)), kind = floor(rest.add(0.5).div(1000)), half = rest.sub(kind.mul(1000));
+  const boards = step(2000, V).add(step(V, -2000));
+  const bay = floor(U.div(BAY).add(0.5)), bu = U.sub(bay.mul(BAY));
+  const storey = floor(V.div(S)), fv = V.sub(storey.mul(S));
+  // (a window and its shutters fit in the wall)
+  const open = step(abs(bay.mul(BAY)).add(WIN.half + 0.45), half);
+  const rect = (hw, lo, hiY) => rectMask(bu, fv, hw, lo, hiY);
+  // the render with a little weathering; boards: a course every 0.2 m (nominal), each a shade of its own, dark joints
+  const base = attribute('color', 'vec3');
+  const render = base.mul(mix(float(0.95), float(1.05), worldNoise(0.4)));
+  const course = V.div(0.2).floor(), fc = fract(V.div(0.2));
+  const joint = smoothstep(0.12, 0.0, fc).max(smoothstep(0.88, 1.0, fc)).mul(fine).mul(0.45);
+  const wood = base.mul(hash(course.mul(17.3)).mul(0.3).add(0.85)).mul(float(1).sub(joint));
+  let wall = mix(render, wood, boards);
+  // the carved balusters of the chalets' balconies (panels whose u is 5000 + their height's share): an oval cut out
+  // between every second pair of boards, the dark of the balcony behind it
+  const ca = fract(V.div(0.4)).sub(0.5).div(0.27), cb = U.sub(5000.55).div(0.25);
+  const carved = step(4000, U).mul(smoothstep(1.0, 0.7, ca.mul(ca).add(cb.mul(cb))));
+  wall = mix(wall, vec3(0.025, 0.02, 0.018), carved.mul(mix(float(0.55), float(1), fine)));
+  // the shutters beside each window: green, white, brown or dark red by the house (none for kind 0 and 5)
+  const shutters = step(0.5, kind).mul(step(kind, 4.5));
+  const sh = rect(WIN.half + 0.5, WIN.lo, WIN.hi).sub(rect(WIN.half + 0.06, WIN.lo - 0.02, WIN.hi + 0.02)).max(0).mul(open).mul(shutters);
+  const slats = smoothstep(0.02, 0.0, abs(fract(fv.div(0.09)).sub(0.5)).sub(0.4)).mul(fine).mul(0.25);
+  const shC = mix(mix(mix(vec3(0.06, 0.16, 0.08), vec3(0.58, 0.58, 0.55), step(1.5, kind)), vec3(0.17, 0.085, 0.045), step(2.5, kind)),
+    vec3(0.3, 0.045, 0.035), step(3.5, kind)).mul(float(1).sub(slats));
+  // a window: a frame (white, anthracite on the houses of today), a post and a rail (four panes), a sill, a curtain in some
+  const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
+  const rail = WIN.lo + (WIN.hi - WIN.lo) * 0.62;
+  const bars = smoothstep(0.035, 0.02, abs(bu)).max(smoothstep(0.03, 0.018, abs(fv.sub(rail))));
+  const pane = rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(bars.mul(fine))).mul(open);
+  const sill = rect(WIN.half + 0.07, WIN.lo - 0.09, WIN.lo).mul(open).mul(near);
+  const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(hi.mul(13.1)));
+  const drawn = step(0.6, id).mul(mix(float(0.3), float(0.7), step(0.85, id)));
+  const span = WIN.hi - WIN.lo - 0.14;
+  const curtain = step(float(WIN.hi - 0.07).sub(drawn.mul(span)), fv).mul(pane).mul(near);
+  const glassC = mix(vec3(0.02, 0.024, 0.028), vec3(0.06, 0.075, 0.09), worldNoise(0.07));
+  const frameC = mix(vec3(...FRAME_C), vec3(0.07, 0.075, 0.08), step(4.5, kind));
+  let c = mix(wall, shC, sh);
+  c = mix(c, vec3(0.3, 0.29, 0.27), sill);
+  c = mix(c, frameC, win);
+  c = mix(c, glassC, pane);
+  c = mix(c, vec3(0.55, 0.52, 0.46), curtain);
+  m.colorNode = c;
+  const shiny = pane.mul(float(1).sub(curtain));
+  m.roughnessNode = mix(float(0.88), float(0.12), shiny);
+  m.metalnessNode = shiny.mul(0.5);
+  // (flats and holiday flats: a window lit here and there in the evening, fewer towards midnight)
+  m.emissiveNode = litWindow(bay.add(hi.mul(31)), storey, 73, { share: 0.28, late: 0.08, tone: twoTones([1.0, 0.82, 0.6], [0.9, 0.92, 1.0], 0.75) })
+    .mul(pane).mul(mix(float(1), float(0.55), curtain)).mul(glow.mul(1.1));
+  M.walls = m;
+  return M;
+}
+
+// --- Geometry helpers ------------------------------------------------------------------------------------------------------
+const TRIM = {
+  plinth: [0.22, 0.215, 0.205], frame: FRAME_C, soffit: [0.09, 0.05, 0.028], fascia: [0.11, 0.058, 0.03],
+  concrete: [0.36, 0.35, 0.33], timber: [0.14, 0.072, 0.038], metal: [0.2, 0.21, 0.22], paleMetal: [0.45, 0.46, 0.46],
+  glassRail: [0.2, 0.25, 0.27], sill: [0.3, 0.29, 0.27], slab: [0.5, 0.5, 0.48], chimney: [0.42, 0.41, 0.39], cap: [0.12, 0.12, 0.12],
+  paving: [0.3, 0.29, 0.27], gneiss: [0.3, 0.3, 0.29], darkFrame: [0.07, 0.075, 0.08]
+};
+const SKIN = { roof: 'roof', tiles: 'tiles', slate: 'slate' };
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** A quad facing away from `centre` (its corners turned round if they face it) */
+function quadOut(B, bucket, pts, centre, opt = {}) {
+  const [a, b, c, d] = pts;
+  const n = cross(sub(b, a), sub(d, a)), m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
+  B.quad(bucket, ...(dot(n, sub(m, centre)) >= 0 ? [a, b, c, d] : [a, d, c, b]), undefined, opt);
+}
+/** A triangle facing up (or down) whichever way its corners run; none if it has no area */
+function triUp(B, bucket, [a, b, c], up, opt = {}) {
+  const n = cross(sub(b, a), sub(c, a));
+  if (Math.hypot(...n) < 1e-6) return;
+  B.tri(bucket, ...((n[1] >= 0) === up ? [a, b, c] : [a, c, b]), undefined, opt);
+}
+// A flat face over an outline at `y` into the trim, facing up or down
+function flatFace(B, ring, y, up, colour) {
+  const contour = ring.map(([x, z]) => new THREE.Vector2(x, z));
+  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(contour, [])) triUp(B, 'trim', [ring[i], ring[j], ring[k]].map(([x, z]) => [x, y, z]), up, { colour });
+}
+// (a point inside one of the quarter's solid parts, but `self`: the highest of their tops there, or −Infinity)
+function coverAt(self, x, z) {
+  let y = -Infinity;
+  for (const h of HOUSES) for (const p of h.parts) {
+    if (p === self || !solid(p) || !pointInRing(p.ring, x, z)) continue;
+    y = Math.max(y, partTop(h, p, x, z));
+  }
+  return y;
+}
+// The highest ground along a wall from s0 to s1, half a metre out of it
+function groundAlong(F, s0 = 0, s1 = F.len) {
+  let hi = -Infinity;
+  const n = Math.max(2, Math.ceil((s1 - s0) / 0.5));
+  for (let k = 0; k <= n; k++) hi = Math.max(hi, groundHeight(...onWall(F, s0 + ((s1 - s0) * k) / n, 0.5)));
+  return hi;
+}
+/** The foot of the lowest storey of a house whose windows stand `y` or higher */
+function storeyFrom(house, y) {
+  const st = storeyOf(house), k = Math.ceil((y - winOf(house).lo - house.floor) / st - 1e-9);
+  return house.floor + k * st;
+}
+const timberColour = (house, part) => (part?.timber === 'all' ? part.colour : house.timber?.colour) || [0.2, 0.105, 0.055];
+// Where a part's boards start: the house's timber storeys, or from its foot for a part all in logs
+const timberFrom = (house, part) => (part.timber === 'all' ? -Infinity : house.timber ? house.timber.from : Infinity);
+function bandColour(house, part, y) {
+  for (const [top, colour] of house.bands || []) if (y < top) return colour;
+  return part.colour || house.colour;
+}
+
+// --- The walls ---------------------------------------------------------------------------------------------------------------
+// One wall of a part: its top (the part's roof) and its foot (the base, or the top of a part before it) sampled every
+// 0.25 m, cut into runs where both are straight, each run at the bays' edges (each bay's lowest window over its own
+// ground) and into slices at the levels where its look changes (the windows' band, the boards, the render's bands, the
+// door's storey); the gables' windows as trim over the band
+function wall(B, hi, house, pi, F) {
+  const part = house.parts[pi], scale = house.bay || 1, st = storeyOf(house), W = winOf(house);
+  const n = Math.max(1, Math.ceil(F.len / 0.25));
+  const sK = [], top = [], bot = [];
+  for (let k = 0; k <= n; k++) {
+    const s = (F.len * k) / n;
+    sK.push(s);
+    top.push(partTop(house, part, ...onWall(F, s, -0.05)));
+    bot.push(Math.max(house.base, coverAt(part, ...onWall(F, s, 0.3))));
+  }
+  const mid = F.len / 2, half = mid / scale;
+  const tBand = timberFrom(house, part);
+  // the bays its doors stand in, left without windows on the doors' storey
+  const doorBays = (house.doors || []).map((Dr) => {
+    const [x, z] = onWall(wallOut(house, Dr.on[0], Dr.on[1]), Dr.s, 0), dx = x - F.a[0], dz = z - F.a[1];
+    const sd = dx * F.u[0] + dz * F.u[1];
+    if (Math.abs(dx * F.n[0] + dz * F.n[1]) > 0.3 || sd < 0 || sd > F.len) return null;
+    const w = Math.max(BAY * scale, Dr.w + 0.4), k = Math.round((sd - mid) / (BAY * scale));
+    const c = Dr.garage ? sd : mid + k * BAY * scale;
+    return [Math.max(0, c - w / 2), Math.min(F.len, c + w / 2)];
+  }).filter(Boolean);
+  // the band of windows' top in each bay: the last storey whose windows fit under the bay's lowest top
+  const w = BAY * scale, bayOf = (s) => Math.round((s - mid) / w);
+  const snapOf = (k) => {
+    let lo = Infinity;
+    for (let j = 0; j <= n; j++) if (bayOf(sK[j]) === k || Math.abs(sK[j] - (mid + (k + 0.5) * w)) < 1e-6 || Math.abs(sK[j] - (mid + (k - 0.5) * w)) < 1e-6) lo = Math.min(lo, top[j]);
+    let y = storeyFrom(house, -100);
+    while (y + st + W.hi + 0.2 <= lo) y += st;
+    return y;
+  };
+  const snaps = new Map();
+  for (const s of sK) if (!snaps.has(bayOf(s))) snaps.set(bayOf(s), snapOf(bayOf(s)));
+  const bandAt = (s) => (part.closed ? -Infinity : snaps.get(bayOf(s)) + W.hi + 0.2);
+  const snap = Math.max(...snaps.values());
+  const bands = (house.bands || []).map(([y]) => y);
+  // runs where top and foot are straight
+  const runs = [];
+  let k0 = 0;
+  const straight = (a, b) => {
+    for (let k = a + 1; k < b; k++) {
+      const f = (sK[k] - sK[a]) / (sK[b] - sK[a]);
+      if (Math.abs(top[a] + (top[b] - top[a]) * f - top[k]) > 0.01 || Math.abs(bot[a] + (bot[b] - bot[a]) * f - bot[k]) > 0.01) return false;
+    }
+    return true;
+  };
+  for (let k = 1; k <= n; k++) if (!straight(k0, k)) { runs.push([k0, k - 1]); k0 = k - 1; }
+  runs.push([k0, n]);
+  const pieces = [];
+  for (const [ka, kb] of runs) {
+    const sa = sK[ka], sb = sK[kb];
+    if (sb - sa < 1e-6) continue;
+    const lerp = (y0, y1, s) => y0 + ((y1 - y0) * (s - sa)) / (sb - sa), qs = [sa];
+    for (let k = Math.floor((sa - mid) / w - 0.5); ; k++) { const q = mid + (k + 0.5) * w; if (q >= sb - 1e-4) break; if (q > sa + 1e-4) qs.push(q); }
+    qs.push(sb);
+    for (let i = 0; i + 1 < qs.length; i++) {
+      pieces.push([qs[i], qs[i + 1], lerp(top[ka], top[kb], qs[i]), lerp(top[ka], top[kb], qs[i + 1]), lerp(bot[ka], bot[kb], qs[i]), lerp(bot[ka], bot[kb], qs[i + 1])]);
+    }
+  }
+  for (const [sa, sb, ta, tb, ba, bb] of pieces) {
+    if (ta - ba < 0.01 && tb - bb < 0.01) continue;
+    // the windows from: over the highest ground along the piece where it stands free, over the part before it elsewhere
+    const covered = Math.max(ba, bb) > house.base + 0.01;
+    const clear = Math.max(0.15, (house.plinth || 0) + 0.1);
+    const from = covered ? Math.max(ba, bb) + 0.3 : groundAlong(F, sa, sb) + clear;
+    const win0 = part.closed ? Infinity : storeyFrom(house, from);
+    const doorTop = doorBays.length ? Math.max(win0, house.floor) + st : Infinity;
+    // (a barn's windows: one row, in the lowest storey clear of the ground along the piece)
+    const bandTop = house.winUpTo !== undefined ? Math.min(bandAt((sa + sb) / 2), win0 + W.hi + 0.2) : bandAt((sa + sb) / 2);
+    const levels = [win0, bandTop, tBand, doorTop, ...bands].filter((y) => Number.isFinite(y)).sort((p, q) => p - q);
+    // the piece cut where its top or foot crosses a level
+    const T = (s) => ta + ((tb - ta) * (s - sa)) / (sb - sa), Bt = (s) => ba + ((bb - ba) * (s - sa)) / (sb - sa);
+    const cuts = [sa, sb];
+    for (const L of levels) for (const [ya, yb] of [[ta, tb], [ba, bb]]) {
+      if ((ya - L) * (yb - L) < 0) cuts.push(sa + ((L - ya) / (yb - ya)) * (sb - sa));
+    }
+    for (const [d0, d1] of doorBays) for (const d of [d0, d1]) if (d > sa && d < sb) cuts.push(d);
+    // (and where the foot meets the top)
+    if ((ta - ba) * (tb - bb) < 0) cuts.push(sa + ((ba - ta) / ((tb - ta) - (bb - ba))) * (sb - sa));
+    cuts.sort((p, q) => p - q);
+    const edges = [-Infinity, ...levels, Infinity];
+    for (let j = 0; j + 1 < cuts.length; j++) {
+      const s0 = cuts[j], s1 = cuts[j + 1];
+      if (s1 - s0 < 1e-4) continue;
+      for (let e = 0; e + 1 < edges.length; e++) {
+        const lo = edges[e], up = edges[e + 1];
+        const a0 = Math.max(Bt(s0), lo), a1 = Math.min(T(s0), up), b0 = Math.max(Bt(s1), lo), b1 = Math.min(T(s1), up);
+        if (a1 - a0 < 0.002 && b1 - b0 < 0.002) continue;
+        const ym = (Math.max(a0, b0) + Math.min(a1, b1)) / 2, yc = (a0 + a1 + b0 + b1) / 4;
+        const sm = (s0 + s1) / 2, atDoor = ym < doorTop && doorBays.some(([d0, d1]) => sm > d0 && sm < d1);
+        const open = ym >= win0 - 1e-6 && ym <= bandTop + 1e-6 && !atDoor;
+        const wood = yc >= tBand;
+        const colour = wood ? timberColour(house, part) : bandColour(house, part, yc);
+        const off = (wood ? (open ? TIMBER : -TIMBER) : 0) - (open ? 0 : CLOSED);
+        const P = (s, y) => { const [x, z] = onWall(F, s); return [x, y, z]; };
+        const V = (y) => vOf(house, y) + off, Uu = (s) => (s - mid) / scale;
+        const A0 = Math.min(a0, a1), B0 = Math.min(b0, b1), A1 = Math.max(a0, a1), B1 = Math.max(b0, b1);
+        const uvs = [[Uu(s0), V(A0)], [Uu(s1), V(B0)], [Uu(s1), V(B1)], [Uu(s0), V(A1)]];
+        const opt = { half: open ? halfCode(hi, house, half) : 0, colour };
+        // (a slice coming to a point at one end is a triangle: a quad with two equal corners has no normal)
+        if (A1 - A0 < 0.002) {
+          B.tri('walls', P(s0, A0), P(s1, B0), P(s1, B1), [uvs[0], uvs[1], uvs[2]], opt);
+          B.bucket('walls').half.splice(-3, 3, opt.half, opt.half, opt.half);
+        } else if (B1 - B0 < 0.002) {
+          B.tri('walls', P(s0, A0), P(s1, B0), P(s0, A1), [uvs[0], uvs[1], uvs[3]], opt);
+          B.bucket('walls').half.splice(-3, 3, opt.half, opt.half, opt.half);
+        } else {
+          B.quad('walls', P(s0, A0), P(s1, B0), P(s1, B1), P(s0, A1), uvs, opt);
+        }
+      }
+    }
+  }
+  // the gable's windows: a storey or two over the band where the gable is wide enough
+  if (part.roof !== undefined && !part.closed && house.winUpTo === undefined && part.timber !== 'all') {
+    for (let y = snap + st; y + W.hi + 0.3 < Math.max(...top); y += st) {
+      const need = y + W.hi + 0.3;
+      let g0 = null, g1 = null;
+      for (let k = 0; k <= n; k++) if (top[k] >= need && bot[k] < y + W.lo - 0.1) { if (g0 === null) g0 = sK[k]; g1 = sK[k]; }
+      if (g0 === null || g1 - g0 < 1.6) continue;
+      const m = (g0 + g1) / 2, list = g1 - g0 > 4.6 ? [m - 1.15, m + 1.15] : [m];
+      for (const s of list) gableWindow(B, F, s, y + W.lo, y + W.hi);
+    }
+  }
+  plinth(B, house, F, sK, bot);
+}
+// A window in a gable: its white frame, a post, its glass (lit at night)
+function gableWindow(B, F, s, lo, up) {
+  const h = WIN.half;
+  B.box('trim', F, s - h - 0.07, s + h + 0.07, 0, 0.05, lo - 0.07, up + 0.07, TRIM.frame);
+  B.box('trim', F, s - 0.035, s + 0.035, 0.08, 0.11, lo, up, TRIM.frame);
+  const P = (q, yy) => { const [x, z] = onWall(F, q, 0.08); return [x, yy, z]; };
+  B.quad('glass', P(s - h, lo), P(s + h, lo), P(s + h, up), P(s - h, up));
+  B.box('trim', F, s - h - 0.1, s + h + 0.1, 0, 0.14, lo - 0.12, lo - 0.05, TRIM.sill);
+}
+// A plinth of grey render along a wall's foot, `plinth` m over the ground where the wall stands free
+function plinth(B, house, F, sK, bot) {
+  const h = house.plinth || 0.3, n = Math.max(1, Math.ceil(F.len / 1.0));
+  for (let k = 0; k < n; k++) {
+    const a = (F.len * k) / n, b = (F.len * (k + 1)) / n;
+    const ia = Math.round((a / F.len) * (sK.length - 1)), ib = Math.round((b / F.len) * (sK.length - 1));
+    if (bot[ia] > house.base + 0.01 || bot[ib] > house.base + 0.01) continue;
+    const ga = groundHeight(...onWall(F, a, 0.3)) + h, gb = groundHeight(...onWall(F, b, 0.3)) + h;
+    const P = (s, y) => { const [x, z] = onWall(F, s, 0.03); return [x, y, z]; };
+    B.quad('trim', P(a, house.base), P(b, house.base), P(b, Math.max(gb, house.base + 0.2)), P(a, Math.max(ga, house.base + 0.2)), undefined, { colour: house.plinthColour || (house.modern ? TRIM.gneiss : TRIM.plinth) });
+  }
+}
+// --- Roofs ------------------------------------------------------------------------------------------------------------------
+// A pitched roof as the survey has it: its triangles, the soffit under them, a fascia board along its outline's edges
+function roof(B, R) {
+  const bucket = SKIN[R.skin] || 'roof';
+  let cx = 0, cz = 0, cy = Infinity;
+  for (const t of R.tris) {
+    const p = [t.slice(0, 3), t.slice(3, 6), t.slice(6, 9)];
+    triUp(B, bucket, p, true);
+    triUp(B, 'trim', p.map((q) => [q[0], q[1] - 0.1, q[2]]), false, { colour: TRIM.soffit });
+    for (const q of p) { cx += q[0] / (3 * R.tris.length); cz += q[2] / (3 * R.tris.length); cy = Math.min(cy, q[1]); }
+  }
+  for (const [a, b] of roofEdges(R)) {
+    if (Math.hypot(a[0] - b[0], a[2] - b[2]) < 0.05) continue;
+    quadOut(B, 'trim', [[a[0], a[1] + 0.03, a[2]], [b[0], b[1] + 0.03, b[2]], [b[0], b[1] - 0.26, b[2]], [a[0], a[1] - 0.26, a[2]]], [cx, cy - 1, cz], { colour: TRIM.fascia });
+  }
+}
+// The eaves slab round a flat part's top: a box along every edge whose wall stands free up there
+function slab(B, part, out, thick, colour, y) {
+  const R = outwardRing(part.ring);
+  for (let i = 0; i < R.length; i++) {
+    const F = wallFrame(R[i], R[(i + 1) % R.length]);
+    if (F.len < 0.3) continue;
+    const [x, z] = onWall(F, F.len / 2, 0.3);
+    if (coverAt(part, x, z) >= y - 0.05) continue;
+    B.box('trim', F, -out, F.len + out, -0.05, out, y - thick, y + 0.03, colour);
+  }
+}
+
+// The rail kinds: a parapet of upright boards (the chalets'), glass in a steel frame, or light bars; `pitch` the boards'
+// or bars' spacing (m), drawn by the walls' material on one panel (no rods: they cost triangles and shimmer)
+const RAILS = {
+  timber: { slab: TRIM.timber, panel: TRIM.timber, rail: TRIM.timber, pitch: 0.16 },
+  glass: { slab: TRIM.slab, panel: null, rail: TRIM.metal, pitch: 0 },
+  metal: { slab: TRIM.slab, panel: TRIM.paleMetal, rail: TRIM.paleMetal, pitch: 0.12 },
+  // dark brown boards with an oval cut out between every second pair (the Salzgäbastrasse's chalets)
+  carved: { slab: TRIM.timber, panel: [0.095, 0.048, 0.025], rail: [0.085, 0.043, 0.022], pitch: 0.16, carved: true },
+  // brown boards on white slabs (the Guardaval's loggias)
+  timberWhite: { slab: TRIM.slab, panel: [0.16, 0.08, 0.04], rail: [0.13, 0.065, 0.033], pitch: 0.16 },
+  // rails of fresh larch boards set apart (the new chalet's)
+  timberLight: { slab: [0.36, 0.35, 0.33], panel: [0.4, 0.27, 0.14], rail: [0.4, 0.27, 0.14], pitch: 0.3 }
+};
+// a thin bar along a frame's stretch: its front, back and top only (its ends and underside are not seen)
+function bar(B, G, a, b, o0, o1, y0, y1, colour) {
+  const P = (s, o, y) => { const [x, z] = onWall(G, s, o); return [x, y, z]; };
+  B.quad('trim', P(a, o1, y0), P(b, o1, y0), P(b, o1, y1), P(a, o1, y1), undefined, { colour });
+  B.quad('trim', P(b, o0, y0), P(a, o0, y0), P(a, o0, y1), P(b, o0, y1), undefined, { colour });
+  B.quad('trim', P(a, o1, y1), P(b, o1, y1), P(b, o0, y1), P(a, o0, y1), undefined, { colour });
+}
+/**
+ * A panel of upright boards (or bars) in the walls' material: its two faces `o` before a frame's stretch a → b, from y0
+ * to y1, closed (no windows); its boards from v (metres along it over `pitch`, so the material's courses stand upright)
+ */
+function panel(B, G, a, b, o, y0, y1, colour, pitch, carved = false) {
+  const P = (s, oo, y) => { const [x, z] = onWall(G, s, oo); return [x, y, z]; };
+  const v = (s) => (s * 0.2) / pitch - CLOSED - TIMBER, opt = { half: 0, colour }, u0 = carved ? 5000 : 0, u1 = u0 + 1;
+  B.quad('walls', P(a, o, y0), P(b, o, y0), P(b, o, y1), P(a, o, y1), [[u0, v(a)], [u0, v(b)], [u1, v(b)], [u1, v(a)]], opt);
+  B.quad('walls', P(b, o - 0.03, y0), P(a, o - 0.03, y0), P(a, o - 0.03, y1), P(b, o - 0.03, y1), [[u0, v(b)], [u0, v(a)], [u1, v(a)], [u1, v(b)]], opt);
+}
+// A railing along a frame's stretch a → b, `o` before it, from the floor `y`: a panel (boards, bars or glass) under a
+// handrail, posts only at its ends
+function railing(B, G, a, b, o, y, K) {
+  const rh = 1.0;
+  if (b - a < 0.05) return;
+  bar(B, G, a - 0.03, b + 0.03, o - 0.07, o + 0.02, y + rh - 0.07, y + rh, K.rail);
+  if (K.panel) panel(B, G, a, b, o, y + 0.02, y + rh - 0.07, K.panel, K.pitch, K.carved);
+  else B.quad('trim', ...[[a, y + 0.08], [b, y + 0.08], [b, y + rh - 0.1], [a, y + rh - 0.1]].map(([s, yy]) => { const [x, z] = onWall(G, s, o - 0.02); return [x, yy, z]; }), undefined, { colour: TRIM.glassRail });
+  if (!K.panel) for (const s of [a + 0.03, b - 0.03]) bar(B, G, s - 0.03, s + 0.03, o - 0.06, o + 0.01, y, y + rh, K.rail);
+}
+// A balcony: its slab out of the wall, a railing round its three free sides
+function balcony(B, house, Bl) {
+  const F = wallOut(house, Bl.on[0], Bl.on[1]), K = RAILS[Bl.rail] || RAILS.timber, d = Bl.depth;
+  for (const y of Bl.floors) {
+    B.box('trim', F, Bl.s0, Bl.s1, 0, d, y - 0.2, y, K.slab);
+    railing(B, F, Bl.s0, Bl.s1, d, y, K);
+    railing(B, wallFrame(onWall(F, Bl.s0, 0), onWall(F, Bl.s0, d)), 0.05, d - 0.05, 0, y, K);
+    railing(B, wallFrame(onWall(F, Bl.s1, d), onWall(F, Bl.s1, 0)), 0.05, d - 0.05, 0, y, K);
+  }
+}
+/** A door's sill: on the ground before it, or the house's floor where that lies higher */
+export function doorSill(house, F, Dr) {
+  return Math.max(groundAlong(F, Dr.s - Dr.w / 2, Dr.s + Dr.w / 2) + 0.12, house.floor);
+}
+// A door: a box in its colour in a frame, a step before it, a canopy over it; a garage's: a panelled up-and-over door
+function door(B, house, Dr) {
+  const F = wallOut(house, Dr.on[0], Dr.on[1]), h = Dr.w / 2;
+  if (Dr.barn) {
+    // a barn's double door of dark planks: its frame, two leaves, a ledge across them at a third and two thirds
+    const g = groundAlong(F, Dr.s - h, Dr.s + h) + 0.02, top = g + 2.8;
+    B.box('trim', F, Dr.s - h - 0.12, Dr.s + h + 0.12, 0, 0.05, g, top + 0.12, TRIM.fascia);
+    B.box('trim', F, Dr.s - h, Dr.s - 0.02, 0.05, 0.09, g, top, Dr.colour);
+    B.box('trim', F, Dr.s + 0.02, Dr.s + h, 0.05, 0.09, g, top, Dr.colour);
+    for (const f of [0.33, 0.67]) B.box('trim', F, Dr.s - h + 0.08, Dr.s + h - 0.08, 0.09, 0.12, g + (top - g) * f - 0.08, g + (top - g) * f + 0.08, TRIM.soffit);
+    return;
+  }
+  if (Dr.garage) {
+    const g = groundAlong(F, Dr.s - h, Dr.s + h) + 0.02, top = g + 2.3;
+    B.box('trim', F, Dr.s - h - 0.08, Dr.s + h + 0.08, 0, 0.04, g, top + 0.08, TRIM.sill);
+    B.box('trim', F, Dr.s - h, Dr.s + h, 0.04, 0.07, g, top, Dr.colour);
+    for (let y = g + 0.45; y < top - 0.1; y += 0.45) B.box('trim', F, Dr.s - h + 0.05, Dr.s + h - 0.05, 0.07, 0.085, y - 0.03, y, TRIM.metal);
+    return;
+  }
+  const g = doorSill(house, F, Dr), dh = 2.25;
+  B.box('trim', F, Dr.s - h - 0.08, Dr.s + h + 0.08, 0, 0.05, g, g + dh + 0.1, TRIM.sill);
+  B.box('trim', F, Dr.s - h, Dr.s + h, 0.05, 0.08, g, g + dh, Dr.colour);
+  B.box('trim', F, Dr.s - h - 0.2, Dr.s + h + 0.2, 0, 0.4, house.base, g, TRIM.concrete);
+  B.box('trim', F, Dr.s - h - 0.45, Dr.s + h + 0.45, 0, 1.0, g + dh + 0.35, g + dh + 0.5, TRIM.timber);
+}
+
+// A narrow roof round a house's walls at `y` (the chalet's over its ground floor): a slab `out` m along every wall that
+// stands free there
+function pent(B, house, P) {
+  for (const part of house.parts.filter(solid)) {
+    const R = outwardRing(part.ring);
+    for (let i = 0; i < R.length; i++) {
+      const F = wallFrame(R[i], R[(i + 1) % R.length]);
+      if (F.len < 0.5) continue;
+      B.box('trim', F, -P.out * 0.3, F.len + P.out * 0.3, 0, P.out, P.y - 0.12, P.y, TRIM.timber);
+    }
+  }
+}
+
+// A canopy of concrete over a door, its lettering on its front
+function canopy(B, house, Cp) {
+  const F = wallOut(house, Cp.on[0], Cp.on[1]), h = Cp.w / 2;
+  const Dr = (house.doors || []).find((d) => Math.abs(d.s - Cp.s) < 0.01 && Math.hypot(d.on[0][0] - Cp.on[0][0], d.on[0][1] - Cp.on[0][1]) < 0.05);
+  const y = (Dr ? doorSill(house, F, Dr) : house.floor) + 2.75;
+  B.box('trim', F, Cp.s - h, Cp.s + h, 0, Cp.depth, y - 0.3, y, TRIM.concrete);
+  if (Cp.key) {
+    // (the name on the canopy's front, a cell of the atlas: as wide as its aspect wants, 0.26 m high)
+    const [, , w, hh] = ATLAS[Cp.key], lw = Math.min(Cp.w - 0.2, (0.26 * w) / hh);
+    B.decal(wallFrame(onWall(F, Cp.s - lw / 2, Cp.depth + 0.02), onWall(F, Cp.s + lw / 2, Cp.depth + 0.02)), 0, lw, 0, y - 0.28, y - 0.02, Cp.key);
+  }
+}
+
+// A staircase's strip of glass up a wall: from the first storey's windows to under the roof, dark frames, a rail at each
+// landing
+function stairs(B, house, St) {
+  const F = wallOut(house, St.on[0], St.on[1]);
+  const has = (r, [x, z]) => r.some((v) => Math.hypot(v[0] - x, v[1] - z) < 0.05), part = house.parts.find((p) => has(p.ring, St.on[0]) && has(p.ring, St.on[1]));
+  const st = storeyOf(house), y0 = house.floor + st + 0.4, y1 = partTop(house, part, ...onWall(F, St.s, -0.1)) - 1.0, h = St.w / 2;
+  const P = (s, y) => { const [x, z] = onWall(F, s, 0.07); return [x, y, z]; };
+  B.quad('glass', P(St.s - h, y0), P(St.s + h, y0), P(St.s + h, y1), P(St.s - h, y1));
+  const c = TRIM.darkFrame;
+  for (const s of [St.s - h, St.s + h]) bar(B, F, s - 0.06, s + 0.06, 0.02, 0.11, y0, y1, c);
+  for (let y = y0; y <= y1 + 1e-6; y += st) bar(B, F, St.s - h, St.s + h, 0.02, 0.11, y - 0.06, y + 0.06, c);
+  bar(B, F, St.s - h, St.s + h, 0.02, 0.11, y1 - 0.06, y1 + 0.06, c);
+}
+
+// The Bolgenschanze's gallery: along its front line the lower walk's railing on the restaurant's roof, the upper walk a
+// slab from the house's wall to the front with its railing, red posts from the restaurant's roof to the lower roof, a
+// railing across each end back to the wall
+function gallery(B, house, G) {
+  const K = RAILS[G.rail] || RAILS.timber, [a, b] = G.front, F = wallFrame(a, b), Fo = wallFrame(b, a);
+  // (the front frame faces away from the house: the wall behind it lies on its inner side)
+  const Ff = pointInRing(house.parts[0].ring, ...onWall(F, F.len / 2, 4)) ? Fo : F;
+  const [lo, ...upper] = G.floors;
+  railing(B, Ff, 0.15, Ff.len - 0.15, 0, lo, K);
+  for (const y of upper) {
+    // (the slab: the polygon between the house's wall and the front line)
+    const ring = [...G.wall, b, a];
+    flatFace(B, ring, y, true, TRIM.timber);
+    flatFace(B, ring, y - 0.2, false, TRIM.soffit);
+    B.box('trim', Ff, 0, Ff.len, -0.1, 0.05, y - 0.22, y, TRIM.timber);
+    railing(B, Ff, 0.15, Ff.len - 0.15, 0, y, K);
+  }
+  // the ends: from the front back to the wall
+  for (const [p, q] of [[a, G.wall[0]], [b, G.wall[G.wall.length - 1]]]) {
+    const E = wallFrame(p, q);
+    for (const y of G.floors) railing(B, E, 0.1, E.len - 0.1, 0, y, K);
+  }
+  // the posts, every ~3.2 m along the front, up to the roof over them
+  const n = Math.max(1, Math.round(Ff.len / 3.2));
+  for (let k = 0; k <= n; k++) {
+    const s = 0.12 + ((Ff.len - 0.24) * k) / n, [x, z] = onWall(Ff, s, -0.12);
+    let top = -Infinity;
+    for (const R of house.roofs) { const y = roofY(R, x, z); if (y !== null) top = Math.max(top, y - 0.12); }
+    if (!Number.isFinite(top)) continue;
+    B.box('trim', Ff, s - 0.11, s + 0.11, -0.22, 0, lo, top, G.post);
+  }
+}
+
+/** A thin oriented box collider at world heights (js/buildings.js): its middle, half sizes, the long axis (cs, −sn) */
+function obb(cx, cz, hx, hz, cs, sn, y0, y1) {
+  const ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
+  return { minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, baseY: y0, minY: y0, maxY: y1, obb: { cx, cz, hx, hz, cs, sn } };
+}
+/** The colliders of a house OpenStreetMap does not have: a thin box along every wall of its outline */
+export function outlineColliders(house) {
+  const R = outwardRing(house.outline), out = [];
+  for (let i = 0; i < R.length; i++) {
+    const F = wallFrame(R[i], R[(i + 1) % R.length]);
+    if (F.len < 0.2) continue;
+    const [cx, cz] = onWall(F, F.len / 2, -0.15), top = Math.max(...house.parts.map((p) => p.top ?? 0));
+    out.push(obb(cx, cz, F.len / 2, 0.15, F.u[0], -F.u[1], house.base, top));
+  }
+  return out;
+}
+
+// --- The lettering: one canvas atlas ---------------------------------------------------------------------------------------
+function atlasTexture() {
+  const { canvas, g, cell } = atlasCanvas(ATLAS_SIZE, ATLAS);
+  const text = (t, colour, font, w, h, spacing = 0) => {
+    g.fillStyle = colour; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if ('letterSpacing' in g) g.letterSpacing = `${spacing}px`;
+    g.fillText(t, w / 2, h / 2 + 2);
+  };
+  // (the hotel's name on a white band across its gable, dark grey capitals)
+  cell('hotel', (w, h) => {
+    g.fillStyle = '#ecebe4'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#b9b7ae'; g.fillRect(0, h - 3, w, 3);
+    text('SPORT  HOTEL  BOLGENSCHANZE', '#3b3d40', `600 ${Math.round(h * 0.56)}px sans-serif`, w, h, 6);
+  });
+  // (the restaurant's frieze: white capitals on its red, thin white lines over and under them)
+  const frieze = (t) => (w, h) => {
+    g.fillStyle = '#8a1c16'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#efe9e0'; g.fillRect(0, 3, w, 2); g.fillRect(0, h - 5, w, 2);
+    text(t, '#f4efe6', `700 ${Math.round(h * 0.5)}px serif`, w, h, 4);
+  };
+  cell('restaurant', frieze('RESTAURANT  ·  BAR  ·  RESTAURANT  BOLGENSCHANZE  ·  RESTAURANT'));
+  cell('restaurantShort', frieze('RESTAURANT'));
+  // (the Süesswichel's name in grey on the canopy's concrete)
+  cell('suesswichel', (w, h) => {
+    g.fillStyle = '#9d9a93'; g.fillRect(0, 0, w, h);
+    text('Süesswichel', '#2f3134', `500 ${Math.round(h * 0.62)}px sans-serif`, w, h, 2);
+  });
+  return canvasTexture(canvas);
+}
+
+/** The camera spots for a look at the houses */
+export { VIEWS } from './skistrasse-data.js';
+
+/**
+ * Builds the houses into `scene`. Returns { group, colliders }: the houses' walls stand on their surveyed outlines
+ * (js/landmarks.js), so no collider of their own is needed (the balconies and the gallery hang over the ground or stand on
+ * the restaurant's roof, the doors' steps stand within 0.4 m of the walls); the garage OpenStreetMap does not have
+ * returns its outline's walls.
+ */
+export function buildSkistrasse(scene) {
+  const root = new THREE.Group();
+  root.name = 'Skistrasse';
+  root.userData.terrain = 'absolute'; // its heights are surveyed (main.js placeOnTerrain leaves it be)
+  const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls: 'walls', name: 'Skistrasse' }), M = materials();
+  const colliders = [];
+  HOUSES.forEach((house, hi) => {
+    house.parts.forEach((part, pi) => {
+      const R = outwardRing(part.ring);
+      for (let i = 0; i < R.length; i++) {
+        const F = wallFrame(R[i], R[(i + 1) % R.length]);
+        if (F.len >= 0.05) wall(B, hi, house, pi, F);
+      }
+      if (part.top !== undefined) flatRoof(B, R, part.top);
+    });
+    for (const R of house.roofs) roof(B, R);
+    const Cn = house.cornice;
+    if (Cn) house.parts.forEach((p, pi) => { if (p.top !== undefined && (!Cn.parts || Cn.parts.includes(pi))) slab(B, p, p.eaves ?? Cn.out, Cn.thick, Cn.colour, p.top); });
+    if (house.pent) pent(B, house, house.pent);
+    for (const Bl of house.balconies || []) balcony(B, house, Bl);
+    if (house.gallery) gallery(B, house, house.gallery);
+    for (const Dr of house.doors || []) door(B, house, Dr);
+    for (const Cp of house.canopies || []) canopy(B, house, Cp);
+    for (const St of house.stairs || []) stairs(B, house, St);
+    for (const Lt of house.letters || []) {
+      const F = wallOut(house, Lt.on[0], Lt.on[1]);
+      B.decal(F, Lt.s - Lt.w / 2, Lt.s + Lt.w / 2, 0.04, Lt.y0, Lt.y1, Lt.key);
+    }
+    if (!house.id) colliders.push(...outlineColliders(house));
+  });
+  M.decal = decalMaterial(atlasTexture());
+  root.add(...B.meshes(M));
+  scene.add(root);
+  return { group: root, colliders };
+}
