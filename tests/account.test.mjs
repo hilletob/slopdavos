@@ -64,7 +64,7 @@ test('the login replaces the page and gives the GPU back first, and the page aft
   assert.match(ui, /signIn\(id, \{ beforeLeave: leaving \}\)/);
   assert.match(main, /leaving: leavePage/);
   assert.match(main, /const leavePage = \(breath = MOVE_BREATH\) => \{\s*renderer\.setAnimationLoop\(null\);[^]*?device\?\.destroy[^]*?MOVING_KEY, String\(breath\)/);
-  assert.match(main, /if \(QUALITY\.oneFrameInFlight && queue\?\.onSubmittedWorkDone\) \{[^]*?if \(busy && t - busySince < STUCK_MS\) return;[^]*?queue\.onSubmittedWorkDone\(\)\.then/, 'one frame in flight on the mobile profile: a tick while the GPU is busy is skipped');
+  assert.match(main, /if \(QUALITY\.oneFrameInFlight && queue\?\.onSubmittedWorkDone\) \{[^]*?const gpuFrames = createGpuFrameLoop\(\{\s*queue,[^]*?renderer\.setAnimationLoop\(gpuFrames\.run\)/, 'the mobile renderer uses the guarded GPU queue');
   assert.match(main, /GPU silent after the app came back/, 'a GPU that stays silent after the app comes back reloads the page');
   assert.match(read('js/quality.js'), /oneFrameInFlight: true/);
   assert.match(main, /const reloadAfterGone = \(\) => \{ leavePage\(GONE_BREATH\);/, 'a reload after the GPU is gone leaves the same way, with a longer breath');
