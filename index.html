@@ -15,13 +15,13 @@
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>GTA Davos – Grand Theft Alps | Gratis-Browsergame</title>
-  <meta name="description" content="GTA Davos – Grand Theft Alps: das Open-World-Spiel in ganz Davos, im Massstab 1:1 und gratis im Browser. Nimm jedes Fahrzeug, das herumsteht: Auto, VW-Bus, Pistenfahrzeug, RhB, Rega-Helikopter oder Gleitschirm. Über 70 Missionen in Sommer und Winter, bei Tag und Nacht." />
+  <meta name="description" content="GTA Davos – Grand Theft Alps: Du steigst am Bahnhof Davos Platz aus dem Zug, ohne Auto, ohne Job. Ganz Davos als offene Welt im Massstab 1:1, gratis im Browser: Nimm jedes Fahrzeug, das herumsteht, arbeite dich durch über 70 Missionen, in Sommer und Winter, bei Tag und Nacht." />
   <link rel="canonical" href="https://davos.tschopp.cloud/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="GTA Davos" />
   <meta property="og:url" content="https://davos.tschopp.cloud/" />
   <meta property="og:title" content="GTA Davos – Grand Theft Alps" />
-  <meta property="og:description" content="Ganz Davos als offene Welt im Browser: jede Strasse, jedes Haus, jeder Hang auf dem echten Relief. Nimm jedes Fahrzeug, über 70 Missionen in Sommer und Winter. Gratis, nichts zu installieren." />
+  <meta property="og:description" content="Neu in der Stadt: Du steigst am Bahnhof Davos Platz aus dem Zug. Ganz Davos als offene Welt im Browser, jede Strasse, jedes Haus. Nimm jedes Fahrzeug, über 70 Missionen in Sommer und Winter. Gratis, nichts zu installieren." />
   <meta property="og:locale" content="de_CH" />
   <meta property="og:locale:alternate" content="en_GB" />
   <meta property="og:image" content="https://davos.tschopp.cloud/assets/welcome/og-image.jpg" />
@@ -35,7 +35,7 @@
   <meta property="og:video:height" content="720" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="GTA Davos – Grand Theft Alps" />
-  <meta name="twitter:description" content="Ganz Davos als offene Welt im Browser. Nimm jedes Fahrzeug, über 70 Missionen in Sommer und Winter. Gratis." />
+  <meta name="twitter:description" content="Neu in der Stadt: ganz Davos als offene Welt im Browser. Nimm jedes Fahrzeug, über 70 Missionen in Sommer und Winter. Gratis." />
   <meta name="twitter:image" content="https://davos.tschopp.cloud/assets/welcome/og-image.jpg" />
   <meta name="twitter:image:alt" content="Der rote Rega-Helikopter fliegt über das verschneite Davos" />
   <meta name="theme-color" content="#03060b" />
@@ -56,9 +56,9 @@
     "description": "Das Open-World-Spiel in ganz Davos, im Massstab 1:1 und gratis im Browser: das echte Relief von swisstopo, Häuser aus swissBUILDINGS3D, Strassen aus OpenStreetMap. Zu Fuss, im Auto, mit der RhB, im Pistenfahrzeug, im Rega-Helikopter oder am Gleitschirm, mit über 70 Missionen in Sommer und Winter.",
     "image": "https://davos.tschopp.cloud/assets/welcome/og-image.jpg",
     "screenshot": [
-      "https://davos.tschopp.cloud/assets/welcome/davos-valley-1200.webp",
-      "https://davos.tschopp.cloud/assets/welcome/schwarzhorn-sunrise-1600.webp",
-      "https://davos.tschopp.cloud/assets/welcome/paraglider-rinerhorn-1600.webp"
+      "https://davos.tschopp.cloud/assets/welcome/story-w-a-ankunft-1600.webp",
+      "https://davos.tschopp.cloud/assets/welcome/story-w-c-tal-1600.webp",
+      "https://davos.tschopp.cloud/assets/welcome/story-s-c-tal-1600.webp"
     ],
     "trailer": {
       "@type": "VideoObject",
@@ -192,7 +192,7 @@
     .btn:hover { background: var(--gold-hot); border-color: var(--gold-hot); }
     .btn.ghost { background: rgba(10, 10, 11, 0.45); color: #fff; border-color: rgba(255, 255, 255, 0.75); }
     .btn.ghost:hover { background: #fff; border-color: #fff; color: #0a0a0b; }
-    .btn.big { font-size: clamp(24px, 2.4vw, 30px); padding: 20px 42px 18px; }
+    .btn.big { font-size: clamp(22px, 2vw, 26px); padding: 17px 34px 15px; }
     .btn.small { font-size: 16px; padding: 9px 16px 8px; }
     .btn .tri { display: inline-block; width: 0; height: 0; margin-right: 10px; border-left: 0.62em solid currentColor; border-block: 0.4em solid transparent; }
     @media (prefers-reduced-motion: no-preference) {
@@ -239,8 +239,8 @@
     .hero::before {
       content: ''; position: absolute; z-index: -1; inset: 0;
       background:
-        linear-gradient(90deg, rgba(var(--shade), 0.74) 0%, rgba(var(--shade), 0.3) 48%, rgba(var(--shade), 0) 75%),
-        linear-gradient(180deg, rgba(var(--shade), 0.4) 0%, rgba(var(--shade), 0) 30%, rgba(var(--shade), 0.5) 72%, rgba(var(--shade), 0.94) 100%);
+        linear-gradient(90deg, rgba(var(--shade), 0.5) 0%, rgba(var(--shade), 0.14) 34%, rgba(var(--shade), 0) 56%),
+        linear-gradient(180deg, rgba(var(--shade), 0.34) 0%, rgba(var(--shade), 0) 16%, rgba(var(--shade), 0) 52%, rgba(var(--shade), 0.62) 82%, rgba(var(--shade), 0.9) 100%);
     }
     /* (the air in front of the film: light snow in winter, drawn by the script below; the low sun's haze in summer) */
     .hero-air { position: absolute; z-index: -1; inset: 0; pointer-events: none; overflow: hidden; }
@@ -267,7 +267,7 @@
     @media (max-width: 700px) { .hud { top: calc(var(--bar) + 12px); } .hud .now { font-size: 13px; } }
     .hero-inner { align-self: end; padding-block: 40px clamp(28px, 5vh, 56px); }
     .hero .kicker { margin-bottom: clamp(6px, 1.4vh, 16px); color: #fff; }
-    .lockup { --t: clamp(64px, 23.4vw, 250px); display: inline-block; font-size: var(--t); }
+    .lockup { --t: clamp(58px, 11.5vw, 136px); display: inline-block; font-size: var(--t); }
     .lockup .name { display: block; font: 400 1em/0.98 var(--display); text-transform: uppercase; letter-spacing: 0.005em; color: #fff; white-space: nowrap; text-shadow: 0 4px 40px rgba(0, 0, 0, 0.45); }
     .lockup .name b { font-weight: 400; color: var(--gold); }
     .lockup .sub {
@@ -276,8 +276,8 @@
       font: 400 max(14px, calc(var(--t) * 0.105))/1 var(--display); text-transform: uppercase; letter-spacing: clamp(0.3em, 2.2vw, 0.5em); color: #fff; white-space: nowrap;
     }
     .lockup .sub::after { content: ''; flex: 1; height: max(3px, 0.14em); background: var(--gold); margin-left: -0.4em; }
-    .hero .pitch { max-width: 31em; margin-top: clamp(18px, 3vh, 30px); font-size: clamp(18px, 1.7vw, 22px); line-height: 1.42; color: #f1f1ee; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
-    .cta { display: flex; flex-wrap: wrap; gap: 14px 22px; margin-top: clamp(22px, 3.4vh, 34px); padding-left: 6px; }
+    .hero .pitch { max-width: 29em; margin-top: clamp(14px, 2.2vh, 22px); font-size: clamp(17px, 1.4vw, 19px); line-height: 1.42; color: #f1f1ee; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
+    .cta { display: flex; flex-wrap: wrap; gap: 14px 22px; margin-top: clamp(18px, 2.6vh, 26px); padding-left: 6px; }
     /* (the lower black band, with what it costs: nothing) */
     .band { background: var(--pitch); border-top: 1px solid var(--line); }
     .band ul { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 28px; padding: 15px 0 14px; font: 400 13px/1.3 var(--display); text-transform: uppercase; letter-spacing: 0.3em; color: var(--mute); }
@@ -295,7 +295,6 @@
     }
 
     /* --- The trailer --------------------------------------------------------------------------------------------- */
-    .trailer { background: var(--pitch); padding-bottom: clamp(56px, 8vw, 112px); }
     .screen { position: relative; aspect-ratio: 16 / 9; background: #000; outline: 1px solid var(--line); }
     .screen video { width: 100%; height: 100%; object-fit: contain; background: #000; }
     .screen .play {
@@ -320,107 +319,114 @@
     .screen::after, .heat-panel::after { bottom: -8px; right: -8px; border-left: 0; border-top: 0; }
 
 
-    /* --- One day in Davos: the trailer's day, told by scrolling ---------------------------------------------------
-       A stage that stays (sticky) between two black bands while the section, some screens long, scrolls past: each
-       stretch of it is an hour of the day, with its picture from the game, the clock running on towards the next, and
-       the day's rail below. A winter and a summer day (ol[data-s]); the script at the end of the page turns them. */
-    .day { position: relative; padding: 0; background: var(--pitch); height: calc(100vh + var(--n, 9) * 56vh); }
-    .day-stage { position: sticky; top: 0; height: 100vh; padding-top: var(--bar); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
-    @supports (height: 100svh) { .day { height: calc(100svh + var(--n, 9) * 56svh); } .day-stage { height: 100svh; } }
-    .day-slate { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 50px; }
-    .day-slate h2 { font-size: clamp(19px, 2vw, 25px); line-height: 1; letter-spacing: 0.08em; white-space: nowrap; }
-    .day-slate p { display: flex; gap: 14px; font: 400 13px/1 var(--display); text-transform: uppercase; letter-spacing: 0.26em; color: var(--tone); white-space: nowrap; }
-    .day-slate p b { font-weight: 400; color: #fff; font-variant-numeric: tabular-nums; }
-    .day-view { position: relative; overflow: hidden; background: #000; border-block: 1px solid var(--line); }
-    .day-view ol, .day-view li { position: absolute; inset: 0; margin: 0; padding: 0; }
-    .day-view li { opacity: 0; visibility: hidden; transition: opacity 700ms ease, visibility 0s 700ms; }
-    .day-view li.is-on { opacity: 1; visibility: visible; transition: opacity 700ms ease; z-index: 1; }
-    .day-view img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
-    .day-view img:not([src]) { visibility: hidden; }
-    .day-view li::after {
-      content: ''; position: absolute; inset: 0;
+    /* --- How far down the story: a yellow line under the top bar, drawn by the scroll itself (where the browser can) --- */
+    @supports (animation-timeline: scroll()) {
+      @media (prefers-reduced-motion: no-preference) {
+        .top::after {
+          content: ''; position: absolute; inset: auto 0 -1px 0; height: 3px; background: var(--gold);
+          transform-origin: left; transform: scaleX(0); animation: read linear both; animation-timeline: scroll(root);
+        }
+        @keyframes read { to { transform: scaleX(1); } }
+      }
+    }
+
+    /* --- The story: new in town, in six chapters ------------------------------------------------------------------
+       Each chapter has its number, its title and its pictures from the game. On a wide screen the text stays in place
+       (sticky) while its pictures pass; every other chapter is turned round. Pictures and some lines come in a winter
+       and a summer version ([data-s], the season switch in the top bar). */
+    .story { padding-bottom: 0; }
+    .story > .head { margin-bottom: clamp(40px, 6vw, 88px); }
+    .chap { position: relative; padding: clamp(52px, 7vw, 108px) 0; border-top: 1px solid var(--line); }
+    .chap:nth-of-type(even) { background: radial-gradient(70% 50% at 100% 0%, var(--glow), transparent 70%), var(--coal); }
+    .chap:nth-of-type(odd) { background: radial-gradient(70% 50% at 0% 0%, var(--glow), transparent 70%); }
+    .chap.dark { background: var(--pitch); }
+    .chap-head { display: flex; align-items: flex-end; gap: clamp(16px, 2.6vw, 36px); margin-bottom: clamp(26px, 3.6vw, 48px); }
+    .chap-head .no {
+      flex: none; font: 400 clamp(92px, 14vw, 208px)/0.78 var(--display); letter-spacing: 0.01em;
+      color: transparent; -webkit-text-stroke: 2px var(--tone);
+    }
+    .chap-head .kicker { margin-bottom: 10px; }
+    .chap-head h3 { font-size: clamp(36px, 5.4vw, 80px); line-height: 1; }
+    .chap-head h3 em { font-style: normal; color: var(--gold); }
+    @media (max-width: 560px) { .chap-head { flex-direction: column; align-items: flex-start; gap: 14px; } }
+    .chap-main { display: grid; gap: 28px clamp(28px, 4vw, 60px); }
+    .chap-text p { color: var(--mute); font-size: clamp(18px, 1.5vw, 20px); max-width: 32em; text-wrap: pretty; }
+    .chap-text p + p { margin-top: 0.9em; }
+    .chap-text .line { color: #fff; font: 400 clamp(22px, 2.2vw, 28px)/1.15 var(--display); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 1.1em; }
+    .chap-text .line b { font-weight: 400; color: var(--gold); }
+    @media (min-width: 960px) {
+      .chap-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); align-items: start; }
+      .chap.flip .chap-main { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+      .chap.flip .chap-text { order: 2; }
+      .chap-text { position: sticky; top: calc(var(--bar) + 36px); }
+      /* (the arrival: one wide picture, the text under it in two columns) */
+      .chap.wide .chap-main { grid-template-columns: 1fr; }
+      .chap.wide .chap-text { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(28px, 4vw, 60px); order: 2; }
+      .chap.wide .chap-text p + p { margin-top: 0; }
+      .chap.wide .shot img { aspect-ratio: 21 / 9; }
+    }
+    /* (what to press, what there is to do: small leaning labels) */
+    .keys { display: flex; flex-wrap: wrap; gap: 10px 12px; margin-top: 22px; padding-left: 4px; }
+    .keys li {
+      padding: 6px 12px 5px; border: 1px solid var(--tone); color: var(--tone); transform: skewX(-9deg);
+      font: 400 14px/1 var(--display); text-transform: uppercase; letter-spacing: 0.18em; white-space: nowrap;
+    }
+    .keys li > span { display: inline-block; transform: skewX(9deg); }
+    .keys li.key { background: var(--gold); border-color: var(--gold); color: #0a0a0b; }
+
+    .shots { display: grid; gap: 12px; grid-template-columns: 1fr; }
+    @media (min-width: 640px) { .shots { grid-template-columns: 1fr 1fr; } .shots.two .shot, .shots .shot:first-child, .shots .shot:nth-child(4) { grid-column: 1 / -1; } .shots.one .shot { grid-column: 1 / -1; } }
+    .shot { position: relative; overflow: hidden; background: var(--slab); }
+    .shot img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--slab); }
+    .shot figcaption {
+      position: absolute; inset: auto 0 0 0; padding: 56px 16px 13px;
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.88));
+      font-size: 16px; line-height: 1.3; color: #fff;
+    }
+    .shot figcaption b { display: block; margin-bottom: 3px; font: 400 clamp(20px, 2vw, 26px)/1.05 var(--display); text-transform: uppercase; letter-spacing: 0.04em; color: var(--gold); }
+    @media (prefers-reduced-motion: no-preference) { .shot img { transition: scale 600ms cubic-bezier(.2, .7, .2, 1); } .shot:hover img { scale: 1.035; } }
+
+    /* --- Between the chapters: the set is real -------------------------------------------------------------------- */
+    .welt { position: relative; isolation: isolate; overflow: hidden; padding: 0; background: #000; border-top: 1px solid var(--line); }
+    .welt .bg { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+    .welt::before {
+      content: ''; position: absolute; z-index: -1; inset: 0;
       background:
-        linear-gradient(90deg, rgba(var(--shade), 0.82) 0%, rgba(var(--shade), 0.42) 38%, rgba(var(--shade), 0) 68%),
-        linear-gradient(0deg, rgba(var(--shade), 0.86) 0%, rgba(var(--shade), 0) 46%);
+        linear-gradient(90deg, rgba(var(--shade), 0.86) 0%, rgba(var(--shade), 0.5) 42%, rgba(var(--shade), 0) 74%),
+        linear-gradient(0deg, rgba(var(--shade), 0.92) 0%, rgba(var(--shade), 0) 44%);
     }
-    .day-text { position: absolute; z-index: 1; inset: auto 0 0 0; margin-inline: auto; }
-    .day-time { display: block; font: 400 min(30vw, 27vh, 250px)/0.9 var(--display); color: #fff; letter-spacing: 0; white-space: nowrap; text-shadow: 0 4px 40px rgba(var(--shade), 0.6); }
-    .day-time i { display: inline-block; width: 0.5em; text-align: center; font-style: normal; }
-    .day-time i.c { width: 0.26em; color: var(--gold); }
-    .day-cap { height: clamp(132px, 21vh, 176px); padding-top: clamp(8px, 1.4vh, 16px); }
-    .day-cap h3 { font-size: clamp(27px, 3.4vw, 46px); line-height: 1.05; }
-    .day-cap p { margin-top: 8px; max-width: 30em; color: var(--mute); font-size: clamp(16px, 1.4vw, 19px); line-height: 1.4; text-wrap: pretty; }
-    .day-cap .tag {
-      display: inline-block; margin: 0 0 9px 3px; padding: 5px 11px 4px; background: var(--gold); color: #0a0a0b; transform: skewX(-9deg);
-      font: 400 13px/1 var(--display); text-transform: uppercase; letter-spacing: 0.22em;
+    .welt-in { min-height: min(92svh, 860px); display: grid; align-content: end; padding-block: clamp(120px, 20vh, 240px) clamp(32px, 5vw, 56px); }
+    .welt h2 { text-shadow: 0 4px 40px rgba(var(--shade), 0.6); }
+    .welt .lede { margin-top: 20px; color: #f1f1ee; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
+    .sources { display: grid; gap: 0 clamp(20px, 3vw, 44px); margin-top: clamp(28px, 4vw, 48px); border-top: 3px solid var(--gold); }
+    @media (min-width: 760px) { .sources { grid-template-columns: repeat(3, 1fr); } }
+    .sources div { padding: 14px 0 12px; border-bottom: 1px solid var(--line); }
+    @media (min-width: 760px) { .sources div { border-bottom: 0; } }
+    .sources dt { font: 400 clamp(22px, 2.2vw, 28px)/1.1 var(--display); text-transform: uppercase; letter-spacing: 0.04em; color: var(--gold); }
+    .sources dd { margin-top: 4px; color: var(--mute); font-size: 16px; line-height: 1.4; }
+
+    /* --- The last chapter: Davos is yours -------------------------------------------------------------------------- */
+    .yours { background: radial-gradient(80% 60% at 88% 0%, var(--glow), transparent 70%), var(--coal); border-top: 1px solid var(--line); }
+    .yours .facts { margin-top: 0; }
+    @media (min-width: 900px) { .yours .facts { grid-template-columns: repeat(4, 1fr); } }
+    .yours .facts .fig { font-size: clamp(60px, 6.4vw, 96px); white-space: nowrap; }
+
+    /* --- The trailer: over the page, on a click (the hero's silent film is cut from the same footage) --------------- */
+    .cinema { width: min(1280px, 100vw - 32px, (100vh - 132px) * 16 / 9); max-width: none; max-height: none; padding: 0; border: 0; background: transparent; overflow: visible; color: #fff; }
+    .cinema::backdrop { background: rgba(0, 0, 0, 0.9); }
+    .cinema .close {
+      position: absolute; right: 0; bottom: calc(100% + 14px); padding: 6px 0; border: 0; background: none; color: #fff; cursor: pointer;
+      font: 400 15px/1 var(--display); text-transform: uppercase; letter-spacing: 0.26em;
     }
-    .day-cap .tag span { display: inline-block; transform: skewX(9deg); }
-    .day-rail { height: 62px; display: flex; align-items: center; }
-    .day-rail div { position: relative; flex: 1; height: 2px; margin-inline: 22px; background: var(--line); }
-    .day-rail .fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--p, 0) * 100%); background: var(--gold); }
-    .day-rail .fill::after { content: ''; position: absolute; right: -6px; top: -5px; width: 12px; height: 12px; background: var(--gold); transform: rotate(45deg); box-shadow: 0 0 0 5px rgba(245, 197, 66, 0.2); }
-    .day-rail span { position: absolute; top: -4px; width: 2px; height: 10px; margin-left: -1px; background: var(--soft); }
-    .day-rail span.is-past { background: var(--gold); }
-    .day-rail b { position: absolute; top: 15px; left: 50%; translate: -50% 0; font: 400 12px/1 var(--display); letter-spacing: 0.14em; color: var(--soft); }
-    .day-rail span.is-on b { color: #fff; }
-    @media (max-width: 760px) {
-      .day-slate { height: 44px; }
-      .day-slate p span { display: none; }
-      .day-view img { height: 76%; object-position: var(--x, 50%) 50%; }
-      .day-view li::after { background: linear-gradient(180deg, rgba(var(--shade), 0) 40%, var(--pitch) 76%); }
-      .day-time { font-size: min(30vw, 19vh); }
-      .day-cap { height: clamp(124px, 18vh, 150px); }
-      .day-rail { height: 40px; }
-      .day-rail b { display: none; }
-    }
-    @media (max-height: 520px) { .day-cap p { display: none; } .day-cap { height: 76px; } .day-rail { height: 34px; } .day-rail b { display: none; } .day-slate { height: 36px; } }
-    @media (prefers-reduced-motion: no-preference) {
-      .day-view img { transform: scale(calc(1.02 + var(--f, 0) * 0.06)); will-change: transform; }
-      .day-view li .day-cap { translate: 0 14px; opacity: 0; transition: translate 700ms cubic-bezier(.2, .7, .2, 1) 120ms, opacity 500ms ease 120ms; }
-      .day-view li.is-on .day-cap { translate: none; opacity: 1; }
-    }
-    @media (prefers-reduced-motion: reduce) { .day-view li, .day-view li.is-on { transition: none; } }
+    .cinema .close i { font-style: normal; color: var(--gold); margin-left: 6px; }
+    .cinema .close:hover { color: var(--gold); }
+    @media (max-width: 700px) { .lockup { --t: 19vw; } }
 
     /* (what comes into view rises into place: only with the script running and motion allowed, html.rises) */
     @media (prefers-reduced-motion: no-preference) {
       html.rises .rv { opacity: 0; translate: 0 28px; transition: opacity 800ms ease, translate 900ms cubic-bezier(.2, .7, .2, 1); transition-delay: var(--d, 0ms); }
       html.rises .rv.in { opacity: 1; translate: none; }
     }
-
-    /* --- The place: what is in it, and how high ------------------------------------------------------------------ */
-    #welt { background: radial-gradient(60% 80% at 100% 30%, var(--glow), transparent 70%); }
-    .place { display: grid; gap: 44px clamp(40px, 6vw, 96px); align-items: center; }
-    @media (min-width: 940px) { .place { grid-template-columns: 1.05fr 1fr; } }
-    .place-shot { margin: 0; border-top: 3px solid var(--gold); }
-    .place-shot img { display: block; width: 100%; height: auto; background: var(--slab); }
-
-    /* --- The chapters: a picture, a number, a line --------------------------------------------------------------- */
-    .chapters { display: grid; gap: clamp(48px, 7vw, 96px); padding-top: 0; }
-    .chapter { display: grid; gap: 22px clamp(28px, 4vw, 64px); align-items: center; }
-    @media (min-width: 900px) {
-      .chapter { grid-template-columns: 1.45fr 1fr; }
-      .chapter.flip { grid-template-columns: 1fr 1.45fr; }
-      .chapter.flip figure { order: 2; }
-    }
-    .chapter figure { position: relative; }
-    .chapter img, .rides img { width: 100%; background: var(--slab); }
-    .chapter .no { display: block; margin-bottom: 6px; font: 400 clamp(64px, 8vw, 116px)/0.9 var(--display); color: transparent; -webkit-text-stroke: 2px var(--tone); letter-spacing: 0.02em; }
-    .chapter .kicker { margin-bottom: 12px; }
-    .chapter p:not(.kicker) { margin-top: 14px; color: var(--mute); max-width: 30em; }
-
-    .rides { background: radial-gradient(80% 60% at 88% 0%, var(--glow), transparent 70%), var(--coal); border-block: 1px solid var(--line); }
-    .grid5 { display: grid; gap: 12px; grid-template-columns: 1fr; }
-    @media (min-width: 640px) { .grid5 { grid-template-columns: 1fr 1fr; } }
-    @media (min-width: 1000px) { .grid5 { grid-template-columns: repeat(6, 1fr); } .grid5 figure:nth-child(-n+2) { grid-column: span 3; } .grid5 figure:nth-child(n+3) { grid-column: span 2; } }
-    .grid5 figure { position: relative; overflow: hidden; background: var(--slab); }
-    .grid5 img { aspect-ratio: 16 / 10; object-fit: cover; }
-    .grid5 figcaption {
-      position: absolute; inset: auto 0 0 0; padding: 56px 16px 13px;
-      background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.9));
-      font-size: 16px; line-height: 1.3; color: #fff;
-    }
-    .grid5 figcaption b { display: block; margin-bottom: 3px; font: 400 clamp(21px, 2vw, 26px)/1.05 var(--display); text-transform: uppercase; letter-spacing: 0.04em; color: var(--gold); }
-    @media (prefers-reduced-motion: no-preference) { .grid5 img { transition: scale 500ms cubic-bezier(.2, .7, .2, 1); } .grid5 figure:hover img { scale: 1.04; } }
 
     .facts { display: grid; gap: 36px clamp(28px, 4vw, 56px); margin-top: clamp(48px, 6vw, 80px); }
     @media (min-width: 900px) { .facts { grid-template-columns: repeat(3, 1fr); } }
@@ -499,9 +505,8 @@
     .heat-under { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; margin-top: 18px; font-size: 14px; color: var(--soft); }
 
     /* --- The end ------------------------------------------------------------------------------------------------- */
-    .last { position: relative; isolation: isolate; text-align: center; background: #000 url(./assets/welcome/davos-valley-1200.webp) center 45% / cover no-repeat; }
-    @media (min-width: 1000px) { .last { background-image: url(./assets/welcome/davos-valley-2000.webp); } }
-    html[data-season='summer'] .last { background-image: url(./assets/welcome/day-s-1930.jpg); } /* (the Schatzalp's evening, the day's picture) */
+    .last { position: relative; isolation: isolate; overflow: hidden; text-align: center; background: #000; }
+    .last .bg { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: center 40%; }
     .last::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(180deg, var(--ink) 0%, rgba(var(--shade), 0.6) 40%, rgba(var(--shade), 0.8) 100%); }
     .last h2 { font-size: clamp(56px, 11vw, 168px); }
     .last .lede { margin: 22px auto 34px; }
@@ -528,10 +533,10 @@
     <div class="wrap">
       <a class="brand" href="./"><img src="./assets/icons/icon-192.png" alt="" width="30" height="30" /><span><b>GTA</b> Davos</span></a>
       <nav data-label-de="Abschnitte" data-label-en="Sections" aria-label="Abschnitte">
-        <a href="#trailer">Trailer</a>
-        <a href="#tag"><span data-l="de">Ein Tag</span><span data-l="en">One day</span></a>
+        <a href="./assets/welcome/trailer-winter-de.mp4" data-play-trailer>Trailer</a>
+        <a href="#story"><span data-l="de">Geschichte</span><span data-l="en">Story</span></a>
         <a href="#welt"><span data-l="de">Welt</span><span data-l="en">World</span></a>
-        <a href="#fahrzeuge"><span data-l="de">Fahrzeuge</span><span data-l="en">Rides</span></a>
+        <a href="#missionen"><span data-l="de">Missionen</span><span data-l="en">Missions</span></a>
         <a href="#statistik" data-needs="stats" hidden><span data-l="de">Statistik</span><span data-l="en">Stats</span></a>
         <a href="#heatmap">Heatmap</a>
       </nav>
@@ -552,16 +557,16 @@
       <video class="hero-video" muted loop playsinline preload="none" poster="./assets/welcome/hero-summer-poster.jpg" aria-hidden="true" tabindex="-1"></video>
       <div class="hero-air" aria-hidden="true"><canvas></canvas><i class="frost"></i><i class="haze"></i></div>
       <p class="hud" aria-hidden="true">
-        <span class="now"><i></i>Davos <b data-davos-time>–:–</b></span>
-        <span class="geo">46.80° N · 9.83° E · 1560 m</span>
+        <span class="now"><i></i><span data-l="de">Davos Platz · an</span><span data-l="en">Davos Platz · arr.</span> <b data-davos-time>–:–</b></span>
+        <span class="geo"><span data-l="de">Nächster Halt</span><span data-l="en">Next stop</span></span>
       </p>
       <div class="hero-inner wrap">
-        <p class="kicker"><span data-l="de">1560 Meter über dem Meer</span><span data-l="en">1560 metres above the rest</span></p>
+        <p class="kicker"><span data-l="de">Neu in der Stadt</span><span data-l="en">New in town</span></p>
         <h1 class="lockup"><span class="name"><b>GTA</b> Davos</span><span class="sub">Grand Theft Alps</span></h1>
-        <p class="pitch"><span data-l="de">Ganz Davos als offene Welt, eins zu eins im Browser: jede Strasse, jedes Haus, jeder Hang auf dem echten Relief. Nimm, was herumsteht, und fahr los.</span><span data-l="en">All of Davos as an open world, one to one in your browser: every street, every house, every slope on the real terrain. Take whatever is standing around and go.</span></p>
+        <p class="pitch"><span data-l="de">Du steigst am Bahnhof Davos Platz aus dem Zug. Kein Auto, kein Job, kein Plan. Aber das ganze Tal steht offen, eins zu eins im Browser, und da vorne parkt ein VW-Bus.</span><span data-l="en">You step off the train at Davos Platz. No car, no job, no plan. But the whole valley lies open, one to one in your browser, and there is a VW van parked just over there.</span></p>
         <div class="cta">
           <a class="btn big" href="./play.html"><span><span data-l="de">Jetzt spielen</span><span data-l="en">Play now</span></span></a>
-          <a class="btn big ghost" href="#trailer" data-play-trailer><span><i class="tri" aria-hidden="true"></i><span data-l="de">Trailer ansehen</span><span data-l="en">Watch trailer</span></span></a>
+          <a class="btn big ghost" href="./assets/welcome/trailer-winter-de.mp4" data-play-trailer><span><i class="tri" aria-hidden="true"></i><span data-l="de">Trailer ansehen</span><span data-l="en">Watch trailer</span></span></a>
         </div>
       </div>
       <div class="band">
@@ -576,396 +581,322 @@
 
     <div class="ticker" aria-hidden="true">
       <div>
-        <ul><li><span data-l="de">Nimm, was fährt</span><span data-l="en">Take any ride</span></li><li><span data-l="de">Die Nacht gehört dir</span><span data-l="en">Own the night</span></li><li data-s="winter"><span data-l="de">Die Piste gehört dir</span><span data-l="en">Rule the slopes</span></li><li data-s="summer"><span data-l="de">Der See. Das Tal. Alles deins.</span><span data-l="en">The lake. The town. All yours.</span></li><li><span data-l="de">Ab in die Luft</span><span data-l="en">Take to the skies</span></li><li><span data-l="de">Davos schläft nie</span><span data-l="en">The town never sleeps</span></li><li><span data-l="de">Winter &amp; Sommer</span><span data-l="en">Winter &amp; summer</span></li><li><span data-l="de">1560 Meter über dem Meer</span><span data-l="en">1560 metres above the rest</span></li></ul>
-        <ul><li><span data-l="de">Nimm, was fährt</span><span data-l="en">Take any ride</span></li><li><span data-l="de">Die Nacht gehört dir</span><span data-l="en">Own the night</span></li><li data-s="winter"><span data-l="de">Die Piste gehört dir</span><span data-l="en">Rule the slopes</span></li><li data-s="summer"><span data-l="de">Der See. Das Tal. Alles deins.</span><span data-l="en">The lake. The town. All yours.</span></li><li><span data-l="de">Ab in die Luft</span><span data-l="en">Take to the skies</span></li><li><span data-l="de">Davos schläft nie</span><span data-l="en">The town never sleeps</span></li><li><span data-l="de">Winter &amp; Sommer</span><span data-l="en">Winter &amp; summer</span></li><li><span data-l="de">1560 Meter über dem Meer</span><span data-l="en">1560 metres above the rest</span></li></ul>
-        <ul><li><span data-l="de">Nimm, was fährt</span><span data-l="en">Take any ride</span></li><li><span data-l="de">Die Nacht gehört dir</span><span data-l="en">Own the night</span></li><li data-s="winter"><span data-l="de">Die Piste gehört dir</span><span data-l="en">Rule the slopes</span></li><li data-s="summer"><span data-l="de">Der See. Das Tal. Alles deins.</span><span data-l="en">The lake. The town. All yours.</span></li><li><span data-l="de">Ab in die Luft</span><span data-l="en">Take to the skies</span></li><li><span data-l="de">Davos schläft nie</span><span data-l="en">The town never sleeps</span></li><li><span data-l="de">Winter &amp; Sommer</span><span data-l="en">Winter &amp; summer</span></li><li><span data-l="de">1560 Meter über dem Meer</span><span data-l="en">1560 metres above the rest</span></li></ul>
-        <ul><li><span data-l="de">Nimm, was fährt</span><span data-l="en">Take any ride</span></li><li><span data-l="de">Die Nacht gehört dir</span><span data-l="en">Own the night</span></li><li data-s="winter"><span data-l="de">Die Piste gehört dir</span><span data-l="en">Rule the slopes</span></li><li data-s="summer"><span data-l="de">Der See. Das Tal. Alles deins.</span><span data-l="en">The lake. The town. All yours.</span></li><li><span data-l="de">Ab in die Luft</span><span data-l="en">Take to the skies</span></li><li><span data-l="de">Davos schläft nie</span><span data-l="en">The town never sleeps</span></li><li><span data-l="de">Winter &amp; Sommer</span><span data-l="en">Winter &amp; summer</span></li><li><span data-l="de">1560 Meter über dem Meer</span><span data-l="en">1560 metres above the rest</span></li></ul>
+        <ul><li><span data-l="de">Neu in der Stadt</span><span data-l="en">New in town</span></li><li><span data-l="de">Nimm, was fährt</span><span data-l="en">Take any ride</span></li><li><span data-l="de">Ehrliche Arbeit</span><span data-l="en">Honest work</span></li><li><span data-l="de">Der Berg ruft</span><span data-l="en">The mountain calls</span></li><li><span data-l="de">Wenn der Pager geht</span><span data-l="en">When the pager goes</span></li><li><span data-l="de">Die Nacht gehört dir</span><span data-l="en">Own the night</span></li><li><span data-l="de">Davos gehört dir</span><span data-l="en">Davos is yours</span></li></ul>
+        <ul><li><span data-l="de">Neu in der Stadt</span><span data-l="en">New in town</span></li><li><span data-l="de">Nimm, was fährt</span><span data-l="en">Take any ride</span></li><li><span data-l="de">Ehrliche Arbeit</span><span data-l="en">Honest work</span></li><li><span data-l="de">Der Berg ruft</span><span data-l="en">The mountain calls</span></li><li><span data-l="de">Wenn der Pager geht</span><span data-l="en">When the pager goes</span></li><li><span data-l="de">Die Nacht gehört dir</span><span data-l="en">Own the night</span></li><li><span data-l="de">Davos gehört dir</span><span data-l="en">Davos is yours</span></li></ul>
+        <ul><li><span data-l="de">Neu in der Stadt</span><span data-l="en">New in town</span></li><li><span data-l="de">Nimm, was fährt</span><span data-l="en">Take any ride</span></li><li><span data-l="de">Ehrliche Arbeit</span><span data-l="en">Honest work</span></li><li><span data-l="de">Der Berg ruft</span><span data-l="en">The mountain calls</span></li><li><span data-l="de">Wenn der Pager geht</span><span data-l="en">When the pager goes</span></li><li><span data-l="de">Die Nacht gehört dir</span><span data-l="en">Own the night</span></li><li><span data-l="de">Davos gehört dir</span><span data-l="en">Davos is yours</span></li></ul>
+        <ul><li><span data-l="de">Neu in der Stadt</span><span data-l="en">New in town</span></li><li><span data-l="de">Nimm, was fährt</span><span data-l="en">Take any ride</span></li><li><span data-l="de">Ehrliche Arbeit</span><span data-l="en">Honest work</span></li><li><span data-l="de">Der Berg ruft</span><span data-l="en">The mountain calls</span></li><li><span data-l="de">Wenn der Pager geht</span><span data-l="en">When the pager goes</span></li><li><span data-l="de">Die Nacht gehört dir</span><span data-l="en">Own the night</span></li><li><span data-l="de">Davos gehört dir</span><span data-l="en">Davos is yours</span></li></ul>
       </div>
     </div>
 
-    <section class="trailer" id="trailer">
+    <section class="story" id="story" aria-labelledby="story-title">
+      <div class="wrap head">
+        <p class="kicker"><span data-l="de">Die Geschichte</span><span data-l="en">The story</span></p>
+        <h2 id="story-title"><span data-l="de">Neu in <em>der Stadt</em></span><span data-l="en">New in <em>town</em></span></h2>
+        <p class="lede"><span data-l="de">Niemand kennt dich, nichts gehört dir. Was aus dir wird in Davos, bestimmst du selbst. So könnte es laufen, in sechs Kapiteln.</span><span data-l="en">Nobody knows you, nothing is yours. What becomes of you in Davos is up to you. Here is how it might go, in six chapters.</span></p>
+      </div>
+
+      <article class="chap wide" id="kapitel-1">
+        <div class="wrap">
+          <header class="chap-head">
+            <span class="no" aria-hidden="true">01</span>
+            <div>
+              <p class="kicker"><span data-l="de">Kapitel 1 · Ankunft</span><span data-l="en">Chapter 1 · Arrival</span></p>
+              <h3><span data-l="de">Endstation <em>Davos Platz</em></span><span data-l="en">Last stop: <em>Davos Platz</em></span></h3>
+            </div>
+          </header>
+          <div class="chap-main">
+            <div class="chap-text">
+              <p><span data-l="de">Die RhB hält, die Türen gehen auf. Vor dir der Bahnhofplatz, die Post, die Talstrasse, darüber das Jakobshorn.</span><span data-l="en">The RhB stops, the doors open. Ahead of you the station square, the post office, the Talstrasse, and the Jakobshorn above it all.</span></p>
+              <p><span data-l="de">Hier beginnt jedes Spiel. Du hast kein Auto und keinen Auftrag, aber alle Zeit der Welt, und niemand sagt dir, wohin.</span><span data-l="en">Every game starts here. You have no car and no orders, but all the time in the world, and nobody tells you where to go.</span></p>
+            </div>
+            <div class="shots one">
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-a-ankunft-800.webp" srcset="./assets/welcome/story-w-a-ankunft-800.webp 800w, ./assets/welcome/story-w-a-ankunft-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Die Spielfigur steht von hinten auf dem verschneiten Perron des Bahnhofs Davos Platz neben einem roten Zug der RhB, dahinter der Turm von St. Johann" data-alt-en="The player from behind on the snowy platform of Davos Platz station beside a red RhB train, the spire of St. Johann beyond" alt="Die Spielfigur steht von hinten auf dem verschneiten Perron des Bahnhofs Davos Platz neben einem roten Zug der RhB, dahinter der Turm von St. Johann" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Bahnhof Davos Platz</span><span data-l="en">Davos Platz station</span></b><span data-l="de">Der Zug ist da, du auch. Hinten der Turm von St. Johann</span><span data-l="en">The train is in, and so are you. The spire of St. Johann beyond</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-a-ankunft-800.webp" srcset="./assets/welcome/story-s-a-ankunft-800.webp 800w, ./assets/welcome/story-s-a-ankunft-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Die Spielfigur steht auf dem Perron des Bahnhofs Davos Platz vor einem roten Zug der RhB, dahinter der Turm von St. Johann" data-alt-en="The player stands on the platform of Davos Platz station in front of a red RhB train, the spire of St. Johann beyond" alt="Die Spielfigur steht auf dem Perron des Bahnhofs Davos Platz vor einem roten Zug der RhB, dahinter der Turm von St. Johann" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Bahnhof Davos Platz</span><span data-l="en">Davos Platz station</span></b><span data-l="de">Der Zug ist da, du auch. Hinten der Turm von St. Johann</span><span data-l="en">The train is in, and so are you. The spire of St. Johann beyond</span></figcaption>
+          </figure>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="chap" id="kapitel-2">
+        <div class="wrap">
+          <header class="chap-head">
+            <span class="no" aria-hidden="true">02</span>
+            <div>
+              <p class="kicker"><span data-l="de">Kapitel 2 · Der erste Wagen</span><span data-l="en">Chapter 2 · The first ride</span></p>
+              <h3><span data-l="de">Da steht <em>einer</em></span><span data-l="en">There's one <em>right there</em></span></h3>
+            </div>
+          </header>
+          <div class="chap-main">
+            <div class="chap-text">
+              <p><span data-l="de">Zu Fuss ist Davos lang. Aber an der Promenade steht ein VW-Bus, und gerade schaut niemand hin.</span><span data-l="en">Davos is a long town on foot. But there is a VW van standing on the Promenade, and just now nobody is looking.</span></p>
+              <p><span data-l="de">Mit F steigst du ein, und er gehört dir. Das gilt für alles, was herumsteht: Auto, Bus, Velo, Pistenfahrzeug, Helikopter.</span><span data-l="en">Press F to get in, and it is yours. The same goes for anything standing around: car, bus, bike, snowcat, helicopter.</span></p>
+              <ul class="keys" aria-hidden="true">
+                <li class="key"><span>F</span></li>
+                <li><span><span data-l="de">Einsteigen</span><span data-l="en">Get in</span></span></li>
+                <li class="key"><span>W A S D</span></li>
+                <li><span><span data-l="de">Losfahren</span><span data-l="en">Drive off</span></span></li>
+              </ul>
+            </div>
+            <div class="shots two">
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-b-wagen-1-800.webp" srcset="./assets/welcome/story-w-b-wagen-1-800.webp 800w, ./assets/welcome/story-w-b-wagen-1-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Die Spielfigur steht an der Fahrertür eines blauen VW-Busses auf der Promenade, dahinter das Hotel Belvédère im Schnee" data-alt-en="The player stands at the driver’s door of a blue VW van on the Promenade, the Hotel Belvédère in the snow beyond" alt="Die Spielfigur steht an der Fahrertür eines blauen VW-Busses auf der Promenade, dahinter das Hotel Belvédère im Schnee" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Promenade</span><span data-l="en">Promenade</span></b><span data-l="de">Ein VW-Bus vor dem Belvédère, unverschlossen</span><span data-l="en">A VW van outside the Belvédère, unlocked</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-b-wagen-2-800.webp" srcset="./assets/welcome/story-w-b-wagen-2-800.webp 800w, ./assets/welcome/story-w-b-wagen-2-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Ein blauer VW-Bus von vorn auf der Promenade, dahinter Hotels und ein verschneiter Berg" data-alt-en="A blue VW van from the front on the Promenade, hotels and a snowy mountain beyond" alt="Ein blauer VW-Bus von vorn auf der Promenade, dahinter Hotels und ein verschneiter Berg" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Losfahren</span><span data-l="en">Drive off</span></b><span data-l="de">Jetzt gehört er dir</span><span data-l="en">Now it is yours</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-b-wagen-1-800.webp" srcset="./assets/welcome/story-s-b-wagen-1-800.webp 800w, ./assets/welcome/story-s-b-wagen-1-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Die Spielfigur steht an der Fahrertür eines blauen VW-Busses auf der Promenade" data-alt-en="The player stands at the driver’s door of a blue VW van on the Promenade" alt="Die Spielfigur steht an der Fahrertür eines blauen VW-Busses auf der Promenade" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Promenade</span><span data-l="en">Promenade</span></b><span data-l="de">Ein VW-Bus, unverschlossen. Ein Schritt noch</span><span data-l="en">A VW van, unlocked. One more step</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-b-wagen-2-800.webp" srcset="./assets/welcome/story-s-b-wagen-2-800.webp 800w, ./assets/welcome/story-s-b-wagen-2-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Ein blauer VW-Bus fährt auf der Promenade über einen gelben Fussgängerstreifen, Passanten auf dem Trottoir" data-alt-en="A blue VW van crossing a yellow zebra crossing on the Promenade, passers-by on the pavement" alt="Ein blauer VW-Bus fährt auf der Promenade über einen gelben Fussgängerstreifen, Passanten auf dem Trottoir" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Losfahren</span><span data-l="en">Drive off</span></b><span data-l="de">Über den Fussgängerstreifen, mitten durch den Ort</span><span data-l="en">Over the zebra crossing, right through town</span></figcaption>
+          </figure>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="welt" id="welt">
+        <img class="bg" data-s="winter" src="./assets/welcome/story-w-c-tal-800.webp" srcset="./assets/welcome/story-w-c-tal-800.webp 800w, ./assets/welcome/story-w-c-tal-1600.webp 1600w" sizes="100vw" width="1600" height="900" data-alt-de="Luftbild über das verschneite Davos von Platz Richtung Dorf, hinten der Davosersee und die Berge, aufgenommen im Spiel" data-alt-en="Aerial view over snow-covered Davos from Platz towards Dorf, Lake Davos and the mountains beyond, recorded in the game" alt="Luftbild über das verschneite Davos von Platz Richtung Dorf, hinten der Davosersee und die Berge, aufgenommen im Spiel" loading="lazy" decoding="async" />
+        <img class="bg" data-s="summer" src="./assets/welcome/story-s-c-tal-800.webp" srcset="./assets/welcome/story-s-c-tal-800.webp 800w, ./assets/welcome/story-s-c-tal-1600.webp 1600w" sizes="100vw" width="1600" height="900" data-alt-de="Luftbild über den Davosersee das grüne Tal hinunter auf Davos Dorf und Platz, aufgenommen im Spiel" data-alt-en="Aerial view over Lake Davos down the green valley to Davos Dorf and Platz, recorded in the game" alt="Luftbild über den Davosersee das grüne Tal hinunter auf Davos Dorf und Platz, aufgenommen im Spiel" loading="lazy" decoding="async" />
+      <div class="wrap welt-in">
+        <div>
+          <p class="kicker"><span data-l="de">Die Kulisse ist echt</span><span data-l="en">The set is real</span></p>
+          <h2><span data-l="de">Jede Strasse. <em>Jedes Haus.</em></span><span data-l="en">Every street. <em>Every house.</em></span></h2>
+          <p class="lede"><span data-l="de">Vom Wolfgang bis Monstein, vom Dischma bis hinauf zum Flüelapass: Du fährst durch das Davos, das es gibt. Die Busse halten an ihren Haltestellen, die RhB fährt durchs Tal, die Bergbahnen laufen.</span><span data-l="en">From the Wolfgang to Monstein, from the Dischma up to the Flüela Pass: you drive through the Davos that exists. Buses pull in at their stops, the RhB runs through the valley, the mountain lifts turn.</span></p>
+        </div>
+        <dl class="sources">
+          <div><dt><span data-l="de">Das Gelände</span><span data-l="en">The terrain</span></dt><dd><span data-l="de">Jeder Hang aus den Höhendaten von swisstopo, im Massstab 1:1.</span><span data-l="en">Every slope from swisstopo's elevation data, at 1:1.</span></dd></div>
+          <div><dt><span data-l="de">Die Häuser</span><span data-l="en">The houses</span></dt><dd><span data-l="de">Aus swissBUILDINGS3D, rund 200 davon von Hand nach Fotos nachgebaut.</span><span data-l="en">From swissBUILDINGS3D, some 200 of them rebuilt by hand from photographs.</span></dd></div>
+          <div><dt><span data-l="de">Die Wege</span><span data-l="en">The ways</span></dt><dd><span data-l="de">Strassen, Wanderwege, Pisten und Loipen aus OpenStreetMap.</span><span data-l="en">Roads, hiking paths, pistes and cross-country trails from OpenStreetMap.</span></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="story" style="padding-top: 0" aria-label="Kapitel 3 bis 6" data-label-de="Kapitel 3 bis 6" data-label-en="Chapters 3 to 6">
+      <article class="chap flip" id="kapitel-3" style="border-top: 0">
+        <div class="wrap">
+          <header class="chap-head">
+            <span class="no" aria-hidden="true">03</span>
+            <div>
+              <p class="kicker"><span data-l="de">Kapitel 3 · Ehrliche Arbeit</span><span data-l="en">Chapter 3 · Honest work</span></p>
+              <h3><span data-l="de">Die Stadt hat <em>Arbeit für dich</em></span><span data-l="en">The town has <em>work for you</em></span></h3>
+            </div>
+          </header>
+          <div class="chap-main">
+            <div class="chap-text">
+              <p data-s="winter"><span data-l="de">Über Nacht hat es geschneit, und jemand muss den Schnee wegbringen. Du führst ihn mit dem Kipper an den Davosersee, pflügst den Wolfgang vor dem ersten Postauto, ziehst im Eisstadion das Eis glatt und präparierst die Loipe im Dischma.</span><span data-l="en">It snowed overnight, and somebody has to get rid of it. You cart the snow to Lake Davos in the tipper, plough the Wolfgang before the first PostBus, resurface the ice in the stadium and groom the trail in the Dischma.</span></p>
+              <p data-s="summer"><span data-l="de">Die Saison läuft, und überall fehlen Leute. Du fährst die RhB von Wolfgang nach Platz, mähst den Rasen im Kurpark, sammelst im Hof-Quartier den Kehricht ein und lieferst Davoser Craft Beer aus.</span><span data-l="en">The season is on, and everyone is short of hands. You drive the RhB from Wolfgang to Platz, mow the lawn in the Kurpark, collect the rubbish in the Hof quarter and deliver Davoser Craft Beer.</span></p>
+              <p><span data-l="de">Jede Schicht ist eine Mission. Am Startpunkt drückst du Enter, am Ende gibt es eine Medaille und einen Platz in der Rangliste.</span><span data-l="en">Every shift is a mission. Press Enter at its starting point; at the end there is a medal and a place on the leaderboard.</span></p>
+              <ul class="keys" data-s="winter">
+                <li><span><span data-l="de">Schnee abführen</span><span data-l="en">Snow haul</span></span></li>
+                <li><span><span data-l="de">Eismeister</span><span data-l="en">Ice resurfacing</span></span></li>
+                <li><span><span data-l="de">Schneepflug</span><span data-l="en">Snow plough</span></span></li>
+                <li><span><span data-l="de">Loipe präparieren</span><span data-l="en">Trail grooming</span></span></li>
+              </ul>
+              <ul class="keys" data-s="summer">
+                <li><span><span data-l="de">Lokführer</span><span data-l="en">Train driver</span></span></li>
+                <li><span><span data-l="de">Rasenmähen</span><span data-l="en">Lawn mowing</span></span></li>
+                <li><span><span data-l="de">Kehrichttour</span><span data-l="en">Rubbish run</span></span></li>
+                <li><span><span data-l="de">Bierlieferung</span><span data-l="en">Beer delivery</span></span></li>
+              </ul>
+            </div>
+            <div class="shots">
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-d-arbeit-1-800.webp" srcset="./assets/welcome/story-w-d-arbeit-1-800.webp 800w, ./assets/welcome/story-w-d-arbeit-1-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Eine orange Schneefräse lädt Schnee auf einen weissen Kipper, dahinter das verschneite Davos" data-alt-en="An orange snow blower loading snow onto a white tipper, snowy Davos beyond" alt="Eine orange Schneefräse lädt Schnee auf einen weissen Kipper, dahinter das verschneite Davos" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Schnee abführen</span><span data-l="en">Snow haul</span></b><span data-l="de">Die Fräse lädt, der Kipper fährt an den See</span><span data-l="en">The blower loads, the tipper drives to the lake</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-d-arbeit-3-800.webp" srcset="./assets/welcome/story-w-d-arbeit-3-800.webp 800w, ./assets/welcome/story-w-d-arbeit-3-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Ein rotes Pistenfahrzeug mit Schild bei der Station Höhenweg der Parsennbahn, dahinter Gipfel" data-alt-en="A red snowcat with its blade by the Parsennbahn’s Höhenweg station, peaks beyond" alt="Ein rotes Pistenfahrzeug mit Schild bei der Station Höhenweg der Parsennbahn, dahinter Gipfel" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Pistenfahrzeug</span><span data-l="en">Snowcat</span></b><span data-l="de">Oben am Höhenweg, bevor die Ersten kommen</span><span data-l="en">Up on the Höhenweg before the first skiers arrive</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-d-arbeit-2-800.webp" srcset="./assets/welcome/story-w-d-arbeit-2-800.webp 800w, ./assets/welcome/story-w-d-arbeit-2-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Die Eismaschine zieht im Eisstadion Davos eine frische Spur über das Eis, auf den Rängen Publikum" data-alt-en="The ice resurfacer laying a fresh track across the ice in the Davos stadium, a crowd in the stands" alt="Die Eismaschine zieht im Eisstadion Davos eine frische Spur über das Eis, auf den Rängen Publikum" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Eismeister</span><span data-l="en">Ice resurfacing</span></b><span data-l="de">Im Eisstadion, vor vollen Rängen</span><span data-l="en">In the ice stadium, in front of full stands</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-d-arbeit-1-800.webp" srcset="./assets/welcome/story-s-d-arbeit-1-800.webp 800w, ./assets/welcome/story-s-d-arbeit-1-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Ein roter Zug der Rhätischen Bahn auf offener Strecke zwischen grünen Wiesen" data-alt-en="A red Rhaetian Railway train on the open line between green meadows" alt="Ein roter Zug der Rhätischen Bahn auf offener Strecke zwischen grünen Wiesen" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Lokführer</span><span data-l="en">Train driver</span></b><span data-l="de">Mit der RhB durchs Landwassertal</span><span data-l="en">Driving the RhB through the Landwasser valley</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-d-arbeit-3-800.webp" srcset="./assets/welcome/story-s-d-arbeit-3-800.webp 800w, ./assets/welcome/story-s-d-arbeit-3-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Ein grün-weisser Kehrichtwagen der Gemeinde Davos auf der Promenade" data-alt-en="A green and white Davos rubbish truck on the Promenade" alt="Ein grün-weisser Kehrichtwagen der Gemeinde Davos auf der Promenade" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Kehrichttour</span><span data-l="en">Rubbish run</span></b><span data-l="de">Mit dem Kehrichtwagen über die Promenade</span><span data-l="en">Down the Promenade in the rubbish truck</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-d-arbeit-2-800.webp" srcset="./assets/welcome/story-s-d-arbeit-2-800.webp 800w, ./assets/welcome/story-s-d-arbeit-2-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Die Spielfigur auf einem roten Aufsitzmäher im hohen Gras des Kurparks, daneben ein Blumenbeet" data-alt-en="The player on a red ride-on mower in the tall grass of the Kurpark, a flower bed beside it" alt="Die Spielfigur auf einem roten Aufsitzmäher im hohen Gras des Kurparks, daneben ein Blumenbeet" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Rasenmähen</span><span data-l="en">Lawn mowing</span></b><span data-l="de">Im Kurpark, Bahn um Bahn</span><span data-l="en">In the Kurpark, lane by lane</span></figcaption>
+          </figure>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="chap" id="kapitel-4">
+        <div class="wrap">
+          <header class="chap-head">
+            <span class="no" aria-hidden="true">04</span>
+            <div>
+              <p class="kicker"><span data-l="de">Kapitel 4 · Der Berg ruft</span><span data-l="en">Chapter 4 · The mountain calls</span></p>
+              <h3><span data-l="de">Irgendwann schaust du <em>nach oben</em></span><span data-l="en">Sooner or later you <em>look up</em></span></h3>
+            </div>
+          </header>
+          <div class="chap-main">
+            <div class="chap-text">
+              <p data-s="winter"><span data-l="de">Die Bahnen laufen, und oben liegt Pulver. Du fährst Slalom gegen die Uhr, Tor um Tor, und zeigst am Jakobshorn im Big Air, was du in der Luft kannst.</span><span data-l="en">The lifts are running, and there is powder up top. You race the slalom against the clock, gate after gate, and show on the Jakobshorn what you can do in the air.</span></p>
+              <p data-s="summer"><span data-l="de">Am Rinerhorn ziehst du den Gleitschirm auf, ein paar Schritte den Hang hinunter, und du fliegst. Aufs Schwarzhorn steigst du mit der Stirnlampe, damit du oben bist, wenn die Sonne kommt.</span><span data-l="en">On the Rinerhorn you pull up the wing, take a few steps down the slope, and you are flying. You climb the Schwarzhorn by headlamp, to be on top when the sun arrives.</span></p>
+              <p><span data-l="de">Wohin du schaust, kannst du auch hin: jeder Gipfel, jedes Seitental, zu Fuss, mit der Bahn oder durch die Luft.</span><span data-l="en">Wherever you look, you can go: every summit, every side valley, on foot, by lift or through the air.</span></p>
+            </div>
+            <div class="shots">
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-e-berg-1-800.webp" srcset="./assets/welcome/story-w-e-berg-1-800.webp 800w, ./assets/welcome/story-w-e-berg-1-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Eine Skifahrerin in roter Jacke carvt an einem roten Slalomtor vorbei, dahinter ein Sessellift" data-alt-en="A skier in a red jacket carving past a red slalom gate, a chairlift beyond" alt="Eine Skifahrerin in roter Jacke carvt an einem roten Slalomtor vorbei, dahinter ein Sessellift" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Ski-Slalom</span><span data-l="en">Ski slalom</span></b><span data-l="de">Tor um Tor, gegen die Uhr</span><span data-l="en">Gate after gate, against the clock</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-e-berg-2-800.webp" srcset="./assets/welcome/story-w-e-berg-2-800.webp 800w, ./assets/welcome/story-w-e-berg-2-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Ein Snowboarder in violetter Jacke in der Luft, dahinter die verschneiten Berge am Jakobshorn" data-alt-en="A snowboarder in a purple jacket in mid-air, the snowy mountains of the Jakobshorn beyond" alt="Ein Snowboarder in violetter Jacke in der Luft, dahinter die verschneiten Berge am Jakobshorn" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Big Air</span><span data-l="en">Big air</span></b><span data-l="de">Am Jakobshorn zählt, was du in der Luft zeigst</span><span data-l="en">On the Jakobshorn it is what you show in the air that counts</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-e-berg-3-800.webp" srcset="./assets/welcome/story-w-e-berg-3-800.webp 800w, ./assets/welcome/story-w-e-berg-3-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Die Gebäude auf dem Weissfluhjoch aus der Luft, dahinter Gipfel um Gipfel im Schnee" data-alt-en="The buildings on the Weissfluhjoch from the air, peak after snowy peak beyond" alt="Die Gebäude auf dem Weissfluhjoch aus der Luft, dahinter Gipfel um Gipfel im Schnee" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Weissfluhjoch</span><span data-l="en">Weissfluhjoch</span></b><span data-l="de">Ganz oben, das Tal tief unten</span><span data-l="en">Right at the top, the valley far below</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-e-berg-1-800.webp" srcset="./assets/welcome/story-s-e-berg-1-800.webp 800w, ./assets/welcome/story-s-e-berg-1-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Ein Gleitschirm von hinten hoch über Davos, unten der Ort, hinten der Davosersee" data-alt-en="A paraglider from behind high above Davos, the town below, Lake Davos beyond" alt="Ein Gleitschirm von hinten hoch über Davos, unten der Ort, hinten der Davosersee" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Gleitschirm</span><span data-l="en">Paragliding</span></b><span data-l="de">Gestartet am Rinerhorn, jetzt hoch über Davos Platz</span><span data-l="en">Launched on the Rinerhorn, now high above Davos Platz</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-e-berg-2-800.webp" srcset="./assets/welcome/story-s-e-berg-2-800.webp 800w, ./assets/welcome/story-s-e-berg-2-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Eine Wanderfigur als Silhouette auf dem Gipfel des Schwarzhorns, die Sonne geht über den Bergen auf" data-alt-en="A hiker in silhouette on the summit of the Schwarzhorn, the sun rising over the mountains" alt="Eine Wanderfigur als Silhouette auf dem Gipfel des Schwarzhorns, die Sonne geht über den Bergen auf" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Schwarzhorn</span><span data-l="en">Schwarzhorn</span></b><span data-l="de">Oben, bevor die Sonne kommt</span><span data-l="en">On top before the sun arrives</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-e-berg-3-800.webp" srcset="./assets/welcome/story-s-e-berg-3-800.webp 800w, ./assets/welcome/story-s-e-berg-3-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Das Berghotel Schatzalp mit seinen Liegehallen aus der Luft, rechts unten Davos" data-alt-en="The Schatzalp mountain hotel and its verandas from the air, Davos down to the right" alt="Das Berghotel Schatzalp mit seinen Liegehallen aus der Luft, rechts unten Davos" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Schatzalp</span><span data-l="en">Schatzalp</span></b><span data-l="de">Das Berghotel über dem Tal</span><span data-l="en">The mountain hotel above the valley</span></figcaption>
+          </figure>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="chap flip" id="kapitel-5">
+        <div class="wrap">
+          <header class="chap-head">
+            <span class="no" aria-hidden="true">05</span>
+            <div>
+              <p class="kicker"><span data-l="de">Kapitel 5 · Ernstfall</span><span data-l="en">Chapter 5 · Emergency</span></p>
+              <h3><span data-l="de">Wenn der <em>Pager geht</em></span><span data-l="en">When the <em>pager goes off</em></span></h3>
+            </div>
+          </header>
+          <div class="chap-main">
+            <div class="chap-text">
+              <p data-s="winter"><span data-l="de">Ein Unfall am Jakobshorn. Du hebst mit dem Rega-Helikopter vom Spitaldach ab, landest am Hang und bringst den Patienten zurück. Jede Minute zählt.</span><span data-l="en">An accident on the Jakobshorn. You lift the Rega helicopter off the hospital roof, land on the slope and bring the patient back. Every minute counts.</span></p>
+              <p data-s="summer"><span data-l="de">Ein Töffunfall auf der Flüelapassstrasse. Du hebst mit dem Rega-Helikopter vom Spitaldach ab, landest auf der Wiese neben der Strasse und bringst den Patienten zurück. Jede Minute zählt.</span><span data-l="en">A motorbike crash on the Flüela Pass road. You lift the Rega helicopter off the hospital roof, land on the meadow by the road and bring the patient back. Every minute counts.</span></p>
+              <p data-s="winter"><span data-l="de">Das Wetter fragt nicht, ob es passt: Am Morgen liegt Nebel im Tal, am Nachmittag schneit es, und du fliegst trotzdem.</span><span data-l="en">The weather does not ask whether it suits: fog fills the valley in the morning, snow falls in the afternoon, and you fly all the same.</span></p>
+              <p data-s="summer"><span data-l="de">Das Wetter fragt nicht, ob es passt: Am Morgen liegt Nebel im Tal, am Nachmittag steht ein Gewitter über den Bergen, und du fliegst trotzdem.</span><span data-l="en">The weather does not ask whether it suits: fog fills the valley in the morning, a thunderstorm sits over the mountains in the afternoon, and you fly all the same.</span></p>
+            </div>
+            <div class="shots two">
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-f-ernst-1-800.webp" srcset="./assets/welcome/story-w-f-ernst-1-800.webp 800w, ./assets/welcome/story-w-f-ernst-1-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Der rote Rega-Helikopter hebt vom Landeplatz auf dem Dach des Spitals Davos ab, dahinter der verschneite Ort" data-alt-en="The red Rega helicopter lifting off the helipad on the roof of the Davos hospital, the snowy town beyond" alt="Der rote Rega-Helikopter hebt vom Landeplatz auf dem Dach des Spitals Davos ab, dahinter der verschneite Ort" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Rega</span><span data-l="en">Rega</span></b><span data-l="de">Abheben vom Dach des Spitals</span><span data-l="en">Lifting off the hospital roof</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-f-ernst-2-800.webp" srcset="./assets/welcome/story-w-f-ernst-2-800.webp 800w, ./assets/welcome/story-w-f-ernst-2-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Der Rega-Helikopter im Schneetreiben in der Dämmerung über dem beleuchteten Davos Platz" data-alt-en="The Rega helicopter in driving snow at dusk above the lights of Davos Platz" alt="Der Rega-Helikopter im Schneetreiben in der Dämmerung über dem beleuchteten Davos Platz" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Schneetreiben</span><span data-l="en">Driving snow</span></b><span data-l="de">Es dämmert, es schneit, und du fliegst trotzdem</span><span data-l="en">Dusk, snowfall, and you fly all the same</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-f-ernst-1-800.webp" srcset="./assets/welcome/story-s-f-ernst-1-800.webp 800w, ./assets/welcome/story-s-f-ernst-1-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Der rote Rega-Helikopter fliegt tief über die Dächer von Davos Platz, daneben der Turm von St. Johann" data-alt-en="The red Rega helicopter flying low over the roofs of Davos Platz, the spire of St. Johann beside it" alt="Der rote Rega-Helikopter fliegt tief über die Dächer von Davos Platz, daneben der Turm von St. Johann" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Rega</span><span data-l="en">Rega</span></b><span data-l="de">Tief über den Dächern von Davos Platz</span><span data-l="en">Low over the roofs of Davos Platz</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-f-ernst-2-800.webp" srcset="./assets/welcome/story-s-f-ernst-2-800.webp 800w, ./assets/welcome/story-s-f-ernst-2-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Ein verzweigter Blitz schlägt im Regen neben dem Kirchturm über Davos Platz ein" data-alt-en="A forked bolt of lightning strikes beside the church spire over Davos Platz in the rain" alt="Ein verzweigter Blitz schlägt im Regen neben dem Kirchturm über Davos Platz ein" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Gewitter</span><span data-l="en">Thunderstorm</span></b><span data-l="de">Blitz über Davos Platz, und der Pager geht trotzdem</span><span data-l="en">Lightning over Davos Platz, and the pager goes all the same</span></figcaption>
+          </figure>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="chap dark" id="kapitel-6">
+        <div class="wrap">
+          <header class="chap-head">
+            <span class="no" aria-hidden="true">06</span>
+            <div>
+              <p class="kicker"><span data-l="de">Kapitel 6 · Die Nacht</span><span data-l="en">Chapter 6 · The night</span></p>
+              <h3><span data-l="de">Und dann gehen <em>die Lichter an</em></span><span data-l="en">And then <em>the lights come on</em></span></h3>
+            </div>
+          </header>
+          <div class="chap-main">
+            <div class="chap-text">
+              <p data-s="winter"><span data-l="de">Auf der Promenade leuchten die Schaufenster, in den Hotels brennt Licht. Jetzt ist Feierabend: ein Flämmli im Stübli auf der Schatzalp, Darts an der Bar, und im Club zählt nur noch, wer im Takt bleibt.</span><span data-l="en">The shop windows glow along the Promenade, the hotels are lit. Now the shift is over: a Flämmli in the Stübli on the Schatzalp, darts at the bar, and in the club all that counts is staying on the beat.</span></p>
+              <p data-s="summer"><span data-l="de">Die Abendsonne liegt lange auf der Promenade, dann gehen im Tal die Fenster an. Jetzt ist Feierabend: Darts an der Bar, Tischfussball im La Onda, und im Club zählt nur noch, wer im Takt bleibt.</span><span data-l="en">The evening sun lingers on the Promenade, then the windows come on across the valley. Now the shift is over: darts at the bar, table football at La Onda, and in the club all that counts is staying on the beat.</span></p>
+              <p><span data-l="de">Die Uhr läuft weiter, auch wenn du nicht hinschaust. Manche Missionen gibt es nur nach Mitternacht.</span><span data-l="en">The clock keeps running, whether you watch it or not. Some missions only happen after midnight.</span></p>
+            </div>
+            <div class="shots">
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-g-nacht-1-800.webp" srcset="./assets/welcome/story-w-g-nacht-1-800.webp 800w, ./assets/welcome/story-w-g-nacht-1-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Ein VW-Bus mit Scheinwerfern auf der verschneiten Promenade in der Abenddämmerung, die Schaufenster leuchten" data-alt-en="A VW van with its headlights on along the snowy Promenade at dusk, the shop windows glowing" alt="Ein VW-Bus mit Scheinwerfern auf der verschneiten Promenade in der Abenddämmerung, die Schaufenster leuchten" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Promenade</span><span data-l="en">Promenade</span></b><span data-l="de">Abendrot, Schaufenster, Scheinwerfer</span><span data-l="en">Afterglow, shop windows, headlights</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-g-nacht-2-800.webp" srcset="./assets/welcome/story-w-g-nacht-2-800.webp 800w, ./assets/welcome/story-w-g-nacht-2-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Der Wirt hinter der Holztheke im Stübli des Berghotels Schatzalp, davor eine Kerze, ein Kaffee und eine Flasche" data-alt-en="The landlord behind the wooden bar in the Stübli of the Schatzalp mountain hotel, a candle, a coffee and a bottle in front" alt="Der Wirt hinter der Holztheke im Stübli des Berghotels Schatzalp, davor eine Kerze, ein Kaffee und eine Flasche" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Im Stübli</span><span data-l="en">In the Stübli</span></b><span data-l="de">Auf der Schatzalp: Kerze an, Kaffee da, Zeit fürs Flämmli</span><span data-l="en">On the Schatzalp: candle lit, coffee served, time for a Flämmli</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="winter">
+            <img src="./assets/welcome/story-w-g-nacht-3-800.webp" srcset="./assets/welcome/story-w-g-nacht-3-800.webp 800w, ./assets/welcome/story-w-g-nacht-3-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Das verschneite Davos in der Nacht aus der Luft, in den Häusern brennt Licht" data-alt-en="Snow-covered Davos at night from the air, lights on in the houses" alt="Das verschneite Davos in der Nacht aus der Luft, in den Häusern brennt Licht" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Nachtflug</span><span data-l="en">Night flight</span></b><span data-l="de">Fenster um Fenster leuchtet das Tal</span><span data-l="en">Window by window the valley glows</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-g-nacht-1-800.webp" srcset="./assets/welcome/story-s-g-nacht-1-800.webp 800w, ./assets/welcome/story-s-g-nacht-1-1600.webp 1600w" sizes="(min-width: 960px) 760px, 100vw" width="1600" height="900" data-alt-de="Die Spielfigur von hinten auf einer Wiese mit langem Schatten, vor ihr Davos Platz im Gegenlicht" data-alt-en="The player from behind on a meadow, casting a long shadow, Davos Platz ahead against the light" alt="Die Spielfigur von hinten auf einer Wiese mit langem Schatten, vor ihr Davos Platz im Gegenlicht" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Abendsonne</span><span data-l="en">Evening sun</span></b><span data-l="de">Am Bolgen, die Sonne über dem Schatzalp-Grat</span><span data-l="en">On the Bolgen, the sun over the Schatzalp ridge</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-g-nacht-2-800.webp" srcset="./assets/welcome/story-s-g-nacht-2-800.webp 800w, ./assets/welcome/story-s-g-nacht-2-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Im Club Box Davos: eine Band auf der Bühne unter farbigen Scheinwerfern, davor das Publikum" data-alt-en="In the Box Davos club: a band on stage under coloured spotlights, the crowd in front" alt="Im Club Box Davos: eine Band auf der Bühne unter farbigen Scheinwerfern, davor das Publikum" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Box Davos</span><span data-l="en">Box Davos</span></b><span data-l="de">Headbang-Contest: Kopf runter und im Takt bleiben</span><span data-l="en">Headbang contest: head down and stay on the beat</span></figcaption>
+          </figure>
+          <figure class="shot" data-s="summer">
+            <img src="./assets/welcome/story-s-g-nacht-3-800.webp" srcset="./assets/welcome/story-s-g-nacht-3-800.webp 800w, ./assets/welcome/story-s-g-nacht-3-1600.webp 1600w" sizes="(min-width: 960px) 376px, (min-width: 640px) 50vw, 100vw" width="1600" height="900" data-alt-de="Davos Platz in der Abenddämmerung aus der Luft, in den Häusern brennt Licht" data-alt-en="Davos Platz at dusk from the air, lights on in the houses" alt="Davos Platz in der Abenddämmerung aus der Luft, in den Häusern brennt Licht" loading="lazy" decoding="async" />
+            <figcaption><b><span data-l="de">Blaue Stunde</span><span data-l="en">Blue hour</span></b><span data-l="de">Fenster um Fenster geht das Tal an</span><span data-l="en">Window by window the valley lights up</span></figcaption>
+          </figure>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="yours" id="missionen">
       <div class="wrap">
         <div class="head">
-          <p class="kicker"><span data-l="de">Aufgenommen im Spiel</span><span data-l="en">Recorded in the game</span></p>
-          <h2><span data-l="de">Der <em>Trailer</em></span><span data-l="en">The <em>trailer</em></span></h2>
+          <p class="kicker"><span data-l="de">Und danach</span><span data-l="en">And after that</span></p>
+          <h2><span data-l="de">Davos <em>gehört dir</em></span><span data-l="en">Davos <em>is yours</em></span></h2>
+          <p class="lede"><span data-l="de">Die sechs Kapitel sind nur ein Anfang. Was du daraus machst, steht nirgends geschrieben.</span><span data-l="en">The six chapters are only a beginning. What you make of it is written nowhere.</span></p>
         </div>
-        <div class="screen">
-          <video playsinline preload="none" poster="./assets/welcome/trailer-winter-poster.jpg" width="1280" height="720" data-label-de="Trailer zu GTA Davos, 54 Sekunden, mit Ton" data-label-en="Trailer for GTA Davos, 54 seconds, with sound" aria-label="Trailer zu GTA Davos, 54 Sekunden, mit Ton">
-            <source src="./assets/welcome/trailer-winter-de.mp4" type="video/mp4" />
-          </video>
-          <button class="play" type="button"><i aria-hidden="true"></i><span><span data-l="de">Trailer abspielen · mit Ton</span><span data-l="en">Play trailer · with sound</span></span></button>
-        </div>
-      </div>
-    </section>
-
-    <section class="rides haus" id="haus">
-      <div class="wrap">
-        <div class="head">
-          <p class="kicker"><span data-l="de">Neu im Spiel</span><span data-l="en">New in the game</span></p>
-          <h2><span data-l="de">Davos, <em>Haus für Haus</em></span><span data-l="en">Davos, <em>house by house</em></span></h2>
-          <p class="lede"><span data-l="de">Rund 200 Gebäude sind jetzt von Hand nachgebaut, nach Fotos: die Hotels an der Promenade, die Dorfstrasse, die Bahnhöfe der RhB, der Höhenweg und das Weissfluhjoch. In den Seitentälern stehen dunkle Strickbauten, und auch die übrigen Häuser im Ort haben Farbe, Fenster und Balkone bekommen.</span><span data-l="en">Some 200 buildings are now built by hand from photographs: the hotels on the Promenade, the Dorfstrasse, the RhB stations, the Höhenweg and the Weissfluhjoch. The side valleys have their dark log houses, and the rest of the town has gained colour, windows and balconies.</span></p>
-          <p class="lede"><span data-l="de">Dazu Wetter mit Gewittern und Blitzen und Nebelmeer am Morgen.</span><span data-l="en">And weather with thunderstorms, lightning and a sea of fog in the morning.</span></p>
-        </div>
-        <div class="grid5" data-s="winter">
-          <figure>
-            <img src="./assets/welcome/haus-w-promenade-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Die verschneite Promenade auf Strassenhöhe, Hotels mit Holzbalkonen und roten Markisen" data-alt-en="The snowy Promenade at street level, hotels with wooden balconies and red awnings" alt="Die verschneite Promenade auf Strassenhöhe, Hotels mit Holzbalkonen und roten Markisen" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Promenade</span><span data-l="en">Promenade</span></b><span data-l="de">Balkone, Markisen, Schaufenster: das Herz von Davos Platz</span><span data-l="en">Balconies, awnings, shop windows: the heart of Davos Platz</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/haus-w-bahnhof-dorf-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Ein roter Zug der RhB fährt am Bahnhof Davos Dorf ein, daneben die Güterhalle" data-alt-en="A red RhB train pulling into Davos Dorf station, the goods hall beside it" alt="Ein roter Zug der RhB fährt am Bahnhof Davos Dorf ein, daneben die Güterhalle" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Bahnhof Dorf</span><span data-l="en">Davos Dorf station</span></b><span data-l="de">Die RhB fährt ein, rundherum das Quartier nach Foto</span><span data-l="en">The RhB pulls in, the quarter around it built from photos</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/haus-w-weissfluhjoch-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Die Gebäude auf dem Weissfluhjoch im Schnee" data-alt-en="The buildings on the Weissfluhjoch in the snow" alt="Die Gebäude auf dem Weissfluhjoch im Schnee" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Weissfluhjoch</span><span data-l="en">Weissfluhjoch</span></b><span data-l="de">Bergstation und SLF-Block auf dem Grat</span><span data-l="en">Top station and the SLF block on the ridge</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/haus-w-monstein-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Das verschneite Dorf Monstein aus der Luft" data-alt-en="The snowy village of Monstein from the air" alt="Das verschneite Dorf Monstein aus der Luft" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Monstein</span><span data-l="en">Monstein</span></b><span data-l="de">Dunkle Strickbauten in den Seitentälern</span><span data-l="en">Dark log houses in the side valleys</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/haus-w-eisstadion-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Das Eisstadion Davos im Schneefall, die Fenster beleuchtet" data-alt-en="The Davos ice stadium in falling snow, its windows lit" alt="Das Eisstadion Davos im Schneefall, die Fenster beleuchtet" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Eisstadion</span><span data-l="en">Ice stadium</span></b><span data-l="de">Schneefall über dem Stadion in der Dämmerung</span><span data-l="en">Snow falling over the stadium at dusk</span></figcaption>
-          </figure>
-        </div>
-        <div class="grid5" data-s="summer">
-          <figure>
-            <img src="./assets/welcome/haus-s-hoehenweg-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Die Mittelstation Höhenweg der Parsennbahn, dahinter das Tal mit Davos" data-alt-en="The Parsennbahn's Höhenweg station, the valley and Davos beyond" alt="Die Mittelstation Höhenweg der Parsennbahn, dahinter das Tal mit Davos" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Höhenweg</span><span data-l="en">Höhenweg</span></b><span data-l="de">Mittelstation der Parsennbahn und das rote Bergrestaurant</span><span data-l="en">The Parsennbahn's middle station and the red mountain restaurant</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/haus-s-frauenkirch-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Ein Zug der RhB fährt beim hölzernen Stationshaus Davos Frauenkirch ein" data-alt-en="An RhB train pulling in beside the wooden Davos Frauenkirch station house" alt="Ein Zug der RhB fährt beim hölzernen Stationshaus Davos Frauenkirch ein" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Frauenkirch</span><span data-l="en">Frauenkirch</span></b><span data-l="de">Das RhB-Stationshaus, Strick und grüne Läden</span><span data-l="en">The RhB station house, logs and green shutters</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/haus-s-st-johann-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Die Kirche St. Johann mit ihrem Turm zwischen den Häusern von Davos Platz" data-alt-en="The church of St. Johann and its spire among the houses of Davos Platz" alt="Die Kirche St. Johann mit ihrem Turm zwischen den Häusern von Davos Platz" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">St. Johann</span><span data-l="en">St. Johann</span></b><span data-l="de">Kirche und Rathaus im Morgenlicht</span><span data-l="en">The church and the Rathaus in the morning light</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/haus-s-promenade-dorf-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Ein blauer VW-Bus fährt auf der Promenade in Davos Dorf an einem rosa Café vorbei" data-alt-en="A blue VW van driving down the Promenade in Davos Dorf past a pink café" alt="Ein blauer VW-Bus fährt auf der Promenade in Davos Dorf an einem rosa Café vorbei" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Promenade Dorf</span><span data-l="en">Promenade, Dorf</span></b><span data-l="de">Mit dem VW-Bus am Café vorbei</span><span data-l="en">Past the café in the VW van</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/haus-s-monstein-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Das Dorf Monstein mit seinen dunklen Holzhäusern aus der Luft" data-alt-en="The village of Monstein and its dark wooden houses from the air" alt="Das Dorf Monstein mit seinen dunklen Holzhäusern aus der Luft" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Monstein</span><span data-l="en">Monstein</span></b><span data-l="de">Dunkle Strickbauten in den Seitentälern</span><span data-l="en">Dark log houses in the side valleys</span></figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section class="day" id="tag" aria-labelledby="day-title">
-      <div class="day-stage">
-        <div class="day-slate wrap">
-          <h2 id="day-title"><span data-l="de">Ein Tag in <em>Davos</em></span><span data-l="en">One day in <em>Davos</em></span></h2>
-          <p aria-hidden="true"><span data-s="winter">Winter</span><span data-s="summer"><span data-l="de">Sommer</span><span data-l="en">Summer</span></span><b data-day-count>01 / 09</b></p>
-        </div>
-        <div class="day-view">
-          <ol data-s="winter">
-            <li data-t="07:00">
-              <img data-src="./assets/welcome/day-w-0700.jpg" width="1280" height="720" decoding="async" style="--x: 60%" data-alt-de="Morgendämmerung über dem verschneiten Davos, im Tal brennen die Lichter" data-alt-en="Dawn over snow-covered Davos, the lights on in the valley" alt="Morgendämmerung über dem verschneiten Davos, im Tal brennen die Lichter" />
-              <div class="day-text wrap">
-                <b class="day-time">07:00</b>
-                <div class="day-cap">
-                  <h3><span data-l="de">Das Tal erwacht</span><span data-l="en">The valley wakes up</span></h3>
-                  <p><span data-l="de">Über dem Landwassertal dämmert es, unten brennen noch die Lichter.</span><span data-l="en">Dawn over the Landwasser valley, the lights still on below.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="08:30">
-              <img data-src="./assets/welcome/day-w-0830.jpg" width="1280" height="720" decoding="async" style="--x: 80%" data-alt-de="Ein rotes Pistenfahrzeug fährt über den Schnee auf den Ort zu" data-alt-en="A red snowcat driving over the snow towards the town" alt="Ein rotes Pistenfahrzeug fährt über den Schnee auf den Ort zu" />
-              <div class="day-text wrap">
-                <b class="day-time">08:30</b>
-                <div class="day-cap">
-                  <h3><span data-l="de">Pisten präparieren</span><span data-l="en">Groom the slopes</span></h3>
-                  <p><span data-l="de">Bevor die Ersten kommen, ziehst du mit dem Pistenfahrzeug deine Spur in den Schnee.</span><span data-l="en">Before the first skiers arrive, you lay your track in the snow with the snowcat.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="10:00">
-              <img data-src="./assets/welcome/day-w-1000.jpg" width="1280" height="720" decoding="async" style="--x: 48%" data-alt-de="Die Spielfigur steht auf der verschneiten Promenade, vor ihr ein parkierter VW-Bus" data-alt-en="The player stands on the snowy Promenade, a parked VW van ahead" alt="Die Spielfigur steht auf der verschneiten Promenade, vor ihr ein parkierter VW-Bus" />
-              <div class="day-text wrap">
-                <b class="day-time">10:00</b>
-                <div class="day-cap">
-                  <h3><span data-l="de">Brauchst du ein Auto?</span><span data-l="en">Need a ride?</span></h3>
-                  <p><span data-l="de">Da steht eins. Mit F steigst du ein, und es gehört dir.</span><span data-l="en">There is one standing right there. Press F to get in, and it is yours.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="12:00">
-              <img data-src="./assets/welcome/day-w-1200.jpg" width="1280" height="720" decoding="async" style="--x: 45%" data-alt-de="Ein Skifahrer vor einem Slalomtor, darüber eine Sesselbahn und verschneite Berge" data-alt-en="A skier in front of a slalom gate, a chairlift and snowy mountains above" alt="Ein Skifahrer vor einem Slalomtor, darüber eine Sesselbahn und verschneite Berge" />
-              <div class="day-text wrap">
-                <b class="day-time">12:00</b>
-                <div class="day-cap">
-                  <span class="tag"><span>Mission</span></span>
-                <h3><span data-l="de">Ski-Slalom</span><span data-l="en">Ski slalom</span></h3>
-                  <p><span data-l="de">Tor um Tor den Hang hinunter, gegen die Uhr.</span><span data-l="en">Gate after gate down the slope, against the clock.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="13:30">
-              <img data-src="./assets/welcome/day-w-1330.jpg" width="1280" height="720" decoding="async" style="--x: 50%" data-alt-de="Der rote Rega-Helikopter hebt über dem Landeplatz ab, dahinter das verschneite Davos" data-alt-en="The red Rega helicopter lifting off above the helipad, snowy Davos beyond" alt="Der rote Rega-Helikopter hebt über dem Landeplatz ab, dahinter das verschneite Davos" />
-              <div class="day-text wrap">
-                <b class="day-time">13:30</b>
-                <div class="day-cap">
-                  <span class="tag"><span>Mission</span></span>
-                <h3><span data-l="de">Rega-Rettung</span><span data-l="en">Rega rescue</span></h3>
-                  <p><span data-l="de">Abheben vom Landeplatz, hin zur Unfallstelle. Jede Minute zählt.</span><span data-l="en">Lift off from the helipad and out to the casualty. Every minute counts.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="14:45">
-              <img data-src="./assets/welcome/day-w-1445.jpg" width="1280" height="720" decoding="async" style="--x: 38%" data-alt-de="Ein Snowboarder auf dem Jakobshorn, dahinter die verschneiten Berge" data-alt-en="A snowboarder on the Jakobshorn, the snowy mountains beyond" alt="Ein Snowboarder auf dem Jakobshorn, dahinter die verschneiten Berge" />
-              <div class="day-text wrap">
-                <b class="day-time">14:45</b>
-                <div class="day-cap">
-                  <span class="tag"><span>Mission</span></span>
-                <h3><span data-l="de">Big Air</span><span data-l="en">Big air</span></h3>
-                  <p><span data-l="de">Anlauf, Kicker, Spin: Auf dem Jakobshorn zählt, was du in der Luft zeigst.</span><span data-l="en">Run-in, kicker, spin: on the Jakobshorn it is what you show in the air that counts.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="17:00">
-              <img data-src="./assets/welcome/day-w-1700.jpg" width="1280" height="720" decoding="async" style="--x: 72%" data-alt-de="Ein blauer VW-Bus fährt in der Abenddämmerung über die verschneite Promenade" data-alt-en="A blue VW van driving down the snowy Promenade at dusk" alt="Ein blauer VW-Bus fährt in der Abenddämmerung über die verschneite Promenade" />
-              <div class="day-text wrap">
-                <b class="day-time">17:00</b>
-                <div class="day-cap">
-                  <h3><span data-l="de">Feierabend auf der Promenade</span><span data-l="en">Rush hour on the Promenade</span></h3>
-                  <p><span data-l="de">Die Schaufenster leuchten, der Himmel wird dunkel, und du rollst im VW-Bus durch den Ort.</span><span data-l="en">The shop windows glow, the sky darkens, and you roll through town in the VW van.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="22:30">
-              <img data-src="./assets/welcome/day-w-2230.jpg" width="1280" height="720" decoding="async" style="--x: 50%" data-alt-de="Das verschneite Davos in der Nacht aus der Luft, in den Häusern brennt Licht" data-alt-en="Snow-covered Davos at night from the air, lights on in the houses" alt="Das verschneite Davos in der Nacht aus der Luft, in den Häusern brennt Licht" />
-              <div class="day-text wrap">
-                <b class="day-time">22:30</b>
-                <div class="day-cap">
-                  <h3><span data-l="de">Davos schläft nie</span><span data-l="en">The town never sleeps</span></h3>
-                  <p><span data-l="de">Fenster um Fenster leuchtet das Tal unter dem Sternenhimmel.</span><span data-l="en">Window by window the valley glows under the stars.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="00:00">
-              <img data-src="./assets/welcome/day-w-0000.jpg" width="1280" height="720" decoding="async" style="--x: 40%" data-alt-de="Im Club Box Davos: Figuren auf der Bühne im bunten Scheinwerferlicht" data-alt-en="In the Box Davos club: figures on stage in coloured spotlights" alt="Im Club Box Davos: Figuren auf der Bühne im bunten Scheinwerferlicht" />
-              <div class="day-text wrap">
-                <b class="day-time">00:00</b>
-                <div class="day-cap">
-                  <span class="tag"><span>Mission</span></span>
-                <h3><span data-l="de">Headbang-Contest</span><span data-l="en">Headbang contest</span></h3>
-                  <p><span data-l="de">Nach Mitternacht im Club: Kopf runter und im Takt bleiben.</span><span data-l="en">After midnight in the club: head down and stay on the beat.</span></p>
-                </div>
-              </div>
-            </li>
-          </ol>
-          <ol data-s="summer">
-            <li data-t="05:30">
-              <img data-src="./assets/welcome/day-s-0530.jpg" width="1280" height="720" decoding="async" style="--x: 55%" data-alt-de="Davos im Sommer vor Sonnenaufgang aus der Luft, das Tal noch dunkel" data-alt-en="Davos in summer before sunrise from the air, the valley still dark" alt="Davos im Sommer vor Sonnenaufgang aus der Luft, das Tal noch dunkel" />
-              <div class="day-text wrap">
-                <b class="day-time">05:30</b>
-                <div class="day-cap">
-                  <h3><span data-l="de">Das Tal erwacht</span><span data-l="en">The valley wakes up</span></h3>
-                  <p><span data-l="de">Der erste Schimmer über den Bergen. Unten liegt Davos noch im Dunkeln.</span><span data-l="en">The first glimmer over the mountains. Down below, Davos still lies in the dark.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="08:00">
-              <img data-src="./assets/welcome/day-s-0800.jpg" width="1280" height="720" decoding="async" style="--x: 60%" data-alt-de="Blick aus der Luft über den Davosersee das grüne Tal hinunter auf Davos" data-alt-en="Aerial view over Lake Davos down the green valley to the town" alt="Blick aus der Luft über den Davosersee das grüne Tal hinunter auf Davos" />
-              <div class="day-text wrap">
-                <b class="day-time">08:00</b>
-                <div class="day-cap">
-                  <h3><span data-l="de">Der See. Das Tal. Alles deins.</span><span data-l="en">The lake. The town. All yours.</span></h3>
-                  <p><span data-l="de">Vom Davosersee bis hinunter nach Monstein: Wohin du schaust, kannst du auch hin.</span><span data-l="en">From Lake Davos all the way down to Monstein: wherever you look, you can go.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="09:30">
-              <img data-src="./assets/welcome/day-s-0930.jpg" width="1280" height="720" decoding="async" style="--x: 34%" data-alt-de="Die Spielfigur steht auf der Promenade, vor ihr ein parkierter VW-Bus" data-alt-en="The player stands on the Promenade, a parked VW van ahead" alt="Die Spielfigur steht auf der Promenade, vor ihr ein parkierter VW-Bus" />
-              <div class="day-text wrap">
-                <b class="day-time">09:30</b>
-                <div class="day-cap">
-                  <h3><span data-l="de">Brauchst du ein Auto?</span><span data-l="en">Need a ride?</span></h3>
-                  <p><span data-l="de">Da steht eins. Mit F steigst du ein, und es gehört dir.</span><span data-l="en">There is one standing right there. Press F to get in, and it is yours.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="11:00">
-              <img data-src="./assets/welcome/day-s-1100.jpg" width="1280" height="720" decoding="async" style="--x: 40%" data-alt-de="Die Spielfigur fährt auf einem Quad eine Strasse entlang, gelbe Pfeile zeigen den Weg" data-alt-en="The player riding a quad down a street, yellow arrows showing the way" alt="Die Spielfigur fährt auf einem Quad eine Strasse entlang, gelbe Pfeile zeigen den Weg" />
-              <div class="day-text wrap">
-                <b class="day-time">11:00</b>
-                <div class="day-cap">
-                  <span class="tag"><span>Mission</span></span>
-                <h3><span data-l="de">Quad-Rennen</span><span data-l="en">Quad race</span></h3>
-                  <p><span data-l="de">Mit dem Quad quer durch den Ort, den gelben Pfeilen nach.</span><span data-l="en">Across town on the quad, following the yellow arrows.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="12:30">
-              <img data-src="./assets/welcome/day-s-1230.jpg" width="1280" height="720" decoding="async" style="--x: 45%" data-alt-de="Ein Gleitschirm hebt am Rinerhorn ab, darunter das grüne Tal" data-alt-en="A paraglider taking off on the Rinerhorn, the green valley below" alt="Ein Gleitschirm hebt am Rinerhorn ab, darunter das grüne Tal" />
-              <div class="day-text wrap">
-                <b class="day-time">12:30</b>
-                <div class="day-cap">
-                  <span class="tag"><span>Mission</span></span>
-                <h3><span data-l="de">Gleitschirm</span><span data-l="en">Paragliding</span></h3>
-                  <p><span data-l="de">Aufziehen am Rinerhorn, ein paar Schritte den Hang hinunter, und du fliegst.</span><span data-l="en">Pull up the wing on the Rinerhorn, a few steps down the slope, and you are flying.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="14:00">
-              <img data-src="./assets/welcome/day-s-1400.jpg" width="1280" height="720" decoding="async" style="--x: 42%" data-alt-de="Der rote Rega-Helikopter fliegt über die Häuser von Davos, dahinter grüne Hänge" data-alt-en="The red Rega helicopter flying over the houses of Davos, green slopes beyond" alt="Der rote Rega-Helikopter fliegt über die Häuser von Davos, dahinter grüne Hänge" />
-              <div class="day-text wrap">
-                <b class="day-time">14:00</b>
-                <div class="day-cap">
-                  <span class="tag"><span>Mission</span></span>
-                <h3><span data-l="de">Rega-Rettung</span><span data-l="en">Rega rescue</span></h3>
-                  <p><span data-l="de">Im Helikopter über die Dächer zur Unfallstelle. Jede Minute zählt.</span><span data-l="en">Over the rooftops in the helicopter to the casualty. Every minute counts.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="15:30">
-              <img data-src="./assets/welcome/day-s-1530.jpg" width="1280" height="720" decoding="async" style="--x: 38%" data-alt-de="Die Röhre der Wasserrutsche von innen, Ringe in Pink und Türkis" data-alt-en="Inside the tube of the water slide, rings in pink and turquoise" alt="Die Röhre der Wasserrutsche von innen, Ringe in Pink und Türkis" />
-              <div class="day-text wrap">
-                <b class="day-time">15:30</b>
-                <div class="day-cap">
-                  <span class="tag"><span>Mission</span></span>
-                <h3><span data-l="de">Wasserrutsche</span><span data-l="en">Water slide</span></h3>
-                  <p><span data-l="de">Durch die Röhre hinunter, so schnell es geht: Leg dich in die Kurven.</span><span data-l="en">Down the tube as fast as it goes: lean into the bends.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="19:30">
-              <img data-src="./assets/welcome/day-s-1930.jpg" width="1280" height="720" decoding="async" style="--x: 55%" data-alt-de="Blick von der Schatzalp über Davos im Abendlicht" data-alt-en="The view from the Schatzalp over Davos in the evening light" alt="Blick von der Schatzalp über Davos im Abendlicht" />
-              <div class="day-text wrap">
-                <b class="day-time">19:30</b>
-                <div class="day-cap">
-                  <h3><span data-l="de">Abendsonne auf der Schatzalp</span><span data-l="en">Golden hour on the Schatzalp</span></h3>
-                  <p><span data-l="de">Von hier oben liegt dir das ganze Tal zu Füssen.</span><span data-l="en">From up here the whole valley lies at your feet.</span></p>
-                </div>
-              </div>
-            </li>
-            <li data-t="22:30">
-              <img data-src="./assets/welcome/day-s-2230.jpg" width="1280" height="720" decoding="async" style="--x: 60%" data-alt-de="Davos in einer Sommernacht aus der Luft, in den Häusern brennt Licht" data-alt-en="Davos on a summer night from the air, lights on in the houses" alt="Davos in einer Sommernacht aus der Luft, in den Häusern brennt Licht" />
-              <div class="day-text wrap">
-                <b class="day-time">22:30</b>
-                <div class="day-cap">
-                  <h3><span data-l="de">Davos schläft nie</span><span data-l="en">The town never sleeps</span></h3>
-                  <p><span data-l="de">Fenster um Fenster leuchtet das Tal in der Sommernacht.</span><span data-l="en">Window by window the valley glows in the summer night.</span></p>
-                </div>
-              </div>
-            </li>
-          </ol>
-        </div>
-        <div class="day-rail wrap" aria-hidden="true"><div><i class="fill"></i></div></div>
-      </div>
-    </section>
-
-    <section id="welt">
-      <div class="wrap place">
-        <div>
-          <p class="kicker"><span data-l="de">Die Karte ist echt</span><span data-l="en">The map is real</span></p>
-          <h2><span data-l="de">Wohin du <em>willst</em></span><span data-l="en">Go where you <em>like</em></span></h2>
-          <p class="lede" style="margin-top: 22px"><span data-l="de">Vom Wolfgang bis Monstein, vom Dischma bis hinauf zum Flüelapass. Das Gelände stammt aus den Höhendaten von swisstopo, die Häuser aus swissBUILDINGS3D (rund 200 davon von Hand nach Fotos nachgebaut), die Strassen, Wege und Loipen aus OpenStreetMap.</span><span data-l="en">From the Wolfgang to Monstein, from the Dischma up to the Flüela Pass. The terrain comes from swisstopo's elevation data, the houses from swissBUILDINGS3D (some 200 of them rebuilt by hand from photographs), the roads, paths and cross-country trails from OpenStreetMap.</span></p>
-          <p class="lede"><span data-l="de">Busse halten an ihren Haltestellen, die RhB fährt durchs Tal, die Bergbahnen laufen.</span><span data-l="en">Buses pull in at their stops, the RhB runs through the valley, the mountain lifts turn.</span></p>
-        </div>
-        <figure class="place-shot" data-s="winter">
-          <img src="./assets/welcome/valley-winter-1200.jpg" width="1200" height="750" loading="lazy" decoding="async" data-alt-de="Blick aus der Luft über das verschneite Davos und das Tal, aufgenommen im Spiel" data-alt-en="Aerial view over snow-covered Davos and the valley, recorded in the game" alt="Blick aus der Luft über das verschneite Davos und das Tal, aufgenommen im Spiel" />
-        </figure>
-        <figure class="place-shot" data-s="summer">
-          <img src="./assets/welcome/lake-aerial-1200.jpg" width="1200" height="750" loading="lazy" decoding="async" data-alt-de="Blick aus der Luft über den Davosersee das Tal hinunter auf Davos, aufgenommen im Spiel" data-alt-en="Aerial view over Lake Davos down the valley to the town, recorded in the game" alt="Blick aus der Luft über den Davosersee das Tal hinunter auf Davos, aufgenommen im Spiel" />
-        </figure>
-      </div>
-    </section>
-
-    <section class="chapters">
-      <div class="wrap chapter">
-        <figure>
-          <img src="./assets/welcome/schwarzhorn-sunrise-960.webp" srcset="./assets/welcome/schwarzhorn-sunrise-960.webp 960w, ./assets/welcome/schwarzhorn-sunrise-1600.webp 1600w" sizes="(min-width: 900px) 700px, 100vw" width="1600" height="1000" data-alt-de="Die Sonne geht über den Bergen auf, eine Wanderin steht auf dem Gipfelgrat" data-alt-en="The sun rises over the mountains, a hiker stands on the summit ridge" alt="Die Sonne geht über den Bergen auf, eine Wanderin steht auf dem Gipfelgrat" loading="lazy" />
-        </figure>
-        <div>
-          <span class="no" aria-hidden="true">01</span>
-          <p class="kicker"><span data-l="de">Die Nacht gehört dir</span><span data-l="en">Own the night</span></p>
-          <h3><span data-l="de">Vor der Sonne aufs Schwarzhorn</span><span data-l="en">Up the Schwarzhorn before the sun</span></h3>
-          <p><span data-l="de">Mit der Stirnlampe los, wenn es noch dunkel ist, über Geröll hinauf auf 3146 Meter. Oben wartest du, bis die Sonne über den Gipfeln im Osten aufgeht. Unterwegs schauen dir Gämsen und Steinböcke nach.</span><span data-l="en">Set out with a headlamp while it is still dark, up the scree to 3146 metres. At the top you wait for the sun to rise over the peaks in the east. Chamois and ibex watch you on the way.</span></p>
-        </div>
-      </div>
-      <div class="wrap chapter flip">
-        <figure>
-          <img src="./assets/welcome/paraglider-rinerhorn-960.webp" srcset="./assets/welcome/paraglider-rinerhorn-960.webp 960w, ./assets/welcome/paraglider-rinerhorn-1600.webp 1600w" sizes="(min-width: 900px) 700px, 100vw" width="1600" height="1000" data-alt-de="Ein Gleitschirm über einem Bergtal, darunter Wald und Wiesen" data-alt-en="A paraglider over a mountain valley, forest and meadows below" alt="Ein Gleitschirm über einem Bergtal, darunter Wald und Wiesen" loading="lazy" />
-        </figure>
-        <div>
-          <span class="no" aria-hidden="true">02</span>
-          <p class="kicker"><span data-l="de">Ab in die Luft</span><span data-l="en">Take to the skies</span></p>
-          <h3><span data-l="de">Am Gleitschirm vom Rinerhorn</span><span data-l="en">Paragliding from the Rinerhorn</span></h3>
-          <p><span data-l="de">Aufziehen, ein paar Schritte den Hang hinunter, und du fliegst. Das Vario piepst in der Thermik, Alpendohlen kreisen darin, der Talwind versetzt dich nach Nordosten. Mit dem Flugschein darfst du danach überall frei starten.</span><span data-l="en">Pull up the wing, a few steps down the slope, and you are flying. The vario beeps in the thermals, alpine choughs circle in them, the valley wind drifts you north-east. With the licence you may take off anywhere afterwards.</span></p>
-        </div>
-      </div>
-    </section>
-
-    <section class="rides" id="fahrzeuge">
-      <div class="wrap">
-        <div class="head">
-          <p class="kicker"><span data-l="de">Einfach einsteigen</span><span data-l="en">Just get in</span></p>
-          <h2><span data-l="de">Nimm, was <em>fährt</em></span><span data-l="en">Take any <em>ride</em></span></h2>
-          <p class="lede"><span data-l="de">Mit F steigst du in jedes Fahrzeug, das herumsteht: Auto, Bus, Velo, Pistenfahrzeug, Helikopter. Missionen startest du an ihrem Startpunkt mit Enter, oder direkt aus der Liste.</span><span data-l="en">Press F to get into any vehicle standing around: car, bus, bike, snowcat, helicopter. Start a mission with Enter at its starting point, or straight from the list.</span></p>
-        </div>
-        <div class="grid5" data-s="winter">
-          <figure>
-            <img src="./assets/welcome/snowcat-dischma-625.webp" srcset="./assets/welcome/snowcat-dischma-625.webp 625w, ./assets/welcome/snowcat-dischma-1000.webp 1000w" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Ein rotes Pistenfahrzeug präpariert eine Loipe" data-alt-en="A red snow groomer grooming a cross-country trail" alt="Ein rotes Pistenfahrzeug präpariert eine Loipe" loading="lazy" />
-            <figcaption><b><span data-l="de">Die Piste gehört dir</span><span data-l="en">Rule the slopes</span></b><span data-l="de">Mit dem Pistenfahrzeug die Loipe präparieren</span><span data-l="en">Grooming the cross-country trail in a snowcat</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/rega-heliport-625.webp" srcset="./assets/welcome/rega-heliport-625.webp 625w, ./assets/welcome/rega-heliport-1000.webp 1000w" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Der rote Rega-Helikopter auf dem Landeplatz des Spitals" data-alt-en="The red Rega helicopter on the hospital's helipad" alt="Der rote Rega-Helikopter auf dem Landeplatz des Spitals" loading="lazy" />
-            <figcaption><b><span data-l="de">Rettungsflug</span><span data-l="en">Rescue flight</span></b><span data-l="de">Im Rega-Helikopter zum Spital</span><span data-l="en">In the Rega helicopter to the hospital</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/plough-wolfgang-625.webp" srcset="./assets/welcome/plough-wolfgang-625.webp 625w, ./assets/welcome/plough-wolfgang-1000.webp 1000w" sizes="(min-width: 1000px) 392px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Ein Schneepflug räumt in der Nacht eine verschneite Strasse" data-alt-en="A snow plough clearing a snowy road at night" alt="Ein Schneepflug räumt in der Nacht eine verschneite Strasse" loading="lazy" />
-            <figcaption><b><span data-l="de">Nachtschicht</span><span data-l="en">Night shift</span></b><span data-l="de">Vor dem ersten Postauto den Wolfgang räumen</span><span data-l="en">Clearing the Wolfgang before the first PostBus</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/rhb-train-625.webp" srcset="./assets/welcome/rhb-train-625.webp 625w, ./assets/welcome/rhb-train-1000.webp 1000w" sizes="(min-width: 1000px) 392px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Ein roter Zug der Rhätischen Bahn in verschneiter Landschaft" data-alt-en="A red Rhaetian Railway train in a snowy landscape" alt="Ein roter Zug der Rhätischen Bahn in verschneiter Landschaft" loading="lazy" />
-            <figcaption><b><span data-l="de">Auf Schienen</span><span data-l="en">On rails</span></b><span data-l="de">Im Führerstand der RhB</span><span data-l="en">In the driver's cab of the RhB</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/flueela-snow-625.webp" srcset="./assets/welcome/flueela-snow-625.webp 625w, ./assets/welcome/flueela-snow-1000.webp 1000w" sizes="(min-width: 1000px) 392px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Ein blauer VW-Bus auf der verschneiten Flüelastrasse" data-alt-en="A blue VW van on the snowy Flüela road" alt="Ein blauer VW-Bus auf der verschneiten Flüelastrasse" loading="lazy" />
-            <figcaption><b><span data-l="de">Passfahrt</span><span data-l="en">Pass run</span></b><span data-l="de">Mit Sommerpneus auf Schnee zum Flüelapass</span><span data-l="en">Summer tyres on snow up to the Flüela Pass</span></figcaption>
-          </figure>
-        </div>
-        <div class="grid5" data-s="summer">
-          <figure>
-            <img src="./assets/welcome/summer-bus-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Ein blauer VW-Bus fährt im Sommer über die Promenade" data-alt-en="A blue VW van driving down the Promenade in summer" alt="Ein blauer VW-Bus fährt im Sommer über die Promenade" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Nimm, was fährt</span><span data-l="en">Take any ride</span></b><span data-l="de">Im VW-Bus über die Promenade</span><span data-l="en">Down the Promenade in the VW van</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/summer-heli-1000.jpg" sizes="(min-width: 1000px) 594px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Ein roter Helikopter fliegt über das grüne Tal" data-alt-en="A red helicopter flying over the green valley" alt="Ein roter Helikopter fliegt über das grüne Tal" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Ab in die Luft</span><span data-l="en">Take to the skies</span></b><span data-l="de">Im Helikopter über das Tal</span><span data-l="en">Over the valley in the helicopter</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/summer-town-1000.jpg" sizes="(min-width: 1000px) 392px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Davos im Sommer aus der Luft, Häuser zwischen Wald und Wiesen" data-alt-en="Davos in summer from the air, houses between forest and meadows" alt="Davos im Sommer aus der Luft, Häuser zwischen Wald und Wiesen" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Jede Strasse</span><span data-l="en">Every street</span></b><span data-l="de">Davos Platz und Dorf, Haus für Haus</span><span data-l="en">Davos Platz and Dorf, house by house</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/summer-schatzalp-1000.jpg" sizes="(min-width: 1000px) 392px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Blick von der Schatzalp über Davos und die Berge gegenüber" data-alt-en="The view from the Schatzalp over Davos and the mountains opposite" alt="Blick von der Schatzalp über Davos und die Berge gegenüber" loading="lazy" decoding="async" />
-            <figcaption><b>Schatzalp</b><span data-l="de">Der Blick übers ganze Tal</span><span data-l="en">The view across the whole valley</span></figcaption>
-          </figure>
-          <figure>
-            <img src="./assets/welcome/summer-lake-1000.jpg" sizes="(min-width: 1000px) 392px, (min-width: 640px) 50vw, 100vw" width="1000" height="625" data-alt-de="Der Davosersee aus der Luft, dahinter das Tal mit Davos" data-alt-en="Lake Davos from the air, the valley and the town beyond" alt="Der Davosersee aus der Luft, dahinter das Tal mit Davos" loading="lazy" decoding="async" />
-            <figcaption><b><span data-l="de">Davosersee</span><span data-l="en">Lake Davos</span></b><span data-l="de">Vom See das Tal hinunter</span><span data-l="en">From the lake down the valley</span></figcaption>
-          </figure>
-        </div>
-
         <div class="facts">
           <div>
             <span class="fig" aria-hidden="true">70+</span>
             <h3><span data-l="de">Über 70 Missionen</span><span data-l="en">Over 70 missions</span></h3>
-            <p><span data-l="de">Rettungsflüge, Arbeit auf der Strasse und am Berg, Rennen, Bars und Beizen. Jede mit Medaillen und eigener Rangliste.</span><span data-l="en">Rescue flights, work on the road and on the mountain, races, bars and restaurants. Each with medals and its own leaderboard.</span></p>
+            <p><span data-l="de">Rettungsflüge, Arbeit auf der Strasse und am Berg, Rennen, Bars und Beizen. Jede mit Medaillen in Gold, Silber und Bronze.</span><span data-l="en">Rescue flights, work on the road and on the mountain, races, bars and restaurants. Each with medals in gold, silver and bronze.</span></p>
           </div>
           <div>
             <span class="fig" aria-hidden="true">2</span>
             <h3><span data-l="de">Winter &amp; Sommer</span><span data-l="en">Winter &amp; summer</span></h3>
-            <p><span data-l="de">Winter und Sommer wechseln sich ab, die Tage werden kürzer und länger. Manche Missionen gibt es nur bei Schnee, andere nur im Sommer oder nach Mitternacht.</span><span data-l="en">Winter and summer take turns, the days grow shorter and longer. Some missions only happen in the snow, others only in summer or after midnight.</span></p>
+            <p><span data-l="de">Die Jahreszeiten wechseln sich ab. Manche Missionen gibt es nur bei Schnee, andere nur im Sommer.</span><span data-l="en">The seasons take turns. Some missions only happen in the snow, others only in summer.</span></p>
           </div>
           <div>
             <span class="fig" aria-hidden="true">24 h</span>
-            <h3><span data-l="de">Tag und Nacht</span><span data-l="en">Day and night</span></h3>
-            <p><span data-l="de">Die Uhr geht weiter: Am Morgen dämmert es über den Bergen, am Abend gehen die Lichter an, und im Winter liegt Schnee bis ins Dorf.</span><span data-l="en">The clock keeps going: dawn breaks over the mountains, the lights come on in the evening, and in winter the snow lies right down into the village.</span></p>
+            <h3><span data-l="de">Tag, Nacht, Wetter</span><span data-l="en">Day, night, weather</span></h3>
+            <p><span data-l="de">Am Morgen Nebelmeer, am Abend die Lichter im Tal, dazwischen Sonne, Schneefall oder ein Gewitter mit Blitzen.</span><span data-l="en">A sea of fog in the morning, the valley's lights in the evening, and in between sunshine, snowfall or a thunderstorm with lightning.</span></p>
+          </div>
+          <div>
+            <span class="fig" aria-hidden="true">1 : 1</span>
+            <h3><span data-l="de">Gegen die anderen</span><span data-l="en">Against the others</span></h3>
+            <p><span data-l="de">Eine Rangliste für jede Mission, und Quad-Rennen gegen deine Freunde: Link schicken, losfahren.</span><span data-l="en">A leaderboard for every mission, and quad races against your friends: send the link and go.</span></p>
           </div>
         </div>
       </div>
@@ -996,8 +927,8 @@
       <div class="wrap">
         <div class="head">
           <p class="kicker"><span data-l="de">Heatmap und Live-Karte</span><span data-l="en">Heat map and live map</span></p>
-          <h2><span data-l="de">Wo Davos <em>gespielt</em> wird</span><span data-l="en">Where Davos is <em>played</em></span></h2>
-          <p class="lede"><span data-l="de">Die Spuren aller angemeldeten Spielerinnen und Spieler, und wer gerade unterwegs ist.</span><span data-l="en">The trails of all signed-in players, and who is out there right now.</span></p>
+          <h2><span data-l="de">Du bist <em>nicht allein</em></span><span data-l="en">You are <em>not alone</em></span></h2>
+          <p class="lede"><span data-l="de">Die Spuren aller angemeldeten Spielerinnen und Spieler, und wer gerade in der Stadt unterwegs ist.</span><span data-l="en">The trails of all signed-in players, and who is out in town right now.</span></p>
         </div>
         <div class="heat-panel" id="heat-panel" data-state="idle">
           <canvas data-heat="map" aria-hidden="true"></canvas>
@@ -1024,13 +955,26 @@
     </section>
 
     <section class="last">
+        <img class="bg" data-s="winter" src="./assets/welcome/story-w-a-ankunft-800.webp" srcset="./assets/welcome/story-w-a-ankunft-800.webp 800w, ./assets/welcome/story-w-a-ankunft-1600.webp 1600w" sizes="100vw" width="1600" height="900" data-alt-de="Die Spielfigur steht von hinten auf dem verschneiten Perron des Bahnhofs Davos Platz neben einem roten Zug der RhB, dahinter der Turm von St. Johann" data-alt-en="The player from behind on the snowy platform of Davos Platz station beside a red RhB train, the spire of St. Johann beyond" alt="Die Spielfigur steht von hinten auf dem verschneiten Perron des Bahnhofs Davos Platz neben einem roten Zug der RhB, dahinter der Turm von St. Johann" loading="lazy" decoding="async" />
+        <img class="bg" data-s="summer" src="./assets/welcome/story-s-a-ankunft-800.webp" srcset="./assets/welcome/story-s-a-ankunft-800.webp 800w, ./assets/welcome/story-s-a-ankunft-1600.webp 1600w" sizes="100vw" width="1600" height="900" data-alt-de="Die Spielfigur steht auf dem Perron des Bahnhofs Davos Platz vor einem roten Zug der RhB, dahinter der Turm von St. Johann" data-alt-en="The player stands on the platform of Davos Platz station in front of a red RhB train, the spire of St. Johann beyond" alt="Die Spielfigur steht auf dem Perron des Bahnhofs Davos Platz vor einem roten Zug der RhB, dahinter der Turm von St. Johann" loading="lazy" decoding="async" />
       <div class="wrap">
-        <h2><span data-l="de">Davos <em>wartet.</em></span><span data-l="en">Davos is <em>waiting.</em></span></h2>
-        <p class="lede"><span data-l="de">Du startest am Bahnhof Davos Platz. Melde dich an, damit dein Spiel auf allen Geräten weitergeht und deine Zeiten in die Ranglisten kommen, oder spiel zuerst fünf Minuten als Gast.</span><span data-l="en">You start at Davos Platz station. Sign in so that your game carries on across all your devices and your times go on the leaderboards, or play five minutes as a guest first.</span></p>
-        <a class="btn big" href="./play.html"><span><span data-l="de">Jetzt spielen</span><span data-l="en">Play now</span></span></a>
+        <p class="kicker" style="justify-content: center"><span data-l="de">Nächster Halt</span><span data-l="en">Next stop</span></p>
+        <h2><span data-l="de">Davos <em>Platz.</em></span><span data-l="en">Davos <em>Platz.</em></span></h2>
+        <p class="lede"><span data-l="de">Dein Zug fährt ein. Melde dich an, damit dein Spiel auf allen Geräten weitergeht und deine Zeiten in die Ranglisten kommen, oder steig zuerst fünf Minuten als Gast aus.</span><span data-l="en">Your train is pulling in. Sign in so that your game carries on across all your devices and your times go on the leaderboards, or step off as a guest for five minutes first.</span></p>
+        <a class="btn big" href="./play.html"><span><span data-l="de">Aussteigen und spielen</span><span data-l="en">Step off and play</span></span></a>
       </div>
     </section>
   </main>
+
+  <dialog class="cinema" id="trailer" data-label-de="Trailer" data-label-en="Trailer" aria-label="Trailer">
+    <button class="close" type="button" data-close-trailer><span data-l="de">Schliessen</span><span data-l="en">Close</span> <i aria-hidden="true">✕</i></button>
+    <div class="screen">
+      <video playsinline preload="none" poster="./assets/welcome/trailer-winter-poster.jpg" width="1280" height="720" data-label-de="Trailer zu GTA Davos, 54 Sekunden, mit Ton" data-label-en="Trailer for GTA Davos, 54 seconds, with sound" aria-label="Trailer zu GTA Davos, 54 Sekunden, mit Ton">
+        <source src="./assets/welcome/trailer-winter-de.mp4" type="video/mp4" />
+      </video>
+      <button class="play" type="button"><i aria-hidden="true"></i><span><span data-l="de">Trailer abspielen · mit Ton</span><span data-l="en">Play trailer · with sound</span></span></button>
+    </div>
+  </dialog>
 
   <footer>
     <div class="wrap">
@@ -1061,6 +1005,10 @@
       } else film?.remove();
 
       const screen = document.querySelector('.screen'), trailer = screen.querySelector('video');
+      const cinema = document.getElementById('trailer');
+      cinema.addEventListener('close', () => trailer.pause());
+      cinema.addEventListener('click', (e) => { if (e.target === cinema) cinema.close(); }); // (a click on the dark around it)
+      cinema.querySelector('[data-close-trailer]').addEventListener('click', () => cinema.close());
       const start = () => {
         screen.classList.add('is-on');
         trailer.controls = true;
@@ -1073,14 +1021,14 @@
       for (const link of document.querySelectorAll('[data-play-trailer]')) {
         link.addEventListener('click', (e) => {
           e.preventDefault();
-          document.getElementById('trailer').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          cinema.showModal();
           start();
         });
       }
     })();
   </script>
   <script>
-    // What makes the page a place: the hero's air and its line of HUD, the day told by scrolling, and the sections rising
+    // What makes the page a place: the hero's air and its line of HUD (the station's board), and the sections rising
     // into view. All of it follows html[data-season] (set in the head, turned by the switch in the module below).
     (() => {
       const root = document.documentElement;
@@ -1142,88 +1090,15 @@
         run();
       }
 
-      // One day in Davos. How far the section has scrolled past its sticky stage picks the hour (li.is-on); within an
-      // hour the clock first rests, then runs on to the next one's time, and the day's rail fills along with it. The
-      // pictures are fetched as their hour comes near (data-src), the first ones when the section does.
-      const day = document.querySelector('.day');
-      if (day) {
-        const stage = day.querySelector('.day-stage'), rail = day.querySelector('.day-rail div'), count = day.querySelector('[data-day-count]');
-        const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
-        const two = (n) => String(n).padStart(2, '0');
-        const paint = (el, m) => { // (each digit in a cell of its own width: the clock doesn't shiver as it runs)
-          m = Math.round(m) % 1440;
-          const text = `${two(Math.floor(m / 60))}:${two(m % 60)}`;
-          if (el.dataset.shown === text) return;
-          el.dataset.shown = text;
-          el.innerHTML = [...text].map((c) => (c === ':' ? '<i class="c">:</i>' : `<i>${c}</i>`)).join('');
-        };
-        let list = null, steps = [], ticks = [], at = -1, near = false, queued = false;
-        const fetchPicture = (li) => { const img = li?.querySelector('img[data-src]'); if (img && !img.getAttribute('src')) img.src = img.dataset.src; };
-        const turn = () => { // (the day of the page's season)
-          const next = day.querySelector(`ol[data-s="${root.dataset.season === 'summer' ? 'summer' : 'winter'}"]`);
-          if (next === list) return;
-          for (const li of steps) li.classList.remove('is-on');
-          list = next;
-          steps = [...list.children];
-          at = -1;
-          day.style.setProperty('--n', steps.length);
-          for (const t of ticks) t.remove();
-          ticks = steps.map((li, k) => {
-            const tick = document.createElement('span'), label = document.createElement('b');
-            tick.style.left = `${(k / (steps.length - 1)) * 100}%`;
-            label.textContent = li.dataset.t;
-            tick.append(label);
-            rail.append(tick);
-            paint(li.querySelector('.day-time'), minutes(li.dataset.t));
-            return tick;
-          });
-        };
-        const frame = () => {
-          queued = false;
-          turn();
-          const n = steps.length, span = day.offsetHeight - stage.offsetHeight;
-          const p = span > 0 ? Math.min(1, Math.max(0, -day.getBoundingClientRect().top / span)) : 0;
-          const f = Math.min(p * n, n - 0.0001), i = Math.floor(f), part = f - i;
-          if (i !== at) {
-            steps.forEach((li, k) => {
-              li.classList.toggle('is-on', k === i);
-              if (k !== i) { li.style.removeProperty('--f'); paint(li.querySelector('.day-time'), minutes(li.dataset.t)); }
-            });
-            ticks.forEach((t, k) => { t.classList.toggle('is-on', k === i); t.classList.toggle('is-past', k <= i); });
-            if (near) for (const k of [i, i + 1, i - 1]) fetchPicture(steps[k]);
-            count.textContent = `${two(i + 1)} / ${two(n)}`;
-            at = i;
-          }
-          const li = steps[i], t0 = minutes(li.dataset.t);
-          let t1 = steps[i + 1] ? minutes(steps[i + 1].dataset.t) : t0;
-          if (t1 < t0) t1 += 1440; // (past midnight)
-          const go = calm.matches ? 0 : Math.max(0, (part - 0.4) / 0.6) ** 2;
-          paint(li.querySelector('.day-time'), go > 0.995 ? t1 : t0 + Math.floor((t1 - t0) * go));
-          if (!calm.matches) li.style.setProperty('--f', part.toFixed(3));
-          rail.style.setProperty('--p', Math.min(1, (i + go) / (n - 1)).toFixed(4));
-        };
-        const ask = () => { if (near && !queued) { queued = true; requestAnimationFrame(frame); } };
-        addEventListener('scroll', ask, { passive: true });
-        addEventListener('resize', ask);
-        onSeason(() => { frame(); if (near) for (const k of [at, at + 1]) fetchPicture(steps[k]); });
-        if ('IntersectionObserver' in window) {
-          new IntersectionObserver((entries) => {
-            near = entries[0].isIntersecting;
-            if (near) { at = -1; frame(); }
-          }, { rootMargin: '700px 0px' }).observe(day);
-        } else near = true;
-        frame();
-      }
-
       // The sections rise into view, once each
       if (!calm.matches && 'IntersectionObserver' in window) {
         const seen = new IntersectionObserver((entries) => {
           for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); }
         }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
-        const rising = document.querySelectorAll('.head, .screen, .place > *, .chapter > *, .grid5 figure, .facts > div, .numbers, .travel, .heat-panel, .last .wrap');
+        const rising = document.querySelectorAll('.head, .chap-head, .chap-text, .shot, .welt-in > *, .facts > div, .numbers, .travel, .heat-panel, .last .wrap');
         rising.forEach((el) => {
           el.classList.add('rv');
-          if (el.matches('.grid5 figure, .facts > div, .chapter > div')) el.style.setProperty('--d', `${[...el.parentNode.children].indexOf(el) * 80}ms`);
+          if (el.matches('.facts > div, .welt-in > *')) el.style.setProperty('--d', `${[...el.parentNode.children].indexOf(el) * 80}ms`);
           seen.observe(el);
         });
         root.classList.add('rises');
@@ -1238,11 +1113,11 @@
     const META = {
       de: {
         title: 'GTA Davos – Grand Theft Alps | Gratis-Browsergame',
-        description: 'GTA Davos – Grand Theft Alps: das Open-World-Spiel in ganz Davos, im Massstab 1:1 und gratis im Browser. Nimm jedes Fahrzeug, das herumsteht: Auto, VW-Bus, Pistenfahrzeug, RhB, Rega-Helikopter oder Gleitschirm. Über 70 Missionen in Sommer und Winter, bei Tag und Nacht.'
+        description: "GTA Davos – Grand Theft Alps: Du steigst am Bahnhof Davos Platz aus dem Zug, ohne Auto, ohne Job. Ganz Davos als offene Welt im Massstab 1:1, gratis im Browser: Nimm jedes Fahrzeug, das herumsteht, arbeite dich durch über 70 Missionen, in Sommer und Winter, bei Tag und Nacht."
       },
       en: {
         title: 'GTA Davos – Grand Theft Alps | Free browser game',
-        description: 'GTA Davos – Grand Theft Alps: the open-world game across all of Davos, at 1:1 and free in your browser. Take any vehicle standing around: car, VW van, snowcat, the RhB, the Rega helicopter or a paraglider. Over 70 missions in summer and winter, by day and by night.'
+        description: "GTA Davos – Grand Theft Alps: you step off the train at Davos Platz with no car and no job. All of Davos as an open world at 1:1, free in your browser: take any vehicle standing around and work your way through over 70 missions, in summer and winter, by day and night."
       }
     };
     const TRAVEL = {
