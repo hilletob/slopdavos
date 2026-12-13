@@ -1,6 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrameGuard, createGpuFrameLoop, watchDeviceLost, deviceGone, FRAME_ERROR_KEY, LOST_KEY, SHOW_AFTER, RELOAD_GAP } from '../js/frame-guard.js';
+import { createFrameGuard, createGpuFrameLoop, createSceneryQueue, watchDeviceLost, deviceGone, FRAME_ERROR_KEY, LOST_KEY, SHOW_AFTER, RELOAD_GAP } from '../js/frame-guard.js';
+
+test('scenery waits for rendered views and shares the available frames with nearby houses', async () => {
+  const queue = createSceneryQueue();
+  const jobs = [];
+  queue.wait().then(() => jobs.push('tile'));
+  queue.wait().then(() => jobs.push('relief'));
+  let nearby = 0;
+  const update = () => ++nearby === 1;
+  for (let i = 0; i < 11; i++) queue.frame(0, update);
+  assert.equal(nearby, 0);
+  for (let i = 0; i < 40; i++) queue.frame(1, update);
+  assert.equal(nearby, 0);
+  queue.frame(0, update);
+  queue.frame(0, update);
+  await Promise.resolve();
+  assert.equal(nearby, 1);
+  assert.deepEqual(jobs, []);
+  queue.frame(0, update);
+  queue.frame(0, update);
+  await Promise.resolve();
+  assert.deepEqual(jobs, ['tile']);
+  queue.frame(0, update);
+  queue.frame(0, update);
+  await Promise.resolve();
+  assert.deepEqual(jobs, ['tile', 'relief']);
+});
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), m }; };
 

@@ -98,6 +98,25 @@ export function createGpuFrameLoop({ queue, draw, onFailure, now = () => perform
   };
 }
 
+/** On phones, let the first view settle before background builders take turns.
+ * Only rendered views advance the queue. No accumulated credits after a GPU stall or a hidden tab. */
+export function createSceneryQueue() {
+  const waiting = [];
+  let remaining = 12;
+  return {
+    wait: () => new Promise((resolve) => waiting.push(resolve)),
+    frame(deferred, updateNearby) {
+      if (deferred) {
+        remaining = Math.max(remaining, 2);
+        return;
+      }
+      if (--remaining > 0) return;
+      remaining = 2;
+      if (!updateNearby()) waiting.shift()?.();
+    }
+  };
+}
+
 /** The message on screen, with the text to pass on and a reload button (`reload`: what it does; js/main.js leaves the page first) */
 export function showFault(text, reload = () => window.location.reload(), label = 'Neu laden') {
   if (document.getElementById('frame-fault')) return;

@@ -2,8 +2,12 @@ import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
 import { Builder, disposeBuildingMaterial, flatRoof } from './building-kit.js';
 import { snowyRoof } from './season.js';
-import { WORLD_CELL, cellKey } from './world-cells.js';
+import { cellKey } from './world-cells.js';
 import { WorldStreamer } from './world-stream.js';
+
+// A 500 m street cell can hold several whole districts. Keep the much heavier
+// balconies, windows and trim local to the next few streets.
+const DETAIL_CELL = 250;
 
 const roofColours = {
   roof: [0.10, 0.096, 0.092],
@@ -74,7 +78,7 @@ export function createResidentialBuildings(scene, compact) {
   shells.userData.terrain = 'absolute';
   scene.add(shells);
   const streamer = new WorldStreamer({
-    scene, radius: 450, hysteresis: 250, name: 'ResidentialDetails',
+    scene, cell: DETAIL_CELL, radius: 150, hysteresis: 100, name: 'ResidentialDetails',
     centerWorld: false, includeCell: (key) => cells.has(key),
     onAdded: (_objects, _colliders, cell) => {
       cells.get(cell.key).shell.visible = false;
@@ -111,7 +115,7 @@ export function createResidentialBuildings(scene, compact) {
     add(houses, district) {
       houses.forEach((house, index) => {
         const [x, z] = house.outline[0];
-        const key = cellKey(Math.floor(x / WORLD_CELL), Math.floor(z / WORLD_CELL));
+        const key = cellKey(Math.floor(x / DETAIL_CELL), Math.floor(z / DETAIL_CELL));
         if (!cells.has(key)) {
           cells.set(key, { builder: new Builder({ name: `Residential shell ${key}` }), selections: new Map() });
         }
@@ -129,13 +133,17 @@ export function createResidentialBuildings(scene, compact) {
       roof.colorNode = snowyRoof(attribute('color', 'vec3'), 1);
       for (const cell of cells.values()) {
         cell.shell = new THREE.Group();
-        cell.shell.add(...cell.builder.meshes({ walls, roof }));
+        for (const mesh of cell.builder.meshes({ walls, roof })) {
+          mesh.geometry.deleteAttribute('uv'); // both shell materials use only vertex colours
+          cell.shell.add(mesh);
+        }
         delete cell.builder;
         shells.add(cell.shell);
       }
       compact([shells]);
     },
     update(x, z) { streamer.update(x, z); },
+    get pending() { return !!streamer.busy || streamer.queue.length > 0; },
     info() { return { ...streamer.info(), shells: cells.size }; }
   };
 }

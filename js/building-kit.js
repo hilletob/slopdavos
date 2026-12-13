@@ -68,23 +68,19 @@ export function litWindow(cx, cy, seed, { share, late, tone, vary = true }) {
  */
 export function atlasCanvas(size, cells) {
   const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = typeof size === 'number' ? [size, size] : size;
+  const [width, height] = typeof size === 'number' ? [size, size] : size;
+  // Draw in logical coordinates straight into the texture. Keeping a full-size canvas alongside
+  // each phone atlas used four times as many extra pixels as the texture itself.
+  const scale = width > 64 ? Math.max(0.5, QUALITY.atlasScale ?? 1) : 1;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
   const g = canvas.getContext('2d');
+  if (scale !== 1) g.scale(canvas.width / width, canvas.height / height);
   const cell = (key, draw) => { const [x, y, w, h] = cells[key]; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); draw(w, h); g.restore(); };
   return { canvas, g, cell };
 }
-/** The canvas as a texture (sRGB, anisotropic). On the mobile profile (QUALITY.atlasScale < 1) the atlas goes to the GPU
- * at half its size: some fifty hand-built houses each bring one, up to 1024 × 512, which together took a good part of
- * what the iPhone's GPU process may hold (js/quality.js); the lettering stays legible at half (nothing redraws these atlases after
- * they are made) */
+/** The finished atlas as a texture (sRGB, anisotropic). */
 export function canvasTexture(canvas) {
-  const scale = Math.max(0.5, QUALITY.atlasScale ?? 1);
-  if (scale < 1 && typeof document !== 'undefined' && canvas.width > 64) {
-    const half = document.createElement('canvas');
-    half.width = Math.round(canvas.width * scale); half.height = Math.round(canvas.height * scale);
-    const g = half.getContext('2d');
-    if (g?.drawImage) { g.imageSmoothingQuality = 'high'; g.drawImage(canvas, 0, 0, half.width, half.height); half.scaledFrom = canvas; canvas = half; }
-  }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;

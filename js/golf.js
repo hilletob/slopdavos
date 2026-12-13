@@ -152,17 +152,18 @@ function mowDirection(ring) {
   return [best.dx / L, best.dz / L];
 }
 
-function buildSurfaceGeometry() {
+function* surfaceParts() {
   const parts = [];
   const outlineBounds = GOLF.outline.map(bbox).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
   const clearance = roughClearance(outlineBounds);
   const surfaces = [
     ...GOLF.outline.map((ring) => ({ kind: 'rough', ring })),
     ...GOLF.areas.filter((a) => !a.drawn) // (the ponds the lakes already draw stay theirs)
-  ];
+  ].filter(({ ring }) => {
+    const [x0, z0, x1, z1] = bbox(ring);
+    return boxInWorld(x0, x1, z0, z1);
+  });
   for (const s of surfaces) {
-    const [x0, z0, x1, z1] = bbox(s.ring);
-    if (!boxInWorld(x0, x1, z0, z1)) continue; // (the mobile profile: only near the start, js/quality.js worldRadius)
     const flat = polygonGeometry(s.ring);
     const g = drapeOverlay(flat, { maxEdge: MAX_EDGE[s.kind], lift: LIFT });
     flat.dispose();
@@ -180,6 +181,7 @@ function buildSurfaceGeometry() {
     g.setAttribute('golfMow', new THREE.BufferAttribute(mow, 2));
     g.setAttribute('golfMask', new THREE.BufferAttribute(mask, 1));
     parts.push(g);
+    yield;
   }
   if (!parts.length) return null;
   const merged = mergeGeometries(parts, false);
@@ -320,11 +322,25 @@ function buildTeeMarkers() {
   return mesh;
 }
 
-export function buildGolf(scene) {
+// Keep the synchronous desktop build. On a phone, spread the draping of the
+// individual surfaces over the same frame queue as the other scenery.
+export function buildGolf(scene, waitForFrame) {
+  const parts = surfaceParts();
+  function advance() {
+    const start = performance.now();
+    for (;;) {
+      const part = parts.next();
+      if (part.done) return addGolf(scene, part.value);
+      if (waitForFrame && performance.now() - start >= 6) return waitForFrame().then(advance);
+    }
+  }
+  return advance();
+}
+
+function addGolf(scene, geometry) {
   const group = new THREE.Group();
   group.name = 'Golf Club Davos';
   group.userData.terrain = 'absolute'; // draped above
-  const geometry = buildSurfaceGeometry();
   if (geometry) {
     const mesh = new THREE.Mesh(geometry, createSurfaceMaterial());
     mesh.name = 'Golf course';

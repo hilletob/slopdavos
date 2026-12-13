@@ -2,9 +2,35 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three/webgpu';
 import { buildAnemonenweg, HOUSES } from '../js/anemonenweg.js';
+import { atlasCanvas, canvasTexture } from '../js/building-kit.js';
 import { createResidentialBuildings } from '../js/residential-buildings.js';
 import { QUALITY } from '../js/quality.js';
 import { streamSwissBuildings } from '../js/swissbuildings3d.js';
+
+test('the phone draws signs at their final size without allocating a second canvas', (t) => {
+  const original = QUALITY.atlasScale, doc = globalThis.document;
+  t.after(() => {
+    QUALITY.atlasScale = original;
+    if (doc === undefined) delete globalThis.document;
+    else globalThis.document = doc;
+  });
+  const scales = [];
+  let canvases = 0;
+  globalThis.document = { createElement() {
+    canvases++;
+    return { getContext: () => ({ scale: (...args) => scales.push(args) }) };
+  } };
+  QUALITY.atlasScale = 0.25;
+  const { canvas } = atlasCanvas([1024, 512], {});
+  const texture = canvasTexture(canvas);
+  assert.equal(texture.image, canvas);
+  assert.equal(canvases, 1);
+  assert.deepEqual([canvas.width, canvas.height], [512, 256]);
+  assert.deepEqual(scales, [[0.5, 0.5]]);
+  QUALITY.atlasScale = 1;
+  assert.equal(atlasCanvas(1024, {}).canvas.width, 1024);
+  assert.equal(scales.length, 1);
+});
 
 const triangles = (root) => {
   let total = 0;
@@ -36,9 +62,11 @@ test('residential shells retain the district colliders and give way to details o
   assert.ok(residential.covered.has(HOUSES[0].id));
   assert.ok(triangles(shells) > 0 && triangles(shells) < triangles(full.group) / 2);
   assert.equal(triangles(details), 0);
+  shells.traverse((o) => { if (o.isMesh) assert.equal(o.geometry.attributes.uv, undefined); });
 
   const [x, z] = HOUSES[0].outline[0];
   residential.update(x, z);
+  assert.equal(residential.pending, true);
   await waitFor(() => residential.info().built > 0 && !residential.info().busy);
   assert.ok(shells.children.some((shell) => !shell.visible));
   assert.ok(triangles(details) > 0);
@@ -49,6 +77,7 @@ test('residential shells retain the district colliders and give way to details o
     return residential.info().dropped > 0;
   });
   assert.ok(disposed > 0);
+  assert.equal(residential.pending, false);
   assert.equal(triangles(details), 0);
   assert.ok(shells.children.every((shell) => shell.visible));
 });

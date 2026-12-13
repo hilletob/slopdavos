@@ -233,7 +233,7 @@ import { MapSystem } from './town-map.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
 import { CityAudioSystem } from './audio-system.js';
 import { CarRadio } from './car-radio.js';
-import { createFrameGuard, createGpuFrameLoop, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
+import { createFrameGuard, createGpuFrameLoop, createSceneryQueue, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
 import { markWorldReady } from './world-ready.js';
 import { createWorldDrawBudget, precompileShaders, renderEmptyFrame } from './shader-warmup.js';
 import { setupPopovers, setupFigureMenu, setupCredits, blurClickedButtons } from './hud-dialogs.js';
@@ -279,7 +279,7 @@ const SAVED_PLAYER = (() => { const s = readJson(KEYS.playerState); return s?.ve
 // js/main.js
 // Main entry point for Davos in Three.js WebGPURenderer & TSL (three.js dev, see index.html)
 
-// Start-up breadcrumbs (localStorage KEYS.boot): the stage reached and any error, kept until the first frame.
+// Keep the phone's breadcrumbs through the first streamed scenery as well.
 // A phone that kills the tab mid-start (iOS does, without a message) shows on its next start where the last one ended.
 const BOOT_KEY = KEYS.boot;
 // (the stage carries the ?qset=skip:... setting along: "compile 3/40 terrain [skip: landmarks+lights]")
@@ -290,8 +290,26 @@ const boot = {
   save() { writeJson(BOOT_KEY, this.state); }, // (storage may be off)
   finished: false,
   stage(label) { if (this.finished) return; this.state.stage = label + SKIP_TAG; this.save(); },
-  error(message) { if (this.finished) return; if (this.state.errors.length < 5) this.state.errors.push(String(message).slice(0, 600)); this.save(); },
-  done() { this.finished = true; try { localStorage.removeItem(BOOT_KEY); } catch { /* storage may be off */ } }
+  error(message) { if (this.finished && !this.tracking) return; if (this.state.errors.length < 5) this.state.errors.push(String(message).slice(0, 600)); this.save(); },
+  clear() {
+    this.tracking = false;
+    try { localStorage.removeItem(BOOT_KEY); } catch { /* storage may be off */ }
+  },
+  done(track) {
+    this.finished = true;
+    if (!track) return this.clear();
+    this.tracking = true;
+    this.started = performance.now();
+    this.checkpoint('first frame');
+    addEventListener('pagehide', () => this.clear(), { once: true });
+  },
+  checkpoint(label) {
+    if (!this.tracking) return;
+    const seconds = Math.floor((performance.now() - this.started) / 1000);
+    if (seconds >= 30) return this.clear();
+    this.state.stage = `+${seconds}s ${label}` + SKIP_TAG;
+    this.save();
+  }
 };
 boot.save();
 // (where it happened too: file, line and the first frames of the stack; "Script error." alone says nothing)
@@ -445,10 +463,9 @@ async function initApp() {
   // playing. Each part built gets what the start-up build gives the static scenery below: compacted, its instances in
   // storage buffers, its matrices set (the scene's are frozen), its colliders with the controllers
   const worldHooks = { controllers: null };
-  // (cells whose square comes within the radius: as the cells own what lies in their square, the detail reaches
-  // 300-800 m farther than that, and ~22 cells of 500 m cover about the area the old circle of 1300 m did)
+  // Limit the phone's rolling street cells independently of the ski runs and trails built once at the start.
   const world = QUALITY.worldRadius > 0 ? new WorldStreamer({
-    scene, radius: Math.max(500, QUALITY.worldRadius - 300), hysteresis: 300,
+    scene, radius: Math.max(500, QUALITY.worldRadius - (QUALITY.name === 'mobile' ? 700 : 300)), hysteresis: 300,
     onAdded: (objects, colliders) => {
       compact(objects);
       for (const root of objects) {
@@ -501,23 +518,25 @@ async function initApp() {
   const winterHikers = skipped('winter') ? { update: NOOP } : buildWinterHikers(scene); // winter hikers (and dogs) on them near the camera (js/winter-hikers.js)
   // (the mobile profile, js/quality.js: the golf course and the streams are built a few seconds after the first frame,
   // one at a time: their build allocates ~1.5 GB of short-lived arrays, which then never adds to the start's peak)
+  const scenery = QUALITY.name === 'mobile' ? createSceneryQueue() : null;
   const deferred = [];
-  const buildLater = (build) => (QUALITY.deferScenery ? deferred.push(build) : build());
-  if (!skipped('golf')) buildLater(() => buildGolf(scene)); // the Golf Club Davos' fairways, greens, tees and bunkers, under the snow in winter
+  const buildLater = (name, build) => (QUALITY.deferScenery ? deferred.push({ name, build }) : build());
+  if (!skipped('golf')) buildLater('golf', () => buildGolf(scene, scenery?.wait));
   // the vector ground: the sports grounds' tartan, turf and clay and their lines, traced from the full-resolution aerial
   // photo (js/vector-ground.js), sharp where the orthophoto is not; cell by cell round the player on the phone
-  if (!skipped('ground') && !world) buildLater(() => buildVectorGround(scene));
+  if (!skipped('ground') && !world) buildLater('ground', () => buildVectorGround(scene).group);
   if (world && !skipped('ground')) world.addBuilder(vectorGroundBuilder());
   if (!skipped('ground')) setGroundCoverage(groundCoverage()); // (measured per chunk; QUALITY.orthoSkipCoverage decides)
   // the road paint and the yards traced from the aerial photo, cell by cell near the camera (js/vector-ground.js)
   const groundMarkings = skipped('ground') ? { update: NOOP } : streamGroundMarkings(scene);
   const winterSports = skipped('winter') ? { update: NOOP } : buildWinterSports(scene); // skiers and snowboarders on the runs near the camera, in winter
-  if (!skipped('streams')) buildLater(() => buildStreams(scene)); // the Landwasser's open stretches, the Dischmabach and the side creeks
+  if (!skipped('streams')) buildLater('streams', () => buildStreams(scene)); // the Landwasser's open stretches, the Dischmabach and the side creeks
   const shops = skipped('shops') ? { refine: NOOP } : buildShops(scene); // the businesses' signs (js/shops-data.js)
   const parking = skipped('parking') || world ? { colliders: [], update: NOOP } : buildParking(scene); // the car parks' bays and parked cars (js/parking-data.js)
   if (world && !skipped('parking')) world.addBuilder(parkingBuilder()); // (cell by cell round the player instead)
   const residential = QUALITY.name === 'mobile' ? createResidentialBuildings(scene, compact) : null;
   const residentialOptions = residential ? { streamer: residential } : undefined;
+  const firstBuilding = scene.children.length;
   const detailHouses = skipped('detailhouses') ? { colliders: [] } : buildDetailHouses(scene); // houses rebuilt from photographs (js/detail-houses.js)
   const landmarkBuildings = skipped('landmarks') ? { colliders: [] } : buildLandmarkBuildings(scene); // Eisstadion, Kongresszentrum, eau-là-là, Natureisbahn (js/landmark-buildings.js)
   const pfadiheim = skipped('pfadiheim') ? { colliders: [] } : buildPfadiheim(scene); // the Pfadiheim Davos, after its photographs (js/pfadiheim.js)
@@ -695,7 +714,10 @@ async function initApp() {
   const bruechweg = skipped('bruechweg') ? { colliders: [] } : buildBruechweg(scene, residentialOptions); // Clavadel: the Zürcher Höhenklinik's yellow block and staff house, the Naturfreundehaus, Chalet Waldruh, the Clavadeleralp restaurant and the farms along the Brüchweg (js/bruechweg.js) (js/bruechweg.js)
   const eggaBodenstrasse = skipped('eggaBodenstrasse') ? { colliders: [] } : buildEggaBodenstrasse(scene, residentialOptions); // the farms, the Sertig school and the restaurant along the Clavadelerstrasse, Egga-Bodenstrasse and Sertigerstrasse above Clavadel (js/egga-bodenstrasse.js) (js/egga-bodenstrasse.js)
   const junkerbodenstrasse = skipped('junkerbodenstrasse') ? { colliders: [] } : buildJunkerbodenstrasse(scene, residentialOptions); // Islen, Junkerboden, the Waldalpen huts, the Hubelhütte and the new Clavadel houses along the Clavadelerstrasse and Landwasserstrasse (js/junkerbodenstrasse.js) (js/junkerbodenstrasse.js)
+  // This synchronous block adds the bespoke buildings. Their collision outlines are stored separately.
+  const staticBuildings = new Set(residential ? scene.children.slice(firstBuilding) : []);
   if (residential) {
+    compact(staticBuildings);
     boot.stage('residential shells');
     residential.finishShells();
     markInit('residential shells');
@@ -707,7 +729,7 @@ async function initApp() {
   try {
     // (the mobile profile: first of the deferred scenery, after the first frame, its build's garbage apart from the town's)
     if (!skipped('surroundings')) {
-      if (QUALITY.deferScenery) deferred.unshift(() => buildSurroundings(scene).catch((error) => console.warn('[surroundings] the horizon stays empty:', error)));
+      if (QUALITY.deferScenery) deferred.unshift({ name: 'surroundings', build: () => buildSurroundings(scene, scenery?.wait) });
       else await buildSurroundings(scene);
     }
   } catch (error) {
@@ -746,6 +768,7 @@ async function initApp() {
       center: Number.isFinite(savedSpawn?.x) ? savedSpawn : FIRST_START,
       nearRadius: QUALITY.buildingNear, concurrency: QUALITY.buildingLoads,
       deferDistant: !!residential,
+      waitForFrame: scenery?.wait,
       // (`near`: the tiles around the player the start waits for; the rest of the valley's come in while playing)
       onProgress: (done, total, near) => {
         if (!swissBuildings) boot.stage(`swissbuildings3d ${done}/${near} (of ${total})`);
@@ -907,20 +930,21 @@ async function initApp() {
   let releasedMB = 0;
   // The deferred scenery (see buildLater), once the town is on screen
   const buildDeferred = async () => {
-    const build = deferred.shift();
-    if (!build) return;
-    const before = new Set(scene.children);
+    const job = deferred.shift();
+    if (!job) return;
+    if (scenery) await scenery.wait();
+    boot.checkpoint(job.name);
     try {
-      await build(); // (the relief around the town loads its data first)
+      const root = await job.build();
+      finishLateScenery([root]);
     } catch (error) {
       console.warn('[deferred]', error);
     }
-    finishLateScenery(scene.children.filter((o) => !before.has(o)));
     setTimeout(buildDeferred, 1500);
   };
   const releaseStatic = () => {
     if (QUALITY.releaseCpu === false) return; // (?qset=releaseCpu:false keeps every CPU copy)
-    const roots = scene.children.filter((o) => STATIC_ROOTS.has(o.name) || (buildingsSettled && o === swissStream?.group));
+    const roots = scene.children.filter((o) => STATIC_ROOTS.has(o.name) || staticBuildings.has(o) || (buildingsSettled && o === swissStream?.group));
     const bytes = releaseUploadedGeometry(renderer, roots, {
       skip: (o) => o.name === 'Trees'
     });
@@ -1471,6 +1495,12 @@ async function initApp() {
   let fpsTimer = 0;
   let nextPlayerSave = 0;
   let warmedUp = false; // see the first frame below
+  let nextCheckpoint = 0;
+  const updateNearby = () => {
+    const p = controllerManager.getActiveEntity().position;
+    residential.update(p.x, p.z);
+    return residential.pending;
+  };
   let drewView = false;
   const drawView = () => {
     drewView = true;
@@ -1568,10 +1598,9 @@ async function initApp() {
     swissStream?.updateRoofDetail(cameraSystem.camera.position); // sharp roof crops near the camera
     parking.update(cameraSystem.camera.position); // parked cars: full near the camera, proxies farther
     groundMarkings.update(cameraSystem.camera.position); // the traced road paint near the camera
-    if (world || residential) {
+    if (world) {
       const p = controllerManager.getActiveEntity().position;
-      world?.update(p.x, p.z, cameraSystem.camera.position);
-      if (boot.finished) residential?.update(p.x, p.z);
+      world.update(p.x, p.z, cameraSystem.camera.position);
     }
     winterSports.update(dt, cameraSystem.camera); // skiers and snowboarders near the camera (winter only)
     if (!skipped('winter')) groomMap.update(dt, cameraSystem.camera.position, controllerManager); // the snow's wear, the groomer's tracks
@@ -1609,6 +1638,13 @@ async function initApp() {
     if (xr?.presenting) xr.render(); // (both eyes, without the post-processing chain: js/xr.js)
     else if (!warmedUp || !mapSystem.fullMapCovers) {
       const deferredDraws = drawView();
+      if (boot.finished && scenery && !document.hidden) {
+        scenery.frame(deferredDraws, updateNearby);
+        if (boot.tracking && now >= nextCheckpoint) {
+          nextCheckpoint = now + 1000;
+          boot.checkpoint(`world · houses ${residential.info().parts} · geo ${renderer.info.memory.geometries} · shaders ${shaderLog?.modules ?? '-'}`);
+        }
+      }
       if (!warmedUp && deferredDraws) {
         loading.say(msg('Preparing the first view…', 'Die erste Ansicht wird aufgebaut …'));
         return;
@@ -1623,7 +1659,7 @@ async function initApp() {
       const device = renderer.backend.device;
       Promise.resolve(device && device.queue.onSubmittedWorkDone()).then(() => {
         markInit('gpu');
-        boot.done();
+        boot.done(!!scenery);
         swissStream?.resumeDistant();
         console.log(`[init] ${initTimings.join(', ')}`);
         // The optional account (js/account-ui.js), once the city stands: no part of a guest's start

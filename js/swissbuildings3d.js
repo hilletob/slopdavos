@@ -1161,7 +1161,7 @@ function fetchDeadline(ms) {
  * With `deferDistant`, the start tiles also complete their merged cells. Call `resumeDistant()` after the first frame.
  */
 export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadius = 450, concurrency = 8,
-  deferDistant = false, onProgress } = {}) {
+  deferDistant = false, waitForFrame, onProgress } = {}) {
   const group = new THREE.Group();
   group.name = 'swissbuildings3d';
   group.userData.terrain = 'absolute'; // baked in world heights
@@ -1298,7 +1298,9 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
         }
         const deadline = deferDistant && i >= near ? fetchDeadline(12000) : null;
         try {
-          const tile = parseB3dm(await fetchBuffer(new URL(t.u, base), deadline?.signal ?? startup?.signal));
+          const buffer = await fetchBuffer(new URL(t.u, base), deadline?.signal ?? startup?.signal);
+          if (deadline && waitForFrame) await waitForFrame();
+          const tile = parseB3dm(buffer);
           const gltf = await loaderFor().parseAsync(tile.glb, '');
           const t0 = performance.now();
           const geometry = bakeTile(gltf, { ...tile, seed: t.seed, ground: groundIndex?.ground?.[t.u] }, stats);

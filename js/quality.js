@@ -143,7 +143,7 @@ const PROFILES = {
     // (an iPhone 13 closed the tab while the town's ground layers were built, even with every other system left out:
     // ~6.8 GB of short-lived arrays for the whole valley, which Safari's garbage collector let pile up to ~2.5 GB. Only
     // the town about this far round the player gets its streets, sidewalks, curbs, markings, track bed and car parks,
-    // built in 500 m cells that follow the player (js/world-stream.js: a cell comes within worldRadius - 300 m and
+    // built in 500 m cells that follow the player (js/world-stream.js: a phone loads a cell within 600 m and
     // goes again 300 m farther out); beyond, the terrain with its orthophoto. A teleport farther than the radius
     // reloads the town around the destination.)
     worldRadius: 1300,

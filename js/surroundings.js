@@ -86,7 +86,7 @@ function lakeDrawer(levels, box, land) {
   };
 }
 
-function ringMeshes(grid, hole, innerHeight, materials, skirt, { tile = 96, steps = [1, 2, 4, 8] } = {}) {
+async function ringMeshes(grid, hole, innerHeight, materials, skirt, { tile = 96, steps = [1, 2, 4, 8], waitForFrame } = {}) {
   const { cols, rows, cell, minX, minZ, heights } = grid;
   const inside = (x, z) => x > hole.minX + 0.01 && x < hole.maxX - 0.01 && z > hole.minZ + 0.01 && z < hole.maxZ - 0.01;
   const onEdge = (x, z) => !inside(x, z) && x >= hole.minX - 0.01 && x <= hole.maxX + 0.01 && z >= hole.minZ - 0.01 && z <= hole.maxZ + 0.01;
@@ -141,9 +141,14 @@ function ringMeshes(grid, hole, innerHeight, materials, skirt, { tile = 96, step
     g.computeBoundingSphere(); g.computeBoundingBox();
     return { g, nc, nr, local, lake };
   };
+  let slice = performance.now();
   for (let tj = 0; tj + 1 < zs.length; tj++) for (let ti = 0; ti + 1 < xs.length; ti++) {
     const i0 = xs[ti], i1 = xs[ti + 1], j0 = zs[tj], j1 = zs[tj + 1];
     if (i0 >= hi0 && i1 <= hi1 && j0 >= hj0 && j1 <= hj1) continue; // in the hole
+    if (waitForFrame && performance.now() - slice >= 6) {
+      await waitForFrame();
+      slice = performance.now();
+    }
     let { g, nc, nr, local, lake } = block(i0, i1, j0, j1);
     // Land and lake triangles (all three corners level) share the vertices; in full detail the lakes take the city's
     // water material so that the Davosersee runs on seamlessly, further off the ground's own lake shading draws them.
@@ -217,7 +222,7 @@ function createMaterial() {
   return m;
 }
 
-export async function buildSurroundings(scene) {
+export async function buildSurroundings(scene, waitForFrame) {
   const res = await fetch(URL_SURROUNDINGS);
   if (!res.ok) throw new Error(`${URL_SURROUNDINGS}: ${res.status}`);
   const [mid, far] = parseRings(await res.arrayBuffer());
@@ -227,8 +232,9 @@ export async function buildSurroundings(scene) {
   group.userData.terrain = 'absolute';
   const frame = { minX: TERRAIN.minX, maxX: TERRAIN.maxX, minZ: TERRAIN.minZ, maxZ: TERRAIN.maxZ };
   const midBox = { minX: mid.minX, maxX: mid.maxX, minZ: mid.minZ, maxZ: mid.maxZ };
-  group.add(...ringMeshes(mid, frame, groundHeight, materials, 15));
-  group.add(...ringMeshes(far, midBox, (x, z) => gridHeight(mid, x, z), materials, 40, { steps: [1, 2, 4, 8, 16] }));
+  group.add(...await ringMeshes(mid, frame, groundHeight, materials, 15, { waitForFrame }));
+  if (waitForFrame) await waitForFrame();
+  group.add(...await ringMeshes(far, midBox, (x, z) => gridHeight(mid, x, z), materials, 40, { steps: [1, 2, 4, 8, 16], waitForFrame }));
   // (one shader per material: the precompile pass builds it once, main.js)
   const first = new Map();
   for (const mesh of group.children) {
