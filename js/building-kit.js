@@ -90,6 +90,8 @@ export function canvasTexture(canvas) {
   map.anisotropy = 8;
   return map;
 }
+const decalAtlases = new WeakMap();
+
 /** The decals' material: the atlas' colours and alpha, drawn over the wall behind (`shade` darkens the colours) */
 export function decalMaterial(map, { roughness = 0.75, shade = null } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness, metalness: 0, transparent: true });
@@ -97,7 +99,14 @@ export function decalMaterial(map, { roughness = 0.75, shade = null } = {}) {
   m.colorNode = shade === null ? t.rgb : t.rgb.mul(shade);
   m.opacityNode = t.a;
   m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
+  decalAtlases.set(m, map);
   return m;
+}
+
+/** Dispose a streamed building material and its dedicated decal atlas, if any. */
+export function disposeBuildingMaterial(material) {
+  decalAtlases.get(material)?.dispose();
+  material.dispose();
 }
 
 // --- Geometry ------------------------------------------------------------------------------------------------------------

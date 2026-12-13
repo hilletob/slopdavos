@@ -615,13 +615,18 @@ export { VIEWS } from './laerchenring-data.js';
  * within 0.4 m of the walls); the four buildings OpenStreetMap lacks (two garages and two low houses) return their
  * outlines' walls.
  */
-export function buildLaerchenring(scene) {
+export function buildLaerchenring(scene, { streamer, indices } = {}) {
+  if (streamer) {
+    streamer.add(HOUSES, { outwardRing, partTop, build: (target, selection) => buildLaerchenring(target, { indices: selection }).group });
+    return { colliders: HOUSES.flatMap((house) => house.id ? [] : outlineColliders(house)) };
+  }
   const root = new THREE.Group();
   root.name = 'Laerchenring';
   root.userData.terrain = 'absolute'; // its heights are surveyed (main.js placeOnTerrain leaves it be)
   const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls: 'walls', name: 'Laerchenring' }), M = materials();
   const colliders = [];
-  HOUSES.forEach((house, hi) => {
+  for (const hi of indices ?? HOUSES.keys()) {
+    const house = HOUSES[hi];
     house.parts.forEach((part, pi) => {
       if (part.stack) { stack(B, house, part); return; }
       if (part.deck) { deck(B, part); return; }
@@ -645,8 +650,8 @@ export function buildLaerchenring(scene) {
       const F = wallOut(house, Lt.on[0], Lt.on[1]);
       B.decal(F, Lt.s - Lt.w / 2, Lt.s + Lt.w / 2, 0.04, Lt.y0, Lt.y1, Lt.key);
     }
-    if (!house.id) colliders.push(...outlineColliders(house));
-  });
+    if (!indices && !house.id) colliders.push(...outlineColliders(house));
+  }
   root.add(...B.meshes(M));
   scene.add(root);
   return { group: root, colliders };

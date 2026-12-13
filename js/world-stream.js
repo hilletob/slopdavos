@@ -28,15 +28,18 @@ const yieldNow = () => new Promise((resolve) => setTimeout(resolve, 0));
 const breathe = () => new Promise((resolve) => setTimeout(resolve, QUALITY.mobile ? 30 : 0));
 
 export class WorldStreamer {
-  constructor({ scene, radius, hysteresis = 250, cell = WORLD_CELL, onAdded = null, onRemoved = null }) {
+  constructor({ scene, radius, hysteresis = 250, cell = WORLD_CELL, name = 'WorldCells',
+    includeCell = () => true, centerWorld = true, onAdded = null, onRemoved = null }) {
     this.scene = scene;
     this.radius = radius;
     this.hysteresis = hysteresis;
     this.cell = cell;
     this.onAdded = onAdded;
     this.onRemoved = onRemoved;
+    this.includeCell = includeCell;
+    this.centerWorld = centerWorld;
     this.root = new THREE.Group();
-    this.root.name = 'WorldCells';
+    this.root.name = name;
     this.root.userData.terrain = 'absolute';
     scene.add(this.root);
     this.builders = [];
@@ -78,8 +81,10 @@ export class WorldStreamer {
   /** Chooses the cells for a player at (x, z): the missing ones are queued, the far ones dropped */
   _pick(x, z) {
     this.x = x; this.z = z;
-    setWorldCenter(x, z); // (js/quality.js inWorld: the detailed town now lies round the player)
-    for (const { i, j } of cellsAround(x, z, this.radius, this.cell)) this._create(i, j);
+    if (this.centerWorld) setWorldCenter(x, z); // (js/quality.js inWorld: the detailed town now lies round the player)
+    for (const { i, j } of cellsAround(x, z, this.radius, this.cell)) {
+      if (this.includeCell(cellKey(i, j))) this._create(i, j);
+    }
     for (const key of cellsToDrop([...this.cells.keys()], x, z, this.radius, this.hysteresis, this.cell)) this._drop(this.cells.get(key));
     // (nearest first; the ground before the markings on it)
     const order = new Map(this.builders.map((b, k) => [b.name, k]));

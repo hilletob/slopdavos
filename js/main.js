@@ -217,6 +217,7 @@ import { buildEggaBodenstrasse } from './egga-bodenstrasse.js';
 import { buildJunkerbodenstrasse } from './junkerbodenstrasse.js';
 import { placeOnTerrain, liftColliders, streamTerrain, releaseWaterLevel, refreshTerrainChunks, constrainToTunnel } from './terrain.js';
 import { WorldStreamer, groundBuilder, paintBuilder, trackBuilder, parkingBuilder, vectorGroundBuilder } from './world-stream.js';
+import { createResidentialBuildings } from './residential-buildings.js';
 import { buildVectorGround, groundCoverage, streamGroundMarkings } from './vector-ground.js';
 import { FRAME } from './davos-frame.js';
 import { buildStreetDetails } from './street-details.js';
@@ -513,6 +514,8 @@ async function initApp() {
   const shops = skipped('shops') ? { refine: NOOP } : buildShops(scene); // the businesses' signs (js/shops-data.js)
   const parking = skipped('parking') || world ? { colliders: [], update: NOOP } : buildParking(scene); // the car parks' bays and parked cars (js/parking-data.js)
   if (world && !skipped('parking')) world.addBuilder(parkingBuilder()); // (cell by cell round the player instead)
+  const residential = QUALITY.name === 'mobile' ? createResidentialBuildings(scene, compact) : null;
+  const residentialOptions = residential ? { streamer: residential } : undefined;
   const detailHouses = skipped('detailhouses') ? { colliders: [] } : buildDetailHouses(scene); // houses rebuilt from photographs (js/detail-houses.js)
   const landmarkBuildings = skipped('landmarks') ? { colliders: [] } : buildLandmarkBuildings(scene); // Eisstadion, Kongresszentrum, eau-là-là, Natureisbahn (js/landmark-buildings.js)
   const pfadiheim = skipped('pfadiheim') ? { colliders: [] } : buildPfadiheim(scene); // the Pfadiheim Davos, after its photographs (js/pfadiheim.js)
@@ -630,65 +633,71 @@ async function initApp() {
   const zentrumRest = skipped('zentrumRest') ? { colliders: [] } : buildZentrumRest(scene); // the last generic houses on the Kurgarten-, Guggerbach-, Tal-, Scaletta- and Mattastrasse (js/zentrum-rest.js) (js/zentrum-rest.js)
   const dorfstrasse = skipped('dorfstrasse') ? { colliders: [] } : buildDorfstrasse(scene); // the Dorfstrasse, nineteen houses and the VBD depot by hand (js/dorfstrasse.js) (js/dorfstrasse.js)
   const einzelbauten6 = skipped('einzelbauten6') ? { colliders: [] } : buildEinzelbauten6(scene); // the Krawattenhaus, the Rose, the Hotel Casanna, the Caselva and the SAMD's Aula by hand (js/einzelbauten-6.js)
-  const hohePromenade = skipped('hohePromenade') ? { colliders: [] } : buildHohePromenade(scene); // the houses along the Hohe Promenade by hand (js/hohe-promenade.js)
+  if (residential) markInit('landmark models');
+  const hohePromenade = skipped('hohePromenade') ? { colliders: [] } : buildHohePromenade(scene, residentialOptions); // the houses along the Hohe Promenade by hand (js/hohe-promenade.js)
   const boertjistrasse = skipped('boertjistrasse') ? { colliders: [] } : buildBoertjistrasse(scene); // the Börtjistrasse's houses by hand (js/boertjistrasse.js)
-  const hofstrasse = skipped('hofstrasse') ? { colliders: [] } : buildHofstrasse(scene); // the Hofstrasse's houses, the Alpenhof and the farm buildings by hand (js/hofstrasse.js)
-  const hoehwaldstrasse = skipped('hoehwaldstrasse') ? { colliders: [] } : buildHoehwaldstrasse(scene); // the houses along the Höhwaldstrasse in Davos Dorf (js/hoehwaldstrasse.js)
-  const gruenistrasse = skipped('gruenistrasse') ? { colliders: [] } : buildGruenistrasse(scene); // the houses along the Grüenistrasse, with the Castelmont school and the Davosersonne (js/gruenistrasse.js)
+  const hofstrasse = skipped('hofstrasse') ? { colliders: [] } : buildHofstrasse(scene, residentialOptions); // the Hofstrasse's houses, the Alpenhof and the farm buildings by hand (js/hofstrasse.js)
+  const hoehwaldstrasse = skipped('hoehwaldstrasse') ? { colliders: [] } : buildHoehwaldstrasse(scene, residentialOptions); // the houses along the Höhwaldstrasse in Davos Dorf (js/hoehwaldstrasse.js)
+  const gruenistrasse = skipped('gruenistrasse') ? { colliders: [] } : buildGruenistrasse(scene, residentialOptions); // the houses along the Grüenistrasse, with the Castelmont school and the Davosersonne (js/gruenistrasse.js)
   const skistrasse = skipped('skistrasse') ? { colliders: [] } : buildSkistrasse(scene); // the houses along the Skistrasse, with the Sport Hotel Bolgenschanze (js/skistrasse.js)
-  const wolfgang = skipped('wolfgang') ? { colliders: [] } : buildWolfgang(scene); // the hamlet of Wolfgang: the Dählenwaldstrasse and the Prättigauerstrasse (js/wolfgang.js)
-  const seeufer = skipped('seeufer') ? { colliders: [] } : buildSeeufer(scene); // the lakeside between Davos Dorf and Wolfgang, with the Oberst von Sprecher Haus (js/seeufer.js)
+  const wolfgang = skipped('wolfgang') ? { colliders: [] } : buildWolfgang(scene, residentialOptions); // the hamlet of Wolfgang: the Dählenwaldstrasse and the Prättigauerstrasse (js/wolfgang.js)
+  const seeufer = skipped('seeufer') ? { colliders: [] } : buildSeeufer(scene, residentialOptions); // the lakeside between Davos Dorf and Wolfgang, with the Oberst von Sprecher Haus (js/seeufer.js)
   const hochgebirgsklinik = skipped('hochgebirgsklinik') ? { colliders: [] } : buildHochgebirgsklinik(scene); // the Hochgebirgsklinik Davos at Wolfgang, its campus and staff houses (js/hochgebirgsklinik.js)
-  const dorfNord = skipped('dorfNord') ? { colliders: [] } : buildDorfNord(scene); // Davos Dorf north: the Tschuggenstrasse, the Seewerstrasse, the Château Bruxelles and the Calanda (js/dorf-nord.js)
-  const dorfOst = skipped('dorfOst') ? { colliders: [] } : buildDorfOst(scene); // Davos Dorf east: the Mühlestrasse, the Goristrasse, the Bedraweg and the upper Museumstrasse (js/dorf-ost.js)
-  const dorfWest = skipped('dorfWest') ? { colliders: [] } : buildDorfWest(scene); // Davos Dorf west: the Palüdastrasse, the Salzgäbastrasse and the Stockenstrasse (js/dorf-west.js)
-  const schiaweg = skipped('schiaweg') ? { colliders: [] } : buildSchiaweg(scene); // the Schiaweg, the Bobbahnstrasse and the Horlaubenstrasse, with the Schiarain and the New Apostolic Church (js/schiaweg.js)
-  const turbanstrasse = skipped('turbanstrasse') ? { colliders: [] } : buildTurbanstrasse(scene); // the Turbanstrasse, the Parkstrasse, the Alexander-Spengler-Strasse and the Ortstrasse (js/turbanstrasse.js)
-  const edenstrasse = skipped('edenstrasse') ? { colliders: [] } : buildEdenstrasse(scene); // the Edenstrasse, the Obere Strasse, the Strelastrasse and the Schatzalpstrasse, with the Esplanade and the Strela (js/edenstrasse.js)
-  const albertistrasse = skipped('albertistrasse') ? { colliders: [] } : buildAlbertistrasse(scene); // the Obere Albertistrasse, the Parkstrasse and the Grüenistrasse's west end, with the Hotel Larix and the Chesa Plonta (js/albertistrasse.js)
-  const tobelmuehlestrasse = skipped('tobelmuehlestrasse') ? { colliders: [] } : buildTobelmuehlestrasse(scene); // the Tobelmühlestrasse, the Rosenhügelweg, the Schulstrasse and the Eisbahnstrasse, with the GKB, the Merkatorium and the Molkerei (js/tobelmuehlestrasse.js)
-  const jenatschstrasse = skipped('jenatschstrasse') ? { colliders: [] } : buildJenatschstrasse(scene); // the Jörg-Jenatsch-Strasse, the Alte Flüelastrasse and the Dorfstrasse, with the Parsennresidenz, the Sporthof and the post office in Dorf (js/jenatschstrasse.js)
-  const rossweidstrasse = skipped('rossweidstrasse') ? { colliders: [] } : buildRossweidstrasse(scene); // the Rossweidstrasse, the Scalettastrasse, the Symondsstrasse and the Aelastrasse, with the Scarlett, am Hof and the Bellagio (js/rossweidstrasse.js)
-  const wildenerstrasse = skipped('wildenerstrasse') ? { colliders: [] } : buildWildenerstrasse(scene); // the Wildenerstrasse, the Färbistrasse, the Maienstrasse and the Dammweg (js/wildenerstrasse.js)
-  const bolgenstrasse = skipped('bolgenstrasse') ? { colliders: [] } : buildBolgenstrasse(scene); // the Tanzbühlstrasse, the Bolgenstrasse and the Brämabüelstrasse, with Adula, the Bolgenhof and the farms up the Bolgenstrasse (js/bolgenstrasse.js)
-  const landwasserstrasse = skipped('landwasserstrasse') ? { colliders: [] } : buildLandwasserstrasse(scene); // the Landwasserstrasse, Crestannes and the Clavadelerstrasse, with the KMA's halls (js/landwasserstrasse.js)
-  const laerchenring = skipped('laerchenring') ? { colliders: [] } : buildLaerchenring(scene); // the Lärchenring, the Brämabüelstrasse, the Skistrasse and the Talstrasse's east end, with the Pfarrhaus, the Campanula and the Suvretta (js/laerchenring.js)
-  const riedstrasse = skipped('riedstrasse') ? { colliders: [] } : buildRiedstrasse(scene); // the Riedstrasse, the Flurstrasse and the Lärchenring's lower loop, with the Firnblick and Talstrasse 28 (js/riedstrasse.js)
-  const hertistrasse = skipped('hertistrasse') ? { colliders: [] } : buildHertistrasse(scene); // the Hertistrasse, the Linardstrasse and the Talstrasse by the golf course, with the Hertihof, Riedwiese and the Carlton am Golfplatz (js/hertistrasse.js)
-  const alteinring = skipped('alteinring') ? { colliders: [] } : buildAlteinring(scene); // the Alteinring, the Alteinstrasse, the Reginaweg and the upper Scalettastrasse, with the Golfresidenz, the Hotel Elli and the Villa Davosia (js/alteinring.js)
-  const spinnelenweg = skipped('spinnelenweg') ? { colliders: [] } : buildSpinnelenweg(scene); // the Dischmastrasse, the Bündastrasse, the Spinnelenweg and the Mühlestrasse, with the Bünda-Brücke and the Bünda-Mühle (js/spinnelenweg.js)
+  const dorfNord = skipped('dorfNord') ? { colliders: [] } : buildDorfNord(scene, residentialOptions); // Davos Dorf north: the Tschuggenstrasse, the Seewerstrasse, the Château Bruxelles and the Calanda (js/dorf-nord.js)
+  const dorfOst = skipped('dorfOst') ? { colliders: [] } : buildDorfOst(scene, residentialOptions); // Davos Dorf east: the Mühlestrasse, the Goristrasse, the Bedraweg and the upper Museumstrasse (js/dorf-ost.js)
+  const dorfWest = skipped('dorfWest') ? { colliders: [] } : buildDorfWest(scene, residentialOptions); // Davos Dorf west: the Palüdastrasse, the Salzgäbastrasse and the Stockenstrasse (js/dorf-west.js)
+  const schiaweg = skipped('schiaweg') ? { colliders: [] } : buildSchiaweg(scene, residentialOptions); // the Schiaweg, the Bobbahnstrasse and the Horlaubenstrasse, with the Schiarain and the New Apostolic Church (js/schiaweg.js)
+  const turbanstrasse = skipped('turbanstrasse') ? { colliders: [] } : buildTurbanstrasse(scene, residentialOptions); // the Turbanstrasse, the Parkstrasse, the Alexander-Spengler-Strasse and the Ortstrasse (js/turbanstrasse.js)
+  const edenstrasse = skipped('edenstrasse') ? { colliders: [] } : buildEdenstrasse(scene, residentialOptions); // the Edenstrasse, the Obere Strasse, the Strelastrasse and the Schatzalpstrasse, with the Esplanade and the Strela (js/edenstrasse.js)
+  const albertistrasse = skipped('albertistrasse') ? { colliders: [] } : buildAlbertistrasse(scene, residentialOptions); // the Obere Albertistrasse, the Parkstrasse and the Grüenistrasse's west end, with the Hotel Larix and the Chesa Plonta (js/albertistrasse.js)
+  const tobelmuehlestrasse = skipped('tobelmuehlestrasse') ? { colliders: [] } : buildTobelmuehlestrasse(scene, residentialOptions); // the Tobelmühlestrasse, the Rosenhügelweg, the Schulstrasse and the Eisbahnstrasse, with the GKB, the Merkatorium and the Molkerei (js/tobelmuehlestrasse.js)
+  const jenatschstrasse = skipped('jenatschstrasse') ? { colliders: [] } : buildJenatschstrasse(scene, residentialOptions); // the Jörg-Jenatsch-Strasse, the Alte Flüelastrasse and the Dorfstrasse, with the Parsennresidenz, the Sporthof and the post office in Dorf (js/jenatschstrasse.js)
+  const rossweidstrasse = skipped('rossweidstrasse') ? { colliders: [] } : buildRossweidstrasse(scene, residentialOptions); // the Rossweidstrasse, the Scalettastrasse, the Symondsstrasse and the Aelastrasse, with the Scarlett, am Hof and the Bellagio (js/rossweidstrasse.js)
+  const wildenerstrasse = skipped('wildenerstrasse') ? { colliders: [] } : buildWildenerstrasse(scene, residentialOptions); // the Wildenerstrasse, the Färbistrasse, the Maienstrasse and the Dammweg (js/wildenerstrasse.js)
+  const bolgenstrasse = skipped('bolgenstrasse') ? { colliders: [] } : buildBolgenstrasse(scene, residentialOptions); // the Tanzbühlstrasse, the Bolgenstrasse and the Brämabüelstrasse, with Adula, the Bolgenhof and the farms up the Bolgenstrasse (js/bolgenstrasse.js)
+  const landwasserstrasse = skipped('landwasserstrasse') ? { colliders: [] } : buildLandwasserstrasse(scene, residentialOptions); // the Landwasserstrasse, Crestannes and the Clavadelerstrasse, with the KMA's halls (js/landwasserstrasse.js)
+  const laerchenring = skipped('laerchenring') ? { colliders: [] } : buildLaerchenring(scene, residentialOptions); // the Lärchenring, the Brämabüelstrasse, the Skistrasse and the Talstrasse's east end, with the Pfarrhaus, the Campanula and the Suvretta (js/laerchenring.js)
+  const riedstrasse = skipped('riedstrasse') ? { colliders: [] } : buildRiedstrasse(scene, residentialOptions); // the Riedstrasse, the Flurstrasse and the Lärchenring's lower loop, with the Firnblick and Talstrasse 28 (js/riedstrasse.js)
+  const hertistrasse = skipped('hertistrasse') ? { colliders: [] } : buildHertistrasse(scene, residentialOptions); // the Hertistrasse, the Linardstrasse and the Talstrasse by the golf course, with the Hertihof, Riedwiese and the Carlton am Golfplatz (js/hertistrasse.js)
+  const alteinring = skipped('alteinring') ? { colliders: [] } : buildAlteinring(scene, residentialOptions); // the Alteinring, the Alteinstrasse, the Reginaweg and the upper Scalettastrasse, with the Golfresidenz, the Hotel Elli and the Villa Davosia (js/alteinring.js)
+  const spinnelenweg = skipped('spinnelenweg') ? { colliders: [] } : buildSpinnelenweg(scene, residentialOptions); // the Dischmastrasse, the Bündastrasse, the Spinnelenweg and the Mühlestrasse, with the Bünda-Brücke and the Bünda-Mühle (js/spinnelenweg.js)
   const panoramaHotel = skipped('panoramaHotel') ? { colliders: [] } : buildPanoramaHotel(scene); // the Panorama Hotel on the Promenade: the slab with its painted loggia fronts, the café pavilion, the terrace and the garage deck (js/panorama-hotel.js)
-  const seewiesenstrasse = skipped('seewiesenstrasse') ? { colliders: [] } : buildSeewiesenstrasse(scene); // the Seewiesenstrasse, the Parsennstrasse, the Pischastrasse and the Stillistrasse, with the Nino Unold garage, Chesa Nova and Zur Stilli (js/seewiesenstrasse.js)
+  const seewiesenstrasse = skipped('seewiesenstrasse') ? { colliders: [] } : buildSeewiesenstrasse(scene, residentialOptions); // the Seewiesenstrasse, the Parsennstrasse, the Pischastrasse and the Stillistrasse, with the Nino Unold garage, Chesa Nova and Zur Stilli (js/seewiesenstrasse.js)
   const nachzuegler = skipped('nachzuegler') ? { colliders: [] } : buildNachzuegler(scene); // the last four generic houses of the town: Sonnenborn, Larix, Mattawaldstrasse 4 and the HCD training hall (js/nachzuegler.js)
-  const anemonenweg = skipped('anemonenweg') ? { colliders: [] } : buildAnemonenweg(scene); // the small houses, chalets and garages along the Edenstrasse, Obere Strasse, Edelweissweg and Anemonenweg (js/anemonenweg.js) (js/anemonenweg.js)
-  const erbalpweg = skipped('erbalpweg') ? { colliders: [] } : buildErbalpweg(scene); // the stables, chalets and garages along the Erbalpweg, Grüenialpweg, Obere Albertistrasse and the Promenade's west end (js/erbalpweg.js) (js/erbalpweg.js)
-  const bobbahnstrasse = skipped('bobbahnstrasse') ? { colliders: [] } : buildBobbahnstrasse(scene); // the small houses, villas and garages along the Schatzalpstrasse, Bobbahnstrasse, Obere Strasse and Guggerbachstrasse (js/bobbahnstrasse.js) (js/bobbahnstrasse.js)
-  const arbaweg = skipped('arbaweg') ? { colliders: [] } : buildArbaweg(scene); // the small houses, chalets, barns and garages along the Arbaweg, Tschuggenstrasse, Dorfstrasse and Seewerstrasse (js/arbaweg.js) (js/arbaweg.js)
-  const crestannes = skipped('crestannes') ? { colliders: [] } : buildCrestannes(scene); // the chalets, barns and garages along the Crestannes, Landwasserstrasse, Brüchweg and Clavadelerstrasse (js/crestannes.js) (js/crestannes.js)
-  const eggastrasse = skipped('eggastrasse') ? { colliders: [] } : buildEggastrasse(scene); // the chalets, small houses and blocks along the Börtjistrasse, Eggastrasse, Salzgäbastrasse and Stockenstrasse (js/eggastrasse.js) (js/eggastrasse.js)
-  const spitalweg = skipped('spitalweg') ? { colliders: [] } : buildSpitalweg(scene); // the small houses, pairs, barns and garages along the Färbistrasse, Spitalweg, Dammweg and Maienstrasse (js/spitalweg.js) (js/spitalweg.js)
-  const obereHofstrasse = skipped('obereHofstrasse') ? { colliders: [] } : buildObereHofstrasse(scene); // the small houses, chalets, barns and garages along the Hofstrasse, Obere Hofstrasse, Färbistrasse and Landwasserstrasse (js/obere-hofstrasse.js) (js/obere-hofstrasse.js)
-  const talstrasse = skipped('talstrasse') ? { colliders: [] } : buildTalstrasse(scene); // the small houses, chalets, garages and barns along the Talstrasse, Hofstrasse, Bolgenstrasse and Dammweg (js/talstrasse.js) (js/talstrasse.js)
-  const foehrenweg = skipped('foehrenweg') ? { colliders: [] } : buildFoehrenweg(scene); // the small houses, pairs, garages and stables along the Heimstrasse, Föhrenweg, Riedstrasse and Talstrasse (js/foehrenweg.js) (js/foehrenweg.js)
+  const anemonenweg = skipped('anemonenweg') ? { colliders: [] } : buildAnemonenweg(scene, residentialOptions); // the small houses, chalets and garages along the Edenstrasse, Obere Strasse, Edelweissweg and Anemonenweg (js/anemonenweg.js) (js/anemonenweg.js)
+  const erbalpweg = skipped('erbalpweg') ? { colliders: [] } : buildErbalpweg(scene, residentialOptions); // the stables, chalets and garages along the Erbalpweg, Grüenialpweg, Obere Albertistrasse and the Promenade's west end (js/erbalpweg.js) (js/erbalpweg.js)
+  const bobbahnstrasse = skipped('bobbahnstrasse') ? { colliders: [] } : buildBobbahnstrasse(scene, residentialOptions); // the small houses, villas and garages along the Schatzalpstrasse, Bobbahnstrasse, Obere Strasse and Guggerbachstrasse (js/bobbahnstrasse.js) (js/bobbahnstrasse.js)
+  const arbaweg = skipped('arbaweg') ? { colliders: [] } : buildArbaweg(scene, residentialOptions); // the small houses, chalets, barns and garages along the Arbaweg, Tschuggenstrasse, Dorfstrasse and Seewerstrasse (js/arbaweg.js) (js/arbaweg.js)
+  const crestannes = skipped('crestannes') ? { colliders: [] } : buildCrestannes(scene, residentialOptions); // the chalets, barns and garages along the Crestannes, Landwasserstrasse, Brüchweg and Clavadelerstrasse (js/crestannes.js) (js/crestannes.js)
+  const eggastrasse = skipped('eggastrasse') ? { colliders: [] } : buildEggastrasse(scene, residentialOptions); // the chalets, small houses and blocks along the Börtjistrasse, Eggastrasse, Salzgäbastrasse and Stockenstrasse (js/eggastrasse.js) (js/eggastrasse.js)
+  const spitalweg = skipped('spitalweg') ? { colliders: [] } : buildSpitalweg(scene, residentialOptions); // the small houses, pairs, barns and garages along the Färbistrasse, Spitalweg, Dammweg and Maienstrasse (js/spitalweg.js) (js/spitalweg.js)
+  const obereHofstrasse = skipped('obereHofstrasse') ? { colliders: [] } : buildObereHofstrasse(scene, residentialOptions); // the small houses, chalets, barns and garages along the Hofstrasse, Obere Hofstrasse, Färbistrasse and Landwasserstrasse (js/obere-hofstrasse.js) (js/obere-hofstrasse.js)
+  const talstrasse = skipped('talstrasse') ? { colliders: [] } : buildTalstrasse(scene, residentialOptions); // the small houses, chalets, garages and barns along the Talstrasse, Hofstrasse, Bolgenstrasse and Dammweg (js/talstrasse.js) (js/talstrasse.js)
+  const foehrenweg = skipped('foehrenweg') ? { colliders: [] } : buildFoehrenweg(scene, residentialOptions); // the small houses, pairs, garages and stables along the Heimstrasse, Föhrenweg, Riedstrasse and Talstrasse (js/foehrenweg.js) (js/foehrenweg.js)
   const mattastrasse = skipped('mattastrasse') ? { colliders: [] } : buildMattastrasse(scene); // the small houses, chalets, garages, carports and stables along the Lärchenring, Mattastrasse, Skistrasse, Gämpeweg and Jatzstrasse (js/mattastrasse.js) (js/mattastrasse.js)
-  const schwarzhornweg = skipped('schwarzhornweg') ? { colliders: [] } : buildSchwarzhornweg(scene); // the small houses, farms, stables, garages and the Solaria rows along the Dischmastrasse, Schwarzhornweg, Schiaweg and Spinnelenweg (js/schwarzhornweg.js) (js/schwarzhornweg.js)
-  const bedraweg = skipped('bedraweg') ? { colliders: [] } : buildBedraweg(scene); // the row houses, chalets, stables, garages and the Bünda lift station along the Bündastrasse, Bedraweg, Stillistrasse and Dischmastrasse (js/bedraweg.js) (js/bedraweg.js)
-  const mattawaldstrasse = skipped('mattawaldstrasse') ? { colliders: [] } : buildMattawaldstrasse(scene); // the farms, chalets, stables, the Strandbad and the Wolfgang shop along the Mattawaldstrasse, Ob dem Seeweg and Prättigauerstrasse (js/mattawaldstrasse.js) (js/mattawaldstrasse.js)
-  const daehlenwaldstrasse = skipped('daehlenwaldstrasse') ? { colliders: [] } : buildDaehlenwaldstrasse(scene); // the farms, Walser houses, chalets and the Drusatscha huts around Davos Wolfgang and the Dählenwald (js/daehlenwaldstrasse.js) (js/daehlenwaldstrasse.js)
+  const schwarzhornweg = skipped('schwarzhornweg') ? { colliders: [] } : buildSchwarzhornweg(scene, residentialOptions); // the small houses, farms, stables, garages and the Solaria rows along the Dischmastrasse, Schwarzhornweg, Schiaweg and Spinnelenweg (js/schwarzhornweg.js) (js/schwarzhornweg.js)
+  const bedraweg = skipped('bedraweg') ? { colliders: [] } : buildBedraweg(scene, residentialOptions); // the row houses, chalets, stables, garages and the Bünda lift station along the Bündastrasse, Bedraweg, Stillistrasse and Dischmastrasse (js/bedraweg.js) (js/bedraweg.js)
+  const mattawaldstrasse = skipped('mattawaldstrasse') ? { colliders: [] } : buildMattawaldstrasse(scene, residentialOptions); // the farms, chalets, stables, the Strandbad and the Wolfgang shop along the Mattawaldstrasse, Ob dem Seeweg and Prättigauerstrasse (js/mattawaldstrasse.js) (js/mattawaldstrasse.js)
+  const daehlenwaldstrasse = skipped('daehlenwaldstrasse') ? { colliders: [] } : buildDaehlenwaldstrasse(scene, residentialOptions); // the farms, Walser houses, chalets and the Drusatscha huts around Davos Wolfgang and the Dählenwald (js/daehlenwaldstrasse.js) (js/daehlenwaldstrasse.js)
   const strelaalpstrasse = skipped('strelaalpstrasse') ? { colliders: [] } : buildStrelaalpstrasse(scene); // the Strela Alp, the farms, stables and chalets on the slopes above Platz and Dorf, west side (js/strelaalpstrasse.js) (js/strelaalpstrasse.js)
-  const oberhoefji = skipped('oberhoefji') ? { colliders: [] } : buildOberhoefji(scene); // the farms, chalets, Chalet Velo and Haus Surlej at the Flüela valley's mouth, Oberhöfji and the Höhwaldstrasse (js/oberhoefji.js) (js/oberhoefji.js)
-  const bueelweg = skipped('bueelweg') ? { colliders: [] } : buildBueelweg(scene); // the Solaria estate, chalets, Walser houses and stables along the Büelweg, Duchliweg and Dischmastrasse (js/bueelweg.js) (js/bueelweg.js)
-  const clavadeleralp = skipped('clavadeleralp') ? { colliders: [] } : buildClavadeleralp(scene); // the alp huts, stables, Villa Guarda, Chalet Schatzalp, the Fuxägufer and the Clavadeler Alp on the slopes south and west of Platz (js/clavadeleralp.js) (js/clavadeleralp.js)
-  const inDenBueelen = skipped('inDenBueelen') ? { colliders: [] } : buildInDenBueelen(scene); // the chalets, Walser houses, barns and the Dischmastrasse 61 block In den Büelen, at the Duchliweg, Mattawald and Ischlag (js/in-den-bueelen.js) (js/in-den-bueelen.js)
-  const dischmaweg = skipped('dischmaweg') ? { colliders: [] } : buildDischmaweg(scene); // the Shima and its yurts, farms, chalets and Walser houses at the Dischma valley's entrance (js/dischmaweg.js) (js/dischmaweg.js)
-  const staflerstrasse = skipped('staflerstrasse') ? { colliders: [] } : buildStaflerstrasse(scene); // the Stafelalp huts, the Berghaus Stafelalp, the Chummeralp and the farms along the Staflerstrasse and Mattaweg above Frauenkirch (js/staflerstrasse.js) (js/staflerstrasse.js)
-  const laerchenweg = skipped('laerchenweg') ? { colliders: [] } : buildLaerchenweg(scene); // the Chummeralp huts, the Lärchenweg's and Chuchiweg's farms, Spina and the sewage works at the Höfjistrasse (js/laerchenweg.js) (js/laerchenweg.js)
-  const lengmattastrasse = skipped('lengmattastrasse') ? { colliders: [] } : buildLengmattastrasse(scene); // Frauenkirch village: the school, the Pfarrhaus, the sawmill and the farms along the Lengmattastrasse, Schulhausweg and Lusiweg (js/lengmattastrasse.js) (js/lengmattastrasse.js)
-  const bordweg = skipped('bordweg') ? { colliders: [] } : buildBordweg(scene); // the Hotel Lengmatta and the farms along the Bordweg, Sutziweg and the upper Lengmattastrasse, Frauenkirch south (js/bordweg.js) (js/bordweg.js)
-  const gadenstattweg = skipped('gadenstattweg') ? { colliders: [] } : buildGadenstattweg(scene); // Frauenkirch north: the church with its avalanche wedge, the Hotel Post, the Gadenstattweg, the concrete and gravel works on the Sertigerstrasse and Islen (js/gadenstattweg.js) (js/gadenstattweg.js)
-  const bruechweg = skipped('bruechweg') ? { colliders: [] } : buildBruechweg(scene); // Clavadel: the Zürcher Höhenklinik's yellow block and staff house, the Naturfreundehaus, Chalet Waldruh, the Clavadeleralp restaurant and the farms along the Brüchweg (js/bruechweg.js) (js/bruechweg.js)
-  const eggaBodenstrasse = skipped('eggaBodenstrasse') ? { colliders: [] } : buildEggaBodenstrasse(scene); // the farms, the Sertig school and the restaurant along the Clavadelerstrasse, Egga-Bodenstrasse and Sertigerstrasse above Clavadel (js/egga-bodenstrasse.js) (js/egga-bodenstrasse.js)
-  const junkerbodenstrasse = skipped('junkerbodenstrasse') ? { colliders: [] } : buildJunkerbodenstrasse(scene); // Islen, Junkerboden, the Waldalpen huts, the Hubelhütte and the new Clavadel houses along the Clavadelerstrasse and Landwasserstrasse (js/junkerbodenstrasse.js) (js/junkerbodenstrasse.js)
+  const oberhoefji = skipped('oberhoefji') ? { colliders: [] } : buildOberhoefji(scene, residentialOptions); // the farms, chalets, Chalet Velo and Haus Surlej at the Flüela valley's mouth, Oberhöfji and the Höhwaldstrasse (js/oberhoefji.js) (js/oberhoefji.js)
+  const bueelweg = skipped('bueelweg') ? { colliders: [] } : buildBueelweg(scene, residentialOptions); // the Solaria estate, chalets, Walser houses and stables along the Büelweg, Duchliweg and Dischmastrasse (js/bueelweg.js) (js/bueelweg.js)
+  const clavadeleralp = skipped('clavadeleralp') ? { colliders: [] } : buildClavadeleralp(scene, residentialOptions); // the alp huts, stables, Villa Guarda, Chalet Schatzalp, the Fuxägufer and the Clavadeler Alp on the slopes south and west of Platz (js/clavadeleralp.js) (js/clavadeleralp.js)
+  const inDenBueelen = skipped('inDenBueelen') ? { colliders: [] } : buildInDenBueelen(scene, residentialOptions); // the chalets, Walser houses, barns and the Dischmastrasse 61 block In den Büelen, at the Duchliweg, Mattawald and Ischlag (js/in-den-bueelen.js) (js/in-den-bueelen.js)
+  const dischmaweg = skipped('dischmaweg') ? { colliders: [] } : buildDischmaweg(scene, residentialOptions); // the Shima and its yurts, farms, chalets and Walser houses at the Dischma valley's entrance (js/dischmaweg.js) (js/dischmaweg.js)
+  const staflerstrasse = skipped('staflerstrasse') ? { colliders: [] } : buildStaflerstrasse(scene, residentialOptions); // the Stafelalp huts, the Berghaus Stafelalp, the Chummeralp and the farms along the Staflerstrasse and Mattaweg above Frauenkirch (js/staflerstrasse.js) (js/staflerstrasse.js)
+  const laerchenweg = skipped('laerchenweg') ? { colliders: [] } : buildLaerchenweg(scene, residentialOptions); // the Chummeralp huts, the Lärchenweg's and Chuchiweg's farms, Spina and the sewage works at the Höfjistrasse (js/laerchenweg.js) (js/laerchenweg.js)
+  const lengmattastrasse = skipped('lengmattastrasse') ? { colliders: [] } : buildLengmattastrasse(scene, residentialOptions); // Frauenkirch village: the school, the Pfarrhaus, the sawmill and the farms along the Lengmattastrasse, Schulhausweg and Lusiweg (js/lengmattastrasse.js) (js/lengmattastrasse.js)
+  const bordweg = skipped('bordweg') ? { colliders: [] } : buildBordweg(scene, residentialOptions); // the Hotel Lengmatta and the farms along the Bordweg, Sutziweg and the upper Lengmattastrasse, Frauenkirch south (js/bordweg.js) (js/bordweg.js)
+  const gadenstattweg = skipped('gadenstattweg') ? { colliders: [] } : buildGadenstattweg(scene, residentialOptions); // Frauenkirch north: the church with its avalanche wedge, the Hotel Post, the Gadenstattweg, the concrete and gravel works on the Sertigerstrasse and Islen (js/gadenstattweg.js) (js/gadenstattweg.js)
+  const bruechweg = skipped('bruechweg') ? { colliders: [] } : buildBruechweg(scene, residentialOptions); // Clavadel: the Zürcher Höhenklinik's yellow block and staff house, the Naturfreundehaus, Chalet Waldruh, the Clavadeleralp restaurant and the farms along the Brüchweg (js/bruechweg.js) (js/bruechweg.js)
+  const eggaBodenstrasse = skipped('eggaBodenstrasse') ? { colliders: [] } : buildEggaBodenstrasse(scene, residentialOptions); // the farms, the Sertig school and the restaurant along the Clavadelerstrasse, Egga-Bodenstrasse and Sertigerstrasse above Clavadel (js/egga-bodenstrasse.js) (js/egga-bodenstrasse.js)
+  const junkerbodenstrasse = skipped('junkerbodenstrasse') ? { colliders: [] } : buildJunkerbodenstrasse(scene, residentialOptions); // Islen, Junkerboden, the Waldalpen huts, the Hubelhütte and the new Clavadel houses along the Clavadelerstrasse and Landwasserstrasse (js/junkerbodenstrasse.js) (js/junkerbodenstrasse.js)
+  if (residential) {
+    boot.stage('residential shells');
+    residential.finishShells();
+    markInit('residential shells');
+  }
   const stJohann = skipped('stjohann') ? { setTime: NOOP } : buildStJohann(scene); // the tower of St. Johann with its twisted spire, its dials at the game's time (js/st-johann.js)
   markInit('cityGrid');
   await breathe();
@@ -723,6 +732,7 @@ async function initApp() {
   let swissStream = null;
   let buildingsSettled = false;
   try {
+    boot.stage('swissbuildings3d index');
     const savedSpawn = FRESH_GTA ? null : SAVED_PLAYER?.entities?.[SAVED_PLAYER.activeMode];
     // The SWISSIMAGE orthophotos stream onto the terrain chunks meanwhile, nearest first
     drapeTerrainOrthophotos(cityGrid.terrainMeshes || [], { center: Number.isFinite(savedSpawn?.x) ? savedSpawn : FIRST_START })
@@ -733,6 +743,7 @@ async function initApp() {
     const stream = swissStream = streamSwissBuildings(scene, {
       center: Number.isFinite(savedSpawn?.x) ? savedSpawn : FIRST_START,
       nearRadius: QUALITY.buildingNear, concurrency: QUALITY.buildingLoads,
+      deferDistant: !!residential,
       // (`near`: the tiles around the player the start waits for; the rest of the valley's come in while playing)
       onProgress: (done, total, near) => {
         if (!swissBuildings) boot.stage(`swissbuildings3d ${done}/${near} (of ${total})`);
@@ -745,11 +756,16 @@ async function initApp() {
     stream.done.then(() => shops.refine(stream.group)).catch((error) => console.warn('[shops] facades:', error))
       .finally(() => { buildingsSettled = true; });
   } catch (error) {
+    if (residential && swissStream) {
+      swissStream.endWarmup();
+      scene.remove(swissStream.group);
+      swissStream = null;
+    }
     if (skipped('buildings')) console.info('[swissbuildings3d] skipped (?qset=skip:buildings)');
     else console.warn('[swissbuildings3d] falling back to OSM buildings:', error);
   }
   markInit('swissbuildings3d');
-  const cityBlocks = buildCityBlocks(scene, { bag: !!swissBuildings || skipped('buildings') });
+  const cityBlocks = buildCityBlocks(scene, { bag: !!swissBuildings || skipped('buildings'), covered: residential?.covered });
   if (skipped('buildings')) scene.remove(cityBlocks.group); // (the colliders stay)
   markInit('blocks');
   if (world) await world.settle(); // (the track bed and the car parks of the start's cells: their colliders below)
@@ -883,6 +899,8 @@ async function initApp() {
   const STATIC_ROOTS = new Set(['TownGround', 'StreetDetails', 'surroundings', 'Ski pistes', 'Loipen', 'WinterHikes', 'Golf Club Davos',
     'Streams', 'Parking', 'DavosTrains', 'Bergbahnen', 'ShadowProxy', 'RoadMarkings', 'WorldCells', 'VectorGround', 'VectorGroundMarkings']);
   compact(scene.children.filter((o) => STATIC_ROOTS.has(o.name)));
+  STATIC_ROOTS.add('ResidentialShells');
+  STATIC_ROOTS.add('ResidentialDetails');
   if (compacted.geometries) console.info(`[gpu-memory] ${compacted.geometries} geometries ${QUALITY.flatDraws ? 'with byte normals' : 'compacted'}: ${Math.round(compacted.before / 1048576)} MB -> ${Math.round(compacted.after / 1048576)} MB`);
   let releasedMB = 0;
   // The deferred scenery (see buildLater), once the town is on screen
@@ -1536,7 +1554,11 @@ async function initApp() {
     swissStream?.updateRoofDetail(cameraSystem.camera.position); // sharp roof crops near the camera
     parking.update(cameraSystem.camera.position); // parked cars: full near the camera, proxies farther
     groundMarkings.update(cameraSystem.camera.position); // the traced road paint near the camera
-    if (world) { const p = controllerManager.getActiveEntity().position; world.update(p.x, p.z, cameraSystem.camera.position); } // the streets follow the player (the mobile profile)
+    if (world || residential) {
+      const p = controllerManager.getActiveEntity().position;
+      world?.update(p.x, p.z, cameraSystem.camera.position);
+      if (boot.finished) residential?.update(p.x, p.z);
+    }
     winterSports.update(dt, cameraSystem.camera); // skiers and snowboarders near the camera (winter only)
     if (!skipped('winter')) groomMap.update(dt, cameraSystem.camera.position, controllerManager); // the snow's wear, the groomer's tracks
     missions.update(dt, controllerManager, cameraSystem); // the mission's clock, progress and markers; else the pins in the world
@@ -1581,9 +1603,10 @@ async function initApp() {
       // The loading screen stays up until the GPU has got through the first frame (and the pipelines its warm-up
       // compiled), i.e. until the city is actually on screen
       const device = renderer.backend.device;
-      Promise.resolve(device && device.queue.onSubmittedWorkDone()).catch(() => {}).then(() => {
+      Promise.resolve(device && device.queue.onSubmittedWorkDone()).then(() => {
         markInit('gpu');
         boot.done();
+        swissStream?.resumeDistant();
         console.log(`[init] ${initTimings.join(', ')}`);
         // The optional account (js/account-ui.js), once the city stands: no part of a guest's start
         import('./account-ui.js').then(({ startAccount }) => startAccount({
@@ -1616,7 +1639,7 @@ async function initApp() {
             selectCamera('fixed', true);
           },
           info() { return renderer.info ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles } : null; },
-          quality: QUALITY, world, xr, // (xr: the VR headset's rig, js/xr.js; null off the 'quest' profile)
+          quality: QUALITY, world, residential, xr, // (xr: the VR headset's rig, js/xr.js; null off the 'quest' profile)
           get gta() { return gta; }, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
@@ -1632,6 +1655,10 @@ async function initApp() {
         setTimeout(buildDeferred, 2000);
         loading.progress(1);
         memHud?.startMemHud({ renderer, scene, state: () => ({ season: gameClock.season, winterScenery: winterSceneryPending() ? 'not built' : 'built' }) });
+      }, (error) => {
+        const message = `First frame failed: ${errorText(error)}`;
+        boot.error(message);
+        deviceGone(message, whenGone);
       });
     }
 

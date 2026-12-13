@@ -155,7 +155,7 @@ export const NEWER_THAN_SWISSBUILDINGS = new Set(UNSURVEYED_BUILDINGS);
 
 // `bag`: 3D BAG meshes already supply the facades and roofs, so only colliders and street-level details are built here
 // (but for NEWER_THAN_SWISSBUILDINGS).
-function buildCityBlocks(scene, { bag = false } = {}) {
+function buildCityBlocks(scene, { bag = false, covered } = {}) {
   const group = new THREE.Group();
   group.name = 'TownBlocks';
   const colliders = [];
@@ -281,7 +281,7 @@ function buildCityBlocks(scene, { bag = false } = {}) {
       const height = Math.max(base + 0.15, guessed || source.h || (source.levels || 6) * 3.4);
       const roofHeight = Math.max(0, Math.min(source.roofHeight || 0, height * 0.4));
       // (the streamed volumes lack this one: it is drawn from its footprint)
-      const drawn = !bag || NEWER_THAN_SWISSBUILDINGS.has(source.id);
+      const drawn = (!bag || NEWER_THAN_SWISSBUILDINGS.has(source.id)) && !covered?.has(source.id);
       const pitched = roofHeight > 0.6 && poly.length === 4 && !holes.length && ['gabled', 'hipped', 'half-hipped', 'pyramidal'].includes(source.roofShape);
       const eave = pitched ? Math.max(base + 0.5, height - roofHeight) : height;
       const seed = (source.styleSeed || source.id).split('').reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0, 701);

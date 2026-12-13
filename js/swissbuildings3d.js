@@ -1136,25 +1136,32 @@ function loaderFor() {
   return gltfLoader;
 }
 
-async function fetchBuffer(url) {
+async function fetchBuffer(url, signal) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal });
       if (!res.ok) throw new Error(`${url}: ${res.status}`);
       return await res.arrayBuffer();
     } catch (error) {
-      if (attempt >= 3) throw error;
+      if (signal?.aborted || attempt >= 3) throw error;
       await new Promise((r) => setTimeout(r, 400 * attempt));
     }
   }
 }
 
+function fetchDeadline(ms) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return { signal: controller.signal, stop: () => clearTimeout(timer) };
+}
+
 /**
  * Streams the city's swissBUILDINGS3D tiles into `scene`, nearest to `center` first.
- * Returns { group, ready, done }: `ready` resolves once every tile within `nearRadius` is in (or rejects when the
- * service can't be reached at all), `done` once all tiles are.
+ * `ready` resolves after the start tiles settle, and `done` after the distant tiles.
+ * With `deferDistant`, the start tiles also complete their merged cells. Call `resumeDistant()` after the first frame.
  */
-export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadius = 450, concurrency = 8, onProgress } = {}) {
+export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadius = 450, concurrency = 8,
+  deferDistant = false, onProgress } = {}) {
   const group = new THREE.Group();
   group.name = 'swissbuildings3d';
   group.userData.terrain = 'absolute'; // baked in world heights
@@ -1189,10 +1196,17 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
   const endWarmup = () => { for (const m of proxies.splice(0)) { group.remove(m); m.geometry.dispose(); } };
   let resolveReady, rejectReady;
   const ready = new Promise((res, rej) => { resolveReady = res; rejectReady = rej; });
+  let resumeDistant = () => {};
+  const distantReady = deferDistant ? new Promise((resolve) => { resumeDistant = resolve; }) : null;
+  const startup = deferDistant ? fetchDeadline(12000) : null;
+  if (startup) ready.then(startup.stop, startup.stop);
   const done = (async () => {
-    const index = await (await fetch(INDEX_URL)).json();
+    const response = await fetch(INDEX_URL, { signal: startup?.signal });
+    if (!response.ok) throw new Error(`swissBUILDINGS3D index: ${response.status}`);
+    const index = await response.json();
+    if (!index.tiles.length) throw new Error('empty swissBUILDINGS3D index');
     // Roofs take the SWISSIMAGE orthophoto of the terrain chunk under the tile (one shared material, each tile its image)
-    const ortho = await orthophotoIndex();
+    const ortho = QUALITY.roofOrthophotos ? await orthophotoIndex() : null;
     const roofImages = new Map();
     const drapeRoofs = (mesh) => {
       // (not on the mobile profile, js/quality.js: one shared material and no roof images keep its memory down)
@@ -1223,12 +1237,19 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
     if (hiresRoofs) console.info(`[roofs] high-resolution roof crops (${hiresRoofs.res} m)`);
     let draped = 0;
     const base = new URL(index.base, INDEX_URL);
-    const tiles = index.tiles.map((t, i) => ({ ...t, seed: i * 977, d: Math.hypot(t.x - center.x, t.z - center.z) })).sort((a, b) => a.d - b.d);
-    const near = tiles.filter((t) => t.d <= nearRadius).length || Math.min(tiles.length, 12);
+    let tiles = index.tiles.map((t, i) => ({ ...t, seed: i * 977, d: Math.hypot(t.x - center.x, t.z - center.z) })).sort((a, b) => a.d - b.d);
     // The mobile profile (js/quality.js buildingCell): the tiles merged into cells of that size, one mesh a cell, made
     // as its last tile arrives (a tile that fails still counts, so that a cell never waits for it)
     const cellSize = QUALITY.buildingCell || 0;
     const cellOf = (t) => `${Math.floor(t.x / cellSize)}/${Math.floor(t.z / cellSize)}`;
+    let near = tiles.filter((t) => t.d <= nearRadius).length || Math.min(tiles.length, deferDistant ? 1 : 12);
+    if (deferDistant && cellSize) {
+      // Build each starting cell in full so its mesh is ready on the first frame.
+      const startCells = new Set(tiles.slice(0, near).map(cellOf));
+      const startTiles = tiles.filter((t) => startCells.has(cellOf(t)));
+      tiles = [...startTiles, ...tiles.filter((t) => !startCells.has(cellOf(t)))];
+      near = startTiles.length;
+    }
     const cells = new Map();
     if (cellSize) for (const t of tiles) {
       const key = cellOf(t);
@@ -1258,9 +1279,26 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
     };
     const worker = async () => {
       while (next < tiles.length) {
-        const t = tiles[next++];
+        const i = next++;
+        const t = tiles[i];
+        if (deferDistant && i >= near) {
+          if (!loaded) return; // The OSM fallback owns the buildings when the start tiles failed.
+          await distantReady;
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          if (globalThis.document?.hidden) {
+            await new Promise((resolve) => {
+              const resume = () => {
+                if (document.hidden) return;
+                document.removeEventListener('visibilitychange', resume);
+                resolve();
+              };
+              document.addEventListener('visibilitychange', resume);
+            });
+          }
+        }
+        const deadline = deferDistant && i >= near ? fetchDeadline(12000) : null;
         try {
-          const tile = parseB3dm(await fetchBuffer(new URL(t.u, base)));
+          const tile = parseB3dm(await fetchBuffer(new URL(t.u, base), deadline?.signal ?? startup?.signal));
           const gltf = await loaderFor().parseAsync(tile.glb, '');
           const t0 = performance.now();
           const geometry = bakeTile(gltf, { ...tile, seed: t.seed, ground: groundIndex?.ground?.[t.u] }, stats);
@@ -1284,12 +1322,14 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
         } catch (error) {
           stats.failed++;
           if (stats.failed <= 3) console.warn('[swissbuildings3d]', t.u, error);
+        } finally {
+          deadline?.stop();
         }
         if (cellSize) settleCell(cellOf(t));
         settle();
       }
     };
-    await Promise.all(Array.from({ length: concurrency }, worker));
+    await Promise.all(Array.from({ length: deferDistant ? 1 : concurrency }, worker));
     group.userData = { terrain: 'absolute', city: 'Davos', source: `swisstopo swissBUILDINGS3D 3.0 (${index.release})`, tiles: loaded, failed: stats.failed, buildings: stats.buildings, gwr: stats.gwr || 0, calibration: median(stats.offsets),
       rural: stats.rural || 0, saddleRoofs: stats.saddleRoofs || 0, saddleTriangles: stats.saddleTriangles || 0, triangles: stats.triangles || 0, ruralMs: +(stats.ruralMs || 0).toFixed(1), bakeMs: +(stats.bakeMs || 0).toFixed(1), saddleSkip: stats.saddleSkip,
       entrances: stats.entrances || 0, garages: stats.garages || 0, townMs: +(stats.townMs || 0).toFixed(1) };
@@ -1334,5 +1374,5 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
       }
     }
   }
-  return { group, ready, done, updateRoofDetail, endWarmup };
+  return { group, ready, done, updateRoofDetail, endWarmup, resumeDistant };
 }

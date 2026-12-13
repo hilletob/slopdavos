@@ -549,13 +549,18 @@ export { VIEWS } from './hoehwaldstrasse-data.js';
  * within 0.4 m of the walls, the terrace at the ground is walked on); a house without an OpenStreetMap id would return
  * its outline's walls.
  */
-export function buildHoehwaldstrasse(scene) {
+export function buildHoehwaldstrasse(scene, { streamer, indices } = {}) {
+  if (streamer) {
+    streamer.add(HOUSES, { outwardRing, partTop, build: (target, selection) => buildHoehwaldstrasse(target, { indices: selection }).group });
+    return { colliders: HOUSES.flatMap((house) => house.id ? [] : outlineColliders(house)) };
+  }
   const root = new THREE.Group();
   root.name = 'Höhwaldstrasse';
   root.userData.terrain = 'absolute'; // its heights are surveyed (main.js placeOnTerrain leaves it be)
   const B = new Builder({ walls: 'walls', name: 'Hoehwaldstrasse' }), M = materials();
   const colliders = [];
-  HOUSES.forEach((house, hi) => {
+  for (const hi of indices ?? HOUSES.keys()) {
+    const house = HOUSES[hi];
     house.parts.forEach((part, pi) => {
       if (part.stack) { stack(B, house, part); return; }
       if (part.deck) { deck(B, part); return; }
@@ -575,8 +580,8 @@ export function buildHoehwaldstrasse(scene) {
     for (const Dr of house.doors || []) door(B, house, Dr);
     for (const Ch of house.chimneys || []) chimney(B, house, Ch);
     for (const Gz of house.glazing || []) glazing(B, house, Gz);
-    if (!house.id) colliders.push(...outlineColliders(house));
-  });
+    if (!indices && !house.id) colliders.push(...outlineColliders(house));
+  }
   root.add(...B.meshes(M));
   scene.add(root);
   return { group: root, colliders };

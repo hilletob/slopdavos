@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three/webgpu';
+import { buildAnemonenweg, HOUSES } from '../js/anemonenweg.js';
+import { createResidentialBuildings } from '../js/residential-buildings.js';
+import { QUALITY } from '../js/quality.js';
+import { streamSwissBuildings } from '../js/swissbuildings3d.js';
+
+const triangles = (root) => {
+  let total = 0;
+  root.traverse((o) => {
+    if (o.isMesh) total += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
+  });
+  return total;
+};
+
+const waitFor = async (predicate) => {
+  for (let attempt = 0; attempt < 100 && !predicate(); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.ok(predicate(), 'streamed cell settled');
+};
+
+test('residential shells retain the district colliders and give way to details only while a cell is live', async (t) => {
+  const original = QUALITY.simpleMaterials;
+  QUALITY.simpleMaterials = true;
+  t.after(() => { QUALITY.simpleMaterials = original; });
+  const scene = new THREE.Scene();
+  const residential = createResidentialBuildings(scene, () => {});
+  const { colliders } = buildAnemonenweg(scene, { streamer: residential });
+  residential.finishShells();
+  const shells = scene.getObjectByName('ResidentialShells');
+  const details = scene.getObjectByName('ResidentialDetails');
+  const full = buildAnemonenweg(new THREE.Scene());
+  assert.deepEqual(colliders, full.colliders);
+  assert.ok(residential.covered.has(HOUSES[0].id));
+  assert.ok(triangles(shells) > 0 && triangles(shells) < triangles(full.group) / 2);
+  assert.equal(triangles(details), 0);
+
+  const [x, z] = HOUSES[0].outline[0];
+  residential.update(x, z);
+  await waitFor(() => residential.info().built > 0 && !residential.info().busy);
+  assert.ok(shells.children.some((shell) => !shell.visible));
+  assert.ok(triangles(details) > 0);
+  let disposed = 0;
+  details.traverse((o) => o.geometry?.addEventListener('dispose', () => { disposed++; }));
+  await waitFor(() => {
+    residential.update(x + 5000, z + 5000);
+    return residential.info().dropped > 0;
+  });
+  assert.ok(disposed > 0);
+  assert.equal(triangles(details), 0);
+  assert.ok(shells.children.every((shell) => shell.visible));
+});
+
+test('a failed detailed building leaves its shell visible', async (t) => {
+  const scene = new THREE.Scene();
+  const residential = createResidentialBuildings(scene, () => {});
+  const warn = t.mock.method(console, 'warn', () => {});
+  residential.add([HOUSES[0]], {
+    outwardRing: (ring) => ring,
+    partTop: (house) => house.floor + 2,
+    build() { throw new Error('test build failure'); }
+  });
+  residential.finishShells();
+  residential.update(...HOUSES[0].outline[0]);
+  await waitFor(() => !residential.info().busy);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(triangles(scene.getObjectByName('ResidentialDetails')), 0);
+  assert.ok(scene.getObjectByName('ResidentialShells').children[0].visible);
+});
+
+test('an empty swissBUILDINGS3D index rejects readiness instead of trapping the loader', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ tiles: [] }));
+  const stream = streamSwissBuildings(new THREE.Scene(), { deferDistant: true });
+  await assert.rejects(stream.ready, /empty swissBUILDINGS3D index/);
+  await assert.rejects(stream.done, /empty swissBUILDINGS3D index/);
+});

@@ -660,13 +660,18 @@ export { VIEWS } from './staflerstrasse-data.js';
  * (js/landmarks.js), so they need no collider of their own (the balconies hang over the ground, the doors' steps stand
  * within 0.4 m of the walls); a building OpenStreetMap does not have would return its outline's walls (none here).
  */
-export function buildStaflerstrasse(scene) {
+export function buildStaflerstrasse(scene, { streamer, indices } = {}) {
+  if (streamer) {
+    streamer.add(HOUSES, { outwardRing, partTop, build: (target, selection) => buildStaflerstrasse(target, { indices: selection }).group });
+    return { colliders: HOUSES.flatMap((house) => house.id ? [] : outlineColliders(house)) };
+  }
   const root = new THREE.Group();
   root.name = 'Staflerstrasse';
   root.userData.terrain = 'absolute'; // its heights are surveyed (main.js placeOnTerrain leaves it be)
   const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls: 'walls', name: 'Staflerstrasse' }), M = materials();
   const colliders = [];
-  HOUSES.forEach((house, hi) => {
+  for (const hi of indices ?? HOUSES.keys()) {
+    const house = HOUSES[hi];
     house.parts.forEach((part, pi) => {
       if (part.stack) { stack(B, house, part); return; }
       if (part.deck) { deck(B, part); return; }
@@ -691,8 +696,8 @@ export function buildStaflerstrasse(scene) {
       const F = wallOut(house, Lt.on[0], Lt.on[1]);
       B.decal(F, Lt.s - Lt.w / 2, Lt.s + Lt.w / 2, Lt.o ?? 0.04, Lt.y0, Lt.y1, Lt.key);
     }
-    if (!house.id) colliders.push(...outlineColliders(house));
-  });
+    if (!indices && !house.id) colliders.push(...outlineColliders(house));
+  }
   root.add(...B.meshes(M));
   scene.add(root);
   return { group: root, colliders };

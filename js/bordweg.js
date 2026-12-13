@@ -642,13 +642,18 @@ export { VIEWS } from './bordweg-data.js';
  * (js/landmarks.js), so they need no collider of their own (the balconies hang over the ground, the doors' steps stand
  * within 0.4 m of the walls); a building OpenStreetMap does not have would return its outline's walls (none here).
  */
-export function buildBordweg(scene) {
+export function buildBordweg(scene, { streamer, indices } = {}) {
+  if (streamer) {
+    streamer.add(HOUSES, { outwardRing, partTop, build: (target, selection) => buildBordweg(target, { indices: selection }).group });
+    return { colliders: HOUSES.flatMap((house) => house.id ? [] : outlineColliders(house)) };
+  }
   const root = new THREE.Group();
   root.name = 'Bordweg';
   root.userData.terrain = 'absolute'; // its heights are surveyed (main.js placeOnTerrain leaves it be)
   const B = new Builder({ walls: 'walls', name: 'Bordweg' }), M = materials();
   const colliders = [];
-  HOUSES.forEach((house, hi) => {
+  for (const hi of indices ?? HOUSES.keys()) {
+    const house = HOUSES[hi];
     house.parts.forEach((part, pi) => {
       if (part.stack) { stack(B, house, part); return; }
       if (part.deck) { deck(B, part); return; }
@@ -669,8 +674,8 @@ export function buildBordweg(scene) {
     for (const Dr of house.doors || []) door(B, house, Dr);
     for (const Ch of house.chimneys || []) chimney(B, house, Ch);
     for (const Gz of house.glazing || []) glazing(B, house, Gz);
-    if (!house.id) colliders.push(...outlineColliders(house));
-  });
+    if (!indices && !house.id) colliders.push(...outlineColliders(house));
+  }
   root.add(...B.meshes(M));
   scene.add(root);
   return { group: root, colliders };
