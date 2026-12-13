@@ -11,6 +11,62 @@ const _sphere = new THREE.Sphere();
 const PRECOMPILE_RADIUS = 600; // m (the mobile profile)
 const nextTask = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0)));
 
+export function renderEmptyFrame(renderPipeline, scene) {
+  const visible = scene.visible;
+  scene.visible = false;
+  try {
+    renderPipeline.render();
+  } finally {
+    scene.visible = visible;
+  }
+}
+
+/**
+ * Bounds the work a cold WebGPU view introduces in one frame. Already drawn objects keep drawing while new
+ * geometry and shaders enter in batches. The filter runs before Three.js creates buffers for the object.
+ * Offscreen environments and post-processing passes use their own scenes and run as usual.
+ */
+export function createWorldDrawBudget(renderer, world, shaderCount, { drawsPerFrame = 48, shadersPerFrame = 8 } = {}) {
+  const draw = renderer.renderObject;
+  const admitted = new WeakMap();
+  const stats = { frames: 0, deferredFrames: 0, maxNewDraws: 0, maxNewShaders: 0 };
+  let active = false, startShaders = 0, started = 0, deferred = 0;
+  renderer.renderObject = function (object, scene, camera, geometry, material, ...rest) {
+    if (!active || scene !== world) return draw.call(this, object, scene, camera, geometry, material, ...rest);
+    const materials = admitted.get(object);
+    const prior = materials?.get(material);
+    if (prior && prior.geometry === geometry && prior.version === material.version) {
+      return draw.call(this, object, scene, camera, geometry, material, ...rest);
+    }
+    if (started >= drawsPerFrame || shaderCount() - startShaders >= shadersPerFrame) {
+      deferred++;
+      return;
+    }
+    started++;
+    draw.call(this, object, scene, camera, geometry, material, ...rest);
+    const cache = materials || new WeakMap();
+    if (!materials) admitted.set(object, cache);
+    // The flat-draw hook may have replaced the geometry during this draw.
+    cache.set(material, { geometry: object.geometry, version: material.version });
+  };
+  return {
+    begin() {
+      active = true;
+      startShaders = shaderCount();
+      started = deferred = 0;
+    },
+    end() {
+      active = false;
+      stats.frames++;
+      if (deferred) stats.deferredFrames++;
+      stats.maxNewDraws = Math.max(stats.maxNewDraws, started);
+      stats.maxNewShaders = Math.max(stats.maxNewShaders, shaderCount() - startShaders);
+      return deferred;
+    },
+    info: () => ({ ...stats })
+  };
+}
+
 /**
  * Compiles the pipelines of what the start shows (everything, unless the mobile profile) before the first frame.
  * `scenePass`/`sceneMRT`: the post-processing's scene pass and its MRT (none with ?qset=skip:postfx); `status`: the loading
@@ -21,9 +77,7 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
   const COMPILE_POOL = QUALITY.mobile ? 2 : 16;
   // An empty frame first: it sets up the post-processing chain, which configures the scene pass's render target
   // (MSAA samples, depth format), so the pipelines compiled below are the very ones the scene pass asks for
-  scene.visible = false;
-  renderPipeline.render();
-  scene.visible = true;
+  renderEmptyFrame(renderPipeline, scene);
   mark('postFX');
 
   // Every visible object with frustum culling off (like the warm-up frame, see the loop). Plain meshes that share

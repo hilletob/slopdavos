@@ -52,6 +52,7 @@ const PROFILES = {
     buildingCell: 0, // swissBUILDINGS3D tiles merged into cells of this size (m), one mesh each (0: a mesh a tile)
     precompile: true, // compile the pipelines behind the loading screen (?qset=precompile:false: when first seen)
     forceWebGL: false, // ?qset=forceWebGL:true: the WebGL 2 backend even where WebGPU is available
+    stagedDraws: false,
     releaseCpu: true, // drop the CPU copies of uploaded static geometry (?qset=releaseCpu:false keeps them)
     flatDraws: false, // nothing drawn with an index buffer (see the mobile profile; js/gpu-memory.js flattenDraws)
     dropShaderModules: false, // a shader module only while its pipeline is made (see the mobile profile; js/gpu-memory.js)
@@ -108,6 +109,7 @@ const PROFILES = {
     buildingCell: 1000,
     precompile: false, // (on an iPhone the precompile killed the GPU process: the pipelines compile when first seen)
     forceWebGL: false, // ?qset=forceWebGL:true: the WebGL 2 backend even where WebGPU is available
+    stagedDraws: true, // introduce new geometry and shaders over several WebGPU frames
     releaseCpu: true, // drop the CPU copies of uploaded static geometry (?qset=releaseCpu:false keeps them)
     compactGeometry: true,
     // (nothing drawn with an index buffer: Safari checks every indexed draw's indices on the GPU first, and its GPU
@@ -157,6 +159,7 @@ PROFILES.quest = {
   name: 'quest',
   xr: true,
   forceWebGL: true,
+  stagedDraws: false,
   flatDraws: false,
   dropShaderModules: false,
   oneFrameInFlight: false,

@@ -68,6 +68,36 @@ export function watchDeviceLost(device, options = {}) {
 /** Safari, when its GPU process has died: every call on the device throws this, and `device.lost` needn't resolve (seen on an iPhone 13) */
 export const meansDeviceGone = (text) => /Unable to make command encoder/i.test(String(text));
 
+/** Submits a frame only after the previous frame's GPU work has completed. */
+export function createGpuFrameLoop({ queue, draw, onFailure, now = () => performance.now(), timeout = 60000 }) {
+  let pending = false, since = 0, failed = false;
+  const fail = (text) => {
+    if (failed) return;
+    failed = true;
+    onFailure(text);
+  };
+  return {
+    run(time) {
+      if (failed) return;
+      if (pending) {
+        if (now() - since >= timeout) fail('GPU did not finish the submitted frame');
+        return;
+      }
+      pending = true;
+      draw(time);
+      since = now();
+      queue.onSubmittedWorkDone().then(
+        () => { pending = false; },
+        (error) => fail(`GPU queue failed: ${describe(error)}`)
+      );
+    },
+    visible() {
+      // A background tab may have been suspended. Give its existing frame time to complete after it returns.
+      if (pending) since = now();
+    }
+  };
+}
+
 /** The message on screen, with the text to pass on and a reload button (`reload`: what it does; js/main.js leaves the page first) */
 export function showFault(text, reload = () => window.location.reload(), label = 'Neu laden') {
   if (document.getElementById('frame-fault')) return;

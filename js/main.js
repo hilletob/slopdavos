@@ -233,9 +233,9 @@ import { MapSystem } from './town-map.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
 import { CityAudioSystem } from './audio-system.js';
 import { CarRadio } from './car-radio.js';
-import { createFrameGuard, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
+import { createFrameGuard, createGpuFrameLoop, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
 import { markWorldReady } from './world-ready.js';
-import { precompileShaders } from './shader-warmup.js';
+import { createWorldDrawBudget, precompileShaders, renderEmptyFrame } from './shader-warmup.js';
 import { setupPopovers, setupFigureMenu, setupCredits, blurClickedButtons } from './hud-dialogs.js';
 import { createLoadingScreen } from './loading-screen.js';
 import { createLocationSign } from './hud-location.js';
@@ -345,9 +345,10 @@ async function initApp() {
   markInit('renderer');
   // (the mobile profile: every shader module numbered in the breadcrumbs, with its object, length and hash, and the
   // compiler's complaints; ?qset=shaderLog:true elsewhere)
-  if (renderer.backend.isWebGPUBackend && (QUALITY.mobile || QUALITY.shaderLog)) {
-    watchShaderModules(renderer, { stage: (label) => boot.stage(label), error: (message) => boot.error(message), keepWGSL: true });
-  } else {
+  const shaderLog = renderer.backend.isWebGPUBackend && (QUALITY.mobile || QUALITY.shaderLog)
+    ? watchShaderModules(renderer, { stage: (label) => boot.stage(label), error: (message) => boot.error(message), keepWGSL: true })
+    : null;
+  if (!shaderLog) {
     renderer.backend.device?.lost?.then((info) => boot.error(`GPU device lost: ${info.reason || ''} ${info.message || ''}`));
   }
   // The game is over on this page (a teleport's reload, the login's redirect, a reload after the GPU is gone): its GPU
@@ -380,6 +381,7 @@ async function initApp() {
 
   // 2. Build Scene & Physical Atmospheric Sky / PMREM IBL / 4096x4096 Shadow Lighting
   const scene = new THREE.Scene();
+  const drawBudget = QUALITY.stagedDraws && shaderLog ? createWorldDrawBudget(renderer, scene, () => shaderLog.modules) : null;
   globalThis.__slopdavosBuild = { scene, renderer }; // (for the memory probes: the scene while it is still being built)
   const lightingSystem = new LightingSystem(scene, renderer);
   // (?qset=skip:a+b, js/quality.js: whole systems left out, to find what a device can't take; NOOP stands in for
@@ -1469,6 +1471,18 @@ async function initApp() {
   let fpsTimer = 0;
   let nextPlayerSave = 0;
   let warmedUp = false; // see the first frame below
+  let drewView = false;
+  const drawView = () => {
+    drewView = true;
+    drawBudget?.begin();
+    let deferred = 0;
+    try {
+      renderPipeline.render();
+    } finally {
+      deferred = drawBudget?.end() ?? 0;
+    }
+    return deferred;
+  };
 
   if (elFps) elFps.textContent = '60';
 
@@ -1550,7 +1564,7 @@ async function initApp() {
     summitLabels?.update(cameraSystem.camera, dt, !mapSystem.isFullMapOpen);
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
     radio.sync();
-    if (warmedUp) updateSceneCulling(cameraSystem.camera.position); // the warm-up frame draws every chunk
+    if (warmedUp || drawBudget) updateSceneCulling(cameraSystem.camera.position);
     swissStream?.updateRoofDetail(cameraSystem.camera.position); // sharp roof crops near the camera
     parking.update(cameraSystem.camera.position); // parked cars: full near the camera, proxies farther
     groundMarkings.update(cameraSystem.camera.position); // the traced road paint near the camera
@@ -1567,20 +1581,18 @@ async function initApp() {
     streamTerrain(cameraSystem.camera.position);
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD
-    if (warmedUp) trafficSigns.update(cameraSystem.camera.position); // the signs near the camera (all in the warm-up frame)
+    if (warmedUp || drawBudget) trafficSigns.update(cameraSystem.camera.position);
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
 
     // Render frame via TSL RenderPipeline (SSR + Bloom)
-    if (!warmedUp) {
+    if (!warmedUp && !QUALITY.mobile) {
       // First frame = pipeline warm-up behind the loading screen, for what precompileShaders() can't reach (the shadow
       // map passes): with frustum culling off, every visible material's pipelines compile now instead of stalling the
       // first time the camera turns towards it (one chunk / shadow stand-in per shared pipeline is enough)
       const culled = [];
       const pipelines = new Set();
-      // (not on the mobile profile: the whole town in one frame is more than a phone's GPU process takes at once;
-      // what the precompile missed builds when it first comes into view)
-      if (!QUALITY.mobile) scene.traverseVisible((o) => {
+      scene.traverseVisible((o) => {
         const pipeline = o.userData.sharesPipelineWith || o;
         if (pipelines.has(pipeline)) return;
         pipelines.add(pipeline);
@@ -1595,7 +1607,13 @@ async function initApp() {
     }
     // (not behind the full map: it covers the screen, js/town-map.js fullMapCovers)
     if (xr?.presenting) xr.render(); // (both eyes, without the post-processing chain: js/xr.js)
-    else if (!warmedUp || !mapSystem.fullMapCovers) renderPipeline.render();
+    else if (!warmedUp || !mapSystem.fullMapCovers) {
+      const deferredDraws = drawView();
+      if (!warmedUp && deferredDraws) {
+        loading.say(msg('Preparing the first view…', 'Die erste Ansicht wird aufgebaut …'));
+        return;
+      }
+    }
     if (!warmedUp) {
       warmedUp = true;
       swissStream?.endWarmup?.(); // (the buildings' later materials: compiled by now, js/swissbuildings3d.js)
@@ -1644,6 +1662,7 @@ async function initApp() {
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
           shaderModules() { return shaderModuleStats(); },
+          drawBudget: drawBudget?.info,
         };
         initTimings = null;
         loading.done();
@@ -1701,29 +1720,41 @@ async function initApp() {
       }
     }
   };
-  const frame = (now) => frameGuard.run(gameFrame, () => (xr?.presenting ? xr.render() : renderPipeline.render()), now);
+  let primePostFX = !!drawBudget && QUALITY.precompile === false && !skipped('postfx');
+  const frame = (now) => {
+    if (primePostFX) {
+      primePostFX = false;
+      frameGuard.run(() => {
+        boot.stage('postFX');
+        renderEmptyFrame(renderPipeline, scene);
+        markInit('postFX');
+      }, () => {}, now);
+      return;
+    }
+    drewView = false;
+    frameGuard.run(gameFrame, () => {
+      if (xr?.presenting) xr.render();
+      else if (!drawBudget || !drewView) drawView();
+    }, now);
+  };
   const queue = renderer.backend.device?.queue;
   if (QUALITY.oneFrameInFlight && queue?.onSubmittedWorkDone) {
-    // One frame on the GPU at a time: a tick while the last frame is still being drawn is skipped. Safari's GPU process
-    // holds every frame in flight with all it draws (its driver memory grows with the triangles of a pass), and iOS
-    // kills it at 300 MB: ~30 MB less for a few frames a second (js/quality.js; ?qset=oneFrameInFlight:false compares)
-    // A frame whose answer never comes (iOS suspends the GPU process of an app in the background, and the promise of
-    // the frame in flight then may never settle) doesn't hold the loop for ever: after STUCK_MS the next is drawn anyway
-    const STUCK_MS = 1500;
-    let busy = false, busySince = 0, ticket = 0;
+    // A slow shader compile can hold a frame for several seconds. Recovery handles a stuck queue without submitting
+    // another copy of the scene while the first still holds its memory.
     renderer.info.autoReset = false; // (three.js resets its counts every tick, a skipped one would show nothing drawn)
-    renderer.setAnimationLoop((now) => {
-      const t = performance.now();
-      if (busy && t - busySince < STUCK_MS) return;
-      busy = true;
-      busySince = t;
-      const mine = ++ticket;
-      renderer.info.reset();
-      frame(now);
-      const done = () => { if (mine === ticket) busy = false; };
-      queue.onSubmittedWorkDone().then(done, done); // (a gone device: the guard has said so)
+    const gpuFrames = createGpuFrameLoop({
+      queue,
+      draw: (now) => {
+        renderer.info.reset();
+        frame(now);
+      },
+      onFailure: (text) => {
+        boot.error(text);
+        deviceGone(text, whenGone);
+      }
     });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) busy = false; });
+    renderer.setAnimationLoop(gpuFrames.run);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) gpuFrames.visible(); });
   } else {
     renderer.setAnimationLoop(frame);
   }
@@ -1732,7 +1763,7 @@ async function initApp() {
   // saved and the page reloads (frame-guard.js deviceGone: at most once in a while, a message otherwise)
   const RESUME_MS = 6000;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden || !queue?.onSubmittedWorkDone) return;
+    if (document.hidden || !boot.finished || !queue?.onSubmittedWorkDone) return;
     let answered = false;
     Promise.resolve().then(() => queue.onSubmittedWorkDone()).then(() => { answered = true; }, () => { answered = true; });
     setTimeout(() => {

@@ -240,7 +240,8 @@ function trackStrip(line, width, lift) {
 }
 function bedMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
-  const grit = mx_noise_float(positionWorld.mul(7)).mul(0.5).add(0.5);
+  m.name = 'Funicular concrete track bed';
+  const grit = QUALITY.simpleMaterials ? float(0.5) : mx_noise_float(positionWorld.mul(7)).mul(0.5).add(0.5);
   const phase = fract(uv().y.div(0.8));
   const sleeper = smoothstep(0.0, 0.04, phase).mul(smoothstep(0.42, 0.38, phase)).mul(smoothstep(0.92, 0.86, uv().x.sub(0.5).abs().mul(2)));
   m.colorNode = mix(mix(vec3(0.12, 0.115, 0.11), vec3(0.2, 0.19, 0.18), grit), vec3(0.32, 0.31, 0.3), sleeper);
@@ -249,6 +250,7 @@ function bedMaterial() {
 // The Schatzalpbahn's steel track: dark steel sleepers on a trestle (no concrete slab), and the galvanised grating walkway
 function steelBedMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, metalness: 0.6 });
+  m.name = 'Funicular steel sleepers';
   const phase = fract(uv().y.div(1.0));
   const sleeper = smoothstep(0.0, 0.05, phase).mul(smoothstep(0.3, 0.25, phase));
   m.colorNode = mix(vec3(0.05, 0.05, 0.05), vec3(0.16, 0.16, 0.17), sleeper);
@@ -258,6 +260,7 @@ function steelBedMaterial() {
 }
 function gratingMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.45, metalness: 0.8, side: THREE.DoubleSide });
+  m.name = 'Funicular walkway grate';
   const gx = fract(uv().x.mul(12)), gy = fract(uv().y.div(0.06));
   const bar = step(0.75, gx).max(step(0.7, gy));
   m.colorNode = vec3(0.55, 0.57, 0.6);

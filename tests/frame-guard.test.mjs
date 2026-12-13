@@ -1,8 +1,33 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrameGuard, watchDeviceLost, deviceGone, FRAME_ERROR_KEY, LOST_KEY, SHOW_AFTER, RELOAD_GAP } from '../js/frame-guard.js';
+import { createFrameGuard, createGpuFrameLoop, watchDeviceLost, deviceGone, FRAME_ERROR_KEY, LOST_KEY, SHOW_AFTER, RELOAD_GAP } from '../js/frame-guard.js';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), m }; };
+
+test('slow WebGPU frames cannot start a second submission, even after returning to the tab', async () => {
+  let now = 0, complete;
+  const submitted = [], faults = [];
+  const loop = createGpuFrameLoop({
+    queue: { onSubmittedWorkDone: () => new Promise((resolve) => { complete = resolve; }) },
+    draw: (time) => submitted.push(time),
+    onFailure: (text) => faults.push(text),
+    now: () => now
+  });
+  loop.run(0);
+  loop.run(now = 30000);
+  now = 100000;
+  loop.visible();
+  loop.run(now);
+  assert.deepEqual(submitted, [0]);
+  assert.deepEqual(faults, []);
+  complete();
+  await Promise.resolve();
+  loop.run(now);
+  loop.run(now = 160000);
+  loop.run(now + 1);
+  assert.deepEqual(submitted, [0, 100000]);
+  assert.deepEqual(faults, ['GPU did not finish the submitted frame']);
+});
 
 test('a frame that throws is still drawn, kept for the next start and told after a while', () => {
   const storage = memory(), told = [], realError = console.error;
