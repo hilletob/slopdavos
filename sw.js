@@ -17,8 +17,12 @@ self.addEventListener('activate', (event) => {
 
 async function keep(request, response) {
   if (response.ok && response.status === 200 && response.type !== 'opaque') {
-    const cache = await caches.open(CACHE);
-    await cache.put(request, response.clone());
+    // A full or unavailable offline cache must not turn a successful download
+    // into a stale module (or a failed import on the first visit).
+    try {
+      const cache = await caches.open(CACHE);
+      await cache.put(request, response.clone());
+    } catch { /* The network response is still usable. */ }
   }
   return response;
 }
@@ -28,7 +32,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || request.headers.has('range')) return;
   const url = new URL(request.url);
   if (url.href.startsWith(CDN)) {
-    event.respondWith(caches.match(request).then((hit) => hit || fetch(request).then((r) => keep(request, r))));
+    event.respondWith(caches.match(request).catch(() => null).then((hit) => hit || fetch(request).then((r) => keep(request, r))));
     return;
   }
   if (url.origin !== self.location.origin) return;

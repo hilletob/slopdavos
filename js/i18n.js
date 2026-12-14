@@ -8,7 +8,8 @@ import { KEYS } from './storage-keys.js';
 
 const STORAGE_KEY = KEYS.language;
 const pairs = [
-  ['Initializing WebGPURenderer & TSL Shaders...', 'WebGPU-Renderer und TSL-Shader werden initialisiert …'],
+  ['Loading the game…', 'Das Spiel wird geladen …'],
+  ['Reload', 'Neu laden'],
   ['Getting the city ready…', 'Die Stadt wird vorbereitet …'],
   ['The whole valley is open: on foot, by car, by bike, in the air', 'Das ganze Tal steht offen: zu Fuss, mit dem Auto, dem Velo, in der Luft'],
   ['The star in the toolbar opens the missions', 'Der Stern in der Leiste öffnet die Missionen'],

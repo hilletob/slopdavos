@@ -88,6 +88,9 @@ function lakeDrawer(levels, box, land) {
 
 async function ringMeshes(grid, hole, innerHeight, materials, skirt, { tile = 96, steps = [1, 2, 4, 8], waitForFrame } = {}) {
   const { cols, rows, cell, minX, minZ, heights } = grid;
+  // The distant horizon on mobile needs just one mesh resolution. Keep all
+  // boundary nodes where tiles meet or touch the detailed terrain.
+  if (QUALITY.name === 'mobile' && QUALITY.flatDraws && !QUALITY.surroundingsFull) steps = [4];
   const inside = (x, z) => x > hole.minX + 0.01 && x < hole.maxX - 0.01 && z > hole.minZ + 0.01 && z < hole.maxZ - 0.01;
   const onEdge = (x, z) => !inside(x, z) && x >= hole.minX - 0.01 && x <= hole.maxX + 0.01 && z >= hole.minZ - 0.01 && z <= hole.maxZ + 0.01;
   const ys = new Float32Array(cols * rows), surface = new Float32Array(cols * rows), lakes = new Uint8Array(cols * rows);

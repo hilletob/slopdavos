@@ -364,6 +364,16 @@ dialog.guest-gate::backdrop { background: rgba(6, 7, 9, 0.62); backdrop-filter: 
 }
 .loader-track.is-indeterminate::after { display: none; }
 
+#loading-retry {
+  margin-top: 16px;
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 10px;
+  color: #121314;
+  background: #ffc425;
+  font: inherit;
+  cursor: pointer;
+}
 #loading-status {
   font-size: 13px;
   color: rgba(246, 245, 242, 0.72);

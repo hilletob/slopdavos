@@ -48,4 +48,30 @@ if (signedIn) {
   late.abort();
 }
 
-await import('./main.js');
+// This import also waits for the terrain and the whole module graph. The
+// renderer's own error handler is not installed if even one import fails.
+const retry = document.getElementById('loading-retry');
+const status = document.getElementById('loading-status');
+let german = /^de(?:-|$)/i.test(navigator.language);
+try {
+  const saved = localStorage.getItem('slopdavos-language');
+  if (saved) german = saved === 'de';
+} catch { /* storage off */ }
+if (retry) {
+  retry.textContent = german ? 'Neu laden' : 'Reload';
+  retry.onclick = () => location.reload();
+}
+const slow = setTimeout(() => {
+  if (retry) retry.hidden = false;
+  if (status) status.textContent = german ? 'Die Spieldaten werden noch geladen …' : 'Still loading the game data…';
+}, 45000);
+try {
+  await import('./main.js');
+} catch (error) {
+  console.error('[start]', error);
+  document.getElementById('loading-overlay')?.classList.add('has-error');
+  if (status) status.textContent = german ? 'Die Spieldaten konnten nicht geladen werden.' : 'Game data could not be loaded.';
+  if (retry) retry.hidden = false;
+} finally {
+  clearTimeout(slow);
+}

@@ -56,6 +56,7 @@ test('residential shells retain the district colliders and give way to details o
   const { colliders } = buildAnemonenweg(scene, { streamer: residential });
   residential.finishShells();
   const shells = scene.getObjectByName('ResidentialShells');
+  const skyline = shells.children.length;
   const details = scene.getObjectByName('ResidentialDetails');
   const full = buildAnemonenweg(new THREE.Scene());
   assert.deepEqual(colliders, full.colliders);
@@ -68,7 +69,8 @@ test('residential shells retain the district colliders and give way to details o
   residential.update(x, z);
   assert.equal(residential.pending, true);
   await waitFor(() => residential.info().built > 0 && !residential.info().busy);
-  assert.ok(shells.children.some((shell) => !shell.visible));
+  assert.ok(shells.children.some((shell) => shell.name === 'Residential shell' && !shell.visible));
+  assert.ok(shells.children.length > skyline);
   assert.ok(triangles(details) > 0);
   let disposed = 0;
   details.traverse((o) => o.geometry?.addEventListener('dispose', () => { disposed++; }));
@@ -79,6 +81,7 @@ test('residential shells retain the district colliders and give way to details o
   assert.ok(disposed > 0);
   assert.equal(residential.pending, false);
   assert.equal(triangles(details), 0);
+  assert.equal(shells.children.length, skyline);
   assert.ok(shells.children.every((shell) => shell.visible));
 });
 
@@ -96,7 +99,8 @@ test('a failed detailed building leaves its shell visible', async (t) => {
   await waitFor(() => !residential.info().busy);
   assert.equal(warn.mock.callCount(), 1);
   assert.equal(triangles(scene.getObjectByName('ResidentialDetails')), 0);
-  assert.ok(scene.getObjectByName('ResidentialShells').children[0].visible);
+  const fallback = scene.getObjectByName('Residential shell');
+  assert.ok(fallback.visible && triangles(fallback) > 0);
 });
 
 test('an empty swissBUILDINGS3D index rejects readiness instead of trapping the loader', async (t) => {

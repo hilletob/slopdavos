@@ -15,6 +15,8 @@ const LOAD_TIME_KEY = KEYS.loadTime;
 export function createLoadingScreen({ previous = null, gpuLog = null, skip = '' } = {}) {
   const overlay = document.getElementById('loading-overlay');
   const status = document.getElementById('loading-status');
+  const retry = document.getElementById('loading-retry');
+  if (retry) retry.hidden = true;
   const track = overlay ? overlay.querySelector('.loader-track') : null;
   const fill = document.getElementById('loading-progress');
   // The loading bar fills by the clock, over the time the last start took on this device (css/style.css is-timed: an

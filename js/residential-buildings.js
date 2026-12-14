@@ -2,12 +2,14 @@ import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
 import { Builder, disposeBuildingMaterial, flatRoof } from './building-kit.js';
 import { snowyRoof } from './season.js';
-import { cellKey } from './world-cells.js';
+import { releaseRenderState } from './gpu-memory.js';
+import { cellDistance, cellKey } from './world-cells.js';
 import { WorldStreamer } from './world-stream.js';
 
 // A 500 m street cell can hold several whole districts. Keep the much heavier
 // balconies, windows and trim local to the next few streets.
 const DETAIL_CELL = 250;
+const DISTRICT = 3 * DETAIL_CELL;
 
 const roofColours = {
   roof: [0.10, 0.096, 0.092],
@@ -62,6 +64,25 @@ export function buildResidentialShell(builder, house, { outwardRing, partTop }) 
   }
 }
 
+// At a distance, one extrusion per footprint is enough. Keep the house's
+// surveyed colour and a dark roof that still picks up the winter snow.
+function distantHouse(builder, house, district) {
+  let top = house.floor;
+  for (const part of house.parts) {
+    if (part.deck || part.stack) continue;
+    const [x, z] = part.ring[0];
+    top = Math.max(top, part.top ?? district.partTop(house, part, x, z));
+  }
+  for (const outline of [house.outline, ...(house.more || []).map((m) => m.ring)]) {
+    const ring = district.outwardRing(outline);
+    for (let i = 0; i < ring.length; i++) {
+      const [x, z] = ring[i], [u, v] = ring[(i + 1) % ring.length];
+      builder.quad('walls', [x, house.base, z], [u, house.base, v], [u, top, v], [x, top, z], undefined, { colour: house.colour });
+    }
+    flatRoof(builder, ring, top, { bucket: 'walls', colour: roofColours.roof });
+  }
+}
+
 function disposeMaterials(root) {
   const materials = new Set();
   root.traverse((object) => {
@@ -71,7 +92,46 @@ function disposeMaterials(root) {
 }
 
 export function createResidentialBuildings(scene, compact) {
-  const cells = new Map();
+  const cells = new Map(), districts = new Map();
+  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 });
+  material.colorNode = snowyRoof(attribute('color', 'vec3'), 1);
+
+  function shell(builder) {
+    const group = new THREE.Group();
+    group.name = builder.name;
+    for (const mesh of builder.meshes({ walls: material, roof: material })) {
+      mesh.geometry.deleteAttribute('uv');
+      group.add(mesh);
+    }
+    compact([group]);
+    group.updateMatrixWorld(true);
+    return group;
+  }
+
+  // The far mesh stays available while 250 m cells take over at street level.
+  function split(area) {
+    for (const cell of area.cells) {
+      const builder = new Builder({ name: 'Residential shell' });
+      for (const { house, district } of cell.houses) buildResidentialShell(builder, house, district);
+      cell.shell = shell(builder);
+      shells.add(cell.shell);
+    }
+    area.far.visible = false;
+  }
+
+  function merge(area) {
+    area.far.visible = true;
+    for (const cell of area.cells) {
+      cell.shell.removeFromParent();
+      cell.shell.traverse((mesh) => {
+        if (!mesh.isMesh) return;
+        releaseRenderState(mesh);
+        mesh.geometry.dispose();
+      });
+      cell.shell = null;
+    }
+  }
+
   const covered = new Set();
   const shells = new THREE.Group();
   shells.name = 'ResidentialShells';
@@ -79,7 +139,7 @@ export function createResidentialBuildings(scene, compact) {
   scene.add(shells);
   const streamer = new WorldStreamer({
     scene, cell: DETAIL_CELL, radius: 150, hysteresis: 100, name: 'ResidentialDetails',
-    centerWorld: false, includeCell: (key) => cells.has(key),
+    centerWorld: false, includeCell: (key) => !!cells.get(key)?.shell,
     onAdded: (_objects, _colliders, cell) => {
       cells.get(cell.key).shell.visible = false;
     }
@@ -117,32 +177,42 @@ export function createResidentialBuildings(scene, compact) {
         const [x, z] = house.outline[0];
         const key = cellKey(Math.floor(x / DETAIL_CELL), Math.floor(z / DETAIL_CELL));
         if (!cells.has(key)) {
-          cells.set(key, { builder: new Builder({ name: `Residential shell ${key}` }), selections: new Map() });
+          const i = Math.floor(x / DISTRICT), j = Math.floor(z / DISTRICT), id = cellKey(i, j);
+          if (!districts.has(id)) districts.set(id, { i, j, cells: [] });
+          const cell = { key, houses: [], selections: new Map() };
+          districts.get(id).cells.push(cell);
+          cells.set(key, cell);
         }
         const cell = cells.get(key);
         if (!cell.selections.has(district)) cell.selections.set(district, []);
         cell.selections.get(district).push(index);
-        buildResidentialShell(cell.builder, house, district);
+        cell.houses.push({ house, district });
         if (house.id) covered.add(house.id);
         for (const id of house.also || []) covered.add(id);
       });
     },
     finishShells() {
-      const walls = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85 });
-      const roof = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 });
-      roof.colorNode = snowyRoof(attribute('color', 'vec3'), 1);
-      for (const cell of cells.values()) {
-        cell.shell = new THREE.Group();
-        for (const mesh of cell.builder.meshes({ walls, roof })) {
-          mesh.geometry.deleteAttribute('uv'); // both shell materials use only vertex colours
-          cell.shell.add(mesh);
-        }
-        delete cell.builder;
-        shells.add(cell.shell);
+      for (const area of districts.values()) {
+        const builder = new Builder({ name: 'Residential skyline' });
+        for (const cell of area.cells) for (const { house, district } of cell.houses) distantHouse(builder, house, district);
+        area.far = shell(builder);
+        shells.add(area.far);
       }
-      compact([shells]);
     },
-    update(x, z) { streamer.update(x, z); },
+    update(x, z) {
+      let closest = null, distance = 500;
+      for (const area of districts.values()) {
+        const d = cellDistance(area.i, area.j, x, z, DISTRICT);
+        if (area.far.visible && d < distance) { closest = area; distance = d; }
+      }
+      if (closest) split(closest);
+      // A newly split area may contain a detail cell even if the player stood still.
+      streamer.update(x, z, null, !!closest);
+      for (const area of districts.values()) {
+        if (area.far.visible || cellDistance(area.i, area.j, x, z, DISTRICT) <= 700) continue;
+        if (!area.cells.some((cell) => streamer.cells.has(cell.key))) merge(area);
+      }
+    },
     get pending() { return !!streamer.busy || streamer.queue.length > 0; },
     info() { return { ...streamer.info(), shells: cells.size }; }
   };

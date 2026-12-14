@@ -34,6 +34,7 @@
     "data:air-obstacles": "node tools/fetch-air-obstacles.mjs",
     "data:parking-bays": "node tools/detect-parking-bays.mjs",
     "data:ground": "node tools/trace-ground.mjs --layer sports",
+    "bake:landmarks": "node tools/bake-landmarks.mjs",
     "bake:trees": "node tools/bake-ez-trees.mjs"
   },
   "devDependencies": {

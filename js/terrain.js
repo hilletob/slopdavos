@@ -782,13 +782,23 @@ export function drawLevel(renderer, scene, camera, geometry) {
 }
 
 // `carve(x, z)`: metres to sink the drawn node by; `depths`: per-node sinking (carveDepths), both optional.
-// The chunks stream (streamTerrain): within TERRAIN_FULL of the camera a chunk holds every node and all four levels; farther
+// The chunks stream (streamTerrain): within TERRAIN_FULL of the camera a chunk holds every node; farther
 // off only the coarse levels (STEPS_FAR; every node along its border still, so neighbours meet without cracks), a tenth
 // of the vertices. The full geometry is rebuilt from the grid when the camera comes near again (the carving is kept per
 // node, in millimetres) and disposed (GPU memory) when it leaves: the terrain's 572 chunks in full took ~115 MB of GPU
 // memory once all had been seen.
 const TERRAIN_FULL = QUALITY.mobile ? [900, 1200] : [1500, 2000]; // full within, coarse beyond (hysteresis)
-const STEPS_FAR = QUALITY.mobile ? [4, 8] : [2, 4, 8];
+// Flat WebGPU draws would expand *every* level into a permanent vertex buffer.
+// On a phone keep only the current level, with a middle ring around the town.
+const SINGLE_LEVEL = QUALITY.name === 'mobile' && QUALITY.flatDraws;
+const STEPS_FAR = SINGLE_LEVEL ? [8] : QUALITY.mobile ? [4, 8] : [2, 4, 8];
+const STEPS_MID = [4];
+export function terrainDetail(distance, current, single = SINGLE_LEVEL) {
+  const [near, far] = TERRAIN_FULL;
+  if (distance < near || (current === 'full' && distance <= far)) return 'full';
+  if (single && distance < (current === 'far' ? 3200 : 3700)) return 'mid';
+  return 'far';
+}
 const scratchBuffers = {};
 const scratch = (name, Type, n) => {
   const b = scratchBuffers[name];
@@ -821,7 +831,7 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
   // wherever they show); the chunk's border keeps every node, so neighbours at any levels meet without cracks.
   const ys = scratch('ys', Float32Array, nc * nr);
   for (let v = 0; v < ys.length; v++) ys[v] = positions[v * 3 + 1];
-  let { index, levels } = gridLevels(nc - 1, nr - 1, ys, LOD_STEPS, { view: !!steps });
+  let { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, SINGLE_LEVEL ? steps || [1] : LOD_STEPS, { view: !!steps });
   let pos = positions, nor = normals;
   // The fine level's cells (terrain-grid.js grid.fine: the house fronts in town) drawn finer at full detail
   if (!steps && TERRAIN.fine) ({ positions: pos, normals: nor, index, levels } = refineChunk(i0, j0, nc, nr, positions, normals, index, levels));
@@ -970,7 +980,10 @@ export function buildTerrainMeshes(material, { chunk = CHUNK, carve = null, dept
     mesh.name = `terrain ${i0}/${j0}`;
     mesh.userData.chunk = { i0, j0, n: chunk }; // its orthophoto(s) (swissimage.js: tiles of 64 nodes)
     const c = coarse.boundingSphere.center;
-    const record = { mesh, coarse, full: null, x: c.x, z: c.z, build: () => chunkGeometry(i0, j0, nc, nr), rebuildCoarse: () => chunkGeometry(i0, j0, nc, nr, STEPS_FAR) };
+    const record = {
+      mesh, level: 'far', x: c.x, z: c.z,
+      build: (level) => chunkGeometry(i0, j0, nc, nr, level === 'full' ? null : level === 'mid' ? STEPS_MID : STEPS_FAR)
+    };
     terrainChunks.push(record);
     chunkByKey.set(`${i0}/${j0}`, record);
     meshes.push(mesh);
@@ -996,10 +1009,7 @@ export function refreshTerrainChunks({ all = false, until = Infinity, position =
     dirtyChunks.delete(key);
     const t = chunkByKey.get(key);
     if (!t) continue;
-    const wasFull = !!t.full;
-    t.coarse.dispose(); t.coarse = t.rebuildCoarse();
-    if (wasFull) { t.full.dispose(); t.full = t.build(); }
-    setChunkGeometry(t, t.full || t.coarse);
+    setChunkGeometry(t, t.level);
     n++;
   }
   return n;
@@ -1007,7 +1017,15 @@ export function refreshTerrainChunks({ all = false, until = Infinity, position =
 /** How many terrain chunks still wait to be rebuilt after a change of carving (for the tests and the probes) */
 export const dirtyTerrainChunks = () => dirtyChunks.size;
 
-const setChunkGeometry = (t, g) => { t.mesh.geometry = g; t.mesh.userData.lodLevels = g.userData.lodLevels; };
+function setChunkGeometry(t, level) {
+  const next = t.build(level);
+  // flattenDraws can replace the original geometry on first use. Dispose the
+  // geometry actually holding the GPU buffers, including on a road re-carve.
+  t.mesh.geometry.dispose();
+  t.mesh.geometry = next;
+  t.mesh.userData.lodLevels = next.userData.lodLevels;
+  t.level = level;
+}
 let lastStream = -Infinity, pending = [];
 /**
  * Swaps the terrain chunks between their full and coarse geometry by the distance from `position` (call every frame:
@@ -1018,26 +1036,24 @@ export function streamTerrain(position, { all = false } = {}) {
   const now = performance.now();
   if (all || now - lastStream > 300) {
     lastStream = now;
-    const [near, far] = TERRAIN_FULL;
     pending = [];
     for (const t of terrainChunks) {
       const d = Math.hypot(t.x - position.x, t.z - position.z);
-      if (t.full && d > far) { setChunkGeometry(t, t.coarse); t.full.dispose(); t.full = null; } // (frees its GPU buffers)
-      else if (!t.full && d < near) pending.push({ t, d });
+      const level = terrainDetail(d, t.level);
+      if (level !== t.level) pending.push({ t, d, level });
     }
     pending.sort((a, b) => b.d - a.d); // (nearest last: popped first)
   }
   const until = all ? Infinity : now + 4;
   while (pending.length && performance.now() < until) {
-    const { t } = pending.pop();
-    t.full = t.build();
-    setChunkGeometry(t, t.full);
+    const { t, level } = pending.pop();
+    setChunkGeometry(t, level);
   }
   // (and the chunks whose carving changed, js/world-stream.js, in what is left of the budget)
   if (dirtyChunks.size) refreshTerrainChunks({ all, until, position });
 }
 /** How many terrain chunks hold their full geometry (for the tests and the HUD) */
-export const fullTerrainChunks = () => terrainChunks.filter((t) => t.full).length;
+export const fullTerrainChunks = () => terrainChunks.filter((t) => t.level === 'full').length;
 
 // --- Laying flat engine geometry onto the surface -------------------------------------------------------------------------
 function interpolateAttribute(attr, weights, sources) {

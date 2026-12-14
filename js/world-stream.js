@@ -160,9 +160,9 @@ export class WorldStreamer {
   }
 
   /** Every frame: the cells follow the player at (x, z); one part of one cell is built at a time */
-  update(x, z, camera) {
+  update(x, z, camera, repick = false) {
     const now = performance.now();
-    if (now - this.lastPick > 500 && (Math.hypot(x - this.x, z - this.z) > 40 || this.queue.length || this.busy === null && Number.isNaN(this.x))) {
+    if (repick || (now - this.lastPick > 500 && (Math.hypot(x - this.x, z - this.z) > 40 || this.queue.length || this.busy === null && Number.isNaN(this.x)))) {
       this.lastPick = now;
       this._pick(x, z);
     }
