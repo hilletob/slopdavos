@@ -3,13 +3,14 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { createLandmarkStream, parseLandmarkData } from '../js/landmark-stream.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { terrainDetail } from '../js/terrain.js';
 
 const bytes = readFileSync(new URL('../data/landmark-lod.bin', import.meta.url));
 const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-const { models, data } = parseLandmarkData(buffer);
+const { models, data } = await parseLandmarkData(buffer);
 
-test('the baked file covers every registered building and has two valid compact render levels', () => {
+test('the baked file covers every registered building and has two valid compact render levels', async () => {
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
   const keys = [...main.matchAll(/model\('(\w+)', build\w+\)/g)].map((m) => m[1]);
   assert.deepEqual(Object.keys(models), keys);
@@ -19,15 +20,20 @@ test('the baked file covers every registered building and has two valid compact 
     assert.ok(Array.isArray(model.colliders));
     mid += model.mid[1];
     far += model.far[1];
-    for (const [offset, faces, points] of [model.mid, model.far]) {
-      assert.ok(faces > 0 && points >= 3);
-      for (let i = 0, f = offset + points * 6; i < faces; i++, f += 9) {
-        for (let j = 0; j < 3; j++) if (data.getUint16(f + j * 2, true) >= points) assert.fail('invalid vertex index');
-      }
+    assert.match(model.fingerprint, /^[0-9a-f]{16}$/);
+    for (const [offset, faces, points, vertexBytes, indexBytes, runs] of [model.mid, model.far]) {
+      assert.ok(faces > 0 && points >= 3 && runs > 0);
+      const indices = new Uint32Array(faces * 3);
+      MeshoptDecoder.decodeIndexBuffer(new Uint8Array(indices.buffer), faces * 3, 4, data.subarray(offset + vertexBytes, offset + vertexBytes + indexBytes));
+      if (indices.some((i) => i >= points)) assert.fail('invalid vertex index');
+      const palette = Buffer.from(data.buffer, data.byteOffset + offset + vertexBytes + indexBytes, runs * 7);
+      let total = 0;
+      for (let r = 0; r < runs; r++) total += palette.readUInt32LE(r * 7 + 3);
+      assert.equal(total, faces);
     }
   }
   assert.ok(far < mid / 2 && mid < 350000);
-  assert.throws(() => parseLandmarkData(buffer.slice(0, -1)), /Incomplete/);
+  await assert.rejects(parseLandmarkData(buffer.slice(0, -1)), /Incomplete/);
 });
 
 test('colliders stay exact while the renderer swaps one level at a time and disposes nearby detail', async (t) => {
@@ -77,7 +83,11 @@ test('a crowded street has at most eight detailed groups and a broken builder ke
   }
   assert.equal(warn.mock.callCount(), 1);
   assert.equal(stream.info().far, 1);
-  assert.ok(scene.getObjectByName('0 far').children[0].geometry.attributes.position.count);
+  const far = scene.getObjectByName('0 far').children[0].geometry;
+  assert.ok(far.attributes.position.count);
+  far.computeBoundingBox();
+  const box = new THREE.Box3(new THREE.Vector3(...models.spital.min), new THREE.Vector3(...models.spital.max)).expandByScalar(0.01);
+  assert.ok(box.containsBox(far.boundingBox), 'decoded points stay inside the baked box');
   assert.equal(stream.info().queued, 0);
 });
 

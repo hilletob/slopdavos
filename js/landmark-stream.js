@@ -8,6 +8,7 @@ import { releaseRenderState } from './gpu-memory.js';
 import { disposeBuildingMaterial } from './building-kit.js';
 
 const NEAR = 135, MID = 580, MAX_NEAR = 8;
+let decoder = null; // three's meshopt decoder, loaded only by the phone
 
 export async function loadLandmarkData() {
   const controller = new AbortController();
@@ -21,34 +22,48 @@ export async function loadLandmarkData() {
   }
 }
 
-// tools/bake-landmarks.mjs writes a JSON header and a compact indexed triangle
-// stream. Keep the bytes for a return visit, never a second live BufferGeometry.
-export function parseLandmarkData(buffer) {
+// tools/bake-landmarks.mjs writes a JSON header and, per level, meshopt-compressed
+// points and triangles plus one colour per run of faces. Keep the compressed
+// bytes for a return visit, never a second live BufferGeometry.
+export async function parseLandmarkData(buffer) {
+  decoder ??= (await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder;
+  await decoder.ready;
   const size = new DataView(buffer).getUint32(0, true);
   const { version, models } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size)));
-  if (version !== 1) throw new Error('Unknown landmark data version');
-  const data = new DataView(buffer, 4 + size);
+  if (version !== 2) throw new Error('Unknown landmark data version');
+  const data = new Uint8Array(buffer, 4 + size);
   for (const model of Object.values(models)) {
-    for (const [offset, faces, points] of [model.mid, model.far]) {
-      if (offset + points * 6 + faces * 9 > data.byteLength) throw new Error('Incomplete landmark data');
+    for (const [offset, , , vertexBytes, indexBytes, runs] of [model.mid, model.far]) {
+      if (offset + vertexBytes + indexBytes + runs * 7 > data.byteLength) throw new Error('Incomplete landmark data');
     }
   }
   return { data, models };
 }
 
+// Expand one level to flat-shaded triangles. The wasm decoder needs under
+// 0.3 ms for the largest level in Node. The expansion and normals cost more.
 function proxyGeometry(data, model, level) {
-  const [offset, faces, points] = model[level];
+  const [offset, faces, points, vertexBytes, indexBytes, runs] = model[level];
+  const vertices = new Uint16Array(points * 4);
+  const indices = new Uint32Array(faces * 3);
+  decoder.decodeVertexBuffer(new Uint8Array(vertices.buffer), points, 8, data.subarray(offset, offset + vertexBytes));
+  decoder.decodeIndexBuffer(new Uint8Array(indices.buffer), faces * 3, 4, data.subarray(offset + vertexBytes, offset + vertexBytes + indexBytes));
   const positions = new Float32Array(faces * 9);
   const colours = new Uint8Array(faces * 9);
   const scale = model.max.map((v, k) => (v - model.min[k]) / 65535);
-  let out = 0;
-  for (let i = 0, f = offset + points * 6; i < faces; i++, f += 9) {
-    for (let j = 0; j < 3; j++) {
-      const p = offset + data.getUint16(f + 2 * j, true) * 6;
-      for (let k = 0; k < 3; k++) {
-        positions[out] = model.min[k] + scale[k] * data.getUint16(p + k * 2, true);
-        colours[out++] = data.getUint8(f + 6 + k);
-      }
+  const [x0, y0, z0] = model.min, [sx, sy, sz] = scale;
+  const palette = new DataView(data.buffer, data.byteOffset + offset + vertexBytes + indexBytes, runs * 7);
+  let out = 0, i = 0;
+  for (let r = 0; r < runs; r++) {
+    const red = palette.getUint8(r * 7), green = palette.getUint8(r * 7 + 1), blue = palette.getUint8(r * 7 + 2);
+    for (const end = out + palette.getUint32(r * 7 + 3, true) * 9; out < end; out += 3) {
+      const p = indices[i++] * 4;
+      positions[out] = x0 + sx * vertices[p];
+      positions[out + 1] = y0 + sy * vertices[p + 1];
+      positions[out + 2] = z0 + sz * vertices[p + 2];
+      colours[out] = red;
+      colours[out + 1] = green;
+      colours[out + 2] = blue;
     }
   }
   const g = new THREE.BufferGeometry();

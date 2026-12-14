@@ -1,44 +1,21 @@
 // npm run bake:landmarks after editing a model registered in main.js. Only the phone
 // needs these meshes. The original builders still supply all nearby detail.
-import { readFile, writeFile } from 'node:fs/promises';
+// tests/landmark-fresh.test.mjs fails when a model no longer matches its bake.
+import { writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { MeshoptSimplifier as opt } from 'meshoptimizer';
-import { QUALITY, QUALITY_PROFILES } from '../js/quality.js';
+import { MeshoptSimplifier as opt, MeshoptEncoder as codec } from 'meshoptimizer';
+import { buildLandmarks, fingerprint, triangles } from './landmark-bake.mjs';
 
 await opt.ready;
-Object.assign(QUALITY, QUALITY_PROFILES.mobile);
-// Builders paint their signs onto a canvas. No raster data is needed in the distance.
-const noop = () => {};
-const context = new Proxy({
-  measureText: () => ({ width: 10 }),
-  createLinearGradient: () => ({ addColorStop: noop })
-}, { get: (obj, key) => obj[key] ?? noop });
-globalThis.document = { createElement: () => ({ getContext: () => context }) };
-
-const main = await readFile(new URL('../js/main.js', import.meta.url), 'utf8');
-const imports = new Map([...main.matchAll(/import \{ (build\w+) \} from '(\.\/[^']+)'/g)].map(([, name, path]) => [name, path]));
+await codec.ready;
 const models = {};
 const chunks = [];
 let bytes = 0, detailed = 0, middle = 0, distant = 0;
 
 // Use the same weld grid across materials so roofs and walls still meet.
 // Keep a face's original colour, even when the vertex it shares is on a seam.
-function simplify(meshes, step) {
-  const points = [], colours = [];
-  const v = new THREE.Vector3();
-  for (const { geometry: g, material, matrixWorld } of meshes) {
-    const { position, color } = g.attributes;
-    for (let i = 0; i < (g.index?.count ?? position.count); i++) {
-      const j = g.index ? g.index.getX(i) : i;
-      v.fromBufferAttribute(position, j).applyMatrix4(matrixWorld);
-      points.push(v.x, v.y, v.z);
-      if (i % 3) continue;
-      const rgb = material.color.toArray();
-      if (color && material.vertexColors) for (let k = 0; k < 3; k++) rgb[k] *= color.getComponent(j, k);
-      colours.push(rgb);
-    }
-  }
+function simplify({ points, colours }, step) {
   const grid = Float32Array.from(points, (v) => Math.round(v / step));
   const remap = opt.generatePositionRemap(grid, 3);
   const faces = [], seen = new Set();
@@ -50,62 +27,79 @@ function simplify(meshes, step) {
     seen.add(key);
     faces.push({ indices: [a, b, c], rgb: colours[i / 3] });
   }
-  return { faces, points };
+  return faces;
 }
 
-// Each level stores unique xyz triples (16-bit relative to the model's box),
-// then three indices and the RGB colour per face. Expand only the active level.
-function pack(meshes, bounds, step) {
-  const { faces, points } = simplify(meshes, step);
-  const ids = new Map();
-  for (const { indices } of faces) for (const i of indices) if (!ids.has(i)) ids.set(i, ids.size);
-  assert.ok(ids.size <= 65535);
-  const block = Buffer.alloc(ids.size * 6 + faces.length * 9);
-  let offset = 0;
-  for (const i of ids.keys()) {
-    const v = new THREE.Vector3().fromArray(points, i * 3);
-    for (const f of bounds.getParameter(v, v).toArray()) offset = block.writeUInt16LE(Math.round(65535 * f), offset);
+// Each level holds the faces grouped into runs of one colour: a meshopt vertex
+// stream of xyz (16-bit relative to the model's box, padded to 8 bytes), a
+// meshopt index stream, then RGB and a 32-bit face count per run. The decoder
+// is three's meshopt_decoder, and the runtime expands only the active level.
+function pack(tris, bounds, step) {
+  const faces = simplify(tris, step);
+  if (!faces.length) return [bytes, 0, 0, 0, 0, 0];
+  const runs = new Map();
+  for (const face of faces) {
+    const rgb = face.rgb.join(',');
+    if (!runs.has(rgb)) runs.set(rgb, []);
+    runs.get(rgb).push(face);
   }
-  for (const { indices, rgb } of faces) {
-    for (const i of indices) offset = block.writeUInt16LE(ids.get(i), offset);
-    for (const f of rgb) offset = block.writeUInt8(Math.round(255 * Math.min(1, Math.max(0, f))), offset);
+  // Order each run for the vertex cache, then number the points by first use.
+  const ids = new Map(), indices = [], palette = [];
+  for (const [rgb, run] of [...runs].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const local = [...new Set(run.flatMap((f) => f.indices))];
+    const lookup = new Map(local.map((p, i) => [p, i]));
+    const list = Uint32Array.from(run.flatMap((f) => f.indices.map((p) => lookup.get(p))));
+    const [remap] = codec.reorderMesh(list, true, false);
+    const back = new Uint32Array(local.length);
+    remap.forEach((to, from) => { back[to] = local[from]; });
+    for (const p of list) {
+      const i = back[p];
+      if (!ids.has(i)) ids.set(i, ids.size);
+      indices.push(ids.get(i));
+    }
+    palette.push(...rgb.split(',').map(Number), run.length);
   }
-  const result = [bytes, faces.length, ids.size];
-  chunks.push(block);
-  bytes += block.length;
+  const vertices = new Uint16Array(ids.size * 4);
+  const v = new THREE.Vector3();
+  for (const [i, id] of ids) {
+    bounds.getParameter(v.fromArray(tris.points, i * 3), v);
+    for (let k = 0; k < 3; k++) vertices[id * 4 + k] = Math.round(65535 * v.getComponent(k));
+  }
+  const vertexData = codec.encodeVertexBufferLevel(new Uint8Array(vertices.buffer), ids.size, 8, 3, 1);
+  const indexData = codec.encodeIndexBuffer(new Uint8Array(Uint32Array.from(indices).buffer), indices.length, 4);
+  const runData = Buffer.alloc(runs.size * 7);
+  for (let r = 0, o = 0; r < runs.size; r++) {
+    for (let k = 0; k < 3; k++) o = runData.writeUInt8(palette[r * 4 + k], o);
+    o = runData.writeUInt32LE(palette[r * 4 + 3], o);
+  }
+  const result = [bytes, faces.length, ids.size, vertexData.length, indexData.length, runs.size];
+  for (const block of [vertexData, indexData, runData]) {
+    chunks.push(block);
+    bytes += block.length;
+  }
   return result;
 }
 
-for (const [, key, builder] of main.matchAll(/model\('(\w+)', (build\w+)\)/g)) {
-  assert.ok(imports.has(builder), builder);
-  const mod = await import(new URL('../js/' + imports.get(builder), import.meta.url));
-  const scene = new THREE.Scene();
-  const { group, colliders } = mod[builder](scene);
-  assert.equal(scene.children.length, 1);
-  assert.equal(group.userData.terrain, 'absolute');
-  JSON.stringify(colliders, (_, v) => { if (typeof v === 'number') assert.ok(Number.isFinite(v)); return v; });
-  group.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(group, true);
-  const meshes = [];
-  let count = 0;
-  group.traverse((o) => {
-    if (!o.isMesh) return;
-    count += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
-    if (!o.material.transparent) meshes.push(o);
-  });
-  const mid = pack(meshes, box, 0.75);
-  let far = pack(meshes, box, 2.5);
+const sizes = [];
+for await (const model of buildLandmarks()) {
+  const { key, box, colliders, count } = model;
+  const tris = triangles(model.meshes);
+  const start = bytes;
+  const mid = pack(tris, box, 0.75);
+  let far = pack(tris, box, 2.5);
   if (!far[1]) far = mid;
   assert.ok(mid[1] && far[1], key);
-  models[key] = { min: box.min.toArray(), max: box.max.toArray(), colliders, mid, far };
+  models[key] = { min: box.min.toArray(), max: box.max.toArray(), colliders, mid, far, fingerprint: fingerprint(model, tris) };
   detailed += count;
   middle += mid[1];
   distant += far[1];
-  console.log(key, count, mid[1], far[1]);
+  sizes.push([key, bytes - start]);
+  console.log(key, count, mid[1], far[1], bytes - start);
 }
 assert.ok(detailed > 0);
-const header = Buffer.from(JSON.stringify({ version: 1, models }));
+const header = Buffer.from(JSON.stringify({ version: 2, models }));
 const length = Buffer.alloc(4);
 length.writeUInt32LE(header.length);
 await writeFile(new URL('../data/landmark-lod.bin', import.meta.url), Buffer.concat([length, header, ...chunks]));
 console.log({ models: Object.keys(models).length, detailed, middle, distant, bytes, header: header.length });
+console.log('largest', sizes.sort((a, b) => b[1] - a[1]).slice(0, 5).map((s) => s.join(' ')).join(', '));
