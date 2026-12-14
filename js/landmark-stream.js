@@ -78,6 +78,7 @@ export function createLandmarkStream(scene, { data, models }, compact) {
   const shared = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, side: THREE.DoubleSide });
   shared.colorNode = snowyRoof(attribute('color', 'vec3'), 1);
   const entries = [], last = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const lastAhead = new THREE.Vector3();
   let jobs = [], built = 0, dropped = 0;
 
   function replace(entry, level) {
@@ -101,16 +102,21 @@ export function createLandmarkStream(scene, { data, models }, compact) {
     entry.level = level;
   }
 
-  function plan(camera) {
+  function plan(camera, ahead) {
     last.copy(camera);
-    for (const e of entries) e.distance = e.box.distanceToPoint(camera);
+    lastAhead.copy(ahead);
+    for (const e of entries) {
+      e.distance = e.box.distanceToPoint(camera);
+      // Give buildings up the street a head start. Keep those immediately
+      // beside the camera first, even when turning in a crowded area.
+      e.priority = Math.min(e.distance, 10 + e.box.distanceToPoint(ahead)) - (e.level === 'near' ? 45 : 0);
+    }
     // A wider exit threshold prevents oscillation along a street. Bound the
     // number of detailed groups even where multiple street rows overlap.
-    const priority = (e) => e.distance - (e.level === 'near' ? 45 : 0);
-    entries.sort((a, b) => priority(a) - priority(b));
+    entries.sort((a, b) => a.priority - b.priority);
     jobs = [];
     for (const [i, e] of entries.entries()) {
-      const level = i < MAX_NEAR && priority(e) <= NEAR ? 'near'
+      const level = i < MAX_NEAR && e.priority <= NEAR ? 'near'
         : e.distance <= MID + (e.level === 'far' ? 0 : 120) ? 'mid' : 'far';
       if (level === e.level || e.failed) continue;
       const job = { entry: e, level };
@@ -129,8 +135,8 @@ export function createLandmarkStream(scene, { data, models }, compact) {
       entries.push(entry);
       return { colliders: model.colliders };
     },
-    update(camera) {
-      if (last.distanceToSquared(camera) > 20 * 20) plan(camera);
+    update(camera, ahead = camera) {
+      if (last.distanceToSquared(camera) > 12 * 12 || lastAhead.distanceToSquared(ahead) > 24 * 24) plan(camera, ahead);
       const job = jobs.shift();
       if (!job) return false;
       try { replace(job.entry, job.level); } catch (error) {

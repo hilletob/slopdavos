@@ -81,6 +81,21 @@ test('a crowded street has at most eight detailed groups and a broken builder ke
   assert.equal(stream.info().queued, 0);
 });
 
+test('looking along the street brings a model forward without losing detail beside the camera', () => {
+  const scene = new THREE.Scene();
+  const at = (x) => ({ ...models.spital, min: [x, 0, 0], max: [x + 5, 5, 5] });
+  const stream = createLandmarkStream(scene, { data, models: { beside: at(-15), ahead: at(165), behind: at(-170) } }, () => {});
+  const built = [];
+  for (const key of ['ahead', 'beside', 'behind']) stream.add(key, () => built.push(key));
+  const camera = new THREE.Vector3();
+  const look = new THREE.Vector3(45, 0, 0);
+  for (let i = 0; i < 3; i++) stream.update(camera, look);
+  assert.deepEqual(built, ['beside', 'ahead']);
+  assert.ok(scene.getObjectByName('behind mid'));
+  stream.update(camera, look.negate());
+  assert.deepEqual(built, ['beside', 'ahead', 'behind']);
+});
+
 test('the single-level terrain ring keeps its current mesh across small boundary movements', () => {
   assert.equal(terrainDetail(100, 'far', true), 'full');
   assert.equal(terrainDetail(2800, 'full', true), 'mid');

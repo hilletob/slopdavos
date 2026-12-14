@@ -15,7 +15,7 @@ import { RURAL_FLAG, isRural, ruralKind, minAreaRect, wantsSaddleRoof, roofParam
 import { FLAT_FLAG, DOOR_FLAG, GARAGE_FLAG, packHeight, packWall, alongWall, townWallColour, townRoofColour, encodeGround, ORIGIN_PACKED, packOrigin, unpackOrigin, bayWidth, doorBayAt, groupWalls, entranceWall, roadIndex } from './town-houses.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
-import { releaseImageAfterUpload } from './gpu-memory.js';
+import { releaseImageAfterUpload, releaseRenderState } from './gpu-memory.js';
 import { orthophotoIndex, orthophotoAt, orthophotoCovers, orthophotoTexture, setOrthophotoUV, updateTerrainDetail } from './swissimage.js';
 
 // swisstopo swissBUILDINGS3D 3.0: every building of Switzerland with its real roof, as 3D Tiles 1.0 (b3dm with Draco
@@ -1155,6 +1155,38 @@ function fetchDeadline(ms) {
   return { signal: controller.signal, stop: () => clearTimeout(timer) };
 }
 
+// A merged mesh only appears with its last tile. Keep neighbouring tiles
+// together instead of leaving several half-built cells around the start.
+export function createBuildingQueue(tiles, cellOf) {
+  const pending = new Map();
+  for (const tile of tiles) {
+    const key = cellOf(tile);
+    if (!pending.has(key)) pending.set(key, []);
+    pending.get(key).push(tile);
+  }
+  let active, lastX, lastZ;
+  return (camera) => {
+    const { x, z } = camera;
+    // A teleport should not have to wait for the previous town to finish.
+    if (!active?.length || Math.hypot(x - lastX, z - lastZ) > 500) {
+      const distance = (t) => (t.x - x) ** 2 + (t.z - z) ** 2;
+      let best = Infinity;
+      for (const cell of pending.values()) {
+        for (const tile of cell) {
+          const d = distance(tile);
+          if (d < best) { best = d; active = cell; }
+        }
+      }
+      active.sort((a, b) => distance(b) - distance(a));
+      lastX = x;
+      lastZ = z;
+    }
+    const tile = active.pop();
+    if (!active.length) pending.delete(cellOf(tile));
+    return tile;
+  };
+}
+
 /**
  * Streams the city's swissBUILDINGS3D tiles into `scene`, nearest to `center` first.
  * `ready` resolves after the start tiles settle, and `done` after the distant tiles.
@@ -1197,6 +1229,7 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
   let resolveReady, rejectReady;
   const ready = new Promise((res, rej) => { resolveReady = res; rejectReady = rej; });
   let resumeDistant = () => {};
+  let view = center;
   const distantReady = deferDistant ? new Promise((resolve) => { resumeDistant = resolve; }) : null;
   const startup = deferDistant ? fetchDeadline(12000) : null;
   if (startup) ready.then(startup.stop, startup.stop);
@@ -1250,26 +1283,40 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
       tiles = [...startTiles, ...tiles.filter((t) => !startCells.has(cellOf(t)))];
       near = startTiles.length;
     }
+    const nextBuilding = deferDistant && cellSize ? createBuildingQueue(tiles.slice(near), cellOf) : null;
     const cells = new Map();
     if (cellSize) for (const t of tiles) {
       const key = cellOf(t);
-      if (!cells.has(key)) cells.set(key, { left: 0, geometries: [], buildings: 0 });
+      if (!cells.has(key)) cells.set(key, { left: 0, closeTiles: 0, geometries: [], buildings: 0 });
       cells.get(key).left++;
     }
-    const settleCell = (key) => {
+    const settleCell = (key, close) => {
       const cell = cells.get(key);
-      if (!cell || --cell.left > 0) return;
-      cells.delete(key);
+      // After a jump, show the first few nearby tiles while the rest of the
+      // square downloads. Fold them back into the final mesh once, retaining
+      // the same one-mesh-per-cell budget and no duplicate triangles.
+      if (close) cell.closeTiles++;
+      if (--cell.left > 0 && (cell.closeTiles < 3 || cell.preview)) return;
+      if (!cell.left) cells.delete(key);
       if (!cell.geometries.length) return;
+      if (cell.preview && cell.geometries.length === 1) return;
       const merged = cell.geometries.length === 1 ? cell.geometries[0] : mergeGeometries(cell.geometries, false);
-      if (merged !== cell.geometries[0]) for (const g of cell.geometries) g.dispose();
       if (!merged) return;
+      if (cell.preview) {
+        group.remove(cell.preview);
+        releaseRenderState(cell.preview);
+      }
+      if (merged !== cell.geometries[0]) for (const g of cell.geometries) g.dispose();
       merged.userData = { buildings: cell.buildings };
       const mesh = new THREE.Mesh(merged, material);
       mesh.name = `cell ${key}`;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.userData.baseMaterial = material;
       group.add(mesh);
+      if (cell.left) {
+        cell.preview = mesh;
+        cell.geometries = [merged];
+      }
     };
     let next = 0, loaded = 0, settled = 0;
     const settle = () => {
@@ -1280,7 +1327,6 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
     const worker = async () => {
       while (next < tiles.length) {
         const i = next++;
-        const t = tiles[i];
         if (deferDistant && i >= near) {
           if (!loaded) return; // The OSM fallback owns the buildings when the start tiles failed.
           await distantReady;
@@ -1296,6 +1342,7 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
             });
           }
         }
+        const t = nextBuilding && i >= near ? nextBuilding(view) : tiles[i];
         const deadline = deferDistant && i >= near ? fetchDeadline(12000) : null;
         try {
           const buffer = await fetchBuffer(new URL(t.u, base), deadline?.signal ?? startup?.signal);
@@ -1327,7 +1374,7 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
         } finally {
           deadline?.stop();
         }
-        if (cellSize) settleCell(cellOf(t));
+        if (cellSize) settleCell(cellOf(t), deadline && Math.hypot(t.x - view.x, t.z - view.z) <= nearRadius);
         settle();
       }
     };
@@ -1356,6 +1403,7 @@ export function streamSwissBuildings(scene, { center = { x: 0, z: 0 }, nearRadiu
     e.material = e.textures = null; e.state = 0;
   };
   function updateRoofDetail(camera) {
+    view = camera;
     updateTerrainDetail(camera); // (the terrain's high-resolution orthophotos stream on the same tick)
     const now = performance.now();
     if (now - lastCheck < 500) return;

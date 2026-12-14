@@ -139,6 +139,8 @@ export function createResidentialBuildings(scene, compact) {
   scene.add(shells);
   const streamer = new WorldStreamer({
     scene, cell: DETAIL_CELL, radius: 150, hysteresis: 100, name: 'ResidentialDetails',
+    // The usual 40 m step for streets would swallow most of the 45 m look-ahead.
+    pickDistance: 15, pickInterval: 200,
     centerWorld: false, includeCell: (key) => !!cells.get(key)?.shell,
     onAdded: (_objects, _colliders, cell) => {
       cells.get(cell.key).shell.visible = false;
@@ -150,11 +152,13 @@ export function createResidentialBuildings(scene, compact) {
       const { shell, selections } = cells.get(cell.key);
       const group = new THREE.Group();
       try {
+        let first = true;
         for (const [district, indices] of selections) {
+          // Yield between districts, but publish the finished cell right away.
+          if (!first) await new Promise((resolve) => setTimeout(resolve, 24));
           if (!cell.live) break;
           compact([district.build(group, indices)]);
-          // Let the browser draw and reclaim a district's scratch geometry before starting the next one.
-          await new Promise((resolve) => setTimeout(resolve, 24));
+          first = false;
         }
       } catch (error) {
         group.traverse((object) => object.geometry?.dispose());
@@ -212,6 +216,7 @@ export function createResidentialBuildings(scene, compact) {
         if (area.far.visible || cellDistance(area.i, area.j, x, z, DISTRICT) <= 700) continue;
         if (!area.cells.some((cell) => streamer.cells.has(cell.key))) merge(area);
       }
+      return !!closest || this.pending;
     },
     get pending() { return !!streamer.busy || streamer.queue.length > 0; },
     info() { return { ...streamer.info(), shells: cells.size }; }

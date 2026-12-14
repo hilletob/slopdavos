@@ -102,17 +102,25 @@ export function createGpuFrameLoop({ queue, draw, onFailure, now = () => perform
  * Only rendered views advance the queue. No accumulated credits after a GPU stall or a hidden tab. */
 export function createSceneryQueue() {
   const waiting = [];
-  let remaining = 12;
+  let remaining = 12, turn = 0;
   return {
     wait: () => new Promise((resolve) => waiting.push(resolve)),
-    frame(deferred, updateNearby) {
+    frame(deferred, updateNearby, updateLandmarks) {
       if (deferred) {
         remaining = Math.max(remaining, 2);
         return;
       }
       if (--remaining > 0) return;
       remaining = 2;
-      if (!updateNearby()) waiting.shift()?.();
+      // Rotate street details, individual models and the background queue
+      // (including swissBUILDINGS3D). Skip empty turns without banking them.
+      for (let i = 0; i < 3; i++) {
+        const current = turn;
+        turn = (turn + 1) % 3;
+        if (current === 0 && updateNearby()) return;
+        if (current === 1 && updateLandmarks?.()) return;
+        if (current === 2 && waiting.length) { waiting.shift()(); return; }
+      }
     }
   };
 }

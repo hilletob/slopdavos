@@ -1506,13 +1506,11 @@ async function initApp() {
   let nextPlayerSave = 0;
   let warmedUp = false; // see the first frame below
   let nextCheckpoint = 0;
-  const updateNearby = () => {
-    // Scenic and mission cameras can be kilometres from the player. Only the
-    // visual levels follow that view. Street collisions still follow the player.
-    const p = cameraSystem.camera.position;
-    residential.update(p.x, p.z);
-    return residential.pending || landmarks?.update(p);
-  };
+  // Look a little way down the street without growing the detail radius.
+  // Keep the ground under the camera in range even when looking back.
+  const ahead = new THREE.Vector3();
+  const updateNearby = () => residential.update(ahead.x, ahead.z);
+  const updateLandmarks = () => landmarks?.update(cameraSystem.camera.position, ahead);
   let drewView = false;
   const drawView = () => {
     drewView = true;
@@ -1651,7 +1649,11 @@ async function initApp() {
     else if (!warmedUp || !mapSystem.fullMapCovers) {
       const deferredDraws = drawView();
       if (boot.finished && scenery && !document.hidden) {
-        scenery.frame(deferredDraws, updateNearby);
+        const camera = cameraSystem.camera;
+        camera.getWorldDirection(ahead);
+        ahead.y = 0;
+        ahead.multiplyScalar(45).add(camera.position);
+        scenery.frame(deferredDraws, updateNearby, updateLandmarks);
         if (boot.tracking && now >= nextCheckpoint) {
           nextCheckpoint = now + 1000;
           boot.checkpoint(`world · houses ${residential.info().parts} · models ${landmarks?.info().near ?? '-'} · geo ${renderer.info.memory.geometries} · shaders ${shaderLog?.modules ?? '-'}`);

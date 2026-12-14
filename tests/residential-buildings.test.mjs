@@ -5,7 +5,7 @@ import { buildAnemonenweg, HOUSES } from '../js/anemonenweg.js';
 import { atlasCanvas, canvasTexture } from '../js/building-kit.js';
 import { createResidentialBuildings } from '../js/residential-buildings.js';
 import { QUALITY } from '../js/quality.js';
-import { streamSwissBuildings } from '../js/swissbuildings3d.js';
+import { createBuildingQueue, streamSwissBuildings } from '../js/swissbuildings3d.js';
 
 test('the phone draws signs at their final size without allocating a second canvas', (t) => {
   const original = QUALITY.atlasScale, doc = globalThis.document;
@@ -101,6 +101,15 @@ test('a failed detailed building leaves its shell visible', async (t) => {
   assert.equal(triangles(scene.getObjectByName('ResidentialDetails')), 0);
   const fallback = scene.getObjectByName('Residential shell');
   assert.ok(fallback.visible && triangles(fallback) > 0);
+});
+
+test('the phone finishes a nearby cell first and redirects unfinished work after a teleport', () => {
+  const tiles = [10, -20, -30, 400, 550, 2100, 2200].map((x, seed) => ({ x, z: 0, seed }));
+  const next = createBuildingQueue(tiles, (t) => Math.floor(t.x / 1000));
+  const take = (x) => next({ x, z: 0 }).seed;
+  assert.deepEqual([take(0), take(-5)], [0, 3], 'neighbouring cell waits for the active one');
+  assert.deepEqual([take(2220), take(2200)], [6, 5], 'new view comes first even mid-cell');
+  assert.deepEqual([take(0), take(0), take(0)], [1, 2, 4], 'each original tile is used exactly once');
 });
 
 test('an empty swissBUILDINGS3D index rejects readiness instead of trapping the loader', async (t) => {

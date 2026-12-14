@@ -28,6 +28,19 @@ test('scenery waits for rendered views and shares the available frames with near
   assert.deepEqual(jobs, ['tile', 'relief']);
 });
 
+test('a backlog of houses cannot starve landmarks or missing building tiles', async () => {
+  const queue = createSceneryQueue(), jobs = [];
+  const frame = () => queue.frame(0, () => jobs.push('houses'), () => jobs.push('model'));
+  for (let i = 0; i < 2; i++) queue.wait().then(() => jobs.push('tile'));
+  for (let i = 0; i < 11; i++) frame();
+  for (const expected of ['houses', 'model', 'tile', 'houses', 'model', 'tile']) {
+    frame();
+    frame();
+    await Promise.resolve();
+    assert.deepEqual(jobs.splice(0), [expected]);
+  }
+});
+
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), m }; };
 
 test('slow WebGPU frames cannot start a second submission, even after returning to the tab', async () => {

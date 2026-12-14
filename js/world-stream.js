@@ -29,7 +29,7 @@ const breathe = () => new Promise((resolve) => setTimeout(resolve, QUALITY.mobil
 
 export class WorldStreamer {
   constructor({ scene, radius, hysteresis = 250, cell = WORLD_CELL, name = 'WorldCells',
-    includeCell = () => true, centerWorld = true, onAdded = null, onRemoved = null }) {
+    includeCell = () => true, centerWorld = true, pickDistance = 40, pickInterval = 500, onAdded = null, onRemoved = null }) {
     this.scene = scene;
     this.radius = radius;
     this.hysteresis = hysteresis;
@@ -38,6 +38,8 @@ export class WorldStreamer {
     this.onRemoved = onRemoved;
     this.includeCell = includeCell;
     this.centerWorld = centerWorld;
+    this.pickDistance = pickDistance;
+    this.pickInterval = pickInterval;
     this.root = new THREE.Group();
     this.root.name = name;
     this.root.userData.terrain = 'absolute';
@@ -162,7 +164,7 @@ export class WorldStreamer {
   /** Every frame: the cells follow the player at (x, z); one part of one cell is built at a time */
   update(x, z, camera, repick = false) {
     const now = performance.now();
-    if (repick || (now - this.lastPick > 500 && (Math.hypot(x - this.x, z - this.z) > 40 || this.queue.length || this.busy === null && Number.isNaN(this.x)))) {
+    if (repick || (now - this.lastPick > this.pickInterval && (Math.hypot(x - this.x, z - this.z) > this.pickDistance || this.queue.length || this.busy === null && Number.isNaN(this.x)))) {
       this.lastPick = now;
       this._pick(x, z);
     }
