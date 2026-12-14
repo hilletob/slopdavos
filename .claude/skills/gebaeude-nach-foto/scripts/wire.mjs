@@ -8,10 +8,11 @@ const edit = (file, f) => { const s = fs.readFileSync(file, 'utf8'), t = f(s); i
 const after = (s, anchor, add) => { const i = s.indexOf(anchor); if (i < 0) throw new Error('anchor missing: ' + anchor.slice(0, 70)); const j = s.indexOf('\n', i) + 1; return s.slice(0, j) + add + s.slice(j); };
 const main = edit('js/main.js', (s) => {
   const imp = s.match(new RegExp(`import \\{ build\\w+ \\} from './[\\w-]+\\.js';\\n(?=[\\s\\S]*const ${prev} = skipped)`, 'g'));
-  const prevImport = [...s.matchAll(/^import \{ (build\w+) \} from '\.\/([\w-]+)\.js';$/gm)].find((m) => s.includes(`const ${prev} = skipped('${prev}') ? { colliders: [] } : ${m[1]}(scene)`));
+  const prevImport = [...s.matchAll(/^import \{ (build\w+) \} from '\.\/([\w-]+)\.js';$/gm)].find((m) => s.includes(`const ${prev} = skipped('${prev}') ? { colliders: [] } : ${m[1]}(scene`) || s.includes(`const ${prev} = model('${prev}', ${m[1]})`));
   if (!prevImport || !imp) throw new Error('no import for ' + prev);
   s = after(s, prevImport[0], `import { ${fn} } from './${slug}.js';\n`);
-  s = after(s, `  const ${prev} = skipped('${prev}')`, `  const ${v} = skipped('${v}') ? { colliders: [] } : ${fn}(scene); // ${comment} (js/${slug}.js)\n`);
+  // (a house-group module streams on the phone, desktop and Quest: js/residential-buildings.js)
+  s = after(s, `  const ${prev} = `, `  const ${v} = skipped('${v}') ? { colliders: [] } : ${fn}(scene, residentialOptions); // ${comment} (js/${slug}.js)\n`);
   if (!s.includes(`...${prev}.colliders, `)) throw new Error('no colliders of ' + prev);
   return s.replace(`...${prev}.colliders, `, `...${prev}.colliders, ...${v}.colliders, `);
 });

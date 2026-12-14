@@ -74,3 +74,11 @@ test('the WebGL 2 fallback tightens the mobile profile further, never the deskto
     Object.assign(QUALITY, saved);
   }
 });
+
+test('every profile streams the house groups: the phone the next streets, the headset a little more, the desktop farthest', () => {
+  const { desktop, mobile, quest } = QUALITY_PROFILES;
+  assert.equal(mobile.residentialDetailRadius, 150, 'the phone keeps the radius it was tuned with');
+  assert.equal(quest.residentialDetailRadius, 300);
+  assert.equal(desktop.residentialDetailRadius, 500);
+  assert.ok(mobile.residentialDetailRadius < quest.residentialDetailRadius && quest.residentialDetailRadius < desktop.residentialDetailRadius);
+});

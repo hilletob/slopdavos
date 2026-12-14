@@ -540,7 +540,9 @@ async function initApp() {
   const shops = skipped('shops') ? { refine: NOOP } : buildShops(scene); // the businesses' signs (js/shops-data.js)
   const parking = skipped('parking') || world ? { colliders: [], update: NOOP } : buildParking(scene); // the car parks' bays and parked cars (js/parking-data.js)
   if (world && !skipped('parking')) world.addBuilder(parkingBuilder()); // (cell by cell round the player instead)
-  const residential = QUALITY.name === 'mobile' ? createResidentialBuildings(scene, compact) : null;
+  // (the house groups in detail round the camera, shells farther out: QUALITY.residentialDetailRadius, js/residential-buildings.js)
+  const residential = QUALITY.residentialDetailRadius > 0
+    ? createResidentialBuildings(scene, compact, { radius: QUALITY.residentialDetailRadius, windows: !QUALITY.mobile }) : null;
   const residentialOptions = residential ? { streamer: residential } : undefined;
   const baked = await landmarkData;
   const landmarks = baked ? createLandmarkStream(scene, baked, compact) : null;
@@ -625,43 +627,43 @@ async function initApp() {
   const raetiaCenter = model('raetia', buildRaetiaCenter); // the Rätia Center on the Promenade: the zinc roof with its dormers, the copper band (js/raetia-center.js)
   const belvedere = model('belvedere', buildBelvedere); // the Grandhotel Belvédère: the balconies, the loggias, the old house with its dome (js/belvedere.js)
   const marienkirche = model('marienkirche', buildMarienkirche); // the Marienkirche: the tower with its quoins, belfry and spire, the nave and the transept (js/marienkirche.js)
-  const bhfWest = model('bhfWest', buildBhfWest); // the ochre block with its stair tower on the Bahnhofstrasse across from the Coop, and its annex (js/bhf-west.js) (js/bhf-west.js)
-  const jakobshornBerg = model('jakobshornBerg', buildJakobshornBerg); // the Jakobshorn summit station: the pink drum, the brown cabin hall, the mast (js/jakobshorn-berg.js) (js/jakobshorn-berg.js)
-  const weissfluhjoch = model('weissfluhjoch', buildWeissfluhjoch); // the Weissfluhjoch: the SLF, the Parsenn restaurant, the stone tower, the station over the funicular's hall (js/weissfluhjoch.js) (js/weissfluhjoch.js)
-  const jschalp = model('jschalp', buildJschalp); // Jschalp, the Jakobshornbahn's middle station: the red-portal Sektion 1 hall, the Restaurant Jschalp, the Sektion 2 station (js/jschalp.js) (js/jschalp.js)
-  const schatzalp = model('schatzalp', buildSchatzalp); // the Berghotel Schatzalp: the long south front with its lying halls, the lettering, the porches (js/schatzalp.js) (js/schatzalp.js)
-  const buenda = model('buenda', buildBuenda); // the Hotel Bünda: the chalet with its gable panel, balconies, terrace and the Bündastübli (js/buenda.js) (js/buenda.js)
-  const alpengold = model('alpengold', buildAlpengold); // the AlpenGold Hotel, the golden egg: its lattice shell, the glazed storey on V columns, the crown (js/alpengold.js) (js/alpengold.js)
-  const waldhotel = model('waldhotel', buildWaldhotel); // the Waldhotel Davos, the Zauberberg's sanatorium as a hotel: the loggia front, the glazed top storey, the roof lettering (js/waldhotel.js) (js/waldhotel.js)
-  const flueela = model('flueela', buildFlueela); // the Hotel Flüela on the Bahnhofstrasse in Dorf: the Belle-Epoque front, the tower, the balconies, the canopy (js/flueela.js) (js/flueela.js)
-  const herzJesu = model('herzJesu', buildHerzJesu); // the Herz-Jesu-Kirche in Dorf: the nave, the rubble tower, the sgraffito porch (js/herz-jesu.js) (js/herz-jesu.js)
-  const rathaus = model('rathaus', buildRathaus); // the Rathaus in Platz beside St. Johann: the tower with the communes' arms, the murals, the entrance (js/rathaus.js) (js/rathaus.js)
-  const slf = model('slf', buildSlf); // the SLF head office on the Flüelastrasse: the PV-clad street wing, the canopy and pylon, the wings round the yard (js/slf.js) (js/slf.js)
-  const pmod = model('pmod', buildPmod); // the PMOD/WRC observatory on the slope in Dorf: the cream institute house, its dome, the solar roof, the wing's gable (js/pmod.js) (js/pmod.js)
-  const concordia = model('concordia', buildConcordia); // the Hotel Concordia on the Promenade in Dorf: the pink front with its painted corners and frieze, the timber balconies (js/concordia.js) (js/concordia.js)
-  const mountainPlaza = model('mountainPlaza', buildMountainPlaza); // the Mountain Plaza Hotel at the west end of the Obere Strasse: the two balcony slabs, the pavilion, the entrance canopy (js/mountain-plaza.js) (js/mountain-plaza.js)
-  const tobelmuehle = model('tobelmuehle', buildTobelmuehle); // the Turnhalle Tobelmühle by the Primarschule: the concrete box, the zig-zag band over the glazing, the sports field on the roof, the spiral stairs (js/tobelmuehle.js) (js/tobelmuehle.js)
-  const national = model('national', buildNational); // the Hotel National on the Obere Strasse: the cream main block with its loggias and orange soffits, the tower, the mansard, the awning wing (js/national.js) (js/national.js)
-  const faerbi = model('faerbi', buildFaerbi); // the Sporthalle Färbi by the Landwasser: the brown hall over its polycarbonate band, the white entrance block with the name, the terrace (js/faerbi.js) (js/faerbi.js)
-  const seebuel = model('seebuel', buildSeebuel); // the Hotel Seebüel at the Davosersee: the chalet, the glazed lake pavilion, the See Café, the red timber wing, the entrance (js/seebuel.js) (js/seebuel.js)
-  const edelweiss = model('edelweiss', buildEdelweiss); // the Hotel Edelweiss above the Herz-Jesu-Kirche, by hand from photographs (js/edelweiss.js) (js/edelweiss.js)
-  const josephsHouse = model('josephsHouse', buildJosephsHouse); // the Hotel Joseph's House on the Promenade, by hand from photographs (js/josephs-house.js) (js/josephs-house.js)
-  const kulm = model('kulm', buildKulm); // Kessler's Kulm at the Wolfgang pass, by hand from photographs (js/kulm.js) (js/kulm.js)
-  const bolgenPlaza = model('bolgenPlaza', buildBolgenPlaza); // Bolgen Plaza at the foot of the Bolgen, by hand from photographs (js/bolgen-plaza.js) (js/bolgen-plaza.js)
-  const aoFoundation = model('aoFoundation', buildAoFoundation); // the AO Foundation's research institute in Clavadel, by hand from photographs (js/ao-foundation.js) (js/ao-foundation.js)
-  const youthpalace = model('youthpalace', buildYouthpalace); // the Youthpalace, the former sanatorium above Davos Platz, by hand from photographs (js/youthpalace.js) (js/youthpalace.js)
-  const flueelaHospiz = skipped('flueelaHospiz') ? { colliders: [] } : buildFlueelaHospiz(scene); // the Flüela Hospiz on the pass, by hand from photographs (js/flueela-hospiz.js) (js/flueela-hospiz.js)
-  const rhbStations = model('rhbStations', buildRhbStations); // the RhB stations Wolfgang, Frauenkirch, Glaris and Monstein, by hand from photographs (js/rhb-stations.js) (js/rhb-stations.js)
-  const hoehenweg = skipped('hoehenweg') ? { colliders: [] } : buildHoehenweg(scene); // the Parsennbahn's middle station Höhenweg and its restaurant, by hand from photographs (js/hoehenweg.js) (js/hoehenweg.js)
-  const langlaufzentrum = model('langlaufzentrum', buildLanglaufzentrum); // the cross-country centre Dario Cologna, by hand from photographs (js/langlaufzentrum.js) (js/langlaufzentrum.js)
-  const bhfDorfUmgebung = model('bhfDorfUmgebung', buildBhfDorfUmgebung); // the houses round the station Davos Dorf, by hand from photographs (js/bhf-dorf-umgebung.js) (js/bhf-dorf-umgebung.js)
-  const flueelastrasse = model('flueelastrasse', buildFlueelastrasse); // eight houses along the Flüelastrasse, by hand from photographs (js/flueelastrasse.js) (js/flueelastrasse.js)
-  const herti = model('herti', buildHerti); // the neighbours of the cross-country centre: Kindergarten Herti and four houses (js/herti.js) (js/herti.js)
-  const buendaWest = model('buendaWest', buildBuendaWest); // the Bündastrasse's west part, ten houses by hand from photographs (js/buenda-west.js) (js/buenda-west.js)
-  const buendaOst = model('buendaOst', buildBuendaOst); // the Bündastrasse's east part, eleven houses by hand from photographs (js/buenda-ost.js) (js/buenda-ost.js)
-  const museumstrasse = model('museumstrasse', buildMuseumstrasse); // the Museumstrasse, thirteen houses and two garages by hand (js/museumstrasse.js) (js/museumstrasse.js)
-  const zentrumRest = model('zentrumRest', buildZentrumRest); // the last generic houses on the Kurgarten-, Guggerbach-, Tal-, Scaletta- and Mattastrasse (js/zentrum-rest.js) (js/zentrum-rest.js)
-  const dorfstrasse = model('dorfstrasse', buildDorfstrasse); // the Dorfstrasse, nineteen houses and the VBD depot by hand (js/dorfstrasse.js) (js/dorfstrasse.js)
+  const bhfWest = model('bhfWest', buildBhfWest); // the ochre block with its stair tower on the Bahnhofstrasse across from the Coop, and its annex (js/bhf-west.js)
+  const jakobshornBerg = model('jakobshornBerg', buildJakobshornBerg); // the Jakobshorn summit station: the pink drum, the brown cabin hall, the mast (js/jakobshorn-berg.js)
+  const weissfluhjoch = model('weissfluhjoch', buildWeissfluhjoch); // the Weissfluhjoch: the SLF, the Parsenn restaurant, the stone tower, the station over the funicular's hall (js/weissfluhjoch.js)
+  const jschalp = model('jschalp', buildJschalp); // Jschalp, the Jakobshornbahn's middle station: the red-portal Sektion 1 hall, the Restaurant Jschalp, the Sektion 2 station (js/jschalp.js)
+  const schatzalp = model('schatzalp', buildSchatzalp); // the Berghotel Schatzalp: the long south front with its lying halls, the lettering, the porches (js/schatzalp.js)
+  const buenda = model('buenda', buildBuenda); // the Hotel Bünda: the chalet with its gable panel, balconies, terrace and the Bündastübli (js/buenda.js)
+  const alpengold = model('alpengold', buildAlpengold); // the AlpenGold Hotel, the golden egg: its lattice shell, the glazed storey on V columns, the crown (js/alpengold.js)
+  const waldhotel = model('waldhotel', buildWaldhotel); // the Waldhotel Davos, the Zauberberg's sanatorium as a hotel: the loggia front, the glazed top storey, the roof lettering (js/waldhotel.js)
+  const flueela = model('flueela', buildFlueela); // the Hotel Flüela on the Bahnhofstrasse in Dorf: the Belle-Epoque front, the tower, the balconies, the canopy (js/flueela.js)
+  const herzJesu = model('herzJesu', buildHerzJesu); // the Herz-Jesu-Kirche in Dorf: the nave, the rubble tower, the sgraffito porch (js/herz-jesu.js)
+  const rathaus = model('rathaus', buildRathaus); // the Rathaus in Platz beside St. Johann: the tower with the communes' arms, the murals, the entrance (js/rathaus.js)
+  const slf = model('slf', buildSlf); // the SLF head office on the Flüelastrasse: the PV-clad street wing, the canopy and pylon, the wings round the yard (js/slf.js)
+  const pmod = model('pmod', buildPmod); // the PMOD/WRC observatory on the slope in Dorf: the cream institute house, its dome, the solar roof, the wing's gable (js/pmod.js)
+  const concordia = model('concordia', buildConcordia); // the Hotel Concordia on the Promenade in Dorf: the pink front with its painted corners and frieze, the timber balconies (js/concordia.js)
+  const mountainPlaza = model('mountainPlaza', buildMountainPlaza); // the Mountain Plaza Hotel at the west end of the Obere Strasse: the two balcony slabs, the pavilion, the entrance canopy (js/mountain-plaza.js)
+  const tobelmuehle = model('tobelmuehle', buildTobelmuehle); // the Turnhalle Tobelmühle by the Primarschule: the concrete box, the zig-zag band over the glazing, the sports field on the roof, the spiral stairs (js/tobelmuehle.js)
+  const national = model('national', buildNational); // the Hotel National on the Obere Strasse: the cream main block with its loggias and orange soffits, the tower, the mansard, the awning wing (js/national.js)
+  const faerbi = model('faerbi', buildFaerbi); // the Sporthalle Färbi by the Landwasser: the brown hall over its polycarbonate band, the white entrance block with the name, the terrace (js/faerbi.js)
+  const seebuel = model('seebuel', buildSeebuel); // the Hotel Seebüel at the Davosersee: the chalet, the glazed lake pavilion, the See Café, the red timber wing, the entrance (js/seebuel.js)
+  const edelweiss = model('edelweiss', buildEdelweiss); // the Hotel Edelweiss above the Herz-Jesu-Kirche, by hand from photographs (js/edelweiss.js)
+  const josephsHouse = model('josephsHouse', buildJosephsHouse); // the Hotel Joseph's House on the Promenade, by hand from photographs (js/josephs-house.js)
+  const kulm = model('kulm', buildKulm); // Kessler's Kulm at the Wolfgang pass, by hand from photographs (js/kulm.js)
+  const bolgenPlaza = model('bolgenPlaza', buildBolgenPlaza); // Bolgen Plaza at the foot of the Bolgen, by hand from photographs (js/bolgen-plaza.js)
+  const aoFoundation = model('aoFoundation', buildAoFoundation); // the AO Foundation's research institute in Clavadel, by hand from photographs (js/ao-foundation.js)
+  const youthpalace = model('youthpalace', buildYouthpalace); // the Youthpalace, the former sanatorium above Davos Platz, by hand from photographs (js/youthpalace.js)
+  const flueelaHospiz = skipped('flueelaHospiz') ? { colliders: [] } : buildFlueelaHospiz(scene); // the Flüela Hospiz on the pass, by hand from photographs (js/flueela-hospiz.js)
+  const rhbStations = model('rhbStations', buildRhbStations); // the RhB stations Wolfgang, Frauenkirch, Glaris and Monstein, by hand from photographs (js/rhb-stations.js)
+  const hoehenweg = skipped('hoehenweg') ? { colliders: [] } : buildHoehenweg(scene); // the Parsennbahn's middle station Höhenweg and its restaurant, by hand from photographs (js/hoehenweg.js)
+  const langlaufzentrum = model('langlaufzentrum', buildLanglaufzentrum); // the cross-country centre Dario Cologna, by hand from photographs (js/langlaufzentrum.js)
+  const bhfDorfUmgebung = model('bhfDorfUmgebung', buildBhfDorfUmgebung); // the houses round the station Davos Dorf, by hand from photographs (js/bhf-dorf-umgebung.js)
+  const flueelastrasse = model('flueelastrasse', buildFlueelastrasse); // eight houses along the Flüelastrasse, by hand from photographs (js/flueelastrasse.js)
+  const herti = model('herti', buildHerti); // the neighbours of the cross-country centre: Kindergarten Herti and four houses (js/herti.js)
+  const buendaWest = model('buendaWest', buildBuendaWest); // the Bündastrasse's west part, ten houses by hand from photographs (js/buenda-west.js)
+  const buendaOst = model('buendaOst', buildBuendaOst); // the Bündastrasse's east part, eleven houses by hand from photographs (js/buenda-ost.js)
+  const museumstrasse = model('museumstrasse', buildMuseumstrasse); // the Museumstrasse, thirteen houses and two garages by hand (js/museumstrasse.js)
+  const zentrumRest = model('zentrumRest', buildZentrumRest); // the last generic houses on the Kurgarten-, Guggerbach-, Tal-, Scaletta- and Mattastrasse (js/zentrum-rest.js)
+  const dorfstrasse = model('dorfstrasse', buildDorfstrasse); // the Dorfstrasse, nineteen houses and the VBD depot by hand (js/dorfstrasse.js)
   const einzelbauten6 = model('einzelbauten6', buildEinzelbauten6); // the Krawattenhaus, the Rose, the Hotel Casanna, the Caselva and the SAMD's Aula by hand (js/einzelbauten-6.js)
   if (residential) markInit('landmark models');
   const hohePromenade = skipped('hohePromenade') ? { colliders: [] } : buildHohePromenade(scene, residentialOptions); // the houses along the Hohe Promenade by hand (js/hohe-promenade.js)
@@ -694,41 +696,48 @@ async function initApp() {
   const panoramaHotel = model('panoramaHotel', buildPanoramaHotel); // the Panorama Hotel on the Promenade: the slab with its painted loggia fronts, the café pavilion, the terrace and the garage deck (js/panorama-hotel.js)
   const seewiesenstrasse = skipped('seewiesenstrasse') ? { colliders: [] } : buildSeewiesenstrasse(scene, residentialOptions); // the Seewiesenstrasse, the Parsennstrasse, the Pischastrasse and the Stillistrasse, with the Nino Unold garage, Chesa Nova and Zur Stilli (js/seewiesenstrasse.js)
   const nachzuegler = model('nachzuegler', buildNachzuegler); // the last four generic houses of the town: Sonnenborn, Larix, Mattawaldstrasse 4 and the HCD training hall (js/nachzuegler.js)
-  const anemonenweg = skipped('anemonenweg') ? { colliders: [] } : buildAnemonenweg(scene, residentialOptions); // the small houses, chalets and garages along the Edenstrasse, Obere Strasse, Edelweissweg and Anemonenweg (js/anemonenweg.js) (js/anemonenweg.js)
-  const erbalpweg = skipped('erbalpweg') ? { colliders: [] } : buildErbalpweg(scene, residentialOptions); // the stables, chalets and garages along the Erbalpweg, Grüenialpweg, Obere Albertistrasse and the Promenade's west end (js/erbalpweg.js) (js/erbalpweg.js)
-  const bobbahnstrasse = skipped('bobbahnstrasse') ? { colliders: [] } : buildBobbahnstrasse(scene, residentialOptions); // the small houses, villas and garages along the Schatzalpstrasse, Bobbahnstrasse, Obere Strasse and Guggerbachstrasse (js/bobbahnstrasse.js) (js/bobbahnstrasse.js)
-  const arbaweg = skipped('arbaweg') ? { colliders: [] } : buildArbaweg(scene, residentialOptions); // the small houses, chalets, barns and garages along the Arbaweg, Tschuggenstrasse, Dorfstrasse and Seewerstrasse (js/arbaweg.js) (js/arbaweg.js)
-  const crestannes = skipped('crestannes') ? { colliders: [] } : buildCrestannes(scene, residentialOptions); // the chalets, barns and garages along the Crestannes, Landwasserstrasse, Brüchweg and Clavadelerstrasse (js/crestannes.js) (js/crestannes.js)
-  const eggastrasse = skipped('eggastrasse') ? { colliders: [] } : buildEggastrasse(scene, residentialOptions); // the chalets, small houses and blocks along the Börtjistrasse, Eggastrasse, Salzgäbastrasse and Stockenstrasse (js/eggastrasse.js) (js/eggastrasse.js)
-  const spitalweg = skipped('spitalweg') ? { colliders: [] } : buildSpitalweg(scene, residentialOptions); // the small houses, pairs, barns and garages along the Färbistrasse, Spitalweg, Dammweg and Maienstrasse (js/spitalweg.js) (js/spitalweg.js)
-  const obereHofstrasse = skipped('obereHofstrasse') ? { colliders: [] } : buildObereHofstrasse(scene, residentialOptions); // the small houses, chalets, barns and garages along the Hofstrasse, Obere Hofstrasse, Färbistrasse and Landwasserstrasse (js/obere-hofstrasse.js) (js/obere-hofstrasse.js)
-  const talstrasse = skipped('talstrasse') ? { colliders: [] } : buildTalstrasse(scene, residentialOptions); // the small houses, chalets, garages and barns along the Talstrasse, Hofstrasse, Bolgenstrasse and Dammweg (js/talstrasse.js) (js/talstrasse.js)
-  const foehrenweg = skipped('foehrenweg') ? { colliders: [] } : buildFoehrenweg(scene, residentialOptions); // the small houses, pairs, garages and stables along the Heimstrasse, Föhrenweg, Riedstrasse and Talstrasse (js/foehrenweg.js) (js/foehrenweg.js)
-  const mattastrasse = model('mattastrasse', buildMattastrasse); // the small houses, chalets, garages, carports and stables along the Lärchenring, Mattastrasse, Skistrasse, Gämpeweg and Jatzstrasse (js/mattastrasse.js) (js/mattastrasse.js)
-  const schwarzhornweg = skipped('schwarzhornweg') ? { colliders: [] } : buildSchwarzhornweg(scene, residentialOptions); // the small houses, farms, stables, garages and the Solaria rows along the Dischmastrasse, Schwarzhornweg, Schiaweg and Spinnelenweg (js/schwarzhornweg.js) (js/schwarzhornweg.js)
-  const bedraweg = skipped('bedraweg') ? { colliders: [] } : buildBedraweg(scene, residentialOptions); // the row houses, chalets, stables, garages and the Bünda lift station along the Bündastrasse, Bedraweg, Stillistrasse and Dischmastrasse (js/bedraweg.js) (js/bedraweg.js)
-  const mattawaldstrasse = skipped('mattawaldstrasse') ? { colliders: [] } : buildMattawaldstrasse(scene, residentialOptions); // the farms, chalets, stables, the Strandbad and the Wolfgang shop along the Mattawaldstrasse, Ob dem Seeweg and Prättigauerstrasse (js/mattawaldstrasse.js) (js/mattawaldstrasse.js)
-  const daehlenwaldstrasse = skipped('daehlenwaldstrasse') ? { colliders: [] } : buildDaehlenwaldstrasse(scene, residentialOptions); // the farms, Walser houses, chalets and the Drusatscha huts around Davos Wolfgang and the Dählenwald (js/daehlenwaldstrasse.js) (js/daehlenwaldstrasse.js)
-  const strelaalpstrasse = model('strelaalpstrasse', buildStrelaalpstrasse); // the Strela Alp, the farms, stables and chalets on the slopes above Platz and Dorf, west side (js/strelaalpstrasse.js) (js/strelaalpstrasse.js)
-  const oberhoefji = skipped('oberhoefji') ? { colliders: [] } : buildOberhoefji(scene, residentialOptions); // the farms, chalets, Chalet Velo and Haus Surlej at the Flüela valley's mouth, Oberhöfji and the Höhwaldstrasse (js/oberhoefji.js) (js/oberhoefji.js)
-  const bueelweg = skipped('bueelweg') ? { colliders: [] } : buildBueelweg(scene, residentialOptions); // the Solaria estate, chalets, Walser houses and stables along the Büelweg, Duchliweg and Dischmastrasse (js/bueelweg.js) (js/bueelweg.js)
-  const clavadeleralp = skipped('clavadeleralp') ? { colliders: [] } : buildClavadeleralp(scene, residentialOptions); // the alp huts, stables, Villa Guarda, Chalet Schatzalp, the Fuxägufer and the Clavadeler Alp on the slopes south and west of Platz (js/clavadeleralp.js) (js/clavadeleralp.js)
-  const inDenBueelen = skipped('inDenBueelen') ? { colliders: [] } : buildInDenBueelen(scene, residentialOptions); // the chalets, Walser houses, barns and the Dischmastrasse 61 block In den Büelen, at the Duchliweg, Mattawald and Ischlag (js/in-den-bueelen.js) (js/in-den-bueelen.js)
-  const dischmaweg = skipped('dischmaweg') ? { colliders: [] } : buildDischmaweg(scene, residentialOptions); // the Shima and its yurts, farms, chalets and Walser houses at the Dischma valley's entrance (js/dischmaweg.js) (js/dischmaweg.js)
-  const staflerstrasse = skipped('staflerstrasse') ? { colliders: [] } : buildStaflerstrasse(scene, residentialOptions); // the Stafelalp huts, the Berghaus Stafelalp, the Chummeralp and the farms along the Staflerstrasse and Mattaweg above Frauenkirch (js/staflerstrasse.js) (js/staflerstrasse.js)
-  const laerchenweg = skipped('laerchenweg') ? { colliders: [] } : buildLaerchenweg(scene, residentialOptions); // the Chummeralp huts, the Lärchenweg's and Chuchiweg's farms, Spina and the sewage works at the Höfjistrasse (js/laerchenweg.js) (js/laerchenweg.js)
-  const lengmattastrasse = skipped('lengmattastrasse') ? { colliders: [] } : buildLengmattastrasse(scene, residentialOptions); // Frauenkirch village: the school, the Pfarrhaus, the sawmill and the farms along the Lengmattastrasse, Schulhausweg and Lusiweg (js/lengmattastrasse.js) (js/lengmattastrasse.js)
-  const bordweg = skipped('bordweg') ? { colliders: [] } : buildBordweg(scene, residentialOptions); // the Hotel Lengmatta and the farms along the Bordweg, Sutziweg and the upper Lengmattastrasse, Frauenkirch south (js/bordweg.js) (js/bordweg.js)
-  const gadenstattweg = skipped('gadenstattweg') ? { colliders: [] } : buildGadenstattweg(scene, residentialOptions); // Frauenkirch north: the church with its avalanche wedge, the Hotel Post, the Gadenstattweg, the concrete and gravel works on the Sertigerstrasse and Islen (js/gadenstattweg.js) (js/gadenstattweg.js)
-  const bruechweg = skipped('bruechweg') ? { colliders: [] } : buildBruechweg(scene, residentialOptions); // Clavadel: the Zürcher Höhenklinik's yellow block and staff house, the Naturfreundehaus, Chalet Waldruh, the Clavadeleralp restaurant and the farms along the Brüchweg (js/bruechweg.js) (js/bruechweg.js)
-  const eggaBodenstrasse = skipped('eggaBodenstrasse') ? { colliders: [] } : buildEggaBodenstrasse(scene, residentialOptions); // the farms, the Sertig school and the restaurant along the Clavadelerstrasse, Egga-Bodenstrasse and Sertigerstrasse above Clavadel (js/egga-bodenstrasse.js) (js/egga-bodenstrasse.js)
-  const junkerbodenstrasse = skipped('junkerbodenstrasse') ? { colliders: [] } : buildJunkerbodenstrasse(scene, residentialOptions); // Islen, Junkerboden, the Waldalpen huts, the Hubelhütte and the new Clavadel houses along the Clavadelerstrasse and Landwasserstrasse (js/junkerbodenstrasse.js) (js/junkerbodenstrasse.js)
+  const anemonenweg = skipped('anemonenweg') ? { colliders: [] } : buildAnemonenweg(scene, residentialOptions); // the small houses, chalets and garages along the Edenstrasse, Obere Strasse, Edelweissweg and Anemonenweg (js/anemonenweg.js)
+  const erbalpweg = skipped('erbalpweg') ? { colliders: [] } : buildErbalpweg(scene, residentialOptions); // the stables, chalets and garages along the Erbalpweg, Grüenialpweg, Obere Albertistrasse and the Promenade's west end (js/erbalpweg.js)
+  const bobbahnstrasse = skipped('bobbahnstrasse') ? { colliders: [] } : buildBobbahnstrasse(scene, residentialOptions); // the small houses, villas and garages along the Schatzalpstrasse, Bobbahnstrasse, Obere Strasse and Guggerbachstrasse (js/bobbahnstrasse.js)
+  const arbaweg = skipped('arbaweg') ? { colliders: [] } : buildArbaweg(scene, residentialOptions); // the small houses, chalets, barns and garages along the Arbaweg, Tschuggenstrasse, Dorfstrasse and Seewerstrasse (js/arbaweg.js)
+  const crestannes = skipped('crestannes') ? { colliders: [] } : buildCrestannes(scene, residentialOptions); // the chalets, barns and garages along the Crestannes, Landwasserstrasse, Brüchweg and Clavadelerstrasse (js/crestannes.js)
+  const eggastrasse = skipped('eggastrasse') ? { colliders: [] } : buildEggastrasse(scene, residentialOptions); // the chalets, small houses and blocks along the Börtjistrasse, Eggastrasse, Salzgäbastrasse and Stockenstrasse (js/eggastrasse.js)
+  const spitalweg = skipped('spitalweg') ? { colliders: [] } : buildSpitalweg(scene, residentialOptions); // the small houses, pairs, barns and garages along the Färbistrasse, Spitalweg, Dammweg and Maienstrasse (js/spitalweg.js)
+  const obereHofstrasse = skipped('obereHofstrasse') ? { colliders: [] } : buildObereHofstrasse(scene, residentialOptions); // the small houses, chalets, barns and garages along the Hofstrasse, Obere Hofstrasse, Färbistrasse and Landwasserstrasse (js/obere-hofstrasse.js)
+  const talstrasse = skipped('talstrasse') ? { colliders: [] } : buildTalstrasse(scene, residentialOptions); // the small houses, chalets, garages and barns along the Talstrasse, Hofstrasse, Bolgenstrasse and Dammweg (js/talstrasse.js)
+  const foehrenweg = skipped('foehrenweg') ? { colliders: [] } : buildFoehrenweg(scene, residentialOptions); // the small houses, pairs, garages and stables along the Heimstrasse, Föhrenweg, Riedstrasse and Talstrasse (js/foehrenweg.js)
+  const mattastrasse = model('mattastrasse', buildMattastrasse); // the small houses, chalets, garages, carports and stables along the Lärchenring, Mattastrasse, Skistrasse, Gämpeweg and Jatzstrasse (js/mattastrasse.js)
+  const schwarzhornweg = skipped('schwarzhornweg') ? { colliders: [] } : buildSchwarzhornweg(scene, residentialOptions); // the small houses, farms, stables, garages and the Solaria rows along the Dischmastrasse, Schwarzhornweg, Schiaweg and Spinnelenweg (js/schwarzhornweg.js)
+  const bedraweg = skipped('bedraweg') ? { colliders: [] } : buildBedraweg(scene, residentialOptions); // the row houses, chalets, stables, garages and the Bünda lift station along the Bündastrasse, Bedraweg, Stillistrasse and Dischmastrasse (js/bedraweg.js)
+  const mattawaldstrasse = skipped('mattawaldstrasse') ? { colliders: [] } : buildMattawaldstrasse(scene, residentialOptions); // the farms, chalets, stables, the Strandbad and the Wolfgang shop along the Mattawaldstrasse, Ob dem Seeweg and Prättigauerstrasse (js/mattawaldstrasse.js)
+  const daehlenwaldstrasse = skipped('daehlenwaldstrasse') ? { colliders: [] } : buildDaehlenwaldstrasse(scene, residentialOptions); // the farms, Walser houses, chalets and the Drusatscha huts around Davos Wolfgang and the Dählenwald (js/daehlenwaldstrasse.js)
+  const strelaalpstrasse = model('strelaalpstrasse', buildStrelaalpstrasse); // the Strela Alp, the farms, stables and chalets on the slopes above Platz and Dorf, west side (js/strelaalpstrasse.js)
+  const oberhoefji = skipped('oberhoefji') ? { colliders: [] } : buildOberhoefji(scene, residentialOptions); // the farms, chalets, Chalet Velo and Haus Surlej at the Flüela valley's mouth, Oberhöfji and the Höhwaldstrasse (js/oberhoefji.js)
+  const bueelweg = skipped('bueelweg') ? { colliders: [] } : buildBueelweg(scene, residentialOptions); // the Solaria estate, chalets, Walser houses and stables along the Büelweg, Duchliweg and Dischmastrasse (js/bueelweg.js)
+  const clavadeleralp = skipped('clavadeleralp') ? { colliders: [] } : buildClavadeleralp(scene, residentialOptions); // the alp huts, stables, Villa Guarda, Chalet Schatzalp, the Fuxägufer and the Clavadeler Alp on the slopes south and west of Platz (js/clavadeleralp.js)
+  const inDenBueelen = skipped('inDenBueelen') ? { colliders: [] } : buildInDenBueelen(scene, residentialOptions); // the chalets, Walser houses, barns and the Dischmastrasse 61 block In den Büelen, at the Duchliweg, Mattawald and Ischlag (js/in-den-bueelen.js)
+  const dischmaweg = skipped('dischmaweg') ? { colliders: [] } : buildDischmaweg(scene, residentialOptions); // the Shima and its yurts, farms, chalets and Walser houses at the Dischma valley's entrance (js/dischmaweg.js)
+  const staflerstrasse = skipped('staflerstrasse') ? { colliders: [] } : buildStaflerstrasse(scene, residentialOptions); // the Stafelalp huts, the Berghaus Stafelalp, the Chummeralp and the farms along the Staflerstrasse and Mattaweg above Frauenkirch (js/staflerstrasse.js)
+  const laerchenweg = skipped('laerchenweg') ? { colliders: [] } : buildLaerchenweg(scene, residentialOptions); // the Chummeralp huts, the Lärchenweg's and Chuchiweg's farms, Spina and the sewage works at the Höfjistrasse (js/laerchenweg.js)
+  const lengmattastrasse = skipped('lengmattastrasse') ? { colliders: [] } : buildLengmattastrasse(scene, residentialOptions); // Frauenkirch village: the school, the Pfarrhaus, the sawmill and the farms along the Lengmattastrasse, Schulhausweg and Lusiweg (js/lengmattastrasse.js)
+  const bordweg = skipped('bordweg') ? { colliders: [] } : buildBordweg(scene, residentialOptions); // the Hotel Lengmatta and the farms along the Bordweg, Sutziweg and the upper Lengmattastrasse, Frauenkirch south (js/bordweg.js)
+  const gadenstattweg = skipped('gadenstattweg') ? { colliders: [] } : buildGadenstattweg(scene, residentialOptions); // Frauenkirch north: the church with its avalanche wedge, the Hotel Post, the Gadenstattweg, the concrete and gravel works on the Sertigerstrasse and Islen (js/gadenstattweg.js)
+  const bruechweg = skipped('bruechweg') ? { colliders: [] } : buildBruechweg(scene, residentialOptions); // Clavadel: the Zürcher Höhenklinik's yellow block and staff house, the Naturfreundehaus, Chalet Waldruh, the Clavadeleralp restaurant and the farms along the Brüchweg (js/bruechweg.js)
+  const eggaBodenstrasse = skipped('eggaBodenstrasse') ? { colliders: [] } : buildEggaBodenstrasse(scene, residentialOptions); // the farms, the Sertig school and the restaurant along the Clavadelerstrasse, Egga-Bodenstrasse and Sertigerstrasse above Clavadel (js/egga-bodenstrasse.js)
+  const junkerbodenstrasse = skipped('junkerbodenstrasse') ? { colliders: [] } : buildJunkerbodenstrasse(scene, residentialOptions); // Islen, Junkerboden, the Waldalpen huts, the Hubelhütte and the new Clavadel houses along the Clavadelerstrasse and Landwasserstrasse (js/junkerbodenstrasse.js)
   // This synchronous block adds the bespoke buildings. Their collision outlines are stored separately.
-  const staticBuildings = new Set(residential ? scene.children.slice(firstBuilding) : []);
+  const staticBuildings = new Set(scenery ? scene.children.slice(firstBuilding) : []);
   if (residential) {
     compact(staticBuildings);
     boot.stage('residential shells');
     residential.finishShells();
+    // (without the phone's scenery queue: the streets round the start in detail before the first frame, the rest of
+    // the radius while playing)
+    if (!scenery) {
+      const saved = FRESH_GTA ? null : SAVED_PLAYER?.entities?.[SAVED_PLAYER.activeMode];
+      const at = Number.isFinite(saved?.x) && Number.isFinite(saved?.z) ? saved : FIRST_START;
+      await residential.prime(at.x, at.z, 150);
+    }
     markInit('residential shells');
   }
   const stJohann = skipped('stjohann') ? { setTime: NOOP } : buildStJohann(scene); // the tower of St. Johann with its twisted spire, its dials at the game's time (js/st-johann.js)
@@ -776,7 +785,7 @@ async function initApp() {
     const stream = swissStream = streamSwissBuildings(scene, {
       center: Number.isFinite(savedSpawn?.x) ? savedSpawn : FIRST_START,
       nearRadius: QUALITY.buildingNear, concurrency: QUALITY.buildingLoads,
-      deferDistant: !!residential,
+      deferDistant: !!scenery,
       waitForFrame: scenery?.wait,
       // (`near`: the tiles around the player the start waits for; the rest of the valley's come in while playing)
       onProgress: (done, total, near) => {
@@ -790,7 +799,7 @@ async function initApp() {
     stream.done.then(() => shops.refine(stream.group)).catch((error) => console.warn('[shops] facades:', error))
       .finally(() => { buildingsSettled = true; });
   } catch (error) {
-    if (residential && swissStream) {
+    if (scenery && swissStream) {
       swissStream.endWarmup();
       scene.remove(swissStream.group);
       swissStream = null;
@@ -1608,6 +1617,13 @@ async function initApp() {
     swissStream?.updateRoofDetail(cameraSystem.camera.position); // sharp roof crops near the camera
     parking.update(cameraSystem.camera.position); // parked cars: full near the camera, proxies farther
     groundMarkings.update(cameraSystem.camera.position); // the traced road paint near the camera
+    if (residential && !scenery) {
+      // (desktop and the headset: the house groups' detail cells follow the look-ahead every frame, one cell's build
+      // at a time; the phone's take their turn in its scenery queue below)
+      cameraSystem.camera.getWorldDirection(ahead);
+      ahead.y = 0;
+      residential.update(ahead.multiplyScalar(45).add(cameraSystem.camera.position).x, ahead.z);
+    }
     if (world) {
       const p = controllerManager.getActiveEntity().position;
       world.update(p.x, p.z, cameraSystem.camera.position);

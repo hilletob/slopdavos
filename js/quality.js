@@ -72,6 +72,12 @@ const PROFILES = {
     playerModel: '', // the player's figure for a test, over the menu's choice (?qset=playerModel:police-m01; js/player-figure.js)
     summitNames: false, // the names and heights of the summits round about over the view, off by default (?qset=summitNames:true; js/names.js)
     worldRadius: 0, // m: the streets, sidewalks, markings, track bed and car parks only this far round the player, streamed in cells (0: everywhere at once)
+    // m: the hand-built house groups (js/dorf-ost.js and the like) in full detail only this far round the camera's
+    // look-ahead, in 250 m cells, their roofed shells (with windows lit at night) farther out and a plain skyline beyond
+    // (js/residential-buildings.js; 0: every house in full detail at the start). Measured in Node on the 52 groups: all at
+    // once ~900k triangles, ~300 meshes, ~117 MB of vertices and ~4.7 s of building; 500 m round Bahnhof Davos Platz
+    // ~220k triangles, ~380 meshes, ~27 MB
+    residentialDetailRadius: 500,
   },
   mobile: {
     name: 'mobile',
@@ -147,6 +153,7 @@ const PROFILES = {
     // goes again 300 m farther out); beyond, the terrain with its orthophoto. A teleport farther than the radius
     // reloads the town around the destination.)
     worldRadius: 1300,
+    residentialDetailRadius: 150, // (the next few streets only: ~100k triangles and ~9 MB round Bahnhof Davos Platz)
   }
 };
 // A VR headset (Meta Quest in its browser, or ?vr=1; js/xr.js): the phone's profile on the WebGL 2 backend, which is
@@ -165,6 +172,9 @@ PROFILES.quest = {
   oneFrameInFlight: false,
   shaderLog: false,
   worldRadius: 1000,
+  // (the house groups all at once were ~900k triangles drawn for both eyes: in detail the next streets only, which
+  // the headset's eye buffers still resolve)
+  residentialDetailRadius: 300,
   treeShare: 0.18,
   treeDistance: 0.5,
   buildingNear: 200,

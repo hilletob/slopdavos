@@ -18,7 +18,7 @@ QUALITY.atlasScale = QUALITY_PROFILES.mobile.atlasScale; // (js/building-kit.js 
 // (SIMPLE_SKINS' materials marked as they are made)
 for (const k of Object.keys(SIMPLE_SKINS)) { const f = SIMPLE_SKINS[k]; SIMPLE_SKINS[k] = (...a) => { const m = f(...a); m.userData.simpleSkin = k; return m; }; }
 const main = fs.readFileSync(root + 'js/main.js', 'utf8');
-const all = [...main.matchAll(/: (build\w+)\(scene\); \/\/ .*?\(js\/([\w-]+)\.js\)/g)].map((m) => [m[2], m[1]])
+const all = [...main.matchAll(/(?:: (build\w+)\(scene(?:, residentialOptions)?\)|model\('\w+', (build\w+)\)); \/\/ .*?\(js\/([\w-]+)\.js\)/g)].map((m) => [m[3], m[1] || m[2]])
   .filter(([slug]) => fs.existsSync(root + `js/${slug}-data.js`));
 const wanted = process.argv.slice(2);
 for (const w of wanted) if (!all.some(([s]) => s === w)) { console.log(`? ${w}: not wired in js/main.js yet (wire.mjs first)`); process.exitCode = 1; }

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { attribute } from 'three/tsl';
-import { Builder, disposeBuildingMaterial, flatRoof } from './building-kit.js';
+import { abs, attribute, floor, fract, normalWorld, positionWorld, step } from 'three/tsl';
+import { Builder, disposeBuildingMaterial, flatRoof, litWindow, nightGlow, twoTones } from './building-kit.js';
 import { snowyRoof } from './season.js';
 import { releaseRenderState } from './gpu-memory.js';
 import { cellDistance, cellKey } from './world-cells.js';
@@ -83,6 +83,17 @@ function distantHouse(builder, house, district) {
   }
 }
 
+// The shells' windows at night: a pane in every 2.8 m bay of every 2.9 m storey, on the world's grid, a share of them
+// lit. Plain walls by day; from the air at night a district beyond the detail cells no longer goes dark.
+function shellWindows() {
+  const u = positionWorld.x.mul(normalWorld.z.negate()).add(positionWorld.z.mul(normalWorld.x)).div(2.8);
+  const v = positionWorld.y.div(2.9);
+  const pane = step(0.3, fract(u)).mul(step(fract(u), 0.7)).mul(step(0.35, fract(v))).mul(step(fract(v), 0.8));
+  const wall = step(abs(normalWorld.y), 0.3);
+  return litWindow(floor(u), floor(v), 61, { share: 0.3, late: 0.08, tone: twoTones([1.0, 0.8, 0.56], [0.9, 0.92, 1.0], 0.75) })
+    .mul(pane).mul(wall).mul(nightGlow());
+}
+
 function disposeMaterials(root) {
   const materials = new Set();
   root.traverse((object) => {
@@ -91,10 +102,16 @@ function disposeMaterials(root) {
   for (const material of materials) disposeBuildingMaterial(material);
 }
 
-export function createResidentialBuildings(scene, compact) {
+// `radius`: the detail cells within this of the look-ahead point (QUALITY.residentialDetailRadius). A district's
+// roofed shells come in 350 m before its first detail cell can, and its skyline returns 200 m beyond that.
+// `windows`: the shells and the skyline light windows at night (see shellWindows).
+export function createResidentialBuildings(scene, compact, { radius = 150, windows = false } = {}) {
+  const splitAt = radius + 350, mergeAt = radius + 550;
   const cells = new Map(), districts = new Map();
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 });
   material.colorNode = snowyRoof(attribute('color', 'vec3'), 1);
+  if (windows) material.emissiveNode = shellWindows();
+  let repick = false;
 
   function shell(builder) {
     const group = new THREE.Group();
@@ -138,7 +155,7 @@ export function createResidentialBuildings(scene, compact) {
   shells.userData.terrain = 'absolute';
   scene.add(shells);
   const streamer = new WorldStreamer({
-    scene, cell: DETAIL_CELL, radius: 150, hysteresis: 100, name: 'ResidentialDetails',
+    scene, cell: DETAIL_CELL, radius, hysteresis: Math.max(100, radius / 4), name: 'ResidentialDetails',
     // The usual 40 m step for streets would swallow most of the 45 m look-ahead.
     pickDistance: 15, pickInterval: 200,
     centerWorld: false, includeCell: (key) => !!cells.get(key)?.shell,
@@ -204,19 +221,33 @@ export function createResidentialBuildings(scene, compact) {
       }
     },
     update(x, z) {
-      let closest = null, distance = 500;
+      let closest = null, distance = splitAt;
       for (const area of districts.values()) {
         const d = cellDistance(area.i, area.j, x, z, DISTRICT);
         if (area.far.visible && d < distance) { closest = area; distance = d; }
       }
       if (closest) split(closest);
       // A newly split area may contain a detail cell even if the player stood still.
-      streamer.update(x, z, null, !!closest);
+      streamer.update(x, z, null, !!closest || repick);
+      repick = false;
       for (const area of districts.values()) {
-        if (area.far.visible || cellDistance(area.i, area.j, x, z, DISTRICT) <= 700) continue;
+        if (area.far.visible || cellDistance(area.i, area.j, x, z, DISTRICT) <= mergeAt) continue;
         if (!area.cells.some((cell) => streamer.cells.has(cell.key))) merge(area);
       }
       return !!closest || this.pending;
+    },
+    /**
+     * Builds the detail cells within `near` of (x, z) before the first frame, so that the start's street needs no
+     * pop-in; the rest of the radius follows while playing.
+     */
+    async prime(x, z, near = radius) {
+      streamer.radius = Math.min(near, radius);
+      try {
+        while (this.update(x, z)) await (streamer.busy || new Promise((resolve) => setTimeout(resolve, 0)));
+      } finally {
+        streamer.radius = radius;
+        repick = true;
+      }
     },
     get pending() { return !!streamer.busy || streamer.queue.length > 0; },
     info() { return { ...streamer.info(), shells: cells.size }; }

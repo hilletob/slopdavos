@@ -118,3 +118,56 @@ test('an empty swissBUILDINGS3D index rejects readiness instead of trapping the 
   await assert.rejects(stream.ready, /empty swissBUILDINGS3D index/);
   await assert.rejects(stream.done, /empty swissBUILDINGS3D index/);
 });
+
+// Anemonenweg's houses with a build that only notes what it was asked for (spread over ~330 x 500 m)
+function countingStreamer(options) {
+  const scene = new THREE.Scene();
+  const residential = createResidentialBuildings(scene, () => {}, options);
+  const built = new Set();
+  residential.add(HOUSES, {
+    outwardRing: (ring) => ring,
+    partTop: (house) => house.floor + 2,
+    build(_target, indices) {
+      for (const i of indices) built.add(i);
+      return new THREE.Group();
+    }
+  });
+  residential.finishShells();
+  return { scene, residential, built };
+}
+
+const settle = async (residential, x, z) => {
+  for (let i = 0; i < 400 && residential.update(x, z); i++) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+test('a larger detail radius (QUALITY.residentialDetailRadius) builds the houses farther away as well', async () => {
+  const [x, z] = HOUSES.reduce((a, h) => (h.outline[0][1] < a[1] ? h.outline[0] : a), [0, Infinity]);
+  const near = countingStreamer({ radius: 150 }), far = countingStreamer({ radius: 500 });
+  await settle(near.residential, x, z);
+  await settle(far.residential, x, z);
+  assert.ok(near.built.size > 0 && near.built.size < HOUSES.length);
+  assert.equal(far.built.size, HOUSES.length, 'every house within 500 m in detail');
+  assert.ok(far.residential.info().cells > near.residential.info().cells);
+});
+
+test('the shells light windows at night only when asked (the phone\'s stay plain)', () => {
+  const { scene } = countingStreamer();
+  const shells = scene.getObjectByName('ResidentialShells');
+  shells.traverse((o) => { if (o.isMesh) assert.equal(o.material.emissiveNode, null); });
+  const lit = countingStreamer({ radius: 500, windows: true }).scene.getObjectByName('ResidentialShells');
+  let meshes = 0;
+  lit.traverse((o) => { if (o.isMesh) { meshes++; assert.ok(o.material.emissiveNode); } });
+  assert.ok(meshes > 0);
+});
+
+test('priming builds the start\'s streets only, the rest of the radius follows with the next update', async () => {
+  const [x, z] = HOUSES.reduce((a, h) => (h.outline[0][1] < a[1] ? h.outline[0] : a), [0, Infinity]);
+  const { residential, built } = countingStreamer({ radius: 500 });
+  await residential.prime(x, z, 150);
+  assert.equal(residential.pending, false);
+  const primed = built.size, cells = residential.info().cells;
+  assert.ok(primed > 0 && primed < HOUSES.length);
+  await settle(residential, x, z);
+  assert.equal(built.size, HOUSES.length);
+  assert.ok(residential.info().cells > cells);
+});
