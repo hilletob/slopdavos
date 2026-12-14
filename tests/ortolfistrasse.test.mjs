@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
   BURIED, HOUSES, VIEWS, groundOutlines, insideQuarter, outlineRings, onWall, outwardRing, partTop, pointInRing, ringArea2, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut
-} from '/Users/tobiastschopp/Sites/privateProjekte/davos/js/ortolfistrasse-data.js';
-import { DAVOS_DATA } from '/Users/tobiastschopp/Sites/privateProjekte/davos/js/davos-geodata.js';
-import { groundHeight } from '/Users/tobiastschopp/Sites/privateProjekte/davos/js/terrain.js';
+} from '../js/ortolfistrasse-data.js';
+import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { groundHeight } from '../js/terrain.js';
 
 const osmRing = (id) => {
   const b = DAVOS_DATA.buildings.find((q) => q.id === id);
@@ -109,7 +109,7 @@ test('the quarter: its forty-two buildings, each excluding its surveyed batches,
 });
 
 test('no other module excludes the same batches', () => {
-  const dir = new URL('/Users/tobiastschopp/Sites/privateProjekte/davos/js/', import.meta.url);
+  const dir = new URL('../js/', import.meta.url);
   const mine = [...HOUSES, ...BURIED].flatMap((h) => h.exclude);
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.js') && !n.startsWith('ortolfistrasse') && n !== 'davos-geodata.js')) {
     const text = readFileSync(new URL(f, dir), 'utf8');
@@ -121,7 +121,7 @@ test('no other module excludes the same batches', () => {
 });
 
 test('no other module builds these buildings, and none of the other quarters\' buildings is here', () => {
-  const dir = new URL('/Users/tobiastschopp/Sites/privateProjekte/davos/js/', import.meta.url);
+  const dir = new URL('../js/', import.meta.url);
   const mine = [...IDS, ...ALSO];
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.js') && !n.startsWith('ortolfistrasse') && !['davos-geodata.js', 'names-data.js'].includes(n))) {
     const text = readFileSync(new URL(f, dir), 'utf8');
@@ -300,14 +300,14 @@ test('the railways\' tracks in the open stay clear: every outline and every part
 });
 
 test('the lifts\' stations stand clear of the houses: every ropeway\'s end 2 m and more out of every outline', async () => {
-  const { BERGBAHNEN } = await import('/Users/tobiastschopp/Sites/privateProjekte/davos/js/bergbahnen-data.js');
+  const { BERGBAHNEN } = await import('../js/bergbahnen-data.js');
   const ends = BERGBAHNEN.ropeways.flatMap((r) => [r.supports[0], r.supports.at(-1)]);
   assert.ok(ends.length > 10);
   for (const s of ends) for (const h of HOUSES) assert.ok(!inOutline(h, s.x, s.z) && toOutline(h, s.x, s.z) > 2, `a lift's end at ${s.x}, ${s.z} in ${h.name}`);
 });
 
 test('the missions\' doors and starts near the quarter stay outside it', async () => {
-  const dir = new URL('/Users/tobiastschopp/Sites/privateProjekte/davos/js/', import.meta.url);
+  const dir = new URL('../js/', import.meta.url);
   const points = [];
   const walk = (v, depth) => {
     if (!v || typeof v !== 'object' || depth > 5) return;
@@ -339,15 +339,15 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
   const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
   globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) };
   const THREE = await import('three/webgpu');
-  const { SURVEYED_FOOTPRINTS } = await import('/Users/tobiastschopp/Sites/privateProjekte/davos/js/landmarks.js');
-  const { SIMPLE_SKINS } = await import('/Users/tobiastschopp/Sites/privateProjekte/davos/js/landmark-buildings.js');
+  const { SURVEYED_FOOTPRINTS } = await import('../js/landmarks.js');
+  const { SIMPLE_SKINS } = await import('../js/landmark-buildings.js');
   for (const k of Object.keys(SIMPLE_SKINS)) { const f = SIMPLE_SKINS[k]; SIMPLE_SKINS[k] = (...a) => { const m = f(...a); m.userData.simpleSkin = k; return m; }; }
-  const { buildOrtolfistrasse } = await import('/Users/tobiastschopp/Sites/privateProjekte/davos/js/ortolfistrasse.js');
+  const { buildOrtolfistrasse } = await import('../js/ortolfistrasse.js');
   for (const h of HOUSES) for (const [id, rings] of groundOutlines(h)) assert.deepEqual(SURVEYED_FOOTPRINTS.get(id), rings);
   for (const id of ALSO) assert.ok(SURVEYED_FOOTPRINTS.has(id));
   for (const b of BURIED) assert.deepEqual(SURVEYED_FOOTPRINTS.get(b.id), []);
   for (const simple of [false, true]) {
-    const { QUALITY } = await import('/Users/tobiastschopp/Sites/privateProjekte/davos/js/quality.js');
+    const { QUALITY } = await import('../js/quality.js');
     const was = QUALITY.simpleMaterials;
     QUALITY.simpleMaterials = simple;
     const scene = new THREE.Scene();
@@ -420,7 +420,7 @@ test('the church\'s spire of green copper: over the surveyed spire, built with t
   const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
   globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) };
   const THREE = await import('three/webgpu');
-  const { buildOrtolfistrasse, spireTris } = await import('/Users/tobiastschopp/Sites/privateProjekte/davos/js/ortolfistrasse.js');
+  const { buildOrtolfistrasse, spireTris } = await import('../js/ortolfistrasse.js');
   const church = HOUSES.findIndex((h) => h.id === 'w221132561');
   const tower = HOUSES[church].parts.find((p) => p.timber === 'none');
   const R = HOUSES[church].roofs[tower.roof], lifted = spireTris();
