@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
-  BURIED, HOUSES, VIEWS, groundOutlines, insideQuarter, outlineRings, onWall, outwardRing, partTop, pointInRing, ringArea2, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut
+  ATLAS, ATLAS_SIZE, BUENDA_BAY, FENCES, SKI_CLOCK, BURIED, HOUSES, VIEWS, groundOutlines, insideQuarter, outlineRings, onWall, outwardRing, partTop, pointInRing, ringArea2, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut
 } from '../js/bedraweg-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
@@ -282,6 +282,30 @@ test('the missions\' doors and starts near the quarter stay outside it', async (
   for (const [x, z] of points) assert.ok(!insideQuarter(x, z), `a mission's place at ${x}, ${z} inside the quarter`);
 });
 
+test('the lettering (the Bünda lift\'s station and the ski school\'s hut): on outer walls of its house or before them, over the ground, in its cell\'s proportions, the cells apart in the atlas', () => {
+  const lettered = HOUSES.filter((h) => h.letters);
+  assert.deepEqual(lettered.map((h) => h.id).sort(), ['w127034333', 'w127034496']);
+  for (const h of lettered) for (const L of h.letters) {
+    assert.ok(ATLAS[L.key], `${L.key} in the atlas`);
+    const [, , w, hh] = ATLAS[L.key];
+    assert.ok(L.y1 > L.y0 && Math.abs(L.w / (L.y1 - L.y0) - w / hh) / (w / hh) < 0.05, `${L.key}: in its cell's proportions`);
+    const F = wallOut(h, L.on[0], L.on[1]);
+    assert.ok(L.s - L.w / 2 > 0.2 && L.s + L.w / 2 < F.len - 0.2, `${L.key}: within its wall`);
+    const inside = (p) => outlineRings(h).some((r) => pointInRing(r, ...p));
+    assert.ok(!inside(onWall(F, L.s, 0.3)) && inside(onWall(F, L.s, -0.3)), `${L.key}: on an outer wall`);
+    for (const s of [L.s - L.w / 2, L.s + L.w / 2]) assert.ok(groundHeight(...onWall(F, s, (L.o ?? 0.04) + 0.3)) < L.y0 + 0.1, `${L.key}: over the ground`);
+    for (const s of [L.s - L.w / 2, L.s + L.w / 2]) assert.ok(L.y1 < partTop(h, h.parts[0], ...onWall(F, s, -0.05)), `${L.key}: under the eaves`);
+    // (one standing out before its wall: clear of every house)
+    if ((L.o ?? 0) > 0.5) for (const s of [L.s - L.w / 2, L.s, L.s + L.w / 2]) assert.ok(!insideQuarter(...onWall(F, s, L.o)), `${L.key}: in a house`);
+  }
+  const cells = Object.values(ATLAS);
+  for (const [x, y, w, h] of cells) assert.ok(x >= 0 && y >= 0 && x + w <= ATLAS_SIZE[0] && y + h <= ATLAS_SIZE[1]);
+  for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
+    const [a, b] = [cells[i], cells[j]];
+    assert.ok(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1], 'the atlas\' cells overlap');
+  }
+});
+
 test('the camera spots are finite and look at the houses', () => {
   assert.ok(Object.keys(VIEWS).length >= 4);
   for (const v of Object.values(VIEWS)) {
@@ -291,7 +315,7 @@ test('the camera spots are finite and look at the houses', () => {
   }
 });
 
-test('the quarter in Node: every vertex finite, every normal a unit, at most seven meshes, at most 18,000 triangles, the phone\'s materials plain, no long blind wall, the outlines registered', async () => {
+test('the quarter in Node: every vertex finite, every normal a unit, at most eight meshes (the lettering\'s decal on the desktop only), at most 18,000 triangles, the phone\'s materials plain, no long blind wall, the outlines registered', async () => {
   const noop = () => {};
   const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
   globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) };
@@ -312,7 +336,8 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most sev
     QUALITY.simpleMaterials = was;
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name.replace('Bedraweg ', '')).sort();
-    assert.ok(names.length <= 7 && ['roof', 'trim', 'walls'].every((n) => names.includes(n)) && names.every((n) => ['brown', 'glass', 'roof', 'slate', 'tiles', 'trim', 'walls'].includes(n)), names.join());
+    assert.ok(names.length <= 8 && ['roof', 'trim', 'walls'].every((n) => names.includes(n)) && names.every((n) => ['brown', 'decal', 'glass', 'roof', 'slate', 'tiles', 'trim', 'walls'].includes(n)), names.join());
+    assert.equal(names.includes('decal'), !simple);
     let tris = 0;
     for (const m of group.children) {
       const M = m.material;
@@ -364,4 +389,54 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most sev
       assert.ok(open.some(([x, z]) => on(x, z)), `${h.name}: a blind wall at ${onWall(F, F.len / 2, 0).map((v) => v.toFixed(1))} (${F.len.toFixed(1)} m, ${exposed.toFixed(1)} m high)`);
     }
   }
+});
+
+test('the Bünda lift\'s bay: open in the station\'s east gable, its lining inside the outline, under the roof, the bullwheel (js/bergbahnen.js) hanging in it', () => {
+  const h = HOUSES.find((q) => q.id === 'w127034496'), Y = BUENDA_BAY, F = wallFrame(Y.wall[0], Y.wall[1]);
+  // the gable is the outline's and faces out (east)
+  assert.ok(h.outline.some(([x, z]) => Math.hypot(x - Y.wall[1][0], z - Y.wall[1][1]) < 0.01) && F.n[0] > 0.8);
+  const inBay = (x, z) => { const dx = x - F.a[0], dz = z - F.a[1], s = dx * F.u[0] + dz * F.u[1], o = dx * F.n[0] + dz * F.n[1]; return s > Y.s0 && s < Y.s1 && o < 0 && o > -Y.depth; };
+  for (let s = Y.s0 + 0.1; s < Y.s1; s += 0.3) for (let d = 0.1; d < Y.depth; d += 0.3) {
+    const p = onWall(F, s, -d);
+    assert.ok(!inOutline(h, ...p) && !h.parts.some((q) => pointInRing(q.ring, ...p)), `the bay at ${p.map((v) => v.toFixed(1))} walled`);
+  }
+  for (const [s, d] of [[Y.s0 / 2, 1], [Y.s1 + 0.15, 1], [2, Y.depth + 0.15]]) assert.ok(inOutline(h, ...onWall(F, s, -d)), 'the bay\'s lining in the outline');
+  for (const p of [...Y.mouth, ...Y.back]) assert.ok(h.outline.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 0.02), 'the bay\'s corners on the outline');
+  // the ceiling 4–4.5 m over the ground, the lintel over it at least 0.8 m up to the roof
+  const g = groundHeight(...onWall(F, (Y.s0 + Y.s1) / 2, 0.5));
+  assert.ok(Y.top - g > 4 && Y.top - g < 4.5, `the bay ${(Y.top - g).toFixed(2)} m high`);
+  for (let s = Y.s0; s <= Y.s1; s += 0.25) assert.ok(partTop(h, h.parts[0], ...onWall(F, s, -0.05)) > Y.top + 0.8, 'the lintel too low');
+  // the eaves along the front some 3.4 m over the ground, the ridge 6 m (the photographs)
+  const tops = h.roofs[0].tris.flatMap((t) => [t[1], t[4], t[7]]);
+  assert.ok(Math.max(...tops) - g > 5.6 && Math.max(...tops) - g < 6.4 && Math.min(...tops) - g > 3 && Math.min(...tops) - g < 3.8);
+  // the bullwheel (2.6 m across) in the bay, the rope some 3 m over the ground, under the drive's frame
+  const src = readFileSync(new URL('../js/bergbahnen.js', import.meta.url), 'utf8');
+  const m = src.match(/BUENDA_WHEEL = \{ x: (-?[\d.]+), z: (-?[\d.]+), ground: (-?[\d.]+), y: (-?[\d.]+) \}/);
+  assert.ok(m, 'js/bergbahnen.js BUENDA_WHEEL');
+  const [wx, wz, wg, wy] = m.slice(1).map(Number);
+  for (let a = 0; a < 6.3; a += 0.4) assert.ok(inBay(wx + 1.35 * Math.cos(a), wz + 1.35 * Math.sin(a)), 'the bullwheel through the bay\'s walls');
+  assert.ok(Math.abs(wg - groundHeight(wx, wz)) < 0.2 && wy - wg > 2.6 && wy - wg < 3.4 && Y.top - wy > 1, 'the rope\'s height in the bay');
+});
+
+test('the fences and the clock by the Bünda lift: outside the houses, on the ground, the props a few hundred triangles of finite vertices', async () => {
+  for (const line of FENCES) {
+    assert.ok(line.length >= 2);
+    for (let i = 0; i + 1 < line.length; i++) {
+      const F = wallFrame(line[i], line[i + 1]);
+      for (let s = 0; s <= F.len; s += 0.25) for (const o of [-0.1, 0.1]) assert.ok(!insideQuarter(...onWall(F, s, o)), `a fence in a house at ${onWall(F, s, o).map((v) => v.toFixed(1))}`);
+    }
+  }
+  const [cx, cz] = SKI_CLOCK;
+  for (let a = 0; a < 6.3; a += 0.5) assert.ok(!insideQuarter(cx + 0.3 * Math.cos(a), cz + 0.3 * Math.sin(a)), 'the clock in the hut');
+  const noop = () => {};
+  const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
+  globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) };
+  const { buendaProps } = await import('../js/bedraweg.js');
+  const B = buendaProps(), b = B.bucket('props');
+  const tris = b.pos.length / 9;
+  assert.ok(tris > 100 && tris < 2500, `${tris} triangles`);
+  assert.equal(b.col.length, b.pos.length);
+  assert.ok(b.pos.every(Number.isFinite) && b.nrm.every(Number.isFinite));
+  for (let i = 0; i < b.nrm.length; i += 3) assert.ok(Math.abs(Math.hypot(b.nrm[i], b.nrm[i + 1], b.nrm[i + 2]) - 1) < 1e-3, 'a normal not a unit');
+  for (let i = 0; i < b.pos.length; i += 3) assert.ok(b.pos[i + 1] > groundHeight(b.pos[i], b.pos[i + 2]) - 0.6, 'a prop under the ground');
 });

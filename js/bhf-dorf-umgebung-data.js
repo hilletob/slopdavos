@@ -1,7 +1,7 @@
 // The houses round the Bahnhof Davos Dorf that the streamed tiles still drew as white boxes (js/bhf-dorf-umgebung.js):
 // the DacCapo at the corner of the Bahnhofstrasse and the Mühlestrasse, west of the level crossing; east of the tracks the
-// RhB's goods hall with the AVIA garage's block at its north end, the white house beside the platform with its low
-// annexes, the hall with the Heineken depot under its mansard; north of the station on the Bahnhofstrasse the long grey
+// long white house where the RhB's goods hall and the AVIA garage's block stood, the block of flats beside the platform
+// (both rebuilt), the hall with the Heineken depot under its mansard; north of the station on the Bahnhofstrasse the long grey
 // block of flats and the lower grey block at its end. Pure data and frame maths, shared by the browser module and the
 // tests.
 //
@@ -32,13 +32,21 @@
 // to floor, sliding grey shutters before some. Sides no photo shows are guessed: the hall's and the AVIA block's east
 // sides, the white house's east side, the Heineken hall's north, east and south fronts, the DacCapo's north-east end, the
 // grey blocks' east sides.
+//
+// The user's photographs, December 2026 (winter): from the house platform of the station across the tracks, looking
+// east-north-east (IMG_5207; its GPS 922.9/-1585.0, the outlines' bearings put the camera some 12 m south of that, by
+// the platform's south end): the track side of the long house and of the block of flats, the flats' south end with its
+// balconies, the Heineken hall's west front behind them. The goods hall and the AVIA block were rebuilt as one long white
+// house and the white house with its annexes as a block of flats (SWISSIMAGE shows both under one new roof with solar
+// panels): their shapes, heights and lettering after that photograph, their east sides guessed. From the station's
+// forecourt (IMG_5206) the grey block of flats on the Bahnhofstrasse, as before.
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export { outwardRing, ringArea2, wallFrame, onWall, pointInRing };
 
 // The colours of the walls (linear; the walls' materials multiply them)
 export const TINT = {
-  white: [0.6, 0.6, 0.58], hall: [0.58, 0.58, 0.56], cream: [0.52, 0.45, 0.25], yellow: [0.56, 0.37, 0.05],
+  white: [0.6, 0.6, 0.58], beige: [0.48, 0.41, 0.25], hall: [0.58, 0.58, 0.56], cream: [0.52, 0.45, 0.25], yellow: [0.56, 0.37, 0.05],
   offWhite: [0.5, 0.48, 0.43], grey: [0.15, 0.155, 0.165], darkGrey: [0.115, 0.12, 0.13]
 };
 
@@ -105,28 +113,54 @@ export const DORF_UMGEBUNG = {
     },
     // ---------------------------------------------------------------------------------------------------------------
     {
-      id: 'goods-hall', osm: 'w117012163', name: 'goods hall and AVIA block',
+      id: 'goods-hall', osm: 'w117012163', name: 'the long house (the goods hall and the AVIA block, rebuilt)',
       outline: [[950.8, -1593.0], [967.6, -1619.5], [976.9, -1634.5], [979.9, -1632.6], [976.9, -1627.9], [984.6, -1622.7], [977.5, -1611.3],
         [972.8, -1614.3], [970.3, -1610.9], [972.1, -1609.8], [968.5, -1603.9], [967.9, -1603.6], [966.3, -1604.6], [957.3, -1589.9],
         [955.0, -1591.5], [954.3, -1590.6]],
+      // The goods hall and the AVIA block are one white house under one roof now (the user's photograph: one roof line
+      // from the glazed stair at the north end to the south end; SWISSIMAGE: one roof with solar panels over both). Its
+      // roof at the survey's AVIA block's 12.19 for both (the photograph has it no lower than the flats' beside it; the
+      // hall's own 9.9 would be): two tall storeys, the loading doors under the canopy, a row of tall windows over it
+      // (the track side drawn by `front`, the other walls by the halls' material, guessed); `blank` the walls whose
+      // windows `front` draws
       parts: [
-        // the hall: one row of square windows high up (`row`, a metre tall), the dark fascia under its roof
-        { id: 'hall', skin: 'hall', tint: 'hall', top: 9.9, row: 5.5, bay: 3.3, cornice: { h: 0.75, out: 0.22, colour: 'fascia' },
+        { id: 'hall', skin: 'hall', tint: 'white', top: 12.19, row: 5.9, bay: 5.4, cornice: { h: 0.3, out: 0.06, colour: 'white' },
+          blank: [{ a: [967.7, -1619.4], b: [950.8, -1593.0] }],
           ring: [[950.8, -1593.0], [967.7, -1619.4], [973.3, -1615.5], [970.3, -1610.9], [972.1, -1609.8], [968.5, -1603.9], [966.3, -1604.6],
             [957.3, -1589.9], [955.0, -1591.5], [954.3, -1590.6]] },
-        // the AVIA block at the north end: closed walls, its few windows and the lettering on the track side (js/bhf-dorf-umgebung.js)
-        { id: 'avia', skin: 'hall', tint: 'hall', top: 12.19, closed: true, cornice: { h: 0.8, out: 0.22, colour: 'fascia' },
+        { id: 'avia', skin: 'hall', tint: 'white', top: 12.19, row: 5.9, bay: 5.4, cornice: { h: 0.3, out: 0.06, colour: 'white' },
+          blank: [{ a: [967.6, -1619.5], b: [976.9, -1634.5] }, { a: [976.9, -1634.5], b: [979.9, -1632.6] }],
           ring: [[967.6, -1619.5], [976.9, -1634.5], [979.9, -1632.6], [976.9, -1627.9], [984.6, -1622.7], [977.5, -1611.3], [972.8, -1614.3],
             [973.5, -1615.3]] },
-        // the stair tower over the hall's east side
-        { id: 'stair', skin: 'hall', tint: 'hall', top: 13.2, closed: true, cornice: { h: 0.6, out: 0.15, colour: 'fascia' },
+        // the stair's head over the roof (the small white box on it in the photograph)
+        { id: 'stair', skin: 'hall', tint: 'white', top: 13.0, closed: true, cornice: { h: 0.2, out: 0.04, colour: 'white' },
           ring: [[967.3, -1609.1], [970.2, -1607.2], [967.9, -1603.6], [964.9, -1605.5]] }
       ],
-      // the AVIA block's track side (a on the left seen from the track: its north end) and what is on it
-      aviaFront: { a: [976.9, -1634.5], b: [967.6, -1619.5], letters: { s: 1.2, w: 5.2, y0: 9.5, y1: 11.1 },
-        slits: [[7.0, 0.22], [8.0, 0.22]], slitY: [5.6, 10.4], small: [9.9, 11.5, 13.1], smallY: [6.6, 7.5], smallHalf: 0.45 },
-      // the hall's track side (a on the left seen from the track: its north end): its door (s, half width), the louvre
-      hallFront: { a: [967.7, -1619.4], b: [950.8, -1593.0], doors: [[12.4, 1.1]], louvre: [18.6, 1.3] },
+      // The track side, one line along both (a on the left seen from the track: the north end; the AVIA's and the hall's
+      // walls lie up to 0.25 m behind it): s metres from a. Heights over the ground before it (`g`, its lowest along the
+      // stretch) or world heights (y)
+      front: {
+        a: [976.9, -1634.5], b: [950.8, -1593.0], off: 0.16,
+        // the glazed stair at the north end, round the corner onto the north end
+        glazing: { s0: 0.15, s1: 3.6, g0: 0.4, g1: 9.4, mullion: 1.15, transom: 3.0 },
+        // DAVOS SOURCE up the wall beside it, the round emblem under the canopy
+        letters: { s0: 3.8, s1: 5.4, g0: 4.3, g1: 8.7 },
+        emblem: { s: 5.4, d: 2.4, g: 1.5 },
+        // the row of seven tall windows (four lights each) over the canopy
+        windows: { s0: 8.2, n: 7, w: 4.4, pitch: 5.4, y0: 5.9, y1: 9.9, lights: 4 },
+        // the cantilevered canopy over the loading doors, hung from the wall by raking rods
+        canopy: { s0: 2.2, s1: 45.4, g: 3.0, depth: 1.6, thick: 0.25, rods: 9, rodUp: 1.2 },
+        doors: [{ s: 17.6, w: 4.2, g: 2.7 }, { s: 35.0, w: 4.2, g: 2.7 }],
+        // the D-star-o-S mark between the doors
+        mark: { s: 26.2, w: 1.1, g0: 0.7, g1: 2.55 },
+        // the plinth along the doors (a kerb of concrete before the wall)
+        kerb: { s0: 6.0, s1: 45.4, depth: 0.5, g: 0.35 }
+      },
+      // the louvre high on the south end (a on the left seen from the south-west)
+      louvre: { a: [950.8, -1593.0], b: [954.3, -1590.6], s: 1.9, w: 1.8, y0: 10.0, y1: 11.2 },
+      // the roof: an exhaust hood at the south end, rows of solar panels across it (SWISSIMAGE): s along the front, the
+      // rows' middle `in` m in from it, panels of `w` × `depth` m
+      roofKit: { hood: { s: 46.0, in: 3.2, w: 1.5, h: 1.3 }, solar: { s0: 6.6, s1: 43.0, step: 2.2, in: 3.2, across: 4.3, w: 1.0, depth: 1.7, rise: 0.35 } },
       // the loading dock along the hall's east wall, its top
       dock: { ring: [[957.3, -1589.9], [966.3, -1604.6], [969.7, -1602.6], [959.6, -1587.5]], top: 0.88 },
       // the entrance canopy on two posts at the AVIA block's north wall (the survey's roof without walls)
@@ -134,41 +168,47 @@ export const DORF_UMGEBUNG = {
     },
     // ---------------------------------------------------------------------------------------------------------------
     {
-      id: 'platform-house', osm: 'w1527421795', name: 'house beside the platform',
-      outline: [[951.5, -1594.1], [937.2, -1577.8], [943.0, -1574.0], [945.8, -1571.7], [945.0, -1570.7], [942.7, -1566.2], [948.9, -1562.3],
-        [951.5, -1566.6], [953.1, -1565.6], [961.3, -1579.1], [958.3, -1581.3], [957.2, -1579.8], [954.8, -1581.6], [959.4, -1588.4],
-        [955.0, -1591.5], [954.3, -1590.6], [950.8, -1593.0]],
+      id: 'platform-house', osm: 'w1527421795', name: 'block of flats beside the platform (rebuilt)',
+      // The survey's white house of 2014 with its annexes is gone: a block of flats in its place (the user's photograph,
+      // SWISSIMAGE: one roof with the long house, a step at the join, no annexes): three floors, white render, windows in
+      // dark frames scattered over the walls with grey blinds, a corner of balconies at its south-east end under the roof
+      // slab; the old annex along the platform a low garden wall. The outline is the survey's house with that corner
+      // left open (`loggia`)
+      outline: [[955.0, -1591.5], [959.4, -1588.4], [954.8, -1581.6], [957.2, -1579.8], [958.3, -1581.3], [961.3, -1579.1], [953.1, -1565.6],
+        [945.0, -1570.7], [945.8, -1571.7], [941.5, -1575.2]],
       parts: [
-        { id: 'house', skin: 'plaster', tint: 'white', top: 12.19, line: 11.2, storey: 3.0, bay: 2.7, cornice: { h: 0.85, out: 0.32, colour: 'fascia' },
-          ring: [[955.0, -1591.5], [959.4, -1588.4], [954.8, -1581.6], [957.2, -1579.8], [958.3, -1581.3], [961.3, -1579.1], [953.1, -1565.6],
-            [945.0, -1570.7], [945.8, -1571.7], [941.5, -1575.2]] },
-        // the annex along the platform: one floor
-        { id: 'platform-annex', skin: 'plaster', tint: 'white', top: 6.08, line: 5.2, storey: 3.0, bay: 2.7, cornice: { h: 0.6, out: 0.22, colour: 'fascia' },
-          ring: [[950.8, -1593.0], [954.3, -1590.6], [941.5, -1575.2], [943.0, -1574.0], [937.2, -1577.8], [951.5, -1594.1]] },
-        // the low annex at the south end
-        { id: 'south-annex', skin: 'plaster', tint: 'white', top: 6.17, line: 5.2, storey: 3.0, bay: 2.7, cornice: { h: 0.6, out: 0.22, colour: 'fascia' },
-          ring: [[942.7, -1566.2], [945.3, -1570.5], [951.5, -1566.6], [948.9, -1562.3]] }
+        { id: 'house', skin: 'flats', tint: 'white', top: 12.19, line: 11.2, storey: 3.0, bay: 2.7, cornice: { h: 0.3, out: 0.05, colour: 'white' },
+          ring: [[955.0, -1591.5], [959.4, -1588.4], [954.8, -1581.6], [957.2, -1579.8], [958.3, -1581.3], [961.3, -1579.1], [954.03, -1567.14],
+            [950.16, -1569.58], [949.23, -1568.04], [945.0, -1570.7], [945.8, -1571.7], [941.5, -1575.2]] }
       ],
-      // the timber balcony on the south end, over the low annex (a on the left seen from the south)
-      balcony: { a: [945.0, -1570.7], b: [953.1, -1565.6], from: 1.0, to: 7.0, out: 1.4, floors: [8.2] }
+      // the balconies in the corner: the corner's outline (the slabs), its open sides (the rails), the floors' tops, the
+      // roof slab over them
+      loggia: {
+        ring: [[949.23, -1568.04], [953.1, -1565.6], [954.03, -1567.14], [950.16, -1569.58]],
+        open: [{ a: [949.23, -1568.04], b: [953.1, -1565.6] }, { a: [953.1, -1565.6], b: [954.03, -1567.14] }],
+        floors: [2.2, 5.2, 8.2], slab: 0.25, rail: 1.0, roof: 0.45
+      },
+      // the garden wall along the platform (the old annex's outer walls)
+      gardenWall: { pts: [[951.5, -1594.1], [937.2, -1577.8], [941.5, -1575.2]], top: 2.6, thick: 0.3 },
+      solar: { a: [955.0, -1591.5], b: [941.5, -1575.2], s0: 2.0, s1: 13.0, step: 2.2, in: 3.4, across: 4.3, w: 1.0, depth: 1.7, rise: 0.35 }
     },
-    // ---------------------------------------------------------------------------------------------------------------
     {
       id: 'heineken', osm: 'r1618582', name: 'Heineken hall',
       outline: [[972.2, -1557.1], [979.4, -1555.5], [978.6, -1550.5], [1010.0, -1543.7], [1018.5, -1582.5], [979.6, -1591.0]],
       parts: [
-        // its walls to the eaves; the west front (`tints`) yellow, the rest off-white
+        // its walls to the eaves; the west front (`tints`) beige, the rest off-white
         { id: 'hall', skin: 'plaster', tint: 'offWhite', top: 11.0, line: 10.5, storey: 3.5, bay: 3.0, roof: false,
           cornice: { h: 0.35, out: 0.25, colour: 'cornice' },
-          tints: [{ a: [972.2, -1557.1], b: [979.6, -1591.0], tint: 'yellow' }],
+          tints: [{ a: [972.2, -1557.1], b: [979.6, -1591.0], tint: 'beige' }],
           ring: [[972.2, -1557.1], [979.4, -1555.5], [978.6, -1550.5], [1010.0, -1543.7], [1018.5, -1582.5], [979.6, -1591.0]] }
       ],
       // the mansard from the eaves (the hall's ring, point by point) to the flat top
       mansard: { eave: 11.0, top: 15.93, ring: [[974.2, -1558.5], [981.3, -1556.9], [980.4, -1551.6], [1008.7, -1545.5], [1016.5, -1581.4], [980.9, -1589.2]],
         windows: 4.6 }, // (a roof window every so many metres along a slope)
-      // the sign on the west front (a on the left seen from the west: its north end; `at` the sign's middle as a share of the
-      // front's length), between the ground floor's windows and the first floor's
-      sign: { a: [979.6, -1591.0], b: [972.2, -1557.1], at: 0.74, w: 5.0, y0: 3.55, y1: 4.45 }
+      // the depot's front on the west wall (a on the left seen from the west: its north end; `at` its middle as a share of
+      // the front's length): a band of blue-framed windows in a yellow surround, a yellow band over it, the white board
+      // with the green lettering on top (the user's photograph)
+      sign: { a: [979.6, -1591.0], b: [972.2, -1557.1], at: 0.74, w: 7.0, y0: 1.15, y1: 7.35 }
     },
     // ---------------------------------------------------------------------------------------------------------------
     {

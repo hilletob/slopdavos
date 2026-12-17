@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
-  BAY, HOUSES, STOREY, WIN, groundOutline, insideQuarter, onWall, outwardRing, partTop, pointInRing, ringArea2, roofRing, roofY, wallFrame, wallOut
+  ATLAS_SIZE, BAY, HOUSES, STOREY, WIN, groundOutline, insideQuarter, onWall, outwardRing, partTop, pointInRing, ringArea2, roofRing, roofY, storeyOf, wallFrame, wallOut
 } from '../js/buenda-west-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
@@ -128,7 +128,7 @@ test('the floors add up: the balconies on storeys\' feet under their walls\' top
       const F = wallOut(h, Bl.on[0], Bl.on[1]);
       assert.ok((Bl.s0 ?? 0) >= 0 && (Bl.s1 ?? F.len) <= F.len + 1e-6, `${h.name}: a balcony off its wall`);
       for (const y of Bl.floors) {
-        const k = (y - h.floor) / STOREY;
+        const k = (y - h.floor) / storeyOf(h);
         assert.ok(Math.abs(k - Math.round(k)) < 1e-6 && k > 1 - 1e-6, `${h.name}: a balcony at ${y} off the storeys`);
         const top = Math.max(...h.parts.map((p) => partTop(h, p, ...onWall(F, F.len / 2, -0.1))).filter((t) => t > -Infinity));
         assert.ok(y + 1 < top + 1.5, `${h.name}: a balcony over its house`);
@@ -220,7 +220,16 @@ test('the quarter in Node: every vertex finite, every normal a unit, few meshes,
   for (const k of Object.keys(SIMPLE_SKINS)) { const f = SIMPLE_SKINS[k]; SIMPLE_SKINS[k] = (...a) => { const m = f(...a); m.userData.simpleSkin = k; return m; }; }
   const { buildBuendaWest, ATLAS, canopyPosts } = await import('../js/buenda-west.js');
   for (const h of HOUSES.filter((q) => q.id)) assert.deepEqual(SURVEYED_FOOTPRINTS.get(h.id), [groundOutline(h)]);
-  for (const [x, y, w, h] of Object.values(ATLAS)) assert.ok(x >= 0 && y >= 0 && x + w <= 512 && y + h <= 64);
+  for (const [x, y, w, h] of Object.values(ATLAS)) assert.ok(x >= 0 && y >= 0 && x + w <= ATLAS_SIZE[0] && y + h <= ATLAS_SIZE[1]);
+  const cells = Object.values(ATLAS);
+  for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
+    const [a, b] = [cells[i], cells[j]];
+    assert.ok(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1], 'the atlas\' cells overlap');
+  }
+  for (const h of HOUSES) for (const L of (h.letters || []).filter((q) => q.key === 'no17')) {
+    const [, , w, hh] = ATLAS[L.key];
+    assert.ok(Math.abs(L.w / (L.y1 - L.y0) - w / hh) / (w / hh) < 0.05, `${L.key}: in its cell's proportions`);
+  }
   const { QUALITY } = await import('../js/quality.js');
   for (const simple of [false, true]) {
     const was = QUALITY.simpleMaterials;

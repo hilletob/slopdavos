@@ -240,12 +240,40 @@ const CANOPY_PLATZ = [-581.9, -11.43, 385.4, -590.1, -10.85, 398.9, -579.6, -10.
 // tiles, its windows in red-brown frames, some behind red-brown roller shutters, a stack of glazed loggias with
 // red-brown parapets on the track side; the station building rendered white over a grey plinth, its windows and doors
 // under the steel canopy with its raking brackets, the blue name plate and the clock.
+//
+// The user's photograph of December 2026 (IMG_5206, from the forecourt on the Bahnhofstrasse west of the station,
+// looking east-north-east; its GPS 862.4/-1565.9, the outlines' bearings put it at about 859.5/-1562.5): the station
+// building's forecourt (north-west) side and its south-west end. It is clad in grey panels, not rendered white: on the
+// forecourt side the migrolino's lettering over the tourist board of posters at the corner, the shop's big window, then
+// the open entrance under the roof; on the south-west end two WC doors and a third door between dark posts. Its roof is
+// low on the forecourt: a deep dark fascia whose top is some 4.4 m over the forecourt (the doors, 2.2 m, and the people
+// before them to scale), not the survey's 7.4 m. The roof is flat at that height, the deep dark fascia all round (the
+// user's word); the platform canopy runs on at the survey's height as before. The block behind: its
+// projection on the north-west side (the stair and the entrance) rendered pink, a small pink canopy and a blue sign over
+// its door. Not seen: the track side (the RhB's photograph, as before).
 export const DORF = {
   block: { h: 15.4, ring: [903.4, -1596.5, 913.4, -1590.0, 926.6, -1610.3, 916.5, -1616.9, 911.8, -1609.7, 910.6, -1610.4, 908.5, -1607.2, 909.8, -1606.3] },
-  station: { h: 7.4, ring: [892.5, -1558.7, 909.6, -1584.8, 899.0, -1591.8, 881.9, -1565.7] },
+  // (`eave`: the flat roof's fascia top, as built; h: the survey's roof, over the platform canopy's level, not built)
+  station: { h: 7.4, eave: 4.4, ring: [892.5, -1558.7, 909.6, -1584.8, 899.0, -1591.8, 881.9, -1565.7] },
   link: { h: 7.2, ring: [903.7, -1596.4, 912.3, -1590.7, 908.2, -1584.6, 899.6, -1590.1] },
   // the track side (the outward normal of the platform fronts)
   track: [0.84, 0.55],
+  // The station building's faces after the photograph: s metres along the wall from its west corner (881.9/-1565.7),
+  // heights over the ground before it. The forecourt side (to the north corner): the posters, the lettering over them,
+  // the shop window, the open entrance; the south-west end (to the south corner): the doors between the posts
+  forecourt: {
+    to: [899.0, -1591.8], posts: [0.2], posters: [0.8, 5.8, 0.45, 2.25], lettering: [1.2, 5.8, 2.45, 3.75],
+    shop: [6.1, 14.8, 0.3, 2.3], entrance: [16.0, 30.8, 0, 3.0], entrancePosts: [16.0, 23.5, 30.8]
+  },
+  southWest: {
+    to: [892.5, -1558.7], posts: [0.2, 3.3, 7.5, 11.2, 12.5], doors: [[1.8, 2.75], [3.65, 4.6], [7.9, 8.9]], doorTop: 2.3,
+    wc: [[2.27, 1.65], [4.12, 1.65]], wcSign: [4.12, 2.85]
+  },
+  fascia: 1.1, fasciaOut: 0.3,
+  // the block's projection on the north-west side (its stair and entrance), pink; the small canopy before its door (s
+  // along its front from 908.5/-1607.2, reaching back over the set-back wall south-west of it), the blue sign
+  pink: [[909.8, -1606.3], [908.5, -1607.2], [910.6, -1610.4], [911.8, -1609.7]],
+  pinkCanopy: { s0: -2.6, s1: 3.8, depth: 1.3, y0: 3.0, y1: 3.45, back: 1.6 }, pinkSign: { s: -0.3, y0: 3.6, y1: 4.6, w: 0.42 },
   canopy: CANOPY_DORF,
   exclude: [{ x: 895.8, z: -1575.3, r: 1.5 }, { x: 908.5, z: -1582.1, r: 1.5 }, { x: 907.3, z: -1590.0, r: 1.5 }, { x: 915.0, z: -1603.5, r: 1.5 }]
 };

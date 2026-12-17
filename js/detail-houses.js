@@ -6,6 +6,7 @@ import { snowyRoof } from './season.js';
 import { FACES, MergeBuilder, flatQuad, lateNight, nightGlow, onFace, wallPiece as facePiece } from './building-kit.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
+import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { DETAIL_HOUSES, facadeLayout, facadeUV, fenceRuns, frame, scanRoofY, toWorld } from './detail-houses-data.js';
 
 // Hand-built houses standing in for their swissBUILDINGS3D volumes (which are left out of the streamed tiles:
@@ -19,16 +20,30 @@ import { DETAIL_HOUSES, facadeLayout, facadeUV, fenceRuns, frame, scanRoofY, toW
 excludeBuildings(DETAIL_HOUSES.map((h) => h.exclude));
 
 // --- Materials (colours in linear space) -----------------------------------------------------------------------------------
-// The larch of the procedural facades round about (js/swissbuildings3d.js createMaterial: its `wood`), so that the house
-// sits among its neighbours in the same colours: the tone between the same two browns by the same grain noise, the
-// seams of the logs (every 16.5 cm, as measured on the house) and of the boards darkened like their board joints
+// The old larch of the house, weathered to a dark chocolate brown (the user's photographs, December 2026: IMG_5212,
+// IMG_5213, IMG_5210), between two dark browns by a grain noise, the seams of the logs (every 16.5 cm, as measured on the
+// house) and of the boards darkened like their board joints. (First the honey larch of the procedural facades round
+// about: far paler than the house.)
+const DARK_WOOD = [[0.042, 0.021, 0.011], [0.085, 0.045, 0.023]];
 function larch(seamNode, seamDepth = 0.35) {
   const grain = mx_noise_float(positionWorld.mul(vec3(0.6, 4, 0.6))).mul(0.5).add(0.5);
-  const tone = mix(vec3(0.2, 0.11, 0.05), vec3(0.33, 0.2, 0.1), grain);
+  const tone = mix(vec3(...DARK_WOOD[0]), vec3(...DARK_WOOD[1]), grain);
   const seam = smoothstep(0.42, 0.5, abs(fract(seamNode).sub(0.5)));
   return { tone, seamed: tone.mul(float(1).sub(seam.mul(seamDepth))) };
 }
+// The phone's (QUALITY.simpleMaterials): every material one of SIMPLE_SKINS' (the stock shader, one program for all of
+// them), the walls a plain dark brown without the photographs
+function simpleMaterials() {
+  const P = SIMPLE_SKINS.plain, wood = [0.06, 0.032, 0.017];
+  return {
+    facade: P(wood, 0.9), boards: P(wood, 0.85), plaster: P([0.7, 0.69, 0.66], 0.92), roof: SIMPLE_SKINS.snowRoof([0.06, 0.063, 0.07], 0.8, 0.05),
+    frame: P([0.8, 0.79, 0.76], 0.6), glass: SIMPLE_SKINS.glow([0.05, 0.06, 0.075], 0.12, 0.5, [1.0, 0.7, 0.4], 0.35),
+    metal: P([0.72, 0.72, 0.7], 0.45, 0.3), chimney: P([0.42, 0.41, 0.39], 0.9), fence: P([0.17, 0.15, 0.12], 0.9),
+    door: P([0.14, 0.075, 0.035], 0.75), solar: P([0.02, 0.028, 0.06], 0.25, 0.4), flowers: P([0.06, 0.12, 0.04], 0.9)
+  };
+}
 function materials() {
+  if (QUALITY.simpleMaterials) return simpleMaterials();
   const weather = mx_noise_float(positionWorld.mul(0.35)).mul(0.5).add(0.5);
   const along = positionWorld.x.mul(normalWorld.z.abs()).add(positionWorld.z.mul(normalWorld.x.abs()));
   // Strickbau: squared logs ~16.5 cm high, seams between them — the walls until (or without) their photographs
@@ -47,14 +62,23 @@ function materials() {
   // The frames, the reveals and the sills: the white of the neighbours' window frames
   const frameMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, metalness: 0 });
   frameMat.colorNode = vec3(0.8, 0.79, 0.76);
-  const metal = new THREE.MeshStandardNodeMaterial({ color: 0x5a3018, roughness: 0.45, metalness: 0.6 });
-  const chimney = new THREE.MeshStandardNodeMaterial({ color: 0x3a2418, roughness: 0.9, metalness: 0 });
+  // the gutters and down pipes: white-grey, as the fascias' white boards
+  const metal = new THREE.MeshStandardNodeMaterial({ color: 0xc8c8c4, roughness: 0.45, metalness: 0.3 });
+  // the chimney: grey render under a sheet-metal cap
+  const chimney = new THREE.MeshStandardNodeMaterial({ color: 0x8a8780, roughness: 0.9, metalness: 0 });
+  // the solar panels on the south front's east end: dark blue glass in a grid of their frames
+  const solar = new THREE.MeshStandardNodeMaterial({ roughness: 0.2, metalness: 0.4 });
+  const cellU = fract(positionWorld.x.add(positionWorld.z).div(1.0)), cellV = fract(positionWorld.y.div(1.65));
+  const joint = step(0.97, cellU).max(step(0.975, cellV));
+  solar.colorNode = mix(vec3(0.012, 0.018, 0.045), vec3(0.08, 0.08, 0.085), joint);
+  const flowers = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
+  flowers.colorNode = mix(vec3(0.04, 0.09, 0.03), vec3(0.09, 0.16, 0.05), mx_noise_float(positionWorld.mul(9)).mul(0.5).add(0.5));
   // The fence and the garage door: the same larch, the fence greyed by the weather
   const fence = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   fence.colorNode = mix(larch(along.div(0.115)).tone, vec3(0.16, 0.14, 0.11), weather.mul(0.5));
   const door = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0 });
   door.colorNode = larch(along.div(0.12), 0.25).seamed;
-  return { facade, boards, plaster, roof, frame: frameMat, glass: glassMaterial(), metal, chimney, fence, door };
+  return { facade, boards, plaster, roof, frame: frameMat, glass: glassMaterial(), metal, chimney, fence, door, solar, flowers };
 }
 
 // --- Dischmastrasse 19 ---------------------------------------------------------------------------------------------------------
@@ -136,7 +160,7 @@ function wallPieces(m) {
 }
 
 function buildDischmastrasse19(B, glassParts, m, ctx) {
-  const { walls, roof } = m;
+  const { walls, roof, laube } = m;
   const pieces = wallPieces(m);
   const inside = (pts, a0, a1, y0, y1) => {
     const as = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
@@ -154,6 +178,33 @@ function buildDischmastrasse19(B, glassParts, m, ctx) {
     const hs = holes.get(p);
     B.add(p.bake ? 'facade' : (p.depth === 0.12 ? 'plaster' : 'boards'), wallPiece(p.face, p.plane, p.pts, hs.map((h) => h.rect), p.bake, ctx));
     for (const h of hs) windowIn(B, glassParts, p.face, p.plane, h.rect, p.depth, h.id, p.bake || null, ctx);
+  }
+  // the windows' white surrounds (the log walls' windows: a casing round each, standing out of the logs) and, under the
+  // living storey's windows on the south and west fronts, flower boxes of grey boards with their greenery
+  m.windows.forEach(([face, a0, a1, y0, y1]) => {
+    if (y0 < m.plinthTop) return;
+    const F = FACES[face], host = pieces.filter((p) => p.face === face && inside(p.pts, a0, a1, y0, y1)).sort((p, q) => F.out * (q.plane - p.plane))[0];
+    const at = (a, y, d) => onFace(face, host.plane, a, y, d), w = 0.09;
+    const piece = (pa0, pa1, py0, py1, d0, d1, bucket) => {
+      const [cx, cy, cz] = at((pa0 + pa1) / 2, (py0 + py1) / 2, (d0 + d1) / 2);
+      const along = pa1 - pa0, depth = d1 - d0;
+      B.box(bucket, F.axis === 'z' ? along : depth, py1 - py0, F.axis === 'z' ? depth : along, cx, cy, cz);
+    };
+    piece(a0 - w, a1 + w, y1, y1 + w, 0, 0.04, 'frame');
+    piece(a0 - w, a1 + w, y0 - w, y0, 0, 0.04, 'frame');
+    piece(a0 - w, a0, y0, y1, 0, 0.04, 'frame');
+    piece(a1, a1 + w, y0, y1, 0, 0.04, 'frame');
+    if ((face === 'S' || face === 'W') && y0 > 2.5 && y0 < 3.3) {
+      piece(a0 - 0.05, a1 + 0.05, y0 - 0.32, y0 - 0.1, 0.05, 0.27, 'fence');
+      piece(a0, a1, y0 - 0.1, y0 + 0.06, 0.08, 0.24, 'flowers');
+    }
+  });
+  // the solar panels at the south front's east end: a dark blue strip from over the cellar window up under the eaves,
+  // standing out of the logs and the Laube's side
+  {
+    const z = Math.max(walls.z[1], laube.z[1]) + 0.05, y1 = scanRoofY(roof, z) - roof.thickness - 0.12;
+    const { x0, x1, y0 } = m.solar;
+    B.box('solar', x1 - x0, y1 - y0, 0.05, (x0 + x1) / 2, (y0 + y1) / 2, z + 0.025);
   }
   // the garage door in the plinth
   for (const [face, a0, a1, y0, y1] of m.doors) {
@@ -173,7 +224,8 @@ function buildDischmastrasse19(B, glassParts, m, ctx) {
     g.translate(xm, scanRoofY(roof, zm) - t / 2 / Math.cos(angle), zm);
     B.add('roof', g);
     const yEdge = scanRoofY(roof, zEdge);
-    B.box('boards', len, 0.24, 0.05, xm, yEdge - 0.12, zEdge + side * 0.02);
+    // (the fascia board under the eaves: painted white, as the photographs show it)
+    B.box('frame', len, 0.24, 0.05, xm, yEdge - 0.12, zEdge + side * 0.02);
     const gutter = new THREE.CylinderGeometry(0.07, 0.07, len, 8, 1, true, 0, Math.PI);
     gutter.rotateZ(Math.PI / 2); gutter.rotateX(Math.PI);
     gutter.translate(xm, yEdge - 0.15, zEdge + side * 0.1);
@@ -209,17 +261,22 @@ function buildDischmastrasse19(B, glassParts, m, ctx) {
       g.rotateX(tilt); // (falling towards +z)
       g.translate(bm, ym, am);
       B.add('roof', g);
-      B.box('boards', b1 - b0, 0.18, 0.04, bm, r.y1 - 0.1, a1 + 0.02);
+      B.box('frame', b1 - b0, 0.18, 0.04, bm, r.y1 - 0.1, a1 + 0.02);
+      // (the lean-to's gutter, white)
+      const gt = new THREE.CylinderGeometry(0.06, 0.06, b1 - b0, 8, 1, true, 0, Math.PI);
+      gt.rotateZ(Math.PI / 2); gt.rotateX(Math.PI);
+      gt.translate(bm, r.y1 - 0.13, a1 + 0.08);
+      B.add('metal', gt);
     } else {
       const g = new THREE.BoxGeometry(slope, 0.12, b1 - b0);
       g.rotateZ(-tilt); // (falling towards +x)
       g.translate(am, ym, bm);
       B.add('roof', g);
-      B.box('boards', 0.04, 0.18, b1 - b0, a1 + 0.02, r.y1 - 0.1, bm);
+      B.box('frame', 0.04, 0.18, b1 - b0, a1 + 0.02, r.y1 - 0.1, bm);
     }
   }
   // the porch's top under the gable's overhang (west of its own roof)
-  const { porch, laube, landing, stair, balcony, leanTo } = m;
+  const { porch, landing, stair, balcony, leanTo } = m;
   B.box('boards', m.leanRoofs[1].x[0] - porch.x[0], 0.1, porch.z[1] - porch.z[0], (porch.x[0] + m.leanRoofs[1].x[0]) / 2, porch.top, (porch.z[0] + porch.z[1]) / 2);
   // the lean-to's top under its roof
   B.box('boards', leanTo.x[1] - leanTo.x[0], 0.08, leanTo.z[1] - leanTo.z[0], (leanTo.x[0] + leanTo.x[1]) / 2, leanTo.top - 0.25, (leanTo.z[0] + leanTo.z[1]) / 2);
@@ -416,7 +473,8 @@ export function buildDetailHouses(scene) {
     root.add(group);
     // The photographs: until they are in (or if they can't be loaded) the walls show plain logs
     const walls = meshes.find((x) => x.name === 'detail facade');
-    loadAtlas(m.atlas)
+    // (none on the phone: its walls stay the plain brown of SIMPLE_SKINS)
+    if (!QUALITY.simpleMaterials) loadAtlas(m.atlas)
       .then((map) => { walls.material = facadeMaterial(map); })
       .catch((error) => console.warn(`[detail-houses] ${house.id}: the facade photographs were not loaded, plain walls`, error));
     // Colliders: the walls up to the ridge, the lean-to, the porch, the Laube, the landing and the stair, the fence

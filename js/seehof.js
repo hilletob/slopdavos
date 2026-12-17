@@ -1,24 +1,29 @@
 import * as THREE from 'three/webgpu';
 import { abs, float, floor, fract, hash, mix, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
+import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
+import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
-import { SEEHOF, bays, facesStreet, insetRing, onWall, outwardRing, part, wallFrame } from './seehof-data.js';
+import { SEEHOF, bays, facesStreet, insetRing, isWall, onWall, outwardRing, part, wallFrame } from './seehof-data.js';
 
 export { SEEHOF };
 
 // The Hotel Seehof rebuilt by hand (js/seehof-data.js), standing in for its swissBUILDINGS3D volume, which the streamed
 // tiles drew as one white block with the town houses' windows. The new wing in pale plaster with a window in a grey
-// frame in every bay, its loggia balconies, the dormers over its eaves and the rail round its attic; the glazed hall and
-// the shops along the Promenade; the old hotel and its tower in cream over a rusticated ground floor, tall windows in
+// surround in every bay, its balcony stacks with their striped awnings, the slate mansard with its dormers and the rail
+// round its attic; the glazed hall with the Paarsenn shop's red fascia, the bus shelter's block and the shops along the
+// Promenade; the old hotel and its tower in cream over a rusticated ground floor, tall windows in
 // brown stone surrounds, diamond quoins on the corners, slate mansards with a dormer over every window, the hotel's name
 // on the roof, the tower's hipped roof and the entrance with its canopy at its foot. Windows are drawn by the walls'
 // materials from their uv (metres along the wall from its middle, metres up the floors' grid). Six meshes: the two
 // walls, the roofs, the glass, the trim (one vertex-coloured mesh) and the decals (one canvas atlas).
 
 excludeBuildings([SEEHOF.exclude]);
+// (the Paarsenn shop's name on its red fascia: no sign board of the shop layer before it)
+for (const id of SEEHOF.shops) SHOP_EXCLUSIONS.add(id);
 // (the player's walls on the surveyed volumes, not on OSM's outline: js/landmarks.js)
 SURVEYED_FOOTPRINTS.set(SEEHOF.osm, SEEHOF.parts.map((p) => p.ring));
 
@@ -53,6 +58,7 @@ function materials() {
     const G = GRID.modern, W = G.win;
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: G.bay, storey: G.storey, closed: G.closed, winHalf: W.half });
+    const surround = rect(W.half + 0.13, W.lo - 0.1, W.hi + 0.1).mul(open).mul(near.mul(0.6).add(0.4));
     const win = rect(W.half, W.lo, W.hi).mul(open);
     const bars = smoothstep(0.04, 0.025, abs(bu));
     const pane = rect(W.half - 0.07, W.lo + 0.07, W.hi - 0.07).mul(float(1).sub(bars.mul(near))).mul(open);
@@ -61,8 +67,9 @@ function materials() {
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.55, id).mul(mix(float(0.35), float(1), step(0.85, id)));
     const blind = step(float(W.hi - 0.07).sub(drawn.mul(W.hi - W.lo - 0.14)), fv).mul(pane).mul(near);
-    let c = mix(wall, vec3(0.45, 0.45, 0.43), sill);
-    c = mix(c, vec3(0.07, 0.072, 0.075), win);
+    let c = mix(wall, vec3(0.3, 0.3, 0.29), surround);
+    c = mix(c, vec3(0.45, 0.45, 0.43), sill);
+    c = mix(c, vec3(0.6, 0.6, 0.58), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.42, 0.4, 0.36), blind);
     m.colorNode = c;
@@ -119,8 +126,10 @@ function materials() {
 const ATLAS_SIZE = [1024, 512];
 export const ATLAS = {
   name: [0, 0, 1024, 107], // the name on the roof (11 × 1.15 m)
-  shop: [0, 112, 1024, 128], // the shops' red fascia (10.6 × 1.32 m)
-  hall: [0, 244, 1024, 88], // the hall's dark fascia (15.2 × 1.32 m)
+  paarsenn: [0, 112, 512, 128], // the Paarsenn shop's red fascia, its south-west half (7.6 × 1.92 m)
+  swissrent: [512, 112, 512, 128], // ... and its north-east half
+  sportmode: [0, 244, 1024, 88], // the red letters on the bus shelter block's fascia (8.6 × 0.74 m)
+  awning: [712, 336, 128, 32], // a balcony's awning (yellow and white stripes)
   canopy: [0, 336, 512, 80], // the board on the canopy (4 × 0.62 m)
   quoin: [520, 336, 48, 176], // a storey of the corner stones (0.8 × 3.3 m)
   door: [576, 336, 128, 176] // the entrance's doors (2.2 × 2.9 m)
@@ -136,23 +145,31 @@ function atlasTexture() {
     g.strokeText('HOTEL SEEHOF', w / 2, h * 0.54, w - 12);
     g.fillText('HOTEL SEEHOF', w / 2, h * 0.54, w - 12);
   });
-  cell('shop', (w, h) => {
-    g.fillStyle = '#c4122c'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ffffff';
-    g.font = `italic bold ${Math.round(h * 0.52)}px Helvetica, Arial, sans-serif`;
-    g.fillText('PAARSENN', w * 0.36, h * 0.44, w * 0.5);
-    g.font = `${Math.round(h * 0.24)}px Helvetica, Arial, sans-serif`;
-    g.fillText('Sport + Mode · Davos', w * 0.76, h * 0.5, w * 0.36);
-    g.fillRect(0, h - 6, w, 6);
+  // the Paarsenn shop's fascia: red, the name and "Sports in Davos" under it; the rental's name and its plus in a box
+  cell('paarsenn', (w, h) => {
+    g.fillStyle = '#c8102e'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffffff'; g.font = `bold ${Math.round(h * 0.34)}px Helvetica, Arial, sans-serif`;
+    g.fillText('PAARSENN', w * 0.46, h * 0.4, w * 0.6);
+    g.font = `italic ${Math.round(h * 0.2)}px Georgia, 'Times New Roman', serif`;
+    g.fillText('Sports in Davos', w * 0.5, h * 0.72, w * 0.5);
   });
-  cell('hall', (w, h) => {
-    g.fillStyle = '#2a2c30'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#e8e6e0'; g.font = `bold ${Math.round(h * 0.42)}px Helvetica, Arial, sans-serif`;
-    g.fillText('PAARSENN', w * 0.2, h * 0.5, w * 0.3);
-    g.fillStyle = '#e03a3a';
-    g.fillText('RENT A SPORT', w * 0.55, h * 0.5, w * 0.3);
-    g.fillStyle = '#e8e6e0'; g.font = `${Math.round(h * 0.3)}px Helvetica, Arial, sans-serif`;
-    g.fillText('SPORT + MODE', w * 0.85, h * 0.5, w * 0.24);
+  cell('swissrent', (w, h) => {
+    g.fillStyle = '#c8102e'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffffff'; g.font = `bold italic ${Math.round(h * 0.26)}px Helvetica, Arial, sans-serif`;
+    g.fillText('swissrent', w * 0.42, h * 0.55, w * 0.42);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.strokeRect(w * 0.66, h * 0.34, h * 0.36, h * 0.36);
+    g.fillRect(w * 0.66 + h * 0.155, h * 0.39, h * 0.05, h * 0.26); g.fillRect(w * 0.66 + h * 0.05, h * 0.495, h * 0.26, h * 0.05);
+  });
+  // the red letters on the bus shelter block's grey fascia
+  cell('sportmode', (w, h) => {
+    g.fillStyle = '#d0202a'; g.font = `bold ${Math.round(h * 0.7)}px Helvetica, Arial, sans-serif`;
+    g.fillText('PAARSENN SPORT + MODE', w / 2, h * 0.55, w - 20);
+  });
+  // a balcony's awning: yellow and white stripes
+  cell('awning', (w, h) => {
+    g.fillStyle = '#f2efe4'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#e0b52c';
+    for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 8, h);
   });
   cell('canopy', (w, h) => {
     g.fillStyle = '#1c2230'; g.fillRect(0, 0, w, h);
@@ -183,7 +200,8 @@ function atlasTexture() {
 // The colours of the trim (linear)
 const C = {
   pale: PALE, cream: [0.56, 0.49, 0.35], stone: STONE, slate: SLATE, grey: [0.24, 0.24, 0.23], dark: [0.06, 0.065, 0.07],
-  red: [0.42, 0.012, 0.025], slab: [0.5, 0.49, 0.45], rail: [0.13, 0.135, 0.14], panel: [0.3, 0.31, 0.32], awning: [0.5, 0.3, 0.06], iron: [0.03, 0.03, 0.032],
+  red: [0.5, 0.015, 0.03], slab: [0.5, 0.49, 0.45], rail: [0.4, 0.41, 0.42], panel: [0.32, 0.33, 0.34], iron: [0.03, 0.03, 0.032],
+  granite: [0.3, 0.3, 0.31], frosted: [0.36, 0.37, 0.38], fascia: [0.42, 0.43, 0.43],
   steel: [0.08, 0.085, 0.095], frame: [0.6, 0.59, 0.55], pane: [0.025, 0.03, 0.035], brass: [0.45, 0.33, 0.12]
 };
 const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06;
@@ -225,29 +243,48 @@ function convex(R, i) {
   return (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]) < 0;
 }
 
-// The shops and the hall: on the street the shop windows, the fascia, the hall's glazing over it; closed panels elsewhere
+// The shops and the hall: on the street the shop windows, the fascia (red at the Paarsenn shop and the bus shelter
+// block's south-west face, light grey elsewhere), the hall's glazing over it under a row of frosted panels and the grey
+// top band; closed panels elsewhere
 function buildShop(B, p) {
   const R = outwardRing(p.ring), [f0, f1] = p.fascia, y0 = SEEHOF.base;
   for (let i = 0; i < R.length; i++) {
-    const F = wallFrame(R[i], R[(i + 1) % R.length]);
+    const a = R[i], b = R[(i + 1) % R.length], F = wallFrame(a, b);
     if (F.len < 0.05) continue;
-    if (!facesStreet(F, 0)) {
+    const shop = p.id === 'hall' && isWall(SEEHOF.paarsenn, a, b), end = p.id === 'shops' && isWall(SEEHOF.shelterEnd, a, b);
+    if (!facesStreet(F, 0) && !end) {
       B.quad('trim', at(F, 0, y0), at(F, F.len, y0), at(F, F.len, p.top), at(F, 0, p.top), undefined, { colour: C.grey });
       continue;
     }
     const glass = (ya, yb) => B.quad('glass', at(F, 0, ya), at(F, F.len, ya), at(F, F.len, yb), at(F, 0, yb), [[0, ya], [F.len, ya], [F.len, yb], [0, yb]]);
     glass(y0, f0);
-    const fascia = p.id === 'shops' ? C.red : C.dark;
-    B.box('trim', F, -0.05, F.len + 0.05, 0, 0.12, f0, f1, fascia);
+    B.box('trim', F, -0.05, F.len + 0.05, 0, 0.12, f0, f1, shop || end ? C.red : C.fascia);
     if (p.top > f1 + 1) {
-      glass(f1, p.top - 0.45);
+      glass(f1, p.top - 1.2);
+      B.box('trim', F, -0.05, F.len + 0.05, 0, 0.06, p.top - 1.2, p.top - 0.45, C.frosted);
       B.box('trim', F, -0.05, F.len + 0.05, 0, 0.1, p.top - 0.45, p.top + 0.12, C.grey);
     } else B.box('trim', F, -0.05, F.len + 0.05, 0, 0.12, f1, f1 + 0.12, C.grey);
-    // the shops' names: the red fascia's on the two long fronts, the dark one's on the hall's front over the street
-    if (p.id === 'shops' && F.len > 10) B.decal(F, 0, F.len, 0.13, f0, f1, 'shop');
-    if (p.id === 'hall' && F.len > 14 && F.len < 20) B.decal(F, 0, F.len, 0.13, f0, f1, 'hall');
+    if (shop) buildPaarsenn(B, F, f0, f1);
+    if (p.id === 'shops' && isWall(SEEHOF.shelter, a, b)) B.decal(F, 0.2, F.len - 0.2, 0.13, f0 + 0.12, f0 + 0.86, 'sportmode');
   }
   flatRoof(B, R, p.top);
+}
+
+// The Paarsenn shop's front: its two names on the red fascia, the granite piers, the doors (dark glass in steel frames)
+// and the steel rail before its window
+function buildPaarsenn(B, F, f0, f1) {
+  const S = SEEHOF.paarsenn, h = F.len / 2;
+  B.decal(F, 0, h, 0.13, f0, f1, 'paarsenn');
+  B.decal(F, h, F.len, 0.13, f0, f1, 'swissrent');
+  const ground = (s) => groundHeight(...onWall(F, s, 0.6));
+  for (const [s0, s1] of S.piers) B.box('trim', F, s0, s1, 0, 0.25, Math.min(ground(s0), ground(s1)) - 0.3, f0, C.granite);
+  const [d0, d1] = S.doors, gd = Math.min(ground(d0), ground(d1));
+  for (let k = 0; k <= 4; k++) { const s = d0 + (d1 - d0) * k / 4; B.box('trim', F, s - 0.05, s + 0.05, 0, 0.08, gd - 0.2, f0, C.steel); }
+  B.box('trim', F, d0, d1, 0, 0.08, gd + 2.6, gd + 2.7, C.steel);
+  const [r0, r1] = S.rail, gr = (ground(r0) + ground(r1)) / 2;
+  B.box('trim', F, r0 + 0.1, r1 - 0.1, 0.55, 0.6, gr + 0.95, gr + 1.0, C.rail);
+  B.box('trim', F, r0 + 0.1, r1 - 0.1, 0.55, 0.6, gr + 0.45, gr + 0.48, C.rail);
+  for (let k = 0; k <= 3; k++) { const s = r0 + 0.1 + (r1 - r0 - 0.2) * k / 3; B.box('trim', F, s - 0.025, s + 0.025, 0.55, 0.6, gr - 0.2, gr + 1.0, C.rail); }
 }
 
 // A volume of plaster: its walls from the base to its eaves, the roof over them (an old part's mansard with dormers,
@@ -346,8 +383,9 @@ function buildEntrance(B) {
   B.decal(F, bm - bw / 2, bm + bw / 2, K.out - 0.03, K.y + K.thick, K.y + K.thick + 0.62, 'canopy');
 }
 
-// The new wing's loggia balconies (a slab with its awning, a rail and a grey panel at each floor, posts at the stack's
-// corners) and the dormers over its eaves between them
+// The new wing's balcony stacks (a slab with its striped awning, a rail and a steel balustrade at each floor, posts at
+// the stack's corners), the slate mansard over its eaves along the street and the dormers between the stacks (in the
+// mansard, past it on the roof at the eaves)
 function buildBalconies(B) {
   const Bc = SEEHOF.balconies, F = wallFrame(Bc.a, Bc.b), h = SEEHOF.storey.modern, o = Bc.out;
   for (const [c, w] of Bc.stacks) {
@@ -355,15 +393,28 @@ function buildBalconies(B) {
     for (let k = 0; k < Bc.floors; k++) {
       const y = Bc.y0 + k * h;
       B.box('trim', F, s0, s1, 0, o, y - 0.18, y, C.slab);
-      B.box('trim', F, s0 + 0.05, s1 - 0.05, o - 0.08, o - 0.02, y - 0.55, y - 0.18, C.awning);
+      B.decal(F, s0 + 0.05, s1 - 0.05, o - 0.05, y - 0.55, y - 0.18, 'awning');
       B.box('trim', F, s0, s1, o - 0.06, o, y + Bc.rail - 0.06, y + Bc.rail, C.rail);
       B.box('trim', F, s0 + 0.05, s1 - 0.05, o - 0.05, o - 0.02, y + 0.1, y + Bc.rail - 0.12, C.panel);
       for (const s of [s0, s1]) B.box('trim', F, s - 0.03, s + 0.03, 0, o, y + Bc.rail - 0.06, y + Bc.rail, C.rail);
     }
     for (const s of [s0 + 0.05, s1 - 0.05]) B.box('trim', F, s - 0.05, s + 0.05, o - 0.1, o, part('hall').top, Bc.y0 + (Bc.floors - 1) * h + Bc.rail, C.rail);
   }
-  const D = SEEHOF.dormers, top = part('wing').top;
-  for (const s of D.at) dormer(B, F, s, D.half, -D.depth, -0.1, top, top + D.height, C.slate, C.frame);
+  const D = SEEHOF.dormers, top = part('wing').top, high = part('attic').top, Ms = SEEHOF.mansard, [m0, m1] = Ms.s;
+  const P = (s, o, y) => { const [x, z] = onWall(F, s, o); return [x, y, z]; };
+  roofQuad(B, P(m0, 0, top), P(m1, 0, top), P(m1, -Ms.depth[1], high), P(m0, -Ms.depth[0], high));
+  // (its ends: upright triangles facing along the wall)
+  for (const [s, d, k] of [[m0, Ms.depth[0], -1], [m1, Ms.depth[1], 1]]) {
+    const a = P(s, 0, top), b = P(s, -d, top), c = P(s, -d, high);
+    // (the normal (b − a) × (c − a), b level with a: its x and z)
+    const ux = b[0] - a[0], uz = b[2] - a[2], vy = c[1] - a[1];
+    const flip = (-uz * vy * F.u[0] + ux * vy * F.u[1]) * k < 0;
+    B.tri('roof', a, flip ? c : b, flip ? b : c, [[0, 0], [d, 0], [d, high - top]]);
+  }
+  for (const s of D.at) {
+    if (s > m0 && s < m1) dormer(B, F, s, D.half, -2.6, -0.45, top, top + 1.75, C.slate, C.frame);
+    else dormer(B, F, s, D.half, -D.depth, -0.1, top, top + D.height, C.slate, C.frame);
+  }
 }
 
 // The old hotel's iron balconies: at every other window of its fronts to the street, on two floors; a stone slab, an

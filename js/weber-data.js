@@ -1,25 +1,37 @@
 // The house of the Bäckerei-Konditorei Weber (Promenade 148, 7260 Davos Dorf, opposite the Parsennbahn; js/weber.js):
-// its volumes, the floors' grid, the shop fronts, the painting on the front towards the Parsenn, the balconies at the
-// back, the restaurant's low annex. Pure data and frame maths, shared by the browser module and the tests.
+// its volumes, the floors' grid, the windows of each front, the shop wing round its foot, the loggias at the back.
+// Pure data and frame maths, shared by the browser module and the tests.
 //
 // Sources: swissBUILDINGS3D (tiles 11/1752/1021 and 11/1752/1022, batch 12 of each, meeting at the tiles' edge): the
-// roofs' outlines and heights below are its flat roofs, each a prism down to the ground; heights in the world frame
-// (y = m a.s.l. − 1558, js/davos-frame.js). The house: a block of five floors (roof at 13.45) at the north end, on the
-// corner of the Promenade (north-west, the ground at −3.4) and the lane to the Parsennbahn (north-east), a wing of two
-// floors along the Promenade (4.47) and the garage's low block behind them on the lane to the south (3.1 to 3.85, the
-// ground falling to −4.7). OpenStreetMap's footprint is w117012220, which stands up to 1.1 m off these walls.
-// The look after Mapillary's street views: 284358909841439 (2019, from the Promenade north of the Sport Hotel
-// Parsenn, whose white front with "Hotel Parsenn" painted on it fills the left of the picture) shows the block's front
-// towards the Parsenn at the end of the street: pink plaster, white quoins, a painted frieze under a dark eave, a big
-// crescent moon, a baker, "Weber" in script and a cup painted on its west half, windows on its east half, and before it
-// the restaurant's low pink annex with "Restaurant" on its fascia. 534421814226074 and 1896954003806616 (2013, from
-// the lane to the south) show the back: the block's south-west wall white with balconies on white posts and arched
-// windows, the wing's pink south end. The low white front with its big windows under a canopy and a red band in those
-// photographs, "Garage Graf" on it, faces the camera (south-south-west): it is the AVIA garage's, the low L of the house
-// next door (js/talstrasse-block-data.js), not the east-south-east wall of the low block here, which stands against the
-// L's west wall (from 644.1/−1345.0 on; the survey's batches meet there): that wall is closed. The Promenade's fronts
-// (the bakery's and the café's) and the block's east walls are guessed: no photo shows them.
+// roofs' outlines below, each a prism down to the ground, and the block's height; heights in the world frame
+// (y = m a.s.l. − 1558, js/davos-frame.js). OpenStreetMap's footprint is w117012220, up to 1.1 m off these walls.
+// The look after the user's photographs, December 2026 (winter, snow):
+// - weber-corner.jpg, taken on the Promenade 20 m north of the block (GPS 643.1/−1399.4), looking south at its north
+//   corner (643.0/−1380.6): the block's front towards the lane to the Parsennbahn (north-north-east, left) and its
+//   Promenade front (west-north-west, right). A pale pink plastered house, three floors of windows in white surrounds
+//   over the shop wing, white bands with grey bakery pictograms down its corners and as a frieze under a dark brown
+//   eave, "Weber" in dark script between the first and second floors' windows on the lane's front; at its foot the
+//   shop wing in a darker old rose with big dark-framed windows, a copper roof edge and a grey stone plinth: flush on
+//   the Promenade, standing out before the lane's front from its west corner (the old restaurant annex). Further left
+//   the block's stepped east end, and the white block next door (js/talstrasse-block.js).
+// - weber-pavilion.jpg, taken across the Promenade west-south-west of the wing (GPS 610.3/−1354.9), looking east-north-
+//   east: the shop wing along the Promenade (its long front, west-north-west, receding to the left; its south-south-west
+//   end bright on the right), one storey of about 5 m: four big dark-bronze openings, "Weber" in big dark letters over
+//   the middle one, black lamps, a round sign with a baker at its north end, a 24/7 screen on the pier at its south
+//   end; behind it the block's south-south-west front: a timber strip at its west end, then loggias framed in white with
+//   dark timber parapets and arched doors, light louvres on the first floor. Right of it the grey five-storey block next
+//   door (js/talstrasse-block.js). (Both photos' compass headings, 84° and 169°, do not fit what they show: the walls
+//   were matched from the GPS positions and the outlines.)
+// The photos contradict the survey in two places: the wing along the Promenade stands one storey of about 5 m (the
+// survey, older than the rebuilt shop, has it at 4.47, two floors), and no part behind it rises over its roof (the
+// survey's `back` and `link` at 3.85 and 3.16): all three are put at the shop's roof. The block keeps its surveyed
+// height, its floors after the photo (a ground floor of 4.9 m and three of 3.75 under a frieze). The block's east
+// walls and the low garage block behind (its wall against the AVIA garage's L next door, js/talstrasse-block-data.js,
+// closed) are not on the photos: guessed.
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
+
+// the shop wing's roof (its copper edge's foot) and the block's first floor's foot under it
+const ROOF = 1.75;
 
 export const WEBER = {
   // swissBUILDINGS3D's batches (their centres): left out of the streamed tiles
@@ -27,52 +39,67 @@ export const WEBER = {
   osm: 'w117012220',
   // the businesses in the house (js/shops-data.js), whose generic signs give way to the house's own lettering
   shops: ['n13316557620', 'n13316557621'],
-  storey: 3.05,
+  storey: 3.75,
   base: -6.5, // how far down the walls reach (under the lane at the garage)
-  win: { lo: 0.95, hi: 2.45, half: 0.55 }, // a window in its storey (m up from the floor's foot), its half width
+  win: { lo: 0.85, hi: 2.95, half: 0.55 }, // a window in its storey (m up from the floor's foot), its half width
   bay: 2.6,
+  roof: ROOF, // the shop wing's roof: old rose under it, the house's pink over it
   // The volumes, each a flat roof at `top` over its outline (world x, z). `line`: the top floor's top (the windows'
   // grid counts down from it); `skin`: the plaster's colour
   parts: [
-    // the block: five floors over the Promenade (the ground floor 3.85 m, four of 3.05), the parapet under the eave
-    { id: 'block', top: 13.45, line: 12.65, skin: 'pink',
+    // the block: the shop's floor on the Promenade (ground at −3.4) up to 1.5, three floors of 3.75, the frieze over them
+    { id: 'block', top: 13.45, line: 12.75, skin: 'pink',
       ring: [[635.4, -1369.1], [636.4, -1368.5], [642.0, -1364.7], [652.6, -1357.7], [656.8, -1363.9], [657.3, -1363.6], [659.8, -1367.4], [656.2, -1369.8],
         [656.6, -1370.5], [653.1, -1372.8], [653.6, -1373.5], [643.0, -1380.6]] },
-    // the wing along the Promenade: the café on the ground floor, one floor over it (its north end, which the survey
-    // runs a metre into the block, cut at the block's corner)
-    { id: 'wing', top: 4.47, line: 3.6, skin: 'pink',
+    // the shop wing along the Promenade, one storey (its north end, which the survey runs a metre into the block, cut
+    // at the block's corner)
+    { id: 'wing', top: ROOF, line: ROOF, skin: 'rose',
       ring: [[635.4, -1369.1], [624.3, -1350.2], [631.8, -1345.6], [632.4, -1346.5], [638.5, -1356.9], [643.4, -1365.0], [642.6, -1365.6], [642.0, -1364.7],
         [636.4, -1368.5]] },
-    // the low block behind the wing (its two roofs of 3.07 and 3.16 as one; `garage` after the photographs' Garage Graf,
-    // which is the neighbour's), its east-south-east wall against the AVIA garage's L from 644.1/−1345.0 on
+    // the low block behind the wing (its two roofs of 3.07 and 3.16 as one), its east-south-east wall against the AVIA
+    // garage's L from 644.1/−1345.0 on
     { id: 'garage', top: 3.1, line: 2.5, skin: 'white',
       ring: [[641.0, -1340.2], [644.1, -1345.0], [655.3, -1362.5], [654.8, -1362.8], [652.4, -1359.1], [643.1, -1355.3]] },
-    // the low parts between the wing and the garage
-    { id: 'link', top: 3.16, line: 2.5, skin: 'white', ring: [[643.4, -1365.0], [642.6, -1365.6], [638.2, -1358.3], [643.1, -1355.3]] },
-    { id: 'back', top: 3.85, line: 3.0, skin: 'white', ring: [[629.9, -1346.9], [635.8, -1343.3], [643.1, -1355.3], [637.1, -1358.9]] }
+    // the low parts between the wing and the garage, at the shop's roof
+    { id: 'link', top: ROOF, line: ROOF, skin: 'rose', ring: [[643.4, -1365.0], [642.6, -1365.6], [638.2, -1358.3], [643.1, -1355.3]] },
+    { id: 'back', top: ROOF, line: ROOF, skin: 'rose', ring: [[629.9, -1346.9], [635.8, -1343.3], [643.1, -1355.3], [637.1, -1358.9]] }
   ],
-  // The shop fronts on the ground floor (a on the left for someone standing before the wall): glazing between piers from
-  // over the ground (`plinth` m, 0.35 if not given) up to `y1`, a fascia with the lettering from f0 to f1, a canopy if
-  // given. The bakery's on the block's Promenade front with the door the mission walks to (js/missions-data-local.js
-  // WEBER) `door` m along it; the café's along the wing
+  // The shop fronts (a on the left for someone standing before the wall): openings [s0, s1] m along it from the plinth
+  // (`foot` m over the highest ground along it, 0.45 if not given) up to `y1`, dark-bronze framed glazing; `doors`
+  // [s, half] glazed doors in them. The bakery's on the block's Promenade front, its door where the mission walks to
+  // (js/missions-data-local.js WEBER); the wing's long front with the lettering, the lamps and the 24/7 screen; the
+  // wing's south end with one window
   fronts: [
-    { id: 'bakery', a: [643.0, -1380.6], b: [635.4, -1369.1], y1: -0.75, fascia: [-0.6, 0.15], name: 'bakery', door: 5.62, doorHalf: 0.75 },
-    { id: 'cafe', a: [635.4, -1369.1], b: [624.3, -1350.2], y1: -0.75, fascia: [-0.6, 0.1], name: 'cafe', door: 8.0, doorHalf: 0.75 }
+    { id: 'bakery', a: [643.0, -1380.6], b: [635.4, -1369.1], y1: 0.3, openings: [[1.0, 4.55], [4.87, 6.37], [7.0, 9.0], [10.4, 13.0]], door: 5.62, doorHalf: 0.75,
+      lamps: [[0.6, -1.2], [6.7, -1.2], [9.7, -1.2]], sign: 13.25 },
+    { id: 'wing', a: [635.4, -1369.1], b: [624.3, -1350.2], y1: -0.05, openings: [[0.7, 2.7], [3.5, 6.0], [7.0, 12.4], [13.6, 18.6]], doors: [[1.7, 0.85], [11.1, 1.1], [17.2, 1.2]],
+      lamps: [[1.7, 0.45], [4.75, 0.45], [6.5, 0.45], [6.5, -1.2], [13.0, -1.2], [21.2, -1.2]], letters: [8.1, 11.3, 0.15, 1.05], screen: [19.4, 20.25, -1.75, -0.35] },
+    { id: 'wingEnd', a: [624.3, -1350.2], b: [631.8, -1345.6], y1: -0.2, foot: 1.6, openings: [[1.5, 3.2]] }
   ],
   // Walls without windows (a, b either way round): the low block's against the AVIA garage's L (js/talstrasse-block-data.js)
   closed: [[[644.1, -1345.0], [655.3, -1362.5]]],
-  // The painting on the block's front towards the Parsenn (the east end a): the stretch of it kept free of windows on
-  // every floor, the painting over the floors above the annex
-  mural: { a: [653.6, -1373.5], b: [643.0, -1380.6], clear: [7.4, 12.76], s0: 7.45, s1: 12.48, y0: 1.2, y1: 12.4 },
-  // The frieze under the eave on the pink walls (y), the eave's depth
-  frieze: { y0: 12.72, y1: 13.18 },
-  eave: { y0: 13.18, y1: 13.52, out: 0.65 },
-  // The balconies at the back: along the block's south-west wall, at the two upper floors (their slabs' tops), white
-  // posts up to the eave between them
-  balconies: { a: [636.4, -1368.5], b: [652.6, -1357.7], from: 0.6, to: 18.9, out: 1.35, floors: [6.55, 9.6], rail: 1.0, posts: 6 },
-  // The restaurant's low annex before the block's front towards the Parsenn: from `s0` m along it to its west corner,
-  // `depth` m out, `height` over the ground; its door in its front `door` m along it
-  annex: { s0: 5.0, depth: 3.0, height: 3.3, door: 3.6 },
+  // The windows on the block's two fronts in the photo (a, b as the outward ring runs them; [s, k]: a window's middle
+  // m along the wall, k > 1 a narrower one, its width over k); the other walls get one in every bay
+  columns: [
+    // the lane's front (north-north-east, from its east end): three wide windows and a narrow one, on every floor
+    { a: [653.6, -1373.5], b: [643.0, -1380.6], at: [[3.15, 1], [5.35, 2], [6.6, 1], [9.8, 1]] },
+    // the Promenade's front (west-north-west, from the corner): two
+    { a: [643.0, -1380.6], b: [635.4, -1369.1], at: [[3.6, 1], [10.5, 1]] }
+  ],
+  // "Weber" in script on the lane's front, between the first and second floors' windows (s0, s1 m along it, y0, y1)
+  lettering: { a: [653.6, -1373.5], b: [643.0, -1380.6], s0: 6.75, s1: 9.45, y0: 4.66, y1: 5.56 },
+  // The white bands with the pictograms: the frieze under the eave on the pink walls (y), down the outer corners
+  // (`band` m wide on each wall, from the shop's roof to the frieze); the eave's depth
+  frieze: { y0: 12.25, y1: 13.05 },
+  band: 0.62,
+  eave: { y0: 13.05, y1: 13.55, out: 0.7 },
+  // The loggias at the back: along the block's south-south-west front (a, b), a timber strip at its west end
+  // (0 to `strip`), white posts from `from` to `to` up to the eave, slabs and dark timber parapets at the second and third
+  // floors' feet, light louvres before the first floor's west half
+  loggias: { a: [636.4, -1368.5], b: [652.6, -1357.7], strip: 1.2, from: 1.4, to: 19.3, out: 0.4, floors: [5.25, 9.0], rail: 1.0, louvres: [1.4, 7.6] },
+  // The shop wing's part before the block's front towards the lane (the old restaurant annex): from `s0` m along it to
+  // its west corner, `depth` m out, up to the shop's roof; its windows ([s0, s1] m along the block's front)
+  annex: { s0: 5.0, depth: 3.0, windows: [[6.0, 7.4], [8.4, 9.9], [10.6, 12.1]] },
   // The mission's spots (js/missions-data-local.js WEBER): the door to the Promenade, the bike in the street
   door: { x: 639.6, z: -1376.1, r: 2.2 },
   bike: { x: 628.6, z: -1369.0 }
@@ -86,41 +113,53 @@ export function sameWall(w, a, b) {
   return 0;
 }
 
-/** The stretches of the wall a → b kept free of windows ([from, to] m along it): the painting's */
-export function clearStretches(a, b) {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]), m = WEBER.mural, way = sameWall(m, a, b);
-  if (way === 1) return [[m.clear[0], Math.min(len, m.clear[1])]];
-  if (way === -1) return [[Math.max(0, len - m.clear[1]), len - m.clear[0]]];
-  return [];
-}
-
 /** Is a → b (either way round) one of the closed walls? */
 export const isClosed = (a, b) => WEBER.closed.some(([p, q]) => sameWall({ a: p, b: q }, a, b) !== 0);
 
-/** A wall cut into its stretches: [{ from, to, windows }] (the clear ones without windows; a closed wall all of it) */
+/** The windows' columns on the wall a → b as given ([s, k], s from a), or null (a window in every bay) */
+export function columnsOn(a, b) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  for (const c of WEBER.columns) {
+    const way = sameWall(c, a, b);
+    if (way === 1) return c.at;
+    if (way === -1) return c.at.map(([s, k]) => [len - s, k]).reverse();
+  }
+  return null;
+}
+
+/** The half width of a column's stretch: the window's surround and its sill with a margin */
+export const columnHalf = (k) => (WEBER.win.half + 0.2) / k;
+
+/**
+ * A wall cut into its stretches: [{ from, to, windows, k }] (k: the window's narrowing; a stretch of a listed wall
+ * holds one window at its middle, `one`; a closed wall all of it without)
+ */
 export function wallStretches(a, b, windows = true) {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (!windows || isClosed(a, b)) return [{ from: 0, to: len, windows: false }];
+  if (!windows || isClosed(a, b)) return [{ from: 0, to: len, windows: false, k: 1 }];
+  const cols = columnsOn(a, b);
+  if (!cols) return [{ from: 0, to: len, windows: true, k: 1 }];
   const out = [];
   let at = 0;
-  for (const [c0, c1] of clearStretches(a, b)) {
-    if (c0 - at > 0.01) out.push({ from: at, to: c0, windows: true });
-    if (c1 - c0 > 0.01) out.push({ from: c0, to: c1, windows: false });
-    at = c1;
+  for (const [s, k] of cols) {
+    const h = columnHalf(k);
+    if (s - h - at > 0.01) out.push({ from: at, to: s - h, windows: false, k: 1 });
+    out.push({ from: s - h, to: s + h, windows: true, k, one: true });
+    at = s + h;
   }
-  if (len - at > 0.01) out.push({ from: at, to: len, windows: true });
+  if (len - at > 0.01) out.push({ from: at, to: len, windows: false, k: 1 });
   return out;
 }
 
 /** The shop front on the wall a → b (as given, a on the left), or null */
 export const frontOn = (a, b) => WEBER.fronts.find((f) => sameWall(f, a, b) === 1) || null;
 
-/** The block's walls facing the back (south-west): white plaster with arched windows, as the photos of 2013 show */
+/** The block's walls facing the back (south-south-west): white, with the loggias */
 export const facesBack = (F) => F.n[0] * -0.56 + F.n[1] * 0.83 > 0.9;
 
-/** The annex's outline (world x, z): before the block's front from s0 to its west corner, `depth` out */
+/** The annex's outline (world x, z): before the block's front towards the lane from s0 to its west corner, `depth` out */
 export function annexRing() {
-  const F = wallFrame(WEBER.mural.a, WEBER.mural.b), A = WEBER.annex;
+  const F = wallFrame(WEBER.lettering.a, WEBER.lettering.b), A = WEBER.annex;
   return [onWall(F, F.len, 0), onWall(F, A.s0, 0), onWall(F, A.s0, A.depth), onWall(F, F.len, A.depth)];
 }
 

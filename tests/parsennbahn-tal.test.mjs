@@ -26,9 +26,12 @@ test('the station\'s volumes: outlines of some size, at the surveyed heights, th
   assert.ok(Math.abs(P.line - 3 * P.storey - P.shopTop) < 1e-9);
   assert.ok(P.shopTop - -2.1 > 3.6 && P.shopTop - -2.1 < 4.8, 'a tall shop floor');
   assert.ok(P.line < main.top && main.top - P.line < 1.0 && P.band.y0 === P.line && P.band.y1 > main.top);
-  assert.ok(Math.abs(P.balcony.y - (P.shopTop + P.storey)) < 1e-9 && Math.abs(P.stripe - (P.shopTop + 2 * P.storey)) < 1e-9);
-  // the pavilion's roof under the floor with the lettering, the balcony band's parapet about as high
-  assert.ok(part('wing').top < P.davos.y[0] && Math.abs(P.balcony.y + P.balcony.rail - part('wing').top) < 0.3);
+  assert.ok(Math.abs(P.stripe - (P.shopTop + 2 * P.storey)) < 1e-9);
+  // the cantilevered band over the first floor's windows' heads, under the second's sills; the pavilion's roof about as
+  // high as its top
+  const lo = 0.8, hi = 2.35; // (js/parsennbahn-tal.js WIN)
+  assert.ok(P.balcony.y > P.shopTop + hi - 0.1 && P.balcony.top < P.shopTop + P.storey + lo && P.balcony.y < P.balcony.top);
+  assert.ok(Math.abs(P.balcony.top - part('wing').top) < 0.6);
   // the west block's windows stop under its roof (no sliver of a window over its top floor)
   const west = part('west');
   assert.ok(west.top + 0.3 - west.line < 0.8);
@@ -65,15 +68,25 @@ test('the named walls: the shop front and the entrance face the Promenade, the l
   const { doors, sign, doorTop } = P.entrance;
   assert.ok(doors[0] > 0 && doors[1] < E.len && sign.s[0] >= 0 && sign.s[1] <= E.len);
   assert.ok(doorTop < sign.y[0] && sign.y[1] < wing.top - 0.4, 'the lettering between the doors and the fascia');
-  // "DAVOS KLOSTERS mountains": on the main block's north-east end, over the pavilion's roof, on a stretch without windows
-  assert.ok(wallOf(main, P.davos));
-  const D = wallFrame(P.davos.a, P.davos.b);
+  // the north-east end: a wall of the main block facing north-east, windows on all of it (the photographs of 2026)
+  assert.ok(wallOf(main, P.end));
+  const D = wallFrame(P.end.a, P.end.b);
   assert.ok(D.n[0] > 0.4 && D.n[1] < -0.6, 'facing north-east');
-  assert.ok(P.davos.s[0] >= P.davos.clear[0] && P.davos.s[1] <= P.davos.clear[1] && P.davos.clear[1] < D.len);
-  assert.ok(P.davos.y[0] > wing.top + 0.25 && P.davos.y[1] < P.stripe - 0.25, 'between the pavilion\'s fascia and the blue stripe');
-  assert.deepEqual(wallStretches(P.davos.a, P.davos.b).map((s) => s.windows), [true, false, true]);
-  assert.deepEqual(wallStretches(P.davos.b, P.davos.a).map((s) => s.windows), [true, false, true]);
+  assert.deepEqual(wallStretches(P.end.a, P.end.b).map((s) => s.windows), [true]);
   assert.deepEqual(wallStretches(P.shop.a, P.shop.b).map((s) => s.windows), [true]);
+  // the ground floor from the south end: the ski school, the door under the stair bay, the sports shop, the deep entrance
+  // to the north end, in this order and apart; the stair bay left of the middle, its gable over the band
+  const { school, door, sport, hole } = P.shop, B = P.bay;
+  const spans = [school.s, door.s, sport.s, hole.s];
+  for (const [a, b] of spans) assert.ok(a >= 0 && a < b && b <= S.len + 0.1);
+  for (let i = 1; i < spans.length; i++) assert.ok(spans[i][0] >= spans[i - 1][1], 'in order, apart');
+  assert.ok(Math.abs(hole.s[1] - S.len) < 0.1 && hole.deep > 1 && hole.top < P.balcony.y);
+  assert.ok(B.s[0] >= school.s[1] && B.s[1] <= sport.s[0] && door.s[0] >= B.s[0] && door.s[1] <= B.s[1] && (B.s[0] + B.s[1]) / 2 < S.len / 2);
+  assert.ok(B.peak > P.band.y1 + 0.5 && B.picture[0] >= B.grid[1] && B.picture[1] < B.peak && B.grid[0] > P.stripe);
+  for (const [y0, y1] of B.slits) assert.ok(y0 > door.top && y1 < B.grid[0] && y0 < y1);
+  // the pavilion's front continues the deep entrance's back wall
+  const back = (q) => (q[0] - P.shop.a[0]) * S.n[0] + (q[1] - P.shop.a[1]) * S.n[1];
+  assert.ok(Math.abs(back(P.entrance.a) + hole.deep) < 0.2 && Math.abs(back(P.entrance.b) + hole.deep) < 0.2);
   // the panel on the pavilion's north-east face
   assert.ok(wallOf(wing, P.panel));
   const N = wallFrame(P.panel.a, P.panel.b);
@@ -88,14 +101,10 @@ test('the atlas\' cells lie apart inside it; the banners stand on the main block
     const [a, b] = [cells[i][1], cells[j][1]];
     assert.ok(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1], `${cells[i][0]} and ${cells[j][0]}`);
   }
-  // (the row along the Promenade front stands in the red sockets before the band, the three behind the north-east end on
-  // the roof)
-  const S = wallFrame(P.shop.a, P.shop.b);
-  for (const [x, z] of flagPoles()) {
-    const before = (x - P.shop.a[0]) * S.n[0] + (z - P.shop.a[1]) * S.n[1];
-    assert.ok(pointInRing(plan(part('main')), x, z) || (before > 0 && before < 0.5), `a pole at ${x.toFixed(1)}, ${z.toFixed(1)}`);
-  }
-  assert.equal(flagPoles().filter(([x, z]) => pointInRing(plan(part('main')), x, z)).length, P.flags.end.length);
+  // (all on the roof, behind the front and behind the north-east end)
+  const poles = flagPoles();
+  assert.equal(poles.length, P.flags.front.length + P.flags.bare.length + P.flags.end.length);
+  for (const [x, z] of poles) assert.ok(pointInRing(plan(part('main')), x, z), `a pole at ${x.toFixed(1)}, ${z.toFixed(1)}`);
 });
 
 test('the funicular\'s cut under the station stays clear: no wall reaches down into it', async () => {
@@ -147,6 +156,12 @@ test('the outlines the player\'s walls stand on; the forecourt before the entran
     assert.deepEqual(partsAt(x, z), [], `${o} m before the doors`);
     assert.ok(!pointInRing(osmRing, x, z));
   }
+  // the deep entrance is open: inside the main block's plan, outside the outline its walls stand on
+  const H = P.shop.hole;
+  for (const s of [H.s[0] + 0.5, (H.s[0] + H.s[1]) / 2, H.s[1] - 0.3]) {
+    const [x, z] = onWall(wallFrame(P.shop.a, P.shop.b), s, -H.deep / 2);
+    assert.ok(pointInRing(plan(part('main')), x, z) && !outlines.some((r) => pointInRing(r, x, z)), `under the overhang ${s.toFixed(1)} m along`);
+  }
   // the shop's front: the walk along the Promenade 1.5 m before it is free
   const S = wallFrame(P.shop.a, P.shop.b);
   for (let s = 1; s < S.len; s += 3) assert.deepEqual(partsAt(...onWall(S, s, 1.5)), []);
@@ -156,6 +171,19 @@ test('the outlines the player\'s walls stand on; the forecourt before the entran
   const inMain = pointInRing(plan(part('main')), VALLEY.x, VALLEY.z);
   assert.equal(pointInRing(osmRing, VALLEY.x, VALLEY.z), inMain, 'no change for the mission\'s start');
   if (inMain) t.diagnostic(`the Parsennbahn mission's start ${VALLEY.x}/${VALLEY.z} lies inside the main block (as inside OSM's outline before)`);
+});
+
+test('the shop layer hangs no sign of its own before the lettering on the front', async () => {
+  const { SHOPS_DATA: SHOPS } = await import('../js/shops-data.js');
+  const { SHOP_EXCLUSIONS } = await import('../js/shops.js');
+  await import('../js/parsennbahn-tal.js');
+  const S = wallFrame(P.shop.a, P.shop.b);
+  for (const id of P.shops) {
+    const shop = SHOPS.find((s) => s.osm === id);
+    assert.ok(shop && SHOP_EXCLUSIONS.has(id), id);
+    const s = (shop.x - S.a[0]) * S.u[0] + (shop.z - S.a[1]) * S.u[1];
+    assert.ok(s > P.shop.sport.s[0] - 3 && s < P.shop.sport.s[1] + 3, `${shop.name} by the sports shop`);
+  }
 });
 
 test('the building in Node: every vertex finite, five meshes, no colliders of its own', async () => {

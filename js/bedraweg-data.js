@@ -36,8 +36,35 @@ export const COLOURS = {
 // The shutters' kinds (the walls' material draws them beside every window): none, green, white, brown, red; 5: none and
 // the frames anthracite (the houses of today)
 export const SHUTTERS = { none: 0, green: 1, white: 2, brown: 3, red: 4, dark: 5 };
+// The atlas of the lettering on the walls and fences (js/bedraweg.js paints it, a house's `letters` put it on): the ski
+// school's banner along the fence before the Bünda lift's station, the station's BÜNDA sign, the poster on the ski
+// school's hut; cells [x, y, w, h] in px, each in its letters' proportions
+export const ATLAS_SIZE = [1024, 256];
+export const ATLAS = { banner: [0, 0, 1024, 90], buenda: [0, 96, 192, 96], poster: [256, 96, 112, 160] };
+
+// The Bünda ski lift's valley station (w127034496 below): the open bay in the south half of its east gable, where the
+// T-bar's bullwheel and drive hang (js/bergbahnen.js BUENDA_WHEEL: keep the two together). `mouth` its opening on the
+// gable from south to north, `depth` how far it reaches in (west), `top` its ceiling (world y, 4.25 m over the ground;
+// the lintel over it up to the roof), `wall` the gable's line from its south to its north end, the shutters' two leaves
+// (s along `wall`, and the leaf folded back inside the bay along its south wall); js/bedraweg.js builds them.
+export const BUENDA_BAY = {
+  wall: [[1121.71, -1352.36], [1125.17, -1361.32]], s0: 0.35, s1: 4.0, depth: 3.0, top: 2.2,
+  mouth: [[1121.84, -1352.69], [1123.15, -1356.09]], back: [[1119, -1353.68], [1120.32, -1357.08]],
+  leaves: { open: [4.03, 4.98], inside: [0.15, 1.1] }, leafHeight: 2.5
+};
+// The rough rail fences of weathered boards before the station and the ski school's hut (js/bedraweg.js), as the
+// user's photographs show them: along the station's south front 2.2 m before it (the banner hangs on its west part) on
+// past the gable, a gap where the lift's line crosses (the boarding), then 1.3 m before the hut's front to past its east
+// end. Polylines [x, z]; posts every ~2.2 m, three boards.
+export const FENCES = [
+  [[1105.64, -1352.83], [1117.02, -1348.43], [1124.4, -1347.96]],
+  [[1129.2, -1351.05], [1131.26, -1352.34], [1138.48, -1349.29], [1139.86, -1348.71]]
+];
+// The clock on its slim orange and white pole by the hut's west end [x, z, height of the dial's middle over the ground]
+export const SKI_CLOCK = [1130.85, -1353.65, 3.3];
 
 /**
+ * Each house: `id` (OpenStreetMap)/**
  * Each house: `id` (OpenStreetMap), `name`, `exclude` (swissBUILDINGS3D's
  * batches' centres, r 3), `floor` (its storeys' grid: the ground floor's foot), `storey` (its storeys' height, the window
  * grid scaled to it), `base` (how far down its walls reach), `colour` (its render), `bands` ([yTop, colour]: a colour
@@ -806,68 +833,97 @@ export const HOUSES = [
     ]
   },
   {
-    // The valley station of the Bünda ski lift with the ski school's hut (one storey and its roof) at the foot of the
-    // slope under a dark saddle roof (batch 5 of 11/1755/1021). Two Mapillary views of 2013 from the north (camera at
-    // 1123/-1396, the building at 188° where it looks 172°: fairly sure) and from the west show a long low white building
-    // under a dark roof with timber gables; taken from them. The web search found the lift.
+    // The valley station of the Bünda ski lift (batch 5 of 11/1755/1021): a long, low house of one storey, white render
+    // under a broad saddle roof of 24° whose ridge runs along it, a deep overhang with a dark fascia, the snow thick on it,
+    // a chimney on the south slope's west half; the gable at its east end (the survey's own, its peak south of the middle,
+    // its eaves over the recessed south-east corner higher than the long front's) turned to the lift's line, an open bay in
+    // its south half where the T-bar's bullwheel and drive hang (js/bergbahnen.js buendaDrive), under a lintel and a ceiling
+    // 4.25 m over the ground (js/bedraweg.js), its walls rendered, a dark door at its back. After the user's photographs,
+    // December 2026: IMG_5208 from the nursery slope 22 m south-south-east (camera at about 1124/-1332, looking north —
+    // its compass said 268, but the station's place, the hut at its right edge and IMG_5209 rule that out), the long
+    // south front on the left, the east gable with the bay on the right; IMG_5209 from the same spot looking north-north-east,
+    // the gable and its bay at the left edge. Measured on them with the doors (2.1 m) for scale: eaves 3.4 m over the ground
+    // along the front, 4.6 m over the corner, the ridge 6 m; the survey stands the whole roof 3 m higher (6.4 m to the
+    // eaves: its heights here over a ground the terrain model has 3 m lower, as at the hut beside it), so its triangles
+    // are lowered by 3 m, their shape kept. Small windows in dark frames with the ski school's posters (one row, winUpTo),
+    // the dark doors on the corner's side wall under the BÜNDA sign, two leaves of timber shutters at the bay (one folded
+    // open on the gable, one folded back inside), the ski school's banner and the rough rail fences before the front
+    // (js/bedraweg.js). The north and west sides are not in the photographs: guessed. The bay is open to the player (the
+    // outline leaves it out); the wall around it a thin lining of closed parts.
     id: 'w127034496', name: 'the Bünda ski lift\'s station (Bedraweg 18)',
     exclude: [{ x: 1115.4, z: -1358.5, r: 3 }],
-    floor: -1.92, storey: 3.09, base: -2.97, colour: C.white, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
-    timber: { from: 4.56, colour: C.larch },
+    floor: -1.92, storey: 3.09, base: -2.97, colour: C.white, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35, winUpTo: 1.2,
     parts: [
-      { ring: [[1121.71, -1352.36], [1125.17, -1361.32], [1113.21, -1365.95], [1111.03, -1360.29], [1108.1, -1361.4], [1105.69, -1355.17], [1116.79, -1350.88], [1117.88, -1353.7]], roof: 0 }
+      { ring: [[1123.28, -1356.42], [1125.17, -1361.32], [1113.21, -1365.95], [1111.03, -1360.29], [1108.1, -1361.4], [1105.69, -1355.17], [1116.79, -1350.88], [1117.88, -1353.7], [1118.55, -1353.47], [1120.11, -1357.52]], roof: 0 },
+      // (the bay's lining: its south and north walls rendered, its back grey in the shade, all without windows)
+      { ring: [[1121.71, -1352.36], [1121.84, -1352.69], [1118.67, -1353.79], [1118.55, -1353.47]], roof: 0, closed: true },
+      { ring: [[1123.15, -1356.09], [1123.28, -1356.42], [1120.11, -1357.52], [1119.99, -1357.2]], roof: 0, closed: true },
+      { ring: [[1119, -1353.68], [1120.32, -1357.08], [1119.99, -1357.2], [1118.67, -1353.79]], roof: 0, closed: true, colour: [0.36, 0.36, 0.35] }
     ],
     roofs: [{
       skin: 'roof',
       tris: [
-        [1126.46, 4.32, -1361.89, 1122.4, 6.95, -1354.16, 1123.34, 6.95, -1353.8],
-        [1123.34, 6.95, -1353.8, 1122.4, 6.95, -1354.16, 1122.29, 5.71, -1351.1],
-        [1122.29, 5.71, -1351.1, 1122.4, 6.95, -1354.16, 1118.46, 5.65, -1352.44],
-        [1122.4, 6.95, -1354.16, 1107.53, 6.95, -1359.92, 1118.46, 5.65, -1352.44],
-        [1117.36, 4.35, -1349.58, 1118.46, 5.65, -1352.44, 1104.4, 4.34, -1354.59],
-        [1118.46, 5.65, -1352.44, 1107.53, 6.95, -1359.92, 1104.4, 4.34, -1354.59],
-        [1104.4, 4.34, -1354.59, 1107.53, 6.95, -1359.92, 1106.59, 6.95, -1360.28],
-        [1106.59, 6.95, -1360.28, 1107.53, 6.95, -1359.92, 1107.53, 6.17, -1362.69],
-        [1107.53, 6.17, -1362.69, 1107.53, 6.95, -1359.92, 1110.45, 6.16, -1361.58],
-        [1107.53, 6.95, -1359.92, 1122.4, 6.95, -1354.16, 1110.45, 6.16, -1361.58],
-        [1122.4, 6.95, -1354.16, 1126.46, 4.32, -1361.89, 1110.45, 6.16, -1361.58],
-        [1110.45, 6.16, -1361.58, 1126.46, 4.32, -1361.89, 1112.64, 4.32, -1367.24]
+        [1126.46, 1.32, -1361.89, 1122.4, 3.95, -1354.16, 1123.34, 3.95, -1353.8],
+        [1123.34, 3.95, -1353.8, 1122.4, 3.95, -1354.16, 1122.29, 2.71, -1351.1],
+        [1122.29, 2.71, -1351.1, 1122.4, 3.95, -1354.16, 1118.46, 2.65, -1352.44],
+        [1122.4, 3.95, -1354.16, 1107.53, 3.95, -1359.92, 1118.46, 2.65, -1352.44],
+        [1117.36, 1.35, -1349.58, 1118.46, 2.65, -1352.44, 1104.4, 1.34, -1354.59],
+        [1118.46, 2.65, -1352.44, 1107.53, 3.95, -1359.92, 1104.4, 1.34, -1354.59],
+        [1104.4, 1.34, -1354.59, 1107.53, 3.95, -1359.92, 1106.59, 3.95, -1360.28],
+        [1106.59, 3.95, -1360.28, 1107.53, 3.95, -1359.92, 1107.53, 3.17, -1362.69],
+        [1107.53, 3.17, -1362.69, 1107.53, 3.95, -1359.92, 1110.45, 3.16, -1361.58],
+        [1107.53, 3.95, -1359.92, 1122.4, 3.95, -1354.16, 1110.45, 3.16, -1361.58],
+        [1122.4, 3.95, -1354.16, 1126.46, 1.32, -1361.89, 1110.45, 3.16, -1361.58],
+        [1110.45, 3.16, -1361.58, 1126.46, 1.32, -1361.89, 1112.64, 1.32, -1367.24]
       ]
     }],
-    outline: [[1121.71, -1352.36], [1125.17, -1361.32], [1113.21, -1365.95], [1111.03, -1360.29], [1108.1, -1361.4], [1105.69, -1355.17], [1116.79, -1350.88], [1117.88, -1353.7]],
+    outline: [[1123.15, -1356.09], [1125.17, -1361.32], [1113.21, -1365.95], [1111.03, -1360.29], [1108.1, -1361.4], [1105.69, -1355.17], [1116.79, -1350.88], [1117.88, -1353.7], [1121.71, -1352.36], [1121.84, -1352.69], [1119, -1353.68], [1120.32, -1357.08]],
     doors: [
-      { on: [[1116.79, -1350.88], [1117.88, -1353.7]], s: 1.51, w: 1.1, colour: [0.22, 0.11, 0.05] }
+      { on: [[1116.79, -1350.88], [1117.88, -1353.7]], s: 1.95, w: 0.9, colour: [0.07, 0.065, 0.06] },
+      { on: [[1119, -1353.68], [1120.32, -1357.08]], s: 1.1, w: 1.0, colour: [0.06, 0.055, 0.05] }
+    ],
+    chimneys: [[1110.6, -1357.2, 4.3]],
+    // the ski school's banner on the fence 2.2 m before the south front, the BÜNDA sign on the corner's side wall
+    letters: [
+      { on: [[1105.69, -1355.17], [1116.79, -1350.88]], s: 5.2, w: 8.4, o: 2.2, y0: -1.95, y1: -1.21, key: 'banner' },
+      { on: [[1116.79, -1350.88], [1117.88, -1353.7]], s: 0.62, w: 0.8, y0: 0.55, y1: 0.95, key: 'buenda' }
     ]
   },
   {
-    // A small hut of 1994 beside the ski lift's station under a grey saddle roof (batch 0 of 11/1755/1021). A Mapillary
-    // view of 2013 from the north (camera at 1124/-1397, the hut at 164° where it looks 147°: fairly sure) shows a small
-    // dark timber hut; taken from it.
-    id: 'w127034333', name: 'the hut at Bedraweg 17.1',
+    // The ski school's hut of 1994 beside the ski lift's station (batch 0 of 11/1755/1021): a small hut of dark brown logs
+    // under a low grey saddle roof, the snow thick on it. After the user's photograph, December 2026 (IMG_5209, from the
+    // nursery slope 23 m south-south-west, camera at about 1124/-1332 looking north-north-east, the T-bar's orange padded
+    // tower right of it): its south front with a window each side of the door, their shutters of the same brown planks a
+    // shade redder, the ski school's poster at its west end, logs all round, the dark eaves board. The survey stands its
+    // eaves 5.7 m over the ground where the photograph shows some 3 m (the door for scale): its roof lowered by 2.65 m.
+    // The clock on its orange and white pole by the hut's west end and the rail fence before it are js/bedraweg.js's
+    // (SKI_CLOCK, FENCES); the other sides are guessed.
+    id: 'w127034333', name: 'the ski school\'s hut at Bedraweg 17.1',
     exclude: [{ x: 1136.2, z: -1354, r: 3 }],
-    floor: -1.79, storey: 2.87, base: -2.84, colour: C.barn, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 1.08, colour: C.barn },
+    floor: -1.79, storey: 2.87, base: -2.84, colour: [0.2, 0.1, 0.05], shutters: SHUTTERS.brown, bay: 1, plinth: 0.2,
     winUpTo: 1.08,
     parts: [
-      { ring: [[1140.62, -1354.34], [1133.4, -1357.39], [1131.77, -1353.54], [1138.99, -1350.49]], roof: 0 }
+      { ring: [[1140.62, -1354.34], [1133.4, -1357.39], [1131.77, -1353.54], [1138.99, -1350.49]], roof: 0, timber: 'all', colour: [0.2, 0.1, 0.05] }
     ],
     roofs: [{
       skin: 'slate',
       tris: [
-        [1131.61, 5.33, -1355.73, 1132.53, 5.33, -1355.34, 1132.87, 3.86, -1358.7],
-        [1132.87, 3.86, -1358.7, 1132.53, 5.33, -1355.34, 1141.93, 3.86, -1354.88],
-        [1132.53, 5.33, -1355.34, 1139.75, 5.33, -1352.29, 1141.93, 3.86, -1354.88],
-        [1141.93, 3.86, -1354.88, 1139.75, 5.33, -1352.29, 1140.67, 5.33, -1351.9],
-        [1140.67, 5.33, -1351.9, 1139.75, 5.33, -1352.29, 1139.52, 3.84, -1349.18],
-        [1139.75, 5.33, -1352.29, 1132.53, 5.33, -1355.34, 1139.52, 3.84, -1349.18],
-        [1139.52, 3.84, -1349.18, 1132.53, 5.33, -1355.34, 1130.46, 3.84, -1353.01],
-        [1132.53, 5.33, -1355.34, 1131.61, 5.33, -1355.73, 1130.46, 3.84, -1353.01]
+        [1131.61, 2.68, -1355.73, 1132.53, 2.68, -1355.34, 1132.87, 1.21, -1358.7],
+        [1132.87, 1.21, -1358.7, 1132.53, 2.68, -1355.34, 1141.93, 1.21, -1354.88],
+        [1132.53, 2.68, -1355.34, 1139.75, 2.68, -1352.29, 1141.93, 1.21, -1354.88],
+        [1141.93, 1.21, -1354.88, 1139.75, 2.68, -1352.29, 1140.67, 2.68, -1351.9],
+        [1140.67, 2.68, -1351.9, 1139.75, 2.68, -1352.29, 1139.52, 1.19, -1349.18],
+        [1139.75, 2.68, -1352.29, 1132.53, 2.68, -1355.34, 1139.52, 1.19, -1349.18],
+        [1139.52, 1.19, -1349.18, 1132.53, 2.68, -1355.34, 1130.46, 1.19, -1353.01],
+        [1132.53, 2.68, -1355.34, 1131.61, 2.68, -1355.73, 1130.46, 1.19, -1353.01]
       ]
     }],
     outline: [[1140.62, -1354.34], [1133.4, -1357.39], [1131.77, -1353.54], [1138.99, -1350.49]],
     doors: [
-      { on: [[1133.4, -1357.39], [1131.77, -1353.54]], s: 2.09, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true },
-      { on: [[1131.77, -1353.54], [1138.99, -1350.49]], s: 3.92, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
+      { on: [[1131.77, -1353.54], [1138.99, -1350.49]], s: 4.4, w: 0.95, colour: [0.15, 0.075, 0.04] }
+    ],
+    letters: [
+      { on: [[1131.77, -1353.54], [1138.99, -1350.49]], s: 2.55, w: 0.72, y0: -0.95, y1: 0.07, key: 'poster' }
     ]
   },
   {
@@ -1499,6 +1555,6 @@ export function wallOut(house, a, b) {
 }
 
 /** The camera spots for a look at the houses (world [px, py, pz, tx, ty, tz]) */
-export const VIEWS = { buendastrasse: [866, -5.6, -1150, 810, -3.5, -1158], dischmastrasse: [734, -5.5, -1138, 764, -4, -1111], bedraweg: [1123, 0, -1396, 1115, 0, -1358], stilli: [1636, 15.5, -1791, 1620, 13.5, -1843], stillistrasse: [1530, 6.5, -2045, 1550, 9, -2015] };
+export const VIEWS = { buendastrasse: [866, -5.6, -1150, 810, -3.5, -1158], dischmastrasse: [734, -5.5, -1138, 764, -4, -1111], bedraweg: [1123, 0, -1396, 1115, 0, -1358], buendaLift: [1124, -0.3, -1332.5, 1119, 0.3, -1356], buendaBay: [1131.5, -0.35, -1350.5, 1121.5, 0.3, -1355], stilli: [1636, 15.5, -1791, 1620, 13.5, -1843], stillistrasse: [1530, 6.5, -2045, 1550, 9, -2015] };
 
 export { outwardRing, ringArea2, wallFrame, onWall, pointInRing };

@@ -12,18 +12,26 @@
 // the west block up the slope (14.57) and its sloping west end. The track runs in under the hall from the west, all in
 // the cut below the ground (js/funicular-track.js; the station's platform is the mission's, js/missions-parsenn.js).
 //
-// The look after Mapillary's street views of 2013–2015 (CC BY-SA): from the south-east (2014, the best two) the
-// Promenade front's north end and the north-east end: white walls with red-orange window frames, the dark-brown band
-// along the roof's edge with a red socket under each flagpole, the cantilevered balcony band with its blue and yellow
-// stripes over the shop, a blue stripe along the top floor's foot, "DAVOS KLOSTERS mountains" on the north-east end, the
-// pavilion before it with the entrance under "parsenn" and its star, the tall blue "parsenn" banners on the roof; from
-// the north-east (2015, down the Promenade) the north-east end with its three banners and the row of banners along the
-// Promenade front; from the east (2013, 2014, behind the Seehof Seeli) the long front. The west block, the hall's walls
-// and the wing's north side towards the ramp are guessed (no photograph shows them).
+// The look after the user's photographs, December 2026 (winter, snow): one straight across the Promenade at the long
+// front (from x 676/z −1432, looking west-north-west), one from the Promenade north-east of the station (by the Seehof's
+// pavilion, looking south-west down the street) at the north-east end, the pavilion and the ramp. White over the ground
+// floor, the floors above in grey concrete, the windows in orange-red frames joined into ribbons, most blinds down; the
+// dark timber fascia along the roof's edge with a red post at every bay; the painted band of pale blue, white and yellow
+// stripes over the first floor (flat on the wall at the south end, on the cantilevered band over the shops further on,
+// dipping before the north end); the stair bay left of the middle, a little proud of the front, its gable over the roof
+// with a painted picture (a train before the mountains) and a 3 × 3 window grid in red under it, slits below; on the
+// ground floor the ski school ("SCHWEIZER SCHNEESPORTSCHULE DAVOS") in a grey timber frame, a red door under the bay,
+// the sports shop ("INTERSPORT ANDRIST & BÜNDA"), and the deep entrance under the overhang at the north end, continued by
+// the pavilion's front with "parsenn" and its star over it; a large advertising banner on the pavilion's north-east face;
+// four blue PARSENN flags on poles on the roof behind the front, a bare pole by the south end, two more behind the
+// north-east end. The camera's compass of the second photograph (160°) disagrees with what it shows (the station to the
+// south-west): taken by the picture. The west block, the hall's back and the wing's north side stay guessed.
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const PARSENNBAHN_TAL = {
   osm: 'w219434717',
+  // the shop layer's signs its own lettering stands in for (js/shops.js): the Intersport on the Promenade front
+  shops: ['n6184879772'],
   // swissBUILDINGS3D's building (its centre): left out of the streamed tiles
   exclude: { x: 647.1, z: -1444.9, r: 3 },
   floor: -3.07, // the survey's floor (the lowest ground under the building)
@@ -51,22 +59,31 @@ export const PARSENNBAHN_TAL = {
       ring: [[616.1, -1457.5, 15.6], [624.3, -1449.9, 12.8], [627.4, -1453.8, 12.9], [619.4, -1461.1, 15.6]] }
   ],
   // The walls named below, a on the left for someone standing before them (wallFrame: the outside on (−u.z, u.x))
-  // The Promenade front (facing east-south-east): the shop glazed under the balcony band
-  shop: { a: [654.5, -1419.5], b: [675.9, -1448.9], glass: [-1.9, 1.85] },
-  // The balcony band along the second floor (its foot at `y`), `out` before the front, its parapet `rail` high
-  balcony: { y: 5.2, out: 1.5, rail: 1.1 },
+  // The Promenade front (facing east-south-east): its ground floor from the south end (m along it): the ski school's
+  // shop in its timber frame, the red door under the stair bay, the sports shop, the deep entrance under the overhang
+  // (open to `deep` m behind the front, up to `top`, the pavilion's front continuing it beyond the north-east end)
+  shop: { a: [654.5, -1419.5], b: [675.9, -1448.9], glass: [-1.9, 1.85],
+    school: { s: [0.7, 9.4], glass: 0.5, sign: [0.75, 1.95] },
+    door: { s: [10.6, 12.2], top: 0.0 },
+    sport: { s: [14.0, 26.4], glass: 0.0, sign: [0.15, 0.75] },
+    hole: { s: [27.0, 36.4], top: 1.6, deep: 2.0 } },
+  // The cantilevered band over the shops (from `from` m along the front to its north end): its face from `y` to `top`,
+  // `out` m before the front; the painted stripes along it and, flat on the wall, along the front's south end
+  balcony: { y: 4.5, top: 5.9, out: 1.5, from: 13.6 },
   // The blue stripe at the top floor's foot, round the Promenade front and the north-east end
   stripe: 8.2,
-  // The pavilion's front on the Promenade (facing east-south-east): the doors, "parsenn" and the star over them
-  entrance: { a: [674.2, -1450.2], b: [677.4, -1454.4], doors: [0.5, 4.8], doorTop: 1.1, sign: { s: [0.35, 4.95], y: [2.55, 3.7] } },
-  // The main block's north-east end (facing north-east, over the pavilion): "DAVOS KLOSTERS mountains" on the floor
-  // over the pavilion's roof, by the Promenade's corner (the wall kept free of windows there)
-  davos: { a: [675.9, -1448.9], b: [666.1, -1456.1], s: [0.7, 3.2], y: [6.6, 7.85], clear: [0.2, 3.8] },
-  // The pavilion's north-east face: a picture panel (the photographs show a poster there)
-  panel: { a: [677.4, -1454.4], b: [669.7, -1459.5], s: [0.8, 7.6], y: [1.0, 4.4] },
-  // The banners: poles along the Promenade front's band (s m along it) and three on the roof behind the north-east end
-  // (`in` m in from it); `pole` m over the roof's band, the banner `w` wide and `h` long
-  flags: { front: [3.2, 8.3, 13.4, 18.5, 23.6, 28.7, 33.4], end: [6.6, 8.4, 10.2], in: 2.6, pole: 6.6, w: 1.0, h: 3.5 }
+  // The stair bay left of the front's middle: `s` m along it, `out` proud of it, its gable's peak over the roof's band;
+  // the red window grid of the top floor, the picture in the gable, the slits of the floors under it
+  bay: { s: [9.8, 13.6], out: 0.35, peak: 13.5, grid: [8.95, 10.6], picture: [11.15, 13.05], slits: [[2.8, 4.4], [5.9, 7.5]] },
+  // The pavilion's front on the Promenade (facing east-south-east): the entrance open under "parsenn" and its star
+  entrance: { a: [674.2, -1450.2], b: [677.4, -1454.4], doors: [0.3, 4.9], doorTop: 1.6, sign: { s: [0.35, 4.95], y: [2.4, 3.9] } },
+  // The main block's north-east end (facing north-east, over the pavilion)
+  end: { a: [675.9, -1448.9], b: [666.1, -1456.1] },
+  // The pavilion's north-east face: the advertising banner, nearly the whole face
+  panel: { a: [677.4, -1454.4], b: [669.7, -1459.5], s: [0.35, 7.0], y: [-1.1, 5.4] },
+  // The flags: poles on the main block's roof `in` m behind the front (s m along it; `bare` without a flag) and behind
+  // the north-east end (s m along it); `pole` m over the roof's band, the flag `w` wide and `h` long
+  flags: { front: [8.0, 19.1, 26.8, 34.8], bare: [3.4], end: [4.4, 8.4], in: 1.2, pole: 6.4, w: 1.15, h: 3.6 }
 };
 
 /** A part's roof height at the ring's point i (a flat roof's `top`, or the point's own) */
@@ -80,13 +97,8 @@ export const plan = (part) => part.ring.map((q) => [q[0], q[1]]);
 const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06;
 export const isWall = (w, a, b) => (near(w.a, a) && near(w.b, b)) || (near(w.a, b) && near(w.b, a));
 
-/** The stretches of the wall a → b kept free of windows ([from, to] m along it): the lettering on the north-east end */
-export function clearStretches(a, b) {
-  const D = PARSENNBAHN_TAL.davos, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (near(D.a, a) && near(D.b, b)) return [D.clear];
-  if (near(D.a, b) && near(D.b, a)) return [[len - D.clear[1], len - D.clear[0]]];
-  return [];
-}
+/** The stretches of the wall a → b kept free of windows ([from, to] m along it): none since the photographs of 2026 */
+export const clearStretches = () => [];
 
 /** A wall cut into its stretches: [{ from, to, windows }] */
 export function wallStretches(a, b, windows = true) {
@@ -106,8 +118,20 @@ export function wallStretches(a, b, windows = true) {
 /** The parts a point lies in */
 export const partsAt = (x, z) => PARSENNBAHN_TAL.parts.filter((p) => pointInRing(plan(p), x, z));
 
-/** The outlines the player's walls stand on (js/landmarks.js SURVEYED_FOOTPRINTS): every part stands on the ground */
-export const groundOutlines = () => PARSENNBAHN_TAL.parts.map(plan);
+/**
+ * The outlines the player's walls stand on (js/landmarks.js SURVEYED_FOOTPRINTS): every part stands on the ground; the
+ * main block's with the deep entrance cut out of its north end (the front's corner there is open under the overhang)
+ */
+export function groundOutlines() {
+  const { shop } = PARSENNBAHN_TAL, H = shop.hole, F = wallFrame(shop.a, shop.b);
+  return PARSENNBAHN_TAL.parts.map((p) => {
+    const r = plan(p);
+    if (p.id !== 'main') return r;
+    const i = r.findIndex((q) => near(q, shop.a)), j = r.findIndex((q) => near(q, shop.b));
+    const cut = [onWall(F, H.s[0]), onWall(F, H.s[0], -H.deep), onWall(F, F.len, -H.deep)];
+    return j === i + 1 ? [...r.slice(0, i + 1), ...cut, ...r.slice(j + 1)] : r;
+  });
+}
 
 // The parts as js/landmark-buildings-data.js had them (flat rings, heights over the survey's floor, a sloping roof's per
 // corner) and the street fronts' outward normals, for the tests that read the landmarks' outlines

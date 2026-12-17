@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
-  BURIED, HOUSES, VIEWS, groundOutlines, insideQuarter, outlineRings, onWall, outwardRing, partTop, pointInRing, ringArea2, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut
+  ATLAS, ATLAS_SIZE, BAY, BURIED, HOUSES, VIEWS, WIN, groundOutlines, insideQuarter, outlineRings, onWall, outwardRing, partTop, pointInRing, ringArea2, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut
 } from '../js/schwarzhornweg-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
@@ -25,7 +25,7 @@ const IDS = ['w1179831834', 'w1179831833', 'w117012296', 'w118240510', 'w1170123
 const ALSO = ['w118240539', 'w1527839868', 'w1528038107', 'w1528038084', 'w126895326', 'w1528038085', 'w1528038097', 'w1528038098',
   'w1528038102', 'w126895370', 'w126895354'];
 // (the streamed batches round the houses that no other module excludes and that OpenStreetMap lacks, each taken into a house
-// here so none stays a box: the house south of the Brigitta, the garage of Dischmastrasse 22, the slab by Spinnelenweg 11)
+// here so none stays a box: Felina north of the Brigitta, the garage of Dischmastrasse 22, the slab by Spinnelenweg 11)
 const LEFTOVERS = [[786.5, -961.5], [744.9, -1046.7], [1007.7, -906.7]];
 // (the distance from a point to a ring's edges)
 // (in any ring of a house's outline; the distance to the nearest)
@@ -282,6 +282,31 @@ test('the missions\' doors and starts near the quarter stay outside it', async (
   for (const [x, z] of points) assert.ok(!insideQuarter(x, z), `a mission's place at ${x}, ${z} inside the quarter`);
 });
 
+test('Felina\'s shield: on an outer wall of its gable, over the ground, between the first storey\'s windows and parapets, in its cell\'s proportions', () => {
+  const lettered = HOUSES.filter((h) => h.letters);
+  assert.deepEqual(lettered.map((h) => h.name), ['Felina (Dischmastrasse 26)']);
+  for (const h of lettered) for (const L of h.letters) {
+    const [x, y, w, hh] = ATLAS[L.key];
+    assert.ok(x >= 0 && y >= 0 && x + w <= ATLAS_SIZE[0] && y + hh <= ATLAS_SIZE[1], `${L.key}: in the atlas`);
+    assert.ok(L.y1 > L.y0 && Math.abs(L.w / (L.y1 - L.y0) - w / hh) / (w / hh) < 0.05, `${L.key}: in its cell's proportions`);
+    const F = wallOut(h, L.on[0], L.on[1]);
+    assert.ok(L.s - L.w / 2 > 0.5 && L.s + L.w / 2 < F.len - 0.5, `${L.key}: within its wall`);
+    assert.ok(!inOutline(h, ...onWall(F, L.s, 0.3)) && inOutline(h, ...onWall(F, L.s, -0.3)), `${L.key}: on an outer wall`);
+    for (const s of [L.s - L.w / 2, L.s + L.w / 2]) assert.ok(groundHeight(...onWall(F, s, 0.5)) < L.y0 - 1, `${L.key}: over the ground`);
+    // (clear of the windows' bays laid out from the wall's middle, and of the balconies on that wall)
+    const mid = F.len / 2;
+    for (let k = -3; k <= 3; k++) {
+      const c = mid + k * BAY * (h.bay || 1);
+      if (Math.abs(k) * BAY + WIN.half + 0.45 > mid) continue;
+      assert.ok(Math.abs(L.s - c) > L.w / 2 + WIN.half, `${L.key}: on a window`);
+    }
+    for (const Bl of h.balconies || []) {
+      if (wallOut(h, Bl.on[0], Bl.on[1]).len !== F.len) continue;
+      for (const y of Bl.floors) assert.ok(L.s + L.w / 2 < Bl.s0 || L.s - L.w / 2 > Bl.s1 || L.y1 < y - 0.3 || L.y0 > y + 1.1, `${L.key}: behind a balcony`);
+    }
+  }
+});
+
 test('the camera spots are finite and look at the houses', () => {
   assert.ok(Object.keys(VIEWS).length >= 4);
   for (const v of Object.values(VIEWS)) {
@@ -291,7 +316,7 @@ test('the camera spots are finite and look at the houses', () => {
   }
 });
 
-test('the quarter in Node: every vertex finite, every normal a unit, four meshes, under 18,000 triangles, the phone\'s materials SIMPLE_SKINS\' only, no long blind wall, the outlines registered', async () => {
+test('the quarter in Node: every vertex finite, every normal a unit, four meshes (and the shield\'s decal on the desktop), under 18,000 triangles, the phone\'s materials SIMPLE_SKINS\' only, no long blind wall, the outlines registered', async () => {
   const noop = () => {};
   const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
   globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) };
@@ -312,8 +337,8 @@ test('the quarter in Node: every vertex finite, every normal a unit, four meshes
     QUALITY.simpleMaterials = was;
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name.replace('Schwarzhornweg ', '')).sort();
-    // (no gable of the quarter takes a pane of glass: four meshes)
-    assert.deepEqual(names, ['brown', 'roof', 'trim', 'walls']);
+    // (no gable of the quarter takes a pane of glass: four meshes, and Felina's shield a decal on the desktop)
+    assert.deepEqual(names, simple ? ['brown', 'roof', 'trim', 'walls'] : ['brown', 'decal', 'roof', 'trim', 'walls']);
     let tris = 0;
     for (const m of group.children) {
       const M = m.material;

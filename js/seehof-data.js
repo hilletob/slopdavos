@@ -6,21 +6,34 @@
 // heights below are its flat roofs, each a prism down under the ground; the tower's roof its six sloped triangles;
 // heights in the world frame (y = m a.s.l. − 1558, js/davos-frame.js). The Promenade along the south-east front lies
 // at y −1 to +1, the hillside behind the hotel climbs to y 12–18. OpenStreetMap's footprint is w117012182. The look
-// after Mapillary's street views of 2013–2019 (CC BY-SA), taken from the Promenade and the car park south-east of it:
-// - the new wing (south-west half): pale plaster, a low glazed hall with the shops along the street, over it five floors
-//   with four stacks of loggia balconies (grey rails, ochre awnings under the slabs), dormers over the eaves and a
-//   recessed attic floor with a rail round its roof; at its south-west end a narrower block of eight floors;
+// after Mapillary's street views of 2013–2019 (CC BY-SA), taken from the Promenade and the car park south-east of it,
+// and the street front's south-west half after the user's photographs, December 2026: one from the Promenade before
+// the pavilion's south-west end (x 694/z −1460, looking north-west straight at the Paarsenn shop), one a few metres
+// on (x 696/z −1464), looking north-north-east up the Promenade along the new wing to the tower and the old hotel:
+// - the new wing (south-west half): pale plaster, windows in grey surrounds, a narrow block of eight floors at its
+//   south-west end (the attic over it), then three stacks of balconies on slender steel posts (light steel rails,
+//   yellow and white striped awnings under the slabs), a slate mansard over the eaves with dormers over the windows
+//   between the stacks and a rail along its top;
+// - the pavilion along the street: the glazed hall, its upper floor a glass front under a row of frosted panels and a
+//   grey top band; at its south-west end the Paarsenn sports shop, a red fascia ("PAARSENN Sports in Davos",
+//   "swissrent") over granite piers, the doors and a window behind a steel rail; before the hall the bus shelter's
+//   block (glass, a grey fascia with "PAARSENN SPORT + MODE" in red letters, its south-west face red), then the low
+//   glazed shops to the tower under a light grey fascia;
 // - the tower between the wings: the old hotel's cream and corner stones, seven floors over the ground floor, a hipped
 //   roof seen end-on from the street (pointed, with a finial), the entrance with its canopy at its foot;
 // - the old hotel (north-east half): cream plaster over a grey rusticated ground floor, the corners in diamond-patterned
 //   quoins, tall windows in brown stone surrounds, small iron balconies, a slate mansard with a dormer over every window
 //   and the hotel's name standing on its roof; its lower north-east wing ends the same way by the church St. Theodul.
+// The photographs make the pavilion's storeys look lower than the survey (its fascia some 3 m over the street, not
+// 5 m): the surveyed heights are kept, the fascia made deeper.
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const SEEHOF = {
   // swissBUILDINGS3D's building (its centre): left out of the streamed tiles (St. Theodul's batch is 48 m east)
   exclude: { x: 696.2, z: -1509.8, r: 3 },
   osm: 'w117012182',
+  // the shop layer's signs its own lettering stands in for (js/shops.js): the Paarsenn shop on the pavilion
+  shops: ['n6184879767'],
   base: -3.0, // how far down the walls reach (under the Promenade)
   // The front towards the Promenade faces south-east: n · SE > 0 (a wall's outward normal, x east, z south)
   se: [0.77, 0.64],
@@ -33,12 +46,12 @@ export const SEEHOF = {
   // rises to the top), shop (the glazed hall and the shops along the street; `collide`: outside OpenStreetMap's
   // footprint, so its walls are colliders). `line`: a floor's top on the part's grid
   parts: [
-    // the shops' front along the Promenade, one tall floor (the Paarsenn's red fascia)
-    { id: 'shops', style: 'shop', top: 5.62, collide: true, fascia: [4.3, 5.62],
+    // the bus shelter's block and the low shops along the Promenade before the hall, one tall floor
+    { id: 'shops', style: 'shop', top: 5.62, collide: true, fascia: [3.7, 5.62],
       ring: [[694.6, -1482.0], [696.7, -1480.4], [691.5, -1473.5], [686.4, -1477.4], [686.9, -1478.1], [688.0, -1477.3], [693.0, -1484.2], [703.1, -1497.8],
         [705.2, -1500.8], [707.6, -1498.8], [701.1, -1490.4]] },
     // the glazed hall behind it, the length of the new wing (the shops under it, a glazed floor over them)
-    { id: 'hall', style: 'shop', top: 8.77, collide: true, fascia: [4.3, 5.62],
+    { id: 'hall', style: 'shop', top: 8.77, collide: true, fascia: [3.7, 5.62],
       ring: [[668.0, -1470.8], [670.2, -1473.4], [674.3, -1470.0], [702.1, -1503.5], [705.2, -1500.8], [688.0, -1477.3], [686.9, -1478.1], [677.4, -1466.2]] },
     // the new wing round its attic (five floors over the hall, eight at the south-west block), and the attic
     { id: 'wing', style: 'modern', top: 22.27, line: 22.27,
@@ -78,11 +91,20 @@ export const SEEHOF = {
   // The entrance at the tower's foot, on its face to the street (a → b as wallFrame wants it): the doors, the canopy
   // over them with the name on its edge. js/missions-data-gastro.js's door (707.1, −1505.6) stands a metre before it
   entrance: { a: [703.0, -1503.0], b: [706.7, -1507.3], door: { s: 4.1, w: 2.2, y0: 0.4, y1: 3.3 }, canopy: { out: 3.0, y: 3.7, thick: 0.32, over: 0.3 } },
-  // The loggia balconies of the new wing over the hall: stacks along its front (m along it from its south-west end:
-  // the middle and the width), a slab at each floor from `y0` up, `out` m before the wall
-  balconies: { a: [674.3, -1470.0], b: [702.1, -1503.5], stacks: [[4.2, 4.6], [15.6, 4.6], [27.0, 4.6], [38.6, 4.6]], out: 1.6, y0: 11.47, floors: 5, rail: 1.0 },
-  // The dormers over the new wing's front, between the stacks (m along the same wall), on its roof at the eaves
-  dormers: { at: [9.0, 10.8, 20.4, 22.2, 31.8, 33.6, 41.6], half: 0.7, depth: 1.6, height: 2.1 },
+  // The balconies of the new wing over the hall: stacks along its front (m along it from its south-west end: the middle
+  // and the width; none on the narrow block at the end), a slab at each floor from `y0` up, `out` m before the wall
+  balconies: { a: [674.3, -1470.0], b: [702.1, -1503.5], stacks: [[12.0, 4.6], [23.6, 4.6], [35.2, 4.6]], out: 1.6, y0: 11.47, floors: 5, rail: 1.0 },
+  // The slate mansard over the new wing's eaves along the same wall: from `s` m along it, rising from the eaves to the
+  // attic's top `depth` m behind the wall (the attic's front, at each end)
+  mansard: { s: [7.4, 38.3], depth: [5.4, 4.8] },
+  // The dormers over the new wing's front, between the stacks (m along the same wall): in the mansard, past its end on
+  // the roof at the eaves
+  dormers: { at: [8.4, 16.4, 19.2, 27.9, 30.8, 39.6, 42.0], half: 0.7, depth: 1.6, height: 2.1 },
+  // The pavilion's named fronts (their ends): the Paarsenn shop at the hall's south-west end (piers, doors, a window
+  // behind a rail: m along it from its south-west end), the bus shelter block's front and its red south-west face
+  paarsenn: { a: [677.4, -1466.2], b: [686.9, -1478.1], piers: [[0.8, 2.4], [8.4, 9.9], [14.3, 15.2]], doors: [2.4, 8.4], rail: [9.9, 14.3] },
+  shelter: { a: [691.5, -1473.5], b: [696.7, -1480.4] },
+  shelterEnd: { a: [686.4, -1477.4], b: [691.5, -1473.5] },
   // The old hotel's iron balconies: on its fronts to the street, at every other window of these floors (their floor)
   ironBalconies: { floors: [8.3, 11.6], half: 0.85, out: 0.75 },
   // The hotel's name standing on the old hotel's mansard over its front by the tower (over the ring's wall `wall`, in the
@@ -91,6 +113,10 @@ export const SEEHOF = {
   bay: { modern: 2.6, old: 3.1 },
   quoin: 0.8
 };
+
+/** Is a → b (or b → a) the named wall w ({ a, b })? */
+const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06;
+export const isWall = (w, a, b) => (same(w.a, a) && same(w.b, b)) || (same(w.a, b) && same(w.b, a));
 
 /** A part by its id */
 export const part = (id) => SEEHOF.parts.find((p) => p.id === id);

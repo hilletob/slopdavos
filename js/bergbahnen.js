@@ -703,6 +703,24 @@ function buildFuniculars(group) {
 }
 
 // --- Ropeways ---------------------------------------------------------------------------------------------------------------
+// The Bünda T-bar in Davos Dorf (OSM w213404322), after the user's photographs of December 2026: its bullwheel and drive
+// hang in the open bay of the valley station's east gable (js/bedraweg-data.js BUENDA_BAY: keep the two together), the
+// rope 3.1 m over the ground there, not 4.5 m over a node on the wall; the line's first tower 18 m out, its foot padded
+// with an orange mattress, and two more towers up the slope where OpenStreetMap maps none for 215 m (the rope stays 4–7 m
+// over the ground: a T-bar's bars hang 3 m under it). Heights absolute (y = m a.s.l. − 1558), the ground under each from
+// the terrain model. The other lifts keep their supports as the data has them.
+const BUENDA_ID = 'w213404322';
+export const BUENDA_WHEEL = { x: 1120.98, z: -1354.92, ground: -2.01, y: 1.1 };
+const BUENDA_TOWERS = [
+  { x: 1138.4, z: -1346.2, ground: -1.49, y: 4.21, kind: 'pylon', padded: true },
+  { x: 1191.3, z: -1324.9, ground: 13.47, y: 20.47, kind: 'pylon' },
+  { x: 1251.5, z: -1300.6, ground: 35.45, y: 42.45, kind: 'pylon' }
+];
+// A ropeway's supports as built: the data's, the Bünda T-bar's valley end and first towers replaced
+function ropeSupports(r) {
+  if (r.id !== BUENDA_ID) return r.supports;
+  return [{ ...r.supports[0], ...BUENDA_WHEEL, kind: 'station' }, ...BUENDA_TOWERS, ...r.supports.slice(1)];
+}
 // The rope between two supports: a parabola sagging `sag` of the span, sampled every ~8 m; both ropes (offset ± w/2)
 function ropeLine(supports, offset, sag) {
   const pts = [];
@@ -823,15 +841,15 @@ function buildRopeways(group) {
   };
   const jakobshorn = { atlas: null, material: null, cabins: new Map(), number: 0 };
   for (const r of BERGBAHNEN.ropeways) {
-    const w = GAUGE[r.kind] || 4, sag = SAG[r.kind] || 0.02;
-    const right = ropeLine(r.supports, w / 2, sag), left = ropeLine(r.supports, -w / 2, sag);
+    const w = GAUGE[r.kind] || 4, sag = SAG[r.kind] || 0.02, supports = ropeSupports(r);
+    const right = ropeLine(supports, w / 2, sag), left = ropeLine(supports, -w / 2, sag);
     sphere = linesSphere([right, left], 12); // (the cabins hang up to ~10 m below the rope)
     sphere.uuid = THREE.MathUtils.generateUUID();
     for (const line of [right, left]) for (let i = 1; i < line.pts.length; i++) ropes.push(line.pts[i - 1].x, line.pts[i - 1].y, line.pts[i - 1].z, line.pts[i].x, line.pts[i].y, line.pts[i].z);
     // Pylons (none at the stations: the terminals and station buildings there carry the ropes)
-    for (let i = 0; i < r.supports.length; i++) {
-      const s = r.supports[i];
-      const a = r.supports[Math.max(0, i - 1)], b = r.supports[Math.min(r.supports.length - 1, i + 1)];
+    for (let i = 0; i < supports.length; i++) {
+      const s = supports[i];
+      const a = supports[Math.max(0, i - 1)], b = supports[Math.min(supports.length - 1, i + 1)];
       pylons.push({ x: s.x, z: s.z, base: s.ground - 0.5, top: s.y + 0.4, yaw: Math.atan2(b.x - a.x, b.z - a.z), width: w + 1.2, heavy: r.kind === 'cable_car', station: s.kind === 'station' });
     }
     // The chair lifts' terminals (the bullwheel under its hood, the boarding deck, the attendant's hut) at both ends
@@ -1141,9 +1159,9 @@ function exitDistance(ring, node, next) {
 export const LIFT_TERMINALS = (() => {
   const out = [], seen = [], buildings = DAVOS_DATA.buildings || [];
   for (const r of BERGBAHNEN.ropeways) {
-    const type = LIFT_TYPE[r.kind], n = r.supports.length;
+    const type = LIFT_TYPE[r.kind], supports = ropeSupports(r), n = supports.length;
     if (!type) continue;
-    for (const [node, next, valley] of [[r.supports[0], r.supports[1], true], [r.supports[n - 1], r.supports[n - 2], false]]) {
+    for (const [node, next, valley] of [[supports[0], supports[1], true], [supports[n - 1], supports[n - 2], false]]) {
       const t = { lift: r.name || r.id, kind: r.kind, type, node, next, valley, gauge: GAUGE[r.kind] || 4, sag: SAG[r.kind] || 0.02, occupancy: r.occupancy || 0 };
       out.push(t);
       if (seen.some((o) => Math.hypot(o.x - node.x, o.z - node.z) < 3)) { t.mode = 'shared'; continue; }
@@ -1200,6 +1218,7 @@ function bullwheel(radius, y, z = 0) {
 const TERMINAL_COLOURS = { concrete: 0x9c9a95, steel: 0x5d6267, machine: 0x6f767c, dark: 0x2b2d30, red: 0xc8102e, white: 0xe9eaeb, glass: 0x1b242c, roof: 0x4a4f54, timber: 0x8a5a3b, wall: 0xd9d5cc };
 
 function liftTerminal(t) {
+  if (t.lift === 'Bünda' && t.valley && t.mode === 'housed') return buendaDrive(t);
   if (t.mode === 'frame' || (t.mode === 'housed' && t.type === 'tbar')) return tbarTerminal(t);
   if (t.mode === 'housed') return aerialPortal(t);
   if (t.mode === 'station') return aerialStation(t);
@@ -1250,6 +1269,41 @@ function tbarTerminal(t) {
   }
   const geometry = mergeGeometries([boxes(list), ...bullwheel(R, H)], false);
   return F.place(geometry);
+}
+
+// The Bünda T-bar's drive in the open bay of its valley station (js/bedraweg.js builds the bay, its lintel and ceiling,
+// BUENDA_BAY): the horizontal bullwheel at the rope's height, its shaft up into the gearbox, the motor beside it, all
+// hung from a steel frame of two beams under the bay's ceiling (4.25 m over the ground) with cross beams and hangers; a
+// floodlight on the frame's front, a battery of small sheaves on each rope where it leaves the bay. Its first tower's
+// foot in an orange mattress on a wider ring (as on the nursery slopes), in the world frame.
+function buendaDrive(t) {
+  const { steel, machine, dark } = TERMINAL_COLOURS;
+  const { node, next } = t, yaw = Math.atan2(next.x - node.x, next.z - node.z);
+  const F = terminalFrame(node.x, node.z, node.ground, yaw), H = node.y - node.ground, R = t.gauge / 2, ceil = 4.25;
+  const beam = ceil - 0.12, box = H + 0.75;
+  const list = [
+    // the frame: two beams along the rope under the ceiling, three cross beams, four hangers down to the gearbox's plate
+    [0.16, 0.24, 3.0, -0.9, beam, 0.1, steel], [0.16, 0.24, 3.0, 0.9, beam, 0.1, steel],
+    [2.0, 0.18, 0.16, 0, beam - 0.2, -1.2, steel], [2.0, 0.18, 0.16, 0, beam - 0.2, 0, steel], [2.0, 0.18, 0.16, 0, beam - 0.2, 1.3, steel],
+    ...[[-0.6, -0.5], [0.6, -0.5], [-0.6, 0.5], [0.6, 0.5]].map(([x, z]) => [0.1, beam - box - 0.3, 0.1, x, (beam + box + 0.3) / 2 - 0.1, z, steel]),
+    [1.5, 0.12, 1.3, 0, box + 0.3, 0, machine],
+    // the gearbox over the wheel's shaft, the motor lying beside it, the shaft
+    [0.9, 0.55, 0.8, 0, box, 0, machine], [0.5, 0.45, 1.0, 0.75, box + 0.02, -0.2, dark], [0.22, box - H, 0.22, 0, (box + H) / 2, 0, dark],
+    // the floodlight on the frame's front
+    [0.35, 0.3, 0.15, 0.3, beam + 0.05, 1.65, dark], [0.28, 0.22, 0.03, 0.3, beam + 0.05, 1.735, 0xd8dcd8]
+  ];
+  // the sheave batteries on both ropes at the bay's mouth: three small wheels on a dark beam each
+  for (const x of [-R, R]) {
+    list.push([0.16, 0.16, 1.5, x, H + 0.32, 1.5, dark]);
+    for (let k = 0; k < 3; k++) list.push([0.12, 0.38, 0.38, x, H + 0.1, 0.95 + k * 0.5, 0x3a3d40]);
+  }
+  const drive = F.place(mergeGeometries([boxes(list), ...bullwheel(R, H)], false));
+  const tower = BUENDA_TOWERS.find((s) => s.padded), seg = QUALITY.mobile ? 12 : 18, orange = 0xe2621b;
+  const pad = [
+    tinted(new THREE.CylinderGeometry(0.5, 0.5, 2.0, seg, 1, false), orange, tower.x, tower.ground + 1.7, tower.z),
+    tinted(new THREE.CylinderGeometry(0.9, 0.95, 0.7, seg, 1, false), 0xd4561a, tower.x, tower.ground + 0.25, tower.z)
+  ];
+  return mergeGeometries([drive, ...pad], false);
 }
 
 // How far below the rope a cabin's floor hangs (the gondolas' and the tramways' cabins above)

@@ -33,7 +33,7 @@ test('the volumes: outlines of some size, walls facing out, the floors adding up
       if (F.len < 2) continue;
       assert.ok(!pointInRing(p.ring, ...onWall(F, F.len / 2, 0.2)), `${p.id}: a wall facing in`);
     }
-    if (p.skin === 'plaster' || p.skin === 'grey') {
+    if (p.skin === 'plaster' || p.skin === 'grey' || p.skin === 'flats') {
       assert.ok(p.line <= p.top && p.top - p.line < 1.2, `${p.id}: the floors end under its roof`);
       assert.ok(p.storey >= 2.6 && p.storey <= 3.6 && p.bay >= 2.2 && p.bay <= 3.2);
     }
@@ -44,9 +44,16 @@ test('the volumes: outlines of some size, walls facing out, the floors adding up
     assert.ok(Math.abs(p.line - n * p.storey - p.shop.from) < 1e-9, `${p.id}: whole floors over the shops`);
   }
   assert.deepEqual(building('daccapo').parts.map((p) => Math.round((p.line - p.shop.from) / p.storey)), [5, 1, 4]);
-  // the white house: its upper two floors over the platform annex's roof
-  const house = building('platform-house').parts[0], annex = building('platform-house').parts[1];
-  assert.ok(house.line - 2 * house.storey < annex.top && house.line - 2 * house.storey + 0.95 > annex.top);
+  // the flats beside the platform: three floors, the ground floor's a little over the ground; its balconies on them
+  const house = building('platform-house').parts[0], Lg = building('platform-house').loggia;
+  const hg = groundHeight(948.2, -1583.3); // (on the track side: the ground falls away to the east)
+  assert.equal(Math.round((house.line - hg) / house.storey), 3);
+  assert.deepEqual(Lg.floors, [house.line - 3 * house.storey, house.line - 2 * house.storey, house.line - house.storey].map((y) => +y.toFixed(2)));
+  // the long house: one roof over the hall and the old AVIA block, its window row in its upper storey
+  const [hall, avia] = building('goods-hall').parts;
+  assert.equal(hall.top, avia.top);
+  const W = building('goods-hall').front.windows;
+  assert.ok(W.y0 > hg + 4 && W.y1 < hall.top - 1);
   // the grey flats: six floors from the street, the end block four
   assert.equal(Math.round((building('grey-flats').parts[0].line - 2.0) / 3), 6);
   assert.equal(Math.round((building('grey-end').parts[0].line - 2.3) / 3), 4);
@@ -60,7 +67,8 @@ test('the player\'s outlines: one per house, round its volumes; a metre out of e
     assert.ok(ringArea2(b.outline) !== 0);
     // every corner of its volumes in or at its outline; every corner of the outline at one of its volumes
     for (const p of b.parts) for (const [x, z] of p.ring) assert.ok(pointInRing(b.outline, x, z) || ringDistance(b.outline, x, z) < 0.7, `${p.id}: ${x}, ${z} outside the outline`);
-    for (const [x, z] of b.outline) assert.ok(b.parts.some((p) => pointInRing(p.ring, x, z) || ringDistance(p.ring, x, z) < 0.5), `${b.id}: the outline's ${x}, ${z} off the volumes`);
+    const open = b.loggia ? [{ ring: b.loggia.ring }] : [];
+    for (const [x, z] of b.outline) assert.ok([...b.parts, ...open].some((p) => pointInRing(p.ring, x, z) || ringDistance(p.ring, x, z) < 0.5), `${b.id}: the outline's ${x}, ${z} off the volumes`);
   }
   // (lesson: a metre before each outer wall the player must stand free, half a metre clear of any outline)
   for (const p of allParts()) {
@@ -69,6 +77,7 @@ test('the player\'s outlines: one per house, round its volumes; a metre out of e
       for (const t of [0.25, 0.5, 0.75]) {
         const [x, z] = onWall(F, F.len * t, 1.0);
         if (partAt(x, z)) continue; // (an inner wall: another volume before it)
+        if (pointInRing(building('platform-house').loggia.ring, x, z)) continue; // (the balconies' corner, within the outline)
         // (in a narrow inner corner the volumes' own walls come nearer: the outline no nearer than they)
         const walled = Math.min(...allParts().map((q) => ringDistance(q.ring, x, z)));
         for (const o of outlines()) {
@@ -80,24 +89,33 @@ test('the player\'s outlines: one per house, round its volumes; a metre out of e
   }
 });
 
-test('what is drawn on the walls lies on them: the AVIA front, the hall\'s door, the Heineken board, the balconies', () => {
+test('what is drawn on the walls lies on them: the long house\'s front, the Heineken board, the balconies', () => {
   const H = building('goods-hall'), avia = H.parts.find((p) => p.id === 'avia'), hall = H.parts.find((p) => p.id === 'hall');
   const isWall = (p, a, b) => p.ring.some((q, i) => { const r = p.ring[(i + 1) % p.ring.length]; const n = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]) < 0.06; return (n(q, a) && n(r, b)) || (n(q, b) && n(r, a)); });
-  const A = H.aviaFront, F = wallFrame(A.a, A.b);
-  assert.ok(isWall(avia, A.a, A.b) && !pointInRing(avia.ring, ...onWall(F, F.len / 2, 0.3)), 'the AVIA front: a wall of the block, facing out');
+  // the front: one line along the AVIA's and the hall's track walls (within 0.3 m of both), facing the tracks (west)
+  const T = H.front, F = wallFrame(T.a, T.b);
   assert.ok(F.n[0] < -0.7, 'facing the tracks (west)');
-  assert.ok(A.letters.s > 0 && A.letters.s + A.letters.w < F.len && A.letters.y1 < avia.top - avia.cornice.h);
-  for (const [s, half] of A.slits) assert.ok(s - half > A.letters.s + A.letters.w - 0.01 || A.slitY[1] < A.letters.y0);
-  for (const s of A.small) assert.ok(s + A.smallHalf < F.len - 0.3);
-  const W = wallFrame(H.hallFront.a, H.hallFront.b);
-  assert.ok(isWall(hall, H.hallFront.a, H.hallFront.b) && W.n[0] < -0.7, 'the hall\'s track side');
-  for (const [s, half] of [...H.hallFront.doors, H.hallFront.louvre]) assert.ok(s - half > 0.5 && s + half < W.len - 0.5);
-  // the Heineken board on the west front, between the ground floor's windows and the first floor's
+  for (const p of [avia, hall]) {
+    const w = p.blank[0], W = wallFrame(w.a, w.b), side = (o) => pointInRing(p.ring, ...onWall(W, W.len / 2, o));
+    assert.ok(isWall(p, w.a, w.b) && side(0.3) !== side(-0.3), `${p.id}: its blank wall an outer wall`);
+    for (const q of [w.a, w.b]) assert.ok(Math.abs((q[0] - T.a[0]) * F.n[0] + (q[1] - T.a[1]) * F.n[1]) < 0.3, `${p.id}: off the front's line`);
+  }
+  assert.ok(isWall(avia, avia.blank[1].a, avia.blank[1].b), 'the glazed north end');
+  // along it, in order and apart: the glazing, the lettering, the windows, the doors and the mark under the canopy
+  const Wn = T.windows, last = Wn.s0 + (Wn.n - 1) * Wn.pitch + Wn.w;
+  assert.ok(T.glazing.s1 <= T.letters.s0 && T.letters.s1 <= Wn.s0 && last < F.len - 1);
+  assert.ok(Wn.pitch > Wn.w && Wn.y1 < hall.top - hall.cornice.h);
+  const spans = [...T.doors.map((d) => [d.s - d.w / 2, d.s + d.w / 2]), [T.mark.s - T.mark.w / 2, T.mark.s + T.mark.w / 2], [T.emblem.s - T.emblem.d / 2, T.emblem.s + T.emblem.d / 2]].sort((x, y) => x[0] - y[0]);
+  for (let i = 1; i < spans.length; i++) assert.ok(spans[i][0] > spans[i - 1][1], 'the doors, the mark and the emblem apart');
+  assert.ok(spans[0][0] > T.glazing.s1 && spans.at(-1)[1] < T.canopy.s1 && T.canopy.s0 < T.emblem.s);
+  for (const d of T.doors) assert.ok(d.g < T.canopy.g && T.mark.g1 < T.canopy.g && T.emblem.g + T.emblem.d / 2 < T.canopy.g && T.letters.g0 > T.canopy.g + T.canopy.thick);
+  const Lv = H.louvre, LF = wallFrame(Lv.a, Lv.b);
+  assert.ok(isWall(hall, Lv.a, Lv.b) && !pointInRing(hall.ring, ...onWall(LF, LF.len / 2, 0.3)) && Lv.s + Lv.w / 2 < LF.len && Lv.y1 < hall.top - hall.cornice.h);
+  // the depot's front on the west wall, from a metre over the ground to under the eaves
   const He = building('heineken'), hp = He.parts[0], S = He.sign, SF = wallFrame(S.a, S.b);
   assert.ok(isWall(hp, S.a, S.b) && SF.n[0] < -0.9);
   assert.ok(S.at * SF.len - S.w / 2 > 0.5 && S.at * SF.len + S.w / 2 < SF.len - 0.5);
-  const k = hp.storey / DORF_UMGEBUNG.storey, foot1 = hp.line - 2 * hp.storey;
-  assert.ok(S.y0 > foot1 - hp.storey + 2.4 * k && S.y1 < foot1 + 0.95 * k, 'between the rows of windows');
+  assert.ok(S.y0 > groundHeight(...onWall(SF, S.at * SF.len, 0.5)) && S.y1 < hp.top - hp.cornice.h, 'between the ground and the eaves');
   // the mansard: its top ring inside the eaves, point by point
   for (const [x, z] of He.mansard.ring) assert.ok(pointInRing(hp.ring, x, z));
   // the DacCapo's balconies: on the block's faces over the wing (south-east) and on its south-west end
@@ -106,9 +124,12 @@ test('what is drawn on the walls lies on them: the AVIA front, the hall\'s door,
   assert.ok(withBalconies.length >= 4);
   assert.ok(withBalconies.some((W2) => W2.n[0] < -0.7) && withBalconies.some((W2) => W2.n[1] > 0.5), 'on the south-west end and the south-east faces');
   for (const y of D.balconies.floors) assert.ok(y > D.parts[1].top && y + D.balconies.rail < block.top - 1);
-  // the white house's balcony on its south end over the low annex
-  const Bc = building('platform-house').balcony, BF = wallFrame(Bc.a, Bc.b);
-  assert.ok(BF.n[1] > 0.7 && Bc.to < BF.len && Bc.floors.every((y) => y > building('platform-house').parts[2].top));
+  // the flats' balconies: their corner cut out of the volume, its open sides on the outline's south and east walls
+  const P = building('platform-house'), Lg = P.loggia;
+  for (const [x, z] of Lg.ring) assert.ok(pointInRing(P.outline, x, z) || ringDistance(P.outline, x, z) < 0.05);
+  const [cx, cz] = Lg.ring.reduce((m, q) => [m[0] + q[0] / Lg.ring.length, m[1] + q[1] / Lg.ring.length], [0, 0]);
+  assert.ok(!pointInRing(P.parts[0].ring, cx, cz) && pointInRing(P.outline, cx, cz));
+  for (const e of Lg.open) assert.ok(ringDistance(P.outline, ...e.a) < 0.05 && ringDistance(P.outline, ...e.b) < 0.05, 'a rail on the outline');
 });
 
 test('the signs sit on the DacCapo\'s shop fronts near their businesses; the atlas\' cells apart', async () => {
@@ -129,7 +150,7 @@ test('the signs sit on the DacCapo\'s shop fronts near their businesses; the atl
     const [, a] = cells[i], [, b] = cells[j];
     assert.ok(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1], `${cells[i][0]} and ${cells[j][0]} overlap`);
   }
-  for (const S of [...D.signs, { key: 'avia' }, { key: 'heineken' }]) assert.ok(ATLAS[S.key], `${S.key}: a cell`);
+  for (const S of [...D.signs, ...['heineken', 'letters', 'mark', 'emblem'].map((key) => ({ key }))]) assert.ok(ATLAS[S.key], `${S.key}: a cell`);
 });
 
 test('the neighbours kept: the tracks\' clearance, the bus bays, the roads, the missions\' places', async () => {
@@ -184,12 +205,12 @@ async function built(simple) {
   try { const scene = new THREE.Scene(); return mod.buildBhfDorfUmgebung(scene); } finally { QUALITY.simpleMaterials = was; }
 }
 
-test('the houses in Node: seven meshes, every vertex finite, every normal of unit length, the colliders free-standing', async () => {
+test('the houses in Node: eight meshes, every vertex finite, every normal of unit length, the colliders free-standing', async () => {
   const { SHOP_EXCLUSIONS } = await import('../js/shops.js');
   const { SURVEYED_FOOTPRINTS } = await import('../js/landmarks.js');
   const { group, colliders } = await built(false);
   assert.equal(group.userData.terrain, 'absolute');
-  assert.deepEqual(group.children.map((m) => m.name.replace('Bhf Dorf ', '')).sort(), ['decal', 'glass', 'grey', 'hall', 'plaster', 'roof', 'trim']);
+  assert.deepEqual(group.children.map((m) => m.name.replace('Bhf Dorf ', '')).sort(), ['decal', 'flats', 'glass', 'grey', 'hall', 'plaster', 'roof', 'trim']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position.array, nr = m.geometry.attributes.normal.array;
     assert.ok(p.length > 0);
@@ -200,13 +221,14 @@ test('the houses in Node: seven meshes, every vertex finite, every normal of uni
     const col = m.geometry.attributes.color;
     if (col) assert.equal(col.count, m.geometry.attributes.position.count);
   }
-  // the dock and the canopy's two posts, outside the registered outlines but for the dock's edge at the hall
-  assert.equal(colliders.length, 3);
+  // the dock, the canopy's two posts and the garden wall's two stretches, outside the registered outlines but for the
+  // dock's edge at the hall and the garden wall's end at the flats
+  assert.equal(colliders.length, 5);
   for (const c of colliders) {
     for (const k of ['minX', 'maxX', 'minZ', 'maxZ', 'baseY', 'minY', 'maxY']) assert.ok(Number.isFinite(c[k]), k);
     assert.ok(c.maxY > c.minY && c.obb.hx > 0 && c.obb.hz > 0);
   }
-  for (const c of colliders.slice(1)) for (const o of outlines()) assert.ok(!pointInRing(o, c.obb.cx, c.obb.cz), 'a post outside the walls');
+  for (const c of colliders.slice(1)) for (const o of outlines()) assert.ok(!pointInRing(o, c.obb.cx, c.obb.cz), 'a post or a garden wall outside the walls');
   // registered: the outlines; the DacCapo's businesses left to its own lettering
   for (const b of DORF_UMGEBUNG.buildings) assert.deepEqual(SURVEYED_FOOTPRINTS.get(b.osm), [b.outline]);
   for (const s of building('daccapo').signs) if (s.shop) assert.ok(SHOP_EXCLUSIONS.has(s.shop));
@@ -219,7 +241,7 @@ test('the phone\'s profile: SIMPLE_SKINS and the atlas only', async () => {
   for (const k of Object.keys(SIMPLE_SKINS)) { orig[k] = SIMPLE_SKINS[k]; SIMPLE_SKINS[k] = (...a) => { const m = orig[k](...a); simple.add(m); return m; }; }
   try {
     const { group } = await built(true);
-    assert.equal(group.children.length, 7);
+    assert.equal(group.children.length, 8);
     for (const m of group.children) {
       const mat = m.material;
       const decal = mat.opacityNode && mat.transparent && !mat.emissiveNode && !mat.roughnessNode;

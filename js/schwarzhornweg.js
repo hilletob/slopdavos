@@ -18,13 +18,31 @@ export { VIEWS } from './schwarzhornweg-data.js';
 // garages and sheds, balconies storey by storey where the wall stands high enough over the slope (their parapets one panel
 // of upright boards, bars or glass drawn by the walls' material, no rods), doors, garage and hay doors, chimneys and eaves
 // slabs. One merged mesh per material for all of them: the walls (their colours as vertex colours), the dark and the brown
-// roofs, the trim (vertex colours), the glass. The town has many such modules and the phone must cope: the quarter keeps
-// under 18,000 triangles, the bays of a wall whose windows start and end on the same storeys drawn as one piece, the plinth
-// one quad where the ground runs straight, the trim's boxes only with the faces that are seen, balconies on one wall of a
+// roofs, the trim (vertex colours), the glass, Felina's shield (a decal, not on the phone). The town has many such modules
+// and the phone must cope: the quarter keeps under 18,000 triangles, the bays of a wall whose windows start and end on the
+// same storeys drawn as one piece, the plinth one quad where the ground runs straight, the trim's boxes only with the faces that are seen, balconies on one wall of a
 // house; on the phone every material is one of SIMPLE_SKINS'.
 // (the building the survey has under today's ground: its batches out, no walls on its footprint, nothing drawn)
 
-const QUARTER = houseGroup(D, { name: 'Schwarzhornweg' });
+// The shield of the house Felina on its south gable: a dark grey shield, its name in a light script, the number under it
+// (desktop only)
+const QUARTER = houseGroup(D, {
+  name: 'Schwarzhornweg',
+  atlas: {
+    cells: D.ATLAS, size: D.ATLAS_SIZE,
+    paint: ({ g, cell }) => {
+      cell('felina', (w, h) => {
+        g.fillStyle = '#4a4c50';
+        g.beginPath(); g.moveTo(w * 0.04, h * 0.02); g.lineTo(w * 0.96, h * 0.02); g.lineTo(w * 0.96, h * 0.55);
+        g.quadraticCurveTo(w * 0.92, h * 0.85, w * 0.5, h * 0.99); g.quadraticCurveTo(w * 0.08, h * 0.85, w * 0.04, h * 0.55); g.closePath(); g.fill();
+        g.fillStyle = '#d9d6cf'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = `italic 400 ${Math.round(h * 0.2)}px 'Snell Roundhand', 'Brush Script MT', cursive`; g.fillText('Felina', w / 2, h * 0.3);
+        g.font = `400 ${Math.round(h * 0.06)}px serif`; g.fillText('DAVOS', w / 2, h * 0.44);
+        g.font = `400 ${Math.round(h * 0.17)}px serif`; g.fillText('26', w / 2, h * 0.68);
+      });
+    }
+  }
+});
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

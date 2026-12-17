@@ -52,6 +52,9 @@ export const DETAIL_HOUSES = [
       landing: { x: [4.95, 6.0], z: [1.3, 2.3], y: 1.95 },
       stair: { x: [5.1, 5.95], z: [2.3, 4.75] },
       balcony: { x: [-5.45, -4.215], z: [-2.8, 1.8], floor: 4.3, rail: 5.15 },
+      // the dark blue strip of solar panels on the south front's east end (the user's photographs, December 2026:
+      // IMG_5212 and IMG_5210): from x0 to x1 along the front, from y0 up under the eaves
+      solar: { x0: 3.15, x1: 4.95, y0: 1.2 },
       // in the plinth: the garage door (west), [face, from, to along it, y0, y1]
       doors: [['W', -3.6, -1.3, 0, 1.75]],
       // the windows' glazing (read off orthographic views of the scan): face, from/to along it (S, N: x; E, W: z),

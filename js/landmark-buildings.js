@@ -131,8 +131,11 @@ function simpleMaterials() {
     const st = step(1500, V), v = V.sub(st.mul(2000)), open = step(-500, v);
     const fv = fract(v.sub(3.9).div(2.875));
     const block = lane(v, 0.5, 3.1).add(step(3.9, v).mul(step(v, 15.2)).mul(lane(fv, 0.3, 0.76)));
-    M.dorf = banded(vec3(0.7, 0.69, 0.67), mix(block, lane(v, 0.9, 2.9), st).mul(open), 0.6, 0.45);
+    // (the station building's grey panels without windows: its glass is geometry)
+    M.dorf = banded(mix(vec3(0.7, 0.69, 0.67), vec3(0.22, 0.225, 0.23), st), block.mul(float(1).sub(st)).mul(open), 0.6, 0.45);
   }
+  M.dorfTrim = plain([0.06, 0.063, 0.068], 0.6, 0.2);
+  M.dorfPink = plain([0.46, 0.29, 0.28], 0.88);
   {
     const hb = step(3500, V), bs = step(1500, V).mul(float(1).sub(hb)), v = V.sub(bs.mul(2000)).sub(hb.mul(4000)), open = step(-500, v);
     const b = mix(mix(lane(v, 0.85, 2.05).add(lane(v, 2.45, 3.65)), lane(v, 1.2, 3.4), bs), lane(v, 1.0, 7.0), hb).mul(open);
@@ -273,6 +276,9 @@ function materials() {
     m.colorNode = mix(vec3(0.36, 0.13, 0.06), vec3(0.5, 0.22, 0.1), weather);
     M.copper = m;
   }
+  // Bahnhof Davos Dorf: the station building's dark fascia and posts, the block's pink projection
+  M.dorfTrim = new THREE.MeshStandardNodeMaterial({ color: new THREE.Color().setRGB(0.06, 0.063, 0.068), roughness: 0.6, metalness: 0.2 });
+  M.dorfPink = new THREE.MeshStandardNodeMaterial({ color: new THREE.Color().setRGB(0.46, 0.29, 0.28), roughness: 0.88, metalness: 0 });
   // The arena's trims (the verges, the fascia over the glass band): near-black metal
   M.arenaTrim = new THREE.MeshStandardNodeMaterial({ color: 0x1c1b1a, roughness: 0.55, metalness: 0.4 });
   // The stations' and the arena's signs: one canvas atlas (parsennAtlas), lit at night
@@ -331,8 +337,8 @@ function materials() {
   // Bahnhof Davos Dorf. v < 1500: the block: fine white tiles (0.62 × 0.31 m, staggered), the station's ground floor
   // (3.9 m, glazed in bays of 3 m), on each upper floor (2.875 m) a column per 3 m bay of one kind all the way up: a
   // window behind a red-brown roller shutter, a small window in a red-brown frame, a closed bay, or a glazed loggia over
-  // its red-brown parapet. v ≥ 1500: the station building (v − 2000): white render over a grey plinth, windows and doors
-  // in grey frames under the canopy, plain above
+  // its red-brown parapet. v ≥ 1500: the station building (v − 2000): grey panels, a dark plinth (the user's
+  // photograph, December 2026)
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, metalness: 0 });
     const st = step(1500, V), v0 = V.sub(st.mul(2000)), plain = step(v0, -500), v = v0.add(plain.mul(1000)), open = float(1).sub(plain);
@@ -361,19 +367,17 @@ function materials() {
     cb = mix(cb, red, smallFrame.max(parapet).max(logMull));
     cb = mix(cb, vec3(0.3, 0.31, 0.31), gFrame);
     const glassB = small.sub(smallFrame).max(loggia.sub(logMull)).max(gWin.sub(gFrame));
-    // the station building
-    const sb = floor(U.div(2.7)), su = fract(U.div(2.7)).mul(2.7), door = step(hash(sb.mul(5.7).add(1.3)), 0.22);
-    const render = mix(vec3(0.68, 0.68, 0.66), vec3(0.75, 0.75, 0.73), weather);
-    const win = box(su, v, 0.5, 2.2, 0.9, 2.9).mul(float(1).sub(door)).max(box(su, v, 0.7, 2.0, 0.0, 2.6).mul(door)).mul(open);
-    const inner = box(su, v, 0.58, 2.12, 0.98, 2.82).mul(float(1).sub(door)).max(box(su, v, 0.78, 1.92, 0.0, 2.52).mul(door)).mul(open);
-    const sFrame = win.sub(inner).max(smoothstep(0.03, 0.01, abs(su.sub(1.35))).mul(win).mul(near));
-    let cs = mix(render, vec3(0.33, 0.33, 0.33), step(v, 0.45).mul(float(1).sub(win)));
-    cs = mix(cs, glassC, win);
-    cs = mix(cs, vec3(0.42, 0.43, 0.43), sFrame);
-    const glassS = win.sub(sFrame).max(0);
+    // the station building: grey panels (2.4 × 0.66 m, staggered) with dark joints, a dark plinth; its windows and doors
+    // are geometry
+    const sb = floor(U.div(2.4)), prow = floor(v.div(0.66)), pu = fract(U.div(2.4).add(prow.mul(0.5)));
+    const pj = step(fract(v.div(0.66)), 0.03).max(step(pu, 0.012)).mul(near);
+    const panel = mix(vec3(0.2, 0.205, 0.21), vec3(0.25, 0.255, 0.26), hash(prow.mul(11.3).add(floor(U.div(2.4).add(prow.mul(0.5))))).mul(near).mul(0.7).add(weather.mul(0.3)));
+    let cs = panel.mul(float(1).sub(pj.mul(0.45)));
+    cs = mix(cs, vec3(0.07, 0.074, 0.08), step(v, 0.15));
+    const glassS = float(0);
     m.colorNode = mix(cb, cs, st);
     const glass = mix(glassB, glassS, st);
-    m.roughnessNode = mix(mix(float(0.45), float(0.85), st), float(0.1), glass);
+    m.roughnessNode = mix(mix(float(0.45), float(0.7), st), float(0.1), glass);
     m.metalnessNode = glass.mul(0.5);
     m.emissiveNode = lit(mix(bay, sb.add(50), st), mix(fl, float(-1), st.max(gf)), 31, 0.55).mul(glass).mul(glow.mul(1.2));
     M.dorf = m;
@@ -508,7 +512,9 @@ function materials() {
 const PARSENN_ATLAS = {
   W: 512, H: 256,
   dorfName: [0, 0, 256, 48], platzName: [256, 0, 256, 48], rhb: [0, 48, 256, 48], kiosk: [256, 48, 256, 48],
-  clock: [0, 96, 96, 96], arena: [96, 96, 416, 40]
+  clock: [0, 96, 96, 96], arena: [96, 96, 416, 40],
+  // Davos Dorf's station building: the migrolino's lettering, the tourist board, the WC sign, the blue blade sign
+  migrolino: [96, 136, 208, 60], posters: [304, 136, 208, 74], wc: [96, 200, 52, 52], stationSign: [152, 200, 28, 56]
 };
 function parsennAtlas() {
   const A = PARSENN_ATLAS, s = Math.max(0.5, QUALITY.atlasScale ?? 1);
@@ -535,6 +541,29 @@ function parsennAtlas() {
   for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.lineWidth = i % 3 ? 2 : 4; g.beginPath(); g.moveTo(48 + Math.sin(a) * 34, 144 - Math.cos(a) * 34); g.lineTo(48 + Math.sin(a) * 41, 144 - Math.cos(a) * 41); g.stroke(); }
   g.lineWidth = 4; g.beginPath(); g.moveTo(48, 144); g.lineTo(48 + 20, 144 - 12); g.stroke();
   g.lineWidth = 3; g.beginPath(); g.moveTo(48, 144); g.lineTo(48 - 6, 144 - 31); g.stroke();
+  // the migrolino: the orange word, three rounded bars under it (orange, green, yellow), on the dark fascia
+  box(A.migrolino, '#26292d');
+  text('migrolino', 200, 158, '700 34px Arial, Helvetica, sans-serif', '#f26b1d');
+  for (const [x, w, c] of [[112, 46, '#f26b1d'], [162, 46, '#7ac143'], [212, 82, '#f5d313']]) { g.fillStyle = c; g.beginPath(); g.roundRect?.(x, 180, w, 11, 5); if (!g.roundRect) g.rect(x, 180, w, 11); g.fill(); }
+  // the tourist board: a row of posters and the valley's map in a dark frame
+  box(A.posters, '#2a2c30');
+  for (let i = 0; i < 9; i++) {
+    const x = 308 + i * 22.4, wide = i === 4, pw = wide ? 40 : 19;
+    if (i > 4) continue;
+    g.fillStyle = wide ? '#e8efe2' : ['#f3f1ea', '#d9e6f2', '#f4e7d6', '#efe9f5'][i % 4]; g.fillRect(x, 140, pw, 66);
+    g.fillStyle = ['#c0392b', '#2e6da4', '#e08e2b', '#3c8d4f', '#7a9a6a'][i]; g.fillRect(x + 2, 146, pw - 4, wide ? 54 : 18);
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = 440 + i * 14.5;
+    g.fillStyle = ['#f3f1ea', '#dfe9f2', '#f6ecdc'][i % 3]; g.fillRect(x, 140, 13, 66);
+    g.fillStyle = ['#2e6da4', '#c0392b', '#e0a52b'][i % 3]; g.fillRect(x + 2, 150 + (i % 2) * 20, 9, 12);
+  }
+  // the WC sign: white on blue
+  box(A.wc, '#1e5aa8');
+  text('WC', 122, 226, '700 22px Arial, Helvetica, sans-serif', '#ffffff');
+  // the blade sign: a white train on blue
+  box(A.stationSign, '#1e5aa8');
+  g.fillStyle = '#ffffff'; g.fillRect(156, 218, 20, 14); g.fillRect(158, 234, 4, 4); g.fillRect(170, 234, 4, 4);
   box(A.arena, '#1a1817');
   text('FANSHOP      KRISTALL CLUB      SEKTOR N      VIP NORD', 304, 116, '700 17px Arial, Helvetica, sans-serif', '#e9e6df');
   const t = new THREE.CanvasTexture(c);
@@ -966,35 +995,116 @@ function canopyPosts(B, { T, free }, dir, avoid, { step = 9, thick = 0.4, minEdg
 }
 
 // --- Bahnhof Davos Dorf ----------------------------------------------------------------------------------------------------
+// A box in a wall's frame (a: the wall's start, u along it, n out of it): s along, o out, y up (absolute), into `mat`;
+// uv in metres along and up
+function frameBox(B, mat, F, s0, s1, o0, o1, y0, y1) {
+  const P = (s, o, y) => [F.a[0] + F.u[0] * s + F.n[0] * o, y, F.a[1] + F.u[1] * s + F.n[1] * o];
+  const q = (a, b, c, d, want, w, h) => B.quad(mat, a, b, c, d, [0, 0], [w, 0], [w, h], [0, h], want);
+  const L = s1 - s0, D = o1 - o0, H = y1 - y0, n = [F.n[0], 0, F.n[1]], u = [F.u[0], 0, F.u[1]];
+  q(P(s0, o1, y0), P(s1, o1, y0), P(s1, o1, y1), P(s0, o1, y1), n, L, H);
+  q(P(s0, o0, y0), P(s1, o0, y0), P(s1, o0, y1), P(s0, o0, y1), n.map((v) => -v), L, H);
+  q(P(s0, o0, y0), P(s0, o1, y0), P(s0, o1, y1), P(s0, o0, y1), u.map((v) => -v), D, H);
+  q(P(s1, o0, y0), P(s1, o1, y0), P(s1, o1, y1), P(s1, o0, y1), u, D, H);
+  q(P(s0, o0, y1), P(s1, o0, y1), P(s1, o1, y1), P(s0, o1, y1), [0, 1, 0], L, D);
+  q(P(s0, o0, y0), P(s1, o0, y0), P(s1, o1, y0), P(s0, o1, y0), [0, -1, 0], L, D);
+}
+// The frame of the wall from a to b of a ring: u along, n out
+function ringFrame(pts, a, b) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return { a, len: L, u: [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: outward(pts, a, b) };
+}
 function buildDorf(B, colliders) {
   const D = DORF;
   const parts = [['block', D.block], ['station', D.station], ['link', D.link]].map(([kind, p]) => ({ ...p, kind, pts: ringPoints(p.ring) }));
   const baseY = Math.min(...parts.map((p) => minGround(p.pts)));
   const facing = (n) => n[0] * D.track[0] + n[1] * D.track[1];
   const fronts = {};
+  // The station building's roof: flat at `eave` all round (the fascia's top); roofAt(x, z) kept for its walls' tops
+  const st = parts.find((p) => p.kind === 'station'), P3 = st.pts[3];
+  const roofAt = () => baseY + D.station.eave;
+  const pinkEdge = (a, b) => D.pink.some((q, i) => i + 1 < D.pink.length && Math.hypot(q[0] - a[0], q[1] - a[1]) < 0.05 && Math.hypot(D.pink[i + 1][0] - b[0], D.pink[i + 1][1] - b[1]) < 0.05);
   for (const part of parts) {
     const { pts, kind } = part, top = baseY + part.h, parapet = top + (kind === 'block' ? 0.4 : 0.15);
-    B.cap('roofGravel', pts, top);
+    if (kind !== 'station') B.cap('roofGravel', pts, top);
     let u = 0;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i], b = pts[(i + 1) % pts.length], n = outward(pts, a, b), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const gEdge = Math.min(groundHeight(a[0], a[1]), groundHeight(b[0], b[1]));
-      // (the block: v over the platform; the station and the link: v + 2000)
-      B.wall('dorf', a[0], a[1], b[0], b[1], gEdge - 1, gEdge - 1, parapet, parapet, n, u, kind === 'block' ? baseY : baseY - 2000);
+      // (the block: v over the platform; the station and the link: v + 2000; the block's pink projection plain)
+      const [tA, tB] = kind === 'station' ? [roofAt(...a), roofAt(...b)] : [parapet, parapet];
+      const mat = kind === 'block' && pinkEdge(a, b) ? 'dorfPink' : 'dorf';
+      B.wall(mat, a[0], a[1], b[0], b[1], gEdge - 1, gEdge - 1, tA, tB, n, u, kind === 'block' ? baseY : baseY - 2000);
       if (facing(n) > 0.8 && (!fronts[kind] || L > fronts[kind].L)) fronts[kind] = { a, b, n, L };
       u += L;
     }
+  }
+  // The station's roof and its deep dark fascia round it, its underside back to the walls
+  {
+    const out = offsetRing(st.pts, D.fasciaOut), y = (p) => roofAt(p[0], p[1]);
+    B.quad('roofGravel', ...out.map((p) => [p[0], y(p) + 0.12, p[1]]), [0, 0], [1, 0], [1, 1], [0, 1], [0, 1, 0]);
+    for (let i = 0; i < out.length; i++) {
+      const a = out[i], b = out[(i + 1) % out.length], wa = st.pts[i], wb = st.pts[(i + 1) % out.length];
+      B.wall('dorfTrim', a[0], a[1], b[0], b[1], y(a) - D.fascia, y(b) - D.fascia, y(a) + 0.12, y(b) + 0.12, outward(out, a, b), 0, 0, false);
+      B.quad('dorfTrim', [wa[0], y(wa) - D.fascia, wa[1]], [wb[0], y(wb) - D.fascia, wb[1]], [b[0], y(b) - D.fascia, b[1]], [a[0], y(a) - D.fascia, a[1]], [0, 0], [1, 0], [1, 1], [0, 1], [0, -1, 0]);
+    }
+  }
+  // Its forecourt side and south-west end: the dark posts, the shop window, the entrance's glass under the roof, the
+  // doors, the posters, the lettering and the WC signs
+  {
+    const g = (F, s) => groundHeight(F.a[0] + F.u[0] * s + F.n[0] * 0.6, F.a[1] + F.u[1] * s + F.n[1] * 0.6);
+    const plate = (F, s, w, y0, y1, rect, off = 0.04) => plateAt(B, [F.a[0] + F.u[0] * s, F.a[1] + F.u[1] * s], F.n, w, y0, y1, rect, off);
+    const top = (F, s) => roofAt(F.a[0] + F.u[0] * s, F.a[1] + F.u[1] * s) - D.fascia;
+    const pane = (F, s0, s1, y0, y1, off) => {
+      const P = (s, y) => [F.a[0] + F.u[0] * s + F.n[0] * off, y, F.a[1] + F.u[1] * s + F.n[1] * off];
+      B.quad('glass', P(s0, y0), P(s1, y0), P(s1, y1), P(s0, y1), [s0, 0], [s1, 0], [s1, y1 - y0], [s0, y1 - y0], [F.n[0], 0, F.n[1]]);
+    };
+    const C = D.forecourt, Fc = ringFrame(st.pts, P3, C.to);
+    for (const s of C.posts) frameBox(B, 'dorfTrim', Fc, s - 0.2, s + 0.2, -0.05, 0.12, g(Fc, s) - 0.3, top(Fc, s));
+    {
+      const [s0, s1, y0, y1] = C.shop, gy = g(Fc, (s0 + s1) / 2);
+      pane(Fc, s0, s1, gy + y0, gy + y1, 0.03);
+      frameBox(B, 'dorfTrim', Fc, s0 - 0.1, s1 + 0.1, 0, 0.06, gy + y1, gy + y1 + 0.1);
+      frameBox(B, 'dorfTrim', Fc, s0 - 0.1, s1 + 0.1, 0, 0.06, gy - 0.3, gy + y0);
+      for (const s of [s0, (s0 + s1) / 2, s1]) frameBox(B, 'dorfTrim', Fc, s - 0.06, s + 0.06, 0, 0.07, gy + y0, gy + y1);
+    }
+    {
+      const [s0, s1, , y1] = C.entrance, gy = g(Fc, (s0 + s1) / 2);
+      pane(Fc, s0, s1, gy - 0.3, gy + y1, 0.03);
+      frameBox(B, 'dorfTrim', Fc, s0, s1, 0, 0.05, gy + y1, gy + y1 + 0.15);
+      for (const s of C.entrancePosts) frameBox(B, 'dorfTrim', Fc, s - 0.18, s + 0.18, -0.05, 0.12, gy - 0.3, top(Fc, s));
+    }
+    { const [s0, s1, y0, y1] = C.posters, gy = g(Fc, (s0 + s1) / 2); plate(Fc, (s0 + s1) / 2, s1 - s0, gy + y0, gy + y1, PARSENN_ATLAS.posters); }
+    { const [s0, s1, y0, y1] = C.lettering, gy = g(Fc, (s0 + s1) / 2); plate(Fc, (s0 + s1) / 2, s1 - s0, gy + y0, gy + y1, PARSENN_ATLAS.migrolino, D.fasciaOut + 0.05); }
+    const S = D.southWest, Fs = ringFrame(st.pts, P3, S.to);
+    for (const s of S.posts) frameBox(B, 'dorfTrim', Fs, s - 0.2, s + 0.2, -0.05, 0.12, g(Fs, s) - 0.3, top(Fs, s));
+    for (const [s0, s1] of S.doors) {
+      const gy = g(Fs, (s0 + s1) / 2);
+      frameBox(B, 'metal', Fs, s0, s1, -0.05, 0.04, gy - 0.3, gy + S.doorTop);
+      frameBox(B, 'dorfTrim', Fs, s0 - 0.08, s1 + 0.08, -0.05, 0.06, gy + S.doorTop, gy + S.doorTop + 0.08);
+    }
+    for (const [s, y] of S.wc) plate(Fs, s, 0.32, g(Fs, s) + y - 0.16, g(Fs, s) + y + 0.16, PARSENN_ATLAS.wc, 0.06);
+    { const [s, y] = S.wcSign; plate(Fs, s, 0.62, g(Fs, s) + y - 0.31, g(Fs, s) + y + 0.31, PARSENN_ATLAS.wc, 0.06); }
+  }
+  // The block's pink projection: the small pink canopy before its door, the blue sign beside it
+  {
+    const bl = parts.find((p) => p.kind === 'block').pts, Fp = ringFrame(bl, D.pink[1], D.pink[2]), K = D.pinkCanopy;
+    const gy = groundHeight(Fp.a[0] + Fp.n[0], Fp.a[1] + Fp.n[1]);
+    frameBox(B, 'dorfPink', Fp, 0, K.s1, 0, K.depth, gy + K.y0, gy + K.y1);
+    frameBox(B, 'dorfPink', Fp, K.s0, 0, -K.back, K.depth, gy + K.y0, gy + K.y1);
+    const S = D.pinkSign, c = [Fp.a[0] + Fp.u[0] * S.s, Fp.a[1] + Fp.u[1] * S.s];
+    // (a blade standing out of the wall)
+    plateAt(B, [c[0] + Fp.n[0] * (S.w / 2 + 0.05), c[1] + Fp.n[1] * (S.w / 2 + 0.05)], [Fp.u[0], Fp.u[1]].map((v) => -v), S.w, gy + S.y0, gy + S.y1, PARSENN_ATLAS.stationSign, 0.02);
   }
   // The canopy over the house platform, on its posts in front of the walls
   const dir = [0.549, -0.836];
   const canopy = canopyFromTris(B, D.canopy, dir, { thick: 0.45 });
   canopyPosts(B, canopy, dir, parts.map((p) => p.pts), { step: 9.5, thick: 0.45, minEdge: 1.2, colliders });
   // The blue name plate hanging under the canopy in front of the station building, the clock at the block's corner
-  const st = fronts.station, bl = fronts.block;
-  if (st) {
-    const c = along([st.a, st.b], 0.55), y = trisHeight(canopy.T, c[0] + st.n[0] * 1.6, c[1] + st.n[1] * 1.6) ?? baseY + 6.8;
-    plateAt(B, c, st.n, 2.6, y - 1.45, y - 0.95, PARSENN_ATLAS.dorfName, 1.6);
-    B.add('metal', new THREE.BoxGeometry(0.04, 0.5, 0.04).translate(c[0] + st.n[0] * 1.6, y - 0.7, c[1] + st.n[1] * 1.6));
+  const stf = fronts.station, bl = fronts.block;
+  if (stf) {
+    const c = along([stf.a, stf.b], 0.55), y = trisHeight(canopy.T, c[0] + stf.n[0] * 1.6, c[1] + stf.n[1] * 1.6) ?? baseY + 6.8;
+    plateAt(B, c, stf.n, 2.6, y - 1.45, y - 0.95, PARSENN_ATLAS.dorfName, 1.6);
+    B.add('metal', new THREE.BoxGeometry(0.04, 0.5, 0.04).translate(c[0] + stf.n[0] * 1.6, y - 0.7, c[1] + stf.n[1] * 1.6));
   }
   if (bl) {
     const c = along([bl.a, bl.b], 0.1), y = baseY + 4.6;

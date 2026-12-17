@@ -16,6 +16,12 @@ export const STOREY = 2.9;
 // a window (m over its storey's foot), its half width; the bays' spacing along a wall (scaled by a house's `bay`)
 export const WIN = { lo: 0.9, hi: 2.2, half: 0.58 };
 export const BAY = 2.7;
+/** A house's storey height (its own `storey`, or the nominal one): the walls' window grid scaled to it */
+export const storeyOf = (house) => house.storey || STOREY;
+
+// --- The lettering's atlas (js/buenda-west.js paints it): cells [x, y, w, h] in px, each in its letters' proportions ----
+export const ATLAS_SIZE = [512, 128];
+export const ATLAS = { grisonetta: [0, 0, 512, 64], no17: [0, 64, 92, 64] };
 
 // --- Frames --------------------------------------------------------------------------------------------------------------
 /** A frame along a→b: o = a, u the unit along, n = (−u.z, u.x) (the right of someone walking a→b, z south), L */
@@ -34,7 +40,8 @@ const rect = (F, t0, t1, c0, c1) => [at(F, t0, c0), at(F, t1, c0), at(F, t1, c1)
 // --- Colours (linear) ----------------------------------------------------------------------------------------------------
 export const COLOURS = {
   white: [0.6, 0.6, 0.575], cream: [0.56, 0.5, 0.36], apricot: [0.58, 0.4, 0.25], beige: [0.52, 0.45, 0.33],
-  pale: [0.5, 0.48, 0.43], lightGrey: [0.43, 0.43, 0.41], larch: [0.27, 0.13, 0.06], logs: [0.14, 0.07, 0.035]
+  pale: [0.5, 0.48, 0.43], lightGrey: [0.43, 0.43, 0.41], larch: [0.27, 0.13, 0.06], logs: [0.14, 0.07, 0.035],
+  larchBoards: [0.31, 0.15, 0.065], anthracite: [0.075, 0.08, 0.09]
 };
 const C = COLOURS;
 // The shutters' kinds (the walls' material draws them beside every window): none, green, white, brown
@@ -52,15 +59,16 @@ const LN = frame([754.6, -1038.2], [761.6, -1047.7]); // the chalet in the lane 
  * Each house: `id` (OpenStreetMap; null where OpenStreetMap has no building: then `key`, and `colliders`), `name`,
  * `exclude` (swissBUILDINGS3D's batches' centres, r 3), `floor` (its storeys' grid: the ground floor's foot), `base`
  * (how far down its walls reach), `colour` (its plaster), `shutters`, `bay` (its bays' spacing as a share of BAY),
- * `plinth` (the grey render along its foot, m over the ground), `timber` ({ from, colour }: logs or boards over `from`),
+ * `storey` (its storeys' height where not STOREY), `plinth` (the grey render along its foot, m over the ground), `timber` ({ from, colour }: logs or boards over `from`),
  * `parts` ({ ring, top } flat-roofed, `closed` without windows, `winFrom` its windows from this storey up, `blind` its
  * walls (segments) without windows, `railing` round a terrace on it; { ring, roofs: [i] }
  * under the house's pitched roofs), `outline` (the parts' union at the ground: the player's walls, js/landmarks.js;
  * a single part's ring if left out), `roofs` ({ a, b: the ridge's ends at the verges, y: the ridge, eaves, cL, cR: how
- * far the eaves lie left and right of a→b }), `cornice` (an eaves slab round flat roofs: { out, thick, colour, parts? }),
- * `balconies` ({ on: a stretch of a wall, s0?, s1?, floors, depth, rail }), `doors` ({ on, s, w, colour, porch?,
- * canopy? }), `canopy` (a roof slab on posts: { ring, y, thick, edge, posts: the line the
- * posts stand on, step }), `letters` ({ on, s, w, y0, y1, key }: lettering on a wall).
+ * far the eaves lie left and right of a→b }), `cornice` (an eaves slab round flat roofs: { out, thick, colour, parts?,
+ * roofed?: the roof's skin over it }), `balconies` ({ on: a stretch of a wall, s0?, s1?, floors, depth, rail: timber,
+ * glass, larch or grey }), `doors` ({ on, s, w, colour, porch?, canopy?, garage?, h? }), `canopy` (a roof slab on
+ * posts: { ring, y, thick, edge, posts: the line the posts stand on, step }), `letters` ({ on, s, w, y0, y1, key, o?: how
+ * far before the wall }: lettering on a wall).
  */
 export const HOUSES = [
   {
@@ -266,19 +274,43 @@ export const HOUSES = [
     ]
   },
   {
-    // The new block east of the Dischmastrasse (batch 4 of 11/1753/1019): four storeys under a flat roof (3.12). In
-    // 2013 the field was still open; the one later photograph near it (204753221213583) shows Sunna Egg in front of
-    // it. Built after the quarter's newer houses: light grey render, dark frames, glass balconies on the south; all
-    // guessed.
-    id: 'w126895500', name: 'the new block',
+    // Dischmastrasse 17 east of the street (batch 4 of 11/1753/1019, 12.1 m, its flat roof at 3.12): a house of flats in
+    // larch boards all round. After the user's photographs, December 2026: IMG_5199 (its west front from the
+    // Dischmastrasse, camera at about 761/-1071; its compass said 353, but the place, the street before it and the low
+    // sun on the front say east, about 80°), IMG_5213 and IMG_5212 (behind the chalet at Dischmastrasse 19, from the south
+    // on the street) and IMG_5210 (its east side from the field, right of the chalet): horizontal boards of orange
+    // larch, white window frames, three anthracite sectional garage doors and the entrance door on the ground floor of the
+    // street front's northern block (the "17" on its plate at the left), a wide balcony of slatted larch over the garages
+    // and another under the roof, the flat roof overhanging well over a larch soffit; south of it the front stepped back
+    // twice (1.5 m and 4 m), the far step's balconies of boards gone grey. The survey's single flat roof holds: what
+    // reads as two roof levels in the photograph is the northern block standing 1.5 m forward. Three storeys of 3.5 m.
+    // The north and south sides are guessed (balconies of grey boards on the south, as on the far step).
+    id: 'w126895500', name: 'Dischmastrasse 17',
     exclude: [{ x: 784.2, z: -1075.2, r: 3 }],
-    floor: -9.0, base: -9.9, colour: C.lightGrey, shutters: SHUTTERS.none, bay: 1.1, plinth: 0.45,
-    parts: [{ ring: [[779.1, -1071.1], [780.5, -1071.7], [782.7, -1066.6], [786.7, -1068.4], [788.4, -1064.7], [793.4, -1066.9], [788.9, -1077.0], [791.0, -1078.0], [787.5, -1086.0], [775.0, -1080.4]], top: 3.12 }],
-    cornice: { out: 0.25, thick: 0.35, colour: [0.15, 0.15, 0.155] },
+    floor: -9.0, storey: 3.5, base: -9.9, colour: C.larchBoards, shutters: SHUTTERS.none, bay: 1.0, plinth: 0.2,
+    timber: { from: -9.9, colour: C.larchBoards },
+    parts: [
+      // the northern block over the garages (no windows on the garages' storey), the stepped southern part
+      { ring: [[775.0, -1080.4], [779.1, -1071.1], [780.5, -1071.7], [789.47, -1075.72], [788.9, -1077.0], [791.0, -1078.0], [787.5, -1086.0]], top: 3.12, winFrom: -5.5 },
+      { ring: [[780.5, -1071.7], [782.7, -1066.6], [786.7, -1068.4], [788.4, -1064.7], [793.4, -1066.9], [789.47, -1075.72]], top: 3.12 }
+    ],
+    outline: [[779.1, -1071.1], [780.5, -1071.7], [782.7, -1066.6], [786.7, -1068.4], [788.4, -1064.7], [793.4, -1066.9], [788.9, -1077.0], [791.0, -1078.0], [787.5, -1086.0], [775.0, -1080.4]],
+    cornice: { out: 1.3, thick: 0.45, colour: [0.3, 0.16, 0.075], roofed: true },
     balconies: [
-      { on: [[788.4, -1064.7], [793.4, -1066.9]], s0: 0.3, s1: 5.2, floors: [-6.1, -3.2, -0.3], depth: 1.6, rail: 'glass' },
-      { on: [[782.7, -1066.6], [786.7, -1068.4]], s0: 0.3, s1: 4.1, floors: [-6.1, -3.2, -0.3], depth: 1.6, rail: 'glass' }
-    ]
+      // over the garages, along the street front's northern block, and the one under the roof
+      { on: [[775.0, -1080.4], [779.1, -1071.1]], s0: 0, s1: 10.15, floors: [-5.5], depth: 1.6, rail: 'larch' },
+      { on: [[775.0, -1080.4], [779.1, -1071.1]], s0: 0.8, s1: 10.15, floors: [-2.0], depth: 0.9, rail: 'larch' },
+      // the far step's and the south side's, of grey boards
+      { on: [[786.7, -1068.4], [788.4, -1064.7]], s0: 0, s1: 4.07, floors: [-5.5, -2.0], depth: 1.6, rail: 'grey' },
+      { on: [[788.4, -1064.7], [793.4, -1066.9]], s0: 0.3, s1: 5.2, floors: [-5.5, -2.0], depth: 1.6, rail: 'grey' }
+    ],
+    doors: [
+      { on: [[775.0, -1080.4], [779.1, -1071.1]], s: 2.3, w: 2.5, h: 2.45, colour: C.anthracite, garage: true },
+      { on: [[775.0, -1080.4], [779.1, -1071.1]], s: 5.5, w: 2.5, h: 2.45, colour: C.anthracite, garage: true },
+      { on: [[775.0, -1080.4], [779.1, -1071.1]], s: 8.65, w: 2.5, h: 2.45, colour: C.anthracite, garage: true },
+      { on: [[780.5, -1071.7], [782.7, -1066.6]], s: 0.85, w: 1.0, colour: C.anthracite }
+    ],
+    letters: [{ on: [[775.0, -1080.4], [779.1, -1071.1]], s: 0.6, w: 0.36, y0: -6.25, y1: -6.0, key: 'no17' }]
   },
   {
     // The chalet in the lane south of the bend (batch 23 of 11/1753/1019): a saddle roof (ridge 6.1, eaves 2.2)
@@ -352,7 +384,9 @@ export const VIEWS = {
   // the stepped block from the street at the Bünda
   stepped: [872, -5.6, -1160, 903, 0.0, -1184],
   // the bend looking south-south-east: the beige block, the garage block, the new block behind Sunna Egg
-  bend: [744, -6.4, -1127, 745, -3.0, -1086]
+  bend: [744, -6.4, -1127, 745, -3.0, -1086],
+  // Dischmastrasse 17's street front, where the user's photograph IMG_5199 was taken
+  dischma17: [762, -7.25, -1071, 783, -4.5, -1075]
 };
 
 export { outwardRing, ringArea2, wallFrame, onWall, pointInRing };

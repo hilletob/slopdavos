@@ -119,8 +119,30 @@ test('the balconies and the dormers of the new wing lie along its front, between
     assert.ok(s - D.half >= 0 && s + D.half <= F.len);
     assert.ok(spans.every(([s0, s1]) => s + D.half <= s0 + 0.01 || s - D.half >= s1 - 0.01), `the dormer at ${s} clear of the stacks`);
   }
+  // the slate mansard along the same wall: from the eaves to the attic's top at the attic's front (a point just inside
+  // it lies in the attic, just outside it not)
+  const M = SEEHOF.mansard, attic = part('attic');
+  assert.ok(M.s[0] >= 0 && M.s[1] <= F.len && M.s[0] < M.s[1]);
+  M.s.forEach((s, k) => {
+    assert.ok(pointInRing(attic.ring, ...onWall(F, s + (k ? -0.3 : 0.3), -M.depth[k] - 0.3)), `the attic behind the mansard's end ${k}`);
+    assert.ok(!pointInRing(attic.ring, ...onWall(F, s + (k ? -0.3 : 0.3), -M.depth[k] + 0.3)), `the mansard's end ${k} reaches the attic`);
+    assert.ok((attic.top - wing.top) / M.depth[k] > 0.4, 'a slope steep enough to be seen from the street');
+  });
   // (and the windows' bays of a wall lie inside it, clear of its ends)
   for (const s of bays(16, SEEHOF.bay.old, 8 - SEEHOF.quoin)) assert.ok(s > SEEHOF.quoin + 0.9 && s < 16 - SEEHOF.quoin - 0.9);
+});
+
+test('the pavilion\'s named fronts: the Paarsenn shop on the hall\'s south-west end, the bus shelter block before the hall', () => {
+  const S = SEEHOF.paarsenn, F = wallFrame(S.a, S.b);
+  assert.ok(isWall(part('hall'), S.a, S.b) && facesStreet(F, 0.9));
+  const spans = [...S.piers, S.doors, S.rail].sort((a, b) => a[0] - b[0]);
+  for (const [a, b] of spans) assert.ok(a >= 0 && a < b && b <= F.len + 0.1);
+  for (let i = 1; i < spans.length; i++) assert.ok(spans[i][0] >= spans[i - 1][1] - 1e-9, 'piers, doors and window apart');
+  assert.ok(isWall(part('shops'), SEEHOF.shelter.a, SEEHOF.shelter.b) && facesStreet(wallFrame(SEEHOF.shelter.a, SEEHOF.shelter.b), 0.9));
+  assert.ok(isWall(part('shops'), SEEHOF.shelterEnd.a, SEEHOF.shelterEnd.b));
+  // the fascia under the shops' roof, the hall's frosted panels over it
+  for (const p of SEEHOF.parts.filter((q) => q.style === 'shop')) assert.ok(p.fascia[0] < p.fascia[1] && p.fascia[1] <= part('shops').top);
+  assert.ok(part('hall').top - 1.2 > part('hall').fascia[1] + 1);
 });
 
 test('the atlas\' cells lie in it without overlapping', async () => {

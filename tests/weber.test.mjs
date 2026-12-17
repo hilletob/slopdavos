@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WEBER, annexRing, clearStretches, facesBack, frontOn, groundOutlines, onWall, outwardRing, partAt, pointInRing, ringArea2, wallFrame, wallStretches } from '../js/weber-data.js';
+import { WEBER, annexRing, columnHalf, columnsOn, facesBack, frontOn, groundOutlines, onWall, outwardRing, partAt, pointInRing, ringArea2, wallFrame, wallStretches } from '../js/weber-data.js';
 import { WEBER as MISSION } from '../js/missions-data-local.js';
 import { groundHeight } from '../js/terrain.js';
 
@@ -21,18 +21,23 @@ test('the house\'s volumes: outlines of some size, the floors adding up to the s
     assert.ok(p.ring.length >= 4 && Math.abs(ringArea2(p.ring)) / 2 > 20, `${p.id}: an outline of some size`);
     assert.ok(p.top > WEBER.base + 7, `${p.id}: its roof over the base`);
     assert.ok(p.line <= p.top && p.top - p.line < 1.0, `${p.id}: the floors end under its roof`);
-    assert.ok(['pink', 'white'].includes(p.skin));
+    assert.ok(['pink', 'white', 'rose'].includes(p.skin));
   }
-  // the block: five floors over the Promenade (ground at −3.4), the ground floor at least 3.5 m, the parapet under the eave
+  // the block at its surveyed 13.45 over the Promenade (ground at −3.4): the shop's floor of 4.5–5 m, three floors over
+  // it whose first starts under the shop wing's roof and whose windows clear it, the frieze over the top floor's windows
   const block = part('block'), ground = groundHeight(639.6, -1376.6);
   assert.ok(Math.abs(ground - -3.4) < 0.3, `the Promenade at ${ground}`);
-  const groundTop = block.line - 4 * WEBER.storey;
-  assert.ok(groundTop - ground > 3.5 && groundTop - ground < 4.3, `the ground floor ${groundTop - ground} m`);
-  assert.ok(WEBER.eave.y0 < block.top && WEBER.eave.y1 > block.top && WEBER.frieze.y0 > block.line);
-  // the wing: the café and one floor over it
-  const wing = part('wing');
-  assert.ok(wing.line - WEBER.storey - groundHeight(630, -1360) > 3.5);
-  assert.ok(block.top > wing.top && wing.top > part('garage').top);
+  assert.equal(block.top, 13.45);
+  const first = block.line - 3 * WEBER.storey;
+  assert.ok(first - ground > 4.5 && first - ground < 5.0, `the shop's floor ${first - ground} m`);
+  assert.ok(first <= WEBER.roof && first + WEBER.win.lo - 0.1 > WEBER.roof + 0.1, 'the first floor\'s sills over the shop\'s roof');
+  assert.ok(block.line + WEBER.win.hi - WEBER.storey + 0.12 < WEBER.frieze.y0, 'the top windows under the frieze');
+  assert.ok(WEBER.frieze.y1 <= WEBER.eave.y0 && WEBER.eave.y0 < block.top && WEBER.eave.y1 > block.top);
+  // the shop wing one storey of about 5 m over the Promenade, the low parts behind it no higher (the photo)
+  const wing = part('wing'), wg = groundHeight(630, -1360);
+  assert.ok(wing.top - wg > 4.8 && wing.top - wg < 5.6, `the wing ${wing.top - wg} m`);
+  for (const id of ['link', 'back']) assert.ok(part(id).top <= wing.top);
+  assert.ok(block.top > part('garage').top && part('garage').top > wing.top);
 });
 
 test('the walls face outwards: a step out of a wall leaves the outline', () => {
@@ -50,7 +55,7 @@ test('the walls face outwards: a step out of a wall leaves the outline', () => {
   }
 });
 
-test('the shop fronts lie on their walls as the outward rings run them, facing the Promenade and the lane', () => {
+test('the shop fronts lie on their walls as the outward rings run them, their openings apart and under the shop\'s roof', () => {
   for (const f of WEBER.fronts) {
     const p = WEBER.parts.find((q) => isWall(q.ring, f.a, f.b));
     assert.ok(p, `${f.id}: a wall of a volume`);
@@ -58,12 +63,25 @@ test('the shop fronts lie on their walls as the outward rings run them, facing t
     assert.ok(ring.some((q, i) => near(q, f.a) && near(ring[(i + 1) % ring.length], f.b)), `${f.id}: a on the left`);
     assert.equal(frontOn(f.a, f.b), f);
     assert.equal(frontOn(f.b, f.a), null);
-    assert.ok(f.y1 < p.line - WEBER.storey, `${f.id}: the glazing under the first floor`);
-    if (f.fascia) assert.ok(f.fascia[0] > f.y1 && f.fascia[1] < p.line - WEBER.storey + 0.01);
+    const len = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+    let at = 0;
+    for (const [s0, s1] of f.openings) {
+      assert.ok(s0 > at + 0.1 && s1 > s0 + 0.5 && s1 < len - 0.1, `${f.id}: an opening ${s0}–${s1}`);
+      at = s1;
+    }
+    assert.ok(f.y1 < WEBER.roof - 1, `${f.id}: the glazing under the shop's roof`);
+    const F = wallFrame(f.a, f.b), g = groundHeight(...onWall(F, len / 2, 0.5));
+    assert.ok(f.y1 - g - (f.foot ?? 0.45) > 1.6, `${f.id}: openings of some height`);
+    for (const [s, d] of f.doors || []) assert.ok(f.openings.some(([s0, s1]) => s - d >= s0 - 0.01 && s + d <= s1 + 0.01), `${f.id}: a door in an opening`);
+    for (const [s, y] of f.lamps || []) assert.ok(y > f.y1 || !f.openings.some(([s0, s1]) => s > s0 - 0.2 && s < s1 + 0.2), `${f.id}: a lamp on a pier or over the openings`);
+    if (f.letters) assert.ok(f.letters[2] > f.y1 && f.letters[3] < WEBER.roof - 0.3 && Math.abs((f.letters[1] - f.letters[0]) / (f.letters[3] - f.letters[2]) - 400 / 112) < 0.05);
+    if (f.screen) assert.ok(!f.openings.some(([s0, s1]) => f.screen[1] > s0 && f.screen[0] < s1), 'the screen on a pier');
   }
-  // the bakery's and the café's face the Promenade (west-north-west)
+  // the bakery's and the wing's face the Promenade (west-north-west), the bakery's door in an opening of its own
   const n = (id) => { const f = WEBER.fronts.find((q) => q.id === id); return wallFrame(f.a, f.b).n; };
-  assert.ok(n('bakery')[0] < -0.7 && n('cafe')[0] < -0.7);
+  assert.ok(n('bakery')[0] < -0.7 && n('wing')[0] < -0.7);
+  const bk = WEBER.fronts.find((q) => q.id === 'bakery');
+  assert.ok(bk.openings.some(([s0, s1]) => Math.abs(s0 - (bk.door - bk.doorHalf)) < 0.01 && Math.abs(s1 - (bk.door + bk.doorHalf)) < 0.01));
 });
 
 test('the low block meets the AVIA garage\'s L next door: the shared wall closed, the outlines neither crossing nor overlapping', async () => {
@@ -73,7 +91,7 @@ test('the low block meets the AVIA garage\'s L next door: the shared wall closed
   assert.ok(isWall(part('garage').ring, a, b));
   assert.ok(T.parts.some((p) => p.ring.some((q) => near(q, a))), 'the L\'s corner at the closed wall\'s end');
   assert.ok(!WEBER.fronts.some((f) => f.canopy || segDist(f.a[0], f.a[1], a, b) < 0.1 || segDist(f.b[0], f.b[1], a, b) < 0.1));
-  assert.deepEqual(wallStretches(a, b), [{ from: 0, to: Math.hypot(b[0] - a[0], b[1] - a[1]), windows: false }]);
+  assert.deepEqual(wallStretches(a, b), [{ from: 0, to: Math.hypot(b[0] - a[0], b[1] - a[1]), windows: false, k: 1 }]);
   assert.deepEqual(wallStretches(b, a).map((st) => st.windows), [false]);
   // the L's west wall on that wall's line, the whole of it within it
   const L = T.parts.find((p) => p.id === 'garage').ring;
@@ -105,38 +123,49 @@ test('the low block meets the AVIA garage\'s L next door: the shared wall closed
   }
 });
 
-test('the painting lies on the block\'s front towards the Parsenn, on its stretch without windows, over the annex', () => {
-  const M = WEBER.mural, block = part('block');
-  assert.ok(isWall(block.ring, M.a, M.b));
-  const F = wallFrame(M.a, M.b);
-  assert.ok(F.n[1] < -0.7 && F.n[0] > 0.4, 'facing north-north-east');
-  assert.ok(M.s0 >= M.clear[0] && M.s1 <= M.clear[1] && M.clear[1] <= F.len + 0.01);
-  assert.ok(M.y1 < WEBER.frieze.y0 && M.y0 > groundHeight(...onWall(F, F.len - 1, 1)) + WEBER.annex.height);
-  // (its stretch carries no windows, either way round; the rest of the wall does)
-  assert.deepEqual(wallStretches(M.a, M.b).map((s) => s.windows), [true, false]);
-  assert.deepEqual(wallStretches(M.b, M.a).map((s) => s.windows), [false, true]);
-  // the stretch with windows holds three bays of the grid (a window and its surround 0.4 m clear of the stretch's end)
-  const half = M.clear[0] / 2;
-  assert.ok(WEBER.bay + WEBER.win.half + 0.12 + 0.4 <= half);
-  assert.deepEqual(clearStretches([0, 0], [1, 0]), []);
-  // the painting's aspect is its atlas cell's (320 × 712)
-  assert.ok(Math.abs((M.s1 - M.s0) / (M.y1 - M.y0) - 320 / 712) < 0.01);
+test('the windows of the two fronts in the photo: one per stretch, apart, clear of the corner bands; "Weber" between two rows', () => {
+  const block = part('block'), ring = outwardRing(block.ring);
+  for (const c of WEBER.columns) {
+    assert.ok(ring.some((q, i) => near(q, c.a) && near(ring[(i + 1) % ring.length], c.b)), 'a block wall as the ring runs it');
+    const len = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]);
+    let at = WEBER.band;
+    for (const [s, k] of c.at) {
+      assert.ok(s - columnHalf(k) >= at - 1e-9, `a window at ${s} clear of the last`);
+      at = s + columnHalf(k);
+      // (its surround and sill inside its stretch: the material's open test passes with the stretch's aHalf of 1.2)
+      assert.ok((WEBER.win.half + 0.16) / k <= columnHalf(k) && WEBER.win.half + 0.12 + 0.4 <= 1.2);
+    }
+    assert.ok(at <= len - WEBER.band, 'the last clear of the corner band');
+    const st = wallStretches(c.a, c.b);
+    assert.equal(st.filter((x) => x.windows).length, c.at.length);
+    assert.ok(Math.abs(st[st.length - 1].to - len) < 1e-9 && st[0].from === 0);
+    // the same either way round
+    assert.deepEqual(columnsOn(c.b, c.a).map(([s]) => +(len - s).toFixed(6)).reverse(), c.at.map(([s]) => +s.toFixed(6)));
+  }
+  assert.equal(columnsOn([0, 0], [1, 0]), null);
+  assert.deepEqual(wallStretches([0, 0], [5, 0]), [{ from: 0, to: 5, windows: true, k: 1 }]);
+  // the lettering on the lane's front (north-north-east), between the first floor's window heads and the second's sills
+  const L = WEBER.lettering, F = wallFrame(L.a, L.b);
+  assert.ok(isWall(block.ring, L.a, L.b) && F.n[1] < -0.7 && F.n[0] > 0.4);
+  const first = block.line - 3 * WEBER.storey;
+  assert.ok(L.y0 > first + WEBER.win.hi + 0.12 && L.y1 < first + WEBER.storey + WEBER.win.lo - 0.1);
+  assert.ok(Math.abs((L.s1 - L.s0) / (L.y1 - L.y0) - 3) < 0.01, 'the aspect of its atlas cell (360 × 120)');
 });
 
-test('the back is white with balconies: the block\'s south-west walls, the balconies on them over the low parts', () => {
+test('the back is white with loggias: the block\'s south-south-west walls, the loggias along them at floors\' feet', () => {
   const block = part('block'), ring = outwardRing(block.ring);
   const back = ring.map((a, i) => wallFrame(a, ring[(i + 1) % ring.length])).filter((F) => F.len > 2 && facesBack(F));
   assert.equal(back.length, 2);
   for (const F of back) assert.ok(F.n[1] > 0.7);
-  const Bc = WEBER.balconies, F = wallFrame(Bc.a, Bc.b);
-  assert.ok(facesBack(F) && Bc.from >= 0 && Bc.to <= F.len);
-  for (const y of Bc.floors) {
+  const Lg = WEBER.loggias, F = wallFrame(Lg.a, Lg.b);
+  assert.ok(facesBack(F) && Lg.strip < Lg.from && Lg.from >= 0 && Lg.to <= F.len);
+  for (const y of Lg.floors) {
     const k = (block.line - y) / WEBER.storey;
-    assert.ok(Math.abs(k - Math.round(k)) < 1e-9 && y > part('wing').top, 'a balcony at a floor\'s foot, over the wing');
+    assert.ok(Math.abs(k - Math.round(k)) < 1e-9 && y > WEBER.roof, 'a loggia at a floor\'s foot, over the shop wing');
   }
 });
 
-test('the annex stands before the block\'s front, clear of the Promenade\'s door and of the lane', () => {
+test('the shop wing\'s part before the lane\'s front stands outside the house, clear of the lane', () => {
   const ring = annexRing();
   assert.ok(Math.abs(ringArea2(ring)) / 2 > 20);
   // its middle outside the house
@@ -144,6 +173,10 @@ test('the annex stands before the block\'s front, clear of the Promenade\'s door
   assert.equal(partAt(cx, cz), null);
   // the lane to the Parsennbahn (OSM's service road through (643, −1390) and (666, −1370)) keeps 3 m free
   for (const [x, z] of ring) assert.ok(segDist(x, z, [643, -1390], [666, -1370]) > 3, `${x}, ${z}`);
+  // its windows within its front, apart
+  let at = WEBER.annex.s0;
+  for (const [s0, s1] of WEBER.annex.windows) { assert.ok(s0 > at + 0.3 && s1 > s0); at = s1; }
+  assert.ok(at < wallFrame(WEBER.lettering.a, WEBER.lettering.b).len - 0.3);
 });
 
 test('the mission\'s door and bike stay reachable: outside every volume, the door at the bakery\'s front, nothing in the way', async () => {
@@ -175,6 +208,19 @@ test('the mission\'s door and bike stay reachable: outside every volume, the doo
   }
 });
 
+test('the atlas: its cells inside it and apart, at most 1024 × 512', async () => {
+  await build();
+  const { ATLAS } = await import('../js/weber.js');
+  const cells = Object.entries(ATLAS);
+  for (const [k, [x, y, w, h]] of cells) assert.ok(x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512, k);
+  for (let i = 0; i < cells.length; i++) {
+    for (let j = i + 1; j < cells.length; j++) {
+      const [, A] = cells[i], [, B] = cells[j];
+      assert.ok(A[0] + A[2] <= B[0] || B[0] + B[2] <= A[0] || A[1] + A[3] <= B[1] || B[1] + B[3] <= A[1], `${cells[i][0]} and ${cells[j][0]} overlap`);
+    }
+  }
+});
+
 let built = null;
 async function build() {
   if (built) return built;
@@ -188,11 +234,11 @@ async function build() {
   return built;
 }
 
-test('the building in Node: every vertex finite, six meshes, the annex\'s colliders', async () => {
+test('the building in Node: every vertex finite, seven meshes, the annex\'s colliders', async () => {
   const { group, colliders } = await build();
   assert.equal(group.userData.terrain, 'absolute');
   const names = group.children.map((m) => m.name).sort();
-  assert.deepEqual(names, ['Weber decal', 'Weber glass', 'Weber pink', 'Weber roof', 'Weber trim', 'Weber white']);
+  assert.deepEqual(names, ['Weber decal', 'Weber glass', 'Weber pink', 'Weber roof', 'Weber rose', 'Weber trim', 'Weber white']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);

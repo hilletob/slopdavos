@@ -8,7 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, windowGrid, worldNoise } from './building-kit.js';
 import {
-  DORF_UMGEBUNG, TINT, balconyDepth, building, coveredHeight, floorFeet, onList, onWall, outwardRing, ringArea2, wallFrame
+  DORF_UMGEBUNG, TINT, balconyDepth, building, coveredHeight, floorFeet, onList, onWall, outwardRing, pointInRing, ringArea2, wallFrame
 } from './bhf-dorf-umgebung-data.js';
 
 export { DORF_UMGEBUNG };
@@ -16,13 +16,16 @@ export { DORF_UMGEBUNG };
 // The houses round the Bahnhof Davos Dorf rebuilt by hand (js/bhf-dorf-umgebung-data.js), standing in for their
 // swissBUILDINGS3D volumes, which the streamed tiles drew as white boxes with the town houses' windows: the DacCapo in
 // pale yellow render with its shops under the canopy, the Allianz at its south corner, the café's front to the level
-// crossing and the balconies up its block; east of the tracks the goods hall in white render under its dark fascia with
-// the row of windows high up, the AVIA block with its lettering, the stair tower, the loading dock and the entrance
-// canopy; the white house beside the platform with its annexes and its timber balcony; the Heineken hall with its yellow
-// west front and the green-grey mansard; north of the station the grey block of flats with the red reveals of its
-// windows, offset from floor to floor, and the lower grey block at its end. Seven meshes: three walls (render with
-// punched windows, the grey render, the halls' render), the shops' glass, the roofs, the trim (one vertex-coloured mesh:
-// fascias, canopies, balconies, the mansard, the dock) and the lettering (one canvas atlas).
+// crossing and the balconies up its block; east of the tracks the long white house that took the goods hall's and the
+// AVIA block's place (the user's photograph, December 2026): the glazed stair at its north end with DAVOS SOURCE up the
+// wall beside it and the round emblem, the row of seven tall windows, the cantilevered canopy on its rods over the two
+// loading doors and the D-star-o-S mark, the solar panels on its roof; the block of flats beside the platform with its
+// windows scattered over the walls behind grey blinds and the corner of balconies at its south end, the garden wall along
+// the platform; the Heineken hall with its beige west front, the depot's board over the band of blue-framed windows, and
+// the green-grey mansard; north of the station the grey block of flats with the red reveals of its windows, offset from
+// floor to floor, and the lower grey block at its end. Eight meshes: four walls (render with punched windows, the flats'
+// render, the grey render, the halls' render), the glass, the roofs, the trim (one vertex-coloured mesh: fascias,
+// canopies, balconies, the mansard, the dock, the panels) and the lettering (one canvas atlas).
 
 excludeBuildings(DORF_UMGEBUNG.exclude);
 // (the player's walls on the surveyed outlines, one union per house, not on OSM's: js/landmarks.js)
@@ -37,12 +40,14 @@ const UP = 40 * STOREY;
 const CLOSED = 1000 * STOREY;
 // v of the halls' walls: metres over the row of windows' foot plus HALL_UP, a row in every HALL_STOREY (one row: the
 // windows a metre tall from HALL_UP on); u scaled to HALL_BAY
-const HALL_UP = 50, HALL_STOREY = 100, HALL_BAY = 3.3;
+const HALL_UP = 50, HALL_STOREY = 100, HALL_BAY = 5.4;
 // A window in its storey (the reference grid's metres up from the floor's foot), its half width: the render's and the
 // grey blocks' (tall, a red reveal on one side)
 const WIN = { lo: 0.95, hi: 2.4, half: 0.6 };
 const GWIN = { lo: 0.35, hi: 2.55, half: 0.45 };
-const HWIN = { half: 0.66 };
+const HWIN = { half: 2.2, h: 4.0 };
+// The flats' windows (in their storey, as WIN): a window, or a french window down to the floor in some bays
+const FWIN = { lo: 0.85, hi: 2.35, half: 0.6 };
 
 // --- Materials (linear colours) ----------------------------------------------------------------------------------------
 function materials() {
@@ -55,7 +60,8 @@ function materials() {
     const tinted = (m) => { m.vertexColors = true; return m; };
     M.plaster = tinted(SIMPLE_SKINS.windowed([1, 1, 1], STOREY, WIN.lo / STOREY, WIN.hi / STOREY, 0.9, 0.4, { bay: BAY, half: WIN.half }));
     M.grey = tinted(SIMPLE_SKINS.windowed([1, 1, 1], STOREY, GWIN.lo / STOREY, GWIN.hi / STOREY, 0.9, 0.45, { bay: BAY, half: GWIN.half }));
-    M.hall = tinted(SIMPLE_SKINS.windowed([1, 1, 1], HALL_STOREY, HALL_UP / HALL_STOREY, (HALL_UP + 1) / HALL_STOREY, 0.92, 0.15, { bay: HALL_BAY, half: HWIN.half }));
+    M.flats = tinted(SIMPLE_SKINS.windowed([1, 1, 1], STOREY, FWIN.lo / STOREY, FWIN.hi / STOREY, 0.9, 0.35, { bay: BAY, half: FWIN.half }));
+    M.hall = tinted(SIMPLE_SKINS.windowed([1, 1, 1], HALL_STOREY, HALL_UP / HALL_STOREY, (HALL_UP + HWIN.h) / HALL_STOREY, 0.92, 0.15, { bay: HALL_BAY, half: HWIN.half }));
     M.glass = SIMPLE_SKINS.glow([0.1, 0.12, 0.13], 0.1, 0.7, [1.0, 0.82, 0.6], 0.3);
     return M;
   }
@@ -117,7 +123,37 @@ function materials() {
       .mul(shiny).mul(glow.mul(1.1));
     M.grey = m;
   }
-  // The halls' render: a row of square windows in dark frames, a light pane cross, few lit at night
+  // The flats' render: windows in dark frames, each a little off its bay's middle (another way on every floor), some
+  // french windows down to the floor, some bays closed, grey blinds down before many, as the photograph has them
+  {
+    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
+    const { half, bay, bu, storey, fv, open } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: FWIN.half + 0.4 });
+    const id = hash(bay.mul(29.3).add(storey.mul(71.9)).add(half.mul(5.3)));
+    const tall = step(0.8, id), shut = float(1).sub(step(id, 0.14));
+    const x = bu.sub(hash(bay.mul(11.1).add(storey.mul(3.7)).add(half.mul(2.9))).sub(0.5).mul(0.8)); // (the offset: ±0.4 m)
+    const lo = mix(float(FWIN.lo), float(0.12), tall), hw = mix(float(FWIN.half), float(0.4), tall);
+    // (rectMask takes numbers: the half width and the foot here are nodes)
+    const nodeRect = (hwN, loN, hi) => smoothstep(hwN.add(0.012), hwN.sub(0.012), abs(x)).mul(smoothstep(loN.sub(0.012), loN.add(0.012), fv)).mul(smoothstep(hi + 0.012, hi - 0.012, fv));
+    const win = nodeRect(hw, lo, FWIN.hi).mul(open).mul(shut);
+    const pane = nodeRect(hw.sub(0.07), lo.add(0.07), FWIN.hi - 0.07).mul(open).mul(shut);
+    const blindId = hash(id.mul(613.7));
+    const drawn = step(0.45, blindId).mul(mix(float(0.5), float(1), step(0.7, blindId)));
+    const blind = step(float(FWIN.hi - 0.07).sub(drawn.mul(FWIN.hi - 0.14).sub(lo.mul(drawn))), fv).mul(pane);
+    const slats = smoothstep(0.3, 0.5, abs(fract(fv.div(0.08)).sub(0.5))).mul(fine);
+    const wall = tint.mul(mix(float(0.94), float(1.04), worldNoise(0.25)));
+    const glassC = mix(vec3(0.02, 0.025, 0.03), vec3(0.07, 0.085, 0.1), worldNoise(0.08));
+    let c = mix(wall, vec3(0.03, 0.03, 0.033), win);
+    c = mix(c, glassC, pane);
+    c = mix(c, vec3(0.2, 0.205, 0.21).mul(float(1).sub(slats.mul(0.35))), blind);
+    m.colorNode = c;
+    const shiny = pane.mul(float(1).sub(blind));
+    m.roughnessNode = mix(float(0.92), float(0.12), shiny);
+    m.metalnessNode = shiny.mul(0.5);
+    m.emissiveNode = litWindow(bay, storey.add(half.mul(1.7)), 47, { share: 0.45, late: 0.12, tone: twoTones([1.0, 0.76, 0.48], [0.88, 0.92, 1.0], 0.8) })
+      .mul(pane).mul(mix(float(1), float(0.3), blind)).mul(glow.mul(1.05));
+    M.flats = m;
+  }
+  // The long house's render: a row of tall windows in dark frames, four lights each with a transom, few lit at night
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.93, metalness: 0 });
     const half = windowGrid({ bay: HALL_BAY, storey: HALL_STOREY, closed: CLOSED, winHalf: HWIN.half }).half;
@@ -125,14 +161,14 @@ function materials() {
     const bay = floor(U.div(HALL_BAY).add(0.5)), bu = U.sub(bay.mul(HALL_BAY));
     const fv = fract(v.div(HALL_STOREY)).mul(HALL_STOREY);
     const open = step(abs(bay.mul(HALL_BAY)).add(HWIN.half + 0.4), half);
-    const win = rectMask(bu, fv, HWIN.half, HALL_UP, HALL_UP + 1).mul(open);
-    const pane = rectMask(bu, fv, HWIN.half - 0.08, HALL_UP + 0.08, HALL_UP + 0.92).mul(open);
-    const bar = smoothstep(0.035, 0.02, abs(bu)).mul(pane).mul(near);
-    const wall = tint.mul(mix(float(0.9), float(1.05), worldNoise(0.2)))
-      .mul(float(1).sub(rectMask(bu, fv, HWIN.half + 0.05, HALL_UP - 1.6, HALL_UP - 0.05, 0.3).mul(open).mul(0.06)));
-    let c = mix(wall, vec3(0.05, 0.05, 0.055), win);
+    const win = rectMask(bu, fv, HWIN.half, HALL_UP, HALL_UP + HWIN.h).mul(open);
+    const pane = rectMask(bu, fv, HWIN.half - 0.08, HALL_UP + 0.08, HALL_UP + HWIN.h - 0.08).mul(open);
+    const lights = abs(fract(bu.div(HWIN.half / 2).add(0.5)).sub(0.5)).mul(HWIN.half / 2);
+    const bar = smoothstep(0.045, 0.03, lights).max(smoothstep(0.045, 0.03, abs(fv.sub(HALL_UP + 2.6)))).mul(pane).mul(near);
+    const wall = tint.mul(mix(float(0.93), float(1.04), worldNoise(0.2)));
+    let c = mix(wall, vec3(0.03, 0.032, 0.035), win);
     c = mix(c, mix(vec3(0.03, 0.035, 0.04), vec3(0.09, 0.1, 0.11), worldNoise(0.1)), pane);
-    c = mix(c, vec3(0.5, 0.5, 0.49), bar);
+    c = mix(c, vec3(0.03, 0.032, 0.035), bar);
     m.colorNode = c;
     m.roughnessNode = mix(float(0.93), float(0.15), pane);
     m.metalnessNode = pane.mul(0.4);
@@ -157,32 +193,69 @@ function materials() {
 // --- The lettering: one canvas atlas ---------------------------------------------------------------------------------------
 const ATLAS_SIZE = [1024, 512];
 export const ATLAS = {
-  avia: [0, 0, 360, 128],
-  heineken: [376, 0, 440, 96],
-  daccapo: [0, 144, 704, 100],
-  allianz: [720, 144, 300, 60],
-  simons: [0, 260, 260, 62],
-  brocki: [276, 260, 440, 62]
+  heineken: [0, 0, 352, 312],
+  letters: [368, 0, 120, 312],
+  mark: [504, 0, 120, 200],
+  emblem: [640, 0, 200, 200],
+  daccapo: [0, 328, 704, 100],
+  allianz: [720, 328, 300, 60],
+  simons: [0, 440, 260, 62],
+  brocki: [276, 440, 440, 62]
 };
 
 function atlasTexture() {
   const { canvas: c, g, cell } = atlasCanvas(ATLAS_SIZE, ATLAS);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const board = (w, h, bg) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); };
-  // AVIA in red italic capitals on the white wall
-  cell('avia', (w, h) => {
-    g.fillStyle = '#d0141c'; g.font = 'italic bold 112px Helvetica, Arial, sans-serif';
-    g.fillText('AVIA', w / 2, h / 2 + 4, w - 12);
-  });
-  // the depot's board: green lettering on white, a red star before it
+  // The depot's front, opaque (7 × 6.2 m): the band of windows in blue frames in their yellow surround, the yellow band
+  // over it, the white board with rounded upper corners and the green lettering
   cell('heineken', (w, h) => {
-    board(w, h, '#f4f2ea');
-    g.strokeStyle = '#1f6b34'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
-    g.fillStyle = '#c4161c'; g.beginPath();
-    for (let i = 0; i < 10; i++) { const r = i % 2 ? 11 : 26, a = -Math.PI / 2 + (i * Math.PI) / 5; g.lineTo(52 + r * Math.cos(a), h / 2 + r * Math.sin(a)); }
-    g.fill();
-    g.fillStyle = '#1f6b34'; g.font = 'bold 64px Georgia, "Times New Roman", serif';
-    g.fillText('Heineken', w / 2 + 34, h / 2 + 3, w - 120);
+    const k = h / 6.2, wall = '#c9b48a';
+    board(w, h, wall);
+    const gy0 = h - 0.05 * k, gy1 = h - 2.85 * k; // (the window band from 0.05 to 2.85 m)
+    g.fillStyle = '#f2c500'; g.fillRect(0.25 * k, gy1 - 0.75 * k, w - 0.5 * k, gy0 - gy1 + 0.75 * k);
+    g.fillStyle = '#1d4fa8';
+    const cols = 11, rows = 3, x0 = 0.45 * k, x1 = w - 0.45 * k, y0 = gy1 + 0.12 * k, y1 = gy0 - 0.15 * k;
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const cw = (x1 - x0) / cols, ch = (y1 - y0) / rows;
+      g.fillStyle = '#1d4fa8'; g.fillRect(x0 + i * cw + 1, y0 + j * ch + 1, cw - 2, ch - 2);
+      g.fillStyle = (i * 7 + j * 3) % 5 ? '#26323f' : '#3d4c5c'; g.fillRect(x0 + i * cw + 5, y0 + j * ch + 5, cw - 10, ch - 10);
+    }
+    // the board: 2.55 m high from 3.6 m up, its upper corners rounded
+    const by1 = h - 3.6 * k, by0 = h - 6.15 * k, bx0 = 0.2 * k, bx1 = w - 0.2 * k, r = 0.9 * k;
+    g.fillStyle = '#f4f3ee'; g.beginPath();
+    g.moveTo(bx0, by1); g.lineTo(bx0, by0 + r); g.quadraticCurveTo(bx0, by0, bx0 + r, by0);
+    g.lineTo(bx1 - r, by0); g.quadraticCurveTo(bx1, by0, bx1, by0 + r); g.lineTo(bx1, by1); g.closePath(); g.fill();
+    g.strokeStyle = '#1b1b1b'; g.lineWidth = 3; g.font = 'bold 66px Georgia, "Times New Roman", serif';
+    g.strokeText('Heineken', w / 2, (by0 + by1) / 2 + 6, w - 40);
+    g.fillStyle = '#1f6b34'; g.fillText('Heineken', w / 2, (by0 + by1) / 2 + 6, w - 40);
+  });
+  // DAVOS SOURCE in grey capitals up the white wall beside the glazed stair, two lines turned on their side
+  cell('letters', (w, h) => {
+    g.save(); g.translate(w / 2, h / 2); g.rotate(-Math.PI / 2);
+    g.fillStyle = '#3a3d42'; g.font = 'bold 50px Helvetica, Arial, sans-serif';
+    g.fillText('D A V O S', 0, -28, h - 16); g.fillText('S O U R C E', 0, 30, h - 16);
+    g.restore();
+  });
+  // the mark between the loading doors: D and a star over a double arrow, o and S under it
+  cell('mark', (w, h) => {
+    g.fillStyle = '#26282c'; g.strokeStyle = '#26282c';
+    g.font = 'bold 72px Helvetica, Arial, sans-serif'; g.fillText('D', w * 0.36, h * 0.2);
+    g.font = 'bold 40px Helvetica, Arial, sans-serif'; g.fillText('\u2605', w * 0.72, h * 0.12);
+    g.font = 'bold 40px Helvetica, Arial, sans-serif'; g.fillText('o', w * 0.33, h * 0.7);
+    g.font = 'bold 72px Helvetica, Arial, sans-serif'; g.fillText('S', w * 0.64, h * 0.8);
+    g.lineWidth = 5; g.beginPath(); g.moveTo(w * 0.5, h * 0.34); g.lineTo(w * 0.5, h * 0.62); g.stroke();
+    for (const [y, d] of [[h * 0.34, 1], [h * 0.62, -1]]) { g.beginPath(); g.moveTo(w * 0.4, y + d * 14); g.lineTo(w * 0.5, y); g.lineTo(w * 0.6, y + d * 14); g.stroke(); }
+  });
+  // the round emblem: a dark disc, a simplified pattern of small white figures in rows
+  cell('emblem', (w, h) => {
+    g.fillStyle = '#2b2e33'; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 2, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#d8d8d4'; g.fillStyle = '#d8d8d4'; g.lineWidth = 3;
+    for (const [dy, n] of [[-52, 3], [-22, 4], [8, 1], [36, 4], [64, 3]]) for (let i = 0; i < n; i++) {
+      const x = w / 2 + (i - (n - 1) / 2) * 22, y = h / 2 + dy;
+      g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x, y + 9); g.moveTo(x - 7, y - 4); g.lineTo(x, y); g.lineTo(x + 7, y - 4); g.stroke();
+    }
+    g.fillRect(w / 2 - 46, h / 2 - 1, 92, 4);
   });
   // the café's fascia: its name between its kinds
   cell('daccapo', (w, h) => {
@@ -216,7 +289,9 @@ const C = {
   fascia: [0.045, 0.032, 0.024], cornice: [0.62, 0.6, 0.55], coping: [0.34, 0.345, 0.35], canopy: [0.62, 0.6, 0.55], soffit: [0.4, 0.38, 0.33],
   plinth: [0.16, 0.15, 0.14], slab: [0.55, 0.53, 0.48], timber: [0.16, 0.08, 0.035], rail: [0.2, 0.2, 0.2], pane: [0.03, 0.035, 0.042],
   door: [0.17, 0.18, 0.19], louvre: [0.45, 0.46, 0.46], concrete: [0.27, 0.27, 0.26], post: [0.3, 0.31, 0.32], white: [0.6, 0.6, 0.58],
-  slate: [0.085, 0.105, 0.095], dormer: [0.2, 0.11, 0.05], recess: [0.03, 0.03, 0.034], pillar: [0.27, 0.275, 0.28]
+  slate: [0.085, 0.105, 0.095], dormer: [0.2, 0.11, 0.05], recess: [0.03, 0.03, 0.034], pillar: [0.27, 0.275, 0.28],
+  frame: [0.035, 0.036, 0.04], sill: [0.5, 0.5, 0.49], rod: [0.45, 0.46, 0.47], doorRib: [0.06, 0.065, 0.07], metal: [0.4, 0.41, 0.42],
+  panel: [0.025, 0.03, 0.045], loading: [0.065, 0.07, 0.075], soffitWhite: [0.5, 0.5, 0.48]
 };
 
 /** The highest and the lowest ground half a metre before a wall */
@@ -267,7 +342,7 @@ function buildPart(B, part) {
     const foot = Math.max(base, coveredHeight(part, F));
     if (foot >= top - 0.02) continue;
     const tint = TINT[onList(part.tints, a, b)?.tint || part.tint];
-    const closed = part.closed || F.len < 2.2;
+    const closed = part.closed || F.len < 2.2 || !!onList(part.blank, a, b);
     if (part.skin === 'hall') wallQuad(B, part, F, 0, F.len, foot, top, !closed, tint);
     else {
       const g = groundAlong(F);
@@ -357,27 +432,105 @@ function buildDacCapo(B) {
   }
 }
 
-// The goods hall and the AVIA block: their volumes, the AVIA's front, the hall's door and louvre, the loading dock and
-// the entrance canopy on its posts
+/** A thin oriented box collider along a stretch a → b (plan), `thick` m across, at world heights */
+function segCollider(a, b, thick, y0, y1) {
+  const F = wallFrame(a, b), [cx, cz] = onWall(F, F.len / 2, 0);
+  return obb(cx, cz, F.len / 2, thick / 2, F.u[0], -F.u[1], y0, y1);
+}
+/** Rows of solar panels on a roof: a row across the line F at every `step` from s0 to s1, its middle `in` m in from the
+ * line (F.n points out of the house), each row panels of `w` × `depth` m with a gap, raised `rise` at its back edge */
+function solarRows(B, F, S, roofY) {
+  const P = (ss, o, y) => { const [x, z] = onWall(F, ss, o); return [x, y, z]; };
+  const n = Math.max(1, Math.floor(S.across / (S.w + 0.1)));
+  for (let s = S.s0; s <= S.s1 + 1e-6; s += S.step) {
+    for (let k = 0; k < n; k++) {
+      const o0 = -S.in - S.across / 2 + k * (S.w + 0.1), o1 = o0 + S.w, y0 = roofY + 0.15, y1 = y0 + S.rise;
+      // (the panel faces up, tilted towards larger s; its back and the frame under it dark)
+      B.quad('trim', P(s, o1, y1), P(s, o0, y1), P(s + S.depth, o0, y0), P(s + S.depth, o1, y0), undefined, { colour: C.panel });
+      B.quad('trim', P(s, o0, roofY), P(s, o1, roofY), P(s, o1, y1), P(s, o0, y1), undefined, { colour: C.post });
+    }
+  }
+}
+
+// The long house where the goods hall and the AVIA block stood: their volumes, the track side (the glazed stair, the
+// lettering and the emblem, the tall windows, the canopy on its rods over the loading doors, the mark, the kerb), the
+// louvre on the south end, the hood and the solar panels on the roof, the loading dock on the east side and the entrance
+// canopy on its posts
 function buildGoodsHall(B, colliders) {
   const H = building('goods-hall');
   for (const p of H.parts) buildPart(B, p);
-  const A = H.aviaFront, F = wallFrame(A.a, A.b), L = A.letters;
-  B.decal(F, L.s, L.s + L.w, 0.03, L.y0, L.y1, 'avia');
-  for (const [s, half] of A.slits) {
-    B.box('trim', F, s - half - 0.06, s + half + 0.06, 0, 0.03, A.slitY[0] - 0.06, A.slitY[1] + 0.06, C.fascia);
-    B.box('trim', F, s - half, s + half, 0.03, 0.05, A.slitY[0], A.slitY[1], C.pane);
+  const T = H.front, F = wallFrame(T.a, T.b), o = T.off;
+  const gAt = (s0, s1) => { let lo = Infinity; for (let s = s0; s <= s1 + 1e-6; s += Math.max(0.5, (s1 - s0) / 6)) lo = Math.min(lo, groundHeight(...onWall(F, s, 0.6))); return lo; };
+  // the glazed stair: glass on the track side and round the corner on the north end, dark mullions and transoms
+  {
+    const G = T.glazing, g = gAt(G.s0, G.s1), y0 = g + G.g0, y1 = g + G.g1;
+    const pane = (W, s0, s1, off) => {
+      const P = (ss, y) => { const [x, z] = onWall(W, ss, off); return [x, y, z]; };
+      B.quad('glass', P(s0, y0), P(s1, y0), P(s1, y1), P(s0, y1), [[s0, 0], [s1, 0], [s1, y1 - y0], [s0, y1 - y0]]);
+      B.box('trim', W, s0 - 0.06, s1 + 0.06, off - 0.02, off + 0.05, y0 - 0.12, y0, C.frame);
+      B.box('trim', W, s0 - 0.06, s1 + 0.06, off - 0.02, off + 0.05, y1, y1 + 0.12, C.frame);
+      for (let s = s0; s <= s1 + 1e-6; s += (s1 - s0) / Math.max(1, Math.round((s1 - s0) / G.mullion))) B.box('trim', W, s - 0.04, s + 0.04, off, off + 0.06, y0, y1, C.frame);
+      for (let y = y0 + G.transom; y < y1 - 0.5; y += G.transom) B.box('trim', W, s0, s1, off, off + 0.06, y - 0.04, y + 0.04, C.frame);
+    };
+    pane(F, G.s0, G.s1, o);
+    const N = building('goods-hall').parts.find((p) => p.id === 'avia').blank[1], NF = wallFrame(N.a, N.b);
+    pane(NF, 0.15, NF.len - 0.15, 0.04);
   }
-  for (const s of A.small) {
-    B.box('trim', F, s - A.smallHalf - 0.06, s + A.smallHalf + 0.06, 0, 0.03, A.smallY[0] - 0.06, A.smallY[1] + 0.06, C.fascia);
-    B.box('trim', F, s - A.smallHalf, s + A.smallHalf, 0.03, 0.05, A.smallY[0], A.smallY[1], C.pane);
+  // the lettering and the emblem
+  {
+    const L = T.letters, g = gAt(L.s0, L.s1);
+    B.decal(F, L.s0, L.s1, o, g + L.g0, g + L.g1, 'letters');
+    const E = T.emblem, ge = gAt(E.s - E.d / 2, E.s + E.d / 2);
+    B.decal(F, E.s - E.d / 2, E.s + E.d / 2, o, ge + E.g - E.d / 2, ge + E.g + E.d / 2, 'emblem');
+    const M = T.mark, gm = gAt(M.s - M.w / 2, M.s + M.w / 2);
+    B.decal(F, M.s - M.w / 2, M.s + M.w / 2, o, gm + M.g0, gm + M.g1, 'mark');
   }
-  const HF = H.hallFront, W = wallFrame(HF.a, HF.b);
-  for (const [s, half] of HF.doors) {
-    const g = groundHeight(...onWall(W, s, 0.5));
-    B.box('trim', W, s - half, s + half, 0, 0.06, g - 0.3, g + 2.6, C.door);
+  // the tall windows: the glass a little in from the wall's face, a dark frame round it, the lights' mullions, a transom
+  {
+    const W = T.windows;
+    for (let k = 0; k < W.n; k++) {
+      const s0 = W.s0 + k * W.pitch, s1 = s0 + W.w;
+      const P = (ss, y) => { const [x, z] = onWall(F, ss, o - 0.08); return [x, y, z]; };
+      B.quad('glass', P(s0, W.y0), P(s1, W.y0), P(s1, W.y1), P(s0, W.y1), [[s0, 0], [s1, 0], [s1, W.y1 - W.y0], [s0, W.y1 - W.y0]]);
+      // (the frames reach back 0.45 m: the hall's wall lies up to 0.25 m behind the front's line)
+      B.box('trim', F, s0 - 0.1, s1 + 0.1, o - 0.45, o + 0.02, W.y0 - 0.1, W.y0, C.frame);
+      B.box('trim', F, s0 - 0.1, s1 + 0.1, o - 0.45, o + 0.02, W.y1, W.y1 + 0.1, C.frame);
+      for (let i = 0; i <= W.lights; i++) { const s = s0 + (i * W.w) / W.lights; B.box('trim', F, s - 0.05, s + 0.05, o - (i % W.lights ? 0.1 : 0.45), o, W.y0, W.y1, C.frame); }
+      B.box('trim', F, s0, s1, o - 0.1, o - 0.02, W.y0 + 2.6 - 0.04, W.y0 + 2.6 + 0.04, C.frame);
+      B.box('trim', F, s0 - 0.12, s1 + 0.12, o, o + 0.12, W.y0 - 0.16, W.y0 - 0.1, C.sill);
+    }
   }
-  { const [s, half] = HF.louvre, g = groundHeight(...onWall(W, s, 0.5)); B.box('trim', W, s - half, s + half, 0, 0.1, g + 1.6, g + 4.4, C.louvre); }
+  // the canopy: a white slab out from the wall, a fascia round it, the raking rods from its front edge to the wall
+  {
+    const K = T.canopy, g = gAt(K.s0, K.s1), y0 = g + K.g, y1 = y0 + K.thick;
+    B.box('trim', F, K.s0, K.s1, o - 0.45, o + K.depth, y0, y1, C.white, { top: 'roof' });
+    for (let i = 0; i < K.rods; i++) {
+      const s = K.s0 + 0.6 + (i * (K.s1 - K.s0 - 1.2)) / (K.rods - 1);
+      const [x0, z0] = onWall(F, s, o + K.depth - 0.1), [x1, z1] = onWall(F, s, o);
+      const a = [x0, y1 + 0.05, z0], b = [x1, y1 + K.rodUp, z1];
+      const d = 0.025, side = [F.u[0] * d, 0, F.u[1] * d];
+      B.quad('trim', [a[0] - side[0], a[1], a[2] - side[2]], [a[0] + side[0], a[1], a[2] + side[2]], [b[0] + side[0], b[1], b[2] + side[2]], [b[0] - side[0], b[1], b[2] - side[2]], undefined, { colour: C.rod });
+      B.quad('trim', [a[0] + side[0], a[1], a[2] + side[2]], [a[0] - side[0], a[1], a[2] - side[2]], [b[0] - side[0], b[1], b[2] - side[2]], [b[0] + side[0], b[1], b[2] + side[2]], undefined, { colour: C.rod });
+    }
+    // the loading doors: dark grey, ribbed, from the kerb up
+    for (const D of T.doors) {
+      const gd = gAt(D.s - D.w / 2, D.s + D.w / 2);
+      B.box('trim', F, D.s - D.w / 2, D.s + D.w / 2, o - 0.45, o - 0.04, gd - 0.3, gd + D.g, C.loading);
+      for (let y = gd + 0.5; y < gd + D.g; y += 0.5) B.box('trim', F, D.s - D.w / 2, D.s + D.w / 2, o - 0.04, o - 0.02, y - 0.02, y + 0.02, C.doorRib);
+      B.box('trim', F, D.s - D.w / 2 - 0.08, D.s + D.w / 2 + 0.08, o - 0.45, o + 0.02, gd + D.g, gd + D.g + 0.08, C.frame);
+    }
+    const R = T.kerb, gk = gAt(R.s0, R.s1);
+    B.box('trim', F, R.s0, R.s1, o - 0.45, o + R.depth, gk - 0.4, gk + R.g, C.concrete, { top: 'trim' });
+  }
+  // the louvre high on the south end
+  { const Lv = H.louvre, LF = wallFrame(Lv.a, Lv.b); B.box('trim', LF, Lv.s - Lv.w / 2, Lv.s + Lv.w / 2, 0, 0.06, Lv.y0, Lv.y1, C.louvre); }
+  // the roof: the hood at the south end, the solar panels across it
+  {
+    const top = H.parts[0].top, R = H.roofKit, Hd = R.hood;
+    B.box('trim', F, Hd.s - Hd.w / 2, Hd.s + Hd.w / 2, -Hd.in - Hd.w / 2, -Hd.in + Hd.w / 2, top - 0.1, top + Hd.h, C.metal);
+    B.box('trim', F, Hd.s - Hd.w / 2 - 0.15, Hd.s + Hd.w / 2 + 0.15, -Hd.in - Hd.w / 2 - 0.15, -Hd.in + Hd.w / 2 + 0.15, top + Hd.h, top + Hd.h + 0.18, C.metal);
+    solarRows(B, F, R.solar, top);
+  }
   // the dock: a concrete prism from under the ground to its top
   const dock = outwardRing(H.dock.ring), dLow = baseOf(dock);
   for (let i = 0; i < dock.length; i++) {
@@ -398,15 +551,49 @@ function buildGoodsHall(B, colliders) {
   }
 }
 
-// The white house beside the platform: its volumes and the timber balcony at its south end
-function buildPlatformHouse(B) {
-  const P = building('platform-house');
-  for (const p of P.parts) buildPart(B, p);
-  const Bc = P.balcony, F = wallFrame(Bc.a, Bc.b);
-  for (const y of Bc.floors) {
-    B.box('trim', F, Bc.from, Bc.to, 0, Bc.out, y - 0.2, y, C.timber);
-    B.box('trim', F, Bc.from, Bc.to, Bc.out - 0.06, Bc.out, y, y + 1.0, C.timber);
-    for (const s of [Bc.from, Bc.to]) B.box('trim', F, s - 0.03, s + 0.03, 0, Bc.out, y, y + 1.0, C.timber);
+// The block of flats beside the platform: its volume, the balconies in its south-east corner (slabs, black rails, the
+// roof slab over them), the solar panels, the garden wall along the platform
+function buildPlatformHouse(B, colliders) {
+  const P = building('platform-house'), house = P.parts[0];
+  buildPart(B, house);
+  const Lg = P.loggia, lr = outwardRing(Lg.ring);
+  const slab = (y0, y1) => {
+    for (let i = 0; i < lr.length; i++) {
+      const W = wallFrame(lr[i], lr[(i + 1) % lr.length]);
+      if (onList(Lg.open, lr[i], lr[(i + 1) % lr.length])) B.box('trim', W, 0, W.len, -0.02, 0.02, y0, y1, C.white);
+    }
+    flatRoof(B, lr, y1, { bucket: 'trim', colour: C.white });
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(lr.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
+      const p = [lr[i], lr[j], lr[k]].map((q) => [q[0], y0, q[1]]);
+      // (facing down whichever way the triangulation turned)
+      const down = (p[1][2] - p[0][2]) * (p[2][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[2][2] - p[0][2]) < 0;
+      const t = down ? p : [p[0], p[2], p[1]];
+      B.tri('trim', t[0], t[1], t[2], undefined, { colour: C.soffitWhite });
+    }
+  };
+  for (const y of Lg.floors) {
+    slab(y - Lg.slab, y);
+    for (const e of Lg.open) {
+      const W = wallFrame(e.a, e.b);
+      // (the rail's frame: the open side seen from outside, its posts every 0.12 m drawn as a dark band of bars)
+      const Wf = pointInRing(Lg.ring, ...onWall(W, W.len / 2, 0.2)) ? wallFrame(e.b, e.a) : W;
+      B.box('trim', Wf, 0.05, Wf.len - 0.05, -0.1, -0.05, y + Lg.rail - 0.05, y + Lg.rail, C.rail);
+      for (let s = 0.1; s < Wf.len - 0.05; s += 0.12) B.box('trim', Wf, s - 0.012, s + 0.012, -0.09, -0.065, y, y + Lg.rail - 0.05, C.rail);
+    }
+  }
+  slab(house.top - Lg.roof, house.top);
+  // the solar panels on the roof
+  const S = P.solar;
+  solarRows(B, wallFrame(S.a, S.b), S, house.top);
+  // the garden wall: white, its coping, a collider along each stretch
+  const Gw = P.gardenWall;
+  for (let i = 0; i + 1 < Gw.pts.length; i++) {
+    const W = wallFrame(Gw.pts[i], Gw.pts[i + 1]);
+    let lo = Infinity;
+    for (let s = 0; s <= W.len; s += 1) lo = Math.min(lo, groundHeight(...onWall(W, s, 0)));
+    B.box('trim', W, -0.02, W.len + 0.02, -Gw.thick / 2, Gw.thick / 2, lo - 0.4, Gw.top, C.white);
+    B.box('trim', W, -0.04, W.len + 0.04, -Gw.thick / 2 - 0.03, Gw.thick / 2 + 0.03, Gw.top, Gw.top + 0.06, C.coping);
+    colliders.push(segCollider(Gw.pts[i], Gw.pts[i + 1], Gw.thick, lo - 0.4, Gw.top + 0.06));
   }
 }
 
@@ -445,6 +632,8 @@ function buildHeineken(B) {
   flatRoof(B, T, M.top);
   const S = H.sign, F = wallFrame(S.a, S.b), mid = F.len * S.at;
   B.decal(F, mid - S.w / 2, mid + S.w / 2, 0.04, S.y0, S.y1, 'heineken');
+  // (a lamp arm over the board's ends, as on the photograph)
+  for (const t of [-0.32, 0.32]) B.box('trim', F, mid + t * S.w - 0.04, mid + t * S.w + 0.04, 0.04, 0.6, S.y1 + 0.25, S.y1 + 0.31, C.rail);
 }
 
 // The grey blocks: their volumes, the recessed ground floor at the flats' south-west corner with its pillars
@@ -473,11 +662,11 @@ export function buildBhfDorfUmgebung(scene) {
   const root = new THREE.Group();
   root.name = 'Bahnhof Davos Dorf, its neighbours';
   root.userData.terrain = 'absolute'; // its heights are surveyed (main.js placeOnTerrain leaves it be)
-  const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls: ['plaster', 'grey', 'hall'], name: 'Bhf Dorf' }), M = materials();
+  const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls: ['plaster', 'flats', 'grey', 'hall'], name: 'Bhf Dorf' }), M = materials();
   const colliders = [];
   buildDacCapo(B);
   buildGoodsHall(B, colliders);
-  buildPlatformHouse(B);
+  buildPlatformHouse(B, colliders);
   buildHeineken(B);
   buildGreyBlocks(B);
   M.decal = decalMaterial(atlasTexture());

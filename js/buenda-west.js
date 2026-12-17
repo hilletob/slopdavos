@@ -7,10 +7,10 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
 import {
-  BAY, HOUSES, STOREY, WIN, at, groundOutline, onWall, outwardRing, partTop, pointInRing, roofFrame, roofY, wallFrame, wallOut
+  ATLAS, ATLAS_SIZE, BAY, HOUSES, STOREY, WIN, at, groundOutline, onWall, outwardRing, partTop, pointInRing, roofFrame, roofY, storeyOf, wallFrame, wallOut
 } from './buenda-west-data.js';
 
-export { HOUSES };
+export { HOUSES, ATLAS };
 
 // The houses along the Bündastrasse's west part in Davos Dorf rebuilt by hand (js/buenda-west-data.js), standing in for
 // their swissBUILDINGS3D volumes, which the streamed tiles drew as white blocks with the town houses' windows (the
@@ -18,7 +18,8 @@ export { HOUSES };
 // render's colour, logs or larch boards on the chalets, windows drawn by the walls' material from their uv (metres along
 // the wall from its middle, metres up the house's floors' grid) with the shutters of their house, timber balcony bands,
 // loggias, porches, garage doors, eaves slabs. One merged mesh per material for the whole quarter: the walls (their
-// colours as vertex colours), the roofs, the trim (vertex colours), the porches' and gables' glass and Grisonetta's name.
+// colours as vertex colours), the roofs, the trim (vertex colours), the porches' and gables' glass, Grisonetta's name and
+// the house number of Dischmastrasse 17.
 
 for (const h of HOUSES) excludeBuildings(h.exclude);
 // (the player's walls on the surveyed walls at the ground, one union outline per house, not on OSM's outlines:
@@ -26,10 +27,12 @@ for (const h of HOUSES) excludeBuildings(h.exclude);
 for (const h of HOUSES) if (h.id) SURVEYED_FOOTPRINTS.set(h.id, [groundOutline(h)]);
 
 const S = STOREY;
-// v of a wall: metres up its house's floors' grid (the ground floor's foot at 40 storeys); closed walls carry
-// v − CLOSED, timber ± TIMBER (all multiples of a storey: the window grid's place in its storey stays)
+// v of a wall: nominal metres up its house's floors' grid (a house's own storey drawn as S; the ground floor's foot at 40
+// storeys); closed walls carry v − CLOSED, timber ± TIMBER (all multiples of a storey: the window grid's place stays)
 const UP = 40 * S, CLOSED = 300 * S, TIMBER = 1000 * S;
-const vOf = (house, y) => y - house.floor + UP;
+const vOf = (house, y) => ((y - house.floor) * S) / storeyOf(house) + UP;
+// a house's windows in metres over its storeys' feet (the nominal ones scaled to its storey)
+const winOf = (house) => { const k = storeyOf(house) / S; return { lo: WIN.lo * k, hi: WIN.hi * k }; };
 // aHalf: the half length the bays are laid out on (in the house's scaled metres), + 1000 × the shutters' kind +
 // 10000 × the house's index (its lit windows of its own)
 const halfCode = (hi, house, half) => half + 1000 * house.shutters + 10000 * hi;
@@ -96,9 +99,7 @@ function materials() {
   return M;
 }
 
-// --- Grisonetta's name: one canvas atlas ---------------------------------------------------------------------------------
-const ATLAS_SIZE = [512, 64];
-export const ATLAS = { grisonetta: [0, 0, 512, 64] };
+// --- The lettering: one canvas atlas (Grisonetta's name, the house number 17 on the Dischmastrasse) ------------------------
 function atlasTexture() {
   const { canvas, g, cell } = atlasCanvas(ATLAS_SIZE, ATLAS);
   cell('grisonetta', (w, h) => {
@@ -107,6 +108,14 @@ function atlasTexture() {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('GRISONETTA', w / 2, h / 2 + 2);
   });
+  // a white plate with a black number in a thin frame
+  cell('no17', (w, h) => {
+    g.fillStyle = '#1c1c1c'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f2f2ee'; g.fillRect(4, 4, w - 8, h - 8);
+    g.fillStyle = '#151515'; g.font = `700 ${Math.round(h * 0.66)}px sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('17', w / 2, h / 2 + 2);
+  });
   return canvasTexture(canvas);
 }
 
@@ -114,7 +123,7 @@ function atlasTexture() {
 const TRIM = {
   plinth: [0.22, 0.215, 0.205], frame: FRAME_C, soffit: [0.09, 0.05, 0.028], fascia: [0.11, 0.058, 0.03],
   concrete: [0.36, 0.35, 0.33], timber: [0.16, 0.085, 0.045], metal: [0.2, 0.21, 0.22], glassRail: [0.2, 0.25, 0.27],
-  sill: [0.3, 0.29, 0.27], slate: [0.12, 0.12, 0.13]
+  sill: [0.3, 0.29, 0.27], slate: [0.12, 0.12, 0.13], larch: [0.34, 0.17, 0.075], greyBoards: [0.17, 0.155, 0.135]
 };
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -156,8 +165,8 @@ function groundAlong(F, s0 = 0, s1 = F.len) {
 }
 /** The foot of the lowest storey of a house whose windows stand `y` or higher */
 function storeyFrom(house, y) {
-  const k = Math.ceil((y - WIN.lo - house.floor) / S - 1e-9);
-  return house.floor + k * S;
+  const st = storeyOf(house), k = Math.ceil((y - winOf(house).lo - house.floor) / st - 1e-9);
+  return house.floor + k * st;
 }
 // (a wall the part names blind: its segment's ends on the wall's line, within it)
 function blindWall(part, F) {
@@ -174,7 +183,7 @@ const timberColour = (house) => house.timber?.colour || [0.2, 0.105, 0.055];
 // 0.25 m, cut into runs where both are straight, each run into slices at the levels where its look changes (the
 // windows' band, the logs); the gables' windows as trim over the band
 function wall(B, hi, house, pi, F) {
-  const part = house.parts[pi], scale = house.bay || 1;
+  const part = house.parts[pi], scale = house.bay || 1, st = storeyOf(house), W = winOf(house);
   const n = Math.max(1, Math.ceil(F.len / 0.25));
   const sK = [], top = [], bot = [];
   for (let k = 0; k <= n; k++) {
@@ -188,8 +197,8 @@ function wall(B, hi, house, pi, F) {
   // the band of windows' top: the last storey whose windows fit under the wall's lowest top
   const minTop = Math.min(...top);
   let snap = storeyFrom(house, -100);
-  while (snap + S + WIN.hi + 0.2 <= minTop) snap += S;
-  const bandTop = part.closed ? -Infinity : snap + WIN.hi + 0.2;
+  while (snap + st + W.hi + 0.2 <= minTop) snap += st;
+  const bandTop = part.closed ? -Infinity : snap + W.hi + 0.2;
   // runs where top and foot are straight
   const runs = [];
   let k0 = 0;
@@ -211,7 +220,7 @@ function wall(B, hi, house, pi, F) {
     const covered = Math.max(ba, bb) > house.base + 0.01;
     const clear = Math.max(0.15, (house.plinth || 0) + 0.1);
     let from = covered ? Math.max(ba, bb) + 0.3 : groundAlong(F, sa, sb) + clear;
-    if (part.winFrom !== undefined) from = Math.max(from, part.winFrom + WIN.lo);
+    if (part.winFrom !== undefined) from = Math.max(from, part.winFrom + W.lo);
     const win0 = part.closed || blindWall(part, F) ? Infinity : storeyFrom(house, from);
     const levels = [win0, bandTop, tBand].filter((y) => Number.isFinite(y)).sort((p, q) => p - q);
     // the run cut where its top or foot crosses a level
@@ -248,25 +257,25 @@ function wall(B, hi, house, pi, F) {
   }
   // the gable's windows: a storey or two over the band where the gable is wide enough
   if (part.roofs && !part.closed) {
-    for (let y = snap + S; y + WIN.hi + 0.3 < Math.max(...top); y += S) {
-      const need = y + WIN.hi + 0.3;
+    for (let y = snap + st; y + W.hi + 0.3 < Math.max(...top); y += st) {
+      const need = y + W.hi + 0.3;
       let g0 = null, g1 = null;
-      for (let k = 0; k <= n; k++) if (top[k] >= need && bot[k] < y + WIN.lo - 0.1) { if (g0 === null) g0 = sK[k]; g1 = sK[k]; }
+      for (let k = 0; k <= n; k++) if (top[k] >= need && bot[k] < y + W.lo - 0.1) { if (g0 === null) g0 = sK[k]; g1 = sK[k]; }
       if (g0 === null || g1 - g0 < 1.6) continue;
       const m = (g0 + g1) / 2, list = g1 - g0 > 4.6 ? [m - 1.15, m + 1.15] : [m];
-      for (const s of list) gableWindow(B, F, s, y);
+      for (const s of list) gableWindow(B, F, s, y, W);
     }
   }
   plinth(B, house, F, sK, bot);
 }
 // A window in a gable: its white frame, a post, its glass (lit at night)
-function gableWindow(B, F, s, y) {
+function gableWindow(B, F, s, y, W = WIN) {
   const h = WIN.half;
-  B.box('trim', F, s - h - 0.07, s + h + 0.07, 0, 0.05, y + WIN.lo - 0.07, y + WIN.hi + 0.07, TRIM.frame);
-  B.box('trim', F, s - 0.035, s + 0.035, 0.08, 0.11, y + WIN.lo, y + WIN.hi, TRIM.frame);
+  B.box('trim', F, s - h - 0.07, s + h + 0.07, 0, 0.05, y + W.lo - 0.07, y + W.hi + 0.07, TRIM.frame);
+  B.box('trim', F, s - 0.035, s + 0.035, 0.08, 0.11, y + W.lo, y + W.hi, TRIM.frame);
   const P = (q, yy) => { const [x, z] = onWall(F, q, 0.08); return [x, yy, z]; };
-  B.quad('glass', P(s - h, y + WIN.lo), P(s + h, y + WIN.lo), P(s + h, y + WIN.hi), P(s - h, y + WIN.hi));
-  B.box('trim', F, s - h - 0.1, s + h + 0.1, 0, 0.14, y + WIN.lo - 0.12, y + WIN.lo - 0.05, TRIM.sill);
+  B.quad('glass', P(s - h, y + W.lo), P(s + h, y + W.lo), P(s + h, y + W.hi), P(s - h, y + W.hi));
+  B.box('trim', F, s - h - 0.1, s + h + 0.1, 0, 0.14, y + W.lo - 0.12, y + W.lo - 0.05, TRIM.sill);
 }
 // A plinth of grey render along a wall's foot, `plinth` m over the ground where the wall stands free
 function plinth(B, house, F, sK, bot) {
@@ -305,8 +314,9 @@ function roof(B, R) {
     quadOut(B, 'trim', [[a[0], a[1] + 0.03, a[2]], [b[0], b[1] + 0.03, b[2]], [b[0], b[1] - 0.26, b[2]], [a[0], a[1] - 0.26, a[2]]], centre, { colour: TRIM.fascia });
   }
 }
-// The eaves slab round a flat part's top (or a slab at `y`): a box along every edge whose wall stands free up there
-function slab(B, part, out, thick, colour, y) {
+// The eaves slab round a flat part's top (or a slab at `y`): a box along every edge whose wall stands free up there;
+// `roofed`, the roof's skin over it too (a wide overhang, its snow in winter, the box's top under it)
+function slab(B, part, out, thick, colour, y, roofed = false) {
   const R = outwardRing(part.ring);
   for (let i = 0; i < R.length; i++) {
     const F = wallFrame(R[i], R[(i + 1) % R.length]);
@@ -314,6 +324,10 @@ function slab(B, part, out, thick, colour, y) {
     const [x, z] = onWall(F, F.len / 2, 0.3);
     if (coverAt(part, x, z) >= y - 0.05) continue;
     B.box('trim', F, -out, F.len + out, -0.05, out, y - thick, y + 0.03, colour);
+    if (roofed) {
+      const P = (s, o) => { const [px, pz] = onWall(F, s, o); return [px, y + 0.045, pz]; };
+      quadUp(B, 'roof', [P(-out, -0.05), P(F.len + out, -0.05), P(F.len + out, out), P(-out, out)], true);
+    }
   }
 }
 
@@ -323,7 +337,10 @@ function balcony(B, house, Bl) {
   const s0 = Bl.s0 ?? 0.2, s1 = Bl.s1 ?? F.len - 0.2, d = Bl.depth, rh = 1.0;
   const kinds = {
     timber: { slab: TRIM.concrete, panel: TRIM.timber, rail: TRIM.timber, post: TRIM.timber },
-    glass: { slab: TRIM.concrete, panel: TRIM.glassRail, rail: TRIM.metal, post: TRIM.metal }
+    glass: { slab: TRIM.concrete, panel: TRIM.glassRail, rail: TRIM.metal, post: TRIM.metal },
+    // fresh larch boards (Dischmastrasse 17's front), and boards gone grey with the weather (its side wings')
+    larch: { slab: TRIM.larch, panel: TRIM.larch, rail: TRIM.larch, post: TRIM.larch },
+    grey: { slab: TRIM.greyBoards, panel: TRIM.greyBoards, rail: TRIM.greyBoards, post: TRIM.greyBoards }
   };
   const K = kinds[Bl.rail] || kinds.timber;
   for (const y of Bl.floors) {
@@ -354,9 +371,18 @@ function awning(B, house, Aw) {
   B.box('trim', F, Aw.s0, Aw.s1, 1.37, 1.42, Aw.y - 0.75, Aw.y - 0.5, Aw.colour);
 }
 
-// A door: a box in its colour in a frame, a step before it; a porch (two posts under a small gable roof) or a canopy
+// A door: a box in its colour in a frame, a step before it; a porch (two posts under a small gable roof) or a canopy; a
+// garage's: a sectional door `h` high on the ground, its panels' joints, no step
 function door(B, house, Dr) {
-  const F = wallOut(house, Dr.on[0], Dr.on[1]), h = Dr.w / 2, g = groundAlong(F, Dr.s - h, Dr.s + h) + 0.12;
+  const F = wallOut(house, Dr.on[0], Dr.on[1]), h = Dr.w / 2;
+  if (Dr.garage) {
+    const g0 = groundAlong(F, Dr.s - h, Dr.s + h) + 0.02, top = g0 + (Dr.h || 2.3);
+    B.box('trim', F, Dr.s - h - 0.08, Dr.s + h + 0.08, 0, 0.04, g0, top + 0.08, TRIM.sill);
+    B.box('trim', F, Dr.s - h, Dr.s + h, 0.04, 0.07, g0, top, Dr.colour);
+    for (let y = g0 + 0.5; y < top - 0.1; y += 0.5) B.box('trim', F, Dr.s - h + 0.04, Dr.s + h - 0.04, 0.07, 0.08, y - 0.02, y, TRIM.metal);
+    return;
+  }
+  const g = groundAlong(F, Dr.s - h, Dr.s + h) + 0.12;
   B.box('trim', F, Dr.s - h - 0.08, Dr.s + h + 0.08, 0, 0.05, g, g + 2.35, TRIM.sill);
   B.box('trim', F, Dr.s - h, Dr.s + h, 0.05, 0.08, g, g + 2.25, Dr.colour);
   B.box('trim', F, Dr.s - h - 0.2, Dr.s + h + 0.2, 0, 0.4, house.base, g, TRIM.concrete);
@@ -477,7 +503,7 @@ export function buildBuendaWest(scene) {
     });
     for (const R of house.roofs || []) roof(B, R);
     const Cn = house.cornice;
-    if (Cn) house.parts.forEach((p, pi) => { if (p.top !== undefined && (!Cn.parts || Cn.parts.includes(pi))) slab(B, p, Cn.out, Cn.thick, Cn.colour, p.top); });
+    if (Cn) house.parts.forEach((p, pi) => { if (p.top !== undefined && (!Cn.parts || Cn.parts.includes(pi))) slab(B, p, Cn.out, Cn.thick, Cn.colour, p.top, Cn.roofed); });
     for (const Sl of house.slabs || []) slab(B, house.parts[Sl.part], Sl.out, Sl.thick, Sl.colour, Sl.y);
     for (const Bl of house.balconies || []) balcony(B, house, Bl);
     for (const Aw of house.awnings || []) awning(B, house, Aw);
@@ -489,7 +515,7 @@ export function buildBuendaWest(scene) {
     }
     for (const Lt of house.letters || []) {
       const F = wallOut(house, Lt.on[0], Lt.on[1]);
-      B.decal(F, Lt.s - Lt.w / 2, Lt.s + Lt.w / 2, 0.03, Lt.y0, Lt.y1, Lt.key);
+      B.decal(F, Lt.s - Lt.w / 2, Lt.s + Lt.w / 2, Lt.o ?? 0.03, Lt.y0, Lt.y1, Lt.key);
     }
   });
   M.decal = decalMaterial(atlasTexture());
