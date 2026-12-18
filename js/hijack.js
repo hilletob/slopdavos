@@ -186,6 +186,8 @@ export function createLotRegistry({ cell = 16 } = {}) {
     take(key) { taken.add(key); },
     give(key) { taken.delete(key); },
     get size() { return byKey.size; },
+    /** Every parked car now built (also the ones whose bay stands empty) */
+    all: () => byKey.values(),
     /** The nearest parked car within `radius` of the pedestrian (to its outline) and 3 m of height: { car, distance } or null */
     find(player, { radius = TAKE_RADIUS.car } = {}) {
       const reach = radius + 3.5; // (+ the longest car's half length: its centre may lie in the next cell)

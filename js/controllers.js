@@ -28,7 +28,7 @@ import { groundBeamsMesh, setPlayerBeam } from './ground-beams.js';
 import { T3, buildVwT3Geometry, buildVwT3WheelGeo, createVwT3Material, upgradeVwT3Body } from './vw-t3.js';
 import { buildSnowcatModel, SNOWCAT_MODEL, BEACON_REV_PER_S, TILLER_RAISED } from './snowcat.js';
 import { inPointRing as pointInRing } from './ring.js';
-import { VEHICLE_SPECS } from './vehicle-specs.js';
+import { VEHICLE_SPECS, playerMass } from './vehicle-specs.js';
 
 // js/controllers.js
 // Sculpted, non-blocky GTA 6-style 3D models, animations, and physics controllers
@@ -2264,6 +2264,52 @@ class ThirdPersonControllerManager {
     all.length = kept;
     if (this._colliderCells) for (const c of list) this._bucketCollider(c, false);
   }
+  // A collider that moves (a shoved parked car, js/parking.js): `change` sets its new bounds, the bucket index follows
+  rebucketCollider(c, change) {
+    if (this._colliderCells) this._bucketCollider(c, false);
+    change();
+    if (this._colliderCells) this._bucketCollider(c, true);
+  }
+  // Does a box (centre, heading, half width and length, height `top` over y) touch collider c? contact as buildingContact
+  boxContact(c, x, y, z, heading, hx, hz, top, contact) {
+    const sin = Math.sin(heading), cos = Math.cos(heading);
+    const body = this._boxBody ??= { oriented: true, bottom: 0 };
+    body.sin = sin; body.cos = cos; body.hx = hx; body.hz = hz; body.top = top;
+    body.extX = Math.abs(cos) * hx + Math.abs(sin) * hz;
+    body.extZ = Math.abs(sin) * hx + Math.abs(cos) * hz;
+    return buildingContact(c, x, y, z, body, contact);
+  }
+  // A vehicle against a parked car of the car parks (c.loose, js/loose-cars.js): the car is shoved, the vehicle keeps
+  // the speed its mass leaves it (the contact of the traffic's cars, js/vehicle-physics.js). false: not a vehicle, or
+  // the boxes do not touch (the caller treats the car as a wall)
+  shoveLooseCar(c, entity, carEntity, body, pos) {
+    if (!this.looseCars || !entity || entity.type === 'person' || this.activeMode === 'helicopter') return false;
+    const a = this._looseBody ??= {};
+    const speed = entity.speed || 0;
+    a.x = pos.x; a.z = pos.z; a.sin = body.sin; a.cos = body.cos;
+    a.halfW = body.oriented ? body.hx : body.radius; a.halfL = body.oriented ? body.hz : body.radius;
+    a.mass = playerMass(entity.type, entity.dims);
+    a.vx = a.sin * speed + (entity.vx || 0); a.vz = a.cos * speed + (entity.vz || 0);
+    a.angularVel = carEntity ? carEntity.angularVel || 0 : 0;
+    const hit = this.looseCars.strike(a, c.loose);
+    if (!hit) return false;
+    pos.x += hit.nx * hit.depth * hit.share;
+    pos.z += hit.nz * hit.depth * hit.share;
+    if (!(hit.speed > 0)) return true;
+    entity.speed = a.vx * a.sin + a.vz * a.cos;
+    if (carEntity) {
+      carEntity.vx = a.vx - a.sin * entity.speed;
+      carEntity.vz = a.vz - a.cos * entity.speed;
+      carEntity.angularVel = a.angularVel;
+      const kick = Math.min(12, hit.impulse / a.mass);
+      carEntity.pitchVel = (carEntity.pitchVel || 0) + (hit.nx * a.sin + hit.nz * a.cos) * kick * 0.16;
+      carEntity.rollVel = (carEntity.rollVel || 0) - (hit.nx * a.cos - hit.nz * a.sin) * kick * 0.2;
+      carEntity.heaveVel = (carEntity.heaveVel || 0) + Math.min(0.7, kick * 0.06);
+      if (hit.speed > 2.2) carEntity.lastCollisionSpark = { x: hit.x, y: 0.56, z: hit.z, nx: hit.nx, nz: hit.nz, speed: hit.speed };
+    }
+    this.reportCollision(entity, c, 'building', hit.x, pos.y + 0.56, hit.z, hit.nx, 0, hit.nz, hit.speed);
+    return true;
+  }
   _bucketCollider(c, add) {
     const CELL = 48;
     const key = (ix, iz) => (ix + 4096) * 8192 + (iz + 4096);
@@ -2398,6 +2444,7 @@ class ThirdPersonControllerManager {
     for (let i = 0; i < near.length; i++) {
       const c = near[i];
       if (buildingContact(c, pos.x, pos.y, pos.z, body, contact)) {
+        if (c.loose && this.shoveLooseCar(c, collisionEntity, carEntity, body, pos)) continue;
         respond(c);
 
         // A push that carried it far from where the candidates were gathered (dropped inside a building): gather
@@ -2464,6 +2511,8 @@ class ThirdPersonControllerManager {
       const dims = v.dims || PARKED_DIMS[v.type]; // (v.dims: a taken traffic car left standing, js/gta.js)
       if (dims) this._pushParkedObstacle(out, v, v.type, dims, x, z, reach);
     }
+    // The cars driving into a bay or out of one (js/parking-traffic.js: { position, heading, dims })
+    for (const v of this.manoeuvringVehicles || []) this._pushParkedObstacle(out, v, 'takenCar', v.dims, x, z, reach);
     // Machines standing about as scenery (the ice resurfacers parked for the winter, js/missions-rink.js)
     for (const v of this.sceneryVehicles || []) {
       if (v.visual.visible) this._pushParkedObstacle(out, v, v.type, v.dims, x, z, reach);

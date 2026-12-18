@@ -35,7 +35,8 @@ import { buildBergbahnen } from './bergbahnen.js';
 import { buildAirObstacles } from './air-obstacles.js';
 import { buildTourRoutes } from './tour-routes.js';
 import { namesOverlay, createSummitLabels } from './names.js';
-import { buildParking } from './parking.js';
+import { buildParking, bindParkedCars, stepParkedCars } from './parking.js';
+import { createParkingTraffic } from './parking-traffic.js';
 import { buildTrafficSigns } from './traffic-signs.js';
 import { buildDetailHouses } from './detail-houses.js';
 import { buildLandmarkBuildings } from './landmark-buildings.js';
@@ -930,12 +931,15 @@ async function initApp() {
 
   // 4. Initialize Third-Person Controllers (Person, Car, Cyclist, Helicopter, Snowcat, RhB) & Multi-Camera System
   const controllerManager = new ThirdPersonControllerManager(scene, allColliders);
+  bindParkedCars(controllerManager); // (a vehicle shoves the parked cars, js/loose-cars.js)
   // (nobody arrives inside a building; a landmark's floor plan stands in for the OSM footprints it `replaces`)
   const replaced = new Set((landmarkBuildings.interiors || []).flatMap((b) => b.replaces || []));
   controllerManager.setBuildingInteriors(liftColliders([...(cityBlocks.interiors || []).filter((b) => !replaced.has(b.id)), ...(landmarkBuildings.interiors || [])]));
   worldHooks.controllers = controllerManager; // (the cells built from now on hand their colliders over directly)
   if (!skipped('rhb')) controllerManager.setRailway(rhb); // the rhb mode drives one of the trains
   trafficBodies.push(controllerManager.snowcatTrafficBody); // the parked snow groomer is solid for the traffic
+  // The cars that pull out of the bays along the streets and park in them (off: ?qset=skip:parkingTraffic)
+  const parkingTraffic = skipped('parkingTraffic') ? null : createParkingTraffic({ traffic: trafficSystem, cm: controllerManager, trafficBodies });
   if (!skipped('winter')) buildParkedResurfacers(scene, controllerManager); // an ice resurfacer by the Seehof Seeli and one at the Eisstadion, in winter (js/missions-rink.js)
   controllerManager.setTrees(streetDetails.trees); // ... and the driven one stops at the trees
   // The lamp posts and sign posts stop the player, and go down under a vehicle at speed (controllers.js knockOverPost)
@@ -1671,6 +1675,7 @@ async function initApp() {
     vbd.update(dt, { player: controllerManager.getActiveEntity().position, barriers: levelCrossings.bodies, camera: cameraSystem.camera.position, traffic: trafficSystem });
     levelCrossings.update(dt);
     controllerManager.update(dt, elapsed);
+    stepParkedCars(dt); // the parked cars the player has shoved slide on (js/loose-cars.js)
     constrainToTunnel(controllerManager.getActiveEntity().position);
     if (warmedUp) {
       const kind = travelNow(), body = controllerManager.getActiveEntity().position;
@@ -1684,6 +1689,7 @@ async function initApp() {
     }
     cameraSystem.update(dt, elapsed);
     streetDetails.signalClock.value = elapsed;
+    parkingTraffic?.update(dt, controllerManager.getActiveEntity().position);
     trafficSystem.update(
       dt,
       elapsed,
@@ -1826,7 +1832,7 @@ async function initApp() {
           },
           info() { return renderer.info ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles } : null; },
           quality: QUALITY, world, residential, landmarks, xr, // (xr: the VR headset's rig, js/xr.js; null off the 'quest' profile)
-          get gta() { return gta; }, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
+          get gta() { return gta; }, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
           shaderModules() { return shaderModuleStats(); },

@@ -1675,6 +1675,37 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     occupy(e.occ[lane], v, s);
   }
 
+  // --- The kerb: cars that park and pull out (js/parking-traffic.js) drive themselves between a bay and a lane; here is
+  // what they need of the road. The lane nearest (x, z) on the streets round the focus, within `reach` m and clear of
+  // the street's ends by `margin`: { e, lane, s, x, z, dx, dz, d } or null
+  function laneNear(x, z, reach, margin = 8) {
+    let best = null, bestD = reach;
+    for (const e of nearEdges) {
+      if (e.tunnel || e.len < 2 * margin + 4) continue;
+      const s = (x - e.sx) * e.dx + (z - e.sz) * e.dz;
+      if (s < margin || s > e.len - margin) continue;
+      const side = (x - e.sx) * e.rx + (z - e.sz) * e.rz;
+      for (let i = 0; i < e.lanes.length; i++) {
+        const d = Math.abs(side - e.lanes[i]);
+        if (d < bestD) { bestD = d; best = { e, lane: i, s, x: e.sx + e.dx * s + e.rx * e.lanes[i], z: e.sz + e.dz * s + e.rz * e.lanes[i], dx: e.dx, dz: e.dz, d }; }
+      }
+    }
+    return best;
+  }
+  const kerb = {
+    laneNear,
+    /** Is the lane free at s, with `margin` m either way (more behind a car coming up: its two seconds)? */
+    laneFree: (e, lane, s, margin) => laneClear(e.occ[lane], s, margin),
+    /** v, driven by hand until now, is on the lane at s and drives on as traffic */
+    join(v, e, lane, s, speed) {
+      v.held = false; v.parked = false;
+      place(v, e, lane, s);
+      v.speed = speed;
+    },
+    /** Could the camera see what stands at (x, z)? */
+    seen: (x, z, r, y) => visible(x, z, r, y)
+  };
+
   // Zurich's relief: a vehicle rides on the roadway laid on the terrain or on a bridge deck, whichever is nearest its
   // current height. A
   // vehicle (re)appearing starts on a deck only if its whole street lies on the bridge; otherwise the street passes
@@ -1685,8 +1716,9 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     return tunnel ? tunnel.y : surfaceHeight(x, z, onDeck ? Infinity : -Infinity);
   }
   function elevate(v, half) {
-    if (v.y === undefined) v.y = appearLevel(v.edge, v.x, v.z) + ROAD_TOP;
-    else v.y = surfaceHeight(v.x, v.z, v.y) + ROAD_TOP;
+    // (kerbLift: a car driving into a bay or out of one sinks to the car park's level, js/parking-traffic.js)
+    if (v.y === undefined) v.y = appearLevel(v.edge, v.x, v.z) + ROAD_TOP + (v.kerbLift || 0);
+    else v.y = surfaceHeight(v.x, v.z, v.y) + ROAD_TOP + (v.kerbLift || 0);
     const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
     const front = surfaceHeight(v.x + fx * half, v.z + fz * half, v.y), back = surfaceHeight(v.x - fx * half, v.z - fz * half, v.y);
     v.slope = Math.atan2(back - front, 2 * half);
@@ -2305,7 +2337,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     bikes,
     quads,
     peds: pedestrianSystem.peds,
-    network
+    network,
+    kerb
   };
 }
 

@@ -12,6 +12,7 @@ import { bayKey, createLotRegistry } from './hijack.js';
 import { tracedMarkings } from './ground-markings-area.js';
 import { GROUND_MARKINGS } from './ground-markings-data.js';
 import { inPointRing as inside } from './ring.js';
+import { createLooseCars, LOOSE_MASS } from './loose-cars.js';
 import { LEVEL_LOTS, buildLevelLots } from './level-lots.js';
 import { SEEGALERIE_LOT_ID, SEEGALERIE_BAYS, SEEGALERIE_HOLES, SEEGALERIE_FLOOR } from './seegalerie-lot.js';
 
@@ -32,7 +33,9 @@ for (const lot of ALL_LOTS) if (HAND_LOTS[lot.id]) lot.bays = HAND_LOTS[lot.id].
 // seven bays in ten hold a car (the traffic's
 // sedans and SUVs, with their materials and the Swiss plates of js/plates.js), standing on the slope. The cars within
 // NEAR of the camera are the full models (with wheels, casting shadows), the rest the lofted proxies instanced per
-// 200 m cell (no shadows); all are solid: colliders for the player.
+// 200 m cell (no shadows); all are solid: colliders for the player. They are not bolted down: a vehicle that runs into
+// one shoves it (js/loose-cars.js: it slides on its locked wheels, turns, rocks on its springs and pushes the next car),
+// and it stays where it came to rest, collider and all, until its cell is built anew.
 // Each lot is paved: the asphalt of the streets (snowed over in winter, js/season.js) draped flush on the terrain over
 // the orthophoto, a little under the streets and pushed back in depth (polygonOffset) so that the aisles mapped as
 // service roads and the streets crossing a lot win; the bay lines, in the road paint (anti-aliased, worn, faded under
@@ -257,6 +260,28 @@ export function returnLotBay(key, controllers) {
   if (car) car.setTaken(car, false, controllers);
 }
 
+/** The parked cars as loose bodies (js/loose-cars.js): js/controllers.js strikes them, stepParkedCars moves them */
+export const looseParkedCars = createLooseCars();
+/** The player's controllers know the parked cars as bodies to shove, and the cars the solid world round them */
+export function bindParkedCars(controllers) {
+  controllers.looseCars = looseParkedCars;
+  looseParkedCars.env = {
+    leave: (car) => lotCars.remove(car),
+    moved: (car) => car.moved(car, controllers),
+    near: (car) => controllers.nearColliders(car.x, car.z, car.half + 3),
+    contact: (collider, car, out) => controllers.boxContact(collider, car.x, car.y, car.z, car.heading, car.halfWidth, car.half, car.top, out)
+  };
+}
+/** The car of a bay is another one now (one of the traffic that parked there, js/parking-traffic.js): its paint */
+export function paintLotCar(car, paint) {
+  car.paint = [Math.fround(paint[0]), Math.fround(paint[1]), Math.fround(paint[2])];
+  const attribute = car.mesh.geometry.attributes.paintColor;
+  attribute.array.set(car.paint, car.slot * 3);
+  attribute.needsUpdate = true;
+}
+/** A frame of the parked cars set moving */
+export function stepParkedCars(dt) { looseParkedCars.step(dt); }
+
 let sharedObstacles = null, sharedMaterials = null, sharedFarGeometry = null;
 /**
  * The car parks in `region` (js/quality.js regions: everything on the desktop profile; on the mobile one
@@ -345,9 +370,38 @@ export function buildParking(scene, region = worldRegion()) {
     if (!cells.has(key)) cells.set(key, { x: (Math.floor(c.x / CELL) + 0.5) * CELL, z: (Math.floor(c.z / CELL) + 0.5) * CELL, cars: Object.fromEntries(ALL_KINDS.map((k) => [k, []])) });
     cells.get(key).cars[c.kind].push(c);
   }
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const colliders = [...level.colliders];
+  // A car on the ground where it stands: on the slope (pitched along the car, rolled across it), leaning on its springs
+  // while it is being shoved (js/loose-cars.js)
+  const pose = (c) => {
+    const half = c.half, ux = Math.sin(c.heading), uz = Math.cos(c.heading), sx = -uz, sz = ux;
+    const yf = surfaceHeight(c.x + ux * half, c.z + uz * half, c.y), yb = surfaceHeight(c.x - ux * half, c.z - uz * half, c.y);
+    const yl = surfaceHeight(c.x - sx * 0.85, c.z - sz * 0.85, c.y), yr = surfaceHeight(c.x + sx * 0.85, c.z + sz * 0.85, c.y);
+    e.set(-Math.atan2(yf - yb, 2 * half) + (c.pitch || 0), c.heading, Math.atan2(yr - yl, 1.7) + (c.roll || 0));
+    c.y = (yf + yb) / 2 + 0.02;
+    (c.matrix ||= new THREE.Matrix4()).compose(p.set(c.x, c.y, c.z), q.setFromEuler(e), one);
+  };
+  // Its collider where it stands (ground: its height range too, once the car has moved)
+  const bound = (c, ground) => {
+    const sn = Math.sin(c.heading), cs = Math.cos(c.heading), col = c.collider;
+    const ex = Math.abs(sn) * c.half + Math.abs(cs) * c.halfWidth, ez = Math.abs(cs) * c.half + Math.abs(sn) * c.halfWidth;
+    col.minX = c.x - ex; col.maxX = c.x + ex; col.minZ = c.z - ez; col.maxZ = c.z + ez;
+    col.obb.cx = c.x; col.obb.cz = c.z; col.obb.cs = cs; col.obb.sn = sn;
+    if (ground) { col.baseY = c.y; col.minY = c.y - 0.3; col.maxY = c.y + c.top; }
+  };
+  // A shoved car has moved (js/loose-cars.js): on the ground, solid and drawn where it is now, and found there
+  function moved(c, controllers) {
+    pose(c);
+    if (!c.taken) {
+      controllers.rebucketCollider(c.collider, () => bound(c, true));
+      const mesh = c.near && c.nearSlot >= 0 ? near[c.kind] : c.mesh;
+      mesh.setMatrixAt(c.near && c.nearSlot >= 0 ? c.nearSlot : c.slot, c.matrix);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    lotCars.add(c);
+  }
   const cellMeshes = [];
   // (the campers' bodies only where some stand: each is one more material to compile)
   const kinds = ALL_KINDS.filter((k) => KINDS.includes(k) || cars.some((c) => c.kind === k));
@@ -368,30 +422,23 @@ export function buildParking(scene, region = worldRegion()) {
       geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4));
       const mesh = new THREE.InstancedMesh(geo, materials[kind], list.length);
       list.forEach((c, i) => {
-        // On the slope: pitched along the car, rolled across it
-        const yaw = Math.atan2(c.ux, c.uz), sx = -c.uz, sz = c.ux;
-        const yf = surfaceHeight(c.x + c.ux * half, c.z + c.uz * half), yb = surfaceHeight(c.x - c.ux * half, c.z - c.uz * half);
         const hw = BODY[kind].halfWidth;
-        const yl = surfaceHeight(c.x - sx * 0.85, c.z - sz * 0.85), yr = surfaceHeight(c.x + sx * 0.85, c.z + sz * 0.85);
-        e.set(-Math.atan2(yf - yb, 2 * half), yaw, Math.atan2(yr - yl, 1.7));
-        c.y = (yf + yb) / 2 + 0.02;
-        c.matrix = m.compose(p.set(c.x, c.y, c.z), q.setFromEuler(e), one).clone();
+        c.heading = Math.atan2(c.ux, c.uz); c.half = half; c.halfWidth = hw; c.top = BODY[kind].top;
+        c.mass = LOOSE_MASS[kind]; c.setTaken = setTaken; c.moved = moved;
+        pose(c);
         c.paint = [Math.fround(c.col.r), Math.fround(c.col.g), Math.fround(c.col.b)];
-        c.mesh = mesh; c.slot = i; c.near = false;
-        c.heading = yaw; c.half = half; c.halfWidth = hw; c.setTaken = setTaken;
+        c.mesh = mesh; c.slot = i; c.near = false; c.nearSlot = -1;
         mesh.setMatrixAt(i, c.matrix);
         paint.set(c.paint, i * 3);
         entry.cars.push(c);
-        c.collider = {
-          minX: c.x - Math.abs(c.ux) * half - Math.abs(sx) * hw, maxX: c.x + Math.abs(c.ux) * half + Math.abs(sx) * hw,
-          minZ: c.z - Math.abs(c.uz) * half - Math.abs(sz) * hw, maxZ: c.z + Math.abs(c.uz) * half + Math.abs(sz) * hw,
-          minY: 0, maxY: BODY[kind].top,
-          obb: { cx: c.x, cz: c.z, hx: hw, hz: half, cs: Math.cos(yaw), sn: Math.sin(yaw) }
-        };
+        // (loose: js/controllers.js shoves the car instead of stopping dead at it)
+        c.collider = { minY: 0, maxY: c.top, obb: { cx: c.x, cz: c.z, hx: hw, hz: half, cs: 1, sn: 0 }, loose: c };
+        bound(c, false);
         if (!c.taken) colliders.push(c.collider);
         lotCars.add(c);
       });
       mesh.computeBoundingSphere();
+      mesh.boundingSphere.radius += 15; // (room for the cars shoved out of their bays)
       for (const c of list) if (c.taken) mesh.setMatrixAt(c.slot, hidden); // (after the sphere: a zero matrix would stretch it to the origin)
       mesh.castShadow = false;
       mesh.receiveShadow = true;
@@ -452,6 +499,7 @@ export function buildParking(scene, region = worldRegion()) {
         if (car.kind !== kind) continue;
         mesh.setMatrixAt(n, car.matrix);
         paint.array.set(car.paint, n * 3);
+        car.nearSlot = n;
         n++;
       }
       mesh.count = n;
@@ -469,6 +517,7 @@ export function buildParking(scene, region = worldRegion()) {
     if (car.taken === taken) return;
     car.taken = taken;
     car.near = false;
+    if (taken) looseParkedCars.drop(car);
     car.mesh.setMatrixAt(car.slot, taken ? hidden : car.matrix);
     car.mesh.instanceMatrix.needsUpdate = true;
     if (taken) {
@@ -483,7 +532,7 @@ export function buildParking(scene, region = worldRegion()) {
     last = -1e9;
     if (lastCamera) update(lastCamera);
   }
-  const dispose = () => { for (const c of cars) lotCars.remove(c); };
+  const dispose = () => { for (const c of cars) { looseParkedCars.drop(c); lotCars.remove(c); } };
 
   group.userData.stats = { lots: lots.length, photographed, bays: bays.length, cars: cars.length, cells: cells.size };
   if (region.all) console.info(`[parking] ${lots.length} lots (${photographed} with the bays painted in the aerial photo), ${bays.length} bays, ${cars.length} parked cars in ${cells.size} cells`);
