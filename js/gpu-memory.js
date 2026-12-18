@@ -247,15 +247,23 @@ export function indexGeometry(geometry, { force = false } = {}) {
  * (js/quality.js flatDraws, flattenDraws below): what an index buffer saves in vertex data, Safari's GPU process more
  * than spends.
  */
-export function flatGeometry(geometry) {
+export function flatGeometry(geometry, shared = null) {
   const indices = geometry.index.array;
+  // (`shared`: a WeakMap kept by the caller. Geometries that draw the same attributes by the same index, as every
+  // cell's tree meshes do with their species' model, get the same written-out attributes, so one GPU buffer between
+  // them; without it each of them uploaded the whole model again)
+  let known = null;
+  if (shared) { known = shared.get(geometry.index); if (!known) shared.set(geometry.index, known = new WeakMap()); }
   const expand = (a) => {
+    const before = known?.get(a);
+    if (before) return before;
     const s = a.itemSize, src = a.array, dst = new src.constructor(indices.length * s);
     const stride = a.isInterleavedBufferAttribute ? a.data.stride : s, offset = a.isInterleavedBufferAttribute ? a.offset : 0;
     for (let i = 0, o = 0; i < indices.length; i++) { const f = indices[i] * stride + offset; for (let c = 0; c < s; c++) dst[o++] = src[f + c]; }
     const b = new THREE.BufferAttribute(dst, s, a.normalized);
     b.name = a.name; b.usage = a.usage;
     if (a.gpuType !== undefined) b.gpuType = a.gpuType;
+    known?.set(a, b);
     return b;
   };
   const flat = new THREE.BufferGeometry();
@@ -303,12 +311,13 @@ function flattenable(geometry) {
  */
 export function flattenDraws(renderer) {
   const flatOf = new WeakMap(); // geometry -> its flat copy, or null for one left as it is
+  const sharedAttributes = new WeakMap(); // index -> attribute -> its written-out copy (flatGeometry)
   const draw = renderer.renderObject;
   renderer.renderObject = function (object, scene, camera, geometry, material, group, ...rest) {
     if (geometry?.index) {
       let flat = flatOf.get(geometry);
       if (flat === undefined) {
-        flat = flattenable(geometry) ? flatGeometry(geometry) : null;
+        flat = flattenable(geometry) ? flatGeometry(geometry, sharedAttributes) : null;
         if (flat) { flatStats.geometries++; flatStats.bytes += bytesOfGeometry(flat); } else flatStats.kept++;
         flatOf.set(geometry, flat);
       }

@@ -157,6 +157,36 @@ test('flatGeometry draws the same triangles without an index, and stays flat', (
   assert.equal(indexGeometry(flat, { force: true }), null, 'stays flat');
 });
 
+test('flattenDraws writes a model out once for all the geometries that draw its attributes by its index', () => {
+  // (every cell's tree mesh has a geometry of its own over its species' shared model, js/trees.js meshFor: a copy of
+  // the model a mesh filled a phone's GPU process within a few minutes of driving)
+  const renderer = { renderObject(object, scene, camera, geometry) { return geometry; } };
+  flattenDraws(renderer);
+  const model = quad();
+  const over = (extra) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', model.attributes.position);
+    g.setIndex(model.index);
+    const own = new THREE.BufferAttribute(new Float32Array(extra), 1);
+    own.isInstancedBufferAttribute = true;
+    g.setAttribute('aTreeData', own);
+    return g;
+  };
+  const a = { geometry: over([1]) }, b = { geometry: over([2]) };
+  const flatA = renderer.renderObject(a, null, null, a.geometry), flatB = renderer.renderObject(b, null, null, b.geometry);
+  assert.notEqual(flatA, flatB, 'a geometry each');
+  assert.equal(flatA.index, null);
+  assert.deepEqual(Array.from(flatA.attributes.position.array), FLAT_QUAD);
+  assert.equal(flatA.attributes.position, flatB.attributes.position, 'the written-out vertices are one attribute, so one GPU buffer');
+  assert.notEqual(flatA.attributes.aTreeData, flatB.attributes.aTreeData, 'the per-instance data stays each mesh\'s own');
+  // another index over the same vertices is another order of corners: its own copy
+  const other = new THREE.BufferGeometry();
+  other.setAttribute('position', model.attributes.position);
+  other.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1));
+  const c = { geometry: other };
+  assert.notEqual(renderer.renderObject(c, null, null, c.geometry).attributes.position, flatA.attributes.position);
+});
+
 test('flattenDraws writes out an indexed geometry the first time it is drawn, once for all who share it', () => {
   const drawn = [];
   const renderer = { renderObject(object, scene, camera, geometry, material, group, lightsNode, clipping, passId) { drawn.push({ object, geometry, passId }); return 'drawn'; } };
