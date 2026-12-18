@@ -1140,7 +1140,16 @@ async function buildMappedCityGrid(scene) {
     const xs = r.map(p => p[0]), zs = r.map(p => p[1]);
     return { r, minX: Math.min(...xs) - 1, maxX: Math.max(...xs) + 1, minZ: Math.min(...zs) - 1, maxZ: Math.max(...zs) + 1 };
   });
-  const inSurveyed = (x, z) => surveyedRings.some(s => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && inPairRing(s.r, x, z));
+  // (by 64 m cell: thousands of houses by hand, asked for each of 100,000 trees)
+  const SURVEYED_CELL = 64, surveyedCells = new Map(), surveyedKey = (gx, gz) => gx * 100000 + gz;
+  for (const s of surveyedRings) {
+    for (let gx = Math.floor(s.minX / SURVEYED_CELL); gx <= Math.floor(s.maxX / SURVEYED_CELL); gx++) for (let gz = Math.floor(s.minZ / SURVEYED_CELL); gz <= Math.floor(s.maxZ / SURVEYED_CELL); gz++) {
+      const key = surveyedKey(gx, gz);
+      if (!surveyedCells.has(key)) surveyedCells.set(key, []);
+      surveyedCells.get(key).push(s);
+    }
+  }
+  const inSurveyed = (x, z) => !!surveyedCells.get(surveyedKey(Math.floor(x / SURVEYED_CELL), Math.floor(z / SURVEYED_CELL)))?.some(s => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && inPairRing(s.r, x, z));
   let tlmSingle = 0, tlmShrubs = 0;
   for (const [x, z, height, evergreen] of TLM_TREES?.trees || []) {
     if (!plantedAt(x, z) || !clearSite(x, z, 0.8) || inSurveyed(x, z)) continue;

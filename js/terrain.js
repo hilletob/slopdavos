@@ -831,7 +831,7 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
   // wherever they show); the chunk's border keeps every node, so neighbours at any levels meet without cracks.
   const ys = scratch('ys', Float32Array, nc * nr);
   for (let v = 0; v < ys.length; v++) ys[v] = positions[v * 3 + 1];
-  let { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, SINGLE_LEVEL ? steps || [1] : LOD_STEPS, { view: !!steps });
+  let { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, SINGLE_LEVEL ? steps || [1] : steps || LOD_STEPS, { view: !!steps });
   let pos = positions, nor = normals;
   // The fine level's cells (terrain-grid.js grid.fine: the house fronts in town) drawn finer at full detail
   if (!steps && TERRAIN.fine) ({ positions: pos, normals: nor, index, levels } = refineChunk(i0, j0, nc, nr, positions, normals, index, levels));
@@ -989,7 +989,48 @@ export function buildTerrainMeshes(material, { chunk = CHUNK, carve = null, dept
     meshes.push(mesh);
   }
   dirtyChunks.clear(); // (whatever was carved before the meshes existed is in them)
+  if (QUALITY.terrainBlock > 1) meshes.push(...buildTerrainBlocks(material, chunk));
   return meshes;
+}
+
+// Far off, `QUALITY.terrainBlock` x as many chunks are drawn as one (its coarse levels, its photograph composed of
+// theirs, js/swissimage.js): of ~590 terrain draws in a view from the town ~530 lay beyond 4 km. A block gives way to its
+// chunks once the camera comes within BLOCK_NEAR of it and their photographs are in (at BLOCK_LATEST whatever is)
+const BLOCK_FAR = 3000, BLOCK_NEAR = 2600, BLOCK_LATEST = 2100, BLOCK_SOON = 3400; // m from the block's edge
+const terrainBlocks = [];
+function buildTerrainBlocks(material, chunk) {
+  const { cols, rows } = TERRAIN, size = chunk * QUALITY.terrainBlock, meshes = [];
+  for (let j0 = 0; j0 < rows - 1; j0 += size) for (let i0 = 0; i0 < cols - 1; i0 += size) {
+    const chunks = terrainChunks.filter(({ mesh: { userData: { chunk: c } } }) => c.i0 >= i0 && c.i0 < i0 + size && c.j0 >= j0 && c.j0 < j0 + size);
+    if (chunks.length < 2) continue;
+    const g = chunkGeometry(i0, j0, Math.min(size, cols - 1 - i0) + 1, Math.min(size, rows - 1 - j0) + 1, STEPS_FAR);
+    const mesh = new THREE.Mesh(g, material);
+    mesh.name = `terrain block ${i0}/${j0}`;
+    mesh.userData.lodLevels = g.userData.lodLevels;
+    mesh.userData.chunk = { i0, j0, n: size };
+    mesh.userData.block = true;
+    mesh.onBeforeRender = drawLevel;
+    mesh.receiveShadow = true;
+    mesh.visible = false;
+    terrainBlocks.push({ mesh, chunks, box: g.boundingBox });
+    meshes.push(mesh);
+  }
+  return meshes;
+}
+/** Whether a block stands in for its chunks, `d` m from its edge; `ready`: the chunks' photographs are in */
+export function blockShown(d, shown, ready) {
+  if (d > BLOCK_FAR) return true;
+  return shown && (d > BLOCK_NEAR || (!ready && d > BLOCK_LATEST));
+}
+/** Blocks or their chunks, by the distance from `position` (streamTerrain, and once before the photographs load) */
+export function placeTerrainBlocks(position) {
+  for (const b of terrainBlocks) {
+    const d = Math.hypot(Math.max(b.box.min.x - position.x, 0, position.x - b.box.max.x), Math.max(b.box.min.z - position.z, 0, position.z - b.box.max.z));
+    const ready = b.chunks.every((c) => c.mesh.userData.orthoMap || !c.mesh.userData.orthoRect);
+    const shown = blockShown(d, b.mesh.visible, ready);
+    b.mesh.visible = shown;
+    for (const c of b.chunks) { c.mesh.visible = !shown; c.mesh.userData.hidden = shown && d > BLOCK_SOON; } // (hidden: its photograph may go, js/swissimage.js)
+  }
 }
 
 /**
@@ -1036,6 +1077,7 @@ export function streamTerrain(position, { all = false } = {}) {
   const now = performance.now();
   if (all || now - lastStream > 300) {
     lastStream = now;
+    placeTerrainBlocks(position);
     pending = [];
     for (const t of terrainChunks) {
       const d = Math.hypot(t.x - position.x, t.z - position.z);

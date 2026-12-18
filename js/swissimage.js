@@ -265,6 +265,7 @@ function bindTerrainFollowers() {
     const { x, z } = m.geometry.boundingSphere.center;
     let best = null, bestD = Infinity;
     for (const c of chunks) {
+      if (c.mesh.userData.block) continue;
       if (x < c.rect.x0 || x >= c.rect.x1 || z < c.rect.z0 || z >= c.rect.z1) continue;
       const d = Math.hypot(c.x - x, c.z - z);
       if (d < bestD) { best = c; bestD = d; }
@@ -308,6 +309,8 @@ export function updateTerrainDetail(camera) {
   const todo = [];
   for (const c of chunks) {
     if (c.loading >= 0) continue;
+    // (a chunk far behind its block, js/terrain.js placeTerrainBlocks: no photograph of its own)
+    if (c.mesh.userData.hidden) { if (c.level >= 0) unload(c); continue; }
     const want = wanted(c, camera);
     if (QUALITY.orthoWhenSeen && now - c.seenAt > SEEN_FOR) {
       // out of sight: nothing new is decoded for it, and a sharp image it no longer needs goes without a small one in its place
@@ -382,6 +385,7 @@ export async function drapeTerrainOrthophotos(meshes, { center = { x: 0, z: 0 } 
   await Promise.all(Array.from({ length: QUALITY.mobile ? QUALITY.orthoLoads : 6 }, async () => {
     while (next < added.length) {
       const c = added[next++];
+      if (c.mesh.userData.hidden) continue;
       if (c.level < 0 && c.loading < 0) await load(c, Math.min(1, wanted({ ...c, level: -1 }, center)));
     }
   }));

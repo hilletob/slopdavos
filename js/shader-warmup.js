@@ -141,6 +141,10 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
     // Each compile starts in a task of its own: compileAsync() keeps one precompilation state on the renderer,
     // which must not be mid-step for two of them in the same microtask checkpoint
     await nextTask();
+    // (three.js keeps the lights' part of a shader's key per render call, and compiling is none: the key from before the
+    // sun's shadows were set up stayed for the whole precompile, so that not one graph built here fitted the frames
+    // after it and ~720 were built twice, 3.5 s of the loading)
+    renderer.info.calls++;
     try {
       await renderer.compileAsync(object, camera, scene);
     } catch (e) {
@@ -150,6 +154,15 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
   };
   let next = 0;
   let done = 0;
+  // (the first lit one by itself: building it sets the sun's shadows up, which changes every later one's key)
+  const lit = jobs.find((job) => job[0].isMesh && job[0].receiveShadow && job[0].material?.isMeshStandardNodeMaterial);
+  if (lit) await compile(lit[0]);
+  // (compileAsync() walks the whole scene for its lights and runs the scene's own hooks, the trees' and the brooks', for
+  // every object: once is enough)
+  const lights = [], hook = scene.onBeforeRender;
+  scene.traverseVisible((o) => { if (o.isLight) lights.push(o); });
+  scene.traverseVisible = (visit) => lights.forEach(visit);
+  scene.onBeforeRender = () => {};
   const worker = async () => {
     while (next < jobs.length) {
       const job = jobs[next++];
@@ -163,7 +176,12 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
       }
     }
   };
-  await Promise.all(Array.from({ length: COMPILE_POOL }, worker));
+  try {
+    await Promise.all(Array.from({ length: COMPILE_POOL }, worker));
+  } finally {
+    delete scene.traverseVisible; // (the prototype's again)
+    scene.onBeforeRender = hook;
+  }
   renderer.setMRT(null);
   renderer.setRenderTarget(null);
   for (const o of culled) o.frustumCulled = true;

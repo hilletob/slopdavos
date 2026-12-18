@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, floor, fract, normalWorld, positionWorld, step } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Builder, disposeBuildingMaterial, flatRoof, litWindow, nightGlow, twoTones } from './building-kit.js';
 import { snowyRoof } from './season.js';
 import { releaseRenderState } from './gpu-memory.js';
@@ -94,10 +95,34 @@ function shellWindows() {
     .mul(pane).mul(wall).mul(nightGlow());
 }
 
+// The districts' houses in a cell, each district's a mesh per material: those of the shared materials (js/house-group.js)
+// in one mesh each, a few draws a cell instead of a few a district
+export function mergeShared(group) {
+  const sets = new Map();
+  group.updateMatrixWorld(true);
+  group.traverse((o) => {
+    if (!o.isMesh || !o.material.userData.shared) return;
+    const { attributes, index } = o.geometry;
+    const key = [o.material.uuid, o.castShadow, o.receiveShadow, !!index, ...Object.keys(attributes).sort().map((k) => `${k}${attributes[k].itemSize}${attributes[k].array.constructor.name}`)].join();
+    if (!sets.has(key)) sets.set(key, []);
+    sets.get(key).push(o);
+  });
+  for (const meshes of sets.values()) {
+    if (meshes.length < 2) continue;
+    const merged = mergeGeometries(meshes.map((m) => m.geometry), false);
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, meshes[0].material);
+    mesh.name = meshes[0].name;
+    mesh.castShadow = meshes[0].castShadow; mesh.receiveShadow = meshes[0].receiveShadow;
+    for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); }
+    group.add(mesh);
+  }
+}
+
 function disposeMaterials(root) {
   const materials = new Set();
   root.traverse((object) => {
-    if (object.isMesh) materials.add(object.material);
+    if (object.isMesh && !object.material.userData.shared) materials.add(object.material);
   });
   for (const material of materials) disposeBuildingMaterial(material);
 }
@@ -182,6 +207,7 @@ export function createResidentialBuildings(scene, compact, { radius = 150, windo
         disposeMaterials(group);
         throw error;
       }
+      mergeShared(group);
       return {
         objects: [group],
         dispose() {

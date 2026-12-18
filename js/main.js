@@ -253,7 +253,7 @@ import { buildUnderwis } from './underwis.js';
 import { buildMedergerstrasse } from './medergerstrasse.js';
 import { buildSapuen } from './sapuen.js';
 import { buildSapuenerstrasse } from './sapuenerstrasse.js';
-import { placeOnTerrain, liftColliders, streamTerrain, releaseWaterLevel, refreshTerrainChunks, constrainToTunnel } from './terrain.js';
+import { placeOnTerrain, liftColliders, streamTerrain, placeTerrainBlocks, TERRAIN, releaseWaterLevel, refreshTerrainChunks, constrainToTunnel } from './terrain.js';
 import { WorldStreamer, groundBuilder, paintBuilder, trackBuilder, parkingBuilder, vectorGroundBuilder } from './world-stream.js';
 import { createLandmarkStream, loadLandmarkData } from './landmark-stream.js';
 import { createResidentialBuildings } from './residential-buildings.js';
@@ -270,6 +270,8 @@ import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
 import { LightingSystem } from './lighting.js';
 import { MapSystem } from './town-map.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
+import { recordStaticDraws } from './static-draws.js';
+import { createHorizon } from './horizon.js';
 import { CityAudioSystem } from './audio-system.js';
 import { CarRadio } from './car-radio.js';
 import { createFrameGuard, createGpuFrameLoop, createSceneryQueue, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
@@ -802,7 +804,8 @@ async function initApp() {
   const sapuen = skipped('sapuen') ? { colliders: [] } : buildSapuen(scene, residentialOptions); // Medergen with the Restaurant Alpenrose and the Hirtenhütte, and the Walser houses of the Sapün's Dörfji and by the Hautweg (js/sapuen.js) (js/sapuen.js)
   const sapuenerstrasse = skipped('sapuenerstrasse') ? { colliders: [] } : buildSapuenerstrasse(scene, residentialOptions); // the lower Sapün: the hay barns of its meadows, the farm Bin da Stadla, the Walser houses and holiday houses of the Dörfji with the Walser museum, and the Schmitta (js/sapuenerstrasse.js) (js/sapuenerstrasse.js)
   // This synchronous block adds the bespoke buildings. Their collision outlines are stored separately.
-  const staticBuildings = new Set(scenery ? scene.children.slice(firstBuilding) : []);
+  const bespokeBuildings = new Set(scene.children.slice(firstBuilding)); // (js/static-draws.js records what stands still of them)
+  const staticBuildings = new Set(scenery ? bespokeBuildings : []);
   if (residential) {
     compact(staticBuildings);
     boot.stage('residential shells');
@@ -853,6 +856,7 @@ async function initApp() {
     boot.stage('swissbuildings3d index');
     const savedSpawn = FRESH_GTA ? null : SAVED_PLAYER?.entities?.[SAVED_PLAYER.activeMode];
     // The SWISSIMAGE orthophotos stream onto the terrain chunks meanwhile, nearest first
+    placeTerrainBlocks(Number.isFinite(savedSpawn?.x) ? savedSpawn : FIRST_START); // (which chunks need a photograph at all)
     drapeTerrainOrthophotos(cityGrid.terrainMeshes || [], { center: Number.isFinite(savedSpawn?.x) ? savedSpawn : FIRST_START })
       .then((n) => console.info(`[swissimage] ${n} terrain chunks draped`))
       .catch((error) => console.warn('[swissimage] draping:', error));
@@ -1060,6 +1064,25 @@ async function initApp() {
   ].filter(Boolean);
   scene.updateMatrixWorld(true);
   scene.matrixWorldAutoUpdate = false;
+  // What stands still is recorded once and replayed (js/static-draws.js): most of a frame's draws cost no JavaScript then
+  const RECORDED_ROOTS = new Set(['TownGround', 'TownBlocks', 'StreetDetails', 'ShadowProxy', 'ResidentialDetails', 'ResidentialShells',
+    'swissbuildings3d', 'LandmarkBuildings', 'DetailHouses', 'Pfadiheim', 'Landwasser and RhB tunnels', 'HikingSignposts', 'AirObstacles', 'RoadMarkings']);
+  const staticDraws = QUALITY.staticDraws && renderer.backend.isWebGPUBackend
+    ? recordStaticDraws(renderer, scene, { isStaticRoot: (o) => RECORDED_ROOTS.has(o.name) || bespokeBuildings.has(o), horizon: createHorizon(TERRAIN) }) : null;
+  if (staticDraws) {
+    // (drawn the usual way, but left out too where a mountain hides them: the terrain, the meadows' and water's clear
+    // surfaces, the brooks, the ranges around, the lifts' stations)
+    const box = new THREE.Box3();
+    for (const name of ['TownGround', 'Streams', 'surroundings', 'Bergbahnen']) {
+      scene.getObjectByName(name)?.traverse((o) => {
+        if (!o.isMesh || (name === 'Bergbahnen' && o.name !== 'Lift terminals') || o.isInstancedMesh || !o.frustumCulled || o.material.positionNode) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        o.updateWorldMatrix(true, false);
+        box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+        if (Number.isFinite(box.min.x + box.max.y)) staticDraws.watch(o, box.clone());
+      });
+    }
+  }
   markInit('culling');
   await breathe();
 
@@ -1291,6 +1314,7 @@ async function initApp() {
     sampleDay(gameClock.minute, w, daySample);
     lightingSystem.applySample(daySample, w, force, weatherNow);
     colorGrade.applyLook(daySample, weatherNow);
+    if (force) staticDraws?.refreshAll();
     if (!skipped('winter')) groomMap.setWearHours(wearHoursAt(gameClock.minute));
   }
   // (the debug switches: __slopdavos.time(id), ?time=: that time of day, held there; time('run') lets it go on)
@@ -1715,6 +1739,7 @@ async function initApp() {
     if (warmedUp || drawBudget) trafficSigns.update(cameraSystem.camera.position);
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
+    staticDraws?.update(cameraSystem.camera.position);
 
     // Render frame via TSL RenderPipeline (SSR + Bloom)
     if (!warmedUp && !QUALITY.mobile) {
@@ -1759,6 +1784,7 @@ async function initApp() {
     if (!warmedUp) {
       warmedUp = true;
       swissStream?.endWarmup?.(); // (the buildings' later materials: compiled by now, js/swissbuildings3d.js)
+      staticDraws?.start();
       markInit('firstFrame');
       // The loading screen stays up until the GPU has got through the first frame (and the pipelines its warm-up
       // compiled), i.e. until the city is actually on screen
@@ -1804,7 +1830,7 @@ async function initApp() {
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
           shaderModules() { return shaderModuleStats(); },
-          drawBudget: drawBudget?.info,
+          drawBudget: drawBudget?.info, staticDraws,
         };
         initTimings = null;
         loading.done();

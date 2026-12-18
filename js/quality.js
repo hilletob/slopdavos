@@ -54,10 +54,12 @@ const PROFILES = {
     forceWebGL: false, // ?qset=forceWebGL:true: the WebGL 2 backend even where WebGPU is available
     stagedDraws: false,
     releaseCpu: true, // drop the CPU copies of uploaded static geometry (?qset=releaseCpu:false keeps them)
+    staticDraws: true, // the static town recorded once in render bundles and replayed (js/static-draws.js; ?qset=staticDraws:false to compare)
     flatDraws: false, // nothing drawn with an index buffer (see the mobile profile; js/gpu-memory.js flattenDraws)
     dropShaderModules: false, // a shader module only while its pipeline is made (see the mobile profile; js/gpu-memory.js)
     oneFrameInFlight: false, // the next frame only once the GPU is through with the last (see the mobile profile)
     terrainChunk: 64, // nodes a terrain chunk side (8 m a node: 512 m); the orthophotos come in tiles of 64
+    terrainBlock: 4, // far off, this many chunks a side drawn as one (js/terrain.js; 0: never)
     compactGeometry: false, // share the static meshes' equal vertices and keep their normals in bytes (js/gpu-memory.js)
     precompileAll: true, // precompile every pipeline of the town (frustum culling off); else only what the start view shows
     clusterLights: [256, 32, 28, 48], // ClusteredLighting: lights at most, tile px, depth slices, lights per cluster
@@ -117,6 +119,7 @@ const PROFILES = {
     forceWebGL: false, // ?qset=forceWebGL:true: the WebGL 2 backend even where WebGPU is available
     stagedDraws: true, // introduce new geometry and shaders over several WebGPU frames
     releaseCpu: true, // drop the CPU copies of uploaded static geometry (?qset=releaseCpu:false keeps them)
+    staticDraws: false, // (render bundles untested in Safari's GPU process)
     compactGeometry: true,
     // (nothing drawn with an index buffer: Safari checks every indexed draw's indices on the GPU first, and its GPU
     // process, the one iOS kills first at 300 MB, held ~200 MB for the terrain's indexed chunks and ~100 MB for the
@@ -132,6 +135,7 @@ const PROFILES = {
     // (chunks of 1024 m, 336 instead of 1344 meshes: Safari's web and GPU processes hold ~16 KB a GPU object whatever
     // its size; each chunk's orthophoto is composed of its 2 x 2 tiles, js/swissimage.js)
     terrainChunk: 128,
+    terrainBlock: 0,
     precompileAll: false, // (frustum culling off uploaded every vertex of the valley at once: only the start view's)
     clusterLights: [64, 64, 16, 16],
     // (an iPhone 13's GPU process died on a shader module at the start: no clustered light loop in every lit shader,

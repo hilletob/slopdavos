@@ -39,10 +39,20 @@ const segDist = (x, z, ax, az, bx, bz) => {
   const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 };
-const ringDist = (ring, x, z) => {
-  let d = Infinity;
-  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) d = Math.min(d, segDist(x, z, ring[j], ring[j + 1], ring[i], ring[i + 1]));
-  return d;
+// (a second of the loading once: squared distances, and none worked out for a segment farther off than the best)
+const ringDist = (ring, x, z, reach = Infinity) => {
+  let best = reach * reach;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const ax = ring[j], az = ring[j + 1], bx = ring[i], bz = ring[i + 1];
+    const ox = x < ax ? (x < bx ? Math.min(ax, bx) - x : 0) : x > bx ? x - Math.max(ax, bx) : 0;
+    const oz = z < az ? (z < bz ? Math.min(az, bz) - z : 0) : z > bz ? z - Math.max(az, bz) : 0;
+    if (ox * ox + oz * oz >= best) continue;
+    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+    const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
+    const ex = x - ax - dx * t, ez = z - az - dz * t, d2 = ex * ex + ez * ez;
+    if (d2 < best) best = d2;
+  }
+  return Math.sqrt(best);
 };
 const centroid = (ring) => { let x = 0, z = 0; for (let i = 0; i < ring.length; i += 2) { x += ring[i]; z += ring[i + 1]; } return [x / (ring.length / 2), z / (ring.length / 2)]; };
 const bbox = (ring) => {
@@ -132,7 +142,7 @@ function roughClearance(bounds) {
     for (const it of grid.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) || []) {
       if (it.seg) d = Math.min(d, segDist(x, z, ...it.seg) - it.half);
       else if (pip(it.ring, x, z) && !it.holes.some((h) => pip(h, x, z))) return 0;
-      else d = Math.min(d, ringDist(it.ring, x, z), ...it.holes.map((h) => ringDist(h, x, z)));
+      else { d = ringDist(it.ring, x, z, d); for (const h of it.holes) d = ringDist(h, x, z, d); }
       if (d <= 0) return 0;
     }
     return d;
@@ -172,7 +182,7 @@ function* surfaceParts() {
     const [dx, dz] = mowDirection(s.ring);
     for (let i = 0; i < n; i++) {
       const x = p.getX(i), z = p.getZ(i);
-      edge[i] = Math.min(ringDist(s.ring, x, z), 30);
+      edge[i] = ringDist(s.ring, x, z, 30);
       mow[2 * i] = dx; mow[2 * i + 1] = dz;
       if (s.kind === 'rough') mask[i] = Math.min(1, clearance(x, z) / 2.5);
     }

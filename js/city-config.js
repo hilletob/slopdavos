@@ -208,7 +208,7 @@ function sidewalkAt(x,z){
   if(cornerCut(x,z))return null;
   for(const q of near){
     const r=q.road, pedestrian=PEDESTRIAN_KINDS.has(r.kind);
-    if((pedestrian&&q.dist<=r.w/2)||(!pedestrian&&q.dist>=r.w/2-.4&&q.dist<=r.w/2+5.5))return {id:'sidewalk:'+r.id,sidewalk:true,park:0,median:false,cx:x,cz:z,district:districtAt(x,z)};
+    if((pedestrian&&q.dist<=r.w/2)||(!pedestrian&&q.dist>=r.w/2-.4&&q.dist<=r.w/2+5.5))return {id:'sidewalk:'+r.id,sidewalk:true,park:0,median:false,cx:x,cz:z,get district(){return districtAt(x,z);}}; // (asked for 100,000 tree sites, the district by few)
   }
   return null;
 }

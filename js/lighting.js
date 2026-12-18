@@ -60,6 +60,24 @@ function stabiliseShadowPassMaterial(scene) {
   };
 }
 
+/** Whether a caster's shadow shows holes its material cuts (or a tint of its own): only then does the shadow need its colour */
+export const cutsShadow = (m) => m.alphaTest > 0 || !!(m.alphaMap || m.maskNode || m.maskShadowNode || m.castShadowNode);
+// In a shadow map three.js evaluates a caster's whole colour for the sake of its alpha, opaque or not: every house wall's
+// noise, boards and window grid, a shader for each material (349 of them, ~4 s of the loading) and their fragments every
+// frame, for a constant 1. What cuts nothing draws with the shadow material's own black instead, all with one shader.
+function plainShadows(renderer) {
+  const original = renderer?._getShadowNodes;
+  if (!original) return;
+  const plain = new WeakMap();
+  renderer._getShadowNodes = function (material) {
+    const nodes = original.call(this, material);
+    if (!nodes.colorNode || cutsShadow(material)) return nodes;
+    let own = plain.get(nodes);
+    if (!own) plain.set(nodes, (own = { ...nodes, colorNode: null }));
+    return own;
+  };
+}
+
 // A sunny winter day in the Alps: cold, dry air after a snowfall, the Tinzenhorn sharp 15 km away under a deep blue
 // sky. Summer's turbidity and haze (warm, moist air) made the snowy valley read milky, the white haze over white snow.
 // Mixed in by season.js's `winter` (js/day-cycle.js has the values, w*): `wHaze` scales the aerial perspective's density;
@@ -96,6 +114,7 @@ class LightingSystem {
     this.scene = scene;
     this.renderer = renderer;
     this.activePresetId = 'golden';
+    plainShadows(renderer);
 
     // Assign SunLight its node implementation for WebGPURenderer (Light.registerNode since r187; r186 used the library)
     if (SunLight.registerNode) {

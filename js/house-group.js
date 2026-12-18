@@ -24,6 +24,18 @@ import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, lit
 // the trim's boxes only with the faces that are seen; on the phone every material is one of SIMPLE_SKINS' (but the
 // trim of the quarters built with `nodeTrim`, a stock material of the same look, and the names' decal).
 
+// (the quarters' materials are the same but for a quarter's own storey, bay and window: one set for all that agree, or
+// each quarter in view had its own shaders to build and to refresh every frame)
+const sharedMaterials = new Map();
+const shared = (key, make) => {
+  let M = sharedMaterials.get(key);
+  if (!M) {
+    sharedMaterials.set(key, (M = make()));
+    for (const m of Object.values(M)) m.userData.shared = true; // (js/residential-buildings.js: never disposed with a cell)
+  }
+  return M;
+};
+
 /**
  * A quarter's houses: registers their outlines (the player's walls, js/landmarks.js) and takes their surveyed batches out
  * of the streamed tiles (js/swissbuildings3d.js) at once, as the quarter's module is imported, and returns its builder.
@@ -57,6 +69,12 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
   // --- Materials (linear colours) ----------------------------------------------------------------------------------------
   const ROOF = [0.1, 0.096, 0.092], BROWN = [0.17, 0.085, 0.05], TILES = [0.4, 0.13, 0.065], SLATE = [0.21, 0.21, 0.2], FRAME_C = [0.6, 0.6, 0.57];
   function materials() {
+    const M = { ...shared([S, BAY, WIN.lo, WIN.hi, WIN.half, nodeTrim, QUALITY.simpleMaterials].join(), sharedSet) };
+    // (the names on the walls: a decal of the quarter's atlas, on the desktop only unless the atlas says otherwise)
+    if (atlas && (atlas.onPhone || !QUALITY.simpleMaterials)) M.decal = decalMaterial(atlasTexture());
+    return M;
+  }
+  function sharedSet() {
     const M = {};
     M.roof = SIMPLE_SKINS.snowRoof(ROOF, 0.85);
     M.brown = SIMPLE_SKINS.snowRoof(BROWN, 0.8);
@@ -65,8 +83,6 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
     // (the older quarters' trim a stock material of its own: the same look as SIMPLE_SKINS.plain's white)
     M.trim = nodeTrim ? new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.02 }) : SIMPLE_SKINS.plain([1, 1, 1], 0.8, 0.02, { vertexColors: true });
     M.glass = SIMPLE_SKINS.glow([0.03, 0.036, 0.042], 0.1, 0.5, [1.0, 0.8, 0.56], 0.3);
-    // (the names on the walls: a decal of the quarter's atlas, on the desktop only unless the atlas says otherwise)
-    if (atlas && (atlas.onPhone || !QUALITY.simpleMaterials)) M.decal = decalMaterial(atlasTexture());
     if (QUALITY.simpleMaterials) {
       // (the mobile profile: the houses' colours from the vertices, a window per bay and floor, lit at night)
       M.walls = SIMPLE_SKINS.windowed([1, 1, 1], S, WIN.lo / S, WIN.hi / S, 0.85, 0.3, { bay: BAY, half: WIN.half });
