@@ -14,7 +14,7 @@ const smooth = (param, value, now, time = 0.035, immediate = false) => {
 // Direct sound is muffled behind buildings; the shared reflection path keeps some diffuse sound around corners.
 // All voices share one short convolution and the existing collision grid, with no mesh traversal or per-voice reverb.
 class SpatialEmitter {
-  constructor(context, dry, reflections, acoustics, refDistance, height = 0, directional = false) {
+  constructor(context, dry, reflections, acoustics, refDistance, height = 0, directional = false, panning = 'HRTF') {
     this.height = height;
     this.acoustics = acoustics;
     this.nextObstruction = 0;
@@ -30,7 +30,7 @@ class SpatialEmitter {
       this.panner.positionX, this.panner.positionY, this.panner.positionZ,
       this.panner.orientationX, this.panner.orientationY, this.panner.orientationZ
     );
-    this.panner.panningModel = 'HRTF';
+    this.panner.panningModel = panning; // (js/audio-system.js CityAudioSystem.panning)
     this.panner.distanceModel = 'inverse';
     this.panner.refDistance = refDistance;
     this.panner.rolloffFactor = 1.15;
@@ -102,6 +102,12 @@ class CityAudioSystem {
     try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch { /* Not settable here. */ }
     const smallDevice = navigator.hardwareConcurrency <= 4 || matchMedia('(pointer: coarse)').matches;
     this.limits = smallDevice ? { motors: 6, sirens: 1, events: 5 } : { motors: 8, sirens: 2, events: 8 };
+    // How a voice is placed in the stereo picture. 'HRTF' filters it for each ear (in front, behind, above: heard with
+    // headphones), and that costs: the browser loads its table of ear responses and every voice convolves with it, about
+    // 35 MB of the page's memory for a phone's twelve voices and the audio thread's time (measured in Chrome 2026-12-19,
+    // the sound started by the first tap). A phone, which sits at its memory's limit and mostly plays through its
+    // speaker, pans by loudness between left and right instead; distance, the cone and the muffling behind houses stay.
+    this.panning = smallDevice ? 'equalpower' : 'HRTF';
     this.motors = new Map();
     this.sirens = new Map();
     this.events = [];
@@ -275,7 +281,7 @@ class CityAudioSystem {
         // Retiring voices count against the budget, so rapid source changes cannot temporarily double the graph.
         if (pool.size >= limit) continue;
         const emitter = new SpatialEmitter(this.context, this.mix, this.reflections, this.acoustics,
-          siren ? 9 : source.kind === 'helicopter' ? 12 : 4, siren ? 0.9 : 0, siren);
+          siren ? 9 : source.kind === 'helicopter' ? 12 : 4, siren ? 0.9 : 0, siren, this.panning);
         slot = { emitter, voice: createMotorVoice(this.context, this.resources, siren ? 'siren' : source.kind, emitter.input),
           distance: 0, x: source.x, y: source.y, z: source.z, fresh: true };
         pool.set(source.id, slot);
@@ -349,7 +355,7 @@ class CityAudioSystem {
     }
     if (this.events.length >= this.limits.events) return false;
     const emitter = new SpatialEmitter(this.context, this.mix, this.reflections, this.acoustics,
-      ref, kind === 'talk' ? 1.5 : 0, kind === 'horn');
+      ref, kind === 'talk' ? 1.5 : 0, kind === 'horn', this.panning);
     // Do not fade away the first few milliseconds of a crash: its spatial gain and filtering are ready at onset.
     emitter.update(source, this.listener, now, range, true, crash);
     const voice = playEvent(this.context, this.resources, kind, emitter.input, { seed: source.seed, ...options });

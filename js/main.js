@@ -291,6 +291,7 @@ import { createLocationSign } from './hud-location.js';
 import { bindRadioBadge, radioLogo } from './hud-radio.js';
 import { bindKeyBar } from './hud-keybar.js';
 import { QUALITY, setBackend, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
+import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats } from './gpu-memory.js';
 import { isWinter, onSeasonChange, setSeason, setWinterBlend } from './season.js';
 import { gameClock, dayText } from './game-clock.js';
@@ -1431,6 +1432,7 @@ async function initApp() {
     trafficSystem,
     allBlocks: cityBlocks.allBlocks,
     onToggle: (open) => {
+      if (!open) releaseMapLayers(); // (the closed map's cached layers: screen-sized canvases, js/map-layer-cache.js)
       controllerManager.resetInput();
       touchControls.setEnabled(!open);
       gamepadControls.setEnabled(!open);
@@ -1454,6 +1456,7 @@ async function initApp() {
   });
 
   const openMapBtn = document.getElementById('btn-open-map');
+  mapSystem.fullPixelRatio = QUALITY.mapPixelRatio; // (smaller canvases on a phone)
   // The map's names (swissNAMES3D) over the routes (the hiking network, SchweizMobil, the SAC's ski and snowshoe tours;
   // their data is fetched now, apart from the start), the signposts at the trails' junctions, the summits' names
   (mapSystem.overlays ||= []).unshift(namesOverlay());

@@ -43,6 +43,7 @@ const PROFILES = {
     treeDistance: 1, // scale of the trees' drawing distances
     treeDetail: 1, // scale of the distances within which a tree stands in full detail and with its branches (trees.js LOD_NEAR, LOD_MID)
     parkedFar: 1600, // m: the parked cars' proxies are shown within this of the camera (parking.js)
+    mapPixelRatio: 2, // the full map's canvases: device pixels per CSS pixel at most (town-map.js resizeFullCanvas)
     lampSegments: [8, 5], // the Davos streetlights' swan neck: tube segments along and around (street-details.js)
     cars: 100, bikes: 225, pedestrians: 260, skiers: 72, crossCountrySkiers: 48,
     atlasScale: 1, // the canvas atlases (shop signs, road signs)
@@ -105,6 +106,9 @@ const PROFILES = {
     // 1866 lamp masts of 128 were 700k of 1.6 M triangles a frame)
     treeDetail: 0.75,
     parkedFar: 700,
+    // (a phone's GPU process sits at its limit with the game alone, and the full map's four screen-sized canvases are
+    // surfaces in that process: 21 MB of them at 2, 12 MB at 1.5; they are let go again when the map closes)
+    mapPixelRatio: 1.5,
     lampSegments: [4, 3],
     cars: 40, bikes: 60, pedestrians: 90, skiers: 24, crossCountrySkiers: 16,
     atlasScale: 0.25,

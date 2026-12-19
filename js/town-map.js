@@ -869,7 +869,7 @@ class MapSystem {
   toggleFullMap(open) {
     if (open && !this.isFullMapOpen) this.fullMapOpenedAt = Date.now();
     this.isFullMapOpen = Boolean(open);
-    if (!this.isFullMapOpen) { this.cancelPan(); this.touchPoints?.clear(); this.pinch = null; }
+    if (!this.isFullMapOpen) { this.cancelPan(); this.touchPoints?.clear(); this.pinch = null; this.releaseFullCanvases(); }
     if (this.onToggle) this.onToggle(this.isFullMapOpen);
     if (!this.modal) return;
     this.modal.classList.toggle('hidden', !this.isFullMapOpen);
@@ -886,12 +886,22 @@ class MapSystem {
     }
   }
 
+  /** The closed map's canvases let go: two screen-sized surfaces (on a phone in the GPU process, which the game fills
+   *  to its limit), made anew by the next opening (resizeFullCanvas, renderFullMap) */
+  releaseFullCanvases() {
+    if (this.fullCanvas && 'width' in this.fullCanvas) { this.fullCanvas.width = 1; this.fullCanvas.height = 1; }
+    if (this.fullStatic) { this.fullStatic.width = 0; this.fullStatic.height = 0; }
+    this.fullStatic = null;
+    this.fullStaticKey = '';
+  }
+
   resizeFullCanvas() {
     if (!this.fullCanvas) return;
     // Layout size (the opening animation's transforms don't change it), at most ~6 megapixels however large the screen
     const w = this.fullCanvas.clientWidth || window.innerWidth;
     const h = this.fullCanvas.clientHeight || window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(6e6 / Math.max(1, w * h)));
+    // (fullPixelRatio: js/main.js sets a phone's lower cap, js/quality.js mapPixelRatio)
+    const dpr = Math.min(window.devicePixelRatio || 1, this.fullPixelRatio || 2, Math.sqrt(6e6 / Math.max(1, w * h)));
     this.fullDpr = dpr;
     this.fullCanvas.width = Math.max(1, Math.floor(w * dpr));
     this.fullCanvas.height = Math.max(1, Math.floor(h * dpr));

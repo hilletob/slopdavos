@@ -8,8 +8,17 @@
  * `(ctx, view)`, which draws it into the map from the cache. `extra()`: what else the layer depends on (the season,
  * the language), as a string.
  */
+const RELEASE = new Set();
+
+/** The cached layers' canvases let go (the full map closed: each is a screen-sized surface, on a phone in the GPU
+ *  process that the game fills to its limit); the next drawing makes them anew */
+export function releaseMapLayers() {
+  for (const release of RELEASE) release();
+}
+
 export function cachedMapLayer(draw, extra = () => '') {
   let canvas = null, key = '';
+  RELEASE.add(() => { if (canvas) { canvas.width = 0; canvas.height = 0; } canvas = null; key = ''; });
   return (ctx, v) => {
     const cw = ctx.canvas.width, ch = ctx.canvas.height;
     const k = `${v.cx}|${v.cz}|${v.s}|${cw}|${ch}|${extra()}`;
