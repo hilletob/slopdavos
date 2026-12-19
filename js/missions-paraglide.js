@@ -71,7 +71,7 @@ body.touch-enabled .pg-hud { bottom: calc(max(12px, env(safe-area-inset-bottom))
   .pg-bar { width: 180px; }
   .pg-instr { right: 10px; width: 124px; padding: 7px 9px; } .pg-instr-foot { grid-template-columns: 1fr; gap: 1px; } .pg-i-alt { font-size: 19px; } .pg-i-climb { font-size: 16px; } .pg-i-v { font-size: 11px; }
   body.touch-enabled .pg-hud { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 178px); }
-  body.touch-enabled .pg-instr { transform: none; top: calc(max(12px, env(safe-area-inset-top)) + 268px); } /* (under the HUD, clear of the stick) */
+  body.touch-enabled .pg-instr { transform: none; top: calc(max(12px, env(safe-area-inset-top)) + 268px); } /* (under the HUD, clear of the buttons in the corner) */
 }
 `;
 function ensureStyle() {

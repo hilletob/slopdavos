@@ -88,8 +88,15 @@ test('one register of actions (js/actions.js): the keys, the key bar, the touch 
   assert.doesNotMatch(gta, /addEventListener\('keydown'/);
   assert.match(touch, /this\.actions\?\.subscribe\(\(\) => this\.render\(\)\)/);
   assert.match(pad, /PAD_SLOTS\[a\.pad\]/);
-  // the two rows under the left thumb; nothing of the missions' own red or blue buttons is left
-  assert.match(html, /<div id="touch-extra" class="touch-row touch-extra" hidden><\/div>\s*<div id="touch-primary" class="touch-row touch-primary">/);
+  // the big row under the right thumb, the extras folded away over it behind the "more" button; nothing of the
+  // missions' own red or blue buttons is left
+  assert.match(html, /<div id="touch-extra" class="touch-row touch-extra" hidden><\/div>\s*<div id="touch-pinned" class="touch-row touch-pinned" hidden>\s*<button id="touch-more" [^>]*aria-controls="touch-extra" hidden>[\s\S]*?<\/button>\s*<\/div>\s*<div id="touch-primary" class="touch-row touch-primary">/);
+  for (const id of ['horn', 'indicatorLeft', 'indicatorRight', 'hazard', 'highBeam', 'radio', 'beacon', 'tiller']) assert.match(main, new RegExp(`id: '${id}', fold: true`), `${id} is folded away on a touch screen`);
+  assert.doesNotMatch(read('missions.js') + read('missions-work.js') + read('missions-snow.js'), /fold: true/, 'a mission\'s own small buttons stay in sight');
+  assert.match(main, /id: 'gas', kind: 'hold', primary: true/, 'a touch screen has a gas pedal');
+  assert.match(main, /id: 'brake', kind: 'hold', primary: true/, 'and a brake');
+  assert.match(html, /<symbol id="i-gas"/);
+  assert.match(html, /<symbol id="i-brake"/);
   for (const icon of ['i-beam', 'i-horn', 'i-ind-left', 'i-ind-right', 'i-hazard', 'i-beacon', 'i-tiller', 'i-chute', 'i-hook', 'i-fire', 'i-shovel', 'i-hand', 'i-swap', 'i-radio']) assert.match(html, new RegExp(`<symbol id="${icon}"`), icon);
   assert.doesNotMatch(css, /mission-fire|touch-tap-label/);
   assert.match(css, /\.touch-action\[data-on="true"\]/);

@@ -80,6 +80,9 @@ const airObstacleCollider = { type: 'air-obstacle' }; // a mast, a conductor or 
 // (exponent STEER_CURVE) keeps the first part of a key's or a gamepad's travel fine. The bird's-eye stick steering
 // (applyStickSteering) is a control loop of its own and is passed through as it is.
 const STEER_IN = 0.35, STEER_OUT = 0.1, STEER_CURVE = 1.5;
+// Walking by the camera's view (a touch screen, _cameraSteered): how fast the camera swings toward the side the stick
+// is held to (rad/s at the full stick)
+const CAMERA_SWING = 0.9;
 
 // The helicopter's ceiling: 4000 m a.s.l. (over every summit of the map: the Schwarzhorn's 3146 m), and never less
 // than HELI_CLEAR m over the ground under it. A ceiling only over the ground below pressed it down by hundreds of metres
@@ -556,6 +559,12 @@ class ThirdPersonControllerManager {
     this._touchKeys = {};
     this._gamepadKeys = {};
     this.directionalSteering = false;
+    // On foot with the chase camera, the touch stick points where to walk on the screen (see cameraFrame below)
+    this.cameraSteering = false;
+    this.cameraFrame = null;
+    this.touchSteered = false; // (the touch stick has walked the figure by the camera: js/cameras.js looks along its view from then on)
+    this._brakeHeld = false; this._brake = null; this._gasHeld = false; this._pedalKeys = {}; // (a touch screen's pedals: setGas, setBrake)
+    this.pedalStill = false; this.onPedalChange = null; // (the vehicle stands: the brake pedal would back up; js/main.js relabels it)
     this._stickDirections = { touch: null, gamepad: null };
     this.steer = 0; this._steerStick = 0;
 
@@ -615,7 +624,10 @@ class ThirdPersonControllerManager {
     const keyboard = this._keyboardKeys[action] || false;
     const touch = this._touchKeys[action] || false;
     const gamepad = this._gamepadKeys[action] || false;
-    const strength = Math.max(keyboard, touch, gamepad);
+    // (the brake button held: it says what drives and what brakes, whatever the stick asks for)
+    if (this._brake && Object.hasOwn(this._brake, action)) { this.keys[action] = this._brake[action] || false; return; }
+    const pedal = this._pedalKeys?.[action] || false; // (a touch screen's gas pedal)
+    const strength = Math.max(keyboard, touch, gamepad, pedal);
     // Preserve digital button values while allowing either analog source to be strongest.
     this.keys[action] = keyboard === true || touch === true || gamepad === true ? true : strength || false;
   }
@@ -636,6 +648,49 @@ class ThirdPersonControllerManager {
     if (this.directionalSteering === on) return;
     this.directionalSteering = on;
     for (const source of ['touch', 'gamepad']) if (this._stickDirections[source]) this._dropStick(source);
+  }
+
+  // Walking by the camera's view (a touch screen, js/touch-controls.js): on foot behind the chase camera the stick pushed
+  // up walks away from the camera, pushed to a side walks to that side of the screen, pulled down comes toward the
+  // camera; the figure turns that way at once and the camera keeps its view meanwhile. js/main.js hands over the
+  // camera as `cameraFrame`: { active() (the chase camera is on), yaw() (the heading the camera looks along), turn(d)
+  // (turns the camera's view by d against the figure) }. Not where a mission moves the figure itself (personDriver:
+  // skis, a board) or under the bird's-eye camera (directionalSteering: north up).
+  _cameraSteered() {
+    const frame = this.cameraFrame;
+    return !this.directionalSteering && this.activeMode === 'person' && !this.personDriver && !!frame && !!frame.active();
+  }
+
+  // A touch screen's pedals (the actions 'gas' and 'brake', js/main.js): in a wheeled vehicle the stick only steers
+  // and the two buttons drive. The gas is the throttle. The brake, pressed while rolling, brakes to a stand and holds
+  // it, whichever way the vehicle rolls and whatever else asks for throttle; pressed while standing, it backs up for
+  // as long as it is held (brakeReverses says which a press does: the button's label).
+  setGas(on) {
+    this._gasHeld = !!on;
+    this._syncPedals();
+  }
+
+  setBrake(on) {
+    on = !!on;
+    if (on && !this._brakeHeld) this._brakeBacks = this.brakeReverses();
+    this._brakeHeld = on;
+    this._syncPedals();
+  }
+
+  /** Whether the brake pedal backs up now (the vehicle stands) instead of braking */
+  brakeReverses() {
+    if (this._brakeHeld) return !!this._brakeBacks;
+    return this._wheeled() && Math.abs(this.getActiveEntity()?.speed || 0) <= (this.pedalStill ? 1 : 0.5);
+  }
+
+  _syncPedals() {
+    const wheeled = this._wheeled();
+    if (this._brakeHeld && wheeled) {
+      const speed = this.getActiveEntity()?.speed || 0;
+      this._brake = this._brakeBacks ? { forward: 0, backward: 1 } : { forward: speed < -0.3 ? 1 : 0, backward: speed > 0.3 ? 1 : 0 };
+    } else this._brake = null;
+    this._pedalKeys = this._gasHeld && wheeled ? { forward: 1 } : {};
+    this._blendInput('forward'); this._blendInput('backward');
   }
 
   // (a car, the groomer, a bike: what brakes when the touch stick is let go)
@@ -676,14 +731,21 @@ class ThirdPersonControllerManager {
         set('left', 0); set('right', 0);
         continue;
       }
-      // screen up is north (−z): the heading that walks the player toward the stick's point
-      const target = Math.atan2(dir.x, dir.y);
+      // the heading that walks the player toward the stick's point: screen up is north (−z) under the bird's-eye
+      // camera, and the way the camera looks behind the figure on foot (cameraSteering)
+      const north = this.directionalSteering;
+      if (!north && source !== 'touch') continue;
+      const target = (north ? Math.PI : this.cameraFrame.yaw()) + Math.atan2(-dir.x, -dir.y);
       let err = target - ent.heading;
       err -= Math.round(err / (Math.PI * 2)) * Math.PI * 2;
       if (this.activeMode === 'person') {
         // a pedestrian faces the way at once (a quick turn instead of the keys' slow one) and sets off as it does
         const step = 14 * dt;
-        ent.heading += Math.max(-step, Math.min(step, err));
+        const turn = Math.max(-step, Math.min(step, err));
+        ent.heading += turn;
+        // (the camera keeps its view while the figure turns under it, and swings slowly toward the side the figure
+        // walks to, so a stick held aslant walks a bend instead of off the picture)
+        if (!north) { this.touchSteered = true; this.cameraFrame.turn(-turn - dir.x * dir.strength * CAMERA_SWING * dt); }
         set('left', 0); set('right', 0);
         set('forward', dir.strength * Math.max(0, Math.min(1, (Math.cos(err) + 0.3) / 1.3)));
         set('backward', 0);
@@ -735,6 +797,7 @@ class ThirdPersonControllerManager {
   resetInput() {
     this._pressedCodes.clear();
     this._stickDirections = { touch: null, gamepad: null };
+    this._brakeHeld = false; this._brake = null; this._gasHeld = false; this._pedalKeys = {};
     this._keyboardKeys = {};
     this._touchKeys = {};
     this._gamepadKeys = {};
@@ -2656,7 +2719,18 @@ class ThirdPersonControllerManager {
   }
 
   update(dt, elapsed) {
-    if (this.directionalSteering) this.applyStickSteering(dt);
+    // (on foot by the camera: whenever that begins or ends, a mission's skis or another camera, the held stick lets go
+    // once and its next move speaks the other way)
+    const byCamera = this._cameraSteered();
+    if (byCamera !== this.cameraSteering) {
+      this.cameraSteering = byCamera;
+      if (this._stickDirections.touch) this._dropStick('touch');
+    }
+    if (this.directionalSteering || byCamera) this.applyStickSteering(dt);
+    if (this._brakeHeld || this._gasHeld) this._syncPedals();
+    // (standing or rolling, with some play between the two so the brake pedal's label does not flicker)
+    const still = this._wheeled() && Math.abs(this.getActiveEntity()?.speed || 0) <= (this.pedalStill ? 1 : 0.5);
+    if (still !== this.pedalStill) { this.pedalStill = still; this.onPedalChange?.(); }
     const heli = this.entities.helicopter;
     // (the GTA mode: a parked helicopter's rotors are at rest and its strobes off)
     const heliRunning = !(this.gtaParkedLook && this.activeMode !== 'helicopter');

@@ -107,6 +107,10 @@ class CameraSystem {
     this.zoomMultiplier = 1.0;
     this.isDragging = false;
     this.userOrbitTimer = 0;
+    // (seconds for which the orbit is not eased back behind the entity although nobody drags: a touch screen's stick
+    // walks the figure by the camera's view, js/controllers.js _cameraSteered; unlike userOrbitTimer it does not tell
+    // the missions that the player is looking around)
+    this.orbitHold = 0;
 
     this.currentPos = new THREE.Vector3(0, 10, 380);
     this.currentLookAt = new THREE.Vector3(0, 8, 440);
@@ -223,7 +227,16 @@ class CameraSystem {
     this.userOrbitTimer = 4.0;
   }
 
+  /** The heading a mission's own follow camera should stand behind (js/missions-wef.js): the entity's, or, where a
+   *  touch screen's stick walks the figure by the camera's view, that view (the heading and the orbit around it), so
+   *  that "up on the stick" stays "into the picture" under the mission's camera too */
+  followYaw(heading) {
+    const cm = this.controllerManager;
+    return cm?.cameraSteering && cm.touchSteered ? heading + this.orbitYawOffset : heading;
+  }
+
   resetOrbit() {
+    this.orbitHold = 0;
     this.orbitYawOffset = 0;
     this.orbitPitchOffset = 0.09;
     this.zoomMultiplier = 1;
@@ -315,7 +328,8 @@ class CameraSystem {
       this.userOrbitTimer = Math.max(0, this.userOrbitTimer - dt);
     }
 
-    if (!this.isDragging && this.userOrbitTimer <= 0 && Math.abs(entity.speed) > 0.5) {
+    if (this.orbitHold > 0) this.orbitHold = Math.max(0, this.orbitHold - dt);
+    if (!this.isDragging && this.userOrbitTimer <= 0 && !(this.orbitHold > 0) && Math.abs(entity.speed) > 0.5) {
       this.orbitYawOffset -= Math.round(this.orbitYawOffset / (Math.PI * 2)) * (Math.PI * 2);
       this.orbitYawOffset += (0.0 - this.orbitYawOffset) * (1 - Math.exp(-dt * 2.2));
     }
@@ -347,10 +361,15 @@ class CameraSystem {
         const cam = cameraSpec(entity.type);
         const lookUpBias = cam.lookUpBias ?? CAMERA_DEFAULTS.lookUpBias;
         const lookAhead = cam.lookAhead ?? CAMERA_DEFAULTS.lookAhead;
+        // (a touch screen on foot, walking by the camera's view, js/controllers.js _cameraSteered: the camera looks on
+        // along its own view instead of ahead of the figure, so the picture stands still while the figure turns in it
+        // and "right on the stick" stays right on the screen)
+        const cm = this.controllerManager;
+        const lookYaw = cm.cameraSteering && cm.touchSteered ? totalYaw : entity.heading;
         desiredLook.set(
-          entity.position.x + Math.sin(entity.heading) * lookAhead,
+          entity.position.x + Math.sin(lookYaw) * lookAhead,
           entity.position.y + entity.cameraTargetOffset.y + lookUpBias - slope * lookAhead,
-          entity.position.z + Math.cos(entity.heading) * lookAhead
+          entity.position.z + Math.cos(lookYaw) * lookAhead
         );
         break;
       }

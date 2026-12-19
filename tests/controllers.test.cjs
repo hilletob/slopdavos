@@ -1082,3 +1082,101 @@ test('the helicopter keeps its height over an opening valley: the ceiling is a h
   controller.updateHelicopter(0.1, 1);
   assert.ok(h.position.y < ceiling + 100 && h.position.y > ceiling + 98, `sinks gently, got ${h.position.y - ceiling}`);
 });
+
+test('a touch screen\'s pedals: the gas drives, the brake stops a rolling vehicle and holds it, pressed while standing it backs up', () => {
+  const { controller } = keyboardHarness();
+  const car = { speed: 0 };
+  controller.entities = { car, person: { speed: 0, heading: 0 } };
+  controller.activeMode = 'car';
+  controller.setGas(true);
+  assert.equal(controller.keys.forward, 1, 'the gas pedal is the throttle');
+  assert.equal(controller.keys.backward, false);
+  car.speed = 8;
+  assert.equal(controller.brakeReverses(), false, 'rolling: the brake brakes');
+  controller.setBrake(true);
+  assert.equal(controller.keys.forward, false, 'the brake wins over the gas');
+  assert.equal(controller.keys.backward, 1, 'rolling ahead: braked with the reverse throttle');
+  car.speed = 0.1;
+  controller._syncPedals(); // (every frame while a pedal is held: update())
+  assert.equal(controller.keys.forward, false);
+  assert.equal(controller.keys.backward, false, 'it stands and stays: a brake held from the roll does not back up');
+  assert.equal(controller.brakeReverses(), false, 'for as long as it is held');
+  car.speed = -3;
+  controller._syncPedals();
+  assert.equal(controller.keys.forward, 1, 'rolling back: braked with the throttle');
+  controller.setBrake(false);
+  assert.equal(controller.keys.forward, 1, 'let go: the gas drives again');
+  controller.setGas(false);
+  assert.equal(controller.keys.forward, false);
+  // standing: the same pedal backs up for as long as it is held
+  car.speed = 0;
+  assert.equal(controller.brakeReverses(), true);
+  controller.setBrake(true);
+  assert.equal(controller.keys.backward, 1);
+  car.speed = -4;
+  controller._syncPedals();
+  assert.equal(controller.keys.backward, 1, 'still backing up, not braking the backing');
+  assert.equal(controller.keys.forward, false);
+  controller.setBrake(false);
+  assert.equal(controller.keys.backward, false);
+  assert.equal(controller.brakeReverses(), false, 'rolling back now: the next press brakes');
+  // the keyboard's W still drives beside the pedals; on foot the pedals do nothing
+  controller.setGas(true);
+  controller.activeMode = 'person';
+  controller._syncPedals();
+  assert.equal(controller.keys.forward, false);
+  controller.setBrake(true);
+  assert.equal(controller.keys.backward, false);
+  controller.resetInput();
+  assert.equal(controller._brakeHeld, false);
+  assert.equal(controller._gasHeld, false);
+  assert.equal(Object.values(controller.keys).some(Boolean), false);
+});
+
+test('on foot behind the chase camera the touch stick walks where it points on the screen and the camera keeps its view', () => {
+  const { controller } = keyboardHarness();
+  const person = { speed: 0, heading: 0.4 };
+  const camera = { preset: 'chase', orbit: 0, turned: 0 };
+  controller.entities = { person, car: { speed: 0 } };
+  controller.activeMode = 'person';
+  assert.equal(controller._cameraSteered(), false, 'not without a camera to go by');
+  controller.cameraFrame = {
+    active: () => camera.preset === 'chase',
+    yaw: () => person.heading + camera.orbit,
+    turn: (d) => { camera.orbit += d; camera.turned++; }
+  };
+  assert.equal(controller._cameraSteered(), true);
+  const view = () => person.heading + camera.orbit;
+  // the stick to the right: the figure turns a quarter to its right (a heading falls turning right) and walks
+  controller.setStickDirection('touch', 1, 0, 1);
+  for (let i = 0; i < 30; i++) controller.applyStickSteering(1 / 60);
+  const swing = 0.9 * 0.5; // (CAMERA_SWING for half a second at the full stick)
+  assert.ok(Math.abs(person.heading - (0.4 - Math.PI / 2 - swing)) < 0.05, `heading ${person.heading}`);
+  assert.ok(Math.abs(view() - (0.4 - swing)) < 1e-9, 'the view only swings slowly toward that side; the figure\'s own turn is taken out of it');
+  assert.equal(controller.keys.left, false, 'no turn input');
+  assert.equal(controller.keys.right, false);
+  assert.ok(controller.keys.forward > 0.9, 'walking');
+  assert.equal(controller.touchSteered, true);
+  // pulled down: toward the camera, the view stays (no sideways part)
+  const before = view();
+  controller.setStickDirection('touch', 0, 1, 0.5);
+  for (let i = 0; i < 60; i++) controller.applyStickSteering(1 / 60);
+  assert.ok(Math.abs(Math.cos(person.heading - (before + Math.PI)) - 1) < 1e-6, 'facing the camera');
+  assert.ok(Math.abs(view() - before) < 1e-9);
+  assert.ok(Math.abs(controller.keys.forward - 0.5) < 1e-9, 'at the stick\'s strength');
+  // let go: it stands
+  controller.setStickDirection('touch', null);
+  assert.equal(controller.keys.forward, false);
+  // a mission moving the figure itself, another camera, the bird's-eye steering: the stick is the old one
+  controller.personDriver = () => {};
+  assert.equal(controller._cameraSteered(), false, 'a mission\'s skis');
+  controller.personDriver = null;
+  camera.preset = 'pov';
+  assert.equal(controller._cameraSteered(), false, 'another camera');
+  camera.preset = 'chase';
+  controller.setDirectionalSteering(true);
+  assert.equal(controller._cameraSteered(), false, 'north up under the bird\'s-eye camera');
+  controller.setDirectionalSteering(false);
+  controller.activeMode = 'car';
+  assert.equal(controller._cameraSteered(), false, 'in a vehicle');
+});

@@ -180,8 +180,11 @@ function closureAhead(route, s, from, to) {
 function followCamera(run, ctx, dt, back, up, ahead) {
   const cs = run.hooks.cameraSystem, wf = run.wf, cam = ctx.camera;
   if (!cam || cs.activePresetId !== 'chase' || cs.isDragging || cs.userOrbitTimer > 0) { wf.camH = null; return; }
-  if (wf.camH == null) wf.camH = ctx.heading;
-  let d = ctx.heading - wf.camH;
+  // (behind the way the player goes; on a touch screen, where the stick walks the figure by the camera's view, behind
+  // that view: js/cameras.js followYaw)
+  const heading = cs.followYaw ? cs.followYaw(ctx.heading) : ctx.heading;
+  if (wf.camH == null) wf.camH = heading;
+  let d = heading - wf.camH;
   while (d > Math.PI) d -= 2 * Math.PI;
   while (d < -Math.PI) d += 2 * Math.PI;
   wf.camH += d * Math.min(1, dt * 1.6);

@@ -1,15 +1,24 @@
 // Touch input stays separate from the keyboard, so releasing a finger never releases a held key.
 //
-// The stick sits under the right thumb; the buttons under the left one, in two rows (index.html #touch-controls):
-// the big primary row (getting in, jump / ascend / descend, a mission's Fire or Shovel) and the small extra row of
-// icons (the horn, the indicators, the high beam, a groomer's tiller, a crane's hook). Which buttons there are comes
-// from the register of actions (js/actions.js): every action with a touch face is drawn here, holds held, taps tapped,
-// toggles switched, and the register's labels (a mission's "Swing" for the jump) are followed. The two fixed buttons
-// `up` and `down` feed the controllers' inputs straight (an analog hold like the stick); the others call the register.
+// The stick floats under the left thumb (on foot, in the helicopter and on the rails it moves and steers; in a wheeled
+// vehicle it only steers, left and right, and two pedals under the right thumb drive: gas and brake): a finger set down in the lower left of the picture (stickZone) puts it there,
+// and it comes along when the thumb pulls past its rim; at rest it waits faintly in the corner. The rest of the
+// picture turns the camera (js/cameras.js), so the right thumb looks around. The buttons sit under the right thumb
+// (play.html #touch-controls): the big primary row (getting in, jump / ascend / descend, the brake, a mission's Fire
+// or Shovel), over it the small extras a mission brings (a crane's hook, a blower's chute: always in sight), and the
+// game's own small extras (the horn, the indicators, the high beam, the radio: actions marked `fold`) folded away
+// behind the "more" button. Which buttons there are comes from the register of actions (js/actions.js): every action
+// with a touch face is drawn here, holds held, taps tapped, toggles switched, and the register's labels (a mission's
+// "Swing" for the jump) are followed. The two fixed buttons `up` and `down` feed the controllers' inputs straight (an
+// analog hold like the stick); the others call the register.
 import { MODES } from './vehicle-specs.js';
 
 const DEAD_ZONE = 0.15;
-const MAX_RADIUS = 44;
+const STICK_RADIUS = 50; // (px: the knob's travel from the centre to full strength)
+const STICK_MARGIN = 66; // (px: how near the screen's edges the stick's ring is drawn, so it stays in sight)
+const FINGER_REACH = 72; // (px: a touch this near the stick's finger is that finger, releaseLiftedFingers)
+// Where the gas and the brake are pedals (js/main.js, the actions 'gas' and 'brake'), the stick only steers
+const STEER_ONLY = new Set(['car', 'cyclist', 'cargobike', 'snowcat']);
 const FIXED_LABELS = (mode) => ({ up: mode === 'helicopter' ? 'Ascend' : 'Jump', down: 'Descend' });
 
 class TouchControls {
@@ -19,7 +28,15 @@ class TouchControls {
     this.root = document.getElementById('touch-controls');
     this.stick = document.getElementById('touch-stick');
     this.knob = document.getElementById('touch-stick-knob');
-    this.rows = { primary: document.getElementById('touch-primary') || null, extra: document.getElementById('touch-extra') || null };
+    this.movement = this.stick?.parentNode || null; // (.touch-movement: hidden while a mission's own controls are in charge)
+    // the picture: fingers set down on it in the stick's zone move the player, the others turn the camera
+    this.surface = document.getElementById('canvas-container') || null;
+    this.more = document.getElementById('touch-more') || null; // (the extras' fold: closed until tapped, closed again in the next vehicle)
+    this.extraOpen = false;
+    this.pedals = false; // (setPedals)
+    // (the big row; the folded extras; the small row of the "more" button and the extras that are not folded: without
+    // that row, an older page, every extra is in the one row and none is folded)
+    this.rows = { primary: document.getElementById('touch-primary') || null, extra: document.getElementById('touch-extra') || null, pinned: document.getElementById('touch-pinned') || null };
     this.buttons = this.root ? [...this.root.querySelectorAll('[data-touch-action]')] : [];
     this.buttonPointers = new Map();
     this.dynamic = new Map(); // action id → { button, action, pointer, label?, glyph? } (the register's buttons)
@@ -38,28 +55,46 @@ class TouchControls {
     document.addEventListener('selectstart', (e) => { if (!inField(e.target)) e.preventDefault(); });
     document.addEventListener('contextmenu', (e) => { if (!inField(e.target) && this.media.matches) e.preventDefault(); });
 
-    this.stick.addEventListener('pointerdown', (event) => {
-      if (!this.canInteract() || event.button !== 0 || this.buttonPointers.has(event.pointerId)) return;
+    // The stick: a finger (not a mouse: a laptop with a touch screen keeps its camera drag) set down in the zone takes
+    // it. The listeners sit on the picture's container and run before the camera's on the canvas (capture), so the
+    // camera never sees the stick's finger; a touch pointer keeps reporting to where it was set down, wherever it goes.
+    const surface = this.surface || this.stick;
+    surface.addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'touch' || event.button !== 0 || !this.canInteract() || this.buttonPointers.has(event.pointerId)) return;
+      if (!this.stickShown() || !this.inStickZone(event.clientX, event.clientY)) return;
       event.preventDefault();
       event.stopPropagation();
       // A new finger on the stick while it counts as held: the old finger's release never came, so the new one takes over
       if (this.stickPointer !== null) this.releaseStick(this.stickPointer);
-      const rect = this.stick.getBoundingClientRect();
-      this.stickCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      this.stickRadius = Math.min(MAX_RADIUS, Math.min(rect.width, rect.height) / 2) || MAX_RADIUS;
       this.stickPointer = event.pointerId;
-      this.stick.setPointerCapture(event.pointerId);
+      this.placeStick(event.clientX, event.clientY);
       this.stick.classList.add('is-pressed');
+      this.root.classList.add('is-used'); // (the hints have done their work)
       this.moveStick(event);
-    });
-    this.stick.addEventListener('pointermove', (event) => {
+    }, { capture: true });
+    surface.addEventListener('pointermove', (event) => {
       if (event.pointerId !== this.stickPointer) return;
       event.preventDefault();
       event.stopPropagation();
       this.moveStick(event);
-    });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      this.stick.addEventListener(type, (event) => this.releaseStick(event.pointerId));
+    }, { capture: true });
+    for (const type of ['pointerup', 'pointercancel']) {
+      surface.addEventListener(type, (event) => {
+        if (event.pointerId !== this.stickPointer) return;
+        event.stopPropagation();
+        this.releaseStick(event.pointerId);
+      }, { capture: true });
+    }
+
+    if (this.more) {
+      this.more.addEventListener('pointerdown', (event) => {
+        if (!this.canInteract() || this.more.hidden || event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.setExtraOpen(!this.extraOpen);
+      });
+      // (the keyboard's Enter on the focused button)
+      this.more.addEventListener('click', (event) => { if (event.detail === 0 && !this.more.hidden) this.setExtraOpen(!this.extraOpen); });
     }
 
     for (const button of this.buttons) {
@@ -124,7 +159,28 @@ class TouchControls {
     if (!MODES.includes(mode)) return;
     this.reset();
     if (!this.root) return;
+    if (mode !== this.mode) this.extraOpen = false; // (another vehicle: its extras folded away again)
     this.mode = mode;
+    if (!this.actions) this.setPedals(false); // (no register, no pedals: the stick drives)
+    this.render();
+  }
+
+  /** Whether the gas and the brake are pedals now (a wheeled vehicle whose 'gas' action is among the buttons): the
+   *  stick then only steers and is drawn as a bar. Where a mission's layer hides the game's buttons, pedals included,
+   *  the stick drives as well, so no vehicle is ever left without a throttle. */
+  setPedals(on) {
+    on = !!on;
+    if (on === this.pedals) return;
+    this.pedals = on;
+    if (this.stickPointer !== null) this.releaseStick(this.stickPointer); // (the held stick meant something else)
+    this.stick?.classList.toggle('is-steer', on);
+    const caption = this.movement?.querySelector?.('.touch-caption');
+    if (caption) caption.textContent = on ? 'Steer' : 'Move & steer';
+  }
+
+  /** The extras (the horn, the indicators, the lights, the radio) unfolded over the big buttons, or folded away */
+  setExtraOpen(open) {
+    this.extraOpen = !!open;
     this.render();
   }
 
@@ -164,13 +220,15 @@ class TouchControls {
       const face = typeof a.touch === 'function' ? a.touch() : a.touch !== false;
       if (face) wanted.set(a.id, a);
     }
+    this.setPedals(STEER_ONLY.has(this.mode) && wanted.has('gas'));
     for (const [id, entry] of this.dynamic) {
       const a = wanted.get(id);
       if (!a && !entry.keep) { this.dropButton(entry); this.dynamic.delete(id); continue; }
       if (!a) { entry.button.hidden = true; if (entry.pointer !== null) this.releaseDynamic(entry, false); continue; }
       entry.action = a;
     }
-    const order = { primary: { before: [], after: [] }, extra: [] };
+    const order = { primary: { before: [], after: [] }, extra: [], pinned: [] };
+    const folds = (a) => !!a.fold && !!this.rows.pinned && !!this.more;
     for (const [id, a] of wanted) {
       let entry = this.dynamic.get(id);
       if (!entry) { entry = this.makeButton(a); this.dynamic.set(id, entry); }
@@ -187,8 +245,9 @@ class TouchControls {
         b.setAttribute('aria-label', label);
         entry.text.textContent = label;
       }
-      if (a.image !== undefined) {
-        // (a picture for the face while there is one: the radio's station logo; the icon again without)
+      if (a.image !== undefined || entry.image) {
+        // (a picture for the face while there is one: the radio's station logo; the icon again without, also when
+        // another action of the same id took the button over: the WEF escort's "Radio" over the car radio)
         const image = (typeof a.image === 'function' ? a.image() : a.image) || '';
         if ((entry.image || '') !== image) {
           entry.image = image;
@@ -206,7 +265,9 @@ class TouchControls {
       }
       const glyph = entry.glyph ?? a.glyph;
       if (!a.icon && glyph != null && entry.face.textContent !== glyph) entry.face.textContent = glyph;
-      if (a.primary) (a.order < 0 ? order.primary.before : order.primary.after).push(b); else order.extra.push(b);
+      if (a.primary) (a.order < 0 ? order.primary.before : order.primary.after).push(b);
+      else if (folds(a) || !this.rows.pinned) order.extra.push(b);
+      else order.pinned.push(b);
     }
     const rows = this.rows;
     if (rows.primary) {
@@ -215,7 +276,21 @@ class TouchControls {
       for (const b of order.primary.after) rows.primary.append(b);
     }
     if (rows.extra) for (const b of order.extra) rows.extra.append(b);
-    if (rows.extra) rows.extra.hidden = !order.extra.length;
+    if (rows.pinned) for (const b of order.pinned) rows.pinned.append(b);
+    // (without the fold's button and its row, an older page: the extras always in sight)
+    const folding = !!this.more && !!rows.pinned;
+    const open = this.extraOpen || !folding;
+    if (rows.extra) rows.extra.hidden = !order.extra.length || !open;
+    if (rows.pinned) rows.pinned.hidden = !order.pinned.length && !order.extra.length;
+    if (this.more) {
+      this.more.hidden = !folding || !order.extra.length;
+      this.more.classList.toggle('is-open', folding && open);
+      this.more.setAttribute('aria-expanded', String(folding && open));
+      // folded away, a switch that is on (the hazard lights, the high beam) shows on the fold's button
+      let on = false;
+      if (folding && !open) for (const a of wanted.values()) if (!a.primary && folds(a) && a.kind === 'toggle' && a.id !== 'radio' && a.state?.()) { on = true; break; }
+      this.more.setAttribute('data-on', String(on));
+    }
   }
 
   makeButton(a) {
@@ -266,7 +341,7 @@ class TouchControls {
   }
 
   // A button that acts once per tap, kept by its maker: the GTA mode's "Get in / Get out" (js/gta.js) and the free
-  // flight's "Fly / Pack up" (js/paraglide-free.js). It sits first in the primary row, under the left thumb; hidden
+  // flight's "Fly / Pack up" (js/paraglide-free.js). It is first in the primary row (drawn at its far end from the corner, css/style.css); hidden
   // until shown with setTapButton(button, label, glyph). Returns the button element (null without the register).
   addTapButton({ className = '', label = '', icon = '', onTap = () => {} } = {}) {
     if (!this.actions || !this.rows.primary) return null;
@@ -295,18 +370,78 @@ class TouchControls {
 
   // --- The stick and the fixed buttons -----------------------------------------------------------------------------
 
+  viewport() {
+    return { w: window.innerWidth || 390, h: window.innerHeight || 844 };
+  }
+
+  /** Whether a finger set down at (x, y) takes the stick: the lower left of the picture, the left half of a phone held
+   *  upright (its lower 58 %), a bit less of the width and more of the height held across */
+  inStickZone(x, y) {
+    const { w, h } = this.viewport();
+    return w < h ? x <= w * 0.5 && y >= h * 0.42 : x <= w * 0.45 && y >= h * 0.25;
+  }
+
+  /** Whether the stick is on the screen at all: a mission's own controls hide it (css/style.css, mission-own-controls),
+   *  the missions' rooms and boards hide all the touch controls (body.fun-indoor #touch-controls and the like), and
+   *  then the fingers on the picture are the mission's or the camera's */
+  stickShown() {
+    const stick = this.stick;
+    if (typeof stick.getClientRects !== 'function') return true;
+    if (!stick.getClientRects().length) return false; // (display: none on it or on anything it is in)
+    return typeof getComputedStyle !== 'function' || getComputedStyle(stick).visibility !== 'hidden';
+  }
+
+  /** The stick's centre under the finger at (x, y): the stick is at rest there, wherever on the screen that is */
+  placeStick(x, y) {
+    this.stickCenter = { x, y };
+    this.stickRadius = STICK_RADIUS;
+    this.stickAt = { x, y };
+    this.showStickAt();
+  }
+
+  /** The ring drawn at the stick's centre, kept on the screen (a thumb set down right at the edge: the ring beside it) */
+  showStickAt() {
+    const { w, h } = this.viewport();
+    this.stick.style.setProperty('--stick-cx', `${Math.max(STICK_MARGIN, Math.min(w - STICK_MARGIN, this.stickCenter.x))}px`);
+    this.stick.style.setProperty('--stick-cy', `${Math.max(STICK_MARGIN, Math.min(h - STICK_MARGIN, this.stickCenter.y))}px`);
+  }
+
+  /** In a wheeled vehicle the stick steers and nothing else: it moves left and right only (the pedals drive). Not under
+   *  the bird's-eye camera, where the stick points where to go and drives there. */
+  steersOnly() {
+    return !!this.pedals && !this.controller.directionalSteering;
+  }
+
   moveStick(event) {
-    const dx = event.clientX - this.stickCenter.x;
-    const dy = event.clientY - this.stickCenter.y;
-    const distance = Math.hypot(dx, dy);
+    const steer = this.steersOnly();
+    let dx = event.clientX - this.stickCenter.x;
+    let dy = steer ? 0 : event.clientY - this.stickCenter.y;
+    let distance = Math.hypot(dx, dy);
+    this.stickAt = { x: event.clientX, y: event.clientY };
+    // the thumb pulled past the rim: the stick comes along, so turning back answers at once instead of after the way back
+    if (distance > this.stickRadius) {
+      const over = (distance - this.stickRadius) / distance;
+      this.stickCenter.x += dx * over;
+      this.stickCenter.y += dy * over;
+      this.showStickAt();
+      dx -= dx * over;
+      dy -= dy * over;
+      distance = this.stickRadius;
+    }
     const reach = Math.min(distance / this.stickRadius, 1);
     const strength = Math.max(0, (reach - DEAD_ZONE) / (1 - DEAD_ZONE));
     const x = distance ? dx / distance : 0;
     const y = distance ? dy / distance : 0;
     this.knob.style.setProperty('--stick-x', `${x * reach * this.stickRadius}px`);
     this.knob.style.setProperty('--stick-y', `${y * reach * this.stickRadius}px`);
-    // the bird's-eye camera: the stick points where to go on the screen (js/controllers.js setStickDirection)
-    if (this.controller.directionalSteering) { this.controller.setStickDirection('touch', x, y, strength); return; }
+    // the stick points where to go on the screen: under the bird's-eye camera, and on foot by the camera's view
+    // (js/controllers.js setStickDirection, cameraSteering)
+    if (this.controller.directionalSteering || this.controller.cameraSteering) { this.controller.setStickDirection('touch', x, y, strength); return; }
+    if (steer) { // (the throttle is the pedals')
+      this.controller.setTouchInput('left', Math.max(0, -x * strength));
+      this.controller.setTouchInput('right', Math.max(0, x * strength));
+      return;
+    }
     this.controller.setTouchInput('left', Math.max(0, -x * strength));
     this.controller.setTouchInput('right', Math.max(0, x * strength));
     this.controller.setTouchInput('forward', Math.max(0, -y * strength));
@@ -320,8 +455,10 @@ class TouchControls {
   releaseStick(pointerId) {
     if (pointerId !== this.stickPointer || this.stickPointer === null) return;
     this.stickPointer = null;
-    this.releaseCapture(this.stick, pointerId);
+    this.stickAt = null;
     this.stick.classList.remove('is-pressed');
+    this.stick.style.removeProperty('--stick-cx'); // (back to its place of rest in the corner)
+    this.stick.style.removeProperty('--stick-cy');
     this.knob.style.setProperty('--stick-x', '0px');
     this.knob.style.setProperty('--stick-y', '0px');
     this.controller.setStickDirection?.('touch', null);
@@ -351,7 +488,9 @@ class TouchControls {
   // Lets go of whatever no finger in `touches` (the touches still down) started on
   releaseLiftedFingers(touches) {
     const heldOn = (element) => { for (let i = 0; i < touches.length; i++) if (element.contains(touches[i].target)) return true; return false; };
-    if (this.stickPointer !== null && !heldOn(this.stick)) this.releaseStick(this.stickPointer);
+    // (the stick's finger and the camera's are both on the picture: the stick's is the one still near where it last was)
+    const near = (at) => { for (let i = 0; i < touches.length; i++) if (Math.hypot(touches[i].clientX - at.x, touches[i].clientY - at.y) <= FINGER_REACH) return true; return false; };
+    if (this.stickPointer !== null && !(this.stickAt && near(this.stickAt))) this.releaseStick(this.stickPointer);
     for (const [pointerId, { button }] of [...this.buttonPointers]) if (!heldOn(button)) this.releaseButton(pointerId);
     for (const entry of this.dynamic.values()) if (entry.pointer !== null && !heldOn(entry.button)) this.releaseDynamic(entry, false);
   }

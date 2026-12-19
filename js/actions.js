@@ -19,6 +19,8 @@
 //     as the touch button's face instead, without its label, while there is one: the radio's station logo), touchLabel or () => touchLabel (a shorter face for
 //     the touch button), pad: 'a' | 'b' | 'x' | 'l3' |
 //     'left' | 'right' (the gamepad's button), primary: true (the big touch row; the small row otherwise),
+//     fold: true (a small touch button folded away behind the "more" button: the game's own horn, indicators, lights
+//     and radio; a mission's small buttons are not folded),
 //     touch: false (no touch button; or a function saying when), hint: false (not in the bar),
 //     when: () => bool (available now), state: () => bool (a toggle's on/off), run(arg) (a tap: the key code or
 //     nothing; a hold: true on press, false on release; a toggle: nothing; returns false to say it did nothing, so a

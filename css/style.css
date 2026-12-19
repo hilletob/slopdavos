@@ -1592,7 +1592,8 @@ body[data-mode='helicopter'] .gauge-alt {
   .camera-switch { border-top: 0; }
 }
 
-/* Touch controls reserve the bottom corners; mode and camera selection remain within reach. */
+/* Touch controls (js/touch-controls.js): the stick floats under the left thumb, the buttons sit in the bottom right
+   corner under the right one; the picture between them turns the camera. */
 #touch-controls {
   position: fixed;
   z-index: 12;
@@ -1600,18 +1601,14 @@ body[data-mode='helicopter'] .gauge-alt {
   right: max(var(--edge), env(safe-area-inset-right));
   bottom: max(var(--edge), env(safe-area-inset-bottom));
   display: flex;
-  flex-direction: row-reverse; /* the stick under the right thumb, the action buttons on the left */
   align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
+  justify-content: flex-end;
   pointer-events: none;
   -webkit-touch-callout: none;
 }
 
 #touch-controls[hidden],
 .touch-action[hidden] { display: none; }
-
-.touch-movement { text-align: center; }
 
 #canvas-container, #canvas-container canvas, .touch-action, #touch-controls {
   -webkit-user-select: none;
@@ -1620,17 +1617,30 @@ body[data-mode='helicopter'] .gauge-alt {
   touch-action: none;
 }
 
+/* The stick: a faint ring at rest in the bottom left corner; under the thumb where it was set down (--stick-cx / -cy,
+   its centre in the window) for as long as it is held. It takes no touches itself: the picture's container hands the
+   fingers of its zone over. */
 #touch-stick {
-  position: relative;
-  width: 136px;
-  height: 136px;
+  --stick-rest-x: calc(max(var(--edge), env(safe-area-inset-left)) + 72px);
+  --stick-rest-y: calc(100% - max(var(--edge), env(safe-area-inset-bottom)) - 92px);
+  position: fixed;
+  left: var(--stick-cx, var(--stick-rest-x));
+  top: var(--stick-cy, var(--stick-rest-y));
+  width: 124px;
+  height: 124px;
+  margin: -62px 0 0 -62px;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.06) 32%, transparent 33%), var(--glass);
   box-shadow: var(--shadow), inset 0 0 0 12px rgba(255, 255, 255, 0.025);
-  pointer-events: auto;
-  touch-action: none;
+  pointer-events: none;
+  opacity: 0.42;
+  transition: opacity 0.16s ease;
 }
+#touch-stick.is-pressed { opacity: 1; }
+/* In a wheeled vehicle the stick only steers (the pedals drive): a bar, the knob going left and right */
+#touch-stick.is-steer { height: 68px; margin-top: -34px; border-radius: 34px; background: var(--glass); }
+#touch-stick.is-steer .touch-stick-axis::before { display: none; }
 
 .touch-stick-axis::before,
 .touch-stick-axis::after {
@@ -1645,8 +1655,8 @@ body[data-mode='helicopter'] .gauge-alt {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 48px;
-  height: 48px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.45);
   background: rgba(246, 245, 242, 0.8);
@@ -1657,46 +1667,57 @@ body[data-mode='helicopter'] .gauge-alt {
 
 #touch-stick.is-pressed #touch-stick-knob { background: var(--taxi); border-color: var(--taxi); }
 
+/* The two hints (what the left thumb does, what the rest of the picture does): until the stick was first used */
 .touch-caption,
 .touch-look-hint {
   color: var(--text-2);
   font-size: 11px;
   font-weight: 550;
   text-shadow: 0 1px 5px #000;
+  transition: opacity 0.4s ease, visibility 0.4s;
 }
-.touch-caption { display: block; margin-top: 8px; }
+.touch-caption {
+  position: fixed;
+  left: max(var(--edge), env(safe-area-inset-left));
+  top: calc(100% - max(var(--edge), env(safe-area-inset-bottom)) - 24px);
+  width: 144px;
+  text-align: center;
+}
 .touch-look-hint {
   position: fixed;
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 120px);
   right: max(var(--edge), env(safe-area-inset-right));
   padding: 4px;
 }
+#touch-controls.is-used .touch-caption,
+#touch-controls.is-used .touch-look-hint { opacity: 0; visibility: hidden; }
 
-/* The buttons under the left thumb (js/touch-controls.js, from the register js/actions.js): the small row of extras
-   over the big row; a switch that is on wears a taxi ring */
+/* The buttons under the right thumb (js/touch-controls.js, from the register js/actions.js): the big row at the bottom,
+   filled from the corner (the brake and jump / ascend / descend stay there, getting in and out comes and goes at the
+   far end), and over it the extras, folded away behind the "more" button; a switch that is on wears a taxi ring */
 .touch-actions {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 10px;
-  padding-bottom: 22px;
+  padding-bottom: 22px; /* (the attribution line under them stays in reach) */
   min-width: 0;
-  max-width: calc(100% - 152px); /* (what the stick, 136 px, and the gap, 16 px, leave) */
+  max-width: 232px; /* (three big buttons, getting out among them; a fourth goes on a line above) */
 }
 .touch-row {
   display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap-reverse;
   align-items: flex-end;
   gap: 10px;
 }
-/* (a phone held upright has room for three big buttons beside the stick: a fourth, a mission's own beside "Get out",
-   Ascend and Descend, goes on a line above them instead of off the screen) */
-.touch-primary { flex-wrap: wrap-reverse; align-items: flex-start; }
 .touch-extra {
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: 226px; /* (four in a row beside the stick on 390 px) */
+  gap: 8px;
+  max-width: 172px; /* (three in a row) */
 }
-.touch-extra[hidden] { display: none; }
+.touch-extra[hidden], .touch-pinned[hidden] { display: none; }
+/* (the small row over the big one: the "more" button in the corner, a mission's own small buttons beside it) */
+.touch-pinned { gap: 8px; max-width: 232px; align-items: center; }
 .touch-action {
   width: 64px;
   height: 64px;
@@ -1714,6 +1735,12 @@ body[data-mode='helicopter'] .gauge-alt {
   pointer-events: auto;
   touch-action: none;
 }
+/* (the order from the corner: the gas and the brake, the fixed jump / ascend / descend, a mission's own, getting in
+   and out; the two pedals fill a line with one more button, getting out goes on the line above) */
+.touch-action.touch-gas { order: -6; width: 72px; height: 72px; }
+.touch-action.touch-brake { order: -5; width: 72px; height: 72px; }
+.touch-action[data-touch-action] { order: -3; }
+.touch-action.touch-use { order: 3; }
 .touch-face { display: inline-flex; align-items: center; justify-content: center; font-size: 23px; line-height: 1; }
 .touch-face .icon { width: 24px; height: 24px; }
 .touch-label { font-size: 11px; white-space: nowrap; max-width: 70px; overflow: hidden; text-overflow: ellipsis; }
@@ -1721,6 +1748,8 @@ body[data-mode='helicopter'] .gauge-alt {
 .touch-action.is-extra .touch-face { font-size: 17px; }
 .touch-action.is-extra .touch-face .icon { width: 20px; height: 20px; }
 .touch-action.is-extra .touch-label { font-size: 8px; letter-spacing: -0.1px; max-width: 48px; }
+.touch-action.touch-more { order: -5; width: 44px; height: 44px; color: var(--text-2); }
+.touch-action.touch-more.is-open { color: var(--taxi-ink); background: var(--taxi); border-color: var(--taxi); }
 /* A picture as the face (the radio's station logo): it takes the button, the label is left out */
 .touch-action.has-image .touch-label { display: none; }
 .touch-image { display: block; width: 46px; height: 34px; object-fit: contain; border-radius: 3px; pointer-events: none; }
@@ -1755,7 +1784,7 @@ body.touch-enabled #hud-active-camera { display: none; }
 /* The controls sit right at the bottom; the missions' phone HUDs clear them by --touch-clear (js/missions-golf.js
    and the others) */
 body.touch-enabled { --touch-clear: 180px; }
-body.touch-enabled .hud-bottom-left { left: max(var(--edge), env(safe-area-inset-left)); bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 254px); max-width: calc(100% - 2 * var(--edge)); }
+body.touch-enabled .hud-bottom-left { left: max(var(--edge), env(safe-area-inset-left)); bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 168px); max-width: calc(100% - 2 * var(--edge)); }
 body.touch-enabled .fullmap-header { top: max(var(--edge), env(safe-area-inset-top)); left: max(var(--edge), env(safe-area-inset-left)); right: max(var(--edge), env(safe-area-inset-right)); }
 body.touch-enabled .map-controls .icon-btn { width: 44px; height: 44px; }
 body.touch-enabled .pop-item { min-height: 44px; }
@@ -1808,8 +1837,9 @@ body.touch-enabled .pop-item { min-height: 44px; }
 .mission-prompt-wait[hidden] { display: none; }
 .mission-prompt.is-closed .mission-prompt-text { color: var(--text-2); }
 .mission-prompt.is-closed kbd { background: rgba(255, 255, 255, 0.85); }
-/* Phones: the street names move out of the view, between the touch buttons and the stick, as small translucent tags
-   (no sign blue) */
+/* Phones: the street names move out of the view, to the bottom, as small translucent tags (no sign blue); on a touch
+   screen over the stick's place of rest on the left (the buttons fill the right corner; the tags take no touches, a
+   thumb set down on them moves the stick) */
 @media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) {
   #hud-location {
     position: fixed;
@@ -1836,6 +1866,16 @@ body.touch-enabled .pop-item { min-height: 44px; }
     box-shadow: none;
     border-radius: 6px;
   }
+}
+@media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) {
+  body.touch-enabled #hud-location {
+    left: max(var(--edge), env(safe-area-inset-left));
+    bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 168px);
+    transform: none;
+    align-items: flex-start;
+    max-width: 46vw;
+  }
+  body.touch-enabled .location-signs { justify-content: flex-start; }
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
@@ -2523,7 +2563,7 @@ body.touch-enabled .mission-prompt { bottom: calc(max(var(--edge), env(safe-area
 body.touch-enabled .mission-waypoint.hud-top-center { left: max(var(--edge), env(safe-area-inset-left)); transform: none; }
 
 /* Getting in and out (js/gta.js): the prompt to get in or out above the controls guide (under a mission's start
-   prompt); the touch screens' "Get in / Get out" button first among the action buttons, under the left thumb */
+   prompt); the touch screens' "Get in / Get out" button among the big action buttons, under the right thumb */
 /* the free flight's note (js/paraglide-free.js) above the flight's panel at the bottom */
 .gta-prompt.is-over-flight { transform: translate(-50%, -120px); }
 

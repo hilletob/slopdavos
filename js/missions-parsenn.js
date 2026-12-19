@@ -56,7 +56,7 @@ const STYLE = `
 .pb-pop.is-on{opacity:1}
 .pb-pop.bad{color:#ff6b6b}
 .pb-fade{position:fixed;inset:0;background:#000;z-index:39;pointer-events:none;opacity:0}
-body.pb-cab #touch-controls .touch-joystick,body.pb-cab .gta-prompt,body.pb-cab .mission-prompt{display:none!important}
+body.pb-cab #touch-controls .touch-movement,body.pb-cab .gta-prompt,body.pb-cab .mission-prompt{display:none!important}
 @media (max-width:640px){.pb-desk{right:8px;top:calc(env(safe-area-inset-top,0px) + 150px);transform:scale(.82);transform-origin:top right}}
 @media (max-height:520px){.pb-desk{right:8px;top:calc(env(safe-area-inset-top,0px) + 62px);transform:scale(.66);transform-origin:top right}.pb-minor,.pb-tags{display:none!important}}
 `;

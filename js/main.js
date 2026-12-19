@@ -999,6 +999,19 @@ async function initApp() {
 
   const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
   const touchControls = new TouchControls(controllerManager, { actions });
+  // On foot behind the chase camera the touch stick points where to walk on the screen (js/controllers.js
+  // _cameraSteered): the camera's view is the figure's heading and the orbit around it; turning the view against the
+  // figure also keeps the camera from swinging back behind it meanwhile (js/cameras.js orbitHold)
+  controllerManager.onPedalChange = () => actions.notify(); // (the brake pedal's label: "Reverse" while the vehicle stands)
+  controllerManager.cameraFrame = {
+    active: () => cameraSystem.activePresetId === 'chase',
+    yaw: () => controllerManager.getActiveEntity().heading + cameraSystem.orbitYawOffset,
+    turn: (d) => {
+      const yaw = cameraSystem.orbitYawOffset + d;
+      cameraSystem.orbitYawOffset = yaw - Math.round(yaw / (Math.PI * 2)) * Math.PI * 2; // (kept within half a turn: the missions aim by it)
+      cameraSystem.orbitHold = 1; // (no easing back behind the figure meanwhile, and for a second after)
+    }
+  };
   const soundButton = document.getElementById('btn-sound');
   const audioSystem = new CityAudioSystem({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {
     onStateChange: updateSoundButton
@@ -1234,18 +1247,24 @@ async function initApp() {
   const radio = new CarRadio({ audio: audioSystem, mode: modeNow, also: () => glidingNow(), onChange: () => actions.notify() }); // (→ renderRadio below, and the touch button)
   const renderRadio = bindRadioBadge(document.getElementById('hud-radio'), radio);
   actions.subscribe(renderRadio); // (the mode changed, the wing came out)
+  // (`fold`: on a touch screen these small buttons are folded away behind the "more" button, js/touch-controls.js)
   actions.layer('vehicle', [
-    { id: 'horn', label: 'Horn', keys: ['KeyB'], icon: 'i-horn', pad: 'l3', when: is('car', 'snowcat', 'rhb'), run: () => { if (mapSystem.isFullMapOpen) return false; audioSystem.honk(controllerManager.getActiveEntity()); } },
-    { id: 'indicatorLeft', kind: 'toggle', label: 'Left', keys: ['KeyQ'], icon: 'i-ind-left', hint: false, when: is('car'), state: () => car()?.indicator === 'left', run: () => controllerManager.toggleIndicator('left') },
-    { id: 'indicatorRight', kind: 'toggle', label: 'Right', keys: ['KeyE'], icon: 'i-ind-right', hint: false, when: is('car'), state: () => car()?.indicator === 'right', run: () => controllerManager.toggleIndicator('right') },
+    // (a touch screen's pedals: in a wheeled vehicle the stick only steers, js/touch-controls.js. The gas drives; the
+    // brake brakes to a stand, and pressed while standing it backs up, js/controllers.js setBrake. The keyboard and
+    // the gamepad have their own: W and S, the triggers)
+    { id: 'gas', kind: 'hold', primary: true, label: 'Gas', icon: 'i-gas', className: 'touch-gas', hint: false, when: is('car', 'cyclist', 'cargobike', 'snowcat'), run: (on) => controllerManager.setGas(on) },
+    { id: 'brake', kind: 'hold', primary: true, label: () => (controllerManager.brakeReverses() ? 'Reverse' : 'Brake'), icon: 'i-brake', className: 'touch-brake', hint: false, when: is('car', 'cyclist', 'cargobike', 'snowcat'), run: (on) => controllerManager.setBrake(on) },
+    { id: 'horn', fold: true, label: 'Horn', keys: ['KeyB'], icon: 'i-horn', pad: 'l3', when: is('car', 'snowcat', 'rhb'), run: () => { if (mapSystem.isFullMapOpen) return false; audioSystem.honk(controllerManager.getActiveEntity()); } },
+    { id: 'indicatorLeft', fold: true, kind: 'toggle', label: 'Left', keys: ['KeyQ'], icon: 'i-ind-left', hint: false, when: is('car'), state: () => car()?.indicator === 'left', run: () => controllerManager.toggleIndicator('left') },
+    { id: 'indicatorRight', fold: true, kind: 'toggle', label: 'Right', keys: ['KeyE'], icon: 'i-ind-right', hint: false, when: is('car'), state: () => car()?.indicator === 'right', run: () => controllerManager.toggleIndicator('right') },
     hint(['Q', 'E'], 'Indicators', is('car')),
-    { id: 'hazard', kind: 'toggle', label: 'Hazard lights', touchLabel: 'Hazard', keys: ['KeyX'], icon: 'i-hazard', when: is('car'), state: () => car()?.indicator === 'hazard', run: () => controllerManager.toggleIndicator('hazard') },
-    { id: 'highBeam', kind: 'toggle', label: () => (modeNow() === 'helicopter' ? 'Searchlight' : 'High beam'), touchLabel: () => (modeNow() === 'helicopter' ? 'Spotlight' : 'High beam'), keys: ['KeyL'], icon: 'i-beam', pad: 'b', when: is('car', 'snowcat', 'helicopter'), state: () => !!controllerManager.highBeam, run: () => controllerManager.toggleHighBeam() },
+    { id: 'hazard', fold: true, kind: 'toggle', label: 'Hazard lights', touchLabel: 'Hazard', keys: ['KeyX'], icon: 'i-hazard', when: is('car'), state: () => car()?.indicator === 'hazard', run: () => controllerManager.toggleIndicator('hazard') },
+    { id: 'highBeam', fold: true, kind: 'toggle', label: () => (modeNow() === 'helicopter' ? 'Searchlight' : 'High beam'), touchLabel: () => (modeNow() === 'helicopter' ? 'Spotlight' : 'High beam'), keys: ['KeyL'], icon: 'i-beam', pad: 'b', when: is('car', 'snowcat', 'helicopter'), state: () => !!controllerManager.highBeam, run: () => controllerManager.toggleHighBeam() },
     // (a touch screen has no speed cluster: the radio's button there, with the station's logo as its face and the
     // same click as the logo's in the cluster; no key)
-    { id: 'radio', kind: 'toggle', label: () => radio.station?.short || 'Radio off', icon: 'i-car-radio', image: () => radioLogo(radio.station), hint: false, when: () => radio.available(), state: () => radio.on, run: () => radio.cycle() },
-    { id: 'beacon', kind: 'toggle', label: 'Beacon', keys: ['KeyK'], icon: 'i-beacon', when: is('snowcat'), state: () => !!cat()?.beaconOn, run: () => controllerManager.toggleBeacon() },
-    { id: 'tiller', kind: 'toggle', label: 'Tiller', keys: ['KeyF'], icon: 'i-tiller', pad: 'right', when: is('snowcat'), state: () => !!cat() && !cat().tillerRaised, run: () => controllerManager.toggleTiller() }
+    { id: 'radio', fold: true, kind: 'toggle', label: () => radio.station?.short || 'Radio off', icon: 'i-car-radio', image: () => radioLogo(radio.station), hint: false, when: () => radio.available(), state: () => radio.on, run: () => radio.cycle() },
+    { id: 'beacon', fold: true, kind: 'toggle', label: 'Beacon', keys: ['KeyK'], icon: 'i-beacon', when: is('snowcat'), state: () => !!cat()?.beaconOn, run: () => controllerManager.toggleBeacon() },
+    { id: 'tiller', fold: true, kind: 'toggle', label: 'Tiller', keys: ['KeyF'], icon: 'i-tiller', pad: 'right', when: is('snowcat'), state: () => !!cat() && !cat().tillerRaised, run: () => controllerManager.toggleTiller() }
   ]);
 
   // The key bar at the bottom (js/hud-keybar.js)
