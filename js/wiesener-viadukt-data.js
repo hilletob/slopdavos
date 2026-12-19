@@ -46,7 +46,8 @@ export const PIERS = ARCHES.slice(1).map((a, i) => ({ from: ARCHES[i].to, to: a.
 // --- The line ------------------------------------------------------------------------------------------------------------
 function polyline(flat, ys) {
   const pts = [], cum = [0];
-  for (let i = 0; i < flat.length; i += 2) pts.push({ x: flat[i], z: flat[i + 1], y: ys ? ys[i / 2] : 0 });
+  // (y read from the way's ys when asked: js/terrain.js sets the rail deck's ends on the track's bed once it loads)
+  for (let i = 0; i < flat.length; i += 2) pts.push({ x: flat[i], z: flat[i + 1], get y() { return ys ? ys[i / 2] : 0; } });
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
   return { pts, cum, len: cum[cum.length - 1] };
 }

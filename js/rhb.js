@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { logoIndex, logoImage, drawLogo } from './logos.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { LEVEL_CROSSINGS } from './level-crossings-data.js';
-import { surfaceHeight, groundHeight, deckHeight, railTunnelHeight } from './terrain.js';
+import { railSurfaceHeight, groundHeight, deckHeight, railTunnelHeight } from './terrain.js';
 import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
 import { buildLine, routePoint, project } from './rhb-route.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
@@ -491,7 +491,7 @@ export function buildRhB(scene) {
     if (!manual) return null;
     const route = routes[manual.dir], s = Math.max(0, manual.s - 2.4);
     const p = routePoint(route, s, cabProbe);
-    const y = manual.y ?? surfaceHeight(p.x, p.z);
+    const y = manual.y ?? railSurfaceHeight(p.x, p.z);
     return { x: p.x, y, z: p.z, heading: Math.atan2(p.dx, p.dz), speed: manual.speed, visible: manual.off <= 0 };
   }
 
@@ -640,8 +640,8 @@ export function buildRhB(scene) {
           return;
         }
         const ta = railTunnelHeight(a.x, a.z), tb = railTunnelHeight(b.x, b.z);
-        const ya = Number.isFinite(ta) && a.tunnel ? ta : surfaceHeight(a.x, a.z, t.y);
-        const yb = Number.isFinite(tb) && b.tunnel ? tb : surfaceHeight(b.x, b.z, t.y);
+        const ya = Number.isFinite(ta) && a.tunnel ? ta : railSurfaceHeight(a.x, a.z, t.y);
+        const yb = Number.isFinite(tb) && b.tunnel ? tb : railSurfaceHeight(b.x, b.z, t.y);
         if (c === 0) t.y = ya;
         const yaw = Math.atan2(a.x - b.x, a.z - b.z), cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
         euler.set(Math.atan2(yb - ya, len) * (car.flip ? -1 : 1), yaw + (car.flip ? Math.PI : 0), 0);

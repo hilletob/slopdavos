@@ -369,9 +369,36 @@ const onStreetUnderRail = (x, z) => RAIL_OVERPASSES.some((o) => {
 // (how far a point on such a street is the bridge's: 1 within ALONG - RAIL_EASE m of it, then down to 0 at ALONG — the
 // street eases from its laid profile to its surveyed level beneath the deck, no step where the stretch begins)
 const RAIL_EASE = 10;
-const underRailWeight = (x, z) => RAIL_OVERPASSES.reduce((w, o) => {
+// (the ways meeting such a street at a junction on its held stretch, RAIL_OVERPASS.JOIN_ROADS only, and the ways going
+// on from them within JOIN m: they ease down to its level along themselves, see tools/underpass.mjs)
+const RAIL_JOINED = new Map(RAIL_OVERPASSES.map((o) => {
+  const ids = new Set();
+  if (!RAIL_OVERPASS.JOIN_ROADS.includes(o.road.id)) return [o, ids];
+  const ways = osm.elements.filter((e) => e.type === 'way' && e.geometry && e.nodes && e.tags?.highway && e.id !== o.road.id);
+  const near = (e) => e.geometry.some((p) => {
+    const w = lonLatToWorld(p.lon, p.lat), { s, v } = overpassFrame(o, w.x, w.z);
+    return Math.abs(s) <= RAIL_OVERPASS.ALONG + RAIL_OVERPASS.JOIN && Math.abs(v) <= o.half + 1 + RAIL_OVERPASS.JOIN;
+  });
+  const junctions = new Set(o.road.nodes.filter((n, i) => {
+    const w = lonLatToWorld(o.road.geometry[i].lon, o.road.geometry[i].lat);
+    return Math.abs(overpassFrame(o, w.x, w.z).s) <= RAIL_OVERPASS.ALONG - RAIL_EASE;
+  }));
+  // (then the same street going on past a node of its own)
+  for (let pass = 0; pass < 3; pass++) {
+    const joined = ways.filter((e) => ids.has(e.id)), names = new Set(joined.map((e) => e.tags.name).filter(Boolean));
+    const nodes = pass ? new Set(joined.flatMap((e) => e.nodes)) : junctions;
+    for (const e of ways) if (!ids.has(e.id) && (!pass || names.has(e.tags.name)) && e.nodes.some((n) => nodes.has(n)) && near(e)) ids.add(e.id);
+  }
+  log(`rail overpass: ${o.road.tags.name || o.road.id} met by ${[...ids].join(', ') || 'none'}, eased down to it over ${RAIL_OVERPASS.JOIN} m`);
+  return [o, ids];
+}));
+// (`id`: the way the point lies on; a joining way's weight falls off with the distance from the street's line)
+const underRailWeight = (x, z, id) => RAIL_OVERPASSES.reduce((w, o) => {
   const { s, v } = overpassFrame(o, x, z);
-  return Math.abs(v) <= o.half + 1 ? Math.max(w, Math.min(1, Math.max(0, (RAIL_OVERPASS.ALONG - Math.abs(s)) / RAIL_EASE))) : w;
+  const along = Math.min(1, Math.max(0, (RAIL_OVERPASS.ALONG - Math.abs(s)) / RAIL_EASE));
+  if (Math.abs(v) <= o.half + 1) return Math.max(w, along);
+  if (!RAIL_JOINED.get(o).has(id)) return w;
+  return Math.max(w, along * Math.max(0, 1 - (Math.abs(v) - o.half - 1) / RAIL_OVERPASS.JOIN));
 }, 0);
 const railHeld = new Uint8Array(cols * rows);
 const TRACK_SEGS = new Map(); // (the tracks laid on the ground, per 8 m cell of a segment's middle: [ax, az, bx, bz, bed at a, bed at b])
@@ -636,7 +663,7 @@ const BED_SEGS = new Map();
       for (let k = 0; k < S.length; k++) {
         const got = round ? laid(S[k].x, S[k].z) : NaN;
         // (but not under a rail bridge: the street keeps its surveyed level beneath the deck, eased into)
-        const w = underRailWeight(S[k].x, S[k].z);
+        const w = underRailWeight(S[k].x, S[k].z, e.id);
         S[k].h = Number.isFinite(got) && w < 1 ? Math.max(model[k] - MAX_GIVE, Math.min(model[k] + MAX_GIVE, got)) * (1 - w) + model[k] * w : model[k];
       }
       if (!S.every((p) => Number.isFinite(p.h))) continue;
@@ -1252,6 +1279,20 @@ function fineLevel() {
   // The fine vertices of the candidate cells (global fine coordinates I, J; key J * W + I)
   const W = (cols - 1) * R + 1;
   const verts = new Map(); // key -> { x, z, inside, target }
+  // (the nearest carriageway of a street other than `skip`, within 3 cells: { d, half, bed, id } or null)
+  const otherBed = (x, z, skip) => {
+    const ci = Math.floor((x - minX) / cell), cj = Math.floor((z - minZ) / cell);
+    let best = null;
+    for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
+      for (const [ax, az, bx, bz, ha, hb, half, id] of BED_SEGS.get((cj + dj) * cols + ci + di) || []) {
+        if (id === skip) continue;
+        const dx = bx - ax, dz = bz - az, f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1e-9)));
+        const d = Math.hypot(ax + f * dx - x, az + f * dz - z);
+        if (!best || d - half < best.d - best.half) best = { d, half, bed: ha + (hb - ha) * f, id };
+      }
+    }
+    return best;
+  };
   const nearestBed = (x, z) => {
     const ci = Math.floor((x - minX) / cell), cj = Math.floor((z - minZ) / cell);
     let best = null;
@@ -1529,6 +1570,21 @@ function fineLevel() {
       for (const vert of verts.values()) {
         if (Math.abs(vert.x - o.x) > R || Math.abs(vert.z - o.z) > R) continue;
         const { s: a, v } = overpassFrame(o, vert.x, vert.z);
+        // (the track's own bed off the deck, TRACK_HALF m either side of it: its laid level, ramped to the deck's ends —
+        // not the blocks' tops nor the embankment falling from them, which dropped the rails 0.8 m off the deck's end;
+        // nor a house's floor where a shed's outline reaches the track, its triangles dipping under the ballast)
+        if (Math.abs(v) > wall) {
+          const tr = nearSeg(TRACK_SEGS, vert.x, vert.z);
+          // (on past the bed's last segment as far as the deck's round end, 3 m, where the rails come off it on to the
+          // bed — not on under the span itself: there the ground stays below the deck)
+          const [ax, az, bx, bz] = tr?.sg || [], L = Math.hypot(bx - ax, bz - az) || 1;
+          const past = tr ? Math.max(-((vert.x - ax) * (bx - ax) + (vert.z - az) * (bz - az)) / L, ((vert.x - bx) * (bx - ax) + (vert.z - bz) * (bz - az)) / L) : 0;
+          if (tr && tr.d < RAIL_OVERPASS.TRACK_HALF && past < 3.5) {
+            if (Math.abs(a) <= ends[a < 0 ? -1 : 1] + cell && Math.abs(v) <= wall + RAIL_OVERPASS.DEPTH + RAIL_OVERPASS.BANK) vert.track = false;
+            vert.target = tr.sg[4] + (tr.sg[5] - tr.sg[4]) * tr.f; vert.wall = true; vert.bed = true;
+            continue;
+          }
+        }
         // (a house drawn into the street's corridor stands on its verge's level: not over the opening)
         if (vert.inside && Math.abs(v) >= wall - 0.05) continue;
         // (a vertex on the track's bed by the walls keeps its level but is a wall's like the others: the street's side of
@@ -1553,11 +1609,15 @@ function fineLevel() {
           continue;
         }
         const inBlock = Math.abs(a) <= S && Math.abs(v) <= wall + RAIL_OVERPASS.DEPTH;
-        const h = crownAt(a) - Math.max(0, Math.abs(v) - wall - RAIL_OVERPASS.DEPTH) * RAIL_OVERPASS.BANK_SLOPE;
-        // (not over another street's carriageway, a side road joining by the bridge: the embankment ends at its edge)
-        if (!inBlock && vert.street) {
-          const nb = nearestBed(vert.x, vert.z);
-          if (nb && nb.id !== o.road.id && nb.d <= nb.half + 0.3) continue;
+        let h = crownAt(a) - Math.max(0, Math.abs(v) - wall - RAIL_OVERPASS.DEPTH) * RAIL_OVERPASS.BANK_SLOPE;
+        // (not over another street's carriageway, a side road joining by the bridge: the embankment ends at its edge,
+        // and falls to it as steep as all round — not a bank's crown beside the carriageway, its nodes dragging the
+        // street's own triangles up into a hump — a fine cell's width beside it level with it: the ways RAIL_JOINED
+        // eases down to it)
+        if (!inBlock) {
+          const ob = otherBed(vert.x, vert.z, o.road.id);
+          if (vert.street && ob && ob.d <= ob.half + 0.3) continue;
+          if (ob && RAIL_JOINED.get(o).has(ob.id)) h = Math.min(h, ob.bed + Math.max(0, ob.d - ob.half - cell / 2) * RAIL_OVERPASS.BANK_SLOPE);
         }
         if (inBlock || h > vert.target) { vert.target = h; vert.track = false; vert.wall = true; vert.crown = Math.abs(a) <= ends[a < 0 ? -1 : 1] + 0.01; }
       }
@@ -1638,8 +1698,9 @@ function fineLevel() {
   // The houses' vertices: the nearest vertex outside (ties: the lower), within FILL_REACH m (as it lay before a wall
   // moved it: a house up the slope from a wall keeps the ground it was fitted to)
   const reach = Math.ceil(FILL_REACH / step);
+  // (not those on a track's bed by a rail bridge, which keep it: see RAIL_OVERPASS.TRACK_HALF above)
   for (const [key, v] of verts) {
-    if (!v.inside) continue;
+    if (!v.inside || v.bed) continue;
     const I = key % W, J = (key - I) / W;
     let best = Infinity, h = v.coarse;
     for (let r = 1; r <= reach && r <= best + 1; r++) {
@@ -1654,7 +1715,7 @@ function fineLevel() {
     }
     v.fill = h;
   }
-  for (const v of verts.values()) if (v.inside) v.target = v.fill;
+  for (const v of verts.values()) if (v.inside && !v.bed) v.target = v.fill;
   // The cells where it pays, and a cell round them
   const pays = new Uint8Array(n), region = new Uint8Array(n);
   for (let k = 0; k < n; k++) {

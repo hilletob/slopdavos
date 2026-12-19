@@ -127,7 +127,7 @@ function strips(list, offsets, width, y, region) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(positions.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geometries.push(drapeOverlay(g, { deck, maxEdge: 4 }));
+    geometries.push(drapeOverlay(g, { deck, surface: 'rail', maxEdge: 4 })); // (on a deck: the rails' own surface, railSurfaceHeight)
     g.dispose();
   }
   return geometries.length ? mergeGeometries(geometries, false) : null;

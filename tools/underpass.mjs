@@ -83,8 +83,15 @@ export const RAIL_OVERPASS = {
   ON_ROAD: 1.5,
   // (past the walls' ends the ground beside the street PAST_V m behind their line lies at the street's level)
   PAST_V: 1,
-  // (the ground beside the street smoothed out to SMOOTH m off the crossing, but on the track's bed, TRACK_HALF m either side)
-  SMOOTH: 20, TRACK_HALF: 2.5,
+  // (the ground beside the street smoothed out to SMOOTH m off the crossing, but not the track's bed, TRACK_HALF m either
+  // side: a fine cell and a bit, so that every triangle under the ballast lies on the bed's level)
+  SMOOTH: 20, TRACK_HALF: 4.5,
+  // (the streets meeting it close by — a junction where it lies at its surveyed level — ease down to it along themselves
+  // over JOIN m, else held there alone they dip into a pit: at these streets' underpasses only (OSM way ids: the
+  // Rotschstrasse, met by the Landwasserstrasse); the others' junctions lie on their laid profile. Not the
+  // Monsteinerstrasse: the Hauptstrasse meeting it runs along the foot of the railway's embankment, and lowered to its
+  // surveyed level the bank pokes up through the junction's asphalt)
+  JOIN: 30, JOIN_ROADS: [106403465],
 };
 /** Every drivable street on the ground crossing a rail bridge: { x, z, ux, uz, sin, half, road, rail, deck } — (x, z) the
  *  crossing, (ux, uz) the street's direction, sin the sine of the angle between street and track, deck the deck's height there from `deckAt(rail way, x, z)` (NaN: none),

@@ -341,12 +341,40 @@ const DECK_CELL = 32;
 export function deckHalfWidth(r) { return r.width ? r.width / 2 + (/^(footway|path|steps|cycleway|pedestrian)$/.test(r.kind) ? 0.6 : 3.2) : 3; }
 const deckCells = new Map();
 let deckSegments = 0;
+// The rail bridges' ends. A rail bridge between two tunnels (the RhB's short spans over the gullies below Wiesen) meets their tracks where they
+// come out: a tunnel's grade starts on the ground at its mouth (tunnel-profile.js), the deck's surveyed height lay up to
+// 1.8 m under it — a dip into each span. Its ends there take the mouth's height, in the data itself, so that the deck,
+// the rails, the overhead line and the trains (deckHeight) all have it.
+{
+  const mouths = [];
+  for (const r of DAVOS_DATA.railways) {
+    if (r.kind !== 'narrow_gauge' || !r.tunnel || r.pts.length < 4) continue;
+    mouths.push([r.pts[0], r.pts[1]], [r.pts.at(-2), r.pts.at(-1)]);
+  }
+  for (const r of DAVOS_DATA.railways) {
+    if (r.kind !== 'narrow_gauge' || !r.bridge || r.tunnel || !r.ys || r.railMouths) continue;
+    r.railMouths = true;
+    for (const i of [0, r.ys.length - 1]) {
+      const x = r.pts[i * 2], z = r.pts[i * 2 + 1];
+      const m = mouths.find(([mx, mz]) => Math.hypot(mx - x, mz - z) < 1.5);
+      if (m) { r.ys[i] = groundHeight(m[0], m[1]); continue; }
+      // (elsewhere the track's bed off the end, carried on to it, where it lies a few centimetres off the survey: the
+      // terrain's ramp to the deck, tools/build-davos-terrain.mjs, takes the deck's ends from swissSURFACE3D, the
+      // ys here from the bridge's own nodes — up to 0.15 m apart, a step at the abutment)
+      const j = i ? i - 1 : 1, dx = x - r.pts[j * 2], dz = z - r.pts[j * 2 + 1], L = Math.hypot(dx, dz) || 1;
+      const g1 = groundHeight(x + (dx / L) * 1.5, z + (dz / L) * 1.5), g3 = groundHeight(x + (dx / L) * 4.5, z + (dz / L) * 4.5);
+      const bed = g1 - (g3 - g1) / 2;
+      if (Math.abs(bed - r.ys[i]) < 0.3) r.ys[i] = bed;
+    }
+  }
+}
 for (const list of [DAVOS_DATA.roads, DAVOS_DATA.railways]) {
   for (const r of list) {
     if (!r.bridge || r.tunnel || !r.ys) continue;
     const half = deckHalfWidth(r);
     for (let i = 0; i + 1 < r.ys.length; i++) {
-      const s = { ax: r.pts[i * 2], az: r.pts[i * 2 + 1], bx: r.pts[i * 2 + 2], bz: r.pts[i * 2 + 3], ya: r.ys[i], yb: r.ys[i + 1], half, road: r };
+      const s = { ax: r.pts[i * 2], az: r.pts[i * 2 + 1], bx: r.pts[i * 2 + 2], bz: r.pts[i * 2 + 3], ya: r.ys[i], yb: r.ys[i + 1], half, road: r,
+        first: i === 0, last: i + 2 === r.ys.length, rail: list === DAVOS_DATA.railways };
       const ix0 = Math.floor((Math.min(s.ax, s.bx) - half) / DECK_CELL), ix1 = Math.floor((Math.max(s.ax, s.bx) + half) / DECK_CELL);
       const iz0 = Math.floor((Math.min(s.az, s.bz) - half) / DECK_CELL), iz1 = Math.floor((Math.max(s.az, s.bz) + half) / DECK_CELL);
       for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
@@ -431,12 +459,60 @@ export function deckHeight(x, z, platforms = true) {
   return h;
 }
 
+// The deck of a road bridge at (x, z), or NaN
+function roadDeckHeight(x, z) {
+  const list = deckCells.get(Math.floor(x / DECK_CELL) * 65536 + Math.floor(z / DECK_CELL));
+  if (!list) return NaN;
+  let best = Infinity, h = NaN;
+  for (const s of list) {
+    if (s.rail || s.poly || s.lid || s.platform) continue;
+    const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz || 1e-9;
+    const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / L2));
+    const d = Math.hypot(s.ax + t * dx - x, s.az + t * dz - z);
+    if (d <= s.half && d < best) { best = d; h = s.ya + t * (s.yb - s.ya); }
+  }
+  return h;
+}
+// The deck of a rail bridge between its two ends (not the round ends past them), or NaN: the span the track lies on;
+// -Infinity on a round end only (the track there lies on its bed, which meets the deck's end)
+function railSpanHeight(x, z) {
+  const list = deckCells.get(Math.floor(x / DECK_CELL) * 65536 + Math.floor(z / DECK_CELL));
+  if (!list) return NaN;
+  let best = Infinity, h = NaN, end = false;
+  for (const s of list) {
+    if (!s.rail) continue;
+    const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz || 1e-9;
+    const raw = ((x - s.ax) * dx + (z - s.az) * dz) / L2;
+    const t = Math.max(0, Math.min(1, raw));
+    const d = Math.hypot(s.ax + t * dx - x, s.az + t * dz - z);
+    if (d > s.half) continue;
+    if ((s.first && raw < 0) || (s.last && raw > 1)) { end = true; continue; }
+    if (d < best) { best = d; h = s.ya + t * (s.yb - s.ya); }
+  }
+  return h === h ? h : end ? -Infinity : NaN;
+}
+
 /** The surface at (x, z) for something at about `nearY`: a bridge deck, or the ground under a bridge (never the water) */
 export function surfaceHeight(x, z, nearY) {
   const g = trodHeight(x, z);
   // (a tunnel's floor lies beneath the surveyed mountain: only for someone entering a mouth or already down there)
   const floor = tunnelFloor(x, z, nearY);
   if (floor === floor) return floor;
+  const d = deckHeight(x, z);
+  if (!(d === d)) return g;
+  if (nearY === undefined || d - g < 2) return d > g ? d : g;
+  return Math.abs(nearY - d) <= Math.abs(nearY - g) || inWater(x, z) ? d : g;
+}
+
+/** The rails' surface at (x, z) for a train at about `nearY` off the tunnels (js/rhb.js; railTunnelHeight in them): the
+ *  bridge deck or the ground its track is draped on — not a road tunnel's floor under the track (the Landwasserstrasse's
+ *  covered cut at Glaris took the trains 0.8 m down into the ballast), nor a path's tread */
+export function railSurfaceHeight(x, z, nearY) {
+  // (on a rail bridge's span the deck, whatever ground of an abutment's corner or a hillside at a tunnel's mouth
+  // pokes up a few decimetres beside it — the rails would hop onto it)
+  const span = railSpanHeight(x, z), g = groundHeight(x, z);
+  if (span === -Infinity && !(roadDeckHeight(x, z) === roadDeckHeight(x, z))) return g;
+  if (span === span && span !== -Infinity && (nearY === undefined || Math.abs(nearY - span) < 3)) return span;
   const d = deckHeight(x, z);
   if (!(d === d)) return g;
   if (nearY === undefined || d - g < 2) return d > g ? d : g;
@@ -1198,7 +1274,7 @@ export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEd
   // (the mobile profile, js/quality.js, splits the finer overlays less: up to twice the edge, never past the terrain's
   // own 8 m cells, under which the chords keep to the ground)
   if (QUALITY.drapeScale > 1 && maxEdge < 8) maxEdge = Math.min(8, maxEdge * QUALITY.drapeScale);
-  const heightAt = deck ? (x, z) => surfaceHeight(x, z) : surface === 'water' ? waterSurfaceHeight : surface === 'trod' ? trodWide : groundHeight;
+  const heightAt = deck ? (surface === 'rail' ? (x, z) => railSurfaceHeight(x, z) : (x, z) => surfaceHeight(x, z)) : surface === 'water' ? waterSurfaceHeight : surface === 'trod' ? trodWide : groundHeight;
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
   // (over the fine level, chords no longer than its cells: a layer laid over a house front's step keeps to it — or
   // `fineEdge`, shorter: a broad surface over a retaining wall's slope, whose 4 m chords would sag under its crest)
