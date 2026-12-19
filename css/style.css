@@ -1330,6 +1330,22 @@ body[data-mode='helicopter'] .gauge-alt {
   animation: rise-in 0.45s var(--ease-out) both;
 }
 
+/* A touch screen (a phone): the map comes at once and its panels are plain. Safari's GPU process, which the game fills
+   to its limit, holds every layer of the page: the fading modal, the three rising bars and the glass behind each panel
+   were 38 MB more for the two seconds of the opening (WebKit, 2026-12-19), at the moment the 3D view's memory is not
+   yet let go */
+@media (pointer: coarse) {
+  .fullmap-modal { transition: none; }
+  .fullmap-modal:not(.hidden) .fullmap-header,
+  .fullmap-modal:not(.hidden) .map-controls,
+  .fullmap-modal:not(.hidden) .fullmap-footer { animation: none; }
+  .fullmap-modal .panel {
+    background: rgba(18, 19, 22, 0.94);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 .fullmap-title {
   display: flex;
   align-items: center;

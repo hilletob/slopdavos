@@ -883,6 +883,9 @@ class MapSystem {
       this.viewCenterZ = ent.position.z;
       this.resizeFullCanvas();
       this.renderFullMap();
+      // (drawn once; where the map is drawn only now and then, the next time comes after the 3D view's memory is let go:
+      // about a second after its last frame in Safari's GPU process, and until then every surface counts)
+      if (this.fullRedrawEvery) this.fullDrawnAt = performance.now() + 1200;
     }
   }
 
@@ -1119,13 +1122,18 @@ class MapSystem {
    * same GPU, stalled the GPU for seconds when zooming out, up to a lost device and a frozen Mac.)
    */
   get fullMapCovers() {
-    return this.isFullMapOpen && Date.now() - (this.fullMapOpenedAt || 0) > 350;
+    // (350 ms: the modal's fade; a touch screen's map comes at once, css/style.css, and the 3D view stops with it)
+    return this.isFullMapOpen && Date.now() - (this.fullMapOpenedAt || 0) >= (this.fullCoverAfter ?? 350);
   }
 
   update() {
     // The full map covers the whole screen, radar included
     if (this.isFullMapOpen) {
-      this.renderFullMap();
+      // (fullRedrawEvery, js/main.js from js/quality.js mapRedrawMs: on a phone the open map is not drawn anew every
+      // frame but a few times a second, for the player's arrow and the pins; panning, zooming and searching draw at once
+      // themselves. Every frame of a canvas is a surface in flight in Safari's GPU process: 35-40 MB there for a map
+      // that stands still)
+      if (!this.fullRedrawEvery || performance.now() - (this.fullDrawnAt || 0) >= this.fullRedrawEvery) this.renderFullMap();
     } else {
       this.renderMinimap();
     }
@@ -1285,6 +1293,7 @@ class MapSystem {
   // =========================================================================
   renderFullMap() {
     if (!this.fullCtx || !this.fullCanvas || !this.isFullMapOpen) return;
+    this.fullDrawnAt = performance.now();
     const ctx = this.fullCtx;
     const dpr = this.fullDpr || 1;
     const { w, h } = this.fullSize();
@@ -1337,7 +1346,7 @@ class MapSystem {
 
     ctx.save();
     ctx.translate(px, py);
-    const pulse = (performance.now() % 1800) / 1800;
+    const pulse = this.fullRedrawEvery ? 0.35 : (performance.now() % 1800) / 1800; // (a still ring where the map is drawn only now and then)
     ctx.fillStyle = `rgba(255, 255, 255, ${0.24 * (1 - pulse)})`;
     ctx.beginPath();
     ctx.arc(0, 0, 10 + pulse * 20, 0, Math.PI * 2);

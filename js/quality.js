@@ -44,6 +44,8 @@ const PROFILES = {
     treeDetail: 1, // scale of the distances within which a tree stands in full detail and with its branches (trees.js LOD_NEAR, LOD_MID)
     parkedFar: 1600, // m: the parked cars' proxies are shown within this of the camera (parking.js)
     mapPixelRatio: 2, // the full map's canvases: device pixels per CSS pixel at most (town-map.js resizeFullCanvas)
+    softCanvases: false, // every 2D canvas drawn by the page itself, not by the GPU process (see the mobile profile)
+    mapRedrawMs: 0, // the open full map is drawn anew every frame (0) or every so many ms (town-map.js update)
     lampSegments: [8, 5], // the Davos streetlights' swan neck: tube segments along and around (street-details.js)
     cars: 100, bikes: 225, pedestrians: 260, skiers: 72, crossCountrySkiers: 48,
     atlasScale: 1, // the canvas atlases (shop signs, road signs)
@@ -106,9 +108,16 @@ const PROFILES = {
     // 1866 lamp masts of 128 were 700k of 1.6 M triangles a frame)
     treeDetail: 0.75,
     parkedFar: 700,
-    // (a phone's GPU process sits at its limit with the game alone, and the full map's four screen-sized canvases are
-    // surfaces in that process: 21 MB of them at 2, 12 MB at 1.5; they are let go again when the map closes)
+    // (the full map's four screen-sized canvases at 1.5 instead of 2; they are let go again when the map closes)
     mapPixelRatio: 1.5,
+    // Safari draws a 2D canvas in its GPU process, which iOS ends at about 300 MB and which the game alone fills to
+    // 270-295 MB (WebKit on a Mac, 2026-12-19): the atlases', signs' and radar's canvases held 30-45 MB of it, and
+    // opening the full map took it to 416 MB for a second and a half and to 326 MB after (the page was gone at once on
+    // an iPhone 13). A canvas made with willReadFrequently is drawn by the page's own process instead: the game alone
+    // 249 MB, the map 320 MB at its peak and 225 MB open. See softCanvases below; ?qset=softCanvases:false to compare.
+    softCanvases: true,
+    // (the open map drawn anew every frame held another 35-40 MB there, drawn once none: 278 MB at the peak, 200 open)
+    mapRedrawMs: 400,
     lampSegments: [4, 3],
     cars: 40, bikes: 60, pedestrians: 90, skiers: 24, crossCountrySkiers: 16,
     atlasScale: 0.25,
@@ -228,6 +237,26 @@ if (globalThis.location) {
     QUALITY[key] = raw === 'true' ? true : raw === 'false' ? false : Number.isFinite(+raw) ? +raw : raw;
   }
 }
+if (QUALITY.softCanvases) softCanvases(globalThis);
+
+/**
+ * Every 2D context made from now on is asked for with `willReadFrequently`, unless its maker says otherwise: the
+ * browser then keeps the canvas in the page's own memory and draws it there, not in the GPU process (see the mobile
+ * profile's softCanvases). Set before any module draws: this module is among the first evaluated.
+ */
+export function softCanvases(env) {
+  for (const Canvas of [env.HTMLCanvasElement, env.OffscreenCanvas]) {
+    const proto = Canvas?.prototype;
+    if (!proto || proto.softCanvases) continue;
+    const getContext = proto.getContext;
+    proto.getContext = function (type, options) {
+      if (type !== '2d' || options?.willReadFrequently !== undefined) return getContext.call(this, type, options);
+      return getContext.call(this, type, { ...options, willReadFrequently: true });
+    };
+    proto.softCanvases = true;
+  }
+}
+
 // (with the ground class maps a chunk they cover keeps only the photo's smallest level: js/ortho-levels.js)
 if (QUALITY.groundClasses && QUALITY.orthoSkipCoverage > 1) QUALITY.orthoSkipCoverage = 0.95;
 

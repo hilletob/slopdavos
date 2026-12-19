@@ -1457,6 +1457,8 @@ async function initApp() {
 
   const openMapBtn = document.getElementById('btn-open-map');
   mapSystem.fullPixelRatio = QUALITY.mapPixelRatio; // (smaller canvases on a phone)
+  mapSystem.fullRedrawEvery = QUALITY.mapRedrawMs; // (and the open map drawn only a few times a second)
+  if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) mapSystem.fullCoverAfter = 0; // (no fade there)
   // The map's names (swissNAMES3D) over the routes (the hiking network, SchweizMobil, the SAC's ski and snowshoe tours;
   // their data is fetched now, apart from the start), the signposts at the trails' junctions, the summits' names
   (mapSystem.overlays ||= []).unshift(namesOverlay());
