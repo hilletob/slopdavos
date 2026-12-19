@@ -35,7 +35,9 @@ export const GROUND_KINDS = {
     }
   },
   'sand': { index: I['sand'], roughness: 1, colour: ({ p }) => mix(vec3(0.36, 0.28, 0.17), vec3(0.45, 0.36, 0.23), grain(p, 2).mul(0.6).add(grain(p, 0.15).mul(0.4))) },
-  'asphalt': { index: I['asphalt'], roughness: 0.9, colour: ({ p }) => mix(vec3(0.1, 0.1, 0.105), vec3(0.14, 0.14, 0.145), grain(p, 4).mul(0.6).add(grain(p, 0.1).mul(0.4))) },
+  // (asphalt in the streets' tone, js/tsl-materials.js createRoadSurfaceMaterial 0x2b2e33–0x464a51: the photo's sunlit
+  // mean read far too pale beside the streets' dark asphalt)
+  'asphalt': { index: I['asphalt'], roughness: 0.9, colour: ({ p }) => mix(vec3(0.034, 0.036, 0.04), vec3(0.06, 0.062, 0.068), grain(p, 4).mul(0.6).add(grain(p, 0.1).mul(0.4))) },
   // Grass: the photo's own (a natural pitch carries only its lines); listed so that its records are valid
   'grass': { index: I.grass, roughness: 1, colour: () => vec3(0.06, 0.13, 0.04), lines: true },
   // --- The town's open ground (the ground class maps, js/swissimage.js) ---
@@ -53,8 +55,9 @@ export const GROUND_KINDS = {
     }
   },
   'gravel': { index: I.gravel, roughness: 1, colour: ({ p }) => mix(vec3(0.3, 0.24, 0.17), vec3(0.39, 0.31, 0.23), grain(p, 8).mul(0.6).add(grain(p, 0.2).mul(0.4))) },
-  // Yards and forecourts: weathered asphalt in the sun's light grey (the photo's mean), patched and stained
-  'yard': { index: I.yard, roughness: 0.9, colour: ({ p }) => mix(vec3(0.24, 0.24, 0.23), vec3(0.31, 0.305, 0.29), grain(p, 6).mul(0.45).add(grain(p, 0.25).mul(0.55))) },
+  // Yards, forecourts and car parks: asphalt a little weathered, in the streets' dark tone (the photo's sunlit mean, a
+  // light grey, set the town's paved ground apart from its streets), patched and stained
+  'yard': { index: I.yard, roughness: 0.9, colour: ({ p }) => mix(vec3(0.036, 0.037, 0.04), vec3(0.066, 0.066, 0.07), grain(p, 6).mul(0.45).add(grain(p, 0.25).mul(0.55))) },
   'red-paving': { index: I['red-paving'], roughness: 0.85, colour: ({ p }) => mix(vec3(0.42, 0.14, 0.1), vec3(0.52, 0.18, 0.13), grain(p, 0.3).mul(0.5).add(grain(p, 5).mul(0.5))) }
 };
 

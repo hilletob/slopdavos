@@ -14,6 +14,7 @@ import { GROUND_SPORTS } from './ground-sports-data.js';
 import { SEEGALERIE_GROUND } from './seegalerie-lot.js';
 import { GROUND_MARKINGS } from './ground-markings-data.js';
 import { decodeMarkingsCell } from './ground-markings-area.js';
+import { inCleared } from './cleared-sites.js';
 
 // js/vector-ground.js — the vector ground: what must be sharp on the ground drawn as draped vectors over the orthophoto
 // instead of left to its pixels (0.5 m in the valley, ~1 m on the phone, where the lanes of a track and the lines of a
@@ -91,8 +92,9 @@ function siteHeading(site) {
 // The railway's track bed (js/trams.js: 2.8 m of ballast over each mapped track, off the bridges and tunnels) is cut
 // out of the surfaces: a yard traced up to the platforms reaches over the tracks, lies 2 cm under the ballast and is
 // pulled forward in depth (its polygonOffset), so that from a little way off it covered the rails at the stations.
-// (TRACK_CUT: a little under the ballast's half width, so that the photo never shows in a seam beside it)
-const TRACK_CUT = 1.3, TRACK_CELL = 64;
+// (TRACK_CUT: out over the ballast to the next track's: the strips between the tracks of a station's field, traced as
+// yards, read as dark asphalt in the streets' tone; their gravel is the photo's, the platforms js/rhb-stations.js's own)
+const TRACK_CUT = 3, TRACK_CELL = 64;
 let trackCells = null;
 function trackRects(minX, minZ, maxX, maxZ) {
   if (!trackCells) {
@@ -148,7 +150,7 @@ function withoutWater(g) {
   const p = g.attributes.position.array, n = p.length / 9, keep = [];
   for (let t = 0; t < n; t++) {
     const o = t * 9, x = (p[o] + p[o + 3] + p[o + 6]) / 3, z = (p[o + 2] + p[o + 5] + p[o + 8]) / 3;
-    if (!onMappedWater(DAVOS_DATA.water, x, z)) keep.push(t);
+    if (!onMappedWater(DAVOS_DATA.water, x, z) && !inCleared(x, z)) keep.push(t); // (nor on a plot built over since, js/cleared-sites.js)
   }
   if (keep.length === n) return g;
   const out = new THREE.BufferGeometry();
@@ -171,7 +173,7 @@ function withoutSteepPaint(g) {
   for (let t = 0; t < n; t++) {
     const o = t * 9, ax = p[o + 3] - p[o], ay = p[o + 4] - p[o + 1], az = p[o + 5] - p[o + 2], bx = p[o + 6] - p[o], by = p[o + 7] - p[o + 1], bz = p[o + 8] - p[o + 2];
     const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = Math.hypot(nx, ny, nz);
-    if (l < 1e-9 || Math.abs(ny) / l >= PAINT_UP) keep.push(t);
+    if ((l < 1e-9 || Math.abs(ny) / l >= PAINT_UP) && !inCleared((p[o] + p[o + 3] + p[o + 6]) / 3, (p[o + 2] + p[o + 5] + p[o + 8]) / 3)) keep.push(t);
   }
   if (keep.length === n) return g;
   const out = new THREE.BufferGeometry();

@@ -103,7 +103,9 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
     const base = attribute('color', 'vec3');
     const render = base.mul(mix(float(0.95), float(1.05), worldNoise(0.4)));
     const course = V.div(0.2).floor(), fc = fract(V.div(0.2));
-    const joint = smoothstep(0.12, 0.0, fc).max(smoothstep(0.88, 1.0, fc)).mul(fine).mul(0.45);
+    // (the joints fading out with the distance: sharp near by, a fainter line still at a hundred metres, the boards'
+    // courses reading on a timber facade seen across a meadow)
+    const joint = smoothstep(0.12, 0.0, fc).max(smoothstep(0.88, 1.0, fc)).mul(mix(fade(30, 130).mul(0.22), float(0.45), fine));
     const wood = base.mul(hash(course.mul(17.3)).mul(0.3).add(0.85)).mul(float(1).sub(joint));
     let wall = mix(render, wood, boards);
     // the carved balusters of the chalets' balconies (panels whose u is 5000 + their height's share): an oval cut out

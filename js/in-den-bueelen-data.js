@@ -16,8 +16,9 @@
 // flats inside it, but none of these houses for certain. The quarter: Walser farmhouses (a whitewashed stone ground floor
 // under dark weathered logs), chalets of white, cream or greige render under timber top storeys, houses of the 1960s–2000s,
 // garages, barns and stables with their silos on the meadows of the Duchliweg, and the aerial photograph's roofs (red tiles
-// on In den Büelen 12, brown on Duchliweg 13, In den Büelen 32 and the stable at Duchliweg 17, solar panels on the big
-// stable). Every building is built in that style, and each one's note says what is guessed.
+// on In den Büelen 12, brown on Duchliweg 13, In den Büelen 32 and the stable at Duchliweg 17). Every building is built in
+// that style, and each one's note says what is guessed. (The big stable with its roof of solar panels at the Duchliweg's
+// end has a module of its own after the user's photographs: js/duchli-stall.js.)
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -310,51 +311,6 @@ export const HOUSES = [
     outline: [[1443.94, -457.2], [1464.86, -444.24], [1472.54, -456.65], [1451.63, -469.61], [1449.08, -465.5], [1443.31, -469.08], [1441.17, -465.61], [1446.94, -462.04]],
     doors: [
       { on: [[1443.94, -457.2], [1464.86, -444.24]], s: 12.3, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
-    ]
-  },
-  {
-    // The big stable without an address in the register at the Duchliweg's end (about 1000 m²): a hall under one long roof
-    // of solar panels (11.6 to 12.5; batch 0 of 11/1757/1012) over lower wings to the west and north (tops 8.6 and 8.7;
-    // batch 3), its round silo at the west corner left as streamed. No photograph shows it (Mapillary has no views of the
-    // Duchliweg, and the web search found none of its buildings): a concrete foot with a row of windows, dark boards over
-    // it, a dark grey roof for the panels and wide doors are guessed.
-    id: 'w155219041', name: 'the stable on the Duchliweg (w155219041)',
-    exclude: [{ x: 1470, z: -355.9, r: 3 }, { x: 1477.7, z: -361.3, r: 3 }],
-    floor: 2.3, storey: 2.98, base: 1.25, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 5.28, colour: C.barn },
-    winUpTo: 5.28,
-    parts: [
-      { ring: [[1466.02, -378.06], [1469.48, -372.63], [1463.64, -368.92], [1478.75, -345.2], [1484.58, -348.92], [1485.31, -347.77], [1479.69, -344.19], [1482.86, -339.23], [1474.3, -333.78], [1454.56, -364.76], [1458.27, -367.12], [1455.55, -371.39]], roof: 0 },
-      { ring: [[1461.57, -369.38], [1478.29, -343.13], [1493.88, -353.06], [1477.15, -379.3]], roof: 1 }
-    ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [1469.48, 8.74, -372.63, 1466.02, 8.74, -378.06, 1468.63, 8.72, -372.1],
-        [1468.63, 8.72, -372.1, 1466.02, 8.74, -378.06, 1463.64, 8.66, -368.92],
-        [1484.58, 8.74, -348.92, 1483.74, 8.72, -348.38, 1485.31, 8.74, -347.77],
-        [1485.31, 8.74, -347.77, 1483.74, 8.72, -348.38, 1479.69, 8.66, -344.19],
-        [1483.74, 8.72, -348.38, 1478.75, 8.66, -345.2, 1479.69, 8.66, -344.19],
-        [1482.86, 8.66, -339.23, 1479.69, 8.66, -344.19, 1474.3, 8.55, -333.78],
-        [1479.69, 8.66, -344.19, 1478.75, 8.66, -345.2, 1474.3, 8.55, -333.78],
-        [1474.3, 8.55, -333.78, 1478.75, 8.66, -345.2, 1454.56, 8.55, -364.76],
-        [1454.56, 8.55, -364.76, 1478.75, 8.66, -345.2, 1458.27, 8.6, -367.12],
-        [1478.75, 8.66, -345.2, 1463.64, 8.66, -368.92, 1458.27, 8.6, -367.12],
-        [1458.27, 8.6, -367.12, 1463.64, 8.66, -368.92, 1455.55, 8.6, -371.39],
-        [1463.64, 8.66, -368.92, 1466.02, 8.74, -378.06, 1455.55, 8.6, -371.39]
-      ]
-    }, {
-      skin: 'slate',
-      tris: [
-        [1461.57, 11.61, -369.38, 1478.29, 11.61, -343.13, 1477.15, 12.5, -379.3],
-        [1477.15, 12.5, -379.3, 1478.29, 11.61, -343.13, 1493.88, 12.5, -353.06]
-      ]
-    }],
-    outline: [[1479.77, -344.07], [1493.88, -353.06], [1477.15, -379.3], [1468.67, -373.9], [1466.02, -378.06], [1455.55, -371.39], [1458.27, -367.12], [1454.56, -364.76], [1474.3, -333.78], [1482.86, -339.23]],
-    doors: [
-      { on: [[1482.86, -339.23], [1479.69, -344.19]], s: 2.94, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true },
-      { on: [[1454.56, -364.76], [1474.3, -333.78]], s: 9.18, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true },
-      { on: [[1454.56, -364.76], [1474.3, -333.78]], s: 27.55, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
     ]
   },
   {

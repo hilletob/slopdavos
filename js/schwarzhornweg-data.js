@@ -3,7 +3,7 @@
 // houses on the Alteinring, the Horlaubenstrasse, the Talstrasse and the Promenade, the farms, stables, garages and annexes
 // along the Dischmastrasse from the level crossing to the Dischma, the double house on the Spinnelenweg and the terraced
 // rows of the Solaria and the Büelweg: the small houses, annexes, garages and sheds the earlier rounds left between their
-// bigger neighbours, thirty-three buildings OpenStreetMap has (eleven more it draws apart taken into them) and one it lacks,
+// bigger neighbours, thirty-three buildings OpenStreetMap has (eleven more it draws apart taken into them),
 // by hand in one module, each its surveyed volumes, its roofs and its look, and one building under the ground. Pure data and
 // frame maths, shared by the browser module and the tests.
 //
@@ -46,10 +46,6 @@ export const COLOURS = {
 // The shutters' kinds (the walls' material draws them beside every window): none, green, white, brown, red; 5: none and
 // the frames anthracite (the houses of today)
 export const SHUTTERS = { none: 0, green: 1, white: 2, brown: 3, red: 4, dark: 5 };
-// The atlas of the names on the walls (js/schwarzhornweg.js paints it, a house's `letters` put them on): the shield of the
-// house Felina; cells [x, y, w, h] in px, each in its letters' proportions
-export const ATLAS_SIZE = [128, 128];
-export const ATLAS = { felina: [0, 0, 90, 128] };
 
 /**
  * Each house: `id` (OpenStreetMap), `name`, `exclude` (swissBUILDINGS3D's
@@ -1048,65 +1044,7 @@ export const HOUSES = [
       { on: [[1063.41, -802.84], [1052.16, -803.43]], s: 5.63, w: 1.4, colour: [0.2, 0.2, 0.21] }
     ]
   },
-  {
-    // The new house Felina at Dischmastrasse 26 (building register: approved, 2 storeys, 409 m² with the flat-roofed wing
-    // north of it, batch 2 of 11/1753/1018, which stays streamed) under a wide saddle roof of -3.6 to 1.9 running
-    // north-north-west (batch 1 of 11/1753/1018), 20 m north of the Brigitta; OpenStreetMap lacks it. After the user's
-    // photograph, December 2026 (IMG_5211): its south gable, the low west bump's eaves on the left and the ridge right of
-    // the middle as the survey has them, lit by the low sun from the south-west, so the camera stood south-south-west of
-    // it looking north-north-east (its GPS, 828/-953, and its compass, 205°, cannot show this side: both are taken to be
-    // off). A ground storey of grey concrete with tall windows, light larch boards above in a frame of posts and rails,
-    // French windows with slatted larch parapets, a balcony with a glass railing in the gable, purlins standing out
-    // under the verges, the shield "Felina 26" on the gable, a chimney on the west slope. The roof's covering is under
-    // snow (a dark one guessed); the east, west and north sides are guessed in the same style (the door on the east side
-    // towards the street, no balconies there).
-    id: null, name: 'Felina (Dischmastrasse 26)',
-    exclude: [{ x: 786.5, z: -961.5, r: 3 }],
-    floor: -9.69, storey: 3.02, base: -10.74, colour: C.paleConcrete, shutters: SHUTTERS.none, bay: 1, plinth: 0.2,
-    timber: { from: -6.67, colour: C.paleLarch },
-    parts: [
-      { ring: [[778.12, -969.6], [776.59, -964.45], [780.66, -963.24], [779.5, -959.51], [789.79, -956.45], [789.38, -955.06], [794.11, -953.66], [796.32, -961.06], [792.17, -962.3], [793.04, -965.21]], roof: 0 }
-    ],
-    roofs: [{
-      skin: 'roof',
-      tris: [
-        [778.46, -3.15, -969.48, 778.12, -3.29, -969.6, 777.81, -3.19, -967.6],
-        [778.12, -3.29, -969.6, 777.42, -3.59, -969.85, 777.81, -3.19, -967.6],
-        [778.78, -3.11, -970.23, 778.57, -3.11, -969.51, 790.58, 1.85, -966.72],
-        [778.57, -3.11, -969.51, 790.37, 1.85, -966, 790.58, 1.85, -966.72],
-        [790.58, 1.85, -966.72, 790.37, 1.85, -966, 793.98, 0.4, -965.71],
-        [793.98, 0.4, -965.71, 790.37, 1.85, -966, 793.1, 0.4, -962.8],
-        [790.37, 1.85, -966, 787.71, 1.85, -957.07, 793.1, 0.4, -962.8],
-        [797.25, -1.37, -961.57, 793.1, 0.4, -962.8, 794.62, -1.37, -952.72],
-        [788.44, 1.27, -954.56, 794.62, -1.37, -952.72, 788.86, 1.27, -955.95],
-        [794.62, -1.37, -952.72, 793.1, 0.4, -962.8, 788.86, 1.27, -955.95],
-        [793.1, 0.4, -962.8, 787.71, 1.85, -957.07, 788.86, 1.27, -955.95],
-        [788.86, 1.27, -955.95, 787.71, 1.85, -957.07, 787.5, 1.85, -956.35],
-        [787.5, 1.85, -956.35, 787.71, 1.85, -957.07, 778.56, -1.91, -959.01],
-        [778.56, -1.91, -959.01, 787.71, 1.85, -957.07, 779.72, -1.89, -962.74],
-        [787.71, 1.85, -957.07, 790.37, 1.85, -966, 779.72, -1.89, -962.74],
-        [790.37, 1.85, -966, 778.57, -3.11, -969.51, 779.72, -1.89, -962.74],
-        [778.57, -3.11, -969.51, 777.98, -3.11, -967.54, 779.72, -1.89, -962.74],
-        [779.72, -1.89, -962.74, 777.98, -3.11, -967.54, 775.66, -3.59, -963.94],
-        [777.98, -3.11, -967.54, 777.81, -3.19, -967.6, 775.66, -3.59, -963.94],
-        [777.81, -3.19, -967.6, 777.42, -3.59, -969.85, 775.66, -3.59, -963.94]
-      ]
-    }],
-    outline: [[778.12, -969.6], [776.59, -964.45], [780.66, -963.24], [779.5, -959.51], [789.79, -956.45], [789.38, -955.06], [794.11, -953.66], [796.32, -961.06], [792.17, -962.3], [793.04, -965.21]],
-    balconies: [
-      // the south gable: slatted parapets before the first storey's French windows (the walls' bays: 2.67, 5.37 and
-      // 8.07 m along it), the glass balcony over the two on the right, a parapet before the left one beside it
-      ...[2.67, 5.37, 8.07].map((c) => ({ on: [[779.5, -959.51], [789.79, -956.45]], s0: c - 0.66, s1: c + 0.66, floors: [-6.67], depth: 0.14, rail: 'timberLight' })),
-      { on: [[779.5, -959.51], [789.79, -956.45]], s0: 2.01, s1: 3.33, floors: [-3.65], depth: 0.14, rail: 'timberLight' },
-      { on: [[779.5, -959.51], [789.79, -956.45]], s0: 4.5, s1: 9.6, floors: [-3.65], depth: 1.3, rail: 'glass' }
-    ],
-    doors: [
-      { on: [[794.11, -953.66], [796.32, -961.06]], s: 3.86, w: 1.1, colour: [0.3, 0.2, 0.1] }
-    ],
-    chimneys: [[786.4, -962.6, 2.55]],
-    // the shield on the gable between the first storey's left two windows
-    letters: [{ on: [[779.5, -959.51], [789.79, -956.45]], s: 4.02, w: 0.62, y0: -5.95, y1: -5.07, key: 'felina' }]
-  },
+
   {
     // A small flat-roofed shed of -0.3 (batch 6 of 11/1754/1016) between the rows of the Solaria and the Büelweg, no entry
     // in the building register. No photograph found: grey render, a brown door and small windows are guessed.
@@ -1223,17 +1161,14 @@ export const VIEWS = {
   // south-west at it, the house at number 7 and the garages below the Promenade
   aelastrasse: [436, 15.2, -966, 414, 16.5, -935],
   // on the Dischmastrasse south-west of the Brigitta, where Mapillary's view of 2013 was taken, looking north-east at it and
-  // Felina north of it
+  // Felina north of it (js/felina.js)
   brigitta: [788, -7.9, -902, 792, -5, -945],
   // in the meadow south-east of the farm at Dischmastrasse 29, looking north-west at its farmhouse, its wing and its stable
   dischma29: [930, -4.4, -958, 912, -3, -925],
   // on the Solaria lane west of the rows, looking east at the rows at Solaria 30–36 and 31–35 and the shed between them
   solaria: [1000, -4.8, -760, 1036, -3.5, -772],
   // on the Dischmastrasse south-west of the farm at number 32.2, looking north-east at its house and its stable
-  dischma32: [740, -10.2, -856, 766, -7, -834],
-  // south-west of Felina (Dischmastrasse 26), 20 m off between the trees of its garden, looking north-east at its south
-  // gable and west side (from further south the Brigitta and the trees before it hide it)
-  felina: [772, -8.7, -944, 786.5, -5.5, -960]
+  dischma32: [740, -10.2, -856, 766, -7, -834]
 };
 
 export { outwardRing, ringArea2, wallFrame, onWall, pointInRing };

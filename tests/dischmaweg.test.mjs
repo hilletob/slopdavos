@@ -25,6 +25,8 @@ const BRIEF = 44;
 // (the buildings OpenStreetMap draws apart that a house's batch or outline holds, in no other module: the Shima's low annex,
 // the Jurtenbistro's small yurt, the shed west of the stable at Dischmastrasse 66.3)
 const EXTRA = ['w1528041311', 'w1528041306', 'w1528045585'];
+// (the brief's buildings rebuilt since in a module of their own: Künzli's timber store, js/kuenzli.js)
+const MOVED = ['w1528041302'];
 const IDS = HOUSES.filter((h) => h.id).map((h) => h.id);
 const ALSO = HOUSES.flatMap((h) => h.also || []);
 // (the roofs the survey has at the ground without walls or under it: two underground garages, the hut dug into the
@@ -65,7 +67,7 @@ const box = (h) => {
 test('the quarter: the brief\'s forty-four buildings and the neighbours their batches hold, each excluding its surveyed batches, none excluded twice', () => {
   // (every building of the brief a house of its own or held by one, and nothing else)
   assert.equal(BRIEF_IDS.length, BRIEF);
-  assert.deepEqual([...IDS, ...ALSO, ...BURIED_IDS].sort(), [...BRIEF_IDS, ...EXTRA].sort());
+  assert.deepEqual([...IDS, ...ALSO, ...BURIED_IDS, ...MOVED].sort(), [...BRIEF_IDS, ...EXTRA].sort());
   assert.equal(new Set([...IDS, ...ALSO, ...BURIED_IDS]).size, IDS.length + ALSO.length + BURIED_IDS.length, 'a building twice');
   // (and the garage and the shed OpenStreetMap lacks)
   assert.equal(HOUSES.filter((h) => !h.id).length, 2);

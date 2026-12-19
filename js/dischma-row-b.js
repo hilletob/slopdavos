@@ -108,11 +108,21 @@ const ATLAS_SIZE = [512, 256];
 export const ATLAS = {
   door: [0, 0, 112, 256],
   railing: [128, 0, 256, 128],
-  garage: [128, 136, 224, 120]
+  garage: [128, 136, 224, 120],
+  name: [384, 0, 128, 32]
 };
 
 function atlasTexture() {
   const { canvas: c, g, cell } = atlasCanvas(ATLAS_SIZE, ATLAS);
+  // a house's name painted on its gable (dark grey capitals, spaced; the one house that has one)
+  cell('name', (w, h) => {
+    const text = D.houses.find((q) => q.look.name)?.look.name.text ?? '';
+    g.fillStyle = '#4a4a48'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `500 ${Math.round(h * 0.78)}px Georgia, 'Times New Roman', serif`;
+    if ('letterSpacing' in g) g.letterSpacing = `${Math.round(h * 0.18)}px`;
+    g.fillText(text, w / 2, h * 0.55);
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+  });
   // a house door of dark boards in a frame, a small pane in its upper third, a brass handle
   cell('door', (w, h) => {
     g.fillStyle = '#3a1d0f'; g.fillRect(0, 0, w, h);
@@ -236,8 +246,8 @@ function wallOf(B, cx, F, prof, y0, { upper = false } = {}) {
   const k = Math.floor((minTop - cx.g0) / STOREY), gl = cx.g0 + k * STOREY;
   const openTop = minTop - gl >= WIN.hi + 0.3 ? minTop - 0.02 : gl;
   const hall = cx.L.kind === 'hall' && F.len < 15;
-  const windows = F.len >= 2.2 && openTop > win0 + WIN.hi && !hall;
-  const timberY = cx.L.kind === 'chalet' ? cx.timberY : cx.L.kind === 'house' && gable ? openTop : Infinity;
+  const windows = F.len >= 2.2 && openTop > win0 + WIN.hi && !hall && !cx.L.blind;
+  const timberY = cx.L.kind === 'chalet' ? cx.timberY : cx.L.kind === 'house' && gable && !cx.L.plasterGables ? openTop : Infinity;
   const cuts = [...new Set([y0, win0, openTop, timberY].filter((y) => y > y0 && y < maxTop))].sort((a, b) => a - b);
   const bands = [];
   const ys = [y0, ...cuts.filter((y) => y > y0), Infinity];
@@ -398,6 +408,18 @@ function buildHouse(B, h) {
   // (a wall inside another part of the house: it still stands, over that part's roof)
   const info = walls.map((w) => ({ ...w, ...wallOf(B, cx, w.F, w.prof, h.base), free: !h.parts.some((p, pi) => pi !== w.pi && pointInRing(p.ring, ...onWall(w.F, w.F.len / 2, 0.3))) }));
   for (const w of info) if (w.free) plinth(B, cx, w.F);
+  // (a look's dark panels before a stretch of a wall's foot: from one world point along it to another, up to `top` m over
+  // the house's base; on the wall nearest their middle)
+  for (const Pn of cx.L.panels || []) {
+    const m = [(Pn.from[0] + Pn.to[0]) / 2, (Pn.from[1] + Pn.to[1]) / 2];
+    const w = info.reduce((best, q) => { const d = Math.hypot(...onWall(q.F, q.F.len / 2).map((v, i) => v - m[i])); return d < best.d ? { q, d } : best; }, { q: null, d: Infinity }).q;
+    if (!w) continue;
+    const along = (pt) => Math.min(w.F.len, Math.max(0, (pt[0] - w.F.a[0]) * w.F.u[0] + (pt[1] - w.F.a[1]) * w.F.u[1]));
+    const s0 = Math.min(along(Pn.from), along(Pn.to)), s1 = Math.max(along(Pn.from), along(Pn.to)), y0 = h.base, y1 = h.base + Pn.top;
+    const P = (sv, y) => { const [x, z] = onWall(w.F, sv, 0.04); return [x, y, z]; };
+    B.quad('trim', P(s0, y0), P(s1, y0), P(s1, y1), P(s0, y1), undefined, { colour: cx.plaster });
+    for (const sv of [s0, s1]) B.quad('trim', P(sv - 0.04, y1), P(sv + 0.04, y1), P(sv + 0.04, y1 + 0.06), P(sv - 0.04, y1 + 0.06), undefined, { colour: C.cornice });
+  }
   for (const u of upperWalls(h)) {
     const prof = wallProfile(cx.roof, u.F, (ys) => { const a = ys.filter((y) => y > u.bottom + 0.3); return a.length ? Math.min(...a) : null; });
     wallOf(B, cx, u.F, prof, u.bottom - 0.05, { upper: true });
@@ -449,9 +471,17 @@ function buildHouse(B, h) {
     }
     door(B, cx, F, best ?? mid);
   }
+  // the house's name on the gable facing its way, between its third and fourth rows of windows
+  if (L.name) {
+    const f = L.name.facing, w = free.filter((q) => q.gable && q.F.n[0] * f[0] + q.F.n[1] * f[1] > 0.8)[0];
+    if (w) {
+      const y0 = w.win0 + 2 * STOREY + WIN.hi + 0.47, half = 1.2;
+      B.decal(w.F, w.F.len / 2 - half, w.F.len / 2 + half, 0.04, y0, y0 + 0.6, 'name');
+    }
+  }
   // windows in the gables, over the eaves' floor
   for (const w of info) {
-    if (!w.free || !w.gable || L.kind === 'block' || L.kind === 'hall') continue;
+    if (!w.free || !w.gable || L.kind === 'block' || L.kind === 'hall' || L.blind) continue;
     const y0 = Math.max(w.openTop, w.minTop) + 0.45, y1 = y0 + 1.15;
     if (w.maxTop < y1 + 0.6) continue;
     const peak = w.prof.reduce((p, q) => (q[1] > p[1] ? q : p))[0];

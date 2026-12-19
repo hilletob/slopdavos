@@ -90,12 +90,13 @@ test('the looks: every house of a known kind, its colours in the palettes; only 
     assert.ok(D.plaster[L.plaster]);
     if (L.kind === 'chalet' || L.kind === 'house') assert.ok(D.wood[L.wood], h.id);
     if (L.shutters !== undefined && L.shutters !== null) assert.ok(D.shutters[L.shutters]);
-    if (L.kind === 'chalet') assert.ok(L.floors >= 1 && L.floors <= 2);
+    if (L.kind === 'chalet') assert.ok(L.floors >= (L.blind ? 0 : 1) && L.floors <= 2);
   }
   // (not cloned: several kinds, timbers and shutters)
   assert.ok(new Set(D.houses.map((h) => `${h.look.kind}/${h.look.wood}/${h.look.shutters}/${h.look.plaster}`)).size >= 14);
   assert.equal(houseById('w126895399').look.garages.n, 2);
-  assert.equal(houseById('w1392139529').look.kind, 'hall');
+  // (the timber hall of 2022 after the user's photograph: larch over dark panels, no windows)
+  assert.ok(houseById('w1392139529').look.kind === 'chalet' && houseById('w1392139529').look.blind);
   for (const c of [...D.plaster, ...D.wood, ...D.shutters]) assert.ok(c.every((v) => v >= 0 && v <= 0.7));
   assert.ok(D.win.lo > 0.5 && D.win.hi < D.storey - 0.4);
 });

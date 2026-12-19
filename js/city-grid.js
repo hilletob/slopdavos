@@ -25,6 +25,7 @@ import { CROSSWALKS } from './crosswalks-data.js';
 import { streetCorners, cornersIn, convexPlanes, inCornerCut } from './street-corners.js';
 import { freezeWater, snowyStreet } from './season.js';
 import { TLM_TREES } from './tlm-trees-data.js';
+import { inCleared } from './cleared-sites.js';
 import { GOLF } from './golf-data.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
@@ -1184,9 +1185,10 @@ async function buildMappedCityGrid(scene) {
     }
   }
   const inSurveyed = (x, z) => !!surveyedCells.get(surveyedKey(Math.floor(x / SURVEYED_CELL), Math.floor(z / SURVEYED_CELL)))?.some(s => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && inPairRing(s.r, x, z));
+  // (no tree of the national map on a plot built over since, js/cleared-sites.js)
   let tlmSingle = 0, tlmShrubs = 0;
   for (const [x, z, height, evergreen] of TLM_TREES?.trees || []) {
-    if (!plantedAt(x, z) || !clearSite(x, z, 0.8) || inSurveyed(x, z)) continue;
+    if (!plantedAt(x, z) || !clearSite(x, z, 0.8) || inSurveyed(x, z) || inCleared(x, z)) continue;
     const species = pickTreeSpecies(x, z, evergreen), r = tlmHash(x, z, 13);
     const scale = height > 0 ? Math.max(0.2, Math.min(1.7, height / TREE_HEIGHT[species])) : 0.6 + r * 0.5;
     parkTreeSites.push({ x, z, y: 0.09, scale, species, yaw: r * Math.PI * 2 });
@@ -1251,7 +1253,7 @@ async function buildMappedCityGrid(scene) {
       xs.sort((p, q) => p - q);
       for (let k = 0; k + 1 < xs.length; k += 2) for (let gx = Math.ceil(xs[k] / spec.step); gx * spec.step <= xs[k + 1]; gx++) {
         const x = gx * spec.step + (hash(gx, gz, 1) - 0.5) * spec.step * 0.7, z = zc + (hash(gx, gz, 2) - 0.5) * spec.step * 0.7;
-        if (!plantedAt(x, z) || nearbyTree(x, z, spec.step * 0.45) || !clearSite(x, z, 2) || inSurveyed(x, z)) continue;
+        if (!plantedAt(x, z) || nearbyTree(x, z, spec.step * 0.45) || !clearSite(x, z, 2) || inSurveyed(x, z) || inCleared(x, z)) continue;
         // spruce ~70 % and larch ~30 % below the stone-pine belt; scrub half shrubs (green alder), half young conifers
         const h = hash(gx, gz, 3), sp = conifer(x, z, hash(gx, gz, 6), 0.28), shrub = area.kind === 'scrub' && h < 0.5;
         const scale = shrub ? 0.6 + h * 0.8 : spec.scale[0] + h * (spec.scale[1] - spec.scale[0]);
@@ -1267,7 +1269,7 @@ async function buildMappedCityGrid(scene) {
     for (let gx = Math.ceil(bounds.minX / 14); gx <= Math.floor(bounds.maxX / 14); gx++) {
       for (let gz = Math.ceil(bounds.minZ / 14); gz <= Math.floor(bounds.maxZ / 14); gz++) {
         const x = gx * 14 + (hash(gx, gz, 1) - 0.5) * 10, z = gz * 14 + (hash(gx, gz, 2) - 0.5) * 10;
-        if (!pointInPoly(ring, x, z) || holes.some(h => pointInPoly(h, x, z)) || nearbyTree(x, z) || waterAt(x, z) || inSurveyed(x, z)) continue;
+        if (!pointInPoly(ring, x, z) || holes.some(h => pointInPoly(h, x, z)) || nearbyTree(x, z) || waterAt(x, z) || inSurveyed(x, z) || inCleared(x, z)) continue;
         if (LANDMARK_EXCLUSIONS.some(b => x > b.minX - 4 && x < b.maxX + 4 && z > b.minZ - 4 && z < b.maxZ + 4)) continue;
         if (nearestRoads(x, z, 20).some(q => q.dist < q.road.w / 2 + 3)) continue;
         const block = blockAt(x, z); if (block && !block.park && !block.sidewalk) continue;

@@ -1,6 +1,6 @@
 // The buildings at the entrance to the Dischma valley that the town's rounds left generic (js/dischmaweg.js), grouped
 // by street: by Davos Dorf the larch-clad house of flats at Dischmastrasse 59d, the guest house Shima and the yurts of
-// its Jurtenbistro, the house at Dischmastrasse 63.3 and the big flat-roofed building east of them; the farm at
+// its Jurtenbistro, the house at Dischmastrasse 63.3 (the big building east of them is Künzli's timber store: js/kuenzli.js); the farm at
 // Dischmastrasse 64–66 (its stables, its big barn, the holiday house Wildi); the street In den Büelen on the slope
 // above (its chalets, Walser houses, double houses and houses of flats, a stable, a garage OpenStreetMap lacks); the
 // meadows of the Dischmastrasse 67–69 and the Dischmaweg (a farmhouse, a holiday house, two barns); the farms of the
@@ -149,23 +149,6 @@ export const HOUSES = [
     outline: [[1514.38, -221.36], [1516.97, -245.61], [1501.15, -247.3], [1498.57, -223.05]],
     doors: [
       { on: [[1514.38, -221.36], [1516.97, -245.61]], s: 12.19, w: 1.4, colour: [0.2, 0.2, 0.21] }
-    ]
-  },
-  {
-    // A big flat-roofed building without an address in the register east of the Shima (four storeys, its roof 13–15 m over
-    // the slope, batch 5 of 11/1757/1011). Mapillary has no photograph of it and the web search found none: light grey
-    // render, rows of windows with dark frames and a grey eaves slab are guessed from the aerial view's grey roof.
-    id: 'w1528041302', name: 'the flat-roofed building east of the Shima (w1528041302)',
-    exclude: [{ x: 1537.7, z: -232.4, r: 3 }],
-    floor: 5.55, storey: 3.05, base: 4.5, colour: C.lightGrey, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35,
-    parts: [
-      { ring: [[1552.15, -235.25], [1562.8, -234.11], [1560.7, -214.39], [1512.89, -219.49], [1515.46, -243.59], [1523.17, -242.77], [1524.01, -250.69], [1553.46, -247.55]], top: 21.08 }
-    ],
-    roofs: [],
-    outline: [[1552.15, -235.25], [1562.8, -234.11], [1560.7, -214.39], [1512.89, -219.49], [1515.46, -243.59], [1523.17, -242.77], [1524.01, -250.69], [1553.46, -247.55]],
-    cornice: { out: 0.35, thick: 0.4, colour: [0.2, 0.2, 0.21] },
-    doors: [
-      { on: [[1512.89, -219.49], [1560.7, -214.39]], s: 24.04, w: 1.4, colour: [0.2, 0.2, 0.21] }
     ]
   },
   {
@@ -1849,7 +1832,7 @@ export const HOUSES = [
 export const BURIED = [
   { id: 'w1528041310', name: 'the underground garage at the Dischmastrasse west of the Shima', exclude: [{ x: 1447.8, z: -249.3, r: 3 }] },
   { id: 'w328492015', name: 'the hut at Brämabüelweg 6.1 by the Jakobshorn (its roof at most 0.7 m over the slope, its low eaves under it)', exclude: [{ x: 1542.9, z: 1623.3, r: 3 }] },
-  { id: 'w1528041303', name: 'the underground hall east of the flat-roofed building w1528041302 (its roof with skylights at the ground)', exclude: [{ x: 1598.5, z: -253.5, r: 3 }] }
+  { id: 'w1528041303', name: 'the underground hall east of the Künzli timber store (its roof with skylights at the ground)', exclude: [{ x: 1598.5, z: -253.5, r: 3 }] }
 ];
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------

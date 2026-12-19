@@ -20,25 +20,29 @@ export const DISCHMA_ROW_B = {
   win: { lo: 0.85, hi: 2.15, half: 0.55 },
   bay: 2.4,
   railing: 1.0,
-  // the palettes (linear): plaster (white, cream, grey-white, light grey), timber (brown, dark brown, red-brown,
-  // weathered grey-brown), shutters (green, brown, grey, red-brown)
-  plaster: [[0.6, 0.59, 0.56], [0.52, 0.47, 0.38], [0.5, 0.5, 0.48], [0.4, 0.4, 0.39]],
-  wood: [[0.3, 0.16, 0.07], [0.16, 0.085, 0.045], [0.26, 0.12, 0.055], [0.2, 0.15, 0.11]],
+  // the palettes (linear): plaster (white, cream, grey-white, light grey, dark grey panels), timber (brown, dark
+  // brown, red-brown, weathered grey-brown, fresh larch), shutters (green, brown, grey, red-brown)
+  plaster: [[0.6, 0.59, 0.56], [0.52, 0.47, 0.38], [0.5, 0.5, 0.48], [0.4, 0.4, 0.39], [0.075, 0.08, 0.085]],
+  wood: [[0.3, 0.16, 0.07], [0.16, 0.085, 0.045], [0.26, 0.12, 0.055], [0.2, 0.15, 0.11], [0.44, 0.3, 0.16]],
   shutters: [[0.07, 0.17, 0.08], [0.2, 0.1, 0.045], [0.24, 0.25, 0.24], [0.26, 0.07, 0.04]],
   houses: [
     {
       id: 'w1392139529',
-      // a long low flat-roofed hall in white render under a grey cornice after the 2013 street view from the
-      // south-west (281943666961374, its west end on the right edge); its windows guessed
-      look: { kind: 'hall', plaster: 0, cornice: true },
+      // the timber hall of 2022 at Dischmastrasse 29.5 (the building register; the survey and the 2013 street view still
+      // have the flat-roofed hall before it), after the user's photograph IMG_5220 of December 2026 from the north-west:
+      // fresh larch boards, dark grey panels along the eastern two thirds of its north side's foot, a shallow saddle roof
+      // along it far out over the walls with rafters under its eaves, no windows; the roof is drawn from the photograph (eaves about 6 m, ridge 8 m over the ground)
+      look: { kind: 'chalet', plaster: 4, wood: 4, floors: 0, blind: true, panels: [{ from: [858.9, -936.1], to: [842.8, -937.6], top: 5.0 }] },
       exclude: [{x: 846, z: -928.3, r: 3}],
       base: -9.88,
       parts: [
         {
           ring: [[858.93, -936.09], [834.76, -938.38], [833.06, -920.41], [857.22, -918.11]],
           roof: [
-            [833.06, -0.88, -920.41, 857.22, -0.88, -918.11, 834.76, -0.88, -938.38],
-            [834.76, -0.88, -938.38, 857.22, -0.88, -918.11, 858.93, -0.88, -936.09]
+            [832.01, -3.34, -918.9, 857.97, -3.34, -916.43, 858.97, -1.1, -927.01],
+            [832.01, -3.34, -918.9, 858.97, -1.1, -927.01, 833.01, -1.1, -929.48],
+            [833.01, -1.1, -929.48, 858.97, -1.1, -927.01, 859.97, -3.34, -937.59],
+            [833.01, -1.1, -929.48, 859.97, -3.34, -937.59, 834.01, -3.34, -940.06]
           ]
         }
       ],
@@ -641,9 +645,10 @@ export const DISCHMA_ROW_B = {
     },
     {
       id: 'w126895327',
-      // guessed: a big plastered house with timber gables and grey shutters, its two flat-roofed annexes in the same
-      // render
-      look: { kind: 'house', plaster: 1, wood: 2, shutters: 2, balconies: 2 },
+      // the old house Höfji (Dischmastrasse 43, before 1919): white render up to its gables, brown window frames and no
+      // shutters, its name on the north gable, balconies with dark railings on its sunny side, its two flat-roofed
+      // annexes in the same render (the user's photograph IMG_5221 of December 2026, from the Dischmastrasse north of it)
+      look: { kind: 'house', plaster: 0, wood: 1, balconies: 2, plasterGables: true, name: { text: 'HÖFJI', facing: [-0.46, -0.89] } },
       exclude: [{x: 1048.7, z: -556.7, r: 3}, {x: 1048.8, z: -573.4, r: 3}, {x: 1040.2, z: -567.8, r: 3}, {x: 1053.5, z: -576.8, r: 3}],
       base: -6.2,
       parts: [
