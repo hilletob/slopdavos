@@ -29,15 +29,9 @@ test('depots: the places asked for, per type', () => {
   assert.ok(of('snowcat').every((d) => d.season === 'winter'), 'groomers only in winter');
   assert.ok(of('helicopter').length >= 6, 'six helicopter depots: three in the valley (Spital, Stilli, Glaris)');
   assert.ok(of('car').length >= 2);
-  assert.ok(of('cyclist').length >= 3);
+  assert.equal(of('cyclist').length, 0, 'no fixed bike stands');
   // the Rega on the hospital's pad (js/helipad.js)
   assert.ok(of('helicopter').some((d) => Math.hypot(d.x - HELIPAD.x, d.z - HELIPAD.z) < 1));
-  // the stations: bikes at Davos Platz and Davos Dorf
-  const station = (name) => DAVOS_DATA.stations.find((s) => s.name === name);
-  for (const name of ['Davos Platz', 'Davos Dorf']) {
-    const s = station(name);
-    assert.ok(of('cyclist').some((d) => Math.hypot(d.x - s.x, d.z - s.z) < 40), `a bike stand at ${name}`);
-  }
   // no two vehicles on top of each other
   for (const a of DEPOTS) for (const b of DEPOTS) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 8, `${a.id} / ${b.id}`);
 });
@@ -85,14 +79,12 @@ test('strays come home: a helicopter left off its pads goes to the nearest empty
   assert.equal(returnDepot(DEPOTS, 'helicopter', 0, 0, helis.map(({ x, z }) => ({ x, z }))), null);
 });
 
-test('the start: on foot by the Bahnhof Davos Platz, a bike stand and a T3 within sight (< 60 m)', () => {
+test('the start: on foot by the Bahnhof Davos Platz, a T3 within sight (< 60 m)', () => {
   const platz = DAVOS_DATA.stations.find((s) => s.name === 'Davos Platz');
   assert.ok(Math.hypot(GTA_START.x - platz.x, GTA_START.z - platz.z) < 40);
   const nearest = (type) => depotsByDistance(DEPOTS, type, GTA_START.x, GTA_START.z)[0];
-  for (const type of ['cyclist', 'car']) {
-    const d = nearest(type);
-    assert.ok(Math.hypot(d.x - GTA_START.x, d.z - GTA_START.z) < 60, `${type} ${d.id}`);
-  }
+  const d = nearest('car');
+  assert.ok(Math.hypot(d.x - GTA_START.x, d.z - GTA_START.z) < 60, d.id);
 });
 
 test('seasons: groomers in winter only, the rest always', () => {

@@ -80,11 +80,8 @@ export const DEPOTS = [
   // beside the Berglistutz at the Postplatz, a few steps off the Promenade (the car park itself is full of cars)
   { id: 'car-promenade', type: 'car', x: -601.3, z: 281.6, heading: 1.294, season: 'all', label: 'Postplatz, Promenade' },
 
-  // --- Bikes (stands) -------------------------------------------------------------------------------------------------
-  { id: 'bike-platz', type: 'cyclist', x: -644, z: 454, heading: 0.95, season: 'all', label: 'Bahnhof Davos Platz' },
-  { id: 'bike-dorf', type: 'cyclist', x: 903.3, z: -1599.6, heading: 0.67, season: 'all', label: 'Bahnhof Davos Dorf' },
-  // on the Talstrasse by the Seehof Seeli (the cyclist's start before the GTA mode)
-  { id: 'bike-seehof', type: 'cyclist', x: 782.9, z: -1422.3, heading: -0.15, season: 'all', label: 'Seehof Seeli' }
+  // (no bike stands any more: fixed bikes at Bahnhof Davos Platz, Bahnhof Davos Dorf and the Seehof Seeli stood about
+  // as props)
 ];
 
 // --- Quads ------------------------------------------------------------------------------------------------------------

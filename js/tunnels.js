@@ -37,6 +37,13 @@ const DASH = { first: 4, period: 12, length: 3 };
 // whole length is an open cut (terrain.js): here the cut gets its roof, the uphill wall up to it, the valley wall, and
 // over the roof the meadow, draped with the terrain's own photograph (js/swissimage.js drapeLikeTerrain) from the
 // coping up the slope to where the terrain takes over.
+// A cut-and-cover stretch of a road tunnel: where the survey's meadow lies only a few metres over the road (the
+// Landwasserstrasse's short tunnels at Glaris and the Hauptstrasse's by Monstein: too little for a bore, so terrain.js
+// cuts them open), the cut gets a box: walls and a flat roof BOX.clear over the road, lit like the bore, a slab of
+// BOX.slab, and over it the meadow again, draped with the terrain's photograph, up to the ground beside it. Only where
+// the ground over the road stands BOX.minCover m or more across the whole cut, for BOX.minLength m or more: the
+// approaches by the mouths stay open cuts.
+const BOX = { clear: 4.7, slab: 0.4, minCover: 3.6, minLength: 12, merge: 6, margin: 0.5 };
 const GALLERY = {
   roof: 5.2, wall: 0.45, top: 6.6, coping: 0.22, copingDepth: 0.35,
   bay: 4.2, post: 0.7, sill: 2.6, head: 4.6, mullion: 0.12, uphill: 3.5, cover: 0.15, chunk: 64
@@ -346,25 +353,67 @@ function addGalleryWall(parts, profile, half, run) {
   }
 }
 
+// The stretches of a road tunnel's open runs that take a box (see BOX), as [{ from, to }]
+function boxRuns(profile, runs) {
+  const half = profile.width / 2, out = [];
+  for (const r of runs) {
+    let from = null;
+    const n = Math.max(1, Math.ceil((r.to - r.from) / 2));
+    for (let i = 0; i <= n; i++) {
+      const s = r.from + (r.to - r.from) * i / n, p = profile.at(s);
+      const deep = [-half - BOX.margin, 0, half + BOX.margin].every((side) => groundAt(p, side) - p.y >= BOX.minCover);
+      if (deep && from === null) from = s;
+      if ((!deep || i === n) && from !== null) {
+        const to = deep ? s : r.from + (r.to - r.from) * (i - 1) / n;
+        if (out.length && from - out.at(-1).to < BOX.merge) out.at(-1).to = to;
+        else out.push({ from, to });
+        from = null;
+      }
+    }
+  }
+  return out.filter((b) => b.to - b.from >= BOX.minLength);
+}
+// The meadow over a box between cross-sections a and b, across the cut from wall to wall and a little over its edges,
+// at the slab's top or on the ground where that is higher (faced up: the terrain's material draws front faces only)
+function boxCover(cover, a, b, half) {
+  const sides = [half + BOX.margin, 0, -half - BOX.margin];
+  const span = GALLERY.chunk * TERRAIN.cell, key = `${Math.floor((a.x - TERRAIN.minX) / span)}/${Math.floor((a.z - TERRAIN.minZ) / span)}`;
+  if (!cover[key]) cover[key] = [];
+  const y = (p, side) => Math.max(BOX.clear + BOX.slab, groundAt(p, side) - p.y + 0.12);
+  for (let i = 0; i + 1 < sides.length; i++) {
+    const s0 = sides[i], s1 = sides[i + 1];
+    quad(cover[key], at(a, s0, y(a, s0)), at(b, s0, y(b, s0)), at(b, s1, y(b, s1)), at(a, s1, y(a, s1)));
+  }
+}
+
 function addTunnel(parts, profile, railway) {
   const bore = railway ? RAIL_BORE : ROAD_BORE, gallery = !railway && isGallery(profile.name);
   const half = profile.width / 2, height = bore.roof;
   const floorUp = railway ? ROAD_TOP / 2 : ROAD_TOP - 0.02;
   const runs = tunnelOpenRuns(profile);
-  const isOpen = (s) => runs.some((r) => s >= r.from && s <= r.to);
-  const arch = archSection(half, height);
+  const boxes = railway || gallery ? [] : boxRuns(profile, runs);
+  const inBox = (s) => boxes.some((r) => s >= r.from && s <= r.to);
+  const isOpen = (s) => runs.some((r) => s >= r.from && s <= r.to) && !inBox(s);
+  const arch = archSection(half, height), boxArch = [[half, 0], [half, BOX.clear]];
   // The mouths: where a bore begins or ends, at the tunnel's own end or at the end of an open cut
   const mouths = [];
   if (!isOpen(0.01)) mouths.push([0, 1]);
   if (!isOpen(profile.length - 0.01)) mouths.push([profile.length, -1]);
   for (const r of runs) {
-    if (r.to < profile.length) mouths.push([r.to, 1]);
-    if (r.from > 0) mouths.push([r.from, -1]);
+    if (r.to < profile.length && !inBox(r.to - 0.01)) mouths.push([r.to, 1]);
+    if (r.from > 0 && !inBox(r.from + 0.01)) mouths.push([r.from, -1]);
   }
+  // (a box's ends, where it meets the open cut: mouths of its own height)
+  const boxMouths = [];
+  for (const b of boxes) {
+    if (isOpen(b.from - 0.5)) boxMouths.push([b.from, 1]);
+    if (isOpen(b.to + 0.5)) boxMouths.push([b.to, -1]);
+  }
+  mouths.push(...boxMouths);
   const toMouth = (s) => mouths.reduce((best, [m]) => Math.min(best, Math.abs(s - m)), Infinity);
   // The cross-sections: every 2 m along an open cut (its walls follow the ground), every 8 m in the bore
   const stops = new Set([0, profile.length, ...profile.cumulative]);
-  for (const r of runs) { stops.add(r.from); stops.add(r.to); }
+  for (const r of [...runs, ...boxes]) { stops.add(r.from); stops.add(r.to); }
   for (let s = 0; s < profile.length; s += isOpen(s) ? 2 : 8) stops.add(s);
   const list = [...stops].sort((a, b) => a - b).filter((s, i, all) => i === 0 || s - all[i - 1] > 0.05);
   const floor = railway ? parts.railFloor : parts.roadFloor, lining = railway ? parts.railLining : parts.roadLining;
@@ -385,13 +434,14 @@ function addTunnel(parts, profile, railway) {
         quad(parts.concrete, at(a, side, 0), at(b, side, 0), at(b, side, Math.max(topB, 0)), at(a, side, Math.max(topA, 0)));
       }
     } else {
-      const ma = toMouth(s0), mb = toMouth(s1);
+      const ma = toMouth(s0), mb = toMouth(s1), boxed = inBox((s0 + s1) / 2), section = boxed ? boxArch : arch;
       boreStrip(floor, a, b, -half, floorUp, half, floorUp, ma, mb);
-      for (const sign of [-1, 1]) for (let k = 0; k + 1 < arch.length; k++) {
-        boreStrip(lining, a, b, sign * arch[k][0], arch[k][1], sign * arch[k + 1][0], arch[k + 1][1], ma, mb);
+      for (const sign of [-1, 1]) for (let k = 0; k + 1 < section.length; k++) {
+        boreStrip(lining, a, b, sign * section[k][0], section[k][1], sign * section[k + 1][0], section[k + 1][1], ma, mb);
       }
-      const crown = arch.at(-1);
+      const crown = section.at(-1);
       boreStrip(lining, a, b, -crown[0], crown[1], crown[0], crown[1], ma, mb);
+      if (boxed) boxCover(parts.cover, a, b, half);
     }
     if (gallery && open) {
       quad(parts.concrete, at(a, -half, GALLERY.roof), at(a, half, GALLERY.roof), at(b, half, GALLERY.roof), at(b, -half, GALLERY.roof));
@@ -412,7 +462,10 @@ function addTunnel(parts, profile, railway) {
       if (!isOpen(s) && toMouth(s) > 5) addNiche(parts.signs, profile.at(s), half);
     }
   }
-  for (const [s, dir] of mouths) addMouth(parts, profile.at(s), half, height, dir, arch);
+  for (const [s, dir] of mouths) {
+    const boxed = boxMouths.some(([m]) => m === s);
+    addMouth(parts, profile.at(s), half, boxed ? BOX.clear : height, dir, boxed ? boxArch : arch);
+  }
 }
 
 // A funicular's tunnel (js/funicular-track.js, js/terrain.js funicularTunnelParts): enclosed from portal to portal, the
@@ -486,7 +539,7 @@ export function buildTunnels(scene) {
   for (const name of Object.keys(MATERIALS)) {
     parts[name] = BORE_MESHES.has(name) ? { position: [], tunnelCoord: [] } : name === 'signs' ? { position: [], tone: [] } : [];
   }
-  parts.cover = {}; // (the galleries' meadow, by piece: drawn as the terrain, below)
+  parts.cover = {}; // (the galleries' and the boxes' meadow, by piece: drawn as the terrain, below)
   for (const profile of getRoadTunnels()) addTunnel(parts, profile, false);
   for (const profile of getRhBTunnels()) addTunnel(parts, profile, true);
   for (const profile of getFunicularTunnels()) addFunicularTunnel(parts, profile);

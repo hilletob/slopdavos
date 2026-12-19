@@ -234,7 +234,7 @@ export const HOUSES = [
     // roof. The west side is guessed.
     id: 'w116881187', name: 'the house at Mattastrasse 8',
     exclude: [{ x: -338.5, z: 157.1, r: 3 }],
-    floor: -21.94, storey: 2.92, base: -22.99, colour: C.white, shutters: SHUTTERS.red, bay: 0.85, plinth: 0.35,
+    floor: -22.4, storey: 2.92, base: -23.75, colour: C.white, shutters: SHUTTERS.red, bay: 0.85, plinth: 0.35,
     parts: [
       { ring: [[-333.01, 157.13], [-338.92, 151.66], [-344.08, 157.23], [-338.16, 162.7]], roof: 0 }
     ],
@@ -1429,7 +1429,7 @@ export const CARPORTS = [
   // north-west in 2019 (Mapillary 463123448093383: a flat snowed-in roof by the embankment, fairly sure); posts, a dark
   // fascia and a larch soffit are guessed.
   {
-    id: 'w1530254974', name: 'the car shelter at Dammstrasse 6.1', exclude: [{ x: -405.8, z: 278.2, r: 3 }], top: -21.5,
+    id: 'w1530254974', name: 'the car shelter at Dammstrasse 6.1', exclude: [{ x: -405.8, z: 278.2, r: 3 }], top: -21.3,
     ring: [[-415.1, 277.7], [-412.3, 271.7], [-396.3, 279.2], [-399.2, 285.2]]
   },
   // Skistrasse 12b.1 (the register's carport of 2020): the survey has only a slab at the ground (batches 0 and 4 of

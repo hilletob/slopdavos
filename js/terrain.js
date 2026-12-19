@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { parseTerrain, gridHeight, gridNormal, subdivideTriangles, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine } from './terrain-grid.js';
+import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine } from './terrain-grid.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
 import { tunnelProfile, openRuns, runRects, sideRects, isDrivableTunnel, isGallery, GALLERY_FOOT } from './tunnel-profile.js';
@@ -120,13 +120,16 @@ const inWater = (x, z) => WATER.some((w) => x >= w.minX && x <= w.maxX && z >= w
 // triangles between pull its edges metres up, and the bridgeheads' patches add humps under the deck (in winter a white
 // wall the street seemed to run into). So under a deck the street's corridor is laid at the street's level, the patches
 // keep out of it, and js/city-grid.js stands the abutments (concrete walls up to the deck) along its sides.
-const OVERPASS = { VERGE: 1.5, CLEARANCE: 4.5, WING: 2 }; // (a lower deck is a bridgehead meeting a street, not a span over it)
+const OVERPASS = { VERGE: 1.5, CLEARANCE: 4.5, RAIL_CLEARANCE: 3, WING: 2 }; // (a lower deck is a bridgehead meeting a street, not a span over it; a track's deck is thinner, tools/underpass.mjs RAIL_OVERPASS)
 export const OVERPASSES = [];
 {
   const { cols, rows, cell, minX, minZ, heights } = TERRAIN;
   const raw = (x, z) => gridHeight(TERRAIN, x, z);
   const DRIVE = /^(primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$/;
-  const decks = DAVOS_DATA.roads.filter((r) => r.bridge && !r.tunnel && r.ys && DRIVE.test(r.kind));
+  // (and the rail bridges over a street, the RhB over the Mattastrasse: tools/build-davos-terrain.mjs has left the street
+  // its level under the deck already, the fine level holds the step — no corridor to lower, the abutments and the deck)
+  const decks = [...DAVOS_DATA.roads.filter((r) => r.bridge && !r.tunnel && r.ys && DRIVE.test(r.kind)),
+    ...DAVOS_DATA.railways.filter((r) => r.bridge && !r.tunnel && r.ys && /^(rail|narrow_gauge)$/.test(r.kind))];
   // (the street of a road underpass, tools/underpass.mjs, has its lid and walls already)
   const underpassIds = new Set((DAVOS_DATA.underpasses || []).map((u) => u.id));
   const streets = DAVOS_DATA.roads.filter((r) => !r.bridge && !r.tunnel && DRIVE.test(r.kind) && r.width >= 3 && !underpassIds.has(r.id));
@@ -139,18 +142,20 @@ export const OVERPASSES = [];
       const t = ((cx - ax) * (ez - cz) - (cz - az) * (ex - cx)) / den, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den;
       if (t < 0 || t > 1 || u < 0 || u > 1) continue;
       const x = ax + (bx - ax) * t, z = az + (bz - az) * t, deckY = d.ys[i / 2] + (d.ys[i / 2 + 1] - d.ys[i / 2]) * t, roadY = raw(x, z);
-      if (deckY - roadY < OVERPASS.CLEARANCE) continue;
+      const rail = !DRIVE.test(d.kind);
+      if (deckY - roadY < (rail ? OVERPASS.RAIL_CLEARANCE : OVERPASS.CLEARANCE)) continue;
       const L = Math.hypot(ex - cx, ez - cz), ux = (ex - cx) / L, uz = (ez - cz) / L;
       const dl = Math.hypot(bx - ax, bz - az), sin = Math.abs(((bx - ax) * uz - (bz - az) * ux) / dl);
       if (sin < 0.3) continue;
       // `along`: half the deck's footprint along the street; `wall`: the abutments' faces from the street's centre
-      OVERPASSES.push({ x, z, ux, uz, deckY, roadY, along: deckHalfWidth(d) / sin, wall: r.width / 2 + OVERPASS.VERGE, name: d.name, under: r.name });
+      OVERPASSES.push({ x, z, ux, uz, deckY, roadY, along: deckHalfWidth(d) / sin, wall: r.width / 2 + OVERPASS.VERGE, name: d.name, under: r.name, rail });
     }
   }
   // The nodes of the corridor under each deck, out to a cell beyond the abutments' faces (behind them, under the walls),
   // go down to the street's level: the raw ground at its centreline (the road bed of tools/build-davos-terrain.mjs)
   const bed = [];
   for (const o of OVERPASSES) {
+    if (o.rail) continue;
     const S = o.along + OVERPASS.WING, V = o.wall + cell, R = Math.hypot(S, V);
     for (let j = Math.max(0, Math.ceil((o.z - R - minZ) / cell)); j <= Math.min(rows - 1, Math.floor((o.z + R - minZ) / cell)); j++) {
       for (let i = Math.max(0, Math.ceil((o.x - R - minX) / cell)); i <= Math.min(cols - 1, Math.floor((o.x + R - minX) / cell)); i++) {
@@ -160,11 +165,14 @@ export const OVERPASSES = [];
       }
     }
   }
+  // (but not round a rail bridge's abutments over a street: the terrain build laid them and the embankment behind,
+  // tools/underpass.mjs RAIL_OVERPASS — raised to the deck there, the street under it would climb to the deck too)
+  const byRailOverpass = (x, z) => OVERPASSES.some((o) => o.rail && Math.abs((x - o.x) * o.ux + (z - o.z) * o.uz) <= o.along + 12 && Math.abs((x - o.x) * -o.uz + (z - o.z) * o.ux) <= o.wall + 4);
   for (const { x, z, h, r } of DAVOS_DATA.terrainPatches || []) {
     for (let j = Math.max(0, Math.ceil((z - r - minZ) / cell)); j <= Math.min(rows - 1, Math.floor((z + r - minZ) / cell)); j++) {
       for (let i = Math.max(0, Math.ceil((x - r - minX) / cell)); i <= Math.min(cols - 1, Math.floor((x + r - minX) / cell)); i++) {
         const nx = minX + i * cell, nz = minZ + j * cell, d = Math.hypot(nx - x, nz - z);
-        if (d > r || inWater(nx, nz)) continue;
+        if (d > r || inWater(nx, nz) || byRailOverpass(nx, nz)) continue;
         const t = 1 - d / r, w = t * t * (3 - 2 * t), k = j * cols + i;
         heights[k] = Math.max(heights[k], heights[k] + (h - heights[k]) * w);
       }
@@ -901,6 +909,8 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
     if (o < 0) continue;
     cells.set(r * nc + c, o);
     for (let v = 0; v < V * V; v++) most = Math.max(most, Math.abs(fine.res[o + v]));
+    const cut = cutOf(TERRAIN, (j0 + r) * cols + i0 + c);
+    if (cut) for (let v = 0; v < (V * V) << cut.chords.length; v++) most = Math.max(most, Math.abs(fine.cutRes[cut.at + v]));
   }
   if (!cells.size) return { positions, normals, index, levels };
   // The full level's triangles of plain cells (each lies in one cell: its lowest corner's)
@@ -913,24 +923,89 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
   const extra = [], ids = new Map(), tris = [];
   const n0 = nc * nr;
   const vertex = (c, r, a, b, o) => {
-    if (a % R === 0 && b % R === 0) return (r + b / R) * nc + c + a / R;
+    // (a corner is the chunk's node, unless the fine level moves it: then every cell round it is fine, and shares it)
+    if (a % R === 0 && b % R === 0 && !fine.res[o + b * V + a]) return (r + b / R) * nc + c + a / R;
     const key = (r * R + b) * (nc * R + 1) + c * R + a;
     let id = ids.get(key);
     if (id !== undefined) return id;
     id = n0 + extra.length / 6;
     ids.set(key, id);
-    // (the drawn corners, carving included, interpolated as the cell's triangles; plus the residual)
+    const x = minX + (i0 + c + a / R) * cell, z = minZ + (j0 + r + b / R) * cell;
+    extra.push(x, base(c, r, a, b) + fine.res[o + b * V + a], z, ...normalAt(x, z, x, z));
+    return id;
+  };
+  // (the drawn corners, carving included, interpolated as the cell's triangles; the residual goes on top)
+  const base = (c, r, a, b) => {
     const p = (cr) => positions[cr * 3 + 1], k = r * nc + c;
     const h00 = p(k), h10 = p(k + 1), h01 = p(k + nc), h11 = p(k + nc + 1), fu = a / R, fv = b / R;
-    const h = fu >= fv ? h00 + fu * (h10 - h00) + fv * (h11 - h10) : h00 + fv * (h01 - h00) + fu * (h11 - h01);
-    const x = minX + (i0 + c + fu) * cell, z = minZ + (j0 + r + fv) * cell;
-    const hl = gridHeight(TERRAIN, x - step, z), hr = gridHeight(TERRAIN, x + step, z), hu = gridHeight(TERRAIN, x, z - step), hd = gridHeight(TERRAIN, x, z + step);
+    return fu >= fv ? h00 + fu * (h10 - h00) + fv * (h11 - h10) : h00 + fv * (h01 - h00) + fu * (h11 - h01);
+  };
+  // (the slope round a point, on the side of a retaining wall that (sx, sz) lies on)
+  const normalAt = (x, z, sx, sz) => {
+    const hl = gridHeightOn(TERRAIN, x - step, z, sx, sz), hr = gridHeightOn(TERRAIN, x + step, z, sx, sz), hu = gridHeightOn(TERRAIN, x, z - step, sx, sz), hd = gridHeightOn(TERRAIN, x, z + step, sx, sz);
     const nx = (hl - hr) / (2 * step), nz = (hu - hd) / (2 * step), len = Math.hypot(nx, 1, nz);
-    extra.push(x, h + fine.res[o + b * V + a], z, Math.round((nx / len) * 127), Math.round((1 / len) * 127), Math.round((nz / len) * 127));
-    return id;
+    return [Math.round((nx / len) * 127), Math.round((1 / len) * 127), Math.round((nz / len) * 127)];
+  };
+  // A cell retaining walls run through (terrain-grid.js fine.cuts): each fine triangle split along the walls' chords,
+  // each part on its region's surface (the vertices in their own region shared with the cells round, those on a chord
+  // the cell's own, at the height of the region they bound)
+  const cutCell = (c, r, o, cut) => {
+    const res = fine.cutRes, regions = 1 << cut.chords.length, VV = V * V;
+    // (a polygon's corner: x, z, its height in every region, its region, its shared id if it is the cell's vertex)
+    const corner = (a, b) => {
+      const x = minX + (i0 + c + a / R) * cell, z = minZ + (j0 + r + b / R) * cell, h0 = base(c, r, a, b), h = [];
+      for (let g = 0; g < regions; g++) h.push(h0 + res[cut.at + g * VV + b * V + a]);
+      return { x, z, h, region: cutRegion(cut, x, z), id: () => vertex(c, r, a, b, o) };
+    };
+    const onChord = new Map();
+    for (let b = 0; b < R; b++) for (let a = 0; a < R; a++) {
+      const p00 = corner(a, b), p10 = corner(a + 1, b), p01 = corner(a, b + 1), p11 = corner(a + 1, b + 1);
+      for (const tri of [[p00, p11, p10], [p00, p01, p11]]) {
+        // split by each chord in turn: the pieces with the region bits fixed so far
+        let pieces = [{ poly: tri, bits: 0 }];
+        cut.chords.forEach((ch, i) => {
+          const next = [], d = (p) => (ch.bx - ch.ax) * (p.z - ch.az) - (ch.bz - ch.az) * (p.x - ch.ax);
+          for (const { poly, bits } of pieces) {
+            for (const left of [0, 1]) {
+              const out = [];
+              for (let m = 0; m < poly.length; m++) {
+                const p = poly[m], q = poly[(m + 1) % poly.length], dp = d(p), dq = d(q);
+                if ((dp > 0 ? 1 : 0) === left) out.push(p);
+                if ((dp > 0) !== (dq > 0)) {
+                  const t = dp / (dp - dq);
+                  out.push({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, h: p.h.map((hp, g) => hp + (q.h[g] - hp) * t), region: -1 });
+                }
+              }
+              if (out.length >= 3) next.push({ poly: out, bits: bits | (left << i) });
+            }
+          }
+          pieces = next;
+        });
+        for (const { poly, bits } of pieces) {
+          const ids = poly.map((p) => {
+            if (p.region === bits) return p.id();
+            const key = `${Math.round(p.x * 1000)}/${Math.round(p.z * 1000)}/${bits}`;
+            let id = onChord.get(key);
+            if (id === undefined) {
+              // (its slope read a centimetre into the piece)
+              let cx = 0, cz = 0;
+              for (const q of poly) { cx += q.x / poly.length; cz += q.z / poly.length; }
+              const l = Math.hypot(cx - p.x, cz - p.z) || 1;
+              id = n0 + extra.length / 6;
+              extra.push(p.x, p.h[bits], p.z, ...normalAt(p.x, p.z, p.x + ((cx - p.x) / l) * 0.01, p.z + ((cz - p.z) / l) * 0.01));
+              onChord.set(key, id);
+            }
+            return id;
+          });
+          for (let m = 2; m < ids.length; m++) tris.push(ids[0], ids[m - 1], ids[m]);
+        }
+      }
+    }
   };
   for (const [cr, o] of cells) {
     const c = cr % nc, r = (cr - c) / nc;
+    const cut = cutOf(TERRAIN, (j0 + r) * cols + i0 + c);
+    if (cut) { cutCell(c, r, o, cut); continue; }
     for (let b = 0; b < R; b++) for (let a = 0; a < R; a++) {
       const v00 = vertex(c, r, a, b, o), v10 = vertex(c, r, a + 1, b, o), v01 = vertex(c, r, a, b + 1, o), v11 = vertex(c, r, a + 1, b + 1, o);
       tris.push(v00, v11, v10, v00, v01, v11);
@@ -1119,19 +1194,24 @@ function interpolateAttribute(attr, weights, sources) {
  * `deck`: the layer belongs to a bridge and follows its deck. `surface`: 'ground' (default), 'water', or 'trod': the
  * ground with the paths' benches (what is laid along a path, a groomed trail, lies on its bench and level with it).
  */
-export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEdge = 8, lift = 0.05 } = {}) {
+export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEdge = 8, lift = 0.05, fineEdge = 0 } = {}) {
   // (the mobile profile, js/quality.js, splits the finer overlays less: up to twice the edge, never past the terrain's
   // own 8 m cells, under which the chords keep to the ground)
   if (QUALITY.drapeScale > 1 && maxEdge < 8) maxEdge = Math.min(8, maxEdge * QUALITY.drapeScale);
   const heightAt = deck ? (x, z) => surfaceHeight(x, z) : surface === 'water' ? waterSurfaceHeight : surface === 'trod' ? trodWide : groundHeight;
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
-  // (over the fine level, chords no longer than its cells: a layer laid over a house front's step keeps to it)
-  const finer = TERRAIN.fine && surface !== 'water' ? { edge: TERRAIN.cell / TERRAIN.fine.R, test: fineTest } : null;
-  const { positions, weights, sources } = subdivideTriangles(g.attributes.position.array, maxEdge, finer);
+  // (over the fine level, chords no longer than its cells: a layer laid over a house front's step keeps to it — or
+  // `fineEdge`, shorter: a broad surface over a retaining wall's slope, whose 4 m chords would sag under its crest)
+  const finer = TERRAIN.fine && surface !== 'water' ? { edge: Math.min(fineEdge || Infinity, TERRAIN.cell / TERRAIN.fine.R), test: fineTest } : null;
+  let { positions, weights, sources } = subdivideTriangles(g.attributes.position.array, maxEdge, finer);
+  // (along a retaining wall, terrain-grid.js splitAtCuts: split on its line, each side lying on its own ground)
+  const split = surface !== 'water' && !deck ? splitAtCuts(TERRAIN, positions, weights, sources) : null;
+  if (split) ({ positions, weights, sources } = split);
+  const nudge = split ? split.nudge : null;
   const normals = new Float32Array(positions.length);
   const n = { x: 0, y: 1, z: 0 };
   for (let v = 0; v < positions.length; v += 3) {
-    const x = positions[v], z = positions[v + 2];
+    const x = nudge ? positions[v] + nudge[(v / 3) * 2] : positions[v], z = nudge ? positions[v + 2] + nudge[(v / 3) * 2 + 1] : positions[v + 2];
     positions[v + 1] += heightAt(x, z) + lift;
     groundNormal(x, z, n);
     normals[v] = n.x; normals[v + 1] = n.y; normals[v + 2] = n.z;
@@ -1150,9 +1230,14 @@ export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEd
 /** Lifts every vertex by the surface height under it (small solids: curbs, walls; `deck` follows bridge decks) */
 export function displaceGeometry(geometry, { deck = false } = {}) {
   const p = geometry.attributes.position;
+  // (a solid by a retaining wall, terrain-grid.js fine.cuts, stands on the ground of its own side, read a little in
+  // from each corner towards its middle: a curb along the wall's foot whose end reaches over the line would otherwise
+  // be pulled up the wall's face by its full height)
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const cx = (geometry.boundingBox.min.x + geometry.boundingBox.max.x) / 2, cz = (geometry.boundingBox.min.z + geometry.boundingBox.max.z) / 2;
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i);
-    p.setY(i, p.getY(i) + (deck ? surfaceHeight(x, z) : groundHeight(x, z)));
+    const x = p.getX(i), z = p.getZ(i), d = Math.hypot(cx - x, cz - z), f = d > 2 ? 2 / d : 1;
+    p.setY(i, p.getY(i) + (deck ? surfaceHeight(x, z) : gridHeightOn(TERRAIN, x, z, x + (cx - x) * f, z + (cz - z) * f)));
   }
   p.needsUpdate = true;
   geometry.computeBoundingSphere(); geometry.computeBoundingBox();

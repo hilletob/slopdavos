@@ -46,7 +46,7 @@ for (const lot of ALL_LOTS) if (HAND_LOTS[lot.id]) lot.bays = HAND_LOTS[lot.id].
 // profile's cell is torn down and built anew. Taken bays are not saved, except the one of the car being driven.
 
 const BAY_W = 2.5, BAY_D = 5, AISLE = 6, PARALLEL_L = 6, PARALLEL_W = 2.3, LINE = 0.12;
-const SURFACE_LIFT = 0.06, LINE_LIFT = 0.085; // m over the terrain (the streets lie at 0.11)
+const SURFACE_LIFT = 0.09, LINE_LIFT = 0.105; // m over the terrain (the streets lie at 0.11)
 const LINE_COLOURS = { white: [0.9, 0.89, 0.86], yellow: [0.91, 0.68, 0.13], blue: [0.16, 0.38, 0.78] };
 const OCCUPANCY = 0.7, CELL = 200, NEAR = 100, FAR = QUALITY.parkedFar;
 const KINDS = ['sedan', 'suv'];
@@ -218,7 +218,9 @@ function lotSurface(lot) {
     return flat;
   }
   const hand = HAND_LOTS[lot.id];
-  const draped = drapeOverlay(flatGeometry, { maxEdge: hand ? 3 : 6, lift: SURFACE_LIFT });
+  // (split to 2 m: over the fine level's 4 m cells, split the other way across than the drape reads them, longer chords
+  // let the terrain stand through the asphalt in shards by a retaining wall's foot)
+  const draped = drapeOverlay(flatGeometry, { maxEdge: 2, lift: SURFACE_LIFT });
   flatGeometry.dispose();
   // (a hand-laid lot keeps to its level ground, no lower than its `floor`: OSM's outline runs on down the bank and the
   // ramp to the lake, where the terrain's coarser levels of detail, seen from afar, stood through the asphalt in shards)

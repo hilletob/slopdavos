@@ -24,7 +24,7 @@ export { VIEWS } from './jenisberg-data.js';
 // one of SIMPLE_SKINS'. The one thing the shared engine has no part for is the school's covered playground, a flat roof on
 // posts that OpenStreetMap's footway passes under: a mesh of its own (D.CANOPIES), its posts' colliders. (the Gässälibeiz
 // keeps the name sign js/shops.js hangs on it)
-// (the station Davos Wiesen and the Wiesener Viadukt are left to the streamed tiles and the railway)
+// (the station Davos Wiesen is left to the streamed tiles; the Wiesener Viadukt is js/wiesener-viadukt.js)
 
 const QUARTER = houseGroup(D, { name: 'Jenisberg' });
 export const { doorSill, outlineColliders } = QUARTER;

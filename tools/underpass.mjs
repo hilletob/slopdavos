@@ -61,3 +61,58 @@ export function approachFrom(osm, underpass, id, reach) {
   }
   return out;
 }
+
+// --- The streets under a rail bridge ------------------------------------------------------------------------------------
+// The other way round from the above: OSM maps the track as the bridge (the RhB over the Mattastrasse in Davos Platz)
+// and the street on the ground beneath it, untagged. The terrain tool laid the tracks' bed over the street (a level
+// crossing on the deck's height); it leaves the street there at its surveyed level instead, cuts the abutments into the
+// ground along it (tools/street-walls.mjs) and js/city-grid.js draws the deck over it (js/terrain.js OVERPASSES).
+export const RAIL_OVERPASS = {
+  CLEARANCE: 3, // (m) between the deck and the street under it: lower, a bridgehead meeting the street, not a span over it
+  ALONG: 24, // (m) the street's stretch kept off the tracks' bed either side of the crossing
+  // (the abutments, js/city-grid.js and the walls of tools/build-davos-terrain.mjs alike: their faces VERGE m beyond the
+  // carriageway, along the street under the deck — DECK_HALF m either side of the track, measured across it — and the
+  // ground over them levelled WING m on; js/city-grid.js stands their concrete under the deck only)
+  DECK_HALF: 3, VERGE: 1.5, WING: 1,
+  // (the levelled ground's depth back from the faces, the deck's slab: its underside that far under the deck)
+  DEPTH: 4, SLAB: 0.8,
+  // (the wing walls go on BANK m past the blocks, their crown falling with the embankment behind to END_H m over the
+  // street, where they end blunt; round it all the ground falls BANK_SLOPE m a metre)
+  BANK: 4.5, BANK_SLOPE: 1, END_H: 1,
+  // (and short of another road's carriageway by ON_ROAD m)
+  ON_ROAD: 1.5,
+  // (past the walls' ends the ground beside the street PAST_V m behind their line lies at the street's level)
+  PAST_V: 1,
+  // (the ground beside the street smoothed out to SMOOTH m off the crossing, but on the track's bed, TRACK_HALF m either side)
+  SMOOTH: 20, TRACK_HALF: 2.5,
+};
+/** Every drivable street on the ground crossing a rail bridge: { x, z, ux, uz, sin, half, road, rail, deck } — (x, z) the
+ *  crossing, (ux, uz) the street's direction, sin the sine of the angle between street and track, deck the deck's height there from `deckAt(rail way, x, z)` (NaN: none),
+ *  only where it stands CLEARANCE over `groundAt(x, z)` */
+export function findRailOverpasses(osm, { deckAt, groundAt, widthOf }) {
+  const ways = osm.elements.filter((e) => e.type === 'way' && e.geometry);
+  const rails = ways.filter((e) => /^(rail|narrow_gauge)$/.test(e.tags?.railway || '') && isOn(e.tags.bridge) && !isOn(e.tags.tunnel));
+  const out = [];
+  if (!rails.length) return out;
+  const railPts = rails.map((e) => [e, world(e)]);
+  for (const way of ways) {
+    const t = way.tags || {};
+    if (!DRIVE.test(t.highway || '') || isOn(t.bridge) || isOn(t.tunnel) || t.covered === 'yes' || (parseFloat(t.layer) || 0) < 0 || t.area === 'yes') continue;
+    const pts = world(way);
+    for (const [rail, r] of railPts) for (let i = 1; i < r.length; i++) for (let k = 1; k < pts.length; k++) {
+      const a = r[i - 1], b = r[i], c = pts[k - 1], d = pts[k];
+      const den = (b.x - a.x) * (d.z - c.z) - (b.z - a.z) * (d.x - c.x);
+      if (Math.abs(den) < 1e-9) continue;
+      const f = ((c.x - a.x) * (d.z - c.z) - (c.z - a.z) * (d.x - c.x)) / den, g = ((c.x - a.x) * (b.z - a.z) - (c.z - a.z) * (b.x - a.x)) / den;
+      if (f < 0 || f > 1 || g < 0 || g > 1) continue;
+      const x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, deck = deckAt(rail, x, z);
+      if (!(deck - groundAt(x, z) >= RAIL_OVERPASS.CLEARANCE)) continue;
+      const L = Math.hypot(d.x - c.x, d.z - c.z), M = Math.hypot(b.x - a.x, b.z - a.z), ux = (d.x - c.x) / L, uz = (d.z - c.z) / L;
+      const sin = Math.abs(ux * (b.z - a.z) - uz * (b.x - a.x)) / M;
+      out.push({ x, z, ux, uz, sin, half: widthOf(t) / 2, road: way, rail, deck });
+    }
+  }
+  return out;
+}
+/** (s, v): a point's place along and across the street at an overpass `o` */
+export const overpassFrame = (o, x, z) => ({ s: (x - o.x) * o.ux + (z - o.z) * o.uz, v: -(x - o.x) * o.uz + (z - o.z) * o.ux });

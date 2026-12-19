@@ -7,10 +7,23 @@
 
 // The fine level (grid.fine, optional: the file's 'FIN1' section, tools/build-davos-terrain.mjs fineLevel): some cells
 // are split R × R finer, in the same diagonal direction, the fine vertices carrying a residual over the 8 m surface
-// (zero at the cell's corners). The coarse diagonal runs along fine diagonals, so the surface stays planar per fine
+// (zero at the cell's corners, unless every cell round the node is fine). The coarse diagonal runs along fine diagonals, so the surface stays planar per fine
 // triangle. Residuals belong to vertices: a vertex shared by two cells has the same residual in both, and a cell drawn
 // coarse has none on its edges, so fine and coarse cells meet without cracks. { R, mask (a bit per cell), slot (cell ->
-// offset into res), res (Float32Array, (R + 1)² per cell, rows of z) }.
+// offset into res), res (Float32Array, (R + 1)² per cell, rows of z), cuts }.
+//
+// The cuts (fine.cuts, optional: the 'CUT2' section after the fine level's): the fine cells retaining walls run through
+// (tools/street-walls.mjs, js/street-walls.js), one or two of them. A wall crosses such a cell as a chord, from where it
+// enters the cell to where it leaves (the point shared with the wall's next cell, so that the two cut alike); the chords
+// part the cell into regions (by the side of each chord a point lies on), and each region has a surface of its own,
+// residuals as the fine level's: the ground at a wall's foot on one side of its chord, the ground at its top on the
+// other, so that the ground steps vertically along the wall instead of banking across the cell. A vertex has in its own
+// region's surface the residual it has in `res` (what the cells round it draw), so the cut cells meet their
+// neighbours without cracks; where a wall ends the surfaces on its two sides meet. Map cell -> { k, chords: [{ ax, az,
+// bx, bz, left (whether the wall's top lies to the left of a→b), wall, seq (the cell's place along it), kind }], at
+// (the offset of its surfaces in fine.cutRes: one per region, (R + 1)² each, the region's index a bit per chord, set
+// on the chord's left) }.
+export const WALL_KINDS = ['concrete', 'rubble', 'rock'];
 export function parseTerrain(buffer) {
   const view = new DataView(buffer);
   const magic = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
@@ -34,9 +47,47 @@ export function parseTerrain(buffer) {
     }
     at += count * 4;
     for (let v = 0; v < count * V; v++) fine.res[v] = view.getInt16(at + v * 2, true) / 100;
+    at += count * V * 2;
     grid.fine = fine;
+    if (buffer.byteLength >= at + 8 && String.fromCharCode(view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2), view.getUint8(at + 3)) === 'CUT2') {
+      const n = view.getUint32(at + 4, true), vals = [];
+      at += 8;
+      fine.cuts = new Map(); fine.cutMask = new Uint8Array(fine.mask.length);
+      for (let c = 0; c < n; c++) {
+        const k = view.getUint32(at, true), m = view.getUint8(at + 4), chords = [];
+        at += 5;
+        for (let i = 0; i < m; i++, at += 20) {
+          chords.push({
+            ax: view.getFloat32(at, true), az: view.getFloat32(at + 4, true), bx: view.getFloat32(at + 8, true), bz: view.getFloat32(at + 12, true),
+            wall: view.getUint16(at + 16, true), seq: view.getUint16(at + 18, true) & 0x3fff, left: !!(view.getUint16(at + 18, true) & 0x4000)
+          });
+        }
+        const kinds = view.getUint8(at);
+        chords.forEach((ch, i) => { ch.kind = WALL_KINDS[(kinds >> (i * 2)) & 3] || 'concrete'; });
+        at += 1;
+        fine.cuts.set(k, { k, chords, at: vals.length });
+        fine.cutMask[k >> 3] |= 1 << (k & 7);
+        for (let v = 0; v < (V << m); v++) vals.push(view.getInt16(at + v * 2, true) / 100);
+        at += (V << m) * 2;
+      }
+      fine.cutRes = Float32Array.from(vals);
+    }
   }
   return grid;
+}
+
+/** Whether (x, z) lies to the left of chord `c` (a → b) */
+export const chordLeft = (c, x, z) => (c.bx - c.ax) * (z - c.az) - (c.bz - c.az) * (x - c.ax) > 0;
+/** The region of cut `cut` that (x, z) lies in: a bit per chord, set on its left */
+export function cutRegion(cut, x, z) {
+  let r = 0;
+  for (let i = 0; i < cut.chords.length; i++) if (chordLeft(cut.chords[i], x, z)) r |= 1 << i;
+  return r;
+}
+/** The cut through cell k of `grid`, or null */
+export function cutOf(grid, k) {
+  const f = grid.fine;
+  return f && f.cutMask && f.cutMask[k >> 3] & (1 << (k & 7)) ? f.cuts.get(k) : null;
 }
 
 /** Whether a fine cell of `grid` overlaps the box (world x0..x1, z0..z1) */
@@ -67,8 +118,9 @@ export function clearFine(grid, x0, x1, z0, z1) {
   if (!f) return 0;
   const { cols, cell, minX, minZ } = grid, R = f.R, V = R + 1;
   let cleared = 0;
-  for (let j = Math.max(0, Math.floor((z0 - minZ) / cell)); j <= Math.min(grid.rows - 2, Math.floor((z1 - minZ) / cell)); j++) {
-    for (let i = Math.max(0, Math.floor((x0 - minX) / cell)); i <= Math.min(cols - 2, Math.floor((x1 - minX) / cell)); i++) {
+  // (the cells holding a vertex in the box: a vertex on a cell's line belongs to the cells on both sides of it)
+  for (let j = Math.max(0, Math.ceil((z0 - minZ) / cell) - 1); j <= Math.min(grid.rows - 2, Math.floor((z1 - minZ) / cell)); j++) {
+    for (let i = Math.max(0, Math.ceil((x0 - minX) / cell) - 1); i <= Math.min(cols - 2, Math.floor((x1 - minX) / cell)); i++) {
       const k = j * cols + i, o = fineSlot(grid, k);
       if (o < 0) continue;
       let any = false;
@@ -77,15 +129,24 @@ export function clearFine(grid, x0, x1, z0, z1) {
         if (x >= x0 && x <= x1 && z >= z0 && z <= z1) { if (f.res[o + b * V + a]) cleared++; f.res[o + b * V + a] = 0; }
         if (f.res[o + b * V + a]) any = true;
       }
-      if (!any) { f.mask[k >> 3] &= ~(1 << (k & 7)); f.slot.delete(k); }
+      // (a cut there is gone with it: the cell keeps the surface its vertices' own residuals give)
+      if (cutOf(grid, k)) {
+        let inBox = false;
+        for (let b = 0; b <= R; b++) for (let a = 0; a <= R; a++) {
+          const x = minX + (i + a / R) * cell, z = minZ + (j + b / R) * cell;
+          if (x >= x0 && x <= x1 && z >= z0 && z <= z1) inBox = true;
+        }
+        if (inBox) { f.cuts.delete(k); f.cutMask[k >> 3] &= ~(1 << (k & 7)); }
+      }
+      if (!any && !cutOf(grid, k)) { f.mask[k >> 3] &= ~(1 << (k & 7)); f.slot.delete(k); }
     }
   }
   return cleared;
 }
 
 /** The fine level's residual at (fu, fv) in cell k (offset o), and its slopes per cell along u and v (into `out`) */
-function fineResidual(f, o, fu, fv, out) {
-  const R = f.R, V = R + 1, res = f.res;
+function fineResidual(f, o, fu, fv, out, res = f.res) {
+  const R = f.R, V = R + 1;
   let a = Math.floor(fu * R), b = Math.floor(fv * R);
   if (a >= R) a = R - 1;
   if (b >= R) b = R - 1;
@@ -101,7 +162,10 @@ function fineResidual(f, o, fu, fv, out) {
 const _slope = { su: 0, sv: 0 };
 
 // Height of the triangulated surface of `grid` (a parsed terrain, or any { cols, rows, cell, minX, minZ, heights })
-export function gridHeight(grid, x, z) {
+export const gridHeight = (grid, x, z) => gridHeightOn(grid, x, z, x, z);
+// The same, where a cut (a retaining wall) runs through the cell: the surface on the side of (sx, sz) (on the wall's line
+// itself the side meant, a point a little off it)
+export function gridHeightOn(grid, x, z, sx, sz) {
   const { cols, rows, cell, minX, minZ, heights } = grid;
   let u = (x - minX) / cell, v = (z - minZ) / cell;
   u = u < 0 ? 0 : u > cols - 1 ? cols - 1 : u;
@@ -113,7 +177,13 @@ export function gridHeight(grid, x, z) {
   const h00 = heights[k], h10 = heights[k + 1], h01 = heights[k + cols], h11 = heights[k + cols + 1];
   const h = fu >= fv ? h00 + fu * (h10 - h00) + fv * (h11 - h10) : h00 + fv * (h01 - h00) + fu * (h11 - h01);
   const f = grid.fine;
-  if (f && f.mask[k >> 3] & (1 << (k & 7))) return h + fineResidual(f, f.slot.get(k), fu, fv, null);
+  if (f && f.mask[k >> 3] & (1 << (k & 7))) {
+    if (f.cutMask && f.cutMask[k >> 3] & (1 << (k & 7))) {
+      const c = f.cuts.get(k), V = (f.R + 1) * (f.R + 1);
+      return h + fineResidual(f, c.at + cutRegion(c, sx, sz) * V, fu, fv, null, f.cutRes);
+    }
+    return h + fineResidual(f, f.slot.get(k), fu, fv, null);
+  }
   return h;
 }
 
@@ -134,7 +204,9 @@ export function gridNormal(grid, x, z, out = { x: 0, y: 1, z: 0 }) {
   let sz = (upper ? h11 - h10 : h01 - h00) / cell;
   const f = grid.fine;
   if (f && f.mask[k >> 3] & (1 << (k & 7))) {
-    fineResidual(f, f.slot.get(k), u - i, v - j, _slope);
+    const c = f.cutMask && f.cutMask[k >> 3] & (1 << (k & 7)) ? f.cuts.get(k) : null;
+    if (c) fineResidual(f, c.at + cutRegion(c, x, z) * (f.R + 1) * (f.R + 1), u - i, v - j, _slope, f.cutRes);
+    else fineResidual(f, f.slot.get(k), u - i, v - j, _slope);
     sx += _slope.su / cell; sz += _slope.sv / cell;
   }
   const n = Math.hypot(sx, 1, sz);
@@ -263,6 +335,73 @@ export function subdivideTriangles(positions, maxEdge, finer = null) {
     }
   }
   return { positions: outPos.slice(0, n), weights: outW.slice(0, n), sources: outSrc.slice(0, n / 3) };
+}
+
+/**
+ * Splits a flat triangle list (subdivideTriangles' output: `positions`, `weights`, `sources` per vertex) along the chords
+ * of the cuts under it (grid.fine.cuts: the retaining walls), so that a layer draped over a wall's line steps with the
+ * ground instead of stretching a slope from its foot to its top across the wall's face. Returns null where no cut lies
+ * under the list, else { positions, weights, sources, nudge }: `nudge` (x, z per vertex) a centimetre into the side of
+ * the wall a vertex on its line belongs to (zero elsewhere), where the ground under it is to be read.
+ */
+export function splitAtCuts(grid, positions, weights, sources) {
+  const f = grid.fine;
+  if (!f || !f.cuts || !f.cuts.size) return null;
+  const { cols, rows, cell, minX, minZ } = grid;
+  const P = [], Wt = [], S = [], N = [];
+  let split = 0;
+  const emit = (v, src) => { P.push(v[0], v[1], v[2]); Wt.push(v[3], v[4], v[5]); S.push(src); N.push(v[6], v[7]); };
+  for (let t = 0; t < positions.length; t += 9) {
+    const src = sources[t / 3];
+    const tri = [0, 1, 2].map((k) => [positions[t + k * 3], positions[t + k * 3 + 1], positions[t + k * 3 + 2], weights[t + k * 3], weights[t + k * 3 + 1], weights[t + k * 3 + 2], 0, 0]);
+    const x0 = Math.min(tri[0][0], tri[1][0], tri[2][0]), x1 = Math.max(tri[0][0], tri[1][0], tri[2][0]);
+    const z0 = Math.min(tri[0][2], tri[1][2], tri[2][2]), z1 = Math.max(tri[0][2], tri[1][2], tri[2][2]);
+    const cuts = [];
+    for (let j = Math.max(0, Math.floor((z0 - minZ) / cell)); j <= Math.min(rows - 2, Math.floor((z1 - minZ) / cell)); j++) {
+      for (let i = Math.max(0, Math.floor((x0 - minX) / cell)); i <= Math.min(cols - 2, Math.floor((x1 - minX) / cell)); i++) {
+        const c = cutOf(grid, j * cols + i);
+        if (c) cuts.push(c);
+      }
+    }
+    if (!cuts.length) { for (const v of tri) emit(v, src); continue; }
+    let pieces = [tri];
+    for (const c of cuts.flatMap((cut) => cut.chords.map((ch) => ({ ...ch, k: cut.k })))) {
+      const dx = c.bx - c.ax, dz = c.bz - c.az, L = Math.hypot(dx, dz) || 1e-9, lx = -dz / L, lz = dx / L;
+      const ci = c.k % cols, cj = (c.k - ci) / cols, bx0 = minX + ci * cell - 0.01, bx1 = bx0 + cell + 0.02, bz0 = minZ + cj * cell - 0.01, bz1 = bz0 + cell + 0.02;
+      const next = [];
+      for (const piece of pieces) {
+        const d = piece.map((p) => (p[0] - c.ax) * lx + (p[2] - c.az) * lz);
+        if (d.every((v) => v >= -1e-6) || d.every((v) => v <= 1e-6)) { next.push(piece); continue; }
+        // (only where the line crosses the piece within the cut's cell: beyond it the wall does not run)
+        let inside = false;
+        for (let a = 0; a < piece.length; a++) {
+          const b = (a + 1) % piece.length;
+          if ((d[a] > 0) === (d[b] > 0)) continue;
+          const u = d[a] / (d[a] - d[b]), x = piece[a][0] + (piece[b][0] - piece[a][0]) * u, z = piece[a][2] + (piece[b][2] - piece[a][2]) * u;
+          if (x >= bx0 && x <= bx1 && z >= bz0 && z <= bz1) inside = true;
+        }
+        if (!inside) { next.push(piece); continue; }
+        split++;
+        for (const sign of [1, -1]) {
+          const out = [];
+          for (let a = 0; a < piece.length; a++) {
+            const b = (a + 1) % piece.length, da = d[a] * sign, db = d[b] * sign;
+            if (da >= 0) out.push(piece[a]);
+            if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
+              const u = da / (da - db), v = piece[a].map((q, m) => q + (piece[b][m] - q) * u);
+              v[6] = lx * 0.01 * sign; v[7] = lz * 0.01 * sign;
+              out.push(v);
+            }
+          }
+          for (let m = 2; m < out.length; m++) next.push([out[0], out[m - 1], out[m]]);
+        }
+      }
+      pieces = next;
+    }
+    for (const piece of pieces) for (const v of piece) emit(v, src);
+  }
+  if (!split) return null;
+  return { positions: Float32Array.from(P), weights: Float32Array.from(Wt), sources: Uint32Array.from(S), nudge: Float32Array.from(N) };
 }
 
 // --- Levels of detail for a block of grid nodes --------------------------------------------------------------------------

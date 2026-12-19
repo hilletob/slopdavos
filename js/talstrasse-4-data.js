@@ -114,7 +114,7 @@ export const HOUSES = [
     // north-east) shows it far behind the Talgarage. The north-west and north-east fronts are guessed.
     id: 'w126895351', name: 'the house on the Bünda corner',
     exclude: [{ x: 501.5, z: -601.9, r: 3 }],
-    floor: -13.5, storey: 3.4, base: -14.4, colour: C.cream, plinth: 0.35,
+    floor: -13.5, storey: 3.4, base: -14.8, colour: C.cream, plinth: 0.35,
     parts: [{ ring: [[491.7, -598.7], [498.1, -592.7], [499.9, -594.7], [500.6, -594.1], [507.2, -601.2], [507.7, -600.8], [511.3, -604.6], [504.4, -611.0], [495.9, -601.8], [495.2, -602.4]], top: 0.68 }],
     cornice: { out: 0.9, thick: 0.5, colour: C.dark },
     balconies: [
@@ -151,7 +151,7 @@ export const HOUSES = [
     // workshop, the back and the hip's shape are guessed; the blue canopy of 2014 is left out.
     id: 'w221124742', name: 'Talgarage Davos',
     exclude: [{ x: 526.8, z: -625.6, r: 3 }, { x: 519.4, z: -620.3, r: 3 }, { x: 532.2, z: -631, r: 3 }, { x: 535.7, z: -624, r: 3 }],
-    floor: -13.0, storey: 3.6, base: -13.9, colour: C.white, plinth: 0.3,
+    floor: -13.0, storey: 3.6, base: -14.3, colour: C.white, plinth: 0.3,
     parts: [
       { ring: GARAGE, roofs: [0] },
       // the south-west wing
@@ -200,7 +200,7 @@ export const HOUSES = [
     // 229729365576954 (from the north) its yellow north gable. The west side is guessed.
     id: 'w117012343', name: 'the house with the carved balconies',
     exclude: [{ x: 544.9, z: -704.9, r: 3 }, { x: 549.2, z: -708.2, r: 3 }],
-    floor: -11.5, storey: 2.9, base: -13.0, colour: [0.58, 0.5, 0.32], plinth: 0.4,
+    floor: -11.5, storey: 2.9, base: -13.1, colour: [0.58, 0.5, 0.32], plinth: 0.4,
     parts: [
       { ring: [[538.0, -698.1], [552.1, -698.6], [551.9, -705.3], [551.7, -711.4], [540.4, -711.1], [540.6, -706.3], [537.7, -706.2]], roofs: [0, 1] },
       // the gable front towards the street: the plaster under its timber apex
@@ -247,7 +247,7 @@ export const HOUSES = [
     // shape and the south-west side are guessed.
     id: 'w126895410', name: 'the house with the green shutters',
     exclude: [{ x: 584.1, z: -718.8, r: 3 }],
-    floor: -9.3, storey: 3.0, base: -10.2, colour: [0.6, 0.58, 0.52], win: WIN_STYLE.green, plinth: 0.4,
+    floor: -9.3, storey: 3.0, base: -10.4, colour: [0.6, 0.58, 0.52], win: WIN_STYLE.green, plinth: 0.4,
     parts: [{ ring: GREEN_SHUTTERS, roofs: [0] }],
     roofs: [pitchedRoof(GREEN_SHUTTERS, [10.3, -17.7], { eaves: 3.32, slope: 0.3, over: 0.8 })]
   },
@@ -275,7 +275,7 @@ export const HOUSES = [
     // the retaining wall. The north and west sides are guessed.
     id: 'w117012213', name: 'the house with the ribbon windows',
     exclude: [{ x: 579.5, z: -808.7, r: 3 }, { x: 577.3, z: -808.6, r: 3 }],
-    floor: -6.7, storey: 3.0, base: -8.1, colour: [0.63, 0.63, 0.61], win: WIN_STYLE.ribbon, plinth: 0.4,
+    floor: -6.7, storey: 3.0, base: -8.2, colour: [0.63, 0.63, 0.61], win: WIN_STYLE.ribbon, plinth: 0.4,
     parts: [{ ring: [[566.8, -808.4], [586.2, -797.9], [592.1, -808.9], [583.6, -813.5], [583.3, -812.8], [582.9, -813.0], [580.4, -814.3], [580.7, -815.0], [572.7, -819.3]], top: 6.2 }],
     cornice: { out: 0.9, thick: 0.35, colour: [0.52, 0.52, 0.5] }
   },
@@ -451,7 +451,7 @@ export const HOUSES = [
     // 148784000528003 (from the north) its north end on the left. The east side is guessed.
     id: 'w126895450', name: 'the beige house below the street',
     exclude: [{ x: 658.1, z: -1088.8, r: 3 }],
-    floor: -8.7, storey: 2.9, base: -9.6, colour: C.beige, plinth: 0.3,
+    floor: -8.7, storey: 2.9, base: -9.7, colour: C.beige, plinth: 0.3,
     parts: [
       { ring: [[650.1, -1078.2], [662.2, -1075.6], [666.4, -1095.0], [660.8, -1096.2], [658.6, -1086.6], [652.3, -1088.0]], top: -1.32 },
       { ring: [[651.6, -1087.2], [652.3, -1088.0], [658.6, -1086.6], [660.8, -1096.2], [661.8, -1097.5], [654.0, -1099.1], [653.0, -1094.0], [649.4, -1094.6], [651.3, -1088.2]], top: -2.28 },

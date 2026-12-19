@@ -5,6 +5,7 @@ import { logoIndex, logoImage, drawLogo } from './logos.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { LEVEL_CROSSINGS } from './level-crossings-data.js';
 import { surfaceHeight, groundHeight, deckHeight, railTunnelHeight } from './terrain.js';
+import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
 import { buildLine, routePoint, project } from './rhb-route.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
 import { RAIL_CAR_CONTACT, playerContact, playerMass } from './vehicle-specs.js';
@@ -300,10 +301,12 @@ function buildOverheadLine(group) {
         wires.push(hx, hy, hz, hx, hy + MESSENGER, hz);
       }
       prev = wire;
-      const mx = p.x + nx * MAST_OFFSET, mz = p.z + nz * MAST_OFFSET;
-      if (near(mx, mz) || near(p.x - nx * MAST_OFFSET, p.z - nz * MAST_OFFSET)) continue;
+      // (on the Wiesener Viadukt the masts stand by the north railing: the walkway runs along the south side)
+      const side = VIADUCT_WAYS.has(r.id) ? -1 : 1;
+      const mx = p.x + side * nx * MAST_OFFSET, mz = p.z + side * nz * MAST_OFFSET;
+      if (near(mx, mz) || near(p.x - side * nx * MAST_OFFSET, p.z - side * nz * MAST_OFFSET)) continue;
       const deckBase = deckHeight(mx, mz); // (on the lid of an underpass: not down through its roof onto the road below)
-      const mast = { x: mx, z: mz, base: deckBase === deckBase ? deckBase : groundHeight(mx, mz), top: y + CONTACT_WIRE + MESSENGER + 0.3, yaw: Math.atan2(-nx, -nz), wireY: y + CONTACT_WIRE };
+      const mast = { x: mx, z: mz, base: deckBase === deckBase ? deckBase : groundHeight(mx, mz), top: y + CONTACT_WIRE + MESSENGER + 0.3, yaw: Math.atan2(-side * nx, -side * nz), wireY: y + CONTACT_WIRE };
       masts.push(mast);
       const key = `${Math.floor(mx / 8)},${Math.floor(mz / 8)}`;
       if (!cells.has(key)) cells.set(key, []);

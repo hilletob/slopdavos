@@ -218,6 +218,17 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     if (storageTypes[type]) o.instanceMatrix = new THREE.StorageInstancedBufferAttribute(o.instanceMatrix.array, 16);
   }
 
+  // A vehicle without a depot (the bike, since its stands went): put away, hidden, until the player gets onto it by
+  // other means (a bike taken at a signal, a mission); got off, it stands where it was left like any other.
+  const stowed = new Set();
+  const FORMER_STANDS = { cyclist: [[-644, 454], [903.3, -1599.6], [782.9, -1422.3]] }; // (Bahnhof Platz, Bahnhof Dorf, Seehof Seeli)
+  function stowAtFormerStands() {
+    for (const [type, spots] of Object.entries(FORMER_STANDS)) {
+      const e = cm.entities[type];
+      if (e && type !== cm.activeMode && spots.some(([x, z]) => Math.hypot(e.position.x - x, e.position.z - z) < 4)) stowed.add(type);
+    }
+  }
+
   // --- Saved state ----------------------------------------------------------------------------------------------------
   function save() {
     try {
@@ -225,6 +236,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
         version: STATE_VERSION,
         parked: parked.map(({ type, x, z, heading, label, depot, since }) => ({ type, x: +x.toFixed(2), z: +z.toFixed(2), heading: +heading.toFixed(4), label, depot, since })),
         leftAt,
+        stowed: [...stowed],
         takeover: takeover.state()
       }));
       dirty = false;
@@ -235,8 +247,11 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     try {
       const s = JSON.parse(localStorage.getItem(STATE_KEY));
       if (s?.version !== STATE_VERSION || !Array.isArray(s.parked)) return false;
-      for (const p of s.parked) addParked(p); // (an older save without `since`: left just now)
+      // (an older save without `since`: left just now; a stand-in of a depot given up since stays away)
+      for (const p of s.parked) if (!p.depot || DEPOTS.some((d) => d.id === p.depot)) addParked(p);
       Object.assign(leftAt, s.leftAt || {});
+      if (Array.isArray(s.stowed)) for (const type of s.stowed) { if (VEHICLES.includes(type)) stowed.add(type); }
+      else stowAtFormerStands(); // (an older save)
       savedTakeover = s.takeover || null;
       return true;
     } catch { return false; }
@@ -251,6 +266,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       const depots = depotsByDistance(DEPOTS, type, GTA_START.x, GTA_START.z);
       const own = busy && type === cm.activeMode ? null : depots.shift();
       if (own) cm.placeEntity(type, own.x, own.z, own.heading);
+      else if (!(busy && type === cm.activeMode) && !DEPOTS.some((d) => d.type === type)) stowed.add(type);
       for (const d of depots) addParked({ type, x: d.x, z: d.z, heading: d.heading, label: d.label, depot: d.id, season: d.season });
     }
     if (busy) {
@@ -271,6 +287,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     cm.teleportActiveTo(x, z, 0);
   }
   cm.setEntityHidden('person', cm.activeMode !== 'person');
+  for (const type of stowed) if (type === cm.activeMode) stowed.delete(type); else cm.setEntityHidden(type, true);
   for (const type of RETURN_TYPES) if (type !== cm.activeMode && !Number.isFinite(leftAt[type])) leftAt[type] = Date.now(); // (an older save)
   takeover.restore(savedTakeover); // (the taken car or bus driven on, or the car put away)
   function applySeason() {
@@ -292,6 +309,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     const revived = next === 'car' && !switching && takeover.vacant;
     if (revived) takeover.vacant = false;
     cm.setEntityHidden('person', next !== 'person');
+    stowed.delete(next);
     if (VEHICLES.includes(next) && cm.entities[next].hidden) cm.setEntityHidden(next, false);
     if (prev === 'snowcat' && !winter()) cm.setEntityHidden('snowcat', true);
     if (!switching && VEHICLES.includes(next) && !revived) {

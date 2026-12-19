@@ -26,14 +26,16 @@ import { decodeMarkingsCell } from './ground-markings-area.js';
 // js/world-stream.js on the phone. In winter the surfaces lie under the same snow as the photo (season.js snowyGround)
 // and the lines only show through faintly (snowyStreet paint).
 // Heights: the road paint 0.13 (over the streets' asphalt, as js/city-grid.js paints it) > the streets' tops 0.11 >
-// the lines 0.085 (as the car parks' bays) > the surfaces 0.06 (as the car parks'
-// asphalt) > the golf course 0.05.
+// the car parks' bays 0.105 and asphalt 0.09 (js/parking.js) > the lines 0.085 > the surfaces 0.06 > the golf course 0.05.
 // groundCoverage(): the share of a rectangle the surfaces cover, for the orthophoto loader (js/swissimage.js), which
 // can leave out the photo of a chunk the vector ground covers whole (not yet: QUALITY.orthoSkipCoverage).
 
 export const GROUND_LAYERS = [GROUND_SPORTS, SEEGALERIE_GROUND]; // (the campers' gravel pitches below the Seegalerie laid by hand, js/seegalerie-lot.js)
 // (built whole, or per cell of js/world-stream.js; the markings: streamGroundMarkings)
 const SURFACE_LIFT = 0.06, LINE_LIFT = 0.085, ROAD_PAINT_LIFT = 0.13, SURFACE_EDGE = 4, LINE_EDGE = 3;
+// (over the fine level's cells the surfaces split to FINE_EDGE m: by a retaining wall's slope a 4 m chord sags under the
+// ground's crest, and the surface shows through it in shards)
+const FINE_EDGE = 2;
 const LINE_COLOURS = { w: [0.9, 0.89, 0.86], y: [0.91, 0.68, 0.13], b: [0.16, 0.38, 0.78], r: [0.7, 0.1, 0.08] };
 // (the road paint: js/road-paint.js's white and the Swiss yellow, 0xe6e2d6 and 0xf6bf10 in linear terms)
 const ROAD_COLOURS = { w: new THREE.Color(0xe6e2d6).toArray(), y: new THREE.Color(0xf6bf10).toArray(), b: LINE_COLOURS.b, r: LINE_COLOURS.r };
@@ -160,9 +162,32 @@ function withoutWater(g) {
   return out;
 }
 
+// Nor does paint lie on a slope: a road's markings traced where the terrain now rises to a bridge's abutments or falls
+// down a retaining wall's embankment would run up it (the triangles steeper than PAINT_UP go, read from their own faces)
+const PAINT_UP = 0.9;
+function withoutSteepPaint(g) {
+  if (!g) return g;
+  const p = g.attributes.position.array, n = p.length / 9, keep = [];
+  for (let t = 0; t < n; t++) {
+    const o = t * 9, ax = p[o + 3] - p[o], ay = p[o + 4] - p[o + 1], az = p[o + 5] - p[o + 2], bx = p[o + 6] - p[o], by = p[o + 7] - p[o + 1], bz = p[o + 8] - p[o + 2];
+    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = Math.hypot(nx, ny, nz);
+    if (l < 1e-9 || Math.abs(ny) / l >= PAINT_UP) keep.push(t);
+  }
+  if (keep.length === n) return g;
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const s = a.itemSize, arr = new a.array.constructor(keep.length * 3 * s);
+    keep.forEach((t, k) => arr.set(a.array.subarray(t * 3 * s, (t + 1) * 3 * s), k * 3 * s));
+    out.setAttribute(name, new THREE.BufferAttribute(arr, s, a.normalized));
+  }
+  g.dispose();
+  out.computeBoundingSphere(); out.computeBoundingBox();
+  return keep.length ? out : null;
+}
+
 function surfaceGeometry(s, heading) {
   const flat = polygonGeometry(s.ring, s.holes || []);
-  const g = withoutWater(withoutTrackBed(drapeOverlay(flat, { maxEdge: SURFACE_EDGE, lift: SURFACE_LIFT })));
+  const g = withoutWater(withoutTrackBed(drapeOverlay(flat, { maxEdge: SURFACE_EDGE, lift: SURFACE_LIFT, fineEdge: FINE_EDGE })));
   flat.dispose();
   const p = g.attributes.position, n = p.count;
   const kind = new Float32Array(n).fill(GROUND_KINDS[s.kind].index), edge = new Float32Array(n), dir = new Float32Array(n * 2);
@@ -197,15 +222,16 @@ function linesGeometry(lines, { lift = LINE_LIFT, colours = LINE_COLOURS } = {})
   // (not split coarser on the phone, js/quality.js drapeScale: thin lines over the surfaces' exact drape would dip under it)
   const draped = drapeOverlay(g, { maxEdge: edge, lift });
   g.dispose();
-  return draped;
+  return withoutSteepPaint(draped);
 }
 
 function fillsGeometry(fills, colours) {
   const parts = [];
   for (const f of fills) {
     const flat = polygonGeometry(f.ring, f.holes || []);
-    const g = drapeOverlay(flat, { maxEdge: LINE_EDGE / (QUALITY.drapeScale || 1), lift: ROAD_PAINT_LIFT });
+    const g = withoutSteepPaint(drapeOverlay(flat, { maxEdge: LINE_EDGE / (QUALITY.drapeScale || 1), lift: ROAD_PAINT_LIFT }));
     flat.dispose();
+    if (!g) continue;
     const c = colours[f.c] || colours.w, n = g.attributes.position.count, col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) col.set(c, i * 3);
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));

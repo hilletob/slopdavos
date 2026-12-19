@@ -317,7 +317,7 @@ export const HOUSES = [
     // north wall is left out.
     id: 'w116881286', name: 'the white block at the Skistrasse',
     exclude: [{ x: -458.7, z: 279.5, r: 3 }],
-    floor: -20.2, base: -20.9, colour: C.white, shutters: SHUTTERS.grey, bay: 1.0, plinth: 0.4,
+    floor: -20.6, base: -23.6, colour: C.white, shutters: SHUTTERS.grey, bay: 1.0, plinth: 0.4,
     parts: [
       { ring: [[-469.5, 271.6], [-475.7, 284.1], [-459.3, 292.3], [-453.1, 279.8]], top: -1.7 },
       { ring: [[-451.7, 274.8], [-467.3, 267.1], [-469.5, 271.6], [-454, 279.4]], top: -12.02 },
@@ -328,7 +328,7 @@ export const HOUSES = [
     shops: [
       { on: [[-451.7, 274.8], [-467.3, 267.1]], s0: 0.6, s1: 16.8, top: -15.6, piers: C.white, fascia: [0.06, 0.16, 0.42] }
     ],
-    balconies: [{ on: [[-475.7, 284.1], [-459.3, 292.3]], s0: 1.0, s1: 17.3, floors: [-11.5, -8.6, -5.7], depth: 1.3, rail: 'glass' }]
+    balconies: [{ on: [[-475.7, 284.1], [-459.3, 292.3]], s0: 1.0, s1: 17.3, floors: [-11.9, -9.0, -6.1], depth: 1.3, rail: 'glass' }]
   },
   {
     // The chalet north-west of the Ochsen (batch 2 of 11/1745/1008): a saddle roof (ridge −0.7, eaves −7) running

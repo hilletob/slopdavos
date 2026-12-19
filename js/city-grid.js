@@ -41,6 +41,7 @@ import { PATH_BENCHES } from './terrain.js';
 import { BANK, stillWater, naturalBank, inWaterBody, bedCut, apronTriangles, bankStones } from './terrain.js';
 import { buildTerrainMeshes, carveRoads, drapeOverlay, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
 import { inFlatRing as inRing, inPairRing } from './ring.js';
+import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
 
 // Live construction data consumed by the building and street-detail builders after buildCityGrid().
 let parkTreeSites;
@@ -235,9 +236,11 @@ const streetSiteKeys = new Set(); // (the lamps' sites along the streets, one pe
 // is lit through Davos Dorf up to Stilli; past the hamlet's last houses by the road (the two commercial buildings at
 // x ≈ 1900, just after the bus terminus) it climbs the Flüelatal to the pass unlit (Flüelapassstrasse, Via Pass dal
 // Flüela: the only carriageway up the valley). Nothing hangs off a missing mast either: the site carries the street-name
-// plate and the light (js/street-details.js), so the road beyond keeps neither.
+// plate and the light (js/street-details.js), so the road beyond keeps neither. The Dischmastrasse likewise runs unlit
+// into the Dischma from Duchli on (x ≈ 1550, where it leaves Davos Dorf's last houses heading east).
 const UNLIT_BEYOND = [
-  { road: /Flüela/, x: 1920, z: -1765, dx: 0.97, dz: 0.24 }
+  { road: /Flüela/, x: 1920, z: -1765, dx: 0.97, dz: 0.24 },
+  { road: /Dischma/, x: 1550, z: -210, dx: 0.99, dz: 0.12 }
 ];
 const beyondStreetLamps = (road, x, z) => UNLIT_BEYOND.some((e) => e.road.test(road.name || '') && (x - e.x) * e.dx + (z - e.z) * e.dz > 0);
 
@@ -783,6 +786,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   let bridgePiers = 0, bridgeParapets = 0;
   const PARAPET = 0.3, PARAPET_STEP = 1.5;
   for (const s of bridgeSlabs) {
+    if (VIADUCT_WAYS.has(s.road.id)) continue; // (the Wiesener Viadukt and its walkway: built by hand, js/wiesener-viadukt.js)
     const half = deckHalfWidth(s.road);
     const deckMat = /^(primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$/.test(s.road.kind) ? concreteMat : curbMat;
     const nx = -s.uz, nz = s.ux;
@@ -873,22 +877,36 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     }
     for (const s of [0, u.len]) box(s - 0.15, s + 0.15, -wall - THICK, wall + THICK, u.y - 0.02, u.y + 1.05, true);
   }
-  // The abutments of the road bridges over a street (js/terrain.js OVERPASSES, which lays the street's corridor under the
-  // deck at its level): a concrete block each side, from the verge out over the grid cell the terrain was lowered in,
+  // The abutments of the road and rail bridges over a street (js/terrain.js OVERPASSES, which lays the street's corridor
+  // under a road's deck at its level): a concrete block each side, from the verge out over the grid cell the terrain was lowered in,
   // from below the street up to the deck's underside, a little longer than the deck is wide.
+  // (a track's deck: its slab's depth; the abutments only under it and a little back from their faces — on along the
+  // street the terrain tool's concrete walls and the embankment it levelled over them carry on, tools/underpass.mjs
+  // RAIL_OVERPASS; a block further out would stand out of the ground where the embankment falls away)
+  const RAIL_DECK = 0.8, RAIL_WING = 0, RAIL_DEPTH = 1.5;
   for (const o of OVERPASSES) {
     if (!region.owns(o.x, o.z)) continue;
-    const nx = -o.uz, nz = o.ux, angle = -Math.atan2(o.uz, o.ux), S = o.along + 2, DEPTH = 9;
-    for (const side of [-1, 1]) {
-      const v0 = side < 0 ? -o.wall - DEPTH : o.wall, v1 = v0 + DEPTH, y0 = o.roadY - 0.5, y1 = o.deckY - 1.15;
-      const g = new THREE.BoxGeometry(2 * S, y1 - y0, DEPTH);
-      const v = (v0 + v1) / 2, cx = o.x + nx * v, cz = o.z + nz * v;
+    const nx = -o.uz, nz = o.ux, angle = -Math.atan2(o.uz, o.ux), S = o.along + (o.rail ? RAIL_WING : 2), DEPTH = o.rail ? RAIL_DEPTH : 9;
+    // (a box from s0 to s1 along the street, v0 to v1 across it, y0 to y1; solid: a collider too)
+    const block = (s0, s1, v0, v1, y0, y1, solid = true) => {
+      const g = new THREE.BoxGeometry(s1 - s0, y1 - y0, v1 - v0);
+      const s = (s0 + s1) / 2, v = (v0 + v1) / 2, cx = o.x + o.ux * s + nx * v, cz = o.z + o.uz * s + nz * v;
       g.rotateY(angle);
       g.translate(cx, (y0 + y1) / 2, cz);
       collect(g, concreteMat, { world: true });
-      const hx = S, hz = DEPTH / 2, cs = o.ux, sn = -o.uz;
+      if (!solid) return;
+      const hx = (s1 - s0) / 2, hz = (v1 - v0) / 2, cs = o.ux, sn = -o.uz;
       const ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
       colliders.push({ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, baseY: y0, minY: y0, maxY: y1, obb: { cx, cz, hx, hz, cs, sn } });
+    };
+    // (a track's deck: a thinner slab, laid here — the rail bridges have no slab of their own — spanning from abutment
+    // to abutment, with a low parapet along each edge)
+    const under = o.deckY - (o.rail ? RAIL_DECK : 1.15);
+    for (const side of [-1, 1]) block(-S, S, side < 0 ? -o.wall - DEPTH : o.wall, side < 0 ? -o.wall : o.wall + DEPTH, o.roadY - 0.5, under);
+    if (o.rail) {
+      const span = o.wall + 1.5;
+      block(-o.along, o.along, -span, span, under, o.deckY - 0.03, false);
+      for (const e of [-o.along, o.along - 0.25]) block(e, e + 0.25, -span, span, o.deckY - 0.03, o.deckY + 0.9);
     }
   }
   const meshes = await mergeCollections(collector, { mergeCell });
@@ -1217,7 +1235,7 @@ async function buildMappedCityGrid(scene) {
       xs.sort((p, q) => p - q);
       for (let k = 0; k + 1 < xs.length; k += 2) for (let gx = Math.ceil(xs[k] / spec.step); gx * spec.step <= xs[k + 1]; gx++) {
         const x = gx * spec.step + (hash(gx, gz, 1) - 0.5) * spec.step * 0.7, z = zc + (hash(gx, gz, 2) - 0.5) * spec.step * 0.7;
-        if (!plantedAt(x, z) || nearbyTree(x, z, spec.step * 0.45) || !clearSite(x, z, 2)) continue;
+        if (!plantedAt(x, z) || nearbyTree(x, z, spec.step * 0.45) || !clearSite(x, z, 2) || inSurveyed(x, z)) continue;
         // spruce ~70 % and larch ~30 % below the stone-pine belt; scrub half shrubs (green alder), half young conifers
         const h = hash(gx, gz, 3), sp = conifer(x, z, hash(gx, gz, 6), 0.28), shrub = area.kind === 'scrub' && h < 0.5;
         const scale = shrub ? 0.6 + h * 0.8 : spec.scale[0] + h * (spec.scale[1] - spec.scale[0]);
@@ -1233,7 +1251,7 @@ async function buildMappedCityGrid(scene) {
     for (let gx = Math.ceil(bounds.minX / 14); gx <= Math.floor(bounds.maxX / 14); gx++) {
       for (let gz = Math.ceil(bounds.minZ / 14); gz <= Math.floor(bounds.maxZ / 14); gz++) {
         const x = gx * 14 + (hash(gx, gz, 1) - 0.5) * 10, z = gz * 14 + (hash(gx, gz, 2) - 0.5) * 10;
-        if (!pointInPoly(ring, x, z) || holes.some(h => pointInPoly(h, x, z)) || nearbyTree(x, z) || waterAt(x, z)) continue;
+        if (!pointInPoly(ring, x, z) || holes.some(h => pointInPoly(h, x, z)) || nearbyTree(x, z) || waterAt(x, z) || inSurveyed(x, z)) continue;
         if (LANDMARK_EXCLUSIONS.some(b => x > b.minX - 4 && x < b.maxX + 4 && z > b.minZ - 4 && z < b.maxZ + 4)) continue;
         if (nearestRoads(x, z, 20).some(q => q.dist < q.road.w / 2 + 3)) continue;
         const block = blockAt(x, z); if (block && !block.park && !block.sidewalk) continue;

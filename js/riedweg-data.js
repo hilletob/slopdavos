@@ -1607,7 +1607,7 @@ export const HOUSES = [
     // without the shop's name.
     id: 'w1531317217', name: 'the house and shop at Landwasserstrasse 46a',
     exclude: [{ x: -3372.7, z: 5085.1, r: 3 }, { x: -3369.1, z: 5073.9, r: 3 }, { x: -3372.2, z: 5084.8, r: 3 }, { x: -3375.2, z: 5077.6, r: 3 }, { x: -3363.6, z: 5082.2, r: 3 }],
-    floor: -83.92, storey: 3.16, base: -84.97, colour: C.cream, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
+    floor: -84.05, storey: 3.16, base: -85.1, colour: C.cream, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
     parts: [
       { ring: [[-3367.11, 5070.27], [-3368.12, 5071.09], [-3372.01, 5066.28], [-3376.35, 5069.79], [-3373.94, 5072.77], [-3375.21, 5073.79], [-3371.15, 5078.8], [-3370.89, 5078.59], [-3368.34, 5081.74], [-3361.98, 5076.59]], roof: 0 },
       { ring: [[-3378.86, 5085.04], [-3373.93, 5091.14], [-3365.95, 5084.68], [-3370.89, 5078.59]], roof: 1 },
