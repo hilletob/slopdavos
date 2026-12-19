@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { FACING, KUENZLI as D, VIEWS, coveredAt, namedWall, onWall, pointInRing, storeRoof, topOf, wallsOf, windows } from '../js/kuenzli-data.js';
+import { FACING, KUENZLI as D, PASSAGE_LENGTH, VIEWS, coveredAt, inPassage, intoPassage, namedWall, onWall, passageStretch, passageWall, pointInRing, storeGround, storeRoof, topOf, wallsOf, windows } from '../js/kuenzli-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
 
@@ -71,12 +71,61 @@ test('the windows: on outer walls only, within their walls, under their volume\'
   assert.equal(wallsOf(store).filter((G) => FACING[store.open.walls](G.n)).length, 3);
 });
 
+test('the passage: the Duchliweg under the store\'s roof, clear of the walls, the posts, the stacks and the neighbour', async () => {
+  const store = D.volumes.find((v) => v.key === 'store'), F = passageWall(), P = D.passage;
+  // its east wall: from the roof's inner corner to the street front, facing west, within the store
+  assert.deepEqual(F.a, P.corner);
+  assert.ok(F.n[0] < -0.99 && F.len > 23 && F.len < 26);
+  assert.ok(pointInRing(store.ring, ...onWall(F, F.len / 2, -1)) && pointInRing(store.ring, ...onWall(F, F.len / 2, 1)));
+  // the store's walls round it: the street side's west end, the west side and the notch's wall, nothing else
+  const stretches = wallsOf(store).map((W) => passageStretch(W));
+  assert.equal(stretches.filter(Boolean).length, 3);
+  const front = wallsOf(store).find((W) => W.n[1] > 0.9), cut = passageStretch(front);
+  assert.ok(cut[0] === 0 && Math.abs(cut[1] - P.width) < 0.01 && front.len - cut[1] > 35);
+  // the outline the player's walls stand on: the store without the bay
+  const G = storeGround();
+  assert.equal(G.length, store.ring.length - 1);
+  for (const [across, along] of [[1, 2], [5, 0.5], [5, 12], [5, PASSAGE_LENGTH - 0.5], [7, 20]]) {
+    const [x, z] = inPassage(across, along);
+    assert.ok(pointInRing(store.ring, x, z) && !pointInRing(G, x, z) && intoPassage(x, z) > 0.5, `${across}, ${along}: not in the passage`);
+  }
+  assert.ok(pointInRing(G, 1540, -230) && pointInRing(G, ...onWall(F, 12, -1)));
+  // the road runs through it: every point of its lane under the roof is in the bay, a metre off the posts and the
+  // stacks, clear of the store's walls and of the old barn west of it (js/dischmaweg-data.js)
+  const { HOUSES } = await import('../js/dischmaweg-data.js');
+  const barn = HOUSES.find((h) => h.id === 'w1528041301').outline;
+  const lane = DAVOS_DATA.roads.filter((r) => r.pts.some((v, i) => i % 2 === 0 && Math.hypot(v - 1519, r.pts[i + 1] + 231) < 14));
+  assert.ok(lane.length >= 2);
+  let under = 0;
+  for (const r of lane) for (let i = 0; i + 3 < r.pts.length; i += 2) {
+    const [ax, az, bx, bz] = r.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az);
+    for (let s = 0; s <= L; s += 0.5) for (const o of [-r.width / 2, 0, r.width / 2]) {
+      const x = ax + ((bx - ax) * s) / L - ((bz - az) / L) * o, z = az + ((bz - az) * s) / L + ((bx - ax) / L) * o;
+      assert.ok(!pointInRing(G, x, z), `the lane in the store at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      assert.ok(!pointInRing(barn, x, z), `the lane in the barn at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      if (!pointInRing(store.ring, x, z)) continue;
+      under++;
+      // (across the bay: east of the posts, west of the stacks)
+      const d = intoPassage(x, z), fromStreet = F.len - ((x - F.a[0]) * F.u[0] + (z - F.a[1]) * F.u[1]);
+      const stack = P.stacks.find((S) => fromStreet > S.s0 - 0.5 && fromStreet < S.s1 + 0.5);
+      assert.ok(d > (stack ? stack.out : 0) + 0.4, `the lane ${d.toFixed(1)} m from the east wall at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
+  }
+  assert.ok(under > 100, `${under} points of the lane under the roof`);
+  // the posts stand west of the lane: 5 m in from the roof's edge is its middle
+  assert.ok(P.posts.inset + P.posts.size / 2 < 5 - 1.75);
+  // the board and the poster on the street side east of the passage, not on one another
+  assert.ok(D.board.s0 > P.width && D.poster.s0 > D.board.s1 && D.poster.s1 < front.len / 2);
+  // the banner on the wall, the stacks before it
+  assert.ok(P.banner.s0 > 0 && P.banner.s1 < F.len && P.stacks.every((S) => S.s0 > 0 && S.s1 < F.len && S.out < 2));
+});
+
 test('the camera spots are finite, over the ground and look at the works', () => {
   for (const [k, v] of Object.entries(VIEWS)) {
     assert.equal(v.length, 6);
     assert.ok(v.every(Number.isFinite), k);
     assert.ok(v[1] > groundHeight(v[0], v[2]) + 1, `${k}: under the ground`);
-    assert.ok(Math.hypot(v[3] - 1580, v[5] + 265) < 70, k);
+    assert.ok(Math.hypot(v[3] - 1580, v[5] + 265) < 75, k);
   }
 });
 
@@ -116,7 +165,14 @@ test('the works in Node: every vertex finite, every normal a unit, its meshes, t
       for (let i = 1; i < p.array.length; i += 3) assert.ok(p.array[i] > 3 && p.array[i] < 36.5, `${m.name}: a height of ${p.array[i]}`);
     }
     assert.ok(tris < 20000, `${tris} triangles`);
-    // (the player's walls are OpenStreetMap's footprints)
-    assert.equal(colliders.length, 0);
+    // (the player's walls are OpenStreetMap's footprints, the store's its outline without the passage; this module's
+    // own: the passage's posts and stacks, at world heights)
+    assert.equal(colliders.length, 5 + D.passage.stacks.length);
+    for (const c of colliders) {
+      assert.ok(Number.isFinite(c.baseY) && c.maxY > c.baseY + 1 && c.maxX - c.minX < 6 && c.maxZ - c.minZ < 6);
+      assert.ok(pointInRing(D.volumes[0].ring, c.obb.cx, c.obb.cz) && intoPassage(c.obb.cx, c.obb.cz) > 0);
+    }
+    const { SURVEYED_FOOTPRINTS } = await import('../js/landmarks.js');
+    assert.deepEqual(SURVEYED_FOOTPRINTS.get('w1528041302'), [storeGround()]);
   }
 });

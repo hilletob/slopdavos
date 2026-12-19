@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FRAME, WORLD_BOUNDS, lonLatToWorld, lv95ToWorld } from '../js/davos-frame.js';
+import { FRAME, WORLD_BOUNDS, lonLatToWorld, lv95ToWorld, worldToLonLat } from '../js/davos-frame.js';
 import { parseTerrain, gridHeight } from '../js/terrain-grid.js';
 import { findUnderpasses } from './underpass.mjs';
 import { isDrivableTunnel } from '../js/tunnel-profile.js';
@@ -22,6 +22,16 @@ const OUT = process.argv[2] || path.join(DIR, '..', 'js', 'davos-geodata.js');
 const CACHE = path.join(DIR, 'data', 'cache');
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(CACHE, name), 'utf8'));
 const osm = readJson('osm_davos.json');
+// Nodes of ways OpenStreetMap has in the wrong place, moved to where swisstopo's swissTLM3D has the road ([x, z] in the
+// world frame; the ways with a `highway` only: a building drawn through the same nodes keeps its outline).
+// The Duchliweg at Künzli's timber store (Dischmastrasse 63): it runs under the store's roof, through its west bay, 5 m
+// in from the roof's west edge; OpenStreetMap has it 6 m further west, along the neighbour's wall (swissTLM3D Strassen
+// and the user's photograph, 2026-12-19; js/kuenzli-data.js passage).
+const NODE_MOVES = new Map([[13925279432, [1517.9, -219.0]], [13925279431, [1520.5, -243.1]], [3208743759, [1519.3, -250.0]]]);
+for (const e of osm.elements) {
+  if (e.type !== 'way' || !e.tags?.highway || !e.nodes || !e.geometry) continue;
+  e.nodes.forEach((id, i) => { const to = NODE_MOVES.get(id); if (to && e.geometry[i]) e.geometry[i] = worldToLonLat(...to); });
+}
 const log = (...a) => console.log('[davos-geodata]', ...a);
 const terrainFile = fs.readFileSync(path.join(DIR, '..', 'data', 'davos-terrain.bin'));
 const TERRAIN = parseTerrain(terrainFile.buffer.slice(terrainFile.byteOffset, terrainFile.byteOffset + terrainFile.byteLength));

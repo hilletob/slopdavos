@@ -293,9 +293,11 @@ function buildCityBlocks(scene, { bag = false, covered } = {}) {
         cornices: [], hvacUnits: [],
         footprints: [{ x0: bounds.minX, x1: bounds.maxX, z0: bounds.minZ, z1: bounds.maxZ, h: height, tone, pts: poly, holes }],
         sourceHeight: source.h, sourceHeightKind: source.heightSource };
-      if (base < 1) interiors.push({ minX: bounds.minX, maxX: bounds.maxX, minZ: bounds.minZ, maxZ: bounds.maxZ, maxY: height, ring: poly, holes, id: source.id });
-      // (a building rebuilt by hand on its survey: its walls' colliders on the surveyed outlines, js/landmarks.js)
+      // (a building rebuilt by hand on its survey: its walls' colliders on the surveyed outlines, js/landmarks.js; where
+      // it gives outlines, they are its inside as well, not OpenStreetMap's footprint: a passage or an arcade under it,
+      // or a yard the footprint reaches over, is not a room the player is set out of)
       const surveyed = SURVEYED_FOOTPRINTS.get(source.id);
+      if (base < 1 && !surveyed?.length) interiors.push({ minX: bounds.minX, maxX: bounds.maxX, minZ: bounds.minZ, maxZ: bounds.maxZ, maxY: height, ring: poly, holes, id: source.id });
       if (surveyed && base < 1) for (const outline of surveyed) {
         const ring = outline.map(([x, z]) => ({ x, z }));
         if (ring.length < 3) continue;

@@ -128,22 +128,27 @@ export const HOUSES = [
     ]
   },
   {
-    // The house of 1950 at Dischmastrasse 63.3 east of the Shima (three storeys under a gently pitched roof, part 3 of
-    // batch 2 of 11/1757/1011, which the Shima's module entry takes out). Mapillary has no photograph of it and the web
-    // search found none: light grey render, dark frames and a grey roof (pale in the aerial view) are guessed.
+    // The building of 1950 at Dischmastrasse 63.3 east of the Shima (part 3 of batch 2 of 11/1757/1011, which the
+    // Shima's module entry takes out): the user's photographs (IMG_5228 and IMG_5229 of December 2026, and the one of
+    // 2026-12-19 into the passage beside it) show an old barn of dark weathered boards, two low storeys under a gently
+    // pitched roof, its eaves under the edge of Künzli's store roof, which reaches over them (js/kuenzli.js: the
+    // Duchliweg runs between the two, under that roof). The survey has its roof 3 m higher (14.06 m at these eaves),
+    // above the store's edge: lowered to the photographs. Its west side, rendered in the photographs, is dark here
+    // as well (the ground floor in the boards' colour, the boards from the first storey).
     id: 'w1528041301', name: 'the house at Dischmastrasse 63.3',
     exclude: [],
-    floor: 5.08, storey: 2.87, base: 4.03, colour: C.lightGrey, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35,
+    floor: 5.08, storey: 2.87, base: 4.03, colour: C.barn, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
+    timber: { from: 7.95, colour: C.barn },
     parts: [
       { ring: [[1514.38, -221.36], [1516.97, -245.61], [1501.15, -247.3], [1498.57, -223.05]], roof: 0 }
     ],
     roofs: [{
       skin: 'slate',
       tris: [
-        [1514.38, 14.06, -221.36, 1516.97, 14.06, -245.61, 1504.45, 15.83, -222.42],
-        [1516.97, 14.06, -245.61, 1507.03, 15.83, -246.67, 1504.45, 15.83, -222.42],
-        [1507.03, 15.83, -246.67, 1501.15, 14.92, -247.3, 1504.45, 15.83, -222.42],
-        [1504.45, 15.83, -222.42, 1501.15, 14.92, -247.3, 1498.57, 14.91, -223.05]
+        [1514.38, 11.0, -221.36, 1516.97, 11.0, -245.61, 1504.45, 12.77, -222.42],
+        [1516.97, 11.0, -245.61, 1507.03, 12.77, -246.67, 1504.45, 12.77, -222.42],
+        [1507.03, 12.77, -246.67, 1501.15, 11.86, -247.3, 1504.45, 12.77, -222.42],
+        [1504.45, 12.77, -222.42, 1501.15, 11.86, -247.3, 1498.57, 11.85, -223.05]
       ]
     }],
     outline: [[1514.38, -221.36], [1516.97, -245.61], [1501.15, -247.3], [1498.57, -223.05]],

@@ -12,6 +12,12 @@
 // panelled works with green windows; the tower with the firm's name). The store's roof falls towards the street (the
 // survey gives its highest point only; the photographs show its eaves 5–6 m over the street); the walls the photographs
 // do not show (the works' and the hall's south sides, the store's back) are guessed in the same style.
+// The passage (the user's photograph of 2026-12-19 from the Dischmastrasse, and IMG_5229): the Duchliweg runs under the
+// store's roof through its west bay (swissTLM3D has the road 5 m in from the roof's west edge; OpenStreetMap drew it
+// along the neighbour's wall). The roof stands on white posts there and reaches 3 m west of them over the old barn's
+// eaves, a skirt of pale slats under its west edge; the bay's east side is a wall with the firm's forest banner, stacks
+// of timber before it; the firm's board stands at that wall's street end, a big poster on the store's front beside it.
+// The bay's width and the posts' places are read off the photographs (within a metre).
 import { outwardRing, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export { outwardRing, wallFrame, onWall, pointInRing };
@@ -49,7 +55,7 @@ export const KUENZLI = {
   volumes: [
     {
       key: 'store', ring: STORE_RING, base: 5.3, top: storeRoof, skin: 'slats', edge: 'brownEdge',
-      // its street side and its west end open under the slats up to 11.8 m (racks of timber behind posts)
+      // its street side open under the slats up to 11.8 m (racks of timber behind posts); its west bay the passage
       open: { y1: 11.8, depth: 3.4, post: 7.5, walls: 'street' },
       rows: []
     },
@@ -129,8 +135,21 @@ export const KUENZLI = {
   ],
   // the silo: a white drum with a domed top
   silo: { c: [1600.7, -276.9], r: 3.5, y0: 18.0, y1: 34.9, dome: 1.25 },
-  // the firm's board on its post at the store's south-west corner
-  board: { wall: [[1512.9, -219.5], [1560.7, -214.4]], s0: 1.0, s1: 3.2, out: 0.6, h: 4.2 }
+  // The passage through the store's west bay: `width` along the street front from the store's west corner to its east
+  // wall, which runs to the roof's inner `corner`; the posts `inset` from the roof's west edge, one every `every` m;
+  // the joists under the roof `joists` apart; the banner on the east wall (m from its street end, m over the ground);
+  // the stacks of timber before that wall ({ s0, s1 } from its street end, `out` deep, `h` high, `tarp`: covered)
+  passage: {
+    width: 9.6, corner: [1523.2, -242.8],
+    posts: { inset: 2.6, every: 5.8, first: 0.5, size: 0.3 },
+    joists: 1.2,
+    banner: { s0: 2.4, s1: 17.8, y0: 0.3, y1: 4.7 },
+    stacks: [{ s0: 4.4, s1: 8.6, out: 1.7, h: 1.5, tarp: true }, { s0: 9.6, s1: 13.0, out: 1.2, h: 1.1 }]
+  },
+  // the firm's board on its posts before the store's street side, at the passage's east wall
+  board: { wall: [[1512.9, -219.5], [1560.7, -214.4]], s0: 9.9, s1: 12.1, out: 0.6, h: 4.2 },
+  // the poster on the store's street side beside the board (m along the same wall, m over the ground)
+  poster: { s0: 12.6, s1: 18.6, h: 4.3 }
 };
 export const FACING = facing;
 
@@ -138,6 +157,39 @@ export const FACING = facing;
 export const topOf = (v, x, z) => (typeof v.top === 'function' ? v.top(x, z) : v.top);
 /** Whether (x, z) lies in a volume other than `v` that reaches up to `y` */
 export const coveredAt = (v, x, z, y) => KUENZLI.volumes.some((q) => q !== v && pointInRing(q.ring, x, z) && topOf(q, x, z) > y && (q.from ?? -Infinity) < y);
+
+/** The passage's east wall seen from the passage: its frame's `a` the north end (the roof's inner corner), `n` west */
+export function passageWall() {
+  const [[ax, az], [bx, bz]] = STORE_FRONT, L = Math.hypot(bx - ax, bz - az), w = KUENZLI.passage.width;
+  return wallFrame(KUENZLI.passage.corner, [ax + ((bx - ax) * w) / L, az + ((bz - az) * w) / L]);
+}
+/** How far (x, z) lies west of the passage's east wall, m (under the store's roof: that far into the passage) */
+export const intoPassage = (x, z) => { const F = passageWall(); return (x - F.a[0]) * F.n[0] + (z - F.a[1]) * F.n[1]; };
+/** The stretch [s0, s1] of one of the store's walls that stands in the passage (open from the ground to the slats), or null */
+export function passageStretch(F) {
+  const da = intoPassage(...F.a), db = intoPassage(...onWall(F, F.len)), eps = 0.05;
+  if (Math.max(da, db) <= eps) return null;
+  if (Math.min(da, db) >= -eps) return [0, F.len];
+  const s = (F.len * da) / (da - db);
+  return da > 0 ? [0, s] : [s, F.len];
+}
+/** The store's outline at the ground, without the passage: the player's walls (js/landmarks.js SURVEYED_FOOTPRINTS) */
+export function storeGround() {
+  const F = passageWall(), south = onWall(F, F.len), out = [];
+  for (const p of STORE_RING) {
+    if (intoPassage(...p) <= 0.05) out.push(p);
+    else if (out[out.length - 1] !== south) out.push(south);
+  }
+  return out;
+}
+/** A point in the passage: `across` m east of the roof's west edge (along the street front's line), `along` m north of the street front */
+export function inPassage(across, along) {
+  const [[ax, az], [bx, bz]] = STORE_FRONT, L = Math.hypot(bx - ax, bz - az), [nx, nz] = STORE_RING[4];
+  const W = Math.hypot(nx - ax, nz - az);
+  return [ax + ((nx - ax) * along) / W + ((bx - ax) * across) / L, az + ((nz - az) * along) / W + ((bz - az) * across) / L];
+}
+/** The passage's length along the roof's west edge, m */
+export const PASSAGE_LENGTH = Math.hypot(STORE_RING[4][0] - STORE_RING[3][0], STORE_RING[4][1] - STORE_RING[3][1]);
 
 /** A volume's walls, turned outward ({ a, u, n, len } of js/spital-data.js wallFrame) */
 export function wallsOf(v) {
@@ -204,5 +256,6 @@ export const VIEWS = {
   office: [1514, 7.0, -247, 1537, 13, -268],
   meadow: [1568, 6.3, -368, 1585, 16, -290],
   meadowEast: [1590, 9.4, -352, 1615, 17, -300],
-  street: [1590, 11.2, -196, 1560, 13, -232]
+  street: [1590, 11.2, -196, 1560, 13, -232],
+  passage: [1518.5, 8.3, -203, 1518.5, 12, -232]
 };

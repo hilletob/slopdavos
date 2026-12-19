@@ -242,10 +242,9 @@ test('the streets, the lanes, the neighbours: nothing of the street on them', ()
       }
     }
     // the roads' and paths' lanes clear of the houses (every 0.5 m along each, its half width out)
-    // (but OpenStreetMap's service lane between the house at Dischmastrasse 63.3 and the flat-roofed building east of it,
-    // drawn through the house: swissTLM3D's Duchliweg runs 4–6 m east of it, the aerial view shows the house's roof there)
-    const offLane = (r) => r.kind === 'service' && !r.name && r.pts.some((v, i) => i % 2 === 0 && [[1511, -222.2], [1513.8, -246.3]].some(([x, z]) => Math.hypot(v - x, r.pts[i + 1] - z) < 0.2));
-    const roads = DAVOS_DATA.roads.filter((r) => !offLane(r) && r.pts.some((v, i) => i % 2 === 0 && v > x0 && v < x1 && r.pts[i + 1] > z0 && r.pts[i + 1] < z1));
+    // (the Duchliweg east of the house at Dischmastrasse 63.3 runs where swissTLM3D has it, under the store's roof:
+    // tools/build-davos-geodata.mjs NODE_MOVES; OpenStreetMap drew it through the house)
+    const roads = DAVOS_DATA.roads.filter((r) => r.pts.some((v, i) => i % 2 === 0 && v > x0 && v < x1 && r.pts[i + 1] > z0 && r.pts[i + 1] < z1));
     for (const r of roads) for (let i = 0; i + 3 < r.pts.length; i += 2) {
       // (its middle and a metre each side: OpenStreetMap draws the lanes wider than they are where they pass a house; a
       // footway's 0.6 m)
