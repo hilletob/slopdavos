@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { float, fract, mix, mx_noise_float, normalGeometry, positionGeometry, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DAVOS_DATA } from './davos-geodata.js';
-import { drapeOverlay, surfaceHeight, ROAD_TOP } from './terrain.js';
+import { drapeOverlay, surfaceHeight, railSurfaceHeight, ROAD_TOP, OVERPASSES } from './terrain.js';
 import { chunkedMeshes } from './scene-culling.js';
 import { QUALITY, worldRegion } from './quality.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
@@ -99,22 +99,54 @@ function buildNetwork() {
 }
 
 // --- Track geometry ----------------------------------------------------------------------------------------------------------
+// Over a rail bridge across a street (js/terrain.js OVERPASSES) the slab js/city-grid.js lays reaches past the short
+// bridge way OSM maps: the plain track's pieces over it lie on the deck too, not down in the street's cut under the slab
+const RAIL_SLABS = OVERPASSES.filter((o) => o.rail);
+function overSlab(x, z) {
+  for (const o of RAIL_SLABS) {
+    const dx = x - o.x, dz = z - o.z, s = dx * o.ux + dz * o.uz, v = -dx * o.uz + dz * o.ux;
+    if (Math.abs(s) < o.along + 1 && Math.abs(v) < o.wall + 3) return true;
+  }
+  return false;
+}
+const SLAB_STEP = 1; // m: a plain track's pieces near a slab, classed one by one
+const DECK_STEP = 2; // m: a track's pieces on a deck, each laid at the rails' own height
+const LIFT = 0.05; // m (drapeOverlay's)
+
 function strips(list, offsets, width, y, region) {
   const geometries = [];
   for (const r of list) {
-    const deck = !!r.bridge;
     // uv: u across the strip (0 left edge, 1 right edge), v the distance along the way in metres (sleepers)
-    const positions = [], uvs = [];
+    const sets = { [!!r.bridge]: { positions: [], uvs: [] } };
     let along = 0;
+    const pieces = [];
     for (let i = 2; i < r.pts.length; i += 2) {
       const ax = r.pts[i - 2], az = r.pts[i - 1], bx = r.pts[i], bz = r.pts[i + 1];
+      const L = Math.hypot(bx - ax, bz - az);
+      // (a plain track's segment that comes near a slab: cut into metre pieces, each on the deck or the ground)
+      const near = !r.bridge && RAIL_SLABS.some((o) => {
+        const t = Math.max(0, Math.min(1, ((o.x - ax) * (bx - ax) + (o.z - az) * (bz - az)) / (L * L || 1e-9)));
+        return Math.hypot(ax + (bx - ax) * t - o.x, az + (bz - az) * t - o.z) < o.along + o.wall + 6;
+      });
+      const n = near ? Math.max(1, Math.ceil(L / SLAB_STEP)) : r.bridge ? Math.max(1, Math.ceil(L / DECK_STEP)) : 1;
+      for (let k = 0; k < n; k++) {
+        const x0 = ax + ((bx - ax) * k) / n, z0 = az + ((bz - az) * k) / n, x1 = ax + ((bx - ax) * (k + 1)) / n, z1 = az + ((bz - az) * (k + 1)) / n;
+        pieces.push([x0, z0, x1, z1, !!r.bridge || (near && overSlab((x0 + x1) / 2, (z0 + z1) / 2))]);
+      }
+    }
+    for (const [ax, az, bx, bz, deck] of pieces) {
+      const set = (sets[deck] ||= { positions: [], uvs: [] }), positions = set.positions, uvs = set.uvs;
       const L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
       // (the mobile profile, js/quality.js worldRadius: the track bed cell by cell round the player, js/world-stream.js)
       if (!region.ownsSegment(ax, az, bx, bz)) { along += L; continue; }
       const nx = -(bz - az) / L, nz = (bx - ax) / L;
+      // (on a deck the strip lies level across at the height of the track's centre line: its edges, 1.4 m out for the
+      // ballast, may lie off the deck's footprint where a track crosses a street aslant, and would hang down into the
+      // street's cut under the slab)
+      const ya = deck ? railSurfaceHeight(ax, az) + y + LIFT : y, yb = deck ? railSurfaceHeight(bx, bz) + y + LIFT : y;
       for (const o of offsets) {
-        const p = (s, side) => [(s ? bx : ax) + nx * (o + side * width / 2), y, (s ? bz : az) + nz * (o + side * width / 2)];
+        const p = (s, side) => [(s ? bx : ax) + nx * (o + side * width / 2), s ? yb : ya, (s ? bz : az) + nz * (o + side * width / 2)];
         const t = (s, side) => [(side + 1) / 2, along + (s ? L : 0)];
         // (counter-clockwise seen from above, so that the strips face up)
         positions.push(...p(0, -1), ...p(1, 1), ...p(1, -1), ...p(0, -1), ...p(0, 1), ...p(1, 1));
@@ -122,13 +154,17 @@ function strips(list, offsets, width, y, region) {
       }
       along += L;
     }
-    if (!positions.length) continue;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(positions.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geometries.push(drapeOverlay(g, { deck, surface: 'rail', maxEdge: 4 })); // (on a deck: the rails' own surface, railSurfaceHeight)
-    g.dispose();
+    for (const [deck, { positions, uvs }] of Object.entries(sets)) {
+      if (!positions.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(positions.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      // (on a deck: laid already, above; on the ground draped over the terrain)
+      if (deck === 'true') { geometries.push(g); continue; }
+      geometries.push(drapeOverlay(g, { surface: 'rail', maxEdge: 4 }));
+      g.dispose();
+    }
   }
   return geometries.length ? mergeGeometries(geometries, false) : null;
 }
