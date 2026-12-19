@@ -148,7 +148,8 @@ export const OVERPASSES = [];
       const dl = Math.hypot(bx - ax, bz - az), sin = Math.abs(((bx - ax) * uz - (bz - az) * ux) / dl);
       if (sin < 0.3) continue;
       // `along`: half the deck's footprint along the street; `wall`: the abutments' faces from the street's centre
-      OVERPASSES.push({ x, z, ux, uz, deckY, roadY, along: deckHalfWidth(d) / sin, wall: r.width / 2 + OVERPASS.VERGE, name: d.name, under: r.name, rail });
+      // (`dx, dz`: the deck's own direction, the track's or road's across the street)
+      OVERPASSES.push({ x, z, ux, uz, dx: (bx - ax) / dl, dz: (bz - az) / dl, deckY, roadY, along: deckHalfWidth(d) / sin, wall: r.width / 2 + OVERPASS.VERGE, name: d.name, under: r.name, rail });
     }
   }
   // The nodes of the corridor under each deck, out to a cell beyond the abutments' faces (behind them, under the walls),

@@ -904,9 +904,25 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     const under = o.deckY - (o.rail ? RAIL_DECK : 1.15);
     for (const side of [-1, 1]) block(-S, S, side < 0 ? -o.wall - DEPTH : o.wall, side < 0 ? -o.wall : o.wall + DEPTH, o.roadY - 0.5, under);
     if (o.rail) {
-      const span = o.wall + 1.5;
-      block(-o.along, o.along, -span, span, under, o.deckY - 0.03, false);
-      for (const e of [-o.along, o.along - 0.25]) block(e, e + 0.25, -span, span, o.deckY - 0.03, o.deckY + 0.9);
+      // (the slab and its parapets follow the track across the street, a parallelogram where it crosses aslant: its
+      // sides along the street, its ends along the track; `v` the distance across the street, reached along the track)
+      const span = o.wall + 1.5, dn = o.dx * nx + o.dz * nz, k = 1 / (Math.abs(dn) > 0.3 ? dn : Math.sign(dn || 1) * 0.3);
+      const skewed = (s0, s1, v0, v1, y0, y1, solid) => {
+        const g = new THREE.BoxGeometry(s1 - s0, y1 - y0, v1 - v0), pos = g.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const s = pos.getX(i) + (s0 + s1) / 2, v = pos.getZ(i) + (v0 + v1) / 2;
+          pos.setXYZ(i, o.x + o.ux * s + o.dx * v * k, pos.getY(i) + (y0 + y1) / 2, o.z + o.uz * s + o.dz * v * k);
+        }
+        g.computeVertexNormals();
+        collect(g, concreteMat, { world: true });
+        if (!solid) return;
+        // (a parapet: a thin box along the track)
+        const sm = (s0 + s1) / 2, cx = o.x + o.ux * sm, cz = o.z + o.uz * sm, hx = Math.abs(span * k), hz = 0.125;
+        const cs = o.dx, sn = -o.dz, ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
+        colliders.push({ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, baseY: y0, minY: y0, maxY: y1, obb: { cx, cz, hx, hz, cs, sn } });
+      };
+      skewed(-o.along, o.along, -span, span, under, o.deckY - 0.03, false);
+      for (const e of [-o.along, o.along - 0.25]) skewed(e, e + 0.25, -span, span, o.deckY - 0.03, o.deckY + 0.9, true);
     }
   }
   const meshes = await mergeCollections(collector, { mergeCell });
