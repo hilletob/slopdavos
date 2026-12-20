@@ -49,6 +49,7 @@ export const STORAGE = {
   loadTime: { key: 'slopdavos-load-ms', cloud: null, what: 'how long the last start took, ms (js/loading-screen.js)' },
   boot: { key: 'slopdavos-boot', cloud: null, what: 'the start\'s stage and errors, until the first frame (js/main.js)' },
   moving: { key: 'slopdavos-moving', cloud: null, session: true, what: 'the breath a page leaving asked the next one for, ms (js/main.js)' },
+  importRetry: { key: 'slopdavos-import-retry', cloud: null, session: true, what: 'when the start last reloaded by itself after a file of the game did not come, ms since 1970 (js/start.js)' },
   frameError: { key: 'slopdavos-frame-error', cloud: null, what: 'the last error in a frame (js/frame-guard.js)' },
   gpuLostAt: { key: 'slopdavos-gpu-lost-at', cloud: null, what: 'when the GPU device was lost last (js/frame-guard.js)' },
   gpuLog: { key: 'slopdavos-gpu', cloud: null, what: 'the last start\'s shader modules and GPU errors (js/gpu-diagnostics.js)' },

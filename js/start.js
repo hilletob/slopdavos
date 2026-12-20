@@ -59,19 +59,56 @@ try {
 } catch { /* storage off */ }
 if (retry) {
   retry.textContent = german ? 'Neu laden' : 'Reload';
-  retry.onclick = () => location.reload();
+  retry.onclick = async () => {
+    retry.disabled = true;
+    await refetchGameFiles(); // (past the cache, as a hard reload would: below)
+    location.reload();
+  };
 }
 const slow = setTimeout(() => {
   if (retry) retry.hidden = false;
   if (status) status.textContent = german ? 'Die Spieldaten werden noch geladen …' : 'Still loading the game data…';
 }, 45000);
+// A failed import is tried once more by itself. Two causes: a file of the ~700 did not come (a phone's patchy
+// connection), or the browser's cache mixed two versions of the game after a deploy (a new module asking an old one
+// for what it does not have yet; a plain reload took the same cached files again, a hard reload helped, 2026-12-20).
+// So the game's files are first fetched anew past the cache (play.html's modulepreload links name them all, the
+// fresh copies replace the cached ones), then the page reloads; not again within a minute (no loop). What failed is
+// shown small under the message, so that a screenshot of it says why.
+const RETRIED = 'slopdavos-import-retry';
+async function refetchGameFiles(limit = 20000) {
+  const urls = [...new Set([...document.querySelectorAll('link[rel="modulepreload"]')].map((l) => l.href).concat(new URL('./main.js', import.meta.url).href))];
+  const end = Date.now() + limit;
+  let next = 0;
+  const worker = async () => {
+    while (next < urls.length && Date.now() < end) {
+      const url = urls[next++];
+      try { await fetch(url, { cache: 'reload' }); } catch { /* (the reload tries it again) */ }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+}
 try {
   await import('./main.js');
 } catch (error) {
   console.error('[start]', error);
+  let again = false;
+  try {
+    again = Date.now() - Number(sessionStorage.getItem(RETRIED) || 0) > 60000;
+    if (again) sessionStorage.setItem(RETRIED, String(Date.now()));
+  } catch { /* storage off: no retry */ }
   document.getElementById('loading-overlay')?.classList.add('has-error');
-  if (status) status.textContent = german ? 'Die Spieldaten konnten nicht geladen werden.' : 'Game data could not be loaded.';
-  if (retry) retry.hidden = false;
+  if (status) {
+    status.textContent = again ? (german ? 'Ein Teil fehlt, die Spieldaten werden frisch geholt …' : 'A part is missing, fetching the game data anew…')
+      : german ? 'Die Spieldaten konnten nicht geladen werden.' : 'Game data could not be loaded.';
+    const why = document.createElement('div');
+    why.className = 'loader-crash-note';
+    why.style.cssText = 'margin-top:8px;font-size:11px;opacity:.6;max-width:90vw;word-break:break-word';
+    why.textContent = String(error?.message || error).slice(0, 300);
+    status.after(why);
+  }
+  if (again) { await refetchGameFiles(); location.reload(); }
+  else if (retry) retry.hidden = false;
 } finally {
   clearTimeout(slow);
 }
