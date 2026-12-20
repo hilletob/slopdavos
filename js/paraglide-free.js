@@ -184,7 +184,8 @@ export function buildFreeFlight({ scene, controllerManager: cm, cameraSystem = n
     const f = run?.state.flight;
     const flashing = !!flashText && performance.now() < flashUntil;
     const laidOut = f?.phase === 'ready';
-    prompt.hidden = touch() || !(flashing || laidOut);
+    const hidden = touch() || !(flashing || laidOut);
+    if (prompt.hidden !== hidden) prompt.hidden = hidden; // (every frame: written only when it changes)
     // (over the flight's panel at the bottom while it shows: in the air and folding after the landing)
     prompt.classList.toggle('is-over-flight', !!f && !laidOut);
     if (!prompt.hidden) {

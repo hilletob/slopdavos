@@ -885,23 +885,26 @@ export function buildMissionWorld(scene, { manager, progress, mapSystem, control
         prompt.style.setProperty('--mission-colour', closed ? '#8b93a1' : reach.def.colour || '#3fd6ff');
       }
     }
-    prompt.hidden = !inReach || !!mapSystem?.isFullMapOpen;
+    // (written only when it changes: this runs every frame, and setting an attribute to what it is still notifies the
+    // page's observers, js/i18n.js among them)
+    const hide = (el, h) => { if (el && el.hidden !== h) el.hidden = h; };
+    hide(prompt, !inReach || !!mapSystem?.isFullMapOpen);
     // the waypoint to a mission: an arrow and the distance (cleared on arrival)
     const wp = mapSystem?.waypoint;
     const def = wp?.mission && MISSIONS.find((m) => m.id === wp.mission);
     if (def && !active) {
       const d = Math.hypot(wp.x - p.x, wp.z - p.z);
-      if (d < START_RADIUS) { mapSystem.waypoint = null; way.hidden = true; if (radarClear) radarClear.hidden = true; return; }
+      if (d < START_RADIUS) { mapSystem.waypoint = null; hide(way, true); hide(radarClear, true); return; }
       const inRadar = !!radar?.offsetParent;
-      if (radarClear) radarClear.hidden = !inRadar;
-      way.hidden = inRadar;
+      hide(radarClear, !inRadar);
+      hide(way, inRadar);
       if (inRadar) return;
       const rel = relativeBearing(p.x, p.z, ent.heading, wp.x, wp.z);
       arrow.style.transform = `rotate(${(-rel * 180) / Math.PI}deg)`;
       arrow.style.color = def.colour;
       const dist = formatDistance(d);
       if (wayDist.textContent !== dist) wayDist.textContent = dist;
-    } else { way.hidden = true; if (radarClear) radarClear.hidden = true; }
+    } else { hide(way, true); hide(radarClear, true); }
   }
 
   return { update, flashPoints, pins, overlay };
