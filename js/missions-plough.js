@@ -117,6 +117,13 @@ function lorryFittings() {
     p.push(boxAt(0.12, 0.04, 0.42, FRAME, sx * 0.97, 0.46, 1.2));
   }
   p.push(boxAt(1.5, 0.08, 0.22, BLACK, 0, 2.66, 1.95));
+  // on the windscreen (it leans back from z 2.62 at its foot to z 2.32 under the roof): the two wipers parked at its
+  // foot, their arms from the spindles under the glass, and the sun visor over its top edge
+  for (const x of [-0.5, 0.36]) {
+    p.push(boxAt(0.62, 0.03, 0.025, BLACK, x + 0.06, 1.8, 2.585, 0, 0, 0.1));
+    p.push(boxAt(0.02, 0.02, 0.4, 0x2a2d30, x - 0.12, 1.75, 2.605, 0, Math.PI / 2 - 0.25, 0.22));
+  }
+  p.push(boxAt(1.86, 0.035, 0.26, 0x1c1e21, 0, 2.63, 2.43, 0.3));
   return mergeGeometries(p);
 }
 
@@ -154,7 +161,10 @@ function buildPloughModel() {
   g.name = 'PloughLorry';
   const bodyMat = createLoftedCarMaterial(SPEC, ORANGE);
   bodyMat.userData.shared = true; // (cached by js/actor-models.js: not the run's to dispose)
-  const body = new THREE.Mesh(buildCarGeometry(SPEC, false).translate(0, 0, DZ), bodyMat);
+  // (the body moved forward as a mesh, not in its geometry: the lofted material draws the glass, lamps and seams by the
+  // spec's own coordinates, and a shifted geometry had the windscreen's glass on the roof's front edge)
+  const body = new THREE.Mesh(buildCarGeometry(SPEC, false), bodyMat);
+  body.position.z = DZ;
   body.castShadow = true;
   g.add(body);
   const fittings = new THREE.Mesh(lorryFittings(), vertexMat({ roughness: 0.55, metalness: 0.2 }));

@@ -12,7 +12,10 @@
 //   topSpeedKmh: the speed meter's full scale (js/main.js; the cargo bike has none: 80)
 //   topdown: the bird's-eye camera's base height, m (js/cameras.js)
 //   camera:  the chase, action and pov presets' per-mode numbers (js/cameras.js); what is left out takes the default
-//            there (CAMERA_DEFAULTS)
+//            there (CAMERA_DEFAULTS). pov.seat: the eye in the vehicle's own frame ([x to the left, y up, z ahead]),
+//            riding with the body; a mode without one keeps the eye over its origin (forward, eye). The seats of
+//            the helicopter, the groomer, the train's cab and the bikes are set on their entities by js/cockpit.js
+//            (js/cockpit-specs.js); forward / eye here stay for the headset's rig and a passenger on the train
 //
 // The bodies the car wears in the GTA mode (js/gta-takeover.js) carry their own measures: a traffic car's from its
 // body spec and TRAFFIC_MASS, the quad's from js/quad.js QUAD_MODEL, the bus's from js/gta-takeover.js BUS.
@@ -28,7 +31,9 @@ export const VEHICLE_SPECS = {
     box: { halfW: 0.93, halfL: 2.33, top: 1.97, mass: 1700 }, // the VW T3 (js/vw-t3.js)
     topSpeedKmh: 130,
     topdown: 45,
-    camera: { lookUpBias: 0.45, action: { side: 2.65, back: 3.6 }, pov: { forward: 0.55, eye: 1.52 } }
+    // (pov: the driver's seat on the left, in the van's own frame, js/cockpit-specs.js T3_COCKPIT; forward / eye: the
+    // same without the body's frame, for the headset's rig)
+    camera: { lookUpBias: 0.45, action: { side: 2.65, back: 3.6 }, pov: { forward: 0.55, eye: 1.52, seat: [0.42, 1.5, 1.3] } }
   },
   cyclist: {
     box: { halfW: 0.3, halfL: 0.85, top: 1.1 }, // the parked bicycle's

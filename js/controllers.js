@@ -2704,7 +2704,8 @@ class ThirdPersonControllerManager {
       const look = Math.sin((bike.lookTime || 0) * 0.45) * 0.55 * Math.min(1, (bike.lookTime || 0) / 2) * footDown;
       bike.riderRig.ride(bike.leanPivot, bike.pedalPhase, { ...bike.bikeFrame, footDown, footSide: 1, look });
       // (the GTA mode: a parked bike has no rider)
-      const ridden = !bike.hidden && !(this.gtaParkedLook && this.activeMode !== mode);
+      // (nor while the 'pov' camera sits in the rider's head with the bars before it: js/cockpit.js)
+      const ridden = !bike.hidden && !(this.gtaParkedLook && this.activeMode !== mode) && !bike.cockpitShown;
       bike.helmet.visible = ridden;
       bike.riderCrowd.begin();
       if (ridden) bike.riderCrowd.add(bike.riderRig, 0);

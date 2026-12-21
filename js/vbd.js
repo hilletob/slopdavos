@@ -829,5 +829,11 @@ export function buildVBD(scene) {
   }).catch((error) => console.warn('[vbd] Citaro model:', error));
 
   group.userData.stats = { buses: buses.length, lines: [...new Set(buses.map((b) => b.ref))], routes: routes.length };
-  return { group, update, collidePlayer, bodies, buses, routes, hold, pose, park, release, setClosure, JOINT };
+  return {
+    group, update, collidePlayer, bodies, buses, routes, hold, pose, park, release, setClosure, JOINT,
+    /** For the player driving a line (js/side-income-jobs.js): where a bus stands at distance s of a route, the route
+     *  a line carries on with at its end, and a held bus put on a route (its display shows the new destination) */
+    pointAt, nextRoute,
+    setRoute(b, route, s = 0, served = -1) { b.route = route; b.s = s; b.served = served; b.display.material = displays.get(route.id); }
+  };
 }

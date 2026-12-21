@@ -38,6 +38,8 @@ import { KEYS, readJson } from './storage-keys.js';
 // a bike standing at a signal: "Take the bike"; a car parked in a car park (js/parking.js): "Get in the <kind>". Got out
 // of, they stand where they were left until the player is far away. The quads at their stands (js/gta-quads.js): "Get
 // on the quad"; left somewhere, a quad is brought back to its stand once the player is far away.
+// Things at hand that are no vehicles (the door of a home, js/homebase-world.js) offer themselves through `offers`:
+// the same prompt, key and touch button.
 
 const STATE_KEY = KEYS.gta;
 const STATE_VERSION = 1;
@@ -382,6 +384,16 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
 
   // --- What the player can do here -------------------------------------------------------------------------------
   let ride = null; // { train, lastStation }: riding the RhB as a passenger
+  // What else is at hand for the pedestrian: (p) => { distance, label, sub, tap (the touch button's word), run() } | null
+  const offers = [];
+  function offerAt(p) {
+    let best = null;
+    for (const offer of offers) {
+      const o = offer(p);
+      if (o && (!best || o.distance < best.distance)) best = o;
+    }
+    return best ? { kind: 'offer', ...best } : null;
+  }
   // During a mission only the switches its current step allows (e.g. out of the patrol car and back)
   function missionAllows(mode) {
     const run = missionRun();
@@ -410,18 +422,22 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     if (mode === 'person' && cm.paragliding) return null; // (the wing is out, js/paraglide-free.js: no vehicles meanwhile)
     if (mode === 'person') {
       const vehicle = findEnterable({ x: p.x, y: p.y, z: p.z }, enterCandidates().filter((c) => missionAllows(c.type)));
+      // (a door at hand, nearer than any vehicle; not during a mission)
+      const offer = missionRun() || !offers.length ? null : offerAt(p);
+      const nearer = (o) => !!o && !!offer && offer.distance < o.distance;
       const train = missionAllows('rhb') && !missionRun() ? rhb?.boardable?.(p.x, p.z, BOARD_RADIUS) : null;
-      if (train && (!vehicle || train.distance < vehicle.distance)) {
+      if (train && (!vehicle || train.distance < vehicle.distance) && !nearer(train)) {
         const drive = rhb.isTerminus?.(train.station);
         return { kind: 'board', train: train.train, station: train.station, drive, label: 'Board the RhB', sub: `${train.station.name}${drive ? ' · T: drive it' : ''}` };
       }
       // the vehicles on the road (during a mission only if it allows it)
       const taking = missionAllowsTakeover(missionRun()) ? takeover.candidate({ x: p.x, y: p.y, z: p.z }) : null;
-      if (taking && (!vehicle || taking.distance < vehicle.distance) && (!train || taking.distance < train.distance)) return taking;
+      if (taking && (!vehicle || taking.distance < vehicle.distance) && (!train || taking.distance < train.distance) && !nearer(taking)) return taking;
+      if (offer && (!vehicle || offer.distance < vehicle.distance)) return offer;
       // (a mission's work vehicle on the player's car, js/missions-work.js workVehicle: by its own name)
       const name = (vehicle?.kind === 'entity' && vehicle.type === 'car' && (missionRun()?.vehicle?.label || (missionRun()?.features?.policeCar && 'patrol car'))) || VEHICLE_LABELS[vehicle?.type];
       if (vehicle) return { kind: 'enter', target: vehicle, label: msg('Get in the {v}', 'Einsteigen: {v|t}', { v: name }), sub: vehicle.kind === 'parked' ? vehicle.ref.label || null : null };
-      return null;
+      return offer;
     }
     if (!missionAllows('person')) return null;
     if (mode === 'rhb') {
@@ -603,6 +619,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     if (a.kind === 'enter') { enter(a.target); return true; }
     if (a.kind === 'take') { take(a); return true; }
     if (a.kind === 'board') return board(a, drive && a.drive);
+    if (a.kind === 'offer') { a.run(); return true; }
     if (a.kind === 'exit') {
       if (!a.ok) { flash(a.reason); return false; }
       exit();
@@ -618,7 +635,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   actions?.layer('gta', [
     // (in the key bar only while there is something to get into or out of: a mission whose step allows no switch
     // offers nothing, and an F there would only mislead)
-    { id: 'use', keys: ['KeyF', 'KeyG'], when: () => !!action, kbd: () => (cm.activeMode === 'snowcat' ? ['G'] : ['F']), pad: 'x', touch: false, label: () => (cm.activeMode === 'person' ? 'Get in' : 'Get out'), run: (code) => (code === 'KeyF' && cm.activeMode === 'snowcat' ? false : use()) },
+    { id: 'use', keys: ['KeyF', 'KeyG'], when: () => !!action, kbd: () => (cm.activeMode === 'snowcat' ? ['G'] : ['F']), pad: 'x', touch: false, label: () => (cm.activeMode === 'person' ? (action?.kind === 'offer' ? action.tap || 'Open' : 'Get in') : 'Get out'), run: (code) => (code === 'KeyF' && cm.activeMode === 'snowcat' ? false : use()) },
     { id: 'drive', keys: ['KeyT'], hint: false, touch: false, when: () => cm.activeMode === 'person', run: () => { const a = currentAction(); if (a?.kind !== 'board' || !a.drive) return false; use({ drive: true }); } },
     { id: 'blue', kind: 'toggle', label: 'Blue light', keys: ['KeyK'], icon: 'i-beacon', pad: 'right', when: () => !missionRun() && takeover.inPatrolCar(), state: () => takeover.blueOn(), run: () => takeover.toggleBlue() }
   ]);
@@ -645,7 +662,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       promptSub.hidden = true;
     }
     // the touch button: also while moving (a tap then tells why not)
-    const label = !a ? null : a.kind === 'take' ? (a.source === 'bus' ? 'Drive' : a.parked ? 'Get in' : 'Take') : a.kind === 'enter' ? 'Get in' : a.kind === 'board' ? 'Board' : a.kind === 'exit' ? (a.label === 'Get off' ? 'Get off' : 'Get out') : null;
+    const label = !a ? null : a.kind === 'take' ? (a.source === 'bus' ? 'Drive' : a.parked ? 'Get in' : 'Take') : a.kind === 'enter' ? 'Get in' : a.kind === 'board' ? 'Board' : a.kind === 'offer' ? a.tap || 'Open' : a.kind === 'exit' ? (a.label === 'Get off' ? 'Get off' : 'Get out') : null;
     touchControls?.setTapButton?.(tapButton, label, !a ? null : a.kind === 'exit' ? GLYPHS.out : a.kind === 'board' ? GLYPHS.board : GLYPHS.in);
     if (tapButton) tapButton.classList.toggle('is-waiting', !!a && a.kind === 'exit' && !a.ok);
   }
@@ -736,7 +753,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     update, use, save,
     get parked() { return parked; },
     get action() { return action; },
-    addParked, removeParked, takeover,
+    addParked, removeParked, takeover, offers,
     setPlayerCarBody: takeover.setPlayerCarBody
   };
 }

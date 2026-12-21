@@ -11,6 +11,7 @@ import { releaseRenderState } from './gpu-memory.js';
 import { MissionManager, worldCellsReady, ownsControls, OWN_CONTROLS_CLASS } from './missions-manager.js';
 import { createProgressStore, missionPin, missionMedals, MEDAL_LABELS, entryPoints, medalText, upToPointsText, pointsText, modeSwitchText, medalLimitText, pointsOfText, stepsText, timeText, bestText, firstBestText, newBestText, awardNotesText } from './missions-progress.js';
 import { buildMissionWorld, drawMissionIcon } from './missions-world.js';
+import { createWalletStore, francsText, payKindText, upToPayText, paidTodayText, payNoteText, payOf, salaryFor, salaryPerHour, salaryLineText, salaryNoteText, incomeRateText } from './economy.js';
 import { gameClock, formatClock, dayText } from './game-clock.js';
 import { missionOpen, closedText, nextOpening, listGroups, searchMatches } from './mission-windows.js';
 import { t as translateUI, setLocalizedText } from './i18n.js';
@@ -49,6 +50,8 @@ import { HELIBLAST_FEATURES } from './missions-heliblast.js';
 import { ZAMBONI_FEATURES } from './missions-zamboni.js';
 import { SAMD_FEATURES } from './missions-samd.js';
 import { PARSENN_FEATURES } from './missions-parsenn.js';
+import { SOS_FEATURES } from './missions-sos.js';
+import { AMBULANCE_FEATURES } from './missions-ambulance.js';
 import { FONDUE_FEATURES } from './missions-fondue.js';
 import { el } from './dom.js';
 import { KEYS } from './storage-keys.js';
@@ -108,14 +111,15 @@ export function buildMissions(scene, hooks) {
   if (HELIPAD) Object.assign(SPITAL_PAD, { x: HELIPAD.x, z: HELIPAD.z, r: Math.max(5, (HELIPAD.radius || 7) - 0.5) });
   let listOverlay = null, world = null;
   const progress = createProgressStore(globalThis.localStorage, MISSIONS);
+  const wallet = createWalletStore(globalThis.localStorage); // (the player's francs, js/economy.js)
   const manager = new MissionManager({
     getMission,
     createRun: (def, opts) => {
-      const run = new MissionRun(scene, def, { ...hooks, missions: manager, progress, flashPoints: (n, anchor) => world?.flashPoints(n, anchor) }, opts);
+      const run = new MissionRun(scene, def, { ...hooks, missions: manager, progress, wallet, flashPoints: (n, anchor) => world?.flashPoints(n, anchor), flashFrancs: (n, anchor) => world?.flashFrancs(n, anchor) }, opts);
       globalThis.__slopdavosMission = run; // (test hooks: tools/probe scripts drive the mission through it)
       return run;
     },
-    showList: (note, opts) => { listOverlay = showList(manager, progress, note, hooks.fastForward, opts, { mapSystem: hooks.mapSystem, controllerManager: hooks.controllerManager }); },
+    showList: (note, opts) => { listOverlay = showList(manager, progress, note, hooks.fastForward, opts, { mapSystem: hooks.mapSystem, controllerManager: hooks.controllerManager }, wallet); },
     hideList: () => { listOverlay?.remove(); listOverlay = null; },
     setSearch: (search) => {
       // (the URL's other switches stay: a reload keeps ?quality=, ?memhud=, ...)
@@ -129,7 +133,7 @@ export function buildMissions(scene, hooks) {
     onFrame: (active, dt, cm) => world?.update(active, dt, cm)
   });
   try {
-    world = buildMissionWorld(scene, { manager, progress, mapSystem: hooks.mapSystem, controllerManager: hooks.controllerManager, fastForward: hooks.fastForward });
+    world = buildMissionWorld(scene, { manager, progress, wallet, mapSystem: hooks.mapSystem, controllerManager: hooks.controllerManager, fastForward: hooks.fastForward });
   } catch (error) { console.warn('[missions] the pins in the world could not be built', error); }
   // A race with other players (js/race-ui.js, js/race-session.js): the lobby for the mission `def`, or the room `code` of
   // a link (?race=<CODE>); loaded on demand, nothing of it in a lone player's game
@@ -149,6 +153,13 @@ export function buildMissions(scene, hooks) {
   };
   globalThis.__slopdavosMissions = manager; // (test hooks)
   globalThis.__slopdavosProgress = progress;
+  globalThis.__slopdavosWallet = wallet;
+  manager.wallet = wallet;
+  // (the standing income of the missions completed, francs a game hour, js/economy.js; summed again when one is completed)
+  let salary = null;
+  progress.subscribe(() => { salary = null; });
+  manager.salaryPerHour = () => (salary ??= salaryPerHour(MISSIONS, (id) => progress.entry(id)));
+  manager.flashFrancs = (n, anchor = null) => world?.flashFrancs(n, anchor); // (money from outside the missions, js/side-income-world.js)
   globalThis.__slopdavosMissionWorld = world;
   manager.fromSearch(location.search);
   const raceCode = new URLSearchParams(location.search).get('race');
@@ -161,7 +172,7 @@ export function buildMissions(scene, hooks) {
 /** ?mission=list: the missions to click on (the links keep their URLs: a new tab, a copied link work as ever), and in a
  *  second tab all the leaderboards (js/leaderboard-overview.js). `opts.tab`: 'boards' opens that tab, `opts.board` the
  *  list to show there. The ×, Esc and a click beside the dialog go back to the game */
-function showList(manager, progress, note = null, fastForward = null, { tab = 'missions', board = null } = {}, nav = null) {
+function showList(manager, progress, note = null, fastForward = null, { tab = 'missions', board = null } = {}, nav = null, wallet = null) {
   const overlay = el('div', 'mission-overlay');
   overlay.id = 'mission-overlay'; overlay.dataset.list = '1';
   const go = (a, id, night) => a.addEventListener('click', (e) => {
@@ -220,6 +231,10 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
 
   const total = el('p', 'mission-list-total');
   total.append(el('span', 'mission-score-star', '★'), el('strong', null, progress.points.toLocaleString('en-US')), el('span', null, ' ' + pointsOfText(progress.maxPoints.toLocaleString('en-US'))));
+  // (the wallet beside the points: what the missions have paid, js/economy.js)
+  if (wallet) total.append(el('span', 'mission-list-francs', francsText(wallet.francs)));
+  const income = manager.salaryPerHour?.() || 0; // (the standing income of the missions completed)
+  if (wallet && income) total.append(el('span', 'mission-list-income', incomeRateText(income)));
   missionsPane.append(total);
   // The game's time, and for what is closed now when it opens: "Wait until then" fast-forwards, and the list comes back
   // with the mission open (a link in a new tab, or ?mission=<id>, always starts it directly, moving the clock)
@@ -273,6 +288,8 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
     if (entry) meta.append(el('span', null, entry.medal ? MEDAL_LABELS[entry.medal] : 'Completed, no medal'));
     const score = el('span', 'mission-list-points', entry ? pointsText(entryPoints(entry)) : upToPointsText());
     meta.append(score);
+    const payLine = upToPayText(m); // (what it pays: "Wage up to Fr. 240")
+    if (payLine) meta.append(el('span', 'mission-list-pay', payLine));
     const b = best[bestTimeKey(m.id)];
     if (m.scoreMode) { if (Number.isFinite(entry?.bestScore)) meta.append(el('span', 'mission-list-best', scoreText(m, entry.bestScore))); }
     else if (Number.isFinite(b)) meta.append(el('span', 'mission-list-best', formatTime(b)));
@@ -732,6 +749,8 @@ class MissionRun {
     meta.append(el('span', null, stepsText(this.def.objectives.length)), el('span', null, this.night ? 'Night' : 'Day'),
       el('span', 'mission-dialog-best', this.bestText()));
     nodes.push(meta, medalLimits(this.def, this.hooks.progress?.medal(this.def.id)));
+    const payNode = this.payNode();
+    if (payNode) nodes.push(payNode);
     const licence = this.licenceNode(false);
     if (licence) nodes.push(licence);
     nodes.push(el('p', 'mission-dialog-note', 'The stopwatch starts with your first input after Start.'), ...this.boardNode(false));
@@ -767,6 +786,18 @@ class MissionRun {
       medalNode.append(big, words, el('span', `mission-award-points${award.points ? '' : ' is-zero'}`, `+${award.points}`));
       nodes.push(medalNode, medalLimits(this.def, award.bestMedal));
     }
+    // (what the run paid, js/economy.js: its kind, why this much, the francs)
+    let payBox = null;
+    if (r.pay) {
+      payBox = el('div', `mission-award mission-pay${r.pay.francs ? '' : ' is-zero'}`);
+      const words = el('div', 'mission-award-words');
+      words.append(el('strong', null, payKindText(r.pay.kind)), el('span', null, payNoteText(r.pay)));
+      payBox.append(el('span', 'mission-pay-coin', 'Fr.'), words, el('span', `mission-award-points mission-pay-francs${r.pay.francs ? '' : ' is-zero'}`, `+${francsText(r.pay.francs)}`));
+      nodes.push(payBox);
+      // (and what it brings in from now on, every game hour: the standing income, new or raised)
+      const salaryNote = r.salary ? salaryNoteText(r.salary.now, r.salary.before) : null;
+      if (salaryNote) nodes.push(el('p', 'mission-dialog-note mission-salary-note', salaryNote));
+    }
     const licence = this.licenceNode(true);
     if (licence) nodes.push(licence);
     const splits = el('ol', 'mission-dialog-splits');
@@ -783,6 +814,20 @@ class MissionRun {
     nodes.push(this.personalise(el('p', 'mission-dialog-text', this.def.finish), 'finish', this.def.finish, extras), ...this.boardNode(true));
     this.dialog('Mission complete', this.def.title, nodes, [['Restart', 'R', () => this.restart()], ['All missions', null, () => this.hooks.missions?.showList(), true], ['Back to the game', null, () => this.hooks.missions?.stop(), true]]);
     if (award?.points) requestAnimationFrame(() => this.hooks.flashPoints?.(award.points, medalNode.querySelector('.mission-award-points')));
+    if (r.pay?.francs) requestAnimationFrame(() => this.hooks.flashFrancs?.(r.pay.francs, payBox.querySelector('.mission-pay-francs')));
+  }
+
+  /** The briefing's line on what the mission pays (js/economy.js), and what it has paid today already; null: nothing */
+  payNode() {
+    const line = upToPayText(this.def);
+    if (!line) return null;
+    const box = el('p', 'mission-dialog-meta mission-pay-line');
+    box.append(el('strong', null, line));
+    const paid = this.hooks.wallet?.paidToday(this.def, gameClock.day) || 0;
+    if (paid) box.append(el('span', null, paidTodayText(paid)));
+    const salaryLine = salaryLineText(this.def, this.hooks.progress?.entry(this.def.id) || null);
+    if (salaryLine) box.append(el('span', 'mission-salary-line', salaryLine));
+    return box;
   }
 
   /** A mission that is a licence's exam (def.licence, js/missions-progress.js): the exam, the licence earned now, held, or not yet */
@@ -1039,7 +1084,11 @@ class MissionRun {
     const lic = this.def.licence;
     const licence = lic && this.hooks.progress?.grantLicence && lic.passed(this.state) ? this.hooks.progress.grantLicence(lic.id) : null;
     const award = this.hooks.progress ? this.hooks.progress.record(this.def, total, Date.now(), score) : null;
-    this.result = { total, score, best, previous, improved, award, licence };
+    // (the run's pay into the wallet: by this run's medal, once per game day, js/economy.js)
+    const pay = award && this.hooks.wallet ? this.hooks.wallet.credit(this.def, award.medal, gameClock.day) : null;
+    // (the standing income it brings from now on, and what it brought before this run)
+    const salary = award && payOf(this.def) ? { now: salaryFor(this.def, award.bestMedal), before: award.firstClear ? 0 : salaryFor(this.def, award.previousMedal) } : null;
+    this.result = { total, score, best, previous, improved, award, licence, pay, salary };
     this.noteEnd('finished', award?.medal ?? null);
     this.submitRanking(total, score);
     this.renderBest();
@@ -1423,4 +1472,6 @@ Object.assign(FEATURES, HELIBLAST_FEATURES); // hand charges thrown from the hel
 Object.assign(FEATURES, ZAMBONI_FEATURES); // the ice resurfacer in the Eisstadion's second intermission (js/missions-zamboni.js)
 Object.assign(FEATURES, SAMD_FEATURES); // the long break on the SAMD's roof: the gobs, the yard, the parapet (js/missions-samd.js)
 Object.assign(FEATURES, PARSENN_FEATURES); // the machinist's cab on the Parsennbahn (js/missions-parsenn.js)
+Object.assign(FEATURES, SOS_FEATURES); // the piste rescue on the Jakobshorn: the rescue sledge behind the skier (js/missions-sos.js)
+Object.assign(FEATURES, AMBULANCE_FEATURES); // the Spital's ambulance: the blue light, the patient, the stretcher (js/missions-ambulance.js)
 Object.assign(FEATURES, FONDUE_FEATURES); // the Drupal Mountain Camp's Fondue Night (js/missions-fondue.js)

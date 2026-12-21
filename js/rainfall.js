@@ -40,6 +40,7 @@ function dropGeometry(count) {
 // `night`: the lighting's night factor uniform (0 day … 1 midnight), so that the drops dim with the light
 export function buildRainfall(parent, { night = null } = {}) {
   const fade = uniform(0); // how hard it rains × height fade, set per frame
+  const cabin = uniform(0); // 1 while the camera sits in a closed cab (setCabin)
   const wind = uniform(new THREE.Vector2(0, 0)); // m/s, the drift (the streaks lean with it)
   const drifted = uniform(new THREE.Vector3()); // metres the wind has carried the drops, summed per frame (a change of wind
   // times the time since the start would throw the whole field sideways)
@@ -64,7 +65,8 @@ export function buildRainfall(parent, { night = null } = {}) {
   const offset = world.sub(cameraPosition);
   const a = abs(offset);
   const edge = smoothstep(BOX / 2, BOX * 0.36, max(a.x, max(a.y, a.z)));
-  const near = smoothstep(0.3, 1.4, length(offset));
+  // (in a closed cab, js/cockpit.js: nothing falls inside it, the rain begins beyond the glass)
+  const near = smoothstep(cabin.mul(1.3).add(0.3), cabin.mul(1.6).add(1.4), length(offset));
   const q = uv();
   const shape = smoothstep(0.5, 0.15, abs(q.x.sub(0.5))).mul(smoothstep(0, 0.25, q.y)).mul(smoothstep(1, 0.6, q.y));
   const light = night ? mix(float(1), float(0.22), night) : float(1);
@@ -84,6 +86,8 @@ export function buildRainfall(parent, { night = null } = {}) {
   return {
     mesh,
     setAmount(v) { amount = v; },
+    /** The camera sits in a vehicle's closed cab (the 'pov' camera, js/cockpit.js): no drops right round the eye */
+    setCabin(on) { cabin.value = on ? 1 : 0; },
     /** The wind, 0 calm .. 1 a stiff breeze (from the south-west, as the valley's rain mostly comes) */
     setWind(v) { wind.value.set(1.6 * v, 1.1 * v); },
     update(camera) {

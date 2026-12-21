@@ -439,7 +439,9 @@ function buildBioTruck() {
   // the body: the traffic's lofted cab and platform, white, with the player's brake and indicator lights
   const bodyMat = createLoftedCarMaterial(spec, 0xf1f2ee);
   bodyMat.userData.shared = true; // (cached by js/actor-models.js: not the run's to dispose)
-  const body = new THREE.Mesh(buildCarGeometry(spec, false).translate(0, 0, TRUCK_DZ), bodyMat);
+  // (moved forward as a mesh, not in its geometry: the lofted material draws glass, lamps and seams by the spec's coordinates)
+  const body = new THREE.Mesh(buildCarGeometry(spec, false), bodyMat);
+  body.position.z = TRUCK_DZ;
   body.castShadow = true;
   g.add(body);
   const fittings = new THREE.Mesh(truckFittings(), vertexMat({ roughness: 0.5, metalness: 0.25 }));

@@ -52,7 +52,8 @@ function cameraHarness(entity = {
   window.innerHeight = 900;
   const { CameraSystem } = loadModule(source, {
     globals: { window, document },
-    imports: { 'three/webgpu': { Vector3, PerspectiveCamera }, './landmarks.js': {}, './vehicle-specs.js': require('../js/vehicle-specs.js'), ...flatTerrainImports }
+    // (Matrix4: only the seated 'pov' camera uses it, riding in a vehicle's frame; these entities have no mesh)
+    imports: { 'three/webgpu': { Vector3, PerspectiveCamera, Matrix4: class Matrix4 {} }, './landmarks.js': {}, './vehicle-specs.js': require('../js/vehicle-specs.js'), './cockpit-specs.js': require('../js/cockpit-specs.js'), ...flatTerrainImports }
   });
   const camera = new CameraSystem(canvas, { getActiveEntity: () => entity });
   return {

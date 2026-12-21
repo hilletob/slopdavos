@@ -44,6 +44,7 @@ function flakeGeometry(count) {
 export function buildSnowfall(scene, { night = null } = {}) {
   const fade = uniform(0); // how hard it snows × height fade, set per frame
   const drifted = uniform(new THREE.Vector3()); // metres the wind has carried the flakes (summed in update)
+  const cabin = uniform(0); // 1 while the camera sits in a closed cab (setCabin)
   let amount = 0, windNow = 0.3, last = performance.now();
   const seed = attribute('seed', 'vec4');
   const t = time;
@@ -66,7 +67,8 @@ export function buildSnowfall(scene, { night = null } = {}) {
   const offset = world.sub(cameraPosition);
   const a = offset.abs();
   const edge = smoothstep(BOX / 2, BOX * 0.36, max(a.x, max(a.y, a.z)));
-  const near = smoothstep(0.4, 1.6, length(view.xyz));
+  // (in a closed cab, js/cockpit.js: nothing falls inside it, the flakes begin beyond the glass)
+  const near = smoothstep(cabin.mul(1.2).add(0.4), cabin.mul(1.4).add(1.6), length(view.xyz));
   const round = smoothstep(0.5, 0.12, length(uv().sub(0.5)));
   const light = night ? mix(float(1), float(0.16), night) : float(1);
   material.colorNode = vec3(0.86, 0.9, 0.98).mul(light);
@@ -83,6 +85,8 @@ export function buildSnowfall(scene, { night = null } = {}) {
   return {
     mesh,
     setAmount(a) { amount = a; },
+    /** The camera sits in a vehicle's closed cab (the 'pov' camera, js/cockpit.js): no flakes right round the eye */
+    setCabin(on) { cabin.value = on ? 1 : 0; },
     /** The wind, 0 calm .. 1 a stiff breeze (js/weather.js) */
     setWind(w) { windNow = w; },
     // Per frame: the fade from the snowfall and the camera's height above the ground; nothing drawn while it doesn't snow

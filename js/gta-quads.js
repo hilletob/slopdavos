@@ -135,7 +135,8 @@ export function createQuads({ scene, cm, trafficBodies = null }) {
       d.steer.rotation.y = car.steerAngle || 0;
       setQuadLamps(d.look, { night: cm.beamScale || 0, high: !!cm.highBeam, brake: car.carState?.value.x || 0, on: riding });
       d.rider.riderCrowd.begin();
-      if (riding) {
+      // (not drawn while the 'pov' camera sits in the rider's head with the instrument before it: js/cockpit.js)
+      if (riding && !car.cockpitShown) {
         d.seat.steerAngle = car.steerAngle || 0;
         d.rider.riderRig.ride(d.root, 0, d.seat);
         d.rider.riderCrowd.add(d.rider.riderRig, 0);

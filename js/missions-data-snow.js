@@ -157,7 +157,8 @@ export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
   let lx = r.vx - par * dx, ly = r.vy - par * dy, lz = r.vz - par * dz;
   const lat = Math.hypot(lx, ly, lz);
   // braking: the skis across, the sideways part kept as a skid and a strong friction; else carving
-  const grip = P.grip * (1 - 0.75 * brake);
+  // (P.brakeSkid: how much of the grip the brake takes; a snow plough keeps its edges, js/missions-data-sos.js)
+  const grip = P.grip * (1 - (P.brakeSkid ?? 0.75) * brake);
   const keep = Math.exp(-grip * dt);
   const lost = lat * (1 - keep);
   lx *= keep; ly *= keep; lz *= keep;

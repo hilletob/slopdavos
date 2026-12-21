@@ -27,9 +27,9 @@ test('every key is named once, says what it holds and what the cloud save does w
 test('the cloud save carries the same keys under the same names as before', () => {
   // (the names are the fields of the `world` column in the saves of existing players: they must not change)
   assert.deepEqual(Object.entries(WORLD_KEYS), [['player', 'slopdavos-player-state'], ['gta', 'slopdavos-gta'], ['clock', 'slopdavos-clock'],
-    ['figure', 'slopdavos-figure'], ['character', 'slopdavos-character']]);
-  assert.deepEqual([...CLOUD_KEYS].sort(), ['slopdavos-character', 'slopdavos-clock', 'slopdavos-figure', 'slopdavos-gta', 'slopdavos-mission-best',
-    'slopdavos-player-state', 'slopdavos-progress', 'slopdavos-stats', 'slopdavos-world-at']);
+    ['figure', 'slopdavos-figure'], ['character', 'slopdavos-character'], ['wallet', 'slopdavos-wallet'], ['finds', 'slopdavos-finds'], ['home', 'slopdavos-home']]);
+  assert.deepEqual([...CLOUD_KEYS].sort(), ['slopdavos-character', 'slopdavos-clock', 'slopdavos-figure', 'slopdavos-finds', 'slopdavos-gta', 'slopdavos-home', 'slopdavos-mission-best',
+    'slopdavos-player-state', 'slopdavos-progress', 'slopdavos-stats', 'slopdavos-wallet', 'slopdavos-world-at']);
   // forgetting the save takes every key the cloud carries, and leaves the device's own
   const s = memory(Object.fromEntries([...known].map((k) => [k, '1'])));
   clearLocalSave(s);

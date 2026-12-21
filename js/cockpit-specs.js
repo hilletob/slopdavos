@@ -1,0 +1,428 @@
+// js/cockpit-specs.js
+// The first-person view from the driver's seat (the camera preset 'pov', js/cameras.js; the interiors: js/cockpit.js):
+// where the eye sits in each vehicle and what stands around it, as numbers. Pure data and arithmetic (no three.js, no
+// DOM), so that the tests can load it as it is.
+//
+// Frame: the vehicle's own (x to the LEFT of the driver, y up, z ahead; the origin on the ground under the middle of
+// the body, as the models are built). Davos drives on the right: the driver sits on the left, at +x.
+//
+//   a cockpit   { kind, key, seat: [x, y, z], ... }: `kind` names the builder of js/cockpit.js (registerCockpit),
+//               `key` the built interior in its cache (one per kind of body, not per vehicle), `seat` the eye. The
+//               rest is the builder's own. An entity carries its cockpit as `entity.cockpit` and the seat for the
+//               camera as `entity.pov = { seat }` (seatOf()); js/gta-takeover.js sets both with every body the car wears.
+//   'cabin'     a closed cab laid out by cabin() from a handful of measures: the windscreen, the belt line, the roof,
+//               the walls; the dash, the instrument pod and the steering wheel placed from the eye (see cabin()).
+//               The VW T3, the traffic's cars, van and lorry, the VBD bus; the missions' lorries (lorryCockpit():
+//               the snow plough, the green-waste lorry, the ambulance, the tipper); the snow groomer; the train's cab.
+//   'quad'      no cabin: a small round instrument on the handlebars (the quad itself stays as it is drawn).
+//   'gauge'     the same for the bikes and for a work machine with an open seat (gauge(), openSeat()).
+//   'heli'      the helicopter's cockpit from the right-hand seat (HELI_COCKPIT).
+//   workSeat()  what a mission's work vehicle gives the camera, by its key in js/missions-kit.js VEHICLES.
+//
+// The dials: dialMax() the full scale for a top speed, dialAngle() the needle (and the ticks) for a value, revs() the
+// rev counter's share for a speed (there is no gearbox in the physics: it is made up from the speed).
+
+const DEG = Math.PI / 180;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+// --- The dials ------------------------------------------------------------------------------------------------------
+/** A dial's sweep: the needle turns from +DIAL_HALF (zero, at 8 o'clock) clockwise to -DIAL_HALF (full, at 4 o'clock) */
+export const DIAL_HALF = 120 * DEG;
+const DIAL_SCALES = [20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 300];
+/** The speedometer's full scale (km/h) for a vehicle that reaches `topKmh`: the next round scale with a little air */
+export function dialMax(topKmh) {
+  const want = Math.max(1, topKmh || 0) * 1.18;
+  return DIAL_SCALES.find((s) => s >= want) ?? DIAL_SCALES[DIAL_SCALES.length - 1];
+}
+/** The scale's divisions: a numbered tick every `label`, a long one every `major`, a short one every `minor` */
+export function dialSteps(max) {
+  if (max <= 20) return { label: 5, major: 5, minor: 1 };
+  if (max <= 60) return { label: 10, major: 10, minor: 5 };
+  if (max <= 120) return { label: 20, major: 10, minor: 5 };
+  if (max >= 300) return { label: 100, major: 50, minor: 10 }; // (the helicopter's airspeed)
+  // (in forties, as few figures as read well; 200 in fifties, or "80" and "120" would crowd each other at the top)
+  if (max % 50 === 0 && max % 80 !== 0) return { label: 50, major: 10, minor: 5 };
+  return { label: 40, major: 20, minor: 10 };
+}
+/** The needle's angle (rad, counter-clockwise from 12 o'clock as the driver sees it) for `value` on a scale 0..max */
+export function dialAngle(value, max, half = DIAL_HALF) {
+  return half - 2 * half * clamp((value || 0) / max, 0, 1);
+}
+/** The shown speed (km/h) of a body moving at `speed` m/s: the HUD's number (js/main.js) */
+export const shownKmh = (speed) => Math.abs(speed || 0) * 3.6;
+/**
+ * The rev counter's share of its scale (0..1) at `speed` m/s for a vehicle that reaches `top` m/s: five made-up gears,
+ * the revs climbing through each and dropping at the change; idling at a standstill.
+ */
+export function revs(speed, top) {
+  const f = clamp(Math.abs(speed || 0) / Math.max(1, top || 1), 0, 1);
+  const g = Math.pow(f, 0.75) * 5, gear = Math.min(4, Math.floor(g)), p = clamp(g - gear, 0, 1);
+  return gear === 0 ? 0.13 + 0.62 * p : 0.34 + 0.44 * p;
+}
+
+// --- A cabin's layout -----------------------------------------------------------------------------------------------
+// The instruments and the wheel are placed from the eye, not from the body: the pod's middle CLUSTER_DROP under the
+// line of sight ahead (in the lower third of the picture, above the HUD's key hints), the wheel's rim just under it
+// (WHEEL_TOP), so that the rim never hides the dials or the road. What the body gives is how far ahead the pod may
+// stand (not through the windscreen) and where the dash's shelf lies (the windscreen's foot).
+export const CLUSTER_DROP = 21 * DEG, WHEEL_TOP = 28.5 * DEG;
+const POD_AHEAD = 0.64; // the pod's face ahead of the eye, m, where there is room
+/** The camera's pitch from a seat (rad, + up) for the orbit's pitch offset (js/cameras.js): a little down at rest, on
+ *  the road and the dials; from 12° up to 26° down */
+export const seatPitch = (orbitPitch) => Math.atan((-0.8 - 30 * Math.sin(orbitPitch || 0)) / 40);
+
+const WHEELS = {
+  car: { radius: 0.185, rake: 26 * DEG, spokes: 3, ratio: 7.5, ahead: 0.42 },
+  van: { radius: 0.205, rake: 52 * DEG, spokes: 2, ratio: 9, ahead: 0.4 }, // (the T3's: big, thin and flat)
+  lorry: { radius: 0.225, rake: 60 * DEG, spokes: 4, ratio: 10, ahead: 0.38 },
+  groomer: { radius: 0.15, rake: 38 * DEG, spokes: 3, ratio: 1.6, ahead: 0.4 } // (the snow groomer's small wheel)
+};
+// (the colours: the dash and its pad, the doors' panels, the pillars, the roof lining, the seats, the floor)
+const TRIMS = {
+  car: { dash: 0x4b4e54, pad: 0x5a5e65, panel: 0x62666d, pillar: 0x6c7076, liner: 0x9a9da2, seat: 0x4d5158, floor: 0x35373b },
+  t3: { dash: 0x45464a, pad: 0x535458, panel: 0x857b6b, pillar: 0x9b9485, liner: 0xc9c2b1, seat: 0x8e7c62, floor: 0x3b3935 },
+  lorry: { dash: 0x52565c, pad: 0x60656c, panel: 0x696e75, pillar: 0x73777d, liner: 0xa3a6aa, seat: 0x4a5260, floor: 0x393b3f },
+  bus: { dash: 0x565a61, pad: 0x666b72, panel: 0x9a9ea3, pillar: 0xb4b7ba, liner: 0xd6d8da, seat: 0x2a52a0, floor: 0x55585d },
+  rail: { dash: 0x4a4e55, pad: 0x33363b, panel: 0x8c9096, pillar: 0x2a2c30, liner: 0xc4c6c8, seat: 0x3a4250, floor: 0x44474c }
+};
+
+/**
+ * A cabin from its measures (see the fields below); gives back the full cockpit: the measures, and the pod, the wheel
+ * and the dash placed from the seat.
+ *   key        the cache key
+ *   seat       [x, y, z] the eye
+ *   screen     { z0, y0, z1, y1 }: the windscreen's foot and head
+ *   halfW, roofHalfW   the cabin's inner half width at the belt line and under the roof
+ *   floor, belt, roof  heights: the floor, the side windows' sill, the ceiling
+ *   back       { z, kind: 'window' | 'wall' | 'saloon', sill?: y } the cabin's rear end
+ *   pillars    [z, ...] the pillars behind the windscreen's (B, C ...)
+ *   benches    [z, ...] the seat rows behind the front seats (their backrests)
+ *   wheel      'car' | 'van' | 'lorry' | 'groomer' | null (none: the train's desk)
+ *   dials      [{ kind: 'speed' | 'rpm' | 'fuel', max?, red? }, ...] left to right (speed: max by the vehicle's top speed)
+ *   topKmh     the top speed the speedometer's scale is chosen for (else the entity's drive.speed)
+ *   single     one seat only (the groomer, the train: the driver in the middle)
+ *   outside    [{ size: [w, h, l], at: [x, y, z], colour, rx?, ry? }, ...] what is seen of the vehicle itself outside the
+ *              glass once its body is hidden (the groomer's nose and blade)
+ *   bonnet     [[z, halfW, y, crown], ...] | null: what is seen of the body ahead of the windscreen
+ *   mirror     the interior mirror; mirrors: 'car' | 'tall' | null the door mirrors
+ *   extras     ['radio' | 'console' | 'stick' | 'taximeter' | 'blue' (the patrol car's lamp) | 'beacon' (a works vehicle's)
+ *              | 'joysticks' (the groomer's, on the armrests) | 'lever' (the train's power and brake lever) | 'screen']
+ *   trim       'car' | 't3' | 'lorry' | 'bus' | 'rail'
+ *   door       [z0, z1] | null: a glazed door on the right (the bus)
+ */
+export function cabin(o) {
+  const [sx, sy, sz] = o.seat, s = o.screen;
+  // the windscreen's plane: z at height y
+  const screenZ = (y) => s.z0 + (s.z1 - s.z0) * clamp((y - s.y0) / (s.y1 - s.y0), 0, 1);
+  const w = { ...WHEELS[o.wheel || 'car'], ...(o.wheelFit || {}) };
+  const steered = o.wheel !== null;
+  // the pod: its face `ahead` of the eye and CLUSTER_DROP under it, as far ahead as the windscreen lets it (a pod
+  // that has to stand nearer is smaller by as much: the same size in the picture)
+  let ahead = o.clusterAhead ?? POD_AHEAD;
+  for (let i = 0; i < 3; i++) ahead = Math.min(ahead, screenZ(sy - ahead * Math.tan(CLUSTER_DROP) + 0.09) - 0.07 - sz);
+  const k = Math.min(1, ahead / POD_AHEAD), r = 0.064 * k;
+  const cy = sy - ahead * Math.tan(CLUSTER_DROP);
+  // the wheel: the top of its rim WHEEL_TOP under the line of sight
+  const topAhead = w.ahead + w.radius * Math.sin(w.rake);
+  const wy = sy - topAhead * Math.tan(WHEEL_TOP) - w.radius * Math.cos(w.rake);
+  // the dash's top: at the windscreen's foot, and under the pod (which stands on it)
+  const height = 0.17 * k, shelf = Math.min(s.y0 + 0.01, cy - (height / 2 + 0.01) * Math.cos(CLUSTER_DROP) - 0.012);
+  return {
+    kind: 'cabin', mirror: false, mirrors: 'car', extras: [], pillars: [], benches: [], bonnet: null, door: null, paint: null,
+    dials: [{ kind: 'rpm', max: 7, red: 6 }, { kind: 'speed' }],
+    ...o,
+    trim: { ...TRIMS[o.trim || 'car'] },
+    wheel: steered ? { ...w, at: [sx, wy, sz + w.ahead] } : null,
+    cluster: { at: [sx, cy, sz + ahead], tilt: CLUSTER_DROP, r, width: 0.36 * k, height, scale: k },
+    dash: { top: shelf, edge: sz + ahead - 0.03, front: s.z0 + 0.16 }
+  };
+}
+
+// --- The bodies -------------------------------------------------------------------------------------------------------
+/** The VW T3 (js/vw-t3.js): forward control, the seat over the front axle, the flat windscreen right ahead, no bonnet */
+export const T3_COCKPIT = cabin({
+  key: 't3', trim: 't3', wheel: 'van',
+  seat: [0.42, 1.5, 1.3],
+  screen: { z0: 2.2, y0: 1.25, z1: 1.68, y1: 1.8 },
+  halfW: 0.85, roofHalfW: 0.8, floor: 0.6, belt: 1.29, roof: 1.84,
+  back: { z: -2.2, kind: 'window', sill: 1.32 }, pillars: [0.72, -0.45, -1.62], benches: [-0.25, -1.45],
+  dials: [{ kind: 'fuel' }, { kind: 'speed' }],
+  mirror: true, extras: ['radio', 'stick']
+});
+
+// A curve of js/actor-models.js BODY_SPECS ([[z, value], ...], z falling) at z, straight between its points
+function curve(points, z) {
+  if (z >= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [z1, v1] = points[i];
+    if (z >= z1) { const [z0, v0] = points[i - 1]; return v0 + (v1 - v0) * (z0 - z) / (z0 - z1 || 1); }
+  }
+  return points[points.length - 1][1];
+}
+/** What the driver sees of a lofted body ahead of its windscreen: stations [z, half width, edge height, crown] from
+ *  the cowl to the nose, rounded off into the tip as the body is (spec.nose) */
+export function bonnetOf(spec, dz = 0) {
+  const z0 = spec.cabin.cowl, z1 = spec.zFront;
+  if (z1 - z0 < 0.3) return null;
+  const out = [], n = Math.max(3, Math.round((z1 - z0) / 0.22));
+  const tip = (t, [len, value, power], full) => {
+    const u = clamp((z1 - t) / len, 0, 1); // 0 at the tip, 1 where the rounding begins
+    return value + (full - value) * Math.pow(1 - Math.pow(1 - u, power), 1 / power);
+  };
+  for (let i = 0; i <= n; i++) {
+    const z = z0 + (z1 - z0) * (i === n ? 0.985 : i / n);
+    out.push([
+      +(z + dz).toFixed(3),
+      +tip(z, spec.nose.halfWidth, curve(spec.halfWidth, z)).toFixed(3),
+      +tip(z, spec.nose.edge, curve(spec.edge, z)).toFixed(3),
+      +curve(spec.crown, z).toFixed(3)
+    ]);
+  }
+  return out;
+}
+
+// What differs by the kind of traffic body (js/actor-models.js BODY_SPECS): how far behind the windscreen's head the
+// driver sits and how far under the roof, the wheel, the dials
+const CAR_KINDS = {
+  sedan: {}, taxi: { extras: ['radio', 'console', 'taximeter'] }, hatch: {}, suv: {},
+  // (the van and the lorry: the windscreen close ahead, the seat high, the wheel flat)
+  van: { behind: 0.46, under: 0.4, wheel: 'van', dials: [{ kind: 'rpm', max: 6, red: 5 }, { kind: 'speed' }], extras: ['radio', 'stick'] },
+  truck: { behind: 0.36, under: 0.43, wheel: 'lorry', trim: 'lorry', mirrors: 'tall', mirror: false, across: 0.52, dials: [{ kind: 'rpm', max: 3, red: 2.5 }, { kind: 'speed' }], extras: ['radio', 'stick'] }
+};
+/**
+ * The cockpit of a traffic body (`bodyType` of js/actor-models.js BODY_SPECS, `spec` its entry): the eye under the
+ * roof's front edge on the left, the cabin by the body's own curves, its bonnet ahead in its paint ([r, g, b] linear).
+ */
+export function carCockpit(bodyType, spec, { police = false, paint = null } = {}) {
+  const k = CAR_KINDS[bodyType] || CAR_KINDS.sedan, c = spec.cabin;
+  const lorry = bodyType === 'truck';
+  const roofY = c.roofY[0][1];
+  const seatZ = c.roofFront - (k.behind ?? 0.21);
+  const outer = curve(spec.halfWidth, seatZ);
+  const belt = curve(spec.edge, seatZ) + 0.015;
+  const seat = [+(outer * (k.across ?? 0.42)).toFixed(3), +(roofY - (k.under ?? 0.25)).toFixed(3), +seatZ.toFixed(3)];
+  const extras = [...(k.extras || ['radio', 'console'])];
+  if (police) extras.push('blue');
+  return cabin({
+    key: `${spec.name}${police ? '|police' : ''}`, trim: k.trim || 'car', wheel: k.wheel || 'car',
+    seat,
+    screen: { z0: c.cowl, y0: +curve(spec.edge, c.cowl).toFixed(3), z1: c.roofFront, y1: roofY - 0.03 },
+    halfW: +(outer - 0.085).toFixed(3), roofHalfW: +(c.rail[0] - 0.03).toFixed(3),
+    // (the floor: over the sill, a lorry's cab floor high over its frame)
+    floor: +Math.max(curve(spec.sill, seatZ) + 0.04, belt - 0.72).toFixed(3), belt: +belt.toFixed(3), roof: +(roofY - 0.07).toFixed(3),
+    // (a lorry's cab ends in a wall where its box begins; a car's cabin at its rear window)
+    back: lorry ? { z: c.deck - 0.02, kind: 'wall' } : { z: c.deck, kind: 'window', sill: +(curve(spec.edge, c.deck) + 0.02).toFixed(3), head: c.roofRear },
+    pillars: lorry ? [] : c.pillars.filter((z) => z < seatZ + 0.1),
+    benches: lorry ? [] : bodyType === 'van' ? [seatZ - 1.0, seatZ - 1.95] : [seatZ - 0.92],
+    dials: k.dials || [{ kind: 'rpm', max: 7, red: 6 }, { kind: 'speed' }],
+    bonnet: bonnetOf(spec), paint: paint ? [...paint] : null,
+    mirror: k.mirror ?? true, mirrors: k.mirrors || 'car', extras
+  });
+}
+
+/** A VBD bus (js/vbd.js, the Citaro; `halfL`: half the length of the car the driver sits in, the front car of an
+ *  articulated one): the seat high on its platform at the front left, the saloon behind */
+export function busCockpit({ halfL = 6 } = {}) {
+  const f = halfL;
+  return cabin({
+    key: `bus|${f.toFixed(2)}`, trim: 'bus', wheel: 'lorry',
+    seat: [0.72, 1.98, +(f - 1.62).toFixed(3)],
+    screen: { z0: f - 0.14, y0: 1.08, z1: f - 0.34, y1: 2.78 },
+    halfW: 1.2, roofHalfW: 1.16, floor: 0.82, belt: 1.32, roof: 2.72,
+    back: { z: -f + 0.1, kind: 'saloon' }, pillars: [f - 2.05],
+    dials: [{ kind: 'rpm', max: 3, red: 2.5 }, { kind: 'speed' }],
+    door: [f - 1.85, f - 0.6], mirrors: 'tall', extras: ['radio'], clusterAhead: 0.66
+  });
+}
+
+/**
+ * A cab-over lorry built on the traffic's lofted body with its own spec (the snow plough of js/missions-plough.js, the
+ * green-waste lorry of js/missions-rural.js, the ambulance of js/missions-ambulance.js): the cab by the spec's own
+ * numbers (`roofY` the roof, `belt` the windows' sill, `halfW` the body's half width at the doors, `rail` the roof's,
+ * `cowl`, `roofFront`, `deck` of its cabin; `dz`: the body mesh stands this far ahead of the model's origin). No
+ * bonnet; the mirrors and whatever stands before the cab are the model's own, left as they are.
+ */
+export function lorryCockpit({ key, roofY, belt, halfW, rail, dz = 0.2, cowl = 2.42, roofFront = 2.12, deck = 0.99, across = 0.57, extras = ['radio', 'stick', 'beacon'], wheel = 'lorry', trim = 'lorry', bonnet = null, paint = null, mirrors = null }) {
+  const r = (v) => +v.toFixed(3);
+  return cabin({
+    key, trim, wheel,
+    seat: [r((halfW - 0.1) * across), r(roofY - 0.44), r(roofFront + dz - 0.48)],
+    screen: { z0: r(cowl + dz - 0.02), y0: r(belt), z1: r(roofFront + dz - 0.02), y1: r(roofY - 0.06) },
+    halfW: r(halfW - 0.1), roofHalfW: r(rail - 0.06), floor: r(belt - 0.68), belt: r(belt + 0.02), roof: r(roofY - 0.12),
+    back: { z: r(deck + dz + 0.03), kind: 'wall' },
+    dials: [{ kind: 'rpm', max: 3, red: 2.5 }, { kind: 'speed' }],
+    mirrors, extras, bonnet, paint
+  });
+}
+/** The snow plough: the blade, the plough lamps and the mirrors ahead are the model's own */
+export const PLOUGH_COCKPIT = lorryCockpit({ key: 'plough', roofY: 2.62, belt: 1.7, halfW: 1.06, rail: 0.98 });
+/** The green-waste lorry (js/missions-rural.js TRUCK_SPEC) and the ambulance (js/missions-ambulance.js SPEC: a van's
+ *  cab before the box, its windscreen further ahead and lower) */
+export const BIO_COCKPIT = lorryCockpit({ key: 'bio', roofY: 2.42, belt: 1.57, halfW: 1.0, rail: 0.93 });
+// (the ambulance's short bonnet in its yellow: the nose of its SPEC, the curves bonnetOf() reads)
+const AMBULANCE_NOSE = {
+  zFront: 2.9, cabin: { cowl: 2.2 },
+  halfWidth: [[2.9, 0.9], [2.3, 0.97], [1.05, 0.99]], edge: [[2.8, 1.0], [2.45, 1.14], [2.1, 1.23]], crown: [[2.8, 0.03], [2.1, 0.02]],
+  nose: { halfWidth: [0.26, 0.78, 3], edge: [0.12, 0.94, 3] }
+};
+export const AMBULANCE_COCKPIT = lorryCockpit({
+  key: 'ambulance', roofY: 2.28, belt: 1.25, halfW: 0.98, rail: 0.86, dz: 0, cowl: 2.2, roofFront: 1.7, deck: 0.9,
+  wheel: 'van', trim: 'car', extras: ['radio', 'stick', 'blue'], bonnet: bonnetOf(AMBULANCE_NOSE), paint: [0.86, 0.77, 0.012]
+});
+/**
+ * The tipper (js/missions-work.js buildTipperModel: the MAN of assets/models/dump-truck.glb at 1.28): its cab's painted
+ * shell, its dark panes, its black plastic (the model's own dashboard and wheel, which would cross this one's; the
+ * bumper, the visor and the mirrors' housings with them) and the mirrors' glass are parts of their own (TIPPER_SHELL),
+ * hidden from the seat; the chassis, the lamps and the bed stay, the mirrors are the interior's own. The cab by the
+ * model's measures (the panes 1.92-2.69 m up, the shell 1.22 m to the side, its front at 3.73 m), cut off behind the seats.
+ */
+export const TIPPER_COCKPIT = lorryCockpit({ key: 'tipper', roofY: 2.75, belt: 1.92, halfW: 1.22, rail: 1.1, dz: 0, cowl: 3.62, roofFront: 3.4, deck: 2.3, mirrors: 'tall' });
+export const TIPPER_SHELL = ['main_color', 'windows', 'plastic', 'mirrors'].map((part) => `body_main_1_dumper_truck_${part}_0`);
+
+// --- The other modes (js/vehicle-specs.js): the groomer, the train, the helicopter, the bikes --------------------------
+const GROOMER_RED = 0xb3121b, GROOMER_BLACK = 0x1a1c1e;
+/**
+ * The snow groomer (js/snowcat.js: its whole body is one mesh with dark panes for glass, hidden from the seat): the
+ * driver in the middle of the cab high over the tracks, the raked windscreen close ahead, a small wheel and the two
+ * joysticks; outside, the red nose under the windscreen, the blade with its wings and marker poles before it, the
+ * mudguards over the tracks and the engine hood behind (the model's own measures).
+ */
+export const SNOWCAT_COCKPIT = cabin({
+  key: 'snowcat', trim: 'lorry', wheel: 'groomer', single: true, topKmh: 25,
+  // (high and close to the glass: from there the blade's top edge shows over the long nose)
+  seat: [0, 2.5, 0.78],
+  screen: { z0: 1.4, y0: 1.78, z1: 1.25, y1: 2.8 },
+  halfW: 0.93, roofHalfW: 0.93, floor: 1.46, belt: 1.76, roof: 2.8,
+  back: { z: -0.5, kind: 'window', sill: 1.78 }, pillars: [0.42],
+  dials: [{ kind: 'rpm', max: 3, red: 2.5 }, { kind: 'speed' }],
+  mirrors: 'tall', extras: ['joysticks', 'beacon'],
+  outside: [
+    { size: [2.24, 0.3, 0.62], at: [0, 1.61, 1.71], colour: GROOMER_RED }, // the nose's deck
+    { size: [2.24, 0.06, 0.52], at: [0, 1.6, 2.22], colour: GROOMER_RED, rx: 0.675 }, // ... sloping to the lamps
+    { size: [2.24, 1.0, 0.08], at: [0, 0.54, 3.03], colour: GROOMER_RED }, // the blade
+    { size: [2.24, 0.16, 0.1], at: [0, 1.08, 3.15], colour: GROOMER_RED }, // ... its top curling forward
+    ...[1, -1].flatMap((s) => [
+      { size: [1.06, 1.12, 0.08], at: [s * 1.604, 0.6, 3.196], colour: GROOMER_RED, ry: -s * 0.42 }, // its wings
+      { size: [0.04, 0.75, 0.04], at: [s * 2.088, 1.5, 3.362], colour: 0xff6a00 }, // the marker poles
+      { size: [0.045, 0.2, 0.045], at: [s * 2.088, 1.97, 3.362], colour: GROOMER_BLACK },
+      { size: [0.92, 0.07, 4.05], at: [s * 1.66, 1.155, -0.22], colour: GROOMER_BLACK } // the mudguards
+    ]),
+    { size: [2.36, 0.8, 1.86], at: [0, 1.86, -1.43], colour: GROOMER_RED }, // the engine hood
+    { size: [0.95, 0.5, 0.8], at: [0, 2.65, -1.35], colour: GROOMER_RED } // the winch
+  ]
+});
+
+/**
+ * The RhB railcar's cab (js/rhb.js: the Capricorn's end car; the entity is the cab's point on the track, 2.4 m behind
+ * the nose, at the rails' height): the driver in the middle behind the raked wrap-round windscreen, the desk with the
+ * speedometer (to the line's 60 km/h) and a display, the power and brake lever at the right hand. The train's own
+ * shell is not seen from within (its faces look outwards).
+ */
+export const RHB_COCKPIT = cabin({
+  key: 'rhb', trim: 'rail', wheel: null, single: true, topKmh: 60,
+  seat: [0, 2.45, 0.85],
+  screen: { z0: 2.12, y0: 1.76, z1: 1.42, y1: 2.9 },
+  halfW: 1.12, roofHalfW: 1.0, floor: 1.2, belt: 1.74, roof: 3.0,
+  back: { z: -0.55, kind: 'wall' },
+  dials: [{ kind: 'speed' }],
+  mirrors: null, extras: ['lever', 'screen']
+});
+
+/**
+ * Rega's H145 (js/actor-models.js: the lofted fuselage, hidden from the seat with everything fixed to it; the rotor
+ * stays): the pilot on the right (-x), the wide instrument panel on its pedestal with the airspeed, the altimeter
+ * (metres above the sea, the HUD's number: the long hand the hundreds, the short one the thousands) and the vertical
+ * speed before him, the cyclic between the knees, the canopy's centre post and door posts, glass down to the chin.
+ */
+export const HELI_COCKPIT = {
+  kind: 'heli', key: 'h145', topKmh: 250,
+  seat: [-0.36, 1.55, 1.42],
+  floor: 0.62, roof: 2.0, halfW: 0.88, sill: 1.0, back: 0.86, post: 1.72,
+  // (the canopy's top line over the nose, js/actor-models.js fuselageProfile: [z, y])
+  canopy: [[3.04, 1.3], [2.72, 1.56], [2.25, 1.84], [1.72, 2.0]],
+  panel: { ahead: 0.64, halfW: 0.58, height: 0.21, r: 0.06, gap: 0.15 },
+  climbMax: 16
+};
+
+/**
+ * A round instrument on a handlebar or a console, for a seat in the open (the bikes, the ice resurfacer, the snow
+ * blower, the mower): `seat` the eye, `pitch` how far it looks down by itself, `at` the instrument (in the frame it
+ * hangs in), `tilt` its face's lean, `r` its radius.
+ */
+export const gauge = (o) => ({ kind: 'gauge', tilt: 40 * DEG, r: 0.055, pitch: 0.16, ...o });
+/** The bicycle (js/controllers.js createCyclistEntity: the bars fixed on the frame) and the cargo bike (its bars turn:
+ *  the instrument hangs on them, `at` from the bars' pivot) */
+export const BIKE_COCKPIT = gauge({ key: 'bike', seat: [0, 1.62, -0.45], pitch: 0.14, r: 0.06, at: [0, 1.035, 0.44], topKmh: 69 });
+export const CARGOBIKE_COCKPIT = gauge({ key: 'cargobike', seat: [0, 1.62, -0.8], pitch: 0.14, r: 0.06, at: [0, 0.345, 0.085], topKmh: 69 });
+/** A work vehicle driven from an open seat (js/missions-work.js: `seat` of its model, js/pedestrians.js PersonRig.ride's
+ *  frame: the saddle and the bars or wheel the hands hold) */
+export function openSeat(key, seat, topKmh, top = Infinity) {
+  const r = (v) => +v.toFixed(3);
+  return gauge({
+    key: `seat|${key}`, topKmh, pitch: 0.06,
+    // (a seated driver's eyes over the saddle; under a roof, `top`, clear of it)
+    seat: [0, r(Math.min(seat.seat.y + 0.74, top - 0.72)), r(seat.seat.z)],
+    at: [0, r(seat.bars.y + 0.01), r(seat.bars.z + 0.15)]
+  });
+}
+
+/** The quad (js/quad.js): the rider's eyes over the saddle, sitting upright, the look a little down onto the bars
+ *  and the track (`pitch`, rad below a car driver's); the instrument stands on the bars' clamp and turns with them
+ *  (`pivot`: js/quad.js QUAD_MODEL.steerPivot; `at`: from it). The rider's own figure is hidden meanwhile
+ *  (js/gta-quads.js: the eye sits in its head). */
+export const QUAD_COCKPIT = {
+  kind: 'quad', key: 'quad',
+  seat: [0, 1.42, -0.22], pitch: 0.14,
+  pivot: [0, 0.93, 0.27], at: [0, 0.15, 0.08], tilt: 38 * DEG, r: 0.062
+};
+
+/** The seat for the camera: what an entity carries as `pov` (js/cameras.js) */
+export const seatOf = (cockpit) => (cockpit.pitch ? { seat: cockpit.seat, pitch: cockpit.pitch } : { seat: cockpit.seat });
+
+/**
+ * What a mission's work vehicle gives the 'pov' camera (js/missions-work.js workVehicle; `key` of js/missions-kit.js
+ * VEHICLES, `v` its model, `bodies` js/actor-models.js BODY_SPECS): { pov, cockpit, povHide } for the car entity.
+ *  - a lofted lorry or van (the plough, the green-waste lorry, the ambulance, the post van): its cab's interior, the
+ *    body mesh (the model's first) hidden meanwhile; the fittings on it stay
+ *  - the tipper: its cab's interior, the loaded model's cab shell and panes hidden (`ready`: not before it is loaded)
+ *  - a machine with an open seat (`v.seat`: the ice resurfacer, the snow blower, the mower, the quad): the driver's
+ *    eyes and a small speedometer; the driver's figure is not drawn meanwhile
+ *  - anything else (the refuse truck: a closed model in one piece per paint): the camera over the nose (roofSeat)
+ * The interior hangs on the model (`anchor`), which follows the hidden car.
+ */
+const WORK_CABS = {
+  plough: () => PLOUGH_COCKPIT,
+  bioTruck: () => BIO_COCKPIT,
+  ambulance: () => AMBULANCE_COCKPIT,
+  postVan: (bodies) => bodies?.van && carCockpit('van', bodies.van, { paint: [0.93, 0.6, 0.0] })
+};
+export function workSeat(key, v, bodies = null) {
+  if (key === 'snowfarmTipper' || key === 'tipper') {
+    let shell = null;
+    const parts = () => (shell?.length ? shell : (shell = TIPPER_SHELL.map((name) => v.group.getObjectByName(name)).filter(Boolean)));
+    const cockpit = { ...TIPPER_COCKPIT, anchor: v.group, beacon: () => true, ready: () => parts().length === TIPPER_SHELL.length };
+    return { pov: seatOf(cockpit), cockpit, povHide: parts };
+  }
+  const cab = WORK_CABS[key]?.(bodies);
+  if (cab) {
+    // (the works vehicles' beacon turns all the time; the ambulance's blue lamps as its mission switches them: `blue`)
+    const cockpit = { ...cab, anchor: v.group, beacon: key === 'ambulance' ? () => !!v.blue : () => true };
+    return { pov: seatOf(cockpit), cockpit, povHide: [v.group.children.find((o) => o.isMesh)] };
+  }
+  if (key === 'quad') { const cockpit = { ...QUAD_COCKPIT, anchor: v.group }; return { pov: seatOf(cockpit), cockpit, povHide: null }; }
+  if (v.seat?.seat && v.seat.bars) {
+    const cockpit = { ...openSeat(key, v.seat, (v.drive?.speed || 6) * 3.6, v.dims?.top), anchor: v.group };
+    return { pov: seatOf(cockpit), cockpit, povHide: null };
+  }
+  return { pov: v.pov || roofSeat(v.dims), cockpit: false, povHide: null };
+}
+
+/**
+ * A vehicle without a cockpit of its own (a mission's work vehicle, js/missions-work.js: only its outline is known):
+ * a camera over its nose at the height of its roof, where nothing of the vehicle stands in the way (a lorry's beacon,
+ * a groomer's lamps: all behind it).
+ */
+export function roofSeat(dims) {
+  const top = dims?.top ?? 1.9, halfL = dims?.halfL ?? 2.3;
+  return { seat: [0, +(top + 0.14).toFixed(3), +(halfL * 0.86).toFixed(3)] };
+}

@@ -444,6 +444,7 @@ export function buildWinterSports(scene) {
   }
 
   scene.add(group);
+  group.userData.riders = agents; // (who is on the runs now, { active, x, y, z }: js/missions-sos.js keeps its rescue sledge clear of them)
   const api = { group, update, stats: () => ({ ...stats, triangles }) };
   if (typeof window !== 'undefined') window.__winterSports = api; // (probe hook)
   return api;

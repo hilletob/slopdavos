@@ -829,8 +829,8 @@ function buildCarSidePatch(spec, side, z0, z1, y0, y1, offset = 0.003, nz = 10, 
         const b = a + 1;
         const c = a + nz + 1;
         const d = c + 1;
-        if (side > 0) indices.push(a, b, c, b, d, c);
-        else indices.push(a, c, b, b, c, d);
+        // (one winding for both sides: z already runs the other way on the −x side, so the faces look outwards on both)
+        indices.push(a, b, c, b, d, c);
       }
     }
   }

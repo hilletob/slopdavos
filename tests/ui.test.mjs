@@ -41,7 +41,7 @@ test('the menu holds the language, the sound, the clean view, the credits and th
   assert.match(menu, /id="btn-hud-menu" class="pop-item"/);
   assert.match(menu, /id="btn-credits-menu" class="pop-item"/);
   assert.match(menu, /href="\.\/privacy\.html"/);
-  for (const text of ['Menu', 'Language', 'Sound', 'On', 'Off', 'Clean view', 'About', 'Missions: points and medals', 'Game time: fast-forward']) {
+  for (const text of ['Menu', 'Language', 'Sound', 'On', 'Off', 'Clean view', 'About', 'Missions: points, medals and francs', 'Game time: fast-forward']) {
     assert.match(i18n, new RegExp(`\\['${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}', '`), `${text} has its German`);
   }
 });

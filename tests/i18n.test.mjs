@@ -573,6 +573,122 @@ test('the end panels: failed and aborted, the awards, the score units and the su
     assert.equal(limit, 'Gold 3 goals ahead');
     assert.equal(t(limit), 'Gold 3 Tore Vorsprung');
   }
+  // (the money, js/economy.js: what a mission pays, what came in and why)
+  {
+    const E = await import('../js/economy.js');
+    says(E.upToPayText({ id: 'snow-shovel' }), 'Wage up to Fr. 140', 'Lohn bis Fr. 140');
+    says(E.upToPayText({ id: 'ski-slalom' }), 'Prize money up to Fr. 250', 'Preisgeld bis Fr. 250');
+    says(E.upToPayText({ id: 'ibex-hunt' }), 'Proceeds up to Fr. 350', 'Erlös bis Fr. 350');
+    says(E.payKindText('wage'), 'Wage', 'Lohn');
+    says(E.paidTodayText(65), 'Paid today: Fr. 65 · a better run pays the difference', 'Heute bezahlt: Fr. 65 · ein besserer Lauf bringt die Differenz');
+    says(E.payNoteText({ medal: 'silver', francs: 100, before: 0 }), 'Silver: 70 % of the full amount', 'Silber: 70 % des vollen Betrags');
+    says(E.payNoteText({ medal: null, francs: 35, before: 0 }), 'No medal: 25 % of the full amount', 'Ohne Medaille: 25 % des vollen Betrags');
+    says(E.payNoteText({ medal: 'gold', francs: 75, before: 65 }), 'Better than earlier today: the difference to Fr. 65', 'Besser als vorhin: die Differenz zu Fr. 65');
+    says(E.payNoteText({ medal: 'gold', francs: 0, before: 140 }), 'Already paid today (Fr. 140) · paid again tomorrow', 'Heute schon bezahlt (Fr. 140) · morgen gibt es wieder Geld');
+    assert.equal(t('Missions: points, medals and francs'), 'Missionen: Punkte, Medaillen und Franken');
+  }
+  // (the open world's money, js/side-income.js: the taxi and the finds)
+  {
+    const S = await import('../js/side-income.js');
+    says(S.hailText(), 'Someone is hailing a taxi', 'Jemand winkt nach einem Taxi');
+    says(S.hailSubText(123), '120 m ahead · stop beside them', '120 m voraus · halte daneben an');
+    says(S.fareToText('Hotel Seehof'), 'Taxi to Hotel Seehof', 'Taxi nach: Hotel Seehof');
+    says(S.fareSubText('1.2 km', 45), '1.2 km · fare Fr. 45 · quick rides are tipped', '1.2 km · Fahrpreis Fr. 45 · zügige Fahrt gibt Trinkgeld');
+    says(S.dropText(), 'Stop here to set the passenger down', 'Halte hier an, der Fahrgast steigt aus');
+    says(S.paidText(50, 10), 'Fare Fr. 50, with a tip of Fr. 10', 'Fahrpreis Fr. 50, davon Fr. 10 Trinkgeld');
+    says(S.paidText(40, 0), 'Fare Fr. 40, no tip: that took a while', 'Fahrpreis Fr. 40, kein Trinkgeld: Das hat gedauert');
+    says(S.fareLostText(), 'The passenger got out: no fare', 'Der Fahrgast ist ausgestiegen: kein Fahrpreis');
+    says(S.hailGoneText(), 'The passenger found another taxi', 'Der Fahrgast hat ein anderes Taxi gefunden');
+    says(S.busLineText('301', 'Davos Glaris, Ortolfi'), 'Line 301 to Davos Glaris, Ortolfi', 'Linie 301 nach Davos Glaris, Ortolfi');
+    says(S.busNextText('Kongresszentrum', '320 m', 42.2), 'Next stop: Kongresszentrum · 320 m · on time for 0:43', 'Nächster Halt: Kongresszentrum · 320 m · pünktlich bis 0:43');
+    says(S.busNextText('Kongresszentrum', '320 m', -3), 'Next stop: Kongresszentrum · 320 m · late', 'Nächster Halt: Kongresszentrum · 320 m · verspätet');
+    says(S.busDoorsText('Postplatz'), 'Postplatz: doors open', 'Postplatz: Türen offen');
+    says(S.busDoorsSubText(), 'Stay put until everybody is on board', 'Bleib stehen, bis alle eingestiegen sind');
+    says(S.busPaidText('Postplatz', 20), 'Postplatz · wage Fr. 20', 'Postplatz · Lohn Fr. 20');
+    says(S.busPaidSubText({ onTime: true }), 'Fr. 5 of it for being on time', 'davon Fr. 5 für die Pünktlichkeit');
+    says(S.busPaidSubText({ onTime: false }), 'Late: no bonus', 'Verspätet: kein Zuschlag');
+    says(S.busPaidSubText({ skipped: 1 }), '1 stop left out', '1 Halt ausgelassen');
+    says(S.busPaidSubText({ skipped: 2 }), '2 stops left out', '2 Halte ausgelassen');
+    says(S.busPaidSubText({ terminus: true, bonus: 60 }), 'Terminus: Fr. 60 of it for the stops served', 'Endstation: davon Fr. 60 für die bedienten Halte');
+    says(S.snowOrderText('Talstrasse'), 'Clear the snow: Talstrasse', 'Schnee räumen: Talstrasse');
+    says(S.snowWayText('350 m'), '350 m to the street · drive along it with the blade', '350 m bis zur Strasse · fahr sie mit dem Pflug ab');
+    says(S.snowProgressText(0.456, 35), '46 % cleared · Fr. 35 earned', '46 % geräumt · Fr. 35 verdient');
+    says(S.snowDoneText('Talstrasse', 130), 'Talstrasse is clear · Fr. 130', 'Talstrasse ist geräumt · Fr. 130');
+    says(S.snowDoneSubText(40), 'with Fr. 40 bonus for the whole street', 'davon Fr. 40 Zuschlag für die ganze Strasse');
+    says(S.snowSummerText(), 'No snow to clear in summer', 'Im Sommer gibt es keinen Schnee zu räumen');
+    says(S.crystalText('Schwarzhora', 180), 'Rock crystal from Schwarzhora · Fr. 180', 'Bergkristall: Schwarzhora · Fr. 180');
+  }
+  // (the player's homes, js/homebase.js: the door, the dialog behind it, the room's rent, the WEF's rent, the income)
+  {
+    const H = await import('../js/homebase.js');
+    const E = await import('../js/economy.js');
+    const wallet = E.createWalletStore(null);
+    wallet.earn(1e6);
+    const store = H.createHomeStore(null, wallet);
+    const [room, studio] = H.BASES;
+    const day = (d, h = 12) => d * 1440 + h * 60;
+    says(H.baseName(room), 'Room in Frauenkirch', 'Zimmer in Frauenkirch');
+    // (the room to rent)
+    says(H.doorText(room, store, day(1)), 'To let: Room in Frauenkirch', 'Zu vermieten: Zimmer in Frauenkirch');
+    says(H.doorSubText(room, store, day(1)), 'Fr. 6 a game hour · have a look', 'Fr. 6 pro Spielstunde · ansehen');
+    says(H.roomRentText(room), 'Rent Fr. 6 a game hour', 'Miete Fr. 6 pro Spielstunde');
+    says(H.moveInText(room), 'Move in for Fr. 150', 'Einziehen für Fr. 150');
+    says(H.roomNoteText(room, store), 'The first rent now, then the rent for every game hour you are about. The old runabout in the yard is yours to use.', 'Jetzt die erste Miete, danach die Miete für jede Spielstunde, die du unterwegs bist. Den alten Kleinwagen im Hof darfst du brauchen.');
+    says(H.mapLabelText(room), 'Room in Frauenkirch · to let', 'Zimmer in Frauenkirch · zur Miete');
+    store.moveIn(room.id);
+    says(H.movedInText(room), 'Moved in: Room in Frauenkirch', 'Eingezogen: Zimmer in Frauenkirch');
+    says(H.doorText(room, store, day(1)), 'Your home: Room in Frauenkirch', 'Dein Zuhause: Zimmer in Frauenkirch');
+    says(H.doorSubText(room, store, day(1)), 'Sleep, give notice', 'Schlafen, kündigen');
+    says(H.roomNoteText(room, store), 'The rent goes off by the game hour while you are about in the valley; time fast-forwarded costs nothing.', 'Die Miete geht pro Spielstunde ab, solange du im Tal unterwegs bist; vorgespulte Zeit kostet nichts.');
+    says(H.noticeText(), 'Give notice', 'Kündigen');
+    says(H.movedOutText(room), 'Moved out: Room in Frauenkirch', 'Ausgezogen: Zimmer in Frauenkirch');
+    says(H.rentOwedText(12), 'Rent unpaid · Fr. 12 owed', 'Miete offen · Fr. 12 geschuldet');
+    says(H.rentOwedSubText(), 'Earn something before the landlady gives notice', 'Verdiene etwas, bevor die Vermieterin kündigt');
+    says(H.evictedText(room), 'Notice given: Room in Frauenkirch', 'Gekündigt: Zimmer in Frauenkirch');
+    says(H.evictedSubText(), 'The rent stayed unpaid for a game day', 'Die Miete blieb einen Spieltag lang offen');
+    says(H.incomeText(86), 'Your regular income: Fr. 86 a game hour', 'Dein regelmässiges Einkommen: Fr. 86 pro Spielstunde');
+    says(H.incomeText(0), 'No regular income yet: every paid mission completed brings one', 'Noch kein regelmässiges Einkommen: Jede bezahlte, absolvierte Mission bringt eines');
+    // (the standing income in the missions' dialogs, js/economy.js)
+    says(E.salaryLineText({ id: 'snow-shovel' }, null), 'Once completed: up to Fr. 6 a game hour, for good', 'Einmal absolviert: bis Fr. 6 pro Spielstunde, dauerhaft');
+    says(E.salaryLineText({ id: 'snow-shovel' }, { medal: 'gold' }), 'Regular income: Fr. 6 a game hour', 'Regelmässiges Einkommen: Fr. 6 pro Spielstunde');
+    says(E.salaryNoteText(3, 0), 'New regular income: Fr. 3 a game hour, for good', 'Neues regelmässiges Einkommen: Fr. 3 pro Spielstunde, dauerhaft');
+    says(E.salaryNoteText(6, 3), 'Regular income raised to Fr. 6 a game hour (was Fr. 3)', 'Regelmässiges Einkommen erhöht auf Fr. 6 pro Spielstunde (vorher Fr. 3)');
+    says(E.incomeRateText(86), '+Fr. 86 a game hour', '+Fr. 86 pro Spielstunde');
+    // (a flat for sale)
+    says(H.doorText(studio, store, day(1)), 'For sale: Studio on the Talstrasse', 'Zu verkaufen: Studio an der Talstrasse');
+    says(H.doorSubText(studio, store, day(1)), 'Fr. 30’000 · have a look', 'Fr. 30’000 · ansehen');
+    says(H.priceText(studio), 'Price Fr. 30’000', 'Preis Fr. 30’000');
+    says(H.buyText(studio), 'Buy for Fr. 30’000', 'Kaufen für Fr. 30’000');
+    says(H.mapLabelText(studio), 'Studio on the Talstrasse · Fr. 30’000', 'Studio an der Talstrasse · Fr. 30’000');
+    says(H.missingText(350), 'Fr. 350 short', 'Es fehlen Fr. 350');
+    says(H.rentText(studio), 'WEF rent Fr. 75 a game hour · Fr. 3’600 for the whole WEF', 'WEF-Miete Fr. 75 pro Spielstunde · Fr. 3’600 für das ganze WEF');
+    says(H.modelLine('runabout'), 'Runabout · 150 km/h', 'Kleinwagen · 150 km/h');
+    says(H.modelLine('sport'), 'Sports saloon · 210 km/h', 'Sportlimousine · 210 km/h');
+    store.buy(studio.id);
+    says(H.boughtText(studio), 'Bought: Studio on the Talstrasse', 'Gekauft: Studio an der Talstrasse');
+    says(H.doorText(studio, store, day(1)), 'Your home: Studio on the Talstrasse', 'Dein Zuhause: Studio an der Talstrasse');
+    says(H.doorSubText(studio, store, day(1)), 'Sleep, let it for the WEF', 'Schlafen, fürs WEF vermieten');
+    says(H.letNoteText(studio, store, day(1)), 'The rent comes in by the game hour while you are about in the valley; time fast-forwarded pays nothing.', 'Die Miete kommt pro Spielstunde, solange du im Tal unterwegs bist; vorgespulte Zeit zahlt nichts.');
+    store.setLet(studio.id, true, day(1));
+    says(H.doorText(studio, store, day(5)), 'Let for the WEF: Studio on the Talstrasse', 'Fürs WEF vermietet: Studio an der Talstrasse');
+    says(H.doorSubText(studio, store, day(5)), 'The tenants are in until the WEF is over', 'Die Mieter sind da, bis das WEF vorbei ist');
+    says(H.doorSubText(studio, store, day(1)), 'Sleep, let it for the WEF', 'Schlafen, fürs WEF vermieten');
+    says(H.wefWhenText(day(1)), 'The WEF begins in 4 days', 'Das WEF beginnt in 4 Tagen');
+    says(H.wefWhenText(day(4)), 'The WEF begins tomorrow', 'Das WEF beginnt morgen');
+    says(H.wefWhenText(day(5, 0)), 'The WEF is on: 48 more hours', 'Das WEF läuft: noch 48 Stunden');
+    says(H.wefWhenText(day(6, 23.5)), 'The WEF is on: one more hour', 'Das WEF läuft: noch 1 Stunde');
+    says(H.rentPaidText(125), 'WEF rent · Fr. 125', 'WEF-Miete · Fr. 125');
+    says(H.rentPaidSubText(), 'for the last game hour', 'für die letzte Spielstunde');
+    says(H.wefBeginsText(), 'The WEF has begun', 'Das WEF hat begonnen');
+    says(H.wefBeginsSubText(125), 'Your tenants pay Fr. 125 a game hour while you are about', 'Deine Mieter zahlen Fr. 125 pro Spielstunde, solange du unterwegs bist');
+    says(H.wefBeginsSubText(0), 'A home of your own could be let now', 'Ein eigenes Zuhause liesse sich jetzt vermieten');
+    says(H.wefOverText(), 'The WEF is over', 'Das WEF ist vorbei');
+    says(H.sleepText(), 'Sleep until morning', 'Schlafen bis zum Morgen');
+    says(H.letOnText(), 'Let it for the WEF', 'Fürs WEF vermieten');
+    says(H.letOffText(), 'Take it back', 'Vermietung zurücknehmen');
+    says(H.homeTeleportText(), 'Home', 'Nach Hause');
+    for (const [en, de] of [['Runabout', 'Kleinwagen'], ['Four-by-four', 'Geländewagen'], ['Sports saloon', 'Sportlimousine']]) assert.equal(t(en), de);
+  }
   // (the summaries are made with msg(), js/messages.js: by the missions from a state set up for them)
   const { LAWINEN_MISSION } = await import('../js/missions-data.js');
   says(LAWINEN_MISSION.summary({ shots: 2, hits: 1, misses: 1 })[0], '2 shots · 1 hit · 1 missed', '2 Schüsse · 1 Treffer · 1 daneben');
@@ -945,6 +1061,88 @@ test('the ice resurfacer in the Eisstadion speaks German: its steps, hints, HUD,
   says(knockText(), 'Hard knock on the boards! −40', 'Harter Schlag an die Bande! −40');
   says(m.summary({ ...m.createState(), ice: 0.964, bumps: 2, puddleM2: 3.25, water: 0.31 })[0], '96 % of the ice resurfaced · 2 hard knocks · 3 m² of puddles · water left 31 %', '96 % des Eises geglättet · 2 harte Schläge · 3 m² Pfützen · Wasser übrig 31 %');
   says(m.summary({ ...m.createState(), ice: 0.95, bumps: 1, puddleM2: 0, water: 0.2 })[0], '95 % of the ice resurfaced · 1 hard knock · 0 m² of puddles · water left 20 %', '95 % des Eises geglättet · 1 harter Schlag · 0 m² Pfützen · Wasser übrig 20 %');
+  setLanguage('en');
+});
+
+test('the Spital\'s ambulance speaks German: its steps, hints, HUD, toasts, fails and summary', async () => {
+  const { AMBULANCE_MISSION: m, AMBULANCE, SCENE, SPITAL_BAY, shakeText, crashText } = await import('../js/missions-data-ambulance.js');
+  setLanguage('de');
+  assert.equal(t(m.title), 'Ambulanz: Notfall beim Eisstadion');
+  assert.match(t(m.intro), /^Alarm von der 144 an den Rettungsdienst des Spitals Davos/);
+  assert.match(t(m.intro), /Blaulicht und Sirene \(K\)/);
+  assert.match(t(m.finish), /Notfalleingang/);
+  assert.doesNotMatch(t(m.intro) + t(m.finish), /ß|Krankenwagen|Rettungswagen/);
+  for (const o of m.objectives) assert.notEqual(t(o.title), o.title, o.title);
+  // every text, hint and fail a step can show, in each of its states
+  const at = (p, over = {}) => ({ mode: 'car', x: p.x, y: 0, z: p.z, heading: 0, speed: 0, dt: 0.1, t: 0, ...over });
+  const seen = new Set();
+  const look = (o, ctx, st) => { m.update(ctx, st); const v = o.check(ctx, st); for (const s of [v.text, v.hint, v.fail]) if (s) seen.add(s); return v; };
+  const [alarm, care, transport, handover] = m.objectives;
+  const far = { x: -600, z: 300 };
+  for (const st of [m.createState(), { ...m.createState(), blue: true }, { ...m.createState(), rough: 0.5 }, { ...m.createState(), comfort: 0 }]) {
+    for (const o of m.objectives) { look(o, at(far), st); look(o, at(far, { speed: 9 }), st); look(o, at(far, { t: AMBULANCE.timeLimitMs + 1 }), st); }
+    look(care, at(SCENE.stop), st); look(handover, at(SPITAL_BAY), st);
+  }
+  for (const s of [shakeText('crash', 12), shakeText('bend', 2), shakeText('brake', 3), crashText(), 'Blue light', 'Ambulance']) seen.add(s);
+  assert.ok(seen.size >= 14, `${seen.size} texts seen`);
+  for (const text of seen) assert.notEqual(t(text), text, text);
+  // (its moving texts are made with msg(), js/messages.js: made by the mission, then translated)
+  const st = m.createState();
+  says(look(alarm, at({ x: SCENE.stop.x + 300, z: SCENE.stop.z + 400 }), st).text, '500 m to the Eisstadion\'s car park', '500 m bis zum Parkplatz des Eisstadions');
+  st.careT = AMBULANCE.careS * 0.3 - 0.1;
+  says(look(care, at(SCENE.stop), st).text, 'The paramedics are with the patient … 30 %', 'Die Rettungssanitäter sind beim Patienten … 30 %');
+  st.careT = AMBULANCE.careS * 0.7 - 0.1;
+  says(look(care, at(SCENE.stop), st).text, 'The patient is coming aboard … 70 %', 'Der Patient wird eingeladen … 70 %');
+  st.comfort = 83.4;
+  says(look(transport, at({ x: SPITAL_BAY.x + 1200, z: SPITAL_BAY.z - 900 }), st).text, 'Patient 83 % · 1.5 km to the Spital', 'Patient 83 % · 1.5 km bis zum Spital');
+  st.handT = AMBULANCE.handoverS * 0.4 - 0.1;
+  says(look(handover, at(SPITAL_BAY), st).text, 'Handing the patient over … 40 %', 'Patient wird übergeben … 40 %');
+  says(shakeText('crash', 21.6), 'Collision! Patient −22', 'Kollision! Patient −22');
+  says(shakeText('bend', 1.2), 'Too hard into the bend! Patient −1', 'Zu hart in die Kurve! Patient −1');
+  says(shakeText('brake', 2.5), 'Braked too hard! Patient −3', 'Zu hart gebremst! Patient −3');
+  says(crashText(), 'Collision! +10 s', 'Kollision! +10 s');
+  says(m.summary({ ...m.createState(), comfort: 99.8 })[0], 'Patient handed over at 100 %: a ride as on rails', 'Patient mit 100 % übergeben: eine Fahrt wie auf Schienen');
+  says(m.summary({ ...m.createState(), comfort: 80 })[0], 'Patient handed over at 80 % (+30 s)', 'Patient mit 80 % übergeben (+30 s)');
+  says(m.summary({ ...m.createState(), comfort: 80, crashes: 1 })[1], '1 collision (+10 s)', '1 Kollision (+10 s)');
+  says(m.summary({ ...m.createState(), comfort: 80, crashes: 3 })[1], '3 collisions (+30 s)', '3 Kollisionen (+30 s)');
+  setLanguage('en');
+});
+
+test('the piste rescue on the Jakobshorn speaks German: its steps, hints, meter, keys and summary', async () => {
+  const { SOS_MISSION: m, SOS, SOS_TEXT, COMFORT_KINDS, createComfort } = await import('../js/missions-data-sos.js');
+  setLanguage('de');
+  assert.equal(t(m.title), 'SOS Jakobshorn: der Rettungsschlitten');
+  assert.match(t(m.intro), /^Du hast Dienst beim SOS, dem Pisten- und Rettungsdienst/);
+  assert.match(t(m.intro), /Rettungsschlitten/);
+  assert.match(t(m.finish), /Patrouilleur/);
+  assert.doesNotMatch(t(m.intro) + t(m.finish), /ß/);
+  for (const o of m.objectives) assert.notEqual(t(o.title), o.title, o.title);
+  // every text and hint a step can show, in each of its states
+  const at = (p, speed = 0, dx = 0) => ({ mode: 'person', x: p.x + dx, y: 0, z: p.z, heading: 0, speed, dt: 0.1, t: 0 });
+  const seen = new Set();
+  const look = (o, ctx, st) => { const v = o.check(ctx, st); for (const s of [v.text, v.hint, v.fail]) if (s) seen.add(s); return v; };
+  const [reach, care, descent] = m.objectives, P = m.places, edge = m.course.edges[0];
+  look(reach, at(P.start), m.createState()); look(reach, at(P.casualty, 9, 60), m.createState());
+  look(care, at(P.casualty, 8, 3), m.createState()); look(care, at(P.casualty, 8, 40), m.createState());
+  for (const seconds of [0.5, SOS.care.seconds * 0.5, SOS.care.seconds * 0.9]) look(care, at(P.casualty, 0, 3), { ...m.createState(), care: seconds });
+  for (const strain of [null, ...COMFORT_KINDS]) look(descent, at(P.casualty, 9), { ...m.createState(), comfort: { ...createComfort(), strain } });
+  look(descent, at({ x: edge.x + 30, z: edge.z }, 9), m.createState());
+  look(descent, at(P.handover, 6, 40), m.createState()); look(descent, at(P.handover, 6), m.createState());
+  look(descent, at(P.casualty, 3), { ...m.createState(), comfort: { ...createComfort(), value: 0 } });
+  for (const s of ['Rescue sledge', 'Skis', 'steer', 'tuck', 'brake', 'let it run']) seen.add(s);
+  assert.ok(seen.size >= 20, `${seen.size} texts`);
+  for (const text of seen) assert.notEqual(t(text), text, text);
+  // (its moving texts are made with msg(), js/messages.js: made by the mission, then translated)
+  says(look(reach, at(P.casualty, 9, 695), m.createState()).text, '695 m to the casualty on the Bräma run', '695 m bis zur verletzten Person auf der Bräma-Piste');
+  says(look(care, at(P.casualty, 8, 40), m.createState()).text, '40 m to the casualty: stop beside them', '40 m bis zur verletzten Person: daneben anhalten');
+  says(look(descent, at(P.handover, 10, 1100), { ...m.createState(), comfort: { ...createComfort(), value: 96.4 } }).text, '1.1 km to the Jschalp · patient 97 % · 36 km/h', '1.1 km bis zur Jschalp · Patient 97 % · 36 km/h');
+  says(SOS_TEXT.jolt('bump', 11.6), 'Hard landing! Patient −12', 'Harte Landung! Patient −12');
+  says(SOS_TEXT.jolt('hit', 12), 'Collision! Patient −12', 'Zusammenstoss! Patient −12');
+  says(SOS_TEXT.comfort(81.2), 'Patient 82 %', 'Patient 82 %');
+  says(SOS_TEXT.loaded(), 'Patient strapped in: between the shafts and off', 'Patient festgezurrt: zwischen die Holme und los');
+  const worn = { ...createComfort(), value: 91.5, jolts: 1 };
+  says(m.summary({ ...m.createState(), comfort: worn, topKmh: 47 })[0], 'Patient comfort 92 % · penalty +4.3 s · 1 hard jolt · top speed with the sledge 47 km/h', 'Patientenkomfort 92 % · Zuschlag +4.3 s · 1 harter Schlag · Spitze mit dem Schlitten 47 km/h');
+  says(m.summary({ ...m.createState(), comfort: { ...worn, value: 100, jolts: 0 }, topKmh: 41 })[0], 'Patient comfort 100 % · penalty +0.0 s · 0 hard jolts · top speed with the sledge 41 km/h', 'Patientenkomfort 100 % · Zuschlag +0.0 s · 0 harte Schläge · Spitze mit dem Schlitten 41 km/h');
   setLanguage('en');
 });
 

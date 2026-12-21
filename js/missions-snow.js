@@ -147,6 +147,9 @@ function drive(run, dt, cm) {
     r.vx = r.vy = r.vz = 0;
   } else {
     let input = riderInput(run, cm, dt);
+    // (a mission riding on this feature reads the keys its own way: run.snow.inputFilter, as its numbers run.snow.P;
+    // js/missions-sos.js: the patroller with the rescue sledge behind)
+    if (s.inputFilter) input = s.inputFilter(input, dt, r);
     if (run.phase === 'done') input = { steer: 0, tuck: 0, brake: 0.7, spin: 0, flip: 0, grab: false };
     if (input.steer) s.steerSide = Math.sign(input.steer);
     let left = Math.min(dt, 0.1);

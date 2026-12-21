@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { groundHeight, cameraGround } from './terrain.js';
 import { lv95ToWorld } from './davos-frame.js';
 import { VEHICLE_SPECS, CAMERA_DEFAULTS } from './vehicle-specs.js';
+import { seatPitch } from './cockpit-specs.js';
 
 // js/cameras.js
 // Multi-camera system supporting Third-Person Chase (with mouse/touch orbit + zoom),
@@ -40,6 +41,14 @@ const viewpoint = ([E, N, up]) => { const p = lv95ToWorld(E, N); return new THRE
 const cameraSpec = (type) => VEHICLE_SPECS[type]?.camera ?? CAMERA_DEFAULTS;
 const UP_WORLD = new THREE.Vector3(0, 1, 0);
 const UP_NORTH = new THREE.Vector3(0, 0, -1); // world z = 1185500 − N: north is −z
+// Where `object` stands in the world right now, from its own and its parents' positions and rotations: the scene's
+// matrices are only set at the end of the frame (js/main.js), a frame late for a camera that rides in a vehicle
+const _local = new THREE.Matrix4();
+function liveMatrix(object, out) {
+  out.identity();
+  for (let o = object; o && !o.isScene; o = o.parent) out.premultiply(_local.compose(o.position, o.quaternion, o.scale));
+  return out;
+}
 
 // The chase camera's spring arm (GTA style): a building between the followed entity and the camera pulls the camera in
 // front of it. Traced against the player's own building colliders (js/controllers.js nearColliders: boxes and oriented
@@ -124,6 +133,11 @@ class CameraSystem {
     this.smoothedSpeed = 0;
     this._desiredPos = new THREE.Vector3();
     this._desiredLook = new THREE.Vector3();
+    // The 'pov' camera in a vehicle's seat (entity.pov.seat): riding in the vehicle's frame this frame, its up the
+    // vehicle's; js/cockpit.js shows the interior while `seated`
+    this.seated = false;
+    this._seatMatrix = new THREE.Matrix4();
+    this._seatUp = new THREE.Vector3(0, 1, 0);
     // The spring arm (see armEntry): its current length (Infinity: free) and the point it hangs from
     this.armLength = Infinity;
     this._pivot = new THREE.Vector3();
@@ -340,6 +354,7 @@ class CameraSystem {
     const speedLag = this.smoothedSpeed * 0.1;
 
     const totalYaw = entity.heading + this.orbitYawOffset;
+    let seated = false;
 
     switch (this.activePresetId) {
       case 'chase': {
@@ -395,8 +410,22 @@ class CameraSystem {
 
       case 'pov': {
         // (the eye over the entity and ahead of it: the driver's seat, the groomer's high in its cab, the train
-        // driver's behind the raked windscreen, the entity being the cab on the rails)
-        const pov = cameraSpec(entity.type).pov ?? CAMERA_DEFAULTS.pov;
+        // driver's behind the raked windscreen, the entity being the cab on the rails; `entity.pov`: the seat of the
+        // body the car wears, js/gta-takeover.js)
+        const pov = entity.pov ?? cameraSpec(entity.type).pov ?? CAMERA_DEFAULTS.pov;
+        if (pov.seat && entity.mesh) {
+          // A seat in the vehicle's own frame (js/cockpit-specs.js: [x to the driver's left, y up, z ahead]): the eye
+          // rides with the body, its slope and its springs, so that the interior round it (js/cockpit.js) stands
+          // still in the picture and the road moves; the drag looks about from the seat
+          const m = liveMatrix(pov.anchor ?? entity.chassisPivot ?? entity.mesh, this._seatMatrix);
+          // (pov.pitch: a seat that looks further down by itself, the quad's rider at the bars and the track)
+          const pitch = seatPitch(this.orbitPitchOffset) - (pov.pitch || 0), yaw = this.orbitYawOffset, level = Math.cos(pitch);
+          desiredPos.fromArray(pov.seat).applyMatrix4(m);
+          desiredLook.set(Math.sin(yaw) * level, Math.sin(pitch), Math.cos(yaw) * level).transformDirection(m).multiplyScalar(40).add(desiredPos);
+          this._seatUp.set(0, 1, 0).transformDirection(m);
+          seated = true;
+          break;
+        }
         const fwdOffset = pov.forward;
         const eyeY = pov.eye;
 
@@ -536,7 +565,8 @@ class CameraSystem {
 
     this.camera.position.copy(this.currentPos);
     // (straight down, lookAt needs an up that isn't the view direction: north)
-    this.camera.up.copy(this.activePresetId === 'topdown' ? UP_NORTH : UP_WORLD);
+    this.seated = seated;
+    this.camera.up.copy(this.activePresetId === 'topdown' ? UP_NORTH : seated ? this._seatUp : UP_WORLD);
     this.camera.lookAt(this.currentLookAt);
   }
 }

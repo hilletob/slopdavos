@@ -18,6 +18,7 @@ import {
   LOADER, TIP_SPOT, createLoaderRoute, createLoaderGrid, createLoaderTruck, stepLoaderTruck, stepChute, shedInBend, tipPose, stepTip, blowerHitsTruck, depositHeap, inRingXZ
 } from './missions-data-work.js';
 import { VEHICLES, holdButton, bindHold, holdKey, holding, createToast, particles, lump, GridMesh } from './missions-kit.js';
+import { workSeat } from './cockpit-specs.js';
 import { inFlatRing as inRing } from './ring.js';
 import { paintPlate, onPlateArms } from './plates.js';
 import { msg } from './messages.js';
@@ -629,11 +630,16 @@ const workVehicle = {
     const cm = run.hooks.controllerManager, car = cm.entities.car;
     const v = run.vehicle = VEHICLES[run.def.vehicle]();
     run.group.add(v.group);
-    const saved = { visible: car.mesh.visible, drive: car.drive, dims: car.dims, chaseDistance: car.chaseDistance, chaseHeight: car.chaseHeight, label: car.label };
-    Object.assign(car, { drive: v.drive, dims: v.dims, chaseDistance: v.chase[0], chaseHeight: v.chase[1], label: v.label });
+    const saved = { visible: car.mesh.visible, drive: car.drive, dims: car.dims, chaseDistance: car.chaseDistance, chaseHeight: car.chaseHeight, label: car.label, pov: car.pov, cockpit: car.cockpit, povHide: car.povHide };
+    // (the 'pov' camera, js/cameras.js and js/cockpit.js: the driver's seat in this model, with its cab's interior or a
+    // small instrument where it has one, else a camera over its nose — js/cockpit-specs.js workSeat; the seat of the
+    // body the car wore before would sit somewhere in this one's sheet metal)
+    car.cockpitView?.release();
+    Object.assign(car, { drive: v.drive, dims: v.dims, chaseDistance: v.chase[0], chaseHeight: v.chase[1], label: v.label }, workSeat(run.def.vehicle, v, BODY_SPECS));
     car.mesh.visible = false;
     run.cleanups.push(() => {
-      Object.assign(car, { drive: saved.drive, dims: saved.dims, chaseDistance: saved.chaseDistance, chaseHeight: saved.chaseHeight, label: saved.label });
+      car.cockpitView?.release(); // (the interior hangs on the model that goes now)
+      Object.assign(car, { drive: saved.drive, dims: saved.dims, chaseDistance: saved.chaseDistance, chaseHeight: saved.chaseHeight, label: saved.label, pov: saved.pov, cockpit: saved.cockpit, povHide: saved.povHide });
       car.mesh.visible = saved.visible;
     });
     if (v.lightSpec && car.headLights?.length) {
@@ -682,7 +688,7 @@ const workVehicle = {
     if (v.driver) {
       v.driver.rig.ride(g, 0, v.seat);
       v.driver.crowd.begin();
-      v.driver.crowd.add(v.driver.rig, 0);
+      if (!car.cockpitShown) v.driver.crowd.add(v.driver.rig, 0); // (not round the 'pov' camera's eye: js/cockpit.js)
       v.driver.crowd.end();
     }
   }

@@ -301,6 +301,10 @@ import { presetMinute, createSample, sampleDay, wearHoursAt } from './day-cycle.
 import { groomMap } from './groom-map.js';
 import { buildMissions } from './missions.js';
 import { buildGta, hasGtaState } from './gta.js';
+import { createCockpits } from './cockpit.js';
+import { buildSideIncome } from './side-income-world.js';
+import { buildHomebase } from './homebase-world.js';
+import { wefAt } from './homebase.js';
 import { createPlayStats, travelKind } from './play-stats.js';
 import { createHeatTrail } from './heat-trail.js';
 import { createLiveBeacon, liveEnabled, setLiveEnabled } from './live-beacon.js';
@@ -1370,10 +1374,13 @@ async function initApp() {
   function renderClock() {
     const text = gameClock.text;
     if (text !== clockText && elClockTime) { clockText = text; elClockTime.textContent = text; }
-    const key = `${gameClock.day}${gameClock.isWinter ? 'w' : 's'}${weatherNow.id}`;
+    const wef = wefAt(gameClock.total); // (the WEF's two days, js/homebase.js: named in place of the season)
+    const key = `${gameClock.day}${gameClock.isWinter ? 'w' : 's'}${wef ? 'f' : ''}${weatherNow.id}`;
     if (key !== clockDayKey && elClockDay) {
       clockDayKey = key;
-      setLocalizedText(elClockDay, msg('{day|t} · {weather|t}', '{day|t} · {weather|t}', { day: dayText(gameClock.day, gameClock.isWinter), weather: weatherText(weatherNow.id) }));
+      setLocalizedText(elClockDay, wef
+        ? msg('Day {n} · WEF · {weather|t}', 'Tag {n} · WEF · {weather|t}', { n: gameClock.day + 1, weather: weatherText(weatherNow.id) })
+        : msg('{day|t} · {weather|t}', '{day|t} · {weather|t}', { day: dayText(gameClock.day, gameClock.isWinter), weather: weatherText(weatherNow.id) }));
     }
   }
 
@@ -1597,13 +1604,19 @@ async function initApp() {
   // Bahnhof Davos Platz)
   gta = buildGta({ scene, controllerManager, touchControls, actions, selectMode, rhb, missions, mapSystem, savePlayerState, traffic: trafficSystem, vbd, trafficBodies, audio: audioSystem });
   renderVehiclePanel(); // (a taken car, bus or quad ridden on from the save: its name in the cluster, not the van's)
+  // the vehicles' interiors for the 'pov' camera (js/cockpit.js; lit by the sun and the sky alone, not by the lamps round the car)
+  const cockpits = createCockpits({ controllerManager, cameraSystem, lights: [lightingSystem.sunLight, lightingSystem.hemiLight] });
   // The free flight (js/paraglide-free.js): with the paragliding licence, P on a slope takes the wing off the back
   const freeFlight = buildFreeFlight({ scene, controllerManager, cameraSystem, touchControls, actions, missions, progress: globalThis.__slopdavosProgress, audio: audioSystem, mapSystem, weather: () => weatherNow });
   glidingNow = () => freeFlight.gliding; // (only now: building it lists the actions, and they ask)
+  // Money in the open world (js/side-income-world.js): taxi rides for whoever drives a car, bottles and crystals to pick up
+  const sideIncome = buildSideIncome({ scene, controllerManager, missions, mapSystem, gta, vbd, wallet: missions.wallet, flashFrancs: missions.flashFrancs });
+  // The player's homes (js/homebase-world.js): for sale at their doors, their cars in the bays, let during the WEF
+  const homebase = buildHomebase({ scene, controllerManager, missions, mapSystem, gta, wallet: missions.wallet, flashFrancs: missions.flashFrancs, say: sideIncome.say, fastForward, teleport: userTeleport, salary: () => missions.salaryPerHour() });
   actions.layer('look', [hint(['Drag'], 'Orbit', () => modeNow() !== 'helicopter')]);
   // The register's keyboard: after the missions' own capture listeners; nothing while the map, the missions' list or
   // a mission's intro is open
-  bindKeyboard(actions, { blocked: () => mapSystem.isFullMapOpen || !!missions.listOpen || missions.run?.phase === 'intro' });
+  bindKeyboard(actions, { blocked: () => mapSystem.isFullMapOpen || !!missions.listOpen || missions.run?.phase === 'intro' || !!homebase?.dialogOpen });
   renderHints();
   // The play time and the ways of travel (js/play-stats.js), counted from the first frame shown
   const playStats = createPlayStats();
@@ -1780,7 +1793,14 @@ async function initApp() {
     streamTerrain(cameraSystem.camera.position);
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD
+    sideIncome.update(dt); // the taxi's passengers, the line bus, the snow plough, the crystals lying about
+    homebase.update(); // the homes' signs; the standing income and the rents by the game hour
     if (warmedUp || drawBudget) trafficSigns.update(cameraSystem.camera.position);
+    // (in a closed cab nothing falls round the eye: the snow and the rain begin beyond its glass)
+    const closedCab = cockpits.shown?.kind === 'cabin' || cockpits.shown?.kind === 'heli';
+    snowfall.setCabin?.(closedCab);
+    rainfall.setCabin?.(closedCab);
+    cockpits.update(dt); // the interior round the 'pov' camera, its needles and wheel (hung on the vehicle: before its matrices)
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
     staticDraws?.update(cameraSystem.camera.position);
@@ -1870,7 +1890,8 @@ async function initApp() {
           },
           info() { return renderer.info ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles } : null; },
           quality: QUALITY, world, residential, landmarks, xr, // (xr: the VR headset's rig, js/xr.js; null off the 'quest' profile)
-          get gta() { return gta; }, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
+          get gta() { return gta; }, sideIncome, homebase, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
+          cockpits,
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
           shaderModules() { return shaderModuleStats(); },

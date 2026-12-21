@@ -104,6 +104,8 @@
   <link rel="modulepreload" href="./js/actions.js" />
   <link rel="modulepreload" href="./js/gamepad-controls.js" />
   <link rel="modulepreload" href="./js/cameras.js" />
+  <link rel="modulepreload" href="./js/cockpit-specs.js" />
+  <link rel="modulepreload" href="./js/cockpit.js" />
   <link rel="modulepreload" href="./js/town-map.js" />
   <link rel="modulepreload" href="./js/scene-culling.js" />
   <link rel="modulepreload" href="./js/static-draws.js" />
@@ -639,6 +641,14 @@
   <link rel="modulepreload" href="./js/missions-fx.js" />
   <link rel="modulepreload" href="./js/missions-manager.js" />
   <link rel="modulepreload" href="./js/missions-progress.js" />
+  <link rel="modulepreload" href="./js/economy.js" />
+  <link rel="modulepreload" href="./js/side-income.js" />
+  <link rel="modulepreload" href="./js/side-income-world.js" />
+  <link rel="modulepreload" href="./js/side-income-jobs.js" />
+  <link rel="modulepreload" href="./js/gta-plough.js" />
+  <link rel="modulepreload" href="./js/gta-garage.js" />
+  <link rel="modulepreload" href="./js/homebase.js" />
+  <link rel="modulepreload" href="./js/homebase-world.js" />
   <link rel="modulepreload" href="./js/missions-world.js" />
   <link rel="modulepreload" href="./js/missions-data-snow.js" />
   <link rel="modulepreload" href="./js/missions-snow.js" />
@@ -709,8 +719,12 @@
   <link rel="modulepreload" href="./js/missions-samd.js" />
   <link rel="modulepreload" href="./js/missions-data-parsenn.js" />
   <link rel="modulepreload" href="./js/missions-parsenn.js" />
+  <link rel="modulepreload" href="./js/missions-data-sos.js" />
+  <link rel="modulepreload" href="./js/missions-sos.js" />
   <link rel="modulepreload" href="./js/missions-data-fondue.js" />
   <link rel="modulepreload" href="./js/missions-fondue.js" />
+  <link rel="modulepreload" href="./js/missions-data-ambulance.js" />
+  <link rel="modulepreload" href="./js/missions-ambulance.js" />
   <link rel="modulepreload" href="./js/missions-data-winterroad.js" />
   <link rel="modulepreload" href="./js/missions-winterroad.js" />
   <link rel="modulepreload" href="./js/missions-data-radar.js" />
@@ -839,8 +853,8 @@
       </button>
       <span class="toolbar-divider" aria-hidden="true"></span>
       <!-- (the missions' points; js/missions-world.js shows the button and keeps the points current) -->
-      <button id="btn-missions" class="tool-btn" type="button" title="Missions: points and medals" hidden>
-        <span class="mission-score-star" aria-hidden="true">★</span><span id="hud-points" class="hud-points">0</span><span class="tool-label">Missions</span>
+      <button id="btn-missions" class="tool-btn" type="button" title="Missions: points, medals and francs" hidden>
+        <span class="mission-score-star" aria-hidden="true">★</span><span id="hud-points" class="hud-points">0</span><span id="hud-francs" class="hud-francs" hidden><span class="hud-francs-unit">Fr.&nbsp;</span><span id="hud-francs-value"></span></span><span class="tool-label">Missions</span>
       </button>
       <button id="btn-teleport" class="tool-btn" type="button" popovertarget="teleport-popover" title="Teleport the active player">
         <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label">Teleport</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>

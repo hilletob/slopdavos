@@ -11,6 +11,7 @@ import { t, setLocalizedText } from './i18n.js';
 import { gameClock } from './game-clock.js';
 import { missionOpen, nightVariantOpen, closedText, nextOpening } from './mission-windows.js';
 import { el } from './dom.js';
+import { francsText, francsNumber } from './economy.js';
 
 // js/missions-world.js
 // The missions in the open world (js/missions.js builds it with the manager): a pin at every mission's start — a
@@ -162,6 +163,13 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
       ctx.beginPath(); ctx.moveTo(-g * 0.95, g * 0.6); ctx.lineTo(g * 0.35, g * 0.6); ctx.quadraticCurveTo(g * 0.85, g * 0.6, g * 0.8, -g * 0.1); ctx.quadraticCurveTo(g * 0.78, -g * 0.75, g * 0.45, -g * 0.8); ctx.stroke();
       ctx.fillRect(-g * 0.9, -g * 0.05, g * 1.45, g * 0.22);
       for (const x of [-0.7, -0.15, 0.35]) ctx.fillRect(g * (x - 0.07), 0, g * 0.14, g * 0.6);
+      break;
+    }
+    case 'akja': { // a rescue sledge from the side: the tub with its bow drawn up, the shafts ahead, the cross over it (js/missions-data-sos.js)
+      ctx.beginPath(); ctx.moveTo(-g * 0.98, g * 0.22); ctx.lineTo(-g * 0.98, g * 0.66); ctx.lineTo(g * 0.25, g * 0.66); ctx.quadraticCurveTo(g * 0.62, g * 0.62, g * 0.74, g * 0.12); ctx.lineTo(g * 0.4, g * 0.22); ctx.closePath(); ctx.fill();
+      ctx.lineWidth = g * 0.14;
+      ctx.beginPath(); ctx.moveTo(g * 0.62, g * 0.22); ctx.lineTo(g * 1.02, -g * 0.42); ctx.stroke();
+      ctx.fillRect(-g * 0.48, -g * 0.92, g * 0.28, g * 0.9); ctx.fillRect(-g * 0.79, -g * 0.61, g * 0.9, g * 0.28);
       break;
     }
     case 'fondue': { // a caquelon on its burner, the fork in it (js/missions-data-fondue.js)
@@ -560,6 +568,16 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
       ctx.beginPath(); ctx.ellipse(0, g * 0.82, g * 0.85, g * 0.16, 0, 0, Math.PI * 2); ctx.fill();
       break;
     }
+    case 'ambulance': { // a box ambulance from the side: the box with its cross, the cab, the beacon (js/missions-data-ambulance.js)
+      ctx.fillRect(-g, -g * 0.55, g * 1.3, g * 1.0); // the box
+      ctx.beginPath(); ctx.moveTo(g * 0.3, -g * 0.2); ctx.lineTo(g * 0.68, -g * 0.2); ctx.lineTo(g * 1.0, g * 0.12); ctx.lineTo(g * 1.0, g * 0.45); ctx.lineTo(g * 0.3, g * 0.45); ctx.closePath(); ctx.fill(); // the cab
+      ctx.fillRect(-g * 0.5, -g * 0.82, g * 0.3, g * 0.27); // the beacon
+      for (const x of [-0.58, 0.6]) { ctx.beginPath(); ctx.arc(g * x, g * 0.52, g * 0.22, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = def.colour || '#e2412d';
+      ctx.fillRect(-g * 0.47, -g * 0.36, g * 0.24, g * 0.6); ctx.fillRect(-g * 0.65, -g * 0.18, g * 0.6, g * 0.24); // the cross
+      for (const x of [-0.58, 0.6]) { ctx.beginPath(); ctx.arc(g * x, g * 0.52, g * 0.1, 0, Math.PI * 2); ctx.fill(); }
+      break;
+    }
     default:
       ctx.beginPath(); ctx.arc(0, 0, g * 0.5, 0, Math.PI * 2); ctx.fill();
   }
@@ -604,7 +622,7 @@ function paintStartRing(ring, hex) {
   attr.needsUpdate = true;
 }
 
-export function buildMissionWorld(scene, { manager, progress, mapSystem, controllerManager, fastForward = null }) {
+export function buildMissionWorld(scene, { manager, progress, wallet = null, mapSystem, controllerManager, fastForward = null }) {
   const pins = MISSIONS.map((def) => ({ def, ...missionPin(def, TELEPORT_LOCATIONS), y: null, closed: false, closedLabel: '' }));
   const group = new THREE.Group();
   group.name = 'MissionWorld';
@@ -730,6 +748,26 @@ export function buildMissionWorld(scene, { manager, progress, mapSystem, control
     score.classList.remove('is-bumped');
     void score.offsetWidth; // (restart the animation)
     score.classList.add('is-bumped');
+  }
+
+  // The francs beside the points (js/economy.js): shown once there is a wallet, "+Fr. 240" floating up as they come in
+  // (the "Fr." stands in the page beside the number: a narrow screen shows the number alone, css/style.css)
+  const francsValue = document.getElementById('hud-francs'), francsNumberNode = document.getElementById('hud-francs-value');
+  const renderFrancs = () => { if (francsValue && francsNumberNode && wallet) { francsValue.hidden = false; francsNumberNode.textContent = francsNumber(wallet.francs); } };
+  renderFrancs();
+  wallet?.subscribe(renderFrancs);
+  function flashFrancs(francs, anchor = null) {
+    if (!(francs > 0)) return;
+    for (const target of [francsValue, anchor]) {
+      if (!target?.isConnected) continue;
+      const r = target.getBoundingClientRect();
+      if (!r.width) continue; // (hidden: the toolbar in the clean view)
+      const f = el('div', 'mission-points-pop mission-francs-pop', `+${francsText(francs)}`);
+      f.style.left = `${r.left + r.width / 2}px`;
+      f.style.top = `${r.top + r.height / 2}px`;
+      document.body.append(f);
+      setTimeout(() => f.remove(), 2400);
+    }
   }
 
   progress.subscribe(() => { drawIcons(); renderScore(); });
@@ -907,5 +945,5 @@ export function buildMissionWorld(scene, { manager, progress, mapSystem, control
     } else { hide(way, true); hide(radarClear, true); }
   }
 
-  return { update, flashPoints, pins, overlay };
+  return { update, flashPoints, flashFrancs, pins, overlay };
 }
