@@ -21,12 +21,15 @@ for (const text of [allSql, ...later]) {
   }
   for (const [, id] of text.matchAll(/update public\.boards set ranked = false where id = '([\w-]+)'/g)) closed.add(id);
 }
+// (the lists of missions taken out of the game, the table football at La Onda: the database keeps them as they are)
+const gone = new Set(['foosball-la-onda-1']);
 
 test('every list in the migrations belongs to a mission, with limits its medals fit inside', () => {
   assert.ok(MISSIONS.every((m) => m.board), 'every mission is ranked');
   const missions = new Map(MISSIONS.map((m) => [m.board, m]));
-  assert.deepEqual([...boards.keys()].filter((id) => !missions.has(id) && !closed.has(id)), [], 'no list without its mission (but the closed ones)');
+  assert.deepEqual([...boards.keys()].filter((id) => !missions.has(id) && !closed.has(id) && !gone.has(id)), [], 'no list without its mission (but the closed ones, and those of missions that are gone)');
   for (const id of closed) assert.ok(boards.has(id) && !missions.has(id), `${id}: closed, no mission ranks on it`);
+  for (const id of gone) assert.ok(boards.has(id) && !missions.has(id), `${id}: its mission is gone, no other ranks on it`);
   // (a mission without a row gets its list when it is first started: supabase/migrations/*_boards_on_demand.sql)
   for (const m of MISSIONS.filter((m) => boards.has(m.board))) {
     const b = boards.get(m.board), medals = missionMedals(m);

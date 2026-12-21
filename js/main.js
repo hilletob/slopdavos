@@ -304,6 +304,7 @@ import { buildGta, hasGtaState } from './gta.js';
 import { createCockpits } from './cockpit.js';
 import { buildSideIncome } from './side-income-world.js';
 import { buildHomebase } from './homebase-world.js';
+import { buildStory } from './story-world.js';
 import { wefAt } from './homebase.js';
 import { createPlayStats, travelKind } from './play-stats.js';
 import { createHeatTrail } from './heat-trail.js';
@@ -1306,7 +1307,7 @@ async function initApp() {
     renderVehiclePanel(); // (the mode's name, or a mission's own vehicle)
     actions.notify(); // (the key bar and the touch buttons follow the mode)
 
-    // If currently on a static scenic camera, switch to 3rd-Person Chase so user sees their selected character/vehicle
+    // If currently on a held view (a shared link's), switch to 3rd-Person Chase so user sees their selected character/vehicle
     const currentCam = cameraSystem.getActivePreset();
     if (currentCam.category !== 'follow') {
       selectCamera('chase', false);
@@ -1327,9 +1328,10 @@ async function initApp() {
   // Steps through CAMERA_PRESETS (V / Shift+V, and the arrows either side of the camera name)
   function cycleCamera(step) {
     if (vehiclePanelNow()?.camera === false) return;
-    const n = CAMERA_PRESETS.length;
-    const idx = CAMERA_PRESETS.findIndex((p) => p.id === cameraSystem.activePresetId);
-    selectCamera(CAMERA_PRESETS[(idx + step + n) % n].id, true);
+    // (the cameras that follow the player; from a held view, a shared link's, the first step is the chase camera)
+    const list = CAMERA_PRESETS.filter((p) => p.category === 'follow'), n = list.length;
+    const idx = list.findIndex((p) => p.id === cameraSystem.activePresetId);
+    selectCamera(idx < 0 ? 'chase' : list[(idx + step + n) % n].id, true);
   }
 
   // The game's clock (js/game-clock.js) drives the light and the season: a tick every frame costs nothing, what it says
@@ -1488,21 +1490,12 @@ async function initApp() {
   // (?stats=1: the renderer and the frame rate under the brand)
   if (/[?&]stats=(1|true)\b/.test(location.search)) document.body.classList.add('show-stats');
 
-  // Global keyboard shortcuts for cameras (V / O / 7-0) and the HUD (H)
+  // Global keyboard shortcuts for cameras (V / O / 7) and the HUD (H)
   window.addEventListener('keydown', (e) => {
     if (isTypingInField(e)) return;
     switch (e.code) {
       case 'Digit7':
         selectCamera('pov', true);
-        break;
-      case 'Digit8':
-        selectCamera('kongress', true);
-        break;
-      case 'Digit9':
-        selectCamera('bahnhofPlatz', true);
-        break;
-      case 'Digit0':
-        selectCamera('davosersee', true);
         break;
       case 'KeyV':
         cycleCamera(e.shiftKey ? -1 : 1);
@@ -1613,10 +1606,12 @@ async function initApp() {
   const sideIncome = buildSideIncome({ scene, controllerManager, missions, mapSystem, gta, vbd, wallet: missions.wallet, flashFrancs: missions.flashFrancs });
   // The player's homes (js/homebase-world.js): for sale at their doors, their cars in the bays, let during the WEF
   const homebase = buildHomebase({ scene, controllerManager, missions, mapSystem, gta, wallet: missions.wallet, flashFrancs: missions.flashFrancs, say: sideIncome.say, fastForward, teleport: userTeleport, salary: () => missions.salaryPerHour() });
+  // «Hochsaison» (js/story-world.js): the story's chapters over the money, the missions and the homes; a thread, no mode
+  const story = buildStory({ missions, wallet: missions.wallet, homebase, say: sideIncome.say, teleport: userTeleport });
   actions.layer('look', [hint(['Drag'], 'Orbit', () => modeNow() !== 'helicopter')]);
   // The register's keyboard: after the missions' own capture listeners; nothing while the map, the missions' list or
   // a mission's intro is open
-  bindKeyboard(actions, { blocked: () => mapSystem.isFullMapOpen || !!missions.listOpen || missions.run?.phase === 'intro' || !!homebase?.dialogOpen });
+  bindKeyboard(actions, { blocked: () => mapSystem.isFullMapOpen || !!missions.listOpen || missions.run?.phase === 'intro' || !!homebase?.dialogOpen || !!story?.dialogOpen });
   renderHints();
   // The play time and the ways of travel (js/play-stats.js), counted from the first frame shown
   const playStats = createPlayStats();
@@ -1795,6 +1790,7 @@ async function initApp() {
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD
     sideIncome.update(dt); // the taxi's passengers, the line bus, the snow plough, the crystals lying about
     homebase.update(); // the homes' signs; the standing income and the rents by the game hour
+    story.update(dt); // the story's chapters: a look at the goals, the notes
     if (warmedUp || drawBudget) trafficSigns.update(cameraSystem.camera.position);
     // (in a closed cab nothing falls round the eye: the snow and the rain begin beyond its glass)
     const closedCab = cockpits.shown?.kind === 'cabin' || cockpits.shown?.kind === 'heli';
@@ -1890,7 +1886,7 @@ async function initApp() {
           },
           info() { return renderer.info ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles } : null; },
           quality: QUALITY, world, residential, landmarks, xr, // (xr: the VR headset's rig, js/xr.js; null off the 'quest' profile)
-          get gta() { return gta; }, sideIncome, homebase, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
+          get gta() { return gta; }, sideIncome, homebase, story, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
           cockpits,
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
@@ -1941,7 +1937,7 @@ async function initApp() {
       if (elSpeed) elSpeed.textContent = String(kmh);
       if (elSpeedMeter) elSpeedMeter.style.transform = `scaleX(${Math.min(1, kmh / topKmh)})`;
       if (elAltitude) elAltitude.textContent = altitudeM.toLocaleString('de-DE');
-      // The street corner of the player on the follow cameras, of the camera itself on the scenic ones
+      // The street corner of the player on the follow cameras, of the camera itself on a held view (a shared link's)
       const where = cameraSystem.getActivePreset().category === 'follow' || vp?.at ? at : cameraSystem.currentPos;
       renderLocation(getLocationLabel(where.x, where.z));
       // (in VR the same on the left wrist, js/xr-hud.js)

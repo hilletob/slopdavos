@@ -1,5 +1,5 @@
 import { msg } from './messages.js';
-import { routeOf, projectRoute, routeAhead, trailLength, yieldStep } from './missions-data-wef.js';
+import { routeOf, projectRoute, routeAhead, trailLength } from './missions-data-wef.js';
 
 // js/missions-data-ambulance.js
 // The ambulance of the Spital Davos' rescue service (js/missions-data.js spreads AMBULANCE_MISSIONS into MISSIONS;
@@ -48,9 +48,13 @@ export const AMBULANCE = {
   stopSpeed: 0.8, // m/s: standing
   timeLimitMs: 12 * 60000,
   // who gives way to the siren: what drives along the ambulance's street (either way) in the corridor ahead of it
-  // (and how: to the kerb, down to a walking pace `crawl` m/s between the junctions; nobody stops dead, or the queue
-  // behind and whoever waits to turn across would stand for good)
-  yield: { ahead: 70, behind: -3, side: 7.5, along: 0.6, crawl: 2.5, afterJunction: 12, beforeJunction: 10 }
+  // (and how: steered over to the kerb as far as the carriageway goes, `kerbGap` m short of its edge and `most` m at
+  // most, down to a walking pace `crawl` m/s between the junctions; nobody stops dead, or the queue behind and whoever
+  // waits to turn across would stand for good. `hold` s a driver stays over after the corridor has left the car: the
+  // ambulance swerving or just past is no reason to swing back out. `clear` m either side of the street's axis is what
+  // the ambulance needs to drive up the middle: where the kerb comes before that, a driver puts two wheels on the
+  // pavement, `onKerb` m at most)
+  yield: { ahead: 70, behind: -3, side: 7.5, along: 0.6, crawl: 2.5, afterJunction: 12, beforeJunction: 10, kerbGap: 0.15, least: 0.25, most: 1.6, hold: 1.4, clear: 1.7, onKerb: 0.9 }
 };
 
 // The Spital's emergency entrance: the glazed hall on the forecourt (js/spital-data.js SPITAL.hall, its lettering
@@ -154,11 +158,24 @@ export function givesWay(amb, veh, Y = AMBULANCE.yield) {
  *  (a slow car with the right of way would hold up everyone who waits for it to turn) */
 export const midBlock = (s, len, Y = AMBULANCE.yield) => s > Y.afterJunction && len - s > Y.beforeJunction;
 
-/** One step of a vehicle making way: `side` m out of its lane towards the kerb (eased, js/missions-data-wef.js
- *  yieldStep), braking down to the crawl between the junctions (`mid`); what is slower already keeps its pace */
-export function makeWay(speed, side, dt, mid, Y = AMBULANCE.yield) {
-  const y = yieldStep(speed, side, dt);
-  return { side: y.side, speed: mid && speed > Y.crawl ? Math.max(Y.crawl, y.speed) : speed };
+/** What a vehicle making way is asked to do (js/traffic.js drives it there itself: it steers over, with its blinker,
+ *  and brakes gently): `slow` m/s at most, the crawl between the junctions (`mid`), nothing asked near one */
+export const makeWay = (mid, Y = AMBULANCE.yield) => (mid ? Y.crawl : Infinity);
+
+/**
+ * How far a vehicle pulls over, m from its lane's centre: to the edge of the carriageway (`half` m either side of the
+ * street's axis, the lane's centre `lane` m right of it, the vehicle `halfWidth` m wide either side); onto the pavement
+ * only on a street too narrow to leave the ambulance its way up the middle (Y.clear), and then with two wheels at
+ * most (Y.onKerb); to the left (`dir` −1, the left lane of two) as far as `left` m right of the axis: the axis itself, 0, with
+ * oncoming traffic beyond it, the other kerb, −half, on a one-way street. A lane with no room beside it still gives the
+ * little a driver finds.
+ */
+export function pullRoom(half, lane, halfWidth, dir, left = 0, Y = AMBULANCE.yield) {
+  let room = (dir > 0 ? half - lane : lane - left) - halfWidth - Y.kerbGap;
+  if (!Number.isFinite(room)) return Y.least;
+  // (its inner side Y.clear m from the axis: what is missing to that, over the kerb)
+  if (dir > 0) room = Math.max(room, Math.min(room + Y.kerbGap + Y.onKerb, Y.clear + halfWidth - lane));
+  return clamp(room, Y.least, Y.most);
 }
 
 /**

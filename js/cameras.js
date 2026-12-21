@@ -1,40 +1,21 @@
 import * as THREE from 'three/webgpu';
-import { groundHeight, cameraGround } from './terrain.js';
-import { lv95ToWorld } from './davos-frame.js';
+import { cameraGround } from './terrain.js';
 import { VEHICLE_SPECS, CAMERA_DEFAULTS } from './vehicle-specs.js';
 import { seatPitch } from './cockpit-specs.js';
 
 // js/cameras.js
-// Multi-camera system supporting Third-Person Chase (with mouse/touch orbit + zoom),
-// Low-Angle Action Cam, POV/Cockpit Cam, 7 Davos viewpoints, and Auto-Director Drone.
+// The cameras, all of which follow the player: Third-Person Chase (with mouse/touch orbit + zoom), Low-Angle Action
+// Cam, POV/Cockpit Cam and the bird's-eye view. 'fixed' is no camera to choose: it holds the view of a shared link
+// (?view=, js/main.js) or of the debug handle until the player picks a camera or travels on.
 
 const CAMERA_PRESETS = [
   { id: 'chase',       name: '3rd-Person Chase',         short: 'Chase',       category: 'follow', fov: 56 },
   { id: 'action',      name: 'Low-Angle Action',         short: 'Action',      category: 'follow', fov: 60 },
   { id: 'pov',         name: 'First-Person / Cockpit',   short: 'POV / Dash',  category: 'follow', fov: 68 },
   { id: 'topdown',     name: "Bird's-Eye (top-down)",    short: 'Top-Down',    category: 'follow', fov: 42 },
-  { id: 'promenade', name: 'Promenade Davos Platz', short: 'Promenade', category: 'scenic', fov: 52 },
-  { id: 'kongress', name: 'Kongresszentrum', short: 'Kongress', category: 'scenic', fov: 50 },
-  { id: 'bahnhofPlatz', name: 'Bahnhof Davos Platz', short: 'Bahnhof Platz', category: 'scenic', fov: 56 },
-  { id: 'davosersee', name: 'Davosersee & Davos Dorf', short: 'Davosersee', category: 'scenic', fov: 50 },
-  { id: 'schatzalp', name: 'Schatzalp over the valley', short: 'Schatzalp', category: 'scenic', fov: 52 },
-  { id: 'eisstadion', name: 'Eisstadion & Kirchner Museum', short: 'Eisstadion', category: 'scenic', fov: 54 },
-  { id: 'dischma', name: 'Dischma valley', short: 'Dischma', category: 'scenic', fov: 46 },
-  { id: 'fixed',       name: 'Test camera',              short: 'Test',        category: 'scenic', fov: 55 },
-  { id: 'drone',       name: 'Auto-Director Aerial',     short: 'Director',    category: 'scenic', fov: 50 }
+  { id: 'fixed',       name: 'Shared view',              short: 'View',        category: 'held', fov: 55 }
 ];
 
-// Davos viewpoints: [LV95 east, north, metres above the terrain] for the camera and the point it looks at
-const VIEWPOINTS = {
-  promenade: [[2781950, 1185690, 1.8], [2782323, 1186054, 8]], // Promenade by the Schatzalpbahn, up the street towards Dorf
-  kongress: [[2782470, 1185960, 4.5], [2782631, 1186090, 12]], // Talstrasse side of the Kongresszentrum
-  bahnhofPlatz: [[2781900, 1185140, 9], [2781786, 1184891, 4]], // above the Bahnhofplatz, down at the station of Davos Platz
-  davosersee: [[2784450, 1188850, 18], [2783300, 1187000, 30]], // north shore of the Davosersee, over the lake to Davos Dorf
-  schatzalp: [[2781222, 1186130, 8], [2783200, 1184800, 40]], // Schatzalp terrace, high over the valley to the Jakobshorn
-  eisstadion: [[2782120, 1185690, 3], [2782265, 1185900, 10]], // Promenade, the Eisstadion and the Kirchner Museum behind it
-  dischma: [[2783350, 1186450, 60], [2786574, 1182992, 60]] // over the Dischma's mouth, up the valley towards Teufi
-};
-const viewpoint = ([E, N, up]) => { const p = lv95ToWorld(E, N); return new THREE.Vector3(p.x, groundHeight(p.x, p.z) + up, p.z); };
 // The bird's-eye camera (GTA2 style): straight down over the player, north at the top of the screen, pulling up as the
 // player speeds up and leading the view ahead in the direction of travel. Base height by entity type, in metres:
 // js/vehicle-specs.js `topdown`, as the presets' other per-mode numbers there (`camera`, else CAMERA_DEFAULTS)
@@ -94,8 +75,6 @@ function armEntry(c, ax, ay, az, bx, by, bz, grow) {
   }
   return enter;
 }
-
-const VIEWS = Object.fromEntries(Object.entries(VIEWPOINTS).map(([id, [pos, look]]) => [id, { pos: viewpoint(pos), look: viewpoint(look) }]));
 
 class CameraSystem {
   constructor(domElement, controllerManager) {
@@ -457,71 +436,10 @@ class CameraSystem {
         break;
       }
 
-      case 'promenade': {
-        const sway = Math.sin(elapsed * 0.22) * 1.5;
-        desiredPos.copy(VIEWS.promenade.pos).x += sway;
-        desiredLook.copy(VIEWS.promenade.look);
-        break;
-      }
-
-      case 'kongress': {
-        const sway = Math.sin(elapsed * 0.22) * 1.5;
-        desiredPos.copy(VIEWS.kongress.pos).x += sway;
-        desiredLook.copy(VIEWS.kongress.look);
-        break;
-      }
-
-      case 'bahnhofPlatz': {
-        const sway = Math.sin(elapsed * 0.22) * 1.5;
-        desiredPos.copy(VIEWS.bahnhofPlatz.pos).x += sway;
-        desiredLook.copy(VIEWS.bahnhofPlatz.look);
-        break;
-      }
-
-      case 'davosersee': {
-        const sway = Math.sin(elapsed * 0.22) * 1.5;
-        desiredPos.copy(VIEWS.davosersee.pos).x += sway;
-        desiredLook.copy(VIEWS.davosersee.look);
-        break;
-      }
-
-      case 'schatzalp': {
-        const sway = Math.sin(elapsed * 0.22) * 1.5;
-        desiredPos.copy(VIEWS.schatzalp.pos).x += sway;
-        desiredLook.copy(VIEWS.schatzalp.look);
-        break;
-      }
-
-      case 'eisstadion': {
-        const sway = Math.sin(elapsed * 0.22) * 1.5;
-        desiredPos.copy(VIEWS.eisstadion.pos).x += sway;
-        desiredLook.copy(VIEWS.eisstadion.look);
-        break;
-      }
-
-      case 'dischma': {
-        const sway = Math.sin(elapsed * 0.22) * 1.5;
-        desiredPos.copy(VIEWS.dischma.pos).x += sway;
-        desiredLook.copy(VIEWS.dischma.look);
-        break;
-      }
-
       case 'fixed': {
         // Spike test camera: window.__slopdavos.setCamera(px, py, pz, tx, ty, tz)
         desiredPos.copy(this.fixedPos || desiredPos);
         desiredLook.copy(this.fixedLook || desiredLook);
-        break;
-      }
-
-      case 'drone': {
-        const angle = elapsed * 0.07 + 0.65;
-        const radius = 720.0 + Math.sin(elapsed * 0.23) * 140.0;
-        const alt = 330.0 + Math.cos(elapsed * 0.19) * 90.0;
-        const dx = Math.cos(angle) * radius;
-        const dz = Math.sin(angle) * radius;
-        // The valley's slopes rise hundreds of metres within the orbit: stay well above the terrain
-        desiredPos.set(dx, Math.max(alt, groundHeight(dx, dz) + 120), dz);
-        desiredLook.set(0.0, 35.0, 0.0);
         break;
       }
     }

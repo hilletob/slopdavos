@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, createHelper } from './missions-props.js';
 import { VEHICLES, createToast } from './missions-kit.js';
 import { BODY_SPECS, buildCarGeometry, buildCarSidePatch, buildSteerableWheelGeo, createLoftedCarMaterial } from './actor-models.js';
-import { AMBULANCE, SCENE, SPITAL_BAY, stepRide, givesWay, midBlock, makeWay, pullSide, carePose, handoverPose, shakeText, crashText } from './missions-data-ambulance.js';
+import { AMBULANCE, SCENE, SPITAL_BAY, stepRide, givesWay, midBlock, makeWay, pullSide, pullRoom, carePose, handoverPose, shakeText, crashText } from './missions-data-ambulance.js';
 
 // js/missions-ambulance.js
 // The runtime of the ambulance mission (js/missions-data-ambulance.js has its definition and rules; js/missions.js takes
@@ -18,8 +18,8 @@ import { AMBULANCE, SCENE, SPITAL_BAY, stepRide, givesWay, midBlock, makeWay, pu
 //               lamps for the run. The builder stands alone (a prop parks it: build, set `blue`, call
 //               pose(group, null, dt) each frame for the flashing).
 //   ambulance   (the feature) K switches the blue light and the siren (as the patrol car's, js/missions.js policeCar);
-//               with them on the traffic ahead pulls over to the kerb and crawls (js/missions-data-wef.js yieldStep,
-//               as for the motorcade; on a street of two lanes one way to either side, a lane for the ambulance between); the ride's rules each frame (stepRide) with their toasts; the scene at the Eisstadion (the
+//               with them on the traffic ahead pulls over to the kerb and crawls (js/traffic.js v.aside and v.slow:
+//               they steer and brake themselves; on a street of two lanes one way to either side, a lane for the ambulance between); the ride's rules each frame (stepRide) with their toasts; the scene at the Eisstadion (the
 //               patient, two bystanders), the two paramedics with the stretcher, the nurse at the Spital's doors.
 // Everything is built for the run and goes with its group (js/missions.js disposes it).
 
@@ -443,30 +443,41 @@ const ambulance = {
     ambulance.scene(run, ctx, dt, car);
     w.toast.update(dt);
   },
-  /** With the siren on, what drives ahead on the ambulance's street eases to the kerb and crawls; behind it, it drives on */
+  /** With the siren on, what drives ahead on the ambulance's street pulls over to the kerb and crawls; behind it, it
+   *  drives on. The traffic steers and brakes itself (js/traffic.js v.aside, v.slow): here only who, where to, how slow */
   traffic(run, car, dt, on) {
     const tr = run.hooks.traffic;
     if (!tr) return;
-    const amb = { x: car.position.x, z: car.position.z, heading: car.heading };
+    const amb = { x: car.position.x, z: car.position.z, heading: car.heading }, Y = AMBULANCE.yield;
     for (const list of [tr.cars, tr.buses, tr.bikes]) {
       for (const veh of list || []) {
-        if (!veh.edge || veh.parked || veh.held) continue;
-        if (!on || veh.conn || Math.abs(veh.x - amb.x) > 90 || Math.abs(veh.z - amb.z) > 90 || !givesWay(amb, veh)) { if (veh._ambSide) veh._ambSide = veh._ambDir = 0; continue; }
-        const y = makeWay(veh.speed, veh._ambSide || 0, dt, midBlock(veh.s, veh.edge.len));
-        veh.speed = y.speed;
-        veh._ambSide = y.side;
-        if (veh.bus) continue; // (a bus slows down in its lane)
-        // (dl: the offset from its lane's centre the traffic itself keeps, + to the right; the side is chosen once)
+        if (!veh.edge || veh.parked || veh.held) { if (veh._ambT) ambulance.release(veh); continue; }
+        const near = on && Math.abs(veh.x - amb.x) < 90 && Math.abs(veh.z - amb.z) < 90;
+        if (near && givesWay(amb, veh)) veh._ambT = Y.hold;
+        else if (veh._ambT > 0) veh._ambT = near ? veh._ambT - dt : 0; // (the siren off, far away: back at once)
+        if (!(veh._ambT > 0)) { if (veh._ambT !== undefined) ambulance.release(veh); continue; }
+        // (on a junction it drives on by the junction's rules: straight across it stays over as it is, in a turn it
+        // goes back to the middle of its way, or it would cut the corner)
+        veh.slow = veh.conn ? Infinity : makeWay(midBlock(veh.s, veh.edge.len));
+        if (veh.bus) { veh.aside = 0; continue; } // (a bus slows down in its lane)
+        if (veh.conn) { if (veh.move?.turn !== 'S') veh.aside = 0; continue; }
+        // (the side is chosen once; how far, by the street it is on now)
         veh._ambDir ||= pullSide(amb, veh, veh.edge.lanes, veh.lane);
-        veh.dl = veh._ambDir > 0 ? Math.max(veh.dl, y.side) : Math.min(veh.dl, -y.side);
-        veh.dlv = 0;
+        const e = veh.edge;
+        veh.aside = veh._ambDir * pullRoom(e.half, e.lanes[veh.lane], veh.halfWidth, veh._ambDir, e.opposite ? 0 : -e.half);
       }
     }
+  },
+  release(veh) {
+    veh._ambT = undefined;
+    veh._ambDir = 0;
+    veh.aside = 0;
+    veh.slow = Infinity;
   },
   releaseTraffic(run) {
     const tr = run.hooks.traffic;
     if (!tr) return;
-    for (const list of [tr.cars, tr.buses, tr.bikes]) for (const veh of list || []) if (veh._ambSide) veh._ambSide = veh._ambDir = 0;
+    for (const list of [tr.cars, tr.buses, tr.bikes]) for (const veh of list || []) if (veh._ambT !== undefined) ambulance.release(veh);
   },
   /** The stretcher's way: at the scene from the rear doors to the patient and back, at the Spital to the doors */
   scene(run, ctx, dt, car) {

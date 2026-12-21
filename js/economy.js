@@ -95,8 +95,6 @@ export const PAY = {
   'tennis-hall': prize(120),
   'gigi-schaetzt': prize(100),
   'darts-bar': prize(80),
-  'foosball-la-onda': prize(80),
-  'foosball-la-onda-mini': prize(50),
   'minigolf-waldhaus': prize(60),
   'ice-minigolf': prize(60),
   'nageln-tijuana': prize(60),

@@ -62,11 +62,12 @@ test('the telemetry under the brand shows with ?stats=1 only', () => {
   assert.match(main, /stats=\(1\|true\)[^\n]*show-stats/);
 });
 
-test('the missions\' list has the leaderboards as its second tab; nothing opens a second overlay', () => {
+test('the missions\' list has the story and the leaderboards as its further tabs; nothing opens a second overlay', () => {
   const missions = readFileSync(new URL('../js/missions.js', import.meta.url), 'utf8');
   const overview = readFileSync(new URL('../js/leaderboard-overview.js', import.meta.url), 'utf8');
   const account = readFileSync(new URL('../js/account-ui.js', import.meta.url), 'utf8');
-  assert.match(missions, /\['missions', 'Missions'\], \['boards', 'Leaderboards'\]/);
+  assert.match(missions, /\['missions', 'Missions'\], \['story', 'Story'\], \['boards', 'Leaderboards'\]/);
+  assert.match(missions, /manager\.storyPane \? el\('div', 'dialog-pane'\) : null/, 'the story\'s tab only where the game has a story (js/story-world.js)');
   assert.match(missions, /renderLeaderboards\(boardsPane/);
   assert.match(overview, /export function renderLeaderboards\(container/);
   assert.doesNotMatch(overview, /openLeaderboards|leaderboard-overlay/);
@@ -125,6 +126,8 @@ test('every camera button in the toolbar opens a preset js/cameras.js has', () =
   const cameras = readFileSync(new URL('../js/cameras.js', import.meta.url), 'utf8');
   const presets = new Set([...cameras.matchAll(/\{ id: '(\w+)'/g)].map((m) => m[1]));
   const buttons = [...html.matchAll(/data-camera="(\w+)"/g)].map((m) => m[1]);
-  assert.ok(buttons.length >= 7, 'the scenic views have their buttons');
+  // (the cameras offered all follow the player: no viewpoints of the town, no drone; 'fixed' holds a shared link's view and has no button)
+  assert.deepEqual(buttons, ['chase', 'action', 'pov', 'topdown']);
   for (const id of buttons) assert.ok(presets.has(id), `data-camera="${id}" has a preset`);
+  assert.deepEqual([...presets].filter((id) => !buttons.includes(id)), ['fixed']);
 });

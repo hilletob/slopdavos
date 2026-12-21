@@ -8,8 +8,6 @@
 //    synthetic metal beat at 140 BPM: a tap on the beat nods the player's head; perfect / good / miss, a combo, 60 s.
 //  - apres-bolgenschanze: the same game at the Bolgenschanze (the nightclub on the Skistrasse, Davos Platz), an après-ski
 //    party on a winter evening: a DJ's house track at 126 BPM with off-beats to hit, a crowd in ski jackets that jumps.
-//  - foosball-la-onda: table football in the Bar La Onda (Davos Platz). 2D physics in the table: the ball, four rods a
-//    team with their men, the cushions and the goals, an AI opponent; first to 5 goals.
 //  - gondola-tetris: the Jakobshornbahn's big cabin at the valley station (Davos Platz), packed like Tetris: the
 //    passengers and their gear come in at the door as pieces, the player slides, turns and drops them; 100 s.
 //  - rhb-driver: drive the RhB from Davos Wolfgang to Davos Platz to the timetable: on time, at the stop board, within
@@ -22,7 +20,6 @@ import { msg } from './messages.js';
 export const FUN_SCORE_MODE = 'points';
 
 // --- Small helpers (pure) --------------------------------------------------------------------------------------------
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
 const fmtClock = (s) => { const v = Math.max(0, Math.round(s)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
@@ -297,327 +294,7 @@ export const BOLGEN_MISSION = rhythmMission({
 });
 
 // =====================================================================================================================
-// 2. Table football: the physics in the table (metres; x along the table, the player's goal at -x; y across)
-// =====================================================================================================================
-export const FOOSBALL = {
-  length: 1.2, width: 0.68, goal: 0.2, ball: 0.017, man: 0.014,
-  restitution: 0.78, // the cushions
-  manRestitution: 0.55,
-  friction: 0.32, // 1/s, the rolling ball's loss
-  kickSpeed: 2.6, // m/s the ball leaves a kicking man
-  kickTime: 0.22, // s the foot sweeps through
-  kickCooldown: 0.26,
-  // the foot's sweep (m): what lies this far behind / in front of the rod and across from a man is kicked, touching or
-  // not — a real foot swings through a few centimetres of field, not a point
-  sweepBack: 0.022, sweepFront: 0.055, sweepSide: 0.016,
-  trap: 0.9, // m/s: a slower ball meets the player's man and stays at its foot (a ball under control;
-  // a table may say otherwise: the small one's quicker game traps less)
-  trapRestitution: 0.08,
-  aiSweep: 0.5, // La Onda's sweep, a share of the player's
-  aim: 0.7, // how much a shot bends towards the middle of the goal (the rest: where it met the foot, the rod's slide)
-  rodSpeed: 1.8, // m/s the player's rod slides
-  aiSpeed: 0.72,
-  aiReaction: 0.12, // s
-  goalsToWin: 5,
-  serveDelay: 1.1,
-  timeScale: 0.6 // the table runs at this share of real time (real speeds were too fast to play)
-};
-// The rods from the player's goal: x, team ('p' the player, 'a' the AI), men, their spacing
-export const FOOSBALL_RODS = [
-  { x: -0.525, team: 'p', role: 'Goalie', men: 1, spacing: 0 },
-  { x: -0.375, team: 'p', role: 'Defence', men: 2, spacing: 0.24 },
-  { x: -0.225, team: 'a', role: 'Attack', men: 3, spacing: 0.2 },
-  { x: -0.075, team: 'p', role: 'Midfield', men: 5, spacing: 0.12 },
-  { x: 0.075, team: 'a', role: 'Midfield', men: 5, spacing: 0.12 },
-  { x: 0.225, team: 'p', role: 'Attack', men: 3, spacing: 0.2 },
-  { x: 0.375, team: 'a', role: 'Defence', men: 2, spacing: 0.24 },
-  { x: 0.525, team: 'a', role: 'Goalie', men: 1, spacing: 0 }
-];
-export const PLAYER_RODS = FOOSBALL_RODS.map((r, i) => (r.team === 'p' ? i : -1)).filter((i) => i >= 0); // [0, 1, 3, 5]
-
-/**
- * The tables: the big one (eight rods) and the small one beside it (two rods a team: a goal rod of two men, an attack
- * of three; a shorter, narrower field, a quicker game).
- */
-export const FOOSBALL_TABLES = {
-  big: { id: 'big', length: FOOSBALL.length, width: FOOSBALL.width, goal: FOOSBALL.goal, rods: FOOSBALL_RODS },
-  mini: {
-    id: 'mini', length: 0.78, width: 0.46, goal: 0.16, trap: 0.75,
-    rods: [
-      { x: -0.3, team: 'p', role: 'Defence', men: 2, spacing: 0.17 },
-      { x: -0.1, team: 'a', role: 'Attack', men: 3, spacing: 0.14 },
-      { x: 0.1, team: 'p', role: 'Attack', men: 3, spacing: 0.14 },
-      { x: 0.3, team: 'a', role: 'Defence', men: 2, spacing: 0.17 }
-    ]
-  }
-};
-const tableOf = (game) => game?.table || FOOSBALL_TABLES.big;
-
-/** How far a rod slides either way: its outer men stay off the cushions (the goalie in front of its goal) */
-export function rodRange(rod, T = FOOSBALL_TABLES.big) {
-  if (rod.men === 1) return T.goal / 2 + 0.02;
-  return T.width / 2 - FOOSBALL.man - 0.008 - ((rod.men - 1) / 2) * rod.spacing;
-}
-/** The y of man k of a rod at offset `off` */
-export const manY = (rod, off, k) => off + (k - (rod.men - 1) / 2) * rod.spacing;
-
-export function createFoosball(seed = 7, table = FOOSBALL_TABLES.big) {
-  const playerRods = table.rods.map((r, i) => (r.team === 'p' ? i : -1)).filter((i) => i >= 0);
-  return {
-    table, playerRods,
-    rods: table.rods.map((r) => ({ ...r, off: 0, vy: 0, kick: 0, cooldown: 0, range: rodRange(r, table), aiTarget: 0, aiDelay: 0 })),
-    ball: { x: 0, y: 0, vx: 0, vy: 0, live: false },
-    score: { p: 0, a: 0 }, t: 0, serveIn: 0.6, serveSide: 1, slow: 0, active: playerRods[Math.min(2, playerRods.length - 1)], lastGoal: null,
-    goals: [], done: false, winner: null, kicks: 0, rand: seededRandom(seed), events: []
-  };
-}
-
-/** Puts the ball in play from the side of the midfield (as a real table's serving hole) */
-export function foosballServe(game, side = game.serveSide) {
-  const r = game.rand;
-  game.ball = { x: (r() - 0.5) * 0.04, y: side * (tableOf(game).width / 2 - 0.03), vx: (r() - 0.5) * 0.3, vy: -side * (0.55 + r() * 0.3), live: true };
-  game.serveSide = -side;
-  game.slow = 0;
-  game.events.push({ type: 'serve' });
-}
-
-/** The player's rod nearest the ball from behind (the one that can play it on), or the goalie */
-export function autoRod(game) {
-  const bx = game.ball.x, own = game.playerRods || PLAYER_RODS;
-  let best = own[0], bd = Infinity;
-  for (const i of own) {
-    const d = bx - game.rods[i].x;
-    if (d < -0.045) continue; // the ball is behind this rod
-    if (d < bd) { bd = d; best = i; }
-  }
-  return best;
-}
-
-/** Starts a kick on rod i (when it is not still recovering from the last) */
-export function foosballKick(game, i) {
-  const rod = game.rods[i];
-  if (rod.cooldown > 0) return false;
-  rod.kick = FOOSBALL.kickTime;
-  rod.cooldown = FOOSBALL.kickCooldown;
-  if (rod.team === 'p') game.kicks++;
-  return true;
-}
-
-// The AI: each of its rods tracks where the ball will cross it, and kicks when the ball is at its feet
-function aiControl(game, dt) {
-  const b = game.ball;
-  for (const rod of game.rods) {
-    if (rod.team !== 'a') continue;
-    rod.aiDelay -= dt;
-    if (rod.aiDelay <= 0) {
-      rod.aiDelay = FOOSBALL.aiReaction;
-      // where the ball crosses the rod (straight on, the cushions ignored), a little error
-      const tx = Math.abs(b.vx) > 0.05 ? clamp((rod.x - b.x) / b.vx, 0, 0.35) : 0;
-      const W = tableOf(game).width / 2;
-      let y = clamp(b.y + b.vy * tx, -W, W) + (game.rand() - 0.5) * 0.03;
-      // the man that gets there with the least sliding
-      let target = 0, bd = Infinity;
-      for (let k = 0; k < rod.men; k++) {
-        const want = clamp(y - manY(rod, 0, k), -rod.range, rod.range);
-        const d = Math.abs(want - rod.off) + Math.abs(y - manY(rod, want, k)) * 4;
-        if (d < bd) { bd = d; target = want; }
-      }
-      rod.aiTarget = target;
-    }
-    const dy = rod.aiTarget - rod.off;
-    const v = clamp(dy / Math.max(dt, 1e-3), -FOOSBALL.aiSpeed, FOOSBALL.aiSpeed);
-    rod.vy = v;
-    // kick when the ball lies at a man's feet, in front of the rod (towards the player's goal) or under it
-    const dx = b.x - rod.x;
-    if (b.live && dx < 0.03 && dx > -0.05) {
-      for (let k = 0; k < rod.men; k++) if (Math.abs(manY(rod, rod.off, k) - b.y) < 0.03) { foosballKick(game, game.rods.indexOf(rod)); break; }
-    }
-  }
-}
-
-/**
- * One step of the table (dt s): `input` the player's { rod (index | null: automatic), move (-1..1, keys), target (an
- * offset to slide to, pointer; overrides move), kick (bool) }. Returns the events of the step ('goal', 'kick', 'hit',
- * 'cushion', 'serve').
- */
-export function foosballStep(game, dt, input = {}) {
-  game.events = [];
-  if (game.done) return game.events;
-  game.t += dt;
-  // the player's rod
-  const own = game.playerRods || PLAYER_RODS;
-  game.active = Number.isInteger(input.rod) && own.includes(input.rod) ? input.rod : autoRod(game);
-  for (const i of own) game.rods[i].vy = 0;
-  const mine = game.rods[game.active];
-  if (Number.isFinite(input.target)) mine.vy = clamp((clamp(input.target, -mine.range, mine.range) - mine.off) / Math.max(dt, 1e-3), -FOOSBALL.rodSpeed * 1.6, FOOSBALL.rodSpeed * 1.6);
-  else if (input.move) mine.vy = clamp(input.move, -1, 1) * FOOSBALL.rodSpeed;
-  if (input.kick && foosballKick(game, game.active)) game.events.push({ type: 'kick', rod: game.active });
-  aiControl(game, dt);
-  for (const rod of game.rods) {
-    rod.off = clamp(rod.off + rod.vy * dt, -rod.range, rod.range);
-    rod.kick = Math.max(0, rod.kick - dt);
-    rod.cooldown = Math.max(0, rod.cooldown - dt);
-  }
-  // the ball, in sub-steps short enough not to pass through a man
-  const b = game.ball;
-  if (!b.live) {
-    game.serveIn -= dt;
-    if (game.serveIn <= 0) foosballServe(game);
-    return game.events;
-  }
-  const speed = Math.hypot(b.vx, b.vy);
-  const n = Math.max(1, Math.ceil((speed * dt) / 0.004));
-  const h = dt / n;
-  const T = tableOf(game);
-  const L = T.length / 2, W = T.width / 2, R = FOOSBALL.ball, G = T.goal / 2;
-  for (let s = 0; s < n && b.live; s++) {
-    b.x += b.vx * h;
-    b.y += b.vy * h;
-    // cushions (the long sides)
-    if (b.y > W - R) { b.y = W - R; b.vy = -Math.abs(b.vy) * FOOSBALL.restitution; game.events.push({ type: 'cushion' }); }
-    if (b.y < -W + R) { b.y = -W + R; b.vy = Math.abs(b.vy) * FOOSBALL.restitution; game.events.push({ type: 'cushion' }); }
-    // the ends: a goal through the mouth, the end cushion beside it
-    if (Math.abs(b.x) > L - R) {
-      if (Math.abs(b.y) < G - R * 0.3) {
-        if (Math.abs(b.x) > L + R) {
-          const team = b.x > 0 ? 'p' : 'a';
-          game.score[team]++;
-          game.goals.push({ team, t: game.t });
-          game.lastGoal = { team, t: game.t };
-          game.events.push({ type: 'goal', team });
-          b.live = false; b.vx = b.vy = 0;
-          game.serveIn = FOOSBALL.serveDelay;
-          game.serveSide = team === 'p' ? 1 : -1;
-          if (game.score[team] >= FOOSBALL.goalsToWin) { game.done = true; game.winner = team; }
-          break;
-        }
-      } else {
-        b.x = Math.sign(b.x) * (L - R);
-        b.vx = -b.vx * FOOSBALL.restitution;
-        game.events.push({ type: 'cushion' });
-      }
-    }
-    // the men
-    for (let i = 0; i < game.rods.length; i++) {
-      const rod = game.rods[i];
-      const dx = b.x - rod.x;
-      const dir = rod.team === 'p' ? 1 : -1;
-      // a swinging foot: the ball anywhere in its sweep is kicked, touching or not (La Onda's regulars swing a
-      // narrower sweep: they have their reflexes)
-      if (rod.kick > 0) {
-        const fwd = dx * dir, sw = rod.team === 'p' ? 1 : FOOSBALL.aiSweep;
-        if (fwd > -FOOSBALL.sweepBack * sw && fwd < FOOSBALL.sweepFront * sw) {
-          let hit = -1, hd = Infinity;
-          for (let k = 0; k < rod.men; k++) { const d = Math.abs(b.y - manY(rod, rod.off, k)); if (d < R + FOOSBALL.man + FOOSBALL.sweepSide * sw && d < hd) { hd = d; hit = k; } }
-          if (hit >= 0) {
-            const my = manY(rod, rod.off, hit);
-            const v = FOOSBALL.kickSpeed * (0.85 + 0.3 * (rod.kick / FOOSBALL.kickTime));
-            // towards the other goal: bent towards its middle, off by where it met the foot and by the rod's slide
-            const reachX = (R + FOOSBALL.man) * dir;
-            b.x = rod.x + reachX;
-            const toGoal = L * dir - b.x;
-            const aimVy = (-b.y / Math.max(0.05, Math.abs(toGoal))) * v;
-            const side = clamp((b.y - my) / (R + FOOSBALL.man), -1, 1);
-            b.vx = dir * v * 0.95;
-            b.vy = clamp(aimVy * FOOSBALL.aim + side * v * 0.22 + rod.vy * 0.45, -v * 0.6, v * 0.6);
-            rod.kick = 0;
-            game.events.push({ type: 'hit', rod: i, kick: true, team: rod.team });
-            continue;
-          }
-        }
-      }
-      if (Math.abs(dx) > R + FOOSBALL.man + 0.01) continue;
-      for (let k = 0; k < rod.men; k++) {
-        const my = manY(rod, rod.off, k), dy = b.y - my;
-        const d = Math.hypot(dx, dy), reach = R + FOOSBALL.man;
-        if (d >= reach) continue;
-        const nx = d > 1e-6 ? dx / d : dir, ny = d > 1e-6 ? dy / d : 0;
-        b.x = rod.x + nx * reach;
-        b.y = my + ny * reach;
-        // a bounce off the man, which moves across with its rod; the player's men stop a slow ball at their feet
-        const rvx = b.vx, rvy = b.vy - rod.vy;
-        const vn = rvx * nx + rvy * ny;
-        if (vn < 0) {
-          // (the rod in the player's hands: the others are only held)
-          const e = i === game.active && Math.hypot(rvx, rvy) < (T.trap ?? FOOSBALL.trap) ? FOOSBALL.trapRestitution : FOOSBALL.manRestitution;
-          b.vx = rvx - (1 + e) * vn * nx;
-          b.vy = rvy - (1 + e) * vn * ny + rod.vy;
-          if (e === FOOSBALL.trapRestitution) { b.vx *= 0.4; b.vy = rod.vy + (b.vy - rod.vy) * 0.4; }
-          game.events.push({ type: 'hit', rod: i, kick: false, team: rod.team });
-        }
-      }
-    }
-  }
-  if (b.live) {
-    const k = Math.exp(-FOOSBALL.friction * dt);
-    b.vx *= k; b.vy *= k;
-    // a dead ball (stopped out of every man's reach): served again
-    game.slow = Math.hypot(b.vx, b.vy) < 0.035 ? game.slow + dt : 0;
-    if (game.slow > 2.2) {
-      const reach = game.rods.some((rod) => Math.abs(b.x - rod.x) < 0.05 && Array.from({ length: rod.men }, (_, k) => manY(rod, rod.off, k)).some((y) => Math.abs(y - b.y) < 0.05));
-      if (!reach || game.slow > 5) { b.live = false; game.serveIn = 0.5; game.events.push({ type: 'dead' }); }
-    }
-  }
-  return game.events;
-}
-
-/** The score of a finished match: 100 a goal of difference, up to 120 for a quick win (none for a defeat) */
-export function foosballScore(game) {
-  if (game.winner !== 'p') return 0;
-  const diff = game.score.p - game.score.a;
-  const quick = Math.max(0, Math.round((240 - game.t) / 2));
-  return diff * 100 + Math.min(120, quick);
-}
-
-export const ONDA_DOOR = { x: -488.4, z: -306.5, r: 2.2 }; // the Bar La Onda: its door to the Obere Strasse
-
-export const FOOSBALL_MISSION = {
-  id: 'foosball-la-onda',
-  title: 'Table football at La Onda',
-  intro: 'The regulars at the Bar La Onda in Davos Platz challenge you to a game of table football (Töggeli). You play red from the left: W / S or the mouse slide the rod nearest the ball (1-4 pick a rod, Q back to automatic), Space or a click shoots — when the bar under your rod turns green, the ball is at a foot. A slow ball stops at your man\'s foot: aim, then shoot. On a phone: drag on the table, tap SHOOT. First to five goals wins.',
-  mode: 'person',
-  season: null,
-  time: 'evening',
-  features: ['foosball'],
-  scoreMode: FUN_SCORE_MODE,
-  medals: { gold: 450, silver: 300, bronze: 100 },
-  colour: '#ff8a2b',
-  icon: 'foosball',
-  finish: 'The regulars buy you a drink. Next round is on them.',
-  interior: { door: ONDA_DOOR, facing: -2.74 },
-  start: { x: -486.6, z: -302.6, heading: -2.74 },
-  props: [],
-  createState() { return { game: null, inside: false }; },
-  score: (state) => (state.game ? foosballScore(state.game) : 0),
-  summary(state) {
-    const g = state.game;
-    if (!g) return [];
-    return [msg('Final score {p} : {a} after {clock} · {n} shots', 'Schlussstand {p} : {a} nach {clock} · {n} Schüsse', { p: g.score.p, a: g.score.a, clock: fmtClock(g.t), n: g.kicks })];
-  },
-  objectives: [
-    walkTo(ONDA_DOOR, 'Go into the Bar La Onda', 'La Onda', 'La Onda'),
-    {
-      id: 'match',
-      title: 'Win the match (first to 5)',
-      allowModes: ['person'],
-      check(ctx, state) {
-        const g = state.game;
-        if (!g) return { done: false, progress: 0, text: 'Chalking the handles …', target: null, hint: null };
-        const fail = g.done && g.winner === 'a' ? `La Onda's regulars won ${g.score.a} : ${g.score.p}. Rematch?` : null;
-        return {
-          done: g.done && g.winner === 'p', fail,
-          progress: Math.max(g.score.p, g.score.a) / FOOSBALL.goalsToWin,
-          text: msg('You {p} : {a} La Onda · {c} · {role}', 'Du {p} : {a} La Onda · {c} · {role|t}', { p: g.score.p, a: g.score.a, c: fmtClock(g.t), role: g.rods[g.active].role }),
-          target: null,
-          hint: 'W/S or mouse: slide · Space/click: shoot · 1-4: rod, Q: auto'
-        };
-      }
-    }
-  ]
-};
-
-// =====================================================================================================================
-// 3. The Jakobshornbahn's cabin, loaded like Tetris
+// 2. The Jakobshornbahn's cabin, loaded like Tetris
 // =====================================================================================================================
 // The cabin's floor as a grid: columns across (c, 0 = left as the camera sees it), rows from the front wall (r = 0) to
 // the door (r = rows - 1). The passengers come in at the door as pieces (a person with their gear: a pair, a skier
@@ -878,7 +555,7 @@ export const GONDOLA_MISSION = {
 };
 
 // =====================================================================================================================
-// 4. The RhB driver: the timetable, the speed limits, the stops
+// 3. The RhB driver: the timetable, the speed limits, the stops
 // =====================================================================================================================
 export const RHB_DRIVE = {
   from: 'Davos Wolfgang',
@@ -1073,34 +750,12 @@ export const RHB_MISSION = {
   objectives: RHB_DRIVE.stops.map(rhbStopObjective)
 };
 
-// The small table beside the big one: two rods a team (a goal rod of two men, an attack of three), the same regulars
-export const FOOSBALL_MINI_MISSION = {
-  ...FOOSBALL_MISSION,
-  id: 'foosball-la-onda-mini',
-  title: 'The small table at La Onda',
-  intro: 'Beside the big table at the Bar La Onda stands a small one: two rods a side, a defence of two and an attack of three, a short field and a quick game. You play red from the left: W / S or the mouse slide your rod (1-2 pick one, Q back to automatic), Space or a click shoots when the bar under your rod turns green. First to five goals wins.',
-  table: 'mini',
-  // (its own pin on the Obere Strasse's edge, some 30 m from the big table's, the same door; it stood inside the house
-  // w123384644, which js/obere-strasse-2.js now walls)
-  start: { x: -463.5, z: -325.0, heading: -2.0 },
-  medals: { gold: 450, silver: 300, bronze: 100 },
-  colour: '#ffb02e',
-  finish: 'Fast hands on the small table: the regulars want a rematch on the big one.',
-  objectives: [
-    FOOSBALL_MISSION.objectives[0],
-    { ...FOOSBALL_MISSION.objectives[1], check(ctx, state) { const v = FOOSBALL_MISSION.objectives[1].check(ctx, state); return { ...v, hint: v.hint && 'W/S or mouse: slide · Space/click: shoot · 1-2: rod, Q: auto' }; } }
-  ]
-};
-
-export const FUN_MISSIONS = [HEADBANG_MISSION, FOOSBALL_MISSION, GONDOLA_MISSION, RHB_MISSION, BOLGEN_MISSION, FOOSBALL_MINI_MISSION];
+export const FUN_MISSIONS = [HEADBANG_MISSION, GONDOLA_MISSION, RHB_MISSION, BOLGEN_MISSION];
 
 // The runtime's moving texts (js/missions-fun.js), with their German beside them (js/messages.js)
 export const FUN_TEXT = {
   /** The rhythm games' line under the score: the multiplier, the streak, the seconds left */
   streak: (m, n, s) => msg('×{m} · streak {n} · {s} s', '×{m} · Serie {n} · {s} s', { m, n, s }),
-  /** The table football's line under the score: the rod in play, (auto) while the game picks it */
-  foosball: (role, auto) => msg('You (red) vs La Onda (blue) · {role}{auto}', (p, tr) => `Du (rot) gegen La Onda (blau) · ${tr(p.role)}${p.auto ? ' (automatisch)' : ''}`,
-    { role, auto: auto ? ' (auto)' : '' }),
   /** The cabin's flash as it leaves (a 'depart' event of gondolaStep) */
   cabinGone: (ev) => msg('Cabin {c}: {n} passengers · {f} % full{rows}{holes} → {pts}',
     (p) => `Gondel ${p.c}: ${p.n} Fahrgäste · ${p.f} % voll${p.r ? ` · ${p.r} ${p.r === 1 ? 'volle Reihe' : 'volle Reihen'}` : ''}${p.h ? ` · ${p.h} ${p.h === 1 ? 'Loch' : 'Löcher'}` : ''} → ${p.pts}`,

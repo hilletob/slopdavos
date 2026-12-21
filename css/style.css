@@ -2622,6 +2622,29 @@ dialog.home-dialog::backdrop { background: rgba(6, 7, 9, 0.38); }
 .home-facts .home-car::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--taxi); }
 .home-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .home-actions .mission-btn:disabled { opacity: 0.45; cursor: default; }
+/* The story's pane in the missions' list (js/story-world.js) */
+.story-head { display: flex; align-items: baseline; gap: 10px; }
+.story-name { font: 800 22px/1.1 var(--font-sans); letter-spacing: 0.01em; }
+.story-count { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.story-chapters { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.story-chapter { padding: 10px 12px; border-radius: var(--r-ctl); background: rgba(255, 255, 255, 0.05); display: flex; flex-direction: column; gap: 6px; }
+.story-chapter[data-state="now"] { background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 0 0 1px var(--taxi); }
+.story-chapter[data-state="ahead"] { opacity: 0.55; }
+.story-title { display: flex; align-items: center; gap: 10px; font-size: 14.5px; }
+.story-mark { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, 0.12); color: var(--text-2); }
+.story-chapter[data-state="done"] .story-mark { background: #2fa84f; color: #fff; }
+.story-chapter[data-state="now"] .story-mark { background: var(--taxi); color: var(--taxi-ink); }
+.story-tale { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.story-chapter[data-state="now"] .story-tale { color: var(--text); }
+.story-goal { margin: 2px 0 0; font-size: 14px; font-weight: 700; }
+.story-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.story-bar span { display: block; height: 100%; background: var(--taxi); border-radius: 3px; }
+.story-progress, .story-hint { margin: 0; font-size: 12.5px; color: var(--text-2); }
+.story-progress { font-variant-numeric: tabular-nums; }
+.story-chapter .mission-btn { align-self: flex-start; }
+.story-ending { box-shadow: inset 0 0 0 1px #2fa84f; }
+dialog.story-dialog { width: 460px; margin: auto; }
+dialog.story-dialog::backdrop { background: rgba(6, 7, 9, 0.5); }
 /* (a phone held across: the facts in two columns, so the buttons are on the screen without scrolling) */
 @media (max-height: 480px) {
   dialog.home-dialog { width: 640px; gap: 6px; padding: 14px 18px 12px; }

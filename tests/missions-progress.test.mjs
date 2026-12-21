@@ -131,6 +131,18 @@ test('the store records, saves and tells its listeners', () => {
   assert.equal(createProgressStore(storage, MISSIONS).points, 750, 'kept across a reload');
 });
 
+test('a mission taken out of the game leaves its entry in a save, but no points in the total', () => {
+  const storage = memoryStorage();
+  const entry = { medal: 'gold', bestMs: 60000, runs: 3, at: 1 };
+  saveProgress(storage, { v: 1, missions: { 'foosball-la-onda': entry, 'lawinen-sprengen': entry } });
+  assert.ok(!getMission('foosball-la-onda'), 'the table football is gone');
+  const store = createProgressStore(storage, MISSIONS);
+  assert.equal(store.points, FIRST_CLEAR_POINTS + MEDAL_POINTS.gold, 'only the mission that exists counts');
+  assert.ok(store.points <= store.maxPoints);
+  assert.ok(store.entry('foosball-la-onda'), 'the entry itself is kept (the cloud save carries it on)');
+  assert.equal(totalPoints(store.progress), 2 * (FIRST_CLEAR_POINTS + MEDAL_POINTS.gold), 'without the missions: all there is');
+});
+
 test('pins: the start, or `pin` where the marker stands elsewhere (the Rega missions by the Spital, apart)', () => {
   const dischma = getMission('dischma-loipe');
   assert.deepEqual(missionPin(dischma), { x: dischma.start.x, z: dischma.start.z });

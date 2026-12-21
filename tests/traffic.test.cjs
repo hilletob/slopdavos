@@ -122,6 +122,65 @@ function intersectionHarness() {
   return { car, state, mayEnter: trafficFunction('mayEnter', context), signalAhead: trafficFunction('signalAhead', context) };
 }
 
+test('a vehicle asked aside steers over to the kerb with its blinker and back again; asked to go slowly it brakes gently', () => {
+  // (a mission's wish, js/missions-ambulance.js: v.aside m right of the lane's centre, v.slow m/s at most)
+  const ctx = {
+    LOOKAHEAD: 70, tramBodies: [], clamp: (x, a, b) => Math.min(b, Math.max(a, x)), follow: () => 0, straddle: () => 0, playerGap: () => Infinity,
+    freeAcc: (v) => v.driver.a * (1 - (v.speed / v.v0) ** 4), changeLanes() {}, enter() {}, leave() {}
+  };
+  ctx.accelerate = trafficFunction('accelerate', ctx);
+  const drive = trafficFunction('drive', ctx), pose = trafficFunction('pose', ctx);
+  const v = {
+    edge: { len: 4000, occ: [[]], lanes: [1.75] }, lane: 0, s: 50, half: 2.2, axle: 1.3, speed: 12, v0: 13, driver: { a: 1.5, b: 3 }, conn: null, bus: false,
+    laneTimer: 99, impactTime: 0, gap: Infinity, leaderSpeed: 0, wait: 0, acc: 0, dl: 0, dlv: 0, aside: 0, slow: Infinity, move: { turn: 'S' },
+    tx: 0, tz: 1, nose: 0, yaw: 0, yawRate: 0, steer: 0, blink: 0, pitch: 0, pitchVel: 0, roll: 0, rollVel: 0, yawOffset: 0, yawVel: 0
+  };
+  const DT = 1 / 60;
+  const run = (seconds) => {
+    const seen = { minAcc: 0, maxLat: 0, maxDl: -Infinity, minDl: Infinity, blinks: new Set(), maxNose: 0 };
+    for (let t = 0; t < seconds; t += DT) {
+      drive(v, DT);
+      v.nose = Math.atan2(v.dlv, Math.max(v.speed, 1.5)); // (as locate() turns the body into the move)
+      pose(v, DT);
+      seen.minAcc = Math.min(seen.minAcc, v.acc);
+      seen.maxLat = Math.max(seen.maxLat, Math.abs(v.dlv));
+      seen.maxDl = Math.max(seen.maxDl, v.dl);
+      seen.minDl = Math.min(seen.minDl, v.dl);
+      seen.maxNose = Math.max(seen.maxNose, Math.abs(v.nose));
+      seen.blinks.add(v.blink);
+    }
+    return seen;
+  };
+  v.aside = 0.7;
+  v.slow = 2.5;
+  const over = run(8);
+  assert.ok(Math.abs(v.dl - 0.7) < 0.05, `at the kerb: ${v.dl}`);
+  assert.ok(over.maxDl < 0.8, `no further than asked: ${over.maxDl}`);
+  assert.ok(over.maxLat < 1.71 && over.maxLat > 0.2, `steered over, not slid: ${over.maxLat} m/s sideways`);
+  assert.ok(over.maxNose > 0.02 && over.maxNose < 0.3, `the nose turns into it: ${over.maxNose}`);
+  assert.ok(over.blinks.has(1), 'the right blinker on the way over');
+  assert.equal(v.blink, 0, 'off once there');
+  assert.ok(over.minAcc >= -3.2 - 1e-9 && over.minAcc < -2, `braked gently: ${over.minAcc}`);
+  assert.ok(Math.abs(v.speed - 2.5) < 0.15, `down to the pace asked: ${v.speed}`);
+  // (standing, a driver still edges over, slowly)
+  const standing = { ...v, speed: 0, dl: 0, dlv: 0, slow: 0 };
+  for (let t = 0; t < 1; t += DT) drive(standing, DT);
+  assert.ok(standing.dl > 0.05 && standing.dl < 0.31, `edging over at a stand: ${standing.dl}`);
+  // pulled over for the player it rolls on beside them at a hand's breadth; in its lane it keeps its distance
+  const gap = trafficFunction('playerGap', { LOOKAHEAD: 70, player: { halfW: 1.1, halfL: 3.4 } });
+  const beside = { pAhead: 9, pRight: -2.2, halfWidth: 0.9, half: 2.2, aside: 0.7 };
+  assert.equal(gap(beside, 0), Infinity, 'pulled over: 0.2 m between the two is enough');
+  assert.ok(gap({ ...beside, aside: 0 }, 0) < 9, 'not pulled over: it stops for the player');
+  assert.ok(gap({ ...beside, pRight: -1.9 }, 0) < 9, 'the player really in its way: it stops, pulled over or not');
+  // released: back to the middle of the lane with the left blinker, and up to speed
+  v.aside = 0;
+  v.slow = Infinity;
+  const back = run(8);
+  assert.ok(Math.abs(v.dl) < 0.05 && back.minDl > -0.1, `back in the lane: ${v.dl}`);
+  assert.ok(back.blinks.has(-1) && !back.blinks.has(1));
+  assert.ok(v.speed > 9, `up to speed again: ${v.speed}`);
+});
+
 test('police pass red and amber signals while ordinary cars stop', () => {
   const { car, state, mayEnter, signalAhead } = intersectionHarness();
   for (const phase of ['red', 'amber']) {

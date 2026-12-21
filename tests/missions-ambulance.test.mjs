@@ -3,9 +3,9 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
   AMBULANCE, AMBULANCE_ID, AMBULANCE_MISSION, AMBULANCE_MISSIONS, SPITAL_BAY, SCENE, OUT_ROUTE, BACK_ROUTE, OUT_ROUTE_PTS, BACK_ROUTE_PTS,
-  OUT_LENGTH, BACK_LENGTH, stepRide, ridePenaltyMs, joltLoss, givesWay, midBlock, makeWay, pullSide, carePose, handoverPose, patientPct
+  OUT_LENGTH, BACK_LENGTH, stepRide, ridePenaltyMs, joltLoss, givesWay, midBlock, makeWay, pullSide, pullRoom, carePose, handoverPose, patientPct
 } from '../js/missions-data-ambulance.js';
-import { trailAt, yieldStep } from '../js/missions-data-wef.js';
+import { trailAt } from '../js/missions-data-wef.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor } from '../js/missions-progress.js';
 import { payFor } from '../js/economy.js';
@@ -203,17 +203,29 @@ test('the siren\'s corridor: what drives along the ambulance\'s street ahead giv
   assert.ok(!midBlock(AMBULANCE.yield.afterJunction - 1, 120), 'just out of a junction');
   assert.ok(!midBlock(120 - AMBULANCE.yield.beforeJunction + 1, 120), 'about to enter one');
   assert.ok(!midBlock(8, 16), 'a short link between two junctions');
-  // what gives way eases to the kerb and brakes down to a walking pace, never to a stand (js/missions-data-wef.js
-  // yieldStep, as for the motorcade); near a junction it keeps its speed
-  let speed = 12, side = 0;
-  for (let t = 0; t < 4; t += DT) ({ speed, side } = makeWay(speed, side, DT, true));
-  assert.equal(speed, AMBULANCE.yield.crawl);
-  assert.ok(side > 2 && side <= 2.5, `out of its lane: ${side}`);
-  assert.equal(makeWay(1.2, 0, DT, true).speed, 1.2, 'slower than the crawl already');
-  const near = makeWay(12, 0.5, DT, false);
-  assert.equal(near.speed, 12);
-  assert.ok(near.side > 0.5);
-  assert.equal(makeWay(12, 0, DT, true).side, yieldStep(12, 0, DT).side);
+  // what gives way is asked to crawl between the junctions, never to stand; near a junction nothing is asked
+  assert.equal(makeWay(true), AMBULANCE.yield.crawl);
+  assert.ok(AMBULANCE.yield.crawl > 1.5);
+  assert.equal(makeWay(false), Infinity);
+  // and to pull over to the kerb: a car 1.8 m wide in a lane 2 m right of the axis of a street 8 m wide has its wheels
+  // at the kerb and stays on the carriageway
+  const Y = AMBULANCE.yield, room = pullRoom(4, 2, 0.9, 1);
+  assert.ok(Math.abs(room - (4 - 2 - 0.9 - Y.kerbGap)) < 1e-9);
+  assert.ok(2 + room + 0.9 < 4, 'on the carriageway');
+  assert.ok(2 + room - 0.9 >= Y.clear, 'and the ambulance has its half of the middle');
+  assert.equal(pullRoom(12, 1.75, 0.9, 1), Y.most, 'a wide street: no further than a driver would');
+  // a street too narrow for that: two wheels on the pavement, as far as it takes and no further than Y.onKerb
+  const narrow = pullRoom(3, 1.5, 0.9, 1), over = 1.5 + narrow + 0.9 - 3;
+  assert.ok(Math.abs(1.5 + narrow - 0.9 - Y.clear) < 1e-9, `its inner side ${Y.clear} m from the axis`);
+  assert.ok(over > 0 && over <= Y.onKerb, `${over} m over the kerb`);
+  const lane = pullRoom(2.2, 1.1, 0.9, 1);
+  assert.ok(Math.abs(1.1 + lane + 0.9 - 2.2 - Y.onKerb) < 1e-9, 'a lane: half the car on the pavement at most');
+  assert.ok(pullRoom(3, 1.5, 0.3, 1) < 1.5 + 0.3, 'a bicycle finds the room on the road');
+  assert.equal(pullRoom(undefined, 1.75, 0.9, 1), Y.least, 'a street of unknown width');
+  // to the left (the left lane of two): as far as the axis with oncoming traffic beyond, the other kerb on a one-way street
+  assert.ok(Math.abs(pullRoom(6, 1.6, 0.9, -1) - (1.6 - 0.9 - Y.kerbGap)) < 1e-9);
+  assert.equal(pullRoom(4, -1.6, 0.9, -1), Y.least);
+  assert.ok(Math.abs(pullRoom(4, -1.6, 0.9, -1, -4) - (4 - 1.6 - 0.9 - Y.kerbGap)) < 1e-9);
 });
 
 test('the stretcher\'s course: out to the patient and back while the ambulance stands, out to the doors at the Spital', () => {

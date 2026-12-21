@@ -50,8 +50,7 @@ the north, and the Dischma from its mouth at Davos Dorf up to Dürrboden in the 
   The WGS84 ↔ LV95 transformation (`js/swiss-projection.js`) matches swisstopo REFRAME to the millimetre.
 - **Trees from OpenStreetMap**, place names from the mapped boundaries, and teleports for the stations of Davos Platz
   and Davos Dorf, the Promenade, the Schatzalpbahn, the Eisstadion, the Kirchner Museum, the Kongresszentrum, the
-  Jakobshorn and Parsenn valley stations, the Davosersee, Frauenkirch, Glaris, Monstein, Wiesen, Teufi and Dürrboden,
-  plus seven viewpoints.
+  Jakobshorn and Parsenn valley stations, the Davosersee, Frauenkirch, Glaris, Monstein, Wiesen, Teufi and Dürrboden.
 
 - **Tunnels you can drive**: the Landwassertunnel and the shorter tunnels on the road to Monstein and Wiesen are part of
   the road network, and the RhB runs through its tunnels on the line (`js/tunnels.js`, `js/tunnel-profile.js`). The

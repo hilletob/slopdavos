@@ -142,11 +142,7 @@ test('the missions\' places stay outside the row; the jetpack\'s pad and the sho
   }
   const near = points.filter(([x, z]) => x > -800 && x < -320 && z > -500 && z < 250);
   assert.ok(near.length > 10, 'the missions\' places read');
-  // (the small foosball table's pin, js/missions-data-fun.js FOOSBALL_MINI_MISSION, stood inside w123384644 before: inside
-  // OpenStreetMap's outline as in the survey's)
-  const known = (x, z) => Math.hypot(x + 468.2, z + 310.4) < 0.1;
-  assert.ok(pointInRing(osmRing('w123384644'), -468.2, -310.4));
-  for (const [x, z] of near) if (!known(x, z)) assert.ok(!insideRow(x, z), `a mission's place at ${x}, ${z} inside the row`);
+  for (const [x, z] of near) assert.ok(!insideRow(x, z), `a mission's place at ${x}, ${z} inside the row`);
   const { PAD } = await import('../js/missions-data-jetpack.js');
   for (let a = 0; a < 6.3; a += 0.5) assert.ok(!insideRow(PAD.x + Math.cos(a) * PAD.r, PAD.z + Math.sin(a) * PAD.r), 'the jetpack\'s pad');
   // the Bar LaOnda's doors (js/promenade-platz-data.js) outside the walls

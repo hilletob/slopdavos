@@ -137,13 +137,6 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
       ctx.beginPath(); ctx.roundRect(g * 0.28, g * 0.35, g * 0.42, g * 0.6, g * 0.08); ctx.fill();
       break;
     }
-    case 'foosball': { // a rod with a man and the ball
-      ctx.lineWidth = g * 0.16;
-      ctx.beginPath(); ctx.moveTo(-g, -g * 0.35); ctx.lineTo(g, -g * 0.35); ctx.stroke();
-      ctx.fillRect(-g * 0.2, -g * 0.7, g * 0.4, g * 1.15);
-      ctx.beginPath(); ctx.arc(g * 0.62, g * 0.55, g * 0.3, 0, Math.PI * 2); ctx.fill();
-      break;
-    }
     case 'gondola': { // the rope and a big cabin (js/missions-data-fun.js: the Jakobshornbahn)
       ctx.lineWidth = g * 0.14;
       ctx.beginPath(); ctx.moveTo(-g, -g * 0.85); ctx.lineTo(g, -g * 0.55); ctx.moveTo(0, -g * 0.7); ctx.lineTo(0, -g * 0.3); ctx.stroke();

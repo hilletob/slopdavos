@@ -189,6 +189,9 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       move: null, out: 0, conn: null, cs: 0, trail: null, commit: null, claimed: false, yielding: false, yieldAt: 0,
       wait: 0, laneTimer: Math.random() * 0.5,
       dl: 0, dlv: 0, blink: 0, blinkPhase: Math.random() * 0.8,
+      // (a mission's wish, js/missions-ambulance.js: `aside` m right of the lane's centre the driver holds the car
+      // instead of the centre, pulled over to the kerb; `slow` m/s the driver goes at most, braking down to it gently)
+      aside: 0, slow: Infinity,
       x: 0, z: 0, prevX: 0, prevZ: 0, tx: 0, tz: 1, nose: 0, yaw: 0, yawRate: 0, steer: 0,
       pitch: 0, roll: 0, pitchVel: 0, rollVel: 0, vx: 0, vz: 0, yawOffset: 0, yawVel: 0, impactTime: 0,
       pAhead: Infinity, pRight: 0, pSpeed: 0, wheelSpin: Math.random() * Math.PI * 2
@@ -826,7 +829,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   // Gap to the player if it is ahead in the lane whose centre is `off` metres to the right of v
   function playerGap(v, off) {
     if (v.pAhead < 0 || v.pAhead > LOOKAHEAD) return Infinity;
-    if (Math.abs(v.pRight - off) > v.halfWidth + player.halfW + 0.4) return Infinity;
+    // (pulled over for the player, v.aside: the driver has made the room and rolls on beside it, a hand's breadth is enough)
+    if (Math.abs(v.pRight - off) > v.halfWidth + player.halfW + (v.aside ? 0.1 : 0.4)) return Infinity;
     return v.pAhead - v.half - player.halfL;
   }
 
@@ -1337,7 +1341,9 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         v.leaderSpeed = v._tramSpeed;
       }
     }
-    const acc = Math.min(freeAcc(v) + worst, (cap - v.speed) * 2);
+    let acc = Math.min(freeAcc(v) + worst, (cap - v.speed) * 2);
+    // (asked to go slowly: off the gas and a steady foot on the brake, not an emergency stop)
+    if (v.slow < Infinity) acc = Math.min(acc, Math.max(-3.2, (v.slow - v.speed) * 1.5));
     v.acc = clamp(acc, -9, v.driver.a);
   }
 
@@ -1409,7 +1415,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     // way into a lane change a driver edges over
     const maxLat = Math.min(1.7, 0.3 + (v.bus ? 0.1 : 0.22) * v.speed);
     const rate = Math.min(1.8, Math.max(v.speed, 1.5) / (v.axle + v.half));
-    const target = clamp(-rate * v.dl, -maxLat, maxLat);
+    const target = clamp(-rate * (v.dl - v.aside), -maxLat, maxLat); // (v.aside: pulled over, see createVehicle)
     v.dlv += clamp(target - v.dlv, -2.5 * dt, 2.5 * dt);
     v.dl += v.dlv * dt;
   }
@@ -1472,7 +1478,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     v.steer += (steer - v.steer) * Math.min(1, dt * 10);
 
     const turn = v.move.turn;
-    if (Math.abs(v.dl) > 0.3 && Math.abs(v.dlv) > 0.05) v.blink = v.dl > 0 ? -1 : 1;
+    // (the side the car is moving to: back to its lane's centre after a lane change, or over to the kerb, v.aside)
+    if (Math.abs(v.dl - v.aside) > 0.3 && Math.abs(v.dlv) > 0.05) v.blink = v.dlv > 0 ? 1 : -1;
     else if (turn !== 'S' && (v.conn || v.edge.len - v.s < 35)) v.blink = turn === 'R' ? 1 : -1;
     else v.blink = 0;
 
@@ -1663,7 +1670,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     v.speed = v.v0 * 0.5;
     v.acc = 0;
     v.impactTime = 0;
-    v.dl = v.dlv = 0;
+    v.dl = v.dlv = v.aside = 0;
+    v.slow = Infinity;
     v.vx = v.vz = v.yawOffset = v.yawVel = v.pitch = v.pitchVel = v.roll = v.rollVel = 0;
     locate(v);
     v.prevX = v.x;

@@ -2,7 +2,7 @@ import { DAVOS_DATA } from './davos-geodata.js';
 import { msg } from './messages.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { SNOW_MISSIONS } from './missions-data-snow.js'; // the slalom, the big air, the mountain bike race
-import { FUN_MISSIONS } from './missions-data-fun.js'; // the BOX, La Onda, the Carjöl lift, the RhB driver
+import { FUN_MISSIONS } from './missions-data-fun.js'; // the BOX, the Carjöl lift, the RhB driver
 import { GOLF_MISSIONS } from './missions-data-golf.js'; // three holes at the Golf Club Davos
 import { ICE_MISSIONS } from './missions-data-ice.js'; // speed skating, the penalty shoot-out, curling
 import { SLEDGE_MISSIONS } from './missions-data-sledge.js'; // the horn sledge race at the Rinerhorn

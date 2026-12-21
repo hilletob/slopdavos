@@ -649,6 +649,8 @@
   <link rel="modulepreload" href="./js/gta-garage.js" />
   <link rel="modulepreload" href="./js/homebase.js" />
   <link rel="modulepreload" href="./js/homebase-world.js" />
+  <link rel="modulepreload" href="./js/story.js" />
+  <link rel="modulepreload" href="./js/story-world.js" />
   <link rel="modulepreload" href="./js/missions-world.js" />
   <link rel="modulepreload" href="./js/missions-data-snow.js" />
   <link rel="modulepreload" href="./js/missions-snow.js" />
@@ -1100,22 +1102,12 @@
     </div>
   </section>
 
-  <!-- All Cameras: 4 Follow Cameras + 7 Davos Viewpoints + Auto-Director Drone -->
+  <!-- The cameras: all four follow the player -->
   <div id="camera-popover" class="popover" popover data-side="above" data-anchor="hud-cluster" data-align="hud-cluster" aria-label="Multiple Camera Angles">
-    <div class="pop-title">Follow</div>
     <button id="cam-chase" class="pop-item cam-btn active" data-camera="chase" type="button"><span class="pop-name">3rd-Person Chase</span></button>
     <button id="cam-action" class="pop-item cam-btn" data-camera="action" type="button"><span class="pop-name">Low-Angle Action</span></button>
     <button id="cam-pov" class="pop-item cam-btn" data-camera="pov" type="button"><span class="pop-name">First-Person / Cockpit</span><kbd>7</kbd></button>
     <button id="cam-topdown" class="pop-item cam-btn" data-camera="topdown" type="button"><span class="pop-name">Bird's-Eye (top-down)</span><kbd>O</kbd></button>
-    <div class="pop-title">Scenic</div>
-    <button id="cam-promenade" class="pop-item cam-btn" data-camera="promenade" type="button"><span class="pop-name">Promenade Davos Platz</span></button>
-    <button id="cam-kongress" class="pop-item cam-btn" data-camera="kongress" type="button"><span class="pop-name">Kongresszentrum</span><kbd>8</kbd></button>
-    <button id="cam-bahnhofPlatz" class="pop-item cam-btn" data-camera="bahnhofPlatz" type="button"><span class="pop-name">Bahnhof Davos Platz</span><kbd>9</kbd></button>
-    <button id="cam-davosersee" class="pop-item cam-btn" data-camera="davosersee" type="button"><span class="pop-name">Davosersee &amp; Davos Dorf</span><kbd>0</kbd></button>
-    <button id="cam-schatzalp" class="pop-item cam-btn" data-camera="schatzalp" type="button"><span class="pop-name">Schatzalp over the valley</span></button>
-    <button id="cam-eisstadion" class="pop-item cam-btn" data-camera="eisstadion" type="button"><span class="pop-name">Eisstadion &amp; Kirchner Museum</span></button>
-    <button id="cam-dischma" class="pop-item cam-btn" data-camera="dischma" type="button"><span class="pop-name">Dischma valley</span></button>
-    <button id="cam-drone" class="pop-item cam-btn" data-camera="drone" type="button"><span class="pop-name">Auto-Director Aerial</span></button>
   </div>
 
   <!-- Full-Screen Interactive Davos Street Map ([M]) -->

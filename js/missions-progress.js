@@ -69,9 +69,12 @@ export function grantLicence(progress, id, now = 0) {
   return { progress: { ...progress, licences: { ...(progress.licences || {}), [id]: now } }, first: true };
 }
 
-export function totalPoints(progress) {
+/** The points of the progress; with `missions`, of those only: what a mission taken out of the game left in a save
+ *  (the table football at La Onda) no longer counts, or the total would pass what all the missions are worth */
+export function totalPoints(progress, missions = null) {
   let sum = 0;
-  for (const entry of Object.values(progress?.missions || {})) sum += entryPoints(entry);
+  if (missions) for (const m of missions) sum += entryPoints(progress?.missions?.[m.id]);
+  else for (const entry of Object.values(progress?.missions || {})) sum += entryPoints(entry);
   return sum;
 }
 
@@ -151,7 +154,7 @@ export function createProgressStore(storage, missions) {
   const listeners = new Set();
   return {
     get progress() { return progress; },
-    get points() { return totalPoints(progress); },
+    get points() { return totalPoints(progress, missions); },
     get maxPoints() { return maxPoints(missions); },
     entry(id) { return progress.missions[id] || null; },
     medal(id) { return progress.missions[id]?.medal ?? null; },

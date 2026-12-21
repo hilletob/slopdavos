@@ -840,15 +840,10 @@ test('the fun, bar, sport and golf missions translate their HUDs, key bars and r
   // the moving texts are made with msg(), js/messages.js: by the missions (and the helpers their runtimes call), then translated
   const fun = await import('../js/missions-data-fun.js');
   const sport = await import('../js/missions-data-sport.js');
-  const { FUN_TEXT, FOOSBALL_MISSION, GONDOLA_MISSION, GONDOLA, createFoosball, createGondola } = fun;
+  const { FUN_TEXT, GONDOLA_MISSION, GONDOLA, createGondola } = fun;
   says(sport.SPORT_TEXT.holeTitle(3, 9, 'The ramp', 2), 'Hole 3/9 · The ramp · par 2', 'Loch 3/9 · Die Rampe · Par 2');
   const { GOLF_TEXT } = await import('../js/missions-data-golf.js');
   says(GOLF_TEXT.clubKey('3 Wood', 2), '3 Wood (2)', 'Holz 3 (2)');
-  says(FUN_TEXT.foosball('Midfield', true), 'You (red) vs La Onda (blue) · Midfield (auto)', 'Du (rot) gegen La Onda (blau) · Mittelfeld (automatisch)');
-  says(FUN_TEXT.foosball('Attack', false), 'You (red) vs La Onda (blue) · Attack', 'Du (rot) gegen La Onda (blau) · Sturm');
-  const table = createFoosball();
-  Object.assign(table, { score: { p: 2, a: 1 }, t: 83, active: table.rods.findIndex((r) => r.role === 'Goalie') });
-  says(FOOSBALL_MISSION.objectives.find((o) => o.id === 'match').check({}, { game: table }).text, 'You 2 : 1 La Onda · 1:23 · Goalie', 'Du 2 : 1 La Onda · 1:23 · Torhüter');
   says(FUN_TEXT.cabinLine(23, 4, 7, 0.62, 37), '23 up · cabin 4: 7 aboard, 62 % · 37 s', '23 oben · Gondel 4: 7 an Bord, 62 % · 37 s');
   const lift = Object.assign(createGondola(), { cabin: 4, t: GONDOLA.seconds - 72, cabins: [{ persons: 23, points: 120 }] });
   says(GONDOLA_MISSION.objectives.find((o) => o.id === 'load').check({}, { game: lift }).text, '120 pts · 23 up · cabin 4 0 % · 1:12', '120 Pkt. · 23 oben · Gondel 4: 0 % · 1:12');
@@ -881,12 +876,12 @@ test('the fun, bar, sport and golf missions translate their HUDs, key bars and r
   says(SPORT_TEXT.x01(120), '301 double out · 120 left', '301 Double Out · noch 120');
   // the HUDs' fixed words, the key bars' labels (run.actions, run.hints) and the pieces, roles and holes they name
   const words = [
-    'SHOOT', 'La Onda scores', 'slide the rod', 'pick a rod', 'Send cabin', 'Move', 'Turn', 'Drop', 'The cabin is leaving …', 'Doors closed: depart', 'missed',
+    'Send cabin', 'Move', 'Turn', 'Drop', 'The cabin is leaving …', 'Doors closed: depart', 'missed',
     'aim, then strike in the green', 'a station · the usual: the drink', 'the station at work: stop in the green',
     'Classic', 'GO!', 'Power', 'Putt', 'Overview', 'In the ditch!', 'Throw', 'BUST', 'Miss', 'game on', 'Drop in: W', 'Bail!', 'Time!', 'Cart',
     'Perfect landing!', 'Sloppy landing', 'Sick combo!', 'Nice combo', 'Tail scraped', 'Board flipped away', 'Landed sideways', 'speed', 'steer · spin · balance', 'ollie · flip', 'grab · manual', 'special',
     ...Object.values(fun.GONDOLA_PIECES).map((p) => p.label).filter((l) => l !== 'Snowboarder'),
-    ...fun.FOOSBALL_RODS.map((r) => r.role), ...sport.MINIGOLF_HOLES.map((h) => h.name)
+    ...sport.MINIGOLF_HOLES.map((h) => h.name)
   ];
   for (const w of words) assert.notEqual(t(w), w, `"${w}" has its German`);
   setLanguage('en');
@@ -1272,4 +1267,34 @@ test('a text made of parts finds their German too, once msg() has forgotten the 
   setLanguage('de'); localizeText(node); localizeText(list);
   assert.equal(node.nodeValue, 'Habe 2 lose Teile', 'its part\'s German was kept with it');
   assert.equal(list.nodeValue, 'erster Teil +5 · zweiter Teil +7', 'a list of parts too');
+});
+
+test('the story «Hochsaison»: its chapters, goals and notes in German (js/story.js)', async () => {
+  const S = await import('../js/story.js');
+  setLanguage('de');
+  const [arrive, room, work, season, key, wef, more, top] = S.CHAPTERS;
+  says(arrive.title(), 'New in town', 'Neu in der Stadt');
+  says(arrive.goal(), 'Earn your first Fr. 150', 'Verdiene deine ersten Fr. 150');
+  says(room.goal(), 'Move into the Room in Frauenkirch', 'Zieh ein: Zimmer in Frauenkirch');
+  says(room.hint(), 'Moving in costs Fr. 150, then Fr. 6 for every game hour you are about. The door is on the Landwasserstrasse.',
+    'Der Einzug kostet Fr. 150, danach Fr. 6 für jede Spielstunde, die du unterwegs bist. Die Tür ist an der Landwasserstrasse.');
+  says(work.goal(), 'Complete 5 paid missions', 'Schliesse 5 bezahlte Missionen ab');
+  says(season.goal(), 'Bring your regular income to Fr. 60 a game hour', 'Bring dein regelmässiges Einkommen auf Fr. 60 pro Spielstunde');
+  says(key.title(), 'Four walls of your own', 'Eigene vier Wände');
+  says(wef.title(), 'High season', 'Hochsaison');
+  says(more.goal(), 'Own 3 homes', 'Besitze 3 Objekte');
+  says(top.goal(), 'Buy the Penthouse by the Kongresszentrum', 'Kaufe: Penthouse beim Kongresszentrum');
+  says(S.ENDING.title(), 'Arrived', 'Angekommen');
+  says(S.chapterNumberText(2), 'Chapter 3 of 8', 'Kapitel 3 von 8');
+  says(S.storyNowText(work), 'Story · Finding your feet', 'Story · Fuss fassen');
+  says(S.chapterDoneText(room), 'Chapter done: A roof over your head', 'Kapitel geschafft: Ein Dach über dem Kopf');
+  says(S.nextChapterText(work), 'Next: Finding your feet · see Missions › Story', 'Weiter: Fuss fassen · siehe Missionen › Story');
+  says(S.progressText(arrive, { earned: 40 }), 'Fr. 40 of Fr. 150', 'Fr. 40 von Fr. 150');
+  says(S.goThereText(), 'Take me there', 'Dorthin bringen');
+  for (const c of S.CHAPTERS) for (const part of ['title', 'tale', 'goal', 'hint']) {
+    const en = c[part](), de = t(en);
+    assert.ok(de && de !== en, `${c.id}: ${part} has its German`);
+    assert.ok(!/ß/.test(de), `${c.id}: ${part} in Swiss spelling`);
+  }
+  assert.ok(!/ß/.test(t(S.ENDING.tale())) && t(S.ENDING.tale()) !== S.ENDING.tale());
 });

@@ -191,8 +191,8 @@ export const PROMENADE_PLATZ = {
   shops: ['n13367522730', 'n12109173093', 'n6184860858', 'n6184860857', 'n9443121573', 'n6187785506', 'n12071997512',
     'n12109173095', 'n4774889694', 'n12839278305', 'n6184866629', 'n6187778929', 'n6184860856'],
   // Promenade 60's door for the pizza mission (js/missions-data-gastro.js PIZZA_HEAVEN) and the Bar La Onda's
-  // (js/missions-data-fun.js, js/missions-data-local.js): kept outside the walls
-  doors: [[-559.1, -173.4], [-488.4, -306.5], [-486.6, -302.6], [-484.7, -304.2], [-486.7, -308.9]]
+  // (the beer round's stop, js/missions-data-local.js: where the van parks, the door): kept outside the walls
+  doors: [[-559.1, -173.4], [-484.7, -304.2], [-486.7, -308.9]]
 };
 
 /** A part by its id */

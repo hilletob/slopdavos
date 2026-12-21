@@ -159,6 +159,10 @@ export function buildMissions(scene, hooks) {
   let salary = null;
   progress.subscribe(() => { salary = null; });
   manager.salaryPerHour = () => (salary ??= salaryPerHour(MISSIONS, (id) => progress.entry(id)));
+  // (and how many of the missions that pay are completed: the story's count of jobs, js/story.js)
+  let paidDone = null;
+  progress.subscribe(() => { paidDone = null; });
+  manager.paidDone = () => (paidDone ??= MISSIONS.reduce((n, m) => n + (payOf(m) && progress.entry(m.id) ? 1 : 0), 0));
   manager.flashFrancs = (n, anchor = null) => world?.flashFrancs(n, anchor); // (money from outside the missions, js/side-income-world.js)
   globalThis.__slopdavosMissionWorld = world;
   manager.fromSearch(location.search);
@@ -195,18 +199,24 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
   document.addEventListener('keydown', onKey, true);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) manager.stop(); });
 
-  // The tabs: the missions, the leaderboards (rendered on the first look)
+  // The tabs: the missions, the story (js/story-world.js, when the game has one), the leaderboards (rendered on the first look)
   const tabs = el('div', 'dialog-tabs');
   tabs.setAttribute('role', 'tablist');
   const missionsPane = el('div', 'dialog-pane');
   const boardsPane = el('div', 'dialog-pane');
-  const panes = { missions: missionsPane, boards: boardsPane };
+  const storyPane = manager.storyPane ? el('div', 'dialog-pane') : null;
+  const panes = storyPane ? { missions: missionsPane, story: storyPane, boards: boardsPane } : { missions: missionsPane, boards: boardsPane };
   let boardsShown = null;
   const tabButtons = {};
   const select = (which) => {
     for (const [key, pane] of Object.entries(panes)) {
       pane.hidden = key !== which;
       tabButtons[key].setAttribute('aria-selected', String(key === which));
+    }
+    if (which === 'story') {
+      storyPane.replaceChildren(manager.storyPane()); // (as it stands now)
+      // (a small screen: the chapter that is on, not the first one)
+      globalThis.requestAnimationFrame?.(() => storyPane.querySelector('[data-state="now"]')?.scrollIntoView({ block: 'nearest' }));
     }
     if (which === 'boards' && !boardsShown) {
       boardsShown = import('./leaderboard-overview.js')
@@ -218,7 +228,8 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
         .catch(() => boardsPane.replaceChildren(el('p', 'mission-dialog-note', 'The leaderboard is not reachable right now.')));
     }
   };
-  for (const [key, label] of [['missions', 'Missions'], ['boards', 'Leaderboards']]) {
+  for (const [key, label] of [['missions', 'Missions'], ['story', 'Story'], ['boards', 'Leaderboards']]) {
+    if (!panes[key]) continue;
     const b = el('button', 'dialog-tab', label);
     b.type = 'button';
     b.setAttribute('role', 'tab');
@@ -226,7 +237,7 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
     tabButtons[key] = b;
     tabs.append(b);
   }
-  panel.append(tabs, missionsPane, boardsPane);
+  panel.append(tabs, missionsPane, ...(storyPane ? [storyPane] : []), boardsPane);
   boardsPane.append(el('p', 'mission-dialog-note', 'Loading the leaderboard…'));
 
   const total = el('p', 'mission-list-total');
@@ -357,11 +368,11 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
   back.href = location.pathname;
   back.addEventListener('click', (e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); manager.stop(); });
   panel.append(back);
-  select(tab === 'boards' ? 'boards' : 'missions');
+  select(tab === 'boards' || (tab === 'story' && storyPane) ? tab : 'missions');
   overlay.append(panel);
   document.body.append(overlay);
   // (a keyboard at hand: type straight away; on a touch screen the field would only raise the keyboard over the list)
-  if (tab !== 'boards' && globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches) missionsPane.querySelector('.mission-search')?.focus({ preventScroll: true });
+  if (tab !== 'boards' && tab !== 'story' && globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches) missionsPane.querySelector('.mission-search')?.focus({ preventScroll: true });
   return overlay;
 }
 
@@ -1425,7 +1436,7 @@ const FEATURES = {
 Object.assign(FEATURES, SNOW_FEATURES);
 // skates, speedTrack, hockey, curling (js/missions-ice.js)
 Object.assign(FEATURES, ICE_FEATURES);
-// the BOX's headbang contest, La Onda's table football, the Carjöl lift, the RhB driver (js/missions-fun.js)
+// the BOX's headbang contest, the Carjöl lift, the RhB driver (js/missions-fun.js)
 Object.assign(FEATURES, FUN_FEATURES);
 // golf at the Golf Club Davos (js/missions-golf.js)
 Object.assign(FEATURES, GOLF_FEATURES);

@@ -6,7 +6,6 @@ import { surfaceHeight } from './terrain.js';
 import { routePoint } from './rhb-route.js';
 import {
   rhythmSection, createHeadbang, headbangTap, headbangAdvance, headbangMultiplier,
-  FOOSBALL, FOOSBALL_TABLES, createFoosball, foosballStep, manY,
   GONDOLA, GONDOLA_PIECES, rotateCells, pieceCells, createGondola, gondolaMove, gondolaRotate, gondolaDrop, gondolaDepart, gondolaStep, gondolaCabinScore, gondolaScore, gondolaPersons,
   RHB_DRIVE, createRhbDrive, rhbDriveStep, rhbLimitAt, rhbDriveScore, FUN_TEXT
 } from './missions-data-fun.js';
@@ -15,8 +14,7 @@ import { el } from './dom.js';
 // js/missions-fun.js
 // The runtime of the fun missions (js/missions-data-fun.js has their definitions and the games' pure logic):
 // js/missions.js merges FUN_FEATURES into its features, a mission asks for one by def.features.
-//  - headbang / foosball: an interior (a music venue, VENUES: the BOX's metal band, the Bolgenschanze's DJ; the Bar La
-//    Onda with its table football) built once
+//  - headbang: an interior (a music venue, VENUES: the BOX's metal band, the Bolgenschanze's DJ) built once
 //    the player walks through the door, as a small group of its own high above the door (nothing of the city in view),
 //    the camera inside it; disposed again with the run (the phone keeps no interior it does not need). Unlit
 //    materials with the shading baked into vertex colours (no extra lights: they would recompile the city's shaders).
@@ -50,15 +48,12 @@ const STYLE = `
 .fun-judge{font:900 28px Inter,system-ui,sans-serif;letter-spacing:.06em;text-shadow:0 2px 14px rgba(0,0,0,.6);height:34px;transition:transform .08s}
 .fun-judge.perfect{color:#ffe14f}.fun-judge.good{color:#7dffb0}.fun-judge.miss,.fun-judge.off{color:#ff6b6b}
 .fun-judge.pop{transform:scale(1.25)}
-.fun-goal{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);font:900 64px Inter,system-ui,sans-serif;color:#ffe14f;text-shadow:0 4px 30px rgba(0,0,0,.7);pointer-events:none;z-index:41;opacity:0;transition:opacity .2s}
-.fun-goal.is-on{opacity:1}
 .fun-queue{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .fun-group{pointer-events:auto;min-width:58px;border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:6px 8px;background:rgba(10,12,20,.8);color:#fff;font:700 13px Inter,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:2px;touch-action:manipulation}
 .fun-group b{font-size:20px}
 .fun-group kbd{font:600 10px Inter,system-ui,sans-serif;opacity:.7}
 .fun-group .dots{letter-spacing:2px;color:#3fd6ff}
 .fun-toggle{pointer-events:auto;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 14px;background:rgba(10,12,20,.8);color:#fff;font:700 13px Inter,system-ui,sans-serif}
-.fun-toggle.is-on{background:#2fb3ff;color:#001}
 .fun-next{display:flex;align-items:center;gap:6px}
 .fun-next-grid{display:inline-grid;gap:2px}
 .fun-next-grid span{width:12px;height:12px;border-radius:2px;background:rgba(255,255,255,.08)}
@@ -956,308 +951,6 @@ const HEADBANG_FEATURE = {
 };
 
 // =====================================================================================================================
-// Table football (the Bar La Onda)
-// =====================================================================================================================
-const TABLE_TOP = 0.9; // m: the playing field's height in the bar
-const ROD_H = 0.075; // the rods over the field
-
-function fieldTexture() {
-  const c = document.createElement('canvas');
-  c.width = 1024; c.height = 580;
-  const x = c.getContext('2d');
-  for (let i = 0; i < 12; i++) { x.fillStyle = i % 2 ? '#1f7a3a' : '#238443'; x.fillRect((i * c.width) / 12, 0, c.width / 12 + 1, c.height); }
-  x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 5;
-  x.strokeRect(8, 8, c.width - 16, c.height - 16);
-  x.beginPath(); x.moveTo(c.width / 2, 8); x.lineTo(c.width / 2, c.height - 8); x.stroke();
-  x.beginPath(); x.arc(c.width / 2, c.height / 2, 70, 0, Math.PI * 2); x.stroke();
-  for (const s of [0, 1]) {
-    const gx = s ? c.width - 8 : 8, dir = s ? -1 : 1;
-    x.strokeRect(Math.min(gx, gx + dir * 120), c.height / 2 - 150, 120, 300);
-    x.strokeRect(Math.min(gx, gx + dir * 50), c.height / 2 - 90, 50, 180);
-  }
-  x.fillStyle = '#fff'; x.beginPath(); x.arc(c.width / 2, c.height / 2, 8, 0, Math.PI * 2); x.fill();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-/** The bar with its table football (`T`: FOOSBALL_TABLES' big or small one) */
-function buildBar(group, fb, T = FOOSBALL_TABLES.big) {
-  const W = 11, D = 9, H = 3.1, hw = W / 2, hd = D / 2;
-  const L = T.length, Wt = T.width, Gm = T.goal;
-  const room = [
-    [W, 0.1, D, 0, -0.05, 0, 0x4a2e1c],
-    [W, H, 0.2, 0, H / 2, -hd - 0.1, 0x7a3326], [W, H, 0.2, 0, H / 2, hd + 0.1, 0x7a3326],
-    [0.2, H, D, -hw - 0.1, H / 2, 0, 0x6e2e22], [0.2, H, D, hw + 0.1, H / 2, 0, 0x6e2e22],
-    [W, 0.2, D, 0, H + 0.1, 0, 0x2a1a12],
-    // the counter along the back wall, the shelves behind it
-    [6.5, 1.1, 0.7, -1.2, 0.55, -hd + 1.6, 0x3b2214], [6.7, 0.06, 0.85, -1.2, 1.13, -hd + 1.6, 0x9a6a3a],
-    [6.5, 0.05, 0.3, -1.2, 1.5, -hd + 0.2, 0x5a3a22], [6.5, 0.05, 0.3, -1.2, 1.95, -hd + 0.2, 0x5a3a22],
-    // bar stools
-    ...[-3.6, -2.4, -1.2, 0, 1.2].flatMap((x) => [[0.05, 0.75, 0.05, x, 0.37, -hd + 2.35, 0x8a8a90], [0.38, 0.06, 0.38, x, 0.78, -hd + 2.35, 0x8a1e2a]]),
-    // tables with chairs
-    ...[[-3.6, 1.6], [3.6, 2.2], [3.8, -1.6]].flatMap(([x, z]) => [[0.8, 0.05, 0.8, x, 0.74, z, 0x6b4a2a], [0.08, 0.72, 0.08, x, 0.36, z, 0x2a2a2e],
-      [0.42, 0.05, 0.42, x + 0.75, 0.45, z, 0x5a3a22], [0.42, 0.5, 0.05, x + 0.95, 0.72, z, 0x5a3a22], [0.42, 0.05, 0.42, x - 0.75, 0.45, z, 0x5a3a22], [0.42, 0.5, 0.05, x - 0.95, 0.72, z, 0x5a3a22]]),
-    // the table football: the box, the legs, the cushions, the goal mouths, the handles' bearings
-    [L + 0.16, 0.22, Wt + 0.12, 0, TABLE_TOP - 0.12, 0, 0x2c3e66],
-    ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => [0.08, TABLE_TOP - 0.2, 0.08, sx * (L / 2 - 0.02), (TABLE_TOP - 0.2) / 2, sz * (Wt / 2 - 0.02), 0x1d2a48]),
-    [L + 0.16, 0.14, 0.06, 0, TABLE_TOP + 0.06, -Wt / 2 - 0.03, 0x34497a], [L + 0.16, 0.14, 0.06, 0, TABLE_TOP + 0.06, Wt / 2 + 0.03, 0x34497a],
-    ...[-1, 1].flatMap((s) => [[0.08, 0.14, (Wt - Gm) / 2, s * (L / 2 + 0.04), TABLE_TOP + 0.06, -(Wt + Gm) / 4, 0x34497a], [0.08, 0.14, (Wt - Gm) / 2, s * (L / 2 + 0.04), TABLE_TOP + 0.06, (Wt + Gm) / 4, 0x34497a],
-      [0.1, 0.06, Gm, s * (L / 2 + 0.05), TABLE_TOP - 0.02, 0, 0x0a0a0c]])
-  ];
-  group.add(mesh(shadedBoxes(room)));
-  // bottles on the shelves, glowing a little
-  const bottles = [];
-  for (let i = 0; i < 40; i++) bottles.push([0.07, 0.26, 0.07, -4.2 + (i % 20) * 0.31, 1.66 + Math.floor(i / 20) * 0.45, -hd + 0.2, [0x3fd67a, 0xffb02e, 0x9fd8ff, 0xd84f2a, 0xf2e6c9][i % 5]]);
-  group.add(mesh(shadedBoxes(bottles)));
-  const sign = signPlane('La Onda', 3.2, 0.9, { fg: '#ff9b3d', font: 'italic 900 230px Georgia, Inter, serif', glow: 45 });
-  sign.position.set(-1.2, 2.55, -hd + 0.02);
-  group.add(sign);
-  // the lamp over the table (its shade, its glowing bulb)
-  group.add(mesh(shadedBoxes([[0.02, 1.0, 0.02, 0, H - 0.5, 0, 0x222222], [0.9, 0.12, 0.4, 0, H - 1.05, 0, 0x1f4a2a]])));
-  const bulb = mesh(new THREE.BoxGeometry(0.8, 0.02, 0.3), new THREE.MeshBasicNodeMaterial({ color: 0xfff1c8 }));
-  bulb.position.set(0, H - 1.12, 0);
-  group.add(bulb);
-  for (const [x, z] of [[-3.6, 1.6], [3.6, 2.2], [3.8, -1.6], [-2.5, -hd + 1.6], [0.5, -hd + 1.6]]) {
-    const b = mesh(new THREE.SphereGeometry(0.09, 12, 8), new THREE.MeshBasicNodeMaterial({ color: 0xffd28a }));
-    b.position.set(x, H - 0.75, z);
-    group.add(b);
-  }
-  // the field
-  const field = mesh(new THREE.PlaneGeometry(L, Wt), new THREE.MeshBasicNodeMaterial({ map: fieldTexture() }));
-  field.rotation.x = -Math.PI / 2;
-  field.position.y = TABLE_TOP;
-  group.add(field);
-  // the rods (steel, a handle on the owner's side) and the men (red: the player; blue: La Onda)
-  fb.rods = T.rods.map((r) => {
-    const own = r.team === 'p' ? 1 : -1; // the handle side: the player stands at +z
-    const g = shade(new THREE.CylinderGeometry(0.008, 0.008, Wt + 0.5, 8).rotateX(Math.PI / 2).toNonIndexed(), 0xc8ccd2);
-    const handle = shade(new THREE.CylinderGeometry(0.017, 0.017, 0.12, 10).rotateX(Math.PI / 2).translate(0, 0, own * (Wt / 2 + 0.28)).toNonIndexed(), 0x111114);
-    const rod = mesh(mergeGeometries([g, handle]));
-    rod.position.set(r.x, TABLE_TOP + ROD_H, 0);
-    group.add(rod);
-    return rod;
-  });
-  const man = mergeGeometries([
-    shade(new THREE.BoxGeometry(0.026, 0.035, 0.018).translate(0, 0.012, 0).toNonIndexed(), 0xffffff), // the head
-    shade(new THREE.BoxGeometry(0.03, 0.05, 0.022).translate(0, -0.03, 0).toNonIndexed(), 0xffffff), // the shirt
-    shade(new THREE.BoxGeometry(0.024, 0.03, 0.026).translate(0, -0.062, 0).toNonIndexed(), 0xdddddd) // the foot
-  ]);
-  const total = (team) => T.rods.filter((r) => r.team === team).reduce((a, r) => a + r.men, 0);
-  fb.men = {
-    p: new THREE.InstancedMesh(man, new THREE.MeshBasicNodeMaterial({ vertexColors: true, color: 0xe0242e }), total('p')),
-    a: new THREE.InstancedMesh(man, new THREE.MeshBasicNodeMaterial({ vertexColors: true, color: 0x2a6bff }), total('a'))
-  };
-  for (const m of Object.values(fb.men)) { m.frustumCulled = false; group.add(m); }
-  // the selected rod's marker, the ball
-  fb.marker = mesh(new THREE.BoxGeometry(0.03, 0.004, Wt), new THREE.MeshBasicNodeMaterial({ color: 0xffe14f, transparent: true, opacity: 0.45, depthWrite: false }));
-  fb.marker.position.y = TABLE_TOP + 0.002;
-  group.add(fb.marker);
-  fb.ball = mesh(shade(new THREE.SphereGeometry(FOOSBALL.ball, 16, 12).toNonIndexed(), 0xf6f2e8));
-  group.add(fb.ball);
-}
-
-const FOOSBALL_FEATURE = {
-  // (js/missions.js hides the game's own controls while this is true: at the table, W S move the rod; the walk to the door keeps them)
-  ownControls: (run) => !!run.fb?.interior,
-  setup(run) {
-    addStyle(run);
-    const hud = el('div', 'fun-hud');
-    hud.hidden = true;
-    const card = el('div', 'fun-card');
-    const score = el('div', 'fun-big', '0 : 0');
-    const sub = el('div', 'fun-sub', '');
-    const row = el('div', 'fun-row'); row.append(score, sub); card.append(row);
-    const buttons = el('div', 'fun-row');
-    const shoot = el('button', 'fun-btn', 'SHOOT');
-    shoot.type = 'button';
-    shoot.style.background = 'linear-gradient(180deg,#ff8a2b,#d4421a)';
-    run.listen(shoot, 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); run.fb.kick = true; shoot.classList.add('is-pressed'); });
-    run.listen(shoot, 'pointerup', () => shoot.classList.remove('is-pressed'));
-    const auto = el('button', 'fun-toggle is-on', 'Auto rod');
-    auto.type = 'button';
-    run.listen(auto, 'click', () => { const fb = run.fb; fb.rod = fb.rod === null ? fb.game?.active ?? null : null; });
-    buttons.append(auto, shoot);
-    hud.append(card, buttons);
-    document.body.append(hud);
-    const goal = el('div', 'fun-goal', 'GOAL!');
-    document.body.append(goal);
-    run.cleanups.push(() => { hud.remove(); goal.remove(); });
-    // the pointer: its height over the table slides the rod (a drag on touch screens), a click / short tap shoots
-    const canvas = document.getElementById('canvas-container');
-    let down = null;
-    run.listen(canvas, 'pointermove', (e) => { const fb = run.fb; if (!fb.interior) return; if (e.pointerType !== 'touch' || down) { fb.pointerY = e.clientY; fb.pointerAt = performance.now(); } });
-    run.listen(canvas, 'pointerdown', (e) => { if (!run.fb.interior) return; down = { x: e.clientX, y: e.clientY, t: performance.now() }; run.fb.pointerY = e.clientY; run.fb.pointerAt = performance.now(); });
-    run.listen(canvas, 'pointerup', (e) => {
-      if (!down || !run.fb.interior) { down = null; return; }
-      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && performance.now() - down.t < 280) run.fb.kick = true;
-      down = null;
-    });
-    run.fb = { hud, score, sub, auto, goal, interior: null, game: null, rod: null, keys: { up: false, down: false }, kick: false, pointerY: null, pointerAt: 0, acc: 0, blips: new Blips(run.hooks.audio), kickAnim: new Float32Array(8), parts: {} };
-  },
-  reset(run) {
-    const fb = run.fb;
-    fb.interior?.dispose(); fb.interior = null;
-    fb.hud.hidden = true;
-    fb.offKeys?.(); fb.offKeys = null;
-    fb.game = null; fb.rod = null; fb.kick = false; fb.pointerY = null;
-    run.state.game = null; run.state.inside = false;
-  },
-  teardown(run) { run.fb.interior?.dispose(); run.fb.interior = null; },
-  enter(run) {
-    const fb = run.fb;
-    const parts = fb.parts = {};
-    const { crowd, tint } = makeCrowd(12);
-    fb.crowd = crowd;
-    tint.value.setRGB(0.55, 0.45, 0.38);
-    const T = FOOSBALL_TABLES[run.def.table || 'big'];
-    fb.interior = new Interior(run, run.def.interior.door, (g) => { buildBar(g, parts, T); for (const m of crowd.meshes) g.add(m); });
-    // the two players at the long sides of the table, a few regulars at the counter and a table
-    const ground = () => 0;
-    fb.people = [
-      { rig: guest(), x: 0, z: T.width / 2 + 0.45, yaw: Math.PI },
-      { rig: guest(), x: 0, z: -T.width / 2 - 0.45, yaw: 0 },
-      { rig: guest(), x: -3.2, z: -2.2, yaw: Math.PI }, { rig: guest(), x: -1.9, z: -2.15, yaw: Math.PI + 0.3 },
-      { rig: guest(), x: 3.0, z: 2.9, yaw: 0.6 }, { rig: guest(), x: 2.4, z: -1.1, yaw: -0.5 }, { rig: guest(), x: -1.2, z: 1.5, yaw: 2.4 }
-    ];
-    for (const p of fb.people) p.rig.reset(p.x, p.z, p.yaw, ground);
-    fb.ground = ground;
-    fb.game = createFoosball((Math.random() * 1e9) | 0, T);
-    fb.game.serveIn = 1.6;
-    run.state.game = fb.game;
-    run.state.inside = true;
-    fb.hud.hidden = false;
-    // the table's keys in the key bar, the gamepad's d-pad slides the rod, A shoots, X the auto rod (the keys themselves:
-    // key() below; the touch screens drag on the table and tap the buttons). The auto rod's Q stays out of the bar (it is
-    // in the step's hint): one row of keys under the HUD's buttons
-    const rods = fb.game.playerRods.length;
-    fb.offKeys?.();
-    const fbJump = run.button('up', null); // (the gamepad's A is the mission's now: no jump, js/gamepad-controls.js)
-    const fbLayer = run.actions([
-      { id: 'fb-up', kind: 'hold', label: 'Rod up', keys: ['KeyW'], keyboard: false, pad: 'up', touch: false, hint: false, run: (on) => { fb.keys.up = on; if (on) fb.pointerY = null; } },
-      { id: 'fb-down', kind: 'hold', label: 'Rod down', keys: ['KeyS'], keyboard: false, pad: 'down', touch: false, hint: false, run: (on) => { fb.keys.down = on; if (on) fb.pointerY = null; } },
-      { kind: 'hint', kbd: ['W', 'S', 'Mouse'], label: 'slide the rod' },
-      { id: 'fb-shoot', label: 'Shoot', keys: ['Space'], kbd: ['Space', 'Click'], keyboard: false, pad: 'a', touch: false, run: () => { fb.kick = true; } },
-      { kind: 'hint', kbd: [`1-${rods}`], label: 'pick a rod' },
-      { id: 'fb-auto', label: 'Auto rod', keys: ['KeyQ'], keyboard: false, pad: 'x', touch: false, hint: false, run: () => { fb.rod = fb.rod === null ? fb.game?.active ?? null : null; } }
-    ]);
-    fb.offKeys = () => { fbLayer(); fbJump(); };
-  },
-  key(run, e) {
-    const fb = run.fb;
-    if (!fb.interior) return;
-    const k = e.code;
-    const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (k === 'KeyW' || k === 'ArrowUp') { take(); fb.keys.up = true; fb.pointerY = null; return; }
-    if (k === 'KeyS' || k === 'ArrowDown') { take(); fb.keys.down = true; fb.pointerY = null; return; }
-    if (k === 'Space' || (k === 'Enter' && run.phase !== 'intro')) { take(); if (!e.repeat) fb.kick = true; return; }
-    if (/^Digit[1-4]$/.test(k)) { take(); const own = fb.game?.playerRods || []; const i = Number(k.slice(5)) - 1; if (i < own.length) fb.rod = own[i]; return; }
-    if (k === 'KeyQ' || k === 'Tab') { take(); fb.rod = null; return; }
-    if (k === 'KeyA' || k === 'KeyD' || k === 'ArrowLeft' || k === 'ArrowRight') take(); // (the walker stays put)
-  },
-  update(run, ctx, dt) {
-    const fb = run.fb;
-    if (!fb.interior && run.index >= 1) {
-      FOOSBALL_FEATURE.enter(run);
-      // (keys held from before: released on keyup, which the capture listener does not see)
-      const up = (e) => { if (e.code === 'KeyW' || e.code === 'ArrowUp') fb.keys.up = false; if (e.code === 'KeyS' || e.code === 'ArrowDown') fb.keys.down = false; };
-      if (!fb.keyup) { fb.keyup = up; run.listen(window, 'keyup', up, { capture: true }); }
-    }
-    const g = fb.game;
-    if (!g || g.done) return;
-    // the pointer's height over the table, as the active rod's offset
-    let target;
-    if (fb.pointerY != null && performance.now() - fb.pointerAt < 4000 && fb.screen) {
-      const { top, bottom } = fb.screen;
-      const u = (fb.pointerY - top) / (bottom - top || 1); // 0 at y = +W/2 (the far cushion), 1 at -W/2
-      const y = g.table.width / 2 - u * g.table.width;
-      const rod = g.rods[fb.rod ?? g.active];
-      // the man nearest the pointer goes there
-      let best = 0, bd = Infinity;
-      for (let k = 0; k < rod.men; k++) { const want = y - manY(rod, 0, k); const d = Math.abs(Math.max(-rod.range, Math.min(rod.range, want)) - want); if (d < bd - 1e-4 || (Math.abs(d - bd) < 1e-4 && Math.abs(want - rod.off) < Math.abs(best - rod.off))) { bd = d; best = want; } }
-      target = best;
-    }
-    const move = (fb.keys.up ? 1 : 0) - (fb.keys.down ? 1 : 0);
-    fb.acc += Math.min(dt, 0.05) * FOOSBALL.timeScale;
-    const h = 1 / 120;
-    while (fb.acc >= h) {
-      fb.acc -= h;
-      const events = foosballStep(g, h, { rod: fb.rod, move, target, kick: fb.kick });
-      fb.kick = false;
-      for (const ev of events) {
-        if (ev.type === 'hit') { if (ev.kick) fb.blips.thud(1); else fb.blips.click(0.7); if (ev.kick) fb.kickAnim[ev.rod] = 1; }
-        else if (ev.type === 'cushion') fb.blips.click(0.4);
-        else if (ev.type === 'kick') fb.kickAnim[ev.rod] = 1;
-        else if (ev.type === 'goal') {
-          fb.blips.tone(ev.team === 'p' ? 880 : 220, 0.5, { type: 'square', vol: 0.08, slide: ev.team === 'p' ? 1.5 : 0.7 });
-          fb.goal.textContent = ev.team === 'p' ? 'GOAL!' : 'La Onda scores';
-          fb.goal.style.color = ev.team === 'p' ? '#ffe14f' : '#7fb0ff';
-          fb.goal.classList.add('is-on');
-          clearTimeout(fb.goalTimer);
-          fb.goalTimer = setTimeout(() => fb.goal.classList.remove('is-on'), 1100);
-        }
-      }
-    }
-    for (const r of g.rods) if (r.kick > 0) fb.kickAnim[g.rods.indexOf(r)] = Math.max(fb.kickAnim[g.rods.indexOf(r)], 1);
-  },
-  after(run, ctx, dt) {
-    const fb = run.fb;
-    if (!fb.interior || run.phase === 'aborted') return;
-    const g = fb.game, p = fb.parts;
-    // the rods, the men (a kick swings them round the rod), the ball
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), axis = new THREE.Vector3(0, 0, 1);
-    const n = { p: 0, a: 0 };
-    g.rods.forEach((rod, i) => {
-      p.rods[i].position.z = -rod.off;
-      fb.kickAnim[i] = Math.max(0, fb.kickAnim[i] - dt / 0.22);
-      const k = fb.kickAnim[i];
-      const swing = (rod.team === 'p' ? 1 : -1) * Math.sin(k * Math.PI) * 1.25;
-      q.setFromAxisAngle(axis, -swing);
-      for (let j = 0; j < rod.men; j++) {
-        pos.set(rod.x, TABLE_TOP + ROD_H, -manY(rod, rod.off, j));
-        p.men[rod.team].setMatrixAt(n[rod.team]++, m4.compose(pos, q, one));
-      }
-    });
-    for (const m of Object.values(p.men)) m.instanceMatrix.needsUpdate = true;
-    const b = g.ball;
-    p.ball.visible = b.live;
-    p.ball.position.set(b.x, TABLE_TOP + FOOSBALL.ball, -b.y);
-    p.ball.rotation.z -= (b.vx * dt) / FOOSBALL.ball; p.ball.rotation.x += (-b.vy * dt) / FOOSBALL.ball;
-    const active = fb.rod ?? g.active;
-    p.marker.position.x = g.rods[active].x;
-    // (the ball in the active rod's sweep: the marker turns green — now is the moment to shoot)
-    const ar = g.rods[active], fwd = b.x - ar.x;
-    let ready = b.live && fwd > -FOOSBALL.sweepBack && fwd < FOOSBALL.sweepFront;
-    if (ready) { ready = false; for (let k = 0; k < ar.men; k++) if (Math.abs(b.y - manY(ar, ar.off, k)) < FOOSBALL.ball + FOOSBALL.man + FOOSBALL.sweepSide) ready = true; }
-    p.marker.material.color.setHex(ready ? 0x5dff7a : 0xffe14f);
-    p.marker.material.opacity = ready ? 0.8 : 0.45;
-    p.marker.scale.x = ready ? 2.2 : 1;
-    fb.auto.classList.toggle('is-on', fb.rod === null);
-    // the people
-    fb.crowd.begin();
-    for (const person of fb.people) { person.rig.update(dt, person.x, person.z, person.yaw, fb.ground); nod(person.rig, 0.25); fb.crowd.add(person.rig, 0); }
-    fb.crowd.end();
-    // the camera: over the table, high enough that the whole field fits the screen's width (portrait phones)
-    const cam = ctx.camera;
-    const tanV = Math.tan((cam.fov * Math.PI) / 360);
-    const fit = Math.max((g.table.length + 0.3) / 2 / (tanV * cam.aspect), (g.table.width + 0.25) / 2 / tanV / 0.78);
-    const d = Math.max(1.0, fit);
-    fb.interior.camera(cam, { x: 0, y: TABLE_TOP + d * 0.93, z: d * 0.36 }, { x: 0, y: TABLE_TOP, z: 0.02 });
-    // where the table's long sides are on screen (the pointer's scale)
-    const o = fb.interior.origin;
-    const top = new THREE.Vector3(o.x + g.rods[active].x, o.y + TABLE_TOP, o.z - g.table.width / 2).project(cam);
-    const bottom = new THREE.Vector3(o.x + g.rods[active].x, o.y + TABLE_TOP, o.z + g.table.width / 2).project(cam);
-    fb.screen = { top: (1 - top.y) / 2 * window.innerHeight, bottom: (1 - bottom.y) / 2 * window.innerHeight };
-    // the HUD
-    const s = `${g.score.p} : ${g.score.a}`;
-    if (fb.score.textContent !== s) fb.score.textContent = s;
-    const line = FUN_TEXT.foosball(g.rods[active].role, fb.rod === null);
-    if (fb.sub.textContent !== line) fb.sub.textContent = line;
-    if (run.phase === 'done' || run.phase === 'failed') fb.hud.hidden = true;
-  }
-};
-
-// =====================================================================================================================
 // The Jakobshornbahn's cabin, packed like Tetris
 // =====================================================================================================================
 const CELL = 0.5; // m a grid cell on the cabin floor
@@ -1657,4 +1350,4 @@ const RHB_FEATURE = {
 };
 
 export { raiseArm }; // (for js/missions-bars.js)
-export const FUN_FEATURES = { headbang: HEADBANG_FEATURE, foosball: FOOSBALL_FEATURE, gondola: GONDOLA_FEATURE, rhbDriver: RHB_FEATURE };
+export const FUN_FEATURES = { headbang: HEADBANG_FEATURE, gondola: GONDOLA_FEATURE, rhbDriver: RHB_FEATURE };

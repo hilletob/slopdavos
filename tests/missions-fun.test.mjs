@@ -3,12 +3,11 @@ import test from 'node:test';
 import {
   FUN_MISSIONS, HEADBANG, HEADBANG_CHART, HEADBANG_LENGTH, HEADBANG_MAX, BEAT_S, HEADBANG_RHYTHM, HEADBANG_MISSION, createHeadbang, headbangTap, headbangAdvance, gradeOffset, headbangMultiplier, headbangMaxScore, rhythmSection, rhythmMedals, RHYTHM_MEDAL_SHARE,
   BOLGEN_MISSION, BOLGEN_RHYTHM, BOLGEN_SONG, BOLGEN_DOOR, BOX_DOOR, seededRandom,
-  FOOSBALL, FOOSBALL_RODS, FOOSBALL_TABLES, PLAYER_RODS, createFoosball, foosballStep, foosballKick, foosballScore, autoRod, rodRange, manY,
   GONDOLA, GONDOLA_PIECES, rotateCells, pieceCells, canPlace, createGondola, gondolaSpawn, gondolaMove, gondolaRotate, gondolaDrop, gondolaStep, gondolaDepart, gondolaCabinScore, gondolaScore, gondolaPersons,
   RHB_DRIVE, rhbSpeedSections, rhbLimitAt, rhbRunTime, rhbTimetable, rhbStopScore, createRhbDrive, rhbDriveStep, rhbDriveScore
 } from '../js/missions-data-fun.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
-import { medalFor, recordCompletion, emptyProgress, missionPin, START_RADIUS } from '../js/missions-progress.js';
+import { medalFor, recordCompletion, emptyProgress } from '../js/missions-progress.js';
 import { BERGBAHNEN } from '../js/bergbahnen-data.js';
 import { lonLatToWorld } from '../js/davos-frame.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
@@ -31,9 +30,9 @@ test('the fun missions are registered, scored by points, their medals ascending'
       assert.equal(typeof view.text, 'string');
     }
   }
-  assert.deepEqual(FUN_MISSIONS.map((m) => m.id), ['headbang-box', 'foosball-la-onda', 'gondola-tetris', 'rhb-driver', 'apres-bolgenschanze', 'foosball-la-onda-mini']);
+  assert.deepEqual(FUN_MISSIONS.map((m) => m.id), ['headbang-box', 'gondola-tetris', 'rhb-driver', 'apres-bolgenschanze']);
   // a score earns its medal (higher is better)
-  const def = FUN_MISSIONS[2];
+  const def = FUN_MISSIONS[1];
   assert.equal(medalFor(def.medals.gold, def.medals, true), 'gold');
   assert.equal(medalFor(def.medals.bronze - 1, def.medals, true), null);
   const { award } = recordCompletion(emptyProgress(), def, 90000, 0, def.medals.silver);
@@ -187,157 +186,6 @@ test('Bolgenschanze: a mission of its own at the nightclub, a different song, th
   assert.match(view.hint, /JUMP/);
 });
 
-test('table football: the rods, their ranges, the automatic rod', () => {
-  assert.equal(FOOSBALL_RODS.length, 8);
-  assert.deepEqual(PLAYER_RODS, [0, 1, 3, 5]);
-  assert.equal(FOOSBALL_RODS.filter((r) => r.team === 'a').length, 4);
-  for (const r of FOOSBALL_RODS) {
-    const range = rodRange(r);
-    assert.ok(range > 0);
-    // the outer men stay inside the cushions
-    for (const off of [-range, range]) for (let k = 0; k < r.men; k++) assert.ok(Math.abs(manY(r, off, k)) < FOOSBALL.width / 2);
-  }
-  const g = createFoosball(1);
-  g.ball = { x: 0.1, y: 0, vx: 0, vy: 0, live: true };
-  assert.equal(autoRod(g), 3); // the midfield, behind the ball
-  g.ball.x = 0.4;
-  assert.equal(autoRod(g), 5); // the attack
-  g.ball.x = -0.55;
-  assert.equal(autoRod(g), 0); // the goalie
-});
-
-test('table football: a ball through the mouth is a goal, a ball beside it bounces off the end', () => {
-  const g = createFoosball(2);
-  g.serveIn = 99;
-  for (const r of g.rods) r.off = r.range; // (the men out of the way)
-  g.rods.forEach((r) => { r.aiDelay = 99; r.aiTarget = r.range; });
-  g.ball = { x: 0.3, y: 0, vx: 2.5, vy: 0, live: true };
-  let goal = null;
-  for (let i = 0; i < 120 && !goal; i++) goal = foosballStep(g, 1 / 120, {}).find((e) => e.type === 'goal');
-  assert.ok(goal, 'scored');
-  assert.equal(goal.team, 'p');
-  assert.deepEqual(g.score, { p: 1, a: 0 });
-  assert.equal(g.ball.live, false);
-  // beside the goal: the end cushion sends it back
-  const h = createFoosball(3);
-  h.serveIn = 99;
-  for (const r of h.rods) { r.off = -r.range; r.aiDelay = 99; r.aiTarget = -r.range; }
-  h.ball = { x: -0.4, y: 0.25, vx: -2, vy: 0, live: true };
-  for (let i = 0; i < 60; i++) foosballStep(h, 1 / 120, { rod: 1, target: h.rods[1].range });
-  assert.deepEqual(h.score, { p: 0, a: 0 });
-  assert.ok(h.ball.vx > 0, 'bounced back');
-  // the long cushions keep it in
-  const c = createFoosball(4);
-  c.serveIn = 99;
-  c.ball = { x: 0.01, y: 0.2, vx: 0, vy: 3, live: true };
-  for (let i = 0; i < 40; i++) foosballStep(c, 1 / 120, {});
-  assert.ok(Math.abs(c.ball.y) <= FOOSBALL.width / 2);
-});
-
-test('table football: a kick sends the ball towards the opponent\'s goal; five goals end the match', () => {
-  const g = createFoosball(5);
-  g.serveIn = 99;
-  const rod = g.rods[5]; // the player's attack
-  g.ball = { x: rod.x + 0.028, y: manY(rod, rod.off, 1), vx: 0, vy: 0, live: true };
-  assert.ok(foosballKick(g, 5));
-  assert.equal(foosballKick(g, 5), false, 'not again before the cooldown');
-  const events = foosballStep(g, 1 / 120, { rod: 5 });
-  assert.ok(events.some((e) => e.type === 'hit' && e.kick));
-  assert.ok(g.ball.vx > FOOSBALL.kickSpeed * 0.6);
-  // a match the player wins 5:1 in two minutes
-  const m = createFoosball(6);
-  m.score = { p: 4, a: 1 };
-  m.t = 120;
-  m.serveIn = 99;
-  for (const r of m.rods) { r.off = r.range; r.aiDelay = 99; r.aiTarget = r.range; }
-  m.ball = { x: 0.5, y: 0, vx: 3, vy: 0, live: true };
-  for (let i = 0; i < 60 && !m.done; i++) foosballStep(m, 1 / 120, {});
-  assert.ok(m.done);
-  assert.equal(m.winner, 'p');
-  assert.equal(foosballScore(m), 400 + 60);
-  const def = FUN_MISSIONS[1];
-  assert.equal(def.objectives[1].check(frame(), { game: m }).done, true);
-  // a lost match fails the mission
-  const lost = { ...m, winner: 'a', score: { p: 2, a: 5 } };
-  assert.equal(foosballScore(lost), 0);
-  assert.ok(def.objectives[1].check(frame(), { game: lost }).fail);
-});
-
-test('table football: the AI defends and scores against a player who does nothing', () => {
-  const g = createFoosball(7);
-  for (let i = 0; i < 120 * 600 && !g.done; i++) foosballStep(g, 1 / 120, {});
-  assert.ok(g.done, 'the match ends');
-  assert.equal(g.winner, 'a');
-});
-
-// (a player who keeps the man nearest the ball under it, a quarter of a second late, and shoots when it lies at a foot)
-function playLikeAPerson(g, secs) {
-  let lag = 0, seen = { ...g.ball };
-  for (let i = 0; i < 120 * secs && !g.done; i++) {
-    if ((lag -= 1 / 120) <= 0) { lag = 0.25; seen = { ...g.ball }; }
-    const rod = g.rods[g.active];
-    let best = 0, bd = Infinity;
-    for (let k = 0; k < rod.men; k++) { const c = Math.max(-rod.range, Math.min(rod.range, seen.y - manY(rod, 0, k))); const d = Math.abs(c - (seen.y - manY(rod, 0, k))) + Math.abs(c - rod.off) * 0.3; if (d < bd) { bd = d; best = c; } }
-    // (shooting when the bar turns green: the ball in the foot's sweep)
-    const dx = g.ball.x - rod.x;
-    let near = false;
-    for (let k = 0; k < rod.men; k++) if (Math.abs(manY(rod, rod.off, k) - g.ball.y) < FOOSBALL.ball + FOOSBALL.man + FOOSBALL.sweepSide) near = true;
-    foosballStep(g, 1 / 120, { target: best, kick: g.ball.live && near && dx > -FOOSBALL.sweepBack && dx < FOOSBALL.sweepFront && i % 12 === 0 });
-  }
-}
-
-test('table football: the foot sweeps a little field, a shot goes for the goal, a slow ball stops at the active man', () => {
-  // a ball 4 cm in front of the man and 2 cm beside him: kicked all the same
-  const g = createFoosball(5);
-  g.serveIn = 99;
-  for (const r of g.rods) { r.aiDelay = 99; r.aiTarget = r.off; }
-  const rod = g.rods[5];
-  g.ball = { x: rod.x + 0.04, y: manY(rod, rod.off, 1) + 0.03, vx: 0, vy: 0, live: true };
-  foosballKick(g, 5);
-  const ev = foosballStep(g, 1 / 120, { rod: 5 });
-  assert.ok(ev.some((e) => e.type === 'hit' && e.kick), 'kicked');
-  // towards the middle of the goal: where it goes at the end of the table
-  const t = (FOOSBALL.length / 2 - g.ball.x) / g.ball.vx;
-  assert.ok(Math.abs(g.ball.y + g.ball.vy * t) < 0.15, `aimed at the goal: ${(g.ball.y + g.ball.vy * t).toFixed(3)}`);
-  // a slow ball into the active rod's man: it stays at his foot
-  const s = createFoosball(6);
-  s.serveIn = 99;
-  for (const r of s.rods) { r.aiDelay = 99; r.aiTarget = r.off; }
-  const mid = s.rods[3];
-  s.ball = { x: mid.x + 0.1, y: manY(mid, mid.off, 2), vx: -0.6, vy: 0, live: true };
-  for (let i = 0; i < 40; i++) foosballStep(s, 1 / 120, { rod: 3 });
-  assert.ok(Math.abs(s.ball.vx) < 0.1, `stopped: ${s.ball.vx.toFixed(2)} m/s`);
-  assert.ok(Math.abs(s.ball.x - mid.x) < 0.05, 'at the foot');
-});
-
-test('table football: a person who keeps up wins some matches on both tables, and loses some', () => {
-  for (const table of [FOOSBALL_TABLES.big, FOOSBALL_TABLES.mini]) {
-    let wins = 0, losses = 0;
-    for (let seed = 1; seed <= 6; seed++) {
-      const g = createFoosball(seed * 101, table);
-      playLikeAPerson(g, 500);
-      if (g.winner === 'p') wins++; else if (g.winner === 'a') losses++;
-    }
-    assert.ok(wins >= 1 && losses >= 1, `${table.id}: ${wins} won, ${losses} lost`);
-  }
-});
-
-test('the small table: two rods a side inside a smaller field, its own mission at La Onda', () => {
-  const T = FOOSBALL_TABLES.mini;
-  assert.ok(T.length < FOOSBALL_TABLES.big.length && T.width < FOOSBALL_TABLES.big.width);
-  assert.deepEqual(T.rods.map((r) => r.team), ['p', 'a', 'p', 'a']);
-  const g = createFoosball(3, T);
-  assert.deepEqual(g.playerRods, [0, 2]);
-  for (const r of g.rods) for (const off of [-r.range, r.range]) for (let k = 0; k < r.men; k++) assert.ok(Math.abs(manY(r, off, k)) < T.width / 2);
-  const def = FUN_MISSIONS.find((m) => m.id === 'foosball-la-onda-mini');
-  assert.equal(def.table, 'mini');
-  assert.deepEqual(def.interior, FUN_MISSIONS[1].interior);
-  assert.match(def.objectives[1].check(frame(), { game: g }).hint, /1-2: rod/);
-  // its own pin, out of every other mission's start circle
-  const pin = missionPin(def);
-  for (const o of MISSIONS) if (o !== def) { const q = missionPin(o); assert.ok(Math.hypot(q.x - pin.x, q.z - pin.z) > 2 * START_RADIUS, `${o.id}`); }
-});
-
 test('gondola: the Jakobshornbahn is a big cabin; pieces turn about themselves and stay in the grid', () => {
   const jak = BERGBAHNEN.ropeways.find((r) => r.name === 'Jakobshornbahn Sektion 1');
   assert.ok(jak.occupancy >= 60, 'a cabin for a crowd');
@@ -434,7 +282,7 @@ test('gondola: pieces slide towards the front by themselves; the clock ends the 
   assert.ok(g.done);
   assert.equal(g.cabins.length, 2);
   assert.equal(g.cabins[1].reason, 'time');
-  const m = FUN_MISSIONS[2];
+  const m = FUN_MISSIONS[1];
   assert.equal(m.id, 'gondola-tetris');
   assert.equal(m.score({ game: g }), gondolaScore(g));
   assert.equal(m.objectives[1].check(frame(), { game: g }).done, false, 'the last cabin is still leaving');
@@ -498,7 +346,7 @@ test('RhB: a clean run makes gold; late, sloppy or speeding runs less', () => {
   assert.ok(clean.done);
   assert.equal(clean.results.length, 3);
   assert.equal(rhbDriveScore(clean), 750);
-  const def = FUN_MISSIONS[3];
+  const def = FUN_MISSIONS[2];
   assert.equal(medalFor(def.score({ drive: clean }), def.medals, true), 'gold');
   for (const o of def.objectives) assert.equal(o.check(frame({ mode: 'rhb' }), { drive: clean }).done, true);
   const sloppy = drive(createRhbDrive(STOPS), { error: 8, late: 40, dwell: 12 });
