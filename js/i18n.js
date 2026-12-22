@@ -188,7 +188,7 @@ const pairs = [
   ['Click anywhere to teleport & set your GPS route · Drag to pan · Scroll to zoom', 'Klicken zum Teleportieren und Setzen der GPS-Route · Ziehen zum Verschieben · Scrollen zum Zoomen'],
   ['Tap to teleport · Drag to pan · Pinch to zoom', 'Tippen zum Teleportieren · Ziehen zum Verschieben · Mit zwei Fingern zoomen'],
   ['You', 'Du'], ['Landmark', 'Sehenswürdigkeit'], ['GPS route', 'GPS-Route'], ['Bridge / Hwy', 'Brücke / Hauptstrasse'],
-  ['Rega helicopter', 'Rega-Helikopter'], ['Your vehicles', 'Deine Fahrzeuge'],
+  ['Rega helicopter', 'Rega-Helikopter'],
   // the helicopters' places on the full map (js/vehicle-depots.js DEPOTS labels; js/gta.js overlay)
   ['Spital Davos helipad', 'Landeplatz Spital Davos'], ['Schatzalp meadow', 'Schatzalp-Wiese'], ['Stilli heliport', 'Heliport Stilli'],
   ['Glaris, Rinerhorn valley station', 'Glaris, Talstation Rinerhorn'], ['Rega set down here', 'Rega hier abgestellt'],
@@ -200,7 +200,7 @@ const pairs = [
   ['Get in', 'Einsteigen'], ['Get out', 'Aussteigen'],
   ['Get off', 'Aussteigen'], ['Leave the cab', 'Führerstand verlassen'],
   ['Board the RhB', 'In die RhB einsteigen'], ['Take the bike', 'Fahrrad nehmen'], ['estate car', 'Kombi'], ['quad', 'Quad'], ['box lorry', 'Lastwagen'], ['hatchback', 'Kleinwagen'],
-  ['Drive the bus', 'Bus fahren'], ['Get on the quad', 'Aufs Quad steigen'], ['End of the line: you got off', 'Endstation: Du bist ausgestiegen'],
+  ['Drive the bus', 'Bus fahren'], ['RhB · Passenger', 'RhB · Mitfahrt'], ['Get on the quad', 'Aufs Quad steigen'], ['End of the line: you got off', 'Endstation: Du bist ausgestiegen'],
   ['On foot', 'Zu Fuss'], ['Wait for the next station', 'Bis zum nächsten Bahnhof warten'],
   ['Only at a station', 'Nur an einem Bahnhof'], ['Land first', 'Erst landen'],
   ['Stop first', 'Erst anhalten'], ['Brake to a stop first (S)', 'Erst mit S zum Stillstand bremsen'],

@@ -5,6 +5,8 @@ import { SKI_PISTES } from './ski-pistes-data.js';
 import { groundHeight } from './terrain.js';
 import { winter, isWinter } from './season.js';
 import { QUALITY } from './quality.js';
+import { DressedCrowd, POSES, Poser, bakeFigure } from './mission-people.js';
+import { loadPersonModel } from './person-models.js';
 
 // js/winter-sports.js
 // Skiers and snowboarders on the downhill runs (js/ski-pistes-data.js), in winter and near the camera only.
@@ -13,13 +15,20 @@ import { QUALITY } from './quality.js';
 //   every turn as far as its speed and radius ask (atan(a / g)), crouched lower in the turn, the skiers planting the
 //   inside pole as they change edges. At the foot of a run they carry on down the next one (OSM: the runs passing
 //   within 30 m, tools/fetch-ski-pistes.mjs), else they reappear at a run out of sight (as if back from the lift).
-// - Cheap rigid figures, bright ski clothes and a helmet (with goggles), skis and poles or a board: one merged geometry
-//   for both kinds (the other kind's triangles collapse per instance), instanced: a near level of detail (with poles,
-//   casting shadows) and a far one, so two draw calls in all.
+// - The nearest few (DRESSED, not on the phone) are the game's converted people in ski clothes (js/mission-people.js
+//   DressedCrowd: two figures, a man and a woman, one draw each), every one posed for their turn: the knees and the hips
+//   into it, the trunk upright over them, the inside ski ahead, the hands with the poles; the boarders turned along
+//   their board, crouched over the toe or the heel edge. Their models are fetched once somebody skis near the camera.
+// - The others are cheap rigid figures in the same clothes, helmet and goggles, on skis with poles or on a board: one
+//   merged geometry for both kinds (the other kind's triangles collapse per instance), instanced: a near level of
+//   detail (the lofted body of js/pedestrians.js frozen in its stance, casting shadows) and a far one of a few boxes and
+//   tubes, so two draw calls.
 
 const MAX = QUALITY.skiers; // figures at most (72; 24 on the mobile profile, js/quality.js)
 const RADIUS = 750; // around the camera (m)
 const NEAR = 110; // the detailed figures within this distance
+const DRESSED = QUALITY.mobile ? 0 : 55; // the posed people within this one ...
+const MAX_DRESSED = 8; // ... so many of either figure at most
 const FAR = 1100; // none drawn beyond
 const SAMPLE = 25; // spawn points along the runs every SAMPLE m
 const CELL = 250;
@@ -137,15 +146,41 @@ function addBoarder(f, near) {
   }
 }
 
+/** The near figure: the lofted body in the riders' outfit, on skis and across a board */
+let nearFigure = null;
+function buildNearGeometry() {
+  if (!nearFigure) {
+    const o = { detail: QUALITY.mobile ? 0 : 1, low: QUALITY.mobile };
+    const kinds = [bakeFigure('rider', POSES.ski, { ...o, kinds: ['skis', 'poles'] }), bakeFigure('rider', POSES.board, { ...o, kinds: ['board'], yaw: -Math.PI / 2 })];
+    const n = kinds[0].count + kinds[1].count, position = new Float32Array(n * 3), normal = new Int8Array(n * 3), figure = new Float32Array(n * 3);
+    let i = 0;
+    kinds.forEach((k, kind) => {
+      position.set(k.position, i * 3);
+      for (let c = 0; c < k.count; c++, i++) {
+        for (let e = 0; e < 3; e++) normal[i * 3 + e] = Math.round(k.normal[c * 3 + e] * 127);
+        figure[i * 3] = k.role[c]; figure[i * 3 + 1] = kind; figure[i * 3 + 2] = k.side[c] * k.along[c];
+      }
+    });
+    nearFigure = { position, normal, figure };
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(nearFigure.position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nearFigure.normal, 3, true));
+  g.setAttribute('figure', new THREE.BufferAttribute(nearFigure.figure, 3));
+  g.computeBoundingSphere();
+  return g;
+}
+
 function buildFigureGeometry(near) {
-  const f = new FigureBuilder(near ? 1 : 0);
-  addSkier(f, near);
-  addBoarder(f, near);
+  if (near) return buildNearGeometry();
+  const f = new FigureBuilder(0);
+  addSkier(f, false);
+  addBoarder(f, false);
   return f.build();
 }
 
 function createFigureMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.62, metalness: 0 });
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.62, metalness: 0, side: THREE.DoubleSide }); // (the helmet's shell, the boots' cuffs: open surfaces)
   const figure = attribute('figure', 'vec3');
   const part = figure.x;
   // Per instance: look = (jacket, trousers, accent as 0xRRGGBB, kind); pose = (world direction of travel, signed pole
@@ -219,6 +254,99 @@ const JACKETS = [0xd7261e, 0x1f5fd1, 0xf2c014, 0xf06a12, 0x13a3a8, 0xe0368f, 0x2
 const PANTS = [0x15161a, 0x15161a, 0x1c2a4a, 0x3a3d42, 0xeeeeea, 0xb22222, 0x5b5642, 0x24467a, 0x2e2e33];
 const ACCENTS = [0xf2f2f0, 0x111114, 0xd42a20, 0x1d4fbf, 0x6d7177, 0xf0c419, 0xe24a97, 0x2bb3a3, 0xffffff];
 
+/** What the posed people add to an agent's colours: which figure, how tall, the jacket's lower part, the forward foot */
+function lookOf(i) {
+  const h = (k) => { const v = Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+  return { woman: h(1) < 0.45, tall: 0.95 + h(2) * 0.1, tone: h(3), split: 1.08 + h(4) * 0.24, goofy: h(5) < 0.3 };
+}
+const shade = (hex, k) => (Math.round((hex >> 16) * k) << 16) | (Math.round(((hex >> 8) & 255) * k) << 8) | Math.round((hex & 255) * k);
+
+// --- The posed people ----------------------------------------------------------------------------------------------------
+const _pose = { hip: [0, 0, 0], hipR: [0, 0, 0], spine: [0, 0, 0], head: [0, 0, 0], hands: [[0, 0, 0], [0, 0, 0]], elbows: null, feet: [[0, 0, 0], [0, 0, 0]], feetR: null, knees: [[0, 0, 1], [0, 0, 1]] };
+const FEET_SKI = [[0, 0, 0], [0, 0, 0]], FEET_BOARD = [[0, 0, 0], [0, -0.1, 0]];
+const set3 = (o, x, y, z) => { o[0] = x; o[1] = y; o[2] = z; };
+/**
+ * A skier in the frame of their skis (`lean`: tan of its lean, + to the left): low in the turn and tall between two, the
+ * hips inside it, the trunk brought back upright over the skis, the inside ski ahead, the shoulders facing down the run
+ */
+function skierPose(a) {
+  const p = _pose, l = a.lean, k = Math.min(1, Math.abs(l) / 0.7), up = Math.atan(l), low = (a.style === 'carve' ? 0.13 : 0.08) * k + (1.25 - a.skill) * -0.03;
+  const wide = 0.125 + 0.03 * k + (a.skill < 0.95 ? 0.03 : 0);
+  set3(p.hip, 0.05 * l, 0.85 - low, -0.1 - 0.05 * k);
+  set3(p.hipR, 0.34 + 0.16 * k, -0.22 * l, 0.42 * up);
+  set3(p.spine, 0.2 + 0.08 * k, -0.18 * l, 0.26 * up);
+  set3(p.head, -0.3 - 0.16 * k, 0.12 * l, 0.12 * up);
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, inside = Math.max(0, s * l), plant = Math.max(0, s * a.plant);
+    set3(p.hands[i], s * (0.34 - 0.05 * plant), 0.95 - low * 0.8 + s * l * 0.2 + 0.05 * plant, 0.34 + 0.14 * plant - 0.05 * inside);
+    set3(p.feet[i], s * wide, 0.13, 0.12 * inside - 0.05 * Math.max(0, -s * l));
+    set3(p.knees[i], s * 0.05 + 0.35 * l, 0, 1);
+  }
+  p.elbows = POSES.ski.elbows; p.feetR = FEET_SKI;
+  return p;
+}
+/** A snowboarder as they stand (facing across the board; `lean`: + over the toes; `g`: 1 the left foot ahead, -1 the right) */
+function boarderPose(a, lean, g) {
+  const p = _pose, k = Math.min(1, Math.abs(lean) / 0.7), toe = Math.max(0, lean) / 0.7, heel = Math.max(0, -lean) / 0.7, up = Math.atan(lean), low = 0.12 * k;
+  set3(p.hip, 0.02 * g, 0.78 - low, -0.04 + 0.1 * toe - 0.12 * heel);
+  // (over the toes the hips forward and the back arched, over the heels as on a chair)
+  set3(p.hipR, 0.16 - 0.5 * up + 0.22 * heel, 0.32 * g, 0);
+  set3(p.spine, 0.18 - 0.14 * up + 0.1 * heel, 0.26 * g, 0);
+  set3(p.head, -0.12 - 0.1 * k, 0.66 * g, 0);
+  const lead = g > 0 ? 0 : 1, rear = 1 - lead, sway = 0.06 * Math.sin(a.phase * 2);
+  set3(p.hands[lead], 0.56 * g, 1.02 - low + sway, 0.12 + 0.1 * heel);
+  set3(p.hands[rear], -0.46 * g, 1.0 - low - sway, 0.28 + 0.14 * heel - 0.1 * toe);
+  for (let i = 0; i < 2; i++) { const s = i ? -1 : 1; set3(p.feet[i], s * 0.26, 0.13, 0); set3(p.knees[i], s * 0.25 - 0.1 * g * k, 0, 1); }
+  p.elbows = POSES.board.elbows; p.feetR = FEET_BOARD;
+  return p;
+}
+
+/** The two crowds of posed people, their models fetched: add(agent), begin() and end() round a frame's */
+class DressedRiders {
+  constructor(group) {
+    this.crowds = null;
+    // (one after the other, a moment apart: dressing a figure is a few milliseconds' work, its first draw a pipeline's)
+    const later = () => new Promise((resolve) => { setTimeout(resolve, 200); });
+    const dress = async () => {
+      const crowds = [], posers = [];
+      for (const id of ['m02', 'f04']) {
+        const model = await loadPersonModel(id);
+        crowds.push(new DressedCrowd(group, MAX_DRESSED, { model, outfit: 'rider' }));
+        posers.push(new Poser({ scale: model.scale, female: model.female }));
+        await later();
+      }
+      this.crowds = crowds; this.posers = posers;
+    };
+    dress().catch((e) => console.warn('[winter-sports] figures', e));
+  }
+
+  begin() { if (this.crowds) for (const c of this.crowds) c.begin(); }
+  end() { if (this.crowds) for (const c of this.crowds) c.end(); }
+  get count() { return this.crowds ? this.crowds[0].count + this.crowds[1].count : 0; }
+
+  /** false: no model yet, or its crowd is full */
+  add(a) {
+    if (!this.crowds) return false;
+    const i = a.woman ? 1 : 0, crowd = this.crowds[i], poser = this.posers[i];
+    if (crowd.count >= crowd.max) return false;
+    poser.rig.s = crowd.scale * a.tall;
+    const [bx, by, bz] = a.basis;
+    if (a.board) {
+      // (the rider's own frame: their left along the way for the left foot ahead, facing the run's right; else the other way round)
+      const g = a.goofy ? -1 : 1;
+      _q.setFromRotationMatrix(_m.makeBasis(_x.copy(bz).multiplyScalar(g), by, _z.copy(bx).multiplyScalar(-g)));
+      poser.strike(boarderPose(a, -a.lean * g, g), a.x, a.y, a.z, _q);
+    } else {
+      _q.setFromRotationMatrix(_m.makeBasis(bx, by, bz));
+      poser.strike(skierPose(a), a.x, a.y, a.z, _q);
+    }
+    // (a third of the jackets in one colour, the others darker or black from the chest down)
+    const second = a.tone < 0.35 ? a.jacket : a.tone < 0.75 ? shade(a.jacket, 0.5) : 0x1b1d22;
+    return crowd.add(poser.rig, { jacket: a.jacket, second, split: a.split, pants: a.pants, accent: a.accent, board: a.board });
+  }
+}
+const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _z = new THREE.Vector3();
+
 export function buildWinterSports(scene) {
   const group = new THREE.Group();
   group.name = 'Skiers & snowboarders';
@@ -273,6 +401,7 @@ export function buildWinterSports(scene) {
       amp: style === 'carve' ? 5 + rand() * 3 : style === 'board' ? 4 + rand() * 3 : 1.5 + rand() * 1,
       p: null, s: 0, phase: rand() * Math.PI * 2, ox: 0, oz: 0,
       lane: rand() * 2 - 1, wait: 0,
+      ...lookOf(i), lean: 0, dressed: false,
       x: 0, y: 0, z: 0, basis: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], crouch: 1, plant: 0, fx: 0, fy: 0, fz: 1
     });
   }
@@ -318,8 +447,8 @@ export function buildWinterSports(scene) {
   };
   const tmp = {}, m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0), Yc = new THREE.Vector3();
-  let lastCam = null, populated = 0;
-  const stats = { active: 0, near: 0, far: 0, runs: runs.length };
+  let lastCam = null, populated = 0, dressed = null;
+  const stats = { active: 0, dressed: 0, near: 0, far: 0, runs: runs.length };
 
   function step(a, dt, depth = 0) {
     const p = a.p;
@@ -339,7 +468,7 @@ export function buildWinterSports(scene) {
       pace(a);
       if (!step(a, 0, depth + 1)) return false;
       // (gliding over from where the rider was: the offset fades out over the next seconds)
-      a.ox += fromX - a.x; a.oz += fromZ - a.z; a.x = fromX; a.z = fromZ; a.y = groundHeight(fromX, fromZ) + 0.2;
+      a.ox += fromX - a.x; a.oz += fromZ - a.z; a.x = fromX; a.z = fromZ; a.y = groundHeight(fromX, fromZ) + 0.24;
       return true;
     }
     const decay = Math.exp(-dt * 0.7);
@@ -354,7 +483,7 @@ export function buildWinterSports(scene) {
     let hx = tmp.tx * along + rx * du, hz = tmp.tz * along + rz * du;
     const hl = Math.hypot(hx, hz) || 1;
     hx /= hl; hz /= hl;
-    a.y = groundHeight(a.x, a.z) + 0.2;
+    a.y = groundHeight(a.x, a.z) + 0.24; // (the piste is a ribbon 0.22 m over the terrain, js/ski-pistes.js)
     // Pitched with the slope along the heading, leaning into the turn (the lateral acceleration against gravity)
     const grade = groundHeight(a.x + hx, a.z + hz) - groundHeight(a.x, a.z);
     Z.set(hx, grade, hz).normalize();
@@ -366,6 +495,7 @@ export function buildWinterSports(scene) {
     X.crossVectors(Y, Z).normalize();
     Z.crossVectors(X, Y);
     a.basis[0].copy(X); a.basis[1].copy(Y); a.basis[2].copy(Z);
+    a.lean = lean * (rx * hz - rz * hx); // (+ to the rider's left, which is (hz, -hx))
     a.crouch = 1 - Math.min(0.14, Math.abs(lean) * 0.2) - (a.board ? 0.03 : 0.05);
     // The pole plant just before the edge change (sin(phase) through 0): the inside pole of the coming turn (for
     // cos(phase) > 0 the run's left, the figure's +x)
@@ -390,7 +520,8 @@ export function buildWinterSports(scene) {
       if (populated) { for (const a of agents) a.active = false; populated = 0; }
       nearMesh.count = farMesh.count = 0;
       nearMesh.visible = farMesh.visible = false;
-      stats.active = stats.near = stats.far = 0;
+      dressed?.begin(); dressed?.end();
+      stats.active = stats.dressed = stats.near = stats.far = 0;
       return;
     }
     const cam = camera.position;
@@ -410,6 +541,7 @@ export function buildWinterSports(scene) {
     const want = Math.min(MAX, Math.round(nearbySamples * 0.45));
     const step_dt = Math.min(dt, 0.05);
     let nearCount = 0, farCount = 0, active = 0;
+    dressed?.begin();
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i];
       if (i >= want) { a.active = false; continue; }
@@ -428,10 +560,19 @@ export function buildWinterSports(scene) {
       }
       const d = Math.hypot(a.x - cam.x, a.y - cam.y, a.z - cam.z);
       active++;
+      if (d < DRESSED * 1.6) dressed ??= new DressedRiders(group);
+      // (a little further before someone changes back; whoever is behind the camera, shadow and all, needs no pose)
+      if (d < DRESSED * (a.dressed ? 1.12 : 1)) {
+        sphere.center.set(a.x, a.y + 1, a.z);
+        if (d > 12 && !frustum.intersectsSphere(sphere)) continue;
+        a.dressed = dressed.add(a);
+        if (a.dressed) continue;
+      } else a.dressed = false;
       if (d < NEAR) write(nearMesh, nearCount++, a);
       else if (d < FAR) write(farMesh, farCount++, a);
     }
     populated = Math.max(populated, active);
+    dressed?.end();
     for (const [mesh, count] of [[nearMesh, nearCount], [farMesh, farCount]]) {
       mesh.count = count;
       mesh.visible = count > 0;
@@ -440,7 +581,7 @@ export function buildWinterSports(scene) {
       const g = mesh.geometry.attributes;
       g.aLook.needsUpdate = g.aPose.needsUpdate = true;
     }
-    Object.assign(stats, { active, near: nearCount, far: farCount, want });
+    Object.assign(stats, { active, dressed: dressed?.count || 0, near: nearCount, far: farCount, want });
   }
 
   scene.add(group);

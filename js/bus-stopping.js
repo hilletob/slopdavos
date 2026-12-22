@@ -1,7 +1,7 @@
 // How a VBD bus (js/vbd.js) drives its line from stop to stop. Pure functions (no three.js), so the stepping can be
 // tested on its own (tests/bus-stopping.test.mjs). A bus's `s` is its front's distance along the route; `served` the s of
-// the last stop it dealt with; `dwell` the seconds it still stands with its doors open (js/hijack.js: only then can the
-// player take it).
+// the last stop it dealt with; `dwell` the seconds it still stands with its doors open; `hailed`: a pedestrian has
+// flagged it down (js/hijack.js), it stops for them wherever it is (stepHailed).
 
 export const MAX_SPEED = 12.5, ACCEL = 1.0, BRAKE = 1.6, DWELL = [12, 22];
 // A bus has arrived within ARRIVE_GAP metres of its stop (or of the route's end), slower than ARRIVE_SPEED: braking
@@ -46,6 +46,30 @@ export function stepBus(b, route, dt, limits = null, rand = Math.random) {
   return 'drive';
 }
 
+/** A bus flagged down brakes harder than for a stop: HAIL_BRAKE m/s² where it has the room to come to a stand beside the
+ *  pedestrian, HAIL_BRAKE_MAX when it is already level with them. On its way to them it goes HAIL_CREEP m/s at least */
+export const HAIL_BRAKE = 4.2, HAIL_BRAKE_MAX = 5.5, HAIL_CREEP = 5;
+
+/** Where a bus going `speed` at `s` comes to a stand for a pedestrian level with `at` on its route: its front door
+ *  beside them (DOOR metres behind its front) if it can still brake for that, else as soon as it can */
+const DOOR = 1.3;
+export const hailPoint = (s, speed, at) => Math.max(at + DOOR, s + (speed * speed) / (2 * HAIL_BRAKE_MAX));
+
+/**
+ * One step of a bus flagged down (`b.hailAt`: where on its route it stops, hailPoint()): the stops do not count, whatever
+ * else holds it back (`limits`) does. Returns 'brake', or 'stand' once it stands.
+ */
+export function stepHailed(b, route, dt, limits = null) {
+  b.dwell = 0;
+  const left = Math.min(b.hailAt, route.len) - b.s;
+  let limit = Math.min(Math.max(b.speed, HAIL_CREEP), Math.sqrt(2 * HAIL_BRAKE * Math.max(0, left)));
+  if (limits) limit = limits(b, limit);
+  b.speed = b.speed < limit ? Math.min(limit, b.speed + ACCEL * dt) : Math.max(limit, b.speed - HAIL_BRAKE_MAX * dt);
+  if (b.speed < 0.12) b.speed = 0;
+  b.s = Math.min(route.len, b.s + b.speed * dt);
+  return b.speed === 0 ? 'stand' : 'brake';
+}
+
 /**
  * A bus enters `route` with its front at `entry` (its tail at the route's start), for the layover at the terminus: the
  * stops there count as served.
@@ -69,6 +93,18 @@ export function gapToBody(sample, s, o, reach, y = undefined) {
     if (d === 0 && along >= o.halfL) return Infinity;
     if (p.dx * o.sin + p.dz * o.cos < 0.7) continue; // (crossing or oncoming)
     if (Math.abs(along) < o.halfL && Math.abs(rx * o.cos - rz * o.sin) < o.halfW + 0.6) return Math.max(0, d - (along + o.halfL));
+  }
+  return Infinity;
+}
+
+/** The gap from a bus's nose to a body standing on its way however it lies (a bus the player has left, across the road or
+ *  against the traffic), within `reach` metres of its path `half` wide either side, or Infinity */
+export function gapToStanding(sample, s, o, reach, half, y = undefined) {
+  if (o.y !== undefined && y !== undefined && Math.abs(o.y - y) > 4) return Infinity;
+  if (Math.hypot(sample(s).x - o.x, sample(s).z - o.z) > reach + o.halfL) return Infinity;
+  for (let d = 0; d <= reach; d += 2) {
+    const p = sample(s + d), rx = p.x - o.x, rz = p.z - o.z;
+    if (Math.abs(rx * o.sin + rz * o.cos) < o.halfL + 0.3 && Math.abs(rx * o.cos - rz * o.sin) < o.halfW + half) return Math.max(0, d - 2);
   }
   return Infinity;
 }

@@ -143,6 +143,8 @@ export function sosPlaces(course = sosCourse(), S = SOS) {
     start: { x: st.x, z: st.z, heading: wayHeading(course, S.start, 12) },
     casualty, down,
     skis: { x: casualty.x - c.tx * 9, z: casualty.z - c.tz * 9 }, // the crossed skis, 9 m up the piste
+    // (they sit facing the sledge and a little down the piste, the hurt leg out before them)
+    sitting: down + side * -1.15,
     companion: { x: casualty.x + lx * side * 1.5 - c.tx * 1.2, z: casualty.z + lz * side * 1.5 - c.tz * 1.2 },
     sledge,
     // between the shafts: where the patroller takes the sledge over
@@ -342,12 +344,7 @@ export const SOS_MISSION = {
   season: 'winter',
   time: 'midday',
   features: ['skis', 'sos'], // (js/missions-snow.js: the pedestrian on skis; js/missions-sos.js: the rescue on top of it)
-  // (js/missions-props.js: the casualty until they lie in the sledge, the companion waving, the cable car's two at the Jschalp)
-  props: [
-    { id: 'patient', type: 'patient', x: PLACES.casualty.x, z: PLACES.casualty.z, heading: PLACES.down + 2.2, hideAfter: 'care' },
-    { id: 'companion', type: 'helper', x: PLACES.companion.x, z: PLACES.companion.z, face: PLACES.skis },
-    ...PLACES.crew.map((p, i) => ({ id: `crew${i + 1}`, type: 'helper', x: p.x, z: p.z, face: PLACES.handover }))
-  ],
+  props: [], // (the casualty, the companion, the colleague, the cable car's two at the Jschalp: js/missions-sos.js builds them)
   colour: '#e2231a',
   icon: 'akja',
   // (the bot of tests/missions-sos.test.mjs: ~1:00 on skis to the casualty, 6 s of care, the sledge down at 43 km/h in

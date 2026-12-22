@@ -542,7 +542,7 @@ const plough = {
       for (const veh of list || []) {
         if (!veh.edge || veh.held) continue;
         const dx = veh.x - car.position.x, dz = veh.z - car.position.z;
-        if (Math.abs(dx) > 70 || Math.abs(dz) > 70) { if (veh._plough) veh._plough = 0; continue; }
+        if (Math.abs(dx) > 70 || Math.abs(dz) > 70) { letGo(veh); continue; }
         const ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
         const facing = Math.sin(veh.yaw) * fx + Math.cos(veh.yaw) * fz;
         // a collision
@@ -555,14 +555,15 @@ const plough = {
           }
           w.lastHit.set(veh, now);
         }
-        if (facing > -0.5 || ahead < -4 || ahead > 65 || veh.conn) continue;
-        // oncoming: ease to the kerb (js/traffic.js dl, the lane offset it keeps) and pass at a crawl
-        if (!veh.bus) { veh.dl = Math.max(veh.dl || 0, 0.7); veh.dlv = 0; }
-        veh.speed = Math.min(veh.speed, ahead < 25 ? 6 : 10);
+        if (facing > -0.5 || ahead < -4 || ahead > 65 || veh.conn) { letGo(veh); continue; }
+        // oncoming: steers over to the kerb and passes slowly (js/traffic.js drives it there itself: v.aside, v.slow)
+        veh._ploughMet = true;
+        if (!veh.bus) veh.aside = 0.7;
+        veh.slow = ahead < 25 ? 6 : 10;
         veh._plough = (veh._plough || 0) + (veh.speed < 0.4 && ahead < 35 && Math.abs(side) < 4 ? dt : -dt);
         if (veh._plough < 0) veh._plough = 0;
         if (veh._plough > 2.5) {
-          veh._plough = 0;
+          letGo(veh);
           veh.conn = veh.trail = veh.commit = veh.move = null;
           veh.speed = 0;
           releaseVehicle(veh);
@@ -573,8 +574,17 @@ const plough = {
   releaseTraffic(run) {
     const tr = run.hooks.traffic;
     if (!tr) return;
-    for (const list of [tr.cars, tr.buses, tr.bikes]) for (const veh of list || []) if (veh._plough) veh._plough = 0;
+    for (const list of [tr.cars, tr.buses, tr.bikes]) for (const veh of list || []) letGo(veh);
   }
 };
+
+/** An oncoming vehicle that has passed: back to the middle of its lane and its own speed */
+function letGo(veh) {
+  veh._plough = 0;
+  if (!veh._ploughMet) return;
+  veh._ploughMet = false;
+  veh.aside = 0;
+  veh.slow = Infinity;
+}
 
 export const PLOUGH_FEATURES = { plough };

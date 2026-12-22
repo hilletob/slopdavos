@@ -25,7 +25,7 @@ import { QUALITY } from './quality.js';
 import { FRAME } from './davos-frame.js';
 import { airObstacleContact } from './air-obstacle-field.js';
 import { groundBeamsMesh, setPlayerBeam } from './ground-beams.js';
-import { T3, buildVwT3Geometry, buildVwT3WheelGeo, createVwT3Material, upgradeVwT3Body } from './vw-t3.js';
+import { T3, createVwT3Van } from './vw-t3.js';
 import { buildSnowcatModel, SNOWCAT_MODEL, BEACON_REV_PER_S, TILLER_RAISED } from './snowcat.js';
 import { inPointRing as pointInRing } from './ring.js';
 import { VEHICLE_SPECS, playerMass } from './vehicle-specs.js';
@@ -48,8 +48,8 @@ function spawnPosition(lateral, forward, y) {
   const sn = Math.sin(SPAWN_HEADING), cs = Math.cos(SPAWN_HEADING);
   return new THREE.Vector3(SPAWN_X + lateral * cs + forward * sn, y, SPAWN_Z - lateral * sn + forward * cs);
 }
-// The VW T3 waits on the Dischmastrasse in Davos Dorf, ~35 m before its junction with the Talstrasse, in the
-// right-hand lane facing the junction (the street's centreline runs (684.4, -1161.7) -> (671.2, -1162.5) there)
+// The player's car before it is first driven: put away (js/gta.js), nominally on the Dischmastrasse in Davos Dorf, ~35 m
+// before its junction with the Talstrasse, in the right-hand lane facing the junction (the street's centreline runs (684.4, -1161.7) -> (671.2, -1162.5) there)
 const CAR_HOME = (() => {
   const dx = 671.2 - 684.4, dz = -1162.5 + 1161.7, len = Math.hypot(dx, dz), tx = dx / len, tz = dz / len;
   const cx = 684.4 + tx * 6, cz = -1161.7 + tz * 6; // on the centreline
@@ -387,6 +387,10 @@ function addBikeCable(parent, points, material, radius = 0.0032) {
 }
 
 // Walking surface for the player's pedestrian (its rig samples it around its feet)
+// On foot: how far down the feet follow the ground in one step (m: a kerb, a stair; more is a fall), how long before
+// landing a jump may be asked for and how long after an edge it still goes (s)
+const WALK = { stepDown: 0.35, jumpBuffer: 0.12, edgeGrace: 0.1 };
+
 const personGround = (controllers, x, z, nearY) => controllers.getGroundHeight(x, z, 'person', nearY);
 
 // (`dims`: the car's box when it wears another body than the T3's, js/gta.js setPlayerCarBody)
@@ -1231,21 +1235,17 @@ class ThirdPersonControllerManager {
     root.add(chassisPivot);
 
     // 1. The body mesh with its bumpers, plus mirrors; one TSL material paints all the detail, including the Swiss GR
-    // plates (the procedural body until assets/models/vw-t3-body.glb has loaded)
-    const t3Mat = createVwT3Material();
-    const carBodyMesh = new THREE.Mesh(buildVwT3Geometry(), t3Mat);
-    upgradeVwT3Body(carBodyMesh);
+    // plates (shared with the T3s of the traffic, js/vw-t3.js)
+    const van = createVwT3Van();
+    const carBodyMesh = van.body;
     carBodyMesh.castShadow = true;
     carBodyMesh.receiveShadow = true;
     chassisPivot.add(carBodyMesh);
 
-    // 2. Brake, reverse & turn lights are lit by the van's material from its carState uniform (see updateCar)
-    const carState = t3Mat.userData.carState;
+    // 2. Brake, reverse & turn lights are lit by the van's material from its carState (see updateCar)
+    const carState = van.carState;
 
     // 3. Steerable & spinning tyres on light grey steel wheels
-    const leftWheelGeo = buildVwT3WheelGeo(-1);
-    const rightWheelGeo = buildVwT3WheelGeo(1);
-
     const wheels = [];
     const wheelCoords = [
       { side: -1, z: T3.axles[0], isFront: true },
@@ -1256,7 +1256,7 @@ class ThirdPersonControllerManager {
     for (const wc of wheelCoords) {
       const steerPivot = new THREE.Group();
       steerPivot.position.set(wc.side * T3.wheelX, T3.wheelRadius, wc.z);
-      const tire = new THREE.Mesh(wc.side < 0 ? leftWheelGeo : rightWheelGeo, t3Mat);
+      const tire = van.wheel(wc.side);
       tire.castShadow = true;
       tire.receiveShadow = true;
       steerPivot.add(tire);
@@ -1284,11 +1284,12 @@ class ThirdPersonControllerManager {
 
     return {
       type: 'car',
-      label: 'VW T3',
+      label: T3.label,
       mesh: root,
       chassisPivot,
       carState,
-      lampState: t3Mat.userData.lampState,
+      lampState: van.lampState,
+      van, // (its colour and its lamps' state, js/gta-takeover.js, updateVehicleLights)
       headLights,
       wheels,
       position: new THREE.Vector3(CAR_HOME.x, 0, CAR_HOME.z),
@@ -1306,8 +1307,8 @@ class ThirdPersonControllerManager {
       wheelSpin: 0,
       wheelRadius: T3.wheelRadius,
       cameraTargetOffset: new THREE.Vector3(0, 1.1, 0),
-      chaseDistance: 9, // a little further back and flatter than the bike (the van is long and its roof is high)
-      chaseHeight: 1.9
+      chaseDistance: T3.chase[0],
+      chaseHeight: T3.chase[1]
     };
   }
 
@@ -2695,7 +2696,9 @@ class ThirdPersonControllerManager {
       p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, air > 0.02 ? air : 0);
     }
     p.crowd.begin();
-    if (!p.hidden) p.crowd.add(p.rig, 0); // (the GTA mode: hidden while it sits in a vehicle)
+    // (the GTA mode: hidden while it sits in a vehicle; not drawn round a camera pressed into its head by a wall,
+    // js/cameras.js applySpringArm)
+    if (!p.hidden && !(p.cameraInside && this.activeMode === 'person')) p.crowd.add(p.rig, 0);
     p.crowd.end();
 
     for (const mode of ['cyclist', 'cargobike']) {
@@ -2831,6 +2834,7 @@ class ThirdPersonControllerManager {
         spot.intensity = on ? beam.intensity * beamScale : 0;
       }
       if (car.lampState) car.lampState.value.set(this.activeMode === 'car' ? 1 : 0, high ? 1 : 0);
+      car.van?.sync();
     }
 
     // Snow groomer: the roof bar's flood and the cab headlights
@@ -2965,16 +2969,29 @@ class ThirdPersonControllerManager {
     this.resolveHorizontalCollision(p.position, 0.48, null, p);
     this.keepOutOfBuildings(p.position, 0.48);
 
+    // The feet keep to the ground: whoever stood on it and has not jumped goes down with it over a slope, a kerb or a
+    // stair (WALK.stepDown at once), instead of falling anew from rest in every frame and trailing over the hill
     const groundY = this.getGroundHeight(p.position.x, p.position.z, 'person', p.position.y);
-    if (this.keys.up && p.position.y <= groundY + 0.02) {
-      p.verticalVel = 5.2;
+    const drop = p.position.y - groundY;
+    if (p.grounded && drop > 0 && p.verticalVel <= 0 && drop <= Math.max(WALK.stepDown, Math.abs(p.speed) * dt * 1.2)) {
+      p.position.y = groundY;
+      p.verticalVel = 0;
     }
+    // A jump asked for a moment before landing still counts, and so does one just over an edge
+    p.jumpAsked = this.keys.up ? WALK.jumpBuffer : Math.max(0, (p.jumpAsked || 0) - dt);
+    p.offGround = p.position.y <= groundY + 0.02 ? 0 : (p.offGround || 0) + dt;
+    if (p.jumpAsked > 0 && p.verticalVel <= 0 && (p.offGround === 0 || (p.leftEdge && p.offGround < WALK.edgeGrace))) {
+      p.verticalVel = 5.2;
+      p.jumpAsked = 0;
+      p.leftEdge = false;
+    } else if (p.offGround === 0) p.leftEdge = true; // (off the ground from here without a jump: over an edge)
     p.verticalVel -= 14.5 * dt;
     p.position.y += p.verticalVel * dt;
     if (p.position.y < groundY) {
       p.position.y = groundY;
       p.verticalVel = 0;
     }
+    p.grounded = p.position.y <= groundY + 0.001 && p.verticalVel <= 0;
   }
 
   updateCar(dt) {

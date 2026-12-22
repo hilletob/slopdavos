@@ -1,7 +1,7 @@
 // js/hijack.js
 // The GTA mode (js/gta.js): taking over the vehicles on the road. The player on foot steps up to a car of the street
-// traffic (js/traffic.js) that stands or crawls (at a signal, in a queue), to a VBD bus standing at a stop with its doors
-// open (js/vbd.js), or to a bike standing at a signal, and takes it: the driver gets out and walks off, the vehicle
+// traffic (js/traffic.js) that stands or crawls (at a signal, in a queue), to a VBD bus (js/vbd.js) standing anywhere, or
+// one that comes along, which is flagged down first (findStoppableBus, hailStep), or to a bike standing at a signal, and takes it: the driver gets out and walks off, the vehicle
 // leaves its system (its pool slot is held, not freed: no gap, no new vehicle in its place) and the player drives it on the
 // player car's physics (js/controllers.js updateCar, with the vehicle's size, mass and handling). Got out of, it stands
 // where the player left it (parked in its own system, drawn with its own instances, solid) until the player is
@@ -15,8 +15,8 @@
 // Pure data and functions (no three.js), shared by the game and the tests.
 
 /** How close (m) the pedestrian must stand to the outline of a car / bus / bike to take it */
-export const TAKE_RADIUS = { car: 3, bus: 3.5, bike: 2 };
-/** A car is taken only while it stands or crawls (m/s); a bus only while it stands at a stop (doors open) */
+export const TAKE_RADIUS = { car: 3, bus: 5, bike: 2 };
+/** A car is taken only while it stands or crawls (m/s); a bus while it stands (a moving one is flagged down first) */
 export const TAKE_MAX_SPEED = { car: 4, bus: 0.3, bike: 0.3 };
 /** A vehicle the player left behind goes back into service once the player is this far away (m) */
 export const RELEASE_DISTANCE = 600;
@@ -24,7 +24,7 @@ export const RELEASE_DISTANCE = 600;
 export const MAX_LEFT = 6;
 
 /** The traffic's body classes (js/traffic.js KINDS) in the prompt */
-export const TRAFFIC_LABELS = { sedan: 'estate car', hatch: 'hatchback', suv: 'SUV', van: 'minibus', taxi: 'taxi', truck: 'box lorry', police: 'patrol car' };
+export const TRAFFIC_LABELS = { sedan: 'estate car', hatch: 'hatchback', suv: 'SUV', van: 'minibus', taxi: 'taxi', truck: 'box lorry', t3: 'VW T3', police: 'patrol car' };
 export const trafficLabel = (car) => (car?.isPolice ? TRAFFIC_LABELS.police : TRAFFIC_LABELS[car?.bodyType] || 'car');
 
 /**
@@ -115,23 +115,65 @@ export function findTakeableBike(player, bikes, { radius = TAKE_RADIUS.bike } = 
   return best ? { bike: best, distance: bestD } : null;
 }
 
+const bodyYaw = (body) => Math.atan2(body.sin, body.cos);
+const outline = (body, x, z) => distanceToBox(body.halfW, body.halfL, body.x, body.z, bodyYaw(body), x, z);
+// Another height: a viaduct over the street, an underpass (the further away, the more a slope may make up)
+const otherHeight = (player, body, d) => Number.isFinite(player.y) && Number.isFinite(body.y) && Math.abs(player.y - body.y) > 3 + 0.12 * d;
+
 /**
- * The VBD bus the pedestrian can drive off: one standing at a stop with its doors open (`dwell` > 0, standing still, in
- * service), or one the player left parked; within TAKE_RADIUS.bus of its body's outline (js/vbd.js bodies: { x, z, y,
- * sin, cos, halfW, halfL }). `buses[i]` goes with `bodies[i]`. Returns { bus, index, distance } or null.
+ * The VBD bus the pedestrian can drive off: one standing (at a stop, a signal, in a queue, at its terminus), or one the
+ * player left parked; within TAKE_RADIUS.bus of its body's outline (js/vbd.js bodies: { x, z, y, sin, cos, halfW,
+ * halfL }). `buses[i]` goes with `bodies[i]`. Returns { bus, index, distance } or null.
  */
 export function findTakeableBus(player, buses, bodies, { radius = TAKE_RADIUS.bus } = {}) {
   let best = null, bestD = Infinity;
   (buses || []).forEach((b, i) => {
     const body = bodies?.[i];
-    if (!body || b.held) return;
-    const atStop = !b.parked && b.dwell > 0 && Math.abs(b.speed || 0) < TAKE_MAX_SPEED.bus;
-    if (!atStop && !b.parked) return;
-    if (Number.isFinite(player.y) && Number.isFinite(body.y) && Math.abs(player.y - body.y) > 3) return;
-    const d = distanceToBox(body.halfW, body.halfL, body.x, body.z, Math.atan2(body.sin, body.cos), player.x, player.z);
-    if (d <= radius && d < bestD) { best = { bus: b, index: i }; bestD = d; }
+    if (!body || b.held || b.diverted || !(Math.abs(b.speed || 0) < TAKE_MAX_SPEED.bus)) return;
+    const d = outline(body, player.x, player.z);
+    if (d <= radius && d < bestD && !otherHeight(player, body, 0)) { best = { bus: b, index: i }; bestD = d; }
   });
   return best ? { ...best, distance: bestD } : null;
+}
+
+/**
+ * How far off a bus of the line can be flagged down: `side` m beside it, `ahead` m before its front and the way it goes
+ * in `seconds` on top (so that there is time to see the prompt and press), `behind` m after its tail has passed.
+ */
+export const HAIL_REACH = { side: 10, ahead: 10, seconds: 2.6, behind: 5 };
+/**
+ * The bus in service the pedestrian can flag down: driving, or held up in the traffic further off than it can be got
+ * into (one standing at a stop with its doors open is walked to). Returns { bus, index, distance } or null.
+ */
+export function findStoppableBus(player, buses, bodies, { reach = HAIL_REACH } = {}) {
+  let best = null, bestD = Infinity;
+  (buses || []).forEach((b, i) => {
+    const body = bodies?.[i];
+    if (!body || b.held || b.parked || b.diverted || b.dwell > 0) return;
+    const dx = player.x - body.x, dz = player.z - body.z;
+    const along = dx * body.sin + dz * body.cos, across = Math.abs(dx * body.cos - dz * body.sin);
+    if (across > body.halfW + reach.side || along < -body.halfL - reach.behind) return;
+    if (along > body.halfL + reach.ahead + Math.max(0, b.speed || 0) * reach.seconds) return;
+    const d = outline(body, player.x, player.z);
+    if (d < bestD && !otherHeight(player, body, d)) { best = { bus: b, index: i }; bestD = d; }
+  });
+  return best ? { ...best, distance: bestD } : null;
+}
+
+/** A bus flagged down: the player gets in once it has stood `doors` s, from up to `keep` m; it drives on when they walk
+ *  `away` m further from it than where they asked, or after `patience` s (s, m) */
+export const HAIL = { doors: 0.8, keep: 24, away: 7, patience: 20 };
+/**
+ * Every frame while a bus stops for the player: `h` { x, z (where they stood when they asked), t, still } is kept up;
+ * `player` null: they no longer can (a mission, a vehicle). Returns 'wait', 'board' (get in now) or 'gone' (let it go).
+ */
+export function hailStep(h, player, bus, body, dt) {
+  h.t = (h.t || 0) + dt;
+  if (!player || !body || !bus.hailed || bus.held || bus.parked || bus.diverted || h.t > HAIL.patience) return 'gone';
+  const d = outline(body, player.x, player.z);
+  if (otherHeight(player, body, d) || d > outline(body, h.x, h.z) + HAIL.away) return 'gone';
+  h.still = Math.abs(bus.speed || 0) < TAKE_MAX_SPEED.bus ? (h.still || 0) + dt : 0;
+  return h.still >= HAIL.doors && d <= HAIL.keep ? 'board' : 'wait';
 }
 
 /**

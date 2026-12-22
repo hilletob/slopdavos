@@ -17,9 +17,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // headlamp lens; tail lamp lens). The lenses glow with the material's `head` and `tail` uniforms: the driven quad's
 // lamps at night, the tail lamp brighter under the brake (setQuadLamps).
 // Used by the mission's quad (js/missions-rural.js, on js/missions-work.js workVehicle), its race ghosts
-// (js/race-ghosts.js) and the quads standing about the valley that the player gets onto (js/gta-quads.js).
+// (js/race-ghosts.js) and the one of the traffic's that the player rides (js/gta-quads.js).
 //   createQuad(paint)        the driven one: body, the bars (turning with the steering) and four wheels, six meshes
-//   createParkedQuad(look)   one standing: a single mesh
 
 /** The measures the game drives it by (js/controllers.js car.dims, the chase camera, the headlamps' spots) */
 export const QUAD_MODEL = {
@@ -229,11 +228,9 @@ function wheelParts() {
 const WHEEL_AT = [[WX, WZ, 'wheelL'], [-WX, WZ, 'wheelR'], [WX, -WZ, 'wheelL'], [-WX, -WZ, 'wheelR']];
 function assemble(body, steerAt, wheelL, wheelR) {
   const sp = QUAD_MODEL.steerPivot;
-  // one standing: the bars straight, the wheels in their places
-  const parked = mergeGeometries([body, steerAt, ...WHEEL_AT.map(([x, z, side]) => (side === 'wheelL' ? wheelL : wheelR).clone().translate(x, R, z))]);
   // (the traffic's: body and bars as one, the wheels instanced apart so that they turn)
   const still = mergeGeometries([body, steerAt]);
-  return { body, steer: steerAt.clone().translate(-sp.x, -sp.y, -sp.z), wheelL, wheelR, parked, still };
+  return { body, steer: steerAt.clone().translate(-sp.x, -sp.y, -sp.z), wheelL, wheelR, still };
 }
 let geos = null;
 let live = new Set(); // the meshes made so far, by role: they get the GLB's geometry when it arrives (then null)
@@ -354,14 +351,6 @@ export function createQuad(paintHex = QUAD_PAINTS[0]) {
     wheels.push({ mesh, x, z, r: R, y: R, front: z > 0 });
   }
   return { group, body, steer, wheels, look };
-}
-
-/** A quad standing about: one mesh, its lamps dark (`look`: a material shared by those of a colour) */
-export function createParkedQuad(look) {
-  const mesh = tracked(new THREE.Mesh(geometries().parked, look.material), 'parked');
-  mesh.name = 'ParkedQuad';
-  mesh.castShadow = true;
-  return mesh;
 }
 
 /**

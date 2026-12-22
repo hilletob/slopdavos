@@ -69,6 +69,12 @@ export const VEHICLE_SPECS = {
 VEHICLE_SPECS.car.contact = VEHICLE_SPECS.car.box;
 VEHICLE_SPECS.snowcat.contact = VEHICLE_SPECS.snowcat.box;
 
+/** The VW T3's door mirrors, the left one (+x), the right one its mirror image: the housing's middle [x, y, z] in the van's
+ *  frame, its width, height and depth, turned `turn` rad so that the glass looks back and a little inwards; the arm
+ *  from the door's front lower window corner to it. Read by the body (js/vw-t3.js) and by the view from the seat
+ *  (js/cockpit.js). They stand out beyond the collision box. */
+export const T3_MIRROR = { at: [1.025, 1.42, 1.74], size: [0.165, 0.22, 0.055], turn: 0.12, arm: [[0.8, 1.285, 1.75], [0.98, 1.36, 1.745]] };
+
 /** The modes the controllers know, in the order of the touch screen's mode buttons */
 export const MODES = Object.keys(VEHICLE_SPECS);
 
@@ -79,7 +85,7 @@ export const CAMERA_DEFAULTS = { lookUpBias: 1.55, lookAhead: 5.2, action: { sid
 export const RAIL_CAR_CONTACT = { halfW: 0.86, halfL: 2.18 };
 
 /** A traffic car's mass by its body type (js/traffic.js, and the same body worn by the player's car, js/gta-takeover.js) */
-export const TRAFFIC_MASS = { van: 2400, suv: 1800, hatch: 1300, sedan: 1600, taxi: 1600, truck: 7500 };
+export const TRAFFIC_MASS = { van: 2400, suv: 1800, hatch: 1300, sedan: 1600, taxi: 1600, truck: 7500, t3: VEHICLE_SPECS.car.box.mass };
 export const TRAFFIC_MASS_DEFAULT = 1600;
 
 /**

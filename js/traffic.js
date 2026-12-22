@@ -28,13 +28,14 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, cos, mix, positionGeometry, positionLocal, sin, step, vec3 } from 'three/tsl';
 import { inService } from './hijack.js';
+import { T3, T3_PAINTS, createVwT3Traffic, lampCode } from './vw-t3.js';
 import { QUAD_MODEL, QUAD_PAINTS, QUAD_WHEELS, createQuadInstances } from './quad.js';
 import { VEHICLE_SPECS, TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT, playerContact, playerMass } from './vehicle-specs.js';
 import { GEO } from './geo.js';
 
 // js/traffic.js
 // Manhattan traffic and pedestrians on the road graph road-network.js derives from the city as built:
-// - 100 European cars (estates, hatchbacks, compact SUVs, minibuses, taxis, a police car) keep to their lanes and follow the vehicle
+// - 100 European cars (estates, hatchbacks, compact SUVs, minibuses, taxis, two VW T3s, a police car) keep to their lanes and follow the vehicle
 //   ahead (Intelligent Driver Model), change lanes to overtake or to reach a turn lane, turn into other streets,
 //   stop for the signals street-details.js shows, give way to oncoming traffic when turning left, to the avenue at
 //   unsignalized corners and to pedestrians on crosswalks, and never enter an intersection they can't clear.
@@ -199,8 +200,11 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   }
 
   // European body classes (actor-models.js): estate ('sedan', also the police car), hatchback, compact SUV, minibus,
-  // the taxi (an estate with a roof sign) and the 7.5-tonne box lorry, each with separate spinning wheels
-  const KINDS = ['taxi', 'sedan', 'hatch', 'suv', 'van', 'truck'];
+  // the taxi (an estate with a roof sign) and the 7.5-tonne box lorry, each with separate spinning wheels; and the VW T3
+  // ('t3', js/vw-t3.js: a mesh and a material of its own, its axles not the same way from the middle)
+  const KINDS = ['taxi', 'sedan', 'hatch', 'suv', 'van', 'truck', 't3'];
+  const SPECS = { ...BODY_SPECS, t3: T3 };
+  const T3_SLOTS = new Set([12, 32]); // (their places in the pool: two, on the mobile profile's 40 cars as well)
   const carWheelLeftGeo = buildSteerableWheelGeo(BODY_SPECS.sedan, -1);
   const carWheelRightGeo = buildSteerableWheelGeo(BODY_SPECS.sedan, 1);
   const carWheelMat = createLoftedCarMaterial(BODY_SPECS.sedan, 0xffbe14);
@@ -215,8 +219,12 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     hatch: [...swiss, 0xb22d23, 0x6f8fa8],
     suv: [0x15181c, 0xf1f2f3, 0x8e9399, 0x2f3338, 0x1f2f4d, 0x3c4a3e],
     van: [0xf1f2f3, 0xf1f2f3, 0x8e9399, 0x15181c, 0x1f2f4d, 0xffcc00],
-    truck: [0xf1f2f3, 0xf1f2f3, 0x8e9399, 0x1f2f4d, 0xffcc00, 0xb8451f, 0x2e5d3a] // mostly white vans' lorries, a Post yellow and a brewery's red
+    truck: [0xf1f2f3, 0xf1f2f3, 0x8e9399, 0x1f2f4d, 0xffcc00, 0xb8451f, 0x2e5d3a], // mostly white vans' lorries, a Post yellow and a brewery's red
+    t3: T3_PAINTS
   };
+  // The two T3s come in all their colours: each time one enters the area it wears the next (the royal blue first)
+  const t3Colours = T3_PAINTS.map((hex) => new THREE.Color(hex).toArray().map(Math.fround));
+  let t3Colour = 0;
   const pick = (kind, i) => new THREE.Color(PALETTES[kind][(i * 7 + 3) % PALETTES[kind].length]);
 
   const cars = [];
@@ -228,15 +236,15 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const k = i % 20;
     // 20% estates, 25% hatchbacks, 20% compact SUVs, 10% minibuses, 10% taxis (Davos has many), 15% box lorries (the
     // deliveries of a town at the end of its valley), spread through the pool (k = 3, 10, 17: the lanes fill in its order)
-    const bodyType = isPolice ? 'sedan' : k === 3 || k === 10 || k === 17 ? 'truck' : k < 2 ? 'taxi' : k < 7 ? 'sedan' : k < 13 ? 'hatch' : k < 18 ? 'suv' : 'van';
+    const bodyType = isPolice ? 'sedan' : T3_SLOTS.has(i) ? 't3' : k === 3 || k === 10 || k === 17 ? 'truck' : k < 2 ? 'taxi' : k < 7 ? 'sedan' : k < 13 ? 'hatch' : k < 18 ? 'suv' : 'van';
     counts[bodyType]++;
     if (isPolice) policeCount++;
     const isTaxi = bodyType === 'taxi', isSUV = bodyType === 'suv' || bodyType === 'van';
     const col = isPolice ? policeWhite : pick(bodyType, i);
-    const spec = BODY_SPECS[bodyType];
+    const spec = SPECS[bodyType];
     const half = (spec.zFront - spec.zRear) / 2;
-    const halfWidth = Math.max(...spec.halfWidth.map((w) => w[1])) - 0.02;
-    const v0 = bodyType === 'truck' ? 8.4 : bodyType === 'van' ? 9.5 : 10; // (a laden lorry is the slowest thing on the road)
+    const halfWidth = (bodyType === 't3' ? spec.halfWidth : Math.max(...spec.halfWidth.map((w) => w[1]))) - 0.02;
+    const v0 = bodyType === 'truck' ? 8.4 : bodyType === 't3' ? 8.8 : bodyType === 'van' ? 9.5 : 10; // (a laden lorry is the slowest thing on the road, 50 hp and a brick's shape not much quicker)
     const car = createVehicle(false, half, halfWidth, spec.wheelZ, bodyType === 'truck' ? TRUCK_DRIVER : CAR_DRIVER, v0 + (i % 5) * 0.9);
     // paint as float32 values, so renderCar() can tell whether an instance slot's paint changes by comparing
     const paint = [Math.fround(col.r), Math.fround(col.g), Math.fround(col.b)];
@@ -248,8 +256,10 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   // CAR_PROXY_DISTANCE, the ~250-triangle stand-in. Instance slots are handed out every frame to the cars the camera
   // can see (or whose shadow it may see), see renderCar(). Per-instance paint & lamp / livery state the car material
   // reads: brake lights, left (+x) & right (-x) turn signals, livery (1 = police).
-  const bodies = {};
+  const t3s = createVwT3Traffic(Math.max(1, counts.t3));
+  const bodies = { t3: { near: t3s.near, far: t3s.far } };
   for (const kind of KINDS) {
+    if (bodies[kind]) continue;
     const n = Math.max(1, counts[kind]); // (never a zero-sized buffer: WebGPU would blank the frame)
     const mat = createLoftedCarMaterial(BODY_SPECS[kind]);
     const lodMesh = (g) => {
@@ -307,6 +317,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     for (const m of [bodies[kind].near, bodies[kind].far]) m.receiveShadow = true;
   }
   policeLightbarInst.castShadow = true;
+  for (const m of [t3s.wheelLeft, t3s.wheelRight]) m.castShadow = m.receiveShadow = true;
   carWheelLeftInst.castShadow = carWheelLeftInst.receiveShadow = true;
   carWheelRightInst.castShadow = carWheelRightInst.receiveShadow = true;
 
@@ -314,6 +325,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     ...bodyMeshes,
     carWheelLeftInst,
     carWheelRightInst,
+    t3s.wheelLeft,
+    t3s.wheelRight,
     sparkInst,
     policeLightbarInst
   );
@@ -563,7 +576,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   }
 
   // Nothing shows until it has been placed
-  const carInstances = [...bodyMeshes, carWheelLeftInst, carWheelRightInst, policeLightbarInst, carShadowInst];
+  const carInstances = [...bodyMeshes, carWheelLeftInst, carWheelRightInst, t3s.wheelLeft, t3s.wheelRight, policeLightbarInst, carShadowInst];
   const busInstances = [busBodyInst, busHeaderInst, busWheelLeftInst, busWheelRightInst, busShadowInst];
   for (const inst of [...carInstances, ...busInstances, sparkInst]) {
     inst.frustumCulled = false;
@@ -1758,6 +1771,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       if (player.active && Math.hypot(x - player.x, z - player.z) < 25) continue;
       if (!laneClear(e.occ[lane], s, v.half + 8)) continue;
       if (nearTramBody(x, z, v.half + 12)) continue;
+      if (v.bodyType === 't3') v.paint = [...t3Colours[t3Colour++ % t3Colours.length]];
       place(v, e, lane, s);
       return true;
     }
@@ -1775,7 +1789,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   const dirtyState = new Set();
   const litVehicles = [];
   let litVehicleCount = 0;
-  let wheelCars = 0;
+  let wheelCars = 0, wheelT3s = 0;
   let visibleCars = 0;
   let policeDrawn = 0;
   let visibleBuses = 0;
@@ -1789,13 +1803,14 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   // 3D spinning alloy wheels & tires (left & right, front & rear), exact 1:1 ground rolling, steering front wheels.
   // The wheel geometry is modelled at baseRadius (the sedan's 0.35 m car wheel), scaled to the vehicle's radius
-  function placeWheels(v, i, rotY, roll, radius, halfTrack, halfBase, leftInst, rightInst, baseRadius = 0.35) {
+  // (`rear`: the rear axle where it is not as far behind the middle as the front one ahead of it, the T3's)
+  function placeWheels(v, i, rotY, roll, radius, halfTrack, halfBase, leftInst, rightInst, baseRadius = 0.35, rear = -halfBase) {
     const sinY = Math.sin(rotY);
     const cosY = Math.cos(rotY);
     const scale = radius / baseRadius;
     dummy.scale.set(scale, scale, scale);
     for (let w = 0; w < 2; w++) {
-      const wz = w === 0 ? halfBase : -halfBase;
+      const wz = w === 0 ? halfBase : rear;
       dummy.rotation.set(v.wheelSpin + w * 0.55, rotY + (w === 0 ? v.steer : 0), roll, 'YXZ');
       const wy = v.y + radius - wz * Math.sin(v.slope);
       dummy.position.set(v.x - halfTrack * cosY + wz * sinY, wy, v.z + halfTrack * sinY + wz * cosY);
@@ -1821,7 +1836,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const rotY = c.yaw + c.yawOffset;
     const sinY = Math.sin(rotY);
     const cosY = Math.cos(rotY);
-    const spec = BODY_SPECS[c.bodyType];
+    const spec = SPECS[c.bodyType], t3 = c.bodyType === 't3';
     const forwardDist = (c.x - c.prevX) * sinY + (c.z - c.prevZ) * cosY;
     const rawStep = forwardDist / spec.wheelRadius;
     c.wheelSpin = (c.wheelSpin + Math.sign(rawStep) * Math.min(Math.abs(rawStep), 0.48)) % (Math.PI * 2);
@@ -1854,7 +1869,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const b0 = !c.parked && (c.acc < -0.8 || c.speed < 0.3) ? 1 : 0;
     const b1 = blinkOn && c.blink < 0 ? 1 : 0;
     const b2 = blinkOn && c.blink > 0 ? 1 : 0;
-    const b3 = c.isPolice ? 1 : 0;
+    const b3 = t3 ? lampCode(!c.parked) : c.isPolice ? 1 : 0; // (the T3's lamps are out while it stands empty)
     if (state[o4] !== b0 || state[o4 + 1] !== b1 || state[o4 + 2] !== b2 || state[o4 + 3] !== b3) {
       state[o4] = b0;
       state[o4 + 1] = b1;
@@ -1889,7 +1904,9 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       }
     }
 
-    if (near) {
+    if (near && t3) {
+      placeWheels(c, wheelT3s++, rotY, c.roll, spec.wheelRadius, spec.wheelX, spec.axles[0], t3s.wheelLeft, t3s.wheelRight, spec.wheelRadius, spec.axles[1]);
+    } else if (near) {
       placeWheels(c, wheelCars++, rotY, c.roll, spec.wheelRadius, spec.wheelX, spec.wheelZ, carWheelLeftInst, carWheelRightInst);
     }
   }
@@ -2021,7 +2038,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       const v = litVehicles[i];
       const fade = smoothDistFade(v._effDist, 45, 75);
       if (fade <= 0.001) continue;
-      const spec = v.bus ? BUS_SPEC : BODY_SPECS[v.bodyType];
+      const spec = v.bus ? BUS_SPEC : SPECS[v.bodyType];
       let reach = v.bus ? 17 : 15;
       // (not through the player's vehicle stopped ahead)
       if (player.active && v.pAhead > 0 && v.pAhead < 30 && Math.abs(v.pRight) < 3.5) reach = Math.min(reach, Math.max(4.5, v.pAhead - player.halfL - 1.5));
@@ -2064,7 +2081,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         const v = litVehicles[i];
         const fade = smoothDistFade(v._effDist, vehCutoff * 0.62, vehCutoff);
         if (fade <= 0.001) continue;
-        const spec = v.bus ? BUS_SPEC : BODY_SPECS[v.bodyType];
+        const spec = v.bus ? BUS_SPEC : SPECS[v.bodyType];
         const fullReach = HEADLIGHTS.distance;
         let maxReach = fullReach;
         if (player.active && v.pAhead > 0 && v.pAhead < 30) {
@@ -2229,7 +2246,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     buildOccupancy();
     for (const m of bodyMeshes) m.count = 0;
     litVehicleCount = 0;
-    wheelCars = 0;
+    wheelCars = wheelT3s = 0;
     visibleCars = 0;
     policeDrawn = 0;
     visibleBuses = 0;
@@ -2310,6 +2327,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     };
     syncInst(carWheelLeftInst, wheelCars * 2);
     syncInst(carWheelRightInst, wheelCars * 2);
+    syncInst(t3s.wheelLeft, wheelT3s * 2);
+    syncInst(t3s.wheelRight, wheelT3s * 2);
     syncInst(policeLightbarInst, policeDrawn);
     syncInst(carShadowInst, visibleCars);
     syncInst(busBodyInst, visibleBuses);

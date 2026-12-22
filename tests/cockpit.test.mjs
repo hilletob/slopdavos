@@ -214,8 +214,8 @@ test('the interiors: few draws on one material, flat geometry, the needle and th
     assert.equal(hide.visible, false, `${name}: what the body names is hidden`);
     assert.equal(w.body.visible, true, `${name}: and nothing else`);
     const meshes = [];
-    root.traverse((o) => { if (o.isMesh) meshes.push(o); });
-    assert.ok(meshes.length >= 2 && meshes.length <= 4, `${name}: ${meshes.length} draws`);
+    root.traverse((o) => { if (o.isMesh && o.name !== 'DriverScreen') meshes.push(o); }); // (the bus's screen: below)
+    assert.ok(meshes.length >= 2 && meshes.length <= (cockpit?.extras?.includes('line') ? 5 : 4), `${name}: ${meshes.length} draws`);
     assert.equal(new Set(meshes.map((m) => m.material)).size, 1, `${name}: one material`);
     let vertices = 0;
     for (const m of meshes) {
@@ -241,6 +241,33 @@ test('the interiors: few draws on one material, flat geometry, the needle and th
     w.cockpits.update(0.016);
     assert.ok(view.moving.some((p) => Math.abs(p.object.rotation[p.axis] - DIAL_HALF) < 1e-9), `${name}: the needle at rest`);
     assert.ok(view.moving.some((p) => p.object.rotation[p.axis] === 0), `${name}: the wheel straight`);
+  }
+});
+
+test('the line bus: the driver\'s screen beside the dials in full view, in the pod on a phone held upright', () => {
+  const spec = busCockpit();
+  assert.ok(spec.extras.includes('line') && !PLOUGH_COCKPIT.extras.includes('line'));
+  const w = world({ cockpit: spec, povHide: [], drive: { speed: 16 } });
+  const eye = new THREE.Vector3(...spec.seat), P = spec.cluster;
+  for (const aspect of [1.6, 2.16, 0.46]) {
+    w.camera.aspect = aspect;
+    w.cockpits.update(0.016);
+    const root = shownRoot(w), screens = [];
+    root.updateMatrixWorld(true);
+    root.traverse((o) => { if (o.name === 'DriverScreen') screens.push(o); });
+    assert.equal(screens.length, 1);
+    const m = screens[0], half = Math.tan((68 / 2) * DEG);
+    m.geometry.computeBoundingBox();
+    const box = m.geometry.boundingBox, seen = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) seen.push(m.localToWorld(new THREE.Vector3(x, y, 0)).sub(eye));
+    for (const v of seen) {
+      assert.ok(v.z > 0.3, 'ahead of the eye');
+      assert.ok(Math.abs(v.x / v.z) < half * aspect, `inside the picture at ${aspect}`);
+      // (beside the pod: its walls stand 4 cm out towards the eye)
+      if (aspect > 1) assert.ok(-v.x / v.z > (P.width / 2 + 0.025) / (P.at[2] - eye.z - 0.04), 'not behind the pod');
+    }
+    const n = new THREE.Vector3(0, 0, 1).transformDirection(m.matrixWorld);
+    assert.ok(n.dot(m.getWorldPosition(new THREE.Vector3()).sub(eye).normalize()) < -0.8, 'it faces the driver');
   }
 });
 

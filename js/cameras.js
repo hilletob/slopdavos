@@ -478,6 +478,9 @@ class CameraSystem {
 
     const follow = this.activePresetId === 'chase' || this.activePresetId === 'action';
     if (follow) this.applySpringArm(entity, dt);
+    // (a wall right behind the player: the camera would stand in the figure's head and show it from inside,
+    // js/controllers.js poseCharacters leaves it out meanwhile)
+    if (entity.type === 'person') entity.cameraInside = follow && this.armLength < (entity.cameraInside ? 0.95 : 0.8);
     else this.armLength = Infinity;
     this.seeThrough.active = follow;
 

@@ -1,5 +1,6 @@
 // js/vehicle-depots.js
-// The GTA mode (js/gta.js): where the player's vehicles stand in the world, and the rules for getting in and out.
+// The GTA mode (js/gta.js): where the snow groomers and helicopters stand in the world, and the rules for getting in and
+// out. Cars, quads and bikes have no fixed places: they are taken from the traffic and the car parks (js/hijack.js).
 // Pure data and functions (no three.js), shared by the game and the tests.
 //
 // There is one controlled entity per vehicle type (js/controllers.js). Every other vehicle of the type is a parked
@@ -36,10 +37,10 @@ export const EXIT_MAX_AGL = 0.5;
 /** A train is boarded from within this distance of a car's side (m), while it stands at a platform */
 export const BOARD_RADIUS = 6;
 
-/** Where the game begins on a first visit: on foot on the pavement of the Talstrasse in front of the Bahnhof Davos
- * Platz, the T3 in its bay ahead and the bike stand to the right (outside the station's floor plan: OSM w712452961 has
- * the new station, which the 2014 swissBUILDINGS3D capture lacks, so its walls stood unseen round the old start) */
-export const GTA_START = { x: -648, z: 459, heading: -2.7 };
+/** Where the game begins on a first visit: on foot on the paved island of the Bahnhof Davos Platz's forecourt, beside the
+ * bus stop, looking up the Talstrasse to the church's spire. (Room for the chase camera behind the player: against the
+ * station's wall, the start before, it stood in the back of the player's head.) */
+export const GTA_START = { x: -660.8, z: 442.3, heading: 2.4 };
 
 export const DEPOTS = [
   // --- Snow groomers (winter) ----------------------------------------------------------------------------------------
@@ -70,63 +71,14 @@ export const DEPOTS = [
   { id: 'heli-stilli', type: 'helicopter', x: 1475, z: -1870, heading: 2.0, season: 'all', label: 'Stilli heliport' },
   // on the valley floor at Glaris by the Landwasser, up the meadow from the paragliders' landing field (outside its
   // 60 m, js/missions-data-paraglide.js FIELD), across the river from the Rinerhornbahn's valley station
-  { id: 'heli-glaris', type: 'helicopter', x: -3700, z: 5665, heading: 1.3, season: 'all', label: 'Glaris, Rinerhorn valley station' },
-
-  // --- VW T3 ----------------------------------------------------------------------------------------------------------
-  // in the roadside bays of the Talstrasse by the Bahnhof Davos Platz (OSM w852636741), in view of the start
-  { id: 'car-platz', type: 'car', x: -651.2, z: 445.4, heading: -0.598, season: 'all', label: 'Bahnhof Davos Platz' },
-  // on the Dischmastrasse in Davos Dorf (the van's place before the GTA mode, js/controllers.js CAR_HOME)
-  { id: 'car-dischma', type: 'car', x: 678.5, z: -1163.9, heading: -1.631, season: 'all', label: 'Dischmastrasse' },
-  // beside the Berglistutz at the Postplatz, a few steps off the Promenade (the car park itself is full of cars)
-  { id: 'car-promenade', type: 'car', x: -601.3, z: 281.6, heading: 1.294, season: 'all', label: 'Postplatz, Promenade' },
-
-  // (no bike stands any more: fixed bikes at Bahnhof Davos Platz, Bahnhof Davos Dorf and the Seehof Seeli stood about
-  // as props)
+  { id: 'heli-glaris', type: 'helicopter', x: -3700, z: 5665, heading: 1.3, season: 'all', label: 'Glaris, Rinerhorn valley station' }
 ];
-
-// --- Quads ------------------------------------------------------------------------------------------------------------
-// The quads standing about the valley (js/gta-quads.js): no entity of their own, the player's car wears them like a
-// taken car (js/gta-takeover.js). Each has its stand; left elsewhere, it is brought back once the player is
-// QUAD_RETURN_M away. `paint`: the index of its colour (js/quad.js QUAD_PAINTS).
-export const QUAD_STANDS = [
-  // by the yard of Heldstab AG in Davos Dorf (the quad mission starts round the corner, js/missions-data-rural.js QUAD_START)
-  { id: 'quad-heldstab', x: 927.5, z: -1666, heading: 2.4, paint: 1, label: 'Heldstab, Davos Dorf' },
-  // on the paved island of the Bahnhof Davos Platz's forecourt, a few steps from the start
-  { id: 'quad-platz', x: -661.5, z: 442, heading: -0.6, paint: 0, label: 'Bahnhof Davos Platz' },
-  // at the mouth of the Dischma valley, by the start of the trail (24 m clear of the groomer's depot: in winter the two
-  // prompts would overlap)
-  { id: 'quad-dischma', x: 1544, z: -159.5, heading: 1.5, paint: 2, label: 'Dischma' },
-  // on the Schatzalp's terrace, by the funicular's top station
-  { id: 'quad-schatzalp', x: -1112.5, z: -587, heading: 0.6, paint: 3, label: 'Schatzalp' }
-];
-/** How close (m) the pedestrian must stand to a quad's outline to get on */
-export const QUAD_ENTER_RADIUS = 2.6;
-export const QUAD_FOOTPRINT = { halfW: 0.6, halfL: 1.13 };
-/** A quad left off its stand goes back once the player is this far away (m) */
-export const QUAD_RETURN_M = 600;
-
-/** The quad the pedestrian at `player` can get onto: the nearest standing one ({ x, y?, z, heading, held }) within
- *  `radius` of its outline and 3 m of height: { quad, distance } or null */
-export function findQuad(player, quads, radius = QUAD_ENTER_RADIUS) {
-  let best = null, bestD = Infinity;
-  for (const q of quads || []) {
-    if (q.held) continue;
-    if (Number.isFinite(player.y) && Number.isFinite(q.y) && Math.abs(player.y - q.y) > 3) continue;
-    const sn = Math.sin(q.heading || 0), cs = Math.cos(q.heading || 0), dx = player.x - q.x, dz = player.z - q.z;
-    const d = Math.hypot(Math.max(0, Math.abs(dx * cs - dz * sn) - QUAD_FOOTPRINT.halfW), Math.max(0, Math.abs(dx * sn + dz * cs) - QUAD_FOOTPRINT.halfL));
-    if (d <= radius && d < bestD) { best = q; bestD = d; }
-  }
-  return best ? { quad: best, distance: bestD } : null;
-}
-
-/** Is quad q ({ x, z, held, home: { x, z } }) brought back to its stand now? Not while ridden or at home, nor in view */
-export function quadGoesHome(q, player, far = QUAD_RETURN_M) {
-  if (q.held || !q.home || Math.hypot(q.x - q.home.x, q.z - q.home.z) < 0.5) return false;
-  return Math.hypot(player.x - q.x, player.z - q.z) > far && Math.hypot(player.x - q.home.x, player.z - q.home.z) > far / 4;
-}
 
 /** Is a depot (or a parked vehicle with a season) in use in this season? */
 export const inSeason = (item, winter) => !item.season || item.season === 'all' || (item.season === 'winter') === !!winter;
+
+/** The types without depots: taken from the traffic (js/hijack.js) or brought by a mission, put away otherwise (js/gta.js) */
+export const ROAD_TYPES = ['car', 'cyclist'];
 
 /** The season of a vehicle type left somewhere by the player (the groomers only in winter) */
 export const seasonOf = (type) => (type === 'snowcat' ? 'winter' : 'all');

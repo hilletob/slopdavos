@@ -2,6 +2,10 @@ import * as THREE from 'three/webgpu';
 import { attribute, uniform } from 'three/tsl';
 import { dialMax, dialSteps, dialAngle, shownKmh, revs, T3_COCKPIT, SNOWCAT_COCKPIT, RHB_COCKPIT, HELI_COCKPIT, BIKE_COCKPIT, CARGOBIKE_COCKPIT, CLUSTER_DROP } from './cockpit-specs.js';
 import { FRAME } from './davos-frame.js';
+import { T3_MIRROR } from './vehicle-specs.js';
+import { driverScreenMesh } from './bus-signs.js';
+import { buildSaloon, saloon } from './rhb-model.js';
+import { ambulanceCab } from './ambulance-interior.js';
 
 // js/cockpit.js
 // The vehicles seen from the driver's seat (the camera preset 'pov', js/cameras.js): the interior around the eye — the
@@ -13,15 +17,17 @@ import { FRAME } from './davos-frame.js';
 // Cost: a cockpit is a handful of draws (the fixed interior in one mesh, the wheel, a needle each dial), all of them
 // on ONE material (cockpitMaterial: vertex colours, and a `lamp` number per vertex that makes it glow with the dials'
 // backlight or a tell-tale), non-indexed, no textures (the dials' figures are strokes), no shadows cast. Nothing is
-// allocated or written to the page while driving.
+// allocated or written to the page while driving. The one exception is the line bus's screen beside its dials (the line,
+// the next stop): a little matrix of dots with its own material (js/bus-signs.js), a part given as a `mesh`.
 //
 // Adding a vehicle (the helicopter, the groomer, the train ...): three things, all here and in the specs.
 //   1. its interior:  registerCockpit('heli', (spec, kit) => ({ parts: [...] })): the parts in the vehicle's frame
-//      (x to the driver's left, y up, z ahead). A part is { geometry, position?, tilt?, yaw?, axis?, angle?, parent? }:
+//      (x to the driver's left, y up, z ahead). A part is { geometry | mesh, position?, tilt?, yaw?, axis?, angle?, parent? }:
 //      the first ones without `angle` stand still; one with `angle(state)` turns about its own z (or `axis: 'y'`) by
 //      what the function gives (state: { kmh, speed, top, rev, steer, entity, cm, dt }). `kit` has the Sculpt class
 //      (boxes, beams, tubes and flat dial drawing into one geometry), kit.dial(), kit.needle(), kit.wheel() and
-//      kit.speedMax. See buildCabin() and buildQuad().
+//      kit.speedMax. See buildCabin() and buildQuad(). A part with `place(aspect)` (-> { position, tilt, yaw?, scale? })
+//      is set by the picture's aspect ratio.
 //   2. its seat:      registerSeat('helicopter', (entity, cm) => cockpit | null, mount?): the cockpit ({ kind, key,
 //      seat, ... }) of the entity of that mode right now. js/cameras.js needs entity.pov = { seat: [x, y, z] } to sit
 //      there (and `anchor`, an Object3D, if the body is not entity.chassisPivot or entity.mesh; `pitch`, rad, to look
@@ -33,13 +39,14 @@ import { FRAME } from './davos-frame.js';
 //      entity.cockpitShown is true meanwhile (a rider's figure is not drawn round the eye: js/gta-quads.js, the bikes
 //      of js/controllers.js, the open seats of js/missions-work.js).
 // The modes: the car and all it wears (the cabins and the quad, js/gta-takeover.js), the helicopter ('heli'), the snow
-// groomer and the train's cab (cabins), the bikes and the open work machines ('gauge'); a mission's work vehicle gets
+// groomer and the train's cab (cabins), the train's saloon for a passenger ('saloon', js/rhb-model.js), the bikes and the open work machines ('gauge'); a mission's work vehicle gets
 // its cockpit from js/cockpit-specs.js workSeat().
 // Lamps (the `lamp` number of a vertex; Sculpt's last argument): LAMP below. A cockpit's `beacon()` lights LAMP.BEACON.
 
 /** What a vertex glows with: the dials' backlight at night, or a tell-tale while it is on */
-export const LAMP = { NONE: 0, BACKLIGHT: 1, LEFT: 2, RIGHT: 3, HIGH_BEAM: 4, BEACON: 5, LIGHTS: 6, ALWAYS: 7, SPARE: 8 };
+export const LAMP = { NONE: 0, BACKLIGHT: 1, LEFT: 2, RIGHT: 3, HIGH_BEAM: 4, BEACON: 5, LIGHTS: 6, ALWAYS: 7, SPARE: 8 }; // (SPARE: the train's saloon under its lamps at night)
 const NEAR = 0.1; // the camera's near plane in a cabin (the roof and the door are a hand's width away), m
+const SALOON_LIGHT = 0.16;
 const BACKLIGHT = 1.5, TELLTALE = 16; // the glow of a lit dial figure and of a tell-tale, times its own colour
 
 // --- The one material -------------------------------------------------------------------------------------------------
@@ -436,6 +443,25 @@ function buildCabin(c, kit) {
     for (let i = 0; i < 4; i++) S.line(-0.075, 0.04 - i * 0.025, 0.02 + (i % 2) * 0.05, 0.04 - i * 0.025, 0.006, 0.0012, i === 0 ? 0x2c8f9c : 0x5c8a4a, LAMP.ALWAYS);
     S.frame();
   }
+  if (c.extras.includes('nose')) {
+    // the train's nose from within: the broad light pillars beside the windscreen, the blind rolled up over it
+    for (const sx of [-1, 1]) S.beam([sx * 0.97, s.y0 - 0.08, s.z0 - 0.17], [sx * 1.09, s.y1 + 0.05, s.z1 - 0.2], 0.17, 0.05, t.liner);
+    S.box(1.9, 0.06, 0.06, 0, s.y1 - 0.02, s.z1 - 0.04, BLACK);
+  }
+  if (c.extras.includes('line')) {
+    // the line bus's screen: line, next stop, distance. On its arm at the driver's right hand, turned towards them;
+    // on a phone held upright, where one sees no further than the pod, in the pod over the rev counter
+    const w = 0.205, h = w / 2, A = new Sculpt();
+    A.box(w + 0.02, h + 0.02, 0.026, 0, 0, -0.0145, BLACK);
+    const at = [ex - 0.335, P.at[1] + 0.045, P.at[2] - 0.05], inPod = new THREE.Vector3(-P.width * 0.25, 0.006 * k, 0.03).applyMatrix4(F).toArray();
+    S.tube([at[0], at[1], at[2] + 0.025], [at[0], at[1] - 0.1, at[2] + 0.13], 0.012, BLACK, 6).tube([at[0], at[1] - 0.095, at[2] + 0.13], [at[0], D.top - 0.05, at[2] + 0.14], 0.012, BLACK, 6);
+    parts.push({
+      geometry: A.geometry(),
+      place: (aspect) => (aspect < 1.1 ? { position: inPod, tilt: P.tilt, scale: (P.width * 0.39) / w } : { position: at, tilt: P.tilt, yaw: -0.36, scale: 1 })
+    });
+    parts.push({ mesh: driverScreenMesh(w), parent: parts.length });
+  }
+  if (c.extras.includes('ambulance')) ambulanceCab(S, c, kit, parts);
   // what is seen of the vehicle itself outside the glass
   for (const o of c.outside || []) S.box(o.size[0], o.size[1], o.size[2], o.at[0], o.at[1], o.at[2], o.colour, { rx: o.rx || 0, ry: o.ry || 0 });
   for (const z of c.benches) {
@@ -497,6 +523,15 @@ function buildCabin(c, kit) {
   if (S.count > start) paint = { part: 0, start, count: S.count - start };
   if (c.bonnet) S.box(2 * c.bonnet[0][1] - 0.1, 0.03, 0.2, 0, s.y0 - 0.012, s.z0 + 0.1, BLACK); // the scuttle under the wipers
   if (c.mirrors === 'car') for (const sx of [-1, 1]) S.box(0.125, 0.072, 0.004, sx * (W + 0.19), c.belt + 0.04, s.z0 - 0.197, GLASS, { ry: sx * 0.12 });
+  if (c.mirrors === 't3') {
+    // (where the body has them, js/vw-t3.js)
+    const { at: [x, y, z], size: [w, h, d], turn, arm: [from, to] } = T3_MIRROR;
+    for (const sx of [-1, 1]) {
+      S.box(w, h, d, sx * x, y, z, BLACK, { ry: sx * turn });
+      S.box(w - 0.03, h - 0.03, 0.004, sx * (x - Math.sin(turn) * d / 2), y, z - Math.cos(turn) * (d / 2 + 0.001), GLASS, { ry: sx * turn });
+      S.tube([sx * from[0], from[1], from[2]], [sx * to[0], to[1], to[2]], 0.015, BLACK, 5);
+    }
+  }
   if (c.mirrors === 'tall') {
     for (const sx of [-1, 1]) {
       const x = sx * (W + 0.36), y = ey + 0.02, z = s.z0 - 0.12;
@@ -505,7 +540,7 @@ function buildCabin(c, kit) {
       for (const dy of [-0.16, 0.16]) S.tube([sx * (W + 0.05), y + dy, z + 0.06], [x, y + dy, z], 0.012, BLACK, 5);
     }
   }
-  parts.unshift({ geometry: S.geometry() });
+  parts.unshift({ geometry: S.geometry() }); // (first: the parts' `parent` counts with it)
   return { parts, paint };
 }
 const TELLTALES = { green: 0x0c3a12, blue: 0x0b1f4e, amber: 0x4a2a04 };
@@ -622,10 +657,32 @@ registerSeat('helicopter', () => HELI_COCKPIT, (e) => ({
 // The snow groomer: its body is one mesh (the tracks and wheels stay); the wheel follows its turning
 const GROOMER = { ...SNOWCAT_COCKPIT, steer: (e) => e.turnRate || 0, beacon: (e) => !!e.beaconOn };
 registerSeat('snowcat', () => GROOMER, (e) => ({ pov: { seat: GROOMER.seat }, povHide: e.model?.body ? [e.model.body] : [] }));
-// The train: the driver's desk; riding along as a passenger (js/gta.js) the camera stays as it was, over the seat
-registerSeat('rhb', (e, cm) => (cm.rhbPassenger ? null : RHB_COCKPIT), (e, cm) => ({
-  pov: { get seat() { return cm.rhbPassenger ? null : RHB_COCKPIT.seat; }, forward: 0.6, eye: 2.75 }, povHide: []
-}));
+// The train: the driver's desk; riding along as a passenger (js/gta.js) a seat in the saloon of the car they are in
+// (js/rhb-model.js buildSaloon), on the slope the car stands on
+registerCockpit('saloon', buildSaloon);
+const saloons = new Map(); // the car's type and way round -> its spec
+function passengerSaloon(e, cm) {
+  const at = cm.rhbPassenger ? cm.railway?.seat?.(cm.rhbPassenger) : null;
+  if (!at?.car) return null;
+  const key = `${at.car}|${at.turned}`;
+  if (!saloons.has(key)) saloons.set(key, { ...saloon(at.car, at.turned), anchor: e.railTilt });
+  e.railTilt.rotation.x = -at.climb;
+  const spec = saloons.get(key);
+  spec.dark = at.tunnel; // (its lamps lit in a tunnel too)
+  return spec;
+}
+registerSeat('rhb', (e, cm) => (cm.rhbPassenger ? passengerSaloon(e, cm) : RHB_COCKPIT), (e, cm) => {
+  e.railTilt = new THREE.Group();
+  e.mesh.add(e.railTilt);
+  return {
+    pov: {
+      get seat() { return cm.rhbPassenger ? passengerSaloon(e, cm)?.seat ?? null : RHB_COCKPIT.seat; },
+      get anchor() { return cm.rhbPassenger ? e.railTilt : null; },
+      forward: 0.6, eye: 2.75
+    },
+    povHide: []
+  };
+});
 // The bikes: the instrument on the bars (the cargo bike's turn: it hangs on them), which lean with the bike; the eye
 // leans half as far (`povEye`, a frame of its own on the bike: a rider's head stays more upright than the frame, and the
 // horizon with it)
@@ -660,9 +717,9 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
     const made = BUILDERS.get(spec.kind)({ ...spec }, { ...kit, speedMax });
     const root = new THREE.Group();
     root.name = `Cockpit_${spec.key}`;
-    const moving = [], objects = [];
+    const moving = [], objects = [], placed = [];
     for (const p of made.parts) {
-      const mesh = new THREE.Mesh(p.geometry, cockpitMaterial());
+      const mesh = p.mesh || new THREE.Mesh(p.geometry, cockpitMaterial());
       mesh.frustumCulled = false;
       mesh.castShadow = false;
       mesh.receiveShadow = true;
@@ -673,11 +730,12 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
       if (p.yaw) mesh.rotation.y += p.yaw;
       (p.parent === undefined ? root : objects[p.parent]).add(mesh);
       objects.push(mesh);
+      if (p.place) placed.push({ object: mesh, place: p.place });
       if (p.angle) moving.push({ object: mesh, axis: p.axis || 'z', angle: p.angle, last: NaN });
     }
     const paint = made.paint ? { ...made.paint, attribute: objects[made.paint.part].geometry.attributes.color } : null;
     if (paint) paint.attribute.setUsage(THREE.DynamicDrawUsage);
-    return { root, moving, paint, tint: null };
+    return { root, moving, placed, aspect: 0, paint, tint: null };
   }
   // the bonnet and the mirrors in the body's paint (linear [r, g, b]): the shading of each vertex is kept
   function tint(view, rgb) {
@@ -734,6 +792,17 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
     if (shown && (shown.spec !== spec || shown.entity !== entity)) release();
     if (!spec) return;
     if (!shown) show(spec, entity);
+    // (what stands elsewhere on a screen held upright)
+    const aspect = cameraSystem.camera.aspect;
+    if (shown.view.placed.length && shown.view.aspect !== aspect) {
+      shown.view.aspect = aspect;
+      for (const p of shown.view.placed) {
+        const q = p.place(aspect);
+        p.object.position.fromArray(q.position);
+        p.object.rotation.set(-q.tilt, Math.PI + (q.yaw || 0), 0);
+        p.object.scale.setScalar(q.scale || 1);
+      }
+    }
     // the instruments
     const top = spec.topKmh ? spec.topKmh / 3.6 : entity.drive?.speed ?? 36;
     state.entity = entity; state.dt = dt; state.top = top;
@@ -751,8 +820,8 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
     // the lamps: the dials lit from dusk on, the tell-tales
     const night = Math.min(1, cm.beamScale || 0), s = entity.carState?.value;
     lampsA.value.set(night * BACKLIGHT, (s?.y || 0) * TELLTALE, (s?.z || 0) * TELLTALE, cm.highBeam && night > 0.01 ? TELLTALE : 0);
-    lampsB.value.set(spec.beacon?.(entity) ? TELLTALE : 0, night > 0.01 ? TELLTALE * 0.5 : 0, 2.2, 0);
-    cabinLight.value = 0.3 - 0.26 * night;
+    lampsB.value.set(spec.beacon?.(entity) ? TELLTALE : 0, night > 0.01 ? TELLTALE * 0.5 : 0, 2.2, (spec.dark ? 1 : night) * SALOON_LIGHT);
+    cabinLight.value = 0.3 - 0.26 * (spec.dark ? 1 : night);
   }
 
   const api = { update, release, get shown() { return shown ? shown.spec : null; }, views };

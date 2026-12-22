@@ -4,9 +4,11 @@ import { createHelper } from './missions-props.js';
 import { formatDistance } from './missions-data.js';
 import { gameClock } from './game-clock.js';
 import { QUALITY } from './quality.js';
+import { setDriverScreen } from './bus-signs.js';
+import { t } from './i18n.js';
 import {
-  SNOW, createBusJob, nextStopIndex, createSnowJob, snowStreets,
-  busLineText, busNextText, busDoorsText, busDoorsSubText, busPaidText, busPaidSubText,
+  SNOW, BUS, createBusJob, nextStopIndex, placeOnLine, lineAt, createSnowJob, snowStreets,
+  busToText, busTimeText, BUS_STATES, busRestText, busPaidText, busPassedText, stopName,
   snowOrderText, snowWayText, snowProgressText, snowDoneText, snowDoneSubText, snowSummerText
 } from './side-income.js';
 
@@ -14,10 +16,12 @@ import {
 // The open world's two jobs at the wheel (js/side-income.js has the rules; js/side-income-world.js steps them, shows
 // their lines in its panel and lends its light column, the map's waypoint and the wallet):
 //
-// The line bus: in a bus of the VBD (js/vbd.js, taken at a stop: js/gta-takeover.js) the player drives its line on.
-// The next stop has the light column at its kerb and a few people waiting; standing there with the doors open they
-// get on and the wage comes in. The bus's own place on its line is kept up (vbd.setRoute), so a bus left behind and
-// taken back into service drives on from the last stop served, and at the terminus its display turns to the way back.
+// The line bus: in a bus of the VBD (js/vbd.js, taken anywhere on its way: js/gta-takeover.js) the player drives its
+// line on from where it stands (js/side-income.js lineAt). The next stop has the light column at its kerb and a few
+// people waiting; standing there with the doors open they get on and the wage comes in; a stop driven past is left
+// out. The bus's own place on its line is kept up while it drives along it, so a bus left behind and taken back into
+// service drives on from there, and at the terminus its display turns to the way back; off its line it shows
+// «Dienstfahrt». The driver's screen in the cockpit (js/bus-signs.js) shows what the panel says.
 //
 // Clearing snow: in the snow plough (js/gta-plough.js, winter) a street at a time lies under a strip of snow: one
 // instanced box a cell, draped on the road. The blade takes the cells it passes (lumps fly to the kerb) and every few
@@ -34,6 +38,9 @@ const WAITING = QUALITY.mobile ? 2 : 3;
 export function createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, mark, setWaypoint }) {
   const job = createBusJob();
   let bus = null, shown = -2, doors = null;
+  let at = { s: 0, wait: 0 }, half = HALF_BUS; // where the bus's front is on its route; from its middle to its front (m)
+  let last = null; // the stop paid last: { name, x, z }
+  let news = null; // what has just come in, in the panel for a moment: { text, state, until }
   const people = Array.from({ length: WAITING }, (_, i) => {
     const p = createHelper();
     p.name = `SideIncome waiting ${i}`;
@@ -56,16 +63,54 @@ export function createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, 
   }
   function begin(b, r, next, fromS) {
     bus = b;
+    // (got back in where a stop was just served: not the same one again, under whichever route's name)
+    const st = r.stops[next];
+    if (last && st && st.name === last.name) {
+      const m = vbd.pointAt(r, Math.max(0, st.s - HALF_BUS), probe);
+      if (Math.hypot(m.x - last.x, m.z - last.z) < 40) next++;
+    }
     job.start(lineOf(r), next, fromS);
+    if (job.ended) { turn(b); return; }
     shown = -2;
+    at = { s: fromS, wait: 0 };
   }
   /** The bus at the end of its route: on to the line's next one (the way back), its first stops being where it stands */
   function turn(b) {
-    const r = vbd.nextRoute(b.route);
-    vbd.setRoute(b, r, 0, -1);
-    const first = r.stops.findIndex((st) => st.s > START_REACH);
-    begin(b, r, first < 0 ? r.stops.length : first, 0);
+    const r = vbd.nextRoute(b.route), first = r.stops.findIndex((st) => st.s > START_REACH);
+    vbd.setRoute(b, r, 0, first > 0 ? r.stops[first - 1].s : -1);
+    bus = b;
+    job.start(lineOf(r), first < 0 ? r.stops.length : first, 0);
+    shown = -2;
+    at = { s: 0, wait: 0 };
   }
+  /** A bus the player has just got into: its line from where it stands */
+  function board(b, p) {
+    half = (b.art && b.rear ? b.frontLen : 2 * HALF_BUS) / 2;
+    const l = lineAt(b, vbd.routes, p.x, p.z, p.heading, half);
+    vbd.setRoute(b, l.route, l.s, l.served);
+    vbd.setService(b, l.off > BUS.offLine);
+    const next = nextStopIndex(l.route.stops, l.s, l.served);
+    if (next < 0) turn(b); else begin(b, l.route, next, l.s);
+  }
+  /** Now and then on the way: how far along the line the bus is, or whether it has left it */
+  function follow(dt, p) {
+    at.wait -= dt;
+    if (at.wait > 0) return;
+    at.wait = 0.3;
+    const r = bus.route;
+    let q = placeOnLine(r, p.x, p.z, p.heading, at.s - half - 80, at.s + 250);
+    if (!q || q.d > BUS.backOn) q = placeOnLine(r, p.x, p.z, p.heading);
+    vbd.setService(bus, q.d > (bus.service ? BUS.backOn : BUS.offLine));
+    if (q.d > BUS.backOn || q.dot < 0.3) return;
+    at.s = Math.min(r.len, q.s + half);
+    bus.s = at.s;
+    // (its place in service: the last stop behind it counts as served)
+    const next = job.line.stops[job.line.next];
+    if (next && at.s < next.s) bus.served = job.line.next ? job.line.stops[job.line.next - 1].s : -1;
+    const out = job.passed(at.s);
+    if (out) tell(busPassedText(out), 'next', 3500);
+  }
+  const tell = (text, state, ms) => { news = { text, state, until: performance.now() + ms }; };
   function showStop() {
     const line = job.line, i = line && line.next < line.stops.length ? line.next : -1;
     if (i === shown) return;
@@ -88,9 +133,28 @@ export function createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, 
   }
   function end() {
     if (!bus) return;
-    bus = doors = null;
+    bus.open = false;
+    bus = doors = news = null;
     job.stop();
     showStop();
+    setDriverScreen(null);
+  }
+  /** What there is to do now, `d` m from the next stop: a key of BUS_STATES */
+  function stateOf(d) {
+    if (doors) return 'open';
+    if (d < BUS.near) return 'stop';
+    if (news?.state === 'go') return 'go';
+    return bus.service ? 'off' : 'next';
+  }
+  let screenIn = 0;
+  function toScreen(p) {
+    const line = job.line, stop = doors || line?.stops[line.next];
+    if (!stop) return;
+    const d = dist(p, stop), state = stateOf(d), count = line.stops.length - 1 - line.next;
+    setDriverScreen({
+      ref: line.ref, colour: bus.route.colour, to: line.to, state: t(BUS_STATES[state]()), tone: state === 'open' || state === 'stop' ? state : null,
+      stop: stopName(stop.name), distance: doors ? '' : formatDistance(d), rest: count ? `+${count}` : t(busRestText(null, 0))
+    });
   }
   return {
     get active() { return !!bus; },
@@ -100,8 +164,7 @@ export function createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, 
       if (b !== bus) {
         end();
         if (!b?.route) return;
-        const next = nextStopIndex(b.route.stops, b.s, b.served);
-        if (next < 0) turn(b); else begin(b, b.route, next, b.s);
+        board(b, p);
       }
       if (!bus) return;
       const ev = job.step(dt, p);
@@ -111,24 +174,34 @@ export function createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, 
         doors = null;
         wallet?.earn(ev.total);
         flashFrancs?.(ev.total);
-        say(busPaidText(ev.stop.name, ev.total), busPaidSubText(ev), 3400);
+        tell(busPaidText(ev), 'go', 4500);
+        last = { name: ev.stop.name, x: p.x, z: p.z };
         // (the bus's own place on its line: where it drives on from once it is back in service)
-        bus.s = ev.stop.s; bus.served = ev.stop.s;
+        bus.s = at.s = ev.stop.s; bus.served = ev.stop.s;
         if (job.ended) turn(bus);
-      }
+      } else if (!doors) follow(dt, p);
+      bus.open = !!doors;
       showStop();
       // (every frame: the column is lent, js/side-income-world.js; set to the same place again it does nothing)
       const stop = job.line?.stops[job.line.next];
       if (stop) mark(stop.kerb, BUS_COLOUR);
+      screenIn -= dt;
+      if (screenIn <= 0) { screenIn = 0.25; toScreen(p); }
     },
-    /** The panel's lines: { head, under, target } or null */
+    /** What the panel shows (js/side-income-world.js): { badge: { text, colour }, top, time, late, head, far, state,
+     *  tone, under, target } or null */
     lines(p) {
-      const line = job.line;
-      if (!bus || !line) return null;
-      if (doors) return { head: busDoorsText(doors.name), under: busDoorsSubText(), target: null };
-      const stop = line.stops[line.next];
-      if (!stop) return { head: busLineText(line.ref, line.to), under: null, target: null };
-      return { head: busLineText(line.ref, line.to), under: busNextText(stop.name, formatDistance(dist(p, stop)), job.left), target: stop };
+      const line = job.line, stop = doors || line?.stops[line.next];
+      if (!bus || !stop) return null;
+      if (news && performance.now() > news.until) news = null;
+      const d = dist(p, stop), state = stateOf(d), after = line.stops[line.next + 1];
+      return {
+        badge: { text: line.ref, colour: bus.route.colour }, top: busToText(line.to), time: busTimeText(job.left ?? 0), late: !(job.left > 0),
+        head: stopName(stop.name), far: doors ? '' : formatDistance(d),
+        state: BUS_STATES[state](), tone: state,
+        under: news ? news.text : after ? busRestText(stopName(after.name), line.stops.length - 1 - line.next) : busRestText(null, 0),
+        target: doors ? null : stop
+      };
     },
     cancel: end
   };

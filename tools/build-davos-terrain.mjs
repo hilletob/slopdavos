@@ -425,9 +425,9 @@ const TRACK_SEGS = new Map(); // (the tracks laid on the ground, per 8 m cell of
   const line = buildLine(railways, stations, WORLD_BOUNDS);
   const lineSamples = [];
   if (line) for (let s = 0; s <= line.south.len; s += STEP) {
-    const p = routePoint(line.south, s), q = line.south.pts[Math.min(line.south.pts.length - 1, Math.round(s / 4))];
+    const p = routePoint(line.south, s);
     const h = groundAt(p.x, p.z);
-    lineSamples.push({ x: p.x, z: p.z, h, ground: Number.isFinite(h) && !p.tunnel && !q.bridge });
+    lineSamples.push({ x: p.x, z: p.z, h, ground: Number.isFinite(h) && !p.tunnel && !p.bridge });
   }
   // The bridges' ends: the track there meets the deck at its surveyed height (tools/data/cache/bridge_decks.json,
   // swissSURFACE3D), not the ground of the gorge below the abutment that the average above takes in; over the last

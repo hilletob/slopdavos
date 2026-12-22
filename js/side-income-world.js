@@ -26,7 +26,9 @@ import { createBusWork, createSnowWork } from './side-income-jobs.js';
 // map's waypoint, given back afterwards), and the same column stands at the place. Stopped there, the fare and the tip
 // go into the wallet (js/economy.js).
 //
-// The line bus and the snow plough: js/side-income-jobs.js, stepped here; their lines go into the same panel.
+// The line bus and the snow plough: js/side-income-jobs.js, stepped here; their lines go into the same panel. The bus
+// fills it more: the line's number on its colour and where it goes, the time left; the next stop and how far it is; what to
+// do now (its next stop, pull in, doors open, drive on) and the stop after.
 //
 // The finds: rock crystals by the named summits and passes. One instanced mesh, drawn for the few near the player;
 // the radar shows those in its view (the full map does not: they are there to be found). On foot, walking over one
@@ -222,7 +224,14 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
   arrow.append(arrowPath);
   const words = el('div', 'side-job-words');
   const title = el('strong', 'side-job-title'), sub = el('span', 'side-job-sub');
-  words.append(title, sub);
+  // (the line bus: the number and the way over the title, the distance beside it, what to do before the line under it)
+  const lineRow = el('div', 'side-job-line'), badge = el('span', 'side-job-badge'), way = el('span', 'side-job-way'), clock = el('span', 'side-job-time');
+  const far = el('span', 'side-job-far'), state = el('span', 'side-job-state');
+  const headRow = el('div', 'side-job-row'), underRow = el('div', 'side-job-row');
+  lineRow.append(badge, way, clock);
+  headRow.append(title, far);
+  underRow.append(state, sub);
+  words.append(lineRow, headRow, underRow);
   panel.append(arrow, words);
   document.body.append(panel);
   // (written only when it changes: the page's observers, js/i18n.js among them, hear every write)
@@ -251,8 +260,28 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
     write(title, head);
     write(sub, under || '');
     hide(sub, !under);
-    const showArrow = !!target;
-    if (arrow.style.display !== (showArrow ? '' : 'none')) arrow.style.display = showArrow ? '' : 'none';
+    const line = work?.badge ? work : null;
+    if (panel.classList.contains('is-line') !== !!line) panel.classList.toggle('is-line', !!line);
+    hide(lineRow, !line);
+    hide(far, !line?.far);
+    hide(state, !line);
+    if (line) {
+      write(badge, line.badge.text);
+      if (badge.dataset.colour !== line.badge.colour) {
+        badge.dataset.colour = line.badge.colour;
+        badge.style.background = line.badge.colour;
+        badge.style.color = line.badge.colour.toUpperCase() === '#FFFFFF' ? '#14161a' : '#fff';
+      }
+      write(way, line.top);
+      write(clock, line.time);
+      write(far, line.far);
+      write(state, line.state);
+      if (state.dataset.tone !== line.tone) state.dataset.tone = line.tone;
+      if (clock.dataset.late !== String(line.late)) clock.dataset.late = String(line.late);
+    }
+    const showArrow = !!target, display = showArrow || line ? '' : 'none', seen = showArrow ? '' : 'hidden';
+    if (arrow.style.display !== display) arrow.style.display = display;
+    if (arrow.style.visibility !== seen) arrow.style.visibility = seen; // (at a stop of the line its place is kept)
     if (showArrow) arrow.style.transform = `rotate(${(-relativeBearing(p.x, p.z, p.heading, target.x, target.z) * 180) / Math.PI}deg)`;
   }
 

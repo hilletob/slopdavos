@@ -1,62 +1,81 @@
 // The Rhaetian Railway's line through the mapped valley (Landquart – Davos – Filisur), as two routes over the OSM
 // metre-gauge tracks (railway=narrow_gauge in js/davos-geodata.js): pure functions, shared by js/rhb.js and the tests.
 //
-// The tracks are densified and joined where they meet (OSM ways meet at shared nodes, or at a switch in the middle of
-// another way); the line runs between the two track ends nearest the edges of the map, northbound (to Wolfgang and
-// Klosters) and southbound (through Wiesen to Filisur). The southbound route is the shortest path; the northbound one
-// avoids the southbound's track where there is another (×1.6 cost), so that in the stations with a passing loop the two
-// directions stand on different tracks. Stations are railway=station/halt nodes within 40 m of both routes (the node often sits on the station building).
+// The tracks are joined where they really meet: at a node two ways share, or where a way ends on another one (a turnout
+// in the middle of it, its node simplified away). Tracks that merely run close beside each other, as they do on the
+// last metres before a turnout, are not joined: a train changes over at the points, not over the gap. The line runs
+// between the two track ends nearest the edges of the map, northbound (to Wolfgang and Klosters) and southbound (through
+// Wiesen to Filisur). The southbound route is the shortest path; the northbound one avoids the southbound's track where
+// there is another (x1.6 cost), so that in the stations with a passing loop the two directions stand on different tracks.
+// Neither reverses (no turn sharper than MAX_TURN). The drawn rails are the ways' straight pieces (js/trams.js); a route
+// rounds their corners into arcs that leave them by EASE at the most, so that place and direction are continuous.
+// Stations are railway=station/halt nodes within 40 m of both routes (the node often sits on the station building).
 
-const STEP = 4, JOIN = 1.2;
+const SAME = 0.05, JOIN = 0.6; // m: nodes in one place; a way's end on another way
+const MAX_TURN = Math.cos((50 * Math.PI) / 180);
+const EASE = 0.12, ARC_STEP = 1, STRAIGHT_STEP = 20; // m
 
-function densify(flat) {
-  const pts = [];
-  for (let i = 0; i + 3 < flat.length; i += 2) {
-    const ax = flat[i], az = flat[i + 1], bx = flat[i + 2], bz = flat[i + 3];
-    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / STEP));
-    for (let k = 0; k < n; k++) pts.push({ x: ax + ((bx - ax) * k) / n, z: az + ((bz - az) * k) / n });
-  }
-  pts.push({ x: flat[flat.length - 2], z: flat[flat.length - 1] });
-  return pts;
+// The point of the segment a-b nearest (x, z): { t, d }
+function onSegment(a, b, x, z) {
+  const ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez || 1e-9;
+  const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / L2));
+  return { t, d: Math.hypot(a.x + ex * t - x, a.z + ez * t - z) };
 }
 
-// Graph of track points: [{ x, z, tunnel, bridge, edges: [{ to, len }] }]
+// Graph of track points: [{ x, z, edges: [{ to, len, tunnel, bridge }] }]
 export function trackGraph(railways) {
-  const nodes = [], cells = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
-  const link = (a, b) => {
-    const len = Math.hypot(nodes[a].x - nodes[b].x, nodes[a].z - nodes[b].z) || 0.01;
-    nodes[a].edges.push({ to: b, len }); nodes[b].edges.push({ to: a, len });
-  };
-  for (const r of railways) {
-    if (r.kind !== 'narrow_gauge' || r.pts.length < 4) continue;
-    let prev = -1;
-    for (const p of densify(r.pts)) {
-      const id = nodes.push({ x: p.x, z: p.z, tunnel: !!r.tunnel, bridge: !!r.bridge, edges: [] }) - 1;
-      const k = key(p.x, p.z);
-      if (!cells.has(k)) cells.set(k, []);
-      cells.get(k).push(id);
-      if (prev >= 0) link(prev, id);
-      prev = id;
-    }
-  }
-  // Joins between different ways (and the closing points of consecutive segments of the same one)
-  for (let id = 0; id < nodes.length; id++) {
-    const n = nodes[id], cx = Math.floor(n.x / 4), cz = Math.floor(n.z / 4);
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-      for (const o of cells.get(`${cx + dx},${cz + dz}`) || []) {
-        if (o <= id || n.edges.some((e) => e.to === o)) continue;
-        if (Math.hypot(nodes[o].x - n.x, nodes[o].z - n.z) < JOIN) link(id, o);
+  const ways = railways.filter((r) => r.kind === 'narrow_gauge' && r.pts.length >= 4)
+    .map((r) => ({ tunnel: !!r.tunnel, bridge: !!r.bridge, pts: Array.from({ length: r.pts.length >> 1 }, (_, i) => ({ x: r.pts[2 * i], z: r.pts[2 * i + 1] })) }));
+  // A way that ends on another one, away from its points: the other gets a point there, and the end moves onto it
+  for (const w of ways) for (const end of [w.pts[0], w.pts[w.pts.length - 1]]) {
+    let best = null;
+    for (const v of ways) {
+      if (v === w) continue;
+      for (let i = 1; i < v.pts.length; i++) {
+        const a = v.pts[i - 1], b = v.pts[i];
+        if (Math.min(a.x, b.x) > end.x + JOIN || Math.max(a.x, b.x) < end.x - JOIN || Math.min(a.z, b.z) > end.z + JOIN || Math.max(a.z, b.z) < end.z - JOIN) continue;
+        const h = onSegment(a, b, end.x, end.z);
+        if (h.d < JOIN && (!best || h.d < best.d)) best = { v, i, a, b, ...h };
       }
+    }
+    if (!best) continue;
+    const { v, i, a, b, t } = best, len = Math.hypot(b.x - a.x, b.z - a.z);
+    const at = t * len < SAME ? a : (1 - t) * len < SAME ? b : { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+    if (at !== a && at !== b) v.pts.splice(i, 0, at);
+    end.x = at.x; end.z = at.z;
+  }
+  const nodes = [], cells = new Map();
+  const nodeAt = (x, z) => {
+    const cx = Math.round(x), cz = Math.round(z);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const id of cells.get(`${cx + i},${cz + j}`) || []) if (Math.hypot(nodes[id].x - x, nodes[id].z - z) < SAME) return id;
+    }
+    const id = nodes.push({ x, z, edges: [] }) - 1, key = `${cx},${cz}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(id);
+    return id;
+  };
+  for (const { pts, tunnel, bridge } of ways) {
+    let prev = nodeAt(pts[0].x, pts[0].z);
+    for (let i = 1; i < pts.length; i++) {
+      const id = nodeAt(pts[i].x, pts[i].z);
+      if (id === prev) continue;
+      const len = Math.hypot(nodes[id].x - nodes[prev].x, nodes[id].z - nodes[prev].z);
+      nodes[prev].edges.push({ to: id, len, tunnel, bridge }); nodes[id].edges.push({ to: prev, len, tunnel, bridge });
+      prev = id;
     }
   }
   return nodes;
 }
 
+// The shortest way from one node to another that a train can take: over directed edges, each only from one that runs on
+// into it without a sharp turn. The edges in order, or null
 function shortestPath(nodes, from, to, cost = () => 1) {
-  const dist = new Float64Array(nodes.length).fill(Infinity), prev = new Int32Array(nodes.length).fill(-1);
-  dist[from] = 0;
-  // Binary heap of [distance, node]
-  const heap = [[0, from]];
+  const first = [0], edges = [];
+  nodes.forEach((n, u) => { for (const e of n.edges) edges.push({ u, ...e, dx: (nodes[e.to].x - n.x) / e.len, dz: (nodes[e.to].z - n.z) / e.len }); first.push(edges.length); });
+  const dist = new Float64Array(edges.length).fill(Infinity), prev = new Int32Array(edges.length).fill(-1);
+  // Binary heap of [distance, edge]
+  const heap = [];
   const push = (item) => { heap.push(item); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
   const pop = () => {
     const top = heap[0], last = heap.pop();
@@ -73,26 +92,68 @@ function shortestPath(nodes, from, to, cost = () => 1) {
     }
     return top;
   };
+  const reach = (id, d, by) => {
+    const nd = d + edges[id].len * cost(edges[id].u, edges[id].to);
+    if (nd < dist[id]) { dist[id] = nd; prev[id] = by; push([nd, id]); }
+  };
+  for (let k = first[from]; k < first[from + 1]; k++) reach(k, 0, -1);
   while (heap.length) {
-    const [d, u] = pop();
-    if (d > dist[u]) continue;
-    if (u === to) break;
-    for (const e of nodes[u].edges) {
-      const nd = d + e.len * cost(u, e.to);
-      if (nd < dist[e.to]) { dist[e.to] = nd; prev[e.to] = u; push([nd, e.to]); }
+    const [d, id] = pop(), e = edges[id];
+    if (d > dist[id]) continue;
+    if (e.to === to) {
+      const path = [];
+      for (let k = id; k >= 0; k = prev[k]) path.push(edges[k]);
+      return path.reverse();
     }
+    for (let k = first[e.to]; k < first[e.to + 1]; k++) if (edges[k].dx * e.dx + edges[k].dz * e.dz > MAX_TURN) reach(k, d, id);
   }
-  if (prev[to] < 0) return null;
-  const path = [];
-  for (let u = to; u >= 0; u = prev[u]) path.push(u);
-  return path.reverse();
+  return null;
 }
 
-// A route: points along the track with their cumulative distance, and tunnel / bridge flags
+/**
+ * A route over a path of edges: { pts: [{ x, z, dx, dz (the unit direction there) }], cum (their distance along it),
+ * tunnel, bridge (whether the piece from point i - 1 to i is one), len }. The corners are rounded: a circle's arc
+ * between the two straight pieces, as long as they allow and no further from the corner than EASE.
+ */
 function route(nodes, path) {
-  const pts = path.map((i) => nodes[i]), cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
-  return { pts, cum, len: cum[cum.length - 1], path };
+  // straight pieces first: points in one line, all of one kind, are one
+  const legs = [];
+  for (const e of path) {
+    const last = legs[legs.length - 1];
+    if (last && last.tunnel === e.tunnel && last.bridge === e.bridge && last.dx * e.dz - last.dz * e.dx < 1e-4 && last.dx * e.dz - last.dz * e.dx > -1e-4) last.to = nodes[e.to];
+    else legs.push({ from: nodes[e.u], to: nodes[e.to], tunnel: e.tunnel, bridge: e.bridge, dx: e.dx, dz: e.dz });
+  }
+  for (const l of legs) { l.len = Math.hypot(l.to.x - l.from.x, l.to.z - l.from.z); l.dx = (l.to.x - l.from.x) / l.len; l.dz = (l.to.z - l.from.z) / l.len; }
+  // each corner: the angle it turns by, and how far before and after it the arc reaches
+  const turns = legs.map((l, i) => {
+    const n = legs[i + 1];
+    if (!n) return { angle: 0, reach: 0 };
+    const angle = Math.atan2(l.dx * n.dz - l.dz * n.dx, l.dx * n.dx + l.dz * n.dz), half = Math.abs(angle) / 2;
+    if (half < 1e-5) return { angle: 0, reach: 0 };
+    return { angle, reach: Math.min((EASE * Math.sin(half)) / (1 - Math.cos(half)), l.len / 2, n.len / 2) };
+  });
+  const pts = [], cum = [], tunnel = [], bridge = [];
+  const add = (x, z, dx, dz, leg, d = 0) => {
+    const n = pts.length;
+    if (n && d < 1e-6 && Math.hypot(x - pts[n - 1].x, z - pts[n - 1].z) < 1e-6) return;
+    pts.push({ x, z, dx, dz }); cum.push(n ? cum[n - 1] + d : 0); tunnel.push(leg.tunnel); bridge.push(leg.bridge);
+  };
+  legs.forEach((l, i) => {
+    const before = i ? turns[i - 1].reach : 0, { angle, reach } = turns[i], straight = l.len - before - reach;
+    if (!i) add(l.from.x, l.from.z, l.dx, l.dz, l);
+    for (let k = 1, n = Math.max(1, Math.ceil(straight / STRAIGHT_STEP)); k <= n; k++) {
+      const s = before + (straight * k) / n;
+      add(l.from.x + l.dx * s, l.from.z + l.dz * s, l.dx, l.dz, l, straight / n);
+    }
+    if (!angle) return;
+    const r = reach / Math.tan(Math.abs(angle) / 2), arc = r * Math.abs(angle), n = 2 * Math.max(1, Math.ceil(arc / ARC_STEP / 2)), side = Math.sign(angle);
+    const x0 = l.to.x - l.dx * reach, z0 = l.to.z - l.dz * reach, cx = x0 - l.dz * r * side, cz = z0 + l.dx * r * side; // (the arc's middle, square to the leg)
+    for (let k = 1; k <= n; k++) {
+      const a = (angle * k) / n, dx = l.dx * Math.cos(a) - l.dz * Math.sin(a), dz = l.dx * Math.sin(a) + l.dz * Math.cos(a);
+      add(cx + dz * r * side, cz - dx * r * side, dx, dz, k > n / 2 ? legs[i + 1] : l, arc / n);
+    }
+  });
+  return { pts, cum, tunnel, bridge, len: cum[cum.length - 1] };
 }
 
 // Position and unit direction at distance s along a route (clamped), into `out`
@@ -101,10 +162,24 @@ export function routePoint(r, s, out = {}) {
   s = Math.max(0, Math.min(r.len, s));
   let lo = 1, hi = cum.length - 1;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < s) lo = mid + 1; else hi = mid; }
-  const a = pts[lo - 1], b = pts[lo], seg = cum[lo] - cum[lo - 1] || 1e-6, t = (s - cum[lo - 1]) / seg;
+  const a = pts[lo - 1], b = pts[lo], t = (s - cum[lo - 1]) / (cum[lo] - cum[lo - 1] || 1e-6);
   out.x = a.x + (b.x - a.x) * t; out.z = a.z + (b.z - a.z) * t;
-  out.dx = (b.x - a.x) / seg; out.dz = (b.z - a.z) / seg;
-  out.tunnel = a.tunnel && b.tunnel;
+  const dx = a.dx + (b.dx - a.dx) * t, dz = a.dz + (b.dz - a.dz) * t, d = Math.hypot(dx, dz) || 1;
+  out.dx = dx / d; out.dz = dz / d;
+  out.tunnel = r.tunnel[lo]; out.bridge = r.bridge[lo];
+  return out;
+}
+
+/**
+ * A car on a route, its leading end at s, carried by its two bogies (`car`: { len, front, rear }, their places behind that
+ * end): its ends swing out in a curve, its middle in. Into `out`: x, z of its middle, its yaw, the bogies' points a and
+ * b and how far from a to b the middle lies (k).
+ */
+export function carOnRoute(r, s, car, out = {}) {
+  const a = routePoint(r, s - car.front, out.a ||= {}), b = routePoint(r, s - car.rear, out.b ||= {});
+  out.k = (car.len / 2 - car.front) / (car.rear - car.front);
+  out.x = a.x + (b.x - a.x) * out.k; out.z = a.z + (b.z - a.z) * out.k;
+  out.yaw = Math.atan2(a.x - b.x, a.z - b.z);
   return out;
 }
 
@@ -112,10 +187,8 @@ export function routePoint(r, s, out = {}) {
 export function project(r, x, z) {
   let best = { s: 0, d: Infinity };
   for (let i = 1; i < r.pts.length; i++) {
-    const a = r.pts[i - 1], b = r.pts[i], ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez || 1e-9;
-    const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / L2));
-    const d = Math.hypot(a.x + ex * t - x, a.z + ez * t - z);
-    if (d < best.d) best = { s: r.cum[i - 1] + Math.sqrt(L2) * t, d };
+    const { t, d } = onSegment(r.pts[i - 1], r.pts[i], x, z);
+    if (d < best.d) best = { s: r.cum[i - 1] + (r.cum[i] - r.cum[i - 1]) * t, d };
   }
   return best;
 }
@@ -142,9 +215,9 @@ export function buildLine(railways, stations, bounds) {
   const south = ends.reduce((a, b) => (nodes[b].z - nodes[b].x > nodes[a].z - nodes[a].x ? b : a));
   const sPath = shortestPath(nodes, north, south);
   if (!sPath) return null;
-  const used = new Set();
-  for (let i = 1; i < sPath.length; i++) used.add(`${sPath[i - 1]}/${sPath[i]}`);
-  const nPath = shortestPath(nodes, south, north, (a, b) => (used.has(`${b}/${a}`) || used.has(`${a}/${b}`) ? 1.6 : 1));
+  const used = new Set(sPath.map((e) => `${e.u}/${e.to}`));
+  const nPath = shortestPath(nodes, south, north, (a, b) => (used.has(`${b}/${a}`) ? 1.6 : 1));
+  if (!nPath) return null;
   const southbound = route(nodes, sPath), northbound = route(nodes, nPath);
   const list = [];
   for (const st of stations) {

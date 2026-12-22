@@ -8,15 +8,16 @@ import { surfaceHeight, ROAD_TOP } from './terrain.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
 import { RAIL_CAR_CONTACT, playerContact, playerMass } from './vehicle-specs.js';
 import { clipTriangles, roundedRectProfile, bellowsPositions, bellowsIndex, bellowsRingCount, trailerYaw, solveTrailerAxle, wrapAngle, MAX_BEND } from './bus-joint.js';
-import { MAX_SPEED, BRAKE, DWELL, brakingSpeed, stepBus, enterRoute, gapToBody, bodyInTheWay } from './bus-stopping.js';
+import { MAX_SPEED, BRAKE, DWELL, brakingSpeed, stepBus, stepHailed, hailPoint, enterRoute, gapToBody, gapToStanding, bodyInTheWay } from './bus-stopping.js';
+import { SERVICE, signMaterial, signGeometry, hazardGeometry, doorGeometry, lampMaterial } from './bus-signs.js';
 
 // The buses of the Verkehrsbetrieb Davos (js/vbd-data.js, tools/fetch-vbd.mjs: OSM route relations): lines 301
 // (Glaris – Platz – Dorf – Wolfgang), 303/304 (Platz – Dorf – Stilli), 308 (Platz – Clavadel – Sertig), 312 (Dorf –
 // Dischma – Dürrboden) and 313 (Dorf – Teufi), each bus driving its line's mapped route in the right-hand lane,
 // stopping at the stops, keeping its distance to the bus ahead and braking for the player, the cars and bikes in its lane
 // and the people on the crosswalks; at the end of a route (or the edge of the map) it carries on with the route of its
-// line that starts there. 12 m low-floor city buses in the style of the VBD's Mercedes-Benz Citaro, with a front display showing the line (in its colour) and the
-// destination. Every bus is a solid body: the player bounces off it, and the traffic (traffic.js) brakes behind it.
+// line that starts there. 12 m low-floor city buses in the style of the VBD's Mercedes-Benz Citaro, with LED displays (js/bus-signs.js) at the front,
+// beside the front door and at the rear showing the line in its colour and the destination. Every bus is a solid body: the player bounces off it, and the traffic (traffic.js) brakes behind it.
 
 const LENGTH = 12, WIDTH = 2.55, HALF_WIDTH = WIDTH / 2, MASS = 1.4e4, LANE = 1.7, BEND = 6;
 // (the stepping from stop to stop: js/bus-stopping.js) HEADWAY: the distance kept to a bus ahead on the same route;
@@ -331,9 +332,12 @@ function createCitaroMaterial() {
   // VBD: white, the lower body yellow — up to just under the windows on the sides, the bumper at the front
   const skirtTop = mix(float(0.98), float(0.64), smoothstep(0.55, 0.75, normalGeometry.z.abs()));
   const body = mix(vec3(0.86, 0.87, 0.88), vec3(0.86, 0.56, 0.0), smoothstep(skirtTop.add(0.02), skirtTop.sub(0.02), y));
+  // (the front: one black pane from pillar to pillar, the windscreen and its frame up to the roof's edge, as on the real
+  // bus; the destination display lies behind the top of it, js/bus-signs.js)
+  const screen = is(2).mul(smoothstep(0.55, 0.65, normalGeometry.z)).mul(step(1.17, y)), glass = is(1).max(screen);
   let colour = body;
-  colour = mix(colour, vec3(0.004, 0.005, 0.007), is(1));
   colour = mix(colour, vec3(0.1, 0.1, 0.105), is(2));
+  colour = mix(colour, vec3(0.004, 0.005, 0.007), glass);
   colour = mix(colour, vec3(1, 0.95, 0.85), is(3));
   colour = mix(colour, vec3(0.5, 0.02, 0.02), is(4));
   colour = mix(colour, vec3(0.015, 0.015, 0.015), is(5));
@@ -341,8 +345,8 @@ function createCitaroMaterial() {
   m.colorNode = colour;
   m.emissiveNode = vec3(1, 0.92, 0.75).mul(is(3).mul(0.8)).add(vec3(0.6, 0.02, 0.02).mul(is(4).mul(0.4)));
   // Tinted glazing, nearly black from outside as on the real buses
-  m.roughnessNode = mix(mix(float(0.35), float(0.12), is(1)), float(0.9), is(5));
-  m.metalnessNode = mix(float(0.15), float(0.2), is(1));
+  m.roughnessNode = mix(mix(float(0.35), float(0.12), glass), float(0.9), is(5));
+  m.metalnessNode = mix(float(0.15), float(0.2), glass);
   return m;
 }
 
@@ -375,26 +379,6 @@ function davosLogoTexture() {
   return t;
 }
 
-// The front destination display: the line number on its colour, the destination in amber LEDs
-function displayTexture(v) {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 64;
-  const g = c.getContext('2d');
-  g.fillStyle = '#050505'; g.fillRect(0, 0, 512, 64);
-  g.fillStyle = v.colour === '#FFFFFF' ? '#f2f2f2' : v.colour;
-  g.fillRect(6, 8, 96, 48);
-  g.fillStyle = v.colour === '#FFFFFF' ? '#111' : '#fff';
-  g.font = '700 38px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(v.ref, 54, 34);
-  g.fillStyle = '#ffb21e'; g.textAlign = 'left'; g.font = '600 30px Inter, Arial, sans-serif';
-  const dest = v.to.replace(/^Davos /, '').replace(/ \(Bus\)$/, '');
-  g.fillText(dest.length > 24 ? dest.slice(0, 23) + '…' : dest, 116, 34);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
 export function buildVBD(scene) {
   const group = new THREE.Group();
   group.name = 'VBD';
@@ -404,19 +388,22 @@ export function buildVBD(scene) {
   const idle = { group, update() {}, collidePlayer() {}, bodies: [], buses: [] };
   if (!routes.length) return idle;
 
-  const displays = new Map(routes.map((r) => [r.id, new THREE.MeshBasicNodeMaterial({ map: displayTexture(r) })]));
   const geometry = busGeometry(), material = createBusMaterial();
   const tyres = new THREE.MeshStandardNodeMaterial({ color: 0x111111, roughness: 0.9, metalness: 0 });
-  const displayGeometry = new THREE.PlaneGeometry(2.1, 0.26);
+  // (the signs, the hazard lamps and the open door are placed on the Citaro model: they show once it is in)
+  const signs = signGeometry(), hazards = hazardGeometry(), doors = doorGeometry(), lamps = lampMaterial();
   const rand = (() => { let s = 20261030; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 1) >>> 0) / 4294967296; })();
 
-  // The route a bus takes on from the end of `r`: the line's route starting nearest there (preferring the longest)
+  // The route a bus takes on from the end of `r`: the line's route starting nearest there (preferring the longest). The
+  // 303 and the 304 run the same ring between Platz and Dorf in the two directions: where the one ends with no route of
+  // its own back (the 304 at the Stilli, the 303 at Bahnhof Dorf), the bus goes on as the other.
+  const RING = { 303: '304', 304: '303' };
   function nextRoute(r) {
     const end = r.pts[r.pts.length - 1];
-    const options = routes.filter((q) => q.ref === r.ref && q !== r)
+    const nearest = (ref) => routes.filter((q) => q.ref === ref && q !== r)
       .map((q) => ({ q, d: Math.hypot(q.pts[0].x - end.x, q.pts[0].z - end.z) }))
-      .sort((a, b) => a.d - b.d || b.q.len - a.q.len);
-    return options.length && options[0].d < 400 ? options[0].q : routes.find((q) => q.ref === r.ref && q.from === r.to) || r;
+      .sort((a, b) => a.d - b.d || b.q.len - a.q.len).find((o) => o.d < 400)?.q;
+    return nearest(r.ref) || nearest(RING[r.ref]) || routes.find((q) => q.ref === r.ref && q.from === r.to) || r;
   }
 
   const buses = [];
@@ -432,8 +419,8 @@ export function buildVBD(scene) {
       const body = new THREE.Mesh(geometry.body, material);
       body.castShadow = body.receiveShadow = true;
       const wheels = new THREE.Mesh(geometry.wheels, tyres);
-      const display = new THREE.Mesh(displayGeometry, displays.get(route.id));
-      display.position.set(0, 2.78, LENGTH / 2 + 0.02);
+      const display = new THREE.Mesh(signs, signMaterial(route));
+      display.visible = false;
       bus.add(body, wheels, display);
       group.add(bus);
       const art = ARTICULATED.has(ref);
@@ -478,6 +465,18 @@ export function buildVBD(scene) {
     return best;
   }
 
+  // The cars of a bus the player drives or has left, as bodies for gapToStanding(): the front one, an articulated one's rear
+  const ownFront = { halfW: HALF_WIDTH }, ownCars = [];
+  function carsOf(o) {
+    ownCars.length = 0;
+    if (!Number.isFinite(o.cx)) return ownCars;
+    const f = ownFront;
+    f.x = o.cx; f.y = o.cy; f.z = o.cz; f.sin = Math.sin(o.yaw); f.cos = Math.cos(o.yaw); f.halfL = o.frontLen / 2;
+    ownCars.push(f);
+    if (o.rearBody && o.rearBody.x < 1e6) ownCars.push(o.rearBody);
+    return ownCars;
+  }
+
   // This frame's world, for limits()
   let frameDt = 0, framePlayer = null, frameBarriers = [], frameTraffic = null, sampled = null;
   const sampleProbe = {}, sampleRoute = (s) => pointAt(sampled, s, sampleProbe);
@@ -488,7 +487,12 @@ export function buildVBD(scene) {
     sampled = r;
     for (let i = 0; i < buses.length; i++) {
       const o = buses[i];
-      if (o === b || o.held || o.parked) continue;
+      if (o === b || o.diverted) continue;
+      if (o.held || o.parked) {
+        // (the player's, driven or left standing off its line: whatever its route says, it is where it stands)
+        for (const car of carsOf(o)) limit = Math.min(limit, brakingSpeed(gapToStanding(sampleRoute, b.s + (b.art && b.rear ? 0 : NOSE), car, BUS_LOOK, HALF_WIDTH + 0.3, b.y) - BUS_GAP));
+        continue;
+      }
       if (o.route === r) {
         const gap = o.s - b.s - o.len;
         if (gap > -o.len && gap < 120) limit = Math.min(limit, brakingSpeed(gap - HEADWAY));
@@ -541,7 +545,14 @@ export function buildVBD(scene) {
     }
     b.entryWait = 0;
     enterRoute(b, q, entry);
-    b.display.material = displays.get(q.id);
+    showSign(b);
+  }
+  /** The displays of a bus: its route's line and destination, or `Dienstfahrt` off its line */
+  function showSign(b) {
+    b.ref = b.route.ref;
+    const m = signMaterial(b.service ? SERVICE : b.route);
+    b.display.material = m;
+    if (b.rearDisplay) b.rearDisplay.material = m;
   }
 
   // A closed street (setClosure: js/missions-wef.js, the march): { pts: [{ x, z }], r } — a bus on it is diverted (off
@@ -580,6 +591,7 @@ export function buildVBD(scene) {
       if (closed !== !!b.diverted) divert(b, closed);
       if (b.diverted) continue;
       if (b.push > 0) b.push -= dt;
+      if (b.hailed) { stepHailed(b, b.route, dt, limits); continue; }
       if (stepBus(b, b.route, dt, limits, rand) === 'end') nextLeg(b);
     }
   }
@@ -662,7 +674,7 @@ export function buildVBD(scene) {
     body.vx = body.vz = 0;
   };
   function hold(b) {
-    b.held = true; b.parked = false; b.speed = 0; b.dwell = 0; b.push = 0;
+    b.held = true; b.parked = false; b.hailed = false; b.speed = 0; b.dwell = 0; b.push = 0;
     b.rearYaw ??= b.yaw;
     // Its body away at once, not with the first pose(): that comes after this frame's collidePlayer, which would find
     // the player's car standing inside the bus it has just taken and shove it a bus's width sideways (onto the kerb)
@@ -698,10 +710,38 @@ export function buildVBD(scene) {
     if (b.rearBody) b.rearBody.own = false;
   }
   function release(b) {
-    b.held = false; b.parked = false; b.speed = 0; b.dwell = DWELL[0];
+    b.held = false; b.parked = false; b.open = false; b.speed = 0; b.dwell = DWELL[0];
+    setService(b, false);
     const i = buses.indexOf(b);
     if (i >= 0) bodies[i].halfL = b.len / 2;
     if (b.rearBody) { setBody(b.rearBody, 0, 0, 0, 0, 0, false); b.rearBody.own = false; }
+  }
+
+  // --- Flagged down by the player on foot (js/gta-takeover.js) ---
+  // hail(): the bus stops for a pedestrian at { x, z }, its hazard lamps on and its door open once it stands, and stays
+  // until it is taken (hold) or let go (unhail)
+  function hail(b, p) {
+    if (b.held || b.parked || b.diverted) return false;
+    // (how far along its route they stand, on the way still ahead of it)
+    let at = b.s, best = Infinity;
+    for (let s = b.s - 20; s <= Math.min(b.route.len, b.s + 70); s += 1) {
+      const c = pointAt(b.route, s, probe), d = Math.hypot(p.x - c.x, p.z - c.z);
+      if (d < best) { best = d; at = s; }
+    }
+    b.hailAt = hailPoint(b.s, b.speed, at);
+    b.hailed = true; b.push = 0; b.blocked = 0;
+    return true;
+  }
+  function unhail(b) {
+    if (!b.hailed) return;
+    b.hailed = false;
+    if (b.speed === 0) b.dwell = 1.5; // (the door closes)
+  }
+  /** A bus driven off its line shows it (Dienstfahrt); back on it, the line again */
+  function setService(b, on) {
+    if (!!b.service === !!on) return;
+    b.service = !!on;
+    showSign(b);
   }
 
   // Near: the model, its decals and display, casting shadows within SHADOW_DISTANCE; far: the box (b.lod, set once
@@ -719,6 +759,11 @@ export function buildVBD(scene) {
       }
       const shadow = !far && d < SHADOW_DISTANCE;
       for (const o of b.lod.shadow) o.castShadow = shadow;
+      // the hazard lamps of a bus stopped off its stops or left standing; the front door open at a stop
+      const near = !b.lod.far, hazard = near && !!(b.hailed || b.parked);
+      const open = near && !!(b.open || (!b.held && !b.parked && (b.speed || 0) < 0.05 && (b.hailed || b.dwell > 1)));
+      for (const o of b.lod.hazard) if (o.visible !== hazard) o.visible = hazard;
+      if (b.lod.door.visible !== open) b.lod.door.visible = open;
     });
   }
 
@@ -796,13 +841,21 @@ export function buildVBD(scene) {
       m.visible = false;
       return m;
     };
+    // The displays and lamps of the articulated bus's two cars: placed on the 12 m model, moved with its two pieces
+    const artSigns = signGeometry({ rear: false, shift: frontCar.shift }), artRear = signGeometry({ front: false, shift: rearCar.shift });
+    const artHazards = hazardGeometry({ rear: false, shift: frontCar.shift }), artRearHazards = hazardGeometry({ front: false, shift: rearCar.shift });
+    const artDoor = doorGeometry({ shift: frontCar.shift });
+    const lamp = (geometry) => { const m = new THREE.Mesh(geometry, lamps); m.visible = false; return m; };
     for (const b of buses) {
       for (const child of [...b.mesh.children]) if (child !== b.display) b.mesh.remove(child);
       const body = new THREE.Mesh(b.art ? frontCar.geometry : citaro, citaroMaterial);
       body.castShadow = body.receiveShadow = true;
       const box = farBox(b.art ? frontCar.len : LENGTH);
       b.mesh.add(body, box);
-      b.lod = { far: false, near: [body, b.display], box: [box], shadow: [body] };
+      const hazard = lamp(b.art ? artHazards : hazards), door = lamp(b.art ? artDoor : doors);
+      b.mesh.add(hazard, door);
+      b.display.visible = true;
+      b.lod = { far: false, near: [body, b.display], box: [box], shadow: [body], hazard: [hazard], door };
       if (b.art) {
         b.frontLen = frontCar.len; b.rearLen = rearCar.len; b.len = frontCar.len + JOINT + rearCar.len;
         // (the rear car: a group of its model, decals and far box, placed as one)
@@ -810,18 +863,20 @@ export function buildVBD(scene) {
         const rearBody = new THREE.Mesh(rearCar.geometry, citaroMaterial);
         rearBody.castShadow = rearBody.receiveShadow = true;
         const rearBox = farBox(rearCar.len);
-        b.rear.add(rearBody, rearBox);
+        const rearHazard = lamp(artRearHazards);
+        b.rearDisplay = new THREE.Mesh(artRear, b.display.material);
+        b.rear.add(rearBody, rearBox, b.rearDisplay, rearHazard);
+        b.lod.hazard.push(rearHazard);
         b.rearArm = rearCar.arm;
         b.joint = new THREE.Mesh(bellowsGeometry(frontCar.profile, JOINT), bellowsMaterial);
         b.joint.castShadow = true;
         group.add(b.rear, b.joint);
         bodies[buses.indexOf(b)].halfL = b.len / 2;
-        b.display.position.set(0, height - 0.32, frontCar.front + 0.03);
-        b.lod.near.push(rearBody, ...addDecals(b.mesh, frontCar.front, -frontCar.len * 0.12), ...addDecals(b.rear, null, rearCar.len * 0.1));
+        b.display.geometry = artSigns;
+        b.lod.near.push(rearBody, b.rearDisplay, ...addDecals(b.mesh, frontCar.front, -frontCar.len * 0.12), ...addDecals(b.rear, null, rearCar.len * 0.1));
         b.lod.box.push(rearBox);
         b.lod.shadow.push(rearBody);
       } else {
-        b.display.position.set(0, height - 0.32, front + 0.03);
         b.lod.near.push(...addDecals(b.mesh, front, -0.6));
       }
     }
@@ -830,10 +885,10 @@ export function buildVBD(scene) {
 
   group.userData.stats = { buses: buses.length, lines: [...new Set(buses.map((b) => b.ref))], routes: routes.length };
   return {
-    group, update, collidePlayer, bodies, buses, routes, hold, pose, park, release, setClosure, JOINT,
+    group, update, collidePlayer, bodies, buses, routes, hold, pose, park, release, hail, unhail, setService, setClosure, JOINT,
     /** For the player driving a line (js/side-income-jobs.js): where a bus stands at distance s of a route, the route
      *  a line carries on with at its end, and a held bus put on a route (its display shows the new destination) */
     pointAt, nextRoute,
-    setRoute(b, route, s = 0, served = -1) { b.route = route; b.s = s; b.served = served; b.display.material = displays.get(route.id); }
+    setRoute(b, route, s = 0, served = -1) { b.route = route; b.s = s; b.served = served; showSign(b); }
   };
 }

@@ -151,9 +151,12 @@ test('the places: the start by the summit station, the casualty at the Bräma\'s
   for (let i = 0; i < people.length; i++) for (let j = i + 1; j < people.length; j++) assert.ok(dist(people[i], people[j]) > 1.2, `${i}/${j}`);
   assert.ok(dist(P.colleague, P.sledge) > 1.2 && dist(P.companion, P.sledge) > 1.2);
   assert.ok(dist(P.hitch, P.casualty) < SOS.care.radius, 'the care ends within reach of the shafts');
-  // the props: the casualty until the care is done, the companion, the cable car's two
-  assert.deepEqual(m.props.map((p) => p.type), ['patient', 'helper', 'helper', 'helper']);
-  assert.equal(m.props[0].hideAfter, 'care');
+  // the people are the runtime's (js/missions-sos.js), no props; the casualty sits facing the sledge, not up the piste
+  assert.deepEqual(m.props, []);
+  assert.equal(P.crew.length, 2);
+  const f = [Math.sin(P.sitting), Math.cos(P.sitting)], to = [P.sledge.x - P.casualty.x, P.sledge.z - P.casualty.z];
+  assert.ok(f[0] * to[0] + f[1] * to[1] > 0.7 * Math.hypot(...to), 'the casualty faces the sledge');
+  assert.ok(f[0] * Math.sin(P.down) + f[1] * Math.cos(P.down) > 0, 'their feet down the piste');
   // the hand-over: outside every building, its ring level enough to stop a sledge in, the crew past it
   const H = P.handover;
   assert.ok(!inBuilding(H.x, H.z));

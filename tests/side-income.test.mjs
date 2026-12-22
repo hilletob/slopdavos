@@ -7,7 +7,7 @@ import {
   BUS, stopPay, stopPar, nextStopIndex, createBusJob,
   SNOW, snowStreets, streetCells, pickStreet, createSnowJob,
   hailText, hailSubText, fareToText, fareSubText, paidText, fareLostText, crystalText,
-  busLineText, busNextText, busDoorsText, busPaidText, busPaidSubText, snowOrderText, snowWayText, snowProgressText, snowDoneText, snowDoneSubText, snowSummerText
+  busToText, busTimeText, busRestText, busPaidText, BUS_STATES, stopName, placeOnLine, lineAt, snowOrderText, snowWayText, snowProgressText, snowDoneText, snowDoneSubText, snowSummerText
 } from '../js/side-income.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { VBD_DATA } from '../js/vbd-data.js';
@@ -278,6 +278,74 @@ test('the bus lines of the map: every route has its stops in driving order, the 
   }
 });
 
+// (a route as js/vbd.js has it)
+function routeOf(v) {
+  const pts = [], cum = [0];
+  for (let i = 0; i < v.pts.length; i += 2) pts.push({ x: v.pts[i], z: v.pts[i + 1] });
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  return { ...v, pts, cum, len: cum[cum.length - 1] };
+}
+const poseAt = (r, s) => {
+  let i = 1;
+  while (i < r.cum.length - 1 && r.cum[i] < s) i++;
+  const a = r.pts[i - 1], b = r.pts[i], l = r.cum[i] - r.cum[i - 1], t = (s - r.cum[i - 1]) / l;
+  const dx = (b.x - a.x) / l, dz = (b.z - a.z) / l;
+  // (in the right-hand lane)
+  return { x: a.x + (b.x - a.x) * t - dz * 1.7, z: a.z + (b.z - a.z) * t + dx * 1.7, heading: Math.atan2(dx, dz) };
+};
+
+test('a bus taken anywhere on its way goes on with the next stop ahead of it, on every route', () => {
+  const routes = VBD_DATA.variants.map(routeOf);
+  for (const r of routes) {
+    for (let k = 0; k + 1 < r.stops.length; k++) {
+      const from = r.stops[k].s, to = r.stops[k + 1].s, s = (from + to) / 2;
+      if (to - from < 40) continue;
+      // in mid-block, the last stop served; its middle 6 m behind its front
+      const p = poseAt(r, s - 6);
+      const l = lineAt({ route: r, s, served: from }, routes, p.x, p.z, p.heading, 6);
+      assert.equal(l.route, r, `${r.name}: its own route`);
+      assert.ok(Math.abs(l.s - s) < 8, `${r.name} at ${Math.round(s)}: found at ${Math.round(l.s)}`);
+      assert.equal(nextStopIndex(r.stops, l.s, l.served), k + 1, `${r.name}: after ${r.stops[k].name}`);
+      assert.ok(l.off < 4);
+    }
+  }
+});
+
+test('a bus left by the player off a stop: from where it stands now, not from where it was in service', () => {
+  const routes = VBD_DATA.variants.map(routeOf), r = routes.find((q) => q.id === 'r12236268');
+  // taken at 100 m, driven to 1500 m without serving a stop, got out of and in again
+  const p = poseAt(r, 1494), l = lineAt({ route: r, s: 100, served: 7 }, routes, p.x, p.z, p.heading, 6);
+  assert.ok(Math.abs(l.s - 1500) < 8 && l.served === -1);
+  assert.equal(r.stops[nextStopIndex(r.stops, l.s, l.served)].s, r.stops.find((st) => st.s > 1500).s);
+  // standing at the stop it has served: that one does not count again
+  const st = r.stops[4], q = poseAt(r, st.s - 6);
+  assert.equal(nextStopIndex(r.stops, ...((o) => [o.s, o.served])(lineAt({ route: r, s: st.s, served: st.s }, routes, q.x, q.z, q.heading, 6))), 5);
+  // turned round on the street: the line's route the other way, if one goes there
+  const main = routes.find((q2) => q2.id === 'r2897694'), at = poseAt(main, 5000);
+  const back = lineAt({ route: main, s: 5006, served: -1 }, routes, at.x, at.z, at.heading + Math.PI, 6);
+  assert.equal(back.route.ref, '301');
+  assert.notEqual(back.route, main);
+  assert.ok(placeOnLine(back.route, at.x, at.z, at.heading + Math.PI).dot > 0.7);
+  // far off the line: its own route from the point nearest, whichever way it faces, and how far off it is
+  const off = lineAt({ route: main, s: 5006, served: -1 }, routes, at.x + 700, at.z + 300, at.heading + Math.PI, 6);
+  assert.equal(off.route, main);
+  assert.ok(off.off > BUS.offLine);
+});
+
+test('the bus: a stop driven past is left out, the terminus never', () => {
+  const job = createBusJob();
+  job.start(LINE, 0, 0);
+  assert.equal(job.passed(100), 0, 'at the stop');
+  assert.equal(job.passed(100 + BUS.passed - 1), 0, 'just past it: one may still back up');
+  assert.equal(job.passed(100 + BUS.passed + 1), 1);
+  assert.equal(job.line.next, 1);
+  assert.equal(job.line.fromS, 100, 'the next leg is paid from the stop left out');
+  assert.ok(job.left > 0, 'and on time by the pace so far');
+  assert.equal(job.passed(1500), 2, 'two at once');
+  assert.equal(job.line.next, 3);
+  assert.equal(job.passed(5000), 0, 'the terminus is driven to');
+});
+
 // --- Clearing snow ---------------------------------------------------------------------------------------------------
 const way = (name, pts, nodeIds, more = {}) => ({ name, kind: 'residential', pts, nodeIds, bridge: false, tunnel: false, width: 6, ...more });
 
@@ -407,16 +475,24 @@ test('the words of the taxi, the bus, the plough and the finds', () => {
   assert.equal(paidText(50, 10), 'Fare Fr. 50, with a tip of Fr. 10');
   assert.equal(paidText(40, 0), 'Fare Fr. 40, no tip: that took a while');
   assert.equal(fareLostText(), 'The passenger got out: no fare');
-  assert.equal(busLineText('301', 'Davos Glaris, Ortolfi'), 'Line 301 to Davos Glaris, Ortolfi');
-  assert.equal(busNextText('Kongresszentrum', '320 m', 42.2), 'Next stop: Kongresszentrum · 320 m · on time for 0:43');
-  assert.equal(busNextText('Kongresszentrum', '320 m', 75), 'Next stop: Kongresszentrum · 320 m · on time for 1:15');
-  assert.equal(busNextText('Kongresszentrum', '320 m', -3), 'Next stop: Kongresszentrum · 320 m · late');
-  assert.equal(busDoorsText('Postplatz'), 'Postplatz: doors open');
-  assert.equal(busPaidText('Postplatz', 20), 'Postplatz · wage Fr. 20');
-  assert.equal(busPaidSubText({ onTime: true }), 'Fr. 5 of it for being on time');
-  assert.equal(busPaidSubText({ onTime: false }), 'Late: no bonus');
-  assert.equal(busPaidSubText({ skipped: 2 }), '2 stops left out');
-  assert.equal(busPaidSubText({ terminus: true, bonus: 60 }), 'Terminus: Fr. 60 of it for the stops served');
+  assert.equal(busToText('Davos Glaris, Ortolfi'), 'to Davos Glaris, Ortolfi');
+  assert.equal(busTimeText(42.2), 'on time: 0:43');
+  assert.equal(busTimeText(75), 'on time: 1:15');
+  assert.equal(busTimeText(-3), 'late');
+  assert.equal(busRestText('Postplatz', 3), 'then Postplatz · 3 more stops');
+  assert.equal(busRestText('Stilli', 1), 'then Stilli, the terminus');
+  assert.equal(busRestText(null, 0), 'terminus');
+  assert.equal(busPaidText({ total: 20, onTime: true }), 'Wage Fr. 20, on time');
+  assert.equal(busPaidText({ total: 15, onTime: false }), 'Wage Fr. 15, late');
+  assert.equal(busPaidText({ total: 15, skipped: 2 }), 'Wage Fr. 15, 2 stops left out');
+  assert.equal(busPaidText({ total: 80, terminus: true, bonus: 60 }), 'Wage Fr. 80, terminus bonus Fr. 60');
+  assert.deepEqual(Object.values(BUS_STATES).map((f) => f()), ['Next stop', 'Stop here', 'Doors open, wait', 'Drive on', 'Off the line']);
+  // the stops' names as the panel and the driver's screen have room for them
+  assert.equal(stopName('Davos Platz, Tobelmühlestrasse'), 'Tobelmühlestrasse');
+  assert.equal(stopName('Davos Platz, Bahnhof'), 'Platz, Bahnhof');
+  assert.equal(stopName('Bahnhof Davos Dorf'), 'Bahnhof Davos Dorf');
+  assert.equal(stopName('Davos Dischma, Teufi'), 'Teufi');
+  assert.equal(stopName('Postplatz'), 'Postplatz');
   assert.equal(snowOrderText('Talstrasse'), 'Clear the snow: Talstrasse');
   assert.equal(snowWayText('350 m'), '350 m to the street · drive along it with the blade');
   assert.equal(snowProgressText(0.456, 35), '46 % cleared · Fr. 35 earned');

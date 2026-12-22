@@ -1533,7 +1533,7 @@ body[data-mode='helicopter'] .gauge-alt {
   box-shadow: 0 0 0 2px #0b0f14, 0 0 0 3px rgba(255, 255, 255, 0.35);
 }
 
-/* the GTA mode's vehicles on the map (js/gta.js overlay): the red H of the helicopters with the rotor's ring, the blue T3 */
+/* the GTA mode's vehicles on the map (js/gta.js overlay): the red H of the helicopters with the rotor's ring, the orange G of the groomers */
 .heli-swatch,
 .vehicle-swatch {
   width: 13px;
@@ -1550,7 +1550,7 @@ body[data-mode='helicopter'] .gauge-alt {
 }
 
 .vehicle-swatch {
-  background: #3b82f6;
+  background: #f97316;
   font-size: 6px;
   box-shadow: 0 0 0 1.5px #0b0f14;
 }
@@ -2435,7 +2435,7 @@ body.touch-enabled .pop-item { min-height: 44px; }
   .mission-bar:empty, .mission-bar[hidden] { display: none; }
 }
 /* (during a mission the touch hint gives way to the mission strip) */
-body:has(#mission-hud) .touch-look-hint { display: none; }
+body:has(#mission-hud) .touch-look-hint, body:has(.side-job:not([hidden])) .touch-look-hint { display: none; }
 /* A mission's own controls in charge (a bar, a dartboard, a cockpit: ownControls(run), js/missions.js): no walking
    or driving meanwhile, so the get-in prompt steps aside (the key bar shows the mission's own keys), on a touch screen
    the joystick and the get-in button as well (the action buttons stay: a mission may have made them its Putt, Throw
@@ -2607,6 +2607,23 @@ body.touch-enabled .mission-prompt { bottom: calc(max(var(--edge), env(safe-area
 .side-job-words { display: flex; flex-direction: column; min-width: 0; }
 .side-job-title { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-job-sub { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-job-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.side-job-row .side-job-title, .side-job-row .side-job-sub { min-width: 0; }
+.side-job-line { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 3px; font-size: 11.5px; color: var(--text-2); }
+.side-job-line[hidden], .side-job-far[hidden], .side-job-state[hidden] { display: none; }
+/* (at the wheel of the line bus: a fixed width, so that the panel does not jump with every stop's name) */
+.side-job.is-line { width: min(calc(100vw - 2 * var(--edge)), 380px); }
+.is-line .side-job-words { flex: 1; }
+.is-line .side-job-title { flex: 1; font-size: 16px; }
+.is-line .side-job-sub { color: var(--text-2); }
+.side-job-badge { flex: none; padding: 1px 7px; border-radius: 5px; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.side-job-way { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-job-time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--francs); }
+.side-job-time[data-late="true"] { color: #fbbf24; }
+.side-job-far { flex: none; font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.side-job-state { flex: none; font-size: 11.5px; font-weight: 700; white-space: nowrap; color: var(--text-2); }
+.side-job-state[data-tone="stop"], .side-job-state[data-tone="off"] { color: var(--taxi); }
+.side-job-state[data-tone="open"], .side-job-state[data-tone="go"] { color: var(--francs); }
 body.hud-minimized .side-job { display: none; }
 
 /* The door of a home (js/homebase-world.js): what it is, what comes with it, what it costs and brings in */

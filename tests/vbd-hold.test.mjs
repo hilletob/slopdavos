@@ -35,6 +35,20 @@ test('a bus taken where its lane clips a house is set beside it, towards the roa
   assert.equal(clearSpotBeside(0, 0, 0, () => false), null, 'nothing near: the caller keeps its place');
 });
 
+// js/vbd.js nextRoute, taken from the source in the same way, over the mapped routes
+test('at the end of every route the bus goes on with one that starts there: the 303 and the 304 as each other', async () => {
+  const { VBD_DATA } = await import('../js/vbd-data.js');
+  const routes = VBD_DATA.variants.map((v) => ({ ...v, pts: Array.from({ length: v.pts.length / 2 }, (_, i) => ({ x: v.pts[2 * i], z: v.pts[2 * i + 1] })) }));
+  const a = source.indexOf('  const RING = '), b = source.indexOf('\n  }\n', a) + 4;
+  const nextRoute = new Function('routes', `${source.slice(a, b)}\nreturn nextRoute;`)(routes);
+  for (const r of routes) {
+    const q = nextRoute(r), end = r.pts[r.pts.length - 1];
+    assert.notEqual(q, r, r.name);
+    assert.ok(Math.hypot(q.pts[0].x - end.x, q.pts[0].z - end.z) < 400, `${r.name}: on with ${q.name}`);
+    assert.ok(q.ref === r.ref || (/^30[34]$/.test(q.ref) && /^30[34]$/.test(r.ref)), `${r.name}: ${q.ref}`);
+  }
+});
+
 // js/vbd.js collidePlayer, taken from the source like hold() above and run over plain bodies
 test('the cargo bike meets a bus with its own box and mass, not the car\'s', async () => {
   const physics = await import('../js/vehicle-physics.js');

@@ -11,7 +11,7 @@ import { createRhythm, createHeadbang, headbangTap, headbangAdvance } from './mi
 //  - anti-wef-demo: on foot, megaphone in hand, at the head of a registered march down the Promenade: a peaceful and comic
 //    affair, a chant in call and response, a police liaison to talk to, a rally point short of the security fence.
 // Both share the trail (createTrail ...) and its followers (stepFollowers), and the way the traffic gives way
-// (js/missions-wef.js holds the cars near the convoy back and lets them pull over, yieldStep).
+// (js/missions-wef.js holds the cars near the convoy back and lets them pull over, js/traffic.js v.slow and v.aside).
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const dist2d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -121,13 +121,6 @@ export function routeAhead(route, s, reach = 70, until = Infinity) {
   return { x: p.x, z: p.z };
 }
 const arcOf = (route, p) => projectRoute(route, p.x, p.z, 0, 0, 1e9).s;
-
-// --- The traffic gives way -----------------------------------------------------------------------------------------------
-/** A vehicle holding back for the convoy, one step: `speed` braked towards a stop; `side` eased out to the kerb (m right of
- *  its lane). (js/missions-wef.js applies it to js/traffic.js's vehicles near the convoy.) */
-export function yieldStep(speed, side, dt, { brake = 6, kerb = 2.3, rate = 1.6 } = {}) {
-  return { speed: Math.max(0, speed - brake * dt), side: Math.min(kerb, side + rate * dt) };
-}
 
 // =========================================================================================================================
 // 1. The escort

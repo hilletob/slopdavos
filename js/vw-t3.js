@@ -1,12 +1,17 @@
 import * as THREE from 'three/webgpu';
-import { float, vec2, color, attribute, abs, fract, min, max, clamp, mix, step, smoothstep, length, fwidth, uniform, texture } from 'three/tsl';
+import { float, vec2, floor, color, attribute, abs, fract, min, max, clamp, mix, step, smoothstep, length, fwidth, texture } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cityUniforms } from './tsl-materials.js';
-import { plateAtlasTexture, PLATE_ATLAS } from './plates.js';
+import { plateAtlasTexture, PLATE_ATLAS, PLATE_COUNT, POLICE_PLATE } from './plates.js';
 import { buildSteerableWheelGeo } from './actor-models.js';
+import { T3_MIRROR } from './vehicle-specs.js';
 
 // js/vw-t3.js
-// The player's van: a VW T3 (Transporter / Caravelle bus, 1985–90) in royal blue with a white roof.
+// The VW T3 (Transporter / Caravelle bus, 1985–90), its roof white over a body in one of its period colours: a few of them
+// drive in the street traffic (js/traffic.js, instanced: createVwT3Traffic), and the player's car (js/controllers.js,
+// createVwT3Van) is one, worn when a T3 is taken from the traffic (js/gta-takeover.js) and in the missions that bring
+// their own van. All of them share the body's vertex buffers and one material, so one shader: colour and lamps come with
+// the instance (paintColor, carState), the player's van being a draw of one instance.
 // The body is a real mesh, assets/models/vw-t3-body.glb (tools/build-vw-t3.mjs), from
 //   "VW T3 Van scale1-100 lowpoly for 3D-printing" by fishermans garage (https://sketchfab.com/fishermans),
 //   https://sketchfab.com/3d-models/vw-t3-van-scale1-100-lowpoly-for-3d-printing-b26d56e82819444aa2379e6461500ff6,
@@ -18,13 +23,15 @@ import { buildSteerableWheelGeo } from './actor-models.js';
 // plates, the blue/white split, the steel wheels) is painted by one TSL material from object-space position & normal,
 // in the manner of the lofted traffic cars (actor-models.js).
 // The GLB is fetched when this module loads; until it is there (or if it fails) the van is the old procedural body: one
-// side-view profile extruded across the width with rounded edges, bumpers, wheel houses & mirrors from boxes.
-// upgradeVwT3Body(mesh) swaps the mesh's geometry once the GLB has arrived.
+// side-view profile extruded across the width with rounded edges, bumpers, wheel houses & mirrors from boxes. The meshes
+// made so far get the GLB's body when it arrives (`waiting`).
 
 // Dimensions (m): length 4.57, width 1.85, height 1.95, wheelbase 2.45; origin at the middle of the body, z = forward.
 // The wheel, lamp & window positions follow the mesh (tools/build-vw-t3.mjs prints the wheels).
 const T3 = {
   name: 'vw-t3',
+  label: 'VW T3',
+  chase: [9, 1.9], // the chase camera: a little further back and flatter than the bike's (the van is long and its roof is high)
   zFront: 2.285,
   zRear: -2.285,
   halfWidth: 0.925,
@@ -42,6 +49,10 @@ const T3 = {
 T3.wheelZ = T3.axles[0];
 T3.lamps = [T3.headlight[1], T3.taillight[1]];
 T3.lampX = [T3.headlight[0], T3.taillight[0]];
+
+/** The body colours, the roof white over each: royal blue (the player's in the missions) first; Marino yellow, Orient red,
+ *  Samos beige, taiga green, Median blue, Assuan brown, pastel white */
+const T3_PAINTS = [0x2c38b2, 0xd9a21c, 0x9a2a20, 0xc4b189, 0x3d5a40, 0x3a639c, 0x664631, 0xe4e0d0];
 
 const PARTS = { BODY: 0, TYRE: 2, RIM: 3, TRIM: 4, MIRROR: 5, ROOF: 6, LINER: 7 }; // TYRE & RIM as in actor-models.js
 const BEVEL = 0.09; // rounding of every body edge (procedural body)
@@ -91,10 +102,10 @@ function parseBodyGlb(buffer) {
 const bodyReady = (typeof fetch === 'function'
   ? fetch(BODY_URL).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`))))
   : Promise.reject(new Error('no fetch')))
-  .then((buffer) => (meshBody = parseBodyGlb(buffer)))
+  .then((buffer) => { meshBody = parseBodyGlb(buffer); return true; })
   .catch((err) => {
     console.warn('vw-t3: body mesh not loaded, keeping the procedural van', err);
-    return null;
+    return false;
   });
 
 // ---- The procedural body (fallback) ----------------------------------------------------------------------------------
@@ -152,12 +163,22 @@ function buildBody() {
   return part(toCreasedNormals(g, 0.6), PARTS.BODY);
 }
 
-// Tall black mirrors on short arms at the front corners of the door windows (both bodies)
+// Tall black mirrors out from the door windows' front lower corners, each on its arm (both bodies): an upright housing with
+// rounded corners, the glass in its back face
 function buildMirrors() {
-  const list = [];
+  const list = [], { at, size: [w, h, d], turn, arm: [from, to] } = T3_MIRROR;
+  const c = 0.03, bevel = 0.012, u = w / 2 - bevel, v = h / 2 - bevel;
+  const shape = new THREE.Shape().moveTo(-u + c, -v).lineTo(u - c, -v).quadraticCurveTo(u, -v, u, -v + c).lineTo(u, v - c)
+    .quadraticCurveTo(u, v, u - c, v).lineTo(-u + c, v).quadraticCurveTo(-u, v, -u, v - c).lineTo(-u, -v + c).quadraticCurveTo(-u, -v, -u + c, -v);
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]), slope = Math.atan2(to[1] - from[1], to[0] - from[0]);
   for (const side of [-1, 1]) {
-    list.push(part(new THREE.BoxGeometry(0.17, 0.03, 0.035).rotateZ(side * 0.32).translate(side * 0.895, 1.295, 1.72), PARTS.TRIM));
-    list.push(part(new THREE.BoxGeometry(0.045, 0.21, 0.14).translate(side * 0.99, 1.39, 1.71), PARTS.MIRROR));
+    // (rotateY(+turn) looks the back face to -x, inwards on the left (+x), so the right one turns the other way)
+    const put = (g) => g.rotateY(side * turn).translate(side * at[0], at[1], at[2]);
+    list.push(part(put(new THREE.ExtrudeGeometry(shape, { depth: d - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 2 })
+      .translate(0, 0, bevel - d / 2)), PARTS.TRIM));
+    list.push(part(put(new THREE.PlaneGeometry(w - 0.03, h - 0.03).rotateY(Math.PI).translate(0, 0, -d / 2 - 0.002)), PARTS.MIRROR));
+    list.push(part(new THREE.BoxGeometry(length, 0.028, 0.032).rotateZ(side * slope)
+      .translate(side * (from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2), PARTS.TRIM));
   }
   return list;
 }
@@ -175,47 +196,113 @@ function buildFittings() {
   return list;
 }
 
-/**
- * The van's body, bumpers & mirrors in one geometry (position, normal, partId). The mesh body once it has loaded,
- * the procedural one before (geometry.userData.vwT3Body: 'mesh' | 'procedural'). Never empty.
- */
+/** The van's body, bumpers & mirrors in one geometry (position, normal, partId): the mesh body once it has loaded, the
+ *  procedural one before. Built once: every van draws the same vertex buffers. */
+let bodyGeometry = null;
 function buildVwT3Geometry() {
+  if (bodyGeometry) return bodyGeometry;
   let g = null;
   if (meshBody) {
     try {
-      g = mergeGeometries([meshBody.clone(), ...buildMirrors()]);
-      if (g) g.userData.vwT3Body = 'mesh';
+      g = mergeGeometries([meshBody, ...buildMirrors()]);
     } catch (err) {
       console.warn('vw-t3: mesh body unusable', err);
-      g = null;
     }
+    meshBody = null; // (merged now)
   }
-  if (!g || !g.attributes.position.count) {
-    g = mergeGeometries([buildBody(), ...buildFittings(), ...buildMirrors()]);
-    g.userData.vwT3Body = 'procedural';
-  }
+  if (!g || !g.attributes.position.count) g = mergeGeometries([buildBody(), ...buildFittings(), ...buildMirrors()]);
   g.computeBoundingBox();
   g.computeBoundingSphere();
+  return (bodyGeometry = g);
+}
+
+const wheelGeometries = {};
+const buildVwT3WheelGeo = (side) => (wheelGeometries[side] ??= buildSteerableWheelGeo(T3, side));
+
+/** The far stand-in (~170 triangles): the outline as a prism, bumpers, blocks for the wheels; the material paints the rest */
+function buildVwT3ProxyGeometry() {
+  const zF = T3.zFront, zR = T3.zRear, w = T3.halfWidth;
+  const outline = new THREE.Shape([[zR, 0.42], [zF, 0.42], [zF, 1.1], [zF - 0.08, 1.26], [1.7, 1.85], [1.5, T3.height], [zR + 0.2, T3.height], [zR + 0.03, 1.72]]
+    .map(([z, y]) => new THREE.Vector2(z, y)));
+  const g = new THREE.ExtrudeGeometry(outline, { depth: 2 * w, bevelEnabled: false }).translate(0, 0, -w).rotateY(-Math.PI / 2);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) * (1 - 0.035 * Math.min(1, Math.max(0, (pos.getY(i) - 1.18) / 0.77))));
+  const list = [part(g, PARTS.BODY)];
+  for (const end of [zF, zR]) list.push(part(new THREE.BoxGeometry(1.9, 0.16, 0.14).translate(0, T3.plates[0], end - Math.sign(end) * 0.04), PARTS.TRIM));
+  const r = T3.wheelRadius;
+  for (const side of [-1, 1]) for (const z of T3.axles) {
+    list.push(part(new THREE.BoxGeometry(0.2, r * 1.7, r * 1.7).translate(side * (T3.wheelX + 0.05), r * 0.9, z), PARTS.LINER));
+    list.push(part(new THREE.BoxGeometry(0.02, r, r).translate(side * (T3.wheelX + 0.16), r, z), PARTS.ROOF));
+  }
+  return mergeGeometries(list);
+}
+
+// `shared`'s vertex buffers with the instances' colour and lamps beside them
+function withInstances(shared, paint, state) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(shared.attributes)) g.setAttribute(name, a);
+  if (shared.index) g.setIndex(shared.index); // (the wheels')
+  g.setAttribute('paintColor', paint);
+  g.setAttribute('carState', state);
+  if (!shared.boundingSphere) shared.computeBoundingSphere();
+  g.boundingSphere = shared.boundingSphere.clone();
   return g;
 }
+const instanceColours = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+const instanceStates = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
 
-/** Puts the mesh body on `mesh` (made with buildVwT3Geometry) as soon as the GLB has loaded; resolves to true if so. */
-function upgradeVwT3Body(mesh) {
-  if (mesh.geometry?.userData.vwT3Body === 'mesh') return Promise.resolve(true);
-  return bodyReady.then((body) => {
-    if (!body) return false;
-    const g = buildVwT3Geometry();
-    if (g.userData.vwT3Body !== 'mesh') return false;
-    const old = mesh.geometry;
-    mesh.geometry = g;
-    old?.dispose();
-    return true;
-  });
+let waiting = new Set(); // the bodies made so far ([mesh, paint, state]): they get the GLB's geometry when it arrives (then null)
+function bodyMesh(count, paint, state) {
+  const mesh = new THREE.InstancedMesh(withInstances(buildVwT3Geometry(), paint, state), createVwT3Material(), count);
+  waiting?.add([mesh, paint, state]);
+  return mesh;
+}
+bodyReady.then((loaded) => {
+  if (loaded) {
+    bodyGeometry = null;
+    for (const [mesh, paint, state] of waiting) {
+      mesh.geometry = withInstances(buildVwT3Geometry(), paint, state);
+      mesh.boundingSphere = null;
+    }
+  }
+  waiting = null;
+});
+
+/**
+ * The player's van: { body, wheel(side), paint(rgb), carState, lampState, sync() }. `body` and the wheels are draws of one
+ * instance. `carState.value`: x brake, y left (+x) & z right (-x) indicators, w reverse; `lampState.value`: x headlamps on,
+ * y high beam; sync() hands them to the GPU when they changed.
+ */
+function createVwT3Van() {
+  const colour = instanceColours(1), state = instanceStates(1), identity = new THREE.Matrix4();
+  const one = (mesh) => { mesh.setMatrixAt(0, identity); return mesh; };
+  const carState = { value: new THREE.Vector4(0, 0, 0, 0) }, lampState = { value: new THREE.Vector2(0, 0) };
+  const paint = (rgb) => { colour.array.set(rgb); colour.needsUpdate = true; };
+  paint(new THREE.Color(T3_PAINTS[0]).toArray());
+  return {
+    body: one(bodyMesh(1, colour, state)),
+    wheel: (side) => one(new THREE.InstancedMesh(withInstances(buildVwT3WheelGeo(side), colour, state), createVwT3Material(), 1)),
+    paint, carState, lampState,
+    sync() {
+      const s = carState.value, l = lampState.value, a = state.array, w = lampCode(l.x > 0.5, l.y > 0.5, s.w > 0.5);
+      if (a[0] === s.x && a[1] === s.y && a[2] === s.z && a[3] === w) return;
+      state.set([s.x, s.y, s.z, w]);
+      state.needsUpdate = true;
+    }
+  };
 }
 
-function buildVwT3WheelGeo(side) {
-  return buildSteerableWheelGeo(T3, side);
+/** `count` vans of the traffic (js/traffic.js): { near, far, wheelLeft, wheelRight }, instanced draws; the colour and the
+ *  lamps of each in the `paintColor` and `carState` attributes of near and far (carState.w: lampCode) */
+function createVwT3Traffic(count) {
+  const far = new THREE.InstancedMesh(withInstances(buildVwT3ProxyGeometry(), instanceColours(count), instanceStates(count)), createVwT3Material(), count);
+  const colour = instanceColours(count * 2), state = instanceStates(count * 2); // (not read on a wheel; the material wants them)
+  const wheels = (side) => new THREE.InstancedMesh(withInstances(buildVwT3WheelGeo(side), colour, state), createVwT3Material(), count * 2);
+  return { near: bodyMesh(count, instanceColours(count), instanceStates(count)), far, wheelLeft: wheels(-1), wheelRight: wheels(1) };
 }
+
+/** carState.w of a van: its headlamps and tail lamps on, the high beam, the reverse lamps (0: dark, nobody in it) */
+const lampCode = (on, high = false, reverse = false) => (on ? (high ? 2 : 1) : 0) + (reverse ? 4 : 0);
 
 // ---- Material ---------------------------------------------------------------------------------------------------------
 // Signed distance to a rounded box (half sizes hw, hh, corner radius r) around the origin of (u, v)
@@ -239,13 +326,12 @@ const segment = (u, v, [ax, ay], [bx, by]) => {
 
 let _material = null;
 /**
- * The van's TSL material (body, fittings & wheels). `material.userData.carState` is the lamp uniform shared with the
- * lofted cars: x brake, y left (+x) & z right (-x) indicators, w reverse. `material.userData.lampState` (vec2): x
- * headlamps on, y high beam.
+ * The vans' one TSL material (body, fittings & wheels). The instance brings its body colour (`paintColor`, linear rgb) and
+ * its lamps (`carState`: x brake, y left (+x) & z right (-x) indicators, w lampCode()).
  */
 function createVwT3Material() {
   if (_material) return _material;
-  const state = uniform(new THREE.Vector4(0, 0, 0, 0));
+  const state = attribute('carState', 'vec4'), paint = attribute('paintColor', 'vec3');
   const one = float(1);
   const p = attribute('position', 'vec3');
   const n = attribute('normal', 'vec3');
@@ -328,7 +414,8 @@ function createVwT3Material() {
   const redLens = lens.mul(one.sub(max(turnRearSection, reverseSection)));
   const tailColor = mix(mix(color(0xa8141c), color(0xc8701c), turnRearSection), color(0xc4ccd0), reverseSection);
 
-  // Swiss plates (plates.js, plate 0 from Graubünden): front 300 × 80 mm on the bumper, rear 500 × 110 mm on the lid
+  // Swiss plates (plates.js; the royal blue van's is plate 0, GR 107922, the others' go by their colour, as the traffic
+  // cars' do, past the police's): front 300 × 80 mm on the bumper, rear 500 × 110 mm on the lid
   const [plateFY, plateRY] = T3.plates;
   const plateFX = -0.3;
   const onBumperFront = smoothstep(0.55, 0.75, n.z).mul(step(T3.zFront - 0.05, p.z)).mul(isTrim);
@@ -336,8 +423,12 @@ function createVwT3Material() {
   const plateRear = cov(boxSdf(p.x, p.y.sub(plateRY), 0.25, 0.055, 0.006)).mul(rear);
   const plateLamp = cov(boxSdf(p.x, p.y.sub(plateRY + 0.085), 0.07, 0.016, 0.008)).mul(rear);
   const atlas = plateAtlasTexture();
-  const cell = (u, v, top, h) => vec2(clamp(u, 0.004, 0.996).div(PLATE_ATLAS.cols),
-    one.sub(one.sub(clamp(v, 0.01, 0.99)).mul(h).add(top).div(PLATE_ATLAS.size)));
+  const hashed = floor(fract(paint.r.mul(7).add(paint.g.mul(13)).add(paint.b.mul(17))).mul(PLATE_COUNT));
+  const isBlue = step(length(paint.sub(color(T3_PAINTS[0]))), 0.02);
+  const plate = mix(hashed.add(step(abs(hashed.sub(POLICE_PLATE)), 0.5)), float(0), isBlue).toVar();
+  const plateRow = floor(plate.div(PLATE_ATLAS.cols)), plateCol = plate.sub(plateRow.mul(PLATE_ATLAS.cols));
+  const cell = (u, v, top, h) => vec2(plateCol.add(clamp(u, 0.004, 0.996)).div(PLATE_ATLAS.cols),
+    one.sub(plateRow.add(one.sub(clamp(v, 0.01, 0.99))).mul(h).add(top).div(PLATE_ATLAS.size)));
   const rearPlateColor = texture(atlas, cell(p.x.div(-0.5).add(0.5), p.y.sub(plateRY).div(0.11).add(0.5), 0, PLATE_ATLAS.rearH)).rgb;
   const frontPlateColor = texture(atlas, cell(p.x.sub(plateFX).div(0.3).add(0.5), p.y.sub(plateFY).div(0.08).add(0.5), PLATE_ATLAS.frontY, PLATE_ATLAS.frontH)).rgb;
 
@@ -372,7 +463,7 @@ function createVwT3Material() {
 
   // ---- Colour ---------------------------------------------------------------------------------------------------------
   const ao = smoothstep(0.32, 0.8, p.y).mul(0.18).add(0.82);
-  let body = mix(color(0x2c38b2), color(0xe6e8e4), roofWhite).mul(ao);
+  let body = mix(paint, color(0xe6e8e4), roofWhite).mul(ao);
   body = body.mul(swages.add(1)).mul(one.sub(ribs.mul(0.12)));
   body = mix(body, color(0x101215), max(max(seams, gutter.mul(0.7)), handles));
   body = mix(body, color(0x16181b).mul(camperShade), camper);
@@ -440,23 +531,21 @@ function createVwT3Material() {
   // ---- Emissive: headlamps at night, tail & brake lamps, indicators, reverse lamps ----------------------------------
   const night = smoothstep(0.6, 1.15, cityUniforms.uInteriorGlow);
   const blink = max(state.y.mul(step(0.0, p.x)), state.z.mul(step(p.x, 0.0)));
-  // lampState: x headlamps switched on (the van being driven), y high beam (brighter lenses)
-  const lampState = uniform(new THREE.Vector2(1, 0));
-  const headlamps = color(0xfff8ec).mul(headLens.mul(lampState.y.mul(2.6).add(2.2))).mul(night).mul(lampState.x);
-  const tail = color(0xff0a12).mul(redLens.mul(state.x.mul(2.1).add(night.mul(0.45))));
+  // (lampCode: the reverse lamps, the high beam's brighter lenses, the headlamps and tail lamps while somebody drives)
+  const reversing = step(3.5, state.w), lit = state.w.sub(reversing.mul(4)), lampsOn = step(0.5, lit), highBeam = step(1.5, lit);
+  const headlamps = color(0xfff8ec).mul(headLens.mul(highBeam.mul(2.6).add(2.2))).mul(night).mul(lampsOn);
+  const tail = color(0xff0a12).mul(redLens.mul(state.x.mul(2.1).add(night.mul(lampsOn).mul(0.45))));
   const turn = color(0xff9a14).mul(max(turnFront, turnRear).mul(blink).mul(2.2));
-  const reverse = color(0xf0f6ff).mul(reverseLens.mul(state.w).mul(1.8));
-  const plateLight = color(0xfff4e0).mul(plateRear.mul(night).mul(0.25));
+  const reverse = color(0xf0f6ff).mul(reverseLens.mul(reversing).mul(1.8));
+  const plateLight = color(0xfff4e0).mul(plateRear.mul(night).mul(lampsOn).mul(0.25));
 
   const mat = new THREE.MeshStandardNodeMaterial();
   mat.colorNode = col;
   mat.roughnessNode = rough;
   mat.metalnessNode = metal;
   mat.emissiveNode = headlamps.add(tail).add(turn).add(reverse).add(plateLight);
-  mat.userData.carState = state;
-  mat.userData.lampState = lampState;
   _material = mat;
   return mat;
 }
 
-export { T3, buildVwT3Geometry, buildVwT3WheelGeo, createVwT3Material, upgradeVwT3Body };
+export { T3, T3_PAINTS, createVwT3Van, createVwT3Traffic, lampCode };

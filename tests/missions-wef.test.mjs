@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  WEF_MISSIONS, WEF_ESCORT_MISSION, ANTI_WEF_MISSION, createTrail, trailPush, trailAt, trailLength, trailBend, createFollower, stepFollowers, routeOf, projectRoute, routeAhead, yieldStep,
+  WEF_MISSIONS, WEF_ESCORT_MISSION, ANTI_WEF_MISSION, createTrail, trailPush, trailAt, trailLength, trailBend, createFollower, stepFollowers, routeOf, projectRoute, routeAhead,
   ESCORT, ESCORT_START, ESCORT_ROUTE, ESCORT_ROUTE_PTS, ESCORT_SEED, ESCORT_LENGTH, PICKUP, DROPOFF, WEF_GATES, ROADBLOCK, DETOUR_TURN, createEscort, escortStep, escortRadio, escortScore, escortBlocked, escortDelay, cohesionShare, isCrash, roadblockPush,
   MARCH, MARCH_ROUTE, MARCH_ROUTE_PTS, MARCH_SEED, MARCH_START, MARCH_RHYTHM, MARCH_SLOGANS, LIAISON, RALLY, FENCE, createMarch, marchStep, marchCall, marchChoose, marchScore, chantQuality, routeShare
 } from '../js/missions-data-wef.js';
@@ -125,13 +125,6 @@ test('route: projection stays near the running arc length', () => {
   const q = routeAhead(r, 90, 30);
   assert.ok(Math.abs(q.x - 100) < 1e-6 && Math.abs(q.z - 20) < 1e-6);
   assert.deepEqual(routeAhead(r, 90, 30, 95), { x: 95, z: 0 });
-});
-
-test('traffic: a held car brakes to a stop and eases out to the kerb', () => {
-  let y = { speed: 12, side: 0 };
-  for (let i = 0; i < 300; i++) y = yieldStep(y.speed, y.side, DT);
-  assert.equal(y.speed, 0);
-  assert.ok(y.side > 2 && y.side <= 2.3);
 });
 
 // --- Where things stand ---------------------------------------------------------------------------------------------------

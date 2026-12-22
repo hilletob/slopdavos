@@ -7,8 +7,9 @@ import { releaseVehicle } from './hijack.js';
 import { t, setLocalizedText } from './i18n.js';
 import {
   ESCORT, ESCORT_ROUTE, WEF_GATES, ROADBLOCK, PICKUP, DROPOFF, escortRadio, escortBlocked, escortDelay, escortScore, roadblockPush, projectRoute, trailAt,
-  MARCH, MARCH_ROUTE, MARCH_RHYTHM, MARCH_SLOGANS, FENCE, RALLY, marchCall, marchChoose, chantQuality, marchScore, yieldStep
+  MARCH, MARCH_ROUTE, MARCH_RHYTHM, MARCH_SLOGANS, FENCE, RALLY, marchCall, marchChoose, chantQuality, marchScore
 } from './missions-data-wef.js';
+import { pullRoom } from './missions-data-ambulance.js';
 import { el } from './dom.js';
 
 // js/missions-wef.js
@@ -205,29 +206,36 @@ function holdTraffic(run, pts, radius, dt, closure = null) {
       if (closure && closure.some((p) => Math.abs(v.x - p.x) < CLOSURE_R && Math.abs(v.z - p.z) < CLOSURE_R)) {
         v.conn = v.trail = v.commit = v.move = null;
         v.speed = 0;
-        v._wefSide = 0;
+        letGo(v);
         releaseVehicle(v);
         continue;
       }
-      if (v.conn) continue; // (on a junction: it clears the way by driving on)
+      if (v.conn) { letGo(v); continue; } // (on a junction: it clears the way by driving on)
       let near = false;
       for (const p of pts) {
         const dx = v.x - p.x, dz = v.z - p.z;
         if (Math.abs(dx) < radius && Math.abs(dz) < radius && dx * dx + dz * dz < r2) { near = true; break; }
       }
-      if (!near) { if (v._wefSide) v._wefSide = 0; continue; }
-      const y = yieldStep(v.speed, v._wefSide || 0, dt);
-      v.speed = y.speed;
-      v.impactTime = Math.max(v.impactTime, 0.25); // (js/traffic.js: a driver who does not accelerate for a moment)
-      if (!v.bus) { v._wefSide = y.side; v.dl = Math.max(v.dl, y.side); v.dlv = 0; }
+      if (!near) { letGo(v); continue; }
+      // (js/traffic.js steers it over to the kerb and brakes it to a stand itself; a bus stops in its lane)
+      v._wefHeld = true;
+      v.slow = 0;
+      if (!v.bus) v.aside = pullRoom(v.edge.half, v.edge.lanes[v.lane], v.halfWidth, 1);
     }
   }
+}
+/** A vehicle held back drives on, back to the middle of its lane */
+function letGo(v) {
+  if (!v._wefHeld) return;
+  v._wefHeld = false;
+  v.aside = 0;
+  v.slow = Infinity;
 }
 function releaseTraffic(run) {
   run.hooks.vbd?.setClosure?.(null);
   const tr = run.hooks.traffic;
   if (!tr) return;
-  for (const list of [tr.cars, tr.buses, tr.bikes]) for (const v of list || []) if (v._wefSide) v._wefSide = 0;
+  for (const list of [tr.cars, tr.buses, tr.bikes]) for (const v of list || []) letGo(v);
 }
 
 /** A traffic body (js/traffic.js tramBodies) for something on the trail */

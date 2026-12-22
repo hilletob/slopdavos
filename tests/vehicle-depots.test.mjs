@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   DEPOTS, ENTER_RADIUS, VEHICLE_FOOTPRINTS, VEHICLE_LABELS, GTA_START, EXIT_MAX_AGL,
   distanceToVehicle, findEnterable, canExit, exitSpots, pickExitSpot, inSeason, seasonOf, depotsByDistance,
-  RETURN_TYPES, RETURN_AFTER_MS, RETURN_UNSEEN_M, DEPOT_RADIUS, atDepot, returnDepot, shouldReturn
+  RETURN_TYPES, ROAD_TYPES, RETURN_AFTER_MS, RETURN_UNSEEN_M, DEPOT_RADIUS, atDepot, returnDepot, shouldReturn
 } from '../js/vehicle-depots.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { HELIPAD } from '../js/helipad.js';
@@ -28,8 +28,9 @@ test('depots: the places asked for, per type', () => {
   assert.ok(of('snowcat').length >= 6, 'six groomer depots');
   assert.ok(of('snowcat').every((d) => d.season === 'winter'), 'groomers only in winter');
   assert.ok(of('helicopter').length >= 6, 'six helicopter depots: three in the valley (Spital, Stilli, Glaris)');
-  assert.ok(of('car').length >= 2);
-  assert.equal(of('cyclist').length, 0, 'no fixed bike stands');
+  // cars, quads and bikes are taken from the traffic: none at a fixed place
+  for (const type of ROAD_TYPES) assert.equal(of(type).length, 0, `no fixed ${type}`);
+  assert.deepEqual([...new Set(DEPOTS.map((d) => d.type))].sort(), ['helicopter', 'snowcat']);
   // the Rega on the hospital's pad (js/helipad.js)
   assert.ok(of('helicopter').some((d) => Math.hypot(d.x - HELIPAD.x, d.z - HELIPAD.z) < 1));
   // no two vehicles on top of each other
@@ -79,12 +80,9 @@ test('strays come home: a helicopter left off its pads goes to the nearest empty
   assert.equal(returnDepot(DEPOTS, 'helicopter', 0, 0, helis.map(({ x, z }) => ({ x, z }))), null);
 });
 
-test('the start: on foot by the Bahnhof Davos Platz, a T3 within sight (< 60 m)', () => {
+test('the start: on foot by the Bahnhof Davos Platz', () => {
   const platz = DAVOS_DATA.stations.find((s) => s.name === 'Davos Platz');
   assert.ok(Math.hypot(GTA_START.x - platz.x, GTA_START.z - platz.z) < 40);
-  const nearest = (type) => depotsByDistance(DEPOTS, type, GTA_START.x, GTA_START.z)[0];
-  const d = nearest('car');
-  assert.ok(Math.hypot(d.x - GTA_START.x, d.z - GTA_START.z) < 60, d.id);
 });
 
 test('seasons: groomers in winter only, the rest always', () => {

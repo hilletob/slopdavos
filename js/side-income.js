@@ -11,7 +11,8 @@ import { francsText } from './economy.js';
 // for a quick ride. Driving past costs nothing. The ride is a small state machine (createTaxi) stepped every frame
 // with where the player is; where a passenger can stand and where the places are comes from outside.
 //
-// The line bus: whoever drives a bus of the VBD (js/vbd.js, taken at a stop) drives its line on. Stop at the next stop,
+// The line bus: whoever drives a bus of the VBD (js/vbd.js, taken anywhere on its way) drives its line on, from where the
+// bus is (placeOnLine, lineAt). Stop at the next stop,
 // keep standing while the doors are open, and the wage for that stop comes in (BUS.base + BUS.perKm along the route
 // since the last one), a little more when on time; at the terminus a bonus for the stops served, then the line turns.
 //
@@ -139,7 +140,10 @@ export const BUS = {
   parSpeed: 7.5, parSlack: 18, // m/s along the route and s on top: the par time of a leg (the doors' time is in it)
   stopRadius: 12, stopSpeed: 0.8, // m from the stop's point (the bus's middle), and slower than this: standing at it
   doors: 2.5, // s to stand with the doors open
-  lookAhead: 3 // a stop driven past can be left out: one of the next few counts too
+  lookAhead: 3, // a stop driven past can be left out: one of the next few counts too
+  passed: 70, // m past a stop along the route: it is left out, the next one is driven to
+  near: 45, // m from the stop: the driver is told to pull in
+  offLine: 60, backOn: 35 // m from the route: further off the bus is off its line, nearer than that on it again
 };
 /** The wage for a stop `metres` of route after the last one, to 5 francs */
 export const stopPay = (metres) => Math.max(10, round5(BUS.base + (BUS.perKm * Math.max(0, metres)) / 1000));
@@ -148,6 +152,50 @@ export const stopPar = (metres) => Math.max(0, metres) / BUS.parSpeed + BUS.parS
 /** The stop of `stops` (in driving order, each with its `s` along the route) a bus at `s` that has served up to
  *  `served` drives to: its index, or -1 at the end of the route */
 export const nextStopIndex = (stops, s, served = -1) => stops.findIndex((st) => st.s > served && st.s >= s - 3);
+
+/**
+ * Where on `route` ({ pts: [{ x, z }], cum, len }) a bus at (x, z) is, by its middle: { s, d (m from the route), dot (its
+ * `heading` along the route: 1 the route's way, -1 against it) }; looked for between `from` and `to` along it.
+ */
+export function placeOnLine(route, x, z, heading, from = 0, to = Infinity) {
+  let best = null;
+  const hx = Math.sin(heading), hz = Math.cos(heading);
+  for (let i = 1; i < route.pts.length; i++) {
+    if (route.cum[i] < from || route.cum[i - 1] > to) continue;
+    const a = route.pts[i - 1], b = route.pts[i], len = route.cum[i] - route.cum[i - 1];
+    if (len < 1e-6) continue;
+    const dx = (b.x - a.x) / len, dz = (b.z - a.z) / len, t = clamp((x - a.x) * dx + (z - a.z) * dz, 0, len);
+    const d = Math.hypot(a.x + dx * t - x, a.z + dz * t - z), dot = dx * hx + dz * hz;
+    // (a street the route takes both ways, or two of its streets near by: the one it drives along the bus's way)
+    const score = d + (dot < 0 ? 40 : dot < 0.5 ? 6 : 0);
+    if (!best || score < best.score) best = { s: route.cum[i - 1] + t, d, dot, score };
+  }
+  return best;
+}
+/**
+ * The line a bus just taken goes on with: `bus` { route, s, served } its place in service (or where the player last had
+ * it), at (x, z) facing `heading`, `half` m from its middle to its front; `routes` all the routes. The bus's own route from
+ * where it stands, unless it stands the other way round: then the line's route that way. Returns { route, s (its front),
+ * served, off (m off the line) }.
+ */
+export function lineAt(bus, routes, x, z, heading, half = 6) {
+  const own = bus.route;
+  let at = placeOnLine(own, x, z, heading, bus.s - half - 40, bus.s + 40), route = own;
+  if (!at || at.d > 12 || at.dot < 0.3) {
+    at = null;
+    for (const r of [own, ...routes.filter((q) => q !== own && q.ref === own.ref).sort((a, b) => b.len - a.len)]) {
+      const p = placeOnLine(r, x, z, heading);
+      if (p && r !== own) p.score += 8; // (its own route while there is nothing between them)
+      if (p && (!at || p.score < at.score - 0.5)) { at = p; route = r; }
+    }
+    // (somewhere off the line which way it faces says nothing: its own route, from the point nearest)
+    if (route !== own && at.d > BUS.offLine) { route = own; at = placeOnLine(own, x, z, heading); }
+  }
+  const s = Math.min(route.len, at.s + half);
+  // (the stop it stands at counts as served if it was; anything further back or ahead does not matter any more)
+  const served = route === own && bus.served >= 0 && Math.abs(bus.served - s) < 30 ? bus.served : -1;
+  return { route, s, served, off: at.d };
+}
 
 /**
  * The line a player's bus drives. start(line, next, fromS): line { ref, to, stops: [{ name, x, z, s }] }, the index of
@@ -172,6 +220,18 @@ export function createBusJob() {
       line = { ref: route.ref, to: route.to, stops: route.stops, next: Math.max(0, next), fromS, seconds: 0, at: -1, doors: 0, servedHere: 0 };
     },
     stop() { line = null; },
+    /** The bus's front is at `s` along the route: a stop BUS.passed m behind it (not the terminus) is left out. Returns
+     *  how many were, or 0 */
+    passed(s) {
+      if (!line || line.next >= line.stops.length - 1 || !(s > line.stops[line.next].s + BUS.passed)) return 0;
+      const last = line.stops.length - 1, from = line.next;
+      while (line.next < last && line.stops[line.next].s < s - 3) line.next++;
+      // (the leg counts from the stop before, as if it had been left on time)
+      line.fromS = line.stops[line.next - 1].s;
+      line.seconds = Math.max(0, s - line.fromS) / BUS.parSpeed;
+      line.at = -1; line.doors = 0;
+      return line.next - from;
+    },
     step(dt, p) {
       if (!line || line.next >= line.stops.length) return null;
       line.seconds += dt;
@@ -476,20 +536,35 @@ export const hailGoneText = () => msg('The passenger found another taxi', 'Der F
 export const crystalText = (name, francs) => msg('Rock crystal from {name} · {fr}', 'Bergkristall: {name} · {fr}', { name, fr: francsText(francs) });
 
 const clock = (seconds) => { const t = Math.max(0, Math.ceil(seconds)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
-export const busLineText = (ref, to) => msg('Line {ref} to {to}', 'Linie {ref} nach {to}', { ref, to });
-/** Under the line: the next stop, how far it is, and the seconds left to be on time (`left` <= 0: late) */
-export function busNextText(name, distance, left) {
-  return left > 0
-    ? msg('Next stop: {name} · {d} · on time for {t}', 'Nächster Halt: {name} · {d} · pünktlich bis {t}', { name, d: distance, t: clock(left) })
-    : msg('Next stop: {name} · {d} · late', 'Nächster Halt: {name} · {d} · verspätet', { name, d: distance });
+// The panel at the wheel of the bus (js/side-income-world.js): beside the line's number where it goes and the seconds
+// left to be on time (`left` <= 0: late); under the next stop what to do, and what comes after it
+export const busToText = (to) => msg('to {to}', 'nach {to}', { to });
+export const busTimeText = (left) => (left > 0 ? msg('on time: {t}', 'pünktlich: {t}', { t: clock(left) }) : msg('late', 'verspätet'));
+export const BUS_STATES = {
+  next: () => msg('Next stop', 'Nächster Halt'),
+  stop: () => msg('Stop here', 'Hier anhalten'),
+  open: () => msg('Doors open, wait', 'Türen offen, warten'),
+  go: () => msg('Drive on', 'Weiterfahren'),
+  off: () => msg('Off the line', 'Dienstfahrt')
+};
+/** After the next stop: the one that follows and how many are left with it (0: the next one is the terminus) */
+export function busRestText(name, count) {
+  if (!count) return msg('terminus', 'Endstation');
+  return msg(count === 1 ? 'then {name}, the terminus' : 'then {name} · {n} more stops', (p) => (p.n === 1 ? `dann ${p.name}, Endstation` : `dann ${p.name} · noch ${p.n} Halte`), { name, n: count });
 }
-export const busDoorsText = (name) => msg('{name}: doors open', '{name}: Türen offen', { name });
-export const busDoorsSubText = () => msg('Stay put until everybody is on board', 'Bleib stehen, bis alle eingestiegen sind');
-export const busPaidText = (name, total) => msg('{name} · wage {fr}', '{name} · Lohn {fr}', { name, fr: francsText(total) });
-export function busPaidSubText(ev) {
-  if (ev.terminus) return msg('Terminus: {fr} of it for the stops served', 'Endstation: davon {fr} für die bedienten Halte', { fr: francsText(ev.bonus) });
-  if (ev.skipped) return msg(ev.skipped === 1 ? '{n} stop left out' : '{n} stops left out', (p) => (p.n === 1 ? '1 Halt ausgelassen' : `${p.n} Halte ausgelassen`), { n: ev.skipped });
-  return ev.onTime ? msg('{fr} of it for being on time', 'davon {fr} für die Pünktlichkeit', { fr: francsText(BUS.onTime) }) : msg('Late: no bonus', 'Verspätet: kein Zuschlag');
+export const busPassedText = (count) => msg(count === 1 ? 'Stop left out' : '{n} stops left out', (p) => (p.n === 1 ? 'Halt ausgelassen' : `${p.n} Halte ausgelassen`), { n: count });
+/** A stop's name as the panel and the driver's screen have room for it: without the town, and without the quarter when
+ *  it is long ('Davos Platz, Tobelmühlestrasse' -> 'Tobelmühlestrasse') */
+export function stopName(name) {
+  const short = String(name).replace(/^Davos (?=\S)/, ''), [place, stop] = short.split(/,\s*/);
+  return stop && (short.length > 20 || place === 'Dischma') ? stop : short;
+}
+/** What a stop served brought in ({ total, onTime, terminus, bonus, skipped }), short enough for the panel */
+export function busPaidText(ev) {
+  const fr = francsText(ev.total);
+  if (ev.terminus) return msg('Wage {fr}, terminus bonus {b}', 'Lohn {fr}, davon {b} Endstation', { fr, b: francsText(ev.bonus) });
+  if (ev.skipped) return msg(ev.skipped === 1 ? 'Wage {fr}, {n} stop left out' : 'Wage {fr}, {n} stops left out', (p) => `Lohn ${p.fr}, ${p.n === 1 ? '1 Halt' : `${p.n} Halte`} ausgelassen`, { fr, n: ev.skipped });
+  return ev.onTime ? msg('Wage {fr}, on time', 'Lohn {fr}, pünktlich', { fr }) : msg('Wage {fr}, late', 'Lohn {fr}, verspätet', { fr });
 }
 export const busLeftText = () => msg('Shift over: the bus stands where you left it', 'Dienst beendet: Der Bus steht, wo du ihn verlassen hast');
 export const snowOrderText = (name) => msg('Clear the snow: {name}', 'Schnee räumen: {name}', { name });

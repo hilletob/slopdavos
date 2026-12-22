@@ -5,7 +5,7 @@ import { BASES, baseName } from './homebase.js';
 
 // js/story.js
 // «Hochsaison»: the story that runs through the open world's money. New in town with a rucksack and a friend's old
-// VW T3, then a rented room, work, a home of one's own, the WEF let out for the first time, and at the end the
+// VW T3 somewhere in the traffic, then a rented room, work, a home of one's own, the WEF let out for the first time, and at the end the
 // penthouse by the Kongresszentrum. No three.js and no DOM in here (tests/story.test.mjs drives it);
 // js/story-world.js shows it.
 //
@@ -41,13 +41,13 @@ export const CHAPTERS = [
     id: 'ankunft',
     title: () => msg('New in town', 'Neu in der Stadt'),
     tale: () => msg(
-      'The train from Landquart goes no further, and you stand at Bahnhof Davos Platz with a rucksack. In the car park stands Gian\'s old VW T3, the key in the lock and a note on the wheel: «In Canada until spring. Drive it, but warm it up first. Gian»',
-      'Der Zug aus Landquart fährt nicht weiter, und du stehst mit einem Rucksack am Bahnhof Davos Platz. Auf dem Parkplatz wartet Gians alter VW T3, der Schlüssel steckt, am Lenkrad klebt ein Zettel: «Bin bis im Frühling in Kanada. Fahr ihn, aber fahr ihn warm. Gian»'
+      'The train from Landquart goes no further, and you stand at Bahnhof Davos Platz with a rucksack. A message from Gian: «In Canada until spring. I lent my old VW bus to half the valley, it is about somewhere. If you see it, take it, but warm it up first.»',
+      'Der Zug aus Landquart fährt nicht weiter, und du stehst mit einem Rucksack am Bahnhof Davos Platz. Eine Nachricht von Gian: «Bin bis im Frühling in Kanada. Mein alter VW-Bus ist im halben Tal ausgeliehen und kurvt irgendwo herum. Wenn du ihn siehst, nimm ihn, aber fahr ihn warm.»'
     ),
     goal: () => msg('Earn your first {fr}', 'Verdiene deine ersten {fr}', { fr: francsText(FIRST_FRANCS) }),
     hint: () => msg(
-      'Whoever waves at the roadside wants a taxi. The line bus, the snow plough and every mission that pays bring money too.',
-      'Wer am Strassenrand winkt, sucht ein Taxi. Auch der Linienbus, der Schneepflug und jede bezahlte Mission bringen Geld.'
+      'No car? Step into the road: the next one stops, and F puts you at the wheel. Whoever waves at the roadside then wants a taxi. The line bus, the snow plough and every mission that pays bring money too.',
+      'Kein Auto? Stell dich auf die Strasse: Das nächste hält, und mit F sitzt du am Steuer. Wer dann am Strassenrand winkt, sucht ein Taxi. Auch der Linienbus, der Schneepflug und jede bezahlte Mission bringen Geld.'
     ),
     done: (s) => s.earned >= FIRST_FRANCS || s.homes > 0,
     progress: (s) => upTo(s.earned, FIRST_FRANCS),
@@ -57,8 +57,8 @@ export const CHAPTERS = [
     id: 'zimmer',
     title: () => msg('A roof over your head', 'Ein Dach über dem Kopf'),
     tale: () => msg(
-      'Nobody lasts a season in a van. In Frauenkirch Frau Buol lets a room, with a parking bay and a runabout that starts most of the time.',
-      'Eine Saison im Bus hält niemand durch. In Frauenkirch vermietet Frau Buol ein Zimmer, mit Parkplatz und einem Kleinwagen, der meistens anspringt.'
+      'Nobody lasts a season out of a rucksack. In Frauenkirch Frau Buol lets a room, with a parking bay and a runabout that starts most of the time.',
+      'Eine Saison aus dem Rucksack hält niemand durch. In Frauenkirch vermietet Frau Buol ein Zimmer, mit Parkplatz und einem Kleinwagen, der meistens anspringt.'
     ),
     goal: () => msg('Move into the {name|t}', 'Zieh ein: {name|t}', { name: baseName(ROOM) }),
     hint: () => msg(
@@ -163,8 +163,8 @@ export const CHAPTERS = [
 export const ENDING = {
   title: () => msg('Arrived', 'Angekommen'),
   tale: () => msg(
-    'Gian is back from Canada. «Keep the van,» he says, «you have driven it longer than I have.» The valley is not yours, but you belong to it now: the roads stay open, the work never runs out, and in January half the world comes up again.',
-    'Gian ist zurück aus Kanada. «Behalt den Bus», sagt er, «du hast ihn länger gefahren als ich.» Das Tal gehört dir nicht, aber du gehörst jetzt dazu: Die Strassen bleiben offen, die Arbeit geht nicht aus, und im Januar kommt wieder die halbe Welt.'
+    'Gian is back from Canada. «Keep the bus, if you ever find it,» he says, «the valley has driven it longer than I have.» The valley is not yours, but you belong to it now: the roads stay open, the work never runs out, and in January half the world comes up again.',
+    'Gian ist zurück aus Kanada. «Behalt den Bus, falls du ihn findest», sagt er, «das Tal hat ihn länger gefahren als ich.» Das Tal gehört dir nicht, aber du gehörst jetzt dazu: Die Strassen bleiben offen, die Arbeit geht nicht aus, und im Januar kommt wieder die halbe Welt.'
   )
 };
 

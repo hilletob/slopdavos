@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DWELL, MAX_SPEED, ARRIVE_GAP, TERMINUS_REACH, stepBus, nextStop, enterRoute, gapToBody, bodyInTheWay } from '../js/bus-stopping.js';
+import { DWELL, MAX_SPEED, ARRIVE_GAP, TERMINUS_REACH, HAIL_BRAKE_MAX, stepBus, stepHailed, hailPoint, nextStop, enterRoute, gapToBody, gapToStanding, bodyInTheWay } from '../js/bus-stopping.js';
 import { VBD_DATA } from '../js/vbd-data.js';
 
 const STEPS = [1 / 60, 1 / 20, 0.1]; // (0.1: the cap in vbd.js update())
@@ -152,4 +152,45 @@ test('the place a bus enters a route is taken by a bus standing there, not by on
   assert.ok(bodyInTheWay(0, 10, 4.8, 1.275, o));
   assert.ok(!bodyInTheWay(0, 20, 4.8, 1.275, o));
   assert.ok(!bodyInTheWay(3.4, 0, 4.8, 1.275, o));
+});
+
+test('a bus flagged down stops with its front door beside the pedestrian, or as soon as it can', () => {
+  const route = { len: 1000, stops: [{ s: 220 }, { s: 600 }] };
+  for (const dt of STEPS) {
+    for (const [at, speed] of [[240, 12.5], [230, 12.5], [212, 12.5], [205, 12.5], [195, 12.5], [216, 6], [240, 3], [201, 0.5]]) {
+      const b = newBus(200, { speed, hailed: true });
+      b.hailAt = hailPoint(b.s, b.speed, at);
+      let t = 0, hardest = 0;
+      for (; t < 20; t += dt) {
+        const v = b.speed;
+        if (stepHailed(b, route, dt) === 'stand') break;
+        hardest = Math.max(hardest, (v - b.speed) / dt);
+      }
+      assert.ok(t < 12, `stands within ${t.toFixed(1)} s (${at} m, ${speed} m/s)`);
+      assert.ok(hardest <= HAIL_BRAKE_MAX + 1e-6, 'hard, but like a bus');
+      assert.ok(Math.abs(b.s - b.hailAt) < 1.2, `at ${b.s} of ${b.hailAt}`);
+      if (at >= 220) assert.ok(b.s >= at && b.s < at + 2.5, 'the door beside them');
+      // let go again it drives on, to the stop it has not passed
+      b.hailed = false; b.dwell = 1;
+      const stood = b.s, log = run(b, route, dt, 120, { until: (_, l) => l.stops.length > 0 });
+      assert.equal(log.stops[0].s, stood > 223 ? 600 : 220);
+    }
+  }
+});
+
+test('a bus flagged down still brakes for what is in its way', () => {
+  const b = newBus(100, { speed: 10, hailed: true, hailAt: 160 }), wall = 130;
+  for (let t = 0; t < 20; t += 0.05) stepHailed(b, { len: 1000, stops: [] }, 0.05, (o, limit) => Math.min(limit, Math.sqrt(2 * 1.6 * Math.max(0, wall - o.s))));
+  assert.ok(b.speed === 0 && b.s <= wall + 0.2, `stands before it, at ${b.s}`);
+});
+
+test('a bus the player has left is stood behind, however it stands; one in the other lane is passed', () => {
+  const sample = (s) => ({ x: 0, z: s, dx: 0, dz: 1 }), box = (o) => ({ halfW: 1.275, halfL: 6, y: 0, ...o });
+  const gap = (o) => gapToStanding(sample, 0, box(o), 60, 1.575, 0);
+  assert.ok(Math.abs(gap({ x: 0, z: 30, sin: 0, cos: 1 }) - 22) <= 2.5, 'going the same way');
+  assert.ok(gap({ x: 0, z: 30, sin: 0, cos: -1 }) < 25, 'against the traffic in this lane');
+  assert.ok(Math.abs(gap({ x: 2, z: 30, sin: 1, cos: 0 }) - 26) <= 2.5, 'across the road');
+  assert.equal(gap({ x: 3.4, z: 30, sin: 0, cos: -1 }), Infinity, 'in the other lane');
+  assert.equal(gap({ x: 0, z: 90, sin: 0, cos: 1 }), Infinity, 'far ahead');
+  assert.equal(gap({ x: 0, z: 30, sin: 0, cos: 1, y: 7 }), Infinity, 'on the bridge');
 });

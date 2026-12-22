@@ -100,6 +100,7 @@ test('the ride: rolling out and a wide bend cost nothing, braking and a tight be
   assert.equal(ride(true, -1.1, 4).comfort, 100, 'rolling out');
   assert.equal(ride(true, 3.9, 2).comfort, 100, 'accelerating');
   assert.equal(ride(true, -AMBULANCE.brakeFree + 0.1, 3).comfort, 100, 'braking gently');
+  assert.equal(ride(true, -6, 2, AMBULANCE.walk - 0.1).comfort, 100, 'coming to a stand from a walking pace');
   const hard = ride(true, -6, 2);
   // (6 m/s² for 2 s, less the moment the smoothing takes to follow)
   const full = (6 - AMBULANCE.brakeFree) * AMBULANCE.brakeRate * 2;
@@ -229,7 +230,7 @@ test('the siren\'s corridor: what drives along the ambulance\'s street ahead giv
 });
 
 test('the stretcher\'s course: out to the patient and back while the ambulance stands, out to the doors at the Spital', () => {
-  assert.deepEqual(carePose(0), { doors: 0, reach: 0, on: false, inside: true });
+  assert.deepEqual(carePose(0), { doors: 0, slide: 0, reach: 0, lift: 0, cover: 0, on: false, inside: true });
   const mid = carePose(0.5);
   assert.equal(mid.doors, 1);
   assert.equal(mid.reach, 1);
@@ -238,10 +239,18 @@ test('the stretcher\'s course: out to the patient and back while the ambulance s
   assert.equal(carePose(0.3).on, false, 'on the way out the stretcher is empty');
   assert.ok(carePose(0.3).reach > 0 && carePose(0.3).reach < 1);
   assert.ok(carePose(0.8).reach > 0 && carePose(0.8).reach < 1 && carePose(0.8).on);
-  assert.deepEqual(carePose(1), { doors: 0, reach: 0, on: true, inside: true });
+  assert.deepEqual(carePose(1), { doors: 0, slide: 0, reach: 0, lift: 1, cover: 1, on: true, inside: true });
   for (let t = 0, last = 0; t <= 0.5; t += 0.02) { assert.ok(carePose(t).reach >= last); last = carePose(t).reach; }
-  assert.deepEqual(handoverPose(0), { doors: 0, reach: 0, on: true, inside: true });
-  assert.deepEqual(handoverPose(1), { doors: 1, reach: 1, on: true, inside: false });
+  // (it leaves the box and goes back into it through open doors, stands still while the patient is lifted onto it, and
+  // rolls back only with the blanket and the straps on)
+  for (let t = 0; t <= 1; t += 0.01) {
+    const p = carePose(t);
+    if (p.reach > 0) assert.equal(p.slide, 1, `out of the box at ${t}`);
+    if (p.slide > 0.35) assert.ok(p.doors > 0.5, `the doors at ${t}`);
+    if (p.lift > 0 && p.cover < 1) assert.equal(p.reach, 1, `beside the patient at ${t}`);
+  }
+  assert.deepEqual(handoverPose(0), { doors: 0, slide: 0, reach: 0, lift: 1, cover: 1, on: true, inside: true });
+  assert.deepEqual(handoverPose(1), { doors: 1, slide: 1, reach: 1, lift: 1, cover: 1, on: true, inside: false });
 });
 
 /**

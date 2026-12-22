@@ -2,22 +2,21 @@ import * as THREE from 'three/webgpu';
 import { surfaceHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
 import { isWinter, onSeasonChange } from './season.js';
-import { buildVwT3Geometry, upgradeVwT3Body } from './vw-t3.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import {
   DEPOTS, VEHICLE_LABELS, VEHICLE_FOOTPRINTS, BOARD_RADIUS, GTA_START,
   findEnterable, canExit, exitSpots, pickExitSpot, inSeason, seasonOf, depotsByDistance,
-  RETURN_TYPES, atDepot, returnDepot, shouldReturn
+  RETURN_TYPES, ROAD_TYPES, atDepot, returnDepot, shouldReturn
 } from './vehicle-depots.js';
 import { createTakeover } from './gta-takeover.js';
 import { t } from './i18n.js';
 import { msg } from './messages.js';
-import { missionAllowsTakeover } from './hijack.js';
+import { missionAllowsTakeover, RELEASE_DISTANCE } from './hijack.js';
 import { el } from './dom.js';
 import { KEYS, readJson } from './storage-keys.js';
 
 // js/gta.js
-// The GTA mode: the player is a pedestrian who gets into the vehicles standing about the valley (F, or G; in the snow
+// The GTA mode: the player is a pedestrian who gets into the vehicles of the valley, on the road or standing about (F, or G; in the snow
 // groomer, whose tiller is F, only G; the touch screen's "Get in" button, the gamepad's X; Enter stays the missions'
 // start, js/missions-world.js) and out of them again where they stop. There is no other way to change vehicles
 // (the mode bar of the old game is gone); the missions still put the player straight into their vehicle
@@ -27,25 +26,27 @@ import { KEYS, readJson } from './storage-keys.js';
 // entity's model sharing its geometry and materials, no physics but a
 // collider (controllers.parkedVehicles). Getting into a stand-in moves the real entity to its place and leaves a
 // stand-in where the real one stood: any number of places, one entity per type. The places start at the depots of
-// js/vehicle-depots.js and are kept in localStorage (STATE_KEY) as the player leaves vehicles about. A helicopter left
+// js/vehicle-depots.js (snow groomers, helicopters) and are kept in localStorage (STATE_KEY) as the player leaves them
+// about. The car and the bike have no depots: they are put away (hidden, not solid) until the player takes one off the
+// road or a mission brings its own, and what is left standing goes again once the player is far away. A helicopter left
 // off its pads is flown back to the nearest empty depot by its crew once the player has been away from it a while
 // (returnStrays; js/vehicle-depots.js shouldReturn), so the pads do not stand empty for good.
 // The RhB (js/rhb.js): at a station, beside a train standing at the platform, "Board the RhB" rides along as a
 // passenger (the camera follows the train, no controls) to any later station; at the line's end stations "T: Drive"
 // takes the train over (the rhb mode).
-// The vehicles on the road (js/gta-takeover.js, js/hijack.js): beside a car of the traffic standing or crawling, "Take
-// the <kind>" (F) puts the player into it (the T3 stays where it stood); a VBD bus standing at a stop: "Drive the bus";
+// The vehicles on the road (js/gta-takeover.js, js/hijack.js): beside a car of the traffic standing or crawling (the VW
+// T3s among them), "Take the <kind>" (F) puts the player into it; a VBD bus standing: "Drive the bus", one coming along: "Stop the bus";
 // a bike standing at a signal: "Take the bike"; a car parked in a car park (js/parking.js): "Get in the <kind>". Got out
-// of, they stand where they were left until the player is far away. The quads at their stands (js/gta-quads.js): "Get
-// on the quad"; left somewhere, a quad is brought back to its stand once the player is far away.
+// of, they stand where they were left until the player is far away. The traffic's quads (js/gta-quads.js): "Take the quad".
 // Things at hand that are no vehicles (the door of a home, js/homebase-world.js) offer themselves through `offers`:
 // the same prompt, key and touch button.
 
 const STATE_KEY = KEYS.gta;
 const STATE_VERSION = 1;
 const VEHICLES = Object.keys(VEHICLE_LABELS); // (the modes one gets into: car, cyclist, helicopter, snowcat)
+const STAND_INS = VEHICLES.filter((type) => type !== 'car'); // (a car left standing is the traffic's, js/gta-takeover.js)
 // Stand-ins drawn round the camera (the mobile profile: fewer and nearer, to keep the draw calls down)
-const SHOW_RADIUS = QUALITY.mobile ? { car: 260, cyclist: 90, helicopter: 600, snowcat: 320 } : { car: 700, cyclist: 220, helicopter: 1500, snowcat: 900 };
+const SHOW_RADIUS = QUALITY.mobile ? { cyclist: 90, helicopter: 600, snowcat: 320 } : { cyclist: 220, helicopter: 1500, snowcat: 900 };
 const MAX_SHOWN = QUALITY.mobile ? 5 : 24;
 const GLYPHS = { in: '↗', out: '↙', board: '⇢' };
 const ICONS = { car: { letter: 'T3', colour: '#3b82f6' }, cyclist: { letter: 'B', colour: '#22c55e' }, helicopter: { letter: 'H', colour: '#e11d2e' }, snowcat: { letter: 'G', colour: '#f97316' } };
@@ -85,7 +86,6 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   }
 
   const templates = {};
-  const templateReady = {};
   function buildTemplate(type) {
     const ent = cm.entities[type];
     if (!ent?.mesh) return null;
@@ -100,31 +100,14 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       for (const s of ent.strobes || []) hold(s, 'visible', false);
       hold(ent.rotorDisc, 'visible', false); // (the rotor at rest: no blur)
     }
-    if (type === 'car') { hold(ent.chassisPivot?.rotation, 'x', 0); hold(ent.chassisPivot?.rotation, 'z', 0); hold(ent.chassisPivot?.position, 'y', 0); }
     const copy = cloneModel(ent.mesh);
     for (let i = saved.length - 1; i >= 0; i--) { const [obj, key, value] = saved[i]; obj[key] = value; }
     ent.mesh.visible = visible;
     copy.name = `Parked${type}`;
-    templateReady[type] = true;
-    if (type === 'car') {
-      // The van's body: the full body mesh once it has loaded (vw-t3.js swaps the entity's geometry and disposes the
-      // old one: the copies get one of their own, and are made after it has arrived). (Its material is the one shared
-      // T3 material: at night the driven van's lamp state shows on the parked ones too.)
-      const body = [];
-      copy.traverse((o) => { if (o.isMesh && o.geometry?.userData?.vwT3Body) body.push(o); });
-      if (body.length) {
-        templateReady.car = false;
-        body[0].geometry = buildVwT3Geometry();
-        upgradeVwT3Body(body[0]).catch(() => false).finally(() => {
-          for (const m of body.slice(1)) m.geometry = body[0].geometry;
-          templateReady.car = true;
-        });
-      }
-    }
     return copy;
   }
-  for (const type of VEHICLES) templates[type] = buildTemplate(type);
-  // Taking over the vehicles on the road (after the templates: the car's T3 parts as they are)
+  for (const type of STAND_INS) templates[type] = buildTemplate(type);
+  // Taking over the vehicles on the road
   const takeover = createTakeover({ scene, cm, traffic, vbd, trafficBodies, audio });
   let savedTakeover = null;
 
@@ -141,7 +124,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
 
   const restY = (type, x, z) => (type === 'helicopter' ? surfaceHeight(x, z) + 0.25 : cm.getGroundHeight(x, z, type));
   function addParked({ type, x, z, heading, label = null, depot = null, season = seasonOf(type), since = depot ? null : Date.now() }) {
-    if (!VEHICLES.includes(type) || ![x, z, heading].every(Number.isFinite)) return null;
+    if (!STAND_INS.includes(type) || ![x, z, heading].every(Number.isFinite)) return null;
     const p = { id: nextId++, type, x, z, heading, label, depot, season, since, position: { x, y: restY(type, x, z), z }, visual: null };
     parked.push(p);
     dirty = true;
@@ -158,7 +141,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   }
 
   // On the slope like the driven vehicles (controllers.js update: pitch over the wheelbase, roll over the track)
-  const SLOPE = { car: [1.23, 0.8], cyclist: [0.55, 0], snowcat: [2.4, 1.6], helicopter: [0, 0] };
+  const SLOPE = { cyclist: [0.55, 0], snowcat: [2.4, 1.6], helicopter: [0, 0] };
   function placeVisual(p) {
     const v = p.visual;
     p.position.y = restY(p.type, p.x, p.z);
@@ -186,7 +169,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     const near = [];
     for (const p of parked) {
       const d = Math.hypot(p.x - camPos.x, p.z - camPos.z);
-      const want = inSeason(p, w) && d < SHOW_RADIUS[p.type] && templateReady[p.type] && templates[p.type];
+      const want = inSeason(p, w) && d < SHOW_RADIUS[p.type] && templates[p.type];
       if (want) near.push([d, p]);
       else if (p.visual) {
         p.visual.visible = false;
@@ -220,15 +203,12 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     if (storageTypes[type]) o.instanceMatrix = new THREE.StorageInstancedBufferAttribute(o.instanceMatrix.array, 16);
   }
 
-  // A vehicle without a depot (the bike, since its stands went): put away, hidden, until the player gets onto it by
-  // other means (a bike taken at a signal, a mission); got off, it stands where it was left like any other.
+  // The bike while nobody has one: put away, hidden, until the player gets onto one at a signal or in a mission. (The car
+  // likewise: js/gta-takeover.js leaveCar.)
   const stowed = new Set();
-  const FORMER_STANDS = { cyclist: [[-644, 454], [903.3, -1599.6], [782.9, -1422.3]] }; // (Bahnhof Platz, Bahnhof Dorf, Seehof Seeli)
-  function stowAtFormerStands() {
-    for (const [type, spots] of Object.entries(FORMER_STANDS)) {
-      const e = cm.entities[type];
-      if (e && type !== cm.activeMode && spots.some(([x, z]) => Math.hypot(e.position.x - x, e.position.z - z) < 4)) stowed.add(type);
-    }
+  function stow(type) {
+    stowed.add(type);
+    cm.setEntityHidden(type, true);
   }
 
   // --- Saved state ----------------------------------------------------------------------------------------------------
@@ -238,7 +218,6 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
         version: STATE_VERSION,
         parked: parked.map(({ type, x, z, heading, label, depot, since }) => ({ type, x: +x.toFixed(2), z: +z.toFixed(2), heading: +heading.toFixed(4), label, depot, since })),
         leftAt,
-        stowed: [...stowed],
         takeover: takeover.state()
       }));
       dirty = false;
@@ -249,26 +228,26 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     try {
       const s = JSON.parse(localStorage.getItem(STATE_KEY));
       if (s?.version !== STATE_VERSION || !Array.isArray(s.parked)) return false;
-      // (an older save without `since`: left just now; a stand-in of a depot given up since stays away)
-      for (const p of s.parked) if (!p.depot || DEPOTS.some((d) => d.id === p.depot)) addParked(p);
+      // (an older save without `since`: left just now; a stand-in of a depot given up since stays away. What was left of
+      // the road's vehicles does not outlast the page, like a taken car: nor do the vans and bikes of an older save, at
+      // the fixed places they had or left about)
+      for (const p of s.parked) if (!ROAD_TYPES.includes(p.type) && (!p.depot || DEPOTS.some((d) => d.id === p.depot))) addParked(p);
       Object.assign(leftAt, s.leftAt || {});
-      if (Array.isArray(s.stowed)) for (const type of s.stowed) { if (VEHICLES.includes(type)) stowed.add(type); }
-      else stowAtFormerStands(); // (an older save)
       savedTakeover = s.takeover || null;
       return true;
     } catch { return false; }
   }
 
-  // A first visit: each type's entity at its depot nearest the start, a stand-in at each other depot; the pedestrian by
-  // the Bahnhof Davos Platz
+  // A first visit: each type's entity at its depot nearest the start, a stand-in at each other depot (the car and the bike
+  // have none: put away below); the pedestrian by the Bahnhof Davos Platz
   // (a mission begun by link, ?mission=: its vehicle stays where the mission put the player, every depot gets a stand-in)
   function firstVisit() {
     const busy = !!missionRun();
     for (const type of VEHICLES) {
+      if (ROAD_TYPES.includes(type)) continue;
       const depots = depotsByDistance(DEPOTS, type, GTA_START.x, GTA_START.z);
       const own = busy && type === cm.activeMode ? null : depots.shift();
       if (own) cm.placeEntity(type, own.x, own.z, own.heading);
-      else if (!(busy && type === cm.activeMode) && !DEPOTS.some((d) => d.type === type)) stowed.add(type);
       for (const d of depots) addParked({ type, x: d.x, z: d.z, heading: d.heading, label: d.label, depot: d.id, season: d.season });
     }
     if (busy) {
@@ -289,7 +268,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     cm.teleportActiveTo(x, z, 0);
   }
   cm.setEntityHidden('person', cm.activeMode !== 'person');
-  for (const type of stowed) if (type === cm.activeMode) stowed.delete(type); else cm.setEntityHidden(type, true);
+  if (cm.activeMode !== 'cyclist') stow('cyclist');
   for (const type of RETURN_TYPES) if (type !== cm.activeMode && !Number.isFinite(leftAt[type])) leftAt[type] = Date.now(); // (an older save)
   takeover.restore(savedTakeover); // (the taken car or bus driven on, or the car put away)
   function applySeason() {
@@ -307,9 +286,8 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   cm.onModeChange((prev, next) => {
     // (out of a taken vehicle by code, a mission's start: it stays where it stands)
     if (prev === 'car' && !switching && takeover.body) takeover.leaveBody();
-    // (the car put away and taken by code: it comes back where the mission puts it, no stand-in for it)
-    const revived = next === 'car' && !switching && takeover.vacant;
-    if (revived) takeover.vacant = false;
+    // (the car, or the bike put away: it comes out where the mission puts it, no stand-in where it was hidden)
+    const revived = next === 'car' || stowed.has(next);
     cm.setEntityHidden('person', next !== 'person');
     stowed.delete(next);
     if (VEHICLES.includes(next) && cm.entities[next].hidden) cm.setEntityHidden(next, false);
@@ -330,7 +308,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     if (!takeover.body) return;
     const inCar = cm.activeMode === 'car';
     takeover.leaveBody();
-    if (inCar) { takeover.vacant = false; cm.setEntityHidden('car', false); }
+    if (inCar) cm.setEntityHidden('car', false);
     refreshColliders();
     save();
   });
@@ -467,7 +445,6 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
           addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: null });
         }
         removeParked(stand);
-        if (type === 'car') takeover.vacant = false;
         cm.setEntityHidden(type, false);
         cm.placeEntity(type, stand.x, stand.z, stand.heading);
       }
@@ -487,8 +464,9 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       takeover.take(a, {
         place(type, x, z, heading, wear = null) {
           const ent = cm.entities[type];
-          if (!ent.hidden && ent.mesh.visible !== false && !(type === 'car' && takeover.body)) {
-            addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: null });
+          if (!ent.hidden && ent.mesh.visible !== false) {
+            if (type === 'car') takeover.leaveCar(); // (a mission's van got out of: one of the traffic's from here on)
+            else addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: null });
           }
           cm.setEntityHidden(type, false);
           wear?.();
@@ -527,7 +505,8 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       const train = cm.rhbPassenger || rhb?.trains?.find((t) => t.manual);
       spots = train ? rhb.alightSpots(train, { driver: !cm.rhbPassenger }) : [];
     } else spots = exitSpots(mode, ent.position.x, ent.position.z, ent.heading, mode === 'car' ? takeover.footprint() : null);
-    const leaving = mode === 'car' && !!takeover.body; // (a taken vehicle: it stays, the car is put away)
+    // (it stays where it stands, one of the traffic's, and the car is put away; a mission's own car waits for the player)
+    const leaving = mode === 'car' && (!!takeover.body || !missionRun());
     const baseY = mode === 'rhb' ? ent.position.y - 0.9 : mode === 'helicopter' ? ent.position.y - 0.25 : ent.position.y;
     const free = (s) => cm.isSpotClear('person', s.x, s.z, s.heading) && !tooHigh(s, baseY);
     const spot = pickExitSpot(spots, free, onRoad) || spots[0];
@@ -543,7 +522,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       else cm.teleportActiveTo(spot.x, spot.z, spot.heading); // (nothing free right beside it: the nearest clear spot)
     }
     if (mode === 'snowcat' && !winter()) cm.setEntityHidden('snowcat', true);
-    if (leaving) { takeover.leaveBody(); refreshColliders(); }
+    if (leaving) { takeover.leaveCar(); refreshColliders(); }
     save();
   }
 
@@ -577,6 +556,27 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
         flash(msg('The crew flew the {what} back to {where}', 'Die Crew hat den {what} zurück nach {where|t} geflogen', { what: VEHICLE_LABELS[type], where: home.label }));
       }
     }
+  }
+
+  // What a mission leaves behind: its van with the player out of it becomes one of the traffic's, like any car got out of
+  // (not where the mission drove a model of its own, a mower or the patrol car: that goes with it, and the car is put
+  // away); and the car the player still sits in is seen again (such a mission had hidden it, js/missions-work.js)
+  let ownModel = false;
+  function settleCar() {
+    const car = cm.entities.car;
+    if (missionRun()) { ownModel = !car.mesh.visible; return; }
+    if (car.hidden) return;
+    if (cm.activeMode === 'car') { if (!car.mesh.visible) car.mesh.visible = true; return; }
+    if (ownModel && !takeover.body) cm.setEntityHidden('car', true); else takeover.leaveCar();
+    dirty = true;
+  }
+  // A bike got off stands where it was left until the player is far away, as a taken car does
+  function clearBikes() {
+    if (missionRun() || cm.activeMode === 'cyclist') return;
+    const me = cm.getActiveEntity().position, e = cm.entities.cyclist;
+    const far = (x, z) => Math.hypot(x - me.x, z - me.z) > RELEASE_DISTANCE;
+    if (e && !e.hidden && far(e.position.x, e.position.z)) { stow('cyclist'); dirty = true; }
+    for (const p of parked) if (p.type === 'cyclist' && far(p.x, p.z)) removeParked(p);
   }
 
   // The ridden train left the map (it turns back beyond its end): the passenger gets off at the last station
@@ -662,7 +662,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       promptSub.hidden = true;
     }
     // the touch button: also while moving (a tap then tells why not)
-    const label = !a ? null : a.kind === 'take' ? (a.source === 'bus' ? 'Drive' : a.parked ? 'Get in' : 'Take') : a.kind === 'enter' ? 'Get in' : a.kind === 'board' ? 'Board' : a.kind === 'offer' ? a.tap || 'Open' : a.kind === 'exit' ? (a.label === 'Get off' ? 'Get off' : 'Get out') : null;
+    const label = !a ? null : a.kind === 'take' ? (a.tap ? a.tap : a.parked ? 'Get in' : 'Take') : a.kind === 'enter' ? 'Get in' : a.kind === 'board' ? 'Board' : a.kind === 'offer' ? a.tap || 'Open' : a.kind === 'exit' ? (a.label === 'Get off' ? 'Get off' : 'Get out') : null;
     touchControls?.setTapButton?.(tapButton, label, !a ? null : a.kind === 'exit' ? GLYPHS.out : a.kind === 'board' ? GLYPHS.board : GLYPHS.in);
     if (tapButton) tapButton.classList.toggle('is-waiting', !!a && a.kind === 'exit' && !a.ok);
   }
@@ -732,12 +732,15 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   function update(dt, camera) {
     frame++;
     bookkeepCodeSwitch();
-    if (frame % 120 === 60) returnStrays();
+    settleCar();
+    if (frame % 120 === 60) { returnStrays(); clearBikes(); }
     followRide();
     const leftBefore = takeover.left.length;
     takeover.update(dt);
+    const boarding = takeover.stepHail(dt, cm.activeMode === 'person' && !cm.paragliding && missionAllowsTakeover(missionRun()) ? cm.getActiveEntity().position : null);
+    if (boarding) take(boarding); // (the bus flagged down stands: in, without a second press)
     if (takeover.left.length !== leftBefore) dirty = true; // (one went back into service: its collider goes)
-    if (takeover.quadMoved()) { refreshColliders(); dirty = true; } // (a quad back at its stand)
+    if (takeover.standsMoved()) { refreshColliders(); dirty = true; } // (a plough back at its stand)
     if (frame % 6 === 0) updateVisuals(camera);
     const offered = !!action;
     action = mapSystem?.isFullMapOpen ? null : currentAction();

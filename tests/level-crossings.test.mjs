@@ -13,6 +13,8 @@ test('the level crossings lie on the RhB line, with a road direction across it',
     const p = routePoint(line.south, c.south, {});
     assert.ok(Math.hypot(p.x - c.x, p.z - c.z) < 1, `${c.id} on the southbound route`);
     assert.ok(c.north >= 0 && c.north <= line.north.len + 1, `${c.id} on the northbound route`);
+    const q = routePoint(line.north, c.north, {});
+    assert.ok(Math.hypot(q.x - c.x, q.z - c.z) < 6, `${c.id}: northbound over the same crossing, on its own track at a loop`);
     assert.ok(Math.abs(Math.hypot(c.dx, c.dz) - 1) < 0.01, `${c.id} road direction`);
     // Roads cross the track, they don't run along it
     assert.ok(Math.abs(c.dx * c.rdx + c.dz * c.rdz) < 0.9, `${c.id} crosses the track`);

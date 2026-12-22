@@ -33,6 +33,7 @@ export const AMBULANCE = {
   // what shakes the patient (the accelerations smoothed over `smooth` s: a dab on the brake is not a full stop)
   brakeFree: 3.2, // m/s²: braking gentler than this costs nothing
   brakeRate: 1.1, // points a second for each m/s² over it
+  walk: 2.2, // m/s: below a brisk walk the brake is not felt (coming to a stand at a light, manoeuvring)
   latFree: 3.6, // m/s² across: a bend taken gentler than this costs nothing
   latRate: 1.2,
   smooth: 0.18,
@@ -60,13 +61,15 @@ export const AMBULANCE = {
 // The Spital's emergency entrance: the glazed hall on the forecourt (js/spital-data.js SPITAL.hall, its lettering
 // "Notfall · Empfang · Besucher"). The ambulance stands 9.6 m before the hall's wall, west of the doors, clear of the
 // canopy, its rear doors to the hall and its nose to the drive.
-export const SPITAL_BAY = { x: -1122.8, z: 903.4, heading: -2.977, r: 6.5, door: { x: -1117.1, z: 908.6 } };
+export const SPITAL_BAY = { x: -1122.8, z: 903.4, heading: -2.977, r: 6.5, door: { x: -1117.1, z: 908.6 }, out: { x: -0.164, z: -0.986 } }; // (out: the way out of the doors)
 // The Eisstadion's car park on its east side, off the Kurgartenstrasse (OSM service road w374152029): the open
-// asphalt behind the entrance, the patient lying beside the first row of parked cars
+// asphalt behind the entrance, the patient on the ground south of the zone, near the rear doors of an ambulance that has
+// come in from the street, their feet along `yaw`. The bystanders: who waves the ambulance in, where the one who
+// kneels by the patient steps back to.
 export const SCENE = {
   stop: { x: -160.5, z: -299.5, r: 7 },
-  patient: { x: -167.3, z: -295.6, yaw: 2.2 },
-  bystanders: [{ x: -168.6, z: -296.6 }, { x: -167.0, z: -293.7 }]
+  patient: { x: -157.5, z: -292.2, yaw: 0 },
+  bystanders: [{ x: -151.6, z: -293.2 }, { x: -159.6, z: -290.9 }]
 };
 
 // Out: the Spital's drive, the Promenade, the Tanzbühlstrasse, the Talstrasse, the Kurgartenstrasse, the car park
@@ -129,7 +132,7 @@ export function stepRide(st, s, dt, A = AMBULANCE) {
     r.long += (long - r.long) * k;
     r.lat += (lat - r.lat) * k;
     if (st.loaded) {
-      const brake = Math.max(0, -r.long - A.brakeFree) * A.brakeRate, bend = Math.max(0, Math.abs(r.lat) - A.latFree) * A.latRate;
+      const brake = v < A.walk ? 0 : Math.max(0, -r.long - A.brakeFree) * A.brakeRate, bend = Math.max(0, Math.abs(r.lat) - A.latFree) * A.latRate;
       out.loss = (brake + bend) * dt;
       if (out.loss > 0) out.kind = brake >= bend ? 'brake' : 'bend';
     }
@@ -194,16 +197,23 @@ export function pullSide(amb, veh, lanes, lane) {
 
 // --- The scene's course: the stretcher's way while the ambulance stands ----------------------------------------------------
 const ramp = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
-/** The care at the scene at `share` (0-1) of its time: { doors (0 shut, 1 open), reach (the stretcher's way from the
- *  rear doors, 0, to the patient, 1), on (the patient lies on it), inside (the stretcher is in the box) } */
+/**
+ * The care at the scene at `share` (0-1) of its time: { doors (0 shut, 1 open), slide (the stretcher in the box, 0, or
+ * out behind it, 1), reach (its way from there, 0, to the patient, 1), lift (the patient from the ground, 0, onto the
+ * stretcher, 1), cover (the blanket and the straps over them), on (the patient lies on it), inside (nothing of the
+ * stretcher and its crew is out) }
+ */
 export function carePose(share) {
-  const t = clamp(share, 0, 1);
-  return { doors: Math.min(ramp(t, 0, 0.1), 1 - ramp(t, 0.92, 1)), reach: Math.min(ramp(t, 0.1, 0.4), 1 - ramp(t, 0.62, 0.9)), on: t >= 0.5, inside: t < 0.08 || t > 0.92 };
+  const t = clamp(share, 0, 1), lift = ramp(t, 0.45, 0.54);
+  return {
+    doors: Math.min(ramp(t, 0, 0.1), 1 - ramp(t, 0.92, 1)), slide: Math.min(ramp(t, 0.09, 0.17), 1 - ramp(t, 0.82, 0.93)),
+    reach: Math.min(ramp(t, 0.17, 0.44), 1 - ramp(t, 0.58, 0.82)), lift, cover: ramp(t, 0.54, 0.58), on: lift >= 0.5, inside: t < 0.03 || t >= 0.99
+  };
 }
 /** The hand-over at the Spital: the doors open, the stretcher rolls to the emergency entrance (reach 1) */
 export function handoverPose(share) {
   const t = clamp(share, 0, 1);
-  return { doors: ramp(t, 0, 0.15), reach: ramp(t, 0.15, 0.9), on: true, inside: t < 0.12 };
+  return { doors: ramp(t, 0, 0.12), slide: ramp(t, 0.1, 0.26), reach: ramp(t, 0.26, 0.92), lift: 1, cover: 1, on: true, inside: t < 0.04 };
 }
 
 // --- The mission ---------------------------------------------------------------------------------------------------------

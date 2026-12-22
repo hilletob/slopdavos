@@ -82,6 +82,8 @@ const TRIMS = {
   car: { dash: 0x4b4e54, pad: 0x5a5e65, panel: 0x62666d, pillar: 0x6c7076, liner: 0x9a9da2, seat: 0x4d5158, floor: 0x35373b },
   t3: { dash: 0x45464a, pad: 0x535458, panel: 0x857b6b, pillar: 0x9b9485, liner: 0xc9c2b1, seat: 0x8e7c62, floor: 0x3b3935 },
   lorry: { dash: 0x52565c, pad: 0x60656c, panel: 0x696e75, pillar: 0x73777d, liner: 0xa3a6aa, seat: 0x4a5260, floor: 0x393b3f },
+  // (the ambulance's: a Sprinter's black dash and seats under a light lining)
+  ambulance: { dash: 0x33363b, pad: 0x3d4147, panel: 0x4b4f56, pillar: 0x8b9096, liner: 0xb4b7b9, seat: 0x272a30, floor: 0x26282c },
   bus: { dash: 0x565a61, pad: 0x666b72, panel: 0x9a9ea3, pillar: 0xb4b7ba, liner: 0xd6d8da, seat: 0x2a52a0, floor: 0x55585d },
   rail: { dash: 0x4a4e55, pad: 0x33363b, panel: 0x8c9096, pillar: 0x2a2c30, liner: 0xc4c6c8, seat: 0x3a4250, floor: 0x44474c }
 };
@@ -104,10 +106,12 @@ const TRIMS = {
  *   outside    [{ size: [w, h, l], at: [x, y, z], colour, rx?, ry? }, ...] what is seen of the vehicle itself outside the
  *              glass once its body is hidden (the groomer's nose and blade)
  *   bonnet     [[z, halfW, y, crown], ...] | null: what is seen of the body ahead of the windscreen
- *   mirror     the interior mirror; mirrors: 'car' | 'tall' | null the door mirrors
+ *   mirror     the interior mirror; mirrors: 'car' | 'tall' | 't3' (js/vehicle-specs.js T3_MIRROR) | null the door mirrors
  *   extras     ['radio' | 'console' | 'stick' | 'taximeter' | 'blue' (the patrol car's lamp) | 'beacon' (a works vehicle's)
- *              | 'joysticks' (the groomer's, on the armrests) | 'lever' (the train's power and brake lever) | 'screen']
- *   trim       'car' | 't3' | 'lorry' | 'bus' | 'rail'
+ *              | 'joysticks' (the groomer's, on the armrests) | 'lever' (the train's power and brake lever) | 'screen'
+ *              | 'ambulance' (its panel, the call's screen, the radio: js/ambulance-interior.js)
+ *              | 'nose' (the train's broad pillars between windscreen and flank)]
+ *   trim       'car' | 't3' | 'lorry' | 'ambulance' | 'bus' | 'rail'
  *   door       [z0, z1] | null: a glazed door on the right (the bus)
  */
 export function cabin(o) {
@@ -147,7 +151,7 @@ export const T3_COCKPIT = cabin({
   halfW: 0.85, roofHalfW: 0.8, floor: 0.6, belt: 1.29, roof: 1.84,
   back: { z: -2.2, kind: 'window', sill: 1.32 }, pillars: [0.72, -0.45, -1.62], benches: [-0.25, -1.45],
   dials: [{ kind: 'fuel' }, { kind: 'speed' }],
-  mirror: true, extras: ['radio', 'stick']
+  mirror: true, mirrors: 't3', extras: ['radio', 'stick']
 });
 
 // A curve of js/actor-models.js BODY_SPECS ([[z, value], ...], z falling) at z, straight between its points
@@ -231,7 +235,7 @@ export function busCockpit({ halfL = 6 } = {}) {
     halfW: 1.2, roofHalfW: 1.16, floor: 0.82, belt: 1.32, roof: 2.72,
     back: { z: -f + 0.1, kind: 'saloon' }, pillars: [f - 2.05],
     dials: [{ kind: 'rpm', max: 3, red: 2.5 }, { kind: 'speed' }],
-    door: [f - 1.85, f - 0.6], mirrors: 'tall', extras: ['radio'], clusterAhead: 0.66
+    door: [f - 1.85, f - 0.6], mirrors: 'tall', extras: ['radio', 'line'], clusterAhead: 0.66
   });
 }
 
@@ -267,7 +271,7 @@ const AMBULANCE_NOSE = {
 };
 export const AMBULANCE_COCKPIT = lorryCockpit({
   key: 'ambulance', roofY: 2.28, belt: 1.25, halfW: 0.98, rail: 0.86, dz: 0, cowl: 2.2, roofFront: 1.7, deck: 0.9,
-  wheel: 'van', trim: 'car', extras: ['radio', 'stick', 'blue'], bonnet: bonnetOf(AMBULANCE_NOSE), paint: [0.86, 0.77, 0.012]
+  wheel: 'van', trim: 'ambulance', extras: ['radio', 'stick', 'blue', 'ambulance'], bonnet: bonnetOf(AMBULANCE_NOSE), paint: [0.86, 0.77, 0.012]
 });
 /**
  * The tipper (js/missions-work.js buildTipperModel: the MAN of assets/models/dump-truck.glb at 1.28): its cab's painted
@@ -313,19 +317,20 @@ export const SNOWCAT_COCKPIT = cabin({
 });
 
 /**
- * The RhB railcar's cab (js/rhb.js: the Capricorn's end car; the entity is the cab's point on the track, 2.4 m behind
- * the nose, at the rails' height): the driver in the middle behind the raked wrap-round windscreen, the desk with the
- * speedometer (to the line's 60 km/h) and a display, the power and brake lever at the right hand. The train's own
- * shell is not seen from within (its faces look outwards).
+ * The RhB railcar's cab (js/rhb-model.js: the Capricorn's nose; the entity is the cab's point on the track, js/rhb.js
+ * CAB behind the leading coupler, 17 cm under the car's own zero): the driver in the middle behind the raked windscreen
+ * where the nose has it, the desk with the speedometer (to the line's 60 km/h) and a display, the power and brake lever
+ * at the right hand, the side windows of the flanks. The train's own shell is not seen from within (its faces look
+ * outwards); its wiper and mirrors are.
  */
 export const RHB_COCKPIT = cabin({
   key: 'rhb', trim: 'rail', wheel: null, single: true, topKmh: 60,
-  seat: [0, 2.45, 0.85],
-  screen: { z0: 2.12, y0: 1.76, z1: 1.42, y1: 2.9 },
-  halfW: 1.12, roofHalfW: 1.0, floor: 1.2, belt: 1.74, roof: 3.0,
-  back: { z: -0.55, kind: 'wall' },
+  seat: [0, 2.6, 0.45],
+  screen: { z0: 1.8, y0: 2.05, z1: 1.23, y1: 3.12 },
+  halfW: 1.15, roofHalfW: 1.03, floor: 1.13, belt: 1.95, roof: 3.2,
+  back: { z: -0.6, kind: 'wall' },
   dials: [{ kind: 'speed' }],
-  mirrors: null, extras: ['lever', 'screen']
+  mirrors: null, extras: ['lever', 'screen', 'nose']
 });
 
 /**

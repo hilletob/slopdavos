@@ -1180,3 +1180,56 @@ test('on foot behind the chase camera the touch stick walks where it points on t
   controller.activeMode = 'car';
   assert.equal(controller._cameraSteered(), false, 'in a vehicle');
 });
+
+// The pedestrian and the ground (js/controllers.js updatePerson)
+function walker(ground, at = {}) {
+  const { controller } = keyboardHarness();
+  const p = { position: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0, verticalVel: 0, ...at };
+  controller.entities = { person: p };
+  controller.getGroundHeight = (x, z) => ground(z);
+  controller.resolveHorizontalCollision = () => {};
+  controller.keepOutOfBuildings = () => {};
+  p.position.y = ground(0);
+  return { controller, p, step: (s, each = () => {}) => { for (let t = 0; t < s; t += 1 / 60) { controller.updatePerson(1 / 60); each(); } } };
+}
+
+test('running downhill the feet stay on the ground, and a jump goes off there too', () => {
+  const slope = (z) => -0.5 * z;
+  const { controller, p, step } = walker(slope);
+  controller.keys.forward = 1;
+  let most = 0;
+  step(3, () => { most = Math.max(most, p.position.y - slope(p.position.z)); });
+  assert.ok(p.speed > 7 && most < 1e-6, `over the ground at most ${most} m`);
+  controller.keys.up = true;
+  step(0.05);
+  controller.keys.up = false;
+  assert.ok(p.position.y - slope(p.position.z) > 0.1, 'in the air');
+});
+
+test('a kerb and a stair are stepped down, a wall is a fall', () => {
+  for (const [height, falls] of [[0.15, false], [0.3, false], [1.5, true]]) {
+    const { controller, p, step } = walker((z) => (z < 2 ? 0 : -height));
+    controller.keys.forward = 1;
+    let most = 0;
+    step(2, () => { if (p.position.z >= 2) most = Math.max(most, p.position.y + height); });
+    assert.equal(most > 0.01, falls, `${height} m`);
+    assert.ok(Math.abs(p.position.y + height) < 1e-6, 'and lands');
+  }
+});
+
+test('a jump asked for just before landing goes off on landing; a single tap is a single jump', () => {
+  const { controller, p, step } = walker(() => 0);
+  controller.updatePerson(1 / 60);
+  let jumps = 0, was = 0;
+  const count = () => { if (p.verticalVel > 4 && was <= 4) jumps++; was = p.verticalVel; };
+  const tap = () => { controller.keys.up = true; step(0.05, count); controller.keys.up = false; };
+  tap();
+  step(1.5, count);
+  assert.equal(jumps, 1);
+  tap();
+  while (!(p.verticalVel < 0 && p.position.y < 0.3)) step(1 / 60, count);
+  tap();
+  step(1.5, count);
+  assert.equal(jumps, 3);
+  assert.equal(p.position.y, 0);
+});

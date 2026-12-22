@@ -5,14 +5,15 @@ import {
 import { createHelper } from './missions-props.js';
 import { MissionAudio } from './missions-fx.js';
 import {
-  findTakeableCar, findTakeableBike, findTakeableBus, trafficLabel, driveFor, holdVehicle, parkVehicle, releaseVehicle,
+  findTakeableCar, findTakeableBike, findTakeableBus, findStoppableBus, hailStep, trafficLabel, driveFor, holdVehicle, parkVehicle, releaseVehicle,
   shouldRelease, MAX_LEFT, pickPoolCar, borrowVehicle, endBorrow, bayIsClear, clearSpotBeside
 } from './hijack.js';
 import { lotCars, takeLotBay, returnLotBay } from './parking.js';
 import { createQuads } from './gta-quads.js';
 import { createPloughs } from './gta-plough.js';
 import { createGarage } from './gta-garage.js';
-import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT } from './vehicle-specs.js';
+import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT, VEHICLE_SPECS } from './vehicle-specs.js';
+import { T3, T3_PAINTS } from './vw-t3.js';
 import { msg } from './messages.js';
 import { carCockpit, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat } from './cockpit-specs.js';
 
@@ -22,17 +23,17 @@ import { carCockpit, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat 
 // setPlayerCarBody() swaps the T3's body and wheels for a traffic car's (its kind, paint, livery and so its plate:
 // js/actor-models.js hashes the plate from the paint) or hides them under a VBD bus (js/vbd.js pose(): the bus's own
 // meshes follow the car; the articulated one's rear car swings behind on its hinge), and gives the car the body's size,
-// mass, handling (hijack.js driveFor), headlamp places and chase camera. The T3 meanwhile stands where it was, as a
-// parked stand-in of js/gta.js.
+// mass, handling (hijack.js driveFor), headlamp places and chase camera. A VW T3 of the traffic ('t3') is the car's own
+// body in the taken one's colour. With nothing taken the car is put away; wearing nothing (body null: the royal blue T3) is
+// for the missions that bring their own car, and what is left of it afterwards becomes one of the traffic's T3s (leaveCar).
 // Got out of, the taken vehicle stays where it stands, parked in its own system (the traffic draws it with its own
-// instances; the bus stays the bus), solid for the player and the traffic, and the car entity is put away (hidden,
-// `vacant`); it goes back into service once the player is RELEASE_DISTANCE away. A bike standing at a signal is taken
+// instances; the bus stays the bus), solid for the player and the traffic, and the car entity is put away (hidden); it goes back into service once the player is RELEASE_DISTANCE away. A bike standing at a signal is taken
 // by the player's bike (the traffic's goes back into its pool at once).
 // A car parked in a car park (js/parking.js) is got into the same way, empty (no driver, no horn): its bay goes empty, a
 // traffic car of its kind is borrowed from the pool for the slot (hijack.js borrowVehicle) with the parked car's paint, and
 // from there on it is a taken car like the others. When it goes back into service the parked car is back in its bay.
-// A quad standing about (js/gta-quads.js) is got onto the same way: the car wears it ({ kind: 'quad', quad }), the
-// player's figure rides it; got off, it stands where it was left, and is brought back to its stand later.
+// A quad of the traffic is taken the same way: the car wears it ({ kind: 'quad', quad: { v, paint } }, js/gta-quads.js),
+// the player's figure rides it.
 // A car of the player's own, standing in a bay of one of their homes (js/gta-garage.js, js/homebase.js), is got into
 // like a parked car and worn like a car of the traffic ({ kind: 'traffic', own: car }: no vehicle of the pool behind
 // it), with its model's own drive; got out of, it stands where it was left, in the garage's own draw.
@@ -40,6 +41,8 @@ import { carCockpit, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat 
 // K, as in the mission.
 
 const DEFAULT_TOP = 1.55;
+const T3_BLUE = new THREE.Color(T3_PAINTS[0]).toArray().map(Math.fround);
+const wearsT3 = (b) => !b || (b.kind === 'traffic' && b.bodyType === 't3');
 const BUS = { halfW: 1.28, top: 3.2, wheelbase: 5.9, mass: 14000, door: null, chase: [17, 4.6] };
 
 export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficBodies = null, audio = null }) {
@@ -49,18 +52,15 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   const t3 = {
     meshes: car.chassisPivot.children.filter((o) => o.isMesh),
     wheels: car.wheels,
-    label: car.label,
-    wheelRadius: car.wheelRadius,
-    chase: [car.chaseDistance, car.chaseHeight],
     shadow: car.mesh.children.find((o) => o.isMesh && o.renderOrder === 998) || null
   };
 
-  const quads = createQuads({ scene, cm, trafficBodies });
+  const quads = createQuads({ scene, cm });
   const ploughs = createPloughs({ scene, cm, trafficBodies }); // (the snow ploughs of the winter, worn like a quad: { kind: 'plough', plough })
   const garage = createGarage({ scene, cm, trafficBodies }); // (the cars of the player's homes: worn as { kind: 'traffic', own })
   let body = null; // what the car wears: null (the T3) | { kind: 'traffic', v, bodyType, paint, police, model } | { kind: 'bus', bus } | { kind: 'quad', quad }
-  let vacant = false; // the car entity put away (the vehicle it was got out of stands in its own system)
   let blue = false;
+  let hail = null; // the bus stopping for the player on foot: { bus, x, z (where they asked), t, still }
   let ownBody = null; // the id of the player's own car the game was saved in, until it is worn again (wearOwn)
   const left = []; // { kind: 'traffic' | 'bus', ref, x, z, heading, collider, trafficBody }
   const returning = []; // the bays whose car went back into service, until they are clear for it
@@ -119,7 +119,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   // interior and the eye in it; null: the T3's own, false: none), `pov` (the seat, for js/cameras.js) and `povHide`
   // (the body's outside, hidden while one looks out of it; asked for when the view opens: the model is on by then)
   function seatFor(b) {
-    if (!b) return { cockpit: null, pov: null, povHide: t3.meshes };
+    if (wearsT3(b)) return { cockpit: null, pov: null, povHide: t3.meshes };
     let cockpit = false, povHide = null;
     if (b.kind === 'traffic') {
       cockpit = carCockpit(b.bodyType, BODY_SPECS[b.bodyType] || BODY_SPECS.sedan, { police: b.police, paint: b.paint });
@@ -141,7 +141,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
 
   // --- The body swap ----------------------------------------------------------------------------------------------------
   /**
-   * The player's car wears `desc`: null (the VW T3), { kind: 'traffic', bodyType, paint: [r, g, b], police, v } or
+   * The player's car wears `desc`: null (the royal blue VW T3), { kind: 'traffic', bodyType, paint: [r, g, b], police, v } or
    * { kind: 'bus', bus } (a VBD bus, js/vbd.js). Size, mass, handling, lamps and camera follow the body.
    */
   function setPlayerCarBody(desc) {
@@ -150,20 +150,21 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       body.model.root.removeFromParent();
       for (const p of body.model.wheelsRoot) p.removeFromParent();
     }
-    if (body?.kind === 'quad' && quads.worn) quads.unwear(); // (not left standing: leaveBody() does that with a pose)
+    if (quads.worn) quads.unwear();
     if (body?.kind === 'plough' && ploughs.worn) ploughs.unwear();
     if (body?.own?.held && desc?.own !== body.own) garage.leave(body.own); // (not left standing: back in its bay)
     siren?.siren(false);
     blue = false;
     body = desc || null;
     Object.assign(car, seatFor(body));
-    const on = !body;
+    const on = wearsT3(body);
     for (const m of t3.meshes) m.visible = on;
     for (const w of t3.wheels) w.steerPivot.visible = on;
     if (t3.shadow) { t3.shadow.visible = true; t3.shadow.scale.set(1, 1, 1); }
     car._highBeam = undefined; // (the headlamps placed afresh, js/controllers.js updateVehicleLights)
-    if (!body) {
-      Object.assign(car, { wheels: t3.wheels, wheelRadius: t3.wheelRadius, dims: null, drive: null, lightSpec: null, label: t3.label, chaseDistance: t3.chase[0], chaseHeight: t3.chase[1] });
+    if (on) {
+      car.van?.paint(body?.paint || T3_BLUE);
+      Object.assign(car, { wheels: t3.wheels, wheelRadius: T3.wheelRadius, dims: null, drive: null, lightSpec: null, label: T3.label, chaseDistance: T3.chase[0], chaseHeight: T3.chase[1] });
       return;
     }
     if (body.kind === 'traffic') {
@@ -213,6 +214,8 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   // --- What can be taken here -------------------------------------------------------------------------------------------
   /** The vehicle on the road the pedestrian at `p` can take: { kind: 'take', source, ref, distance, label, sub } or null */
   function candidate(p) {
+    // (a bus is stopping for the player: until they are in, F lets it go again)
+    if (hail) return { kind: 'take', source: 'bus', ref: hail.bus, distance: 0, hailing: true, tap: 'Cancel', label: msg('The bus is stopping for you', 'Der Bus hält für dich an'), sub: msg('Press again to let it go', 'Nochmals drücken: weiterfahren lassen') };
     const opts = [];
     if (traffic) {
       const c = findTakeableCar(p, traffic.cars);
@@ -232,10 +235,13 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     }
     if (vbd?.buses?.length) {
       const b = findTakeableBus(p, vbd.buses, vbd.bodies);
-      if (b) opts.push({ source: 'bus', ref: b.bus, distance: b.distance, label: 'Drive the bus', sub: b.bus.art ? msg('Line {ref} · articulated', 'Linie {ref} · Gelenkbus', { ref: b.bus.ref }) : msg('Line {ref}', 'Linie {ref}', { ref: b.bus.ref }), parked: !!b.bus.parked });
+      const line = (bus) => (bus.art ? msg('Line {ref} · articulated', 'Linie {ref} · Gelenkbus', { ref: bus.ref }) : msg('Line {ref}', 'Linie {ref}', { ref: bus.ref }));
+      if (b) opts.push({ source: 'bus', ref: b.bus, distance: b.distance, label: 'Drive the bus', sub: line(b.bus), tap: 'Drive', parked: !!b.bus.parked });
+      else {
+        const s = findStoppableBus(p, vbd.buses, vbd.bodies);
+        if (s) opts.push({ source: 'bus', ref: s.bus, distance: s.distance, label: msg('Stop the bus', 'Bus anhalten'), sub: line(s.bus), tap: 'Stop', stop: true });
+      }
     }
-    const q = quads.find(p);
-    if (q) opts.push({ source: 'quad', ref: q.quad, distance: q.distance, label: 'Get on the quad', sub: q.quad.home?.label && Math.hypot(q.quad.x - q.quad.home.x, q.quad.z - q.quad.home.z) < 1 ? q.quad.home.label : null, parked: true });
     const pl = ploughs.find(p);
     if (pl) opts.push({ source: 'plough', ref: pl.plough, distance: pl.distance, label: msg('Get in the snow plough', 'Einsteigen: Schneepflug'), sub: msg('Clear streets for money', 'Strassen räumen gegen Lohn'), parked: true });
     const own = garage.find(p);
@@ -273,24 +279,42 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       returning.splice(i, 1);
     }
   }
-  /** The car entity's vehicle stays where it stands; the entity is put away (getting out, js/gta.js exit) */
+  /** The van of a mission (no body: the T3) as one of the traffic's T3s from here on, as if it had been taken there: the one
+   *  farthest away, else one the player has left standing. False if none can be had. */
+  function adoptT3() {
+    const p = car.position, find = () => pickPoolCar(traffic?.cars, 't3', p.x, p.z);
+    let v = find();
+    if (!v) {
+      const rec = left.find((r) => r.ref.bodyType === 't3');
+      if (rec) { releaseLeft(rec); v = find(); }
+    }
+    if (!v) return false;
+    v.paint = [...T3_BLUE];
+    holdVehicle(v);
+    setPlayerCarBody({ kind: 'traffic', v, bodyType: 't3', paint: [...T3_BLUE], police: false });
+    return true;
+  }
+  /** The player is out of the car for good (js/gta.js): what it wears stays where it stands, the entity is put away */
+  function leaveCar() {
+    if (body || adoptT3()) leaveBody();
+    else cm.setEntityHidden('car', true);
+  }
+  /** The car entity's vehicle stays where it stands; the entity is put away */
   function leaveBody() {
     if (!body) return;
     const x = car.position.x, z = car.position.z, heading = car.heading;
     if (body.own) {
       garage.leave(body.own, { x, z, heading });
-    } else if (body.kind === 'traffic' || (body.kind === 'quad' && body.quad.v)) {
+    } else if (body.kind === 'traffic' || body.kind === 'quad') {
       // (a car of the traffic, or one of its quads: it stands in the traffic's own draw)
       const v = body.kind === 'quad' ? body.quad.v : body.v;
       if (body.kind === 'quad') quads.unwear();
       parkVehicle(v, { x, z, yaw: heading, y: body.kind === 'quad' ? car.position.y : undefined });
-      const d = car.dims;
+      const d = car.dims || VEHICLE_SPECS.car.box; // (the T3 wears none)
       const collider = { type: 'takenCar', position: { x, y: car.position.y, z }, heading, dims: { halfW: d.halfW, halfL: d.halfL, top: d.top } };
       const tb = { x, z, prevX: x, prevZ: z, y: car.position.y, sin: Math.sin(heading), cos: Math.cos(heading), halfW: d.halfW, halfL: d.halfL, mass: d.mass, vx: 0, vz: 0, angularVel: 0, parked: 'taken' };
       trafficBodies?.push(tb);
       addLeft({ kind: 'traffic', ref: v, x, z, heading, collider, trafficBody: tb });
-    } else if (body.kind === 'quad') {
-      quads.unwear({ x, z, heading });
     } else if (body.kind === 'plough') {
       ploughs.unwear({ x, z, heading });
     } else {
@@ -301,12 +325,15 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     }
     setPlayerCarBody(null);
     cm.setEntityHidden('car', true);
-    vacant = true;
   }
 
   // --- Taking -------------------------------------------------------------------------------------------------------------
   // `place(type, x, z, heading)`: js/gta.js puts the player's entity there (leaving its stand-in where it stood)
   function take(a, { place }) {
+    if (a.stop) { flagDown(a.ref); return; }
+    if (a.hailing) { dropHail(); return; }
+    if (hail && hail.bus !== a.ref) dropHail();
+    hail = null;
     if (a.source === 'bike') {
       const v = a.ref, yaw = (v.yaw || 0) + (v.yawOffset || 0);
       releaseVehicle(v); // (back to the pool: it rides on elsewhere, out of sight)
@@ -338,10 +365,6 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       place('car', x, z, yaw, () => setPlayerCarBody({ kind: 'quad', quad: { v, paint: v.paintHex } }));
       car.speed = speed * 0.5;
       if (!wasParked) flee(x, z, yaw, (car.dims?.halfW ?? 0.6) + 0.5, true, 0);
-    } else if (a.source === 'quad') {
-      const q = a.ref;
-      place('car', q.x, q.z, q.heading, () => setPlayerCarBody({ kind: 'quad', quad: q }));
-      car.speed = 0;
     } else if (a.source === 'plough') {
       const q = a.ref;
       place('car', q.x, q.z, q.heading, () => setPlayerCarBody({ kind: 'plough', plough: q }));
@@ -360,7 +383,25 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       if (spot && (spot.x !== b.cx || spot.z !== b.cz)) cm.placeEntity('car', spot.x, spot.z, b.yaw);
       if (!wasParked) flee(b.cx, b.cz, b.yaw, BUS.halfW + 0.6, true, (car.dims.halfL - 1.4));
     }
-    vacant = false;
+  }
+
+  // --- A bus flagged down ------------------------------------------------------------------------------------------------
+  function flagDown(b) {
+    dropHail();
+    const p = cm.getActiveEntity().position;
+    if (vbd.hail(b, p)) hail = { bus: b, x: p.x, z: p.z, t: 0, still: 0 };
+  }
+  function dropHail() {
+    if (hail) vbd.unhail(hail.bus);
+    hail = null;
+  }
+  /** Every frame (js/gta.js): `p` the pedestrian, or null while they may not take a vehicle. Gives back what to take
+   *  as soon as the bus stands for them, else null */
+  function stepHail(dt, p) {
+    if (!hail) return null;
+    const b = hail.bus, then = hailStep(hail, p, b, vbd.bodies[vbd.buses.indexOf(b)], dt);
+    if (then === 'gone') dropHail();
+    return then === 'board' ? { kind: 'take', source: 'bus', ref: b, distance: 0, label: 'Drive the bus', sub: null } : null;
   }
 
   // --- The driver walking off ---------------------------------------------------------------------------------------------
@@ -403,7 +444,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     const p = car.position, cp = car.chassisPivot;
     vbd.pose(b, { x: p.x, y: p.y + (cp?.position.y || 0), z: p.z, yaw: car.heading, pitch: cp?.rotation.x || 0, roll: cp?.rotation.z || 0, speed: car.speed || 0, dt, solid });
   }
-  let frame = 0, quadMoved = false;
+  let frame = 0, moved = false;
   function update(dt) {
     frame++;
     const active = cm.activeMode === 'car';
@@ -416,9 +457,9 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       else if (active && blue) siren?.siren(true);
     }
     if (body?.kind === 'bus') poseBus(dt, !active);
-    if (quads.update(dt, active)) quadMoved = true;
-    if (ploughs.update(dt, active)) quadMoved = true;
-    if (garage.update()) quadMoved = true;
+    quads.update(active);
+    if (ploughs.update(dt, active)) moved = true;
+    if (garage.update()) moved = true;
     updateWalker(dt);
     // far enough away: back into service
     if (frame % 30 === 0 && (left.length || returning.length)) {
@@ -442,21 +483,22 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     const d = body?.own ? { kind: 'own', id: body.own.id }
       : body?.kind === 'traffic' ? { kind: 'traffic', bodyType: body.bodyType, paint: body.paint.map((c) => +c.toFixed(4)), police: !!body.police, lotBay: body.v?.lotBay || undefined }
       : body?.kind === 'bus' ? { kind: 'bus', index: vbd.buses.indexOf(body.bus) }
-        : body?.kind === 'quad' ? (body.quad.v ? { kind: 'quad', slot: body.quad.v.slot } : { kind: 'quad', id: body.quad.id })
+        : body?.kind === 'quad' ? { kind: 'quad', slot: body.quad.v.slot }
           : body?.kind === 'plough' ? { kind: 'plough', id: body.plough.id } : null;
-    return { vacant, body: d, quads: quads.state(), ploughs: ploughs.state(), garage: garage.state() };
+    return { body: d, ploughs: ploughs.state(), garage: garage.state() };
   }
   function restore(s) {
+    if (cm.activeMode !== 'car') cm.setEntityHidden('car', true); // (nothing taken: no car of the player's stands about)
     if (!s) return;
-    quads.restore(s.quads);
     ploughs.restore(s.ploughs);
     garage.restore(s.garage);
     ownBody = s.body?.kind === 'own' && cm.activeMode === 'car' ? s.body.id : null; // (worn once the garage has its cars: wearOwn)
     const plough = s.body?.kind === 'plough' ? ploughs.ploughs.find((q) => q.id === s.body.id) : null;
     if (plough && cm.activeMode === 'car') { setPlayerCarBody({ kind: 'plough', plough }); return; }
-    let quad = s.body?.kind === 'quad' && s.body.id ? quads.quads.find((q) => q.id === s.body.id) : null;
-    if (s.body?.kind === 'quad' && !quad && cm.activeMode === 'car') {
-      // (one of the traffic's quads ridden on: the same one if it is free, else another)
+    let quad = null;
+    if (s.body?.kind === 'quad' && cm.activeMode === 'car') {
+      // (one of the traffic's quads ridden on: the same one if it is free, else another; so too for a quad of the fixed
+      // stands there were once, saved without a slot)
       const list = traffic?.quads || [], free = (c) => c && !c.held && !c.parked;
       const v = [list[s.body.slot], ...list].find(free);
       if (v) { holdVehicle(v); quad = { v, paint: v.paintHex }; }
@@ -479,9 +521,6 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
         setPlayerCarBody({ kind: 'bus', bus: b });
         poseBus(0);
       }
-    } else if (s.vacant && cm.activeMode !== 'car') {
-      cm.setEntityHidden('car', true);
-      vacant = true;
     }
   }
 
@@ -496,21 +535,19 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   }
 
   return {
-    setPlayerCarBody, candidate, take, leaveBody, update, toggleBlue, state, restore, wearOwn,
+    setPlayerCarBody, candidate, take, stepHail, leaveBody, leaveCar, update, toggleBlue, state, restore, wearOwn,
     /** Driving a taken patrol car (the blue light's K, js/gta.js) */
     inPatrolCar: () => !!body?.police && cm.activeMode === 'car',
     blueOn: () => blue,
     get body() { return body; },
-    get vacant() { return vacant; },
-    set vacant(v) { vacant = !!v; },
     get left() { return left; },
     /** The bays waiting to get their car back */
     get returning() { return returning; },
     /** The colliders of the cars left standing (js/controllers.js parkedVehicles) */
-    colliders() { return left.filter((r) => r.collider).map((r) => r.collider).concat(quads.colliders(), ploughs.colliders(), garage.colliders()); },
-    /** Did a quad go back to its stand since the last call? (js/gta.js: the colliders anew) */
-    quadMoved() { const m = quadMoved; quadMoved = false; return m; },
-    quads, ploughs, garage,
+    colliders() { return left.filter((r) => r.collider).map((r) => r.collider).concat(ploughs.colliders(), garage.colliders()); },
+    /** Did a plough or a car of the player's go back to its place since the last call? (js/gta.js: the colliders anew) */
+    standsMoved() { const m = moved; moved = false; return m; },
+    ploughs, garage,
     /** Where the pedestrian gets out of the worn body: its footprint and door (js/vehicle-depots.js exitSpots) */
     footprint() {
       if (!body || !car.dims) return null;

@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
 import { painted } from './missions-props.js';
+import { Cast, POSES, bedding, between, ease, fewer, groundFrame, headingTo, waveElbow, waveTarget } from './mission-people.js';
+import { chosenFigure } from './player-figure.js';
 import { createToast, particles } from './missions-kit.js';
 import { riderSpeed } from './missions-data-snow.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
@@ -17,18 +19,18 @@ import { el } from './dom.js';
 //         its numbers and reads its keys (run.snow.P, run.snow.inputFilter): on skis to the casualty, held still for the
 //         care, then between the shafts of the loaded sledge. What it builds: the SOS post's sign and a spare sledge by
 //         the summit station, the crossed skis in the snow above the casualty, the rescue sledge (an Akja: an orange
-//         tub on two skids, shafts at the bow, handles at the stern) with the colleague who brought it, the patient in
-//         it under a yellow blanket once the care is far enough, the patroller in a snow plough between the shafts (a
-//         figure of its own for the descent: the skier of `skis` stands with parallel skis and poles), the yellow
+//         tub on two skids, shafts at the bow, handles at the stern) with its yellow blanket and straps, the yellow
 //         "LANGSAM" banners before the cat-track edge, the SOS sign at the hand-over. Every frame of the descent the
 //         sledge follows its hitch (stepTow) and the patient's comfort is taken (comfortStep: the speed, the knolls, the
 //         turns, the deep snow, the skiers of js/winter-sports.js run into); the meter at the foot of the screen, a toast
 //         and a thump for a hard jolt, snow off the plough's edges.
-// The casualty, the companion and the cable car's crew are the mission's props (js/missions-props.js). Everything is
-// built for the run and goes with its group and its cleanups.
+// The people are js/mission-people.js's: the patroller (instead of the racer of `skis`), the colleague, the casualty, the
+// companion and the cable car's crew (castPeople, posePeople below). Everything is built for the run and goes with its
+// group and its cleanups.
 
 const UP = new THREE.Vector3(0, 1, 0);
-const _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3(), _P = new THREE.Vector3(), _v = new THREE.Vector3();
+const _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3(), _P = new THREE.Vector3(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _at = new THREE.Vector3(), _bed = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qAt = new THREE.Quaternion(), _qBed = new THREE.Quaternion(), _qSit = new THREE.Quaternion(), _m = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // The snow as drawn: a piste is a ribbon draped 0.22 m over the terrain (js/ski-pistes.js), a few centimetres more or
 // less between its vertices. What stands on one of the way's pistes is lifted onto it, or its skis and skids are under
@@ -48,7 +50,7 @@ function snowLift(x, z) {
   }
   return 0.04 + 0.22 * clamp((inside + 0.5) / 1.5, 0, 1);
 }
-const C = { jacket: 0xd7261e, pants: 0x15161a, skis: 0x23262d, white: 0xf2f2f0, skin: 0xd9a383, dark: 0x101114, alu: 0xb9c0c8, tub: 0xf07a12, tubIn: 0xd9690c, blanket: 0xf2c400, strap: 0x1b1d22, grip: 0xc81e1e, ski: 0xc8e03a };
+const C = { skis: 0xd21f1b, white: 0xf2f2f0, dark: 0x101114, alu: 0xb9c0c8, tub: 0xf07a12, blanket: 0xf2c400, strap: 0x1b1d22, grip: 0xc81e1e, ski: 0xc8e03a };
 
 // --- Small parts: painted geometries, merged into one mesh a model ------------------------------------------------------
 const tube = (a, b, r, hex, seg = 8) => {
@@ -62,7 +64,6 @@ const box = (c, s, hex, rot = null) => {
   if (rot) g.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)));
   return painted(g.translate(...c), hex);
 };
-const ball = (c, r, hex, scale = [1, 1, 1], top = false) => painted(new THREE.SphereGeometry(r, 12, 9, 0, Math.PI * 2, 0, top ? Math.PI * 0.6 : Math.PI).scale(...scale).translate(...c), hex);
 const paintMaterial = (o = {}) => new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.05, ...o });
 const merged = (parts, material, name) => {
   const mesh = new THREE.Mesh(mergeGeometries(parts), material);
@@ -73,8 +74,10 @@ const merged = (parts, material, name) => {
 };
 
 // --- The rescue sledge ---------------------------------------------------------------------------------------------------
-// (local frame: +z towards the bow and the shafts, +y up, the skids' soles at y = 0; the tub 2.05 m long and 0.62 m wide)
-const BOW = 1.05, STERN = -1.0, PIVOT = new THREE.Vector3(0, 0.3, 0.98), SHAFT = 1.4;
+// (local frame: +z towards the bow and the shafts, +y up, the skids' soles at y = 0; the tub 2.2 m long and 0.62 m wide)
+const BOW = 1.05, STERN = -1.15, PIVOT = new THREE.Vector3(0, 0.3, 0.98), SHAFT = 1.4;
+const LIE = { y: 0.045, z: -0.16 }; // (where the patient's pelvis lies over the tub's floor: js/mission-people.js POSES.sledge, the head at the stern)
+const floorAt = (z) => 0.3 * Math.max(0, (z - 0.35) / (BOW - 0.35)) ** 2; // (the tub's floor rising to the bow)
 /** The tub: a flat-bottomed tray, its bow drawn in and up */
 function tubGeometry() {
   const N = 14, pos = [], idx = [];
@@ -98,8 +101,9 @@ function tubGeometry() {
 }
 
 /**
- * The sledge: { group, patient (on board, shown once loaded), spare (the folded blanket in the empty tub), shafts (the
- * two shafts, a group at the bow's pivot: aimed at the patroller's hands, or lying on the snow) }
+ * The sledge: { group, load (the pillow, the stowed poles: with the patient), blanket and straps (over them), spare (the
+ * folded blanket in the empty tub), shafts (the two shafts, a group at the bow's pivot: aimed at the patroller's hands,
+ * or lying on the snow), set(cover) } — cover: null empty, 0-1 the patient aboard, the blanket coming down over them
  */
 function buildAkja() {
   const group = new THREE.Group();
@@ -110,22 +114,28 @@ function buildAkja() {
     ...[1, -1].flatMap((s) => [
       box([0.2 * s, 0.02, -0.12], [0.05, 0.04, 1.7], C.dark),
       tube([0.31 * s, 0.275, STERN], [0.31 * s, 0.275, 0.35], 0.018, C.alu, 6),
-      tube([0.29 * s, 0.27, STERN + 0.03], [0.27 * s, 0.74, STERN - 0.3], 0.017, C.alu, 6),
-      tube([0.27 * s, 0.74, STERN - 0.3], [0.27 * s, 0.76, STERN - 0.42], 0.022, C.grip, 6)
+      tube([0.29 * s, 0.27, STERN + 0.03], [0.27 * s, 0.88, STERN - 0.3], 0.017, C.alu, 6),
+      tube([0.27 * s, 0.88, STERN - 0.3], [0.27 * s, 0.9, STERN - 0.42], 0.022, C.grip, 6)
     ]),
-    tube([-0.27, 0.74, STERN - 0.3], [0.27, 0.74, STERN - 0.3], 0.014, C.alu, 6),
+    tube([-0.27, 0.88, STERN - 0.3], [0.27, 0.88, STERN - 0.3], 0.014, C.alu, 6),
     // the white cross on the bow
     box([0, 0.345, 0.93], [0.16, 0.012, 0.05], C.white, [-0.42, 0, 0]), box([0, 0.345, 0.93], [0.05, 0.012, 0.16], C.white, [-0.42, 0, 0])
   ], paintMaterial({ side: THREE.DoubleSide }), 'RescueSledgeTub');
-  // the patient: bedded under the yellow blanket, the head at the stern (uphill on the way down), strapped three times
-  const patient = merged([
-    painted(new THREE.CapsuleGeometry(0.2, 1.2, 4, 12).rotateX(Math.PI / 2).scale(1.18, 0.74, 1).translate(0, 0.23, 0.02), C.blanket),
-    box([0, 0.09, -0.72], [0.34, 0.07, 0.3], C.white), // the pillow
-    ball([0, 0.22, -0.74], 0.105, C.skin), ball([0, 0.235, -0.77], 0.128, C.white, [1, 1, 1.05], true),
-    ...[-0.38, 0.05, 0.5].map((z) => box([0, 0.335 - Math.abs(z - 0.05) * 0.05, z], [0.6, 0.02, 0.07], C.strap)),
+  // the patient lies with the head at the stern (uphill on the way down) under the yellow blanket, strapped three times
+  const load = merged([
+    box([0, 0.085, -0.92], [0.36, 0.08, 0.28], C.white, [0.12, 0, 0]), // the pillow
     // the patroller's poles stowed along the rim
     tube([0.27, 0.3, -0.6], [0.25, 0.33, 0.62], 0.01, C.alu, 5), tube([0.29, 0.3, -0.6], [0.27, 0.33, 0.62], 0.01, C.alu, 5)
-  ], paintMaterial(), 'RescueSledgePatient');
+  ], paintMaterial(), 'RescueSledgeLoad');
+  // (tucked in between the tub's sides, which close in towards the bow, and high enough there for ski boots and a splint)
+  const b = bedding({
+    half: (z) => 0.262 - 0.17 * Math.max(0, (z + LIE.z - 0.35) / (BOW - 0.35)) ** 2, bed: (z) => floorAt(z + LIE.z) * 0.8 + 0.02 + 0.13 * ease((z - 0.05) * 3), hang: 0,
+    colour: C.blanket, strap: C.strap, straps: [-0.14, 0.28, 0.66]
+  });
+  const cloth = paintMaterial({ side: THREE.DoubleSide, roughness: 0.9 });
+  const blanket = new THREE.Mesh(b.blanket, cloth), straps = new THREE.Mesh(b.straps, cloth);
+  blanket.castShadow = true; blanket.receiveShadow = true;
+  straps.position.set(0, LIE.y, LIE.z);
   const spare = merged([box([0, 0.1, -0.2], [0.42, 0.1, 0.55], C.blanket), box([0, 0.155, -0.2], [0.44, 0.012, 0.07], C.strap)], paintMaterial(), 'RescueSledgeBlanket');
   // the shafts: two tubes from the pivot to the grips, along the group's +z (its length scaled to the hands)
   const shafts = new THREE.Group();
@@ -134,9 +144,17 @@ function buildAkja() {
     tube([0.27 * s, 0, SHAFT - 0.16], [0.27 * s, 0, SHAFT], 0.025, C.grip, 6)
   ]).concat([tube([-0.25, 0, 0.02], [0.25, 0, 0.02], 0.019, C.alu, 6)]), paintMaterial({ roughness: 0.45, metalness: 0.5 }), 'RescueSledgeShafts'));
   shafts.position.copy(PIVOT);
-  group.add(hull, patient, spare, shafts);
+  group.add(hull, load, blanket, straps, spare, shafts);
   group.matrixAutoUpdate = false;
-  return { group, patient, spare, shafts };
+  return {
+    group, spare, shafts,
+    set(cover) {
+      const aboard = cover !== null;
+      load.visible = aboard; spare.visible = !aboard;
+      blanket.visible = aboard && cover > 0.02; straps.visible = aboard && cover > 0.98;
+      blanket.position.set(0, LIE.y + 0.3 * (1 - ease(cover || 0)), LIE.z);
+    }
+  };
 }
 
 /** The sledge's shafts towards a point in the sledge's own frame (the patroller's hands); null: lying ahead on the snow */
@@ -147,40 +165,17 @@ function aimShafts(akja, local) {
   akja.shafts.scale.set(1, 1, clamp(L / SHAFT, 0.6, 1.5));
 }
 
-// --- The patroller ---------------------------------------------------------------------------------------------------------
-// (local frame: +z ahead, +x the left, the skis' soles at y = 0; the look of the `skis` feature's racer: red jacket,
-// black trousers, white helmet, with the rescue's rucksack and its white cross)
-const HANDS = new THREE.Vector3(0, 0.9, -0.06); // (between the two grips, in the plough figure's frame)
-function buildPatroller(plough) {
-  const parts = [], low = []; // (low: the skis and the boots, which lie on the snow whatever the body does)
-  const stance = plough ? 0.21 : 0.11, turn = plough ? 0.2 : 0;
+/** A pair of skis taken off, side by side on the snow, the poles stuck in beside them (local frame: +z their tips) */
+function buildSkisOff() {
+  const parts = [];
   for (const s of [1, -1]) {
-    // the skis: in the plough their tips together, their tails apart
-    low.push(box([(stance - 0.11 * Math.sin(turn)) * s, 0.035, 0.1], [0.085, 0.05, 1.62], C.skis, [0, -turn * s, plough ? 0.12 * s : 0]));
-    low.push(box([stance * s, 0.15, 0], [0.12, 0.24, 0.3], C.dark, [0, -turn * s, 0]));
-    const knee = plough ? [0.13 * s, 0.55, 0.17] : [0.115 * s, 0.56, 0.12], hip = [0.1 * s, plough ? 0.84 : 0.9, plough ? -0.06 : 0];
-    parts.push(tube([stance * s, 0.24, 0.03], knee, 0.062, C.pants), tube(knee, hip, 0.078, C.pants));
-    const shoulder = [0.2 * s, plough ? 1.27 : 1.33, plough ? -0.04 : 0.05];
-    const elbow = plough ? [0.28 * s, 1.05, -0.12] : [0.26 * s, 1.08, 0.06], hand = plough ? [0.275 * s, HANDS.y + 0.03, HANDS.z] : [0.27 * s, 0.84, 0.14];
-    parts.push(tube(shoulder, elbow, 0.053, C.jacket), tube(elbow, hand, 0.047, C.jacket), box(hand, [0.09, 0.1, 0.1], C.dark));
+    parts.push(box([0.06 * s, 0.025, 0.05], [0.075, 0.018, 1.5], C.skis), box([0.06 * s, 0.046, 0.885], [0.075, 0.016, 0.2], C.white, [-0.24, 0, 0]), box([0.06 * s, 0.05, -0.13], [0.06, 0.05, 0.1], C.dark), box([0.06 * s, 0.045, 0.2], [0.06, 0.03, 0.09], C.dark));
+    parts.push(tube([0.22 + 0.06 * s, -0.15, -0.3], [0.24 + 0.1 * s, 1.02, -0.32 + 0.05 * s], 0.0085, C.alu, 5), tube([0.24 + 0.1 * s, 1.0, -0.32 + 0.05 * s], [0.243 + 0.105 * s, 1.14, -0.322 + 0.056 * s], 0.016, C.dark, 6));
   }
-  const waist = plough ? [0, 0.82, -0.06] : [0, 0.86, 0], neck = plough ? [0, 1.32, -0.02] : [0, 1.38, 0.06];
-  const torso = tube(waist, neck, 0.185, C.jacket, 10); // (round here; the racer's is flatter)
-  parts.push(torso);
-  const head = [neck[0], neck[1] + 0.2, neck[2] + 0.05];
-  parts.push(ball(head, 0.1, C.skin, [0.92, 1.08, 1]), ball([head[0], head[1] + 0.015, head[2] - 0.01], 0.125, C.white, [0.95, 1, 1.1], true));
-  parts.push(box([head[0], head[1] - 0.01, head[2] + 0.105], [0.2, 0.065, 0.03], 0xf07a12), box([head[0], head[1] - 0.01, head[2] + 0.09], [0.215, 0.08, 0.02], C.dark));
-  // the rucksack and its cross
-  const back = [0, (waist[1] + neck[1]) / 2 + 0.03, waist[2] - 0.2];
-  parts.push(box(back, [0.3, 0.42, 0.14], 0xb01a14), box([back[0], back[1], back[2] - 0.075], [0.16, 0.05, 0.012], C.white), box([back[0], back[1], back[2] - 0.075], [0.05, 0.16, 0.012], C.white));
-  if (!plough) { // (standing: one piece)
-    const mesh = merged(parts.concat(low), paintMaterial(), 'Patroller');
-    mesh.matrixAutoUpdate = false;
-    return mesh;
-  }
-  const material = paintMaterial(), body = merged(parts, material, 'Patroller (plough)'), skis = merged(low, material, 'Patroller (skis)');
-  body.matrixAutoUpdate = skis.matrixAutoUpdate = false;
-  return { body, skis };
+  const mesh = merged(parts, paintMaterial(), 'SkisOff');
+  mesh.matrixAutoUpdate = false;
+  mesh.visible = false;
+  return mesh;
 }
 
 // --- Signs, banners, the crossed skis ----------------------------------------------------------------------------------
@@ -287,9 +282,8 @@ function setStage(run, stage) {
   s.hintsOff?.();
   s.hintsOff = run.hints(tow ? TOW_HINTS : SKI_HINTS);
   run.vehiclePanel(tow ? { label: 'Rescue sledge', topSpeedKmh: Math.round(SOS.comfort.speed * 3.6) } : { label: 'Skis', topSpeedKmh: 100 });
-  s.plough.body.visible = s.plough.skis.visible = tow;
-  s.akja.patient.visible = tow;
-  s.akja.spare.visible = !tow;
+  s.akja.set(tow ? 1 : null);
+  s.farewell = tow ? 5 : 0;
   s.tow = null;
   s.filter = createTowFilter();
   if (s.turned) { s.turned = false; run.hooks.cameraSystem.orbitYawOffset = 0; } // (the camera had turned to the casualty)
@@ -342,27 +336,253 @@ function restPose(height, x, z, heading) {
   };
 }
 
+// --- The people -----------------------------------------------------------------------------------------------------------
+// (js/mission-people.js: the game's figures in the piste rescue's jackets. The patroller is the player's own figure, on
+// skis, on foot at the casualty and in the plough between the shafts; the colleague who brought the sledge, the casualty,
+// their companion; the cable car's two at the Jschalp)
+const CARE = { up: 0.25, lift: [0.52, 0.72], cover: [0.73, 0.82], back: 0.74, tucked: 0.95, splint: 0.36 }; // (s; the rest as shares of the care)
+const snowGround = (run) => (_, x, z) => run.snow.height(x, z) + snowLift(x, z);
+
+function castPeople(run) {
+  const few = fewer(), cast = new Cast(run, 6);
+  const chosen = chosenFigure(), me = { f02: 'f04', 'police-m01': 'm02' }[chosen] || (['f01', 'f04', 'm02', 'm04'].includes(chosen) ? chosen : 'm02');
+  // (who else: nobody with the player's face if it can be helped, and three figures in all on a phone)
+  const mate = me === 'm02' ? 'm04' : 'm02', patient = me === 'f01' ? 'f04' : 'f01', other = few ? mate : me === 'm04' || mate === 'm04' ? 'f04' : 'm04';
+  const as = (model, outfit, seed, tall = 1) => cast.add({ model, outfit, seed, tall, female: model[0] === 'f' });
+  const p = {
+    cast, me: as(me, 'patrol', 0.31), mate: as(mate, 'patrol', 0.72, 1.02), patient: as(patient, 'skier', 0.15),
+    friend: as(other === me ? mate : other, 'skier2', 0.58, 0.98), crew: [as(mate, 'liftman', 0.44, 0.99), as(patient, 'liftman', 0.93)],
+    skis: [buildSkisOff(), buildSkisOff()], ground: snowGround(run)
+  };
+  run.group.add(...p.skis);
+  return p;
+}
+
+/** The skis someone has taken off, on the snow at (x, z) */
+function leaveSkis(mesh, x, z, yaw, ground) {
+  groundFrame(x, z, yaw, ground, 1, _q);
+  mesh.matrix.compose(_v.set(x, ground(null, x, z), z), _q, ONE);
+  mesh.visible = true;
+  mesh.updateMatrixWorld(true);
+}
+
+function placePeople(run) {
+  const s = run.sos, p = s.people, P = run.def.places, g = p.ground;
+  p.mate.place(P.colleague.x, P.colleague.z, headingTo(P.colleague, P.casualty), g);
+  p.friend.place(P.companion.x, P.companion.z, headingTo(P.companion, P.skis), g);
+  p.crew.forEach((c, i) => c.place(P.crew[i].x, P.crew[i].z, headingTo(P.crew[i], P.handover), g));
+  p.patient.wear({ splint: false });
+  p.kneelMe = p.kneelMate = 0; p.onFoot = false; p.wave = 1; p.crewWave = 0; p.tuck = 0; s.farewell = 0;
+  p.skis[0].visible = false;
+  // (the colleague's: beside the sledge's stern, down the piste)
+  leaveSkis(p.skis[1], P.colleague.x - Math.sin(P.down) * 1.1, P.colleague.z - Math.cos(P.down) * 1.1, P.down + 1.35, g);
+}
+
+/** The patroller on the skis: the skis along the slope, turned across to brake; the trunk nearly upright over them, into the turn */
+function poseSkier(run, dt, tow) {
+  const s = run.sos, sn = run.snow, r = sn.rider, p = s.people, me = p.me;
+  const across = tow || r.airborne ? 0 : r.brake * 1.15 * sn.steerSide, yaw = r.heading + across;
+  const slopeTo = (a) => (r.airborne ? 0 : (sn.height(r.x + Math.sin(a) * 0.8, r.z + Math.cos(a) * 0.8) - sn.height(r.x, r.z)) / 0.8);
+  const fallen = !tow && r.crashT > 0, lean = fallen ? Math.tan(1.3 * sn.steerSide) : Math.tan(clamp(r.lean * (tow ? 0.5 : 0.75), -0.8, 0.8));
+  _P.set(r.x, r.y + snowLift(r.x, r.z), r.z);
+  frame(Math.sin(yaw), slopeTo(yaw), Math.cos(yaw), tow ? 0 : lean);
+  _q.setFromRotationMatrix(_m.makeBasis(_X, _Y, _Z));
+  const body = r.heading + across * 0.45; // (the shoulders stay with the way down)
+  frame(Math.sin(body), slopeTo(body) * (tow ? 0.35 : 0.45), Math.cos(body), lean);
+  _q2.setFromRotationMatrix(_m.makeBasis(_X, _Y, _Z));
+  let pose;
+  if (tow) {
+    // (the harder it brakes, the lower the hips and the wider the plough)
+    const b = s.filter.brake;
+    pose = { ...POSES.plough, hip: [0, 0.85 - 0.07 * b, -0.12 - 0.03 * b], feet: [[0.25 + 0.05 * b, 0.13, 0.02], [-0.25 - 0.05 * b, 0.13, 0.02]], feetR: [[0, -0.21 - 0.06 * b, -0.1 - 0.08 * b], [0, 0.21 + 0.06 * b, 0.1 + 0.08 * b]] };
+  } else {
+    p.tuck += ((r.airborne ? 0.55 : r.tuck) - p.tuck) * (1 - Math.exp(-dt * 7));
+    pose = between(POSES.ski, POSES.tuck, clamp(p.tuck, 0, 1));
+    const low = Math.min(0.1, Math.abs(r.lean) * 0.12) + (r.airborne ? 0 : r.brake * 0.05), swing = clamp(r.omega * 0.12, -0.12, 0.12);
+    pose = { ...pose, hip: [pose.hip[0], pose.hip[1] - low, pose.hip[2]], hands: [[pose.hands[0][0], pose.hands[0][1] - low * 0.6, pose.hands[0][2] + swing], [pose.hands[1][0], pose.hands[1][1] - low * 0.6, pose.hands[1][2] - swing]] };
+  }
+  me.wear({ skis: true, poles: !tow });
+  me.strike(pose, _P.x, _P.y, _P.z, _q, { lean: _q2 });
+  me.x = r.x; me.z = r.z; me.yaw = r.heading;
+}
+
+/** Down on one knee at (x, z) beside the casualty, the feet along the slope, the trunk upright; `hold`: the hands (world) */
+function kneelAt(f, k, yaw, g, hold, pose = POSES.kneel) {
+  if (k < 0.01) return;
+  groundFrame(f.x, f.z, yaw, g, 1, _q); groundFrame(f.x, f.z, yaw, g, 0.25, _q2);
+  f.strike(pose, f.x, g(null, f.x, f.z), f.z, _q, { k: ease(k), lean: _q2, hold });
+}
+
+function posePeople(run, camera, dt) {
+  const s = run.sos, p = s.people, sn = run.snow, r = sn.rider, P = run.def.places, g = p.ground, eye = camera.position;
+  if (!r) return;
+  const { me, mate, patient, friend, crew } = p, tow = s.stage === 'tow' && !!s.tow, done = run.phase === 'done';
+  s.t += dt;
+  sn.figure.visible = false; // (the racer of `skis`: this patroller skis instead)
+  const near = (q, d) => Math.abs(eye.x - q.x) < d && Math.abs(eye.z - q.z) < d;
+  const care = s.stage === 'care' ? run.state.care : tow ? SOS.care.seconds : 0, u = care / SOS.care.seconds, working = s.stage === 'care' && care > CARE.up;
+  const C = P.casualty, sit = P.sitting, here = near(C, 220);
+  // a point beside the casualty, in their frame (the left, ahead)
+  const beside = (l, f) => ({ x: C.x + Math.cos(sit) * l + Math.sin(sit) * f, z: C.z - Math.sin(sit) * l + Math.cos(sit) * f });
+  const lift = tow ? 1 : clamp((u - CARE.lift[0]) / (CARE.lift[1] - CARE.lift[0]), 0, 1), carried = ease(lift);
+  const ease7 = 1 - Math.exp(-dt * 7);
+  // to a place on the casualty's right, behind their back or past their feet if one comes from the other side
+  const goTo = (f, K, most, face) => {
+    const dx = f.x - C.x, dz = f.z - C.z, l = dx * Math.cos(sit) - dz * Math.sin(sit), ahead = dx * Math.sin(sit) + dz * Math.cos(sit);
+    if (l > -0.05) { const w = beside(-0.25, ahead > 0.9 && f === me ? 1.6 : -1); f.walk(dt, w.x, w.z, most, face, g); return 9; }
+    return f.walk(dt, K.x, K.z, most, face, g);
+  };
+
+  // --- the sledge, and the casualty in the snow, carried over, in the sledge
+  if (!tow) s.akja.set(lift < 1 ? null : clamp((u - CARE.cover[0]) / (CARE.cover[1] - CARE.cover[0]), 0, 1));
+  patient.shown = tow || here;
+  patient.wear({ splint: u > CARE.splint });
+  const e = s.akja.group.matrix;
+  _qBed.setFromRotationMatrix(e); _bed.set(0, LIE.y, LIE.z).applyMatrix4(e);
+  if (patient.shown) {
+    const y = g(null, C.x, C.z), rock = 0.03 * Math.sin(s.t * 1.9) * (1 - carried);
+    groundFrame(C.x, C.z, sit, g, 1, _qSit);
+    _at.set(C.x, y, C.z).lerp(_bed, carried); _at.y += 0.5 * Math.sin(Math.PI * carried);
+    _qAt.copy(_qSit).slerp(_qBed, carried);
+    const pose = between(POSES.sit, POSES.sledge, carried);
+    // (rocking a little with the pain; in the sledge the head gives with the bumps)
+    patient.strike(rock ? { ...pose, spine: [pose.spine[0] + rock, 0, rock * 0.4] } : tow ? { ...pose, head: [0.24 + clamp(s.tow.vertG, 0, 1) * 0.12 * Math.sin(s.t * 19), 0.12 * Math.sin(s.t * 0.6), 0] } : pose, _at.x, _at.y, _at.z, _qAt);
+    patient.look(dt, lift > 0 ? null : _v.set(working ? me.x : r.x, y + (p.kneelMe > 0.5 ? 1 : 1.6), working ? me.z : r.z), 0.85);
+  }
+
+  // --- the patroller: on skis; at the casualty out of them, down at the hurt leg, carrying, and to the shafts
+  me.shown = true;
+  if (!working) {
+    if (p.onFoot) { p.onFoot = false; p.kneelMe = 0; p.skis[0].visible = false; }
+    poseSkier(run, dt, tow);
+  } else {
+    if (!p.onFoot) {
+      p.onFoot = true;
+      me.place(r.x, r.z, headingTo(r, C), g);
+      me.wear({ skis: false, poles: false });
+      leaveSkis(p.skis[0], r.x, r.z, r.heading + r.brake * 1.15 * sn.steerSide, g);
+    }
+    const K = beside(-0.78, 0.5), face = sit + Math.PI / 2;
+    const leg = beside(-0.14, 0.42), shin = beside(-0.14, 0.72 + 0.02 * Math.sin(s.t * 3));
+    if (u < CARE.lift[0]) {
+      const d = goTo(me, K, 4.2, face);
+      p.kneelMe += ((d < 0.3 ? 1 : 0) - p.kneelMe) * ease7;
+      kneelAt(me, p.kneelMe, face, g, [_a.set(leg.x, g(null, leg.x, leg.z) + 0.24, leg.z), _b.set(shin.x, g(null, shin.x, shin.z) + 0.2, shin.z)]);
+      me.look(dt, p.kneelMe > 0.3 ? _v.copy(_at).setY(_at.y + (Math.sin(s.t * 0.9) > 0.2 ? 0.85 : 0.2)) : null, 0.8);
+    } else if (u < CARE.back) carry(me, -0.52, 0.5, 1);
+    else { me.walk(dt, P.hitch.x, P.hitch.z, 4.4, P.hitch.heading, g); me.look(dt, null); }
+  }
+  /** Lifting and walking along with the casualty: at (l, f) in their frame, both hands under them; `end`: 1 the legs, -1 the shoulders */
+  function carry(f, l, ahead, end) {
+    const k = f === me ? 'kneelMe' : 'kneelMate';
+    p[k] *= Math.exp(-dt * 6);
+    _v.set(l, 0, ahead).applyQuaternion(_qAt).setY(0);
+    const x = _at.x + _v.x, z = _at.z + _v.z;
+    const along = 1 - Math.exp(-dt * 13);
+    f.step(dt, f.x + (x - f.x) * along, f.z + (z - f.z) * along, Math.atan2(_at.x + _v.x * 0.2 - x, _at.z + _v.z * 0.2 - z), g);
+    const under = (o, a, w) => o.set(w, 0.06, a).applyQuaternion(_qAt).add(_at);
+    const a0 = end > 0 ? 0.6 : -0.12, a1 = end > 0 ? 0.25 : -0.45, w = l * 0.12, hand = l < 0 ? [a1, a0] : [a0, a1], hold = 1 - clamp((lift - 0.92) * 12, 0, 1);
+    if (p[k] > 0.02) kneelAt(f, p[k], f.rig.yaw, g, null, POSES.stoop);
+    f.reach(0, under(_a, hand[0], w), _v2.set(0, -0.6, 0).add(_v.set(Math.cos(f.rig.yaw), 0, -Math.sin(f.rig.yaw)).multiplyScalar(0.6)), hold);
+    f.reach(1, under(_b, hand[1], w), _v2.set(0, -0.6, 0).sub(_v.set(Math.cos(f.rig.yaw), 0, -Math.sin(f.rig.yaw)).multiplyScalar(0.6)), hold);
+    f.look(dt, _v.copy(_at).setY(_at.y + 0.25), 0.8);
+  }
+
+  // --- the colleague: waits at the sledge, helps, then sees them off
+  mate.shown = friend.shown = here;
+  if (here) {
+    const K = beside(-0.6, -0.42), face = sit + 0.95, side = P.colleague, y0 = g(null, C.x, C.z);
+    if (working && u < CARE.lift[0]) {
+      const d = goTo(mate, K, 3.4, face);
+      p.kneelMate += ((d < 0.3 ? 1 : 0) - p.kneelMate) * ease7;
+      // (behind them: a hand on either shoulder)
+      const h1 = beside(0.12, -0.2), h2 = beside(-0.2, -0.16);
+      kneelAt(mate, p.kneelMate, face, g, [_a.set(h1.x, y0 + 0.56, h1.z), _b.set(h2.x, y0 + 0.54, h2.z)]);
+      mate.look(dt, _v.copy(_at).setY(_at.y + 0.8), 0.8);
+    } else if (working && u < CARE.lift[1]) carry(mate, -0.55, -0.42, -1);
+    else if (working && u < CARE.tucked) {
+      // (down beside the sledge: the blanket over, the straps tight)
+      _v.set(-0.74, 0, -0.35).applyMatrix4(e);
+      mate.walk(dt, _v.x, _v.z, 2, P.sledge.heading + Math.PI / 2, g);
+      p.kneelMate += (1 - p.kneelMate) * ease7;
+      const pull = 0.05 * Math.sin(s.t * 7);
+      kneelAt(mate, p.kneelMate, P.sledge.heading + Math.PI / 2, g, [_a.set(-0.1 - pull, 0.42, -0.42).applyMatrix4(e), _b.set(-0.1 + pull, 0.4, 0.05).applyMatrix4(e)]);
+      mate.look(dt, _v.set(0, 0.4, -0.5).applyMatrix4(e), 0.8);
+    }
+    else {
+      p.kneelMate *= Math.exp(-dt * 6);
+      if (tow || u >= CARE.tucked) mate.walk(dt, side.x, side.z, 2, tow ? headingTo(mate, r) : P.down, g);
+      else mate.step(dt, mate.x, mate.z, headingTo(mate, near(C, 60) ? r : C), g);
+      s.farewell = Math.max(0, s.farewell - dt);
+      const y = g(null, mate.x, mate.z);
+      if (tow) mate.reach(1, waveTarget(_a, mate, y, s.t), waveElbow(_v2, mate), ease(Math.min(s.farewell, 5 - s.farewell) * 2));
+      if (p.kneelMate > 0.02) kneelAt(mate, p.kneelMate, mate.rig.yaw, g, null);
+      mate.look(dt, _v.set(r.x, r.y + 1.5, r.z), 0.8);
+    }
+    // the companion: waves until help is there
+    const waiting = s.stage === 'ski' || (s.stage === 'care' && !working), y = g(null, friend.x, friend.z);
+    p.wave += ((waiting ? 1 : 0) - p.wave) * (1 - Math.exp(-dt * 4));
+    friend.step(dt, friend.x, friend.z, headingTo(friend, waiting || tow ? r : lift > 0 ? P.sledge : C), g);
+    friend.reach(1, waveTarget(_a, friend, y, s.t + 1), waveElbow(_v2, friend), ease(p.wave));
+    friend.reach(0, waveTarget(_a, friend, y, s.t + 1.25, 0), waveElbow(_v2, friend, 0), ease(p.wave * 2 - 1)); // (both arms: the piste rescue's "here")
+    friend.look(dt, waiting || tow ? _v.set(r.x, r.y + 1.5, r.z) : _v.copy(_at).setY(_at.y + 0.5), 0.8);
+  }
+
+  // --- the cable car's two: wave the sledge in, take it over
+  const H = P.handover, there = near(H, 220);
+  for (const [i, c] of crew.entries()) {
+    c.shown = there;
+    if (!there) continue;
+    const y = g(null, c.x, c.z), d = Math.hypot(r.x - H.x, r.z - H.z), calls = tow && !done && d < 110 && d > 9 && i === 0;
+    if (done && tow) {
+      // (one to the sledge's handles, the other down beside the patient)
+      const t = s.tow, f = { x: Math.sin(t.heading), z: Math.cos(t.heading) }, l = { x: f.z, z: -f.x }, side = Math.sign((c.x - t.x) * l.x + (c.z - t.z) * l.z) || 1;
+      c.side ??= side;
+      const [ax, sx] = i ? [-0.62, 0.72 * c.side] : [STERN - 0.7, 0], to = { x: t.x + f.x * ax + l.x * sx, z: t.z + f.z * ax + l.z * sx }, face = i ? t.heading - c.side * Math.PI / 2 : t.heading;
+      const left = c.walk(dt, to.x, to.z, 1.9, face, g), k = (c.k = (c.k || 0) + ((left < 0.25 ? 1 : 0) - (c.k || 0)) * (1 - Math.exp(-dt * 5)));
+      if (i) {
+        _a.set(c.side * 0.12, 0.42, -0.42).applyMatrix4(e); _b.set(c.side * 0.16, 0.42, -0.72).applyMatrix4(e);
+        kneelAt(c, k, face, g, c.side > 0 ? [_a, _b] : [_b, _a]);
+      }
+      else for (const h of [0, 1]) c.reach(h, _a.set(h ? -0.27 : 0.27, 0.93, STERN - 0.36).applyMatrix4(e), _v2.set(-f.x, -0.6, -f.z), ease(k));
+      c.look(dt, _v.set(0, 0.35, -0.95).applyMatrix4(e), 0.8);
+      continue;
+    }
+    c.side = undefined; c.k = 0;
+    c.step(dt, c.x, c.z, headingTo(c, tow && d < 160 ? r : H), g);
+    if (i === 0) {
+      p.crewWave += ((calls ? 1 : 0) - p.crewWave) * (1 - Math.exp(-dt * 4));
+      c.reach(1, waveTarget(_a, c, y, s.t), waveElbow(_v2, c), ease(p.crewWave));
+    }
+    c.look(dt, tow && d < 160 ? _v.set(r.x, r.y + 1.4, r.z) : null, 0.8);
+  }
+
+  // --- the shafts end in the patroller's hands
+  if (tow) {
+    const hands = me.palm(0, _a).add(me.palm(1, _b)).multiplyScalar(0.5);
+    aimShafts(s.akja, hands.applyMatrix4(_m.copy(e).invert()));
+    s.akja.group.updateMatrixWorld(true);
+  }
+  p.cast.flush();
+}
+
 const sos = {
   setup(run) {
     const P = run.def.places, height = run.snow.height;
     const s = run.sos = {
-      stage: null, tow: null, filter: createTowFilter(), akja: buildAkja(), plough: buildPatroller(true), toast: createToast(run), hud: buildHud(run),
-      riders: run.scene.getObjectByName('Skiers & snowboarders')?.userData.riders || null, hitCool: 0, sprayT: 0, patient: null, turned: false
+      stage: null, tow: null, filter: createTowFilter(), akja: buildAkja(), toast: createToast(run), hud: buildHud(run),
+      riders: run.scene.getObjectByName('Skiers & snowboarders')?.userData.riders || null, hitCool: 0, sprayT: 0, turned: false, t: 0
     };
-    run.group.add(s.akja.group, s.plough.body, s.plough.skis);
-    s.patient = run.props.find((p) => p.def.id === 'patient')?.obj || null;
-    // the colleague who brought the sledge, at its stern: skis across the fall line, turned to the casualty's side
-    const mate = buildPatroller(false), across = P.down + Math.PI / 2;
-    const facing = Math.sin(across) * (P.casualty.x - P.colleague.x) + Math.cos(across) * (P.casualty.z - P.colleague.z) > 0 ? across : across + Math.PI;
-    mate.matrix.makeRotationY(facing).setPosition(P.colleague.x, height(P.colleague.x, P.colleague.z) + snowLift(P.colleague.x, P.colleague.z), P.colleague.z);
-    run.group.add(mate, buildCrossedSkis(P.skis.x, P.skis.z, P.down));
+    run.group.add(s.akja.group);
+    s.people = castPeople(run);
+    run.group.add(buildCrossedSkis(P.skis.x, P.skis.z, P.down));
     // the SOS post at the summit: its sign on the side of the track where the ground is more level, a spare sledge on its end against it
     const st = P.start, lx = Math.cos(st.heading), lz = -Math.sin(st.heading);
     const side = Math.abs(height(st.x + lx * 4, st.z + lz * 4) - height(st.x, st.z)) < Math.abs(height(st.x - lx * 4, st.z - lz * 4) - height(st.x, st.z)) ? 1 : -1;
     const bx = st.x + lx * 3.6 * side + Math.sin(st.heading) * 3, bz = st.z + lz * 3.6 * side + Math.cos(st.heading) * 3;
     run.group.add(buildBoard(bx, bz, st.heading + Math.PI, { w: 1.7, h: 0.85, lift: 1.25, draw: drawSos('Pisten- und Rettungsdienst Jakobshorn') }));
     const spare = buildAkja();
-    spare.patient.visible = false;
+    spare.set(null);
     aimShafts(spare, null);
     const sx = bx + lx * 1.5 * side, sz = bz + lz * 1.5 * side, rest = restPose(height, sx, sz, st.heading);
     placeAkja(spare, sx, height(sx, sz), sz, st.heading, rest.pitch, rest.roll);
@@ -390,11 +610,12 @@ const sos = {
     setStage(run, 'ski');
     s.hitCool = 0;
     s.toast.hide();
-    if (s.patient) s.patient.visible = true;
     aimShafts(s.akja, null);
     const rest = restPose(height, P.sledge.x, P.sledge.z, P.sledge.heading);
     placeAkja(s.akja, P.sledge.x, height(P.sledge.x, P.sledge.z), P.sledge.z, P.sledge.heading, rest.pitch, rest.roll);
     run.workParticles?.clear();
+    placePeople(run);
+    posePeople(run, run.hooks.cameraSystem.camera, 0.016);
   },
 
   update(run, ctx, dt, cm, cs) {
@@ -403,21 +624,16 @@ const sos = {
     run.workParticles?.update(dt, ctx.camera);
     setStage(run, stageOf(run));
     if (s.stage === 'care') {
-      // the last third of the care: the casualty lies in the sledge
-      const bedded = st.care >= SOS.care.seconds * 0.66;
-      if (s.patient) s.patient.visible = !bedded;
-      s.akja.patient.visible = bedded;
-      s.akja.spare.visible = !bedded;
-      // at work: the camera draws back and up, and comes round to the casualty and the sledge (the drag-orbit's yaw,
-      // js/cameras.js)
+      // at work: the camera draws back and up, and comes round to the casualty and the sledge: the rider left standing
+      // there (unseen, the patroller is on foot) turns to them, which the camera follows
       const [far, high] = st.care > 0.25 ? CAMERA.care : CAMERA.ski, ease = 1 - Math.exp(-dt * 2.5);
       sn.person.chaseDistance += (far - sn.person.chaseDistance) * ease;
       sn.person.chaseHeight += (high - sn.person.chaseHeight) * ease;
       if (st.care > 0.25 && cs && !cs.isDragging) {
         const P = run.def.places, mx = (P.casualty.x + P.sledge.x) / 2, mz = (P.casualty.z + P.sledge.z) / 2;
-        const want = Math.atan2(mx - r.x, mz - r.z) - sn.person.heading;
-        const d = Math.atan2(Math.sin(want - cs.orbitYawOffset), Math.cos(want - cs.orbitYawOffset));
-        cs.orbitYawOffset += d * (1 - Math.exp(-dt * 3));
+        const want = Math.atan2(mx - r.x, mz - r.z) - r.heading, d = Math.atan2(Math.sin(want), Math.cos(want));
+        r.heading += clamp(d * (1 - Math.exp(-dt * 3.5)), -2.2 * dt, 2.2 * dt);
+        if (!(cs.userOrbitTimer > 0)) cs.orbitYawOffset *= Math.exp(-dt * 3);
         s.turned = true;
       }
       return;
@@ -453,8 +669,9 @@ const sos = {
     if (s.filter.brake > 0.3 && speed > 2.5 && !r.airborne && s.sprayT <= 0) {
       s.sprayT = 0.07;
       const pb = particles(run), lx = Math.cos(r.heading), lz = -Math.sin(r.heading), k = s.filter.brake;
+      const lit = 1 - 0.8 * Math.min(1, cm.beamScale || 0); // (the particles are not lit: by night the spray is as dark as the snow)
       for (const side of [1, -1]) {
-        pb.spawn({ x: r.x + lx * 0.45 * side, y: r.y + 0.15, z: r.z + lz * 0.45 * side, vx: r.vx * 0.35 + lx * side * (1 + k), vy: 0.6 + k, vz: r.vz * 0.35 + lz * side * (1 + k), drag: 2.2, life: 0.55 + k * 0.3, size0: 0.35, size1: 1.2 + k, alpha: 0.5, r: 0.95, g: 0.97, b: 1, kind: 'dust' });
+        pb.spawn({ x: r.x + lx * 0.45 * side, y: r.y + 0.15, z: r.z + lz * 0.45 * side, vx: r.vx * 0.35 + lx * side * (1 + k), vy: 0.6 + k, vz: r.vz * 0.35 + lz * side * (1 + k), drag: 2.2, life: 0.55 + k * 0.3, size0: 0.35, size1: 1.2 + k, alpha: 0.5, r: 0.95 * lit, g: 0.97 * lit, b: lit, kind: 'dust' });
       }
     }
   },
@@ -464,26 +681,11 @@ const sos = {
     const tow = s.stage === 'tow' && !!s.tow;
     // the meter: only with the sledge
     if (hud.shown !== tow) { hud.shown = tow; hud.box.style.display = tow ? 'flex' : 'none'; }
-    if (!tow || !r) return;
-    if (run.phase === 'done') stepTow(s.tow, r, dt, sn.height); // (handed over: the sledge comes to rest behind the patroller)
-    sn.figure.visible = false; // (the racer of `skis`: the plough figure stands in between the shafts)
-    // the patroller: the skis lie on the slope; the body stands a third of the way with it, braced a little into the turn
-    const yaw = r.heading, fx = Math.sin(yaw), fz = Math.cos(yaw);
-    const slope = r.airborne ? 0 : (sn.height(r.x + fx * 0.8, r.z + fz * 0.8) - sn.height(r.x, r.z)) / 0.8;
-    const lean = Math.tan(clamp(r.lean * 0.5, -0.35, 0.35)), crouch = 1 - s.filter.brake * 0.07;
-    _P.set(r.x, r.y + snowLift(r.x, r.z), r.z);
-    frame(fx, slope, fz, 0);
-    s.plough.skis.matrix.makeBasis(_X, _Y, _Z).setPosition(_P);
-    frame(fx, slope * 0.35, fz, lean);
-    s.plough.body.matrix.makeBasis(_X, _v.copy(_Y).multiplyScalar(crouch), _Z).setPosition(_P);
-    // the hands, in the world: where the shafts end
-    const hands = _P.addScaledVector(_Y, HANDS.y * crouch).addScaledVector(_Z, HANDS.z);
-    const t = s.tow;
-    placeAkja(s.akja, t.x, t.y, t.z, t.heading, t.pitch, t.roll);
-    // (into the sledge's frame: its matrix is a rotation and a translation)
-    const e = s.akja.group.matrix.elements;
-    hands.set(hands.x - e[12], hands.y - e[13], hands.z - e[14]);
-    aimShafts(s.akja, _v.set(hands.x * e[0] + hands.y * e[1] + hands.z * e[2], hands.x * e[4] + hands.y * e[5] + hands.z * e[6], hands.x * e[8] + hands.y * e[9] + hands.z * e[10]));
+    if (!r) return;
+    if (tow && run.phase === 'done') stepTow(s.tow, r, dt, sn.height); // (handed over: the sledge comes to rest behind the patroller)
+    if (tow) { const t = s.tow; placeAkja(s.akja, t.x, t.y, t.z, t.heading, t.pitch, t.roll); }
+    posePeople(run, ctx.camera, dt);
+    if (!tow) return;
     // the meter
     const c = run.state.comfort, kmh = Math.round(riderSpeed(r) * 3.6), pct = Math.max(0, Math.ceil(c.value - 1e-9));
     if (kmh !== hud.kmh) { hud.kmh = kmh; hud.speed.textContent = `${kmh} km/h`; hud.speed.style.color = kmh > SOS.comfort.speed * 3.6 + 0.5 ? '#ff8f80' : '#fff'; }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  findTakeableCar, findTakeableBike, findTakeableBus, holdVehicle, parkVehicle, releaseVehicle, inService, shouldRelease,
+  findTakeableCar, findTakeableBike, findTakeableBus, findStoppableBus, HAIL, HAIL_REACH, hailStep, holdVehicle, parkVehicle, releaseVehicle, inService, shouldRelease,
   missionAllowsTakeover, driveFor, trafficLabel, TAKE_RADIUS, TAKE_MAX_SPEED, RELEASE_DISTANCE,
   bayKey, createLotRegistry, pickPoolCar, borrowVehicle, endBorrow, bayIsClear, BAY_RETURN_DISTANCE
 } from '../js/hijack.js';
@@ -71,15 +71,60 @@ test('bikes are taken only standing', () => {
   assert.equal(findTakeableBike({ x: 1.5, z: 0 }, [{ ...b, speed: 4 }]), null);
 });
 
-test('a bus is driven off only standing at a stop with its doors open, or where the player left it', () => {
-  const bodies = [{ x: 0, z: 0, y: 0, sin: 0, cos: 1, halfW: 1.28, halfL: 6 }];
-  const at = { x: 1.28 + 2, z: 3 };
-  assert.ok(findTakeableBus(at, [{ dwell: 8, speed: 0 }], bodies), 'at a stop');
-  assert.equal(findTakeableBus(at, [{ dwell: 0, speed: 0 }], bodies), null, 'held up in the traffic: no');
-  assert.equal(findTakeableBus(at, [{ dwell: 0, speed: 6 }], bodies), null, 'driving: no');
+test('a bus is driven off wherever it stands: at a stop, in the traffic, at its terminus, where the player left it', () => {
+  const bodies = [{ x: 0, z: 0, y: 0, sin: 0, cos: 1, halfW: 1.275, halfL: 6 }];
+  const at = { x: 3, z: 3, y: 0 }; // (1.7 m from its side)
+  for (const [bus, why] of [[{ dwell: 8, speed: 0 }, 'at a stop'], [{ dwell: 0, speed: 0 }, 'held up in the traffic'], [{ dwell: 0, parked: true }, 'left standing']]) assert.ok(findTakeableBus(at, [bus], bodies), why);
+  assert.ok(findTakeableBus({ x: 0, z: 10, y: 0 }, [{ dwell: 0, speed: 0 }], bodies), 'before its front, where it stops for a pedestrian (4 m)');
+  assert.equal(findTakeableBus(at, [{ dwell: 0, speed: 6 }], bodies), null, 'driving: it has to stop first');
   assert.equal(findTakeableBus(at, [{ dwell: 8, held: true }], bodies), null, 'the player\'s');
-  assert.ok(findTakeableBus(at, [{ dwell: 0, parked: true }], bodies), 'left standing');
+  assert.equal(findTakeableBus(at, [{ dwell: 8, speed: 0, diverted: true }], bodies), null, 'off the closed street');
   assert.equal(findTakeableBus({ x: 8, z: 3 }, [{ dwell: 8, speed: 0 }], bodies), null, 'too far');
+  assert.equal(findTakeableBus({ ...at, y: 6 }, [{ dwell: 8, speed: 0 }], bodies), null, 'on the bridge over it');
+});
+
+test('a bus coming along can be flagged down from far enough to do it, not one standing at a stop or at another height', () => {
+  for (const halfL of [6, 9.3]) {
+    const bodies = [{ x: 0, z: 0, y: 0, sin: 0, cos: 1, halfW: 1.275, halfL }], find = (x, z, bus = { dwell: 0, speed: 12 }, y = 0) => findStoppableBus({ x, z, y }, [bus], bodies);
+    // on the kerb ahead of it: seen in time (2.5 s and more at 45 km/h before it is there)
+    assert.ok(find(3.5, halfL + 32), 'coming along');
+    assert.equal(find(3.5, halfL + 60), null, 'still far away');
+    assert.equal(find(3.5, halfL + 32, { dwell: 0, speed: 2 }), null, 'a slow one from nearer');
+    assert.ok(find(3.5, halfL + 12, { dwell: 0, speed: 2 }));
+    assert.ok(find(-4, 0), 'passing, on either side');
+    assert.ok(find(3.5, -halfL - 3), 'its tail just past');
+    assert.equal(find(3.5, -halfL - HAIL_REACH.behind - 2), null, 'gone');
+    assert.equal(find(20, 5), null, 'in the next street');
+    assert.ok(find(8, 0, { dwell: 0, speed: 0 }), 'held up at a signal, too far to get in');
+    for (const bus of [{ dwell: 5, speed: 0 }, { speed: 12, held: true }, { speed: 0, parked: true }, { speed: 9, diverted: true }]) assert.equal(find(3.5, 4, bus), null);
+    assert.equal(find(3.5, 2, undefined, 6), null, 'the viaduct over it');
+    assert.ok(find(3.5, halfL + 30, undefined, 4.5), 'a steep street is no other height');
+  }
+});
+
+test('flagged down: in as soon as it stands, let go when the player walks off, cannot, or it takes too long', () => {
+  const body = { x: 0, z: 0, y: 0, sin: 0, cos: 1, halfW: 1.275, halfL: 6 }, dt = 0.05;
+  const ask = { x: 3.5, z: 20 }, run = (h, player, bus, seconds, step = () => {}) => {
+    for (let t = 0; t < seconds; t += dt) { step(dt); const r = hailStep(h, typeof player === 'function' ? player(t) : player, bus, body, dt); if (r !== 'wait') return [r, t]; }
+    return ['wait', seconds];
+  };
+  // it brakes to a stand beside them
+  body.z = 0;
+  const bus = { hailed: true, speed: 8 };
+  const [end, t] = run({ ...ask }, { ...ask, y: 0 }, bus, 20, (d) => { bus.speed = Math.max(0, bus.speed - 4 * d); body.z += bus.speed * d; });
+  assert.equal(end, 'board');
+  assert.ok(t > 2 && t < 3.2, `in after ${t} s: the stop and the door`);
+  // held up out of reach: not yet
+  body.z = -40;
+  assert.equal(run({ ...ask }, { ...ask, y: 0 }, { hailed: true, speed: 0 }, 5)[0], 'wait');
+  assert.deepEqual(run({ ...ask }, { ...ask, y: 0 }, { hailed: true, speed: 0 }, 60)[0], 'gone', 'not for ever');
+  // walking away from it; towards it is fine
+  assert.equal(run({ ...ask }, (s) => ({ x: 3.5, z: 20 + s * 2, y: 0 }), { hailed: true, speed: 5 }, 10)[0], 'gone');
+  assert.equal(run({ ...ask }, (s) => ({ x: 3.5, z: 20 - s * 2, y: 0 }), { hailed: true, speed: 5 }, 10)[0], 'wait');
+  // no player on foot any more, a bus no longer there
+  assert.equal(hailStep({ ...ask }, null, { hailed: true, speed: 5 }, body, dt), 'gone');
+  for (const b of [{ hailed: false }, { hailed: true, held: true }, { hailed: true, diverted: true }]) assert.equal(hailStep({ ...ask }, { ...ask, y: 0 }, { speed: 5, ...b }, body, dt), 'gone');
+  assert.ok(HAIL.keep >= 20, 'nobody has to run after it');
 });
 
 test('during a mission vehicles are taken only where it allows it', () => {
@@ -251,24 +296,3 @@ test('a bay gets its car back with the player away and nothing standing in it', 
   assert.ok(bayIsClear(bay, away, [{ position: { x: 9, z: 1 } }]), 'in the next bay but two');
 });
 
-// --- The quads standing about (js/vehicle-depots.js QUAD_STANDS, js/gta-quads.js) -----------------------------------------
-test('the quads: stands apart from each other, got onto from beside one, brought home once the player is far away', async () => {
-  const { QUAD_STANDS, QUAD_ENTER_RADIUS, QUAD_RETURN_M, findQuad, quadGoesHome } = await import('../js/vehicle-depots.js');
-  assert.ok(QUAD_STANDS.length >= 3);
-  assert.equal(new Set(QUAD_STANDS.map((s) => s.id)).size, QUAD_STANDS.length);
-  for (const a of QUAD_STANDS) for (const b of QUAD_STANDS) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 100);
-  const quads = QUAD_STANDS.map((s) => ({ ...s, home: s, y: 0, held: false }));
-  const q = quads[0], side = { x: q.x + Math.cos(q.heading) * 1.6, y: 0, z: q.z - Math.sin(q.heading) * 1.6 };
-  assert.equal(findQuad(side, quads).quad, q);
-  assert.ok(findQuad(side, quads).distance <= QUAD_ENTER_RADIUS);
-  assert.equal(findQuad({ x: q.x + 12, y: 0, z: q.z }, quads), null);
-  assert.equal(findQuad({ ...side, y: 9 }, quads), null, 'not one a floor below');
-  q.held = true;
-  assert.equal(findQuad(side, quads), null, 'not the one being ridden');
-  // left 300 m off its stand
-  const left = { ...q, held: false, x: q.x + 300, z: q.z };
-  assert.equal(quadGoesHome(left, { x: left.x + 50, z: left.z }), false, 'not while the player is near it');
-  assert.equal(quadGoesHome(left, { x: left.x, z: left.z + QUAD_RETURN_M + 50 }), true);
-  assert.equal(quadGoesHome({ ...left, held: true }, { x: 1e5, z: 1e5 }), false);
-  assert.equal(quadGoesHome({ ...q, held: false }, { x: 1e5, z: 1e5 }), false, 'at home already');
-});
