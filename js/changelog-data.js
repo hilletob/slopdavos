@@ -6,6 +6,14 @@ export const CHANGELOG = [
     date: '2026-12-22',
     models: [
       {
+        id: 'groomer',
+        title: { de: 'Pistenfahrzeug mit Spurgerät', en: 'Snow groomer with a track setter' },
+        text: {
+          de: 'Nach Fotos von Loipenfahrzeugen neu gebaut: Kabine mit grossen Scheiben und Fahrer, Ladebrücke statt Winde, gelber Finisher. Neu ist das klassische Spurgerät. Mit T gesenkt, drücken seine zwei Platten die Langlaufspuren in den frischen Schnee.',
+          en: 'Rebuilt after photos of Loipe groomers: a cab with big panes and a driver, a load platform instead of the winch, a yellow finisher. New is the classic track setter. Lowered with T, its two plates press the cross-country tracks into the fresh snow.'
+        }
+      },
+      {
         id: 'bus-rear', shots: ['bus-front'],
         title: { de: 'Linienbus der VBD', en: 'VBD line bus' },
         text: {

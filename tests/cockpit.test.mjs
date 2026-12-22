@@ -381,8 +381,8 @@ test('the other modes: the helicopter, the groomer, the train, the bikes', () =>
   assert.equal(dialMax(SNOWCAT_COCKPIT.topKmh), 40);
   assert.equal(SNOWCAT_COCKPIT.topKmh, VEHICLE_SPECS.snowcat.topSpeedKmh);
   const blade = SNOWCAT_COCKPIT.outside.find((o) => o.at[2] > 3);
-  assert.ok(blade && blade.at[1] < SNOWCAT_COCKPIT.seat[1] - 1 && blade.at[2] > SNOWCAT_COCKPIT.screen.z0 + 1);
-  assert.match(read('js/snowcat.js'), /const CAB = \{ x: 0\.97, z0: -0\.52, z1: 1\.42, zTop: 1\.25, y0: 1\.46, yBelt: 1\.76, yTop: 2\.82 \}/, 'the cab\'s measures');
+  assert.ok(blade && blade.at[1] < SNOWCAT_COCKPIT.seat[1] - 1 && blade.at[2] > SNOWCAT_COCKPIT.screen.z0 + 0.7);
+  assert.match(read('js/snowcat.js'), /const CAB = \{ x: 0\.97, xTop: 0\.89, z0: 0\.14, z1: 2\.16, zTop: 1\.86, y0: 1\.16, yBelt: 1\.5, yTop: 2\.8, bow: 0\.1 \}/, 'the cab\'s measures');
   // the train: no wheel, the lever; the scale to the line's speed
   assert.equal(RHB_COCKPIT.wheel, null);
   assert.ok(RHB_COCKPIT.extras.includes('lever') && RHB_COCKPIT.seat[0] === 0);

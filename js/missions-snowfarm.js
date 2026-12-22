@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { attribute, mix, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceHeight } from './terrain.js';
 import { VEHICLES, createToast, particles, lump } from './missions-kit.js';
@@ -8,6 +9,8 @@ import {
 } from './missions-data-snowfarm.js';
 import { routePoint } from './missions-data-work.js';
 import { buildTipperModel } from './missions-work.js';
+import { pressed } from './track-setter.js';
+import { trackMarks } from './groom-map.js';
 
 // js/missions-snowfarm.js
 // The runtime of Snowfarming (js/missions-data-snowfarm.js has the definitions and the pure logic; js/missions.js takes
@@ -252,7 +255,7 @@ class LoopMesh {
   constructor(grid, route) {
     this.grid = grid;
     const { cols, rows } = grid, n = cols * rows;
-    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), track = new Float32Array(n).fill(-1);
     this.base = new Float32Array(n);
     // (the old snow's lumps: a factor on its depth that swells and dips over a metre or two, a little grain on top)
     this.lump = new Float32Array(n);
@@ -276,8 +279,11 @@ class LoopMesh {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('track', new THREE.BufferAttribute(track, 1).setUsage(THREE.DynamicDrawUsage)); // (the grid's track)
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    this.mesh = new THREE.Mesh(geo, vcMat({ roughness: 0.92 }));
+    const snow = vcMat({ roughness: 0.92, vertexColors: false }), marks = trackMarks(attribute('track', 'float'));
+    snow.colorNode = mix(attribute('color', 'vec3'), vec3(0.3, 0.37, 0.5), marks.shade);
+    this.mesh = new THREE.Mesh(geo, snow);
     this.mesh.name = 'LoipeSnow';
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
@@ -287,7 +293,7 @@ class LoopMesh {
   refresh() { this.grid.dirty = null; this.range(0, this.grid.cols - 1, 0, this.grid.rows - 1); this.mesh.geometry.computeVertexNormals(); this.normalsDirty = false; }
   range(i0, i1, j0, j1) {
     const g = this.grid, geo = this.mesh.geometry, pos = geo.attributes.position.array, col = geo.attributes.color.array;
-    const C = g.cols, R = g.rows, gh = g.h;
+    const C = g.cols, R = g.rows, gh = g.h, track = geo.attributes.track.array;
     for (let j = Math.max(0, j0); j <= Math.min(R - 1, j1); j++) for (let ii = i0; ii <= i1; ii++) {
       const i = ((ii % C) + C) % C, k = j * C + i;
       const groomed = g.groomed[k] && gh[k] >= S.groomDepth * 0.5;
@@ -304,7 +310,9 @@ class LoopMesh {
         if (hash(k * 7 + 1) > 0.86) _c.lerp(SPECK, 0.6); // (bits of the wood chips in the old snow)
       }
       col[k * 3] = _c.r; col[k * 3 + 1] = _c.g; col[k * 3 + 2] = _c.b;
+      track[k] = groomed ? g.track[k] : -1;
     }
+    geo.attributes.track.needsUpdate = true;
     geo.attributes.position.needsUpdate = true;
     geo.attributes.color.needsUpdate = true;
     this.normalsDirty = true;
@@ -377,13 +385,13 @@ const snowfarm = {
     // the car and the snowcat as they were (the snowcat stays in its shed in summer): given back at the end
     run.work.saved = {
       car: { hidden: !!car.hidden, x: car.position.x, z: car.position.z, heading: car.heading },
-      cat: cat ? { hidden: !!cat.hidden, x: cat.position.x, z: cat.position.z, heading: cat.heading, raised: !!cat.tillerRaised } : null
+      cat: cat ? { hidden: !!cat.hidden, x: cat.position.x, z: cat.position.z, heading: cat.heading, raised: !!cat.tillerRaised, setter: !!cat.setterDown } : null
     };
     run.cleanups.push(() => {
       const s = run.work?.saved;
       if (!s) return;
       if (cm.activeMode !== 'car') { cm.placeEntity('car', s.car.x, s.car.z, s.car.heading); cm.setEntityHidden('car', s.car.hidden); }
-      if (s.cat && cm.activeMode !== 'snowcat') { cm.placeEntity('snowcat', s.cat.x, s.cat.z, s.cat.heading); cm.setEntityHidden('snowcat', s.cat.hidden); cm.entities.snowcat.tillerRaised = s.cat.raised; }
+      if (s.cat && cm.activeMode !== 'snowcat') { cm.placeEntity('snowcat', s.cat.x, s.cat.z, s.cat.heading); cm.setEntityHidden('snowcat', s.cat.hidden); Object.assign(cm.entities.snowcat, { tillerRaised: s.cat.raised, setterDown: s.cat.setter }); }
     });
   },
   reset(run) {
@@ -405,13 +413,13 @@ const snowfarm = {
     snowfarm.poseLoader(run, 0, null);
     w.toast.hide();
   },
-  /** The snowcat by the depot, seen even in summer, its tiller down */
+  /** The snowcat by the depot, seen even in summer, its tiller down, its track setter folded up */
   parkCat(run, cm) {
     const cat = cm.entities.snowcat, C = S.snowcat;
     if (!cat) return;
     cm.setEntityHidden('snowcat', false);
     cm.placeEntity('snowcat', C.x, C.z, C.heading);
-    cat.tillerRaised = false;
+    cat.tillerRaised = cat.setterDown = false;
   },
   key(run, e) {
     if (run.phase === 'intro' || (e.code !== 'Space' && e.code !== 'KeyE')) return;
@@ -442,7 +450,7 @@ const snowfarm = {
     }
     if (live(run) && ctx.mode === 'snowcat' && obj === 'groom' && cat) {
       const cp = loopPose(w.route, cat.position.x, cat.position.z, cat.heading, w.catPose);
-      stepTiller(w.grid, cp, cat.speed || 0, cat.model?.tillerLift?.value ?? (cat.tillerRaised ? 1 : 0));
+      stepTiller(w.grid, cp, cat.speed || 0, cat.model?.tillerLift?.value ?? (cat.tillerRaised ? 1 : 0), cat.setter ? [pressed(cat.setter.left), pressed(cat.setter.right)] : null);
     }
     st.tillerDown = !!cat && !cat.tillerRaised;
     // (the shares and the next gap: a pass over the map, five times a second)

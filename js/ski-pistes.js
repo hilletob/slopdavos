@@ -6,7 +6,7 @@ import { drapeOverlay, surfaceHeight } from './terrain.js';
 import { winter } from './season.js';
 import { QUALITY, boxInWorld } from './quality.js';
 import { chunkedMeshes } from './scene-culling.js';
-import { bumpedNormal, groomSample, pisteBase, TILLER_HALF, wearSince } from './groom-map.js';
+import { bumpedNormal, groomSample, pisteBase, TILLER_HALF, trackMarks, wearSince } from './groom-map.js';
 import { worldReady } from './world-ready.js';
 
 // The downhill ski runs of Davos (Parsenn, Jakobshorn, Schatzalp/Strela, Rinerhorn, Bünda; OSM piste:type=downhill,
@@ -112,6 +112,8 @@ function createPisteMaterial() {
   // Groomed last: by the night shift (pisteBase, groom-map.js) or, where the player's tiller passed since, then
   const g = groomSample();
   const wear = wearSince(mix(pisteBase, max(pisteBase, g.s), g.inside));
+  const marks = trackMarks(g.d, wearSince(g.s)); // (the classic tracks of the groomer's setter, js/track-setter.js)
+  const pressed = (colour) => mix(colour, vec3(0.27, 0.33, 0.46), marks.shade);
   const fresh = smoothstep(0.35, 0.02, wear);
   // Across the fall line (m): along the band's width on the runs; on the areas, across the terrain's slope; across
   // the player's own pass where it groomed
@@ -120,7 +122,7 @@ function createPisteMaterial() {
   const dist = distance(positionWorld, cameraPosition);
   // The corduroy: fine ridges 12 cm apart (faded out with distance, before they shimmer; ridden off within ~3 h)
   const c = abs(fract(across.div(0.12)).sub(0.5)).mul(2);
-  const ridges = c.mul(0.3).mul(smoothstep(40, 8, dist)).mul(fresh);
+  const ridges = c.mul(0.3).mul(smoothstep(40, 8, dist)).mul(fresh).mul(float(1).sub(marks.plate.mul(0.8)));
   // The groomer's passes (4.8 m wide): the seams between them, and every other pass combed a shade lighter (the
   // stripes along a fresh piste seen from afar); the edges of the player's passes
   const pass = across.div(4.8).add(0.5);
@@ -134,7 +136,7 @@ function createPisteMaterial() {
   const berm = edgeBand(1.6, 0.5).mul(0.3).mul(smoothstep(0.9, 0.2, wear));
   // (the mobile profile, js/quality.js simpleMaterials: groomed snow with its passes and berms, no wear, bumps or noise)
   if (QUALITY.simpleMaterials) {
-    m.colorNode = mix(vec3(0.62, 0.64, 0.665).mul(float(1.0).sub(stripe)), vec3(0.36, 0.41, 0.5), max(max(ridges, seam), berm));
+    m.colorNode = pressed(mix(vec3(0.62, 0.64, 0.665).mul(float(1.0).sub(stripe)), vec3(0.36, 0.41, 0.5), max(max(ridges, seam), berm)));
     m.opacityNode = mix(smoothstep(float(1), float(1).sub(float(2.5).div(hw.max(1))), abs(uv().x)), float(1), isArea).mul(winter).mul(0.96);
     return m;
   }
@@ -161,7 +163,7 @@ function createPisteMaterial() {
   snow = mix(snow, vec3(0.5, 0.53, 0.57), ruts.mul(0.22).mul(near)); // the tracks scraped a shade greyer
   snow = mix(snow, vec3(0.44, 0.49, 0.55), ice.mul(0.55)); // icy patches, polished
   snow = mix(snow, vec3(0.72, 0.745, 0.78), pile.mul(0.8)); // loose snow at the edges
-  m.colorNode = mix(snow.mul(float(1.0).sub(stripe)), vec3(0.36, 0.41, 0.5), max(max(ridges, seam), berm));
+  m.colorNode = pressed(mix(snow.mul(float(1.0).sub(stripe)), vec3(0.36, 0.41, 0.5), max(max(ridges, seam), berm)));
   m.roughnessNode = mix(mix(float(0.72), float(0.4), ice), float(0.9), pile);
   // Soft edges into the snow around (the runs; the areas have their mapped edges); only in winter
   const edge = mix(smoothstep(float(1), float(1).sub(float(2.5).div(hw.max(1))), abs(uv().x)), float(1), isArea);

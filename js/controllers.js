@@ -26,7 +26,8 @@ import { FRAME } from './davos-frame.js';
 import { airObstacleContact } from './air-obstacle-field.js';
 import { groundBeamsMesh, setPlayerBeam } from './ground-beams.js';
 import { T3, createVwT3Van } from './vw-t3.js';
-import { buildSnowcatModel, SNOWCAT_MODEL, BEACON_REV_PER_S, TILLER_RAISED } from './snowcat.js';
+import { buildSnowcatModel, SNOWCAT_MODEL, BEACON_REV_PER_S, TILLER_RAISED, ARM } from './snowcat.js';
+import { stepSetter } from './track-setter.js';
 import { inPointRing as pointInRing } from './ring.js';
 import { VEHICLE_SPECS, playerMass } from './vehicle-specs.js';
 
@@ -102,6 +103,8 @@ const SNOWCAT_DRIVE = {
   speed: 6.9, reverseSpeed: 3.6, acceleration: 2.4, brake: 5.5, coast: 1.6,
   turnRate: 1.05, maxGrade: 1.0, length: 2.3, track: 1.5 // half length & half track width over which it pitches & rolls (m)
 };
+const SETTER_PLATE_Z = ARM.joint[1]; // m: where its plates lie on the snow
+const SETTER_BACK = 3.3; // m behind the groomer's middle: where js/groom-map.js stamps what the tiller and the setter leave
 // Night lights of the driven vehicle (only the active one is lit, and only from dusk on; `L` toggles the high beam).
 // All are plain unshadowed spots, so they stay clustered (no shader rebuild when toggled) and at most 3 burn at once.
 // Beams: intensity (cd-like), reach (m), half-angle & penumbra, downward pitch and toe-out (rad); a decay of 1.6
@@ -133,7 +136,7 @@ const SNOWCAT_BEAMS = {
 // glow sprite do the flashing.
 const SNOWCAT_BEACON = {
   pos: SNOWCAT_MODEL.beacon, color: 0xff7a14,
-  low: { intensity: 750, distance: 40, angle: 0.34, penumbra: 0.5, pitch: 0.26, toeOut: 0, decay: 1.6 }
+  low: { intensity: 420, distance: 40, angle: 0.34, penumbra: 0.5, pitch: 0.26, toeOut: 0, decay: 1.6 }
 };
 // Rega H145 landing light under the nose, angled forward and down; its intensity follows the height above ground so the
 // pool on the snow keeps a steady brightness (illuminance ~ I / d²) from a hover in the village to 300 m up.
@@ -616,12 +619,24 @@ class ThirdPersonControllerManager {
     return cat.beaconOn;
   }
 
-  // F: the snow groomer's tiller: lowered (grooming) or raised (driving on a road); it swings over ~1.5 s
+  // F: the snow groomer's tiller: lowered (grooming) or raised (driving on a road); it swings over ~1.5 s. The track
+  // setter rides on it: raising the tiller folds the plates up too
   toggleTiller() {
     const cat = this.entities.snowcat;
     if (!cat) return false;
     cat.tillerRaised = !cat.tillerRaised;
+    if (cat.tillerRaised) cat.setterDown = false;
     return cat.tillerRaised;
+  }
+
+  // T: its classic track setter (js/track-setter.js): lowered it presses two classic tracks into the groomed snow, which
+  // needs the tiller down as well
+  toggleSetter() {
+    const cat = this.entities.snowcat;
+    if (!cat) return false;
+    cat.setterDown = !cat.setterDown;
+    if (cat.setterDown) cat.tillerRaised = false;
+    return cat.setterDown;
   }
 
   _blendInput(action) {
@@ -2190,14 +2205,15 @@ class ThirdPersonControllerManager {
   // =========================================================================
   // 6. PISTENFAHRZEUG (snow groomer, built in code: no external model)
   // =========================================================================
-  // A PistenBully 600-style groomer (js/snowcat.js): red body on two wide cleated tracks, cab with large windows under
-  // a roof rack with the LED light bar and the orange rotating beacon, the 12-way blade in front, the winch on the hood
-  // and the tiller with its finisher behind. Four draw calls (body, belts, wheels, beacon glow) plus the contact shadow.
+  // A groomer of the PistenBully 100 / 400 kind (js/snowcat.js): the red cab with its big panes and the driver in it, two
+  // wide tracks with their cross bars, the black blade in front, the load platform behind the cab, the tiller with its
+  // finisher and on it the classic track setter. Six draw calls (body, panes, tracks, wheels, the two beacons' glow) plus
+  // the contact shadow.
   createSnowcatEntity() {
     const model = buildSnowcatModel();
     const root = model.group;
     root.name = 'PlayerSnowcat';
-    // Its light: the bar's wide flood, the headlamps (one spot between them) and the beacon's turning orange beam
+    // Its light: the roof lamps' wide flood, the headlamps (one spot between them) and the beacon's turning orange beam
     // (+z forward). Three spots at most, as for every vehicle.
     const workLights = [];
     const addSpot = (spec, color = 0xf4f7ff) => {
@@ -2228,6 +2244,8 @@ class ThirdPersonControllerManager {
       beacon: model.beacon,
       beaconOn: true, // K toggles it; parked, it keeps turning
       tillerRaised: false, // F raises / lowers the tiller
+      setter: model.setter, // the classic track setter's plates (js/track-setter.js); T lowers / folds them up
+      setterDown: false,
       beaconAngle: 0,
       beaconLight,
       workLights,
@@ -3152,13 +3170,27 @@ class ThirdPersonControllerManager {
     const s = this.entities.snowcat;
     if (!s?.beacon) return;
     if (s.beaconOn) s.beaconAngle = ((elapsed * BEACON_REV_PER_S) % 1) * Math.PI * 2;
-    // The tiller swings towards its position at a steady hydraulic pace (~1.5 s from end to end)
+    // The tiller swings towards its position at a steady hydraulic pace (~1.5 s from end to end); the setter's plates swing
+    // down and slide to where the Loipe under them has its classic tracks
     const lift = s.model?.tillerLift;
     if (lift) {
       const dt = Math.min(0.1, Math.max(0, elapsed - (s._tillerTime ?? elapsed)));
       s._tillerTime = elapsed;
       const target = s.tillerRaised ? TILLER_RAISED : 0, step = (TILLER_RAISED / 1.5) * dt;
       lift.value += Math.max(-step, Math.min(step, target - lift.value));
+      const back = s.setterDown ? SETTER_BACK : 0; // (js/loipen.js loipeTracksAt, set by js/main.js)
+      const at = back && this.loipeTracks ? this.loipeTracks(s.position.x - Math.sin(s.heading) * back, s.position.z - Math.cos(s.heading) * back, s.heading) : null;
+      stepSetter(s.setter, { down: s.setterDown && !s.tillerRaised, ready: lift.value < 0.1, at, dt });
+      // (each plate rides on the snow under it, on a cross slope too)
+      for (const p of [s.setter.left, s.setter.right]) {
+        let y = 0;
+        if (p.s > 0.3) {
+          const at = s.mesh.localToWorld((this._plateAt ??= new THREE.Vector3()).set(-p.u, 0, SETTER_PLATE_Z));
+          y = Math.max(-0.3, Math.min(0.3, this.getGroundHeight(at.x, at.z, 'snowcat', at.y) - at.y));
+        }
+        p.y += (y - p.y) * Math.min(1, dt * 10);
+      }
+      s.model.pose(this.activeMode === 'snowcat');
     }
     const a = s.beaconAngle, sn = Math.sin(a), cs = Math.cos(a);
     s.beacon.on.value = s.beaconOn ? 1 : 0;

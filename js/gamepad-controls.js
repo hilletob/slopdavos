@@ -120,7 +120,7 @@ class GamepadControls {
     const toggleMap = edge(9), closeMap = edge(1);
     const cycleCamera = edge(3), recenter = edge(11);
     // the register's actions: X / Square gets in or out (js/gta.js), d-pad left the wing (js/paraglide-free.js), B the
-    // high beam, L3 the horn, d-pad right a groomer's tiller or a mission's extra; a mission's hold on A while the jump
+    // high beam, L3 the horn, d-pad right a groomer's tiller (left: its track setter) or a mission's extra; a mission's hold on A while the jump
     // button is hidden
     const slotted = [];
     if (this.actions) {

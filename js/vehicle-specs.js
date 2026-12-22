@@ -57,10 +57,10 @@ export const VEHICLE_SPECS = {
     camera: { lookUpBias: 0.2, action: { side: 4.2, back: 8.5 }, pov: { forward: 1.65, eye: 1.65 } }
   },
   snowcat: {
-    box: { halfW: 2.2, halfL: 3.6, top: 3.45, mass: 9000 }, // over the tracks and blade wings, blade lip to comb; roof rack
+    box: { halfW: 2.2, halfL: 3.6, top: 3.3, mass: 9000 }, // over the tracks and blade wings, blade lip to comb; the beacons
     topSpeedKmh: 25,
     topdown: 45,
-    camera: { action: { side: 3.6, back: 5.4 }, pov: { forward: 1.1, eye: 2.35 } } // (pov: the driver's seat, high in the cab)
+    camera: { action: { side: 3.6, back: 5.4 }, pov: { forward: 1.1, eye: 2.26 } } // (pov: the driver's seat, high in the cab)
   },
   rhb: {
     topSpeedKmh: 60,

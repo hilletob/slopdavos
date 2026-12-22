@@ -85,6 +85,7 @@ export function createSnowfarmGrid(route = createSnowfarmRoute(), S = SNOWFARM) 
   g.cell = route.length / cols; // (the columns fill the loop exactly: the last meets the first)
   g.cellD = S.cell;
   g.groomed = new Uint8Array(cols * rows);
+  g.track = new Float32Array(cols * rows).fill(-1); // m from the middle of the nearest classic track pressed there (-1: none; js/groom-map.js trackMarks)
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const d = (j + 0.5) * S.cell - S.half;
     g.mask[j * cols + i] = Math.abs(d) <= S.trailHalf ? MASK_TARGET : MASK_MARGIN;
@@ -94,7 +95,7 @@ export function createSnowfarmGrid(route = createSnowfarmRoute(), S = SNOWFARM) 
 
 /** Copies a fresh map into the run's (a restart) */
 export function resetSnowfarmGrid(g, fresh) {
-  g.h.set(fresh.h); g.mask.set(fresh.mask); g.dir.set(fresh.dir); g.groomed.set(fresh.groomed);
+  g.h.set(fresh.h); g.mask.set(fresh.mask); g.dir.set(fresh.dir); g.groomed.set(fresh.groomed); g.track.set(fresh.track);
   g.dirty = { i0: 0, i1: g.cols - 1, j0: 0, j1: g.rows - 1 };
   g.version++;
 }
@@ -243,15 +244,21 @@ export function nearestUngroomed(g, s0, S = SNOWFARM) {
 // --- The snowcat ---------------------------------------------------------------------------------------------------------
 /**
  * The tiller down, the snowcat at `pose` going forwards at `speed`: the snow under the tiller is evened out over its
- * width (its volume kept) and groomed, wherever there is enough of it. Returns the cells newly groomed.
+ * width (its volume kept) and groomed, wherever there is enough of it; `plates`: where the track setter's plates lie on it
+ * ([left, right], m to the right of the way, null: up). Returns the cells newly groomed.
  */
-export function stepTiller(g, pose, speed, lift, S = SNOWFARM) {
+export function stepTiller(g, pose, speed, lift, plates = null, S = SNOWFARM) {
   const T = S.tiller;
   if (speed < T.minSpeed || lift > T.maxLift) return 0;
   const cs = pose.s - pose.fu * T.back, cd = pose.d - pose.fv * T.back;
   const cells = [];
   let sum = 0;
-  forLoopCells(g, cs, cd, pose.fu, pose.fv, T.halfL, T.half, (k, i, j) => { cells.push(k, i, j); sum += g.h[k]; }, S);
+  forLoopCells(g, cs, cd, pose.fu, pose.fv, T.halfL, T.half, (k, i, j, du, dv) => {
+    cells.push(k, i, j); sum += g.h[k];
+    // (d grows to the left of the way along the loop: how far right of the snowcat's middle the cell lies)
+    const u = du * pose.fv - dv * pose.fu, [l, r] = plates || [null, null];
+    g.track[k] = Math.max(-1, l === null ? -1 : l - u, r === null ? -1 : u - r);
+  }, S);
   if (!cells.length) return 0;
   const avg = sum / (cells.length / 3);
   const dir = Math.cos(pose.a) >= 0 ? 0 : 1;
@@ -287,7 +294,7 @@ const LATE = 'The first cross-country skiers are waiting at the Loipe, and it is
 export const SNOWFARM_MISSION = {
   id: 'snowfarm-loipe',
   title: 'The snowfarming Loipe',
-  intro: 'End of October in the Färich: the meadows are still green, but under the wood chips and the white fleece of the depot lies last winter\'s snow, kept over the summer. Today it becomes the first Loipe of the season. Drive the tipper to the loading spot at the depot and let the wheel loader fill it. Then spread the snow along the marked round: hold Space to raise the bed, and the snow runs out behind the truck. Your pace sets the layer: too fast leaves gaps, too slow piles the snow up and the load runs short. When the round is white, walk over to the snowcat and groom it with the tiller lowered (F): it spreads the windrow over its whole width, and where there is no snow there is nothing to groom.',
+  intro: 'End of October in the Färich: the meadows are still green, but under the wood chips and the white fleece of the depot lies last winter\'s snow, kept over the summer. Today it becomes the first Loipe of the season. Drive the tipper to the loading spot at the depot and let the wheel loader fill it. Then spread the snow along the marked round: hold Space to raise the bed, and the snow runs out behind the truck. Your pace sets the layer: too fast leaves gaps, too slow piles the snow up and the load runs short. When the round is white, walk over to the snowcat and groom it with the tiller lowered (F): it spreads the windrow over its whole width, and where there is no snow there is nothing to groom. Lower the track setter as well (T), and its two plates press the classic tracks.',
   mode: 'car',
   season: 'summer', // (late autumn: the green of the meadows, no snow but the depot's)
   time: 'golden',
@@ -360,7 +367,8 @@ export const SNOWFARM_MISSION = {
       allowModes: ['snowcat', 'person'],
       check(ctx, state) {
         if (tooLate(ctx)) return { done: false, fail: LATE, text: '', progress: null, target: null, hint: null };
-        const hint = ctx.mode !== 'snowcat' ? 'Back into the snowcat' : ctx.tillerRaised || ctx.tillerLift > SNOWFARM.tiller.maxLift ? 'Lower the tiller [F]' : null;
+        const hint = ctx.mode !== 'snowcat' ? 'Back into the snowcat' : ctx.tillerRaised || ctx.tillerLift > SNOWFARM.tiller.maxLift ? 'Lower the tiller [F]'
+          : ctx.setterRaised ? 'Lower the track setter [T]: the Loipe wants its classic tracks' : null;
         return { done: state.groomed >= SNOWFARM.groomGoal, progress: state.groomed / SNOWFARM.groomGoal, text: msg('Loipe groomed {a} of {b}', 'Loipe präpariert: {a} von {b}', { a: pct(state.groomed), b: pct(SNOWFARM.groomGoal) }), target: (() => { const u = state.ungroomed != null ? targetAt(state.ungroomed) : null; return u && Math.hypot(u.x - ctx.x, u.z - ctx.z) > 25 ? u : null; })(), hint };
       }
     }

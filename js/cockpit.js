@@ -657,9 +657,9 @@ registerSeat('helicopter', () => HELI_COCKPIT, (e) => ({
   pov: { seat: HELI_COCKPIT.seat, anchor: e.tiltPivot },
   povHide: e.tiltPivot.children.filter((o) => (o.isMesh && !(e.strobes || []).includes(o)) || o === e.tailRotorPivot)
 }));
-// The snow groomer: its body is one mesh (the tracks and wheels stay); the wheel follows its turning
+// The snow groomer: its body and its panes are a mesh each (the tracks and wheels stay); the wheel follows its turning
 const GROOMER = { ...SNOWCAT_COCKPIT, steer: (e) => e.turnRate || 0, beacon: (e) => !!e.beaconOn };
-registerSeat('snowcat', () => GROOMER, (e) => ({ pov: { seat: GROOMER.seat }, povHide: e.model?.body ? [e.model.body] : [] }));
+registerSeat('snowcat', () => GROOMER, (e) => ({ pov: { seat: GROOMER.seat }, povHide: [e.model?.body, e.model?.glass].filter(Boolean) }));
 // The train: the driver's desk; riding along as a passenger (js/gta.js) a seat in the saloon of the car they are in
 // (js/rhb-model.js buildSaloon), on the slope the car stands on
 registerCockpit('saloon', buildSaloon);

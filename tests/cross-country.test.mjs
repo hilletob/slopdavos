@@ -7,13 +7,14 @@ import {
   CLASSIC, SKATE, TECH, skiLanes, loipeLayout, createSkiNetwork, createSkier, skierPosition, advanceSkier, keepApart,
   nearbyStretches, spawnSkier, chooseTechnique, paceOnGrade
 } from '../js/cross-country-routes.js';
+import * as trackSetter from '../js/track-setter.js';
 
 // js/loipen.js's own LAYOUT (its three.js imports stubbed: only the table is needed)
 const require = createRequire(import.meta.url);
 const { loadModule } = require('./helpers/module.cjs');
 const stub = new Proxy({}, { get: () => undefined });
 const { LAYOUT } = loadModule(readFileSync(new URL('../js/loipen.js', import.meta.url), 'utf8'), {
-  imports: Object.fromEntries(['three/webgpu', 'three/tsl', 'three/addons/utils/BufferGeometryUtils.js', './davos-geodata.js', './terrain.js', './season.js', './scene-culling.js', './groom-map.js', './quality.js', './world-ready.js'].map((k) => [k, stub])),
+  imports: Object.fromEntries(['three/webgpu', 'three/tsl', 'three/addons/utils/BufferGeometryUtils.js', './davos-geodata.js', './terrain.js', './season.js', './scene-culling.js', './groom-map.js', './quality.js', './world-ready.js'].map((k) => [k, stub]).concat([['./track-setter.js', trackSetter]])),
   filename: 'loipen.js'
 });
 

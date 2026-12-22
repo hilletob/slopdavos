@@ -502,7 +502,7 @@ class MissionRun {
       ent.mesh.rotation.y = ent.heading;
       hooks.cameraSystem.resetForTeleport();
     }
-    if (def.mode === 'snowcat' && cm.entities.snowcat) cm.entities.snowcat.tillerRaised = false;
+    if (def.mode === 'snowcat' && cm.entities.snowcat) cm.entities.snowcat.tillerRaised = cm.entities.snowcat.setterDown = false;
     this.startXZ = { x: start.x, z: start.z };
     this.state = def.createState();
     this.index = 0;
@@ -969,7 +969,7 @@ class MissionRun {
     const cat = cm.entities.snowcat;
     return {
       mode: cm.activeMode, x: p.x, y: p.y, z: p.z, heading: ent.heading, speed: ent.speed || 0, verticalSpeed: ent.verticalSpeed || ent.verticalVel || 0,
-      agl: p.y - ground, tillerRaised: !!cat?.tillerRaised, tillerLift: cat?.model?.tillerLift?.value ?? 0,
+      agl: p.y - ground, tillerRaised: !!cat?.tillerRaised, tillerLift: cat?.model?.tillerLift?.value ?? 0, setterRaised: !!cat && !cat.setterDown,
       segs: { array: groomMap.segs, count: groomMap.count }, highBeam: !!cm.highBeam, blueLight: !!this.features.policeCar && !!this.blueLight,
       night: this.night, dt, t: this.phase === 'running' ? now - this.startedAt : 0,
       shooter: this.shooter ? { shots: this.shooter.shots, hits: this.shooter.hits, misses: this.shooter.misses, ammo: this.shooter.ammo, inFlight: !!this.shooter.shell } : null,

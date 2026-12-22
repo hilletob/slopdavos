@@ -313,35 +313,38 @@ export const TIPPER_COCKPIT = lorryCockpit({ key: 'tipper', roofY: 2.75, belt: 1
 export const TIPPER_SHELL = ['main_color', 'windows', 'plastic', 'mirrors'].map((part) => `body_main_1_dumper_truck_${part}_0`);
 
 // --- The other modes (js/vehicle-specs.js): the groomer, the train, the helicopter, the bikes --------------------------
-const GROOMER_RED = 0xb3121b, GROOMER_BLACK = 0x1a1c1e;
+const GROOMER_RED = 0xc9141b, GROOMER_BLACK = 0x1a1c1e, GROOMER_ALU = 0x9aa0a5;
 /**
- * The snow groomer (js/snowcat.js: its whole body is one mesh with dark panes for glass, hidden from the seat): the
- * driver in the middle of the cab high over the tracks, the raked windscreen close ahead, a small wheel and the two
- * joysticks; outside, the red nose under the windscreen, the blade with its wings and marker poles before it, the
- * mudguards over the tracks and the engine hood behind (the model's own measures).
+ * The snow groomer (js/snowcat.js: its body and its panes are two meshes, hidden from the seat): the driver in the middle
+ * of the forward cab over the tracks, the tall raked windscreen close ahead with next to no nose under it, a small wheel
+ * and the two joysticks; outside, the black blade with its wings and the grille on top, the tracks to either side, behind
+ * the rear window the engine's hood, the load platform and the track setter's plates (the model's own measures).
  */
 export const SNOWCAT_COCKPIT = cabin({
   key: 'snowcat', trim: 'lorry', wheel: 'groomer', single: true, topKmh: 25,
-  // (high and close to the glass: from there the blade's top edge shows over the long nose)
-  seat: [0, 2.5, 0.78],
-  screen: { z0: 1.4, y0: 1.78, z1: 1.25, y1: 2.8 },
-  halfW: 0.93, roofHalfW: 0.93, floor: 1.46, belt: 1.76, roof: 2.8,
-  back: { z: -0.5, kind: 'window', sill: 1.78 }, pillars: [0.42],
+  seat: [0, 2.26, 1.08],
+  screen: { z0: 2.2, y0: 1.5, z1: 1.9, y1: 2.77 },
+  halfW: 0.93, roofHalfW: 0.86, floor: 1.18, belt: 1.55, roof: 2.8,
+  back: { z: 0.2, kind: 'window', sill: 1.98 }, pillars: [0.44],
   dials: [{ kind: 'rpm', max: 3, red: 2.5 }, { kind: 'speed' }],
   mirrors: 'tall', extras: ['joysticks', 'beacon'],
   outside: [
-    { size: [2.24, 0.3, 0.62], at: [0, 1.61, 1.71], colour: GROOMER_RED }, // the nose's deck
-    { size: [2.24, 0.06, 0.52], at: [0, 1.6, 2.22], colour: GROOMER_RED, rx: 0.675 }, // ... sloping to the lamps
-    { size: [2.24, 1.0, 0.08], at: [0, 0.54, 3.03], colour: GROOMER_RED }, // the blade
-    { size: [2.24, 0.16, 0.1], at: [0, 1.08, 3.15], colour: GROOMER_RED }, // ... its top curling forward
+    { size: [1.9, 0.2, 0.1], at: [0, 1.36, 2.2], colour: GROOMER_RED }, // the nose under the windscreen
+    { size: [2.24, 0.75, 0.06], at: [0, 0.43, 3.13], colour: GROOMER_BLACK }, // the blade
+    { size: [2.24, 0.045, 0.05], at: [0, 1.1, 3.29], colour: GROOMER_BLACK }, // ... the grille's rail over it
+    { size: [2.24, 0.02, 0.03], at: [0, 0.95, 3.28], colour: GROOMER_BLACK },
+    ...Array.from({ length: 13 }, (_, k) => ({ size: [0.025, 0.3, 0.025], at: [-1.12 + k * 0.1867, 0.95, 3.28], colour: GROOMER_BLACK })),
     ...[1, -1].flatMap((s) => [
-      { size: [1.06, 1.12, 0.08], at: [s * 1.604, 0.6, 3.196], colour: GROOMER_RED, ry: -s * 0.42 }, // its wings
-      { size: [0.04, 0.75, 0.04], at: [s * 2.088, 1.5, 3.362], colour: 0xff6a00 }, // the marker poles
-      { size: [0.045, 0.2, 0.045], at: [s * 2.088, 1.97, 3.362], colour: GROOMER_BLACK },
-      { size: [0.92, 0.07, 4.05], at: [s * 1.66, 1.155, -0.22], colour: GROOMER_BLACK } // the mudguards
+      { size: [1.0, 0.85, 0.06], at: [s * 1.58, 0.47, 3.33], colour: GROOMER_BLACK, ry: -s * 0.4 }, // its wings
+      { size: [1.0, 0.045, 0.05], at: [s * 1.52, 1.02, 3.48], colour: GROOMER_BLACK, ry: -s * 0.4 },
+      { size: [0.02, 0.7, 0.02], at: [s * 2.04, 1.1, 3.51], colour: GROOMER_BLACK }, // the marker rods
+      { size: [0.04, 0.08, 0.04], at: [s * 2.04, 1.46, 3.51], colour: 0xff6a00 },
+      { size: [0.12, 0.16, 1.1], at: [s * 0.64, 0.5, 2.5], colour: GROOMER_BLACK }, // the push arms
+      { size: [0.03, 0.03, 1.7], at: [s * 0.98, 1.52, -1.45], colour: GROOMER_ALU }, // the platform's railing
+      { size: [0.78, 0.03, 0.7], at: [s * 1.25, 1.9, -3.62], colour: GROOMER_BLACK, rx: -0.78 } // the setter's plates, folded up
     ]),
-    { size: [2.36, 0.8, 1.86], at: [0, 1.86, -1.43], colour: GROOMER_RED }, // the engine hood
-    { size: [0.95, 0.5, 0.8], at: [0, 2.65, -1.35], colour: GROOMER_RED } // the winch
+    { size: [1.76, 0.86, 0.6], at: [0, 1.57, -0.14], colour: GROOMER_RED }, // the engine's hood
+    { size: [2.0, 0.06, 1.8], at: [0, 1.17, -1.42], colour: GROOMER_ALU } // the load platform
   ]
 });
 

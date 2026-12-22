@@ -103,6 +103,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     const copy = cloneModel(ent.mesh);
     for (let i = saved.length - 1; i >= 0; i--) { const [obj, key, value] = saved[i]; obj[key] = value; }
     ent.mesh.visible = visible;
+    if (type === 'snowcat') ent.model?.park?.(copy); // (nobody in it, whatever the driven one's tiller and setter do)
     copy.name = `Parked${type}`;
     return copy;
   }

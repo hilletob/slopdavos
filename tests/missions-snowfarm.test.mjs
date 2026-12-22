@@ -278,6 +278,7 @@ test('the objectives: load, spread, the snowcat, groom; the hints follow the wor
   assert.ok(!cat.check(frame({ mode: 'person' }), st).done);
   assert.ok(cat.check(frame({ mode: 'snowcat' }), st).done);
   assert.match(groom.check(frame({ mode: 'snowcat', tillerRaised: true }), st).hint, /Lower the tiller/);
+  assert.match(groom.check(frame({ mode: 'snowcat', setterRaised: true }), st).hint, /Lower the track setter/);
   st.groomed = 0.9;
   assert.ok(groom.check(frame({ mode: 'snowcat' }), st).done);
   // too late

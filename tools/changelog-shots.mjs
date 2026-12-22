@@ -17,8 +17,8 @@ const bus = (ref) => `${ROAD}
   d.vbd.pose(b, { x: p.x, y: y + 0.05, z: p.z, yaw, solid: true }); d.vbd.park(b); ${EMPTY} d.trafficSystem.group.visible = false;
   return { x: p.x, y, z: p.z, yaw };`;
 // (a car of the traffic of the first of these kinds there is, in \`paint\`)
-const car = (kinds, paint) => `${ROAD} globalThis.OWN = null; ${EMPTY}
-  const cars = d.trafficSystem.cars, v = ${JSON.stringify(kinds)}.map((k) => cars.find((c) => c.bodyType === k && !c.isPolice && !c.isTaxi)).find(Boolean);
+const car = (kinds, paint, police = false) => `${ROAD} globalThis.OWN = null; ${EMPTY}
+  const cars = d.trafficSystem.cars, v = ${JSON.stringify(kinds)}.map((k) => cars.find((c) => c.bodyType === k && !!c.isPolice === ${police} && (k === 'taxi' || !c.isTaxi))).find(Boolean);
   for (const c of new Set(['cars', 'quads', 'bikes'].flatMap((k) => d.trafficSystem[k] || []))) if (c !== v) { c.parked = true; c.edge = null; c.x = c.prevX = 9e3; c.z = c.prevZ = 9e3; }
   Object.assign(v, { edge: null, parked: true, held: false, x: p.x, prevX: p.x, z: p.z, prevZ: p.z, yaw, yawOffset: 0, pitch: 0, roll: 0, tx: Math.sin(yaw), tz: Math.cos(yaw), y: y + 0.02 });
   v.paint?.splice?.(0, 3, ...${JSON.stringify(paint)}); globalThis.KEEP = setInterval(() => { v.kerbLift = 0; }, 50);
@@ -30,7 +30,28 @@ const train = `const d = __slopdavos, R = d.rhb, t = R.trains[0], st = R.line.st
   R.trains.forEach((o, i) => { o.manual = true; o.dwell = 1e9; o.speed = 0; if (i) o.off = 1e6; });
   Object.assign(t, { off: 0, dir: 'south', s: st.south, y: undefined, served: st.south });
   await new Promise((r) => setTimeout(r, 600)); const b = R.bodies[0]; return { x: b.x, y: b.y + 0.17, z: b.z, yaw: Math.atan2(b.sin, b.cos) };`;
+// (a mission's vehicle where the mission starts; the mission holds its own camera: the picture's is put in after it)
+const mission = `const d = __slopdavos, m = globalThis.__slopdavosMission; if (!m) return null;
+  const up = m.update.bind(m); m.update = (...a) => { const x = up(...a); globalThis.HOLD?.(); return x; };
+  for (const n of ['MissionWorld', 'SideIncome']) { const o = d.scene.getObjectByName(n); if (o) Object.defineProperty(o, 'visible', { get: () => false, set() {} }); }
+  const e = d.controllerManager.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`;
+const CLOSE = { eye: [3.9, 1.7, 5.8], at: [0, 0.85, 0], fov: 36 }, LORRY = { eye: [5.6, 2.3, 8.6], at: [0, 1.4, 0], fov: 38 };
 const SUBJECTS = {
+  estate: { near: 'road', stage: car(['sedan'], [0.1, 0.2, 0.42]), ...CLOSE },
+  hatch: { near: 'road', stage: car(['hatch'], [0.55, 0.08, 0.06]), ...CLOSE },
+  suv: { near: 'road', stage: car(['suv'], [0.5, 0.52, 0.54]), ...CLOSE },
+  taxi: { near: 'road', stage: car(['taxi'], [0.02, 0.02, 0.025]), ...CLOSE },
+  police: { near: 'road', stage: car(['sedan'], [0.85, 0.86, 0.87], true), ...CLOSE },
+  lorry: { near: 'road', stage: car(['truck'], [0.12, 0.2, 0.42]), ...LORRY },
+  plough: { mission: 'wolfgang-plough', stage: mission, ...LORRY },
+  garbage: { mission: 'garbage-run', stage: mission, ...LORRY },
+  'bio-truck': { mission: 'bio-round', stage: mission, ...LORRY },
+  ambulance: { mission: 'ambulanz-spital', stage: mission, ...LORRY },
+  tipper: { mission: 'snow-haul', stage: mission, ...LORRY },
+  blower: { mission: 'snow-blower', stage: mission, ...LORRY },
+  mower: { mission: 'lawn-mowing', stage: mission, ...CLOSE },
+  quad: { mission: 'quad-heldstab', stage: mission, ...CLOSE },
+  rega: { mission: 'rega-rettung', stage: mission, eye: [6.5, 2.4, 9.5], at: [0, 1.4, -1], fov: 42 },
   'bus-front': { near: 'road', stage: bus('301'), eye: [5.6, 1.8, 13.5], at: [0.3, 1.6, 2.2], fov: 30 },
   'bus-rear': { near: 'road', stage: bus('303'), eye: [4.8, 2.3, -14.5], at: [0, 1.6, -3.2], fov: 27 },
   van: { near: 'road', stage: car(['pv5', 'van'], [0.5, 0.62, 0.66]), eye: [3.7, 1.6, 5.6], at: [0, 0.9, 0], fov: 36 },
@@ -48,14 +69,15 @@ try {
       const set = { 'start-choice': 'guest', 'guest-ms': '0', language: 'de', home: JSON.stringify(homes) };
       for (const [k, v] of Object.entries(set)) localStorage.setItem(`slopdavos-${k}`, v);
     }, HOMES);
-    await page.goto(`http://127.0.0.1:${port}/play.html?${s.query || 'summer'}&time=13:00&weather=fair`);
+    await page.goto(`http://127.0.0.1:${port}/play.html?${s.mission ? `mission=${s.mission}` : s.query || 'summer'}&time=13:00&weather=fair`);
     await page.waitForFunction(() => globalThis.__slopdavos?.ready, null, { timeout: 400000 });
     // the player close by, so that the place, its ground and its trees are there, but out of the picture
     await page.evaluate(({ near, road }) => {
       const d = __slopdavos;
-      if (near === 'groomer') { d.mode('snowcat'); return; }
+      if (near === 'groomer') { d.mode('snowcat'); d.controllerManager.placeEntity('snowcat', 905, -1080, 2.6); return; } // (the Bünda, in the sun)
       if (near === 'road') { const p = d.vbd.pointAt(d.vbd.routes.find((r) => r.ref === '301'), road, {}); d.teleportXZ(p.x + p.dz * -45, p.z + p.dx * 45, 0); } else if (near === 'platz') d.teleport('platz');
     }, { near: s.near, road: 9350 }).catch((e) => console.log(name, e.message));
+    if (s.mission) { await page.waitForTimeout(3000); await page.keyboard.press('Enter'); }
     if (s.home) {
       const { BASES } = await import('../js/homebase.js'), [base, slot] = s.home.split('-'), c = BASES.find((b) => b.id === base).cars[+slot];
       await page.evaluate(([x, z]) => __slopdavos.teleportXZ(x, z + 30, 0), [c.x, c.z]);
@@ -66,7 +88,8 @@ try {
     if (!at) { console.log(name, 'not found'); continue; }
     await page.evaluate(([m, eye, look, fov]) => {
       const sn = Math.sin(m.yaw), c = Math.cos(m.yaw), w = ([x, y, z]) => [m.x + c * x + sn * z, m.y + y, m.z - sn * x + c * z];
-      const camera = __slopdavos.cameraSystem.camera; __slopdavos.setCamera(...w(eye), ...w(look));
+      const camera = __slopdavos.cameraSystem.camera; const hold = () => __slopdavos.setCamera(...w(eye), ...w(look)); hold();
+      globalThis.HOLD = () => { hold(); camera.position.set(...w(eye)); camera.lookAt(...w(look)); camera.updateMatrixWorld(true); };
       setInterval(() => { if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } }, 30);
     }, [at, s.eye, s.at, s.fov]);
     await page.waitForTimeout(3500);

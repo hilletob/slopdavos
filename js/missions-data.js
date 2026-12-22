@@ -66,7 +66,7 @@ import { KEYS } from './storage-keys.js';
 // a few turns, four shells with the launcher's reload and flight time)
 //
 // `ctx` is the frame as js/missions.js assembles it from the controllers:
-//   { mode, x, y, z, heading, speed, verticalSpeed, agl (m over the surface under the player), tillerRaised, tillerLift,
+//   { mode, x, y, z, heading, speed, verticalSpeed, agl (m over the surface under the player), tillerRaised, tillerLift, setterRaised (the track setter folded up),
 //     segs: { array: Float32Array [ax, az, bx, bz, s, pass], count }, highBeam, blueLight, night, dt (s),
 //     t (ms since the clock started, 0 before), shooter: { shots, hits, misses, ammo, inFlight }, rega: { phase } }
 
@@ -255,12 +255,14 @@ const headingTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 const DISCHMA_LOIPE = { ids: ['w1034080622'], namePattern: /Dischma/i, xMin: 700 };
 const DISCHMA_TARGET = 0.9;
 const dischmaLoipe = () => findLoipe(DISCHMA_LOIPE);
-const tillerHint = (ctx) => (ctx.tillerRaised || ctx.tillerLift > 0.03 ? 'Lower the tiller [F]' : null);
+// (the track setter is asked for, not demanded: the trail counts as groomed without its classic tracks)
+export const SETTER_HINT = 'Lower the track setter [T]: the Loipe wants its classic tracks';
+const tillerHint = (ctx) => (ctx.tillerRaised || ctx.tillerLift > 0.03 ? 'Lower the tiller [F]' : ctx.setterRaised ? SETTER_HINT : null);
 
 export const DISCHMA_MISSION = {
   id: 'dischma-loipe',
   title: 'Groom the Dischma trail',
-  intro: 'The night shift is calling: the cross-country trail in the Dischma valley needs fresh corduroy. Drive the snowcat along the track with the tiller lowered (F) until 90 % of the trail is groomed.',
+  intro: 'The night shift is calling: the cross-country trail in the Dischma valley needs fresh corduroy. Drive the snowcat along the track with the tiller lowered (F) until 90 % of the trail is groomed. T lowers the track setter: its two plates press the classic tracks into the fresh snow.',
   mode: 'snowcat',
   season: 'winter',
   time: 'golden',

@@ -78,6 +78,9 @@ test('the Dischma mission reads the groom map frame by frame and finishes at 90 
   let view = m.objectives[0].check(frame({ tillerRaised: true }), state);
   assert.equal(view.done, false);
   assert.equal(view.hint, 'Lower the tiller [F]');
+  // the track setter folded up: asked for once the tiller is down, but the trail counts without it
+  assert.match(m.objectives[1].check(frame({ setterRaised: true }), state).hint, /^Lower the track setter \[T\]/);
+  assert.equal(m.objectives[1].check(frame({ setterRaised: false }), state).hint, null);
   assert.ok(view.target && Math.hypot(view.target.x - state.samples[0].x, view.target.z - state.samples[0].z) < 1e-9);
   // the groomer drives the whole track: one segment per sample pair, exactly on the line
   const pts = state.loipe.pts;

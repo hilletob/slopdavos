@@ -82,7 +82,7 @@ test('one register of actions (js/actions.js): the keys, the key bar, the touch 
   const main = read('main.js'), controllers = read('controllers.js'), gta = read('gta.js'), touch = read('touch-controls.js'), pad = read('gamepad-controls.js');
   assert.match(main, /import \{ actions, bindKeyboard \} from '\.\/actions\.js'/);
   assert.match(main, /actions\.layer\('vehicle'/);
-  for (const id of ['horn', 'indicatorLeft', 'indicatorRight', 'hazard', 'highBeam', 'beacon', 'tiller']) assert.match(main, new RegExp(`id: '${id}'`), `${id} is an action`);
+  for (const id of ['horn', 'indicatorLeft', 'indicatorRight', 'hazard', 'highBeam', 'beacon', 'tiller', 'setter']) assert.match(main, new RegExp(`id: '${id}'`), `${id} is an action`);
   assert.doesNotMatch(main, /'Shift'\], 'Boost'|'Shift'\], 'Sprint'|is-boosting/, 'no key without a function');
   assert.doesNotMatch(controllers, /'KeyL'|'KeyK'|'KeyX'|toggleIndicator\(side\)\s*;?\s*\}\s*\n\s*\/\/ L/, 'the controller keeps the movement only');
   assert.match(gta, /actions\?\.layer\('gta'/);
@@ -92,13 +92,13 @@ test('one register of actions (js/actions.js): the keys, the key bar, the touch 
   // the big row under the right thumb, the extras folded away over it behind the "more" button; nothing of the
   // missions' own red or blue buttons is left
   assert.match(html, /<div id="touch-extra" class="touch-row touch-extra" hidden><\/div>\s*<div id="touch-pinned" class="touch-row touch-pinned" hidden>\s*<button id="touch-more" [^>]*aria-controls="touch-extra" hidden>[\s\S]*?<\/button>\s*<\/div>\s*<div id="touch-primary" class="touch-row touch-primary">/);
-  for (const id of ['horn', 'indicatorLeft', 'indicatorRight', 'hazard', 'highBeam', 'radio', 'beacon', 'tiller']) assert.match(main, new RegExp(`id: '${id}', fold: true`), `${id} is folded away on a touch screen`);
+  for (const id of ['horn', 'indicatorLeft', 'indicatorRight', 'hazard', 'highBeam', 'radio', 'beacon', 'tiller', 'setter']) assert.match(main, new RegExp(`id: '${id}', fold: true`), `${id} is folded away on a touch screen`);
   assert.doesNotMatch(read('missions.js') + read('missions-work.js') + read('missions-snow.js'), /fold: true/, 'a mission\'s own small buttons stay in sight');
   assert.match(main, /id: 'gas', kind: 'hold', primary: true/, 'a touch screen has a gas pedal');
   assert.match(main, /id: 'brake', kind: 'hold', primary: true/, 'and a brake');
   assert.match(html, /<symbol id="i-gas"/);
   assert.match(html, /<symbol id="i-brake"/);
-  for (const icon of ['i-beam', 'i-horn', 'i-ind-left', 'i-ind-right', 'i-hazard', 'i-beacon', 'i-tiller', 'i-chute', 'i-hook', 'i-fire', 'i-shovel', 'i-hand', 'i-swap', 'i-radio']) assert.match(html, new RegExp(`<symbol id="${icon}"`), icon);
+  for (const icon of ['i-beam', 'i-horn', 'i-ind-left', 'i-ind-right', 'i-hazard', 'i-beacon', 'i-tiller', 'i-setter', 'i-chute', 'i-hook', 'i-fire', 'i-shovel', 'i-hand', 'i-swap', 'i-radio']) assert.match(html, new RegExp(`<symbol id="${icon}"`), icon);
   assert.doesNotMatch(css, /mission-fire|touch-tap-label/);
   assert.match(css, /\.touch-action\[data-on="true"\]/);
   assert.match(css, /\.hint\.is-on kbd/);

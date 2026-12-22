@@ -16,7 +16,7 @@ import { buildRhB } from './rhb.js';
 import { buildTunnels } from './tunnels.js';
 import { buildVBD } from './vbd.js';
 import { buildLevelCrossings } from './level-crossings.js';
-import { buildLoipen } from './loipen.js';
+import { buildLoipen, loipeTracksAt } from './loipen.js';
 import { buildCrossCountry } from './cross-country.js';
 import { buildWinterHikes } from './winter-hikes.js';
 import { buildWinterHikers } from './winter-hikers.js';
@@ -1247,6 +1247,7 @@ async function initApp() {
   ]);
   const car = () => controllerManager.entities.car;
   const cat = () => controllerManager.entities.snowcat;
+  controllerManager.loipeTracks = loipeTracksAt; // (its track setter finds the Loipe's classic tracks)
   // The radio (js/car-radio.js): on from the start in the car, the groomer, the Rega helicopter, on the bike and under
   // the free paraglider (no mode of its own). No keys: the station shows in the speed cluster (js/hud-radio.js)
   let glidingNow = () => false; // (the free flight is built further down)
@@ -1270,7 +1271,9 @@ async function initApp() {
     // same click as the logo's in the cluster; no key)
     { id: 'radio', fold: true, kind: 'toggle', label: () => radio.station?.short || 'Radio off', icon: 'i-car-radio', image: () => radioLogo(radio.station), hint: false, when: () => radio.available(), state: () => radio.on, run: () => radio.cycle() },
     { id: 'beacon', fold: true, kind: 'toggle', label: 'Beacon', keys: ['KeyK'], icon: 'i-beacon', when: is('snowcat'), state: () => !!cat()?.beaconOn, run: () => controllerManager.toggleBeacon() },
-    { id: 'tiller', fold: true, kind: 'toggle', label: 'Tiller', keys: ['KeyF'], icon: 'i-tiller', pad: 'right', when: is('snowcat'), state: () => !!cat() && !cat().tillerRaised, run: () => controllerManager.toggleTiller() }
+    { id: 'tiller', fold: true, kind: 'toggle', label: 'Tiller', keys: ['KeyF'], icon: 'i-tiller', pad: 'right', when: is('snowcat'), state: () => !!cat() && !cat().tillerRaised, run: () => controllerManager.toggleTiller() },
+    // (the classic track setter, js/track-setter.js: lowering it lowers the tiller too, raising the tiller folds it up)
+    { id: 'setter', fold: true, kind: 'toggle', label: () => (cat()?.setterDown ? 'Raise the track setter' : 'Lower the track setter'), touchLabel: 'Track setter', keys: ['KeyT'], icon: 'i-setter', pad: 'left', when: is('snowcat'), state: () => !!cat()?.setterDown, run: () => controllerManager.toggleSetter() }
   ]);
 
   // The key bar at the bottom (js/hud-keybar.js)

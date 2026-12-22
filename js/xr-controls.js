@@ -8,7 +8,7 @@
 //   left stick       → axes 0/1 (on foot turned into the world's direction the head looks: headRelative)
 //   right trigger    → 7 (gas, climb)          left trigger  → 6 (brake / reverse, descend)
 //   A (right)        → 0 (jump)                B (right)     → 1 (high beam, searchlight)
-//   X (left)         → 2 (get in / out)        Y (left)      → 14 (the wing, d-pad left)
+//   X (left)         → 2 (get in / out)        Y (left)      → 14 (the wing, a groomer's track setter; d-pad left)
 //   left stick press → 10 (horn, L3)           left grip     → 15 (a groomer's tiller, a mission's extra)
 //   right stick press→ 11 (recenter)       right grip    → 3 (the 'y' slot: a mission's horn)
 //   right stick up / down → 12 / 13 (d-pad: a mission's lever, choices)
