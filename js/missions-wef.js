@@ -262,7 +262,7 @@ const _m2 = new THREE.Matrix4(), _wq = new THREE.Quaternion(), _wp = new THREE.V
 function buildConvoy(run) {
   const spec = BODY_SPECS.sedan, root = new THREE.Group();
   root.name = 'WefConvoy';
-  const geo = buildCarGeometry(spec, true);
+  const geo = buildCarGeometry(spec, false);
   const paint = new Float32Array(3 * CONVOY), state = new Float32Array(4 * CONVOY);
   for (let i = 0; i < CONVOY; i++) {
     const police = i === CONVOY - 1;
@@ -276,7 +276,7 @@ function buildConvoy(run) {
   const bodies = new THREE.InstancedMesh(geo, mat, CONVOY);
   bodies.castShadow = true;
   bodies.frustumCulled = false;
-  const wheelMat = createLoftedCarMaterial(spec, 0x202326);
+  const wheelMat = createLoftedCarMaterial(spec, true);
   wheelMat.userData.shared = true;
   const wheels = [-1, 1].map((sideSign) => {
     const m = new THREE.InstancedMesh(buildSteerableWheelGeo(spec, sideSign), wheelMat, CONVOY * 2);

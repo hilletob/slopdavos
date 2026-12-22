@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { BODY_SPECS, OWN_PLATE, buildCarGeometry, createLoftedCarMaterial, buildSteerableWheelGeo } from './actor-models.js';
+import { BODY_SPECS, LAMPS_OUT, OWN_PLATE, buildCarGeometry, createLoftedCarMaterial, buildSteerableWheelGeo } from './actor-models.js';
 import { distanceToBox, TAKE_RADIUS } from './hijack.js';
 import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT } from './vehicle-specs.js';
 import { QUALITY } from './quality.js';
@@ -80,14 +80,14 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     awaitYards(q);
   }
 
-  // The standing car's model: the traffic's body in its paint (the shared lofted material: no shader of its own) on
-  // the traffic's wheels
+  // The standing car's model: the traffic's body in its paint (the shared material: no shader of its own) on wheels of
+  // its own rims
   const wheelGeo = {};
   function modelOf(q) {
     const spec = BODY_SPECS[q.bodyType] || BODY_SPECS.sedan;
     const geo = buildCarGeometry(spec, false);
     geo.setAttribute('paintColor', new THREE.InstancedBufferAttribute(new Float32Array(q.paint), 3));
-    geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array([0, 0, 0, OWN_PLATE + q.plate]), 4));
+    geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array([LAMPS_OUT, 0, 0, OWN_PLATE + q.plate]), 4));
     const mesh = new THREE.InstancedMesh(geo, createLoftedCarMaterial(spec), 1);
     mesh.setMatrixAt(0, new THREE.Matrix4());
     mesh.castShadow = mesh.receiveShadow = true;
@@ -95,14 +95,12 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     const root = new THREE.Group();
     root.name = `GarageCar_${q.id}`;
     root.add(mesh);
-    const wheelMat = createLoftedCarMaterial(BODY_SPECS.sedan, 0xffbe14); // (the traffic's, cached)
-    const scale = spec.wheelRadius / BODY_SPECS.sedan.wheelRadius;
+    const wheelMat = createLoftedCarMaterial(spec, true);
     for (const side of [-1, 1]) {
-      const g = wheelGeo[side] ||= buildSteerableWheelGeo(BODY_SPECS.sedan, side);
+      const g = wheelGeo[`${spec.name}|${side}`] ||= buildSteerableWheelGeo(spec, side);
       for (const wz of [spec.wheelZ, -spec.wheelZ]) {
         const tire = new THREE.Mesh(g, wheelMat);
         tire.position.set(side * spec.wheelX, spec.wheelRadius, wz);
-        tire.scale.setScalar(scale);
         tire.castShadow = true;
         // (warp > 0: the ground stands higher under the front left wheel and the rear right one)
         tire.userData = { rest: spec.wheelRadius, warp: side * Math.sign(wz) };

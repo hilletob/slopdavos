@@ -6,6 +6,62 @@ export const CHANGELOG = [
     date: '2026-12-22',
     models: [
       {
+        id: 'police',
+        title: { de: 'Streifenwagen der Kantonspolizei', en: 'Cantonal police patrol car' },
+        text: {
+          de: 'Weiss mit leuchtorangem Feld, schwarzem Schriftzug und den drei Kantonssprachen an der Tür, nach Fotos aus Graubünden.',
+          en: 'White with the luminous orange field, black lettering and the canton’s three languages on the door, after photos from Graubünden.'
+        }
+      },
+      {
+        id: 'ambulance', shots: ['ambulance-rear'],
+        title: { de: 'Ambulanz aus Davos', en: 'Ambulance from Davos' },
+        text: {
+          de: 'Neu gebaut nach dem Davoser Rettungswagen: kurze runde Haube, grosser Lebensstern, die Nummer 144 und das rot-gelbe Warnmuster an den Hecktüren.',
+          en: 'Rebuilt after the Davos ambulance: a short rounded bonnet, the big star of life, the number 144 and the red and yellow chevrons on the rear doors.'
+        }
+      },
+      {
+        id: 'estate', shots: ['hatch', 'suv'],
+        title: { de: 'Autos im Verkehr', en: 'Cars in the traffic' },
+        text: {
+          de: 'Früher teilten sich alle denselben kantigen Umriss. Kombi, Kompaktwagen und SUV haben jetzt eigene, heutige Formen mit schmalen Scheinwerfern, getönten Scheiben und neuen Felgen.',
+          en: 'They used to share one angular outline. Estate, hatchback and SUV now have present-day shapes of their own, with slim headlamps, tinted glass and new rims.'
+        }
+      },
+      {
+        id: 'taxi',
+        title: { de: 'Taxi', en: 'Taxi' },
+        text: {
+          de: 'Ein eigener, längerer Wagen, immer dunkel und mit leuchtendem Schild auf dem Dach. Fahrgäste nehmen nur Taxis mit.',
+          en: 'A longer car of its own, always dark, with a lit sign on the roof. Only taxis take passengers.'
+        }
+      },
+      {
+        id: 'lorry',
+        title: { de: 'Lastwagen', en: 'Lorry' },
+        text: {
+          de: 'Hohe Kabine mit Windabweiser, Kofferaufbau im Aluminiumrahmen, Hebebühne und Zwillingsräder. Unterwegs in sechs Farben, auch mit grüner Plane.',
+          en: 'A tall cab with a roof deflector, a box body in an aluminium frame, a tail lift and twin wheels. On the road in six colours, also with a green curtain side.'
+        }
+      },
+      {
+        id: 'plough',
+        title: { de: 'Schneepflug', en: 'Snow plough' },
+        text: {
+          de: 'Ein richtiger Winterdienst-Lastwagen: gewölbter Schild mit Fähnchen, Warnstreifen, Lichtbalken und Salzstreuer auf der Brücke.',
+          en: 'A proper winter service lorry: a curved blade with marker flags, warning stripes, a light bar and a salt spreader on the bed.'
+        }
+      },
+      {
+        id: 'bio-truck',
+        title: { de: 'Grüngut-Laster', en: 'Green-waste lorry' },
+        text: {
+          de: 'Die Bioabfall-Tour fährt mit der neuen Kabine und grünen Bordwänden.',
+          en: 'The bio-waste round now runs with the new cab and green dropsides.'
+        }
+      },
+      {
         id: 'groomer',
         title: { de: 'Pistenfahrzeug mit Spurgerät', en: 'Snow groomer with a track setter' },
         text: {

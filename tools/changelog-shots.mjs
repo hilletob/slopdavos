@@ -35,6 +35,15 @@ const mission = `const d = __slopdavos, m = globalThis.__slopdavosMission; if (!
   const up = m.update.bind(m); m.update = (...a) => { const x = up(...a); globalThis.HOLD?.(); return x; };
   for (const n of ['MissionWorld', 'SideIncome']) { const o = d.scene.getObjectByName(n); if (o) Object.defineProperty(o, 'visible', { get: () => false, set() {} }); }
   const e = d.controllerManager.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`;
+// (the snow plough standing ready by the Dischmastrasse in winter, js/gta-plough.js)
+const plough = `const d = __slopdavos; globalThis.OWN = null; d.trafficSystem.group.visible = false;
+  let o = null; for (let i = 0; i < 40 && !o; i++) { o = d.scene.getObjectByName('GtaPloughs')?.children.find((c) => Math.hypot(c.position.x - 782.5, c.position.z + 1062.1) < 5); if (!o) await new Promise((r) => setTimeout(r, 500)); }
+  if (!o) return null;
+  const r = d.vbd.routes.find((r) => r.ref === '301'), at = {}; let s = 0, best = 1e9; // (out of the garden onto the road, level and clear)
+  for (let q = 0; q < r.length; q += 5) { d.vbd.pointAt(r, q, at); const e = Math.abs(Math.hypot(at.x - 782.5, at.z + 1062.1) - 150); if (e < best) { best = e; s = q; } }
+  d.vbd.pointAt(r, s, at); for (const b of d.vbd.buses) b.mesh.visible = false;
+  const yaw = Math.atan2(at.dx, at.dz), y = d.controllerManager.getGroundHeight(at.x, at.z, 'car'); o.position.set(at.x, y, at.z); o.rotation.set(0, yaw, 0); o.updateMatrixWorld(true);
+  return { x: at.x, y, z: at.z, yaw };`;
 const CLOSE = { eye: [3.9, 1.7, 5.8], at: [0, 0.85, 0], fov: 36 }, LORRY = { eye: [5.6, 2.3, 8.6], at: [0, 1.4, 0], fov: 38 };
 const SUBJECTS = {
   estate: { near: 'road', stage: car(['sedan'], [0.1, 0.2, 0.42]), ...CLOSE },
@@ -43,10 +52,11 @@ const SUBJECTS = {
   taxi: { near: 'road', stage: car(['taxi'], [0.02, 0.02, 0.025]), ...CLOSE },
   police: { near: 'road', stage: car(['sedan'], [0.85, 0.86, 0.87], true), ...CLOSE },
   lorry: { near: 'road', stage: car(['truck'], [0.12, 0.2, 0.42]), ...LORRY },
-  plough: { mission: 'wolfgang-plough', stage: mission, ...LORRY },
+  plough: { query: 'winter', near: 'plough', stage: plough, eye: [6.4, 2.5, 9.6], at: [0, 1.35, 0.9], fov: 36 },
   garbage: { mission: 'garbage-run', stage: mission, ...LORRY },
-  'bio-truck': { mission: 'bio-round', stage: mission, ...LORRY },
-  ambulance: { mission: 'ambulanz-spital', stage: mission, ...LORRY },
+  'bio-truck': { mission: 'bio-round', stage: `__slopdavos.trafficSystem.group.visible = false; ${mission}`, eye: [4.6, 2, 7.6], at: [0, 1.2, 0], fov: 38 },
+  ambulance: { mission: 'ambulanz-spital', stage: mission, eye: [4.3, 1.9, 7.6], at: [0, 1.3, 0.3], fov: 36, tight: true },
+  'ambulance-rear': { mission: 'ambulanz-spital', stage: mission, eye: [3.2, 2, -8.2], at: [0, 1.35, -0.4], fov: 36, tight: true },
   tipper: { mission: 'snow-haul', stage: mission, ...LORRY },
   blower: { mission: 'snow-blower', stage: mission, ...LORRY },
   mower: { mission: 'lawn-mowing', stage: mission, ...CLOSE },
@@ -55,6 +65,7 @@ const SUBJECTS = {
   'bus-front': { near: 'road', stage: bus('301'), eye: [5.6, 1.8, 13.5], at: [0.3, 1.6, 2.2], fov: 30 },
   'bus-rear': { near: 'road', stage: bus('303'), eye: [4.8, 2.3, -14.5], at: [0, 1.6, -3.2], fov: 27 },
   van: { near: 'road', stage: car(['pv5', 'van'], [0.5, 0.62, 0.66]), eye: [3.7, 1.6, 5.6], at: [0, 0.9, 0], fov: 36 },
+  'gt-rear': { home: 'kongress-0', stage: garage('kongress-0'), eye: [-3.1, 1.5, -5.4], at: [0, 0.6, 0], fov: 36 },
   gt: { home: 'kongress-0', stage: garage('kongress-0'), eye: [-3.1, 1.35, 5.4], at: [0, 0.6, 0], fov: 36 },
   train: { near: 'platz', stage: train, eye: [3.1, 2.3, 19], at: [0.2, 1.95, 7], fov: 30 },
   groomer: { query: 'winter', near: 'groomer', stage: `const d = __slopdavos, e = d.controllerManager.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`, eye: [-6.2, 3, -8.6], at: [0, 1.15, -0.6], fov: 40 }
@@ -75,7 +86,7 @@ try {
     await page.evaluate(({ near, road }) => {
       const d = __slopdavos;
       if (near === 'groomer') { d.mode('snowcat'); d.controllerManager.placeEntity('snowcat', 905, -1080, 2.6); return; } // (the Bünda, in the sun)
-      if (near === 'road') { const p = d.vbd.pointAt(d.vbd.routes.find((r) => r.ref === '301'), road, {}); d.teleportXZ(p.x + p.dz * -45, p.z + p.dx * 45, 0); } else if (near === 'platz') d.teleport('platz');
+      if (near === 'road') { const p = d.vbd.pointAt(d.vbd.routes.find((r) => r.ref === '301'), road, {}); d.teleportXZ(p.x + p.dz * -45, p.z + p.dx * 45, 0); } else if (near === 'platz') d.teleport('platz'); else if (near === 'plough') d.teleportXZ(782, -1090, 0);
     }, { near: s.near, road: 9350 }).catch((e) => console.log(name, e.message));
     if (s.mission) { await page.waitForTimeout(3000); await page.keyboard.press('Enter'); }
     if (s.home) {
@@ -86,12 +97,12 @@ try {
     await page.waitForTimeout(9000);
     const at = await page.evaluate(`(async () => { ${s.stage} })()`);
     if (!at) { console.log(name, 'not found'); continue; }
-    await page.evaluate(([m, eye, look, fov]) => {
+    await page.evaluate(([m, eye, look, fov, tight]) => {
       const sn = Math.sin(m.yaw), c = Math.cos(m.yaw), w = ([x, y, z]) => [m.x + c * x + sn * z, m.y + y, m.z - sn * x + c * z];
       const camera = __slopdavos.cameraSystem.camera; const hold = () => __slopdavos.setCamera(...w(eye), ...w(look)); hold();
-      globalThis.HOLD = () => { hold(); camera.position.set(...w(eye)); camera.lookAt(...w(look)); camera.updateMatrixWorld(true); };
+      globalThis.HOLD = () => { hold(); camera.position.set(...w(eye)); camera.lookAt(...w(look)); camera.updateMatrixWorld(true); if (tight) { camera.fov = fov; camera.updateProjectionMatrix(); } }; // (`tight`: against the ride's own zoom)
       setInterval(() => { if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } }, 30);
-    }, [at, s.eye, s.at, s.fov]);
+    }, [at, s.eye, s.at, s.fov, s.tight]);
     await page.waitForTimeout(3500);
     await page.screenshot({ path: `${out}/${name}-${version}.png` });
     console.log(name, version, 'ok');

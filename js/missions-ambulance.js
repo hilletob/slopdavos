@@ -9,22 +9,20 @@ import { Sculpt } from './cockpit.js';
 import { msg } from './messages.js';
 import { inParkingBay } from './ground-markings-area.js';
 import { t } from './i18n.js';
-import { BODY_SPECS, buildCarGeometry, buildCarSidePatch, buildSteerableWheelGeo, createLoftedCarMaterial } from './actor-models.js';
+import { AMBULANCE_BODY, createAmbulanceBody } from './ambulance-body.js';
+import { lampCode } from './vw-t3.js';
 import { AMBULANCE, BACK_LENGTH, OUT_LENGTH, SCENE, SPITAL_BAY, stepRide, givesWay, midBlock, makeWay, pullSide, pullRoom, carePose, handoverPose, shakeText, crashText } from './missions-data-ambulance.js';
 
 // js/missions-ambulance.js
 // The runtime of the ambulance mission (js/missions-data-ambulance.js has its definition and rules; js/missions.js takes
 // AMBULANCE_FEATURES into its FEATURES). The player's car is driven through js/missions-work.js workVehicle, which wears
 // the vehicle registered here in its VEHICLES:
-//   ambulance   the rescue service's box ambulance (a Mercedes Sprinter chassis with a box body, as the Spital Davos and
-//               the other rescue services of Graubünden run them): the traffic's lofted body on a spec of its own (the
-//               bonnet and the cab with its glass, the box behind it standing higher), sulphur yellow (RAL 1016) with a
-//               luminous red band, "AMBULANZ", "144" and the star of life on the box, the two rear doors on their
-//               hinges (they swing open: `doors` 0-1), the light bar over the cab, the blue lamps in the grille and at
-//               the box's rear corners; inside it the treatment compartment (js/ambulance-interior.js), seen through the
-//               open doors, the frosted side windows and from the cab. `blue = true` and they flash in pose(); the car's headlamp spots hang on its
-//               lamps for the run. The builder stands alone (a prop parks it: build, set `blue`, call
-//               pose(group, null, dt) each frame for the flashing).
+//   ambulance   the rescue service's box ambulance (js/ambulance-body.js: the van's cab and the treatment box in the livery
+//               of the Spital Davos, its lamps and its plate), the two rear doors on their hinges (they swing open:
+//               `doors` 0-1), the glare over the blue lamps; inside it the treatment compartment
+//               (js/ambulance-interior.js), seen through the open doors, the frosted side windows and from the cab.
+//               `blue = true` and they flash in pose(); the car's headlamp spots hang on its lamps for the run. The
+//               builder stands alone (a prop parks it: build, set `blue`, call pose(group, null, dt) each frame).
 //   ambulance   (the feature) K switches the blue light and the siren (as the patrol car's, js/missions.js policeCar);
 //               with them on the traffic ahead pulls over to the kerb and crawls (js/traffic.js v.aside and v.slow:
 //               they steer and brake themselves; on a street of two lanes one way to either side, a lane for the ambulance between); the ride's rules each frame (stepRide) with their toasts; the scene at the Eisstadion (the
@@ -44,50 +42,10 @@ const live = (run) => run.phase === 'ready' || run.phase === 'running';
 
 // =====================================================================================================================
 // The ambulance
-const YELLOW = 0xefe41c, RED = 0xe2351c, BLUE = 0x1552a8, DARK = 0x1b1d20, WHITE = 0xf2f2ee;
-const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
-// The box behind the cab: from BOX_Z back to the tail, BOX_TOP high
-const BOX_Z = 0.82, BOX_TOP = 2.72, Z_FRONT = 2.9, Z_REAR = -3.1;
-const SPEC = {
-  ...BODY_SPECS.truck,
-  name: 'ambulance',
-  zFront: Z_FRONT, zRear: Z_REAR,
-  wheelRadius: 0.36, wheelZ: 1.82, wheelX: 0.9,
-  archGap: 0.075, archFlare: 0.015, tuck: 0.05, lowerRound: 2.6, upperRound: 6,
-  halfWidth: [[Z_FRONT, 0.9], [2.3, 0.97], [1.05, 0.99], [BOX_Z, 1.07], [Z_REAR, 1.07]],
-  sill: [[Z_FRONT, 0.44], [1.3, 0.4], [BOX_Z, 0.42], [Z_REAR, 0.42]],
-  shoulder: [[Z_FRONT, 0.84], [1.05, 0.98], [BOX_Z, 1.5], [Z_REAR, 1.5]],
-  edge: [[2.8, 1.0], [2.45, 1.14], [2.1, 1.23], [1.02, 1.3], [BOX_Z, BOX_TOP - 0.04], [0, BOX_TOP], [Z_REAR, BOX_TOP]],
-  crown: [[2.8, 0.03], [2.1, 0.02], [1.02, 0.008], [BOX_Z, 0.012], [Z_REAR, 0.012]],
-  tumble: [[Z_FRONT, 0.07], [1.05, 0.05], [BOX_Z, 0.012], [Z_REAR, 0.012]],
-  nose: { halfWidth: [0.26, 0.78, 3], edge: [0.12, 0.94, 3], crown: [0.12, 0.01, 2], sill: [0.12, 0.47, 2], shoulder: [0.18, 0.8, 2.4] },
-  tail: { halfWidth: [0.06, 1.05, 2.6], edge: [0.03, BOX_TOP - 0.02, 4], crown: [0.03, 0, 2], sill: [0.06, 0.44, 2], shoulder: [0.06, 1.5, 2.4] },
-  cabin: {
-    ...BODY_SPECS.truck.cabin,
-    cowl: 2.2, roofFront: 1.7, roofRear: 1.0, deck: 0.9,
-    roofY: [[1.7, 2.28], [1.0, 2.32]],
-    rail: [0.86, 0.86], inset: 0.03, bulge: 0.006, roofRound: 5, pillars: []
-  },
-  doors: [2.0, 1.04], handles: [1.22],
-  headlight: [0.68, 0.9, 0.2, 0.075], taillight: [0.955, 1.05, 0.055, 0.2],
-  grille: [0.86, 0.38, 0.11], intake: [0.54, 0.5, 0.05], plates: [0.56, 0.6], bumperLine: [0.92, 0.7],
-  bumpers: [[0.5, 0.06], [0.5, 0.05]],
-  chrome: false, cladding: 0.5, rails: false, sign: false, rearWiper: false
-};
+const DARK = 0x1b1d20, WHITE = 0xf2f2ee, YELLOW = 0xf2d500;
+const BODY = AMBULANCE_BODY, DOOR = BODY.door;
 // (the car's headlamp spots hang here for the run: js/missions-work.js workVehicle, js/vehicle-lights.js)
-const LAMPS = { headlight: [SPEC.headlight[0], SPEC.headlight[1]], zFront: Z_FRONT };
-// The livery on the box's sides: from the box's front edge to the tail, from the skirt to under the roof's edge
-const SIDE = { z0: Z_REAR + 0.05, z1: BOX_Z - 0.04, y0: 0.55, y1: 2.6 };
-const BAND = [0.8, 1.14]; // the luminous red band's height on the body, cab and box
-const DOOR = { w: 0.78, y0: 0.72, y1: 2.52, hinge: 0.8 }; // a rear door's leaf
-
-/** A canvas as a decal texture */
-function decalTexture(canvas) {
-  const t = new THREE.CanvasTexture(canvas);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
+const LAMPS = { headlight: BODY.headlight, zFront: BODY.zFront };
 
 /** A lamp's glare: a soft round spot */
 function glareTexture() {
@@ -96,156 +54,14 @@ function glareTexture() {
   const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,255,255,0.55)'); g.addColorStop(0.5, 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-  return decalTexture(c);
-}
-
-/** The star of life: three bars crossed, blue with a white edge, the staff in its middle; centre (cx, cy), `r` its half height */
-function starOfLife(x, cx, cy, r) {
-  x.save();
-  x.translate(cx, cy);
-  for (const [w, col] of [[0.4, '#ffffff'], [0.31, css(BLUE)]]) {
-    x.fillStyle = col;
-    for (let i = 0; i < 3; i++) { x.save(); x.rotate((i * Math.PI) / 3); x.fillRect(-r * w, -r * (col === '#ffffff' ? 1 : 0.94), 2 * r * w, 2 * r * (col === '#ffffff' ? 1 : 0.94)); x.restore(); }
-  }
-  x.strokeStyle = '#ffffff'; x.lineCap = 'round';
-  x.lineWidth = r * 0.11; x.beginPath(); x.moveTo(0, -r * 0.62); x.lineTo(0, r * 0.66); x.stroke();
-  x.lineWidth = r * 0.075; x.beginPath();
-  for (let i = 0; i <= 24; i++) { const t = i / 24, yy = -r * 0.5 + t * r * 1.05, xx = Math.sin(t * Math.PI * 3) * r * 0.2 * (1 - t * 0.4); if (i) x.lineTo(xx, yy); else x.moveTo(xx, yy); }
-  x.stroke();
-  x.restore();
-}
-
-/** A pane of dark glass with a streak of sky on it */
-function glassPane(x, px, py, w, h, r) {
-  x.fillStyle = '#10161d';
-  x.beginPath(); x.roundRect(px, py, w, h, r); x.fill();
-  const g = x.createLinearGradient(px, py, px + w, py + h);
-  g.addColorStop(0, 'rgba(150,180,205,0.5)'); g.addColorStop(0.45, 'rgba(60,80,100,0.12)'); g.addColorStop(1, 'rgba(20,30,40,0)');
-  x.fillStyle = g;
-  x.beginPath(); x.roundRect(px, py, w, h, r); x.fill();
-  x.strokeStyle = '#0a0c0e'; x.lineWidth = Math.max(2, r * 0.5);
-  x.beginPath(); x.roundRect(px, py, w, h, r); x.stroke();
-}
-
-/**
- * A side of the box. `frontLeft`: the vehicle's front is at the canvas's left (its left side, +x; js/actor-models.js
- * buildCarSidePatch lays u from the front on that side and from the back on the other). `door`: the side door's seams
- * and its window (the kerb side); the other side has the box's window alone.
- */
-function sideTexture(frontLeft, door) {
-  const Lm = SIDE.z1 - SIDE.z0, Hm = SIDE.y1 - SIDE.y0, S = 1024 / Lm;
-  const c = document.createElement('canvas');
-  c.width = 1024; c.height = Math.round(Hm * S);
-  const x = c.getContext('2d');
-  const X = (m) => (frontLeft ? m : Lm - m) * S; // m behind the box's front edge
-  const Y = (y) => (SIDE.y1 - y) * S; // m over the ground
-  // the luminous red band with its blue pin lines, along the whole box at the cab's band height
-  x.fillStyle = css(RED); x.fillRect(0, Y(BAND[1]), c.width, (BAND[1] - BAND[0]) * S);
-  x.fillStyle = css(BLUE);
-  x.fillRect(0, Y(BAND[1] + 0.07), c.width, 0.035 * S); x.fillRect(0, Y(BAND[0] - 0.035), c.width, 0.035 * S);
-  // the band sweeps up to the roof at the tail: a wedge of red, a wedge of blue before it
-  const wedge = (m0, m1, col) => {
-    x.fillStyle = col;
-    x.beginPath(); x.moveTo(X(m0), Y(BAND[1])); x.lineTo(X(m0 + 0.95), Y(SIDE.y1)); x.lineTo(X(m1 + 0.95), Y(SIDE.y1)); x.lineTo(X(m1), Y(BAND[1])); x.closePath(); x.fill();
-  };
-  wedge(Lm - 1.05, Lm - 0.55, css(RED));
-  wedge(Lm - 1.2, Lm - 1.11, css(BLUE));
-  // the window in the box, the kerb side's door round it
-  const wx = 0.28, ww = 0.82, wy1 = 2.3, wy0 = 1.72;
-  if (door) {
-    x.strokeStyle = 'rgba(40,44,30,0.75)'; x.lineWidth = 4;
-    x.strokeRect(Math.min(X(0.14), X(1.22)), Y(2.5), 1.08 * S, (2.5 - 0.6) * S);
-    x.fillStyle = '#2a2d31'; x.fillRect(Math.min(X(1.04), X(1.16)), Y(1.36), 0.12 * S, 0.04 * S); // its handle
-  }
-  // (a hole with a rubber round it: the body is open here, the frosted pane is js/ambulance-interior.js's)
-  const px = Math.min(X(wx), X(wx + ww)), py = Y(wy1), pw = ww * S, ph = (wy1 - wy0) * S, e = 0.012 * S;
-  x.fillStyle = '#0d1013'; x.beginPath(); x.roundRect(px - 2 * e, py - 2 * e, pw + 4 * e, ph + 4 * e, 0.05 * S); x.fill();
-  x.save(); x.beginPath(); x.roundRect(px, py, pw, ph, 0.04 * S); x.clip(); x.clearRect(px, py, pw, ph); x.restore();
-  // AMBULANZ over the band's length, the star of life, 144, the service's name
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillStyle = css(BLUE);
-  x.font = `900 ${Math.round(0.31 * S)}px system-ui, "Helvetica Neue", Arial, sans-serif`;
-  x.fillText('AMBULANZ', X(2.2), Y(2.03));
-  starOfLife(x, X(0.69), Y(1.36), 0.19 * S);
-  x.fillStyle = css(RED);
-  x.font = `900 ${Math.round(0.42 * S)}px system-ui, "Helvetica Neue", Arial, sans-serif`;
-  x.fillText('144', X(1.52), Y(1.5));
-  x.fillStyle = '#20242a';
-  x.font = `700 ${Math.round(0.105 * S)}px system-ui, "Helvetica Neue", Arial, sans-serif`;
-  x.fillText('Rettungsdienst', X(2.4), Y(1.6));
-  x.fillText('Spital Davos', X(2.4), Y(1.46));
-  return decalTexture(c);
-}
-
-/** A rear door's leaf from behind: the window, the red and yellow warning chevrons below, the handle at its inner edge.
- *  `left`: the leaf on the viewer's left (its handle on the right) */
-function doorTexture(left) {
-  const S = 256 / DOOR.w, Hm = DOOR.y1 - DOOR.y0;
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = Math.round(Hm * S);
-  const x = c.getContext('2d');
-  x.fillStyle = css(YELLOW); x.fillRect(0, 0, c.width, c.height);
-  // the chevrons: stripes rising towards the middle of the vehicle, over the lower 0.7 m
-  const h = 0.7 * S, top = c.height - h, step = 0.2 * S;
-  x.save();
-  x.beginPath(); x.rect(0, top, c.width, h); x.clip();
-  x.fillStyle = css(RED);
-  for (let i = -8; i < 12; i++) {
-    const a = i * step * 2;
-    x.beginPath();
-    if (left) { x.moveTo(a, c.height); x.lineTo(a + step, c.height); x.lineTo(a + step + h, top); x.lineTo(a + h, top); }
-    else { x.moveTo(a, top); x.lineTo(a + step, top); x.lineTo(a + step + h, c.height); x.lineTo(a + h, c.height); }
-    x.closePath(); x.fill();
-  }
-  x.restore();
-  glassPane(x, 0.1 * S, 0.14 * S, (DOOR.w - 0.2) * S, 0.62 * S, 0.04 * S);
-  x.fillStyle = '#2a2d31';
-  x.fillRect(left ? c.width - 0.1 * S : 0.04 * S, c.height * 0.52, 0.06 * S, 0.2 * S);
-  x.strokeStyle = 'rgba(40,44,30,0.8)'; x.lineWidth = 3; x.strokeRect(1.5, 1.5, c.width - 3, c.height - 3);
-  return decalTexture(c);
-}
-
-/** What stands on the body: the light bar's housing, the fairing over the cab, the mirrors, the rear step, the lamps' bezels */
-function ambulanceFittings() {
-  const p = [];
-  // the fairing over the cab's roof: the box's front leaning forward over it, the light bar's housing in its face
-  p.push(boxAt(1.9, 0.34, 0.5, YELLOW, 0, BOX_TOP - 0.2, BOX_Z + 0.2, 0.5));
-  p.push(boxAt(1.62, 0.15, 0.2, DARK, 0, BOX_TOP - 0.2, BOX_Z + 0.52, 0.5));
-  // the van's mirrors on their arms
-  for (const sx of [-1, 1]) {
-    p.push(boxAt(0.22, 0.035, 0.035, DARK, sx * 1.07, 1.52, 1.98), boxAt(0.2, 0.38, 0.09, DARK, sx * 1.22, 1.52, 1.98, 0, sx * 0.2));
-    // (their glass, a wide-angle pane under the large one)
-    for (const [y, h] of [[1.57, 0.23], [1.39, 0.08]]) p.push(boxAt(0.17, h, 0.006, 0x4d5b66, sx * 1.211, y, 1.933, 0, sx * 0.2));
-  }
-  // the rear step under the doors, the bezels of the rear corner lamps, the roof's hatch and aerial
-  p.push(boxAt(1.9, 0.07, 0.26, 0x2a2d31, 0, 0.44, Z_REAR - 0.1));
-  for (const sx of [-1, 1]) p.push(boxAt(0.2, 0.13, 0.06, DARK, sx * 0.86, BOX_TOP - 0.12, Z_REAR - 0.02));
-  p.push(boxAt(0.7, 0.05, 0.7, WHITE, 0, BOX_TOP + 0.03, -1.2), cylAt(0.012, 0.7, 6, DARK, 0.6, BOX_TOP + 0.35, -2.4));
-  // the box's marker lamps along its top edge (amber) and the scene lamps on its sides
-  for (const sx of [-1, 1]) for (const z of [0.3, -1.1, -2.6]) p.push(boxAt(0.03, 0.05, 0.14, z === -1.1 ? WHITE : 0xff9a1f, sx * 1.075, BOX_TOP - 0.1, z));
-  return mergeGeometries(p);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 function buildAmbulance() {
-  const g = new THREE.Group();
+  const { group: g, wheels, leaf, lamps, blue } = createAmbulanceBody({ open: openBody });
   g.name = 'Ambulance';
-  const bodyMat = createLoftedCarMaterial(SPEC, YELLOW);
-  bodyMat.userData.shared = true; // (cached by js/actor-models.js: not the run's to dispose)
-  const body = new THREE.Mesh(openBody(buildCarGeometry(SPEC, false)), bodyMat);
-  body.castShadow = true;
-  g.add(body);
-  const fitMat = vertexMat();
-  const fittings = new THREE.Mesh(ambulanceFittings(), fitMat);
-  fittings.castShadow = true;
-  g.add(fittings);
-  // the livery: the box's two sides (the kerb side, −x, with the side door), the band on the cab's doors and the bonnet
-  // (both faces: js/actor-models.js buildCarSidePatch winds the −x side's patch inwards)
-  const decal = (map) => new THREE.MeshStandardNodeMaterial({ map, transparent: true, alphaTest: 0.04, roughness: 0.38, metalness: 0.05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (const side of [1, -1]) {
-    g.add(new THREE.Mesh(buildCarSidePatch(SPEC, side, SIDE.z0, SIDE.z1, SIDE.y0, SIDE.y1, 0.006, 4, 6), decal(sideTexture(side > 0, side < 0))));
-  }
-  const bandMat = new THREE.MeshStandardNodeMaterial({ color: RED, roughness: 0.4, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (const side of [1, -1]) g.add(new THREE.Mesh(buildCarSidePatch(SPEC, side, 1.06, 2.42, BAND[0], BAND[1], 0.006, 10, 3), bandMat));
   // the rear: the compartment behind the doors, the two leaves on their hinges
   const inside = buildInterior(Sculpt), leafMat = litMaterial({}, 0.0205);
   g.add(inside.group);
@@ -253,26 +69,15 @@ function buildAmbulance() {
   const leaves = [1, -1].map((side) => {
     // (hinged at the box's corner post, the leaf reaching in to the middle; from behind the +x leaf is on the left)
     const hinge = new THREE.Group();
-    hinge.position.set(side * DOOR.hinge, (DOOR.y0 + DOOR.y1) / 2, Z_REAR - 0.03);
+    hinge.position.set(side * DOOR.hinge, (DOOR.y0 + DOOR.y1) / 2, BODY.zRear - 0.03);
     const height = DOOR.y1 - DOOR.y0;
     const slab = new THREE.Mesh(mergeGeometries([boxAt(DOOR.w, height, 0.04, YELLOW, -side * DOOR.w / 2, 0, 0), ...doorLining(side, DOOR.w, height, { box: boxAt, tube: tubeAt })]), leafMat.material);
     slab.castShadow = true;
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.w, DOOR.y1 - DOOR.y0).rotateY(Math.PI).translate(-side * DOOR.w / 2, 0, -0.022),
-      new THREE.MeshStandardNodeMaterial({ map: doorTexture(side > 0), roughness: 0.4, metalness: 0.05 }));
-    hinge.add(slab, face);
+    hinge.add(slab, leaf(side));
     g.add(hinge);
     return { hinge, side };
   });
-  // the blue lamps: the light bar's two halves, the grille's flashers, the rear corners; one half flashes after the other
-  const lensMats = [0, 1].map(() => new THREE.MeshStandardNodeMaterial({ color: 0x0f3c9a, emissive: 0x2a6cff, emissiveIntensity: 0, roughness: 0.2, metalness: 0.1 }));
-  const lens = (i, geo) => { const m = new THREE.Mesh(geo, lensMats[i]); g.add(m); return m; };
-  [1, -1].forEach((sx, i) => {
-    lens(i, new THREE.BoxGeometry(0.66, 0.11, 0.1).rotateX(0.5).translate(sx * 0.42, BOX_TOP - 0.17, BOX_Z + 0.61));
-    lens(i, new THREE.BoxGeometry(0.14, 0.06, 0.03).translate(sx * 0.3, 0.86, Z_FRONT - 0.005));
-    lens(1 - i, new THREE.BoxGeometry(0.16, 0.09, 0.04).translate(sx * 0.86, BOX_TOP - 0.12, Z_REAR - 0.05));
-    lens(i, new THREE.BoxGeometry(0.03, 0.08, 0.18).translate(sx * 1.085, BOX_TOP - 0.3, -0.4));
-  });
-  // their glare: an additive sprite over each lamp, lit with its half
+  // the blue lamps' glare: an additive sprite over the bar's halves, the grille's flashers, the rear corners, lit with its half
   const glareMap = glareTexture();
   const glareMats = [0, 1].map(() => new THREE.SpriteNodeMaterial({ map: glareMap, color: 0x3d7dff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   const glares = [];
@@ -283,47 +88,31 @@ function buildAmbulance() {
     g.add(sp); glares.push(sp);
   };
   [1, -1].forEach((sx, i) => {
-    glare(i, sx * 0.42, BOX_TOP - 0.1, BOX_Z + 0.7, 1.9);
-    glare(i, sx * 0.3, 0.86, Z_FRONT + 0.05, 0.8);
-    glare(1 - i, sx * 0.86, BOX_TOP - 0.1, Z_REAR - 0.1, 1.5);
+    glare(i, sx * 0.5, BODY.boxTop + 0.06, 1.12, 1.9);
+    glare(i, sx * 0.26, 0.92, BODY.zFront + 0.02, 0.8);
+    glare(1 - i, sx * 0.96, BODY.boxTop - 0.03, BODY.zRear - 0.1, 1.5);
   });
-  // the wheels: the traffic's, scaled to the van (YXZ: the spin about the axle, then the steer)
-  const wheelMat = createLoftedCarMaterial(BODY_SPECS.sedan, 0x30343a);
-  wheelMat.userData.shared = true;
-  const R = SPEC.wheelRadius, scale = R / BODY_SPECS.sedan.wheelRadius, wheels = [];
-  for (const side of [-1, 1]) {
-    const geo = buildSteerableWheelGeo(BODY_SPECS.sedan, side);
-    for (const z of [SPEC.wheelZ, -SPEC.wheelZ]) {
-      const w = new THREE.Mesh(geo, wheelMat);
-      w.scale.setScalar(scale);
-      w.rotation.order = 'YXZ';
-      w.position.set(side * SPEC.wheelX, R, z);
-      w.castShadow = true;
-      g.add(w);
-      wheels.push({ mesh: w, r: R, front: z > 0 });
-    }
-  }
   let t = 0, shown = -1;
   return {
     group: g, wheels, lightSpec: LAMPS,
     blue: false, // the blue lamps flash
     doors: 0, // the rear doors: 0 shut, 1 open
     inside, leafGlow: leafMat.glow, // the compartment: ambulance.scene() lights it and says what the camera sees of it
-    rear: -Z_REAR, // m from the origin back to the rear doors
+    rear: -BODY.zRear, // m from the origin back to the rear doors
     // (a box on a van's chassis: quick away, a tall body that leans on its tyres in a bend; lifting off the pedal the
     // diesel holds it back: the gentle brake of the ride with a patient, js/missions-data-ambulance.js)
-    drive: { speed: 28, reverseSpeed: 7, acceleration: 3.9, powerSpeed: 12, rolling: 0.2, drag: 0.0013, coast: 1.8, brake: 6, wheelbase: 2 * SPEC.wheelZ, grip: 8.5, cornering: 6.5 },
-    dims: { halfW: 1.07, halfL: 3.05, top: 2.9, mass: 3800 }, chase: [9.8, 3.1], label: 'Ambulance',
+    drive: { speed: 28, reverseSpeed: 7, acceleration: 3.9, powerSpeed: 12, rolling: 0.2, drag: 0.0013, coast: 1.8, brake: 6, wheelbase: 3.64, grip: 8.5, cornering: 6.5 },
+    dims: { halfW: BODY.halfW, halfL: 3.13, top: 2.85, mass: 3800 }, chase: [9.8, 3.1], label: 'Ambulance',
     /** Each frame: the player car's brake and indicator lamps on the body, the blue lamps' double flash, the doors */
     pose(group, car, dt = 0) {
-      const s = car?.carState?.value, lit = bodyMat.userData.carState?.value;
-      if (s && lit) lit.copy(s);
+      const s = car?.carState?.value, l = car?.lampState?.value;
+      if (s) lamps.set(s.x, s.y, s.z, lampCode((l?.x ?? 1) > 0.5, l?.y > 0.5, s.w > 0.5));
       t += dt;
       if (this.blue) {
         // (two short flashes of one half, then two of the other, three rounds in two seconds)
         const p = (t * 1.5) % 1, on = (a) => { const q = (p - a + 1) % 1; return q < 0.12 || (q > 0.2 && q < 0.32); };
-        [0, 1].forEach((i) => { const lit = on(i * 0.5); lensMats[i].emissiveIntensity = lit ? 8 : 0.3; glareMats[i].opacity = lit ? 0.85 : 0; });
-      } else if (lensMats[0].emissiveIntensity !== 0) lensMats[0].emissiveIntensity = lensMats[1].emissiveIntensity = 0;
+        [0, 1].forEach((i) => { const lit = on(i * 0.5); blue[i ? 'y' : 'x'] = lit ? 8 : 0.3; glareMats[i].opacity = lit ? 0.85 : 0; });
+      } else blue.set(0, 0);
       if (glares[0].visible !== this.blue) for (const sp of glares) sp.visible = this.blue;
       if (this.doors !== shown) {
         shown = this.doors;

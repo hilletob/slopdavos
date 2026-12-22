@@ -57,7 +57,7 @@ export function wefHoursLeft(total) {
 }
 
 // --- The cars of the bays --------------------------------------------------------------------------------------------
-// A body of the traffic, or one of the two that only the dear cars have (js/actor-models.js BODY_SPECS: the low notchback
+// A body of the traffic, or one of the two that only the dear cars have (js/car-bodies.js CAR_SPECS: the low notchback
 // 'sport', the fastback 'gt'), and what its drive has over the traffic's own (js/hijack.js
 // driveFor: 41 m/s, acceleration 5.4, grip 10.5, cornering 11.5, brake 10); the name as the HUD shows it.
 export const GARAGE_MODELS = {

@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { groundHeight, surfaceHeight } from './terrain.js';
 import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
 import { DAVOS_DATA } from './davos-geodata.js';
-import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial } from './actor-models.js';
+import { BODY_SPECS, LAMPS_OUT, buildCarGeometry, createLoftedCarMaterial } from './actor-models.js';
 import { TLM_TREES } from './tlm-trees-data.js';
 import {
   MASK_BLOCKED, MASK_TARGET,
@@ -701,11 +701,11 @@ function buildParkedCars(run, route) {
   const n = BLOWER_CARS.length;
   const paint = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
   geo.setAttribute('paintColor', paint);
-  geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+  geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 ? 0 : LAMPS_OUT)), 4));
   const material = createLoftedCarMaterial(spec);
   material.userData.shared = true; // (the traffic's cached material: not the run's to dispose)
   const cars = new THREE.InstancedMesh(geo, material, n);
-  const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 0.16, 2.3).translate(0, 0.08, 0), mat(0xeef2f8, { roughness: 0.95 }), n);
+  const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1.22, 0.16, 2.1).translate(0, 0.08, -0.85), mat(0xeef2f8, { roughness: 0.95 }), n);
   BLOWER_CARS.forEach((c, i) => {
     const p = routePoint(route, c.s, c.d);
     const y = run.hooks.controllerManager.getGroundHeight(p.x, p.z, 'car');

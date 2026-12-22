@@ -24,6 +24,7 @@
 
 import { PV5, PV5_KINDS, PV5_MIRROR, CAB_SHIFT } from './kia-pv5-shape.js';
 import { T3_MIRROR } from './vehicle-specs.js';
+import { BIO_LORRY, LORRY, PLOUGH_LORRY, cabMeasures } from './lorry-shape.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -168,10 +169,12 @@ function curve(points, z) {
   }
   return points[points.length - 1][1];
 }
+/** Where the windscreen of `spec` stands before the driver: one that bows ahead stands farther ahead than at its corners */
+const screenFoot = (spec) => spec.cabin.cowl + 0.85 * (spec.bow?.foot ?? 0);
 /** What the driver sees of a lofted body ahead of its windscreen: stations [z, half width, edge height, crown] from
  *  the cowl to the nose, rounded off into the tip as the body is (spec.nose) */
 export function bonnetOf(spec, dz = 0) {
-  const z0 = spec.cabin.cowl, z1 = spec.zFront;
+  const z0 = +screenFoot(spec).toFixed(3), z1 = spec.zFront;
   if (z1 - z0 < 0.3) return null;
   const out = [], n = Math.max(3, Math.round((z1 - z0) / 0.22));
   const tip = (t, [len, value, power], full) => {
@@ -190,25 +193,23 @@ export function bonnetOf(spec, dz = 0) {
   return out;
 }
 
-// What differs by the kind of traffic body (js/actor-models.js BODY_SPECS): how far behind the windscreen's head the
+// What differs by the kind of car (js/car-bodies.js CAR_SPECS): how far behind the windscreen's head the
 // driver sits and how far under the roof, the wheel, the dials
 const CAR_KINDS = {
   sedan: {}, taxi: { extras: ['radio', 'console', 'taximeter'] }, hatch: {}, suv: {},
   // (the dear cars of the player's homes: low under a low roof, engines that turn higher)
   sport: { behind: 0.23, under: 0.225, dials: [{ kind: 'rpm', max: 8, red: 7 }, { kind: 'speed' }] },
-  gt: { behind: 0.24, under: 0.2, dials: [{ kind: 'rpm', max: 9, red: 8 }, { kind: 'speed' }] },
-  // (the lorry: the windscreen close ahead, the seat high, the wheel flat)
-  truck: { behind: 0.36, under: 0.43, wheel: 'lorry', trim: 'lorry', mirrors: 'tall', mirror: false, across: 0.52, dials: [{ kind: 'rpm', max: 3, red: 2.5 }, { kind: 'speed' }], extras: ['radio', 'stick'] }
+  gt: { behind: 0.24, under: 0.2, dials: [{ kind: 'rpm', max: 9, red: 8 }, { kind: 'speed' }] }
 };
 /**
- * The cockpit of a traffic body (`bodyType` of js/actor-models.js BODY_SPECS, `spec` its entry): the eye under the
+ * The cockpit of a passenger car (`bodyType` of js/actor-models.js BODY_SPECS, js/car-bodies.js, `spec` its entry): the eye under the
  * roof's front edge on the left, the cabin by the body's own curves, its bonnet ahead in its paint ([r, g, b] linear).
  */
 export function carCockpit(bodyType, spec, { police = false, paint = null } = {}) {
+  if (bodyType === 'truck') return LORRY_COCKPIT; // (js/lorry.js: a cab of its own)
   const k = CAR_KINDS[bodyType] || CAR_KINDS.sedan, c = spec.cabin;
-  const lorry = bodyType === 'truck';
-  const roofY = c.roofY[0][1];
   const seatZ = c.roofFront - (k.behind ?? 0.21);
+  const roofY = curve(c.roofY, seatZ);
   const outer = curve(spec.halfWidth, seatZ);
   const belt = curve(spec.edge, seatZ) + 0.015;
   const seat = [+(outer * (k.across ?? 0.42)).toFixed(3), +(roofY - (k.under ?? 0.25)).toFixed(3), +seatZ.toFixed(3)];
@@ -217,14 +218,14 @@ export function carCockpit(bodyType, spec, { police = false, paint = null } = {}
   return cabin({
     key: `${spec.name}${police ? '|police' : ''}`, trim: k.trim || 'car', wheel: k.wheel || 'car',
     seat,
-    screen: { z0: c.cowl, y0: +curve(spec.edge, c.cowl).toFixed(3), z1: c.roofFront, y1: roofY - 0.03 },
+    // (the windscreen bows ahead: as far as it does before the driver; its foot sunk behind the bonnet)
+    screen: { z0: +screenFoot(spec).toFixed(3), y0: +(curve(spec.edge, c.cowl) - 0.035).toFixed(3), z1: +(c.roofFront + 0.85 * spec.bow.head).toFixed(3), y1: +(curve(c.roofY, c.roofFront) - spec.roofDrop * 0.4).toFixed(3) },
     halfW: +(outer - 0.085).toFixed(3), roofHalfW: +(c.rail[0] - 0.03).toFixed(3),
-    // (the floor: over the sill, a lorry's cab floor high over its frame)
+    // (the floor: over the sill)
     floor: +Math.max(curve(spec.sill, seatZ) + 0.04, belt - 0.72).toFixed(3), belt: +belt.toFixed(3), roof: +(roofY - 0.07).toFixed(3),
-    // (a lorry's cab ends in a wall where its box begins; a car's cabin at its rear window)
-    back: lorry ? { z: c.deck - 0.02, kind: 'wall' } : { z: c.deck, kind: 'window', sill: +(curve(spec.edge, c.deck) + 0.02).toFixed(3), head: c.roofRear },
-    pillars: lorry ? [] : c.pillars.filter((z) => z < seatZ + 0.1),
-    benches: lorry ? [] : [seatZ - 0.92],
+    back: { z: c.deck, kind: 'window', sill: +(curve(spec.edge, c.deck) + 0.02).toFixed(3), head: c.roofRear },
+    pillars: c.pillars.filter((z) => z < seatZ + 0.1),
+    benches: [seatZ - 0.92],
     dials: k.dials || [{ kind: 'rpm', max: 7, red: 6 }, { kind: 'speed' }],
     bonnet: bonnetOf(spec), paint: paint ? [...paint] : null,
     mirror: k.mirror ?? true, mirrors: k.mirrors || 'car', extras
@@ -269,11 +270,10 @@ export function busCockpit({ halfL = 6 } = {}) {
 }
 
 /**
- * A cab-over lorry built on the traffic's lofted body with its own spec (the snow plough of js/missions-plough.js, the
- * green-waste lorry of js/missions-rural.js, the ambulance of js/missions-ambulance.js): the cab by the spec's own
- * numbers (`roofY` the roof, `belt` the windows' sill, `halfW` the body's half width at the doors, `rail` the roof's,
- * `cowl`, `roofFront`, `deck` of its cabin; `dz`: the body mesh stands this far ahead of the model's origin). No
- * bonnet; the mirrors and whatever stands before the cab are the model's own, left as they are.
+ * A cab-over lorry (js/lorry.js: the traffic's box lorry, the snow plough, the green-waste lorry; the ambulance of
+ * js/ambulance-body.js; the tipper): the cab by its own numbers (`roofY` the roof, `belt` the windows' sill, `halfW` the
+ * body's half width at the doors, `rail` the roof's, `cowl`, `roofFront`, `deck` of its cabin; `dz`: the body stands this
+ * far ahead of the model's origin). No bonnet; the mirrors and whatever stands before the cab are the model's own, left as they are.
  */
 export function lorryCockpit({ key, roofY, belt, halfW, rail, dz = 0.2, cowl = 2.42, roofFront = 2.12, deck = 0.99, across = 0.57, extras = ['radio', 'stick', 'beacon'], wheel = 'lorry', trim = 'lorry', bonnet = null, paint = null, mirrors = null }) {
   const r = (v) => +v.toFixed(3);
@@ -288,14 +288,16 @@ export function lorryCockpit({ key, roofY, belt, halfW, rail, dz = 0.2, cowl = 2
   });
 }
 /** The snow plough: the blade, the plough lamps and the mirrors ahead are the model's own */
-export const PLOUGH_COCKPIT = lorryCockpit({ key: 'plough', roofY: 2.62, belt: 1.7, halfW: 1.06, rail: 0.98 });
-/** The green-waste lorry (js/missions-rural.js TRUCK_SPEC) and the ambulance (js/missions-ambulance.js SPEC: a van's
- *  cab before the box, its windscreen further ahead and lower) */
-export const BIO_COCKPIT = lorryCockpit({ key: 'bio', roofY: 2.42, belt: 1.57, halfW: 1.0, rail: 0.93 });
-// (the ambulance's short bonnet in its yellow: the nose of its SPEC, the curves bonnetOf() reads)
+export const PLOUGH_COCKPIT = lorryCockpit({ key: 'plough', ...cabMeasures(PLOUGH_LORRY) });
+/** The box lorry of the traffic (hidden from the seat with everything on it: so the interior has mirrors of its own) */
+export const LORRY_COCKPIT = lorryCockpit({ key: 'truck', ...cabMeasures(LORRY), extras: ['radio', 'stick'], mirrors: 'tall' });
+/** The green-waste lorry, and the ambulance (js/ambulance-body.js: a van's cab before the box, its windscreen further
+ *  ahead and lower) */
+export const BIO_COCKPIT = lorryCockpit({ key: 'bio', ...cabMeasures(BIO_LORRY) });
+// (the ambulance's short bonnet in its yellow, as far as the dash lets one see it: the curves bonnetOf() reads)
 const AMBULANCE_NOSE = {
-  zFront: 2.9, cabin: { cowl: 2.2 },
-  halfWidth: [[2.9, 0.9], [2.3, 0.97], [1.05, 0.99]], edge: [[2.8, 1.0], [2.45, 1.14], [2.1, 1.23]], crown: [[2.8, 0.03], [2.1, 0.02]],
+  zFront: 3.15, cabin: { cowl: 2.2 },
+  halfWidth: [[3.15, 0.9], [2.6, 0.97], [1.05, 0.99]], edge: [[3.05, 1.0], [2.7, 1.15], [2.2, 1.24]], crown: [[3.05, 0.03], [2.2, 0.02]],
   nose: { halfWidth: [0.26, 0.78, 3], edge: [0.12, 0.94, 3] }
 };
 export const AMBULANCE_COCKPIT = lorryCockpit({

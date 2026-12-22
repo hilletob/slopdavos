@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted } from './missions-props.js';
 import { VEHICLES, createToast, particles, lump } from './missions-kit.js';
-import { BODY_SPECS, buildCarGeometry, buildSteerableWheelGeo, createLoftedCarMaterial } from './actor-models.js';
+import { createPloughLorry } from './lorry.js';
+import { PLOUGH_LORRY, lorryLamps } from './lorry-shape.js';
 import { releaseVehicle } from './hijack.js';
 import { routePoint } from './missions-data-work.js';
 import {
@@ -14,10 +15,10 @@ import {
 // The runtime of the snow plough over the Wolfgang (js/missions-data-plough.js; js/missions.js takes PLOUGH_FEATURES into
 // its FEATURES):
 //   the lorry  — registered in js/missions-work.js VEHICLES as `plough`, worn by the player's car through workVehicle:
-//                the traffic's lofted cab-over cab and frame (js/actor-models.js, in the municipal orange) on a spec of
-//                its own, the salt spreader's hopper on the frame with its spinner turning behind, the reversible blade
-//                on its push frame in front (it swings to the throw side and lifts), the plough lamps on their posts over
-//                the blade, two amber beacons on the cab roof, the marker rods at the blade's ends; twin tyres behind.
+//                js/lorry.js' cab-over lorry in the municipal orange, the salt spreader on its frame with its spinner
+//                turning behind, the reversible blade on its push frame in front (it swings to the throw side and
+//                lifts), the plough lamps beside the windscreen's foot, the beacons and work lamps on the cab's roof,
+//                the flags at the blade's ends; twin tyres behind.
 //                The car's own two headlamp spots move onto the plough lamps for the run (no light more for the shaders).
 //   plough     — the snow map along the Prättigauerstrasse as 34 meshes of 64 m (a vertex a cell: the snow's depth its
 //                height, the cleared asphalt dark and wet), the snow poles on the verges (one instanced draw; knocked
@@ -35,187 +36,20 @@ const boxAt = (w, h, l, hex, x, y, z, rx = 0, ry = 0, rz = 0) => painted(new THR
 const cylAt = (r0, r1, h, seg, hex, x, y, z, rx = 0, rz = 0) => painted(new THREE.CylinderGeometry(r0, r1, h, seg), hex).rotateX(rx).rotateZ(rz).translate(x, y, z);
 
 // --- The plough lorry ------------------------------------------------------------------------------------------------
-// A 2-axle municipal lorry of the 18-tonne class as the Kanton runs on its passes (a Mercedes Arocs / MAN TGS with a
-// Schmidt or Kahlbacher outfit): the cab-over cab in the municipal orange, the frame behind it carrying the salt
-// spreader; in front the push frame on the bumper and the 3.9 m reversible blade. The spec is the green-waste lorry's
-// (js/missions-rural.js) with a shorter platform line, the hopper standing on the frame instead of a bed.
-const DZ = 0.2; // the spec's axles are symmetric about its origin: the body sits this far forward on the lorry's centre
-const FRAME_Y = 0.97;
-const SPEC = {
-  ...BODY_SPECS.truck,
-  name: 'plough-lorry',
-  zFront: 2.55, zRear: -2.95,
-  wheelRadius: 0.48, wheelZ: 1.55, wheelX: 0.86,
-  archGap: 0.08, archFlare: 0.015, tuck: 0.05, lowerRound: 2.6, upperRound: 6,
-  halfWidth: [[2.55, 1.02], [2.0, 1.06], [0.96, 1.06], [0.9, 1.04], [-2.95, 1.04]],
-  sill: [[2.55, 0.56], [0.98, 0.56], [0.92, 0.66], [-2.95, 0.66]],
-  shoulder: [[2.55, 1.06], [0.98, 1.08], [0.92, 0.84], [-2.95, 0.84]],
-  edge: [[2.5, 1.62], [2.1, 1.68], [0.98, 1.7], [0.92, FRAME_Y - 0.004], [-2.95, FRAME_Y - 0.004]],
-  crown: [[2.5, 0.025], [0.98, 0.012], [0.92, 0.003], [-2.95, 0.003]],
-  tumble: [[2.55, 0.06], [0.98, 0.05], [0.92, 0.0], [-2.95, 0.0]],
-  nose: { halfWidth: [0.2, 0.9, 2.4], edge: [0.12, 1.52, 2.6], crown: [0.12, 0.01, 2], sill: [0.1, 0.58, 2], shoulder: [0.15, 0.98, 2.2] },
-  tail: { halfWidth: [0.05, 1.02, 2.6], edge: [0.03, FRAME_Y - 0.03, 4], crown: [0.03, 0, 2], sill: [0.05, 0.68, 2], shoulder: [0.05, 0.84, 2.4] },
-  cabin: {
-    ...BODY_SPECS.truck.cabin,
-    cowl: 2.42, roofFront: 2.12, roofRear: 1.08, deck: 0.99,
-    roofY: [[2.12, 2.62], [1.08, 2.6]],
-    rail: [0.98, 0.98], inset: 0.025, bulge: 0.004, roofRound: 5, pillars: []
-  },
-  doors: [2.3, 1.06], handles: [1.24],
-  headlight: [0.72, 0.92, 0.19, 0.075], taillight: [0.82, 0.84, 0.13, 0.065],
-  grille: [1.12, 0.56, 0.15], intake: [0.73, 0.4, 0.028], plates: [0.85, 0.8], bumperLine: [1.0, 0.72],
-  bumpers: [[0.6, 0.085], [0.55, 0.05]],
-  chrome: false, cladding: 0.66, rails: false, sign: false, rearWiper: false
-};
-const ORANGE = 0xf07d1a, ORANGE_D = 0xc4620e, BLACK = 0x17181a, FRAME = 0x24272b, STEEL = 0x8d949b, GREY = 0x5d6267, WHITE = 0xeeeeea, RED = 0xc0161e, YELLOW = 0xf2c200;
-// where the blade's cutting edge sits (its middle) in the lorry's frame: js/missions-data-plough.js PLOUGH.bladeAhead
-const BLADE_Z = PLOUGH.bladeAhead;
-// the plough lamps: the car's headlamp spots move here for the run (js/vehicle-lights.js placeVehicleHeadlight reads it)
-const LAMPS = { headlight: [0.82, 1.62], zFront: 3.05 };
-
-/** The fittings on the frame: the hopper, the spinner's chute, the push frame, the lamp posts, the mudguards */
-function lorryFittings() {
-  const p = [];
-  const y0 = FRAME_Y, z0 = -2.75, z1 = 0.85, zc = (z0 + z1) / 2, L = z1 - z0;
-  // the frame rails and the tank under the hopper, the side guards, the battery box
-  for (const sx of [-1, 1]) p.push(boxAt(0.09, 0.22, 5.4, FRAME, sx * 0.44, 0.62, -0.25));
-  p.push(boxAt(0.34, 0.36, 0.95, 0x2c3035, 0.76, 0.55, -0.3), boxAt(0.3, 0.3, 0.5, BLACK, -0.76, 0.56, 0.05));
-  for (const sx of [-1, 1]) for (const y of [0.5, 0.64]) p.push(boxAt(0.035, 0.06, 1.5, 0xa2a8ae, sx * 0.99, y, -0.05));
-  // the hopper: a box on the frame, its sides flaring out, the lid's grid on top, the ladder at the back
-  p.push(boxAt(1.7, 0.42, L, GREY, 0, y0 + 0.21, zc)); // the conveyor's trough
-  for (const sx of [-1, 1]) {
-    p.push(boxAt(0.05, 1.0, L, ORANGE, sx * 1.0, y0 + 0.86, zc, 0, 0, sx * 0.22)); // the flared side
-    p.push(boxAt(0.06, 0.08, L + 0.04, ORANGE_D, sx * 1.1, y0 + 1.36, zc)); // its top rail
-    for (const z of [z0 + 0.3, zc, z1 - 0.3]) p.push(boxAt(0.07, 0.9, 0.08, ORANGE_D, sx * 1.02, y0 + 0.84, z, 0, 0, sx * 0.22)); // the stiffeners
-  }
-  p.push(boxAt(2.2, 1.0, 0.05, ORANGE, 0, y0 + 0.86, z1)); // the front wall
-  p.push(boxAt(2.2, 1.0, 0.05, ORANGE, 0, y0 + 0.86, z0)); // the back wall
-  p.push(boxAt(2.1, 0.03, L - 0.06, 0xdfe3e6, 0, y0 + 1.25, zc)); // the salt heaped in it
-  for (let i = 0; i <= 8; i++) p.push(boxAt(0.035, 0.035, L, BLACK, -1.05 + i * 0.2625, y0 + 1.4, zc)); // the lid's grid
-  for (let i = 0; i <= 6; i++) p.push(boxAt(2.2, 0.035, 0.035, BLACK, 0, y0 + 1.4, z0 + (i * L) / 6));
-  for (const sx of [-1, 1]) p.push(boxAt(0.04, 1.3, 0.04, STEEL, sx * 0.25, y0 + 0.5, z0 - 0.08)); // the ladder
-  for (let i = 0; i < 5; i++) p.push(boxAt(0.5, 0.03, 0.03, STEEL, 0, y0 + 0.0 + i * 0.28, z0 - 0.08));
-  // the chute under the back end to the spinner, the spinner's housing, the rear lamps on their bar, the chevrons
-  p.push(boxAt(0.3, 0.45, 0.3, GREY, 0, 0.75, -2.95));
-  p.push(boxAt(2.1, 0.12, 0.1, BLACK, 0, 0.55, -2.92));
-  for (let i = 0; i < 8; i++) p.push(boxAt(0.25, 0.32, 0.04, i % 2 ? WHITE : RED, -0.875 + i * 0.25, 0.8, -2.8));
-  for (const sx of [-1, 1]) p.push(boxAt(0.22, 0.14, 0.06, 0x8e1b16, sx * 0.85, 0.62, -2.98));
-  // the mudguards over the twin tyres, the mudflaps
-  for (const sx of [-1, 1]) { p.push(boxAt(0.62, 0.05, 1.1, BLACK, sx * 0.8, 1.08, -1.35)); p.push(boxAt(0.5, 0.36, 0.015, BLACK, sx * 0.8, 0.36, -1.98)); }
-  // the push frame on the bumper: the plate, the two arms, the ram
-  p.push(boxAt(1.5, 0.55, 0.12, FRAME, 0, 0.66, 2.86));
-  for (const sx of [-1, 1]) p.push(boxAt(0.12, 0.14, 0.62, FRAME, sx * 0.5, 0.48, 3.15));
-  p.push(cylAt(0.06, 0.06, 0.55, 8, STEEL, 0, 0.85, 3.08, Math.PI / 2 - 0.5));
-  // the plough lamps on their posts over the blade, the marker of the push frame
-  for (const sx of [-1, 1]) {
-    p.push(boxAt(0.06, 0.95, 0.06, FRAME, sx * LAMPS.headlight[0], 1.15, 2.9));
-    p.push(boxAt(0.32, 0.24, 0.16, BLACK, sx * LAMPS.headlight[0], LAMPS.headlight[1], 2.95));
-  }
-  // the truck mirrors, the step under each door, the beacons' bar on the cab roof
-  for (const sx of [-1, 1]) {
-    p.push(boxAt(0.24, 0.03, 0.03, BLACK, sx * 1.12, 2.08, 2.36), boxAt(0.05, 0.34, 0.22, BLACK, sx * 1.25, 1.95, 2.34, 0, sx * 0.12));
-    p.push(boxAt(0.12, 0.04, 0.42, FRAME, sx * 0.97, 0.46, 1.2));
-  }
-  p.push(boxAt(1.5, 0.08, 0.22, BLACK, 0, 2.66, 1.95));
-  // on the windscreen (it leans back from z 2.62 at its foot to z 2.32 under the roof): the two wipers parked at its
-  // foot, their arms from the spindles under the glass, and the sun visor over its top edge
-  for (const x of [-0.5, 0.36]) {
-    p.push(boxAt(0.62, 0.03, 0.025, BLACK, x + 0.06, 1.8, 2.585, 0, 0, 0.1));
-    p.push(boxAt(0.02, 0.02, 0.4, 0x2a2d30, x - 0.12, 1.75, 2.605, 0, Math.PI / 2 - 0.25, 0.22));
-  }
-  p.push(boxAt(1.86, 0.035, 0.26, 0x1c1e21, 0, 2.63, 2.43, 0.3));
-  return mergeGeometries(p);
-}
-
-/** The blade on its pivot: the curved mouldboard, the steel edge, the end plates, the stripes, the marker rods */
-function buildBlade() {
-  const g = new THREE.Group();
-  const W = PLOUGH.bladeHalf * 2, H = 1.05, R = 0.62;
-  // the mouldboard: a quarter and more of a cylinder about x, concave forward: from the cutting edge at its foot (z 0.15)
-  // back and up to the lip leaning forward again at the top (the cylinder's angle θ: height R(1 + sin θ), depth R cos θ)
-  const board = new THREE.CylinderGeometry(R, R, W, 24, 1, true, Math.PI * 0.75, Math.PI * 0.75).rotateZ(Math.PI / 2);
-  board.translate(0, R, 0.15);
-  const boardMesh = new THREE.Mesh(painted(board, ORANGE), vertexMat({ side: THREE.DoubleSide, roughness: 0.5, metalness: 0.15 }));
-  boardMesh.castShadow = true;
-  const p = [];
-  p.push(boxAt(W, 0.1, 0.1, STEEL, 0, 0.05, 0.12)); // the cutting edge
-  p.push(boxAt(W - 0.1, 0.55, 0.05, ORANGE_D, 0, 0.6, -0.62)); // the back plate
-  for (const x of [-0.9, -0.3, 0.3, 0.9]) p.push(boxAt(0.06, 0.6, 0.2, ORANGE_D, x, 0.62, -0.52)); // its ribs
-  for (const sx of [-1, 1]) {
-    p.push(boxAt(0.05, H, 0.75, ORANGE_D, sx * (W / 2 - 0.02), H / 2, -0.22)); // the end plates
-    p.push(boxAt(0.14, 0.12, 0.4, BLACK, sx * (W / 2 - 0.1), 0.06, -0.3)); // the skid shoes
-    // the marker rod at the end: orange with black bands, a little flag at the top
-    for (let i = 0; i < 6; i++) p.push(cylAt(0.018, 0.018, 0.2, 6, i % 2 ? BLACK : ORANGE, sx * (W / 2 - 0.05), H + 0.12 + i * 0.2, -0.4));
-    p.push(boxAt(0.02, 0.14, 0.2, ORANGE, sx * (W / 2 - 0.05), H + 1.25, -0.5));
-  }
-  // the red and white reflective stripes along the top edge
-  for (let i = 0; i < 13; i++) p.push(boxAt(W / 13 - 0.01, 0.1, 0.05, i % 2 ? WHITE : RED, -W / 2 + (i + 0.5) * (W / 13), H - 0.04, -0.33)); // (on the lip's back edge)
-  const fit = new THREE.Mesh(mergeGeometries(p), vertexMat({ roughness: 0.5, metalness: 0.2 }));
-  fit.castShadow = true;
-  g.add(boardMesh, fit);
-  return g;
-}
+// A 2-axle municipal lorry of the 18-tonne class as the Kanton runs on its passes: js/lorry.js createPloughLorry(), built
+// after photographs of Swiss ones, with the salt spreader on its frame and the 3.9 m reversible blade on the bumper.
+const ORANGE = 0xf07d1a, BLACK = 0x17181a, GREY = 0x5d6267, YELLOW = 0xf2c200;
 
 function buildPloughModel() {
-  const g = new THREE.Group();
-  g.name = 'PloughLorry';
-  const bodyMat = createLoftedCarMaterial(SPEC, ORANGE);
-  bodyMat.userData.shared = true; // (cached by js/actor-models.js: not the run's to dispose)
-  // (the body moved forward as a mesh, not in its geometry: the lofted material draws the glass, lamps and seams by the
-  // spec's own coordinates, and a shifted geometry had the windscreen's glass on the roof's front edge)
-  const body = new THREE.Mesh(buildCarGeometry(SPEC, false), bodyMat);
-  body.position.z = DZ;
-  body.castShadow = true;
-  g.add(body);
-  const fittings = new THREE.Mesh(lorryFittings(), vertexMat({ roughness: 0.55, metalness: 0.2 }));
-  fittings.castShadow = true;
-  fittings.receiveShadow = true;
-  g.add(fittings);
-  // the plough lamps' lenses and the beacons: lit
-  const lampMat = new THREE.MeshStandardNodeMaterial({ color: 0xfff6dd, emissive: 0xffeec8, emissiveIntensity: 1.6, roughness: 0.3 });
-  for (const sx of [-1, 1]) {
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 14).rotateX(Math.PI / 2).translate(sx * LAMPS.headlight[0], LAMPS.headlight[1], 3.04), lampMat);
-    g.add(lens);
-  }
-  const beaconMats = [0, 1].map(() => new THREE.MeshStandardNodeMaterial({ color: 0xffa214, emissive: 0xff8a00, emissiveIntensity: 0.4, roughness: 0.3, transparent: true, opacity: 0.92 }));
-  [-0.6, 0.6].forEach((x, i) => g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.2, 14).translate(x, 2.8, 1.95), beaconMats[i])));
-  // the blade on its pivot (it swings about y and lifts)
-  const blade = buildBlade();
-  const bladePivot = new THREE.Group();
-  bladePivot.position.set(0, 0, BLADE_Z);
-  bladePivot.add(blade);
-  g.add(bladePivot);
-  // the spinner behind: a disc with its vanes
-  const spinner = new THREE.Mesh(mergeGeometries([cylAt(0.32, 0.32, 0.03, 18, STEEL, 0, 0, 0), ...[0, 1, 2, 3].map((i) => boxAt(0.6, 0.07, 0.03, GREY, 0, 0.04, 0, 0, (i * Math.PI) / 4))]), vertexMat({ metalness: 0.6, roughness: 0.4 }));
-  spinner.position.set(0, 0.48, -3.2);
-  g.add(spinner);
-  // the wheels: the traffic's, scaled to the lorry; twins at the back. (YXZ: the spin about the axle, then the steer)
-  const wheelMat = createLoftedCarMaterial(BODY_SPECS.sedan, 0x30343a);
-  wheelMat.userData.shared = true;
-  const Rw = SPEC.wheelRadius, scale = Rw / BODY_SPECS.sedan.wheelRadius, wheels = [];
-  for (const side of [-1, 1]) {
-    const geo = buildSteerableWheelGeo(BODY_SPECS.sedan, side);
-    for (const [z, x] of [[SPEC.wheelZ, SPEC.wheelX], [-SPEC.wheelZ, SPEC.wheelX], [-SPEC.wheelZ, SPEC.wheelX - 0.29]]) {
-      const w = new THREE.Mesh(geo, wheelMat);
-      w.scale.setScalar(scale);
-      w.rotation.order = 'YXZ';
-      w.position.set(side * x, Rw, z + DZ);
-      w.castShadow = true;
-      g.add(w);
-      wheels.push({ mesh: w, r: Rw, front: z > 0 });
-    }
-  }
-  let spin = 0;
+  const { group, wheels, light, blade, spinner } = createPloughLorry({ bladeZ: PLOUGH.bladeAhead, bladeHalf: PLOUGH.bladeHalf });
   return {
-    group: g, wheels, blade: bladePivot, spinner,
-    drive: { speed: 16.5, reverseSpeed: 3.5, acceleration: 1.9, powerSpeed: 8, rolling: 0.25, drag: 0.0009, coast: 0.6, brake: 6.5, wheelbase: 2 * SPEC.wheelZ, grip: 7, cornering: 5.2 },
-    dims: { halfW: 1.25, halfL: 3.3, top: 2.95, mass: 14000 }, chase: [12.5, 4.6], label: 'Snow plough',
-    pose(group, car, dt) {
-      const s = car.carState?.value, lit = bodyMat.userData.carState?.value;
-      if (s && lit) lit.copy(s);
-      spin += dt * 6.5;
-      beaconMats[0].emissiveIntensity = 0.35 + 2.6 * Math.max(0, Math.sin(spin)) ** 6;
-      beaconMats[1].emissiveIntensity = 0.35 + 2.6 * Math.max(0, Math.sin(spin + Math.PI)) ** 6;
+    group, wheels, blade, spinner,
+    drive: { speed: 16.5, reverseSpeed: 3.5, acceleration: 1.9, powerSpeed: 8, rolling: 0.25, drag: 0.0009, coast: 0.6, brake: 6.5, wheelbase: 3.1, grip: 7, cornering: 5.2 },
+    dims: { halfW: 1.25, halfL: 3.3, top: 3.3, mass: 14000 }, chase: [13, 4.8], label: 'Snow plough',
+    // (the player car's lamps; the beacons turn and the work lamps are lit while somebody drives it)
+    pose(_, car) {
+      const s = car.carState?.value, l = car.lampState?.value;
+      if (s) light(s.x, s.y, s.z, lorryLamps((l?.x ?? 1) > 0.5, { high: l?.y > 0.5, reverse: s.w > 0.5, beacon: true, work: true }));
     }
   };
 }
@@ -395,7 +229,7 @@ const plough = {
     if (v && car.headLights) {
       const saved = { lightSpec: car.lightSpec, parents: car.headLights.map((s) => [s.parent, s.target.parent]) };
       for (const s of car.headLights) v.group.add(s, s.target);
-      car.lightSpec = LAMPS;
+      car.lightSpec = PLOUGH_LORRY.lamps;
       car._highBeam = undefined; // (placed afresh at the plough lamps: js/controllers.js updateVehicleLights)
       run.cleanups.push(() => {
         car.headLights.forEach((s, i) => { const [p, pt2] = saved.parents[i]; p?.add(s); pt2?.add(s.target); });

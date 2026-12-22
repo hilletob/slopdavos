@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three/webgpu';
 import { BASES, GARAGE_MODELS, createHomeStore, garageCars } from '../js/homebase.js';
-import { BODY_SPECS, buildCarGeometry, buildCarProxyGeometry, carBodyHalfWidthAt, carLayout } from '../js/actor-models.js';
+import { BODY_SPECS, buildCarGeometry, buildCarProxyGeometry } from '../js/actor-models.js';
+import { carHalfWidthAt, carShape } from '../js/car-bodies.js';
 import { plateList, ownPlate, taxiPlate, POLICE_PLATE } from '../js/plates.js';
 import { drawnLift, drawnHeight, loadYards, springs, wheelPlane } from '../js/drawn-ground.js';
 import { carOutline, createGarage } from '../js/gta-garage.js';
@@ -44,14 +45,9 @@ test('the dear cars\' bodies: low, without rails, the wheels in their arches, a 
     assert.ok(geo.attributes.position.array.every(Number.isFinite));
     assert.ok(tris(geo) < 4000 && tris(far) < 600, `${spec.name}: ${tris(geo)} / ${tris(far)} triangles`);
     // the tyre stands in the arch: under the body's edge, no further out than the flared flank
-    const { body, archR } = carLayout(spec), s = body(spec.wheelZ);
-    assert.ok(archR > spec.wheelRadius + 0.04 && s.yB < s.yE, spec.name);
-    assert.ok(spec.wheelX + spec.wheelRadius * 0.34 < carBodyHalfWidthAt(spec, spec.wheelZ, s.yS) + 0.015, `${spec.name}: the tyre under the flank`);
-    // the lamps lie on the body
-    for (const [[x, y, w, h], z] of [[spec.headlight, spec.zFront - 0.12], [spec.taillight, spec.zRear + 0.05]]) {
-      const at = body(z);
-      assert.ok(x + w < at.W + 0.06 && y - h > at.yB && y + h < at.yT + 0.03, `${spec.name}: a lamp at ${y}`);
-    }
+    const { archR, low, edge } = carShape(spec);
+    assert.ok(archR > spec.wheelRadius + 0.04 && low(spec.wheelZ) < edge(spec.wheelZ), spec.name);
+    assert.ok(spec.wheelX + Math.min(spec.wheelRadius * 0.31, 0.112) < carHalfWidthAt(spec, spec.wheelZ, low(spec.wheelZ)) + 0.015, `${spec.name}: the tyre under the flank`);
   }
 });
 

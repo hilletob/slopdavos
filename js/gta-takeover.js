@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  BODY_SPECS, OWN_PLATE, buildCarGeometry, createLoftedCarMaterial, buildLightbarGeometry, createLightbarMaterial, buildSteerableWheelGeo
+  BODY_SPECS, LAMPS_OUT, OWN_PLATE, buildCarGeometry, createLoftedCarMaterial, buildLightbarGeometry, createLightbarMaterial, buildSteerableWheelGeo
 } from './actor-models.js';
 import { createHelper } from './missions-props.js';
 import { MissionAudio } from './missions-fx.js';
@@ -16,6 +16,8 @@ import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT, VEHICLE_SPECS } from './vehicle-spe
 import { T3, T3_PAINTS } from './vw-t3.js';
 import { createPv5Mesh, createPv5Wheels, createPv5Sign, lampCode } from './kia-pv5.js';
 import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
+import { createLorryMesh, createLorryWheels } from './lorry.js';
+import { LORRY, LORRY_WHEEL, lorryLamps } from './lorry-shape.js';
 import { msg } from './messages.js';
 import { carCockpit, pv5Cockpit, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat } from './cockpit-specs.js';
 
@@ -69,11 +71,10 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
 
   // --- The traffic cars' bodies for the player's car (one per kind and livery, made once, shared materials) -----------
   const models = new Map();
-  const wheelMat = () => createLoftedCarMaterial(BODY_SPECS.sedan, 0xffbe14); // (the traffic's, cached)
   function trafficModel(bodyType, police) {
     const key = `${bodyType}|${police ? 1 : 0}`;
     if (models.has(key)) return models.get(key);
-    if (isPv5(bodyType)) { const m = pv5Model(bodyType); models.set(key, m); return m; }
+    if (isPv5(bodyType) || bodyType === 'truck') { const m = bodyType === 'truck' ? lorryModel() : pv5Model(bodyType); models.set(key, m); return m; }
     const spec = BODY_SPECS[bodyType] || BODY_SPECS.sedan;
     const geo = buildCarGeometry(spec, false);
     const paint = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
@@ -95,17 +96,15 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       bar.visible = false;
       root.add(bar);
     }
-    // the wheels: the traffic's wheel scaled to the kind's radius, steering in front (js/controllers.js updateCar turns
+    // the wheels with the kind's rims, steering in front (js/controllers.js updateCar turns
     // and spins them like the T3's)
     const wheels = [];
-    const scale = spec.wheelRadius / BODY_SPECS.sedan.wheelRadius;
     for (const side of [-1, 1]) {
-      const g = buildSteerableWheelGeo(BODY_SPECS.sedan, side);
+      const g = buildSteerableWheelGeo(spec, side);
       for (const wz of [spec.wheelZ, -spec.wheelZ]) {
         const steerPivot = new THREE.Group();
         steerPivot.position.set(side * spec.wheelX, spec.wheelRadius, wz);
-        const tire = new THREE.Mesh(g, wheelMat());
-        tire.scale.setScalar(scale);
+        const tire = new THREE.Mesh(g, createLoftedCarMaterial(spec, true));
         tire.castShadow = true;
         steerPivot.add(tire);
         root.add(steerPivot);
@@ -134,6 +133,24 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     }
     const { paintColor: paint, carState: state } = mesh.geometry.attributes;
     return { root, paint, state, bar: null, sign, wheels, spec, wheelsRoot: wheels.map((w) => w.steerPivot) };
+  }
+
+  // The box lorry (js/lorry.js): its body, a single wheel to either side ahead, twins behind
+  function lorryModel() {
+    const spec = LORRY, root = new THREE.Group(), one = (mesh) => { mesh.setMatrixAt(0, new THREE.Matrix4()); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; return mesh; };
+    const mesh = one(createLorryMesh('near', 1)), wheels = [];
+    root.name = 'TakenCar_truck';
+    root.add(mesh);
+    for (const side of [-1, 1]) for (const rear of [false, true]) {
+      const steerPivot = new THREE.Group(), tire = one(createLorryWheels(rear, side));
+      steerPivot.position.set(side * (rear ? spec.twinX : spec.wheelX), spec.wheelRadius, spec.axles[rear ? 1 : 0]);
+      tire.scale.setScalar(spec.wheelRadius / LORRY_WHEEL);
+      steerPivot.add(tire);
+      root.add(steerPivot);
+      wheels.push({ steerPivot, tire, isFront: !rear });
+    }
+    const { paintColor: paint, carState: state } = mesh.geometry.attributes;
+    return { root, paint, state, bar: null, wheels, spec, wheelsRoot: wheels.map((w) => w.steerPivot) };
   }
 
   // --- The driver's seat --------------------------------------------------------------------------------------------------
@@ -201,14 +218,14 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       car.chassisPivot.add(m.root);
       // (the wheels on the car's root, not its sprung chassis, like the T3's)
       for (const p of m.wheelsRoot) car.mesh.add(p);
-      const pv5 = isPv5(body.bodyType), halfW = pv5 ? spec.halfWidth : Math.max(...spec.halfWidth.map((w) => w[1]));
+      const pv5 = isPv5(body.bodyType), halfW = typeof spec.halfWidth === 'number' ? spec.halfWidth : Math.max(...spec.halfWidth.map((w) => w[1]));
       const halfL = (spec.zFront - spec.zRear) / 2;
       Object.assign(car, {
         wheels: m.wheels, wheelRadius: spec.wheelRadius,
-        dims: { halfW, halfL, top: body.bodyType === 'truck' ? 3.1 : spec.top ?? DEFAULT_TOP, mass: TRAFFIC_MASS[body.bodyType] || TRAFFIC_MASS_DEFAULT },
+        dims: { halfW, halfL, top: spec.top ?? DEFAULT_TOP, mass: TRAFFIC_MASS[body.bodyType] || TRAFFIC_MASS_DEFAULT },
         drive: driveFor(body.bodyType === 'truck' || pv5 ? body.bodyType : 'car', { wheelbase: 2 * spec.wheelZ, police: body.police }),
         lightSpec: spec, label: body.police ? 'Kapo patrol car' : trafficLabel({ bodyType: body.bodyType, isTaxi: body.v?.isTaxi }),
-        chaseDistance: body.bodyType === 'truck' ? 11.5 : spec.chase?.[0] ?? 7.6, chaseHeight: body.bodyType === 'truck' ? 3.2 : spec.chase?.[1] ?? 1.75
+        chaseDistance: spec.chase?.[0] ?? 7.6, chaseHeight: spec.chase?.[1] ?? 1.75
       });
       if (body.own) { car.drive = { ...car.drive, ...body.own.tune }; car.label = body.own.label; } // (a car of the player's own: its model's drive and name)
       if (t3.shadow) t3.shadow.scale.set((2 * halfW + 0.2) / 2.1, 1, (2 * halfL + 0.2) / 4.95);
@@ -474,9 +491,10 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     if (body?.kind === 'traffic' && body.model) {
       // the lamps: brake and turn signals from the car's state (js/controllers.js updateCar), the livery
       const s = car.carState?.value, a = body.model.state.array;
-      const x = active ? s?.x || 0 : 0, y = active ? s?.y || 0 : 0, z = active ? s?.z || 0 : 0;
-      // (a PV5's head, tail and reverse lamps go by the instance too)
-      const w = isPv5(body.bodyType) ? lampCode(active, active && !!cm.highBeam, active && s?.w > 0.5, body.v?.plate) : a[3];
+      const reversing = active && s?.w > 0.5, x = !active ? (body.model.spec.car ? LAMPS_OUT : 0) : body.model.spec.car && reversing ? 2 : s?.x || 0, y = active ? s?.y || 0 : 0, z = active ? s?.z || 0 : 0;
+      // (a PV5's and the lorry's head, tail and reverse lamps go by the instance too)
+      const w = isPv5(body.bodyType) ? lampCode(active, active && !!cm.highBeam, reversing, body.v?.plate)
+        : body.bodyType === 'truck' ? lorryLamps(active, { high: !!cm.highBeam, reverse: reversing }) : a[3];
       if (a[0] !== x || a[1] !== y || a[2] !== z || a[3] !== w) { a[0] = x; a[1] = y; a[2] = z; a[3] = w; body.model.state.needsUpdate = true; }
       if (!active && blue) { siren?.siren(false); }
       else if (active && blue) siren?.siren(true);

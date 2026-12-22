@@ -5,8 +5,10 @@ import * as THREE from 'three/webgpu';
 import {
   dialMax, dialSteps, dialAngle, DIAL_HALF, shownKmh, revs, seatPitch, cabin, CLUSTER_DROP, WHEEL_TOP,
   T3_COCKPIT, carCockpit, pv5Cockpit, bonnetOf, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat,
-  lorryCockpit, BIO_COCKPIT, AMBULANCE_COCKPIT, TIPPER_COCKPIT, TIPPER_SHELL, SNOWCAT_COCKPIT, RHB_COCKPIT, HELI_COCKPIT, BIKE_COCKPIT, CARGOBIKE_COCKPIT, openSeat, workSeat
+  lorryCockpit, BIO_COCKPIT, AMBULANCE_COCKPIT, LORRY_COCKPIT, TIPPER_COCKPIT, TIPPER_SHELL, SNOWCAT_COCKPIT, RHB_COCKPIT, HELI_COCKPIT, BIKE_COCKPIT, CARGOBIKE_COCKPIT, openSeat, workSeat
 } from '../js/cockpit-specs.js';
+import { BIO_LORRY, CAB, LORRY, PLOUGH_LORRY } from '../js/lorry-shape.js';
+import { AMBULANCE_BODY } from '../js/ambulance-body.js';
 import { VEHICLE_SPECS } from '../js/vehicle-specs.js';
 import { BODY_SPECS } from '../js/actor-models.js';
 import { PV5_KINDS } from '../js/kia-pv5-shape.js';
@@ -65,7 +67,7 @@ test('the T3: the seat on the left over the front axle, the same seat in the mod
 });
 
 test('every traffic body: the eye under the roof behind the windscreen, on the left, the body\'s bonnet ahead', () => {
-  for (const [type, spec, c] of cars()) {
+  for (const [type, spec, c] of cars().filter(([t]) => t !== 'truck')) {
     const [x, y, z] = c.seat, cab = spec.cabin;
     assert.equal(c.kind, 'cabin');
     assert.ok(x > 0.3 && x < c.halfW - 0.2, `${type}: on the left, inside the door`);
@@ -159,9 +161,10 @@ test('the bus, the plough, the quad, and a vehicle without a cockpit', () => {
 
 test('bonnetOf: rounded into the nose as the body is', () => {
   const b = bonnetOf(BODY_SPECS.sedan);
-  assert.equal(b[0][0], BODY_SPECS.sedan.cabin.cowl);
+  assert.equal(b[0][0], carCockpit('sedan', BODY_SPECS.sedan).screen.z0, 'from the windscreen\'s foot on');
+  assert.ok(b[0][0] > BODY_SPECS.sedan.cabin.cowl + 0.2, 'which bows ahead');
   assert.ok(b.at(-1)[1] < b[0][1] && b.at(-1)[2] < b[0][2], 'narrower and lower at the tip');
-  assert.equal(bonnetOf({ ...BODY_SPECS.sedan, zFront: BODY_SPECS.sedan.cabin.cowl + 0.2 }), null, 'a flat front has none');
+  assert.equal(bonnetOf({ ...BODY_SPECS.sedan, zFront: BODY_SPECS.sedan.cabin.cowl + 0.4 }), null, 'a flat front has none');
 });
 
 // --- The interiors themselves (js/cockpit.js: three.js geometry, no renderer) -------------------------------------------
@@ -303,23 +306,21 @@ test('a cabin takes its light from the sun and the sky alone', () => {
   assert.match(read('js/main.js'), /createCockpits\(\{ controllerManager, cameraSystem, lights: \[lightingSystem\.sunLight, lightingSystem\.hemiLight\] \}\)/);
 });
 
-test('the lorries on the traffic\'s lofted body: the cab by the spec\'s own numbers', () => {
-  assert.deepEqual(PLOUGH_COCKPIT.screen, { z0: 2.6, y0: 1.7, z1: 2.3, y1: 2.56 });
-  assert.deepEqual([PLOUGH_COCKPIT.halfW, PLOUGH_COCKPIT.roofHalfW, PLOUGH_COCKPIT.floor, PLOUGH_COCKPIT.belt, PLOUGH_COCKPIT.roof], [0.96, 0.92, 1.02, 1.72, 2.5]);
-  // (the specs they are read from: the cab's roof and the body's offset)
-  assert.match(read('js/missions-plough.js'), /roofY: \[\[2\.12, 2\.62\]/);
-  assert.match(read('js/missions-rural.js'), /roofY: \[\[2\.12, 2\.42\]/);
-  for (const c of [PLOUGH_COCKPIT, BIO_COCKPIT, AMBULANCE_COCKPIT]) {
+test('the lorries on js/lorry.js\' cab: the interior by its own numbers', () => {
+  for (const [c, L] of [[PLOUGH_COCKPIT, PLOUGH_LORRY], [BIO_COCKPIT, BIO_LORRY], [LORRY_COCKPIT, LORRY]]) {
+    assert.ok(Math.abs(c.screen.y0 - (CAB.screen[0] + L.lift)) < 1e-6 && c.screen.z0 < L.cabZ && c.screen.z1 < c.screen.z0 - 0.15, c.key);
+    assert.ok(c.roof < CAB.roof + L.lift && c.halfW < CAB.halfW && c.back.z > L.cabZ - CAB.back, `${c.key}: inside the sheet metal`);
+    assert.equal(c.bonnet, null);
+  }
+  assert.equal(LORRY_COCKPIT.mirrors, 'tall', 'the box lorry is hidden with its mirrors: the interior brings its own');
+  for (const c of [PLOUGH_COCKPIT, BIO_COCKPIT, LORRY_COCKPIT, AMBULANCE_COCKPIT]) {
     assert.ok(c.seat[0] > 0.4 && c.seat[1] < c.roof - 0.25 && c.seat[2] < c.screen.z1 - 0.3 && c.seat[2] > c.back.z + 0.2, c.key);
   }
   // cab-over: nothing ahead of the glass; the ambulance's short bonnet in its yellow, from the cowl to the nose
-  assert.equal(PLOUGH_COCKPIT.bonnet, null);
-  assert.equal(BIO_COCKPIT.bonnet, null);
   const nose = AMBULANCE_COCKPIT.bonnet;
-  assert.ok(nose.length >= 3 && nose[0][0] === 2.2 && nose.at(-1)[0] > 2.8 && nose.at(-1)[0] < 2.9 && nose[0][2] > nose.at(-1)[2]);
+  assert.ok(nose.length >= 3 && nose[0][0] === 2.2 && nose.at(-1)[0] > 3 && nose.at(-1)[0] < AMBULANCE_BODY.zFront && nose[0][2] > nose.at(-1)[2]);
   assert.ok(AMBULANCE_COCKPIT.paint[0] > 0.8 && AMBULANCE_COCKPIT.paint[2] < 0.1);
-  assert.match(read('js/missions-ambulance.js'), /BOX_Z = 0\.82, BOX_TOP = 2\.72, Z_FRONT = 2\.9,/);
-  assert.match(read('js/missions-ambulance.js'), /cowl: 2\.2, roofFront: 1\.7, roofRear: 1\.0, deck: 0\.9,/);
+  assert.ok(AMBULANCE_COCKPIT.back.z > AMBULANCE_BODY.boxZ && AMBULANCE_COCKPIT.halfW < AMBULANCE_BODY.halfW);
   assert.ok(BIO_COCKPIT.seat[1] < PLOUGH_COCKPIT.seat[1] && AMBULANCE_COCKPIT.seat[1] < BIO_COCKPIT.seat[1], 'each by its own roof');
   assert.ok(lorryCockpit({ key: 'x', roofY: 2.5, belt: 1.6, halfW: 1, rail: 0.9, dz: 0 }).seat[2] < PLOUGH_COCKPIT.seat[2], 'the body\'s offset counts');
 });
@@ -516,6 +517,6 @@ test('wired in: the car\'s bodies give their seat, the camera rides in it, the m
   for (const file of ['js/snowfall.js', 'js/rainfall.js']) assert.match(read(file), /setCabin\(on\) \{ cabin\.value = on \? 1 : 0; \}/, file);
   const html = read('play.html');
   for (const m of ['cockpit', 'cockpit-specs']) assert.ok(html.includes(`<link rel="modulepreload" href="./js/${m}.js" />`), m);
-  assert.deepEqual([...read('js/cockpit-specs.js').matchAll(/^import .* from '(.*)';$/gm)].map((m) => m[1]), ['./kia-pv5-shape.js', './vehicle-specs.js'], 'the specs stay pure: measures only');
+  assert.deepEqual([...read('js/cockpit-specs.js').matchAll(/^import .* from '(.*)';$/gm)].map((m) => m[1]), ['./kia-pv5-shape.js', './vehicle-specs.js', './lorry-shape.js'], 'the specs stay pure: measures only');
   assert.doesNotMatch(read('js/cockpit.js'), /document\.|textContent|CanvasTexture/, 'no page writes, no textures');
 });

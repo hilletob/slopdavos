@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PARKING_DATA } from './parking-data.js';
 import { drapeOverlay, surfaceHeight, liftColliders, fitLine } from './terrain.js';
-import { BODY_SPECS, buildCarGeometry, buildCarProxyGeometry, createLoftedCarMaterial } from './actor-models.js';
+import { BODY_SPECS, LAMPS_OUT, buildCarGeometry, buildCarProxyGeometry, createLoftedCarMaterial } from './actor-models.js';
 import { createPv5Mesh } from './kia-pv5.js';
 import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
 import { createRoadSurfaceMaterial, createRoadPaintMaterial } from './tsl-materials.js';
@@ -59,9 +59,9 @@ const KINDS = ['sedan', 'suv'];
 const VANS = QUALITY.mobile ? [] : ['pv5', 'pv5cargo'], VAN_SHARE = 0.05;
 const ALL_KINDS = [...KINDS, 'pv5', 'pv5cargo', 'pv5camper', 'camper'];
 const CAMPER_PALETTE = [0xf2f2ee, 0xe9e7e0, 0xdcdcd8, 0xf4f1e8, 0xc9cdd1];
-const BODY = { sedan: { halfWidth: 0.95, top: 1.5 }, suv: { halfWidth: 0.95, top: 1.75 }, ...PV5_KINDS, camper: { halfWidth: 1.2, top: 3.3 } };
-// Swiss car colours (linear-ish sRGB hex, as the traffic palettes): greys, black, white, silver, dark blue, red, green
-const PALETTE = [0x16191e, 0xf0f3f7, 0xbec6cf, 0x52575e, 0x2b3038, 0x1d3b6c, 0x6e1f24, 0x28382e, 0x8a8f96, 0xdadfe4, 0x3a434d, 0x5c1418];
+const BODY = { sedan: { halfWidth: 0.95, top: 1.5 }, suv: { halfWidth: 0.95, top: 1.7 }, ...PV5_KINDS, camper: { halfWidth: 1.2, top: 3.3 } };
+// Swiss car colours (as the traffic's palettes): white, black, greys, silver, dark blue, a few in red, light blue or sage green
+const PALETTE = [0xf3f4f4, 0x0d0e10, 0x5b6066, 0xb3b8bc, 0x15171a, 0xeceeee, 0x44494f, 0x16233c, 0x83888d, 0xf6f6f3, 0x111316, 0x6f757b, 0x8a1518, 0xc6cace, 0x1d3150, 0x33373c, 0x6d92ac, 0x59635b];
 
 function hash(n) {
   n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
@@ -330,7 +330,9 @@ export function buildParking(scene, region = worldRegion()) {
   }
   const loftedMesh = (geo, kind, n) => {
     geo.setAttribute('paintColor', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3));
-    geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+    const state = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) state[i * 4] = LAMPS_OUT;
+    geo.setAttribute('carState', new THREE.InstancedBufferAttribute(state, 4));
     return new THREE.InstancedMesh(geo, materials[kind], n);
   };
   for (const cell of cells.values()) {

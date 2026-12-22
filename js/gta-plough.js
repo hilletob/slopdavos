@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { VEHICLES } from './missions-kit.js';
 import { gameClock } from './game-clock.js';
 import { QUALITY } from './quality.js';
+import { PLOUGH_LORRY } from './lorry-shape.js';
 
 // js/gta-plough.js
 // The GTA mode (js/gta.js, js/gta-takeover.js): the municipal snow ploughs standing ready in winter (PLOUGH_STANDS),
@@ -41,7 +42,6 @@ export function findPlough(player, ploughs, radius = PLOUGH_ENTER_RADIUS) {
 }
 
 const SHOW_RADIUS = QUALITY.mobile ? 180 : 420;
-const LIGHTS = { headlight: [0.82, 1.62], zFront: 3.05 }; // (the plough lamps on their posts, js/missions-plough.js LAMPS)
 const BLADE_UP = 0.32, BLADE_ANGLE = 0.384;
 
 export function createPloughs({ scene, cm, trafficBodies = null }) {
@@ -64,7 +64,7 @@ export function createPloughs({ scene, cm, trafficBodies = null }) {
     drop(q);
     if (q.away || q.held) return;
     const y = q.y = ground(q.x, q.z);
-    const d = { halfW: PLOUGH_FOOTPRINT.halfW, halfL: PLOUGH_FOOTPRINT.halfL, top: 2.95, mass: 14000 };
+    const d = { halfW: PLOUGH_FOOTPRINT.halfW, halfL: PLOUGH_FOOTPRINT.halfL, top: 3.3, mass: 14000 };
     q.collider = { type: 'takenCar', position: { x: q.x, y, z: q.z }, heading: q.heading, dims: d };
     if (trafficBodies) {
       q.body = { x: q.x, z: q.z, prevX: q.x, prevZ: q.z, y, sin: Math.sin(q.heading), cos: Math.cos(q.heading), halfW: d.halfW, halfL: d.halfL, mass: d.mass, vx: 0, vz: 0, angularVel: 0, parked: 'taken' };
@@ -90,7 +90,7 @@ export function createPloughs({ scene, cm, trafficBodies = null }) {
   }
   // on the slope, like the stand-ins of js/gta.js
   function place(q) {
-    const v = q.model.root, fx = Math.sin(q.heading), fz = Math.cos(q.heading), L = 1.55, T = 0.86;
+    const v = q.model.root, fx = Math.sin(q.heading), fz = Math.cos(q.heading), L = 1.68, T = 0.9;
     const y = q.y = ground(q.x, q.z);
     if (q.collider) q.collider.position.y = y;
     v.position.set(q.x, y, q.z);
@@ -124,7 +124,7 @@ export function createPloughs({ scene, cm, trafficBodies = null }) {
     car.chassisPivot.add(m.root);
     for (const w of m.wheels) car.mesh.add(w.steerPivot);
     return {
-      wheels: m.wheels, wheelRadius: 0.48, dims: m.dims, drive: m.drive, lightSpec: LIGHTS,
+      wheels: m.wheels, wheelRadius: PLOUGH_LORRY.wheelRadius, dims: m.dims, drive: m.drive, lightSpec: PLOUGH_LORRY.lamps,
       label: 'Snow plough', chaseDistance: m.chase[0], chaseHeight: m.chase[1]
     };
   }

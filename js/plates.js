@@ -12,7 +12,7 @@ import { QUALITY } from './quality.js';
 
 export const PLATE_COUNT = 32;
 export const PLATE_ATLAS = { size: 1024, cols: 4, cellW: 256, rearH: 56, frontH: 68, frontY: 448 };
-// Plate POLICE_PLATE is the patrol cars' (actor-models.js gives it to the police livery and steers other cars past it)
+// Plate POLICE_PLATE is the patrol cars' (js/car-material.js gives it to the police livery and steers other cars past it)
 export const POLICE_PLATE = 1;
 
 // Rear plate i spans u ∈ [col, col + 1] / 4 and the rows' pixels; uv (0..1 across, 0..1 up the plate) -> atlas uv
@@ -270,53 +270,50 @@ export function plateAtlasTexture() {
 }
 
 // --- Police livery -------------------------------------------------------------------------------------------------------
-// The lettering of the Kantonspolizei Graubünden's patrol cars (white Octavia-class estates with a fluorescent-orange
-// retro-reflective band and a blue stripe along the flanks, painted by the car material in actor-models.js): one
-// canvas with the flank's decals (nose to the left: "POLIZEI" in blue on the front door, a stylised cantonal shield
-// on the front wing, the force's trilingual name small on the rear door) and the bonnet's "POLIZEI", read from ahead.
-// Laid out in car metres: the flank cell maps z ∈ [zRear, zFront] × y ∈ [bottom, top], the bonnet cell x × z.
+// The lettering of the Kantonspolizei Graubünden's patrol cars (white estates with a broad luminous orange-red field along
+// the flanks, painted by js/car-material.js): one canvas with the flanks' decals ("POLIZEI" in black on the front door, the
+// canton's arms and its name in the three languages on the rear one, the web address low behind), the left flank's row
+// with the nose to the left, the right one's under it with the nose to the right, and the bonnet's "POLIZEI", read from ahead.
+// Laid out in car metres: a flank's row maps z ∈ [zRear, zFront] × y ∈ [bottom, top], the bonnet cell x × z.
 export const LIVERY_ATLAS = {
-  w: 1024, h: 256,
-  side: { x: 0, y: 0, w: 1024, h: 128, zFront: 2.4, zRear: -2.4, top: 0.94, bottom: 0.3 },
-  hood: { x: 0, y: 128, w: 512, h: 128, halfWidth: 0.8, zCowl: 1.15, zNose: 1.95 } // (the text's top towards the cowl)
+  w: 1024, h: 512,
+  side: { x: 0, y: 0, w: 1024, h: 164, zFront: 0.8, zRear: -2.0, top: 0.95, bottom: 0.38 },
+  hood: { x: 0, y: 330, w: 512, h: 180, halfWidth: 0.52, zCowl: 1.28, zNose: 1.72 } // (the text's top towards the cowl)
 };
-export const POLICE_BLUE = '#1a3d8c';
-export const POLICE_ORANGE = '#ff5a14';
+export const POLICE_ORANGE = '#fa2a0a';
+const POLICE_BLACK = '#141518';
 
 const LIVERY_FONT = (px, weight = 'bold') => `${weight} ${px}px "Helvetica Neue", Helvetica, "Frutiger", Arial, sans-serif`;
 // Text with its cap height in car metres at (cx, cy) px, the two axes' px / m possibly differing (the bonnet cell)
-function liveryText(ctx, text, cx, cy, capM, pxPerMx, pxPerMy, colour = POLICE_BLUE, weight = 'bold', spacing = 0) {
+function liveryText(ctx, text, cx, cy, capM, pxPerMx, pxPerMy, weight = 'bold', spacing = 0, align = 'center') {
   ctx.save();
   const px = capM * pxPerMy / 0.72; // Helvetica's cap height is ~72% of the font size
   ctx.font = LIVERY_FONT(Math.round(px), weight);
-  ctx.fillStyle = colour; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.fillStyle = POLICE_BLACK; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   ctx.translate(cx, cy);
   ctx.scale(pxPerMx / pxPerMy, 1);
   const gap = spacing * px;
   const chars = [...text];
   const widths = chars.map((c) => ctx.measureText(c).width);
   const total = widths.reduce((a, b) => a + b, 0) + gap * (chars.length - 1);
-  let x = -total / 2;
+  let x = align === 'left' ? 0 : align === 'right' ? -total : -total / 2;
   chars.forEach((c, i) => { ctx.fillText(c, x, px * 0.04); x += widths[i] + gap; });
   ctx.restore();
 }
 
 function drawLivery(ctx) {
-  const S = LIVERY_ATLAS.side;
-  const sx = S.w / (S.zFront - S.zRear), sy = S.h / (S.top - S.bottom);
-  const X = (z) => S.x + (S.zFront - z) * sx, Y = (y) => S.y + (S.top - y) * sy;
-  // "POLIZEI" over the front door (between the door seams at z = 0.84 and -0.3), above the band
-  liveryText(ctx, 'POLIZEI', X(0.26), Y(0.745), 0.125, sx, sy, POLICE_BLUE, 'bold', 0.02);
-  // The cantonal shield on the front wing, above the arch
-  shield(ctx, 'GR', X(1.16), Y(0.84), 0.1 * sx, 0.12 * sy);
-  // The force's name, small, on the rear door (z = -0.3 … -1.22), in the canton's three languages
-  liveryText(ctx, 'Kantonspolizei Graubünden', X(-0.76), Y(0.79), 0.04, sx, sy, POLICE_BLUE, 'bold');
-  liveryText(ctx, 'Polizia chantunala dal Grischun', X(-0.76), Y(0.73), 0.033, sx, sy, POLICE_BLUE, 'normal');
-  liveryText(ctx, 'Polizia cantonale dei Grigioni', X(-0.76), Y(0.68), 0.033, sx, sy, POLICE_BLUE, 'normal');
+  const S = LIVERY_ATLAS.side, sx = S.w / (S.zFront - S.zRear), sy = S.h / (S.top - S.bottom);
+  for (const right of [false, true]) {
+    const X = (z) => S.x + (right ? z - S.zRear : S.zFront - z) * sx, Y = (y) => S.y + (right ? S.h : 0) + (S.top - y) * sy;
+    liveryText(ctx, 'POLIZEI', X(0.27), Y(0.738), 0.158, sx, sy, 'bold', 0.015);
+    // The arms ahead of the canton's name on the rear door
+    shield(ctx, 'GR', X(-0.46) - 0.05 * sx, Y(0.835), 0.1 * sx, 0.125 * sy);
+    ['Kanton Graubünden', 'Chantun Grischun', 'Cantone dei Grigioni'].forEach((name, i) => liveryText(ctx, name, X(-0.54), Y(0.815 - 0.045 * i), 0.026, sx, sy, '500', 0, right ? 'right' : 'left'));
+    liveryText(ctx, 'kapo.gr.ch', X(-0.72), Y(0.43), 0.026, sx, sy, '500');
+  }
   // The bonnet: "POLIZEI" read from ahead, its top towards the windscreen
-  const H = LIVERY_ATLAS.hood;
-  const hx = H.w / (2 * H.halfWidth), hy = H.h / (H.zNose - H.zCowl);
-  liveryText(ctx, 'POLIZEI', H.x + H.w / 2, H.y + (1.55 - H.zCowl) * hy, 0.2, hx, hy, POLICE_BLUE, 'bold', 0.03);
+  const H = LIVERY_ATLAS.hood, hx = H.w / (2 * H.halfWidth), hy = H.h / (H.zNose - H.zCowl);
+  liveryText(ctx, 'POLIZEI', H.x + H.w / 2, H.y + H.h / 2, 0.17, hx, hy, 'bold', 0.02);
 }
 
 let livery = null;

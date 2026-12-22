@@ -39,7 +39,6 @@ test('the ambulance: one mission, all year, by day and by night, its vehicle, it
   const rt = readFileSync(new URL('../js/missions-ambulance.js', import.meta.url), 'utf8');
   assert.match(rt, /VEHICLES\.ambulance = buildAmbulance/);
   assert.match(rt, /AMBULANCE_FEATURES = \{ ambulance \}/);
-  assert.doesNotMatch(rt, /buildCarGeometry\([^)]*\)\.translate/, 'the lofted body is not shifted: its material draws by the spec\'s own coordinates');
   assert.match(readFileSync(new URL('../js/missions-world.js', import.meta.url), 'utf8'), /case 'ambulance'/);
   assert.match(readFileSync(new URL('../js/missions.js', import.meta.url), 'utf8'), /Object\.assign\(FEATURES, AMBULANCE_FEATURES\)/);
   const m = M.medals;

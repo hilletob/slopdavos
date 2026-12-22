@@ -3,7 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { t } from './i18n.js';
 import { painted, createHelper } from './missions-props.js';
 import { VEHICLES, createToast, particles, lump } from './missions-kit.js';
-import { BODY_SPECS, buildCarGeometry, buildCarSidePatch, buildSteerableWheelGeo, createLoftedCarMaterial } from './actor-models.js';
+import { createBioLorry } from './lorry.js';
+import { BIO_LORRY, CAB, lorryLamps } from './lorry-shape.js';
 import { QUAD_MODEL, QUAD_PAINTS, createQuad, setQuadLamps } from './quad.js';
 import {
   QUAD, QUAD_BUMPS, QUAD_PATCHES, QUAD_ROUTE, QUAD_GATE_LIST, quadNextGate, bumpAt, stepQuad,
@@ -18,7 +19,7 @@ import {
 //   quadCourse  the quad (js/quad.js: body, bars, four wheels, and its rider), its body hopping and rocking in the
 //               vehicle's pose() hook; the bumps, the mud and snow patches and the gates' flags as one merged mesh draped
 //               on the terrain; the handling swapped through car.drive on the surfaces and in the air.
-//   bioRound    the open transporter (a lofted dropside lorry, buildBioTruck), the round barrels (full, empty, the plastic in the two bad ones: three instanced
+//   bioRound    the open transporter (a dropside lorry of js/lorry.js, buildBioTruck), the round barrels (full, empty, the plastic in the two bad ones: three instanced
 //               meshes) standing at the stops, going up from the side, stacked on the bed and tipped at the plant; the
 //               reject key, the load gauge in the mission panel, the flies and the stink cloud (the run's particle
 //               batch), the biogas plant with its hopper. The stops' logic is the refuse round's (stepGarbage).
@@ -307,66 +308,13 @@ const clampTilt = (v) => (v < -0.4 ? -0.4 : v > 0.4 ? 0.4 : v);
 
 // =====================================================================================================================
 // 2. The green-waste round
-// The open transporter: a 6.5-tonne dropside lorry of the kind the Davos Werkhof drives (Iveco Daily / Fuso Canter
-// class). The cab and the platform are one lofted body of js/actor-models.js (the traffic's: its glass, seals, lamps,
-// grille, Swiss plates, door seams and brake, reverse and turn lights painted by the one shader of the fleet, from the
-// player car's own light state), on a spec of its own below: the short cab-over cab in front, the platform low behind
-// it. On it, one merged mesh of fittings: the floor, the aluminium dropsides with their stakes and hinges, the headboard with the
-// ladder guard before the rear window, the frame rails, the fuel tank, the side guards, the mudflaps, the truck mirrors;
-// the door decals (Davos, green waste), the amber beacon on the roof; twin tyres at the back.
-const TRUCK_DZ = 0.2; // the spec's axles are symmetric about its origin: the body sits this far forward on the truck's centre
-const TRUCK_SPEC = {
-  ...BODY_SPECS.truck,
-  name: 'bio-flatbed',
-  zFront: 2.55,
-  zRear: -2.95,
-  wheelRadius: 0.4,
-  wheelZ: 1.55,
-  wheelX: 0.84,
-  archGap: 0.08,
-  archFlare: 0.015,
-  tuck: 0.05,
-  lowerRound: 2.6,
-  upperRound: 6,
-  halfWidth: [[2.55, 0.98], [2.0, 1.0], [0.96, 1.0], [0.9, 1.0], [-2.95, 1.0]],
-  sill: [[2.55, 0.5], [0.98, 0.5], [0.92, 0.62], [-2.95, 0.62]], // the cab's floor, the platform's frame behind it
-  shoulder: [[2.55, 1.02], [0.98, 1.05], [0.92, 0.8], [-2.95, 0.8]],
-  edge: [[2.5, 1.5], [2.1, 1.56], [0.98, 1.57], [0.92, BIO_BED.y - 0.004], [-2.95, BIO_BED.y - 0.004]], // the belt, the bed
-  crown: [[2.5, 0.025], [0.98, 0.012], [0.92, 0.003], [-2.95, 0.003]],
-  tumble: [[2.55, 0.06], [0.98, 0.05], [0.92, 0.0], [-2.95, 0.0]],
-  nose: { halfWidth: [0.2, 0.86, 2.4], edge: [0.12, 1.42, 2.6], crown: [0.12, 0.01, 2], sill: [0.1, 0.52, 2], shoulder: [0.15, 0.95, 2.2] },
-  tail: { halfWidth: [0.05, 0.97, 2.6], edge: [0.03, BIO_BED.y - 0.03, 4], crown: [0.03, 0, 2], sill: [0.05, 0.64, 2], shoulder: [0.05, 0.8, 2.4] },
-  cabin: {
-    ...BODY_SPECS.truck.cabin,
-    cowl: 2.42, roofFront: 2.12, roofRear: 1.1, deck: 0.99,
-    roofY: [[2.12, 2.42], [1.1, 2.41]],
-    rail: [0.93, 0.93],
-    inset: 0.025,
-    bulge: 0.004,
-    roofRound: 5,
-    pillars: []
-  },
-  doors: [2.3, 1.06],
-  handles: [1.24],
-  headlight: [0.7, 0.86, 0.19, 0.075],
-  taillight: [0.8, 0.8, 0.13, 0.065],
-  grille: [1.12, 0.5, 0.15],
-  intake: [0.73, 0.34, 0.028],
-  plates: [0.85, 0.77],
-  bumperLine: [0.97, 0.69],
-  bumpers: [[0.6, 0.085], [0.55, 0.05]], // the front bumper, the underride bar at the back
-  chrome: false,
-  cladding: 0.66,
-  rails: false,
-  sign: false,
-  rearWiper: false
-};
-
+// The open transporter: the small dropside lorry the municipality's green waste goes round with, js/lorry.js
+// createBioLorry(): the lorries' cab in white with a green band, green dropsides round the floor the barrels stand on
+// (BIO_BED), the grid before the cab's rear wall, the beacon on the roof; here the lettering on its doors.
 function doorDecalTexture() {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 192;
   const x = c.getContext('2d');
-  x.fillStyle = '#3f8a3a'; x.fillRect(0, 150, 512, 30); // the band low on the door
   // a leaf in a circle, the round's sign
   x.fillStyle = '#3f8a3a'; x.beginPath(); x.arc(78, 72, 58, 0, Math.PI * 2); x.fill();
   x.fillStyle = '#f4f6ef'; x.beginPath(); x.ellipse(78, 72, 20, 40, 0.7, 0, Math.PI * 2); x.fill();
@@ -380,107 +328,20 @@ function doorDecalTexture() {
   return tex;
 }
 
-/** The fittings: one merged mesh of painted boxes and cylinders, in the truck's frame (z forward, y up from the ground) */
-function truckFittings() {
-  const B = BIO_BED, L = B.z1 - B.z0, zc = (B.z1 + B.z0) / 2;
-  const alu = 0xc9ced3, aluDark = 0x8f969d, frame = 0x24272b, black = 0x141517, steel = 0x7b8187, guard = 0xa2a8ae;
-  const boardH = 0.42, top = B.y + boardH, xs = B.halfW + 0.02, zt = B.z0 - 0.03;
-  const parts = [];
-  // the dropsides and the tailboard: aluminium planks with their ribs and a rail along the top
-  for (const sx of [-1, 1]) {
-    parts.push(boxAt(0.035, boardH, L, alu, sx * xs, B.y + boardH / 2, zc));
-    for (const y of [B.y + 0.14, B.y + 0.28]) parts.push(boxAt(0.012, 0.018, L - 0.04, aluDark, sx * (xs + 0.02), y, zc));
-    parts.push(boxAt(0.05, 0.035, L + 0.02, aluDark, sx * xs, top, zc));
-    // the stakes and the hinges at the foot
-    for (const z of [B.z0 + 0.03, zc, B.z1 - 0.03]) parts.push(boxAt(0.05, boardH + 0.05, 0.07, aluDark, sx * (xs + 0.012), B.y + (boardH + 0.05) / 2 - 0.02, z));
-    for (const z of [B.z0 + 0.6, zc - 0.6, zc + 0.6, B.z1 - 0.6]) parts.push(cylAt(0.022, 0.022, 0.16, 8, steel, sx * (xs + 0.025), B.y + 0.02, z, Math.PI / 2));
-    // the drop locks on the tailboard's ends
-    parts.push(boxAt(0.04, 0.09, 0.06, steel, sx * (xs - 0.05), B.y + 0.26, zt - 0.03));
-  }
-  parts.push(boxAt(xs * 2 + 0.035, boardH, 0.035, alu, 0, B.y + boardH / 2, zt));
-  // the floor: brown phenolic boards, their joints
-  parts.push(boxAt(xs * 2 - 0.02, 0.016, L - 0.02, 0x5e4a36, 0, B.y - 0.006, zc));
-  for (let i = 1; i < 6; i++) parts.push(boxAt(xs * 2 - 0.04, 0.003, 0.012, 0x3e3024, 0, B.y + 0.003, B.z0 + (L * i) / 6));
-  for (const y of [B.y + 0.14, B.y + 0.28]) parts.push(boxAt(xs * 2 - 0.1, 0.018, 0.012, aluDark, 0, y, zt - 0.02));
-  parts.push(boxAt(xs * 2 + 0.05, 0.035, 0.05, aluDark, 0, top, zt));
-  // the headboard, and the ladder guard before the cab's rear window
-  const zh = B.z1 + 0.035;
-  parts.push(boxAt(xs * 2 + 0.03, 0.62, 0.04, aluDark, 0, B.y + 0.31, zh));
-  for (const sx of [-1, 1]) parts.push(boxAt(0.06, 1.42, 0.06, frame, sx * (xs - 0.02), B.y + 0.71, zh));
-  for (const y of [B.y + 0.62, 1.84, 2.1, B.y + 1.4]) parts.push(boxAt(xs * 2 - 0.04, 0.035, 0.035, frame, 0, y, zh));
-  for (let i = -3; i <= 3; i++) parts.push(boxAt(0.025, 0.78, 0.025, frame, i * 0.27, B.y + 1.0, zh));
-  // under the bed: the frame rails and their cross members, the fuel tank, the battery box, the side guards
-  for (const sx of [-1, 1]) parts.push(boxAt(0.08, 0.2, 5.15, frame, sx * 0.42, 0.5, -0.3));
-  for (const z of [-2.6, -0.4, 0.75]) parts.push(boxAt(0.84, 0.1, 0.1, frame, 0, 0.5, z));
-  parts.push(boxAt(0.3, 0.32, 0.95, 0x2c3035, 0.72, 0.42, -0.25), cylAt(0.045, 0.045, 0.05, 10, steel, 0.88, 0.6, -0.55));
-  parts.push(boxAt(0.3, 0.26, 0.5, black, -0.72, 0.44, 0.1));
-  for (const sx of [-1, 1]) for (const y of [0.42, 0.56]) parts.push(boxAt(0.035, 0.06, 1.62, guard, sx * 0.975, y, -0.02));
-  for (const sx of [-1, 1]) for (const z of [-0.8, 0.75]) parts.push(boxAt(0.12, 0.22, 0.04, frame, sx * 0.92, 0.5, z));
-  // the mudflaps behind the twin tyres, the rear lamp brackets
-  for (const sx of [-1, 1]) parts.push(boxAt(0.5, 0.36, 0.015, black, sx * 0.74, 0.3, -1.88), boxAt(0.5, 0.05, 0.06, frame, sx * 0.74, 0.5, -1.88));
-  // the truck mirrors: an arm off the A pillar, a tall glass and a wide-angle one below it
-  for (const sx of [-1, 1]) {
-    parts.push(boxAt(0.22, 0.03, 0.03, black, sx * 1.07, 1.98, 2.36), boxAt(0.03, 0.4, 0.03, black, sx * 1.17, 1.8, 2.36));
-    parts.push(boxAt(0.05, 0.3, 0.2, black, sx * 1.2, 1.9, 2.34, 0, sx * 0.12), boxAt(0.05, 0.13, 0.16, black, sx * 1.2, 1.64, 2.34, 0, sx * 0.2));
-    parts.push(boxAt(0.005, 0.26, 0.17, 0x8fa0ab, sx * 1.2, 1.9, 2.233, 0, sx * 0.12));
-  }
-  // the step under each door, the beacon's foot, the wipers on the windscreen's foot, the sun visor
-  for (const sx of [-1, 1]) parts.push(boxAt(0.12, 0.04, 0.42, frame, sx * 0.93, 0.42, 1.2));
-  parts.push(boxAt(0.36, 0.06, 0.24, black, 0, 2.43, 1.95));
-  for (const sx of [-1, 1]) parts.push(boxAt(0.6, 0.02, 0.02, black, sx * 0.36, 1.58, 2.62, -0.5, 0, sx * 0.08));
-  parts.push(boxAt(1.84, 0.04, 0.18, 0xe6e8e4, 0, 2.38, 2.42, 0.25));
-  return mergeGeometries(parts);
-}
-
 function buildBioTruck() {
-  const g = new THREE.Group();
-  g.name = 'GreenWasteTransporter';
-  const spec = TRUCK_SPEC;
-  // the body: the traffic's lofted cab and platform, white, with the player's brake and indicator lights
-  const bodyMat = createLoftedCarMaterial(spec, 0xf1f2ee);
-  bodyMat.userData.shared = true; // (cached by js/actor-models.js: not the run's to dispose)
-  // (moved forward as a mesh, not in its geometry: the lofted material draws glass, lamps and seams by the spec's coordinates)
-  const body = new THREE.Mesh(buildCarGeometry(spec, false), bodyMat);
-  body.position.z = TRUCK_DZ;
-  body.castShadow = true;
-  g.add(body);
-  const fittings = new THREE.Mesh(truckFittings(), vertexMat({ roughness: 0.5, metalness: 0.25 }));
-  fittings.castShadow = true;
-  g.add(fittings);
-  // the door decals hug the cab's sides
+  const { group, wheels, light } = createBioLorry(BIO_BED);
+  // the doors' lettering, a hair's breadth off the cab's sides
   const decalMat = new THREE.MeshStandardNodeMaterial({ map: doorDecalTexture(), transparent: true, alphaTest: 0.02, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (const side of [-1, 1]) g.add(new THREE.Mesh(buildCarSidePatch(spec, side, 1.08, 2.18, 0.92, 1.44, 0.006, 12, 4).translate(0, 0, TRUCK_DZ), decalMat));
-  // the amber beacon, its light going round (vehicle.pose)
-  const beaconMat = new THREE.MeshStandardNodeMaterial({ color: 0xffa214, emissive: 0xff8a00, emissiveIntensity: 0.4, roughness: 0.3, transparent: true, opacity: 0.92 });
-  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 0.16, 12).translate(0, 2.54, 1.95), beaconMat);
-  g.add(beacon);
-  // the wheels: the traffic's, scaled to the truck; twins at the back. (YXZ: the spin about the axle, then the steer)
-  const wheelMat = createLoftedCarMaterial(BODY_SPECS.sedan, 0x30343a);
-  wheelMat.userData.shared = true;
-  const R = spec.wheelRadius, scale = R / BODY_SPECS.sedan.wheelRadius, wheels = [];
-  for (const side of [-1, 1]) {
-    const geo = buildSteerableWheelGeo(BODY_SPECS.sedan, side);
-    for (const [z, x] of [[spec.wheelZ, spec.wheelX], [-spec.wheelZ, spec.wheelX], [-spec.wheelZ, spec.wheelX - 0.27]]) {
-      const w = new THREE.Mesh(geo, wheelMat);
-      w.scale.setScalar(scale);
-      w.rotation.order = 'YXZ';
-      w.position.set(side * x, R, z + TRUCK_DZ);
-      w.castShadow = true;
-      g.add(w);
-      wheels.push({ mesh: w, r: R, front: z > 0 });
-    }
-  }
-  let spin = 0;
+  const plane = (s) => new THREE.PlaneGeometry(0.88, 0.33).rotateY((s * Math.PI) / 2).translate(s * (CAB.halfW + 0.006), 1.29, BIO_LORRY.cabZ - 0.88);
+  group.add(new THREE.Mesh(mergeGeometries([plane(-1), plane(1)]), decalMat));
   return {
-    group: g, wheels,
-    drive: { speed: 13.5, reverseSpeed: 3.5, acceleration: 2.1, powerSpeed: 7, rolling: 0.25, drag: 0.0009, coast: 0.6, brake: 6.5, wheelbase: 2 * spec.wheelZ, grip: 7, cornering: 5.4 },
-    dims: { halfW: 1.05, halfL: 2.75, top: 2.6, mass: 6500 }, chase: [9.5, 4.3], label: 'Open transporter',
-    // (the player car's brake, indicator and reverse lights on the body; the beacon's flash)
-    pose(group, car, dt) {
-      const s = car.carState?.value, lit = bodyMat.userData.carState?.value;
-      if (s && lit) lit.copy(s);
-      spin += dt * 7;
-      beaconMat.emissiveIntensity = 0.35 + 2.4 * Math.max(0, Math.sin(spin)) ** 6;
+    group, wheels, lightSpec: BIO_LORRY,
+    drive: { speed: 13.5, reverseSpeed: 3.5, acceleration: 2.1, powerSpeed: 7, rolling: 0.25, drag: 0.0009, coast: 0.6, brake: 6.5, wheelbase: 3.1, grip: 7, cornering: 5.4 },
+    dims: { halfW: 1.15, halfL: 2.9, top: 2.9, mass: 6500 }, chase: [10, 4.4], label: 'Open transporter',
+    // (the player car's lamps; the beacon turns)
+    pose(_, car) {
+      const s = car.carState?.value, l = car.lampState?.value;
+      if (s) light(s.x, s.y, s.z, lorryLamps((l?.x ?? 1) > 0.5, { high: l?.y > 0.5, reverse: s.w > 0.5, beacon: true }));
     }
   };
 }

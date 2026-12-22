@@ -210,9 +210,9 @@ export function createCone() {
 // `carState.w = 1` instance), the blue light bar and four wheels. Origin on the ground under the car's middle, +z forward
 export function createPoliceCar() {
   const spec = BODY_SPECS.sedan;
-  const geo = buildCarGeometry(spec, true);
+  const geo = buildCarGeometry(spec, false);
   geo.setAttribute('paintColor', new THREE.InstancedBufferAttribute(new Float32Array([0.92, 0.93, 0.94]), 3));
-  geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array([1, 0, 0, 1]), 4));
+  geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array([0, 0, 0, 1]), 4));
   const body = new THREE.InstancedMesh(geo, shared(createLoftedCarMaterial(spec)), 1);
   body.setMatrixAt(0, new THREE.Matrix4());
   body.castShadow = body.receiveShadow = true;
@@ -222,7 +222,7 @@ export function createPoliceCar() {
   const root = new THREE.Group();
   root.name = 'MissionPoliceCar';
   root.add(body, bar);
-  const wheelMat = shared(createLoftedCarMaterial(spec, 0x202326));
+  const wheelMat = shared(createLoftedCarMaterial(spec, true));
   const wheels = [];
   for (const side of [-1, 1]) {
     const wg = buildSteerableWheelGeo(spec, side);

@@ -1,15 +1,15 @@
 import * as THREE from 'three/webgpu';
 import { cityUniforms } from './tsl-materials.js';
-import { plateAtlasTexture, liveryAtlasTexture, PLATE_COUNT, PLATE_ATLAS, POLICE_PLATE, LIVERY_ATLAS, POLICE_BLUE, POLICE_ORANGE } from './plates.js';
+import { plateAtlasTexture, PLATE_COUNT, PLATE_ATLAS, POLICE_PLATE } from './plates.js';
+import { CAR_SPECS, CAR_PART, smoothCurve, buildCarBody as buildCar, buildCarFar, buildCarWheel, buildCarLightbar, carHalfWidthAt } from './car-bodies.js';
+import { OWN_PLATE, LAMPS_OUT, createCarMaterial, createCarWheelMaterial, taxiLettering } from './car-material.js';
 import {
   Fn,
   float,
   vec2,
-  vec4,
   color,
   attribute,
   abs,
-  sign,
   fract,
   floor,
   min,
@@ -20,7 +20,6 @@ import {
   smoothstep,
   length,
   fwidth,
-  uniform,
   texture,
   select,
   time,
@@ -32,8 +31,9 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 // Realistic 3D Lofted Vehicle Geometry + TSL Materials (the skinned, animated people are in pedestrians.js)
 // Ported and adapted from Three.js webgpu_generator_city:
 // - LoftGeometry.js (skinning 3D cross-section rings with arc-length UVs, smooth seam normals & Newell caps)
-// - CarGenerator.js (lofted sedan/taxi/SUV/police bodies with circular wheel arches, curved cabin windscreens,
-//   crowned roofs, LatheGeometry tyres & recessed 5-spoke alloy wheels, side mirrors, roof signs & TSL fascia/seams)
+// - CarGenerator.js (the lofted body with its glasshouse, now the coachbuilt camper's alone)
+// The passenger cars are js/car-bodies.js and js/car-material.js; the functions here that build a body, a wheel or a material
+// for an entry of BODY_SPECS hand them over there.
 
 const _vector = new THREE.Vector3();
 const _down = new THREE.Vector3(0, -1, 0);
@@ -196,13 +196,10 @@ function part(geometry, id) {
 // ============================================================================
 // 2. LOFTED VEHICLE GEOMETRY & TSL MATERIAL
 // ============================================================================
-// Car bodies are lofted from ~45 cross-sections generated along the car out of a few smooth side- & plan-view curves
-// (monotone cubic splines) plus elliptical roundings into the nose and tail: rounded plan-view corners, a hood that
-// rolls down into the fascia, a tucked-in sill, crowned hood & deck, fender flares and circular wheel arches. A second,
-// open loft sits on the belt line as the glasshouse (raked windshield & backlight, tumblehome side glass, crowned roof
-// with rounded rails). All the detail (glass, seals, pillars, lamps, grilles, plates, door seams, police & taxi liveries,
-// brake lights & turn signals) is painted by one TSL material from object-space position & normal, so each body type
-// stays a single instanced draw call.
+// The camper's body is lofted from ~45 cross-sections generated along it out of a few smooth side- & plan-view curves
+// (monotone cubic splines) plus elliptical roundings into the nose and tail, with circular wheel arches. A second, open loft
+// sits on the belt line as the cab's glasshouse. All the detail (glass, seals, lamps, grilles, plates, door seams, the box's
+// windows) is painted by one TSL material from object-space position & normal.
 const CAR_PARTS = {
   BODY: 0,
   WINDOW: 1,
@@ -215,278 +212,28 @@ const CAR_PARTS = {
   REAR: 8
 };
 
-// Design tables. Curves are [z, value] control points (z = +front); nose / tail entries are [length, tip value,
-// superellipse exponent] roundings of the same quantities into the tips.
-const BODY_SPECS = {
-  sedan: {
-    name: 'sedan',
-    zFront: 2.25,
-    zRear: -2.25,
-    wheelRadius: 0.35,
-    wheelZ: 1.38,
-    wheelX: 0.83,
-    archGap: 0.065, // wheel arch radius = wheelRadius + archGap
-    archFlare: 0.02, // extra half-width over the wheels
-    tuck: 0.075, // sill tucked in from the widest point
-    halfWidth: [[2.25, 0.91], [1.38, 0.922], [0, 0.928], [-1.38, 0.926], [-2.25, 0.915]],
-    sill: [[2.25, 0.29], [1.2, 0.265], [-1.2, 0.265], [-2.25, 0.3]],
-    shoulder: [[2.25, 0.66], [0, 0.7], [-2.25, 0.76]],
-    edge: [[2.1, 0.79], [1.5, 0.85], [0.85, 0.935], [0.55, 0.955], [-1.0, 0.985], [-1.62, 0.975], [-2.1, 0.91]],
-    crown: [[2.1, 0.035], [0.95, 0.03], [0.66, 0.004], [-1.56, 0.004], [-1.78, 0.016], [-2.25, 0.012]],
-    tumble: [[2.25, 0.11], [0.9, 0.09], [-1.6, 0.085], [-2.25, 0.105]],
-    nose: { halfWidth: [0.3, 0.7, 3], edge: [0.12, 0.77, 3], crown: [0.12, 0.01, 2], sill: [0.13, 0.33, 2], shoulder: [0.2, 0.59, 2.4] },
-    tail: { halfWidth: [0.3, 0.72, 2.6], edge: [0.11, 0.905, 3], crown: [0.11, 0.008, 2], sill: [0.14, 0.35, 2], shoulder: [0.2, 0.69, 2.4] },
-    cabin: {
-      cowl: 0.86,
-      roofFront: 0.0,
-      roofRear: -1.0,
-      deck: -1.68,
-      roofY: [[0.0, 1.435], [-0.5, 1.455], [-1.0, 1.42]],
-      rail: [0.645, 0.625], // roof rail half-width at the front & rear of the roof
-      inset: 0.035, // side glass base inset from the body's top edge
-      bulge: 0.012, // side glass outward curvature
-      roofEdge: 0.05, // roof rail rounding height
-      roofCrown: 0.035,
-      roofRound: 4,
-      pillars: [-0.3] // B (and C) pillar centres
-    },
-    doors: [0.84, -0.3, -1.02], // door shut lines
-    handles: [-0.13, -0.86],
-    headlight: [0.59, 0.69, 0.23, 0.055], // centre |x|, y, half-width, half-height
-    taillight: [0.575, 0.795, 0.255, 0.064],
-    grille: [0.68, 0.31, 0.06], // upper grille between the headlights: y, half-width, half-height
-    intake: [0.37, 0.46, 0.045], // lower grille
-    plates: [0.555, 0.68], // front / rear plate centre heights
-    bumperLine: [0.775, 0.565], // hood / bumper and trunk / bumper shut lines on the nose & tail
-    bumpers: [[0.46, 0.03], [0.49, 0.035]], // front / rear trim: centre height, half-height
-    chrome: true, // chrome strip along the side windows' sills
-    cladding: 0, // height of the unpainted lower body cladding (SUVs)
-    sign: false,
-    rails: false,
-    rearWiper: false
-  },
-  suv: {
-    name: 'suv',
-    zFront: 2.3,
-    zRear: -2.3,
-    wheelRadius: 0.39,
-    wheelZ: 1.4,
-    wheelX: 0.87,
-    archGap: 0.075,
-    archFlare: 0.03,
-    tuck: 0.07,
-    halfWidth: [[2.3, 0.948], [1.4, 0.96], [0, 0.966], [-1.4, 0.964], [-2.3, 0.956]],
-    sill: [[2.3, 0.39], [1.2, 0.35], [-1.2, 0.35], [-2.3, 0.41]],
-    shoulder: [[2.3, 0.8], [0, 0.84], [-2.3, 0.88]],
-    edge: [[2.1, 0.99], [1.5, 1.045], [0.85, 1.1], [0.6, 1.12], [-1.0, 1.145], [-2.0, 1.175], [-2.3, 1.18]],
-    crown: [[2.1, 0.035], [0.9, 0.03], [0.6, 0.004], [-2.3, 0.004]],
-    tumble: [[2.3, 0.1], [0.9, 0.08], [-2.3, 0.08]],
-    nose: { halfWidth: [0.27, 0.76, 3], edge: [0.13, 0.96, 3], crown: [0.13, 0.01, 2], sill: [0.12, 0.42, 2], shoulder: [0.2, 0.74, 2.4] },
-    tail: { halfWidth: [0.24, 0.8, 2.6], edge: [0.08, 1.13, 3], crown: [0.08, 0, 2], sill: [0.14, 0.44, 2], shoulder: [0.18, 0.84, 2.4] },
-    cabin: {
-      cowl: 0.8,
-      roofFront: 0.08,
-      roofRear: -1.96,
-      deck: -2.2,
-      roofY: [[0.08, 1.735], [-0.9, 1.76], [-1.96, 1.745]],
-      rail: [0.71, 0.7],
-      inset: 0.035,
-      bulge: 0.012,
-      roofEdge: 0.055,
-      roofCrown: 0.03,
-      roofRound: 4,
-      pillars: [-0.3, -1.18]
-    },
-    doors: [0.78, -0.3, -1.18],
-    handles: [-0.13, -1.0],
-    headlight: [0.64, 0.86, 0.235, 0.065],
-    taillight: [0.745, 0.985, 0.105, 0.13],
-    grille: [0.83, 0.36, 0.095],
-    intake: [0.465, 0.44, 0.04],
-    plates: [0.66, 0.82],
-    bumperLine: [0.965, 0.655],
-    bumpers: [[0.56, 0.04], [0.56, 0.04]],
-    chrome: false,
-    cladding: 0.5,
-    sign: false,
-    rails: true,
-    rearWiper: true
-  }
-};
-// --- European cars for Davos ------------------------------------------------------------------------------------------
-// The upstream bodies are American (a 4.5 m saloon with a boot, a full-size SUV). Davos drives European: estates
-// (Octavia / Passat / Subaru — the commonest car in the mountains), compact hatchbacks (Golf class), compact SUVs
-// (Tiguan class) (the vans are Kia PV5s, js/kia-pv5.js). The saloon's key stays 'sedan' (traffic, police and parking use it) but
-// it is now the estate; the SUV is the compact one. Narrower (1.79–1.90 m) and shorter than the US bodies.
-BODY_SPECS.sedan = {
-  ...BODY_SPECS.sedan,
-  name: 'estate',
-  zFront: 2.3,
-  zRear: -2.36,
-  wheelRadius: 0.34,
-  wheelZ: 1.36,
-  wheelX: 0.8,
-  halfWidth: [[2.3, 0.88], [1.36, 0.9], [0, 0.905], [-1.36, 0.903], [-2.36, 0.89]],
-  sill: [[2.3, 0.29], [1.2, 0.27], [-1.2, 0.27], [-2.36, 0.31]],
-  shoulder: [[2.3, 0.66], [0, 0.71], [-2.36, 0.76]],
-  edge: [[2.15, 0.8], [1.5, 0.86], [0.85, 0.93], [0.55, 0.95], [-1.0, 0.975], [-2.0, 0.985], [-2.36, 0.975]],
-  crown: [[2.15, 0.035], [0.95, 0.03], [0.66, 0.004], [-2.36, 0.004]],
-  tumble: [[2.3, 0.1], [0.9, 0.085], [-2.36, 0.085]],
-  nose: { halfWidth: [0.28, 0.68, 3], edge: [0.12, 0.78, 3], crown: [0.12, 0.01, 2], sill: [0.13, 0.33, 2], shoulder: [0.2, 0.6, 2.4] },
-  tail: { halfWidth: [0.22, 0.74, 2.6], edge: [0.06, 0.96, 3], crown: [0.06, 0.0, 2], sill: [0.14, 0.36, 2], shoulder: [0.16, 0.74, 2.4] },
-  cabin: {
-    ...BODY_SPECS.sedan.cabin,
-    cowl: 0.86, roofFront: 0.02, roofRear: -2.02, deck: -2.26,
-    roofY: [[0.02, 1.45], [-1.0, 1.475], [-2.02, 1.46]],
-    rail: [0.635, 0.62],
-    pillars: [-0.3, -1.22]
-  },
-  doors: [0.84, -0.3, -1.22],
-  handles: [-0.13, -1.0],
-  headlight: [0.6, 0.71, 0.22, 0.05],
-  taillight: [0.7, 0.9, 0.11, 0.1],
-  grille: [0.69, 0.3, 0.055],
-  intake: [0.38, 0.46, 0.045],
-  plates: [0.53, 0.72],
-  bumperLine: [0.78, 0.6],
-  bumpers: [[0.46, 0.03], [0.48, 0.035]],
-  chrome: false,
-  rails: true,
-  rearWiper: true
-};
-BODY_SPECS.hatch = {
-  ...BODY_SPECS.sedan,
-  name: 'hatch',
-  zFront: 2.12,
-  zRear: -2.15,
-  wheelRadius: 0.33,
-  wheelZ: 1.3,
-  wheelX: 0.79,
-  halfWidth: [[2.12, 0.875], [1.3, 0.893], [0, 0.898], [-1.3, 0.896], [-2.15, 0.885]],
-  sill: [[2.12, 0.29], [1.1, 0.27], [-1.1, 0.27], [-2.15, 0.32]],
-  shoulder: [[2.12, 0.66], [0, 0.71], [-2.15, 0.78]],
-  edge: [[1.98, 0.8], [1.4, 0.86], [0.8, 0.93], [0.5, 0.955], [-0.9, 0.98], [-1.8, 0.995], [-2.15, 0.99]],
-  crown: [[1.98, 0.035], [0.9, 0.03], [0.6, 0.004], [-2.15, 0.004]],
-  tumble: [[2.12, 0.1], [0.9, 0.085], [-2.15, 0.09]],
-  nose: { halfWidth: [0.27, 0.68, 3], edge: [0.12, 0.78, 3], crown: [0.12, 0.01, 2], sill: [0.13, 0.33, 2], shoulder: [0.2, 0.6, 2.4] },
-  tail: { halfWidth: [0.2, 0.74, 2.6], edge: [0.05, 0.98, 3], crown: [0.05, 0.0, 2], sill: [0.14, 0.37, 2], shoulder: [0.15, 0.76, 2.4] },
-  cabin: {
-    ...BODY_SPECS.sedan.cabin,
-    cowl: 0.8, roofFront: 0.04, roofRear: -1.42, deck: -2.02,
-    roofY: [[0.04, 1.44], [-0.7, 1.46], [-1.42, 1.43]],
-    rail: [0.63, 0.6],
-    pillars: [-0.36]
-  },
-  doors: [0.8, -0.36, -1.14],
-  handles: [-0.17, -0.95],
-  headlight: [0.6, 0.72, 0.2, 0.05],
-  taillight: [0.66, 0.92, 0.16, 0.06],
-  grille: [0.7, 0.28, 0.05],
-  intake: [0.38, 0.45, 0.05],
-  plates: [0.53, 0.76],
-  bumperLine: [0.78, 0.63],
-  bumpers: [[0.46, 0.03], [0.5, 0.035]],
-  rails: false,
-  rearWiper: true
-};
-BODY_SPECS.suv = {
-  ...BODY_SPECS.suv,
-  name: 'suv',
-  zFront: 2.25,
-  zRear: -2.25,
-  wheelRadius: 0.37,
-  wheelZ: 1.34,
-  wheelX: 0.83,
-  halfWidth: [[2.25, 0.905], [1.34, 0.92], [0, 0.925], [-1.34, 0.923], [-2.25, 0.912]],
-  edge: [[2.08, 0.95], [1.5, 1.0], [0.85, 1.05], [0.6, 1.07], [-1.0, 1.095], [-1.95, 1.115], [-2.25, 1.115]],
-  tail: { halfWidth: [0.24, 0.78, 2.6], edge: [0.08, 1.07, 3], crown: [0.08, 0, 2], sill: [0.14, 0.44, 2], shoulder: [0.18, 0.82, 2.4] },
-  cabin: {
-    ...BODY_SPECS.suv.cabin,
-    roofFront: 0.06, roofRear: -1.9, deck: -2.15,
-    roofY: [[0.06, 1.645], [-0.9, 1.665], [-1.9, 1.65]],
-    rail: [0.685, 0.675]
-  },
-  headlight: [0.62, 0.84, 0.22, 0.05],
-  taillight: [0.72, 0.98, 0.12, 0.07]
-};
-// What the lorry below, and with it the camper, the plough and the ambulance, are drawn from: a short sloping nose, a tall
-// boxy glasshouse (no body of its own on the road)
-const FORWARD_CAB = {
-  ...BODY_SPECS.suv,
-  zFront: 2.45,
-  zRear: -2.45,
-  wheelRadius: 0.36,
-  wheelZ: 1.5,
-  wheelX: 0.86,
-  archGap: 0.07,
-  halfWidth: [[2.45, 0.93], [1.5, 0.95], [0, 0.955], [-1.5, 0.953], [-2.45, 0.945]],
-  sill: [[2.45, 0.42], [1.3, 0.38], [-1.3, 0.38], [-2.45, 0.42]],
-  shoulder: [[2.45, 0.85], [0, 0.9], [-2.45, 0.92]],
-  edge: [[2.3, 0.98], [1.9, 1.04], [1.6, 1.06], [0, 1.08], [-2.3, 1.09], [-2.45, 1.09]],
-  crown: [[2.3, 0.03], [1.7, 0.02], [1.55, 0.004], [-2.45, 0.004]],
-  tumble: [[2.45, 0.06], [-2.45, 0.06]],
-  nose: { halfWidth: [0.22, 0.78, 3], edge: [0.1, 0.96, 3], crown: [0.1, 0.01, 2], sill: [0.12, 0.45, 2], shoulder: [0.18, 0.82, 2.4] },
-  tail: { halfWidth: [0.16, 0.86, 2.6], edge: [0.04, 1.08, 3], crown: [0.04, 0, 2], sill: [0.1, 0.45, 2], shoulder: [0.1, 0.9, 2.4] },
-  cabin: {
-    ...BODY_SPECS.suv.cabin,
-    cowl: 1.95, roofFront: 1.45, roofRear: -2.3, deck: -2.42,
-    roofY: [[1.45, 1.93], [0, 1.96], [-2.3, 1.94]],
-    rail: [0.86, 0.86],
-    inset: 0.03,
-    bulge: 0.006,
-    pillars: [0.98, -0.45, -1.55]
-  },
-  doors: [1.62, 0.95, -0.5],
-  handles: [1.2, -0.72],
-  headlight: [0.66, 0.93, 0.21, 0.06],
-  taillight: [0.87, 1.0, 0.055, 0.2],
-  grille: [0.95, 0.42, 0.06],
-  intake: [0.52, 0.5, 0.05],
-  plates: [0.58, 0.64],
-  bumperLine: [0.88, 0.72],
-  bumpers: [[0.52, 0.05], [0.52, 0.05]],
-  chrome: false,
-  cladding: 0.48,
-  rails: false,
-  rearWiper: true
-};
-// A 7.5-tonne box lorry in the manner of a Mercedes-Benz Atego: the short cab-over cab in front, the dry freight box
-// behind it standing a good half metre higher (the step over the cab is the body's own top edge, not the glasshouse),
-// the chassis frame dark under both. Delivery lorries like this are what Davos sees: Volg, Coop, the breweries, the
-// Werkhof. Boxier sections than a car (lowerRound / upperRound as on the bus).
-BODY_SPECS.truck = {
-  ...FORWARD_CAB,
-  name: 'truck',
+// The bodies of the traffic and the car parks by kind: the passenger cars, and the lofted ones. Curves of these are [z, value]
+// control points (z = +front); nose / tail entries are [length, tip value, superellipse exponent] roundings into the tips.
+const COACHBUILT = {
   zFront: 3.5,
   zRear: -3.5,
   wheelRadius: 0.47,
   wheelZ: 2.1,
-  wheelX: 1.0,
+  wheelX: 1,
   archGap: 0.09,
   archFlare: 0.02,
   tuck: 0.05,
-  lowerRound: 2.6,
-  upperRound: 6,
   halfWidth: [[3.5, 1.06], [2.6, 1.16], [1.5, 1.19], [0, 1.19], [-2.6, 1.19], [-3.5, 1.18]],
-  sill: [[3.5, 0.52], [1.5, 0.48], [1.2, 0.78], [-3.5, 0.8]], // the frame under the cab, the box's floor behind it
-  shoulder: [[3.5, 1.0], [1.5, 1.05], [1.2, 1.9], [-3.5, 1.95]],
-  edge: [[3.42, 1.5], [2.6, 1.62], [1.5, 1.64], [1.22, 2.92], [0, 3.0], [-3.42, 3.0]],
+  sill: [[3.5, 0.52], [1.5, 0.48], [1.2, 0.78], [-3.5, 0.8]],
+  shoulder: [[3.5, 1], [1.5, 1.05], [1.2, 1.9], [-3.5, 1.95]],
+  edge: [[3.42, 1.5], [2.6, 1.62], [1.5, 1.64], [1.22, 2.92], [0, 3], [-3.42, 3]],
   crown: [[3.42, 0.03], [1.5, 0.02], [1.22, 0.004], [-3.42, 0.004]],
   tumble: [[3.5, 0.05], [1.5, 0.05], [1.2, 0.02], [-3.5, 0.02]],
   nose: { halfWidth: [0.26, 0.9, 2.4], edge: [0.14, 1.36, 2.6], crown: [0.14, 0.01, 2], sill: [0.12, 0.56, 2], shoulder: [0.2, 0.95, 2.2] },
   tail: { halfWidth: [0.14, 1.12, 2.6], edge: [0.05, 2.98, 4], crown: [0.05, 0, 2], sill: [0.1, 0.84, 2], shoulder: [0.1, 1.9, 2.4] },
-  cabin: {
-    ...FORWARD_CAB.cabin,
-    cowl: 2.62, roofFront: 2.14, roofRear: 1.78, deck: 1.62,
-    roofY: [[2.14, 2.72], [1.78, 2.72]],
-    rail: [1.04, 1.04],
-    inset: 0.025,
-    bulge: 0.004,
-    roofRound: 5,
-    pillars: []
-  },
+  cabin: { cowl: 2.62, roofFront: 2.14, roofRear: 1.78, deck: 1.62, roofY: [[2.14, 2.72], [1.78, 2.72]], rail: [1.04, 1.04], inset: 0.025, bulge: 0.004, roofEdge: 0.055, roofCrown: 0.03, roofRound: 5, pillars: [] },
   doors: [2.48, 1.66],
-  handles: [2.0],
+  handles: [2],
   headlight: [0.74, 0.92, 0.24, 0.08],
   taillight: [0.92, 0.95, 0.09, 0.22],
   grille: [1.22, 0.56, 0.16],
@@ -494,160 +241,30 @@ BODY_SPECS.truck = {
   plates: [0.62, 0.72],
   bumperLine: [1.02, 0.95],
   bumpers: [[0.58, 0.07], [0.58, 0.06]],
-  chrome: false,
   cladding: 0.56,
-  rails: false,
-  rearWiper: false
+  lowerRound: 2.6,
+  upperRound: 6
 };
-// A camper (a coachbuilt motorhome on the lorry's chassis, the white box behind the cab): the box's windows, its door
-// with a window of its own (on the left, -x side) and a grey stripe along it, drawn by the shared material (`camper`:
-// windows [z, half width, y, half height], door [z, half width, bottom, top], stripe [bottom, top])
-BODY_SPECS.camper = {
-  ...BODY_SPECS.truck,
-  name: 'camper',
+// `truck` is only the measure a lorry's cockpit is compared by (the road's lorry is js/lorry.js). `camper`: a coachbuilt
+// motorhome on that chassis, the white box behind the cab, with its windows, its door with a window of its own (on the left,
+// -x side) and a grey stripe along it (windows [z, half width, y, half height], door [z, half width, bottom, top], stripe
+// [bottom, top])
+const BODY_SPECS = {
+  ...CAR_SPECS,
+  truck: { ...COACHBUILT, name: 'truck' },
   camper: {
-    windows: [[0.55, 0.42, 2.08, 0.3], [-1.45, 0.55, 2.08, 0.3], [-2.85, 0.36, 2.12, 0.26]],
-    door: [-0.4, 0.31, 0.95, 2.55],
-    stripe: [1.18, 1.3]
+    ...COACHBUILT,
+    name: 'camper',
+    camper: { windows: [[0.55, 0.42, 2.08, 0.3], [-1.45, 0.55, 2.08, 0.3], [-2.85, 0.36, 2.12, 0.26]], door: [-0.4, 0.31, 0.95, 2.55], stripe: [1.18, 1.3] }
   }
 };
-// The dear cars of the player's homes (js/homebase.js GARAGE_MODELS), on no other car of the town: a low four-door
-// notchback, and a two-door fastback with its long bonnet, the cab far back and broad haunches over larger wheels.
-// What they have beyond the traffic's: smooth bumpers in the paint (`strips` false), a lip on the tail (`spoiler`: its
-// trailing edge's z, how far ahead it begins, its half width and height), tailpipes ([|x|, y, radius]), broader rear
-// pillars (`cabin.margins`: the glass moved in from the outline at the side window's rear edge, the rear window's foot
-// and its sides), twin round tail lamps (`roundTail`) and the roof's own height for the collision box (`top`).
-BODY_SPECS.sport = {
-  ...BODY_SPECS.sedan,
-  name: 'sport',
-  zFront: 2.34,
-  zRear: -2.34,
-  wheelRadius: 0.35,
-  wheelZ: 1.4,
-  wheelX: 0.82,
-  archGap: 0.05,
-  archFlare: 0.03,
-  tuck: 0.06,
-  top: 1.4,
-  halfWidth: [[2.34, 0.89], [1.4, 0.912], [0, 0.905], [-1.4, 0.918], [-2.34, 0.89]],
-  sill: [[2.34, 0.23], [1.2, 0.215], [-1.2, 0.215], [-2.34, 0.27]],
-  shoulder: [[2.34, 0.6], [1.4, 0.68], [0, 0.7], [-1.4, 0.74], [-2.34, 0.76]],
-  edge: [[2.2, 0.72], [1.95, 0.775], [1.4, 0.845], [0.8, 0.905], [-0.4, 0.935], [-1.5, 0.965], [-2.1, 0.975], [-2.34, 0.97]],
-  crown: [[2.2, 0.03], [1.3, 0.04], [0.85, 0.022], [0.6, 0.004], [-1.56, 0.004], [-1.8, 0.014], [-2.34, 0.01]],
-  tumble: [[2.34, 0.14], [1.4, 0.115], [0.6, 0.1], [-1.4, 0.115], [-2.34, 0.14]],
-  nose: { halfWidth: [0.44, 0.62, 2.5], edge: [0.26, 0.64, 2.4], crown: [0.2, 0.01, 2], sill: [0.16, 0.27, 2], shoulder: [0.3, 0.5, 2.2] },
-  tail: { halfWidth: [0.34, 0.7, 2.5], edge: [0.09, 0.93, 2.6], crown: [0.09, 0.004, 2], sill: [0.2, 0.36, 2], shoulder: [0.24, 0.72, 2.3] },
-  cabin: {
-    ...BODY_SPECS.sedan.cabin,
-    cowl: 0.8, roofFront: -0.1, roofRear: -0.98, deck: -1.72,
-    roofY: [[-0.1, 1.375], [-0.5, 1.395], [-0.98, 1.36]],
-    rail: [0.6, 0.575],
-    inset: 0.03,
-    pillars: [-0.42],
-    margins: { side: 0.12, foot: 0.06, flank: 0.085 }
-  },
-  doors: [0.72, -0.42, -1.16],
-  handles: [-0.25, -1.0],
-  headlight: [0.62, 0.645, 0.215, 0.042],
-  taillight: [0.6, 0.835, 0.235, 0.046],
-  grille: [0.6, 0.3, 0.04],
-  intake: [0.335, 0.56, 0.06],
-  plates: [0.465, 0.62],
-  bumperLine: [0.715, 0.51],
-  bumpers: [[0.4, 0.03], [0.42, 0.035]],
-  strips: false,
-  spoiler: { z: -2.315, depth: 0.2, halfW: 0.66, height: 0.028 },
-  pipes: [0.58, 0.29, 0.042],
-  rails: false,
-  rearWiper: false
-};
-BODY_SPECS.gt = {
-  ...BODY_SPECS.sport,
-  name: 'gt',
-  zFront: 2.3,
-  zRear: -2.2,
-  wheelRadius: 0.365,
-  wheelZ: 1.36,
-  wheelX: 0.855,
-  archGap: 0.045,
-  archFlare: 0.05,
-  tuck: 0.07,
-  top: 1.29,
-  halfWidth: [[2.3, 0.9], [1.36, 0.925], [0.2, 0.905], [-1.36, 0.945], [-2.2, 0.91]],
-  sill: [[2.3, 0.19], [1.2, 0.18], [-1.2, 0.18], [-2.2, 0.24]],
-  shoulder: [[2.3, 0.52], [1.36, 0.66], [0, 0.64], [-1.36, 0.72], [-2.2, 0.72]],
-  edge: [[2.2, 0.63], [1.95, 0.71], [1.36, 0.83], [0.6, 0.845], [-0.3, 0.86], [-1.3, 0.925], [-1.8, 0.925], [-2.2, 0.895]],
-  crown: [[2.2, 0.025], [1.36, 0.03], [0.7, 0.035], [0.4, 0.004], [-1.8, 0.004], [-2.2, 0.01]],
-  tumble: [[2.3, 0.17], [1.36, 0.15], [0.2, 0.12], [-1.36, 0.19], [-2.2, 0.17]],
-  nose: { halfWidth: [0.55, 0.56, 2.3], edge: [0.34, 0.54, 2.2], crown: [0.24, 0.008, 2], sill: [0.18, 0.24, 2], shoulder: [0.36, 0.42, 2.2] },
-  tail: { halfWidth: [0.36, 0.7, 2.5], edge: [0.1, 0.86, 2.6], crown: [0.1, 0.004, 2], sill: [0.24, 0.36, 2], shoulder: [0.26, 0.68, 2.3] },
-  cabin: {
-    ...BODY_SPECS.sport.cabin,
-    cowl: 0.52, roofFront: -0.3, roofRear: -0.78, deck: -1.92,
-    roofY: [[-0.3, 1.26], [-0.55, 1.275], [-0.78, 1.262]],
-    rail: [0.555, 0.52],
-    roofEdge: 0.055,
-    pillars: [-0.76],
-    margins: { side: 0.13, foot: 0.3, flank: 0.1 }
-  },
-  doors: [0.46, -0.76],
-  handles: [-0.6],
-  headlight: [0.63, 0.575, 0.2, 0.034],
-  taillight: [0.565, 0.735, 0.17, 0.074],
-  roundTail: true,
-  grille: [-9, 0.1, 0.02], // (none: the air comes in below)
-  intake: [0.325, 0.6, 0.07],
-  plates: [0.465, 0.53],
-  bumperLine: [0.635, 0.42],
-  bumpers: [[0.36, 0.03], [0.4, 0.035]],
-  spoiler: { z: -2.2, depth: 0.32, halfW: 0.7, height: 0.055 },
-  pipes: [0.5, 0.28, 0.05]
-};
-// Davos taxis: ordinary estates (black, white or dark grey) with a lit roof sign
-BODY_SPECS.taxi = Object.assign({}, BODY_SPECS.sedan, { name: 'taxi', sign: true, rails: false });
-for (const spec of Object.values(BODY_SPECS)) {
+for (const spec of [BODY_SPECS.truck, BODY_SPECS.camper]) {
   // Kept for code that places lamp flares: lamp heights (front, rear) and centres across the car
   spec.lamps = [spec.headlight[1], spec.taillight[1]];
   spec.lampX = [spec.headlight[0], spec.taillight[0]];
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
-
-// Monotone cubic (Fritsch-Carlson) interpolation through [x, y] control points: smooth, never overshoots
-function smoothCurve(points) {
-  const pts = points.slice().sort((a, b) => a[0] - b[0]);
-  const n = pts.length;
-  if (n === 1) return () => pts[0][1];
-  const xs = pts.map((p) => p[0]);
-  const ys = pts.map((p) => p[1]);
-  const h = [];
-  const d = [];
-  for (let i = 0; i < n - 1; i++) {
-    h.push(xs[i + 1] - xs[i]);
-    d.push((ys[i + 1] - ys[i]) / h[i]);
-  }
-  const m = [d[0]];
-  for (let i = 1; i < n - 1; i++) {
-    if (d[i - 1] * d[i] <= 0) {
-      m.push(0);
-    } else {
-      const w1 = 2 * h[i] + h[i - 1];
-      const w2 = h[i] + 2 * h[i - 1];
-      m.push((w1 + w2) / (w1 / d[i - 1] + w2 / d[i]));
-    }
-  }
-  m.push(d[n - 2]);
-  return (x) => {
-    if (x <= xs[0]) return ys[0];
-    if (x >= xs[n - 1]) return ys[n - 1];
-    let i = 0;
-    while (x > xs[i + 1]) i++;
-    const t = (x - xs[i]) / h[i];
-    const t2 = t * t;
-    const t3 = t2 * t;
-    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h[i] * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h[i] * m[i + 1];
-  };
-}
 
 // 1 along the body, falling to 0 at the tip along a superelliptic quarter (vertical tangent at the tip)
 function endFactor(z, zTip, length, exponent = 2) {
@@ -875,9 +492,10 @@ function buildCarCabin(spec, detail = 1) {
 }
 
 /**
- * Half-width of a body's outer skin at height y of the cross-section at z (for decals & signs that hug the sides)
+ * Half-width of a body's outer skin at height y of the cross-section at z (for what hugs the sides)
  */
 function carBodyHalfWidthAt(spec, z, y) {
+  if (spec.car) return carHalfWidthAt(spec, z, y);
   const s = bodyProfile(spec)(z);
   const n1 = spec.lowerRound || BODY_LOWER_ROUND;
   const n2 = spec.upperRound || BODY_UPPER_ROUND;
@@ -898,40 +516,6 @@ function carBodyHalfWidthAt(spec, z, y) {
     }
   }
   return s.xE;
-}
-
-/**
- * A thin grid patch lying `offset` m off the body side (side = +1: +x) over z0..z1, y0..y1. UVs read from the
- * front of the car to the back on both sides (u = 0 at the front on the +x side, at the back on the -x side).
- */
-function buildCarSidePatch(spec, side, z0, z1, y0, y1, offset = 0.003, nz = 10, ny = 6) {
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-  for (let j = 0; j <= ny; j++) {
-    const v = j / ny;
-    const y = lerp(y0, y1, v);
-    for (let i = 0; i <= nz; i++) {
-      const u = i / nz;
-      const z = side > 0 ? lerp(z1, z0, u) : lerp(z0, z1, u);
-      positions.push(side * (carBodyHalfWidthAt(spec, z, y) + offset), y, z);
-      uvs.push(u, v);
-      if (i < nz && j < ny) {
-        const a = j * (nz + 1) + i;
-        const b = a + 1;
-        const c = a + nz + 1;
-        const d = c + 1;
-        // (one winding for both sides: z already runs the other way on the −x side, so the faces look outwards on both)
-        indices.push(a, b, c, b, d, c);
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  g.setIndex(indices);
-  g.computeVertexNormals();
-  return g;
 }
 
 function roundedRectShape(hw, hh, r) {
@@ -1032,8 +616,10 @@ function buildWheelWell(spec, side, z) {
   return part(mergeGeometries([wellOuter, wellInner]), CAR_PARTS.TRIM);
 }
 
+/** A wheel by itself about its own hub, side = +1 the left one: a passenger car's (js/car-bodies.js), or for whoever else gives
+ *  a `wheelRadius` the plain one (parts TYRE and ALLOY) */
 function buildSteerableWheelGeo(spec, side) {
-  return mergeGeometries(buildWheelParts(spec, side, false));
+  return spec.car ? buildCarWheel(spec, side) : mergeGeometries(buildWheelParts(spec, side, false));
 }
 
 function buildMirrors(spec) {
@@ -1049,87 +635,6 @@ function buildMirrors(spec) {
       .rotateZ(side * 0.35)
       .translate(side * (c.beltX + 0.04), c.beltY + 0.045, z);
     list.push(part(housing, CAR_PARTS.MIRROR), part(arm, CAR_PARTS.TRIM));
-  }
-  return list;
-}
-
-function buildRoofRails(spec) {
-  const L = carLayout(spec);
-  const cab = spec.cabin;
-  const list = [];
-  for (const side of [-1, 1]) {
-    const sections = [0.04, 0.1, 0.9, 0.96].map((t, i) => {
-      const z = lerp(cab.roofFront, cab.roofRear, t);
-      const c = L.cabin(z);
-      const x = side * c.railX * 0.8;
-      const y = L.cabinTop(c, x) + (i === 0 || i === 3 ? 0.004 : 0.05);
-      return [
-        new THREE.Vector3(x - 0.02, y - 0.016, z),
-        new THREE.Vector3(x + 0.02, y - 0.016, z),
-        new THREE.Vector3(x + 0.02, y + 0.016, z),
-        new THREE.Vector3(x - 0.02, y + 0.016, z)
-      ].reverse();
-    });
-    list.push(part(new LoftGeometry(sections, { capStart: true, capEnd: true }), CAR_PARTS.TRIM));
-  }
-  return list;
-}
-
-// NYC medallion roof light: a lit, gently tapered box on a black mount
-function taxiSignPlacement(spec) {
-  const L = carLayout(spec);
-  const cab = spec.cabin;
-  const z = lerp(cab.roofFront, cab.roofRear, 0.45);
-  const c = L.cabin(z);
-  return { z, y: c.railY + c.h };
-}
-
-function buildTaxiSign(spec) {
-  const { z, y } = taxiSignPlacement(spec);
-  const shape = new THREE.Shape();
-  const hw0 = 0.3;
-  const hw1 = 0.27;
-  const h = 0.15;
-  const r = 0.035;
-  shape.moveTo(-hw0, 0);
-  shape.lineTo(hw0, 0);
-  shape.lineTo(hw1, h - r);
-  shape.quadraticCurveTo(hw1 - 0.004, h, hw1 - r, h);
-  shape.lineTo(-hw1 + r, h);
-  shape.quadraticCurveTo(-hw1 + 0.004, h, -hw1, h - r);
-  shape.lineTo(-hw0, 0);
-  const sign = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.12,
-    bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.012,
-    bevelSegments: 2,
-    curveSegments: 3
-  }).translate(0, y + 0.03, z - 0.06);
-  const mount = new THREE.BoxGeometry(0.46, 0.04, 0.12).translate(0, y + 0.012, z);
-  return [part(sign, CAR_PARTS.SIGN), part(mount, CAR_PARTS.TRIM)];
-}
-
-// The lip on the tail (spec.spoiler), in the body's paint: a low wedge across it, rising to its trailing edge and
-// running out towards its ends
-function buildSpoiler(spec) {
-  const { z, depth, halfW, height } = spec.spoiler, body = bodyProfile(spec);
-  const top = (x, at) => { const s = body(at), t = Math.min(1, Math.abs(x) / s.xE); return s.yE + (s.yT - s.yE) * (1 - t * t); };
-  const base = Math.max(z, spec.zRear + spec.tail.edge[0]); // (the deck's height before it rolls down into the tail)
-  const sections = [-1, -0.9, -0.6, -0.2, 0.2, 0.6, 0.9, 1].map((u) => {
-    const x = u * halfW, rise = height * Math.min(1, (1 - Math.abs(u)) * 4 + 0.12), y = top(x, base);
-    return [new THREE.Vector3(x, top(x, z + depth) - 0.006, z + depth), new THREE.Vector3(x, y - 0.07, z + 0.012), new THREE.Vector3(x, y + rise, z)];
-  });
-  return part(new LoftGeometry(sections, { capStart: true, capEnd: true }), CAR_PARTS.BODY);
-}
-// The tailpipes under the tail (spec.pipes), a bright pair with dark throats
-function buildPipes(spec) {
-  const [x, y, r] = spec.pipes, list = [];
-  for (const side of [-1, 1]) for (const k of [-1.12, 1.12]) {
-    const at = [side * x + k * r, y, spec.zRear + 0.1];
-    list.push(part(new THREE.CylinderGeometry(r, r, 0.24, 12, 1, true).rotateX(Math.PI / 2).translate(...at), CAR_PARTS.ALLOY));
-    list.push(part(new THREE.RingGeometry(r * 0.78, r, 12).rotateY(Math.PI).translate(at[0], y, at[2] - 0.12), CAR_PARTS.ALLOY));
-    list.push(part(new THREE.CircleGeometry(r * 0.8, 12).rotateY(Math.PI).translate(at[0], y, at[2] - 0.119), CAR_PARTS.TRIM));
   }
   return list;
 }
@@ -1161,26 +666,23 @@ function buildBumpers(spec) {
   });
 }
 
+/** Body `spec` (an entry of BODY_SPECS) as one geometry (attributes position, normal, partId), with or without its wheels */
 function buildCarGeometry(spec, includeWheels = true) {
-  const parts = [buildCarBody(spec, 1), buildCarCabin(spec, 1), ...buildMirrors(spec)];
-  if (spec.strips !== false) parts.push(...buildBumpers(spec));
-  if (spec.spoiler) parts.push(buildSpoiler(spec));
-  if (spec.pipes) parts.push(...buildPipes(spec));
+  if (spec.car) return buildCar(spec, includeWheels);
+  const parts = [buildCarBody(spec, 1), buildCarCabin(spec, 1), ...buildMirrors(spec), ...buildBumpers(spec)];
   for (const side of [-1, 1]) {
     for (const z of [-spec.wheelZ, spec.wheelZ]) {
       if (includeWheels) parts.push(...buildWheelParts(spec, side, true, z));
       else parts.push(buildWheelWell(spec, side, z));
     }
   }
-  if (spec.rails) parts.push(...buildRoofRails(spec));
-  if (spec.sign) parts.push(...buildTaxiSign(spec));
   return mergeGeometries(parts);
 }
 
-// A ~250-triangle stand-in for distant cars (a few pixels tall): the same body & glasshouse lofted from a handful of
-// coarse sections, dark wheel blocks and the taxi's roof sign. Same attributes (partId, uv, normal) as the full
-// model, so it renders with the same material and per-instance paint.
+// A stand-in of a few hundred triangles for distant bodies (a few pixels tall): the same shape from a handful of coarse
+// sections with dark blocks for wheels. Same attributes as the full model, so it renders with the same material.
 function buildCarProxyGeometry(spec) {
+  if (spec.car) return buildCarFar(spec);
   const parts = [buildCarBody(spec, 0), buildCarCabin(spec, 0)];
   const r = spec.wheelRadius;
   for (const side of [-1, 1]) {
@@ -1188,28 +690,11 @@ function buildCarProxyGeometry(spec) {
       parts.push(part(new THREE.BoxGeometry(r * 0.6, r * 1.7, r * 1.7).translate(side * spec.wheelX, r * 0.88, z), CAR_PARTS.TYRE));
     }
   }
-  if (spec.sign) {
-    const { z, y } = taxiSignPlacement(spec);
-    parts.push(part(new THREE.BoxGeometry(0.58, 0.16, 0.16).translate(0, y + 0.1, z), CAR_PARTS.SIGN));
-  }
   return mergeGeometries(parts);
 }
 
-// Police roof light bar (Swiss: blue lenses only, flashing alternately on the two halves) for a body spec's roof, lit by
-// createLightbarMaterial
-function buildLightbarGeometry(spec = BODY_SPECS.sedan) {
-  const L = carLayout(spec);
-  const cab = spec.cabin;
-  const z = lerp(cab.roofFront, cab.roofRear, 0.32);
-  const c = L.cabin(z);
-  const y = c.railY + c.h;
-  const bar = roundedBox(0.13, 0.045, 1.12, 0.04, 0.02).rotateY(Math.PI / 2).translate(0, y + 0.075, z);
-  const parts = [part(bar, CAR_PARTS.SIGN)];
-  for (const side of [-1, 1]) {
-    parts.push(part(new THREE.BoxGeometry(0.06, 0.05, 0.16).translate(side * 0.42, y + 0.02, z), CAR_PARTS.TRIM));
-  }
-  return mergeGeometries(parts);
-}
+/** The police's light bar for the roof of `spec`, lit by createLightbarMaterial */
+const buildLightbarGeometry = (spec = BODY_SPECS.sedan) => buildCarLightbar(spec);
 
 let _lightbarMat = null;
 
@@ -1221,7 +706,7 @@ function createLightbarMaterial() {
   const lightbar = () => {
     const p = attribute('position', 'vec3');
     const partId = attribute('partId', 'float');
-    const isLens = step(abs(partId.sub(CAR_PARTS.SIGN)), 0.25);
+    const isLens = step(abs(partId.sub(CAR_PART.SIGN)), 0.25);
     const phase = fract(float(instanceIndex).mul(0.61803)).toVar();
     const t = fract(time.mul(1.6).add(phase)).toVar();
     const strobe = step(0.5, fract(t.mul(6.0)));
@@ -1292,391 +777,111 @@ const coverage = (d) => {
   return smoothstep(w, w.negate(), d);
 };
 
-// The word TAXI as strokes, [x0, y0, x1, y1] each: the letters 1 high about y = 0, the word centred on x = 0
-const TAXI_STROKES = [[-1.64, 0.5, -0.92, 0.5], [-1.28, 0.5, -1.28, -0.5], [-0.72, -0.5, -0.3, 0.5], [-0.3, 0.5, 0.12, -0.5], [-0.58, -0.18, -0.02, -0.18],
-  [0.38, -0.5, 1.12, 0.5], [0.38, 0.5, 1.12, -0.5], [1.52, -0.5, 1.52, 0.5]];
-/** How much of a roof sign's face at (u, v) (m from its middle, u to the reader's right) is lettering: TAXI, `height` m high */
-const taxiLettering = (u, v, height) => {
-  let d = null;
-  for (const [x0, y0, x1, y1] of TAXI_STROKES) {
-    const dx = x1 - x0, dy = y1 - y0, pu = u.div(height).sub(x0), pv = v.div(height).sub(y0), h = clamp(pu.mul(dx).add(pv.mul(dy)).div(dx * dx + dy * dy), 0.0, 1.0);
-    const s = length(vec2(pu.sub(h.mul(dx)), pv.sub(h.mul(dy))));
-    d = d ? min(d, s) : s;
-  }
-  return coverage(d.sub(0.1).mul(height));
-};
-
 const _carMaterialCache = new Map();
-/** carState.w from here on: the car carries plate w - OWN_PLATE of js/plates.js plateList(), whatever its paint */
-const OWN_PLATE = 10;
-// The most pillars, door shut lines and handles a body has (the shared shader is built for that many; a body with
-// fewer puts the rest CAR_FAR metres away, where no vertex is)
-const CAR_PILLARS = 3, CAR_DOORS = 3, CAR_HANDLES = 2, CAR_FAR = 1000, CAMPER_WINDOWS = 3;
 /**
- * Creates the TSL material for lofted vehicles.
- * Instanced traffic reads the per-instance `paintColor` (vec3) and `carState` (vec4: brake, left (+x) & right (-x)
- * turn signal, livery: 1 = police, OWN_PLATE + n = plate n of js/plates.js) attributes; with a fixed `fixedColorHex` (the player's taxi, wheels) the state is the
- * `material.userData.carState` uniform instead, with its fourth component controlling reverse lights.
+ * The material of body `spec`: a passenger car's (js/car-material.js), or the camper's below. Both read the instance's
+ * `paintColor` (vec3) and `carState` (vec4: brake, left (+x) & right (-x) turn signal, OWN_PLATE + n = plate n of
+ * js/plates.js). With `wheels`, that of the wheels of a passenger car drawn by themselves (buildSteerableWheelGeo).
  * Every mask is built once and shared by the colour, roughness, metalness & emissive graphs (TSL turns nodes used
  * more than once into temporaries), so the fragment shader evaluates each SDF a single time.
  */
-function createLoftedCarMaterial(spec, fixedColorHex = null) {
-  const cacheKey = `${spec.name}_${fixedColorHex ?? 'instanced'}`;
-  if (_carMaterialCache.has(cacheKey)) {
-    return _carMaterialCache.get(cacheKey);
-  }
+function createLoftedCarMaterial(spec, wheels = null) {
+  if (spec.car) return wheels === null ? createCarMaterial(spec) : createCarWheelMaterial(spec.wheelRadius);
+  if (_carMaterialCache.has(spec.name)) return _carMaterialCache.get(spec.name);
 
-  const L = carLayout(spec);
-  const cab = spec.cabin;
-  const fixed = fixedColorHex !== null;
-  const stateUniform = fixed ? uniform(new THREE.Vector4(0, 0, 0, 0)) : null;
-  const state = fixed ? stateUniform : attribute('carState', 'vec4');
-  const paint = fixed ? uniform(new THREE.Color(fixedColorHex)) : attribute('paintColor', 'vec3');
-
-  // Every number of the body's own (its layout, lamps, plates, doors) is a uniform, and the parts a body may lack
-  // (chrome strip, rear wiper, cladding, a third pillar) are built for all and switched by one: all the bodies share
-  // one shader, so Safari's GPU process compiles and holds one pipeline for the fleet instead of one a body (each was
-  // ~44 KB of WGSL; iOS kills that process at 300 MB)
-  const U = (v) => uniform(v);
-  const planeUniforms = (planes) => planes.map(([nx, ny, c]) => uniform(new THREE.Vector3(nx, ny, c)));
-  const on = (flag) => U(flag ? 1 : 0);
-  const axleZ = U(spec.wheelZ);
-  const wheelR = U(spec.wheelRadius);
-  const archR = U(L.archR);
-  const cowl = U(cab.cowl), deck = U(cab.deck), roofRear = U(cab.roofRear);
-
+  // (the camper only stands: no lamp of it is ever lit)
+  const L = carLayout(spec), cab = spec.cabin, archR = L.archR, { cowl, deck } = cab;
+  const paint = attribute('paintColor', 'vec3');
   // Glass outlines from the glasshouse layout: side windows in side view (z, y), windshield & backlight from above
   // (|x|, z). Each edge is pulled in by its pillar / frame width; the seal outline sits a little further out.
-  const bc = L.belt.cowl;
-  const bd = L.belt.deck;
-  const rf = L.rail.front;
-  const rm = L.rail.mid;
-  const rr = L.rail.rear;
-  const sidePoly = [[cab.cowl, bc.y], [cab.roofFront, rf.y], [L.rail.roofMid, rm.y], [cab.roofRear, rr.y], [cab.deck, bd.y]];
-  const { side: sideM, foot: footM, flank: flankM } = cab.margins || { side: 0.065, foot: 0.045, flank: 0.065 };
-  const sideGlassPlanes = planeUniforms(polygonPlanes(sidePoly, [0.05, 0.03, 0.03, sideM, 0.02]));
-  const sideSealPlanes = planeUniforms(polygonPlanes(sidePoly, [0.034, 0.016, 0.016, sideM - 0.015, 0.004]));
-  const frontPoly = [[-1, cab.cowl], [-1, cab.roofFront], [rf.x, cab.roofFront], [bc.x, cab.cowl]];
-  const frontGlassPlanes = planeUniforms(polygonPlanes(frontPoly, [0, 0.045, 0.06, 0.05]));
-  const frontSealPlanes = planeUniforms(polygonPlanes(frontPoly, [0, 0.03, 0.045, 0.035]));
-  const rearPoly = [[-1, cab.roofRear], [-1, cab.deck], [bd.x, cab.deck], [rr.x, cab.roofRear]];
-  const rearGlassPlanes = planeUniforms(polygonPlanes(rearPoly, [0, footM, flankM, 0.05]));
-  const rearSealPlanes = planeUniforms(polygonPlanes(rearPoly, [0, footM - 0.015, flankM - 0.015, 0.035]));
-  const [hlX, hlY, hlW, hlH] = spec.headlight.map(U);
-  const [tlX, tlY, tlW, tlH] = spec.taillight.map(U);
-  const tallLamp = on(spec.taillight[3] > spec.taillight[2]); // (taller SUV lamps stack their sections vertically)
-  // (twin round lamps, spec.roundTail: the lamp folded about its middle, a disc of its height on either side)
-  const roundTail = on(spec.roundTail), [, , tailW, tailH] = spec.taillight;
-  const tlHalfW = U(spec.roundTail ? tailH : tailW), tlCorner = U(spec.roundTail ? tailH : 0.022), tlFold = U(tailW - tailH);
-  const [grY, grW, grH] = spec.grille.map(U);
-  const [inY, inW, inH] = spec.intake.map(U);
-  const [plateF, plateR] = spec.plates.map(U);
-  const zFront = U(spec.zFront), zRear = U(spec.zRear);
-  const frontZone = zFront.sub(0.55);
-  const rearZone = zRear.add(0.55);
-  const sillY = U(spec.sill[1][1]);
-  const rearSill = U(spec.tail.sill[1]);
-  const signY = U(taxiSignPlacement(spec).y + 0.105);
-  const bumperLine = spec.bumperLine.map(U);
-  const bumperRear = U(spec.bumpers[1][0]);
-  const tailEdge = U(spec.tail.edge[1]);
-  const bcY = U(bc.y), bdY = U(bd.y);
-  const claddingY = U(spec.cladding || 0), hasCladding = on(spec.cladding > 0);
+  const { cowl: bc, deck: bd } = L.belt, { front: rf, mid: rm, rear: rr } = L.rail;
+  const sidePoly = [[cowl, bc.y], [cab.roofFront, rf.y], [L.rail.roofMid, rm.y], [cab.roofRear, rr.y], [deck, bd.y]];
+  const frontPoly = [[-1, cowl], [-1, cab.roofFront], [rf.x, cab.roofFront], [bc.x, cowl]];
+  const rearPoly = [[-1, cab.roofRear], [-1, deck], [bd.x, deck], [rr.x, cab.roofRear]];
+  const [hlX, hlY, hlW, hlH] = spec.headlight, [tlX, tlY, tlW, tlH] = spec.taillight, [grY, grW, grH] = spec.grille, [inY, inW, inH] = spec.intake, [plateF, plateR] = spec.plates;
   const one = float(1.0);
 
-  const p = attribute('position', 'vec3');
-  const n = attribute('normal', 'vec3');
-  const partId = attribute('partId', 'float');
+  const p = attribute('position', 'vec3'), n = attribute('normal', 'vec3'), partId = attribute('partId', 'float');
   const isPart = (id) => step(abs(partId.sub(id)), 0.25);
-  const isBody = isPart(CAR_PARTS.BODY);
-  const isWindow = isPart(CAR_PARTS.WINDOW);
-  const isTyre = isPart(CAR_PARTS.TYRE);
-  const isAlloy = isPart(CAR_PARTS.ALLOY);
-  const isTrim = isPart(CAR_PARTS.TRIM);
-  const isMirror = isPart(CAR_PARTS.MIRROR);
-  const isSign = isPart(CAR_PARTS.SIGN);
-  const ax = abs(p.x);
-  const isSide = smoothstep(0.45, 0.7, abs(n.x));
-  const front = smoothstep(0.12, 0.38, n.z).mul(step(frontZone, p.z)).mul(isBody);
-  const rear = smoothstep(0.12, 0.38, n.z.negate()).mul(step(p.z, rearZone)).mul(isBody);
+  const isBody = isPart(CAR_PARTS.BODY), isWindow = isPart(CAR_PARTS.WINDOW), isTyre = isPart(CAR_PARTS.TYRE), isAlloy = isPart(CAR_PARTS.ALLOY);
+  const isTrim = isPart(CAR_PARTS.TRIM), isMirror = isPart(CAR_PARTS.MIRROR);
+  const ax = abs(p.x), onSide = smoothstep(0.45, 0.7, abs(n.x)).mul(isBody);
+  const front = smoothstep(0.12, 0.38, n.z).mul(step(spec.zFront - 0.55, p.z)).mul(isBody);
+  const rear = smoothstep(0.12, 0.38, n.z.negate()).mul(step(p.z, spec.zRear + 0.55)).mul(isBody);
   const under = smoothstep(-0.25, -0.55, n.y).mul(isBody);
-  const belt = mix(bdY, bcY, clamp(p.z.sub(deck).div(cowl.sub(deck)), 0.0, 1.0));
+  const belt = mix(float(bd.y), float(bc.y), clamp(p.z.sub(deck).div(cowl - deck), 0.0, 1.0));
 
-  // Glasshouse: side windows (minus the B / C pillars), windshield & backlight, their black seals, chrome sill strip
-  let sideG = polygonDistance(p.z, p.y, sideGlassPlanes, 0.07);
-  for (let k = 0; k < CAR_PILLARS; k++) sideG = max(sideG, float(0.036).sub(abs(p.z.sub(U(cab.pillars[k] ?? CAR_FAR)))));
-  const backlight = coverage(polygonDistance(ax, p.z, rearGlassPlanes, 0.09)).mul(isWindow);
-  const glass = max(max(coverage(sideG), coverage(polygonDistance(ax, p.z, frontGlassPlanes, 0.09))), backlight.div(max(isWindow, 1e-4)))
-    .mul(isWindow);
-  const seal = max(
-    coverage(polygonDistance(p.z, p.y, sideSealPlanes, 0.07)),
-    max(coverage(polygonDistance(ax, p.z, frontSealPlanes, 0.09)), coverage(polygonDistance(ax, p.z, rearSealPlanes, 0.09)))
-  ).mul(isWindow);
-  const chromeBelt = smoothstep(0.003, 0.006, p.y.sub(belt))
-    .mul(smoothstep(0.016, 0.012, p.y.sub(belt)))
-    .mul(smoothstep(0.5, 0.7, abs(n.x)))
-    .mul(step(deck.add(0.05), p.z))
-    .mul(step(p.z, cowl.sub(0.08)))
-    .mul(isWindow)
-    .mul(on(spec.chrome));
-  const chmsl = roundedRect(vec2(p.x, p.z.sub(roofRear.sub(0.075))), vec2(0.14, 0.012), 0.005).mul(backlight).mul(step(n.z, -0.1));
-  const rearWiper = roundedRect(vec2(p.x.add(0.15), p.z.sub(deck.add(0.075))), vec2(0.22, 0.006), 0.003).mul(backlight).mul(on(spec.rearWiper));
+  const panes = (side, frontBack, rearBack) => max(coverage(polygonDistance(p.z, p.y, polygonPlanes(sidePoly, side), 0.07)),
+    max(coverage(polygonDistance(ax, p.z, polygonPlanes(frontPoly, frontBack), 0.09)), coverage(polygonDistance(ax, p.z, polygonPlanes(rearPoly, rearBack), 0.09)))).mul(isWindow);
+  const glass = panes([0.05, 0.03, 0.03, 0.065, 0.02], [0, 0.045, 0.06, 0.05], [0, 0.045, 0.065, 0.05]);
+  const seal = panes([0.034, 0.016, 0.016, 0.05, 0.004], [0, 0.03, 0.045, 0.035], [0, 0.03, 0.05, 0.035]);
 
-  // Wheel arches: distance from the nearest axle in side view (or from the hub of a centred, spinning wheel)
-  const isCenteredWheel = step(abs(p.z), wheelR.add(0.05)).mul(max(isTyre, isAlloy));
-  const wheelVec = mix(vec2(abs(p.z).sub(axleZ), p.y.sub(wheelR)), vec2(p.z, p.y), isCenteredWheel);
-  const wheelDist = length(wheelVec);
-  // (the arch's inner wall: dark and dull, or it catches the sky's light round the tyre)
-  const archWall = max(step(abs(wheelVec.x), archR.add(0.008)).mul(step(p.y, wheelR)), step(wheelDist, archR)).mul(isBody);
+  // Wheel arches: distance from the nearest axle in side view (the arch's inner wall: dark and dull)
+  const wheelVec = vec2(abs(p.z).sub(spec.wheelZ), p.y.sub(spec.wheelRadius)), wheelDist = length(wheelVec);
+  const archWall = max(step(abs(wheelVec.x), archR + 0.008).mul(step(p.y, spec.wheelRadius)), step(wheelDist, archR)).mul(isBody);
 
   // Lamps, grilles & plates on the nose and tail (projected along z, so the lamps wrap around the corners)
-  const hlUV = vec2(ax.sub(hlX), p.y.sub(hlY));
-  const headlight = roundedRect(hlUV, vec2(hlW, hlH), 0.01).mul(smoothstep(0.02, 0.25, n.z)).mul(step(frontZone, p.z)).mul(isBody);
-  const turnFront = smoothstep(hlX.add(hlW.mul(0.65)), hlX.add(hlW.mul(0.72)), ax).mul(headlight);
-  const divider = smoothstep(max(fwidth(ax), 0.007), 0.002, abs(hlUV.x.add(hlW.mul(0.1))));
-  const headlightLens = roundedRect(hlUV, vec2(hlW.sub(0.012), hlH.sub(0.012)), 0.006)
-    .mul(headlight).mul(one.sub(max(divider, turnFront)));
-  const drlDist = abs(hlUV.y.add(hlH.mul(0.6)));
-  const drlEdge = max(fwidth(drlDist), 0.006);
-  const drl = smoothstep(drlEdge, 0.0, drlDist).mul(headlight).mul(one.sub(turnFront));
+  const hlUV = vec2(ax.sub(hlX), p.y.sub(hlY)), tlUV = vec2(ax.sub(tlX), p.y.sub(tlY));
+  const headlight = roundedRect(hlUV, vec2(hlW, hlH), 0.01).mul(smoothstep(0.02, 0.25, n.z)).mul(step(spec.zFront - 0.55, p.z)).mul(isBody);
+  const lens = roundedRect(hlUV, vec2(hlW - 0.012, hlH - 0.012), 0.006).mul(headlight), turnFront = step(hlX + hlW * 0.68, ax).mul(headlight);
+  const taillight = roundedRect(tlUV, vec2(tlW, tlH), 0.022).mul(smoothstep(0.02, 0.25, n.z.negate())).mul(step(p.z, spec.zRear + 0.55)).mul(isBody);
+  const tailLens = roundedRect(tlUV, vec2(tlW - 0.006, tlH - 0.006), 0.017).mul(taillight), tailAt = tlUV.y.div(tlH);
   const grille = roundedRect(vec2(p.x, p.y.sub(grY)), vec2(grW, grH), 0.015).mul(front);
   const intake = roundedRect(vec2(p.x, p.y.sub(inY)), vec2(inW, inH), 0.04).mul(front);
   // Swiss plates (plates.js): front 300 × 80 mm, rear long format 500 × 110 mm
   const plateFront = roundedRect(vec2(p.x, p.y.sub(plateF)), vec2(0.15, 0.04), 0.006).mul(front);
-  const tlUV = vec2(ax.sub(tlX), p.y.sub(tlY));
-  const tlAt = vec2(mix(tlUV.x, abs(tlUV.x).sub(tlFold), roundTail), tlUV.y);
-  const taillight = roundedRect(tlAt, vec2(tlHalfW, tlH), tlCorner)
-    .mul(smoothstep(0.02, 0.25, n.z.negate()))
-    .mul(step(p.z, rearZone))
-    .mul(isBody);
-  // Sedans use horizontal lenses; taller SUV lamps stack their three sections vertically.
-  // (Round ones: the hearts of the outer pair are amber, those of the inner pair clear, the rings round them red.)
-  const tailHeart = smoothstep(0.52, 0.38, length(tlAt).div(tlH)).mul(sign(tlUV.x));
-  const tailAxis = mix(mix(tlUV.x.div(tlW), tlUV.y.div(tlH), tallLamp), tailHeart, roundTail);
-  const tailDivider = coverage(min(abs(tailAxis.sub(0.52)), abs(tailAxis.add(0.55))).sub(0.025));
-  const tailLens = roundedRect(tlAt, vec2(tlHalfW.sub(0.006), tlH.sub(0.006)), tlCorner.sub(0.005))
-    .mul(taillight).mul(one.sub(tailDivider));
-  const turnRearSection = smoothstep(0.50, 0.54, tailAxis);
-  const reverseRearSection = smoothstep(-0.53, -0.57, tailAxis);
-  const turnRear = turnRearSection.mul(tailLens);
-  const redLens = tailLens.mul(one.sub(max(turnRearSection, reverseRearSection)));
   const plateRear = roundedRect(vec2(p.x, p.y.sub(plateR)), vec2(0.25, 0.055), 0.006).mul(rear);
-  const platePocket = roundedRect(vec2(p.x, p.y.sub(plateR.add(0.01))), vec2(0.29, 0.1), 0.03).mul(rear);
-  const trunkHandle = roundedRect(vec2(p.x, p.y.sub(plateR.add(0.125))), vec2(0.18, 0.012), 0.008).mul(rear);
-  const plateRecess = max(
-    roundedRect(vec2(p.x, p.y.sub(plateF)), vec2(0.168, 0.056), 0.01).mul(front),
-    roundedRect(vec2(p.x, p.y.sub(plateR)), vec2(0.27, 0.073), 0.016).mul(rear)
-  );
-  const rearValance = smoothstep(rearSill.add(0.07), rearSill.add(0.015), p.y).mul(rear);
-  const reflector = roundedRect(vec2(ax.sub(0.64), p.y.sub(bumperRear.add(0.065))), vec2(0.065, 0.012), 0.006).mul(rear);
-  const trunkWidth = mix(tlX.sub(tlW).sub(0.025), tlX, smoothstep(tlY.sub(tlH), tailEdge, p.y));
-  const trunkEdge = max(ax.sub(trunkWidth), bumperLine[1].sub(p.y));
-  const panelSeam = max(
-    smoothstep(0.006, 0.0025, abs(p.y.sub(bumperLine[0]))).mul(step(ax, hlX.sub(hlW.mul(0.6)))).mul(front),
-    coverage(abs(trunkEdge).sub(0.003)).mul(rear)
-  );
-  const cowlPanel = smoothstep(cowl.add(0.085), cowl.add(0.07), p.z)
-    .mul(smoothstep(cowl.sub(0.04), cowl.sub(0.02), p.z))
-    .mul(step(0.6, n.y))
-    .mul(isBody);
-  const signFace = smoothstep(0.55, 0.75, abs(n.z)).mul(isSign);
-  const signGlyph = taxiLettering(p.x.mul(sign(n.z)), p.y.sub(signY), 0.088); // (read from ahead and from behind)
-  const mirrorGlass = isMirror.mul(step(0.55, n.z.negate()));
-  const lamp = max(headlight, taillight);
-  const plates = max(plateFront, plateRear);
-  const cladding = max(smoothstep(claddingY.add(0.01), claddingY.sub(0.01), p.y), smoothstep(archR.add(0.075), archR.add(0.06), wheelDist))
-    .mul(isBody)
-    .mul(one.sub(lamp))
-    .mul(one.sub(plates))
-    .mul(hasCladding);
+  const cladding = max(smoothstep(spec.cladding + 0.01, spec.cladding - 0.01, p.y), smoothstep(archR + 0.075, archR + 0.06, wheelDist))
+    .mul(isBody).mul(one.sub(max(max(headlight, taillight), max(plateFront, plateRear))));
 
-  // 5-spoke alloys (branchless 5-ray star SDF) with rim ring & hub, lug ribs on the tyre tread
-  const wDir = wheelVec.div(max(wheelDist, 0.0001));
-  let spokes = float(0.0);
-  for (let k = 0; k < 5; k++) {
-    const ang = (k * Math.PI * 2) / 5;
-    const cs = Math.cos(ang);
-    const sn = Math.sin(ang);
-    const alongSpoke = wDir.x.mul(cs).add(wDir.y.mul(sn));
-    const perp = abs(wDir.x.mul(sn).sub(wDir.y.mul(cs))).mul(wheelDist);
-    spokes = max(spokes, smoothstep(0.034, 0.018, perp).mul(step(0.0, alongSpoke)));
-  }
-  const rimRing = smoothstep(wheelR.mul(0.56), wheelR.mul(0.6), wheelDist);
-  const centerHub = smoothstep(0.068, 0.042, wheelDist);
-  const centerCap = smoothstep(0.03, 0.018, wheelDist);
-  const valveDot = smoothstep(0.028, 0.014, length(wheelVec.sub(vec2(0.0, wheelR.mul(-0.48)))));
-  const alloyMetal = clamp(max(max(spokes, valveDot), max(rimRing, centerHub)).sub(centerCap.mul(0.85)), 0.0, 1.0);
-
-  // Black plastic & rubber (grilles, seals, trims, tyres, cladding) is matte; lamps, glass & chrome are glossy
-  const matte = max(
-    max(max(isTyre, isTrim), max(intake, grille)),
-    max(max(rearValance, max(under, archWall)), max(max(cowlPanel, cladding), max(rearWiper, seal.mul(one.sub(max(glass, chromeBelt))))))
-  );
-
-  // ---- Colour ---------------------------------------------------------------------------------------------------
-  // Liveries: the Kantonspolizei Graubünden's patrol cars (white estates with a fluorescent-orange retro-reflective
-  // band and a blue stripe along the flanks, "POLIZEI" in blue on the front doors and bonnet, the cantonal shield on
-  // the wings, the force's trilingual name small on the rear doors: the lettering from plates.js's livery atlas).
-  // Davos taxis carry only their roof sign.
-  const isPoliceCar = fixed ? float(0) : step(0.5, state.w).mul(step(state.w, 1.5));
-  const isPolice = isPoliceCar.mul(isSide).mul(isBody);
-  const along = smoothstep(zRear.add(0.22), zRear.add(0.3), p.z).mul(smoothstep(zFront.sub(0.28), zFront.sub(0.36), p.z));
-  const orangeBand = smoothstep(0.505, 0.51, p.y).mul(smoothstep(0.655, 0.65, p.y)).mul(along);
-  const blueStripe = smoothstep(0.455, 0.46, p.y).mul(smoothstep(0.5, 0.495, p.y)).mul(along);
-  const band = max(orangeBand, blueStripe);
-  const LA = LIVERY_ATLAS, LS = LA.side, LH = LA.hood;
-  const livery = liveryAtlasTexture();
-  // Flank decals, read from outside: the nose to the viewer's left on the +x side, to the right on the -x side
-  const sideU = mix(p.z.sub(LS.zRear), float(LS.zFront).sub(p.z), step(0.0, n.x)).div(LS.zFront - LS.zRear);
-  const sideV = float(LS.top).sub(p.y).div(LS.top - LS.bottom);
-  const sideUV = vec2(sideU.mul(LS.w).add(LS.x).div(LA.w), one.sub(sideV.mul(LS.h).add(LS.y).div(LA.h)));
-  const inSide = step(abs(sideU.sub(0.5)), 0.5).mul(step(abs(sideV.sub(0.5)), 0.5));
-  const sideDecal = livery ? texture(livery, sideUV) : vec4(0.0);
-  // The bonnet's decal, read from ahead
-  const hoodU = p.x.add(LH.halfWidth).div(2 * LH.halfWidth);
-  const hoodV = p.z.sub(LH.zCowl).div(LH.zNose - LH.zCowl);
-  const hoodUV = vec2(hoodU.mul(LH.w).add(LH.x).div(LA.w), one.sub(hoodV.mul(LH.h).add(LH.y).div(LA.h)));
-  const onHood = isPoliceCar.mul(isBody).mul(step(0.6, n.y)).mul(step(abs(hoodU.sub(0.5)), 0.5)).mul(step(abs(hoodV.sub(0.5)), 0.5));
-  const hoodDecal = livery ? texture(livery, hoodUV) : vec4(0.0);
-  const decalA = max(sideDecal.a.mul(inSide).mul(isPolice), hoodDecal.a.mul(onHood));
-  const decalRGB = mix(sideDecal.rgb, hoodDecal.rgb, onHood);
-  const foil = mix(color(POLICE_ORANGE), color(POLICE_BLUE), blueStripe);
-  const painted = mix(mix(paint, foil, band.mul(isPolice)), decalRGB, decalA);
-
-  // Panel shading: soft occlusion low down & under the arch lips; unpainted cladding (SUVs); door shut lines &
-  // handles; trunk / hood shut lines; black cowl panel under the windshield
-  const archLip = smoothstep(archR.add(0.05), archR.sub(0.005), wheelDist).mul(smoothstep(0.6, 0.9, ax));
-  const ao = smoothstep(0.2, 0.62, p.y).mul(0.22).add(0.78).mul(one.sub(archLip.mul(0.55)));
-  const onDoors = isSide.mul(smoothstep(sillY.add(0.04), sillY.add(0.07), p.y)).mul(smoothstep(0.0, -0.015, p.y.sub(belt)));
+  // Door shut lines & handles, the box (BODY_SPECS.camper): framed windows, the door with its own window, a stripe
+  const onDoors = onSide.mul(step(0.55, p.y)).mul(step(p.y, belt));
   let seams = float(0.0);
-  for (let k = 0; k < CAR_DOORS; k++) seams = max(seams, smoothstep(0.009, 0.003, abs(p.z.sub(U(spec.doors[k] ?? CAR_FAR)))));
-  for (let k = 0; k < CAR_HANDLES; k++) {
-    seams = max(seams, roundedRect(vec2(p.z.sub(U(spec.handles[k] ?? CAR_FAR)), p.y.sub(belt.sub(0.095))), vec2(0.06, 0.011), 0.008));
+  for (const z of spec.doors) seams = max(seams, smoothstep(0.009, 0.003, abs(p.z.sub(z))));
+  for (const z of spec.handles) seams = max(seams, roundedRect(vec2(p.z.sub(z), p.y.sub(belt.sub(0.095))), vec2(0.06, 0.011), 0.008));
+  let body = mix(paint.mul(smoothstep(0.2, 0.62, p.y).mul(0.22).add(0.78)), color(0x1e2124), cladding).mul(one.sub(seams.mul(onDoors).mul(0.55)));
+  let boxGlass = float(0.0);
+  if (spec.camper) {
+    const { windows, door: [doorZ, doorW, doorLow, doorTop], stripe } = spec.camper, doorHalf = (doorTop - doorLow) / 2, doorAt = vec2(p.z.sub(doorZ), p.y.sub((doorLow + doorTop) / 2));
+    let frame = float(0.0);
+    for (const [z, w, y, h] of windows) {
+      const at = vec2(p.z.sub(z), p.y.sub(y));
+      boxGlass = max(boxGlass, roundedRect(at, vec2(w, h), 0.07));
+      frame = max(frame, roundedRect(at, vec2(w + 0.035, h + 0.035), 0.09));
+    }
+    const doorLine = roundedRect(doorAt, vec2(doorW, doorHalf), 0.05).sub(roundedRect(doorAt, vec2(doorW - 0.018, doorHalf - 0.018), 0.04));
+    const doorPane = roundedRect(doorAt.sub(vec2(0, doorHalf * 0.45)), vec2(doorW - 0.09, doorHalf * 0.22), 0.05);
+    boxGlass = max(boxGlass, doorPane.mul(step(p.x, 0.0))).mul(onSide);
+    body = mix(body, color(0x5d6369), step(stripe[0], p.y).mul(step(p.y, stripe[1])).mul(onSide).mul(step(p.z, 1.15)));
+    body = mix(body, color(0x26292c), max(frame, doorLine.mul(step(p.x, 0.0))).mul(onSide));
+    body = mix(body, mix(color(0x141b21), color(0x2b3640), smoothstep(1.7, 2.5, p.y)), boxGlass);
   }
-  let body = mix(painted.mul(ao), color(0x1e2124), cladding);
-  body = body.mul(one.sub(seams.mul(onDoors).mul(0.55))).mul(one.sub(panelSeam.mul(0.5)));
-  body = mix(body, color(0x15181b), cowlPanel);
-  // A camper's box (BODY_SPECS.camper): framed windows, the door with its own window, a stripe (a body without them puts
-  // them CAR_FAR metres away)
-  const cp = spec.camper || {}, cpWin = cp.windows || [], cpDoor = cp.door || [CAR_FAR, 0.1, 0, 0.1], cpStripe = cp.stripe || [CAR_FAR, CAR_FAR];
-  const onBoxSide = isSide.mul(isBody);
-  let boxGlass = float(0.0), boxFrame = float(0.0);
-  for (let k = 0; k < CAMPER_WINDOWS; k++) {
-    const [wz, ww, wy, wh] = cpWin[k] || [CAR_FAR, 0.1, 0, 0.1];
-    const at = vec2(p.z.sub(U(wz)), p.y.sub(U(wy)));
-    boxGlass = max(boxGlass, roundedRect(at, vec2(U(ww), U(wh)), 0.07));
-    boxFrame = max(boxFrame, roundedRect(at, vec2(U(ww + 0.035), U(wh + 0.035)), 0.09));
-  }
-  const doorMid = U((cpDoor[2] + cpDoor[3]) / 2), doorHalf = U((cpDoor[3] - cpDoor[2]) / 2);
-  const doorAt = vec2(p.z.sub(U(cpDoor[0])), p.y.sub(doorMid));
-  const doorLine = roundedRect(doorAt, vec2(U(cpDoor[1]), doorHalf), 0.05).sub(roundedRect(doorAt, vec2(U(cpDoor[1] - 0.018), doorHalf.sub(0.018)), 0.04))
-    .mul(step(p.x, 0.0));
-  const doorWin = roundedRect(vec2(p.z.sub(U(cpDoor[0])), p.y.sub(doorMid.add(doorHalf.mul(0.45)))), vec2(U(cpDoor[1] - 0.09), doorHalf.mul(0.22)), 0.05).mul(step(p.x, 0.0));
-  boxGlass = max(boxGlass, doorWin).mul(onBoxSide);
-  boxFrame = max(boxFrame, doorLine).mul(onBoxSide);
-  const boxStripe = smoothstep(U(cpStripe[0]).sub(0.005), U(cpStripe[0]), p.y).mul(smoothstep(U(cpStripe[1]).add(0.005), U(cpStripe[1]), p.y))
-    .mul(onBoxSide).mul(step(p.z, U(1.15)));
-  body = mix(body, color(0x5d6369), boxStripe);
-  body = mix(body, color(0x26292c), boxFrame);
-  body = mix(body, mix(color(0x141b21), color(0x2b3640), smoothstep(-0.4, 0.4, p.y.sub(U(2.1)))), boxGlass);
-
-  // Nose: slatted grilles and broad divided reflectors inside squared lamp housings, with outer amber indicators.
-  const slats = step(0.5, fract(p.y.mul(42.0))).mul(0.4).add(0.6);
-  body = mix(body, color(0x111417).mul(slats), max(intake, grille));
-  const lensShade = smoothstep(0.0, hlH, abs(hlUV.y)).mul(0.35).add(0.65);
-  const lampColor = mix(mix(color(0x30383e), color(0xc2ccd2).mul(lensShade), headlightLens), color(0xe4e9eb), drl);
-  body = mix(body, mix(lampColor, color(0xc5802b), turnFront), headlight);
-  // Tail: thin rubber seals around divided red, amber and clear lenses.
-  const tailShade = smoothstep(0.0, tlH, abs(tlUV.y)).mul(-0.3).add(1.0);
-  const tailColor = mix(mix(color(0xae1821).mul(tailShade), color(0xc56b18), turnRearSection), color(0xbac4c9), reverseRearSection);
-  body = mix(body, color(0x15181b), rearValance);
-  body = mix(body, color(0x7a0a10), reflector);
+  body = mix(body, color(0x111417).mul(step(0.5, fract(p.y.mul(42.0))).mul(0.4).add(0.6)), max(intake, grille));
+  body = mix(body, mix(mix(color(0x30383e), color(0xc2ccd2), lens), color(0xc5802b), turnFront), headlight);
   body = mix(body, color(0x222326), taillight);
-  body = mix(body, tailColor, tailLens);
-  // Shaded recess and handle sit in the painted trunk / hatch, above the bumper.
-  const pocketShade = smoothstep(plateR.sub(0.09), plateR.add(0.115), p.y).mul(-0.25).add(0.9);
-  body = mix(body, body.mul(pocketShade), platePocket);
-  body = mix(body, color(0x303438), trunkHandle);
-  body = mix(body, color(0x24292d), plateRecess);
-  // One of the atlas's plates per car (from its paint; the player's car carries plate 0, from Graubünden): the rear plate
-  // read from behind (x mirrored), the front one from ahead
-  // (the patrol cars carry POLICE_PLATE, which no other car does: a hash landing on it moves on to the next plate)
-  const hashedVariant = fixed ? float(0) : floor(fract(paint.r.mul(7).add(paint.g.mul(13)).add(paint.b.mul(17))).mul(PLATE_COUNT));
-  // (a car of the player's own its own one: carState.w = OWN_PLATE + its index)
-  const plateVariant = fixed ? hashedVariant : mix(
-    mix(hashedVariant.add(step(abs(hashedVariant.sub(POLICE_PLATE)), 0.5)), float(POLICE_PLATE), isPoliceCar),
-    floor(state.w.sub(OWN_PLATE).add(0.5)), step(OWN_PLATE - 0.5, state.w)
-  );
-  const plateRow = floor(plateVariant.div(PLATE_ATLAS.cols)), plateCol = plateVariant.sub(plateRow.mul(PLATE_ATLAS.cols));
+  body = mix(body, mix(mix(color(0xae1821), color(0xc56b18), step(0.52, tailAt)), color(0xbac4c9), step(tailAt, -0.55)), tailLens);
+  // One of the atlas's plates by the paint (not the patrol cars' POLICE_PLATE): the rear one read from behind (x mirrored)
+  const hashed = floor(fract(paint.r.mul(7).add(paint.g.mul(13)).add(paint.b.mul(17))).mul(PLATE_COUNT)), plate = hashed.add(step(abs(hashed.sub(POLICE_PLATE)), 0.5));
+  const plateRow = floor(plate.div(PLATE_ATLAS.cols)), plateCol = plate.sub(plateRow.mul(PLATE_ATLAS.cols)), plateAtlas = plateAtlasTexture();
   const atlasUV = (u, v, top, h) => vec2(plateCol.add(u).div(PLATE_ATLAS.cols), one.sub(plateRow.add(one.sub(v)).mul(h).add(top).div(PLATE_ATLAS.size)));
-  const plateAtlas = plateAtlasTexture();
-  const rearPlateColor = texture(plateAtlas, atlasUV(p.x.div(-0.5).add(0.5), p.y.sub(plateR).div(0.11).add(0.5), 0, PLATE_ATLAS.rearH)).rgb;
-  const frontPlateColor = texture(plateAtlas, atlasUV(p.x.div(0.3).add(0.5), p.y.sub(plateF).div(0.08).add(0.5), PLATE_ATLAS.frontY, PLATE_ATLAS.frontH)).rgb;
-  body = mix(body, color(0xf2f2ee), plates);
-  body = mix(body, rearPlateColor, plateRear);
-  body = mix(body, frontPlateColor, plateFront);
+  body = mix(body, texture(plateAtlas, atlasUV(p.x.div(-0.5).add(0.5), p.y.sub(plateR).div(0.11).add(0.5), 0, PLATE_ATLAS.rearH)).rgb, plateRear);
+  body = mix(body, texture(plateAtlas, atlasUV(p.x.div(0.3).add(0.5), p.y.sub(plateF).div(0.08).add(0.5), PLATE_ATLAS.frontY, PLATE_ATLAS.frontH)).rgb, plateFront);
   body = mix(body, color(0x0e1013), max(under, archWall));
 
-  // Glasshouse: tinted glass, black seals & B / C pillars, painted roof & A pillars, chrome sill strip, CHMSL
-  const glassCol = mix(color(0x0a1016), color(0x1a2632), smoothstep(0.2, 0.9, n.y));
-  let windowCol = mix(mix(mix(mix(paint, color(0x111315), seal), glassCol, glass), color(0xc9ced3), chromeBelt), color(0x6a0a0e), chmsl);
-  windowCol = mix(windowCol, color(0x15181b), rearWiper);
-
-  // Mirror caps (paint, glass facing back), taxi roof light, trims, alloys & tyres
-  const mirrorCol = mix(paint, color(0x7c8a94), mirrorGlass);
-  const signCol = mix(color(0xf3efe2), mix(color(0xffe9a0), color(0x0c0d0f), signGlyph), signFace);
-  const alloyCol = mix(color(0x0b0e12), color(0xd8e0e8), alloyMetal);
-  const treadZone = smoothstep(wheelR.mul(0.74), wheelR.mul(0.83), wheelDist);
-  const tyreBase = smoothstep(wheelR.mul(0.85), wheelR.mul(0.94), wheelDist).mul(0.22).add(0.78);
-  const tyreCol = color(0x16181b).mul(tyreBase.add(spokes.mul(treadZone).mul(0.24)));
-
-  let col = mix(body, windowCol, isWindow);
-  col = mix(col, mirrorCol, isMirror);
-  col = mix(col, signCol, isSign);
+  const mirrorGlass = isMirror.mul(step(0.55, n.z.negate())), rim = step(wheelDist, spec.wheelRadius * 0.58);
+  let col = mix(body, mix(mix(paint, color(0x111315), seal), mix(color(0x0a1016), color(0x1a2632), smoothstep(0.2, 0.9, n.y)), glass), isWindow);
+  col = mix(col, mix(paint, color(0x7c8a94), mirrorGlass), isMirror);
   col = mix(col, color(0x1b1e21), isTrim);
-  col = mix(col, alloyCol, isAlloy);
-  col = mix(col, tyreCol, isTyre);
-
-  // ---- Roughness & metalness ---------------------------------------------------------------------------------------
-  const alloySpokes = max(spokes, rimRing).mul(isAlloy);
-  const glossy = max(max(max(max(glass, chromeBelt), mirrorGlass), lamp), boxGlass);
-  let rough = mix(float(0.26), float(0.15), glossy);
-  rough = mix(rough, float(0.4), plates);
-  rough = mix(rough, float(0.35), isSign);
-  rough = mix(rough, float(0.82), max(matte, isAlloy.sub(alloySpokes)));
-
-  let metal = mix(float(0.34), float(0.14), glass);
-  metal = mix(metal, float(0.6), max(lamp, mirrorGlass));
-  metal = mix(metal, float(0.95), chromeBelt);
-  metal = mix(metal, float(0.86), alloySpokes);
-  metal = mix(metal, float(0.08), plates);
-  metal = mix(metal, float(0.04), max(matte, isSign));
-
-  // ---- Emissive: running, brake, reverse & turn lights, CHMSL, taxi roof light -----------------------------------
-  const brake = state.x;
-  const blink = max(state.y.mul(step(0.0, p.x)), state.z.mul(step(p.x, 0.0)));
-  const nightHeadlamp = smoothstep(0.60, 1.15, cityUniforms.uInteriorGlow);
-  const headlamps = color(0xfff8ec)
-    .mul(headlightLens.mul(2.2).add(drl.mul(0.65)))
-    .mul(nightHeadlamp)
-    .mul(one.sub(turnFront.mul(blink)));
-  const tail = color(0xff0a12).mul(redLens.mul(tailShade).mul(brake.mul(2.1).add(nightHeadlamp.mul(0.4))));
-  const stop = color(0xff0a12).mul(chmsl.mul(brake).mul(2.1));
-  const turn = color(0xff9a14).mul(max(turnFront, turnRear).mul(blink).mul(2.2));
-  // (faint by day, so that the lettering stands out; full at night)
-  const signLight = color(0xffe28a).mul(signFace.mul(one.sub(signGlyph)).mul(nightHeadlamp.mul(0.75).add(0.2)));
-  // The retro-reflective foil catches the street lights at night
-  const foilGlow = foil.mul(band.mul(isPolice).mul(nightHeadlamp).mul(0.3));
+  col = mix(col, mix(color(0x7d8286), color(0x9a9ea3), rim), isAlloy);
+  col = mix(col, color(0x16181b), isTyre);
+  const matte = max(max(max(isTyre, isTrim), max(intake, grille)), max(max(under, archWall), max(cladding, seal.mul(one.sub(glass)))));
+  const glossy = max(max(glass, mirrorGlass), max(max(headlight, taillight), boxGlass)), plates = max(plateFront, plateRear);
 
   const mat = new THREE.MeshStandardNodeMaterial();
-  if (fixed) mat.userData.carState = stateUniform;
   mat.colorNode = col;
-  mat.roughnessNode = rough;
-  mat.metalnessNode = metal;
-  mat.emissiveNode = headlamps.add(tail).add(stop).add(turn).add(signLight).add(foilGlow);
-  if (fixed) mat.emissiveNode = mat.emissiveNode.add(color(0xf0f6ff).mul(tailLens).mul(reverseRearSection).mul(state.w).mul(1.8));
-
-  _carMaterialCache.set(cacheKey, mat);
+  mat.roughnessNode = mix(mix(mix(float(0.26), float(0.15), glossy), float(0.4), max(plates, isAlloy)), float(0.82), matte);
+  mat.metalnessNode = mix(mix(float(0.3), float(0.14), max(glossy, plates)), float(0.04), matte);
+  _carMaterialCache.set(spec.name, mat);
   return mat;
 }
 
@@ -2433,10 +1638,10 @@ export {
   CAR_PARTS,
   BODY_SPECS,
   OWN_PLATE,
+  LAMPS_OUT,
   taxiLettering,
   carLayout,
   carBodyHalfWidthAt,
-  buildCarSidePatch,
   buildSteerableWheelGeo,
   buildCarGeometry,
   buildCarProxyGeometry,
