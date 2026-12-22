@@ -24,6 +24,10 @@ const TOLERANCE = 0.04; // m the drawn profile may lie under the sampled one (js
 const MAX_STEP = 8; // m between the kept samples at most
 const JOIN = 6; // m over which a way's end takes the height of the bench it meets
 const MITER_MAX = 1.8;
+const JUNCTION = 12; // m round a way's end in which a wider bench cuts it off (widerAt)
+const SHOWS = 0.03; // m the ground may stand over a bench's profile and the bench still show (js/city-grid.js lifts it 0.07)
+const STEEP = 0.3, MOUTH = 0.4; // m of cross fall from which the narrow way opens that far through the uphill verge (the drawn hillside covers it)
+const OVERLAP = 0.04; // m the narrower way still reaches in over the wider one's edge
 const REACH = 2; // m beyond a bench's edge that heightAt's `pad` may ask for
 // On the steepest slopes the fill would stand as a wall (a metre-wide path across a 40° face: 0.85 m, a track 2 m and
 // more): the bench's downhill edge stands no higher than this over its ground — [a base, per metre of width]: 0.65 m
@@ -195,5 +199,74 @@ export function createBenches(roads, grid) {
     return h;
   };
 
-  return { profile, heightAt, count: benched.length };
+  // Where an end of way `r` lies on a wider way's bench: the footprint of that bench round it, as the wider way is drawn
+  // (the quads of its profile, OVERLAP m in from its edges), [[x, z] × 4, …] each. What js/city-grid.js draws of `r`
+  // stops at them: drawn on to its end, the narrow way's edges and its fill slope cut through the wider one as splinters
+  // (`skip(x, z)`: the wider bench itself is not drawn there)
+  const widerAt = (r, skip = () => false) => {
+    const R = raw(r), out = [];
+    if (!R.ok || R.X.length < 2) return out;
+    for (const end of [0, R.X.length - 1]) {
+      const x = R.X[end], z = R.Z[end], wider = new Set();
+      near(x, z, (o, seg) => { if (o !== r && benchHalf(o) > R.half + 0.01 && rawAt(o, seg, x, z, 0) === rawAt(o, seg, x, z, 0)) wider.add(o); });
+      const quads = [];
+      for (const o of wider) {
+        const P = profile(o), half = P ? P.half - OVERLAP : 0;
+        for (let m = 1; P && m < P.n; m++) {
+          const dx = P.x[m] - P.x[m - 1], dz = P.z[m] - P.z[m - 1], t = Math.max(0, Math.min(1, ((x - P.x[m - 1]) * dx + (z - P.z[m - 1]) * dz) / (dx * dx + dz * dz || 1)));
+          if (Math.hypot(P.x[m - 1] + t * dx - x, P.z[m - 1] + t * dz - z) > JUNCTION || skip((P.x[m - 1] + P.x[m]) / 2, (P.z[m - 1] + P.z[m]) / 2)) continue;
+          // (metre by metre, each edge only as far out as the bench shows: on a steep slope the uphill one lies in the
+          // hillside, MAX_FILL, and the narrow way goes on over that strip)
+          const n = Math.max(1, Math.ceil(P.s[m] - P.s[m - 1]));
+          const at = (i, sgn) => {
+            const f = i / n, mix = (v) => v[m - 1] + (v[m] - v[m - 1]) * f, cx = mix(P.x), cz = mix(P.z), h = mix(P.h) + SHOWS, ox = sgn * mix(P.nx), oz = sgn * mix(P.nz);
+            const ground = (o) => gridHeight(grid, cx + ox * o, cz + oz * o);
+            let out = half;
+            while (out > 0 && ground(out) > h) out -= 0.1;
+            if (ground(half) - ground(-half) > STEEP) out -= MOUTH;
+            return [cx + ox * Math.max(0, out), cz + oz * Math.max(0, out)];
+          };
+          for (let i = 1; i <= n; i++) quads.push([at(i - 1, 1), at(i, 1), at(i, -1), at(i - 1, -1)]);
+        }
+      }
+      if (quads.length) out.push({ x, z, quads });
+    }
+    return out;
+  };
+
+  return { profile, heightAt, widerAt, count: benched.length };
+}
+
+const extent = (p) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[2] - q[0] * p[i][2]; } return Math.abs(a) / 2; }; // m² from above
+/**
+ * A polygon ([[x, y, z, …]], any further values are interpolated with it) without what lies over the convex `quads`
+ * ([x, z] corners): the pieces left, seen from above
+ */
+export function outsideQuads(polygon, quads) {
+  let pieces = [polygon];
+  for (const quad of quads) {
+    let area = 0;
+    for (let i = 0; i < 4; i++) { const a = quad[i], b = quad[(i + 1) % 4]; area += a[0] * b[1] - b[0] * a[1]; }
+    if (Math.abs(area) < 1e-6) continue;
+    const next = [];
+    for (const piece of pieces) {
+      const kept = [];
+      let rest = piece;
+      for (let i = 0; i < 4 && rest.length; i++) {
+        const a = quad[i], b = quad[(i + 1) % 4], sgn = Math.sign(area), inner = [], outer = [];
+        const side = (p) => sgn * ((b[0] - a[0]) * (p[2] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+        for (let k = 0; k < rest.length; k++) {
+          const p = rest[k], q = rest[(k + 1) % rest.length], dp = side(p), dq = side(q);
+          if (dp >= 0) inner.push(p);
+          if (dp <= 0) outer.push(p);
+          if ((dp > 0 && dq < 0) || (dp < 0 && dq > 0)) { const t = dp / (dp - dq), c = p.map((v, j) => v + (q[j] - v) * t); inner.push(c); outer.push(c); }
+        }
+        if (extent(outer) > 1e-5) kept.push(outer); // (not the seam between two quads)
+        rest = extent(inner) > 1e-5 ? inner : [];
+      }
+      if (rest.length) next.push(...kept); else next.push(piece); // (nothing of it over the quad: left whole)
+    }
+    pieces = next;
+  }
+  return pieces;
 }

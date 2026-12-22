@@ -287,6 +287,16 @@ function signal(ctx, walk) {
   }, 0.45);
 }
 
+// One stroke on a level crossing's bell: a small bright gong, its partials out of tune with one another
+function bell(ctx) {
+  const partials = [[1045, 1, 5.5], [1068, 0.5, 6.5], [2280, 0.55, 9], [3910, 0.35, 15], [6150, 0.18, 26]];
+  return makeBuffer(ctx, 0.58, (t) => {
+    let v = 0;
+    for (const [f, level, decay] of partials) v += Math.sin(TAU * f * t) * level * Math.exp(-t * decay);
+    return v * (1 - Math.exp(-t * 2600));
+  }, 0.5);
+}
+
 export function createEventResources(ctx, resources) {
   const speakers = [
     { pitch: 99, formants: 0.88, breath: 0.06 }, { pitch: 119, formants: 0.94, breath: 0.10 },
@@ -313,7 +323,7 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
   const random = randomSource(options.seed);
   const start = Math.max(ctx.currentTime, finite(options.when, ctx.currentTime));
   const intensity = clamp(finite(options.intensity, 1));
-  const levels = { footstep: 0.22, talk: 0.065, horn: 0.23, signal: 0.13, crash: 0.35 };
+  const levels = { footstep: 0.22, talk: 0.065, horn: 0.23, signal: 0.13, bell: 0.16, crash: 0.35 };
   if (!Object.hasOwn(levels, kind) || intensity === 0) return { endTime: start, dispose() {} };
   const gain = ctx.createGain();
   gain.gain.value = intensity * levels[kind];
@@ -390,6 +400,9 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
     if (severity > 0.6) {
       play(resources.crashes.debris[variant], start + 0.012, rate, (severity - 0.6) / 0.4 * 0.24);
     }
+  } else if (kind === 'bell') {
+    // (made the first time a crossing rings)
+    play(resources.bell ||= bell(ctx), start, 0.97 + (finite(options.seed) % 5) * 0.015);
   } else {
     play(options.walk ? resources.signalWalk : resources.signalTick, start);
   }

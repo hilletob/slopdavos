@@ -8,6 +8,8 @@ import { QUALITY } from './quality.js';
 //    beam on two splayed struts, a ladder up one side, the number; on the pistes the foot in its orange mat in winter;
 //  - Rinerhornbahn, Schiferbahn 2 and the Schatzalp's chair lift: slim lattice masts with the same head;
 //  - the T-bars: small lattice masts, the foot in a yellow mat in winter;
+//  - the Juonli's and the Nüllisch's twin T-bars: one portal over both lines on splayed legs (its origin half-way between
+//    the two, which run `gauge` apart as it is built: js/lift-lines.js stretches it to each place);
 //  - the aerial tramways: tall lattice towers with a splayed foot, a narrow neck and the ropes' saddles on their arms.
 // The rollers are pieces of their own, half a train each (trainKit), so that each lies along its rope as it comes in and
 // goes out: under the rope ('support'), or over it where the line dips ('hold').
@@ -22,6 +24,7 @@ export const PYLONS = {
   gondola: { h: 16, gauge: 5.6, mast: 'lattice', foot: 2.1, top: 0.72, panels: 11, steel: paint(0x768087, 0.5, 0.4), arm: paint(0x69747a, 0.5, 0.4) },
   tbar: { h: 7.5, gauge: 2.6, mast: 'lattice', foot: 0.95, top: 0.42, panels: 7, steel: paint(0x9da49a, 0.5, 0.35), arm: paint(0x9da49a, 0.5, 0.35), pad: STEEL.yellow },
   buenda: { h: 7.5, gauge: 2.6, mast: 'lattice', foot: 0.95, top: 0.42, panels: 7, steel: paint(0x9da49a, 0.5, 0.35), arm: paint(0x9da49a, 0.5, 0.35), pad: STEEL.orange },
+  portal: { h: 7.5, gauge: 8, mast: 'portal', steel: paint(0x8b9296, 0.5, 0.45), arm: STEEL.galv },
   tower: { h: 28, gauge: 10, mast: 'tower', steel: paint(0xa7adb1, 0.45, 0.45), arm: STEEL.galv }
 };
 export const pylonType = (r) => (r.kind === 'cable_car' ? 'tower' : r.kind === 'gondola' || r.kind === 'mixed_lift' ? 'gondola' : r.kind !== 'chair_lift' ? (r.name === 'Bünda' ? 'buenda' : 'tbar')
@@ -31,6 +34,7 @@ const DEEP = 2.5;
 export function pylonKit(id, near = true) {
   const p = PYLONS[id], k = new Kit();
   if (p.mast === 'tower') return tower(p, k, near);
+  if (p.mast === 'portal') return portal(p, k, near);
   const G = p.gauge / 2, small = p.gauge < 3, arm = small ? -0.42 : -0.62, y0 = -p.h, hi = small ? 0.75 : 1.2, S = p.steel, A = p.arm;
   if (!near) {
     if (p.mast === 'tube') k.tube([[0, y0 - DEEP, 0], [0, arm, 0]], [0.46, 0.3], S, { sides: 5 });
@@ -102,6 +106,27 @@ function lattice(k, a, b, y0, y1, n, post, brace, m, level = false) {
       if (level) k.bar(at(i, u[j + 1]), at(i + 1, u[j + 1]), brace, brace, m);
     }
   }
+}
+
+// (its beam carries a walkway with a railing; the rollers hang under it by the ropes, 4 m to either side)
+function portal(p, k, near) {
+  const y0 = -p.h - 1.4, y = 0.75, x = 6.2, S = p.steel, r = near ? 0.13 : 0.12, sides = near ? (FINE ? 8 : 5) : 3;
+  k.box(2 * x + 0.8, 0.3, 0.34, 0, y, 0, S);
+  if (!near) { for (const e of [-1, 1]) for (const d of [-1, 1]) k.bar([e * x, y, 0], [e * x, y0, d * 1.7], 0.24, 0.24, S); return k; }
+  for (const e of [-1, 1]) {
+    for (const d of [-1, 1]) { k.tube([[e * x, y - 0.05, d * 0.1], [e * x, y0, d * 1.9]], r, S, { sides }); k.box(0.8, 1.6, 0.8, e * x, y0 + 0.75, d * 1.8, STEEL.concrete, { skip: 'b' }); }
+    k.bar([e * x, y - 3.4, -0.85], [e * x, y - 3.4, 0.85], 0.1, 0.1, S);
+    k.tube([[0, y - 0.05, 0], [e * 2.6, y0, 0]], r, S, { sides }); k.box(0.8, 1.6, 0.8, e * 2.5, y0 + 0.75, 0, STEEL.concrete, { skip: 'b' }); // (the V in the middle)
+    for (const s of [-1, 1]) k.box(0.1, 0.62, 0.5, e * 4 + s * 1.12, y - 0.42, 0, S);
+  }
+  k.box(2 * x, 0.05, 0.6, 0, y + 0.2, 0.42, STEEL.grate);
+  for (let i = 0; i <= 8; i++) k.bar([-x + (i * 2 * x) / 8, y + 0.2, 0.7], [-x + (i * 2 * x) / 8, y + 1.2, 0.7], 0.04, 0.04, STEEL.galv);
+  for (const h of [0.7, 1.2]) k.bar([-x, y + h, 0.7], [x, y + h, 0.7], 0.04, 0.04, STEEL.galv);
+  ladder(k, [x + 0.3, y0 + 2, 0], [x + 0.3, y, 0], FINE ? 12 : 0, S, true);
+  const U = [[0, 1 - 880 / 1024], [51 / 1024, 1 - 880 / 1024], [51 / 1024, 1 - 832 / 1024], [0, 1 - 832 / 1024]];
+  for (const e of [-1, 1]) k.face([[-0.2 * e, y - 0.2, 0.2 * e], [0.2 * e, y - 0.2, 0.2 * e], [0.2 * e, y + 0.2, 0.2 * e], [-0.2 * e, y + 0.2, 0.2 * e]], plate, U);
+  k.solid = k.index.length;
+  return k;
 }
 
 function tower(p, k, near) {

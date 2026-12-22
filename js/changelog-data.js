@@ -6,6 +6,30 @@ export const CHANGELOG = [
     date: '2026-12-22',
     models: [
       {
+        id: 'jakobshorn-cabin', shots: ['jakobshorn-station'],
+        title: { de: 'Jakobshornbahn', en: 'Jakobshorn cable car' },
+        text: {
+          de: 'Die Kabinen haben jetzt schräge Glasfronten, den grossen Schriftzug und das geknickte Gehänge, nach Fotos der echten Bahn. In der Talstation stehen Technik und Bahnsteige im roten Rahmen, davor Eingang und Fahnen.',
+          en: 'The cabins now have slanted glass fronts, the large lettering and the kinked hanger, after photos of the real ones. The valley station shows its machinery and platforms inside the red frame, with entrance and flags in front.'
+        }
+      },
+      {
+        id: 'parsennbahn', shots: ['parsennbahn-upper', 'schatzalpbahn'],
+        title: { de: 'Parsennbahn und Schatzalpbahn', en: 'Parsenn and Schatzalp funiculars' },
+        text: {
+          de: 'Beide Standseilbahnen sind nach Fotos neu gebaut: Wagen mit Innenraum, Gleise mit Schwellen, Seil und Rollen, dazu Treppen und Geländer. Die Parsennbahn fährt oben über gemauerte Bögen statt über Betonpfeiler.',
+          en: 'Both funiculars were rebuilt after photos: cars with an interior, tracks with sleepers, rope and rollers, plus stairs and railings. The upper Parsennbahn now runs over masonry arches instead of concrete piers.'
+        }
+      },
+      {
+        id: 'crossing', shots: ['crossing-path'],
+        title: { de: 'Bahnübergänge', en: 'Level crossings' },
+        text: {
+          de: 'Alle 27 Bahnübergänge der RhB sind neu, nach Fotos echter Schweizer Übergänge: Blinklicht im schwarzen Dreieck, rot-weisse Schranken mit Gegengewicht, Gummimatten zwischen den Schienen. An Wegen steht das Andreaskreuz. Autos und Velos warten, bis der Zug durch ist.',
+          en: 'All 27 level crossings of the RhB are new, after photos of real Swiss ones: flashing lights in the black triangle, red and white barriers with counterweights, rubber mats between the rails. Paths have the St Andrew’s cross. Cars and bicycles wait until the train has passed.'
+        }
+      },
+      {
         id: 'lift-station', shots: ['chair', 'lift-top'],
         title: { de: 'Sesselbahnen', en: 'Chair lifts' },
         text: {

@@ -278,7 +278,7 @@ import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
 import { LightingSystem } from './lighting.js';
 import { MapSystem } from './town-map.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
-import { recordStaticDraws } from './static-draws.js';
+import { leanWalk, recordStaticDraws } from './static-draws.js';
 import { createHorizon } from './horizon.js';
 import { CityAudioSystem } from './audio-system.js';
 import { CarRadio } from './car-radio.js';
@@ -936,6 +936,7 @@ async function initApp() {
   markInit('traffic');
   const trafficBodies = [...trams.bodies, ...rhb.bodies, ...vbd.bodies, ...levelCrossings.bodies]; // (+ the parked snow groomer, below)
   trafficSystem.setTramBodies(trafficBodies);
+  trafficSystem.setGates(levelCrossings.gates || []); // (the people wait at the closed level crossings too)
   const highwayTraffic = createHighwayTraffic(scene, skipped('traffic') ? [] : cityGrid.highwayLanes);
   if (skipped('traffic')) scene.remove(highwayTraffic.group);
   const beforePaint = new Set(scene.children);
@@ -1104,7 +1105,9 @@ async function initApp() {
   scene.matrixWorldAutoUpdate = false;
   // What stands still is recorded once and replayed (js/static-draws.js): most of a frame's draws cost no JavaScript then
   const RECORDED_ROOTS = new Set(['TownGround', 'TownBlocks', 'StreetDetails', 'ShadowProxy', 'ResidentialDetails', 'ResidentialShells',
-    'swissbuildings3d', 'LandmarkBuildings', 'DetailHouses', 'Pfadiheim', 'Landwasser and RhB tunnels', 'HikingSignposts', 'AirObstacles', 'RoadMarkings']);
+    'swissbuildings3d', 'LandmarkBuildings', 'DetailHouses', 'Pfadiheim', 'Landwasser and RhB tunnels', 'HikingSignposts', 'AirObstacles', 'RoadMarkings',
+    'Street walls', 'VectorGround', 'VectorGroundMarkings', 'Golf Club Davos', 'Streams', 'Parking', 'DavosTrains', 'Bergbahnen', 'surroundings']);
+  leanWalk(renderer);
   const staticDraws = QUALITY.staticDraws && renderer.backend.isWebGPUBackend
     ? recordStaticDraws(renderer, scene, { isStaticRoot: (o) => RECORDED_ROOTS.has(o.name) || bespokeBuildings.has(o), horizon: createHorizon(TERRAIN) }) : null;
   if (staticDraws) {
@@ -1130,6 +1133,8 @@ async function initApp() {
   if (renderer.backend.isWebGPUBackend) {
     scene.traverse((object) => {
       if (object.isInstancedMesh) {
+        // (what moves its instances says so by its buffer's usage: never recorded, js/static-draws.js)
+        if (object.instanceMatrix.usage === THREE.DynamicDrawUsage) object.userData.dynamic = true;
         object.instanceMatrix = new THREE.StorageInstancedBufferAttribute(object.instanceMatrix.array, 16);
       }
     });
@@ -1725,7 +1730,8 @@ async function initApp() {
     rhb.update(dt, { player: controllerManager.getActiveEntity().position });
     bergbahnen.update(dt, cameraSystem.camera.position); // (the cabins far from the camera move every fourth frame)
     vbd.update(dt, { player: controllerManager.getActiveEntity().position, barriers: levelCrossings.bodies, camera: cameraSystem.camera.position, traffic: trafficSystem });
-    levelCrossings.update(dt);
+    levelCrossings.update(dt, { traffic: trafficSystem, buses: vbd.bodies, player: controllerManager.getActiveEntity(), mode: controllerManager.activeMode, camera: cameraSystem.camera.position,
+      ring: (at) => audioSystem.ring(at), knocked: (x, y, z, speed) => audioSystem.crash({ a: controllerManager.getActiveEntity(), b: levelCrossings.group, x, y, z, speed: Math.min(speed, 6) }) });
     controllerManager.update(dt, elapsed);
     stepParkedCars(dt); // the parked cars the player has shoved slide on (js/loose-cars.js)
     constrainToTunnel(controllerManager.getActiveEntity().position);

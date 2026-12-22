@@ -65,6 +65,38 @@ const plough = `const d = __slopdavos; globalThis.OWN = null; d.trafficSystem.gr
   d.vbd.pointAt(r, s, at); for (const b of d.vbd.buses) b.mesh.visible = false;
   const yaw = Math.atan2(at.dx, at.dz), y = d.controllerManager.getGroundHeight(at.x, at.z, 'car'); o.position.set(at.x, y, at.z); o.rotation.set(0, yaw, 0); o.updateMatrixWorld(true);
   return { x: at.x, y, z: at.z, yaw };`;
+// (a lift: the frame at its support \`i\`, yaw up the line; \`ahead\`: one of its chairs or cabins held so many metres up the line of it,
+// on the way up)
+const lift = (name, i, ahead = null) => `const d = __slopdavos; globalThis.OWN = null; const { BERGBAHNEN } = await import('/js/bergbahnen-data.js'), { LIFT_CONTROLS } = await import('/js/bergbahnen.js');
+  const r = BERGBAHNEN.ropeways.find((q) => q.name === ${JSON.stringify(name)}), S = r.supports, n = S.length, k = ${i} < 0 ? n + ${i} : ${i}, a = S[k], b = S[k < n - 1 ? k + 1 : k - 1], s = k < n - 1 ? 1 : -1, l = Math.hypot(b.x - a.x, b.z - a.z), ux = (s * (b.x - a.x)) / l, uz = (s * (b.z - a.z)) / l;
+  const c = LIFT_CONTROLS.get(r.id), ahead = ${ahead};
+  if (c && ahead !== null) {
+    const w = c.where || ((t, o) => c.place(t, o)), tx = a.x + ux * ahead - uz * 2.8, tz = a.z + uz * ahead + ux * 2.8; let best = 1e9, at = 0;
+    for (let t = 0; t < c.loopLen * 0.55; t += 0.5) { const p = w(t, {}), e = Math.hypot(p.x - tx, p.z - tz); if (e < best) { best = e; at = t; } }
+    c.clock.speed = 0; c.clock.t = at;
+  }
+  return { x: a.x, y: a.ground, z: a.z, yaw: Math.atan2(ux, uz) };`;
+// (a level crossing, yaw along its road; `shut`: a train standing on it, the booms down, the traffic out of the picture)
+const crossing = (x, z, shut) => `const d = __slopdavos, L = d.levelCrossings, s = L.crossings.find((q) => Math.hypot(q.c.x - (${x}), q.c.z - (${z})) < 6) || null; globalThis.OWN = null; ${EMPTY} d.trafficSystem.group.visible = false;
+  const { LEVEL_CROSSINGS } = await import('/js/level-crossings-data.js'), c = LEVEL_CROSSINGS.crossings.find((q) => Math.hypot(q.x - (${x}), q.z - (${z})) < 6), [t, o] = d.rhb.trains;
+  d.teleportXZ(c.x - c.dx * 60, c.z - c.dz * 60, 0); await new Promise((r) => setTimeout(r, 6000));
+  o.off = 1e6; if (!${shut}) t.off = 1e6; else { d.rhb.takeOver(true, t); Object.assign(t, { off: 0, dir: 'south', s: c.south + 46, speed: 0, y: undefined }); globalThis.KEEP = setInterval(() => { t.idle = 0; if (s && 'phase' in s) s.phase = 0.2; }, 10); }
+  await new Promise((r) => setTimeout(r, 17000)); return { x: c.x, y: d.controllerManager.getGroundHeight(c.x, c.z, 'person'), z: c.z, yaw: Math.atan2(c.dx, c.dz) };`;
+// (the Jakobshornbahn's cabin held \`z\` m up the line from its first tower: by its shuttle, or where that is not to be had
+// by its meshes' matrices)
+const tramCabin = (z) => `${lift('Jakobshornbahn Sektion 1', 1).replace(/  return \{ x: a\.x[^]*$/, '')}
+  const T = await import('/js/lift-lines.js').then((m) => m.TRAM_CONTROLS, () => null), v = S[0], along = Math.hypot(a.x - v.x, a.z - v.z), total = Math.hypot(a.x - v.x, a.y - v.y, a.z - v.z), yaw = Math.atan2(ux, uz);
+  const f = 1 + ${z} / along, py = v.y + (a.y - v.y) * f - 4 * 0.035 * along * f * (1 - f), px = a.x + ux * ${z} - uz * 5, pz = a.z + uz * ${z} + ux * 5;
+  if (T) { const run = T.get(r.id); run.held = true; run.s = total * f; run.v = run.a = 0; }
+  else {
+    const G = d.scene.getObjectByName('Bergbahnen'), M = [Math.cos(yaw), 0, -Math.sin(yaw), 0, 0, 1, 0, 0, Math.sin(yaw), 0, Math.cos(yaw), 0, px, py, pz, 1], c = { x: (v.x + a.x) / 2, z: (v.z + a.z) / 2 };
+    G.traverse((o) => { if (!o.isInstancedMesh || o.count > 2 || !o.boundingSphere || Math.hypot(o.boundingSphere.center.x - c.x, o.boundingSphere.center.z - c.z) > 120) return; if (o.count === 1 && !globalThis.FIRST) globalThis.FIRST = o; const own = o.count === 2 || o === globalThis.FIRST; o.setMatrixAt = (i) => { for (let k = 0; k < 16; k++) o.instanceMatrix.array[i * 16 + k] = own && i === 0 ? M[k] : 0; }; });
+  }
+  return { x: px, y: py, z: pz, yaw };`;
+// (a funicular's train held at a share of its run: the frame on the track under its middle)
+const funicular = (index, share) => `const d = __slopdavos; globalThis.OWN = null; const { FUNICULAR_CONTROLS } = await import('/js/bergbahnen.js'), c = [...FUNICULAR_CONTROLS.values()][${index}];
+  c.hold(true); c.run.s = c.runLen * ${share}; c.place(); const p = c.at(0, c.run.s + 0.3 + c.trainLength / 2, {});
+  return { x: p.x, y: p.y, z: p.z, yaw: Math.atan2(p.dx, p.dz) };`;
 const CLOSE = { eye: [3.9, 1.7, 5.8], at: [0, 0.85, 0], fov: 36 }, LORRY = { eye: [5.6, 2.3, 8.6], at: [0, 1.4, 0], fov: 38 };
 const SUBJECTS = {
   estate: { near: 'road', stage: car(['sedan'], [0.1, 0.2, 0.42]), ...CLOSE },
@@ -95,6 +127,20 @@ const SUBJECTS = {
   'gt-rear': { home: 'kongress-0', stage: garage('kongress-0'), eye: [-3.1, 1.5, -5.4], at: [0, 0.6, 0], fov: 36 },
   gt: { home: 'kongress-0', stage: garage('kongress-0'), eye: [-3.1, 1.35, 5.4], at: [0, 0.6, 0], fov: 36 },
   train: { near: 'platz', stage: train, eye: [3.1, 2.3, 19], at: [0.2, 1.95, 7], fov: 30 },
+  chair: { query: 'winter', near: 'lift', lift: ['Clavadeler Bubble', 5], stage: lift('Clavadeler Bubble', 5, 12), eye: [9, 8.5, 21], at: [-1.2, 8.4, 3], fov: 38 },
+  'lift-station': { query: 'winter', near: 'lift', lift: ['Clavadeler Bubble', 0], stage: lift('Clavadeler Bubble', 0, 9), eye: [20, 9, 23], at: [0, 3, 3.5], fov: 38 },
+  'lift-top': { query: 'winter', near: 'lift', lift: ['Jatz Quattro', -1], stage: lift('Jatz Quattro', -1, -6), eye: [10, 2.4, 13], at: [0, 3.2, -1], fov: 46 },
+  gondola: { query: 'winter', near: 'lift', lift: ['Rinerhornbahn', 4], stage: lift('Rinerhornbahn', 4, 9), eye: [7, 12.6, 22], at: [-1.4, 13, 2], fov: 38 },
+  'rinerhorn-station': { query: 'winter', near: 'lift', lift: ['Rinerhornbahn', 0], stage: lift('Rinerhornbahn', 0, 22), eye: [-28, 5, -52], at: [3, 7, -8], fov: 40 },
+  'pischa-station': { query: 'winter', near: 'lift', lift: ['Pischabahn', 0], stage: lift('Pischabahn', 0), eye: [-17, 8.5, 27], at: [-1.5, 7.4, 0], fov: 46 },
+  tbar: { query: 'winter', near: 'lift', lift: ['Bolgen', 1], stage: lift('Bolgen', 1, 7), eye: [4.5, 6.5, 14], at: [-0.8, 4.6, 0], fov: 46 },
+  crossing: { near: 'road', stage: crossing(652.3, -1167.3, true), eye: [-1, 2.1, -12.8], at: [-2, 1.5, 0], fov: 46 },
+  'crossing-path': { near: 'road', stage: crossing(-1016.1, 1129.4, false), eye: [-4.6, 1.9, -8.6], at: [-0.6, 1.0, 0], fov: 46 },
+  'jakobshorn-cabin': { query: 'winter', near: 'lift', lift: ['Jakobshornbahn Sektion 1', 1], stage: tramCabin(-34), eye: [11, -5.5, 15], at: [0, -4.6, 0], fov: 40 },
+  'jakobshorn-station': { query: 'winter', near: 'lift', lift: ['Jakobshornbahn Sektion 1', 0], stage: lift('Jakobshornbahn Sektion 1', 0), eye: [-22, 4.2, 38], at: [-1, 8.2, 0], fov: 42 },
+  parsennbahn: { near: 'track', track: [0, 0.62], stage: funicular(0, 0.62), eye: [8.5, -5.6, -24], at: [-0.8, -1.4, -7], fov: 40 },
+  'parsennbahn-upper': { query: 'winter', near: 'track', track: [2, 0.575], stage: funicular(2, 0.575), eye: [22, -1.5, -24], at: [-1, 0.2, -1], fov: 40 },
+  schatzalpbahn: { near: 'track', track: [1, 0.5], stage: funicular(1, 0.5), eye: [3.6, -6.2, -19], at: [1.5, -1.2, -3], fov: 40 },
   groomer: { query: 'winter', near: 'groomer', stage: `const d = __slopdavos, e = d.controllerManager.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`, eye: [-6.2, 3, -8.6], at: [0, 1.15, -0.6], fov: 40 }
 };
 const names = which === 'all' ? Object.keys(SUBJECTS) : which.split(',');
@@ -110,11 +156,19 @@ try {
     await page.goto(`http://127.0.0.1:${port}/play.html?${s.mission ? `mission=${s.mission}` : s.query || 'summer'}&time=13:00&weather=fair`);
     await page.waitForFunction(() => globalThis.__slopdavos?.ready, null, { timeout: 400000 });
     // the player close by, so that the place, its ground and its trees are there, but out of the picture
-    await page.evaluate(({ near, road }) => {
+    await page.evaluate(async ({ near, road, lift, track }) => {
       const d = __slopdavos;
+      if (near === 'track') { // (beside a funicular's line)
+        const { FUNICULAR_CONTROLS } = await import('/js/bergbahnen.js'), c = [...FUNICULAR_CONTROLS.values()][track[0]], p = c.at(0, c.runLen * track[1], {}), h = Math.hypot(p.dx, p.dz);
+        d.teleportXZ(p.x - (p.dz / h) * 45, p.z + (p.dx / h) * 45, 0); return;
+      }
+      if (near === 'lift') { // (beside the line, out of the picture)
+        const { BERGBAHNEN } = await import('/js/bergbahnen-data.js'), S = BERGBAHNEN.ropeways.find((r) => r.name === lift[0]).supports, a = S.at(lift[1]), b = S.at(lift[1] < 0 ? lift[1] - 1 : lift[1] + 1), l = Math.hypot(b.x - a.x, b.z - a.z);
+        d.teleportXZ(a.x + ((b.z - a.z) / l) * 45, a.z - ((b.x - a.x) / l) * 45, 0); return;
+      }
       if (near === 'groomer') { d.mode('snowcat'); d.controllerManager.placeEntity('snowcat', 905, -1080, 2.6); return; } // (the Bünda, in the sun)
       if (near === 'road') { const p = d.vbd.pointAt(d.vbd.routes.find((r) => r.ref === '301'), road, {}); d.teleportXZ(p.x + p.dz * -45, p.z + p.dx * 45, 0); } else if (near === 'platz') d.teleport('platz'); else if (near === 'plough') d.teleportXZ(782, -1090, 0);
-    }, { near: s.near, road: 9350 }).catch((e) => console.log(name, e.message));
+    }, { near: s.near, road: 9350, lift: s.lift, track: s.track }).catch((e) => console.log(name, e.message));
     if (s.mode) await page.evaluate((m) => __slopdavos.mode(m), s.mode);
     if (s.mission) { await page.waitForTimeout(3000); await page.keyboard.press('Enter'); }
     if (s.home) {

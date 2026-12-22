@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBenches, isBenched, benchHalf } from '../js/path-bench.js';
+import { createBenches, isBenched, benchHalf, outsideQuads } from '../js/path-bench.js';
 import { gridHeight } from '../js/terrain-grid.js';
 
 // A hillside falling to the east at 50 %, with a hollow in it (so that the profile is not one even grade)
@@ -55,4 +55,29 @@ test('a way ending on another takes its bench height there', () => {
   const B = createBenches(roads, grid), P = B.profile(spur), end = P.n - 1;
   const onPath = B.heightAt(P.x[end], P.z[end]);
   assert.ok(P.h[end] >= onPath - 0.02, `${P.h[end]} under the path's ${onPath}`);
+});
+
+test('a narrow way ending on a wider one stops at its edge; a wide one ending on a narrow one does not', () => {
+  const wide = way('track', [100, 40, 104, 120, 96, 200], { width: 2.8 }), narrow = way('path', [140, 118, 104, 120], { width: 1.1 }), beside = way('path', [140, 60, 120, 62], { width: 1.1 });
+  const B = createBenches([wide, narrow, beside], grid), [j, ...more] = B.widerAt(narrow);
+  assert.ok(j && !more.length && j.quads.length > 0);
+  assert.deepEqual([Math.round(j.x), Math.round(j.z)], [104, 120]);
+  assert.deepEqual([B.widerAt(wide), B.widerAt(beside)].map((w) => w.length), [0, 0]);
+  assert.equal(B.widerAt(narrow, () => true).length, 0, 'not where the wider bench is not drawn itself');
+  // a strip of the narrow way over the junction: what is left reaches the wide one's edge and not into it
+  const strip = [[104, 0, 119.5], [112, 8, 119.1], [112, 8, 120.1], [104, 0, 120.5]], left = outsideQuads(strip, j.quads);
+  const xs = left.flat().map((p) => p[0]);
+  assert.ok(Math.min(...xs) > 105 && Math.min(...xs) < 105.6, `${Math.min(...xs)}`);
+  assert.equal(Math.max(...xs), 112);
+  for (const p of left.flat()) assert.ok(Math.abs(p[1] - (p[0] - 104)) < 1e-6, 'heights go with it');
+});
+
+test('a polygon less a quad: nothing where it lies inside, all of it where they do not touch, whichever way round', () => {
+  const quad = [[0, 0], [10, 0], [10, 10], [0, 10]], area = (pieces) => pieces.reduce((s, q) => s + Math.abs(q.reduce((a, p, i) => { const n = q[(i + 1) % q.length]; return a + p[0] * n[2] - n[0] * p[2]; }, 0) / 2), 0);
+  for (const q of [quad, [...quad].reverse()]) {
+    assert.equal(outsideQuads([[2, 0, 2], [4, 0, 2], [4, 0, 4]], [q]).length, 0);
+    const far = [[20, 0, 2], [24, 0, 2], [24, 0, 4]];
+    assert.deepEqual(outsideQuads(far, [q]), [far]);
+    assert.ok(Math.abs(area(outsideQuads([[5, 0, 5], [15, 0, 5], [15, 0, 6], [5, 0, 6]], [q])) - 5) < 1e-9);
+  }
 });

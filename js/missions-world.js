@@ -580,7 +580,7 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
 // --- The markers in the world --------------------------------------------------------------------------------------
 function createBeams(count) {
   const geo = new THREE.CylinderGeometry(0.45, 0.6, BEAM_HEIGHT, QUALITY.mobile ? 8 : 14, 1, true).translate(0, BEAM_HEIGHT / 2, 0);
-  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending }); // (additive: both sides in one draw give the same light)
   const pulse = sin(time.mul(1.6)).mul(0.5).add(0.5);
   const y = positionGeometry.y;
   mat.colorNode = color(0xffffff); // (times the instance's colour)
@@ -600,13 +600,12 @@ function createBeams(count) {
 // (drapeRing: a flat ring on a slope would cut into the hillside), in the pin's colour; one shared material
 let ringMaterial = null;
 function createStartRing(pin) {
-  ringMaterial ??= Object.assign(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexColors: true, ...RING_DEPTH }), { opacity: 0.5 });
+  ringMaterial ??= Object.assign(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, vertexColors: true, ...RING_DEPTH }), { opacity: 0.5 });
   const geo = new THREE.RingGeometry(START_RADIUS - 0.6, START_RADIUS, QUALITY.mobile ? 32 : 56).rotateX(-Math.PI / 2);
   geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
   const ring = new THREE.Mesh(geo, ringMaterial);
   ring.name = `MissionStart ${pin.def.id}`;
-  ring.renderOrder = 978;
-  ring.frustumCulled = false;
+  ring.renderOrder = 978; // (drapeRing keeps its bounds: the ones behind the camera are not drawn)
   return ring;
 }
 function paintStartRing(ring, hex) {

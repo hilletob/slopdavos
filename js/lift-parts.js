@@ -11,7 +11,7 @@ import { QUALITY } from './quality.js';
 // graph they share, and the canvas the stations' and cabins' names are lettered on. y up, metres.
 
 export const DEG = Math.PI / 180;
-export const KIND = { PLAIN: 0, NIGHT: 1, LAMP: 2, SHEET: 3, SIGN: 4, GROUND: 5, PANES: 6, SNOWED: 7, PLATE: 8, COUNT: 9, CLOTH: 10 };
+export const KIND = { PLAIN: 0, NIGHT: 1, LAMP: 2, SHEET: 3, SIGN: 4, GROUND: 5, PANES: 6, SNOWED: 7, PLATE: 8, COUNT: 9, CLOTH: 10, STONE: 11, TILES: 12, LIT: 13, LITSHEET: 14 };
 // (what turns on a chair: the bubble and the safety bar about HINGE, by the instance's `pose`)
 export const PART = { BODY: 0, BUBBLE: 1, BAR: 2 };
 
@@ -74,7 +74,7 @@ export class Kit {
     _n.crossVectors(_t.subVectors(b, a), _s.subVectors(d, a)).normalize();
     const mid = new THREE.Vector3().add(a).add(b).add(c).add(d).multiplyScalar(0.25);
     for (const p of P) p.lerp(mid, inset).addScaledVector(_n, lift);
-    const [u0, v0, u1, v1] = LETTERS[cell] ? cellRect(cell) : [0, 0, 0, 0];
+    const [u0, v0, u1, v1] = Array.isArray(cell) ? cell : cellRect(cell); // (or a rectangle of another canvas: js/funicular-cars.js)
     return this.face(P, { ...m, k: kind }, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
   }
 
@@ -231,6 +231,8 @@ export const LETTERS = {
   notice: { at: [804, 640, 110, 160], draw: notice },
   rules: { at: [914, 640, 110, 160], draw: rules },
   slow: { at: [804, 800, 160, 100], draw: slowDown },
+  jakobshornSolid: row('JAKOBSHORN', 600, 836, 200, 60, { font: `800 40px ${SANS}`, ink: '#ffffff' }),
+  swoosh: { at: [0, 704, 420, 110], draw: swoosh },
   // (0 to 31, eight a row, 51 x 48 px each: the pylons' number plates)
   numbers: { at: [0, 832, 408, 192], draw: numbers }
 };
@@ -263,6 +265,13 @@ function slowDown(g, x, y, w, h) {
   g.fillStyle = '#f5b417'; g.fillRect(x, y, w, h);
   g.fillStyle = '#1b1b1b'; g.textAlign = 'center'; g.font = `800 30px ${SANS}`;
   g.fillText('LANGSAM', x + w / 2, y + 44); g.fillText('SLOW', x + w / 2, y + 82);
+}
+// (behind it on the cabins' sides: the red rising towards the front, a black arc through it)
+function swoosh(g, x, y, w, h) {
+  const arc = (y0, y1, bend) => { g.moveTo(x, y + h * y0); g.quadraticCurveTo(x + w * 0.45, y + h * bend, x + w, y + h * y1); };
+  g.fillStyle = '#c3121d'; g.beginPath(); arc(0.9, 0.3, 0.42); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.fill();
+  g.fillStyle = '#101214'; g.beginPath(); arc(1.0, 0.62, 0.55); g.lineTo(x + w, y + h * 0.7); g.quadraticCurveTo(x + w * 0.5, y + h * 0.66, x + w * 0.12, y + h); g.fill();
+  g.beginPath(); g.moveTo(x + w * 0.3, y + h); g.quadraticCurveTo(x + w * 0.55, y + h * 0.72, x + w, y + h * 0.84); g.lineTo(x + w, y + h); g.fill();
 }
 // The Jakobshornbahn's lettering: hollow capitals, only their outlines white on the dark panes
 function outline(g, x, y, w, h) {
@@ -321,10 +330,11 @@ const materials = new Map();
 /**
  * The near shapes' material. `glass`: see-through panes (blended, one skin over the other in the order of the index:
  * the panes come last); `poses`: a chair's or cabin's instance with `pose` (cos and sin of its yaw, how far its bubble is
- * up, a number): js/bergbahnen.js; `plates`: the pylons, `pose.w` the number on the plate
+ * up, a number): js/lift-lines.js; `plates`: the pylons, `pose.w` the number on the plate; `stone`: the masonry and the
+ * big sheets too (the buildings); `sheet` { key, map() }: another canvas for the lettering
  */
-export function liftMaterial({ glass = false, poses = false, plates = false } = {}) {
-  const key = `${glass}${poses}${plates}`;
+export function liftMaterial({ glass = false, poses = false, plates = false, stone = false, sheet = null } = {}) {
+  const key = `${glass}${poses}${plates}${stone}${sheet?.key || ''}`;
   if (materials.has(key)) return materials.get(key);
   const m = new THREE.MeshStandardNodeMaterial({ transparent: glass, side: glass ? THREE.DoubleSide : THREE.FrontSide });
   m.name = `Lifts${glass ? ' glass' : ''}${plates ? ' pylons' : ''}`;
@@ -333,17 +343,28 @@ export function liftMaterial({ glass = false, poses = false, plates = false } = 
   let base = t.xyz.mul(t.xyz);
   // corrugated sheet and upright boards: a rib every 0.28 m along u, gone before it is finer than a pixel
   const rib = smoothstep(0.12, 0.3, abs(fract(at.x.div(0.28)).sub(0.5)));
-  base = base.mul(mix(1, mix(0.62, 1.08, rib), is(KIND.SHEET).mul(float(1).sub(smoothstep(0.04, 0.12, fwidth(at.x))))));
+  base = base.mul(mix(1, mix(0.62, 1.08, rib), is(KIND.SHEET).max(is(KIND.LITSHEET)).mul(float(1).sub(smoothstep(0.04, 0.12, fwidth(at.x))))));
   // a band of panes: a pane a unit of u, slim bars between them
   const pane = is(KIND.PANES), barAt = abs(fract(at.x).sub(0.5)), bar = smoothstep(0.455, 0.475, barAt).max(smoothstep(0.44, 0.47, abs(at.y.sub(0.5))));
   base = mix(base, vec3(0.3, 0.32, 0.34), pane.mul(bar).mul(0.8));
+  // rough masonry: stones of a course's height, each its own grey, the joints between; and a shell of big sheets
+  const detail = float(1).sub(smoothstep(0.08, 0.3, fwidth(at.x)));
+  if (stone) {
+    const sx = at.x.add(at.y.mul(6.1).add(at.x.mul(2.3)).sin().mul(0.1)), sy = at.y.add(at.x.mul(4.7).add(1.3).sin().mul(0.075)); // (no two stones alike)
+    const course = sy.div(0.42).floor(), slide = course.mul(0.37).sin().mul(4.7), cell = sx.add(slide).div(course.mul(1.7).sin().mul(0.16).add(0.6)), id = cell.floor();
+    const edge = smoothstep(0.03, 0.12, fract(cell).min(fract(cell).oneMinus()).mul(0.62)).mul(smoothstep(0.03, 0.12, fract(sy.div(0.42)).min(fract(sy.div(0.42)).oneMinus()).mul(0.42)));
+    const tone = fract(id.mul(12.9898).add(course.mul(78.233)).sin().mul(43758.5));
+    base = mix(base, mix(base.mul(1.15), base.mul(tone.mul(0.55).add(0.4)), edge), is(KIND.STONE).mul(detail));
+    const row = at.y.div(1.15), sheetId = at.x.div(2.4).add(row.floor().mul(0.5)), seam = smoothstep(0.0, 0.05, fract(row).min(fract(row).oneMinus()).mul(1.15)).mul(smoothstep(0.0, 0.05, fract(sheetId).min(fract(sheetId).oneMinus()).mul(2.4)));
+    base = base.mul(mix(1, seam.mul(0.35).add(0.65).mul(fract(sheetId.floor().mul(7.13).add(row.floor().mul(3.7)).sin().mul(911.3)).mul(0.1).add(0.95)), is(KIND.TILES).mul(detail)));
+  }
   // the trodden ground of a station: gravel, snow in winter
   base = mix(base, SNOW, is(KIND.GROUND).mul(winter));
   base = mix(base, SNOW, is(KIND.SNOWED).mul(winter).mul(0.92));
   // lettering over the face's own colour
   const plateUv = plates ? at.add(vec4(attribute('pose', 'vec4').w.mod(8).mul(51 / SIZE), attribute('pose', 'vec4').w.div(8).floor().mul(-48 / SIZE), 0, 0).xy) : at;
   const countUv = poses ? at.add(vec4(attribute('pose', 'vec4').w.sub(1).mul(48 / SIZE), 0, 0, 0).xy) : at;
-  const ink = texture(lettering(), plates ? mix(at, plateUv, is(KIND.PLATE)) : poses ? mix(at, countUv, is(KIND.COUNT)) : at), sign = is(KIND.SIGN).max(plates ? is(KIND.PLATE) : 0).max(poses ? is(KIND.COUNT) : 0);
+  const ink = texture(sheet ? sheet.map() : lettering(), plates ? mix(at, plateUv, is(KIND.PLATE)) : poses ? mix(at, countUv, is(KIND.COUNT)) : at), sign = is(KIND.SIGN).max(plates ? is(KIND.PLATE) : 0).max(poses ? is(KIND.COUNT) : 0);
   base = mix(base, ink.rgb.div(ink.a.max(0.02)), sign.mul(ink.a));
   // the riders' jackets, trousers and helmets, by their number (the paint's red: which of the three)
   if (poses) {
@@ -355,7 +376,9 @@ export function liftMaterial({ glass = false, poses = false, plates = false } = 
   m.roughnessNode = mix(look.x, 0.95, is(KIND.SNOWED).mul(winter));
   m.metalnessNode = look.y;
   const glow = nightGlow();
-  m.emissiveNode = base.mul(is(KIND.NIGHT)).mul(glow.mul(5)).add(base.mul(is(KIND.LAMP)).mul(glow.mul(1.5).add(1.8)))
+  // (inside a lit hall or car: what the lamps under its ceiling would show, without a light of their own)
+  const inside = is(KIND.LIT).max(is(KIND.LITSHEET)).mul(glow.mul(0.42));
+  m.emissiveNode = base.mul(vec3(1, 0.84, 0.62)).mul(inside).add(base.mul(is(KIND.NIGHT)).mul(glow.mul(5))).add(base.mul(is(KIND.LAMP)).mul(glow.mul(1.5).add(1.8)))
     .add(vec3(1, 0.72, 0.42).mul(pane).mul(bar.oneMinus()).mul(glow.mul(0.32)));
   if (glass) { m.opacityNode = t.w.max(sign.mul(ink.a)); m.alphaTest = 0.02; } // (lettering on a pane: its paint's own opacity 0)
   if (poses) {

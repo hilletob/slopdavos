@@ -2325,6 +2325,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     update,
     setCollisionListener,
     setTramBodies(bodies) { tramBodies = bodies; },
+    setGates(gates) { pedestrianSystem.setGates(gates); }, // the closed level crossings (js/level-crossings.js)
     obstacleGrid,
     nearestAhead: obstacleGrid.nearestAhead,
     cars,

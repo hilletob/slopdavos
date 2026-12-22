@@ -995,12 +995,13 @@ export const HOUSES = [
     chimneys: [[-521.44, 725.87, -16.69]]
   },
   {
-    // A small house of 1966 (Skistrasse 28) under a saddle roof of -20.1 to -17.4 (batch 2 of 11/1745/1003). No photograph
-    // found: white render, larch boards in the gable, brown shutters and a brown roof are guessed.
+    // A small house of 1966 (Skistrasse 28) under a saddle roof of -20.1 to -17.4 (batch 2 of 11/1745/1003). It
+    // holds the Bolgen T-bar's valley end (js/lift-terminals.js): dark weathered boards over a whitewashed foot, as the
+    // barn beside the line has them (a photograph of 2019).
     id: 'w121123869', name: 'the house at Skistrasse 28',
     exclude: [{ x: -519.8, z: 682.5, r: 3 }],
-    floor: -26.21, storey: 3.07, base: -27.26, colour: C.white, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
-    timber: { from: -23.14, colour: C.larch },
+    floor: -26.21, storey: 3.07, base: -27.26, colour: C.white, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
+    timber: { from: -23.14, colour: C.barn },
     parts: [
       { ring: [[-514.06, 686.19], [-519.01, 675.74], [-525.68, 678.9], [-520.73, 689.35]], roof: 0 }
     ],
@@ -1018,11 +1019,8 @@ export const HOUSES = [
       ]
     }],
     outline: [[-514.06, 686.19], [-519.01, 675.74], [-525.68, 678.9], [-520.73, 689.35]],
-    balconies: [
-      { on: [[-520.73, 689.35], [-514.06, 686.19]], s0: 0.5, s1: 6.75, floors: [-23.14], depth: 1.2, rail: 'timber' }
-    ],
     doors: [
-      { on: [[-514.06, 686.19], [-519.01, 675.74]], s: 5.78, w: 1.1, colour: [0.22, 0.11, 0.05] }
+      { on: [[-514.06, 686.19], [-519.01, 675.74]], s: 5.78, w: 2.6, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
     ],
     chimneys: [[-519.95, 680.33, -16.45]]
   },

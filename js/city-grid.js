@@ -37,7 +37,8 @@ import { indexGeometry } from './gpu-memory.js';
 import { inParkingBay, withoutTraced } from './ground-markings-area.js';
 import { busBaySegments, streetBaySegments } from './bus-bays.js';
 import { FRAME } from './davos-frame.js';
-import { isBenched } from './path-bench.js';
+import { offTheRails, onCrossingRails } from './level-crossing-sites.js';
+import { isBenched, outsideQuads } from './path-bench.js';
 import { PATH_BENCHES } from './terrain.js';
 import { BANK, stillWater, naturalBank, inWaterBody, bedCut, apronTriangles, bankStones } from './terrain.js';
 import { buildTerrainMeshes, carveRoads, drapeOverlay, fitLine, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
@@ -87,7 +88,8 @@ const TRAIL_SURFACE = { g: 0, d: 1, r: 2, w: 3 };
  * The bench of way `r` along the stretches `owned(segment index)` says are to be built, in world heights:
  * { paved, trail } geometries (either may be null). A sealed way's surface goes to the paving material (uv: its style),
  * an unsealed one's and every fill slope to the trail material (uv: across -1..1 and on to ±2 down the slope, metres
- * along; `trail`: half width, surface, overgrowth). `skip(x, z)`: no bench there (a carriageway lies over it).
+ * along; `trail`: half width, surface, overgrowth). `skip(x, z)`: no bench there (a carriageway lies over it). Where an
+ * end lies on a wider way's bench, the way stops at its edge (js/path-bench.js widerAt).
  */
 function benchGeometries(r, owned, skip) {
   const P = PATH_BENCHES.profile(r);
@@ -108,7 +110,14 @@ function benchGeometries(r, owned, skip) {
       o.pos.push(v[0], v[1], v[2]); o.nor.push(nx / l, ny / l, nz / l); o.uv.push(v[3], v[4]); o.trail.push(half, surface, grown);
     }
   };
-  const quad = (o, a, b, c, d) => { tri(o, a, b, c); tri(o, a, c, d); };
+  const junctions = PATH_BENCHES.widerAt(r, skip);
+  const quad = (o, a, b, c, d) => {
+    for (const t of [[a, b, c], [a, c, d]]) {
+      const wide = junctions.filter((j) => t.some((p) => Math.hypot(p[0] - j.x, p[2] - j.z) < 14)).flatMap((j) => j.quads);
+      if (!wide.length) { tri(o, ...t); continue; }
+      for (const piece of outsideQuads(t, wide)) for (let i = 2; i < piece.length; i++) tri(o, piece[0], piece[i - 1], piece[i]);
+    }
+  };
   // Per sample: the two edges on the bench, their drop to the ground, and the feet of the fill slopes
   const edge = (m, sgn) => {
     const x = P.x[m] + sgn * P.nx[m] * half, z = P.z[m] + sgn * P.nz[m] * half, y = P.h[m] + BENCH_LIFT;
@@ -678,7 +687,8 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       // (from miter to miter: the runs along a rounded bend meet without gaps)
       const offset = side * (width / 2 + 0.08);
       const a = edgePoint(s, 0, offset), b = edgePoint(s, 1, offset), runLength = Math.hypot(b.x - a.x, b.z - a.z);
-      for (const [start, end] of curbIntervals(a, b, s, nearbyCarriageways(a, b, 0.5))) {
+      // (nor over the rails of a level crossing, js/level-crossing-sites.js)
+      for (const [start, end] of curbIntervals(a, b, s, nearbyCarriageways(a, b, 0.5)).flatMap((run) => offTheRails(a, b, run))) {
         const length = runLength * (end - start);
         // (stubs left at a junction are dropped; pieces of a bend's continuous run are kept)
         if (length < (end - start > 0.999 ? 0.3 : 2.5)) continue;
@@ -725,6 +735,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       const x0 = c.O.x + Math.cos(p0) * r, z0 = c.O.z + Math.sin(p0) * r, x1 = c.O.x + Math.cos(p1) * r, z1 = c.O.z + Math.sin(p1) * r;
       // (none across a bus bay or the parking bays at the corner: the arc is the street's alone)
       if (bayPieces.some((s) => { const dx = (x0 + x1) / 2 - s.a.x, dz = (z0 + z1) / 2 - s.a.z, t = dx * s.ux + dz * s.uz; return t > -0.2 && t < s.len + 0.2 && Math.abs(dx * s.uz - dz * s.ux) < s.width / 2 + 0.1; })) continue;
+      if (onCrossingRails((x0 + x1) / 2, (z0 + z1) / 2)) continue;
       const geometry = new THREE.BoxGeometry(Math.hypot(x1 - x0, z1 - z0) + 0.02, 0.18, 0.16);
       geometry.rotateY(-Math.atan2(z1 - z0, x1 - x0));
       geometry.translate((x0 + x1) / 2, 0.08, (z0 + z1) / 2);

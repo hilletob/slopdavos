@@ -45,3 +45,58 @@ test('every open car park of some size has its rows of bays inside it', () => {
   }
   assert.ok(bays > 2000, `${bays} bays`);
 });
+
+// --- The parked cars as they are drawn: one far mesh per body, the near ones in full (js/parking.js) -------------------
+test('a parked car keeps its place in the far mesh through everything that happens to it', async () => {
+  const THREE = await import('three/webgpu');
+  const { buildParking, lotCars, takeLotBay, returnLotBay, paintLotCar } = await import('../js/parking.js');
+  // (the car parks round Bahnhof Davos Platz, and one far off)
+  const region = { all: false, owns: (x, z) => Math.hypot(x + 660, z - 442) < 700 || Math.hypot(x + 3600, z - 5710) < 600 };
+  const scene = new THREE.Scene(), parking = buildParking(scene, region), { group } = parking;
+  const clock = performance.now;
+  let now = clock.call(performance);
+  const look = (x, y, z) => { performance.now = () => (now += 1000); try { parking.update({ x, y, z }); } finally { performance.now = clock; } };
+  const far = group.children.filter((m) => / far$/.test(m.name)), nearMeshes = group.children.filter((m) => / near$/.test(m.name));
+  assert.ok(far.length <= 6 && far.every((m) => m.userData.dynamic) && nearMeshes.every((m) => m.userData.dynamic), 'a mesh per body, none of them recorded');
+  const mesh = (c) => far.find((m) => m.name === `Parked ${c.kind} far`), m4 = new THREE.Matrix4();
+  const drawnFar = (c) => { if (c.slot < 0) return false; mesh(c).getMatrixAt(c.slot, m4); return Math.abs(m4.elements[12] - c.matrix.elements[12]) < 1e-3 && m4.determinant() > 0.5; };
+  const colour = (c) => [...mesh(c).geometry.attributes.paintColor.array.slice(c.slot * 3, c.slot * 3 + 3)];
+  const all = [...parking.colliders].map((c) => c.loose).filter(Boolean), here = all.filter((c) => c.z < 3000), away = all.filter((c) => c.z > 3000);
+  assert.ok(here.length > 50 && away.length > 0);
+
+  look(-660, 200, 442); // (from the air: every one of them far)
+  const inReach = here.filter((c) => c.slot >= 0);
+  assert.ok(inReach.length > 50 && inReach.every(drawnFar), 'each at its own place');
+  assert.equal(new Set(inReach.map((c) => c.kind + c.slot)).size, inReach.length, 'no two in one place');
+  assert.equal(far.reduce((n, m) => n + m.count, 0), all.filter((c) => c.slot >= 0).length);
+  assert.ok(away.every((c) => c.slot < 0), 'the other valley end is not drawn');
+  assert.ok(inReach.every((c) => { const p = colour(c); return p.every((v, i) => Math.abs(v - c.paint[i]) < 1e-6); }), 'in its own paint');
+
+  const car = inReach[0], controllers = { addColliders() {}, removeColliders() {}, rebucketCollider: (c, move) => move() };
+  look(car.x, car.y + 2, car.z);
+  assert.ok(car.near && car.nearSlot >= 0 && !drawnFar(car), 'close by: the full car, its far one hidden');
+  look(-660, 200, 442);
+  assert.ok(!car.near && drawnFar(car));
+  // driven off (the player's or the traffic's), and another one parked in its bay
+  takeLotBay(car.key, controllers);
+  assert.ok(!drawnFar(car), 'an empty bay');
+  look(-660, 201, 442);
+  paintLotCar(car, [0.25, 0.5, 0.75]);
+  returnLotBay(car.key, controllers);
+  assert.ok(drawnFar(car));
+  assert.deepEqual(colour(car), [0.25, 0.5, 0.75]);
+  // shoved
+  car.x += 1.5; car.moved(car, controllers);
+  assert.ok(drawnFar(car));
+  // the same out of reach: nothing to draw, nothing thrown, and right once it comes back
+  look(-3600, 0, 5710);
+  assert.ok(car.slot < 0 && away.some((c) => c.slot >= 0));
+  paintLotCar(car, [0.75, 0.5, 0.25]);
+  car.x += 1; car.moved(car, controllers);
+  takeLotBay(car.key, controllers); returnLotBay(car.key, controllers);
+  look(-660, 200, 442);
+  assert.ok(drawnFar(car));
+  assert.deepEqual(colour(car), [0.75, 0.5, 0.25]);
+  parking.dispose();
+  assert.equal(lotCars.get(car.key), null);
+});

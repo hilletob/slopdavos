@@ -1,7 +1,7 @@
 import { KIND, Kit, STEEL, paint } from './lift-parts.js';
 import { GONDOLA_DROP, cabinDropOf, cabinId } from './lift-cabins.js';
 import { bullwheel, stationHut } from './lift-stations.js';
-import { liftHouse } from './lift-houses.js';
+import { liftHouse, ownFar } from './lift-houses.js';
 import { groundHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
 
@@ -26,12 +26,13 @@ function alongRope(t, d) {
 }
 
 export function terminalKit(t) {
-  if (t.mode === 'shared' || t.mode === 'custom') return null;
-  const house = liftHouse(t), p = alongRope(t, house || t.mode === 'station' || t.mode === 'frame' || (t.lift === 'Bünda' && t.valley) ? 0 : t.type === 'tbar' ? t.exit + 1.8 : t.exit + 0.3);
+  const house = liftHouse(t);
+  if (t.mode === 'shared' || (t.mode === 'custom' && !house)) return null;
+  const p = alongRope(t, house || t.mode === 'station' || t.mode === 'frame' || (t.lift === 'Bünda' && t.valley) ? 0 : t.type === 'tbar' ? t.exit + 1.8 : t.exit + 0.3);
   const cos = Math.cos(p.yaw), sin = Math.sin(p.yaw), H = p.ropeY - p.base;
   const ground = (x, z) => { const g = groundHeight(p.x + x * cos + z * sin, p.z - x * sin + z * cos) - p.base; return Number.isFinite(g) && Math.abs(g) < 12 ? g : 0; }; // (beyond the terrain grid the relief is coarser)
   const build = house || (t.lift === 'Bünda' && t.valley && t.mode === 'housed' ? buenda : t.type === 'tbar' ? tbar : t.mode === 'housed' ? mouth : hall);
-  return { x: p.x, y: p.base, z: p.z, yaw: p.yaw, kit: (near) => build(t, { H, R: t.gauge / 2, ground, base: p.base, near }) };
+  return { x: p.x, y: p.base, z: p.z, yaw: p.yaw, own: ownFar(t), kit: (near) => build(t, { H, R: t.gauge / 2, ground, base: p.base, near }) };
 }
 const lowest = (ground, pts) => pts.reduce((m, [x, z]) => Math.min(m, ground(x, z)), 0);
 
@@ -161,6 +162,25 @@ function hall(t, { H, R, ground, near }) {
     k.face([[-W, eave, front - 0.02], [W, eave, front - 0.02], [0, eave + rise, front - 0.02]], skin);
     k.face([[W, eave, back], [-W, eave, back], [0, eave + rise, back]], skin);
     if (near) k.sign([[-2.4, eave + 0.1, front - 0.02], [2.4, eave + 0.1, front - 0.02], [2.4, eave + 0.85, front - 0.02], [-2.4, eave + 0.85, front - 0.02]], 'schifer', skin);
+  }
+  if (cable && !small) {
+    // the Parsennhütte's restaurant beside it: a cream foot, a band of windows between red-brown boards, the flight of steps
+    const x0 = W, x1 = W + 17, z0 = back + 1, z1 = -0.5, f = lowest(ground, [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) - 0.6, cream = paint(0xe3dcc6, 0.9), wood = paint(0x6b3f28, 0.8, 0, near ? KIND.SHEET : 0), y = plat + 0.6;
+    k.box(x1 - x0 - c, y - f, z1 - z0 - c, (x0 + x1) / 2, (y + f) / 2, (z0 + z1) / 2, cream, { skip: 'b' }); k.box(x1 - x0 - c, 3.1 - c, z1 - z0 - c, (x0 + x1) / 2, y + 1.55, (z0 + z1) / 2, wood, { skip: 'b' });
+    k.box(x1 - x0 + 1.2 - c, 0.35, z1 - z0 + 1.8 - c, (x0 + x1) / 2, y + 3.3, (z0 + z1) / 2, near ? roof : paint(0xb0aeaa, 0.8));
+    if (near) {
+      for (let i = 0; i < 7; i++) k.box(1.9, 1.35, 0.06, x0 + 1.8 + i * 2.25, y + 1.75, z1 + 0.02, paint(0x1a242c, 0.1, 0.2, KIND.PANES));
+      for (let i = 0; i < 4; i++) k.box(1.1, 0.9, 0.06, x0 + 2.4 + i * 3.6, y - 1.7, z1 + 0.02, paint(0x1a242c, 0.1, 0.2, KIND.PANES));
+      for (let i = 0; i < 9; i++) k.box(2.2, 0.08, 0.34, x0 + 9, y - 0.1 - i * 0.24, z1 + 0.5 + i * 0.34, STEEL.grate);
+      for (const x of [x0 + 7.9, x0 + 10.1]) k.bar([x, y + 0.9, z1 + 0.4], [x, y - 1.2, z1 + 3.4], 0.06, 0.06, timber);
+    }
+  } else if (!cable) {
+    // the Schifer's older house behind it to one side, higher, its upper storey in dark boards
+    const x0 = -W - 6.5, x1 = W - 4.5, z0 = back - 9, z1 = back + 3, f = lowest(ground, [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) - 0.6, y = eave - 0.6, top1 = eave + 2.2, wood = paint(0x5e3420, 0.85, 0, near ? KIND.SHEET : 0), m = (x0 + x1) / 2, r = top1 + (x1 - x0) * 0.2;
+    k.box(x1 - x0 - c, y - f, z1 - z0 - c, m, (y + f) / 2, (z0 + z1) / 2, skin, { skip: 'b' }); k.box(x1 - x0 - c, top1 - y, z1 - z0 - c, m, (top1 + y) / 2, (z0 + z1) / 2, wood, { skip: 'b' });
+    for (const [z, e] of [[z1 - c / 2, 1], [z0 + c / 2, -1]]) k.face([[x0, top1, z], [x1, top1, z], [m, r, z]].map((p, i, q) => (e > 0 ? p : q[2 - i])), wood);
+    for (const e of [-1, 1]) { const a = m + e * ((x1 - x0) / 2 + 1.2), ya = top1 - 0.48; k.face([[a, ya, z1 + 1.2], [a, ya, z0 - 1.2], [m, r + 0.05, z0 - 1.2], [m, r + 0.05, z1 + 1.2]].map((p, i, q) => (e > 0 ? p : q[3 - i])), roof); k.face([[a, ya - 0.2, z1 + 1.2], [a, ya - 0.2, z0 - 1.2], [m, r - 0.15, z0 - 1.2], [m, r - 0.15, z1 + 1.2]].map((p, i, q) => (e > 0 ? q[3 - i] : p)), timber); }
+    if (near) for (let i = 0; i < 3; i++) for (const v of [y - 2.2, y + 0.8]) k.box(0.9, 1.1, 0.06, x0 + 1.4 + i * 1.7, v, z1 + 0.02, paint(0x1a242c, 0.1, 0.2, KIND.PANES));
   }
   k.face([[-W + 0.4, plat, back + 0.45], [W - 0.4, plat, back + 0.45], [W - 0.4, eave, back + 0.45], [-W + 0.4, eave, back + 0.45]], dark);
   if (!near) return k;

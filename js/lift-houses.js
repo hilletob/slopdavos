@@ -3,6 +3,7 @@ import { inFlatRing } from './ring.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { KIND, Kit, STEEL, paint } from './lift-parts.js';
 import { bullwheel } from './lift-stations.js';
+import { jakobshornValley, jschalpTop, jschalpValley } from './jakobshornbahn.js';
 import { QUALITY } from './quality.js';
 
 // js/lift-houses.js
@@ -20,6 +21,9 @@ const black = paint(0x0b0c0e, 0.9, 0), snowed = (c) => paint(c, 0.75, 0.1, KIND.
 const concrete = paint(0xa5a29a, 0.95, 0), redBrown = boards(0x7c4628), larch = boards(0x9a5a2c), umber = boards(0x5a3626), timber = paint(0x5b3520, 0.85);
 
 const SITES = {
+  'Jakobshornbahn Sektion 1|valley': { osm: 'w97447428', build: jakobshornValley, own: true },
+  'Jakobshornbahn Sektion 1|top': { build: jschalpTop }, // (what stands in Jschalp's halls: the halls are js/jschalp.js')
+  'Jakobshornbahn Sektion 2|valley': { build: jschalpValley },
   'Rinerhornbahn|valley': { osm: 'w116881264', build: rinerhornValley },
   'Rinerhornbahn|top': { osm: 'w116881285', build: rinerhornTop },
   'Pischabahn|valley': { osm: 'w255807595', build: pischaValley },
@@ -28,7 +32,10 @@ const SITES = {
   'Gipfelbahn|top': { osm: 'w326999829', build: gipfelTop }
 };
 /** The hand-built station of a lift's end, or undefined */
-export const liftHouse = (t) => SITES[`${t.lift}|${t.valley ? 'valley' : 'top'}`]?.build;
+const siteOf = (t) => SITES[`${t.lift}|${t.valley ? 'valley' : 'top'}`];
+export const liftHouse = (t) => siteOf(t)?.build;
+/** Whether its far shape is a mesh of its own, gone while the near one stands (else the far one hides inside the near) */
+export const ownFar = (t) => !!siteOf(t)?.own;
 for (const { osm } of Object.values(SITES)) {
   // (the survey splits them into several volumes: all whose middle lies on the footprint)
   const ring = (DAVOS_DATA.buildings || []).find((b) => b.id === osm)?.ring;
@@ -37,6 +44,8 @@ for (const { osm } of Object.values(SITES)) {
   for (let x = Math.min(...xs); x < Math.max(...xs); x += 3) for (let z = Math.min(...zs); z < Math.max(...zs); z += 3) if (inFlatRing(ring, x, z)) out.push({ x, z, r: 2.2 });
   excludeBuildings(out);
 }
+// (and the block swissBUILDINGS3D has beside the Jakobshornbahn's footprint, where its wing stands: js/jakobshornbahn.js)
+excludeBuildings([-557.5, -553.5, -549.5].flatMap((x) => [444, 448, 452, 456, 460, 464].map((z) => ({ x, z, r: 2.6 }))));
 
 // --- The pieces -----------------------------------------------------------------------------------------------------------------
 const lowest = (ground, x0, x1, z0, z1) => Math.min(...[[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, z1], [(x0 + x1) / 2, z0]].map(([x, z]) => ground(x, z)));
@@ -97,7 +106,7 @@ function rinerhornValley(t, { H, R, ground, near }) {
   const d = 13;
   k.face([[W0, sill, z1], [W1, sill, z1], [W1, sill, z1 - d], [W0, sill, z1 - d]], STEEL.grate);
   k.face([[W0, sill, z1 - d], [W1, sill, z1 - d], [W1, head + 0.6, z1 - d], [W0, head + 0.6, z1 - d]], black);
-  wall(k, [W0, z1], [W0, z1 - d], sill, head, umber); wall(k, [W1, z1 - d], [W1, z1], sill, head, umber);
+  wall(k, [W0, z1], [W0, z1 - d], sill, head, { ...umber, k: KIND.LITSHEET }); wall(k, [W1, z1 - d], [W1, z1], sill, head, { ...umber, k: KIND.LITSHEET });
   k.face([[W0, head, z1 - d], [W1, head, z1 - d], [W1, head, z1], [W0, head, z1]], paint(0x3a2618, 0.9));
   machinery(k, R, H, -0.5, z1 + 0.6, STEEL.green, 0.2);
   for (const e of [-1, 1]) { k.box(0.5, head - sill, 0.5, e * (R - 1.6), (head + sill) / 2, 4, concrete); k.box(0.36, head - sill + 0.4, 0.36, e * (R + 1.9), (head + sill) / 2, z1 + 0.05, timber); }
@@ -160,7 +169,7 @@ function rinerhornTop(t, { H, R, ground, near }) {
  * foot), `over` how far the roof's edge leans out over the foot (or back from it), `yf` / `yb` the roof's height in front and behind, `floor` the
  * platforms', the walls' skin outside (`side`) and inside, `beam` the steelwork's paint
  */
-function tramHall(k, { x0, x1, z0, z1, over, yf, yb, floor, f, side, edge, inner, beam, roof, R, H, near }) {
+function tramHall(k, { x0, x1, z0, z1, over, yf, yb, floor, f, side, edge, inner, beam, roof, R, H, near, gallery = false }) {
   const c = near ? 0 : 0.12, T = 0.45, zi = Math.max(z0 + 1, z1 - 15), X0 = x0 + c, X1 = x1 - c, plain = (m) => (near ? m : { ...m, k: 0 });
   const top = (z) => yb + ((yf - yb) * (z - z0)) / (z1 + over - z0) - c;
   const flank = (x, zb) => [[x, f, zb], [x, f, z1], [x, floor, z1], [x, yf + 0.26, z1 + over], [x, top(zb) + 0.26, zb]];
@@ -172,11 +181,12 @@ function tramHall(k, { x0, x1, z0, z1, over, yf, yb, floor, f, side, edge, inner
   if (!near) { k.face([[X0, f, z1 - c], [X1, f, z1 - c], [X1, floor - 2.4, z1 - c], [X0, floor - 2.4, z1 - c]], edge); k.face([[X0, floor - 2.4, zi - c], [X1, floor - 2.4, zi - c], [X1, top(zi) - 0.2, zi - c], [X0, top(zi) - 0.2, zi - c]], black); return; } // (the dark at the back: the near shape's hall is open)
   // the walls' thickness round the mouth, their insides, the ceiling with its beams, the back in the dark
   for (const [a, b] of [[x0, x0 + T], [x1 - T, x1]]) { wall(k, [a, z1], [b, z1], f, floor, edge); k.face([[a, floor, z1], [b, floor, z1], [b, yf, z1 + over], [a, yf, z1 + over]], edge); }
-  P = flank(x0 + T, zi).reverse(); k.face(P, inner, uvs(P)); P = flank(x1 - T, zi); k.face(P, inner, uvs(P));
+  const lit = { ...inner, k: KIND.LIT };
+  P = flank(x0 + T, zi).reverse(); k.face(P, lit, uvs(P)); P = flank(x1 - T, zi); k.face(P, lit, uvs(P));
   wall(k, [x0 + T, z1], [x1 - T, z1], f, floor, edge);
   k.face([[x0, yf, z1 + over + 0.3], [x1, yf, z1 + over + 0.3], [x1, yf + 0.3, z1 + over + 0.3], [x0, yf + 0.3, z1 + over + 0.3]], edge);
-  k.face([[x0, top(zi) - 0.05, zi], [x1, top(zi) - 0.05, zi], [x1, yf - 0.05, z1 + over + 0.3], [x0, yf - 0.05, z1 + over + 0.3]], paint(0x4c4034, 0.9));
-  k.face([[x0 + T, floor, zi], [x1 - T, floor, zi], [x1 - T, top(zi), zi], [x0 + T, top(zi), zi]], paint(0x26282a, 0.9));
+  k.face([[x0, top(zi) - 0.05, zi], [x1, top(zi) - 0.05, zi], [x1, yf - 0.05, z1 + over + 0.3], [x0, yf - 0.05, z1 + over + 0.3]], paint(0x4c4034, 0.9, 0, KIND.LIT));
+  k.face([[x0 + T, floor, zi], [x1 - T, floor, zi], [x1 - T, top(zi), zi], [x0 + T, top(zi), zi]], paint(0x26282a, 0.9, 0, KIND.LIT));
   for (let i = 0; i < 5; i++) { const z = zi + 1 + ((z1 + over - zi - 1.4) * i) / 4; k.box(x1 - x0 - 2 * T, 0.45, 0.28, (x0 + x1) / 2, top(z) - 0.35, z, beam); }
   // the platforms between the cabins' lanes and beside them, with their rails; the tubes that lead the cabins in
   k.face([[x0 + T, floor - 2.4, z1], [x1 - T, floor - 2.4, z1], [x1 - T, floor - 2.4, zi], [x0 + T, floor - 2.4, zi]], black);
@@ -191,6 +201,16 @@ function tramHall(k, { x0, x1, z0, z1, over, yf, yb, floor, f, side, edge, inner
     k.tube([[x + s * 0.7, floor - 0.4, z1 + 2.6], [x + s * 0.25, floor + 1.2, z1 + 1.4], [x, floor + 1.6, z1 - 1], [x, floor + 1.6, z1 - 6]], 0.07, STEEL.white, { sides: 6, smooth: FINE ? 2 : 0 });
     for (const z of [z1 - 0.8, z1 - 4]) k.bar([x, floor - 0.1, z], [x, floor + 1.6, z], 0.09, 0.09, STEEL.white);
   }
+  if (gallery) {
+    // the machinist's gallery along one wall with its cabin, the flight of steps up to it, a door and lit windows, the
+    // service walks hung under the ropes
+    const gy = floor + 4.1, gx = x1 - T, za = zi + 0.4, ze = z1 - 3.4;
+    k.box(1.15, 0.14, ze - za, gx - 0.57, gy, (za + ze) / 2, STEEL.grate); rail(k, [gx - 1.12, gy + 0.05, za], [gx - 1.12, gy + 0.05, ze]); rail(k, [gx - 1.12, gy + 0.05, ze], [gx - 0.05, gy + 0.05, ze]);
+    k.box(1.1, 2.2, 2.6, gx - 0.56, gy + 1.15, za + 1.4, paint(0x8a5a34, 0.8)); k.box(0.06, 1.0, 2.0, gx - 1.14, gy + 1.45, za + 1.4, panes);
+    for (let i = 0; i < 10; i++) k.box(0.9, 0.05, 0.3, gx - 0.6, floor + 0.35 + i * 0.4, ze - 0.4 - i * 0.42, STEEL.grate);
+    k.box(1.0, 2.1, 0.08, x0 + T + 1.0, floor + 1.05, zi + 0.06, paint(0x6b3a22, 0.7)); for (const x of [-1.4, 1.4]) k.box(1.1, 1.1, 0.05, x, floor + 1.7, zi + 0.06, paint(0xffe2a8, 0.4, 0, KIND.NIGHT)); k.box(3.2, 1.0, 0.06, 0, floor + 3.2, zi + 0.06, STEEL.white);
+    for (const x of [-R, R]) { k.box(0.8, 0.05, 5.6, x - Math.sign(x) * 1.0, H + 1.5, z1 - 6.4, larch, { rx: -0.2 }); for (const z of [z1 - 8.6, z1 - 4.2]) k.bar([x - Math.sign(x) * 1.0, H + 1.5, z], [x - Math.sign(x) * 1.0, top(z) - 0.4, z], 0.05, 0.05, STEEL.galv); }
+  }
   // the ropes' saddles on their cross beams
   k.box(x1 - x0 - 2 * T, 0.5, 0.6, (x0 + x1) / 2, H + 1.1, z1 - 3, beam);
   for (const x of [-R, R]) {
@@ -202,7 +222,7 @@ function tramHall(k, { x0, x1, z0, z1, over, yf, yb, floor, f, side, edge, inner
 }
 function pischaValley(t, { H, R, ground, near }) {
   const k = new Kit(), x0 = -8.6, x1 = 7.3, z0 = -10.3, z1 = 6.8, floor = H - 8.7, f = lowest(ground, x0, x1, z0, z1) - 0.9;
-  tramHall(k, { x0, x1, z0, z1, over: -2.6, yf: 16.6, yb: 12.4, floor, f, side: concrete, edge: concrete, inner: paint(0x8f8d86, 0.95), beam: paint(0xb9cdcb, 0.5, 0.2), roof: snowed(0x5c5a56), R, H, near });
+  tramHall(k, { x0, x1, z0, z1, over: -2.6, yf: 16.6, yb: 12.4, floor, f, side: concrete, edge: concrete, inner: paint(0x8f8d86, 0.95), beam: paint(0xb9cdcb, 0.5, 0.2), roof: snowed(0x5c5a56), R, H, near, gallery: true });
   // the brown boards on the hall's flanks behind the concrete frame, the name on them
   const c = near ? 0.05 : -0.1, m = near ? larch : paint(0x9a5a2c, 0.85), top = (z) => 12.4 + ((16.6 - 12.4) * (z - z0)) / 14.5 - 0.25, B = (x, za, zb, y0) => [[x, y0, za], [x, y0, zb], [x, top(zb), zb], [x, top(za), za]];
   let P = B(x0 - c, z0, 0.4, 5.4); k.face(P, m, P.map(([, y, z]) => [z, y / 10])); P = B(x1 + c, z0, 0.4, 5.4).reverse(); k.face(P, m, P.map(([, y, z]) => [z, y / 10]));

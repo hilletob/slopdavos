@@ -198,9 +198,7 @@ export function bindParkedCars(controllers) {
 /** The car of a bay is another one now (one of the traffic that parked there, js/parking-traffic.js): its paint */
 export function paintLotCar(car, paint) {
   car.paint = [Math.fround(paint[0]), Math.fround(paint[1]), Math.fround(paint[2])];
-  const attribute = car.mesh.geometry.attributes.paintColor;
-  attribute.array.set(car.paint, car.slot * 3);
-  attribute.needsUpdate = true;
+  car.repaint(car);
 }
 /** A frame of the parked cars set moving */
 export function stepParkedCars(dt) { looseParkedCars.step(dt); }
@@ -276,9 +274,10 @@ export function buildParking(scene, region = worldRegion()) {
     cars.push({ key, x: b.x, z: b.z, ux: b.ux * flip, uz: b.uz * flip, kind, col, taken: lotCars.isTaken(key), stays: b.kerb === 2 }); // (stays: beside the buses' lane, nobody pulls out across it)
   });
 
-  // Far: the lofted proxies, instanced per 200 m cell and body type (frustum-culled per cell, no shadows), shown within
-  // FAR. Near: the full cars (with wheels, casting shadows) within NEAR of the camera, one instanced mesh per body type
-  // refilled as the camera moves, their proxies hidden meanwhile (a zero matrix in the cell's mesh)
+  // Far: the lofted proxies (no shadows), one instanced mesh per body type holding the cars of the 200 m cells within FAR,
+  // refilled when a cell comes or goes (a mesh per cell and type was ~80 draws, each with a copy of the body's vertices;
+  // the cars behind the camera cost less than that). Near: the full cars (with wheels, casting shadows) within NEAR of the
+  // camera, one instanced mesh per body type refilled as the camera moves, their proxies hidden meanwhile (a zero matrix)
   const cells = new Map();
   for (const c of cars) {
     const key = `${Math.floor(c.x / CELL)},${Math.floor(c.z / CELL)}`;
@@ -313,13 +312,20 @@ export function buildParking(scene, region = worldRegion()) {
     pose(c);
     if (!c.taken) {
       controllers.rebucketCollider(c.collider, () => bound(c, true));
-      const mesh = c.near && c.nearSlot >= 0 ? near[c.kind] : c.mesh;
-      mesh.setMatrixAt(c.near && c.nearSlot >= 0 ? c.nearSlot : c.slot, c.matrix);
-      mesh.instanceMatrix.needsUpdate = true;
+      const inNear = c.near && c.nearSlot >= 0;
+      if (inNear || c.slot >= 0) setAt(inNear ? near[c.kind] : far[c.kind], inNear ? c.nearSlot : c.slot, c.matrix);
     }
     lotCars.add(c);
   }
-  const cellMeshes = [];
+  // Another paint (paintLotCar): in the far mesh now, in the near one with its next refill
+  function repaint(c) {
+    if (c.slot < 0) return;
+    const { paintColor } = far[c.kind].geometry.attributes;
+    paintColor.array.set(c.paint, c.slot * 3);
+    paintColor.needsUpdate = true;
+  }
+  const parkedCells = [];
+  const setAt = (mesh, slot, matrix) => { mesh.setMatrixAt(slot, matrix); mesh.instanceMatrix.needsUpdate = true; };
   // (the campers' bodies only where some stand: each is one more material to compile)
   const kinds = ALL_KINDS.filter((k) => KINDS.includes(k) || cars.some((c) => c.kind === k));
   const materials = sharedMaterials || (sharedMaterials = {}), farGeometry = sharedFarGeometry || (sharedFarGeometry = {});
@@ -336,40 +342,65 @@ export function buildParking(scene, region = worldRegion()) {
     return new THREE.InstancedMesh(geo, materials[kind], n);
   };
   for (const cell of cells.values()) {
-    const entry = { x: cell.x, z: cell.z, far: [], cars: [] };
+    const entry = { x: cell.x, z: cell.z, cars: [], shown: false };
     for (const kind of kinds) {
       const list = cell.cars[kind];
       if (!list.length) continue;
       const spec = PV5_KINDS[kind] || BODY_SPECS[kind], half = (spec.zFront - spec.zRear) / 2;
-      const mesh = isPv5(kind) ? createPv5Mesh(kind, 'far', list.length) : loftedMesh(farGeometry[kind].clone(), kind, list.length);
-      const paint = mesh.geometry.attributes.paintColor.array;
-      list.forEach((c, i) => {
+      for (const c of list) {
         const hw = BODY[kind].halfWidth;
         c.heading = Math.atan2(c.ux, c.uz); c.half = half; c.halfWidth = hw; c.top = BODY[kind].top;
-        c.mass = LOOSE_MASS[kind]; c.setTaken = setTaken; c.moved = moved;
+        c.mass = LOOSE_MASS[kind]; c.setTaken = setTaken; c.moved = moved; c.repaint = repaint;
         pose(c);
         c.paint = [Math.fround(c.col.r), Math.fround(c.col.g), Math.fround(c.col.b)];
-        c.mesh = mesh; c.slot = i; c.near = false; c.nearSlot = -1;
-        mesh.setMatrixAt(i, c.matrix);
-        paint.set(c.paint, i * 3);
+        c.slot = c.nearSlot = -1; c.near = false; // (its places in the far and the near mesh)
         entry.cars.push(c);
         // (loose: js/controllers.js shoves the car instead of stopping dead at it)
         c.collider = { minY: 0, maxY: c.top, obb: { cx: c.x, cz: c.z, hx: hw, hz: half, cs: 1, sn: 0 }, loose: c };
         bound(c, false);
         if (!c.taken) colliders.push(c.collider);
         lotCars.add(c);
-      });
+      }
+    }
+    parkedCells.push(entry);
+  }
+  const far = {};
+  for (const kind of kinds) {
+    const n = cars.filter((c) => c.kind === kind).length;
+    if (!n) continue;
+    const mesh = far[kind] = isPv5(kind) ? createPv5Mesh(kind, 'far', n) : loftedMesh(farGeometry[kind].clone(), kind, n);
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.name = `Parked ${kind} far`;
+    mesh.userData.dynamic = true; // (its cars come and go: not recorded, js/static-draws.js)
+    group.add(mesh);
+  }
+  // The cars of the cells within FAR, packed
+  function fillFar() {
+    for (const kind of kinds) {
+      const mesh = far[kind];
+      if (!mesh) continue;
+      const paint = mesh.geometry.attributes.paintColor;
+      let n = 0;
+      for (const cell of parkedCells) for (const c of cell.cars) {
+        if (c.kind !== kind) continue;
+        c.slot = cell.shown ? n++ : -1;
+        if (c.slot < 0) continue;
+        mesh.setMatrixAt(c.slot, c.matrix);
+        paint.array.set(c.paint, c.slot * 3);
+      }
+      mesh.count = n;
+      mesh.visible = n > 0;
+      if (!n) continue;
       mesh.computeBoundingSphere();
       mesh.boundingSphere.radius += 15; // (room for the cars shoved out of their bays)
-      for (const c of list) if (c.taken) mesh.setMatrixAt(c.slot, hidden); // (after the sphere: a zero matrix would stretch it to the origin)
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.visible = false;
-      mesh.name = `Parked ${kind} far`;
-      group.add(mesh);
-      entry.far.push(mesh);
+      // (after the sphere: a zero matrix would stretch it to the origin)
+      for (const cell of parkedCells) if (cell.shown) for (const c of cell.cars) if (c.kind === kind && (c.near || c.taken)) mesh.setMatrixAt(c.slot, hidden);
+      mesh.instanceMatrix.needsUpdate = true;
+      paint.needsUpdate = true;
     }
-    cellMeshes.push(entry);
   }
   // (capacity at least one: WebGPU rejects zero-sized buffers)
   const near = Object.fromEntries(kinds.map((kind) => {
@@ -379,6 +410,7 @@ export function buildParking(scene, region = worldRegion()) {
     mesh.visible = false;
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.name = `Parked ${kind} near`;
+    mesh.userData.dynamic = true;
     group.add(mesh);
     return [kind, mesh];
   }));
@@ -393,9 +425,10 @@ export function buildParking(scene, region = worldRegion()) {
     lastCamera = camera;
     nearCars.length = 0;
     const reach = NEAR + 12 + CELL * 0.71;
-    for (const c of cellMeshes) {
+    let refill = false;
+    for (const c of parkedCells) {
       const d = Math.hypot(c.x - camera.x, c.z - camera.z);
-      for (const mesh of c.far) mesh.visible = d < FAR;
+      if (c.shown !== d < FAR) { c.shown = d < FAR; refill = true; }
       if (d > reach && !c.anyNear) continue;
       let any = false;
       for (const car of c.cars) {
@@ -404,13 +437,13 @@ export function buildParking(scene, region = worldRegion()) {
         const isNear = dc < (car.near ? NEAR + 12 : NEAR);
         if (isNear !== car.near) {
           car.near = isNear;
-          car.mesh.setMatrixAt(car.slot, isNear ? hidden : car.matrix);
-          car.mesh.instanceMatrix.needsUpdate = true;
+          if (car.slot >= 0) setAt(far[car.kind], car.slot, isNear ? hidden : car.matrix);
         }
         if (isNear) { nearCars.push(car); any = true; }
       }
       c.anyNear = any;
     }
+    if (refill) fillFar();
     for (const kind of kinds) {
       const mesh = near[kind], paint = mesh.geometry.attributes.paintColor;
       let n = 0;
@@ -437,8 +470,7 @@ export function buildParking(scene, region = worldRegion()) {
     car.taken = taken;
     car.near = false;
     if (taken) looseParkedCars.drop(car);
-    car.mesh.setMatrixAt(car.slot, taken ? hidden : car.matrix);
-    car.mesh.instanceMatrix.needsUpdate = true;
+    if (car.slot >= 0) setAt(far[car.kind], car.slot, taken ? hidden : car.matrix);
     if (taken) {
       const i = colliders.indexOf(car.collider);
       if (i >= 0) colliders.splice(i, 1);

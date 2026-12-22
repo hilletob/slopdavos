@@ -866,6 +866,7 @@ export function drawLevel(renderer, scene, camera, geometry) {
   const l = levels[pickLevel(levels, geometry.boundingBox, camera, renderer.domElement?.clientHeight || 800, this.userData.lodTolerance ?? LOD_TOLERANCE)];
   geometry.drawRange.start = l.start; geometry.drawRange.count = l.count;
 }
+drawLevel.perView = true; // (all it does: js/static-draws.js may record the chunk)
 
 // `carve(x, z)`: metres to sink the drawn node by; `depths`: per-node sinking (carveDepths), both optional.
 // The chunks stream (streamTerrain): within TERRAIN_FULL of the camera a chunk holds every node; farther

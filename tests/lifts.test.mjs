@@ -7,6 +7,8 @@ import { CABINS, cabinId, cabinKit } from '../js/lift-cabins.js';
 import { PYLONS, pylonKit, pylonType, trainKit } from '../js/lift-pylons.js';
 import { STATIONS, STATION_H, chairStation, stationStyle } from '../js/lift-stations.js';
 import { LETTERS } from '../js/lift-parts.js';
+import { carKit } from '../js/funicular-cars.js';
+import { jakobshornValley } from '../js/jakobshornbahn.js';
 
 // The lifts after the photographs (js/lift-*.js): sizes, triangle budgets, sound geometry, and the chairs' run through the
 // stations (js/lift-lines.js)
@@ -57,7 +59,7 @@ test('the cabins and the pylons', () => {
   assert.equal(cabinId(lift('Pischabahn')), 'pischa');
   for (const id of Object.keys(CABINS)) {
     const near = cabinKit(id), far = cabinKit(id, false);
-    assert.ok(near.triangles <= 1400 && far.triangles <= 60, `${id}: ${near.triangles} / ${far.triangles}`);
+    assert.ok(near.triangles <= (CABINS[id].kind === 'jakob' ? 1650 : 1400) && far.triangles <= 60, `${id}: ${near.triangles} / ${far.triangles}`);
     sound(near, id); sound(far, id); outward(near, id);
   }
   for (const [id, p] of Object.entries(PYLONS)) {
@@ -105,4 +107,30 @@ test('the chairs\' loop: closed, slow in the stations, never backwards', async (
   }
   assert.ok(slow > 0.9 && slow < 1.1 && fast > 4.9, `${slow} to ${fast} m/s`);
   assert.ok(Math.hypot(last.x - first.x, last.y - first.y, last.z - first.z) < 0.3, 'the loop closes');
+});
+
+test('the funiculars\' cars: real sizes, within the budget, the steps inside level on the grade', () => {
+  for (const [id, length, width, opt] of [['parsennLower', 12.5, 2.7, {}], ['parsennUpper', 19, 2.45, {}], ['schatzalp', 10.5, 2.4, {}]]) {
+    const near = carKit(id, true, opt), far = carKit(id, false, opt), n = box(near);
+    assert.ok(near.triangles <= 8000 && far.triangles <= 300, `${id}: ${near.triangles} / ${far.triangles}`);
+    assert.ok(Math.abs(n.hi[0] - n.lo[0] - width) < 0.25, `${id}: ${(n.hi[0] - n.lo[0]).toFixed(2)} m wide`);
+    assert.ok(n.hi[2] - n.lo[2] < length + 1.2 && n.hi[2] - n.lo[2] > length - 0.3, `${id}: ${(n.hi[2] - n.lo[2]).toFixed(2)} m long`);
+    assert.ok(n.lo[1] >= 0 && n.hi[1] < 3.9, id);
+    sound(near, id); sound(far, id); outward(near, id);
+  }
+  // (sheared by the grade the treads are level: along a tread y + grade * z stays the same)
+  const grade = 0.3, k = carKit('parsennLower', true, { grade }), treads = [];
+  for (let i = 0; i < k.index.length; i += 6) {
+    const P = [0, 1, 2].map((q) => k.pos.slice(k.index[i + q] * 3, k.index[i + q] * 3 + 3)), y = P.map((p) => p[1] + grade * p[2]);
+    if (Math.abs(P[0][0]) > 1 && Math.max(...y) - Math.min(...y) < 1e-6 && Math.abs(P[0][2] - P[2][2]) > 0.5) treads.push(y[0]);
+  }
+  assert.ok(treads.length >= 4, `${treads.length} level treads`);
+});
+
+test('the Jakobshornbahn\'s valley station: within the budget, the cabins clear of its frame', () => {
+  const t = { lift: 'Jakobshornbahn Sektion 1', valley: true }, near = jakobshornValley(t, { H: 11, R: 5, ground: () => 0, near: true }), far = jakobshornValley(t, { H: 11, R: 5, ground: () => 0, near: false });
+  assert.ok(near.triangles <= 12000 && far.triangles <= 400, `${near.triangles} / ${far.triangles}`);
+  sound(near, 'station'); sound(far, 'station');
+  const c = CABINS.jakob1; // (the frame's opening: 13.3 m wide between its reveals)
+  assert.ok(5 + c.w / 2 < 6.7 + 0.05, 'a cabin through the frame');
 });

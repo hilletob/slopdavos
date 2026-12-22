@@ -14,7 +14,6 @@ import { cabinId, cabinKit } from './lift-cabins.js';
 import { PYLONS, pylonKit, pylonType, trainKit } from './lift-pylons.js';
 import { STATION_H, chairStation, stationBoxes, stationStyle } from './lift-stations.js';
 import { terminalKit } from './lift-terminals.js';
-import { buildValleyStation } from './jakobshornbahn.js';
 import { at, linesSphere, polyline, shuttle, vehicleMaterial } from './lift-track.js';
 import { QUALITY } from './quality.js';
 
@@ -37,6 +36,9 @@ const DETACH = { chair_lift: 1.0, gondola: 0.5, mixed_lift: 0.5 }; // m/s throug
 const LIFT_SPEED = (r) => (r.kind === 'gondola' || r.kind === 'mixed_lift' ? 5 : r.kind === 'chair_lift' ? (detachable(r) ? 5 : 2.3) : 3);
 // (the Carjöl's two-seaters let go of the rope as well: only the Schatzalp's chairs are clamped to it for good)
 const detachable = (r) => r.kind === 'gondola' || r.kind === 'mixed_lift' || (r.kind === 'chair_lift' && !/Schatzalp/.test(r.name));
+// In summer only the Jakobshornbahn and the Rinerhornbahn run (and the funiculars, js/bergbahnen.js): the chairs, bars and
+// the Schifer's cabins are in their halls then, the other tramways' cabins stand in the stations
+const allYear = (r) => /Jakobshornbahn|Rinerhornbahn/.test(r.name);
 const isTbar = (r) => !/chair_lift|gondola|mixed_lift|cable_car/.test(r.kind);
 
 // --- The lines as built ---------------------------------------------------------------------------------------------------------
@@ -76,6 +78,18 @@ function buildLine(r, supports, defaults, shared) {
   nodes.splice(1, 0, ends[0].mouth);
   nodes.splice(nodes.length - 1, 0, ends[1].mouth);
   return { gauge, type, nodes, ends };
+}
+// Two T-bars side by side, the Juonli's and the Nüllisch's: the second line's pylons beside the first one's, at one height,
+// under one portal
+const TWIN = { 'Juonli II': 'Juonli I', 'Nüllisch II': 'Nüllisch I' };
+function pairUp(first, second) {
+  const A = second[0], B = second[second.length - 1], l = Math.hypot(B.x - A.x, B.z - A.z), ux = (B.x - A.x) / l, uz = (B.z - A.z) / l;
+  const mates = first.filter((s) => s.kind === 'pylon').map((s) => {
+    const d = (s.x - A.x) * ux + (s.z - A.z) * uz, x = A.x + ux * d, z = A.z + uz * d, g = groundHeight(x, z), y = Math.max(s.y, g + PYLONS.portal.h);
+    s.y = y; s.twin = { x, z };
+    return { x, z, y, ground: g, kind: 'pylon', bare: true };
+  });
+  return [A, ...mates, B];
 }
 // The rope between two supports: a parabola sagging `sag` of the span, sampled every ~8 m, `offset` to the right of the line
 function ropeLine(nodes, offset, sag, from = 0) {
@@ -129,6 +143,8 @@ function makeLoop(right, left, nodes, gauge, speed, slow, zone) {
 // on the loop by the clock }):
 // js/missions-resort.js drives the T-bar's clock so that the bar in its game is the bar on the rope.
 export const LIFT_CONTROLS = new Map();
+// The tramways' shuttles (r.id -> run: `s` along the right rope from the valley, `held`: tools/changelog-shots.mjs)
+export const TRAM_CONTROLS = new Map();
 
 // --- The ropes ------------------------------------------------------------------------------------------------------------------
 // Ribbons that face the camera, as wide as the rope but never narrower than a pixel: what a pixel is too wide for goes
@@ -189,8 +205,8 @@ function showPool({ mesh }, n) {
   if (mesh.geometry.attributes.pose) mesh.geometry.attributes.pose.needsUpdate = true;
 }
 
-export function buildRopeways(group, { supportsOf, gauges, sags, terminals, covers: liftCovers = [] }) {
-  const ropes = [], pylons = [], movers = [], stations = [], colliders = [];
+export function buildRopeways(group, { supportsOf, gauges, sags, terminals, ropes: more = [], covers: liftCovers = [] }) {
+  const ropes = [...more], pylons = [], movers = [], stations = [], colliders = [];
   const farOf = new Map(), pools = new Map();
   const pool = (id, near) => { if (!pools.has(id)) pools.set(id, makePool(group, `Lifts near ${id}`, near().geometry(), liftMaterial({ glass: true, poses: true }), NEAR_MAX, true)); return pools.get(id); };
   const far = (id, build) => { if (!farOf.has(id)) farOf.set(id, build().plain()); return farOf.get(id); };
@@ -198,9 +214,18 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, cove
   const junctions = BERGBAHNEN.ropeways.filter((r) => r.kind === 'chair_lift').flatMap((r) => [r.supports[0], r.supports.at(-1)].map((s) => ({ r, s })));
   const probe = {};
   const covers = new Set(liftCovers), walls = (DAVOS_DATA.buildings || []).filter((b) => !covers.has(b.id) && junctions.some(({ s }) => Math.hypot(b.ring[0] - s.x, b.ring[1] - s.z) < 60));
+  const built = new Map(), named = (n) => BERGBAHNEN.ropeways.find((r) => r.name === n);
+  for (const [b, a] of Object.entries(TWIN)) {
+    const first = named(a), second = named(b);
+    if (!first || !second) continue;
+    const lines = [first, second].map((r) => buildLine(r, supportsOf(r), { gauge: gauges[r.kind] || 4 }, () => false));
+    lines[1].nodes = pairUp(lines[0].nodes, lines[1].nodes);
+    built.set(first, lines[0]); built.set(second, lines[1]);
+  }
   for (const r of BERGBAHNEN.ropeways) {
     const sag = sags[r.kind] || 0.02, meets = (a) => junctions.some((o) => o.r !== r && Math.hypot(o.s.x - a.x, o.s.z - a.z) < 3);
-    const line = buildLine(r, supportsOf(r), { gauge: gauges[r.kind] || 4 }, meets), { nodes, gauge, type } = line, half = gauge / 2;
+    // (the first of twins needs the second's pylons before its rope is drawn: both lines are built by then)
+    const line = built.get(r) || buildLine(r, supportsOf(r), { gauge: gauges[r.kind] || 4 }, meets), { nodes, gauge, type } = line, half = gauge / 2;
     const right = ropeLine(nodes, half, sag), left = ropeLine(nodes, -half, sag), tram = r.kind === 'cable_car';
     const sphere = linesSphere([right, left], 12); // (the cabins hang up to ~10 m below the rope)
     for (const e of [-1, 1]) {
@@ -220,7 +245,9 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, cove
       if (s.kind === 'station' || s.kind === 'mouth' || !i || i === nodes.length - 1) return;
       const a = nodes[i - 1], b = nodes[i + 1], q = (o, w) => { const l = Math.hypot(o.x - s.x, o.z - s.z) || 1; return (o.y - s.y) / l - 4 * w * sag; };
       const up = q(b, 1), down = q(a, 1); // (the slopes the ropes leave with, up and down the line)
-      pylons.push({ x: s.x, y: s.y, z: s.z, yaw: Math.atan2(b.x - a.x, b.z - a.z), type, half, number: pylons.filter((p) => p.r === r).length + 1, r, slopes: [up, down], hold: up + down > 0, small: gauge < 3, tram });
+      // (`bare`: only the rollers, under the twin line's portal)
+      const t = s.twin, yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      pylons.push({ x: s.x, y: s.y, z: s.z, yaw, mx: t ? (s.x + t.x) / 2 : s.x, mz: t ? (s.z + t.z) / 2 : s.z, wide: t ? Math.hypot(s.x - t.x, s.z - t.z) / PYLONS.portal.gauge : 1, type: t ? 'portal' : s.bare ? null : type, half, number: pylons.filter((p) => p.r === r).length + 1, r, slopes: [up, down], hold: up + down > 0, small: gauge < 3, tram });
     });
     // The chair lifts' stations
     for (const e of line.ends) {
@@ -241,10 +268,11 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, cove
     const entries = [];
     if (tram) {
       const v = r.duration ? Math.min(12, r.length / (r.duration * 60)) : 8, run = shuttle(right.len, v, 0.5, 40);
-      movers.push(run);
+      TRAM_CONTROLS.set(r.id, run);
+      if (allYear(r)) movers.push(run);
+      else movers.push({ update(dt) { if (isWinter()) return run.update(dt); run.s = 0; run.v = run.a = 0; run.dir = 1; } });
       // (the arm on the outside of both lanes: the second cabin hangs the other way round)
       for (const [l, s, sgn] of [[right, () => run.s, 1], [left, () => left.len - run.s, -1]]) entries.push({ place: (out) => { at(l, s(), out); out.end = 99; if (sgn < 0) { out.dx = -out.dx; out.dz = -out.dz; } return out; }, sway: () => run.a, phase: movers.length * 2 + entries.length, number: entries.length + (/Sektion 2/.test(r.name) ? 3 : 1) });
-      if (/Jakobshornbahn Sektion 1/.test(r.name)) buildValleyStation(group, nodes[0], nodes[1], gauge);
       const id = cabinId(r);
       sets.push(farSet(group, far(id, () => cabinKit(id, false)), vehicleMaterial(), entries, sphere, pool(id, () => cabinKit(id))));
       continue;
@@ -264,6 +292,7 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, cove
     const set = farSet(group, far(id, () => kit(false)), vehicleMaterial(), entries, sphere, pool(id, () => kit(true)), zone);
     set.mesh.castShadow = !isTbar(r);
     if (r.kind === 'chair_lift') set.seats = CHAIR_STYLES[id].seats;
+    if (!allYear(r)) set.stored = () => !isWinter() && clock.speed === speed; // (unless a mission has taken the lift over: js/missions-resort.js)
     sets.push(set);
   }
   buildRopes(group, ropes);
@@ -307,6 +336,7 @@ function updateVehicles(sets, pools, riders, probe) {
     for (const p of pools.values()) p.near.length = 0;
     for (const set of sets) {
       const { mesh, entries, near, zone } = set;
+      if (set.stored) { mesh.visible = !set.stored(); if (!mesh.visible) continue; }
       let moved = false;
       for (let i = 0; i < entries.length; i++) {
         const en = entries[i];
@@ -359,7 +389,8 @@ function updateVehicles(sets, pools, riders, probe) {
 
 function buildPylons(group, pylons) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  const set = (mesh, i, x, y, z, yaw, pitch = 0) => { e.set(pitch, yaw, 0); mesh.setMatrixAt(i, m.compose(pos.set(x, y, z), q.setFromEuler(e), one)); };
+  const set = (mesh, i, x, y, z, yaw, pitch = 0, wide = 1) => { e.set(pitch, yaw, 0); one.x = wide; mesh.setMatrixAt(i, m.compose(pos.set(x, y, z), q.setFromEuler(e), one)); };
+  const mast = (mesh, i, p) => set(mesh, i, p.mx, p.y, p.mz, p.yaw, 0, p.wide);
   const types = new Map(), material = liftMaterial({ plates: true }), plain = liftMaterial();
   for (const p of pylons) {
     if (!types.has(p.type)) types.set(p.type, []);
@@ -367,8 +398,9 @@ function buildPylons(group, pylons) {
   }
   const near = [], winterOnly = [];
   for (const [type, list] of types) {
+    if (!type) { near.push({ pool: null, list }); continue; }
     const mesh = new THREE.InstancedMesh(pylonKit(type, false).plain(), vehicleMaterial(), list.length);
-    list.forEach((p, i) => { set(mesh, i, p.x, p.y, p.z, p.yaw); p.far = mesh; });
+    list.forEach((p, i) => { mast(mesh, i, p); p.far = mesh; });
     mesh.name = 'Lift pylons';
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
@@ -386,7 +418,7 @@ function buildPylons(group, pylons) {
   return (focus) => {
     if (last && Math.hypot(last.x - focus.x, last.y - focus.y, last.z - focus.z) < 8) return;
     last = { x: focus.x, y: focus.y, z: focus.z };
-    for (const p of shown) set(p.far, p.i, p.x, p.y, p.z, p.yaw);
+    for (const p of shown) mast(p.far, p.i, p);
     const touched = new Set(shown.map((p) => p.far));
     shown = [];
     const used = { support: 0, hold: 0, tbar: 0, tbarHold: 0 };
@@ -394,17 +426,19 @@ function buildPylons(group, pylons) {
       const close = [];
       for (const p of list) { p.d = Math.hypot(p.x - focus.x, p.y - 6 - focus.y, p.z - focus.z); if (p.d < PYLON_NEAR) close.push(p); }
       close.sort((a, b) => a.d - b.d);
-      close.length = Math.min(close.length, pool.max);
+      close.length = Math.min(close.length, PYLON_MAX);
       close.forEach((p, k) => {
-        set(pool.mesh, k, p.x, p.y, p.z, p.yaw);
-        pool.mesh.geometry.attributes.pose.setXYZW(k, 1, 0, 0, p.number % 32);
-        p.far.setMatrixAt(p.i, HIDDEN);
-        touched.add(p.far); shown.push(p);
+        if (pool) {
+          mast(pool.mesh, k, p);
+          pool.mesh.geometry.attributes.pose.setXYZW(k, 1, 0, 0, p.number % 32);
+          p.far.setMatrixAt(p.i, HIDDEN);
+          touched.add(p.far); shown.push(p);
+        }
         if (p.tram) return;
         const id = `${p.small ? 'tbar' : p.hold ? 'hold' : 'support'}${p.small && p.hold ? 'Hold' : ''}`, t = trains[id].mesh;
         for (const s of [-1, 1]) for (const [turned, slope] of [[0, p.slopes[0]], [Math.PI, p.slopes[1]]]) if (used[id] < trains[id].max) set(t, used[id]++, p.x + s * p.half * Math.cos(p.yaw), p.y, p.z - s * p.half * Math.sin(p.yaw), p.yaw + turned, -Math.atan(slope));
       });
-      showPool(pool, close.length);
+      if (pool) showPool(pool, close.length);
     }
     for (const id of Object.keys(trains)) showPool(trains[id], used[id]);
     for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
@@ -416,7 +450,17 @@ function buildPylons(group, pylons) {
 function buildStations(group, stations) {
   const cells = new Map(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), q = new THREE.Quaternion();
   for (const s of stations) {
-    const g = s.kit(false).plain();
+    const far = s.kit(false);
+    if (!far.count) continue; // (only what stands in a hall of another module)
+    const g = far.plain();
+    if (s.own) {
+      s.far = new THREE.Mesh(g, vehicleMaterial());
+      s.far.position.set(s.x, s.y, s.z); s.far.rotation.y = s.yaw;
+      s.far.name = 'Lift station far';
+      s.far.castShadow = s.far.receiveShadow = true;
+      group.add(s.far);
+      continue;
+    }
     g.applyMatrix4(m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), new THREE.Vector3(1, 1, 1)));
     const key = `${Math.floor(s.x / 1500)}/${Math.floor(s.z / 1500)}`;
     if (!cells.has(key)) cells.set(key, []);
@@ -429,7 +473,7 @@ function buildStations(group, stations) {
     group.add(mesh);
     list.forEach((g) => g.dispose());
   }
-  const material = liftMaterial();
+  const material = liftMaterial({ stone: true });
   // (one far below the map, never in view: its pipeline is made with the others behind the loading screen, not when the
   // first station comes within reach)
   const spare = new THREE.Mesh(new Kit().box(1, 1, 1, 0, -2000, 0, STEEL.galv).geometry(), material);
@@ -444,13 +488,14 @@ function buildStations(group, stations) {
     s.mesh.userData.keepCpu = true;
     group.add(s.mesh);
     s.mesh.updateMatrixWorld(true);
+    if (s.far) s.far.visible = false;
   };
   return (focus) => {
     let built = false;
     for (const s of stations) {
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       if (!s.mesh && !built && d < STATION_NEAR) { show(s); built = true; }
-      else if (s.mesh && d > STATION_NEAR + 60) { s.mesh.removeFromParent(); s.mesh.geometry.dispose(); s.mesh = null; }
+      else if (s.mesh && d > STATION_NEAR + 60) { s.mesh.removeFromParent(); s.mesh.geometry.dispose(); s.mesh = null; if (s.far) s.far.visible = true; }
     }
   };
 }

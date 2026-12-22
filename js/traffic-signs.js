@@ -6,6 +6,7 @@ import { QUALITY } from './quality.js';
 import { TOWN_DATA } from './city-config.js';
 import { streetCorners, outOfCornerCut } from './street-corners.js';
 import { busBayShift } from './bus-bays.js';
+import { crossingSigns } from './level-crossing-sites.js';
 
 const CARRIAGEWAY_KINDS = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link',
   'secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'residential', 'unclassified', 'service']);
@@ -13,7 +14,8 @@ const CARRIAGEWAY_KINDS = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_
 // js/traffic-signs.js
 // Swiss road signs after the Signalisationsverordnung (SSV) (js/traffic-signs-data.js, tools/fetch-traffic-signs.mjs:
 // OSM and rules on the mapped streets): Stop (3.01), Kein Vortritt (3.02), Einfahrt verboten (2.02) with the plate
-// "ausgenommen" + bus, Einbahnstrasse (4.08), Fussgängerstreifen (4.11), Parkieren gestattet (4.17), Zone 30 (2.59.1,
+// "ausgenommen" + bus, Schranken and Bahnübergang ohne Schranken (1.15, 1.16) with the distance beacons (1.17) before the
+// level crossings (js/level-crossing-sites.js), Einbahnstrasse (4.08), Fussgängerstreifen (4.11), Parkieren gestattet (4.17), Zone 30 (2.59.1,
 // "Ende" 2.59.2 on its back), 50 generell (2.30.1, "Ende" 2.53.1 on its back) above the Ortstafel (4.27 blue on a
 // main road, 4.29 white on a minor one, the Ortsende 4.28 / 4.30 on its back), and the VBD's bus stops as they stand
 // in Davos: a galvanised mast bent over into a bow that holds the white stop plate (the VBD logo, the lines stopping
@@ -42,8 +44,10 @@ const TILE = 192, PAD = 4, ATLAS_W = 1024; // atlas layout in px at QUALITY.atla
 const SIZES = {
   stop: [0.6, 0.6], giveway: [0.9, 0.78], noentry: [0.6, 0.6], oneway: [0.6, 0.6], crosswalk: [0.6, 0.6],
   parking: [0.6, 0.6], exceptbus: [0.6, 0.32], zone30: [0.6, 0.9], zone30end: [0.6, 0.9], gen50: [0.6, 0.8],
-  gen50end: [0.6, 0.8], city: [1.3, 0.45], cityend: [1.3, 0.45], citylocal: [1.3, 0.45], citylocalend: [1.3, 0.45]
+  gen50end: [0.6, 0.8], city: [1.3, 0.45], cityend: [1.3, 0.45], citylocal: [1.3, 0.45], citylocalend: [1.3, 0.45],
+  railbarrier: [0.9, 0.79], railopen: [0.9, 0.79], beacon1: [0.3, 1], beacon2: [0.3, 1], beacon3: [0.3, 1]
 };
+const BEACON_BOTTOM = 1.05; // (the distance beacons hang low)
 
 // The VBD stop (Davos Dorf, Parsennbahn): the plate inside the mast's bow, the timetable case on the mast below
 const STOP = {
@@ -178,6 +182,41 @@ function drawSign(ctx, kind, x, y, w, h, args) {
       ctx.fillStyle = WHITE; roundedPoly(ctx, tri(0), w * 0.05); ctx.fill();
       ctx.fillStyle = RED; roundedPoly(ctx, tri(w * 0.014), w * 0.045); ctx.fill();
       ctx.fillStyle = WHITE; roundedPoly(ctx, tri(w * 0.105), w * 0.02); ctx.fill();
+      break;
+    }
+    case 'railbarrier': case 'railopen': {
+      // (1.15, 1.16: the red-bordered triangle, point up; a fence, or an engine for a crossing without one)
+      const tri = (k) => [[cx, y + k * 2], [x + w - k * 1.73, y + h - k], [x + k * 1.73, y + h - k]];
+      ctx.fillStyle = WHITE; roundedPoly(ctx, tri(0), w * 0.05); ctx.fill();
+      ctx.fillStyle = RED; roundedPoly(ctx, tri(w * 0.012), w * 0.045); ctx.fill();
+      ctx.fillStyle = WHITE; roundedPoly(ctx, tri(w * 0.095), w * 0.02); ctx.fill();
+      ctx.fillStyle = BLACK;
+      const X = (v) => cx + v * w, Y = (v) => y + v * h;
+      if (kind === 'railbarrier') {
+        for (const v of [-0.165, -0.055, 0.055, 0.165]) { // the pales, pointed
+          ctx.beginPath(); ctx.moveTo(X(v - 0.028), Y(0.81)); ctx.lineTo(X(v - 0.028), Y(0.53)); ctx.lineTo(X(v), Y(0.48)); ctx.lineTo(X(v + 0.028), Y(0.53)); ctx.lineTo(X(v + 0.028), Y(0.81)); ctx.closePath(); ctx.fill();
+        }
+        for (const v of [0.575, 0.71]) ctx.fillRect(X(-0.225), Y(v), w * 0.45, h * 0.042);
+      } else {
+        ctx.fillRect(X(-0.17), Y(0.58), w * 0.24, h * 0.12);                                  // the boiler
+        ctx.fillRect(X(0.05), Y(0.49), w * 0.13, h * 0.22); ctx.fillRect(X(0.03), Y(0.47), w * 0.17, h * 0.03); // the cab, its roof
+        ctx.fillRect(X(-0.15), Y(0.49), w * 0.045, h * 0.1); ctx.fillRect(X(-0.05), Y(0.545), w * 0.04, h * 0.05); // chimney, dome
+        ctx.fillRect(X(-0.2), Y(0.69), w * 0.39, h * 0.045);
+        for (const v of [-0.125, -0.015, 0.105]) { ctx.beginPath(); ctx.arc(X(v), Y(0.755), w * 0.042, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = WHITE; ctx.fillRect(X(0.085), Y(0.525), w * 0.06, h * 0.07);
+      }
+      break;
+    }
+    case 'beacon1': case 'beacon2': case 'beacon3': {
+      // (1.17: white, a slanting red stripe for every 80 m)
+      ctx.fillStyle = WHITE; ctx.fillRect(x, y, w, h);
+      ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+      ctx.fillStyle = RED;
+      for (let n = +kind.at(-1), i = 0; i < n; i++) {
+        const v = cy + (i - (n - 1) / 2) * h * 0.27, t = h * 0.065;
+        ctx.beginPath(); ctx.moveTo(x, v + w * 0.3 - t); ctx.lineTo(x + w, v - w * 0.3 - t); ctx.lineTo(x + w, v - w * 0.3 + t); ctx.lineTo(x, v + w * 0.3 + t); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
       break;
     }
     case 'noentry': {
@@ -509,7 +548,7 @@ export function buildTrafficSigns(scene, { network = null, night = null } = {}) 
   group.name = 'TrafficSigns';
   group.userData.terrain = 'absolute'; // placed on the relief here
   scene.add(group);
-  const list = TRAFFIC_SIGNS?.signs || [];
+  const list = TRAFFIC_SIGNS ? [...TRAFFIC_SIGNS.signs, ...crossingSigns(TRAFFIC_SIGNS.signs)] : [];
   if (!list.length) return { group, update() {}, colliders: [], knockablePosts: [], stats: { posts: 0, plates: 0 } };
 
   // Atlas keys: one per graphic (the town signs per name; a stop's name band per name, its line cells per line and
@@ -704,7 +743,7 @@ export function buildTrafficSigns(scene, { network = null, night = null } = {}) 
       const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
       q.setFromAxisAngle(up, s.yaw);
       // Plates from the bottom up (listed top down), each on two clamps
-      let top = y + PLATE_BOTTOM;
+      let top = y + (s.plates.at(-1).startsWith('beacon') ? BEACON_BOTTOM : PLATE_BOTTOM);
       for (let i = s.plates.length - 1; i >= 0; i--) {
         const kind = s.plates[i], [w, h] = SIZES[kind];
         pos.set(p.x + fx * (POST_RADIUS + 0.012), top + h / 2, p.z + fz * (POST_RADIUS + 0.012));

@@ -1,12 +1,14 @@
 import * as THREE from 'three/webgpu';
-import { float, fract, mix, mx_noise_float, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { excludeBuildings, carveBuildings } from './swissbuildings3d.js';
 import { groundHeight, funicularEnclosedAt, getFunicularTunnels, funicularTunnelParts, TUNNEL_ROOF } from './terrain.js';
 import { funicularTrack } from './funicular-track.js';
-import { at, boxes, canvasTexture, decalMaterial, linesSphere, polyline, rect, shuttle, sideDecals, vehicleMaterial } from './lift-track.js';
+import { at, linesSphere, polyline, shuttle, vehicleMaterial } from './lift-track.js';
+import { liftMaterial } from './lift-parts.js';
+import { CAR_SHEET, carKit } from './funicular-cars.js';
+import { buildFunicularWay } from './funicular-way.js';
 import { LIFT_CONTROLS, buildRopeways } from './lift-lines.js';
 import { QUALITY } from './quality.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -29,10 +31,6 @@ import { inFlatRing as inRing } from './ring.js';
 const SAG = { cable_car: 0.035, gondola: 0.022, mixed_lift: 0.022, chair_lift: 0.02, 't-bar': 0.012, drag_lift: 0.012, platter: 0.012 };
 const GAUGE = { cable_car: 10, gondola: 5.6, mixed_lift: 5.6, chair_lift: 5, 't-bar': 2.6, drag_lift: 2.6, platter: 2.6 }; // rope spacing
 
-// --- Small helpers ----------------------------------------------------------------------------------------------------------
-// A box tilted up the slope by `t` (about x), offset `d` across the slope (perpendicular) and `s` along it
-const slopedBox = (w, h, l, x, d, s, colour, t) => [w, h, l, x, d * Math.cos(t) + s * Math.sin(t), -d * Math.sin(t) + s * Math.cos(t), colour, -t];
-
 // --- Funiculars -------------------------------------------------------------------------------------------------------------
 // The passing loop: half-way up, the two cars swing apart (±1.7 m from the centre line over ~60 m)
 const loopOffset = (s, len) => {
@@ -42,13 +40,25 @@ const loopOffset = (s, len) => {
 // The track (js/funicular-track.js): the plan eased and a smooth grade line instead of the survey's bumps; `tunnel` on
 // the stretches enclosed between portals (js/terrain.js funicularTunnelParts: bores and cut-and-cover galleries, drawn by
 // js/tunnels.js), where no bed, rails or railing are laid
+// (the grade line lies on the ground under its middle: where the slope crosses the track, the passing loop's upper side and
+// the walkways would lie in it. The track is lifted there just clear of it, a metre at the most, eased in and out)
+function clearLift(f, raw, line) {
+  const wide = f.gauge / 2 + (/Schatzalp/.test(f.name) ? 1.3 : 0.5), need = raw.map((p, i) => {
+    const s = line.cum[i];
+    if (s < 45 || line.len - s < 45 || funicularEnclosedAt(p.x, p.z)) return 0;
+    const q = at(line, s), h = Math.hypot(q.dx, q.dz) || 1, o = loopOffset(s, line.len) + wide;
+    return Math.max(0, Math.min(1, Math.max(...[-o, -o / 2, o / 2, o].map((d) => groundHeight(p.x - (q.dz / h) * d, p.z + (q.dx / h) * d) - p.y)) + 0.08));
+  });
+  const reach = 12, most = need.map((_, i) => Math.max(...need.slice(Math.max(0, i - reach), i + reach + 1)));
+  return most.map((_, i) => { const w = most.slice(Math.max(0, i - reach), i + reach + 1); const m = w.reduce((a, b) => a + b, 0) / w.length; return line.cum[i] < 30 || line.len - line.cum[i] < 30 ? 0 : m; });
+}
 function carPath(f, side) {
   const raw = funicularTrack(f)[0];
-  const line = polyline(raw);
+  const line = polyline(raw), up = clearLift(f, raw, line);
   // Offset sideways through the loop (the OSM tracks rarely separate it)
   const pts = raw.map((p, i) => {
     const q = at(line, line.cum[i]), h = Math.hypot(q.dx, q.dz) || 1, o = loopOffset(line.cum[i], line.len) * side;
-    return { x: p.x - (q.dz / h) * o, y: p.y, z: p.z + (q.dx / h) * o, tunnel: funicularEnclosedAt(p.x, p.z), bridge: p.bridge };
+    return { x: p.x - (q.dz / h) * o, y: p.y + up[i], z: p.z + (q.dx / h) * o, tunnel: funicularEnclosedAt(p.x, p.z), bridge: p.bridge };
   });
   const out = polyline(pts);
   // The enclosed stretches [from, to] along the path (a mission's camera rides through them: js/missions-parsenn.js)
@@ -61,256 +71,6 @@ function carPath(f, side) {
   }
   return out;
 }
-
-// Under the bed where it runs above the ground: on a bridge (OSM bridge=yes) a deck girder with piers every ~14 m, else
-// an embankment falling away to the ground at 1:1.2. Vertex colours, one geometry for all the lines.
-function substructure(line, halfWidth, out) {
-  const DECK = 0.9, tmp = {};
-  const side = (q, d, o) => ({ x: q.x - (d.dz / d.h) * o, z: q.z + (d.dx / d.h) * o });
-  const push = (colour, ...P) => { for (const p of P) out.pos.push(p[0], p[1], p[2]); for (let i = 0; i < P.length; i++) out.col.push(...colour); };
-  const GRAVEL = [0.42, 0.4, 0.37], CONCRETE = [0.62, 0.61, 0.58];
-  let nextPier = 0;
-  for (let i = 1; i < line.pts.length; i++) {
-    const a = line.pts[i - 1], b = line.pts[i];
-    if (a.tunnel || b.tunnel) continue;
-    const d = at(line, (line.cum[i - 1] + line.cum[i]) / 2, tmp); d.h = Math.hypot(d.dx, d.dz) || 1;
-    const bridge = a.bridge && b.bridge;
-    for (const sgn of [-1, 1]) {
-      const o = sgn * halfWidth;
-      const ea = side(a, d, o), eb = side(b, d, o);
-      const ga = groundHeight(ea.x, ea.z), gb = groundHeight(eb.x, eb.z);
-      const ha = a.y - ga, hb = b.y - gb;
-      if (ha < 0.2 && hb < 0.2) continue;
-      if (bridge && Math.min(ha, hb) > DECK + 0.3) {
-        // the girder's side face
-        push(CONCRETE, [ea.x, a.y + 0.05, ea.z], [eb.x, b.y + 0.05, eb.z], [eb.x, b.y - DECK, eb.z], [ea.x, a.y + 0.05, ea.z], [eb.x, b.y - DECK, eb.z], [ea.x, a.y - DECK, ea.z]);
-        continue;
-      }
-      // the embankment's flank: from the bed's edge out and down to the ground
-      const fa = side(a, d, o + sgn * Math.max(0, ha) * 1.2), fb = side(b, d, o + sgn * Math.max(0, hb) * 1.2);
-      const ya = groundHeight(fa.x, fa.z) - 0.25, yb = groundHeight(fb.x, fb.z) - 0.25;
-      push(GRAVEL, [ea.x, a.y + 0.05, ea.z], [eb.x, b.y + 0.05, eb.z], [fb.x, yb, fb.z], [ea.x, a.y + 0.05, ea.z], [fb.x, yb, fb.z], [fa.x, ya, fa.z]);
-    }
-    if (bridge) {
-      // the girder's underside, and a pier where the deck stands high enough
-      const ea = side(a, d, -halfWidth), eb = side(b, d, -halfWidth), fa = side(a, d, halfWidth), fb = side(b, d, halfWidth);
-      const g = groundHeight((a.x + b.x) / 2, (a.z + b.z) / 2);
-      if ((a.y + b.y) / 2 - g > DECK + 0.3) push(CONCRETE, [ea.x, a.y - DECK, ea.z], [eb.x, b.y - DECK, eb.z], [fb.x, b.y - DECK, fb.z], [ea.x, a.y - DECK, ea.z], [fb.x, b.y - DECK, fb.z], [fa.x, a.y - DECK, fa.z]);
-      if (line.cum[i] >= nextPier) {
-        nextPier = line.cum[i] + 14;
-        const top = b.y - DECK, foot = groundHeight(b.x, b.z) - 0.5;
-        if (top - foot > 1.2) {
-          const ux = d.dx / d.h, uz = d.dz / d.h, w = halfWidth * 0.8, t = 0.6;
-          const c = (s, l, y) => [b.x - uz * s + ux * l, y, b.z + ux * s + uz * l];
-          const quad = (p, q, r, v) => push(CONCRETE, p, q, r, p, r, v);
-          quad(c(-w, -t, top), c(w, -t, top), c(w, -t, foot), c(-w, -t, foot));
-          quad(c(w, t, top), c(-w, t, top), c(-w, t, foot), c(w, t, foot));
-          quad(c(-w, t, top), c(-w, -t, top), c(-w, -t, foot), c(-w, t, foot));
-          quad(c(w, -t, top), c(w, t, top), c(w, t, foot), c(w, -t, foot));
-        }
-      }
-    } else nextPier = 0;
-  }
-}
-
-// The bed: a concrete track slab with sleepers every 0.8 m, and the rails; strips along the path (uv.x across, uv.y
-// along), left out in the tunnels
-function trackStrip(line, width, lift) {
-  const positions = [], uvs = [], tmp = {};
-  for (let i = 1; i < line.pts.length; i++) {
-    const a = line.pts[i - 1], b = line.pts[i];
-    if (a.tunnel && b.tunnel) continue;
-    const d = at(line, (line.cum[i - 1] + line.cum[i]) / 2, tmp), h = Math.hypot(d.dx, d.dz) || 1;
-    const nx = -d.dz / h, nz = d.dx / h;
-    const p = (q, side) => [q.x + nx * side * width / 2, q.y + lift, q.z + nz * side * width / 2];
-    const t = (s, side) => [(side + 1) / 2, s];
-    positions.push(...p(a, -1), ...p(b, 1), ...p(b, -1), ...p(a, -1), ...p(a, 1), ...p(b, 1)); // counter-clockwise from above
-    uvs.push(...t(line.cum[i - 1], -1), ...t(line.cum[i], 1), ...t(line.cum[i], -1), ...t(line.cum[i - 1], -1), ...t(line.cum[i - 1], 1), ...t(line.cum[i], 1));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  g.computeVertexNormals();
-  return g;
-}
-function bedMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
-  m.name = 'Funicular concrete track bed';
-  const grit = QUALITY.simpleMaterials ? float(0.5) : mx_noise_float(positionWorld.mul(7)).mul(0.5).add(0.5);
-  const phase = fract(uv().y.div(0.8));
-  const sleeper = smoothstep(0.0, 0.04, phase).mul(smoothstep(0.42, 0.38, phase)).mul(smoothstep(0.92, 0.86, uv().x.sub(0.5).abs().mul(2)));
-  m.colorNode = mix(mix(vec3(0.12, 0.115, 0.11), vec3(0.2, 0.19, 0.18), grit), vec3(0.32, 0.31, 0.3), sleeper);
-  return m;
-}
-// The Schatzalpbahn's steel track: dark steel sleepers on a trestle (no concrete slab), and the galvanised grating walkway
-function steelBedMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, metalness: 0.6 });
-  m.name = 'Funicular steel sleepers';
-  const phase = fract(uv().y.div(1.0));
-  const sleeper = smoothstep(0.0, 0.05, phase).mul(smoothstep(0.3, 0.25, phase));
-  m.colorNode = mix(vec3(0.05, 0.05, 0.05), vec3(0.16, 0.16, 0.17), sleeper);
-  m.opacityNode = sleeper.max(smoothstep(0.42, 0.5, uv().x.sub(0.5).abs()));
-  m.alphaTest = 0.5;
-  return m;
-}
-function gratingMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.45, metalness: 0.8, side: THREE.DoubleSide });
-  m.name = 'Funicular walkway grate';
-  const gx = fract(uv().x.mul(12)), gy = fract(uv().y.div(0.06));
-  const bar = step(0.75, gx).max(step(0.7, gy));
-  m.colorNode = vec3(0.55, 0.57, 0.6);
-  m.opacityNode = bar.max(smoothstep(0.46, 0.5, uv().x.sub(0.5).abs()));
-  m.alphaTest = 0.5;
-  return m;
-}
-
-// The Parsennbahn's cars (Garaventa / Gangloff): one continuous body per car, a parallelogram up the slope like every
-// funicular car — the floor stepped inside, but outside the roof and the sills run parallel to the track and the ends
-// stand plumb. Parsenn red with a white roof and a white band over the long window strip (thin red pillars between
-// the compartments, a dark door to each), a dark-grey underframe with the running gear. A driving end has the big
-// windscreen in its black frame and the headlights; a coupled end (the lower section's two-car trains) the grey
-// gangway bellows and the coupler. Built level (z along the car, +z uphill, origin on the rails at its centre): the
-// instance matrix shears it to the track's local grade (see buildFuniculars). `cabs` = [the -z end, the +z end].
-const PARSENN_RED = 0xd3202a;
-const parsennWidth = (gauge) => (gauge >= 1.1 ? 2.7 : 2.45);
-function parsennCarGeometry(length, gauge, cabs, glassRoof) {
-  const w = parsennWidth(gauge), L = length, list = [];
-  const glass = 0x1b242c, frame = 0x17181a, white = 0xeeefef, dark = 0x2a2c30, grey = 0x5d6166;
-  // The body, the white band and the roof, the underframe and its skirts
-  list.push([w, 2.7, L, 0, 1.9, 0, PARSENN_RED]);
-  list.push([w + 0.04, 0.2, L - 0.1, 0, 3.0, 0, white]);
-  list.push([w - 0.08, 0.16, L - 0.06, 0, 3.33, 0, white]);
-  list.push([w - 0.5, 0.22, L - 1.2, 0, 3.5, 0, 0xd6d8da]); // the roof equipment cover
-  if (glassRoof) list.push([w - 0.7, 0.04, L - 2.4, 0, 3.62, 0, glass]);
-  list.push([w - 0.3, 0.36, L - 0.3, 0, 0.42, 0, dark]);
-  list.push([w - 0.05, 0.08, L, 0, 0.6, 0, 0x8f1219]); // the sill line
-  for (const e of [-1, 1]) list.push([2.0, 0.42, 2.4, 0, 0.13, e * (L / 2 - 2.2), 0x1b1c1e]); // the running gear
-  // The compartments (~2.6 m): a door (dark, glazed above) and a window each, on both sides
-  const usable = L - 1.6, n = Math.max(2, Math.round(usable / 2.6)), seg = usable / n;
-  for (let i = 0; i < n; i++) {
-    const z0 = -usable / 2 + seg * i;
-    const dz = z0 + 0.12 + 0.45, wz0 = z0 + 1.08, wz1 = z0 + seg - 0.1;
-    list.push([w + 0.03, 2.35, 0.9, 0, 1.78, dz, dark]);
-    list.push([w + 0.04, 1.15, 0.7, 0, 2.2, dz, glass]);
-    list.push([w + 0.02, 1.36, wz1 - wz0 + 0.08, 0, 2.18, (wz0 + wz1) / 2, frame]);
-    list.push([w + 0.035, 1.24, wz1 - wz0, 0, 2.18, (wz0 + wz1) / 2, glass]);
-  }
-  for (const [k, e] of [[0, -1], [1, 1]]) {
-    const z = e * L / 2;
-    if (cabs[k]) {
-      // The driving end: the windscreen raked a little in its black frame, the chin, the headlights, the wiper
-      list.push([w - 0.1, 1.75, 0.1, 0, 2.25, z + e * 0.03, frame, -e * 0.12]);
-      list.push([w - 0.36, 1.5, 0.12, 0, 2.28, z + e * 0.06, glass, -e * 0.12]);
-      list.push([w - 0.16, 0.85, 0.24, 0, 0.98, z + e * 0.1, PARSENN_RED]);
-      list.push([w - 0.6, 0.12, 0.26, 0, 1.25, z + e * 0.1, white]);
-      for (const x of [-0.85, 0.85]) list.push([0.3, 0.14, 0.08, x, 0.95, z + e * 0.24, 0xfff4d8]);
-      list.push([0.9, 0.05, 0.05, -0.3, 1.62, z + e * 0.13, frame, 0, 0.5]);
-      // The side window beside the driver
-      list.push([w + 0.02, 1.36, 0.6, 0, 2.18, z - e * 0.45, frame]);
-      list.push([w + 0.035, 1.24, 0.5, 0, 2.18, z - e * 0.45, glass]);
-    } else {
-      // The coupled end: the end door, the gangway bellows and the coupler
-      list.push([0.9, 2.1, 0.06, 0, 1.75, z + e * 0.02, dark]);
-      list.push([1.7, 2.5, 0.3, 0, 1.85, z + e * 0.15, grey]);
-      list.push([0.25, 0.22, 0.4, 0, 0.62, z + e * 0.2, 0x111111]);
-    }
-  }
-  return boxes(list);
-}
-// Its lettering: the yellow-dot "PARSENN" mark mid-side under the windows, "PARSENN" upright beside the driving ends'
-// side window, the train's number high near the ends (drawn, not the original marks)
-function parsennDecals(length, gauge, cabs, number, atlas) {
-  const L = length, half = parsennWidth(gauge) / 2 + 0.045, parts = [];
-  const usable = L - 1.6, n = Math.max(2, Math.round(usable / 2.6)), seg = usable / n, i = Math.floor((n - 1) / 2);
-  const zl = -usable / 2 + seg * i + (1.08 + seg - 0.1) / 2, wl = Math.min(1.5, seg - 1.2);
-  parts.push(sideDecals(half, zl - wl / 2, zl + wl / 2, 1.05, 1.05 + wl / 5.5, atlas.logo));
-  for (const [k, e] of [[0, -1], [1, 1]]) {
-    if (!cabs[k]) continue;
-    const z = e * L / 2 - e * 0.45;
-    parts.push(sideDecals(half, z - 0.22, z + 0.22, 0.75, 1.45, atlas.vertical));
-    const zn = e * L / 2 - e * 0.9;
-    parts.push(sideDecals(half, zn - 0.2, zn + 0.2, 2.9, 3.1, atlas.numbers[number]));
-  }
-  return mergeGeometries(parts, false);
-}
-function parsennAtlas() {
-  const W = 1024, H = 512;
-  const map = canvasTexture(W, H, (g) => {
-    g.clearRect(0, 0, W, H);
-    // "PARSENN" upright (reading from the bottom), dark grey
-    g.save(); g.translate(128, 256); g.rotate(-Math.PI / 2);
-    g.fillStyle = '#3a3d42'; g.font = '700 120px "DIN Condensed", "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('PARSENN', 0, 0); g.restore();
-    // The mark: a yellow dot and the name
-    g.fillStyle = '#f2c200'; g.beginPath(); g.arc(320, 64, 46, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ffffff'; g.font = '700 70px "DIN Condensed", "Arial Narrow", Arial, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillText('PARSENN', 380, 66);
-    // The numbers
-    g.fillStyle = '#8a8d92'; g.font = '700 110px "DIN Condensed", "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center';
-    g.fillText('1', 320, 192); g.fillText('2', 448, 192);
-  });
-  return { map, vertical: rect(16, 0, 224, 512, W, H), logo: rect(260, 0, 700, 128, W, H), numbers: { 1: rect(256, 128, 128, 128, W, H), 2: rect(384, 128, 128, 128, W, H) } };
-}
-
-// The Schatzalpbahn's car (photo): a short car, a parallelogram up the slope; Schatzalp yellow below with a jagged
-// mountain-crest edge into the blue upper body, large windows in thin blue frames along the whole side, a blue roof with
-// a light-grey box at the upper end, the dark underframe; lettering "DAVOS SCHATZALP" with the "S" disc twice, and the
-// car's name on the blue frieze over the windows.
-const SCHATZALP_BLUE = 0x1d4fa3, SCHATZALP_YELLOW = 0xf4d10a;
-// (built level; the instance matrix shears it up the slope: the ends stay plumb, the profile a parallelogram)
-function schatzalpCarGeometry(length) {
-  const t = 0, w = 2.4, glass = 0x1d2a33, list = [];
-  list.push(slopedBox(w, 1.25, length, 0, 0.98, 0, SCHATZALP_YELLOW, t));
-  list.push(slopedBox(w, 1.7, length, 0, 2.45, 0, SCHATZALP_BLUE, t));
-  const k = 6, seg = length / k;
-  for (let i = 0; i < k; i++) list.push(slopedBox(w + 0.03, 1.15, seg - 0.22, 0, 2.2, -length / 2 + seg * (i + 0.5), glass, t));
-  for (const e of [-1, 1]) list.push(slopedBox(w - 0.25, 1.15, 0.08, 0, 2.2, e * (length / 2 + 0.02), glass, t));
-  list.push(slopedBox(w - 0.1, 0.12, length - 0.1, 0, 3.36, 0, 0x163f85, t));
-  list.push(slopedBox(1.6, 0.4, 2.4, 0, 3.6, length / 2 - 1.5, 0xc9ccd0, t));
-  list.push(slopedBox(2.0, 0.35, length - 0.6, 0, 0.2, 0, 0x26282b, t));
-  for (const e of [-1, 1]) list.push(slopedBox(2.1, 0.45, 1.6, 0, 0.05, e * (length / 2 - 1.6), 0x1b1c1e, t));
-  return boxes(list);
-}
-function schatzalpDecals(length, name, atlas) {
-  const half = 2.4 / 2 + 0.045;
-  return mergeGeometries([
-    sideDecals(half, -length / 2 + 0.05, length / 2 - 0.05, 0.36, 1.62, atlas.band),
-    sideDecals(half, -length / 2 + 0.3, length / 2 - 0.3, 2.9, 3.28, atlas.names[name])
-  ], false);
-}
-function schatzalpAtlas(names) {
-  const W = 2048, H = 512;
-  const map = canvasTexture(W, H, (g) => {
-    g.clearRect(0, 0, W, H);
-    // The band (0..256): yellow with the blue crest above a zigzag of peaks, "DAVOS SCHATZALP" and the "S" disc twice
-    g.fillStyle = '#1d4fa3'; g.fillRect(0, 0, W, 256);
-    g.fillStyle = '#f4d10a'; g.beginPath(); g.moveTo(0, 256); g.lineTo(0, 70);
-    const peaks = 22;
-    for (let i = 0; i < peaks; i++) {
-      const x0 = (i / peaks) * W, x1 = ((i + 0.5) / peaks) * W, x2 = ((i + 1) / peaks) * W;
-      g.lineTo(x0, 70 + ((i * 37) % 3) * 6); g.lineTo(x1, 26 + ((i * 53) % 4) * 9); g.lineTo(x2, 70 + ((i * 29) % 3) * 6);
-    }
-    g.lineTo(W, 256); g.closePath(); g.fill();
-    for (const cx of [210, W - 210]) {
-      g.fillStyle = '#1d4fa3'; g.beginPath(); g.arc(cx, 158, 86, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#ffffff'; g.font = '800 150px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('S', cx, 166);
-    }
-    g.fillStyle = '#1d4fa3'; g.textBaseline = 'middle';
-    g.font = '600 46px Arial, sans-serif'; g.textAlign = 'right'; g.fillText('DAVOS', 610, 196);
-    g.font = '900 150px "Arial Black", Impact, sans-serif'; g.textAlign = 'left'; g.fillText('SCHATZALP', 630, 170);
-    // The names on the blue frieze (256..512, one row each)
-    names.forEach((n, i) => {
-      const y = 256 + i * 128;
-      g.fillStyle = '#1d4fa3'; g.fillRect(0, y, W, 128);
-      g.fillStyle = '#ffffff'; g.font = '700 80px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(`«${n}»`, W / 2, y + 66);
-    });
-  });
-  return { map, band: rect(0, 0, W, 256, W, H), names: Object.fromEntries(names.map((n, i) => [n, rect(0, 256 + i * 128, W, 128, W, H)])) };
-}
-// The cars' names: «Zauberberg» is on the photo; the other car's name could not be found (it carries the same here)
-const SCHATZALP_NAMES = ['ZAUBERBERG'];
 
 // Where a line runs into a station building (an OSM footprint over the track near the path's end, outside the tunnels:
 // the Höhenweg's for both sections, the Schatzalp's): a hall through the building. Its box is carved out of the
@@ -402,10 +162,15 @@ function hallGeometry({ pts, open0, open1 }) {
     quad(WALL, P(a, R, -0.3), P(b, R, -0.3), P(b, R, H), P(a, R, H));
     quad(CEIL, P(a, L, H), P(b, L, H), P(b, R, H), P(a, R, H));
     quad(FLOOR, P(a, L, -0.02), P(a, R, -0.02), P(b, R, -0.02), P(b, L, -0.02));
-    // the platform: its edge, its top with the yellow line
-    quad(PLAT, P(a, 2.15, -0.02), P(b, 2.15, -0.02), P(b, 2.15, 0.9), P(a, 2.15, 0.9));
-    quad(EDGE, P(a, 2.15, 0.9), P(b, 2.15, 0.9), P(b, 2.45, 0.9), P(a, 2.45, 0.9));
-    quad(PLAT, P(a, 2.45, 0.9), P(b, 2.45, 0.9), P(b, R, 0.9), P(a, R, 0.9));
+    // the platform: level steps up beside the cars, each with its yellow edge along the track and across the riser
+    const rise = pts[b].y - pts[a].y, n = Math.max(1, Math.round(Math.abs(rise) / 0.19));
+    for (let q = 0; q < n; q++) {
+      const y = pts[a].y + (rise * (q + 0.5)) / n + 0.95, mixed = (t, side) => { const A = P(a, side, 0), B = P(b, side, 0); return [A[0] + (B[0] - A[0]) * t, y, A[2] + (B[2] - A[2]) * t]; }, down = (v, d) => [v[0], v[1] - d, v[2]];
+      const t0 = q / n, t1 = (q + 1) / n, A = mixed(t0, 2.15), B = mixed(t1, 2.15), C = mixed(t1, R), D = mixed(t0, R), A1 = mixed(t0, 2.4), B1 = mixed(t1, 2.4), lip = t0 + 0.1 / n;
+      quad(PLAT, down(A, 1.3), down(B, 1.3), B, A);
+      quad(EDGE, A, B, B1, A1); quad(PLAT, mixed(lip, 2.4), B1, C, mixed(lip, R)); quad(EDGE, A1, mixed(lip, 2.4), mixed(lip, R), D);
+      quad(FRAME, down(A, rise / n), down(D, rise / n), D, A);
+    }
   }
   const n = pts.length - 1;
   for (const [i, open] of [[0, open0], [n, open1]]) {
@@ -433,112 +198,55 @@ function hallGeometry({ pts, open0, open1 }) {
   return g;
 }
 
-// Safety railing along the track (posts every 2.5 m and a handrail), left out in the tunnels
-function railing(line, offset, posts, rails) {
-  const tmp = {};
-  for (let s = 0; s < line.len; s += 2.5) {
-    const q = at(line, s, tmp), h = Math.hypot(q.dx, q.dz) || 1;
-    const i = line.cum.findIndex((c) => c >= s);
-    if (line.pts[Math.max(0, i)]?.tunnel) continue;
-    const x = q.x - (q.dz / h) * offset, z = q.z + (q.dx / h) * offset;
-    posts.push({ x, y: q.y, z });
-  }
-  for (let k = 1; k < posts.length; k++) {
-    const a = posts[k - 1], b = posts[k];
-    if (Math.hypot(a.x - b.x, a.z - b.z) > 3.5) continue;
-    rails.push(a.x, a.y + 1.05, a.z, b.x, b.y + 1.05, b.z);
-  }
-}
-
 /** The funicular lines a mission can drive, by their id in js/bergbahnen-data.js (filled by buildBergbahnen) */
 export const FUNICULAR_CONTROLS = new Map();
 
+// The cars of each line (js/funicular-cars.js), each a mesh of its own shape: `flip` the valley car of a two-car train,
+// its driving end downhill (its steps built against the other grade)
+function carsOf(f) {
+  const grade = f.rise / Math.sqrt(Math.max(1, f.length * f.length - f.rise * f.rise)), length = f.carLength;
+  if (/Schatzalp/.test(f.name)) return { id: 'schatzalp', opts: [{ length, grade }], numbers: [1, 2] };
+  const width = parsennWidth(f.gauge);
+  if ((f.cars || 1) > 1) return { id: 'parsennLower', opts: [{ length, width, grade: -grade }, { length, width, grade }], numbers: [1, 2] };
+  return { id: 'parsennUpper', opts: [{ length, width, grade }], numbers: [3, 4] };
+}
+const parsennWidth = (gauge) => (gauge >= 1.1 ? 2.7 : 2.45);
+const carNear = () => (QUALITY.mobile ? 110 : 260); // m
+
 function buildFuniculars(group) {
+  const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
   const lines = [];
-  const bed = bedMaterial(), steelBed = steelBedMaterial(), grating = gratingMaterial();
-  const steel = new THREE.MeshStandardNodeMaterial({ color: 0xa8acb0, roughness: 0.3, metalness: 0.85 });
-  const posts = [], handrails = [], under = { pos: [], col: [] };
-  const trackParts = new Map(); // material -> geometries
-  const parsennMap = parsennAtlas(), schatzalpMap = schatzalpAtlas(SCHATZALP_NAMES);
-  const parsennDecalMaterial = decalMaterial(parsennMap.map), schatzalpDecalMaterial = decalMaterial(schatzalpMap.map);
+  const material = liftMaterial({ glass: true, poses: true, sheet: CAR_SHEET });
   for (const f of BERGBAHNEN.funiculars) {
-    const parsenn = /Parsenn/.test(f.name), schatz = /Schatzalp/.test(f.name);
     // The trains (js/bergbahnen-data.js): Parsenn's lower section two coupled cars, its upper section one long car,
     // the Schatzalpbahn one car; `gap` between coupled cars (the bellows)
     const cars = f.cars || 1, carLength = f.carLength, gap = 0.5, trainLength = cars * carLength + (cars - 1) * gap;
-    const paths = [carPath(f, 1), carPath(f, -1)];
-    // Track: the bed and the two rails, along both cars' paths (they coincide outside the loop)
-    const beds = [], rails = [], walks = [];
-    for (const p of paths) {
-      beds.push(trackStrip(p, f.gauge + (schatz ? 0.5 : 1.1), schatz ? 0.12 : 0.06));
-      for (const o of [-f.gauge / 2, f.gauge / 2]) {
-        const off = polyline(p.pts.map((q, i) => { const d = at(p, p.cum[i]), h = Math.hypot(d.dx, d.dz) || 1; return { x: q.x - (d.dz / h) * o, y: q.y, z: q.z + (d.dx / h) * o, tunnel: q.tunnel }; }));
-        rails.push(trackStrip(off, 0.07, 0.2));
-      }
-      substructure(p, (f.gauge + (schatz ? 0.5 : 1.1)) / 2, under);
-    }
-    // The walkway (Schatzalp: steel grating) and the railing, on the outside of the uphill-right track
-    const outer = polyline(paths[0].pts.map((q, i) => { const d = at(paths[0], paths[0].cum[i]), h = Math.hypot(d.dx, d.dz) || 1, o = f.gauge / 2 + 1.0; return { x: q.x - (d.dz / h) * o, y: q.y, z: q.z + (d.dx / h) * o, tunnel: q.tunnel }; }));
-    if (schatz) walks.push(trackStrip(outer, 0.8, 0.25));
-    railing(paths[0], f.gauge / 2 + (schatz ? 1.45 : 1.0), posts, handrails);
-    // (merged per material over all the lines below: one draw each)
-    for (const [list, material] of [[beds, schatz ? steelBed : bed], [rails, steel], [walks, grating]]) {
-      if (!trackParts.has(material)) trackParts.set(material, []);
-      trackParts.get(material).push(...list);
-    }
-    // Cars: two trains on one rope, all their cars in one instanced mesh (built level, sheared to the track per
-    // instance); the lettering on one decal mesh per train (its number / name), one instance per car. The lower
-    // Parsenn train's cars share one geometry: a driving end at +z and a coupled end at -z, the valley car turned round.
-    const geometry = parsenn ? parsennCarGeometry(carLength, f.gauge, cars > 1 ? [false, true] : [true, true], cars === 1)
-      : schatzalpCarGeometry(carLength);
-    const body = new THREE.InstancedMesh(geometry, vehicleMaterial(), 2 * cars);
-    const decals = [0, 1].map((t) => {
-      const g = parsenn ? parsennDecals(carLength, f.gauge, cars > 1 ? [false, true] : [true, true], t + 1, parsennMap)
-        : schatzalpDecals(carLength, SCHATZALP_NAMES[t % SCHATZALP_NAMES.length], schatzalpMap);
-      return new THREE.InstancedMesh(g, parsenn ? parsennDecalMaterial : schatzalpDecalMaterial, cars);
+    const paths = [carPath(f, 1), carPath(f, -1)], sphere = linesSphere(paths, carLength / 2 + 6), { id, opts, numbers } = carsOf(f);
+    // Two trains on one rope: all their cars in one far mesh; near the camera a full one for each place in the train
+    // (built level, sheared to the track per instance; the train's number by the instance)
+    const mesh = (g, m, n, name) => {
+      const o = new THREE.InstancedMesh(g, m, n);
+      o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      o.castShadow = o.receiveShadow = true;
+      o.boundingSphere = sphere;
+      o.name = name;
+      group.add(o);
+      return o;
+    };
+    const far = mesh(carKit(id, false, opts.at(-1)).plain(), vehicleMaterial(), 2 * cars, f.label);
+    const near = opts.map((opt) => {
+      const g = carKit(id, true, opt).geometry();
+      g.setAttribute('pose', new THREE.InstancedBufferAttribute(new Float32Array(numbers.flatMap((n) => [1, 0, 0, n])), 4));
+      return mesh(g, material, 2, `${f.label} near`);
     });
-    const sphere = linesSphere(paths, carLength / 2 + 6);
-    for (const mesh of [body, ...decals]) {
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.castShadow = mesh.receiveShadow = mesh === body;
-      mesh.boundingSphere = sphere;
-      mesh.name = f.label;
-      group.add(mesh);
-    }
-    lines.push({ f, paths, body, decals, cars, carLength, gap, trainLength, run: shuttle(paths[0].len - trainLength - 0.6, f.speed, 0.7, 45) });
+    lines.push({ f, paths, far, near, cars, carLength, gap, trainLength, run: shuttle(paths[0].len - trainLength - 0.6, f.speed, 0.7, 45) });
   }
-  // Railing posts (instanced) and handrails (lines)
-  for (const [material, list] of trackParts) {
-    if (!list.length) continue;
-    const mesh = new THREE.Mesh(mergeGeometries(list, false), material);
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  }
-  if (posts.length) {
-    const post = new THREE.InstancedMesh(boxes([[0.06, 1.1, 0.06, 0, 0.55, 0, 0x8d9297]]), vehicleMaterial(), posts.length);
-    const pm = new THREE.Matrix4();
-    posts.forEach((p, i) => post.setMatrixAt(i, pm.makeTranslation(p.x, p.y, p.z)));
-    group.add(post);
-    const hg = new THREE.BufferGeometry();
-    hg.setAttribute('position', new THREE.Float32BufferAttribute(handrails, 3));
-    group.add(new THREE.LineSegments(hg, new THREE.LineBasicNodeMaterial({ color: 0x8d9297 })));
-  }
+  const way = buildFunicularWay(group, lines.map(({ f, paths }) => ({ f, paths, steel: /Schatzalp/.test(f.name) })), (x, z) => STATION_HALLS.some((h) => h.pts.some((q) => Math.hypot(q.x - x, q.z - z) < 2.5)));
   // The station halls through the buildings (one draw, both sides lit)
   if (STATION_HALLS.length) {
     const mesh = new THREE.Mesh(mergeGeometries(STATION_HALLS.map(hallGeometry), false), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }));
     mesh.name = 'Funicular station halls';
     mesh.receiveShadow = true;
-    group.add(mesh);
-  }
-  // The embankments, girders and piers under the beds (one draw)
-  if (under.pos.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(under.pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(under.col, 3));
-    g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }));
-    mesh.name = 'Funicular substructure';
-    mesh.receiveShadow = mesh.castShadow = true;
     group.add(mesh);
   }
   // A car on the track: its ends on the rails at s ∓ length/2 along the path; the matrix turns it to the chord between
@@ -559,7 +267,9 @@ function buildFuniculars(group) {
   };
   const point = (p, v) => { const k = p.cum.findIndex((c) => c >= v); return p.pts[k < 0 ? p.pts.length - 1 : k]; };
   const placeLine = (l) => {
-    const { paths, body, decals, cars, carLength, gap, trainLength, run } = l;
+    const { paths, far, near, cars, carLength, gap, trainLength, run } = l;
+    let close = false;
+    const reach = carNear();
     // Train 0 climbs on path 0 from the valley; train 1 descends on path 1 (its distance from the valley is the rest).
     // sTrain: the train's valley end; car c (0 = the valley car) centred above it; with two cars the valley car is
     // turned round (its driving end downhill)
@@ -567,14 +277,18 @@ function buildFuniculars(group) {
       for (let c = 0; c < cars; c++) {
         placeCar(p, sTrain + c * (carLength + gap) + carLength / 2, carLength, cars > 1 && c === 0, m);
         if (t === 0 && l.hideClimbing) m.makeScale(0, 0, 0); // (the camera rides in it: js/missions-parsenn.js)
-        body.setMatrixAt(t * cars + c, m);
-        decals[t].setMatrixAt(c, m);
+        const by = eye && Math.hypot(m.elements[12] - eye.x, m.elements[13] - eye.y, m.elements[14] - eye.z) < reach;
+        close ||= by;
+        far.setMatrixAt(t * cars + c, by ? GONE : m);
+        near[c].setMatrixAt(t, by || !eye ? m : GONE);
       }
     });
-    body.instanceMatrix.needsUpdate = true;
-    for (const d of decals) d.instanceMatrix.needsUpdate = true;
+    for (const o of [far, ...near]) o.instanceMatrix.needsUpdate = true;
+    for (const o of near) o.visible = close || !eye; // (before the first frame all of them: their pipelines are made then)
   };
-  const update = (dt) => {
+  let eye = null;
+  const update = (dt, focus = null) => {
+    if (focus) { eye = focus; way.update(focus); }
     for (const l of lines) { l.run.update(dt); placeLine(l); }
   };
   // A mission may take a line over (js/missions-parsenn.js, the machinist's cab): hold(true) stops its own shuttle,
@@ -593,6 +307,7 @@ function buildFuniculars(group) {
       at: (k, s, out = {}) => at(l.paths[k], s, out)
     });
   }
+  update.ropes = way.ropes;
   update.lines = lines; // (test hooks: the shuttles' state, see group.userData.funiculars)
   return update;
 }
@@ -733,12 +448,12 @@ export function buildBergbahnen(scene) {
   group.name = 'Bergbahnen';
   group.userData.terrain = 'absolute';
   const updateFuniculars = buildFuniculars(group);
-  const ropeways = buildRopeways(group, { supportsOf: ropeSupports, gauges: GAUGE, sags: SAG, terminals: LIFT_TERMINALS, covers: CHAIRLIFT_TERMINAL_BUILDINGS.map((b) => b.id) });
+  const ropeways = buildRopeways(group, { supportsOf: ropeSupports, gauges: GAUGE, sags: SAG, terminals: LIFT_TERMINALS, ropes: updateFuniculars.ropes, covers: CHAIRLIFT_TERMINAL_BUILDINGS.map((b) => b.id) });
   // (under a station's cover one walks: the player's walls stand on its column, js/buildings.js, not on the footprint)
   for (const { id, node } of CHAIRLIFT_TERMINAL_BUILDINGS) SURVEYED_FOOTPRINTS.set(id, [[[node.x - 0.6, node.z - 0.6], [node.x + 0.6, node.z - 0.6], [node.x + 0.6, node.z + 0.6], [node.x - 0.6, node.z + 0.6]]]);
   scene.add(group);
   group.userData.colliders = ropeways.colliders;
   group.userData.stats = { funiculars: BERGBAHNEN.funiculars.length, ropeways: BERGBAHNEN.ropeways.length };
   group.userData.funiculars = updateFuniculars.lines.map((l) => ({ label: l.f.label, run: l.run, length: l.paths[0].len - l.trainLength - 0.6 }));
-  return { group, colliders: ropeways.colliders, update(dt, focus = null) { dt = Math.min(dt, 0.1); updateFuniculars(dt); ropeways.update(dt, focus); } };
+  return { group, colliders: ropeways.colliders, update(dt, focus = null) { dt = Math.min(dt, 0.1); updateFuniculars(dt, focus); ropeways.update(dt, focus); } };
 }

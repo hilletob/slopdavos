@@ -239,6 +239,22 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   const PED_DIVE_DISTANCE = 1.9;
   const PED_DODGE_SPEED = PED_DIVE_DISTANCE / 0.5;
 
+  // The closed level crossings (js/level-crossings.js gates: { x, z, half, of(x, z) -> { d, l }, lo, hi }): how far p may walk before
+  // the place where people wait. Whoever is between the two lines walks on out of them.
+  let gates = [];
+  function gateRoom(p) {
+    let room = Infinity;
+    for (const g of gates) {
+      if (Math.abs(p.x - g.x) > 40 || Math.abs(p.z - g.z) > 40) continue;
+      const a = g.of(p.x, p.z), b = g.of(p.x + p.ux * p.dir, p.z + p.uz * p.dir), way = b.d - a.d;
+      if (Math.abs(a.l) > g.half || Math.abs(way) < 0.2) continue;
+      const line = way > 0 ? g.lo : g.hi, left = (line - a.d) / way;
+      if (left > -0.25) room = Math.min(room, Math.max(0, left - (p.gateSlack ??= Math.random() * 0.9)));
+      else if ((way > 0 ? g.hi : g.lo) * Math.sign(way) > a.d * Math.sign(way) && p.conversation) endConversation(p.conversation); // (no chat on the rails)
+    }
+    return room;
+  }
+
   // Limit an escape to the current validated track, respecting curbs and people in either direction.
   // Only threatened pedestrians do this local scan, at most once every 120 ms.
   function escapeRoom(p, dir) {
@@ -502,6 +518,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       }
     }
     if (avoiding) room = Math.min(room, Math.max(0, (p.avoidT - p.t) * p.dir));
+    else if (gates.length) room = Math.min(room, gateRoom(p));
     vMax = Math.min(vMax, Math.sqrt(2 * brake * room));
     p.v += clamp(vMax - p.v, -(avoiding ? brake : 2 * brake) * dt, (avoiding ? PED_ESCAPE_ACCEL : PED_ACCEL) * dt);
     const movement = diving ? Math.min(Math.abs(p.diveT - p.t), PED_DODGE_SPEED * dt) : Math.min(p.v * dt, room);
@@ -675,7 +692,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     pedCrowd.end();
   }
 
-  return { peds, meshes: pedCrowd.meshes, update };
+  return { peds, meshes: pedCrowd.meshes, update, setGates(list) { gates = list; } };
 }
 
 export { createPedestrianSystem };

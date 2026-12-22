@@ -80,3 +80,82 @@ test('a crossing over parallel tracks covers them all, its posts outside the out
     }
   }
 });
+
+// --- What stands there and how it moves ------------------------------------------------------------------------------------------
+import { crossingKind, crossingSidewalks, crossingSigns, crossingSites, crossingTrackList, offTheRails, onCrossingRails, trackAt } from '../js/level-crossing-sites.js';
+import { crossingGeometry, createBoom, layoutCrossing, trainHolds } from '../js/level-crossings.js';
+import { TRAFFIC_SIGNS } from '../js/traffic-signs-data.js';
+
+test('every crossing: a signal each way; the booms shut the whole road; within its triangles', () => {
+  let index = 0;
+  crossingSites().forEach((c, i) => {
+    const kind = crossingKind(c), L = layoutCrossing(c, i, kind), f = crossingFrame(c);
+    for (const d of L.drives) d.index = ++index;
+    assert.ok(L.signals.length >= 2, `${c.id}: ${L.signals.length} signals`);
+    for (const s of [-1, 1]) assert.ok(L.signals.some((q) => f.of(q.x, q.z).d * s > 1.5), `${c.id}: a signal on side ${s}`);
+    if (kind.barrier) {
+      assert.ok(kind.lights && !kind.saltire, `${c.id}: lamps, no cross, with booms`);
+      const walk = crossingSidewalks(c), half = c.width / 2;
+      for (const s of [-1, 1]) {
+        // What of the road (with its sidewalks) the booms of this side leave open
+        const spans = L.drives.filter((d) => d.side === s).map((d) => { const a = f.of(d.x, d.z).l, b = f.of(d.x + Math.cos(d.yaw) * d.len, d.z - Math.sin(d.yaw) * d.len).l; return [Math.min(a, b), Math.max(a, b)]; }).sort((p, q) => p[0] - q[0]);
+        if (kind.barrier === 'half') { assert.equal(spans.length, 1); continue; }
+        assert.ok(spans[0][0] < -half - walk.left && spans.at(-1)[1] > half + walk.right - 0.3, `${c.id} side ${s}: ${JSON.stringify(spans)}`);
+        for (let k = 1; k < spans.length; k++) assert.ok(spans[k][0] - spans[k - 1][1] < 0.5, `${c.id} side ${s}: gap between the booms`);
+      }
+    } else assert.ok(kind.saltire && !L.drives.length, `${c.id}: a saltire, no booms`);
+    const near = crossingGeometry([L], true), far = crossingGeometry([L], false);
+    assert.ok(near.triangles <= 4000, `${c.id}: ${near.triangles} triangles near by`);
+    assert.ok(far.triangles <= 200, `${c.id}: ${far.triangles} triangles far off`);
+    assert.ok(near.geometry.attributes.position.array.every(Number.isFinite), `${c.id}: finite`);
+  });
+  assert.ok(index < 255, 'the booms\' numbers fit a byte');
+});
+
+test('the mats follow every track of a crossing, and no kerb runs over them', () => {
+  for (const c of crossingSites()) for (const track of crossingTrackList(c)) for (const l of [-c.width / 2, 0, c.width / 2]) {
+    const p = trackAt(c, track, l);
+    assert.ok(p, `${c.id}: the track at ${l} m`);
+    assert.ok(Math.abs(crossingFrame(c).of(p.x, p.z).l - l) < 0.05, `${c.id}: on the line ${l}`);
+  }
+  const c = crossingSites().find((q) => q.road === 'Dischmastrasse'), { at } = crossingFrame(c), a = at(-10, c.width / 2), b = at(10, c.width / 2);
+  assert.ok(onCrossingRails(at(0, 2).x, at(0, 2).z) && !onCrossingRails(at(3, 2).x, at(3, 2).z));
+  const runs = offTheRails(a, b, [0, 1]);
+  assert.equal(runs.length, 2);
+  assert.ok(Math.abs((runs[1][0] - runs[0][1]) * 20 - 3.5) < 0.1, `the kerb leaves ${JSON.stringify(runs)}`);
+  assert.deepEqual(offTheRails({ x: 0, z: 0 }, { x: 5, z: 5 }, [0.2, 0.9]), [[0.2, 0.9]]);
+});
+
+test('a boom comes down smoothly, settles, waits over a vehicle, swings aside when run into and mends', () => {
+  const b = createBoom({ x: 0, z: 0, yaw: 0, len: 5 }), run = (s, held = false) => { for (let t = 0; t < s; t += 0.05) b.step(0.05, held); };
+  assert.ok(b.angle > 1.4);
+  b.target = 1; run(3); const mid = b.angle; assert.ok(mid > 0.4 && mid < 1.2);
+  run(2, true); assert.ok(Math.abs(b.angle - mid) < 1e-9, 'it waits');
+  run(12); assert.ok(b.angle === 0, 'down, and at rest again');
+  assert.ok(b.touches(3, 0.5, 0, 0.9, 2.2) && !b.touches(3, 4, 0, 0.9, 2.2) && !b.touches(8, 0, 0, 0.9, 2.2));
+  b.knock(1, 10); run(3); assert.ok(b.swing > 0.8 && b.swing < 1.8, `swung ${b.swing}`);
+  assert.ok(!b.touches(3, 0.5, 0, 0.9, 2.2), 'out of the way');
+  b.target = 0; run(60); assert.equal(b.swing, 0); assert.ok(b.angle > 1.4);
+});
+
+test('a train shuts the crossing well ahead, one at the platform only as it leaves, and lets it open behind it', () => {
+  const c = { south: 1000, north: 500 }, t = (o) => ({ off: 0, dir: 'south', s: 700, speed: 16, dwell: 0, block: 1, ...o });
+  assert.ok(trainHolds(c, t()) && !trainHolds(c, t({ s: 400 })) && trainHolds(c, t({ s: 1050 })) && !trainHolds(c, t({ s: 1090 })));
+  assert.ok(!trainHolds(c, t({ s: 950, speed: 0, dwell: 30 })) && trainHolds(c, t({ s: 950, speed: 0, dwell: 10 })), 'at the platform');
+  assert.ok(!trainHolds(c, t({ s: 950, speed: 0, dwell: 1, block: -1 })), 'waiting for the other train');
+  assert.ok(!trainHolds(c, t({ s: 800, nextStop: 950 })) && trainHolds(c, t({ s: 800, nextStop: 1200 })), 'it stops before the crossing first');
+  assert.ok(!trainHolds(c, t({ s: 550, speed: 16 })) && trainHolds(c, t({ s: 550, speed: 16 }), true), 'the second train keeps it shut');
+  assert.ok(!trainHolds(c, t({ off: 5 })) && trainHolds(c, t({ s: 960, manual: true, speed: 0 })) && !trainHolds(c, t({ s: 960, manual: true, speed: 0, idle: 40 })));
+});
+
+test('the signs ahead stand beside their road, facing the traffic to the crossing, clear of the other posts', () => {
+  const signs = crossingSigns(TRAFFIC_SIGNS.signs);
+  assert.ok(signs.length >= 12 && signs.length < 40, `${signs.length}`);
+  for (const s of signs) {
+    const c = crossingSites().filter((q) => !q.foot && q.road === s.road).map((q) => ({ q, d: Math.hypot(q.x - s.x, q.z - s.z) })).sort((a, b) => a.d - b.d)[0];
+    assert.ok(c.d < 260, `${s.t}: ${c.d} m`);
+    if (c.d < 60 && !s.t.startsWith('beacon')) assert.ok(Math.sin(s.yaw) * (s.x - c.q.x) + Math.cos(s.yaw) * (s.z - c.q.z) > 0, `${s.road}: read on the way to the rails`);
+    assert.ok(TRAFFIC_SIGNS.signs.every((o) => Math.hypot(o.x - s.x, o.z - s.z) >= 1.5));
+  }
+  assert.ok(['beacon1', 'beacon2', 'beacon3'].every((k) => signs.some((s) => s.plates.includes(k))));
+});

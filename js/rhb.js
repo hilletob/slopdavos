@@ -378,6 +378,7 @@ export function buildRhB(scene) {
       // Authority: up to the next stop; at a loop, on into the next block only once it is ours
       const next = stops[t.dir].find((s) => s.s > t.served + 1 && s.s > t.s - 1);
       let limitS = route.len + TRAIN_LENGTH + 20;
+      t.nextStop = next ? next.s : Infinity; // (the level crossings beyond it stay open meanwhile, js/level-crossings.js)
       if (next) limitS = next.s;
       if (!next && t.s >= route.len + TRAIN_LENGTH) {
         // Gone beyond the map: free the last block and turn back

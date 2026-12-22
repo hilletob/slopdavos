@@ -127,12 +127,12 @@ export const JSCHALP = {
       planes: [P2([7.27, -4.48, 386.7], [11.21, 3.91, 386.7], [15.52, 2.96, 384.6]), P2([7.27, -4.48, 386.7], [11.21, 3.91, 386.7], [5.41, 6.62, 385.2]),
         P2([7.27, -4.48, 386.7], [5.78, -9.24, 384.6], [10.76, -7.55, 384.6])],
       bands: [{ skin: 'white', to: 381.9, line: 381.9 }, { skin: 'timber', to: Infinity, sill: 382.5, head: 383.7 }], trim: [0.55, 0.55, 0.53] },
-    // the exit hall the ropes leave by, its roof rising to 394.5 over the opening on the south-east; brown boards over
-    // the main roof
+    // the exit hall the ropes leave by, its roof rising to 394.5 over the opening on the south-east, clad in red-brown
+    // corrugated sheet over a foot painted dark pink (photographs of 2021, during its re-cladding)
     { id: 's2-exit', osm: 'w117012174', floor: 368.7, exit: true,
       ring: W2([[-7.3, 4.7], [7.3, 4.7], [7.3, 15.6], [-7.3, 15.6]]),
       planes: [P2([-6.75, 4.78, 390.6], [5.44, 4.56, 390.6], [5.7, 15.47, 394.5])],
-      bands: [{ skin: 'white', to: 386.0, line: 386.0, closed: true }, { skin: 'timber', to: Infinity, sill: 999, head: 1000 }], trim: [0.2, 0.1, 0.045] },
+      bands: [{ skin: 'metal', to: 374.6, colour: [0.305, 0.045, 0.07] }, { skin: 'metal', to: Infinity, colour: [0.3, 0.115, 0.072] }], trim: [0.24, 0.06, 0.05] },
     // the low annex to the south-west, its roof falling away from the main block
     { id: 's2-annex', osm: 'w117012174', floor: 364.5,
       ring: W2([[-6.5, -0.8], [-16.18, -0.77], [-16.27, -5.02], [-16.98, -4.96], [-17.11, -12.12], [-6.6, -12.3]]),
@@ -156,7 +156,7 @@ export const JSCHALP = {
   portal: { outer: { x0: -11.2, x1: 8.2, y0: 364.8, y1: 389.6, r: 4.0 }, hole: { x0: -8.4, x1: 7.05, y0: 366.0, y1: 386.6, r: 2.0 },
     z0: 16.9, z1: 18.3, reveal: 15.0 },
   // The opening the Sektion 2 ropes leave by, in the exit hall's south-east face (in its rope's frame)
-  exit: { z: 15.6, x0: -6.95, x1: 6.95, y0: 374.8, y1: 384.8 },
+  exit: { z: 15.6, x0: -6.95, x1: 6.95, y0: 374.8, y1: 390.1 },
   // The lettering on the terrace's timber fascia (north-west face), the station's sign on the Sektion 2 block
   name: { part: 'terrace', y0: 373.45, y1: 374.45, w: 9.6 },
   sign: { part: 's2-main', y0: 373.0, y1: 374.2, w: 4.2 }
