@@ -142,6 +142,7 @@ const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a
 /**
  * The cover of a photo. `rgb` (bytes, 3 a pixel, W × H, `res` metres a pixel); in pixels of it: `buildings` (rings),
  * `streets` ([{ pts, half }]: carriageway with its sidewalks), `rails` ([{ pts, half }]: tracks with their ballast),
+ * `sealed` ([{ pts, half }]: the streets and tracks with asphalt; null: not known),
  * `bridges` ([{ pts, half, reach }]: decks, and how far to each side no ground is paved), `walks` ([{ pts, half }]: paths), `lots` (rings:
  * the mapped car parks, hard ground), `water` (rings) and `streams` ([{ pts, half }]): their beds are no paving;
  * `steep`: optional, per pixel, 1 where the slope is too steep for paving but at a house's foot, 2 there too; `fade`: optional 0..1 per pixel, 0 where the picture must look like the photo (the outer edge of the coverage).
@@ -149,7 +150,7 @@ const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a
  * gravel; hard ground 0 asphalt – 0.5 paving) and per block of `tintStep` pixels `tint` (linear RGB of the natural
  * ground, tw × th).
  */
-export function readCover({ rgb, W, H, res, buildings = [], streets = [], walks = [], lots = [], water = [], streams = [], rails = [], bridges = [], steep = null, fade = null, tintStep = 8 }) {
+export function readCover({ rgb, W, H, res, buildings = [], streets = [], walks = [], lots = [], water = [], streams = [], rails = [], bridges = [], sealed = null, steep = null, fade = null, tintStep = 8 }) {
   const N = W * H, m = (metres) => metres / res, area = (m2) => m2 / (res * res);
   // --- what the photo shows, pixel by pixel ---
   const chan = [0, 1, 2].map((c) => { const a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = rgb[i * 3 + c] / 255; return a; });
@@ -254,6 +255,18 @@ export function readCover({ rgb, W, H, res, buildings = [], streets = [], walks 
   for (let i = 0; i < N; i++) touch[i] = lane[i] || walk[i] || lot[i] || fromHouse[i] < m(2.4) ? 1 : 0;
   dropLoose(hardMask, touch, W, H);
   dropSmall(hardMask, W, H, area(20), area(12));
+  // and round a farm, a hut or a cable car's station that only a track leads to nothing is asphalted: the yards there
+  // that lie further than 25 m from every sealed way are gravel up to 9 m from the house, beyond that the dry brown
+  // meadow the photo's grey mostly is up there
+  if (sealed) {
+    const way = new Uint8Array(N);
+    for (const s of sealed) strokeLine(way, W, H, s.pts, s.half);
+    for (let i = 0; i < N; i++) if (lot[i]) way[i] = 1;
+    const toWay = distanceTo(way, W, H), served = new Uint8Array(N), yard = hardMask.slice();
+    for (let i = 0; i < N; i++) served[i] = toWay[i] < m(25) ? 1 : 0;
+    dropLoose(hardMask, served, W, H);
+    for (let i = 0; i < N; i++) if (yard[i] && !hardMask[i] && fromHouse[i] < m(9)) gravel[i] = 1;
+  }
   for (let i = 0; i < N; i++) f[i] = hardMask[i];
   const hard = softMean(f, W, H, m(1.2));
   // --- on the hard ground: asphalt, or paving (concrete, slabs) where the lit ground is bright over a few metres ---

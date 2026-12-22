@@ -43,6 +43,8 @@ function keyboardHarness(nyc = {}) {
       './tsl-materials.js': {},
       './actor-models.js': {},
       './pedestrians.js': {},
+      './bicycles.js': {},
+      './bike-riders.js': {},
       './player-figure.js': { applyFigure: () => new Promise(() => {}), chosenFigure: () => 'f04' },
       './person-clips.js': { loadPersonClips: () => new Promise(() => {}) },
       './vehicle-lights.js': {},

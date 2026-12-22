@@ -3,8 +3,8 @@
 //   paraglider — the flight: the controllers' personDriver steps the flight model (the keys or the touch stick: A/D steer,
 //                W the speed bar, S the brakes, Space the flare) and places the walker; their personPoser seats it in the
 //                harness under the wing (the skinned PersonRig's bones written here), or lets it walk and run on the ground.
-//                The wing: a curved canopy of cells in colours with its lines (one mesh and one line set, swung with the
-//                bank). Over every thermal a cumulus at the cloud base and choughs circling in it, one at the pilot's height;
+//                The wing, its lines, the harness, helmet and gloves: js/paraglider-model.js; here how they move (laid out,
+//                coming up, swinging over the pilot, collapsing). Over every thermal a cumulus at the cloud base and choughs circling in it, one at the pilot's height;
 //                a windsock and a cross on the landing field at Glaris, both socks in the wind; the vario (its own instrument at the
 //                right, like the pilots' on the riser: the altimeter, the climb, the speed over the ground, the wind) that beeps
 //                in lift, buzzes softly near it and moans in strong sink; the HUD at the bottom (airtime, distance, points).
@@ -15,13 +15,13 @@
 // `run.thermals` (those that work now, the time of day's: [] at night).
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
-import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
 import { touchLabel } from './missions-ice.js';
 import { PG, LAUNCH, FIELD, THERMALS, H0, stepFlight, flightScore, thermalCentre, windAt, onGround } from './missions-data-paraglide.js';
 import { el } from './dom.js';
+import { ParagliderModel, seatPilot, hairTucked, RING } from './paraglider-model.js';
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const touch = () => !!globalThis.document?.body?.classList.contains('touch-enabled');
 const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
@@ -82,92 +82,13 @@ function ensureStyle() {
   document.head.append(s);
 }
 
-// --- The wing --------------------------------------------------------------------------------------------------------------
-// In its own frame: the origin between the two carabiners, +y up the lines, +z forward, +x the pilot's left.
-const WING = { radius: 6.9, half: 1.0, cells: 30, chord: 2.75, tipChord: 1.35, thickness: 0.15, profile: 10 };
-// the cells' colours from the left tip to the right: blue tips, a white band, orange and the sun-yellow centre
-const CELL_COLOURS = (i, n) => {
-  const u = Math.abs((i + 0.5) / n - 0.5) * 2; // 0 in the middle, 1 at the tips
-  if (u > 0.78) return 0x1d4fa8;
-  if (u > 0.62) return 0xf4f2ea;
-  if (u > 0.2) return i % 2 ? 0xef6a1f : 0xe2541a;
-  return 0xf5c21b;
-};
-const _col = new THREE.Color();
-function wingRib(theta) {
-  const k = theta / WING.half, c = WING.chord + (WING.tipChord - WING.chord) * k * k;
-  return { cx: WING.radius * Math.sin(theta), cy: WING.radius * Math.cos(theta), nx: Math.sin(theta), ny: Math.cos(theta), c, le: 0.32 * c };
-}
-/** A point of the airfoil at `u` (0 the leading edge .. 1 the trailing edge), on the upper (side 1) or lower (-1) skin */
-function airfoil(rib, u, side, out) {
-  const y = 5 * WING.thickness * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1015 * u ** 4);
-  const camber = 0.045 * Math.sin(Math.PI * Math.min(1, u * 1.15));
-  const off = (camber + (side > 0 ? y : -0.55 * y)) * rib.c;
-  out[0] = rib.cx + rib.nx * off; out[1] = rib.cy + rib.ny * off; out[2] = rib.le - u * rib.c;
-  return out;
-}
-function buildWing() {
-  const n = WING.cells, m = WING.profile, pos = [], col = [];
-  const us = Array.from({ length: m + 1 }, (_, j) => (1 - Math.cos((j / m) * Math.PI)) / 2);
-  const ribs = Array.from({ length: n + 1 }, (_, i) => wingRib(-WING.half + (2 * WING.half * i) / n));
-  const a = [0, 0, 0], b = [0, 0, 0], c = [0, 0, 0], d = [0, 0, 0];
-  const quad = (p, q, r, s, hex) => {
-    pos.push(...p, ...q, ...r, ...p, ...r, ...s);
-    _col.setHex(hex);
-    for (let k = 0; k < 6; k++) col.push(_col.r, _col.g, _col.b);
-  };
-  for (let i = 0; i < n; i++) {
-    const top = CELL_COLOURS(i, n);
-    const under = new THREE.Color(top).multiplyScalar(0.72).getHex();
-    for (let j = 0; j < m; j++) {
-      for (const side of [1, -1]) {
-        airfoil(ribs[i], us[j], side, a); airfoil(ribs[i + 1], us[j], side, b);
-        airfoil(ribs[i + 1], us[j + 1], side, c); airfoil(ribs[i], us[j + 1], side, d);
-        quad([...a], [...b], [...c], [...d], side > 0 ? top : under);
-      }
-    }
-    // the cell's opening at the leading edge, dark
-    airfoil(ribs[i], 0.03, 1, a); airfoil(ribs[i + 1], 0.03, 1, b); airfoil(ribs[i + 1], 0.03, -1, c); airfoil(ribs[i], 0.03, -1, d);
-    quad([...a], [...b], [...c], [...d], 0x2a1d14);
-  }
-  // the tips closed
-  for (const i of [0, n]) for (let j = 0; j < m; j++) {
-    airfoil(ribs[i], us[j], 1, a); airfoil(ribs[i], us[j + 1], 1, b); airfoil(ribs[i], us[j + 1], -1, c); airfoil(ribs[i], us[j], -1, d);
-    quad([...a], [...b], [...c], [...d], CELL_COLOURS(i ? n - 1 : 0, n));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  const canopy = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }));
-  canopy.castShadow = !QUALITY.mobile;
-  // the lines: from the risers (a hand's width either side of the origin) to the A, B, C rows and the trailing edge's brakes
-  const lines = [];
-  const riser = (x) => [x * 0.24, 0.35, 0.05];
-  for (let i = 0; i <= n; i += 3) {
-    const r = ribs[i], side = r.cx >= 0 ? 1 : -1, root = riser(side);
-    for (const u of [0.1, 0.35, 0.62]) { airfoil(r, u, -1, a); lines.push(...root, ...a); }
-    if (Math.abs(r.cx) > 1.8) { airfoil(r, 1, -1, a); lines.push(side * 0.3, 0.2, -0.05, ...a); }
-  }
-  // the risers down to the carabiners
-  for (const s of [1, -1]) lines.push(...riser(s), s * 0.2, 0, 0);
-  const lg = new THREE.BufferGeometry();
-  lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-  const lineSet = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x3a3a40 }));
-  const group = new THREE.Group();
-  group.add(canopy, lineSet);
-  group.rotation.order = 'YXZ';
-  canopy.frustumCulled = lineSet.frustumCulled = false;
-  return group;
-}
-
-// --- The pilot in the harness ------------------------------------------------------------------------------------------------
+// --- The pilot hanging in straps (the jetpack's, js/missions-jetpack.js; the paraglider's own seat: js/paraglider-model.js) ------------------------------------------------------------------------------------------------
 // (the bones as js/missions-ice.js poseSkater writes them: js/pedestrians.js PersonRig, the same constants)
 const BONE = { PELVIS: 0, CHEST: 1, HEAD: 2 };
 const LIMB = { upperArm: [3, 5], forearm: [4, 6], thigh: [7, 11], foot: [9, 13], toe: [10, 14] };
 const SIDES = [1, -1];
 const ARM_BIND_ABDUCTION = 0.14;
-const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+const AX = new THREE.Vector3(1, 0, 0), AZ = new THREE.Vector3(0, 0, 1);
 const qX = (o, a) => o.setFromAxisAngle(AX, a), qZ = (o, a) => o.setFromAxisAngle(AZ, a);
 const _q = new THREE.Quaternion(), _qP = new THREE.Quaternion(), _qC = new THREE.Quaternion(), _qH = new THREE.Quaternion(), _qU = new THREE.Quaternion(), _qF = new THREE.Quaternion();
 const _pel = new THREE.Vector3(), _ch = new THREE.Vector3(), _v = new THREE.Vector3(), _sh = new THREE.Vector3(), _hip = new THREE.Vector3(), _t = new THREE.Vector3(), _an = new THREE.Vector3();
@@ -219,18 +140,6 @@ export function bonePoint(rig, bone, out, up = 0, q = null) {
   out.copy(rig.bind[bone]).multiplyScalar(rig.s);
   out.y += up;
   return out.applyQuaternion(_boneQ).add({ x: a[o + 4], y: a[o + 5], z: a[o + 6] });
-}
-
-function buildHarness() {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.8 });
-  // the seat board and the back protector, a pod behind
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.07, 0.42).translate(0, -0.1, 0.06), mat));
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.16).translate(0, 0.18, -0.2), mat));
-  const accent = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.12, 0.17).translate(0, 0.38, -0.2), new THREE.MeshStandardMaterial({ color: 0xe2541a, roughness: 0.6 }));
-  g.add(accent);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: 0.4 }));
-  return { harness: g, helmet };
 }
 
 // --- The thermals' clouds and birds --------------------------------------------------------------------------------------
@@ -362,8 +271,14 @@ class Vario {
 }
 
 // --- The feature ------------------------------------------------------------------------------------------------------------
-const _C = new THREE.Vector3(), _Q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _qq = new THREE.Quaternion();
-const _cc = { x: 0, z: 0 };
+const _C = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _qq = new THREE.Quaternion();
+const _cc = { x: 0, z: 0 }, _ring = [new THREE.Vector3(), new THREE.Vector3()], _hand = [new THREE.Vector3(), new THREE.Vector3()], _pole = new THREE.Vector3(), _h = new THREE.Vector3();
+const LOFTED_HEAD = { y: 0.268, z: 0.012, s: 1.02 }; // (the crown of the lofted body's head over its joint)
+/** A swing towards `want`: `w` rad/s, `z` its damping; `now` { v (value), d (speed) } */
+const swing = (now, want, w, z, dt) => {
+  for (let left = Math.min(dt, 0.1); left > 1e-5; left -= 1 / 90) { const h = Math.min(left, 1 / 90); now.d += ((want - now.v) * w * w - 2 * z * w * now.d) * h; now.v += now.d * h; }
+  return now.v;
+};
 
 /** The walker's soft contact shadow (js/controllers.js: the plane under its feet), looked up again when the figure's
  *  mesh was rebuilt */
@@ -401,11 +316,11 @@ const paraglider = {
     ensureStyle();
     const cm = run.hooks.controllerManager, person = cm.entities.person;
     const pg = run.pg = {
-      wing: buildWing(), ...buildHarness(), clouds: [], time: 0, hudT: 0, pose: { head: new THREE.Vector3(), headQ: new THREE.Quaternion(), pelvis: new THREE.Vector3(), pelvisQ: new THREE.Quaternion() },
-      socks: [], wind: { x: 0, z: 0, speed: 0, toward: 0 }, pitch: 0, roll: 0, deflate: 0, legs: 0, brakes: [0, 0], vario: new Vario(run.hooks.audio), flashT: 0,
+      glider: new ParagliderModel(), clouds: [], time: 0, hudT: 0, 
+      socks: [], wind: { x: 0, z: 0, speed: 0, toward: 0 }, pitch: { v: 0, d: 0 }, roll: { v: 0, d: 0 }, hang: { v: 0, d: 0 }, drop: 0, legs: 1, push: 0, speed: 0, brakes: [0, 0], vario: new Vario(run.hooks.audio), flashT: 0,
       saved: saveWalker(person)
     };
-    run.group.add(pg.wing, pg.harness, pg.helmet);
+    run.group.add(pg.glider.group);
     // the speed cluster at the bottom right: a paraglider, its speed over the ground (js/main.js reads person.speed)
     person.label = 'Paraglider';
     person.topSpeedKmh = 60;
@@ -469,12 +384,16 @@ const paraglider = {
       hud.remove();
       ins.remove();
       pg.vario.dispose();
+      paraglider.tuck(pg, null);
+      paraglider.eyeNear(pg, run.hooks.cameraSystem?.camera, false);
       restoreWalker(cm, person, pg.saved);
     });
   },
   reset(run) {
     const pg = run.pg, cs = run.hooks.cameraSystem;
-    pg.deflate = 0; pg.legs = 0; pg.pitch = 0; pg.roll = 0; pg.flashT = 0;
+    pg.drop = 0; pg.legs = 1; pg.push = 0; pg.flashT = 0; pg.brakes[0] = pg.brakes[1] = 0;
+    for (const k of ['pitch', 'roll', 'hang']) pg[k].v = pg[k].d = 0;
+    pg.glider.laidAt = null;
     pg.ui.flash.textContent = '';
     run.hooks.controllerManager.entities.person.rig.placed = false;
     touchLabel(run, 'Launch');
@@ -515,55 +434,79 @@ const paraglider = {
     if (f.phase === 'crashed') paraglider.flash(run, 'Crash landing');
   },
   flash(run, text) { run.pg.ui.flash.textContent = t(text); run.pg.flashT = 2.5; },
-  /** The controllers' personPoser: walking and running on the ground, seated in the harness in the air; the wing over it */
+  /**
+   * The controllers' personPoser: walking and running on the ground, sat in the harness in the air; then the wing over the
+   * pilot (js/paraglider-model.js) from the flight's state: 0 laid out behind .. 1 overhead, its swing, the brakes
+   */
   pose(run, dt, p, cm) {
-    const pg = run.pg, f = run.state?.flight, rig = p.rig;
-    const air = f?.phase === 'air';
+    const pg = run.pg, f = run.state?.flight, rig = p.rig, G = pg.glider, h = p.heading, phase = f?.phase || 'ready';
+    const air = phase === 'air', down = phase === 'landed' || phase === 'crashed', camera = run.hooks.cameraSystem;
     // (before the start the walker may still be wherever the game left it: no wing in town)
-    pg.wing.visible = pg.harness.visible = pg.helmet.visible = run.phase !== 'intro' && run.phase !== 'loading';
-    if (p.crowd?.model) pg.helmet.visible = false; // (made for the lofted head: a Rocketbox figure flies without, js/player-figure.js)
-    if (!air) rig.update(dt, p.position.x, p.position.z, p.heading, (c, x, z, near) => c.getGroundHeight(x, z, 'person', near), cm, 0);
-    // the wing's attitude: laid out behind on the slope, up overhead with the inflation, banked and pitched in the air,
-    // collapsing behind after the landing
-    const k = Math.min(1, dt * 4);
-    let pitch, roll = 0;
-    const back = groundHeight(p.position.x - Math.sin(p.heading) * 6, p.position.z - Math.cos(p.heading) * 6) - groundHeight(p.position.x, p.position.z);
-    const laid = -(Math.PI / 2 - Math.atan2(Math.max(0, back), 6)) + 0.08;
-    if (!f || f.phase === 'ready') pitch = laid;
-    else if (f.phase === 'inflate' || f.phase === 'run') { const e = f.inflate * f.inflate * (3 - 2 * f.inflate); pitch = laid * (1 - e) + 0.12 * e; }
-    else if (air) { pitch = 0.06 + 0.1 * f.accel - 0.16 * f.brake; roll = -f.bank; }
-    else {
-      // landed: the wing sinks forward over the pilot's head and settles flat on the meadow in front
-      pg.deflate = Math.min(1, pg.deflate + dt * 0.6);
-      pitch = 0.06 + 1.3 * pg.deflate * pg.deflate;
-    }
-    if (!f || f.phase === 'ready') { pg.pitch = pitch; pg.roll = 0; }
-    pg.pitch += (pitch - pg.pitch) * k; pg.roll += (roll - pg.roll) * k;
-    _e.set(pg.pitch, p.heading, pg.roll, 'YXZ');
-    _Q.setFromEuler(_e);
-    const lift = !f || f.phase === 'ready' ? 0.35 : f.phase === 'inflate' ? 0.35 + 0.9 * f.inflate : 1.25;
+    G.group.visible = run.phase !== 'intro' && run.phase !== 'loading';
+    if (!air) rig.update(dt, p.position.x, p.position.z, h, (c, x, z, near) => c.getGroundHeight(x, z, 'person', near), cm, 0);
+    // the swing: the wing shoots ahead as the speed falls off and as the brakes let go, hangs back under the brakes and as
+    // it is pulled along; it leans into the turn first, the pilot after it
+    const v = f?.v || 0, gain = dt > 1e-4 ? clamp((v - pg.speed) / dt, -6, 6) : 0;
+    pg.speed = v;
+    pg.drop = down ? Math.min(1, pg.drop + dt / 2.3) : 0;
+    const ph = !f || down || phase === 'ready' ? 0 : phase === 'inflate' ? -0.12 * (1 - f.inflate) : 0.05 + 0.1 * f.accel - 0.17 * f.brake - 0.035 * gain;
+    const pitch = clamp(swing(pg.pitch, ph, 2.6, 0.42, dt), -0.5, 0.4), roll = swing(pg.roll, air ? -f.bank : 0, 5, 0.85, dt), hang = swing(pg.hang, air ? -f.bank * 0.85 : 0, 3.6, 0.75, dt);
+    const k = Math.min(1, dt * 6), steer = air || phase === 'run' ? f.steer : 0, held = down ? 1 - pg.drop : f ? f.brake : 0;
+    pg.brakes[0] += (clamp(held + Math.max(0, steer), 0, 1) - pg.brakes[0]) * k;
+    pg.brakes[1] += (clamp(held + Math.max(0, -steer), 0, 1) - pg.brakes[1]) * k;
+    pg.legs += ((air && f.agl > 22 ? 0 : 1) - pg.legs) * Math.min(1, dt * 1.6);
+    pg.push += ((air ? f.accel : 0) - pg.push) * Math.min(1, dt * 3);
+    const pov = air && camera?.activePresetId === 'pov' ? 1 : 0;
     if (air) {
-      // the pilot hangs from the carabiners: they swing with the bank, the pilot under them
-      _C.set(p.position.x, p.position.y + 1.0, p.position.z);
-      pg.legs += ((f.agl < 25 ? 1 : 0) - pg.legs) * Math.min(1, dt * 1.5);
-      const steer = f.steer;
-      pg.brakes[0] += (clamp(f.brake + Math.max(0, steer), 0, 1) - pg.brakes[0]) * k;
-      pg.brakes[1] += (clamp(f.brake + Math.max(0, -steer), 0, 1) - pg.brakes[1]) * k;
-      _e.set(0, p.heading, pg.roll * 0.85, 'YXZ');
-      _qq.setFromEuler(_e);
-      poseHarness(rig, _C, _qq, p.heading, pg.brakes, pg.legs, pg.pose);
-      pg.wing.position.copy(_C);
+      // sat under the carabiners, a chest's height over the feet (standing they are as high: no jump at the take-off)
+      _C.set(Math.sin(h) * (0.17 + 0.3 * pov), 1.33, Math.cos(h) * (0.17 + 0.3 * pov)).add(p.position);
+      seatPilot(rig, _C, _qq.setFromEuler(_e.set(0, h, hang, 'YXZ')), h, { down: pg.legs, push: pg.push, back: 0.2 * pov });
     } else {
-      _C.set(p.position.x, p.position.y + lift, p.position.z);
-      pg.wing.position.copy(_C);
+      bonePoint(rig, BONE.PELVIS, _C, 0, _qq);
+      _C.add(_p.set(0, RING[1], RING[2]).multiplyScalar(rig.s).applyQuaternion(_qq));
     }
-    pg.wing.quaternion.copy(_Q);
-    pg.wing.scale.set(1, 1 - 0.72 * pg.deflate, 1); // (collapsing: the arc flattens onto the ground)
-    // the harness on the pelvis, the helmet on the head (from the bones, whatever wrote them)
-    bonePoint(rig, BONE.PELVIS, _p, 0, _qq);
-    pg.harness.position.copy(_p); pg.harness.quaternion.copy(_qq);
-    bonePoint(rig, BONE.HEAD, _p, 0.075, _qq);
-    pg.helmet.position.copy(_p); pg.helmet.quaternion.copy(_qq);
+    G.group.position.copy(_C);
+    G.stand.value = air ? Math.max(0, pg.legs * 1.4 - 0.4) * 0.6 : 1;
+    // the rings where the harness has them (first person: before the eye, the pilot's own head behind it)
+    G.ringsOf(rig, _C, _ring);
+    if (pov) for (const r of _ring) { r.x *= 0.85; r.z *= 0.85; r.add(_p.set(Math.sin(h) * 0.42, 0.02, Math.cos(h) * 0.42)); }
+    const up = down ? (1 - pg.drop) ** 0.7 : !f || phase === 'ready' ? 0 : phase === 'inflate' ? f.inflate : 1;
+    G.shape(_C, { heading: h, pitch, roll, brakes: pg.brakes, up: down && pg.drop >= 1 ? 0 : up, dropped: down, groundAt: groundHeight, dt });
+    // the hands at the brake handles by the risers, pulled down to the hips; the wing down, at rest
+    const sn = Math.sin(h), cs = Math.cos(h);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? -1 : 1, r = _ring[i], way = G.riserWay(i, r), b = down ? Math.max(pg.brakes[i], pg.drop) : pg.brakes[i], e = b * b * (3 - 2 * b) * 0.5 + b * 0.5;
+      const x = s * lerp(0.09, 0.13, e), z = lerp(0.05, 0.03, e);
+      _hand[i].copy(way).multiplyScalar(lerp(0.4, -0.12, e)).add(r);
+      _hand[i].y += lerp(0, -0.22, e);
+      _hand[i].x += cs * x + sn * z; _hand[i].z += -sn * x + cs * z;
+      _h.copy(_hand[i]).add(_C);
+      _pole.set(cs * s * 0.8 - sn * 0.35, -0.65, -sn * s * 0.8 - cs * 0.35);
+      rig.reachArm(i, _h, _pole, _p);
+    }
+    // (a figure in a cap keeps it: js/player-figure.js FIGURES)
+    const worn = cm.entities.cyclist, bare = pov || worn?.helmetFitted?.visible === false;
+    const cap = p.crowd?.model && worn?.helmetFit ? worn.helmetFit : LOFTED_HEAD;
+    G.dress(rig, _C, bare ? null : cap);
+    for (let i = 0; i < 2; i++) G.grip(i, _hand[i]);
+    G.string(_C, _ring, _hand, groundHeight, 0.9 * (1 - clamp(up * 2.2, 0, 1)));
+    if (!bare && pg.tuck?.crowd !== p.crowd) paraglider.tuck(pg, p.crowd, cap);
+    const eye = camera?.camera?.position;
+    if (eye) G.detail(eye.distanceTo(_C));
+    paraglider.eyeNear(pg, camera?.camera, pov);
+  },
+  /** First person under the wing: the hands and the risers are closer than the camera's near plane, which comes in meanwhile */
+  eyeNear(pg, camera, on) {
+    if (!camera || !on === (pg.nearWas === undefined)) return;
+    if (on) { pg.nearWas = camera.near; camera.near = 0.1; } else { camera.near = pg.nearWas; pg.nearWas = undefined; }
+    camera.updateProjectionMatrix();
+  },
+  /** The player's hair under the helmet while the flight lasts (`crowd` null: as it was) */
+  tuck(pg, crowd, cap) {
+    if (pg.tuck?.mine) { if (pg.tuck.mesh.geometry === pg.tuck.mine) pg.tuck.mesh.geometry = pg.tuck.was; pg.tuck.mine.dispose(); }
+    const mesh = crowd?.model ? crowd.meshes[0] : null, mine = mesh && hairTucked(mesh.geometry, cap);
+    pg.tuck = { crowd, mesh, was: mesh?.geometry, mine };
+    if (mine) mesh.geometry = mine;
   },
   update(run, ctx, dt) {
     const pg = run.pg, f = run.state?.flight;
@@ -644,7 +587,7 @@ const paraglider = {
     setText(ui.dist.v, fmtDist(f.maxDist));
     setText(ui.pts.v, `${flightScore(f)}`);
   },
-  teardown(run) { run.pg?.vario.dispose(); }
+  teardown(run) { run.pg?.vario.dispose(); run.pg?.glider.dispose(); }
 };
 
 export const PARAGLIDE_FEATURES = { paraglider };

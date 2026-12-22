@@ -35,6 +35,27 @@ const mission = `const d = __slopdavos, m = globalThis.__slopdavosMission; if (!
   const up = m.update.bind(m); m.update = (...a) => { const x = up(...a); globalThis.HOLD?.(); return x; };
   for (const n of ['MissionWorld', 'SideIncome']) { const o = d.scene.getObjectByName(n); if (o) Object.defineProperty(o, 'visible', { get: () => false, set() {} }); }
   const e = d.controllerManager.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`;
+// (the pharmacy's cargo bike, from its mission's start among the houses out onto the open road)
+const cargoBike = `${ROAD} globalThis.OWN = null; ${EMPTY} d.trafficSystem.group.visible = false; const cm = d.controllerManager;
+  for (const n of ['MissionWorld', 'SideIncome']) { const o = d.scene.getObjectByName(n); if (o) Object.defineProperty(o, 'visible', { get: () => false, set() {} }); }
+  cm.placeEntity('cargobike', p.x, p.z, yaw); await new Promise((r) => setTimeout(r, 9000)); cm.placeEntity('cargobike', p.x, p.z, yaw); await new Promise((r) => setTimeout(r, 2500));
+  const m = globalThis.__slopdavosMission, up = m.update.bind(m); m.update = (...a) => { const x = up(...a); globalThis.HOLD?.(); return x; };
+  const e = cm.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw };`;
+// (one of the traffic's cyclists, held to the spot while it pedals on, the others gone)
+const cyclist = `${ROAD} globalThis.OWN = null; ${EMPTY} const t = d.trafficSystem; let v = null;
+  for (let i = 0; i < 40 && !v; i++) { v = t.bikes.find((b) => b.edge && b.slot % 5 === 0) || null; if (!v) await new Promise((r) => setTimeout(r, 500)); }
+  if (!v) return null;
+  for (const c of new Set(['cars', 'quads', 'bikes'].flatMap((k) => t[k] || []))) if (c !== v) { c.parked = true; c.edge = null; c.x = c.prevX = 9e3; c.z = c.prevZ = 9e3; }
+  const sn = Math.sin(yaw), cs = Math.cos(yaw), fix = (k, get) => Object.defineProperty(v, k, { get, set() {}, configurable: true });
+  let edge = v.edge; Object.defineProperty(v, 'edge', { get: () => edge, set(e) { edge = e || edge; } });
+  for (const [k, q] of Object.entries({ x: p.x, z: p.z, prevX: p.x - sn * 0.08, prevZ: p.z - cs * 0.08, tx: sn, tz: cs, yaw, yawOffset: 0, yawRate: 0, steer: 0, roll: 0, pitch: 0, acc: 0, speed: 5, footDown: 0 })) fix(k, () => q);
+  return { x: p.x, y, z: p.z, yaw };`;
+// (the paraglider in the air over Glaris, held still: the valley up to Davos behind it)
+const flying = `const m = globalThis.__slopdavosMission, d = __slopdavos, cm = d.controllerManager, f = m.state.flight, p = cm.entities.person;
+  const x = -2700, z = 6250, y = 520, h = -0.7; Object.assign(f, { phase: 'air', x, y, z, heading: h, v: 10, gs: 10, bank: 0, agl: 300, steer: 0, brake: 0, accel: 0, inflate: 1 });
+  cm.personDriver = () => { p.position.set(x, y, z); p.heading = h; p.speed = 0; }; m.update = () => { m.group.updateMatrixWorld(true); globalThis.HOLD?.(); };
+  for (const n of ['MissionWorld', 'SideIncome']) { const o = d.scene.getObjectByName(n); if (o) Object.defineProperty(o, 'visible', { get: () => false, set() {} }); }
+  await new Promise((r) => setTimeout(r, 6000)); return { x, y, z, yaw: h };`;
 // (the snow plough standing ready by the Dischmastrasse in winter, js/gta-plough.js)
 const plough = `const d = __slopdavos; globalThis.OWN = null; d.trafficSystem.group.visible = false;
   let o = null; for (let i = 0; i < 40 && !o; i++) { o = d.scene.getObjectByName('GtaPloughs')?.children.find((c) => Math.hypot(c.position.x - 782.5, c.position.z + 1062.1) < 5); if (!o) await new Promise((r) => setTimeout(r, 500)); }
@@ -65,6 +86,12 @@ const SUBJECTS = {
   'bus-front': { near: 'road', stage: bus('301'), eye: [5.6, 1.8, 13.5], at: [0.3, 1.6, 2.2], fov: 30 },
   'bus-rear': { near: 'road', stage: bus('303'), eye: [4.8, 2.3, -14.5], at: [0, 1.6, -3.2], fov: 27 },
   van: { near: 'road', stage: car(['pv5', 'van'], [0.5, 0.62, 0.66]), eye: [3.7, 1.6, 5.6], at: [0, 0.9, 0], fov: 36 },
+  bike: { mode: 'cyclist', stage: `const d = __slopdavos, e = d.controllerManager.getActiveEntity(); d.trafficSystem.group.visible = false; return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`, eye: [3.4, 1.35, 1.1], at: [0, 0.85, 0], fov: 34 },
+  mtb: { mission: 'mtb-race', stage: mission, eye: [3.4, 1.35, 1.1], at: [0, 0.85, 0], fov: 34 },
+  'cargo-bike': { mission: 'pharmacy-cargo-bike', stage: cargoBike, eye: [4.2, 1.5, 1.6], at: [0, 0.8, 0.1], fov: 34, tight: true },
+  cyclist: { near: 'road', stage: cyclist, eye: [3.6, 1.45, 1.9], at: [0, 0.88, 0], fov: 34 },
+  paraglider: { mission: 'paraglider-rinerhorn', stage: mission, eye: [7, 0.5, 12], at: [0, 3.2, 0], fov: 50 },
+  'paraglider-air': { mission: 'paraglider-rinerhorn', stage: flying, eye: [6.5, 0.2, 13.5], at: [-0.6, 4.1, 0], fov: 46 },
   'gt-rear': { home: 'kongress-0', stage: garage('kongress-0'), eye: [-3.1, 1.5, -5.4], at: [0, 0.6, 0], fov: 36 },
   gt: { home: 'kongress-0', stage: garage('kongress-0'), eye: [-3.1, 1.35, 5.4], at: [0, 0.6, 0], fov: 36 },
   train: { near: 'platz', stage: train, eye: [3.1, 2.3, 19], at: [0.2, 1.95, 7], fov: 30 },
@@ -88,6 +115,7 @@ try {
       if (near === 'groomer') { d.mode('snowcat'); d.controllerManager.placeEntity('snowcat', 905, -1080, 2.6); return; } // (the Bünda, in the sun)
       if (near === 'road') { const p = d.vbd.pointAt(d.vbd.routes.find((r) => r.ref === '301'), road, {}); d.teleportXZ(p.x + p.dz * -45, p.z + p.dx * 45, 0); } else if (near === 'platz') d.teleport('platz'); else if (near === 'plough') d.teleportXZ(782, -1090, 0);
     }, { near: s.near, road: 9350 }).catch((e) => console.log(name, e.message));
+    if (s.mode) await page.evaluate((m) => __slopdavos.mode(m), s.mode);
     if (s.mission) { await page.waitForTimeout(3000); await page.keyboard.press('Enter'); }
     if (s.home) {
       const { BASES } = await import('../js/homebase.js'), [base, slot] = s.home.split('-'), c = BASES.find((b) => b.id === base).cars[+slot];

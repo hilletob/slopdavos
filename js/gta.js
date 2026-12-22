@@ -103,7 +103,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     const copy = cloneModel(ent.mesh);
     for (let i = saved.length - 1; i >= 0; i--) { const [obj, key, value] = saved[i]; obj[key] = value; }
     ent.mesh.visible = visible;
-    if (type === 'snowcat') ent.model?.park?.(copy); // (nobody in it, whatever the driven one's tiller and setter do)
+    if (type === 'snowcat' || type === 'cyclist') ent.model?.park?.(copy); // (nobody in it, whatever the driven one's tiller and setter do; the bike on its stand)
     copy.name = `Parked${type}`;
     return copy;
   }
@@ -124,9 +124,9 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   scene.add(group);
 
   const restY = (type, x, z) => (type === 'helicopter' ? surfaceHeight(x, z) + 0.25 : cm.getGroundHeight(x, z, type));
-  function addParked({ type, x, z, heading, label = null, depot = null, season = seasonOf(type), since = depot ? null : Date.now() }) {
+  function addParked({ type, x, z, heading, label = null, depot = null, season = seasonOf(type), since = depot ? null : Date.now(), bike = null }) {
     if (!STAND_INS.includes(type) || ![x, z, heading].every(Number.isFinite)) return null;
-    const p = { id: nextId++, type, x, z, heading, label, depot, season, since, position: { x, y: restY(type, x, z), z }, visual: null };
+    const p = { id: nextId++, type, x, z, heading, label, depot, season, since, bike, position: { x, y: restY(type, x, z), z }, visual: null };
     parked.push(p);
     dirty = true;
     return p;
@@ -183,6 +183,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       const show = i < MAX_SHOWN;
       if (show && !p.visual) {
         p.visual = templates[p.type].clone(true);
+        if (p.bike) cm.entities.cyclist.model?.park?.(p.visual, p.bike);
         // (the instanced parts: storage attributes again, see cloneModel)
         p.visual.traverse((o) => { if (o.isInstancedMesh && !o.instanceMatrix.isStorageInstancedBufferAttribute && cm.entities[p.type]?.mesh) fixInstanced(o, p.type); });
         group.add(p.visual);
@@ -434,6 +435,8 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   }
 
   // --- Getting in ---------------------------------------------------------------------------------------------------
+  // (a bike left standing looks as the one that was ridden: { kind, paint }, js/controllers.js setBikeKind)
+  const bikeLook = (type) => (type === 'cyclist' ? cm.entities.cyclist.bikeLook || null : null);
   function enter(target) {
     const type = target.type;
     const ent = cm.entities[type];
@@ -443,8 +446,9 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
         const stand = target.ref;
         // the real one (where it was left) becomes a stand-in; it takes the stand-in's place
         if (!ent.hidden && ent.mesh.visible !== false) {
-          addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: null });
+          addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: null, bike: bikeLook(type) });
         }
+        if (type === 'cyclist') cm.setBikeKind?.(stand.bike?.kind, stand.bike?.paint);
         removeParked(stand);
         cm.setEntityHidden(type, false);
         cm.placeEntity(type, stand.x, stand.z, stand.heading);
@@ -467,7 +471,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
           const ent = cm.entities[type];
           if (!ent.hidden && ent.mesh.visible !== false) {
             if (type === 'car') takeover.leaveCar(); // (a mission's van got out of: one of the traffic's from here on)
-            else addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: null });
+            else addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: null, bike: bikeLook(type) });
           }
           cm.setEntityHidden(type, false);
           wear?.();

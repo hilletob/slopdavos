@@ -55,6 +55,15 @@ test('the cover of a made-up yard: the shadow, the car and the house leave no tr
   assert.ok(Math.abs(g(64, 68) / g(20, 20) - 1) < 0.1, `${g(64, 68)} vs ${g(20, 20)}`);
 });
 
+test('a yard no sealed way comes near is gravel at the house and meadow beyond; beside a street it stays paved', () => {
+  const s = scene(), { W } = s, at = (f, x, y) => f[y * W + x], street = { pts: [150, 0, 150, 120], half: 4 };
+  const town = readCover({ ...s, sealed: [street], streets: [street] }), farm = readCover({ ...s, sealed: [] });
+  assert.ok(at(town.hard, 100, 50) > 0.9 && at(town.hard, 130, 50) > 0.9, 'by the street');
+  assert.ok(at(farm.hard, 100, 50) < 0.1 && at(farm.hard, 130, 20) < 0.1, 'nothing paved at the farm');
+  assert.ok(at(farm.detail, 97, 50) > 0.8, 'gravel at the wall');
+  assert.ok(at(farm.detail, 140, 20) < 0.7, 'meadow in the open');
+});
+
 test('no paving on steep ground, round a high bridge, or where it touches nothing; a track\'s shoulder is gravel', () => {
   const W = 200, H = 160, rgb = new Uint8Array(W * H * 3), paint = (x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) rgb.set(c, (y * W + x) * 3); };
   const grey = [150, 149, 146];

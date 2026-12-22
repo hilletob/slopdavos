@@ -697,7 +697,7 @@ const bikeSeat = (spec, anchor) => [
     return { pov: { seat: spec.seat, pitch: spec.pitch, anchor: e.povEye }, povHide: [] };
   }
 ];
-registerSeat('cyclist', ...bikeSeat(BIKE_COCKPIT, (e) => e.leanPivot));
+registerSeat('cyclist', ...bikeSeat(BIKE_COCKPIT, (e) => e.handlebarPivot || e.leanPivot)); // (js/controllers.js poseBike turns it with the bars, in the bike's own frame)
 registerSeat('cargobike', ...bikeSeat(CARGOBIKE_COCKPIT, (e) => e.handlebarPivot));
 
 // --- The cockpits at run time -----------------------------------------------------------------------------------------------

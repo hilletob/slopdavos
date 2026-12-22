@@ -28,7 +28,7 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(DIR, '..');
 const CONF = JSON.parse(fs.readFileSync(path.join(DIR, 'data', 'ground-overrides.json'), 'utf8')).classes;
 const HIRES = path.join(ROOT, 'data', 'hires', 'swissimage');
-const OUT = path.join(ROOT, 'data', 'ground-classes');
+const OUT = process.env.CLASSES_OUT || path.join(ROOT, 'data', 'ground-classes'); // (CLASSES_OUT: for a trial)
 const PAD = 40, FADE = 90, TINT = 2, TINT_OUT = 1, QUALITY = 80; // (m: read beyond a tile; the outer edge's blend; a tint pixel read and written; WebP)
 const STEEP = Math.tan(20 * Math.PI / 180), STEEPEST = Math.tan(28 * Math.PI / 180); // (no paving on steeper ground, streets and car parks apart: in the open, by a house)
 const nameOf = (t) => t.f; // (<i0>-<j0>.webp, as the photo's)
@@ -106,13 +106,15 @@ async function readTile(t, chosen, review) {
   const near = (a, p) => overlaps(boxOf(a), box, p);
   const buildings = DAVOS_DATA.buildings.filter((b) => near(b.ring, 2)).map((b) => px(b.ring));
   const WALKS = new Set(['footway', 'path', 'track', 'cycleway', 'steps']);
-  const streets = [], walks = [], rails = [], bridges = [];
+  const streets = [], walks = [], rails = [], bridges = [], sealed = [];
   const bridge = (r, half) => { const h = bridgeHeight(r.pts); bridges.push({ pts: px(r.pts), half: half / res, reach: (h > 6 ? 10 + h * 0.6 : 0) / res }); };
   for (const r of DAVOS_DATA.roads) {
     if (r.tunnel || !near(r.pts, r.bridge ? 80 : 12)) continue;
     const side = r.sidewalk ? Math.max(r.sidewalk[0] || 0, r.sidewalk[1] || 0) : 0, half = (r.width || 3) / 2 + side;
     if (r.bridge) { bridge(r, half); continue; }
-    (WALKS.has(r.kind) ? walks : streets).push({ pts: px(r.pts), half: half / res });
+    const way = { pts: px(r.pts), half: half / res };
+    (WALKS.has(r.kind) ? walks : streets).push(way);
+    if (!WALKS.has(r.kind) || (r.kind === 'track' && /^p/.test(r.surface ?? r.sf ?? ''))) sealed.push(way);
   }
   for (const r of DAVOS_DATA.railways) if (!r.tunnel && near(r.pts, r.bridge ? 80 : 12)) { if (r.bridge) bridge(r, 2); else rails.push({ pts: px(r.pts), half: 1.6 / res }); }
   // (the slope over 16 m, every 4 m, and between: a yard's wall alone makes no slope)
@@ -147,7 +149,7 @@ async function readTile(t, chosen, review) {
     }
   }
   const tintStep = Math.round(TINT / res);
-  const cover = readCover({ rgb, W, H, res, buildings, streets, walks, lots, water, streams, rails, bridges, steep, fade, tintStep });
+  const cover = readCover({ rgb, W, H, res, buildings, streets, walks, lots, water, streams, rails, bridges, sealed, steep, fade, tintStep });
   // --- stacked and written
   const fr = fieldRes(t), s = Math.round((t.x1 - t.x0) / fr), ts = Math.round((t.x1 - t.x0) / TINT_OUT), k = Math.round(fr / res), o = Math.round(PAD / res);
   const out = Buffer.alloc(s * (2 * s + ts) * 3, 128);

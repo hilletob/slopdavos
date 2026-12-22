@@ -389,9 +389,9 @@ export const HELI_COCKPIT = {
  * hangs in), `tilt` its face's lean, `r` its radius.
  */
 export const gauge = (o) => ({ kind: 'gauge', tilt: 40 * DEG, r: 0.055, pitch: 0.16, ...o });
-/** The bicycle (js/controllers.js createCyclistEntity: the bars fixed on the frame) and the cargo bike (its bars turn:
+/** The bicycle (js/bicycles.js; `at` in the bike's frame, turned with the bars) and the cargo bike (its bars turn:
  *  the instrument hangs on them, `at` from the bars' pivot) */
-export const BIKE_COCKPIT = gauge({ key: 'bike', seat: [0, 1.62, -0.45], pitch: 0.14, r: 0.06, at: [0, 1.035, 0.44], topKmh: 69 });
+export const BIKE_COCKPIT = gauge({ key: 'bike', seat: [0, 1.62, -0.45], pitch: 0.14, r: 0.06, at: [0, 1.075, 0.43], topKmh: 69 });
 export const CARGOBIKE_COCKPIT = gauge({ key: 'cargobike', seat: [0, 1.62, -0.8], pitch: 0.14, r: 0.06, at: [0, 0.345, 0.085], topKmh: 69 });
 /** A work vehicle driven from an open seat (js/missions-work.js: `seat` of its model, js/pedestrians.js PersonRig.ride's
  *  frame: the saddle and the bars or wheel the hands hold) */

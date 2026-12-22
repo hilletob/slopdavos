@@ -6,6 +6,30 @@ export const CHANGELOG = [
     date: '2026-12-22',
     models: [
       {
+        id: 'paraglider-air',
+        title: { de: 'Gleitschirm', en: 'Paraglider' },
+        text: {
+          de: 'Ein gewölbter Schirm mit 46 Zellen, gefächerten Leinen und einem Piloten im Gurtzeug. Er liegt am Start im Gras, füllt sich beim Anlaufen und fällt nach der Landung zusammen.',
+          en: 'An arched wing with 46 cells, branching lines and a pilot in a harness. It lies in the grass at the start, fills as you run and collapses after landing.'
+        }
+      },
+      {
+        id: 'bike', shots: ['cyclist'],
+        title: { de: 'E-Bike und Velofahrer', en: 'E-bike and cyclists' },
+        text: {
+          de: 'Das eigene Velo ist jetzt ein E-Bike mit Akku im Rahmen, Speichen, Kette und Licht. Im Verkehr fahren E-Bikes, Mountainbikes und Rennvelos, alle mit Helm und den Händen am Lenker.',
+          en: 'Your own bike is now an e-bike with its battery in the frame, spokes, a chain and lamps. In the traffic there are e-bikes, mountain bikes and racing bikes, all riders with a helmet and their hands on the bars.'
+        }
+      },
+      {
+        id: 'mtb', shots: ['cargo-bike'],
+        title: { de: 'Mountainbike und Lastenvelo', en: 'Mountain bike and cargo bike' },
+        text: {
+          de: 'Das Mountainbike federt vorne und hinten und rollt auf Stollenreifen. Das Lastenvelo der Apotheke bekam Räder, Bremsen und Antrieb nach demselben Vorbild.',
+          en: 'The mountain bike has suspension front and rear and rolls on knobbly tyres. The pharmacy’s cargo bike got its wheels, brakes and drive to the same standard.'
+        }
+      },
+      {
         id: 'police',
         title: { de: 'Streifenwagen der Kantonspolizei', en: 'Cantonal police patrol car' },
         text: {

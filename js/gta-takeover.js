@@ -18,6 +18,7 @@ import { createPv5Mesh, createPv5Wheels, createPv5Sign, lampCode } from './kia-p
 import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
 import { createLorryMesh, createLorryWheels } from './lorry.js';
 import { LORRY, LORRY_WHEEL, lorryLamps } from './lorry-shape.js';
+import { BIKE_KINDS } from './bicycles.js';
 import { msg } from './messages.js';
 import { carCockpit, pv5Cockpit, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat } from './cockpit-specs.js';
 
@@ -377,7 +378,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     if (a.source === 'bike') {
       const v = a.ref, yaw = (v.yaw || 0) + (v.yawOffset || 0);
       releaseVehicle(v); // (back to the pool: it rides on elsewhere, out of sight)
-      place('cyclist', v.x, v.z, yaw);
+      place('cyclist', v.x, v.z, yaw, () => cm.setBikeKind?.(BIKE_KINDS[v.kind], v.paintHex));
       flee(v.x, v.z, yaw, 0.5, false);
       return;
     }

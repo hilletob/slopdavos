@@ -472,6 +472,7 @@ function mergeBoxes(parts) {
 const mtbFeature = {
   setup(run) {
     run.mtb = { ...buildCheckpointArches(run, run.def.createState().cps), wobble: 0, warned: false, toast: createToast(run) };
+    run.hooks.controllerManager.setBikeKind?.('mtb'); // (js/bicycles.js)
     run.vehiclePanel({ label: 'Mountain bike' }); // (the cluster at the bottom right, js/main.js: the cyclist's speed)
   },
   reset(run) {
@@ -480,6 +481,7 @@ const mtbFeature = {
   teardown(run) {
     const bike = run.hooks.controllerManager.entities.cyclist;
     if (bike?.leanPivot) bike.leanPivot.rotation.z = bike.leanAngle = 0;
+    run.hooks.controllerManager.setBikeKind?.('ebike'); // (back on one's own)
   },
   update(run, ctx, dt, cm) {
     const m = run.mtb, st = run.state;

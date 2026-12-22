@@ -9,6 +9,7 @@ import {
   ROOF, ROLES, SPIT, yardToWorld, eyeAt, clampAim, startHock, releaseHock, setDuck, hockLevel, stepBreak, comboMult
 } from './missions-data-samd.js';
 import { el } from './dom.js';
+import { TRAFFIC_FRAMES, plainBikeGeometry } from './bicycles.js';
 
 // js/missions-samd.js
 // The runtime of the long break on the SAMD's roof (js/missions-data-samd.js; SAMD_FEATURES merged into js/missions.js
@@ -73,7 +74,6 @@ function paint(g, col) {
 }
 const box = (w, h, d, x, y, z, col, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); g.translate(x, y, z); return paint(g, col); };
 const cyl = (r, h, x, y, z, col, axis = 'y') => { const g = new THREE.CylinderGeometry(r, r, h, 10); if (axis === 'x') g.rotateZ(Math.PI / 2); g.translate(x, y, z); return paint(g, col); };
-const torusX = (r, t, x, y, z, col) => { const g = new THREE.TorusGeometry(r, t, 6, 18); g.rotateY(Math.PI / 2); g.translate(x, y, z); return paint(g, col); };
 
 /** Bläss, the caretaker's Appenzeller: black and tan with the white blaze, along +z */
 function dogGeometry() {
@@ -85,15 +85,11 @@ function dogGeometry() {
     box(0.06, 0.06, 0.22, 0, 0.6, -0.36, '#1f1a16', -0.9) // the curled tail
   ]);
 }
-/** A cyclist on a city bike, along +z (a simple figure: the bike is quick, nobody looks closely) */
+/** The cyclist's e-bike (js/bicycles.js) and helmet, along +z; the rider is one of the yard's crowd, sitting on it */
 function cyclistGeometry() {
-  return mergeGeometries([
-    torusX(0.34, 0.035, 0, 0.34, 0.55, '#202020'), torusX(0.34, 0.035, 0, 0.34, -0.55, '#202020'),
-    box(0.05, 0.05, 1.0, 0, 0.6, 0, '#c22d2d', 0.25), box(0.05, 0.5, 0.05, 0, 0.62, -0.2, '#c22d2d'), box(0.5, 0.04, 0.04, 0, 1.0, 0.45, '#333'),
-    box(0.34, 0.55, 0.24, 0, 1.25, -0.08, '#2a6fdb', -0.35), box(0.22, 0.24, 0.22, 0, 1.66, 0.04, '#e0b48e'), box(0.25, 0.12, 0.27, 0, 1.8, 0.03, '#f2f2f2'), // jacket, head, helmet
-    box(0.12, 0.5, 0.14, -0.1, 0.78, -0.05, '#1c2333', 0.5), box(0.12, 0.5, 0.14, 0.1, 0.78, -0.05, '#1c2333', 0.5), // legs
-    box(0.08, 0.45, 0.08, -0.18, 1.18, 0.22, '#2a6fdb', 1.1), box(0.08, 0.45, 0.08, 0.18, 1.18, 0.22, '#2a6fdb', 1.1) // arms to the bars
-  ]);
+  const helmet = new THREE.SphereGeometry(0.125, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  helmet.scale(0.9, 1, 1.12).translate(0, 1.675, -0.05);
+  return mergeGeometries([plainBikeGeometry('ebike', 0xc22d2d), paint(helmet, '#f2f2f2')]);
 }
 
 const _ndc = new THREE.Vector2(), _ray = new THREE.Raycaster(), _plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -344,6 +340,12 @@ const samdRoof = {
         if (!m) continue;
         const trot = w.role === 'dog' && w.state === 'walk' ? Math.abs(Math.sin(S.t * 12 + w.seed * 9)) * 0.05 : 0;
         m.visible = true; m.position.set(w.x, groundHeight(w.x, w.z) + trot, w.z); m.rotation.set(0, w.heading, w.state === 'react' && w.role === 'cyclist' ? 0.15 * Math.sin(S.t * 20) : 0);
+        if (w.role === 'cyclist') {
+          let rider = S.rigs.get(w.id);
+          if (!rider) S.rigs.set(w.id, rider = new PersonRig({ seed: w.seed, female: w.seed < 0.45, hair: 0.1 }));
+          rider.ride(m, S.t * 4, { ...TRAFFIC_FRAMES[0], footDown: 0, look: 0 });
+          S.crowd.add(rider, Math.hypot(w.x - ctx.camera.position.x, w.z - ctx.camera.position.z));
+        }
         continue;
       }
       let rig = S.rigs.get(w.id);

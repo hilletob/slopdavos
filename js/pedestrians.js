@@ -16,6 +16,7 @@ import {
   sin,
   abs,
   fract,
+  floor,
   max,
   clamp,
   mix,
@@ -28,6 +29,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { QUALITY } from './quality.js';
+import { HELMET_PART } from './bike-riders.js';
 
 /**
  * The pose buffer of a crowd: `count` vec4s, read in the vertex stage by pose.element(i), written on the CPU into
@@ -884,6 +886,13 @@ const HAIR_COLORS = [0x1a1512, 0x3a2a1a, 0x584022, 0x6e6862, 0x2a2624, 0x8f6d43,
 // Mohawks are worn loud: black, pink, green, electric blue, flame red, bleached
 const MOHAWK_COLORS = [0x16120f, 0xd81b72, 0x2aa84a, 0x1f6fd8, 0xd8421a, 0xe4d26a];
 
+// Riders (dress.riders): jerseys and shorts of the trails, jerseys of the road, helmets
+const TRAIL_COLORS = [0xb98320, 0x8c2f2a, 0x2f5d6a, 0x3a3d40, 0x5f6f3c, 0x2d4f8f];
+const TRAIL_SHORTS = [0x26282a, 0x3b3f36, 0x4a4238, 0x2a3440];
+const RACE_COLORS = [0xc4232a, 0x1c57a5, 0xe6e6e1, 0x1a1c1f, 0xd9b41a, 0x2a8f8a];
+const HELMET_COLORS = [0xe4e5e4, 0x1b1d20, 0x54646f, 0x9aa3a6, 0x23262b, 0x7d8f86, 0xc9ccc9];
+const RACE_HELMETS = [0xeeeeec, 0x17181a, 0xeeeeec, 0xb3202a, 0x2f8f3f];
+
 // Branchless TSL palette selector from an array of hex colors and a [0..1) hash value
 function pickColorFromPalette(hexArray, tNode) {
   const n = hexArray.length;
@@ -904,7 +913,9 @@ const qrot = (q, v) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2
  * their seed: skin tone, hair & hairline (shaved sides under a mohawk, the ropes of dreadlocks), eyes, brows & mouth, a tailored jacket (lapels, shirt V) or casual coat (zip, hem,
  * collar), cuffs, trousers, sneakers or leather shoes with soles & laces. `dress` replaces the city's wardrobe for this
  * crowd (js/missions-fun.js: the venues' metalheads and skiers): the palettes coat, coatF, shirt, legs, legsF and hair
- * (hex lists, each optional), casual: true for no tailored jackets.
+ * (hex lists, each optional), casual: true for no tailored jackets. `dress.riders` (js/bike-riders.js riderShape: a crowd
+ * on bikes, helmets on): what they wear goes by the rig's kit, 0 the city's clothes, 1 a trail rider's (shorts, knee
+ * pads, gloves), 2 a racer's (a tight jersey, black shorts, white socks, dark glasses).
  */
 function createPersonMaterial(pose, dress = {}) {
   if (dress.model) return createModelPersonMaterial(pose, dress.model);
@@ -914,6 +925,9 @@ function createPersonMaterial(pose, dress = {}) {
   // w: 0..1 plain hair, 2..3 mohawk, 4..5 dreadlocks (thresholds between those ranges, safe against interpolation)
   const mohawkOf = (w) => step(1.5, w).sub(step(3.5, w));
   const dreadsOf = (w) => step(3.5, w);
+  // (the kit goes with the girth: girth + 10 * kit)
+  const kitOf = (z) => floor(z.div(10.0).add(0.01));
+  const girthOf = dress.riders ? (z) => z.sub(kitOf(z).mul(10.0)) : (z) => z;
 
   mat.positionNode = Fn(() => {
     const skin = attribute('skin', 'vec4');
@@ -933,9 +947,11 @@ function createPersonMaterial(pose, dress = {}) {
       step(PART.DREADS - 0.5, skin.w)
     );
     const p = attribute('position', 'vec3')
-      .add(vec3(extra.x, 0.0, extra.y).mul(info.z.sub(1.0)))
+      .add(vec3(extra.x, 0.0, extra.y).mul(girthOf(info.z).sub(1.0)))
       .add(attribute('femaleDelta', 'vec3').mul(info.y))
-      .add(attribute('hairDelta', 'vec3').mul(hairAmount));
+      .add(attribute('hairDelta', 'vec3').mul(hairAmount)).toVar();
+    // (a racer's helmet has no peak: folded into the shell)
+    if (dress.riders) p.assign(mix(p, vec3(0.0, 1.7, 0.09), step(HELMET_PART.PEAK - 0.5, skin.w).mul(step(1.5, kitOf(info.z)))));
     const n = attribute('normal', 'vec3');
     const w = skin.z;
     const ia = base.add(int(skin.x).mul(2));
@@ -962,9 +978,14 @@ function createPersonMaterial(pose, dress = {}) {
     const skinCol = pickColorFromPalette(SKIN_COLORS, lane(17.0)).toVar();
     const mohawk = mohawkOf(vInfo.w);
     const hairCol = mix(pickColorFromPalette(dress.hair || HAIR_COLORS, lane(3.0)), pickColorFromPalette(MOHAWK_COLORS, lane(3.0)), mohawk).toVar();
+    const trail = dress.riders ? step(0.5, kitOf(vInfo.z)).mul(step(kitOf(vInfo.z), 1.5)) : float(0.0);
+    const race = dress.riders ? step(1.5, kitOf(vInfo.z)) : float(0.0);
+    const sporty = trail.add(race);
     const coatCol = mix(pickColorFromPalette(dress.coat || COAT_COLORS, lane(29.0)), pickColorFromPalette(dress.coatF || COAT_COLORS_F, lane(29.0)), female).toVar();
+    if (dress.riders) coatCol.assign(mix(mix(coatCol, pickColorFromPalette(TRAIL_COLORS, lane(29.0)), trail), pickColorFromPalette(RACE_COLORS, lane(29.0)), race));
     const shirtCol = pickColorFromPalette(dress.shirt || SHIRT_COLORS, lane(71.0)).toVar();
-    const legsCol = mix(pickColorFromPalette(dress.legs || LEG_COLORS, lane(47.0)), pickColorFromPalette(dress.legsF || LEG_COLORS_F, lane(47.0)), female);
+    const legsCol = mix(pickColorFromPalette(dress.legs || LEG_COLORS, lane(47.0)), pickColorFromPalette(dress.legsF || LEG_COLORS_F, lane(47.0)), female).toVar();
+    if (dress.riders) legsCol.assign(mix(mix(legsCol, pickColorFromPalette(TRAIL_SHORTS, lane(47.0)), trail), vec3(0.012, 0.012, 0.014), race));
 
     // Head: skin, hairline (none for the bald, a few of the short-haired men, or under a mohawk), eyes, brows, lips
     const hd = normalize(vec2(q.x, q.z.add(0.01)));
@@ -981,7 +1002,8 @@ function createPersonMaterial(pose, dress = {}) {
       skinCol.mul(color(0xb06a5c)).mul(1.15),
       mouth.mul(0.7)
     );
-    const headCol = mix(faceCol, hairCol, hairMask);
+    const headCol = mix(faceCol, hairCol, hairMask).toVar();
+    if (dress.riders) headCol.assign(mix(headCol, vec3(0.012, 0.013, 0.016), smoothstep(0.018, 0.013, abs(q.y.sub(1.63))).mul(smoothstep(0.02, 0.045, q.z)).mul(max(race, trail.mul(step(0.5, lane(7.0))))))); // (glasses)
     const hairStrands = hairCol.mul(sin(q.x.mul(170.0).add(q.z.mul(130.0))).mul(0.06).add(0.97));
     // the bald scalp on the shell (a mohawk's sides are a little darker: shaved, not bald), the ropes of the dreadlocks
     const scalpCol = skinCol.mul(float(1.0).sub(mohawk.mul(0.08)));
@@ -993,7 +1015,7 @@ function createPersonMaterial(pose, dress = {}) {
     );
 
     // Torso: collar & neck, tailored jacket (lapels, shirt V) or casual coat (zip, collar band), hem, trousers below
-    const tailored = dress.casual ? float(0.0) : step(0.42, lane(89.0));
+    const tailored = dress.casual ? float(0.0) : dress.riders ? step(0.42, lane(89.0)).mul(float(1.0).sub(sporty)) : step(0.42, lane(89.0));
     const hemY = mix(mix(0.955, 1.0, lane(61.0)), mix(0.88, 1.0, lane(61.0)), female);
     const chestFront = smoothstep(0.035, 0.075, q.z);
     const opening = q.y.sub(1.33).mul(0.42);
@@ -1018,11 +1040,18 @@ function createPersonMaterial(pose, dress = {}) {
 
     // Sleeves: cuffs (shirt cuff under a tailored jacket)
     const cuff = smoothstep(0.93, 0.96, along);
-    const sleeveCol = mix(coatCol, mix(coatCol.mul(0.72), shirtCol, tailored), cuff);
+    const sleeveCol = mix(coatCol, mix(coatCol.mul(0.72), shirtCol, tailored), cuff).toVar();
+    if (dress.riders) sleeveCol.assign(mix(sleeveCol, skinCol, smoothstep(0.0, 0.01, along.sub(mix(2.0, mix(0.6, 0.47, race), sporty))))); // (short sleeves)
 
     // Trousers: subtle front crease
     const crease = smoothstep(0.004, 0.0, abs(abs(q.x).sub(HIP_X))).mul(step(0.0, q.z)).mul(0.08);
-    const trouserCol = legsCol.mul(float(1.0).sub(crease));
+    const trouserCol = legsCol.mul(float(1.0).sub(crease)).toVar();
+    if (dress.riders) {
+      const shorts = mix(0.5, 0.6, race), sock = mix(0.17, 0.215, race);
+      const knee = smoothstep(0.415, 0.42, q.y).mul(trail).mul(step(lane(13.0), 0.7));
+      const bare = mix(mix(skinCol, vec3(0.014, 0.014, 0.016), knee), mix(vec3(0.02, 0.02, 0.022), vec3(0.72, 0.72, 0.7), max(race, step(0.5, lane(19.0)))), smoothstep(sock.add(0.002), sock.sub(0.002), q.y));
+      trouserCol.assign(mix(trouserCol, bare, smoothstep(shorts.add(0.002), shorts.sub(0.002), q.y).mul(sporty)));
+    }
 
     // Shoes: sneakers or leather, soles, laces over the instep
     const sneaker = step(0.4, lane(5.0));
@@ -1039,8 +1068,9 @@ function createPersonMaterial(pose, dress = {}) {
       .mul(step(0.075, q.y))
       .mul(sneaker);
     const shoeCol = mix(mix(upperCol, soleCol, sole), color(0xb8b4aa), laces.mul(0.6));
+    const handCol = dress.riders ? mix(skinCol, vec3(0.018, 0.018, 0.02), max(trail, race.mul(step(0.4, lane(53.0))))) : skinCol; // (gloves)
 
-    return mix(
+    const dressed = mix(
       mix(
         mix(
           mix(
@@ -1048,7 +1078,7 @@ function createPersonMaterial(pose, dress = {}) {
             sleeveCol,
             isPart(partId, PART.ARM)
           ),
-          skinCol,
+          handCol,
           isPart(partId, PART.HAND)
         ),
         headCol,
@@ -1057,13 +1087,17 @@ function createPersonMaterial(pose, dress = {}) {
       hairPartCol,
       step(PART.HAIR - 0.5, partId)
     );
+    if (!dress.riders) return dressed;
+    const shellCol = mix(pickColorFromPalette(HELMET_COLORS, lane(37.0)), pickColorFromPalette(RACE_HELMETS, lane(37.0)), race);
+    return mix(dressed, mix(vec3(0.012, 0.012, 0.013), shellCol, isPart(partId, HELMET_PART.SHELL)), step(HELMET_PART.SHELL - 0.5, partId));
   })();
 
   mat.roughnessNode = Fn(() => {
     const partId = partOf();
     const skin = max(isPart(partId, PART.HAND), isPart(partId, PART.HEAD));
     const leather = isPart(partId, PART.SHOE).mul(step(lane(5.0), 0.4));
-    return mix(mix(mix(float(0.86), float(0.55), skin), float(0.74), step(PART.HAIR - 0.5, partId)), float(0.38), leather);
+    const rough = mix(mix(mix(float(0.86), float(0.55), skin), float(0.74), step(PART.HAIR - 0.5, partId)), float(0.38), leather);
+    return dress.riders ? mix(rough, float(0.42), step(HELMET_PART.SHELL - 0.5, partId)) : rough;
   })();
 
   return mat;
@@ -1108,14 +1142,16 @@ class PersonCrowd {
    * @param {number} maxCount - most people drawn at once
    * @param {{ farDistance?: number, castShadow?: boolean, dress?: object }} options - beyond farDistance (m) people use
    *   the far LOD; dress: this crowd's wardrobe (createPersonMaterial), or { model } (js/person-models.js loadPersonModel):
-   *   a converted figure for everyone in it, near & far
+   *   a converted figure for everyone in it, near & far; shape: another body made of theirs ((geometry, detail) =>
+   *   geometry, js/bike-riders.js: hands that hold the bars, a helmet)
    */
-  constructor(maxCount, { farDistance = 34, castShadow = true, dress } = {}) {
+  constructor(maxCount, { farDistance = 34, castShadow = true, dress, shape = null } = {}) {
     this.farDistance = farDistance;
     this.lods = [1, 0].map((detail) => {
       const pose = poseBuffer(maxCount * STRIDE);
       // (a converted model, dress.model: the same geometry near & far)
-      const geometry = dress?.model ? dress.model.geometry : buildPersonGeometry(detail);
+      const body = dress?.model ? dress.model.geometry : buildPersonGeometry(detail);
+      const geometry = shape ? shape(body, detail) : body;
       const mesh = new THREE.Mesh(geometry, createPersonMaterial(pose, dress));
       mesh.name = detail ? 'PeopleNear' : 'PeopleFar';
       mesh.count = 1; // one (degenerate) person until the first frame, so the pipelines compile up front
@@ -1229,6 +1265,9 @@ const _rootPos = new THREE.Vector3();
 const _qYaw = new THREE.Quaternion();
 const _qBody = new THREE.Quaternion();
 const _groundFoot = new THREE.Vector3();
+const _gripAlong = new THREE.Vector3();
+const _gripBack = new THREE.Vector3();
+const _wrist = new THREE.Vector3();
 
 // Motion-captured clips (PersonRig.setClips; js/person-clips.js: { fps, frames, duration, data: per frame 15
 // quaternions x 32767, then the hips' centre in mm, int16}): the bones' parents to chain the joints from the pelvis,
@@ -1285,9 +1324,10 @@ class PersonRig {
   /**
    * @param {object} o - seed (dresses them), scale (height / 1.75 m), female, girth (build, ~0.9-1.15),
    *   hair (0 short .. 0.5 voluminous .. 1 long), hairstyle (HAIRSTYLE; for the city's crowds see rollHairstyle),
-   *   armSwing & stride (gait personality, ~1)
+   *   armSwing & stride (gait personality, ~1); for a crowd of riders (js/bike-riders.js) grip: where its body's hands
+   *   hold a grip, kit: what they wear (createPersonMaterial's dress.riders)
    */
-  constructor({ seed = 0, scale = 1, female = false, girth = 1, hair = 0.2, hairstyle = HAIRSTYLE.PLAIN, armSwing = 1, stride = 1 } = {}) {
+  constructor({ seed = 0, scale = 1, female = false, girth = 1, hair = 0.2, hairstyle = HAIRSTYLE.PLAIN, armSwing = 1, stride = 1, grip = null, kit = 0 } = {}) {
     this.seed = seed;
     this.s = scale;
     this.female = female ? 1 : 0;
@@ -1296,6 +1336,7 @@ class PersonRig {
     this.armSwing = armSwing;
     this.stride = stride;
     this.bind = BIND[this.female];
+    this.grip = grip;
     this.placed = false;
     this.x = 0;
     this.z = 0;
@@ -1321,7 +1362,7 @@ class PersonRig {
     this.clipW = 0;
     this.clipFade = 1;
     this.pose = new Float32Array(STRIDE * 4);
-    this.pose.set([seed, this.female, girth, Math.min(1, Math.max(0, hair)) + hairstyle * 2], (STRIDE - 1) * 4);
+    this.pose.set([seed, this.female, girth + kit * 10, Math.min(1, Math.max(0, hair)) + hairstyle * 2], (STRIDE - 1) * 4);
   }
 
   /**
@@ -1968,7 +2009,10 @@ class PersonRig {
    * ground between the wheels), `crank` the pedal crank angle. Seat, bars and bottom bracket in the frame's space
    * (metres, +Z forward). `footDown` (0..1): stopped, one foot on the ground beside the bike (`footSide` 1: the left,
    * -1: the right; the caller tips the bike towards it), sitting up and forward off the saddle as far as that leg needs;
-   * `look`: the head turned (radians, left positive).
+   * `look`: the head turned (radians, left positive); `stand` (0..1): up off the saddle on both pedals, hips back over
+   * the rear wheel, elbows out (a mountain bike downhill); `grips`: the bars' grips, left & right, { at, dir (outwards) }
+   * in the frame's space, for a rig whose hands close (rig.grip): its fists are on them, palms down; `lift`:
+   * how far the frame has sunk into its springs, the ground that much higher in it.
    */
   /**
    * After update(): one arm (0 left, 1 right) reaches for `target` (world) by two-bone IK, the elbow bent towards `pole`
@@ -2002,7 +2046,7 @@ class PersonRig {
     return out.copy(_ankle);
   }
 
-  ride(root, crank, { seat, bars, gripHalf = 0.22, bracket, crankLength = 0.17, pedalHalf = 0.1, steerPivot, steerAngle = 0, lean = 0.42, footDown = 0, footSide = 1, look = 0 }) {
+  ride(root, crank, { seat, bars, gripHalf = 0.22, bracket, crankLength = 0.17, pedalHalf = 0.1, steerPivot, steerAngle = 0, lean = 0.42, footDown = 0, footSide = 1, look = 0, stand = 0, grips = null, lift = 0 }) {
     const s = this.s;
     const j = this.bind;
     this.gait = 0;
@@ -2019,12 +2063,12 @@ class PersonRig {
     // sits up over the tipped bike (turning with its heading only) and slides forward & down off the saddle
     qY(_qYaw, this.yaw);
     _qBody.copy(_qRoot).slerp(_qYaw, 0.85 * fd);
-    qX(_qPelvis, lean * (1 - 0.55 * fd)).premultiply(_qBody);
-    _pelvis.set(0, seat.y + 0.055 * s, seat.z + 0.03 + 0.07 * fd);
+    qX(_qPelvis, lean * (1 - 0.55 * fd) + 0.3 * stand).premultiply(_qBody);
+    _pelvis.set(0, seat.y + 0.055 * s + 0.1 * stand, seat.z + 0.03 + 0.07 * fd - 0.06 * stand);
     toWorld(_pelvis);
     if (down >= 0) {
       // the foot's spot: beside the bike on the ground under its frame's origin, a little ahead of the saddle
-      _groundFoot.set(footSide * 0.27 * s, ANKLE_H * s, seat.z + 0.16).applyQuaternion(_qYaw).add(_rootPos);
+      _groundFoot.set(footSide * 0.27 * s, ANKLE_H * s + lift, seat.z + 0.16).applyQuaternion(_qYaw).add(_rootPos);
       _hip.copy(j[LIMB.thigh[down]]).sub(j[BONE.PELVIS]).multiplyScalar(s).applyQuaternion(_qPelvis).add(_pelvis);
       const short = _hip.distanceTo(_groundFoot) - 0.985 * (THIGH + SHIN) * s;
       _pelvis.y -= (Math.min(0.16, Math.max(0, short)) + 0.015) * fd;
@@ -2043,8 +2087,10 @@ class PersonRig {
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i];
       _shoulder.copy(j[LIMB.upperArm[i]]).sub(j[BONE.CHEST]).multiplyScalar(s).applyQuaternion(_qChest).add(_chest);
-      _target.set(side * gripHalf, bars.y + 0.02, bars.z - 0.07);
-      if (steerAngle) {
+      const held = this.grip && grips ? grips[i] : null;
+      if (held) _target.copy(held.at);
+      else _target.set(side * gripHalf, bars.y + 0.02, bars.z - 0.07);
+      if (steerAngle && !held) {
         const pivotX = steerPivot?.x || 0;
         const pivotZ = steerPivot?.z || 0;
         const localX = _target.x - pivotX;
@@ -2054,6 +2100,11 @@ class PersonRig {
       }
       toWorld(_target);
       const l1 = UPPER_ARM * s;
+      if (held) {
+        this.holdGrip(i, held.dir, l1, stand);
+        this.rideLeg(i, crank, bracket, crankLength, pedalHalf, toWorld, down, fd);
+        continue;
+      }
       const l2 = (FOREARM + 0.07) * s;
       _v.subVectors(_target, _shoulder);
       let dist = _v.length();
@@ -2072,27 +2123,66 @@ class PersonRig {
       this.basis(_v2.subVectors(_knee, _ankle), _fwd, _q2);
       _q2.multiply(qZ(_q, -side * ARM_BIND_ABDUCTION));
       this.writeBone(LIMB.forearm[i], _q2, _knee);
-
-      // pedals go round bottom, back, top, front as `crank` grows (pedalling forwards)
-      const a = crank + (i === 0 ? 0 : Math.PI);
-      const pedal = _v.set(side * pedalHalf, bracket.y - Math.cos(a) * crankLength, bracket.z - Math.sin(a) * crankLength);
-      const footPitch = 0.16 + 0.16 * Math.cos(a) - 0.1 * Math.sin(a);
-      qX(_q2, footPitch);
-      // ball of the foot on the pedal: ankle = pedal - R * (ball offset from the ankle)
-      _v2.set(0, TOE_JOINT.y * s - 0.012, TOE_JOINT.z * s * 0.85).applyQuaternion(_q2);
-      const ankleTarget = _target.copy(pedal).sub(_v2);
-      toWorld(ankleTarget);
-      _qa.copy(_qRoot).multiply(_q2);
-      if (i === down) { // (the foot on the ground, flat, along the heading)
-        ankleTarget.lerp(_groundFoot, fd);
-        _qa.slerp(_qYaw, fd);
-      }
-      _hip.copy(j[LIMB.thigh[i]]).sub(j[BONE.PELVIS]).multiplyScalar(s).applyQuaternion(_qPelvis).add(_pelvis);
-      const ankle = this.solveLeg(i, _hip, ankleTarget, this.yaw);
-      this.writeBone(LIMB.foot[i], _qa, ankle);
-      _v.copy(j[LIMB.toe[i]]).sub(j[LIMB.foot[i]]).multiplyScalar(s).applyQuaternion(_qa).add(ankle);
-      this.writeBone(LIMB.toe[i], _qa, _v);
+      this.rideLeg(i, crank, bracket, crankLength, pedalHalf, toWorld, down, fd);
     }
+  }
+
+  /**
+   * ride(): the arm i, its hand closed round the grip at _target (world) that runs outwards along `dir` (the frame's
+   * space): the palm on it from above, the elbow out and down. (_shoulder and _qRoot as ride() left them)
+   */
+  holdGrip(i, dir, l1, stand) {
+    const s = this.s, side = SIDES[i], l2 = this.grip.d * s, off = this.grip.off * s;
+    _gripAlong.copy(dir).applyQuaternion(_qRoot);
+    _pole.set(side * (0.75 + 0.9 * stand), -1, -0.35).applyQuaternion(_qRoot);
+    _gripBack.set(0, 1, 0.3).applyQuaternion(_qRoot).normalize(); // (the back of the hand: up, to begin with)
+    // the forearm's end lies off the grip by half a hand on the back's side, which turns with the forearm: round again
+    for (let k = 0; k < 3; k++) {
+      _wrist.copy(_target).addScaledVector(_gripBack, off);
+      _v.subVectors(_wrist, _shoulder);
+      let dist = _v.length();
+      _v.divideScalar(dist || 1);
+      dist = Math.max(Math.abs(l1 - l2) + 1e-3, Math.min((l1 + l2) * 0.999, dist));
+      _v2.copy(_pole).addScaledVector(_v, -_pole.dot(_v)).normalize();
+      const cosA = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
+      _knee.copy(_shoulder).addScaledVector(_v, l1 * cosA).addScaledVector(_v2, l1 * Math.sqrt(Math.max(0, 1 - cosA * cosA)));
+      _ankle.copy(_shoulder).addScaledVector(_v, dist);
+      _v2.subVectors(_ankle, _knee).normalize(); // (along the forearm)
+      _gripBack.crossVectors(_v2, _gripAlong).multiplyScalar(side).normalize();
+    }
+    // the upper arm bends towards the forearm and turns a little with the hand; the rest is in the forearm's own shape
+    _v.subVectors(_knee, _shoulder).normalize();
+    _front.copy(_v2).addScaledVector(_v, -_v2.dot(_v)).addScaledVector(_gripBack, 0.25);
+    this.basis(_v2.subVectors(_shoulder, _knee), _front, _qUpper);
+    _qUpper.multiply(qZ(_q, -side * ARM_BIND_ABDUCTION));
+    this.writeBone(LIMB.upperArm[i], _qUpper, _shoulder);
+    this.basis(_v2.subVectors(_knee, _ankle), _gripBack, _q2);
+    _q2.multiply(qZ(_q, -side * ARM_BIND_ABDUCTION));
+    this.writeBone(LIMB.forearm[i], _q2, _knee);
+  }
+
+  /** ride(): the leg i, its foot on the pedal the crank has carried round (`down`: the leg on the ground instead, by fd) */
+  rideLeg(i, crank, bracket, crankLength, pedalHalf, toWorld, down, fd) {
+    const s = this.s, j = this.bind, side = SIDES[i];
+    // pedals go round bottom, back, top, front as `crank` grows (pedalling forwards)
+    const a = crank + (i === 0 ? 0 : Math.PI);
+    const pedal = _v.set(side * pedalHalf, bracket.y - Math.cos(a) * crankLength, bracket.z - Math.sin(a) * crankLength);
+    const footPitch = 0.16 + 0.16 * Math.cos(a) - 0.1 * Math.sin(a);
+    qX(_q2, footPitch);
+    // ball of the foot on the pedal: ankle = pedal - R * (ball offset from the ankle)
+    _v2.set(0, TOE_JOINT.y * s - 0.012, TOE_JOINT.z * s * 0.85).applyQuaternion(_q2);
+    const ankleTarget = _target.copy(pedal).sub(_v2);
+    toWorld(ankleTarget);
+    _qa.copy(_qRoot).multiply(_q2);
+    if (i === down) { // (the foot on the ground, flat, along the heading)
+      ankleTarget.lerp(_groundFoot, fd);
+      _qa.slerp(_qYaw, fd);
+    }
+    _hip.copy(j[LIMB.thigh[i]]).sub(j[BONE.PELVIS]).multiplyScalar(s).applyQuaternion(_qPelvis).add(_pelvis);
+    const ankle = this.solveLeg(i, _hip, ankleTarget, this.yaw);
+    this.writeBone(LIMB.foot[i], _qa, ankle);
+    _v.copy(j[LIMB.toe[i]]).sub(j[LIMB.foot[i]]).multiplyScalar(s).applyQuaternion(_qa).add(ankle);
+    this.writeBone(LIMB.toe[i], _qa, _v);
   }
 }
 

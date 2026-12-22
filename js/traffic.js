@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { buildRoadNetwork } from './road-network.js';
 import { createPedestrianSystem } from './pedestrian-system.js';
-import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
+import { HAIRSTYLE, PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
 import { createObstacleGrid } from './obstacle-grid.js';
 import { signalPhase, walkSignal } from './city-config.js';
@@ -27,8 +27,6 @@ import {
   createBusWheelMaterial,
   createLoftedBusMaterial
 } from './actor-models.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, cos, mix, positionGeometry, positionLocal, sin, step, vec3 } from 'three/tsl';
 import { inService } from './hijack.js';
 import { T3, T3_PAINTS, createVwT3Traffic, lampCode } from './vw-t3.js';
 import { createPv5Mesh, createPv5Wheels, createPv5Sign, lampCode as pv5Lamps } from './kia-pv5.js';
@@ -36,6 +34,8 @@ import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
 import { createLorryMesh, createLorryWheels } from './lorry.js';
 import { LORRY, LORRY_PAINTS, LORRY_WHEEL, lorryLamps } from './lorry-shape.js';
 import { taxiPlate } from './plates.js';
+import { BIKES, BIKE_KINDS, BIKE_TINTS, TRAFFIC_FRAMES, createBikeTraffic } from './bicycles.js';
+import { KIT, RIDER_GRIP, riderShape } from './bike-riders.js';
 import { QUAD_MODEL, QUAD_PAINTS, QUAD_WHEELS, createQuadInstances } from './quad.js';
 import { VEHICLE_SPECS, TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT, playerContact, playerMass } from './vehicle-specs.js';
 import { GEO } from './geo.js';
@@ -387,139 +387,46 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   for (let i = 0; i < NUM_BUSES; i++) buses.push(createVehicle(true, 6.0, 1.3, 3.6, BUS_DRIVER, 8 + (i % 3)));
   group.add(busBodyInst, busHeaderInst, busWheelLeftInst, busWheelRightInst);
 
-  // Bicycles: upright Dutch bikes with a seated rider that share the traffic lanes at 16-23 km/h. The bike frame and
-  // the rider's clothes are tinted per instance (their vertex colour is white), the wheels, legs and head are not.
+  // Bicycles sharing the traffic lanes at 16-26 km/h, three kinds of them (js/bicycles.js: e-bikes, mountain bikes and
+  // racing bikes), one draw near and one far for all, their wheels, cranks and bars turning in the vertex stage; the
+  // riders (js/bike-riders.js) in what one wears on each, with a helmet, fists on the grips
   const BIKE_DRIVER = { a: 1.0, b: 2.0, T: 1.0, s0: 1.5, aLat: 2.0 };
-  const paintGeo = (g, r, gr, b) => {
-    const n = g.attributes.position.count;
-    const c = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { c[i * 3] = r; c[i * 3 + 1] = gr; c[i * 3 + 2] = b; }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    return g;
-  };
-  const limb = (a, b, r, rgb) => {
-    const va = new THREE.Vector3(...a);
-    const vb = new THREE.Vector3(...b);
-    const dir = vb.clone().sub(va);
-    const g = new THREE.CylinderGeometry(r, r, dir.length(), 6, 1);
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
-    g.translate((va.x + vb.x) / 2, (va.y + vb.y) / 2, (va.z + vb.z) / 2);
-    return paintGeo(g, ...rgb);
-  };
-  const WHITE = [1, 1, 1];
-  const DARK = [0.07, 0.08, 0.1];
-  const NAVY = [0.08, 0.1, 0.18];
-  const SKIN = [0.82, 0.62, 0.5];
-  const wheel = (z) => paintGeo(new THREE.TorusGeometry(0.34, 0.03, 6, 18).rotateY(Math.PI / 2).translate(0, 0.36, z), ...DARK);
-  const bikeGeo = mergeGeometries([
-    wheel(0.55), wheel(-0.55),
-    limb([0, 0.98, -0.28], [0, 0.34, -0.145], 0.022, WHITE),
-    limb([0, 0.34, -0.145], [0, 0.36, -0.55], 0.018, WHITE),
-    limb([0, 0.98, -0.28], [0, 0.36, -0.55], 0.018, WHITE),
-    limb([0, 0.98, -0.28], [0, 0.95, 0.42], 0.022, WHITE),
-    limb([0, 0.34, -0.145], [0, 0.72, 0.45], 0.026, WHITE),
-    limb([0, 0.98, 0.42], [0, 0.36, 0.55], 0.02, DARK),
-    limb([-0.22, 1.02, 0.4], [0.22, 1.02, 0.4], 0.017, DARK),
-    limb([0, 1.0, -0.38], [0, 1.0, -0.18], 0.05, DARK)
-  ]);
-  // One draw per bike set, `tintSel` picking the per-bike tint (1: the frame's, 0: none). The bikes in view are packed to
-  // the front each frame, in two sets: those near the camera cast shadows, the distant ones don't (their shadows would
-  // be under a pixel, and every cascade drew all of them). The riders are the city's skinned people (riderCrowd below).
-  const BIKE_SHADOW_DISTANCE = 90;
-  const withTintSel = (g, sel) => {
-    g.setAttribute('tintSel', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(sel), 1));
-    return g;
-  };
-  // Cranks & pedals at the bottom bracket, turned per bike by its pedal phase (instanced crankAngle, the angle
-  // PersonRig.ride puts the feet at): `crank` x 0 still, 1 an arm (turns about the bracket), 2 a pedal (its centre, y
-  // its offset from the bracket, goes round, the pedal itself stays level); the left arm points down at angle 0
-  const BRACKET = new THREE.Vector3(0, 0.34, -0.145), CRANK = 0.17;
-  const ALU = [0.62, 0.64, 0.67];
-  const withCrank = (g, type, offset = 0) => {
-    const n = g.attributes.position.count, c = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) { c[i * 2] = type; c[i * 2 + 1] = offset; }
-    g.setAttribute('crank', new THREE.BufferAttribute(c, 2));
-    return g;
-  };
-  const crankGeo = mergeGeometries([1, -1].map((side) => [
-    withCrank(limb([side * 0.07, BRACKET.y, BRACKET.z], [side * 0.07, BRACKET.y - side * CRANK, BRACKET.z], 0.012, ALU), 1),
-    withCrank(paintGeo(new THREE.BoxGeometry(0.075, 0.016, 0.05).translate(side * 0.1, BRACKET.y - side * CRANK, BRACKET.z), ...DARK), 2, -side * CRANK)
-  ]).flat().concat([withCrank(paintGeo(new THREE.TorusGeometry(0.09, 0.008, 4, 16).rotateY(Math.PI / 2).translate(-0.05, BRACKET.y, BRACKET.z), ...ALU), 0)])
-    .map((g) => withTintSel(g, 0)));
-  const cyclistGeo = mergeGeometries([withCrank(withTintSel(bikeGeo, 1), 0), crankGeo]);
-  {
-    // (one vertex buffer for the part: x tintSel, y the crank's kind, z a pedal's offset; WebGPU binds 8 at most)
-    const t = cyclistGeo.attributes.tintSel, c = cyclistGeo.attributes.crank, n = t.count, part = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { part[i * 3] = t.getX(i); part[i * 3 + 1] = c.getX(i); part[i * 3 + 2] = c.getY(i); }
-    cyclistGeo.deleteAttribute('tintSel');
-    cyclistGeo.deleteAttribute('crank');
-    cyclistGeo.deleteAttribute('uv');
-    cyclistGeo.setAttribute('bikePart', new THREE.BufferAttribute(part, 3));
-  }
-  cyclistGeo.computeBoundingSphere();
-  const bikeMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0.15 });
-  {
-    const part = attribute('bikePart', 'vec3');
-    const sel = part.x;
-    const tint = attribute('bikeTint', 'vec4');
-    bikeMat.colorNode = attribute('color', 'vec3').mul(mix(vec3(1), tint.xyz, step(0.5, sel)));
-    const crank = part.yz;
-    const angle = tint.w;
-    const c = cos(angle), sn = sin(angle);
-    // (the material's position comes after the instancing: the crank's travel in the bike's own y & z, turned into the
-    // instance's frame by its up & forward axes)
-    const p = positionGeometry;
-    const dy = p.y.sub(BRACKET.y), dz = p.z.sub(BRACKET.z);
-    const armMove = vec3(0, dy.mul(c).sub(dz.mul(sn)).sub(dy), dy.mul(sn).add(dz.mul(c)).sub(dz));
-    const pedalMove = vec3(0, crank.y.mul(c).sub(crank.y), crank.y.mul(sn));
-    const move = mix(armMove.mul(step(0.5, crank.x)), pedalMove, step(1.5, crank.x));
-    bikeMat.positionNode = positionLocal.add(attribute('bikeUp', 'vec3').mul(move.y)).add(attribute('bikeFwd', 'vec3').mul(move.z));
-  }
-  const bikePalette = [0x15181c, 0x2b2f36, 0x6e1f24, 0x1d3b6c, 0xb9c0c8, 0x2f5d3a].map((c) => new THREE.Color(c));
-  const bikeSets = [true, false].map((shadow) => {
-    const g = new THREE.BufferGeometry();
-    for (const [name, attr] of Object.entries(cyclistGeo.attributes)) g.setAttribute(name, attr);
-    g.setIndex(cyclistGeo.index);
-    g.boundingSphere = cyclistGeo.boundingSphere;
-    // per bike: the frame's tint & the crank's angle; its up & forward axes in one interleaved buffer
-    const frame = new THREE.InstancedBufferAttribute(new Float32Array(NUM_BIKES * 4), 4);
-    g.setAttribute('bikeTint', frame);
-    const axes = new THREE.InstancedInterleavedBuffer(new Float32Array(NUM_BIKES * 6), 6);
-    g.setAttribute('bikeUp', new THREE.InterleavedBufferAttribute(axes, 3, 0));
-    g.setAttribute('bikeFwd', new THREE.InterleavedBufferAttribute(axes, 3, 3));
-    const mesh = new THREE.InstancedMesh(g, bikeMat, NUM_BIKES);
-    mesh.name = shadow ? 'Bikes near' : 'Bikes far';
-    mesh.setMatrixAt(0, zero);
-    mesh.count = 1; // (until the first updates: an empty set is hidden)
-    mesh.frustumCulled = false;
-    mesh.castShadow = shadow;
-    group.add(mesh);
-    return { mesh, frame, axes, n: 0 };
-  });
-  // The riders: one instanced, skinned draw per level of detail (PersonCrowd), posed on their bikes by PersonRig.ride.
-  // A Dutch bike's frame in its own space (bikeGeo): saddle, bars and bottom bracket
-  const riderCrowd = new PersonCrowd(NUM_BIKES + NUM_QUADS, { farDistance: 40 });
+  // The bikes in view are packed to the front each frame, in two sets: those near the camera cast shadows and have their
+  // spokes, the distant ones neither.
+  const BIKE_NEAR = QUALITY.mobile ? 35 : 60;
+  const bikeSet = createBikeTraffic(NUM_BIKES);
+  group.add(...bikeSet.meshes);
+  // The riders: one instanced, skinned draw per level of detail (PersonCrowd), posed on their bikes by PersonRig.ride
+  const riderCrowd = new PersonCrowd(NUM_BIKES + NUM_QUADS, { farDistance: 40, dress: { riders: true }, shape: riderShape });
   for (const m of riderCrowd.meshes) group.add(m);
-  const BIKE_FRAME = { seat: new THREE.Vector3(0, 1.02, -0.28), bars: new THREE.Vector3(0, 1.0, 0.38), gripHalf: 0.21, bracket: new THREE.Vector3(0, 0.34, -0.145), crankLength: 0.17, lean: 0.24 };
-  const riderPose = { ...BIKE_FRAME, footDown: 0, footSide: 1, look: 0 };
+  const bikeLook = { tint: null, kind: 0, spin: 0, crank: 0, steer: 0 };
   const riderHash = (i, salt) => {
     const v = Math.sin(i * 91.3458 + salt * 47.853) * 23421.631;
     return v - Math.floor(v);
   };
+  // (no mohawk under a helmet)
+  const helmetHair = (h) => (h.hairstyle === HAIRSTYLE.MOHAWK ? { hairstyle: HAIRSTYLE.PLAIN, hair: 0 } : { ...h, hair: h.hair > 0.9 ? h.hair : h.hair * 0.5 });
   const bikes = [];
   for (let i = 0; i < NUM_BIKES; i++) {
     const bike = createVehicle(false, 0.9, 0.3, 0.55, BIKE_DRIVER, 4.5 + (i % 5) * 0.65);
     bike.bike = true;
     bike.slot = i;
-    bike.frameTint = bikePalette[(i * 7) % bikePalette.length];
+    // three of five are e-bikes, the quicker fifth racing bikes
+    bike.kind = [0, 1, 0, 0, 2][i % 5];
+    const paints = BIKE_TINTS[BIKE_KINDS[bike.kind]];
+    bike.paintHex = paints[Math.floor(riderHash(i, 9) * paints.length)];
+    bike.frameTint = new THREE.Color(bike.paintHex);
+    bike.wheelSpin = 0;
     // the rider: one of the city's people (js/pedestrians.js), pedalling with the bike's travel, a foot down at a stop
     const female = riderHash(i, 1) < 0.42;
     bike.rider = new PersonRig({
-      seed: i * 2.414 + 0.71, female, scale: (female ? 0.93 : 0.98) + riderHash(i, 4) * 0.08,
-      girth: 0.88 + riderHash(i, 5) * 0.18, ...rollHairstyle(riderHash(i, 2), female)
+      seed: i * 2.414 + 0.71, female, scale: (female ? 0.96 : 0.99) + riderHash(i, 4) * 0.05,
+      girth: (bike.kind === 2 ? 0.8 : 0.88) + riderHash(i, 5) * (bike.kind === 2 ? 0.1 : 0.18), ...helmetHair(rollHairstyle(riderHash(i, 2), female)),
+      grip: RIDER_GRIP, kit: [KIT.TOWN, KIT.TRAIL, KIT.RACE][bike.kind]
     });
     bike.pedal = riderHash(i, 6) * Math.PI * 2;
     bike.footDown = 0;
+    bike.bank = 0;
     bike.footSide = riderHash(i, 7) < 0.6 ? 1 : -1;
     bikes.push(bike);
   }
@@ -528,6 +435,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   // (PersonRig.ride, no cranks). They drive as the cars do and count with them (update), a little slower. The player
   // takes one like a car (js/gta-takeover.js): held, it is not drawn; left standing (parked), it is, without its rider.
   const QUAD_SEAT = { ...QUAD_MODEL.seat, footDown: 0, footSide: 1, look: 0 };
+  QUAD_SEAT.grips = [1, -1].map((side) => ({ at: new THREE.Vector3(side * QUAD_SEAT.gripHalf, QUAD_SEAT.bars.y, QUAD_SEAT.bars.z), dir: new THREE.Vector3(side, 0, -0.25).normalize() }));
   const quadSet = createQuadInstances(NUM_QUADS);
   const quadInst = quadSet.mesh, quadWheelInst = quadSet.wheels;
   for (const m of [quadInst, quadWheelInst]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; }
@@ -540,7 +448,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const female = riderHash(i, 11) < 0.3;
     Object.assign(quad, { quad: true, slot: i, paintHex: quadPalette[i % quadPalette.length], rider: new PersonRig({
       seed: i * 3.171 + 0.29, female, scale: (female ? 0.93 : 0.98) + riderHash(i, 14) * 0.08,
-      girth: 0.92 + riderHash(i, 15) * 0.2, ...rollHairstyle(riderHash(i, 12), female)
+      girth: 0.92 + riderHash(i, 15) * 0.2, ...helmetHair(rollHairstyle(riderHash(i, 12), female)), grip: RIDER_GRIP
     }) });
     quadInst.setMatrixAt(i, zero);
     for (let k = 0; k < 4; k++) quadWheelInst.setMatrixAt(i * 4 + k, zero);
@@ -1979,23 +1887,24 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     // pedalling with the travel (~3.2 wheel turns a crank turn), freewheeling while braking; a foot down when stopped
     const travel = Math.hypot(b.x - b.prevX, b.z - b.prevZ);
     if (b.acc > -0.4 && travel < 1) b.pedal += travel / 0.36 / 3.2;
+    if (travel < 1) b.wheelSpin += travel / BIKES[BIKE_KINDS[b.kind]].rear.r;
+    // (into the bend, as far as its speed and its turn ask for)
+    b.bank += (clamp(-Math.atan((b.speed * b.yawRate) / 9.81), -0.42, 0.42) - b.bank) * Math.min(1, dt * 6);
     const stopped = b.speed < 0.35 ? 1 : 0;
     b.footDown += (stopped - b.footDown) * (1 - Math.exp(-dt / 0.3));
     if (hasView && !visible(b.x, b.z, 6, b.y)) return;
     dummy.position.set(b.x, b.y, b.z);
-    dummy.rotation.set(b.pitch + b.slope, b.yaw + b.yawOffset, b.roll - b.footSide * 0.14 * b.footDown, 'YXZ');
+    dummy.rotation.set(b.pitch + b.slope, b.yaw + b.yawOffset, b.bank + (b.vx || b.vz ? b.roll : 0) - b.footSide * 0.14 * b.footDown, 'YXZ');
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     const distance = Math.hypot(b.x - camX, b.y - camY, b.z - camZ);
-    const set = bikeSets[distance < BIKE_SHADOW_DISTANCE ? 0 : 1];
-    const k = set.n++;
-    set.mesh.setMatrixAt(k, dummy.matrix);
-    set.frame.setXYZW(k, b.frameTint.r, b.frameTint.g, b.frameTint.b, b.pedal % (Math.PI * 2));
-    const e = dummy.matrix.elements;
-    set.axes.array.set([e[4], e[5], e[6], e[8], e[9], e[10]], k * 6);
+    const steer = clamp(b.steer, -0.45, 0.45);
+    Object.assign(bikeLook, { tint: b.frameTint, kind: b.kind, spin: b.wheelSpin, crank: b.pedal, steer });
+    bikeSet.add(distance < BIKE_NEAR, dummy.matrix, bikeLook);
+    const riderPose = TRAFFIC_FRAMES[b.kind];
     riderPose.footDown = b.footDown;
     riderPose.footSide = b.footSide;
-    riderPose.look = Math.sin(clock * 0.45 + b.slot) * 0.5 * b.footDown;
+    riderPose.look = Math.sin(clock * 0.45 + b.slot) * 0.5 * b.footDown + clamp(steer * 1.5, -0.5, 0.5) * (1 - b.footDown);
     b.rider.ride(dummy, b.pedal, riderPose);
     riderCrowd.add(b.rider, distance);
   }
@@ -2314,7 +2223,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     visibleCars = 0;
     policeDrawn = 0;
     visibleBuses = 0;
-    for (const set of bikeSets) set.n = 0;
+    bikeSet.begin();
     riderCrowd.begin();
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
@@ -2347,16 +2256,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     quadWheelInst.instanceMatrix.needsUpdate = true;
     const hideEmpty = ++updates > 2;
     riderCrowd.end();
-    for (const { mesh, frame, axes, n } of bikeSets) {
-      mesh.visible = n > 0 || !hideEmpty;
-      if (n === 0) continue;
-      mesh.count = n;
-      flagRange(mesh.instanceMatrix, n);
-      flagRange(frame, n);
-      axes.clearUpdateRanges();
-      axes.addUpdateRange(0, n * 6);
-      axes.needsUpdate = true;
-    }
+    bikeSet.end(hideEmpty, flagRange);
     for (const m of bodyMeshes) {
       const n = m.count;
       m.visible = n > 0 || !hideEmpty;

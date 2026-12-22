@@ -310,6 +310,7 @@ import { createPlayStats, travelKind } from './play-stats.js';
 import { createHeatTrail } from './heat-trail.js';
 import { createLiveBeacon, liveEnabled, setLiveEnabled } from './live-beacon.js';
 import { buildFreeFlight } from './paraglide-free.js';
+import { buildSkyGliders } from './sky-gliders.js';
 import { GTA_START } from './vehicle-depots.js';
 import { VEHICLE_SPECS } from './vehicle-specs.js';
 import { DirectLighting, watchShaderModules, previousGpuLog } from './gpu-diagnostics.js';
@@ -1604,6 +1605,8 @@ async function initApp() {
   const cockpits = createCockpits({ controllerManager, cameraSystem, lights: [lightingSystem.sunLight, lightingSystem.hemiLight] });
   // The free flight (js/paraglide-free.js): with the paragliding licence, P on a slope takes the wing off the back
   const freeFlight = buildFreeFlight({ scene, controllerManager, cameraSystem, touchControls, actions, missions, progress: globalThis.__slopdavosProgress, audio: audioSystem, mapSystem, weather: () => weatherNow });
+  // The other paragliders over the valley, by day in fair weather (not on phones: a draw and two shader modules for a few pixels)
+  const skyGliders = QUALITY.mobile ? null : buildSkyGliders(scene, { weather: () => weatherNow });
   glidingNow = () => freeFlight.gliding; // (only now: building it lists the actions, and they ask)
   // Money in the open world (js/side-income-world.js): taxi rides for whoever drives a car, bottles and crystals to pick up
   const sideIncome = buildSideIncome({ scene, controllerManager, missions, mapSystem, gta, vbd, wallet: missions.wallet, flashFrancs: missions.flashFrancs });
@@ -1791,6 +1794,7 @@ async function initApp() {
     streamTerrain(cameraSystem.camera.position);
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD
+    skyGliders?.update(dt, cameraSystem.camera);
     sideIncome.update(dt); // the taxi's passengers, the line bus, the snow plough, the crystals lying about
     homebase.update(); // the homes' signs; the standing income and the rents by the game hour
     story.update(dt); // the story's chapters: a look at the goals, the notes
@@ -1889,7 +1893,7 @@ async function initApp() {
           },
           info() { return renderer.info ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles } : null; },
           quality: QUALITY, world, residential, landmarks, xr, // (xr: the VR headset's rig, js/xr.js; null off the 'quest' profile)
-          get gta() { return gta; }, sideIncome, homebase, story, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
+          get gta() { return gta; }, skyGliders, sideIncome, homebase, story, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
           cockpits,
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },

@@ -10,6 +10,7 @@ import { loadPersonModel } from './person-models.js';
 import { loadPersonClips } from './person-clips.js';
 import { QUALITY } from './quality.js';
 import { KEYS } from './storage-keys.js';
+import { ridingModel } from './bike-riders.js';
 
 /**
  * The figures to choose from (assets/models/rocketbox-<id>.glb, assets/figures/<id>.webp); the first is the default.
@@ -105,7 +106,9 @@ export async function applyFigure(cm, id) {
   const dress = (ent, crowdKey, rigKey) => {
     if (!ent?.[crowdKey] || !ent[rigKey]) return;
     const old = ent[crowdKey];
-    const crowd = new PersonCrowd(1, { farDistance: Infinity, dress: { model } });
+    // (on a bike: hands that close round the grips, js/bike-riders.js)
+    const riding = ent.ridesBike ? ridingModel(model.geometry, model.female) : null;
+    const crowd = new PersonCrowd(1, { farDistance: Infinity, dress: { model }, shape: riding ? () => riding : null });
     old.meshes.forEach((m, i) => {
       crowd.meshes[i].castShadow = m.castShadow;
       crowd.meshes[i].visible = m.visible;
@@ -116,6 +119,7 @@ export async function applyFigure(cm, id) {
     crowd.model = model;
     ent[crowdKey] = crowd;
     ent[rigKey].setBuild({ scale: model.scale, female: model.female });
+    if (riding) ent[rigKey].grip = riding.userData.grip;
     if (rigKey === 'rig' && clips) ent[rigKey].setClips(clips.idle(model.female));
     // the bikes' helmet: the fitted one in the old one's place (the same object, js/main.js updates its matrix; its own
     // shell hidden), placed by js/controllers.js poseCharacters from ent.helmetFit
