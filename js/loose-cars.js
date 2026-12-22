@@ -1,4 +1,5 @@
 import { vehicleContact, resolveVehicleContact } from './vehicle-physics.js';
+import { PV5_MASS } from './kia-pv5-shape.js';
 
 // The parked cars of the car parks (js/parking.js) are not bolted down: a vehicle that runs into one shoves it. Each is a
 // planar rigid body (js/vehicle-physics.js: the same contact as between the player and the traffic) standing on locked
@@ -14,7 +15,7 @@ import { vehicleContact, resolveVehicleContact } from './vehicle-physics.js';
 //   contact(collider, car, o) does the car's box touch this solid collider? o = { nx, nz, depth }, normal towards the car
 
 /** A parked car's mass by its body, kg (the traffic's, js/vehicle-specs.js TRAFFIC_MASS; the motorhome's its own) */
-export const LOOSE_MASS = { sedan: 1600, suv: 1800, van: 2400, camper: 3200 };
+export const LOOSE_MASS = { sedan: 1600, suv: 1800, camper: 3200, ...PV5_MASS };
 const GRIP_ALONG = 2.2, GRIP_ACROSS = 4.2; // m/s²: handbrake on, tyres dragged sideways
 const SPIN_GRIP = 1.2, SPIN_DRAG = 0.8; // rad/s² and 1/s
 const SPRING = 62, DAMPING = 6.5, LEAN_MAX = 0.11; // the body on its springs

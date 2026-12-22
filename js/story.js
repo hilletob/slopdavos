@@ -46,8 +46,8 @@ export const CHAPTERS = [
     ),
     goal: () => msg('Earn your first {fr}', 'Verdiene deine ersten {fr}', { fr: francsText(FIRST_FRANCS) }),
     hint: () => msg(
-      'No car? Step into the road: the next one stops, and F puts you at the wheel. Whoever waves at the roadside then wants a taxi. The line bus, the snow plough and every mission that pays bring money too.',
-      'Kein Auto? Stell dich auf die Strasse: Das nächste hält, und mit F sitzt du am Steuer. Wer dann am Strassenrand winkt, sucht ein Taxi. Auch der Linienbus, der Schneepflug und jede bezahlte Mission bringen Geld.'
+      'No car? Step into the road: the next one stops, and F puts you at the wheel. At the wheel of a taxi you earn at once: whoever waves at the roadside wants a lift. The line bus, the snow plough and every mission that pays bring money too.',
+      'Kein Auto? Stell dich auf die Strasse: Das nächste hält, und mit F sitzt du am Steuer. Am Steuer eines Taxis verdienst du sofort: Wer am Strassenrand winkt, will mit. Auch der Linienbus, der Schneepflug und jede bezahlte Mission bringen Geld.'
     ),
     done: (s) => s.earned >= FIRST_FRANCS || s.homes > 0,
     progress: (s) => upTo(s.earned, FIRST_FRANCS),

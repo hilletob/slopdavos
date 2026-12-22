@@ -1,4 +1,5 @@
 import { nearestMappedRoad } from './mapped-geometry.js';
+import { GROUND_MARKINGS } from './ground-markings-data.js';
 
 // js/bus-bays.js — the bus bays (Haltebuchten): at these stops the street widens for the bus to pull in, out of the
 // lane. OSM doesn't map them (no bus_bay tags in Davos); they were read off the 0.1 m SWISSIMAGE by eye, where the
@@ -9,6 +10,7 @@ import { nearestMappedRoad } from './mapped-geometry.js';
 // depth, a 6 m taper either side at half of it, each reaching 0.6 m into the street), so that the asphalt, the curbs
 // (the street's own is clipped where the bay lies) and the sidewalk behind follow; busBayShift(mark): how far the
 // stop's post, zigzag and bench move out into it (js/traffic-signs.js).
+// streetBaySegments(): the same for the parking bays beside the streets, whose places tools/markings-kerbs.mjs worked out.
 export const BUS_BAY_MARKS = [
   [-2220.19, 3251.91, -2231.52, 3260.14], [-2206.47, 3250.59, -2194.97, 3242.62], // Landwasserstrasse, Frauenkirch
   [-1386.68, 1424.75, -1394.3, 1436.5], [-1395.57, 1453.44, -1389.53, 1440.82], // Landwasserstrasse, Spinabad
@@ -80,6 +82,20 @@ export function busBaySegments() {
   return segments;
 }
 
+let kerbside = null;
+/**
+ * The carriageway pieces of the parking bays beside the streets (js/ground-markings-data.js kerbs: [ax, az, bx, bz,
+ * width, kerb, sidewalk left, right], each reaching 0.6 m into its street): the recess of the boxes along the kerb with
+ * a kerb and the street's sidewalk behind it, or the strip that takes the kerb away before bays square to the street
+ */
+export function streetBaySegments() {
+  return (kerbside ??= (GROUND_MARKINGS.kerbs || []).map(([ax, az, bx, bz, width, kerb, left, right], k) => {
+    const a = { x: ax, z: az }, b = { x: bx, z: bz }, len = Math.hypot(bx - ax, bz - az);
+    const road = { id: `kerb${k}`, kind: kerb ? 'tertiary' : 'service', name: '', width, oneway: true, bay: true, sidewalk: left || right ? [left, right] : null, pts: [ax, az, bx, bz] };
+    return { a, b, len, road, width, ux: (bx - ax) / len, uz: (bz - az) / len, pedestrian: false, bridge: false };
+  }));
+}
+
 /** The bays where a bus pulls in: [{ ax, az, bx, bz (the zigzag), cx, cz, nx, nz (out of the street), half, depth }] */
 export function busBays() {
   return BUS_BAY_MARKS.map((mark) => {
@@ -89,3 +105,6 @@ export function busBays() {
     return { ax, az, bx, bz, cx: (ax + bx) / 2, cz: (az + bz) / 2, nx: b.nx, nz: b.nz, half: b.half, depth: b.depth };
   }).filter(Boolean);
 }
+
+/** The bays beside the streets, the buses' and the parking ones, as ways ({ pts, width, kind }): what may not stand in them (js/signpost-sites.js) */
+export const bayRoads = () => [...busBaySegments(), ...streetBaySegments()].map((s) => s.road);

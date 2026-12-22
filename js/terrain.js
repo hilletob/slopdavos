@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine } from './terrain-grid.js';
+import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine } from './terrain-grid.js';
+import { cutAtGrid } from './ground-geometry.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
 import { tunnelProfile, openRuns, runRects, sideRects, isDrivableTunnel, isGallery, GALLERY_FOOT } from './tunnel-profile.js';
@@ -1270,8 +1271,10 @@ function interpolateAttribute(attr, weights, sources) {
  * (so that the chords between vertices stay above the ground), with the terrain's normals.
  * `deck`: the layer belongs to a bridge and follows its deck. `surface`: 'ground' (default), 'water', or 'trod': the
  * ground with the paths' benches (what is laid along a path, a groomed trail, lies on its bench and level with it).
+ * `conform`: the layer is cut along the terrain's own triangles already (js/ground-geometry.js tiledPolygon): not split.
+ * `fit`: it is cut along them here (terrain-grid.js cutToGrid) and so lies on the ground everywhere: the streets.
  */
-export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEdge = 8, lift = 0.05, fineEdge = 0 } = {}) {
+export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEdge = 8, lift = 0.05, fineEdge = 0, conform = false, fit = false } = {}) {
   // (the mobile profile, js/quality.js, splits the finer overlays less: up to twice the edge, never past the terrain's
   // own 8 m cells, under which the chords keep to the ground)
   if (QUALITY.drapeScale > 1 && maxEdge < 8) maxEdge = Math.min(8, maxEdge * QUALITY.drapeScale);
@@ -1280,7 +1283,8 @@ export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEd
   // (over the fine level, chords no longer than its cells: a layer laid over a house front's step keeps to it — or
   // `fineEdge`, shorter: a broad surface over a retaining wall's slope, whose 4 m chords would sag under its crest)
   const finer = TERRAIN.fine && surface !== 'water' ? { edge: Math.min(fineEdge || Infinity, TERRAIN.cell / TERRAIN.fine.R), test: fineTest } : null;
-  let { positions, weights, sources } = subdivideTriangles(g.attributes.position.array, maxEdge, finer);
+  let { positions, weights, sources } = fit && !deck ? cutToGrid(TERRAIN, g.attributes.position.array)
+    : subdivideTriangles(g.attributes.position.array, conform ? Infinity : maxEdge, conform ? null : finer);
   // (along a retaining wall, terrain-grid.js splitAtCuts: split on its line, each side lying on its own ground)
   const split = surface !== 'water' && !deck ? splitAtCuts(TERRAIN, positions, weights, sources) : null;
   if (split) ({ positions, weights, sources } = split);
@@ -1320,6 +1324,16 @@ export function displaceGeometry(geometry, { deck = false } = {}) {
   geometry.computeBoundingSphere(); geometry.computeBoundingBox();
   return geometry;
 }
+
+// The terrain's grid of triangles, as js/ground-geometry.js cuts along it (cell by cell: how fine it is there)
+let tiles = null;
+export function terrainTiles() {
+  if (tiles) return tiles;
+  const { minX, minZ, cell, fine } = TERRAIN;
+  return (tiles = { minX, minZ, cell, parts: fine ? (x, z) => (fineIn(TERRAIN, x + 0.5, x + cell - 0.5, z + 0.5, z + cell - 0.5) ? fine.R : 1) : undefined });
+}
+/** A polyline cut where it passes into the terrain's next triangle: what is laid along it lies on the ground (a painted line: drape it with `conform`) */
+export const fitLine = (pts) => cutAtGrid(pts, terrainTiles());
 
 const RIGID_RADIUS = 20;
 const _box = new THREE.Box3(), _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4();

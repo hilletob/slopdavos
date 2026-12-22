@@ -34,13 +34,13 @@ import { SPECIES_INDEX as TREE, SPECIES_HEIGHT, plantedTree, plantedAt } from '.
 export const SLED_AISLES = [[-1328.5, -51.6, -1304.8, -36], [-1215.7, -138.5, -1209.8, -95], [-1265.5, 177.5, -1248.1, 214.1]];
 import { QUALITY, REGION_ALL } from './quality.js';
 import { indexGeometry } from './gpu-memory.js';
-import { withoutTraced } from './ground-markings-area.js';
-import { busBaySegments } from './bus-bays.js';
+import { inParkingBay, withoutTraced } from './ground-markings-area.js';
+import { busBaySegments, streetBaySegments } from './bus-bays.js';
 import { FRAME } from './davos-frame.js';
 import { isBenched } from './path-bench.js';
 import { PATH_BENCHES } from './terrain.js';
 import { BANK, stillWater, naturalBank, inWaterBody, bedCut, apronTriangles, bankStones } from './terrain.js';
-import { buildTerrainMeshes, carveRoads, drapeOverlay, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
+import { buildTerrainMeshes, carveRoads, drapeOverlay, fitLine, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
 import { inFlatRing as inRing, inPairRing } from './ring.js';
 import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
 
@@ -176,7 +176,7 @@ async function mergeCollections({ collections, onDeck, absolute }, { mergeCell =
       const g = geometries[i];
       if (!absolute.has(g)) {
         const deck = onDeck.has(g);
-        geometries[i] = material === curbMat || material === concreteMat ? displaceGeometry(g, { deck }) : drapeOverlay(g, { deck, maxEdge: material === lawnMat ? 10 : 8 });
+        geometries[i] = material === curbMat || material === concreteMat ? displaceGeometry(g, { deck }) : drapeOverlay(g, { deck, maxEdge: material === lawnMat ? 10 : 8, fit: material !== lawnMat });
         if (geometries[i] !== g) g.dispose();
         // (where the road paint is traced from the aerial photo, js/vector-ground.js draws it: these markings step back,
         // cut once draped, its triangles then 8 m at most: a long strip's few triangles reach well past the traced cells)
@@ -289,8 +289,9 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
 
   // (the segments the region owns are built; those a little beyond it still clip their sidewalks and curbs, and the
   // joints to them are kept, so that the pieces of neighbouring cells meet without a notch)
-  // (with the bus bays, js/bus-bays.js: carriageway pieces of their own beside the streets they widen)
-  const allSegments = [...mappedRoadSegments(), ...busBaySegments()];
+  // (with the bus bays and the parking bays beside the streets, js/bus-bays.js: carriageway pieces of their own beside
+  // the streets they widen)
+  const allSegments = [...mappedRoadSegments(), ...busBaySegments(), ...streetBaySegments()];
   const roadSegments = region.all ? allSegments : allSegments.filter(s => region.ownsSegment(s.a.x, s.a.z, s.b.x, s.b.z));
   const nearSegments = region.all ? allSegments : allSegments.filter(s => region.segment(s.a.x, s.a.z, s.b.x, s.b.z, 80));
   // Joints: the consecutive segments of a way (OSM's bends are rounded into arcs, tools/build-davos-geodata.mjs) meet at
@@ -323,6 +324,26 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       prev = s;
     }
     close();
+    // A street mapped in several ways bends where one ends and the next begins too: there the two meet at a miter like
+    // two segments of one, where nothing else joins them (else their sidewalks and kerbs ended square, a notch or a loose
+    // corner between them)
+    const drivable = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|service)(_link)?$/;
+    const meeting = new Map();
+    for (const s of nearSegments) {
+      if (s.road.bay || !drivable.test(s.road.kind)) continue;
+      for (const [end, p] of [['a', s.a], ['b', s.b]]) { const k = `${p.x.toFixed(1)},${p.z.toFixed(1)}`; if (!meeting.has(k)) meeting.set(k, []); meeting.get(k).push({ s, end }); }
+    }
+    for (const at of meeting.values()) {
+      if (at.length !== 2) continue;
+      const [p, q] = at, jp = joints.get(p.s), jq = joints.get(q.s);
+      if (p.s === q.s || p.s.road === q.s.road || jp[p.end] || jq[q.end] || p.s.bridge !== q.s.bridge || p.s.road.kind !== q.s.road.kind || Math.abs(p.s.width - q.s.width) > 0.05) continue;
+      // (through the point, in along the one and out along the other)
+      const into = p.end === 'b' ? 1 : -1, out = q.end === 'a' ? 1 : -1;
+      const m = miter({ ux: p.s.ux * into, uz: p.s.uz * into }, { ux: q.s.ux * out, uz: q.s.uz * out });
+      if (!m) continue;
+      jp[p.end] = { x: m.x * into, z: m.z * into };
+      jq[q.end] = { x: m.x * out, z: m.z * out };
+    }
   }
   // The point `offset` metres left of the centreline at the segment's start (`end` 0) or end (1)
   const edgePoint = (s, end, offset) => {
@@ -528,10 +549,10 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       if (joins.some(([o, v]) => Math.abs((p.x - o.x) * v.z - (p.z - o.z) * v.x) < 0.03 && Math.abs((q.x - o.x) * v.z - (q.z - o.z) * v.x) < 0.03)) continue;
       let nx = (q.z - p.z) / L, nz = -(q.x - p.x) / L;
       if (nx * ((p.x + q.x) / 2 - cx) + nz * ((p.z + q.z) / 2 - cz) < 0) { nx = -nx; nz = -nz; }
-      const n = Math.max(1, Math.ceil(L / 4));
-      for (let k = 0; k < n; k++) {
-        const t0 = k / n, t1 = (k + 1) / n;
-        const x0 = p.x + (q.x - p.x) * t0, z0 = p.z + (q.z - p.z) * t0, x1 = p.x + (q.x - p.x) * t1, z1 = p.z + (q.z - p.z) * t1;
+      // (cut with the slab's top, along the terrain's triangles: no crack between the two)
+      const cut = fitLine([p.x, p.z, q.x, q.z]);
+      for (let k = 2; k < cut.length; k += 2) {
+        const x0 = cut[k - 2], z0 = cut[k - 1], x1 = cut[k], z1 = cut[k + 1], t0 = Math.hypot(x0 - p.x, z0 - p.z) / L, t1 = Math.hypot(x1 - p.x, z1 - p.z) / L;
         const g0 = groundHeight(x0, z0), g1 = groundHeight(x1, z1);
         const A = [x0, g0 + SIDEWALK_TOP, z0], B = [x1, g1 + SIDEWALK_TOP, z1], C = [x1, g1 - SKIRT_DEPTH, z1], D = [x0, g0 - SKIRT_DEPTH, z0];
         // (wound to face out: A D C faces right of p -> q)
@@ -661,11 +682,16 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         const length = runLength * (end - start);
         // (stubs left at a junction are dropped; pieces of a bend's continuous run are kept)
         if (length < (end - start > 0.999 ? 0.3 : 2.5)) continue;
-        const mid = (start + end) / 2;
-        const geometry = new THREE.BoxGeometry(length, 0.18, 0.16);
-        geometry.rotateY(-Math.atan2(s.uz, s.ux));
-        geometry.translate(a.x + (b.x - a.x) * mid, 0.08, a.z + (b.z - a.z) * mid);
-        collect(geometry, curbMat);
+        // (stone by stone along the terrain's triangles, as the asphalt and the sidewalk beside it lie: one long box from
+        // end to end stood out of a hollow and sank into a crest)
+        const cut = deckContext ? [a.x + (b.x - a.x) * start, a.z + (b.z - a.z) * start, a.x + (b.x - a.x) * end, a.z + (b.z - a.z) * end]
+          : fitLine([a.x + (b.x - a.x) * start, a.z + (b.z - a.z) * start, a.x + (b.x - a.x) * end, a.z + (b.z - a.z) * end]);
+        for (let k = 2; k < cut.length; k += 2) {
+          const geometry = new THREE.BoxGeometry(Math.hypot(cut[k] - cut[k - 2], cut[k + 1] - cut[k - 1]), 0.18, 0.16);
+          geometry.rotateY(-Math.atan2(cut[k + 1] - cut[k - 1], cut[k] - cut[k - 2]));
+          geometry.translate((cut[k] + cut[k - 2]) / 2, 0.08, (cut[k + 1] + cut[k - 1]) / 2);
+          collect(geometry, curbMat);
+        }
         curbRuns++;
       }
     }
@@ -677,7 +703,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         // (never on another carriageway: at a junction the crossing road's asphalt, or the rounded corner's, reaches
         // past this road's pavement; the mast stands 0.6 m clear of any curb)
         if (onOtherCarriageway(x, z, s, 0.6)) continue;
-        if (beyondStreetLamps(s.road, x, z)) continue;
+        if (beyondStreetLamps(s.road, x, z) || inParkingBay(x, z, 0.3)) continue;
         const key = `${Math.round(x / 14)}/${Math.round(z / 14)}`;
         if (streetSiteKeys.has(key)) continue;
         streetSiteKeys.add(key);
@@ -689,6 +715,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   await buildPause();
   // The rounded corners' asphalt (between the two edges and the arc) and the curb stones along the arc (as along the
   // straight curbs: 0.16 m wide, its road side on the arc)
+  const bayPieces = nearSegments.filter((s) => s.road.bay);
   for (const c of corners.list) {
     if (!region.owns(c.O.x, c.O.z)) continue;
     collect(mappedPolygonGeometry(c.fillet, [], 0.06), roadMat);
@@ -696,6 +723,8 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     for (let k = 0; k < steps; k++) {
       const p0 = c.a0 + (c.a1 - c.a0) * (k / steps), p1 = c.a0 + (c.a1 - c.a0) * ((k + 1) / steps);
       const x0 = c.O.x + Math.cos(p0) * r, z0 = c.O.z + Math.sin(p0) * r, x1 = c.O.x + Math.cos(p1) * r, z1 = c.O.z + Math.sin(p1) * r;
+      // (none across a bus bay or the parking bays at the corner: the arc is the street's alone)
+      if (bayPieces.some((s) => { const dx = (x0 + x1) / 2 - s.a.x, dz = (z0 + z1) / 2 - s.a.z, t = dx * s.ux + dz * s.uz; return t > -0.2 && t < s.len + 0.2 && Math.abs(dx * s.uz - dz * s.ux) < s.width / 2 + 0.1; })) continue;
       const geometry = new THREE.BoxGeometry(Math.hypot(x1 - x0, z1 - z0) + 0.02, 0.18, 0.16);
       geometry.rotateY(-Math.atan2(z1 - z0, x1 - x0));
       geometry.translate((x0 + x1) / 2, 0.08, (z0 + z1) / 2);

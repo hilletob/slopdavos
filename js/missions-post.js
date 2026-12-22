@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, createHelper } from './missions-props.js';
 import { VEHICLES, holdButton, createToast, particles, lump } from './missions-kit.js';
-import { BODY_SPECS, buildCarGeometry, buildSteerableWheelGeo, createLoftedCarMaterial } from './actor-models.js';
+import { createPv5Mesh, createPv5Wheels, lampCode } from './kia-pv5.js';
+import { PV5_KINDS, pv5Drive } from './kia-pv5-shape.js';
 import { stepPost } from './missions-data-post.js';
 import { msg } from './messages.js';
 
@@ -10,7 +11,7 @@ import { msg } from './messages.js';
 // The runtime of the postman's round (js/missions-data-post.js has its definition and logic; js/missions.js takes
 // POST_FEATURES into its FEATURES). The player's car is driven through js/missions-work.js workVehicle, which wears the
 // vehicle registered here in its VEHICLES:
-//   postVan     the Post's yellow delivery van: the traffic's lofted minibus body (js/actor-models.js BODY_SPECS.van)
+//   postVan     the Post's yellow delivery van: the traffic's Kia PV5 Cargo (js/kia-pv5.js)
 //               painted yellow with a black POST band on its sides, the player's brake and indicator lights on it.
 //   postRound   the eight post boxes: a yellow box with a rounded roof, the slot, a post horn on each side and a door
 //               under the slot carrying the plate with the collection times, on a grey pillar; Space (or E, the touch
@@ -40,42 +41,33 @@ function bandTexture() {
 function buildPostVan() {
   const g = new THREE.Group();
   g.name = 'PostVan';
-  const spec = BODY_SPECS.van;
-  const bodyMat = createLoftedCarMaterial(spec, POST_YELLOW);
-  bodyMat.userData.shared = true; // (cached by js/actor-models.js: not the run's to dispose)
-  const body = new THREE.Mesh(buildCarGeometry(spec, false), bodyMat);
-  body.castShadow = true;
+  const spec = PV5_KINDS.pv5cargo, one = (mesh) => { mesh.setMatrixAt(0, new THREE.Matrix4()); mesh.castShadow = true; mesh.frustumCulled = false; return mesh; };
+  const body = one(createPv5Mesh('pv5cargo', 'near', 1)), { paintColor, carState } = body.geometry.attributes;
+  new THREE.Color(POST_YELLOW).toArray(paintColor.array);
   g.add(body);
-  // the black band with the lettering along both sides, under the windows
+  // the black band with the lettering along both closed sides (flat panels just off the body, leaning in with it)
   const bandMat = new THREE.MeshStandardNodeMaterial({ map: bandTexture(), transparent: true, alphaTest: 0.05, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
-  // (flat panels just off the body's widest line: the van's sides are near flat between the axles)
-  const halfW = Math.max(...spec.halfWidth.map((w) => w[1]));
-  for (const side of [-1, 1]) g.add(new THREE.Mesh(new THREE.PlaneGeometry(2.85, 0.32).rotateY(side * Math.PI / 2).translate(side * (halfW + 0.012), 0.72, -0.68), bandMat));
-  // the wheels: the traffic's, scaled to the van (YXZ: the spin about the axle, then the steer)
-  const wheelMat = createLoftedCarMaterial(BODY_SPECS.sedan, 0x30343a);
-  wheelMat.userData.shared = true;
-  const R = spec.wheelRadius, scale = R / BODY_SPECS.sedan.wheelRadius, wheels = [];
-  for (const side of [-1, 1]) {
-    const geo = buildSteerableWheelGeo(BODY_SPECS.sedan, side);
-    for (const z of [spec.wheelZ, -spec.wheelZ]) {
-      const w = new THREE.Mesh(geo, wheelMat);
-      w.scale.setScalar(scale);
-      w.rotation.order = 'YXZ';
-      w.position.set(side * spec.wheelX, R, z);
-      w.castShadow = true;
-      g.add(w);
-      wheels.push({ mesh: w, r: R, front: z > 0 });
-    }
+  for (const side of [-1, 1]) g.add(new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.3).rotateY(side * Math.PI / 2).rotateZ(side * 0.1).translate(side * 0.893, 1.36, -1.06), bandMat));
+  // the wheels (YXZ: the spin about the axle, then the steer)
+  const R = spec.wheelRadius, wheels = [];
+  for (const side of [-1, 1]) for (const z of spec.axles) {
+    const w = one(createPv5Wheels(side, 1));
+    w.rotation.order = 'YXZ';
+    w.position.set(side * spec.wheelX, R, z);
+    g.add(w);
+    wheels.push({ mesh: w, r: R, front: z > 0 });
   }
   return {
     group: g, wheels,
-    // (the T3's tuning with the longer wheelbase and a little less punch: a loaded delivery van)
-    drive: { speed: 30, reverseSpeed: 9, acceleration: 4.4, powerSpeed: 13, rolling: 0.18, drag: 0.0012, coast: 0.6, brake: 9.5, wheelbase: 2 * spec.wheelZ, grip: 9.5, cornering: 10 },
-    dims: { halfW: 0.96, halfL: 2.45, top: 2.0, mass: 2400 }, chase: [7.8, 2.1], label: 'Post van',
-    // (the player car's brake, indicator and reverse lights on the body)
+    // (the PV5's own drive with a little less punch: a loaded delivery van)
+    drive: { ...pv5Drive('pv5cargo'), speed: 30, acceleration: 4.8 },
+    dims: { halfW: spec.halfWidth, halfL: spec.zFront, top: 1.95, mass: 2600 }, chase: [7.8, 2.1], label: 'Post van', lightSpec: spec,
+    // (the player car's lamps on the body)
     pose(group, car) {
-      const s = car.carState?.value, lit = bodyMat.userData.carState?.value;
-      if (s && lit) lit.copy(s);
+      const s = car.carState?.value, l = car.lampState?.value, a = carState.array;
+      if (!s) return;
+      const next = [s.x, s.y, s.z, lampCode((l?.x ?? 1) > 0.5, l?.y > 0.5, s.w > 0.5)];
+      if (next.some((v, i) => v !== a[i])) { a.set(next); carState.needsUpdate = true; }
     }
   };
 }

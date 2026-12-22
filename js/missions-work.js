@@ -635,7 +635,7 @@ const workVehicle = {
     // small instrument where it has one, else a camera over its nose — js/cockpit-specs.js workSeat; the seat of the
     // body the car wore before would sit somewhere in this one's sheet metal)
     car.cockpitView?.release();
-    Object.assign(car, { drive: v.drive, dims: v.dims, chaseDistance: v.chase[0], chaseHeight: v.chase[1], label: v.label }, workSeat(run.def.vehicle, v, BODY_SPECS));
+    Object.assign(car, { drive: v.drive, dims: v.dims, chaseDistance: v.chase[0], chaseHeight: v.chase[1], label: v.label }, workSeat(run.def.vehicle, v));
     car.mesh.visible = false;
     run.cleanups.push(() => {
       car.cockpitView?.release(); // (the interior hangs on the model that goes now)

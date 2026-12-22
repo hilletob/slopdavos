@@ -34,7 +34,7 @@ export const SEEGALERIE_FLOOR = 3.1;
 export const SEEGALERIE_HOLES = [ring(ISLAND), ring(PITCHES)];
 
 // The bays: [x, z, angle, width, length, occupied, kind, pitch] (angle: the car's heading, ux = sin, uz = cos; kind:
-// null for a sedan or SUV by chance, 'van' or 'camper' for the campers; pitch: gravel, no lines)
+// null for a sedan or SUV by chance, 'pv5camper' (the light camper, js/kia-pv5.js) or 'camper' for the campers; pitch: gravel, no lines)
 const bays = [];
 // the white bays along the gallery's wall, 2.5 × 5 m, square to the edge (the car's nose to the wall or away from it)
 for (let k = 0; k + 1 < BACK.length; k++) {
@@ -53,7 +53,7 @@ for (let a = 10.5; a <= 54; a += 4.5) campers.push([a, 16, HEADING_N]);
 for (let a = 14.5; a <= 60; a += 4.5) campers.push([a, 30.6, HEADING_N + Math.PI]);
 campers.forEach(([a, c, h], i) => {
   const [x, z] = at(a, c), r = hash(i * 104729 + 3);
-  bays.push([+x.toFixed(2), +z.toFixed(2), +h.toFixed(4), 3.6, 7, r < 0.7, r < 0.32 ? 'camper' : r < 0.6 ? 'van' : null, true]);
+  bays.push([+x.toFixed(2), +z.toFixed(2), +h.toFixed(4), 3.6, 7, r < 0.7, r < 0.32 ? 'camper' : r < 0.6 ? 'pv5camper' : null, true]);
 });
 export const SEEGALERIE_BAYS = bays;
 

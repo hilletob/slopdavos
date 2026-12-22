@@ -129,14 +129,16 @@ cameras, the shadows and the colliders query the same surface.
 
 ## License and data
 
-The VBD bus model `assets/models/citaro-530.glb` is “Low Poly Mercedes-Benz Citaro 530” by giosassets
-(https://sketchfab.com/giosassets), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); it is
-recoloured in the VBD livery at runtime. The app loads `assets/models/citaro-530-lite.glb`, the same model with its
-tyres replaced by plain cylinders (`node tools/build-citaro-lite.mjs`).
+The VBD's Citaro buses are built in code (`js/citaro.js`), after photographs of the real ones.
 
 The tipper of the snow-haul mission, `assets/models/dump-truck.glb`, is “Man Tga dump truck” by
 zairiq-zairiq-123-pixar-cars-bfdi (https://sketchfab.com/3d-models/man-tga-dump-truck-6e9329c43a3542d5a47b5d40d6c0a086),
 licensed under CC BY 4.0, packed into one GLB by `node tools/build-dump-truck.mjs`.
+
+The vans of the traffic, `assets/models/kia-pv5.glb`, are rebuilt from “Kia Pv5” by teenlin3
+(https://sketchfab.com/3d-models/kia-pv5-25dc3716894c4c5ba7b2789b7bdcd1de), licensed under CC BY 4.0
+(http://creativecommons.org/licenses/by/4.0/, `assets/models/LICENSE-kia-pv5.txt`), sampled as low-poly bodies by
+`node tools/build-kia-pv5.mjs`; the boxes, beds and camper roofs are added in js/kia-pv5.js.
 
 The people's motion-captured stances (`assets/models/person-clips.bin`: idling, talking, listening, writing a ticket)
 and the player's figures (`assets/models/rocketbox-*.glb`, chosen in the menu, js/player-figure.js) come from the

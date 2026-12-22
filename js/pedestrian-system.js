@@ -1,6 +1,6 @@
 import { blockAt } from './city-config.js';
 import { surfaceHeight, ROAD_TOP, SIDEWALK_TOP, sidewalkRise } from './terrain.js';
-import { createPedestrianRoutes } from './pedestrian-routes.js';
+import { createPedestrianRoutes, swayAt } from './pedestrian-routes.js';
 import { PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION, rollHairstyle } from './pedestrians.js';
 import { loadPersonClips } from './person-clips.js';
 import { QUALITY } from './quality.js';
@@ -190,8 +190,9 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       const minT = Math.max(0, along - rMax), maxT = Math.min(track.len, along + rMax);
       if (minT > maxT) continue;
       const t = crosswalk ? (Math.random() < 0.5 ? Math.random() * KERB : track.len - Math.random() * KERB) : minT + Math.random() * (maxT - minT);
-      const x = track.ax + track.ux * t;
-      const z = track.az + track.uz * t;
+      const off = track.around ? swayAt(track.around, t) : 0; // (round the parking bays on the line)
+      const x = track.ax + track.ux * t + track.uz * off;
+      const z = track.az + track.uz * t - track.ux * off;
       const d = Math.hypot(x - focusX, z - focusZ);
       if (d < rMin || d > rMax || (protectView && nearView(x, z, 2, PED_SPAWN_DISTANCE))) continue;
       if (player.active && Math.hypot(x - player.x, z - player.z) < 10) continue;
@@ -535,8 +536,9 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     p.t = t;
     const dodgeStep = (diving || p.dodgeTarget ? PED_DODGE_SPEED : 1.8) * dt;
     p.dodge += clamp(p.dodgeTarget - p.dodge, -dodgeStep, dodgeStep);
-    p.x = p.ax + p.ux * t + p.uz * p.dodge;
-    p.z = p.az + p.uz * t - p.ux * p.dodge;
+    const off = p.dodge + (p.around ? swayAt(p.around, t) : 0); // (round the parking bays on its line)
+    p.x = p.ax + p.ux * t + p.uz * off;
+    p.z = p.az + p.uz * t - p.ux * off;
     if (p.node && ((t > KERB && t < p.len - KERB) || (p.waiting && walkOn(p.side)))) {
       p.coord = p.side >= 2 ? p.x : p.z;
       if (!p.node.walkers.length) walkedNodes.push(p.node);

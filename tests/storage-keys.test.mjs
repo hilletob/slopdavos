@@ -53,7 +53,7 @@ test('no module keeps a key of its own: each comes from js/storage-keys.js', () 
 });
 
 test('the pages read the keys the game writes', () => {
-  for (const path of ['index.html', 'play.html', 'heatmap.html', 'auth/callback.html']) {
+  for (const path of ['index.html', 'play.html', 'heatmap.html', 'changelog.html', 'auth/callback.html']) {
     for (const [, , key] of read(path).matchAll(KEY_TEXT)) assert.ok(known.has(key), `${path}: '${key}'`);
   }
   assert.match(read('play.html'), /<link rel="modulepreload" href="\.\/js\/storage-keys\.js" \/>/);

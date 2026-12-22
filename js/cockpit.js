@@ -2,7 +2,6 @@ import * as THREE from 'three/webgpu';
 import { attribute, uniform } from 'three/tsl';
 import { dialMax, dialSteps, dialAngle, shownKmh, revs, T3_COCKPIT, SNOWCAT_COCKPIT, RHB_COCKPIT, HELI_COCKPIT, BIKE_COCKPIT, CARGOBIKE_COCKPIT, CLUSTER_DROP } from './cockpit-specs.js';
 import { FRAME } from './davos-frame.js';
-import { T3_MIRROR } from './vehicle-specs.js';
 import { driverScreenMesh } from './bus-signs.js';
 import { buildSaloon, saloon } from './rhb-model.js';
 import { ambulanceCab } from './ambulance-interior.js';
@@ -198,7 +197,7 @@ export class Sculpt {
 const FACE = 0x0b0c0e, BEZEL = 0x55595f, FIGURE = 0xe9e7df, NEEDLE = 0xff4a12, RED = 0xd8261c, BLACK = 0x1d1e21, GLASS = 0x6f7f8c;
 
 /**
- * A dial drawn on the frame's face at (cx, cy): `d` = { kind: 'speed' | 'rpm' | 'fuel', max, red }. Gives back the
+ * A dial drawn on the frame's face at (cx, cy): `d` = { kind: 'speed' | 'rpm' | 'fuel' | 'charge', max, red }. Gives back the
  * needle's angle for a state (js/cockpit-specs.js dialAngle), or null for a dial whose needle stands still (drawn).
  */
 function dial(S, cx, cy, r, d, speedMax) {
@@ -206,14 +205,18 @@ function dial(S, cx, cy, r, d, speedMax) {
   S.arc(cx, cy, r, r + 0.0045, 0, Math.PI * 2, 0.0006, BEZEL).disc(cx, cy, r, 0.0009, FACE);
   const at = (a, k) => [cx - Math.sin(a) * r * k, cy + Math.cos(a) * r * k];
   const tick = (a, k0, k1, w, colour = FIGURE) => { const p = at(a, k0), q = at(a, k1); S.line(p[0], p[1], q[0], q[1], w, 0.0016, colour, B); };
-  if (d.kind === 'fuel') {
-    // the tank: empty, half, full on a short arc; the needle stands (there is no fuel in the game)
+  if (d.kind === 'fuel' || d.kind === 'charge') {
+    // the tank (or the battery): empty, half, full on a short arc; the needle stands (there is no fuel in the game)
     const half = 0.9, level = 0.72;
     for (const [v, k, w] of [[0, 0.7, 0.0026], [0.25, 0.82, 0.0014], [0.5, 0.74, 0.002], [0.75, 0.82, 0.0014], [1, 0.7, 0.0026]]) tick(dialAngle(v, 1, half), k, 0.95, w, v === 0 ? RED : FIGURE);
     const p = at(dialAngle(level, 1, half), 0.86);
     S.line(cx, cy, p[0], p[1], 0.0024, 0.0022, NEEDLE, B).disc(cx, cy, r * 0.13, 0.003, BLACK, 0, 16);
-    // (E and F under the ends of the arc, and the pump's mark: what makes it a fuel gauge)
+    // (E and F under the ends of the arc, and the pump's mark, or a flash: what makes it a fuel gauge)
     for (const [v, ch, colour] of [[0, 'E', RED], [1, 'F', FIGURE]]) { const q = at(dialAngle(v, 1, half), 0.5); S.text(ch, q[0], q[1] - r * 0.05, r * 0.2, 0.0016, colour, B); }
+    if (d.kind === 'charge') {
+      for (const f of [[[0.05, -0.3], [-0.1, -0.49], [0.01, -0.49]], [[-0.05, -0.68], [0.1, -0.47], [-0.01, -0.47]]]) S.poly(f.map(([u, v]) => [cx + r * u, cy + r * v]), 0.0016, 0x58d08a, B);
+      return null;
+    }
     S.poly([[cx - r * 0.1, cy - r * 0.62], [cx + r * 0.06, cy - r * 0.62], [cx + r * 0.06, cy - r * 0.34], [cx - r * 0.1, cy - r * 0.34]], 0.0016, FIGURE, B);
     S.line(cx + r * 0.06, cy - r * 0.42, cx + r * 0.15, cy - r * 0.5, r * 0.035, 0.0016, FIGURE, B).line(cx + r * 0.15, cy - r * 0.5, cx + r * 0.15, cy - r * 0.62, r * 0.035, 0.0016, FIGURE, B);
     return null;
@@ -523,9 +526,9 @@ function buildCabin(c, kit) {
   if (S.count > start) paint = { part: 0, start, count: S.count - start };
   if (c.bonnet) S.box(2 * c.bonnet[0][1] - 0.1, 0.03, 0.2, 0, s.y0 - 0.012, s.z0 + 0.1, BLACK); // the scuttle under the wipers
   if (c.mirrors === 'car') for (const sx of [-1, 1]) S.box(0.125, 0.072, 0.004, sx * (W + 0.19), c.belt + 0.04, s.z0 - 0.197, GLASS, { ry: sx * 0.12 });
-  if (c.mirrors === 't3') {
-    // (where the body has them, js/vw-t3.js)
-    const { at: [x, y, z], size: [w, h, d], turn, arm: [from, to] } = T3_MIRROR;
+  if (c.mirrors === 'own') {
+    // (where the body has them, js/vw-t3.js, js/kia-pv5.js)
+    const { at: [x, y, z], size: [w, h, d], turn, arm: [from, to] } = c.mirrorAt;
     for (const sx of [-1, 1]) {
       S.box(w, h, d, sx * x, y, z, BLACK, { ry: sx * turn });
       S.box(w - 0.03, h - 0.03, 0.004, sx * (x - Math.sin(turn) * d / 2), y, z - Math.cos(turn) * (d / 2 + 0.001), GLASS, { ry: sx * turn });

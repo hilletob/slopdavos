@@ -6,7 +6,7 @@ import { francsText } from './economy.js';
 // Money earned in the open world, with no mission started: taxi rides and what lies about to be picked up. No three.js
 // and no DOM in here (tests/side-income.test.mjs); js/side-income-world.js puts it into the valley.
 //
-// The taxi: whoever drives a car is hailed now and then by someone at the roadside ahead. Stop beside them and they
+// The taxi: whoever drives a taxi (isTaxi: one taken from the road; no other car will do) is hailed now and then by someone at the roadside ahead. Stop beside them and they
 // get in and name a place; stop there and they pay the fare (TAXI.base + TAXI.perKm by the straight line) and a tip
 // for a quick ride. Driving past costs nothing. The ride is a small state machine (createTaxi) stepped every frame
 // with where the player is; where a passenger can stand and where the places are comes from outside.
@@ -42,6 +42,8 @@ export const TAXI = {
   firstWait: 6, pauseMin: 10, pauseMax: 26, retry: 4 // s: until the first hail, between rides, after no place to stand
 };
 
+/** Whether what the player's car wears (js/gta-takeover.js `body`) is a taxi: a taxi of the traffic, taken over */
+export const isTaxi = (body) => body?.kind === 'traffic' && !body.police && (body.bodyType === 'taxi' || !!body.v?.isTaxi);
 /** The fare for a ride of `metres` (the straight line), to 5 francs */
 export const fareFor = (metres) => Math.max(15, round5(TAXI.base + (TAXI.perKm * metres) / 1000));
 /** The seconds a ride of `metres` may take for the full tip */
@@ -521,6 +523,9 @@ export function siteGrid(sites, cell = 128) {
 }
 
 // --- The words (with their German, js/messages.js) ---------------------------------------------------------------------
+/** The note on getting into a taxi */
+export const onDutyText = () => msg('On duty as a taxi', 'Im Dienst als Taxi');
+export const onDutySubText = () => msg('Whoever waves at the roadside wants a lift', 'Wer am Strassenrand winkt, will mit');
 export const hailText = () => msg('Someone is hailing a taxi', 'Jemand winkt nach einem Taxi');
 export const hailSubText = (metres) => msg('{m} m ahead · stop beside them', '{m} m voraus · halte daneben an', { m: Math.round(metres / 10) * 10 });
 export const fareToText = (name) => msg('Taxi to {name}', 'Taxi nach: {name}', { name });

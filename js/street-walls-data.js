@@ -67,14 +67,18 @@ export function wallLines(grid, { blunt = () => false } = {}) {
       // there the cut is the ground's own step, and the coping would lie on the ground as a thin plate — and at an end
       // `blunt` names, a wing wall by a rail bridge's abutment, not)
       const tall = (h) => (p) => p.top - p.foot >= h;
-      let i0 = pts.findIndex(tall(MIN_HEIGHT)), i1 = pts.findLastIndex(tall(MIN_HEIGHT));
+      // (a step of the ground no higher than LOW all along: an edge of stones level with the ground behind it. With a
+      // coping and a parapet it lay beside the pavement like a white plank)
+      const low = !pts.some(tall(LOW)), least = low ? 0.12 : MIN_HEIGHT;
+      if (low) for (const p of pts) p.top = p.ground;
+      let i0 = pts.findIndex(tall(least)), i1 = pts.findLastIndex(tall(least));
       if (i0 < 0) continue;
       // (there it runs on to the cut's end, no lower than BLUNT m over its foot: the step's last metres closed behind it,
       // its end face upright)
       if (blunt(pts[0].x, pts[0].z) && pts.some(tall(BLUNT))) { for (let k = 0; k < pts.findIndex(tall(BLUNT)); k++) pts[k].top = pts[k].foot + BLUNT; i0 = 0; } else i0 = Math.max(0, i0 - 1);
       if (blunt(pts.at(-1).x, pts.at(-1).z) && pts.some(tall(BLUNT))) { for (let k = pts.length - 1; k > pts.findLastIndex(tall(BLUNT)); k--) pts[k].top = pts[k].foot + BLUNT; i1 = pts.length - 1; } else i1 = Math.min(pts.length - 1, i1 + 1);
       const kept = pts.slice(i0, i1 + 1);
-      if (kept.length >= 2) lines.push({ id, kind: run[0].kind, pts: kept });
+      if (kept.length >= 2) lines.push({ id, kind: low && run[0].kind === 'concrete' ? 'rubble' : run[0].kind, pts: kept, low });
     }
   }
   return lines;
@@ -86,6 +90,7 @@ export function wallLines(grid, { blunt = () => false } = {}) {
  * under the ground (where the coping stands over it, a parapet), the two ends as they are (the wall comes down there).
  */
 export const TOP_SPAN = 6;
+export const LOW = 0.7; // (m) a wall nowhere higher than this is a mere edge
 export const MIN_HEIGHT = 0.3, BLUNT = 0.8; // (m) a wall's ends lower than this over its foot are not drawn
 // (and never more than PARAPET m over it: where the ground behind falls away — a wing wall down an embankment's slope —
 // the wall comes down with it, no free-standing arch)
@@ -120,11 +125,11 @@ export function wallTriangles(lines) {
     for (const v of [a, b, c]) { P.push(v[0], v[1], v[2]); U.push(v[3], v[1]); K.push(ka); }
   };
   const quad = (a, b, c, d, k) => { tri(a, b, c, k); tri(a, c, d, k); };
-  for (const { kind, pts } of lines) {
-    const face = KIND[kind] ?? 0, cope = kind === 'rock' ? 0.02 : COPE, capKind = kind === 'rock' ? face : KIND.coping;
+  for (const { kind, pts, low } of lines) {
+    const face = KIND[kind] ?? 0, flat = kind === 'rock' || low, cope = flat ? 0.02 : COPE, capKind = flat ? face : KIND.coping;
     // per point: the face's foot and top, the back's top and foot (x, y, z, s)
     const prof = pts.map((p) => {
-      const bx = p.x + p.hx * THICK, bz = p.z + p.hz * THICK, y = p.top + cope;
+      const thick = low ? THICK / 2 : THICK, bx = p.x + p.hx * thick, bz = p.z + p.hz * thick, y = p.top + cope;
       return { f0: [p.x, p.foot - DEPTH, p.z, p.s], f1: [p.x, y, p.z, p.s], b1: [bx, y, bz, p.s], b0: [bx, p.top - BURY, bz, p.s] };
     });
     for (let k = 1; k < prof.length; k++) {
@@ -154,8 +159,8 @@ export function wallTriangles(lines) {
  */
 export function wallColliders(lines) {
   const out = [];
-  for (const { kind, pts } of lines) {
-    const cope = kind === 'rock' ? 0 : COPE;
+  for (const { kind, pts, low } of lines) {
+    const cope = kind === 'rock' || low ? 0 : COPE;
     for (let k = 0; k + 1 < pts.length;) {
       let e = k + 1;
       while (e + 1 < pts.length && pts[e + 1].s - pts[k].s <= 4 && pts[e + 1].hx === pts[e].hx && pts[e + 1].hz === pts[e].hz) e++;

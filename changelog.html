@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#080b10" />
+  <title>Changelog · GTA Davos</title>
+  <meta name="description" content="Was sich an den Modellen von GTA Davos ändert, vorher und nachher zum Schieben." />
+  <link rel="canonical" href="https://davos.tschopp.cloud/changelog.html" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
+  <link rel="modulepreload" href="./js/changelog-data.js" />
+  <style>
+    @font-face { font-family: 'Anton'; font-weight: 400; font-display: swap; src: url(./assets/welcome/fonts/anton-latin.woff2) format('woff2'); }
+    @font-face { font-family: 'Signika'; font-weight: 300 700; font-display: swap; src: url(./assets/welcome/fonts/signika-latin.woff2) format('woff2'); }
+    :root {
+      --ink: #080b10; --pitch: #03060b; --line: rgba(190, 220, 255, 0.16); --gold: #f5c542; --text: #eef4fa; --mute: #d0d9e3; --soft: #a0adbb;
+      --bar: 56px; --display: 'Anton', Impact, 'Arial Narrow Bold', sans-serif; --body: 'Signika', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { background: var(--ink); -webkit-text-size-adjust: 100%; }
+    body { margin: 0; padding-top: var(--bar); color: var(--text); font: 400 18px/1.55 var(--body); }
+    h1, h2, h3, p, figure { margin: 0; }
+    h1, h2, h3 { font-family: var(--display); font-weight: 400; text-transform: uppercase; letter-spacing: 0.012em; text-wrap: balance; }
+    a { color: var(--gold); text-underline-offset: 3px; }
+    :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .wrap { width: min(1200px, 100% - 32px); margin-inline: auto; }
+    .top { position: fixed; z-index: 5; inset: 0 0 auto; height: var(--bar); background: var(--pitch); border-bottom: 1px solid var(--line); }
+    .top .wrap { height: 100%; display: flex; align-items: center; gap: 18px; }
+    .brand { margin-right: auto; color: #fff; text-decoration: none; white-space: nowrap; font: 400 22px/1 var(--display); text-transform: uppercase; letter-spacing: 0.04em; }
+    .brand b { font-weight: 400; color: var(--gold); }
+    .langs { display: flex; }
+    .langs button { padding: 8px 9px 7px; border: 1px solid var(--line); background: transparent; color: var(--mute); font: 400 14px/1 var(--display); letter-spacing: 0.14em; cursor: pointer; }
+    .langs button + button { border-left: 0; }
+    .langs button[aria-pressed='true'] { background: #fff; border-color: #fff; color: #0a0a0b; }
+    .play { padding: 9px 16px 8px; background: var(--gold); color: #0a0a0b; font: 400 16px/1 var(--display); text-transform: uppercase; letter-spacing: 0.06em; text-decoration: none; transform: skewX(-9deg); }
+    .intro { padding: clamp(40px, 6vw, 84px) 0 clamp(28px, 4vw, 48px); }
+    h1 { font-size: clamp(44px, 7vw, 92px); line-height: 1.02; }
+    .intro p { max-width: 36em; margin-top: 16px; color: var(--mute); }
+    .day { display: flex; align-items: center; gap: 18px; margin-bottom: 28px; color: var(--gold); font-size: clamp(22px, 2.4vw, 30px); line-height: 1.1; }
+    .day::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+    article { margin-bottom: clamp(52px, 7vw, 92px); }
+    article header { display: grid; gap: 8px 40px; margin-bottom: 18px; }
+    article h3 { font-size: clamp(28px, 3.2vw, 42px); line-height: 1.08; }
+    article header p { max-width: 42em; color: var(--mute); }
+    @media (min-width: 900px) { article header { grid-template-columns: 5fr 7fr; align-items: end; } }
+    .pair + .pair { margin-top: 18px; }
+
+    /* The slider: the picture after, over it the one before, cut off at --at; a range input over the whole of it takes the
+       pointer and the arrow keys. */
+    .pair { --at: 50%; position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #141b25; }
+    .pair img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none; }
+    .pair .before { clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+    .pair input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+    .pair .bar { position: absolute; inset: 0 auto 0 var(--at); width: 3px; margin-left: -1.5px; background: var(--gold); pointer-events: none; }
+    .pair .bar i { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: var(--gold); }
+    .pair .bar i::before { content: ''; width: 24px; height: 14px; background: #0a0a0b; clip-path: polygon(0 50%, 38% 0, 38% 100%, 0 50%, 100% 50%, 62% 0, 62% 100%, 100% 50%); }
+    .pair input:focus-visible ~ .bar i { outline: 3px solid #fff; outline-offset: 3px; }
+    .pair .tag { position: absolute; top: 14px; padding: 7px 11px 6px; background: rgba(3, 6, 11, 0.78); color: #fff; font: 400 14px/1 var(--display); text-transform: uppercase; letter-spacing: 0.14em; pointer-events: none; transition: opacity 160ms ease; }
+    .pair .tag.was { left: 14px; }
+    .pair .tag.now { right: 14px; background: var(--gold); color: #0a0a0b; }
+    .pair .tag.off { opacity: 0; }
+    @media (max-width: 600px) { .pair .bar i { width: 42px; height: 42px; margin: -21px; } .pair .tag { top: 8px; font-size: 12px; } .pair .tag.was { left: 8px; } .pair .tag.now { right: 8px; } }
+    @media (max-width: 420px) { .top .wrap { gap: 10px; } .brand { font-size: 20px; } }
+    footer { padding: 28px 0 44px; background: var(--pitch); border-top: 1px solid var(--line); color: var(--soft); font-size: 16px; }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./">GTA <b>Davos</b></a>
+      <div class="langs" role="group" aria-label="Sprache / Language">
+        <button type="button" data-set-lang="de" lang="de" aria-label="Deutsch">DE</button>
+        <button type="button" data-set-lang="en" lang="en" aria-label="English">EN</button>
+      </div>
+      <a class="play" href="./play.html" data-t="play">Spielen</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>Changelog</h1>
+      <p data-t="intro">Fahrzeuge, Häuser und Figuren werden laufend nach dem Vorbild überarbeitet. Zieh den Regler, um vorher und nachher zu vergleichen.</p>
+    </div>
+    <div id="log"></div>
+    <noscript><p>Diese Seite braucht JavaScript. · This page needs JavaScript.</p></noscript>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a href="./" data-t="home">Startseite</a>
+      <a href="./privacy.html" data-t="privacy">Datenschutz</a>
+      <a href="https://github.com/hilletob/slopdavos" data-t="source">Quellcode</a>
+    </div>
+  </footer>
+  <script type="module">
+    import { CHANGELOG } from './js/changelog-data.js';
+
+    const KEY = 'slopdavos-language'; // (the game's and the front page's)
+    const TEXT = {
+      de: { play: 'Spielen', intro: 'Fahrzeuge, Häuser und Figuren werden laufend nach dem Vorbild überarbeitet. Zieh den Regler, um vorher und nachher zu vergleichen.', home: 'Startseite', privacy: 'Datenschutz', source: 'Quellcode', before: 'Vorher', after: 'Nachher', slider: 'Vorher und nachher vergleichen' },
+      en: { play: 'Play', intro: 'Vehicles, houses and figures are reworked all the time after the real ones. Drag the slider to compare before and after.', home: 'Front page', privacy: 'Privacy', source: 'Source code', before: 'Before', after: 'After', slider: 'Compare before and after' }
+    };
+    const make = (tag, className, ...children) => { const e = document.createElement(tag); if (className) e.className = className; e.append(...children); return e; };
+
+    function pair(id, title, t) {
+      const image = (when) => Object.assign(new Image(1600, 900), { src: `./assets/changelog/${id}-${when}.webp`, alt: `${title}, ${t[when].toLowerCase()}`, loading: 'lazy', decoding: 'async', draggable: false });
+      const after = image('after'), before = image('before');
+      before.className = 'before';
+      const input = Object.assign(make('input'), { type: 'range', min: 0, max: 100, step: 0.5, value: 50 });
+      input.setAttribute('aria-label', `${title}: ${t.slider}`);
+      const was = make('span', 'tag was', t.before), now = make('span', 'tag now', t.after);
+      const figure = make('figure', 'pair', after, before, input, make('span', 'bar', make('i')), was, now);
+      input.addEventListener('input', () => {
+        figure.style.setProperty('--at', `${input.value}%`);
+        was.classList.toggle('off', input.value < 14);
+        now.classList.toggle('off', input.value > 86);
+      });
+      return figure;
+    }
+    function show(lang) {
+      const t = TEXT[lang];
+      document.documentElement.lang = lang;
+      for (const e of document.querySelectorAll('[data-t]')) e.textContent = t[e.dataset.t];
+      for (const b of document.querySelectorAll('[data-set-lang]')) b.setAttribute('aria-pressed', String(b.dataset.setLang === lang));
+      document.getElementById('log').replaceChildren(...CHANGELOG.map(({ date, models }) => make('section', '',
+        make('h2', 'day', new Intl.DateTimeFormat(lang === 'de' ? 'de-CH' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(date))),
+        ...models.map((m) => {
+          const article = make('article', '', make('header', '', make('h3', '', m.title[lang]), make('p', '', m.text[lang])), ...[m.id, ...(m.shots || [])].map((id) => pair(id, m.title[lang], t)));
+          article.id = m.id;
+          return article;
+        }))));
+    }
+    let lang = /^de(?:-|$)/i.test(navigator.language || '') ? 'de' : 'en';
+    try { const saved = localStorage.getItem(KEY); if (saved === 'de' || saved === 'en') lang = saved; } catch { /* (storage blocked) */ }
+    for (const b of document.querySelectorAll('[data-set-lang]')) b.addEventListener('click', () => { show(b.dataset.setLang); try { localStorage.setItem(KEY, b.dataset.setLang); } catch { /* */ } });
+    show(lang);
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  </script>
+</body>
+</html>

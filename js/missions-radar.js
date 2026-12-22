@@ -3,6 +3,8 @@ import { surfaceHeight } from './terrain.js';
 import { t } from './i18n.js';
 import { loadPersonClips } from './person-clips.js';
 import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial } from './actor-models.js';
+import { createPv5Mesh, lampCode } from './kia-pv5.js';
+import { isPv5 } from './kia-pv5-shape.js';
 import {
   RADAR, FINES, LASER_SPOT, TRIPOD, AIM_HEADING, STOP_S, ROAD_LENGTH, STREAM, roadFrame, brakeSpeed, chooseDriver, laserTarget, createStream, stepStream
 } from './missions-data-radar.js';
@@ -141,13 +143,19 @@ function buildStreamCars(run) {
   root.name = 'RadarCommuters';
   const meshes = {};
   for (const kind of new Set(STREAM.kinds)) {
-    const spec = BODY_SPECS[kind];
-    const geo = buildCarGeometry(spec, true);
-    geo.setAttribute('paintColor', new THREE.InstancedBufferAttribute(new Float32Array(STREAM_SLOTS * 3), 3));
-    geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array(STREAM_SLOTS * 4), 4));
-    const material = createLoftedCarMaterial(spec);
-    material.userData.shared = true; // (cached by js/actor-models.js, the traffic's own)
-    const mesh = new THREE.InstancedMesh(geo, material, STREAM_SLOTS);
+    let mesh;
+    if (isPv5(kind)) {
+      mesh = createPv5Mesh(kind, 'near', STREAM_SLOTS, { wheels: true });
+      const state = mesh.geometry.attributes.carState;
+      for (let i = 0; i < STREAM_SLOTS; i++) state.setW(i, lampCode(true));
+    } else {
+      const spec = BODY_SPECS[kind], geo = buildCarGeometry(spec, true);
+      geo.setAttribute('paintColor', new THREE.InstancedBufferAttribute(new Float32Array(STREAM_SLOTS * 3), 3));
+      geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array(STREAM_SLOTS * 4), 4));
+      const material = createLoftedCarMaterial(spec);
+      material.userData.shared = true; // (cached by js/actor-models.js, the traffic's own)
+      mesh = new THREE.InstancedMesh(geo, material, STREAM_SLOTS);
+    }
     mesh.castShadow = true;
     mesh.frustumCulled = false;
     for (let i = 0; i < STREAM_SLOTS; i++) mesh.setMatrixAt(i, HIDDEN);

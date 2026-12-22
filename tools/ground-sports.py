@@ -6,10 +6,6 @@
 #   classify-roads <jobs.json>   the paint on the ground (tools/markings-layer.mjs): per job also { roads: [{ pts, w }]
 #                          (centrelines and widths in pixels), exclude: [[[px, py], ...]] (left out) }; bits ROAD (1: on a
 #                          carriageway or another paved surface), WHITE, YELLOW, BUILDING
-#   classify-ground <jobs.json>   per job { img (a hires orthophoto tile), out (.png), kinds: { name: value },
-#                          buildings: [[[px, py], ...]], scale } writes the tile's ground classes (tools/classes-layer.mjs):
-#                          one byte a pixel at `scale` of the image's resolution, the value of its ground kind
-#                          (js/ground-kinds.js index + 1; 0: none)
 #   occupancy <jobs.json>   per job { img, res, bays: [[[px, py] × 4]] } whether a car stands in each bay: its middle
 #                          uneven (a car's glass, paint and shadow) or unlike the row's empty asphalt; writes <jobs>-occ.json
 #   review <review.json>   per site { img, out, surfaces: [{ kind, ring, holes }], lines: [{ c, w, pts }], osm, labels }
@@ -174,63 +170,6 @@ def classify_roads(job):
     return {'w': W, 'h': H}
 
 
-def classify_ground(job):
-    img = Image.open(job['img']).convert('RGB')
-    W, H = img.size
-    rgb = np.asarray(img, dtype=np.float32) / 255
-    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    h, s, v = hsv(rgb)
-    K = job['kinds']
-    k = max(2, int(round(0.9 / job['res'])))
-    sd = np.sqrt(np.maximum(box_mean(v * v, k) - box_mean(v, k) ** 2, 0))
-    # green: by hue, or (in shade, where the photo is dark) by the green standing above red and blue
-    green = ((h > 55) & (h < 170) & (s > 0.15) & (g > r * 1.02)) | ((v < 0.25) & (g > r * 1.04) & (g > b * 1.02))
-    rough = sd > job.get('treeStd', 0.06)
-    out = np.full((H, W), K['paving'], np.uint8)
-    # (dark and not green: shade, whose ground is told by what lies round it, below; 0 until then)
-    dark = (v < 0.3) & ~green
-    out[dark] = 0
-    out[green & ~rough & (v > 0.12)] = K['lawn']
-    out[green & (rough | (v <= 0.12))] = K['shrub']
-    out[(~green) & (h > 18) & (h < 50) & (s > 0.12) & (s < 0.45) & (v > 0.3)] = K['gravel']
-    out[(~green) & ((h <= 18) | (h > 340)) & (s > 0.18) & (v > 0.3)] = K['red-paving']
-    # under the buildings (drawn as solids): what lies round them, so that no roof's colour bleeds out at their feet
-    if job.get('buildings'):
-        bm = Image.new('L', (W, H), 0)
-        d = ImageDraw.Draw(bm)
-        for poly in job['buildings']:
-            if len(poly) >= 3:
-                d.polygon([tuple(p) for p in poly], fill=255)
-        inside = np.asarray(bm) > 0
-        out[inside] = K['paving']
-    sc = job.get('scale', 0.5)
-    if sc != 1:
-        out = np.asarray(Image.fromarray(out).resize((max(1, int(W * sc)), max(1, int(H * sc))), Image.NEAREST)).copy()
-    # the shade: the kind most of the ground ~5 m round it has (the forest floor under its trees, the lawn in a house's
-    # shadow), asphalt where nothing round it is known (a dark yard)
-    unknown = out == 0
-    if unknown.any():
-        rad = max(2, int(round(5 / (job['res'] / sc))))
-        best, arg = np.zeros(out.shape, np.float32), np.full(out.shape, K['asphalt'], np.uint8)
-        for val in sorted(set(K.values()) - {K['asphalt']}):
-            share = box_mean((out == val).astype(np.float32), rad)
-            better = share > best
-            best[better] = share[better]
-            arg[better] = val
-        out[unknown] = np.where(best[unknown] > 0.05, arg[unknown], K['asphalt'])
-    out = np.asarray(Image.fromarray(out).filter(ImageFilter.ModeFilter(3)))
-    Image.fromarray(out, 'L').save(job['out'], optimize=True)
-    # the mean colour of each kind in the photo (linear), lit parts only: for js/ground-kinds.js
-    lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-    full = np.asarray(Image.fromarray(out).resize((W, H), Image.NEAREST))
-    means = {}
-    for name, val in K.items():
-        m = (full == val) & (v > 0.3)
-        if m.sum() > 1000:
-            means[name] = [round(float(x), 3) for x in lin[m].mean(0)]
-    return {'means': means, 'w': out.shape[1], 'h': out.shape[0]}
-
-
 def occupancy(job):
     img = Image.open(job['img']).convert('RGB')
     rgb = np.asarray(img, dtype=np.float32) / 255
@@ -319,12 +258,6 @@ def main():
         for job in data:
             classify_roads(job)
             print('[ground-sports] roads classified', job['id'], flush=True)
-    elif mode == 'classify-ground':
-        info = {}
-        for job in data:
-            info[job['id']] = classify_ground(job)
-            print('[ground-sports] ground classes', job['id'], info[job['id']]['means'], flush=True)
-        json.dump(info, open(path.replace('.json', '-info.json'), 'w'))
     elif mode == 'occupancy':
         json.dump({job['id']: occupancy(job) for job in data}, open(path.replace('.json', '-occ.json'), 'w'))
     elif mode == 'review':

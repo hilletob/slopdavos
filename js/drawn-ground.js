@@ -1,0 +1,91 @@
+import { surfaceHeight, sidewalkRise, ROAD_TOP } from './terrain.js';
+import { mappedRoadAt, onSegment } from './mapped-geometry.js';
+import { inCornerCut, streetCorners, isCarriageway } from './street-corners.js';
+import { busBaySegments, streetBaySegments } from './bus-bays.js';
+import { TOWN_DATA } from './city-config.js';
+import { PARKING_DATA } from './parking-data.js';
+import { GROUND_MARKINGS } from './ground-markings-data.js';
+import { decodeMarkingsCell, inParkingBay } from './ground-markings-area.js';
+import { pointInSurface, ringBounds } from './ground-geometry.js';
+
+// js/drawn-ground.js
+// The ground as it is drawn: how far its asphalt, slabs and yards lie over the terrain at a point, for what stands
+// still on it and is looked at from close by (the cars of the player's homes, js/gta-garage.js). What drives and walks
+// reads js/controllers.js getGroundHeight instead, which knows the streets' height and the raised sidewalks only and
+// takes the engine's old block grid for the rest: under a car on a yard it steps by the street's 11 cm from one wheel
+// to the next. The heights are those of the drawing modules: raised sidewalks and platforms their own rise
+// (js/terrain.js sidewalkRise) > the streets 0.11 (js/city-grid.js, with their rounded corners, the bus bays and the
+// asphalt of the bays beside them) > the car parks 0.09 (js/parking.js) > the yards 0.06 (js/vector-ground.js).
+// The yards lie in the cells of the traced ground (data/ground-markings/<cell>.json), fetched for the drawing and not
+// kept: loadYards() fetches (from the browser's cache) and keeps the cell of a point; until then the painted bays count
+// as yards.
+
+const LOT_TOP = 0.09, YARD_TOP = 0.06;
+
+let lots = null;
+/** The car parks with an asphalt of their own (js/parking.js lotSurface: the traced ones lie on their yard's) */
+const lotList = () => lots || (lots = (PARKING_DATA || []).filter((l) => l.kind !== 'traced' && l.ring?.length >= 6).map((l) => ({ ring: l.ring, box: ringBounds(l.ring) })));
+const inBox = (b, x, z) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3];
+const cellAt = (x, z) => (GROUND_MARKINGS.cells || []).find((c) => x >= c.box[0] && x < c.box[2] && z >= c.box[1] && z < c.box[3]) || null;
+
+const yards = new Map(); // cell id -> [{ ring, holes, box }] | a promise of them
+const URL_BASE = new URL('../data/ground-markings/', import.meta.url);
+/** Fetches the yards round (x, z); resolves to true when they are new (what stands there wants placing again) */
+export async function loadYards(x, z) {
+  const cell = cellAt(x, z);
+  if (!cell || cell.empty || yards.has(cell.id)) return false;
+  const load = fetch(new URL(`${cell.id}.json`, URL_BASE))
+    .then((res) => (res.ok ? res.json() : null))
+    .then((file) => (file ? decodeMarkingsCell(cell.id, file).surfaces.map((s) => ({ ring: s.ring, holes: s.holes, box: ringBounds(s.ring) })) : []));
+  yards.set(cell.id, load);
+  try { yards.set(cell.id, await load); } catch { yards.delete(cell.id); return false; } // (no network: asked for again)
+  return true;
+}
+function onYard(x, z) {
+  const cell = cellAt(x, z);
+  if (!cell) return false;
+  const known = yards.get(cell.id);
+  if (Array.isArray(known)) return known.some((s) => inBox(s.box, x, z) && pointInSurface(s, x, z));
+  return inParkingBay(x, z, 0.3);
+}
+
+// The streets' asphalt: the carriageways, their rounded corners, the bays beside them (js/bus-bays.js)
+const onStreet = (x, z) => !!mappedRoadAt(x, z, isCarriageway) || inCornerCut(streetCorners(TOWN_DATA.roads), x, z)
+  || busBaySegments().some((s) => onSegment(s, x, z)) || streetBaySegments().some((s) => onSegment(s, x, z));
+
+/** How far the drawn ground at (x, z) lies over the terrain (or a bridge's deck) */
+export function drawnLift(x, z) {
+  const rise = sidewalkRise(x, z);
+  if (rise > 0) return rise;
+  if (onStreet(x, z)) return ROAD_TOP;
+  if (lotList().some((l) => inBox(l.box, x, z) && pointInSurface(l, x, z))) return LOT_TOP;
+  return onYard(x, z) ? YARD_TOP : 0;
+}
+/** The height of the drawn ground at (x, z) for something at about `nearY` */
+export const drawnHeight = (x, z, nearY) => surfaceHeight(x, z, nearY) + drawnLift(x, z);
+
+/**
+ * Four wheels on a ground (`height(x, z)`), `half` the wheelbase's half and `track` the track's: { y (under the middle), pitch, roll (for a
+ * rotation in the order YXZ), warp }: the plane through them, and how far the ground stands over it at the front left
+ * and the rear right wheel, under it at the other two (a kerb under one wheel: the springs take it up).
+ */
+export function wheelPlane(x, z, heading, half, track, height) {
+  const fx = Math.sin(heading), fz = Math.cos(heading);
+  const at = (l, t) => height(x + fx * half * l + fz * track * t, z + fz * half * l - fx * track * t); // (t = 1: the left)
+  const fl = at(1, 1), fr = at(1, -1), bl = at(-1, 1), br = at(-1, -1);
+  return {
+    y: (fl + fr + bl + br) / 4,
+    pitch: Math.atan2(bl + br - fl - fr, 4 * half),
+    roll: Math.atan2(fl + bl - fr - br, 4 * track),
+    warp: (fl - fr - bl + br) / 4
+  };
+}
+
+// How far (m) a standing car's wheel goes up into its arch, and hangs down out of it
+const TRAVEL_UP = 0.045, TRAVEL_DOWN = 0.1;
+/** The springs on a ground of `warp` (wheelPlane): the pair of wheels on the higher diagonal goes `up`, the other
+ *  `down`, and where the arches are full the body stands `lift` higher, so that no wheel sinks into the ground */
+export function springs(warp) {
+  const w = Math.abs(warp), up = Math.min(w, TRAVEL_UP), lift = w - up;
+  return { up, down: Math.min(w + lift, TRAVEL_DOWN), lift };
+}

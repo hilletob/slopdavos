@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import {
+import { isTaxi,
   TAXI, FINDS, FINDS_KEY, fareFor, parSeconds, tipFor, pickDestination, createTaxi, crystalFrancs, crystalSites,
   kindOfSite, cleanFinds, siteThere, createFindsStore, siteGrid,
   BUS, stopPay, stopPar, nextStopIndex, createBusJob,
@@ -44,6 +44,12 @@ test('a passenger wants to go to a place in the ring; with none there, to the fa
   assert.equal(pickDestination([{ name: 'close', x: 300, z: 0 }, { name: 'closer', x: 200, z: 0 }], from).name, 'close');
   assert.equal(pickDestination([{ name: 'here', x: 20, z: 0 }], from), null);
   assert.equal(pickDestination([], from), null);
+});
+
+test('only a taxi takes passengers: one of the traffic, whatever its body; no other car, no bus, no patrol car', () => {
+  assert.ok(isTaxi({ kind: 'traffic', bodyType: 'taxi', v: {} }));
+  assert.ok(isTaxi({ kind: 'traffic', bodyType: 'pv5', v: { isTaxi: true } }));
+  for (const body of [null, { kind: 'traffic', bodyType: 'sedan', v: {} }, { kind: 'traffic', bodyType: 't3', v: {} }, { kind: 'traffic', bodyType: 'taxi', police: true }, { kind: 'bus' }, { kind: 'quad' }, { kind: 'garage', bodyType: 'gt' }]) assert.ok(!isTaxi(body), JSON.stringify(body));
 });
 
 test('the taxi: a hail for a driver, the pickup when stopped beside them, the fare and the tip when stopped at the place', () => {

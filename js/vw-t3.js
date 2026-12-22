@@ -164,9 +164,10 @@ function buildBody() {
 }
 
 // Tall black mirrors out from the door windows' front lower corners, each on its arm (both bodies): an upright housing with
-// rounded corners, the glass in its back face
-function buildMirrors() {
-  const list = [], { at, size: [w, h, d], turn, arm: [from, to] } = T3_MIRROR;
+// rounded corners, the glass in its back face. (The Kia PV5's too, js/kia-pv5.js: `spec` as T3_MIRROR, `ids` its parts.)
+const buildMirrors = () => buildDoorMirrors(T3_MIRROR, { housing: PARTS.TRIM, glass: PARTS.MIRROR });
+export function buildDoorMirrors(spec, ids) {
+  const list = [], { at, size: [w, h, d], turn, arm: [from, to] } = spec;
   const c = 0.03, bevel = 0.012, u = w / 2 - bevel, v = h / 2 - bevel;
   const shape = new THREE.Shape().moveTo(-u + c, -v).lineTo(u - c, -v).quadraticCurveTo(u, -v, u, -v + c).lineTo(u, v - c)
     .quadraticCurveTo(u, v, u - c, v).lineTo(-u + c, v).quadraticCurveTo(-u, v, -u, v - c).lineTo(-u, -v + c).quadraticCurveTo(-u, -v, -u + c, -v);
@@ -175,10 +176,10 @@ function buildMirrors() {
     // (rotateY(+turn) looks the back face to -x, inwards on the left (+x), so the right one turns the other way)
     const put = (g) => g.rotateY(side * turn).translate(side * at[0], at[1], at[2]);
     list.push(part(put(new THREE.ExtrudeGeometry(shape, { depth: d - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 2 })
-      .translate(0, 0, bevel - d / 2)), PARTS.TRIM));
-    list.push(part(put(new THREE.PlaneGeometry(w - 0.03, h - 0.03).rotateY(Math.PI).translate(0, 0, -d / 2 - 0.002)), PARTS.MIRROR));
+      .translate(0, 0, bevel - d / 2)), ids.housing));
+    list.push(part(put(new THREE.PlaneGeometry(w - 0.03, h - 0.03).rotateY(Math.PI).translate(0, 0, -d / 2 - 0.002)), ids.glass));
     list.push(part(new THREE.BoxGeometry(length, 0.028, 0.032).rotateZ(side * slope)
-      .translate(side * (from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2), PARTS.TRIM));
+      .translate(side * (from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2), ids.housing));
   }
   return list;
 }

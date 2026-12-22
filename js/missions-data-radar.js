@@ -172,7 +172,7 @@ export const STREAM = {
   half: 2.3, // m: half a car's length
   look: 90, // m a driver looks ahead
   laneRate: 1.2, // m/s sideways into the other lane
-  kinds: ['sedan', 'hatch', 'suv', 'sedan', 'hatch', 'van']
+  kinds: ['sedan', 'hatch', 'suv', 'sedan', 'hatch', 'pv5']
 };
 
 /** A seeded random (deterministic for the tests) */

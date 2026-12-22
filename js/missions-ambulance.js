@@ -7,6 +7,7 @@ import { VEHICLES, createToast } from './missions-kit.js';
 import { INTERIOR, SEATED, buildInterior, callScreenBuilt, doorLining, litMaterial, openBody, setCallScreen } from './ambulance-interior.js';
 import { Sculpt } from './cockpit.js';
 import { msg } from './messages.js';
+import { inParkingBay } from './ground-markings-area.js';
 import { t } from './i18n.js';
 import { BODY_SPECS, buildCarGeometry, buildCarSidePatch, buildSteerableWheelGeo, createLoftedCarMaterial } from './actor-models.js';
 import { AMBULANCE, BACK_LENGTH, OUT_LENGTH, SCENE, SPITAL_BAY, stepRide, givesWay, midBlock, makeWay, pullSide, pullRoom, carePose, handoverPose, shakeText, crashText } from './missions-data-ambulance.js';
@@ -525,7 +526,10 @@ const ambulance = {
         // (the side is chosen once; how far, by the street it is on now)
         veh._ambDir ||= pullSide(amb, veh, veh.edge.lanes, veh.lane);
         const e = veh.edge;
-        veh.aside = veh._ambDir * pullRoom(e.half, e.lanes[veh.lane], veh.halfWidth, veh._ambDir, e.opposite ? 0 : -e.half);
+        let room = pullRoom(e.half, e.lanes[veh.lane], veh.halfWidth, veh._ambDir, e.opposite ? 0 : -e.half);
+        // (cars parked beside the street, here or just ahead: over to the kerb, not over it)
+        if (room > Y.least && [0, 6, 12].some((d) => { const o = veh._ambDir * (e.half + 0.7), s = veh.s + d; return inParkingBay(e.sx + e.dx * s + e.rx * o, e.sz + e.dz * s + e.rz * o, 0.3); })) room = Math.min(room, Math.max(0.1, e.half - veh._ambDir * e.lanes[veh.lane] - veh.halfWidth - Y.kerbGap));
+        veh.aside = veh._ambDir * room;
       }
     }
   },

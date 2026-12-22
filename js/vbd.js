@@ -1,25 +1,23 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, mix, normalGeometry, positionGeometry, smoothstep, step, vec3 } from 'three/tsl';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { logoIndex, logoImage, drawLogo } from './logos.js';
 import { VBD_DATA } from './vbd-data.js';
 import { busBays } from './bus-bays.js';
 import { surfaceHeight, ROAD_TOP } from './terrain.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
 import { RAIL_CAR_CONTACT, playerContact, playerMass } from './vehicle-specs.js';
-import { clipTriangles, roundedRectProfile, bellowsPositions, bellowsIndex, bellowsRingCount, trailerYaw, solveTrailerAxle, wrapAngle, MAX_BEND } from './bus-joint.js';
-import { MAX_SPEED, BRAKE, DWELL, brakingSpeed, stepBus, stepHailed, hailPoint, enterRoute, gapToBody, gapToStanding, bodyInTheWay } from './bus-stopping.js';
-import { SERVICE, signMaterial, signGeometry, hazardGeometry, doorGeometry, lampMaterial } from './bus-signs.js';
+import { bellowsPositions, bellowsIndex, bellowsRingCount, trailerYaw, solveTrailerAxle, wrapAngle, MAX_BEND } from './bus-joint.js';
+import { MAX_SPEED, BRAKE, DWELL, brakingSpeed, stepBus, stepHailed, hailPoint, enterRoute, nextStop, gapToBody, gapToStanding, bodyInTheWay } from './bus-stopping.js';
+import { SERVICE, signMaterial, signGeometry, doorGeometry, doorMaterial } from './bus-signs.js';
+import { LENGTH, WHEEL_RADIUS, buildCitaro, createCitaroMaterial, busData } from './citaro.js';
 
 // The buses of the Verkehrsbetrieb Davos (js/vbd-data.js, tools/fetch-vbd.mjs: OSM route relations): lines 301
 // (Glaris – Platz – Dorf – Wolfgang), 303/304 (Platz – Dorf – Stilli), 308 (Platz – Clavadel – Sertig), 312 (Dorf –
 // Dischma – Dürrboden) and 313 (Dorf – Teufi), each bus driving its line's mapped route in the right-hand lane,
 // stopping at the stops, keeping its distance to the bus ahead and braking for the player, the cars and bikes in its lane
 // and the people on the crosswalks; at the end of a route (or the edge of the map) it carries on with the route of its
-// line that starts there. 12 m low-floor city buses in the style of the VBD's Mercedes-Benz Citaro, with LED displays (js/bus-signs.js) at the front,
-// beside the front door and at the rear showing the line in its colour and the destination. Every bus is a solid body: the player bounces off it, and the traffic (traffic.js) brakes behind it.
+// line that starts there. The VBD's Mercedes-Benz Citaro in its yellow and white (js/citaro.js), with LED displays (js/bus-signs.js) at the front,
+// behind the front door and across the rear showing the line and the destination. Every bus is a solid body: the player bounces off it, and the traffic (traffic.js) brakes behind it.
 
-const LENGTH = 12, WIDTH = 2.55, HALF_WIDTH = WIDTH / 2, MASS = 1.4e4, LANE = 1.7, BEND = 6;
+const WIDTH = 2.55, HALF_WIDTH = WIDTH / 2, MASS = 1.4e4, LANE = 1.7, BEND = 6;
 // (the stepping from stop to stop: js/bus-stopping.js) HEADWAY: the distance kept to a bus ahead on the same route;
 // BUS_GAP: to one of another line or route on the same street, BUS_LOOK metres ahead (at a stop they share it pulls up
 // once that one has left)
@@ -39,12 +37,8 @@ const FLEET = { 301: 4, 303: 2, 304: 2, 308: 2, 312: 2, 313: 2 };
 // Lines run with the articulated Citaro G (18 m): the busiest, the 301 through the valley
 const ARTICULATED = new Set(['301']);
 const JOINT = 0.9; // the bellows' length: the gap between the two cars' end walls, the turntable in its middle
-// The articulated bus cut from the 12 m model (z from -6 at the back to +6 at the front): the front car ahead of
-// CUT_FRONT (its front door, front axle and the middle axle), the rear car behind CUT_REAR (the middle door, the rear
-// axle and the back); REAR_AXLE: the model's rear axle (the rear car's)
-const CUT_FRONT = -4.7, CUT_REAR = 1.0, REAR_AXLE = -3.9;
-// Level of detail by the distance to the camera: the Citaro model (with its decals and display) near, a lettered box
-// beyond FAR_LOD (back to the model inside FAR_LOD - 20 m); shadows only from the buses within SHADOW_DISTANCE
+// Level of detail by the distance to the camera: the bus with its displays near, its simple shape in the same paint
+// beyond FAR_LOD (back inside FAR_LOD - 20 m); shadows only from the buses within SHADOW_DISTANCE
 const FAR_LOD = 160, SHADOW_DISTANCE = 100;
 
 function polyline(v) {
@@ -118,177 +112,10 @@ function pointAt(r, s, out = {}) {
 }
 
 // --- The bus -----------------------------------------------------------------------------------------------------------
-// Citaro-like body along +z (front at +z): white, a dark glazed band (deep windscreen in front), a dark-blue skirt, grey
-// roof pods, black wheels in the skirt (colours in linear space)
-function mergeParts(parts) {
-  parts = parts.map((g) => (g.index ? g.toNonIndexed() : g));
-  const merged = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal']) {
-    const arrays = parts.map((g) => g.attributes[name].array);
-    const out = new Float32Array(arrays.reduce((n, a) => n + a.length, 0));
-    let o = 0;
-    for (const a of arrays) { out.set(a, o); o += a.length; }
-    merged.setAttribute(name, new THREE.BufferAttribute(out, 3));
-  }
-  return merged;
-}
-
-function busGeometry() {
-  const body = new THREE.BoxGeometry(WIDTH, 2.85, LENGTH, 1, 4, 8);
-  body.translate(0, 0.32 + 2.85 / 2, 0);
-  const pod = new THREE.BoxGeometry(1.6, 0.32, 3.2);
-  pod.translate(0, 3.17 + 0.16, -1.5);
-  const wheels = [-3.9, 2.4].flatMap((z) => [-1, 1].map((side) => {
-    const w = new THREE.CylinderGeometry(0.5, 0.5, 0.3, 14);
-    w.rotateZ(Math.PI / 2);
-    w.translate(side * (HALF_WIDTH - 0.12), 0.5, z);
-    return w;
-  }));
-  return { body: mergeParts([body, pod]), wheels: mergeParts(wheels) };
-}
-
-// (`tyres`: the wheels merged into the body geometry, standing out of its sides, are dark)
-function createBusMaterial(tyres = false) {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.35, metalness: 0.15 });
-  const y = positionGeometry.y, z = positionGeometry.z;
-  const side = step(0.7, normalGeometry.x.abs()), front = step(0.7, normalGeometry.z), back = step(0.7, normalGeometry.z.negate());
-  // Side windows (with the door bays), the deep windscreen at the front, the rear window
-  const band = smoothstep(1.25, 1.3, y).mul(smoothstep(2.75, 2.7, y)).mul(side);
-  const doors = smoothstep(0.55, 0.5, z.sub(LENGTH / 2 - 1.3).abs()).max(smoothstep(0.55, 0.5, z.add(0.4).abs())).mul(side).mul(step(y, 2.75)).mul(step(0.4, y));
-  const screen = front.mul(smoothstep(0.75, 0.8, y)).mul(smoothstep(2.6, 2.55, y));
-  const rear = back.mul(smoothstep(1.6, 1.65, y)).mul(smoothstep(2.7, 2.65, y));
-  const glass = band.max(doors).max(screen).max(rear).min(1);
-  const skirt = smoothstep(0.75, 0.7, y).mul(float(1).sub(screen));
-  const roof = step(0.7, normalGeometry.y).max(step(3.18, y));
-  const white = vec3(0.86, 0.87, 0.88), blue = vec3(0.86, 0.56, 0.0), dark = vec3(0.012, 0.016, 0.022); // (blue: the VBD yellow)
-  let colour = mix(white, blue, skirt);
-  colour = mix(colour, dark, glass);
-  colour = mix(colour, vec3(0.45, 0.46, 0.47), roof);
-  if (tyres) colour = mix(colour, vec3(0.012, 0.012, 0.012), step(HALF_WIDTH + 0.004, positionGeometry.x.abs()));
-  m.colorNode = colour;
-  m.roughnessNode = mix(float(0.38), float(0.06), glass);
-  m.metalnessNode = mix(float(0.15), float(0.55), glass);
-  return m;
-}
-
-// --- The Citaro model ---------------------------------------------------------------------------------------------------
-// "Low Poly Mercedes-Benz Citaro 530" by giosassets (https://sketchfab.com/giosassets), CC BY 4.0
-// (assets/models/citaro-530-lite.glb: the original assets/models/citaro-530.glb with its ~43k-triangle tyres replaced by
-// plain cylinders, tools/build-citaro-lite.mjs). Its parts are baked into one geometry along +z (front at +z, found by the headlights),
-// scaled to LENGTH and standing on y = 0, with each vertex's part (aPart) for one shared material: the VBD livery on the
-// body, glazing, trims, head- and tail-lights, tyres. Its ground plane and camera are left out.
-const MODEL_URL = new URL('../assets/models/citaro-530-lite.glb', import.meta.url);
-// (the model's panes are Material.004; Material is the black band round them)
-const PART = { 'Material.005': 0, 'Material.004': 1, Material: 2, 'Material.001': 2, 'Material.003': 3, 'Material.002': 4, 'Material.006': 5 };
-
-async function loadCitaro() {
-  const gltf = await new GLTFLoader().loadAsync(MODEL_URL.href);
-  gltf.scene.updateMatrixWorld(true);
-  const parts = [];
-  gltf.scene.traverse((o) => {
-    if (!o.isMesh || !(o.material?.name in PART)) return; // (not the ground plane)
-    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
-    if (!g.attributes.normal) g.computeVertexNormals();
-    parts.push({ g, part: PART[o.material.name] });
-  });
-  const box = new THREE.Box3();
-  for (const { g } of parts) { g.computeBoundingBox(); box.union(g.boundingBox); }
-  const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-  // Along +z, centred, on the ground, LENGTH long
-  const m = new THREE.Matrix4().makeTranslation(-centre.x, -box.min.y, -centre.z);
-  if (size.x > size.z) m.premultiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));
-  const scale = LENGTH / Math.max(size.x, size.z);
-  m.premultiply(new THREE.Matrix4().makeScale(scale, scale, scale));
-  for (const { g } of parts) g.applyMatrix4(m);
-  // The headlights at the front (+z)
-  const lights = parts.filter((p) => p.part === 3);
-  let lz = 0, ln = 0;
-  for (const { g } of lights) { const a = g.attributes.position; for (let i = 0; i < a.count; i++) { lz += a.getZ(i); ln++; } }
-  if (ln && lz / ln < 0) for (const { g } of parts) g.rotateY(Math.PI);
-  // One geometry: position, normal, part
-  const count = parts.reduce((n, p) => n + p.g.attributes.position.count, 0);
-  const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), part = new Float32Array(count);
-  let o = 0;
-  for (const p of parts) {
-    position.set(p.g.attributes.position.array, o * 3);
-    normal.set(p.g.attributes.normal.array, o * 3);
-    part.fill(p.part, o, o + p.g.attributes.position.count);
-    o += p.g.attributes.position.count;
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  geometry.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
-  geometry.computeBoundingBox(); geometry.computeBoundingSphere();
-  // The articulated Citaro G from the same model: the front car (the front, the front door and the middle axle) and
-  // the rear car (the middle door, the rear axle and the back), each clipped cleanly at its cut (js/bus-joint.js) and
-  // closed there by an end wall in the livery inside a dark frame; centred along z. `profile`: the bellows'
-  // cross-section, inside the frame.
-  const section = (cut, sign) => {
-    const c = clipTriangles(position, normal, part, cut, sign);
-    // the body's cross-section at the cut (its widest and highest points within 0.3 m of it)
-    let hw = 0, y0 = Infinity, y1 = 0;
-    for (let i = 0; i < c.position.length; i += 3) {
-      if (Math.abs(c.position[i + 2] - cut) > 0.3) continue;
-      const y = c.position[i + 1];
-      if (y < 0.2) continue; // (not the tyres)
-      hw = Math.max(hw, Math.abs(c.position[i])); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-    }
-    y0 = Math.max(0.28, y0);
-    const outer = roundedRectProfile(hw - 0.015, y0, y1 - 0.02, 0.32, 0.06, 5);
-    const inner = roundedRectProfile(hw - 0.13, y0 + 0.1, y1 - 0.13, 0.22, 0.04, 5);
-    const pos = [], nor = [], prt = [];
-    const nz = -sign; // (the end wall faces out of the car, away from its body)
-    // (a, b, d counter-clockwise seen from +z; flipped for an end wall facing -z)
-    const tri = (a, b, d, z, n, partId) => {
-      for (const v of nz > 0 ? [a, b, d] : [a, d, b]) { pos.push(v[0], v[1], v[2] ?? z); nor.push(n[0], n[1], n[2]); prt.push(partId); }
-    };
-    const wallZ = cut, frameZ = cut + nz * 0.035;
-    // the end wall: a fan over the outer outline (convex), in the livery
-    const cx = 0, cy = (y0 + y1) / 2;
-    for (let k = 0; k < outer.length; k++) {
-      const a = outer[k], b = outer[(k + 1) % outer.length];
-      tri([cx, cy, wallZ], [a[0], a[1], wallZ], [b[0], b[1], wallZ], wallZ, [0, 0, nz], 0);
-    }
-    // the frame: the band between the outer and inner outlines, standing proud of the wall, and its rim
-    for (let k = 0; k < outer.length; k++) {
-      const a = outer[k], b = outer[(k + 1) % outer.length], ia = inner[k], ib = inner[(k + 1) % inner.length];
-      tri([a[0], a[1], frameZ], [b[0], b[1], frameZ], [ib[0], ib[1], frameZ], frameZ, [0, 0, nz], 2);
-      tri([a[0], a[1], frameZ], [ib[0], ib[1], frameZ], [ia[0], ia[1], frameZ], frameZ, [0, 0, nz], 2);
-      // the rim round the frame's outside: outward normal (CCW outline: the right of the tangent)
-      const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1, n = [ty / l, -tx / l, 0];
-      const quad = [[a[0], a[1], wallZ], [b[0], b[1], wallZ], [b[0], b[1], frameZ], [a[0], a[1], frameZ]];
-      // (both windings: the rim is thin, seen from any side)
-      for (const order of [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]]) for (const i of order) { pos.push(...quad[i]); nor.push(...n); prt.push(2); }
-    }
-    const P = new Float32Array(c.position.length + pos.length);
-    P.set(c.position); P.set(pos, c.position.length);
-    const N = new Float32Array(c.normal.length + nor.length);
-    N.set(c.normal); N.set(nor, c.normal.length);
-    const R = new Float32Array(c.part.length + prt.length);
-    R.set(c.part); R.set(prt, c.part.length);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-    g.setAttribute('aPart', new THREE.BufferAttribute(R, 1));
-    g.computeBoundingBox();
-    const { min, max } = g.boundingBox;
-    const shift = -(min.z + max.z) / 2;
-    g.translate(0, 0, shift);
-    g.computeBoundingBox(); g.computeBoundingSphere();
-    const profile = roundedRectProfile(hw - 0.08, y0 + 0.05, y1 - 0.08, 0.26, 0.05, 4);
-    return { geometry: g, len: max.z - min.z, front: (max.z - min.z) / 2, shift, profile };
-  };
-  const frontCar = section(CUT_FRONT, 1), rearCar = section(CUT_REAR, -1);
-  // the rear car's axle behind its front wall (m)
-  rearCar.arm = CUT_REAR - REAR_AXLE;
-  return { geometry, height: geometry.boundingBox.max.y, front: geometry.boundingBox.max.z, frontCar, rearCar };
-}
-
 // The joint between the two cars of an articulated bus (js/bus-joint.js), one mesh: the accordion bellows round the
 // body's cross-section (`profile`), spanned between the end walls and bent with the bus (setBellowsBend), and the
 // turntable under them. Its own geometry per bus (rewritten only when the bend changes); vertex colours: the crests a
-// dark grey, the valleys black, the turntable steel. Origin: the hinge on the ground, +z towards the front car.
+// light grey, the valleys dark, the turntable steel. Origin: the hinge on the ground, +z towards the front car.
 function bellowsGeometry(profile, gap) {
   const rings = bellowsRingCount(), n = profile.length;
   // the turntable: a flat disc on the floor between the cars, and its ring
@@ -298,7 +125,7 @@ function bellowsGeometry(profile, gap) {
   const count = rings * n + tableCount;
   const position = new Float32Array(count * 3), colour = new Float32Array(count * 3);
   for (let r = 0; r < rings; r++) {
-    const c = r === 0 || r === rings - 1 ? 0.02 : r % 2 ? 0.05 : 0.008;
+    const c = r === 0 || r === rings - 1 ? 0.02 : r % 2 ? 0.52 : 0.1;
     for (let k = 0; k < n; k++) colour.set([c, c, c * 1.05], (r * n + k) * 3);
   }
   position.set(table.attributes.position.array, rings * n * 3);
@@ -323,62 +150,6 @@ function setBellowsBend(g, bend) {
   g.computeBoundingSphere();
 }
 
-// The VBD livery on the model (Gemeinde Davos photo, Citaro no. 9): white body with the yellow lower body, dark glazing, grey trims, lit head- and tail-lights,
-// black tyres (colours in linear space)
-function createCitaroMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.35, metalness: 0.15 });
-  const part = attribute('aPart', 'float'), is = (k) => step(k - 0.5, part).mul(step(part, k + 0.5));
-  const y = positionGeometry.y;
-  // VBD: white, the lower body yellow — up to just under the windows on the sides, the bumper at the front
-  const skirtTop = mix(float(0.98), float(0.64), smoothstep(0.55, 0.75, normalGeometry.z.abs()));
-  const body = mix(vec3(0.86, 0.87, 0.88), vec3(0.86, 0.56, 0.0), smoothstep(skirtTop.add(0.02), skirtTop.sub(0.02), y));
-  // (the front: one black pane from pillar to pillar, the windscreen and its frame up to the roof's edge, as on the real
-  // bus; the destination display lies behind the top of it, js/bus-signs.js)
-  const screen = is(2).mul(smoothstep(0.55, 0.65, normalGeometry.z)).mul(step(1.17, y)), glass = is(1).max(screen);
-  let colour = body;
-  colour = mix(colour, vec3(0.1, 0.1, 0.105), is(2));
-  colour = mix(colour, vec3(0.004, 0.005, 0.007), glass);
-  colour = mix(colour, vec3(1, 0.95, 0.85), is(3));
-  colour = mix(colour, vec3(0.5, 0.02, 0.02), is(4));
-  colour = mix(colour, vec3(0.015, 0.015, 0.015), is(5));
-  colour = mix(colour, vec3(0.7, 0.7, 0.7), is(6));
-  m.colorNode = colour;
-  m.emissiveNode = vec3(1, 0.92, 0.75).mul(is(3).mul(0.8)).add(vec3(0.6, 0.02, 0.02).mul(is(4).mul(0.4)));
-  // Tinted glazing, nearly black from outside as on the real buses
-  m.roughnessNode = mix(mix(float(0.35), float(0.12), glass), float(0.9), is(5));
-  m.metalnessNode = mix(float(0.15), float(0.2), glass);
-  return m;
-}
-
-// The Gemeinde Davos logo the buses carry (the Davos coat of arms from assets/logos, js/logos.js, beside "GEMEINDE
-// DAVOS / Verkehrsbetrieb" lettered here), white-backed decals: on both sides behind the middle door and small on the
-// front below the windscreen, as on the fleet (photo of Citaro no. 9). The lettering shows until the arms load.
-function davosLogoTexture() {
-  const c = document.createElement('canvas');
-  c.width = 640; c.height = 160;
-  const ctx = c.getContext('2d');
-  const draw = (arms) => {
-    ctx.clearRect(0, 0, c.width, c.height);
-    const s = 136, x0 = 12;
-    if (arms) drawLogo(ctx, arms.img, arms.aspect, x0, 12, s, s);
-    else { ctx.fillStyle = '#1d4f9c'; ctx.fillRect(x0 + 20, 16, s - 40, s - 8); }
-    ctx.fillStyle = '#1d4f9c'; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-    ctx.font = '600 34px Inter, Arial, sans-serif'; ctx.fillText('GEMEINDE', x0 + s + 18, 58);
-    ctx.font = '800 64px Inter, Arial, sans-serif'; ctx.fillText('DAVOS', x0 + s + 14, 116);
-    ctx.font = '500 24px Inter, Arial, sans-serif'; ctx.fillText('Verkehrsbetrieb', x0 + s + 18, 146);
-  };
-  draw(null);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  logoIndex().then((index) => {
-    const e = index['davos-coa'];
-    if (!e) return;
-    return logoImage(e).then((img) => { draw({ img, aspect: e.aspect }); t.needsUpdate = true; });
-  }).catch((error) => console.warn('[vbd] logo', error));
-  return t;
-}
-
 export function buildVBD(scene) {
   const group = new THREE.Group();
   group.name = 'VBD';
@@ -388,10 +159,13 @@ export function buildVBD(scene) {
   const idle = { group, update() {}, collidePlayer() {}, bodies: [], buses: [] };
   if (!routes.length) return idle;
 
-  const geometry = busGeometry(), material = createBusMaterial();
-  const tyres = new THREE.MeshStandardNodeMaterial({ color: 0x111111, roughness: 0.9, metalness: 0 });
-  // (the signs, the hazard lamps and the open door are placed on the Citaro model: they show once it is in)
-  const signs = signGeometry(), hazards = hazardGeometry(), doors = doorGeometry(), lamps = lampMaterial();
+  const citaro = buildCitaro(), material = createCitaroMaterial();
+  const bellowsMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.05, side: THREE.DoubleSide });
+  // (the displays and the open doors, placed on the 12 m bus; the articulated one's moved with its two cars)
+  const { frontCar, rearCar } = citaro, doorPaint = doorMaterial();
+  const solo = { signs: signGeometry(), doors: doorGeometry() };
+  const artFront = { signs: signGeometry({ rear: false, shift: frontCar.shift }), doors: doorGeometry({ doors: [0, 1], shift: frontCar.shift }) };
+  const artRear = { signs: signGeometry({ front: false, shift: rearCar.shift }), doors: doorGeometry({ doors: [1, 2], shift: rearCar.shift }) };
   const rand = (() => { let s = 20261030; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 1) >>> 0) / 4294967296; })();
 
   // The route a bus takes on from the end of `r`: the line's route starting nearest there (preferring the longest). The
@@ -406,7 +180,35 @@ export function buildVBD(scene) {
     return nearest(r.ref) || nearest(RING[r.ref]) || routes.find((q) => q.ref === r.ref && q.from === r.to) || r;
   }
 
-  const buses = [];
+  // The fleet: 1 to 10 the 12 m buses, from 12 on the articulated ones, each with its own plate
+  const buses = [], numbers = { solo: 1, art: 12 };
+  let plate = 0;
+  /** A bus's meshes: per car its body, its displays (both lod.near), its far shape, its open doors */
+  function dress(b) {
+    b.data = busData(plate++, b.art ? numbers.art++ : numbers.solo++);
+    b.lod = { far: false, near: [], box: [], shadow: [], doors: [] };
+    const sign = signMaterial(b.route);
+    const car = (shape, own) => {
+      const obj = new THREE.Group(), body = new THREE.Mesh(shape.geometry, material), far = new THREE.Mesh(shape.far, material);
+      const display = new THREE.Mesh(own.signs, sign), doors = new THREE.Mesh(own.doors, doorPaint);
+      body.castShadow = body.receiveShadow = far.receiveShadow = true;
+      far.visible = doors.visible = false;
+      Object.assign(body.userData, b.data); Object.assign(far.userData, b.data);
+      obj.add(body, far, display, doors);
+      group.add(obj);
+      b.lod.near.push(body, display); b.lod.box.push(far); b.lod.shadow.push(body); b.lod.doors.push(doors);
+      return { obj, display };
+    };
+    const front = car(b.art ? frontCar : citaro, b.art ? artFront : solo);
+    b.mesh = front.obj; b.display = front.display;
+    if (!b.art) return;
+    b.frontLen = frontCar.len; b.rearLen = rearCar.len; b.len = frontCar.len + JOINT + rearCar.len; b.rearArm = rearCar.arm;
+    const rear = car(rearCar, artRear);
+    b.rear = rear.obj; b.rearDisplay = rear.display;
+    b.joint = new THREE.Mesh(bellowsGeometry(frontCar.profile, JOINT), bellowsMaterial);
+    b.joint.castShadow = true;
+    group.add(b.joint);
+  }
   for (const [ref, count] of Object.entries(FLEET)) {
     const own = routes.filter((r) => r.ref === ref).sort((a, b) => b.len - a.len);
     if (!own.length) continue;
@@ -415,16 +217,9 @@ export function buildVBD(scene) {
     for (let i = 0; i < count; i++) {
       const route = main[i % main.length];
       const k = Math.floor(i / main.length), n = Math.ceil(count / main.length);
-      const bus = new THREE.Group();
-      const body = new THREE.Mesh(geometry.body, material);
-      body.castShadow = body.receiveShadow = true;
-      const wheels = new THREE.Mesh(geometry.wheels, tyres);
-      const display = new THREE.Mesh(signs, signMaterial(route));
-      display.visible = false;
-      bus.add(body, wheels, display);
-      group.add(bus);
-      const art = ARTICULATED.has(ref);
-      buses.push({ route, s: route.len * (0.1 + 0.8 * (k + 0.5) / n), speed: 0, dwell: rand() * 10, served: -1, y: undefined, mesh: bus, display, ref, art, len: art ? 18.2 : LENGTH, frontLen: LENGTH });
+      const art = ARTICULATED.has(ref), b = { route, s: route.len * (0.1 + 0.8 * (k + 0.5) / n), speed: 0, dwell: rand() * 10, served: -1, y: undefined, ref, art, len: LENGTH, frontLen: LENGTH };
+      dress(b);
+      buses.push(b);
     }
   }
 
@@ -583,6 +378,21 @@ export function buildVBD(scene) {
     return Infinity;
   }
 
+  // The lamps of a bus in service and how far its wheels have rolled: braking (and standing), the right indicator before
+  // a stop, the left one when it is about to leave and as it pulls out, both while it stops for the player
+  const STOP_AHEAD = 30, PULL_OUT = 10;
+  function signals(b, before, dt) {
+    const l = b.data.lamps;
+    spin(b, b.speed * dt);
+    b.braking = b.speed < before - 0.3 * dt ? 0.25 : (b.braking || 0) - dt;
+    l.x = b.braking > 0 || b.speed < 0.05 ? 1 : 0;
+    const stop = b.dwell > 0 ? null : nextStop(b.route.stops, b.s, b.served), near = stop && stop.s - b.s < STOP_AHEAD;
+    l.y = b.hailed || (b.dwell > 0 ? b.dwell < 2.5 : !near && b.served >= 0 && b.s - b.served < PULL_OUT) ? 1 : 0;
+    l.z = b.hailed || near ? 1 : 0;
+    l.w = 1;
+  }
+  const spin = (b, d) => { b.data.bus.z = (b.data.bus.z + d / WHEEL_RADIUS) % (2 * Math.PI); };
+
   function step(dt, player, barriers = [], traffic = null) {
     frameDt = dt; framePlayer = player; frameBarriers = barriers; frameTraffic = traffic;
     for (const b of buses) {
@@ -591,8 +401,10 @@ export function buildVBD(scene) {
       if (closed !== !!b.diverted) divert(b, closed);
       if (b.diverted) continue;
       if (b.push > 0) b.push -= dt;
-      if (b.hailed) { stepHailed(b, b.route, dt, limits); continue; }
-      if (stepBus(b, b.route, dt, limits, rand) === 'end') nextLeg(b);
+      const before = b.speed;
+      if (b.hailed) stepHailed(b, b.route, dt, limits);
+      else if (stepBus(b, b.route, dt, limits, rand) === 'end') nextLeg(b);
+      signals(b, before, dt);
     }
   }
 
@@ -683,13 +495,18 @@ export function buildVBD(scene) {
     if (b.rearBody) b.rearBody.own = true;
   }
   // { x, y (the ground under the front car, road top included), z, yaw, pitch, roll, speed, dt, solid (left standing:
-  // both cars solid; driven: the rear car only, `own`: the player does not run into it) }
-  function pose(b, { x, y, z, yaw, pitch = 0, roll = 0, speed = 0, dt = 0, solid = false }) {
+  // both cars solid; driven: the rear car only, `own`: the player does not run into it), lamps (the player's car's state:
+  // brake, left, right, reversing) }
+  function pose(b, { x, y, z, yaw, pitch = 0, roll = 0, speed = 0, dt = 0, solid = false, lamps = null }) {
     const i = buses.indexOf(b);
     if (i < 0) return;
     b.mesh.position.set(x, y, z);
     b.mesh.rotation.set(pitch, yaw, roll, 'YXZ');
     b.y = y - ROAD_TOP; b.cx = x; b.cy = b.y; b.cz = z; b.yaw = yaw;
+    spin(b, speed * dt);
+    // (left standing: the lights out, its hazard lamps on; the car's indicators come flashing, 2: as they are)
+    if (solid) b.data.lamps.set(0, 1, 1, 0);
+    else if (lamps) b.data.lamps.set(lamps.x, lamps.y * 2, lamps.z * 2, lamps.w > 0.5 ? 3 : 1);
     const fl = b.art && b.rear ? b.frontLen : LENGTH;
     setBody(bodies[i], x, b.y, z, yaw, fl / 2, solid);
     if (b.art && b.rear) {
@@ -703,6 +520,7 @@ export function buildVBD(scene) {
   }
   function park(b) {
     b.held = false; b.parked = true;
+    b.data.lamps.set(0, 1, 1, 0);
     const i = buses.indexOf(b);
     if (i < 0) return;
     const fl = b.art && b.rear ? b.frontLen : LENGTH;
@@ -744,12 +562,10 @@ export function buildVBD(scene) {
     showSign(b);
   }
 
-  // Near: the model, its decals and display, casting shadows within SHADOW_DISTANCE; far: the box (b.lod, set once
-  // the model is in)
+  // Near: the bus with its displays, casting shadows within SHADOW_DISTANCE; far: its simple shape
   function levelOfDetail(eye) {
     if (!eye) return;
     buses.forEach((b, i) => {
-      if (!b.lod) return;
       const d = Math.hypot((b.cx ?? 1e7) - eye.x, (b.cy ?? 0) - eye.y, (b.cz ?? 1e7) - eye.z);
       const far = b.lod.far ? d > FAR_LOD - 20 : d > FAR_LOD;
       if (far !== b.lod.far) {
@@ -759,11 +575,9 @@ export function buildVBD(scene) {
       }
       const shadow = !far && d < SHADOW_DISTANCE;
       for (const o of b.lod.shadow) o.castShadow = shadow;
-      // the hazard lamps of a bus stopped off its stops or left standing; the front door open at a stop
-      const near = !b.lod.far, hazard = near && !!(b.hailed || b.parked);
-      const open = near && !!(b.open || (!b.held && !b.parked && (b.speed || 0) < 0.05 && (b.hailed || b.dwell > 1)));
-      for (const o of b.lod.hazard) if (o.visible !== hazard) o.visible = hazard;
-      if (b.lod.door.visible !== open) b.lod.door.visible = open;
+      // the doors open at a stop, for the player it has stopped for, and for the line driven by the player
+      const open = !b.lod.far && !!(b.open || (!b.held && !b.parked && (b.speed || 0) < 0.05 && (b.hailed || b.dwell > 1)));
+      for (const o of b.lod.doors) if (o.visible !== open) o.visible = open;
     });
   }
 
@@ -807,81 +621,6 @@ export function buildVBD(scene) {
       if (mode !== 'person') controllers?.reportCollision(pe, b, 'vehicle', contact.x, b.y + 0.6, contact.z, contact.nx, 0, contact.nz, speed);
     }
   }
-
-  // The Citaro model replaces the box bodies once it is in (they stay if it can't be loaded)
-  loadCitaro().then(({ geometry: citaro, height, front, frontCar, rearCar }) => {
-    const citaroMaterial = createCitaroMaterial();
-    const bellowsMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.05, side: THREE.DoubleSide });
-    // The Gemeinde Davos decals (planes just off the body: both sides, the front)
-    const decalMaterial = new THREE.MeshStandardNodeMaterial({ map: davosLogoTexture(), transparent: true, roughness: 0.4, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    const halfW = citaro.boundingBox.max.x;
-    const decalSide = new THREE.PlaneGeometry(1.3, 0.325), decalFront = new THREE.PlaneGeometry(0.56, 0.14);
-    const addDecals = (obj, frontZ, sideZ) => {
-      const added = [];
-      for (const side of [-1, 1]) {
-        const d = new THREE.Mesh(decalSide, decalMaterial);
-        d.rotation.y = side * Math.PI / 2;
-        d.position.set(side * (halfW + 0.012), 1.13, sideZ);
-        added.push(d);
-      }
-      if (frontZ !== null) {
-        const f = new THREE.Mesh(decalFront, decalMaterial);
-        f.position.set(-0.42, 0.8, frontZ + 0.012); // (left of the front as one faces the bus)
-        added.push(f);
-      }
-      obj.add(...added);
-      return added;
-    };
-    // The far box: the lettered box body with its wheels in one geometry, stretched to the car's length
-    const boxGeometry = mergeParts([geometry.body, geometry.wheels]), boxMaterial = createBusMaterial(true);
-    const farBox = (len) => {
-      const m = new THREE.Mesh(boxGeometry, boxMaterial);
-      m.scale.set(1, height / 3.49, len / LENGTH);
-      m.receiveShadow = true;
-      m.visible = false;
-      return m;
-    };
-    // The displays and lamps of the articulated bus's two cars: placed on the 12 m model, moved with its two pieces
-    const artSigns = signGeometry({ rear: false, shift: frontCar.shift }), artRear = signGeometry({ front: false, shift: rearCar.shift });
-    const artHazards = hazardGeometry({ rear: false, shift: frontCar.shift }), artRearHazards = hazardGeometry({ front: false, shift: rearCar.shift });
-    const artDoor = doorGeometry({ shift: frontCar.shift });
-    const lamp = (geometry) => { const m = new THREE.Mesh(geometry, lamps); m.visible = false; return m; };
-    for (const b of buses) {
-      for (const child of [...b.mesh.children]) if (child !== b.display) b.mesh.remove(child);
-      const body = new THREE.Mesh(b.art ? frontCar.geometry : citaro, citaroMaterial);
-      body.castShadow = body.receiveShadow = true;
-      const box = farBox(b.art ? frontCar.len : LENGTH);
-      b.mesh.add(body, box);
-      const hazard = lamp(b.art ? artHazards : hazards), door = lamp(b.art ? artDoor : doors);
-      b.mesh.add(hazard, door);
-      b.display.visible = true;
-      b.lod = { far: false, near: [body, b.display], box: [box], shadow: [body], hazard: [hazard], door };
-      if (b.art) {
-        b.frontLen = frontCar.len; b.rearLen = rearCar.len; b.len = frontCar.len + JOINT + rearCar.len;
-        // (the rear car: a group of its model, decals and far box, placed as one)
-        b.rear = new THREE.Group();
-        const rearBody = new THREE.Mesh(rearCar.geometry, citaroMaterial);
-        rearBody.castShadow = rearBody.receiveShadow = true;
-        const rearBox = farBox(rearCar.len);
-        const rearHazard = lamp(artRearHazards);
-        b.rearDisplay = new THREE.Mesh(artRear, b.display.material);
-        b.rear.add(rearBody, rearBox, b.rearDisplay, rearHazard);
-        b.lod.hazard.push(rearHazard);
-        b.rearArm = rearCar.arm;
-        b.joint = new THREE.Mesh(bellowsGeometry(frontCar.profile, JOINT), bellowsMaterial);
-        b.joint.castShadow = true;
-        group.add(b.rear, b.joint);
-        bodies[buses.indexOf(b)].halfL = b.len / 2;
-        b.display.geometry = artSigns;
-        b.lod.near.push(rearBody, b.rearDisplay, ...addDecals(b.mesh, frontCar.front, -frontCar.len * 0.12), ...addDecals(b.rear, null, rearCar.len * 0.1));
-        b.lod.box.push(rearBox);
-        b.lod.shadow.push(rearBody);
-      } else {
-        b.lod.near.push(...addDecals(b.mesh, front, -0.6));
-      }
-    }
-    place();
-  }).catch((error) => console.warn('[vbd] Citaro model:', error));
 
   group.userData.stats = { buses: buses.length, lines: [...new Set(buses.map((b) => b.ref))], routes: routes.length };
   return {

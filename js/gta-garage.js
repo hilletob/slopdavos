@@ -1,14 +1,17 @@
 import * as THREE from 'three/webgpu';
-import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial, buildSteerableWheelGeo } from './actor-models.js';
+import { BODY_SPECS, OWN_PLATE, buildCarGeometry, createLoftedCarMaterial, buildSteerableWheelGeo } from './actor-models.js';
 import { distanceToBox, TAKE_RADIUS } from './hijack.js';
 import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT } from './vehicle-specs.js';
 import { QUALITY } from './quality.js';
+import { drawnHeight, loadYards, springs, wheelPlane } from './drawn-ground.js';
+import { ownPlate } from './plates.js';
 
 // js/gta-garage.js
 // The GTA mode (js/gta.js, js/gta-takeover.js): the cars that come with the player's homes (js/homebase.js
 // garageCars), standing in the bays of their yards. One is got into like a car parked in a car park, and from there
 // on it is a taken car like any other (js/gta-takeover.js setPlayerCarBody({ kind: 'traffic', own: car, … }): the
 // traffic's body in the car's paint, with the model's livelier drive); this module draws and keeps the ones standing.
+// They stand on the ground as it is drawn (js/drawn-ground.js), on their four wheels, and each carries a plate of its own.
 // Left somewhere, a car stands where it was got out of, solid, and is back in its bay once the player is far away.
 // setCars() says which cars there are: a home bought brings its cars, a home full of WEF tenants loses them (one the
 // player is driving just then is driven on, and goes when it has been left behind).
@@ -20,7 +23,7 @@ const SHOW_RADIUS = QUALITY.mobile ? 160 : 420;
 /** The outline of a body of the traffic: { halfW, halfL, top } */
 export function carOutline(bodyType) {
   const spec = BODY_SPECS[bodyType] || BODY_SPECS.sedan;
-  return { halfW: Math.max(...spec.halfWidth.map((w) => w[1])), halfL: (spec.zFront - spec.zRear) / 2, top: bodyType === 'van' ? 2.0 : 1.55 };
+  return { halfW: Math.max(...spec.halfWidth.map((w) => w[1])), halfL: (spec.zFront - spec.zRear) / 2, top: spec.top ?? 1.55 };
 }
 
 /** The standing car the pedestrian at `player` ({ x, y?, z }) can get into: { car, distance } or null */
@@ -39,10 +42,21 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
   const group = new THREE.Group();
   group.name = 'GtaGarage';
   scene.add(group);
-  // { id, base, bodyType, label, tune, paint, home: { x, z, heading }, x, z, heading, y, dims, held, gone, visual, collider, body }
+  // { id, base, bodyType, label, tune, paint, plate, home: { x, z, heading }, x, z, heading, y, stance, dims, held, gone, visual, collider, body }
   let cars = [];
   const saved = new Map(); // where the cars stood when the game was saved (restore() may come before setCars())
-  const ground = (x, z, y) => cm.getGroundHeight(x, z, 'car', y);
+  // How q stands on its four wheels (js/drawn-ground.js wheelPlane); true when that is new
+  function settle(q) {
+    const { wheelZ, wheelX } = BODY_SPECS[q.bodyType] || BODY_SPECS.sedan, was = q.stance;
+    const s = q.stance = wheelPlane(q.x, q.z, q.heading, wheelZ, wheelX, (x, z) => drawnHeight(x, z, q.y));
+    q.y = s.y;
+    if (q.collider) q.collider.position.y = s.y;
+    return !was || ['y', 'pitch', 'roll', 'warp'].some((k) => Math.abs(s[k] - was[k]) > 1e-3);
+  }
+  // The yard under it may only be known a moment later
+  function awaitYards(q) {
+    loadYards(q.x, q.z).then((fresh) => { if (fresh) for (const c of cars) if (!c.held && settle(c) && c.visual) place(c); });
+  }
 
   function drop(q) {
     const i = trafficBodies && q.body ? trafficBodies.indexOf(q.body) : -1;
@@ -54,14 +68,16 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
   function stand(q) {
     drop(q);
     if (q.held) return;
-    const y = q.y = ground(q.x, q.z);
-    const d = q.dims;
+    q.y = undefined;
+    settle(q);
+    const y = q.y, d = q.dims;
     q.collider = { type: 'takenCar', position: { x: q.x, y, z: q.z }, heading: q.heading, dims: { halfW: d.halfW, halfL: d.halfL, top: d.top } };
     if (trafficBodies) {
       q.body = { x: q.x, z: q.z, prevX: q.x, prevZ: q.z, y, sin: Math.sin(q.heading), cos: Math.cos(q.heading), halfW: d.halfW, halfL: d.halfL, mass: d.mass, vx: 0, vz: 0, angularVel: 0, parked: 'taken' };
       trafficBodies.push(q.body);
     }
     if (q.visual) place(q);
+    awaitYards(q);
   }
 
   // The standing car's model: the traffic's body in its paint (the shared lofted material: no shader of its own) on
@@ -71,7 +87,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     const spec = BODY_SPECS[q.bodyType] || BODY_SPECS.sedan;
     const geo = buildCarGeometry(spec, false);
     geo.setAttribute('paintColor', new THREE.InstancedBufferAttribute(new Float32Array(q.paint), 3));
-    geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
+    geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array([0, 0, 0, OWN_PLATE + q.plate]), 4));
     const mesh = new THREE.InstancedMesh(geo, createLoftedCarMaterial(spec), 1);
     mesh.setMatrixAt(0, new THREE.Matrix4());
     mesh.castShadow = mesh.receiveShadow = true;
@@ -80,7 +96,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     root.name = `GarageCar_${q.id}`;
     root.add(mesh);
     const wheelMat = createLoftedCarMaterial(BODY_SPECS.sedan, 0xffbe14); // (the traffic's, cached)
-    const scale = spec.wheelRadius / 0.35;
+    const scale = spec.wheelRadius / BODY_SPECS.sedan.wheelRadius;
     for (const side of [-1, 1]) {
       const g = wheelGeo[side] ||= buildSteerableWheelGeo(BODY_SPECS.sedan, side);
       for (const wz of [spec.wheelZ, -spec.wheelZ]) {
@@ -88,29 +104,32 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
         tire.position.set(side * spec.wheelX, spec.wheelRadius, wz);
         tire.scale.setScalar(scale);
         tire.castShadow = true;
+        // (warp > 0: the ground stands higher under the front left wheel and the rear right one)
+        tire.userData = { rest: spec.wheelRadius, warp: side * Math.sign(wz) };
         root.add(tire);
       }
     }
-    q.wheelbase = spec.wheelZ;
-    q.track = spec.wheelX;
     return root;
   }
-  // on the slope, like the stand-ins of js/gta.js
+  // On its wheels as settle() found the ground: pitched and rolled with it, the springs taking up a kerb under one wheel or a twist
   function place(q) {
-    const v = q.visual, fx = Math.sin(q.heading), fz = Math.cos(q.heading), L = q.wheelbase, T = q.track;
-    const y = q.y = ground(q.x, q.z);
-    if (q.collider) q.collider.position.y = y;
-    v.position.set(q.x, y, q.z);
+    const v = q.visual, { y, pitch, roll, warp } = q.stance;
+    const { up, down, lift } = springs(warp);
+    v.position.set(q.x, y + lift, q.z);
     v.rotation.order = 'YXZ';
-    const front = ground(q.x + fx * L, q.z + fz * L, y), back = ground(q.x - fx * L, q.z - fz * L, y);
-    const left = ground(q.x + fz * T, q.z - fx * T, y), right = ground(q.x - fz * T, q.z + fx * T, y);
-    v.rotation.set(Math.atan2(back - front, 2 * L), q.heading, Math.atan2(left - right, 2 * T));
+    v.rotation.set(pitch, q.heading, roll);
+    for (const tire of v.children) if (tire.userData.warp) tire.position.y = tire.userData.rest + (tire.userData.warp * warp > 0 ? up : -down);
     v.updateMatrixWorld(true);
   }
+  let looks = 0;
   function showNear(p) {
+    looks++;
     for (const q of cars) {
       const near = !q.held && Math.hypot(q.x - p.x, q.z - p.z) < SHOW_RADIUS;
-      if (near && !q.visual) { q.visual = modelOf(q); group.add(q.visual); place(q); } else if (near && !q.visual.visible) place(q); // (the terrain may have sharpened)
+      if (near && !q.visual) { q.visual = modelOf(q); group.add(q.visual); settle(q); place(q); }
+      // (now and then again: the raised sidewalks come with the cells of js/world-stream.js on a phone, a cell of yards
+      // that could not be fetched is asked for once more)
+      else if (near && looks % 4 === 0) { if (settle(q) || !q.visual.visible) place(q); awaitYards(q); }
       if (q.visual) q.visual.visible = near;
     }
   }
@@ -138,7 +157,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
       const at = saved.get(c.id) || c;
       const outline = carOutline(c.bodyType);
       const q = {
-        id: c.id, base: c.base, bodyType: c.bodyType, label: c.label, tune: c.tune, paint: c.paint,
+        id: c.id, base: c.base, bodyType: c.bodyType, label: c.label, tune: c.tune, paint: c.paint, plate: ownPlate(c.slot || 0),
         home: { x: c.x, z: c.z, heading: c.heading }, x: at.x, z: at.z, heading: at.heading, y: 0,
         dims: { ...outline, mass: TRAFFIC_MASS[c.bodyType] || TRAFFIC_MASS_DEFAULT }, held: false, gone: false, visual: null, collider: null, body: null
       };

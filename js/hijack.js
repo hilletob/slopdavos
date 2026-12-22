@@ -14,6 +14,8 @@
 // pool car gets its own paint back and the parked car is back in its bay, as soon as the player is away (bayIsClear).
 // Pure data and functions (no three.js), shared by the game and the tests.
 
+import { PV5_KINDS, isPv5, pv5Drive } from './kia-pv5-shape.js';
+
 /** How close (m) the pedestrian must stand to the outline of a car / bus / bike to take it */
 export const TAKE_RADIUS = { car: 3, bus: 5, bike: 2 };
 /** A car is taken only while it stands or crawls (m/s); a bus while it stands (a moving one is flagged down first) */
@@ -24,8 +26,8 @@ export const RELEASE_DISTANCE = 600;
 export const MAX_LEFT = 6;
 
 /** The traffic's body classes (js/traffic.js KINDS) in the prompt */
-export const TRAFFIC_LABELS = { sedan: 'estate car', hatch: 'hatchback', suv: 'SUV', van: 'minibus', taxi: 'taxi', truck: 'box lorry', t3: 'VW T3', police: 'patrol car' };
-export const trafficLabel = (car) => (car?.isPolice ? TRAFFIC_LABELS.police : TRAFFIC_LABELS[car?.bodyType] || 'car');
+export const TRAFFIC_LABELS = { sedan: 'estate car', hatch: 'hatchback', suv: 'SUV', taxi: 'taxi', truck: 'box lorry', t3: 'VW T3', police: 'patrol car' };
+export const trafficLabel = (car) => (car?.isPolice ? TRAFFIC_LABELS.police : car?.isTaxi ? TRAFFIC_LABELS.taxi : PV5_KINDS[car?.bodyType]?.label || TRAFFIC_LABELS[car?.bodyType] || 'car');
 
 /**
  * The player car's handling for a body (js/controllers.js CAR_DRIVE's fields): the cars on the van's tuning with their
@@ -33,6 +35,7 @@ export const trafficLabel = (car) => (car?.isPolice ? TRAFFIC_LABELS.police : TR
  * circle: ~6 m for the solo Citaro, the articulated one driven as one rigid bus with its front car's).
  */
 export function driveFor(kind, { wheelbase = 2.6, police = false } = {}) {
+  if (isPv5(kind)) return pv5Drive(kind);
   if (kind === 'truck') {
     // the 7.5-tonner: slower and heavier than a car, livelier than the bus, the box making it roll in the bends
     return { speed: 24, reverseSpeed: 6, acceleration: 2.2, powerSpeed: 10, rolling: 0.22, drag: 0.001, coast: 0.5, brake: 7, wheelbase, grip: 7.5, cornering: 5.5 };

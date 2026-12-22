@@ -12,6 +12,7 @@ import { surfaceHeight, deckHeight, groundHeight, roadTunnelAt, getLandwasserTun
 import { QUALITY, skipped } from './quality.js';
 import {
   BODY_SPECS,
+  OWN_PLATE,
   BUS_SPEC,
   buildCarGeometry,
   buildCarProxyGeometry,
@@ -29,13 +30,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, cos, mix, positionGeometry, positionLocal, sin, step, vec3 } from 'three/tsl';
 import { inService } from './hijack.js';
 import { T3, T3_PAINTS, createVwT3Traffic, lampCode } from './vw-t3.js';
+import { createPv5Mesh, createPv5Wheels, createPv5Sign, lampCode as pv5Lamps } from './kia-pv5.js';
+import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
+import { taxiPlate } from './plates.js';
 import { QUAD_MODEL, QUAD_PAINTS, QUAD_WHEELS, createQuadInstances } from './quad.js';
 import { VEHICLE_SPECS, TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT, playerContact, playerMass } from './vehicle-specs.js';
 import { GEO } from './geo.js';
 
 // js/traffic.js
 // Manhattan traffic and pedestrians on the road graph road-network.js derives from the city as built:
-// - 100 European cars (estates, hatchbacks, compact SUVs, minibuses, taxis, two VW T3s, a police car) keep to their lanes and follow the vehicle
+// - 100 European cars (estates, hatchbacks, compact SUVs, taxis, Kia PV5 vans, two VW T3s, a police car) keep to their lanes and follow the vehicle
 //   ahead (Intelligent Driver Model), change lanes to overtake or to reach a turn lane, turn into other streets,
 //   stop for the signals street-details.js shows, give way to oncoming traffic when turning left, to the avenue at
 //   unsignalized corners and to pedestrians on crosswalks, and never enter an intersection they can't clear.
@@ -199,26 +203,32 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     };
   }
 
-  // European body classes (actor-models.js): estate ('sedan', also the police car), hatchback, compact SUV, minibus,
+  // European body classes (actor-models.js): estate ('sedan', also the police car), hatchback, compact SUV,
   // the taxi (an estate with a roof sign) and the 7.5-tonne box lorry, each with separate spinning wheels; and the VW T3
-  // ('t3', js/vw-t3.js: a mesh and a material of its own, its axles not the same way from the middle)
-  const KINDS = ['taxi', 'sedan', 'hatch', 'suv', 'van', 'truck', 't3'];
-  const SPECS = { ...BODY_SPECS, t3: T3 };
+  // ('t3', js/vw-t3.js: a mesh and a material of its own, its axles not the same way from the middle); and the Kia PV5s,
+  // the vans of the pool (js/kia-pv5.js, likewise), in their chassis variants: on the mobile profile, where every kind of
+  // body is two draws and its own vertices, only the passenger and the cargo van, which share theirs
+  const PV5_POOL = QUALITY.mobile ? ['pv5', 'pv5cargo'] : ['pv5cargo', 'pv5', 'pv5box', 'pv5high', 'pv5camper', 'pv5pickup', 'pv5cargo', 'pv5', 'pv5high', 'pv5cargo'];
+  const KINDS = ['taxi', 'sedan', 'hatch', 'suv', 'truck', 't3', ...new Set(PV5_POOL)];
+  const SPECS = { ...BODY_SPECS, ...PV5_KINDS, t3: T3 };
+  const PV5_TAXI = 21; // (one of the taxis is a passenger PV5, in yellow, with its own roof sign)
   const T3_SLOTS = new Set([12, 32]); // (their places in the pool: two, on the mobile profile's 40 cars as well)
   const carWheelLeftGeo = buildSteerableWheelGeo(BODY_SPECS.sedan, -1);
   const carWheelRightGeo = buildSteerableWheelGeo(BODY_SPECS.sedan, 1);
   const carWheelMat = createLoftedCarMaterial(BODY_SPECS.sedan, 0xffbe14);
 
   const policeWhite = new THREE.Color(0xf6f9fc);
-  // Swiss car colours: mostly grey, silver, black, white and dark blue, a few reds, greens and browns; Post yellow
-  // for some of the vans; taxis black, white or dark grey
+  // Swiss car colours: mostly grey, silver, black, white and dark blue, a few reds, greens and browns; taxis black, white or dark grey
   const swiss = [0xc3c7cb, 0x8e9399, 0x5a5f66, 0x2f3338, 0x15181c, 0xf1f2f3, 0xe6e7e8, 0x1f2f4d, 0x2b3f63, 0x8e1b1b, 0x2e3d33, 0x5a4636];
   const PALETTES = {
     taxi: [0x15181c, 0xf1f2f3, 0x2f3338],
     sedan: swiss,
     hatch: [...swiss, 0xb22d23, 0x6f8fa8],
     suv: [0x15181c, 0xf1f2f3, 0x8e9399, 0x2f3338, 0x1f2f4d, 0x3c4a3e],
-    van: [0xf1f2f3, 0xf1f2f3, 0x8e9399, 0x15181c, 0x1f2f4d, 0xffcc00],
+    // (the PV5's own colours: clear white, a pale sage, blue-grey, dark ocean; the works' vans mostly white)
+    pv5: [0xf0f1ef, 0x3d5560, 0x8d9a8c, 0x2a2d31, 0xc9ccc9, 0x5a7184],
+    pv5cargo: [0xf3f4f3, 0xf3f4f3, 0x3e5c86, 0xd8d9d6, 0x47604a],
+    pv5high: [0xf3f4f3, 0x9aa0a4], pv5box: [0xf3f4f3, 0x2f4a6b], pv5pickup: [0xb8521f, 0xf3f4f3], pv5camper: [0x7f927f, 0xc9b894],
     truck: [0xf1f2f3, 0xf1f2f3, 0x8e9399, 0x1f2f4d, 0xffcc00, 0xb8451f, 0x2e5d3a], // mostly white vans' lorries, a Post yellow and a brewery's red
     t3: T3_PAINTS
   };
@@ -229,26 +239,26 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   const cars = [];
   const counts = Object.fromEntries(KINDS.map((k) => [k, 0]));
-  let policeCount = 0;
+  let policeCount = 0, taxis = 0;
 
   for (let i = 0; i < NUM_CARS; i++) {
     const isPolice = (i % 100) === 6;
     const k = i % 20;
-    // 20% estates, 25% hatchbacks, 20% compact SUVs, 10% minibuses, 10% taxis (Davos has many), 15% box lorries (the
+    // 20% estates, 25% hatchbacks, 20% compact SUVs, 10% vans (the PV5s), 10% taxis (Davos has many), 15% box lorries (the
     // deliveries of a town at the end of its valley), spread through the pool (k = 3, 10, 17: the lanes fill in its order)
-    const bodyType = isPolice ? 'sedan' : T3_SLOTS.has(i) ? 't3' : k === 3 || k === 10 || k === 17 ? 'truck' : k < 2 ? 'taxi' : k < 7 ? 'sedan' : k < 13 ? 'hatch' : k < 18 ? 'suv' : 'van';
+    const bodyType = isPolice ? 'sedan' : T3_SLOTS.has(i) ? 't3' : i === PV5_TAXI ? 'pv5' : k === 3 || k === 10 || k === 17 ? 'truck' : k < 2 ? 'taxi' : k < 7 ? 'sedan' : k < 13 ? 'hatch' : k < 18 ? 'suv' : PV5_POOL[(2 * Math.floor(i / 20) + k - 18) % PV5_POOL.length];
     counts[bodyType]++;
     if (isPolice) policeCount++;
-    const isTaxi = bodyType === 'taxi', isSUV = bodyType === 'suv' || bodyType === 'van';
-    const col = isPolice ? policeWhite : pick(bodyType, i);
+    const pv5 = isPv5(bodyType), isTaxi = bodyType === 'taxi' || i === PV5_TAXI, isSUV = bodyType === 'suv';
+    const col = isPolice ? policeWhite : i === PV5_TAXI ? new THREE.Color(0xf2c200) : pick(bodyType, pv5 ? Math.floor(i / 20) + k : i);
     const spec = SPECS[bodyType];
     const half = (spec.zFront - spec.zRear) / 2;
-    const halfWidth = (bodyType === 't3' ? spec.halfWidth : Math.max(...spec.halfWidth.map((w) => w[1]))) - 0.02;
-    const v0 = bodyType === 'truck' ? 8.4 : bodyType === 't3' ? 8.8 : bodyType === 'van' ? 9.5 : 10; // (a laden lorry is the slowest thing on the road, 50 hp and a brick's shape not much quicker)
+    const halfWidth = (bodyType === 't3' || pv5 ? spec.halfWidth : Math.max(...spec.halfWidth.map((w) => w[1]))) - 0.02;
+    const v0 = bodyType === 'truck' ? 8.4 : bodyType === 't3' ? 8.8 : bodyType === 'pv5box' ? 9.2 : 10; // (a laden lorry is the slowest thing on the road, 50 hp and a brick's shape not much quicker)
     const car = createVehicle(false, half, halfWidth, spec.wheelZ, bodyType === 'truck' ? TRUCK_DRIVER : CAR_DRIVER, v0 + (i % 5) * 0.9);
     // paint as float32 values, so renderCar() can tell whether an instance slot's paint changes by comparing
     const paint = [Math.fround(col.r), Math.fround(col.g), Math.fround(col.b)];
-    Object.assign(car, { isTaxi, isPolice, isSUV, bodyType, paint });
+    Object.assign(car, { isTaxi, isPolice, isSUV, isElectric: pv5, bodyType, paint, plate: isTaxi ? taxiPlate(taxis++) : null });
     cars.push(car);
   }
 
@@ -259,6 +269,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   const t3s = createVwT3Traffic(Math.max(1, counts.t3));
   const bodies = { t3: { near: t3s.near, far: t3s.far } };
   for (const kind of KINDS) {
+    if (isPv5(kind)) bodies[kind] = { near: createPv5Mesh(kind, 'near', counts[kind]), far: createPv5Mesh(kind, 'far', counts[kind]) };
     if (bodies[kind]) continue;
     const n = Math.max(1, counts[kind]); // (never a zero-sized buffer: WebGPU would blank the frame)
     const mat = createLoftedCarMaterial(BODY_SPECS[kind]);
@@ -271,6 +282,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   }
   const bodyMeshes = Object.values(bodies).flatMap((b) => [b.near, b.far]);
 
+  const pv5Count = cars.filter((c) => c.isElectric).length;
+  const pv5WheelLeft = createPv5Wheels(-1, pv5Count * 2), pv5WheelRight = createPv5Wheels(1, pv5Count * 2), pv5Sign = createPv5Sign(1);
   const carWheelLeftInst = new THREE.InstancedMesh(carWheelLeftGeo, carWheelMat, NUM_CARS * 2);
   const carWheelRightInst = new THREE.InstancedMesh(carWheelRightGeo, carWheelMat, NUM_CARS * 2);
 
@@ -317,7 +330,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     for (const m of [bodies[kind].near, bodies[kind].far]) m.receiveShadow = true;
   }
   policeLightbarInst.castShadow = true;
-  for (const m of [t3s.wheelLeft, t3s.wheelRight]) m.castShadow = m.receiveShadow = true;
+  for (const m of [t3s.wheelLeft, t3s.wheelRight, pv5WheelLeft, pv5WheelRight]) m.castShadow = m.receiveShadow = true;
   carWheelLeftInst.castShadow = carWheelLeftInst.receiveShadow = true;
   carWheelRightInst.castShadow = carWheelRightInst.receiveShadow = true;
 
@@ -327,6 +340,9 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     carWheelRightInst,
     t3s.wheelLeft,
     t3s.wheelRight,
+    pv5WheelLeft,
+    pv5WheelRight,
+    pv5Sign,
     sparkInst,
     policeLightbarInst
   );
@@ -576,7 +592,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   }
 
   // Nothing shows until it has been placed
-  const carInstances = [...bodyMeshes, carWheelLeftInst, carWheelRightInst, t3s.wheelLeft, t3s.wheelRight, policeLightbarInst, carShadowInst];
+  const carInstances = [...bodyMeshes, carWheelLeftInst, carWheelRightInst, t3s.wheelLeft, t3s.wheelRight, pv5WheelLeft, pv5WheelRight, pv5Sign, policeLightbarInst, carShadowInst];
   const busInstances = [busBodyInst, busHeaderInst, busWheelLeftInst, busWheelRightInst, busShadowInst];
   for (const inst of [...carInstances, ...busInstances, sparkInst]) {
     inst.frustumCulled = false;
@@ -1524,7 +1540,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     body.prevX = v.prevX; body.prevZ = v.prevZ;
     body.sin = Math.sin(heading); body.cos = Math.cos(heading);
     body.halfW = v.halfWidth;
-    // (cars: their own body length — hatchbacks to minibuses)
+    // (cars: their own body length — hatchbacks to vans)
     body.halfL = v.bus ? 5.72 : v.bike ? 0.95 : v.half - 0.07;
     // (a bike and its rider as the player's, the quad as js/quad.js has it, the cars by their body: js/vehicle-specs.js)
     body.mass = v.bus ? 12000 : v.bike ? VEHICLE_SPECS.cyclist.contact.mass : v.quad ? QUAD_MODEL.dims.mass : TRAFFIC_MASS[v.bodyType] || TRAFFIC_MASS_DEFAULT;
@@ -1789,7 +1805,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   const dirtyState = new Set();
   const litVehicles = [];
   let litVehicleCount = 0;
-  let wheelCars = 0, wheelT3s = 0;
+  let wheelCars = 0, wheelT3s = 0, wheelPv5s = 0, pv5Signs = 0;
   let visibleCars = 0;
   let policeDrawn = 0;
   let visibleBuses = 0;
@@ -1836,7 +1852,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const rotY = c.yaw + c.yawOffset;
     const sinY = Math.sin(rotY);
     const cosY = Math.cos(rotY);
-    const spec = SPECS[c.bodyType], t3 = c.bodyType === 't3';
+    const spec = SPECS[c.bodyType], t3 = c.bodyType === 't3', pv5 = c.isElectric;
     const forwardDist = (c.x - c.prevX) * sinY + (c.z - c.prevZ) * cosY;
     const rawStep = forwardDist / spec.wheelRadius;
     c.wheelSpin = (c.wheelSpin + Math.sign(rawStep) * Math.min(Math.abs(rawStep), 0.48)) % (Math.PI * 2);
@@ -1869,7 +1885,12 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const b0 = !c.parked && (c.acc < -0.8 || c.speed < 0.3) ? 1 : 0;
     const b1 = blinkOn && c.blink < 0 ? 1 : 0;
     const b2 = blinkOn && c.blink > 0 ? 1 : 0;
-    const b3 = t3 ? lampCode(!c.parked) : c.isPolice ? 1 : 0; // (the T3's lamps are out while it stands empty)
+    const b3 = t3 ? lampCode(!c.parked) : pv5 ? pv5Lamps(!c.parked, false, false, c.plate) : c.isPolice ? 1 : c.isTaxi ? OWN_PLATE + c.plate : 0; // (the T3's and the PV5s' lamps are out while they stand empty)
+    if (pv5 && c.isTaxi) {
+      const on = pv5Sign.geometry.attributes.carState;
+      if (on.array[3] !== b3) { on.array[3] = b3; on.needsUpdate = true; }
+      pv5Sign.setMatrixAt(pv5Signs++, dummy.matrix);
+    }
     if (state[o4] !== b0 || state[o4 + 1] !== b1 || state[o4 + 2] !== b2 || state[o4 + 3] !== b3) {
       state[o4] = b0;
       state[o4 + 1] = b1;
@@ -1882,7 +1903,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const visIdx = visibleCars++;
     dummy.rotation.set(c.slope, rotY, 0, 'YXZ');
     dummy.position.set(c.x, c.y + 0.018, c.z);
-    dummy.scale.set(2.22, 1.0, 5.05);
+    dummy.scale.set(2.22, 1.0, c.half > 2.5 && pv5 ? 5.45 : 5.05);
     dummy.updateMatrix();
     carShadowInst.setMatrixAt(visIdx, dummy.matrix);
 
@@ -1906,6 +1927,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
     if (near && t3) {
       placeWheels(c, wheelT3s++, rotY, c.roll, spec.wheelRadius, spec.wheelX, spec.axles[0], t3s.wheelLeft, t3s.wheelRight, spec.wheelRadius, spec.axles[1]);
+    } else if (near && pv5) {
+      placeWheels(c, wheelPv5s++, rotY, c.roll, spec.wheelRadius, spec.wheelX, spec.axles[0], pv5WheelLeft, pv5WheelRight, spec.wheelRadius, spec.axles[1]);
     } else if (near) {
       placeWheels(c, wheelCars++, rotY, c.roll, spec.wheelRadius, spec.wheelX, spec.wheelZ, carWheelLeftInst, carWheelRightInst);
     }
@@ -2246,7 +2269,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     buildOccupancy();
     for (const m of bodyMeshes) m.count = 0;
     litVehicleCount = 0;
-    wheelCars = wheelT3s = 0;
+    wheelCars = wheelT3s = wheelPv5s = pv5Signs = 0;
     visibleCars = 0;
     policeDrawn = 0;
     visibleBuses = 0;
@@ -2329,6 +2352,9 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     syncInst(carWheelRightInst, wheelCars * 2);
     syncInst(t3s.wheelLeft, wheelT3s * 2);
     syncInst(t3s.wheelRight, wheelT3s * 2);
+    syncInst(pv5WheelLeft, wheelPv5s * 2);
+    syncInst(pv5WheelRight, wheelPv5s * 2);
+    syncInst(pv5Sign, pv5Signs);
     syncInst(policeLightbarInst, policeDrawn);
     syncInst(carShadowInst, visibleCars);
     syncInst(busBodyInst, visibleBuses);
@@ -2391,13 +2417,12 @@ function createHighwayTraffic(scene, lanes) {
   const group = new THREE.Group();
   group.name = 'HighwayTraffic';
   scene.add(group);
-  const KINDS = ['taxi', 'sedan', 'hatch', 'suv', 'van', 'truck'];
+  const KINDS = ['taxi', 'sedan', 'hatch', 'suv', 'truck'];
   const PALETTES = {
     taxi: [0x15181c, 0xf1f2f3],
     sedan: [0xc3c7cb, 0x8e9399, 0x2f3338, 0x15181c, 0xf1f2f3, 0x1f2f4d, 0x8e1b1b],
     hatch: [0xc3c7cb, 0x5a5f66, 0x15181c, 0xf1f2f3, 0x2b3f63, 0xb22d23],
     suv: [0x15181c, 0xf1f2f3, 0x8e9399, 0x2f3338, 0x3c4a3e],
-    van: [0xf1f2f3, 0x8e9399, 0x15181c, 0xffcc00],
     truck: [0xf1f2f3, 0x8e9399, 0x1f2f4d, 0xffcc00, 0xb8451f]
   };
   let seed = 20240917;
@@ -2421,7 +2446,7 @@ function createHighwayTraffic(scene, lanes) {
     lane.cars = [];
     for (let u = rand() * 30; u < lane.len - 12; u += 24 + rand() * 50) {
       const h = rand();
-      const kind = h < 0.06 ? 'taxi' : h < 0.38 ? 'sedan' : h < 0.66 ? 'hatch' : h < 0.84 ? 'suv' : h < 0.93 ? 'van' : 'truck';
+      const kind = h < 0.06 ? 'taxi' : h < 0.38 ? 'sedan' : h < 0.66 ? 'hatch' : h < 0.9 ? 'suv' : 'truck';
       const col = new THREE.Color(PALETTES[kind][Math.floor(rand() * PALETTES[kind].length)]);
       // (float32 values, so update() can tell whether an instance slot's paint changes by comparing with the buffer)
       const car = {

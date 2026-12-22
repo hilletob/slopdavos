@@ -338,6 +338,77 @@ export function subdivideTriangles(positions, maxEdge, finer = null) {
 }
 
 /**
+ * Cuts a flat triangle list along the terrain's own triangles (the cells of `grid`, or their R × R fine ones, and their
+ * diagonals), so that a layer lifted onto the ground vertex by vertex lies on it everywhere: no crest of the ground
+ * comes through between two vertices, no hollow is bridged (subdivideTriangles, which only keeps the edges short, left
+ * the streets' edges on a slope nibbled by the meadow). The same output as subdivideTriangles.
+ */
+export function cutToGrid(grid, positions) {
+  const { cols, rows, cell, minX, minZ, fine } = grid;
+  let cap = Math.max(64, positions.length * 3), n = 0;
+  let outPos = new Float32Array(cap), outW = new Float32Array(cap), outSrc = new Uint32Array(cap / 3);
+  const grow = () => {
+    cap *= 2;
+    const p = new Float32Array(cap), w = new Float32Array(cap), q = new Uint32Array(cap / 3);
+    p.set(outPos); w.set(outW); q.set(outSrc);
+    outPos = p; outW = w; outSrc = q;
+  };
+  // polygons of up to 12 corners of 6 values (x, y, z and the weights on the source's corners), one buffer a stage
+  const S = 6, stages = Array.from({ length: 7 }, () => new Float64Array(S * 12)), counts = new Int32Array(7);
+  // `from` cut to where a·x + b·z + c >= 0, into the next stage; gives back whether anything is left
+  const clip = (from, a, b, c) => {
+    const P = stages[from], Q = stages[from + 1], m = counts[from];
+    let k = 0;
+    for (let i = 0; i < m; i++) {
+      const p = i * S, q = ((i + 1) % m) * S, dp = a * P[p] + b * P[p + 2] + c, dq = a * P[q] + b * P[q + 2] + c;
+      if (dp >= 0) { for (let v = 0; v < S; v++) Q[k * S + v] = P[p + v]; k++; }
+      if ((dp > 0 && dq < 0) || (dp < 0 && dq > 0)) { const t = dp / (dp - dq); for (let v = 0; v < S; v++) Q[k * S + v] = P[p + v] + (P[q + v] - P[p + v]) * t; k++; }
+    }
+    counts[from + 1] = k;
+    return k > 2;
+  };
+  const emit = (stage, tri) => {
+    const P = stages[stage], m = counts[stage];
+    for (let i = 2; i < m; i++) {
+      const b = (i - 1) * S, c = i * S;
+      if (Math.abs((P[b] - P[0]) * (P[c + 2] - P[2]) - (P[b + 2] - P[2]) * (P[c] - P[0])) < 2e-6) continue; // (a sliver of nothing)
+      if (n + 9 > cap) grow();
+      for (const o of [0, b, c]) {
+        outPos[n] = P[o]; outPos[n + 1] = P[o + 1]; outPos[n + 2] = P[o + 2];
+        outW[n] = P[o + 3]; outW[n + 1] = P[o + 4]; outW[n + 2] = P[o + 5];
+        outSrc[n / 3] = tri;
+        n += 3;
+      }
+    }
+  };
+  const isFine = (k) => fine && fine.mask[k >> 3] & (1 << (k & 7));
+  for (let t = 0, tri = 0; t < positions.length; t += 9, tri++) {
+    const P = stages[0];
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < 3; k++) {
+      const x = positions[t + k * 3], z = positions[t + k * 3 + 2];
+      P[k * S] = x; P[k * S + 1] = positions[t + k * 3 + 1]; P[k * S + 2] = z;
+      P[k * S + 3] = k === 0 ? 1 : 0; P[k * S + 4] = k === 1 ? 1 : 0; P[k * S + 5] = k === 2 ? 1 : 0;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    }
+    counts[0] = 3;
+    const i0 = Math.floor((x0 - minX) / cell), i1 = Math.floor((x1 - minX) / cell), j0 = Math.floor((z0 - minZ) / cell), j1 = Math.floor((z1 - minZ) / cell);
+    if (i0 < 0 || j0 < 0 || i1 > cols - 2 || j1 > rows - 2) { emit(0, tri); continue; } // (off the map)
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const R = isFine(j * cols + i) ? fine.R : 1, step = cell / R, ox = minX + i * cell, oz = minZ + j * cell;
+      for (let b = 0; b < R; b++) for (let a = 0; a < R; a++) {
+        const xa = ox + a * step, za = oz + b * step;
+        if (xa > x1 || xa + step < x0 || za > z1 || za + step < z0) continue;
+        if (!clip(0, 1, 0, -xa) || !clip(1, -1, 0, xa + step) || !clip(2, 0, 1, -za) || !clip(3, 0, -1, za + step)) continue;
+        if (clip(4, 1, -1, za - xa)) emit(5, tri);
+        if (clip(4, -1, 1, xa - za)) emit(5, tri);
+      }
+    }
+  }
+  return { positions: outPos.slice(0, n), weights: outW.slice(0, n), sources: outSrc.slice(0, n / 3) };
+}
+
+/**
  * Splits a flat triangle list (subdivideTriangles' output: `positions`, `weights`, `sources` per vertex) along the chords
  * of the cuts under it (grid.fine.cuts: the retaining walls), so that a layer draped over a wall's line steps with the
  * ground instead of stretching a slope from its foot to its top across the wall's face. Returns null where no cut lies

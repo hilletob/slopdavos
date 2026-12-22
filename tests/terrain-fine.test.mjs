@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseTerrain, gridHeight, gridNormal, clearFine, fineIn, fineSlot, subdivideTriangles } from '../js/terrain-grid.js';
+import { parseTerrain, gridHeight, gridNormal, clearFine, fineIn, fineSlot, subdivideTriangles, cutToGrid } from '../js/terrain-grid.js';
 
 // A terrain file as tools/build-davos-terrain.mjs writes it: 6 x 5 nodes, 8 m cells, a step of 6 m between two rows,
 // and the fine level ('FIN1', R = 2) in two neighbouring cells, their shared edge's middle vertex with one residual
@@ -81,4 +81,24 @@ test('a draped layer is split finer over the fine level only', () => {
   const over = new Float32Array([-4, 0, 18, 4, 0, 26, 4, 0, 18]), away = new Float32Array([-19, 0, 40, -12, 0, 43, -12, 0, 40]);
   assert.ok(subdivideTriangles(over, 8, finer).positions.length > subdivideTriangles(over, 8).positions.length);
   assert.equal(subdivideTriangles(away, 8, finer).positions.length, subdivideTriangles(away, 8).positions.length);
+});
+
+test('a layer cut to the grid lies on the ground everywhere, and is the same layer', () => {
+  const g = parseTerrain(file());
+  // (a street's two triangles, askew over plain and fine cells)
+  const flat = Float32Array.from([-18, 0.06, 13, 17, 0.06, 28, 14, 0.06, 34, -18, 0.06, 13, 14, 0.06, 34, -19, 0.06, 19]);
+  const { positions, weights, sources } = cutToGrid(g, flat);
+  const area = (p) => { let a = 0; for (let t = 0; t < p.length; t += 9) a += ((p[t + 3] - p[t]) * (p[t + 8] - p[t + 2]) - (p[t + 5] - p[t + 2]) * (p[t + 6] - p[t])) / 2; return a; };
+  assert.ok(Math.abs(area(positions) - area(flat)) < 1e-2, 'nothing lost, nothing twice, the winding kept');
+  for (let t = 0; t < positions.length; t += 9) {
+    const h = [0, 3, 6].map((k) => gridHeight(g, positions[t + k], positions[t + k + 2]));
+    for (const [a, b, c] of [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.8, 0.1, 0.1]]) {
+      const x = a * positions[t] + b * positions[t + 3] + c * positions[t + 6], z = a * positions[t + 2] + b * positions[t + 5] + c * positions[t + 8];
+      assert.ok(Math.abs(a * h[0] + b * h[1] + c * h[2] - gridHeight(g, x, z)) < 2e-3, `on the ground at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
+  }
+  for (let v = 0; v < positions.length; v += 3) {
+    const o = sources[v / 3] * 9;
+    for (const k of [0, 2]) assert.ok(Math.abs(weights[v] * flat[o + k] + weights[v + 1] * flat[o + 3 + k] + weights[v + 2] * flat[o + 6 + k] - positions[v + k]) < 1e-3, 'the weights give the vertex back');
+  }
 });

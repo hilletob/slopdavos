@@ -11,7 +11,7 @@ import { gameClock } from './game-clock.js';
 import { QUALITY } from './quality.js';
 import { el } from './dom.js';
 import {
-  TAXI, FINDS, createTaxi, createFindsStore, crystalSites, siteGrid,
+  TAXI, FINDS, isTaxi, onDutyText, onDutySubText, createTaxi, createFindsStore, crystalSites, siteGrid,
   hailText, hailSubText, fareToText, fareSubText, dropText, paidText, fareLostText, hailGoneText, crystalText
 } from './side-income.js';
 import { createBusWork, createSnowWork } from './side-income-jobs.js';
@@ -20,7 +20,7 @@ import { createBusWork, createSnowWork } from './side-income-jobs.js';
 // The open world's money in the valley (js/side-income.js has the rules): the taxi and the finds. Nothing of it is a
 // mission: it is there while the player roams, and steps aside as soon as a mission runs.
 //
-// The taxi: with the player in a car (the VW T3 or one taken from the road; not a quad, a bus or the police) someone
+// The taxi: with the player in a taxi taken from the road (js/side-income.js isTaxi; no other car) someone
 // stands waving at the roadside ahead now and then, under a column of taxi-yellow light. Stopped beside them they get
 // in; a panel under the toolbar then names the place, with an arrow and the distance, the radar draws the way (the
 // map's waypoint, given back afterwards), and the same column stands at the place. Stopped there, the fare and the tip
@@ -358,7 +358,11 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
     player.heading = ent.heading || 0;
     player.speed = ent.speed || 0;
     const inCar = cm.activeMode === 'car';
-    player.driving = inCar && body?.kind !== 'quad' && body?.kind !== 'bus' && body?.kind !== 'plough' && !body?.police;
+    const wasTaxi = player.driving;
+    player.driving = inCar && isTaxi(body);
+    if (player.driving && !wasTaxi && taxi.state === 'idle') say(onDutyText(), onDutySubText(), 4200);
+    // (out of the taxi and into another car: whoever was waving is not waiting for that one)
+    if (inCar && !player.driving && taxi.state === 'hail') { taxi.cancel(); showPassenger(null); mark(null); }
 
     if (frame % 20 === 1) showFinds(player.x, player.z, player.y);
     if (cm.activeMode === 'person' && pickUp(player)) showFinds(player.x, player.z, player.y);

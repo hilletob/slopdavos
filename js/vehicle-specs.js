@@ -1,6 +1,6 @@
 // js/vehicle-specs.js
 // The travel modes' measures in one place: one descriptor per mode of the controllers (js/controllers.js), read by
-// every module that needs the same number. Pure data (no imports), so that the tests can load it as it is.
+// every module that needs the same number. Pure data (no imports but data), so that the tests can load it as it is.
 //
 //   box:     the vehicle's outline, m (half width across, half length along, top over the ground) and mass, kg: the
 //            walls' oriented box of a driven car, cargo bike or groomer (js/controllers.js collisionBody), the parked
@@ -19,6 +19,8 @@
 //
 // The bodies the car wears in the GTA mode (js/gta-takeover.js) carry their own measures: a traffic car's from its
 // body spec and TRAFFIC_MASS, the quad's from js/quad.js QUAD_MODEL, the bus's from js/gta-takeover.js BUS.
+
+import { PV5_MASS } from './kia-pv5-shape.js';
 
 export const VEHICLE_SPECS = {
   person: {
@@ -85,7 +87,7 @@ export const CAMERA_DEFAULTS = { lookUpBias: 1.55, lookAhead: 5.2, action: { sid
 export const RAIL_CAR_CONTACT = { halfW: 0.86, halfL: 2.18 };
 
 /** A traffic car's mass by its body type (js/traffic.js, and the same body worn by the player's car, js/gta-takeover.js) */
-export const TRAFFIC_MASS = { van: 2400, suv: 1800, hatch: 1300, sedan: 1600, taxi: 1600, truck: 7500, t3: VEHICLE_SPECS.car.box.mass };
+export const TRAFFIC_MASS = { suv: 1800, hatch: 1300, sedan: 1600, taxi: 1600, sport: 1650, gt: 1550, truck: 7500, t3: VEHICLE_SPECS.car.box.mass, ...PV5_MASS };
 export const TRAFFIC_MASS_DEFAULT = 1600;
 
 /**

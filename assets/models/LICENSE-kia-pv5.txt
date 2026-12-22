@@ -1,0 +1,9 @@
+kia-pv5.glb is derived from
+
+  "Kia Pv5" by teenlin3 (https://sketchfab.com/teenlin3)
+  https://sketchfab.com/3d-models/kia-pv5-25dc3716894c4c5ba7b2789b7bdcd1de
+  licensed under Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Changes (tools/build-kia-pv5.mjs): rebuilt as a low-poly body sampled from the model, without its wheels, mirrors,
+lettering and textures; scaled to the real car; variants with a high roof and with the cab alone added. The other bodies
+(box, bed, camper roof), the mirrors, wheels and colours are the game's own (js/kia-pv5.js).

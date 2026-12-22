@@ -10,6 +10,7 @@
 // File layout (little endian): 'ZTR1', uint16 cols, uint16 rows, float32 cell (m), float32 minX, float32 minZ,
 // float32 scale (m per unit), then int16 heights row-major, row j at z = minZ + j * cell, column i at x = minX + i * cell.
 // usage: node tools/build-davos-terrain.mjs [out.bin]
+import { fillStreetHoles } from './street-holes.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -874,6 +875,11 @@ stage('4-streets');
 if (process.env.TERRAIN_STAGES) fs.writeFileSync(path.join(process.env.TERRAIN_STAGES, "beds.json"), JSON.stringify([...BED_SEGS.values()].flat()));
 const FINE = fineLevel();
 writeGrid(OUT, H, FINE);
+{ // (the carriageways keep their level where a house's foot below them reaches in, tools/street-holes.mjs)
+  const b = fs.readFileSync(OUT), { buffer, spots, moved } = fillStreetHoles(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  if (moved) fs.writeFileSync(OUT, Buffer.from(buffer));
+  log(`${spots.length} pits in the streets filled (${moved} vertices)`);
+}
 log(`wrote ${OUT}: ${cols}x${rows} @ ${cell} m, ${(fs.statSync(OUT).size / 1048576).toFixed(2)} MB, ` +
   `heights ${lo.toFixed(1)}..${hi.toFixed(1)} m a.s.l., ${missing} missing`);
 

@@ -4,16 +4,18 @@ import test from 'node:test';
 import * as THREE from 'three/webgpu';
 import {
   dialMax, dialSteps, dialAngle, DIAL_HALF, shownKmh, revs, seatPitch, cabin, CLUSTER_DROP, WHEEL_TOP,
-  T3_COCKPIT, carCockpit, bonnetOf, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat,
+  T3_COCKPIT, carCockpit, pv5Cockpit, bonnetOf, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat,
   lorryCockpit, BIO_COCKPIT, AMBULANCE_COCKPIT, TIPPER_COCKPIT, TIPPER_SHELL, SNOWCAT_COCKPIT, RHB_COCKPIT, HELI_COCKPIT, BIKE_COCKPIT, CARGOBIKE_COCKPIT, openSeat, workSeat
 } from '../js/cockpit-specs.js';
 import { VEHICLE_SPECS } from '../js/vehicle-specs.js';
 import { BODY_SPECS } from '../js/actor-models.js';
+import { PV5_KINDS } from '../js/kia-pv5-shape.js';
 import { createCockpits, registerCockpit, registerSeat, Sculpt, LAMP } from '../js/cockpit.js';
 
 const read = (path, encoding = 'utf8') => readFileSync(new URL(`../${path}`, import.meta.url), encoding);
 const DEG = Math.PI / 180;
-const TRAFFIC = ['sedan', 'taxi', 'hatch', 'suv', 'van', 'truck'];
+const TRAFFIC = ['sedan', 'taxi', 'hatch', 'suv', 'truck', 'sport', 'gt'];
+const VANS = Object.keys(PV5_KINDS).map((k) => pv5Cockpit(k));
 const cars = () => TRAFFIC.map((type) => [type, BODY_SPECS[type], carCockpit(type, BODY_SPECS[type], { paint: [0.5, 0.04, 0.03] })]);
 
 test('the speedometer: a round scale with air over the top speed, the needle from 8 to 4 o\'clock', () => {
@@ -94,11 +96,12 @@ test('the liveries: the patrol car\'s blue lamp, the taxi\'s meter; one interior
   assert.ok(carCockpit('taxi', BODY_SPECS.taxi).extras.includes('taximeter'));
   assert.notEqual(carCockpit('taxi', BODY_SPECS.taxi).key, plain.key);
   assert.equal(carCockpit('sedan', BODY_SPECS.sedan, { paint: [1, 0, 0] }).key, plain.key, 'the paint is not the key: the bonnet is repainted');
+  assert.ok(pv5Cockpit('pv5', { taxi: true }).extras.includes('taximeter') && pv5Cockpit('pv5', { taxi: true }).key !== pv5Cockpit('pv5').key);
   assert.equal(new Set(TRAFFIC.map((t) => carCockpit(t, BODY_SPECS[t]).key)).size, TRAFFIC.length);
 });
 
 test('a cabin\'s layout: the pod under the line of sight and behind the glass, the rim under the pod, the dash under both', () => {
-  const all = [T3_COCKPIT, PLOUGH_COCKPIT, BIO_COCKPIT, AMBULANCE_COCKPIT, SNOWCAT_COCKPIT, RHB_COCKPIT, busCockpit(), busCockpit({ halfL: 5.35 }), ...cars().map(([, , c]) => c)];
+  const all = [T3_COCKPIT, PLOUGH_COCKPIT, BIO_COCKPIT, AMBULANCE_COCKPIT, SNOWCAT_COCKPIT, RHB_COCKPIT, busCockpit(), busCockpit({ halfL: 5.35 }), ...VANS, ...cars().map(([, , c]) => c)];
   for (const c of all) {
     const [sx, sy, sz] = c.seat, P = c.cluster, s = c.screen;
     // (the train's desk has no wheel: the numbers of a car's stand in for the checks below)
@@ -204,7 +207,7 @@ test('a cockpit shows only while the pov camera sits in the seat, and hides the 
 });
 
 test('the interiors: few draws on one material, flat geometry, the needle and the wheel follow the car', () => {
-  const bodies = [null, PLOUGH_COCKPIT, QUAD_COCKPIT, busCockpit(), ...cars().map(([, , c]) => c), carCockpit('sedan', BODY_SPECS.sedan, { police: true })];
+  const bodies = [null, PLOUGH_COCKPIT, QUAD_COCKPIT, busCockpit(), ...VANS, ...cars().map(([, , c]) => c), carCockpit('sedan', BODY_SPECS.sedan, { police: true })];
   for (const cockpit of bodies) {
     const hide = new THREE.Mesh();
     const w = world({ cockpit, povHide: () => [hide], drive: { speed: 36 }, speed: 20, steerAngle: 0.1 });
@@ -326,19 +329,19 @@ test('a mission\'s work vehicle: a cab, an open seat, or the camera over the nos
   group.add(new THREE.Group(), body);
   const model = { group, dims: { halfW: 1.2, halfL: 3, top: 3 }, drive: { speed: 5 } };
   for (const [key, cab] of [['plough', PLOUGH_COCKPIT], ['bioTruck', BIO_COCKPIT], ['ambulance', AMBULANCE_COCKPIT]]) {
-    const w = workSeat(key, model, BODY_SPECS);
+    const w = workSeat(key, model);
     assert.equal(w.cockpit.key, cab.key);
     assert.equal(w.cockpit.anchor, group, `${key}: the interior hangs on the model`);
     assert.deepEqual(w.povHide, [body], `${key}: the lofted body goes, the fittings stay`);
     assert.deepEqual(w.pov, { seat: cab.seat });
   }
   // the ambulance's blue lamp with the model's own switch
-  const amb = workSeat('ambulance', model, BODY_SPECS);
+  const amb = workSeat('ambulance', model);
   assert.equal(amb.cockpit.beacon(), false);
   model.blue = true;
   assert.equal(amb.cockpit.beacon(), true);
   // the tipper: the loaded model's cab shell and panes go; not before they are there
-  const tip = workSeat('snowfarmTipper', model, BODY_SPECS);
+  const tip = workSeat('snowfarmTipper', model);
   assert.equal(tip.cockpit.key, TIPPER_COCKPIT.key);
   assert.equal(tip.cockpit.ready(), false);
   assert.deepEqual(tip.povHide(), []);
@@ -348,20 +351,18 @@ test('a mission\'s work vehicle: a cab, an open seat, or the camera over the nos
   assert.deepEqual(tip.povHide(), shell);
   for (const name of TIPPER_SHELL) assert.ok(read('assets/models/dump-truck.glb', 'latin1').includes(name), `${name} in the model`);
   assert.ok(TIPPER_COCKPIT.seat[2] < 3.4 && TIPPER_COCKPIT.seat[1] > 2.1 && TIPPER_COCKPIT.back.z > 2.2);
-  const van = workSeat('postVan', model, BODY_SPECS);
-  assert.equal(van.cockpit.key, carCockpit('van', BODY_SPECS.van).key);
-  assert.ok(van.cockpit.paint[0] > van.cockpit.paint[2], 'the Post\'s yellow');
+  assert.equal(workSeat('postVan', model).cockpit.key, pv5Cockpit('pv5cargo').key, 'the Post\'s PV5');
   // an open seat (js/pedestrians.js PersonRig.ride's frame): the eyes over the saddle, the instrument beyond the wheel
   const seat = { seat: new THREE.Vector3(0, 1.37, 0.92), bars: new THREE.Vector3(0, 1.92, 1.6) };
-  const open = workSeat('zamboni', { ...model, seat }, BODY_SPECS);
+  const open = workSeat('zamboni', { ...model, seat });
   assert.equal(open.cockpit.kind, 'gauge');
   assert.ok(open.pov.seat[1] > 1.9 && open.pov.seat[1] < 2.2 && open.cockpit.at[2] > 1.6 && open.cockpit.at[1] < open.pov.seat[1]);
-  assert.equal(workSeat('blower', { ...model, seat, dims: { ...model.dims, top: 2.5 } }, BODY_SPECS).pov.seat[1], 1.78, 'clear of a low roof');
+  assert.equal(workSeat('blower', { ...model, seat, dims: { ...model.dims, top: 2.5 } }).pov.seat[1], 1.78, 'clear of a low roof');
   assert.equal(open.cockpit.topKmh, 18);
   assert.deepEqual(openSeat('m', seat, 10, 3).seat, open.pov.seat);
-  assert.equal(workSeat('quad', { ...model, seat }, BODY_SPECS).cockpit.kind, 'quad');
+  assert.equal(workSeat('quad', { ...model, seat }).cockpit.kind, 'quad');
   // a closed model in one piece: no interior
-  const none = workSeat('garbage', model, BODY_SPECS);
+  const none = workSeat('garbage', model);
   assert.equal(none.cockpit, false);
   assert.deepEqual(none.pov, roofSeat(model.dims));
   // (every vehicle a mission names has its key here or an open seat or falls back: the registry's keys)
@@ -507,7 +508,7 @@ test('wired in: the car\'s bodies give their seat, the camera rides in it, the m
   assert.match(cameras, /entity\.pov \?\? cameraSpec\(entity\.type\)\.pov/);
   assert.match(cameras, /pov\.seat && entity\.mesh/);
   assert.match(read('js/main.js'), /cockpits\.update\(dt\);[^\n]*\n[^\n]*\n\s*for \(const root of dynamicRoots\) root\.updateMatrixWorld\(\);/, 'before the moving roots\' matrices');
-  assert.match(read('js/missions-work.js'), /workSeat\(run\.def\.vehicle, v, BODY_SPECS\)/, 'a mission\'s vehicle: its own seat');
+  assert.match(read('js/missions-work.js'), /workSeat\(run\.def\.vehicle, v\)/, 'a mission\'s vehicle: its own seat');
   assert.match(read('js/missions-work.js'), /if \(!car\.cockpitShown\) v\.driver\.crowd\.add/, 'an open seat\'s driver is not drawn round the eye');
   assert.match(read('js/controllers.js'), /&& !bike\.cockpitShown;/, 'nor a bike\'s rider');
   // in a closed cab nothing falls round the eye
@@ -515,6 +516,6 @@ test('wired in: the car\'s bodies give their seat, the camera rides in it, the m
   for (const file of ['js/snowfall.js', 'js/rainfall.js']) assert.match(read(file), /setCabin\(on\) \{ cabin\.value = on \? 1 : 0; \}/, file);
   const html = read('play.html');
   for (const m of ['cockpit', 'cockpit-specs']) assert.ok(html.includes(`<link rel="modulepreload" href="./js/${m}.js" />`), m);
-  assert.doesNotMatch(read('js/cockpit-specs.js'), /^import /m, 'the specs stay pure');
+  assert.deepEqual([...read('js/cockpit-specs.js').matchAll(/^import .* from '(.*)';$/gm)].map((m) => m[1]), ['./kia-pv5-shape.js', './vehicle-specs.js'], 'the specs stay pure: measures only');
   assert.doesNotMatch(read('js/cockpit.js'), /document\.|textContent|CanvasTexture/, 'no page writes, no textures');
 });

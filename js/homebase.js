@@ -13,7 +13,7 @@ import { francsText } from './economy.js';
 // (BASES[0].rent). The other homes are bought: the price goes out of the wallet (js/economy.js) once and the home is
 // the player's for good; they cost what a good while of standing income brings (js/economy.js salaryFor: every
 // mission completed pays by the game hour from then on). The dearer the place, the better the cars in its bays
-// (GARAGE_MODELS: the same bodies as the traffic's with a livelier drive). Like all money here it is a layer over the
+// (GARAGE_MODELS: the traffic's bodies with a livelier drive, and two of their own). Like all money here it is a layer over the
 // open world and no lock: nothing in the valley needs a home, and the cars of the road stay free to take.
 //
 // The WEF: two days in the middle of the game's winter (WEF, of the 8-day year of js/game-clock.js). A bought home
@@ -57,14 +57,15 @@ export function wefHoursLeft(total) {
 }
 
 // --- The cars of the bays --------------------------------------------------------------------------------------------
-// A body of the traffic (js/actor-models.js BODY_SPECS) and what its drive has over the traffic's own (js/hijack.js
+// A body of the traffic, or one of the two that only the dear cars have (js/actor-models.js BODY_SPECS: the low notchback
+// 'sport', the fastback 'gt'), and what its drive has over the traffic's own (js/hijack.js
 // driveFor: 41 m/s, acceleration 5.4, grip 10.5, cornering 11.5, brake 10); the name as the HUD shows it.
 export const GARAGE_MODELS = {
   runabout: { bodyType: 'hatch', label: 'Runabout', de: 'Kleinwagen', tune: {} },
   estate: { bodyType: 'sedan', label: 'Saloon', de: 'Limousine', tune: { speed: 45, acceleration: 6 } },
   allroad: { bodyType: 'suv', label: 'Four-by-four', de: 'Geländewagen', tune: { speed: 47, acceleration: 6.4, grip: 12.5, cornering: 12.5, brake: 11 } },
-  sport: { bodyType: 'sedan', label: 'Sports saloon', de: 'Sportlimousine', tune: { speed: 58, acceleration: 8.2, powerSpeed: 24, brake: 13, grip: 13, cornering: 13.5 } },
-  gt: { bodyType: 'sedan', label: 'Gran Turismo', de: 'Gran Turismo', tune: { speed: 68, acceleration: 10, powerSpeed: 30, brake: 14.5, grip: 14, cornering: 14.5 } }
+  sport: { bodyType: 'sport', label: 'Sports saloon', de: 'Sportlimousine', tune: { speed: 58, acceleration: 8.2, powerSpeed: 24, brake: 13, grip: 13, cornering: 13.5 } },
+  gt: { bodyType: 'gt', label: 'Gran Turismo', de: 'Gran Turismo', tune: { speed: 68, acceleration: 10, powerSpeed: 30, brake: 14.5, grip: 14, cornering: 14.5 } }
 };
 /** The model's top speed in km/h, for the door's list */
 export const topSpeedKmh = (model) => Math.round(((GARAGE_MODELS[model]?.tune.speed ?? 41) * 3.6) / 5) * 5;
@@ -80,13 +81,14 @@ export const NOTICE_HOURS = 24;
  * first rent, paid on moving in) } for the one to rent, or price (francs) and perHour (the WEF's rent a game hour) for
  * those for sale.
  * The cars stand in real bays of the houses' own yards (the paint traced from the aerial photo, js/parking.js: bays
- * no parked car of the town stands in); the door is the spot before the nearest house wall.
+ * no parked car of the town stands in; in Davos Dorf both stand off the corner of the station's platform, which reaches
+ * into the second bay); the door is the spot before the nearest house wall.
  */
 export const BASES = [
   {
     id: 'frauenkirch', name: 'Room in Frauenkirch', de: 'Zimmer in Frauenkirch', place: 'Landwasserstrasse · Frauenkirch',
     rent: { perHour: 6, moveIn: 150 }, door: { x: -2098.6, z: 3076.2, yaw: 2.88 },
-    cars: [car('runabout', [0.33, 0.42, 0.3], -2101.57, 3079.9, 1.577)]
+    cars: [car('runabout', [0.33, 0.42, 0.3], -2101.56, 3079.95, 1.587)]
   },
   {
     id: 'talstrasse', name: 'Studio on the Talstrasse', de: 'Studio an der Talstrasse', place: 'Talstrasse · Davos Platz',
@@ -96,19 +98,22 @@ export const BASES = [
   {
     id: 'dorf', name: 'Flat in Davos Dorf', de: 'Wohnung in Davos Dorf', place: 'Mühlestrasse · Davos Dorf',
     price: 90000, perHour: 225, door: { x: 858.4, z: -1519.5, yaw: 3.578 },
-    cars: [car('allroad', [0.07, 0.16, 0.12], 859.85, -1515.51, 2.295), car('runabout', [0.72, 0.1, 0.08], 861.5, -1513.65, 2.295)]
+    cars: [car('allroad', [0.07, 0.16, 0.12], 859.65, -1515.73, 2.295), car('runabout', [0.72, 0.1, 0.08], 861.2, -1513.99, 2.425)]
   },
   {
     id: 'matta', name: 'Flat by the Jakobshornbahn', de: 'Wohnung bei der Jakobshornbahn', place: 'Mattastrasse · Davos Platz',
     price: 240000, perHour: 600, door: { x: -282.7, z: 217.6, yaw: 6.109 },
-    cars: [car('sport', [0.03, 0.05, 0.18], -285.44, 198.19, 2.762), car('allroad', [0.62, 0.64, 0.66], -283.15, 199.1, 2.762)]
+    cars: [car('sport', [0.03, 0.05, 0.18], -285.48, 198.13, 2.75), car('allroad', [0.62, 0.64, 0.66], -283.16, 199.09, 2.75)]
   },
   {
     id: 'kongress', name: 'Penthouse by the Kongresszentrum', de: 'Penthouse beim Kongresszentrum', place: 'Scalettastrasse · Davos Platz',
     price: 600000, perHour: 1500, door: { x: 183.8, z: -784.1, yaw: 3.229 },
-    cars: [car('gt', [0.55, 0.02, 0.03], 185.88, -760.75, 0.079), car('sport', [0.02, 0.02, 0.02], 183.37, -760.55, 0.079), car('allroad', [0.85, 0.85, 0.82], 180.87, -760.35, 0.079)]
+    cars: [car('gt', [0.55, 0.02, 0.03], 185.86, -760.84, 0.071), car('sport', [0.02, 0.02, 0.02], 183.37, -760.66, 0.071), car('allroad', [0.85, 0.85, 0.82], 180.88, -760.49, 0.071)]
   }
 ];
+// (the cars of all the homes counted through: { [home]: the number of its first })
+const SLOT_OF = {};
+BASES.reduce((n, b) => { SLOT_OF[b.id] = n; return n + b.cars.length; }, 0);
 export const baseOf = (id) => BASES.find((b) => b.id === id) || null;
 /** What letting `base` brings in over a whole WEF (0 for the room to rent) */
 export const wefRent = (base) => (base.price ? base.perHour * WEF_HOURS : 0);
@@ -263,7 +268,7 @@ export function createHomeStore(storage, wallet = null) {
 
 /**
  * The cars standing ready in the bays at `total`: those of the player's homes (bought or rented) that are not full of tenants:
- * [{ id, base, model, bodyType, label, tune, paint, x, z, heading }]
+ * [{ id, base, slot (its number through all the homes' cars: its plate), model, bodyType, label, tune, paint, x, z, heading }]
  */
 export function garageCars(store, total) {
   const list = [];
@@ -271,7 +276,7 @@ export function garageCars(store, total) {
     if (store.occupied(base.id, total)) continue;
     base.cars.forEach((c, i) => {
       const m = GARAGE_MODELS[c.model];
-      list.push({ id: `${base.id}-${i}`, base: base.id, model: c.model, bodyType: m.bodyType, label: m.label, tune: m.tune, paint: c.paint, x: c.x, z: c.z, heading: c.heading });
+      list.push({ id: `${base.id}-${i}`, base: base.id, slot: SLOT_OF[base.id] + i, model: c.model, bodyType: m.bodyType, label: m.label, tune: m.tune, paint: c.paint, x: c.x, z: c.z, heading: c.heading });
     });
   }
   return list;

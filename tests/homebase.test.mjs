@@ -249,8 +249,9 @@ test('the cars in the bays: those of the homes owned, minus the homes full of te
   const cars = garageCars(store, at(1));
   assert.equal(cars.length, dear.cars.length + cheap.cars.length);
   assert.equal(new Set(cars.map((c) => c.id)).size, cars.length);
+  assert.equal(new Set(cars.map((c) => c.slot)).size, cars.length, 'each its own number');
   for (const c of cars) {
-    assert.ok(['hatch', 'sedan', 'suv', 'van'].includes(c.bodyType), c.bodyType);
+    assert.ok(['hatch', 'sedan', 'suv', 'sport', 'gt'].includes(c.bodyType), c.bodyType);
     assert.ok(c.label && c.tune && c.paint.length === 3);
   }
   store.setLet(dear.id, true, at(1));

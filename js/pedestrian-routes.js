@@ -1,3 +1,5 @@
+import { baysOnLine } from './ground-markings-area.js';
+
 // Small, lazily connected sidewalk tracks. Junctions only connect points on the same curb island;
 // crossing the roadway is a separate, signal-controlled track owned by traffic.js.
 function createPedestrianRoutes({ walkable, onSidewalk }, blockAt) {
@@ -6,7 +8,7 @@ function createPedestrianRoutes({ walkable, onSidewalk }, blockAt) {
   const segment = (a, b, extra = {}) => {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     return { ax: a.x, az: a.z, ux: (b.x - a.x) / len, uz: (b.z - a.z) / len,
-      len, node: null, side: 0, line: 0, ...extra };
+      len, node: null, side: 0, line: 0, around: null, ...extra };
   };
 
   function clear(a, b, block = null) {
@@ -48,10 +50,30 @@ function createPedestrianRoutes({ walkable, onSidewalk }, blockAt) {
         const block = blockAt(a.x, a.z);
         if (!block || blockAt(b.x, b.z) !== block || !clear(a, b, block)) continue;
         if (!e.general && (!onSidewalk(a.x, a.z) || !onSidewalk(b.x, b.z))) continue;
-        result.push(segment(a, b, { edge: e, from: e.from, to: e.to, block }));
+        const around = aroundBays(a, e, t1 - t0, sign, inset);
+        if (around === false) continue;
+        result.push(segment(a, b, { edge: e, from: e.from, to: e.to, block, around }));
       }
     }
     return result;
+  }
+
+  // The parking bays beside a street lie where its walking lines run: the line swings out round the boxes along the kerb
+  // ([{ t0, t1, sway: m to the walker's side (uz, -ux) }]); where bays square to the street take all the room, or there is
+  // none behind the boxes, nobody walks on that side (false). Null: nothing in the way.
+  const ROOM = 0.45, SWING = 2.9;
+  function aroundBays(a, e, len, sign, inset) {
+    const out = [];
+    for (const b of baysOnLine(a.x, a.z, e.dx, e.dz, len, 0.4)) {
+      const by = (sign > 0 ? b.far : -b.near) + ROOM + (inset > 2 ? 0.5 : 0); // (outwards; the outer line stays the outer one)
+      if (by > SWING) return false;
+      for (const t of [Math.max(0, b.t0), Math.min(len, b.t1)]) {
+        const x = a.x + e.dx * t + e.rx * sign * by, z = a.z + e.dz * t + e.rz * sign * by;
+        if (!walkable(x - 0.3, x + 0.3, z - 0.3, z + 0.3)) return false;
+      }
+      out.push({ t0: b.t0, t1: b.t1, sway: -sign * by });
+    }
+    return out.length ? out : null;
   }
 
   function across(n) {
@@ -203,4 +225,15 @@ function createPedestrianRoutes({ walkable, onSidewalk }, blockAt) {
   return { along, across, next, roomy, canDodge };
 }
 
-export { createPedestrianRoutes };
+/** How far a walker at t of a track stands off its line, round the parking bays on it (m to the side (uz, -ux)) */
+function swayAt(around, t) {
+  if (!around) return 0;
+  let best = 0;
+  for (const b of around) {
+    const k = Math.min(1, Math.max(0, 1 - Math.max(b.t0 - t, t - b.t1, 0) / 2.5)), s = b.sway * k * k * (3 - 2 * k);
+    if (Math.abs(s) > Math.abs(best)) best = s;
+  }
+  return best;
+}
+
+export { createPedestrianRoutes, swayAt };

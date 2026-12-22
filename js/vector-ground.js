@@ -2,14 +2,14 @@ import * as THREE from 'three/webgpu';
 import { attribute, float, mx_noise_float, normalize, positionWorld, smoothstep } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { polygonGeometry } from './golf.js';
-import { drapeOverlay, onMappedWater } from './terrain.js';
+import { drapeOverlay, fitLine, onMappedWater, terrainTiles } from './terrain.js';
 import { cutTriangles } from './terrain-grid.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { createRoadPaintMaterial } from './tsl-materials.js';
 import { snowyGround, snowyStreet, winter } from './season.js';
 import { QUALITY, worldRegion } from './quality.js';
 import { GROUND_KINDS, groundKindNodes } from './ground-kinds.js';
-import { strokePolyline, linePoints, ringDistance, ringBounds, chunkCoverage } from './ground-geometry.js';
+import { strokePolyline, linePoints, ringDistance, ringBounds, chunkCoverage, tiledPolygon } from './ground-geometry.js';
 import { GROUND_SPORTS } from './ground-sports-data.js';
 import { SEEGALERIE_GROUND } from './seegalerie-lot.js';
 import { GROUND_MARKINGS } from './ground-markings-data.js';
@@ -21,19 +21,19 @@ import { inCleared } from './cleared-sites.js';
 // pitch blur away). Surfaces with a ground kind (js/ground-kinds.js: tartan, turf, clay …) and painted lines, traced
 // from the full-resolution SWISSIMAGE by tools/trace-ground.mjs into one data file per layer (js/ground-sports-data.js:
 // the sports grounds; data/ground-markings/<cell>.json: the paint on the roads and the yards off them, a 120 m cell each,
-// loaded near the camera (streamGroundMarkings), whose strokes and filled shapes (arrows, lettering) replace the
-// rule-based markings where traced, js/ground-markings-area.js). One mesh of surfaces (one procedural material, the kind per vertex) and one of lines (the road
+// loaded near the camera (streamGroundMarkings): lines, dashed ones and crossings, and filled shapes (give-way teeth, BUS)
+// drawn anew by rule from the photo by tools/markings-clean.mjs; the game's own markings step back there, js/ground-markings-area.js). One mesh of surfaces (one procedural material, the kind per vertex) and one of lines (the road
 // paint's material and attributes, js/parking.js bayLines) per region: the whole map on the desktop, a 500 m cell of
 // js/world-stream.js on the phone. In winter the surfaces lie under the same snow as the photo (season.js snowyGround)
 // and the lines only show through faintly (snowyStreet paint).
-// Heights: the road paint 0.13 (over the streets' asphalt, as js/city-grid.js paints it) > the streets' tops 0.11 >
-// the car parks' bays 0.105 and asphalt 0.09 (js/parking.js) > the lines 0.085 > the surfaces 0.06 > the golf course 0.05.
+// Heights: the road paint and the car parks' bays 0.13 (over the streets' asphalt, as js/city-grid.js paints it) > the
+// streets' tops 0.11 > the car parks' asphalt 0.09 (js/parking.js) > the lines 0.085 > the surfaces 0.06 > the golf course 0.05.
 // groundCoverage(): the share of a rectangle the surfaces cover, for the orthophoto loader (js/swissimage.js), which
 // can leave out the photo of a chunk the vector ground covers whole (not yet: QUALITY.orthoSkipCoverage).
 
 export const GROUND_LAYERS = [GROUND_SPORTS, SEEGALERIE_GROUND]; // (the campers' gravel pitches below the Seegalerie laid by hand, js/seegalerie-lot.js)
 // (built whole, or per cell of js/world-stream.js; the markings: streamGroundMarkings)
-const SURFACE_LIFT = 0.06, LINE_LIFT = 0.085, ROAD_PAINT_LIFT = 0.13, SURFACE_EDGE = 4, LINE_EDGE = 3;
+const SURFACE_LIFT = 0.06, LINE_LIFT = 0.085, ROAD_PAINT_LIFT = 0.13, SURFACE_EDGE = 4;
 // (over the fine level's cells the surfaces split to FINE_EDGE m: by a retaining wall's slope a 4 m chord sags under the
 // ground's crest, and the surface shows through it in shards)
 const FINE_EDGE = 2;
@@ -187,7 +187,38 @@ function withoutSteepPaint(g) {
   return keep.length ? out : null;
 }
 
+/**
+ * The asphalt of a yard or a car park (`ring`, `holes`: [x, z, …]), draped at `lift`: cut along the terrain's own
+ * triangles, so that it lies on the ground exactly with as few triangles as that takes (split by the length of its
+ * edges it took nine times as many, and yet its chords sagged under a crest). Null when nothing is left.
+ */
+export function pavedGeometry(ring, holes, lift) {
+  const pos = tiledPolygon([ring, ...holes], terrainTiles());
+  if (!pos.length) return null;
+  const flat = new THREE.BufferGeometry();
+  flat.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const g = drapeOverlay(flat, { lift, conform: true });
+  flat.dispose();
+  return g;
+}
+
+// A yard: its edge crisp (it reaches under the streets, the walls and the car parks beside it; tools/markings-yards.mjs,
+// which leaves the water and the cleared plots out too)
+function yardGeometry(s) {
+  const draped = pavedGeometry(s.ring, s.holes || [], SURFACE_LIFT);
+  if (!draped) return null;
+  const g = withoutTrackBed(draped), n = g.attributes.position.count;
+  if (!n) return null;
+  const dir = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) dir[2 * i] = 1;
+  g.setAttribute('groundKind', new THREE.BufferAttribute(new Float32Array(n).fill(GROUND_KINDS[s.kind].index), 1));
+  g.setAttribute('groundEdge', new THREE.BufferAttribute(new Float32Array(n).fill(30), 1));
+  g.setAttribute('groundDir', new THREE.BufferAttribute(dir, 2));
+  return g;
+}
+
 function surfaceGeometry(s, heading) {
+  if (s.kind === 'yard') return yardGeometry(s);
   const flat = polygonGeometry(s.ring, s.holes || []);
   const g = withoutWater(withoutTrackBed(drapeOverlay(flat, { maxEdge: SURFACE_EDGE, lift: SURFACE_LIFT, fineEdge: FINE_EDGE })));
   flat.dispose();
@@ -209,9 +240,12 @@ function surfaceGeometry(s, heading) {
 
 function linesGeometry(lines, { lift = LINE_LIFT, colours = LINE_COLOURS } = {}) {
   const out = { positions: [], paint: [], side: [], color: [] };
-  const edge = LINE_EDGE / (QUALITY.drapeScale || 1);
-  // (pieces whose diagonal stays under the drape's edge: it then splits none of them, ground-geometry.js strokePolyline)
-  for (const l of lines) strokePolyline(linePoints(l), l.w, colours[l.c] || colours.w, out, Math.sqrt(Math.max(0.01, (edge * 0.95) ** 2 - (l.w * 3) ** 2)));
+  // (a dashed line, d: [period, duty], is one strip whose dashes the paint's shader cuts out; so is a crossing with its bars)
+  for (const l of lines) {
+    const from = out.paint.length;
+    strokePolyline(fitLine(linePoints(l)), l.w, colours[l.c] || colours.w, out);
+    if (l.d) for (let i = from; i < out.paint.length; i += 3) { out.paint[i + 1] = l.d[0]; out.paint[i + 2] = l.d[1]; }
+  }
   if (!out.positions.length) return null;
   const g = new THREE.BufferGeometry();
   const normals = new Float32Array(out.positions.length);
@@ -221,8 +255,7 @@ function linesGeometry(lines, { lift = LINE_LIFT, colours = LINE_COLOURS } = {})
   g.setAttribute('paint', new THREE.Float32BufferAttribute(out.paint, 3));
   g.setAttribute('side', new THREE.Float32BufferAttribute(out.side, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(out.color, 3));
-  // (not split coarser on the phone, js/quality.js drapeScale: thin lines over the surfaces' exact drape would dip under it)
-  const draped = drapeOverlay(g, { maxEdge: edge, lift });
+  const draped = drapeOverlay(g, { conform: true, lift });
   g.dispose();
   return withoutSteepPaint(draped);
 }
@@ -231,7 +264,7 @@ function fillsGeometry(fills, colours) {
   const parts = [];
   for (const f of fills) {
     const flat = polygonGeometry(f.ring, f.holes || []);
-    const g = withoutSteepPaint(drapeOverlay(flat, { maxEdge: LINE_EDGE / (QUALITY.drapeScale || 1), lift: ROAD_PAINT_LIFT }));
+    const g = withoutSteepPaint(drapeOverlay(flat, { fit: true, lift: ROAD_PAINT_LIFT }));
     flat.dispose();
     if (!g) continue;
     const c = colours[f.c] || colours.w, n = g.attributes.position.count, col = new Float32Array(n * 3);
@@ -268,8 +301,8 @@ export function buildVectorGround(scene, { layers = GROUND_LAYERS, region = worl
   surfaces.sort((a, b) => GROUND_KINDS[a.s.kind].index - GROUND_KINDS[b.s.kind].index);
   const stats = { sites: sites.length, surfaces: surfaces.length, lines: [...lineSets.values()].reduce((a, l) => a + l.length, 0), fills: fills.length, surfaceVertices: 0, lineVertices: 0, fillVertices: 0 };
   if (surfaces.length) {
-    const parts = surfaces.map(({ s, heading }) => surfaceGeometry(s, heading));
-    const geometry = mergeGeometries(parts, false);
+    const parts = surfaces.map(({ s, heading }) => surfaceGeometry(s, heading)).filter(Boolean);
+    const geometry = parts.length ? mergeGeometries(parts, false) : new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3));
     for (const g of parts) g.dispose();
     const mesh = new THREE.Mesh(geometry, surfaceMaterial());
     mesh.name = 'VectorGround surfaces';
@@ -342,7 +375,7 @@ export function streamGroundMarkings(scene, { radius = QUALITY.mobile ? 260 : 75
       for (const [id, cell] of live) {
         if (cell.ground && distance(cell.box, p) > radius + 150) { cell.ground.dispose(); live.delete(id); stats.cells--; }
       }
-      const wanted = GROUND_MARKINGS.cells.filter((c) => !live.has(c.id) && distance(c.box, p) < radius).sort((a, b) => distance(a.box, p) - distance(b.box, p));
+      const wanted = GROUND_MARKINGS.cells.filter((c) => !c.empty && !live.has(c.id) && distance(c.box, p) < radius).sort((a, b) => distance(a.box, p) - distance(b.box, p));
       for (const c of wanted) {
         if (loading >= 2) break;
         loading++;

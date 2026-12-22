@@ -88,6 +88,25 @@ export function mappedRoadSegments() {
   return segments;
 }
 
+/** Whether (x, z) lies on the strip of the segment `s` */
+export function onSegment(s, x, z) {
+  const dx = x - s.a.x, dz = z - s.a.z, along = dx * s.ux + dz * s.uz;
+  return along >= 0 && along <= s.len && Math.abs(dz * s.ux - dx * s.uz) <= s.width / 2;
+}
+/** The segment of a road (no footway, no tunnel) whose strip holds (x, z) and whose road `accept` takes, or null */
+export function mappedRoadAt(x, z, accept = () => true) {
+  mappedRoadSegments();
+  const pad = 12; // (the index holds the centrelines: half the widest street)
+  for (let gx = Math.floor((x - pad) / 64); gx <= Math.floor((x + pad) / 64); gx++) {
+    for (let gz = Math.floor((z - pad) / 64); gz <= Math.floor((z + pad) / 64); gz++) {
+      for (const s of roadIndex.get(`${gx}/${gz}`) || []) {
+        if (onSegment(s, x, z) && accept(s.road)) return s;
+      }
+    }
+  }
+  return null;
+}
+
 export function nearestMappedRoad(x, z, reach = 40) {
   mappedRoadSegments();
   let best = null, bestD = reach * reach;

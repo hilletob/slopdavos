@@ -2,6 +2,7 @@ import { lotCars, takeLotBay, returnLotBay, paintLotCar, looseParkedCars } from 
 import { pickPoolCar, parkVehicle, releaseVehicle, inService } from './hijack.js';
 import { leavePath, arrivePath, pathAt, speedBefore } from './bay-moves.js';
 import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT } from './vehicle-specs.js';
+import { ROAD_TOP } from './terrain.js';
 
 // The parked cars and the traffic are one town: round the player, now and then a car parked in a bay beside a street
 // pulls out and drives off, and a car of the traffic coming along such a street turns into the bay left empty and
@@ -23,8 +24,9 @@ const NEAR = 18, FAR = 130; // m from the player: where cars pull out
 const EMPTY_MAX = 5, MOVES_MAX = 2;
 const CRUISE = 2.8, CRUISE_BACK = 1.7; // m/s in the turn
 const RETURN_DISTANCE = 170; // m: an empty bay nobody parked in is filled unseen beyond this
-const KINDS = new Set(['sedan', 'suv', 'van']); // (the bodies the traffic has too: no motorhomes)
-const LOT_LIFT = -0.09; // m: a bay's car stands this much lower than one on the roadway (js/traffic.js ROAD_TOP)
+const KINDS = new Set(['sedan', 'suv', 'pv5', 'pv5cargo']); // (the bodies the traffic has too: no motorhomes)
+// How much lower (m) a bay's car stands than one on the roadway: its lift (js/parking.js pose) is that of the ground it is on
+const below = (car) => (car.lift ?? ROAD_TOP) - ROAD_TOP;
 
 export function createParkingTraffic({ traffic, cm, trafficBodies }) {
   const kerb = traffic?.kerb;
@@ -87,7 +89,7 @@ export function createParkingTraffic({ traffic, cm, trafficBodies }) {
   function tryLeave(player) {
     const pool = [];
     for (const c of lotCars.all()) {
-      if (c.taken || !KINDS.has(c.kind) || looseParkedCars.awake.has(c)) continue;
+      if (c.taken || c.stays || !KINDS.has(c.kind) || looseParkedCars.awake.has(c)) continue;
       const d = Math.hypot(c.x - player.x, c.z - player.z);
       if (d > NEAR && d < FAR) pool.push(c);
     }
@@ -100,7 +102,7 @@ export function createParkingTraffic({ traffic, cm, trafficBodies }) {
       if (!v) return false;
       parkVehicle(v, { x: car.x, z: car.z, yaw: car.heading, y: car.y });
       v.paint = [...car.paint];
-      v.kerbLift = LOT_LIFT;
+      v.kerbLift = below(car);
       takeLotBay(car.key, cm);
       empty.set(car.key, { key: car.key, since: clock, access: undefined, serving: true, sent: undefined });
       begin({ leaving: true, v, car, key: car.key, path: a.path, lane: a.lane, s: a.s, speed: 0 });
@@ -203,7 +205,7 @@ export function createParkingTraffic({ traffic, cm, trafficBodies }) {
     v.tx = Math.sin(p.heading); v.tz = Math.cos(p.heading);
     if (Math.abs(driven) > 1e-4) v.steer += (Math.max(-0.6, Math.min(0.6, Math.atan(2 * v.axle * turn / driven))) - v.steer) * Math.min(1, dt * 8);
     v.blink = move.blink;
-    v.kerbLift = LOT_LIFT * (move.leaving ? 1 - move.dist / path.len : Math.max(0, (move.dist - path.curveFrom) / (path.len - path.curveFrom)));
+    v.kerbLift = below(move.car) * (move.leaving ? 1 - move.dist / path.len : Math.max(0, (move.dist - path.curveFrom) / (path.len - path.curveFrom)));
     const o = move.obstacle, b = move.body;
     o.position.x = p.x; o.position.z = p.z; o.position.y = Number.isFinite(v.y) ? v.y : o.position.y; o.heading = p.heading;
     b.prevX = b.x; b.prevZ = b.z; b.x = p.x; b.z = p.z; b.y = o.position.y; b.sin = v.tx; b.cos = v.tz;

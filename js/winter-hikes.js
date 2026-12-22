@@ -7,6 +7,7 @@ import { winter } from './season.js';
 import { chunkedMeshes } from './scene-culling.js';
 import { boxInWorld } from './quality.js';
 import { DAVOS_DATA } from './davos-geodata.js';
+import { bayRoads } from './bus-bays.js';
 import { signpostObstacles, signpostSpot } from './signpost-sites.js';
 import { TLM_TREES } from './tlm-trees-data.js';
 import { worldReady } from './world-ready.js';
@@ -129,7 +130,7 @@ function createTrailMaterial() {
 // Stakes (1.6 m above the snow, pink with a white reflector band) and signposts (a galvanised post with two pink arrow
 // signs pointing along the trail, a white location plate): sites along the trails
 function markerSites(trails) {
-  const stakes = [], signs = [], obstacles = signpostObstacles({ ...DAVOS_DATA, trees: [...TLM_TREES.trees, ...(TLM_TREES.shrubs || [])] });
+  const stakes = [], signs = [], obstacles = signpostObstacles({ ...DAVOS_DATA, roads: [...DAVOS_DATA.roads, ...bayRoads()], trees: [...TLM_TREES.trees, ...(TLM_TREES.shrubs || [])] });
   let seed = 7;
   const rand = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 1) >>> 0) / 4294967296;
   const at = (t, s) => {

@@ -20,7 +20,7 @@ export const CURB_GAP = 0.12; // the raised sidewalks start this far out from th
 const ARC_STEPS = 8;
 const CELL = 32;
 
-const isCarriageway = (road) => CARRIAGEWAY.has(road.kind) && !(road.kind === 'living_street' || (road.kind === 'service' && /platz/i.test(road.name || '')));
+export const isCarriageway = (road) => CARRIAGEWAY.has(road.kind) && !(road.kind === 'living_street' || (road.kind === 'service' && /platz/i.test(road.name || '')));
 
 let cache = null;
 let cacheRoads = null;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PISCHA_TERMINAL as T, floorOf, groundOutline, onWall, outwardRing, pointInRing, ringArea2, roofOutline, sideFrame, vitrines, wallFrame } from '../js/pischa-terminal-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { PARKING_DATA } from '../js/parking-data.js';
+import { lotRowsOf, rowBays } from '../js/ground-markings-area.js';
 import { groundHeight } from '../js/terrain.js';
 import { POND } from '../js/missions-data-outdoor.js';
 import { RINK } from '../js/missions-data-rink.js';
@@ -129,7 +130,7 @@ test('the Talstrasse, the service roads, the footways and the parking bays stay 
   }
   // the Talstrasse well away (the parked cars between it and the pavilion in the photographs)
   assert.ok(ringToLine(roof, road('w317013395').line) > 5);
-  for (const lot of PARKING_DATA) for (const b of lot.bays || []) {
+  for (const lot of PARKING_DATA) for (const b of rowBays(lotRowsOf(lot)).map((q) => [q.x, q.z, 0, q.w, q.l])) {
     if (Math.hypot(b[0] - 729, b[1] + 1364) > 30) continue;
     const half = Math.hypot(b[3], b[4]) / 2;
     assert.ok(!pointInRing(roof, b[0], b[1]) && Math.min(...roof.map((a, i) => segDist([b[0], b[1]], a, roof[(i + 1) % 4]))) > half, `bay ${b}`);

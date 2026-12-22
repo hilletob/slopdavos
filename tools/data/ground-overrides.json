@@ -54,20 +54,8 @@
     "areas": []
   },
   "classes": {
-    "note": "Areas whose open ground tools/trace-ground.mjs --layer classes classifies into data/ground-classes/ (every hires orthophoto tile touching them); auto: also every tile with minBuildings buildings.",
-    "areas": [
-      {
-        "id": "platz",
-        "name": "Davos Platz, Promenade",
-        "box": [
-          -680,
-          -240,
-          -440,
-          0
-        ]
-      }
-    ],
-    "auto": true,
-    "minBuildings": 30
+    "note": "Which orthophoto tiles tools/trace-ground.mjs --layer classes reads the ground cover of (data/ground-classes/): those of the 0.25 m valley floor with minBuildingsFloor houses, the 0.5 m ones with minBuildings, and the holes between them.",
+    "minBuildingsFloor": 1,
+    "minBuildings": 3
   }
 }

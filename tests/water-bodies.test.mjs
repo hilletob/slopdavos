@@ -49,10 +49,10 @@ test('the apron: facing up, from the water\'s height at the shore out under the 
   }
 });
 
-test('no yard of the vector ground over the Seehof Seeli: its traced cell holds one, cut where it lies on water', () => {
+test('no yard of the vector ground over the Seehof Seeli (its ice read as paved in the photo), nor its triangles', () => {
   const cell = decodeMarkingsCell('t5_-12', JSON.parse(readFileSync(new URL('../data/ground-markings/t5_-12.json', import.meta.url), 'utf8')));
-  const yard = cell.surfaces.find((s) => s.kind === 'yard' && s.ring.some((v, i) => i % 2 === 0 && onMappedWater(DAVOS_DATA.water, v, s.ring[i + 1])));
-  assert.ok(yard, 'the traced yard on the pond (the photo\'s ice)');
+  const within = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; };
+  assert.ok(cell.surfaces.length && !cell.surfaces.some((s) => within(s.ring, 715, -1425) && !(s.holes || []).some((h) => within(h, 715, -1425))));
   assert.ok(onMappedWater(DAVOS_DATA.water, 715, -1425) && !onMappedWater(DAVOS_DATA.water, 715, -1460));
   // js/vector-ground.js drops the surfaces' triangles there
   const src = readFileSync(new URL('../js/vector-ground.js', import.meta.url), 'utf8');

@@ -33,9 +33,10 @@ const PROFILES = {
     // winter: no high-resolution image, the light one at half its size (the snow covers the photo; js/ortho-levels.js);
     // a chunk the vector ground covers to orthoSkipCoverage keeps the small image only (2: never, not used yet)
     orthoWinterLevel: 1, orthoWinterScale: 0.5, orthoSkipCoverage: 2,
-    // the town's chunks drawn from their ground class maps instead of the photograph (data/ground-classes/; a prototype:
-    // ?qset=groundClasses:true; js/swissimage.js), the photo's smallest level kept for the tint
-    groundClasses: false,
+    // the settled ground near the camera drawn from its ground cover (data/ground-classes/: lawn, shrubs, asphalt, paving)
+    // instead of the photograph with its shadows, cars and roofs (js/swissimage.js; ?qset=groundClasses:false to compare)
+    groundClasses: true,
+    coverReach: 0, coverReachFar: 0, coverMost: 0, // (0: as near as the photographs; see the mobile profile)
     orthoWhenSeen: false,
     roofOrthophotos: true, // the buildings' roofs drape the orthophoto of their terrain chunk
     sharpRoofs: true, sharpRoofNear: 420, sharpRoofFar: 700, // the sharp roof crops (data/roofs) near the camera
@@ -96,7 +97,11 @@ const PROFILES = {
     shadowFarMax: 240,
     hires: false,
     orthoFullNear: 450, orthoFullFar: 650, orthoFullScale: 0.5, orthoSmall: 1 / 8, orthoLoads: 1,
-    orthoWinterLevel: 1, orthoWinterScale: 0.25, orthoSkipCoverage: 2, groundClasses: false,
+    orthoWinterLevel: 1, orthoWinterScale: 0.25, orthoSkipCoverage: 2,
+    // the ground cover at 1 m a pixel, two bytes each: 3.5 MB a chunk of 1 km where its photograph takes 6.3 MB. Shown by
+    // the chunks within coverReach m of the camera (until coverReachFar), three at most: 10.5 MB, where the photographs
+    // of two chunks took 12.6 MB (js/ortho-levels.js coversShown); one of them fetched and decoded at a time
+    groundClasses: true, coverReach: 40, coverReachFar: 140, coverMost: 3,
     // (a terrain chunk's image only once the chunk is drawn: an ImageBitmap is closed after its upload, and one for each of
     // the ~1300 chunks kept ~1.3 MB of graphics memory each in Safari's web process, far more than its pixels)
     orthoWhenSeen: true,
@@ -188,6 +193,7 @@ PROFILES.quest = {
   dropShaderModules: false,
   oneFrameInFlight: false,
   shaderLog: false,
+  groundClasses: false, // (not tried on the headset yet)
   worldRadius: 1000,
   // (the house groups all at once were ~900k triangles drawn for both eyes: in detail the next streets only, which
   // the headset's eye buffers still resolve)
@@ -256,9 +262,6 @@ export function softCanvases(env) {
     proto.softCanvases = true;
   }
 }
-
-// (with the ground class maps a chunk they cover keeps only the photo's smallest level: js/ortho-levels.js)
-if (QUALITY.groundClasses && QUALITY.orthoSkipCoverage > 1) QUALITY.orthoSkipCoverage = 0.95;
 
 /**
  * The systems ?qset=skip:a+b+c leaves out (a bisect switch for devices that crash at the start: "+" or spaces between

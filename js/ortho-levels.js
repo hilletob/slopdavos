@@ -16,6 +16,15 @@ export function orthoLevel({ d, level, hires, winter = false, coverage = 0 }, q)
   return want;
 }
 
+/**
+ * Which chunks show their ground cover on the phone (QUALITY.coverReach > 0; js/swissimage.js), whose chunks are 1 km
+ * wide: by the distance to a chunk's edge, not its middle (the ground underfoot was a blur wherever the middle was more
+ * than orthoFullNear away), the nearest coverMost of them. `chunks`: [{ edge: m to its edge (0 inside), on: shows it now }].
+ */
+export function coversShown(chunks, q) {
+  return new Set(chunks.filter((c) => c.edge < (c.on ? q.coverReachFar : q.coverReach)).sort((a, b) => a.edge - b.edge || b.on - a.on).slice(0, q.coverMost));
+}
+
 /** The linear scale an image of `level` is decoded at */
 export function orthoScale(level, winter, q) {
   if (level === 0) return q.orthoSmall;

@@ -52,6 +52,16 @@ export function plateList() {
   return list;
 }
 
+let ownPlates = null;
+/** The plate (its index in plateList()) of the player's own car number `slot` (js/homebase.js BASES, counted through):
+ *  each its own number from Graubünden, not the T3's, nor the patrol cars' */
+export function ownPlate(slot) {
+  ownPlates ||= plateList().map((p, i) => (p.kind === 'ch' && p.canton === 'GR' && i !== 0 && i !== POLICE_PLATE ? i : -1)).filter((i) => i >= 0);
+  return ownPlates[slot % ownPlates.length];
+}
+/** The plate of the traffic's taxi number `n`: always one from Graubünden (counted from the other end than the player's
+ *  own cars') */
+export const taxiPlate = (n) => { ownPlate(0); return ownPlates[ownPlates.length - 1 - (n % ownPlates.length)]; };
 
 // --- Heraldry ------------------------------------------------------------------------------------------------------------
 // A Swiss shield outline (flat top, sides curving into a point) in the box (x, y, w, h)

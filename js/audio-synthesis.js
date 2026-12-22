@@ -317,7 +317,7 @@ function smoothParameter(parameter, timeConstant = 0.07, epsilon = 0.0001, snapI
 }
 
 export function createMotorVoice(context, resources, kind, output) {
-  if (!['sedan', 'suv', 'bus', 'snowcat', 'helicopter', 'cyclist', 'siren'].includes(kind)) {
+  if (!['sedan', 'suv', 'electric', 'bus', 'snowcat', 'helicopter', 'cyclist', 'siren'].includes(kind)) {
     throw new RangeError(`Unknown motor voice: ${kind}`);
   }
   const nodes = [];
@@ -467,6 +467,26 @@ export function createMotorVoice(context, resources, kind, output) {
       mechanicalLevel(mechanicalIdle + effort * (bus ? 0.15 : 0.085), loadTime, recovery);
       // Keep tire noise low and soft; its level follows road speed, not throttle release.
       roadLevel(Math.pow(rolling, 1.25) * (bus ? 0.16 : 0.10), now);
+      roadFrequency((900 + Math.min(1, rolling) * 1000) * doppler, now);
+      noiseRate(doppler * (0.96 + variation * 0.08), now);
+    };
+  } else if (kind === 'electric') {
+    // A van without an engine (js/kia-pv5.js): the tyres, and the motor's thin whine rising with the speed, a little
+    // stronger under load; standing it is silent
+    const road = loop(), roadHighpass = filter('highpass', 120, 0.5), roadLowpass = filter('lowpass', 1400, 0.5), roadGain = gain();
+    road.connect(roadHighpass).connect(roadLowpass).connect(roadGain).connect(mix);
+    const whine = oscillator('sine', 200), over = oscillator('sine', 400), overGain = gain(0.35), whineGain = gain();
+    whine.connect(whineGain);
+    over.connect(overGain).connect(whineGain);
+    whineGain.connect(mix);
+    const roadLevel = smoothParameter(roadGain.gain, 0.18), roadFrequency = smoothParameter(roadLowpass.frequency, 0.18, 1), noiseRate = smoothParameter(road.playbackRate, 0.12, 0.001);
+    const pitch = smoothParameter(whine.frequency, 0.08, 0.5), overPitch = smoothParameter(over.frequency, 0.08, 0.5), whineLevel = smoothParameter(whineGain.gain, 0.09);
+    render = (speed, load, doppler, now) => {
+      const rolling = Math.min(1.35, speed / 28), moving = Math.min(1, speed / 1.5), hz = (180 + speed * 46) * (0.98 + variation * 0.04) * doppler;
+      pitch(hz, now);
+      overPitch(hz * 2.51, now);
+      whineLevel(moving * (0.006 + load * 0.02) * (1 - 0.5 * Math.min(1, speed / 30)), now);
+      roadLevel(Math.pow(rolling, 1.25) * 0.11 + moving * 0.004, now);
       roadFrequency((900 + Math.min(1, rolling) * 1000) * doppler, now);
       noiseRate(doppler * (0.96 + variation * 0.08), now);
     };

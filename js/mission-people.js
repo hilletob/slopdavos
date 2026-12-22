@@ -252,6 +252,8 @@ export const OUTFITS = {
   },
   // the car park's marshal: the high-vis jacket with its bands (js/missions-resort.js)
   marshal: { top: 0xf0e41c, hem: 0.86, puff: 0.018, legs: 0x23304a, hands: 0x2a2d33, shoes: 0x17181b, glow: 0.08, band: 0xe3e8ec, bands: [1.16, 1.21, 0.98, 1.03], gear: (h) => [neckRing(h, 0x23304a), ...beanie(h, 0x23304a, 0x1a2438)] },
+  // the Eisstadion's ice master at the wheel of the resurfacer: the club's blue and yellow (js/missions-zamboni.js)
+  icemaster: { top: 0xf2c200, top2: 0x1b3b80, split: 1.27, hem: 0.88, puff: 0.018, legs: 0x23262c, hands: 0x1b1d22, shoes: 0x17181b, band: 0xe3e8ec, bands: [1.255, 1.285, 9, 9], gear: (h) => [neckRing(h, 0x1b3b80), ...beanie(h, 0x173f94, 0xf2c200)] },
   liftman: { top: 0x1d4f86, top2: 0x16355c, split: 1.2, hem: 0.88, puff: 0.018, legs: 0x20242b, hands: 0x2a2d33, shoes: 0x202329, band: 0xe3e8ec, bands: [1.18, 1.215, 9, 9], gear: (h) => [neckRing(h, 0x16355c), ...beanie(h, 0xd21f1b, 0xb01a17)] },
   skier: {
     top: 0x18a2a6, top2: 0x14787f, split: 1.24, hem: 0.88, puff: 0.018, legs: 0x3a2f5c, hands: 0x1b1d22, shoes: 0x202329,

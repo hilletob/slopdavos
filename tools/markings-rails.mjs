@@ -1,7 +1,7 @@
-// tools/markings-rails.mjs — the RhB's track bed in the traced paint (tools/markings-layer.mjs): in the photo the rails
-// and the concrete sleepers are bright bars side by side, which the tracer takes for paint and tools/markings-bays.mjs
-// for the separators of a row of bays (car parks on the tracks at the stations). Paint lying on the ballast (js/trams.js:
-// 2.8 m wide over each mapped track) is dropped, and so are rows of bays reaching onto it.
+// tools/markings-rails.mjs — the RhB's track bed in the traced paint (tools/markings-clean.mjs): in the photo the rails
+// and the concrete sleepers are bright bars side by side, which the tracer takes for paint (and
+// for the separators of a row of bays). Paint lying on the ballast (js/trams.js: 2.8 m wide over each mapped track) is
+// dropped, and no row of bays is laid onto it (tools/markings-clean.mjs).
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
 const HALF = 1.6; // m either side of a track: the ballast's half width and a little of the shoulder
@@ -31,5 +31,3 @@ export function onTrackBed(flat, half = HALF) {
   return flat.length > 0;
 }
 
-/** Whether a row of bays (tools/markings-bays.mjs) reaches onto the track bed: a bay's middle within half its width of the ballast */
-export const rowOnTracks = (row) => row.bays.some((b) => trackDistance(b.x, b.z) < HALF + b.w / 2);

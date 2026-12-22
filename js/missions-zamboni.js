@@ -6,6 +6,9 @@ import { RINK, rinkWorld, rinkLocal } from './missions-data-ice.js';
 import { rinkShape, rinkTexture, buildStands, rinkIceY, rinkSound, buildIceHud, meter, edge, touchLabel } from './missions-ice.js';
 import { buildZamboniModel } from './missions-rink.js';
 import { createToast, particles } from './missions-kit.js';
+import { Cast } from './mission-people.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { painted } from './missions-props.js';
 import { QUALITY } from './quality.js';
 import {
   ZAMBONI, createZamboniIce, resetZamboniIce, createMachine, stepMachine, stepConditioner, stepFilm, iceShare, bandShare,
@@ -161,8 +164,33 @@ function buildFloodlights() {
   return g;
 }
 
-/** The crowd: seated figures on the stands' bowl (js/missions-ice.js buildStands), facing the ice; a share of the seats
- *  empty in the intermission. One instanced mesh with a colour per figure */
+const HALL_LIGHT = 0.35; // (how much of their own colour the hall's lamps give back from the driver's clothes)
+
+/** A spectator on a seat, the hips at the origin, facing +z: [the jacket (white, in the colour of the instance), the
+ *  rest: head, hair or hat, trousers, shoes, hands]; ~150 triangles, for some thousands of them across the rink */
+function spectatorGeometry(hat) {
+  const limb = (a, b, r0, r1, hex, seg = 5) => {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length();
+    const g = new THREE.CylinderGeometry(r1, r0, l, seg, 1, true).applyQuaternion(_q.setFromUnitVectors(UP, d.divideScalar(l)));
+    return painted(g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), hex);
+  };
+  const ball = (r, x, y, z, hex, sy = 1, w = 6, h = 4) => painted(new THREE.SphereGeometry(r, w, h).scale(1, sy, 1).translate(x, y, z), hex);
+  const W = 0xffffff, SKIN = 0xd7a684, LEGS = 0x23262e, SHOE = 0x121316;
+  const body = [limb([0, 0.02, -0.02], [0, 0.46, 0.02], 0.17, 0.2, W, 7), ball(0.2, 0, 0.45, 0.02, W, 0.55, 7, 4)];
+  const rest = [limb([0, 0.5, 0.03], [0, 0.62, 0.05], 0.055, 0.05, SKIN), ball(0.105, 0, 0.7, 0.06, SKIN, 1.18, 7, 5)];
+  rest.push(hat ? painted(new THREE.SphereGeometry(0.122, 7, 3, 0, Math.PI * 2, 0, Math.PI * 0.52).translate(0, 0.72, 0.05), hat) : painted(new THREE.SphereGeometry(0.118, 7, 3, 0, Math.PI * 2, 0, Math.PI * 0.6).rotateX(-0.45).translate(0, 0.72, 0.045), 0x3a281c));
+  for (const s of [1, -1]) {
+    body.push(limb([0.21 * s, 0.43, 0.02], [0.25 * s, 0.17, 0.12], 0.06, 0.052, W), limb([0.25 * s, 0.17, 0.12], [0.1 * s, 0.12, 0.34], 0.052, 0.045, W));
+    if (QUALITY.mobile) continue; // (the row in front hides the rest)
+    rest.push(ball(0.05, 0.09 * s, 0.12, 0.37, SKIN, 1, 5, 3), limb([0.09 * s, 0.02, 0], [0.11 * s, 0.03, 0.42], 0.085, 0.07, LEGS), limb([0.11 * s, 0.05, 0.42], [0.11 * s, -0.4, 0.4], 0.06, 0.05, LEGS),
+      painted(new THREE.BoxGeometry(0.09, 0.08, 0.24).translate(0.11 * s, -0.42, 0.45), SHOE));
+  }
+  return [mergeGeometries(body), mergeGeometries(rest)];
+}
+
+/** The crowd: seated spectators on the stands' bowl (js/missions-ice.js buildStands), facing the ice, the club's colours
+ *  among them; a share of the seats empty in the intermission. Two instanced meshes for those bareheaded and two for
+ *  those in a hat */
 function buildCrowd(run, stands) {
   const { inner, outer, y0, top } = stands.userData.bowl;
   const share = QUALITY.mobile ? 0.22 : 0.48, ROWS = 18, SUB = 3;
@@ -182,33 +210,23 @@ function buildCrowd(run, stands) {
       seats.push({ x, z, y: y0 + (top - y0) * f, k });
     }
   }
-  const geo = new THREE.BoxGeometry(0.46, 0.66, 0.36).translate(0, 0.33, 0);
-  const head = new THREE.BoxGeometry(0.2, 0.22, 0.22).translate(0, 0.78, 0);
-  const merged = new THREE.BufferGeometry();
-  // (a torso and a head as one geometry: two boxes' positions and normals)
-  const parts = [geo, head];
-  const pos = [], nor = [], idx = [];
-  let base = 0;
-  for (const p of parts) {
-    pos.push(...p.attributes.position.array); nor.push(...p.attributes.normal.array);
-    for (const i of p.index.array) idx.push(i + base);
-    base += p.attributes.position.count;
-    p.dispose();
+  const crowd = new THREE.Group();
+  crowd.name = 'ZamboniCrowd';
+  // (a little light of their own: the hall's floodlights)
+  const material = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0x30343c, emissiveIntensity: 0.6, side: THREE.DoubleSide });
+  for (const hat of [null, 0x173f94]) {
+    const mine = seats.filter((s) => (hash(s.k + 21) < 0.45) === !!hat), [body, rest] = spectatorGeometry(hat).map((g) => new THREE.InstancedMesh(g, material(), mine.length));
+    mine.forEach((s, i) => {
+      const yaw = Math.atan2(centre.x - s.x, centre.z - s.z) + (hash(s.k + 5) - 0.5) * 0.5;
+      _q.setFromAxisAngle(UP, yaw);
+      const h = 0.92 + hash(s.k + 9) * 0.16;
+      _m.compose(_p.set(s.x, s.y + 0.46, s.z), _q, _s.set(h, h, h));
+      body.setMatrixAt(i, _m); rest.setMatrixAt(i, _m);
+      body.setColorAt(i, _c.setHex(palette[Math.floor(hash(s.k + 13) * palette.length)]));
+    });
+    for (const m of [body, rest]) { m.frustumCulled = false; crowd.add(run.storage(m)); }
   }
-  merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  merged.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  merged.setIndex(idx);
-  const mesh = new THREE.InstancedMesh(merged, new THREE.MeshStandardMaterial({ roughness: 0.9, emissive: 0x30343c, emissiveIntensity: 0.6 }), seats.length);
-  seats.forEach((s, i) => {
-    const yaw = Math.atan2(centre.x - s.x, centre.z - s.z) + (hash(s.k + 5) - 0.5) * 0.5;
-    _q.setFromAxisAngle(UP, yaw);
-    const h = 0.92 + hash(s.k + 9) * 0.16;
-    mesh.setMatrixAt(i, _m.compose(_p.set(s.x, s.y + 0.08, s.z), _q, _s.set(h, h, h)));
-    mesh.setColorAt(i, _c.setHex(palette[Math.floor(hash(s.k + 13) * palette.length)]));
-  });
-  mesh.frustumCulled = false;
-  mesh.name = 'ZamboniCrowd';
-  return run.storage(mesh);
+  return crowd;
 }
 
 /** The video cube over centre ice: the score and the intermission's clock on its four faces (one canvas) */
@@ -296,6 +314,11 @@ const zamboni = {
       for (const mt of [].concat(o.material || [])) if (mt.isMeshStandardMaterial && mt.color && !mt.map && mt.emissive && mt.emissive.getHex() === 0) { mt.emissive.copy(mt.color); mt.emissiveIntensity = 0.22; }
     });
     run.group.add(v.group);
+    // the driver, in the ice master's clothes (js/mission-people.js); the player's own figure stays out of sight
+    z.cast = new Cast(run, 1);
+    z.driver = z.cast.add({ model: 'm02', outfit: 'icemaster', seed: 0.6, female: false });
+    z.driver.mesh.castShadow = false;
+    cm.setEntityHidden?.('person', true);
     // the HUD: the ice done, the conditioner, the water and the snow tank
     const { hud, flash, big } = buildIceHud(run);
     const ui = z.ui = { hud, flash, big, ice: el('span', null, iceText(0)), cond: el('span', null, 'Conditioner off') };
@@ -319,6 +342,7 @@ const zamboni = {
     run.cleanups.push(() => {
       if (cm.personDriver) cm.personDriver = null;
       cm.personPoser = null;
+      cm.setEntityHidden?.('person', cm.activeMode !== 'person');
       const p = cm.entities.person;
       p.rig.placed = false;
       p.speed = 0;
@@ -382,7 +406,12 @@ const zamboni = {
   },
   pose(run, _dt, p) {
     const v = run.zam.v;
-    p.rig.ride(v.group, 0, v.seat);
+    // (the wheel turns with the steering, the hands with it; the hall's floodlights on him)
+    const { driver } = run.zam;
+    driver.shown = true;
+    driver.rig.ride(v.group, 0, { ...v.seat, look: -run.zam.m.steer * 0.5 });
+    driver.mesh.material.userData.lit.value = HALL_LIGHT;
+    run.zam.cast.flush();
     // (where the figure is, for the figure's own placing: as the sledges do, js/missions-sledge.js)
     p.rig.placed = true;
     p.rig.x = p.position.x; p.rig.z = p.position.z; p.rig.yaw = p.heading;
