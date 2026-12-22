@@ -1165,13 +1165,13 @@ export const HOUSES = [
   },
   {
     // A tall flat-roofed hall of 1996–2000 at Eggamederweg 6 on the Eggameder (ridge 541.9; batch 1 of 11/1751/979, 280
-    // m²), on a slope falling 4 m across it; the register gives it no use (a snowmaking or a piste machines' hall,
-    // perhaps). No photograph shows it (Mapillary has no views here; no web search for an unnamed building): grey concrete
-    // under larch boards, a wide door to the track and an eaves slab are guessed.
-    id: 'w724269442', name: 'the hall at Eggamederweg 6',
+    // m²), on a slope falling 4 m across it; the register gives it no use: the hall the Jatz Quattro's
+    // chairs are kept in, white sheet over grey concrete with dark red doors and eaves, after photographs of the station
+    // beside it (js/lift-stations.js).
+    id: 'w724269442', name: 'the Jatz Quattro\'s garage hall (Eggamederweg 6)',
     exclude: [{ x: 534.1, z: 3246.4, r: 3 }],
     floor: 528.4, storey: 3.11, base: 527.35, colour: C.concrete, shutters: SHUTTERS.dark, bay: 1.6, plinth: 0.35,
-    timber: { from: 534, colour: C.larch },
+    timber: { from: 534, colour: C.white },
     winUpTo: 531.51,
     parts: [
       { ring: [[523.35, 3240.26], [544.14, 3239.23], [544.81, 3252.68], [524.02, 3253.71]], roof: 0 }
@@ -1184,9 +1184,9 @@ export const HOUSES = [
       ]
     }],
     outline: [[523.35, 3240.26], [544.14, 3239.23], [544.81, 3252.68], [524.02, 3253.71]],
-    cornice: { out: 0.3, thick: 0.35, colour: [0.2, 0.2, 0.21] },
+    cornice: { out: 0.3, thick: 0.35, colour: [0.3, 0.075, 0.06] },
     doors: [
-      { on: [[544.81, 3252.68], [544.14, 3239.23]], s: 6.73, w: 4, colour: [0.2, 0.21, 0.22], garage: true }
+      { on: [[544.81, 3252.68], [544.14, 3239.23]], s: 6.73, w: 4, colour: C.oxblood, garage: true }
     ]
   },
   {

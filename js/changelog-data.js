@@ -6,6 +6,30 @@ export const CHANGELOG = [
     date: '2026-12-22',
     models: [
       {
+        id: 'lift-station', shots: ['chair', 'lift-top'],
+        title: { de: 'Sesselbahnen', en: 'Chair lifts' },
+        text: {
+          de: 'Jede Sesselbahn hat ihre eigenen Sessel und Stationen, nach Fotos der echten Anlagen: der Clavadeler Bubble mit Hauben, der Jatz Quattro mit roten Sitzen. Die Stützen haben Rollen, Podest und Leiter, und im Winter fahren Skifahrer mit.',
+          en: 'Every chair lift has its own chairs and stations, after photos of the real ones: the Clavadeler Bubble with its hoods, the Jatz Quattro with red seats. The pylons have rollers, a walkway and a ladder, and in winter skiers ride along.'
+        }
+      },
+      {
+        id: 'gondola', shots: ['rinerhorn-station'],
+        title: { de: 'Rinerhornbahn', en: 'Rinerhorn gondola' },
+        text: {
+          de: 'Aus dem roten Würfel wurde die Gondel der Rinerhornbahn, aus dem Pfosten ein Gittermast. Die Talstation ist jetzt das Holzhaus mit dem Schriftzug statt eines Bürogebäudes.',
+          en: 'The red cube became the Rinerhorn’s gondola, the post a lattice mast. The valley station is now the timber house with its lettering instead of an office block.'
+        }
+      },
+      {
+        id: 'pischa-station', shots: ['tbar'],
+        title: { de: 'Pischabahn und Bügellifte', en: 'Pischa cable car and T-bars' },
+        text: {
+          de: 'Die Pischa-Talstation steht als offene Betonhalle an der Flüelastrasse, die Seile laufen hinein. Die Bügellifte haben Gittermasten mit gepolstertem Fuss, wie am Bolgen.',
+          en: 'The Pischa valley station stands by the Flüela road as an open concrete hall, the ropes running into it. The T-bars have lattice masts with a padded foot, as at the Bolgen.'
+        }
+      },
+      {
         id: 'paraglider-air',
         title: { de: 'Gleitschirm', en: 'Paraglider' },
         text: {

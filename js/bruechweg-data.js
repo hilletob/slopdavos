@@ -1610,12 +1610,12 @@ export const HOUSES = [
   },
   {
     // The big stable without an address in the register under a roof of one pitch (batch 1 of 11/1747/984; the aerial
-    // photograph shows a red-brown roof). No photograph shows it (Mapillary has no views of the Clavadeleralpstrasse; no
-    // web search for an unnamed building): dark boards over a rubble foot and big doors are guessed.
-    id: 'w99438742', name: 'the big stable on the Clavadeleralp',
+    // photograph shows a red-brown roof): the hall the chairs of the Clavadeler Bubble are kept in, white sheet between
+    // dark red posts and doors over a concrete foot, after a photograph of the station beside it (js/lift-stations.js).
+    id: 'w99438742', name: 'the Clavadeler Bubble\'s garage hall',
     exclude: [{ x: -171.2, z: 2698, r: 3 }],
-    floor: 439.46, storey: 2.65, base: 438.41, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 442.11, colour: C.barn },
+    floor: 439.46, storey: 2.65, base: 438.41, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
+    timber: { from: 442.11, colour: C.white },
     winUpTo: 442.11,
     parts: [
       { ring: [[-154.02, 2708.22], [-159.33, 2691.06], [-188.53, 2687.82], [-183.22, 2705.99]], roof: 0 }
@@ -1629,9 +1629,9 @@ export const HOUSES = [
     }],
     outline: [[-154.02, 2708.22], [-159.33, 2691.06], [-188.53, 2687.82], [-183.22, 2705.99]],
     doors: [
-      { on: [[-188.53, 2687.82], [-183.22, 2705.99]], s: 9.47, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true },
-      { on: [[-159.33, 2691.06], [-188.53, 2687.82]], s: 7.34, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true },
-      { on: [[-159.33, 2691.06], [-188.53, 2687.82]], s: 22.03, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
+      { on: [[-188.53, 2687.82], [-183.22, 2705.99]], s: 9.47, w: 3, colour: C.oxblood, garage: true },
+      { on: [[-159.33, 2691.06], [-188.53, 2687.82]], s: 7.34, w: 3, colour: C.oxblood, garage: true },
+      { on: [[-159.33, 2691.06], [-188.53, 2687.82]], s: 22.03, w: 3, colour: C.oxblood, garage: true }
     ]
   },
   {

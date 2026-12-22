@@ -5,12 +5,15 @@ import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
+import { LIFT_COVERS } from './lift-sites.js';
 import { Builder, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
 import {
-  BAY, BURIED, HOUSES, STOREY, WIN, groundOutlines, onWall, outlineRings, outwardRing, partTop, pointInRing, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut, winOf
+  BAY, BURIED as UNDER, HOUSES as SURVEYED, STOREY, WIN, groundOutlines, onWall, outlineRings, outwardRing, partTop, pointInRing, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut, winOf
 } from './strelaalpstrasse-data.js';
 
-export { HOUSES, BURIED };
+export { HOUSES, BURIED } from './strelaalpstrasse-data.js';
+// (the Meierhofertäli's valley station is the lift's: js/lift-sites.js)
+const HOUSES = SURVEYED.filter((h) => !LIFT_COVERS.has(h.id)), BURIED = [...UNDER, ...SURVEYED.filter((h) => LIFT_COVERS.has(h.id))];
 
 // The buildings on the slopes west of Davos Platz and Dorf rebuilt by hand (js/strelaalpstrasse-data.js): the annex of the
 // Berghaus Strelapass and the buildings on the Strelapassweg, the mountain restaurant Strela Alp and its sheds, the huts and

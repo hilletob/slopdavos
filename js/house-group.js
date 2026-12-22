@@ -5,6 +5,7 @@ import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
+import { LIFT_COVERS } from './lift-sites.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
 
 // The engine of the quarters rebuilt by hand house by house from swissBUILDINGS3D (js/bedraweg.js and the thirty-five
@@ -47,9 +48,10 @@ const shared = (key, make) => {
  */
 export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
   const {
-    BAY, HOUSES, STOREY, WIN, groundOutlines, onWall, outlineRings, outwardRing, partTop, pointInRing, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut, winOf
+    BAY, STOREY, WIN, groundOutlines, onWall, outlineRings, outwardRing, partTop, pointInRing, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut, winOf
   } = D;
-  const BURIED = D.BURIED || [];
+  // (the lifts' covers mapped as buildings are the lifts': js/lift-stations.js)
+  const HOUSES = D.HOUSES.filter((h) => !LIFT_COVERS.has(h.id)), BURIED = [...(D.BURIED || []), ...D.HOUSES.filter((h) => LIFT_COVERS.has(h.id))];
   for (const h of HOUSES) excludeBuildings(h.exclude);
   // (the player's walls on the surveyed walls at the ground, one union outline per house: js/landmarks.js)
   // (and the neighbours OpenStreetMap draws apart that a house's batch holds: their walls are the house's)

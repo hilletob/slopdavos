@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { LIFT_COVERS } from '../js/lift-sites.js';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
@@ -306,9 +307,9 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most sev
   const { SIMPLE_SKINS } = await import('../js/landmark-buildings.js');
   for (const k of Object.keys(SIMPLE_SKINS)) { const f = SIMPLE_SKINS[k]; SIMPLE_SKINS[k] = (...a) => { const m = f(...a); m.userData.simpleSkin = k; return m; }; }
   const { buildStrelaalpstrasse } = await import('../js/strelaalpstrasse.js');
-  for (const h of HOUSES) for (const [id, rings] of groundOutlines(h)) assert.deepEqual(SURVEYED_FOOTPRINTS.get(id), rings);
+  for (const h of HOUSES) for (const [id, rings] of groundOutlines(h)) assert.deepEqual(SURVEYED_FOOTPRINTS.get(id), LIFT_COVERS.has(id) ? [] : rings);
   // (one union outline per house; none for the carport, whose posts are its colliders)
-  for (const h of HOUSES) assert.deepEqual(SURVEYED_FOOTPRINTS.get(h.id), h.open ? [] : outlineRings(h));
+  for (const h of HOUSES) assert.deepEqual(SURVEYED_FOOTPRINTS.get(h.id), h.open || LIFT_COVERS.has(h.id) ? [] : outlineRings(h)); // (the Meierhofertäli's cover is the lift's)
   for (const b of BURIED) assert.deepEqual(SURVEYED_FOOTPRINTS.get(b.id), []);
   for (const simple of [false, true]) {
     const { QUALITY } = await import('../js/quality.js');
@@ -360,7 +361,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most sev
     for (let t = 0; t < G.length / 9; t++) open.push([(G[t * 9] + G[t * 9 + 3] + G[t * 9 + 6]) / 3, (G[t * 9 + 2] + G[t * 9 + 5] + G[t * 9 + 8]) / 3]);
     // (the houses: the stables, barns, sheds and garages, a single row of windows at the most, may close a wall and show
     // their doors instead)
-    for (const h of HOUSES.filter((q) => q.winUpTo === undefined)) for (const F of outerWalls(h)) {
+    for (const h of HOUSES.filter((q) => q.winUpTo === undefined && !LIFT_COVERS.has(q.id))) for (const F of outerWalls(h)) {
       if (F.len <= 6) continue;
       let exposed = -Infinity;
       for (let s = 0.5; s < F.len; s += 0.5) {

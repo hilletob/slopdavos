@@ -1,0 +1,456 @@
+import * as THREE from 'three/webgpu';
+import { attribute, cameraPosition, cameraProjectionMatrix, float, mix, screenSize, smoothstep, vec3, varying } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BERGBAHNEN } from './bergbahnen-data.js';
+import { DAVOS_DATA } from './davos-geodata.js';
+import { inFlatRing } from './ring.js';
+import { groundHeight } from './terrain.js';
+import { nightGlow } from './building-kit.js';
+import { cityUniforms } from './tsl-materials.js';
+import { isWinter, onSeasonChange } from './season.js';
+import { Kit, STEEL, liftMaterial } from './lift-parts.js';
+import { CHAIR_STYLES, SEAT, chairKit, chairStyle, riderKit, tbarKit } from './lift-chairs.js';
+import { cabinId, cabinKit } from './lift-cabins.js';
+import { PYLONS, pylonKit, pylonType, trainKit } from './lift-pylons.js';
+import { STATION_H, chairStation, stationBoxes, stationStyle } from './lift-stations.js';
+import { terminalKit } from './lift-terminals.js';
+import { buildValleyStation } from './jakobshornbahn.js';
+import { at, linesSphere, polyline, shuttle, vehicleMaterial } from './lift-track.js';
+import { QUALITY } from './quality.js';
+
+// js/lift-lines.js
+// The ropeways in motion: each lift's line as built (the data's supports, the chair lifts' level stretch through their
+// stations, the T-bars' pylons where OpenStreetMap maps none), its ropes, pylons, stations, and the vehicles on the loop.
+// The detachable lifts' chairs and cabins let go of the rope: they slow down under the cover, turn round the wheel at a
+// walking pace and speed up again; the others turn with it. The tramways' cabins shuttle.
+//
+// Two shapes of everything. The far ones stand for good: a mesh of vehicles a lift, a mesh of pylons a type, the stations
+// merged by squares of 1.5 km. Near the camera, vehicles and pylons change to the full shapes, drawn from one pool a kind
+// (as many draws as there are kinds near by; the far instance shrinks to nothing meanwhile), and a station's full shape is
+// built when the camera comes within reach and let go again behind it (the far one hides inside it).
+
+const PHONE = QUALITY.mobile;
+const NEAR = PHONE ? 65 : 150, NEAR_MAX = PHONE ? 10 : 28; // the vehicles
+const PYLON_NEAR = PHONE ? 90 : 210, PYLON_MAX = PHONE ? 5 : 12;
+const STATION_NEAR = PHONE ? 110 : 260;
+const DETACH = { chair_lift: 1.0, gondola: 0.5, mixed_lift: 0.5 }; // m/s through a station
+const LIFT_SPEED = (r) => (r.kind === 'gondola' || r.kind === 'mixed_lift' ? 5 : r.kind === 'chair_lift' ? (detachable(r) ? 5 : 2.3) : 3);
+// (the Carjöl's two-seaters let go of the rope as well: only the Schatzalp's chairs are clamped to it for good)
+const detachable = (r) => r.kind === 'gondola' || r.kind === 'mixed_lift' || (r.kind === 'chair_lift' && !/Schatzalp/.test(r.name));
+const isTbar = (r) => !/chair_lift|gondola|mixed_lift|cable_car/.test(r.kind);
+
+// --- The lines as built ---------------------------------------------------------------------------------------------------------
+const heightAt = (x, z, near) => { const g = groundHeight(x, z); return Number.isFinite(g) && Math.abs(g - near) < 12 ? g : near; }; // (beyond the terrain grid the relief is coarser)
+/** { gauge, nodes: [{ x, z, y, ground, kind }], ends: the chair lifts' two stations } */
+function buildLine(r, supports, defaults, shared) {
+  const nodes = supports.map((s) => ({ ...s })), type = pylonType(r), gauge = r.kind === 'chair_lift' ? PYLONS[type].gauge : defaults.gauge, ends = [];
+  if (isTbar(r)) {
+    // a pylon every hundred metres or so where the map shows a long span with none
+    const out = [nodes[0]];
+    for (let i = 1; i < nodes.length; i++) {
+      const a = nodes[i - 1], b = nodes[i], span = Math.hypot(b.x - a.x, b.z - a.z), n = span > 150 && r.kind === 't-bar' ? Math.ceil(span / 105) : 1;
+      for (let k = 1; k < n; k++) {
+        const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, g = groundHeight(x, z);
+        if (Number.isFinite(g) && g > a.ground - 30 && g < b.ground + 30) out.push({ x, z, ground: g, y: g + PYLONS.tbar.h, kind: 'pylon' });
+      }
+      out.push(b);
+    }
+    return { gauge, type, nodes: out, ends };
+  }
+  // (the Güggel's short line: no tower where one is mapped on the station itself)
+  if (r.kind !== 'chair_lift') return { gauge, type, ends, nodes: nodes.filter((s, i) => !i || i === nodes.length - 1 || [nodes[0], nodes.at(-1)].every((e) => Math.hypot(e.x - s.x, e.z - s.z) > 15)) };
+  const open = stationStyle(r) === 'schatz';
+  for (const [i, j] of [[0, 1], [nodes.length - 1, nodes.length - 2]]) {
+    const a = nodes[i], b = nodes[j], dx = b.x - a.x, dz = b.z - a.z, span = Math.hypot(dx, dz) || 1, ux = dx / span, uz = dz / span;
+    // (where two lifts meet, their wheels stand back to back)
+    const off = shared(a) ? gauge / 2 + 1.7 : 0;
+    if (off) { a.x += ux * off; a.z += uz * off; a.ground = heightAt(a.x, a.z, a.ground); }
+    a.y = a.ground + STATION_H;
+    const L = open ? 2.6 : Math.max(8, Math.min(gauge > 5.5 ? 14 : 12.5, span - off - 5.5)), out = L + 0.6;
+    const mouth = { x: a.x + ux * out, z: a.z + uz * out, y: a.y, ground: heightAt(a.x + ux * out, a.z + uz * out, a.ground), kind: 'mouth' };
+    // the first pylon stands lower where it is close: the rope climbs no steeper than chairs hang clear
+    const run = Math.max(1, span - off - out);
+    b.y = Math.max(mouth.y - run * 0.5, Math.min(mouth.y + run * 0.42, b.y));
+    ends.push({ x: a.x, z: a.z, ground: a.ground, yaw: Math.atan2(ux, uz), L, valley: i === 0, mouth });
+  }
+  nodes.splice(1, 0, ends[0].mouth);
+  nodes.splice(nodes.length - 1, 0, ends[1].mouth);
+  return { gauge, type, nodes, ends };
+}
+// The rope between two supports: a parabola sagging `sag` of the span, sampled every ~8 m, `offset` to the right of the line
+function ropeLine(nodes, offset, sag, from = 0) {
+  const pts = [], step = PHONE ? 14 : 8;
+  for (let i = 1; i < nodes.length; i++) {
+    const a = nodes[i - 1], b = nodes[i], span = Math.hypot(b.x - a.x, b.z - a.z), s = a.kind === 'mouth' && i === nodes.length - 1 || b.kind === 'mouth' && i === 1 ? 0 : sag;
+    const dx = (b.x - a.x) / (span || 1), dz = (b.z - a.z) / (span || 1), n = Math.max(2, Math.ceil(span / step));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+      const t = k / n;
+      pts.push({ x: a.x + (b.x - a.x) * t - dz * offset, y: a.y + (b.y - a.y) * t - 4 * s * span * t * (1 - t) + from, z: a.z + (b.z - a.z) * t + dx * offset });
+    }
+  }
+  return polyline(pts);
+}
+
+// The loop: up the right rope, round the top wheel, down the left one, round the valley's. place(s, out) by its length;
+// `slow` (m/s through the stations, over `zone` m before and after the wheel): warp(t) turns the clock (metres at full speed)
+// into the place on it
+function makeLoop(right, left, nodes, gauge, speed, slow, zone) {
+  const R = gauge / 2, arc = Math.PI * R, total = right.len + left.len + 2 * arc;
+  const dir = (a, b) => { const l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: (b.x - a.x) / l, z: (b.z - a.z) / l }; };
+  const n = nodes.length, d1 = dir(nodes[n - 2], nodes[n - 1]), d0 = dir(nodes[0], nodes[1]);
+  const wheels = [{ c: nodes[n - 1], u: d1, r: { x: -d1.z, z: d1.x } }, { c: nodes[0], u: { x: -d0.x, z: -d0.z }, r: { x: d0.z, z: -d0.x } }];
+  const turn = ({ c, u, r }, s, out) => {
+    const q = s / R, co = Math.cos(q), si = Math.sin(q);
+    out.x = c.x + (r.x * co + u.x * si) * R; out.y = c.y; out.z = c.z + (r.z * co + u.z * si) * R;
+    out.dx = -r.x * si + u.x * co; out.dy = 0; out.dz = -r.z * si + u.z * co;
+    out.end = 0;
+    return out;
+  };
+  const place = (s, out) => {
+    out.down = false;
+    if (s < right.len) { at(right, s, out); out.end = Math.min(s, right.len - s); return out; }
+    s -= right.len;
+    if (s < arc) return turn(wheels[0], s, out);
+    s -= arc; out.down = true;
+    if (s < left.len) { at(left, left.len - s, out); out.dx = -out.dx; out.dy = -out.dy; out.dz = -out.dz; out.end = Math.min(s, left.len - s); return out; }
+    return turn(wheels[1], Math.min(arc, s - left.len), out);
+  };
+  if (!slow) return { len: total, place, warp: (t) => t };
+  const Z = Math.min(zone, right.len / 3), pieces = [];
+  let s = 0, t = 0;
+  const go = (len, v0, v1) => { const dur = (2 * len) / (v0 + v1); pieces.push({ t, s, v: v0, a: (v1 - v0) / dur }); s += len; t += dur; };
+  for (const rope of [right, left]) { go(Z, slow, speed); go(rope.len - 2 * Z, speed, speed); go(Z, speed, slow); go(arc, slow, slow); }
+  const len = t * speed;
+  const warp = (m) => { const T = m / speed; let i = pieces.length - 1; while (i && pieces[i].t > T) i--; const p = pieces[i], q = T - p.t; return p.s + p.v * q + 0.5 * p.a * q * q; };
+  return { len, place, warp };
+}
+
+// The circulating lifts' handles (r.id -> { clock { t, speed, kick }, count, spacing, loopLen, place(s, out) on the up rope, where(t, out)
+// on the loop by the clock }):
+// js/missions-resort.js drives the T-bar's clock so that the bar in its game is the bar on the rope.
+export const LIFT_CONTROLS = new Map();
+
+// --- The ropes ------------------------------------------------------------------------------------------------------------------
+// Ribbons that face the camera, as wide as the rope but never narrower than a pixel: what a pixel is too wide for goes
+// into the opacity, so that they neither flicker nor stand as hard black strokes far off.
+function buildRopes(group, ropes) {
+  let n = 0, segs = 0;
+  for (const { line } of ropes) { n += line.pts.length; segs += line.pts.length - 1; }
+  const pos = new Float32Array(n * 6), along = new Int16Array(n * 8), index = n * 2 > 65535 ? new Uint32Array(segs * 6) : new Uint16Array(segs * 6);
+  let v = 0, f = 0;
+  for (const { line: { pts }, radius } of ropes) pts.forEach((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1;
+    for (const e of [-1, 1]) {
+      pos.set([p.x, p.y, p.z], v * 3);
+      along.set([((b.x - a.x) / l) * 32767, ((b.y - a.y) / l) * 32767, ((b.z - a.z) / l) * 32767, e * (radius / 0.05) * 32767], v * 4);
+      v++;
+    }
+    if (i) { const k = v - 4; index.set([k, k + 1, k + 3, k, k + 3, k + 2], f); f += 6; }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('along', new THREE.BufferAttribute(along, 4, true));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  m.name = 'Ropeway ropes';
+  const p = attribute('position', 'vec3'), a = attribute('along', 'vec4'), to = cameraPosition.sub(p), dist = to.length();
+  const real = a.w.abs().mul(0.05), pixel = dist.mul(1.15).div(cameraProjectionMatrix.element(1).y.abs().mul(screenSize.y)), half = real.max(pixel);
+  m.positionNode = p.add(a.xyz.cross(to).normalize().mul(half).mul(a.w.sign()));
+  const share = varying(real.div(half)), far = varying(dist);
+  m.opacityNode = share.pow(0.62).mul(float(1).sub(smoothstep(900, 3200, far)));
+  m.colorNode = mix(vec3(0.075, 0.08, 0.088), vec3(0.012, 0.014, 0.018), nightGlow());
+  const mesh = new THREE.Mesh(g, m);
+  mesh.name = 'Ropeway ropes';
+  mesh.frustumCulled = false;
+  group.add(mesh);
+}
+
+// --- The pools of the near shapes -------------------------------------------------------------------------------------------------
+const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
+const BELOW = new THREE.Matrix4().makeTranslation(0, -2000, 0);
+function makePool(group, name, geometry, material, max, posed) {
+  if (posed) geometry.setAttribute('pose', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  const mesh = new THREE.InstancedMesh(geometry, material, max);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.name = name;
+  mesh.frustumCulled = false; // (what is round the camera: one batch)
+  mesh.castShadow = mesh.receiveShadow = true;
+  // (one far below the map until the first update: the loading screen compiles the pipelines with it)
+  mesh.setMatrixAt(0, BELOW);
+  mesh.count = 1;
+  group.add(mesh);
+  return { mesh, max, near: [] };
+}
+function showPool({ mesh }, n) {
+  mesh.count = n;
+  mesh.visible = n > 0;
+  if (!n) return;
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.geometry.attributes.pose) mesh.geometry.attributes.pose.needsUpdate = true;
+}
+
+export function buildRopeways(group, { supportsOf, gauges, sags, terminals, covers: liftCovers = [] }) {
+  const ropes = [], pylons = [], movers = [], stations = [], colliders = [];
+  const farOf = new Map(), pools = new Map();
+  const pool = (id, near) => { if (!pools.has(id)) pools.set(id, makePool(group, `Lifts near ${id}`, near().geometry(), liftMaterial({ glass: true, poses: true }), NEAR_MAX, true)); return pools.get(id); };
+  const far = (id, build) => { if (!farOf.has(id)) farOf.set(id, build().plain()); return farOf.get(id); };
+  const sets = [];
+  const junctions = BERGBAHNEN.ropeways.filter((r) => r.kind === 'chair_lift').flatMap((r) => [r.supports[0], r.supports.at(-1)].map((s) => ({ r, s })));
+  const probe = {};
+  const covers = new Set(liftCovers), walls = (DAVOS_DATA.buildings || []).filter((b) => !covers.has(b.id) && junctions.some(({ s }) => Math.hypot(b.ring[0] - s.x, b.ring[1] - s.z) < 60));
+  for (const r of BERGBAHNEN.ropeways) {
+    const sag = sags[r.kind] || 0.02, meets = (a) => junctions.some((o) => o.r !== r && Math.hypot(o.s.x - a.x, o.s.z - a.z) < 3);
+    const line = buildLine(r, supportsOf(r), { gauge: gauges[r.kind] || 4 }, meets), { nodes, gauge, type } = line, half = gauge / 2;
+    const right = ropeLine(nodes, half, sag), left = ropeLine(nodes, -half, sag), tram = r.kind === 'cable_car';
+    const sphere = linesSphere([right, left], 12); // (the cabins hang up to ~10 m below the rope)
+    for (const e of [-1, 1]) {
+      const l = e < 0 ? left : right;
+      if (!tram) { ropes.push({ line: l, radius: isTbar(r) ? 0.011 : 0.023 }); continue; }
+      // (two track ropes a cabin, the haul rope under them)
+      for (const o of PHONE ? [0] : [-0.35, 0.35]) ropes.push({ line: PHONE ? l : ropeLine(nodes, e * half + o, sag), radius: 0.026 });
+      if (!PHONE) ropes.push({ line: ropeLine(nodes, e * half, sag * 1.12, -0.5), radius: 0.015 });
+    }
+    // the signal cables over the pylons' upper beams
+    if (!PHONE && (r.kind === 'chair_lift' || r.kind === 'gondola')) {
+      const over = nodes.filter((s) => s.kind === 'pylon').map((s) => ({ ...s, y: s.y + 1.45 }));
+      if (over.length > 1) for (const e of [-1, 1]) ropes.push({ line: ropeLine(over, e * half * 0.92, sag * 0.8), radius: 0.009 });
+    }
+    // The pylons, their rollers along the rope as it comes in and goes out
+    nodes.forEach((s, i) => {
+      if (s.kind === 'station' || s.kind === 'mouth' || !i || i === nodes.length - 1) return;
+      const a = nodes[i - 1], b = nodes[i + 1], q = (o, w) => { const l = Math.hypot(o.x - s.x, o.z - s.z) || 1; return (o.y - s.y) / l - 4 * w * sag; };
+      const up = q(b, 1), down = q(a, 1); // (the slopes the ropes leave with, up and down the line)
+      pylons.push({ x: s.x, y: s.y, z: s.z, yaw: Math.atan2(b.x - a.x, b.z - a.z), type, half, number: pylons.filter((p) => p.r === r).length + 1, r, slopes: [up, down], hold: up + down > 0, small: gauge < 3, tram });
+    });
+    // The chair lifts' stations
+    for (const e of line.ends) {
+      const cos = Math.cos(e.yaw), sin = Math.sin(e.yaw), ground = (x, z) => heightAt(e.x + x * cos + z * sin, e.z - x * sin + z * cos, e.ground) - e.ground;
+      // (the hut on the side where the ground is more level, and none at the second of two stations back to back)
+      const free = (x, z) => !walls.some((b) => inFlatRing(b.ring, e.x + x * cos + z * sin, e.z - x * sin + z * cos)), room = (x, z, a, b) => [[0, 0], [-a, -b], [a, -b], [-a, b], [a, b]].every(([p, q]) => free(x + p, z + q));
+      const beside = (d) => Math.abs(ground(d * (half + 5), -half)) + (room(d * (half + 5), -half - 0.6, 2.2, 1.8) ? 0 : 50), second = meets(e.valley ? r.supports[0] : r.supports.at(-1)) && e.valley;
+      const o = { G: gauge, L: e.L, seats: r.occupancy || 2, valley: e.valley, ground, hut: second || Math.min(beside(1), beside(-1)) > 40 ? 0 : beside(1) <= beside(-1) ? 1 : -1 };
+      o.gates = e.valley && [-1, 1].every((d) => room(d * half * 0.6, -half - 5, half * 0.6, 1.5)); // (none where a house stands)
+      stations.push({ x: e.x, y: e.ground, z: e.z, yaw: e.yaw, kit: (near) => chairStation(stationStyle(r), { ...o, near }) });
+      for (const [x, z, hx, hz, h] of stationBoxes(stationStyle(r), o)) {
+        const cx = e.x + x * cos + z * sin, cz = e.z - x * sin + z * cos, ex = Math.abs(cos) * hx + Math.abs(sin) * hz, ez = Math.abs(sin) * hx + Math.abs(cos) * hz, y = e.ground + ground(x, z);
+        colliders.push({ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, baseY: y - 1, minY: y - 1, maxY: y + h, obb: { cx, cz, hx, hz, cs: cos, sn: -sin } });
+      }
+    }
+    for (const t of terminals) if (t.r === r) { t.next = t.valley ? nodes[1] : nodes[nodes.length - 2]; t.node = t.valley ? nodes[0] : nodes[nodes.length - 1]; }
+    // The vehicles
+    const entries = [];
+    if (tram) {
+      const v = r.duration ? Math.min(12, r.length / (r.duration * 60)) : 8, run = shuttle(right.len, v, 0.5, 40);
+      movers.push(run);
+      // (the arm on the outside of both lanes: the second cabin hangs the other way round)
+      for (const [l, s, sgn] of [[right, () => run.s, 1], [left, () => left.len - run.s, -1]]) entries.push({ place: (out) => { at(l, s(), out); out.end = 99; if (sgn < 0) { out.dx = -out.dx; out.dz = -out.dz; } return out; }, sway: () => run.a, phase: movers.length * 2 + entries.length, number: entries.length + (/Sektion 2/.test(r.name) ? 3 : 1) });
+      if (/Jakobshornbahn Sektion 1/.test(r.name)) buildValleyStation(group, nodes[0], nodes[1], gauge);
+      const id = cabinId(r);
+      sets.push(farSet(group, far(id, () => cabinKit(id, false)), vehicleMaterial(), entries, sphere, pool(id, () => cabinKit(id))));
+      continue;
+    }
+    // Circulating: vehicles evenly spaced round the loop (up on the right, down on the left)
+    const speed = LIFT_SPEED(r), occ = r.occupancy || (r.kind === 'gondola' ? 8 : 2), cap = r.capacity || 1000, zone = line.ends[0] ? line.ends[0].L + 0.6 : 12;
+    const loop = makeLoop(right, left, nodes, gauge, speed, detachable(r) ? DETACH[r.kind] : 0, zone);
+    let spacing = Math.max(12, (speed * 3600 * occ) / cap);
+    const count = Math.min(400, Math.floor(loop.len / spacing));
+    if (!isTbar(r)) spacing = loop.len / count; // (no gap where the loop closes; the T-bars' is what js/missions-data-resort.js reckons with)
+    const clock = { t: Math.random() * loop.len, speed, kick: null };
+    movers.push({ update: (dt) => { clock.t = (clock.t + clock.speed * dt) % loop.len; } });
+    LIFT_CONTROLS.set(r.id, { clock, count, spacing, loopLen: loop.len, place: (s, out) => at(right, s, out), where: (t, out) => loop.place(loop.warp(t % loop.len), out) });
+    for (let k = 0; k < count; k++) entries.push({ place: (out) => loop.place(loop.warp((clock.t + k * spacing) % loop.len), out), kick: () => (clock.kick?.index === k ? clock.kick.value : 0), number: k + 1 });
+    const id = r.kind === 'chair_lift' ? chairStyle(r) : isTbar(r) ? 'tbar' : cabinId(r);
+    const kit = (near) => (r.kind === 'chair_lift' ? chairKit(id, near) : isTbar(r) ? tbarKit(near) : cabinKit(id, near));
+    const set = farSet(group, far(id, () => kit(false)), vehicleMaterial(), entries, sphere, pool(id, () => kit(true)), zone);
+    set.mesh.castShadow = !isTbar(r);
+    if (r.kind === 'chair_lift') set.seats = CHAIR_STYLES[id].seats;
+    sets.push(set);
+  }
+  buildRopes(group, ropes);
+  for (const t of terminals) {
+    const place = terminalKit(t);
+    if (place) stations.push(place);
+  }
+  const updateStations = buildStations(group, stations), updatePylons = buildPylons(group, pylons);
+  const riders = makePool(group, 'Lift riders', riderKit().geometry(), liftMaterial({ poses: true }), PHONE ? 16 : 60, true);
+  const moved = updateVehicles(sets, pools, riders, probe);
+  const update = (dt, focus = null) => {
+    for (const run of movers) run.update(dt);
+    moved(dt, focus);
+    if (focus) { updatePylons(focus); updateStations(focus); }
+  };
+  return { update, colliders };
+}
+
+function farSet(group, geometry, material, entries, sphere, near, zone = 0) {
+  const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.castShadow = true;
+  mesh.boundingSphere = sphere;
+  mesh.name = 'Lift vehicles';
+  if (firstOf.has(geometry)) mesh.userData.sharesPipelineWith = firstOf.get(geometry); else firstOf.set(geometry, mesh);
+  group.add(mesh);
+  return { mesh, entries, near, zone };
+}
+const firstOf = new Map();
+
+// Every cabin and chair of the valley is placed along its rope: the biggest item of a frame's JavaScript when all of them
+// moved every frame. Those within NEAR_UPDATE of `focus` (the camera) do; the others every fourth frame, a quarter of them
+// at a time: a chair a kilometre off moves well under half a metre in between.
+const NEAR_UPDATE = 900;
+function updateVehicles(sets, pools, riders, probe) {
+  const m = new THREE.Matrix4(), chair = new THREE.Matrix4(), seat = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  let time = 0, tick = 0;
+  return (dt, focus) => {
+    time += dt;
+    const all = !focus || tick < 4, turn = tick++ & 3;
+    for (const p of pools.values()) p.near.length = 0;
+    for (const set of sets) {
+      const { mesh, entries, near, zone } = set;
+      let moved = false;
+      for (let i = 0; i < entries.length; i++) {
+        const en = entries[i];
+        if (!all && (i & 3) !== turn && Math.abs(en.px - focus.x) + Math.abs(en.pz - focus.z) > NEAR_UPDATE) continue;
+        moved = true;
+        en.place(probe);
+        en.px = probe.x; en.py = probe.y; en.pz = probe.z;
+        // Hanging plumb, turned along the rope; a tramway cabin swings with its acceleration, the others gently on the line
+        const free = zone ? Math.max(0, Math.min(1, (probe.end - zone) / 12)) : 1;
+        const swing = en.sway ? Math.max(-0.08, Math.min(0.08, en.sway() * 0.06)) + Math.sin(time * 0.9 + en.phase) * 0.006 : Math.sin(time * 1.3 + i * 1.7) * 0.02 * free;
+        en.yaw = Math.atan2(probe.dx, probe.dz); en.pitch = swing + (en.kick?.() || 0); en.open = zone ? 1 - Math.max(0, Math.min(1, (probe.end - zone * 0.8) / 14)) : 0;
+        en.up = !probe.down && probe.end > 2.5;
+        const d = near && focus ? Math.hypot(en.px - focus.x, en.py - focus.y, en.pz - focus.z) : Infinity;
+        if (d < NEAR) { en.d = d; en.set = set; en.i = i; near.near.push(en); }
+        e.set(en.pitch, en.yaw, 0);
+        mesh.setMatrixAt(i, m.compose(pos.set(en.px, en.py, en.pz), q.setFromEuler(e), one));
+      }
+      if (moved) mesh.instanceMatrix.needsUpdate = true;
+    }
+    if (!focus) return;
+    // (skiers ride up while the pistes are open: a chair in two empty, the others with two to all their seats taken)
+    const open = isWinter() && cityUniforms.uInteriorGlow.value < 0.7;
+    let aboard = 0;
+    // The nearest of each kind in full, the farthest first: their panes are blended over what stands behind
+    for (const p of pools.values()) {
+      const list = p.near, { mesh } = p, pose = mesh.geometry.attributes.pose;
+      list.sort((a, b) => a.d - b.d);
+      const n = Math.min(list.length, p.max);
+      for (let k = 0; k < n; k++) {
+        const en = list[n - 1 - k];
+        e.set(en.pitch, en.yaw, 0);
+        mesh.setMatrixAt(k, chair.compose(pos.set(en.px, en.py, en.pz), q.setFromEuler(e), one));
+        if (open && en.up && en.set.seats) aboard = seatRiders(en, chair, aboard);
+        pose.setXYZW(k, Math.cos(en.yaw), Math.sin(en.yaw), en.open * en.open * (3 - 2 * en.open), en.number);
+        en.set.mesh.setMatrixAt(en.i, HIDDEN);
+      }
+      showPool(p, n);
+    }
+    showPool(riders, aboard);
+  };
+  function seatRiders(en, chair, count) {
+    const seats = en.set.seats, luck = (en.number * 0.6180339 + en.set.entries.length * 0.37) % 1, n = luck < 0.42 ? 0 : 1 + Math.floor(((luck - 0.42) / 0.58) * seats), pose = riders.mesh.geometry.attributes.pose, from = Math.floor((seats - n) * ((luck * 7.3) % 1) + 0.5);
+    for (let i = 0; i < n && count < riders.max; i++, count++) {
+      riders.mesh.setMatrixAt(count, seat.makeTranslation((from + i - (seats - 1) / 2) * 0.5, SEAT.y, SEAT.z).premultiply(chair));
+      pose.setXYZW(count, 1, 0, 0, en.number * 7 + i * 3 + 1);
+    }
+    return count;
+  }
+}
+
+function buildPylons(group, pylons) {
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  const set = (mesh, i, x, y, z, yaw, pitch = 0) => { e.set(pitch, yaw, 0); mesh.setMatrixAt(i, m.compose(pos.set(x, y, z), q.setFromEuler(e), one)); };
+  const types = new Map(), material = liftMaterial({ plates: true }), plain = liftMaterial();
+  for (const p of pylons) {
+    if (!types.has(p.type)) types.set(p.type, []);
+    p.i = types.get(p.type).push(p) - 1;
+  }
+  const near = [], winterOnly = [];
+  for (const [type, list] of types) {
+    const mesh = new THREE.InstancedMesh(pylonKit(type, false).plain(), vehicleMaterial(), list.length);
+    list.forEach((p, i) => { set(mesh, i, p.x, p.y, p.z, p.yaw); p.far = mesh; });
+    mesh.name = 'Lift pylons';
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+    const kit = pylonKit(type), pool = makePool(group, `Pylons near ${type}`, kit.geometry(), material, PYLON_MAX, true);
+    if (kit.solid < kit.index.length) winterOnly.push({ mesh: pool.mesh, solid: kit.solid });
+    near.push({ pool, list });
+  }
+  // (the mats round the feet are a winter's thing)
+  const mats = () => { for (const { mesh, solid } of winterOnly) mesh.geometry.setDrawRange(0, isWinter() ? Infinity : solid); };
+  mats(); onSeasonChange(mats);
+  const trains = {};
+  for (const [id, hold, small] of [['support', false, false], ['hold', true, false], ['tbar', false, true], ['tbarHold', true, true]]) trains[id] = makePool(group, `Rollers ${id}`, trainKit(hold ? 'hold' : 'support', small).geometry(), plain, PYLON_MAX * 4, false);
+  let last = null, shown = [];
+  return (focus) => {
+    if (last && Math.hypot(last.x - focus.x, last.y - focus.y, last.z - focus.z) < 8) return;
+    last = { x: focus.x, y: focus.y, z: focus.z };
+    for (const p of shown) set(p.far, p.i, p.x, p.y, p.z, p.yaw);
+    const touched = new Set(shown.map((p) => p.far));
+    shown = [];
+    const used = { support: 0, hold: 0, tbar: 0, tbarHold: 0 };
+    for (const { pool, list } of near) {
+      const close = [];
+      for (const p of list) { p.d = Math.hypot(p.x - focus.x, p.y - 6 - focus.y, p.z - focus.z); if (p.d < PYLON_NEAR) close.push(p); }
+      close.sort((a, b) => a.d - b.d);
+      close.length = Math.min(close.length, pool.max);
+      close.forEach((p, k) => {
+        set(pool.mesh, k, p.x, p.y, p.z, p.yaw);
+        pool.mesh.geometry.attributes.pose.setXYZW(k, 1, 0, 0, p.number % 32);
+        p.far.setMatrixAt(p.i, HIDDEN);
+        touched.add(p.far); shown.push(p);
+        if (p.tram) return;
+        const id = `${p.small ? 'tbar' : p.hold ? 'hold' : 'support'}${p.small && p.hold ? 'Hold' : ''}`, t = trains[id].mesh;
+        for (const s of [-1, 1]) for (const [turned, slope] of [[0, p.slopes[0]], [Math.PI, p.slopes[1]]]) if (used[id] < trains[id].max) set(t, used[id]++, p.x + s * p.half * Math.cos(p.yaw), p.y, p.z - s * p.half * Math.sin(p.yaw), p.yaw + turned, -Math.atan(slope));
+      });
+      showPool(pool, close.length);
+    }
+    for (const id of Object.keys(trains)) showPool(trains[id], used[id]);
+    for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
+  };
+}
+
+// The stations: their far shapes merged by 1.5 km squares (all in one were drawn whenever any station of the valley was in
+// view; the squares out of view are culled), the near ones built within reach of the camera, one a frame at most
+function buildStations(group, stations) {
+  const cells = new Map(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  for (const s of stations) {
+    const g = s.kit(false).plain();
+    g.applyMatrix4(m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), new THREE.Vector3(1, 1, 1)));
+    const key = `${Math.floor(s.x / 1500)}/${Math.floor(s.z / 1500)}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(g);
+  }
+  for (const list of cells.values()) {
+    const mesh = new THREE.Mesh(mergeGeometries(list, false), vehicleMaterial());
+    mesh.name = 'Lift terminals';
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+    list.forEach((g) => g.dispose());
+  }
+  const material = liftMaterial();
+  // (one far below the map, never in view: its pipeline is made with the others behind the loading screen, not when the
+  // first station comes within reach)
+  const spare = new THREE.Mesh(new Kit().box(1, 1, 1, 0, -2000, 0, STEEL.galv).geometry(), material);
+  spare.castShadow = spare.receiveShadow = true;
+  group.add(spare);
+  const show = (s) => {
+    s.mesh = new THREE.Mesh(s.kit(true).geometry(), material);
+    s.mesh.name = 'Lift station near';
+    s.mesh.position.set(s.x, s.y, s.z);
+    s.mesh.rotation.y = s.yaw;
+    s.mesh.castShadow = s.mesh.receiveShadow = true;
+    s.mesh.userData.keepCpu = true;
+    group.add(s.mesh);
+    s.mesh.updateMatrixWorld(true);
+  };
+  return (focus) => {
+    let built = false;
+    for (const s of stations) {
+      const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
+      if (!s.mesh && !built && d < STATION_NEAR) { show(s); built = true; }
+      else if (s.mesh && d > STATION_NEAR + 60) { s.mesh.removeFromParent(); s.mesh.geometry.dispose(); s.mesh = null; }
+    }
+  };
+}

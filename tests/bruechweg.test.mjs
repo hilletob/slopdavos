@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { LIFT_COVERS } from '../js/lift-sites.js';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
@@ -75,7 +76,7 @@ test('the quarter: the brief\'s fifty-eight buildings and the neighbours their b
   for (const [x, z] of LEFTOVERS) assert.ok(HOUSES.some((h) => h.exclude.some((e) => Math.hypot(e.x - x, e.z - z) < 0.2)), `the batch at ${x}, ${z} left`);
   // (no other module names one of them)
   const dir = new URL('../js/', import.meta.url);
-  for (const f of readdirSync(dir).filter((n) => n.endsWith('.js') && !n.startsWith('bruechweg') && !['davos-geodata.js', 'names-data.js', 'shops-data.js'].includes(n))) {
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.js') && !n.startsWith('bruechweg') && !['davos-geodata.js', 'names-data.js', 'shops-data.js', 'lift-sites.js'].includes(n))) {
     const text = readFileSync(new URL(f, dir), 'utf8');
     for (const id of [...IDS, ...ALSO, ...BURIED_IDS]) assert.ok(!new RegExp(`\\b${id}\\b`).test(text), `${f} names ${id}`);
   }
@@ -344,7 +345,8 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
   const { SIMPLE_SKINS } = await import('../js/landmark-buildings.js');
   for (const k of Object.keys(SIMPLE_SKINS)) { const f = SIMPLE_SKINS[k]; SIMPLE_SKINS[k] = (...a) => { const m = f(...a); m.userData.simpleSkin = k; return m; }; }
   const { buildBruechweg } = await import('../js/bruechweg.js');
-  for (const h of HOUSES) for (const [id, rings] of groundOutlines(h)) assert.deepEqual(SURVEYED_FOOTPRINTS.get(id), rings);
+  // (the Clavadeler Bubble's cover is the lift's: js/lift-sites.js)
+  for (const h of HOUSES) for (const [id, rings] of groundOutlines(h)) assert.deepEqual(SURVEYED_FOOTPRINTS.get(id), LIFT_COVERS.has(id) ? [] : rings);
   for (const id of ALSO) assert.ok(SURVEYED_FOOTPRINTS.has(id));
   for (const b of BURIED) assert.deepEqual(SURVEYED_FOOTPRINTS.get(b.id), []);
   for (const simple of [false, true]) {

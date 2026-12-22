@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { BERGBAHNEN } from '../js/bergbahnen-data.js';
+import { CHAIR_STYLES, SEAT, chairKit, chairStyle, chairWidth, riderKit, tbarKit } from '../js/lift-chairs.js';
+import { CABINS, cabinId, cabinKit } from '../js/lift-cabins.js';
+import { PYLONS, pylonKit, pylonType, trainKit } from '../js/lift-pylons.js';
+import { STATIONS, STATION_H, chairStation, stationStyle } from '../js/lift-stations.js';
+import { LETTERS } from '../js/lift-parts.js';
+
+// The lifts after the photographs (js/lift-*.js): sizes, triangle budgets, sound geometry, and the chairs' run through the
+// stations (js/lift-lines.js)
+
+const lift = (name) => BERGBAHNEN.ropeways.find((r) => r.name === name);
+function box(k) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < k.pos.length; i++) { lo[i % 3] = Math.min(lo[i % 3], k.pos[i]); hi[i % 3] = Math.max(hi[i % 3], k.pos[i]); }
+  return { lo, hi };
+}
+function sound(k, name) {
+  assert.ok(k.pos.every(Number.isFinite) && k.nor.every(Number.isFinite) && k.uv.every(Number.isFinite), `${name}: a vertex not finite`);
+  for (let i = 0; i < k.nor.length; i += 3) assert.ok(Math.abs(Math.hypot(k.nor[i], k.nor[i + 1], k.nor[i + 2]) - 1) < 0.02, `${name}: a normal not a unit`);
+  assert.ok(k.index.every((i) => i < k.count), `${name}: an index out of range`);
+}
+// every triangle faces the way its corners' normals do
+function outward(k, name) {
+  let bad = 0;
+  for (let t = 0; t < k.index.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((q) => k.pos.slice(k.index[t + q] * 3, k.index[t + q] * 3 + 3)), n = k.nor.slice(k.index[t] * 3, k.index[t] * 3 + 3);
+    const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]), x = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    if (x[0] * n[0] + x[1] * n[1] + x[2] * n[2] < -1e-6) bad++;
+  }
+  assert.ok(bad <= k.triangles * 0.005, `${name}: ${bad} of ${k.triangles} triangles inside out`);
+}
+
+test('the chairs: each lift its own, at real sizes, near and far within the budget', () => {
+  for (const [name, style] of [['Clavadeler Bubble', 'bubble6'], ['Parsenn Rapid', 'rapid6'], ['Totalp', 'totalp4'], ['Jatz Quattro', 'red4'], ['Bräma Jet', 'braema4'], ['Schatzalp-Strelaberg', 'schatz2'], ['Carjöl - Carjöler Rank', 'carjoel2']]) assert.equal(chairStyle(lift(name)), style);
+  for (const [id, s] of Object.entries(CHAIR_STYLES)) {
+    const near = chairKit(id), far = chairKit(id, false), b = box(near);
+    assert.ok(near.triangles <= 1260 && far.triangles <= 60, `${id}: ${near.triangles} / ${far.triangles}`);
+    assert.ok(b.hi[0] - b.lo[0] < chairWidth(s.seats) + 0.25 && b.lo[1] > -4.1, id);
+    sound(near, id); sound(far, id); outward(near, id);
+  }
+  for (const r of BERGBAHNEN.ropeways.filter((q) => q.kind === 'chair_lift')) {
+    const g = PYLONS[pylonType(r)].gauge; // (the chairs pass each other and the masts)
+    assert.ok(g / 2 - chairWidth(CHAIR_STYLES[chairStyle(r)].seats) / 2 > 0.6, `${r.name}: ${g} m between its ropes`);
+  }
+  assert.ok(STATION_H + SEAT.y > 0.45 && STATION_H + SEAT.y < 0.75, 'the seats at sitting height in the stations');
+  sound(riderKit(), 'rider'); sound(tbarKit(), 'T-bar'); outward(riderKit(), 'rider'); outward(tbarKit(), 'T-bar');
+  assert.ok(Math.abs(box(tbarKit()).lo[1] + 3) < 0.1, 'the T hangs 3 m under the rope (js/missions-resort.js)');
+});
+
+test('the cabins and the pylons', () => {
+  assert.equal(cabinId(lift('Rinerhornbahn')), 'rinerhorn');
+  assert.equal(cabinId(lift('Schiferbahn 2')), 'schifer');
+  assert.equal(cabinId(lift('Jakobshornbahn Sektion 1')), 'jakob1');
+  assert.equal(cabinId(lift('Pischabahn')), 'pischa');
+  for (const id of Object.keys(CABINS)) {
+    const near = cabinKit(id), far = cabinKit(id, false);
+    assert.ok(near.triangles <= 1400 && far.triangles <= 60, `${id}: ${near.triangles} / ${far.triangles}`);
+    sound(near, id); sound(far, id); outward(near, id);
+  }
+  for (const [id, p] of Object.entries(PYLONS)) {
+    const near = pylonKit(id), far = pylonKit(id, false), rollers = p.mast === 'tower' ? 0 : 4 * trainKit('support', p.gauge < 3).triangles;
+    assert.ok(near.triangles + rollers <= 1500 && far.triangles <= 60, `${id}: ${near.triangles} + ${rollers} / ${far.triangles}`);
+    assert.ok(box(near).lo[1] < -p.h - 0.5, `${id}: its foot in the ground`);
+    sound(near, id); sound(far, id); outward(near, id);
+  }
+});
+
+test('the stations: the far shape hidden in the near one, their names on the canvas', () => {
+  for (const r of BERGBAHNEN.ropeways.filter((q) => q.kind === 'chair_lift')) {
+    const id = stationStyle(r), G = PYLONS[pylonType(r)].gauge, o = { G, L: 12, seats: r.occupancy || 2 };
+    const near = chairStation(id, o), far = chairStation(id, { ...o, near: false }), n = box(near), f = box(far);
+    assert.ok(near.triangles <= 12000 && far.triangles <= 400, `${id}: ${near.triangles} / ${far.triangles}`);
+    for (let c = 0; c < 3; c++) assert.ok(f.lo[c] >= n.lo[c] - 0.01 && f.hi[c] <= n.hi[c] + 0.01, `${id}: the far shape sticks out along ${'xyz'[c]}`);
+    if (STATIONS[id].name) assert.ok(LETTERS[STATIONS[id].name], id);
+    sound(near, id); sound(far, id);
+  }
+  // (no two rows of the canvas over each other)
+  const cells = Object.entries(LETTERS).map(([k, l]) => [k, ...l.at]);
+  for (const [k, x, y, w, h] of cells) {
+    assert.ok(x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 1024, k);
+    for (const [q, X, Y, W, H] of cells) assert.ok(q === k || x + w <= X || X + W <= x || y + h <= Y || Y + H <= y, `${k} over ${q}`);
+  }
+});
+
+test('the chairs\' loop: closed, slow in the stations, never backwards', async () => {
+  // (makeLoop and ropeLine out of js/lift-lines.js, the rest of it needs the browser)
+  const src = readFileSync(new URL('../js/lift-lines.js', import.meta.url), 'utf8'), cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
+  const track = readFileSync(new URL('../js/lift-track.js', import.meta.url), 'utf8');
+  const code = `const PHONE = false;${track.slice(track.indexOf('export function polyline'), track.indexOf('// A shuttle')).replaceAll('export ', '')}${cut('function ropeLine', '// The circulating lifts')};return { ropeLine, makeLoop };`;
+  const { ropeLine, makeLoop } = new Function(code)();
+  const nodes = [{ x: 0, y: 4, z: 0 }, { x: 0, y: 4, z: 14, kind: 'mouth' }, { x: 0, y: 40, z: 200 }, { x: 0, y: 60, z: 400, kind: 'mouth' }, { x: 0, y: 60, z: 414 }];
+  const right = ropeLine(nodes, 3, 0.02), left = ropeLine(nodes, -3, 0.02), loop = makeLoop(right, left, nodes, 6, 5, 1, 14);
+  assert.equal(right.pts[0].y, 4);
+  let last = loop.place(loop.warp(0), {}), first = { ...last }, slow = Infinity, fast = 0;
+  const dt = 0.05;
+  for (let t = dt * 5; t < loop.len; t += dt * 5) {
+    const p = loop.place(loop.warp(t), {}), v = Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z) / dt;
+    assert.ok(v < 5.6, `a jump: ${v.toFixed(1)} m/s at ${t.toFixed(0)}`);
+    assert.ok(Math.abs(Math.hypot(p.dx, p.dy, p.dz) - 1) < 0.02);
+    slow = Math.min(slow, v); fast = Math.max(fast, v);
+    last = { ...p };
+  }
+  assert.ok(slow > 0.9 && slow < 1.1 && fast > 4.9, `${slow} to ${fast} m/s`);
+  assert.ok(Math.hypot(last.x - first.x, last.y - first.y, last.z - first.z) < 0.3, 'the loop closes');
+});

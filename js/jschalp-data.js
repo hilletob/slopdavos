@@ -23,7 +23,7 @@
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // --- The ropes' frames ---------------------------------------------------------------------------------------------------
-// (the nodes and their next supports from js/bergbahnen-data.js; the cabins' measures from js/bergbahnen.js JAKOBSHORN,
+// (the nodes and their next supports from js/bergbahnen-data.js; the cabins' measures from js/lift-cabins.js CABINS.jakob1 / jakob2,
 // sag from SAG.cable_car: the tests check them against the lift data)
 export const ROPES = {
   s1: { lift: 'Jakobshornbahn Sektion 1', node: { x: 273.9, z: 971.3, y: 384.0, ground: 373.0 }, next: { x: 184.5, z: 915.1, y: 359.3 },
