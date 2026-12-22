@@ -4,6 +4,8 @@ import { groundHeight } from './terrain.js';
 import { LIFT_CONTROLS } from './bergbahnen.js';
 import { lotBays } from './parking.js';
 import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial } from './actor-models.js';
+import { Cast, POSES, bakeFigure } from './mission-people.js';
+import { QUALITY } from './quality.js';
 import { ParticleBatch } from './missions-fx.js';
 import { t } from './i18n.js';
 import {
@@ -73,7 +75,6 @@ function paint(g, col) {
   return g;
 }
 const box = (w, h, d, x, y, z, col, rx = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x, y, z); return paint(g, col); };
-const ball = (r, x, y, z, col, sy = 1) => { const g = new THREE.SphereGeometry(r, 8, 6); g.scale(1, sy, 1); g.translate(x, y, z); return paint(g, col); };
 const litMat = () => new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
 const meshOf = (parts, mat) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); for (const p of parts) p.dispose(); m.castShadow = true; m.receiveShadow = false; return m; };
 
@@ -90,42 +91,47 @@ function textPlane(text, w, h, fg, bg) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicNodeMaterial({ map: tex }));
 }
 
-/** The player's figure on the job: legs and body in one mesh, two arm meshes that gesture. Light: the walker is hidden */
-function buildWorker(vest) {
-  const group = new THREE.Group();
-  const mat = litMat();
-  const body = meshOf([
-    box(0.16, 0.85, 0.2, -0.13, 0.43, 0, '#23304a'), box(0.16, 0.85, 0.2, 0.13, 0.43, 0, '#23304a'),
-    box(0.46, 0.62, 0.26, 0, 1.15, 0, vest), box(0.47, 0.06, 0.27, 0, 1.2, 0, '#e9e9d8'), box(0.47, 0.06, 0.27, 0, 1.02, 0, '#e9e9d8'),
-    ball(0.13, 0, 1.6, 0, '#e8bb96'), ball(0.14, 0, 1.66, 0, '#20262e', 0.7),
-    box(0.18, 0.1, 0.3, -0.13, 0.05, 0.04, '#111'), box(0.18, 0.1, 0.3, 0.13, 0.05, 0.04, '#111')
-  ], mat);
-  const arm = (side) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.29, 1.42, 0);
-    pivot.add(meshOf([box(0.12, 0.6, 0.13, 0, -0.3, 0, vest), box(0.11, 0.1, 0.12, 0, -0.64, 0, '#e8bb96')], mat));
-    group.add(pivot);
-    return pivot;
-  };
-  const left = arm(1), right = arm(-1); // (the figure faces +z: its left at +x)
-  group.add(body);
-  return { group, left, right, gest: null, gestT: 0 };
+/** The player's figure on the job: one of the game's people in working clothes (js/mission-people.js), whose hands
+ *  gesture; the walker is hidden meanwhile */
+function buildWorker(run, outfit, model) {
+  const cast = new Cast(run, 1), figure = cast.add({ model, outfit, seed: 0.4, female: model[0] === 'f' });
+  figure.shown = false;
+  return { cast, figure, gest: null, gestT: 0, at: { x: 0, z: 0, yaw: 0 }, eye: null, arms: [0, 1].map(() => ({ hand: new THREE.Vector3(), w: 0 })) };
 }
-/** Arm poses: the rotation about the shoulder's forward axis z and side axis x */
+/** The worker at (x, z), facing yaw; not `on`: out of sight */
+function placeWorker(w, on, x = 0, z = 0, yaw = 0) {
+  w.figure.shown = on;
+  if (on) { Object.assign(w.at, { x, z, yaw }); w.figure.place(x, z, yaw, workerGround); }
+  w.cast.flush();
+}
+const workerGround = (_owner, x, z) => groundHeight(x, z);
+/** Where the hands go in each gesture ([left, right], in the figure's frame: x to its left, y up, z ahead); null: the arm hangs */
 const WORKER_POSES = {
-  idle: [[0.12, 0], [-0.12, 0]],
-  hand: [[0.2, -1.4], [-0.2, -1.4]],
-  left: [[1.5, 0], [-0.12, 0]],
-  right: [[0.12, 0], [-1.5, 0]],
-  straight: [[0.25, -2.9], [-0.25, -2.9]],
-  stop: [[0.2, -1.5], [2.9, 0]]
+  idle: [null, null],
+  hand: [[0.17, 1.18, 0.5], [-0.17, 1.18, 0.5]],
+  left: [[0.76, 1.44, 0.12], null],
+  right: [null, [-0.76, 1.44, 0.12]],
+  straight: [[0.3, 1.9, 0.16], [-0.3, 1.9, 0.16]],
+  stop: [[0.2, 1.42, 0.55], [-0.3, 1.92, 0.12]]
 };
+const _hand = new THREE.Vector3(), _elbow = new THREE.Vector3();
 function poseWorker(w, dt) {
   w.gestT = Math.max(0, w.gestT - dt);
-  const pose = WORKER_POSES[w.gestT > 0 && w.gest ? w.gest : 'idle'], k = Math.min(1, dt * 14);
-  const wave = w.gestT > 0 && w.gest !== 'hand' && w.gest !== 'stop' ? Math.sin(w.gestT * 16) * 0.22 : 0;
-  w.left.rotation.z += (pose[0][0] + wave - w.left.rotation.z) * k; w.left.rotation.x += (pose[0][1] - w.left.rotation.x) * k;
-  w.right.rotation.z += (pose[1][0] - wave - w.right.rotation.z) * k; w.right.rotation.x += (pose[1][1] - w.right.rotation.x) * k;
+  const { figure, at } = w, gest = w.gestT > 0 && w.gest ? w.gest : 'idle', pose = WORKER_POSES[gest], k = Math.min(1, dt * 14);
+  const wave = gest === 'left' || gest === 'right' || gest === 'straight' ? Math.sin(w.gestT * 16) * 0.12 : 0;
+  figure.step(dt, at.x, at.z, at.yaw, workerGround);
+  const y = groundHeight(at.x, at.z), s = figure.rig.s, sn = Math.sin(at.yaw), cs = Math.cos(at.yaw);
+  w.arms.forEach((a, i) => {
+    const to = pose[i], side = i ? -1 : 1;
+    if (to) { _hand.set(to[0], to[1] + wave, to[2]); if (a.w < 0.02) a.hand.copy(_hand); else a.hand.lerp(_hand, k); }
+    a.w += ((to ? 1 : 0) - a.w) * k;
+    if (a.w < 0.02) return;
+    const h = a.hand;
+    _hand.set(at.x + (h.x * cs + h.z * sn) * s, y + h.y * s, at.z + (h.z * cs - h.x * sn) * s);
+    figure.reach(i, _hand, _elbow.set(side * cs * 0.5, -1, -side * sn * 0.5), a.w);
+  });
+  figure.look(dt, w.eye);
+  w.cast.flush();
 }
 
 /** The walker waits (the mission's own controls, camera and figure): frozen and out of sight */
@@ -297,19 +303,36 @@ class Laendler {
 const SUITS = ['#d6322a', '#1c76e0', '#f0a020', '#2aa66a', '#8a3fc7', '#f2f2f2', '#14213d', '#e86aa6', '#00a3a3', '#b4531f'];
 const MAX_SKIERS = 72, MAX_RODS = 18;
 
+// The guests on skis: the figure of the pistes (js/mission-people.js bakeFigure, as js/winter-sports.js has it), frozen
+// upright on its skis with the poles in its hands. Two geometries, so that one colour an instance is enough: the suit
+// (white, dyed by the instance: the jacket, the trousers in a darker tone of it) and everything that keeps its colour.
+const GUEST_POSE = { ...POSES.ski, hip: [0, 0.89, -0.05], hipR: [0.2, 0, 0], spine: [0.12, 0, 0], head: [-0.16, 0, 0] };
+const GUEST_ROLES = [0xffffff, 0x5c5c5c, 0xe9e6df, 0xd9a583, 0x1b1c20, 0x9a9da3, 0xf08a22]; // (jacket, trousers, helmet and skis, skin, dark, metal, lens)
+let guest = null;
 function skierGeometries() {
-  const suit = mergeGeometries([
-    box(0.13, 0.48, 0.16, -0.12, 0.42, 0.02, '#fff', -0.25), box(0.13, 0.48, 0.16, 0.12, 0.42, 0.02, '#fff', -0.25),
-    box(0.38, 0.56, 0.24, 0, 1.0, -0.02, '#fff', 0.12), box(0.1, 0.5, 0.11, -0.25, 1.02, 0.06, '#fff', -0.5), box(0.1, 0.5, 0.11, 0.25, 1.02, 0.06, '#fff', -0.5)
-  ]);
-  const gear = mergeGeometries([
-    ball(0.115, 0, 1.42, 0.02, '#e8bb96'), ball(0.13, 0, 1.47, 0.0, '#22262c', 0.82), box(0.17, 0.05, 0.03, 0, 1.43, 0.12, '#f4c430'),
-    box(0.09, 0.03, 1.7, -0.12, 0.03, 0.1, '#20242c'), box(0.09, 0.03, 1.7, 0.12, 0.03, 0.1, '#20242c'),
-    box(0.15, 0.2, 0.28, -0.12, 0.14, 0.02, '#333'), box(0.15, 0.2, 0.28, 0.12, 0.14, 0.02, '#333'),
-    box(0.02, 1.05, 0.02, -0.32, 0.56, 0.12, '#999', 0.28), box(0.02, 1.05, 0.02, 0.32, 0.56, 0.12, '#999', 0.28)
-  ]);
+  if (!guest) {
+    const f = bakeFigure('rider', GUEST_POSE, { kinds: ['skis', 'poles'], detail: QUALITY.mobile ? 0 : 1, low: true }), c = new THREE.Color();
+    guest = [[0, 1], [2, 3, 4, 5, 6]].map((roles) => {
+      const position = [], normal = [], color = [];
+      for (let i = 0; i < f.count; i++) {
+        if (!roles.includes(f.role[i])) continue;
+        position.push(f.position[i * 3], f.position[i * 3 + 1], f.position[i * 3 + 2]);
+        normal.push(f.normal[i * 3], f.normal[i * 3 + 1], f.normal[i * 3 + 2]);
+        c.setHex(GUEST_ROLES[f.role[i]]);
+        color.push(c.r, c.g, c.b);
+      }
+      return { position: new Float32Array(position), normal: new Float32Array(normal), color: new Float32Array(color) };
+    });
+  }
+  const [suit, gear] = guest.map((part) => {
+    const g = new THREE.BufferGeometry();
+    for (const [name, data] of Object.entries(part)) g.setAttribute(name, new THREE.BufferAttribute(data, 3));
+    return g;
+  });
   return { suit, gear };
 }
+// (the helmet's shell and the boots' cuffs are open surfaces)
+const guestMat = () => Object.assign(litMat(), { side: THREE.DoubleSide });
 
 function buildHut() {
   const mat = litMat();
@@ -351,7 +374,7 @@ const TBAR_FEATURE = {
     run.actions([{ id: 'tbar-hand', label: 'Hand over the bar', keys: ['Space', 'Enter', 'KeyJ', 'KeyF'], kbd: ['Space'], keyboard: false, pad: 'a', touch: false, when: () => !!run.tb?.open, run: () => TBAR_FEATURE.press(run) }]);
 
     const { suit, gear } = skierGeometries();
-    const suitMesh = new THREE.InstancedMesh(suit, litMat(), MAX_SKIERS), gearMesh = new THREE.InstancedMesh(gear, litMat(), MAX_SKIERS);
+    const suitMesh = new THREE.InstancedMesh(suit, guestMat(), MAX_SKIERS), gearMesh = new THREE.InstancedMesh(gear, guestMat(), MAX_SKIERS);
     const rodMesh = new THREE.InstancedMesh(mergeGeometries([box(0.05, 1, 0.05, 0, -0.5, 0, '#55585c'), box(1, 0.06, 0.06, 0, -1, 0, '#2b2d30')]), litMat(), MAX_RODS);
     const c = new THREE.Color();
     for (let i = 0; i < MAX_SKIERS; i++) suitMesh.setColorAt(i, c.set(SUITS[i % SUITS.length]));
@@ -361,9 +384,7 @@ const TBAR_FEATURE = {
     hut.position.set(TBAR.hut.x, 0, TBAR.hut.z);
     hut.rotation.y = Math.atan2(TBAR.right.x, TBAR.right.z); // (its front to the lane)
     run.group.add(hut);
-    const worker = buildWorker('#ee6c1e');
-    worker.group.visible = false;
-    run.group.add(worker.group);
+    const worker = buildWorker(run, 'liftman', 'm04');
     run.tb = { hud, strip, bars, span, X, suitMesh, gearMesh, rodMesh, hut, worker, open: false, music: new Laendler(run), control: null, base: null, t0: 0, kick: null, kickT: 0, particles: null, m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ'), p: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1), probe: {}, camK: 0 };
     const pb = new ParticleBatch(run.scene);
     run.storage(pb.mesh);
@@ -373,13 +394,11 @@ const TBAR_FEATURE = {
   placeWorld(run) {
     const tb = run.tb;
     tb.hut.position.y = groundHeight(TBAR.hut.x, TBAR.hut.z) - 0.1;
-    tb.worker.group.position.set(TBAR.spot.x, groundHeight(TBAR.spot.x, TBAR.spot.z), TBAR.spot.z);
-    tb.worker.group.rotation.y = Math.atan2(-TBAR.right.x, -TBAR.right.z);
   },
   reset(run) {
     const tb = run.tb;
     TBAR_FEATURE.release(run);
-    tb.open = false; tb.hud.show(false); tb.worker.group.visible = false;
+    tb.open = false; tb.hud.show(false); placeWorker(tb.worker, false);
     tb.suitMesh.count = tb.gearMesh.count = tb.rodMesh.count = 0;
     run.state.game = null;
     holdPlayer(run, false);
@@ -401,7 +420,8 @@ const TBAR_FEATURE = {
     tb.open = true;
     run.state.game = createTbarGame(11);
     holdPlayer(run, true);
-    tb.worker.group.visible = true;
+    placeWorker(tb.worker, true, TBAR.spot.x, TBAR.spot.z, Math.atan2(-TBAR.right.x, -TBAR.right.z));
+    tb.worker.eye = { x: TBAR.load.x, y: groundHeight(TBAR.load.x, TBAR.load.z) + 1.3, z: TBAR.load.z }; // (the pair at the loading point)
     tb.hud.show(true);
     // the game takes over the real lift: the clock so that bar `count - 1` is firstGap short of the loading point (the
     // bars after it come round spacing by spacing)
@@ -802,17 +822,15 @@ const MARSHAL_FEATURE = {
     run.group.add(tag);
     // the skiers crossing at the marshal's feet: two instanced meshes as at the lift
     const { suit, gear } = skierGeometries();
-    const suitMesh = new THREE.InstancedMesh(suit, litMat(), 6), gearMesh = new THREE.InstancedMesh(gear, litMat(), 6);
+    const suitMesh = new THREE.InstancedMesh(suit, guestMat(), 6), gearMesh = new THREE.InstancedMesh(gear, guestMat(), 6);
     for (let i = 0; i < 6; i++) suitMesh.setColorAt(i, c.set(SUITS[(i * 3 + 1) % SUITS.length]));
     for (const m of [suitMesh, gearMesh]) { m.count = 0; m.frustumCulled = false; m.castShadow = true; run.group.add(run.storage(m)); }
-    const worker = buildWorker('#f4e21a');
-    worker.group.visible = false;
-    run.group.add(worker.group);
+    const worker = buildWorker(run, 'marshal', 'f02');
     run.pm = { hud, arrows, tag, suitMesh, gearMesh, worker, open: false, zones: null, sedan: null, suv: null, colours: new Map(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ'), p: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1), pose: {} };
   },
   reset(run) {
     const pm = run.pm;
-    pm.open = false; pm.hud.show(false); pm.worker.group.visible = false; pm.tag.visible = false;
+    pm.open = false; pm.hud.show(false); placeWorker(pm.worker, false); pm.tag.visible = false;
     pm.arrows.count = pm.suitMesh.count = pm.gearMesh.count = 0;
     if (pm.sedan) pm.sedan.count = pm.suv.count = 0;
     pm.colours.clear();
@@ -829,10 +847,8 @@ const MARSHAL_FEATURE = {
     run.state.game = createMarshal(zones, 9);
     holdPlayer(run, true);
     const F = MARSHAL.frame;
-    pm.worker.group.visible = true;
     const wx = F.x - F.dz * MARSHAL.marshalLat, wz = F.z + F.dx * MARSHAL.marshalLat;
-    pm.worker.group.position.set(wx, groundHeight(wx, wz), wz);
-    pm.worker.group.rotation.y = MARSHAL.heading + Math.PI; // (facing the cars)
+    placeWorker(pm.worker, true, wx, wz, MARSHAL.heading + Math.PI); // (facing the cars)
     pm.hud.show(true);
   },
   gesture(run, what) {
@@ -874,6 +890,7 @@ const MARSHAL_FEATURE = {
   after(run, ctx, dt) {
     const pm = run.pm, g = run.state.game;
     if (run.phase === 'done') pm.hud.show(false);
+    pm.worker.eye = pm.tag.visible ? pm.tag.position : null; // (the car whose turn it is)
     poseWorker(pm.worker, dt);
     if (!pm.open || !g) return;
     const { m, q, e, p, s, pose } = pm;
