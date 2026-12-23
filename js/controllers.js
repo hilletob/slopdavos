@@ -1267,6 +1267,7 @@ class ThirdPersonControllerManager {
     const heliBodyMesh = new THREE.Mesh(heliBodyGeo, heliLoftMat);
     heliBodyMesh.castShadow = true;
     heliBodyMesh.receiveShadow = true;
+    heliBodyMesh.userData.keepCpu = true; // (js/gpu-memory.js: its dents are pushed into a copy, js/gta-damage.js)
     tiltPivot.add(heliBodyMesh);
 
     // 2. Five-bladed bearingless main rotor (10.8 m) on the mast behind the cockpit
@@ -1370,6 +1371,7 @@ class ThirdPersonControllerManager {
       landingLight,
       mesh: root,
       tiltPivot,
+      bodyMesh: heliBodyMesh,
       mainRotorPivot,
       rotorDisc: blurDisc, // (the spinning rotor's blur: hidden while it is at rest)
       tailRotorPivot,

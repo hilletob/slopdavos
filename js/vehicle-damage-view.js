@@ -13,14 +13,15 @@ const smooth = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a
 
 // How far dent `o` pushes the point in, m
 function push(o, x, y, z) {
-  const ux = x - o.x, uy = y - o.y, uz = z - o.z, along = ux * o.ax + uz * o.az;
-  const tx = ux - along * o.ax, tz = uz - along * o.az, q = (tx * tx + uy * uy * 1.3 + tz * tz) / (o.r * o.r);
+  const up = o.ay || 0; // (from below: the helicopter's hard landings)
+  const ux = x - o.x, uy = y - o.y, uz = z - o.z, along = ux * o.ax + uy * up + uz * o.az;
+  const tx = ux - along * o.ax, ty = uy - along * up, tz = uz - along * o.az, q = (tx * tx + ty * ty * 1.3 + tz * tz) / (o.r * o.r);
   if (q >= 1 || along > 0.95) return 0;
   const k = (1 - q) * (1 - q) * (1 - smooth(0.2, 0.95, along));
   // (crumpled, not pressed: folds a hand wide, sharper the deeper it is)
   const s = o.x * 3.1 + o.z * 1.7;
   const fold = Math.sin(x * 19 + y * 11 + s) * Math.sin(y * 23 - z * 13 + s * 2) + 0.6 * Math.sin(z * 21 + x * 9 - s) * Math.sin(y * 9 + s);
-  return o.depth * k * (1 + Math.min(0.62, 0.34 + o.depth * 1.2) * fold);
+  return o.depth * k * (1 + Math.min(0.62, 0.34 + o.depth * 1.2) * fold * (o.fold ?? 1));
 }
 
 /** `geometry` with the dents in: a new geometry with vertices of its own; the instance attributes (paint, lamps) are shared */
@@ -79,18 +80,18 @@ export function dentGeometry(geometry, dents, maxEdge = MAX_EDGE) {
   const E = 0.012;
   for (let i = 0; i < count; i++) {
     const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2];
-    let mx = 0, mz = 0, nx = n[i * 3], ny = n[i * 3 + 1], nz = n[i * 3 + 2], hit = false;
-    const ox = nx, oz = nz;
+    let mx = 0, my = 0, mz = 0, nx = n[i * 3], ny = n[i * 3 + 1], nz = n[i * 3 + 2], hit = false;
+    const ox = nx, oy = ny, oz = nz;
     for (const o of dents) {
       const h = push(o, x, y, z);
       if (h === 0) continue;
       hit = true;
-      mx += o.ax * h; mz += o.az * h;
-      const f = (ox * o.ax + oz * o.az) / E;
+      mx += o.ax * h; my += (o.ay || 0) * h; mz += o.az * h;
+      const f = (ox * o.ax + oy * (o.ay || 0) + oz * o.az) / E;
       nx -= (push(o, x + E, y, z) - h) * f; ny -= (push(o, x, y + E, z) - h) * f; nz -= (push(o, x, y, z + E) - h) * f;
     }
     if (!hit) continue;
-    p[i * 3] += mx; p[i * 3 + 2] += mz;
+    p[i * 3] += mx; p[i * 3 + 1] += my; p[i * 3 + 2] += mz;
     const l = Math.hypot(nx, ny, nz) || 1;
     n[i * 3] = nx / l; n[i * 3 + 1] = ny / l; n[i * 3 + 2] = nz / l;
   }
@@ -145,6 +146,7 @@ export function scarGeometry(geometry, damage, body, all = [geometry]) {
     for (const q of [a, b, c]) { position.push(...q); normal.push(-ax, 0.12, -az); color.push(shade[0], shade[1], shade[2]); }
   };
   for (const o of damage.dents) {
+    if (o.ay) continue; // (nobody sees the underside)
     const rnd = chance(o.x * 13.7 + o.z * 5.3 + 3), at = surfaceAlong(geometry, o.ax, o.az, o.x, o.z, o.r + 0.4), k = o.depth / 0.16;
     const lines = Math.round((QUALITY.mobile ? 6 : 10) + 24 * k);
     for (let i = 0; i < lines; i++) {

@@ -112,6 +112,19 @@ export function heliSeverity(kind, speed) {
   if (!(speed > free)) return 0;
   return Math.max(kind === 'post' ? HELI_STRIKE : 0, (speed - free) / wreck);
 }
+export const HELI_OUTLINE = { halfW: 0.9, halfL: 3.2 };
+/** Where a blow dents its airframe (js/actor-models.js, +z ahead): `kind`, the way it is pushed (nx, nz: its own frame), `s` the severity,
+ *  `chance` 0..1 the place along the side. From the ground the skid on one side and the belly over it are pushed up */
+export function heliDent(kind, nx, nz, s, chance = 0.5) {
+  const k = Math.sqrt(Math.min(1, s)), depth = 0.05 + 0.2 * k;
+  if (kind === 'ground') return { x: chance < 0.5 ? -1.1 : 1.1, y: 0.07, z: chance * 2 % 1 < 0.5 ? 0.95 : -1.1, ax: 0, ay: 1, az: 0, r: 0.8 + 0.5 * k, depth: Math.min(0.24, depth), fold: 0.1 } /* (tubes bend, they do not crumple) */;
+  const l = Math.hypot(nx, nz) || 1, ax = nx / l, az = nz / l, high = kind === 'post' ? 0.45 : 0, r = 0.45 + 0.55 * k;
+  if (Math.abs(az) > 0.6) {
+    // (the nose, or the tail cone over the end of the boom)
+    return az < 0 ? { x: -ax * 0.5, y: 1.05 + high, z: 2.95 - high, ax, az, r, depth, fold: 0.6 } : { x: 0, y: 1.8, z: -7.2, ax, az, r: r * 0.8, depth };
+  }
+  return { x: -Math.sign(ax) * 0.88, y: 1.15 + high, z: 1.7 - chance * 2.9 - az, ax, az, r, depth, fold: 0.7 };
+}
 /** What `total` (0..1) does to its flying, null for nothing: power (the speed and the climb left), drift (rad/s the tail lets it turn
  *  on its own), shake (0..1), dead (the engines are off: it comes down on the turning rotor) */
 export function heliEffects(total) {

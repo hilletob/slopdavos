@@ -1,4 +1,4 @@
-import { heliSeverity, heliEffects, newDamage, addImpact, blow, effectsOf, isDamaged, isWreck, createImpactMerger, ownDeltaV, packDamage, unpackDamage, LAMP } from './vehicle-damage.js';
+import { heliSeverity, heliEffects, heliDent, HELI_OUTLINE, newDamage, addImpact, blow, effectsOf, isDamaged, isWreck, createImpactMerger, ownDeltaV, packDamage, unpackDamage, LAMP } from './vehicle-damage.js';
 import { showDamage, undent } from './vehicle-damage-view.js';
 import { dynamicsKind, playerMass } from './vehicle-specs.js';
 import { groundOf } from './vehicle-dynamics.js';
@@ -7,7 +7,7 @@ import { surfaceHeight } from './terrain.js';
 import { DEPOTS } from './vehicle-depots.js';
 import { nearestDrivingPoint } from './city-config.js';
 import { isWinter } from './season.js';
-import { ParticleBatch, FX_SHARE } from './missions-fx.js';
+import { ParticleBatch, FX_SHARE, SlideSound } from './missions-fx.js';
 import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
 import { el } from './dom.js';
@@ -59,7 +59,7 @@ export function outlineOf(spec, dims = null) {
 const holderOf = (b) => b?.own || b?.quad?.v || b?.v || b?.bus || b?.plough || null;
 const kindOf = (b) => (!b ? 't3' : b.kind === 'traffic' ? (b.police ? 'police' : dynamicsKind(b.bodyType)) : dynamicsKind(b.kind));
 
-export function createDamage({ scene, cm, traffic = null, missions = null, actions = null, mapSystem = null }) {
+export function createDamage({ scene, cm, traffic = null, missions = null, actions = null, mapSystem = null, audio = null }) {
   const car = cm.entities.car;
   const missionRun = () => missions?.run || null;
   const shops = repairShops(nearestDrivingPoint);
@@ -140,10 +140,28 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
       : worn?.run === run && worn.state === run.state && isWreck(record()) ? msg('The vehicle is a wreck.', 'Das Fahrzeug hat Totalschaden.') : null)
   };
 
-  // --- The helicopter: one number, no dents (js/vehicle-damage.js heliSeverity, heliEffects) ------------------------------------------
+  // --- The helicopter: one number, and its dents (js/vehicle-damage.js heliSeverity, heliEffects) ------------------------------------------
   const heli = cm.entities.helicopter;
-  const copter = { total: 0, state: null, at: -Infinity, worst: 0, x: 0, z: 0, flown: false, warned: false };
-  function healCopter() { Object.assign(copter, { total: 0, at: -Infinity, worst: 0, warned: false }); heli.damage = null; }
+  const copter = { total: 0, state: null, at: -Infinity, worst: 0, x: 0, z: 0, flown: false, warned: false, dents: [], blow: null, showAt: 0 };
+  function healCopter() {
+    if (copter.dents.length && heli.bodyMesh) undent(heli.bodyMesh);
+    Object.assign(copter, { total: 0, at: -Infinity, worst: 0, warned: false, dents: [], blow: null, showAt: 0 });
+    heli.damage = null;
+  }
+  // The dent of this blow: the hardest of its frames says how deep; one more in the same place goes deeper
+  function dentCopter(kind, nx, nz, s) {
+    const sin = Math.sin(heli.heading), cos = Math.cos(heli.heading);
+    copter.blow ??= { dent: null, chance: Math.random() };
+    const dent = heliDent(kind, nx * cos - nz * sin, nx * sin + nz * cos, s, copter.blow.chance), list = copter.dents;
+    if (copter.blow.dent) Object.assign(copter.blow.dent, dent, { depth: Math.max(dent.depth, copter.blow.dent.depth) });
+    else {
+      const same = list.find((o) => !!o.ay === !!dent.ay && Math.hypot(o.x - dent.x, o.y - dent.y, o.z - dent.z) < 0.5);
+      if (same) { same.depth = Math.min(0.32, Math.hypot(same.depth, dent.depth)); same.r = Math.max(same.r, dent.r); } else list.push(dent);
+      copter.blow.dent = same || dent;
+      if (list.length > (QUALITY.mobile ? 4 : 8)) list.shift();
+    }
+    copter.showAt = clock + SHOW_DELAY;
+  }
   function followCopter() {
     if (!heli) return;
     // (whole at every start of a mission and after it; and once the crew has fetched it, or another one is taken)
@@ -151,11 +169,12 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     if (state !== copter.state) { copter.state = state; healCopter(); }
     if (copter.total && !(flown && copter.flown) && Math.hypot(x - copter.x, z - copter.z) > 30) healCopter();
     copter.x = x; copter.z = z; copter.flown = flown;
+    if (copter.showAt && clock >= copter.showAt) { copter.showAt = 0; if (heli.bodyMesh) showDamage(heli.bodyMesh, { dents: copter.dents, lamps: 0 }, HELI_OUTLINE); }
   }
   function hitCopter(kind, x, z, nx, nz, speed) {
     const run = missionRun();
     if (cm.activeMode !== 'helicopter' || (run && run.phase !== 'running' && run.phase !== 'ready')) return;
-    if (clock - copter.at > 0.7) copter.worst = 0;
+    if (clock - copter.at > 0.7) { copter.worst = 0; copter.blow = null; }
     const s = heliSeverity(kind, speed);
     if (!s) return;
     copter.at = clock; // (the frames of one blow: the hardest of them counts)
@@ -165,6 +184,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     if (copter.total > 0.985) copter.total = 1;
     copter.worst = s;
     heli.damage = heliEffects(copter.total);
+    dentCopter(kind, nx, nz, s);
     debris(x, heli.position.y + (kind === 'ground' ? 0 : 0.8), z, nx, nz, Math.min(1, s * 1.5), 0);
     if (copter.total >= 1) { if (was < 1 && !run) say?.(msg('The engines are out', 'Die Triebwerke sind aus'), msg('It comes down on the turning rotor: land and get out', 'Er sinkt mit drehendem Rotor: landen und aussteigen'), 5200); }
     else if (copter.total > 0.35 && !copter.warned) {
@@ -318,8 +338,19 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   }
   // On its side and sliding: sparks and grit from under the sheet metal
   let grind = 0;
+  const scraping = new SlideSound(audio, 'metal'), squeal = new SlideSound(audio, 'tyre');
+  const under = {};
+  // Sideways on its wheels over a hard dry road: the tyres
+  function stepSqueal() {
+    if (cm.activeMode !== 'car' || car.airborne || car.tip?.down) return;
+    const slide = Math.abs((car.vx || 0) * Math.cos(car.heading) - (car.vz || 0) * Math.sin(car.heading));
+    if (slide < 1.8) return;
+    const mu = cm.groundUnder(car.position.x, car.position.z, under)?.mu ?? 0;
+    if (mu > 0.7) squeal.set((slide - 1.4) / 6, 0.92 + 0.16 * Math.min(1, slide / 10));
+  }
   function stepGrind(dt) {
     const v = Math.hypot(car.speed, car.vx || 0, car.vz || 0), side = car.tip?.down;
+    if (side && v > 0.8 && cm.activeMode === 'car') scraping.set(0.25 + v / 14, 0.75 + Math.min(1, v / 18) * 0.5);
     if (!side || v < 1.5 || cm.activeMode !== 'car') { grind = 0; return; }
     smoke ??= new ParticleBatch(scene, { max: QUALITY.mobile ? 24 : 110 });
     const sin = Math.sin(car.heading), cos = Math.cos(car.heading), half = car.dims?.halfL ?? 2.3, top = car.dims?.top ?? 1.9;
@@ -462,6 +493,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
       if (showAt && clock >= showAt) { showAt = 0; refresh(); }
       stepRammed();
       stepGrind(dt);
+      stepSqueal();
       stepSmoke(dt, camera);
       renderPrompt();
     },

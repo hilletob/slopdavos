@@ -1,7 +1,7 @@
 // What impacts do to the open world's vehicles (js/vehicle-damage.js)
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { newDamage, addImpact, severity, ownDeltaV, effectsOf, createImpactMerger, packDamage, unpackDamage, isWreck, isDamaged, LAMP, MAX_DENTS, MAX_DEPTH, blow, heliSeverity, heliEffects } from '../js/vehicle-damage.js';
+import { newDamage, addImpact, severity, ownDeltaV, effectsOf, createImpactMerger, packDamage, unpackDamage, isWreck, isDamaged, LAMP, MAX_DENTS, MAX_DEPTH, blow, heliSeverity, heliEffects, heliDent } from '../js/vehicle-damage.js';
 
 const BODY = { halfW: 0.92, halfL: 2.3, lamps: { front: [0.7, 0.7], rear: [0.7, 0.8] } };
 const head = (kmh, mass = 1600) => ({ x: 0, z: 2.3, nx: 0, nz: -1, amount: severity(kmh / 3.6, mass), wall: true });
@@ -132,4 +132,11 @@ test('the helicopter flies worse the more it has taken, and comes down without i
   assert.ok(a.power > b.power && b.power > c.power);
   assert.equal(a.drift, 0);
   assert.ok(b.drift > 0 && !b.dead && c.dead);
+});
+
+test('the helicopter is dented where it is hit: the nose, a side, the skid from below', () => {
+  const nose = heliDent('building', 0, -1, 0.5), left = heliDent('post', -1, 0, 0.5), below = heliDent('ground', 0, 0, 0.3);
+  assert.ok(nose.z > 2 && nose.az === -1 && left.x > 0.5 && left.y > nose.y);
+  assert.ok(below.ay === 1 && below.y < 0.2);
+  assert.ok(heliDent('building', 0, -1, 1).depth > heliDent('building', 0, -1, 0.1).depth);
 });

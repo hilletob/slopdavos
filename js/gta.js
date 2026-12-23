@@ -110,7 +110,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   }
   for (const type of STAND_INS) templates[type] = buildTemplate(type);
   // Taking over the vehicles on the road
-  const damage = createDamage({ scene, cm, traffic, missions, actions, mapSystem }); // (the real forces, impacts, repairs)
+  const damage = createDamage({ scene, cm, traffic, missions, actions, mapSystem, audio }); // (the real forces, impacts, repairs)
   const takeover = createTakeover({ scene, cm, traffic, vbd, trafficBodies, audio, damage });
   damage.attach(takeover);
   damage.onChange = () => { dirty = true; };

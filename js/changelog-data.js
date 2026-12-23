@@ -6,11 +6,19 @@ export const CHANGELOG = [
     date: '2026-12-23',
     models: [
       {
+        id: 'langlauf', shots: ['langlauf-skating'],
+        title: { de: 'Langläuferinnen und Langläufer', en: 'Cross-country skiers' },
+        text: {
+          de: 'Auf den Loipen wird jetzt richtig gelaufen: Im klassischen Stil streckt sich das Bein nach dem Abstoss ganz durch, beim Skaten liegt das Gewicht über dem gleitenden Ski, und bergab geht es in die Hocke. Steile Stücke werden im Grätenschritt genommen, wer wartet, steht aufrecht. Dazu haben sie richtige Gesichter, Sportbrillen, Bommelmützen, Kragen und Trinkgurte bekommen, und wer an dir vorbeikommt, schaut kurz herüber.',
+          en: 'The skiers on the trails now move as they should: in the classic style the leg stretches right out after the kick, when skating the weight is over the gliding ski, and downhill they tuck. Steep stretches are climbed in a herringbone, and whoever waits stands upright. They also have proper faces, sports glasses, bobble hats, collars and drinks belts, and those who pass you glance across.'
+        }
+      },
+      {
         id: 'crash', shots: ['crash-bus'],
         title: { de: 'Schäden und Fahrverhalten', en: 'Damage and handling' },
         text: {
-          de: 'Ein Aufprall hinterlässt jetzt Spuren, auch in den Missionen: Beulen, Kratzer, kaputte Lampen und gesprungene Scheiben, am eigenen Auto, an gerammten Autos und am Linienbus. Ein beschädigtes Fahrzeug zieht und bremst schlechter, repariert wird es gegen Franken in den Garagen auf der Karte. Neu spüren die Fahrzeuge auch den Hang, je nach Motor und Gewicht, heben über Kuppen kurz ab und können umkippen.',
-          en: 'An impact now leaves its marks, in the missions too: dents, scratches, broken lamps and cracked windows, on your own car, on cars you ram and on the line bus. A damaged vehicle pulls and brakes less well, and the garages on the map repair it for francs. Vehicles now also feel the slope, depending on their engine and weight, take off briefly over crests and can tip over.'
+          de: 'Ein Aufprall hinterlässt jetzt Spuren, auch in den Missionen: Beulen, Kratzer, kaputte Lampen und gesprungene Scheiben, am eigenen Auto, an gerammten Autos und am Linienbus. Ein beschädigtes Fahrzeug zieht und bremst schlechter, repariert wird es gegen Franken in den Garagen auf der Karte. Neu spüren die Fahrzeuge auch den Hang, je nach Motor und Gewicht, heben über Kuppen kurz ab und können umkippen. Auch der Rega-Helikopter nimmt bei harten Landungen und Zusammenstössen Schaden.',
+          en: 'An impact now leaves its marks, in the missions too: dents, scratches, broken lamps and cracked windows, on your own car, on cars you ram and on the line bus. A damaged vehicle pulls and brakes less well, and the garages on the map repair it for francs. Vehicles now also feel the slope, depending on their engine and weight, take off briefly over crests and can tip over. The Rega helicopter takes damage from hard landings and collisions too.'
         }
       },
       {

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { createRiderFigure } from './winter-sports.js';
 import { particles } from './missions-kit.js';
-import { snowSpray, snowPuff } from './missions-fx.js';
+import { snowSpray, snowPuff, edgeSound } from './missions-fx.js';
 import {
   createRider, stepRider, riderSpeed, travelHeading, SKI_PARAMS, BOARD_PARAMS, SNOW_GRAVITY, deepSnowAt,
   bigAirProfile, bigAirU, recordBigAirJump, BIG_AIR_JUMPS, MTB_CRASH_MS, MTB_SKID, SNOW_TEXT
@@ -168,6 +168,7 @@ function drive(run, dt, cm) {
       left -= h;
     }
     snowSpray(particles(run), r, dt, s.spray ??= { acc: 0 }, s.steerSide, lit);
+    edgeSound(run, r);
   }
   p.position.set(r.x, r.y + 0.03, r.z);
   const travel = travelHeading(r, r.heading);

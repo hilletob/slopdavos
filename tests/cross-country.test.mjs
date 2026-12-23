@@ -42,6 +42,9 @@ test('techniques and pace follow the style and the slope', () => {
   assert.equal(chooseTechnique(classic, 0), TECH.DIAGONAL);
   assert.equal(chooseTechnique({ ...classic, burst: 1 }, 0), TECH.DOUBLE_POLE);
   assert.equal(chooseTechnique(classic, -0.1), TECH.TUCK);
+  assert.equal(chooseTechnique(classic, 0.2), TECH.HERRINGBONE);
+  assert.equal(chooseTechnique({ ...classic, v: 0, target: 0 }, 0), TECH.STAND);
+  assert.equal(chooseTechnique({ ...classic, v: 0, target: 4 }, 0), TECH.DIAGONAL, 'setting off');
   assert.equal(chooseTechnique(skate, 0), TECH.V2);
   assert.equal(chooseTechnique(skate, 0.1), TECH.V2_ALT);
   assert.ok(paceOnGrade(4, 0.1) < 4 && paceOnGrade(4, -0.1) > 4 && paceOnGrade(4, 0.5) >= 1.5);

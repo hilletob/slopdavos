@@ -393,6 +393,63 @@ export class MissionAudio {
   dispose() { this.siren(false); }
 }
 
+// --- Something sliding: metal, rubber, ski edges --------------------------------------------------------------------------------------
+// Noise through two bands, a little unsteady. `set(level, pitch)` every frame it slides: with nobody saying so any more (the end of
+// the slide, a pause, a restart, the mission over) it dies away by itself. On the city's mix: silent while the sound is off
+const SLIDES = { //        band 1, its Q, band 2, its Q, share, loudness, flutter
+  metal: { f1: 760, q1: 2.2, f2: 2700, q2: 5, share: 0.75, loud: 0.5, flutter: 0.6 },
+  tyre: { f1: 830, q1: 11, f2: 1260, q2: 14, share: 0.8, loud: 0.75, flutter: 0.18 },
+  edge: { f1: 2500, q1: 0.8, f2: 5200, q2: 1.1, share: 0.55, loud: 0.17, flutter: 0.4 }
+};
+let slideNoise = null;
+export class SlideSound {
+  constructor(audio, kind) { this.audio = audio; this.kind = SLIDES[kind]; this.voice = null; this.level = 0; }
+  set(level, pitch = 1) {
+    const a = this.audio, ctx = a?.context;
+    if (!a?.enabled || !a.mix || ctx?.state !== 'running') return;
+    this.level = level = Math.max(0, Math.min(1, level));
+    const now = ctx.currentTime, K = this.kind;
+    let v = this.voice;
+    if (v && (v.ctx !== ctx || now >= v.end)) v = this.voice = null;
+    if (level < 0.02) return;
+    if (!v) {
+      if (slideNoise?.sampleRate !== ctx.sampleRate) {
+        const n = ctx.sampleRate * 2, d = (slideNoise = ctx.createBuffer(1, n, ctx.sampleRate)).getChannelData(0);
+        for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      }
+      const src = ctx.createBufferSource(), out = ctx.createGain();
+      src.buffer = slideNoise; src.loop = true;
+      out.gain.value = 0;
+      const bands = [[K.f1, K.q1, 1], [K.f2, K.q2, K.share]].map(([f, q, share]) => {
+        const b = ctx.createBiquadFilter(), g = ctx.createGain();
+        b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.value = share * Math.sqrt(q);
+        src.connect(b).connect(g).connect(out);
+        return b;
+      });
+      out.connect(a.mix);
+      src.start(now, Math.random());
+      src.onended = () => out.disconnect();
+      v = this.voice = { ctx, src, out, bands, end: 0, next: 0 };
+    }
+    if (now < v.next) return; // (20 times a second is plenty)
+    v.next = now + 0.05;
+    const loud = K.loud * level * (1 - K.flutter * Math.random());
+    v.out.gain.cancelScheduledValues(now);
+    v.out.gain.setTargetAtTime(loud, now, 0.04);
+    v.out.gain.setTargetAtTime(0, now + 0.18, 0.05);
+    v.bands[0].frequency.setTargetAtTime(K.f1 * pitch, now, 0.08);
+    v.bands[1].frequency.setTargetAtTime(K.f2 * pitch, now, 0.08);
+    v.end = now + 0.5;
+    v.src.stop(v.end); // (put off with every call)
+  }
+}
+/** The edges of skis or a board over the snow: a hard turn, a skid, braking. `run` keeps the voice */
+export function edgeSound(run, r) {
+  const v = Math.hypot(r.vx, r.vy, r.vz);
+  const hard = r.airborne || r.crashT > 0 || v < 3 ? 0 : Math.min(1, (r.skid || 0) / 6) + (r.brake || 0) * 0.7 + Math.max(0, Math.abs(r.lean || 0) - 0.35) * 0.8;
+  (run.edgeVoice ??= new SlideSound(run.audio?.audio, 'edge')).set(hard * Math.min(1, v / 12) * (1 - 0.7 * (r.deep || 0)), 0.8 + 0.35 * Math.min(1, v / 25));
+}
+
 // --- Snow off skis and boards (js/missions-data-snow.js riders) ------------------------------------------------------------------
 /** Powder off the edges into the batch `pb`: a little always at speed, a fan in a hard turn, a skid or braking, a wake in the deep
  *  snow. `acc` { acc } whose, `lit` 0..1: the particles are not lit, by night as dark as the snow */

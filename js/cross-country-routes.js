@@ -11,7 +11,7 @@ export const CLASSIC = 'classic';
 export const SKATE = 'skate';
 
 // Techniques (cross-country.js poses them)
-export const TECH = { DIAGONAL: 0, DOUBLE_POLE: 1, TUCK: 2, V2: 3, V2_ALT: 4 };
+export const TECH = { DIAGONAL: 0, DOUBLE_POLE: 1, TUCK: 2, V2: 3, V2_ALT: 4, HERRINGBONE: 5, STAND: 6 };
 
 /** The layout of a grooming (js/loipen.js LAYOUT); unknown values ('classic;skating') are groomed for both */
 export const loipeLayout = (layouts, grooming) => layouts[grooming] || layouts['classic+skating'];
@@ -105,8 +105,10 @@ export function paceOnGrade(base, grade) {
 
 /** The technique for the style and slope (with the skier's own preference on the flat) */
 export function chooseTechnique(sk, grade) {
+  if (sk.v < 0.35 && !(sk.target > 1)) return TECH.STAND; // (waiting, or turning round at a trail's end)
   if (sk.style === CLASSIC) {
     if (grade < -0.06) return TECH.TUCK;
+    if (grade > (sk.tech === TECH.HERRINGBONE ? 0.13 : 0.16)) return TECH.HERRINGBONE; // (too steep for the wax to hold)
     if (grade > 0.025) return TECH.DIAGONAL;
     // On the flat: double poling for the strong, diagonal stride with an occasional burst of double poling for others
     return sk.prefer < 0.45 || sk.burst > 0 ? TECH.DOUBLE_POLE : TECH.DIAGONAL;

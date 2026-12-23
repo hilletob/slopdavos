@@ -7,7 +7,7 @@ import { painted } from './missions-props.js';
 import { Cast, POSES, ease, groundFrame, turnTowards } from './mission-people.js';
 import { BreathBar, PoleSet, Speech, createRideGait, createSkinGait, playerModel, ridePose, skinPose } from './missions-tour.js';
 import { stepBreath } from './missions-data-tour.js';
-import { FX_SHARE, snowSpray, snowPuff } from './missions-fx.js';
+import { FX_SHARE, snowSpray, snowPuff, edgeSound } from './missions-fx.js';
 import { QUALITY } from './quality.js';
 import { createRider, stepRider, riderSpeed, travelHeading, TOUR_BOARD_PARAMS } from './missions-data-snow.js';
 import {
@@ -1242,6 +1242,7 @@ function drive(run, dt, cm) {
     if (st && run.phase === 'running') st.topSpeed = Math.max(st.topSpeed, p.speed);
     if (!r.airborne) addTrack(s.track, s.track.me, r.x, r.z, groundHeight, 0.32, [0]); else s.track.me.last = null;
     snowSpray(particles(run), r, dt, s.spray[0], s.steerSide);
+    edgeSound(run, r);
     for (const l of s.landings.splice(0)) {
       if (l.quality === 'crash') { s.toast.show('Wipe-out!', '#ffb3a8', 1.4); if (s.t - (s.said.at.crash ?? -99) > 20) { s.said.at.crash = s.t; s.speech.now(says(TALK.crash)); } }
       snowPuff(particles(run), r.x, r.y, r.z, l.quality === 'crash' ? 22 : 10, r.vx, r.vz);
