@@ -122,8 +122,9 @@ export const POST_MISSION = {
   // lateral, 2.5 m/s² away from a stop, 3.5 m/s² braking, eight stops with their emptying times, the hand-over: ~7:00;
   // gold half a minute of traffic over it, silver a wrong turn or a hesitation at a box, bronze any run that gets
   // there before the dispatch, a box left out included)
-  bonusMs: 450000,
-  medals: { gold: 450000, silver: 600000, bronze: 810000 },
+  // (on white roads the round takes ~25 to 40 s longer than on dry ones)
+  bonusMs: 475000,
+  medals: { gold: 475000, silver: 625000, bronze: 835000 },
   timeLimitMs: POST.timeLimitMs,
   finish: 'The sacks are in, the dispatch to the letter centre leaves at noon. Tomorrow the letters of Davos are in Zürich, Basel and Bern.',
   start: { x: 976.6, z: -667.4, heading: Math.atan2(925.3 - 976.6, -755.1 + 667.4) },

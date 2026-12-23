@@ -64,10 +64,11 @@ export const QUAD = {
   drive: { speed: 21, reverseSpeed: 5, acceleration: 5.2, powerSpeed: 11, rolling: 0.5, drag: 0.0012, coast: 1.4, brake: 9, wheelbase: 1.3, grip: 8.2, cornering: 7.6 },
   air: { speed: 21, reverseSpeed: 5, acceleration: 0.01, powerSpeed: 0, rolling: 0, drag: 0.0006, coast: 0, brake: 0.01, wheelbase: 1.3, grip: 0.35, cornering: 2 },
   // (js/controllers.js driveSpeed takes `rolling` off before it adds `acceleration`: the first must stay the smaller, or
-  // the quad never gets out of a patch; the speed over the limit is taken by `drag`)
+  // the quad never gets out of a patch; the speed over the limit is taken by `drag`; `sink`: the same rolling on top of the
+  // ground's, js/vehicle-dynamics.js)
   surfaces: {
-    mud: { speed: 8.5, reverseSpeed: 3, acceleration: 3.2, powerSpeed: 0, rolling: 1.4, drag: 0.02, coast: 3, brake: 5, wheelbase: 1.3, grip: 3.1, cornering: 3.2 },
-    snow: { speed: 12, reverseSpeed: 3.5, acceleration: 2.6, powerSpeed: 0, rolling: 0.7, drag: 0.008, coast: 1, brake: 2.8, wheelbase: 1.3, grip: 1.9, cornering: 2.2 }
+    mud: { speed: 8.5, reverseSpeed: 3, acceleration: 3.2, powerSpeed: 0, rolling: 1.4, sink: 1.4, drag: 0.02, coast: 3, brake: 5, wheelbase: 1.3, grip: 3.1, cornering: 3.2 },
+    snow: { speed: 12, reverseSpeed: 3.5, acceleration: 2.6, powerSpeed: 0, rolling: 0.7, sink: 0.7, drag: 0.008, coast: 1, brake: 2.8, wheelbase: 1.3, grip: 1.9, cornering: 2.2 }
   }
 };
 

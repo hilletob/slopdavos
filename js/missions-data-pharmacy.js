@@ -210,9 +210,10 @@ export const PHARMACY_MISSION = {
   icon: 'rega', // (the cross: the pharmacy's green cross)
   // (the shortest round on the streets and footpaths, js/davos-geodata.js roads: 2.3 km, 1.5 km as the crow flies;
   // the cargo bike at ~8 m/s with the turns and the junctions: 4:50, six handovers with their braking and setting off
-  // again: +35 s. A bot in straight lines at 8 m/s: 3:08, tests/missions-pharmacy.test.mjs)
-  bonusMs: 330000,
-  medals: { gold: 330000, silver: 450000, bronze: 660000 },
+  // again: +35 s. A bot in straight lines at 8 m/s: 3:08, tests/missions-pharmacy.test.mjs. The slopes and the pull of legs
+  // and motor, js/vehicle-dynamics.js: +50 to 70 s on the same round, the more in the snow)
+  bonusMs: 390000,
+  medals: { gold: 390000, silver: 515000, bronze: 725000 },
   finish: 'The crate is empty and the cargo bike back at the Bahnhofstrasse. Six homes in Davos Dorf have their medicine.',
   start: { ...PHARMACY.start },
   createState() { return createDelivery(); },

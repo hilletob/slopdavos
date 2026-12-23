@@ -641,8 +641,9 @@ export const MTB_MISSION = {
   time: 'golden',
   features: ['mtb'],
   // (a clean, careful run ~7:30 in a simulation with the bike's physics; the hairpins of the Chüggelibahn set the pace)
-  bonusMs: 7 * 60 * 1000,
-  medals: { gold: 7 * 60000, silver: 9 * 60000, bronze: 12 * 60000 },
+  // (the pull of real legs out of the hairpins, js/vehicle-dynamics.js: ~40 s more on the same ride)
+  bonusMs: 460000,
+  medals: { gold: 460000, silver: 580000, bronze: 760000 },
   colour: '#2fb344',
   icon: 'bike',
   finish: 'Bolgen Plaza: dusty, muddy, done. The bike gets a wash.',

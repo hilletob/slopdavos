@@ -105,7 +105,7 @@ export function playerMass(mode, dims = null) {
 }
 
 /**
- * What drives and holds each body in the open world (js/vehicle-dynamics.js; the missions keep the plain `drive` tables):
+ * What drives and holds each body (js/vehicle-dynamics.js), in the open world and in the missions:
  *   power: kW at the wheels; pull: the most it pulls off the line, m/s² on the flat; layout: 'rwd' | 'fwd' | 'awd', the axle
  *   that does it; cda: drag area, m²; roll: rolling resistance on asphalt, m/s²; cg: the centre of gravity's height over
  *   the wheelbase (how much a climb or a brake shifts from one axle to the other); regen: m/s² more on the overrun (an electric
@@ -125,9 +125,16 @@ export const DYNAMICS = {
   truck: { power: 135, pull: 2.4, layout: 'rwd', cda: 4.6, roll: 0.09, cg: 0.3 },
   bus: { power: 230, pull: 1.6, layout: 'rwd', cda: 5.2, roll: 0.08, cg: 0.2 },
   plough: { power: 265, pull: 2.2, layout: 'awd', cda: 5.5, roll: 0.1, cg: 0.34, offroad: 1.35 },
-  quad: { power: 24, pull: 5.4, layout: 'awd', cda: 0.75, roll: 0.3, cg: 0.4, offroad: 1.45 },
+  // (the missions' own: js/gta-damage.js MISSION_KINDS; the loaded lorries of 18 t, the ambulance, the machines)
+  hgv: { power: 260, pull: 1.9, layout: 'rwd', cda: 5.6, roll: 0.09, cg: 0.3 },
+  ambulance: { power: 140, pull: 4.4, layout: 'rwd', cda: 2.3, roll: 0.13, cg: 0.27 },
+  blower: { power: 75, pull: 2.2, layout: 'awd', cda: 4, roll: 0.3, cg: 0.4, offroad: 1.7 },
+  mower: { power: 9, pull: 2.2, layout: 'rwd', cda: 1, roll: 0.25, cg: 0.35, offroad: 1.5 },
+  resurfacer: { power: 55, pull: 2.4, layout: 'awd', cda: 3, roll: 0.25, cg: 0.35, offroad: 2.6 }, // (studded tyres)
+  quad: { power: 24, pull: 5.4, layout: 'awd', cda: 0.75, roll: 0.3, cg: 0.4, lean: 0.3, offroad: 1.45 },
   // (the rider's legs, a strong one's; the cargo bike's motor helps up to 25 km/h: assist)
   cyclist: { power: 1, pull: 3, layout: 'rwd', cda: 0.36, roll: 0.06, cg: 0.6, offroad: 1.2, mass: 95 },
+  mtb: { power: 1, pull: 3, layout: 'rwd', cda: 0.42, roll: 0.08, cg: 0.6, offroad: 1.5, mass: 95 },
   cargobike: { power: 0.45, pull: 2.4, layout: 'rwd', cda: 0.5, roll: 0.08, cg: 0.4, mass: 140, assist: { power: 0.45, to: 7 } }
 };
 /** The entry of DYNAMICS for a body of the car's (js/gta-takeover.js): its kind, a PV5 of any variant 'pv5' */

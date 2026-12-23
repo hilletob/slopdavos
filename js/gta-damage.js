@@ -21,16 +21,23 @@ import {
 } from './repair-shops.js';
 
 // js/gta-damage.js
-// The open world's harder rules for whoever drives (js/gta.js), none of them in a mission: the real forces switched on
+// The harder rules for whoever drives (js/gta.js), in the open world and in the missions: the real forces switched on
 // (js/vehicle-dynamics.js, with the ground under the wheels), the impacts and what they leave on the vehicle
 // (js/vehicle-damage.js, js/vehicle-damage-view.js), the smoke, and the garages that put it right (js/repair-shops.js: R
 // at a garage's kerb; the T3 for nothing in one's own yard; a wrecked car of the player's towed home and repaired, F).
+// In a mission the vehicle it gives is whole at every start, takes the same damage, and a wreck is the end of the run
+// (js/missions.js asks missions.damage.wrecked); no garage repairs it, and nothing of it is left afterwards.
 // The record hangs on the vehicle itself (the traffic's car, the garage's, the bus, the quad, the plough: `damage`), so it
 // stays with it wherever it is left; one of the traffic's is whole again when it goes back into service.
 // What the player rams is dented as well: the traffic's cars, the ones parked in the car parks, the ones left standing. The
 // line buses as well (js/vbd.js, each car of an articulated one on its own). The
 // traffic's drives on with its dents (it is never a wreck), a cyclist falls and gets up again; it is whole again once it is out of the way.
 
+// The missions' vehicles (their `vehicle`, js/missions-kit.js VEHICLES) as kinds of js/vehicle-specs.js DYNAMICS
+const MISSION_KINDS = {
+  ambulance: 'ambulance', postVan: 'pv5', plough: 'plough', quad: 'quad', bioTruck: 'truck', garbage: 'hgv', snowfarmTipper: 'hgv',
+  blower: 'blower', mower: 'mower', zamboni: 'resurfacer'
+};
 const SMOKE_FROM = 0.6;
 const POST_MASS = 450; // (kg: what a lamp post is worth before it breaks off)
 const SHOW_DELAY = 0.1; // (s after a contact: the dents of one impact in one go)
@@ -59,7 +66,8 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   let clock = 0, showAt = 0, weather = null, homes = () => [], say = null, warned = false;
 
   // --- The physics of the open world ----------------------------------------------------------------------------------------
-  cm.freePhysics = () => !missionRun();
+  // (the van on winter roads: js/missions-winterroad.js reckons its slope and its tyres itself)
+  cm.freePhysics = () => !missionRun()?.def.tyres;
   cm.groundUnder = (x, z, out) => groundOf(surfaceAt(x, z, cm.getActiveEntity()?.position.y), { winter: isWinter(), wet: weather?.()?.wet || 0 }, out);
 
   // --- What the car wears -----------------------------------------------------------------------------------------------------
@@ -87,11 +95,54 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     car.damage = car.lampsOut = null;
   }
 
+  // --- In a mission -------------------------------------------------------------------------------------------------------------
+  // The vehicle it gives: { mesh, kind, spec }: its work vehicle (the loader's blower, then its tipper), the patrol car, else the T3
+  function missionBody(run) {
+    const v = run.vehicle?.drive && run.vehicle.group ? run.vehicle : null;
+    if (v) return { mesh: v.group, kind: v.label === 'Tipper' ? 'hgv' : MISSION_KINDS[run.def.vehicle] || 'truck', spec: v.lightSpec || null };
+    if (run.police) return { mesh: run.police, kind: 'police', spec: BODY_SPECS.sedan };
+    return { mesh: takeover.t3Mesh, kind: 't3', spec: T3 };
+  }
+  function followMission() {
+    const run = missionRun();
+    if (!run) { if (worn?.run) leaveMission(worn.run); return; }
+    if (takeover?.body || run.disposed || !run.state || !takeover) return; // (a vehicle of the road's taken meanwhile: its own record)
+    const b = missionBody(run), fresh = worn?.run !== run || worn.state !== run.state; // (a new state: a start, or one more)
+    if (!fresh && worn.mesh === b.mesh) return;
+    if (worn?.run !== run) run.cleanups.push(() => leaveMission(run)); // (before its models go)
+    if (fresh) { for (const w of run.wornBodies || []) undent(w.mesh); run.wornBodies = []; warned = false; }
+    let w = run.wornBodies.find((q) => q.mesh === b.mesh);
+    if (!w) {
+      const outline = outlineOf(b.spec, car.dims);
+      if (car.dims?.top > 2.2) outline.glassY = car.dims.top * 0.62; // (a cab's windscreen)
+      run.wornBodies.push(w = { run, state: run.state, body: null, holder: { damage: null }, mesh: b.mesh, outline, kind: b.kind });
+    }
+    if (worn && !worn.run) unwear();
+    worn = w;
+    car.dynamics = w.kind;
+    merger.reset();
+    showAt = 0;
+    refresh(false);
+  }
+  function leaveMission(run) {
+    for (const w of run.wornBodies || []) undent(w.mesh);
+    run.wornBodies = [];
+    if (worn?.run !== run) return;
+    worn = null;
+    car.damage = car.lampsOut = null;
+    car.dynamics = null;
+  }
+  if (missions) missions.damage = {
+    /** Why the mission is over, its vehicle being a wreck; null while it is none */
+    wrecked: (run) => (worn?.run === run && worn.state === run.state && isWreck(record()) ? msg('The vehicle is a wreck.', 'Das Fahrzeug hat Totalschaden.') : null)
+  };
+
   // --- Impacts ------------------------------------------------------------------------------------------------------------------
   // (x, z) in the world, the normal from what was hit towards the car, `speed` the closing speed along it
   function impact(e, kind, x, z, nx, nz, speed, mass, other = null) {
-    if (other?.bike && !missionRun()) traffic.knockOver(other, -nx, -nz, speed); // (js/bike-fall.js)
-    if (e !== car || !worn?.holder || missionRun() || cm.activeMode !== 'car') return;
+    if (other?.bike) traffic.knockOver(other, -nx, -nz, speed); // (js/bike-fall.js)
+    if (e !== car || !worn?.holder || cm.activeMode !== 'car') return;
+    if (worn.run && worn.run.phase !== 'running' && worn.run.phase !== 'ready') return;
     const own = playerMass('car', car.dims), hitCar = struck(other);
     if (hitCar) { mass = hitCar.mass; ram(hitCar, x, z, -nx, -nz, speed, ownDeltaV(speed, hitCar.mass, own)); }
     const felt = blow(speed, ownDeltaV(speed, own, kind === 'post' ? POST_MASS : mass), own), look = merger.add(felt.dv, 0, clock), amount = look * felt.share;
@@ -103,7 +154,8 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     d.hot = clock;
     showAt = clock + SHOW_DELAY;
     refresh(false);
-    if (isWreck(d) && was < 1) say?.(wreckText(), worn.body.own ? msg('Get out and have it towed', 'Steig aus und lass es abschleppen') : msg('Get out and take another one', 'Steig aus und nimm ein anderes'), 5200);
+    if (worn.run) { if (d.total > 0.55 && d.total < 1 && !warned) { warned = true; say?.(msg('The vehicle is badly damaged', 'Das Fahrzeug ist stark beschädigt'), msg('A wreck ends the mission', 'Ein Totalschaden beendet die Mission'), 4200); } }
+    else if (isWreck(d) && was < 1) say?.(wreckText(), worn.body.own ? msg('Get out and have it towed', 'Steig aus und lass es abschleppen') : msg('Get out and take another one', 'Steig aus und nimm ein anderes'), 5200);
     else if (d.total > 0.35 && !warned) { warned = true; say?.(msg('The car is badly damaged', 'Das Fahrzeug ist stark beschädigt'), msg('Garages are marked on the map', 'Die Garagen sind auf der Karte markiert'), 4600); }
   }
   // --- What the player runs into ---------------------------------------------------------------------------------------------
@@ -177,6 +229,17 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   }
 
   cm.onImpact = impact;
+  // Fallen on its side (`side` 1: onto the right one): the sheet metal pays for it, a quarter of the vehicle. It gets up again by itself.
+  cm.onRollover = (e, side) => {
+    if (e !== car || !worn?.holder || cm.activeMode !== 'car') return;
+    if (worn.run && worn.run.phase !== 'running' && worn.run.phase !== 'ready') return;
+    const d = worn.holder.damage ||= newDamage(), half = worn.outline.halfW || 0.9;
+    for (const z of [0.5, -0.45]) addImpact(d, { x: -side * half, z: z * (worn.outline.halfL || 2), nx: side, nz: 0, amount: 0.11, look: 0.3, wall: true }, worn.outline);
+    d.hot = clock;
+    showAt = clock + SHOW_DELAY;
+    refresh(false);
+    if (!isWreck(d)) say?.(msg('Over on its side!', 'Umgekippt!'), msg('It is being put back on its wheels', 'Es wird wieder auf die Räder gestellt'), 2600);
+  };
   traffic?.setImpactListener?.(impact);
   const touch = { nx: 0, nz: 0, depth: 0 };
   traffic?.setSolid?.((x, z, y = car.position.y) => {
@@ -202,7 +265,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   }
   // Glass and paint flying off the place that was hit, and the dust knocked out from under the car
   function debris(x, y, z, nx, nz, look, speed) {
-    if (look < 0.04 || missionRun()) return;
+    if (look < 0.04) return;
     smoke ??= new ParticleBatch(scene, { max: QUALITY.mobile ? 24 : 110 });
     const n = Math.round((5 + 34 * Math.min(1, look)) * FX_SHARE), on = speed * 0.25, fx = Math.sin(car.heading) * on, fz = Math.cos(car.heading) * on;
     for (let i = 0; i < n; i++) {
@@ -219,7 +282,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     const eye = camera?.position;
     const near = (p) => !eye || Math.hypot(p.x - eye.x, p.z - eye.z) < 140;
     const d = record();
-    if (d && d.total >= SMOKE_FROM && !missionRun() && near(car.position)) smokeAt(car.position, car.heading, worn.outline.halfL, d.total, dt, car.speed);
+    if (d && d.total >= SMOKE_FROM && near(car.position)) smokeAt(car.position, car.heading, worn.outline.halfL, d.total, dt, car.speed);
     const standing = (v, x, y, z, heading, halfL) => {
       const r = v.damage;
       if (r && r.total >= SMOKE_FROM && clock - (r.hot ?? -Infinity) < COOL_S && near({ x, z })) smokeAt({ x, y, z }, heading, halfL, r.total, dt, 0);
@@ -333,6 +396,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     /** Every frame (js/gta.js) */
     update(dt, camera) {
       clock += dt;
+      followMission();
       if (showAt && clock >= showAt) { showAt = 0; refresh(); }
       stepRammed();
       stepSmoke(dt, camera);
@@ -341,7 +405,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     /** The share of the vehicle driven that is still whole, null while there is nothing to tell (js/main.js: the bar) */
     condition() {
       const d = record();
-      return cm.activeMode === 'car' && !missionRun() && isDamaged(d) ? 1 - d.total : null;
+      return cm.activeMode === 'car' && isDamaged(d) ? 1 - d.total : null;
     },
     get record() { return record(); },
     /** The save's: what the body worn has taken */

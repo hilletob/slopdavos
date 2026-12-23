@@ -231,6 +231,7 @@ function gridGeometry(pos, col, idx) {
 const quadCourse = {
   setup(run) {
     buildCourse(run);
+    run.cleanups.push(() => { run.hooks.controllerManager.entities.car.airborne = false; });
     buildGateBoards(run);
     buildChevrons(run);
     const v = run.vehicle, q = run.quad = { s: 0, spray: 0, toast: createToast(run), b: {}, tilt: 0, beams: buildBeams(run) };
@@ -267,7 +268,7 @@ const quadCourse = {
   reset(run) {
     const q = run.quad;
     q.s = 0; q.tilt = 0; q.toast.hide(); q.beams.at = -2;
-    run.hooks.controllerManager.entities.car.drive = run.vehicle.drive;
+    Object.assign(run.hooks.controllerManager.entities.car, { drive: run.vehicle.drive, airborne: false });
   },
   update(run, ctx, dt, cm) {
     const st = run.state, q = run.quad, car = cm.entities.car, v = run.vehicle;
@@ -275,6 +276,7 @@ const quadCourse = {
     if (live && ctx.mode === 'car') {
       const ev = stepQuad(st, { x: car.position.x, z: car.position.z, speed: car.speed || 0 }, dt);
       car.drive = st.jump.air ? QUAD.air : QUAD.surfaces[st.surface] || v.drive;
+      car.airborne = st.jump.air; // (js/controllers.js: nothing to push against; its own flight over the mounds)
       if (ev === 'land') {
         // (the sprung chassis takes the landing; the harder, the more it bounces)
         const hard = Math.min(1, st.lastAir / 1.1);

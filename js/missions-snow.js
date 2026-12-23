@@ -473,6 +473,7 @@ const mtbFeature = {
   setup(run) {
     run.mtb = { ...buildCheckpointArches(run, run.def.createState().cps), wobble: 0, warned: false, toast: createToast(run) };
     run.hooks.controllerManager.setBikeKind?.('mtb'); // (js/bicycles.js)
+    run.hooks.controllerManager.entities.cyclist.dynamics = 'mtb';
     run.vehiclePanel({ label: 'Mountain bike' }); // (the cluster at the bottom right, js/main.js: the cyclist's speed)
   },
   reset(run) {
@@ -482,6 +483,7 @@ const mtbFeature = {
     const bike = run.hooks.controllerManager.entities.cyclist;
     if (bike?.leanPivot) bike.leanPivot.rotation.z = bike.leanAngle = 0;
     run.hooks.controllerManager.setBikeKind?.('ebike'); // (back on one's own)
+    if (bike) bike.dynamics = null;
   },
   update(run, ctx, dt, cm) {
     const m = run.mtb, st = run.state;
@@ -495,12 +497,7 @@ const mtbFeature = {
     const bike = cm.entities.cyclist;
     if (ctx.mode !== 'cyclist' || !bike || !st) return;
     if (run.phase !== 'running') return;
-    // gravity along the trail and the dirt's drag (for the next frame: the controllers have moved the bike already)
-    const fx = Math.sin(bike.heading), fz = Math.cos(bike.heading), x = bike.position.x, z = bike.position.z;
-    const grade = (groundHeight(x + fx * 1.5, z + fz * 1.5) - groundHeight(x - fx * 1.5, z - fz * 1.5)) / 3;
-    const along = -SNOW_GRAVITY * Math.sin(Math.atan(grade)) * 0.85;
-    const v = bike.speed || 0;
-    bike.speed = v + along * dt * (v >= -0.1 ? 1 : 0.4) - Math.sign(v) * Math.min(Math.abs(v), 0.0035 * v * v * dt);
+    const v = bike.speed || 0; // (the slope and the dirt: js/vehicle-dynamics.js, as for every bike)
     // the crash: a turn tighter than the tyres hold at this speed, held for a moment (js/missions-data-snow.js MTB_SKID:
     // the lateral acceleration over 1.7 g for 0.6 s: full lock above ~8 m/s; the bike's own steering turns as fast at
     // any speed)

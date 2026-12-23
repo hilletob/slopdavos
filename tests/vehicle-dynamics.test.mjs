@@ -1,7 +1,7 @@
 // The forces on the open world's vehicles (js/vehicle-dynamics.js): the slope, the ground, the engine
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { stepSpeed, groundOf, gripFor, crossPull, DRY_ROAD } from '../js/vehicle-dynamics.js';
+import { stepSpeed, groundOf, gripFor, crossPull, DRY_ROAD, takeOff, HOP, stepTip, tipHeight, TIP } from '../js/vehicle-dynamics.js';
 import { DYNAMICS, TRAFFIC_MASS, dynamicsKind } from '../js/vehicle-specs.js';
 
 const T3 = { speed: 36, reverseSpeed: 10.5, brake: 9, coast: 0.6, grip: 9.5 };
@@ -30,7 +30,7 @@ test('a climb costs the T3 its speed, and leaves it drivable', () => {
 });
 test('every body climbs a road of 28 % at a walking pace, in winter and loaded too', () => {
   for (const [kind, dyn] of Object.entries(DYNAMICS)) {
-    const mass = dyn.mass || TRAFFIC_MASS[kind] || { police: 1600, bus: 19600, plough: 14000, quad: 340, pv5: 2200 }[kind];
+    const mass = dyn.mass || TRAFFIC_MASS[kind] || { police: 1600, bus: 19600, plough: 14000, quad: 340, pv5: 2200, hgv: 18000, ambulance: 3800, blower: 4800, mower: 380, resurfacer: 3400 }[kind];
     assert.ok(run({ drive: LORRY, dyn, mass }, { grade: 0.28, ground: snowRoad }) > 1.2, kind);
   }
 });
@@ -89,4 +89,54 @@ test('kinds: every PV5 is one, an unknown body a saloon', () => {
   assert.equal(dynamicsKind('pv5-cargo'), 'pv5');
   assert.equal(dynamicsKind('t3'), 't3');
   assert.equal(dynamicsKind(undefined), 'sedan');
+});
+
+test('over a crest a fast vehicle leaves the ground a little, on the flat, on an even slope and slowly it does not', () => {
+  const at = (v, before, after) => takeOff(v, -before * v * HOP.look, 0, after * v * HOP.look);
+  assert.equal(at(20, 0, 0), null);
+  assert.equal(at(20, 0.12, 0.12), null, 'an even climb');
+  assert.equal(at(20, -0.15, -0.15), null, 'an even descent');
+  assert.equal(at(20, 0.02, -0.02), null, 'a slight crest');
+  assert.equal(at(20, -0.1, 0.1), null, 'a dip');
+  assert.equal(at(6, 0.3, -0.3), null, 'too slow');
+  const v = at(20, 0.08, -0.08);
+  assert.ok(v > 0.5 && v <= HOP.maxRise, `${v}`);
+  // (never more than maxRise over the way the ground goes on)
+  assert.ok(at(36, 0.3, -0.3) - -0.3 * 36 <= HOP.maxRise + 1e-9);
+});
+test('soft ground (the quad\'s mud) holds a vehicle back, and it still gets out', () => {
+  const quad = { drive: LORRY, dyn: DYNAMICS.quad, mass: 340 };
+  const mud = { ...quad, drive: { ...LORRY, sink: 1.4, drag: 0.02 } };
+  assert.ok(run(mud) < run(quad) - 2);
+  assert.ok(run(mud) > 3);
+});
+
+const tipping = (kind, wheelbase, halfW, pull, { bank = 0, seconds = 4, kick = 0, until = seconds } = {}) => {
+  const tip = { a: 0, v: kick, down: 0, t: 0 }; let max = 0, over = false;
+  for (let i = 0; i < seconds * 120; i++) {
+    if (stepTip(tip, 1 / 120, i < until * 120 ? pull : 0, bank, halfW * 0.9, tipHeight(DYNAMICS[kind], wheelbase), true) === 'over') over = true;
+    max = Math.max(max, Math.abs(tip.a));
+  }
+  return { tip, max, over };
+};
+test('tipping: not in an ordinary bend, over with too much; the low car holds longer than the van', () => {
+  assert.equal(tipping('t3', 2.46, 0.93, 7).max, 0);
+  assert.equal(tipping('t3', 2.46, 0.93, 9.4, { bank: 0.12 }).over, true, 'at the limit, the road falling away outwards');
+  assert.equal(tipping('sport', 2.6, 0.95, 9.4, { bank: 0.12 }).max, 0);
+  assert.equal(tipping('t3', 2.46, 0.93, 0, { bank: 0.7 }).max, 0, 'standing across a steep slope');
+  assert.equal(tipping('t3', 2.46, 0.93, 9.4, { bank: -0.12 }).max, 0, 'a banked bend');
+  assert.equal(tipping('quad', 1.3, 0.55, 7.6).max, 0);
+});
+test('tipping: on two wheels it comes back once the steering lets go, a hard blow throws it over', () => {
+  const two = tipping('t3', 2.46, 0.93, 9.5, { bank: 0.12, until: 0.8 });
+  assert.ok(two.max > 0.02 && !two.over && two.tip.a === 0, `${two.max}`);
+  assert.ok(!tipping('t3', 2.46, 0.93, 0, { kick: 1.2 }).over);
+  assert.ok(tipping('t3', 2.46, 0.93, 0, { kick: 2.6 }).over);
+});
+test('on its side it lies a moment and stands up again', () => {
+  const tip = { a: 0, v: 3, down: 0, t: 0 }, said = [];
+  for (let i = 0; i < 6 * 120; i++) { const s = stepTip(tip, 1 / 120, 0, 0, 0.84, 0.74, true); if (s) said.push(s); }
+  assert.deepEqual(said, ['over', 'up']);
+  assert.equal(tip.a, 0);
+  assert.ok(TIP.side > 1.4);
 });

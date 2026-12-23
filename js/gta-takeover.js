@@ -641,6 +641,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     inPatrolCar: () => !!body?.police && cm.activeMode === 'car',
     blueOn: () => blue,
     get body() { return body; },
+    t3Mesh: t3.meshes[0],
     get left() { return left; },
     /** The bays waiting to get their car back */
     get returning() { return returning; },

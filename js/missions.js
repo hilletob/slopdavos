@@ -1009,6 +1009,8 @@ class MissionRun {
       this.def.update?.(ctx, this.state);
       const objective = this.def.objectives[this.index];
       view = objective.check(ctx, this.state);
+      const wreck = !view.fail && !view.done && ctx.mode === 'car' && this.hooks.missions?.damage?.wrecked(this); // (js/gta-damage.js)
+      if (wreck) view = { ...view, fail: wreck };
       if (view.fail) {
         this.phase = 'failed';
         this.ui.panel.dataset.phase = 'failed';
@@ -1373,9 +1375,9 @@ const FEATURES = {
     },
     update(run, ctx, dt, cm) {
       const car = cm.entities.car;
-      run.police.position.copy(car.position);
+      run.police.position.copy(car.tip?.a ? car.mesh.position : car.position);
       if (car.chassisPivot) run.police.position.y += car.chassisPivot.position.y;
-      run.police.rotation.set(car.chassisPivot?.rotation.x || 0, car.heading, car.chassisPivot?.rotation.z || 0, 'YXZ');
+      run.police.rotation.set(car.chassisPivot?.rotation.x || 0, car.heading, (car.chassisPivot?.rotation.z || 0) + (car.tip?.a || 0), 'YXZ');
       const spin = (car.speed || 0) * dt / 0.35;
       for (const w of run.police.userData.wheels) w.rotation.x += spin;
       if (ctx.mode !== 'car') run.audio.siren(false);

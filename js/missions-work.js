@@ -672,7 +672,7 @@ const workVehicle = {
   follow(run, dt, cm) {
     const car = cm.entities.car, v = run.vehicle, g = v.group;
     car.mesh.visible = false;
-    g.position.copy(car.position);
+    g.position.copy(car.tip?.a ? car.mesh.position : car.position); // (tipped over: about its outer wheels)
     if (car.chassisPivot) g.position.y += car.chassisPivot.position.y;
     // (the pitch and the roll of the car's sprung chassis, js/controllers.js; the slope from the mesh's own tilt)
     g.rotation.set((car.mesh.rotation.x || 0) + (car.chassisPivot?.rotation.x || 0), car.heading, (car.mesh.rotation.z || 0) + (car.chassisPivot?.rotation.z || 0), 'YXZ');

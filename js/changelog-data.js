@@ -9,8 +9,8 @@ export const CHANGELOG = [
         id: 'crash', shots: ['crash-bus'],
         title: { de: 'Schäden und Fahrverhalten', en: 'Damage and handling' },
         text: {
-          de: 'Ein Aufprall hinterlässt im freien Spiel jetzt Spuren: Beulen, Kratzer, kaputte Lampen und gesprungene Scheiben, am eigenen Auto, an gerammten Autos und am Linienbus. Ein beschädigtes Fahrzeug zieht und bremst schlechter, repariert wird es gegen Franken in den Garagen auf der Karte. Neu spüren die Fahrzeuge auch den Hang, je nach Motor und Gewicht.',
-          en: 'In free play an impact now leaves its marks: dents, scratches, broken lamps and cracked windows, on your own car, on cars you ram and on the line bus. A damaged vehicle pulls and brakes less well, and the garages on the map repair it for francs. Vehicles now also feel the slope, depending on their engine and weight.'
+          de: 'Ein Aufprall hinterlässt jetzt Spuren, auch in den Missionen: Beulen, Kratzer, kaputte Lampen und gesprungene Scheiben, am eigenen Auto, an gerammten Autos und am Linienbus. Ein beschädigtes Fahrzeug zieht und bremst schlechter, repariert wird es gegen Franken in den Garagen auf der Karte. Neu spüren die Fahrzeuge auch den Hang, je nach Motor und Gewicht, heben über Kuppen kurz ab und können umkippen.',
+          en: 'An impact now leaves its marks, in the missions too: dents, scratches, broken lamps and cracked windows, on your own car, on cars you ram and on the line bus. A damaged vehicle pulls and brakes less well, and the garages on the map repair it for francs. Vehicles now also feel the slope, depending on their engine and weight, take off briefly over crests and can tip over.'
         }
       },
       {

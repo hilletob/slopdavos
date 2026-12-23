@@ -137,7 +137,7 @@ function surfaceAlong(geometries, ax, az, cx, cz, reach, facing = 0.45, deep = 0
   };
 }
 
-/** The marks of `damage` on the dented `geometry`: a geometry with colours, or null for none. `body`: { halfL, lamps } */
+/** The marks of `damage` on the dented `geometry` (one, or the list of a model's parts): a geometry with colours, or null for none. `body`: { halfL, lamps } */
 export function scarGeometry(geometry, damage, body, all = [geometry]) {
   const position = [], normal = [], color = [];
   const face = (a, b, c, ax, az, shade) => {
@@ -213,9 +213,16 @@ function dropOwn(geometry) {
   for (const [name, a] of Object.entries(geometry.attributes)) if (a.isInstancedBufferAttribute) geometry.deleteAttribute(name);
   geometry.dispose();
 }
+// The parts of a body that take a dent: the mesh with what hangs on it (the T3's panes), or, of a model that is a group (the
+// missions' vehicles), the parts that stand unturned in its own frame, the largest first (not its wheels, doors, tools)
+function panels(body) {
+  if (body.isMesh) return [body, ...body.children];
+  const own = body.children.filter((m) => m.isMesh && m.name !== 'VehicleScars' && !m.material?.transparent && m.position.lengthSq() < 1e-6 && m.quaternion.w > 0.99999 && m.geometry.attributes.normal);
+  return own.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+}
 /** The body `mesh` whole again */
 export function undent(mesh) {
-  for (const m of [mesh, ...mesh.children]) {
+  for (const m of mesh.isMesh ? panels(mesh) : mesh.children) {
     const whole = m.userData.whole;
     if (!whole) continue;
     const worn = m.geometry;
@@ -226,20 +233,20 @@ export function undent(mesh) {
   const scars = mesh.userData.scars;
   if (scars) { scars.removeFromParent(); scars.geometry.dispose(); mesh.userData.scars = null; }
 }
-/** `damage` shown on the body `mesh` (with what hangs on it: the T3's panes); `body` as for scarGeometry */
+/** `damage` shown on the body `mesh` (or a group: panels); `body` as for scarGeometry */
 export function showDamage(mesh, damage, body) {
   undent(mesh);
   if (!damage?.dents.length) return;
   let dented = null;
   const all = [];
-  for (const m of [mesh, ...mesh.children]) {
+  for (const m of panels(mesh)) {
     if (!m.isMesh) continue;
     const g = dentGeometry(m.geometry, damage.dents);
     if (!g) continue;
     m.userData.whole = m.geometry;
     m.geometry = g;
     all.push(g);
-    if (m === mesh) dented = g;
+    if (m === mesh || !mesh.isMesh) dented = mesh.isMesh ? g : all;
   }
   const marks = dented && scarGeometry(dented, damage, body, all);
   if (!marks) return;

@@ -1,7 +1,7 @@
 // js/vehicle-dynamics.js
-// The forces on a wheeled vehicle in the open world: what its engine pushes with, what the ground under it holds, and the
-// slope it stands on. js/controllers.js updateCar and updateCyclist step it (the missions keep the plain handling tables their
-// times and medals were set with: controllers.freePhysics). Pure functions, no three.js: tests/vehicle-dynamics.test.mjs.
+// The forces on a wheeled vehicle: what its engine pushes with, what the ground under it holds, and the slope it stands on.
+// js/controllers.js updateCar and updateCyclist step it, in the open world and in the missions (but the two on winter roads,
+// which reckon slope and tyres themselves: controllers.freePhysics). Pure functions, no three.js: tests/vehicle-dynamics.test.mjs.
 //
 // Along the heading: the engine's pull is what its power gives at the speed (power / v), at most `pull`, at most what the
 // driven axle's tyres hold on this ground; against it air, rolling and engine drag; the slope adds g·sin θ. Across it the
@@ -93,6 +93,8 @@ export function stepSpeed(speed, throttle, dt, { drive, dyn, mass, grade = 0, gr
   // What only ever slows it down: the wheels' and the air's drag, the engine's on the overrun, the brakes
   let drag = (dyn.roll + ground.roll) * cos;
   if (!pushing && !braking) drag += drive.coast + (dyn.regen ?? 0) * Math.min(1, Math.abs(speed) / 5);
+  // (soft ground a mission lays out, the quad's mud: it holds the wheels back, the faster the more)
+  if (drive.sink) drag += drive.sink + drive.drag * speed * speed;
   if (braking) drag += Math.min(Math.abs(throttle) * drive.brake * (damage?.brake ?? 1), holds);
 
   // Creeping backwards with nobody on the pedal (stopped on a climb, the reverse caught for a moment): the driver's foot
@@ -110,6 +112,55 @@ export function stepSpeed(speed, throttle, dt, { drive, dyn, mass, grade = 0, gr
   // (rolling to a stop on a slope, the handbrake again instead of rolling the other way)
   if (free * speed < 0 && !pushing && (ground.paved || Math.abs(slope) <= holds)) return 0;
   return Math.sign(free) * slowed;
+}
+
+// Over a crest: how long it looks ahead (s), how far (m) the road must fall away under the free path before the wheels let
+// go, and how fast at most (m/s) the vehicle leaves the ground's own way, and how high (m) it gets at most: a hop, not a flight
+export const HOP = { look: 0.2, gap: 0.09, minSpeed: 8, maxRise: 2.4, high: 0.4 };
+/**
+ * Does a vehicle leave the ground here? `behind`, `here`, `ahead`: the ground's height HOP.look seconds back, under it and that far
+ * on. The speed up (m/s) it takes off with, or null: the road does not fall away fast enough.
+ */
+export function takeOff(speed, behind, here, ahead) {
+  if (!(Math.abs(speed) >= HOP.minSpeed)) return null;
+  const T = HOP.look, up = (here - behind) / T, on = (ahead - here) / T;
+  if (!(here + up * T - (G * T * T) / 2 - ahead > HOP.gap)) return null;
+  return Math.min(up, on + HOP.maxRise);
+}
+
+// Tipping: the share of the still sum's hold a body on springs has, how steep a cross slope counts at most (left standing on one it
+// does not fall over), the angle at which it lies on its side, how long it lies there and how long it takes back onto its wheels (s)
+export const TIP = { firm: 0.85, bank: 0.55, side: 1.5, lies: 1.3, up: 0.9 };
+/** The height of `dyn`'s centre of gravity (m) over a wheelbase; a quad's rider leans into the bend */
+export const tipHeight = (dyn, wheelbase) => Math.max(0.3, (dyn.lean ?? dyn.cg) * wheelbase);
+/**
+ * A vehicle over its outer wheels, one step: `tip` { a (angle, rad, + the left side up), v (rad/s), down (on its side: ±1), t }.
+ * `pull`: what the tyres push it sideways with (m/s², + to the left), `bank` the ground's rise to the left, `half` half the
+ * track, `height` of its centre of gravity, `still`: it has stopped. Returns 'over' when it falls on its side, 'up' when it
+ * stands again, else null. On two wheels it comes back by itself once the steering lets go, up to the point of balance.
+ */
+export function stepTip(tip, dt, pull, bank, half, height, still) {
+  if (tip.down) {
+    if (still || tip.t > 0) tip.t += dt;
+    const k = clamp((tip.t - TIP.lies) / TIP.up, 0, 1);
+    tip.a = tip.down * TIP.side * (1 - k * k * (3 - 2 * k));
+    if (k < 1) return null;
+    tip.a = tip.v = tip.down = tip.t = 0;
+    return 'up';
+  }
+  const slope = Math.atan(clamp(bank, -TIP.bank, TIP.bank)), out = pull * Math.cos(slope) + G * Math.sin(slope);
+  const s = tip.a ? Math.sign(tip.a) : tip.v ? Math.sign(tip.v) : Math.sign(out);
+  if (!s) return null;
+  const r = Math.hypot(half, height), at = Math.atan2(height, half) + Math.abs(tip.a);
+  const turn = (s * out * r * Math.sin(at) - G * Math.cos(slope) * r * Math.cos(at) * TIP.firm) / (1.35 * r * r);
+  if (!tip.a && turn <= 0 && s * tip.v <= 0) { tip.v = 0; return null; }
+  tip.v += s * turn * dt;
+  const a = tip.a + tip.v * dt;
+  if (a * s <= 0) { tip.a = tip.v = 0; return null; } // (back on all four)
+  tip.a = a;
+  if (Math.abs(a) < TIP.side) return null;
+  tip.a = s * TIP.side; tip.v = 0; tip.down = s; tip.t = 0;
+  return 'over';
 }
 
 /**

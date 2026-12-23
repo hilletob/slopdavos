@@ -310,8 +310,8 @@ export const PLOUGH_MISSION = {
   // (the bot of tests/missions-plough.test.mjs: 54 km/h on the open road, 29 km/h by the houses, 14 km/h over the joints,
   // the blade lifted past the side roads, 35 s for the turn at the pass: 6:22 without accelerating; a clean run with the
   // lorry's acceleration and the bends ~6:50. Silver +40 %, bronze about double)
-  bonusMs: 410000,
-  medals: { gold: 410000, silver: 570000, bronze: 810000 },
+  bonusMs: 425000,
+  medals: { gold: 425000, silver: 585000, bronze: 825000 },
   timeLimitMs: PLOUGH.timeLimitMs,
   finish: 'The Prättigauerstrasse is black from the Davosersee to the Wolfgang, the walls stand along the verges, and the first post bus to Klosters comes over the pass on time.',
   get start() { const p = routePoint(route, PLOUGH.startS, PLOUGH.startD); return { x: +p.x.toFixed(2), z: +p.z.toFixed(2), heading: p.heading }; },

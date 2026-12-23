@@ -32,7 +32,7 @@ import { buildSnowcatModel, SNOWCAT_MODEL, BEACON_REV_PER_S, TILLER_RAISED, ARM 
 import { stepSetter } from './track-setter.js';
 import { inPointRing as pointInRing } from './ring.js';
 import { VEHICLE_SPECS, playerMass, DYNAMICS } from './vehicle-specs.js';
-import { stepSpeed, gripFor, crossPull, DRY_ROAD } from './vehicle-dynamics.js';
+import { stepSpeed, gripFor, crossPull, takeOff, stepTip, tipHeight, HOP, DRY_ROAD } from './vehicle-dynamics.js';
 
 // js/controllers.js
 // Sculpted, non-blocky GTA 6-style 3D models, animations, and physics controllers
@@ -842,6 +842,8 @@ class ThirdPersonControllerManager {
       ent.prevZ = ent.position.z;
       ent.vx = ent.vz = ent.angularVel = ent.steerAngle = 0;
       ent.pitchVel = ent.rollVel = ent.heaveY = ent.heaveVel = 0;
+      ent.hop = null;
+      ent.tip = null;
       ent.chassisPivot.rotation.x = ent.chassisPivot.rotation.z = 0;
       ent.chassisPivot.position.y = 0;
       ent.lastCollisionSpark = null;
@@ -1568,6 +1570,7 @@ class ThirdPersonControllerManager {
       const kick = Math.min(12, hit.impulse / a.mass);
       carEntity.pitchVel = (carEntity.pitchVel || 0) + (hit.nx * a.sin + hit.nz * a.cos) * kick * 0.16;
       carEntity.rollVel = (carEntity.rollVel || 0) - (hit.nx * a.cos - hit.nz * a.sin) * kick * 0.2;
+      this.tipKick(carEntity, -(hit.nx * a.cos - hit.nz * a.sin) * kick);
       carEntity.heaveVel = (carEntity.heaveVel || 0) + Math.min(0.7, kick * 0.06);
       if (hit.speed > 2.2) carEntity.lastCollisionSpark = { x: hit.x, y: 0.56, z: hit.z, nx: hit.nx, nz: hit.nz, speed: hit.speed };
     }
@@ -1690,6 +1693,7 @@ class ThirdPersonControllerManager {
           }
           carEntity.pitchVel = (carEntity.pitchVel || 0) + (sinH * nx + cosH * nz) * Math.min(14.0, vn) * 0.16;
           carEntity.rollVel = (carEntity.rollVel || 0) - sideDot * Math.min(14.0, vn) * 0.22;
+          this.tipKick(carEntity, -sideDot * Math.min(14.0, vn));
           carEntity.heaveVel = (carEntity.heaveVel || 0) + Math.min(1.4, vn * 0.11);
           if (vn > 2.2) {
             carEntity.lastCollisionSpark = {
@@ -2001,6 +2005,13 @@ class ThirdPersonControllerManager {
           const roll = Math.atan2(left - right, 2 * track);
           e.slopeRoll = (e.slopeRoll ?? roll) + (roll - (e.slopeRoll ?? roll)) * Math.min(1, dt * 12);
           e.mesh.rotation.z = e.slopeRoll;
+          if (e.type === 'car' && e.tip?.a) { // (about the outer wheels, which stay where they are)
+            const a = e.tip.a, w = (e.dims?.halfW ?? PARKED_T3.halfW) * 0.96, over = Math.sign(a) * w * (1 - Math.cos(a));
+            e.mesh.rotation.z += a;
+            e.mesh.position.x -= fz * over;
+            e.mesh.position.z += fx * over;
+            e.mesh.position.y += w * Math.abs(Math.sin(a));
+          }
         }
       }
     }
@@ -2205,8 +2216,8 @@ class ThirdPersonControllerManager {
     p.grounded = p.position.y <= groundY + 0.001 && p.verticalVel <= 0;
   }
 
-  // The real forces (js/vehicle-dynamics.js) on wheeled vehicle `e` this frame, or null while a mission has it (those keep
-  // the plain handling their times were set with; `freePhysics`: js/gta.js). The slope is read off the terrain over the
+  // The real forces (js/vehicle-dynamics.js) on wheeled vehicle `e` this frame, or null for the plain handling (a mission
+  // that reckons slope and tyres itself; `freePhysics`: js/gta-damage.js). The slope is read off the terrain over the
   // wheelbase and the track (not off the kerbs) and smoothed; the ground under it ten times a second (`groundUnder`).
   roadForces(e, dt, kind, drive, mass, half, track) {
     if (!this.freePhysics?.()) { e._forces = null; return null; }
@@ -2227,6 +2238,38 @@ class ThirdPersonControllerManager {
     return f;
   }
 
+  // The car's height: on the ground, or over a crest taken fast for a moment above it (js/vehicle-dynamics.js takeOff), down
+  // again by gravity, the springs taking the landing. `c.hop` in the air: { v (m/s up), ground (under it, a frame ago), x, z }
+  stepHop(c, dt, may) {
+    const p = c.position, x = p.x, z = p.z;
+    if (c.hop) {
+      const h = c.hop, ground = this.getGroundHeight(x, z, 'car', p.y), was = h.ground;
+      h.v -= 9.81 * dt;
+      h.ground = ground;
+      let y = p.y + h.v * dt;
+      if (y > ground + HOP.high) { y = ground + HOP.high; h.v = Math.min(h.v, (ground - was) / Math.max(dt, 1e-3)); } // (down a steep hill it skims along)
+      if (may && y > ground && Math.hypot(x - h.x, z - h.z) < 12) { p.y = y; h.x = x; h.z = z; return; }
+      const hard = Math.max(0, Math.min(3.5, (ground - was) / dt - h.v));
+      c.hop = null;
+      p.y = ground;
+      if (may) { c.heaveVel -= 0.32 * hard; c.pitchVel += 0.05 * hard; }
+      return;
+    }
+    p.y = this.getGroundHeight(x, z, 'car', p.y);
+    if (!may || Math.abs(c.speed) < HOP.minSpeed) return;
+    const dx = Math.sin(c.heading) * c.speed * HOP.look, dz = Math.cos(c.heading) * c.speed * HOP.look, y = p.y;
+    const v = takeOff(c.speed, this.slopeHeight(x - dx, z - dz, y), this.slopeHeight(x, z, y), this.slopeHeight(x + dx, z + dz, y));
+    if (v === null) return;
+    c.hop = { v, x, z, ground: y };
+    c.heaveVel += 0.35; // (the wheels hang out of the springs)
+  }
+
+  // A blow from the side can throw the car onto two wheels, or over (`push`: m/s, + lifts its left side)
+  tipKick(c, push) {
+    if (c !== this.entities.car || !c.tip || c.tip.down || Math.abs(push) < 5) return;
+    c.tip.v += push * 0.17;
+  }
+
   updateCar(dt) {
     if (dt <= 0) return;
     const c = this.entities.car;
@@ -2234,7 +2277,12 @@ class ThirdPersonControllerManager {
     const real = this.roadForces(c, dt, c.dynamics || 't3', CAR, playerMass('car', c.dims), CAR.wheelbase / 2, 0.8);
     const cosGrade = real ? 1 / Math.sqrt(1 + real.grade * real.grade) : 1, down = real ? 9.81 * real.grade * cosGrade : 0;
     const tyres = real ? gripFor(CAR.grip, real.dyn, real.ground, cosGrade) : CAR.grip, hold = tyres / CAR.grip;
-    const hurt = real?.damage || null;
+    const hurt = c.damage || null;
+    // Off the ground: over a crest (hop), or where a mission has it fly (the quad over its mounds): no drive, no brakes, no steering
+    const flying = !!real && (!!c.hop || !!c.airborne);
+    // Over its outer wheels, or on its side (js/vehicle-dynamics.js stepTip): there it only slides. (Not the buses: js/vbd.js poses them)
+    const tip = real && c.dynamics !== 'bus' ? c.tip ??= { a: 0, v: 0, down: 0, t: 0 } : c.tip = null;
+    const tipHalf = (c.dims?.halfW ?? PARKED_T3.halfW) * 0.9, tipTop = tip ? tipHeight(real.dyn, CAR.wheelbase) : 0;
 
     let throttle = 0;
     if (this.keys.forward) throttle = this.keys.forward;
@@ -2259,12 +2307,13 @@ class ThirdPersonControllerManager {
       const vx = sin * c.speed + c.vx, vz = cos * c.speed + c.vz;
       const forward = vx * sin + vz * cos;
       const sideways = vx * cos - vz * sin;
-      const speed = real ? stepSpeed(forward, throttle, step, real) : driveSpeed(forward, throttle, step, CAR);
+      const lying = !!tip?.down;
+      const speed = lying ? Math.sign(forward) * Math.max(0, Math.abs(forward) - 5 * step) : flying ? forward / (1 + 0.0008 * Math.abs(forward) * step) : real ? stepSpeed(forward, throttle, step, real) : driveSpeed(forward, throttle, step, CAR);
       const acceleration = (speed - forward) / step;
       // Braking and cornering share tire grip; air resistance does not use it.
       const tireAcceleration = acceleration + CAR.drag * forward * Math.abs(forward) + down;
       // (in the open world some of it is always left to steer with: an ABS)
-      const grip = Math.sqrt(Math.max(real ? (0.45 * tyres) ** 2 : 0, tyres ** 2 - tireAcceleration ** 2));
+      const grip = lying ? 5 : flying ? 0.35 : Math.sqrt(Math.max(real ? (0.45 * tyres) ** 2 : 0, tyres ** 2 - tireAcceleration ** 2));
 
       // Full lock at parking speeds, progressively less steering at road speeds.
       const turn = CAR.wheelbase * CAR.cornering * hold;
@@ -2273,7 +2322,7 @@ class ThirdPersonControllerManager {
       const astray = hurt ? hurt.pull * Math.min(1, Math.abs(speed) / 6) * maxSteer : 0;
       c.steerAngle += (steerInput * maxSteer + astray - c.steerAngle) * steerResponse;
       const yawLimit = grip / Math.max(2, Math.abs(speed));
-      const targetYaw = Math.max(-yawLimit, Math.min(yawLimit, speed * Math.tan(c.steerAngle) / CAR.wheelbase));
+      const targetYaw = Math.max(-yawLimit, Math.min(yawLimit, lying ? 0 : speed * Math.tan(c.steerAngle) / CAR.wheelbase));
       // Collision spin remains part of the yaw velocity; the tires gradually regain control.
       const yawStep = grip * 0.65 * step;
       c.angularVel += Math.max(-yawStep, Math.min(yawStep, (targetYaw - c.angularVel) * yawResponse));
@@ -2285,7 +2334,7 @@ class ThirdPersonControllerManager {
       const worldX = sin * speed + cos * sideways;
       const worldZ = cos * speed - sin * sideways;
       c.speed = worldX * nextSin + worldZ * nextCos;
-      const slip = worldX * nextCos - worldZ * nextSin + (real ? crossPull(real.bank, speed, tyres) * step : 0);
+      const slip = worldX * nextCos - worldZ * nextSin + (real && !flying && !lying ? crossPull(real.bank, speed, tyres) * step : 0);
       const correction = Math.max(-grip * step, Math.min(grip * step, -slip * tireResponse));
       c.vx = nextCos * (slip + correction);
       c.vz = -nextSin * (slip + correction);
@@ -2301,8 +2350,9 @@ class ThirdPersonControllerManager {
       this.resolveHorizontalCollision(c.position, 1.35, c);
       this.keepOutOfBuildings(c.position, 1.35);
 
-      const targetPitch = -Math.max(-1, Math.min(1, (acceleration + down) / CAR.acceleration)) * 0.026;
+      const targetPitch = -Math.max(-1, Math.min(1, flying ? 0 : (acceleration + down) / CAR.acceleration)) * 0.026;
       const targetRoll = Math.max(-0.09, Math.min(0.09, correction / step * 0.012));
+      if (tip && stepTip(tip, step, flying ? 0 : correction / step, flying ? 0 : real.bank, tipHalf, tipTop, Math.hypot(c.speed, c.vx, c.vz) < 1) === 'over') this.onRollover?.(c, tip.down);
       c.pitchVel += ((targetPitch - c.chassisPivot.rotation.x) * 68 - c.pitchVel * 11.2) * step;
       c.rollVel += ((targetRoll - c.chassisPivot.rotation.z) * 68 - c.rollVel * 11.2) * step;
       c.chassisPivot.rotation.x = Math.max(-0.22, Math.min(0.22, c.chassisPivot.rotation.x + c.pitchVel * step));
@@ -2310,7 +2360,7 @@ class ThirdPersonControllerManager {
       c.heaveVel += (-c.heaveY * 85 - c.heaveVel * 12) * step;
       c.heaveY = Math.max(-0.08, Math.min(0.14, c.heaveY + c.heaveVel * step));
     }
-    c.position.y = this.getGroundHeight(c.position.x, c.position.z, 'car', c.position.y);
+    this.stepHop(c, dt, real && !c.airborne);
     c.chassisPivot.position.y = c.heaveY;
 
     if (c.indicator === 'left' || c.indicator === 'right') {
@@ -2461,7 +2511,7 @@ class ThirdPersonControllerManager {
     if (this.keys.forward) throttle = this.keys.forward;
     else if (this.keys.backward) throttle = -0.6 * this.keys.backward;
 
-    const real = dt > 0 ? this.roadForces(b, dt, mode, BICYCLE_DRIVE, DYNAMICS[mode].mass, 0.55, 0) : null;
+    const real = dt > 0 ? this.roadForces(b, dt, b.dynamics || mode, BICYCLE_DRIVE, DYNAMICS[mode].mass, 0.55, 0) : null;
     if (real) {
       const steps = Math.ceil(dt * 120);
       for (let i = 0; i < steps; i++) b.speed = stepSpeed(b.speed, throttle, dt / steps, real);
