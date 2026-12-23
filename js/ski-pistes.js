@@ -3,7 +3,7 @@ import { abs, attribute, cameraPosition, distance, dot, float, fract, max, min, 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { drapeOverlay, surfaceHeight } from './terrain.js';
-import { winter } from './season.js';
+import { winter, packedSnow } from './season.js';
 import { QUALITY, boxInWorld } from './quality.js';
 import { chunkedMeshes } from './scene-culling.js';
 import { bumpedNormal, groomSample, pisteBase, TILLER_HALF, trackMarks, wearSince } from './groom-map.js';
@@ -137,7 +137,7 @@ function createPisteMaterial() {
   // (the mobile profile, js/quality.js simpleMaterials: groomed snow with its passes and berms, no wear, bumps or noise)
   if (QUALITY.simpleMaterials) {
     m.colorNode = pressed(mix(vec3(0.62, 0.64, 0.665).mul(float(1.0).sub(stripe)), vec3(0.36, 0.41, 0.5), max(max(ridges, seam), berm)));
-    m.opacityNode = mix(smoothstep(float(1), float(1).sub(float(2.5).div(hw.max(1))), abs(uv().x)), float(1), isArea).mul(winter).mul(0.96);
+    m.opacityNode = mix(smoothstep(float(1), float(1).sub(float(2.5).div(hw.max(1))), abs(uv().x)), float(1), isArea).mul(packedSnow).mul(0.96);
     return m;
   }
   const drift = mx_noise_float(positionWorld.xz.mul(0.04)).mul(0.5).add(0.5);
@@ -167,7 +167,7 @@ function createPisteMaterial() {
   m.roughnessNode = mix(mix(float(0.72), float(0.4), ice), float(0.9), pile);
   // Soft edges into the snow around (the runs; the areas have their mapped edges); only in winter
   const edge = mix(smoothstep(float(1), float(1).sub(float(2.5).div(hw.max(1))), abs(uv().x)), float(1), isArea);
-  m.opacityNode = edge.mul(winter).mul(0.96);
+  m.opacityNode = edge.mul(packedSnow).mul(0.96);
   return m;
 }
 

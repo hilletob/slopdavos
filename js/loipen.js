@@ -3,7 +3,7 @@ import { cameraPosition, distance, float, fract, max, mix, mx_noise_float, posit
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { drapeOverlay, groundHeight } from './terrain.js';
-import { winter } from './season.js';
+import { winter, packedSnow } from './season.js';
 import { QUALITY, segmentInWorld } from './quality.js';
 import { chunkedMeshes } from './scene-culling.js';
 import { bumpedNormal, FULL_DAY, groomSample, loipeBase, trackMarks, wearSince } from './groom-map.js';
@@ -70,7 +70,7 @@ function createLoipeMaterial({ width, skate, tracks }) {
     const g = groomSample(), marks = trackMarks(g.d);
     shade = mix(shade, marks.shade, g.inside.max(marks.plate));
     m.colorNode = mix(vec3(0.7, 0.75, 0.84), vec3(0.3, 0.38, 0.55), shade);
-    m.opacityNode = smoothstep(width / 2, width / 2 - 0.1, across.abs()).mul(winter);
+    m.opacityNode = smoothstep(width / 2, width / 2 - 0.1, across.abs()).mul(packedSnow);
     return m;
   }
   const sparkle = mx_noise_float(positionWorld.xz.mul(4)).mul(0.5).add(0.5);
@@ -133,7 +133,7 @@ function createLoipeMaterial({ width, skate, tracks }) {
   if (skate) m.normalNode = bumpedNormal(height);
   // Soft edges into the snow around; only in winter
   const edge = smoothstep(width / 2, width / 2 - 0.1, across.abs());
-  m.opacityNode = edge.mul(winter);
+  m.opacityNode = edge.mul(packedSnow);
   return m;
 }
 

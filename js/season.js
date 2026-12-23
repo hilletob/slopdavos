@@ -1,4 +1,4 @@
-import { uniform, renderGroup, float, vec3, mix, max, min, dot, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
+import { uniform, renderGroup, float, vec3, mix, max, min, dot, sin, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
 import { QUALITY } from './quality.js';
 import { gameClock, applyClockSwitches } from './game-clock.js';
 import { presetMinute } from './day-cycle.js';
@@ -51,6 +51,30 @@ export function setWinter(on, { animate = true } = {}) {
   if (!easing) { easing = true; requestAnimationFrame(ease); }
 }
 
+// --- Between summer and winter ------------------------------------------------------------------------------------------------
+// In the snowfall night and on the day of the thaw (`winter` between 0 and 1) the snow does not turn transparent all over: it
+// lies white where it lies and is gone where it is gone: in the valley first and high up last, on the slopes in the sun before
+// those in the shade, and near by in patches that open and join (the first snow the other way round). A few sines rather than a
+// noise field: every snowed-on material has it, the phone's too. Far off, where a patch is a pixel, only the broad lie of it counts.
+const EDGE = 0.16; // how soft a patch's edge is, as a share of the whole course
+/** Where the snow lies, 0..1 (`fine`: a noise 0..1 to fray the edges); 0 everywhere in summer, 1 everywhere in winter */
+export function snowLies(fine = float(0.5)) {
+  const p = positionWorld.xz;
+  const a = sin(p.x.mul(0.17).add(sin(p.y.mul(0.11)).mul(1.7))), b = sin(p.y.mul(0.21).add(sin(p.x.mul(0.073)).mul(2.1)));
+  const c = sin(p.x.add(p.y).mul(0.51).add(a.mul(1.3)));
+  const broad = sin(p.x.mul(0.0113).add(sin(p.y.mul(0.0071)).mul(2.3))).mul(sin(p.y.mul(0.0093).add(sin(p.x.mul(0.0057)).mul(1.9))));
+  const near = smoothstep(900, 200, positionWorld.sub(cameraPosition).length());
+  const patches = a.mul(0.4).add(b.mul(0.35)).add(c.mul(0.25)).mul(near).mul(0.5).add(0.5);
+  const low = smoothstep(750, -60, positionWorld.y), sunny = normalWorld.z.mul(1.1).add(0.5).clamp(0, 1); // (+z: south)
+  const goes = patches.mul(0.32).add(broad.mul(0.5).add(0.5).mul(0.08)).add(fine.mul(0.1)).add(low.mul(0.32)).add(sunny.mul(0.18)); // (0: the last to melt, 1: the first)
+  return winter.mul(1 + EDGE).sub(goes).div(EDGE).clamp(0, 1);
+}
+/** Packed snow (pistes, Loipen): it lies to the end of the thaw */
+export const packedSnow = smoothstep(0.01, 0.12, winter);
+// What the snow lets go of: last year's grass, flat and straw-coloured, not the summer's green (`lum`: the photo's light and shade)
+const LAST_YEARS_GRASS = vec3(0.2, 0.165, 0.09);
+const uncovered = (base, lum) => mix(base, LAST_YEARS_GRASS.mul(lum.mul(2.6).add(0.45)), winter.mul(float(1).sub(winter)).mul(2.8).min(0.7).mul(step(base.r, base.g)));
+
 // --- Snow on the ground, from the orthophoto's own colours ----------------------------------------------------------------
 // `base`: the summer colour (linear). A closed snow cover from the valley floor up (Davos lies at 1560 m): only the
 // cliffs keep their rock, and the steepest slopes thin out; under the larch and spruce woods (dark green pixels) the
@@ -69,7 +93,7 @@ export function snowyGround(base, { slope = normalWorld.y } = {}) {
     const woodsCover = smoothstep(0.28, 0.52, slope); // (see below: the woods hold their snow on steeper ground)
     const woods = mix(max(base.mul(0.7), WOODS_FLOOR), snow.mul(0.86), woodsCover.mul(0.55));
     const winterColour = mix(mix(base, snow, cover), woods, forest);
-    return mix(base, winterColour, winter);
+    return mix(uncovered(base, lum), winterColour, snowLies());
   }
   const lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
   const hi = max(base.r, max(base.g, base.b)), lo = min(base.r, min(base.g, base.b));
@@ -104,7 +128,7 @@ export function snowyGround(base, { slope = normalWorld.y } = {}) {
   const woods = mix(max(base.mul(0.7), WOODS_FLOOR), snow.mul(0.86), woodsCover.mul(underTrees).mul(fine.mul(0.4).add(0.7)).min(1));
   const slush = mix(base, vec3(0.42, 0.44, 0.47), cover.mul(0.55));
   const winterColour = mix(mix(open, slush, paved), woods, forest);
-  return mix(base, winterColour, winter);
+  return mix(uncovered(base, lum), winterColour, snowLies(fine));
 }
 
 // How deep the winter lies by altitude: 0 in the valley, 1 from ~2100 m, a ragged band in between (`drift`: optional
@@ -117,13 +141,13 @@ export function snowAltitude(drift = float(0.5)) {
 // Snow on a roof (flat or pitched), or on a tree's boughs: white with a little texture, less on the steepest pitches;
 // higher up (snowAltitude) it lies deeper, on steeper pitches and over more of the boughs
 export function snowyRoof(base, roofMask) {
-  if (SIMPLE()) return mix(base, SNOW, smoothstep(0.35, 0.6, normalWorld.y).mul(float(roofMask)).mul(winter));
+  if (SIMPLE()) return mix(base, SNOW, smoothstep(0.35, 0.6, normalWorld.y).mul(float(roofMask)).mul(snowLies()));
   const fine = mx_noise_float(positionWorld.mul(0.7)).mul(0.5).add(0.5);
   const snow = mix(vec3(0.76, 0.79, 0.85), vec3(0.89, 0.91, 0.94), fine);
   const high = snowAltitude();
   const lies = smoothstep(mix(float(0.35), float(0.15), high), mix(float(0.6), float(0.45), high), normalWorld.y)
     .mul(float(roofMask).mul(high.mul(0.45).add(1)).min(1));
-  return mix(base, snow, lies.mul(winter));
+  return mix(base, snow, lies.mul(snowLies(fine)));
 }
 
 // A water material frozen over in winter where it lies still: the lakes (at or above the Davosersee's level, the

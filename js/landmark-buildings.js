@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, float, floor, fract, hash, materialColor, materialEmissive, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, step, texture, time, uniform, uv, vec3 } from 'three/tsl';
 import { groundHeight, addRaisedSidewalk, TERRAIN } from './terrain.js';
-import { snowyRoof, winter } from './season.js';
+import { snowyRoof, snowLies, winter } from './season.js';
 import { cityUniforms } from './tsl-materials.js';
 import { fade, litWindow, nightGlow, worldNoise } from './building-kit.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -51,7 +51,7 @@ export const SIMPLE_SKINS = {
   /** A roof: white on what faces up in winter */
   snowRoof(rgb, roughness, metalness = 0) {
     const m = SIMPLE_SKINS.plain(rgb, roughness, metalness);
-    m.colorNode = mix(materialColor, vec3(0.84, 0.86, 0.9), smoothstep(0.35, 0.6, normalWorld.y).mul(winter));
+    m.colorNode = mix(materialColor, vec3(0.84, 0.86, 0.9), smoothstep(0.35, 0.6, normalWorld.y).mul(snowLies()));
     return m;
   },
   /** Glass or a lamp: glowing (`emissive` [r, g, b], times `strength`) from dusk on */
@@ -85,7 +85,7 @@ function simpleMaterials() {
   const iGlow = cityUniforms.uInteriorGlow;
   const glow = nightGlow();
   const warm = vec3(1.0, 0.66, 0.36);
-  const snowRoof = (c) => mix(c, vec3(0.84, 0.86, 0.9), smoothstep(0.35, 0.6, normalWorld.y).mul(winter));
+  const snowRoof = (c) => mix(c, vec3(0.84, 0.86, 0.9), smoothstep(0.35, 0.6, normalWorld.y).mul(snowLies()));
   const make = (c, roughness, metalness = 0, extra = {}) => {
     const m = new THREE.MeshStandardNodeMaterial({ roughness, metalness, ...extra });
     m.colorNode = c;

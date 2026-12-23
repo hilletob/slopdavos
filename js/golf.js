@@ -8,7 +8,7 @@ import { QUALITY } from './quality.js';
 import { PARKING_DATA } from './parking-data.js';
 import { TLM_TREES } from './tlm-trees-data.js';
 import { drapeOverlay, groundHeight, TERRAIN } from './terrain.js';
-import { winter } from './season.js';
+import { winter, snowLies } from './season.js';
 import { boxInWorld } from './quality.js';
 
 // The Golf Club Davos (js/golf-data.js from OSM: the 18-hole par-69 course on the valley floor between Dorf and Platz,
@@ -250,7 +250,8 @@ function createSurfaceMaterial() {
   const roughAlpha = mask.mul(smoothstep(0, 6, edge)).mul(0.88);
   const areaAlpha = smoothstep(0, 0.6, edge).max(is(4)); // (the bunker draws its own lip)
   const alpha = mix(roughAlpha, areaAlpha, min(kind, 1));
-  m.opacityNode = alpha.mul(float(1).sub(winter));
+  // (in the thaw where the snow has gone, and not before it is nearly over: the greens come last)
+  m.opacityNode = alpha.mul(float(1).sub(snowLies())).mul(smoothstep(0.5, 0.05, winter));
   return m;
 }
 
