@@ -938,7 +938,7 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
   });
   const words = [
     ...tips, 'steer · lean', 'brake (with A/D: tight turn)', 'duck · push off', 'push off', 'hold: brake', 'lean into the bend',
-    'tuck', 'carve · in the air: spin', 'tuck, brake · in the air: flip', 'in the air: grab', 'Down to the kicker: tuck (W) for speed',
+    'tuck', 'carve · in the air: spin', 'tuck, brake · in the air: flip', 'hold and let go: jump · in the air: grab', 'Down to the kicker: tuck (W) for speed',
     'Missed the kicker', 'Try again: this one does not count', 'Back up for the next jump …', 'Push', 'GLOVE SAVE', 'off target', 'Curl ↺ left',
     'Hogged: short of the hog line, removed', 'Wrong way: the race runs counter-clockwise', 'Sweep: hold Space',
     'hold: spray', 'walk backwards', 'hold: transceiver check', 'kick turn', 'hold: next step', 'hold: probe · dig'

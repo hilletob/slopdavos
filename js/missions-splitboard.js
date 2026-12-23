@@ -9,7 +9,7 @@ import { BreathBar, PoleSet, Speech, createRideGait, createSkinGait, playerModel
 import { stepBreath } from './missions-data-tour.js';
 import { FX_SHARE } from './missions-fx.js';
 import { QUALITY } from './quality.js';
-import { createRider, stepRider, riderSpeed, travelHeading, BOARD_PARAMS } from './missions-data-snow.js';
+import { createRider, stepRider, riderSpeed, travelHeading, TOUR_BOARD_PARAMS } from './missions-data-snow.js';
 import {
   SPLIT, SPLIT_PLACES, ASCENT_ROUTE, DESCENT_ROUTE, TALK, says, createSkinner, stepSkinner, stepTransition, slopeAt, slopeAlong,
   createTrail, addToTrail, trailEnd, createPartner, stepPartner, createTurns, changeTurns, stepTurns, joinTrail, inHisTrack, stepGust, rideBot, lineAlong,
@@ -936,7 +936,7 @@ const STAGE_HINTS = {
   check: [[['Space'], 'hold: transceiver check']],
   skin: [[['W'], 'walk'], [['A', 'D'], 'turn'], [['Space'], 'kick turn']],
   trans: [[['Space'], 'hold: next step']],
-  board: [[['A', 'D'], 'carve · in the air: spin'], [['W'], 'tuck'], [['S'], 'brake'], [['Space'], 'in the air: grab']],
+  board: [[['A', 'D'], 'carve · in the air: spin'], [['W'], 'tuck'], [['S'], 'brake'], [['Space'], 'hold and let go: jump · in the air: grab']],
   rescue: [[['W'], 'walk'], [['A', 'D'], 'turn'], [['Space'], 'hold: probe · dig']]
 };
 
@@ -1067,7 +1067,7 @@ function rideAhead(run, dt) {
   const i = rideBot(m, gates, s.mateNext, { vmax: Math.max(0.5, vmax) });
   if (vmax < 1) i.brake = 1;
   let left = Math.min(dt, 0.1);
-  while (left > 1e-6) { const h = Math.min(SUBSTEP * 2, left); stepRider(m, i, h, groundHeight, BOARD_PARAMS); left -= h; }
+  while (left > 1e-6) { const h = Math.min(SUBSTEP * 2, left); stepRider(m, i, h, groundHeight, TOUR_BOARD_PARAMS); left -= h; }
   P.x = m.x; P.z = m.z; P.heading = m.heading; P.speed = riderSpeed(m); P.behind = -ahead; P.spaced = false;
   st.retoBehind = -ahead; st.retoSpaced = false;
   addTrack(s.track, s.track.reto, m.x, m.z, groundHeight, 0.3, [0]);
@@ -1227,7 +1227,7 @@ function drive(run, dt, cm) {
       if (input.steer) s.steerSide = Math.sign(input.steer);
       s.grab = input.grab;
       let left = Math.min(dt, 0.1);
-      while (left > 1e-6) { const h = Math.min(SUBSTEP, left); const l = stepRider(r, input, h, groundHeight, BOARD_PARAMS); if (l) s.landings.push(l); left -= h; }
+      while (left > 1e-6) { const h = Math.min(SUBSTEP, left); const l = stepRider(r, input, h, groundHeight, TOUR_BOARD_PARAMS); if (l) s.landings.push(l); left -= h; }
     }
     p.position.set(r.x, r.y + 0.03, r.z);
     const travel = travelHeading(r, r.heading);

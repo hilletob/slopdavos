@@ -510,7 +510,7 @@ const pairs = [
   ['Shortcut: a checkpoint was missed', 'Abkürzung: Ein Checkpoint wurde ausgelassen'], ['Skidding! Ease off A/D and brake (S)', 'Du rutschst! A/D loslassen und bremsen (S)'],
   ['Skidding: ease off, brake!', 'Du rutschst: nachlassen, bremsen!'],
   ['Back on the bike', 'Zurück aufs Bike'], ['tuck', 'ducken'], ['carve · in the air: spin', 'carven · in der Luft: drehen'],
-  ['tuck, brake · in the air: flip', 'ducken, bremsen · in der Luft: Salto'], ['in the air: grab', 'in der Luft: Grab'],
+  ['tuck, brake · in the air: flip', 'ducken, bremsen · in der Luft: Salto'], ['hold and let go: jump · in the air: grab', 'halten und loslassen: springen · in der Luft: Grab'], ['hold and let go: jump', 'halten und loslassen: springen'],
   // speed skating, the penalty shot, curling (js/missions-ice.js, js/missions-data-ice.js)
   ['Push', 'Abstossen'], ['SAVE', 'GEHALTEN'], ['GLOVE SAVE', 'MIT DER FANGHAND'], ['POST!', 'PFOSTEN!'], ['POKE CHECK', 'POKE-CHECK'],
   ['on target', 'aufs Tor'], ['off target', 'neben das Tor'], ['Curl ↻ right', 'Drall ↻ rechts'], ['Curl ↺ left', 'Drall ↺ links'],

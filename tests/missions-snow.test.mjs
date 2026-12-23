@@ -4,7 +4,7 @@ import {
   SLALOM_MISSION, BIG_AIR_MISSION, MTB_MISSION, SNOW_MISSIONS, BIG_AIR, MTB_TRAIL, SLALOM_GATES, SLALOM_MISS_MS,
   buildSlalomGates, crossGate, updateSlalom, buildCheckpoints, updateCheckpoints, scoreJump, judgeLanding, yawError,
   recordBigAirJump, bigAirTotal, offTheKicker, bigAirProfile, createRider, stepRider, riderSpeed, lineLength, SKI_PARAMS,
-  BOARD_PARAMS, MTB_SKID, MTB_CRASH_MS
+  BOARD_PARAMS, MTB_SKID, MTB_CRASH_MS, deepSnowAt, slalomRun
 } from '../js/missions-data-snow.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor, recordCompletion, emptyProgress } from '../js/missions-progress.js';
@@ -183,6 +183,44 @@ test('the rider: down a slope gravity wins, the brake holds, a lip throws it int
   assert.ok(landing, 'it landed');
   assert.ok(landing.time > 0.2 && landing.spin > 0.5);
   assert.equal(landing.takeoff.z > 9, true);
+});
+
+const still = (grade) => (x, z) => -z * grade;
+const rideOn = (r, input, seconds, height, P = SKI_PARAMS) => { for (let i = 0; i < seconds * 120; i++) stepRider(r, input, 1 / 120, height, P); return r; };
+test('the edges: square across the slope the skis hold and drive nobody forward', () => {
+  const r = rideOn(createRider(0, 0, 0, Math.PI / 2), { steer: 0 }, 4, still(0.25));
+  assert.ok(riderSpeed(r) < 0.5, `${riderSpeed(r)} m/s`);
+});
+test('the edges: never faster than the drop gives, however one steers', () => {
+  const r = createRider(0, 0, 0, 0.6), h = still(0.2);
+  for (let i = 0; i < 12 * 120; i++) {
+    stepRider(r, { steer: Math.sin(i / 90) }, 1 / 120, h, SKI_PARAMS);
+    assert.ok(riderSpeed(r) <= Math.sqrt(2 * 9.81 * Math.max(0, -r.y)) + 0.3, `${riderSpeed(r)} after ${-r.y} m`);
+  }
+});
+test('the edges: rolling over takes a moment, too tight a turn at speed skids and costs speed', () => {
+  const at = (v, steer, seconds, P) => { const r = createRider(0, 0, 0, 0); r.vz = v; return rideOn(r, { steer }, seconds, () => 0, P); };
+  const early = at(10, 1, 0.05), late = at(10, 1, 0.5);
+  assert.ok(early.omega < late.omega * 0.5);
+  assert.ok(at(24, 1, 1).skid > 1, 'it skids');
+  assert.ok(at(24, 0.5, 1).skid < 1.2, 'carved');
+  assert.ok(riderSpeed(at(24, 1, 1)) < riderSpeed(at(24, 0.5, 1)) - 1);
+  assert.ok(at(10, 1, 0.12, BOARD_PARAMS).edge < at(10, 1, 0.12).edge, 'the board is slower over than the skis');
+});
+test('deep snow beside the piste slows down; a jump with Space; onto the flat from high up one falls', () => {
+  const pts = slalomRun();
+  assert.equal(deepSnowAt(pts[0], pts[1]), 0);
+  assert.equal(deepSnowAt(-600, 60), 1);
+  const down = (snow) => riderSpeed(rideOn(createRider(0, 0, 0, 0), { tuck: 1 }, 6, still(0.3), { ...SKI_PARAMS, snow }));
+  assert.ok(down(() => 1) < down(() => 0) - 2);
+  const j = createRider(0, 0, 0, 0); j.vz = 8;
+  rideOn(j, { grab: true }, 0.4, () => 0);
+  assert.equal(j.airborne, false);
+  stepRider(j, { grab: false }, 1 / 120, () => 0, SKI_PARAMS);
+  assert.equal(j.airborne, true);
+  const fall = (m) => { const r = createRider(0, m, 0, 0); r.vz = 10; let l = null; for (let i = 0; i < 600 && !l; i++) l = stepRider(r, {}, 1 / 120, (x, z) => (z < 1 ? m : 0), SKI_PARAMS); return l.quality; };
+  assert.equal(fall(2), 'clean');
+  assert.equal(fall(14), 'crash');
 });
 
 // --- Checkpoints ----------------------------------------------------------------------------------------------------

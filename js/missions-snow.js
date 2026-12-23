@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { createRiderFigure } from './winter-sports.js';
 import {
-  createRider, stepRider, riderSpeed, travelHeading, SKI_PARAMS, BOARD_PARAMS, SNOW_GRAVITY,
+  createRider, stepRider, riderSpeed, travelHeading, SKI_PARAMS, BOARD_PARAMS, SNOW_GRAVITY, deepSnowAt,
   bigAirProfile, bigAirU, recordBigAirJump, BIG_AIR_JUMPS, MTB_CRASH_MS, MTB_SKID, SNOW_TEXT
 } from './missions-data-snow.js';
 
@@ -56,7 +56,8 @@ function createToast(run) {
 
 // --- The rider (skis, board) -------------------------------------------------------------------------------------------
 function riderFeature(kind) {
-  const P = kind === 'board' ? BOARD_PARAMS : SKI_PARAMS;
+  // (beside the pistes the snow is deep; the board's park is groomed all over)
+  const P = kind === 'board' ? BOARD_PARAMS : { ...SKI_PARAMS, snow: deepSnowAt };
   const board = kind === 'board';
   return {
     setup(run) {
@@ -72,11 +73,11 @@ function riderFeature(kind) {
       if (run.def.course === 'slalom') buildSlalomCourse(run, run.def.createState());
       if (park) buildBigAir(run, park);
       // the grab on touch screens: the jump button, held (the joystick spins and flips in the air)
-      if (board) run.button('up', 'Grab');
+      run.button('up', board ? 'Grab' : 'Jump');
       // the key bar: what the keys do on the skis or the board
       run.hints(board
-        ? [[['A', 'D'], 'carve · in the air: spin'], [['W', 'S'], 'tuck, brake · in the air: flip'], [['Space'], 'in the air: grab']]
-        : [[['A', 'D'], 'steer'], [['W'], 'tuck'], [['S'], 'brake']]);
+        ? [[['A', 'D'], 'carve · in the air: spin'], [['W', 'S'], 'tuck, brake · in the air: flip'], [['Space'], 'hold and let go: jump · in the air: grab']]
+        : [[['A', 'D'], 'steer'], [['W'], 'tuck'], [['S'], 'brake'], [['Space'], 'hold and let go: jump']]);
       run.vehiclePanel({ label: board ? 'Snowboard' : 'Skis', topSpeedKmh: board ? 90 : 100 }); // (the cluster at the bottom right, js/main.js)
       // the rider moves the pedestrian (js/controllers.js personDriver) while the mission lasts
       cm.personDriver = (dt) => drive(run, dt, cm);

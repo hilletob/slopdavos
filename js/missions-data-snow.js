@@ -17,7 +17,10 @@ import { msg } from './messages.js';
 // slope's plane: gravity along the slope, snow friction and air drag (less in a tuck), and the edges: the skis turn
 // the rider at most as tight as their sidecut and the grip allow (the lateral acceleration capped), the velocity's
 // sideways part is carved away into the direction of the skis (a skid loses some of it). Braking puts the skis across
-// (a hockey stop). Where the snow falls away faster than the rider (the kicker's lip, a knoll) the rider flies: gravity
+// (a hockey stop). With `edges` (the skis and the board; not the sledges, which run on the plain numbers) the edges are real
+// ones: rolling from one to the other takes a moment, they hold only so much, more where the snow presses against the
+// rider (a hollow, a compression) and less over a crest and in the deep snow beside the piste, and what they do not
+// hold skids: the line runs wide and speed is scrubbed off. A turn carved within the hold costs next to nothing. Where the snow falls away faster than the rider (the kicker's lip, a knoll) the rider flies: gravity
 // only, and the board turns (spin), flips and is grabbed in the air; the landing is judged by how far the board is
 // from the direction of travel (switch counts) and from upright.
 
@@ -28,7 +31,7 @@ const wrapPi = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.
 // --- Rider physics ---------------------------------------------------------------------------------------------------
 export const SKI_PARAMS = {
   kind: 'ski',
-  mu: 0.05, // snow friction
+  mu: 0.035, // snow friction (waxed, on the cold piste)
   drag: 0.0046, tuckDrag: 0.0028, // air drag per m (a v² term): ~28 m/s on the Davos Vertical's 23° in a tuck
   maxSpeed: 31, // m/s (~110 km/h)
   turnRate: 2.4, // rad/s at most (a tight short swing at low speed)
@@ -38,13 +41,17 @@ export const SKI_PARAMS = {
   brake: 6.5, // m/s² with the skis across (S)
   push: 2.4, pushSpeed: 5, // poling / skating with W when slow
   spinRate: 4.5, flipRate: 4, // rad/s in the air
-  airLift: 0.03 // m: the snow this far below the rider's path: airborne
+  airLift: 0.03, // m: the snow this far below the rider's path: airborne
+  // the edges: how fast they roll over (full edge to flat, 1/s), the grip carving (1/s), how much tighter than they hold one can
+  // ask for (the rest skids), the spring of the legs off the snow (m/s, Space), the landings the legs do not take (m/s into the
+  // snow: a stagger, a fall), what the deep snow does (friction, drag per m, the hold left, a softer landing)
+  edges: { roll: 5.5, grip: 26, over: 1.22, pop: 2.3, hard: 10.5, fall: 14.5, deep: { mu: 0.05, drag: 0.0025, hold: 0.72, soft: 1.4 } }
 };
 
 export const BOARD_PARAMS = {
   ...SKI_PARAMS,
   kind: 'board',
-  mu: 0.055,
+  mu: 0.03,
   drag: 0.0048, tuckDrag: 0.0034,
   maxSpeed: 26,
   turnRate: 2.1,
@@ -53,14 +60,41 @@ export const BOARD_PARAMS = {
   carveKeep: 0.68,
   brake: 6,
   push: 1.6, pushSpeed: 4,
-  spinRate: 6.2, flipRate: 4.6
+  spinRate: 6.2, flipRate: 4.6,
+  // (one wide edge: slower over than two skis, and it floats in the deep snow)
+  edges: { roll: 4, grip: 21, over: 1.25, pop: 2.6, hard: 11.5, fall: 15.5, deep: { mu: 0.03, drag: 0.0015, hold: 0.85, soft: 1.5 } }
 };
+
+/** The board off the runs altogether (the splitboard tour): tracked spring snow over a soft base */
+export const TOUR_BOARD_PARAMS = { ...BOARD_PARAMS, snow: () => 0.4 };
+
+let groomed = null;
+/** How deep the snow is at (x, z): 0 on a groomed run, 1 a few metres beside it (the `snow` of a rider's numbers) */
+export function deepSnowAt(x, z) {
+  groomed ??= SKI_PISTES.runs.filter((r) => r.groomed && r.pts?.length > 3).map((r) => {
+    const m = r.w / 2 + 6; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < r.pts.length; i += 2) { x0 = Math.min(x0, r.pts[i]); x1 = Math.max(x1, r.pts[i]); z0 = Math.min(z0, r.pts[i + 1]); z1 = Math.max(z1, r.pts[i + 1]); }
+    return { pts: r.pts, half: r.w / 2, x0: x0 - m, x1: x1 + m, z0: z0 - m, z1: z1 + m };
+  });
+  let deep = 1;
+  for (const r of groomed) {
+    if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
+    for (let i = 2; i < r.pts.length; i += 2) {
+      const ax = r.pts[i - 2], az = r.pts[i - 1], dx = r.pts[i] - ax, dz = r.pts[i + 1] - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      deep = Math.min(deep, Math.max(0, (Math.hypot(x - ax - dx * t, z - az - dz * t) - r.half) / 4));
+      if (!deep) return 0;
+    }
+  }
+  return deep;
+}
 
 /** A rider at rest at (x, y, z), its skis or board pointing along `heading` */
 export function createRider(x, y, z, heading = 0) {
   return {
     x, y, z, vx: 0, vy: 0, vz: 0, heading, airborne: false,
     lean: 0, edge: 0, brake: 0, tuck: 0, omega: 0,
+    load: 1, skid: 0, deep: 0, snowT: 0, spring: 0, // (P.edges: the pressure on the snow in g, the sideways slide in m/s, the deep snow, the legs bent for a jump)
     // in the air: the board's rotation about the vertical (spin, rad, signed: + to the left) and about its own
     // lateral axis (flip, rad, + forwards); the grab's time; the time in the air and the highest point over the snow
     air: null,
@@ -103,7 +137,7 @@ export const travelHeading = (r, fallback = r.heading) => (Math.hypot(r.vx, r.vz
  * Returns the landing when this step landed (r.landing), else null.
  */
 export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
-  const g = SNOW_GRAVITY;
+  const g = SNOW_GRAVITY, E = P.edges || null;
   r.landing = null;
   if (r.crashT > 0) {
     r.crashT = Math.max(0, r.crashT - dt);
@@ -137,6 +171,12 @@ export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
   // the velocity in the slope's plane
   let vn = r.vx * n.x + r.vy * n.y + r.vz * n.z;
   r.vx -= vn * n.x; r.vy -= vn * n.y; r.vz -= vn * n.z;
+  if (E) {
+    // (the snow under the skis turns the rider: pressed into it in a hollow, light over a crest; smoothed by the legs)
+    const load = Math.max(0, Math.min(2.6, n.y - vn / dt / g));
+    r.load += (load - r.load) * Math.min(1, dt * 7);
+    if (P.snow && (r.snowT -= dt) <= 0) { r.snowT = 0.1; r.deep = P.snow(r.x, r.z); }
+  }
   // gravity along the slope
   r.vx += g * n.y * n.x * dt; r.vy += (-g + g * n.y * n.y) * dt; r.vz += g * n.y * n.z * dt;
   let speed = riderSpeed(r);
@@ -144,8 +184,13 @@ export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
   const steer = Math.max(-1, Math.min(1, input.steer || 0));
   const brake = Math.max(0, Math.min(1, input.brake || 0));
   const tuck = Math.max(0, Math.min(1, input.tuck || 0));
-  const maxOmega = Math.min(P.turnRate, Math.max(P.turnRate * 0.55, (P.maxLatG * g) / Math.max(0.5, speed)));
-  r.omega = steer * maxOmega;
+  const hold = E ? P.maxLatG * g * Math.max(0.25, r.load) * (1 + (E.deep.hold - 1) * r.deep) : 0; // (m/s² the edges take)
+  if (E) {
+    // (over to the other edge quicker than up onto it: the turn itself throws the rider across)
+    const rate = E.roll * (steer * r.edge < 0 ? 1.7 : 1) * dt;
+    r.edge += Math.max(-rate, Math.min(rate, steer - r.edge));
+    r.omega = r.edge * Math.min(P.turnRate, (hold * E.over) / Math.max(0.5, speed));
+  } else r.omega = steer * Math.min(P.turnRate, Math.max(P.turnRate * 0.55, (P.maxLatG * g) / Math.max(0.5, speed)));
   r.heading += r.omega * dt;
   // the direction of the skis in the slope's plane
   const fx = Math.sin(r.heading), fz = Math.cos(r.heading);
@@ -158,16 +203,19 @@ export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
   const lat = Math.hypot(lx, ly, lz);
   // braking: the skis across, the sideways part kept as a skid and a strong friction; else carving
   // (P.brakeSkid: how much of the grip the brake takes; a snow plough keeps its edges, js/missions-data-sos.js)
-  const grip = P.grip * (1 - (P.brakeSkid ?? 0.75) * brake);
-  const keep = Math.exp(-grip * dt);
+  const grip = (E ? E.grip : P.grip) * (1 - (P.brakeSkid ?? 0.75) * brake);
+  let keep = Math.exp(-grip * dt);
+  if (E && lat > 1e-6) keep = Math.max(keep, 1 - (hold * (1 - 0.6 * brake) * dt) / lat);
   const lost = lat * (1 - keep);
   lx *= keep; ly *= keep; lz *= keep;
-  if (par >= 0) par += lost * P.carveKeep; else par -= lost * P.carveKeep;
+  // (the edges push square to the skis: nothing of it drives them on)
+  if (E) r.skid += (lat - r.skid) * Math.min(1, dt * 12); else if (par >= 0) par += lost * P.carveKeep; else par -= lost * P.carveKeep;
   r.vx = par * dx + lx; r.vy = par * dy + ly; r.vz = par * dz + lz;
   // friction, drag, brake; poling when slow
   speed = riderSpeed(r);
   if (speed > 1e-6) {
-    const decel = P.mu * g * n.y + (P.drag + (P.tuckDrag - P.drag) * tuck) * speed * speed + P.brake * brake;
+    let decel = P.mu * g * n.y + (P.drag + (P.tuckDrag - P.drag) * tuck) * speed * speed + P.brake * brake;
+    if (E) decel += r.deep * (E.deep.mu * g + E.deep.drag * speed * speed) + (P.brake * brake + P.mu * g) * (Math.min(1.6, r.load) - 1) * 0.6;
     const s2 = Math.max(0, speed - decel * dt);
     const k = s2 / speed;
     r.vx *= k; r.vy *= k; r.vz *= k;
@@ -180,26 +228,43 @@ export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
   }
   if (speed > P.maxSpeed) { const k = P.maxSpeed / speed; r.vx *= k; r.vy *= k; r.vz *= k; speed = P.maxSpeed; }
   // the lean into the turn (atan(a / g)), the edge angle, the stance
-  const latAcc = r.omega * speed;
+  const latAcc = E ? Math.sign(r.omega) * Math.min(Math.abs(r.omega * speed), hold) : r.omega * speed;
   r.lean += (Math.max(-1.1, Math.min(1.1, Math.atan(latAcc / g))) - r.lean) * Math.min(1, dt * 10);
   r.brake += (brake - r.brake) * Math.min(1, dt * 8);
   r.tuck += (tuck - r.tuck) * Math.min(1, dt * 6);
+  // the jump: the legs bent while Space is held, off the snow as it is let go, or with the lip that comes first
+  let up = 0;
+  if (E?.pop) {
+    if (input.grab && !r.crashT) r.spring = Math.min(1, r.spring + dt * 3.5);
+    else if (r.spring > 0) { up = E.pop * r.spring; r.spring = 0; }
+  }
   // on along the slope; airborne where the snow falls away
   const y0 = r.y;
   r.x += r.vx * dt; r.z += r.vz * dt;
   const ground = height(r.x, r.z);
   const free = y0 + pvy * dt;
-  if (free > ground + P.airLift && Math.hypot(pvx, pvy, pvz) > 2) {
+  if (up > 0.6) {
+    r.vy += up;
+    r.y = Math.max(ground, y0 + r.vy * dt);
+    leave(r, speed);
+  } else if (free > ground + P.airLift && Math.hypot(pvx, pvy, pvz) > 2) {
     // the snow falls away faster than the rider: off the lip with the velocity it came with
     const k = speed / Math.max(1e-6, Math.hypot(pvx, pvy, pvz));
     r.vx = pvx * k; r.vy = pvy * k; r.vz = pvz * k;
     r.y = free;
-    r.airborne = true;
-    r.air = { time: 0, spin: 0, flip: 0, spinRate: 0, flipRate: 0, grab: 0, peak: 0, x: r.x, z: r.z, speed, heading: travelHeading(r) };
+    if (r.spring > 0) { r.vy += E.pop * r.spring; r.spring = 0; }
+    leave(r, speed);
   } else {
     r.y = ground;
   }
   return null;
+}
+
+function leave(r, speed) {
+  r.airborne = true;
+  r.edge = r.skid = 0;
+  r.load = 1;
+  r.air = { time: 0, spin: 0, flip: 0, spinRate: 0, flipRate: 0, grab: 0, peak: 0, x: r.x, z: r.z, speed, heading: travelHeading(r) };
 }
 
 /** The landing's verdict: the board's yaw off the direction of travel (rad; `switchOk`: either end first) and how far
@@ -229,7 +294,12 @@ function land(r, ground, height, P) {
   const switchOk = P.kind === 'board';
   const yawErr = yawError(r.heading, travel, switchOk);
   const flipErr = wrapPi(a.flip);
-  const quality = a.time < 0.25 ? 'clean' : judgeLanding(yawErr, flipErr);
+  let quality = a.time < 0.25 ? 'clean' : judgeLanding(yawErr, flipErr);
+  const E = P.edges;
+  if (E && a.time >= 0.25) { // (how hard: onto the flat from high up the legs give way; the deep snow is softer)
+    const impact = -vn / (1 + (E.deep.soft - 1) * r.deep);
+    if (impact > E.fall) quality = 'crash'; else if (impact > E.hard && quality === 'clean') quality = 'sketchy';
+  }
   const switchLanding = switchOk && Math.abs(wrapPi(r.heading - travel)) > Math.PI / 2;
   if (quality === 'crash') {
     r.vx *= 0.25; r.vy *= 0.25; r.vz *= 0.25;
@@ -486,8 +556,9 @@ export const SLALOM_MISSION = {
   time: 'midday',
   features: ['skis'],
   course: 'slalom', // (js/missions-snow.js sets the gates, the start house and the finish)
-  bonusMs: 58 * 1000,
-  medals: { gold: 58000, silver: 75000, bronze: 105000 },
+  // (a bot through all the gates, braking before the turns at 20 m/s: 56 s, at 16 m/s: 66 s; flat out it skids past them)
+  bonusMs: 62 * 1000,
+  medals: { gold: 62000, silver: 80000, bronze: 110000 },
   colour: '#e3262e',
   icon: 'ski',
   finish: 'In the finish area of the Davos Vertical: the crowd cheers, the skis come off.',

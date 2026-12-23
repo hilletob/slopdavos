@@ -6,7 +6,7 @@ import {
   skinBot, rideBot, createTrail, addToTrail, trailEnd, trailPoint, createPartner, stepPartner, lineOffset, createRisk, stepRisk,
   burialSpot, searchView, createRescue, stepRescue, gateMissedText
 } from '../js/missions-data-splitboard.js';
-import { createRider, stepRider, riderSpeed, updateCheckpoints, lineLength, BOARD_PARAMS } from '../js/missions-data-snow.js';
+import { createRider, stepRider, riderSpeed, updateCheckpoints, lineLength, TOUR_BOARD_PARAMS } from '../js/missions-data-snow.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor } from '../js/missions-progress.js';
 import { WORLD_BOUNDS } from '../js/davos-frame.js';
@@ -205,7 +205,7 @@ test('bots on the real terrain: up on skins zig-zagging the steep steps, the tra
   const t0 = t;
   while (st.down.next < gates.length && t - t0 < 600) {
     const input = rideBot(r, gates, st.down.next);
-    for (let k = 0; k < 2; k++) { const l = stepRider(r, input, DT / 2, g, BOARD_PARAMS); if (l?.quality === 'crash') crashes++; }
+    for (let k = 0; k < 2; k++) { const l = stepRider(r, input, DT / 2, g, TOUR_BOARD_PARAMS); if (l?.quality === 'crash') crashes++; }
     updateGates(st.down, prev.x, prev.z, r.x, r.z);
     prev = { x: r.x, z: r.z };
     addToTrail(trail, r.x, r.z);

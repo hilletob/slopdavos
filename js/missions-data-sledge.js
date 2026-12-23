@@ -139,7 +139,8 @@ export const SLEDGE_PARAMS = {
   brake: 3.4, // m/s²: the heels and the brake chain (S)
   push: 1.4, pushSpeed: 3, // pushing off with the hands at the start (W)
   spinRate: 0, flipRate: 0,
-  airLift: 0.18
+  airLift: 0.18,
+  edges: null // (runners: no edges to roll from)
 };
 // (in the deep snow beside the run)
 export const SLEDGE_OFF_PARAMS = { ...SLEDGE_PARAMS, mu: 0.2, drag: 0.012, tuckDrag: 0.011, grip: 4, push: 0.5 };

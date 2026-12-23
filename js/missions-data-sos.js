@@ -1,6 +1,6 @@
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { msg } from './messages.js';
-import { createRider, stepRider, riderSpeed, travelHeading, pointAt, SKI_PARAMS, SNOW_GRAVITY } from './missions-data-snow.js';
+import { createRider, stepRider, riderSpeed, travelHeading, pointAt, deepSnowAt, SKI_PARAMS, SNOW_GRAVITY } from './missions-data-snow.js';
 
 // js/missions-data-sos.js
 // The piste rescue on the Jakobshorn (js/missions-data.js spreads SOS_MISSIONS into MISSIONS; js/missions-sos.js has the
@@ -162,7 +162,7 @@ export function sosPlaces(course = sosCourse(), S = SOS) {
 
 // --- The patroller: on skis, and between the shafts ---------------------------------------------------------------------
 // (on skis: the slalom's racer, but W at a crawl steps up the slope in a herringbone: back up to a casualty overshot)
-export const SOS_SKI_PARAMS = { ...SKI_PARAMS, push: 5.4, pushSpeed: 2.6 };
+export const SOS_SKI_PARAMS = { ...SKI_PARAMS, snow: deepSnowAt, push: 5.4, pushSpeed: 2.6 };
 // (with the loaded sledge: its tub drags and pushes, the turn is a slow stem, the plough and the brake chain under the
 // bow hold it on the Bräma's steepest pitch, 51 %, with ~1.3 m/s² to spare)
 export const SOS_TOW_PARAMS = {
@@ -172,7 +172,8 @@ export const SOS_TOW_PARAMS = {
   turnRate: 1.15, maxLatG: 0.8,
   grip: 9, carveKeep: 0.62,
   brake: 5.6, brakeSkid: 0.2, // (a plough keeps its edges: the brake takes little of the grip)
-  push: 2.4, pushSpeed: 3
+  push: 2.4, pushSpeed: 3,
+  edges: null // (the plough between the shafts slides anyway: the plain numbers)
 };
 
 /** The towing patroller's filter state (the eased steer and brake) */
