@@ -1771,7 +1771,12 @@ class ThirdPersonControllerManager {
   // Obstacles that are not buildings: the parked VW T3 and snow groomer as oriented boxes (whatever the player is
   // driving or walking, except that vehicle itself), and for the driven groomer the trunks of the trees around it
   dynamicColliders(entity, x, z, reach) {
-    const out = this._dynamicColliders ??= [];
+    const out = this.vehicleColliders(entity, x, z, reach, this._dynamicColliders ??= []);
+    return this._dynamicTail(entity, x, z, reach, out);
+  }
+
+  // The vehicles standing about, all but `entity` (the skiers go round them too, js/ski-avoid.js)
+  vehicleColliders(entity, x, z, reach, out = []) {
     out.length = 0;
     for (const [type, dims] of [['snowcat', SNOWCAT_MODEL], ['car', PARKED_T3]]) {
       const e = this.entities?.[type];
@@ -1789,7 +1794,7 @@ class ThirdPersonControllerManager {
     for (const v of this.sceneryVehicles || []) {
       if (v.visual.visible) this._pushParkedObstacle(out, v, v.type, v.dims, x, z, reach);
     }
-    return this._dynamicTail(entity, x, z, reach, out);
+    return out;
   }
 
   _pushParkedObstacle(out, e, type, dims, x, z, reach) {

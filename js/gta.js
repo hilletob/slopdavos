@@ -404,6 +404,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     const ent = cm.getActiveEntity();
     const p = ent.position;
     if (mode === 'person' && cm.paragliding) return null; // (the wing is out, js/paraglide-free.js: no vehicles meanwhile)
+    if (mode === 'person' && cm.snowGear) return cm.snowGear.action(); // (on somebody's skis, js/ski-theft.js: off with them first)
     if (mode === 'person') {
       const vehicle = findEnterable({ x: p.x, y: p.y, z: p.z }, enterCandidates().filter((c) => missionAllows(c.type)));
       // (a door at hand, nearer than any vehicle; not during a mission)
@@ -631,7 +632,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     if (a.kind === 'offer') { a.run(); return true; }
     if (a.kind === 'exit') {
       if (!a.ok) { flash(a.reason); return false; }
-      exit();
+      if (a.run) a.run(); else exit();
       return true;
     }
     return false;
@@ -671,7 +672,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       promptSub.hidden = true;
     }
     // the touch button: also while moving (a tap then tells why not)
-    const label = !a ? null : a.kind === 'take' ? (a.tap ? a.tap : a.parked ? 'Get in' : 'Take') : a.kind === 'enter' ? 'Get in' : a.kind === 'board' ? 'Board' : a.kind === 'offer' ? a.tap || 'Open' : a.kind === 'exit' ? (a.label === 'Get off' ? 'Get off' : 'Get out') : null;
+    const label = !a ? null : a.kind === 'take' ? (a.tap ? a.tap : a.parked ? 'Get in' : 'Take') : a.kind === 'enter' ? 'Get in' : a.kind === 'board' ? 'Board' : a.kind === 'offer' ? a.tap || 'Open' : a.kind === 'exit' ? a.tap || (a.label === 'Get off' ? 'Get off' : 'Get out') : null;
     touchControls?.setTapButton?.(tapButton, label, !a ? null : a.kind === 'exit' ? GLYPHS.out : a.kind === 'board' ? GLYPHS.board : GLYPHS.in);
     if (tapButton) tapButton.classList.toggle('is-waiting', !!a && a.kind === 'exit' && !a.ok);
   }
@@ -746,7 +747,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     followRide();
     const leftBefore = takeover.left.length;
     takeover.update(dt);
-    const boarding = takeover.stepHail(dt, cm.activeMode === 'person' && !cm.paragliding && missionAllowsTakeover(missionRun()) ? cm.getActiveEntity().position : null);
+    const boarding = takeover.stepHail(dt, cm.activeMode === 'person' && !cm.paragliding && !cm.snowGear && missionAllowsTakeover(missionRun()) ? cm.getActiveEntity().position : null);
     if (boarding) take(boarding); // (the bus flagged down stands: in, without a second press)
     if (takeover.left.length !== leftBefore) dirty = true; // (one went back into service: its collider goes)
     if (takeover.standsMoved()) { refreshColliders(); dirty = true; } // (a plough back at its stand)

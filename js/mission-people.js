@@ -465,8 +465,8 @@ function outfitMaterial(pose, slot, map, print, o, crowd = false) {
   mat.positionNode = Fn(() => {
     const skin = attribute('skin', 'vec4'), kind = attribute('zone', 'vec4').w.mul(KINDS), bone = (v) => int(v.mul(255).add(0.5)).mul(2);
     const is = (k) => step(abs(kind.sub(k)), 0.25);
-    const boards = crowd ? step(0.5, own(0).w) : float(0);
-    const on = crowd ? step(kind, 1.5).add(is(SKIS).add(is(POLES)).mul(float(1).sub(boards))).add(is(BOARD).mul(boards))
+    const boards = crowd ? step(0.5, own(0).w) : float(0), geared = crowd ? step(own(0).w, 1.5) : float(1);
+    const on = crowd ? step(kind, 1.5).add(is(SKIS).add(is(POLES)).mul(float(1).sub(boards))).add(is(BOARD).mul(boards).mul(geared))
       : step(kind, 1.5).add(is(SKIS).mul(show.x)).add(is(POLES).mul(show.y)).add(is(SPLINT).mul(show.z)).add(is(PACK).mul(show.w));
     const p = attribute('position', 'vec3').mul(on), n = attribute('normal', 'vec3');
     const base = first.add(int(instanceIndex).mul(stride)), ia = base.add(bone(skin.x)), ib = base.add(bone(skin.y));
@@ -839,12 +839,12 @@ export class DressedCrowd {
 
   begin() { this.count = 0; }
 
-  /** `rig` as it stands; colours as 0xRRGGBB: { jacket, second (the jacket below `split` m), split, pants, accent }, board: on a snowboard */
-  add(rig, { jacket, second = jacket, split = 0, pants, accent, board = false }) {
+  /** `rig` as it stands; colours as 0xRRGGBB: { jacket, second (the jacket below `split` m), split, pants, accent }, board: on a snowboard, bare: on foot, neither */
+  add(rig, { jacket, second = jacket, split = 0, pants, accent, board = false, bare = false }) {
     if (this.count >= this.max) return false;
     const a = this.pose.value.array, o = this.count++ * CROWD_STRIDE * 4, k = o + (STRIDE - 1) * 4;
     a.set(rig.pose, o);
-    a[k] = jacket; a[k + 1] = pants; a[k + 2] = accent; a[k + 3] = board ? 1 : 0;
+    a[k] = jacket; a[k + 1] = pants; a[k + 2] = accent; a[k + 3] = bare ? 2 : board ? 1 : 0;
     a[k + 4] = second; a[k + 5] = split; a[k + 6] = a[k + 7] = 0;
     return true;
   }

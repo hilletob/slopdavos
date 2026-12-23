@@ -53,7 +53,7 @@ export function buildFreeFlight({ scene, controllerManager: cm, cameraSystem = n
   let checkT = 0, licensed = false, spot = null, flashText = null, flashUntil = 0;
   const person = () => cm.entities.person;
   const busy = () => !!missions?.active || !!missions?.listOpen || !!mapSystem?.isFullMapOpen;
-  const onFoot = () => cm.activeMode === 'person' && !cm.rhbPassenger;
+  const onFoot = () => cm.activeMode === 'person' && !cm.rhbPassenger && !cm.snowGear; // (js/ski-theft.js: not on somebody's skis)
 
   // The thermals at the game's time and in its weather (js/weather.js); the flight's wind and sink from the weather too
   function airNow(f) {

@@ -18,6 +18,8 @@ import { buildVBD } from './vbd.js';
 import { buildLevelCrossings } from './level-crossings.js';
 import { buildLoipen, loipeTracksAt } from './loipen.js';
 import { buildCrossCountry } from './cross-country.js';
+import { createSkiBodies, roadBodies } from './ski-avoid.js';
+import { buildSkiTheft } from './ski-theft.js';
 import { buildWinterHikes } from './winter-hikes.js';
 import { buildWinterHikers } from './winter-hikers.js';
 import { buildGolf } from './golf.js';
@@ -957,6 +959,7 @@ async function initApp() {
 
   // 4. Initialize Third-Person Controllers (Person, Car, Cyclist, Helicopter, Snowcat, RhB) & Multi-Camera System
   const controllerManager = new ThirdPersonControllerManager(scene, allColliders);
+  const skiBodies = createSkiBodies(controllerManager), hikersMind = []; // (what the winter hikers step aside for: the traffic too)
   bindParkedCars(controllerManager); // (a vehicle shoves the parked cars, js/loose-cars.js)
   // (nobody arrives inside a building; a landmark's floor plan stands in for the OSM footprints it `replaces`)
   const replaced = new Set((landmarkBuildings.interiors || []).flatMap((b) => b.replaces || []));
@@ -1615,6 +1618,8 @@ async function initApp() {
   const cockpits = createCockpits({ controllerManager, cameraSystem, lights: [lightingSystem.sunLight, lightingSystem.hemiLight], clock: gameClock });
   // The free flight (js/paraglide-free.js): with the paragliding licence, P on a slope takes the wing off the back
   const freeFlight = buildFreeFlight({ scene, controllerManager, cameraSystem, touchControls, actions, missions, progress: globalThis.__slopdavosProgress, audio: audioSystem, mapSystem, weather: () => weatherNow });
+  // Skiers, snowboarders and cross-country skiers robbed of what they stand on (js/ski-theft.js): F, then away on it
+  const skiTheft = buildSkiTheft({ scene, controllerManager, actions, missions, gta, audio: audioSystem, winterSports, crossCountry, setVehiclePanel });
   // The other paragliders over the valley, by day in fair weather (not on phones: a draw and two shader modules for a few pixels)
   const skyGliders = QUALITY.mobile ? null : buildSkyGliders(scene, { weather: () => weatherNow });
   glidingNow = () => freeFlight.gliding; // (only now: building it lists the actions, and they ask)
@@ -1654,7 +1659,8 @@ async function initApp() {
     mission: missions.run?.def,
     // (a horn sledge mounted in a mission's middle, js/missions-sledge.js: the Fondue Night is on foot until its ride)
     rider: missions.run?.snow ? (missions.run.snow.board ? 'board' : 'ski') : missions.run?.sl?.mounted ? 'sledge' : null,
-    gliding: freeFlight.gliding
+    gliding: freeFlight.gliding,
+    gear: skiTheft.kind
   });
   markInit('ui');
 
@@ -1778,8 +1784,9 @@ async function initApp() {
     snowfall.update(cameraSystem.camera);
     rainfall.update(cameraSystem.camera);
     lightning.update(realDt, cameraSystem.camera);
-    crossCountry.update(dt, cameraSystem.camera);
-    winterHikers.update(dt, cameraSystem.camera);
+    skiBodies.update(dt); // whom the skiers give way to: the player, the vehicles standing about
+    crossCountry.update(dt, cameraSystem.camera, skiBodies.bodies);
+    { const at = cameraSystem.camera.position; winterHikers.update(dt, cameraSystem.camera, roadBodies(skiBodies.bodies, trafficBodies, trafficSystem.cars || [], at.x, at.z, 420, hikersMind)); }
     mapSystem.update();
     summitLabels?.update(cameraSystem.camera, dt, !mapSystem.isFullMapOpen);
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
@@ -1800,13 +1807,14 @@ async function initApp() {
       const p = controllerManager.getActiveEntity().position;
       world.update(p.x, p.z, cameraSystem.camera.position);
     }
-    winterSports.update(dt, cameraSystem.camera); // skiers and snowboarders near the camera (winter only)
+    winterSports.update(dt, cameraSystem.camera, skiBodies.bodies); // skiers and snowboarders near the camera (winter only)
     if (!skipped('winter')) groomMap.update(dt, cameraSystem.camera.position, controllerManager); // the snow's wear, the groomer's tracks
     missions.update(dt, controllerManager, cameraSystem); // the mission's clock, progress and markers; else the pins in the world
     // the terrain chunks' full geometry near the camera, coarse farther (after the missions: a mission's own camera — the
     // Parsennbahn's cab far from the waiting player — has been placed by now)
     streamTerrain(cameraSystem.camera.position);
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
+    skiTheft.update(dt, cameraSystem.camera); // on somebody's skis: the snow off them, and off they come when a mission starts
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD
     skyGliders?.update(dt, cameraSystem.camera);
     sideIncome.update(dt); // the taxi's passengers, the line bus, the snow plough, the crystals lying about

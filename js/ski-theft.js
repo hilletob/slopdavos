@@ -1,0 +1,463 @@
+// js/ski-theft.js
+// Taking somebody's skis, snowboard or cross-country skis (part of the GTA mode, js/gta.js: the same key, prompt and touch
+// button through its `offers`). On foot in winter: a skier coming along is stopped (F), one within reach is robbed of
+// what they stand on (F); they stay behind on foot (js/ski-victim.js). The player's own figure then rides it anywhere:
+// skis and board on the slalom's and the big air's physics (js/missions-data-snow.js stepRider), here with the houses, the
+// trees and the posts in the way; cross-country skis on the Davos Nordic's (js/missions-data-sport.js stepXc), following
+// the Loipe they are on. Standing still F takes them off: they lie in the snow there and can be put on again.
+// A mission, a teleport, getting anywhere else than on foot and the thaw end it.
+import * as THREE from 'three/webgpu';
+import { groundHeight, surfaceHeight } from './terrain.js';
+import { isWinter } from './season.js';
+import { msg } from './messages.js';
+import { boarderPose, skierPose } from './winter-sports.js';
+import { poseSkierRig, skierCadence, SKIER_TECH } from './cross-country.js';
+import { trailPoint } from './cross-country-routes.js';
+import { pathFrame } from './ski-avoid.js';
+import { between, POSES, Poser } from './mission-people.js';
+import { BOARD_PARAMS, SKI_PARAMS, createRider, deepSnowAt, riderSpeed, stepRider, travelHeading } from './missions-data-snow.js';
+import { XC_PARAMS, createXcSkier, stepXc, xcNeedle } from './missions-data-sport.js';
+import { edgeSound, MissionAudio, snowPuff, snowSpray } from './missions-fx.js';
+import { particles } from './missions-kit.js';
+
+export const REACH = 3.2; // m: near enough to take them
+export const STOP_REACH = 20; // m: a skier coming this way hears the shout
+const LEFT_REACH = 2.4; // m from skis lying in the snow
+const MAX_LEFT = 3, LEFT_FAR = 500; // so many lie about at once, no farther off than this
+const OFF_SPEED = 2.5; // m/s: slow enough to step out of them
+const JUMP = 30; // m between two frames: a teleport
+const CRASH = 6.5; // m/s into a tree or a wall: down
+const SUBSTEP = 1 / 120;
+
+const TEXT = {
+  ski: { name: () => msg('Skis', 'Ski'), stop: () => msg('Stop the skier', 'Skifahrer anhalten'), take: () => msg('Steal the skis', 'Ski klauen'), on: () => msg('Put on the skis', 'Ski anschnallen'), off: () => msg('Take off the skis', 'Ski abschnallen'), top: 100 },
+  board: { name: () => msg('Snowboard', 'Snowboard'), stop: () => msg('Stop the snowboarder', 'Snowboarder anhalten'), take: () => msg('Steal the snowboard', 'Snowboard klauen'), on: () => msg('Strap on the snowboard', 'Snowboard anschnallen'), off: () => msg('Take off the snowboard', 'Snowboard abschnallen'), top: 90 },
+  xc: { name: () => msg('Cross-country skis', 'Langlaufski'), stop: () => msg('Stop the cross-country skier', 'Langläufer anhalten'), take: () => msg('Steal the cross-country skis', 'Langlaufski klauen'), on: () => msg('Put on the cross-country skis', 'Langlaufski anschnallen'), off: () => msg('Take off the cross-country skis', 'Langlaufski abschnallen'), top: 54 }
+};
+const TAP = { stop: () => msg('Stop!', 'Halt!'), take: () => msg('Steal', 'Klauen'), on: () => msg('Put on', 'Anschnallen'), off: () => msg('Take off', 'Abschnallen') };
+
+/**
+ * Whom the player at (x, y, z) could rob or stop: the nearest within REACH (however fast: a quick grab), else the
+ * nearest coming this way within STOP_REACH. `people`: { x, y, z, hx, hz (their heading), v, halted }.
+ * { who, act: 'take' | 'stop', distance } or null
+ */
+export function pickVictim(people, x, y, z) {
+  let near = null, coming = null;
+  for (const who of people) {
+    const dx = x - who.x, dz = z - who.z, distance = Math.hypot(dx, dz);
+    if (distance > STOP_REACH || Math.abs(who.y - y) > 2.5 + distance * 0.5) continue;
+    if (distance <= REACH) { if (!near || distance < near.distance) near = { who, act: 'take', distance }; continue; }
+    if (who.halted || who.v < 1 || (dx * who.hx + dz * who.hz) / distance < 0.35) continue;
+    if (!coming || distance < coming.distance) coming = { who, act: 'stop', distance };
+  }
+  return near || coming;
+}
+
+/** After a push out of a wall or a tree by (dx, dz): the rider's speed into it is gone, a hard one throws them down.
+ *  Returns the speed it was hit with (m/s) */
+export function bumpRider(r, dx, dz) {
+  const d = Math.hypot(dx, dz);
+  if (d < 1e-4) return 0;
+  const nx = dx / d, nz = dz / d, into = -(r.vx * nx + r.vz * nz);
+  if (into <= 0) return 0;
+  r.vx += nx * into * 1.15; r.vz += nz * into * 1.15;
+  if (into > CRASH && !(r.crashT > 0)) { r.crashT = 1.8; r.vx *= 0.3; r.vz *= 0.3; }
+  return into;
+}
+
+// --- What one stands on -------------------------------------------------------------------------------------------------------
+/** A ski or a board along z, its origin at the binding: `width` waisted, the ends turned up by `tip` and `tail` (m) */
+function plank(length, width, thick, tip, tail, back = 0.5) {
+  const N = 20, pos = [], index = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, z = (u - back) * length, end = Math.min(u, 1 - u) * length;
+    const round = Math.sqrt(Math.max(0, 1 - Math.max(0, 1 - end / (width * 0.75)) ** 2)), waist = 0.86 + 0.14 * (2 * u - 1) ** 2;
+    const w = Math.max(0.004, (width / 2) * round * waist), up = u > 0.86 ? tip * ((u - 0.86) / 0.14) ** 2 : u < 0.1 ? tail * ((0.1 - u) / 0.1) ** 2 : 0;
+    pos.push(-w, up, z, w, up, z, w, up + thick, z, -w, up + thick, z);
+    if (i) for (let k = 0; k < 4; k++) { const a = (i - 1) * 4 + k, b = (i - 1) * 4 + ((k + 1) % 4); index.push(a, a + 4, b, b, a + 4, b + 4); }
+  }
+  index.push(0, 1, 2, 0, 2, 3, N * 4, N * 4 + 2, N * 4 + 1, N * 4, N * 4 + 3, N * 4 + 2);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  const flat = g.toNonIndexed();
+  flat.computeVertexNormals();
+  g.dispose();
+  return flat;
+}
+
+/** The gear as meshes placed one by one: { group, feet: [the skis, or the board], poles: [2] | [] } */
+function buildGear(kind, style, colour) {
+  const group = new THREE.Group();
+  group.name = `Taken ${kind}`;
+  const paint = new THREE.MeshStandardNodeMaterial({ color: colour, roughness: 0.4, side: THREE.DoubleSide });
+  const dark = new THREE.MeshStandardNodeMaterial({ color: 0x17191d, roughness: 0.6 });
+  const add = (geometry, material, parent = group) => {
+    const m = new THREE.Mesh(geometry, material);
+    m.castShadow = m.receiveShadow = true;
+    m.frustumCulled = false;
+    if (parent === group) m.matrixAutoUpdate = false;
+    parent.add(m);
+    return m;
+  };
+  const feet = [], poles = [];
+  if (kind === 'board') {
+    const b = add(plank(1.55, 0.29, 0.014, 0.09, 0.09), paint);
+    for (const z of [0.26, -0.26]) add(new THREE.BoxGeometry(0.24, 0.05, 0.13).translate(0, 0.038, z), dark, b);
+    feet.push(b);
+  } else {
+    // (cross-country: narrow, a metre long, stretched by the pose's own matrix)
+    const xc = kind === 'xc', g = xc ? plank(1, 0.046, 0.022, 0.07, 0.01, 0.54) : plank(1.66, 0.095, 0.02, 0.1, 0.02);
+    const binding = xc ? new THREE.BoxGeometry(0.05, 0.02, 0.05).translate(0, 0.03, 0.02) : new THREE.BoxGeometry(0.075, 0.045, 0.34).translate(0, 0.04, 0);
+    for (let i = 0; i < 2; i++) { const s = add(g, paint); add(binding, dark, s); feet.push(s); }
+    const shaft = new THREE.CylinderGeometry(0.009, 0.007, 1, 6).translate(0, -0.5, 0);
+    const basket = new THREE.CylinderGeometry(0.035, 0.035, 0.008, 8).translate(0, -0.94, 0);
+    for (let i = 0; i < 2; i++) { const p = add(shaft, dark); add(basket, dark, p); poles.push(p); }
+  }
+  return { kind, style, colour, group, feet, poles, length: style === 'classic' ? 1.45 : kind === 'xc' ? 1.58 : 1.18 };
+}
+function disposeGear(g) {
+  g.group.removeFromParent();
+  const done = new Set();
+  g.group.traverse((o) => { for (const d of [o.geometry, o.material]) if (d && !done.has(d)) { done.add(d); d.dispose(); } });
+}
+
+const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
+const _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3(), _P = new THREE.Vector3(), _v = new THREE.Vector3(), _d = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _qf = new THREE.Quaternion(), _qp = new THREE.Quaternion();
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const wrapPi = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
+const num = (v) => (v === true ? 1 : Number(v) || 0);
+
+function setMatrix(mesh, position, quaternion, scale = _one) {
+  mesh.matrix.compose(position, quaternion, scale);
+  mesh.matrixWorldNeedsUpdate = true;
+}
+/** A pole from the hand at `hand` along `dir` (unit, world) */
+function setPole(mesh, hand, dir, length) {
+  setMatrix(mesh, _v.copy(hand).addScaledVector(dir, -0.06), _qp.setFromUnitVectors(DOWN, dir), _d.set(1, length, 1));
+}
+
+export function buildSkiTheft({ scene, controllerManager: cm, actions = null, missions = null, gta = null, audio = null, winterSports = null, crossCountry = null, setVehiclePanel = null }) {
+  let ride = null; // what the player stands on
+  const left = []; // what lies in the snow: gears with { x, y, z }
+  const person = () => cm.entities.person;
+  const onFoot = () => cm.activeMode === 'person' && !cm.rhbPassenger && !cm.paragliding;
+
+  // --- Whom to rob ------------------------------------------------------------------------------------------------------------
+  const people = [];
+  function around(p) {
+    people.length = 0;
+    for (const from of [winterSports, crossCountry]) for (const who of from?.victims?.(p.x, p.z, STOP_REACH) || []) people.push(who);
+    return people;
+  }
+  gta?.offers?.push((p) => {
+    if (ride || !isWinter() || !onFoot()) return null;
+    let lying = null;
+    for (const g of left) {
+      const distance = Math.hypot(g.x - p.x, g.z - p.z);
+      if (distance < LEFT_REACH && Math.abs(g.y - p.y) < 2 && (!lying || distance < lying.distance)) lying = { g, distance };
+    }
+    const found = pickVictim(around(p), p.x, p.y, p.z);
+    if (lying && !(found?.act === 'take' && found.distance < lying.distance)) {
+      return { distance: lying.distance, label: TEXT[lying.g.kind].on(), tap: TAP.on(), run: () => { left.splice(left.indexOf(lying.g), 1); start(lying.g, lying.g.heading); } };
+    }
+    if (!found) return null;
+    const { who, act, distance } = found;
+    return { distance, label: TEXT[who.kind][act](), tap: TAP[act](), run: () => (act === 'stop' ? who.halt() : steal(who)) };
+  });
+
+  function steal(who) {
+    const p = person().position, got = who.rob({ x: p.x, z: p.z });
+    if (!got) return;
+    p.x = got.x; p.z = got.z;
+    sound.thump?.(0.25);
+    const g = buildGear(got.kind, got.style || null, got.colour);
+    scene.add(g.group);
+    start(g, got.heading);
+  }
+
+  // --- On and off -------------------------------------------------------------------------------------------------------------
+  const sound = new MissionAudio(audio);
+  function start(gear, heading) {
+    const e = person(), p = e.position, xc = gear.kind === 'xc', cleanups = [];
+    ride = {
+      gear, xc, cleanups, scene, storage: (m) => m, audio: sound, // (what js/missions-fx.js and js/missions-kit.js take for a run)
+      P: xc ? XC_PARAMS[gear.style === 'classic' ? 'classic' : 'skate'] : { ...(gear.kind === 'board' ? BOARD_PARAMS : SKI_PARAMS), snow: deepSnowAt },
+      rider: null, skier: null, lift: 0.1, held: true, side: 1, spray: { acc: 0 }, t: 0, phase: 0, grade: 0, trail: null, trailT: 0,
+      poser: { rig: null }, lastX: p.x, lastZ: p.z, saved: { chaseDistance: e.chaseDistance, chaseHeight: e.chaseHeight }
+    };
+    const y = surfaceHeight(p.x, p.z, p.y) + ride.lift;
+    if (xc) ride.skier = createXcSkier(heading); else ride.rider = createRider(p.x, y, p.z, heading);
+    e.heading = heading; e.speed = 0; e.verticalVel = 0;
+    p.y = y;
+    if (!xc) { e.chaseDistance = gear.kind === 'board' ? 7.5 : 6.4; e.chaseHeight = gear.kind === 'board' ? 2.6 : 2.3; }
+    const r = ride;
+    r.driver = (dt) => (xc ? driveXc(r, dt) : drive(r, dt));
+    r.pose = (dt, who) => (xc ? poseXc(r, dt, who) : pose(r, dt, who));
+    cm.personDriver = r.driver;
+    cm.personPoser = r.pose;
+    // (js/gta.js: no vehicles, no doors meanwhile, F takes them off; js/paraglide-free.js: no wing)
+    cm.snowGear = {
+      kind: gear.kind,
+      action: () => ({ kind: 'exit', ok: e.speed < OFF_SPEED && !r.rider?.airborne, reason: 'Brake to a stop first (S)', label: TEXT[gear.kind].off(), tap: TAP.off(), run: () => stop() })
+    };
+    setVehiclePanel?.({ mode: 'person', label: TEXT[gear.kind].name(), topSpeedKmh: TEXT[gear.kind].top });
+    const riding = () => ride === r, hint = (kbd, label) => ({ kind: 'hint', kbd, label, when: riding });
+    const off = actions?.layer('ski gear', [
+      ...(xc ? [hint(['W'], 'hold: stride · let go downhill: tuck'), hint(['Q'], 'hold: double pole (flat)'), hint(['A', 'D'], 'steer')]
+        : gear.kind === 'board' ? [hint(['A', 'D'], 'carve · in the air: spin'), hint(['W', 'S'], 'tuck, brake · in the air: flip'), hint(['Space'], 'hold and let go: jump · in the air: grab')]
+          : [hint(['A', 'D'], 'steer'), hint(['W'], 'tuck'), hint(['S'], 'brake'), hint(['Space'], 'hold and let go: jump')]),
+      xc ? { id: 'down', kind: 'hold', input: 'down', label: 'Double pole', keys: ['KeyQ'], keyboard: false, hint: false, when: riding }
+        : { id: 'up', kind: 'hold', input: 'up', label: 'Jump', keys: ['Space'], keyboard: false, hint: false, when: riding },
+      { id: 'ski-off', keys: ['KeyF', 'KeyG'], kbd: ['F'], pad: 'x', touch: false, label: () => TEXT[gear.kind].off(), when: riding, run: () => gta?.use() }
+    ], { replace: riding, rank: 5 });
+    if (off) cleanups.push(off);
+  }
+
+  /** Off they come. `keep`: they stay lying in the snow beside the player (else gone: a teleport, a mission) */
+  function stop(keep = true) {
+    const r = ride;
+    if (!r) return;
+    ride = null;
+    const e = person(), p = e.position;
+    r.edgeVoice?.set?.(0, 1);
+    for (const fn of r.cleanups.splice(0).reverse()) fn();
+    if (cm.personDriver === r.driver) cm.personDriver = null;
+    if (cm.personPoser === r.pose) cm.personPoser = null;
+    cm.snowGear = null;
+    Object.assign(e, r.saved, { slopePitch: 0, speed: 0, verticalVel: 0 });
+    e.rig.placed = false;
+    setVehiclePanel?.(null);
+    if (!keep) { disposeGear(r.gear); return; }
+    lay(r.gear, r.lastX, r.lastZ, e.heading);
+    left.push(r.gear);
+    while (left.length > MAX_LEFT) disposeGear(left.shift());
+    // (a step to the left, out of the bindings)
+    const x = p.x + Math.cos(e.heading) * 0.7, z = p.z - Math.sin(e.heading) * 0.7;
+    if (cm.isSpotClear?.('person', x, z, e.heading) !== false) { p.x = x; p.z = z; }
+    p.y = cm.getGroundHeight(p.x, p.z, 'person', p.y);
+  }
+  missions?.beforeStart?.add(() => stop(false));
+
+  /** Lying side by side on the snow, across the slope if it can be (they would slide off) */
+  function lay(g, x, z, heading) {
+    const y = surfaceHeight(x, z, person().position.y) + (g.kind === 'xc' ? 0.1 : 0.04 + 0.2 * (1 - deepSnowAt(x, z)));
+    const gx = (groundHeight(x + 0.8, z) - groundHeight(x - 0.8, z)) / 1.6, gz = (groundHeight(x, z + 0.8) - groundHeight(x, z - 0.8)) / 1.6;
+    if (Math.hypot(gx, gz) > 0.08) heading = Math.atan2(gz, -gx);
+    _Y.set(-gx, 1, -gz).normalize();
+    _Z.set(Math.sin(heading), 0, Math.cos(heading)).addScaledVector(_Y, -(Math.sin(heading) * _Y.x + Math.cos(heading) * _Y.z)).normalize();
+    _X.crossVectors(_Y, _Z);
+    _q.setFromRotationMatrix(_m.makeBasis(_X, _Y, _Z));
+    const len = g.kind === 'xc' ? (g.style === 'classic' ? 2.0 : 1.8) : 1;
+    g.feet.forEach((f, i) => setMatrix(f, _P.set(x, y, z).addScaledVector(_X, g.feet.length > 1 ? (i ? -0.08 : 0.08) : 0), _q, _d.set(1, 1, len)));
+    g.poles.forEach((p, i) => { _v.set(x, y + 0.03, z).addScaledVector(_X, i ? -0.24 : 0.24).addScaledVector(_Z, g.length / 2); setMatrix(p, _v, _qp.setFromUnitVectors(DOWN, _d.copy(_Z).negate()), _d.set(1, g.length, 1)); });
+    g.group.updateMatrixWorld(true);
+    Object.assign(g, { x, y, z, heading });
+  }
+  /** The frame (_X left, _Y up, _Z ahead) of skis pointing along `yaw` on the slope, leant to the left by `lean` (rad) */
+  function frame(yaw, lean, height, x, z, flat = false) {
+    _Z.set(Math.sin(yaw), 0, Math.cos(yaw));
+    if (!flat) { _Z.y = (height(x + _Z.x * 0.6, z + _Z.z * 0.6) - height(x - _Z.x * 0.6, z - _Z.z * 0.6)) / 1.2; _Z.normalize(); }
+    _X.crossVectors(UP, _Z).normalize();
+    _Y.crossVectors(_Z, _X).normalize();
+    _Y.addScaledVector(_X, Math.tan(lean)).normalize();
+    _X.crossVectors(_Y, _Z).normalize();
+    _Z.crossVectors(_X, _Y).normalize();
+  }
+
+  /** Out of the walls, the trees, the posts: how far (dx, dz) it pushed */
+  const _pos = new THREE.Vector3();
+  function pushOut(e, x, y, z) {
+    _pos.set(x, y, z);
+    cm.resolveHorizontalCollision(_pos, 0.45, null, e);
+    cm.keepOutOfBuildings?.(_pos, 0.45);
+    return _pos;
+  }
+
+  // --- Skis and board ---------------------------------------------------------------------------------------------------------
+  function drive(r, dt) {
+    const e = person(), p = e.position, s = r.rider, k = cm.keys;
+    if (Math.hypot(p.x - r.lastX, p.z - r.lastZ) > JUMP) { r.jumped = true; return; }
+    const turn = num(k.left) - num(k.right), fwd = num(k.forward), back = num(k.backward);
+    const input = { steer: cm.turnInput ? cm.turnInput(dt) : turn, tuck: fwd, brake: back, spin: turn, flip: fwd - back, grab: !!k.up };
+    if (input.steer) r.side = Math.sign(input.steer);
+    // standing: the skis across the slope until the player sets off
+    const speed = riderSpeed(s);
+    if (!s.airborne && speed < 0.5 && back) r.held = true;
+    if (r.held && (fwd || (k.up && !back))) r.held = false;
+    // (the snow of a run lies over the terrain, js/ski-pistes.js; beside it the skis sink in)
+    r.lift += clamp(0.04 + 0.2 * (1 - s.deep) - r.lift, -0.6 * dt, 0.6 * dt);
+    const lift = r.lift, height = r.height = (x, z) => surfaceHeight(x, z, s.y) + lift;
+    const lit = 1 - 0.8 * Math.min(1, cm.beamScale || 0);
+    if (r.held) {
+      s.vx = s.vy = s.vz = 0; s.y = height(s.x, s.z); s.lean *= Math.exp(-dt * 8); s.brake = s.tuck = 0;
+      s.deep = deepSnowAt(s.x, s.z);
+      s.heading += input.steer * 1.4 * dt; // (stepping round)
+    } else {
+      let time = Math.min(dt, 0.1), since = 0;
+      while (time > 1e-6) {
+        const h = Math.min(SUBSTEP, time), landing = stepRider(s, input, h, height, r.P);
+        time -= h;
+        if (landing?.time > 0.25) snowPuff(particles(r), s.x, s.y, s.z, landing.quality === 'crash' ? 26 : 3 + landing.impact, s.vx, s.vz, lit);
+        since += riderSpeed(s) * h;
+        if (since < 0.4 && time > 1e-6) continue;
+        since = 0;
+        const to = pushOut(e, s.x, s.y, s.z), dx = to.x - s.x, dz = to.z - s.z;
+        if (Math.abs(dx) + Math.abs(dz) < 1e-4) continue;
+        const hit = bumpRider(s, dx, dz);
+        s.x = to.x; s.z = to.z;
+        if (!s.airborne) s.y = height(s.x, s.z);
+        if (hit > 2.5) { sound.thump?.(clamp(hit / 14, 0.2, 1)); snowPuff(particles(r), s.x, s.y, s.z, hit, 0, 0, lit); }
+      }
+      snowSpray(particles(r), s, dt, r.spray, r.side, lit);
+    }
+    edgeSound(r, s);
+    p.set(s.x, s.y, s.z);
+    r.lastX = s.x; r.lastZ = s.z;
+    const travel = travelHeading(s, s.heading);
+    // (the camera follows the way the rider goes: through a spin it stays behind)
+    e.heading = s.airborne || s.crashT > 0 ? travel : s.heading;
+    s.heading = e.heading + wrapPi(s.heading - e.heading);
+    e.speed = riderSpeed(s);
+    e.verticalVel = s.vy;
+    slope(e, s.x, s.z, dt);
+  }
+  /** The chase camera keeps the framing of level ground down the slope (js/cameras.js slopePitch) */
+  function slope(e, x, z, dt) {
+    const fx = Math.sin(e.heading), fz = Math.cos(e.heading);
+    const pitch = Math.atan2(groundHeight(x - fx * 2, z - fz * 2) - groundHeight(x + fx * 2, z + fz * 2), 4);
+    e.slopePitch = (e.slopePitch ?? pitch) + (pitch - (e.slopePitch ?? pitch)) * Math.min(1, dt * 4);
+  }
+
+  /** The player's own rig, posed as js/mission-people.js poses anybody */
+  function poserOf(r, rig) {
+    if (r.poser.rig !== rig) r.poser = Object.assign(Object.create(Poser.prototype), { rig, saved: new Float32Array(rig.pose.length) });
+    return r.poser;
+  }
+  const stance = { style: 'carve', skill: 1, lean: 0, plant: 0, phase: 0 };
+  function pose(r, dt, who) {
+    const s = r.rider, rig = who.rig, g = r.gear, height = r.height || ((x, z) => surfaceHeight(x, z, s.y) + r.lift);
+    r.t += dt;
+    const across = r.held ? 0 : s.airborne ? 0 : s.brake * 1.15 * r.side;
+    const lean = s.crashT > 0 ? 1.3 * r.side : s.airborne ? 0 : clamp(s.lean * 0.8, -0.85, 0.85);
+    frame(s.heading + across, lean, height, s.x, s.z, s.airborne);
+    if (s.air?.flip) { _q.setFromAxisAngle(_X, -s.air.flip); _Y.applyQuaternion(_q); _Z.applyQuaternion(_q); }
+    _P.set(s.x, s.y, s.z);
+    _qf.setFromRotationMatrix(_m.makeBasis(_X, _Y, _Z)); // the skis' frame
+    stance.lean = Math.tan(clamp(lean, -0.8, 0.8));
+    stance.phase = r.t * 1.5;
+    stance.plant = s.airborne || r.held ? 0 : clamp(s.omega * 0.6, -1, 1) * (Math.abs(s.lean) < 0.25 ? 1 : 0);
+    const poser = poserOf(r, rig), k = rig.s, tuck = clamp(Math.max(s.tuck * 0.9, s.spring || 0), 0, 1);
+    Object.assign(rig, { x: s.x, z: s.z, yaw: s.heading, speed: 0, gait: 0, run: 0, placed: true });
+    if (g.kind === 'board') {
+      _q.setFromRotationMatrix(_m.makeBasis(_Z, _Y, _d.copy(_X).negate()));
+      poser.strike(boarderPose(stance, -stance.lean, 1), s.x, s.y, s.z, _q);
+      setMatrix(g.feet[0], _P, _qf);
+      return;
+    }
+    let shape = skierPose(stance);
+    if (tuck > 0.03) shape = between(shape, POSES.tuck, tuck);
+    poser.strike(shape, s.x, s.y, s.z, _qf);
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1, plant = Math.max(0, side * stance.plant);
+      setMatrix(g.feet[i], _v.set(shape.feet[i][0] * k, 0, shape.feet[i][2] * k).applyQuaternion(_qf).add(_P), _qf);
+      const hand = _X.set(shape.hands[i][0], shape.hands[i][1], shape.hands[i][2]).multiplyScalar(k).applyQuaternion(_qf).add(_P);
+      _Y.set(side * 0.1, -0.8 + 0.5 * tuck, -0.6 + 0.75 * plant).normalize().applyQuaternion(_qf);
+      setPole(g.poles[i], hand, _Y, g.length * k);
+    }
+  }
+
+  // --- Cross-country skis -------------------------------------------------------------------------------------------------------
+  const nets = crossCountry?.net?.trails || [];
+  const at = {}, ahead = {};
+  /** The Loipe under the skis, looked for a few times a second: { trail, s, off (m from its middle) } */
+  function findTrail(r, x, z) {
+    let best = null;
+    for (const t of nets) {
+      const near = r.trail?.trail === t;
+      if (!near) {
+        t.box ??= t.pts.reduce((b, v, i) => { const o = i % 2; b[o] = Math.min(b[o], v); b[o + 2] = Math.max(b[o + 2], v); return b; }, [Infinity, Infinity, -Infinity, -Infinity]);
+        if (x < t.box[0] - 8 || z < t.box[1] - 8 || x > t.box[2] + 8 || z > t.box[3] + 8) continue;
+      }
+      const f = pathFrame(t.pts, t.cum, near ? r.trail.s : t.length / 2, x, z, near ? 60 : t.length, at);
+      // (the one they are on holds them a little, where two cross)
+      if (f && f.s > -1 && f.s < t.length + 1 && Math.abs(f.lat) - (near ? 1 : 0) < (best?.score ?? 8)) best = { trail: t, s: f.s, lat: f.lat, off: Math.abs(f.lat), tx: f.tx, tz: f.tz, score: Math.abs(f.lat) - (near ? 1 : 0) };
+    }
+    r.trail = best;
+  }
+  const snowUnder = (r) => { const y = person().position.y, lift = r.lift; return (x, z) => surfaceHeight(x, z, y) + lift; };
+  function driveXc(r, dt) {
+    const e = person(), p = e.position, sk = r.skier, k = cm.keys;
+    if (Math.hypot(p.x - r.lastX, p.z - r.lastZ) > JUMP) { r.jumped = true; return; }
+    if ((r.trailT -= dt) <= 0) { r.trailT = 0.15; findTrail(r, p.x, p.z); }
+    const on = r.trail && r.trail.off < r.trail.trail.half + 0.3, fwd = num(k.forward), back = num(k.backward);
+    let steer = cm.turnInput?.(dt) ?? num(k.left) - num(k.right);
+    // (with no steering the skis follow the Loipe, keeping to where they are across it)
+    if (on && !steer && sk.speed > 0.6) {
+      const dir = Math.sin(sk.heading) * r.trail.tx + Math.cos(sk.heading) * r.trail.tz;
+      if (Math.abs(dir) > 0.6) {
+        const w = Math.sign(dir), a = trailPoint(r.trail.trail, clamp(r.trail.s + w * (5 + sk.speed), 0, r.trail.trail.length), ahead), lat = clamp(r.trail.lat, -2.6, 2.6);
+        const x = a.x - a.dz * lat, z = a.z + a.dx * lat;
+        if (Math.hypot(x - p.x, z - p.z) > 3) steer = clamp(wrapPi(Math.atan2(x - p.x, z - p.z) - sk.heading) * 2.2, -0.8, 0.8);
+      }
+    }
+    const fx = Math.sin(sk.heading), fz = Math.cos(sk.heading), under = snowUnder(r);
+    const grade = clamp((under(p.x + fx * 1.5, p.z + fz * 1.5) - under(p.x - fx * 1.5, p.z - fz * 1.5)) / 3, -0.4, 0.4);
+    r.grade += (grade - r.grade) * Math.min(1, dt * 6);
+    // standing on a slope: the skis across until the player sets off
+    if (sk.speed < 0.3 && back) r.held = true;
+    if (r.held && (fwd || k.down)) r.held = false;
+    // (without the race's needle to time them by there are no power strokes)
+    stepXc(sk, { forward: Math.max(fwd, k.down ? 0.6 : 0), back: r.held ? 1 : back, steer, push: false, pole: !!k.down }, dt, r.P, { grade: r.held ? 0 : r.grade, offTrack: !on });
+    if (r.held) sk.speed = Math.max(0, sk.speed - 4 * dt);
+    r.lift += clamp((on ? 0.15 : 0.05) - r.lift, -0.5 * dt, 0.5 * dt);
+    const x = p.x + Math.sin(sk.heading) * sk.speed * dt, z = p.z + Math.cos(sk.heading) * sk.speed * dt, to = pushOut(e, x, p.y, z);
+    const shoved = Math.hypot(to.x - x, to.z - z);
+    if (shoved > 0.01) { if (sk.speed > 3) sound.thump?.(clamp(sk.speed / 14, 0.2, 1)); sk.speed *= Math.max(0, 1 - 0.5 * Math.min(1, shoved / 0.1)); }
+    p.x = to.x; p.z = to.z;
+    p.y = under(p.x, p.z);
+    r.lastX = p.x; r.lastZ = p.z;
+    e.heading = sk.heading; e.speed = sk.speed; e.verticalVel = 0;
+    slope(e, p.x, p.z, dt);
+  }
+  function poseXc(r, dt, who) {
+    const sk = r.skier, rig = who.rig, g = r.gear, p = who.position, T = SKIER_TECH, classic = g.style === 'classic';
+    const still = sk.speed < 0.3;
+    const tech = still ? T.STAND : sk.tuck ? T.TUCK : sk.poling ? T.DOUBLE_POLE : classic ? T.DIAGONAL : T.V2_ALT;
+    // the gait follows the strokes: half a cycle a stroke
+    if (!still && tech !== T.TUCK && num(cm.keys.forward) > 0.2) r.phase = (sk.side > 0 ? 0 : 0.5) + 0.5 * xcNeedle(sk, r.P);
+    else r.phase = (r.phase + skierCadence(tech, Math.max(sk.speed, 0.8), r.grade) * dt * (still ? 1 : Math.min(1, sk.speed / 1.5))) % 1;
+    Object.assign(rig, { x: p.x, z: p.z, yaw: who.heading, speed: 0, gait: 0, run: 0, placed: true });
+    poseSkierRig(rig, tech, r.phase % 1, sk.speed, r.grade, classic ? 'classic' : 'skate', p.x, p.z, snowUnder(r));
+    for (let i = 0; i < 2; i++) { g.feet[i].matrix.copy(rig.skis[i]); g.feet[i].matrixWorldNeedsUpdate = true; }
+    _Z.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw)); _X.set(Math.cos(rig.yaw), 0, -Math.sin(rig.yaw));
+    const length = g.length * rig.s;
+    for (let i = 0; i < 2; i++) {
+      const hand = rig.hands[i], push = tech === T.TUCK || still ? 0 : Math.max(0, Math.sin((r.phase + (i && tech === T.DIAGONAL ? 0.5 : 0)) * Math.PI * 2));
+      const back = tech === T.TUCK ? 0.95 : still ? 0.12 : 0.25 + 0.4 * push, drop = tech === T.TUCK ? 0.25 : Math.min(0.97, (hand.y - p.y) / length);
+      _Y.copy(_Z).multiplyScalar(-back).addScaledVector(_X, (i ? -1 : 1) * 0.1).addScaledVector(UP, -drop).normalize();
+      setPole(g.poles[i], hand, _Y, length);
+    }
+  }
+
+  // --- Every frame (js/main.js, after the controllers) ---------------------------------------------------------------------------
+  let check = 0;
+  function update(dt, camera) {
+    const r = ride;
+    if (r) {
+      r.workParticles?.update(dt, camera);
+      r.gear.group.updateMatrixWorld(true); // (the scene's matrices are not kept by themselves)
+      // (somebody else moves the figure now: a lift, a dialog)
+      if (r.jumped || !onFoot() || missions?.active || !isWinter() || cm.personDriver !== r.driver) stop(false);
+    }
+    if ((check -= dt) > 0 || !left.length) return;
+    check = 1;
+    const p = cm.getActiveEntity().position;
+    for (let i = left.length - 1; i >= 0; i--) if (!isWinter() || Math.hypot(left[i].x - p.x, left[i].z - p.z) > LEFT_FAR) disposeGear(left.splice(i, 1)[0]);
+  }
+
+  const api = { update, stop, get ride() { return ride; }, get kind() { return ride?.gear.kind || null; }, left };
+  if (typeof window !== 'undefined') window.__skiTheft = api; // (probe hook)
+  return api;
+}

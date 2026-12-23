@@ -6,13 +6,14 @@ import { surfaceHeight, groundHeight } from './terrain.js';
 import { winter } from './season.js';
 import { winterTrails, TRAIL_LIFT } from './winter-hikes.js';
 import { worldReady } from './world-ready.js';
+import { walkersAside } from './ski-avoid.js';
 
 // Winter hikers on the Winterwanderwege (js/winter-hikes.js draws the trails): people in down jackets, beanies,
 // mittens and boots, strolling at 1.1-1.4 m/s alone, in pairs or threes, keeping right, some with trekking poles,
 // now and then a dog on the lead. The pedestrians' skinned body and gait (js/pedestrians.js PersonRig: planted
 // footsteps, IK) in winter clothes: one instanced draw per body level of detail, one for all poles and leads, one for
 // the dogs. Only around the camera (~400 m) and only in winter; new groups turn up out of sight, the poses are worked
-// out for those in view.
+// out for those in view. They step out of the way of buses, cars and the player (js/ski-avoid.js walkersAside).
 
 const MAX = 36; // walkers at most
 const GROUPS = 22;
@@ -376,6 +377,7 @@ export function buildWinterHikers(scene) {
       g.hint = p.i;
       g.dir = rand() < 0.5 ? 1 : -1;
       g.offset = (rand() - 0.5) * (g.size > 1 ? 0.4 : 1.0);
+      g.aside = g.asideTo = g.asideV = 0; g.pace = 1; g.planT = rand() * 0.12;
       g.base = g.v = 1.1 + rand() * 0.3;
       g.dog = rand() < 0.22 ? { owner: Math.floor(rand() * g.size) } : null;
       if (g.dog) {
@@ -435,7 +437,7 @@ export function buildWinterHikers(scene) {
     return true;
   }
 
-  api.update = function update(dt, camera) {
+  api.update = function update(dt, camera, bodies = []) {
     if (winter.value < 0.5 || !trails.length || !api.enabled) {
       if (wasActive) deactivate();
       wasActive = false;
@@ -482,7 +484,11 @@ export function buildWinterHikers(scene) {
         const gap = (o.s - g.s) * g.dir;
         if (gap > 0 && gap < 4.5) v = Math.min(v, o.v * (gap < 3 ? 0.8 : 1));
       }
-      g.v += (v - g.v) * Math.min(1, dt * 1.5);
+      const lat = FORMATION[g.size].reduce((n, [, r]) => n + r, 0) / g.size + g.offset;
+      const here = trailPoint(g.trail, g.s, tp, g.hint);
+      here.y = groundAt(here.x, here.z);
+      walkersAside(g, bodies, here, lat, g.size > 1 ? 0.65 : 0.3, g.trail, dt);
+      g.v += (v * g.pace - g.v) * Math.min(1, dt * (g.pace < 1 ? 5 : 1.5));
     }
 
     for (const l of lods) l.count = 0;
@@ -498,6 +504,7 @@ export function buildWinterHikers(scene) {
         sphere.radius = 3;
         if (!frustum.intersectsSphere(sphere) || cam.distanceTo(sphere.center) > 150) { g.active = false; continue; }
         g.dir = -g.dir;
+        g.aside = -g.aside; g.asideTo = -g.asideTo; g.asideV = -g.asideV;
         for (const w of g.members) w.lateral = -w.lateral; // (where they stand; they cross over at a walk)
       }
       groupsActive++;
@@ -512,9 +519,12 @@ export function buildWinterHikers(scene) {
       for (let k = 0; k < g.size; k++) {
         const w = g.members[k], [ahead, formationRight] = FORMATION[g.size][k], right = formationRight + g.offset;
         w.lateral += (right - w.lateral) * Math.min(1, dt * 0.8);
-        const p = memberPoint(g, ahead, w.lateral, tq);
+        const p = memberPoint(g, ahead, w.lateral + g.aside, tq);
         const rig = w.rig;
-        rig.update(dt, p.x, p.z, Math.atan2(p.hx, p.hz), rigGround, g, 0, inView);
+        // (turning the way they step aside)
+        const over = Math.abs(g.asideV) > 0.25 ? Math.atan2(g.asideV, Math.max(g.v, 0.4)) : 0;
+        w.over = (w.over || 0) + (over - (w.over || 0)) * Math.min(1, dt * 8);
+        rig.update(dt, p.x, p.z, Math.atan2(p.hx, p.hz) - w.over, rigGround, g, 0, inView);
         active++;
         if (!inView) continue;
         const lod = lods[distance > NEAR_LOD ? 1 : 0];
@@ -537,7 +547,7 @@ export function buildWinterHikers(scene) {
       if (g.dog && dogs < MAX_DOGS) {
         const owner = g.members[g.dog.owner];
         const [ahead] = FORMATION[g.size][g.dog.owner];
-        const p = memberPoint(g, ahead + 1.5, Math.min(1.75, owner.lateral + 0.35), tq);
+        const p = memberPoint(g, ahead + 1.5, Math.min(1.75, owner.lateral + 0.35) + g.aside, tq);
         const y = groundAt(p.x, p.z, g.onRoad);
         g.dogPhase = (g.dogPhase + dt * g.v / (0.55 * g.dogScale) * Math.PI) % TAU;
         if (inView && distance < DOG_DRAW) {

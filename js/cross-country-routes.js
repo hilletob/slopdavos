@@ -7,6 +7,8 @@
 // right-hand classic track (on a classic+skating trail the tracks lie along the edges), skaters in their half of the
 // skating lane (on a classic+skating trail the middle).
 
+import { bodyOnPath, planAside, PLAN_EVERY } from './ski-avoid.js';
+
 export const CLASSIC = 'classic';
 export const SKATE = 'skate';
 
@@ -47,7 +49,7 @@ export function createSkiNetwork(trails, layouts, { minLength = 40, joinDistance
     if (length < minLength) continue;
     const lanes = skiLanes(loipeLayout(layouts, t.grooming));
     if (!lanes.length) continue;
-    list.push({ index: list.length, id: t.id, name: t.name, grooming: t.grooming, pts: t.pts, cum, length, lanes, ends: [[], []] });
+    list.push({ index: list.length, id: t.id, name: t.name, grooming: t.grooming, pts: t.pts, cum, length, lanes, half: loipeLayout(layouts, t.grooming).width / 2, ends: [[], []] });
   }
   // Trails meeting at their ends (to ski on along the next one)
   const endPoint = (tr, e) => (e ? [tr.pts[tr.pts.length - 2], tr.pts[tr.pts.length - 1]] : [tr.pts[0], tr.pts[1]]);
@@ -86,7 +88,7 @@ export function trailPoint(trail, s, out = {}, smooth = 2.5) {
 export function skierPosition(sk, out = {}) {
   trailPoint(sk.trail, sk.s, out);
   // right of the drawing direction: n = (-dz, dx)
-  const offset = sk.offset + (sk.dodge || 0) * sk.dir;
+  const offset = sk.offset + ((sk.dodge || 0) + (sk.aside || 0)) * sk.dir;
   out.x += -out.dz * offset;
   out.z += out.dx * offset;
   out.hx = out.dx * sk.dir; // heading
@@ -129,6 +131,8 @@ export function placeSkier(sk, trail, s, lane) {
   sk.v = sk.base;
   sk.target = sk.base;
   sk.tech = sk.style === CLASSIC ? TECH.DIAGONAL : TECH.V2;
+  sk.dodge = sk.aside = sk.asideTo = sk.asideV = 0;
+  sk.pace = 1;
   sk.active = true;
   return sk;
 }
@@ -136,7 +140,7 @@ export function placeSkier(sk, trail, s, lane) {
 /** A new skier record; `rand` a 0..1 random source */
 export function createSkier(id, rand) {
   return { id, r: rand(), prefer: rand(), burst: 0, burstTimer: 4 + rand() * 20, active: false, trail: null, s: 0, dir: 1, style: CLASSIC,
-    offset: 0, laneOffset: 0, base: 4, v: 0, target: 0, tech: TECH.DIAGONAL, grade: 0 };
+    offset: 0, laneOffset: 0, dodge: 0, aside: 0, asideTo: 0, asideV: 0, pace: 1, base: 4, v: 0, target: 0, tech: TECH.DIAGONAL, grade: 0 };
 }
 
 // At a trail's end: on along a trail that meets it (with a lane for the style), else turn round
@@ -159,6 +163,10 @@ function trailEnd(sk, end, rand) {
   if (!lane) { sk.active = false; return; }
   // (stops, turns round and sets off again)
   sk.dir = -sk.dir;
+  // (stepped aside: still where it stands)
+  sk.dodge = -(sk.dodge || 0);
+  sk.aside = -(sk.aside || 0);
+  sk.asideTo = 0;
   sk.s = end ? sk.trail.length - 0.01 : 0.01;
   sk.v = 0;
   sk.laneOffset = lane.offset;
@@ -173,6 +181,9 @@ export function advanceSkier(sk, dt, rand = Math.random) {
   sk.offset += Math.max(-0.8 * dt, Math.min(0.8 * dt, d));
   const dodge = (sk.dodging ? 0.5 : 0) - (sk.dodge || 0);
   sk.dodge = (sk.dodge || 0) + Math.max(-0.6 * dt, Math.min(0.6 * dt, dodge));
+  const rate = asideRate(sk), side = Math.max(-rate, Math.min(rate, ((sk.asideTo || 0) - (sk.aside || 0)) * 3));
+  sk.asideV = (sk.asideV || 0) + Math.max(-6 * dt, Math.min(6 * dt, side - (sk.asideV || 0)));
+  sk.aside = (sk.aside || 0) + sk.asideV * dt;
   if (sk.s > sk.trail.length) trailEnd(sk, 1, rand);
   else if (sk.s < 0) trailEnd(sk, 0, rand);
   if (sk.burstTimer !== undefined) {
@@ -180,6 +191,50 @@ export function advanceSkier(sk, dt, rand = Math.random) {
     if (sk.burstTimer < 0) {
       if (sk.burst > 0) { sk.burst = 0; sk.burstTimer = 10 + rand() * 25; } else { sk.burst = 1; sk.burstTimer = 3 + rand() * 5; }
     }
+  }
+}
+
+// Sideways (m/s): a step turn at speed, side steps standing
+const asideRate = (sk) => Math.min(1.9, 0.6 + 0.4 * sk.v);
+const OVER = 2.6; // m off the groomed snow at a pinch (a groomer coming along the whole width of the trail)
+
+/**
+ * Gives way to the player and the vehicles standing about (`bodies`, js/ski-avoid.js createSkiBodies): round them, off the
+ * trail if need be, else waiting. `positions[i]` from skierPosition(), with y where the ground is not level. Sets where
+ * each skier steps aside to and caps its `target`; before keepApart().
+ */
+export function giveWay(skiers, positions, bodies, dt) {
+  for (let i = 0; i < skiers.length; i++) {
+    const sk = skiers[i], p = positions[i];
+    if (!sk.active) continue;
+    sk.planT = (sk.planT ?? i * 0.017) - dt;
+    if (sk.planT <= 0) {
+      sk.planT = PLAN_EVERY;
+      const { pts, cum } = sk.trail, others = [];
+      for (const b of bodies) {
+        if (p.y !== undefined && Math.abs(b.y - p.y) > 2.6) continue; // (on the lift, in the air, on the bridge)
+        const o = bodyOnPath(b, pts, cum, sk.s, sk.dir, sk.v, p.x, p.z);
+        if (o) others.push(o);
+      }
+      if (!others.length) { sk.asideTo = 0; sk.pace = 1; } else {
+        const own = sk.offset * sk.dir + (sk.dodge || 0);
+        // (the others on the trail count for the line beside its own; along its own keepApart() sees to them)
+        for (let j = 0; j < skiers.length; j++) {
+          const q = skiers[j], w = positions[j];
+          if (j === i || !q.active || Math.hypot(w.x - p.x, w.z - p.z) > 30) continue;
+          const o = bodyOnPath({ x: w.x, z: w.z, vx: w.hx * q.v, vz: w.hz * q.v, fx: w.hx, fz: w.hz, halfW: 0.35, halfL: 0.9 }, pts, cum, sk.s, sk.dir, sk.v, p.x, p.z);
+          if (o && o.ds > -2 && Math.abs(o.lat - own - sk.aside) > 0.8) others.push(o);
+        }
+        const edge = (sk.trail.half || 2) - 0.4;
+        const plan = planAside({
+          v: sk.v, cruise: Math.max(1, sk.target), aside: sk.aside, target: sk.asideTo, rate: asideRate(sk) * 0.85,
+          lo: Math.min(0, -edge - own), hi: Math.max(0, edge - own), over: OVER, half: sk.style === CLASSIC ? 0.75 : 0.95, swing: () => own
+        }, others);
+        sk.asideTo = plan.aside;
+        sk.pace = plan.pace;
+      }
+    }
+    sk.target *= sk.pace;
   }
 }
 

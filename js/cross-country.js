@@ -8,10 +8,12 @@ import { surfaceHeight, groundHeight } from './terrain.js';
 import { winter } from './season.js';
 import { QUALITY } from './quality.js';
 import {
-  CLASSIC, TECH, createSkiNetwork, createSkier, skierPosition, advanceSkier, keepApart, nearbyStretches, spawnSkier,
+  CLASSIC, TECH, createSkiNetwork, createSkier, skierPosition, advanceSkier, giveWay, keepApart, nearbyStretches, spawnSkier,
   chooseTechnique, paceOnGrade
 } from './cross-country-routes.js';
 import { worldReady } from './world-ready.js';
+import { HALT_FOR, pathFrame, speedToStop } from './ski-avoid.js';
+import { Victim } from './ski-victim.js';
 
 // Cross-country skiers on the Loipen in winter (js/loipen.js draws the trails; js/cross-country-routes.js runs the
 // traffic): classic skiers in the tracks (diagonal stride, double poling on the flat, a tuck downhill) and skaters on the
@@ -733,11 +735,13 @@ export function buildCrossCountry(scene) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), tipDir = new THREE.Vector3(), out = new THREE.Vector3();
   const stats = { active: 0, drawn: 0, near: 0, classic: 0, skate: 0, techniques: {} };
   const api = { group, skiers, stats, net, timeScale: 1, enabled: true };
-  const groundAt = (x, z) => surfaceHeight(x, z, groundHeight(x, z)) + LIFT;
+  let lift = LIFT; // (less beside the trail, where the skier being posed has stepped off it)
+  const groundAt = (x, z) => surfaceHeight(x, z, groundHeight(x, z)) + lift;
+  const liftOf = (sk) => LIFT - 0.11 * smooth((Math.abs(sk.offset + (sk.dodge + sk.aside) * sk.dir) - (sk.trail.half ?? 99)) / 0.5);
   api.position = (sk) => { const p = skierPosition(sk, {}); p.y = groundAt(p.x, p.z); return p; }; // (probes, screenshots)
 
   function deactivate() {
-    for (const sk of skiers) sk.active = false;
+    for (const sk of skiers) { sk.active = false; sk.victim = null; }
     for (const l of lods) l.mesh.count = 0;
     skiMesh.count = poleMesh.count = 0;
     stats.active = stats.drawn = 0;
@@ -786,14 +790,54 @@ export function buildCrossCountry(scene) {
       const r = R.racers[i];
       if (!r) { sk.active = false; return; }
       if (!sk.active || sk.trail !== R.trail) { sk.rig.placed = false; for (const pole of sk.poles) pole.planted = pole.used = false; }
-      Object.assign(sk, { active: true, trail: R.trail, dir: 1, s: Math.max(0, Math.min(R.trail.length, r.s)), offset: r.offset, laneOffset: r.offset, dodge: 0, style: r.style, v: r.v, target: r.v, grade: r.grade || 0 });
+      Object.assign(sk, { active: true, trail: R.trail, dir: 1, s: Math.max(0, Math.min(R.trail.length, r.s)), offset: r.offset, laneOffset: r.offset, dodge: 0, aside: 0, asideTo: 0, asideV: 0, pace: 1, style: r.style, v: r.v, target: r.v, grade: r.grade || 0 });
       const tech = chooseTechnique(sk, sk.grade);
       if (tech !== sk.tech && sk.blend >= 1) { sk.prevTech = sk.tech; sk.tech = tech; sk.blend = 0; }
     });
     raceWas = wasActive = true;
   }
 
-  api.update = function update(dt, camera) {
+  // Robbed of their skis (js/ski-theft.js): on foot beside the trail, in their own clothes; back in service later
+  const robbed = [];
+  function walkers(dt, cam, bodies) {
+    for (let i = robbed.length - 1; i >= 0; i--) {
+      const sk = robbed[i], w = sk.victim;
+      if (!w) { robbed.splice(i, 1); continue; }
+      const f = pathFrame(sk.trail.pts, sk.trail.cum, sk.s, w.x, w.z, 80);
+      w.lift = LIFT - 0.11 * smooth(((f ? Math.abs(f.lat) : 99) - (sk.trail.half ?? 99)) / 0.5);
+      w.update(dt, bodies[0]);
+      sphere.center.set(w.x, w.y + 1, w.z); sphere.radius = 2.5;
+      const d = cam.distanceTo(sphere.center), seen = frustum.intersectsSphere(sphere);
+      if (d > 300 || (w.gone && (d > 90 || !seen))) { sk.victim = null; robbed.splice(i, 1); continue; }
+      const lod = lods[d > NEAR_LOD ? 1 : 0];
+      if (seen && lod.count < MAX) lod.pose.value.array.set(sk.rig.pose, lod.count++ * stride * 4);
+    }
+  }
+  /** Who is within r m of (x, z), for js/ski-theft.js: { kind, x, y, z, hx, hz, v, halted, halt(), rob() } */
+  api.victims = (x, z, r) => {
+    const out = [];
+    if (!wasActive || api.race) return out;
+    for (const sk of skiers) {
+      const p = positions[sk.id];
+      if (!sk.active || p.x === undefined || Math.abs(p.x - x) > r || Math.abs(p.z - z) > r) continue;
+      out.push({
+        kind: 'xc', x: p.x, y: p.y ?? groundAt(p.x, p.z), z: p.z, hx: p.hx, hz: p.hz, v: sk.v, halted: !!sk.halt,
+        halt: () => { sk.halt = { x, z, t: HALT_FOR }; },
+        rob(from) {
+          if (!sk.active) return null;
+          const got = { kind: 'xc', style: sk.style === CLASSIC ? 'classic' : 'skate', colour: sk.skiColor.clone(), x: p.x, z: p.z, heading: sk.rig.yaw };
+          sk.active = false; sk.halt = null;
+          const w = sk.victim = new Victim(p.x, p.z, from, (gx, gz) => surfaceHeight(gx, gz, groundHeight(gx, gz)) + (sk.victim?.lift ?? LIFT), { rig: sk.rig });
+          w.lift = LIFT;
+          robbed.push(sk);
+          return got;
+        }
+      });
+    }
+    return out;
+  };
+
+  api.update = function update(dt, camera, bodies = []) {
     if (winter.value < 0.5 || !net.trails.length || !api.enabled) {
       if (wasActive) deactivate();
       wasActive = false;
@@ -822,10 +866,11 @@ export function buildCrossCountry(scene) {
       }
       for (const sk of skiers) {
         if (count >= want) break;
-        if (sk.active) continue;
+        if (sk.active || sk.victim) continue;
         // (new skiers turn up out of sight, beyond 220 m, once the camera has settled)
         if (spawnSkier(sk, near, skiers, rand, { cx: cam.x, cz: cam.z, minDistance: fill ? 0 : 220, spacing: 20 })) {
           count++;
+          sk.halt = null;
           sk.rig.placed = false;
           for (const pole of sk.poles) pole.planted = pole.used = false;
         }
@@ -840,7 +885,10 @@ export function buildCrossCountry(scene) {
       const p = skierPosition(sk, positions[sk.id]);
       const ahead = groundAt(p.x + p.hx * 3, p.z + p.hz * 3), behind = groundAt(p.x - p.hx * 3, p.z - p.hz * 3);
       sk.grade += ((ahead - behind) / 6 - sk.grade) * Math.min(1, dt * 2);
+      p.y = groundAt(p.x, p.z);
       sk.target = paceOnGrade(sk.base, sk.grade);
+      if (sk.halt && (sk.halt.t -= dt) <= 0) sk.halt = null;
+      if (sk.halt) sk.target = Math.min(sk.target, speedToStop(sk.halt, p.x, p.z, p.hx, p.hz)); // (stopped by the player, js/ski-theft.js)
       // switching technique at the end of a cycle's half, blending the poses over a third of a second
       const tech = chooseTechnique(sk, sk.grade);
       if (tech !== sk.tech && sk.blend >= 1) {
@@ -849,6 +897,7 @@ export function buildCrossCountry(scene) {
         sk.blend = 0;
       }
     }
+    giveWay(skiers, positions, robbed.length ? bodies.concat(robbed.map((sk) => sk.victim.body)) : bodies, dt);
     keepApart(skiers, positions);
     for (const sk of skiers) if (sk.active) advanceSkier(sk, dt, rand);
     }
@@ -857,6 +906,7 @@ export function buildCrossCountry(scene) {
     projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projView);
     for (const l of lods) l.count = 0;
+    if (robbed.length) walkers(dt, cam, bodies);
     let skis = 0, poles = 0, active = 0, classic = 0;
     const techniques = {};
     for (const sk of skiers) {
@@ -867,7 +917,10 @@ export function buildCrossCountry(scene) {
       const p = skierPosition(sk, positions[sk.id]);
       const rig = sk.rig;
       // heading: turns at most ~2.5 rad/s (round at a dead end)
-      const yaw = Math.atan2(p.hx, p.hz);
+      // (stepping aside, the skis point the way they go: right of the heading is (-hz, hx))
+      const slip = sk.asideV / Math.max(sk.v, 2.2);
+      const yaw = Math.atan2(p.hx - p.hz * slip, p.hz + p.hx * slip);
+      lift = liftOf(sk);
       if (!rig.placed) { rig.yaw = yaw; rig.placed = true; }
       let dy = yaw - rig.yaw;
       dy -= Math.round(dy / TAU) * TAU;
@@ -922,6 +975,7 @@ export function buildCrossCountry(scene) {
         poleMesh.setColorAt(poles++, sk.poleColor);
       }
     }
+    lift = LIFT;
     for (const l of lods) {
       l.mesh.count = l.count;
       if (!l.count) continue;
