@@ -35,14 +35,17 @@ const DESTINATIONS = ['Filisur', 'Landquart'];
 // station: masts closer than 7 m to another are left out) with a cantilever over the track, the contact wire 4.95 m
 // above the rails, staggered ±0.2 m from mast to mast so that it wears the pantographs evenly, and the catenary wire
 // 1.1 m above it. None in the tunnels; on bridges the line follows the deck. No mast stands on a level crossing: the
-// ways are cut at their crossings, so a span point there moves along the track until the mast is clear of the road.
+// ways are cut at their crossings, so a span point there moves along the track until the mast is clear of the road, and
+// the wires go on to the way's end without one.
 const CONTACT_WIRE = 4.95, MESSENGER = 1.1, SPAN = 50, MAST_OFFSET = 2.4;
 
-function buildOverheadLine(group) {
+/** The overhead line's masts ({ x, z, base, top, yaw, wireY }) and wires (line segments' coordinates) */
+export function overheadLinePlan() {
   const ways = DAVOS_DATA.railways.filter((r) => r.kind === 'narrow_gauge' && !r.tunnel && r.pts.length >= 4);
-  const railTop = (r, x, z) => {
-    const d = r.bridge ? deckHeight(x, z) : NaN;
-    return (d === d ? d : groundHeight(x, z)) + 0.11;
+  // The ground or the deck at (x, z), whichever lies at the level `y` of the track there
+  const levelAt = (x, z, y) => {
+    const d = deckHeight(x, z), g = groundHeight(x, z);
+    return d === d && Math.abs(d - y) <= Math.abs(g - y) ? d : g;
   };
   const [minX, minZ, maxX, maxZ] = DAVOS_DATA.meta.bounds;
   const masts = [], cells = new Map(), wires = [];
@@ -64,6 +67,23 @@ function buildOverheadLine(group) {
       while (i < cum.length - 1 && cum[i] < s) i++;
       const a = pts[i - 1], b = pts[i], seg = cum[i] - cum[i - 1] || 1e-6, t = (s - cum[i - 1]) / seg;
       return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / seg, dz: (b.z - a.z) / seg };
+    };
+    // The rails' top `s` metres along the way. Where a deck lies well above the ground the track may be on it (the way's
+    // end on the slab of an underpass) or under it (a street's bridge over the line): the nearest place along the way
+    // without such a deck tells which
+    const twoLevels = (p) => deckHeight(p.x, p.z) - groundHeight(p.x, p.z) >= 2;
+    const railTop = (s) => {
+      const p = at(s);
+      if (r.bridge) { const d = deckHeight(p.x, p.z); return (d === d ? d : groundHeight(p.x, p.z)) + 0.11; }
+      if (!twoLevels(p)) return railSurfaceHeight(p.x, p.z) + 0.11;
+      for (let o = 1; o < len; o++) {
+        for (const t of [s - o, s + o]) {
+          if (t < 0 || t > len) continue;
+          const e = at(t);
+          if (!twoLevels(e)) return levelAt(p.x, p.z, railSurfaceHeight(e.x, e.z)) + 0.11;
+        }
+      }
+      return railSurfaceHeight(p.x, p.z) + 0.11;
     };
     // Level crossings beside this way (js/level-crossings-data.js), with the stretch of track their road covers
     const crossings = (LEVEL_CROSSINGS?.crossings || []).filter((c) => {
@@ -89,13 +109,21 @@ function buildOverheadLine(group) {
       }
       return s;
     };
-    let prev = null;
+    // The span points; a way's end whose mast stands back from a crossing keeps a point of the wires alone
+    const spans = [];
     for (let k = 0; k <= n; k++) {
-      const p = at(clearOfCrossings((len * k) / n));
+      const s = clearOfCrossings((len * k) / n);
+      if (k === 0 && s > 0.5) spans.push({ s: 0, k, bare: true });
+      spans.push({ s, k });
+      if (k === n && s < len - 0.5) spans.push({ s: len, k, bare: true });
+    }
+    let prev = null;
+    for (const { s, k, bare } of spans) {
+      const p = at(s);
       // Only over the map (some ways of other lines reach in from far beyond it)
       if (p.x < minX || p.x > maxX || p.z < minZ || p.z > maxZ) { prev = null; continue; }
-      const y = railTop(r, p.x, p.z);
-      const stagger = (k % 2 ? 0.2 : -0.2), nx = -p.dz, nz = p.dx; // left of the direction of the way
+      const y = railTop(s);
+      const stagger = bare ? 0 : k % 2 ? 0.2 : -0.2, nx = -p.dz, nz = p.dx; // left of the direction of the way
       const wire = { x: p.x + nx * stagger, y: y + CONTACT_WIRE, z: p.z + nz * stagger, cx: p.x, cz: p.z };
       if (prev) {
         wires.push(prev.x, prev.y, prev.z, wire.x, wire.y, wire.z);
@@ -105,18 +133,24 @@ function buildOverheadLine(group) {
         wires.push(hx, hy, hz, hx, hy + MESSENGER, hz);
       }
       prev = wire;
+      if (bare) continue;
       // (on the Wiesener Viadukt the masts stand by the north railing: the walkway runs along the south side)
       const side = VIADUCT_WAYS.has(r.id) ? -1 : 1;
       const mx = p.x + side * nx * MAST_OFFSET, mz = p.z + side * nz * MAST_OFFSET;
       if (near(mx, mz) || near(p.x - side * nx * MAST_OFFSET, p.z - side * nz * MAST_OFFSET)) continue;
-      const deckBase = deckHeight(mx, mz); // (on the lid of an underpass: not down through its roof onto the road below)
-      const mast = { x: mx, z: mz, base: deckBase === deckBase ? deckBase : groundHeight(mx, mz), top: y + CONTACT_WIRE + MESSENGER + 0.3, yaw: Math.atan2(-side * nx, -side * nz), wireY: y + CONTACT_WIRE };
+      // (on the lid of an underpass: not down through its roof onto the road below, nor up on a street's bridge over the line)
+      const mast = { x: mx, z: mz, base: levelAt(mx, mz, y), top: y + CONTACT_WIRE + MESSENGER + 0.3, yaw: Math.atan2(-side * nx, -side * nz), wireY: y + CONTACT_WIRE };
       masts.push(mast);
       const key = `${Math.floor(mx / 8)},${Math.floor(mz / 8)}`;
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(mast);
     }
   }
+  return { masts, wires };
+}
+
+function buildOverheadLine(group) {
+  const { masts, wires } = overheadLinePlan();
   if (!masts.length) return;
   const steel = new THREE.MeshStandardNodeMaterial({ color: 0x8b9095, roughness: 0.55, metalness: 0.6 });
   // Mast (an H-beam, unit height scaled per mast), and the cantilever: a tube from the mast to over the track and its stay
