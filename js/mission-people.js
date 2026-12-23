@@ -188,6 +188,54 @@ const pack = (hex, cross = null) => {
   return p;
 };
 
+// --- The tours on foot (js/missions-tour.js) -----------------------------------------------------------------------------
+/** A touring rucksack: the bag with its lid, a pocket, the side straps, the shoulder straps over the chest and the hip
+ *  belt; `reflect`: a strip that shows in a lamp's light, `poles`: two folded poles on its side (kind 3: put away there) */
+const tourPack = (hex, trim, { reflect = 0xdfe5ea, tall = 1 } = {}) => {
+  const p = [
+    part(new THREE.CapsuleGeometry(0.135, 0.22 * tall, 5, 12).scale(1, 1, 0.62).translate(0, 1.24, -0.215), hex, B.CHEST, PACK),
+    part(new THREE.CapsuleGeometry(0.075, 0.13, 4, 10).rotateZ(Math.PI / 2).scale(1, 0.62, 1).translate(0, 1.44 + 0.03 * tall, -0.2), trim, B.CHEST, PACK), // the lid
+    part(new THREE.CapsuleGeometry(0.085, 0.09, 4, 10).scale(1, 1, 0.5).translate(0, 1.18, -0.3), trim, B.CHEST, PACK), // the pocket
+    part(boxOf(0.13, 0.018, 0.006, 0, 1.255, -0.334), reflect, B.CHEST, PACK), part(boxOf(0.02, 0.05, 0.008, 0, 1.36, -0.298), reflect, B.CHEST, PACK),
+    part(boxOf(0.27, 0.05, 0.02, 0, 1.04, 0.135), STRAP, B.PELVIS, PACK), part(boxOf(0.05, 0.036, 0.012, 0, 1.04, 0.15), METAL, B.PELVIS, PACK)
+  ];
+  for (const s of SIDES) {
+    p.push(part(rod([0.09 * s, 1.44, -0.12], [0.105 * s, 1.5, -0.02], 0.02, 6), STRAP, B.CHEST, PACK), part(rod([0.105 * s, 1.5, -0.02], [0.11 * s, 1.4, 0.105], 0.02, 6), STRAP, B.CHEST, PACK));
+    p.push(part(rod([0.11 * s, 1.4, 0.105], [0.125 * s, 1.2, 0.135], 0.018, 6), STRAP, B.CHEST, PACK), part(rod([0.125 * s, 1.2, 0.135], [0.165 * s, 1.1, -0.06], 0.013, 5), STRAP, B.CHEST, PACK));
+    p.push(part(rod([0.13 * s, 1.06, -0.2], [0.13 * s, 1.4, -0.2], 0.012, 5), trim, B.CHEST, PACK), part(rod([0.15 * s, 1.04, 0.1], [0.16 * s, 1.04, -0.1], 0.02, 5), STRAP, B.PELVIS, PACK));
+  }
+  return p;
+};
+/** A headlamp over a cap: the strap round the head, the lamp on the brow (its light: js/missions-hike.js) */
+const headlampOn = (h, hex = 0x2a3036) => {
+  const phi = h.eyes - 0.5, out = 0.03, s = Math.sin(phi), y = h.y + Math.cos(phi) * (h.ry + out), z = h.z + s * (h.rz + out);
+  return [part(headBand(h, out, phi - 0.09, phi + 0.09, 0, Math.PI * 2, 22), 0xe2582a, B.HEAD), part(boxOf(0.06, 0.042, 0.03, 0, y, z + 0.008, -0.12), hex, B.HEAD), part(new THREE.CylinderGeometry(0.014, 0.014, 0.008, 10).rotateX(Math.PI / 2 - 0.12).translate(0, y, z + 0.026), 0xfffbea, B.HEAD)];
+};
+/** A touring helmet, its goggles pushed up on the way up (kind 2) and on the eyes on the way down (kind 4) */
+const tourHelmet = (h, hex, lens) => [
+  ...helmet(h, hex), ...helmet(h, hex, { goggles: 0x1b1d22, lens }).slice(1).map((p) => ({ ...p, kind: SKIS })), ...helmet(h, hex, { goggles: 0x15171b, lens, worn: true }).slice(1).map((p) => ({ ...p, kind: SPLINT }))
+];
+/** The poles pushed together and strapped to the rucksack's side (kind 3) */
+const foldedPoles = () => [0, 1].flatMap((i) => [part(rod([0.165 + 0.02 * i, 0.98, -0.2 - 0.03 * i], [0.15 + 0.02 * i, 1.62, -0.21 - 0.03 * i], 0.009, 5), METAL, B.CHEST, POLES), part(rod([0.15 + 0.02 * i, 1.6, -0.21 - 0.03 * i], [0.147 + 0.02 * i, 1.72, -0.21 - 0.03 * i], 0.016, 6), 0x17181b, B.CHEST, POLES)]);
+/** Soft snowboard boots over the shoes */
+const softBoots = (hex, seg = 12) => SIDES.flatMap((s, i) => {
+  const [, shin, own] = LEG[i], x = 0.09 * s;
+  const sole = (y, w, zb, zf) => (a) => { const c = Math.cos(a), n = Math.sin(a), e = (v) => Math.sign(v) * Math.abs(v) ** 0.6; return [x + 0.01 * s + e(c) * w, y, (n >= 0 ? e(n) * zf : e(n) * zb) + 0.03]; };
+  return [
+    part(rings([sole(-0.012, 0.06, 0.12, 0.16), sole(0.05, 0.062, 0.12, 0.16), sole(0.1, 0.058, 0.115, 0.11), sole(0.16, 0.055, 0.105, 0.05)], seg), hex, own),
+    part(rings([sole(0.12, 0.06, 0.11, 0.055), sole(0.3, 0.068, 0.11, 0.055), sole(0.305, 0.055, 0.1, 0.045)], seg), hex, shin), part(boxOf(0.03, 0.12, 0.012, x + 0.01 * s, 0.2, 0.09, -0.1), STRAP, shin)
+  ];
+});
+/** The two halves of a splitboard as skis (kind 2), tied to the toes: the heel comes up off them (js/missions-tour.js) */
+const splitSkis = (hex, tip) => SIDES.flatMap((s, i) => {
+  const toe = LEG[i][3], x = 0.1 * s, y = -0.034;
+  return [
+    part(boxOf(0.125, 0.014, 1.26, x, y, 0.09), hex, toe, SKIS), part(boxOf(0.123, 0.014, 0.17, x, y + 0.016, 0.795, -0.2), tip, toe, SKIS), part(boxOf(0.1, 0.014, 0.1, x, y + 0.052, 0.92, -0.36), tip, toe, SKIS), part(boxOf(0.115, 0.014, 0.14, x, y + 0.012, -0.6, 0.18), tip, toe, SKIS),
+    part(boxOf(0.1, 0.004, 1.4, x, y - 0.009, 0.1), 0x7a2fb5, toe, SKIS), // the skin under it
+    part(boxOf(0.09, 0.02, 0.05, x, y + 0.016, 0.15), METAL, toe, SKIS)
+  ].concat([part(boxOf(0.1, 0.02, 0.27, x, -0.02, 0.02), STRAP, LEG[i][2], SKIS), part(boxOf(0.1, 0.17, 0.022, x, 0.07, -0.115, -0.15), STRAP, LEG[i][2], SKIS), part(boxOf(0.13, 0.03, 0.045, x, 0.075, 0.1, 0.5), STRAP, LEG[i][2], SKIS)]); // the binding: with the foot
+});
+
 // --- What is printed on a jacket: one small canvas, its left half the back (0.3 m square), its right half the chest ----
 const canvas2d = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const PRINTS = {
@@ -267,7 +315,27 @@ export const OUTFITS = {
     top: 0xffffff, hem: 0.885, puff: 0.02, legs: 0xffffff, hands: 0x1b1d22, shoes: 0x202329,
     gear: (h) => [neckRing(h, JACKET), ...helmet(h, ACCENT, { goggles: 0x15171b, lens: LENS, worn: true }), ...skiBoots(0x2a2d33, METAL, SKIS, h.low ? 6 : 12), ...skis(ACCENT), ...poles(METAL), ...snowboard(ACCENT, 0x3a332c, h.low ? 6 : 12)]
   },
-  skier2: { top: 0xe8862a, top2: 0x2b2f38, split: 1.12, hem: 0.88, puff: 0.018, legs: 0x23303f, hands: 0x23262c, shoes: 0x202329, gear: (h) => [neckRing(h, 0xe8862a), ...beanie(h, 0xe9e4d6, 0xe8862a, 0xe9e4d6), ...skiBoots(0x24272d)] }
+  skier2: { top: 0xe8862a, top2: 0x2b2f38, split: 1.12, hem: 0.88, puff: 0.018, legs: 0x23303f, hands: 0x23262c, shoes: 0x202329, gear: (h) => [neckRing(h, 0xe8862a), ...beanie(h, 0xe9e4d6, 0xe8862a, 0xe9e4d6), ...skiBoots(0x24272d)] },
+  // the tours on foot (js/missions-tour.js): the hiker before dawn with her headlamp, by day without a cap; the
+  // two on the splitboard tour: `skis` on skins (the goggles pushed up, Reto's halves), `splint` riding (the goggles on,
+  // Reto's board), `poles` folded on the rucksack
+  hikerNight: {
+    top: 0x2f7f86, top2: 0x23303a, split: 1.2, hem: 0.87, puff: 0.014, legs: 0x33363c, hands: 0x1b1d22, shoes: 0x5a4330, band: 0xdfe5ea, bands: [1.19, 1.205, 9, 9],
+    gear: (h) => [neckRing(h, 0x2f7f86), ...beanie(h, 0xb8472f, 0x8e3422), ...headlampOn(h), ...tourPack(0xc9562b, 0x2b3036)]
+  },
+  hikerDay: {
+    top: 0xd9772e, top2: 0xb75d1f, split: 1.24, hem: 0.87, puff: 0.01, legs: 0x4a4a42, shoes: 0x5a4330,
+    gear: (h) => [neckRing(h, 0xb75d1f, { y1: 1.52 }), ...tourPack(0x2f6f8f, 0x23303a)]
+  },
+  tourer: {
+    top: 0x1f8f8a, top2: 0x176a67, split: 1.22, hem: 0.87, puff: 0.018, legs: 0x23262b, hands: 0x1b1d22, shoes: 0x2a2d33,
+    gear: (h) => [neckRing(h, 0x176a67), ...tourHelmet(h, 0xe2553a, 0xf07a1a), ...softBoots(0x3a3f46), ...tourPack(0x2c3540, 0xe2553a, { tall: 1.15 }), ...foldedPoles()]
+  },
+  tourerReto: {
+    top: 0xf2c014, top2: 0x2b3a5c, split: 1.3, hem: 0.87, puff: 0.018, legs: 0x1c2a4a, hands: 0x17181b, shoes: 0x2a2d33,
+    gear: (h) => [neckRing(h, 0x2b3a5c), ...tourHelmet(h, 0x1f5fd1, 0x37b6c9), ...softBoots(0x3a332c), ...tourPack(0x7c2b33, 0x23262b, { tall: 1.15 }), ...foldedPoles(),
+      ...splitSkis(0x1f5fd1, 0xf2c014), ...snowboard(0x1f5fd1, 0x3a332c, 12).map((p) => ({ ...p, kind: SPLINT }))]
+  }
 };
 
 /**
@@ -296,6 +364,13 @@ function dressArrays(source, outfit, lofted, female, low = false) {
     for (let c = 0; c < 3; c++) sums[f * 3 + c] += nor[i * 3 + c];
   }
   const hem = outfit.hem ?? 0.9, dyed = outfit.top !== undefined;
+  // (`belly`: a stouter body, so many m more in front at the waist, half of it round the sides and none at the shoulders)
+  if (outfit.belly) for (let i = 0; i < n; i++) {
+    const bone = skin[i * 4], y = pos[i * 3 + 1];
+    if ((bone !== B.PELVIS && bone !== B.CHEST) || y < 0.86 || y > 1.4) continue;
+    const k = Math.sin(((y - 0.86) / 0.54) * Math.PI) * outfit.belly, z = pos[i * 3 + 2];
+    pos[i * 3] *= 1 + 2.4 * k; pos[i * 3 + 2] += z > 0 ? k * Math.min(1, z / 0.05) : -k * 0.25;
+  }
   const SKIN = [0.62, 0.36, 0.24], HAIR = [0.05, 0.035, 0.025];
   for (let i = 0; i < n; i++) {
     const bone = skin[i * 4 + 2] > 0.5 ? skin[i * 4 + 1] : skin[i * 4], y = pos[i * 3 + 1], x = Math.abs(pos[i * 3]);
@@ -389,6 +464,12 @@ function outfitMaterial(pose, slot, map, print, o, crowd = false) {
   })();
   const tex = texture(map, uv()), z = attribute('zone', 'vec4').mul(vec4(KINDS, KINDS, KINDS, KINDS)), g = attribute('gear', 'vec4');
   const isGear = step(0.5, z.w);
+  // (o.hair: gone grey, js/stop-people.js: the dark of the figure's texture on the head, but not in the face; a shader of its own)
+  const aged = o.hair === undefined ? tex.rgb : Fn(() => {
+    const at = attribute('position', 'vec3'), lum = dot(tex.rgb, vec3(0.3, 0.59, 0.11)), head = step(abs(attribute('skin', 'vec4').x.mul(255).sub(B.HEAD)), 0.5);
+    const off = max(step(at.z, 0.045), smoothstep(1.735, 1.75, at.y)), dark = smoothstep(0.2, 0.1, lum).mul(head).mul(off).mul(isGear.oneMinus());
+    return mix(tex.rgb, col(o.hair).mul(lum.mul(5).add(0.45)), dark);
+  })();
   const dressed = Fn(() => {
     const p = attribute('position', 'vec3').toVar(), x = abs(p.x), arm = step(0.5, g.w);
     // the folds: the texture against its own blur, whatever colour the cloth had
@@ -410,7 +491,7 @@ function outfitMaterial(pose, slot, map, print, o, crowd = false) {
     const neck = cut.y.add(max(0, x.sub(0.065)).mul(2.6)).add(step(p.z, -0.04).mul(0.02)).add(arm); // (over the shoulders it goes on up)
     const covered = z.x.mul(smoothstep(neck.add(0.004), neck.sub(0.004), p.y));
     const gear = crowd ? mix(mix(g.rgb, top, step(0.15, g.w)), accent, step(0.45, g.w)) : g.rgb;
-    return mix(mix(mix(mix(tex.rgb, printed, covered), hands.mul(folds), z.y.mul(use.z)), shoes.mul(folds), z.z.mul(use.w)), gear, isGear);
+    return mix(mix(mix(mix(aged, printed, covered), hands.mul(folds), z.y.mul(use.z)), shoes.mul(folds), z.z.mul(use.w)), gear, isGear);
   })();
   mat.colorNode = dressed;
   const lit = uniform(0); // (a lamp's light on all of them: js/missions-ambulance.js, in the box)
@@ -418,6 +499,7 @@ function outfitMaterial(pose, slot, map, print, o, crowd = false) {
   mat.opacityNode = mix(tex.a, float(1), isGear);
   mat.roughnessNode = mix(float(0.82), float(0.5), isGear);
   mat.userData.show = show;
+  mat.userData.dye = { top, top2, legs, use }; // (other colours for the same clothes: js/stop-people.js)
   mat.userData.lit = lit;
   return mat;
 }
@@ -885,3 +967,5 @@ export const headingTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 export const turnTowards = (a, b, most) => wrap(a + Math.max(-most, Math.min(most, wrap(b - a))));
 /** Fewer different figures on a phone: each is a texture of its own */
 export const fewer = () => !!QUALITY.mobile;
+// (what js/stop-people.js makes its travellers' clothes and its people of)
+export { Figure, B as BONES, part, boxOf, rod, rings, shell, neckRing, beanie, skiBoots, pack };

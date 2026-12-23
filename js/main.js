@@ -1615,7 +1615,7 @@ async function initApp() {
   const skyGliders = QUALITY.mobile ? null : buildSkyGliders(scene, { weather: () => weatherNow });
   glidingNow = () => freeFlight.gliding; // (only now: building it lists the actions, and they ask)
   // Money in the open world (js/side-income-world.js): taxi rides for whoever drives a car, bottles and crystals to pick up
-  const sideIncome = buildSideIncome({ scene, controllerManager, missions, mapSystem, gta, vbd, wallet: missions.wallet, flashFrancs: missions.flashFrancs });
+  const sideIncome = buildSideIncome({ scene, controllerManager, missions, mapSystem, gta, vbd, wallet: missions.wallet, flashFrancs: missions.flashFrancs, guests: trafficSystem.guests });
   // The player's homes (js/homebase-world.js): for sale at their doors, their cars in the bays, let during the WEF
   const homebase = buildHomebase({ scene, controllerManager, missions, mapSystem, gta, wallet: missions.wallet, flashFrancs: missions.flashFrancs, say: sideIncome.say, fastForward, teleport: userTeleport, salary: () => missions.salaryPerHour() });
   // «Hochsaison» (js/story-world.js): the story's chapters over the money, the missions and the homes; a thread, no mode

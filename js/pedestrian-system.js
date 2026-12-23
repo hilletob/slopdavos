@@ -39,6 +39,8 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   // One instanced draw per level of detail; every pedestrian has a PersonRig that plants its footsteps on the
   // sidewalk (no sliding), with their own build, height, sex, hair, clothes and gait
   const pedCrowd = new PersonCrowd(NUM_PEDS);
+  // Others drawn with them, posed by whoever put them in: { rig, x, z, shown } (js/stop-people.js on phones)
+  const guests = new Set();
   // Motion-captured stances (js/person-clips.js) for whoever stands: idling at a curb or a stop, talking & listening
   let clips = null;
   loadPersonClips().then((lib) => { clips = lib; }).catch((e) => console.warn(e));
@@ -689,10 +691,11 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       walk(p, dt);
       renderPed(p, dt);
     }
+    for (const g of guests) if (g.shown) pedCrowd.add(g.rig, Math.hypot(g.x - focusX, g.z - focusZ));
     pedCrowd.end();
   }
 
-  return { peds, meshes: pedCrowd.meshes, update, setGates(list) { gates = list; } };
+  return { peds, guests, meshes: pedCrowd.meshes, update, setGates(list) { gates = list; } };
 }
 
 export { createPedestrianSystem };

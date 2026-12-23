@@ -18,12 +18,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fromArrayBuffer } from 'geotiff';
-import { FRAME, lonLatToWorld } from '../js/davos-frame.js';
+import { lonLatToWorld } from '../js/davos-frame.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { polygons } from './osm-geometry.mjs';
 import { fillStreetHoles } from './street-holes.mjs';
-import { parseTerrain, plainHeight, fineSlot, WALL_KINDS } from '../js/terrain-grid.js';
+import { plainHeight, fineSlot } from '../js/terrain-grid.js';
+import { loadModel, model, readTerrain, terrainBytes } from './terrain-file.mjs';
 import { benchHalf, isBenched } from '../js/path-bench.js';
 import { CULVERT_IN, CULVERT_OUT, MOUTH, WALL_L, WALL_R, SILL, BRIDGED, encodeChannels, indexChannels, channelAt, makeChannel, orient, stretchCorners } from '../js/channels.js';
 
@@ -45,39 +45,8 @@ const FREEBOARD = 0.3; // m
 const MIN_RUN = 30; // m of channel worth cutting
 const RIM_REACH = [0, 9, 7], RIM_TALL = 4.5; // m from the stones to a rim, m over the water, at most
 
-// --- The 2 m model ---------------------------------------------------------------------------------------------------------
-const CACHE = path.join(DIR, 'data', 'cache', 'swissalti3d'), TILES = new Map();
-{
-  const latest = new Map();
-  for (const f of fs.readdirSync(CACHE)) { const m = /_(\d{4})_(\d{4})-(\d{4})_/.exec(f); if (m && (!latest.has(`${m[2]}-${m[3]}`) || latest.get(`${m[2]}-${m[3]}`).year < +m[1])) latest.set(`${m[2]}-${m[3]}`, { f, year: +m[1] }); }
-  for (const [k, { f }] of latest) TILES.set(k, f);
-}
-const loaded = new Map();
-async function loadTiles(x0, x1, z0, z1) {
-  for (let e = Math.floor((x0 + FRAME.E0 - 3) / 1000); e <= Math.floor((x1 + FRAME.E0 + 3) / 1000); e++) for (let n = Math.floor((FRAME.N0 - z1 - 3) / 1000); n <= Math.floor((FRAME.N0 - z0 + 3) / 1000); n++) {
-    const k = e * 10000 + n;
-    if (loaded.has(k)) continue;
-    const f = TILES.get(`${e}-${n}`);
-    if (!f) { loaded.set(k, null); continue; }
-    const b = fs.readFileSync(path.join(CACHE, f)), image = await (await fromArrayBuffer(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))).getImage();
-    loaded.set(k, { w: image.getWidth(), h: image.getHeight(), d: (await image.readRasters())[0], nodata: image.getGDALNoData() });
-  }
-}
-function pixel(e, n) {
-  const E = Math.floor(e / 1000), N = Math.floor(n / 1000), t = loaded.get(E * 10000 + N);
-  if (!t) return NaN;
-  const i = Math.floor((e - E * 1000) / 1000 * t.w), j = Math.min(t.h - 1, Math.floor((N * 1000 + 1000 - n) / 1000 * t.h)), v = t.d[j * t.w + i];
-  return v === t.nodata || v < -1000 ? NaN : v;
-}
-/** The model's height at a world point, over FRAME.H0, bilinear between its pixels */
-function model(x, z) {
-  const e = FRAME.E0 + x, n = FRAME.N0 - z, e0 = Math.floor((e - 1) / 2) * 2 + 1, n0 = Math.floor((n - 1) / 2) * 2 + 1, u = (e - e0) / 2, v = (n - n0) / 2;
-  return (pixel(e0, n0) * (1 - u) + pixel(e0 + 2, n0) * u) * (1 - v) + (pixel(e0, n0 + 2) * (1 - u) + pixel(e0 + 2, n0 + 2) * u) * v - FRAME.H0;
-}
-
 // --- The terrain as it is ----------------------------------------------------------------------------------------------------
-const raw = fs.readFileSync(IN), file = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
-const grid = parseTerrain(file);
+const { raw, grid } = readTerrain(IN);
 grid.channels = null;
 const { cols, rows, cell, minX, minZ, heights, fine } = grid, R = fine.R, V = R + 1;
 const inside = (x, z) => x > minX + 20 && x < grid.maxX - 20 && z > minZ + 20 && z < grid.maxZ - 20;
@@ -184,7 +153,7 @@ for (const T of TIERS) {
     // (the part over the map: from the first to the last point in it)
     let S = resample(line.slice(line.indexOf(inFrame[0]), line.indexOf(inFrame.at(-1)) + 1));
     const xs = S.map((p) => p.x), zs = S.map((p) => p.z);
-    for (let i = 0; i < S.length; i += 20) await loadTiles(Math.min(...xs.slice(i, i + 21)) - 60, Math.max(...xs.slice(i, i + 21)) + 60, Math.min(...zs.slice(i, i + 21)) - 60, Math.max(...zs.slice(i, i + 21)) + 60);
+    for (let i = 0; i < S.length; i += 20) await loadModel(Math.min(...xs.slice(i, i + 21)) - 60, Math.max(...xs.slice(i, i + 21)) + 60, Math.min(...zs.slice(i, i + 21)) - 60, Math.max(...zs.slice(i, i + 21)) + 60);
     S = S.slice(S.findIndex((p) => Number.isFinite(model(p.x, p.z)))); // (and over the model)
     while (S.length && !Number.isFinite(model(S.at(-1).x, S.at(-1).z))) S.pop();
     if (S.length < 4) continue;
@@ -584,29 +553,10 @@ grid.channels = C;
 
 // --- The file: the same sections with the new heights, and the channels ------------------------------------------------------------
 {
-  const H16 = Int16Array.from(heights, (h) => Math.round(h / 0.1)), out = [Buffer.from(raw.subarray(0, 24)), Buffer.from(H16.buffer)];
-  const cells = [...fine.slot.keys()], head = Buffer.alloc(10), VV = V * V;
-  head.write('FIN1', 0, 'ascii'); head.writeUInt16LE(R, 4); head.writeUInt32LE(cells.length, 6);
-  const res = new Int16Array(cells.length * VV);
-  cells.forEach((k, m) => { const o = fine.slot.get(k); for (let v = 0; v < VV; v++) res[m * VV + v] = Math.round(fine.res[o + v] * 100); });
-  out.push(head, Buffer.from(Uint32Array.from(cells).buffer), Buffer.from(res.buffer));
-  if (fine.cuts?.size) {
-    const h = Buffer.alloc(8); h.write('CUT2', 0, 'ascii'); h.writeUInt32LE(fine.cuts.size, 4); out.push(h);
-    for (const c of fine.cuts.values()) {
-      const m = c.chords.length, b = Buffer.alloc(5 + m * 20 + 1 + (VV << m) * 2);
-      b.writeUInt32LE(c.k, 0); b.writeUInt8(m, 4);
-      let kinds = 0;
-      c.chords.forEach((ch, i) => { const o = 5 + i * 20; b.writeFloatLE(ch.ax, o); b.writeFloatLE(ch.az, o + 4); b.writeFloatLE(ch.bx, o + 8); b.writeFloatLE(ch.bz, o + 12); b.writeUInt16LE(ch.wall, o + 16); b.writeUInt16LE(ch.seq | (ch.left ? 0x4000 : 0), o + 18); kinds |= WALL_KINDS.indexOf(ch.kind) << (i * 2); });
-      b.writeUInt8(kinds, 5 + m * 20);
-      for (let v = 0; v < VV << m; v++) b.writeInt16LE(Math.round(fine.cutRes[c.at + v] * 100), 6 + m * 20 + v * 2);
-      out.push(b);
-    }
-  }
-  const chn = encodeChannels(channels);
-  out.push(Buffer.from(chn));
+  const all = terrainBytes(raw, grid, channels), size = encodeChannels(channels).length;
   // (and the streets' level once more where the new ground reaches into a carriageway, tools/street-holes.mjs)
-  const all = Buffer.concat(out), { buffer, spots, moved } = fillStreetHoles(all.buffer.slice(all.byteOffset, all.byteOffset + all.byteLength));
+  const { buffer, spots, moved } = fillStreetHoles(all.buffer.slice(all.byteOffset, all.byteOffset + all.byteLength));
   fs.writeFileSync(OUT, Buffer.from(buffer));
   log(`${spots.length} pits in the streets filled (${moved} vertices)`);
-  log(`wrote ${OUT}: ${(fs.statSync(OUT).size / 1048576).toFixed(2)} MB (${(raw.length / 1048576).toFixed(2)} before), the channels ${(chn.length / 1024).toFixed(0)} KB`);
+  log(`wrote ${OUT}: ${(fs.statSync(OUT).size / 1048576).toFixed(2)} MB (${(raw.length / 1048576).toFixed(2)} before), the channels ${(size / 1024).toFixed(0)} KB`);
 }

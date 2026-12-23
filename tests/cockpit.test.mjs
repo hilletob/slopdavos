@@ -63,7 +63,8 @@ test('the T3: the seat on the left over the front axle, the same seat in the mod
   assert.ok(y > 1.3 && y < 1.79, 'in the windows\' band');
   assert.ok(z > 0.9 && z < 1.7, 'forward control');
   assert.equal(T3_COCKPIT.bonnet, null, 'no bonnet to see');
-  assert.deepEqual(T3_COCKPIT.dials.map((d) => d.kind), ['fuel', 'speed']);
+  assert.deepEqual(T3_COCKPIT.dials.map((d) => d.kind), ['speed', 'fuel']);
+  assert.ok(T3_COCKPIT.cluster.width > 0.36 * T3_COCKPIT.cluster.scale && T3_COCKPIT.extras.includes('t3'), 'its own broad binnacle');
 });
 
 test('every traffic body: the eye under the roof behind the windscreen, on the left, the body\'s bonnet ahead', () => {

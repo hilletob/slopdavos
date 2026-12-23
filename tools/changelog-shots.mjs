@@ -20,7 +20,7 @@ const bus = (ref) => `${ROAD}
 const car = (kinds, paint, police = false) => `${ROAD} globalThis.OWN = null; ${EMPTY}
   const cars = d.trafficSystem.cars, v = ${JSON.stringify(kinds)}.map((k) => cars.find((c) => c.bodyType === k && !!c.isPolice === ${police} && (k === 'taxi' || !c.isTaxi))).find(Boolean);
   for (const c of new Set(['cars', 'quads', 'bikes'].flatMap((k) => d.trafficSystem[k] || []))) if (c !== v) { c.parked = true; c.edge = null; c.x = c.prevX = 9e3; c.z = c.prevZ = 9e3; }
-  Object.assign(v, { edge: null, parked: true, held: false, x: p.x, prevX: p.x, z: p.z, prevZ: p.z, yaw, yawOffset: 0, pitch: 0, roll: 0, tx: Math.sin(yaw), tz: Math.cos(yaw), y: y + 0.02 });
+  Object.assign(v, { edge: null, parked: true, held: false, x: p.x, prevX: p.x, z: p.z, prevZ: p.z, yaw, yawOffset: 0, blink: 0, pitch: 0, roll: 0, tx: Math.sin(yaw), tz: Math.cos(yaw), y: y + 0.02 });
   v.paint?.splice?.(0, 3, ...${JSON.stringify(paint)}); globalThis.KEEP = setInterval(() => { v.kerbLift = 0; }, 50);
   return { x: p.x, y, z: p.z, yaw };`;
 const HOMES = { v: 1, owned: { talstrasse: {}, dorf: {}, matta: {}, kongress: {} }, rented: { frauenkirch: true }, owed: 0, minutes: 0, rent: 0, salary: 0 };
@@ -100,6 +100,18 @@ const funicular = (index, share) => `const d = __slopdavos; globalThis.OWN = nul
 // (a stretch of the Landwasser: the frame on its water at (x, y, z), y the survey's level there, yaw downstream)
 const river = (x, y, z, yaw) => `const d = __slopdavos; globalThis.OWN = null; d.teleportXZ(${x} + Math.cos(${yaw}) * -26, ${z} + Math.sin(${yaw}) * 26, 0);
   await new Promise((r) => setTimeout(r, 9000)); return { x: ${x}, y: ${y}, z: ${z}, yaw: ${yaw} };`;
+// (the people waiting at the stop `name` of a line, the player's bus on its way in, `back` m before it; the frame where its front
+// comes to stand: on them the light column of the job, left out here)
+const busStop = (ref, name, back) => `const d = __slopdavos, V = d.vbd, S = d.sideIncome, r = V.routes.find((q) => q.ref === '${ref}' && q.stops.some((s, i) => i && s.name === '${name}' && i < q.stops.length - 1)), i = r.stops.findIndex((s) => s.name === '${name}'), st = r.stops[i];
+  const p = V.pointAt(r, st.s, {}), b = V.buses.find((q) => q.ref === '${ref}'), m = V.pointAt(r, st.s - 6 - ${back}, {}), yaw = Math.atan2(m.dx, m.dz), y = d.controllerManager.getGroundHeight(m.x, m.z, 'car'); globalThis.OWN = b;
+  d.teleportXZ(p.x + p.dz * 14 + p.dx * 25, p.z - p.dx * 14 + p.dz * 25, 0); await new Promise((q) => setTimeout(q, 9000)); V.hold(b); ${EMPTY} let on = false;
+  S.update = (dt) => {
+    V.pose(b, { x: m.x, y: y + 0.05, z: m.z, yaw, speed: 0, dt, solid: false }); d.trafficSystem.group.visible = false;
+    if (!on) { on = true; V.setRoute(b, r, st.s - 6 - ${back}, i ? r.stops[i - 1].s : -1); }
+    S.bus.update(dt, b, { x: m.x, z: m.z, y, heading: yaw, speed: 0, driving: true }); S.people?.update(dt, { x: m.x, z: m.z, y, yaw, speed: 0.5, half: 6, halfW: 1.3, bus: true }, m.x, m.z);
+    d.scene.getObjectByName('SideIncome').traverse((o) => { if (o.name === 'MissionTarget') o.visible = false; });
+  };
+  await new Promise((q) => setTimeout(q, 9000)); return { x: p.x, y: d.controllerManager.getGroundHeight(p.x, p.z, 'person'), z: p.z, yaw: Math.atan2(p.dx, p.dz) };`;
 const CLOSE = { eye: [3.9, 1.7, 5.8], at: [0, 0.85, 0], fov: 36 }, LORRY = { eye: [5.6, 2.3, 8.6], at: [0, 1.4, 0], fov: 38 };
 const SUBJECTS = {
   estate: { near: 'road', stage: car(['sedan'], [0.1, 0.2, 0.42]), ...CLOSE },
@@ -120,6 +132,8 @@ const SUBJECTS = {
   rega: { mission: 'rega-rettung', stage: mission, eye: [6.5, 2.4, 9.5], at: [0, 1.4, -1], fov: 42 },
   'bus-front': { near: 'road', stage: bus('301'), eye: [5.6, 1.8, 13.5], at: [0.3, 1.6, 2.2], fov: 30 },
   'bus-rear': { near: 'road', stage: bus('303'), eye: [4.8, 2.3, -14.5], at: [0, 1.6, -3.2], fov: 27 },
+  t3: { near: 'road', stage: car(['t3'], [0.0252, 0.0395, 0.445]), eye: [3.7, 1.6, 5.9], at: [0, 0.95, 0], fov: 36 },
+  't3-rear': { near: 'road', stage: car(['t3'], [0.0252, 0.0395, 0.445]), eye: [3.5, 1.75, -6.0], at: [0, 0.95, -0.1], fov: 36 },
   van: { near: 'road', stage: car(['pv5', 'van'], [0.5, 0.62, 0.66]), eye: [3.7, 1.6, 5.6], at: [0, 0.9, 0], fov: 36 },
   bike: { mode: 'cyclist', stage: `const d = __slopdavos, e = d.controllerManager.getActiveEntity(); d.trafficSystem.group.visible = false; return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`, eye: [3.4, 1.35, 1.1], at: [0, 0.85, 0], fov: 34 },
   mtb: { mission: 'mtb-race', stage: mission, eye: [3.4, 1.35, 1.1], at: [0, 0.85, 0], fov: 34 },
@@ -144,6 +158,7 @@ const SUBJECTS = {
   parsennbahn: { near: 'track', track: [0, 0.62], stage: funicular(0, 0.62), eye: [8.5, -5.6, -24], at: [-0.8, -1.4, -7], fov: 40 },
   'parsennbahn-upper': { query: 'winter', near: 'track', track: [2, 0.575], stage: funicular(2, 0.575), eye: [22, -1.5, -24], at: [-1, 0.2, -1], fov: 40 },
   schatzalpbahn: { near: 'track', track: [1, 0.5], stage: funicular(1, 0.5), eye: [3.6, -6.2, -19], at: [1.5, -1.2, -3], fov: 40 },
+  'bus-stop': { query: 'winter', near: 'road', stage: busStop('301', 'Postplatz', 14), eye: [0.5, 1.8, 3.6], at: [-4.1, 1.05, -4.5], fov: 44 },
   river: { near: 'road', stage: river(670.3, -12.6, -870, -0.12), eye: [-8, 5.2, 0], at: [0.5, 0.4, 22], fov: 50 },
   'river-bridge': { near: 'road', stage: river(686, -10.7, -996, -0.13), eye: [-7, 4.2, 0], at: [0, 0.6, 18], fov: 50 },
   groomer: { query: 'winter', near: 'groomer', stage: `const d = __slopdavos, e = d.controllerManager.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`, eye: [-6.2, 3, -8.6], at: [0, 1.15, -0.6], fov: 40 }

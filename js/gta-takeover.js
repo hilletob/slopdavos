@@ -446,7 +446,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   }
 
   // --- The driver walking off ---------------------------------------------------------------------------------------------
-  let walker = null;
+  let walker = null, driverOut = null; // (driverOut: js/stop-people.js flee, a real figure for the driver; else the simple one)
   function flee(x, z, yaw, out, horn, along = 0.9) {
     walker ??= { mesh: createHelper(), t: 0 };
     if (!walker.mesh.parent) scene.add(walker.mesh);
@@ -457,7 +457,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     const dx = lx * 0.8 - Math.sin(yaw) * 0.6, dz = lz * 0.8 - Math.cos(yaw) * 0.6, l = Math.hypot(dx, dz);
     walker.dx = dx / l; walker.dz = dz / l;
     walker.t = 0;
-    walker.mesh.visible = true;
+    walker.mesh.visible = !driverOut?.(walker.x, walker.z, walker.dx, walker.dz);
     if (horn && audio?.ready && audio.enabled) {
       try { audio.emit('horn', { id: walker, x, y: car.position.y, z, heading: yaw, seed: 9 }, { intensity: 0.85, priority: true }); } catch { /* (no sound) */ }
     }
@@ -593,6 +593,8 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     /** Did a plough or a car of the player's go back to its place since the last call? (js/gta.js: the colliders anew) */
     standsMoved() { const m = moved; moved = false; return m; },
     ploughs, garage,
+    /** Who plays the driver walking off (js/side-income-world.js) */
+    set driverOut(fn) { driverOut = fn; },
     /** Where the pedestrian gets out of the worn body: its footprint and door (js/vehicle-depots.js exitSpots) */
     footprint() {
       if (!body || !car.dims) return null;

@@ -1,13 +1,19 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
-import { createRiderFigure } from './winter-sports.js';
 import { touchLabel, edge } from './missions-ice.js';
 import { createToast, particles } from './missions-kit.js';
+import { painted } from './missions-props.js';
+import { Cast, POSES, ease, groundFrame, turnTowards } from './mission-people.js';
+import { BreathBar, PoleSet, Speech, createRideGait, createSkinGait, playerModel, ridePose, skinPose } from './missions-tour.js';
+import { stepBreath } from './missions-data-tour.js';
+import { FX_SHARE } from './missions-fx.js';
+import { QUALITY } from './quality.js';
 import { createRider, stepRider, riderSpeed, travelHeading, BOARD_PARAMS } from './missions-data-snow.js';
 import {
-  SPLIT, SPLIT_PLACES, ASCENT_ROUTE, DESCENT_ROUTE, createSkinner, stepSkinner, stepTransition, slopeAt, slopeAlong,
-  createTrail, addToTrail, trailEnd, createPartner, stepPartner, lineOffset, stepRisk, burialSpot, searchView, createRescue, stepRescue, gateMissedText
+  SPLIT, SPLIT_PLACES, ASCENT_ROUTE, DESCENT_ROUTE, TALK, says, createSkinner, stepSkinner, stepTransition, slopeAt, slopeAlong,
+  createTrail, addToTrail, trailEnd, createPartner, stepPartner, createTurns, changeTurns, stepTurns, joinTrail, inHisTrack, stepGust, rideBot, lineAlong,
+  lineOffset, stepRisk, burialSpot, searchView, createRescue, stepRescue, gateMissedText
 } from './missions-data-splitboard.js';
 
 // js/missions-splitboard.js
@@ -15,18 +21,19 @@ import {
 //   splitboard — the tour on the Chörbschhorn. js/controllers.js personDriver moves the pedestrian meanwhile: standing for
 //               the transceiver's check, on skins (stepSkinner) up from marker pole to marker pole, standing again for the
 //               transition, then on the board (js/missions-data-snow.js stepRider) down through the gates. The walker is
-//               hidden for a figure of js/winter-sports.js (createRiderFigure: one instance, its kind switched from the
-//               skier, the two halves as skis and the poles, to the snowboarder on the splitboard's own model). At the
-//               transition a figure of joints (poseBoard) works on that model step by step as Space is held: each half held
-//               up, its skin peeled from the tail, folded and stowed; the halves slid together, the clips closed, the
-//               bindings across and pinned, stepped in; the camera close on it (transCamera). The marker poles (bamboo, an
-//               orange top), the gates of red flags, a cairn
-//               on the summit, and the track the player leaves in the snow: the two lines of the skins up, the board's groove
-//               down (instanced quads, the oldest dropped).
-//               Reto, the touring partner: a second figure of the same make, along your track behind you (js/missions-data-
-//               splitboard.js stepPartner), his name over his head; the group check of the transceivers with a little
-//               transceiver's display (the distance, the arrow), the same display for the search after an avalanche: the
-//               slab's crown above you, the powder cloud (js/missions-fx.js avalanche), the debris down the slope, Reto under it.
+//               hidden for the player's own figure in touring clothes with a rucksack (js/mission-people.js, the ways it
+//               moves js/missions-tour.js): on the two halves of the splitboard's own model as skis, the heels coming up off
+//               them, the poles planted; at the transition working on that model step by step as Space is held (poseBoard):
+//               each half held up, its skin peeled from the tail, folded and stowed; the halves slid together, the clips
+//               closed, the bindings across and pinned, stepped in; the camera close on it (transCamera); then across the
+//               joined board. The marker poles (bamboo, an orange top), the gates of red flags, a stone man on the summit,
+//               and the tracks both leave in the snow: the two lines of the skins up, the board's groove down.
+//               Reto, the touring partner: another of the game's figures. On the way up he goes ahead on a line of his own or
+//               comes behind in your track (js/missions-data-splitboard.js stepTurns, stepPartner; E changes over), on the way
+//               down he rides ahead of you through the gates, and he talks (TALK); the group check of the transceivers with a
+//               little transceiver's display (the distance, the arrow), the same display for the search after an avalanche:
+//               the slab's crown above you, the powder cloud (js/missions-fx.js avalanche), the debris down the slope, Reto
+//               under it.
 // Everything goes with the run's group and its cleanups.
 
 const SUBSTEP = 1 / 120;
@@ -102,20 +109,24 @@ function buildGates(run, gates) {
 }
 
 function buildCairn(run) {
-  const S = SPLIT_PLACES.summit, y = groundHeight(S.x, S.z);
-  const stones = [];
-  for (let k = 0; k < 8; k++) {
-    const r = 0.62 - k * 0.065;
-    stones.push(new THREE.DodecahedronGeometry(r, 0).translate(S.x + 2.6 + (k % 2) * 0.08, y + 0.25 + k * 0.27, S.z - 1.8 - (k % 3) * 0.06));
+  const S = SPLIT_PLACES.summit, cx = S.x + 2.6, cz = S.z - 1.8, tall = 1.5, stones = [];
+  let y = groundHeight(cx, cz) - 0.06, seed = 5;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  // flat stones laid on each other, narrower towards the top, the snow lying on their ledges
+  for (let k = 0; k < 9; k++) {
+    const f = k / 9, r = (0.5 - 0.36 * f) * tall * 0.75, n = Math.max(1, Math.round(5 - 5 * f)), h = tall / 9;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rand() * 0.8 + k, d = n === 1 ? 0 : r * 0.62, w = n === 1 ? r * 1.15 : r * 0.72, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+      stones.push(painted(new THREE.DodecahedronGeometry(1, 0).scale(w * (0.9 + 0.3 * rand()), h * 0.62, w * (0.75 + 0.3 * rand())).rotateY(rand() * 6).translate(x, y + h * 0.5, z), _c.set(0x6d6a63).multiplyScalar(0.8 + rand() * 0.5).getHex()));
+      if (rand() < 0.6) stones.push(painted(new THREE.SphereGeometry(1, 7, 4).scale(w * 0.75, h * 0.22, w * 0.6).translate(x + Math.cos(a) * w * 0.25, y + h * 0.98, z + Math.sin(a) * w * 0.25), 0xf3f6fa));
+    }
+    y += h * 0.92;
   }
-  const cairn = new THREE.Mesh(mergeGeometries(stones), mat(0x6a6862, { roughness: 0.9 }));
+  const cairn = new THREE.Mesh(mergeGeometries(stones), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.95 }));
   for (const g of stones) g.dispose();
   cairn.castShadow = true;
   cairn.name = 'ChoerbschhornCairn';
-  // the summit's iron pole on top of it, a little snow on the stones' tops left out
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.6, 6), mat(0x3a3d42, { metalness: 0.5, roughness: 0.5 }));
-  rod.position.set(S.x + 2.64, y + 2.6, S.z - 1.84);
-  run.group.add(cairn, rod);
+  run.group.add(cairn);
 }
 
 // --- The splitboard: the transition on the summit, then under the rider's feet ------------------------------------------
@@ -126,11 +137,11 @@ function buildCairn(run) {
 // together), the tip and the tail bent up. On each half its binding, along the half in ski mode (on the touring bracket),
 // the pucks it goes onto across the seam in ride mode, its pin; the skin on the base (a ribbon: the tip loop, the tail
 // clip); the far half has the hooks at nose and tail, the near one the clips that close over the seam.
-// The rider at the transition is a figure of joints in the same frame (two-bone IK: the hands on the work, a knee in the
-// snow) at -x, facing +x. Drawn, the frame is mirrored across the board's long axis (MIRROR: x to -x, the board group's and
-// the rider's matrices): the rider at +x, facing -x, the left foot to the nose, regular, the way the snowboarder of
-// js/winter-sports.js stands on the board, so that once the straps are closed the ride goes on with the same board under
-// the same feet (poseFigure poses the board with the rider). (Left and right in the poses below are those of the frame as
+// The rider's poses at the transition are made in the same frame (the hands on the work, a knee in the snow) at -x, facing
+// +x, and taken by the player's figure (poseWorker). Drawn, the frame is mirrored across the board's long axis (MIRROR: x to -x, the board group's and
+// the rider's matrices): the rider at +x, facing -x, the left foot to the nose, regular, the way
+// js/missions-tour.js ridePose stands on the board, so that once the straps are closed the ride goes on with the same board
+// under the same feet (poseFigure poses the board with the rider). On the way up the halves are the skis (skiHalves). (Left and right in the poses below are those of the frame as
 // made: drawn, his left hand does what they call the right one's work.)
 const DEG = Math.PI / 180;
 const HALF_W = 0.135, HALF_L = 1.6, THICK = 0.014;
@@ -138,12 +149,12 @@ const NOSE = 0.17; // m of the rounded nose and tail
 /** The tip and the tail bent up: the base's height at z along the half */
 const kick = (z) => { const a = Math.max(0, Math.abs(z) - (HALF_L / 2 - 0.24)) / 0.24; return 0.075 * a * a; };
 const SKIN = { L: 1.5, tip: 0.75, w: HALF_W * 0.8, n: 44 }; // the skin from its tip loop (z = 0.75) back to its tail clip
+const TOUR_PIVOT = 0.15; // where the binding turns on its half in ski mode: at the toes
 const STANCE = { z: 0.25, duck: 15 * DEG, y: THICK + 0.017 }; // the bindings in ride mode: ±0.25 m, duck ±15°, on the pucks
 const SLOT = [HALF_W / 2, -HALF_W / 2 - 0.2]; // the halves on the snow: the far one (side +1) at its place in the board, the near one 20 cm off
 const SIDES = [1, -1];
 const MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1);
 const SKIN_ORDER = [1, 0]; // the near half's skin first
-const ease = (v) => v * v * (3 - 2 * v);
 const ph = (f, a, b) => ease(clamp((f - a) / (b - a), 0, 1));
 const lin = (f, a, b) => clamp((f - a) / (b - a), 0, 1);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -204,7 +215,10 @@ function buildBoard(run) {
   const base = mat(0x121316, { roughness: 0.3 }), steelEdge = mat(0xc9ced3, { metalness: 0.8, roughness: 0.25 });
   const plush = mat(0x7a2fb5, { roughness: 0.95 }), glue = mat(0xa9b1ba, { roughness: 0.3, side: THREE.BackSide });
   const steel = mat(0xc4c9ce, { metalness: 0.75, roughness: 0.3 }), dark = mat(0x26292e, { roughness: 0.6 });
-  const strapM = mat(0xe2553a, { roughness: 0.6 }), orange = mat(0xff7a1a, { roughness: 0.5 });
+  const strapM = mat(0xe2553a, { roughness: 0.6 }), hardware = new THREE.MeshStandardNodeMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.4 });
+  const STEEL = 0xc4c9ce, DARK = 0x26292e, ORANGE = 0xff7a1a;
+  const bit = (w, h, d, hex, x, y, z, rx = 0) => painted(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), hex);
+  const one = (parts) => { const m = new THREE.Mesh(mergeGeometries(parts), hardware); for (const p of parts) p.dispose(); return m; }; // (the small parts that move together: one draw)
   const halves = [];
   SIDES.forEach((side, i) => {
     const h = new THREE.Group();
@@ -218,37 +232,26 @@ function buildBoard(run) {
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (HALF_W - sp.getX(k)) / (2 * HALF_W), (sp.getY(k) + HALF_L / 2) / HALF_L);
     h.add(body, new THREE.Mesh(layHalf(sheet, side, THICK + 0.0006), top));
     const inner = -side * HALF_W / 2, yTop = THICK + 0.004;
+    const fixed = [];
     // the hooks at nose and tail: the far half's reach over the seam, the near half's catch under them
-    for (const z of [-0.64, 0.64]) {
-      const hk = side > 0 ? box(0.05, 0.008, 0.05, steel) : box(0.03, 0.006, 0.05, steel);
-      hk.position.set(side > 0 ? inner + 0.004 : inner - 0.016, yTop + kick(z), z);
-      h.add(hk);
-    }
+    for (const z of [-0.64, 0.64]) fixed.push(side > 0 ? bit(0.05, 0.008, 0.05, STEEL, inner + 0.004, yTop + kick(z), z) : bit(0.03, 0.006, 0.05, STEEL, inner - 0.016, yTop + kick(z), z));
     // the clips over the seam (the near half's levers, the far half's catches), open while the halves are apart
     const clips = [];
     for (const z of [0.45, -0.45]) {
-      if (side > 0) { const c = box(0.03, 0.006, 0.04, steel); c.position.set(inner + 0.02, yTop, z); h.add(c); continue; }
-      const seat = box(0.026, 0.008, 0.04, dark);
-      seat.position.set(inner - 0.016, yTop, z);
-      const lever = new THREE.Group();
-      const arm = box(0.075, 0.012, 0.04, steel), tab = box(0.016, 0.02, 0.042, orange);
-      arm.position.x = 0.0375; tab.position.set(0.07, 0.008, 0);
-      lever.add(tab);
-      lever.add(arm);
+      if (side > 0) { fixed.push(bit(0.03, 0.006, 0.04, STEEL, inner + 0.02, yTop, z)); continue; }
+      fixed.push(bit(0.026, 0.008, 0.04, DARK, inner - 0.016, yTop, z));
+      const lever = one([bit(0.075, 0.012, 0.04, STEEL, 0.0375, 0, 0), bit(0.016, 0.02, 0.042, ORANGE, 0.07, 0.008, 0)]);
       lever.position.set(inner - 0.012, yTop + 0.006, z);
-      h.add(seat, lever);
+      h.add(lever);
       clips.push(lever);
     }
     // the pucks under the ride stance (one of each binding's two on each half), the touring bracket the binding pivots on in ski mode
-    for (const z of [-STANCE.z, STANCE.z]) { const pk = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.006, 12), steel); pk.position.set(-side * 0.0225, THICK + 0.003, z); h.add(pk); }
-    const bracket = box(0.09, 0.012, 0.03, steel);
-    bracket.position.set(0, THICK + 0.006, 0.15);
-    h.add(bracket);
+    for (const z of [-STANCE.z, STANCE.z]) fixed.push(painted(new THREE.CylinderGeometry(0.028, 0.028, 0.006, 12).translate(-side * 0.0225, THICK + 0.003, z), STEEL));
+    fixed.push(bit(0.09, 0.012, 0.03, STEEL, 0, THICK + 0.006, TOUR_PIVOT));
+    h.add(one(fixed));
     // the binding: a baseplate, the highback, two straps (open until stepped in), the pin
     const bind = new THREE.Group();
-    const plate = box(0.1, 0.022, 0.28, dark);
-    const back = box(0.1, 0.17, 0.025, dark);
-    back.position.set(0, 0.09, -0.135); back.rotation.x = 0.18;
+    const seat = one([bit(0.1, 0.022, 0.28, DARK, 0, 0, 0), bit(0.1, 0.17, 0.025, DARK, 0, 0.09, -0.135, 0.18)]);
     const straps = [];
     for (const [z, d] of [[-0.03, 0.05], [0.1, 0.045]]) {
       const pivot = new THREE.Group(), sb = box(0.115, 0.03, d, strapM);
@@ -257,11 +260,9 @@ function buildBoard(run) {
       pivot.position.set(0.055, 0.02, z);
       straps.push(pivot);
     }
-    const pin = new THREE.Group(), rod = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.1, 6).rotateX(Math.PI / 2), steel), ring = box(0.024, 0.024, 0.008, orange);
-    ring.position.z = 0.05;
-    pin.add(rod, ring);
+    const pin = one([painted(new THREE.CylinderGeometry(0.005, 0.005, 0.1, 6).rotateX(Math.PI / 2), STEEL), bit(0.024, 0.024, 0.008, ORANGE, 0, 0, 0.05)]);
     pin.position.set(0.058, -0.004, 0.09);
-    bind.add(plate, back, ...straps, pin);
+    bind.add(seat, ...straps, pin);
     h.add(bind);
     // the skin: a ribbon (its glue side the back faces), the tip loop and the tail clip; in the board's frame, not the half's
     const n = SKIN.n, geo = new THREE.BufferGeometry();
@@ -273,37 +274,13 @@ function buildBoard(run) {
     const tipLoop = box(SKIN.w * 0.9, 0.006, 0.02, steel), tailClip = box(SKIN.w * 0.8, 0.01, 0.035, dark);
     for (const o of [skinFace, skinBack]) o.frustumCulled = false;
     for (const o of [skinFace, skinBack, tipLoop, tailClip]) { o.matrixAutoUpdate = false; g.add(o); }
-    h.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    skinFace.castShadow = true;
+    body.castShadow = seat.castShadow = true;
     g.add(h);
     halves.push({ root: h, side, bind, straps, pin, clips, skin: { geo, meshes: [skinFace, skinBack], tipLoop, tailClip, w: V(1, 0, 0) } });
   });
-  const worker = buildWorker({ jacket: 0x1f8f8a, pants: 0x23262b, accent: 0xe2553a });
-  worker.root.matrixAutoUpdate = false;
-  run.group.add(worker.root);
   g.visible = false;
   run.group.add(g);
-  return { group: g, halves, worker, frame: new THREE.Matrix4(), toW: new THREE.Matrix4(), toB: new THREE.Matrix4(), handsB: [V(), V()] };
-}
-
-// The rider at the transition: segments between joints (a unit cylinder, scaled and turned onto each), boxes for the boots,
-// the gloves, the hips and the pack, the head with the helmet and the goggles
-function buildWorker(look) {
-  const root = new THREE.Group();
-  root.name = 'Splitboard rider';
-  const cyl = new THREE.CylinderGeometry(1, 1, 1, 10, 1).translate(0, 0.5, 0), cube = new THREE.BoxGeometry(1, 1, 1);
-  const ball = new THREE.SphereGeometry(1, 14, 10), dome = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.56);
-  const M = { jacket: mat(look.jacket), pants: mat(look.pants), accent: mat(look.accent, { roughness: 0.4 }), skin: mat(0xe0b49a), dark: mat(0x141518), lens: mat(0xf07a1a, { metalness: 0.6, roughness: 0.2 }), pack: mat(0x2c3540, { roughness: 0.8 }) };
-  const part = (geo, m) => { const o = new THREE.Mesh(geo, m); o.matrixAutoUpdate = false; o.castShadow = true; root.add(o); return o; };
-  const w = {
-    root,
-    torso: part(cyl, M.jacket), hips: part(cube, M.pants), pack: part(cube, M.pack),
-    head: part(ball, M.skin), helmet: part(dome, M.accent), goggles: part(cube, M.lens), frame: part(cube, M.dark),
-    thigh: [part(cyl, M.pants), part(cyl, M.pants)], shin: [part(cyl, M.pants), part(cyl, M.pants)], boot: [part(cube, M.dark), part(cube, M.dark)],
-    upper: [part(cyl, M.jacket), part(cyl, M.jacket)], fore: [part(cyl, M.jacket), part(cyl, M.jacket)], glove: [part(cube, M.dark), part(cube, M.dark)],
-    hands: [V(), V()] // where the gloves are (after the IK: the skin's ends go with them)
-  };
-  return w;
+  return { group: g, halves, W: new THREE.Matrix4(), frame: new THREE.Matrix4(), toW: new THREE.Matrix4(), toB: new THREE.Matrix4(), handsB: [V(), V()], fig: null };
 }
 
 // Poses (the board's frame, facing +x, the left side -z): the pelvis P, the chest C (between the shoulders), the ankles, the
@@ -349,83 +326,37 @@ function fromB(p) {
   return V(x, q.y - (x * e[1] + z * e[9]), z);
 }
 
-const _a = V(), _b = V(), _d = V(), _n = V(), _j = V(), _bx = V(), _by = V(), _bz = V(), _hx = V(), _hy = V(), _hz = V(), _t = V();
-/** Two-bone IK: from A towards T, the middle joint bent towards `hint`; the joint into J, the end (T, if it reaches) into E */
-function ik(A, T, l1, l2, hint, J, E) {
-  _d.subVectors(T, A);
-  let L = _d.length();
-  _d.divideScalar(L || 1);
-  L = clamp(L, Math.abs(l1 - l2) + 1e-3, (l1 + l2) * 0.999);
-  const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-  _n.copy(hint).addScaledVector(_d, -hint.dot(_d));
-  if (_n.lengthSq() < 1e-8) _n.set(0, 1, 0);
-  _n.normalize();
-  J.copy(A).addScaledVector(_d, a).addScaledVector(_n, h);
-  E.copy(A).addScaledVector(_d, L);
-}
-/** A unit cylinder from a to b, its section rx (along `side`) by rz */
-function placeSeg(o, a, b, rx, rz, side) {
-  _by.subVectors(b, a);
-  const len = _by.length();
-  _by.divideScalar(len || 1);
-  _bx.copy(side).addScaledVector(_by, -side.dot(_by));
-  if (_bx.lengthSq() < 1e-8) _bx.set(0, 0, 1).addScaledVector(_by, -_by.z);
-  _bx.normalize();
-  _bz.crossVectors(_bx, _by);
-  o.matrix.makeBasis(_bx.multiplyScalar(rx), _by.multiplyScalar(len), _bz.multiplyScalar(rz)).setPosition(a);
-}
-/** A unit box (or sphere) at c, its axes X, Y, Z scaled by sx, sy, sz */
-function placeBox(o, c, X, Y, Z, sx, sy, sz) {
-  o.matrix.makeBasis(_a.copy(X).multiplyScalar(sx), _b.copy(Y).multiplyScalar(sy), _t.copy(Z).multiplyScalar(sz)).setPosition(c);
-}
-
-const _J = [V(), V()], _E = V(), _hip = V(), _sh = V(), _fz = V(), _fy = V(), _fx = V(), _hc = V();
-/** The rider in a pose, the hands at `hands` (as far as the arms reach), the head turned to `look` */
-function poseWorker(w, pose, hands, look) {
-  const { P, C } = pose;
-  // the body's frame: Y up the spine, Z forward, X to the left
-  _hy.subVectors(C, P).normalize();
-  _hz.set(1, 0, 0).addScaledVector(_hy, -_hy.x).normalize();
-  _hx.crossVectors(_hy, _hz);
-  const bY = _hy.clone(), bZ = _hz.clone(), bX = _hx.clone();
-  placeSeg(w.torso, _a.copy(P).addScaledVector(bY, -0.04), _b.copy(C).addScaledVector(bY, 0.03), 0.175, 0.12, bX);
-  placeBox(w.hips, _j.copy(P).addScaledVector(bY, 0.02), bX, bY, bZ, 0.32, 0.17, 0.21);
-  placeBox(w.pack, _j.copy(C).addScaledVector(bY, -0.2).addScaledVector(bZ, -0.17), bX, bY, bZ, 0.28, 0.4, 0.14);
-  // the head looks at the work (not further round than the shoulders let it, the chin up off the chest: bent over, the
-  // face still shows)
-  _hc.copy(C).addScaledVector(bY, 0.2).addScaledVector(bZ, 0.02);
-  _fz.subVectors(look, _hc).normalize().add(_t.set(bZ.x, 0, bZ.z).normalize().multiplyScalar(0.7)).normalize();
-  _fy.copy(bY).addScaledVector(_fz, -bY.dot(_fz)).normalize();
-  _fx.crossVectors(_fy, _fz);
-  placeBox(w.head, _hc, _fx, _fy, _fz, 0.095, 0.105, 0.1);
-  placeBox(w.helmet, _j.copy(_hc).addScaledVector(_fy, 0.015), _fx, _fy, _fz, 0.122, 0.125, 0.135);
-  placeBox(w.goggles, _j.copy(_hc).addScaledVector(_fy, 0.005).addScaledVector(_fz, 0.098), _fx, _fy, _fz, 0.19, 0.06, 0.03);
-  placeBox(w.frame, _j.copy(_hc).addScaledVector(_fy, 0.005).addScaledVector(_fz, 0.088), _fx, _fy, _fz, 0.205, 0.075, 0.02);
-  for (let i = 0; i < 2; i++) {
-    const s = i === 0 ? 1 : -1; // (bX is the left: the left hip, shoulder at +bX)
-    // the leg: hip, knee, ankle; the boot along the foot, its top up the shin
-    _hip.copy(P).addScaledVector(bX, s * 0.1);
-    ik(_hip, pose.feet[i], 0.44, 0.43, pose.knee[i], _J[i], _E);
-    placeSeg(w.thigh[i], _hip, _J[i], 0.075, 0.08, bX);
-    placeSeg(w.shin[i], _J[i], _E, 0.06, 0.065, bX);
-    _fz.copy(pose.fdir[i]).normalize();
-    _fy.subVectors(_J[i], _E).addScaledVector(_fz, -_t.subVectors(_J[i], _E).dot(_fz)).normalize();
-    _fx.crossVectors(_fy, _fz);
-    placeBox(w.boot[i], _j.copy(_E).addScaledVector(_fy, -0.035).addScaledVector(_fz, 0.05), _fx, _fy, _fz, 0.115, 0.13, 0.3);
-    // the arm: shoulder, elbow (down, out and back), the glove
-    _sh.copy(C).addScaledVector(bX, s * 0.195).addScaledVector(bY, -0.04);
-    _n.copy(bY).multiplyScalar(-1).addScaledVector(bX, s * 0.7).addScaledVector(bZ, -0.4);
-    ik(_sh, hands[i], 0.3, 0.28, _n.clone(), _J[i], _E);
-    placeSeg(w.upper[i], _sh, _J[i], 0.055, 0.055, bX);
-    placeSeg(w.fore[i], _J[i], _E, 0.047, 0.047, bX);
-    _fz.subVectors(_E, _J[i]).normalize();
-    w.hands[i].copy(_E).addScaledVector(_fz, 0.045);
-    _fy.copy(bY).addScaledVector(_fz, -bY.dot(_fz));
-    if (_fy.lengthSq() < 1e-6) _fy.copy(bZ);
-    _fy.normalize();
-    _fx.crossVectors(_fy, _fz);
-    placeBox(w.glove[i], w.hands[i], _fx, _fy, _fz, 0.085, 0.1, 0.11);
+const _d = V(), _n = V(), _bx = V(), _by = V(), _bz = V(), _t = V(), _o = V(), _f = V();
+const _qf = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _wi = new THREE.Matrix4();
+/**
+ * The player's figure in a pose of the transition: `pose` in the rider's level frame (P the pelvis, C between the shoulders,
+ * the ankles, the feet's directions, the knees' hints), the hands at `hands` as far as the arms reach, the head to `look`.
+ * b.W: that frame in the world, mirrored (his left is the figure's right). Returns where the palms are, in the level frame.
+ */
+function poseWorker(b, pose, hands, look) {
+  const fig = b.fig, s = fig.rig.s, W = b.W;
+  _f.set(1, 0, 0).transformDirection(W); _f.y = 0; _f.normalize();
+  _qf.setFromAxisAngle(UP, Math.atan2(_f.x, _f.z)); _qi.copy(_qf).invert();
+  _o.set(pose.P.x, 0, pose.P.z).applyMatrix4(W);
+  const at = (v) => { _t.copy(v).applyMatrix4(W).sub(_o).applyQuaternion(_qi).divideScalar(s); return [_t.x, _t.y, _t.z]; };
+  const dir = (v) => { _t.copy(v).transformDirection(W).applyQuaternion(_qi); return [_t.x, _t.y, _t.z]; };
+  const [sx, sy, sz] = dir(_d.subVectors(pose.C, pose.P)), pitch = Math.atan2(sz, sy), roll = -Math.asin(clamp(sx, -1, 1));
+  const feet = [], feetR = [], knees = [], hip = at(pose.P);
+  hip[1] += 0.075 * clamp((pose.P.y - 0.4) / 0.5, 0, 1); // (his legs are longer than the poses were made for)
+  for (const i of [1, 0]) { // (his left foot is the frame's second)
+    const f = at(pose.feet[i]), d = dir(pose.fdir[i]), back = d[2] < -0.2; // (a knee in the snow: that foot up on its toes)
+    feet.push(f);
+    feetR.push(back ? [1.3, 0, 0] : [0, Math.atan2(d[0], d[2]), 0]);
+    knees.push(dir(pose.knee[i]));
   }
+  fig.strike({
+    hip, hipR: [pitch * 0.72, 0, roll * 0.8], spine: [pitch * 0.42 + 0.06, 0, roll * 0.3], head: [-pitch * 0.35, 0, 0],
+    hands: [[0.3, 0.9, 0.2], [-0.3, 0.9, 0.2]], elbows: [[0.7, -0.75, -0.45], [-0.7, -0.75, -0.45]], feet, feetR, knees
+  }, _o.x, _o.y, _o.z, _qf, { hold: [hands[1].clone().applyMatrix4(W), hands[0].clone().applyMatrix4(W)] });
+  fig.x = _o.x; fig.z = _o.z; fig.yaw = fig.rig.yaw = Math.atan2(_f.x, _f.z);
+  fig.look(b.dt || 1 / 60, _n.copy(look).applyMatrix4(W), 0.85);
+  _wi.copy(W).invert();
+  return [fig.palm(1, V()).applyMatrix4(_wi), fig.palm(0, V()).applyMatrix4(_wi)];
 }
 
 // The skin as a ribbon: its first `stuck` m (from the tip) on the base of `half`, the rest hanging from there (or from
@@ -494,6 +425,33 @@ function snowFrame(x, z, heading, out) {
   _X.crossVectors(_Y, _Z);
   return out.makeBasis(_X, _Y, _Z).setPosition(x, h0 + 0.03, z);
 }
+/**
+ * The halves as skis on the way up: g.skis (js/missions-tour.js skinPose: x to the left, z ahead, the turn, the heel's rise)
+ * in the slope's frame `q` at (x, y, z). The skins lie on their bases as they were laid there once (layOn).
+ */
+function skiHalves(b, gait, q, x, y, z, s) {
+  b.group.matrix.makeRotationFromQuaternion(q).setPosition(x, y, z).multiply(MIRROR);
+  b.halves.forEach((half, i) => {
+    const k = gait.skis[i ? 0 : 1], root = half.root, c = Math.cos(k.heel), n = Math.sin(k.heel); // (mirrored: the near half is the left ski)
+    root.position.set(-k.x * s, 0.012 + k.y * s, k.z * s);
+    root.quaternion.setFromAxisAngle(UP, -k.yaw);
+    root.updateMatrix(); root.matrixWorldNeedsUpdate = true;
+    // the binding turns on its bracket at the toes, the heel up
+    half.bind.position.set(0, THICK + 0.011 + TOUR_PIVOT * n, TOUR_PIVOT - TOUR_PIVOT * c);
+    half.bind.rotation.set(k.heel, 0, 0);
+    half.straps.forEach((o) => { o.rotation.z = 0; });
+    for (const o of [...half.skin.meshes, half.skin.tipLoop, half.skin.tailClip]) o.matrix.multiplyMatrices(root.matrix, o.userData.laid);
+  });
+}
+/** The skins on, laid once in each half's own frame */
+function layOn(b) {
+  for (const half of b.halves) {
+    half.root.position.set(0, 0, 0); half.root.quaternion.identity(); half.root.updateMatrix();
+    poseSkin(half, SKIN.L, null, null, 0, true);
+    for (const o of [...half.skin.meshes, half.skin.tipLoop, half.skin.tailClip]) o.userData.laid = o.matrix.clone();
+  }
+}
+function liftOff(b) { for (const half of b.halves) for (const o of half.skin.meshes) o.matrix.identity(); }
 const ZAXIS = V(0, 0, 1);
 /** Held up on its tail in front of the rider, the base (the skin) towards him and a little towards the camera */
 const UPRIGHT = { tail: V(-0.4, 0, 0.22), face: V(-Math.cos(55 * DEG), 0, Math.sin(55 * DEG)) };
@@ -547,7 +505,7 @@ function poseBoard(b, tr) {
     const m = bm[i], bind = half.bind, root = half.root;
     const rz = i === 0 ? STANCE.z : -STANCE.z, ry = Math.PI / 2 + (i === 0 ? -STANCE.duck : STANCE.duck);
     bind.position.set((0 - root.position.x) * m, THICK + 0.011 + (STANCE.y - THICK - 0.011) * m + 0.07 * Math.sin(Math.PI * m), rz * m);
-    bind.rotation.y = ry * m;
+    bind.rotation.set(0, ry * m, 0);
     const pinOut = i === 0 ? ph(pBind, 0.02, 0.08) - ph(pBind, 0.4, 0.47) : ph(pBind, 0.5, 0.56) - ph(pBind, 0.88, 0.95);
     half.pin.position.z = 0.09 + 0.1 * pinOut;
     const close = i === 0 ? ph(pStrap, 0.5, 0.62) : ph(pStrap, 0.66, 0.78);
@@ -650,12 +608,11 @@ function poseBoard(b, tr) {
 function placeWorker(b, pose, hands, look) {
   const M = b.toW, P = bodyW(pose.P);
   const lv = { P, C: P.clone().add(_t.subVectors(pose.C, pose.P)), feet: pose.feet.map((f) => bodyW(f)), fdir: pose.fdir.map((d) => d.clone().transformDirection(M)), knee: pose.knee };
-  poseWorker(b.worker, lv, hands.map((h) => h.clone().applyMatrix4(M)), look.clone().applyMatrix4(M));
-  b.worker.hands.forEach((h, i) => b.handsB[i].copy(h).applyMatrix4(b.toB));
+  poseWorker(b, lv, hands.map((h) => h.clone().applyMatrix4(M)), look.clone().applyMatrix4(M)).forEach((h, i) => b.handsB[i].copy(h).applyMatrix4(b.toB));
 }
 
 // The track in the snow: thin quads, the oldest dropped
-const TRACK_MAX = 1400;
+const TRACK_MAX = QUALITY.mobile ? 1400 : 2600;
 function buildTrack(run) {
   const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardNodeMaterial({ color: 0xb9c8da, roughness: 1, transparent: true, opacity: 0.85, depthWrite: false }), TRACK_MAX);
@@ -665,14 +622,15 @@ function buildTrack(run) {
   for (let i = 0; i < TRACK_MAX; i++) m.setMatrixAt(i, ZERO);
   m.name = 'SplitboardTrack';
   run.group.add(run.storage(m));
-  return { mesh: m, next: 0, last: null, dirty: false };
+  return { mesh: m, next: 0, me: { last: null }, reto: { last: null }, dirty: false };
 }
-function addTrack(tr, x, z, height, width, offsets) {
-  const last = tr.last;
-  if (!last) { tr.last = { x, z }; return; }
+/** `w`: whose feet (each leaves a line of their own) */
+function addTrack(tr, w, x, z, height, width, offsets) {
+  const last = w.last;
+  if (!last) { w.last = { x, z }; return; }
   const dx = x - last.x, dz = z - last.z, L = Math.hypot(dx, dz);
   if (L < 1.6) return;
-  if (L > 8) { tr.last = { x, z }; return; } // (a jump, a restart)
+  if (L > 8) { w.last = { x, z }; return; } // (a jump, a restart)
   const h = Math.atan2(dx, dz), lx = Math.cos(h), lz = -Math.sin(h);
   for (const o of offsets) {
     const ax = last.x + lx * o, az = last.z + lz * o, bx = x + lx * o, bz = z + lz * o;
@@ -686,14 +644,13 @@ function addTrack(tr, x, z, height, width, offsets) {
     tr.mesh.setMatrixAt(tr.next, _m);
     tr.next = (tr.next + 1) % TRACK_MAX;
   }
-  tr.last = { x, z };
+  w.last = { x, z };
   tr.dirty = true;
 }
 
 // --- Reto, the transceiver, the avalanche --------------------------------------------------------------------------------
 /** Where Reto stands for the group check: in front of you, a little to the right, facing you (where the camera sees him) */
 const checkSpot = (sk) => ({ x: sk.x + Math.sin(sk.heading) * 3.2 - Math.cos(sk.heading) * 1.4, z: sk.z + Math.cos(sk.heading) * 3.2 + Math.sin(sk.heading) * 1.4 });
-const RETO_LOOK = { jacket: 0xf2c014, pants: 0x1c2a4a, accent: 0x1f5fd1 };
 function nameTag(name) {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 64;
@@ -705,7 +662,6 @@ function nameTag(name) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   const tag = new THREE.Sprite(new THREE.SpriteNodeMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false }));
-  tag.scale.set(1.6, 0.4, 1);
   tag.renderOrder = 950;
   return tag;
 }
@@ -724,6 +680,9 @@ function buildTransceiver(run) {
   arrow.style.cssText = 'font-size:34px;line-height:40px;height:40px;transition:transform 0.1s';
   dist.style.cssText = 'font:800 22px/1.1 ui-monospace, Menlo, monospace;color:#9ff0b0';
   box.append(mode, arrow, dist);
+  // (beside the two of them, not over them; on a touch screen under the mission's strip)
+  if (globalThis.document.body.classList.contains('touch-enabled')) Object.assign(box.style, { bottom: 'auto', top: globalThis.matchMedia?.('(max-height: 520px)').matches ? '84px' : '208px' });
+  else Object.assign(box.style, { left: 'auto', right: '20px', bottom: '184px', transform: 'none' });
   document.body.append(box);
   run.cleanups.push(() => box.remove());
   return {
@@ -774,30 +733,60 @@ function buildDebris(run, ax, az, bx, bz) {
   return m;
 }
 
+/** What the search takes: the transceiver in the hands, the probe, the shovel (each from the hand down, -y); shown one at a time */
+function buildTools(run) {
+  const M = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2, side: THREE.DoubleSide });
+  const tool = (name, parts) => { const m = new THREE.Mesh(mergeGeometries(parts), M); for (const p of parts) p.dispose(); m.name = name; m.castShadow = true; m.visible = false; run.group.add(m); return m; };
+  const rod = (r, a, b, hex) => painted(new THREE.CylinderGeometry(r, r, a - b, 7).translate(0, (a + b) / 2, 0), hex), box3 = (w, h, d, y, z, hex) => painted(new THREE.BoxGeometry(w, h, d).translate(0, y, z), hex);
+  const scoop = new THREE.CylinderGeometry(0.16, 0.13, 0.27, 9, 1, true, -0.75, 1.5).translate(0, -0.93, -0.12);
+  return {
+    search: tool('Transceiver', [box3(0.075, 0.03, 0.115, 0, 0, 0xff7a1a), box3(0.055, 0.006, 0.05, 0.017, 0.02, 0x1b2633)]),
+    probe: tool('Probe', [rod(0.0065, 0.75, -1.5, 0xd9dde1), rod(0.0085, 0.75, 0.62, 0x1b1d22), rod(0.0075, -0.2, -0.24, 0xd21f1b), rod(0.0075, -0.7, -0.74, 0xd21f1b)]),
+    dig: tool('Shovel', [rod(0.015, 0, -0.8, 0xb9c0c8), painted(new THREE.CylinderGeometry(0.014, 0.014, 0.13, 7).rotateZ(Math.PI / 2), 0x1b1d22), painted(scoop, 0xd8431f)])
+  };
+}
+
 // --- The feature -------------------------------------------------------------------------------------------------------
 const splitboard = {
   setup(run) {
     const cm = run.hooks.controllerManager;
     const state = run.def.createState();
-    const figure = run.storage(createRiderFigure({ board: false, jacket: 0x1f8f8a, pants: 0x23262b, accent: 0xe2553a }));
-    run.group.add(figure);
     buildPoles(run, state.up.cps);
     const gates = buildGates(run, state.down.gates);
     buildCairn(run);
-    const person = cm.entities.person;
-    // Reto: the same figure in his colours, his name over his head
-    const reto = run.storage(createRiderFigure({ board: false, ...RETO_LOOK }));
-    reto.name = 'Partner Reto';
+    const person = cm.entities.person, model = playerModel();
+    // the two of them: the player's own figure, and Reto (nobody with the player's face), each with a pair of poles
+    const cast = new Cast(run, 2), me = cast.add({ model, outfit: 'tourer', seed: 0.31, female: model[0] === 'f' });
+    const reto = cast.add({ model: model === 'm02' ? 'm04' : 'm02', outfit: 'tourerReto', seed: 0.72, tall: 1.02 });
     const tag = nameTag(SPLIT.partner.name);
-    run.group.add(reto, tag);
+    run.group.add(tag);
+    const board = buildBoard(run);
+    board.fig = me;
     run.split = {
-      figure, reto, tag, lvs: buildTransceiver(run), crown: null, debris: null, trail: null, partner: null, wasExposed: false,
-      gates, board: buildBoard(run), track: buildTrack(run), toast: createToast(run), halfAt: null, posePin: null, handoff: 0, handoffQ: new THREE.Quaternion(),
+      cast, me, reto, poles: new PoleSet(run, 2), gait: createSkinGait(), retoGait: createSkinGait(), ride: createRideGait(), retoRide: createRideGait(),
+      speech: new Speech(run, SPLIT.partner.name), bar: new BreathBar(run), said: { up: 0, down: 0, at: {} }, turns: null, mate: null, push: false, t: 0, kickYaw: null,
+      tag, tools: buildTools(run), lvs: buildTransceiver(run), crown: null, debris: null, trail: null, partner: null, wasExposed: false,
+      gates, board, track: buildTrack(run), toast: createToast(run), halfAt: null, posePin: null, handoff: 0, handoffQ: new THREE.Quaternion(),
       skinner: null, rider: null, stage: null, person, steerSide: 1, landings: [],
-      saved: { label: person.label, topSpeedKmh: person.topSpeedKmh, chaseDistance: person.chaseDistance, chaseHeight: person.chaseHeight }, savedTargetY: person.cameraTargetOffset.y, sprayAcc: 0, beepT: 0
+      saved: { label: person.label, topSpeedKmh: person.topSpeedKmh, chaseDistance: person.chaseDistance, chaseHeight: person.chaseHeight }, savedTargetY: person.cameraTargetOffset.y, spray: [{ acc: 0 }, { acc: 0 }], beepT: 0
     };
     cm.personDriver = (dt) => drive(run, dt, cm);
     run.cleanups.push(() => { if (cm.personDriver) cm.personDriver = null; });
+    // on the way up: Shift the quicker pace, E changes over with Reto; on a touch screen two buttons (enterStage: over the
+    // stage's key hints, which hide what lies under them)
+    const up = () => run.split.stage === 'skin' && live(run);
+    run.split.upActions = () => run.actions([
+      { id: 'split-push', kind: 'hold', primary: true, label: 'hold: quicker', touchLabel: 'Quicker', icon: 'i-forward', keys: ['ShiftLeft', 'ShiftRight'], kbd: ['Shift'], keyboard: false, pad: 'a', when: up, run: (on) => { run.split.pushTouch = on; } },
+      { id: 'split-turns', kind: 'tap', label: 'change over', touchLabel: 'Change over', icon: 'i-swap', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'x', when: up, run: () => changeOver(run) }
+    ]);
+    run.listen(window, 'keyup', (e) => { if (e.key === 'Shift') run.split.pushKey = false; }, { capture: true });
+    run.listen(window, 'blur', () => { run.split.pushKey = run.split.pushTouch = false; });
+  },
+  key(run, e) {
+    const s = run.split;
+    if (s.stage !== 'skin' || !live(run)) return;
+    if (e.key === 'Shift') s.pushKey = true;
+    else if (e.code === 'KeyE') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) changeOver(run); }
   },
   reset(run) {
     const cm = run.hooks.controllerManager, s = run.split;
@@ -805,7 +794,12 @@ const splitboard = {
     s.skinner = createSkinner(st.x, st.z, st.heading, groundHeight);
     s.trail = createTrail(st.x, st.z, st.heading);
     s.partner = createPartner();
-    stepPartner(s.partner, s.trail, 0, 0, groundHeight, 'up');
+    const spot = checkSpot(s.skinner);
+    s.turns = createTurns(spot.x, spot.z, st.heading, groundHeight);
+    Object.assign(s.partner, { x: spot.x, z: spot.z, heading: st.heading });
+    s.retoYaw = Math.atan2(s.skinner.x - spot.x, s.skinner.z - spot.z);
+    s.mate = null; s.said = { up: 0, down: 0, at: {} }; s.push = s.pushKey = s.pushTouch = false; s.kickYaw = null; s.t = 0;
+    s.speech.clear();
     for (const k of ['crown', 'debris']) if (s[k]) { s[k].removeFromParent(); s[k].geometry.dispose(); s[k] = null; }
     s.lvs.hide();
     s.wasExposed = false;
@@ -817,17 +811,22 @@ const splitboard = {
     s.gates.flags.instanceColor.needsUpdate = true;
     for (let i = 0; i < TRACK_MAX; i++) s.track.mesh.setMatrixAt(i, ZERO);
     s.track.mesh.instanceMatrix.needsUpdate = true;
-    s.track.next = 0; s.track.last = null;
-    s.board.group.visible = false;
+    s.track.next = 0; s.track.me.last = s.track.reto.last = null;
+    // (standing on the halves already while the briefing is read)
+    liftOff(s.board); layOn(s.board);
+    s.board.group.visible = true;
+    wearFor(s.me, 'skin');
     s.halfAt = null;
     s.handoff = 0;
     s.toast.hide();
+    s.me.place(st.x, st.z, st.heading, snow);
+    s.reto.place(spot.x, spot.z, s.retoYaw, snow);
     cm.personDriver = (dt) => drive(run, dt, cm);
     cm.setEntityHidden('person', true);
     s.person.chaseDistance = 6.2;
     s.person.chaseHeight = 2.6;
     placePerson(run, s.skinner.x, s.skinner.y, s.skinner.z, s.skinner.heading);
-    touchLabel(run, 'Space');
+    touchLabel(run, 'Hold');
   },
   teardown(run) {
     const cm = run.hooks.controllerManager, s = run.split;
@@ -844,10 +843,13 @@ const splitboard = {
   },
   update(run, ctx, dt, cm) {
     const s = run.split, st = run.state;
+    s.t += dt;
     s.toast.update(dt);
+    s.speech.update(dt);
     run.workParticles?.update(dt, ctx.camera);
     const now = stage(run);
     if (now !== s.stage) enterStage(run, now, cm);
+    s.bar.show(now === 'skin' && live(run));
     if (!st || !live(run)) return;
     const hold = !!cm.keys.up;
     const me = s.person.position, P = s.partner;
@@ -870,13 +872,14 @@ const splitboard = {
       if (s.lvs) s.lvs.hide();
       updateRisk(run, now, dt);
     }
-    // Reto along the track (buried: not)
-    if (now !== 'check' && now !== 'rescue') {
-      const lead = trailEnd(s.trail, me.x, me.z);
-      stepPartner(P, s.trail, lead, dt, groundHeight, now === 'board' ? 'down' : now === 'trans' ? 'trans' : 'up');
+    // Reto: ahead on his own line, aside, or along your track; riding ahead on the way down (buried: not at all)
+    if (now === 'skin') updateTurns(run, dt);
+    else if (now === 'trans') {
+      // (up to you, the last metres on foot: posePartner walks him to his place behind the board)
+      const to = transSpot(s);
+      P.behind = Math.hypot(P.x - to.x, P.z - to.z);
       st.retoBehind = P.behind;
-      st.retoSpaced = P.spaced;
-    }
+    } else if (now === 'board') rideAhead(run, dt);
     if (now === 'trans' && st.retoBehind <= SPLIT.partner.beside + 8) {
       const done = stepTransition(st.trans, hold, dt);
       if (done) {
@@ -885,6 +888,7 @@ const splitboard = {
         if (last) s.toast.show('Board together: drop in!', '#fff', 1.8);
       }
     }
+    talk(run, now);
     // the gates passed and missed: the flags' colour
     const res = st.down.results;
     let changed = false;
@@ -894,22 +898,29 @@ const splitboard = {
       _c.set(res[i] === 'pass' ? FLAG.pass : res[i] === 'miss' ? FLAG.miss : FLAG.red);
       s.gates.flags.setColorAt(i * 2, _c); s.gates.flags.setColorAt(i * 2 + 1, _c);
       if (res[i] === 'miss') s.toast.show(gateMissedText(i + 1), '#ffb3a8', 1.6);
+      else if (res[i] === 'pass') beep(run, 1320, 0.07, 0.05);
       changed = true;
     }
     if (changed) s.gates.flags.instanceColor.needsUpdate = true;
   },
-  after(run) {
+  after(run, ctx, dt, cm, cs) {
     const s = run.split;
-    poseFigure(run);
-    posePartner(run);
-    if (s.track.dirty) { s.track.mesh.instanceMatrix.needsUpdate = true; s.track.dirty = false; }
+    if (!s.skinner) return;
+    s.me.shown = !(cs.activePresetId === 'pov');
     if (s.stage === 'trans' && run.state && s.halfAt) {
+      s.poles.hide(0);
+      s.board.dt = dt;
       // (s.posePin { step, f }: a step held still, for the probe scripts)
       const pin = s.posePin, steps = SPLIT.transition;
       poseBoard(s.board, pin ? { step: Math.min(pin.step, steps.length - 1), t: pin.step >= steps.length ? 0 : pin.f * steps[pin.step].hold, done: pin.step >= steps.length } : run.state.trans);
-    }
+    } else poseFigure(run, dt);
+    posePartner(run, dt, cs.camera);
+    s.cast.flush();
+    if (s.track.dirty) { s.track.mesh.instanceMatrix.needsUpdate = true; s.track.dirty = false; }
   }
 };
+/** The snow's height as a rig takes it (js/pedestrians.js: owner, x, z) */
+const snow = (_, x, z) => groundHeight(x, z) + 0.02;
 
 function placePerson(run, x, y, z, heading) {
   const p = run.split.person;
@@ -923,7 +934,7 @@ function placePerson(run, x, y, z, heading) {
 // the key bar of each stage (js/missions.js hints: the game's own hints step aside meanwhile)
 const STAGE_HINTS = {
   check: [[['Space'], 'hold: transceiver check']],
-  skin: [[['W'], 'walk'], [['A', 'D'], 'turn'], [['Space'], 'kick turn'], [['S'], 'back']],
+  skin: [[['W'], 'walk'], [['A', 'D'], 'turn'], [['Space'], 'kick turn']],
   trans: [[['Space'], 'hold: next step']],
   board: [[['A', 'D'], 'carve · in the air: spin'], [['W'], 'tuck'], [['S'], 'brake'], [['Space'], 'in the air: grab']],
   rescue: [[['W'], 'walk'], [['A', 'D'], 'turn'], [['Space'], 'hold: probe · dig']]
@@ -934,9 +945,13 @@ function enterStage(run, now, cm) {
   s.stage = now;
   s.hintsOff?.();
   s.hintsOff = STAGE_HINTS[now] ? run.hints(STAGE_HINTS[now]) : null;
+  s.upOff?.();
+  s.upOff = now === 'skin' ? s.upActions() : null;
+  run.hooks.actions?.notify();
   const sk = s.skinner, b = s.board;
   setRide(s, now === 'board');
   s.person.cameraTargetOffset.y = s.savedTargetY;
+  s.pushKey = s.pushTouch = false;
   if (now === 'trans') {
     // on the summit: the board's halves on the snow beside the walker, along the way down (to the first gate), the walker
     // at their side (x = -0.78 in the board's frame as made, +0.78 drawn: MIRROR); the transition's own camera (drive)
@@ -945,19 +960,23 @@ function enterStage(run, now, cm) {
     s.halfAt = { x: sk.x - Math.cos(h) * 0.78, z: sk.z + Math.sin(h) * 0.78, heading: h };
     snowFrame(s.halfAt.x, s.halfAt.z, h, b.frame);
     b.group.matrix.multiplyMatrices(b.frame, MIRROR);
-    b.worker.root.matrix.makeRotationY(h).setPosition(_P.setFromMatrixPosition(b.frame)).multiply(MIRROR);
-    b.toB.copy(b.group.matrix).invert().multiply(b.worker.root.matrix);
+    b.W.makeRotationY(h).setPosition(_P.setFromMatrixPosition(b.frame)).multiply(MIRROR);
+    b.toB.copy(b.group.matrix).invert().multiply(b.W);
     b.toW.copy(b.toB).invert();
-    b.group.visible = b.worker.root.visible = true;
-    poseBoard(b, run.state?.trans || { step: 0, t: 0, done: false });
-    setKind(s, 2);
+    b.group.visible = true;
+    liftOff(b);
+    wearFor(s.me, 'trans');
     s.toast.show(`Chörbschhorn · ${SPLIT_PLACES.summit.ele} m`, '#fff', 3.2);
-  } else b.group.visible = b.worker.root.visible = false;
+    s.speech.clear(); s.speech.gap = 3.2; s.speech.say(says(TALK.summit)); // (after the summit's name)
+  }
   cm.setEntityHidden('person', true);
   if (now === 'rescue') {
     // off the board (if on it) and walking, the transceiver on search
     if (s.rider) { const r = s.rider; Object.assign(sk, { x: r.x, z: r.z, y: groundHeight(r.x, r.z), heading: travelHeading(r, r.heading), speed: 0, kickT: 0 }); s.rider = null; }
-    setKind(s, 0);
+    b.group.visible = false;
+    wearFor(s.me, 'walk');
+    s.poles.hide(0);
+    s.me.place(sk.x, sk.z, sk.heading, snow);
     touchLabel(run, 'Probe/Dig');
     return;
   }
@@ -969,25 +988,108 @@ function enterStage(run, now, cm) {
       // (the board as it lay on the slope: the ride's frame takes over within half a second, poseFigure)
       s.handoff = 1;
       s.handoffQ.setFromRotationMatrix(b.frame);
+      s.rider.vx = Math.sin(s.halfAt.heading) * 2.4; s.rider.vz = Math.cos(s.halfAt.heading) * 2.4; // (a push off: the top is flat)
+      s.person.heading = s.halfAt.heading;
     }
     else s.rider = createRider(sk.x, groundHeight(sk.x, sk.z), sk.z, g ? Math.atan2(g.x - sk.x, g.z - sk.z) : sk.heading);
     s.person.chaseDistance = 7.5;
     s.person.chaseHeight = 2.8;
-    s.track.last = null;
+    s.track.me.last = s.track.reto.last = null;
+    mateOn(run, prev === 'trans');
     touchLabel(run, 'Grab');
   }
   if (now === 'board') {
-    // the splitboard under the feet, joined, the rider without the figure's own board (poseFigure poses it with him)
+    // the splitboard under the feet, joined (poseFigure poses it with the rider)
+    liftOff(b);
     poseBoard(b, { step: SPLIT.transition.length, t: 0, done: true });
-    b.worker.root.visible = false;
     b.group.visible = true;
-    setKind(s, 3);
+    wearFor(s.me, 'board');
+    s.poles.hide(0); s.poles.hide(1);
   }
   if (now === 'skin' || now === 'check') {
-    setKind(s, 0);
-    touchLabel(run, now === 'skin' ? 'Kick turn' : 'Space');
+    wearFor(s.me, 'skin');
+    liftOff(b); layOn(b);
+    b.group.visible = true;
+    touchLabel(run, now === 'skin' ? 'Kick turn' : 'Hold');
   }
   if (now === 'trans') touchLabel(run, 'Hold');
+}
+
+// --- Reto on the way -------------------------------------------------------------------------------------------------------
+/** What each has on them (js/mission-people.js OUTFITS.tourer: `skis` the goggles up, Reto's halves; `splint` the goggles on, Reto's board; `poles` folded on the pack) */
+const WEAR = { skin: { skis: true, splint: false, poles: false, pack: true }, trans: { skis: true, splint: false, poles: true, pack: true }, walk: { skis: true, splint: false, poles: true, pack: true }, board: { skis: false, splint: true, poles: true, pack: true } };
+const wearFor = (fig, how) => fig.wear(WEAR[how]);
+/** Where he stands at the transition: behind the board's tail, in the camera's view past you (transCamera), looking at your hands */
+const transSpot = (s) => { const A = s.halfAt || s.skinner, h = A.heading, lx = -0.55, lz = -2.5; return { x: A.x - Math.cos(h) * lx + Math.sin(h) * lz, z: A.z + Math.sin(h) * lx + Math.cos(h) * lz }; };
+
+function changeOver(run) {
+  const s = run.split, w = s.turns, P = s.partner;
+  if (!w || s.stage !== 'skin' || P.buried || run.phase === 'intro') return;
+  const mode = changeTurns(w, P, groundHeight);
+  s.track.reto.last = null;
+  s.speech.now(says(mode === 'lead' ? TALK.mine : TALK.yours));
+}
+/** On the way up: whoever goes ahead breaks the trail; what that and the wind do to the breath is taken in drive() */
+function updateTurns(run, dt) {
+  const s = run.split, st = run.state, P = s.partner, w = s.turns, sk = s.skinner;
+  if (run.phase === 'running') { st.upT += dt; if (w.mode !== 'lead') st.ledT += dt; }
+  st.leading = w.mode !== 'lead';
+  st.wind = run.phase === 'running' ? stepGust(st.gust, st.up.cps[Math.max(0, st.up.next - 1)]?.s ?? 0, dt) : 0;
+  if (w.mode === 'follow') stepPartner(P, s.trail, trailEnd(s.trail, sk.x, sk.z), dt, groundHeight, 'up');
+  else stepTurnsUp(run, dt);
+  w.tiredT = w.mode === 'lead' ? w.tiredT + dt : Math.max(0, w.tiredT - (dt * SPLIT.partner.tired) / SPLIT.partner.fresh);
+  if (w.mode === 'lead') w.t = w.tiredT;
+  st.retoBehind = P.behind;
+  st.retoSpaced = P.spaced;
+  if (w.mode !== 'follow') addTrack(s.track, s.track.reto, P.x, P.z, groundHeight, 0.12, [0.11, -0.11]);
+}
+function stepTurnsUp(run, dt) {
+  const s = run.split, P = s.partner, w = s.turns, sk = s.skinner;
+  if (stepTurns(w, P, sk, run.state.up.cps, run.state.up.next, dt, groundHeight) === 'by') joinTrail(w, P, s.trail);
+}
+/** On the board: his own rider, ahead of you from gate to gate, as quick as keeps the distance */
+function mateOn(run, fresh) {
+  const s = run.split, P = s.partner, r = s.rider, h = r.heading;
+  const x = fresh ? r.x + Math.sin(h) * 5 + Math.cos(h) * 2.4 : P.x, z = fresh ? r.z + Math.cos(h) * 5 - Math.sin(h) * 2.4 : P.z;
+  s.mate = createRider(x, groundHeight(x, z), z, h);
+  s.mate.vx = Math.sin(h) * 3.2; s.mate.vz = Math.cos(h) * 3.2;
+  s.mateNext = run.state.down.next;
+  wearFor(s.reto, 'board');
+}
+function rideAhead(run, dt) {
+  const s = run.split, st = run.state, P = s.partner, m = s.mate, gates = st.down.gates;
+  if (!m || P.buried) return;
+  const sMe = lineAlong(DESCENT_ROUTE, s.person.position.x, s.person.position.z), sHe = lineAlong(DESCENT_ROUTE, m.x, m.z), ahead = sHe - sMe;
+  while (s.mateNext < gates.length - 1 && gates[s.mateNext].s < sHe + 6) s.mateNext++;
+  const last = gates[gates.length - 1], home = Math.hypot(last.x - m.x, last.z - m.z) < 14 || sHe > last.s - 5;
+  const steep = Math.max(slopeAt(groundHeight, m.x, m.z, _rs).slope, slopeAt(groundHeight, s.person.position.x, s.person.position.z, _rs).slope) >= SPLIT.partner.steepFrom, want = steep ? SPLIT.partner.downSteep : SPLIT.partner.downAhead;
+  const vmax = home || run.phase !== 'running' ? 0 : clamp(s.person.speed + (want - ahead) * 0.4, ahead > want + 10 ? 0.5 : 4.5, 24);
+  const i = rideBot(m, gates, s.mateNext, { vmax: Math.max(0.5, vmax) });
+  if (vmax < 1) i.brake = 1;
+  let left = Math.min(dt, 0.1);
+  while (left > 1e-6) { const h = Math.min(SUBSTEP * 2, left); stepRider(m, i, h, groundHeight, BOARD_PARAMS); left -= h; }
+  P.x = m.x; P.z = m.z; P.heading = m.heading; P.speed = riderSpeed(m); P.behind = -ahead; P.spaced = false;
+  st.retoBehind = -ahead; st.retoSpaced = false;
+  addTrack(s.track, s.track.reto, m.x, m.z, groundHeight, 0.3, [0]);
+  spray(run, m, dt, s.spray[1], i.steer);
+}
+
+/** What he says: on the way (TALK.up, TALK.down), and to what happens */
+function talk(run, now) {
+  const s = run.split, st = run.state, q = s.said, sp = s.speech, once = (k, line, again = 25) => { if (s.t - (q.at[k] ?? -1e9) < again) return; q.at[k] = s.t; sp.now(says(line)); };
+  if (s.partner.buried) { sp.clear(); return; }
+  if (now !== 'skin' && now !== 'board') return;
+  const touch = !!globalThis.document?.body?.classList.contains('touch-enabled');
+  const along = lineAlong(now === 'skin' ? ASCENT_ROUTE : DESCENT_ROUTE, s.person.position.x, s.person.position.z), list = now === 'skin' ? TALK.up : TALK.down, k = now === 'skin' ? 'up' : 'down';
+  if (st.risk.exposed) once('danger', TALK.danger, 8);
+  else if (now === 'skin') {
+    if (st.wind > 0.2) once('gust', st.leading ? TALK.gust : TALK.gustLed, 20);
+    else if (st.slipping && st.slipT > 0.8) once('slip', TALK.slip, 30);
+    else if (st.breath.winded && st.leading) once('winded', touch ? TALK.windedTouch : TALK.winded, 30);
+    else if (s.turns.mode === 'lead' && s.turns.tiredT > SPLIT.partner.tired) once('tired', touch ? TALK.tiredTouch : TALK.tired, 45);
+  }
+  while (q[k] < list.length && along > list[q[k]][0] + 160) q[k]++; // (past its place: left out)
+  if (q[k] < list.length && along >= list[q[k]][0] && !sp.busy) { const [, en, de] = list[q[k]]; q[k]++; sp.say(says([en, de])); }
 }
 
 const _rs = {};
@@ -1017,7 +1119,7 @@ function release(run, up) {
     st.failed = `A second avalanche: you and ${SPLIT.partner.name} get out of it, but the tour ends here. Keep to the marked line in steep ground.`;
     return;
   }
-  // Reto, behind you in the slope: buried down the fall line from where he was
+  // Reto: buried down the fall line from where he was
   const b = burialSpot(groundHeight, P.x, P.z);
   P.buried = true;
   s.debris?.removeFromParent();
@@ -1044,7 +1146,9 @@ function updateRescue(run, hold, dt) {
     // out, unhurt; on along your track with you
     const P = s.partner;
     P.buried = false;
-    P.s = trailEnd(s.trail, p.x, p.z) - 2;
+    Object.assign(P, { x: rs.x + 1.4, z: rs.z + 1.4, speed: 0 });
+    addToTrail(s.trail, p.x, p.z);
+    joinTrail(s.turns, P, s.trail);
     st.risk.load = 0;
     s.lvs.hide();
     s.toast.show(`${SPLIT.partner.name} is out, unhurt. Back to the marked line!`, '#9ff0b0', 3);
@@ -1052,42 +1156,45 @@ function updateRescue(run, hold, dt) {
   }
 }
 
-/** Reto: on skins behind you, standing beside you at the transition, on the board behind you; under the snow: not seen */
-function posePartner(run) {
-  const s = run.split, P = s.partner, fig = s.reto;
+/** Reto: on skins ahead of you or behind, standing with you at the transition, on the board ahead of you; under the snow: not seen */
+function posePartner(run, dt, camera) {
+  const s = run.split, P = s.partner, fig = s.reto, st = s.stage, w = s.turns;
   if (!P || !s.skinner) return;
-  const st = s.stage, buried = P.buried;
-  fig.visible = s.tag.visible = !buried;
-  if (buried) return;
-  const look = fig.geometry.attributes.aLook, kind = st === 'board' ? 1 : st === 'trans' && run.state?.trans.step >= 2 ? 2 : 0;
-  if (look.array[3] !== kind) { look.array[3] = kind; look.needsUpdate = true; }
-  let x = P.x, z = P.z, yaw = P.heading;
-  if (st === 'trans' && s.halfAt) {
-    // beside you, watching (behind the board's tail, at your side of it)
-    const A = s.halfAt, h = A.heading, bx = 1.25, bz = -2.2;
-    x = A.x + Math.cos(h) * bx + Math.sin(h) * bz; z = A.z - Math.sin(h) * bx + Math.cos(h) * bz;
-    yaw = Math.atan2(A.x - x, A.z - z);
-  } else if (st === 'check') {
-    ({ x, z } = checkSpot(s.skinner));
-    yaw = Math.atan2(s.skinner.x - x, s.skinner.z - z);
+  fig.shown = !P.buried;
+  s.tag.visible = false;
+  if (P.buried) { s.poles.hide(1); return; }
+  let { x, z } = P;
+  if (st === 'board' && s.mate) {
+    poseRider(s.mate, 0, 0, null);
+    ridePose(fig, s.retoRide, { x: s.mate.x, y: s.mate.y + 0.03, z: s.mate.z, X: _X, Y: _Y, Z: _Z, lean: s.mate.lean, tuck: s.mate.tuck, air: s.mate.airborne, brake: s.mate.brake, fallen: s.mate.crashT > 0 }, dt);
+  } else if (st === 'trans' && s.halfAt) {
+    // standing by, his board stuck in the snow behind him, watching your hands
+    wearFor(fig, 'trans'); fig.wear({ skis: false });
+    s.poles.hide(1);
+    const A = s.halfAt, to = transSpot(s);
+    const d = Math.hypot(fig.x - to.x, fig.z - to.z);
+    if (d > 60) fig.place(to.x + (fig.x - to.x) * (60 / d), to.z + (fig.z - to.z) * (60 / d), fig.yaw, snow);
+    fig.walk(dt, to.x, to.z, Math.max(1.8, Math.min(5.5, d * 0.7)), Math.atan2(A.x - to.x, A.z - to.z), snow);
+    ({ x, z } = fig);
+    P.x = x; P.z = z;
+    fig.look(dt, _P.set(A.x, groundHeight(A.x, A.z) + (Math.sin(s.t * 0.7) > 0.4 ? 1.5 : 0.4), A.z), 0.8);
+    fig.mood(s.speech.talking ? 'talk' : 'idle');
+  } else {
+    wearFor(fig, 'skin');
+    // (from the group check he turns round into the way; into your track he slides over sideways)
+    const f = Math.exp(-dt * 2.2);
+    w.dx *= f; w.dz *= f;
+    if (w.mode === 'follow') { x += w.dx; z += w.dz; }
+    const want = st === 'check' ? Math.atan2(s.skinner.x - x, s.skinner.z - z) : P.heading, busy = w.mode === 'lead' && w.sk.kickT > 0;
+    s.retoYaw = busy ? P.heading : turnTowards(s.retoYaw ?? want, want, dt * 3.4);
+    const kick = busy ? 1 - w.sk.kickT / SPLIT.skin.kick : null;
+    skinPose(fig, s.retoGait, s.poles, 1, { x, y: groundHeight(x, z) + 0.02, z, yaw: s.retoYaw, v: P.speed, glide: w.mode === 'lead' ? w.sk.gliding : P.speed > 7, kick, from: w.sk.kickFrom, to: w.sk.kickTo, tired: w.mode === 'lead' ? clamp((w.tiredT - SPLIT.partner.tired) / 10, 0, 1) : 0 }, groundHeight, snow, dt);
+    if (st === 'check' || s.speech.talking) fig.look(dt, _P.set(s.person.position.x, s.person.position.y + 1.5, s.person.position.z), 0.9); else fig.look(dt, null);
   }
-  const y = groundHeight(x, z);
-  _Z.set(Math.sin(yaw), 0, Math.cos(yaw));
-  _Z.y = (groundHeight(x + _Z.x * 0.8, z + _Z.z * 0.8) - y) / 0.8;
-  _Z.normalize();
-  _X.crossVectors(UP, _Z).normalize();
-  _Y.set(0, 1, 0).addScaledVector(_Z, kind === 1 ? 0 : 0.12).normalize();
-  _X.crossVectors(_Y, _Z).normalize();
-  _Z.crossVectors(_X, _Y).normalize();
-  const moving = P.speed > 0.3 ? 1 : 0, ph = P.stride * Math.PI;
-  const crouch = kind === 1 ? 0.9 : 1 - 0.03 * moving * Math.abs(Math.sin(ph)) - 0.02;
-  _m.makeBasis(_X, _Y.multiplyScalar(crouch), _Z).setPosition(_P.set(x, y + 0.03, z));
-  fig.setMatrixAt(0, _m);
-  fig.instanceMatrix.needsUpdate = true;
-  const pose = fig.geometry.attributes.aPose;
-  pose.array[0] = Math.sin(yaw); pose.array[1] = 0; pose.array[2] = Math.cos(yaw); pose.array[3] = kind === 0 ? moving * Math.sin(ph) * 0.9 : 0;
-  pose.needsUpdate = true;
-  s.tag.position.set(x, y + 2.25, z);
+  // his name over his head, the same size on the screen near and far; gone where he is right in front of the camera
+  const y = groundHeight(x, z), d = camera.position.distanceTo(_P.set(x, y + 1.5, z));
+  s.tag.visible = d > 5.5 && st !== 'trans' && (d > 16 || s.t < 14);
+  if (s.tag.visible) { const k = 0.032 * Math.min(d, 45); s.tag.scale.set(k * 4, k, 1); s.tag.position.set(x, y + 2.05 + k * 0.8, z); }
 }
 
 /** The speed cluster's name (js/main.js writes it only when the mode changes; its bar goes by person.topSpeedKmh) */
@@ -1099,14 +1206,6 @@ function setRide(s, board) {
   s.person.label = board ? 'Snowboard' : 'Splitboard';
   s.person.topSpeedKmh = board ? 90 : 50; // (on skins: the run downhill, `glide`)
   setHudLabel(s.person.label);
-}
-
-/** The figure's kind (js/winter-sports.js createRiderFigure): 0 on skis, 1 on the board, 2 neither (at the transition) */
-function setKind(s, kind) {
-  const look = s.figure.geometry.attributes.aLook;
-  if (look.array[3] === kind) return;
-  look.array[3] = kind;
-  look.needsUpdate = true;
 }
 
 const _sl = {};
@@ -1124,21 +1223,29 @@ function drive(run, dt, cm) {
     s.handoff = Math.max(0, s.handoff - dt * 2);
     if (running) {
       let input = { steer: turn, tuck: num(k.forward), brake: num(k.backward), spin: num(k.left) - num(k.right), flip: num(k.forward) - num(k.backward), grab: !!k.up };
-      if (run.phase === 'done') input = { steer: 0, tuck: 0, brake: 0.8, spin: 0, flip: 0, grab: false };
+      if (run.phase === 'done') input = { steer: 0, tuck: 0, brake: 1, spin: 0, flip: 0, grab: false };
       if (input.steer) s.steerSide = Math.sign(input.steer);
+      s.grab = input.grab;
       let left = Math.min(dt, 0.1);
       while (left > 1e-6) { const h = Math.min(SUBSTEP, left); const l = stepRider(r, input, h, groundHeight, BOARD_PARAMS); if (l) s.landings.push(l); left -= h; }
     }
     p.position.set(r.x, r.y + 0.03, r.z);
     const travel = travelHeading(r, r.heading);
-    p.heading = r.airborne || r.crashT > 0 ? travel : r.heading;
+    // (slid off backwards from the summit's flat top: the board comes round; at speed one may ride on switch, but the camera
+    // looks where it goes, not up the hill)
+    const turned = Math.atan2(Math.sin(travel - r.heading), Math.cos(travel - r.heading)), back = !r.airborne && !r.crashT && r.brake < 0.3 && Math.abs(turned) > 1.75 && p.speed > 0.3;
+    if (back && p.speed < 6) r.heading += Math.sign(turned) * 5 * dt;
+    p.heading = turnTowards(p.heading, r.airborne || r.crashT > 0 || back ? travel : r.heading, dt * 7);
     r.heading = wrapNear(r.heading, p.heading);
     p.speed = riderSpeed(r);
     p.verticalVel = r.vy;
     if (st && run.phase === 'running') st.topSpeed = Math.max(st.topSpeed, p.speed);
-    addTrack(s.track, r.x, r.z, groundHeight, 0.32, [0]);
-    spray(run, r, dt);
-    for (const l of s.landings.splice(0)) if (l.quality === 'crash') s.toast.show('Wipe-out!', '#ffb3a8', 1.4);
+    if (!r.airborne) addTrack(s.track, s.track.me, r.x, r.z, groundHeight, 0.32, [0]); else s.track.me.last = null;
+    spray(run, r, dt, s.spray[0], s.steerSide);
+    for (const l of s.landings.splice(0)) {
+      if (l.quality === 'crash') { s.toast.show('Wipe-out!', '#ffb3a8', 1.4); if (s.t - (s.said.at.crash ?? -99) > 20) { s.said.at.crash = s.t; s.speech.now(says(TALK.crash)); } }
+      puff(run, r.x, r.y, r.z, l.quality === 'crash' ? 22 : 10, r.vx, r.vz);
+    }
   } else {
     const sk = s.skinner;
     const rescue = stg === 'rescue';
@@ -1146,6 +1253,7 @@ function drive(run, dt, cm) {
     const input = moving
       ? { forward: num(k.forward), back: num(k.backward), steer: turn, kick: kickEdge && !rescue }
       : { forward: 0, back: 0, steer: 0, kick: false };
+    if (moving && st && !rescue) input.pace = breathe(run, input.forward > 0, dt);
     stepSkinner(sk, input, Math.min(dt, 0.1), groundHeight);
     if (st && moving) {
       st.slipping = sk.slipping;
@@ -1159,7 +1267,7 @@ function drive(run, dt, cm) {
     p.heading = sk.heading;
     p.speed = Math.abs(sk.speed);
     p.verticalVel = 0;
-    if (stg === 'skin' || rescue) addTrack(s.track, sk.x, sk.z, groundHeight, 0.12, [0.11, -0.11]);
+    if (stg === 'skin') addTrack(s.track, s.track.me, sk.x, sk.z, groundHeight, 0.12, [0.11, -0.11]);
   }
   // the track Reto follows
   if (s.trail && (stg === 'skin' || stg === 'board' || stg === 'rescue')) addToTrail(s.trail, p.position.x, p.position.z);
@@ -1170,6 +1278,30 @@ function drive(run, dt, cm) {
   p.slopePitch = (p.slopePitch ?? pitch) + (pitch - (p.slopePitch ?? pitch)) * Math.min(1, dt * 4);
 }
 
+/** The breath on the way up, and the pace it leaves you: breaking the trail, in his track, in the wind, Shift held */
+function breathe(run, moving, dt) {
+  const s = run.split, st = run.state, sk = s.skinner, w = s.turns, B = SPLIT.breath, G = SPLIT.gusts, P = s.partner;
+  const d = Math.hypot(P.x - sk.x, P.z - sk.z), led = w.mode === 'lead' && P.behind < 0 && d < B.lee && inHisTrack(w, sk.x, sk.z), lee = w.mode === 'lead' && P.behind < 0 && d < G.lee;
+  s.push = !!(s.pushKey || s.pushTouch);
+  s.inTrack = led;
+  const toll = (led || sk.gliding ? 0 : B.trail) + st.wind * (lee ? 0.1 : 1) * G.toll;
+  let pace = stepBreath(st.breath, { push: s.push, moving: moving && !sk.gliding, grade: Math.tan(sk.theta), toll, ease: led ? B.ease : 1 }, dt);
+  if (led) pace *= B.packed;
+  pace *= 1 - st.wind * (1 - (lee ? G.leePace : G.pace));
+  s.bar.set(st.breath);
+  // the drift the wind carries over the ridge
+  if (st.wind > 0.05) {
+    s.driftT = (s.driftT || 0) + dt * 34 * st.wind * FX_SHARE;
+    const pb = particles(run), a = -Math.PI * 0.42; // (from the west, across the ridge)
+    while (s.driftT >= 1) {
+      s.driftT--;
+      const x = sk.x + (Math.random() - 0.5) * 26 - 7, z = sk.z + (Math.random() - 0.5) * 26, v = 9 + Math.random() * 6;
+      pb.spawn({ x, y: groundHeight(x, z) + 0.2 + Math.random() * 1.1, z, vx: Math.cos(a) * v, vy: 0.3, vz: -Math.sin(a) * v * 0.4, life: 1.1 + Math.random() * 0.6, size0: 0.5, size1: 2.4, alpha: 0.3, r: 0.95, g: 0.97, b: 1, kind: 'smoke' });
+    }
+  }
+  return pace;
+}
+
 // The transition's camera, close on the board and the hands: from in front of the rider, off to his left (the board's
 // nose side), higher while the skins come off (a half held up), lower over the board on the snow. The chase camera made to
 // frame it: the hidden pedestrian stands in for the spot looked at, its heading the way the camera looks, its target
@@ -1177,7 +1309,7 @@ function drive(run, dt, cm) {
 // at, from: [x, z] in the board's frame as made (x across, the rider at -x; z to the nose)
 const TRANS_CAM = {
   skins: { at: [-0.5, 0.15], from: [0.9, 2.4], h: 1.5, look: 0.8 },
-  board: { at: [-0.25, 0], from: [1.65, 1.15], h: 0.55, look: 0.32 },
+  board: { at: [-0.25, 0], from: [1.65, 1.15], h: 0.75, look: 0.36 },
   stepIn: { at: [-0.1, 0], from: [2.1, 1.5], h: 1.4, look: 0.75 }
 };
 function transCamera(run, p) {
@@ -1197,71 +1329,83 @@ function transCamera(run, p) {
   p.slopePitch = 0;
 }
 
-/** Powder off the board's edge: in a hard turn, braking, at speed */
-function spray(run, r, dt) {
-  const s = run.split, sp = riderSpeed(r);
-  if (r.airborne || sp < 6) return;
-  const hard = Math.abs(r.lean) * sp / 10 + r.brake * sp / 8;
-  if (hard < 0.4) return;
-  s.sprayAcc += dt * 40 * Math.min(2, hard);
-  if (s.sprayAcc < 1) return;
-  const pb = particles(run), side = Math.sign(r.lean || s.steerSide);
-  const lx = Math.cos(r.heading), lz = -Math.sin(r.heading);
-  while (s.sprayAcc >= 1) {
-    s.sprayAcc--;
-    const out = -side * (1.5 + Math.random() * 2.5);
-    pb.spawn({ x: r.x, y: r.y + 0.15, z: r.z, vx: r.vx * 0.3 + lx * out, vy: 1.5 + Math.random() * 2, vz: r.vz * 0.3 + lz * out, gravity: 6, life: 0.8, size0: 0.18, size1: 0.7, alpha: 0.5, r: 0.95, g: 0.97, b: 1, kind: 'lump' });
+/** Powder off the board: a little always at speed, a fan off the edge in a hard turn or braking. acc: whose */
+function spray(run, r, dt, acc, side0) {
+  const sp = riderSpeed(r);
+  if (r.airborne || sp < 4) return;
+  const hard = Math.abs(r.lean) * sp / 9 + r.brake * sp / 7;
+  acc.acc += dt * FX_SHARE * (sp * 0.9 + 62 * Math.min(2.2, hard > 0.3 ? hard : 0));
+  if (acc.acc < 1) return;
+  const pb = particles(run), side = Math.sign(r.lean || side0 || 1);
+  const sn = Math.sin(r.heading), cs = Math.cos(r.heading);
+  while (acc.acc >= 1) {
+    acc.acc--;
+    const fan = Math.random() * Math.min(1, hard), out = -side * (0.4 + 3.6 * fan), back = (Math.random() - 0.7) * 0.9;
+    pb.spawn({ x: r.x + sn * back, y: r.y + 0.1, z: r.z + cs * back, vx: r.vx * 0.42 + cs * out, vy: 0.7 + 2.6 * fan * Math.random() + 0.5, vz: r.vz * 0.42 - sn * out, gravity: 5, drag: 0.9, life: 0.7 + 0.5 * Math.random(), size0: 0.16, size1: 0.6 + 0.9 * fan, alpha: 0.32 + 0.3 * fan, r: 0.95, g: 0.97, b: 1, kind: fan > 0.45 ? 'lump' : 'smoke' });
+  }
+}
+/** Snow thrown up all round: a landing, a fall */
+function puff(run, x, y, z, n, vx, vz) {
+  const pb = particles(run);
+  for (let i = 0; i < n * FX_SHARE; i++) { const a = Math.random() * 6.3, v = 1 + Math.random() * 2.6; pb.spawn({ x, y: y + 0.15, z, vx: vx * 0.3 + Math.cos(a) * v, vy: 1 + Math.random() * 2.4, vz: vz * 0.3 + Math.sin(a) * v, gravity: 5, drag: 0.8, life: 0.9, size0: 0.25, size1: 1.2, alpha: 0.5, r: 0.95, g: 0.97, b: 1, kind: 'lump' }); }
+}
+
+/** The board's axes under a rider into _X, _Y, _Z: along the snow, turned across to brake, on its edge in a turn, over in a fall or a flip */
+function poseRider(r, side, handoff, handoffQ) {
+  const yaw = r.heading + (r.airborne ? 0 : r.brake * 1.15 * (side || Math.sign(r.lean || 1)));
+  _Z.set(Math.sin(yaw), 0, Math.cos(yaw));
+  if (!r.airborne) { const h0 = groundHeight(r.x, r.z); _Z.y = (groundHeight(r.x + _Z.x * 0.8, r.z + _Z.z * 0.8) - h0) / 0.8; _Z.normalize(); }
+  _X.crossVectors(UP, _Z).normalize();
+  _Y.crossVectors(_Z, _X).normalize();
+  const lean = r.crashT > 0 ? 1.35 * (side || 1) : r.airborne ? 0 : clamp(r.lean * 0.75, -0.8, 0.8);
+  _Y.addScaledVector(_X, Math.tan(lean)).normalize();
+  _X.crossVectors(_Y, _Z).normalize();
+  _Z.crossVectors(_X, _Y).normalize();
+  if (r.air?.flip) { _q.setFromAxisAngle(_X, -r.air.flip); _Y.applyQuaternion(_q); _Z.applyQuaternion(_q); }
+  if (handoff > 0) {
+    _q.setFromRotationMatrix(_m.makeBasis(_X, _Y, _Z)).slerp(handoffQ, ease(handoff));
+    _X.set(1, 0, 0).applyQuaternion(_q); _Y.set(0, 1, 0).applyQuaternion(_q); _Z.set(0, 0, 1).applyQuaternion(_q);
   }
 }
 
-function poseFigure(run) {
-  const s = run.split, fig = s.figure, st = s.stage;
-  if (!fig || !s.skinner) return;
-  fig.visible = st !== 'trans'; // (at the transition: the board's own rider, js poseBoard)
-  const pose = fig.geometry.attributes.aPose;
+function poseFigure(run, dt) {
+  const s = run.split, st = s.stage, me = s.me, b = s.board;
+  for (const k in s.tools) s.tools[k].visible = false;
   if (st === 'board' && s.rider) {
-    const r = s.rider, air = r.air;
-    const yaw = r.heading + (r.airborne ? 0 : r.brake * 1.15 * s.steerSide);
-    _Z.set(Math.sin(yaw), 0, Math.cos(yaw));
-    if (!r.airborne) { const h0 = groundHeight(r.x, r.z); _Z.y = (groundHeight(r.x + _Z.x * 0.8, r.z + _Z.z * 0.8) - h0) / 0.8; _Z.normalize(); }
-    _X.crossVectors(UP, _Z).normalize();
-    _Y.crossVectors(_Z, _X).normalize();
-    const lean = r.crashT > 0 ? 1.35 * s.steerSide : r.airborne ? 0 : clamp(r.lean * 0.75, -0.8, 0.8);
-    _Y.addScaledVector(_X, Math.tan(lean)).normalize();
-    _X.crossVectors(_Y, _Z).normalize();
-    _Z.crossVectors(_X, _Y).normalize();
-    if (air && air.flip) { _q.setFromAxisAngle(_X, -air.flip); _Y.applyQuaternion(_q); _Z.applyQuaternion(_q); }
-    if (s.handoff > 0) {
-      _q.setFromRotationMatrix(_m.makeBasis(_X, _Y, _Z)).slerp(s.handoffQ, ease(s.handoff));
-      _X.set(1, 0, 0).applyQuaternion(_q); _Y.set(0, 1, 0).applyQuaternion(_q); _Z.set(0, 0, 1).applyQuaternion(_q);
-    }
-    const crouch = r.airborne ? 0.88 : 1 - Math.min(0.14, Math.abs(r.lean) * 0.15) - r.tuck * 0.16 - 0.03;
+    const r = s.rider;
+    poseRider(r, s.steerSide, s.handoff, s.handoffQ);
     _P.set(r.x, r.y + 0.03, r.z);
-    // the splitboard under the feet, leaning and turning with him (not crouching)
-    if (s.board.group.visible) s.board.group.matrix.makeBasis(_X, _Y, _Z).setPosition(_P).multiply(MIRROR);
-    _m.makeBasis(_X, _Y.multiplyScalar(crouch), _Z).setPosition(_P);
-    pose.array[0] = Math.sin(yaw); pose.array[1] = 0; pose.array[2] = Math.cos(yaw); pose.array[3] = 0;
-  } else {
-    const sk = s.skinner, yaw = sk.heading;
-    _Z.set(Math.sin(yaw), 0, Math.cos(yaw));
-    const h0 = groundHeight(sk.x, sk.z);
-    _Z.y = (groundHeight(sk.x + _Z.x * 0.8, sk.z + _Z.z * 0.8) - h0) / 0.8;
-    _Z.normalize();
-    _X.crossVectors(UP, _Z).normalize();
-    _Y.set(0, 1, 0).addScaledVector(_Z, 0.12).normalize(); // (upright, leaning a little into the climb)
-    _X.crossVectors(_Y, _Z).normalize();
-    _Z.crossVectors(_X, _Y).normalize();
-    // the stride: a bob, and the poles planted in turn
-    const ph = sk.stride * Math.PI, moving = Math.abs(sk.speed) > 0.2 ? 1 : 0;
-    const bob = 1 - 0.03 * moving * Math.abs(Math.sin(ph)) - 0.02;
-    _P.set(sk.x, sk.y + 0.03, sk.z);
-    _m.makeBasis(_X, _Y.multiplyScalar(bob), _Z).setPosition(_P);
-    const plant = sk.kickT > 0 || st === 'trans' ? 0 : moving * Math.sin(ph) * 0.9;
-    pose.array[0] = Math.sin(yaw); pose.array[1] = 0; pose.array[2] = Math.cos(yaw); pose.array[3] = plant;
+    b.group.matrix.makeBasis(_X, _Y, _Z).setPosition(_P).multiply(MIRROR);
+    ridePose(me, s.ride, { x: _P.x, y: _P.y, z: _P.z, X: _X, Y: _Y, Z: _Z, lean: r.lean, tuck: r.tuck, air: r.airborne, grab: s.grab, brake: r.brake, fallen: r.crashT > 0 }, dt);
+    return;
   }
-  fig.setMatrixAt(0, _m);
-  fig.instanceMatrix.needsUpdate = true;
-  pose.needsUpdate = true;
+  const sk = s.skinner;
+  if (st === 'rescue') {
+    // on foot, the transceiver before him; down on both knees to probe and to dig
+    const rs = run.state?.rescue, work = rs && rs.stage !== 'search' && Math.hypot(rs.x - sk.x, rs.z - sk.z) <= SPLIT.rescue.fine;
+    me.step(dt, sk.x, sk.z, sk.heading, snow);
+    s.kneel = (s.kneel || 0) + ((work ? 1 : 0) - (s.kneel || 0)) * (1 - Math.exp(-dt * 6));
+    const fx = Math.sin(sk.heading), fz = Math.cos(sk.heading), y = groundHeight(sk.x, sk.z);
+    if (s.kneel < 0.5) for (const i of [0, 1]) me.reach(i, _P.set(sk.x + fx * 0.34 + fz * (i ? -0.05 : 0.05), y + 1.12, sk.z + fz * 0.34 - fx * (i ? -0.05 : 0.05)), _Z.set((i ? -1 : 1) * fz - fx * 0.3, -0.8, (i ? 1 : -1) * fx - fz * 0.3), 1 - 2 * s.kneel);
+    if (s.kneel < 0.4) { const d = s.tools.search; me.palm(0, d.position); me.palm(1, _P); d.position.add(_P).multiplyScalar(0.5); d.position.y += 0.03; d.quaternion.setFromAxisAngle(UP, sk.heading); d.visible = true; }
+    if (s.kneel > 0.01) {
+      // (the probe straight down between the hands; the shovel into the snow and out over the side)
+      const probing = rs.stage === 'probe', dig = Math.sin(s.t * (probing ? 3 : 7)) * (rs.t > 0 ? 1 : 0.1);
+      const hands = probing ? [[0.03, 0.86 + 0.07 * dig, 0.42], [-0.03, 0.66 + 0.07 * dig, 0.42]] : [[0.2, 0.66 + 0.1 * dig, 0.16 - 0.06 * dig], [-0.06, 0.4 + 0.15 * dig, 0.5 - 0.08 * dig]], pose = { ...POSES.kneel, hands };
+      me.strike(pose, sk.x, y, sk.z, groundFrame(sk.x, sk.z, sk.heading, snow, 0.8), { k: ease(s.kneel), lean: groundFrame(sk.x, sk.z, sk.heading, snow, 0.2) });
+      const tool = s.tools[probing ? 'probe' : 'dig'];
+      tool.visible = rs.stage !== 'out' && s.kneel > 0.5;
+      me.palm(0, tool.position); me.palm(1, _P);
+      tool.quaternion.setFromUnitVectors(UP, probing ? UP : _Z.subVectors(tool.position, _P).normalize());
+      if (rs.stage === 'dig' && rs.t > 0 && Math.random() < dt * 16) puff(run, sk.x + fx * 0.7, y, sk.z + fz * 0.7, 2 / FX_SHARE, -fx * 3, -fz * 3);
+    }
+    return;
+  }
+  // on skins: the two halves under the feet
+  const kick = sk.kickT > 0 ? 1 - sk.kickT / SPLIT.skin.kick : null, y = sk.y + 0.02;
+  const q = skinPose(me, s.gait, s.poles, 0, { x: sk.x, y, z: sk.z, yaw: sk.heading, v: st === 'skin' ? sk.speed : 0, glide: sk.gliding && sk.speed > 1, kick, from: sk.kickFrom, to: sk.kickTo, tired: run.state?.breath.winded ? 1 : 0 }, groundHeight, snow, dt);
+  skiHalves(b, s.gait, q, sk.x, y, sk.z, me.rig.s);
+  if (st === 'check') me.look(dt, _P.set(s.partner.x, groundHeight(s.partner.x, s.partner.z) + 1.5, s.partner.z), 0.8); else me.look(dt, null);
 }
 
 export const SPLITBOARD_FEATURES = { splitboard };

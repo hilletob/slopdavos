@@ -10,6 +10,7 @@ import {
   vec3,
   vec4,
   uniform,
+  renderGroup,
   mix,
   fog,
   pmremTexture,
@@ -153,7 +154,7 @@ class LightingSystem {
     // brightness without its blue and without the glow round the sun, a little darker overhead than at the horizon
     this.uOvercast = uniform(0.0);
     this.uFlash = uniform(0.0); // a lightning's flash (js/lightning.js setFlash)
-    this.uStorm = uniform(0.0); // a thunderstorm (js/weather.js `storm`): the cloud's dark base and its layer (js/storm-air.js)
+    this.uStorm = uniform(0.0).setGroup(renderGroup); // a thunderstorm (js/weather.js `storm`): the cloud's dark base and its layer (js/storm-air.js)
     const rawSkyNode = this.sky.material.colorNode;
     this.sky.material.colorNode = Fn(() => {
       const raw = rawSkyNode;
@@ -232,9 +233,12 @@ class LightingSystem {
     // Sky-matched aerial perspective (replaces the flat FogExp2 colour): distant surfaces fade into the baked sky
     // radiance just above the horizon in their view direction (sun glow included), through an exponential haze layer
     // so helicopter / observatory views stay clearer than the horizon.
-    this.uFogDensity = uniform(TIME_PRESETS.golden.fogDensity * HAZE);
-    this.uWinterHaze = uniform(TIME_PRESETS.golden.wHaze);
-    this.uFogHeight = uniform(FOG_HEIGHT);
+    // (every uniform of it, `winter` and uStorm too, in the uniforms a whole render shares: an object's own are refreshed
+    // only when its material or a light on it changes, so what is unlit and has no nodes of its own, the railway's
+    // overhead wires, kept the haze of the weather it was first drawn in and stood black in the fog)
+    this.uFogDensity = uniform(TIME_PRESETS.golden.fogDensity * HAZE).setGroup(renderGroup);
+    this.uWinterHaze = uniform(TIME_PRESETS.golden.wHaze).setGroup(renderGroup);
+    this.uFogHeight = uniform(FOG_HEIGHT).setGroup(renderGroup);
     if (this.envRenderTarget) this.scene.fogNode = this.createAerialFogNode();
   }
 
@@ -261,7 +265,11 @@ class LightingSystem {
     const inCloud = select(abs(rdy).greaterThan(1.0), ramp(rb).sub(ramp(ra)).div(rdy), ra.sub(b0).div(w).clamp(0, 1));
     const tau = haze.add(this.uStorm.mul(STORM_CLOUD_DENSITY).mul(dist).mul(inCloud));
     const shade = float(1).sub(this.uStorm.mul(STORM_SHADE_DOWN).mul(smoothstep(0.0, -0.35, dir.y)));
-    return fog(skyColor.mul(shade), float(1.0).sub(exp(tau.mul(tau).negate())));
+    // (what is drawn additively only loses its own light on the way: the ground behind it has the haze's already, and with
+    // it once more the missions' columns of light stood in the fog as white bars, the farther the whiter)
+    const veil = Fn((builder) => (builder.material?.blending === THREE.AdditiveBlending ? vec3(0) : skyColor.mul(shade)));
+    const share = Fn((builder) => float(builder.material?.hazeNode ?? 1)); // (how much of it a material takes: js/tunnels.js)
+    return fog(veil(), float(1.0).sub(exp(tau.mul(tau).negate())).mul(share()));
   }
 
   bakeEnvironmentMap() {
@@ -371,6 +379,7 @@ class LightingSystem {
   /** The direct light, the fill and the environment, by the day's values and how far the camera is into a bore */
   applyBore() {
     const k = this.bore;
+    cityUniforms.uOpenAir.value = 1 - k;
     this.sunLight.intensity = this.direct * (1 - k);
     this.hemiLight.color.copy(this.hemiSky).lerp(BORE_SKY, k);
     this.hemiLight.groundColor.copy(this.hemiGround).lerp(BORE_GROUND, k);

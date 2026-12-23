@@ -833,7 +833,7 @@ export const VIEWS = {
   // the hairpin north of the house at Grüenistrasse 21, looking south-east along it
   upper: [-1352, 108.5, 530, -1330, 108, 512],
   // the Grüenistrasse by the blocks at 11 and 13, looking south at them and the row of the house Daria beyond
-  blocks: [-1112, 34.3, 469, -1105, 32, 500],
+  blocks: [-1112, 35.1, 469, -1105, 32, 500],
   // the Grüenistrasse between the Castelmont school and the Davosersonne, looking east
   school: [-1072, 11.5, 610, -1030, 14, 610],
   // the Ortstrasse at its bend, looking north-west at the house at Ortstrasse 2

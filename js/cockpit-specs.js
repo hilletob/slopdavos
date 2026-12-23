@@ -77,7 +77,7 @@ export const seatPitch = (orbitPitch) => Math.atan((-0.8 - 30 * Math.sin(orbitPi
 
 const WHEELS = {
   car: { radius: 0.185, rake: 26 * DEG, spokes: 3, ratio: 7.5, ahead: 0.42 },
-  van: { radius: 0.205, rake: 52 * DEG, spokes: 2, ratio: 9, ahead: 0.4 }, // (the T3's: big, thin and flat)
+  van: { radius: 0.205, rake: 52 * DEG, spokes: 'bar', ratio: 9, ahead: 0.4 }, // (the T3's: big, thin and flat, one broad bar across it for its two spokes)
   electric: { radius: 0.18, rake: 34 * DEG, spokes: 2, ratio: 7.5, ahead: 0.42 }, // (the PV5's: small, two spokes)
   lorry: { radius: 0.225, rake: 60 * DEG, spokes: 4, ratio: 10, ahead: 0.38 },
   groomer: { radius: 0.15, rake: 38 * DEG, spokes: 3, ratio: 1.6, ahead: 0.4 } // (the snow groomer's small wheel)
@@ -85,7 +85,7 @@ const WHEELS = {
 // (the colours: the dash and its pad, the doors' panels, the pillars, the roof lining, the seats, the floor)
 const TRIMS = {
   car: { dash: 0x4b4e54, pad: 0x5a5e65, panel: 0x62666d, pillar: 0x6c7076, liner: 0x9a9da2, seat: 0x4d5158, floor: 0x35373b },
-  t3: { dash: 0x45464a, pad: 0x535458, panel: 0x857b6b, pillar: 0x9b9485, liner: 0xc9c2b1, seat: 0x8e7c62, floor: 0x3b3935 },
+  t3: { dash: 0x3d3c3e, pad: 0x55555a, panel: 0x857b6b, pillar: 0x9b9485, liner: 0xc9c2b1, seat: 0x7d705e, floor: 0x35322f },
   pv5: { dash: 0x3a3d42, pad: 0x4a4e54, panel: 0x6d7176, pillar: 0x8a8e92, liner: 0xb9bcbe, seat: 0x3f444c, floor: 0x2b2d31 },
   lorry: { dash: 0x52565c, pad: 0x60656c, panel: 0x696e75, pillar: 0x73777d, liner: 0xa3a6aa, seat: 0x4a5260, floor: 0x393b3f },
   // (the ambulance's: a Sprinter's black dash and seats under a light lining)
@@ -113,9 +113,11 @@ const TRIMS = {
  *              glass once its body is hidden (the groomer's nose and blade)
  *   bonnet     [[z, halfW, y, crown], ...] | null: what is seen of the body ahead of the windscreen
  *   mirror     the interior mirror; mirrors: 'car' | 'tall' | 'own' (mirrorAt: as js/vehicle-specs.js T3_MIRROR) | null the door mirrors
+ *   podWidth, dialsAt   the pod's width where it is not a car's, and how far from its middle the dials then stand (m)
  *   extras     ['radio' | 'console' | 'stick' | 'taximeter' | 'blue' (the patrol car's lamp) | 'beacon' (a works vehicle's)
  *              | 'joysticks' (the groomer's, on the armrests) | 'lever' (the train's power and brake lever) | 'screen'
  *              | 'ambulance' (its panel, the call's screen, the radio: js/ambulance-interior.js)
+ *              | 't3' (the VW T3's boxy binnacle, its quarter lights, frames and pillars in the body's paint)
  *              | 'nose' (the train's broad pillars between windscreen and flank)]
  *   trim       'car' | 't3' | 'lorry' | 'ambulance' | 'bus' | 'rail'
  *   door       [z0, z1] | null: a glazed door on the right (the bus)
@@ -143,21 +145,21 @@ export function cabin(o) {
     ...o,
     trim: { ...TRIMS[o.trim || 'car'] },
     wheel: steered ? { ...w, at: [sx, wy, sz + w.ahead] } : null,
-    cluster: { at: [sx, cy, sz + ahead], tilt: CLUSTER_DROP, r, width: 0.36 * k, height, scale: k },
+    cluster: { at: [sx, cy, sz + ahead], tilt: CLUSTER_DROP, r, width: (o.podWidth ?? 0.36) * k, height, scale: k },
     dash: { top: shelf, edge: sz + ahead - 0.03, front: s.z0 + 0.16 }
   };
 }
 
 // --- The bodies -------------------------------------------------------------------------------------------------------
-/** The VW T3 (js/vw-t3.js): forward control, the seat over the front axle, the flat windscreen right ahead, no bonnet */
+/** The VW T3 (js/vw-t3-body.js): forward control, the seat over the front axle, the upright windscreen right ahead, no bonnet */
 export const T3_COCKPIT = cabin({
   key: 't3', trim: 't3', wheel: 'van',
   seat: [0.42, 1.5, 1.3],
-  screen: { z0: 2.2, y0: 1.25, z1: 1.68, y1: 1.8 },
-  halfW: 0.85, roofHalfW: 0.8, floor: 0.6, belt: 1.29, roof: 1.84,
-  back: { z: -2.2, kind: 'window', sill: 1.32 }, pillars: [0.72, -0.45, -1.62], benches: [-0.25, -1.45],
-  dials: [{ kind: 'fuel' }, { kind: 'speed' }],
-  mirror: true, mirrors: 'own', mirrorAt: T3_MIRROR, extras: ['radio', 'stick']
+  screen: { z0: 2.03, y0: 1.3, z1: 1.63, y1: 1.79 },
+  halfW: 0.85, roofHalfW: 0.735, floor: 0.6, belt: 1.29, roof: 1.815,
+  back: { z: -2.13, kind: 'window', sill: 1.27, head: -1.94 }, pillars: [0.66, -0.63, -1.79], benches: [-0.62, -1.4],
+  dials: [{ kind: 'speed' }, { kind: 'fuel' }], podWidth: 0.45, dialsAt: 0.106,
+  mirror: true, mirrors: 'own', mirrorAt: T3_MIRROR, extras: ['radio', 'stick', 't3']
 });
 
 // A curve of js/actor-models.js BODY_SPECS ([[z, value], ...], z falling) at z, straight between its points

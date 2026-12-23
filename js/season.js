@@ -1,4 +1,4 @@
-import { uniform, float, vec3, mix, max, min, dot, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
+import { uniform, renderGroup, float, vec3, mix, max, min, dot, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
 import { QUALITY } from './quality.js';
 import { gameClock, applyClockSwitches } from './game-clock.js';
 import { presetMinute } from './day-cycle.js';
@@ -14,7 +14,8 @@ const WOODS_FLOOR = vec3(0.07, 0.075, 0.07); // (linear: the darkest the snowed-
 // apart: the discrete season (isWinter, onSeasonChange: what only exists in winter is switched), which changes at midnight,
 // and the blend the eye sees (the uniform, setWinterBlend), which moves slowly through the snowfall night and the thaw.
 
-export const winter = uniform(0);
+// (in the uniforms a whole render shares: the haze reads it on everything, js/lighting.js createAerialFogNode)
+export const winter = uniform(0).setGroup(renderGroup);
 let target = 0, last = 0, easing = false;
 
 function ease(now) {

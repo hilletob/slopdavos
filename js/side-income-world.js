@@ -5,7 +5,7 @@ import { SHOPS_DATA } from './shops-data.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { NAMES } from './names-data.js';
 import { nearestDrivingPoint, waterAt } from './city-config.js';
-import { createHelper, createTargetMarker, drapeRing } from './missions-props.js';
+import { createTargetMarker, drapeRing } from './missions-props.js';
 import { relativeBearing, formatDistance } from './missions-data.js';
 import { gameClock } from './game-clock.js';
 import { QUALITY } from './quality.js';
@@ -15,6 +15,8 @@ import {
   hailText, hailSubText, fareToText, fareSubText, dropText, paidText, fareLostText, hailGoneText, crystalText
 } from './side-income.js';
 import { createBusWork, createSnowWork } from './side-income-jobs.js';
+import { createStopPeople } from './stop-people.js';
+import { sidewalkRise } from './terrain.js';
 
 // js/side-income-world.js
 // The open world's money in the valley (js/side-income.js has the rules): the taxi and the finds. Nothing of it is a
@@ -67,7 +69,7 @@ function crystalGeometry() {
   ]);
 }
 
-export function buildSideIncome({ scene, controllerManager: cm, missions = null, mapSystem = null, gta = null, vbd = null, wallet = null, flashFrancs = null }) {
+export function buildSideIncome({ scene, controllerManager: cm, missions = null, mapSystem = null, gta = null, vbd = null, wallet = null, flashFrancs = null, guests = null }) {
   const group = new THREE.Group();
   group.name = 'SideIncome';
   scene.add(group);
@@ -169,10 +171,23 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
     snap: (place) => { const q = roadAt(place.x, place.z); return q && Math.hypot(q.x - place.x, q.z - place.z) < 70 ? q : null; }
   });
 
-  const passenger = createHelper();
-  passenger.name = 'SideIncome passenger';
-  passenger.visible = false;
-  group.add(passenger);
+  // Who waits at the bus stops and waves for the taxi (js/stop-people.js). Room to stand: beside the road (1), on the
+  // sidewalk (2), clear of the walls, the posts and the benches
+  const people = createStopPeople({
+    group, groundAt, guests, winter: () => gameClock.season === 'winter',
+    fit(x, z, way = null) {
+      if (waterAt(x, z) || !cm.isSpotClear('person', x, z)) return 0;
+      // (no wall, no bank between them and the bus)
+      if (way && [0.25, 0.5, 0.75].some((k) => !cm.isSpotClear('person', x + (way.x - x) * k, z + (way.z - z) * k))) return 0;
+      if (way && Math.abs(groundAt(way.x, way.z) - groundAt(x, z)) > 0.55) return 0;
+      const q = nearestDrivingPoint(x, z);
+      if (q && Math.hypot(q.x - x, q.z - z) < (q.road.w || 5) / 2 + 0.25) return 0;
+      // (under a tree only where there is no other place: its boughs hang low)
+      if (cm.dynamicColliders({ type: 'snowcat' }, x, z, 2.6).some((c) => c.tree)) return 0.5;
+      return sidewalkRise(x, z) > 0 ? 2 : 1;
+    }
+  });
+  if (gta?.takeover) gta.takeover.driverOut = (x, z, dx, dz) => !missions?.run && people.flee(x, z, dx, dz);
   const marker = createTargetMarker();
   marker.userData.colour.value.setHex(TAXI_COLOUR);
   group.add(marker);
@@ -187,14 +202,6 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
     marker.updateMatrixWorld(true); // (the scene does not update world matrices by itself, js/main.js)
     marker.visible = true;
     markerAt = spot;
-  }
-  let waveTime = 0;
-  function showPassenger(hail) {
-    passenger.visible = !!hail;
-    if (!hail) return;
-    passenger.position.set(hail.x, groundAt(hail.x, hail.z), hail.z);
-    passenger.rotation.set(0, hail.yaw, 0);
-    passenger.updateMatrixWorld(true);
   }
 
   // The map's waypoint while a passenger rides: the radar draws the way to it; the player's own comes back afterwards
@@ -286,7 +293,7 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
   }
 
   // --- The line bus and the snow plough (js/side-income-jobs.js) -------------------------------------------------------------
-  const busWork = createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, mark, setWaypoint });
+  const busWork = createBusWork({ vbd, people, wallet, flashFrancs, say, mark, setWaypoint });
   const snowWork = createSnowWork({ group, ploughs: () => gta?.takeover?.ploughs, groundAt, wallet, flashFrancs, say, setWaypoint });
 
   // --- The radar: the finds in its view, the passenger waving ---------------------------------------------------------------
@@ -331,6 +338,7 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
 
   // --- Every frame -------------------------------------------------------------------------------------------------------
   let frame = 0, paused = false;
+  const wheels = {}; // (the bus or the taxi, for js/stop-people.js)
   const player = { x: 0, z: 0, y: 0, speed: 0, heading: 0, driving: false, ploughing: false };
   function update(dt) {
     frame++;
@@ -342,7 +350,7 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
         busWork.cancel();
         snowWork.cancel();
         setWaypoint(null);
-        showPassenger(null);
+        people.clear();
         mark(null);
         hideFinds();
         note = null;
@@ -362,27 +370,29 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
     player.driving = inCar && isTaxi(body);
     if (player.driving && !wasTaxi && taxi.state === 'idle') say(onDutyText(), onDutySubText(), 4200);
     // (out of the taxi and into another car: whoever was waving is not waiting for that one)
-    if (inCar && !player.driving && taxi.state === 'hail') { taxi.cancel(); showPassenger(null); mark(null); }
+    if (inCar && !player.driving && taxi.state === 'hail') { taxi.cancel(); people.unhail(); mark(null); }
 
     if (frame % 20 === 1) showFinds(player.x, player.z, player.y);
     if (cm.activeMode === 'person' && pickUp(player)) showFinds(player.x, player.z, player.y);
 
     const atWork = inCar && (body?.kind === 'bus' || body?.kind === 'plough');
     // (at the wheel of the bus or the plough nobody hails a taxi: whoever was waving is gone)
-    if (atWork && taxi.state !== 'idle') { taxi.cancel(); showPassenger(null); mark(null); setWaypoint(null); }
+    if (atWork && taxi.state !== 'idle') { taxi.cancel(); people.unhail(); mark(null); setWaypoint(null); }
     busWork.update(dt, inCar && body?.kind === 'bus' && vbd?.pointAt ? body.bus : null, player);
     snowWork.update(dt, inCar && body?.kind === 'plough', player);
 
     const event = atWork ? null : taxi.step(dt, player);
     if (event) {
-      if (event.type === 'hail') { showPassenger(event.hail); mark(event.hail); } else if (event.type === 'pickup') {
-        showPassenger(null);
+      const size = gta?.takeover?.footprint?.(), taxiCar = { x: player.x, z: player.z, yaw: player.heading, halfW: size?.halfW ?? 0.95, halfL: size?.halfL ?? 2.3 };
+      if (event.type === 'hail') { people.hail(event.hail); mark(event.hail); } else if (event.type === 'pickup') {
+        people.enter(taxiCar);
         mark(event.fare.to);
         setWaypoint(event.fare.to);
       } else {
-        showPassenger(null);
+        people.unhail();
         mark(null);
         setWaypoint(null);
+        if (event.type === 'paid' || event.type === 'left') people.leave(taxiCar);
         if (event.type === 'paid') {
           wallet?.earn(event.total);
           flashFrancs?.(event.total);
@@ -391,16 +401,14 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
         else if (player.driving) say(hailGoneText(), null, 2200);
       }
     }
-    if (passenger.visible) {
-      waveTime += dt;
-      const arm = passenger.userData.wave;
-      if (arm) { arm.rotation.z = -2.5 + Math.sin(waveTime * 7) * 0.5; arm.updateMatrixWorld(true); }
-    }
+    const work = inCar && body?.kind === 'bus', size = player.driving ? gta.takeover.footprint?.() : null;
+    if (work || player.driving) Object.assign(wheels, { x: player.x, z: player.z, y: player.y, yaw: player.heading, speed: player.speed, bus: work, half: work ? busWork.half : size?.halfL ?? 2.3, halfW: work ? 1.3 : size?.halfW ?? 0.95 });
+    people.update(dt, work || player.driving ? wheels : null, player.x, player.z);
     render(player);
   }
 
   return {
-    update, taxi, finds, bus: busWork, snow: snowWork,
+    update, taxi, finds, bus: busWork, snow: snowWork, people,
     /** A line in the panel for a moment (js/homebase-world.js: the WEF's rent) */
     say,
     /** (test hooks) the sites: every crystal */

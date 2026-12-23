@@ -15,9 +15,13 @@
 //                    falling, never steeper than 38°), then smoothed.
 //
 // The phases:
-//   0. the partner, Reto, on the whole tour: in your track behind you (your track as breadcrumbs, he follows along it), 4 m
-//      back, 11 m where the slope reaches 30° (the spacing that takes the load off the snowpack), beside you at the
-//      transition, 24 m behind on the way down; too far back (80 m) and you wait for him. He is not counted at the gates.
+//   0. the partner, Reto, on the whole tour. Breaking the trail is work, so the two of you take turns: he sets out ahead
+//      (his own line from pole to pole, js: skinBot), and in his track you get your breath back; E changes over, he steps
+//      aside, lets you by and comes on in your track (your track as breadcrumbs, he follows along it), 4 m back. 11 m
+//      between you where the slope reaches 30° (the spacing that takes the load off the snowpack), beside you at the
+//      transition, ahead of you on the way down, 14 m off, 26 m where it is steep; too far back (80 m) and you wait for him. He is not counted at
+//      the gates. What he says on the way is TALK. The breath: js/missions-data-tour.js, a quicker pace while Shift is held.
+//      On the ridge it gusts (GUSTS): whoever goes ahead stands in the wind.
 //   1. the group check of the transceivers: hold Space while his, on search, finds yours sending; then the other way round.
 //   2. the ascent on skins, the board split into two skis: from marker pole to marker pole (any line between them). The skins
 //      hold up to a slope (`grip`) at full pace, less and less above it, not at all past `slip` (you slide back). On the
@@ -38,6 +42,7 @@
 // Judged by time. The world frame is js/davos-frame.js: x = E − 2782500, z = 1185500 − N; heading = atan2(dx, dz) (0: +z).
 import { msg } from './messages.js';
 import { lineLength, pointAt, buildCheckpoints, updateCheckpoints, crossGate } from './missions-data-snow.js';
+import { createBreath } from './missions-data-tour.js';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -92,7 +97,7 @@ export const SPLIT = {
     // they run from about 6° on, ~28 km/h at 10°, ~44 km/h at 15°, and no faster than `max` (the board in ride mode: far more)
     glide: { mu: 0.1, drag: 0.012, max: 13 }
   },
-  up: { spacing: 120, first: 70, radius: 22 }, // the marker poles
+  up: { spacing: 120, first: 70, radius: 22, top: 6 }, // the marker poles (the last: the summit itself, or the ride down would begin uphill)
   down: { spacing: 135, first: 90, half: 22, reach: 90, missMs: 8000 }, // the gates of flags
   // the group check at the start: first Reto's transceiver on search finds yours sending, then the other way round
   groupCheck: [
@@ -108,8 +113,17 @@ export const SPLIT = {
     downGap: 24, // m behind you on the way down, one at a time
     upSpeed: 6.2, downSpeed: 24, // m/s at most (a little quicker than you: he catches up)
     beside: 2.4, // m beside you at the transition
-    waitAt: 80 // m behind: wait for him
+    waitAt: 80, // m behind: wait for him
+    // going ahead of you: how far, how much quicker than his steady pace he goes to get there; past `lost` m he waits
+    ahead: 6.5, hurry: 1.85, lost: 26,
+    tired: 75, tiredPace: 0.86, fresh: 22, // s of breaking the trail until he would like you to; s behind you until he is fresh again
+    downAhead: 14, downSteep: 26 // m ahead of you on the way down, and where it is steep (steepFrom)
   },
+  // the breath on skins: `trail`: what breaking the trail costs a second; in his track (within `track` m of it and `lee` m of
+  // him) it comes back `ease` times as quickly and the going is a little easier (`packed`)
+  breath: { trail: 1 / 60, ease: 2.6, packed: 1.12, track: 2.2, lee: 24 },
+  // the gusts on the ridge: at `at` m of the ascent, for `s` seconds; ahead they cost breath and pace, behind him hardly any
+  gusts: { at: [2420, 2890, 3240], s: 9, pace: 0.7, toll: 1 / 14, lee: 12, leePace: 0.96 },
   // avalanches: only off the marked line in very steep ground (the marked line keeps out of it, as a sound choice of route does)
   avalanche: {
     steep: 35 * DEG, // the steepest slope at the spot from which a slab can go
@@ -191,7 +205,7 @@ export function createSkinner(x, z, heading, height) {
 const _s = {};
 /**
  * One step on skins. input: { forward (0-1, W), back (0-1, S), steer (-1..1, + left), kick (true on the frame Space was
- * pressed) }. While a kick turn lasts there is no other input.
+ * pressed), pace (times the steady pace, 1) }. While a kick turn lasts there is no other input.
  */
 export function stepSkinner(s, input, dt, height, S = SPLIT.skin) {
   const sl = slopeAt(height, s.x, s.z, _s);
@@ -220,7 +234,7 @@ export function stepSkinner(s, input, dt, height, S = SPLIT.skin) {
   s.theta = theta;
   const fwd = clamp(input.forward || 0, 0, 1), back = clamp(input.back || 0, 0, 1);
   let target = 0;
-  if (fwd > 0) target = skinPace(theta, S) * fwd * (1 - 0.2 * Math.abs(steer));
+  if (fwd > 0) { target = skinPace(theta, S) * fwd * (1 - 0.2 * Math.abs(steer)); if (target > 0) target *= input.pace ?? 1; }
   else if (back > 0) target = -S.back * back;
   // (standing pointing up a face too steep for the skins: they don't hold that either)
   if (!fwd && theta >= S.slip) target = skinPace(theta, S);
@@ -310,6 +324,108 @@ export function stepPartner(p, t, lead, dt, height, stage, P = SPLIT.partner) {
   return p;
 }
 
+// --- Taking turns ----------------------------------------------------------------------------------------------------------
+/**
+ * Who breaks the trail. mode: 'lead' (Reto ahead, on skins of his own), 'aside' (he has stepped out of the track and lets
+ * you by), 'follow' (in your track, stepPartner). `sk`: his skinner while he goes on his own; `t`: s in the mode
+ */
+export const createTurns = (x, z, heading, height) => ({ mode: 'lead', t: 0, tiredT: 0, sk: createSkinner(x, z, heading, height), next: 0, out: 0, side: 1, dx: 0, dz: 0, xs: [x], zs: [z] });
+/** E: the other one goes ahead. Returns the new mode */
+export function changeTurns(w, p, height) {
+  if (w.mode === 'lead') { w.mode = 'aside'; w.t = 0; return w.mode; }
+  if (w.mode === 'aside') { w.mode = 'lead'; w.t = 0; return w.mode; }
+  w.mode = 'lead'; w.t = 0;
+  w.sk = createSkinner(p.x, p.z, p.heading, height); w.sk.speed = p.speed;
+  w.xs = [p.x]; w.zs = [p.z];
+  return w.mode;
+}
+/**
+ * One step of Reto on the way up while he is not in your track: from pole to pole as skinBot goes, keeping `ahead` m in front
+ * of you (more where it is steep), waiting when you fall back; or standing aside until you are by. me: { x, z, heading, speed },
+ * cps: the poles, `next`: yours. Writes his place into `p` (createPartner). Returns 'by' when you have gone past him.
+ */
+export function stepTurns(w, p, me, cps, next, dt, height, P = SPLIT.partner) {
+  const sk = w.sk;
+  w.t += dt;
+  const dx = sk.x - me.x, dz = sk.z - me.z, d = Math.hypot(dx, dz), front = dx * Math.sin(me.heading) + dz * Math.cos(me.heading);
+  const steep = Math.max(slopeAt(height, sk.x, sk.z, _s).slope, slopeAt(height, me.x, me.z, _s).slope) >= P.steepFrom;
+  p.spaced = steep;
+  if (w.mode === 'aside') {
+    stepSkinner(sk, {}, dt, height);
+    sk.speed = Math.min(sk.speed, 0.4);
+    if (front < -1.5 || (front < 0.5 && d > 3)) return 'by';
+  } else {
+    if (w.next < next) w.next = next;
+    while (w.next < cps.length - 1 && Math.hypot(cps[w.next].x - sk.x, cps[w.next].z - sk.z) < SPLIT.up.radius * 0.6) w.next++;
+    const c = cps[Math.min(w.next, cps.length - 1)], want = steep ? P.steepGap : P.ahead, end = w.next === cps.length - 1 && Math.hypot(c.x - sk.x, c.z - sk.z) < 5;
+    // (behind you or beside you he comes past at arm's length, not through you)
+    const past = front < 2.5 && d < 14, side = Math.sin(me.heading - Math.atan2(dx, dz)) >= 0 ? -1 : 1;
+    const aim = past ? { x: me.x + Math.sin(me.heading) * 9 + Math.cos(me.heading) * 2.4 * side, z: me.z + Math.cos(me.heading) * 9 - Math.sin(me.heading) * 2.4 * side } : c;
+    const input = end ? { forward: 0 } : skinBot(sk, aim, height);
+    // his pace: up to you, ahead of you, and then yours; waiting where you have lost him
+    const gap = front > 0 ? d : -d, pace = gap > P.lost ? 0 : clamp(1 + (want - gap) * 0.22, 0, P.hurry) * (w.t > P.tired ? P.tiredPace : 1);
+    input.pace = pace;
+    if (pace < 0.05) input.forward = 0;
+    stepSkinner(sk, input, dt, height);
+    // (and running down on the skins he brakes for you)
+    if (sk.gliding && gap > want + 4) sk.speed = Math.max(0, sk.speed - 3.2 * dt);
+  }
+  const n = w.xs.length - 1;
+  if (Math.hypot(sk.x - w.xs[n], sk.z - w.zs[n]) > 1.5) { w.xs.push(sk.x); w.zs.push(sk.z); if (w.xs.length > 60) { w.xs.shift(); w.zs.shift(); } }
+  p.x = sk.x; p.z = sk.z; p.heading = sk.heading; p.speed = Math.max(0, sk.speed); p.behind = -Math.sign(front) * d;
+  return null;
+}
+/** Into your track after you have gone by: his place along it (stepPartner's `s`), and how far beside it he stands */
+export function joinTrail(w, p, t) {
+  let best = Infinity, at = 0;
+  for (let i = 0; i < t.xs.length; i++) { const d = Math.hypot(t.xs[i] - p.x, t.zs[i] - p.z); if (d < best) { best = d; at = i; } }
+  p.s = t.cum[at]; w.mode = 'follow'; w.t = 0;
+  w.dx = p.x - t.xs[at]; w.dz = p.z - t.zs[at];
+  p.speed = 0;
+}
+/** Whether (x, z) is in the track he has just made */
+export const inHisTrack = (w, x, z, R = SPLIT.breath.track) => { for (let i = 0; i < w.xs.length; i++) if (Math.hypot(w.xs[i] - x, w.zs[i] - z) < R) return true; return false; };
+/** The gust blowing at `s` m of the ascent: how strong (0-1), `g`: { i, t } the running one's index and time left */
+export function stepGust(g, s, dt, G = SPLIT.gusts) {
+  if (g.t > 0) { g.t = Math.max(0, g.t - dt); return Math.min(1, (G.s - g.t) / 1.2, g.t / 1.5); }
+  if (g.i < G.at.length && s >= G.at[g.i]) { g.i++; g.t = G.s; }
+  return 0;
+}
+
+// --- What Reto says ----------------------------------------------------------------------------------------------------------
+// Short, and only what can be seen from there: the passes and the ridge of the map. `up`, `down`: from how many metres of the
+// line on (the poles', the gates'); the others by name (js/missions-splitboard.js).
+export const TALK = {
+  up: [
+    [12, 'I’ll go ahead. Stay in my track, it saves breath.', 'Ich geh voraus. Bleib in meiner Spur, das spart Atem.'],
+    [470, 'Down here just let the skins run.', 'Hier hinunter einfach laufen lassen, die Felle bremsen schon.'],
+    [1040, 'Steep. Go across it, then a kick turn.', 'Steil. Quer hinauf, dann eine Spitzkehre.'],
+    [1640, 'Look back: the Strelapass is small already.', 'Schau zurück: Der Strelapass ist schon klein.'],
+    [2010, 'The Hauptertälli. Over there it goes down to Arosa.', 'Das Hauptertälli. Dort drüben geht es nach Arosa hinunter.'],
+    [2230, 'Now the ridge. Where it is steep, ten metres between us.', 'Jetzt der Grat. Wo es steil ist, zehn Meter Abstand.'],
+    [3080, 'You can see the summit. Not far now.', 'Man sieht den Gipfel. Nicht mehr weit.']
+  ],
+  down: [
+    [8, 'I’ll ride ahead. Keep your distance and stay between the flags.', 'Ich fahre vor. Abstand halten und zwischen den Fahnen bleiben.'],
+    [190, 'Past the hut, then left into the slopes.', 'An der Hütte vorbei, dann links in die Hänge.'],
+    [1650, 'Now let it run!', 'Jetzt laufen lassen!'],
+    [2360, 'There is the Stafelalp!', 'Da ist die Stafelalp!']
+  ],
+  yours: ['Good, you break the trail. I’ll come behind.', 'Gut, du spurst. Ich komme hintennach.'],
+  mine: ['I’ll take over. Get your breath back.', 'Ich übernehme. Komm zu Atem.'],
+  tired: ['My legs are going. Will you take over for a bit? (E)', 'Meine Beine werden schwer. Spurst du ein Stück? (E)'],
+  tiredTouch: ['My legs are going. Will you take over for a bit?', 'Meine Beine werden schwer. Spurst du ein Stück?'],
+  winded: ['Breathe. I’ll break the trail if you like. (E)', 'Verschnauf kurz. Wenn du willst, spure ich. (E)'],
+  windedTouch: ['Breathe. I’ll break the trail if you like.', 'Verschnauf kurz. Wenn du willst, spure ich.'],
+  gust: ['A gust! Get behind me, out of the wind.', 'Eine Böe! Komm hinter mich in den Windschatten.'],
+  gustLed: ['A gust! Head down, short steps.', 'Eine Böe! Kopf hinunter, kleine Schritte.'],
+  slip: ['Too steep for the skins. Across the slope!', 'Zu steil für die Felle. Quer zum Hang!'],
+  danger: ['Not there, that is too steep! Back into the track.', 'Nicht dort, das ist zu steil! Zurück in die Spur.'],
+  summit: ['The summit! Skins off first, then we ride.', 'Der Gipfel! Zuerst die Felle ab, dann fahren wir.'],
+  crash: ['All right? Up you get, carry on.', 'Alles gut? Auf, weiter gehts.']
+};
+export const says = ([en, de]) => msg(en, de);
+
 // --- Avalanches and the rescue ----------------------------------------------------------------------------------------
 /** The distance from (x, z) to a flat polyline [x0, z0, x1, z1, …] */
 export function lineOffset(pts, x, z) {
@@ -320,6 +436,17 @@ export function lineOffset(pts, x, z) {
     best = Math.min(best, Math.hypot(ax + dx * f - x, az + dz * f - z));
   }
   return best;
+}
+/** ... and how far along it that is (m) */
+export function lineAlong(pts, x, z) {
+  let best = Infinity, s = 0, acc = 0;
+  for (let i = 2; i < pts.length; i += 2) {
+    const ax = pts[i - 2], az = pts[i - 1], dx = pts[i] - ax, dz = pts[i + 1] - az, L = Math.hypot(dx, dz) || 1;
+    const f = clamp(((x - ax) * dx + (z - az) * dz) / (L * L), 0, 1), d = Math.hypot(ax + dx * f - x, az + dz * f - z);
+    if (d < best) { best = d; s = acc + L * f; }
+    acc += L;
+  }
+  return s;
 }
 export const createRisk = () => ({ load: 0, exposed: false, releases: 0 });
 /**
@@ -366,6 +493,8 @@ export function stepRescue(rs, px, pz, holding, dt, R = SPLIT.rescue) {
 }
 
 // --- The marker poles and the gates ----------------------------------------------------------------------------------
+/** How near the next pole counts (up: { cps, next }) */
+export const poleRadius = (up) => (up.next >= up.cps.length - 1 ? SPLIT.up.top : SPLIT.up.radius);
 export const ascentPoles = () => buildCheckpoints(ASCENT_ROUTE, SPLIT.up.spacing, SPLIT.up.first);
 /** The gates down: [{ i, x, z, tx, tz, nx, nz, half, s }] (the last one the finish at the Stafelalp) */
 export function descentGates() {
@@ -460,7 +589,7 @@ const stepText = (s, i, n) => msg('{label} ({i}/{n})', '{de} ({i}/{n})', { label
 function partnerHint(state) {
   if (state.risk?.exposed) return 'Steep slope above 35°: avalanche danger – back to the track';
   if (state.retoBehind > SPLIT.partner.waitAt) return waitText(state);
-  if (state.retoSpaced) return `Over 30°: ${RETO} keeps 10 m spacing behind you`;
+  if (state.retoSpaced) return state.leading ? `Over 30°: ${RETO} keeps 10 m spacing behind you` : msg('Over 30°: keep 10 m between you', 'Über 30°: 10 m Entlastungsabstand halten');
   return null;
 }
 
@@ -477,8 +606,8 @@ function upObjective([id, title, toS]) {
       const up = state.up, cp = up.cps[up.next], n = up.cps.length, sk = up.skipped != null ? up.cps[up.skipped] : null;
       const text = sk ? msg('Marker pole {n} missed: back to it', 'Markierstange {n} verpasst: zurück zu ihr', { n: sk.i + 1 })
         : msg('Marker pole {i}/{n} · {d}', 'Markierstange {i}/{n} · {d}', { i: Math.min(n, up.next + 1), n, d: cp ? fmtDist(Math.hypot(cp.x - ctx.x, cp.z - ctx.z)) : '' });
-      const hint = partnerHint(state) || (state.slipping ? 'Too steep: the skins slip! Zig-zag across the slope' : state.steepHint ? 'Steep: zig-zag, Space for a kick turn' : null);
-      return { done: up.next > last, progress: Math.min(1, (up.next ? up.cps[up.next - 1].s : 0) / UP_LEN), text, target: cp ? { x: cp.x, z: cp.z, r: SPLIT.up.radius, style: sk ? 'hazard' : 'plain' } : null, hint };
+      const hint = partnerHint(state) || (state.breath.winded ? msg('Out of breath: slowly, or stop for a moment', 'Ausser Atem: langsam gehen oder kurz stehen bleiben') : null) || (state.slipping ? 'Too steep: the skins slip! Zig-zag across the slope' : state.steepHint ? 'Steep: zig-zag, Space for a kick turn' : null);
+      return { done: up.next > last, progress: Math.min(1, (up.next ? up.cps[up.next - 1].s : 0) / UP_LEN), text, target: cp ? { x: cp.x, z: cp.z, r: poleRadius(up), style: sk ? 'hazard' : 'plain' } : null, hint };
     }
   };
 }
@@ -507,7 +636,7 @@ function downObjective([id, title, toS]) {
 export const SPLITBOARD_MISSION = {
   id: ID,
   title: 'Splitboard tour on the Chörbschhorn',
-  intro: 'A clear winter day on the Strelapass, the Schatzalp below you and the Chörbschhorn (2650 m) at the end of the ridge to the south-west. You don\'t go alone: Reto comes with you, in your track. First the group check of the avalanche transceivers: hold Space while Reto\'s searches for yours, then while yours finds his. Then on skins, the board split in two, past the Hauptertälli and up the ridge: from marker pole to marker pole, any line you like. W walks, A/D turns. Where the track drops, the skins glide: you run downhill and pick up speed. The skins hold on moderate slopes; straight up a steep one they slip and you slide back, so zig-zag across it, and press Space for a kick turn onto the other diagonal. Where it gets steeper than 30° Reto keeps 10 m back. Stay near the marked line: off it, in slopes of 35° and more, the snowpack can go, and then you dig Reto out with your transceiver, probe and shovel. On the summit wait for him and hold Space to pull the skins and join the board. Then ride down the south ridge, past the Chörbschhornhütte, through the red flags to the Stafelalp above Frauenkirch: A/D carve, W tuck, S brake. A missed gate costs 8 s.',
+  intro: 'A clear winter day on the Strelapass. With Reto you go on skins to the Chörbschhorn (2650 m) and ride down to the Stafelalp. He sets out ahead; in his track you get your breath back, and with E you change over. Hold Shift to go quicker. The skins hold on moderate slopes only: zig-zag up the steep ones, Space is a kick turn. Stay near the marked line. Off it, in slopes of 35° and more, an avalanche can go.',
   mode: 'person',
   season: 'winter',
   time: 'midday',
@@ -516,11 +645,11 @@ export const SPLITBOARD_MISSION = {
   colour: '#e2553a',
   icon: 'splitboard',
   pin: { x: SPLIT_PLACES.start.x, z: SPLIT_PLACES.start.z },
-  // (the bots of tests/missions-splitboard.test.mjs: up in ~10:00 at ~20 km/h on the level, running on the skins where it
-  // goes down, on the diagonal where it gets steep, Reto in the track behind, the transition 6 s, down in ~2:50 at 15 m/s at
-  // most: ~12:55; a player cutting the corners at the poles, and letting the board run, is quicker)
-  bonusMs: 755000,
-  medals: { gold: 755000, silver: 910000, bronze: 1155000 },
+  // (the bots of tests/missions-splitboard.test.mjs: up at the steady pace alone in ~10:00, in Reto's track in ~9:10, with the
+  // breath well used in ~7:45; the transition 6 s, down in ~2:50 at 15 m/s at most: 13:05, 12:15 and 10:50. Gold asks for the
+  // breath to be used, not for a clean sweep; letting the board run is quicker)
+  bonusMs: 705000,
+  medals: { gold: 705000, silver: 810000, bronze: 1080000 },
   timeLimitMs: SPLIT.timeLimitMs,
   finish: 'At the Stafelalp, a long line down from the Chörbschhorn behind you, and the Berghaus has a table in the sun.',
   get start() {
@@ -534,13 +663,14 @@ export const SPLITBOARD_MISSION = {
       up: { cps: ascentPoles(), next: 0, skipped: null },
       trans: createTransition(),
       down: { gates: descentGates(), next: 0, passed: 0, missed: 0, penaltyMs: 0, results: GATES.map(() => null) },
+      breath: createBreath(), gust: { i: 0, t: 0 }, wind: 0, leading: false, ledT: 0, upT: 0,
       penaltyMs: 0, prev: null, lastGate: null, slipping: false, steepHint: false, kicks: 0, slipT: 0, topSpeed: 0
     };
   },
   update(ctx, state) {
     if (ctx.mode !== 'person') { state.prev = null; return; }
     if (state.rescue && state.rescue.stage !== 'out') { state.prev = null; return; }
-    if (state.check.done && !state.trans.done) updateCheckpoints(state.up, ctx.x, ctx.z, SPLIT.up.radius);
+    if (state.check.done && !state.trans.done) updateCheckpoints(state.up, ctx.x, ctx.z, poleRadius(state.up));
     if (state.trans.done) {
       const p = state.prev;
       if (p && Math.hypot(ctx.x - p.x, ctx.z - p.z) < 60) {
@@ -552,8 +682,9 @@ export const SPLITBOARD_MISSION = {
     }
   },
   summary(state) {
-    const d = state.down;
+    const d = state.down, led = Math.round((100 * state.ledT) / Math.max(1, state.upT));
     return [
+      ...(state.upT > 30 ? [msg('You broke {n} % of the trail, Reto the rest', 'Du hast {n} % gespurt, Reto den Rest', { n: led })] : []),
       msg('{n} kick turn{s} · {t} s slipping{rescue}',
         (p) => `${p.n} ${p.n === 1 ? 'Spitzkehre' : 'Spitzkehren'} · ${p.t} s gerutscht${p.r ? ` · ${p.who} aus einer Lawine ausgegraben (+${p.pen} s)` : ''}`,
         { n: state.kicks, s: state.kicks === 1 ? '' : 's', t: Math.round(state.slipT), rescue: state.rescues ? ` · ${RETO} dug out of an avalanche (+${SPLIT.rescue.penaltyMs / 1000} s)` : '',

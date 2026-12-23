@@ -110,7 +110,7 @@ function boreLight(b, vertical = 1) {
 }
 
 function boreLiningMaterial(b) {
-  const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
+  const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   material.colorNode = Fn(() => {
     const s = coord.x, side = coord.y, up = coord.z;
     const footprint = max(fwidth(s), 0.0001), sideFootprint = max(fwidth(side), 0.0001);
@@ -138,7 +138,7 @@ function boreLiningMaterial(b) {
 }
 
 function boreFloorMaterial(b, road) {
-  const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
+  const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   material.colorNode = Fn(() => {
     const s = coord.x, side = coord.y;
     const footprint = max(fwidth(s), 0.0001), sideFootprint = max(fwidth(side), 0.0001);
@@ -173,7 +173,7 @@ const MATERIALS = {
   roadLining: boreLiningMaterial(ROAD_BORE),
   railFloor: boreFloorMaterial(RAIL_BORE, false),
   railLining: boreLiningMaterial(RAIL_BORE),
-  signs: new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }), // (the SOS niches, by their vertex `tone`)
+  signs: new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), // (the SOS niches, by their vertex `tone`)
   galleryWall: new THREE.MeshStandardNodeMaterial({ color: 0xc9c7bf, roughness: 0.9, side: THREE.DoubleSide }), // (the Seegalerie's white concrete)
   galleryGlass: new THREE.MeshStandardNodeMaterial({ color: 0x1b2226, roughness: 0.12, metalness: 0.35, side: THREE.DoubleSide }),
   galleryFoot: new THREE.MeshStandardNodeMaterial({ roughness: 1, side: THREE.DoubleSide }) // (the grass at the Seegalerie's foot)
@@ -182,6 +182,8 @@ const MATERIALS = {
 MATERIALS.galleryFoot.colorNode = snowyGround(mix(vec3(0.075, 0.12, 0.04), vec3(0.15, 0.21, 0.075),
   smoothstep(-0.4, 0.5, mx_noise_float(positionWorld.xz.mul(0.35))).mul(0.7).add(mx_noise_float(positionWorld.xz.mul(3.1)).mul(0.15).add(0.15))));
 MATERIALS.signs.colorNode = attribute('tone', 'vec3');
+// (seen from outside a bore lies in the haze like its portal; within there is none)
+for (const name of ['roadFloor', 'roadLining', 'railFloor', 'railLining', 'signs']) MATERIALS[name].hazeNode = cityUniforms.uOpenAir;
 // (at night the Seegalerie's windows glow with the sodium light inside)
 MATERIALS.galleryGlass.emissiveNode = vec3(1.0, 0.62, 0.3).mul(smoothstep(0.7, 1.45, cityUniforms.uInteriorGlow).mul(0.55));
 const BORE_MESHES = new Set(['roadFloor', 'roadLining', 'railFloor', 'railLining']);

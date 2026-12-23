@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   SPLITBOARD_MISSION, SPLITBOARD_MISSIONS, SPLIT, SPLIT_PLACES, ASCENT_ROUTE, DESCENT_ROUTE, skinPace, climbRate, kickTurnHeading,
-  createSkinner, stepSkinner, glideSpeed, slopeAt, createTransition, stepTransition, transitionShare, ascentPoles, descentGates, updateGates,
+  createSkinner, stepSkinner, glideSpeed, slopeAt, createTransition, stepTransition, transitionShare, ascentPoles, poleRadius, descentGates, updateGates,
   skinBot, rideBot, createTrail, addToTrail, trailEnd, trailPoint, createPartner, stepPartner, lineOffset, createRisk, stepRisk,
   burialSpot, searchView, createRescue, stepRescue, gateMissedText
 } from '../js/missions-data-splitboard.js';
@@ -179,7 +179,7 @@ test('bots on the real terrain: up on skins zig-zagging the steep steps, the tra
   const load = (x, z, down, travel) => { const sl = slopeAt(g, x, z); stepRisk(risk, { slope: sl.slope, off: lineOffset(down ? DESCENT_ROUTE : ASCENT_ROUTE, x, z), down, travel, up: sl.up }, DT); maxLoad = Math.max(maxLoad, risk.load); };
   while (st.up.next < st.up.cps.length && t < 3000) {
     stepSkinner(sk, skinBot(sk, st.up.cps[st.up.next], g), DT, g);
-    updateCheckpoints(st.up, sk.x, sk.z, SPLIT.up.radius);
+    updateCheckpoints(st.up, sk.x, sk.z, poleRadius(st.up));
     maxSteep = Math.max(maxSteep, slopeAt(g, sk.x, sk.z).slope);
     addToTrail(trail, sk.x, sk.z);
     stepPartner(P, trail, trailEnd(trail, sk.x, sk.z), DT, g, 'up');
@@ -253,7 +253,7 @@ test('German: the names, the intro, the steps and the running texts', async () =
   says(view('transition', SPLIT_PLACES.start, { trans: { ...st.trans, step: 3 } }).text, 'Close the clips (4/6)', 'Clips schliessen (4/6)');
   SPLIT.transition.forEach((s, i) => { const text = view('transition', SPLIT_PLACES.start, { trans: { ...st.trans, step: i } }).text; assert.equal(text, `${s.label} (${i + 1}/6)`); assert.notEqual(t(text), text, text); });
   says(view('transition', SPLIT_PLACES.start, { retoBehind: 90 }).hint, 'Wait for Reto: 90 m behind', 'Auf Reto warten: 90 m zurück');
-  assert.match(t(m.intro), /Wo die Spur abfällt, gleiten die Felle/);
+  assert.match(t(m.intro), /Steile gehst du im Zickzack, Space ist eine Spitzkehre/);
   const tour = (over) => m.summary({ ...m.createState(), kicks: 2, slipT: 5, ...over });
   says(tour({})[0], '2 kick turns · 5 s slipping', '2 Spitzkehren · 5 s gerutscht');
   says(tour({ rescues: 1 })[0], '2 kick turns · 5 s slipping · Reto dug out of an avalanche (+30 s)', '2 Spitzkehren · 5 s gerutscht · Reto aus einer Lawine ausgegraben (+30 s)');

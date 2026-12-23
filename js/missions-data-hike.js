@@ -6,10 +6,15 @@
 //    app, from the road below the Flüelapass (2333 m). The one mission whose clock moves: the dawn advances with the climb and
 //    with the time taken, whichever is further, and the sun comes up when it comes up. On the summit first: you watch it rise.
 //  - joeriseen: from the Wägerhus over the Jöriflüelafurgga to the Jöriseen, on the OSM paths, in daylight.
+// How they are walked: a steady pace keeps up all day; a quicker one (Space) is paid for with breath (js/missions-data-tour.js).
+// Beside the path the steep ground is loose: slower, and pushed there it slides away under you. So the shortcuts between the
+// zigzags (`cuts`, a stone man at either end) are for the steady, the path for the quick. The ibex and the chamois stay
+// where they are if you go by them at a steady pace; on the Schwarzhorn the ibex above the path kick stones loose.
 // Both score 1800 points less the seconds taken and the seconds spent off the path. The world frame is js/davos-frame.js.
 import { SCHWARZHORN_ROUTE, JOERISEEN_ROUTE } from './missions-hike-routes.js';
 import { minuteAtHeight, SUNRISE_HEIGHT } from './solar.js';
 import { seededRandom } from './missions-data-expert.js';
+import { createBreath, stepBreath } from './missions-data-tour.js';
 import { msg } from './messages.js';
 
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
@@ -20,7 +25,10 @@ export const HIKE = {
   offTrail: 22, // m from the line: off the path
   stages: 7, // waypoints along the line
   reach: 14, // m: a waypoint is reached this close
-  look: 90 // m along the line searched for where the walker is
+  look: 90, // m along the line searched for where the walker is
+  // beside the path (from `off` m) on ground steeper than `slope` (rad): loose, `pace` of the usual; pushed for `hold` s it
+  // slides away, `slip` s back down at `back` m/s, and `cost` of the breath
+  loose: { off: 3.5, slope: 0.42, pace: 0.9, hold: 1.6, slip: 1, back: 1.7, cost: 0.2 }
 };
 
 /** The line's cumulative lengths */
@@ -50,28 +58,53 @@ export function locate(route, lengths, x, z, from = 0, look = HIKE.look) {
   return { along, off: best };
 }
 
-/** The hike's state: what has been walked, the time and the time off the path */
-export function createHike(route) {
+/** The hike's state: what has been walked, the time and the time off the path. `cuts`: the shortcuts [from, to] (m along) */
+export function createHike(route, cuts = []) {
   const lengths = lineLengths(route);
-  return { route, lengths, total: lengths[lengths.length - 1], along: 0, furthest: 0, off: 0, offTime: 0, time: 0, arrivedAt: null, photos: 0 };
+  return {
+    route, lengths, total: lengths[lengths.length - 1], along: 0, furthest: 0, off: 0, offTime: 0, time: 0, arrivedAt: null,
+    breath: createBreath(), loose: false, pushedT: 0, slipT: 0, stunT: 0, slips: 0,
+    cuts: cuts.map(([from, to]) => ({ from, to, a: pointAt(route, lengths, from), b: pointAt(route, lengths, to), walked: 0, taken: false }))
+  };
 }
 export function stepHike(h, x, z, dt) {
   if (h.arrivedAt !== null) return;
   h.time += dt;
-  const { along, off } = locate(h.route, h.lengths, x, z, h.furthest);
+  const step = h.x === undefined ? 0 : Math.hypot(x - h.x, z - h.z);
+  h.x = x; h.z = z;
+  let { along, off } = locate(h.route, h.lengths, x, z, h.furthest);
+  // (out at the top of a shortcut: the zigzags between are behind you)
+  for (const c of h.cuts) {
+    if (h.furthest < c.from || h.furthest >= c.to) continue;
+    c.walked += step;
+    if (Math.hypot(x - c.b.x, z - c.b.z) < 5) { c.taken = c.walked < 1.3 * Math.hypot(c.a.x - c.b.x, c.a.z - c.b.z); along = c.to; off = 0; }
+  }
   h.along = along; h.off = off;
   if (off <= HIKE.offTrail) h.furthest = Math.max(h.furthest, along);
   else h.offTime += dt;
 }
+/** The walk's pace, times the steady one, 0 standing in a slip or a hit. at: { push, moving, grade (along the way), slope (rad, the ground's) } */
+export function stepPace(h, { push = false, moving = true, grade = 0, slope = 0 }, dt, L = HIKE.loose) {
+  if (h.stunT > 0) { h.stunT = Math.max(0, h.stunT - dt); stepBreath(h.breath, { moving: false }, dt); return 0; }
+  if (h.slipT > 0) { h.slipT = Math.max(0, h.slipT - dt); return 0; }
+  h.loose = h.off > L.off && slope > L.slope;
+  const pace = stepBreath(h.breath, { push, moving, grade }, dt);
+  h.pushedT = h.loose && h.breath.pushing ? h.pushedT + dt : 0;
+  if (h.pushedT >= L.hold) { h.pushedT = 0; h.slipT = L.slip; h.slips++; h.breath.left = Math.max(0, h.breath.left - L.cost); return 0; }
+  return pace * (h.loose ? L.pace : 1);
+}
+/** The shortcut that begins or runs where the walker is, or null */
+export const cutNear = (h, reach = 28) => h.cuts.find((c) => h.furthest > c.from - reach && h.furthest < c.from + 12) || null;
 export const hikeScore = (h) => Math.max(0, Math.round(HIKE.full - (h.arrivedAt ?? h.time) - h.offTime));
 export const hikeProgress = (h) => h.furthest / (h.total || 1);
 
 // --- The dawn ------------------------------------------------------------------------------------------------------
 export const DAWN = {
-  startHeight: -8, // deg: the sun's height at the start (the first grey in the east: any darker and a phone shows nothing of the path)
-  climb: 480, // s of hiking from the start's dark to the sunrise, if the climb doesn't get there first
+  startHeight: -6.6, // deg: the sun's height at the start (the first grey in the east: any darker and the screen shows nothing of the mountain)
+  climb: 555, // s of hiking from the start's dark to the sunrise, if the climb doesn't get there first
   afterglow: 12, // game minutes the clock runs on past the sunrise
-  watch: 14 // s from the summit to the sunrise, when you are there before it
+  bow: 2, // the light comes on quickly at first and slowly at the end: the last colours take their time
+  watch: 20 // s from the summit to the sunrise, when you are there before it
 };
 export const dawnStart = () => minuteAtHeight(DAWN.startHeight, 0, true);
 export const sunriseMinute = () => minuteAtHeight(SUNRISE_HEIGHT, 0, true);
@@ -79,7 +112,7 @@ export const sunriseMinute = () => minuteAtHeight(SUNRISE_HEIGHT, 0, true);
 export function dawnMinute(h) {
   const start = dawnStart(), rise = sunriseMinute();
   const f = Math.max(hikeProgress(h) * 0.92, h.time / DAWN.climb);
-  return start + (rise - start) * f;
+  return start + (rise - start) * (f < 1 ? 1 - (1 - f) ** DAWN.bow : 1 + (f - 1) * 0.6);
 }
 
 // --- The headlamp --------------------------------------------------------------------------------------------------
@@ -141,25 +174,27 @@ export function createWildlife(route, bands, seed = 5) {
       const x = hx + Math.cos(ang) * r, z = hz + Math.sin(ang) * r;
       animals.push({
         kind: b.kind, young: rand() < 0.3, x, z, hx, hz, heading: rand() * Math.PI * 2, state: 'graze', t: rand() * 8, tx: null, tz: null, air: 0, phase: rand() * 6,
-        startX: x, startZ: z
+        startX: x, startZ: z, band: bands.indexOf(b), fled: false
       });
     }
   }
   return { animals, rand };
 }
 export function resetWildlife(w) {
-  for (const a of w.animals) { a.x = a.startX; a.z = a.startZ; a.state = 'graze'; a.t = w.rand() * 8; a.tx = a.tz = null; a.air = 0; }
+  for (const a of w.animals) { a.x = a.startX; a.z = a.startZ; a.state = 'graze'; a.t = w.rand() * 8; a.tx = a.tz = null; a.air = 0; a.fled = false; }
 }
 const turnTo = (from, to, by) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return from + Math.sign(d) * Math.min(Math.abs(d), by); };
-/** One step of every animal near the walker; `wet(x, z)`: where none of them goes */
-export function stepWildlife(w, dt, px, pz, wet = () => false) {
+/** One step of every animal near the walker; `wet(x, z)`: where none of them goes; `haste`: a walker in a hurry is
+ *  heard from that many times further */
+export function stepWildlife(w, dt, px, pz, wet = () => false, haste = 1) {
   const { rand, animals } = w;
   for (const a of animals) {
     const pd = Math.hypot(a.x - px, a.z - pz);
     if (pd > 450) continue;
     const spec = WILD[a.kind];
     a.t -= dt;
-    if (pd < spec.scare && a.state !== 'flee') {
+    if (pd < spec.scare * haste && a.state !== 'flee') {
+      a.fled = true;
       // away from the walker, a bit to the side, and not out of its own country
       let ang = Math.atan2(a.x - px, a.z - pz) + (rand() - 0.5) * 0.9;
       let tx = a.x + Math.sin(ang) * spec.scare * 1.5, tz = a.z + Math.cos(ang) * spec.scare * 1.5;
@@ -195,7 +230,56 @@ export function stepWildlife(w, dt, px, pz, wet = () => false) {
     a.phase += dt * (a.state === 'flee' ? 8 : 0);
   }
 }
+/** How many of the bands stayed where they were as you went by */
+export const undisturbed = (w) => { const gone = new Set(w.animals.filter((a) => a.fled).map((a) => a.band)); return new Set(w.animals.map((a) => a.band)).size - gone.size; };
 export const wildHop = (a) => Math.abs(Math.sin(a.phase)) * WILD[a.kind].hop * a.air;
+
+// --- The stones ----------------------------------------------------------------------------------------------------------
+// The ibex above the path kick stones loose: they come down the fall line and across the path. Wait until they are through,
+// or be past before them; one that hits you costs a few seconds and the breath.
+export const STONES = {
+  ahead: 46, // m before the spot at which they come loose
+  up: 62, // m up the slope they start from
+  count: 11, width: 15, over: 2.6, // stones, m along the path, s between the first and the last
+  hit: 1.2, stun: 2.6, // m, s
+  start: 5, drag: 0.42, most: 17 // m/s
+};
+/** The stones at `at` (a point of the path), from the side the ground rises to */
+export function createStones(at, height, seed = 11, S = STONES) {
+  const rand = seededRandom(seed), e = 12;
+  const gx = height(at.x + e, at.z) - height(at.x - e, at.z), gz = height(at.x, at.z + e) - height(at.x, at.z - e), g = Math.hypot(gx, gz) || 1, ux = gx / g, uz = gz / g;
+  return {
+    at, ux, uz, t: 0, loose: false, through: false,
+    list: Array.from({ length: S.count }, (_, i) => {
+      const w = (rand() - 0.5) * S.width, up = S.up * (0.85 + 0.3 * rand());
+      return { x: at.x + ux * up - uz * w, z: at.z + uz * up + ux * w, r: 0.24 + 0.42 * rand() ** 2, wait: (S.over * i) / S.count, vx: 0, vz: 0, hop: 0, vy: 0, roll: rand() * 6, gone: false };
+    })
+  };
+}
+/** One step of them, the walker at (px, pz); returns true when one hits */
+export function stepStones(s, px, pz, height, dt, S = STONES) {
+  if (!s.loose || s.through) return false;
+  s.t += dt;
+  let hit = false, on = 0;
+  for (const k of s.list) {
+    if (k.gone || s.t < k.wait) { on += k.gone ? 0 : 1; continue; }
+    const e = 1.5, gx = (height(k.x + e, k.z) - height(k.x - e, k.z)) / (2 * e), gz = (height(k.x, k.z + e) - height(k.x, k.z - e)) / (2 * e);
+    if (!k.vx && !k.vz) { k.vx = -s.ux * S.start; k.vz = -s.uz * S.start; }
+    k.vx += (-gx * 9.81 * 0.62 - k.vx * S.drag) * dt; k.vz += (-gz * 9.81 * 0.62 - k.vz * S.drag) * dt;
+    const v = Math.hypot(k.vx, k.vz);
+    if (v > S.most) { k.vx *= S.most / v; k.vz *= S.most / v; }
+    k.x += k.vx * dt; k.z += k.vz * dt; k.roll += (v / k.r) * 0.35 * dt;
+    // (bounding: each time it touches the ground, off again)
+    k.vy -= 9.81 * dt; k.hop += k.vy * dt;
+    if (k.hop <= 0) { k.hop = 0; k.vy = Math.min(3.4, v * 0.24); }
+    const below = (k.x - s.at.x) * s.ux + (k.z - s.at.z) * s.uz;
+    if (below < -45 || (v < 1.2 && s.t > k.wait + 2)) { k.gone = true; continue; }
+    on++;
+    if (k.hop < 1.5 && Math.hypot(k.x - px, k.z - pz) < S.hit) hit = true;
+  }
+  s.through = on === 0 || s.list.every((k) => k.gone || (s.t > k.wait && (k.x - s.at.x) * s.ux + (k.z - s.at.z) * s.uz < -14));
+  return hit;
+}
 
 // --- The two missions ------------------------------------------------------------------------------------------------
 function stages(route, count, titles) {
@@ -204,6 +288,16 @@ function stages(route, count, titles) {
     const along = (total * (k + 1)) / count;
     return { along, ...pointAt(route, lengths, along), title: titles[k] };
   });
+}
+function stageHint(h, state) {
+  if (state.stones?.loose && !state.stones.through && h.stunT <= 0) return msg('Stones from above: wait until they are through', 'Steine von oben: warten, bis sie durch sind');
+  if (h.off > HIKE.offTrail) return 'Off the path: back to the waymarks';
+  const loose = msg('Loose ground: go steady here', 'Loses Geröll: hier ruhig gehen');
+  if (h.slipT > 0) return loose;
+  if (h.breath.winded) return msg('Out of breath: slowly, or stop for a moment', 'Ausser Atem: langsam gehen oder kurz stehen bleiben');
+  const cut = cutNear(h);
+  if (cut && !cut.taken && !h.loose) return msg('Shortcut straight up by the stone men: steep and loose', 'Abkürzung bei den Steinmännchen gerade hinauf: steil und lose');
+  return h.loose ? loose : null;
 }
 function stageObjective(stage, i, count) {
   return {
@@ -219,10 +313,18 @@ function stageObjective(stage, i, count) {
         progress: hikeProgress(h),
         text: msg('{d} to go · stage {n} of {of}', 'noch {d} · Etappe {n} von {of}', { d: fmtDist(h.total - h.furthest), n: i + 1, of: count }),
         target: { x: stage.x, z: stage.z, r: HIKE.reach, style: 'plain' },
-        hint: h.off > HIKE.offTrail ? 'Off the path: back to the waymarks' : null
+        hint: stageHint(h, state)
       };
     }
   };
+}
+
+/** What else there is to say of a hike: the shortcuts, the slips, the animals left in peace (`calm`: { left, of }, js/missions-hike.js) */
+function hikeNotes(state) {
+  const h = state.hike, cuts = h.cuts.filter((c) => c.taken).length, c = state.calm, out = [];
+  if (h.cuts.length || h.slips) out.push(msg('{n} of {of} shortcuts · slipped {s}×', '{n} von {of} Abkürzungen · {s}× gerutscht', { n: cuts, of: h.cuts.length, s: h.slips }));
+  if (c) out.push(msg('Ibex and chamois left in peace: {n} of {of} bands', 'Steinböcke und Gämsen in Ruhe gelassen: {n} von {of} Rudeln', { n: c.left, of: c.of }));
+  return out;
 }
 
 export const SCHWARZHORN_STAGES = stages(SCHWARZHORN_ROUTE, HIKE.stages, [
@@ -230,18 +332,22 @@ export const SCHWARZHORN_STAGES = stages(SCHWARZHORN_ROUTE, HIKE.stages, [
   'Along the ridge', 'Over the last rocks', 'To the summit of the Schwarzhorn'
 ]);
 const SH_START = SCHWARZHORN_ROUTE[0];
+// The path's zigzags cut short: [from, to] m along it
+export const SCHWARZHORN_CUTS = [[1890, 1990], [3250, 3660]];
 // Gold: on top before the sun; the medals then fall with the minutes after it
 export const SCHWARZHORN_MISSION = {
   id: 'schwarzhorn-sunrise',
   title: 'Sunrise on the Flüela Schwarzhorn',
-  intro: 'Before five in the morning on the road below the Flüelapass, 2333 m, and 800 metres of climbing to the summit of the Schwarzhorn at 3146 m. You have a headlamp for the first of it. The sky goes on getting lighter while you climb, and it won’t wait for you. Follow the red and white waymarks. Up there before the sun: gold.',
+  intro: 'Before five in the morning on the road below the Flüelapass, 2333 m. The sun comes up in a good nine minutes, and you want to be on the summit before it: 3146 m. Follow the red and white waymarks with your headlamp. Hold Space to go quicker for as long as your breath lasts; it comes back at a steady pace, and quicker standing.',
   mode: 'person',
   season: 'summer',
   time: 'predawn',
-  features: ['hikeTrail', 'sunriseClock', 'headlamp', 'wildlife'],
+  features: ['hikeTrail', 'hiker', 'sunriseClock', 'headlamp', 'wildlife', 'stones', 'summitView'],
+  outfit: 'hikerNight',
+  stonesAt: 0.38, // (share of the line: under the second band)
   wildlife: [
-    { kind: 'chamois', at: 0.2, side: 38, count: 4 }, { kind: 'ibex', at: 0.42, side: -24, count: 3 },
-    { kind: 'chamois', at: 0.63, side: -42, count: 3 }, { kind: 'ibex', at: 0.86, side: 22, count: 4 }
+    { kind: 'chamois', at: 0.2, side: 50, count: 4 }, { kind: 'ibex', at: 0.385, side: -34, count: 4 },
+    { kind: 'chamois', at: 0.64, side: -50, count: 3 }, { kind: 'ibex', at: 0.9, side: -26, count: 4 }
   ],
   scoreMode: true,
   scoreUnit: 'pts',
@@ -251,13 +357,13 @@ export const SCHWARZHORN_MISSION = {
   finish: 'The sun over the ridges, the valleys still in shadow, and a very cold thermos.',
   start: { x: SH_START[0], z: SH_START[1], heading: headingTo(SCHWARZHORN_ROUTE[0], SCHWARZHORN_ROUTE[3]) },
   props: [],
-  createState() { return { hike: createHike(SCHWARZHORN_ROUTE), watched: false, watchK: 0 }; },
+  createState() { return { hike: createHike(SCHWARZHORN_ROUTE, SCHWARZHORN_CUTS), watched: false, watchK: 0, stones: null, calm: null }; },
   score: (state) => hikeScore(state.hike),
   summary(state) {
     const h = state.hike, t = Math.round(h.arrivedAt ?? h.time);
     const before = h.arrivedAt !== null && h.arrivedAt <= DAWN.climb;
     return [msg('{t} to the summit · {off} s off the path · {when} the sun', (q) => `${q.t} bis zum Gipfel · ${q.off} s abseits vom Weg · ${q.before ? 'vor' : 'nach'} der Sonne`,
-      { t: `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, off: Math.round(h.offTime), when: before ? 'before' : 'after', before })];
+      { t: `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, off: Math.round(h.offTime), when: before ? 'before' : 'after', before }), ...hikeNotes(state)];
   },
   objectives: [
     ...SCHWARZHORN_STAGES.map((s, i) => stageObjective(s, i, SCHWARZHORN_STAGES.length)),
@@ -266,7 +372,7 @@ export const SCHWARZHORN_MISSION = {
       title: 'Watch the sun come up',
       allowModes: ['person'],
       check(ctx, state) {
-        return { done: state.watched, progress: state.watchK || 0, text: 'Turn to the east', target: null, hint: 'Stay on the summit and wait: the sun comes up over the ridges' };
+        return { done: state.watched, progress: state.watchK || 0, text: msg('Flüela Schwarzhorn · 3146 m', 'Flüela Schwarzhorn · 3146 m'), target: null, hint: null };
       }
     }
   ]
@@ -279,11 +385,12 @@ const JO_START = JOERISEEN_ROUTE[0];
 export const JOERISEEN_MISSION = {
   id: 'joeriseen',
   title: 'The hike to the Jöriseen',
-  intro: 'A clear day at the Wägerhus on the Flüelastrasse, and the whole Jöri basin waiting behind the ridge: a score of small lakes under the Jörigletscher. Follow the red and white waymarks up and over. Stay on the path; the quicker you are, the more you score.',
+  intro: 'A clear day at the Wägerhus on the Flüelastrasse, and behind the ridge a score of small lakes under the Jörigletscher. Follow the red and white waymarks up and over; the quicker you are, the more you score. Hold Space to go quicker for as long as your breath lasts; it comes back at a steady pace, and quicker standing.',
   mode: 'person',
   season: 'summer',
   time: 'midday',
-  features: ['hikeTrail', 'wildlife'],
+  features: ['hikeTrail', 'hiker', 'wildlife'],
+  outfit: 'hikerDay',
   wildlife: [
     { kind: 'chamois', at: 0.28, side: 40, count: 4 }, { kind: 'ibex', at: 0.56, side: -24, count: 4 }, { kind: 'chamois', at: 0.78, side: 36, count: 3 }
   ],
@@ -295,11 +402,11 @@ export const JOERISEEN_MISSION = {
   finish: 'Boots off at the Jöriseen: the water is as cold as it looks.',
   start: { x: JO_START[0], z: JO_START[1], heading: headingTo(JOERISEEN_ROUTE[0], JOERISEEN_ROUTE[Math.min(3, JOERISEEN_ROUTE.length - 1)]) },
   props: [],
-  createState() { return { hike: createHike(JOERISEEN_ROUTE) }; },
+  createState() { return { hike: createHike(JOERISEEN_ROUTE), calm: null }; },
   score: (state) => hikeScore(state.hike),
   summary(state) {
     const h = state.hike, t = Math.round(h.arrivedAt ?? h.time);
-    return [msg('{t} for {d} · {off} s off the path', '{t} für {d} · {off} s abseits vom Weg', { t: `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, d: fmtDist(h.total), off: Math.round(h.offTime) })];
+    return [msg('{t} for {d} · {off} s off the path', '{t} für {d} · {off} s abseits vom Weg', { t: `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, d: fmtDist(h.total), off: Math.round(h.offTime) }), ...hikeNotes(state)];
   },
   objectives: JOERISEEN_STAGES.map((s, i) => stageObjective(s, i, JOERISEEN_STAGES.length))
 };

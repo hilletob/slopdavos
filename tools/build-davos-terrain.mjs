@@ -881,8 +881,10 @@ writeGrid(OUT, H, FINE);
   if (moved) fs.writeFileSync(OUT, Buffer.from(buffer));
   log(`${spots.length} pits in the streets filled (${moved} vertices)`);
 }
-// (and the streams' channels, tools/build-channels.mjs: the last step)
+// (and the streams' channels, tools/build-channels.mjs)
 if (process.env.TERRAIN_CHANNELS !== '0') execFileSync(process.execPath, [path.join(DIR, 'build-channels.mjs'), OUT, OUT], { stdio: 'inherit' });
+// (then no cones of grass by the houses, tools/smooth-teeth.mjs)
+if (process.env.TERRAIN_TEETH !== '0') execFileSync(process.execPath, [path.join(DIR, 'smooth-teeth.mjs'), OUT, OUT], { stdio: 'inherit' });
 log(`wrote ${OUT}: ${cols}x${rows} @ ${cell} m, ${(fs.statSync(OUT).size / 1048576).toFixed(2)} MB, ` +
   `heights ${lo.toFixed(1)}..${hi.toFixed(1)} m a.s.l., ${missing} missing`);
 

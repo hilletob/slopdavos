@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu';
 import { DAVOS_DATA } from './davos-geodata.js';
-import { createHelper } from './missions-props.js';
 import { formatDistance } from './missions-data.js';
 import { gameClock } from './game-clock.js';
 import { QUALITY } from './quality.js';
@@ -18,7 +17,7 @@ import {
 //
 // The line bus: in a bus of the VBD (js/vbd.js, taken anywhere on its way: js/gta-takeover.js) the player drives its
 // line on from where it stands (js/side-income.js lineAt). The next stop has the light column at its kerb and a few
-// people waiting; standing there with the doors open they get on and the wage comes in; a stop driven past is left
+// people waiting (js/stop-people.js); standing there with the doors open they get on and the wage comes in; a stop driven past is left
 // out. The bus's own place on its line is kept up while it drives along it, so a bus left behind and taken back into
 // service drives on from there, and at the terminus its display turns to the way back; off its line it shows
 // «Dienstfahrt». The driver's screen in the cockpit (js/bus-signs.js) shows what the panel says.
@@ -28,26 +27,17 @@ import {
 // metres are paid; the radar leads to what is left.
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const hash = (text) => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; };
 const BUS_COLOUR = 0x6fb4ff;
 const HALF_BUS = 6; // the bus's middle stands this far behind its front, which is what a stop's `s` places
 const START_REACH = 30; // stops this near a route's start are the terminus the bus stands at: not driven to again
-const WAITING = QUALITY.mobile ? 2 : 3;
 
 // --- The line bus ------------------------------------------------------------------------------------------------------
-export function createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, mark, setWaypoint }) {
+export function createBusWork({ vbd, people, wallet, flashFrancs, say, mark, setWaypoint }) {
   const job = createBusJob();
   let bus = null, shown = -2, doors = null;
   let at = { s: 0, wait: 0 }, half = HALF_BUS; // where the bus's front is on its route; from its middle to its front (m)
   let last = null; // the stop paid last: { name, x, z }
   let news = null; // what has just come in, in the panel for a moment: { text, state, until }
-  const people = Array.from({ length: WAITING }, (_, i) => {
-    const p = createHelper();
-    p.name = `SideIncome waiting ${i}`;
-    p.visible = false;
-    group.add(p);
-    return p;
-  });
   const probe = {};
   /** The line of a route for the job: its stops with where the bus's middle stands at each, and the kerb beside it */
   function lineOf(r) {
@@ -118,18 +108,8 @@ export function createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, 
     const stop = i >= 0 ? line.stops[i] : null;
     if (!stop) mark(null);
     setWaypoint(stop ? { x: stop.x, z: stop.z, name: stop.name } : null, 'bus');
-    // a few people waiting along the kerb (how many, and where, by the stop's name: the same every time)
-    const count = stop ? Math.min(people.length, 1 + Math.floor(hash(stop.name) * people.length)) : 0;
-    people.forEach((p, k) => {
-      p.visible = k < count;
-      if (!p.visible) return;
-      const along = -1.5 - k * 2.2 - hash(`${stop.name}${k}`) * 1.2, out = 3.1 + hash(`${k}${stop.name}`) * 0.7;
-      const f = { x: stop.kerb.x + stop.dz * 3.3 + stop.dx * 4, z: stop.kerb.z - stop.dx * 3.3 + stop.dz * 4 }; // (the bus's front)
-      const x = f.x + stop.dx * along - stop.dz * out, z = f.z + stop.dz * along + stop.dx * out;
-      p.position.set(x, groundAt(x, z), z);
-      p.rotation.set(0, Math.atan2(stop.dz, -stop.dx), 0); // (facing the roadway)
-      p.updateMatrixWorld(true);
-    });
+    // a few people waiting along the kerb (how many, who, and where, by the stop's name: the same every time)
+    people.waitAt(stop && { x: stop.kerb.x + stop.dz * 3.3 + stop.dx * 4, z: stop.kerb.z - stop.dx * 3.3 + stop.dz * 4, dx: stop.dx, dz: stop.dz }, stop?.name); // (the bus's front)
   }
   function end() {
     if (!bus) return;
@@ -159,6 +139,8 @@ export function createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, 
   return {
     get active() { return !!bus; },
     job,
+    /** From the bus's middle to its front (m) */
+    get half() { return half; },
     /** Every frame: `b` the bus the player drives (js/gta-takeover.js body.bus) or null; p the player */
     update(dt, b, p) {
       if (b !== bus) {
@@ -168,7 +150,7 @@ export function createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, 
       }
       if (!bus) return;
       const ev = job.step(dt, p);
-      if (ev?.type === 'doors') doors = ev.stop;
+      if (ev?.type === 'doors') { doors = ev.stop; showStop(); people.board(); }
       else if (ev?.type === 'closed') doors = null;
       else if (ev?.type === 'served') {
         doors = null;
@@ -180,7 +162,7 @@ export function createBusWork({ group, vbd, groundAt, wallet, flashFrancs, say, 
         bus.s = at.s = ev.stop.s; bus.served = ev.stop.s;
         if (job.ended) turn(bus);
       } else if (!doors) follow(dt, p);
-      bus.open = !!doors;
+      bus.open = !!doors || people.boarding; // (paid or not, the doors stay open for the last one getting in while the bus stands)
       showStop();
       // (every frame: the column is lent, js/side-income-world.js; set to the same place again it does nothing)
       const stop = job.line?.stops[job.line.next];

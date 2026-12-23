@@ -79,7 +79,8 @@ const cityUniforms = {
   uSkySunDir: uniform(new THREE.Vector3(-0.66, 0.34, -0.67).normalize()),
   uInteriorGlow: uniform(0.78),
   uRoadWetness: uniform(0.38),
-  uCanyonBounce: uniform(0.52)
+  uCanyonBounce: uniform(0.52),
+  uOpenAir: uniform(1) // 0 with the player in a bore: its walls and floor take no haze then (js/tunnels.js, js/lighting.js)
 };
 
 // Fast deterministic 2D -> 1D hash in TSL
@@ -2228,10 +2229,10 @@ function createGodRayMaterial() {
 // round: a soft disc for a person (the default is a vehicle's rounded box with its four tyre patches, which from the
 // bird's-eye camera showed as a dark square around the pedestrian)
 function createContactShadowMaterial({ round = false } = {}) {
+  // (with the fog: its black fades into it like the ground under it, or the shadows of cars long gone in the fog show)
   const mat = new THREE.MeshBasicNodeMaterial({
     transparent: true,
-    depthWrite: false,
-    fog: false
+    depthWrite: false
   });
 
   const shadowOpacity = round ? Fn(() => {

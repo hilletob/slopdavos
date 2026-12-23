@@ -1872,6 +1872,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     }
 
     if (near && t3) {
+      t3s.paintWheels(wheelT3s, c.paint);
       placeWheels(c, wheelT3s++, rotY, c.roll, spec.wheelRadius, spec.wheelX, spec.axles[0], t3s.wheelLeft, t3s.wheelRight, spec.wheelRadius, spec.axles[1]);
     } else if (near && pv5) {
       placeWheels(c, wheelPv5s++, rotY, c.roll, spec.wheelRadius, spec.wheelX, spec.axles[0], pv5WheelLeft, pv5WheelRight, spec.wheelRadius, spec.axles[1]);
@@ -2333,6 +2334,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     bikes,
     quads,
     peds: pedestrianSystem.peds,
+    guests: pedestrianSystem.guests,
     network,
     kerb
   };

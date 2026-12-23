@@ -265,7 +265,18 @@ function wheel(w) {
   const S = new Sculpt(), R = w.radius, RIM = 0x2f3136, HUB = 0x3b3e44;
   S.add(new THREE.TorusGeometry(R, 0.0165, 8, 30), RIM);
   const spoke = (a, width) => S.box(R - 0.02, width, 0.014, Math.cos(a) * R * 0.5, Math.sin(a) * R * 0.5, -0.012, HUB, { rz: a });
-  if (w.spokes === 2) { spoke(Math.PI - 0.16, 0.05); spoke(0.16, 0.05); } // (the T3's: two, drooping a little)
+  if (w.spokes === 'bar') {
+    // the T3's: a padded bar from rim to rim, broad in the middle, its pad and a plain emblem in it
+    const bar = (k, half) => [[-half, -0.021 * k], [-half * 0.35, -0.045 * k], [half * 0.35, -0.045 * k], [half, -0.021 * k], [half, 0.021 * k], [half * 0.4, 0.034 * k], [-half * 0.4, 0.034 * k], [-half, 0.021 * k]];
+    const slab = (points, depth, z, colour) => S.add(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), { depth, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1 }).translate(0, 0, z), colour);
+    slab(bar(1, R - 0.012), 0.02, -0.024, HUB);
+    for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) S.box(0.0035, 0.046 - i * 0.002, 0.004, sx * (0.072 + i * 0.014), -0.004, 0.0015, 0x2b2d31);
+    slab([[-0.052, -0.032], [0.052, -0.032], [0.052, 0.024], [-0.052, 0.024]], 0.006, -0.002, 0x2e3035);
+    S.add(new THREE.CylinderGeometry(0.03, 0.05, 0.06, 14).rotateX(Math.PI / 2).translate(0, 0, -0.052), HUB);
+    S.arc(0, -0.004, 0.0165, 0.0195, 0, Math.PI * 2, 0.0088, 0x9ea4a9);
+    return S.geometry();
+  }
+  if (w.spokes === 2) { spoke(Math.PI - 0.16, 0.05); spoke(0.16, 0.05); }
   else if (w.spokes === 4) for (const a of [0.5, Math.PI - 0.5, Math.PI + 0.5, -0.5]) spoke(a, 0.032);
   else { spoke(Math.PI, 0.04); spoke(0, 0.04); spoke(-Math.PI / 2, 0.045); }
   S.add(new THREE.CylinderGeometry(R * 0.3, R * 0.34, 0.035, 18).rotateX(Math.PI / 2).translate(0, 0, -0.012), HUB);
@@ -315,7 +326,7 @@ function buildCabin(c, kit) {
   for (const sx of [-1, 1]) S.box(0.06, 0.04, 0.3, sx * (W - 0.02), c.belt - 0.2, ez - 0.02, t.dash); // the armrests
   // the pillars: the windscreen's, then one at each given z (a bus: every bay to the back)
   for (const sx of [-1, 1]) {
-    S.beam([sx * (W + 0.02), s.y0 - 0.05, s.z0 + 0.01], [sx * (RW + 0.02), s.y1 + 0.03, s.z1], 0.058, 0.055, t.pillar);
+    if (!c.extras.includes('t3')) S.beam([sx * (W + 0.02), s.y0 - 0.05, s.z0 + 0.01], [sx * (RW + 0.02), s.y1 + 0.03, s.z1], 0.058, 0.055, t.pillar);
     for (const z of c.pillars) post(sx, z, 0.085);
     if (bus) for (let z = c.pillars[0] - 1.45; z > back + 0.5; z -= 1.45) post(sx, z, 0.08);
   }
@@ -361,7 +372,7 @@ function buildCabin(c, kit) {
   S.box(2 * W + 0.12, D.top - low, depth, 0, (D.top + low) / 2, (D.front + D.edge) / 2, t.dash);
   S.box(2 * W + 0.12, 0.014, depth + 0.012, 0, D.top + 0.007, (D.front + D.edge) / 2 - 0.006, t.pad);
   // (a dash lower than the windscreen's foot: the wall up to it)
-  if (s.y0 - D.top > 0.02) S.box(2 * W + 0.12, s.y0 - D.top + 0.03, D.front - s.z0, 0, (s.y0 + D.top) / 2 + 0.015, (D.front + s.z0) / 2 + 0.005, t.dash);
+  if (s.y0 - D.top > 0.02 && !c.extras.includes('t3')) S.box(2 * W + 0.12, s.y0 - D.top + 0.03, D.front - s.z0, 0, (s.y0 + D.top) / 2 + 0.015, (D.front + s.z0) / 2 + 0.005, t.dash);
   const P = c.cluster, k = P.scale ?? 1, F = faceFrame(P.at[0], P.at[1], P.at[2], P.tilt);
   S.frame(F);
   S.box(P.width + 0.03 * k, P.height + 0.02 * k, 0.13 * k, 0, 0, -0.067 * k, t.dash);
@@ -369,7 +380,7 @@ function buildCabin(c, kit) {
   for (const sx of [-1, 1]) S.box(0.014 * k, P.height + 0.02 * k, 0.165 * k, sx * (P.width / 2 + 0.018 * k), 0.004 * k, -0.047 * k, t.pad);
   S.poly([[-P.width / 2, -P.height / 2], [P.width / 2, -P.height / 2], [P.width / 2, P.height / 2], [-P.width / 2, P.height / 2]], 0.0003, FACE);
   // the dials, left to right; the tell-tales between them
-  const n = c.dials.length, span = P.width - 0.03 * k, gap = n > 1 ? (span - 2 * P.r) / (n - 1) : 0;
+  const n = c.dials.length, span = c.dialsAt ? 2 * (c.dialsAt * k + P.r) : P.width - 0.03 * k, gap = n > 1 ? (span - 2 * P.r) / (n - 1) : 0;
   c.dials.forEach((d, i) => {
     const r = d.kind === 'speed' ? P.r : P.r * 0.9, cx = n > 1 ? -span / 2 + P.r + gap * i : 0, cy = -0.006 * k;
     const angle = dial(S, cx, cy, r, d, kit.speedMax);
@@ -385,6 +396,7 @@ function buildCabin(c, kit) {
   lamp([[0.009, -0.004], [0.019, -0.004], [0.019, 0.004], [0.009, 0.004]], T.green, LAMP.RIGHT);
   S.disc(0, ty - 0.02 * k, 0.0065 * k, 0.0012, T.blue, LAMP.HIGH_BEAM, 12);
   S.disc(0, ty - 0.04 * k, 0.005 * k, 0.0012, T.green, LAMP.LIGHTS, 12);
+  if (c.extras.includes('t3')) t3Pod(S, P, k, c.dialsAt * k, t);
   // (the patrol car's blue light, a works vehicle's beacon)
   if (c.extras.includes('blue')) S.disc(0, -P.height / 2 + 0.016 * k, 0.0075 * k, 0.0012, T.blue, LAMP.BEACON, 12);
   if (c.extras.includes('beacon')) S.disc(0, -P.height / 2 + 0.016 * k, 0.0075 * k, 0.0012, T.amber, LAMP.BEACON, 12);
@@ -399,7 +411,8 @@ function buildCabin(c, kit) {
     S.box(0.2, 0.06, 0.012, bus ? ex - 0.36 : 0, fy - 0.06, fz, FACE);
     S.box(0.085, 0.022, 0.006, (bus ? ex - 0.36 : 0) + 0.035, fy - 0.058, fz - 0.007, 0x2c8f9c, { lamp: LAMP.BACKLIGHT });
   }
-  for (const x of [0.1, -0.1, W - 0.1, -W + 0.1]) S.box(0.11, 0.04, 0.01, x, fy + 0.012, fz, FACE);
+  if (c.extras.includes('t3')) t3Dash(S, c, t, fy, fz);
+  else for (const x of [0.1, -0.1, W - 0.1, -W + 0.1]) S.box(0.11, 0.04, 0.01, x, fy + 0.012, fz, FACE);
   if (!bus) S.box(0.4, 0.15, 0.008, -ex, fy - 0.14, fz, t.pad);
 
   // the steering column and its stalks (the wheel itself turns: a part); a train's desk has none
@@ -482,6 +495,7 @@ function buildCabin(c, kit) {
   } else if (c.extras.includes('stick')) {
     S.tube([0.02, c.floor, ez + 0.44], [0.07, ey - 0.52, ez + 0.3], 0.011, 0x8e9297, 6);
     S.add(new THREE.SphereGeometry(0.028, 10, 8).translate(0.07, ey - 0.5, ez + 0.3), BLACK);
+    if (c.extras.includes('t3')) S.add(new THREE.CylinderGeometry(0.03, 0.075, 0.12, 10).translate(0.025, c.floor + 0.05, ez + 0.43), BLACK); // (its rubber boot)
   }
   if (c.extras.includes('taximeter')) {
     // the taximeter on the dash, its fare lit
@@ -500,6 +514,7 @@ function buildCabin(c, kit) {
   const shell = c.paint || 0x1a1b1e;
   let paint = null;
   const start = S.count;
+  if (c.extras.includes('t3')) t3Frames(S, c, shell);
   if (c.mirrors === 'car') {
     for (const sx of [-1, 1]) {
       const x = sx * (W + 0.19), y = c.belt + 0.04, z = s.z0 - 0.16;
@@ -526,6 +541,7 @@ function buildCabin(c, kit) {
   if (S.count > start) paint = { part: 0, start, count: S.count - start };
   if (c.bonnet) S.box(2 * c.bonnet[0][1] - 0.1, 0.03, 0.2, 0, s.y0 - 0.012, s.z0 + 0.1, BLACK); // the scuttle under the wipers
   if (c.mirrors === 'car') for (const sx of [-1, 1]) S.box(0.125, 0.072, 0.004, sx * (W + 0.19), c.belt + 0.04, s.z0 - 0.197, GLASS, { ry: sx * 0.12 });
+  if (c.extras.includes('t3')) t3Bars(S, c);
   if (c.mirrors === 'own') {
     // (where the body has them, js/vw-t3.js, js/kia-pv5.js)
     const { at: [x, y, z], size: [w, h, d], turn, arm: [from, to] } = c.mirrorAt;
@@ -545,6 +561,71 @@ function buildCabin(c, kit) {
   }
   parts.unshift({ geometry: S.geometry() }); // (first: the parts' `parent` counts with it)
   return { parts, paint };
+}
+// The VW T3's own: the binnacle's face, a square well for each dial, between them the column of tell-tales and blank keys, a
+// switch panel to either side
+function t3Pod(S, P, k, at, t) {
+  const h = P.height / 2, w = P.width / 2, r = P.r + 0.008 * k, GREY = 0x5f5f65, EDGE = 0x5c5c61;
+  for (const sx of [-1, 1]) {
+    for (const [bw, bh, bx, by] of [[2 * r + 0.012 * k, 0.006 * k, 0, r - 0.006 * k], [2 * r + 0.012 * k, 0.006 * k, 0, -r - 0.006 * k], [0.006 * k, 2 * r, r, -0.006 * k], [0.006 * k, 2 * r, -r, -0.006 * k]]) S.box(bw, bh, 0.012 * k, sx * at + bx, by, 0.006 * k, EDGE);
+    S.poly([[sx * (at + r + w) / 2 - (w - at - r) / 2 + 0.004, -h + 0.004], [sx * (at + r + w) / 2 + (w - at - r) / 2 - 0.004, -h + 0.004], [sx * (at + r + w) / 2 + (w - at - r) / 2 - 0.004, h - 0.004], [sx * (at + r + w) / 2 - (w - at - r) / 2 + 0.004, h - 0.004]], 0.0008, GREY);
+    const x = sx * (at + r + w) / 2;
+    for (const y of [0.035, 0.002, -0.031]) S.box(0.026 * k, 0.02 * k, 0.008 * k, x, y * k, 0.004 * k, y === 0.002 && sx > 0 ? 0x7e1714 : BLACK).box(0.03 * k, 0.024 * k, 0.003 * k, x, y * k, 0.0014 * k, 0x26272a);
+  }
+  for (let i = 0; i < 3; i++) S.box(0.05 * k, 0.011 * k, 0.006 * k, 0, (-0.012 - i * 0.018) * k, 0.003 * k, GREY).box(0.042 * k, 0.003 * k, 0.002 * k, 0, (-0.012 - i * 0.018) * k, 0.0065 * k, 0x2c2d30);
+  // (the hood's pale edge, its cheeks sloping down to the dash)
+  S.box(P.width + 0.052 * k, 0.005 * k, 0.004 * k, 0, h + 0.014 * k, 0.057 * k, 0x77777b);
+  for (const sx of [-1, 1]) S.beam([sx * (w + 0.02 * k), h + 0.012 * k, 0.05 * k], [sx * (w + 0.035 * k), -h - 0.02 * k, 0.03 * k], 0.02 * k, 0.03 * k, t.pad);
+}
+// The dash's shelf with the vents at the windscreen's foot, the loudspeaker's grille and the ashtray; in its face the
+// heater's slides, the vents at the ends; the doors' pulls, cranks and pockets
+function t3Dash(S, c, t, fy, fz) {
+  const D = c.dash, s = c.screen, W = c.halfW, ez = c.seat[2], ex = c.seat[0], l = Math.hypot(s.z0 - D.edge, s.y0 - D.top), rise = Math.atan2(s.y0 - D.top, s.z0 - D.edge);
+  // (the shelf climbs to the glass: what lies on it in its own frame, x to the left, z up along it from its near edge)
+  S.frame(new THREE.Matrix4().makeRotationX(-rise).setPosition(0, D.top + 0.012, D.edge));
+  S.box(2 * W + 0.12, 0.012, l + 0.03, 0, 0.004, l / 2, t.pad);
+  for (const x of [0.62, 0.05, -0.28, -0.62]) {
+    S.box(0.15, 0.004, 0.034, x, 0.0115, l - 0.07, BLACK);
+    for (let i = 0; i < 6; i++) S.box(0.004, 0.005, 0.03, x - 0.0625 + i * 0.025, 0.0125, l - 0.07, t.pad);
+  }
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) S.box(0.006, 0.0015, 0.006, -0.24 - i * 0.016, 0.0105, 0.07 + j * 0.016, BLACK);
+  S.box(0.12, 0.012, 0.055, -0.02, 0.0145, 0.085, BLACK).box(0.104, 0.004, 0.04, -0.02, 0.022, 0.082, 0x3a3b3f).frame();
+  // (the shelf's thick lip along its near edge, the paler face under it)
+  S.tube([W, D.top - 0.004, D.edge], [-W, D.top - 0.004, D.edge], 0.017, t.pad, 8);
+  for (const i of [0, 1, 2]) S.box(0.13, 0.006, 0.004, 0.17, fy - 0.035 - i * 0.017, fz - 0.007, 0x8d9092).box(0.012, 0.014, 0.012, 0.13 + i * 0.035, fy - 0.035 - i * 0.017, fz - 0.012, BLACK);
+  for (const x of [W - 0.1, -W + 0.12]) { S.box(0.15, 0.055, 0.01, x, fy - 0.012, fz, BLACK); for (let i = 0; i < 4; i++) S.box(0.136, 0.004, 0.008, x, fy - 0.03 + i * 0.012, fz - 0.005, t.pad); }
+  for (const x of [-0.19, -0.24]) S.add(new THREE.CylinderGeometry(0.017, 0.017, 0.012, 12).rotateX(Math.PI / 2).translate(x, fy - 0.12, fz - 0.004), BLACK);
+  for (const sx of [-1, 1]) {
+    const x = sx * (W - 0.012), z = ez + 0.12;
+    S.tube([x, c.belt - 0.11, z + 0.02], [x - sx * 0.04, c.belt - 0.14, z + 0.01], 0.012, BLACK, 6).tube([x - sx * 0.04, c.belt - 0.14, z + 0.01], [x - sx * 0.04, c.belt - 0.3, z - 0.05], 0.014, BLACK, 6).tube([x - sx * 0.04, c.belt - 0.3, z - 0.05], [x, c.belt - 0.33, z - 0.06], 0.012, BLACK, 6);
+    S.tube([x, c.belt - 0.2, z + 0.26], [x - sx * 0.03, c.belt - 0.2, z + 0.26], 0.014, BLACK, 8).tube([x - sx * 0.03, c.belt - 0.2, z + 0.26], [x - sx * 0.035, c.belt - 0.17, z + 0.17], 0.009, BLACK, 6);
+    S.box(0.02, 0.07, 0.12, x, c.belt - 0.2, z - 0.2, BLACK);
+    S.box(0.07, 0.17, 0.55, x - sx * 0.02, c.floor + 0.14, z, t.dash);
+    // (the seats' cloth: darker stripes across the cushions and the passenger's back)
+    for (let i = 0; i < 5; i++) if (sx < 0) S.box(0.018, 0.5, 0.004, -ex - 0.16 + i * 0.08, c.seat[1] - 0.42, ez - 0.167, 0x5d5245, { rx: 0.08 });
+    for (let i = 0; i < 5; i++) S.box(0.018, 0.004, 0.46, sx * ex - 0.16 + i * 0.08, c.seat[1] - 0.678, ez - 0.02, 0x5d5245);
+  }
+}
+// The doors' window frames, the windscreen's pillars and its frame, in the body's paint as they are in there; the bars of the
+// quarter lights and the black seals beside them
+function t3Frames(S, c, paint) {
+  const W = c.halfW, RW = c.roofHalfW, x = (y) => W + 0.012 + ((RW - W) * (y - c.belt)) / (c.roof - c.belt);
+  for (const sx of [-1, 1]) {
+    S.beam([sx * (x(1.28) + 0.004), 1.28, 1.93], [sx * (x(1.8) + 0.004), 1.8, 1.55], 0.04, 0.06, paint);
+    S.box(0.05, 0.035, 1.25, sx * (W + 0.028), c.belt + 0.012, 1.28, paint).beam([sx * x(1.775), 1.775, 1.6], [sx * x(1.775), 1.775, 0.66], 0.045, 0.045, paint);
+    S.beam([sx * x(1.29), 1.29, 0.735], [sx * x(1.78), 1.78, 0.735], 0.045, 0.07, paint);
+  }
+}
+/** What of it is no paint: the quarter lights' bars, the windows' rubber */
+function t3Bars(S, c) {
+  const s = c.screen;
+  S.box(2 * c.halfW - 0.02, 0.018, 0.04, 0, s.y0 + 0.004, s.z0 - 0.005, BLACK); // (the windscreen's rubber)
+  const W = c.halfW, RW = c.roofHalfW, x = (y) => W + 0.018 + ((RW - W) * (y - c.belt)) / (c.roof - c.belt);
+  for (const sx of [-1, 1]) {
+    S.beam([sx * x(1.3), 1.3, 1.575], [sx * x(1.765), 1.765, 1.535], 0.014, 0.016, BLACK);
+    S.box(0.016, 0.026, 0.03, sx * (x(1.42) - 0.012), 1.42, 1.545, BLACK);
+    S.beam([sx * (x(1.312) - 0.012), 1.312, 1.88], [sx * (x(1.312) - 0.012), 1.312, 0.78], 0.014, 0.014, BLACK);
+  }
 }
 const TELLTALES = { green: 0x0c3a12, blue: 0x0b1f4e, amber: 0x4a2a04 };
 registerCockpit('cabin', buildCabin);
@@ -648,7 +729,11 @@ registerCockpit('heli', buildHeli);
 
 // The car and every body it wears (js/gta-takeover.js sets car.cockpit with the body; none: the VW T3's; a mission's
 // work vehicle: js/missions-work.js, js/cockpit-specs.js workSeat)
-registerSeat('car', (entity) => (entity.cockpit === undefined || entity.cockpit === null ? T3_COCKPIT : entity.cockpit || null));
+registerSeat('car', (entity) => {
+  if (entity.cockpit !== undefined && entity.cockpit !== null) return entity.cockpit || null;
+  T3_COCKPIT.paint = entity.van?.colour || null; // (its window frames are in the body's paint)
+  return T3_COCKPIT;
+});
 // The helicopter: the eye and the interior ride in the airframe's tilt; the fuselage goes with what is modelled on it
 // (the skids, the tail and its rotor, the lamps' housings), named once here: the main rotor stays (its blades pass
 // overhead, the blur faintly through the glass above), so do the strobes, the winch over the right-hand door and

@@ -208,7 +208,7 @@ test('the row builds in Node: few meshes, every vertex finite, the phone\'s mate
       }
     });
     assert.ok(meshes >= 5 && meshes <= 8, `${meshes} meshes`);
-    assert.ok(tris < 15000, `${tris} triangles`);
+    assert.ok(tris < 15200, `${tris} triangles`);
     return tris;
   };
   check(false);

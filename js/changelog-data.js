@@ -3,6 +3,35 @@
 // the same place with the same camera). `shots`: further pairs of the same model. Every text German and English.
 export const CHANGELOG = [
   {
+    date: '2026-12-23',
+    models: [
+      {
+        id: 'tour-reto', shots: ['tour-board', 'tour-sunrise'],
+        title: { de: 'Chörbschhorn und Schwarzhorn', en: 'Chörbschhorn and Schwarzhorn' },
+        text: {
+          de: 'Auf dem Chörbschhorn und dem Schwarzhorn sind jetzt richtige Personen mit Rucksack, Stöcken und Helm unterwegs. Reto geht sichtbar mit dir auf Skitour, und am Schwarzhorn setzt du dich oben hin und schaust der Sonne beim Aufgehen zu.',
+          en: 'Real people with rucksack, poles and helmet are now out on the Chörbschhorn and the Schwarzhorn. Reto visibly comes along on the ski tour, and at the top of the Schwarzhorn you sit down and watch the sun come up.'
+        }
+      },
+      {
+        id: 't3', shots: ['t3-rear'],
+        title: { de: 'VW T3', en: 'VW T3' },
+        text: {
+          de: 'Der VW-Bus ist nach Fotos des echten T3 neu gebaut: Karosserie mit Sicken und Schiebetür, richtige Fenster, dahinter Sitze und Fahrer. Neu gibt es ihn auch zweifarbig und als Camper, und das Cockpit sieht aus wie das echte.',
+          en: 'The VW bus was rebuilt after photos of the real T3: a body with creases and a sliding door, real windows with seats and a driver behind them. It now also comes in two colours and as a camper, and the cockpit looks like the real one.'
+        }
+      },
+      {
+        id: 'bus-stop',
+        title: { de: 'Fahrgäste an den Haltestellen', en: 'Passengers at the bus stops' },
+        text: {
+          de: 'An den Haltestellen warten jetzt richtige Personen statt blauer Einheitsfiguren. Sie schauen dem Bus entgegen und steigen nacheinander ein, sobald die Türen offen sind.',
+          en: 'Real people now wait at the stops instead of identical blue figures. They look towards the bus and get in one after the other once the doors are open.'
+        }
+      }
+    ]
+  },
+  {
     date: '2026-12-22',
     models: [
       {
