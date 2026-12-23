@@ -138,7 +138,13 @@ const COCKPITS = {
   groomer: seat(`drop('snowcat', 905, -1080, 2.6); globalThis.KMH = 14;`)
 };
 const CLOSE = { eye: [3.9, 1.7, 5.8], at: [0, 0.85, 0], fov: 36 }, LORRY = { eye: [5.6, 2.3, 8.6], at: [0, 1.4, 0], fov: 38 };
+// (a view of the place at night, `time`: no model; the frame at the camera, square to the map, the traffic and the missions' marks out)
+const night = (px, pz, x, y, z, over = false) => `const d = __slopdavos; d.mode('person'); d.teleportXZ(${px}, ${pz}, 0); await new Promise((r) => setTimeout(r, 14000)); d.trafficSystem.group.visible = false;
+  for (const n of ['MissionWorld', 'SideIncome', 'PlayerPerson']) { const o = d.scene.getObjectByName(n); if (o) Object.defineProperty(o, 'visible', { get: () => false, set() {} }); }
+  return { x: ${x}, y: ${y}${over ? '' : ` + d.controllerManager.getGroundHeight(${x}, ${z}, 'person')`}, z: ${z}, yaw: 0 };`;
 const SUBJECTS = {
+  nacht: { query: 'winter', time: '18:10', stage: night(-150, -300, -700, 330, -650, true), eye: [0, 0, 0], at: [1200, -262, -290], fov: 52 },
+  'nacht-strasse': { query: 'winter', time: '21:00', stage: night(575, -1100, 562, 3.2, -1122), eye: [0, 0, 0], at: [-6, -0.3, -40], fov: 55 },
   // (the brewery's gate in its house's west end: js/bolgenstrasse-data.js BREWERY_GATE)
   brauerei: { stage: `const d = __slopdavos; d.mode('person'); d.teleportXZ(-690, 655, 0); await new Promise((r) => setTimeout(r, 6000)); d.scene.getObjectByName('MissionWorld')?.removeFromParent(); return { x: -679.33, y: -19.98, z: 635.63, yaw: -0.69 };`, eye: [-1.3, 2.1, 11.3], at: [0.7, 2.5, 0], fov: 50 },
   estate: { near: 'road', stage: car(['sedan'], [0.1, 0.2, 0.42]), ...CLOSE },
@@ -203,7 +209,7 @@ try {
       const set = { 'start-choice': 'guest', 'guest-ms': '0', language: 'de', home: JSON.stringify(homes) };
       for (const [k, v] of Object.entries(set)) localStorage.setItem(`slopdavos-${k}`, v);
     }, HOMES);
-    await page.goto(`http://127.0.0.1:${port}/play.html?${s.mission ? `mission=${s.mission}` : s.query || 'summer'}&time=13:00&weather=fair`);
+    await page.goto(`http://127.0.0.1:${port}/play.html?${s.mission ? `mission=${s.mission}` : s.query || 'summer'}&time=${s.time || '13:00'}&weather=fair`);
     await page.waitForFunction(() => globalThis.__slopdavos?.ready, null, { timeout: 400000 });
     // the player close by, so that the place, its ground and its trees are there, but out of the picture
     await page.evaluate(async ({ near, road, lift, track }) => {

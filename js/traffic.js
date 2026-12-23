@@ -6,7 +6,7 @@ import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './ve
 import { createObstacleGrid } from './obstacle-grid.js';
 import { signalPhase, walkSignal } from './city-config.js';
 import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './tsl-materials.js';
-import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
+import { HEADLIGHTS, beamOnSnow, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
 import { addTrafficBeam, beginTrafficBeams, endTrafficBeams } from './ground-beams.js';
 import { surfaceHeight, deckHeight, groundHeight, roadTunnelAt, getLandwasserTunnel, ROAD_TOP } from './terrain.js';
 import { QUALITY, skipped } from './quality.js';
@@ -2107,7 +2107,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
           maxReach = fullReach + (clampedReach - fullReach) * latWeight;
         }
 
-        const baseInt = (v.bus ? HEADLIGHTS.busIntensity : HEADLIGHTS.intensity) * beamScale * fade;
+        const baseInt = (v.bus ? HEADLIGHTS.busIntensity : HEADLIGHTS.intensity) * beamScale * fade * beamOnSnow();
         // Match the body instance, including suspension and impact rotation.
         dummy.position.set(v.x, v.y, v.z);
         dummy.rotation.set(v.pitch + v.slope, v.yaw + v.yawOffset, v.roll, 'YXZ');
@@ -2745,7 +2745,7 @@ function createHighwayTraffic(scene, lanes) {
         const fade = (t * t * (3 - 2 * t)) * ease(Math.min(c.u, c.lane.len - c.u));
         if (fade <= 0.001) continue;
         const spec = BODY_SPECS[c.kind];
-        const baseInt = HEADLIGHTS.intensity * beamScale * fade;
+        const baseInt = HEADLIGHTS.intensity * beamScale * fade * beamOnSnow();
         // Reuse the exact rendered transform, including the road slope and underpass dip.
         c._mesh.getMatrixAt(c._slot, m4);
         for (let side = -1; side <= 1; side += 2) {

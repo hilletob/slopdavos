@@ -9,11 +9,13 @@ import {
 } from './city-config.js';
 import { cityUniforms, createGodRayMaterial } from './tsl-materials.js';
 import { createTreeField } from './trees.js';
-import { parkTreeSites, mappedStreetSites } from './city-grid.js';
+import { parkTreeSites, mappedStreetSites, lampSitesBeyond } from './city-grid.js';
 import { nearestMappedRoad } from './mapped-geometry.js';
 import { groundHeight, surfaceHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
 import { winter } from './season.js';
+import { LAMP_DECAY } from './lamp-map.js';
+import { LAMP_COLOUR, LANTERN_COLOUR, createTownLamps } from './town-lamps.js';
 
 // js/street-details.js
 // The street furniture of the mapped town, instanced: the swan-neck streetlights and the Promenade's candelabras (knocked
@@ -160,12 +162,12 @@ function buildStreetDetails(scene) {
   const walkHousingGeo = new THREE.BoxGeometry(0.34, 0.4, 0.24);
   const walkPanelGeo = mergeGeometries(bothFaces(new THREE.PlaneGeometry(0.27, 0.31).translate(0, 0, 0.125)));
   // The streetlights of the Landschaft Davos (photo, Promenade at the Parsennbahn): a slim, light
-  // silver round mast (~9 m) bending over in a swan neck to a small flat LED head, cold white (~4000 K) at night; local
+  // silver round mast (~9 m) bending over in a swan neck to a small flat LED head, ~4000 K at night (LAMP_COLOUR); local
   // +x along the arm (towards the road), the lens 2.05 m out at 8.93 m. Mast, neck and head in one geometry.
   const DAVOS_LAMP = { reach: 2.05, y: 8.93 };
   const davosMastMat = new THREE.MeshStandardNodeMaterial({ color: 0xb4b9bd, roughness: 0.38, metalness: 0.72 });
   const davosLampGlow = new THREE.MeshBasicNodeMaterial();
-  davosLampGlow.colorNode = mix(color(0x9a9d9f), color(0xeef2fa).mul(2.4), smoothstep(0.4, 1.1, cityUniforms.uInteriorGlow)); // (the same cool white as its spot below)
+  davosLampGlow.colorNode = mix(color(0x9a9d9f), color(LAMP_COLOUR).mul(2.4), smoothstep(0.4, 1.1, cityUniforms.uInteriorGlow)); // (the same white as its spot below)
   const davosMastGeo = mergeGeometries([
     new THREE.CylinderGeometry(0.13, 0.15, 0.5, 6).translate(0, 0.25, 0), // foot
     new THREE.CylinderGeometry(0.055, 0.085, 7.6, 6, 1, true).translate(0, 4.1, 0),
@@ -211,6 +213,7 @@ function buildStreetDetails(scene) {
   const KANDELABER_SPOTS = [[699, -1511], [672, -1389], [668, -1440, 2], [544, -1165], [551, -963], [318, -735], [187, -619],
     [166, -667], [-266, -532], [-604, -121], [-590, 73], [-622, 204]];
   const cobraLampSites = [];
+  const lampHead = (s) => ({ x: s.x + s.nx * DAVOS_LAMP.reach, y: DAVOS_LAMP.y - 0.05, z: s.z + s.nz * DAVOS_LAMP.reach, tx: s.x + s.nx * 3.6, tz: s.z + s.nz * 3.6 });
   const streetPointSites = [];
   // Only nearby poles can conflict, even with street furniture across the whole island.
   const POLE_CELL = 8;
@@ -248,15 +251,14 @@ function buildStreetDetails(scene) {
           // warm white (~3000 K); a point light at the lanterns' height lights the pavement in a ring ~10 m across
           // (and the hotel's light facade 3 m behind it, which anything much stronger burns out to white: the light
           // sits 1 m to the street side of the lanterns, away from the wall)
-          streetPointSites.push({ x: x + s.nx, y: 4.3, z: z + s.nz, color: 0xffd9a8, intensity: 36, dist: 11 });
+          streetPointSites.push({ x: x + s.nx, y: 4.3, z: z + s.nz, color: LANTERN_COLOUR, intensity: 36, dist: 11 });
           kandelaberSites.push(streetPointSites[streetPointSites.length - 1]);
           addPole(x, z, 0.17);
         }
       } else {
         const yaw = Math.atan2(-s.nz, s.nx);
         setMatrix(davosMastMatrices, s.x, 0, s.z, 1, 1, 1, yaw);
-        const lx = s.x + s.nx * DAVOS_LAMP.reach, lz = s.z + s.nz * DAVOS_LAMP.reach;
-        cobraLampSites.push({ x: lx, y: DAVOS_LAMP.y - 0.05, z: lz, tx: s.x + s.nx * 3.6, tz: s.z + s.nz * 3.6 });
+        cobraLampSites.push(lampHead(s));
         davosMastSites.push(cobraLampSites[cobraLampSites.length - 1]);
         addPole(s.x, s.z, 0.15);
       }
@@ -323,7 +325,7 @@ function buildStreetDetails(scene) {
         if (sign) targets.push({ ...target(sign), pivot: [e[12], e[13], e[14]] }); // the street's name blade on it, about the mast's foot
         const glow = lens && locateInstance(lens, post);
         if (glow) { glow.mesh.setMatrixAt(glow.i, _fallM.makeScale(0, 0, 0)); glow.mesh.instanceMatrix.needsUpdate = true; } // the lamp goes out
-        if (sites[post.i]) sites[post.i].off = true;
+        if (sites[post.i]) { sites[post.i].off = true; townLamps.putOut(sites[post.i]); }
         falling.push({ targets, ax: dz, az: -dx, t0: performance.now() });
       }
     };
@@ -495,10 +497,10 @@ function buildStreetDetails(scene) {
   const streetlightSpotPool = [];
   for (let i = 0; i < STREETLIGHT_SPOT_POOL; i++) {
     // Cobra-head LED luminaire: wide downward spread (0.96 rad half-angle) illuminating both road and sidewalk.
-    // Davos: the masts' flat LED heads (cool white, ~4000 K) spread their light wide: ~28 m across at the cone's edge
+    // Davos: the masts' flat LED heads (~4000 K) spread their light wide: ~28 m across at the cone's edge
     // from 8.9 m up (1.0 rad half-angle), brightest straight below and fading the whole way out (penumbra 0.9), so the
     // pools of neighbouring masts meet in a dim glow instead of standing as hard white discs on black asphalt.
-    const spot = new THREE.SpotLight(0xe8eefb, 0, 34, 1.0, 0.9, 1.25);
+    const spot = new THREE.SpotLight(LAMP_COLOUR, 0, 34, 1.0, 0.9, LAMP_DECAY);
     spot.position.set(0, -1000, 0);
     spot.target.position.set(0, -1001, 0);
     streetLightsGroup.add(spot, spot.target);
@@ -512,6 +514,10 @@ function buildStreetDetails(scene) {
     streetLightsGroup.add(pt);
     streetPointPool.push(pt);
   }
+
+  // Every lamp's light beyond the pools (and on a phone, which has no real lights, all of it): js/town-lamps.js
+  const LAMP_CANDELA = 20;
+  const townLamps = createTownLamps(scene, { masts: [...cobraLampSites, ...lampSitesBeyond().map(lampHead)], lanterns: streetPointSites, candela: LAMP_CANDELA, height: surfaceHeight });
 
   // Source positions are static. Query nearby cells instead of scanning the island every frame.
   const LIGHT_CELL = 128;
@@ -528,8 +534,10 @@ function buildStreetDetails(scene) {
   const cobraCells = indexLights(cobraLampSites);
   const pointCells = indexLights(streetPointSites);
 
-  function nearbyLights(cells, camera, range, active) {
-    const { x: cx, y: cy, z: cz } = camera.position;
+  // (`up`: the camera's height over the ground there. Not over the map's zero, the lake: Glaris lies 100 m under it, and
+  // had no street lamps)
+  function nearbyLights(cells, camera, range, active, up) {
+    const { x: cx, z: cz } = camera.position;
     const me = camera.matrixWorld.elements;
     const fwdX = -me[8], fwdZ = -me[10];
     let count = 0;
@@ -538,7 +546,7 @@ function buildStreetDetails(scene) {
         for (const s of cells.get(ix + ',' + iz) || []) {
           if (s.off) continue; // (its mast was knocked over)
           const dx = s.x - cx, dz = s.z - cz;
-          const d2 = dx * dx + dz * dz + cy * cy;
+          const d2 = dx * dx + dz * dz + up * up;
           if (d2 > range * range) continue;
           const effDist = Math.sqrt(d2) + Math.max(0, 6.0 - dx * fwdX - dz * fwdZ) * 2.8;
           if (effDist >= range) continue;
@@ -568,7 +576,12 @@ function buildStreetDetails(scene) {
     const glow = cityUniforms && cityUniforms.uInteriorGlow ? cityUniforms.uInteriorGlow.value : 0.48;
     // Streetlights fade in smoothly as dusk approaches (matching lampBulbGlow smoothstep(0.4, 1.1, uInteriorGlow))
     const lampScale = Math.min(1.25, Math.max(0.0, (glow - 0.36) * 1.15));
-    if (lampScale <= 0.001) {
+    // ~8 units of irradiance under a Davos mast, a mid-grey pool on the dark, wet asphalt, which the white roof of a van
+    // still stands without burning out. Snow reflects it twenty times better than asphalt, so in
+    // winter the lamps are turned down, still leaving their pools clearly brighter than in summer, not burnt-out white.
+    const snowDim = 1 - 0.67 * winter.value;
+    if (lampScale <= 0.001 || !QUALITY.clusteredLighting) {
+      townLamps.update(lampScale <= 0.001 ? 0 : LAMP_CANDELA * lampScale * snowDim, lampScale);
       for (let i = 0; i < STREETLIGHT_SPOT_POOL; i++) {
         streetlightSpotPool[i].intensity = 0;
         streetlightSpotPool[i].position.set(0, -1000, 0);
@@ -580,18 +593,16 @@ function buildStreetDetails(scene) {
       return;
     }
 
-    // Candela at the lamp: ~15 units of irradiance under a Davos mast, a mid-grey pool on the dark, wet asphalt (88
-    // left it barely lighter than the moonlit street). Snow reflects it twenty times better than asphalt, so in
-    // winter the lamps are turned down, still leaving their pools clearly brighter than in summer, not burnt-out white.
-    const snowDim = 1 - 0.55 * winter.value;
-    const lampCandela = 150.0 * lampScale * snowDim;
+    const lampCandela = LAMP_CANDELA * lampScale * snowDim, up = Math.max(0, altitude);
 
-    const cobraCount = nearbyLights(cobraCells, camera, STREETLIGHT_DIST, activeCobras);
+    const cobraCount = nearbyLights(cobraCells, camera, STREETLIGHT_DIST, activeCobras, up);
 
     const cobraCutoff = cobraCount > STREETLIGHT_SPOT_POOL
       ? Math.min(STREETLIGHT_DIST, activeCobras[STREETLIGHT_SPOT_POOL]._effDist)
       : STREETLIGHT_DIST;
     const spotUsed = Math.min(cobraCount, STREETLIGHT_SPOT_POOL);
+    const reach = Math.sqrt(Math.max(1, cobraCutoff * cobraCutoff - up * up)); // (along the ground)
+    townLamps.update(lampCandela, lampScale, reach * 0.62, reach);
     for (let i = 0; i < spotUsed; i++) {
       const s = activeCobras[i];
       const fade = smoothFade(s._effDist, cobraCutoff * 0.62, cobraCutoff);
@@ -607,7 +618,7 @@ function buildStreetDetails(scene) {
       streetlightSpotPool[i].position.set(0, -1000, 0);
     }
 
-    const ptCount = nearbyLights(pointCells, camera, STREET_POINT_DIST, activePoints);
+    const ptCount = nearbyLights(pointCells, camera, STREET_POINT_DIST, activePoints, up);
 
     const ptCutoff = ptCount > STREET_POINT_POOL
       ? Math.min(STREET_POINT_DIST, activePoints[STREET_POINT_POOL]._effDist)

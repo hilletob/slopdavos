@@ -1,19 +1,25 @@
 import * as THREE from 'three/webgpu';
+import { winter } from './season.js';
 
-// A restrained pair of low beams. Intensity is calibrated for inverse-square decay (the previous lights used 1.22).
+// A restrained pair of low beams: soft cones that lay an even carpet of light onto the road
+// instead of two hard spots before the bumper (0.14 rad at 700 cd). The low decay stands in for the reflector, which
+// sends most of the light far down the road.
 // Keep these ordinary, unshadowed spots so they stay in the clustered lighting path.
 const HEADLIGHTS = {
   color: 0xfff8ec,
-  intensity: 700,
-  busIntensity: 900,
-  distance: 36,
-  angle: 0.14,
-  penumbra: 0.85,
-  decay: 2,
-  pitch: 0.145,
+  intensity: 66,
+  busIntensity: 82,
+  distance: 46,
+  angle: 0.17,
+  penumbra: 1,
+  decay: 1.1,
+  pitch: 0.176,
   toeOut: 0.005,
   noseOffset: 0.08
 };
+
+/** Snow throws back many times the light asphalt does: the beams on it turned down, or the road before a car is a white hole */
+const beamOnSnow = (loss = 0.62) => 1 - loss * winter.value;
 
 function createVehicleHeadlight() {
   return new THREE.SpotLight(HEADLIGHTS.color, 0, HEADLIGHTS.distance, HEADLIGHTS.angle, HEADLIGHTS.penumbra, HEADLIGHTS.decay);
@@ -34,4 +40,4 @@ function placeVehicleHeadlight(spot, spec, side, matrix = null) {
   }
 }
 
-export { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight };
+export { HEADLIGHTS, beamOnSnow, createVehicleHeadlight, placeVehicleHeadlight };

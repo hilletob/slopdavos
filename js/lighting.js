@@ -32,6 +32,7 @@ import { cityUniforms } from './tsl-materials.js';
 import { winter } from './season.js';
 import { QUALITY } from './quality.js';
 import { TIME_PRESETS, createSample, sampleDay, presetMinute } from './day-cycle.js';
+import { createNightSky } from './night-sky.js';
 import { STORM_CLOUD_BASE, STORM_CLOUD_DENSITY, STORM_CLOUD_RAMP, STORM_SHADE_DOWN, STORM_SHADE_SKY, stormFogHeight } from './storm-air.js';
 
 // js/lighting.js
@@ -149,7 +150,10 @@ class LightingSystem {
     this.uSkyExposure = uniform(0.148);
     this.uNightFactor = uniform(0.0);
     this.uTwilightBlue = uniform(0.0);
-    this.uNightSkyColor = uniform(new THREE.Color(0x0b1528));
+    // (a moonlit night's: deep blue overhead, paler towards the horizon, and there a breath of the valley's own lamps. The
+    // haze takes its colour from the horizon's, so the ranges stand one behind the other at night too)
+    this.uNightSkyColor = uniform(new THREE.Color().setRGB(0.0052, 0.0105, 0.027));
+    this.uNightHorizon = uniform(new THREE.Color().setRGB(0.026, 0.038, 0.066));
     // The weather's grey (js/weather.js `overcast`): the model's clouds never close the sky, so a grey sky is the model's
     // brightness without its blue and without the glow round the sun, a little darker overhead than at the horizon
     this.uOvercast = uniform(0.0);
@@ -169,7 +173,8 @@ class LightingSystem {
       // (in a storm the cloud's base overhead is dark, the horizon lighter, where the light comes in under it)
       const stormShade = float(1).sub(this.uStorm.mul(STORM_SHADE_SKY).mul(smoothstep(-0.05, 0.6, up).mul(0.5).add(0.5)));
       const grey = vec3(0.93, 0.95, 1.0).mul(min(luma, OVERCAST_SKY_MAX)).mul(float(1).sub(max(up, 0).mul(0.2))).mul(stormShade);
-      const finalSky = mix(mix(shaped, grey, this.uOvercast.mul(0.92)), this.uNightSkyColor, this.uNightFactor);
+      const night = mix(this.uNightHorizon, this.uNightSkyColor, smoothstep(-0.02, 0.62, up).pow(0.6)).mul(this.uOvercast.mul(-0.35).add(1));
+      const finalSky = mix(mix(shaped, grey, this.uOvercast.mul(0.92)), night, this.uNightFactor);
       return vec4(finalSky.add(vec3(0.55, 0.6, 0.8).mul(this.uFlash)), float(1.0));
     })();
 
@@ -184,6 +189,7 @@ class LightingSystem {
     }
 
     this.scene.add(this.sky);
+    this.nightSky = createNightSky(this.scene, { reversed: !!renderer?.reversedDepthBuffer });
 
     // Reusable PMREMGenerator & offscreen envScene (mirrors webgpu_generator_city.html)
     this.pmremGenerator = renderer ? new THREE.PMREMGenerator(renderer) : null;
@@ -346,6 +352,7 @@ class LightingSystem {
     this.uOvercast.value = o;
     this.uNightFactor.value = s.nightFactor;
     this.uTwilightBlue.value = s.twilightBlue;
+    this.nightSky.apply(s, w, Math.min(1, o + f * 0.9 + st));
 
     // (the glints on glass and paint: as strong as the light they mirror, none in the gap between sun and moon)
     cityUniforms.uSunColor.value.setRGB(s.lightColorR, s.lightColorG, s.lightColorB, THREE.SRGBColorSpace).multiplyScalar(Math.min(1, s.sunIntensity / GLINT_FULL) * (1 - o));

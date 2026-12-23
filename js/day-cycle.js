@@ -49,15 +49,15 @@ export const TIME_PRESETS = {
   },
   midnight: {
     id: 'midnight', name: 'Night · 23:00',
-    sunColor: 0x8cb0e8, sunIntensity: 1.45, // (the moon)
-    hemiSky: 0x263a62, hemiGround: 0x382e36, hemiIntensity: 0.82,
+    sunColor: 0x9cb7e4, sunIntensity: 1.45, // (the moon)
+    hemiSky: 0x2b3b5c, hemiGround: 0x382e36, hemiIntensity: 0.82,
     skyTop: 0x060c1a, skyHorizon: 0x182640, fogColor: 0x0c1424, fogDensity: 0.00036,
     interiorGlow: 1.55, roadWetness: 0.62, envIntensity: 0.30, canyonBounce: 0.18,
     turbidity: 4.0, rayleigh: 1.5, mieCoefficient: 0.004, mieDirectionalG: 0.80, cloudCoverage: 0.22, cloudDensity: 0.25,
     skyExposure: 0.022, nightFactor: 0.86,
     exposure: 1.04, contrast: 1.08, saturation: 1.06, balanceR: 0.985, balanceG: 1.00, balanceB: 1.035, bloom: 0.30, threshold: 1.00,
     wHaze: 0.90, wTurbidity: 3.5, wRayleigh: 1.5, wMieCoefficient: 0.0040, wCloudCoverage: 0.20,
-    wExposure: 1.00, wContrast: 1.00, wSaturation: 1.00, wBloomGate: 1.00
+    wExposure: 1.00, wContrast: 1.00, wSaturation: 1.00, wBloomGate: 0.75 // (the snow under a street lamp is no lamp itself)
   }
 };
 
@@ -138,7 +138,7 @@ const _sun = { x: 0, y: 1, z: 0 };
 
 /** A sample's object, to be reused (nothing is allocated per call) */
 export function createSample() {
-  const s = { minute: 0, height: 0, sunDisc: 1, skyMie: 1, lightColorR: 1, lightColorG: 1, lightColorB: 1, twilightBlue: 0, presetId: 'golden', sunDirX: 0, sunDirY: 1, sunDirZ: 0, skyDirX: 0, skyDirY: 1, skyDirZ: 0 };
+  const s = { minute: 0, height: 0, sunDisc: 1, skyMie: 1, lightColorR: 1, lightColorG: 1, lightColorB: 1, twilightBlue: 0, presetId: 'golden', sunDirX: 0, sunDirY: 1, sunDirZ: 0, skyDirX: 0, skyDirY: 1, skyDirZ: 0, trueSunX: 0, trueSunY: 1, trueSunZ: 0 };
   for (const k of NUMBERS) s[k] = 0;
   for (const names of COLOUR_NAMES) for (const n of names) s[n] = 0;
   return s;
@@ -175,6 +175,7 @@ export function sampleDay(minute, w = 0, out = createSample()) {
 
   sunVector(minute, w, _sun);
   const sx = _sun.x, sy = _sun.y, sz = _sun.z;
+  out.trueSunX = sx; out.trueSunY = sy; out.trueSunZ = sz; // (not lifted: the moon in js/night-sky.js stands opposite)
   lift(_sun, SKY_MIN_SIN);
   out.skyDirX = _sun.x; out.skyDirY = _sun.y; out.skyDirZ = _sun.z;
   // One light: the sun, or from where they are both out the (full) moon, opposite it

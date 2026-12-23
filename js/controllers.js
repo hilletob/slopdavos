@@ -22,7 +22,7 @@ import { BIKES, STAND_LEAN, bikeLamp, createBicycle, seatFor, stepSuspension } f
 import { RIDER_GRIP, riderShape } from './bike-riders.js';
 import { applyFigure, chosenFigure } from './player-figure.js';
 import { loadPersonClips } from './person-clips.js';
-import { createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
+import { beamOnSnow, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
 import { QUALITY } from './quality.js';
 import { FRAME } from './davos-frame.js';
 import { airObstacleContact } from './air-obstacle-field.js';
@@ -113,10 +113,10 @@ const SETTER_BACK = 3.3; // m behind the groomer's middle: where js/groom-map.js
 // Beams: intensity (cd-like), reach (m), half-angle & penumbra, downward pitch and toe-out (rad); a decay of 1.6
 // instead of 2 stands in for the reflector's hot spot near the cutoff, so a beam carries along the road instead of
 // pooling just in front of the bumper.
-// VW T3: low beam with its hot spot ~13 m ahead and the cone's soft upper edge near the horizon; high beam lifted to
-// just under the horizon, narrower and about eight times as strong
+// VW T3: low beam a wide soft carpet over the road and its verges, brightest ~11 m ahead (two narrow cones of 0.13 rad
+// were hidden behind the car itself); high beam lifted to just under the horizon, narrower and far stronger
 const CAR_BEAMS = {
-  low: { intensity: 340, distance: 60, angle: 0.13, penumbra: 0.7, pitch: 0.066, toeOut: 0.012, decay: 1.6 },
+  low: { intensity: 310, distance: 75, angle: 0.27, penumbra: 1, pitch: 0.088, toeOut: 0.055, decay: 1.2 },
   high: { intensity: 2600, distance: 150, angle: 0.15, penumbra: 0.6, pitch: 0.012, toeOut: 0.018, decay: 1.6 }
 };
 // Snow groomer: a wide flood from the roof LED bar onto the piste ahead plus the headlamps (one spot centred between
@@ -2055,7 +2055,7 @@ class ThirdPersonControllerManager {
       car.headLights.forEach((spot, i) => {
         const shines = on && !car.lampsOut?.[i]; // (broken: js/gta-damage.js)
         spot.visible = shines;
-        spot.intensity = shines ? beam.intensity * beamScale : 0;
+        spot.intensity = shines ? beam.intensity * beamScale * beamOnSnow(0.25) : 0;
       });
       if (car.lampState) car.lampState.value.set(this.activeMode === 'car' ? 1 : 0, high ? 1 : 0);
       car.van?.sync();

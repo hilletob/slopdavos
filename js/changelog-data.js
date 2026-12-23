@@ -6,6 +6,14 @@ export const CHANGELOG = [
     date: '2026-12-23',
     models: [
       {
+        id: 'nacht', shots: ['nacht-strasse'],
+        title: { de: 'Die Nacht und ihre Lichter', en: 'The night and its lights' },
+        text: {
+          de: 'Nachts lag Davos ab hundert Metern Entfernung im Dunkeln. Jetzt leuchten alle rund 4700 Strassenlampen im ganzen Tal, erhellen Schnee und Fassaden und sind auch vom Berg aus zu sehen, erstmals auch auf dem Handy. Darüber stehen der Vollmond und die Sterne, wie sie zur Uhrzeit und Jahreszeit über Davos stehen, und die Scheinwerfer leuchten die Strasse breiter aus.',
+          en: 'At night Davos used to lie in the dark from a hundred metres away. Now all of the valley’s 4700 or so street lamps shine, light up snow and house fronts and can be seen from the mountains, for the first time on phones too. Above them are the full moon and the stars as they stand over Davos at that hour and season, and headlights light more of the road.'
+        }
+      },
+      {
         id: 'brauerei',
         title: { de: 'Brauerei Davoser Craft Beer', en: 'Davoser Craft Beer brewery' },
         text: {

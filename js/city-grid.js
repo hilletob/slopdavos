@@ -32,7 +32,7 @@ import { BERGBAHNEN } from './bergbahnen-data.js';
 import { SPECIES_INDEX as TREE, SPECIES_HEIGHT, plantedTree, plantedAt } from './trees.js';
 // (the sled run's forest aisles, js/missions-data-fondue.js: [x0, z0, x1, z1] each)
 export const SLED_AISLES = [[-1328.5, -51.6, -1304.8, -36], [-1215.7, -138.5, -1209.8, -95], [-1265.5, 177.5, -1248.1, 214.1]];
-import { QUALITY, REGION_ALL } from './quality.js';
+import { QUALITY, REGION_ALL, WORLD } from './quality.js';
 import { indexGeometry } from './gpu-memory.js';
 import { inParkingBay, withoutTraced } from './ground-markings-area.js';
 import { busBaySegments, streetBaySegments } from './bus-bays.js';
@@ -265,6 +265,30 @@ const UNLIT_BEYOND = [
   { road: /Dischma/, x: 1550, z: -210, dx: 0.99, dz: 0.12 }
 ];
 const beyondStreetLamps = (road, x, z) => UNLIT_BEYOND.some((e) => e.road.test(road.name || '') && (x - e.x) * e.dx + (z - e.z) * e.dz > 0);
+
+const LAMP_STREETS = /^(motorway|trunk|primary|secondary|tertiary)(_link)?$|^(residential|unclassified)$/;
+/**
+ * The street lamps outside the part of the valley that is built in detail (the mobile profile, js/quality.js
+ * worldRadius): their places alone, for their light (js/town-lamps.js); no mast stands there. As buildGroundLayers sets
+ * them, but without its look at the crossing streets.
+ */
+function lampSitesBeyond() {
+  const sites = [], keys = new Set(streetSiteKeys);
+  if (WORLD.radius === Infinity) return sites;
+  for (const s of mappedRoadSegments()) {
+    if (s.len < 12 || !LAMP_STREETS.test(s.road.kind) || isBenched(s.road)) continue;
+    const count = Math.max(1, Math.floor(s.len / 34));
+    for (let k = 0; k < count; k++) for (const side of [-1, 1]) {
+      const t = (k + 0.5) / count, nx = -s.uz * side, nz = s.ux * side;
+      const x = s.a.x + s.ux * s.len * t + nx * (s.width / 2 + 1.3), z = s.a.z + s.uz * s.len * t + nz * (s.width / 2 + 1.3);
+      const key = `${Math.round(x / 14)}/${Math.round(z / 14)}`;
+      if (keys.has(key) || beyondStreetLamps(s.road, x, z)) continue;
+      keys.add(key);
+      sites.push({ x, z, nx: -nx, nz: -nz });
+    }
+  }
+  return sites;
+}
 
 /**
  * The town's ground layers in `region` (js/quality.js regions: everything, or one of js/world-stream.js's cells): the
@@ -1400,5 +1424,6 @@ export {
   buildGroundLayers,
   cityMaterials,
   parkTreeSites,
-  mappedStreetSites
+  mappedStreetSites,
+  lampSitesBeyond
 };

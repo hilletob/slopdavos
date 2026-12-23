@@ -17,7 +17,7 @@ class SpotLight {
 }
 const { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight } = loadModule(
   readFileSync(join(__dirname, '../js/vehicle-lights.js'), 'utf8'),
-  { imports: { 'three/webgpu': { SpotLight } } }
+  { imports: { 'three/webgpu': { SpotLight }, './season.js': { winter: { value: 0 } } } }
 );
 const specs = {
   sedan: { headlight: [0.56, 0.705], zFront: 2.25 },
@@ -30,7 +30,7 @@ test('the shared profile creates ordinary unshadowed spots with no cookie or cus
   const spot = createVehicleHeadlight();
   assert.equal(spot.intensity, 0, 'pool lights remain off until assigned');
   for (const key of ['color', 'distance', 'angle', 'penumbra', 'decay']) assert.equal(spot[key], HEADLIGHTS[key]);
-  assert.equal(spot.decay, 2);
+  assert.ok(spot.decay > 0 && spot.decay <= 2);
   assert.ok(spot.penumbra >= 0 && spot.penumbra <= 1);
   placeVehicleHeadlight(spot, specs.sedan, 1);
   assert.equal(spot.map, null);
