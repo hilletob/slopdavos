@@ -14,6 +14,14 @@ export const CHANGELOG = [
         }
       },
       {
+        id: 'cockpit-bus', shots: ['cockpit-t3', 'cockpit-hatch', 'cockpit-train', 'cockpit-heli', 'cockpit-gt', 'cockpit-van', 'cockpit-groomer', 'cockpit-taxi'],
+        title: { de: 'Armaturen der Fahrzeuge', en: 'The vehicles’ dashboards' },
+        text: {
+          de: 'Bisher sass man überall vor demselben grauen Kasten. Jetzt hat jede Fahrzeugart ihre eigenen Armaturen, nach Fotos echter Cockpits: der Linienbus sein rundes Pult, der Zug den Führertisch, der Helikopter drei Bildschirme, dazu Taxi, Sportwagen, Lastwagen, Schneepflug und Pistenfahrzeug. Im VW T3 sitzen Tacho, Drehzahlmesser und Digitaluhr wie im Original, und die Uhr zeigt die Spielzeit.',
+          en: 'Until now every driver sat behind the same grey box. Each kind of vehicle now has its own dashboard, after photographs of real cockpits: the line bus its curved desk, the train its driver’s desk, the helicopter three displays, and likewise the taxi, the sports car, the lorry, the snow plough and the groomer. In the VW T3 the speedometer, the rev counter and the digital clock sit as in the original, and the clock shows the game’s time.'
+        }
+      },
+      {
         id: 'tour-reto', shots: ['tour-board', 'tour-sunrise'],
         title: { de: 'Chörbschhorn und Schwarzhorn', en: 'Chörbschhorn and Schwarzhorn' },
         text: {

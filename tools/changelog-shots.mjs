@@ -122,6 +122,21 @@ const crashedCar = (kind, paint, speed) => crashed(`const v = d.trafficSystem.ca
   T.take({ source: 'car', ref: Object.assign(v, { x: p.x, z: p.z, yaw, yawOffset: 0, speed: 0, parked: true }) }, { place });`, speed);
 const crashedBus = (speed) => crashed(`const b = d.vbd.buses.find((q) => q.ref === '301'); globalThis.OWN = b; d.vbd.hold(b); b.rearYaw = yaw; d.vbd.pose(b, { x: p.x, y: y + 0.05, z: p.z, yaw, solid: true }); d.vbd.park(b);
   T.take({ source: 'bus', ref: b }, { place });`, speed);
+// (what one sees from the driver's seat, js/cockpit.js: `wear` puts the player's vehicle there, held at 50 km/h, the indicators off)
+const seat = (wear) => `${ROAD} globalThis.OWN = null; const cm = d.controllerManager, T = d.trafficSystem; let e = null;
+  const drop = (mode, x = p.x, z = p.z, h = yaw) => { d.mode(mode); cm.placeEntity(mode, x, z, h); e = cm.entities[mode]; };
+  const own = (kind, police = false) => { const v = T.cars.find((c) => c.bodyType === kind && !!c.isPolice === police && (kind === 'taxi' || !c.isTaxi)); drop('car'); d.gta.takeover.setPlayerCarBody({ kind: 'traffic', v: v || null, bodyType: kind, paint: v ? [...v.paint] : [0.42, 0.012, 0.01], police }); };
+  ${wear}
+  await new Promise((r) => setTimeout(r, 5000)); T.group.visible = false; for (const b of d.vbd.buses) if (b !== globalThis.OWN) { b.mesh.visible = false; if (b.rear) b.rear.visible = false; if (b.joint) b.joint.visible = false; }
+  d.camera('pov'); await new Promise((r) => setTimeout(r, 1500)); e = cm.getActiveEntity(); cm.update = () => {}; e.speed = (globalThis.KMH || 50) / 3.6; e.steerAngle = 0; return { x: p.x, y, z: p.z, yaw };`;
+const COCKPITS = {
+  t3: seat(`drop('car');`),
+  hatch: seat(`own('hatch');`), estate: seat(`own('sedan');`), suv: seat(`own('suv');`), taxi: seat(`own('taxi');`), police: seat(`own('sedan', true);`), sport: seat(`own('sport');`), gt: seat(`own('gt');`), van: seat(`own('pv5');`), lorry: seat(`own('truck');`),
+  bus: seat(`const b = d.vbd.buses.find((b) => b.ref === '301' && !b.art) || d.vbd.buses[0]; globalThis.OWN = b; drop('car'); d.vbd.hold(b); d.gta.takeover.setPlayerCarBody({ kind: 'bus', bus: b });`),
+  train: seat(`d.mode('rhb'); const R = d.rhb, t = R.trains.find((q) => q.manual), st = R.line.stations.find((q) => /Frauenkirch/.test(q.name)) || R.line.stations[2]; for (const q of R.trains) if (q !== t) q.off = 1e6;
+    Object.assign(t, { off: 0, dir: 'south', s: st.south + 150, speed: 0, y: undefined }); await new Promise((r) => setTimeout(r, 9000));`), heli: seat(`drop('helicopter'); await new Promise((r) => setTimeout(r, 1500)); const up = cm.entities.helicopter; up.position.y += 160; await new Promise((r) => setTimeout(r, 300)); cm.update = () => {}; globalThis.KMH = 120;`),
+  groomer: seat(`drop('snowcat', 905, -1080, 2.6); globalThis.KMH = 14;`)
+};
 const CLOSE = { eye: [3.9, 1.7, 5.8], at: [0, 0.85, 0], fov: 36 }, LORRY = { eye: [5.6, 2.3, 8.6], at: [0, 1.4, 0], fov: 38 };
 const SUBJECTS = {
   estate: { near: 'road', stage: car(['sedan'], [0.1, 0.2, 0.42]), ...CLOSE },
@@ -171,6 +186,7 @@ const SUBJECTS = {
   'parsennbahn-upper': { query: 'winter', near: 'track', track: [2, 0.575], stage: funicular(2, 0.575), eye: [22, -1.5, -24], at: [-1, 0.2, -1], fov: 40 },
   schatzalpbahn: { near: 'track', track: [1, 0.5], stage: funicular(1, 0.5), eye: [3.6, -6.2, -19], at: [1.5, -1.2, -3], fov: 40 },
   'bus-stop': { query: 'winter', near: 'road', stage: busStop('301', 'Postplatz', 14), eye: [0.5, 1.8, 3.6], at: [-4.1, 1.05, -4.5], fov: 44 },
+  ...Object.fromEntries(Object.entries(COCKPITS).map(([k, stage]) => [`cockpit-${k}`, { near: k === 'groomer' ? 'groomer' : 'road', query: k === 'groomer' ? 'winter' : 'summer', stage, pov: true }])),
   river: { near: 'road', stage: river(670.3, -12.6, -870, -0.12), eye: [-8, 5.2, 0], at: [0.5, 0.4, 22], fov: 50 },
   'river-bridge': { near: 'road', stage: river(686, -10.7, -996, -0.13), eye: [-7, 4.2, 0], at: [0, 0.6, 18], fov: 50 },
   groomer: { query: 'winter', near: 'groomer', stage: `const d = __slopdavos, e = d.controllerManager.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`, eye: [-6.2, 3, -8.6], at: [0, 1.15, -0.6], fov: 40 }
@@ -211,7 +227,7 @@ try {
     await page.waitForTimeout(9000);
     const at = await page.evaluate(`(async () => { ${s.stage} })()`);
     if (!at) { console.log(name, 'not found'); continue; }
-    await page.evaluate(([m, eye, look, fov, tight]) => {
+    if (!s.pov) await page.evaluate(([m, eye, look, fov, tight]) => {
       const sn = Math.sin(m.yaw), c = Math.cos(m.yaw), w = ([x, y, z]) => [m.x + c * x + sn * z, m.y + y, m.z - sn * x + c * z];
       const camera = __slopdavos.cameraSystem.camera; const hold = () => __slopdavos.setCamera(...w(eye), ...w(look)); hold();
       globalThis.HOLD = () => { hold(); camera.position.set(...w(eye)); camera.lookAt(...w(look)); camera.updateMatrixWorld(true); if (tight) { camera.fov = fov; camera.updateProjectionMatrix(); } }; // (`tight`: against the ride's own zoom)

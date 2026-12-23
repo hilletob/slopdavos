@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three/webgpu';
 import {
-  dialMax, dialSteps, dialAngle, DIAL_HALF, shownKmh, revs, seatPitch, cabin, CLUSTER_DROP, WHEEL_TOP,
+  dialMax, dialSteps, dialAngle, t3Angle, DIAL_HALF, shownKmh, revs, seatPitch, cabin, CLUSTER_DROP, WHEEL_TOP,
   T3_COCKPIT, carCockpit, pv5Cockpit, bonnetOf, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat,
   lorryCockpit, BIO_COCKPIT, AMBULANCE_COCKPIT, LORRY_COCKPIT, TIPPER_COCKPIT, TIPPER_SHELL, SNOWCAT_COCKPIT, RHB_COCKPIT, HELI_COCKPIT, BIKE_COCKPIT, CARGOBIKE_COCKPIT, openSeat, workSeat
 } from '../js/cockpit-specs.js';
@@ -13,6 +13,7 @@ import { VEHICLE_SPECS } from '../js/vehicle-specs.js';
 import { BODY_SPECS } from '../js/actor-models.js';
 import { PV5_KINDS } from '../js/kia-pv5-shape.js';
 import { createCockpits, registerCockpit, registerSeat, Sculpt, LAMP } from '../js/cockpit.js';
+import { DASHES } from '../js/cockpit-dashes.js';
 
 const read = (path, encoding = 'utf8') => readFileSync(new URL(`../${path}`, import.meta.url), encoding);
 const DEG = Math.PI / 180;
@@ -63,7 +64,10 @@ test('the T3: the seat on the left over the front axle, the same seat in the mod
   assert.ok(y > 1.3 && y < 1.79, 'in the windows\' band');
   assert.ok(z > 0.9 && z < 1.7, 'forward control');
   assert.equal(T3_COCKPIT.bonnet, null, 'no bonnet to see');
-  assert.deepEqual(T3_COCKPIT.dials.map((d) => d.kind), ['speed', 'fuel']);
+  // (its speedometer's own scale: 20 to 180, 100 at the top; the needle on its pin at rest)
+  assert.equal(t3Angle(100), 0);
+  assert.ok(Math.abs(t3Angle(20) - 130 * DEG) < 1e-9 && Math.abs(t3Angle(180) + 130 * DEG) < 1e-9);
+  assert.ok(t3Angle(0) > t3Angle(20) && t3Angle(0) === t3Angle(10) && t3Angle(400) > -140 * DEG);
   assert.ok(T3_COCKPIT.cluster.width > 0.36 * T3_COCKPIT.cluster.scale && T3_COCKPIT.extras.includes('t3'), 'its own broad binnacle');
 });
 
@@ -83,13 +87,23 @@ test('every traffic body: the eye under the roof behind the windscreen, on the l
       assert.ok(by < y - 0.15, `${type}: the bonnet lies under the line of sight`);
     }
     assert.deepEqual(c.paint, [0.5, 0.04, 0.03]);
-    assert.equal(c.dials.at(-1).kind, 'speed');
+    assert.ok(DASHES[c.look], `${type}: a dashboard of its own`);
   }
   const [sedan, truck] = [carCockpit('sedan', BODY_SPECS.sedan), carCockpit('truck', BODY_SPECS.truck)];
   assert.ok(truck.seat[1] > sedan.seat[1] + 0.8, 'the lorry\'s seat is high');
   assert.equal(truck.back.kind, 'wall');
   assert.ok(truck.wheel.rake > sedan.wheel.rake + 0.4 && truck.wheel.radius > sedan.wheel.radius, 'a big flat wheel');
   assert.equal(carCockpit('unknown', BODY_SPECS.sedan).key, carCockpit('sedan', BODY_SPECS.sedan).key, 'an unknown kind sits as in the estate');
+});
+
+test('each kind of vehicle has its own dashboard; the VW T3\'s is the cockpit\'s own', () => {
+  const looks = { estate: carCockpit('sedan', BODY_SPECS.sedan), hatch: carCockpit('hatch', BODY_SPECS.hatch), suv: carCockpit('suv', BODY_SPECS.suv), limousine: carCockpit('taxi', BODY_SPECS.taxi), sport: carCockpit('sport', BODY_SPECS.sport), gt: carCockpit('gt', BODY_SPECS.gt),
+    electric: pv5Cockpit('pv5'), bus: busCockpit(), lorry: LORRY_COCKPIT, plough: PLOUGH_COCKPIT, tipper: TIPPER_COCKPIT, van: AMBULANCE_COCKPIT, groomer: SNOWCAT_COCKPIT, rail: RHB_COCKPIT };
+  for (const [look, c] of Object.entries(looks)) assert.equal(c.look, look, c.key);
+  assert.deepEqual(Object.keys(DASHES).sort(), Object.keys(looks).sort(), 'none without a vehicle');
+  assert.equal(BIO_COCKPIT.look, 'lorry');
+  assert.equal(T3_COCKPIT.look, undefined);
+  for (const c of [BIKE_COCKPIT, CARGOBIKE_COCKPIT]) assert.equal(c.look, 'bike');
 });
 
 test('the liveries: the patrol car\'s blue lamp, the taxi\'s meter; one interior a kind of body', () => {
@@ -222,7 +236,7 @@ test('the interiors: few draws on one material, flat geometry, the needle and th
     assert.equal(w.body.visible, true, `${name}: and nothing else`);
     const meshes = [];
     root.traverse((o) => { if (o.isMesh && o.name !== 'DriverScreen') meshes.push(o); }); // (the bus's screen: below)
-    assert.ok(meshes.length >= 2 && meshes.length <= (cockpit?.extras?.includes('line') ? 5 : 4), `${name}: ${meshes.length} draws`);
+    assert.ok(meshes.length >= 2 && meshes.length <= (6), `${name}: ${meshes.length} draws`);
     assert.equal(new Set(meshes.map((m) => m.material)).size, 1, `${name}: one material`);
     let vertices = 0;
     for (const m of meshes) {
@@ -243,12 +257,44 @@ test('the interiors: few draws on one material, flat geometry, the needle and th
     assert.equal(w.cockpits.views.size, 1);
     const turned = view.moving.map((p) => p.object.rotation[p.axis]);
     assert.ok(turned.every(Number.isFinite) && turned.some((a) => Math.abs(a) > 0.05), `${name}: the parts are posed`);
-    assert.ok(turned.some((a) => Math.abs(a - dialAngle(72, 160)) < 1e-9), `${name}: the needle at 72 km/h`);
+    const pv5 = name.startsWith('pv5'), hand = (at) => view.moving.some((p) => Math.abs(p.object.rotation[p.axis] - at) < 1e-9);
+    if (!pv5) assert.ok(hand(cockpit ? dialAngle(72, 160) : t3Angle(72)), `${name}: the needle at 72 km/h`); // (the PV5's display has a number only)
+    if (cockpit) assert.ok(view.numbers.some((n) => n.last === 72), `${name}: the speed as a number`); // (the T3's display is a clock)
     w.car.speed = 0; w.car.steerAngle = 0;
     w.cockpits.update(0.016);
-    assert.ok(view.moving.some((p) => Math.abs(p.object.rotation[p.axis] - DIAL_HALF) < 1e-9), `${name}: the needle at rest`);
+    if (!pv5) assert.ok(hand(cockpit ? DIAL_HALF : t3Angle(0)), `${name}: the needle at rest`);
+    if (cockpit) assert.ok(view.numbers.some((n) => n.last === 0), `${name}: nought at rest`);
     assert.ok(view.moving.some((p) => p.object.rotation[p.axis] === 0), `${name}: the wheel straight`);
   }
+});
+
+test('a number on a display: written when it changes, what is not needed collapsed', () => {
+  const w = world({ cockpit: pv5Cockpit('pv5'), povHide: [], drive: { speed: 36 }, speed: 120 / 3.6 });
+  w.cockpits.update(0.016);
+  const view = [...w.cockpits.views.values()][0], P = w.car.cockpit.cluster;
+  const meshes = view.root.children.filter((o) => o.isMesh && o.geometry.attributes.position.usage === THREE.DynamicDrawUsage && !o.geometry.attributes.position.array.some((v, i) => i % 3 === 2 && v !== 0));
+  assert.equal(meshes.length, 1);
+  const p = meshes[0].geometry.attributes.position, width = () => { let a = 1, b = -1; for (let i = 0; i < p.count; i++) { a = Math.min(a, p.getX(i)); b = Math.max(b, p.getX(i)); } return b - a; };
+  const three = width();
+  assert.ok(three > 0.09 && three < P.width / 2, 'three figures inside the display');
+  const version = p.version;
+  w.cockpits.update(0.016);
+  assert.equal(p.version, version, 'the same speed: nothing is written');
+  w.car.speed = 7 / 3.6;
+  w.cockpits.update(0.016);
+  assert.ok(p.version > version && width() < three / 2, 'one figure left');
+  assert.ok(meshes[0].geometry.attributes.lamp.array.every((l) => l === LAMP.ALWAYS), 'it shines by itself');
+});
+
+test('the clocks on the dashboards show the game\'s time', () => {
+  const w = world(), clock = { minute: 9 * 60 + 5.7 };
+  const cockpits = createCockpits({ controllerManager: w.cm, cameraSystem: w.cs, clock });
+  const written = () => { const view = [...cockpits.views.values()].at(-1); return view.numbers.map((n) => n.last); };
+  cockpits.update(0.016);
+  assert.deepEqual(written(), [545], 'the T3\'s: 9:05');
+  clock.minute = 9 * 60 + 6.1;
+  cockpits.update(0.016);
+  assert.deepEqual(written(), [546]);
 });
 
 test('the line bus: the driver\'s screen beside the dials in full view, in the pod on a phone held upright', () => {
@@ -304,7 +350,7 @@ test('a cabin takes its light from the sun and the sky alone', () => {
   createCockpits({ controllerManager: w.cm, cameraSystem: w.cs, lights: [sun, sky] }).update(0.016);
   const mesh = shownRoot(w).children.find((o) => o.isMesh);
   assert.deepEqual(mesh.material.lightsNode.getLights(), [sun, sky]);
-  assert.match(read('js/main.js'), /createCockpits\(\{ controllerManager, cameraSystem, lights: \[lightingSystem\.sunLight, lightingSystem\.hemiLight\] \}\)/);
+  assert.match(read('js/main.js'), /createCockpits\(\{ controllerManager, cameraSystem, lights: \[lightingSystem\.sunLight, lightingSystem\.hemiLight\], clock: gameClock \}\)/);
 });
 
 test('the lorries on js/lorry.js\' cab: the interior by its own numbers', () => {
@@ -379,7 +425,7 @@ test('the other modes: the helicopter, the groomer, the train, the bikes', () =>
   assert.match(read('js/controllers.js'), /const maxHorizSpeed = 250 \/ 3\.6;/);
   // the groomer: the driver in the middle, high in the cab; the blade ahead and below
   assert.equal(SNOWCAT_COCKPIT.seat[0], 0);
-  assert.ok(SNOWCAT_COCKPIT.seat[1] > 2.2 && SNOWCAT_COCKPIT.single && SNOWCAT_COCKPIT.extras.includes('joysticks'));
+  assert.ok(SNOWCAT_COCKPIT.seat[1] > 2.2 && SNOWCAT_COCKPIT.single && SNOWCAT_COCKPIT.look === 'groomer');
   assert.equal(dialMax(SNOWCAT_COCKPIT.topKmh), 40);
   assert.equal(SNOWCAT_COCKPIT.topKmh, VEHICLE_SPECS.snowcat.topSpeedKmh);
   const blade = SNOWCAT_COCKPIT.outside.find((o) => o.at[2] > 3);
@@ -424,10 +470,12 @@ test('the other modes at run time: each its seat, its interior, what it hides', 
   assert.ok(heli.cockpitShown);
   assert.deepEqual([fuselage.visible, tail.visible, rotor.visible, strobe.visible, winch.visible], [false, false, true, true, true]);
   assert.ok(view().root.parent === heli.tiltPivot);
-  // 36 km/h on the 300 scale; 1658 m: the long hand at 658 of a turn, the short one at 0.1658; climbing 5 of 16 m/s
-  const want = [dialAngle(36, 300), -0.658 * Math.PI * 2, -0.1658 * Math.PI * 2, Math.PI / 2 - (5 / 16) * (150 * DEG), 0.12];
+  // the horizon rolls with the bank; climbing 5 of 16 m/s; the cyclic; 36 km/h and 1658 m as numbers
+  const want = [0.1, Math.PI / 2 - (5 / 16) * (150 * DEG), 0.12];
+  assert.equal(turned().length, want.length);
+  assert.deepEqual(view().numbers.map((n) => n.last), [36, 1658]);
   turned().forEach((a, i) => assert.ok(Math.abs(a - want[i]) < 1e-6, `the helicopter's hand ${i}: ${a} for ${want[i]}`));
-  assert.equal(view().root.children.length, 6, 'the cabin, four hands, the cyclic');
+  assert.equal(view().root.children.length, 6, 'the cabin, the horizon, two numbers, a hand, the cyclic');
   // the groomer: its one body goes; the wheel by its turning, the beacon's lamp
   cm.activeMode = 'snowcat';
   cockpits.update(0.016);
@@ -517,7 +565,7 @@ test('wired in: the car\'s bodies give their seat, the camera rides in it, the m
   assert.match(read('js/main.js'), /const closedCab = cockpits\.shown\?\.kind === 'cabin' \|\| cockpits\.shown\?\.kind === 'heli';\n\s+snowfall\.setCabin\?\.\(closedCab\);\n\s+rainfall\.setCabin\?\.\(closedCab\);/);
   for (const file of ['js/snowfall.js', 'js/rainfall.js']) assert.match(read(file), /setCabin\(on\) \{ cabin\.value = on \? 1 : 0; \}/, file);
   const html = read('play.html');
-  for (const m of ['cockpit', 'cockpit-specs']) assert.ok(html.includes(`<link rel="modulepreload" href="./js/${m}.js" />`), m);
+  for (const m of ['cockpit', 'cockpit-dashes', 'cockpit-specs']) assert.ok(html.includes(`<link rel="modulepreload" href="./js/${m}.js" />`), m);
   assert.deepEqual([...read('js/cockpit-specs.js').matchAll(/^import .* from '(.*)';$/gm)].map((m) => m[1]), ['./kia-pv5-shape.js', './vehicle-specs.js', './lorry-shape.js'], 'the specs stay pure: measures only');
-  assert.doesNotMatch(read('js/cockpit.js'), /document\.|textContent|CanvasTexture/, 'no page writes, no textures');
+  for (const file of ['js/cockpit.js', 'js/cockpit-dashes.js']) assert.doesNotMatch(read(file), /document\.|textContent|CanvasTexture/, `${file}: no page writes, no textures`);
 });

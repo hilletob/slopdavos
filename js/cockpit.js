@@ -5,18 +5,21 @@ import { FRAME } from './davos-frame.js';
 import { driverScreenMesh } from './bus-signs.js';
 import { buildSaloon, saloon } from './rhb-model.js';
 import { ambulanceCab } from './ambulance-interior.js';
+import { DASHES, patrol, heliPanel, tftPod, bikeDisplay, steeringWheel, t3Binnacle } from './cockpit-dashes.js';
 
 // js/cockpit.js
 // The vehicles seen from the driver's seat (the camera preset 'pov', js/cameras.js): the interior around the eye — the
 // dash with its instrument pod, a speedometer whose needle shows the HUD's speed, the steering wheel turning with the
 // steering, the windscreen's pillars, the doors and seats, a hint of the bonnet — built the first time a kind of body
 // is looked out of and hung on the vehicle only while the 'pov' camera sits in it. The numbers (where the eye sits,
-// how each cabin is laid out) are js/cockpit-specs.js; the camera rides in the vehicle's frame by entity.pov.seat.
+// how each cabin is laid out) are js/cockpit-specs.js; the camera rides in the vehicle's frame by entity.pov.seat. The
+// dashboards themselves, one a kind of vehicle, are js/cockpit-dashes.js (the VW T3's is here).
 //
 // Cost: a cockpit is a handful of draws (the fixed interior in one mesh, the wheel, a needle each dial), all of them
 // on ONE material (cockpitMaterial: vertex colours, and a `lamp` number per vertex that makes it glow with the dials'
 // backlight or a tell-tale), non-indexed, no textures (the dials' figures are strokes), no shadows cast. Nothing is
-// allocated or written to the page while driving. The one exception is the line bus's screen beside its dials (the line,
+// allocated or written to the page while driving; a number on a display is written into its mesh when it changes
+// (a part given as `readout`: readout() below). The one exception is the line bus's screen beside its dials (the line,
 // the next stop): a little matrix of dots with its own material (js/bus-signs.js), a part given as a `mesh`.
 //
 // Adding a vehicle (the helicopter, the groomer, the train ...): three things, all here and in the specs.
@@ -88,7 +91,33 @@ const GLYPHS = {
   '.': [[[1.7, 0], [2.3, 0], [2.3, 0.6], [1.7, 0.6], [1.7, 0]]],
   E: [[[4, 6], [0, 6], [0, 0], [4, 0]], [[0, 3.1], [3, 3.1]]],
   F: [[[4, 6], [0, 6], [0, 0]], [[0, 3.1], [3, 3.1]]],
-  '-': [[[0.6, 3], [3.4, 3]]]
+  '-': [[[0.6, 3], [3.4, 3]]],
+  ':': [[[1.7, 1.4], [2.3, 1.4], [2.3, 2], [1.7, 2], [1.7, 1.4]], [[1.7, 4], [2.3, 4], [2.3, 4.6], [1.7, 4.6], [1.7, 4]]],
+  i: [[[2, 0], [2, 4]], [[2, 5.6], [2, 6]]],
+  n: [[[0.4, 0], [0.4, 4]], [[0.4, 3.2], [1.4, 4], [2.8, 4], [3.6, 3.2], [3.6, 0]]],
+  '/': [[[0.4, -0.4], [3.6, 6.4]]],
+  A: [[[0, 0], [2, 6], [4, 0]], [[0.7, 2], [3.3, 2]]],
+  C: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [3, 0], [4, 1]]],
+  D: [[[0, 0], [0, 6], [2.6, 6], [4, 4.6], [4, 1.4], [2.6, 0], [0, 0]]],
+  G: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [3, 0], [4, 1], [4, 2.8], [2.4, 2.8]]],
+  H: [[[0, 0], [0, 6]], [[4, 0], [4, 6]], [[0, 3], [4, 3]]],
+  I: [[[2, 0], [2, 6]]],
+  K: [[[0, 0], [0, 6]], [[4, 6], [0, 2.4]], [[1.3, 3.6], [4, 0]]],
+  L: [[[0, 6], [0, 0], [3.8, 0]]],
+  M: [[[0, 0], [0, 6], [2, 2.6], [4, 6], [4, 0]]],
+  N: [[[0, 0], [0, 6], [4, 0], [4, 6]]],
+  O: [[[1, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0]]],
+  P: [[[0, 0], [0, 6], [3, 6], [4, 5], [4, 3.8], [3, 2.8], [0, 2.8]]],
+  R: [[[0, 0], [0, 6], [3, 6], [4, 5], [4, 3.9], [3, 2.9], [0, 2.9]], [[2, 2.9], [4, 0]]],
+  S: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 4], [1, 3.2], [3, 2.8], [4, 2], [4, 1], [3, 0], [1, 0], [0, 1]]],
+  T: [[[0, 6], [4, 6]], [[2, 6], [2, 0]]],
+  U: [[[0, 6], [0, 1], [1, 0], [3, 0], [4, 1], [4, 6]]],
+  V: [[[0, 6], [2, 0], [4, 6]]],
+  X: [[[0, 0], [4, 6]], [[0, 6], [4, 0]]],
+  Z: [[[0, 6], [4, 6], [0, 0], [4, 0]]],
+  k: [[[0.4, 0], [0.4, 6]], [[3.4, 4], [0.4, 1.6]], [[1.6, 2.5], [3.6, 0]]],
+  m: [[[0, 0], [0, 4], [1.6, 4], [2, 3.4], [2, 0]], [[2, 3.4], [2.6, 4], [3.6, 4], [4, 3.4], [4, 0]]],
+  h: [[[0.4, 0], [0.4, 6]], [[0.4, 3.2], [1.4, 4], [2.8, 4], [3.6, 3.2], [3.6, 0]]]
 };
 
 export class Sculpt {
@@ -148,6 +177,29 @@ export class Sculpt {
     }
     return this;
   }
+  /**
+   * A curved sheet through `rows` of points ([x, y, z], each row as many), smooth: its outside is where the rows run
+   * counter-clockwise from the last to the first (`flip`: the other side). `closed`: every row is a ring.
+   */
+  skin(rows, colour, { closed = false, flip = false, lamp = 0 } = {}) {
+    const c = linear(colour), R = rows.length, N = rows[0].length, pos = [], nor = [];
+    for (const row of rows) for (const p of row) { const v = new THREE.Vector3(...p); pos.push(this.m ? v.applyMatrix4(this.m) : v); }
+    const at = (i, j) => pos[i * N + (closed ? (j + N) % N : Math.min(N - 1, Math.max(0, j)))];
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (let i = 0; i < R; i++) for (let j = 0; j < N; j++) {
+      a.subVectors(at(Math.min(R - 1, i + 1), j), at(Math.max(0, i - 1), j));
+      b.subVectors(at(i, j + 1), at(i, j - 1));
+      const n = new THREE.Vector3().crossVectors(b, a);
+      if (flip) n.negate();
+      nor.push(n.lengthSq() > 0 ? n.normalize() : n.set(0, 1, 0));
+    }
+    const put = (i, j) => { const k = i * N + (j % N), p = pos[k], n = nor[k]; this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.col.push(c[0], c[1], c[2]); this.lamp.push(lamp); };
+    for (let i = 0; i < R - 1; i++) for (let j = 0; j < (closed ? N : N - 1); j++) {
+      const q = flip ? [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]] : [[i, j], [i + 1, j + 1], [i + 1, j], [i, j], [i, j + 1], [i + 1, j + 1]];
+      for (const [r, k] of q) put(r, k);
+    }
+    return this;
+  }
   disc(cx, cy, r, z, colour, lamp = 0, seg = 28) {
     const pts = [];
     for (let i = 0; i < seg; i++) pts.push([cx + Math.cos((i / seg) * Math.PI * 2) * r, cy + Math.sin((i / seg) * Math.PI * 2) * r]);
@@ -166,7 +218,7 @@ export class Sculpt {
     const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * w * 0.5, ny = (dx / l) * w * 0.5;
     return this.poly([[x0 - nx, y0 - ny], [x1 - nx, y1 - ny], [x1 + nx, y1 + ny], [x0 + nx, y0 + ny]], z, colour, lamp);
   }
-  /** Figures (0-9 and the point) `h` high, centred on (cx, cy) */
+  /** Writing (GLYPHS: figures, most capitals, km/h) `h` high, centred on (cx, cy) */
   text(str, cx, cy, h, z, colour, lamp = 0) {
     const u = h / 6, adv = 5.5 * u, w = str.length * adv - 1.5 * u, sw = u * 0.95;
     let x = cx - w / 2;
@@ -194,42 +246,26 @@ export class Sculpt {
 }
 
 // --- The kit: a dial, its needle, a steering wheel -----------------------------------------------------------------------
-const FACE = 0x0b0c0e, BEZEL = 0x55595f, FIGURE = 0xe9e7df, NEEDLE = 0xff4a12, RED = 0xd8261c, BLACK = 0x1d1e21, GLASS = 0x6f7f8c;
+const FACE = 0x0b0c0e, BEZEL = 0x55595f, LIGHT = 0xe9e7df, NEEDLE = 0xff4a12, RED = 0xd8261c, BLACK = 0x1d1e21, GLASS = 0x6f7f8c;
 
 /**
- * A dial drawn on the frame's face at (cx, cy): `d` = { kind: 'speed' | 'rpm' | 'fuel' | 'charge', max, red }. Gives back the
- * needle's angle for a state (js/cockpit-specs.js dialAngle), or null for a dial whose needle stands still (drawn).
+ * A dial drawn on the frame's face at (cx, cy): `d` = { kind: 'speed' | 'rpm' | 'vsi' (the helicopter's vertical speed), max, red }. Gives back the
+ * needle's angle for a state (js/cockpit-specs.js dialAngle).
+ * `d.skin` (js/cockpit-dashes.js): { ring, face, figure } its colours, `lamp` what it glows with (a display's shines by itself),
+ * `slim` a thin ring and light ticks, as displays draw them, `wide` a lorry's broad scale, `lift` how far it stands off the face.
  */
 function dial(S, cx, cy, r, d, speedMax) {
-  const B = LAMP.BACKLIGHT;
-  S.arc(cx, cy, r, r + 0.0045, 0, Math.PI * 2, 0.0006, BEZEL).disc(cx, cy, r, 0.0009, FACE);
+  const { ring = BEZEL, face = FACE, figure: FIGURE = LIGHT, lamp: B = LAMP.BACKLIGHT, slim = false, wide = false, lift = 0 } = d.skin || {};
+  if (lift) {
+    const T = new Sculpt().frame(S.m), angle = dial(T, cx, cy, r, { ...d, skin: { ...d.skin, lift: 0 } }, speedMax), up = new THREE.Vector3(0, 0, lift);
+    if (S.m) up.transformDirection(S.m).multiplyScalar(lift);
+    for (let i = 0; i < T.pos.length; i += 3) S.pos.push(T.pos[i] + up.x, T.pos[i + 1] + up.y, T.pos[i + 2] + up.z);
+    for (const k of ['nor', 'col', 'lamp']) for (const v of T[k]) S[k].push(v);
+    return angle;
+  }
+  S.arc(cx, cy, r, r + (slim ? 0.0016 : wide ? 0.003 : 0.0045), 0, Math.PI * 2, 0.0006, ring, slim ? B : 0).disc(cx, cy, r, 0.0009, face, slim ? B : 0);
   const at = (a, k) => [cx - Math.sin(a) * r * k, cy + Math.cos(a) * r * k];
   const tick = (a, k0, k1, w, colour = FIGURE) => { const p = at(a, k0), q = at(a, k1); S.line(p[0], p[1], q[0], q[1], w, 0.0016, colour, B); };
-  if (d.kind === 'fuel' || d.kind === 'charge') {
-    // the tank (or the battery): empty, half, full on a short arc; the needle stands (there is no fuel in the game)
-    const half = 0.9, level = 0.72;
-    for (const [v, k, w] of [[0, 0.7, 0.0026], [0.25, 0.82, 0.0014], [0.5, 0.74, 0.002], [0.75, 0.82, 0.0014], [1, 0.7, 0.0026]]) tick(dialAngle(v, 1, half), k, 0.95, w, v === 0 ? RED : FIGURE);
-    const p = at(dialAngle(level, 1, half), 0.86);
-    S.line(cx, cy, p[0], p[1], 0.0024, 0.0022, NEEDLE, B).disc(cx, cy, r * 0.13, 0.003, BLACK, 0, 16);
-    // (E and F under the ends of the arc, and the pump's mark, or a flash: what makes it a fuel gauge)
-    for (const [v, ch, colour] of [[0, 'E', RED], [1, 'F', FIGURE]]) { const q = at(dialAngle(v, 1, half), 0.5); S.text(ch, q[0], q[1] - r * 0.05, r * 0.2, 0.0016, colour, B); }
-    if (d.kind === 'charge') {
-      for (const f of [[[0.05, -0.3], [-0.1, -0.49], [0.01, -0.49]], [[-0.05, -0.68], [0.1, -0.47], [-0.01, -0.47]]]) S.poly(f.map(([u, v]) => [cx + r * u, cy + r * v]), 0.0016, 0x58d08a, B);
-      return null;
-    }
-    S.poly([[cx - r * 0.1, cy - r * 0.62], [cx + r * 0.06, cy - r * 0.62], [cx + r * 0.06, cy - r * 0.34], [cx - r * 0.1, cy - r * 0.34]], 0.0016, FIGURE, B);
-    S.line(cx + r * 0.06, cy - r * 0.42, cx + r * 0.15, cy - r * 0.5, r * 0.035, 0.0016, FIGURE, B).line(cx + r * 0.15, cy - r * 0.5, cx + r * 0.15, cy - r * 0.62, r * 0.035, 0.0016, FIGURE, B);
-    return null;
-  }
-  if (d.kind === 'alt') {
-    // the altimeter: 0-9 round the whole face, a turn of the long hand 1000 m; the short hand (the caller's) the thousands
-    for (let i = 0; i < 50; i++) {
-      const a = -(i / 50) * Math.PI * 2, major = i % 5 === 0;
-      tick(a, major ? 0.8 : 0.88, 0.96, major ? 0.002 : 0.0011);
-      if (major) { const q = at(a, 0.62); S.text(String(i / 5), q[0], q[1], r * 0.2, 0.0016, FIGURE, B); }
-    }
-    return (s) => -((s.alt % 1000) / 1000) * Math.PI * 2;
-  }
   if (d.kind === 'vsi') {
     // the vertical speed: nought at 9 o'clock, climbing over the top, sinking under it; m/s
     const span = (150 * Math.PI) / 180, m = d.max || 20, a0 = Math.PI / 2;
@@ -243,28 +279,58 @@ function dial(S, cx, cy, r, d, speedMax) {
     return (s) => a0 - Math.max(-1, Math.min(1, s.climb / m)) * span;
   }
   const speed = d.kind === 'speed', max = speed ? speedMax : d.max;
-  const steps = speed ? dialSteps(max) : { label: 1, major: 1, minor: 0.5 };
+  const steps = speed ? { ...dialSteps(max), ...(d.label && max >= 200 ? { label: d.label } : {}) } : max > 12 ? { label: 10, major: 5, minor: 2.5 } : { label: 1, major: 1, minor: 0.5 };
   const n = Math.round(max / steps.minor), whole = (v, s) => Math.abs(v / s - Math.round(v / s)) < 1e-6;
   if (d.red) S.arc(cx, cy, r * 0.88, r * 0.96, dialAngle(max, max), dialAngle(d.red, max), 0.0013, RED, B);
   for (let i = 0; i <= n; i++) {
     const v = i * steps.minor, a = dialAngle(v, max), major = whole(v, steps.major);
-    tick(a, major ? 0.78 : 0.87, 0.96, major ? 0.0021 : 0.0012);
+    tick(a, major ? 0.78 : 0.87, 0.96, (major ? 0.0021 : 0.0012) * (slim ? 0.7 : 1));
     if (whole(v, steps.label)) { const p = at(a, 0.58); S.text(String(Math.round(v)), p[0], p[1], r * 0.19, 0.0016, FIGURE, B); }
   }
   return speed ? (s) => dialAngle(s.kmh, max) : (s) => dialAngle(s.rev * max, max);
 }
-/** A needle for a dial of radius r: turning about its own origin, pointing up at angle 0 */
-function needle(r, reach = 0.9, colour = NEEDLE) {
+/** A needle for a dial of radius r: turning about its own origin, pointing up at angle 0 (`ring`: only its end, from that radius on,
+ *  round a number in the middle) */
+function needle(r, reach = 0.9, colour = NEEDLE, ring = 0) {
   const S = new Sculpt(), w = reach < 0.75 ? 0.0036 : 0.0024;
+  if (ring) return S.poly([[-0.0017, ring], [0.0017, ring], [0.0011, r * reach], [-0.0011, r * reach]], 0, colour, LAMP.ALWAYS).geometry();
   S.poly([[-w, -r * 0.2], [w, -r * 0.2], [w * 0.45, r * reach], [-w * 0.45, r * reach]], 0, colour, LAMP.BACKLIGHT);
   S.disc(0, 0, r * 0.15, 0.0012, BLACK, 0, 16);
   return S.geometry();
 }
+// The figures' triangles, a unit high, about their middle: what a readout is put together from
+const STROKES = new Map();
+const strokesOf = (ch) => { if (!STROKES.has(ch)) STROKES.set(ch, new Sculpt().text(ch, 0, 0, 1, 0, LIGHT).pos.map(Math.fround)); return STROKES.get(ch); };
+/** A number on a display, a part of its own: `h` high, room for `slots` figures, `text(state)` the whole number to show
+ *  (`show`: how it is written; it is asked for again only when the number changes) */
+function readout({ h, slots, colour, text, show = String }) {
+  const size = slots * Math.max(...'0123456789-:'.split('').map((ch) => strokesOf(ch).length)), n = size / 3, c = linear(colour), g = new THREE.BufferGeometry();
+  const position = new THREE.BufferAttribute(new Float32Array(size), 3).setUsage(THREE.DynamicDrawUsage), normal = new Float32Array(size), col = new Float32Array(size);
+  for (let i = 0; i < n; i++) { normal[i * 3 + 2] = 1; col.set(c, i * 3); }
+  g.setAttribute('position', position);
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('lamp', new THREE.BufferAttribute(new Float32Array(n).fill(LAMP.ALWAYS), 1));
+  const advance = (5.5 / 6) * h;
+  /** Write `value` into it (what is not needed collapses into a point) */
+  const write = (value) => {
+    const str = show(value).slice(0, slots), a = position.array;
+    let k = 0;
+    for (let i = 0; i < str.length; i++) {
+      const s = strokesOf(str[i]), x = (i - (str.length - 1) / 2) * advance;
+      for (let j = 0; j < s.length; j += 3) { a[k++] = s[j] * h + x; a[k++] = s[j + 1] * h; a[k++] = 0; }
+    }
+    a.fill(0, k);
+    position.needsUpdate = true;
+  };
+  write(0);
+  return { geometry: g, readout: { text, write } };
+}
 /** A steering wheel in its own plane (turning about z): `w` = { radius, spokes } */
 function wheel(w) {
   const S = new Sculpt(), R = w.radius, RIM = 0x2f3136, HUB = 0x3b3e44;
+  if (w.form) { steeringWheel(S, w); return S.geometry(); }
   S.add(new THREE.TorusGeometry(R, 0.0165, 8, 30), RIM);
-  const spoke = (a, width) => S.box(R - 0.02, width, 0.014, Math.cos(a) * R * 0.5, Math.sin(a) * R * 0.5, -0.012, HUB, { rz: a });
   if (w.spokes === 'bar') {
     // the T3's: a padded bar from rim to rim, broad in the middle, its pad and a plain emblem in it
     const bar = (k, half) => [[-half, -0.021 * k], [-half * 0.35, -0.045 * k], [half * 0.35, -0.045 * k], [half, -0.021 * k], [half, 0.021 * k], [half * 0.4, 0.034 * k], [-half * 0.4, 0.034 * k], [-half, 0.021 * k]];
@@ -274,13 +340,7 @@ function wheel(w) {
     slab([[-0.052, -0.032], [0.052, -0.032], [0.052, 0.024], [-0.052, 0.024]], 0.006, -0.002, 0x2e3035);
     S.add(new THREE.CylinderGeometry(0.03, 0.05, 0.06, 14).rotateX(Math.PI / 2).translate(0, 0, -0.052), HUB);
     S.arc(0, -0.004, 0.0165, 0.0195, 0, Math.PI * 2, 0.0088, 0x9ea4a9);
-    return S.geometry();
   }
-  if (w.spokes === 2) { spoke(Math.PI - 0.16, 0.05); spoke(0.16, 0.05); }
-  else if (w.spokes === 4) for (const a of [0.5, Math.PI - 0.5, Math.PI + 0.5, -0.5]) spoke(a, 0.032);
-  else { spoke(Math.PI, 0.04); spoke(0, 0.04); spoke(-Math.PI / 2, 0.045); }
-  S.add(new THREE.CylinderGeometry(R * 0.3, R * 0.34, 0.035, 18).rotateX(Math.PI / 2).translate(0, 0, -0.012), HUB);
-  S.disc(0, 0, R * 0.11, 0.0065, 0x8d9197, 0, 14); // the badge
   return S.geometry();
 }
 
@@ -367,53 +427,14 @@ function buildCabin(c, kit) {
     S.tube([ex - 0.5, c.floor, ez - 0.5], [ex - 0.5, c.roof, ez - 0.5], 0.018, RAIL, 6);
   }
 
-  // the dash: one block from the windscreen's foot back to the pod, down to the floor; its pad; the pod on it
-  const D = c.dash, depth = D.front - D.edge, low = bus ? 0.34 : c.floor;
-  S.box(2 * W + 0.12, D.top - low, depth, 0, (D.top + low) / 2, (D.front + D.edge) / 2, t.dash);
-  S.box(2 * W + 0.12, 0.014, depth + 0.012, 0, D.top + 0.007, (D.front + D.edge) / 2 - 0.006, t.pad);
-  // (a dash lower than the windscreen's foot: the wall up to it)
-  if (s.y0 - D.top > 0.02 && !c.extras.includes('t3')) S.box(2 * W + 0.12, s.y0 - D.top + 0.03, D.front - s.z0, 0, (s.y0 + D.top) / 2 + 0.015, (D.front + s.z0) / 2 + 0.005, t.dash);
-  const P = c.cluster, k = P.scale ?? 1, F = faceFrame(P.at[0], P.at[1], P.at[2], P.tilt);
-  S.frame(F);
-  S.box(P.width + 0.03 * k, P.height + 0.02 * k, 0.13 * k, 0, 0, -0.067 * k, t.dash);
-  S.box(P.width + 0.05 * k, 0.016 * k, 0.185 * k, 0, P.height / 2 + 0.016 * k, -0.037 * k, t.pad); // the hood over the dials
-  for (const sx of [-1, 1]) S.box(0.014 * k, P.height + 0.02 * k, 0.165 * k, sx * (P.width / 2 + 0.018 * k), 0.004 * k, -0.047 * k, t.pad);
-  S.poly([[-P.width / 2, -P.height / 2], [P.width / 2, -P.height / 2], [P.width / 2, P.height / 2], [-P.width / 2, P.height / 2]], 0.0003, FACE);
-  // the dials, left to right; the tell-tales between them
-  const n = c.dials.length, span = c.dialsAt ? 2 * (c.dialsAt * k + P.r) : P.width - 0.03 * k, gap = n > 1 ? (span - 2 * P.r) / (n - 1) : 0;
-  c.dials.forEach((d, i) => {
-    const r = d.kind === 'speed' ? P.r : P.r * 0.9, cx = n > 1 ? -span / 2 + P.r + gap * i : 0, cy = -0.006 * k;
-    const angle = dial(S, cx, cy, r, d, kit.speedMax);
-    if (angle) {
-      const at = new THREE.Vector3(cx, cy, 0.005).applyMatrix4(F);
-      parts.push({ geometry: needle(r), position: at.toArray(), tilt: P.tilt, angle });
-    }
-  });
-  const T = TELLTALES, ty = P.height / 2 - 0.02 * k, lamp = (pts, colour, id) => S.poly(pts.map(([x, y]) => [x * k, ty + y * k]), 0.0012, colour, id);
-  lamp([[-0.03, 0], [-0.018, -0.009], [-0.018, 0.009]], T.green, LAMP.LEFT);
-  lamp([[-0.019, -0.004], [-0.009, -0.004], [-0.009, 0.004], [-0.019, 0.004]], T.green, LAMP.LEFT);
-  lamp([[0.03, 0], [0.018, 0.009], [0.018, -0.009]], T.green, LAMP.RIGHT);
-  lamp([[0.009, -0.004], [0.019, -0.004], [0.019, 0.004], [0.009, 0.004]], T.green, LAMP.RIGHT);
-  S.disc(0, ty - 0.02 * k, 0.0065 * k, 0.0012, T.blue, LAMP.HIGH_BEAM, 12);
-  S.disc(0, ty - 0.04 * k, 0.005 * k, 0.0012, T.green, LAMP.LIGHTS, 12);
-  if (c.extras.includes('t3')) t3Pod(S, P, k, c.dialsAt * k, t);
-  // (the patrol car's blue light, a works vehicle's beacon)
-  if (c.extras.includes('blue')) S.disc(0, -P.height / 2 + 0.016 * k, 0.0075 * k, 0.0012, T.blue, LAMP.BEACON, 12);
-  if (c.extras.includes('beacon')) S.disc(0, -P.height / 2 + 0.016 * k, 0.0075 * k, 0.0012, T.amber, LAMP.BEACON, 12);
-  S.frame();
-  // (a pod that stands clear of the dash: its foot)
-  const podLow = P.at[1] - (P.height / 2 + 0.01 * k) * Math.cos(P.tilt);
-  if (podLow > D.top + 0.015) S.box(0.3 * k, podLow - D.top + 0.06, 0.12 * k, ex, (podLow + D.top) / 2 + 0.01, P.at[2] + 0.07 * k, t.dash);
-
-  // the dash's face: the radio with its lit display, the vents, the glovebox
-  const fz = D.edge - 0.004, fy = D.top - 0.075;
-  if (c.extras.includes('radio')) {
-    S.box(0.2, 0.06, 0.012, bus ? ex - 0.36 : 0, fy - 0.06, fz, FACE);
-    S.box(0.085, 0.022, 0.006, (bus ? ex - 0.36 : 0) + 0.035, fy - 0.058, fz - 0.007, 0x2c8f9c, { lamp: LAMP.BACKLIGHT });
-  }
-  if (c.extras.includes('t3')) t3Dash(S, c, t, fy, fz);
-  else for (const x of [0.1, -0.1, W - 0.1, -W + 0.1]) S.box(0.11, 0.04, 0.01, x, fy + 0.012, fz, FACE);
-  if (!bus) S.box(0.4, 0.15, 0.008, -ex, fy - 0.14, fz, t.pad);
+  // the dash with its instruments: the kind of vehicle's own (js/cockpit-dashes.js), or the VW T3's
+  const D = c.dash, P = c.cluster, k = P.scale ?? 1, F = faceFrame(P.at[0], P.at[1], P.at[2], P.tilt);
+  const d = { ...kit, S, c, P, F, k, t, ex, ey, ez, D, W, parts, police: c.extras.includes('blue') && c.look === 'estate' };
+  if (DASHES[c.look]) {
+    DASHES[c.look](d);
+    if (d.police) patrol(d);
+    S.frame();
+  } else t3Board(d);
 
   // the steering column and its stalks (the wheel itself turns: a part); a train's desk has none
   const Wh = c.wheel;
@@ -435,29 +456,13 @@ function buildCabin(c, kit) {
     S.box(0.46, 0.62, 0.1, -ex, ey - 0.42, ez - 0.22, t.seat, { rx: 0.08 });
     S.box(0.25, 0.17, 0.09, -ex, ey + 0.01, ez - 0.25, t.seat);
   }
-  if (c.extras.includes('joysticks')) {
-    // the groomer's armrests with a joystick each (the blade's and the tiller's)
-    for (const sx of [-1, 1]) {
-      S.box(0.11, 0.05, 0.56, ex + sx * 0.33, ey - 0.5, ez + 0.18, t.dash);
-      S.tube([ex + sx * 0.33, ey - 0.48, ez + 0.38], [ex + sx * 0.33, ey - 0.37, ez + 0.4], 0.012, BLACK, 6);
-      S.add(new THREE.SphereGeometry(0.026, 10, 8).translate(ex + sx * 0.33, ey - 0.36, ez + 0.4), BLACK);
-    }
-  }
   if (c.extras.includes('lever')) {
     // the train's power and brake lever in its gate at the right hand: forward to drive, back to brake (a part)
-    const at = [ex - 0.36, D.top + 0.012, D.edge + 0.1];
+    const at = d.lever || [ex - 0.36, D.top + 0.012, D.edge + 0.1];
     S.box(0.09, 0.012, 0.2, at[0], at[1], at[2], BLACK);
     const L = new Sculpt();
     L.tube([0, 0, 0], [0, 0.11, 0], 0.011, 0x8e9297, 6).add(new THREE.SphereGeometry(0.027, 10, 8).translate(0, 0.125, 0), RED);
     parts.push({ geometry: L.geometry(), position: at, axis: 'x', angle: (st) => ((st.cm.keys?.forward ? 1 : 0) - (st.cm.keys?.backward ? 1 : 0)) * 0.5 });
-  }
-  if (c.extras.includes('screen')) {
-    // the desk's display beside the dial: lit lines on a dark pane
-    const M = faceFrame(ex + 0.3, P.at[1] - 0.01, P.at[2] + 0.03, P.tilt);
-    S.frame(M).box(0.2, 0.14, 0.03, 0, 0, -0.016, BLACK);
-    S.poly([[-0.09, -0.06], [0.09, -0.06], [0.09, 0.06], [-0.09, 0.06]], 0.0006, 0x0d1a24, LAMP.ALWAYS);
-    for (let i = 0; i < 4; i++) S.line(-0.075, 0.04 - i * 0.025, 0.02 + (i % 2) * 0.05, 0.04 - i * 0.025, 0.006, 0.0012, i === 0 ? 0x2c8f9c : 0x5c8a4a, LAMP.ALWAYS);
-    S.frame();
   }
   if (c.extras.includes('nose')) {
     // the train's nose from within: the broad light pillars beside the windscreen, the blind rolled up over it
@@ -466,18 +471,18 @@ function buildCabin(c, kit) {
   }
   if (c.extras.includes('line')) {
     // the line bus's screen: line, next stop, distance. On its arm at the driver's right hand, turned towards them;
-    // on a phone held upright, where one sees no further than the pod, in the pod over the rev counter
+    // on a phone held upright, where one sees no further than the pod, in the pod over the left-hand dial (the speed stands as a number beside it)
     const w = 0.205, h = w / 2, A = new Sculpt();
     A.box(w + 0.02, h + 0.02, 0.026, 0, 0, -0.0145, BLACK);
-    const at = [ex - 0.335, P.at[1] + 0.045, P.at[2] - 0.05], inPod = new THREE.Vector3(-P.width * 0.25, 0.006 * k, 0.03).applyMatrix4(F).toArray();
+    const at = [ex - 0.335, P.at[1] + 0.045, P.at[2] - 0.05], inPod = new THREE.Vector3(-P.width * 0.315, 0.004 * k, 0.03).applyMatrix4(F).toArray();
     S.tube([at[0], at[1], at[2] + 0.025], [at[0], at[1] - 0.1, at[2] + 0.13], 0.012, BLACK, 6).tube([at[0], at[1] - 0.095, at[2] + 0.13], [at[0], D.top - 0.05, at[2] + 0.14], 0.012, BLACK, 6);
     parts.push({
       geometry: A.geometry(),
-      place: (aspect) => (aspect < 1.1 ? { position: inPod, tilt: P.tilt, scale: (P.width * 0.39) / w } : { position: at, tilt: P.tilt, yaw: -0.36, scale: 1 })
+      place: (aspect) => (aspect < 1.1 ? { position: inPod, tilt: P.tilt, scale: (P.width * 0.31) / w } : { position: at, tilt: P.tilt, yaw: -0.36, scale: 1 })
     });
     parts.push({ mesh: driverScreenMesh(w), parent: parts.length });
   }
-  if (c.extras.includes('ambulance')) ambulanceCab(S, c, kit, parts);
+  if (c.extras.includes('ambulance')) ambulanceCab(S, { ...c, dash: { ...D, top: ey - 0.3 } }, kit, parts);
   // what is seen of the vehicle itself outside the glass
   for (const o of c.outside || []) S.box(o.size[0], o.size[1], o.size[2], o.at[0], o.at[1], o.at[2], o.colour, { rx: o.rx || 0, ry: o.ry || 0 });
   for (const z of c.benches) {
@@ -499,9 +504,11 @@ function buildCabin(c, kit) {
   }
   if (c.extras.includes('taximeter')) {
     // the taximeter on the dash, its fare lit
-    const M = faceFrame(-0.16, D.top + 0.045, D.edge + 0.07, 0.25);
+    const M = faceFrame(-0.215, ey - 0.272, D.edge + 0.06, 0.25);
     S.frame(M).box(0.13, 0.062, 0.05, 0, 0, -0.026, BLACK);
-    S.text('6.80', 0, 0, 0.026, 0.0012, 0xff3b24, LAMP.ALWAYS).frame();
+    S.text('6.80', 0.012, 0.004, 0.024, 0.0012, 0xff3b24, LAMP.ALWAYS).text('1', -0.05, 0.004, 0.014, 0.0012, 0xff3b24, LAMP.ALWAYS);
+    for (let i = 0; i < 5; i++) S.disc(-0.046 + i * 0.023, -0.022, 0.0034, 0.0012, 0x5a1a12, LAMP.BACKLIGHT, 8);
+    S.frame();
   }
 
   // the mirrors: the inside one hanging from the windscreen's head, the door mirrors outside the side windows
@@ -562,20 +569,24 @@ function buildCabin(c, kit) {
   parts.unshift({ geometry: S.geometry() }); // (first: the parts' `parent` counts with it)
   return { parts, paint };
 }
-// The VW T3's own: the binnacle's face, a square well for each dial, between them the column of tell-tales and blank keys, a
-// switch panel to either side
-function t3Pod(S, P, k, at, t) {
-  const h = P.height / 2, w = P.width / 2, r = P.r + 0.008 * k, GREY = 0x5f5f65, EDGE = 0x5c5c61;
-  for (const sx of [-1, 1]) {
-    for (const [bw, bh, bx, by] of [[2 * r + 0.012 * k, 0.006 * k, 0, r - 0.006 * k], [2 * r + 0.012 * k, 0.006 * k, 0, -r - 0.006 * k], [0.006 * k, 2 * r, r, -0.006 * k], [0.006 * k, 2 * r, -r, -0.006 * k]]) S.box(bw, bh, 0.012 * k, sx * at + bx, by, 0.006 * k, EDGE);
-    S.poly([[sx * (at + r + w) / 2 - (w - at - r) / 2 + 0.004, -h + 0.004], [sx * (at + r + w) / 2 + (w - at - r) / 2 - 0.004, -h + 0.004], [sx * (at + r + w) / 2 + (w - at - r) / 2 - 0.004, h - 0.004], [sx * (at + r + w) / 2 - (w - at - r) / 2 + 0.004, h - 0.004]], 0.0008, GREY);
-    const x = sx * (at + r + w) / 2;
-    for (const y of [0.035, 0.002, -0.031]) S.box(0.026 * k, 0.02 * k, 0.008 * k, x, y * k, 0.004 * k, y === 0.002 && sx > 0 ? 0x7e1714 : BLACK).box(0.03 * k, 0.024 * k, 0.003 * k, x, y * k, 0.0014 * k, 0x26272a);
-  }
-  for (let i = 0; i < 3; i++) S.box(0.05 * k, 0.011 * k, 0.006 * k, 0, (-0.012 - i * 0.018) * k, 0.003 * k, GREY).box(0.042 * k, 0.003 * k, 0.002 * k, 0, (-0.012 - i * 0.018) * k, 0.0065 * k, 0x2c2d30);
-  // (the hood's pale edge, its cheeks sloping down to the dash)
-  S.box(P.width + 0.052 * k, 0.005 * k, 0.004 * k, 0, h + 0.014 * k, 0.057 * k, 0x77777b);
-  for (const sx of [-1, 1]) S.beam([sx * (w + 0.02 * k), h + 0.012 * k, 0.05 * k], [sx * (w + 0.035 * k), -h - 0.02 * k, 0.03 * k], 0.02 * k, 0.03 * k, t.pad);
+/** The VW T3's dash: one block from the windscreen's foot back to the binnacle, down to the floor; the binnacle on it, its two dials */
+function t3Board(d) {
+  const { S, c, P, F, k, t, ex, D, W } = d;
+  const depth = D.front - D.edge, low = c.floor;
+  S.box(2 * W + 0.12, D.top - low, depth, 0, (D.top + low) / 2, (D.front + D.edge) / 2, t.dash);
+  S.box(2 * W + 0.12, 0.014, depth + 0.012, 0, D.top + 0.007, (D.front + D.edge) / 2 - 0.006, t.pad);
+  S.frame(F);
+  t3Binnacle(d);
+  S.frame();
+  // (it stands clear of the dash: its foot)
+  const podLow = P.at[1] - (P.height / 2 + 0.01 * k) * Math.cos(P.tilt);
+  if (podLow > D.top + 0.015) S.box(0.3 * k, podLow - D.top + 0.06, 0.12 * k, ex, (podLow + D.top) / 2 + 0.01, P.at[2] + 0.07 * k, t.dash);
+  // the dash's face: the radio with its lit display, the glovebox
+  const fz = D.edge - 0.004, fy = D.top - 0.075;
+  S.box(0.2, 0.06, 0.012, 0, fy - 0.06, fz, FACE);
+  S.box(0.085, 0.022, 0.006, 0.035, fy - 0.058, fz - 0.007, 0x2c8f9c, { lamp: LAMP.BACKLIGHT });
+  t3Dash(S, c, t, fy, fz);
+  S.box(0.4, 0.15, 0.008, -ex, fy - 0.14, fz, t.pad);
 }
 // The dash's shelf with the vents at the windscreen's foot, the loudspeaker's grille and the ashtray; in its face the
 // heater's slides, the vents at the ends; the doors' pulls, cranks and pockets
@@ -627,32 +638,28 @@ function t3Bars(S, c) {
     S.beam([sx * (x(1.312) - 0.012), 1.312, 1.88], [sx * (x(1.312) - 0.012), 1.312, 0.78], 0.014, 0.014, BLACK);
   }
 }
-const TELLTALES = { green: 0x0c3a12, blue: 0x0b1f4e, amber: 0x4a2a04 };
 registerCockpit('cabin', buildCabin);
 
-/** The quad's instrument: a round pod on the bars' clamp, turning with the bars; its needle */
+/** The quad's instrument: a wide display in its housing on the bars' clamp, turning with the bars */
 function buildQuad(c, kit) {
-  const S = new Sculpt(), F = faceFrame(c.at[0], c.at[1], c.at[2], c.tilt), r = c.r;
-  S.tube([0, 0.02, 0.02], [c.at[0], c.at[1] - 0.03, c.at[2] + 0.02], 0.014, BLACK, 6);
+  const S = new Sculpt(), F = faceFrame(c.at[0], c.at[1], c.at[2], c.tilt), parts = [];
+  S.tube([0, 0.02, 0.02], [c.at[0], c.at[1] - 0.05, c.at[2] + 0.03], 0.016, BLACK, 6);
   S.frame(F);
-  S.add(new THREE.CylinderGeometry(r + 0.012, r + 0.004, 0.045, 24).rotateX(Math.PI / 2).translate(0, 0, -0.023), 0x1b1c1f);
-  const angle = dial(S, 0, 0, r, { kind: 'speed' }, kit.speedMax);
-  S.disc(-0.016, -r * 0.5, 0.0045, 0.0012, TELLTALES.green, LAMP.LEFT, 10).disc(0.016, -r * 0.5, 0.0045, 0.0012, TELLTALES.green, LAMP.RIGHT, 10);
-  S.disc(0, -r * 0.66, 0.0045, 0.0012, TELLTALES.blue, LAMP.HIGH_BEAM, 10);
-  S.frame();
-  const at = new THREE.Vector3(0, 0, 0.005).applyMatrix4(F);
-  return {
-    parts: [
-      { geometry: S.geometry(), position: c.pivot, axis: 'y', angle: (st) => st.steer },
-      { geometry: needle(r), position: at.toArray(), tilt: c.tilt, angle, parent: 0 }
-    ]
-  };
+  tftPod({ ...kit, S, c, F, k: 1, P: { tilt: c.tilt }, t: {}, parts }, c.r);
+  // (the first part is the housing on the bars' pivot: the hand and the number hang on it)
+  return { parts: [{ geometry: S.geometry(), position: c.pivot, axis: 'y', angle: (st) => st.steer }, ...parts.map((p) => ({ ...p, parent: 0 }))] };
 }
 registerCockpit('quad', buildQuad);
 
-/** A round instrument on its stem (the bikes' bars, an open machine's console): the pod, its needle */
+/** An instrument on its stem: the bikes' little display on the bars, a round dial on an open machine's console */
 function buildGauge(c, kit) {
   const S = new Sculpt(), F = faceFrame(c.at[0], c.at[1], c.at[2], c.tilt), r = c.r;
+  if (c.look === 'bike') {
+    const parts = [];
+    S.tube([c.at[0], c.at[1] - 0.075, c.at[2] - 0.03], [c.at[0], c.at[1] - 0.02, c.at[2] + 0.016], 0.013, BLACK, 6).frame(F);
+    bikeDisplay({ ...kit, S, c, F, k: 1, P: { tilt: c.tilt }, t: {}, parts });
+    return { parts: [{ geometry: S.geometry() }, ...parts] };
+  }
   S.tube([c.at[0], c.at[1] - 0.07, c.at[2] - 0.045], [c.at[0], c.at[1] - 0.01, c.at[2] + 0.012], 0.011, BLACK, 6);
   S.frame(F);
   S.add(new THREE.CylinderGeometry(r + 0.01, r + 0.003, 0.04, 24).rotateX(Math.PI / 2).translate(0, 0, -0.02), 0x1b1c1f);
@@ -696,28 +703,22 @@ function buildHeli(c, kit) {
   // the instrument panel: the board across both seats under its glare shield, on the pedestal
   const cy = ey - P.ahead * Math.tan(CLUSTER_DROP), pz = ez + P.ahead, F = faceFrame(ex, cy, pz, CLUSTER_DROP);
   S.box(0.26, cy - c.floor, 0.14, 0, (cy + c.floor) / 2 - 0.05, pz + 0.11, DARK);
-  S.frame(F);
   // (in the face's frame x runs to the pilot's right: the board's middle, the aircraft's, lies at x = ex)
-  S.box(2 * P.halfW, P.height, 0.1, ex, 0, -0.052, DARK);
-  S.box(2 * P.halfW + 0.05, 0.02, 0.22, ex, P.height / 2 + 0.012, -0.03, PAD);
-  S.poly([[ex - P.halfW + 0.01, -P.height / 2 + 0.01], [ex + P.halfW - 0.01, -P.height / 2 + 0.01], [ex + P.halfW - 0.01, P.height / 2 - 0.01], [ex - P.halfW + 0.01, P.height / 2 - 0.01]], 0.0003, FACE);
-  const hands = [
-    [-P.gap, dial(S, -P.gap, 0, P.r, { kind: 'speed' }, kit.speedMax), 0.9, 0.005],
-    [0, dial(S, 0, 0, P.r, { kind: 'alt' }), 0.9, 0.006],
-    [0, (st) => -(st.alt / 10000) * Math.PI * 2, 0.55, 0.004], // (the short hand: the thousands)
-    [P.gap, dial(S, P.gap, 0, P.r, { kind: 'vsi', max: c.climbMax }), 0.9, 0.005]
-  ];
-  // the two displays: the middle one, and the left-hand seat's
-  for (const x of [ex, ex - 0.36]) {
-    S.poly([[x - 0.085, -0.075], [x + 0.085, -0.075], [x + 0.085, 0.075], [x - 0.085, 0.075]], 0.0008, 0x0d1a24, LAMP.ALWAYS);
-    S.line(x - 0.07, 0.01, x + 0.07, 0.01, 0.004, 0.0014, 0x2c8f9c, LAMP.ALWAYS);
-    for (let i = 0; i < 3; i++) S.line(x - 0.07, -0.025 - i * 0.017, x - 0.01 + i * 0.02, -0.025 - i * 0.017, 0.005, 0.0014, 0x5c8a4a, LAMP.ALWAYS);
-    S.line(x - 0.05, 0.045, x + 0.05, 0.045, 0.012, 0.0014, 0x20506e, LAMP.ALWAYS);
-  }
+  S.frame(F);
+  heliPanel({ ...kit, S, c, F, k: 1, P: { tilt: CLUSTER_DROP }, t: {}, parts }, ex, P.halfW, P.height);
   S.frame();
-  for (const [x, angle, reach, z] of hands) {
-    parts.push({ geometry: needle(P.r, reach, reach < 0.75 ? FIGURE : NEEDLE), position: new THREE.Vector3(x, 0, z).applyMatrix4(F).toArray(), tilt: CLUSTER_DROP, angle });
+  // the pedestal under it: two screens leaning back, the radios' knobs and keys down to the console
+  S.frame(faceFrame(0, cy - P.height / 2 - 0.1, pz - 0.03, 0.75));
+  S.box(0.34, 0.17, 0.05, 0, 0, -0.026, DARK);
+  for (const sx of [-1, 1]) {
+    S.poly([[sx * 0.082 - 0.068, -0.05], [sx * 0.082 + 0.068, -0.05], [sx * 0.082 + 0.068, 0.062], [sx * 0.082 - 0.068, 0.062]], 0.001, sx < 0 ? 0x0e3350 : 0x123c22, LAMP.ALWAYS);
+    for (let i = 0; i < 4; i++) S.line(sx * 0.082 - 0.056, 0.048 - i * 0.022, sx * 0.082 - 0.056 + [0.1, 0.07, 0.09, 0.05][i], 0.048 - i * 0.022, 0.0026, 0.0014, i ? 0x4f8f8a : 0xd9e2ea, LAMP.ALWAYS);
+    for (let i = 0; i < 5; i++) S.box(0.014, 0.008, 0.004, sx * 0.082 - 0.052 + i * 0.026, -0.066, 0.003, 0x4a4e55);
   }
+  S.frame(faceFrame(0, cy - P.height / 2 - 0.25, pz - 0.16, 1.15));
+  S.box(0.3, 0.24, 0.05, 0, 0, -0.026, DARK);
+  for (let r = 0; r < 5; r++) for (let i = 0; i < 7; i++) if (r % 2) S.box(0.022, 0.014, 0.006, -0.11 + i * 0.037, 0.09 - r * 0.045, 0.003, (r + i) % 5 ? 0x3d4147 : 0x8a5a1c); else S.add(new THREE.CylinderGeometry(0.0085, 0.0095, 0.016, 10).rotateX(Math.PI / 2).translate(-0.11 + i * 0.037, 0.09 - r * 0.045, 0.008), i % 3 ? BLACK : 0x55595f);
+  S.frame();
   // the cyclic between the knees, leaning with the bank (a part)
   const stick = new Sculpt();
   stick.tube([0, 0, 0], [0, 0.52, -0.04], 0.012, DARK, 6).box(0.042, 0.12, 0.048, 0, 0.58, -0.05, BLACK, { rx: -0.2 });
@@ -786,26 +787,27 @@ registerSeat('cyclist', ...bikeSeat(BIKE_COCKPIT, (e) => e.handlebarPivot || e.l
 registerSeat('cargobike', ...bikeSeat(CARGOBIKE_COCKPIT, (e) => e.handlebarPivot));
 
 // --- The cockpits at run time -----------------------------------------------------------------------------------------------
-const kit = { Sculpt, dial, needle, wheel, faceFrame, LAMP, CLUSTER_DROP, speedMax: 160 };
+const kit = { Sculpt, dial, needle, readout, wheel, faceFrame, LAMP, CLUSTER_DROP, speedMax: 160 };
 
 /**
  * The cockpits: update(dt) every frame after the camera and the vehicles are placed and before the moving roots'
  * matrices are set (js/main.js); release() takes the interior away at once (js/gta-takeover.js calls it through
  * entity.cockpitView before it changes the car's body).
  */
-export function createCockpits({ controllerManager: cm, cameraSystem, lights = null }) {
+export function createCockpits({ controllerManager: cm, cameraSystem, lights = null, clock = null }) {
+  // (`clock`: js/game-clock.js, for the clocks on the dashboards)
   // (`lights`: the sun and the sky. A cabin takes its light from them alone: the street lamps and headlamps round the
   // car, real lights on the desktop, would shine on the dash as if the car had no roof)
   if (lights) cockpitMaterial().lightsNode = new THREE.LightsNode().setLights(lights);
-  const views = new Map(); // key -> { root, moving: [{ object, axis, angle, last }], paint, tint }
-  const state = { kmh: 0, speed: 0, top: 36, rev: 0.13, steer: 0, alt: 0, climb: 0, entity: null, cm, dt: 0 };
+  const views = new Map(); // key -> { root, moving: [{ object, axis, angle, last }], numbers: [{ text, write, last }], paint, tint }
+  const state = { kmh: 0, speed: 0, top: 36, rev: 0.13, steer: 0, alt: 0, climb: 0, minute: 610, entity: null, cm, dt: 0 };
   let shown = null; // { view, spec, entity, hidden: [Object3D], near }
 
   function build(spec, speedMax) {
     const made = BUILDERS.get(spec.kind)({ ...spec }, { ...kit, speedMax });
     const root = new THREE.Group();
     root.name = `Cockpit_${spec.key}`;
-    const moving = [], objects = [], placed = [];
+    const moving = [], numbers = [], objects = [], placed = [];
     for (const p of made.parts) {
       const mesh = p.mesh || new THREE.Mesh(p.geometry, cockpitMaterial());
       mesh.frustumCulled = false;
@@ -819,11 +821,12 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
       (p.parent === undefined ? root : objects[p.parent]).add(mesh);
       objects.push(mesh);
       if (p.place) placed.push({ object: mesh, place: p.place });
+      if (p.readout) numbers.push({ text: p.readout.text, write: p.readout.write, last: NaN });
       if (p.angle) moving.push({ object: mesh, axis: p.axis || 'z', angle: p.angle, last: NaN });
     }
     const paint = made.paint ? { ...made.paint, attribute: objects[made.paint.part].geometry.attributes.color } : null;
     if (paint) paint.attribute.setUsage(THREE.DynamicDrawUsage);
-    return { root, moving, placed, aspect: 0, paint, tint: null };
+    return { root, moving, numbers, placed, aspect: 0, paint, tint: null };
   }
   // the bonnet and the mirrors in the body's paint (linear [r, g, b]): the shading of each vertex is kept
   function tint(view, rgb) {
@@ -900,11 +903,13 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
     spec.tick?.(entity);
     state.alt = entity.position.y + FRAME.H0; // (metres above the sea: the HUD's altitude, js/main.js)
     state.climb = entity.verticalSpeed || 0;
+    if (clock) state.minute = Math.floor(clock.minute);
     state.rev += (revs(entity.speed, top) - state.rev) * Math.min(1, dt * 7);
     for (const p of shown.view.moving) {
       const a = p.angle(state);
       if (a !== p.last) { p.object.rotation[p.axis] = a; p.last = a; }
     }
+    for (const n of shown.view.numbers) { const v = n.text(state); if (v !== n.last) { n.write(v); n.last = v; } }
     // the lamps: the dials lit from dusk on, the tell-tales
     const night = Math.min(1, cm.beamScale || 0), s = entity.carState?.value;
     lampsA.value.set(night * BACKLIGHT, (s?.y || 0) * TELLTALE, (s?.z || 0) * TELLTALE, cm.highBeam && night > 0.01 ? TELLTALE : 0);
