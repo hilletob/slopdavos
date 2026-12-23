@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  BODY_SPECS, LAMPS_OUT, OWN_PLATE, buildCarGeometry, createLoftedCarMaterial, buildLightbarGeometry, createLightbarMaterial, buildSteerableWheelGeo
+  BODY_SPECS, LAMPS_OUT, OWN_PLATE, buildCarGeometry, createLoftedCarMaterial, buildLightbarGeometry, createLightbarMaterial, setLightbar, buildSteerableWheelGeo
 } from './actor-models.js';
 import { createHelper } from './missions-props.js';
 import { MissionAudio } from './missions-fx.js';
@@ -129,7 +129,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       bar = new THREE.InstancedMesh(buildLightbarGeometry(BODY_SPECS.sedan), createLightbarMaterial(), 1);
       bar.setMatrixAt(0, new THREE.Matrix4());
       bar.frustumCulled = false;
-      bar.visible = false;
+      setLightbar(bar, false);
       root.add(bar);
     }
     // the wheels with the kind's rims, steering in front (js/controllers.js updateCar turns
@@ -251,7 +251,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       m.paint.needsUpdate = true;
       m.state.array.set([0, 0, 0, body.own ? OWN_PLATE + body.own.plate : body.police ? 1 : body.v?.isTaxi ? OWN_PLATE + body.v.plate : 0]); // (the livery, or the own car's own plate, or the taxi's)
       m.state.needsUpdate = true;
-      if (m.bar) m.bar.visible = false;
+      if (m.bar) setLightbar(m.bar, false); // (dark on the roof until K)
       if (m.sign) m.sign.visible = !!body.v?.isTaxi;
       car.chassisPivot.add(m.root);
       // (the wheels on the car's root, not its sprung chassis, like the T3's)
@@ -567,7 +567,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   function toggleBlue() {
     if (!body?.police || cm.activeMode !== 'car') return false;
     blue = !blue;
-    if (body.model?.bar) body.model.bar.visible = blue;
+    if (body.model?.bar) setLightbar(body.model.bar, blue);
     siren?.siren(blue);
     return true;
   }

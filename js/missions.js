@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { MISSIONS, getMission, SPITAL_PAD, LAUNCHER, formatTime, formatDistance, relativeBearing, bestTimeKey, readBestTimes, recordBestTime, simulateShot, inZone, scoreText } from './missions-data.js';
 import { createTargetMarker, createZoneRing, drapeRing, createAimMarker, createLauncher, createShell, createScriptedRega, createPoliceCar, PROP_BUILDERS, slopeQuaternion } from './missions-props.js';
+import { setLightbar } from './actor-models.js';
 import { ParticleBatch, MissionAudio, CameraShake, FX_SHARE } from './missions-fx.js';
 import { surfaceHeight, groundHeight, groundNormal } from './terrain.js';
 import { groomMap } from './groom-map.js';
@@ -538,7 +539,7 @@ class MissionRun {
       } else obj.rotation.y = heading;
       obj.updateMatrixWorld(true);
       if (p.type === 'policeCar') {
-        obj.userData.lightbar.visible = !!p.blueLight;
+        setLightbar(obj.userData.lightbar, p.blueLight);
         if (p.block && this.hooks.trafficBodies) {
           // the traffic sees it as a parked, solid body (js/traffic.js tramBodies, like the parked snow groomer)
           const body = { x: p.x, z: p.z, prevX: p.x, prevZ: p.z, y, sin: Math.sin(heading), cos: Math.cos(heading), halfW: 0.95, halfL: 2.35, mass: 1800, vx: 0, vz: 0, angularVel: 0, parked: 'police' };
@@ -1353,7 +1354,7 @@ const FEATURES = {
   policeCar: {
     setup(run) {
       run.police = run.storage(createPoliceCar());
-      run.police.userData.lightbar.visible = false;
+      setLightbar(run.police.userData.lightbar, false);
       run.group.add(run.police);
       run.blueLight = false;
       run.hooks.controllerManager.entities.car.mesh.visible = false;
@@ -1363,13 +1364,13 @@ const FEATURES = {
         { id: 'blue', kind: 'toggle', label: 'Blue light', icon: 'i-beacon', keys: ['KeyK'], keyboard: false, pad: 'right', state: () => !!run.blueLight, run: () => FEATURES.policeCar.key(run, { code: 'KeyK', repeat: false }) }
       ]);
     },
-    reset(run) { run.blueLight = false; run.police.userData.lightbar.visible = false; run.audio.siren(false); },
+    reset(run) { run.blueLight = false; setLightbar(run.police.userData.lightbar, false); run.audio.siren(false); },
     // the VW T3 back (the patrol car goes with the run's group)
     teardown(run) { run.audio.siren(false); run.hooks.controllerManager.entities.car.mesh.visible = true; },
     key(run, e) {
       if (e.code === 'KeyK' && !e.repeat && run.phase !== 'intro') {
         run.blueLight = !run.blueLight;
-        run.police.userData.lightbar.visible = run.blueLight;
+        setLightbar(run.police.userData.lightbar, run.blueLight);
         run.audio.siren(run.blueLight);
       }
     },

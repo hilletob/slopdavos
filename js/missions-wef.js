@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial, buildLightbarGeometry, createLightbarMaterial, buildSteerableWheelGeo } from './actor-models.js';
+import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial, buildLightbarGeometry, createLightbarMaterial, setLightbar, buildSteerableWheelGeo } from './actor-models.js';
 import { createPoliceCar } from './missions-props.js';
 import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
 import { releaseVehicle } from './hijack.js';
@@ -587,7 +587,7 @@ const wefMarch = {
     sc.snow(RALLY.x + 6, RALLY.z - 5, 1.8);
     run.group.add(sc.mesh(smat));
     wf.tailCar = run.storage(createPoliceCar());
-    wf.tailCar.userData.lightbar.visible = true;
+    setLightbar(wf.tailCar.userData.lightbar, true);
     run.group.add(wf.tailCar);
     run.storage(run.group);
     wf.body = trafficBody(run);

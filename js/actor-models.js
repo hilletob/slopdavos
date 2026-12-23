@@ -23,6 +23,7 @@ import {
   texture,
   select,
   time,
+  uniform,
   instanceIndex
 } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -699,10 +700,11 @@ const buildLightbarGeometry = (spec = BODY_SPECS.sedan) => buildCarLightbar(spec
 let _lightbarMat = null;
 
 // Light bar lenses: Swiss blue lights only (no red), the left & right halves flashing in alternation (double strobes),
-// each car on its own phase
+// each car on its own phase. A bar whose mesh has `userData.lit` false stands dark on the roof (setLightbar)
 function createLightbarMaterial() {
   if (_lightbarMat) return _lightbarMat;
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.18, metalness: 0.1 });
+  const lit = uniform(1).onObjectUpdate(({ object }, self) => { self.value = object.userData.lit === false ? 0 : 1; });
   const lightbar = () => {
     const p = attribute('position', 'vec3');
     const partId = attribute('partId', 'float');
@@ -724,11 +726,14 @@ function createLightbarMaterial() {
   mat.emissiveNode = Fn(() => {
     const s = lightbar();
     const on = s.isLeft.mul(s.leftOn).add(s.isRight.mul(s.rightOn));
-    return color(0x2a6cff).mul(on.mul(7.0)).mul(s.isLens);
+    return color(0x2a6cff).mul(on.mul(7.0)).mul(s.isLens).mul(lit);
   })();
   _lightbarMat = mat;
   return mat;
 }
+
+/** The blue light of a car with a light bar of its own on or off; the bar stays on the roof */
+const setLightbar = (bar, on) => { bar.userData.lit = !!on; };
 
 // Filter-width anti-aliased 2D rounded rectangle SDF (ported from CarGenerator.js)
 const roundedRect = Fn(([point, halfSize, radiusNode]) => {
@@ -1648,6 +1653,7 @@ export {
   createLoftedCarMaterial,
   buildLightbarGeometry,
   createLightbarMaterial,
+  setLightbar,
   BUS_SPEC,
   buildLoftedBusBodyGeometry,
   buildBusSignGeometry,

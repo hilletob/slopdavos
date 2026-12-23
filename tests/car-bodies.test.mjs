@@ -4,7 +4,7 @@ import test from 'node:test';
 import './helpers/dom-stub.mjs';
 import { CAR_PART, CAR_SPECS, buildCarBody, buildCarFar, buildCarLightbar, buildCarWheel, carShape, signPlace } from '../js/car-bodies.js';
 import { OWN_PLATE, createCarMaterial, createCarWheelMaterial } from '../js/car-material.js';
-import { BODY_SPECS, buildCarGeometry, buildCarProxyGeometry, buildSteerableWheelGeo, createLoftedCarMaterial } from '../js/actor-models.js';
+import { BODY_SPECS, buildCarGeometry, buildCarProxyGeometry, buildSteerableWheelGeo, createLoftedCarMaterial, setLightbar } from '../js/actor-models.js';
 import { LIVERY_ATLAS } from '../js/plates.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -103,4 +103,14 @@ test('the taxi\'s sign and the patrol car\'s blue lamps stand on the roof', () =
   assert.ok(bar.min.y > roof - 0.03 && bar.min.y < roof + 0.05 && bar.max.y < roof + 0.2);
   const { w, h, side, hood } = LIVERY_ATLAS;
   assert.ok(2 * side.h <= hood.y && hood.y + hood.h <= h && side.w <= w, 'the livery\'s two flanks and the bonnet beside each other');
+});
+
+test('the light bar stays on the patrol car: switching the blue light off darkens it', () => {
+  const bar = { visible: true, userData: {} };
+  setLightbar(bar, false);
+  assert.deepEqual([bar.visible, bar.userData.lit], [true, false]);
+  setLightbar(bar, true);
+  assert.deepEqual([bar.visible, bar.userData.lit], [true, true]);
+  // (nowhere is the bar itself hidden or shown)
+  for (const f of ['js/gta-takeover.js', 'js/missions.js', 'js/missions-wef.js']) assert.doesNotMatch(read(f), /(lightbar|\bbar)\.visible\s*=/, f);
 });
