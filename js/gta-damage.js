@@ -1,8 +1,10 @@
-import { newDamage, addImpact, blow, effectsOf, isDamaged, isWreck, createImpactMerger, ownDeltaV, packDamage, unpackDamage, LAMP } from './vehicle-damage.js';
+import { heliSeverity, heliEffects, newDamage, addImpact, blow, effectsOf, isDamaged, isWreck, createImpactMerger, ownDeltaV, packDamage, unpackDamage, LAMP } from './vehicle-damage.js';
 import { showDamage, undent } from './vehicle-damage-view.js';
 import { dynamicsKind, playerMass } from './vehicle-specs.js';
 import { groundOf } from './vehicle-dynamics.js';
 import { surfaceAt } from './ground-grip.js';
+import { surfaceHeight } from './terrain.js';
+import { DEPOTS } from './vehicle-depots.js';
 import { nearestDrivingPoint } from './city-config.js';
 import { isWinter } from './season.js';
 import { ParticleBatch, FX_SHARE } from './missions-fx.js';
@@ -134,13 +136,49 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   }
   if (missions) missions.damage = {
     /** Why the mission is over, its vehicle being a wreck; null while it is none */
-    wrecked: (run) => (worn?.run === run && worn.state === run.state && isWreck(record()) ? msg('The vehicle is a wreck.', 'Das Fahrzeug hat Totalschaden.') : null)
+    wrecked: (run, mode) => (mode === 'helicopter' ? (copter.state === run.state && copter.total >= 1 ? msg('The helicopter is a wreck.', 'Der Helikopter hat Totalschaden.') : null)
+      : worn?.run === run && worn.state === run.state && isWreck(record()) ? msg('The vehicle is a wreck.', 'Das Fahrzeug hat Totalschaden.') : null)
   };
+
+  // --- The helicopter: one number, no dents (js/vehicle-damage.js heliSeverity, heliEffects) ------------------------------------------
+  const heli = cm.entities.helicopter;
+  const copter = { total: 0, state: null, at: -Infinity, worst: 0, x: 0, z: 0, flown: false, warned: false };
+  function healCopter() { Object.assign(copter, { total: 0, at: -Infinity, worst: 0, warned: false }); heli.damage = null; }
+  function followCopter() {
+    if (!heli) return;
+    // (whole at every start of a mission and after it; and once the crew has fetched it, or another one is taken)
+    const state = missionRun()?.state || null, flown = cm.activeMode === 'helicopter', { x, z } = heli.position;
+    if (state !== copter.state) { copter.state = state; healCopter(); }
+    if (copter.total && !(flown && copter.flown) && Math.hypot(x - copter.x, z - copter.z) > 30) healCopter();
+    copter.x = x; copter.z = z; copter.flown = flown;
+  }
+  function hitCopter(kind, x, z, nx, nz, speed) {
+    const run = missionRun();
+    if (cm.activeMode !== 'helicopter' || (run && run.phase !== 'running' && run.phase !== 'ready')) return;
+    if (clock - copter.at > 0.7) copter.worst = 0;
+    const s = heliSeverity(kind, speed);
+    if (!s) return;
+    copter.at = clock; // (the frames of one blow: the hardest of them counts)
+    if (s <= copter.worst) return;
+    const was = copter.total;
+    copter.total = Math.min(1, was + s - copter.worst);
+    if (copter.total > 0.985) copter.total = 1;
+    copter.worst = s;
+    heli.damage = heliEffects(copter.total);
+    debris(x, heli.position.y + (kind === 'ground' ? 0 : 0.8), z, nx, nz, Math.min(1, s * 1.5), 0);
+    if (copter.total >= 1) { if (was < 1 && !run) say?.(msg('The engines are out', 'Die Triebwerke sind aus'), msg('It comes down on the turning rotor: land and get out', 'Er sinkt mit drehendem Rotor: landen und aussteigen'), 5200); }
+    else if (copter.total > 0.35 && !copter.warned) {
+      copter.warned = true;
+      say?.(msg('The helicopter is badly damaged', 'Der Helikopter ist stark beschädigt'), run ? msg('A wreck ends the mission', 'Ein Totalschaden beendet die Mission') : msg('It is repaired on any of its pads', 'Repariert wird er auf jedem seiner Landeplätze'), 4600);
+    } else if (kind === 'ground') say?.(msg('A hard landing', 'Harte Landung'), msg('Gently over the last metres', 'Die letzten Meter sanft'), 2600);
+  }
+  const heliPad = () => DEPOTS.find((d) => d.type === 'helicopter' && Math.hypot(d.x - heli.position.x, d.z - heli.position.z) < 14);
 
   // --- Impacts ------------------------------------------------------------------------------------------------------------------
   // (x, z) in the world, the normal from what was hit towards the car, `speed` the closing speed along it
   function impact(e, kind, x, z, nx, nz, speed, mass, other = null) {
     if (other?.bike) traffic.knockOver(other, -nx, -nz, speed); // (js/bike-fall.js)
+    if (e === heli && heli) return hitCopter(kind, x, z, nx, nz, speed);
     if (e !== car || !worn?.holder || cm.activeMode !== 'car') return;
     if (worn.run && worn.run.phase !== 'running' && worn.run.phase !== 'ready') return;
     const own = playerMass('car', car.dims), hitCar = struck(other);
@@ -287,6 +325,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
       const r = v.damage;
       if (r && r.total >= SMOKE_FROM && clock - (r.hot ?? -Infinity) < COOL_S && near({ x, z })) smokeAt({ x, y, z }, heading, halfL, r.total, dt, 0);
     };
+    if (copter.total >= SMOKE_FROM && (cm.activeMode === 'helicopter' || clock - copter.at < COOL_S) && near(heli.position)) smokeAt({ x: heli.position.x, y: heli.position.y + 1.8, z: heli.position.z }, heli.heading, -0.4, copter.total, dt, heli.speed); // (out of the engine deck)
     for (const q of takeover?.garage.cars || []) if (!q.held) standing(q, q.x, q.y, q.z, q.heading, q.dims.halfL);
     for (const [v, r] of rammed) if (r.lot || r.moving) standing(v, v.x, v.y, v.z, r.lot ? v.heading : v.yaw + v.yawOffset, r.lot ? v.half : v.half - 0.07);
     for (const l of takeover?.left || []) if (l.collider) standing(l.ref, l.x, l.collider.position.y, l.z, l.heading, l.collider.dims.halfL);
@@ -297,6 +336,10 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   /** What can be had here for the vehicle driven: { price, place, free } or null */
   function repairHere() {
     const d = record();
+    if (cm.activeMode === 'helicopter') {
+      const pad = copter.total > 0.02 && !missionRun() && Math.abs(heli.speed) + Math.abs(heli.verticalSpeed) < REPAIR_SPEED ? heliPad() : null;
+      return pad && heli.position.y < surfaceHeight(pad.x, pad.z) + 3 ? { price: 2 * repairPrice(copter.total, 'truck'), place: pad.label } : null;
+    }
     if (!isDamaged(d) || missionRun() || cm.activeMode !== 'car' || Math.abs(car.speed) > REPAIR_SPEED) return null;
     const { x, z } = car.position;
     if (worn.kind === 't3' && homes().some((h) => Math.hypot(h.x - x, h.z - z) < YARD_REACH)) return { price: 0, place: yardText() };
@@ -307,6 +350,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     const at = repairHere();
     if (!at) return false;
     if (payRepair(missions?.wallet, at.price) === 'poor') { say?.(poorText(at.price), at.place, 3000); return true; }
+    if (cm.activeMode === 'helicopter') { healCopter(); say?.(repairedText(), at.place, 2600); return true; }
     worn.holder.damage = null;
     warned = false;
     merger.reset();
@@ -397,6 +441,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     update(dt, camera) {
       clock += dt;
       followMission();
+      followCopter();
       if (showAt && clock >= showAt) { showAt = 0; refresh(); }
       stepRammed();
       stepSmoke(dt, camera);
@@ -404,10 +449,12 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     },
     /** The share of the vehicle driven that is still whole, null while there is nothing to tell (js/main.js: the bar) */
     condition() {
+      if (cm.activeMode === 'helicopter') return copter.total > 0.02 ? 1 - copter.total : null;
       const d = record();
       return cm.activeMode === 'car' && isDamaged(d) ? 1 - d.total : null;
     },
     get record() { return record(); },
+    copter,
     /** The save's: what the body worn has taken */
     pack: () => packDamage(record()),
     unpack: unpackDamage,

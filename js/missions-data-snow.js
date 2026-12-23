@@ -548,7 +548,7 @@ function finishLine(pts, half) {
 
 export const SLALOM_MISSION = {
   id: 'ski-slalom',
-  board: 'ski-slalom-1', // (js/leaderboard.js; supabase/migrations holds its limits)
+  board: 'ski-slalom-2', // (js/leaderboard.js; supabase/migrations holds its limits)
   title: 'Slalom on the Davos Vertical',
   intro: `Race day on the Jakobshorn: the Davos Vertical is set with ${SLALOM_GATES} slalom gates, red and blue. Ski down through every gate (between its two poles) and over the finish line. Steer A/D, tuck W, skis across to brake S. A missed gate costs ${SLALOM_MISS_MS / 1000} s, the ${SLALOM_MAX_MISSES + 1}th disqualifies.`,
   mode: 'person',

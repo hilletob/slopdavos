@@ -1009,7 +1009,7 @@ class MissionRun {
       this.def.update?.(ctx, this.state);
       const objective = this.def.objectives[this.index];
       view = objective.check(ctx, this.state);
-      const wreck = !view.fail && !view.done && ctx.mode === 'car' && this.hooks.missions?.damage?.wrecked(this); // (js/gta-damage.js)
+      const wreck = !view.fail && !view.done && (ctx.mode === 'car' || ctx.mode === 'helicopter') && this.hooks.missions?.damage?.wrecked(this, ctx.mode); // (js/gta-damage.js)
       if (wreck) view = { ...view, fail: wreck };
       if (view.fail) {
         this.phase = 'failed';

@@ -102,6 +102,24 @@ export function effectsOf(d) {
   };
 }
 
+// --- The helicopter ------------------------------------------------------------------------------------------------------------
+// What it takes without harm (m/s): the skids setting down, a nudge against a wall; and what on top of that wrecks it at one blow.
+// Holding "down" right onto the ground (16 m/s) costs it a third; a cable or a mast is the rotor's business: far worse.
+export const HELI_TAKES = { ground: [8, 22], building: [3, 16], post: [2, 20] };
+export const HELI_STRIKE = 0.18; // (a touch of the rotor on a cable costs at least this)
+export function heliSeverity(kind, speed) {
+  const [free, wreck] = HELI_TAKES[kind] || HELI_TAKES.building;
+  if (!(speed > free)) return 0;
+  return Math.max(kind === 'post' ? HELI_STRIKE : 0, (speed - free) / wreck);
+}
+/** What `total` (0..1) does to its flying, null for nothing: power (the speed and the climb left), drift (rad/s the tail lets it turn
+ *  on its own), shake (0..1), dead (the engines are off: it comes down on the turning rotor) */
+export function heliEffects(total) {
+  if (!(total > 0.05)) return null;
+  const past = (from) => clamp01((total - from) / (1 - from));
+  return { power: 1 - 0.55 * past(0.1), drift: 0.34 * past(0.35), shake: past(0.2), dead: total >= 1 };
+}
+
 /** The contacts of one impact as one: `add(dv, mass, t)` gives what this contact adds to the damage (the hardest of
  *  those within MERGE_S counts, once), 0 for one that adds nothing */
 export function createImpactMerger() {

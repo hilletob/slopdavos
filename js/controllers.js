@@ -2560,6 +2560,7 @@ class ThirdPersonControllerManager {
 
   updateHelicopter(dt, elapsed) {
     const h = this.entities.helicopter;
+    const hurt = h.damage || null, power = hurt ? hurt.power : 1; // (js/gta-damage.js, js/vehicle-damage.js heliEffects)
     const maxHorizSpeed = 250 / 3.6; // 250 km/h, the Rega H145's top speed in the game
     const maxVertSpeed = 16.0;
 
@@ -2567,15 +2568,23 @@ class ThirdPersonControllerManager {
     if (this.keys.forward) fwdInput = this.keys.forward;
     else if (this.keys.backward) fwdInput = -this.keys.backward;
 
-    const yawInput = this.turnInput(dt);
+    let yawInput = this.turnInput(dt);
 
     let vertInput = 0;
-    if (this.keys.up) vertInput = this.keys.up;
+    if (this.keys.up) vertInput = this.keys.up * power;
     else if (this.keys.down) vertInput = -this.keys.down;
+    // (a hurt tail rotor lets it turn; without its engines it comes down on the turning rotor, still to be steered a little)
+    const aloft = !!hurt && h.position.y > surfaceHeight(h.position.x, h.position.z) + 1;
+    if (aloft) yawInput += hurt.drift;
+    if (hurt?.dead) {
+      fwdInput = aloft ? fwdInput * 0.3 : 0;
+      vertInput = 0;
+      h.verticalSpeed += (-7 - h.verticalSpeed) * Math.min(1, dt * 1.5);
+    }
 
     if (fwdInput !== 0) {
       h.speed += fwdInput * 24.0 * dt;
-      h.speed = Math.max(-maxHorizSpeed * 0.6, Math.min(maxHorizSpeed, h.speed));
+      h.speed = Math.max(-maxHorizSpeed * power * 0.6, Math.min(maxHorizSpeed * power, h.speed));
     } else {
       h.speed *= Math.max(0, 1 - dt * 1.8);
     }
@@ -2583,7 +2592,7 @@ class ThirdPersonControllerManager {
     if (vertInput !== 0) {
       h.verticalSpeed += vertInput * 22.0 * dt;
       h.verticalSpeed = Math.max(-maxVertSpeed, Math.min(maxVertSpeed, h.verticalSpeed));
-    } else {
+    } else if (!hurt?.dead) {
       h.verticalSpeed *= Math.max(0, 1 - dt * 3.5);
     }
 
@@ -2597,7 +2606,13 @@ class ThirdPersonControllerManager {
     // above it, and one that is above it anyway (a save from before) sinks back gently instead of dropping
     const floor = surfaceHeight(h.position.x, h.position.z) + 0.25;
     if (h.position.y < floor) {
-      this.reportCollision(h, groundCollider, 'ground', h.position.x, floor, h.position.z, 0, 1, 0, -h.verticalSpeed);
+      // (how fast into it: down, and forwards into a rising slope; what is left of the speed after a hard one is little)
+      const fx = Math.sin(h.heading), fz = Math.cos(h.heading), way = Math.sign(h.speed) * 3;
+      const rise = Math.max(0, (surfaceHeight(h.position.x + fx * way, h.position.z + fz * way) + 0.25 - floor) / 3);
+      const into = (rise * Math.abs(h.speed) - h.verticalSpeed) / Math.sqrt(1 + rise * rise);
+      this.reportCollision(h, groundCollider, 'ground', h.position.x, floor, h.position.z, 0, 1, 0, into);
+      if (into > 8) h.speed *= 0.4;
+      h.verticalSpeed = Math.max(0, h.verticalSpeed);
     }
     const ceiling = heliCeiling(floor);
     if (h.position.y > ceiling) {
@@ -2605,7 +2620,11 @@ class ThirdPersonControllerManager {
       h.verticalSpeed = Math.min(0, h.verticalSpeed);
     }
     h.position.y = Math.max(floor, h.position.y);
+    const wasX = h.position.x, wasZ = h.position.z;
     this.resolveHorizontalCollision(h.position, 4.5, null, h);
+    // (pushed back by a wall: the speed into it is gone)
+    const back = -Math.sign(h.speed) * ((h.position.x - wasX) * Math.sin(h.heading) + (h.position.z - wasZ) * Math.cos(h.heading));
+    if (back > 1e-4) h.speed *= 1 - 0.85 * Math.min(1, back / Math.max(1e-3, Math.abs(h.speed) * dt));
 
     // The registered air obstacles (power lines, material cables, masts): the helicopter is thrown back off them, its
     // speed gone (a wire strike; the fuselage and the rotor disc as one 5 m ball)
@@ -2627,7 +2646,7 @@ class ThirdPersonControllerManager {
     h.rollAngle += (targetRoll - h.rollAngle) * Math.min(1, dt * 5);
 
     h.tiltPivot.rotation.x = h.pitchAngle;
-    h.tiltPivot.rotation.z = h.rollAngle;
+    h.tiltPivot.rotation.z = h.rollAngle + (aloft ? Math.sin(elapsed * 23) * 0.022 * hurt.shake : 0);
     h.tiltPivot.position.y = Math.sin(elapsed * 2.6) * 0.18;
   }
 }
