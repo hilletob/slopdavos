@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  LOCAL_MISSIONS, BEER_MISSION, BREWERY, BEER_STOPS, BEER, createBeerState, beerStep,
+  LOCAL_MISSIONS, BEER_MISSION, BREWERY, BEER_STOPS, BEER, BEERS, BEER_CRATES, createBeerState, createBeerCare, beerStep, beerCareStep, cratesGone,
   GIPFELI_MISSION, GIPFELI, createRoll, rollStep, rollPoints, createGipfeli, gipfeliNext, gipfeliScore, gipfeliClock, deliveryPoints, GIPFELI_HOTELS,
   RACLETTE_MISSION, RACLETTE, createRaclette, racletteStep, racletteScrape, meltGrade,
   IBEX_MISSION, IBEX, createHunt, legalIbex, ibexZones, ibexRayHit, ibexShotResult, ballistics, ibexAlarm, huntShoot, stepHerd, herdCentre, seededRandom,
@@ -11,6 +11,7 @@ import {
   KIRCHNER_MISSION, KIRCHNER, KIRCHNER_PALETTE, kirchnerIndex, nearestPalette, paletteMatch, scorePainting, templateEdges, gridMode
 } from '../js/missions-data-local.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
+import { BREWERY_GATE } from '../js/bolgenstrasse-data.js';
 import { medalFor, missionMedals, missionPin } from '../js/missions-progress.js';
 import { frameWith } from './helpers/frames.mjs';
 
@@ -63,6 +64,58 @@ test('beer: two loads from the brewery door to the van, then a crate a bar, carr
   assert.equal(BEER_MISSION.objectives[2].check(frame({ mode: 'car', speed: 0, x: 0, z: 0 }), r.state).done, false);
   assert.equal(BEER_MISSION.objectives.length, 1 + BEER_STOPS.length);
   assert.deepEqual(BEER_STOPS.map((s) => s.name), ['Rot Liechtli', 'Ex Bar', 'Bar La Onda', 'Dorfkeller', 'BOX Davos']);
+});
+
+test('beer: the BOX takes two crates, the round is six in the order they are delivered', () => {
+  assert.deepEqual(BEER_CRATES, ['red', 'ipa', 'blonde', 'pearl', 'galactic', 'galactic']);
+  assert.ok(BEER_CRATES.every((b) => /^#[0-9a-f]{6}$/.test(BEERS[b].colour) && BEERS[b].name));
+  const st = { ...createBeerState(), phase: 'deliver', delivered: 4 }, box = BEER_STOPS[4], near = { x: box.road.x + 4, z: box.road.z };
+  assert.equal(cratesGone(st), 4);
+  assert.equal(beerStep(st, frame(near), near, box), 'pick');
+  assert.equal(beerStep(st, frame({ ...box.door, dt: 1.1 }), near, box), 'part');
+  assert.equal(st.delivered, 4); assert.equal(cratesGone(st), 5);
+  assert.match(BEER_MISSION.objectives[5].check(frame(near), { beer: { ...st, van: near } }).text, /Galactic Pale Ale off the van \(2\/2\)/);
+  assert.equal(beerStep(st, frame(near), near, box), 'pick');
+  assert.equal(beerStep(st, frame({ ...box.door, dt: 1.1 }), near, box), 'deliver');
+  assert.equal(cratesGone(st), 6);
+});
+
+test('beer: easy braking and bends cost nothing, a full stop a bottle or two, a wall a good handful, a hop with a crate two', () => {
+  const st = { ...createBeerState(), phase: 'deliver' }, car = frame({ mode: 'car' });
+  const drive = (care, a, seconds, v0 = 14) => { let v = v0, n = 0; for (let t = 0; t < seconds; t += 1 / 60) { n += beerCareStep(care, st, car, { vx: 0, vz: v, heading: 0 }, 1 / 60); v = Math.max(0, v - a / 60); } return n; };
+  assert.equal(drive(createBeerCare(), 5.5, 3), 0, 'the brake eased on');
+  const hard = drive(createBeerCare(), 9, 2);
+  assert.ok(hard >= 1 && hard <= 3, `a full stop from 50 km/h: ${hard}`);
+  const care = createBeerCare(); // (a wall at 25 km/h)
+  drive(care, 0, 0.2, 7);
+  const lost = beerCareStep(care, st, car, { vx: 0, vz: 0.4, heading: 0 }, 1 / 60);
+  assert.ok(lost >= 6 && lost <= 12, `a wall: ${lost}`);
+  assert.equal(care.penaltyMs, lost * BEER.bottleMs);
+  assert.equal(BEER_MISSION.summary({ beer: st, care }).length, 2);
+  // the empty van on the way to the crates breaks nothing
+  const load = createBeerCare(), st0 = createBeerState();
+  beerCareStep(load, st0, car, { vx: 0, vz: 10, heading: 0 }, 1 / 60); beerCareStep(load, st0, car, { vx: 0, vz: 0, heading: 0 }, 1 / 60);
+  assert.equal(load.broken, 0);
+  // on foot: once a jump, only with a crate
+  const walk = createBeerCare(), up = { ...frame({ mode: 'person' }), agl: 0.6 };
+  assert.equal(beerCareStep(walk, { ...st, carrying: false }, up, null, 1 / 60), 0);
+  walk.hop = false;
+  assert.equal(beerCareStep(walk, { ...st, carrying: true }, up, null, 1 / 60), BEER.hopBreaks);
+  assert.equal(beerCareStep(walk, { ...st, carrying: true }, up, null, 1 / 60), 0);
+  // never more than are left
+  const last = { ...createBeerCare(), comfort: -50 };
+  assert.equal(beerCareStep(last, { ...st, delivered: 4, part: 1 }, { ...up, agl: 0 }, null, 1 / 60), BEER.bottles);
+});
+
+test('beer: the brewery\'s gate stands in the west end of its house, the crates\' place and the van before it', () => {
+  const G = BREWERY_GATE, len = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]), u = [(G.b[0] - G.a[0]) / len, (G.b[1] - G.a[1]) / len], n = [-u[1], u[0]];
+  assert.ok(G.s - G.w / 2 > 0.5 && G.s + G.w / 2 < len - 0.5);
+  const o = (p) => (p.x - G.a[0]) * n[0] + (p.z - G.a[1]) * n[1], s = (p) => (p.x - G.a[0]) * u[0] + (p.z - G.a[1]) * u[1];
+  assert.ok(n[0] < -0.5, 'it faces west');
+  assert.ok(o(BREWERY.door) > 1 && o(BREWERY.door) < 3 && Math.abs(s(BREWERY.door) - G.s) < 0.5);
+  assert.ok(Math.abs(Math.atan2(n[0], n[1]) - BREWERY.facing) < 0.02);
+  const d = Math.hypot(BREWERY.van.x - BREWERY.door.x, BREWERY.van.z - BREWERY.door.z);
+  assert.ok(d > 6 && d < 14, `the van ${d} m off`);
 });
 
 // --- 2. Gipfeli -----------------------------------------------------------------------------------------------------

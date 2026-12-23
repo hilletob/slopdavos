@@ -22,6 +22,7 @@
 // The world frame is js/davos-frame.js: x = E − 2782500, z = 1185500 − N; heading = atan2(dx, dz) (0: +z, south).
 
 import { msg } from './messages.js';
+import { stepRide } from './missions-data-ambulance.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -60,29 +61,58 @@ function walkTo(spot, title, label, to, id = 'enter') {
 // =====================================================================================================================
 // 1. Beer delivery for the Davoser Craft Beer
 // =====================================================================================================================
-// The brewery: OSM n10834095305 "Davoser Craft Beer GmbH" (shop=beverages), Bolgenstrasse 1. Its door on the lane
-// west of the building, the van on that lane. The bars: OSM (js/shops-data.js), each door where its wall faces the
-// nearest road, the parking zone on that road.
-export const BREWERY = { name: 'Davoser Craft Beer', door: { x: -681.7, z: 635.8, r: 2.2 }, facing: -0.68, van: { x: -685.3, z: 646.5, heading: Math.PI - 0.07 } };
+// The brewery: Bolgenstrasse 1 (OSM n10834095305 "Davoser Craft Beer GmbH"), the old slaughterhouse behind the station
+// (js/bolgenstrasse-data.js; the gate in its west end js/craft-beer-brewery.js). The crates stand in the gate, the van on the yard's
+// lane before it. The bars: OSM (js/shops-data.js), each door where its wall faces the nearest road, the parking zone on
+// that road. What each has ordered is one of the brewery's bottles (blog.brunnenbraeu.eu, 2023), the caps in its label's colour.
+export const BREWERY = { name: 'Davoser Craft Beer', door: { x: -680.5, z: 637.1, r: 2.2 }, facing: -0.69, van: { x: -684.9, z: 646.0, heading: -0.07 } };
+export const BEERS = {
+  red: { name: 'Red Ale', colour: '#d8412f' },
+  ipa: { name: 'IPA', colour: '#f3d54e' },
+  blonde: { name: 'Blonde', colour: '#dba63c' },
+  pearl: { name: 'Black Pearl Porter', colour: '#e9ecef' },
+  galactic: { name: 'Galactic Pale Ale', colour: '#9b7ad6' }
+};
 export const BEER_STOPS = [
-  { id: 'rotliechtli', name: 'Rot Liechtli', door: { x: -588.8, z: 284.9 }, road: { x: -586.1, z: 282.3 } },
-  { id: 'exbar', name: 'Ex Bar', door: { x: -582.0, z: -139.6 }, road: { x: -581.5, z: -140.4 } },
-  { id: 'laonda', name: 'Bar La Onda', door: { x: -486.7, z: -308.9 }, road: { x: -484.7, z: -304.2 } },
-  { id: 'dorfkeller', name: 'Dorfkeller', door: { x: 561.2, z: -1020.3 }, road: { x: 561.6, z: -1020.6 } },
-  { id: 'box', name: 'BOX Davos', door: { x: 1014.4, z: -1830.1 }, road: { x: 1016.8, z: -1829.9 } }
+  { id: 'rotliechtli', name: 'Rot Liechtli', beer: 'red', crates: 1, door: { x: -588.8, z: 284.9 }, road: { x: -586.1, z: 282.3 } },
+  { id: 'exbar', name: 'Ex Bar', beer: 'ipa', crates: 1, door: { x: -582.0, z: -139.6 }, road: { x: -581.5, z: -140.4 } },
+  { id: 'laonda', name: 'Bar La Onda', beer: 'blonde', crates: 1, door: { x: -486.7, z: -308.9 }, road: { x: -484.7, z: -304.2 } },
+  { id: 'dorfkeller', name: 'Dorfkeller', beer: 'pearl', crates: 1, door: { x: 561.2, z: -1020.3 }, road: { x: 561.6, z: -1020.6 } },
+  { id: 'box', name: 'BOX Davos', beer: 'galactic', crates: 2, door: { x: 1014.4, z: -1830.1 }, road: { x: 1016.8, z: -1829.9 } }
 ];
+/** The crates of the round in the order they are delivered (each a beer's key) */
+export const BEER_CRATES = BEER_STOPS.flatMap((s) => Array(s.crates).fill(s.beer));
 export const BEER = {
   loads: 2, // trips from the brewery's door to the van (two stacks of crates)
   doorR: 2.4, // m: the delivery spot at a door
   vanR: 3.6, // m: close enough to the van to take or stow a crate
   carryMax: 45, // m: the van must stand within this of the door (no carrying crates across town)
-  handover: 1.0 // s at the door (the landlord signs)
+  handover: 1.0, // s at the door (the landlord signs)
+  bottles: 24, // in a crate
+  bottleMs: 1500, // a broken bottle on the clock
+  hopBreaks: 2 // bottles gone when one jumps with a crate in one's arms
+};
+// What the crates on the roof bear (stepRide, js/missions-data-ambulance.js, whose patient is the bottles here): the van's
+// everyday braking and bends cost nothing, a full stop from speed or a bend on the tyres' limit a bottle or two, a
+// collision a good handful
+export const BEER_CARE = {
+  comfort: BEER.bottles * BEER_CRATES.length, brakeFree: 6.8, brakeRate: 0.8, walk: 2.2, latFree: 6, latRate: 0.8, smooth: 0.22,
+  joltDv: 0.8, joltAcc: 11, jolt: { base: 2, per: 1, max: 14 }, joltPause: 1, pointMs: BEER.bottleMs, crashMs: 0
 };
 
 export const createBeerState = () => ({ phase: 'load', loaded: 0, carrying: false, delivered: 0, doorT: 0, van: null, log: [] });
+/** The bottles of the round: `comfort` counts them down (stepRide's name for it), `broken` whole ones; `empties` the crates
+ *  of empties taken back */
+export const createBeerCare = () => ({
+  comfort: BEER_CARE.comfort, crashes: 0, penaltyMs: 0, loaded: false, rough: 0, roughKind: null, broken: 0, hop: false,
+  empties: 0, carryEmpty: false, ride: { has: false, vx: 0, vz: 0, long: 0, lat: 0, cool: 0 }
+});
+/** How many crates have been handed over: the stops done, those of the stop under way */
+export const cratesGone = (st) => BEER_STOPS.slice(0, st.delivered).reduce((n, s) => n + s.crates, 0) + (st.part || 0);
 
 /** One frame of the crate handling: ctx (player), van { x, z } (the T3, js/missions-local.js writes it), the current
- *  stop (null while loading). Returns what happened: 'pick' | 'stow' | 'deliver' | null */
+ *  stop (null while loading; `crates` it has ordered, one unless it says so). Returns what happened: 'pick' | 'stow' |
+ *  'part' (a crate of several) | 'deliver' | null */
 export function beerStep(st, ctx, van, stop) {
   const onFoot = ctx.mode === 'person';
   if (!onFoot || !van) { st.doorT = 0; return null; }
@@ -97,12 +127,38 @@ export function beerStep(st, ctx, van, stop) {
   if (!st.carrying && nearVan && dist(van, stop.door) < BEER.carryMax) { st.carrying = true; return 'pick'; }
   if (st.carrying && dist(p, stop.door) < BEER.doorR) {
     st.doorT += ctx.dt || 0;
-    if (st.doorT >= BEER.handover) { st.carrying = false; st.doorT = 0; st.delivered++; st.log.push({ id: stop.id, t: ctx.t || 0 }); return 'deliver'; }
+    if (st.doorT >= BEER.handover) {
+      st.carrying = false; st.doorT = 0;
+      if ((st.part || 0) + 1 < (stop.crates || 1)) { st.part = (st.part || 0) + 1; return 'part'; }
+      st.part = 0; st.delivered++; st.log.push({ id: stop.id, t: ctx.t || 0 });
+      return 'deliver';
+    }
   } else st.doorT = 0;
   return null;
 }
 
+/** The bottles: a frame of the drive with crates on the roof (`vel` { vx, vz, heading } of the van) and of walking with one
+ *  in the arms (a jump). Returns how many broke in it */
+export function beerCareStep(care, st, ctx, vel, dt) {
+  const left = BEER.bottles * (BEER_CRATES.length - cratesGone(st));
+  care.loaded = st.phase === 'deliver' && ctx.mode === 'car';
+  if (ctx.mode === 'car') {
+    const r = stepRide(care, vel, dt, BEER_CARE);
+    if (r.kind) care.kind = r.kind;
+  } else {
+    care.ride.has = false;
+    const up = (ctx.agl || 0) > 0.3;
+    if (up && !care.hop && st.carrying) { care.comfort -= BEER.hopBreaks; care.kind = 'hop'; }
+    care.hop = up;
+  }
+  const broken = Math.min(care.broken + left, Math.floor(BEER_CARE.comfort - care.comfort + 1e-9)), now = Math.max(0, broken - care.broken);
+  care.broken += now;
+  care.penaltyMs = care.broken * BEER.bottleMs;
+  return now;
+}
+
 function beerDeliverObjective(stop, i) {
+  const beer = BEERS[stop.beer].name;
   return {
     id: `deliver-${stop.id}`,
     title: stop.name, // (the bar's name alone: the phone's strip has room for some 20 letters),
@@ -118,15 +174,20 @@ function beerDeliverObjective(stop, i) {
           : msg('{d} to {where}', '{d} bis {where}', { d: fmtDist(dist(ctx, stop.road)), where: stop.name });
         target = vanD < BEER.carryMax ? { ...stop.door, r: BEER.doorR, style: 'plain' } : { ...stop.road, r: 8, style: 'plain' };
         if (vanD < BEER.carryMax && Math.abs(ctx.speed) < 0.6) hint = 'F: get out';
+      } else if (vanD > BEER.carryMax && dist(ctx, van || ctx) < 40) {
+        text = msg('Back to the van (F) and on to {where}', 'Zurück zum Bus (F) und weiter · {where}', { where: stop.name });
+        target = van ? { ...van, r: BEER.vanR, style: 'plain' } : null;
+        hint = 'F: get in';
       } else if (vanD > BEER.carryMax) {
         text = msg('The van is {d} away: drive closer to {where}', 'Der Bus ist {d} weg: fahr näher heran · {where}', { d: fmtDist(vanD), where: stop.name });
         target = van ? { ...van, r: BEER.vanR, style: 'plain' } : null;
         hint = 'F: get in';
       } else if (!st.carrying) {
-        text = 'Take a crate from the back of the van';
+        text = stop.crates > 1 ? msg('Take a crate of {beer} off the van ({n}/{of})', 'Nimm eine Kiste {beer} vom Bus ({n}/{of})', { beer, n: (st.part || 0) + 1, of: stop.crates })
+          : msg('Take the crate of {beer} off the van', 'Nimm die Kiste {beer} vom Bus', { beer });
         target = van ? { ...van, r: BEER.vanR, style: 'plain' } : null;
       } else {
-        text = st.doorT > 0 ? msg('Handing over … {stop}', 'Übergabe … {stop}', { stop: stop.name }) : msg('Carry the crate in · {d}', 'Trag die Kiste hinein · {d}', { d: fmtDist(dist(ctx, stop.door)) });
+        text = st.doorT > 0 ? msg('Handing over … {stop}', 'Übergabe … {stop}', { stop: stop.name }) : msg('Carry the crate to the door · {d}', 'Trag die Kiste zur Tür · {d}', { d: fmtDist(dist(ctx, stop.door)) });
         target = { ...stop.door, r: BEER.doorR, style: 'plain' };
       }
       return { done, progress: st.doorT > 0 ? st.doorT / BEER.handover : null, text, target, hint };
@@ -136,26 +197,30 @@ function beerDeliverObjective(stop, i) {
 
 export const BEER_MISSION = {
   id: 'beer-delivery',
+  board: 'beer-delivery-2', // (js/leaderboard.js: broken bottles cost time, the BOX takes two crates, the start moved to the gate)
   title: 'Beer run for the Davoser Craft Beer',
-  intro: 'The Davoser Craft Beer on the Bolgenstrasse has a round to deliver. Get out of the VW T3 (F), carry two stacks of crates from the brewery door into the van, then drive to five bars across Davos: Rot Liechtli, Ex Bar, La Onda, Dorfkeller and the BOX. At each one park close by, get out, take a crate from the back and carry it to the door. The clock is running: the bars are thirsty.',
+  intro: 'The Davoser Craft Beer has rolled up its gate in the old slaughterhouse behind the station: five bars have ordered. Get out of the VW T3 (F) and carry two stacks of crates from the gate to the van, then drive to Rot Liechtli, Ex Bar, La Onda, Dorfkeller and the BOX. At each one park close by, take the right crate off the roof and carry it to the landlord. The bottles are glass: every one you break by a crash, a full stop or a hop costs a second and a half.',
   mode: 'car',
   allowModes: ['car', 'person'],
   season: 'summer',
-  time: 'golden',
+  time: 'midday', // (at golden hour the yard behind the station lies in the mountain's shade)
   features: ['beerVan'],
-  bonusMs: 8.5 * 60000,
-  medals: { gold: 8.5 * 60000, silver: 11 * 60000, bronze: 15 * 60000 },
+  bonusMs: 530000,
+  medals: { gold: 530000, silver: 680000, bronze: 920000 },
   colour: '#f5c518',
   icon: 'beer',
   finish: 'The last crate is in the BOX: the brewers raise a glass to you.',
   start: { ...BREWERY.van },
   pin: { x: -679.5, z: 641.5 },
   props: [],
-  createState() { return { beer: createBeerState() }; },
+  createState() { return { beer: createBeerState(), care: createBeerCare(), get penaltyMs() { return this.care.penaltyMs; } }; },
   update() {},
   summary(state) {
-    const b = state.beer;
-    return [msg('{a} of {b} bars served', '{a} von {b} Bars beliefert', { a: b.delivered, b: BEER_STOPS.length })];
+    const b = state.beer, n = state.care.broken;
+    return [
+      msg('{a} of {b} bars served', '{a} von {b} Bars beliefert', { a: b.delivered, b: BEER_STOPS.length }),
+      n ? msg('Broken bottles: {n} (+{s} s)', 'Kaputte Flaschen: {n} (+{s} s)', { n, s: Math.round(state.care.penaltyMs / 1000) }) : msg('Not a single bottle broken', 'Keine einzige Flasche kaputt')
+    ];
   },
   objectives: [
     {
@@ -166,8 +231,8 @@ export const BEER_MISSION = {
         const st = state.beer;
         let text, target;
         if (ctx.mode !== 'person') { text = 'Get out (F) and load the crates'; target = { ...BREWERY.door, style: 'plain' }; }
-        else if (!st.carrying) { text = msg('Fetch crates at the brewery door ({n}/{of})', 'Hol Kisten an der Brauereitür ({n}/{of})', { n: st.loaded, of: BEER.loads }); target = { ...BREWERY.door, style: 'plain' }; }
-        else { text = msg('Stow them in the back of the van ({n}/{of})', 'Verstau sie hinten im Bus ({n}/{of})', { n: st.loaded, of: BEER.loads }); target = st.van ? { ...st.van, r: BEER.vanR, style: 'plain' } : null; }
+        else if (!st.carrying) { text = msg('Fetch crates at the brewery gate ({n}/{of})', 'Hol Kisten am Brauereitor ({n}/{of})', { n: st.loaded, of: BEER.loads }); target = { ...BREWERY.door, style: 'plain' }; }
+        else { text = msg('Put them on the van from behind ({n}/{of})', 'Lad sie hinten auf den Bus ({n}/{of})', { n: st.loaded, of: BEER.loads }); target = st.van ? { ...st.van, r: BEER.vanR, style: 'plain' } : null; }
         return { done: st.phase !== 'load', progress: st.loaded / BEER.loads, text, target, hint: ctx.mode === 'person' ? null : 'F: get out' };
       }
     },

@@ -47,9 +47,12 @@ export const SHUTTERS = { none: 0, green: 1, white: 2, brown: 3, red: 4, dark: 5
  * own, skin: 'roof' (dark) or 'brown' }), `steps` (walls standing between roofs, as surveyed), `outline` (the
  * parts' union at the ground: the player's walls, js/landmarks.js), `cornice` (an eaves slab round flat roofs: { out,
  * thick, colour }), `balconies` ({ on: a stretch of a wall, s0, s1, floors, depth, rail }), `doors` ({ on, s, w, colour,
- * garage? }), `chimneys` ([x, z, y top]).
+ * garage?, hole?: no door but an opening up to that height, js/craft-beer-brewery.js hangs its gate in it }), `chimneys` ([x, z, y top]).
  */
 const C = COLOURS;
+/** The Davoser Craft Beer's roller gate: the wall it stands in (a → b: from the left for someone before it), its middle
+ *  `s` m along it, its width, the yard's height before it, its height, how deep it is set back in the wall */
+export const BREWERY_GATE = { a: [-681.95, 633.47], b: [-672.53, 641.24], s: 3.4, w: 3.2, y: -19.98, h: 3.4, deep: 0.85 };
 export const HOUSES = [
   {
     // The house Belval (Ducanstrasse 1, three storeys over the slope) under a flat roof (1.45; batch 15 of 11/1742/1003).
@@ -460,27 +463,27 @@ export const HOUSES = [
     ]
   },
   {
-    // A house of flats (no address in the register) stepping in five blocks along the slope under flat roofs (−15.54 to
-    // −10.98; batch 5 of 11/1744/1003). No photograph: cream render, brown shutters and timber balconies are guessed.
-    id: 'w124795039', name: 'the stepped flats by the Brämabüelstrasse',
+    // The old slaughterhouse behind the station (Bolgenstrasse 1, 1908 in the building register), since 2018 the brewery
+    // of the Davoser Craft Beer: five flat-roofed blocks along the slope (−15.54 to −10.98; batch 5 of 11/1744/1003), the
+    // yard to the tracks on their uphill side. After swissimage (flat roofs, no balconies, the terrace on the south wing)
+    // and a photograph of the gate (blog.brunnenbraeu.eu, 2023): beige render on a granite plinth, the roller gate set
+    // back in the west end wall (the user, who knows the place) under a concrete slab; how far along that wall is
+    // guessed. Gate, slab, signs and brewhouse are js/craft-beer-brewery.js'. The windows are guessed too.
+    id: 'w124795039', name: 'the old slaughterhouse (Davoser Craft Beer)',
     exclude: [{ x: -663.7, z: 624.8, r: 3 }],
-    floor: -25.49, storey: 2.68, base: -26.54, colour: C.cream, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
+    floor: -25.6, storey: 3.35, base: -26.54, colour: [0.47, 0.375, 0.25], shutters: SHUTTERS.dark, bay: 1, plinth: 0.45, modern: true,
     also: ['w1530261040'],
     parts: [
       { ring: [[-660.86, 605.7], [-668.92, 599.26], [-676.61, 608.88], [-667.58, 616.1], [-667.14, 615.56], [-668.24, 614.65]], top: -15.54 },
-      { ring: [[-673.28, 640.62], [-677.4, 645.61], [-671.16, 650.75], [-652.26, 627.82], [-657.74, 623.3], [-672.53, 641.24]], top: -14.1 },
+      { ring: [[-673.28, 640.62], [-677.4, 645.61], [-671.16, 650.75], [-652.26, 627.82], [-657.74, 623.3], [-672.53, 641.24]], top: -14.1, railing: [0.2, 0.21, 0.22] },
       { ring: [[-667.14, 615.56], [-671.51, 620.85], [-673.86, 620.6], [-675.02, 622.01], [-674.74, 624.54], [-674.65, 624.61], [-681.95, 633.47], [-672.53, 641.24], [-657.74, 623.3]], top: -11.79 },
       { ring: [[-652.09, 627.96], [-644.69, 618.98], [-660.84, 605.67], [-668.24, 614.65]], top: -10.98 }
     ],
     roofs: [],
     outline: [[-667.58, 616.1], [-671.51, 620.85], [-673.86, 620.6], [-675.02, 622.01], [-674.74, 624.54], [-674.65, 624.61], [-681.95, 633.47], [-673.28, 640.62], [-677.4, 645.61], [-671.16, 650.75], [-652.26, 627.82], [-652.09, 627.96], [-644.69, 618.98], [-660.84, 605.67], [-660.86, 605.7], [-668.92, 599.26], [-676.61, 608.88]],
-    cornice: { out: 0.45, thick: 0.3, colour: [0.11, 0.06, 0.032] },
-    balconies: [
-      { on: [[-671.16, 650.75], [-652.26, 627.82]], s0: 1, s1: 29, floors: [-22.81], depth: 1.4, rail: 'timber' },
-      { on: [[-671.16, 650.75], [-652.26, 627.82]], s0: 0.5, s1: 29, floors: [-20.13, -17.45], depth: 1.4, rail: 'timber' },
-      { on: [[-681.95, 633.47], [-672.53, 641.24]], s0: 0.5, s1: 11, floors: [-17.45, -14.77], depth: 1.4, rail: 'timber' }
-    ],
+    cornice: { out: 0.3, thick: 0.25, colour: [0.3, 0.29, 0.27] },
     doors: [
+      { on: [BREWERY_GATE.a, BREWERY_GATE.b], s: BREWERY_GATE.s, w: BREWERY_GATE.w, hole: BREWERY_GATE.y + BREWERY_GATE.h },
       { on: [[-668.92, 599.26], [-676.61, 608.88]], s: 6.16, w: 1.4, colour: [0.2, 0.2, 0.21] }
     ]
   },

@@ -139,6 +139,8 @@ const COCKPITS = {
 };
 const CLOSE = { eye: [3.9, 1.7, 5.8], at: [0, 0.85, 0], fov: 36 }, LORRY = { eye: [5.6, 2.3, 8.6], at: [0, 1.4, 0], fov: 38 };
 const SUBJECTS = {
+  // (the brewery's gate in its house's west end: js/bolgenstrasse-data.js BREWERY_GATE)
+  brauerei: { stage: `const d = __slopdavos; d.mode('person'); d.teleportXZ(-690, 655, 0); await new Promise((r) => setTimeout(r, 6000)); d.scene.getObjectByName('MissionWorld')?.removeFromParent(); return { x: -679.33, y: -19.98, z: 635.63, yaw: -0.69 };`, eye: [-1.3, 2.1, 11.3], at: [0.7, 2.5, 0], fov: 50 },
   estate: { near: 'road', stage: car(['sedan'], [0.1, 0.2, 0.42]), ...CLOSE },
   crash: { near: 'road', stage: crashedCar('sedan', [0.1, 0.2, 0.42], 15.5), ...CLOSE },
   'crash-bus': { near: 'road', stage: crashedBus(16.5), eye: [4.6, 1.9, 13.2], at: [0.2, 1.55, 4], fov: 30 },

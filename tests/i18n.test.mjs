@@ -949,17 +949,16 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
 
 test('the local missions, the Silberberg and the gastro rooms say their keys, games and next steps in German', async () => {
   setLanguage('de');
-  assert.equal(t('Take a crate from the back of the van'), 'Nimm hinten im Bus eine Kiste');
   // (the moving texts are made with msg(), js/messages.js: made by the mission from a state set up for it, then translated)
   const L = await import('../js/missions-data-local.js');
   const { msg } = await import('../js/messages.js');
   const says = (made, en, de) => { assert.equal(made, en); assert.equal(t(made), de); };
   const beer = L.BEER_MISSION, box = L.BEER_STOPS.find((b) => b.id === 'box');
-  says(beer.objectives[0].check({ mode: 'person' }, { beer: { ...L.createBeerState(), carrying: true, loaded: 1 } }).text, 'Stow them in the back of the van (1/2)', 'Verstau sie hinten im Bus (1/2)');
-  says(beer.objectives[0].check({ mode: 'person' }, { beer: L.createBeerState() }).text, 'Fetch crates at the brewery door (0/2)', 'Hol Kisten an der Brauereitür (0/2)');
+  says(beer.objectives[0].check({ mode: 'person' }, { beer: { ...L.createBeerState(), carrying: true, loaded: 1 } }).text, 'Put them on the van from behind (1/2)', 'Lad sie hinten auf den Bus (1/2)');
+  says(beer.objectives[0].check({ mode: 'person' }, { beer: L.createBeerState() }).text, 'Fetch crates at the brewery gate (0/2)', 'Hol Kisten am Brauereitor (0/2)');
   const atBox = { mode: 'person', x: box.door.x + 30, z: box.door.z };
   says(beer.objectives[5].check(atBox, { beer: { ...L.createBeerState(), van: { x: box.door.x + 1200, z: box.door.z } } }).text, 'The van is 1.2 km away: drive closer to BOX Davos', 'Der Bus ist 1.2 km weg: fahr näher heran · BOX Davos');
-  says(beer.objectives[5].check(atBox, { beer: { ...L.createBeerState(), carrying: true, van: { x: box.door.x + 10, z: box.door.z } } }).text, 'Carry the crate in · 30 m', 'Trag die Kiste hinein · 30 m');
+  says(beer.objectives[5].check(atBox, { beer: { ...L.createBeerState(), carrying: true, van: { x: box.door.x + 10, z: box.door.z } } }).text, 'Carry the crate to the door · 30 m', 'Trag die Kiste zur Tür · 30 m');
   const montana = L.GIPFELI_HOTELS.find((h) => h.id === 'montana'), ride = L.GIPFELI_MISSION.objectives.find((o) => o.id === 'hotel-montana');
   const bike = (min) => ({ mode: 'cyclist', x: montana.road.x + 1300, z: montana.road.z, speed: 5, t: ((min - L.GIPFELI.clockStart) / L.GIPFELI.clockRate) * 1000 });
   says(ride.check(bike(6 * 60 + 52), { gipfeli: { ...L.createGipfeli(), rideStart: 0 } }).text, '6:52 · 8 min to 7:00 · 1.3 km to the Hotel Montana', '6:52 · noch 8 min bis 7:00 · 1.3 km zum Hotel Montana');

@@ -183,6 +183,7 @@ import { buildJenatschstrasse } from './jenatschstrasse.js';
 import { buildRossweidstrasse } from './rossweidstrasse.js';
 import { buildWildenerstrasse } from './wildenerstrasse.js';
 import { buildBolgenstrasse } from './bolgenstrasse.js';
+import { buildBrewery } from './craft-beer-brewery.js';
 import { buildLandwasserstrasse } from './landwasserstrasse.js';
 import { buildLaerchenring } from './laerchenring.js';
 import { buildRiedstrasse } from './riedstrasse.js';
@@ -749,6 +750,7 @@ async function initApp() {
   const rossweidstrasse = skipped('rossweidstrasse') ? { colliders: [] } : buildRossweidstrasse(scene, residentialOptions); // the Rossweidstrasse, the Scalettastrasse, the Symondsstrasse and the Aelastrasse, with the Scarlett, am Hof and the Bellagio (js/rossweidstrasse.js)
   const wildenerstrasse = skipped('wildenerstrasse') ? { colliders: [] } : buildWildenerstrasse(scene, residentialOptions); // the Wildenerstrasse, the Färbistrasse, the Maienstrasse and the Dammweg (js/wildenerstrasse.js)
   const bolgenstrasse = skipped('bolgenstrasse') ? { colliders: [] } : buildBolgenstrasse(scene, residentialOptions); // the Tanzbühlstrasse, the Bolgenstrasse and the Brämabüelstrasse, with Adula, the Bolgenhof and the farms up the Bolgenstrasse (js/bolgenstrasse.js)
+  if (!skipped('bolgenstrasse')) buildBrewery(scene); // the Davoser Craft Beer's gate and yard in its old slaughterhouse (js/craft-beer-brewery.js)
   const landwasserstrasse = skipped('landwasserstrasse') ? { colliders: [] } : buildLandwasserstrasse(scene, residentialOptions); // the Landwasserstrasse, Crestannes and the Clavadelerstrasse, with the KMA's halls (js/landwasserstrasse.js)
   const laerchenring = skipped('laerchenring') ? { colliders: [] } : buildLaerchenring(scene, residentialOptions); // the Lärchenring, the Brämabüelstrasse, the Skistrasse and the Talstrasse's east end, with the Pfarrhaus, the Campanula and the Suvretta (js/laerchenring.js)
   const riedstrasse = skipped('riedstrasse') ? { colliders: [] } : buildRiedstrasse(scene, residentialOptions); // the Riedstrasse, the Flurstrasse and the Lärchenring's lower loop, with the Firnblick and Talstrasse 28 (js/riedstrasse.js)

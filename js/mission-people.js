@@ -251,6 +251,14 @@ const PRINTS = {
     x.fillRect(47, 14, 34, 100); x.fillRect(14, 47, 100, 34); // the white cross on the back
     x.fillRect(178, 24, 28, 80); x.fillRect(152, 50, 80, 28);
   },
+  // the Davoser Craft Beer's shirt: the lettering on the back, small on the chest (js/missions-local.js)
+  craft(x) {
+    x.fillStyle = '#f2cf2b'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (const [cx, cy, k] of [[64, 52, 1], [212, 40, 0.42]]) {
+      x.font = `800 ${30 * k}px system-ui, "Helvetica Neue", Arial, sans-serif`; x.fillText('DAVOSER', cx, cy, 118 * k);
+      x.font = `700 ${17 * k}px system-ui, "Helvetica Neue", Arial, sans-serif`; x.fillText('CRAFT BEER', cx, cy + 25 * k, 104 * k);
+    }
+  },
   badge(x) { x.fillStyle = '#f4f6f7'; x.beginPath(); x.roundRect(146, 34, 92, 60, 6); x.fill(); x.fillStyle = '#c8102e'; x.fillRect(156, 44, 20, 20); x.fillStyle = '#5a636b'; x.fillRect(184, 48, 44, 7); x.fillRect(156, 74, 72, 7); }
 };
 function printTexture(name) {
@@ -270,6 +278,10 @@ function printTexture(name) {
 const NO_BANDS = [9, 9, 9, 9], METAL = 0xa9b0b8, LENS = 0xf08a2e;
 export const OUTFITS = {
   own: {},
+  // the beer round (js/missions-local.js): the brewer in the brewery's shirt, the landlords in black behind an apron
+  brewer: { top: 0x17264f, hem: 0.86, puff: 0.01, sleeves: false, legs: 0x2b3038, shoes: 0x1a1c1f, print: 'craft' },
+  landlord: { top: 0x1c1d20, hem: 0.88, puff: 0.01, sleeves: false, legs: 0x23262c, shoes: 0x17181b, gear: () => [
+    part(boxOf(0.33, 0.44, 0.012, 0, 0.8, 0.15, -0.03), 0x6e2a22, B.PELVIS), part(boxOf(0.35, 0.04, 0.02, 0, 1.03, 0.135), STRAP, B.PELVIS)] },
   medic: {
     top: 0xeef01a, top2: 0xf2591a, split: 1.17, hem: 0.9, puff: 0.012, legs: 0xe8501a, hands: 0x2e6fd6, shoes: 0x17181b, print: 'medic', glow: 0.1,
     band: 0xe3e8ec, bands: [1.145, 1.195, 0.985, 1.03], braces: true, legBands: true,

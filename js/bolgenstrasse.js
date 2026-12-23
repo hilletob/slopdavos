@@ -193,6 +193,7 @@ function wall(B, hi, house, pi, F) {
     const [x, z] = onWall(wallOut(house, Dr.on[0], Dr.on[1]), Dr.s, 0), dx = x - F.a[0], dz = z - F.a[1];
     const sd = dx * F.u[0] + dz * F.u[1];
     if (Math.abs(dx * F.n[0] + dz * F.n[1]) > 0.3 || sd < 0 || sd > F.len) return null;
+    if (Dr.hole !== undefined) return [sd - Dr.w / 2, sd + Dr.w / 2, Dr.hole, true];
     const w = Math.max(BAY * scale, Dr.w + 0.4), k = Math.round((sd - mid) / (BAY * scale));
     const c = Dr.garage ? sd : mid + k * BAY * scale, d0 = Math.max(0, c - w / 2), d1 = Math.min(F.len, c + w / 2);
     return [d0, d1, Dr.garage && !Dr.barn ? groundAlong(F, d0, d1) + 0.02 + (Dr.h || 2.3) + 0.1 : null];
@@ -253,7 +254,7 @@ function wall(B, hi, house, pi, F) {
   }
   for (const { sa, sb, ta, tb, ba, bb, win0, bandTop, doorTop } of merged) {
     if (ta - ba < 0.01 && tb - bb < 0.01) continue;
-    const levels = [win0, bandTop, tBand, doorTop, ...bands].filter((y) => Number.isFinite(y)).sort((p, q) => p - q);
+    const levels = [win0, bandTop, tBand, doorTop, ...bands, ...doorBays.filter((d) => d[3]).map((d) => d[2])].filter((y) => Number.isFinite(y)).sort((p, q) => p - q);
     // the piece cut where its top or foot crosses a level
     const T = (s) => ta + ((tb - ta) * (s - sa)) / (sb - sa), Bt = (s) => ba + ((bb - ba) * (s - sa)) / (sb - sa);
     const cuts = [sa, sb];
@@ -274,6 +275,7 @@ function wall(B, hi, house, pi, F) {
         if (a1 - a0 < 0.002 && b1 - b0 < 0.002) continue;
         const ym = (Math.max(a0, b0) + Math.min(a1, b1)) / 2, yc = (a0 + a1 + b0 + b1) / 4;
         const sm = (s0 + s1) / 2, atDoor = doorBays.some(([d0, d1, top]) => sm > d0 && sm < d1 && ym < (top ?? doorTop));
+        if (doorBays.some(([d0, d1, top, hole]) => hole && sm > d0 && sm < d1 && ym < top)) continue; // (a gate's opening)
         const open = ym >= win0 - 1e-6 && ym <= bandTop + 1e-6 && !atDoor;
         const wood = yc >= tBand;
         const colour = wood ? timberColour(house, part) : bandColour(house, part, yc);
@@ -307,7 +309,7 @@ function wall(B, hi, house, pi, F) {
       for (const s of list) gableWindow(B, F, s, y + W.lo, y + W.hi);
     }
   }
-  plinth(B, house, F, sK, bot);
+  plinth(B, house, F, sK, bot, doorBays.filter((d) => d[3]));
 }
 // A window in a gable: its white frame, a post, its glass (lit at night)
 function gableWindow(B, F, s, lo, up) {
@@ -319,7 +321,7 @@ function gableWindow(B, F, s, lo, up) {
   B.box('trim', F, s - h - 0.1, s + h + 0.1, 0, 0.14, lo - 0.12, lo - 0.05, TRIM.sill);
 }
 // A plinth of grey render along a wall's foot, `plinth` m over the ground where the wall stands free
-function plinth(B, house, F, sK, bot) {
+function plinth(B, house, F, sK, bot, holes = []) {
   const h = house.plinth || 0.3, n = Math.max(1, Math.ceil(F.len / 1.0));
   // (its stretches 1 m each, merged where the ground runs straight under them)
   const g = (s) => groundHeight(...onWall(F, s, 0.3));
@@ -330,8 +332,10 @@ function plinth(B, house, F, sK, bot) {
     if (Math.abs(g(a) + ((g(b) - g(a)) * (m - a)) / (b - a) - g(m)) > 0.08 || cov(m) !== cov(b) || cov(a) !== cov(m)) cuts.push(m);
   }
   cuts.push(F.len);
+  if (holes.length) { cuts.push(...holes.flatMap(([d0, d1]) => [d0, d1])); cuts.sort((p, q) => p - q); }
   for (let k = 0; k + 1 < cuts.length; k++) {
     const a = cuts[k], b = cuts[k + 1];
+    if (b - a < 1e-4 || holes.some(([d0, d1]) => (a + b) / 2 > d0 && (a + b) / 2 < d1)) continue;
     const ia = Math.round((a / F.len) * (sK.length - 1)), ib = Math.round((b / F.len) * (sK.length - 1));
     if (bot[ia] > house.base + 0.01 || bot[ib] > house.base + 0.01) continue;
     const ga = groundHeight(...onWall(F, a, 0.3)) + h, gb = groundHeight(...onWall(F, b, 0.3)) + h;
@@ -507,6 +511,7 @@ function face(B, F, a, b, o, y0, y1, colour) {
 // A door: a leaf in its colour in a frame, a step before it, a canopy over it; a garage's: an up-and-over door; a barn's:
 // two leaves of planks (faces before the wall, no boxes: their edges are centimetres)
 function door(B, house, Dr) {
+  if (Dr.hole !== undefined) return;
   const F = wallOut(house, Dr.on[0], Dr.on[1]), h = Dr.w / 2;
   if (Dr.barn) {
     const g = groundAlong(F, Dr.s - h, Dr.s + h) + 0.02, top = g + 2.8;

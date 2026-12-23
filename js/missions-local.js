@@ -8,7 +8,7 @@ import { logoIndex, logoFor, logoImage, drawLogo } from './logos.js';
 import { QUALITY } from './quality.js';
 import { t as tr } from './i18n.js'; // (tr: the games below keep their `t` for times and the tennis state)
 import {
-  BREWERY, BEER_STOPS, beerStep,
+  BREWERY, BEER, BEERS, BEER_STOPS, BEER_CRATES, beerStep, beerCareStep, cratesGone,
   GIPFELI, rollStep, rollPoints, rollVerdict, gipfeliNext, gipfeliScore,
   RACLETTE, createRaclette, racletteStep, racletteScrape, meltGrade,
   IBEX, legalIbex, ibexLabel, ibexScale, ibexRayHit, ballistics, ibexAlarm, herdCentre, stepHerd, huntShoot,
@@ -17,6 +17,9 @@ import {
   SLIDE, slideLength, slideCenterline, createRider, stepRider, slideAt, thetaEq,
   KIRCHNER, KIRCHNER_PALETTE, kirchnerIndex, nearestPalette, gridMode, templateEdges, scorePainting
 } from './missions-data-local.js';
+import { Cast, Poser, ease, fewer, turnTowards, waveElbow, waveTarget } from './mission-people.js';
+import { CRATE, GATE_FACING, GATE_MIDDLE, atGate, breweryMaterial, brewhouse, crateGeometry, setBreweryGate } from './craft-beer-brewery.js';
+import { particles } from './missions-kit.js';
 import { el } from './dom.js';
 import { msg } from './messages.js';
 import { KEYS } from './storage-keys.js';
@@ -24,8 +27,9 @@ import { KEYS } from './storage-keys.js';
 // js/missions-local.js
 // The runtime of the eight missions at real places of Davos (js/missions-data-local.js has their definitions and the
 // games' pure logic): js/missions.js merges LOCAL_FEATURES into its features, a mission asks for one by def.features.
-//  - beerVan: the crates (a roof rack on the VW T3, a stack at the brewery door, the one in the player's arms) and the
-//    brewery's logo on the van's flanks while the mission runs; the crate logic in js/missions-data-local.js beerStep.
+//  - beerVan: the brewery's gate rolling up on the brewhouse (js/craft-beer-brewery.js), the crates (a roof rack on the VW
+//    T3, a stack in the gate, those in the player's arms, its hands on the handles), the brewer and the landlords, the
+//    bottles breaking; the logic in js/missions-data-local.js beerStep and beerCareStep.
 //  - gipfeli / raclette / kirchner: a mini game on a canvas over the view (the walker waits meanwhile); the Kirchner
 //    easel takes the view from the renderer for its template.
 //  - ibexHunt: the herd on the steep flank (simple models: body, legs, curved horns), the rifle with its scope view
@@ -38,6 +42,7 @@ import { KEYS } from './storage-keys.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const LIFT = 420; // m: the stages float this high above their door
+const workGround = (_owner, x, z) => surfaceHeight(x, z);
 const live = (run) => run.phase === 'running' || run.phase === 'ready';
 const isTouch = () => document.body.classList.contains('touch-enabled') || matchMedia('(pointer: coarse)').matches;
 
@@ -121,18 +126,6 @@ function disposeTree(root) {
   });
   for (const g of geometries) g.dispose();
   for (const m of materials) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); }
-}
-/** Text on a canvas, on a plane (unlit) */
-function textPlane(text, w, h, { fg = '#fff', bg = 'rgba(0,0,0,0)', font = '800 120px Inter, Arial, sans-serif' } = {}) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = Math.max(32, Math.round(512 * (h / w)));
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = fg;
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width * 0.94);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return meshOf(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicNodeMaterial({ map: tex, transparent: true, depthWrite: false }));
 }
 /** A canvas sized for the device's pixels, drawn in CSS px */
 function hiCanvas(w, h) {
@@ -288,103 +281,267 @@ function keyHints(run, list, when, replace) {
 // =====================================================================================================================
 // 1. The beer van
 // =====================================================================================================================
-const NAVY = '#0b2a5b', GOLD = '#f5c518';
-function crateGeometry() {
-  const parts = [box(0.42, 0.26, 0.32, 0, 0.13, 0, NAVY), box(0.44, 0.03, 0.34, 0, 0.255, 0, '#142f66')];
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
-    const g = new THREE.CylinderGeometry(0.022, 0.022, 0.05, 6);
-    g.translate(-0.15 + i * 0.1, 0.29, -0.1 + j * 0.1);
-    parts.push(paint(g, GOLD));
+const NAVY = '#14295c', GOLD = '#f2cf2b';
+const HOLD = { out: 0.36, up: 0.9, half: 0.2, grip: 0.17 }; // m: a crate in one's arms: before the body, its floor over the feet, the handles
+const G_STACK = GATE_MIDDLE + 0.95; // (where the crates stand in the gate, along its wall)
+const VAN_SLOTS = Array.from({ length: 6 }, (_, k) => [k % 2 ? 0.27 : -0.27, 2.045, 0.5 - Math.floor(k / 2) * 0.62]);
+/** What the landlords say, taking the crate over: a word of their own each, another when bottles are missing */
+const LANDLORDS = {
+  rotliechtli: msg('Red Ale for the Rot Liechtli: who else!', 'Red Ale fürs Rot Liechtli, passt!'),
+  exbar: msg('Just in time, the last IPA went out an hour ago.', 'Gerade rechtzeitig, das letzte IPA ging vor einer Stunde raus.'),
+  laonda: msg('Lovely and cold, straight into the fridge.', 'Schön kalt, die kommt gleich in den Kühlschrank.'),
+  dorfkeller: msg('The porter! The regulars have been asking.', 'Das Porter! Die Stammgäste fragen schon danach.'),
+  box: msg('Two crates, perfect. Tonight it gets loud.', 'Zwei Kisten, perfekt. Heute wird es laut.')
+};
+const SHARDS = msg('Hm, something is clinking in there … never mind, cheers!', 'Hm, da scherbelt etwas … egal, merci!');
+
+/** A clink of bottles, or glass breaking */
+function glassSound(run, broken) {
+  const a = run.hooks.audio;
+  if (!a || !a.enabled || !a.context || a.context.state !== 'running' || !a.mix) return;
+  const ctx = a.context, t = ctx.currentTime, tones = broken ? 7 : 3;
+  for (let i = 0; i < tones; i++) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), at = t + i * (broken ? 0.028 : 0.045) * (0.6 + Math.random());
+    o.frequency.value = 2300 + Math.random() * (broken ? 4200 : 1500);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(broken ? 0.13 : 0.07, at + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, at + (broken ? 0.22 : 0.14));
+    o.connect(g).connect(a.mix); o.start(at); o.stop(at + 0.3);
   }
-  return merged(parts);
+  if (broken) blip(run, 'scrape');
+}
+
+const _at = new THREE.Vector3(), _to = new THREE.Vector3(), _hand = new THREE.Vector3(), _pole = new THREE.Vector3();
+/** Where a crate is in the arms of someone standing at (x, y, z) facing `yaw`, their body `bob` m up in the stride */
+const heldAt = (out, x, y, z, yaw, bob = 0) => out.set(x + Math.sin(yaw) * HOLD.out, y + HOLD.up + bob, z + Math.cos(yaw) * HOLD.out);
+/** Both hands of a figure (js/mission-people.js Poser) on the handles of a crate at `c`, turned by `yaw` */
+function handsOn(poser, c, yaw, k = 1) {
+  const lx = Math.cos(yaw), lz = -Math.sin(yaw);
+  for (const [i, s] of [[0, 1], [1, -1]]) {
+    _hand.set(c.x + lx * s * HOLD.half, c.y + HOLD.grip, c.z + lz * s * HOLD.half);
+    poser.reach(i, _hand, _pole.set(lx * s * 0.7 - Math.sin(yaw) * 0.5, -1, lz * s * 0.7 - Math.cos(yaw) * 0.5), k);
+  }
 }
 
 const BEER_FEATURE = {
   setup(run) {
-    const cm = run.hooks.controllerManager;
-    const bv = run.bv = { crateGeo: crateGeometry(), mat: litMat(), rack: new THREE.Group(), slots: [], decals: [], doorStack: [], carry: null, last: null };
+    const cm = run.hooks.controllerManager, mat = breweryMaterial();
+    const bv = run.bv = { mat, rack: new THREE.Group(), slots: [], stack: [], full: {}, gate: 0, room: null, shake: 0, held: null, give: 0, waveT: 0, says: null, foam: [], ownPose: false };
+    for (const [id, b] of Object.entries(BEERS)) bv.full[id] = crateGeometry(b.colour);
+    bv.empty = crateGeometry(GOLD, true);
+    const crate = (parent) => { const m = meshOf(bv.full.red, mat); m.visible = false; m.castShadow = true; m.userData.dynamic = true; parent.add(m); return m; };
+    // the van: a roof rack for six crates with two straps over them, the brewery's logo on both flanks
     bv.rack.name = 'BeerRack';
-    // the roof rack: a frame of bars and six crates (two rows of three)
-    bv.rack.add(meshOf(merged([box(1.5, 0.04, 0.05, 0, 1.99, 1.0, '#222'), box(1.5, 0.04, 0.05, 0, 1.99, -1.6, '#222'), box(0.05, 0.08, 2.65, 0.72, 2.02, -0.3, '#333'), box(0.05, 0.08, 2.65, -0.72, 2.02, -0.3, '#333')]), bv.mat));
-    for (let k = 0; k < 6; k++) {
-      const m = meshOf(bv.crateGeo, bv.mat);
-      m.position.set(k % 2 ? 0.3 : -0.3, 2.02, 0.55 - Math.floor(k / 2) * 0.62);
-      m.visible = false;
-      bv.rack.add(m); bv.slots.push(m);
+    const frame = [];
+    for (const z of [1.0, 0.2, -0.75, -1.6]) frame.push(box(1.5, 0.035, 0.05, 0, 2.02, z, '#2a2d31'));
+    for (const x of [-0.74, 0.74]) frame.push(box(0.04, 0.09, 2.65, x, 2.06, -0.3, '#3a3e43'), ...[0.95, -0.3, -1.55].map((z) => box(0.05, 0.14, 0.05, x, 1.97, z, '#3a3e43')));
+    bv.rackMat = litMat();
+    bv.rack.add(meshOf(merged(frame), bv.rackMat));
+    bv.straps = meshOf(merged([0.5, -0.12, -0.74].flatMap((z) => [box(1.12, 0.008, 0.035, 0, 2.33, z, '#e2662a'), ...[-0.56, 0.56].map((x) => box(0.008, 0.29, 0.035, x, 2.19, z, '#e2662a'))])), bv.rackMat);
+    bv.rack.add(bv.straps);
+    for (const at of VAN_SLOTS) { const m = crate(bv.rack); m.position.set(...at); bv.slots.push(m); }
+    const c = document.createElement('canvas'); c.width = 512; c.height = 160;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const g = c.getContext('2d');
+    g.fillStyle = NAVY; g.beginPath(); g.roundRect(4, 4, 504, 152, 26); g.fill();
+    logoIndex().then((index) => { const e = logoFor(index, BREWERY.name); return e && logoImage(e).then((img) => { if (!run.disposed) { drawLogo(g, img, e.aspect, 16, 10, 480, 140); tex.needsUpdate = true; } }); }).catch(() => {});
+    const flank = new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.6 });
+    for (const side of [-1, 1]) {
+      const d = meshOf(new THREE.PlaneGeometry(1.7, 0.53), flank);
+      d.position.set(side * 0.938, 0.95, -0.55); d.rotation.y = side * Math.PI / 2;
+      bv.rack.add(d);
     }
     const car = cm.entities.car;
     (car.chassisPivot || car.mesh).add(bv.rack);
-    run.cleanups.push(() => { bv.rack.removeFromParent(); disposeTree(bv.rack); });
-    // the logo on both flanks (js/logos.js: assets/logos/davoser-craft-beer.png)
-    logoIndex().then((index) => {
-      const e = logoFor(index, BREWERY.name);
-      if (!e || run.disposed) return null;
-      return logoImage(e).then((img) => {
-        if (run.disposed) return;
-        const c = document.createElement('canvas'); c.width = 512; c.height = 160;
-        const g = c.getContext('2d');
-        g.fillStyle = NAVY; g.beginPath(); g.roundRect(4, 4, 504, 152, 26); g.fill();
-        drawLogo(g, img, e.aspect, 16, 10, 480, 140);
-        const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-        const mat = new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.6 });
-        // the brewery's board over its door, facing the lane
-        const door = BREWERY.door, out = BREWERY.facing;
-        const board = meshOf(new THREE.PlaneGeometry(2.4, 0.75), mat);
-        board.position.set(door.x - Math.sin(out) * 1.15, surfaceHeight(door.x, door.z) + 3.1, door.z - Math.cos(out) * 1.15);
-        board.rotation.y = out;
-        board.updateMatrixWorld();
-        run.group.add(board);
-        for (const side of [-1, 1]) {
-          const d = meshOf(new THREE.PlaneGeometry(1.7, 0.53), mat);
-          d.position.set(side * 0.938, 0.95, -0.55);
-          d.rotation.y = side * Math.PI / 2;
-          bv.rack.add(d); bv.decals.push(d);
-        }
-      });
-    }).catch(() => {});
-    // the stack at the brewery door and the crate in the arms
-    const door = BREWERY.door, y0 = surfaceHeight(door.x, door.z);
+    run.cleanups.push(() => {
+      bv.rack.removeFromParent();
+      for (const x of [bv.rackMat, flank, tex, bv.empty, ...Object.values(bv.full)]) x.dispose();
+      bv.rack.traverse((o) => { if (o.isMesh && !bv.slots.includes(o)) o.geometry.dispose(); });
+    });
+    // the stack in the gate (on a pallet), the crate in the arms, the one a landlord has taken over
+    const [px, pz] = atGate(G_STACK, 0.55), y0 = surfaceHeight(px, pz) + 0.02;
+    const pallet = meshOf(merged([...[-0.32, 0, 0.32].map((z) => box(1.0, 0.09, 0.09, 0, 0.045, z, '#8a6a45')), ...[-0.36, -0.18, 0, 0.18, 0.36].map((z) => box(1.0, 0.022, 0.12, 0, 0.1, z, '#a98455'))]), bv.rackMat);
+    pallet.position.set(px, y0, pz); pallet.rotation.y = GATE_FACING;
+    run.group.add(pallet);
     for (let k = 0; k < 6; k++) {
-      const m = meshOf(bv.crateGeo, bv.mat);
-      m.position.set(door.x + 1.2 + (k % 2) * 0.46, y0 + Math.floor(k / 2) * 0.3, door.z + 0.9);
-      m.updateMatrix();
-      run.group.add(m); bv.doorStack.push(m);
+      const m = crate(run.group), [x, z] = atGate(G_STACK + (k % 2 ? 0.23 : -0.23), 0.55 + (k % 3) * 0.012);
+      m.position.set(x, y0 + 0.112 + Math.floor(k / 2) * CRATE.h, z); m.rotation.y = GATE_FACING;
+      bv.stack.push(m);
     }
-    bv.carry = meshOf(bv.crateGeo, bv.mat);
-    bv.carry.visible = false;
-    run.group.add(bv.carry);
+    bv.carry = [crate(run.group), crate(run.group), crate(run.group)];
+    bv.taken = crate(run.group);
+    // the people: the brewer at the gate, the landlords at their doors (one of them on the small screen)
+    const cast = bv.cast = new Cast(run, fewer() ? 2 : 3);
+    bv.brewer = cast.add({ model: 'm02', outfit: 'brewer', seed: 0.37, tall: 1.03 });
+    bv.hosts = fewer() ? [cast.add({ model: 'f02', outfit: 'landlord', seed: 0.62, female: true })]
+      : [cast.add({ model: 'm04', outfit: 'landlord', seed: 0.18 }), cast.add({ model: 'f02', outfit: 'landlord', seed: 0.62, female: true })];
+    // the player's own arms: the walk as ever, then the hands on the crate
+    const rig = cm.entities.person.rig;
+    bv.arms = Object.assign(Object.create(Poser.prototype), { rig, saved: new Float32Array(rig.pose.length) });
+    bv.pose = (dt, p) => BEER_FEATURE.carryPose(run, dt, p, cm);
+    run.cleanups.push(() => { if (cm.personPoser === bv.pose) cm.personPoser = null; bv.room?.removeFromParent(); bv.room?.geometry.dispose(); bv.room?.material.dispose(); setBreweryGate(0); });
     bv.hud = bottomHud(run);
+    bv.particles = particles(run);
     addStyle(run);
   },
-  reset(run) { run.bv.last = null; },
+  reset(run) {
+    const bv = run.bv, [bx, bz] = atGate(GATE_MIDDLE - 0.55, 0.45);
+    Object.assign(bv, { gate: 0, shake: 0, held: null, give: 0, waveT: 0, says: null, takenAt: -1 });
+    bv.brewer.place(bx, bz, GATE_FACING, workGround);
+    bv.brewer.shown = true;
+    for (const h of bv.hosts) { h.shown = false; h.stop = -1; h.has = null; }
+    bv.taken.visible = false;
+    bv.hud.key = '';
+  },
   teardown() {},
   update(run, ctx, dt, cm) {
-    const bv = run.bv, st = run.state.beer;
-    const car = cm.entities.car;
+    const bv = run.bv, st = run.state.beer, care = run.state.care, car = cm.entities.car;
     const f = { x: Math.sin(car.heading), z: Math.cos(car.heading) };
     st.van = { x: car.position.x - f.x * 2.6, z: car.position.z - f.z * 2.6 };
     if (!live(run)) return;
     const stop = run.index >= 1 ? BEER_STOPS[run.index - 1] : null;
-    const what = beerStep(st, ctx, st.van, stop);
-    if (what === 'deliver') { blip(run, 'good'); bv.hud.flash(tr(msg('Delivered: {what}', 'Abgegeben: {what|t}', { what: stop.name }))); }
-    else if (what === 'pick' || what === 'stow') blip(run, 'pock');
+    // the empties of the last bar go on the van first: at its back, or as one gets in
+    if (care.carryEmpty && (ctx.mode === 'car' || Math.hypot(ctx.x - st.van.x, ctx.z - st.van.z) < BEER.vanR)) { care.carryEmpty = false; care.empties++; glassSound(run, false); }
+    const what = care.carryEmpty ? null : beerStep(st, ctx, st.van, stop);
+    if (what) {
+      if (what === 'deliver') {
+        care.carryEmpty = run.index < BEER_STOPS.length;
+        blip(run, 'good');
+        bv.hud.flash(tr(msg('Delivered: {what}', 'Abgegeben: {what|t}', { what: stop.name })));
+        bv.says = { text: tr(care.broken - (care.told || 0) > 2 ? SHARDS : LANDLORDS[stop.id]), t: 5 };
+        care.told = care.broken;
+      } else glassSound(run, false);
+      if (what === 'stow' && st.phase === 'deliver') { bv.waveT = 9; bv.says = { text: tr(msg('All aboard. And gently: they are full!', 'Alles drauf. Und fahr sanft: Die sind voll!')), t: 5 }; }
+    }
+    const n = beerCareStep(care, st, ctx, { vx: f.x * car.speed + (car.vx || 0), vz: f.z * car.speed + (car.vz || 0), heading: car.heading }, dt);
+    if (n > 0) {
+      glassSound(run, true);
+      bv.shake = 1;
+      bv.hud.flash(tr(msg('Broken: −{n}', 'Zerbrochen: −{n}', { n })), true);
+      const at = ctx.mode === 'car' ? { x: car.position.x - f.x * 0.2, y: car.position.y + 2.3, z: car.position.z - f.z * 0.2 } : { x: ctx.x + f.x * 0.3, y: ctx.y + 1.1, z: ctx.z };
+      for (let k = 0; k < Math.min(24, 8 + n * 3); k++) { // (foam and brown splinters)
+        const glass = k % 3 === 0;
+        bv.particles.spawn({ ...at, vx: (Math.random() - 0.5) * 3 + (car.vx || 0), vy: 1 + Math.random() * 2.4, vz: (Math.random() - 0.5) * 3, gravity: 9, drag: 0.8, life: 0.9, size0: glass ? 0.05 : 0.09, size1: glass ? 0.05 : 0.24, alpha: glass ? 1 : 0.75, r: glass ? 0.28 : 1, g: glass ? 0.14 : 0.95, b: glass ? 0.05 : 0.82 });
+      }
+    }
+    // (the walker's hands are the mission's while there is a crate in them)
+    const hold = ctx.mode === 'person' && (st.carrying || care.carryEmpty);
+    if (hold && !cm.personPoser) cm.personPoser = bv.pose;
+    else if (!hold && cm.personPoser === bv.pose) cm.personPoser = null;
+  },
+  /** The controllers' personPoser with a crate in the arms: the walk as ever, the hands on the handles */
+  carryPose(run, dt, p, cm) {
+    const bv = run.bv, air = p.position.y - cm.getGroundHeight(p.position.x, p.position.z, 'person', p.position.y);
+    p.rig.update(dt, p.position.x, p.position.z, p.heading, (c, x, z, near) => c.getGroundHeight(x, z, 'person', near), cm, air > 0.02 ? air : 0);
+    heldAt(_at, p.position.x, p.position.y, p.position.z, p.heading, (p.rig.pose[5] - p.position.y) * 0.8);
+    bv.held ??= new THREE.Vector3();
+    bv.held.copy(_at);
+    // (handing over: the arms go with the crate as far as they reach)
+    if (bv.give > 0 && bv.giveTo) bv.held.lerp(bv.giveTo, Math.min(0.45, bv.give));
+    handsOn(bv.arms, bv.held, p.heading);
   },
   after(run, ctx, dt, cm) {
-    const bv = run.bv, st = run.state.beer;
-    const inVan = st.phase === 'load' ? st.loaded * 3 : Math.max(0, 6 - st.delivered - (st.carrying ? 1 : 0));
-    bv.slots.forEach((m, k) => { m.visible = k < inVan; });
-    const atDoor = st.phase === 'load' ? 6 - st.loaded * 3 - (st.carrying ? 3 : 0) : 0;
-    bv.doorStack.forEach((m, k) => { m.visible = k < atDoor; });
-    const p = cm.entities.person;
-    bv.carry.visible = st.carrying && ctx.mode === 'person';
-    if (bv.carry.visible) {
-      const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
-      bv.carry.position.set(p.position.x + fx * 0.38, p.position.y + 0.82, p.position.z + fz * 0.38);
-      bv.carry.rotation.y = p.heading;
-      bv.carry.scale.setScalar(st.phase === 'load' ? 1.15 : 1);
+    const bv = run.bv, st = run.state.beer, care = run.state.care, p = cm.entities.person, on = live(run);
+    const loading = st.phase === 'load', gone = cratesGone(st), next = run.index >= 1 ? BEER_STOPS[run.index - 1] : null;
+    // --- the crates: what stands in the gate, on the roof, in the arms. The order of the round is BEER_CRATES'
+    const [perTrip, inHand] = [3, st.carrying ? (loading ? 3 : 1) : 0];
+    const waiting = loading ? BEER_CRATES.length - st.loaded * perTrip - inHand : 0;
+    bv.stack.forEach((m, k) => { m.visible = k < waiting; if (m.visible) m.geometry = bv.full[BEER_CRATES[BEER_CRATES.length - 1 - k]]; });
+    bv.shake = Math.max(0, bv.shake - dt * 1.4);
+    const rough = ctx.mode === 'car' && care.rough > 0 ? 0.35 : 0, w = Math.max(bv.shake, rough);
+    const aboard = loading ? st.loaded * perTrip : BEER_CRATES.length;
+    let any = false;
+    bv.slots.forEach((m, k) => {
+      // (a slot holds its full crate until its bar has it, then the empties brought back)
+      const full = k < aboard && k >= gone + (loading ? 0 : inHand), empty = !full && !loading && k < care.empties;
+      m.visible = full || empty; any ||= m.visible;
+      if (!m.visible) return;
+      m.geometry = full ? bv.full[BEER_CRATES[k]] : bv.empty;
+      const [x, y, z] = VAN_SLOTS[k], s = Math.sin(ctx.t / 31 + k * 2.1) * w;
+      m.position.set(x + s * 0.02, y + Math.abs(s) * 0.03, z); m.rotation.set(s * 0.05, s * 0.06, s * 0.05);
+    });
+    bv.straps.visible = any;
+    // --- the arms
+    const walking = ctx.mode === 'person', holding = walking && on && (st.carrying || care.carryEmpty) && bv.held;
+    bv.carry.forEach((m, k) => {
+      m.visible = !!holding && k < (care.carryEmpty ? 1 : inHand);
+      if (!m.visible) return;
+      m.geometry = care.carryEmpty ? bv.empty : bv.full[BEER_CRATES[loading ? st.loaded * perTrip + k : gone]];
+      m.position.copy(bv.held); m.position.y += k * CRATE.h; m.rotation.set(0, p.heading, 0);
+    });
+    if (!st.carrying && !care.carryEmpty) bv.held = null;
+    BEER_FEATURE.people(run, ctx, dt, cm, next);
+    bv.particles.update(dt, ctx.camera);
+    // --- the HUD: the crates in their beers' colours, the bottles, what the next bar has ordered
+    bv.hud.show(on);
+    bv.hud.hud.style.marginBottom = ctx.mode === 'car' ? '52px' : ''; // (clear of the prompt to get out)
+    if (bv.says && (bv.says.t -= dt) <= 0) bv.says = null;
+    const key = `${gone}/${inHand}/${loading}/${st.loaded}/${care.broken}/${care.carryEmpty}/${run.index}/${bv.says?.text}`;
+    if (key !== bv.hud.key) {
+      bv.hud.key = key;
+      const chips = BEER_CRATES.map((b, k) => {
+        const state = k < gone ? 'opacity:.22' : loading && k >= st.loaded * perTrip ? 'opacity:.5' : '';
+        return `<i style="display:inline-block;width:13px;height:10px;margin:0 2px;border-radius:2px;border:1.5px solid ${BEERS[b].colour};background:${k < gone ? 'transparent' : BEERS[b].colour};${state}"></i>`;
+      }).join('');
+      const total = BEER.bottles * BEER_CRATES.length;
+      const line = bv.says ? `«${bv.says.text}»` : care.carryEmpty ? tr('Take the empties back to the van') : next ? `${next.name}: ${next.crates > 1 ? `${next.crates} × ` : ''}${BEERS[next.beer].name}` : tr('Six crates for five bars');
+      bv.hud.set(`${chips} &nbsp;<b${care.broken ? ' style="color:#ff9d7a"' : ''}>${total - care.broken}</b>/${total} ${tr('bottles')}<br>${line}`);
     }
-    bv.hud.show(run.phase === 'running' || run.phase === 'ready');
-    bv.hud.set(`<b>${st.delivered}/${BEER_STOPS.length}</b> ${tr('bars')} · ${tr('crates on the roof')} ${inVan}${st.carrying ? ` · ${tr('carrying a crate')}` : ''}`);
+  },
+  /** The brewer and the landlords, the gate and the brewhouse behind it */
+  people(run, ctx, dt, cm, next) {
+    const bv = run.bv, st = run.state.beer, car = cm.entities.car, loading = st.phase === 'load';
+    const eye = _to.set(ctx.x, ctx.y + (ctx.mode === 'person' ? 1.6 : 1.2), ctx.z);
+    const away = Math.hypot(ctx.x - BREWERY.door.x, ctx.z - BREWERY.door.z), near = away < 90;
+    // the gate: up while the crates come out, down again once the van has left the yard
+    const wants = loading || away < 25 ? 1 : 0;
+    if (near && wants && !bv.room) { bv.room = brewhouse(); run.group.add(bv.room); }
+    bv.gate += Math.max(-dt * 0.45, Math.min(dt * 0.45, wants - bv.gate));
+    setBreweryGate(ease(bv.gate));
+    if (bv.room) bv.room.visible = bv.gate > 0.01 && near;
+    const b = bv.brewer;
+    b.shown = near;
+    if (near) {
+      const toYou = Math.atan2(ctx.x - b.x, ctx.z - b.z), turn = away < 14 ? toYou : GATE_FACING;
+      b.step(dt, b.x, b.z, turnTowards(b.yaw, turn, dt * 2.2), workGround);
+      bv.waveT = Math.max(0, bv.waveT - dt);
+      const k = !loading && bv.waveT > 0 && ctx.mode === 'car' ? 1 : 0;
+      b.waveK = (b.waveK || 0) + (k - (b.waveK || 0)) * Math.min(1, dt * 6);
+      if (b.waveK > 0.02) b.reach(1, waveTarget(_hand, b, workGround(null, b.x, b.z), ctx.t / 1000), waveElbow(_pole, b), b.waveK);
+      b.look(dt, eye);
+    }
+    // the landlords: the next stop's comes out as the van draws near, waves it in, takes the crate over
+    if (next) {
+      const i = run.index - 1, h = bv.hosts[i % bv.hosts.length];
+      if (h.stop !== i && Math.hypot(ctx.x - next.door.x, ctx.z - next.door.z) < 80) {
+        const yaw = Math.atan2(next.road.x - next.door.x, next.road.z - next.door.z);
+        h.stop = i; h.has = null; h.shown = true; h.home = { x: next.door.x, z: next.door.z, yaw };
+        h.place(next.door.x, next.door.z, yaw, workGround);
+      }
+    }
+    bv.give = 0; bv.taken.visible = false;
+    for (const h of bv.hosts) {
+      if (h.stop < 0) continue;
+      const stop = BEER_STOPS[h.stop], serving = next === stop, d = Math.hypot(ctx.x - h.x, ctx.z - h.z);
+      h.shown = d < 90;
+      if (!h.shown) { if (!serving) h.stop = -1; continue; }
+      const meet = serving && st.carrying && ctx.mode === 'person' && d < 7, toYou = Math.atan2(ctx.x - h.x, ctx.z - h.z);
+      if (meet && d > 0.95) h.walk(dt, ctx.x - Math.sin(toYou) * 0.85, ctx.z - Math.cos(toYou) * 0.85, 1.5, toYou, workGround);
+      else if (!meet && Math.hypot(h.x - h.home.x, h.z - h.home.z) > 0.25) h.walk(dt, h.home.x, h.home.z, 1.2, h.home.yaw, workGround);
+      else h.step(dt, h.x, h.z, turnTowards(h.yaw, d < 16 ? toYou : h.home.yaw, dt * 3), workGround);
+      const y = workGround(null, h.x, h.z), k = meet ? st.doorT / BEER.handover : 0;
+      const wave = serving && ctx.mode === 'car' && d < 45 && Math.abs(car.speed) > 0.6 ? 1 : 0;
+      h.waveK = (h.waveK || 0) + (wave - (h.waveK || 0)) * Math.min(1, dt * 6);
+      if (h.waveK > 0.02) h.reach(1, waveTarget(_hand, h, y, ctx.t / 1000), waveElbow(_pole, h), h.waveK);
+      // (the crate: between the two while it is handed over, then in the landlord's arms)
+      heldAt(_at, h.x, y, h.z, h.yaw);
+      if (k > 0) { bv.give = ease(k) * 0.9; bv.giveTo = (bv.giveTo || new THREE.Vector3()).copy(_at); handsOn(h, bv.held || _at, h.yaw, ease(k * 2)); }
+      const mine = h.stop < st.delivered ? stop.crates : serving ? st.part || 0 : 0;
+      if (mine && !k) {
+        handsOn(h, _at, h.yaw);
+        bv.taken.visible = true; bv.taken.geometry = bv.full[stop.beer]; bv.taken.position.copy(_at); bv.taken.rotation.set(0, h.yaw, 0);
+      }
+      h.look(dt, eye);
+    }
+    bv.cast.flush();
   }
 };
 

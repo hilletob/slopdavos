@@ -6,6 +6,14 @@ export const CHANGELOG = [
     date: '2026-12-23',
     models: [
       {
+        id: 'brauerei',
+        title: { de: 'Brauerei Davoser Craft Beer', en: 'Davoser Craft Beer brewery' },
+        text: {
+          de: 'Der alte Schlachthof hinter dem Bahnhof Davos Platz sah aus wie ein Wohnblock mit Holzbalkonen. Jetzt hat er sein blaues Rolltor mit dem Wildmannli, nach einem Foto gebaut. In der Bierlieferung geht es auf und zeigt die Sudkessel, die Kisten sind voller Flaschen, und an den Türen der Bars wartet jemand auf die Lieferung.',
+          en: 'The old slaughterhouse behind Davos Platz station looked like a block of flats with timber balconies. It now has its blue roller gate with the brewery’s Wildmannli, built after a photograph. In the beer round it rolls up and shows the brewing vessels, the crates are full of bottles, and someone waits for the delivery at each bar’s door.'
+        }
+      },
+      {
         id: 'langlauf', shots: ['langlauf-skating'],
         title: { de: 'Langläuferinnen und Langläufer', en: 'Cross-country skiers' },
         text: {
