@@ -54,7 +54,8 @@ function keyboardHarness(nyc = {}) {
       './landmarks.js': {},
       './snowcat.js': snowcat,
       './track-setter.js': require('../js/track-setter.js'),
-      './vehicle-specs.js': require('../js/vehicle-specs.js')
+      './vehicle-specs.js': require('../js/vehicle-specs.js'),
+      './vehicle-dynamics.js': require('../js/vehicle-dynamics.js')
     }
   });
   // Exercise the production event handlers without constructing the scene's 3D models.

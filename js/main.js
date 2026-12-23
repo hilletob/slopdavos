@@ -304,6 +304,7 @@ import { buildGta, hasGtaState } from './gta.js';
 import { createCockpits } from './cockpit.js';
 import { buildSideIncome } from './side-income-world.js';
 import { buildHomebase } from './homebase-world.js';
+import { BASES } from './homebase.js';
 import { buildStory } from './story-world.js';
 import { wefAt } from './homebase.js';
 import { createPlayStats, travelKind } from './play-stats.js';
@@ -1204,6 +1205,7 @@ async function initApp() {
   const elCamera = document.getElementById('hud-active-camera');
   const elSpeed = document.getElementById('hud-speed');
   const elSpeedMeter = document.getElementById('hud-speed-meter');
+  const elCondition = document.getElementById('hud-condition');
   const elAltitude = document.getElementById('hud-altitude');
   const elLocation = document.getElementById('hud-location');
   const elControlsHint = document.getElementById('hud-controls-hint');
@@ -1618,6 +1620,8 @@ async function initApp() {
   const sideIncome = buildSideIncome({ scene, controllerManager, missions, mapSystem, gta, vbd, wallet: missions.wallet, flashFrancs: missions.flashFrancs, guests: trafficSystem.guests });
   // The player's homes (js/homebase-world.js): for sale at their doors, their cars in the bays, let during the WEF
   const homebase = buildHomebase({ scene, controllerManager, missions, mapSystem, gta, wallet: missions.wallet, flashFrancs: missions.flashFrancs, say: sideIncome.say, fastForward, teleport: userTeleport, salary: () => missions.salaryPerHour() });
+  // What js/gta-damage.js needs of the rest: the rain on the road, the word at the top, the homes' yards
+  Object.assign(gta.damage, { weather: () => weatherNow, say: sideIncome.say, homes: () => BASES.filter((b) => homebase.store.has(b.id)).map((b) => b.door) });
   // «Hochsaison» (js/story-world.js): the story's chapters over the money, the missions and the homes; a thread, no mode
   const story = buildStory({ missions, wallet: missions.wallet, homebase, say: sideIncome.say, teleport: userTeleport });
   actions.layer('look', [hint(['Drag'], 'Orbit', () => modeNow() !== 'helicopter')]);
@@ -1951,6 +1955,12 @@ async function initApp() {
       }
       if (elSpeed) elSpeed.textContent = String(kmh);
       if (elSpeedMeter) elSpeedMeter.style.transform = `scaleX(${Math.min(1, kmh / topKmh)})`;
+      const whole = vp ? null : gta?.damage?.condition() ?? null; // (the vehicle's condition: only once it has taken something)
+      if (elCondition && elCondition.hidden !== (whole === null)) elCondition.hidden = whole === null;
+      if (elCondition && whole !== null) {
+        elCondition.firstElementChild.style.transform = `scaleX(${Math.max(0.02, whole)})`;
+        elCondition.dataset.state = whole > 0.65 ? 'good' : whole > 0.3 ? 'worn' : 'bad';
+      }
       if (elAltitude) elAltitude.textContent = altitudeM.toLocaleString('de-DE');
       // The street corner of the player on the follow cameras, of the camera itself on a held view (a shared link's)
       const where = cameraSystem.getActivePreset().category === 'follow' || vp?.at ? at : cameraSystem.currentPos;

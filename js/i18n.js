@@ -206,6 +206,7 @@ const pairs = [
   ['Chase', 'Verfolgen'], ['Action', 'Action'], ['POV / Dash', 'Ich / Cockpit'],
   ['Turn', 'Drehen'], ['Orbit', 'Umschauen'],
   ['Steer', 'Lenken'], ['Boost', 'Beschleunigen'],
+  ['Repair', 'Reparieren'], ['Condition of the vehicle', 'Zustand des Fahrzeugs'],
   ['Horn', 'Hupe'], ['Indicators', 'Blinker'], ['High beam', 'Fernlicht'],
   ['Radio off', 'Radio aus'],
   ['Pedal', 'Treten'], ['Lean', 'Neigen'],

@@ -313,7 +313,8 @@ export function buildParking(scene, region = worldRegion()) {
     if (!c.taken) {
       controllers.rebucketCollider(c.collider, () => bound(c, true));
       const inNear = c.near && c.nearSlot >= 0;
-      if (inNear || c.slot >= 0) setAt(inNear ? near[c.kind] : far[c.kind], inNear ? c.nearSlot : c.slot, c.matrix);
+      if (c.ownBody) { c.ownBody.matrix.copy(c.matrix); c.ownBody.updateMatrixWorld(true); }
+      else if (inNear || c.slot >= 0) setAt(inNear ? near[c.kind] : far[c.kind], inNear ? c.nearSlot : c.slot, c.matrix);
     }
     lotCars.add(c);
   }
@@ -325,6 +326,8 @@ export function buildParking(scene, region = worldRegion()) {
     paintColor.needsUpdate = true;
   }
   const parkedCells = [];
+  // (a dented one is drawn by a body of its own, js/gta-damage.js: `ownBody`)
+  const gone = (c) => c.taken || !!c.ownBody;
   const setAt = (mesh, slot, matrix) => { mesh.setMatrixAt(slot, matrix); mesh.instanceMatrix.needsUpdate = true; };
   // (the campers' bodies only where some stand: each is one more material to compile)
   const kinds = ALL_KINDS.filter((k) => KINDS.includes(k) || cars.some((c) => c.kind === k));
@@ -350,7 +353,7 @@ export function buildParking(scene, region = worldRegion()) {
       for (const c of list) {
         const hw = BODY[kind].halfWidth;
         c.heading = Math.atan2(c.ux, c.uz); c.half = half; c.halfWidth = hw; c.top = BODY[kind].top;
-        c.mass = LOOSE_MASS[kind]; c.setTaken = setTaken; c.moved = moved; c.repaint = repaint;
+        c.mass = LOOSE_MASS[kind]; c.setTaken = setTaken; c.moved = moved; c.repaint = repaint; c.setOwnBody = setOwnBody;
         pose(c);
         c.paint = [Math.fround(c.col.r), Math.fround(c.col.g), Math.fround(c.col.b)];
         c.slot = c.nearSlot = -1; c.near = false; // (its places in the far and the near mesh)
@@ -397,7 +400,7 @@ export function buildParking(scene, region = worldRegion()) {
       mesh.computeBoundingSphere();
       mesh.boundingSphere.radius += 15; // (room for the cars shoved out of their bays)
       // (after the sphere: a zero matrix would stretch it to the origin)
-      for (const cell of parkedCells) if (cell.shown) for (const c of cell.cars) if (c.kind === kind && (c.near || c.taken)) mesh.setMatrixAt(c.slot, hidden);
+      for (const cell of parkedCells) if (cell.shown) for (const c of cell.cars) if (c.kind === kind && (c.near || gone(c))) mesh.setMatrixAt(c.slot, hidden);
       mesh.instanceMatrix.needsUpdate = true;
       paint.needsUpdate = true;
     }
@@ -432,7 +435,7 @@ export function buildParking(scene, region = worldRegion()) {
       if (d > reach && !c.anyNear) continue;
       let any = false;
       for (const car of c.cars) {
-        if (car.taken) continue;
+        if (gone(car)) continue;
         const dc = Math.hypot(car.x - camera.x, car.y - camera.y, car.z - camera.z);
         const isNear = dc < (car.near ? NEAR + 12 : NEAR);
         if (isNear !== car.near) {
@@ -470,7 +473,7 @@ export function buildParking(scene, region = worldRegion()) {
     car.taken = taken;
     car.near = false;
     if (taken) looseParkedCars.drop(car);
-    if (car.slot >= 0) setAt(far[car.kind], car.slot, taken ? hidden : car.matrix);
+    if (car.slot >= 0) setAt(far[car.kind], car.slot, gone(car) ? hidden : car.matrix);
     if (taken) {
       const i = colliders.indexOf(car.collider);
       if (i >= 0) colliders.splice(i, 1);
@@ -480,6 +483,15 @@ export function buildParking(scene, region = worldRegion()) {
       colliders.push(car.collider);
       controllers?.addColliders([car.collider]);
     }
+    last = -1e9;
+    if (lastCamera) update(lastCamera);
+  }
+  // Drawn by `body` from now on (dented), or by the shared meshes again (null)
+  function setOwnBody(car, body) {
+    car.ownBody = body;
+    car.near = false;
+    if (body) { body.matrix.copy(car.matrix); body.updateMatrixWorld(true); }
+    if (car.slot >= 0) setAt(far[car.kind], car.slot, gone(car) ? hidden : car.matrix);
     last = -1e9;
     if (lastCamera) update(lastCamera);
   }

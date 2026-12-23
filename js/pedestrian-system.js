@@ -210,6 +210,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       p.avoidUntil = 0;
       p.resumeDir = 0;
       p.dodge = p.dodgeTarget = 0;
+      p.leap = null;
       p.diveStart = -Infinity;
       p.avoidCheck = clock + Math.random() * PED_AVOID_INTERVAL;
       p.nextRoute = null;
@@ -342,7 +343,64 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     return true;
   }
 
+  // A car almost upon them: a leap out of its way, across the way it is going, to the nearer side with room to land
+  // (walls, parked cars: solidAt). It is free of the walking line; up again, they walk back to it once the car has gone.
+  const LEAP_TIME = 0.95; // s before it would reach them
+  const LEAP_FLY = 0.5; // s in the air
+  const LEAP_MAX = 3.6; // m
+  // (in the tunnel under them, or on the bridge over them)
+  const otherLevel = (p) => Math.abs((player.entity?.position.y ?? 0) - (p.surfaceY ?? player.entity?.position.y ?? 0)) > 3;
+  let solidAt = null; // (x, z, y) -> does something solid stand there
+  function leapAside(p) {
+    const speed = Math.hypot(player.vx, player.vz);
+    if (!pedRange || speed < 3.5 || clock - p.diveStart < PEDESTRIAN_DIVE_DURATION) return false;
+    const wx = player.vx / speed, wz = player.vz / speed, dx = p.x - player.x, dz = p.z - player.z;
+    const along = dx * wx + dz * wz, reach = player.halfL + 0.4;
+    if (otherLevel(p) || along < 0 || along > reach + speed * LEAP_TIME) return false;
+    const own = p.leap ? 0 : p.v * p.dir, t = Math.max(0, along - reach) / speed;
+    const across = dx * wz - dz * wx, there = across + own * (p.ux * wz - p.uz * wx) * t; // (+: the car's left; now, and as it arrives)
+    if (Math.abs(there) > player.halfW + 0.5) return false;
+    const clear = player.halfW + 1.25; // (lying down they are long)
+    const near = there >= 0 ? 1 : -1;
+    for (const side of [near, -near]) {
+      const far = Math.max(1.4, clear - side * across);
+      if (far > LEAP_MAX) continue;
+      const lx = wz * side, lz = -wx * side;
+      if (solidAt && (solidAt(p.x + lx * far, p.z + lz * far, p.surfaceY) || solidAt(p.x + lx * far * 0.5, p.z + lz * far * 0.5, p.surfaceY))) continue;
+      const ox = p.leap ? p.leap.x : 0, oz = p.leap ? p.leap.z : 0;
+      p.leap = { x: ox, z: oz, x0: ox, z0: oz, x1: ox + lx * far, z1: oz + lz * far, heading: Math.atan2(lx, lz) };
+      if (p.conversation) endConversation(p.conversation);
+      p.diveStart = clock;
+      p.diveHeading = p.leap.heading;
+      p.diveT = p.avoidT = p.t;
+      p.dodgeTarget = p.dodge;
+      p.v = p.avoidSpeed = p.pause = 0;
+      p.avoidUntil = clock + PEDESTRIAN_DIVE_DURATION;
+      p.restTime = Math.max(p.restTime, clock + 5);
+      p.socialTime = Math.max(p.socialTime, clock + 5);
+      return true;
+    }
+    return false;
+  }
+  function stepLeap(p, dt) {
+    const l = p.leap, since = clock - p.diveStart;
+    if (since < PEDESTRIAN_DIVE_DURATION) {
+      const k = Math.min(1, since / LEAP_FLY), e = 1 - (1 - k) * (1 - k);
+      l.x = l.x0 + (l.x1 - l.x0) * e;
+      l.z = l.z0 + (l.z1 - l.z0) * e;
+      return;
+    }
+    // (back to the line, unless the car stands there: then a while later all the same)
+    if (since < 14 && player.active && Math.hypot(p.x - l.x - player.x, p.z - l.z - player.z) < player.halfL + 2.5) return;
+    const d = Math.hypot(l.x, l.z), step = 1.3 * dt;
+    if (d <= step) { p.leap = null; return; }
+    l.heading = Math.atan2(-l.x, -l.z);
+    l.x -= (l.x / d) * step;
+    l.z -= (l.z / d) * step;
+  }
+
   function avoidPlayer(p) {
+    if (leapAside(p) || p.leap) return;
     // Commit to the landing and get-up; steering or walking during this pose would slide across the ground.
     if (clock - p.diveStart < PEDESTRIAN_DIVE_DURATION) return;
     // Stay off the walking line until the approaching vehicle has passed; returning is swept too.
@@ -362,7 +420,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     }
     if (!pedRange) { if (!p.dodgeTarget) p.avoidUntil = 0; return; }
     const dx = p.x - player.x, dz = p.z - player.z;
-    if (dx * dx + dz * dz > pedRange * pedRange || clock < p.avoidCheck) return;
+    if (dx * dx + dz * dz > pedRange * pedRange || clock < p.avoidCheck || otherLevel(p)) return;
     p.avoidCheck = clock + PED_AVOID_INTERVAL;
     const ahead = p.dir > 0 ? p.len - p.t : p.t;
     const dodging = p.dodge !== 0 || p.dodgeTarget !== 0;
@@ -448,7 +506,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   function walk(p, dt) {
     const avoiding = clock < p.avoidUntil;
     const diving = clock - p.diveStart < PEDESTRIAN_DIVE_DURATION;
-    const dodging = p.dodge !== 0 || p.dodgeTarget !== 0;
+    const dodging = p.dodge !== 0 || p.dodgeTarget !== 0 || !!p.leap;
     const brake = avoiding ? PED_ESCAPE_BRAKE : PED_BRAKE;
     if (p.pause > 0) p.pause = Math.max(0, p.pause - dt);
     const ahead = p.dir > 0 ? p.len - p.t : p.t;
@@ -558,6 +616,10 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     const off = p.dodge + (p.around ? swayAt(p.around, t) : 0); // (round the parking bays on its line)
     p.x = p.ax + p.ux * t + p.uz * off;
     p.z = p.az + p.uz * t - p.ux * off;
+    if (p.leap) {
+      stepLeap(p, dt);
+      if (p.leap) { p.x += p.leap.x; p.z += p.leap.z; }
+    }
     if (p.node && ((t > KERB && t < p.len - KERB) || (p.waiting && walkOn(p.side)))) {
       p.coord = p.side >= 2 ? p.x : p.z;
       if (!p.node.walkers.length) walkedNodes.push(p.node);
@@ -631,7 +693,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     const sideStep = p.dodgeTarget - p.dodge;
     const diveTime = clock - p.diveStart;
     const diving = diveTime < PEDESTRIAN_DIVE_DURATION;
-    const heading = diving ? p.diveHeading : partner ? Math.atan2(partner.x - p.x, partner.z - p.z)
+    const heading = diving ? p.diveHeading : p.leap ? p.leap.heading : partner ? Math.atan2(partner.x - p.x, partner.z - p.z)
       : Math.abs(sideStep) > 0.01 ? Math.atan2(p.uz * Math.sign(sideStep), -p.ux * Math.sign(sideStep))
       : Math.atan2(p.ux * p.dir, p.uz * p.dir);
     p.surfaceY = surfaceHeight(p.x, p.z, p.surfaceY);
@@ -661,7 +723,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     focusX = x;
     focusZ = z;
     hasView = view;
-    pedRange = player.active && (activeMode === 'car' || activeMode === 'cyclist' || activeMode === 'cargobike') && player.entity.position.y > -1
+    pedRange = player.active && (activeMode === 'car' || activeMode === 'cyclist' || activeMode === 'cargobike')
       ? Math.hypot(player.vx, player.vz) * PED_LOOKAHEAD + player.halfL + 6 : 0;
 
     for (const n of walkedNodes) n.walkers.length = 0;
@@ -695,7 +757,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     pedCrowd.end();
   }
 
-  return { peds, guests, meshes: pedCrowd.meshes, update, setGates(list) { gates = list; } };
+  return { peds, guests, meshes: pedCrowd.meshes, update, setGates(list) { gates = list; }, setSolid(fn) { solidAt = fn; } };
 }
 
 export { createPedestrianSystem };

@@ -171,7 +171,7 @@ class CityAudioSources {
     for (let i = 0; i < this.players.length; i++) {
       const entity = this.players[i];
       // (Davos lies on its relief: the players' vehicles are often below y = 0, which says nothing about tunnels)
-      if (entity.mesh.visible === false || entity.type === 'rhb') continue;
+      if (entity.mesh.visible === false || entity.type === 'rhb' || entity.damage?.dead) continue; // (a wreck's engine is off, js/gta-damage.js)
       const { x, y, z } = entity.position;
       const player = entity === active;
       if (entity.type === 'person') {

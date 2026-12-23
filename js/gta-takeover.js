@@ -13,7 +13,10 @@ import { createQuads } from './gta-quads.js';
 import { createPloughs } from './gta-plough.js';
 import { createGarage } from './gta-garage.js';
 import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT, VEHICLE_SPECS } from './vehicle-specs.js';
-import { T3, T3_PAINTS } from './vw-t3.js';
+import { T3, T3_PAINTS, createVwT3Van } from './vw-t3.js';
+import { showDamage, undent } from './vehicle-damage-view.js';
+import { isDamaged } from './vehicle-damage.js';
+import { outlineOf } from './gta-damage.js';
 import { createPv5Mesh, createPv5Wheels, createPv5Sign, lampCode } from './kia-pv5.js';
 import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
 import { createLorryMesh, createLorryWheels } from './lorry.js';
@@ -50,7 +53,7 @@ const T3_BLUE = new THREE.Color(T3_PAINTS[0]).toArray().map(Math.fround);
 const wearsT3 = (b) => !b || (b.kind === 'traffic' && b.bodyType === 't3');
 const BUS = { halfW: 1.28, top: 3.2, wheelbase: 5.9, mass: 14000, door: null, chase: [17, 4.6] };
 
-export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficBodies = null, audio = null }) {
+export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficBodies = null, audio = null, damage = null }) {
   const car = cm.entities.car;
   const siren = audio ? new MissionAudio(audio) : null;
   // The T3's own parts, to hide and bring back
@@ -66,26 +69,58 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   let body = null; // what the car wears: null (the T3) | { kind: 'traffic', v, bodyType, paint, police, model } | { kind: 'bus', bus } | { kind: 'quad', quad }
   let blue = false;
   let hail = null; // the bus stopping for the player on foot: { bus, x, z (where they asked), t, still }
+  let ownDamage = null; // (and what it had taken)
   let ownBody = null; // the id of the player's own car the game was saved in, until it is worn again (wearOwn)
   const left = []; // { kind: 'traffic' | 'bus', ref, x, z, heading, collider, trafficBody }
   const returning = []; // the bays whose car went back into service, until they are clear for it
 
   // --- The traffic cars' bodies for the player's car (one per kind and livery, made once, shared materials) -----------
   const models = new Map();
-  function trafficModel(bodyType, police) {
-    const key = `${bodyType}|${police ? 1 : 0}`;
-    if (models.has(key)) return models.get(key);
-    if (isPv5(bodyType) || bodyType === 'truck') { const m = bodyType === 'truck' ? lorryModel() : pv5Model(bodyType); models.set(key, m); return m; }
-    const spec = BODY_SPECS[bodyType] || BODY_SPECS.sedan;
-    const geo = buildCarGeometry(spec, false);
-    const paint = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
-    const state = new THREE.InstancedBufferAttribute(new Float32Array([0, 0, 0, police ? 1 : 0]), 4);
-    geo.setAttribute('paintColor', paint);
-    geo.setAttribute('carState', state);
+  function carBody(bodyType, police, wheels = false) {
+    const spec = BODY_SPECS[bodyType] || BODY_SPECS.sedan, geo = buildCarGeometry(spec, wheels);
+    geo.setAttribute('paintColor', new THREE.InstancedBufferAttribute(new Float32Array(3), 3));
+    geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array([0, 0, 0, police ? 1 : 0]), 4));
     const mesh = new THREE.InstancedMesh(geo, createLoftedCarMaterial(spec), 1);
     mesh.setMatrixAt(0, new THREE.Matrix4());
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
+    mesh.userData.keepCpu = true; // (js/gpu-memory.js: a dent is pushed into the vertices, js/vehicle-damage-view.js)
+    return mesh;
+  }
+  const specOf = (t) => (t === 't3' ? T3 : t === 'truck' ? LORRY : PV5_KINDS[t] || BODY_SPECS[t] || BODY_SPECS.sedan);
+  // A dented car of the traffic, left standing or rammed: a body of its own in the traffic's draw (js/traffic.js
+  // renderCar moves it, and draws its wheels), until the player takes it or it goes back into service. One of a car
+  // park's (`lot`, js/parking.js) has its wheels on it
+  function standIn(v, lot = false) {
+    if (!isDamaged(v.damage)) return;
+    const t = lot ? v.kind : v.bodyType, spec = specOf(t), outline = outlineOf(spec, { halfW: v.halfWidth });
+    if (v.ownBody) { showDamage(v.ownBody, v.damage, outline); return; }
+    const mesh = t === 't3' ? createVwT3Van().body : t === 'truck' ? createLorryMesh('near', 1) : isPv5(t) ? createPv5Mesh(t, 'near', 1, { wheels: lot }) : carBody(t, v.isPolice, lot);
+    mesh.setMatrixAt(0, new THREE.Matrix4());
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = mesh.matrixAutoUpdate = false;
+    mesh.name = 'DentedCar';
+    showDamage(mesh, v.damage, outline);
+    scene.add(mesh);
+    if (!lot) { v.ownBody = mesh; return; }
+    mesh.geometry.attributes.paintColor.array.set(v.paint);
+    mesh.geometry.attributes.carState.array[0] = isPv5(t) ? 0 : LAMPS_OUT;
+    v.setOwnBody(v, mesh);
+  }
+  function dropStandIn(v) {
+    const mesh = v?.ownBody;
+    if (!mesh) return;
+    mesh.removeFromParent();
+    undent(mesh);
+    mesh.geometry.dispose(); // (a shared one keeps its vertices: its dispose does nothing)
+    if (v.setOwnBody) v.setOwnBody(v, null); else v.ownBody = null;
+  }
+  function trafficModel(bodyType, police) {
+    const key = `${bodyType}|${police ? 1 : 0}`;
+    if (models.has(key)) return models.get(key);
+    if (isPv5(bodyType) || bodyType === 'truck') { const m = bodyType === 'truck' ? lorryModel() : pv5Model(bodyType); models.set(key, m); return m; }
+    const mesh = carBody(bodyType, police), { paintColor: paint, carState: state } = mesh.geometry.attributes;
+    const spec = BODY_SPECS[bodyType] || BODY_SPECS.sedan;
     const root = new THREE.Group();
     root.name = `TakenCar_${key}`;
     root.add(mesh);
@@ -185,6 +220,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
    * { kind: 'bus', bus } (a VBD bus, js/vbd.js). Size, mass, handling, lamps and camera follow the body.
    */
   function setPlayerCarBody(desc) {
+    damage?.unwear();
     car.cockpitView?.release(); // (the interior of the body worn so far, and its outside back in view: js/cockpit.js)
     if (body?.kind === 'traffic' && body.model) {
       body.model.root.removeFromParent();
@@ -205,6 +241,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     if (on) {
       car.van?.paint(body?.paint || T3_BLUE);
       Object.assign(car, { wheels: t3.wheels, wheelRadius: T3.wheelRadius, dims: null, drive: null, lightSpec: null, label: T3.label, chaseDistance: T3.chase[0], chaseHeight: T3.chase[1] });
+      damage?.wear(body, t3.meshes[0], T3);
       return;
     }
     if (body.kind === 'traffic') {
@@ -250,6 +287,8 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
         chaseDistance: BUS.chase[0] + (b.art ? 4 : 0), chaseHeight: BUS.chase[1]
       });
     }
+    // (what it has been through, js/gta-damage.js; a quad and a plough show no dents)
+    damage?.wear(body, body.model?.root.children[0] || (body.kind === 'bus' ? body.bus.mesh.children[0] : null), body.model?.spec || null);
   }
 
   // --- What can be taken here -------------------------------------------------------------------------------------------
@@ -299,11 +338,14 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   function dropLeft(ref) {
     const rec = left.find((r) => r.ref === ref);
     if (!rec) return;
+    dropStandIn(rec.ref);
     left.splice(left.indexOf(rec), 1);
     if (rec.trafficBody && trafficBodies) { const i = trafficBodies.indexOf(rec.trafficBody); if (i >= 0) trafficBodies.splice(i, 1); }
   }
   function releaseLeft(rec) {
     dropLeft(rec.ref);
+    if (rec.kind === 'bus') damage?.healBus(rec.ref);
+    rec.ref.damage = null; // (whole again in service)
     if (rec.kind === 'traffic') {
       const bay = endBorrow(rec.ref);
       if (bay) returning.push(bay);
@@ -331,6 +373,8 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     }
     if (!v) return false;
     v.paint = [...T3_BLUE];
+    v.damage = null;
+    dropStandIn(v);
     holdVehicle(v);
     setPlayerCarBody({ kind: 'traffic', v, bodyType: 't3', paint: [...T3_BLUE], police: false });
     return true;
@@ -355,6 +399,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       const collider = { type: 'takenCar', position: { x, y: car.position.y, z }, heading, dims: { halfW: d.halfW, halfL: d.halfL, top: d.top } };
       const tb = { x, z, prevX: x, prevZ: z, y: car.position.y, sin: Math.sin(heading), cos: Math.cos(heading), halfW: d.halfW, halfL: d.halfL, mass: d.mass, vx: 0, vz: 0, angularVel: 0, parked: 'taken' };
       trafficBodies?.push(tb);
+      if (body.kind === 'traffic') standIn(v);
       addLeft({ kind: 'traffic', ref: v, x, z, heading, collider, trafficBody: tb });
     } else if (body.kind === 'plough') {
       ploughs.unwear({ x, z, heading });
@@ -387,6 +432,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       const v = a.ref, wasParked = !!v.parked;
       const x = v.x, z = v.z, yaw = (v.yaw || 0) + (v.yawOffset || 0), speed = wasParked ? 0 : Math.max(0, v.speed || 0);
       dropLeft(v);
+      dropStandIn(v); // (rammed before: its dents come along, v.damage)
       holdVehicle(v);
       place('car', x, z, yaw, () => setPlayerCarBody({ kind: 'traffic', v, bodyType: v.bodyType, paint: [...v.paint], police: !!v.isPolice }));
       car.speed = speed * 0.5;
@@ -395,6 +441,10 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       const c = a.ref, v = pickPoolCar(traffic.cars, c.kind, c.x, c.z);
       if (!v) return;
       borrowVehicle(v, { key: c.key, paint: c.paint });
+      dropStandIn(v);
+      v.damage = c.damage || null;
+      dropStandIn(c);
+      c.damage = null;
       takeLotBay(c.key, cm);
       place('car', c.x, c.z, c.heading, () => setPlayerCarBody({ kind: 'traffic', v, bodyType: v.bodyType, paint: [...v.paint], police: false }));
       car.speed = 0;
@@ -529,6 +579,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       : body?.kind === 'bus' ? { kind: 'bus', index: vbd.buses.indexOf(body.bus) }
         : body?.kind === 'quad' ? { kind: 'quad', slot: body.quad.v.slot }
           : body?.kind === 'plough' ? { kind: 'plough', id: body.plough.id } : null;
+    if (d) d.damage = damage?.pack();
     return { body: d, ploughs: ploughs.state(), garage: garage.state() };
   }
   function restore(s) {
@@ -536,16 +587,18 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     if (!s) return;
     ploughs.restore(s.ploughs);
     garage.restore(s.garage);
-    ownBody = s.body?.kind === 'own' && cm.activeMode === 'car' ? s.body.id : null; // (worn once the garage has its cars: wearOwn)
+    const hurt = damage?.unpack(s.body?.damage) || null;
+    ownBody = s.body?.kind === 'own' && cm.activeMode === 'car' ? s.body.id : null;
+    ownDamage = hurt; // (worn once the garage has its cars: wearOwn)
     const plough = s.body?.kind === 'plough' ? ploughs.ploughs.find((q) => q.id === s.body.id) : null;
-    if (plough && cm.activeMode === 'car') { setPlayerCarBody({ kind: 'plough', plough }); return; }
+    if (plough && cm.activeMode === 'car') { plough.damage = hurt; setPlayerCarBody({ kind: 'plough', plough }); return; }
     let quad = null;
     if (s.body?.kind === 'quad' && cm.activeMode === 'car') {
       // (one of the traffic's quads ridden on: the same one if it is free, else another; so too for a quad of the fixed
       // stands there were once, saved without a slot)
       const list = traffic?.quads || [], free = (c) => c && !c.held && !c.parked;
       const v = [list[s.body.slot], ...list].find(free);
-      if (v) { holdVehicle(v); quad = { v, paint: v.paintHex }; }
+      if (v) { holdVehicle(v); v.damage = hurt; quad = { v, paint: v.paintHex }; }
     }
     if (quad && cm.activeMode === 'car') setPlayerCarBody({ kind: 'quad', quad });
     else if (s.body && cm.activeMode === 'car') {
@@ -558,11 +611,13 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
           if (s.body.lotBay) { borrowVehicle(v, { key: s.body.lotBay, paint: s.body.paint.map(Math.fround) }); takeLotBay(s.body.lotBay, cm); }
           else if (Array.isArray(s.body.paint) && s.body.paint.length === 3) v.paint = s.body.paint.map(Math.fround);
           holdVehicle(v);
+          v.damage = hurt;
           setPlayerCarBody({ kind: 'traffic', v, bodyType: v.bodyType, paint: [...v.paint], police: !!v.isPolice });
         }
       } else if (s.body.kind === 'bus' && vbd?.buses?.[s.body.index]) {
         const b = vbd.buses[s.body.index];
         vbd.hold(b);
+        b.damage = hurt;
         setPlayerCarBody({ kind: 'bus', bus: b });
         poseBus(0);
       }
@@ -576,6 +631,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     ownBody = null;
     if (!q || body || cm.activeMode !== 'car') return;
     garage.take(q);
+    q.damage = ownDamage || q.damage;
     setPlayerCarBody({ kind: 'traffic', v: null, bodyType: q.bodyType, paint: [...q.paint], police: false, own: q });
   }
 
@@ -592,7 +648,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     colliders() { return left.filter((r) => r.collider).map((r) => r.collider).concat(ploughs.colliders(), garage.colliders()); },
     /** Did a plough or a car of the player's go back to its place since the last call? (js/gta.js: the colliders anew) */
     standsMoved() { const m = moved; moved = false; return m; },
-    ploughs, garage,
+    ploughs, garage, standIn, dropStandIn,
     /** Who plays the driver walking off (js/side-income-world.js) */
     set driverOut(fn) { driverOut = fn; },
     /** Where the pedestrian gets out of the worn body: its footprint and door (js/vehicle-depots.js exitSpots) */

@@ -36,6 +36,7 @@ import { LORRY, LORRY_PAINTS, LORRY_WHEEL, lorryLamps } from './lorry-shape.js';
 import { taxiPlate } from './plates.js';
 import { BIKES, BIKE_KINDS, BIKE_TINTS, TRAFFIC_FRAMES, createBikeTraffic } from './bicycles.js';
 import { KIT, RIDER_GRIP, riderShape } from './bike-riders.js';
+import { startFall, stepFall } from './bike-fall.js';
 import { QUAD_MODEL, QUAD_PAINTS, QUAD_WHEELS, createQuadInstances } from './quad.js';
 import { VEHICLE_SPECS, TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT, playerContact, playerMass } from './vehicle-specs.js';
 import { GEO } from './geo.js';
@@ -125,8 +126,14 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     collisionListener = typeof listener === 'function' ? listener : null;
   }
 
+  // What hits the player's vehicle, sound or not: (entity, 'vehicle', x, z, nx, nz, closing speed, the other's mass, the other)
+  // (js/gta-damage.js)
+  let impactListener = null;
+
   // Synchronous notification: listeners must copy any fields they retain. Normal points from b toward a.
-  function reportCollision(a, b, x, y, z, nx, nz, speed) {
+  // (`mass`, the other's: for the player's vehicle alone)
+  function reportCollision(a, b, x, y, z, nx, nz, speed, mass = 0) {
+    if (mass && speed > 0.5) impactListener?.(a, 'vehicle', x, z, nx, nz, speed, mass, b);
     if (!collisionListener || speed <= 0.5) return;
     collisionEvent.a = a; collisionEvent.b = b;
     collisionEvent.x = x; collisionEvent.y = y; collisionEvent.z = z;
@@ -1524,7 +1531,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       pe.heaveVel += Math.min(0.7, kick * 0.06);
     }
     impactSuspension(v, -hit.nx, -hit.nz, hit.impulse / b.mass);
-    if (pe.type !== 'person') reportCollision(pe, v, hit.x, 0.58, hit.z, hit.nx, hit.nz, speed);
+    if (pe.type !== 'person') reportCollision(pe, v, hit.x, 0.58, hit.z, hit.nx, hit.nz, speed, b.mass);
     if (speed > 2.2) spawnCollisionSparks(hit.x, 0.58, hit.z, hit.nx, hit.nz, speed);
   }
 
@@ -1612,6 +1619,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     v.speed = v.v0 * 0.5;
     v.acc = 0;
     v.impactTime = 0;
+    v.fall = null;
     v.dl = v.dlv = v.aside = 0;
     v.slow = Infinity;
     v.vx = v.vz = v.yawOffset = v.yawVel = v.pitch = v.pitchVel = v.roll = v.rollVel = 0;
@@ -1803,17 +1811,20 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const rawStep = forwardDist / spec.wheelRadius;
     c.wheelSpin = (c.wheelSpin + Math.sign(rawStep) * Math.min(Math.abs(rawStep), 0.48)) % (Math.PI * 2);
     elevate(c, spec.wheelZ); // also off screen, to keep to the level it drives on
-    if (hasView && !visible(c.x, c.z, 18, c.y)) return;
+    const seen = !hasView || visible(c.x, c.z, 18, c.y);
+    if (c.ownBody) c.ownBody.visible = seen; // (else it would stay behind where it was last seen)
+    if (!seen) return;
 
     const near = Math.hypot(c.x - focusX, c.z - focusZ) < CAR_PROXY_DISTANCE;
-    const bodyInst = near ? bodies[c.bodyType].near : bodies[c.bodyType].far;
-    const slot = bodyInst.count++;
+    // (a dented one is drawn on its own, js/gta-takeover.js: its body only)
+    const own = c.ownBody || null, bodyInst = own || (near ? bodies[c.bodyType].near : bodies[c.bodyType].far);
+    const slot = own ? 0 : bodyInst.count++;
 
     dummy.position.set(c.x, c.y, c.z);
     dummy.rotation.set(c.pitch + c.slope, rotY, c.roll, 'YXZ');
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
-    bodyInst.setMatrixAt(slot, dummy.matrix);
+    if (own) { own.matrix.copy(dummy.matrix); own.updateMatrixWorld(true); } else bodyInst.setMatrixAt(slot, dummy.matrix);
     if (c.isPolice) policeLightbarInst.setMatrixAt(policeDrawn++, dummy.matrix);
 
     const attrs = bodyInst.geometry.attributes;
@@ -1823,7 +1834,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       paint[o3] = c.paint[0];
       paint[o3 + 1] = c.paint[1];
       paint[o3 + 2] = c.paint[2];
-      dirtyPaint.add(bodyInst);
+      if (own) attrs.paintColor.needsUpdate = true; else dirtyPaint.add(bodyInst);
     }
     const state = attrs.carState.array;
     const o4 = slot * 4;
@@ -1842,7 +1853,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       state[o4 + 1] = b1;
       state[o4 + 2] = b2;
       state[o4 + 3] = b3;
-      dirtyState.add(bodyInst);
+      if (own) attrs.carState.needsUpdate = true; else dirtyState.add(bodyInst);
     }
 
     // Soft Under-Car Contact Shadow (AO) stays flat on the asphalt
@@ -1883,8 +1894,41 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     }
   }
 
+  // A cyclist struck by the player ((nx, nz): the way the blow pushes, `speed` the closing speed): over they go
+  function knockOver(b, nx, nz, speed) {
+    if (!b.edge || b.fall) return;
+    b.fall = startFall({ x: b.x, z: b.z, yaw: b.yaw + b.yawOffset }, nx, nz, speed);
+  }
+  const fallBike = { x: 0, z: 0, yaw: 0 };
+  const fallGround = (b, x, z) => surfaceHeight(x, z, b.y) + ROAD_TOP;
+  // The bike on its side, its rider beside it: false once they are riding again
+  function renderFall(b, dt) {
+    const f = b.fall;
+    fallBike.x = b.x; fallBike.z = b.z; fallBike.yaw = b.yaw + b.yawOffset;
+    if (!stepFall(f, fallBike, dt)) {
+      b.fall = null;
+      b.impactTime = 0.6; // (settled on the saddle first)
+      b.footDown = 1;
+      b.bank = b.roll = b.rollVel = b.pitch = b.pitchVel = 0;
+      return false;
+    }
+    const draw = !hasView || visible(b.x, b.z, 8, b.y);
+    b.rider.update(dt, f.x, f.z, f.heading, fallGround, b, 0, draw, f.phase === 'down' ? f.dive : -1);
+    if (!draw) return true;
+    dummy.position.set(b.x, b.y + 0.06 * Math.abs(Math.sin(f.bank)), b.z); // (on the pedal and the bars, not in the road)
+    dummy.rotation.set(b.slope, fallBike.yaw, f.bank, 'YXZ');
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    const distance = Math.hypot(b.x - camX, b.y - camY, b.z - camZ);
+    Object.assign(bikeLook, { tint: b.frameTint, kind: b.kind, spin: b.wheelSpin, crank: b.pedal, steer: 0.35 * f.side * Math.min(1, Math.abs(f.bank)) });
+    bikeSet.add(distance < BIKE_NEAR, dummy.matrix, bikeLook);
+    riderCrowd.add(b.rider, distance);
+    return true;
+  }
+
   function renderBike(b, dt) {
     elevate(b, 0.55);
+    if (b.fall && renderFall(b, dt)) return;
     // pedalling with the travel (~3.2 wheel turns a crank turn), freewheeling while braking; a foot down when stopped
     const travel = Math.hypot(b.x - b.prevX, b.z - b.prevZ);
     if (b.acc > -0.4 && travel < 1) b.pedal += travel / 0.36 / 3.2;
@@ -2233,6 +2277,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       v.prevX = v.x;
       v.prevZ = v.z;
       relateToPlayer(v);
+      if (v.fall) { v.speed = 0; v.impactTime = 1; } // (nobody on it: it stays where it lies)
       drive(v, dt);
       locate(v);
       knock(v, dt);
@@ -2325,6 +2370,9 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     group,
     update,
     setCollisionListener,
+    setImpactListener(listener) { impactListener = listener; },
+    knockOver,
+    setSolid(fn) { pedestrianSystem.setSolid(fn); }, // (where nobody can leap to: js/gta-damage.js)
     setTramBodies(bodies) { tramBodies = bodies; },
     setGates(gates) { pedestrianSystem.setGates(gates); }, // the closed level crossings (js/level-crossings.js)
     obstacleGrid,

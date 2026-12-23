@@ -110,7 +110,7 @@ export function findTakeableCar(player, cars, { radius = TAKE_RADIUS.car, maxSpe
 export function findTakeableBike(player, bikes, { radius = TAKE_RADIUS.bike } = {}) {
   let best = null, bestD = Infinity;
   for (const v of bikes || []) {
-    if (!v.bike || !v.edge || v.held || !(Math.abs(v.speed || 0) < TAKE_MAX_SPEED.bike)) continue;
+    if (!v.bike || !v.edge || v.held || v.fall || !(Math.abs(v.speed || 0) < TAKE_MAX_SPEED.bike)) continue; // (v.fall: its rider lies beside it)
     if (Number.isFinite(player.y) && Number.isFinite(v.y) && Math.abs(player.y - v.y) > 3) continue;
     const d = distanceToBox(v.halfWidth ?? 0.3, v.half ?? 0.9, v.x, v.z, (v.yaw || 0) + (v.yawOffset || 0), player.x, player.z);
     if (d <= radius && d < bestD) { best = v; bestD = d; }

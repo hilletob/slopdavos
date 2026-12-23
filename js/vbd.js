@@ -193,6 +193,7 @@ export function buildVBD(scene) {
       const display = new THREE.Mesh(own.signs, sign), doors = new THREE.Mesh(own.doors, doorPaint);
       body.castShadow = body.receiveShadow = far.receiveShadow = true;
       far.visible = doors.visible = false;
+      body.userData.keepCpu = true; // (js/gpu-memory.js: a dent is pushed into the vertices, js/vehicle-damage-view.js)
       Object.assign(body.userData, b.data); Object.assign(far.userData, b.data);
       obj.add(body, far, display, doors);
       group.add(obj);
@@ -227,6 +228,8 @@ export function buildVBD(scene) {
   // (bodies[i] goes with buses[i]; an articulated bus taken by the player (js/gta.js) has a second body for its rear car,
   // after them: away at x 1e7 while the bus is in service, its one body then covering both cars)
   for (const b of buses) if (b.art) bodies.push(b.rearBody = { x: 1e7, z: 1e7, prevX: 1e7, prevZ: 1e7, y: -1e4, sin: 0, cos: 1, halfW: HALF_WIDTH, halfL: 3.5, mass: MASS * 0.6, vx: 0, vz: 0, angularVel: 0, tram: true });
+
+  bodies.forEach((body, i) => { body.of = buses[i] || buses.find((b) => b.rearBody === body); }); // (whose it is: js/gta-damage.js)
 
   const probe = {}, probe2 = {};
   // Distance to `p` ({ x, z, y? }) on the lane ahead of the bus's front, within `reach` (or Infinity)

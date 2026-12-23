@@ -103,3 +103,32 @@ export function playerMass(mode, dims = null) {
   if (mode === 'car') return dims?.mass ?? VEHICLE_SPECS.car.box.mass;
   return VEHICLE_SPECS[mode]?.contact?.mass ?? VEHICLE_SPECS.person.contact.mass;
 }
+
+/**
+ * What drives and holds each body in the open world (js/vehicle-dynamics.js; the missions keep the plain `drive` tables):
+ *   power: kW at the wheels; pull: the most it pulls off the line, m/s² on the flat; layout: 'rwd' | 'fwd' | 'awd', the axle
+ *   that does it; cda: drag area, m²; roll: rolling resistance on asphalt, m/s²; cg: the centre of gravity's height over
+ *   the wheelbase (how much a climb or a brake shifts from one axle to the other); regen: m/s² more on the overrun (an electric
+ *   motor); offroad: how much better than road tyres its tyres hold off the asphalt.
+ * The mass is the body's own (its box, TRAFFIC_MASS), top speed, brakes, grip and steering its `drive`'s.
+ */
+export const DYNAMICS = {
+  t3: { power: 54, pull: 4.2, layout: 'rwd', cda: 1.15, roll: 0.14, cg: 0.3 },
+  hatch: { power: 62, pull: 4.8, layout: 'fwd', cda: 0.64, roll: 0.12, cg: 0.21 },
+  sedan: { power: 105, pull: 5.6, layout: 'fwd', cda: 0.66, roll: 0.12, cg: 0.2 },
+  taxi: { power: 105, pull: 5.6, layout: 'fwd', cda: 0.68, roll: 0.12, cg: 0.2 },
+  police: { power: 165, pull: 6.8, layout: 'awd', cda: 0.72, roll: 0.12, cg: 0.2, offroad: 1.05 },
+  suv: { power: 140, pull: 6.2, layout: 'awd', cda: 0.85, roll: 0.14, cg: 0.24, offroad: 1.3 },
+  sport: { power: 235, pull: 8.2, layout: 'rwd', cda: 0.62, roll: 0.12, cg: 0.18, offroad: 0.85 },
+  gt: { power: 320, pull: 9.4, layout: 'awd', cda: 0.62, roll: 0.12, cg: 0.17, offroad: 0.8 },
+  pv5: { power: 105, pull: 6.0, layout: 'fwd', cda: 0.95, roll: 0.12, cg: 0.19, regen: 0.7 },
+  truck: { power: 135, pull: 2.4, layout: 'rwd', cda: 4.6, roll: 0.09, cg: 0.3 },
+  bus: { power: 230, pull: 1.6, layout: 'rwd', cda: 5.2, roll: 0.08, cg: 0.2 },
+  plough: { power: 265, pull: 2.2, layout: 'awd', cda: 5.5, roll: 0.1, cg: 0.34, offroad: 1.35 },
+  quad: { power: 24, pull: 5.4, layout: 'awd', cda: 0.75, roll: 0.3, cg: 0.4, offroad: 1.45 },
+  // (the rider's legs, a strong one's; the cargo bike's motor helps up to 25 km/h: assist)
+  cyclist: { power: 1, pull: 3, layout: 'rwd', cda: 0.36, roll: 0.06, cg: 0.6, offroad: 1.2, mass: 95 },
+  cargobike: { power: 0.45, pull: 2.4, layout: 'rwd', cda: 0.5, roll: 0.08, cg: 0.4, mass: 140, assist: { power: 0.45, to: 7 } }
+};
+/** The entry of DYNAMICS for a body of the car's (js/gta-takeover.js): its kind, a PV5 of any variant 'pv5' */
+export const dynamicsKind = (kind) => (DYNAMICS[kind] ? kind : /^pv5/.test(kind || '') ? 'pv5' : 'sedan');

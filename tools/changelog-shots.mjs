@@ -112,9 +112,21 @@ const busStop = (ref, name, back) => `const d = __slopdavos, V = d.vbd, S = d.si
     d.scene.getObjectByName('SideIncome').traverse((o) => { if (o.name === 'MissionTarget') o.visible = false; });
   };
   await new Promise((q) => setTimeout(q, 9000)); return { x: p.x, y: d.controllerManager.getGroundHeight(p.x, p.z, 'person'), z: p.z, yaw: Math.atan2(p.dx, p.dz) };`;
+// (the vehicle driven, right after it ran into a wall at \`speed\` m/s: the same report of the same impact in both versions)
+const crashed = (take, speed) => `${ROAD} globalThis.OWN = null; const cm = d.controllerManager, T = d.gta.takeover, C = cm.entities.car, rest = (ms) => new Promise((q) => setTimeout(q, ms));
+  const place = (t, x, z, h, wear) => { cm.setEntityHidden(t, false); wear?.(); d.mode(t); cm.placeEntity(t, x, z, h); };
+  ${take} C.speed = 0; ${EMPTY} for (const c of new Set(['cars', 'quads', 'bikes'].flatMap((k) => d.trafficSystem[k] || []))) if (!c.held) { c.parked = true; c.edge = null; c.x = c.prevX = 9e3; c.z = c.prevZ = 9e3; }
+  await rest(800); const e = C.position, h = C.heading, sn = Math.sin(h), cs = Math.cos(h), L = C.dims?.halfL ?? 2.2;
+  cm.reportCollision(C, null, 'building', e.x + sn * L, e.y + 0.6, e.z + cs * L, -sn, 0, -cs, ${speed}); await rest(5000); return { x: e.x, y: e.y, z: e.z, yaw: h };`;
+const crashedCar = (kind, paint, speed) => crashed(`const v = d.trafficSystem.cars.find((c) => c.bodyType === '${kind}' && !c.isPolice && !c.isTaxi); v.edge = null; v.paint = ${JSON.stringify(paint)};
+  T.take({ source: 'car', ref: Object.assign(v, { x: p.x, z: p.z, yaw, yawOffset: 0, speed: 0, parked: true }) }, { place });`, speed);
+const crashedBus = (speed) => crashed(`const b = d.vbd.buses.find((q) => q.ref === '301'); globalThis.OWN = b; d.vbd.hold(b); b.rearYaw = yaw; d.vbd.pose(b, { x: p.x, y: y + 0.05, z: p.z, yaw, solid: true }); d.vbd.park(b);
+  T.take({ source: 'bus', ref: b }, { place });`, speed);
 const CLOSE = { eye: [3.9, 1.7, 5.8], at: [0, 0.85, 0], fov: 36 }, LORRY = { eye: [5.6, 2.3, 8.6], at: [0, 1.4, 0], fov: 38 };
 const SUBJECTS = {
   estate: { near: 'road', stage: car(['sedan'], [0.1, 0.2, 0.42]), ...CLOSE },
+  crash: { near: 'road', stage: crashedCar('sedan', [0.1, 0.2, 0.42], 15.5), ...CLOSE },
+  'crash-bus': { near: 'road', stage: crashedBus(16.5), eye: [4.6, 1.9, 13.2], at: [0.2, 1.55, 4], fov: 30 },
   hatch: { near: 'road', stage: car(['hatch'], [0.55, 0.08, 0.06]), ...CLOSE },
   suv: { near: 'road', stage: car(['suv'], [0.5, 0.52, 0.54]), ...CLOSE },
   taxi: { near: 'road', stage: car(['taxi'], [0.02, 0.02, 0.025]), ...CLOSE },

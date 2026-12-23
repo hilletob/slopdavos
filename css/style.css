@@ -1228,6 +1228,13 @@ body[data-mode='helicopter'] .gauge-alt {
   transition: transform 0.25s linear;
 }
 
+/* The vehicle's condition (js/gta-damage.js), only once it is damaged; on a touch screen by itself under the map's corner */
+.gauge-condition[hidden] { display: none; }
+.gauge-condition { position: relative; height: 4px; margin: -8px 16px 13px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.gauge-condition > span { position: absolute; inset: 0; border-radius: inherit; background: #4ade80; transform-origin: left center; transition: transform 0.35s ease-out; }
+.gauge-condition[data-state='worn'] > span { background: #fbbf24; }
+.gauge-condition[data-state='bad'] > span { background: #f87171; }
+
 .camera-switch {
   display: flex;
   align-items: center;
@@ -1801,6 +1808,7 @@ body.touch-enabled .tool-label { display: none; }
 body.touch-enabled .hud-bottom-center { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
 body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px); right: max(var(--edge), env(safe-area-inset-right)); bottom: auto; }
 body.touch-enabled .cluster { width: auto; }
+body.touch-enabled .gauge-condition { margin: 5px 14px -5px; }
 body.touch-enabled .camera-switch { border: 0; }
 body.touch-enabled .camera-switch .icon-btn { width: 44px; height: 44px; }
 /* (three buttons, no name: it is in the popover; the mission strip fits under them) */
@@ -2714,6 +2722,7 @@ body.touch-enabled .mission-waypoint.hud-top-center { left: max(var(--edge), env
   color: var(--text);
   cursor: pointer;
 }
+.gta-prompt.repair-prompt { bottom: calc(var(--edge) + 122px); }
 .gta-prompt[hidden], .gta-prompt kbd[hidden], .gta-prompt-sub[hidden] { display: none; }
 .gta-prompt kbd { color: var(--taxi-ink); background: var(--taxi); }
 .gta-prompt-body { display: flex; flex-direction: column; min-width: 0; margin-left: 4px; text-align: left; }

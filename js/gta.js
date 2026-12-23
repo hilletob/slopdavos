@@ -9,6 +9,7 @@ import {
   RETURN_TYPES, ROAD_TYPES, atDepot, returnDepot, shouldReturn
 } from './vehicle-depots.js';
 import { createTakeover } from './gta-takeover.js';
+import { createDamage } from './gta-damage.js';
 import { t } from './i18n.js';
 import { msg } from './messages.js';
 import { missionAllowsTakeover, RELEASE_DISTANCE } from './hijack.js';
@@ -109,7 +110,10 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   }
   for (const type of STAND_INS) templates[type] = buildTemplate(type);
   // Taking over the vehicles on the road
-  const takeover = createTakeover({ scene, cm, traffic, vbd, trafficBodies, audio });
+  const damage = createDamage({ scene, cm, traffic, missions, actions, mapSystem }); // (the real forces, impacts, repairs)
+  const takeover = createTakeover({ scene, cm, traffic, vbd, trafficBodies, audio, damage });
+  damage.attach(takeover);
+  damage.onChange = () => { dirty = true; };
   let savedTakeover = null;
 
   // --- The parked vehicles ------------------------------------------------------------------------------------------
@@ -365,7 +369,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   // --- What the player can do here -------------------------------------------------------------------------------
   let ride = null; // { train, lastStation }: riding the RhB as a passenger
   // What else is at hand for the pedestrian: (p) => { distance, label, sub, tap (the touch button's word), run() } | null
-  const offers = [];
+  const offers = [(p) => damage.towOffer(p)];
   function offerAt(p) {
     let best = null;
     for (const offer of offers) {
@@ -746,6 +750,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     if (boarding) take(boarding); // (the bus flagged down stands: in, without a second press)
     if (takeover.left.length !== leftBefore) dirty = true; // (one went back into service: its collider goes)
     if (takeover.standsMoved()) { refreshColliders(); dirty = true; } // (a plough back at its stand)
+    damage.update(dt, camera);
     if (frame % 6 === 0) updateVisuals(camera);
     const offered = !!action;
     action = mapSystem?.isFullMapOpen ? null : currentAction();
@@ -761,7 +766,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     update, use, save,
     get parked() { return parked; },
     get action() { return action; },
-    addParked, removeParked, takeover, offers,
+    addParked, removeParked, takeover, damage, offers,
     setPlayerCarBody: takeover.setPlayerCarBody
   };
 }

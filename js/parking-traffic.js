@@ -89,7 +89,7 @@ export function createParkingTraffic({ traffic, cm, trafficBodies }) {
   function tryLeave(player) {
     const pool = [];
     for (const c of lotCars.all()) {
-      if (c.taken || c.stays || !KINDS.has(c.kind) || looseParkedCars.awake.has(c)) continue;
+      if (c.taken || c.ownBody || c.stays || !KINDS.has(c.kind) || looseParkedCars.awake.has(c)) continue;
       const d = Math.hypot(c.x - player.x, c.z - player.z);
       if (d > NEAR && d < FAR) pool.push(c);
     }

@@ -5,6 +5,8 @@ import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT } from './vehicle-specs.js';
 import { QUALITY } from './quality.js';
 import { drawnHeight, loadYards, springs, wheelPlane } from './drawn-ground.js';
 import { ownPlate } from './plates.js';
+import { showDamage, undent } from './vehicle-damage-view.js';
+import { packDamage, unpackDamage } from './vehicle-damage.js';
 
 // js/gta-garage.js
 // The GTA mode (js/gta.js, js/gta-takeover.js): the cars that come with the player's homes (js/homebase.js
@@ -13,6 +15,7 @@ import { ownPlate } from './plates.js';
 // traffic's body in the car's paint, with the model's livelier drive); this module draws and keeps the ones standing.
 // They stand on the ground as it is drawn (js/drawn-ground.js), on their four wheels, and each carries a plate of its own.
 // Left somewhere, a car stands where it was got out of, solid, and is back in its bay once the player is far away.
+// What it has been through stays with it (q.damage, js/gta-damage.js), in the bay and in the save too.
 // setCars() says which cars there are: a home bought brings its cars, a home full of WEF tenants loses them (one the
 // player is driving just then is driven on, and goes when it has been left behind).
 
@@ -92,6 +95,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     mesh.setMatrixAt(0, new THREE.Matrix4());
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
+    mesh.userData.keepCpu = true; // (js/gpu-memory.js: a dent is pushed into the vertices, js/vehicle-damage-view.js)
     const root = new THREE.Group();
     root.name = `GarageCar_${q.id}`;
     root.add(mesh);
@@ -109,6 +113,13 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     }
     return root;
   }
+  /** Its dents, or the whole body again (q.damage: js/gta-damage.js) */
+  function dress(q) {
+    const mesh = q.visual?.children[0], spec = BODY_SPECS[q.bodyType] || BODY_SPECS.sedan;
+    if (!mesh) return;
+    if (q.damage) showDamage(mesh, q.damage, { halfW: q.dims.halfW, halfL: spec.zFront, lamps: { front: spec.headlight, rear: spec.taillight } });
+    else undent(mesh);
+  }
   // On its wheels as settle() found the ground: pitched and rolled with it, the springs taking up a kerb under one wheel or a twist
   function place(q) {
     const v = q.visual, { y, pitch, roll, warp } = q.stance;
@@ -124,7 +135,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     looks++;
     for (const q of cars) {
       const near = !q.held && Math.hypot(q.x - p.x, q.z - p.z) < SHOW_RADIUS;
-      if (near && !q.visual) { q.visual = modelOf(q); group.add(q.visual); settle(q); place(q); }
+      if (near && !q.visual) { q.visual = modelOf(q); group.add(q.visual); dress(q); settle(q); place(q); }
       // (now and then again: the raised sidewalks come with the cells of js/world-stream.js on a phone, a cell of yards
       // that could not be fetched is asked for once more)
       else if (near && looks % 4 === 0) { if (settle(q) || !q.visual.visible) place(q); awaitYards(q); }
@@ -135,6 +146,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     drop(q);
     if (q.visual) {
       group.remove(q.visual);
+      undent(q.visual.children[0]);
       q.visual.children[0].geometry.dispose(); // (the body's own, with its paint; the wheels' and the materials are shared)
       q.visual = null;
     }
@@ -157,7 +169,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
       const q = {
         id: c.id, base: c.base, bodyType: c.bodyType, label: c.label, tune: c.tune, paint: c.paint, plate: ownPlate(c.slot || 0),
         home: { x: c.x, z: c.z, heading: c.heading }, x: at.x, z: at.z, heading: at.heading, y: 0,
-        dims: { ...outline, mass: TRAFFIC_MASS[c.bodyType] || TRAFFIC_MASS_DEFAULT }, held: false, gone: false, visual: null, collider: null, body: null
+        dims: { ...outline, mass: TRAFFIC_MASS[c.bodyType] || TRAFFIC_MASS_DEFAULT }, held: false, gone: false, visual: null, collider: null, body: null, damage: at.damage || null
       };
       saved.delete(c.id);
       cars.push(q);
@@ -180,6 +192,16 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     const at = pose || q.home;
     q.x = at.x; q.z = at.z; q.heading = at.heading;
     if (!cars.includes(q)) return;
+    dress(q);
+    stand(q);
+    changed = true;
+  }
+  /** Repaired and back in its bay (js/gta-damage.js) */
+  function mend(q) {
+    q.damage = null;
+    dress(q);
+    if (q.held) return;
+    q.x = q.home.x; q.z = q.home.z; q.heading = q.home.heading;
     stand(q);
     changed = true;
   }
@@ -211,18 +233,21 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
 
   return {
     get cars() { return cars; },
-    setCars, take, leave, update,
+    setCars, take, leave, mend, dress, update,
     find: (p) => findGarageCar(p, cars),
     colliders: () => cars.filter((q) => q.collider).map((q) => q.collider),
-    /** The cars standing away from their bays: [{ id, x, z, heading }] */
-    state: () => cars.filter((q) => !q.held && !q.gone && Math.hypot(q.x - q.home.x, q.z - q.home.z) > 0.5).map((q) => ({ id: q.id, x: +q.x.toFixed(2), z: +q.z.toFixed(2), heading: +q.heading.toFixed(4) })),
+    /** The cars standing away from their bays, and the damaged ones: [{ id, x, z, heading, damage }] */
+    state: () => cars.filter((q) => !q.held && !q.gone && (Math.hypot(q.x - q.home.x, q.z - q.home.z) > 0.5 || packDamage(q.damage))).map((q) => ({ id: q.id, x: +q.x.toFixed(2), z: +q.z.toFixed(2), heading: +q.heading.toFixed(4), damage: packDamage(q.damage) })),
     restore(list) {
       for (const s of Array.isArray(list) ? list : []) {
         if (typeof s?.id !== 'string' || ![s.x, s.z, s.heading].every(Number.isFinite)) continue;
         const q = cars.find((c) => c.id === s.id);
-        if (!q) { saved.set(s.id, { x: s.x, z: s.z, heading: s.heading }); continue; }
+        const damage = unpackDamage(s.damage);
+        if (!q) { saved.set(s.id, { x: s.x, z: s.z, heading: s.heading, damage }); continue; }
         if (q.held) continue;
         q.x = s.x; q.z = s.z; q.heading = s.heading;
+        q.damage = damage;
+        dress(q);
         stand(q);
       }
     }
