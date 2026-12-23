@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, float, mx_noise_float, normalize, positionWorld, smoothstep } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { polygonGeometry } from './golf.js';
-import { drapeOverlay, fitLine, onMappedWater, terrainTiles } from './terrain.js';
+import { drapeOverlay, fitLine, onMappedWater, streamAt, terrainTiles } from './terrain.js';
 import { cutTriangles } from './terrain-grid.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { createRoadPaintMaterial } from './tsl-materials.js';
@@ -150,7 +150,7 @@ function withoutWater(g) {
   const p = g.attributes.position.array, n = p.length / 9, keep = [];
   for (let t = 0; t < n; t++) {
     const o = t * 9, x = (p[o] + p[o + 3] + p[o + 6]) / 3, z = (p[o + 2] + p[o + 5] + p[o + 8]) / 3;
-    if (!onMappedWater(DAVOS_DATA.water, x, z) && !inCleared(x, z)) keep.push(t); // (nor on a plot built over since, js/cleared-sites.js)
+    if (!onMappedWater(DAVOS_DATA.water, x, z) && !streamAt(x, z) && !inCleared(x, z)) keep.push(t); // (nor on a plot built over since, js/cleared-sites.js)
   }
   if (keep.length === n) return g;
   const out = new THREE.BufferGeometry();

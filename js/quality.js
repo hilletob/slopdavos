@@ -50,6 +50,8 @@ const PROFILES = {
     lampSegments: [8, 5], // the Davos streetlights' swan neck: tube segments along and around (street-details.js)
     cars: 100, bikes: 225, pedestrians: 260, skiers: 72, crossCountrySkiers: 48,
     atlasScale: 1, // the canvas atlases (shop signs, road signs)
+    golfReach: 0, // m: the golf course is drawn this near to it (js/golf.js; 0: from everywhere)
+    fitSlack: 0, // m: how far the streets may lie under the terrain's exact shape (an eighth of it over), to be cut into fewer pieces (js/terrain.js easeCuts)
     drapeScale: 1, // overlays draped on the terrain (golf, rails, trails) split down to edges this much longer (at most 8 m)
     lazyWinter: false, // build the winter-only scenery (pistes, trails) at once, so switching season never stalls
     buildingLoads: 8, buildingNear: 450, // swissBUILDINGS3D tiles parsed at once, and the radius loaded before the start
@@ -126,6 +128,8 @@ const PROFILES = {
     lampSegments: [4, 3],
     cars: 40, bikes: 60, pedestrians: 90, skiers: 24, crossCountrySkiers: 16,
     atlasScale: 0.25,
+    golfReach: 450,
+    fitSlack: 0.04,
     drapeScale: 2,
     lazyWinter: true,
     buildingLoads: 2, buildingNear: 250, // (each tile peaks at tens of MB while parsed: fewer at once on a phone)

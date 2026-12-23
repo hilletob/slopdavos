@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GOLF } from './golf-data.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { STREAMS } from './streams-data.js';
+import { QUALITY } from './quality.js';
 import { PARKING_DATA } from './parking-data.js';
 import { TLM_TREES } from './tlm-trees-data.js';
 import { drapeOverlay, groundHeight, TERRAIN } from './terrain.js';
@@ -347,6 +348,15 @@ export function buildGolf(scene, waitForFrame) {
   return advance();
 }
 
+// How near the camera has to be to the course's bounds on the phone (js/quality.js golfReach, and 4 m more for every metre up; 0: drawn from everywhere): seen
+// from the town behind its houses, it took 5 MB of the graphics memory
+function golfReach() {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const a of GOLF.areas) for (let i = 0; i < a.ring.length; i += 2) { minX = Math.min(minX, a.ring[i]); maxX = Math.max(maxX, a.ring[i]); minZ = Math.min(minZ, a.ring[i + 1]); maxZ = Math.max(maxZ, a.ring[i + 1]); }
+  const reach = QUALITY.golfReach;
+  return (camera) => !(reach > 0) || Math.hypot(Math.max(minX - camera.x, 0, camera.x - maxX), Math.max(minZ - camera.z, 0, camera.z - maxZ)) < reach + Math.max(0, camera.y) * 4;
+}
+
 function addGolf(scene, geometry) {
   const group = new THREE.Group();
   group.name = 'Golf Club Davos';
@@ -365,6 +375,7 @@ function addGolf(scene, geometry) {
   const count = (k) => GOLF.areas.filter((a) => a.kind === k).length;
   group.userData.stats = { holes: GOLF.holes.length, pins: pins?.count || 0, teeMarkers: markers?.count || 0, fairways: count('fairway'), greens: count('green'), tees: count('tee'), bunkers: count('bunker'), triangles: geometry ? geometry.attributes.position.count / 3 : 0 };
   console.info('[golf]', JSON.stringify(group.userData.stats));
+  group.userData.reach = golfReach();
   scene.add(group);
   return group;
 }

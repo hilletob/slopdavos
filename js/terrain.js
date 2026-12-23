@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine } from './terrain-grid.js';
+import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, plainHeight, plainHeightOn } from './terrain-grid.js';
 import { cutAtGrid } from './ground-geometry.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
 import { tunnelProfile, openRuns, runRects, sideRects, isDrivableTunnel, isGallery, GALLERY_FOOT } from './tunnel-profile.js';
 import { funicularTunnels } from './funicular-track.js';
 import { createBenches } from './path-bench.js';
+import { channelAt, channelGround, stretchCorners, subtractQuads } from './channels.js';
 import { inFlatRing } from './ring.js';
 import { ringBounds, ringDistance } from './ground-geometry.js';
 
@@ -105,7 +106,8 @@ export const TERRAIN = await loadTerrain();
 
 // The rivers and the lake (DAVOS_DATA.water rings, flat [x, z, …])
 const pip = (ring, x, z) => { let inside = false; for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) { if ((ring[i + 1] > z) !== (ring[j + 1] > z) && x < ((ring[j] - ring[i]) * (z - ring[i + 1])) / (ring[j + 1] - ring[i + 1]) + ring[i]) inside = !inside; } return inside; };
-const WATER = DAVOS_DATA.water.map((w) => {
+// (without a riverbed mapped as an area that has its channel, js/channels.js: one may go under its bridges)
+const WATER = DAVOS_DATA.water.filter((w) => w.kind !== 'river' || !TERRAIN.channels).map((w) => {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < w.ring.length; i += 2) { minX = Math.min(minX, w.ring[i]); maxX = Math.max(maxX, w.ring[i]); minZ = Math.min(minZ, w.ring[i + 1]); maxZ = Math.max(maxZ, w.ring[i + 1]); }
   return { ring: w.ring, holes: w.holes || [], minX, maxX, minZ, maxZ };
@@ -170,11 +172,12 @@ export const OVERPASSES = [];
   // (but not round a rail bridge's abutments over a street: the terrain build laid them and the embankment behind,
   // tools/underpass.mjs RAIL_OVERPASS — raised to the deck there, the street under it would climb to the deck too)
   const byRailOverpass = (x, z) => OVERPASSES.some((o) => o.rail && Math.abs((x - o.x) * o.ux + (z - o.z) * o.uz) <= o.along + 12 && Math.abs((x - o.x) * -o.uz + (z - o.z) * o.ux) <= o.wall + 4);
+  const C = TERRAIN.channels, k0 = (i, j) => j * cols + i, has = (k) => k >= 0 && !!(C.mask[k >> 3] & (1 << (k & 7))), nearChannel = (k) => !!C && (has(k) || has(k - 1) || has(k - cols) || has(k - cols - 1));
   for (const { x, z, h, r } of DAVOS_DATA.terrainPatches || []) {
     for (let j = Math.max(0, Math.ceil((z - r - minZ) / cell)); j <= Math.min(rows - 1, Math.floor((z + r - minZ) / cell)); j++) {
       for (let i = Math.max(0, Math.ceil((x - r - minX) / cell)); i <= Math.min(cols - 1, Math.floor((x + r - minX) / cell)); i++) {
         const nx = minX + i * cell, nz = minZ + j * cell, d = Math.hypot(nx - x, nz - z);
-        if (d > r || inWater(nx, nz) || byRailOverpass(nx, nz)) continue;
+        if (d > r || inWater(nx, nz) || byRailOverpass(nx, nz) || nearChannel(k0(i, j))) continue; // (by a stream's channel the ground is laid to the decks already, tools/build-channels.mjs)
         const t = 1 - d / r, w = t * t * (3 - 2 * t), k = j * cols + i;
         heights[k] = Math.max(heights[k], heights[k] + (h - heights[k]) * w);
       }
@@ -183,13 +186,23 @@ export const OVERPASSES = [];
   for (const [k, y] of bed) heights[k] = Math.min(heights[k], y);
 }
 export const groundHeight = (x, z) => gridHeight(TERRAIN, x, z);
+/** The ground without the streams' channels (js/channels.js): level from bank to bank over them */
+export const bankHeight = (x, z) => plainHeight(TERRAIN, x, z);
+/** The stream's channel at (x, z), or null (js/channels.js channelAt: `wet` in its water, `bank` 0 at the foot … 1 at the rim) */
+export const streamAt = (x, z) => channelAt(TERRAIN, x, z);
 // The paths and tracks, level benches drawn over the slope (js/path-bench.js, js/city-grid.js): the height of the bench
 // under (x, z), NaN off them; and the ground with them, for whatever walks or lies along a path
-export const PATH_BENCHES = createBenches(DAVOS_DATA.roads, TERRAIN);
+// (on the ground without the streams' channels: a path along a bank keeps to it, one across a small stream spans it)
+export const PATH_BENCHES = createBenches(DAVOS_DATA.roads, { ...TERRAIN, channels: null });
 // (`pad`: also within that many metres of a bench's edge, 2 at most)
 export const benchHeight = (x, z, pad = 0) => PATH_BENCHES.heightAt(x, z, pad);
 export const trodHeight = (x, z, pad = 0) => { const g = gridHeight(TERRAIN, x, z), b = PATH_BENCHES.heightAt(x, z, pad); return b > g ? b : g; };
-const trodWide = (x, z) => trodHeight(x, z, 1.5);
+// (what is laid along a trail: over a stream's channel level from bank to bank, on its footbridge)
+const trodWide = (x, z) => {
+  const g = plainHeight(TERRAIN, x, z), b = PATH_BENCHES.heightAt(x, z, 1.5), h = b > g ? b : g;
+  if (FOOTBRIDGES.length) { const f = footbridgeAt(x, z); if (f > h) return f; }
+  return h;
+};
 export const groundNormal = (x, z, out) => gridNormal(TERRAIN, x, z, out);
 
 // --- Tunnels --------------------------------------------------------------------------------------------------------------
@@ -403,6 +416,45 @@ for (const u of DAVOS_DATA.underpasses || []) {
   }
 }
 
+// The cross-country trails over a stream in its channel where the map has no bridge: a footbridge of planks from bank to
+// bank (js/streams.js draws it), a deck like the others for whoever skis, walks or drives there
+export const FOOTBRIDGES = []; // { ax, az, bx, bz, ya, yb, half }
+if (TERRAIN.channels) {
+  const HALF = 2, HOLD = 0.7;
+  for (const l of DAVOS_DATA.loipen) {
+    let from = null, wet = false, last = null;
+    for (let i = 0; i + 3 < l.pts.length; i += 2) {
+      const [ax, az, bx, bz] = l.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 0.5));
+      for (let m = 0; m < n; m++) {
+        const p = { x: ax + ((bx - ax) * m) / n, z: az + ((bz - az) * m) / n }, s = channelAt(TERRAIN, p.x, p.z);
+        if (s) { from = from || last || p; wet = wet || s.wet; last = p; continue; }
+        if (from && wet) {
+          const w = Math.hypot(p.x - from.x, p.z - from.z), ux = (p.x - from.x) / w, uz = (p.z - from.z) / w, mx = (p.x + from.x) / 2, mz = (p.z + from.z) / 2, d = deckHeight(mx, mz);
+          if (!(d === d) && w > 2 && w < 30) {
+            const b = { ax: from.x - ux * HOLD, az: from.z - uz * HOLD, bx: p.x + ux * HOLD, bz: p.z + uz * HOLD, half: HALF };
+            b.ya = plainHeight(TERRAIN, b.ax, b.az) + 0.08; b.yb = plainHeight(TERRAIN, b.bx, b.bz) + 0.08;
+            FOOTBRIDGES.push(b);
+            const s2 = { ...b, road: null, plank: true };
+            for (let ix = Math.floor((Math.min(b.ax, b.bx) - HALF) / DECK_CELL); ix <= Math.floor((Math.max(b.ax, b.bx) + HALF) / DECK_CELL); ix++) for (let iz = Math.floor((Math.min(b.az, b.bz) - HALF) / DECK_CELL); iz <= Math.floor((Math.max(b.az, b.bz) + HALF) / DECK_CELL); iz++) {
+              const k = ix * 65536 + iz;
+              if (!deckCells.has(k)) deckCells.set(k, []);
+              deckCells.get(k).push(s2);
+            }
+          }
+        }
+        from = null; wet = false; last = p;
+      }
+    }
+  }
+}
+function footbridgeAt(x, z) {
+  for (const b of FOOTBRIDGES) {
+    const dx = b.bx - b.ax, dz = b.bz - b.az, t = ((x - b.ax) * dx + (z - b.az) * dz) / (dx * dx + dz * dz);
+    if (t >= 0 && t <= 1 && Math.abs((x - b.ax) * dz - (z - b.az) * dx) / Math.hypot(dx, dz) < b.half + 2) return b.ya + (b.yb - b.ya) * t;
+  }
+  return NaN;
+}
+
 /** Registers a landing platform: a disc of radius `r` round (x, z) whose surface lies at `y`. It counts as a deck for
  *  surfaceHeight(), so the helicopter sets down on it (js/controllers.js: the floor is the surface) — the Rega pad on
  *  the roof of the Spital Davos (js/helipad.js) */
@@ -453,7 +505,7 @@ export function deckHeight(x, z, platforms = true) {
     if (s.poly) { if (inLevelArea(s, x, z)) { best = 0; h = s.y; } continue; }
     const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz || 1e-9;
     const raw = ((x - s.ax) * dx + (z - s.az) * dz) / L2;
-    if (s.lid && (raw < 0 || raw > 1)) continue; // (a rectangle, no round ends: its long sides fall away into the cut)
+    if ((s.lid || s.plank) && (raw < 0 || raw > 1)) continue; // (a rectangle, no round ends: its long sides fall away into the cut)
     const t = Math.max(0, Math.min(1, raw));
     const d = Math.hypot(s.ax + t * dx - x, s.az + t * dz - z);
     if (d <= s.half && d < best) { best = d; h = s.ya + t * (s.yb - s.ya); }
@@ -467,7 +519,7 @@ function roadDeckHeight(x, z) {
   if (!list) return NaN;
   let best = Infinity, h = NaN;
   for (const s of list) {
-    if (s.rail || s.poly || s.lid || s.platform) continue;
+    if (s.rail || s.poly || s.lid || s.plank || s.platform) continue;
     const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz || 1e-9;
     const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / L2));
     const d = Math.hypot(s.ax + t * dx - x, s.az + t * dz - z);
@@ -624,7 +676,7 @@ const waterLevel = () => WATER_LEVEL || (WATER_LEVEL = (() => {
     for (let d = Math.max(0, j - R); d <= Math.min(rows - 1, j + R); d++) m = Math.min(m, tmp[d * cols + i]);
     out[j * cols + i] = m;
   }
-  return { ...TERRAIN, heights: out, fine: null };
+  return { ...TERRAIN, heights: out, fine: null, channels: null };
 })());
 export const waterSurfaceHeight = (x, z) => gridHeight(waterLevel(), x, z);
 export const releaseWaterLevel = () => { WATER_LEVEL = null; };
@@ -913,6 +965,7 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
     const len = Math.hypot(n.x, n.y, n.z);
     normals[v] = Math.round(n.x / len * 127); normals[v + 1] = Math.round(n.y / len * 127); normals[v + 2] = Math.round(n.z / len * 127);
   }
+  if (steps && TERRAIN.channels) sinkChannels(i0, j0, nc, nr, positions, steps[0]);
   // Levels of detail (terrain-grid.js gridLevels): every node near by, every 2nd, 4th or 8th further off as long as
   // the surface stays within a pixel of the full grid (the carved road and river beds count, so they stay in detail
   // wherever they show); the chunk's border keeps every node, so neighbours at any levels meet without cracks.
@@ -921,7 +974,7 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
   let { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, SINGLE_LEVEL ? steps || [1] : steps || LOD_STEPS, { view: !!steps });
   let pos = positions, nor = normals;
   // The fine level's cells (terrain-grid.js grid.fine: the house fronts in town) drawn finer at full detail
-  if (!steps && TERRAIN.fine) ({ positions: pos, normals: nor, index, levels } = refineChunk(i0, j0, nc, nr, positions, normals, index, levels));
+  if (!steps && (TERRAIN.fine || TERRAIN.channels)) ({ positions: pos, normals: nor, index, levels } = refineChunk(i0, j0, nc, nr, positions, normals, index, levels));
   const g = new THREE.BufferGeometry();
   const box = new THREE.Box3().setFromArray(pos), sphere = box.getBoundingSphere(new THREE.Sphere());
   if (!steps) {
@@ -973,14 +1026,40 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
   // the indexed chunk is a third of the size in JavaScript)
   return g;
 }
+// In a coarse chunk a channel is not cut out: the nodes of the triangles over its bed sink to it, so that its water
+// (js/streams.js) shows; the block's border only where the channel crosses it, as the neighbour in full has it
+const SINK_MOST = 5;
+function sinkChannels(i0, j0, nc, nr, positions, step) {
+  const { cols, cell, minX, minZ, channels: C } = TERRAIN;
+  const sink = (c, r, y) => {
+    if (c < 0 || r < 0 || c >= nc || r >= nr) return;
+    const v = (r * nc + c) * 3;
+    if ((c === 0 || r === 0 || c === nc - 1 || r === nr - 1) && !channelAt(TERRAIN, positions[v], positions[v + 2])) return;
+    if (positions[v + 1] > y) positions[v + 1] = Math.max(y, positions[v + 1] - SINK_MOST);
+  };
+  for (let r = 0; r < nr - 1; r++) for (let c = 0; c < nc - 1; c++) {
+    const k = (j0 + r) * cols + i0 + c;
+    if (!(C.mask[k >> 3] & (1 << (k & 7)))) continue;
+    for (const code of C.cells.get(k)) {
+      const ch = C.list[Math.floor(code / 65536)], i = code % 65536;
+      const u = ((ch.x[i] - minX) / cell - i0) / step, v = ((ch.z[i] - minZ) / cell - j0) / step, a = Math.floor(u) * step, b = Math.floor(v) * step, y = ch.bed[i] - 0.3;
+      sink(a, b, y); sink(Math.min(nc - 1, a + step), Math.min(nr - 1, b + step), y);
+      if (u - Math.floor(u) >= v - Math.floor(v)) sink(Math.min(nc - 1, a + step), b, y); else sink(a, Math.min(nr - 1, b + step), y);
+    }
+  }
+}
 /**
  * A full chunk's geometry with its fine cells (terrain-grid.js grid.fine) split R × R: the full level's two triangles of
  * such a cell give way to the fine ones (their inner and edge vertices appended, the corners the chunk's nodes, the
  * carving interpolated from the corners as on a plain cell), and the coarse levels count the residuals they leave out
  * in their error, so that the chunk is drawn in full wherever the fine level shows.
+ * The streams' channels too (js/channels.js): the triangles of the cells they run through cut along their rims, and
+ * their beds and banks put in.
  */
 function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
-  const { cols, cell, minX, minZ, fine } = TERRAIN, R = fine.R, V = R + 1, step = cell / R;
+  const { cols, cell, minX, minZ, fine, channels } = TERRAIN, R = fine ? fine.R : 1, V = R + 1, step = cell / R;
+  const wet = new Map(); // (c, r in the chunk) -> the channels' stretches in the cell
+  if (channels) for (let r = 0; r < nr - 1; r++) for (let c = 0; c < nc - 1; c++) { const k = (j0 + r) * cols + i0 + c; if (channels.mask[k >> 3] & (1 << (k & 7))) wet.set(r * nc + c, channels.cells.get(k)); }
   const cells = new Map(); // (c, r in the chunk) -> residuals' offset
   let most = 0;
   for (let r = 0; r < nr - 1; r++) for (let c = 0; c < nc - 1; c++) {
@@ -991,13 +1070,13 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
     const cut = cutOf(TERRAIN, (j0 + r) * cols + i0 + c);
     if (cut) for (let v = 0; v < (V * V) << cut.chords.length; v++) most = Math.max(most, Math.abs(fine.cutRes[cut.at + v]));
   }
-  if (!cells.size) return { positions, normals, index, levels };
+  if (!cells.size && !wet.size) return { positions, normals, index, levels };
   // The full level's triangles of plain cells (each lies in one cell: its lowest corner's)
   const l0 = levels[0], kept = [];
   for (let t = l0.start; t < l0.start + l0.count; t += 3) {
     const a = index[t], b = index[t + 1], c = index[t + 2];
     const cc = Math.min(a % nc, b % nc, c % nc), rr = Math.min(Math.floor(a / nc), Math.floor(b / nc), Math.floor(c / nc));
-    if (!cells.has(rr * nc + cc)) kept.push(a, b, c);
+    if (!cells.has(rr * nc + cc) && !wet.has(rr * nc + cc)) kept.push(a, b, c);
   }
   const extra = [], ids = new Map(), tris = [];
   const n0 = nc * nr;
@@ -1021,14 +1100,14 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
   };
   // (the slope round a point, on the side of a retaining wall that (sx, sz) lies on)
   const normalAt = (x, z, sx, sz) => {
-    const hl = gridHeightOn(TERRAIN, x - step, z, sx, sz), hr = gridHeightOn(TERRAIN, x + step, z, sx, sz), hu = gridHeightOn(TERRAIN, x, z - step, sx, sz), hd = gridHeightOn(TERRAIN, x, z + step, sx, sz);
+    const hl = plainHeightOn(TERRAIN, x - step, z, sx, sz), hr = plainHeightOn(TERRAIN, x + step, z, sx, sz), hu = plainHeightOn(TERRAIN, x, z - step, sx, sz), hd = plainHeightOn(TERRAIN, x, z + step, sx, sz);
     const nx = (hl - hr) / (2 * step), nz = (hu - hd) / (2 * step), len = Math.hypot(nx, 1, nz);
     return [Math.round((nx / len) * 127), Math.round((1 / len) * 127), Math.round((nz / len) * 127)];
   };
   // A cell retaining walls run through (terrain-grid.js fine.cuts): each fine triangle split along the walls' chords,
   // each part on its region's surface (the vertices in their own region shared with the cells round, those on a chord
   // the cell's own, at the height of the region they bound)
-  const cutCell = (c, r, o, cut) => {
+  const cutCell = (c, r, o, cut, pieces = null) => {
     const res = fine.cutRes, regions = 1 << cut.chords.length, VV = V * V;
     // (a polygon's corner: x, z, its height in every region, its region, its shared id if it is the cell's vertex)
     const corner = (a, b) => {
@@ -1041,10 +1120,10 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
       const p00 = corner(a, b), p10 = corner(a + 1, b), p01 = corner(a, b + 1), p11 = corner(a + 1, b + 1);
       for (const tri of [[p00, p11, p10], [p00, p01, p11]]) {
         // split by each chord in turn: the pieces with the region bits fixed so far
-        let pieces = [{ poly: tri, bits: 0 }];
+        let parts = [{ poly: tri, bits: 0 }];
         cut.chords.forEach((ch, i) => {
           const next = [], d = (p) => (ch.bx - ch.ax) * (p.z - ch.az) - (ch.bz - ch.az) * (p.x - ch.ax);
-          for (const { poly, bits } of pieces) {
+          for (const { poly, bits } of parts) {
             for (const left of [0, 1]) {
               const out = [];
               for (let m = 0; m < poly.length; m++) {
@@ -1058,9 +1137,9 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
               if (out.length >= 3) next.push({ poly: out, bits: bits | (left << i) });
             }
           }
-          pieces = next;
+          parts = next;
         });
-        for (const { poly, bits } of pieces) {
+        for (const { poly, bits } of parts) {
           const ids = poly.map((p) => {
             if (p.region === bits) return p.id();
             const key = `${Math.round(p.x * 1000)}/${Math.round(p.z * 1000)}/${bits}`;
@@ -1076,12 +1155,68 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
             }
             return id;
           });
+          if (pieces) { pieces.push(poly.map((p, m) => Object.assign([p.x, p.z, p.h[bits], ids[m]], { whole: true }))); continue; } // (for a stream's channel to cut)
           for (let m = 2; m < ids.length; m++) tris.push(ids[0], ids[m - 1], ids[m]);
         }
       }
     }
   };
+  // (the triangles of the cells a stream's channel runs through, cut along its rims after the walls', below)
+  const wetPieces = new Map();
+  for (const cr of wet.keys()) {
+    const c = cr % nc, r = (cr - c) / nc, cut = cells.has(cr) && cutOf(TERRAIN, (j0 + r) * cols + i0 + c);
+    if (cut) { const pieces = []; cutCell(c, r, cells.get(cr), cut, pieces); wetPieces.set(cr, pieces); }
+  }
+  // (the vertices of the streams' banks and of the steep ground by them: BANK_NORMAL, below)
+  const banks = new Set();
+  // A cell a stream's channel runs through: its triangles outside the rims (new corners at the drawn surface's height)
+  if (wet.size) {
+    const rims = new Map();
+    const wetCell = (cr, stretches) => {
+      const c = cr % nc, r = (cr - c) / nc, o = cells.get(cr), F = o === undefined ? 1 : R, m = cell / F;
+      const quads = stretches.map((code) => stretchCorners(channels.list[Math.floor(code / 65536)], code % 65536));
+      const corner = (a, b) => {
+        const v = o === undefined ? (r + b) * nc + c + a : vertex(c, r, a, b, o), e = (v - n0) * 6 + 1;
+        return [minX + (i0 + c) * cell + a * m, minZ + (j0 + r) * cell + b * m, v < n0 ? positions[v * 3 + 1] : extra[e], v];
+      };
+      const id = (p) => {
+        if (Number.isInteger(p[3]) && p.whole) return p[3];
+        const key = `${Math.round(p[0] * 1000)}/${Math.round(p[1] * 1000)}/${Math.round(p[2] * 200)}`; // (two heights at a wall)
+        let v = rims.get(key);
+        if (v === undefined) { v = n0 + extra.length / 6; rims.set(key, v); extra.push(p[0], p[2], p[1], ...normalAt(p[0], p[1], p[0], p[1])); }
+        return v;
+      };
+      const put = (pieces) => {
+        for (const poly of subtractQuads(pieces, quads)) { const ids = poly.map(id); for (let q = 2; q < ids.length; q++) tris.push(ids[0], ids[q - 1], ids[q]); for (const v of ids) banks.add(v); }
+      };
+      if (wetPieces.has(cr)) { put(wetPieces.get(cr)); return; }
+      for (let b = 0; b < F; b++) for (let a = 0; a < F; a++) {
+        const p00 = corner(a, b), p10 = corner(a + 1, b), p01 = corner(a, b + 1), p11 = corner(a + 1, b + 1);
+        for (const p of [p00, p10, p01, p11]) p.whole = true;
+        put([[p00, p11, p10], [p00, p01, p11]]);
+      }
+    };
+    for (const [cr, stretches] of wet) wetCell(cr, stretches);
+    // (the drawn surface at a point: the ground's, sunk under the streets as the nodes are)
+    const drawn = (x, z) => {
+      const u = (x - minX) / cell, v = (z - minZ) / cell, i = Math.floor(u), j = Math.floor(v), k = j * cols + i, fu = u - i, fv = v - j;
+      const c00 = cutAt(k), c10 = cutAt(k + 1), c01 = cutAt(k + cols), c11 = cutAt(k + cols + 1);
+      return bankHeight(x, z) - (fu >= fv ? c00 + fu * (c10 - c00) + fv * (c11 - c10) : c00 + fv * (c01 - c00) + fu * (c11 - c01)) / 1000;
+    };
+    const own = new Map();
+    channelGround(TERRAIN, i0, j0, nc, nr, drawn, bankHeight, (poly) => {
+      const ids = poly.map((p) => {
+        const key = p.map((v) => Math.round(v * 500)).join('/');
+        let v = own.get(key);
+        if (v === undefined) { v = n0 + extra.length / 6; own.set(key, v); banks.add(v); extra.push(p[0], p[2], p[1], Math.round(p[3] * 127), Math.round(p[4] * 127), Math.round(p[5] * 127)); }
+        return v;
+      });
+      for (let q = 2; q < ids.length; q++) tris.push(ids[0], ids[q - 1], ids[q]);
+    });
+    most = Math.max(most, 2);
+  }
   for (const [cr, o] of cells) {
+    if (wet.has(cr)) continue;
     const c = cr % nc, r = (cr - c) / nc;
     const cut = cutOf(TERRAIN, (j0 + r) * cols + i0 + c);
     if (cut) { cutCell(c, r, o, cut); continue; }
@@ -1097,6 +1232,10 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
     pos[v] = extra[e]; pos[v + 1] = extra[e + 1]; pos[v + 2] = extra[e + 2];
     nor[v] = extra[e + 3]; nor[v + 1] = extra[e + 4]; nor[v + 2] = extra[e + 5];
   }
+  for (const v of banks) {
+    const l = Math.hypot(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]) / 127;
+    if (nor[v * 3 + 1] < l * 127 * 0.85) for (let q = 0; q < 3; q++) nor[v * 3 + q] = Math.round((nor[v * 3 + q] / l) * BANK_NORMAL);
+  }
   // The new index: the full level (plain cells' triangles, then the fine ones), then the coarse levels as they were
   const rest = levels.slice(1).reduce((s, l) => s + l.count, 0);
   const out = new (count > 65535 ? Uint32Array : Uint16Array)(kept.length + tris.length + rest);
@@ -1110,6 +1249,9 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
   }
   return { positions: pos, normals: nor, index: out, levels: next };
 }
+// The steep ground of a stream's bank is marked by the length of its normals (js/swissimage.js bankInWinter: the shading
+// takes only their direction): a channel stands steeper than the slopes the snow lies on, and its grass stayed green
+export const BANK_NORMAL = 0.55;
 const fineTest = (x0, x1, z0, z1) => fineIn(TERRAIN, x0, x1, z0, z1);
 /** How many cells the fine level holds (for the tests and the probes) */
 export const fineTerrainCells = () => TERRAIN.fine?.slot.size || 0;
@@ -1266,6 +1408,54 @@ function interpolateAttribute(attr, weights, sources) {
   return new THREE.BufferAttribute(out, size, attr.normalized);
 }
 
+const SLACK_OVER = 8; // (over the ground an eighth of the slack: the road paint lies 1-2 cm over the asphalt)
+/**
+ * A layer's triangles as cutToGrid cut them along the terrain's (`cut`: positions, weights, sources), put together again
+ * where the ground hardly bends: a triangle of the layer (`flat`: its corners) stays whole, or is halved along its longest
+ * edge as often as it takes, while it lies no more than `slack` under the ground and an eighth of that over it. Where this
+ * saves nothing, the cuts stay.
+ */
+export function easeCuts(cut, flat, heightAt, slack) {
+  if (!(slack > 0)) return cut;
+  const { positions: P, weights: W, sources: S } = cut, n = S.length, oP = [], oW = [], oS = [];
+  for (let v0 = 0; v0 < n;) {
+    const tri = S[v0], b = tri * 9;
+    let v1 = v0;
+    while (v1 < n && S[v1] === tri) v1++;
+    const count = (v1 - v0) / 3, at = (w, k) => w[0] * flat[b + k] + w[1] * flat[b + 3 + k] + w[2] * flat[b + 6 + k];
+    const height = (w) => heightAt(at(w, 0), at(w, 2)), H = new Float64Array(v1 - v0);
+    for (let v = v0; v < v1; v++) H[v - v0] = heightAt(P[v * 3], P[v * 3 + 2]);
+    const whole = [], mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    const over = (off) => (off > 0 ? off * SLACK_OVER : -off) > slack;
+    const lies = (A, B, C, ha, hb, hc) => {
+      const det = A[0] * (B[1] * C[2] - B[2] * C[1]) - A[1] * (B[0] * C[2] - B[2] * C[0]) + A[2] * (B[0] * C[1] - B[1] * C[0]);
+      for (let v = v0; v < v1; v++) {
+        const x = W[v * 3], y = W[v * 3 + 1], z = W[v * 3 + 2];
+        const p = (x * (B[1] * C[2] - B[2] * C[1]) - y * (B[0] * C[2] - B[2] * C[0]) + z * (B[0] * C[1] - B[1] * C[0])) / det;
+        const q = (A[0] * (y * C[2] - z * C[1]) - A[1] * (x * C[2] - z * C[0]) + A[2] * (x * C[1] - y * C[0])) / det, r = 1 - p - q;
+        if (p > -1e-6 && q > -1e-6 && r > -1e-6 && over(p * ha + q * hb + r * hc - H[v - v0])) return false;
+      }
+      for (const [s, t, hs, ht] of [[A, B, ha, hb], [B, C, hb, hc], [C, A, hc, ha]]) if (over((hs + ht) / 2 - height(mid(s, t)))) return false;
+      return true;
+    };
+    const len = (p, q) => Math.hypot(at(p, 0) - at(q, 0), at(p, 2) - at(q, 2));
+    const halve = (A, B, C, ha, hb, hc) => {
+      if (whole.length >= count * 3) return;
+      if (lies(A, B, C, ha, hb, hc)) { whole.push(A, B, C); return; }
+      const ab = len(A, B), bc = len(B, C), ca = len(C, A);
+      if (Math.max(ab, bc, ca) < 1) { whole.length = count * 3; return; } // (no use: the cuts are as good)
+      if (ab >= bc && ab >= ca) { const M = mid(A, B), h = height(M); halve(A, M, C, ha, h, hc); halve(M, B, C, h, hb, hc); }
+      else if (bc >= ca) { const M = mid(B, C), h = height(M); halve(B, M, A, hb, h, ha); halve(M, C, A, h, hc, ha); }
+      else { const M = mid(C, A), h = height(M); halve(C, M, B, hc, h, hb); halve(M, A, B, h, ha, hb); }
+    };
+    if (count > 1) { const A = [1, 0, 0], B = [0, 1, 0], C = [0, 0, 1]; halve(A, B, C, height(A), height(B), height(C)); }
+    if (count > 1 && whole.length < count * 3) for (const w of whole) { oP.push(at(w, 0), at(w, 1), at(w, 2)); oW.push(...w); oS.push(tri); }
+    else for (let v = v0; v < v1; v++) { oP.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); oW.push(W[v * 3], W[v * 3 + 1], W[v * 3 + 2]); oS.push(tri); }
+    v0 = v1;
+  }
+  return { positions: new Float32Array(oP), weights: new Float32Array(oW), sources: new Uint32Array(oS) };
+}
+
 /**
  * A flat ground layer (built at a small y offset over a flat world) laid on the terrain: subdivided until no edge is
  * longer than `maxEdge` (the city's streets are smooth at that scale), every vertex lifted onto the surface plus `lift`
@@ -1273,9 +1463,10 @@ function interpolateAttribute(attr, weights, sources) {
  * `deck`: the layer belongs to a bridge and follows its deck. `surface`: 'ground' (default), 'water', or 'trod': the
  * ground with the paths' benches (what is laid along a path, a groomed trail, lies on its bench and level with it).
  * `conform`: the layer is cut along the terrain's own triangles already (js/ground-geometry.js tiledPolygon): not split.
- * `fit`: it is cut along them here (terrain-grid.js cutToGrid) and so lies on the ground everywhere: the streets.
+ * `fit`: it is cut along them here (terrain-grid.js cutToGrid) and so lies on the ground everywhere: the streets;
+ * `slack` (m): with fewer pieces, where the ground hardly bends (easeCuts).
  */
-export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEdge = 8, lift = 0.05, fineEdge = 0, conform = false, fit = false } = {}) {
+export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEdge = 8, lift = 0.05, fineEdge = 0, conform = false, fit = false, slack = 0 } = {}) {
   // (the mobile profile, js/quality.js, splits the finer overlays less: up to twice the edge, never past the terrain's
   // own 8 m cells, under which the chords keep to the ground)
   if (QUALITY.drapeScale > 1 && maxEdge < 8) maxEdge = Math.min(8, maxEdge * QUALITY.drapeScale);
@@ -1284,7 +1475,7 @@ export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEd
   // (over the fine level, chords no longer than its cells: a layer laid over a house front's step keeps to it — or
   // `fineEdge`, shorter: a broad surface over a retaining wall's slope, whose 4 m chords would sag under its crest)
   const finer = TERRAIN.fine && surface !== 'water' ? { edge: Math.min(fineEdge || Infinity, TERRAIN.cell / TERRAIN.fine.R), test: fineTest } : null;
-  let { positions, weights, sources } = fit && !deck ? cutToGrid(TERRAIN, g.attributes.position.array)
+  let { positions, weights, sources } = fit && !deck ? easeCuts(cutToGrid(TERRAIN, g.attributes.position.array), g.attributes.position.array, heightAt, slack)
     : subdivideTriangles(g.attributes.position.array, conform ? Infinity : maxEdge, conform ? null : finer);
   // (along a retaining wall, terrain-grid.js splitAtCuts: split on its line, each side lying on its own ground)
   const split = surface !== 'water' && !deck ? splitAtCuts(TERRAIN, positions, weights, sources) : null;
@@ -1335,6 +1526,30 @@ export function terrainTiles() {
 }
 /** A polyline cut where it passes into the terrain's next triangle: what is laid along it lies on the ground (a painted line: drape it with `conform`) */
 export const fitLine = (pts) => cutAtGrid(pts, terrainTiles());
+/** The same for a kerb or a sidewalk's edge: on the phone without the cuts the ground hardly bends at (QUALITY.fitSlack) */
+export function fitEdge(pts, slack = QUALITY.fitSlack, heightAt = groundHeight) {
+  const cut = fitLine(pts);
+  if (!(slack > 0) || cut.length <= 4) return cut;
+  const n = cut.length / 2, h = Array.from({ length: n }, (_, i) => heightAt(cut[2 * i], cut[2 * i + 1])), out = [cut[0], cut[1]];
+  const from = (i, j) => {
+    const L = Math.hypot(cut[2 * j] - cut[2 * i], cut[2 * j + 1] - cut[2 * i + 1]) || 1;
+    let worst = 0, at = -1;
+    for (let k = i + 1; k < j; k++) {
+      const off = h[i] + (h[j] - h[i]) * Math.hypot(cut[2 * k] - cut[2 * i], cut[2 * k + 1] - cut[2 * i + 1]) / L - h[k]; // (over the ground: positive)
+      const bad = off > 0 ? off * SLACK_OVER : -off;
+      if (bad > worst) { worst = bad; at = k; }
+    }
+    if (worst > slack) { from(i, at); from(at, j); } else out.push(cut[2 * j], cut[2 * j + 1]);
+  };
+  // (corner by corner of the line given: those stay)
+  let i = 0;
+  for (let c = 2; c < pts.length; c += 2) {
+    let j = i + 1;
+    while (j < n - 1 && (cut[2 * j] !== pts[c] || cut[2 * j + 1] !== pts[c + 1])) j++;
+    from(i, j); i = j;
+  }
+  return out;
+}
 
 const RIGID_RADIUS = 20;
 const _box = new THREE.Box3(), _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4();

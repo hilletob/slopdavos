@@ -13,6 +13,7 @@
 import { fillStreetHoles } from './street-holes.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fromArrayBuffer } from 'geotiff';
 import { FRAME, WORLD_BOUNDS, worldToLv95, lonLatToWorld } from '../js/davos-frame.js';
@@ -880,6 +881,8 @@ writeGrid(OUT, H, FINE);
   if (moved) fs.writeFileSync(OUT, Buffer.from(buffer));
   log(`${spots.length} pits in the streets filled (${moved} vertices)`);
 }
+// (and the streams' channels, tools/build-channels.mjs: the last step)
+if (process.env.TERRAIN_CHANNELS !== '0') execFileSync(process.execPath, [path.join(DIR, 'build-channels.mjs'), OUT, OUT], { stdio: 'inherit' });
 log(`wrote ${OUT}: ${cols}x${rows} @ ${cell} m, ${(fs.statSync(OUT).size / 1048576).toFixed(2)} MB, ` +
   `heights ${lo.toFixed(1)}..${hi.toFixed(1)} m a.s.l., ${missing} missing`);
 

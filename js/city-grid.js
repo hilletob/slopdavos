@@ -40,8 +40,8 @@ import { FRAME } from './davos-frame.js';
 import { offTheRails, onCrossingRails } from './level-crossing-sites.js';
 import { isBenched, outsideQuads } from './path-bench.js';
 import { PATH_BENCHES } from './terrain.js';
-import { BANK, stillWater, naturalBank, inWaterBody, bedCut, apronTriangles, bankStones } from './terrain.js';
-import { buildTerrainMeshes, carveRoads, drapeOverlay, fitLine, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
+import { TERRAIN, bankHeight, streamAt, BANK, stillWater, naturalBank, inWaterBody, bedCut, apronTriangles, bankStones } from './terrain.js';
+import { buildTerrainMeshes, carveRoads, drapeOverlay, fitEdge, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
 import { inFlatRing as inRing, inPairRing } from './ring.js';
 import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
 
@@ -118,13 +118,15 @@ function benchGeometries(r, owned, skip) {
       for (const piece of outsideQuads(t, wide)) for (let i = 2; i < piece.length; i++) tri(o, piece[0], piece[i - 1], piece[i]);
     }
   };
+  // (by a stream's channel the slope ends at its bank's top, over it: no curtain down into the bed)
+  const footing = (x, z) => (streamAt(x, z) ? bankHeight(x, z) : groundHeight(x, z));
   // Per sample: the two edges on the bench, their drop to the ground, and the feet of the fill slopes
   const edge = (m, sgn) => {
     const x = P.x[m] + sgn * P.nx[m] * half, z = P.z[m] + sgn * P.nz[m] * half, y = P.h[m] + BENCH_LIFT;
-    const drop = y - groundHeight(x, z);
+    const drop = y - footing(x, z);
     const out = Math.min(2.5, 0.12 + Math.max(0, drop) * 0.55), nl = Math.hypot(P.nx[m], P.nz[m]) || 1;
     const fx = x + (sgn * P.nx[m] / nl) * out, fz = z + (sgn * P.nz[m] / nl) * out;
-    return { p: [x, y, z, sealed ? (r.kind === 'cycleway' ? 0 : 2) : -sgn, sealed ? 0 : P.s[m]], drop, foot: [fx, Math.min(y, groundHeight(fx, fz)) - 0.15, fz, -sgn * 2, P.s[m]], rim: [x, y, z, -sgn, P.s[m]] };
+    return { p: [x, y, z, sealed ? (r.kind === 'cycleway' ? 0 : 2) : -sgn, sealed ? 0 : P.s[m]], drop, foot: [fx, Math.min(y, footing(fx, fz)) - 0.15, fz, -sgn * 2, P.s[m]], rim: [x, y, z, -sgn, P.s[m]] };
   };
   let prev = null;
   for (let m = 0; m < P.n; m++) {
@@ -168,6 +170,16 @@ function makeCollector() {
   return c;
 }
 const firstMeshOf = new Map(); // material -> the first merged mesh drawn with it (userData.sharesPipelineWith)
+// A stone of a kerb without the faces nobody sees: its underside, and its ends where the next stone joins
+function kerbStone(box, first, last) {
+  const from = box.index.array, keep = [];
+  // (a box's faces, six indices each: +x, -x, +y, -y, +z, -z; it lies along x)
+  for (const [face, seen] of [[0, last], [1, first], [2, true], [4, true], [5, true]]) if (seen) keep.push(...from.slice(face * 6, face * 6 + 6));
+  box.setIndex(keep); box.clearGroups();
+  const g = box.toNonIndexed();
+  box.dispose();
+  return g;
+}
 // Lays the collected flat layers on the terrain and merges them per material and `mergeCell` m tile: the meshes.
 // The mobile profile (js/quality.js) shares each piece's equal corners at once (gpu-memory.js indexGeometry: a draped
 // strip has ~5 corners a vertex) and merges them indexed: the town's ground layers never stand in memory in full,
@@ -185,7 +197,7 @@ async function mergeCollections({ collections, onDeck, absolute }, { mergeCell =
       const g = geometries[i];
       if (!absolute.has(g)) {
         const deck = onDeck.has(g);
-        geometries[i] = material === curbMat || material === concreteMat ? displaceGeometry(g, { deck }) : drapeOverlay(g, { deck, maxEdge: material === lawnMat ? 10 : 8, fit: material !== lawnMat });
+        geometries[i] = material === curbMat || material === concreteMat ? displaceGeometry(g, { deck }) : drapeOverlay(g, { deck, maxEdge: material === lawnMat ? 10 : 8, fit: material !== lawnMat, slack: material === paintMat ? 0 : QUALITY.fitSlack });
         if (geometries[i] !== g) g.dispose();
         // (where the road paint is traced from the aerial photo, js/vector-ground.js draws it: these markings step back,
         // cut once draped, its triangles then 8 m at most: a long strip's few triangles reach well past the traced cells)
@@ -559,7 +571,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       let nx = (q.z - p.z) / L, nz = -(q.x - p.x) / L;
       if (nx * ((p.x + q.x) / 2 - cx) + nz * ((p.z + q.z) / 2 - cz) < 0) { nx = -nx; nz = -nz; }
       // (cut with the slab's top, along the terrain's triangles: no crack between the two)
-      const cut = fitLine([p.x, p.z, q.x, q.z]);
+      const cut = fitEdge([p.x, p.z, q.x, q.z]);
       for (let k = 2; k < cut.length; k += 2) {
         const x0 = cut[k - 2], z0 = cut[k - 1], x1 = cut[k], z1 = cut[k + 1], t0 = Math.hypot(x0 - p.x, z0 - p.z) / L, t1 = Math.hypot(x1 - p.x, z1 - p.z) / L;
         const g0 = groundHeight(x0, z0), g1 = groundHeight(x1, z1);
@@ -695,12 +707,12 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         // (stone by stone along the terrain's triangles, as the asphalt and the sidewalk beside it lie: one long box from
         // end to end stood out of a hollow and sank into a crest)
         const cut = deckContext ? [a.x + (b.x - a.x) * start, a.z + (b.z - a.z) * start, a.x + (b.x - a.x) * end, a.z + (b.z - a.z) * end]
-          : fitLine([a.x + (b.x - a.x) * start, a.z + (b.z - a.z) * start, a.x + (b.x - a.x) * end, a.z + (b.z - a.z) * end]);
+          : fitEdge([a.x + (b.x - a.x) * start, a.z + (b.z - a.z) * start, a.x + (b.x - a.x) * end, a.z + (b.z - a.z) * end]);
         for (let k = 2; k < cut.length; k += 2) {
           const geometry = new THREE.BoxGeometry(Math.hypot(cut[k] - cut[k - 2], cut[k + 1] - cut[k - 1]), 0.18, 0.16);
           geometry.rotateY(-Math.atan2(cut[k + 1] - cut[k - 1], cut[k] - cut[k - 2]));
           geometry.translate((cut[k] + cut[k - 2]) / 2, 0.08, (cut[k + 1] + cut[k - 1]) / 2);
-          collect(geometry, curbMat);
+          collect(kerbStone(geometry, k === 2, k === cut.length - 2), curbMat);
         }
         curbRuns++;
       }
@@ -830,6 +842,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     if (VIADUCT_WAYS.has(s.road.id)) continue; // (the Wiesener Viadukt and its walkway: built by hand, js/wiesener-viadukt.js)
     const half = deckHalfWidth(s.road);
     const deckMat = /^(primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$/.test(s.road.kind) ? concreteMat : curbMat;
+    const slab = deckMat === concreteMat ? 1.15 : 0.45; // (a footpath's or track's: beams and planks)
     const nx = -s.uz, nz = s.ux;
     const deckAt = (x, z) => { const d = deckHeight(x, z); return d === d ? d : groundHeight(x, z); };
     const pieces = Math.max(1, Math.ceil(s.len / 6));
@@ -857,7 +870,8 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         collect(g, deckMat, { world: true });
         return { cx, cz, l };
       };
-      if (!low) box(half * 2, -0.02, -1.15, 0);
+      // (into the bank at the end of a span over a stream's channel, js/channels.js: no gap between slab and abutment)
+      if (!low || Math.max(ya - groundHeight(a.x, a.z), yb - groundHeight(b.x, b.z)) > 0.8) box(half * 2, -0.02, -slab, 0);
       // Parapets: along the stretches where no other deck continues the bridge beyond this one's edge
       const steps = Math.max(1, Math.round(len / PARAPET_STEP));
       for (const side of [-1, 1]) {
@@ -882,7 +896,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         }
       }
       // A pier every ~24 m along spans that clear 3 m, off the streets passing underneath
-      const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, under = groundHeight(mid.x, mid.z), top = (ya + yb) / 2 - 1.15;
+      const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, under = groundHeight(mid.x, mid.z), top = (ya + yb) / 2 - slab;
       if (!low && top - under > 3 && Math.floor(s.len * t0 / 24) !== Math.floor(s.len * t1 / 24) && pierClear(mid.x, mid.z, s.ux, s.uz, half)) {
         const pier = new THREE.BoxGeometry(1.2, top - under + 0.5, half * 1.2);
         pier.rotateY(-Math.atan2(b.z - a.z, b.x - a.x));
@@ -1056,10 +1070,12 @@ async function buildMappedCityGrid(scene) {
   // their surfaces (the lowest ground around, see terrain.js) show over a dark bed. The water is built for the whole
   // valley on either profile (the lake, the ponds and the mapped river beds: a few thousand triangles).
   const waterCollector = makeCollector();
+  const inChannels = w => w.kind === 'river' && !!TERRAIN.channels;
   const banked = []; // the water bodies with a natural bank: { w, bank } (their beds, below)
   {
     const { collect } = waterCollector;
-    const water = (TOWN_DATA.water || []).filter(w => w.ring?.length >= 6);
+    // (a riverbed mapped as an area, the Landwasser's at Frauenkirch: it runs in its channel, js/channels.js, js/streams.js)
+    const water = (TOWN_DATA.water || []).filter(w => w.ring?.length >= 6 && !inChannels(w));
     const stones = [];
     for (const feature of water) {
       const ring = mappedPoints(feature.ring), holes = (feature.holes || []).map(mappedPoints);
@@ -1191,8 +1207,10 @@ async function buildMappedCityGrid(scene) {
     const ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz)));
     return Math.hypot(x - ax - ux * t, z - az - uz * t) < SLED_AISLE;
   });
+  // (in a stream's channel: nothing in the water or among its stones, only on the upper half of the bank)
+  const inBed = (x, z) => { const s = streamAt(x, z); return !!s && s.bank < 0.55; };
   const clearSite = (x, z, margin) => {
-    if (waterAt(x, z) || onPlayArea(x, z) || onMinigolf(x, z) || onFunicular(x, z) || onPiste(x, z) || onSledAisle(x, z)) return false;
+    if (waterAt(x, z) || inBed(x, z) || onPlayArea(x, z) || onMinigolf(x, z) || onFunicular(x, z) || onPiste(x, z) || onSledAisle(x, z)) return false;
     // (nearestRoads allocates its answer: asked only where some road comes that close at all)
     if (roadCloserThan(x, z, 12, margin) && nearestRoads(x, z, 12).some(q => q.dist < q.road.w / 2 + margin)) return false;
     const block = blockAt(x, z);
@@ -1243,7 +1261,7 @@ async function buildMappedCityGrid(scene) {
     tlmShrubs++;
   }
   for (const tree of TOWN_DATA.trees || []) {
-    if (onMinigolf(tree.x, tree.z)) continue;
+    if (onMinigolf(tree.x, tree.z) || inBed(tree.x, tree.z)) continue;
     const h = Math.abs(Math.sin(tree.x * 1.9 + tree.z * 8.1));
     parkTreeSites.push({ x: tree.x, z: tree.z, y: 0.09, scale: tree.h ? Math.max(0.45, Math.min(1.8, tree.h / 13)) : 0.66 + h * 0.62,
       species: inTown(tree.x, tree.z) && h < 0.22 ? broadleaf(tree.x, tree.z) : conifer(tree.x, tree.z, h, 0.25), yaw: h * Math.PI * 2 });
@@ -1309,7 +1327,7 @@ async function buildMappedCityGrid(scene) {
     for (let gx = Math.ceil(bounds.minX / 14); gx <= Math.floor(bounds.maxX / 14); gx++) {
       for (let gz = Math.ceil(bounds.minZ / 14); gz <= Math.floor(bounds.maxZ / 14); gz++) {
         const x = gx * 14 + (hash(gx, gz, 1) - 0.5) * 10, z = gz * 14 + (hash(gx, gz, 2) - 0.5) * 10;
-        if (!pointInPoly(ring, x, z) || holes.some(h => pointInPoly(h, x, z)) || nearbyTree(x, z) || waterAt(x, z) || inSurveyed(x, z) || inCleared(x, z)) continue;
+        if (!pointInPoly(ring, x, z) || holes.some(h => pointInPoly(h, x, z)) || nearbyTree(x, z) || waterAt(x, z) || inBed(x, z) || inSurveyed(x, z) || inCleared(x, z)) continue;
         if (LANDMARK_EXCLUSIONS.some(b => x > b.minX - 4 && x < b.maxX + 4 && z > b.minZ - 4 && z < b.maxZ + 4)) continue;
         if (nearestRoads(x, z, 20).some(q => q.dist < q.road.w / 2 + 3)) continue;
         const block = blockAt(x, z); if (block && !block.park && !block.sidewalk) continue;
@@ -1321,7 +1339,9 @@ async function buildMappedCityGrid(scene) {
   }
   await buildPause();
   // (under the water 2.5 m down; under a natural bank's pond its shelving bed, js/terrain.js)
+  const channelled = (TOWN_DATA.water || []).filter(inChannels);
   const bedOf = (x, z) => {
+    if (channelled.some(w => inWaterBody(w, x, z))) return 0;
     for (const { w, bank } of banked) {
       const b = bank.box;
       if (x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && inWaterBody(w, x, z)) return bedCut(w, bank, x, z, groundHeight(x, z));

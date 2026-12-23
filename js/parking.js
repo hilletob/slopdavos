@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PARKING_DATA } from './parking-data.js';
-import { drapeOverlay, surfaceHeight, liftColliders, fitLine } from './terrain.js';
+import { drapeOverlay, surfaceHeight, liftColliders, fitEdge } from './terrain.js';
 import { BODY_SPECS, LAMPS_OUT, buildCarGeometry, buildCarProxyGeometry, createLoftedCarMaterial } from './actor-models.js';
 import { createPv5Mesh } from './kia-pv5.js';
 import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
@@ -83,9 +83,9 @@ function lineColour(lot, bayCount) {
 // along, period, duty; `side`: offset from the line's centre, for the anti-aliased widening; `color`)
 function bayLines(bays, levelY = null) {
   const positions = [], paints = [], sides = [], colors = [];
-  // (cut where it passes into the terrain's next triangle, js/terrain.js fitLine; not on a level deck)
+  // (cut where it passes into the terrain's next triangle, js/terrain.js fitEdge; not on a level deck)
   const line = (ax, az, bx, bz, col) => {
-    const p = levelY === null ? fitLine([ax, az, bx, bz]) : [ax, az, bx, bz];
+    const p = levelY === null ? fitEdge([ax, az, bx, bz], QUALITY.fitSlack / 2) : [ax, az, bx, bz];
     for (let i = 2, along = 0; i < p.length; i += 2) along += quad(p[i - 2], p[i - 1], p[i], p[i + 1], col, along);
   };
   const quad = (ax, az, bx, bz, col, s0) => {

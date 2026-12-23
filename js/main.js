@@ -579,6 +579,7 @@ async function initApp() {
   const winterHikers = skipped('winter') ? { update: NOOP } : buildWinterHikers(scene); // winter hikers (and dogs) on them near the camera (js/winter-hikers.js)
   // (the mobile profile, js/quality.js: the golf course and the streams are built a few seconds after the first frame,
   // one at a time: their build allocates ~1.5 GB of short-lived arrays, which then never adds to the start's peak)
+  let golfCourse = null; // (js/golf.js, for its reach on the phone)
   const scenery = QUALITY.name === 'mobile' ? createSceneryQueue() : null;
   const deferred = [];
   const buildLater = (name, build) => (QUALITY.deferScenery ? deferred.push({ name, build }) : build());
@@ -1778,6 +1779,7 @@ async function initApp() {
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
     radio.sync();
     if (warmedUp || drawBudget) updateSceneCulling(cameraSystem.camera.position);
+    if (QUALITY.golfReach > 0) { const golf = (golfCourse ||= scene.getObjectByName('Golf Club Davos')); if (golf) golf.visible = golf.userData.reach(cameraSystem.camera.position); }
     swissStream?.updateRoofDetail(cameraSystem.camera.position); // sharp roof crops near the camera
     parking.update(cameraSystem.camera.position); // parked cars: full near the camera, proxies farther
     groundMarkings.update(cameraSystem.camera.position); // the traced road paint near the camera

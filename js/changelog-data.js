@@ -6,6 +6,14 @@ export const CHANGELOG = [
     date: '2026-12-22',
     models: [
       {
+        id: 'river', shots: ['river-bridge'],
+        title: { de: 'Landwasser und Bäche', en: 'Landwasser and streams' },
+        text: {
+          de: 'Das Landwasser liegt jetzt in einem vertieften Bachbett statt auf gleicher Höhe mit der Wiese, dazu Dischmabach, Flüelabach, Sertigbach und die Dorfbäche. Tiefe und Ufer stammen aus dem Höhenmodell von swisstopo. Am Ufer liegen Blocksteine, und unter den Brücken ist Luft.',
+          en: 'The Landwasser now runs in a sunken bed instead of level with the meadow, and so do the Dischmabach, Flüelabach, Sertigbach and the village streams. Depth and banks come from swisstopo’s height model. Stone blocks line the banks, and there is air under the bridges.'
+        }
+      },
+      {
         id: 'jakobshorn-cabin', shots: ['jakobshorn-station'],
         title: { de: 'Jakobshornbahn', en: 'Jakobshorn cable car' },
         text: {

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
-import { surfaceHeight, groundHeight, deckHeight, ROAD_TOP, SIDEWALK_TOP, sidewalkRise } from './terrain.js';
+import { surfaceHeight, groundHeight, deckHeight, streamAt, ROAD_TOP, SIDEWALK_TOP, sidewalkRise } from './terrain.js';
 import {
   TOWN_BOUNDS,
   getTownBoundsAtZ,
@@ -1492,7 +1492,7 @@ class ThirdPersonControllerManager {
 
   // The water, unless a bridge deck carries whoever is up on it (at about height `y`; there is no going under it)
   isUnbridgedWater(x, z, y) {
-    if (typeof waterAt !== 'function' || !waterAt(x, z)) return false;
+    if (typeof waterAt !== 'function' || !waterAt(x, z) || streamAt(x, z)) return false; // (a stream in its channel is waded)
     if (this.groundPatch && Number.isFinite(this.groundPatch(x, z))) return false;
     const deck = deckHeight(x, z);
     return !(deck === deck && (y === undefined || y > deck - 1));

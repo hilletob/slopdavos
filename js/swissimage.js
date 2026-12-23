@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { texture, uniform, positionWorld, vec2, float, mix, length, fwidth } from 'three/tsl';
+import { attribute, texture, uniform, positionWorld, normalWorld, vec2, vec3, float, mix, length, fwidth, mx_noise_float, smoothstep } from 'three/tsl';
 import { snowyGround, isWinter, winter } from './season.js';
 import { orthoLevel, orthoScale, coversShown } from './ortho-levels.js';
 import { QUALITY } from './quality.js';
@@ -204,6 +204,16 @@ const PLACEHOLDER = (() => {
   return t;
 })();
 let ground = null;
+// The ground in winter (season.js snowyGround), and the streams' banks (js/terrain.js BANK_NORMAL: their vertices' normals
+// are shorter): steeper than the snow lies elsewhere, they stayed the summer's green; here the snow holds on them too, dead
+// brown grass and dark stone showing through where it has slid off
+function bankInWinter(base) {
+  const l = length(attribute('normal', 'vec3')), bank = smoothstep(0.74, 0.62, l).mul(winter);
+  const patch = mx_noise_float(positionWorld.mul(vec3(0.9, 1.6, 0.9))).mul(0.5).add(0.5), grit = mx_noise_float(positionWorld.mul(vec3(4.5, 7, 4.5))).mul(0.5).add(0.5);
+  const dead = mix(vec3(0.085, 0.07, 0.048), vec3(0.19, 0.155, 0.1), grit);
+  const slope = normalWorld.y.max(mix(float(0.42), float(0.86), smoothstep(0.24, 0.5, patch.mul(0.7).add(grit.mul(0.3)))));
+  return snowyGround(mix(base, dead, bank), { slope: mix(normalWorld.y, slope, bank) });
+}
 const groundMaterial = () => {
   if (ground) return ground;
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0 });
@@ -219,7 +229,7 @@ const groundMaterial = () => {
     const { colour, under } = groundCover({ hard: cover.r, detail: cover.g, natural: node.rgb, p: positionWorld.xz, px: length(fwidth(positionWorld.xz)), simple: QUALITY.simpleMaterials });
     base = mix(node.rgb, mix(colour, under, winter), covered);
   }
-  material.colorNode = groomedGround(snowyGround(base));
+  material.colorNode = groomedGround(bankInWinter(base));
   material.roughnessNode = groomedRoughness(0.96);
   material.name = 'TerrainOrthophoto';
   return (ground = material);

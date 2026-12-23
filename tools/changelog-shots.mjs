@@ -97,6 +97,9 @@ const tramCabin = (z) => `${lift('Jakobshornbahn Sektion 1', 1).replace(/  retur
 const funicular = (index, share) => `const d = __slopdavos; globalThis.OWN = null; const { FUNICULAR_CONTROLS } = await import('/js/bergbahnen.js'), c = [...FUNICULAR_CONTROLS.values()][${index}];
   c.hold(true); c.run.s = c.runLen * ${share}; c.place(); const p = c.at(0, c.run.s + 0.3 + c.trainLength / 2, {});
   return { x: p.x, y: p.y, z: p.z, yaw: Math.atan2(p.dx, p.dz) };`;
+// (a stretch of the Landwasser: the frame on its water at (x, y, z), y the survey's level there, yaw downstream)
+const river = (x, y, z, yaw) => `const d = __slopdavos; globalThis.OWN = null; d.teleportXZ(${x} + Math.cos(${yaw}) * -26, ${z} + Math.sin(${yaw}) * 26, 0);
+  await new Promise((r) => setTimeout(r, 9000)); return { x: ${x}, y: ${y}, z: ${z}, yaw: ${yaw} };`;
 const CLOSE = { eye: [3.9, 1.7, 5.8], at: [0, 0.85, 0], fov: 36 }, LORRY = { eye: [5.6, 2.3, 8.6], at: [0, 1.4, 0], fov: 38 };
 const SUBJECTS = {
   estate: { near: 'road', stage: car(['sedan'], [0.1, 0.2, 0.42]), ...CLOSE },
@@ -141,6 +144,8 @@ const SUBJECTS = {
   parsennbahn: { near: 'track', track: [0, 0.62], stage: funicular(0, 0.62), eye: [8.5, -5.6, -24], at: [-0.8, -1.4, -7], fov: 40 },
   'parsennbahn-upper': { query: 'winter', near: 'track', track: [2, 0.575], stage: funicular(2, 0.575), eye: [22, -1.5, -24], at: [-1, 0.2, -1], fov: 40 },
   schatzalpbahn: { near: 'track', track: [1, 0.5], stage: funicular(1, 0.5), eye: [3.6, -6.2, -19], at: [1.5, -1.2, -3], fov: 40 },
+  river: { near: 'road', stage: river(670.3, -12.6, -870, -0.12), eye: [-8, 5.2, 0], at: [0.5, 0.4, 22], fov: 50 },
+  'river-bridge': { near: 'road', stage: river(686, -10.7, -996, -0.13), eye: [-7, 4.2, 0], at: [0, 0.6, 18], fov: 50 },
   groomer: { query: 'winter', near: 'groomer', stage: `const d = __slopdavos, e = d.controllerManager.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`, eye: [-6.2, 3, -8.6], at: [0, 1.15, -0.6], fov: 40 }
 };
 const names = which === 'all' ? Object.keys(SUBJECTS) : which.split(',');

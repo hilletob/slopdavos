@@ -23,6 +23,10 @@
 // bx, bz, left (whether the wall's top lies to the left of a→b), wall, seq (the cell's place along it), kind }], at
 // (the offset of its surfaces in fine.cutRes: one per region, (R + 1)² each, the region's index a bit per chord, set
 // on the chord's left) }.
+//
+// The channels (grid.channels, optional: the 'CHN1' section after those): the streams' beds cut into this surface
+// (js/channels.js). gridHeight() and gridNormal() have them in; plainHeight() is the surface without.
+import { decodeChannels, indexChannels, channelHeight, inChannel } from './channels.js';
 export const WALL_KINDS = ['concrete', 'rubble', 'rock'];
 export function parseTerrain(buffer) {
   const view = new DataView(buffer);
@@ -34,7 +38,7 @@ export function parseTerrain(buffer) {
   const raw = new Int16Array(buffer, 24, cols * rows);
   const heights = new Float32Array(cols * rows);
   for (let i = 0; i < heights.length; i++) heights[i] = raw[i] * scale;
-  const grid = { cols, rows, cell, minX, minZ, maxX: minX + (cols - 1) * cell, maxZ: minZ + (rows - 1) * cell, heights, fine: null };
+  const grid = { cols, rows, cell, minX, minZ, maxX: minX + (cols - 1) * cell, maxZ: minZ + (rows - 1) * cell, heights, fine: null, channels: null };
   let at = 24 + cols * rows * 2;
   if (buffer.byteLength >= at + 10 && String.fromCharCode(view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2), view.getUint8(at + 3)) === 'FIN1') {
     const R = view.getUint16(at + 4, true), count = view.getUint32(at + 6, true), V = (R + 1) * (R + 1);
@@ -73,6 +77,8 @@ export function parseTerrain(buffer) {
       fine.cutRes = Float32Array.from(vals);
     }
   }
+  const channels = decodeChannels(view, at);
+  if (channels) grid.channels = indexChannels(grid, channels);
   return grid;
 }
 
@@ -166,6 +172,19 @@ export const gridHeight = (grid, x, z) => gridHeightOn(grid, x, z, x, z);
 // The same, where a cut (a retaining wall) runs through the cell: the surface on the side of (sx, sz) (on the wall's line
 // itself the side meant, a point a little off it)
 export function gridHeightOn(grid, x, z, sx, sz) {
+  const C = grid.channels;
+  if (C) {
+    const i = Math.floor((x - grid.minX) / grid.cell), j = Math.floor((z - grid.minZ) / grid.cell), k = j * grid.cols + i;
+    if (i >= 0 && j >= 0 && i < grid.cols - 1 && j < grid.rows - 1 && C.mask[k >> 3] & (1 << (k & 7))) {
+      const h = channelHeight(grid, k, x, z, (px, pz) => plainHeightOn(grid, px, pz, px, pz));
+      if (h === h) return h;
+    }
+  }
+  return plainHeightOn(grid, x, z, sx, sz);
+}
+/** The surface without the streams' channels (level from rim to rim over them) */
+export const plainHeight = (grid, x, z) => plainHeightOn(grid, x, z, x, z);
+export function plainHeightOn(grid, x, z, sx, sz) {
   const { cols, rows, cell, minX, minZ, heights } = grid;
   let u = (x - minX) / cell, v = (z - minZ) / cell;
   u = u < 0 ? 0 : u > cols - 1 ? cols - 1 : u;
@@ -197,6 +216,12 @@ export function gridNormal(grid, x, z, out = { x: 0, y: 1, z: 0 }) {
   if (i >= cols - 1) i = cols - 2;
   if (j >= rows - 1) j = rows - 2;
   const k = j * cols + i;
+  // (in a channel: the slope of its bank, read a few centimetres round the point)
+  if (grid.channels && grid.channels.mask[k >> 3] & (1 << (k & 7)) && inChannel(grid, k, x, z)) {
+    const e = 0.1, nx = (gridHeight(grid, x - e, z) - gridHeight(grid, x + e, z)) / (2 * e), nz = (gridHeight(grid, x, z - e) - gridHeight(grid, x, z + e)) / (2 * e), l = Math.hypot(nx, 1, nz);
+    out.x = nx / l; out.y = 1 / l; out.z = nz / l;
+    return out;
+  }
   const h00 = heights[k], h10 = heights[k + 1], h01 = heights[k + cols], h11 = heights[k + cols + 1];
   // Slopes dh/dx, dh/dz of the plane through the three corners of the triangle (and of the fine level's, where it is)
   const upper = u - i >= v - j;
