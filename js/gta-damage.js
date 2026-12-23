@@ -316,6 +316,23 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     }
     for (let i = 0; i < 1 + 4 * look * FX_SHARE; i++) smoke.spawn({ x, y: y + 0.25, z, vx: nx + (Math.random() - 0.5) * 1.6, vy: 0.5, vz: nz + (Math.random() - 0.5) * 1.6, drag: 1.4, life: 0.9 + Math.random() * 0.5, size0: 0.4, size1: 1.7, alpha: 0.28, r: 0.55, g: 0.53, b: 0.5, kind: 'smoke' });
   }
+  // On its side and sliding: sparks and grit from under the sheet metal
+  let grind = 0;
+  function stepGrind(dt) {
+    const v = Math.hypot(car.speed, car.vx || 0, car.vz || 0), side = car.tip?.down;
+    if (!side || v < 1.5 || cm.activeMode !== 'car') { grind = 0; return; }
+    smoke ??= new ParticleBatch(scene, { max: QUALITY.mobile ? 24 : 110 });
+    const sin = Math.sin(car.heading), cos = Math.cos(car.heading), half = car.dims?.halfL ?? 2.3, top = car.dims?.top ?? 1.9;
+    const vx = sin * car.speed + (car.vx || 0), vz = cos * car.speed + (car.vz || 0);
+    for (grind += dt * Math.min(150, 18 * v) * FX_SHARE; grind >= 1; grind--) {
+      // (it lies on its right side for +1: the roof points that way)
+      const along = (Math.random() * 2 - 1) * half * 0.8, across = -side * (0.6 + Math.random() * top), hot = Math.random() < 0.7 && !isWinter(), sp = 0.3 + Math.random() * 0.5;
+      const at = { x: car.position.x + sin * along + cos * across, y: car.position.y + 0.08, z: car.position.z + cos * along - sin * across };
+      smoke.spawn(hot
+        ? { ...at, vx: vx * sp + (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 3, vz: vz * sp + (Math.random() - 0.5) * 2, gravity: 9.8, life: 0.35 + Math.random() * 0.45, size0: 0.07 + Math.random() * 0.07, size1: 0.03, alpha: 1, r: 1, g: 0.62 + Math.random() * 0.3, b: 0.2, kind: 'shard' }
+        : { ...at, vx: vx * 0.3, vy: 0.5, vz: vz * 0.3, drag: 1.5, life: 0.8, size0: 0.3, size1: 1.3, alpha: 0.25, r: 0.6, g: 0.58, b: 0.55, kind: 'smoke' });
+    }
+  }
   function stepSmoke(dt, camera) {
     const eye = camera?.position;
     const near = (p) => !eye || Math.hypot(p.x - eye.x, p.z - eye.z) < 140;
@@ -444,6 +461,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
       followCopter();
       if (showAt && clock >= showAt) { showAt = 0; refresh(); }
       stepRammed();
+      stepGrind(dt);
       stepSmoke(dt, camera);
       renderPrompt();
     },

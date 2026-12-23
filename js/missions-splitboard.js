@@ -7,7 +7,7 @@ import { painted } from './missions-props.js';
 import { Cast, POSES, ease, groundFrame, turnTowards } from './mission-people.js';
 import { BreathBar, PoleSet, Speech, createRideGait, createSkinGait, playerModel, ridePose, skinPose } from './missions-tour.js';
 import { stepBreath } from './missions-data-tour.js';
-import { FX_SHARE } from './missions-fx.js';
+import { FX_SHARE, snowSpray, snowPuff } from './missions-fx.js';
 import { QUALITY } from './quality.js';
 import { createRider, stepRider, riderSpeed, travelHeading, TOUR_BOARD_PARAMS } from './missions-data-snow.js';
 import {
@@ -1071,7 +1071,7 @@ function rideAhead(run, dt) {
   P.x = m.x; P.z = m.z; P.heading = m.heading; P.speed = riderSpeed(m); P.behind = -ahead; P.spaced = false;
   st.retoBehind = -ahead; st.retoSpaced = false;
   addTrack(s.track, s.track.reto, m.x, m.z, groundHeight, 0.3, [0]);
-  spray(run, m, dt, s.spray[1], i.steer);
+  snowSpray(particles(run), m, dt, s.spray[1], i.steer);
 }
 
 /** What he says: on the way (TALK.up, TALK.down), and to what happens */
@@ -1241,10 +1241,10 @@ function drive(run, dt, cm) {
     p.verticalVel = r.vy;
     if (st && run.phase === 'running') st.topSpeed = Math.max(st.topSpeed, p.speed);
     if (!r.airborne) addTrack(s.track, s.track.me, r.x, r.z, groundHeight, 0.32, [0]); else s.track.me.last = null;
-    spray(run, r, dt, s.spray[0], s.steerSide);
+    snowSpray(particles(run), r, dt, s.spray[0], s.steerSide);
     for (const l of s.landings.splice(0)) {
       if (l.quality === 'crash') { s.toast.show('Wipe-out!', '#ffb3a8', 1.4); if (s.t - (s.said.at.crash ?? -99) > 20) { s.said.at.crash = s.t; s.speech.now(says(TALK.crash)); } }
-      puff(run, r.x, r.y, r.z, l.quality === 'crash' ? 22 : 10, r.vx, r.vz);
+      snowPuff(particles(run), r.x, r.y, r.z, l.quality === 'crash' ? 22 : 10, r.vx, r.vz);
     }
   } else {
     const sk = s.skinner;
@@ -1329,27 +1329,6 @@ function transCamera(run, p) {
   p.slopePitch = 0;
 }
 
-/** Powder off the board: a little always at speed, a fan off the edge in a hard turn or braking. acc: whose */
-function spray(run, r, dt, acc, side0) {
-  const sp = riderSpeed(r);
-  if (r.airborne || sp < 4) return;
-  const hard = Math.abs(r.lean) * sp / 9 + r.brake * sp / 7;
-  acc.acc += dt * FX_SHARE * (sp * 0.9 + 62 * Math.min(2.2, hard > 0.3 ? hard : 0));
-  if (acc.acc < 1) return;
-  const pb = particles(run), side = Math.sign(r.lean || side0 || 1);
-  const sn = Math.sin(r.heading), cs = Math.cos(r.heading);
-  while (acc.acc >= 1) {
-    acc.acc--;
-    const fan = Math.random() * Math.min(1, hard), out = -side * (0.4 + 3.6 * fan), back = (Math.random() - 0.7) * 0.9;
-    pb.spawn({ x: r.x + sn * back, y: r.y + 0.1, z: r.z + cs * back, vx: r.vx * 0.42 + cs * out, vy: 0.7 + 2.6 * fan * Math.random() + 0.5, vz: r.vz * 0.42 - sn * out, gravity: 5, drag: 0.9, life: 0.7 + 0.5 * Math.random(), size0: 0.16, size1: 0.6 + 0.9 * fan, alpha: 0.32 + 0.3 * fan, r: 0.95, g: 0.97, b: 1, kind: fan > 0.45 ? 'lump' : 'smoke' });
-  }
-}
-/** Snow thrown up all round: a landing, a fall */
-function puff(run, x, y, z, n, vx, vz) {
-  const pb = particles(run);
-  for (let i = 0; i < n * FX_SHARE; i++) { const a = Math.random() * 6.3, v = 1 + Math.random() * 2.6; pb.spawn({ x, y: y + 0.15, z, vx: vx * 0.3 + Math.cos(a) * v, vy: 1 + Math.random() * 2.4, vz: vz * 0.3 + Math.sin(a) * v, gravity: 5, drag: 0.8, life: 0.9, size0: 0.25, size1: 1.2, alpha: 0.5, r: 0.95, g: 0.97, b: 1, kind: 'lump' }); }
-}
-
 /** The board's axes under a rider into _X, _Y, _Z: along the snow, turned across to brake, on its edge in a turn, over in a fall or a flip */
 function poseRider(r, side, handoff, handoffQ) {
   const yaw = r.heading + (r.airborne ? 0 : r.brake * 1.15 * (side || Math.sign(r.lean || 1)));
@@ -1397,7 +1376,7 @@ function poseFigure(run, dt) {
       tool.visible = rs.stage !== 'out' && s.kneel > 0.5;
       me.palm(0, tool.position); me.palm(1, _P);
       tool.quaternion.setFromUnitVectors(UP, probing ? UP : _Z.subVectors(tool.position, _P).normalize());
-      if (rs.stage === 'dig' && rs.t > 0 && Math.random() < dt * 16) puff(run, sk.x + fx * 0.7, y, sk.z + fz * 0.7, 2 / FX_SHARE, -fx * 3, -fz * 3);
+      if (rs.stage === 'dig' && rs.t > 0 && Math.random() < dt * 16) snowPuff(particles(run), sk.x + fx * 0.7, y, sk.z + fz * 0.7, 2 / FX_SHARE, -fx * 3, -fz * 3);
     }
     return;
   }

@@ -392,3 +392,24 @@ export class MissionAudio {
 
   dispose() { this.siren(false); }
 }
+
+// --- Snow off skis and boards (js/missions-data-snow.js riders) ------------------------------------------------------------------
+/** Powder off the edges into the batch `pb`: a little always at speed, a fan in a hard turn, a skid or braking, a wake in the deep
+ *  snow. `acc` { acc } whose, `lit` 0..1: the particles are not lit, by night as dark as the snow */
+export function snowSpray(pb, r, dt, acc, side0, lit = 1) {
+  const sp = Math.hypot(r.vx, r.vy, r.vz);
+  if (r.airborne || sp < 4) return;
+  const hard = Math.abs(r.lean) * sp / 9 + r.brake * sp / 7 + (r.skid || 0) * 0.16, deep = r.deep || 0;
+  acc.acc += dt * FX_SHARE * (sp * (0.9 + 2.2 * deep) + 62 * Math.min(2.2, hard > 0.3 ? hard : 0));
+  if (acc.acc < 1) return;
+  const side = Math.sign(r.lean || side0 || 1), sn = Math.sin(r.heading), cs = Math.cos(r.heading);
+  while (acc.acc >= 1) {
+    acc.acc--;
+    const fan = Math.random() * Math.min(1, hard + deep * 0.4), out = -side * (0.4 + 3.6 * fan), back = (Math.random() - 0.7) * 0.9;
+    pb.spawn({ x: r.x + sn * back, y: r.y + 0.1, z: r.z + cs * back, vx: r.vx * 0.42 + cs * out, vy: 0.7 + 2.6 * fan * Math.random() + 0.5, vz: r.vz * 0.42 - sn * out, gravity: 5, drag: 0.9, life: 0.7 + 0.5 * Math.random(), size0: 0.16, size1: 0.6 + 0.9 * fan, alpha: 0.32 + 0.3 * fan, r: 0.95 * lit, g: 0.97 * lit, b: lit, kind: fan > 0.45 ? 'lump' : 'smoke' });
+  }
+}
+/** Snow thrown up all round: a landing, a fall */
+export function snowPuff(pb, x, y, z, n, vx, vz, lit = 1) {
+  for (let i = 0; i < n * FX_SHARE; i++) { const a = Math.random() * 6.3, v = 1 + Math.random() * 2.6; pb.spawn({ x, y: y + 0.15, z, vx: vx * 0.3 + Math.cos(a) * v, vy: 1 + Math.random() * 2.4, vz: vz * 0.3 + Math.sin(a) * v, gravity: 5, drag: 0.8, life: 0.9, size0: 0.25, size1: 1.2, alpha: 0.5, r: 0.95 * lit, g: 0.97 * lit, b: lit, kind: 'lump' }); }
+}

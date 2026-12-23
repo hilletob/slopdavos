@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { createRiderFigure } from './winter-sports.js';
+import { particles } from './missions-kit.js';
+import { snowSpray, snowPuff } from './missions-fx.js';
 import {
   createRider, stepRider, riderSpeed, travelHeading, SKI_PARAMS, BOARD_PARAMS, SNOW_GRAVITY, deepSnowAt,
   bigAirProfile, bigAirU, recordBigAirJump, BIG_AIR_JUMPS, MTB_CRASH_MS, MTB_SKID, SNOW_TEXT
@@ -110,6 +112,7 @@ function riderFeature(kind) {
     update(run, ctx, dt) {
       const s = run.snow;
       s.toast.update(dt);
+      if (!run.sos) run.workParticles?.update(dt, ctx.camera); // (the piste rescue does it itself)
       if (run.def.course === 'slalom') updateSlalomCourse(run);
       if (run.def.park) updateBigAir(run, ctx, dt);
     },
@@ -153,13 +156,18 @@ function drive(run, dt, cm) {
     if (s.inputFilter) input = s.inputFilter(input, dt, r);
     if (run.phase === 'done') input = { steer: 0, tuck: 0, brake: 0.7, spin: 0, flip: 0, grab: false };
     if (input.steer) s.steerSide = Math.sign(input.steer);
+    const lit = 1 - 0.8 * Math.min(1, cm.beamScale || 0);
     let left = Math.min(dt, 0.1);
     while (left > 1e-6) {
       const h = Math.min(SUBSTEP, left);
       const landing = stepRider(r, input, h, s.height, s.P);
-      if (landing) s.landings.push(landing);
+      if (landing) {
+        s.landings.push(landing);
+        if (landing.time > 0.25) snowPuff(particles(run), r.x, r.y, r.z, landing.quality === 'crash' ? 26 : 3 + landing.impact, r.vx, r.vz, lit);
+      }
       left -= h;
     }
+    snowSpray(particles(run), r, dt, s.spray ??= { acc: 0 }, s.steerSide, lit);
   }
   p.position.set(r.x, r.y + 0.03, r.z);
   const travel = travelHeading(r, r.heading);
