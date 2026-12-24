@@ -1,4 +1,4 @@
-import { setLocalizedText } from './i18n.js';
+import { setLocalizedText, t } from './i18n.js';
 import * as THREE from 'three/webgpu';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, vec3, smoothstep } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
@@ -306,7 +306,10 @@ import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats } from './gpu-memory.js';
 import { isWinter, onSeasonChange, setSeason, setWinterBlend } from './season.js';
 import { gameClock } from './game-clock.js';
-import { dayLine, eventAt } from './calendar.js';
+import { dayLine, eventAt, eventName } from './calendar.js';
+import { createEventWorld, eventOverlay } from './event-world.js';
+import { EVENT_SETS } from './event-sets.js';
+import { DAVOS_DATA } from './davos-geodata.js';
 import { missionClockTime } from './mission-windows.js';
 import { buildFastForward } from './fast-forward.js';
 import { presetMinute, createSample, sampleDay, skiersOut, wearHoursAt } from './day-cycle.js';
@@ -1383,6 +1386,11 @@ async function initApp() {
     selectCamera(idx < 0 ? 'chase' : list[(idx + step + n) % n].id, true);
   }
 
+  // What stands in the town only during an event (js/event-world.js, js/event-sets.js)
+  const eventWorld = createEventWorld({
+    scene, sets: EVENT_SETS, roads: DAVOS_DATA.roads, controllers: controllerManager, traffic: trafficSystem, vbd, finish: finishLateScenery
+  });
+
   // The game's clock (js/game-clock.js) drives the light and the season: a tick every frame costs nothing, what it says
   // is applied every few seconds (the sun moves in steps of well under a degree; uniforms only, nothing recompiles) and
   // at once when the time jumps. `force`: the environment map too.
@@ -1394,6 +1402,11 @@ async function initApp() {
     const w = gameClock.winterBlend;
     // The scenery only winter has (the mobile profile builds it the first time, js/quality.js lazyWinter): that takes a
     // moment, which a midnight the clock simply reached spends behind the fast-forward's veil; a jump is behind it anyway
+    // The set of the event that begins or is over (js/event-world.js), the same way
+    if (eventWorld.due(gameClock.total)) {
+      if (force) eventWorld.apply(gameClock.total);
+      else fastForward.behindVeil(() => eventWorld.apply(gameClock.total), dayLine(gameClock.total));
+    }
     if (gameClock.isWinter && !isWinter() && !force && winterSceneryPending()) fastForward.behindVeil(() => setSeason(true), 'Snow is falling …');
     else setSeason(gameClock.isWinter);
     setWinterBlend(w);
@@ -1522,6 +1535,7 @@ async function initApp() {
   // The map's names (swissNAMES3D) over the routes (the hiking network, SchweizMobil, the SAC's ski and snowshoe tours;
   // their data is fetched now, apart from the start), the signposts at the trails' junctions, the summits' names
   (mapSystem.overlays ||= []).unshift(namesOverlay());
+  (mapSystem.overlays ||= []).push(eventOverlay(eventWorld, EVENT_SETS, ({ event, phase }) => t(phase === 'on' ? eventName(event) : msg('{event|t} (building site)', '{event|t} (Baustelle)', { event: eventName(event) }))));
   if (!skipped('signs')) buildTourRoutes(scene, mapSystem).catch((e) => console.warn('[tour-routes]', e));
   const summitLabels = QUALITY.summitNames && !skipped('details') ? createSummitLabels() : null;
   if (openMapBtn) openMapBtn.addEventListener('click', () => mapSystem.toggleFullMap(true));
@@ -1634,10 +1648,12 @@ async function initApp() {
     gameClock.hold(missionClockTime(def, night, gameClock.total), def.season || null);
     weather.hold(def.weather || 'clear');
     gameClock.takeJump();
+    eventWorld.suspend(!def.event);
     applyClock(true);
   };
   const releaseClock = () => {
     gameClock.release();
+    eventWorld.suspend(false);
     weather.hold(debugWeather);
     gameClock.takeJump();
     applyClock(true);
@@ -1820,6 +1836,7 @@ async function initApp() {
     lightning.update(realDt, cameraSystem.camera);
     skiBodies.update(dt); // whom the skiers give way to: the player, the vehicles standing about
     const onTrails = skiersOut(gameClock.minute, gameClock.winterBlend, true); // (at night nobody is on skis)
+    eventWorld.update(dt, { camera: cameraSystem.camera.position, total: gameClock.total, minute: gameClock.minute, player: controllerManager.getActiveEntity(), mode: controllerManager.activeMode });
     crossCountry.update(dt, cameraSystem.camera, skiBodies.bodies, onTrails);
     { const at = cameraSystem.camera.position; winterHikers.update(dt, cameraSystem.camera, roadBodies(skiBodies.bodies, trafficBodies, trafficSystem.cars || [], at.x, at.z, 420, hikersMind), onTrails); }
     mapSystem.update();
@@ -1934,7 +1951,7 @@ async function initApp() {
         window.__slopdavos = {
           ready: true, firstFrameAt: performance.now(), init: initTimings.join(', '),
           backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL fallback',
-          scene, renderer, cameraSystem, controllerManager, TELEPORT_LOCATIONS, trafficSystem, swissBuildings: swissStream, trams, rhb, vbd, levelCrossings, trafficSigns, mapSystem, radio,
+          scene, renderer, cameraSystem, controllerManager, TELEPORT_LOCATIONS, trafficSystem, swissBuildings: swissStream, trams, rhb, vbd, eventWorld, levelCrossings, trafficSigns, mapSystem, radio,
           teleport(key) { const l = TELEPORT_LOCATIONS[key]; return teleportTo(l.x, l.z, l.heading); },
           teleportXZ(x, z, heading = 0) { return teleportTo(x, z, heading); },
           mode(m) { selectMode(m); },

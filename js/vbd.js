@@ -3,6 +3,7 @@ import { VBD_DATA } from './vbd-data.js';
 import { busBays } from './bus-bays.js';
 import { surfaceHeight, ROAD_TOP } from './terrain.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
+import { detourOf } from './road-closures.js';
 import { RAIL_CAR_CONTACT, playerContact, playerMass } from './vehicle-specs.js';
 import { bellowsPositions, bellowsIndex, bellowsRingCount, trailerYaw, solveTrailerAxle, wrapAngle, MAX_BEND } from './bus-joint.js';
 import { MAX_SPEED, BRAKE, DWELL, brakingSpeed, stepBus, stepHailed, hailPoint, enterRoute, nextStop, gapToBody, gapToStanding, bodyInTheWay } from './bus-stopping.js';
@@ -43,7 +44,8 @@ const FAR_LOD = 160, SHADOW_DISTANCE = 100;
 
 function polyline(v) {
   const pts = [];
-  for (let i = 0; i < v.pts.length; i += 2) pts.push({ x: v.pts[i], z: v.pts[i + 1] });
+  if (typeof v.pts[0] === 'number') for (let i = 0; i < v.pts.length; i += 2) pts.push({ x: v.pts[i], z: v.pts[i + 1] });
+  else pts.push(...v.pts); // (a detour's: js/road-closures.js)
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
   const r = { ...v, pts, cum, len: cum[cum.length - 1] };
@@ -374,6 +376,43 @@ export function buildVBD(scene) {
     closure = c && c.pts?.length ? c : null;
     if (!closure) for (const b of buses) if (b.diverted) divert(b, false);
   }
+
+  // The streets closed for an event (js/road-closures.js: laid closures, js/event-world.js): the routes that run along one
+  // take the way round it, `graph` the streets a bus may use, and leave out the stops they no longer pass. A route with
+  // no way round is driven as ever: the buses are the last let through. A bus takes the place on its new route nearest to
+  // where it stands (it happens behind the fast-forward's veil).
+  const mapped = routes.slice();
+  let detours = new Map(); // a route as mapped → its way round, both ways round
+  function setDetours(closures, graph) {
+    const before = detours;
+    detours = new Map();
+    for (const [i, r] of mapped.entries()) {
+      const way = closures.length ? detourOf(r, closures, graph) : null;
+      if (way === false) console.warn(`[vbd] no way round for the ${r.ref} ${r.from} → ${r.to}`);
+      const now = way ? polyline({ ...r, pts: way.pts, stops: way.stops, bays: undefined, mapped: r }) : r;
+      if (way) detours.set(r, now);
+      const old = before.get(r) || r;
+      routes[i] = now;
+      if (old === now) continue;
+      for (const b of buses) if (b.route === old) {
+        const at = nearestOn(now, pointAt(old, b.s, probe));
+        b.route = now; b.s = Math.max(b.len, at); b.speed = 0; b.dwell = 0; b.push = 0;
+        // (the stops behind it are served)
+        b.served = now.stops.reduce((last, st) => (st.s <= b.s ? st.s : last), -1);
+      }
+    }
+    return detours.size;
+  }
+  function nearestOn(r, p) {
+    let best = Infinity, s = 0;
+    for (let i = 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1], b = r.pts[i], L = r.cum[i] - r.cum[i - 1] || 1e-6;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (L * L)));
+      const d = Math.hypot(p.x - a.x - (b.x - a.x) * t, p.z - a.z - (b.z - a.z) * t);
+      if (d < best) { best = d; s = r.cum[i - 1] + t * L; }
+    }
+    return s;
+  }
   function closureAhead(b) {
     if (!closure) return Infinity;
     const nose = b.art && b.rear ? 0 : NOSE;
@@ -627,7 +666,7 @@ export function buildVBD(scene) {
 
   group.userData.stats = { buses: buses.length, lines: [...new Set(buses.map((b) => b.ref))], routes: routes.length };
   return {
-    group, update, collidePlayer, bodies, buses, routes, hold, pose, park, release, hail, unhail, setService, setClosure, JOINT,
+    group, update, collidePlayer, bodies, buses, routes, hold, pose, park, release, hail, unhail, setService, setClosure, setDetours, JOINT,
     /** For the player driving a line (js/side-income-jobs.js): where a bus stands at distance s of a route, the route
      *  a line carries on with at its end, and a held bus put on a route (its display shows the new destination) */
     pointAt, nextRoute,

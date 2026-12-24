@@ -27,7 +27,8 @@ import {
   createBusWheelMaterial,
   createLoftedBusMaterial
 } from './actor-models.js';
-import { inService } from './hijack.js';
+import { inService, releaseVehicle } from './hijack.js';
+import { closeEdges } from './road-closures.js';
 import { T3, T3_PAINTS, createVwT3Traffic, lampCode } from './vw-t3.js';
 import { createPv5Mesh, createPv5Wheels, createPv5Sign, lampCode as pv5Lamps } from './kia-pv5.js';
 import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
@@ -861,6 +862,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         w *= 0.02; // too little road left to change lanes for it
       }
       if (v.bike && m.to.noBikes) w = 0; // (unless it is the only way on: see the retiring in update)
+      if (m.to.closed) w = 0; // (closed for an event: setClosures)
       weights[k] = w;
       total += w;
     }
@@ -1704,7 +1706,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       for (let i = 0; i < open.length && open.length < 160; i++) {
         const left = ways.get(open[i]).left + (i ? open[i].len : 0);
         if (left > reach) continue;
-        for (const q of leadingTo(open[i])) if (!ways.has(q.e) && !q.e.tunnel) { ways.set(q.e, { move: q.m, left }); open.push(q.e); }
+        for (const q of leadingTo(open[i])) if (!ways.has(q.e) && !q.e.tunnel && !q.e.closed) { ways.set(q.e, { move: q.m, left }); open.push(q.e); }
       }
       return ways;
     },
@@ -1761,7 +1763,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   function spawnVehicle(v, rMin, rMax, protectView, streets = nearEdges) {
     for (let attempt = 0; attempt < 12; attempt++) {
       const e = streets[Math.floor(Math.random() * streets.length)];
-      if (!e || (v.bus && e.axis !== 'ave') || (v.bike && e.noBikes) || e.len < 2 * v.half + 10) continue;
+      if (!e || e.closed || (v.bus && e.axis !== 'ave') || (v.bike && e.noBikes) || e.len < 2 * v.half + 10) continue;
       const lane = Math.floor(Math.random() * e.lanes.length);
       const along = (focusX - e.sx) * e.dx + (focusZ - e.sz) * e.dz;
       const minS = Math.max(v.half + 5, along - rMax);
@@ -2307,7 +2309,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       vehicleCursor = (vehicleCursor + 1) % vehicles.length;
       if (!inService(v)) continue; // (the player's, or left by the player: js/hijack.js)
       // a cyclist whose only way on was a road closed to them leaves it unseen
-      if (v.bike && v.edge && v.edge.noBikes && !nearView(v.x, v.z, v.half + 4, VEHICLE_SPAWN_DISTANCE, v.y)) v.edge = null;
+      // (and so does whoever got into a closed street after all)
+      if (v.edge && (v.edge.closed || (v.bike && v.edge.noBikes)) && !nearView(v.x, v.z, v.half + 4, VEHICLE_SPAWN_DISTANCE, v.y)) v.edge = null;
       const on = v.bike ? bikesOn : carsOn, cap = v.bike ? bikeCap : carCap;
       if (v.edge && Math.hypot(v.x - focusX, v.z - focusZ) <= keep) {
         // One too many on its class of street (they turn where they like: the cars that drifted into a quarter, the
@@ -2433,9 +2436,25 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     updateSparks(dt);
   }
 
+  // The streets closed for an event (js/road-closures.js: laid closures): nobody turns into them any more, nobody appears
+  // there, and whoever is on one is gone at once (it happens behind the fast-forward's veil, js/event-world.js)
+  let closures = [];
+  function setClosures(list) {
+    if (!list.length && !closures.length) return 0;
+    closures = list;
+    const n = closeEdges(edges, closures);
+    for (const v of vehicles) {
+      if (!v.edge || !inService(v)) continue;
+      if (v.edge.closed) { v.conn = v.trail = v.commit = v.move = v.through = null; v.speed = 0; v.slow = Infinity; releaseVehicle(v); continue; }
+      if (v.move?.to.closed && !v.conn && !v.commit) v.move = chooseMove(v, false);
+    }
+    return n;
+  }
+
   return {
     group,
     update,
+    setClosures,
     setCollisionListener,
     setImpactListener(listener) { impactListener = listener; },
     knockOver,

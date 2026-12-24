@@ -1006,4 +1006,4 @@ export const turnTowards = (a, b, most) => wrap(a + Math.max(-most, Math.min(mos
 /** Fewer different figures on a phone: each is a texture of its own */
 export const fewer = () => !!QUALITY.mobile;
 // (what js/stop-people.js makes its travellers' clothes and its people of)
-export { Figure, B as BONES, part, boxOf, rod, rings, shell, neckRing, beanie, skiBoots, pack };
+export { ACCENT, Figure, JACKET, B as BONES, part, boxOf, rod, rings, shell, neckRing, beanie, skiBoots, pack };
