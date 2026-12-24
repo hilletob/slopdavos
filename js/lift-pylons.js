@@ -81,8 +81,8 @@ export function pylonKit(id, near = true) {
   // The mat round the foot comes last: left out in summer (`solid`: the index up to it)
   k.solid = k.index.length;
   if (p.pad) {
-    const seg = p.mast === 'tube' ? (FINE ? 14 : 8) : 4, f = p.mast === 'tube' ? 0 : 0.125, r = p.mast === 'tube' ? 0.95 : p.foot * 0.98, c = Array.from({ length: seg }, (_, i) => { const q = (i / seg + f) * Math.PI * 2; return [Math.sin(q), Math.cos(q)]; });
-    const R = [[-0.8, r * 1.12], [0.35, r], [small ? 2.1 : 1.95, r * 0.72], [small ? 2.15 : 2.0, r * 0.4]];
+    const seg = p.mast === 'tube' ? (FINE ? 14 : 8) : 4, f = p.mast === 'tube' ? 0 : 0.125, r = p.mast === 'tube' ? 0.95 : p.foot * 0.78, /* (the riders on a T-bar pass 0.6 m from its middle) */ c = Array.from({ length: seg }, (_, i) => { const q = (i / seg + f) * Math.PI * 2; return [Math.sin(q), Math.cos(q)]; });
+    const R = [[-0.8, r * 1.12], [0.35, r], [small ? 2.1 : 1.95, r * (small ? 0.86 : 0.72)], [small ? 2.15 : 2.0, r * 0.4]];
     for (let i = 0; i < 3; i++) for (let j = 0; j < seg; j++) { const a = c[j], b = c[(j + 1) % seg], at = (q, [y, q1]) => [q[0] * q1, y0 + y, q[1] * q1]; k.face([at(a, R[i]), at(b, R[i]), at(b, R[i + 1]), at(a, R[i + 1])], p.pad); }
   }
   return k;

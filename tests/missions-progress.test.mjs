@@ -96,10 +96,10 @@ test('storage: versioned, read back, a broken or older entry starts afresh from 
   assert.deepEqual(readProgress(storage), progress);
   // broken JSON, a wrong version: empty, or seeded from the best times
   assert.deepEqual(readProgress(memoryStorage({ [PROGRESS_KEY]: '{oops' })), emptyProgress());
-  const old = memoryStorage({ [PROGRESS_KEY]: JSON.stringify({ v: 0, missions: { x: {} } }), [BEST_TIMES_KEY]: JSON.stringify({ 'dischma-loipe@night': 200000, 'dischma-loipe': 170000 }) });
+  const old = memoryStorage({ [PROGRESS_KEY]: JSON.stringify({ v: 0, missions: { x: {} } }), [BEST_TIMES_KEY]: JSON.stringify({ 'sos-jakobshorn@night': 200000, 'sos-jakobshorn': 170000 }) });
   const seeded = readProgress(old, MISSIONS);
-  assert.equal(seeded.missions['dischma-loipe'].medal, 'gold', 'the faster of day and night');
-  assert.equal(seeded.missions['dischma-loipe'].bestMs, 170000);
+  assert.equal(seeded.missions['sos-jakobshorn'].medal, 'gold', 'the faster of day and night');
+  assert.equal(seeded.missions['sos-jakobshorn'].bestMs, 170000);
   assert.equal(Object.keys(seeded.missions).length, 1);
   // junk in an entry is cleaned
   const junk = memoryStorage({ [PROGRESS_KEY]: JSON.stringify({ v: 1, missions: { a: { medal: 'platinum', bestMs: 'x' }, b: null } }) });
@@ -110,9 +110,9 @@ test('storage: versioned, read back, a broken or older entry starts afresh from 
 });
 
 test('progressFromBestTimes: medals by the stored times', () => {
-  const p = progressFromBestTimes({ 'lawinen-sprengen': 4 * MIN, 'dischma-loipe': 20 * MIN }, MISSIONS);
-  assert.equal(p.missions['lawinen-sprengen'].medal, 'bronze');
-  assert.equal(p.missions['dischma-loipe'].medal, null);
+  const p = progressFromBestTimes({ 'lawinen-heli': 8 * MIN, 'sos-jakobshorn': 20 * MIN }, MISSIONS);
+  assert.equal(p.missions['lawinen-heli'].medal, 'bronze');
+  assert.equal(p.missions['sos-jakobshorn'].medal, null);
   assert.equal(totalPoints(p), 2 * FIRST_CLEAR_POINTS + MEDAL_POINTS.bronze);
 });
 
@@ -121,20 +121,20 @@ test('the store records, saves and tells its listeners', () => {
   const store = createProgressStore(storage, MISSIONS);
   const heard = [];
   store.subscribe((progress, award, d) => heard.push([d.id, award.points]));
-  const lawinen = getMission('lawinen-sprengen');
+  const lawinen = getMission('lawinen-heli');
   assert.equal(store.points, 0);
   const award = store.record(lawinen, 100000);
   assert.equal(award.medal, 'gold');
   assert.equal(store.points, FIRST_CLEAR_POINTS + MEDAL_POINTS.gold);
-  assert.equal(store.medal('lawinen-sprengen'), 'gold');
-  assert.deepEqual(heard, [['lawinen-sprengen', 750]]);
+  assert.equal(store.medal('lawinen-heli'), 'gold');
+  assert.deepEqual(heard, [['lawinen-heli', 750]]);
   assert.equal(createProgressStore(storage, MISSIONS).points, 750, 'kept across a reload');
 });
 
 test('a mission taken out of the game leaves its entry in a save, but no points in the total', () => {
   const storage = memoryStorage();
   const entry = { medal: 'gold', bestMs: 60000, runs: 3, at: 1 };
-  saveProgress(storage, { v: 1, missions: { 'foosball-la-onda': entry, 'lawinen-sprengen': entry } });
+  saveProgress(storage, { v: 1, missions: { 'foosball-la-onda': entry, 'lawinen-heli': entry } });
   assert.ok(!getMission('foosball-la-onda'), 'the table football is gone');
   const store = createProgressStore(storage, MISSIONS);
   assert.equal(store.points, FIRST_CLEAR_POINTS + MEDAL_POINTS.gold, 'only the mission that exists counts');
@@ -144,7 +144,7 @@ test('a mission taken out of the game leaves its entry in a save, but no points 
 });
 
 test('pins: the start, or `pin` where the marker stands elsewhere (the Rega missions by the Spital, apart)', () => {
-  const dischma = getMission('dischma-loipe');
+  const dischma = getMission('sos-jakobshorn');
   assert.deepEqual(missionPin(dischma), { x: dischma.start.x, z: dischma.start.z });
   const rega = missionPin(getMission('rega-rettung')), toeff = missionPin(getMission('toeff-unfall'));
   assert.ok(Math.hypot(rega.x - toeff.x, rega.z - toeff.z) > START_RADIUS * 2, 'the two Rega pins do not overlap');

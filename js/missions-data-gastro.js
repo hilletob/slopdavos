@@ -1,4 +1,5 @@
 import { BEER, BEER_STOPS, beerStep, createBeerState, seededRandom } from './missions-data-local.js';
+import { barMission } from './missions-data-exbar.js';
 import { msg } from './messages.js';
 
 // js/missions-data-gastro.js
@@ -6,8 +7,7 @@ import { msg } from './messages.js';
 // js/missions-gastro.js has their runtime). Like the other data modules: no three.js and no DOM in here, so that
 // tests/missions-gastro.test.mjs drives the games with synthetic frames.
 //
-//  - shots-ex-bar: the Ex Bar (the beer run's second stop). A flaming shot: a glass of spirit set alight, blown out and
-//    downed. Order, light, blow, drink over six rounds; each drink narrows the windows and sways the view. By points.
+//  - shots-ex-bar: the Ex Bar (the beer run's second stop), a night behind the bar: js/missions-data-exbar.js.
 //  - flaemmli-rot-liechtli: the Rot Liechtli (OSM n599407075, the beer run's first stop). A Flämmli: espresso with
 //    sugar, drunk off the sugar; a Williams onto the sugar, flambéed until it caramelises without the flame going out;
 //    poured burning into the shot glass, smothered with the palm and downed. Three rounds. By points.
@@ -47,235 +47,12 @@ export function walkInto(spot, title, label, to, into, allowModes = ['person']) 
 }
 
 // =====================================================================================================================
-// 1. Flaming shots in the Ex Bar
+// 1. Flaming shots in the Ex Bar: js/missions-data-exbar.js has the night behind the bar
 // =====================================================================================================================
 const EX = BEER_STOPS.find((s) => s.id === 'exbar');
 export const EX_BAR = { door: { ...EX.door, r: 2.4 }, start: { x: -572.0, z: -139.6 } };
-export const SHOTS = {
-  rounds: 6,
-  strikes: 3, // this many mishaps and the barkeeper calls time
-  pour: 0.7, // s the barkeeper pours
-  pause: 1.15, // s between two rounds
-  sweep: 1.3, // s of the lighter's swing across the bar, one way
-  rise: 0.24, // of the flame's life a second (±15 %, a round's own)
-  coolRate: 0.42, // of the glass's cooling a second
-  // the windows (0-1 on the gauge), at no drink yet
-  zones: { light: [0.38, 0.62], burn: [0.55, 0.72], cool: [0.45, 0.7] },
-  lightTries: 3, // the lighter's misses until the fingers are singed
-  narrow: 0.07, // a window loses this share of its width with each drink …
-  narrowMin: 0.55, // … down to this
-  wobble: 0.012, // how far the gauge's needle strays, a drink
-  sway: { roll: 0.03, pos: 0.006, look: 0.012 }, // the view with each drink (rad, m, m)
-  points: { light: 50, flame: 100, drink: 50, round: 40, allRounds: 150, near: 0.25, lightMiss: -10, lip: -15, strike: -40 }
-};
-export const SHOTS_STEPS = {
-  order: { label: 'At the bar', button: 'Order a shot' },
-  pour: { label: 'Pouring …', button: null },
-  light: { label: 'Light it: bring the lighter over the glass', button: 'Light it' },
-  burn: { label: 'The flame: blow it out in the green', button: 'Blow it out' },
-  cool: { label: 'The glass: down it when the rim is warm, not hot', button: 'Down it' },
-  pause: { label: 'Next round …', button: null }
-};
-
-export function createShots(seed = 11) {
-  const rand = seededRandom(seed);
-  return {
-    t: 0, round: 1, step: 'order', stepT: 0, level: 0, cool: 0, sweepT: 0, rise: SHOTS.rise * (0.85 + rand() * 0.3), rand,
-    tries: 0, drinks: 0, strikes: 0, score: 0, perfect: 0, roundPts: 0, log: [], last: null, seq: 0, done: false, cutOff: false
-  };
-}
-
-/** A window after `drinks` drinks: { lo, hi } round its middle */
-export function shotsZone(base, drinks) {
-  const f = Math.max(SHOTS.narrowMin, 1 - SHOTS.narrow * drinks);
-  const c = (base[0] + base[1]) / 2, h = ((base[1] - base[0]) / 2) * f;
-  return { lo: c - h, hi: c + h };
-}
-/** The needle's stray at time t after `drinks` drinks */
-export const shotsWobble = (t, drinks) => SHOTS.wobble * drinks * (Math.sin(t * 5.3) + 0.6 * Math.sin(t * 8.9 + 1));
-/** What the view does at time t after `drinks` drinks: { roll (rad), x, y (m), lookX, lookY (m) } */
-export function shotsSway(t, drinks) {
-  const S = SHOTS.sway, d = drinks;
-  return {
-    roll: S.roll * d * (Math.sin(t * 0.9) + 0.45 * Math.sin(t * 2.3 + 0.7)),
-    x: S.pos * d * Math.sin(t * 0.7 + 1.1), y: S.pos * d * 0.6 * Math.sin(t * 1.3),
-    lookX: S.look * d * Math.sin(t * 0.6), lookY: S.look * d * 0.5 * Math.sin(t * 1.1 + 0.4)
-  };
-}
+export const SHOTS_MISSION = barMission(EX_BAR);
 const triangle = (t, period) => { const p = (t / period) % 2; return p < 1 ? p : 2 - p; };
-
-/** What the gauge shows now: { label, button, value (0-1, the needle as judged; null without a gauge), lo, hi } */
-export function shotsGauge(g) {
-  const info = SHOTS_STEPS[g.step];
-  let base = null, v = 0;
-  if (g.step === 'light') { base = SHOTS.zones.light; v = triangle(g.sweepT, SHOTS.sweep); }
-  else if (g.step === 'burn') { base = SHOTS.zones.burn; v = g.level; }
-  else if (g.step === 'cool') { base = SHOTS.zones.cool; v = g.cool; }
-  if (!base) return { ...info, value: null, lo: 0, hi: 0 };
-  const z = shotsZone(base, g.drinks);
-  return { ...info, value: clamp(v + shotsWobble(g.t, g.drinks), 0, 1), lo: z.lo, hi: z.hi };
-}
-
-const say = (g, text, points, good) => { g.seq++; g.last = { text, points: Math.round(points), good, seq: g.seq }; };
-const add = (g, pts) => { g.score += pts; g.roundPts += pts; };
-function toStep(g, step) { g.step = step; g.stepT = 0; }
-function endRound(g, drank) {
-  g.log.push({ round: g.round, points: Math.round(g.roundPts), drank });
-  toStep(g, 'pause');
-}
-function strike(g, text) {
-  g.strikes++;
-  add(g, SHOTS.points.strike);
-  say(g, text, SHOTS.points.strike, false);
-  endRound(g, false);
-}
-function drink(g) {
-  g.drinks++;
-  add(g, SHOTS.points.round);
-  endRound(g, true);
-}
-/** Inside the window: its share of the full points (half at the edge, all in the middle), or null outside */
-function hitShare(v, z) {
-  if (v < z.lo || v > z.hi) return null;
-  const c = (z.lo + z.hi) / 2, h = (z.hi - z.lo) / 2;
-  return 0.5 + 0.5 * (1 - Math.abs(v - c) / h);
-}
-
-/** The time goes on: the pouring, the lighter's swing, the flame and the cooling; the pause into the next round */
-export function shotsStep(g, dt) {
-  if (g.done || dt <= 0) return g;
-  g.t += dt; g.stepT += dt;
-  const F = SHOTS;
-  if (g.step === 'pour') { if (g.stepT >= F.pour) { g.sweepT = 0; toStep(g, 'light'); } }
-  else if (g.step === 'light') g.sweepT += dt;
-  else if (g.step === 'burn') {
-    g.level += g.rise * dt;
-    if (g.level >= 1) strike(g, 'Too long: the glass cracks!');
-  } else if (g.step === 'cool') {
-    g.cool += F.coolRate * dt;
-    if (g.cool >= 1) { say(g, 'Stone cold: a sad sip', 0, false); drink(g); }
-  } else if (g.step === 'pause' && g.stepT >= F.pause) {
-    if (g.strikes >= F.strikes) { g.cutOff = true; g.done = true; }
-    else if (g.round >= F.rounds) {
-      if (g.drinks >= F.rounds) { g.score += F.points.allRounds; say(g, `All ${F.rounds} down!`, F.points.allRounds, true); }
-      g.done = true;
-    } else {
-      g.round++; g.level = 0; g.cool = 0; g.tries = 0; g.roundPts = 0;
-      g.rise = F.rise * (0.85 + g.rand() * 0.3);
-      toStep(g, 'order');
-    }
-  }
-  return g;
-}
-
-/** The one button: orders, lights, blows, drinks, by the step. Returns what the press did ('order' | 'light' | 'miss' |
- *  'blow' | 'drink'), null when it does nothing now */
-export function shotsAction(g) {
-  if (g.done) return null;
-  const F = SHOTS, P = F.points;
-  const gauge = shotsGauge(g);
-  if (g.step === 'order') { toStep(g, 'pour'); return 'order'; }
-  if (g.step === 'light') {
-    const share = hitShare(gauge.value, gauge);
-    if (share === null) {
-      g.tries++;
-      if (g.tries >= F.lightTries) { strike(g, 'Ouch: singed fingers!'); return 'miss'; }
-      add(g, P.lightMiss);
-      say(g, 'Missed the glass', P.lightMiss, false);
-      return 'miss';
-    }
-    const pts = P.light * share;
-    add(g, pts);
-    if (share > 0.85) g.perfect++;
-    say(g, share > 0.85 ? 'It catches at once!' : 'Alight', pts, true);
-    g.level = 0;
-    toStep(g, 'burn');
-    return 'light';
-  }
-  if (g.step === 'burn') {
-    const share = hitShare(gauge.value, gauge);
-    let pts;
-    if (share !== null) {
-      pts = P.flame * share;
-      if (share > 0.85) g.perfect++;
-      say(g, share > 0.85 ? 'Perfect flame!' : 'Nice flame', pts, true);
-    } else if (gauge.value < gauge.lo) {
-      pts = gauge.value < 0.3 ? 0 : P.flame * P.near;
-      say(g, 'Too early: it never got warm', pts, false);
-    } else {
-      pts = P.flame * P.near;
-      say(g, 'Late: that rim is hot', pts, false);
-    }
-    add(g, pts);
-    g.cool = 0;
-    toStep(g, 'cool');
-    return 'blow';
-  }
-  if (g.step === 'cool') {
-    const share = hitShare(gauge.value, gauge);
-    if (share !== null) {
-      const pts = P.drink * share;
-      add(g, pts);
-      if (share > 0.85) g.perfect++;
-      say(g, share > 0.85 ? 'Down in one. Hopp!' : 'Down it goes', pts, true);
-    } else if (gauge.value < gauge.lo) {
-      add(g, P.lip);
-      say(g, 'Hot! The lip remembers that', P.lip, false);
-    } else {
-      const pts = P.drink * P.near;
-      add(g, pts);
-      say(g, 'Lukewarm by now', pts, false);
-    }
-    drink(g);
-    return 'drink';
-  }
-  return null;
-}
-export const shotsScore = (g) => (g ? Math.max(0, Math.round(g.score)) : 0);
-
-export const SHOTS_MISSION = {
-  id: 'shots-ex-bar',
-  title: 'Flaming shots in the Ex Bar',
-  intro: 'Late night in the Ex Bar in Davos Platz, and the bar does what its name says: ex, bottoms up. A flaming shot is set alight, blown out and downed in one. Walk in and take your place at the bar, then six rounds with one button (Space, Enter or a tap): order, light it when the lighter is over the glass, blow it out while the flame is in the green, down it when the rim has cooled. Every shot narrows the windows and sways the room. Three mishaps and the barkeeper calls time. You are walking home tonight, by the way.',
-  mode: 'person',
-  season: null,
-  time: 'midnight',
-  features: ['shots'],
-  scoreMode: true,
-  // (calibrated on the bots in tests/missions-gastro.test.mjs: a steady hand gold, a fair one silver, a shaky one bronze)
-  medals: { gold: 1150, silver: 900, bronze: 500 },
-  colour: '#2f6fd6',
-  icon: 'flame',
-  finish: 'Last orders at the Ex Bar. Take the Rufbus home: nobody is driving tonight.',
-  interior: { door: EX_BAR.door },
-  start: { ...EX_BAR.start, heading: Math.atan2(EX_BAR.door.x - EX_BAR.start.x, EX_BAR.door.z - EX_BAR.start.z) },
-  pin: { x: EX_BAR.door.x, z: EX_BAR.door.z },
-  props: [],
-  createState() { return { game: null, inside: false }; },
-  score: (state) => shotsScore(state.game),
-  summary(state) {
-    const g = state.game;
-    if (!g) return [];
-    const lines = [barSummaryLine(g, SHOTS.rounds, 'shots', 'Shots')];
-    if (g.log.length) lines.push(g.log.map((l) => (l.drank ? `${l.points}` : 'x')).join(' · '));
-    if (g.cutOff) lines.push('The barkeeper called time');
-    return lines;
-  },
-  objectives: [
-    walkInto(EX_BAR.door, 'Go into the Ex Bar', 'the Ex Bar', 'zur Ex Bar', 'in die Ex Bar'),
-    {
-      id: 'shots',
-      title: `${SHOTS.rounds} rounds of flaming shots`,
-      titleText: () => msg('{n} rounds of flaming shots', '{n} Runden Flaming Shots', { n: SHOTS.rounds }),
-      allowModes: ['person'],
-      check(ctx, state) {
-        const g = state.game;
-        if (!g) return { done: false, progress: 0, text: 'Finding a place at the bar …', target: null, hint: null };
-        return { done: g.done, progress: g.log.length / SHOTS.rounds, text: barRoundLine(g.round, SHOTS.rounds, shotsScore(g), g.strikes, SHOTS.strikes), target: null, hint: 'Space or the button' };
-      }
-    }
-  ]
-};
 
 // =====================================================================================================================
 // 2. Flämmli in the Rot Liechtli
@@ -678,15 +455,32 @@ export const PIZZA_ORDERS = [
   { stop: 'seehof', name: 'Hawaii', tops: ['tomato', 'mozzarella', 'ham', 'pineapple'] },
   { stop: 'museumstrasse', name: 'Davoser', tops: ['tomato', 'mozzarella', 'buendner', 'mushroom', 'salami'] }
 ];
+/** What else the tickets may say: every evening draws its own (the first four above are the ones of the tests) */
+export const PIZZA_RECIPES = [
+  ...PIZZA_ORDERS.map(({ name, tops }) => ({ name, tops })),
+  { name: 'Salami', tops: ['tomato', 'mozzarella', 'salami'] },
+  { name: 'Funghi', tops: ['tomato', 'mozzarella', 'mushroom', 'basil'] },
+  { name: 'Bündner', tops: ['tomato', 'buendner', 'mozzarella', 'basil'] },
+  { name: 'Parsenn', tops: ['tomato', 'mozzarella', 'ham', 'salami', 'mushroom'] },
+  { name: 'Jakobshorn', tops: ['mozzarella', 'ham', 'tomato', 'pineapple', 'basil'] }
+];
+/** An evening's four tickets: short and long ones, no pizza twice */
+export function drawOrders(rand) {
+  const list = PIZZA_RECIPES.slice();
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  return PIZZA_ORDERS.map((o, i) => ({ stop: o.stop, ...list[i] }));
+}
 export const PIZZA = {
+  // (the oven: s; golden pays, pale and dark a little, black costs and comes out by itself)
+  oven: { raw: 3, golden: [7, 10.5], black: 14 },
   next: 0.55, // s the finished pizza takes to the oven
   parTop: 0.9, // s a topping: at this pace a pizza earns its whole speed bonus, at double it none
-  points: { pizza: 100, speed: 60, wrong: -25, min: 10, delivery: 50, heat: 200, hot: 25 },
+  points: { golden: 40, baked: 10, black: -20, pizza: 100, speed: 60, wrong: -25, min: 10, delivery: 50, heat: 200, hot: 25 },
   heatSeconds: 360, // the bar runs out in this time
   hotAt: 0.7 // from this heat: still piping hot, a tip
 };
 
-export const createPizzaShop = () => ({ order: 0, picked: 0, mistakes: 0, t: 0, wait: 0, results: [], score: 0, last: null, seq: 0, done: false });
+export const createPizzaShop = (rand = null) => ({ orders: rand ? drawOrders(rand) : PIZZA_ORDERS, oven: [], golden: 0, topped: false, order: 0, picked: 0, mistakes: 0, t: 0, wait: 0, results: [], score: 0, last: null, seq: 0, done: false });
 
 /** The points of a finished pizza: `t` s for its `n` toppings with `mistakes` wrong picks */
 export function pizzaPoints(n, t, mistakes) {
@@ -696,11 +490,14 @@ export function pizzaPoints(n, t, mistakes) {
 }
 export function pizzaShopStep(s, dt) {
   if (s.done || dt <= 0) return s;
+  for (const o of s.oven) o.t += dt;
+  if (s.oven[0]?.t >= PIZZA.oven.black) pizzaOut(s);
+  if (s.topped) { if (!s.oven.length) s.done = true; return s; }
   if (s.wait > 0) {
     s.wait -= dt;
     if (s.wait <= 0) {
       s.wait = 0; s.order++; s.picked = 0; s.mistakes = 0; s.t = 0;
-      if (s.order >= PIZZA_ORDERS.length) s.done = true;
+      if (s.order >= s.orders.length) { s.topped = true; s.done = !s.oven.length; }
     }
     return s;
   }
@@ -710,8 +507,8 @@ export function pizzaShopStep(s, dt) {
 /** The player picks a topping. Returns 'ok' | 'wrong' | 'pizza' (the last topping on: its points in s.last), null when
  *  nothing is on the counter just now */
 export function pizzaPick(s, id) {
-  if (s.done || s.wait > 0) return null;
-  const order = PIZZA_ORDERS[s.order];
+  if (s.done || s.topped || s.wait > 0) return null;
+  const order = s.orders[s.order];
   if (order.tops[s.picked] !== id) {
     s.mistakes++;
     s.seq++; s.last = { text: msg('Not yet: {top} next', 'Noch nicht: zuerst {top|t}', { top: TOPPINGS.find((t) => t.id === order.tops[s.picked]).name }), points: PIZZA.points.wrong, good: false, seq: s.seq };
@@ -724,7 +521,21 @@ export function pizzaPick(s, id) {
   s.score += points;
   s.seq++; s.last = { text: s.mistakes ? msg('{name}: in the oven', '{name}: ab in den Ofen', { name: order.name }) : msg('{name}: flawless!', '{name}: makellos!', { name: order.name }), points, good: true, seq: s.seq };
   s.wait = PIZZA.next;
+  s.oven.push({ name: order.name, t: 0 });
   return 'pizza';
+}
+/** Takes out the pizza that has been in the oven longest. Returns 'golden' | 'pale' | 'dark' | 'black', null when there is
+ *  none, or it has only just gone in */
+export function pizzaOut(s) {
+  const O = PIZZA.oven, P = PIZZA.points, o = s.oven[0];
+  if (s.done || !o || o.t < O.raw) return null;
+  s.oven.shift();
+  const how = o.t >= O.black ? 'black' : o.t > O.golden[1] ? 'dark' : o.t < O.golden[0] ? 'pale' : 'golden', points = how === 'golden' ? P.golden : how === 'black' ? P.black : P.baked;
+  if (how === 'golden') s.golden++;
+  s.score = Math.max(0, s.score + points);
+  const say = { golden: ['{name}: golden brown!', '{name}: goldbraun!'], pale: ['{name}: a bit pale', '{name}: etwas blass'], dark: ['{name}: rather dark', '{name}: ziemlich dunkel'], black: ['{name}: black', '{name}: schwarz'] }[how];
+  s.seq++; s.last = { text: msg(say[0], say[1], { name: o.name }), points, good: how === 'golden', seq: s.seq };
+  return how;
 }
 
 export const createPizzaRun = () => ({ ...createBeerState(), phase: 'deliver', heat: 1, score: 0, drops: [] });
@@ -791,8 +602,9 @@ function pizzaDeliverObjective(stop, i) {
 
 export const PIZZA_MISSION = {
   id: 'pizza-heaven',
+  rules: 2, board: 'pizza-heaven-2',
   title: 'The Pizza Heaven rush',
-  intro: 'Friday night at Pizza Heaven, the Pizzakurier on the Promenade, and the courier has called in sick. Get out of the van (F) and walk into the shop: top four pizzas with the toppings on the ticket, in their order (keys 1-8 or tap), quickly and without a wrong pick. Then take them to four addresses from the Eisstadion to Davos Dorf: park, take the box from the back of the van, carry it to the door. The heat bar falls from the moment the pizzas leave the shop, and hot pizzas pay.',
+  intro: 'Friday night at Pizza Heaven, the Pizzakurier on the Promenade, and the courier has called in sick. Get out of the van (F) and walk into the shop: top four pizzas with the toppings on the ticket, in their order (keys 1-8 or tap), quickly and without a wrong pick, and keep an eye on the oven: Space takes a pizza out, best when it is golden brown, while the next one waits for its toppings. Then take them to four addresses from the Eisstadion to Davos Dorf: park, take the box from the back of the van, carry it to the door. The heat bar falls from the moment the pizzas leave the shop, and hot pizzas pay.',
   mode: 'car',
   allowModes: ['car', 'person'],
   season: null,
@@ -800,7 +612,7 @@ export const PIZZA_MISSION = {
   features: ['pizzaRun'],
   scoreMode: true,
   // (toppings from the bots in tests/missions-gastro.test.mjs; the route estimated: ~2.8 km at the beer run's pace, 4:20)
-  medals: { gold: 1100, silver: 850, bronze: 500 },
+  medals: { gold: 1240, silver: 940, bronze: 550 },
   colour: '#e4572e',
   icon: 'pizza',
   finish: 'The last box is at the door, and somebody tips in Rappen.',
@@ -826,7 +638,7 @@ export const PIZZA_MISSION = {
       check(ctx, state) {
         const s = state.shop;
         if (!s) return { done: false, progress: 0, text: 'Aprons on …', target: null, hint: null };
-        return { done: s.done, progress: s.results.length / PIZZA_ORDERS.length, text: msg('Pizza {n} of {of} · {pts} pts', 'Pizza {n} von {of} · {pts} Pkt.', { n: Math.min(s.order + 1, PIZZA_ORDERS.length), of: PIZZA_ORDERS.length, pts: s.score }), target: null, hint: 'Keys 1-8 or tap the toppings, in the ticket\'s order' };
+        return { done: s.done, progress: s.results.length / PIZZA_ORDERS.length, text: msg('Pizza {n} of {of} · {pts} pts', 'Pizza {n} von {of} · {pts} Pkt.', { n: Math.min(s.order + 1, PIZZA_ORDERS.length), of: PIZZA_ORDERS.length, pts: s.score }), target: null, hint: 'Keys 1-8 or tap the toppings, in the ticket\'s order · Space: a pizza out of the oven' };
       }
     },
     ...PIZZA_STOPS.map(pizzaDeliverObjective)

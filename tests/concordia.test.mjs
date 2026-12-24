@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONCORDIA, frontFrame, groundOutlines, onWall, outwardRing, part, partAt, pointInRing, ringArea2, roofRings, wallFrame, windowBand, windowsAlong } from '../js/concordia-data.js';
-import { bioStops } from '../js/missions-data-rural.js';
 import { groundHeight } from '../js/terrain.js';
 
 const { storey: H, line: LINE, win: WIN } = CONCORDIA;
@@ -124,18 +123,6 @@ test('the balconies on the south face, at the floors, clear of the annex; the ro
   assert.ok(top.every((q) => pointInRing(eaves, q[0], q[1])) && Math.abs(ringArea2(top)) / 2 > 60);
   const R = CONCORDIA.roof;
   assert.ok((R.top - R.eave - R.fascia) / R.inset < 0.35);
-});
-
-test('the bio-waste barrel before the hotel (js/missions-data-rural.js) stays reachable', () => {
-  for (const seed of [1, 2, 3]) {
-    const b = bioStops(seed).find((s) => s.name === 'Hotel Concordia');
-    assert.ok(b);
-    assert.equal(partAt(b.x, b.z), null, 'not inside the hotel');
-    for (const ring of groundOutlines()) assert.ok(!pointInRing(ring, b.x, b.z) && toWalls(ring, b.x, b.z) > 2, 'clear of its walls');
-    // the entrance's canopy and step stand well off it
-    const W = frontFrame('west'), E = CONCORDIA.entrance, [ex, ez] = onWall(W, W.len / 2 + E.s, Math.max(E.step, E.canopy.out));
-    assert.ok(Math.hypot(ex - b.x, ez - b.z) > 2);
-  }
 });
 
 test('the building in Node: every vertex finite, five meshes, no colliders of its own, the outlines registered', async () => {

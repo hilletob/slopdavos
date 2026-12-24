@@ -4,8 +4,8 @@ import {
   PARSENN, clearStretches, cutStretches, frontApex, groundOutlines, inside, onWall, outwardRing, planeY, pointInRing, ringArea2, roofAt, toLocal, toWorld, wallFrame,
   windowLine
 } from '../js/sport-hotel-parsenn-data.js';
-import { bioStops } from '../js/missions-data-rural.js';
-import { WEBER } from '../js/missions-data-local.js';
+import { KITCHENS } from '../js/missions-data-bio.js';
+import { WEBER } from '../js/missions-data-gipfeli.js';
 
 const roof = (id) => PARSENN.roofs.find((r) => r.id === id);
 
@@ -113,7 +113,7 @@ test('the balconies on the gable towards the fire station', () => {
 });
 
 test('the delivery barrel on the Promenade and the bakery\'s door stay clear of the hotel and its roofs', () => {
-  const stop = bioStops(1).find((q) => q.name === 'Sport Hotel Parsenn');
+  const stop = KITCHENS.find((k) => k.s === 531);
   const spots = [[stop.x, stop.z], [WEBER.door.x, WEBER.door.z], [691, -1421] /* the outdoor mission's pin */];
   for (const [x, z] of spots) {
     assert.ok(!inside(x, z), `${x} ${z} outside the walls`);
@@ -161,7 +161,7 @@ test('the building in Node: every vertex finite, its meshes, the outlines regist
   const d = group.children.find((m) => m.name.endsWith('decal')).geometry.attributes.uv.array;
   for (const v of d) assert.ok(v >= -1e-6 && v <= 1 + 1e-6);
   // nothing of it stands on the barrel's spot (no triangle under 3 m within 1.2 m of it, seen from above)
-  const stop = bioStops(1).find((q) => q.name === 'Sport Hotel Parsenn');
+  const stop = KITCHENS.find((k) => k.s === 531);
   const segDist = (ax, az, bx, bz) => {
     const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
     const t = Math.max(0, Math.min(1, ((stop.x - ax) * dx + (stop.z - az) * dz) / L));

@@ -7,6 +7,142 @@ export const CHANGELOG = [
     date: '2026-12-24',
     models: [
       {
+        id: 'biogas', shots: ['biogas-hof'],
+        title: { de: 'Biogasanlage bei der Duchli Ranch', en: 'The biogas plant at the Duchli Ranch' },
+        text: {
+          de: 'Nach einem Foto vom Dezember 2026 neu gebaut: der Gärbehälter in braunem Blech unter seiner schwarzen Gashaube, das runde Betonbecken im Hang, die flache Halle mit dem Stahlkamin. Vorher stand dort ein Turm mit Fenstern. Bauernhaus und Hangscheune dahinter haben ihre echte Höhe und Farbe, und der Duchliweg ist asphaltiert.',
+          en: 'Rebuilt after a photo from December 2026: the digester in brown sheet under its black gas dome, the round concrete tank in the slope, the flat hall with the steel chimney. A tower with windows stood there before. The farmhouse and the barn behind have their real height and colour, and the Duchliweg is asphalt.'
+        }
+      },
+      {
+        id: 'buegellift',
+        title: { de: 'Bügellifte', en: 'T-bar lifts' },
+        text: {
+          de: 'Das Gehänge läuft voraus, das Seil zieht schräg am Bügel hinter den beiden. Am Hauptertäli fasst du als Liftwart den Bügel, ziehst ihn herunter und setzt ihn, bevor das Seil sich strafft. Auch an den anderen Bügelliften fahren im Winter jetzt Leute mit.',
+          en: 'The hanger runs ahead, the cord pulls at a slant on the bar behind the two. At the Hauptertäli you are the attendant: take the bar, pull it down and set it before the cord tightens. People now ride the other T-bars in winter too.'
+        }
+      },
+      {
+        id: 'lawinenwerfer', fresh: 'news',
+        title: { de: 'Lawinensprengen mit dem Avalancheur', en: 'Avalanche control with the Avalancheur' },
+        text: {
+          de: 'Mit dem Gaswerfer schiesst du zehn Pfeile auf sieben Hänge. Der Wind trägt sie ab, und wenn Tourengänger im Hang sind, wartest du.',
+          en: 'With the gas launcher you fire ten arrows at seven slopes. The wind carries them off, and while ski tourers are on the slope you hold your fire.'
+        }
+      },
+      {
+        id: 'eisschnelllauf',
+        title: { de: 'Eisschnelllauf: 1000 Meter im Paar', en: 'Speed skating: 1000 metres in pairs' },
+        text: {
+          de: 'Du läufst gegen einen Gegner, stösst dich im Rhythmus ab und wechselst auf der Gegengeraden die Bahn. Am Rand stehen Zuschauer.',
+          en: 'You race a rival, push off in rhythm and change lanes on the back straight. Spectators stand along the track.'
+        }
+      },
+      {
+        id: 'curling',
+        title: { de: 'Curling: Mixed Doubles', en: 'Curling: mixed doubles' },
+        text: {
+          de: 'Aus dem einzelnen Stein ist ein Match geworden, gegen ein Paar, das mitdenkt. Du bestimmst Kraft und Drall und wischst den Stein ins Haus.',
+          en: 'The single stone has become a match against a pair that thinks along. You choose weight and turn and sweep the stone into the house.'
+        }
+      },
+      {
+        id: 'dischma-nacht',
+        title: { de: 'Nachtschicht auf der Dischma-Loipe', en: 'Night shift on the Dischma trail' },
+        text: {
+          de: 'Du präparierst die Loipe in der Dämmerung. Das Tempo richtet sich nach dem Schnee, an Feldwegen hebst du die Fräse, und späte Langläufer sind noch unterwegs.',
+          en: 'You groom the trail at dusk. The snow sets the pace, you lift the tiller at farm tracks, and late skiers are still out.'
+        }
+      },
+      {
+        id: 'raclette-theke', fresh: 'news',
+        title: { de: 'Raclette bei Käch', en: 'Raclette at Käch' },
+        text: {
+          de: 'Du stehst jetzt selbst an der Theke: drei halbe Laibe, zwei Plätze unter dem Grill, und alle wollen etwas anderes. Zieh das Messer im richtigen Moment über den Käse und bediene ganze Runden zusammen.',
+          en: 'You now stand at the counter yourself: three half wheels, two places under the grill, and everybody wants something else. Draw the knife at the right moment and serve whole parties together.'
+        }
+      },
+      {
+        id: 'ex-bar', fresh: 'news',
+        title: { de: 'Ex Bar', en: 'Ex Bar' },
+        text: {
+          de: 'Hinter der Bar statt davor: einschenken, anzünden und den brennenden Shot die lange Theke hinunterschieben, genau in die Hand des Gasts.',
+          en: 'Behind the bar instead of in front of it: pour, light and slide the burning shot down the long counter, right into the guest’s hand.'
+        }
+      },
+      {
+        id: 'gipfeli-velo', fresh: 'news',
+        title: { de: 'Weber-Gipfeli mit dem Velo', en: 'Weber croissants by bike' },
+        text: {
+          de: 'Zur Zvieri-Zeit fährst du mit dem Velo durch Davos Dorf und wirfst die Säckli in voller Fahrt den Leuten vor den Häusern zu.',
+          en: 'At Zvieri time you ride through Davos Dorf by bike and throw the bags at full speed to the people in front of their houses.'
+        }
+      },
+      {
+        id: 'bolgenschanze',
+        title: { de: 'Après-Ski in der Bolgenschanze', en: 'Après-ski at the Bolgenschanze' },
+        text: {
+          de: 'Du führst die Hütte an: links, rechts, springen, Takte aus dem Gedächtnis nachtanzen und vor dem Drop alle in die Knie. Je besser du triffst, desto mehr Leute tanzen mit.',
+          en: 'You lead the hut: left, right, jump, dance bars back from memory, and everybody down before the drop. The better you hit, the more people dance along.'
+        }
+      },
+      {
+        id: 'rutsche', fresh: 'news',
+        title: { de: 'Rutsche im eau-là-là', en: 'The slide at the eau-là-là' },
+        text: {
+          de: 'Die Röhre ist stellenweise durchsichtig, das Wasser läuft mit, und am Ende landest du im Becken der Halle. Wer über die Lichter fährt, wird schneller.',
+          en: 'The tube is see-through in places, the water runs along with you, and you land in the pool of the hall. Ride over the lights to go faster.'
+        }
+      },
+      {
+        id: 'steinbock',
+        title: { de: 'Steinböcke', en: 'Ibex' },
+        text: {
+          de: 'Die Steinböcke haben jetzt den richtigen Körperbau und Hörner, an deren Knoten du das Alter abzählen kannst. Bei der Jagd am Schiawang sprichst du sie durch das Spektiv an und pirschst dich gegen den Wind heran.',
+          en: 'The ibex now have the right build and horns whose knots tell their age. On the hunt at the Schiawang you judge them through the spotting scope and stalk them against the wind.'
+        }
+      },
+      {
+        id: 'pilze',
+        title: { de: 'Pilze im Dischmawald', en: 'Mushrooms in the Dischma forest' },
+        text: {
+          de: 'Neun Pilzarten mit Röhren, Leisten, Lamellen, Netz und Ring, zum Umdrehen und Aufschneiden. So lassen sich Steinpilz und Gallenröhrling wirklich unterscheiden. Mehr als zwei Kilo dürfen nicht in den Korb.',
+          en: 'Nine kinds of mushrooms with pores, ridges, gills, net and ring, to turn over and cut open. A porcino and a bitter bolete can really be told apart. No more than two kilos may go into the basket.'
+        }
+      },
+      {
+        id: 'eichhoernli', fresh: 'news',
+        title: { de: 'Die sechs vom Eichhörnliplatz', en: 'The six of the Eichhörnliplatz' },
+        text: {
+          de: 'Die Eichhörnchen am Davosersee haben ein Fell, Pinselohren und einen buschigen Schwanz. Es gibt rote, braune und schwarze, und jedes ist anders mutig. Halte die Hand ruhig, dann fressen sie dir daraus.',
+          en: 'The squirrels by the Davosersee have fur, tufted ears and a bushy tail. There are red, brown and black ones, each with its own courage. Hold your hand still and they eat from it.'
+        }
+      },
+      {
+        id: 'biogas-tour', fresh: 'news',
+        title: { de: 'Küchenabfälle zur Biogasanlage', en: 'Kitchen waste to the biogas plant' },
+        text: {
+          de: 'Du holst sechs Fässer ab, greifst vom Rost, was nicht verrottet, und fährst sie so, dass keines kippt. An der neuen Anlage fütterst du den Gärbehälter gleichmässig.',
+          en: 'You collect six barrels, pick what does not rot off the grate and drive so that none tips over. At the new plant you feed the digester evenly.'
+        }
+      },
+      {
+        id: 'see-winter', shots: ['see-winter-ufer'],
+        title: { de: 'Davosersee im Winter', en: 'Lake Davos in winter' },
+        text: {
+          de: 'Der See speist im Winter das Kraftwerk, darum sinkt sein Spiegel nun über die Wintertage um rund 14 Meter. Die Ufer fallen trocken, Eisschollen bleiben am Hang liegen, und das Eis hat blanke Stellen und Risse. Der Seegrund folgt den Tiefenlinien der Landeskarte. Auf dem Eis kannst du gehen und fahren, es ist aber glatt.',
+          en: 'In winter the lake feeds the power station, so its level now sinks by about 14 metres over the winter days. The shores fall dry, floes stay behind on the slope, and the ice has bare patches and cracks. The lake bed follows the depth contours of the national map. You can walk and drive on the ice, but it is slippery.'
+        }
+      },
+      {
+        id: 'bruecken', shots: ['bruecken-viadukt', 'bruecken-strasse'],
+        title: { de: 'Brücken über Landwasser und Bäche', en: 'Bridges over the Landwasser and the streams' },
+        text: {
+          de: 'Rund 300 Brücken sind neu gebaut. Holzstege haben Bohlen und ein offenes Geländer, Strassenbrücken Staketen oder Leitplanken und Widerlager. Die Bahn fährt über Stahlträger und in der Schlucht über gemauerte Bögen, wo vorher bloss ein dünnes Band hing.',
+          en: 'About 300 bridges have been rebuilt. Wooden footbridges have planks and an open railing, road bridges have bars or guard rails and abutments. The railway runs over steel girders and, in the gorge, over masonry arches where only a thin ribbon hung before.'
+        }
+      },
+      {
         id: 'handbremse', fresh: 'news',
         title: { de: 'Handbremse und neue Fahrphysik', en: 'Handbrake and new driving physics' },
         text: {

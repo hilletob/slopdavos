@@ -175,12 +175,15 @@ export function rescueHud(run, rows, { mult: withMult = true } = {}) {
   document.body.append(root);
   root.hidden = true;
   run.cleanups.push(() => root.remove());
-  let left = 0, shown = 0, was = 1;
+  let left = 0, shown = 0, was = 1, placed = 0;
+  // (a phone held upright: under the mission's card, however many lines that has)
+  const place = () => { const W = globalThis.innerWidth, up = W <= 520 && globalThis.innerHeight > W, card = up ? run.ui?.panel?.getBoundingClientRect?.() : null; root.style.top = card?.height && card.top < 200 ? `${Math.round(card.bottom + 6)}px` : ''; };
   return {
     root,
     flash(text, kind = '', s = 1.7) { flash.textContent = t(text); flash.className = `rsc-flash is-on ${kind}`; left = s; },
     clear() { left = 0; flash.classList.remove('is-on'); shown = 0; },
     update(dt, { points: p = 0, mult: m = 1, rows: list = {} }) {
+      if ((placed -= dt) <= 0) { placed = 0.4; place(); }
       const to = Math.round(p);
       shown = Math.abs(to - shown) < 1 ? to : shown + (to - shown) * Math.min(1, dt * 9);
       const txt = String(Math.round(shown));

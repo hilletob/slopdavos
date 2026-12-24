@@ -372,6 +372,7 @@ const ropePark = {
     setText(rp.ui.clips, g.stage === 'deck' ? carabinersText(g.clips) : g.stage === 'cross' ? 'Balance' : '');
     const showNeedle = g.stage === 'cross';
     rp.ui.row.hidden = g.stage !== 'cross' && g.stage !== 'deck';
+    rp.ui.hud.hidden = rp.ui.row.hidden && !rp.ui.flash.textContent; // (no empty panel on the ladder)
     rp.ui.mt.m.style.visibility = showNeedle ? 'visible' : 'hidden';
     if (showNeedle) rp.ui.mt.needle.style.left = `${clamp((1 - g.sway) * 50, 0, 100)}%`;
     if (rp.flashAt && performance.now() - rp.flashAt > 2600) { rp.ui.flash.textContent = ''; rp.flashAt = 0; }

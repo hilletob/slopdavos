@@ -1,3 +1,4 @@
+import { lakeFloor } from './davos-lake.js';
 import * as THREE from 'three/webgpu';
 import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, plainHeight, plainHeightOn } from './terrain-grid.js';
 import { cutAtGrid } from './ground-geometry.js';
@@ -351,6 +352,8 @@ export function tunnelFloor(x, z, nearY) {
 export function cameraGround(x, z, nearY) {
   const floor = tunnelFloor(x, z, nearY);
   if (Number.isFinite(floor)) return floor;
+  const lake = lakeFloor(x, z); // (down in the drained lake, js/davos-lake.js)
+  if (lake === lake) return lake;
   const storey = STOREYS.length ? storeyAt(x, z) : null;
   if (storey) return nearY < storey.deck - 1.2 || !(storey.deck === storey.deck) ? storey.floor : storey.deck;
   return groundHeight(x, z);
@@ -369,9 +372,9 @@ export function constrainToTunnel(position, radius = 1.2) {
 
 // --- Bridge decks -------------------------------------------------------------------------------------------------------
 const DECK_CELL = 32;
-/** Half width of a bridge's deck: the carriageway plus the sidewalks city-grid.js lays along it (width / 2 + 2.8 m), a
- *  path, or a track bed. The deck slab and its parapets are drawn to this edge. */
-export function deckHalfWidth(r) { return r.width ? r.width / 2 + (/^(footway|path|steps|cycleway|pedestrian)$/.test(r.kind) ? 0.6 : 3.2) : 3; }
+/** Half width of a bridge's deck: a street's carriageway plus the sidewalks city-grid.js lays along it (width / 2 + 2.8 m; a lane
+ *  or a track has none), a path, or a track bed. The deck slab and its parapets are drawn to this edge. */
+export function deckHalfWidth(r) { return r.width ? r.width / 2 + (/^(footway|path|steps|cycleway|pedestrian|track|service|living_street)$/.test(r.kind) ? 0.6 : 3.2) : 3; }
 const deckCells = new Map();
 let deckSegments = 0;
 // The rail bridges' ends. A rail bridge between two tunnels (the RhB's short spans over the gullies below Wiesen) meets their tracks where they
@@ -570,6 +573,8 @@ export function surfaceHeight(x, z, nearY) {
   // (a tunnel's floor lies beneath the surveyed mountain: only for someone entering a mouth or already down there)
   const floor = tunnelFloor(x, z, nearY);
   if (floor === floor) return floor;
+  const lake = lakeFloor(x, z);
+  if (lake === lake) return lake;
   const storey = STOREYS.length ? storeyAt(x, z) : null;
   if (storey) {
     if (!(storey.deck === storey.deck)) return storey.floor;

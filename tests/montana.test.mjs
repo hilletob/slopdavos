@@ -4,8 +4,8 @@ import {
   MONTANA, atticStretch, bays, gableFrame, gableRoof, groundOutlines, onWall, outwardRing, part, partAt, pointInRing, ringArea2, roofHeight, wallFrame,
   wallNear, wallStretches, windowedTop
 } from '../js/montana-data.js';
-import { GIPFELI_HOTELS } from '../js/missions-data-local.js';
-import { bioStops } from '../js/missions-data-rural.js';
+import { GIPFELI_STOPS } from '../js/missions-data-gipfeli.js';
+import { KITCHENS } from '../js/missions-data-bio.js';
 import { PHARMACY } from '../js/missions-data-pharmacy.js';
 import { SHOPS_DATA } from '../js/shops-data.js';
 
@@ -147,12 +147,11 @@ test('the player\'s walls on the surveyed outlines; the missions\' places stay c
   const rings = groundOutlines();
   assert.equal(rings.length, MONTANA.parts.length);
   for (const r of rings) for (const [x, z] of r) assert.ok(Number.isFinite(x) && Number.isFinite(z));
-  // the Gipfeli's delivery on the street before the Stube (js/missions-data-local.js): its middle on open ground, a
-  // bike's length off the walls
-  const g = GIPFELI_HOTELS.find((h) => h.id === 'montana').road;
-  assert.ok(hotelDist(g.x, g.z) > 3, `the Gipfeli's zone ${hotelDist(g.x, g.z).toFixed(1)} m off the walls`);
+  // who waits for the Gipfeli before the house (js/missions-data-gipfeli.js): on open ground, a step off the wall
+  const g = GIPFELI_STOPS.find((q) => /Montana/.test(q.name || ''));
+  assert.ok(hotelDist(g.x, g.z) > 0.8, `the Gipfeli's zone ${hotelDist(g.x, g.z).toFixed(1)} m off the walls`);
   // the bio barrel on the verge of the street on the north-west (js/missions-data-rural.js)
-  const b = bioStops(1).find((s) => /Montana/.test(s.name));
+  const b = KITCHENS.find((k) => k.s === 292);
   assert.ok(hotelDist(b.x, b.z) > 1.2, `the barrel ${hotelDist(b.x, b.z).toFixed(1)} m off the walls`);
   // the pharmacy's door and start across the street (js/missions-data-pharmacy.js)
   assert.ok(hotelDist(PHARMACY.door.x, PHARMACY.door.z) > PHARMACY.door.r + 1);

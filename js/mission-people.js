@@ -300,6 +300,8 @@ export const OUTFITS = {
       part(boxOf(0.09, 0.15, 0.05, -0.2, 0.86, 0.01), 0xc4161c, B.PELVIS) // the pouch at the hip
     ].concat(pack(0xc4161c, 0xffffff))
   },
+  // the lifeguard at the eau-là-là's pool (js/missions-slide.js)
+  poolGuard: { top: 0xd21f1b, hem: 0.88, puff: 0.01, sleeves: false, legs: 0xf1f1ec, shoes: 0xf1f1ec },
   nurse: {
     top: 0x6b9c9e, hem: 0.86, puff: 0.01, sleeves: false, legs: 0x6b9c9e, shoes: 0xe9ecee, print: 'badge',
     gear: () => [ // (the stethoscope round the neck)
@@ -363,6 +365,9 @@ export const OUTFITS = {
     top: 0xd9382b, top2: 0x23262d, split: 1.12, hem: 0.87, puff: 0.018, legs: 0x2a2f3a, hands: 0x1b1d22, shoes: 0x2a2d33,
     gear: (h) => [neckRing(h, 0x23262d), ...tourGoggles(h, 0xf4f5f3, 0xf07a1a), ...skiBoots(0xe6e9ec, 0xd9382b), ...tourPack(0x2c3540, 0xf2a21a, { tall: 1.15 })]
   },
+  // out late on the cross-country trail (js/missions-loipe.js)
+  nightSkier: { top: 0xe2571f, top2: 0x23262d, split: 1.14, hem: 0.87, puff: 0.012, legs: 0x1c2230, hands: 0x1b1d22, shoes: 0x23262d, band: 0xe3e8ec, bands: [1.2, 1.235, 9, 9], gear: (h) => [neckRing(h, 0x23262d), ...beanie(h, 0x23262d, 0xe2571f), ...skis(0xf2c230), ...poles(METAL)] },
+  nightSkierF: { top: 0x2a8fd8, top2: 0xf4f5f3, split: 1.2, hem: 0.87, puff: 0.012, legs: 0x20242c, hands: 0x1b1d22, shoes: 0x23262d, band: 0xe3e8ec, bands: [1.13, 1.165, 9, 9], gear: (h) => [neckRing(h, 0xf4f5f3), ...beanie(h, 0xf4f5f3, 0x2a8fd8), ...skis(0xd6322a), ...poles(METAL)] },
   skitourerF: {
     top: 0x18a2a6, top2: 0xf2c14e, split: 1.33, hem: 0.87, puff: 0.018, legs: 0x3a2f4c, hands: 0x23262c, shoes: 0x2a2d33,
     gear: (h) => [neckRing(h, 0xf2c14e), ...tourGoggles(h, 0xf2c14e, 0x37b6c9), ...skiBoots(0xf2c14e, 0x18a2a6), ...tourPack(0x7c2b33, 0x23262b, { tall: 1.1 })]
@@ -484,8 +489,10 @@ function outfitMaterial(pose, slot, map, print, o, crowd = false) {
   mat.positionNode = Fn(() => {
     const skin = attribute('skin', 'vec4'), kind = attribute('zone', 'vec4').w.mul(KINDS), bone = (v) => int(v.mul(255).add(0.5)).mul(2);
     const is = (k) => step(abs(kind.sub(k)), 0.25);
-    const boards = crowd ? step(0.5, own(0).w) : float(0), geared = crowd ? step(own(0).w, 1.5) : float(1);
-    const on = crowd ? step(kind, 1.5).add(is(SKIS).add(is(POLES)).mul(float(1).sub(boards))).add(is(BOARD).mul(boards).mul(geared))
+    const boards = crowd ? step(0.5, own(0).w).mul(step(own(0).w, 2.5)) : float(0), geared = crowd ? step(own(0).w, 1.5) : float(1);
+    // (both poles in one hand, 3 the left, 4 the right: the other's are hidden)
+    const one = crowd ? float(1).sub(step(2.5, own(0).w).mul(step(0.5, abs(skin.x.mul(255).sub(mix(float(B.FOREARM_L), float(B.FOREARM_R), step(3.5, own(0).w))))))) : null;
+    const on = crowd ? step(kind, 1.5).add(is(SKIS).add(is(POLES).mul(one)).mul(float(1).sub(boards))).add(is(BOARD).mul(boards).mul(geared))
       : step(kind, 1.5).add(is(SKIS).mul(show.x)).add(is(POLES).mul(show.y)).add(is(SPLINT).mul(show.z)).add(is(PACK).mul(show.w));
     const p = attribute('position', 'vec3').mul(on), n = attribute('normal', 'vec3');
     const base = first.add(int(instanceIndex).mul(stride)), ia = base.add(bone(skin.x)), ib = base.add(bone(skin.y));
@@ -858,12 +865,12 @@ export class DressedCrowd {
 
   begin() { this.count = 0; }
 
-  /** `rig` as it stands; colours as 0xRRGGBB: { jacket, second (the jacket below `split` m), split, pants, accent }, board: on a snowboard, bare: on foot, neither */
-  add(rig, { jacket, second = jacket, split = 0, pants, accent, board = false, bare = false }) {
+  /** `rig` as it stands; colours as 0xRRGGBB: { jacket, second (the jacket below `split` m), split, pants, accent }, board: on a snowboard, bare: on foot, neither; poles: 0 both of them in the left hand, 1 in the right */
+  add(rig, { jacket, second = jacket, split = 0, pants, accent, board = false, bare = false, poles = -1 }) {
     if (this.count >= this.max) return false;
     const a = this.pose.value.array, o = this.count++ * CROWD_STRIDE * 4, k = o + (STRIDE - 1) * 4;
     a.set(rig.pose, o);
-    a[k] = jacket; a[k + 1] = pants; a[k + 2] = accent; a[k + 3] = bare ? 2 : board ? 1 : 0;
+    a[k] = jacket; a[k + 1] = pants; a[k + 2] = accent; a[k + 3] = bare ? 2 : board ? 1 : poles >= 0 ? 3 + poles : 0;
     a[k + 4] = second; a[k + 5] = split; a[k + 6] = a[k + 7] = 0;
     return true;
   }

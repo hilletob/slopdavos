@@ -1,33 +1,27 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { t } from './i18n.js';
-import { painted, createHelper } from './missions-props.js';
+import { painted } from './missions-props.js';
 import { VEHICLES, createToast, particles, lump } from './missions-kit.js';
 import { createBioLorry } from './lorry.js';
 import { BIO_LORRY, CAB, lorryLamps } from './lorry-shape.js';
 import { QUAD_MODEL, QUAD_PAINTS, createQuad, setQuadLamps } from './quad.js';
 import {
   QUAD, QUAD_BUMPS, QUAD_PATCHES, QUAD_ROUTE, QUAD_GATE_LIST, quadNextGate, bumpAt, stepQuad,
-  BIO, BIO_PLANT, BIO_HOPPER, BIO_DIGESTERS, BIO_BARREL, BIO_BED, BIO_BED_SLOTS, BIO_ROUTE, bioLoad, rejectBarrel, stopAtBed, stepBioStops,
-  airTimeText, wrongRejectText, barrelUpText
+  BIO_HOPPER, BIO_BARREL, BIO_BED, airTimeText
 } from './missions-data-rural.js';
 
 // js/missions-rural.js
-// The runtime of the two rural missions (js/missions-data-rural.js has their definitions and logic; js/missions.js takes
+// The runtime of the quad's mission (js/missions-data-rural.js has their definitions and logic; js/missions.js takes
 // RURAL_FEATURES into its FEATURES). Both drive the player's car through js/missions-work.js workVehicle, which wears the
 // vehicle registered here in its VEHICLES:
 //   quadCourse  the quad (js/quad.js: body, bars, four wheels, and its rider), its body hopping and rocking in the
 //               vehicle's pose() hook; the bumps, the mud and snow patches and the gates' flags as one merged mesh draped
 //               on the terrain; the handling swapped through car.drive on the surfaces and in the air.
-//   bioRound    the open transporter (a dropside lorry of js/lorry.js, buildBioTruck), the round barrels (full, empty, the plastic in the two bad ones: three instanced
-//               meshes) standing at the stops, going up from the side, stacked on the bed and tipped at the plant; the
-//               reject key, the load gauge in the mission panel, the flies and the stink cloud (the run's particle
-//               batch), the biogas plant with its hopper. The stops' logic is the refuse round's (stepGarbage).
+//   the open transporter (a dropside lorry of js/lorry.js, buildBioTruck), its barrels and the biogas plant with its hopper, for
+//               the kitchen waste round (js/missions-bio.js), as is the way drawn on the radar.
 // Everything is built for the run and goes with its group (js/missions.js disposes it).
 
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0);
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const vertexMat = (o = {}) => new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.02, ...o });
 const boxAt = (w, h, l, hex, x, y, z, rx = 0, ry = 0, rz = 0) => painted(new THREE.BoxGeometry(w, h, l), hex).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
 const cylAt = (r0, r1, h, seg, hex, x, y, z, rx = 0, rz = 0) => painted(new THREE.CylinderGeometry(r0, r1, h, seg), hex).rotateX(rx).rotateZ(rz).translate(x, y, z);
@@ -350,7 +344,7 @@ function buildBioTruck() {
 VEHICLES.bioTruck = buildBioTruck;
 
 /** A round barrel, its foot at y 0: the drum with its hoops; `top`: what is seen in its open mouth */
-function barrelGeometry(top) {
+export function barrelGeometry(top) {
   const { r, h } = BIO_BARREL, body = 0x2f7f3a, hoop = 0x245f2c;
   return mergeGeometries([
     cylAt(r, r * 0.92, h, 14, body, 0, h / 2, 0),
@@ -359,84 +353,25 @@ function barrelGeometry(top) {
   ]);
 }
 
-function signTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 160;
-  const x = c.getContext('2d');
-  x.fillStyle = '#2f6b2f'; x.fillRect(0, 0, 512, 160);
-  x.strokeStyle = '#fff'; x.lineWidth = 8; x.strokeRect(8, 8, 496, 144);
-  x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = '800 46px system-ui, sans-serif'; x.fillText(t('Biogas plant'), 256, 56);
-  x.font = '600 32px system-ui, sans-serif'; x.fillText('Duchli Ranch', 256, 110);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/** The hopper at the plant's position, the two digesters behind it, a gas pipe with its flare, the sign */
-function buildPlant(run) {
+/** The hopper the lorry is emptied into (BIO_HOPPER); the plant itself is js/davos-biogas.js */
+export function buildPlant(run) {
   const H = BIO_HOPPER, y0 = carGround(run, H.x, H.z);
-  const concrete = 0x9a9a92, dark = 0x1d2315, mash = 0x4a5a22, roof = 0x3e6b34;
+  const concrete = 0x9a9a92, dark = 0x1d2315, mash = 0x4a5a22;
   const hopper = [
     boxAt(H.halfW * 2 + 0.5, 1.5, 0.25, concrete, 0, 0.75, H.halfL + 0.12), boxAt(H.halfW * 2 + 0.5, 1.5, 0.25, concrete, 0, 0.75, -H.halfL - 0.12),
     boxAt(0.25, 1.5, H.halfL * 2, concrete, H.halfW + 0.12, 0.75, 0), boxAt(0.25, 1.5, H.halfL * 2, concrete, -H.halfW - 0.12, 0.75, 0),
     boxAt(H.halfW * 2, 0.1, H.halfL * 2, dark, 0, 0.5, 0), boxAt(H.halfW * 1.6, 0.14, H.halfL * 1.5, mash, 0.2, 0.62, -0.1),
     boxAt(0.4, 2.3, 0.4, 0x8c9298, H.halfW + 0.6, 1.15, 0) // the auger's drive
   ].map((g) => g.rotateY(H.heading).translate(H.x, y0, H.z));
-  const parts = [...hopper];
-  for (const d of BIO_DIGESTERS) {
-    const y = carGround(run, d.x, d.z);
-    parts.push(cylAt(d.r, d.r, d.h, 24, 0xb5b0a2, d.x, y + d.h / 2, d.z));
-    parts.push(painted(new THREE.SphereGeometry(d.r, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 1), roof).translate(d.x, y + d.h, d.z));
-  }
-  // the pipe from the hopper to the first digester, the flare
-  const [a] = BIO_DIGESTERS;
-  const dx = a.x - H.x, dz = a.z - H.z, L = Math.hypot(dx, dz);
-  parts.push(boxAt(0.22, 0.22, L, 0x6d7276, (a.x + H.x) / 2, y0 + 1.9, (a.z + H.z) / 2, 0, Math.atan2(dx, dz)));
-  const fx = a.x + 13, fz = a.z - 8, fy = carGround(run, fx, fz);
-  parts.push(cylAt(0.12, 0.16, 6, 8, 0x6d7276, fx, fy + 3, fz));
-  const mesh = new THREE.Mesh(mergeGeometries(parts), vertexMat({ roughness: 0.82 }));
+  const mesh = new THREE.Mesh(mergeGeometries(hopper), vertexMat({ roughness: 0.82 }));
   mesh.name = 'BiogasPlant';
   mesh.castShadow = mesh.receiveShadow = true;
   run.group.add(mesh);
-  // the sign, on two posts by the Duchliweg
-  const sx = H.x + 6.5, sz = H.z + 2.5, sy = carGround(run, sx, sz);
-  const posts = new THREE.Mesh(mergeGeometries([cylAt(0.05, 0.05, 2, 6, 0x777a7c, -0.8, 1, 0), cylAt(0.05, 0.05, 2, 6, 0x777a7c, 0.8, 1, 0)]), vertexMat());
-  posts.position.set(sx, sy, sz);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.75), new THREE.MeshStandardNodeMaterial({ map: signTexture(), roughness: 0.6, side: THREE.DoubleSide }));
-  sign.position.set(sx, sy + 2.1, sz);
-  const yaw = H.heading - Math.PI / 2;
-  posts.rotation.y = yaw; sign.rotation.y = yaw;
-  run.group.add(posts, sign);
-}
-
-/** The load gauge: two rows in the mission panel, the truck's load and what the village thinks of it */
-function buildGauge(run) {
-  const row = (label) => {
-    const r = document.createElement('div');
-    Object.assign(r.style, { display: 'flex', alignItems: 'center', gap: '8px', font: '600 12px/1.3 system-ui, sans-serif', marginTop: '4px' });
-    const l = document.createElement('span');
-    l.textContent = label;
-    l.style.minWidth = '42px';
-    const bar = document.createElement('div');
-    Object.assign(bar.style, { flex: '1', height: '8px', borderRadius: '4px', background: 'rgba(255,255,255,0.18)', overflow: 'hidden' });
-    const fill = document.createElement('span');
-    Object.assign(fill.style, { display: 'block', height: '100%', width: '100%', transformOrigin: 'left', transform: 'scaleX(0)', background: '#7fb539' });
-    bar.append(fill);
-    r.append(l, bar);
-    return { r, fill };
-  };
-  const load = row('Load'), smell = row('Smell');
-  smell.fill.style.background = '#a7a83a';
-  const box = document.createElement('div');
-  box.append(load.r, smell.r);
-  run.ui.panel.insertBefore(box, run.ui.hint);
-  return { load: load.fill, smell: smell.fill, shown: -1 };
 }
 
 /** A mission's way on the radar and the full map (js/town-map.js overlays): the line, and its places from `points()`
  *  ({ x, z, label, done, next, square }: those done left out, the next ringed, square: a depot or a finish) */
-function addRouteOverlay(run, route, points, hex) {
+export function addRouteOverlay(run, route, points, hex) {
   const map = run.hooks.mapSystem;
   if (!map) return;
   const overlay = {
@@ -472,150 +407,4 @@ function addRouteOverlay(run, route, points, hex) {
   run.cleanups.push(() => { const i = map.overlays.indexOf(overlay); if (i >= 0) map.overlays.splice(i, 1); });
 }
 
-const SMELLS = [[0.3, 'The flies have found you'], [0.6, 'Cyclists overtake you holding their noses'], [0.9, 'Even the cows look the other way']];
-const TAIL = 3; // m from the truck's centre to behind its bed: where the stink trails
-const _a = new THREE.Vector3(), _e = new THREE.Euler();
-
-const bioRound = {
-  setup(run) {
-    buildPlant(run);
-    // (the way, the hotels' barrels still to fetch, the plant)
-    addRouteOverlay(run, BIO_ROUTE, () => [
-      ...run.state.stops.map((s) => ({ x: s.x, z: s.z, label: s.name, done: s.done, next: false })),
-      { x: BIO_PLANT.x, z: BIO_PLANT.z, label: t('Biogas plant'), square: true }
-    ], '#8fd14f');
-    const stops = run.def.createState().stops, n = stops.length, H = BIO_BARREL.h;
-    const shared = vertexMat({ roughness: 0.55 });
-    // the barrels: the full ones (standing, on their way up and on the bed), the empties (set down at the stops, back on
-    // the bed after the hopper); the plastic sticking out of the two bad ones. Three instanced meshes, one material
-    const full = new THREE.InstancedMesh(barrelGeometry(0x5c6b28), shared, n);
-    const empty = new THREE.InstancedMesh(barrelGeometry(0x14170f), shared, n * 2);
-    const plasticGeo = mergeGeometries([
-      painted(new THREE.IcosahedronGeometry(0.2, 1), 0xf4f6f8).scale(1.1, 0.8, 1).translate(0.05, H + 0.1, 0.05),
-      painted(new THREE.IcosahedronGeometry(0.15, 1), 0x2a7fd6).scale(1, 0.9, 1.1).translate(-0.12, H + 0.14, -0.08),
-      boxAt(0.3, 0.03, 0.22, 0xf4f6f8, 0.08, H - 0.02, 0.3, 0.6)
-    ]);
-    const plastic = new THREE.InstancedMesh(plasticGeo, shared, n);
-    for (const m of [full, empty, plastic]) { m.frustumCulled = false; m.castShadow = true; run.group.add(run.storage(m)); }
-    const rest = stops.map((s) => ({ x: s.x, y: carGround(run, s.x, s.z), z: s.z, yaw: s.heading }));
-    // one of the crew: beside the barrel being lifted, and at the hopper
-    const crew = createHelper();
-    crew.visible = false;
-    run.group.add(run.storage(crew));
-    const toast = createToast(run);
-    run.bio = { full, empty, plastic, rest, crew, toast, gauge: buildGauge(run), truck: null, stink: 0, flies: 0, smell: 0, lump: 0, loaded: 0, slotOf: new Map() };
-    // (a tap: the big touch button, the gamepad's A, the key bar's Space; the jump button goes)
-    run.button('up', null);
-    run.actions([{ id: 'reject', primary: true, label: 'Reject', icon: 'i-close', keys: ['Space', 'KeyE'], kbd: ['Space'], keyboard: false, pad: 'a', run: () => bioRound.reject(run) }]);
-  },
-  reset(run) {
-    const b = run.bio;
-    b.smell = 0; b.truck = null; b.loaded = 0; b.slotOf.clear(); b.gauge.shown = -1;
-    b.toast.hide();
-  },
-  key(run, e) {
-    if (e.code !== 'Space' && e.code !== 'KeyE') return;
-    if (run.phase === 'intro') return;
-    e.preventDefault();
-    e.stopImmediatePropagation(); // (no jump, no indicator)
-    if (!e.repeat) bioRound.reject(run);
-  },
-  reject(run) {
-    const b = run.bio, st = run.state, toast = b.toast;
-    if (run.index !== 0 || !b.truck || !(run.phase === 'ready' || run.phase === 'running')) return;
-    if (!stopAtBed(st, b.truck)) { toast.show('Stop with the load bed beside a barrel first', '#ffd76a', 1.2); return; }
-    const r = rejectBarrel(st, b.truck);
-    if (r === 'rejected') toast.show('Plastic! The barrel stays behind', '#c8f7a0', 1.6);
-    else if (r === 'wrong') toast.show(wrongRejectText(), '#ff8f80', 1.6);
-  },
-  update(run, ctx, dt, cm) {
-    const b = run.bio, st = run.state, car = cm.entities.car, toast = b.toast;
-    const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
-    b.truck = { x: car.position.x, z: car.position.z, heading: car.heading, speed: car.speed || 0 };
-    const live = run.phase === 'ready' || run.phase === 'running';
-    if (live && ctx.mode === 'car' && run.index === 0 && stepBioStops(st, b.truck, dt) === 'loaded') toast.show(barrelUpText(st.collected), '#c8f7a0', 1.2);
-    if (st.justSpoiled) { st.justSpoiled = false; toast.show('Plastic in the load! The batch is spoiled', '#ff8f80', 2.4); run.audio?.thump?.(); }
-    const load = bioLoad(st);
-    // the gauge follows the barrels on the bed, and the village has its say
-    const g = b.gauge, shown = Math.round(load * 100);
-    if (shown !== g.shown) {
-      g.shown = shown;
-      g.load.style.transform = `scaleX(${load})`;
-      g.smell.style.transform = `scaleX(${Math.min(1, load * 1.15 + (st.spoiled ? 0.15 : 0))})`;
-    }
-    if (run.index === 0 && !st.loading && b.smell < SMELLS.length && load >= SMELLS[b.smell][0]) toast.show(SMELLS[b.smell++][1], '#dfe6a0', 2.2);
-    toast.update(dt);
-    // the stink cloud behind the truck and the flies round its load
-    const pb = particles(run);
-    b.stink += dt * (load > 0 ? 4 + load * 9 : 0);
-    while (b.stink >= 1) {
-      b.stink--;
-      pb.spawn({ x: car.position.x - fx * TAIL + (Math.random() - 0.5) * 1.6, y: car.position.y + 1.4 + Math.random(), z: car.position.z - fz * TAIL + (Math.random() - 0.5) * 1.6, vx: fx * car.speed * 0.25 + (Math.random() - 0.5) * 0.5, vy: 0.35, vz: fz * car.speed * 0.25 + (Math.random() - 0.5) * 0.5, life: 2 + Math.random() * 1.4, size0: 0.8, size1: 2.6 + load * 1.4, alpha: 0.07 + load * 0.09, r: 0.5, g: 0.56, b: 0.18, kind: 'smoke' });
-    }
-    b.flies += dt * (load > 0 ? 8 + load * 34 : 0);
-    while (b.flies >= 1) {
-      b.flies--;
-      const a = Math.random() * Math.PI * 2, r = 0.7 + Math.random() * 1.2, along = BIO_BED.z0 + Math.random() * (BIO_BED.z1 - BIO_BED.z0);
-      pb.spawn({ x: car.position.x + fx * along + Math.cos(a) * r, y: car.position.y + 1.2 + Math.random() * 1.8, z: car.position.z + fz * along + Math.sin(a) * r, vx: fx * car.speed + (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 2, vz: fz * car.speed + (Math.random() - 0.5) * 3, life: 0.5 + Math.random() * 0.4, size0: 0.07, size1: 0.07, alpha: 1, r: 0.02, g: 0.02, b: 0.02, kind: 'smoke' });
-    }
-    // the mash going down into the hopper
-    if (run.index === 1 && st.atPlant && Math.abs(car.speed) < BIO.stopSpeed && st.unloaded < 1 && b.loaded) {
-      b.lump += dt * 22;
-      const a = { x: BIO_PLANT.x + (car.position.x - BIO_PLANT.x) * 0.3, y: car.position.y + 2.1, z: BIO_PLANT.z + (car.position.z - BIO_PLANT.z) * 0.3 };
-      while (b.lump >= 1) { b.lump--; lump(pb, a, { x: BIO_PLANT.x + (Math.random() - 0.5) * 2, y: car.position.y + 0.7, z: BIO_PLANT.z + (Math.random() - 0.5) * 2 }, 0.5, { size: 0.22, grow: 0.15, r: 0.26, g: 0.36, bl: 0.1, alpha: 1 }); }
-    }
-    run.workParticles?.update(dt, ctx.camera);
-  },
-  /** The barrels' places, after the truck has been posed for this frame (those on the bed ride with it) */
-  after(run, ctx, dt, cm) {
-    const b = run.bio, st = run.state, v = run.vehicle, stops = st.stops, n = stops.length;
-    const car = cm.entities.car, frame = v.group.matrixWorld;
-    const put = (mesh, i, x, y, z, yaw, tilt = 0) => {
-      _e.set(tilt, yaw, 0, 'YXZ');
-      mesh.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e), _s.set(1, 1, 1)));
-    };
-    const onBed = (slot) => _a.set(...BIO_BED_SLOTS[slot]).applyMatrix4(frame);
-    let crewAt = null;
-    stops.forEach((s, i) => {
-      const r = b.rest[i];
-      let shown = null; // [x, y, z, yaw, tilt] of the full barrel
-      let groundEmpty = false, bedEmpty = null;
-      if (s.rejected) shown = [r.x, r.y, r.z, r.yaw, 0];
-      else if (!s.done) {
-        const k = Math.min(1, (s.t || 0) / BIO.loadS);
-        if (k <= 0) shown = [r.x, r.y, r.z, r.yaw, 0];
-        else {
-          // up from the side: an arc from where it stands onto its place on the bed
-          const w = onBed(Math.min(b.loaded, BIO_BED_SLOTS.length - 1));
-          const e = k * k * (3 - 2 * k);
-          shown = [r.x + (w.x - r.x) * e, r.y + (w.y - r.y) * e + Math.sin(Math.PI * k) * 0.8, r.z + (w.z - r.z) * e, r.yaw + (car.heading - r.yaw) * e, 0];
-          crewAt = r;
-        }
-      } else {
-        groundEmpty = true; // (an empty set down in its place)
-        if (!b.slotOf.has(i)) b.slotOf.set(i, Math.min(b.loaded++, BIO_BED_SLOTS.length - 1));
-        const slot = b.slotOf.get(i), w = onBed(slot);
-        // at the hopper one barrel after the other, the top ones first: tipped in, and back on the bed as an empty
-        const order = b.loaded - 1 - slot, k = Math.max(0, Math.min(1, (st.unloaded || 0) * b.loaded - order));
-        if (k <= 0) shown = [w.x, w.y, w.z, car.heading, 0];
-        else if (k >= 1) bedEmpty = [w.x, w.y, w.z, car.heading];
-        else {
-          const e = Math.sin(Math.PI * k);
-          shown = [w.x + (BIO_PLANT.x - w.x) * e * 0.7, w.y + e * 1.0, w.z + (BIO_PLANT.z - w.z) * e * 0.7, car.heading, e * 2.3];
-        }
-      }
-      if (shown) put(b.full, i, ...shown); else b.full.setMatrixAt(i, ZERO);
-      if (s.plastic && shown) put(b.plastic, i, ...shown); else b.plastic.setMatrixAt(i, ZERO);
-      if (groundEmpty) put(b.empty, i, r.x, r.y, r.z, r.yaw); else b.empty.setMatrixAt(i, ZERO);
-      if (bedEmpty) put(b.empty, n + i, ...bedEmpty); else b.empty.setMatrixAt(n + i, ZERO);
-    });
-    for (const m of [b.full, b.empty, b.plastic]) m.instanceMatrix.needsUpdate = true;
-    // the crew's man
-    const c = b.crew;
-    if (crewAt) { c.visible = true; c.position.set(crewAt.x + 0.5, crewAt.y - 0.1, crewAt.z + 0.5); c.rotation.y = crewAt.yaw; }
-    else if (run.index === 1 && st.atPlant && st.unloaded < 1) { c.visible = true; c.position.set(BIO_PLANT.x + 3.4, car.position.y - 0.1, BIO_PLANT.z + 1.6); c.rotation.y = 0; }
-    else c.visible = false;
-  }
-};
-
-export const RURAL_FEATURES = { quadCourse, bioRound };
+export const RURAL_FEATURES = { quadCourse };

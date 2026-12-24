@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   PHARMACY, DELIVERY, PARCELS, PHARMACY_MISSION, PHARMACY_MISSIONS, parcelById,
-  createDelivery, knockFragile, stepRide, doorAt, stepHandover, stepCold, nextParcel, eventText
+  createDelivery, knockFragile, stepRide, doorAt, waitingAt, stepHandover, stepCold, nextParcel, eventText
 } from '../js/missions-data-pharmacy.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { missionMedals } from '../js/missions-progress.js';
@@ -39,7 +39,7 @@ test('the medicine round is registered, complete, by cargo bike, its medals in o
   assert.ok(MISSIONS.includes(m));
   assert.equal(m.mode, 'cargobike');
   assert.equal(m.season, null); // (all year)
-  assert.equal(m.time, 'morning');
+  assert.equal(m.time, 'midday');
   assert.deepEqual(m.features, ['pharmacyRound']);
   assert.ok(m.icon && /^#[0-9a-f]{6}$/i.test(m.colour));
   const med = missionMedals(m);
@@ -65,7 +65,7 @@ test('the pharmacy is the Amavita at the Bahnhofstrasse in Davos Dorf, the start
 test('six parcels to six real houses round Davos Dorf, their doors on the street in front of them', () => {
   assert.equal(PARCELS.length, 6);
   assert.equal(new Set(PARCELS.map((p) => p.id)).size, 6);
-  assert.equal(new Set(PARCELS.map((p) => p.address)).size, 6);
+  assert.equal(new Set(PARCELS.map((p) => p.id)).size, 6);
   assert.deepEqual(PARCELS.map((p) => p.kind).sort(), ['cold', 'fragile', 'fragile', 'normal', 'normal', 'normal']);
   assert.equal(PARCELS[0].kind, 'cold', 'the insulin goes first');
   for (const p of PARCELS) {
@@ -89,7 +89,7 @@ test('six parcels to six real houses round Davos Dorf, their doors on the street
 test('a parcel is handed over standing in its ring for 1.5 s, on the cargo bike only', () => {
   const st = createDelivery();
   const p = parcelById('tablets');
-  const at = { x: p.door.x + 2, z: p.door.z };
+  const w = waitingAt(p), at = { x: p.door.x - (w.x - p.door.x) * 0.9, z: p.door.z - (w.z - p.door.z) * 0.9 }; // (on the far side of the ring)
   // riding through: nothing
   for (let t = 0; t < 3; t += DT) assert.equal(stepHandover(st, frame({ ...at, speed: 4, dt: DT })), null);
   // on foot (no such thing on this bike, but): nothing
@@ -100,6 +100,8 @@ test('a parcel is handed over standing in its ring for 1.5 s, on the cargo bike 
   for (; t < 3 && !got; t += DT) got = stepHandover(st, frame({ ...at, dt: DT, t: 60000 }));
   assert.equal(got.id, 'tablets');
   assert.ok(Math.abs(t - DELIVERY.handS) < 0.1, `handed over after ${t.toFixed(2)} s`);
+  // right beside whoever waits it goes from hand to hand
+  { const s2 = createDelivery(); let u = 0; for (let g2 = null; u < 3 && !g2; u += DT) g2 = stepHandover(s2, frame({ x: w.x + 1, z: w.z, dt: DT, t: 1000 })); assert.ok(Math.abs(u - DELIVERY.close.handS) < 0.1, `${u.toFixed(2)} s`); assert.equal(s2.quick, 1); }
   assert.equal(st.delivered, 1);
   assert.equal(st.parcels.find((s) => s.id === 'tablets').at, 60000);
   assert.deepEqual(st.events.at(-1), { type: 'delivered', id: 'tablets', condition: null, broken: false });
@@ -199,13 +201,13 @@ test('the objectives: the insulin first, the others in any order (the nearest po
   const [insulin, deliver, back] = m.objectives;
   let v = insulin.check(frame({ ...PHARMACY.start, t: 30000 }), st);
   assert.equal(v.done, false);
-  assert.match(v.text, /^Insulin cold for 1:00 · \d+ m to Mühlestrasse 10$/);
+  assert.match(v.text, /^Insulin cold for 1:00 · \d+ m to Mühlestrasse$/);
   assert.deepEqual([v.target.x, v.target.z], [PARCELS[0].door.x, PARCELS[0].door.z]);
   st.warm = true;
   assert.match(insulin.check(frame({ t: 100000 }), st).text, /^The insulin is warm \(\+45 s\) · /);
   st.warm = false;
   v = deliver.check(frame({ x: 900, z: -1440 }), st);
-  assert.match(v.text, /^Delivered 0\/6 · next Mühlestrasse 3, \d+ m$/);
+  assert.match(v.text, /^Delivered 0\/6 · next Mühlestrasse, \d+ m$/);
   assert.equal(nextParcel(st, 660, -1660).parcel.id, 'dressings');
   st.parcels.find((p) => p.id === 'syrup').condition = 0.62;
   assert.match(deliver.check(frame({ x: 900, z: -1440 }), st).text, / · fragile 62 %$/);
@@ -256,19 +258,19 @@ test('the medicine round\'s texts in German', async () => {
   setLanguage('de');
   const M = PHARMACY_MISSION;
   for (const s of [M.title, M.intro, M.finish, ...M.objectives.map((o) => o.title), ...PARCELS.map((p) => p.content)]) assert.notEqual(t(s), s, s);
-  for (const s of ['Back onto the cargo bike', 'Stop at the door to hand the parcel over', 'Glass aboard: slow down over kerbs', 'Stop in front of the pharmacy', 'The insulin is warm: +45 s']) assert.notEqual(t(s), s, s);
+  for (const s of ['Back onto the cargo bike', 'Stop right beside them: from hand to hand it is quicker', 'Glass aboard: slow down over kerbs', 'Stop in front of the pharmacy', 'The insulin is warm: +45 s']) assert.notEqual(t(s), s, s);
   // (the moving texts are made with msg(), js/messages.js: made by the mission, then translated)
   const says = (made, en, de) => { assert.equal(made, en); assert.equal(t(made), de); };
   const [insulin, deliver, back] = M.objectives;
-  const door = PARCELS[0].door, pal = PARCELS.find((p) => p.address === 'Palüdastrasse 8');
-  says(insulin.check({ x: door.x + 240, z: door.z, t: 28000, mode: 'cargobike' }, createDelivery()).text, 'Insulin cold for 1:02 · 240 m to Mühlestrasse 10', 'Insulin noch 1:02 kalt · 240 m bis Mühlestrasse 10');
-  says(insulin.check({ x: door.x, z: door.z + 1100, t: 100000, mode: 'cargobike' }, { ...createDelivery(), warm: true }).text, 'The insulin is warm (+45 s) · 1.1 km to Mühlestrasse 10', 'Das Insulin ist warm (+45 s) · 1.1 km bis Mühlestrasse 10');
+  const door = PARCELS[0].door, pal = PARCELS.find((p) => p.address === 'Palüdastrasse');
+  says(insulin.check({ x: door.x + 240, z: door.z, t: 28000, mode: 'cargobike' }, createDelivery()).text, 'Insulin cold for 1:02 · 240 m to Mühlestrasse', 'Insulin noch 1:02 kalt · 240 m bis Mühlestrasse');
+  says(insulin.check({ x: door.x, z: door.z + 1100, t: 100000, mode: 'cargobike' }, { ...createDelivery(), warm: true }).text, 'The insulin is warm (+45 s) · 1.1 km to Mühlestrasse', 'Das Insulin ist warm (+45 s) · 1.1 km bis Mühlestrasse');
   // (the insulin and the syrup delivered, the bike west of the Palüdastrasse's door: the nearest of the rest)
   const two = createDelivery();
   for (const p of two.parcels) if (p.id === 'insulin' || p.id === 'syrup') { p.delivered = true; two.delivered++; }
-  says(deliver.check({ x: pal.door.x - 240, z: pal.door.z, mode: 'cargobike' }, two).text, 'Delivered 2/6 · next Palüdastrasse 8, 240 m', 'Abgegeben 2/6 · nächste: Palüdastrasse 8, 240 m');
+  says(deliver.check({ x: pal.door.x - 240, z: pal.door.z, mode: 'cargobike' }, two).text, 'Delivered 2/6 · next Palüdastrasse, 240 m', 'Abgegeben 2/6 · nächste: Palüdastrasse, 240 m');
   two.parcels.find((p) => p.id === 'eyedrops').condition = 0.62;
-  says(deliver.check({ x: pal.door.x - 1200, z: pal.door.z, mode: 'cargobike' }, two).text, 'Delivered 2/6 · next Palüdastrasse 8, 1.2 km · fragile 62 %', 'Abgegeben 2/6 · nächste: Palüdastrasse 8, 1.2 km · zerbrechlich 62 %');
+  says(deliver.check({ x: pal.door.x - 1200, z: pal.door.z, mode: 'cargobike' }, two).text, 'Delivered 2/6 · next Palüdastrasse, 1.2 km · fragile 62 %', 'Abgegeben 2/6 · nächste: Palüdastrasse, 1.2 km · zerbrechlich 62 %');
   const all = createDelivery(); all.parcels.forEach((p) => { p.delivered = true; }); all.delivered = 6;
   says(deliver.check({ x: 0, z: 0, mode: 'cargobike' }, all).text, 'Delivered 6/6', 'Abgegeben 6/6');
   says(back.check({ x: PHARMACY.door.x + 120, z: PHARMACY.door.z, mode: 'cargobike' }, all).text, 'Crate empty · 120 m to the pharmacy', 'Kiste leer · 120 m bis zur Apotheke');

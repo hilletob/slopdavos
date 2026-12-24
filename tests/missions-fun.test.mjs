@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  FUN_MISSIONS, HEADBANG, HEADBANG_CHART, HEADBANG_LENGTH, HEADBANG_MAX, BEAT_S, HEADBANG_RHYTHM, HEADBANG_MISSION, createHeadbang, headbangTap, headbangAdvance, gradeOffset, headbangMultiplier, headbangMaxScore, rhythmSection, rhythmMedals, RHYTHM_MEDAL_SHARE,
-  BOLGEN_MISSION, BOLGEN_RHYTHM, BOLGEN_SONG, BOLGEN_DOOR, BOX_DOOR, seededRandom,
+  FUN_MISSIONS, HEADBANG, HEADBANG_CHART, HEADBANG_LENGTH, HEADBANG_MAX, BEAT_S, HEADBANG_RHYTHM, HEADBANG_MISSION, createHeadbang, headbangTap, headbangAdvance, gradeOffset, headbangMultiplier, headbangMaxScore, rhythmMedals, RHYTHM_MEDAL_SHARE,
+  BOLGEN_DOOR, BOX_DOOR, seededRandom,
   GONDOLA, GONDOLA_PIECES, rotateCells, pieceCells, canPlace, createGondola, gondolaSpawn, gondolaMove, gondolaRotate, gondolaDrop, gondolaStep, gondolaDepart, gondolaCabinScore, gondolaScore, gondolaPersons,
   RHB_DRIVE, rhbSpeedSections, rhbLimitAt, rhbRunTime, rhbTimetable, rhbStopScore, createRhbDrive, rhbDriveStep, rhbDriveScore
 } from '../js/missions-data-fun.js';
+import { BOLGEN_MISSION } from '../js/missions-data-apres.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor, recordCompletion, emptyProgress } from '../js/missions-progress.js';
 import { BERGBAHNEN } from '../js/bergbahnen-data.js';
@@ -30,7 +31,7 @@ test('the fun missions are registered, scored by points, their medals ascending'
       assert.equal(typeof view.text, 'string');
     }
   }
-  assert.deepEqual(FUN_MISSIONS.map((m) => m.id), ['headbang-box', 'gondola-tetris', 'rhb-driver', 'apres-bolgenschanze']);
+  assert.deepEqual(FUN_MISSIONS.map((m) => m.id), ['headbang-box', 'gondola-tetris', 'rhb-driver']);
   // a score earns its medal (higher is better)
   const def = FUN_MISSIONS[1];
   assert.equal(medalFor(def.medals.gold, def.medals, true), 'gold');
@@ -135,20 +136,18 @@ test('headbang: the same players score at least double what the old rules gave, 
 });
 
 test('rhythm games: every song has its medals by the shares of its maximum, ascending', () => {
-  for (const r of [HEADBANG_RHYTHM, BOLGEN_RHYTHM]) {
+  for (const r of [HEADBANG_RHYTHM]) {
     const medals = rhythmMedals(r.max);
     assert.ok(medals.gold > medals.silver && medals.silver > medals.bronze && medals.bronze > 0);
     for (const k of ['gold', 'silver', 'bronze']) assert.ok(Math.abs(medals[k] - r.max * RHYTHM_MEDAL_SHARE[k]) <= 250, k);
     assert.ok(medals.gold <= r.max, 'a perfect run reaches gold');
   }
   assert.deepEqual(HEADBANG_MISSION.medals, rhythmMedals(HEADBANG_MAX));
-  assert.deepEqual(BOLGEN_MISSION.medals, rhythmMedals(BOLGEN_RHYTHM.max));
 });
 
-test('Bolgenschanze: a mission of its own at the nightclub, a different song, the same game', () => {
+test('Bolgenschanze: a mission of its own at the nightclub (its game: tests/missions-counter.test.mjs)', () => {
   const m = BOLGEN_MISSION;
   assert.equal(getMission('apres-bolgenschanze'), m);
-  assert.deepEqual(m.features, HEADBANG_MISSION.features);
   assert.notEqual(m.venue, HEADBANG_MISSION.venue);
   assert.equal(m.icon, 'discoball');
   assert.ok(m.scoreMode);
@@ -163,27 +162,6 @@ test('Bolgenschanze: a mission of its own at the nightclub, a different song, th
   const enter = m.objectives[0];
   assert.equal(enter.check(frame({ x: m.start.x, z: m.start.z }), m.createState()).done, false);
   assert.equal(enter.check(frame({ x: BOLGEN_DOOR.x, z: BOLGEN_DOOR.z }), m.createState()).done, true);
-  // another tempo and another chart, with off-beats, about a minute long too
-  assert.equal(BOLGEN_RHYTHM.bpm, 126);
-  assert.notEqual(BOLGEN_RHYTHM.bpm, HEADBANG_RHYTHM.bpm);
-  assert.ok(BOLGEN_RHYTHM.length > 55 && BOLGEN_RHYTHM.length < 65, `${BOLGEN_RHYTHM.length} s`);
-  assert.ok(BOLGEN_RHYTHM.chart.some((n) => n.beat % 1), 'off-beats to hit');
-  for (let i = 1; i < BOLGEN_RHYTHM.chart.length; i++) assert.ok(BOLGEN_RHYTHM.chart[i].t - BOLGEN_RHYTHM.chart[i - 1].t >= BOLGEN_RHYTHM.beat / 2 - 1e-9);
-  assert.equal(rhythmSection(BOLGEN_RHYTHM, 0), 'count');
-  assert.equal(rhythmSection(BOLGEN_RHYTHM, BOLGEN_RHYTHM.countIn), BOLGEN_SONG[0].name);
-  assert.equal(rhythmSection(BOLGEN_RHYTHM, BOLGEN_RHYTHM.countIn + 1000), 'end');
-  // the whole song played right: the maximum and gold; the contest ends at this song's end, not the BOX's
-  const g = createHeadbang(BOLGEN_RHYTHM);
-  for (const note of BOLGEN_RHYTHM.chart) { headbangAdvance(g, note.t - 0.01); assert.equal(headbangTap(g, note.t + 0.01).grade, 'perfect'); }
-  headbangAdvance(g, BOLGEN_RHYTHM.length - 0.05);
-  assert.equal(g.done, false);
-  headbangAdvance(g, BOLGEN_RHYTHM.length + 0.05);
-  assert.equal(g.done, true);
-  assert.equal(g.score, BOLGEN_RHYTHM.max);
-  assert.equal(medalFor(m.score({ game: g }), m.medals, true), 'gold');
-  const view = m.objectives[1].check(frame(), { game: g });
-  assert.equal(view.done, true);
-  assert.match(view.hint, /JUMP/);
 });
 
 test('gondola: the Jakobshornbahn is a big cabin; pieces turn about themselves and stay in the grid', () => {

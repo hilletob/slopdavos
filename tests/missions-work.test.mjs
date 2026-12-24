@@ -4,7 +4,6 @@ import {
   WORK_MISSIONS, mulberry32, createGrid, forCellsInBox, gridFraction, depositHeap, makeFrame, makeRoute, routePoint, projectRoute,
   MASK_TARGET, MASK_BLOCKED,
   BLOWER, BLOWER_CARS, createBlowerRoute, createBlowerGrid, stepBlower, blowerHitsCar, chuteLanding, augerTake,
-  MUSHROOMS, MUSHROOM_KINDS, MUSHROOM_MISSION, createMushrooms, nearestMushroom, mushroomControl,
   CRANE, CRANE_WING, CRANE_HOTEL, CRANE_LOADS, CRANE_MISSION, createCraneSite, craneSurface, stepPendulum, swingOf, craneWind, createCrane, craneTrolley, stepCrane,
   createCraneState, craneLoadHits, craneLanding, craneScore, stepCraneLoad, craneHookAction, craneNextMove, CRANE_MOVES, craneHook,
   LOADER, SNOW_ROUTE, TIP_SPOT, SNOW_HAUL_MISSION, createLoaderRoute, createLoaderGrid, createLoaderTruck, stepLoaderTruck, truckPace, onBed, stepChute, shedInBend,
@@ -26,7 +25,7 @@ const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i
 const inBuilding = (x, z) => DAVOS_DATA.buildings.some((b) => Math.abs(b.ring[0] - x) < 200 && Math.abs(b.ring[1] - z) < 200 && inRing(b.ring, x, z));
 
 test('the work missions are registered, complete, their medals in order', () => {
-  assert.deepEqual(WORK_MISSIONS.map((m) => m.id), ['mushroom-hunt', 'derby-crane', 'snow-haul']);
+  assert.deepEqual(WORK_MISSIONS.map((m) => m.id), ['derby-crane', 'snow-haul']);
   for (const m of WORK_MISSIONS) {
     assert.equal(getMission(m.id), m);
     assert.ok(MISSIONS.includes(m));
@@ -101,40 +100,6 @@ test('the blower on the Bündastrasse (its road, its auger, its cars: js/mission
   // the chute throws to its side
   const land = chuteLanding({ s: 50, d: 0 }, 0, -1);
   assert.ok(land.d < -8 && land.s > 50);
-});
-
-test('mushrooms: in the forest of the Dischma, look-alikes and fly agarics, the control scores the basket', () => {
-  const all = createMushrooms();
-  const n = Object.values(MUSHROOMS.counts).reduce((a, b) => a + b, 0);
-  assert.equal(all.length, n);
-  const half = createMushrooms((x) => x < 1640);
-  assert.ok(half.every((m) => m.x < 1640), 'only where the caller says it is forest');
-  for (const k of Object.keys(MUSHROOMS.counts)) assert.ok(MUSHROOM_KINDS[k].desc.length > 20);
-  // look-alikes: the bolete's and the funnel's doubles are not edible
-  assert.ok(MUSHROOM_KINDS.porcini.edible && !MUSHROOM_KINDS.bitter.edible);
-  assert.ok(MUSHROOM_KINDS.chanterelle.edible && !MUSHROOM_KINDS.falseChanterelle.edible);
-  assert.ok(MUSHROOM_KINDS.flyAgaric.points < MUSHROOM_KINDS.bitter.points);
-  const r = mushroomControl(['porcini', 'porcini', 'chanterelle', 'flyAgaric', 'bitter']);
-  assert.equal(r.score, 15 + 15 + 8 - 25 - 10);
-  assert.equal(r.edible, 3);
-  assert.equal(r.poisonous, 1);
-  const m = MUSHROOM_MISSION;
-  assert.ok(m.scoreMode);
-  assert.equal(medalFor(mushroomControl(Array(10).fill('porcini')).score, m.medals, true), 'gold');
-  assert.equal(medalFor(mushroomControl([...Array(6).fill('chanterelle'), ...Array(4).fill('porcini')]).score, m.medals, true), 'silver');
-  assert.equal(medalFor(mushroomControl(Array(10).fill('flyAgaric')).score, m.medals, true), null);
-  const st = m.createState();
-  st.items = all.map((x) => ({ ...x }));
-  const p = st.items[0];
-  assert.equal(nearestMushroom(st.items, p.x + 0.3, p.z, 1), p);
-  // the basket full: then the control scores it
-  st.basket = Array(MUSHROOMS.basket).fill('chanterelle');
-  assert.ok(m.objectives[0].check(frame({ x: p.x, z: p.z, t: 1000 }), st).done);
-  assert.ok(m.objectives[0].check(frame({ x: p.x, z: p.z, t: MUSHROOMS.timeMs }), { ...st, basket: [] }).done, 'time up');
-  const c = MUSHROOMS.control;
-  assert.ok(m.objectives[1].check(frame({ x: c.x, z: c.z }), st).done);
-  assert.equal(m.score(st), 80);
-  assert.ok(m.summary(st).join(' ').includes('Eierschwamm'));
 });
 
 // --- The crane at the Hotel Derby ---------------------------------------------------------------------------------------
@@ -575,7 +540,7 @@ test('snow haul: bots earn their medals by load, spillage and time', () => {
   const st = m.createState();
   st.pose = tipPose(0, 0, 0, 0);
   assert.ok(m.objectives[3].check(frame(), { ...st, load: 3 }).hint.startsWith('Tail to the mark'));
-  assert.ok(m.objectives[3].check(frame(), { ...st, inLake: true }).fail);
+  { const v = m.objectives[3].check(frame(), { ...st, downBank: true }); assert.ok(!v.fail && /bank/.test(v.hint)); } // (the lake is drained in winter: no water there)
   assert.ok(m.objectives[1].check(frame(), { ...st, truckDist: 30 }).hint.startsWith('Drive closer'));
   assert.ok(!m.objectives[2].check(frame({ x: 964, z: -1150 }), st).done);
   assert.ok(m.objectives[2].check(frame({ x: 1238, z: -2156 }), st).done);

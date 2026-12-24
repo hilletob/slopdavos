@@ -332,7 +332,7 @@ function drawXray(c, p) {
     }
   }
   c.fillStyle = '#d8e6ec'; c.font = '700 13px Inter, sans-serif'; c.textAlign = 'center';
-  c.fillText(t('By the ankle: short cast. Up by the knee: long cast.'), 320, 346);
+  c.fillText(t('By the ankle: short cast. Up by the knee: long cast.'), 320, 331, 330);
   button(c, BTN[0], p.pickedLeg ? `1  ${t('Short cast')}` : `1  ${t('Left leg')}`, true);
   button(c, BTN[1], p.pickedLeg ? `2  ${t('Long cast')}` : `2  ${t('Right leg')}`, true);
 }
@@ -453,12 +453,12 @@ function drawRoom(c, cx, g) {
     c.textAlign = 'center';
     c.font = '900 24px Inter, sans-serif'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.65)';
     const text = t(cx.pop.text);
-    c.strokeText(text, WW / 2, 118, WW - 30);
-    c.fillStyle = cx.pop.good ? '#ffe14f' : '#ff8a7a'; c.fillText(text, WW / 2, 118, WW - 30);
+    c.strokeText(text, WW / 2, 92, WW - 30);
+    c.fillStyle = cx.pop.good ? '#ffe14f' : '#ff8a7a'; c.fillText(text, WW / 2, 92, WW - 30);
     if (cx.pop.sub) {
       c.font = '700 14px Inter, sans-serif'; c.lineWidth = 4;
       const sub = t(cx.pop.sub);
-      c.strokeText(sub, WW / 2, 142, WW - 30); c.fillStyle = '#fff'; c.fillText(sub, WW / 2, 142, WW - 30);
+      c.strokeText(sub, WW / 2, 116, WW - 30); c.fillStyle = '#fff'; c.fillText(sub, WW / 2, 116, WW - 30);
     }
   }
 }

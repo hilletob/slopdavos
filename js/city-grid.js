@@ -1,3 +1,4 @@
+import { FULL, bedAt, inLake } from './davos-lake.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute } from 'three/tsl';
@@ -44,6 +45,7 @@ import { TERRAIN, bankHeight, streamAt, BANK, stillWater, naturalBank, inWaterBo
 import { buildTerrainMeshes, carveRoads, drapeOverlay, fitEdge, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
 import { inFlatRing as inRing, inPairRing } from './ring.js';
 import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
+import { arch, bridgeLook, bridgeMaterials, girder, pieceBuilder, railBridgeLook, railing, span } from './bridges.js';
 
 // Live construction data consumed by the building and street-detail builders after buildCityGrid().
 let parkTreeSites;
@@ -126,7 +128,7 @@ function benchGeometries(r, owned, skip) {
     const drop = y - footing(x, z);
     const out = Math.min(2.5, 0.12 + Math.max(0, drop) * 0.55), nl = Math.hypot(P.nx[m], P.nz[m]) || 1;
     const fx = x + (sgn * P.nx[m] / nl) * out, fz = z + (sgn * P.nz[m] / nl) * out;
-    return { p: [x, y, z, sealed ? (r.kind === 'cycleway' ? 0 : 2) : -sgn, sealed ? 0 : P.s[m]], drop, foot: [fx, Math.min(y, footing(fx, fz)) - 0.15, fz, -sgn * 2, P.s[m]], rim: [x, y, z, -sgn, P.s[m]] };
+    return { p: [x, y, z, sealed ? (r.kind === 'cycleway' ? 0 : r.kind === 'track' ? 3 : 2) : -sgn, sealed ? 0 : P.s[m]], drop, foot: [fx, Math.min(y, footing(fx, fz)) - 0.15, fz, -sgn * 2, P.s[m]], rim: [x, y, z, -sgn, P.s[m]] };
   };
   let prev = null;
   for (let m = 0; m < P.n; m++) {
@@ -241,7 +243,7 @@ async function mergeCollections({ collections, onDeck, absolute }, { mergeCell =
       if (QUALITY.mobile) { cell.fill(null, i - batch.length, i); await pause(batch.length); } // (the merged pieces may go)
       if (!merged) continue;
       const mesh = new THREE.Mesh(merged, material);
-      mesh.receiveShadow = material !== waterMat; mesh.castShadow = material === curbMat || material === concreteMat;
+      mesh.receiveShadow = material !== waterMat; mesh.castShadow = material === curbMat || material === concreteMat || !!material.userData.solid;
       if (material === paintMat) mesh.renderOrder = 1;
       const first = firstMeshOf.get(material);
       if (first && first.parent) mesh.userData.sharesPipelineWith = first; // (one shader build serves the rest)
@@ -680,7 +682,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       }
       for (const piece of pieces) {
         const geometry = mappedPolygonGeometry(piece, [], 0.055);
-        setPavingStyle(geometry, s.road.kind === 'cycleway' ? 0 : 2);
+        setPavingStyle(geometry, s.road.kind === 'cycleway' ? 0 : s.road.kind === 'track' ? 3 : 2);
         collect(geometry, pavingMat);
         clippedPedestrianPieces++;
       }
@@ -862,71 +864,75 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   // join into one deck, and the parapets (solid for the player) stand only along its outer edges.
   let bridgePiers = 0, bridgeParapets = 0;
   const PARAPET = 0.3, PARAPET_STEP = 1.5;
+  // (how each is built: js/bridges.js, by what kind of way it carries)
+  const BM = bridgeMaterials(), wayLength = (r) => { let L = 0; for (let i = 2; i < r.pts.length; i += 2) L += Math.hypot(r.pts[i] - r.pts[i - 2], r.pts[i + 1] - r.pts[i - 1]); return L; };
+  const emit = (material, g) => collect(g, material, { world: true });
   for (const s of bridgeSlabs) {
     if (VIADUCT_WAYS.has(s.road.id)) continue; // (the Wiesener Viadukt and its walkway: built by hand, js/wiesener-viadukt.js)
-    const half = deckHalfWidth(s.road);
-    const deckMat = /^(primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$/.test(s.road.kind) ? concreteMat : curbMat;
-    const slab = deckMat === concreteMat ? 1.15 : 0.45; // (a footpath's or track's: beams and planks)
-    const nx = -s.uz, nz = s.ux;
+    const half = deckHalfWidth(s.road), n = { x: -s.uz, z: s.ux }, pts = s.road.pts;
     const deckAt = (x, z) => { const d = deckHeight(x, z); return d === d ? d : groundHeight(x, z); };
+    const over = (p) => p.y - groundHeight(p.x, p.z), mid = (p, q) => ({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, y: (p.y + q.y) / 2 });
+    const look = bridgeLook(s.road, wayLength(s.road), over({ ...mid({ ...s.a, y: 0 }, { ...s.b, y: 0 }), y: deckAt((s.a.x + s.b.x) / 2, (s.a.z + s.b.z) / 2) }));
     const pieces = Math.max(1, Math.ceil(s.len / 6));
     for (let k = 0; k < pieces; k++) {
-      const t0 = k / pieces, t1 = (k + 1) / pieces;
-      const a = { x: s.a.x + (s.b.x - s.a.x) * t0, z: s.a.z + (s.b.z - s.a.z) * t0 }, b = { x: s.a.x + (s.b.x - s.a.x) * t1, z: s.a.z + (s.b.z - s.a.z) * t1 };
-      const ya = deckAt(a.x, a.z), yb = deckAt(b.x, b.z);
-      // (a low piece: a short bridge over a creek, whose channel the 8 m terrain grid smooths away, or a bridgehead — the
-      // parapets only, no slab or pier sunk in the ground)
-      const low = Math.min(ya - groundHeight(a.x, a.z), yb - groundHeight(b.x, b.z)) < 0.8;
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      // A box along [u0, u1] of the piece (fractions), `w` across at `offset`, from `bottom` to `top` around the deck
-      const box = (w, top, bottom, offset, u0 = 0, u1 = 1) => {
-        const l = len * (u1 - u0), cx = a.x + (b.x - a.x) * (u0 + u1) / 2 + nx * offset, cz = a.z + (b.z - a.z) * (u0 + u1) / 2 + nz * offset;
-        const g = new THREE.BoxGeometry(l + 0.04, 1, w);
-        g.rotateY(-Math.atan2(b.z - a.z, b.x - a.x));
-        g.translate(cx, 0.5, cz);
-        const p = g.attributes.position;
-        for (let v = 0; v < p.count; v++) {
-          const t = Math.max(0, Math.min(1, ((p.getX(v) - a.x) * (b.x - a.x) + (p.getZ(v) - a.z) * (b.z - a.z)) / (len * len)));
-          const deck = ya + (yb - ya) * t;
-          p.setY(v, deck + (p.getY(v) > 0.5 ? top : bottom));
-        }
-        g.computeVertexNormals();
-        collect(g, deckMat, { world: true });
-        return { cx, cz, l };
-      };
-      // (into the bank at the end of a span over a stream's channel, js/channels.js: no gap between slab and abutment)
-      if (!low || Math.max(ya - groundHeight(a.x, a.z), yb - groundHeight(b.x, b.z)) > 0.8) box(half * 2, -0.02, -slab, 0);
-      // Parapets: along the stretches where no other deck continues the bridge beyond this one's edge
+      const at = (t) => { const x = s.a.x + (s.b.x - s.a.x) * t, z = s.a.z + (s.b.z - s.a.z) * t; return { x, z, y: deckAt(x, z) }; };
+      const t0 = k / pieces, t1 = (k + 1) / pieces, a = at(t0), b = at(t1), piece = pieceBuilder(a, b, n, emit, s.len * t0), len = piece.L;
+      const clear = Math.max(over(a), over(b), over(mid(a, b)));
+      span(piece, BM, look, half, clear, concreteMat);
+      // The abutments at the way's two ends: masonry from under the deck into the bank
+      const ends = [[Math.hypot(s.a.x - pts[0], s.a.z - pts[1]) < 0.05 && !k, 0, Math.min(0.9, len / 3), a], [Math.hypot(s.b.x - pts.at(-2), s.b.z - pts.at(-1)) < 0.05 && k === pieces - 1, len - Math.min(0.9, len / 3), len, b]];
+      for (const [is, from, to, p] of ends) if (is) piece.part(BM.stone, half * 2 + (look.type === 'timber' ? 0.3 : 0.1), look.type === 'timber' ? -0.02 : -0.04, -Math.max(0.3, over(p)) - 1.1, 0, from, to);
+      // The railings: along the stretches where no other deck continues the bridge beyond this one's edge
       const steps = Math.max(1, Math.round(len / PARAPET_STEP));
-      for (const side of [-1, 1]) {
+      if (look.rail) for (const side of [-1, 1]) {
         const offset = side * (half - PARAPET / 2);
         const edge = (i) => {
-          const t = (i + 0.5) / steps, x = a.x + (b.x - a.x) * t + nx * side * (half + 0.5), z = a.z + (b.z - a.z) * t + nz * side * (half + 0.5);
+          const t = (i + 0.5) / steps, x = a.x + (b.x - a.x) * t + n.x * side * (half + 0.5), z = a.z + (b.z - a.z) * t + n.z * side * (half + 0.5);
           const other = deckHeight(x, z);
-          return !(other === other && Math.abs(other - (ya + (yb - ya) * t)) < 1.5);
+          return !(other === other && Math.abs(other - (a.y + (b.y - a.y) * t)) < 1.5);
         };
         for (let i = 0; i < steps;) {
           if (!edge(i)) { i++; continue; }
           let j = i + 1;
           while (j < steps && edge(j)) j++;
-          const u0 = i / steps, u1 = j / steps, { cx, cz, l } = box(PARAPET, 1.05, -0.02, offset, u0, u1);
-          const y0 = ya + (yb - ya) * u0, y1 = ya + (yb - ya) * u1;
-          const hx = l / 2, hz = PARAPET / 2, cs = s.ux, sn = -s.uz;
+          const u0 = i / steps, u1 = j / steps, um = (u0 + u1) / 2, cx = a.x + (b.x - a.x) * um + n.x * offset, cz = a.z + (b.z - a.z) * um + n.z * offset;
+          railing(piece, BM, look.rail, offset, u0 * len, u1 * len, concreteMat);
+          const y0 = a.y + (b.y - a.y) * u0, y1 = a.y + (b.y - a.y) * u1;
+          const hx = ((u1 - u0) * len) / 2, hz = PARAPET / 2, cs = s.ux, sn = -s.uz;
           const ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
           colliders.push({ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, baseY: Math.min(y0, y1),
-            minY: Math.min(y0, y1) - 1.15, maxY: Math.max(y0, y1) + 1.05, obb: { cx, cz, hx, hz, cs, sn } });
+            minY: Math.min(y0, y1) - look.slab, maxY: Math.max(y0, y1) + 1.05, obb: { cx, cz, hx, hz, cs, sn } });
           bridgeParapets++;
           i = j;
         }
       }
       // A pier every ~24 m along spans that clear 3 m, off the streets passing underneath
-      const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, under = groundHeight(mid.x, mid.z), top = (ya + yb) / 2 - slab;
-      if (!low && top - under > 3 && Math.floor(s.len * t0 / 24) !== Math.floor(s.len * t1 / 24) && pierClear(mid.x, mid.z, s.ux, s.uz, half)) {
-        const pier = new THREE.BoxGeometry(1.2, top - under + 0.5, half * 1.2);
-        pier.rotateY(-Math.atan2(b.z - a.z, b.x - a.x));
-        pier.translate(mid.x, under - 0.5 + (top - under + 0.5) / 2, mid.z);
-        collect(pier, deckMat, { world: true });
+      const m = mid(a, b), under = groundHeight(m.x, m.z), top = m.y - look.slab;
+      if (Math.min(over(a), over(b)) > 0.8 && top - under > 3 && Math.floor(s.len * t0 / 24) !== Math.floor(s.len * t1 / 24) && pierClear(m.x, m.z, s.ux, s.uz, half)) {
+        piece.part(BM.stone, half * 1.5, -look.slab, under - m.y - 0.6, 0, len / 2 - 0.6, len / 2 + 0.6);
         bridgePiers++;
+      }
+    }
+  }
+  // The railway's bridges: the track (js/rhb.js) runs on their decks
+  for (const r of TOWN_DATA.railways || []) {
+    if (!r.bridge || r.tunnel || !r.ys || r.kind !== 'narrow_gauge' || VIADUCT_WAYS.has(r.id) || !region.owns(r.pts[0], r.pts[1])) continue;
+    const total = wayLength(r), P = r.ys.map((y, i) => ({ x: r.pts[i * 2], z: r.pts[i * 2 + 1], y })), over = (p) => p.y - groundHeight(p.x, p.z);
+    const along = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, y: p.y + (q.y - p.y) * t });
+    let high = 0; for (let i = 1; i < P.length; i++) for (let t = 0; t <= 1; t += 0.125) high = Math.max(high, over(along(P[i - 1], P[i], t)));
+    if (high < 0.9) continue; // (a culvert under the ballast)
+    const style = railBridgeLook(total, high);
+    for (let i = 1; i < P.length; i++) {
+      const L = Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z); if (L < 0.5) continue;
+      const n = { x: -(P[i].z - P[i - 1].z) / L, z: (P[i].x - P[i - 1].x) / L }, bays = Math.max(1, Math.round(L / (style === 'arches' ? Math.min(14, Math.max(8, high * 0.55)) : 6)));
+      for (let k = 0; k < bays; k++) {
+        const a = along(P[i - 1], P[i], k / bays), b = along(P[i - 1], P[i], (k + 1) / bays), piece = pieceBuilder(a, b, n, emit, (L * k) / bays);
+        if (style === 'arches') { arch(piece, BM, (d) => over(along(a, b, d / piece.L)), emit, a, b, n); continue; }
+        girder(piece, BM, Math.max(1.4, Math.min(high, Math.max(over(a), over(b)))), concreteMat, total);
+        if (i === 1 && !k) piece.part(BM.stone, 4.6, -0.2, -Math.max(0.3, over(a)) - 1.3, 0, 0, 1);
+        if (i === P.length - 1 && k === bays - 1) piece.part(BM.stone, 4.6, -0.2, -Math.max(0.3, over(b)) - 1.3, 0, piece.L - 1, piece.L);
+        // (a pier in the river where the span is long)
+        if (total > 30 && k && !(k % 3) && over(a) > 2) { piece.part(BM.stone, 3.4, -1.6, -over(a) - 1, 0, 0, 1.2); bridgePiers++; }
       }
     }
   }
@@ -1095,6 +1101,7 @@ async function buildMappedCityGrid(scene) {
   // valley on either profile (the lake, the ponds and the mapped river beds: a few thousand triangles).
   const waterCollector = makeCollector();
   const inChannels = w => w.kind === 'river' && !!TERRAIN.channels;
+  let lakeWater = null;
   const banked = []; // the water bodies with a natural bank: { w, bank } (their beds, below)
   {
     const { collect } = waterCollector;
@@ -1104,6 +1111,16 @@ async function buildMappedCityGrid(scene) {
     for (const feature of water) {
       const ring = mappedPoints(feature.ring), holes = (feature.holes || []).map(mappedPoints);
       const still = stillWater(feature) ? 1 : 0;
+      // The Davosersee is a mesh of its own: its level falls in winter (js/davos-lake-view.js)
+      if (feature.name === 'Davosersee') {
+        lakeWater = new THREE.Mesh(withWaterStill(mappedPolygonGeometry(ring, holes, 0), still), waterMat);
+        lakeWater.name = 'Davosersee'; lakeWater.position.y = FULL + 0.04; lakeWater.receiveShadow = false; lakeWater.userData.dynamic = true;
+        // (its shore of dry stone, js/bridges.js: in winter one stands before it. The material wants metres in its uv)
+        const shore = quayWalls([ring, ...holes]), t = shore.attributes.uv;
+        for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) * 4, t.getY(i) * 1.8);
+        collect(shore, bridgeMaterials().stone, { world: true });
+        continue;
+      }
       // A pond or small lake that the survey holds level, its banks rising all round (the Seehof Seeli, the mountain
       // tarns): flat at its surveyed level, a short apron under the bank and a few stones at the waterline, no quay wall
       const bank = naturalBank(feature, groundHeight);
@@ -1127,6 +1144,7 @@ async function buildMappedCityGrid(scene) {
     collect(stoneGeometry(stones), curbMat, { world: true });
   }
   group.add(...await mergeCollections(waterCollector));
+  if (lakeWater) group.add(lakeWater);
   // The streets and the rest of the ground layers: the whole valley at once on the desktop profile; on the mobile
   // profile (js/quality.js worldRadius) js/world-stream.js builds them 500 m cell by cell around the player, and
   // removes them again behind it, so this builds none here
@@ -1365,6 +1383,8 @@ async function buildMappedCityGrid(scene) {
   // (under the water 2.5 m down; under a natural bank's pond its shelving bed, js/terrain.js)
   const channelled = (TOWN_DATA.water || []).filter(inChannels);
   const bedOf = (x, z) => {
+    // (the lake's own bed, and a little under it: js/davos-lake-view.js lays what falls dry over it)
+    if (inLake(x, z)) { const deep = FULL - bedAt(x, z); return groundHeight(x, z) - FULL + deep + 0.2 + Math.min(1.5, deep * 0.4); }
     if (channelled.some(w => inWaterBody(w, x, z))) return 0;
     for (const { w, bank } of banked) {
       const b = bank.box;

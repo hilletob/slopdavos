@@ -6,8 +6,6 @@
 //
 //  - headbang-box: a headbang contest in the BOX Davos (Bahnhofstrasse 19, Davos Dorf), at night. A rhythm game on a
 //    synthetic metal beat at 140 BPM: a tap on the beat nods the player's head; perfect / good / miss, a combo, 60 s.
-//  - apres-bolgenschanze: the same game at the Bolgenschanze (the nightclub on the Skistrasse, Davos Platz), an après-ski
-//    party on a winter evening: a DJ's house track at 126 BPM with off-beats to hit, a crowd in ski jackets that jumps.
 //  - gondola-tetris: the Jakobshornbahn's big cabin at the valley station (Davos Platz), packed like Tetris: the
 //    passengers and their gear come in at the door as pieces, the player slides, turns and drops them; 100 s.
 //  - rhb-driver: drive the RhB from Davos Wolfgang to Davos Platz to the timetable: on time, at the stop board, within
@@ -20,7 +18,6 @@ import { msg } from './messages.js';
 export const FUN_SCORE_MODE = 'points';
 
 // --- Small helpers (pure) --------------------------------------------------------------------------------------------
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
 const fmtClock = (s) => { const v = Math.max(0, Math.round(s)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
 const fmtSigned = (s) => `${s >= 0 ? '+' : '−'}${Math.abs(Math.round(s))} s`;
@@ -255,43 +252,10 @@ export const HEADBANG_MISSION = rhythmMission({
   action: 'BANG'
 });
 
-// --- Après-ski at the Bolgenschanze: the DJ's track, the same game ------------------------------------------------------
-// Off-beats to hit after the groove ("tss" between the kicks), a breakdown to breathe in, the snare roll, the drop with a
-// double note in every bar. Beats as in HEADBANG_SONG.
-export const BOLGEN_SONG = [
-  { name: 'Intro', bars: 4, beats: [1, 3] },
-  { name: 'Groove', bars: 6, beats: [1, 2, 3, 4] },
-  { name: 'Off-beats', bars: 4, beats: [1.5, 2.5, 3.5, 4.5] },
-  { name: 'Breakdown', bars: 4, beats: [1, 3] },
-  { name: 'Build-up', bars: 2, beats: [1, 2, 3, 4] },
-  { name: 'Drop', bars: 8, beats: [1, 2, 2.5, 3, 4] },
-  { name: 'Outro', bars: 3, beats: [1, 2, 3, 4] }
-];
-export const BOLGEN_RHYTHM = createRhythm(BOLGEN_SONG, { bpm: 126 });
-
+// --- Après-ski at the Bolgenschanze: js/missions-data-apres.js has the party, its door is here (tests/skistrasse.test.mjs)
 // OSM n321757376 "Bolgenschanze" (amenity=nightclub) lies inside the building on the Skistrasse; the door on its east wall
 export const BOLGEN_DOOR = { x: -338.4, z: 273, r: 2.2 };
 
-export const BOLGEN_MISSION = rhythmMission({
-  id: 'apres-bolgenschanze',
-  title: 'Après-ski at the Bolgenschanze',
-  intro: 'Last run done, boots still on: the après-ski party at the Bolgenschanze on the Skistrasse in Davos Platz. Go in and jump with the crowd: hit Space (or tap JUMP) right on the beat, and when the DJ goes to the off-beats, between the kicks. Perfect hits score more, a streak multiplies your points up to ×5. One track, 60 seconds.',
-  venue: 'bolgen',
-  season: 'winter',
-  time: 'evening',
-  colour: '#ff8a1f',
-  icon: 'discoball',
-  finish: 'The DJ hands you the mic and the whole hut sings: legend of the Schanze!',
-  start: { x: -333, z: 275, heading: -1.93 }, // (on the Skistrasse, the door ahead)
-  rhythm: BOLGEN_RHYTHM,
-  door: BOLGEN_DOOR,
-  doorTitle: 'Go into the Bolgenschanze',
-  doorLabel: 'the Bolgenschanze',
-  doorTo: 'zur Bolgenschanze',
-  stepTitle: 'Jump on the beat',
-  tuning: 'The DJ is lining up the track …',
-  action: 'JUMP'
-});
 
 // =====================================================================================================================
 // 2. The Jakobshornbahn's cabin, loaded like Tetris
@@ -751,7 +715,7 @@ export const RHB_MISSION = {
   objectives: RHB_DRIVE.stops.map(rhbStopObjective)
 };
 
-export const FUN_MISSIONS = [HEADBANG_MISSION, GONDOLA_MISSION, RHB_MISSION, BOLGEN_MISSION];
+export const FUN_MISSIONS = [HEADBANG_MISSION, GONDOLA_MISSION, RHB_MISSION];
 
 // The runtime's moving texts (js/missions-fun.js), with their German beside them (js/messages.js)
 export const FUN_TEXT = {

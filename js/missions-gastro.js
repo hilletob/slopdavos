@@ -5,9 +5,8 @@ import { loadPersonModel } from './person-models.js';
 import { loadPersonClips } from './person-clips.js';
 import { surfaceHeight } from './terrain.js';
 import {
-  SHOTS, createShots, shotsStep, shotsAction, shotsGauge, shotsSway, shotsScore,
   FLAEMMLI, createFlaemmli, flaemmliStep, flaemmliPress, flaemmliRelease, flaemmliGauge, flaemmliSway, flaemmliScore,
-  PIZZA_ORDERS, PIZZA_STOPS, TOPPINGS, createPizzaShop, pizzaShopStep, pizzaPick, pizzaHeatStep, pizzaCarryStep, pizzaScore,
+  PIZZA, PIZZA_STOPS, TOPPINGS, createPizzaShop, pizzaShopStep, pizzaPick, pizzaOut, pizzaHeatStep, pizzaCarryStep, pizzaScore,
   popText, barRoundLine, pizzaLine, pizzaDriveLine, deliveryPopText
 } from './missions-data-gastro.js';
 import { el } from './dom.js';
@@ -69,6 +68,12 @@ const STYLE = `
 .gs-top:active{filter:brightness(1.5)}
 .gs-top i{width:14px;height:14px;border-radius:50%;display:block}
 .gs-top kbd{font:700 10px Inter,system-ui,sans-serif;opacity:.6}
+.gs-oven{pointer-events:auto;touch-action:manipulation;position:relative;width:100%;min-height:46px;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(28,12,6,.86);color:#fff;font:700 12px Inter,system-ui,sans-serif;display:flex;align-items:center;gap:9px;padding:6px 11px;text-align:left}
+.gs-oven b{flex:1;position:relative;height:15px;border-radius:8px;background:linear-gradient(90deg,#efe0b4 0 21%,#efd9a0 50%,#5dc46f 50% 75%,#a35a1e 75% 92%,#1b0f0a);overflow:hidden;opacity:.35}
+.gs-oven b u{position:absolute;top:-1px;bottom:-1px;width:5px;margin-left:-2px;background:#fff;box-shadow:0 0 7px #fff}
+.gs-oven.on b{opacity:1}.gs-oven.now{border-color:#8df0b4;box-shadow:0 0 16px rgba(93,196,111,.75)}.gs-oven.late{border-color:#ff7a5a;box-shadow:0 0 16px rgba(255,90,50,.7)}
+.gs-oven kbd{font:700 10px Inter,system-ui,sans-serif;opacity:.7}
+@media (hover:none){.gs-oven kbd{display:none}}
 .gs-heat{height:13px;margin-top:6px;border-radius:7px;background:rgba(255,255,255,.14);overflow:hidden}
 .gs-heat span{display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#3f8fd6,#f2b632 45%,#e8391f)}
 body.gs-indoor .gta-prompt,body.gs-indoor .touch-use,body.gs-indoor .mission-prompt,body.gs-indoor #touch-controls,body.gs-indoor .hud-bottom-left,body.gs-indoor .hud-bottom-right{display:none!important}
@@ -555,22 +560,6 @@ function makeShotGlass(spiritColour = 0xd9a12b, withSpirit = true) {
 
 const FLAME_BLUE = new THREE.Color(0x4f9dff), FLAME_YELLOW = new THREE.Color(0xffc14a), FLAME_RED = new THREE.Color(0xff4a20);
 const _flameCol = new THREE.Color();
-/** The flame's colour and size: `level` 0-1 of its life (shots) */
-function poseShotFlame(fg, level, t, camera) {
-  const L = level;
-  const flick = 1 + 0.12 * Math.sin(t * 31) + 0.08 * Math.sin(t * 47 + 1);
-  const h = (0.35 + 1.5 * Math.min(1, L / 0.62) + Math.max(0, L - 0.72) * 2.4) * flick;
-  fg.flame.scale.set(0.8 + L * 0.5, h, 0.8 + L * 0.5);
-  fg.core.scale.set(0.45, h * 0.55, 0.45);
-  // yellow as it catches, blue in its prime, orange-red when the glass is getting too hot
-  if (L < 0.45) _flameCol.copy(FLAME_YELLOW).lerp(FLAME_BLUE, L / 0.45);
-  else if (L < 0.72) _flameCol.copy(FLAME_BLUE);
-  else _flameCol.copy(FLAME_BLUE).lerp(FLAME_RED, clamp((L - 0.72) / 0.2, 0, 1));
-  fg.mat.color.copy(_flameCol);
-  fg.halo.material.color.copy(_flameCol);
-  fg.halo.quaternion.copy(camera.quaternion);
-  lick(fg, t, clamp((L - 0.72) / 0.28, 0, 1));
-}
 /** A flame by its strength (Flämmli): small and yellow when weak, a tall blue one when strong, orange tips when wild */
 function poseStrength(fg, f, t, camera, scale = 1) {
   const flick = 1 + 0.14 * Math.sin(t * 29) + 0.09 * Math.sin(t * 43 + 1) + (f < 0.3 ? 0.18 * Math.sin(t * 17) : 0);
@@ -633,105 +622,6 @@ function showGauge(ui, gauge) {
 }
 
 // --- 1. Flaming shots in the Ex Bar -----------------------------------------------------------------------------------
-const shots = {
-  setup(run) {
-    run.sh = { room: null, parts: null, crowd: null, ui: barHud(run, 'Order a shot'), seq: 0, lift: 0, swayT: 0, shown: 0 };
-    run.listen(run.sh.ui.act, 'pointerdown', (e) => { e.preventDefault(); shots.press(run); });
-    // the key bar at the bar (js/actions.js; the room's own controls replace the walker's): the big button's key
-    run.actions([{ kind: 'hint', kbd: ['Space', 'Enter'], label: 'the red button', when: () => !!run.sh.room }]);
-  },
-  reset(run) {
-    const sh = run.sh;
-    sh.room?.dispose(); sh.room = null;
-    sh.ui.hud.hidden = true; sh.ui.veil.hidden = true;
-    sh.seq = 0; sh.lift = 0; sh.swayT = 0; sh.shown = 0;
-    if (run.state) { run.state.game = null; run.state.inside = false; }
-  },
-  teardown(run) { run.sh.room?.dispose(); run.sh.room = null; },
-  ownControls: (run) => !!run.sh.room, // (at the bar: js/missions.js hides the game's controls)
-  key(run, e) {
-    if (!run.sh.room || !gameKey(e.code)) return;
-    swallow(e);
-    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) shots.press(run);
-  },
-  press(run) {
-    const g = run.state?.game;
-    if (!g || !live(run)) return;
-    const what = shotsAction(g);
-    if (!what) return;
-    blip(run, what === 'light' || what === 'blow' ? 'fwoosh' : what === 'miss' ? 'bad' : 'pock');
-    if (what === 'drink') run.sh.lift = 0.55;
-  },
-  enter(run) {
-    const sh = run.sh;
-    const parts = sh.parts = {};
-    sh.room = new Room(run, run.def.interior.door, (group) => {
-      buildBar(group, parts, LOOKS.exbar);
-      const glass = makeShotGlass(0x7a2a10), fg = makeFlame();
-      fg.position.y = GLASS_H * 0.78;
-      glass.add(fg);
-      glass.position.set(0, COUNTER_Y, 0.02);
-      group.add(glass);
-      parts.lighter = makeLighter();
-      group.add(parts.lighter);
-      parts.empties = makeEmpties(group, SHOTS.rounds, 0.14);
-      Object.assign(parts, { glass, fg });
-      sh.crowd = makeCrowd(barPeople(['m04', 'f01', 'm02']), group);
-    });
-    run.state.game = createShots(11);
-    run.state.inside = true;
-    sh.ui.hud.hidden = false;
-  },
-  update(run, ctx, dt) {
-    const sh = run.sh;
-    if (!sh.room && run.def.objectives[run.index]?.id === 'shots' && live(run)) shots.enter(run);
-    const g = run.state?.game;
-    if (!sh.room || !g) return;
-    const before = g.step;
-    shotsStep(g, dt);
-    sh.swayT += dt;
-    if (sh.lift > 0) sh.lift = Math.max(0, sh.lift - dt);
-    if (before === 'burn' && g.step === 'pause') blip(run, 'bad');
-    if (g.last && g.last.seq !== sh.seq) { sh.seq = g.last.seq; flashPop(sh.ui.pop, g.last); if (g.last.good) blip(run, 'good'); }
-  },
-  after(run, ctx, dt) {
-    const sh = run.sh;
-    if (!live(run)) sh.ui.hud.hidden = true;
-    sh.ui.veil.hidden = !sh.room || run.phase === 'aborted' || !run.state?.game?.drinks;
-    if (!sh.room || run.phase === 'aborted') return;
-    const g = run.state.game, p = sh.parts;
-    if (!g) return;
-    // the camera: at the bar, looking down at the glass with the barkeeper behind it; it strays with each drink
-    const portrait = window.innerHeight > window.innerWidth;
-    const s = shotsSway(sh.swayT, g.drinks);
-    sh.room.camera(ctx.camera, { x: s.x, y: 1.46 + s.y, z: portrait ? 1.5 : 1.02 }, { x: s.lookX, y: COUNTER_Y + (portrait ? 0.3 : 0.2) + s.lookY, z: -0.3 }, s.roll);
-    poseCrowd(sh.crowd, dt);
-    // the glass: none while ordering; lifted to the lips when downed; the flame by the step
-    const drinking = sh.lift > 0;
-    p.glass.visible = drinking || (g.step !== 'order' && g.step !== 'pause');
-    p.glass.spirit.visible = !drinking;
-    if (drinking) {
-      const k = 1 - sh.lift / 0.55;
-      p.glass.position.set(0, COUNTER_Y + Math.sin(Math.min(1, k * 1.4) * Math.PI / 2) * 0.24, 0.02 + k * 0.32);
-      p.glass.rotation.x = -k * 1.9;
-    } else { p.glass.position.set(0, COUNTER_Y, 0.02); p.glass.rotation.x = 0; }
-    p.fg.visible = g.step === 'burn';
-    if (p.fg.visible) poseShotFlame(p.fg, g.level, g.t, ctx.camera);
-    // the lighter swings over the bar
-    const gauge = shotsGauge(g);
-    p.lighter.visible = g.step === 'light';
-    if (p.lighter.visible) p.lighter.position.set((gauge.value - 0.5) * 0.46, COUNTER_Y + GLASS_H + 0.05, 0.02);
-    p.halo.quaternion.copy(ctx.camera.quaternion);
-    p.halo.material.opacity = 0.26 + 0.05 * Math.sin(sh.swayT * 1.7);
-    if (sh.shown !== g.drinks) { sh.shown = g.drinks; p.empties.forEach((m, i) => { m.visible = i < g.drinks; }); }
-    // the HUD: one line, one gauge, one button
-    const ui = sh.ui;
-    setText(ui.line, barRoundLine(g.round, SHOTS.rounds, shotsScore(g), g.strikes, SHOTS.strikes));
-    showGauge(ui, gauge);
-    ui.veil.style.opacity = `${clamp(g.drinks / SHOTS.rounds, 0, 1) * 0.85}`;
-  }
-};
-
 // --- 2. Flämmli in the Rot Liechtli -----------------------------------------------------------------------------------
 // The set on the counter (x across, z towards the player): the espresso cup on its saucer in the middle, the sugar
 // dispenser to its left, the Williams bottle to its right at the back, the shot glass to its right at the front.
@@ -1200,7 +1090,13 @@ const pizzaRun = {
       tops.append(b);
     });
     board.append(cv, tops);
-    shopHud.append(pop, card, board);
+    // the oven: the pizza that has been in longest, on its way from pale to black
+    const oven = el('button', 'gs-oven'), ovenName = el('span', null, 'The oven'), ovenBar = el('b'), marks = [el('u'), el('u'), el('u')];
+    oven.type = 'button';
+    ovenBar.append(...marks);
+    oven.append(ovenName, ovenBar, el('kbd', null, 'Space'));
+    run.listen(oven, 'pointerdown', (e) => { e.preventDefault(); pizzaRun.out(run); });
+    shopHud.append(pop, card, board, oven);
     // the drive: a heat bar at the bottom
     const driveHud = el('div', 'gs-hud');
     driveHud.hidden = true;
@@ -1215,9 +1111,9 @@ const pizzaRun = {
     run.cleanups.push(() => { shopHud.remove(); driveHud.remove(); });
     run.pz = {
       room: null, crowd: null, carry: buildCarGear(run, run.hooks.controllerManager.entities.car), seq: 0, ticketKey: '',
-      ui: { shopHud, pop, line, ticket, c: cv.getContext('2d'), driveHud, drivePop, dline, heatFill }
+      ui: { shopHud, oven, marks, pop, line, ticket, c: cv.getContext('2d'), driveHud, drivePop, dline, heatFill }
     };
-    run.actions([{ kind: 'hint', kbd: ['1–8'], label: 'the toppings, in the order of the ticket', when: () => !!run.pz.room }]);
+    run.actions([{ kind: 'hint', kbd: ['1–8'], label: 'the toppings, in the order of the ticket', when: () => !!run.pz.room }, { id: 'pz-oven', label: 'Out of the oven', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', touch: false, when: () => !!run.pz.room, run: () => pizzaRun.out(run) }]);
   },
   reset(run) {
     const pz = run.pz;
@@ -1232,6 +1128,7 @@ const pizzaRun = {
   key(run, e) {
     if (!run.pz.room || !gameKey(e.code)) return;
     swallow(e);
+    if (e.code === 'Space' && !e.repeat) { pizzaRun.out(run); return; }
     const m = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
     if (m && !e.repeat) pizzaRun.pick(run, TOPPINGS[+m[1] - 1].id);
   },
@@ -1241,13 +1138,17 @@ const pizzaRun = {
     const r = pizzaPick(s, id);
     if (r) blip(run, r === 'wrong' ? 'bad' : r === 'pizza' ? 'good' : 'pock');
   },
+  out(run) {
+    const s = run.state?.shop, how = s && live(run) ? pizzaOut(s) : null;
+    if (how) blip(run, how === 'golden' ? 'good' : how === 'black' ? 'bad' : 'pock');
+  },
   enter(run) {
     const pz = run.pz;
     pz.room = new Room(run, run.def.interior.door, (group) => {
       buildKitchen(group);
       pz.crowd = makeCrowd([{ x: 1.7, z: -1.6, yaw: 0.3, female: true, figure: 'f01' }], group);
     });
-    run.state.shop = createPizzaShop();
+    run.state.shop = createPizzaShop(Math.random);
     run.state.inside = true;
     pz.ui.shopHud.hidden = false;
   },
@@ -1283,14 +1184,17 @@ const pizzaRun = {
       const portrait = window.innerHeight > window.innerWidth;
       pz.room.camera(ctx.camera, { x: portrait ? 0 : 0.2, y: 1.62, z: portrait ? 2.2 : 1.15 }, { x: 0, y: portrait ? 0.7 : 0.98, z: -1.2 });
       poseCrowd(pz.crowd, dt);
-      const order = PIZZA_ORDERS[Math.min(s.order, PIZZA_ORDERS.length - 1)];
-      const key = `${s.order}/${s.picked}`;
+      const order = s.orders[Math.min(s.order, s.orders.length - 1)], O = PIZZA.oven, first = s.oven[0];
+      pz.ui.oven.className = `gs-oven${first ? ' on' : ''}${first && first.t >= O.golden[0] && first.t <= O.golden[1] ? ' now' : first && first.t > O.golden[1] ? ' late' : ''}`;
+      pz.ui.marks.forEach((m, i) => { const o = s.oven[i]; m.hidden = !o; if (o) m.style.left = `${Math.min(100, (100 * o.t) / O.black).toFixed(1)}%`; });
+      const key = `${s.order}/${s.picked}/${s.topped}`;
       if (key !== pz.ticketKey) {
         pz.ticketKey = key;
         const stop = PIZZA_STOPS.find((p) => p.id === order.stop);
         setText(pz.ui.line, pizzaLine(s, order, stop));
         pz.ui.ticket.replaceChildren(...order.tops.map((tid, i) => el('span', `gs-chip${i < s.picked ? ' done' : i === s.picked ? ' next' : ''}`, TOPPINGS.find((x) => x.id === tid).name)));
         drawPizza(pz.ui.c, PZ, order.tops.slice(0, s.picked));
+        if (s.topped) { setText(pz.ui.line, 'All topped: the last ones are in the oven'); pz.ui.ticket.replaceChildren(); }
       }
       return;
     }
@@ -1307,6 +1211,6 @@ const pizzaRun = {
   }
 };
 
-export const GASTRO_FEATURES = { shots, flaemmli, pizzaRun };
+export const GASTRO_FEATURES = { flaemmli, pizzaRun };
 // (the indoor framework, for js/missions-bars.js)
 export { el, clamp, live, swallow, gameKey, addStyle, paint, box, cyl, solid, meshOf, textPlane, glow, makeCrowd, poseCrowd, figureOf, Room, blip, flashPop };

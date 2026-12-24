@@ -26,7 +26,7 @@ import { bindHold, createToast, holdKey, holding, particles } from './missions-k
 import { seededRandom } from './missions-data-expert.js';
 import { waterAt } from './city-config.js';
 import { QUALITY } from './quality.js';
-import { ibexGeometry } from './missions-local.js';
+import { ibexGeometry } from './ibex.js';
 import {
   stepHike, lineLengths, pointAt, dawnMinute, dawnStart, sunriseMinute, DAWN, LAMP, lampVertexCount, lampStrength, lampPool,
   WILD, createWildlife, resetWildlife, stepWildlife, undisturbed, wildHop, hikeProgress, stepPace, createStones, stepStones, STONES
@@ -350,8 +350,8 @@ function chamoisGeometry() {
 }
 const LOOKS = {
   chamois: () => chamoisGeometry(),
-  buck: () => ibexGeometry({ sex: 'm', age: 'old', horn: 0.85 }),
-  nanny: () => ibexGeometry({ sex: 'f', age: 'old', horn: 0.3 })
+  buck: () => ibexGeometry({ sex: 'm', age: 8 }),
+  nanny: () => ibexGeometry({ sex: 'f', age: 5 }, { graze: 1 })
 };
 const lookOf = (a, i) => (a.kind === 'chamois' ? 'chamois' : i % 3 === 0 ? 'buck' : 'nanny');
 const _dummy = new THREE.Object3D();

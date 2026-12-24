@@ -91,6 +91,7 @@ class CameraSystem {
     this.activePresetId = 'chase';
     this.xr = null; // (js/xr.js, the VR headset's rig, while it presents)
     this.orbitYawOffset = 0.0;
+    this.lookShare = 0; // how far the chase camera's aim turns with orbitYawOffset (0: it stays ahead of the vehicle; js/missions-gipfeli.js: 1)
     this.orbitPitchOffset = 0.09;
     this.zoomMultiplier = 1.0;
     this.isDragging = false;
@@ -362,7 +363,7 @@ class CameraSystem {
         // along its own view instead of ahead of the figure, so the picture stands still while the figure turns in it
         // and "right on the stick" stays right on the screen)
         const cm = this.controllerManager;
-        const lookYaw = cm.cameraSteering && cm.touchSteered ? totalYaw : entity.heading;
+        const lookYaw = cm.cameraSteering && cm.touchSteered ? totalYaw : entity.heading + this.orbitYawOffset * this.lookShare;
         desiredLook.set(
           entity.position.x + Math.sin(lookYaw) * lookAhead,
           entity.position.y + entity.cameraTargetOffset.y + lookUpBias - slope * lookAhead,

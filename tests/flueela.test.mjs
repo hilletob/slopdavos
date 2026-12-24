@@ -149,16 +149,6 @@ test('no mission door stands on the building; the bio round\'s barrel before the
     }
   }
   assert.ok(doors > 0);
-  const { bioStops } = await import('../js/missions-data-rural.js');
-  const { entranceColliders } = await stubbedModule();
-  const barrel = bioStops(1).find((s) => s.name === 'Hotel Flüela');
-  assert.ok(barrel);
-  assert.equal(partAt(barrel.x, barrel.z), null);
-  for (const c of entranceColliders()) {
-    const { cx, cz, hx, hz, cs, sn } = c.obb, dx = barrel.x - cx, dz = barrel.z - cz;
-    const a = Math.abs(dx * cs - dz * sn), b = Math.abs(dx * sn + dz * cs);
-    assert.ok(a > hx + 1 || b > hz + 1, 'the barrel a metre clear of the terrace and the posts');
-  }
 });
 
 // (the browser module in Node: a stand-in document for its canvas)

@@ -69,6 +69,9 @@ test('the Jöriseen as before: silver at the steady pace, gold with the breath u
   const m = JOERISEEN_MISSION, steady = hikeBot(m), paced = hikeBot(m, { push: wellPaced() });
   assert.ok(m.score(steady) >= m.medals.silver && m.score(steady) < m.medals.gold, `${steady.hike.arrivedAt.toFixed(0)} s`);
   assert.ok(m.score(paced) >= m.medals.gold, `${paced.hike.arrivedAt.toFixed(0)} s`);
+  const short = hikeBot(m, { push: wellPaced(), cuts: true });
+  assert.ok(short.hike.cuts.every((c) => c.taken) && short.hike.arrivedAt < paced.hike.arrivedAt - 15, `with the shortcuts ${short.hike.arrivedAt.toFixed(0)} s instead of ${paced.hike.arrivedAt.toFixed(0)} s`);
+  for (const c of m.createState().hike.cuts) assert.ok(Math.hypot(c.a.x - c.b.x, c.a.z - c.b.z) < 0.6 * (c.to - c.from));
 });
 
 test('the hikes keep to the mapped paths the game draws', () => {

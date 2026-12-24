@@ -10,7 +10,7 @@ import { WORLD_CELL, cellKey, cellsAround } from './world-cells.js';
 // prompt "Enter: Start …", a button on touch screens). It is handled on window in the capture phase and stops the
 // event there, so a mission in reach takes precedence over anything else bound to Enter. Getting in and out of
 // vehicles therefore does NOT use Enter: use another key (F, as in GTA, is free outside the snowcat — there F lowers
-// the tiller — and the avalanche launcher, where it fires). Another module asks `missionStartInReach()` (below) to
+// the tiller — and the Avalancheur, where it fires). Another module asks `missionStartInReach()` (below) to
 // find out whether a mission start is in reach before acting on a shared key or touch button. M is the map.
 
 /** ?mission=<id>[&night=1] -> { id, night }, or null when the URL asks for no mission */

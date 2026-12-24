@@ -376,6 +376,7 @@ export const SAMD_MISSION = {
   intro: 'A school morning at the SAMD, the Schweizerische Alpine Mittelschule on the Guggerbachstrasse. Gian and Mätti, two boarders with nothing better to do, slip up to the flat roof for the long break. Walk to the side door by the drive, then lie at the parapet: the yard below is full. Move the reticle with the mouse, a drag or W/A/S/D; hold the button or Space to hock (bigger: more points, slower out of the mouth), let go to drop it. It falls for two seconds: lead the walkers and mind the wind (the arrow). The Rektor scores most, the cyclist is fast. Hands off the dog, the Chindsgi kid and the Hausmutter. Every hit makes the yard look up: hold C to duck until it calms down, or the Hausmeister comes up the hatch. The bell rings after 2:30.',
   mode: 'person',
   season: null,
+  minute: 9 * 60 + 45, // (the sun is over the yard by then)
   time: 'morning', // (the long break, mid-morning: js/mission-windows.js opens it from dawn until an hour before noon)
   features: ['samdRoof'],
   scoreMode: true,

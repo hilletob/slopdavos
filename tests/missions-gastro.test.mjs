@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  GASTRO_MISSIONS, SHOTS_MISSION, SHOTS, createShots, shotsStep, shotsAction, shotsGauge, shotsZone, shotsSway, shotsWobble, shotsScore, EX_BAR,
+  GASTRO_MISSIONS, SHOTS_MISSION, EX_BAR,
   FLAEMMLI_MISSION, FLAEMMLI, createFlaemmli, flaemmliStep, flaemmliPress, flaemmliRelease, flaemmliGauge, flaemmliSugar, flaemmliScore, ROT_LIECHTLI,
-  PIZZA_MISSION, PIZZA, PIZZA_HEAVEN, PIZZA_STOPS, PIZZA_ORDERS, TOPPINGS, createPizzaShop, pizzaShopStep, pizzaPick, pizzaPoints, createPizzaRun, pizzaHeatStep, pizzaCarryStep, pizzaDeliveryPoints, pizzaScore
+  PIZZA_MISSION, PIZZA, PIZZA_HEAVEN, PIZZA_STOPS, PIZZA_ORDERS, TOPPINGS, createPizzaShop, pizzaShopStep, pizzaPick, pizzaOut, drawOrders, PIZZA_RECIPES, pizzaPoints, createPizzaRun, pizzaHeatStep, pizzaCarryStep, pizzaDeliveryPoints, pizzaScore
 } from '../js/missions-data-gastro.js';
 import { BEER, BEER_STOPS, seededRandom } from '../js/missions-data-local.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
@@ -15,25 +15,7 @@ import { frameWith } from './helpers/frames.mjs';
 const frame = frameWith();
 const DT = 1 / 30;
 
-/** A player of the bar: aims for the middle of each window with a reaction error of `sigma` (on the gauge, gaussian) */
-function playShots(sigma, seed) {
-  const g = createShots(11), rand = seededRandom(seed);
-  const noise = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand()) * sigma;
-  let aim = null, guard = 0, prevStep = null;
-  while (!g.done && guard++ < 60000) {
-    shotsStep(g, DT);
-    if (g.step !== prevStep) { aim = null; prevStep = g.step; }
-    if (g.step === 'order') { shotsAction(g); continue; }
-    const v = shotsGauge(g);
-    if (v.value === null) continue;
-    if (aim === null) aim = clamp01((v.lo + v.hi) / 2 + noise());
-    if (v.value >= aim) { shotsAction(g); aim = null; }
-  }
-  assert.ok(g.done, 'the evening ends');
-  return g;
-}
 const clamp01 = (v) => Math.max(0.02, Math.min(0.97, v));
-const meanShots = (sigma) => { let sum = 0; for (let s = 1; s <= 40; s++) sum += shotsScore(playShots(sigma, s * 101)); return sum / 40; };
 
 function inRing(x, z, ring) {
   let c = false;
@@ -73,119 +55,7 @@ test('shots: the Ex Bar is the beer run\'s door, the start clear of the houses',
   assert.equal(obj.check(frame({ mode: 'car', x: EX_BAR.door.x, z: EX_BAR.door.z }), {}).done, false, 'not by car');
 });
 
-test('shots: a round goes order, pour, light, burn, cool and down; the button does nothing while pouring', () => {
-  const g = createShots(11);
-  assert.equal(g.step, 'order');
-  assert.equal(shotsAction(g), 'order');
-  assert.equal(g.step, 'pour');
-  assert.equal(shotsAction(g), null, 'the landlord is pouring');
-  shotsStep(g, SHOTS.pour + 0.01);
-  assert.equal(g.step, 'light');
-  // the lighter swings to the glass: half a sweep away
-  shotsStep(g, SHOTS.sweep * 0.5);
-  assert.equal(shotsAction(g), 'light');
-  assert.equal(g.step, 'burn');
-  while (shotsGauge(g).value < 0.63) shotsStep(g, DT);
-  assert.equal(shotsAction(g), 'blow');
-  assert.ok(g.last.good && g.last.points > 75, `a flame in the middle pays: ${g.last.points}`);
-  assert.equal(g.step, 'cool');
-  while (shotsGauge(g).value < 0.57) shotsStep(g, DT);
-  assert.equal(shotsAction(g), 'drink');
-  assert.equal(g.drinks, 1);
-  assert.equal(g.step, 'pause');
-  assert.equal(g.log.length, 1);
-  shotsStep(g, SHOTS.pause + 0.01);
-  assert.equal(g.round, 2);
-  assert.equal(g.step, 'order');
-});
-
-test('shots: a flame left burning cracks the glass (a mishap, no drink), three mishaps and the landlord calls time', () => {
-  const g = createShots(11);
-  for (let k = 0; k < SHOTS.strikes; k++) {
-    shotsAction(g);
-    shotsStep(g, SHOTS.pour + 0.01);
-    shotsStep(g, SHOTS.sweep * 0.5);
-    assert.equal(shotsAction(g), 'light');
-    while (g.step === 'burn') shotsStep(g, 0.1);
-    assert.equal(g.step, 'pause');
-    assert.equal(g.strikes, k + 1);
-    shotsStep(g, SHOTS.pause + 0.01);
-  }
-  assert.ok(g.done && g.cutOff);
-  assert.equal(g.drinks, 0);
-  assert.equal(g.round, SHOTS.strikes);
-  assert.equal(shotsAction(g), null);
-});
-
-test('shots: three misses with the lighter singe the fingers; too early and too late pay less than the window', () => {
-  const g = createShots(11);
-  shotsAction(g);
-  shotsStep(g, SHOTS.pour + 0.01);
-  assert.equal(shotsAction(g), 'miss');
-  assert.equal(g.step, 'light');
-  assert.equal(shotsAction(g), 'miss');
-  assert.equal(shotsAction(g), 'miss');
-  assert.equal(g.step, 'pause');
-  assert.equal(g.strikes, 1);
-
-  const burnAt = (level) => {
-    const h = createShots(11);
-    shotsAction(h);
-    shotsStep(h, SHOTS.pour + 0.01);
-    shotsStep(h, SHOTS.sweep * 0.5);
-    shotsAction(h);
-    h.level = level;
-    shotsAction(h);
-    return h.last.points;
-  };
-  assert.ok(burnAt(0.635) > 90);
-  assert.equal(burnAt(0.1), 0, 'blown out at once: nothing');
-  assert.equal(burnAt(0.45), SHOTS.points.flame * SHOTS.points.near);
-  assert.equal(burnAt(0.9), SHOTS.points.flame * SHOTS.points.near);
-  // a glass left too long goes down cold
-  const c = createShots(11);
-  shotsAction(c); shotsStep(c, SHOTS.pour + 0.01); shotsStep(c, SHOTS.sweep * 0.5); shotsAction(c);
-  c.level = 0.6; shotsAction(c);
-  for (let i = 0; i < 60 && c.step === 'cool'; i++) shotsStep(c, 0.1);
-  assert.equal(c.step, 'pause');
-  assert.equal(c.drinks, 1);
-});
-
-test('shots: every drink sways the view more, strays the needle and narrows the window', () => {
-  const peak = (d) => { let m = 0; for (let t = 0; t < 30; t += 0.05) m = Math.max(m, Math.abs(shotsSway(t, d).roll)); return m; };
-  assert.equal(peak(0), 0);
-  assert.ok(peak(1) > 0.02 && peak(3) > peak(1) * 2.5 && peak(6) > peak(3) * 1.5);
-  assert.ok(peak(SHOTS.rounds) < 0.3, 'tipsy, not upside down');
-  assert.equal(shotsWobble(3, 0), 0);
-  const w = (d) => shotsZone(SHOTS.zones.burn, d);
-  assert.ok(w(5).hi - w(5).lo < w(0).hi - w(0).lo);
-  assert.ok(Math.abs((w(5).lo + w(5).hi) - (w(0).lo + w(0).hi)) < 1e-9, 'round the same middle');
-  assert.ok(w(40).hi - w(40).lo >= (w(0).hi - w(0).lo) * SHOTS.narrowMin - 1e-9);
-});
-
-test('shots: all six down earn the bonus; the medals sort the bots', () => {
-  const steady = playShots(0.005, 7);
-  assert.equal(steady.drinks, SHOTS.rounds);
-  assert.equal(steady.strikes, 0);
-  assert.ok(steady.log.length === SHOTS.rounds);
-  const def = SHOTS_MISSION, medals = missionMedals(def);
-  assert.equal(def.score({ game: steady }), shotsScore(steady));
-  assert.ok(def.summary({ game: steady })[0].includes('6 of 6'));
-  const scores = { steady: meanShots(0.02), fair: meanShots(0.07), shaky: meanShots(0.13) };
-  assert.equal(medalFor(scores.steady, medals, true), 'gold', `steady ${scores.steady}`);
-  assert.equal(medalFor(scores.fair, medals, true), 'silver', `fair ${scores.fair}`);
-  assert.equal(medalFor(scores.shaky, medals, true), 'bronze', `shaky ${scores.shaky}`);
-});
-
-test('shots: the mission\'s step waits for the bar, then ends with the game', () => {
-  const obj = SHOTS_MISSION.objectives[1];
-  const state = SHOTS_MISSION.createState();
-  assert.equal(obj.check(frame(), state).done, false);
-  state.game = createShots(11);
-  assert.equal(obj.check(frame(), state).done, false);
-  state.game.done = true;
-  assert.equal(obj.check(frame(), state).done, true);
-});
+// (the night behind the bar: tests/missions-counter.test.mjs)
 
 // --- 2. Flämmli in the Rot Liechtli ------------------------------------------------------------------------------
 /** A Flämmli drinker: holds and lets go, lights and smothers aiming for the middle of each window with an error of
@@ -390,11 +260,28 @@ test('pizza: the whole shop done, the mission\'s step follows it', () => {
     for (const t of o.tops) { pizzaShopStep(state.shop, 0.3); pizzaPick(state.shop, t); }
     pizzaShopStep(state.shop, PIZZA.next + 0.01);
   }
+  assert.ok(state.shop.topped && !state.shop.done, 'the last ones are in the oven');
+  while (state.shop.oven.length) { while (state.shop.oven[0].t < PIZZA.oven.golden[0]) pizzaShopStep(state.shop, 0.1); assert.equal(pizzaOut(state.shop), 'golden'); }
+  pizzaShopStep(state.shop, 0.01);
+  assert.equal(state.shop.golden, PIZZA_ORDERS.length);
   assert.ok(state.shop.done);
   assert.equal(step.check(frame(), state).done, true);
   assert.equal(state.shop.results.length, PIZZA_ORDERS.length);
   assert.equal(pizzaScore(state), state.shop.score);
   assert.ok(PIZZA_MISSION.summary(state)[0].includes('Margherita'));
+});
+
+test('pizza: the oven: raw stays in, golden pays, black comes out by itself and costs; an evening draws its own tickets', () => {
+  const at = (sec) => { const s = createPizzaShop(); s.score = 100; s.oven.push({ name: 'Margherita', t: 0 }); s.oven[0].t = sec; return s; };
+  assert.equal(pizzaOut(at(1)), null);
+  for (const [t, how, pts] of [[5, 'pale', PIZZA.points.baked], [8.5, 'golden', PIZZA.points.golden], [12, 'dark', PIZZA.points.baked]]) { const s = at(t); assert.equal(pizzaOut(s), how); assert.equal(s.score, 100 + pts); }
+  const s = at(PIZZA.oven.black - 0.01); pizzaShopStep(s, 0.05);
+  assert.deepEqual([s.oven.length, s.score], [0, 100 + PIZZA.points.black]);
+  for (const r of PIZZA_RECIPES) for (const id of r.tops) assert.ok(TOPPINGS.some((t) => t.id === id), `${r.name}: ${id}`);
+  const a = drawOrders(seededRandom(1)), b = drawOrders(seededRandom(2));
+  assert.equal(new Set(a.map((o) => o.name)).size, 4);
+  assert.deepEqual(a.map((o) => o.stop), PIZZA_STOPS.map((q) => q.id));
+  assert.notDeepEqual(a.map((o) => o.name), b.map((o) => o.name));
 });
 
 test('pizza: the walk in starts from the van, on foot', () => {

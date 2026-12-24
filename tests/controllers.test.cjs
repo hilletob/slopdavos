@@ -55,7 +55,7 @@ function keyboardHarness(nyc = {}) {
       './snowcat.js': snowcat,
       './track-setter.js': require('../js/track-setter.js'),
       './vehicle-specs.js': require('../js/vehicle-specs.js'),
-      './vehicle-dynamics.js': require('../js/vehicle-dynamics.js')
+      './vehicle-dynamics.js': require('../js/vehicle-dynamics.js'), './davos-lake.js': { inLake: () => false, lakeFrozen: () => false }
     }
   });
   // Exercise the production event handlers without constructing the scene's 3D models.

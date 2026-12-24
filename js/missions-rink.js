@@ -5,6 +5,7 @@ import { surfaceHeight } from './terrain.js';
 import { isWinter, onSeasonChange } from './season.js';
 import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
 import { touchLabel } from './missions-ice.js';
+import { el } from './dom.js';
 import { pondIceY } from './missions-outdoor.js';
 import { pondBankPoints } from './missions-data-outdoor.js';
 import { VEHICLES, GridMesh, createToast, particles, lump } from './missions-kit.js';
@@ -386,14 +387,42 @@ const rinkIce = {
     stepFreeze(w.grid, dt);
     // (the shares: a pass over the map, five times a second is enough for the HUD)
     w.shareT -= dt;
-    if (w.shareT <= 0) { w.shareT = 0.2; st.flooded = floodedShare(w.grid); st.polished = polishedShare(w.grid); st.prints = printCount(w.grid); }
+    if (w.shareT <= 0) { w.shareT = 0.2; if (live(run)) rinkIce.plan(run, ctx, obj); st.flooded = floodedShare(w.grid); st.polished = polishedShare(w.grid); st.prints = printCount(w.grid); }
     if (obj !== 'machine' || ctx.mode !== 'car') st.machineAt = { x: car.position.x, z: car.position.z };
     w.mesh.update(dt);
     w.toast.update(dt);
     run.workParticles?.update(dt, ctx.camera);
   },
+  /** The pond from above, north up: what is still rough, what is wet, where the boots went; then what the machine has yet to do */
+  plan(run, ctx, obj) {
+    const w = run.work, on = obj === 'flood' || obj === 'resurface', g = w.grid;
+    if (!w.plan) {
+      const box = el('div', 'panel'), cv = el('canvas'), low = globalThis.innerHeight <= 480; // (a phone on its side: beside the camera's panel)
+      Object.assign(box.style, { position: 'fixed', right: low ? '180px' : '24px', top: low ? '80px' : '96px', zIndex: 11, padding: '8px', pointerEvents: 'none' });
+      cv.width = g.cols; cv.height = g.rows;
+      Object.assign(cv.style, { display: 'block', width: low ? '112px' : 'min(190px, 26vw)', height: 'auto', borderRadius: '8px', imageRendering: 'auto' });
+      box.append(cv); document.body.append(box);
+      run.cleanups.push(() => box.remove());
+      w.plan = { box, cx: cv.getContext('2d'), image: null };
+    }
+    const P = w.plan;
+    P.box.hidden = !on;
+    if (!on) return;
+    P.image ||= P.cx.createImageData(g.cols, g.rows);
+    const d = P.image.data;
+    for (let k = 0; k < g.h.length; k++) {
+      const o = k * 4, flood = obj === 'flood', c = !g.inside[k] ? null : g.prints[k] ? [255, 122, 90] : flood ? (g.h[k] >= RINK.coat ? [226, 241, 250] : g.wet[k] > 0 ? [66, 150, 226] : [112, 122, 134]) : g.film[k] > 0 ? [120, 200, 245] : g.polish[k] ? [226, 241, 250] : [112, 122, 134];
+      d[o] = c ? c[0] : 0; d[o + 1] = c ? c[1] : 0; d[o + 2] = c ? c[2] : 0; d[o + 3] = c ? 255 : 0;
+    }
+    P.cx.putImageData(P.image, 0, 0);
+    // (oneself: an arrow the way one faces)
+    const u = (ctx.x - RINK.x0) / g.cell, v = (ctx.z - RINK.z0) / g.cell, x = P.cx, f = [Math.sin(ctx.heading), Math.cos(ctx.heading)];
+    x.fillStyle = '#ffb21a'; x.strokeStyle = '#201600'; x.lineWidth = 1; x.beginPath();
+    x.moveTo(u + f[0] * 6, v + f[1] * 6); x.lineTo(u - f[0] * 3 - f[1] * 3.6, v - f[1] * 3 + f[0] * 3.6); x.lineTo(u - f[0] * 3 + f[1] * 3.6, v - f[1] * 3 - f[0] * 3.6); x.closePath(); x.fill(); x.stroke();
+  },
   after(run, ctx, dt, cm) {
     const w = run.work, p = cm.entities.person, obj = objectiveId(run);
+    if (w.plan && !live(run)) w.plan.box.hidden = true;
     const inHand = ctx.mode === 'person' && obj === 'flood';
     rinkIce.drawHose(run, p, inHand);
     w.nozzle.visible = inHand;

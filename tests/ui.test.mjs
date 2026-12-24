@@ -111,7 +111,7 @@ test('one register of actions (js/actions.js): the keys, the key bar, the touch 
   assert.match(missions, /^\s+hints\(list\)/m);
   assert.match(missions, /^\s+button\(id, label\)/m);
   // the missions' key legends are hints of the register, not text of their own
-  for (const f of ['missions-ice.js', 'missions-golf.js', 'missions-outdoor.js', 'missions-paraglide.js', 'missions-sport.js']) {
+  for (const f of ['missions-rink.js', 'missions-golf.js', 'missions-outdoor.js', 'missions-paraglide.js', 'missions-sport.js']) {
     const src = read(f);
     assert.doesNotMatch(src, /-keys'/, `${f}: no legend of its own`);
     assert.match(src, /run\.hints\(/, `${f}: hints in the bar`);

@@ -196,7 +196,7 @@ test("the missions' doors and starts near the row stay outside it, the Green Wil
   assert.ok(near.length >= 4, "the Wildman's and Käch's doors and starts among them");
   for (const [x, z] of near) assert.ok(!insideRow(x, z), `a mission's place at ${x}, ${z} inside the row`);
   const { WILDMAN_DOOR } = await import('../js/missions-data-sport.js');
-  const { KAECH } = await import('../js/missions-data-local.js');
+  const { KAECH } = await import('../js/missions-data-raclette.js');
   for (const [osm, d] of [['w118240606', WILDMAN_DOOR], ['w116881198', KAECH.door]]) {
     const dist = Math.min(...groundOutlines(osm).map((r) => toWalls(r, d.x, d.z)));
     assert.ok(dist < d.r + 0.5, `${osm}: its mission's door within reach of its walls (${dist.toFixed(2)} m)`);

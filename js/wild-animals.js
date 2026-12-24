@@ -9,9 +9,9 @@ import { painted } from './missions-props.js';
 //   createGrouse()  a black cock: dark blue, the white under the wing, the lyre of its tail, the red comb; sitting, flying off
 // Each is { group, pose(dt, state) }.
 
-const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** A body through sections [z, y, half width, half height]; hex(z's share 0..1, sine of the angle: 1 the back) */
-function loft(rows, hex, seg = 14) {
+export function loft(rows, hex, seg = 14) {
   const pos = [], idx = [], col = [], c = new THREE.Color(), n = rows.length;
   rows.forEach(([z, y, w, h], i) => {
     for (let k = 0; k <= seg; k++) { const a = (k / seg) * Math.PI * 2; pos.push(Math.cos(a) * w, y + Math.sin(a) * h, z); c.setHex(hex(i / (n - 1), Math.sin(a))); col.push(c.r, c.g, c.b); }
@@ -24,14 +24,14 @@ function loft(rows, hex, seg = 14) {
   flat.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(flat.attributes.position.count * 2), 2));
   return flat;
 }
-const limb = (r0, r1, len, hex, n = 9) => painted(new THREE.CylinderGeometry(r0, r1, len, n).translate(0, -len / 2, 0), hex);
-const ball = (r, hex, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => painted(new THREE.SphereGeometry(r, 12, 9).scale(sx, sy, sz).translate(x, y, z), hex);
-function kit(roughness = 0.92) {
+export const limb = (r0, r1, len, hex, n = 9) => painted(new THREE.CylinderGeometry(r0, r1, len, n).translate(0, -len / 2, 0), hex);
+export const ball = (r, hex, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => painted(new THREE.SphereGeometry(r, 12, 9).scale(sx, sy, sz).translate(x, y, z), hex);
+export function kit(roughness = 0.92) {
   const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness, side: THREE.DoubleSide });
   return (parts, parent, at = null) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); for (const g of parts) g.dispose(); m.castShadow = m.receiveShadow = true; if (at) m.position.set(...at); parent.add(m); return m; };
 }
-const joint = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
-const toward = (now, want, dt, rate) => now + (want - now) * (1 - Math.exp(-dt * rate));
+export const joint = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+export const toward = (now, want, dt, rate) => now + (want - now) * (1 - Math.exp(-dt * rate));
 
 export function createHare() {
   const add = kit(), root = new THREE.Group(), body = joint(root, 0, 0, 0), W = 0xf3f4f2, S = 0xdfe3e6, D = 0xc9d0d6;

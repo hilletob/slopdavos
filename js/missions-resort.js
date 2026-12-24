@@ -1,27 +1,21 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
-import { LIFT_CONTROLS } from './bergbahnen.js';
 import { lotBays } from './parking.js';
 import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial } from './actor-models.js';
 import { Cast, POSES, bakeFigure } from './mission-people.js';
 import { QUALITY } from './quality.js';
-import { ParticleBatch } from './missions-fx.js';
 import { t } from './i18n.js';
 import {
-  TBAR, TBAR_LIFT_ID, tbarStep, tbarHandOver, tbarTimeTo, tbarSpeed, tbarFrontReady, createTbarGame,
-  LAENDLER, LAENDLER_TEMPO, midiHz, thirdBelow, laendlerLevel,
   WAX, WAXES, createWaxBench, waxPick, waxStep, ironHeat, ironBand, waxFor, skiMelted,
   MARSHAL, ZONES, marshalZones, zoneFree, createMarshal, marshalStep, marshalGesture, marshalActive, marshalCarPose,
-  tbarCardText, waxCardText, waxPairText, waxWrongText, marshalCardText, marshalHandText
+  waxCardText, waxPairText, waxWrongText, marshalCardText, marshalHandText
 } from './missions-data-resort.js';
 import { el } from './dom.js';
 
 // js/missions-resort.js
-// The runtime of the three resort jobs (js/missions-data-resort.js has their definitions and the games' pure logic):
+// The runtime of the two resort jobs (js/missions-data-resort.js has their definitions and the games' pure logic):
 // js/missions.js merges RESORT_FEATURES into its features, a mission asks for one by def.features.
-//  - tbarAttendant: the real T-bars of js/bergbahnen.js (LIFT_CONTROLS: the game drives the lift's clock, so the bar on
-//    the timing strip is the bar on the rope), the lane of skiers (two instanced meshes), the hut with its Ländler.
 //  - waxBench: the waxing bench on a canvas over the view, the walker waiting at the door.
 //  - parkingMarshal: the traffic's car models (js/actor-models.js, as js/parking.js parks them) rolling up the real aisle
 //    into the bays js/parking.js left free, green arrows over the free bays.
@@ -54,11 +48,11 @@ const STYLE = `
 .rs-game{position:fixed;inset:0;z-index:38;display:flex;align-items:flex-start;justify-content:center;padding-top:196px;box-sizing:border-box;background:rgba(14,11,8,.86);font-family:Inter,system-ui,sans-serif;color:#fff}
 .rs-game-box{display:flex;flex-direction:column;gap:8px;align-items:center;max-width:calc(100vw - 16px)}
 .rs-game canvas{border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.5);touch-action:none;max-width:calc(100vw - 16px);background:#222}
-body.rs-busy .gta-prompt,body.rs-busy .touch-use,body.rs-busy .mission-prompt,body.rs-busy #touch-controls{display:none!important}
+body.rs-busy .gta-prompt,body.rs-busy .touch-use,body.rs-busy .mission-prompt,body.rs-busy:not(.rs-touch) #touch-controls{display:none!important}
 @media (max-width:640px){.rs-hud{bottom:8px}.rs-game{padding-top:calc(env(safe-area-inset-top,0px) + 168px)}}
 @media (max-height:500px){.rs-game{padding-top:4px;z-index:46}.rs-game .rs-card{padding:2px 8px;font-size:11px}.rs-game .rs-card b{font-size:13px}.rs-game-box{gap:3px}.rs-hud{bottom:4px;gap:3px}.rs-hud .rs-card{padding:3px 8px;font-size:11px}.rs-hud .rs-card b{font-size:13px}.rs-pop{font-size:17px;min-height:20px}.rs-pad .rs-btn{min-height:38px;padding:3px 10px;font-size:13px}.rs-hud>.rs-btn{padding:6px 18px;font-size:14px}.rs-strip{height:26px}.rs-zone{min-width:44px}}
 `;
-function addStyle(run) {
+export function addStyle(run) {
   const s = el('style');
   s.textContent = STYLE;
   document.head.append(s);
@@ -74,12 +68,12 @@ function paint(g, col) {
   if (g.attributes.uv) g.deleteAttribute('uv');
   return g;
 }
-const box = (w, h, d, x, y, z, col, rx = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x, y, z); return paint(g, col); };
-const litMat = () => new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
-const meshOf = (parts, mat) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); for (const p of parts) p.dispose(); m.castShadow = true; m.receiveShadow = false; return m; };
+export const box = (w, h, d, x, y, z, col, rx = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x, y, z); return paint(g, col); };
+export const litMat = () => new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
+export const meshOf = (parts, mat) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); for (const p of parts) p.dispose(); m.castShadow = true; m.receiveShadow = false; return m; };
 
 /** Words on a board: an unlit plane */
-function textPlane(text, w, h, fg, bg) {
+export function textPlane(text, w, h, fg, bg) {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = Math.max(32, Math.round(512 * (h / w)));
   const ctx = canvas.getContext('2d');
@@ -93,13 +87,13 @@ function textPlane(text, w, h, fg, bg) {
 
 /** The player's figure on the job: one of the game's people in working clothes (js/mission-people.js), whose hands
  *  gesture; the walker is hidden meanwhile */
-function buildWorker(run, outfit, model) {
+export function buildWorker(run, outfit, model) {
   const cast = new Cast(run, 1), figure = cast.add({ model, outfit, seed: 0.4, female: model[0] === 'f' });
   figure.shown = false;
   return { cast, figure, gest: null, gestT: 0, at: { x: 0, z: 0, yaw: 0 }, eye: null, arms: [0, 1].map(() => ({ hand: new THREE.Vector3(), w: 0 })) };
 }
 /** The worker at (x, z), facing yaw; not `on`: out of sight */
-function placeWorker(w, on, x = 0, z = 0, yaw = 0) {
+export function placeWorker(w, on, x = 0, z = 0, yaw = 0) {
   w.figure.shown = on;
   if (on) { Object.assign(w.at, { x, z, yaw }); w.figure.place(x, z, yaw, workerGround); }
   w.cast.flush();
@@ -115,7 +109,7 @@ const WORKER_POSES = {
   stop: [[0.2, 1.42, 0.55], [-0.3, 1.92, 0.12]]
 };
 const _hand = new THREE.Vector3(), _elbow = new THREE.Vector3();
-function poseWorker(w, dt) {
+export function poseWorker(w, dt) {
   w.gestT = Math.max(0, w.gestT - dt);
   const { figure, at } = w, gest = w.gestT > 0 && w.gest ? w.gest : 'idle', pose = WORKER_POSES[gest], k = Math.min(1, dt * 14);
   const wave = gest === 'left' || gest === 'right' || gest === 'straight' ? Math.sin(w.gestT * 16) * 0.12 : 0;
@@ -134,19 +128,19 @@ function poseWorker(w, dt) {
   w.cast.flush();
 }
 
-/** The walker waits (the mission's own controls, camera and figure): frozen and out of sight */
-function holdPlayer(run, on) {
+/** The walker waits (the mission's own controls, camera and figure): frozen and out of sight. `touch`: its actions have buttons on a touch screen */
+export function holdPlayer(run, on, { touch = false } = {}) {
   const cm = run.hooks.controllerManager;
   if (on) {
     if (run._rsHeld) return;
     run._rsHeld = { had: 'personDriver' in cm, prev: cm.personDriver };
     cm.personDriver = (dt, m) => { m.entities.person.speed = 0; };
-    document.body.classList.add('rs-busy');
+    document.body.classList.add('rs-busy'); document.body.classList.toggle('rs-touch', touch);
     cm.setEntityHidden?.('person', true);
   } else if (run._rsHeld) {
     const h = run._rsHeld;
     run._rsHeld = null;
-    document.body.classList.remove('rs-busy');
+    document.body.classList.remove('rs-busy', 'rs-touch');
     cm.setEntityHidden?.('person', false);
     if (h.had) cm.personDriver = h.prev ?? null; else delete cm.personDriver;
     run.hooks.cameraSystem?.resetForTeleport?.();
@@ -154,7 +148,7 @@ function holdPlayer(run, on) {
 }
 
 /** A small sound on the city's mix (silent when off) */
-function blip(run, kind = 'pock') {
+export function blip(run, kind = 'pock') {
   const a = run.hooks.audio;
   if (!a || !a.enabled || !a.context || a.context.state !== 'running' || !a.mix) return;
   const ctx = a.context, t = ctx.currentTime, g = ctx.createGain();
@@ -199,120 +193,19 @@ function bottomHud(run, nodes = []) {
   };
 }
 
-// =====================================================================================================================
-// The Ländler: synthesised on the audio system's context, a bar at a time, the level following the distance to the hut
-// =====================================================================================================================
-class Laendler {
-  constructor(run) { this.run = run; this.bus = null; this.next = 0; this.bar = 0; this.level = 0; this.notes = 0; }
-
-  get ctx() { const a = this.run.hooks.audio; return a && a.enabled && a.context && a.context.state === 'running' && a.mix ? a.context : null; }
-
-  ensure(ctx) {
-    if (this.bus) return;
-    const a = this.run.hooks.audio;
-    const out = ctx.createGain(); out.gain.value = 0;
-    // the hut's little radio: the top and the bottom cut, a slap back off its wall
-    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3800;
-    const slap = ctx.createDelay(0.3); slap.delayTime.value = 0.085;
-    const slapGain = ctx.createGain(); slapGain.gain.value = 0.16;
-    const bus = ctx.createGain();
-    bus.connect(hp).connect(lp).connect(out);
-    lp.connect(slap).connect(slapGain).connect(out);
-    out.connect(a.mix);
-    // the accordion's bellows: its reeds beat, its level breathes a little
-    const box = ctx.createGain(); box.gain.value = 0.9;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 5.4;
-    const depth = ctx.createGain(); depth.gain.value = 0.09;
-    lfo.connect(depth).connect(box.gain);
-    const boxLp = ctx.createBiquadFilter(); boxLp.type = 'lowpass'; boxLp.frequency.value = 2600;
-    box.connect(boxLp).connect(bus);
-    // the clarinet: hollow, odd harmonics
-    const clar = ctx.createBiquadFilter(); clar.type = 'lowpass'; clar.frequency.value = 1500; clar.Q.value = 0.8;
-    const clarGain = ctx.createGain(); clarGain.gain.value = 0.8;
-    clar.connect(clarGain).connect(bus);
-    lfo.start();
-    this.bus = bus; this.out = out; this.box = box; this.clar = clar; this.lfo = lfo;
-    this.next = ctx.currentTime + 0.1;
-    this.bar = 0;
-  }
-
-  voice(ctx, dest, type, hz, at, dur, level, detune = 0) {
-    const o = ctx.createOscillator(); o.type = type; o.frequency.value = hz; o.detune.value = detune;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(level, at + 0.012);
-    g.gain.setValueAtTime(level, at + Math.max(0.02, dur * 0.7));
-    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    o.connect(g).connect(dest);
-    o.start(at); o.stop(at + dur + 0.02);
-    this.notes++;
-  }
-
-  scheduleBar(ctx, bar, at) {
-    const beat = 60 / LAENDLER_TEMPO;
-    // oom-pah-pah
-    this.voice(ctx, this.bus, 'triangle', midiHz(bar.bass), at, beat * 0.85, 0.26);
-    this.voice(ctx, this.bus, 'sine', midiHz(bar.bass), at, beat * 0.85, 0.16);
-    for (const b of [1, 2]) {
-      for (const pc of bar.tones.slice(0, 3)) {
-        // the chord in the octave over middle C's lower neighbour: G3-F#4
-        const m = 55 + ((pc - 55 % 12 + 12) % 12);
-        this.voice(ctx, this.box, 'sawtooth', midiHz(m), at + b * beat, beat * 0.42, 0.06);
-      }
-    }
-    // the tune: two reeds a few cents apart, the Örgeli's beating; the clarinet a third below on the repeats
-    let t = at;
-    for (const n of bar.notes) {
-      const dur = n.beats * beat;
-      if (n.midi != null) {
-        this.voice(ctx, this.box, 'sawtooth', midiHz(n.midi), t, dur * 0.92, 0.1, -7);
-        this.voice(ctx, this.box, 'sawtooth', midiHz(n.midi), t, dur * 0.92, 0.1, 7);
-        if (bar.clarinet) this.voice(ctx, this.clar, 'square', midiHz(thirdBelow(n.midi)), t, dur * 0.95, 0.1);
-      }
-      t += dur;
-    }
-  }
-
-  /** Each frame: keeps the next bar scheduled, the level at `level` (0-1) */
-  update(level) {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    this.ensure(ctx);
-    this.out.gain.setTargetAtTime(0.4 * level, ctx.currentTime, 0.25);
-    if (this.next < ctx.currentTime) this.next = ctx.currentTime + 0.05; // (the page was away)
-    while (this.next < ctx.currentTime + 0.35) {
-      this.scheduleBar(ctx, LAENDLER[this.bar % LAENDLER.length], this.next);
-      this.next += (3 * 60) / LAENDLER_TEMPO;
-      this.bar++;
-    }
-  }
-
-  stop() {
-    if (!this.bus) return;
-    const a = this.run.hooks.audio, ctx = a?.context, out = this.out, lfo = this.lfo;
-    this.bus = null;
-    try { out.gain.setTargetAtTime(0, ctx.currentTime, 0.2); } catch { /* gone */ }
-    setTimeout(() => { try { lfo.stop(); out.disconnect(); } catch { /* gone */ } }, 1500);
-  }
-}
-
-// =====================================================================================================================
-// 1. The T-bar attendant
-// =====================================================================================================================
-const SUITS = ['#d6322a', '#1c76e0', '#f0a020', '#2aa66a', '#8a3fc7', '#f2f2f2', '#14213d', '#e86aa6', '#00a3a3', '#b4531f'];
-const MAX_SKIERS = 72, MAX_RODS = 18;
+export const SUITS = ['#d6322a', '#1c76e0', '#f0a020', '#2aa66a', '#8a3fc7', '#f2f2f2', '#14213d', '#e86aa6', '#00a3a3', '#b4531f'];
+const _col = new THREE.Color();
 
 // The guests on skis: the figure of the pistes (js/mission-people.js bakeFigure, as js/winter-sports.js has it), frozen
 // upright on its skis with the poles in its hands. Two geometries, so that one colour an instance is enough: the suit
 // (white, dyed by the instance: the jacket, the trousers in a darker tone of it) and everything that keeps its colour.
 const GUEST_POSE = { ...POSES.ski, hip: [0, 0.89, -0.05], hipR: [0.2, 0, 0], spine: [0.12, 0, 0], head: [-0.16, 0, 0] };
 const GUEST_ROLES = [0xffffff, 0x5c5c5c, 0xe9e6df, 0xd9a583, 0x1b1c20, 0x9a9da3, 0xf08a22]; // (jacket, trousers, helmet and skis, skin, dark, metal, lens)
-let guest = null;
-function skierGeometries() {
-  if (!guest) {
-    const f = bakeFigure('rider', GUEST_POSE, { kinds: ['skis', 'poles'], detail: QUALITY.mobile ? 0 : 1, low: true }), c = new THREE.Color();
-    guest = [[0, 1], [2, 3, 4, 5, 6]].map((roles) => {
+const guests = new Map();
+export function skierGeometries(pose = GUEST_POSE) {
+  if (!guests.has(pose)) {
+    const f = bakeFigure('rider', pose, { kinds: ['skis', 'poles'], detail: QUALITY.mobile ? 0 : 1, low: true }), c = new THREE.Color();
+    guests.set(pose, [[0, 1], [2, 3, 4, 5, 6]].map((roles) => {
       const position = [], normal = [], color = [];
       for (let i = 0; i < f.count; i++) {
         if (!roles.includes(f.role[i])) continue;
@@ -322,9 +215,9 @@ function skierGeometries() {
         color.push(c.r, c.g, c.b);
       }
       return { position: new Float32Array(position), normal: new Float32Array(normal), color: new Float32Array(color) };
-    });
+    }));
   }
-  const [suit, gear] = guest.map((part) => {
+  const [suit, gear] = guests.get(pose).map((part) => {
     const g = new THREE.BufferGeometry();
     for (const [name, data] of Object.entries(part)) g.setAttribute(name, new THREE.BufferAttribute(data, 3));
     return g;
@@ -332,232 +225,10 @@ function skierGeometries() {
   return { suit, gear };
 }
 // (the helmet's shell and the boots' cuffs are open surfaces)
-const guestMat = () => Object.assign(litMat(), { side: THREE.DoubleSide });
-
-function buildHut() {
-  const mat = litMat();
-  const hut = meshOf([
-    box(3.6, 2.5, 3, 0, 1.25, 0, '#7a4f2a'), box(3.9, 0.12, 3.5, -0.0, 2.72, 0.55, '#3a2615', 0.42), box(3.9, 0.12, 3.5, -0.0, 2.72, -0.55, '#3a2615', -0.42),
-    box(1.6, 0.8, 0.06, 0.4, 1.28, 1.52, '#a9d2e8'), box(0.9, 2, 0.06, -1.1, 1, 1.52, '#3e2a18'),
-    box(0.5, 0.34, 0.22, 0.9, 0.9, 1.62, '#222'), // the radio on the sill
-    box(0.1, 3.4, 0.1, 2.1, 1.7, 1.2, '#b5b5b5'), box(0.5, 0.4, 0.3, 2.1, 3.4, 1.2, '#d0d0d0')
-  ], mat);
-  const sign = textPlane('Hauptertäli', 2.6, 0.5, '#fff', '#1c5d99');
-  sign.position.set(0, 2.02, 1.56);
-  sign.scale.setScalar(0.8);
-  hut.add(sign);
-  return hut;
-}
-
-const TBAR_FEATURE = {
-  // (js/missions.js hides the game's own controls while this is true: at the loading point; the walk there keeps them)
-  ownControls: (run) => !!run.tb?.open,
-  setup(run) {
-    addStyle(run);
-    const strip = el('div', 'rs-strip');
-    const ok = el('i', 'ok'), best = el('i', 'best');
-    const span = 3; // s shown either side of the mark… the mark at 25 %
-    const X = (s) => 25 + (s / span) * 75;
-    ok.style.left = `${X(-TBAR.window)}%`; ok.style.width = `${X(TBAR.window) - X(-TBAR.window)}%`;
-    best.style.left = `${X(-TBAR.perfect)}%`; best.style.width = `${X(TBAR.perfect) - X(-TBAR.perfect)}%`;
-    strip.append(ok, best);
-    const bars = [el('i', 'bar'), el('i', 'bar')];
-    strip.append(...bars);
-    const hand = el('button', 'rs-btn', 'Hand over!');
-    hand.type = 'button';
-    const hud = bottomHud(run, [strip, hand]);
-    run.listen(hand, 'pointerdown', (e) => { e.preventDefault(); TBAR_FEATURE.press(run); });
-    const canvas = document.getElementById('canvas-container');
-    run.listen(canvas, 'pointerdown', () => { if (run.tb.open) TBAR_FEATURE.press(run); });
-    // the hand-over in the register (js/actions.js): the gamepad's A; the keys themselves are key() below's, the touch
-    // screens tap the button or the view
-    run.actions([{ id: 'tbar-hand', label: 'Hand over the bar', keys: ['Space', 'Enter', 'KeyJ', 'KeyF'], kbd: ['Space'], keyboard: false, pad: 'a', touch: false, when: () => !!run.tb?.open, run: () => TBAR_FEATURE.press(run) }]);
-
-    const { suit, gear } = skierGeometries();
-    const suitMesh = new THREE.InstancedMesh(suit, guestMat(), MAX_SKIERS), gearMesh = new THREE.InstancedMesh(gear, guestMat(), MAX_SKIERS);
-    const rodMesh = new THREE.InstancedMesh(mergeGeometries([box(0.05, 1, 0.05, 0, -0.5, 0, '#55585c'), box(1, 0.06, 0.06, 0, -1, 0, '#2b2d30')]), litMat(), MAX_RODS);
-    const c = new THREE.Color();
-    for (let i = 0; i < MAX_SKIERS; i++) suitMesh.setColorAt(i, c.set(SUITS[i % SUITS.length]));
-    for (const m of [suitMesh, gearMesh, rodMesh]) { m.count = 0; m.frustumCulled = false; m.castShadow = true; run.group.add(run.storage(m)); }
-
-    const hut = buildHut();
-    hut.position.set(TBAR.hut.x, 0, TBAR.hut.z);
-    hut.rotation.y = Math.atan2(TBAR.right.x, TBAR.right.z); // (its front to the lane)
-    run.group.add(hut);
-    const worker = buildWorker(run, 'liftman', 'm04');
-    run.tb = { hud, strip, bars, span, X, suitMesh, gearMesh, rodMesh, hut, worker, open: false, music: new Laendler(run), control: null, base: null, t0: 0, kick: null, kickT: 0, particles: null, m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ'), p: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1), probe: {}, camK: 0 };
-    const pb = new ParticleBatch(run.scene);
-    run.storage(pb.mesh);
-    run.tb.particles = pb;
-    run.cleanups.push(() => pb.dispose());
-  },
-  placeWorld(run) {
-    const tb = run.tb;
-    tb.hut.position.y = groundHeight(TBAR.hut.x, TBAR.hut.z) - 0.1;
-  },
-  reset(run) {
-    const tb = run.tb;
-    TBAR_FEATURE.release(run);
-    tb.open = false; tb.hud.show(false); placeWorker(tb.worker, false);
-    tb.suitMesh.count = tb.gearMesh.count = tb.rodMesh.count = 0;
-    run.state.game = null;
-    holdPlayer(run, false);
-    TBAR_FEATURE.placeWorld(run);
-  },
-  /** The lift back to its own clock */
-  release(run) {
-    const tb = run.tb, c = tb.control;
-    if (c) { c.clock.speed = tb.base; c.clock.kick = null; }
-    tb.control = null;
-  },
-  teardown(run) {
-    TBAR_FEATURE.release(run);
-    run.tb.music.stop();
-    holdPlayer(run, false);
-  },
-  open(run) {
-    const tb = run.tb;
-    tb.open = true;
-    run.state.game = createTbarGame(11);
-    holdPlayer(run, true);
-    placeWorker(tb.worker, true, TBAR.spot.x, TBAR.spot.z, Math.atan2(-TBAR.right.x, -TBAR.right.z));
-    tb.worker.eye = { x: TBAR.load.x, y: groundHeight(TBAR.load.x, TBAR.load.z) + 1.3, z: TBAR.load.z }; // (the pair at the loading point)
-    tb.hud.show(true);
-    // the game takes over the real lift: the clock so that bar `count - 1` is firstGap short of the loading point (the
-    // bars after it come round spacing by spacing)
-    const c = LIFT_CONTROLS.get(TBAR_LIFT_ID);
-    if (c) {
-      tb.control = c; tb.base = c.clock.speed;
-      c.clock.speed = 0;
-      tb.t0 = ((TBAR.loadS - TBAR.firstGap - (c.count - 1) * c.spacing) % c.loopLen + c.loopLen) % c.loopLen;
-    }
-  },
-  press(run) {
-    const g = run.state.game;
-    if (!g || run.phase !== 'running' || g.done) return;
-    tbarHandOver(g);
-    run.tb.worker.gest = 'hand'; run.tb.worker.gestT = 0.35;
-  },
-  key(run, e) {
-    if (!run.tb.open) return;
-    if (['Space', 'Enter', 'KeyJ', 'KeyF'].includes(e.code) && run.phase !== 'intro') { swallow(e); if (!e.repeat) TBAR_FEATURE.press(run); }
-  },
-  events(run, g) {
-    const tb = run.tb, H = tb.hud;
-    for (const e of g.events) {
-      if (e.kind === 'perfect') { H.flash('Perfect! +2'); blip(run, 'good'); }
-      else if (e.kind === 'good') { H.flash('Up they go +2'); blip(run, 'pock'); }
-      else if (e.kind === 'knock') {
-        H.flash(e.early ? 'Too early: whoops, down he goes!' : 'Too late: the bar got him!', true);
-        blip(run, 'thud');
-        const y = groundHeight(TBAR.load.x, TBAR.load.z);
-        for (let i = 0; i < 14; i++) {
-          const a = Math.random() * 6.28;
-          tb.particles.spawn({ x: TBAR.load.x, y: y + 0.3, z: TBAR.load.z, vx: Math.cos(a) * 1.8, vy: 1.5 + Math.random() * 2.5, vz: Math.sin(a) * 1.8, gravity: 6, life: 0.9, size0: 0.25, size1: 0.8, alpha: 0.9, r: 1, g: 1, b: 1, kind: 'smoke' });
-        }
-      } else if (e.kind === 'empty') { H.flash('Empty bar!', true); blip(run, 'bad'); } else if (e.kind === 'nobody') { H.flash('Nobody in place yet', true); }
-      if (e.kind === 'knock' || e.kind === 'empty') { tb.kick = e.bar; tb.kickT = 2.4; }
-    }
-    g.events.length = 0;
-  },
-  update(run, ctx, dt) {
-    const tb = run.tb;
-    // the radio plays from the moment the player is near
-    if (run.phase !== 'done') tb.music.update(laendlerLevel(Math.hypot(ctx.x - TBAR.hut.x, ctx.z - TBAR.hut.z)));
-    if (!tb.open && run.def.objectives[run.index]?.id === 'operate' && live(run)) TBAR_FEATURE.open(run);
-    const g = run.state.game;
-    if (!g || run.phase !== 'running') return;
-    tbarStep(g, Math.min(dt, 0.1));
-    TBAR_FEATURE.events(run, g);
-  },
-  after(run, ctx, dt) {
-    const tb = run.tb, g = run.state.game;
-    if (run.phase === 'done') { tb.music.stop(); tb.hud.show(false); }
-    poseWorker(tb.worker, dt);
-    tb.particles.update(dt, ctx.camera);
-    if (!tb.open || !g) return;
-    const c = tb.control, { m, q, e, p, s, probe } = tb;
-    if (c) {
-      c.clock.t = (tb.t0 + g.s) % c.loopLen;
-      tb.kickT = Math.max(0, tb.kickT - dt);
-      if (tb.kickT > 0) {
-        // the bar nobody took swings wildly, dying away
-        c.clock.kick = { index: c.count - 1 - tb.kick, value: Math.sin(tb.kickT * 9) * 0.5 * (tb.kickT / 2.4) };
-      } else c.clock.kick = null;
-    }
-    // --- the skiers ---
-    const yaw = TBAR.heading, D = TBAR.dir, R = TBAR.right;
-    let n = 0, rods = 0;
-    const put = (x, z, h, sideOff, pitch, id, scale = 1, roll = 0) => {
-      if (n >= MAX_SKIERS) return;
-      const px = x + R.x * sideOff, pz = z + R.z * sideOff;
-      e.set(pitch, h, roll);
-      q.setFromEuler(e);
-      s.setScalar(scale);
-      m.compose(p.set(px, groundHeight(px, pz) + 0.04, pz), q, s);
-      tb.suitMesh.setMatrixAt(n, m); tb.gearMesh.setMatrixAt(n, m);
-      tb.suitMesh.setColorAt(n, _col.set(SUITS[(id * 7 + (sideOff > 0 ? 3 : 0)) % SUITS.length]));
-      n++;
-    };
-    const scaleOf = (kind) => (kind === 'kids' ? 0.68 : 1);
-    // the lane: pairs behind the loading point
-    g.queue.forEach((pair) => {
-      const x = TBAR.load.x - D.x * pair.pos, z = TBAR.load.z - D.z * pair.pos;
-      const wob = Math.sin(g.t * 3 + pair.id) * 0.02;
-      put(x, z, yaw + wob, -0.48, 0, pair.id, scaleOf(pair.kind));
-      put(x, z, yaw - wob, 0.48, 0, pair.id, scaleOf(pair.kind));
-    });
-    // on the way up: under their bar
-    for (const a of g.sent) {
-      const on = g.s - a.s0;
-      if (on < 0 || on > 420) continue;
-      const q2 = c ? c.place(TBAR.loadS + on, probe) : null;
-      const x = q2 ? q2.x : TBAR.load.x + D.x * on, z = q2 ? q2.z : TBAR.load.z + D.z * on;
-      const h = q2 ? Math.atan2(q2.dx, q2.dz) : yaw;
-      put(x, z, h, -0.44, -0.12, a.id, scaleOf(a.kind));
-      put(x, z, h, 0.44, -0.12, a.id, scaleOf(a.kind));
-      if (q2 && rods < MAX_RODS) {
-        // the spring line from the bar on the rope down to the hips, the T across the seat
-        const top = q2.y - 3, hip = groundHeight(x, z) + 0.92 * scaleOf(a.kind);
-        e.set(0, h, 0); q.setFromEuler(e);
-        s.set(1, Math.max(0.1, top - hip), 1);
-        m.compose(p.set(x, top, z), q, s);
-        tb.rodMesh.setMatrixAt(rods++, m);
-      }
-    }
-    // down in the snow: skis in the air
-    for (const f of g.fallen) {
-      const k = clamp(f.t / 0.35, 0, 1), away = 0.9 + f.t * 0.4;
-      const x = TBAR.load.x + R.x * away, z = TBAR.load.z + R.z * away;
-      put(x, z, yaw + 0.5, -0.5, -1.45 * k, f.id, scaleOf(f.kind), 0.3 * Math.sin(f.t * 9) * (1 - k * 0.5));
-      put(x - D.x * 0.8, z - D.z * 0.8, yaw - 0.4, 0.5, -1.45 * k, f.id, scaleOf(f.kind), -0.2);
-    }
-    tb.suitMesh.count = tb.gearMesh.count = n;
-    tb.rodMesh.count = rods;
-    for (const im of [tb.suitMesh, tb.gearMesh, tb.rodMesh]) { im.instanceMatrix.needsUpdate = true; }
-    if (tb.suitMesh.instanceColor) tb.suitMesh.instanceColor.needsUpdate = true;
-    // --- the attendant's view: over the shoulder across the loading point, the lane to one side, the bars coming ---
-    const cam = ctx.camera, gy = groundHeight(TBAR.spot.x, TBAR.spot.z);
-    cam.position.set(TBAR.spot.x + R.x * 5.6 + D.x * 0.5, gy + 3.2, TBAR.spot.z + R.z * 5.6 + D.z * 0.5);
-    cam.up.set(0, 1, 0);
-    cam.lookAt(TBAR.load.x - D.x * 3.5 - R.x * 0.5, groundHeight(TBAR.load.x, TBAR.load.z) + 1.55, TBAR.load.z - D.z * 3.5 - R.z * 0.5);
-    cam.updateMatrixWorld();
-    // --- the HUD ---
-    const to = tbarTimeTo(g);
-    tb.bars.forEach((b, i) => {
-      const inS = i === 0 ? to : to + TBAR.spacing / tbarSpeed(g.t);
-      const pct = tb.X(inS);
-      b.hidden = pct > 100 || pct < 0 || (i === 0 && g.handled);
-      b.style.left = `${pct}%`;
-    });
-    const ready = tbarFrontReady(g);
-    tb.hud.set(`<b>${g.skiers}</b> ${tbarCardText(g, Math.max(0, Math.ceil(TBAR.length - g.t)), tbarSpeed(g.t).toFixed(1), ready)}`);
-  }
-};
-const _col = new THREE.Color();
+export const guestMat = () => Object.assign(litMat(), { side: THREE.DoubleSide });
 
 // =====================================================================================================================
-// 2. The waxing bench
+// 1. The waxing bench
 // =====================================================================================================================
 const WW = 640, WH = 430;
 const SKI_X0 = 48, SKI_X1 = 592, SKI_Y = [190, 262], SKI_H = 34, SWATCH_Y = 356;
@@ -978,4 +649,4 @@ const MARSHAL_FEATURE = {
   }
 };
 
-export const RESORT_FEATURES = { tbarAttendant: TBAR_FEATURE, waxBench: WAX_FEATURE, parkingMarshal: MARSHAL_FEATURE };
+export const RESORT_FEATURES = { waxBench: WAX_FEATURE, parkingMarshal: MARSHAL_FEATURE };

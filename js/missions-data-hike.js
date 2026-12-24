@@ -382,10 +382,12 @@ export const JOERISEEN_STAGES = stages(JOERISEEN_ROUTE, 5, [
   'Up from the Wägerhus', 'Into the Winterlücke', 'On up the slope', 'Over the Jöriflüelafurgga', 'Down to the Jöriseen'
 ]);
 const JO_START = JOERISEEN_ROUTE[0];
+// (up from the Wägerhus, on the slope to the Winterlücke, under the Jöriflüelafurgga)
+export const JOERISEEN_CUTS = [[360, 720], [1380, 1790], [3100, 3430]];
 export const JOERISEEN_MISSION = {
   id: 'joeriseen',
   title: 'The hike to the Jöriseen',
-  intro: 'A clear day at the Wägerhus on the Flüelastrasse, and behind the ridge a score of small lakes under the Jörigletscher. Follow the red and white waymarks up and over; the quicker you are, the more you score. Hold Space to go quicker for as long as your breath lasts; it comes back at a steady pace, and quicker standing.',
+  intro: 'A clear day at the Wägerhus on the Flüelastrasse, and behind the ridge a score of small lakes under the Jörigletscher. Follow the red and white waymarks up and over; the quicker you are, the more you score. Hold Space to go quicker for as long as your breath lasts; it comes back at a steady pace, and quicker standing. Stone men mark three shortcuts straight up: shorter, but loose, for a steady step only.',
   mode: 'person',
   season: 'summer',
   time: 'midday',
@@ -402,7 +404,7 @@ export const JOERISEEN_MISSION = {
   finish: 'Boots off at the Jöriseen: the water is as cold as it looks.',
   start: { x: JO_START[0], z: JO_START[1], heading: headingTo(JOERISEEN_ROUTE[0], JOERISEEN_ROUTE[Math.min(3, JOERISEEN_ROUTE.length - 1)]) },
   props: [],
-  createState() { return { hike: createHike(JOERISEEN_ROUTE), calm: null }; },
+  createState() { return { hike: createHike(JOERISEEN_ROUTE, JOERISEEN_CUTS), calm: null }; },
   score: (state) => hikeScore(state.hike),
   summary(state) {
     const h = state.hike, t = Math.round(h.arrivedAt ?? h.time);

@@ -24,11 +24,12 @@ export const GROUNDS = {
   gravel: { mu: 0.68, wet: 0.6, roll: 0.22, paved: false },
   grass: { mu: 0.56, wet: 0.42, roll: 0.5, paved: false },
   snowRoad: { mu: 0.55, wet: 0.5, roll: 0.08, paved: true },
-  snow: { mu: 0.38, wet: 0.34, roll: 0.8, paved: false }
+  snow: { mu: 0.38, wet: 0.34, roll: 0.8, paved: false },
+  ice: { mu: 0.28, wet: 0.18, roll: 0.04, paved: false } // (the lake's, with a little snow blown over it)
 };
 /** The ground of `surface` ('road' | 'gravel' | 'grass') in the season, `wet` 0..1 (js/weather.js), into `out` */
 export function groundOf(surface, { winter = false, wet = 0 } = {}, out = {}) {
-  const g = winter ? (surface === 'road' ? GROUNDS.snowRoad : GROUNDS.snow) : GROUNDS[surface] || GROUNDS.grass;
+  const g = surface === 'ice' ? GROUNDS.ice : winter ? (surface === 'road' ? GROUNDS.snowRoad : GROUNDS.snow) : GROUNDS[surface] || GROUNDS.grass;
   out.mu = g.mu + (g.wet - g.mu) * clamp(wet, 0, 1);
   // (a track trodden and driven on is firmer than the open snow)
   if (winter && surface === 'gravel') out.mu *= 1.18;

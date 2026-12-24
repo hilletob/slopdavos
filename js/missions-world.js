@@ -355,7 +355,7 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
       ctx.beginPath(); ctx.moveTo(-g * 0.6, -g * 0.6); ctx.lineTo(g * 0.95, -g * 0.15); ctx.moveTo(-g * 0.25, g * 0.15); ctx.quadraticCurveTo(g * 0.35, g * 0.6, g * 0.95, g * 0.3); ctx.stroke();
       break;
     }
-    case 'tbar': { // a T-bar hanging from the rope (js/missions-data-resort.js)
+    case 'tbar': { // a T-bar hanging from the rope (js/missions-data-tbar.js)
       ctx.lineWidth = g * 0.15;
       ctx.beginPath(); ctx.moveTo(-g * 0.95, -g * 0.7); ctx.lineTo(g * 0.95, -g * 0.4); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, -g * 0.55); ctx.lineTo(0, g * 0.6); ctx.moveTo(-g * 0.6, g * 0.6); ctx.lineTo(g * 0.6, g * 0.6); ctx.stroke();

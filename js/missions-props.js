@@ -10,7 +10,7 @@ import {
 // js/missions-props.js
 // What the missions (js/missions.js) put into the world: the pulsing target marker, the zone rings on the ground, the
 // injured skier and the helper waving, the crashed motorbike, the Kantonspolizei patrol car (standing, or worn by the
-// player's car), the traffic cones, the avalanche launcher on the player's shoulder and a Rega H145 flown by script.
+// player's car), the traffic cones, a shell's glow and a Rega H145 flown by script.
 // Every prop is one or a few meshes with the city's materials; the figures are merged boxes and capsules with vertex
 // colours (one draw call each). Nothing in here is visible outside a mission.
 
@@ -237,21 +237,6 @@ export function createPoliceCar() {
   root.userData.lightbar = bar;
   root.userData.wheels = wheels;
   return root;
-}
-
-// --- The avalanche launcher on the player's shoulder: a tube with its sight and a shoulder rest ----------------------
-export function createLauncher() {
-  const parts = [
-    place(painted(new THREE.CylinderGeometry(0.065, 0.075, 1.5, 14, 1, true), 0x3b4a3a), 0, 0, 0.1, Math.PI / 2), // the tube, along +z
-    place(painted(new THREE.CylinderGeometry(0.09, 0.07, 0.18, 14), 0x2a2f2a), 0, 0, 0.9, Math.PI / 2), // the muzzle flare
-    place(box(0.05, 0.14, 0.22, 0x1f2320), 0.09, 0.12, 0.25), // the sight
-    place(box(0.08, 0.1, 0.3, 0x5a4634), 0, -0.1, -0.2), // the grip
-    place(box(0.1, 0.16, 0.08, 0x1f2320), 0, -0.02, -0.62) // the shoulder rest
-  ];
-  const mesh = new THREE.Mesh(mergeGeometries(parts.map((g) => g.index ? g.toNonIndexed() : g)), metalMaterial());
-  mesh.castShadow = true;
-  mesh.name = 'MissionLauncher';
-  return mesh;
 }
 
 // The shell in flight: a small glowing tracer

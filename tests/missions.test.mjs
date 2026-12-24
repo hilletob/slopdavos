@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  MISSIONS, getMission, DISCHMA_MISSION, REGA_MISSION, LAWINEN_MISSION, SPITAL_PAD,
-  samplePolyline, polylineLength, markGroomed, doneFraction, nearestUndone, relativeBearing, formatTime, formatDistance,
-  simulateShot, inZone, findLoipe, pointOnRun, recordBestTime, readBestTimes, bestTimeKey, BEST_TIMES_KEY, SAMPLE_STEP
+  MISSIONS, getMission, REGA_MISSION, SPITAL_PAD,
+  relativeBearing, formatTime, formatDistance,
+  pointOnRun, recordBestTime, readBestTimes, bestTimeKey, BEST_TIMES_KEY
 } from '../js/missions-data.js';
 
 // (js/missions-data.js is three.js-free: the definitions and the progress logic run on synthetic frames here)
 
 const frame = (over = {}) => ({
   mode: 'snowcat', x: 0, y: 0, z: 0, heading: 0, speed: 0, verticalSpeed: 0, agl: 0, tillerRaised: false, tillerLift: 0,
-  segs: { array: new Float32Array(0), count: 0 }, highBeam: false, blueLight: false, night: false, dt: 0.1, t: 0, shooter: null, rega: null, ...over
+  segs: { array: new Float32Array(0), count: 0 }, highBeam: false, blueLight: false, night: false, dt: 0.1, t: 0, rega: null, ...over
 });
 const memoryStorage = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
 
@@ -40,117 +40,11 @@ test('every mission is complete: id, title, intro, mode, start and checkable obj
   assert.equal(getMission('nope'), null);
 });
 
-test('a polyline is sampled every 10 m, its end included', () => {
-  const pts = [0, 0, 100, 0, 100, 36];
-  assert.equal(polylineLength(pts), 136);
-  const s = samplePolyline(pts, SAMPLE_STEP);
-  assert.equal(s.length, 15); // 0, 10, ... 130 and the end at 136
-  assert.deepEqual([s[0].x, s[0].z], [0, 0]);
-  assert.deepEqual([Math.round(s[10].x), Math.round(s[10].z)], [100, 0]);
-  assert.deepEqual([s.at(-1).x, s.at(-1).z, s.at(-1).s], [100, 36, 136]);
-  assert.deepEqual(samplePolyline([1, 2]), []);
-});
-
-test('groom segments mark the samples within 2.5 m, and only the new segments are looked at', () => {
-  const samples = samplePolyline([0, 0, 100, 0]);
-  // a pass 1 m beside the track from x = 0 to 45, in 0.5 m steps (the groom map's STEP)
-  const segs = [];
-  for (let x = 0; x < 45; x += 0.5) segs.push(x, 1, x + 0.5, 1, 12, 1);
-  const array = new Float32Array(segs), count = segs.length / 6;
-  assert.equal(markGroomed(samples, array, 0, count), 5); // x = 0, 10, 20, 30, 40
-  assert.equal(markGroomed(samples, array, 0, count), 0, 'nothing new');
-  assert.ok(Math.abs(doneFraction(samples) - 5 / 11) < 1e-9);
-  // a pass 3 m off the track grooms nothing
-  const far = new Float32Array([50, 3, 60, 3, 12, 1]);
-  assert.equal(markGroomed(samples, far, 0, 1), 0);
-  assert.deepEqual([nearestUndone(samples, 44, 0).x, nearestUndone(samples, 1000, 0).x], [50, 100]);
-});
-
-test('the Dischma mission reads the groom map frame by frame and finishes at 90 %', () => {
-  const m = DISCHMA_MISSION;
-  const state = m.createState();
-  assert.ok(state.loipe, 'the Dischma Loipe exists in the geodata');
-  assert.match(state.loipe.name, /Dischma/);
-  assert.ok(state.length > 1500 && state.length < 3000, `a 2-3 km stretch, not ${state.length}`);
-  assert.ok(state.samples.length > 150);
-  assert.ok(m.start.x > 700, 'starts in the Dischma valley');
-  // nothing groomed yet, the tiller up: the hint
-  let view = m.objectives[0].check(frame({ tillerRaised: true }), state);
-  assert.equal(view.done, false);
-  assert.equal(view.hint, 'Lower the tiller [F]');
-  // the track setter folded up: asked for once the tiller is down, but the trail counts without it
-  assert.match(m.objectives[1].check(frame({ setterRaised: true }), state).hint, /^Lower the track setter \[T\]/);
-  assert.equal(m.objectives[1].check(frame({ setterRaised: false }), state).hint, null);
-  assert.ok(view.target && Math.hypot(view.target.x - state.samples[0].x, view.target.z - state.samples[0].z) < 1e-9);
-  // the groomer drives the whole track: one segment per sample pair, exactly on the line
-  const pts = state.loipe.pts;
-  const segs = [];
-  for (let i = 2; i < pts.length; i += 2) segs.push(pts[i - 2], pts[i - 1], pts[i], pts[i + 1], 12, 1);
-  const array = new Float32Array(segs);
-  // the first third only
-  const third = Math.floor(segs.length / 6 / 3);
-  m.update(frame({ segs: { array, count: third } }), state);
-  view = m.objectives[0].check(frame(), state);
-  assert.equal(view.done, true);
-  view = m.objectives[1].check(frame(), state);
-  assert.equal(view.done, false);
-  assert.match(view.text, /^Trail \d+ % groomed/);
-  assert.ok(view.progress > 0.2 && view.progress < 0.6);
-  assert.ok(view.target, 'the arrow points to the next unprepared section');
-  // the rest
-  m.update(frame({ segs: { array, count: segs.length / 6 } }), state);
-  view = m.objectives[1].check(frame(), state);
-  assert.equal(view.done, true);
-  assert.equal(view.progress, 1);
-  assert.equal(view.target, null);
-});
-
 test('the Rega rescue starts on the Spital\'s pad and is judged by points (js/missions-data-rega.js, tests/missions-rega.test.mjs)', () => {
   const m = REGA_MISSION;
   assert.deepEqual([m.start.x, m.start.z, m.start.onGround], [SPITAL_PAD.x, SPITAL_PAD.z, true]);
   assert.deepEqual([m.scoreMode, m.rules, m.board], [true, 2, 'rega-rettung-2']);
   assert.equal(m.objectives[0].check(frame({ mode: 'helicopter', x: 1000, z: 2000, agl: 60, night: true }), m.createState()).hint, 'Turn on the searchlight [L]');
-});
-
-test('the avalanche mission: four zones in turn, a miss costs a shell, no shells left fails it', () => {
-  const m = LAWINEN_MISSION;
-  assert.equal(m.zones.length, 4);
-  assert.deepEqual(m.features, ['shooter']);
-  for (const z of m.zones) assert.ok(z.r >= 15 && z.r <= 25);
-  const state = m.createState();
-  assert.equal(state.ammo, 12);
-  let view = m.objectives[0].check(frame({ mode: 'person' }), state);
-  assert.equal(view.done, false);
-  assert.equal(view.target.style, 'hazard');
-  assert.equal(view.fail, null);
-  // the runtime reports the shooter through the frame
-  m.update(frame({ shooter: { shots: 3, hits: 1, misses: 2, ammo: 9, inFlight: false } }), state);
-  assert.equal(m.objectives[0].check(frame(), state).done, true);
-  view = m.objectives[1].check(frame(), state);
-  assert.equal(view.done, false);
-  assert.match(view.text, /9 rounds left · 2 missed/);
-  m.update(frame({ shooter: { shots: 12, hits: 2, misses: 10, ammo: 0, inFlight: true } }), state);
-  assert.equal(m.objectives[2].check(frame(), state).fail, null, 'the last shell is still flying');
-  m.update(frame({ shooter: { shots: 12, hits: 2, misses: 10, ammo: 0, inFlight: false } }), state);
-  assert.equal(m.objectives[2].check(frame(), state).fail, 'Out of ammo');
-  assert.deepEqual(m.summary(state), ['12 shots · 2 hits · 10 missed']);
-});
-
-test('a shell falls on the ground where gravity takes it', () => {
-  const flat = () => 0;
-  const hit = simulateShot({ x: 0, y: 0, z: 0 }, { x: 0, y: 50, z: 50 }, flat, { dt: 0.01 });
-  // range of a 45° shot at 70.7 m/s: v² sin(2a) / g = 5000 / 9.81 = 509.7 m, flight 2 v_y / g = 10.19 s
-  assert.ok(Math.abs(hit.z - 509.7) < 3, `range ${hit.z}`);
-  assert.ok(Math.abs(hit.t - 10.19) < 0.05);
-  assert.equal(hit.x, 0);
-  // a slope rising 1:1 ahead (20 m below the muzzle at the start) stops it after 4.9 t² = 20: t = 2.02 s, z = 101 m
-  const slope = (x, z) => z - 20;
-  const onSlope = simulateShot({ x: 0, y: 0, z: 0 }, { x: 0, y: 50, z: 50 }, slope, { dt: 0.01 });
-  assert.ok(Math.abs(onSlope.z - 101) < 2, `on the slope at ${onSlope.z}`);
-  assert.ok(Math.abs(onSlope.y - (onSlope.z - 20)) < 0.5);
-  assert.equal(simulateShot({ x: 0, y: 1000, z: 0 }, { x: 0, y: 500, z: 0 }, flat, { maxT: 1 }), null);
-  assert.equal(inZone({ x: 10, z: 10, r: 5 }, 13, 13), true);
-  assert.equal(inZone({ x: 10, z: 10, r: 5 }, 14, 14), false);
 });
 
 test('time and distance formats, the bearing for the arrow', () => {
@@ -183,11 +77,7 @@ test('best times are kept per mission and variant, and only improve', () => {
   assert.deepEqual(readBestTimes(null), {});
 });
 
-test('the geodata lookups find the Loipe and a point on a run', () => {
-  const l = findLoipe({ ids: ['w1034080622'] });
-  assert.equal(l.id, 'w1034080622');
-  assert.ok(findLoipe({ ids: ['nope'], namePattern: /Dischma/, xMin: 700 }).length > 500);
-  assert.equal(findLoipe({ ids: ['nope'], namePattern: /no such loipe/ }), null);
+test('the geodata lookup finds a point on a run', () => {
   const a = pointOnRun('w29262638', 0), b = pointOnRun('w29262638', 1), mid = pointOnRun('w29262638', 0.5);
   assert.ok(a && b && mid);
   assert.ok(Math.hypot(mid.x - a.x, mid.z - a.z) > 100 && Math.hypot(mid.x - b.x, mid.z - b.z) > 100);

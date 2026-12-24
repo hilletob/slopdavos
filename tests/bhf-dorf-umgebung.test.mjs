@@ -5,7 +5,7 @@ import {
 } from '../js/bhf-dorf-umgebung-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { BUS_BAY_MARKS } from '../js/bus-bays.js';
-import { GIPFELI_HOTELS } from '../js/missions-data-local.js';
+import { GIPFELI_STOPS } from '../js/missions-data-gipfeli.js';
 import { PICKUP, ESCORT_SEED } from '../js/missions-data-wef.js';
 import { HELDSTAB, QUAD, QUAD_START } from '../js/missions-data-rural.js';
 import { groundHeight } from '../js/terrain.js';
@@ -174,10 +174,9 @@ test('the neighbours kept: the tracks\' clearance, the bus bays, the roads, the 
     if (!['secondary', 'residential'].includes(r.kind)) continue;
     for (const o of outlines()) for (const [x, z] of o) assert.ok(lineDistance(r.pts, x, z) > r.width / 2 + 0.5, `${r.name}: ${x}, ${z} on the road`);
   }
-  // the missions' places: none in an outline, their zones clear of the walls (the Montana's stop on the road reached
-  // 7.0 m to OSM's corner of the DacCapo, 6.7 m to the surveyed one: half a metre of slack)
+  // the missions' places: none in an outline, their zones clear of the walls
   const places = [
-    { ...GIPFELI_HOTELS.find((h) => h.id === 'montana').road, what: 'the gipfeli\'s Montana stop' },
+    ...GIPFELI_STOPS.map((q) => ({ x: q.x, z: q.z, r: 1.4, what: `the Gipfeli round's place ${q.i}` })),
     { ...PICKUP, what: 'the escort\'s pickup' },
     { ...QUAD_START, r: 2, what: 'the quad\'s start' }, { ...QUAD.finish, what: 'the quad\'s finish' },
     { x: ESCORT_SEED[0], z: ESCORT_SEED[1], r: 2, what: 'the escort\'s lane' }

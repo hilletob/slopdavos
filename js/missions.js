@@ -1,13 +1,13 @@
 import * as THREE from 'three/webgpu';
-import { MISSIONS, getMission, SPITAL_PAD, LAUNCHER, formatTime, formatDistance, relativeBearing, bestTimeKey, readBestTimes, recordBestTime, simulateShot, inZone, scoreText } from './missions-data.js';
-import { createTargetMarker, createZoneRing, drapeRing, createAimMarker, createLauncher, createShell, createPoliceCar, PROP_BUILDERS, slopeQuaternion } from './missions-props.js';
+import { MISSIONS, getMission, SPITAL_PAD, formatTime, formatDistance, relativeBearing, bestTimeKey, bestVariant, readBestTimes, recordBestTime, scoreText } from './missions-data.js';
+import { createTargetMarker, createZoneRing, drapeRing, createPoliceCar, PROP_BUILDERS, slopeQuaternion } from './missions-props.js';
 import { setLightbar } from './actor-models.js';
-import { ParticleBatch, MissionAudio, CameraShake, FX_SHARE } from './missions-fx.js';
-import { surfaceHeight, groundHeight, groundNormal } from './terrain.js';
+import { MissionAudio } from './missions-fx.js';
+import { surfaceHeight, groundNormal } from './terrain.js';
 import { groomMap } from './groom-map.js';
 import { HELIPAD, buildHelipad } from './helipad.js';
 import { TELEPORT_LOCATIONS, isTypingInField } from './city-config.js';
-import { setWorldCenter, QUALITY } from './quality.js';
+import { setWorldCenter } from './quality.js';
 import { releaseRenderState } from './gpu-memory.js';
 import { MissionManager, worldCellsReady, ownsControls, OWN_CONTROLS_CLASS } from './missions-manager.js';
 import { bestScoreOf, createProgressStore, missionPin, missionMedals, MEDAL_LABELS, entryPoints, medalText, upToPointsText, pointsText, modeSwitchText, medalLimitText, pointsOfText, stepsText, timeText, bestText, firstBestText, newBestText, awardNotesText } from './missions-progress.js';
@@ -17,11 +17,16 @@ import { gameClock, formatClock, dayText } from './game-clock.js';
 import { missionOpen, closedText, nextOpening, listGroups, searchMatches } from './mission-windows.js';
 import { t as translateUI, setLocalizedText } from './i18n.js';
 import { SNOW_FEATURES } from './missions-snow.js';
-import { ICE_FEATURES } from './missions-ice.js';
+import { CURLING_FEATURES } from './missions-curling.js';
 import { FUN_FEATURES } from './missions-fun.js';
 import { GOLF_FEATURES } from './missions-golf.js';
 import { SLEDGE_FEATURES } from './missions-sledge.js';
 import { MINE_FEATURES } from './missions-mine.js';
+import { APRES_FEATURES } from './missions-apres.js';
+import { EXBAR_FEATURES } from './missions-exbar.js';
+import { GIPFELI_FEATURES } from './missions-gipfeli.js';
+import { RACLETTE_FEATURES } from './missions-raclette.js';
+import { SLIDE_FEATURES } from './missions-slide.js';
 import { LOCAL_FEATURES } from './missions-local.js';
 import { WORK_FEATURES } from './missions-work.js';
 import { ALPENROSEN_FEATURES } from './missions-alpenrosen.js';
@@ -30,6 +35,7 @@ import { MOWING_FEATURES } from './missions-mowing.js';
 import { REFUSE_FEATURES } from './missions-refuse.js';
 import { SPORT_FEATURES } from './missions-sport.js';
 import { RESORT_FEATURES } from './missions-resort.js';
+import { TBAR_FEATURES } from './missions-tbar.js';
 import { GASTRO_FEATURES } from './missions-gastro.js';
 import { OUTDOOR_FEATURES } from './missions-outdoor.js';
 import { HIKE_FEATURES } from './missions-hike.js';
@@ -40,6 +46,10 @@ import { WEF_FEATURES } from './missions-wef.js';
 import { RURAL_FEATURES } from './missions-rural.js';
 import { CARE_FEATURES } from './missions-care.js';
 import { SNOWSHOE_FEATURES } from './missions-snowshoe.js';
+import { IBEX_FEATURES } from './missions-ibex.js';
+import { BIO_FEATURES } from './missions-bio.js';
+import { SQUIRREL_FEATURES } from './missions-squirrel.js';
+import { MUSHROOM_FEATURES } from './missions-mushrooms.js';
 import { PARAGLIDE_FEATURES } from './missions-paraglide.js';
 import { RINK_FEATURES } from './missions-rink.js';
 import { SPLITBOARD_FEATURES } from './missions-splitboard.js';
@@ -52,6 +62,9 @@ import { PHARMACY_FEATURES } from './missions-pharmacy.js';
 import { POST_FEATURES } from './missions-post.js';
 import { JETPACK_FEATURES } from './missions-jetpack.js';
 import { VICTORIA_FEATURES } from './missions-victoria.js';
+import { SKATING_FEATURES } from './missions-skating.js';
+import { LOIPE_FEATURES } from './missions-loipe.js';
+import { AVALANCHEUR_FEATURES } from './missions-avalancheur.js';
 import { HELIBLAST_FEATURES } from './missions-heliblast.js';
 import { ZAMBONI_FEATURES } from './missions-zamboni.js';
 import { SAMD_FEATURES } from './missions-samd.js';
@@ -316,7 +329,7 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
     meta.append(score);
     const payLine = upToPayText(m); // (what it pays: "Wage up to Fr. 240")
     if (payLine) meta.append(el('span', 'mission-list-pay', payLine));
-    const b = best[bestTimeKey(m.id)];
+    const b = best[bestTimeKey(m.id, bestVariant(m))];
     if (m.scoreMode) { const best = bestScoreOf(entry, m); if (best !== null) meta.append(el('span', 'mission-list-best', scoreText(m, best))); }
     else if (Number.isFinite(b)) meta.append(el('span', 'mission-list-best', formatTime(b)));
     if (m.licence && progress.hasLicence(m.licence.id)) { const tag = el('span', 'mission-list-licence', m.licence.badge || m.licence.name); tag.title = m.licence.held; meta.append(tag); } // (its exam passed)
@@ -451,7 +464,7 @@ class MissionRun {
     // (a race with other players, js/race-session.js: the countdown arms the stopwatch, the others ride as ghosts)
     this.hooks = race ? { ...hooks, race } : hooks;
     this.night = !!night && !!def.nightTime;
-    this.bestKey = bestTimeKey(def.id, this.night ? 'night' : null);
+    this.bestKey = bestTimeKey(def.id, bestVariant(def, this.night));
     this.phase = 'intro'; // intro | ready | running | done | failed | aborted
     this.startedAt = 0;
     this.elapsed = 0;
@@ -601,7 +614,7 @@ class MissionRun {
       dist: el('span', 'mission-dist'),
       hint: el('div', 'mission-hint'),
       splits: el('ol', 'mission-splits'),
-      overlay: null, crosshair: null, fire: null
+      overlay: null
     };
     const menu = el('button', 'mission-menu', 'Missions');
     menu.type = 'button';
@@ -966,7 +979,7 @@ class MissionRun {
     this.group.removeFromParent();
     disposeTree(this.group);
     this.props.length = 0;
-    for (const node of [this.ui.hud, this.ui.overlay, this.ui.crosshair]) node?.remove();
+    for (const node of [this.ui.hud, this.ui.overlay]) node?.remove();
     if (globalThis.__slopdavosMission === this) globalThis.__slopdavosMission = null;
     this.hooks.releaseClock?.();
     this.hooks.race?.detach(this);
@@ -987,13 +1000,12 @@ class MissionRun {
       agl: p.y - ground, tillerRaised: !!cat?.tillerRaised, tillerLift: cat?.model?.tillerLift?.value ?? 0, setterRaised: !!cat && !cat.setterDown,
       segs: { array: groomMap.segs, count: groomMap.count }, highBeam: !!cm.highBeam, blueLight: !!this.features.policeCar && !!this.blueLight,
       night: this.night, dt, t: this.phase === 'running' ? now - this.startedAt : 0,
-      shooter: this.shooter ? { shots: this.shooter.shots, hits: this.shooter.hits, misses: this.shooter.misses, ammo: this.shooter.ammo, inFlight: !!this.shooter.shell } : null,
       camera: cs.camera
     };
   }
 
   inputDetected(cm, cs, ent) {
-    return Object.values(cm.keys).some(Boolean) || Math.abs(ent.speed || 0) > 0.3 || cs.isDragging || this.shooter?.firedOnce;
+    return Object.values(cm.keys).some(Boolean) || Math.abs(ent.speed || 0) > 0.3 || cs.isDragging;
   }
 
   update(dt, cm, cs) {
@@ -1204,165 +1216,8 @@ class MissionRun {
 
 // =====================================================================================================================
 // Features: the runtime extras a mission can ask for (def.features)
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 const FEATURES = {
-  // The avalanche launcher (lawinen-sprengen): aim with the camera, fire with Space / Enter / F, a click or the touch
-  // button; the shell flies ballistically with a smoke trail and comes down on the slope
-  shooter: {
-  // (js/missions.js hides the game's own controls while this is true: the whole run: the launcher is aimed by dragging and fired with Space, nobody walks)
-  ownControls: (run) => true,
-    setup(run) {
-      run.shooter = { shots: 0, hits: 0, misses: 0, ammo: run.def.ammo, shell: null, lastShot: -1e9, firedOnce: false, zoneIndex: 0 };
-      run.launcher = createLauncher();
-      run.shellMesh = createShell();
-      run.aimMarker = createAimMarker();
-      run.group.add(run.launcher, run.shellMesh, run.aimMarker);
-      // (room for the blast, the fracture line and the avalanche's core and powder cloud: ~600 at once on a desktop)
-      run.particles = new ParticleBatch(run.scene, { max: QUALITY.mobile ? 450 : 1000 });
-      run.storage(run.particles.mesh);
-      run.shake = new CameraShake();
-      // HUD: the crosshair with the elevation, the fire button on touch screens
-      const cross = el('div', 'mission-crosshair');
-      cross.append(el('span', 'mission-crosshair-ring'), el('span', 'mission-crosshair-dot'));
-      const info = el('div', 'mission-aim-info');
-      cross.append(info);
-      run.ui.crosshair = cross;
-      run.ui.aimInfo = info;
-      document.body.append(cross);
-      // the fire button on touch screens and the gamepad, the key bar (js/actions.js); Space would make the pedestrian
-      // jump: the jump button goes
-      run.button('up', null);
-      run.actions([
-        { id: 'fire', primary: true, label: 'Fire', icon: 'i-fire', keys: ['Space'], keyboard: false, pad: 'a', run: () => FEATURES.shooter.fire(run) },
-        { kind: 'hint', kbd: ['Drag'], label: 'Aim' }
-      ]);
-      // a click (not a drag) on the view fires too
-      let down = null;
-      const canvas = run.hooks.cameraSystem.camera && document.getElementById('canvas-container');
-      run.listen(canvas, 'pointerdown', (e) => { if (e.pointerType !== 'touch' && e.button === 0) down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
-      run.listen(canvas, 'pointerup', (e) => {
-        if (!down) return;
-        const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-        if (moved < 6 && performance.now() - down.t < 300) FEATURES.shooter.fire(run);
-        down = null;
-      });
-    },
-    // (the tube, the shell and the aim ring go with the run's group; the particles live in the scene itself)
-    teardown(run) {
-      run.particles.dispose();
-      const cs = run.hooks.cameraSystem;
-      cs.orbitYawOffset = 0;
-      cs.orbitPitchOffset = 0.09; // (js/cameras.js: the chase camera's own)
-      run.lastAim = null;
-    },
-    reset(run) {
-      const cs = run.hooks.cameraSystem;
-      cs.orbitYawOffset = 0;
-      cs.orbitPitchOffset = 0.68 - (26 - 5) / 45; // 26° up the slope to start with
-      Object.assign(run.shooter, { shots: 0, hits: 0, misses: 0, ammo: run.def.ammo, shell: null, lastShot: -1e9, firedOnce: false });
-      run.shellMesh.visible = false;
-      run.particles.clear();
-      run.shake.clear();
-    },
-    key(run, e) {
-      if (e.code === 'Space' || e.code === 'KeyF' || (e.code === 'Enter' && run.phase !== 'intro')) {
-        // (Space would make the pedestrian jump: the controllers never see it during this mission)
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (!e.repeat) FEATURES.shooter.fire(run);
-      }
-    },
-    // The aim: the direction of the drag-orbit (yaw) and its pitch as the elevation (drag up: aim higher), 5-50°
-    aim(run, ctx) {
-      const cs = run.hooks.cameraSystem;
-      const yaw = ctx.heading + (cs.orbitYawOffset || 0);
-      const elev = (5 + (0.68 - (cs.orbitPitchOffset ?? 0.09)) * 45) * Math.PI / 180;
-      const muzzle = { x: ctx.x + Math.cos(yaw) * 0.3 + Math.sin(yaw) * 0.35, y: ctx.y + 1.45, z: ctx.z - Math.sin(yaw) * 0.3 + Math.cos(yaw) * 0.35 };
-      const c = Math.cos(elev);
-      return { muzzle, dir: { x: Math.sin(yaw) * c, y: Math.sin(elev), z: Math.cos(yaw) * c }, yaw, elev };
-    },
-    // Over the shoulder, along the line of the tube: the crosshair in the middle of the screen is the launch line; the
-    // blasts' pressure waves shake it when they arrive
-    after(run, ctx, dt) {
-      // (the particles run on after the finish: the last avalanche rolls out under the dialog)
-      run.particles.update(dt, ctx.camera);
-      const aim = run.lastAim;
-      if (!aim || ctx.mode !== 'person' || run.phase === 'intro') return;
-      const cam = ctx.camera, d = aim.dir, h = Math.hypot(d.x, d.z) || 1;
-      cam.position.set(aim.muzzle.x - (d.x / h) * 4.2 - (d.z / h) * 0.9, aim.muzzle.y + 0.55 - d.y * 1.5, aim.muzzle.z - (d.z / h) * 4.2 + (d.x / h) * 0.9);
-      cam.lookAt(aim.muzzle.x + d.x * 300, aim.muzzle.y + d.y * 300, aim.muzzle.z + d.z * 300);
-      cam.updateMatrixWorld();
-      run.shake.apply(cam, dt);
-    },
-    fire(run) {
-      if (run.phase === 'intro' || run.phase === 'done' || run.phase === 'failed' || run.phase === 'aborted') return;
-      const s = run.shooter, now = performance.now();
-      if (s.shell || s.ammo <= 0 || now - s.lastShot < LAUNCHER.reloadS * 1000 || !run.lastAim) return;
-      const { muzzle, dir } = run.lastAim;
-      s.shell = { x: muzzle.x, y: muzzle.y, z: muzzle.z, vx: dir.x * LAUNCHER.speed, vy: dir.y * LAUNCHER.speed, vz: dir.z * LAUNCHER.speed, t: 0 };
-      s.ammo--; s.shots++; s.lastShot = now; s.firedOnce = true;
-      run.shellMesh.visible = true;
-      run.audio.thump();
-      run.ui.fire?.classList.add('is-reloading');
-    },
-    update(run, ctx, dt) {
-      const s = run.shooter;
-      const aim = run.lastAim = FEATURES.shooter.aim(run, ctx);
-      // the launcher on the shoulder, pointing along the aim
-      run.launcher.position.set(aim.muzzle.x, aim.muzzle.y - 0.08, aim.muzzle.z);
-      run.launcher.lookAt(aim.muzzle.x + aim.dir.x, aim.muzzle.y - 0.08 + aim.dir.y, aim.muzzle.z + aim.dir.z);
-      run.launcher.visible = ctx.mode === 'person';
-      // the predicted impact
-      const predicted = simulateShot(aim.muzzle, { x: aim.dir.x * LAUNCHER.speed, y: aim.dir.y * LAUNCHER.speed, z: aim.dir.z * LAUNCHER.speed }, groundHeight, { dt: 0.08 });
-      run.lastPredicted = predicted;
-      run.aimMarker.visible = !!predicted && run.phase !== 'intro';
-      if (predicted) { run.aimMarker.position.set(predicted.x, predicted.y + 0.3, predicted.z); const sc = Math.max(1, Math.hypot(predicted.x - ctx.x, predicted.z - ctx.z) / 120); run.aimMarker.scale.set(sc, 1, sc); }
-      const zone = run.def.zones[Math.min(s.hits, run.def.zones.length - 1)];
-      const elev = Math.asin(Math.max(-1, Math.min(1, aim.dir.y))) * 180 / Math.PI;
-      const off = predicted ? Math.hypot(predicted.x - zone.x, predicted.z - zone.z) : null;
-      const reload = Math.max(0, LAUNCHER.reloadS - (performance.now() - s.lastShot) / 1000);
-      const info = `Elevation ${elev.toFixed(1)}°${predicted ? ` · impact ${formatDistance(Math.hypot(predicted.x - ctx.x, predicted.z - ctx.z))}` : ''}${off != null ? (off <= zone.r ? ' · in the zone' : ` · ${Math.round(off)} m off the zone`) : ''}${s.shell ? ' · in flight' : reload > 0 ? ` · reloading ${reload.toFixed(1)} s` : ''} · ${s.ammo} ${s.ammo === 1 ? 'round' : 'rounds'}`;
-      if (run.ui.aimInfo.textContent !== translateUI(info)) setLocalizedText(run.ui.aimInfo, info);
-      run.ui.aimInfo.classList.toggle('is-on-target', off != null && off <= zone.r);
-      if (reload <= 0) run.ui.fire?.classList.remove('is-reloading');
-      // the shell in flight
-      const sh = s.shell;
-      if (sh) {
-        const steps = 4, h = dt / steps;
-        for (let k = 0; k < steps && s.shell; k++) {
-          const nx = sh.x + sh.vx * h, ny = sh.y + sh.vy * h - 4.905 * h * h, nz = sh.z + sh.vz * h;
-          sh.vy -= 9.81 * h;
-          sh.t += h;
-          if (k % 2 === 0) run.particles.trail(nx, ny, nz);
-          const ground = groundHeight(nx, nz);
-          if (ny <= ground || sh.t > 40) {
-            FEATURES.shooter.impact(run, nx, ground, nz, ctx);
-            s.shell = null;
-            run.shellMesh.visible = false;
-          } else { sh.x = nx; sh.y = ny; sh.z = nz; }
-        }
-        if (s.shell) run.shellMesh.position.set(sh.x, sh.y, sh.z);
-      }
-    },
-    // The shell goes off: the flash at once, the bang and the jolt of its pressure wave as late as the sound takes to
-    // come across; in the zone the slab breaks at its crown and runs down the fall line for several seconds, with
-    // the roar of the snow and a long, low tremor
-    impact(run, x, y, z, ctx) {
-      const s = run.shooter, d = Math.hypot(x - ctx.x, y - ctx.y, z - ctx.z);
-      run.particles.blast(x, y, z, { scale: 1.15 });
-      run.audio.boom(d, 1);
-      run.shake.kick(CameraShake.strengthAt(d), { delay: d / 340, seconds: 0.9 });
-      const zone = run.def.zones[s.hits];
-      if (zone && inZone(zone, x, z)) {
-        s.hits++;
-        run.particles.avalanche(x, z, { count: Math.round(440 * FX_SHARE), seconds: 6.5, spread: zone.r + 6, run: 340, width: zone.r * 2 + 18, crack: true });
-        run.audio.rumble(d, { seconds: 8, delay: 0.5 });
-        run.shake.kick(CameraShake.strengthAt(d, 0.3), { delay: d / 340 + 0.8, seconds: 5 });
-      } else s.misses++;
-    }
-  },
-
   // The player's car wears the Kantonspolizei estate (the radar mission, the WEF escort): the VW T3 hidden, the patrol car on the
   // same physics; K toggles the blue light and the siren
   policeCar: {
@@ -1402,8 +1257,8 @@ const FEATURES = {
 };
 // skis, board, mtb (js/missions-snow.js)
 Object.assign(FEATURES, SNOW_FEATURES);
-// skates, speedTrack, hockey, curling (js/missions-ice.js)
-Object.assign(FEATURES, ICE_FEATURES);
+Object.assign(FEATURES, CURLING_FEATURES); // the curling match on the Eisbahn (js/missions-curling.js)
+Object.assign(FEATURES, SKATING_FEATURES); // the 1000 m in a pair on the Natureisbahn (js/missions-skating.js)
 // the BOX's headbang contest, the Carjöl lift, the RhB driver (js/missions-fun.js)
 Object.assign(FEATURES, FUN_FEATURES);
 // golf at the Golf Club Davos (js/missions-golf.js)
@@ -1414,6 +1269,7 @@ Object.assign(FEATURES, SLEDGE_FEATURES);
 Object.assign(FEATURES, MINE_FEATURES);
 // the eight missions at real places: beer run, Gipfeli, raclette, ibex, squirrels, tennis, slide, Kirchner (js/missions-local.js)
 Object.assign(FEATURES, LOCAL_FEATURES);
+Object.assign(FEATURES, GIPFELI_FEATURES, RACLETTE_FEATURES, EXBAR_FEATURES, APRES_FEATURES, SLIDE_FEATURES); // the Gipfeli round by bike, the raclette counter, the night behind the Ex Bar, the Bolgenschanze's party, the eau-là-là's slide
 // the snow shovel, the work vehicles, the lawn, the refuse round, the mushrooms (js/missions-work.js)
 Object.assign(FEATURES, WORK_FEATURES);
 Object.assign(FEATURES, ALPENROSEN_FEATURES); // the Alpenrosen below the Strelaberg (js/missions-alpenrosen.js)
@@ -1421,8 +1277,9 @@ Object.assign(FEATURES, SNOWWORK_FEATURES); // the snow shovel and the rotary bl
 Object.assign(FEATURES, MOWING_FEATURES, REFUSE_FEATURES); // the lawn in the Kurpark (js/missions-mowing.js), the refuse round (js/missions-refuse.js)
 // Davos Nordic's skis and race, minigolf, darts, the skate bowl (js/missions-sport.js)
 Object.assign(FEATURES, SPORT_FEATURES);
-// the T-bar at the Hauptertäli, the waxing bench at Hofmänner, the marshal on the Jakobshorn car park (js/missions-resort.js)
+// the waxing bench at Hofmänner, the marshal on the Jakobshorn car park (js/missions-resort.js)
 Object.assign(FEATURES, RESORT_FEATURES);
+Object.assign(FEATURES, TBAR_FEATURES); // the attendant of the Hauptertäli T-bar (js/missions-tbar.js)
 // (js/missions-gastro.js: Flämmli in the Rot Liechtli, Pizza Heaven)
 Object.assign(FEATURES, GASTRO_FEATURES);
 // the rope park in the Färich, pond hockey on the Seehof Seeli (js/missions-outdoor.js)
@@ -1437,7 +1294,7 @@ Object.assign(FEATURES, WEF_FEATURES);
 // (js/missions-rural.js: the quad course from Heldstab, the green-waste round's extras on js/missions-work.js garbageRound)
 Object.assign(FEATURES, RURAL_FEATURES);
 // (js/missions-care.js: the plaster room of the Spital; js/missions-snowshoe.js: the hare's track on the Junkerboden)
-Object.assign(FEATURES, CARE_FEATURES, SNOWSHOE_FEATURES);
+Object.assign(FEATURES, CARE_FEATURES, SNOWSHOE_FEATURES, IBEX_FEATURES, SQUIRREL_FEATURES, MUSHROOM_FEATURES, BIO_FEATURES);
 Object.assign(FEATURES, RINK_FEATURES); // fresh ice on the Seehofseeli (js/missions-rink.js)
 Object.assign(FEATURES, SPLITBOARD_FEATURES); // the splitboard tour on the Chörbschhorn (js/missions-splitboard.js)
 Object.assign(FEATURES, PFADI_FEATURES); // Pfadi Davos: a Spatz and a campfire in the Mattawald (js/missions-pfadi.js)
@@ -1450,6 +1307,8 @@ Object.assign(FEATURES, PHARMACY_FEATURES); // the medicine round by cargo bike 
 Object.assign(FEATURES, POST_FEATURES); // the postman empties the post boxes from Davos Dorf to Platz in the yellow van (js/missions-post.js)
 Object.assign(FEATURES, JETPACK_FEATURES); // the jetpack demo from the Kongress to the Schatzalp (js/missions-jetpack.js)
 Object.assign(FEATURES, VICTORIA_FEATURES); // a shift at the Turmhotel Victoria (js/missions-victoria.js)
+Object.assign(FEATURES, LOIPE_FEATURES); // the night shift on the Dischma trail (js/missions-loipe.js)
+Object.assign(FEATURES, AVALANCHEUR_FEATURES); // the Avalancheur below the Salezer Horn (js/missions-avalancheur.js)
 Object.assign(FEATURES, HELIBLAST_FEATURES); // hand charges thrown from the helicopter onto the avalanche slopes (js/missions-heliblast.js)
 Object.assign(FEATURES, ZAMBONI_FEATURES); // the ice resurfacer in the Eisstadion's second intermission (js/missions-zamboni.js)
 Object.assign(FEATURES, SAMD_FEATURES); // the long break on the SAMD's roof: the gobs, the yard, the parapet (js/missions-samd.js)

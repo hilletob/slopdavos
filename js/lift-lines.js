@@ -8,7 +8,8 @@ import { groundHeight } from './terrain.js';
 import { nightGlow } from './building-kit.js';
 import { isWinter, onSeasonChange } from './season.js';
 import { Kit, STEEL, liftMaterial } from './lift-parts.js';
-import { CHAIR_STYLES, SEAT, chairKit, chairStyle, riderKit, tbarKit } from './lift-chairs.js';
+import { CHAIR_STYLES, SEAT, chairKit, chairStyle, riderKit, tbarBarKit, tbarCordKit, tbarKit } from './lift-chairs.js';
+import { barMatrices, towLine, towParty, towRide, towedKit } from './lift-tows.js';
 import { GONDOLA_DROP, cabinDropOf, cabinId, cabinKit } from './lift-cabins.js';
 import { PYLONS, pylonKit, pylonType, trainKit } from './lift-pylons.js';
 import { STATION_H, chairStation, stationBoxes, stationStyle } from './lift-stations.js';
@@ -141,7 +142,7 @@ function makeLoop(right, left, nodes, gauge, speed, slow, zone) {
 
 // The circulating lifts' handles (r.id -> { clock { t, speed, kick }, count, spacing, loopLen, place(s, out) on the up rope, where(t, out)
 // on the loop by the clock }):
-// js/missions-resort.js drives the T-bar's clock so that the bar in its game is the bar on the rope. For the player who rides
+// js/missions-tbar.js drives the T-bar's clock (`worked`: it has its own riders) so that the bar in its game is the bar on the rope. For the player who rides
 // along (js/lift-rides.js): `parts` the loop's stretches, `clockAt(s)` the clock's reading for a place on it, `entry(k)` the
 // vehicle as it is drawn (px, py, pz, yaw, pitch; `taken`: nobody else gets on), `ends` a chair lift's two wheels, `running()`,
 // and clock.boost: so many times as fast for whoever holds the key (clock.speed stays: `stored` below compares it).
@@ -218,6 +219,7 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
   const junctions = BERGBAHNEN.ropeways.filter((r) => r.kind === 'chair_lift').flatMap((r) => [r.supports[0], r.supports.at(-1)].map((s) => ({ r, s })));
   const probe = {};
   const covers = new Set(liftCovers), walls = (DAVOS_DATA.buildings || []).filter((b) => !covers.has(b.id) && junctions.some(({ s }) => Math.hypot(b.ring[0] - s.x, b.ring[1] - s.z) < 60));
+  const feet = BERGBAHNEN.ropeways.filter(isTbar).map((r) => r.supports[0]), houses = (DAVOS_DATA.buildings || []).filter((b) => feet.some((s) => Math.hypot(b.ring[0] - s.x, b.ring[1] - s.z) < 60)); // (round the T-bars' queues)
   const built = new Map(), named = (n) => BERGBAHNEN.ropeways.find((r) => r.name === n);
   for (const [b, a] of Object.entries(TWIN)) {
     const first = named(a), second = named(b);
@@ -303,6 +305,7 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
     const set = farSet(group, far(id, () => kit(false)), vehicleMaterial(), entries, sphere, pool(id, () => kit(true)), zone);
     set.mesh.castShadow = !isTbar(r);
     if (r.kind === 'chair_lift') set.seats = CHAIR_STYLES[id].seats;
+    if (isTbar(r)) { set.out = pool('tbar out', () => tbarKit(true, true)); set.tow = towLine(r, { up: right.len, len: loop.len, spacing, at: (s, out) => at(right, s, out), clock }, (x, z) => !houses.some((b) => inFlatRing(b.ring, x, z))); }
     if (!allYear(r)) set.stored = () => !isWinter() && clock.speed === speed; // (unless a mission has taken the lift over: js/missions-resort.js)
     sets.push(set);
   }
@@ -313,7 +316,9 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
   }
   const updateStations = buildStations(group, stations), updatePylons = buildPylons(group, pylons);
   const riders = makePool(group, 'Lift riders', riderKit().geometry(), liftMaterial({ poses: true }), PHONE ? 16 : 60, true);
-  const crowd = { share: 1, anew: true }, moved = updateVehicles(sets, pools, riders, probe, crowd);
+  const plainPool = (name, kit, n, posed) => makePool(group, name, kit.geometry(), liftMaterial(posed ? { poses: true } : {}), PHONE ? Math.ceil(n / 3) : n, posed);
+  const tows = { bars: plainPool('T-bars out', tbarBarKit(!PHONE), 36, false), cords: plainPool('T-bar cords', tbarCordKit(), 36, false), left: plainPool('T-bar riders left', towedKit(1), 30, true), right: plainPool('T-bar riders right', towedKit(-1), 30, true) };
+  const crowd = { share: 1, anew: true }, moved = updateVehicles(sets, pools, riders, probe, crowd, tows);
   const update = (dt, focus = null) => {
     for (const run of movers) run.update(dt);
     moved(dt, focus);
@@ -341,13 +346,15 @@ const firstOf = new Map();
 // moved every frame. Those within NEAR_UPDATE of `focus` (the camera) do; the others every fourth frame, a quarter of them
 // at a time: a chair a kilometre off moves well under half a metre in between.
 const NEAR_UPDATE = 900;
-function updateVehicles(sets, pools, riders, probe, crowd) {
+function updateVehicles(sets, pools, riders, probe, crowd, tows) {
+  const barAt = new THREE.Matrix4(), cordAt = new THREE.Matrix4(), towed = { bars: 0, sides: [0, 0] };
   const m = new THREE.Matrix4(), chair = new THREE.Matrix4(), seat = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   let time = 0, tick = 0;
   return (dt, focus) => {
     time += dt;
     const anew = crowd.anew, all = !focus || tick < 4 || anew, turn = tick++ & 3;
     for (const p of pools.values()) p.near.length = 0;
+    towed.bars = towed.sides[0] = towed.sides[1] = 0;
     for (const set of sets) {
       const { mesh, entries, near, zone } = set;
       if (set.stored) { mesh.visible = !set.stored(); if (!mesh.visible) continue; }
@@ -366,7 +373,8 @@ function updateVehicles(sets, pools, riders, probe, crowd) {
         if (set.seats && (up !== en.up || anew)) en.riders = up ? boarding(en, set) : 0;
         en.up = up;
         const d = near && focus ? Math.hypot(en.px - focus.x, en.py - focus.y, en.pz - focus.z) : Infinity;
-        if (d < NEAR) { en.d = d; en.set = set; en.i = i; near.near.push(en); }
+        if (set.tow && !set.tow.clock.worked) ride(set.tow, en, i, d, anew);
+        if (d < NEAR) { en.d = d; en.set = set; en.i = i; (en.bar ? set.out : near).near.push(en); if (en.bar) en.pitch = en.bar.tilt || 0; }
         e.set(en.pitch, en.yaw, 0);
         mesh.setMatrixAt(i, m.compose(pos.set(en.px, en.py, en.pz), q.setFromEuler(e), one));
       }
@@ -384,14 +392,33 @@ function updateVehicles(sets, pools, riders, probe, crowd) {
         const en = list[n - 1 - k];
         e.set(en.pitch, en.yaw, 0);
         mesh.setMatrixAt(k, chair.compose(pos.set(en.px, en.py, en.pz), q.setFromEuler(e), one));
-        if (en.riders && !en.taken) aboard = seatRiders(en, chair, aboard);
+        if (en.bar) hang(en, chair); else if (en.riders && en.set.seats && !en.taken) aboard = seatRiders(en, chair, aboard);
         pose.setXYZW(k, Math.cos(en.yaw), Math.sin(en.yaw), en.open * en.open * (3 - 2 * en.open), en.number);
         en.set.mesh.setMatrixAt(en.i, HIDDEN);
       }
       showPool(p, n);
     }
     showPool(riders, aboard);
+    showPool(tows.bars, towed.bars); showPool(tows.cords, towed.bars); showPool(tows.left, towed.sides[0]); showPool(tows.right, towed.sides[1]);
   };
+  // The T-bars' ordinary traffic (js/lift-tows.js): who rides is settled on the way down, out of sight
+  function ride(tow, en, i, d, anew) {
+    const u = (tow.clock.t + i * tow.spacing) % tow.len;
+    if (anew || (u > tow.up + 20 && u < tow.len - 5 * tow.spacing)) en.riders = isWinter() && !en.taken ? towParty(en, crowd.share) : 0;
+    if (d < NEAR + 20) towRide(tow, en, u, stand); else en.bar = null;
+  }
+  function stand(x, y, z, yaw, pitch, side, number) {
+    const k = side > 0 ? 0 : 1, p = k ? tows.right : tows.left, n = towed.sides[k];
+    if (n >= p.max) return;
+    p.mesh.setMatrixAt(n, seat.compose(pos.set(x, y + 0.03, z), q.setFromEuler(e.set(pitch, yaw, 0)), one));
+    p.mesh.geometry.attributes.pose.setXYZW(n, 1, 0, 0, number);
+    towed.sides[k]++;
+  }
+  function hang(en, hanger) {
+    if (towed.bars >= tows.bars.max) return;
+    barMatrices(hanger, en.bar, barAt, cordAt);
+    tows.bars.mesh.setMatrixAt(towed.bars, barAt); tows.cords.mesh.setMatrixAt(towed.bars++, cordAt);
+  }
   // How many get on as a chair leaves the valley: a chair in two empty, the others with one to all their seats taken; early
   // and late in the day fewer chairs, at night and in summer nobody
   function boarding(en, set) {

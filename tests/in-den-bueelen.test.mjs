@@ -15,7 +15,7 @@ const osmRing = (id) => {
   return r;
 };
 const IDS = ['w155219046', 'w1302199067', 'w126895477', 'w1528041309', 'w126895380', 'w127034374', 'w126895451',
-  'w127034385', 'w314879662', 'w126895452', 'w1528045599', 'w155219052', 'w1528045598', 'w155219053',
+  'w127034385', 'w126895452', 'w1528045599', 'w155219052', 'w1528045598', 'w155219053',
   'w155219066', 'w155219049', 'w1302888514', 'w155219057', 'w155219045', 'w155219065', 'w1528045591', 'w155219063',
   'w155219040', 'w155219044', 'w314878889', 'w314878899', 'w155219042', 'w155219056', 'w155219059', 'w155219055',
   'w155219058', 'w1528045590', 'w155219050', 'w155219054', 'w611657329', 'w611657330'];
@@ -31,8 +31,9 @@ const ALSO = [...HALVES, 'w1528041316', 'w1528041315', 'w1528045597', 'w15280455
 // (the brief's buildings left out: the works yard's halls by the Dischmastrasse, ib-k, ib-l and ib-n, one streamed batch
 // of ~5000 m² spanning the whole block, its own survey none for ib-l)
 const SKIPPED = ['w111014307', 'w1528041304', 'w1528041305'];
-// (the brief's buildings rebuilt by a module of their own: the stable on the Duchliweg, js/duchli-stall.js)
-const MOVED = ['w155219041'];
+// (the brief's buildings rebuilt by a module of their own: the stable on the Duchliweg, js/duchli-stall.js, and the biogas
+// plant's hall, js/davos-biogas.js)
+const MOVED = ['w155219041', 'w314879662'];
 const BLOCK = [1587.7, -272.2];
 // (the brief's forty-five, ib-a … ib-zs)
 const BRIEF = 45;
@@ -67,7 +68,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: its thirty-eight buildings and the three under today\'s ground, each excluding its surveyed batches, none excluded twice', () => {
+test('the quarter: its thirty-seven buildings and the three under today\'s ground, each excluding its surveyed batches, none excluded twice', () => {
   assert.deepEqual(HOUSES.filter((h) => h.id).map((h) => h.id).sort(), [...IDS].sort());
   assert.equal(HOUSES.filter((h) => !h.id).length, LEFTOVERS.length);
   assert.deepEqual(BURIED.map((b) => b.id).sort(), [...BURIED_IDS].sort());

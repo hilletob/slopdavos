@@ -1277,7 +1277,7 @@ const pavingJoints = Fn(([style, wx, wz]) => {
   const granJoint = max(gridLine(wx.add(offG), 0.9, 0.01), gridLine(wz, 0.45, 0.01));
   const blueJoint = max(gridLine(wx, 0.6, 0.012), gridLine(wz, 0.6, 0.012));
   const isGranite = step(0.5, style).mul(float(1.0).sub(step(1.5, style)));
-  return mix(mix(hexJoint, granJoint, isGranite), blueJoint, step(1.5, style));
+  return mix(mix(hexJoint, granJoint, isGranite), blueJoint, step(1.5, style)).mul(float(1.0).sub(step(2.5, style))); // (3, asphalt: none)
 });
 
 /**
@@ -1286,6 +1286,7 @@ const pavingJoints = Fn(([style, wx, wz]) => {
  * - 0: NYC Parks hexagonal asphalt paver blocks (charcoal 8-inch hexes with sanded joints)
  * - 1: Light-grey granite plaza pavers in running bond with scattered dark pavers (Times Sq, Herald Sq, Flatiron)
  * - 2: Bluestone & granite square slabs (fountain & monument plazas)
+ * - 3: plain asphalt (the sealed farm tracks)
  */
 function createParkPavingMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({
@@ -1322,8 +1323,10 @@ function createParkPavingMaterial() {
     const blueCol = mix(color(0x62686d), color(0x878b8c), hash2D(floor(vec2(wx, wz).div(0.6))));
 
     const isGranite = step(0.5, style).mul(float(1.0).sub(step(1.5, style)));
-    const base = mix(mix(hexCol, granCol, isGranite), blueCol, step(1.5, style));
-    return base.mul(grime.mul(0.18).add(0.91)).add(grit).mul(float(1.0).sub(joints.mul(0.42)));
+    // 3: the farm tracks' asphalt, without joints, paler where the wheels have worn it
+    const asphalt = step(2.5, style);
+    const base = mix(mix(mix(hexCol, granCol, isGranite), blueCol, step(1.5, style)), mix(color(0x3d3d3e), color(0x57565a), grime), asphalt);
+    return base.mul(grime.mul(0.18).add(0.91)).add(grit.mul(mix(float(1.0), float(0.25), asphalt))).mul(float(1.0).sub(joints.mul(0.42)));
   })();
 
   mat.roughnessNode = Fn(() => {

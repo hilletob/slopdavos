@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, vertexColor } from 'three/tsl';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { Cast, OUTFITS, neckRing } from './mission-people.js';
 import { surfaceHeight } from './terrain.js';
 import { t as tr, getLanguage } from './i18n.js';
 import { QUALITY } from './quality.js';
@@ -292,31 +292,48 @@ function buildBar(run) {
   return group;
 }
 
-/** Gigi and the regulars round the table (the side towards the start stays free for the player) */
+// (who sits here: the instructors in their jackets, the guest from the lowlands, the pilot, the consultant)
+const jacket = (top, top2, ring) => ({ top, top2, split: 1.2, hem: 0.88, puff: 0.018, legs: 0x20242b, shoes: 0x202329, gear: (h) => [neckRing(h, ring)] });
+OUTFITS.quizGigi = jacket(0xd9261c, 0xa81d18, 0x2a2d33);
+OUTFITS.quizHitsch = jacket(0x1f6fd0, 0x174f96, 0xf2b01e);
+OUTFITS.quizGuest = { top: 0x7d8a5a, hem: 0.88, puff: 0.012, legs: 0x4a4036, shoes: 0x3a2c22 };
+OUTFITS.quizPilot = jacket(0xc4262b, 0xc4262b, 0xf2f2ee);
+const SEATS = { gigi: { model: 'm02', outfit: 'quizGigi', seed: 0.42 }, 'bot-hitsch': { model: 'm04', outfit: 'quizHitsch', seed: 0.17 }, 'bot-buenzli': { model: 'm02', outfit: 'quizGuest', seed: 0.79 }, 'bot-seraina': { model: 'f04', outfit: 'quizPilot', seed: 0.4, female: true }, 'bot-chad': { model: 'm04', outfit: 'own', seed: 0.02 } };
+const _hand = new THREE.Vector3(), _pole = new THREE.Vector3(), _palm = new THREE.Vector3();
+/** Gigi and the regulars round the table (the side towards the start stays free for the player), a beer in the hand */
 function buildPeople(run) {
-  const t = QUIZ.table;
-  const ground = (_owner, x, z) => surfaceHeight(x, z);
-  const spots = [
-    { key: 'gigi', a: Math.PI, r: 1.25, look: { seed: 0.42, hair: 0.85, girth: 1.04 } },
-    ...QUIZ_BOTS.map((b, i) => ({ key: b.id, a: Math.PI + [-0.95, 0.95, -1.9, 1.9][i], r: 1.3, look: { seed: (0.17 + i * 0.6180339) % 1, female: b.id === 'bot-seraina', hair: [0.05, 0.3, 0.9, 0.2][i], girth: [1.1, 1.14, 0.98, 1.02][i] } }))
-  ].map((s) => {
-    const x = t.x + Math.sin(s.a) * s.r, z = t.z + Math.cos(s.a) * s.r;
-    return { ...s, x, z, yaw: Math.atan2(t.x - x, t.z - z) };
+  const t = QUIZ.table, ground = (_owner, x, z) => surfaceHeight(x, z), cast = new Cast(run, QUIZ_BOTS.length + 1);
+  const mug = (() => { const parts = [paint(new THREE.CylinderGeometry(0.036, 0.034, 0.1, 12), 0xe0a21c), paint(new THREE.CylinderGeometry(0.037, 0.037, 0.022, 12).translate(0, 0.056, 0), 0xfaf4e4)], g = mergeGeometries(parts.map((q) => (q.index ? q.toNonIndexed() : q))); for (const q of parts) q.dispose(); return g; })();
+  const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.4 });
+  const people = [['gigi', Math.PI, 1.25], ...QUIZ_BOTS.map((b, i) => [b.id, Math.PI + [-0.95, 0.95, -1.9, 1.9][i], 1.3])].map(([key, a, r], i) => {
+    const x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r, f = cast.add(SEATS[key]), beer = new THREE.Mesh(mug, mat);
+    run.group.add(beer);
+    f.shown = true; f.place(x, z, Math.atan2(t.x - x, t.z - z), ground);
+    return { key, f, beer, x, z, yaw: f.yaw, next: 2 + i * 2.7, sip: 0 };
   });
-  // (ski jackets: the instructors' red, blue, yellow, green; dark ski trousers)
-  const crowd = new PersonCrowd(spots.length, { farDistance: 1e9, castShadow: false, dress: { casual: true, coat: [0xd9261c, 0x1f6fd0, 0xf2b01e, 0x2aa775], coatF: [0xd9261c, 0x8c5a7a, 0x1f6fd0, 0xf2b01e], legs: [0x1c1e26, 0x23252e], legsF: [0x1c1e26, 0x23252e] } });
-  for (const m of crowd.meshes) run.group.add(m);
-  const people = spots.map((s) => {
-    const rig = new PersonRig({ scale: 1, ...s.look });
-    rig.reset(s.x, s.z, s.yaw, ground);
-    return { ...s, rig };
-  });
-  return { crowd, people, ground };
+  run.cleanups.push(() => { mug.dispose(); mat.dispose(); });
+  return { cast, people, ground, t: 0 };
 }
 function posePeople(p, dt) {
-  p.crowd.begin();
-  for (const q of p.people) { q.rig.update(dt, q.x, q.z, q.yaw, p.ground); p.crowd.add(q.rig, 0); }
-  p.crowd.end();
+  p.t += dt;
+  const T = QUIZ.table, top = surfaceHeight(T.x, T.z);
+  for (const q of p.people) {
+    const { f } = q, s = Math.sin(q.yaw), c = Math.cos(q.yaw), y = p.ground(null, q.x, q.z), gigi = q.key === 'gigi';
+    f.mood(gigi ? 'talk' : 'listen');
+    f.step(dt, q.x, q.z, q.yaw, p.ground);
+    // the beer: before the chest, every few seconds up to the mouth
+    if (p.t > q.next) { q.sip = 1.8; q.next = p.t + 7 + ((q.next * 7.3) % 6); }
+    q.sip = Math.max(0, q.sip - dt);
+    const k = q.sip > 0 ? Math.min(1, Math.min(q.sip, 1.8 - q.sip) * 2.6) : 0, up = k * k * (3 - 2 * k);
+    f.reach(1, _hand.set(q.x + s * (0.36 - 0.2 * up) - c * 0.16 * (1 - up), y + (1.14 + 0.36 * up) * f.rig.s, q.z + c * (0.36 - 0.2 * up) + s * 0.16 * (1 - up)), _pole.set(-c, -0.7, s), 1);
+    f.palm(1, _palm);
+    q.beer.position.set(_palm.x + s * 0.03, _palm.y + 0.02, _palm.z + c * 0.03); q.beer.rotation.set(0, q.yaw, 0); q.beer.rotateX(-0.9 * up);
+    // (they look at Gigi, he from one to the other)
+    const to = gigi ? p.people[1 + (Math.floor(p.t / 3.1) % (p.people.length - 1))] : p.people[0];
+    f.look(dt, up > 0.4 ? null : _hand.set(to.x, top + 1.55, to.z), 0.8);
+    const lit = f.mesh.material.userData.lit; if (lit) lit.value = 0.3; // (the lamps under the umbrella)
+  }
+  p.cast.flush();
 }
 
 // --- The walker waits at the table -----------------------------------------------------------------------------------
@@ -343,9 +360,9 @@ function tableView(run) {
   if (!cam) return;
   const t = QUIZ.table, y = surfaceHeight(t.x, t.z);
   const cardOnTop = matchMedia('(max-width:820px),(pointer:coarse)').matches;
-  cam.position.set(t.x + 1.3, y + 2.6, t.z + 7);
+  if (cardOnTop) cam.position.set(t.x + 1.3, y + 2.6, t.z + 7); else cam.position.set(t.x + 2.1, y + 2.4, t.z + 5.0);
   cam.up.set(0, 1, 0);
-  cam.lookAt(t.x, y + (cardOnTop ? 3.0 : -0.5), t.z);
+  cam.lookAt(t.x, y + (cardOnTop ? 3.0 : -0.1), t.z);
   cam.updateMatrixWorld();
 }
 

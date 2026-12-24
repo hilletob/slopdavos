@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MEIERHOF, columns, entranceAt, frontFrame, gableHalf, gableSpan, groundOutlines, onWall, outwardRing, part, partAt, pointInRing, ridge, ringArea2, wallFrame } from '../js/meierhof-data.js';
-import { bioStops } from '../js/missions-data-rural.js';
+import { KITCHENS } from '../js/missions-data-bio.js';
 
 const onGrid = (y) => Math.abs((y - MEIERHOF.foot) / MEIERHOF.storey - Math.round((y - MEIERHOF.foot) / MEIERHOF.storey)) < 1e-9;
 /** The distance from a point to a ring's walls */
@@ -95,8 +95,8 @@ test('the player\'s walls: every part\'s outline, near OpenStreetMap\'s footprin
 });
 
 test('the bio-waste barrel before the hotel (js/missions-data-rural.js) stays reachable', () => {
-  for (const seed of [1, 2, 3]) {
-    const b = bioStops(seed).find((s) => s.name === 'Hotel Meierhof');
+  {
+    const b = KITCHENS.find((k) => k.s === 792);
     assert.ok(b);
     assert.equal(partAt(b.x, b.z), null, 'not inside the hotel');
     for (const ring of groundOutlines()) assert.ok(pointInRing(ring, b.x, b.z) === false && toWalls(ring, b.x, b.z) > 1.5, 'clear of its walls');

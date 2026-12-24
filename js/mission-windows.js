@@ -96,6 +96,7 @@ export function closedText(def, total) {
 export function missionClockTime(def, night, total) {
   const id = night && def.nightTime ? def.nightTime : def.time;
   const minuteOn = (d) => {
+    if (def.minute && id === def.time) return def.minute; // (a mission with an hour of its own: the long break at school)
     const dayStart = d * MINUTES_PER_DAY;
     // (without a season of its own the mission has the sun of that moment, which on the thaw's day depends on the moment)
     let m = presetMinute(id, blendFor(def, dayStart + 720)) ?? presetMinute('golden', blendFor(def, dayStart + 720));

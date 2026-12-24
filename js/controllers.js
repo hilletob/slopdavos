@@ -32,6 +32,7 @@ import { buildSnowcatModel, SNOWCAT_MODEL, BEACON_REV_PER_S, TILLER_RAISED, ARM 
 import { stepSetter } from './track-setter.js';
 import { inPointRing as pointInRing } from './ring.js';
 import { VEHICLE_SPECS, playerMass, DYNAMICS } from './vehicle-specs.js';
+import { inLake, lakeFrozen } from './davos-lake.js';
 import { stepSpeed, gripFor, crossPull, takeOff, stepTip, tipHeight, stepAxles, casterAngle, AXLES, HOP, DRY_ROAD } from './vehicle-dynamics.js';
 
 // js/controllers.js
@@ -1561,7 +1562,8 @@ class ThirdPersonControllerManager {
 
   // The water, unless a bridge deck carries whoever is up on it (at about height `y`; there is no going under it)
   isUnbridgedWater(x, z, y) {
-    if (typeof waterAt !== 'function' || !waterAt(x, z) || streamAt(x, z)) return false; // (a stream in its channel is waded)
+    if (typeof waterAt !== 'function' || !waterAt(x, z) || streamAt(x, z)) return false;
+    if (lakeFrozen() && inLake(x, z)) return false; // (the lake in winter: its bared banks, the ice) // (a stream in its channel is waded)
     if (this.groundPatch && Number.isFinite(this.groundPatch(x, z))) return false;
     const deck = deckHeight(x, z);
     return !(deck === deck && (y === undefined || y > deck - 1));

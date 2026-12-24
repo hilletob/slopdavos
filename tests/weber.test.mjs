@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WEBER, annexRing, columnHalf, columnsOn, facesBack, frontOn, groundOutlines, onWall, outwardRing, partAt, pointInRing, ringArea2, wallFrame, wallStretches } from '../js/weber-data.js';
-import { WEBER as MISSION } from '../js/missions-data-local.js';
+import { WEBER as MISSION } from '../js/missions-data-gipfeli.js';
 import { groundHeight } from '../js/terrain.js';
 
 const part = (id) => WEBER.parts.find((p) => p.id === id);

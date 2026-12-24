@@ -284,8 +284,8 @@ test('the missions\' doors and starts near the quarter stay outside it', async (
   assert.ok(points.length > 20, 'the missions\' places read');
   for (const [x, z] of points) assert.ok(!insideQuarter(x, z), `a mission's place at ${x}, ${z} inside the quarter`);
   // (the biogas round's barrels on the street: the one at the Alpine Inn by its west wall, clear of every house by 2 m)
-  const { bioStops } = await import('../js/missions-data-rural.js');
-  for (const p of bioStops(1)) for (const h of HOUSES) assert.ok(!inOutline(h, p.x, p.z) && toOutline(h, p.x, p.z) > 2, `the barrel at ${p.name} by ${h.name}`);
+  const { KITCHENS } = await import('../js/missions-data-bio.js');
+  for (const p of KITCHENS) for (const h of HOUSES) assert.ok(!inOutline(h, p.x, p.z) && toOutline(h, p.x, p.z) > 2, `the barrel at the ${p.street} by ${h.name}`);
 });
 
 test('the camera spots are finite and look at the houses', () => {

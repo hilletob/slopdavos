@@ -6,14 +6,7 @@
 //
 //  - beer-delivery: crates of the Davoser Craft Beer GmbH (Bolgenstrasse 1, Davos Platz) loaded into the VW T3 and
 //    carried into five bars of Davos (Rot Liechtli, Ex Bar, La Onda, Dorfkeller, BOX). By time.
-//  - gipfeli-weber: the Bäckerei-Konditorei Weber (Promenade 148, Davos Dorf): roll five Gipfeli (a gesture at the
-//    right pace), then deliver them by bike to three hotels before 7 o'clock. By points.
-//  - raclette-kaech: Gourmet Käch (Promenade 98, Davos Platz): scrape raclette off the half wheel under the grill, at
-//    the right melt for each order (normal / extra crispy). By points.
-//  - ibex-hunt: the Bündner Hochjagd on the steep flank above the Schatzalp, towards the Strela: stalk, read the wind,
-//    take only an old buck with long horns (a clean shot behind the shoulder). By points.
-//  - squirrel-trail: the Seepromenade at the Davosersee with its "Eichhörnliplatz" (OSM n8518492990): stand still,
-//    hold out a nut, the squirrels come down from the trees. 3 minutes, by points.
+//  - gipfeli-weber, raclette-kaech: js/missions-data-gipfeli.js, js/missions-data-raclette.js have them
 //  - tennis-hall: a tiebreak against the club's coach in the Sporthalle Färbi (Clavadelerstrasse 5). By points.
 //  - waterslide-race: the eau-là-là's slide, ridden against the clock: lean into the bends (too high on the wall
 //    brakes). By time.
@@ -22,13 +15,14 @@
 // The world frame is js/davos-frame.js: x = E − 2782500, z = 1185500 − N; heading = atan2(dx, dz) (0: +z, south).
 
 import { msg } from './messages.js';
+import { GIPFELI_MISSION } from './missions-data-gipfeli.js';
+import { RACLETTE_MISSION } from './missions-data-raclette.js';
 import { stepRide } from './missions-data-ambulance.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
 const fmtClock = (s) => { const v = Math.max(0, Math.ceil(s)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
-const wrapAngle = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 export const LOCAL_SCORE_MODE = 'points';
 
 /** A small seeded random generator (mulberry32) */
@@ -237,642 +231,6 @@ export const BEER_MISSION = {
       }
     },
     ...BEER_STOPS.map(beerDeliverObjective)
-  ]
-};
-
-// =====================================================================================================================
-// 2. The Weber Gipfeli challenge
-// =====================================================================================================================
-// The Bäckerei-Konditorei Weber, Promenade 148, Davos Dorf (OSM n13316557621), opposite the Parsennbahn. Its door to
-// the Promenade; the bike on the Promenade in front. The hotels: OSM (js/shops-data.js), the zone on the road in front.
-// (the bike on the Promenade 12 m up the street, the bakery's front ahead on the right: never against a facade)
-export const WEBER = { door: { x: 639.6, z: -1376.1, r: 2.2 }, bike: { x: 628.6, z: -1369.0, heading: 2.55 } };
-export const GIPFELI_HOTELS = [
-  { id: 'seehof', name: 'Hotel Seehof', road: { x: 712.5, z: -1497.5, r: 7 } },
-  { id: 'montana', name: 'Hotel Montana', road: { x: 846.8, z: -1518.9, r: 7 } },
-  { id: 'victoria', name: 'Turmhotel Victoria', road: { x: 974.5, z: -1725.0, r: 7 } }
-];
-export const GIPFELI = {
-  count: 5,
-  band: [0.9, 1.9], // progress a second: a whole roll in 0.55-1.1 s is right
-  tear: 3.4, // faster than this the dough tears
-  push: 0.55, // a key tap's push (progress / s)
-  decay: 2.6, // 1/s: the push fades
-  clockStart: 6 * 60 + 40, // the oven is done at 6:40
-  clockRate: 1 / 6, // game minutes per second
-  deadline: 7 * 60,
-  points: { roll: 100, delivery: 100, perMinute: 10, late: 30 }
-};
-
-export const createRoll = () => ({ p: 0, v: 0, tIn: 0, tAll: 0, tears: 0, fast: 0, slow: 0, done: false, quality: 0 });
-
-/** One step of a roll: `dp` progress made this frame by a drag (or null), `push` key taps this frame */
-export function rollStep(r, { dp = null, push = 0 } = {}, dt) {
-  if (r.done || dt <= 0) return r;
-  let step;
-  if (dp !== null) {
-    // the finger rolls the dough where it goes; its pace (smoothed over the pointer's events) is what is judged
-    step = Math.max(0, dp);
-    r.v = r.p === 0 && dp > 0 ? dp / dt : Math.max(0, r.v + (dp / dt - r.v) * Math.min(1, dt / 0.15));
-  } else {
-    r.v += push * GIPFELI.push * 2.2; r.v *= Math.exp(-GIPFELI.decay * dt);
-    r.v = Math.max(0, r.v);
-    step = r.v * dt;
-  }
-  if (step > 0 || r.p > 0) {
-    r.tAll += dt;
-    if (r.v >= GIPFELI.band[0] && r.v <= GIPFELI.band[1]) r.tIn += dt;
-    else if (r.v > GIPFELI.band[1]) r.fast += dt;
-    else r.slow += dt;
-    if (r.v > GIPFELI.tear) r.tears++;
-  }
-  r.p = Math.min(1, r.p + step);
-  if (r.p >= 1) { r.done = true; r.quality = rollQuality(r); }
-  return r;
-}
-
-export const rollQuality = (r) => clamp((r.tAll > 0 ? r.tIn / r.tAll : 0) - Math.min(0.5, r.tears * 0.04), 0, 1);
-export const rollPoints = (r) => Math.round(GIPFELI.points.roll * r.quality);
-export const rollVerdict = (r) => (r.quality >= 0.85 ? 'Perfect Gipfeli!' : r.quality >= 0.6 ? 'Nice and even' : r.tears > 3 ? 'Torn: too fast' : r.slow > r.fast ? 'Too slow: it got sticky' : 'Too fast: a bit loose');
-
-/** The bakery clock (minutes since midnight) `s` seconds after the oven */
-export const gipfeliClock = (s) => GIPFELI.clockStart + s * GIPFELI.clockRate;
-export const fmtDayClock = (min) => `${Math.floor(min / 60)}:${String(Math.floor(min % 60)).padStart(2, '0')}`;
-export const deliveryPoints = (clockMin) => (clockMin <= GIPFELI.deadline ? GIPFELI.points.delivery + Math.floor(GIPFELI.deadline - clockMin) * GIPFELI.points.perMinute : GIPFELI.points.late);
-
-export function createGipfeli() { return { rolls: [], current: createRoll(), formed: false, rideStart: null, deliveries: [], stop: 0 }; }
-export const gipfeliScore = (g) => (g ? g.rolls.reduce((a, r) => a + rollPoints(r), 0) + g.deliveries.reduce((a, d) => a + d.points, 0) : 0);
-
-/** Finishes the current roll when done: the next one, or the batch formed */
-export function gipfeliNext(g) {
-  if (!g.current.done) return false;
-  g.rolls.push(g.current);
-  if (g.rolls.length >= GIPFELI.count) { g.formed = true; g.current = null; return true; }
-  g.current = createRoll();
-  return true;
-}
-
-function gipfeliHotelObjective(h, i) {
-  return {
-    id: `hotel-${h.id}`,
-    title: `Deliver to the ${h.name}`,
-    titleText: () => msg('Deliver to the {to}', 'Lieferung an {to}', { to: h.name }),
-    allowModes: ['cyclist', 'person'],
-    check(ctx, state) {
-      const g = state.gipfeli;
-      if (!g) return { done: false, progress: null, text: '…', target: null, hint: null };
-      if (g.rideStart === null) g.rideStart = ctx.t || 0;
-      const s = ((ctx.t || 0) - g.rideStart) / 1000;
-      const clock = gipfeliClock(s);
-      const d = dist(ctx, h.road);
-      const there = ctx.mode === 'cyclist' && d < h.road.r && Math.abs(ctx.speed) < 1.2;
-      if (there && g.deliveries.length === i) g.deliveries.push({ id: h.id, clock, points: deliveryPoints(clock) });
-      const late = clock > GIPFELI.deadline;
-      const text = ctx.mode !== 'cyclist' ? 'Get on the bike (F) in front of the bakery' : msg(late ? '{clock} · late! · {d} to the {hotel}' : '{clock} · {n} min to 7:00 · {d} to the {hotel}',
-        (q) => `${q.clock} · ${q.late ? 'zu spät!' : `noch ${q.n} min bis 7:00`} · ${q.d} zum ${q.hotel}`,
-        { clock: fmtDayClock(clock), late, n: Math.ceil(GIPFELI.deadline - clock), d: fmtDist(d), hotel: h.name });
-      return { done: g.deliveries.length > i, progress: null, text, target: { ...h.road, style: 'plain' }, hint: ctx.mode === 'cyclist' ? (d < h.road.r ? 'Stop at the door' : null) : 'F: get on the bike' };
-    }
-  };
-}
-
-export const GIPFELI_MISSION = {
-  id: 'gipfeli-weber',
-  title: 'The Weber Gipfeli challenge',
-  intro: 'Early shift at the Bäckerei Weber on the Promenade in Davos Dorf. Go in and roll five Gipfeli: drag down over the dough triangle (or tap S / ↓ in a steady rhythm) at an even pace, not too fast, not too slow. Then get on the bike and bring the warm Gipfeli to the Seehof, the Montana and the Turmhotel Victoria before 7 o\'clock: stop at each one.',
-  mode: 'cyclist',
-  allowModes: ['cyclist', 'person'],
-  season: 'summer',
-  time: 'golden',
-  features: ['gipfeli'],
-  scoreMode: LOCAL_SCORE_MODE,
-  medals: { gold: 850, silver: 650, bronze: 420 },
-  colour: '#d98b2b',
-  icon: 'croissant',
-  finish: 'Breakfast is served: three hotels with Weber Gipfeli on the table.',
-  start: { ...WEBER.bike },
-  props: [],
-  createState() { return { gipfeli: createGipfeli() }; },
-  score: (state) => gipfeliScore(state.gipfeli),
-  summary(state) {
-    const g = state.gipfeli;
-    const lines = [`Gipfeli: ${g.rolls.map((r) => rollPoints(r)).join(' · ') || '–'}`];
-    if (g.deliveries.length) lines.push(g.deliveries.map((d) => `${GIPFELI_HOTELS.find((h) => h.id === d.id).name} ${fmtDayClock(d.clock)} +${d.points}`).join(' · '));
-    return lines;
-  },
-  objectives: [
-    walkTo(WEBER.door, 'Go into the Bäckerei Weber', 'the bakery', 'zur Bäckerei'),
-    {
-      id: 'form',
-      title: `Roll ${GIPFELI.count} Gipfeli`,
-      titleText: () => msg('Roll {n} Gipfeli', '{n} Gipfeli rollen', { n: GIPFELI.count }),
-      allowModes: ['person'],
-      check(ctx, state) {
-        const g = state.gipfeli;
-        const n = g.rolls.length;
-        return { done: g.formed, progress: n / GIPFELI.count, text: msg('{n} of {of} rolled · {pts} pts', '{n} von {of} gerollt · {pts} Pkt.', { n, of: GIPFELI.count, pts: gipfeliScore(g) }), target: null, hint: 'Drag down over the dough · or tap S / ↓ steadily' };
-      }
-    },
-    ...GIPFELI_HOTELS.map(gipfeliHotelObjective)
-  ]
-};
-
-// =====================================================================================================================
-// 3. Raclette at Käch
-// =====================================================================================================================
-// Gourmet Käch GmbH, Promenade 98, Davos Platz (OSM n5324586821, shop=cheese; listed as gastronomy by Graubünden
-// Ferien): the cheese counter. The game: the half wheel under the grill; the melt climbs; a scrape (a swipe across the
-// cheese, or Space) puts the melted layer on a plate for the first guest in the queue.
-export const KAECH = { door: { x: 326.0, z: -664.9, r: 2.2 }, start: { x: 322.6, z: -669.0, heading: 0.69 } };
-export const RACLETTE = {
-  length: 90, // s of service
-  melt: 0.13, // a second under the grill
-  fresh: 0.08, // the melt after a scrape (the new face of the cheese)
-  zones: { raw: 0.5, normal: [0.55, 0.76], crispy: [0.78, 0.93], burnt: 0.95 },
-  arrive: 5.5, // s between two guests
-  patience: 24, // s a guest waits
-  queue: 4,
-  points: { hit: 100, near: 40, raw: 10, burnt: -30, left: -50, quick: 30 }
-};
-
-export const meltGrade = (m) => {
-  const z = RACLETTE.zones;
-  if (m >= z.burnt) return 'burnt';
-  if (m >= z.crispy[0]) return m <= z.crispy[1] ? 'crispy' : 'scorched';
-  if (m >= z.normal[0]) return m <= z.normal[1] ? 'normal' : 'between';
-  return m >= z.raw ? 'soft' : 'raw';
-};
-
-export function createRaclette(seed = 7) {
-  const g = { t: 0, melt: RACLETTE.fresh, queue: [], nextGuest: 0.5, served: 0, perfect: 0, left: 0, burnt: 0, score: 0, last: null, done: false, rand: seededRandom(seed), guests: 0 };
-  return g;
-}
-
-/** The time goes on: the melt, the guests arriving and running out of patience */
-export function racletteStep(g, dt) {
-  if (g.done) return g;
-  g.t += dt;
-  g.melt = Math.min(1.05, g.melt + RACLETTE.melt * dt);
-  g.nextGuest -= dt;
-  if (g.nextGuest <= 0 && g.t < RACLETTE.length - 4) {
-    if (g.queue.length < RACLETTE.queue) g.queue.push({ id: ++g.guests, kind: g.rand() < 0.38 ? 'crispy' : 'normal', wait: 0 });
-    g.nextGuest = RACLETTE.arrive * (0.75 + g.rand() * 0.5);
-  }
-  for (const q of g.queue) q.wait += dt;
-  while (g.queue.length && g.queue[0].wait > RACLETTE.patience) {
-    g.queue.shift(); g.left++; g.score += RACLETTE.points.left; g.last = { grade: 'left', points: RACLETTE.points.left, at: g.t };
-  }
-  if (g.t >= RACLETTE.length) g.done = true;
-  return g;
-}
-
-/** A scrape: the plate goes to the first guest. Returns { grade, order, points } (null: nobody waiting) */
-export function racletteScrape(g) {
-  if (g.done) return null;
-  const grade = meltGrade(g.melt);
-  g.melt = RACLETTE.fresh;
-  const guest = g.queue.shift();
-  if (!guest) { g.last = { grade, order: null, points: 0, at: g.t }; return g.last; }
-  const P = RACLETTE.points;
-  let points;
-  if (grade === 'burnt') { points = P.burnt; g.burnt++; }
-  else if (grade === guest.kind) points = P.hit + Math.max(0, Math.round(P.quick * (1 - guest.wait / RACLETTE.patience)));
-  else if ((grade === 'normal' || grade === 'crispy' || grade === 'between' || grade === 'scorched')) points = P.near;
-  else points = P.raw;
-  if (grade === guest.kind) g.perfect++;
-  g.served++;
-  g.score += points;
-  g.last = { grade, order: guest.kind, points, at: g.t };
-  return g.last;
-}
-
-export const RACLETTE_MISSION = {
-  id: 'raclette-kaech',
-  title: 'Raclette at Käch',
-  intro: 'Rush hour at Gourmet Käch on the Promenade: the guests want raclette. The half wheel sits under the grill and melts; scrape the layer off onto the plate (swipe across the cheese, or Space) at the right moment: golden and soft for a normal order, bubbling brown for "extra crispy". Too early it is raw, too late it burns. Serve the queue for 90 seconds.',
-  mode: 'person',
-  season: null,
-  time: 'twilight',
-  features: ['raclette'],
-  scoreMode: LOCAL_SCORE_MODE,
-  medals: { gold: 1500, silver: 1050, bronze: 600 },
-  colour: '#ffb627',
-  icon: 'cheese',
-  finish: 'The last plate is out: the guests ask for the potatoes.',
-  start: { ...KAECH.start },
-  props: [],
-  createState() { return { game: null }; },
-  score: (state) => Math.max(0, state.game?.score ?? 0),
-  summary(state) {
-    const g = state.game;
-    return g ? [msg('{a} plates · {b} just right · {c} burnt · {d} guests left hungry', '{a} Teller · {b} genau richtig · {c} verbrannt · {d} Gäste hungrig gegangen', { a: g.served, b: g.perfect, c: g.burnt, d: g.left })] : [];
-  },
-  objectives: [
-    walkTo(KAECH.door, 'Go into Gourmet Käch', 'Käch', 'Käch'),
-    {
-      id: 'serve',
-      title: 'Serve raclette for 90 s',
-      allowModes: ['person'],
-      check(ctx, state) {
-        const g = state.game;
-        if (!g) return { done: false, progress: 0, text: 'The grill is heating up …', target: null, hint: null };
-        return { done: g.done, progress: g.t / RACLETTE.length, text: msg('{pts} pts · {n} plates · {clock}', '{pts} Pkt. · {n} Teller · {clock}', { pts: Math.max(0, g.score), n: g.served, clock: fmtClock(RACLETTE.length - g.t) }), target: null, hint: 'Swipe across the cheese / Space: scrape' };
-      }
-    }
-  ]
-};
-
-// =====================================================================================================================
-// 4. The ibex hunt (Bündner Hochjagd)
-// =====================================================================================================================
-// The flank between the Strela and the Schiahorn above the Schatzalp, ~2470 m: a shoulder (8°, the stand) looking east
-// across at a face of 33-42° (checked on the terrain grid: js/terrain.js), 150-230 m off, in clear sight.
-export const IBEX = {
-  stand: { x: -1720, z: -2160, r: 4 },
-  start: { x: -1790, z: -2148, heading: 1.6 },
-  herd: { x: -1545, z: -2165, rx: 45, rz: 50 },
-  ammo: 4,
-  legalHorn: 0.75, // m: a buck from this horn length may be taken
-  muzzle: 820, // m/s
-  zero: 200, // m: the scope is zeroed here
-  drift: 0.55, // the share of the wind's cross speed the bullet takes on
-  spook: { run: 3.2, runR: 200, nearR: 110, scentR: 260, scentCone: 0.6 },
-  points: { clean: 150, body: 50, forbidden: -150, miss: -20, distance: 0.4 }
-};
-
-/** The herd: two old bucks (legal), a young buck, three nannies and two kids (protected) */
-export function createHerd(seed = 3) {
-  const rand = seededRandom(seed);
-  const H = IBEX.herd;
-  const kinds = [
-    { sex: 'm', age: 'old', horn: 0.92 }, { sex: 'm', age: 'old', horn: 0.84 }, { sex: 'm', age: 'young', horn: 0.42 },
-    { sex: 'f', age: 'adult', horn: 0.26 }, { sex: 'f', age: 'adult', horn: 0.24 }, { sex: 'f', age: 'adult', horn: 0.28 },
-    { sex: 'f', age: 'kid', horn: 0.06 }, { sex: 'm', age: 'kid', horn: 0.08 }
-  ];
-  return kinds.map((k, i) => ({
-    id: i, ...k,
-    x: H.x + (rand() * 2 - 1) * H.rx * 0.8, z: H.z + (rand() * 2 - 1) * H.rz * 0.8, y: 0,
-    heading: rand() * Math.PI * 2, state: 'graze', t: rand() * 4, tx: null, tz: null, down: 0, hit: null
-  }));
-}
-export const legalIbex = (a) => a.sex === 'm' && a.age === 'old' && a.horn >= IBEX.legalHorn;
-export const ibexLabel = (a) => (a.age === 'kid' ? 'kid' : a.sex === 'f' ? 'nanny (female)' : a.age === 'young' ? 'young buck' : 'old buck');
-export const ibexScale = (a) => (a.age === 'kid' ? 0.55 : a.sex === 'f' ? 0.82 : a.age === 'young' ? 0.88 : 1);
-
-/** The zones of an animal (spheres, world): the vitals behind the shoulder, the body, the head */
-export function ibexZones(a) {
-  const s = ibexScale(a), fx = Math.sin(a.heading), fz = Math.cos(a.heading);
-  const at = (f, up, r) => ({ x: a.x + fx * f * s, y: a.y + up * s, z: a.z + fz * f * s, r: r * s });
-  return [
-    { zone: 'vitals', ...at(0.28, 0.72, 0.17) },
-    { zone: 'body', ...at(0.32, 0.8, 0.34) },
-    { zone: 'body', ...at(-0.3, 0.8, 0.34) },
-    { zone: 'head', ...at(0.95, 1.18, 0.16) }
-  ];
-}
-
-/** The ray (o, d normalised) against the herd: the nearest hit { animal, zone, t } or null */
-export function ibexRayHit(herd, o, d) {
-  let best = null;
-  for (const a of herd) {
-    if (a.state === 'down' || a.state === 'gone') continue;
-    let tMin = Infinity, vitals = false, head = false;
-    for (const z of ibexZones(a)) {
-      const ox = o.x - z.x, oy = o.y - z.y, oz = o.z - z.z;
-      const b = ox * d.x + oy * d.y + oz * d.z, c = ox * ox + oy * oy + oz * oz - z.r * z.r;
-      const disc = b * b - c;
-      if (disc < 0) continue;
-      const t = -b - Math.sqrt(disc);
-      if (t <= 0) continue;
-      tMin = Math.min(tMin, t);
-      if (z.zone === 'vitals') vitals = true;
-      if (z.zone === 'head') head = true;
-    }
-    // (the vitals sit inside the body sphere: a line through them is a clean shot behind the shoulder)
-    if (tMin < Infinity && (!best || tMin < best.t)) best = { animal: a, zone: vitals ? 'vitals' : head ? 'head' : 'body', t: tMin };
-  }
-  return best;
-}
-
-/** The bullet's deviation at `range` m: { side (m, to the right of the line), drop (m below the line) } for the wind
- *  (direction it blows towards, rad; speed m/s) and the shot's heading */
-export function ballistics(range, wind, heading) {
-  const tof = range / IBEX.muzzle, tz = IBEX.zero / IBEX.muzzle;
-  const cross = wind.speed * Math.sin(wind.dir - heading); // positive: blowing to the shooter's left (heading frame)
-  return { side: -cross * IBEX.drift * tof, drop: 0.5 * 9.81 * (tof * tof - tz * tz) };
-}
-
-// (the shot's line in both languages: made again for the end panel, js/messages.js keeps only the recent ones)
-const IBEX_DE = { kid: 'ein Kitz', 'nanny (female)': 'eine Geiss', 'young buck': 'ein junger Bock', 'old buck': 'ein alter Bock' };
-const shotText = (r) => (r.kind === 'forbidden' ? msg('Not allowed: a {label}! Fine and penalty', (q) => `Nicht erlaubt: ${IBEX_DE[q.label]}! Busse und Strafpunkte`, { label: r.label })
-  : r.kind === 'clean' ? msg('Clean shot on the buck ({horn} cm horns) at {at} m', 'Sauberer Schuss auf den Bock ({horn} cm Hörner) auf {at} m', { horn: r.horn, at: r.at }) : r.text);
-const shotWith = (r) => ({ ...r, text: shotText(r) });
-
-/** The verdict on a hit (or a miss: hit null): points and a line */
-export function ibexShotResult(hit, range) {
-  const P = IBEX.points;
-  if (!hit) return { kind: 'miss', points: P.miss, text: 'Missed: the herd bolts up the slope' };
-  const a = hit.animal;
-  if (!legalIbex(a)) return shotWith({ kind: 'forbidden', points: P.forbidden, label: ibexLabel(a) });
-  if (hit.zone === 'vitals') return shotWith({ kind: 'clean', points: P.clean + Math.round(Math.max(0, range - 120) * P.distance), horn: Math.round(a.horn * 100), at: Math.round(range) });
-  return { kind: 'body', points: P.body, text: 'Hit, but not clean: aim behind the shoulder' };
-}
-
-/** The herd's alertness from the hunter: { add (per second), why } — running near them, too close, or the wind
- *  carrying the scent (it blows towards them) */
-export function ibexAlarm(herd, hunter, wind) {
-  const S = IBEX.spook;
-  const c = herdCentre(herd);
-  const d = Math.hypot(c.x - hunter.x, c.z - hunter.z);
-  if (d < S.nearR) return { add: 0.8, why: 'too close' };
-  if (hunter.speed > S.run && d < S.runR) return { add: 0.6, why: 'you are running' };
-  const toHerd = Math.atan2(c.x - hunter.x, c.z - hunter.z);
-  if (d < S.scentR && Math.abs(wrapAngle(wind.dir - toHerd)) < S.scentCone && wind.speed > 0.5) return { add: 0.25, why: 'the wind carries your scent' };
-  return { add: -0.15, why: null };
-}
-
-export function herdCentre(herd) {
-  let x = 0, z = 0, n = 0;
-  for (const a of herd) if (a.state !== 'down' && a.state !== 'gone') { x += a.x; z += a.z; n++; }
-  return n ? { x: x / n, z: z / n } : { x: IBEX.herd.x, z: IBEX.herd.z };
-}
-
-/** The herd's moves: grazing about, a flight up the slope when spooked (`flee`: away from `from`) */
-export function stepHerd(herd, dt, rand, { flee = null } = {}) {
-  const H = IBEX.herd;
-  for (const a of herd) {
-    if (a.state === 'down') { a.down += dt; if (a.down > 4) a.state = 'gone'; continue; }
-    if (a.state === 'gone') continue;
-    if (flee && a.state !== 'flee') {
-      const ang = Math.atan2(a.x - flee.x, a.z - flee.z) + (rand() - 0.5) * 0.8;
-      a.state = 'flee'; a.t = 5 + rand() * 2;
-      a.tx = clamp(a.x + Math.sin(ang) * 40, H.x - H.rx, H.x + H.rx); a.tz = clamp(a.z + Math.cos(ang) * 40, H.z - H.rz, H.z + H.rz);
-    }
-    a.t -= dt;
-    if (a.state === 'graze' && a.t <= 0) {
-      a.state = 'walk'; a.t = 1.5 + rand() * 2.5;
-      a.tx = clamp(a.x + (rand() - 0.5) * 10, H.x - H.rx, H.x + H.rx); a.tz = clamp(a.z + (rand() - 0.5) * 10, H.z - H.rz, H.z + H.rz);
-    }
-    if ((a.state === 'walk' || a.state === 'flee') && a.tx !== null) {
-      const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
-      const v = a.state === 'flee' ? 7 : 0.35; // (grazing: a step now and then)
-      if (d > 0.2) {
-        a.heading = Math.atan2(dx, dz);
-        const s = Math.min(d, v * dt);
-        a.x += (dx / d) * s; a.z += (dz / d) * s;
-      }
-      if (a.t <= 0 || d <= 0.2) { a.state = 'graze'; a.t = 4 + rand() * 6; a.tx = a.tz = null; }
-    }
-  }
-}
-
-export function createHunt(seed = 3) {
-  const rand = seededRandom(seed * 7 + 1);
-  return { herd: createHerd(seed), rand, ammo: IBEX.ammo, shots: [], score: 0, alarm: 0, alarmWhy: null, flees: 0, wind: { dir: 2.2 + rand() * 0.8, speed: 2 + rand() * 3 }, done: false };
-}
-export const huntLegalLeft = (h) => h.herd.filter((a) => legalIbex(a) && a.state !== 'down' && a.state !== 'gone').length;
-
-/** A shot from o along d (the scope's line, the deviations already applied by the caller): the hit, the result */
-export function huntShoot(h, o, d) {
-  if (h.ammo <= 0 || h.done) return null;
-  h.ammo--;
-  const hit = ibexRayHit(h.herd, o, d);
-  const range = hit ? hit.t : Math.hypot(herdCentre(h.herd).x - o.x, herdCentre(h.herd).z - o.z);
-  const res = ibexShotResult(hit, range);
-  h.score += res.points;
-  h.shots.push({ ...res, range: Math.round(range) });
-  if (hit && (res.kind === 'clean' || res.kind === 'body' || res.kind === 'forbidden')) { hit.animal.state = 'down'; hit.animal.down = 0; hit.animal.hit = res.kind; }
-  if (res.kind !== 'clean') { stepHerd(h.herd, 0, h.rand, { flee: o }); h.flees++; }
-  if (huntLegalLeft(h) === 0 || h.ammo <= 0) h.done = true;
-  return res;
-}
-
-const ALARM_DE = { 'too close': 'zu nah', 'you are running': 'du rennst', 'the wind carries your scent': 'der Wind trägt deine Witterung hin' };
-
-export const IBEX_MISSION = {
-  id: 'ibex-hunt',
-  title: 'Ibex hunt: the Bündner Hochjagd',
-  intro: 'September, the Bündner Hochjagd: an ibex herd stands on the steep flank above the Schatzalp towards the Strela. Walk slowly to the stand (running or the wind at your back gives you away), then aim with the scope: drag to aim, right click / Z / the Scope button zooms, Shift or "Breath" steadies it. Only an old buck with long horns (75 cm and more) may be taken: nannies, kids and young bucks are protected. A clean shot goes behind the shoulder; the wind drifts the bullet. Four rounds.',
-  mode: 'person',
-  season: 'summer',
-  time: 'golden',
-  features: ['ibexHunt'],
-  scoreMode: LOCAL_SCORE_MODE,
-  medals: { gold: 400, silver: 260, bronze: 120 },
-  colour: '#8b5a2b',
-  icon: 'ibex',
-  finish: 'Weidmannsheil! The game warden notes the trophies in your permit.',
-  start: { ...IBEX.start },
-  props: [],
-  createState() { return { hunt: createHunt(3) }; },
-  score: (state) => Math.max(0, state.hunt.score),
-  summary(state) {
-    const h = state.hunt;
-    return h.shots.length ? h.shots.map((s) => msg('{line} ({pts})', '{line|t} ({pts})', { line: shotText(s), pts: `${s.points >= 0 ? '+' : ''}${s.points}` })) : ['No shot fired'];
-  },
-  objectives: [
-    {
-      id: 'stalk',
-      title: 'Stalk to the stand',
-      check(ctx, state) {
-        const h = state.hunt;
-        const d = dist(ctx, IBEX.stand);
-        return { done: d < IBEX.stand.r, progress: null, text: msg(h.alarmWhy ? '{d} to the stand · the herd is uneasy: {why}' : '{d} to the stand', (q) => `${q.d} bis zum Hochsitz${q.why ? ` · die Herde wird unruhig: ${ALARM_DE[q.why]}` : ''}`, { d: fmtDist(d), why: h.alarmWhy }), target: { ...IBEX.stand, style: 'plain' }, hint: 'Walk, do not run' };
-      }
-    },
-    {
-      id: 'hunt',
-      title: 'Take an old buck',
-      check(ctx, state) {
-        const h = state.hunt;
-        const c = herdCentre(h.herd);
-        return { done: h.done, progress: null, text: msg('{n} {rounds} · {p} pts · herd {d}', '{n} Schuss · {p} Pkt. · Herde {d}', { n: h.ammo, rounds: h.ammo === 1 ? 'round' : 'rounds', p: Math.max(0, h.score), d: fmtDist(dist(ctx, c)) }), target: null, hint: 'Turn to the herd, put the crosshair on an old buck, then Z for the scope · Q / E: zoom · Shift: hold breath · Space / click: fire' };
-      }
-    }
-  ]
-};
-
-// =====================================================================================================================
-// 5. Feeding the squirrels on the Seepromenade
-// =====================================================================================================================
-// Davos has no "Eichhörnliweg" of that name (the famous one is in Arosa); its squirrels are fed on the Seepromenade
-// along the east shore of the Davosersee, where OSM marks the "Eichhörnliplatz" (n8518492990, tourism=attraction),
-// and on the Hohe Promenade. The trail: OSM w64282569 "Seepromenade" (1 km through the larch wood).
-export const SEEPROMENADE = [1693.1, -2281.4, 1682.8, -2315.4, 1684.2, -2326.7, 1687.7, -2339.1, 1693.5, -2347.7, 1708.3, -2362.2, 1724.2, -2372.9, 1741.3, -2383, 1762.9, -2398.1, 1787.9, -2415.6, 1809.8, -2415.9, 1828.8, -2430.4, 1836.5, -2446, 1841.2, -2454.9, 1864.5, -2497.9, 1870.9, -2503.5, 1876.3, -2504.7, 1891.8, -2492.4, 1901.4, -2487.6, 1947.1, -2513.2, 1958.3, -2557, 1978.4, -2582.2, 1988.9, -2595.4, 1996.4, -2606.7, 2003.6, -2616, 2015.9, -2632.5, 2027.4, -2658.8, 2046.6, -2686.1, 2061.3, -2715.8, 2072.6, -2736.6, 2081.6, -2753.6, 2092.2, -2768.8, 2141.5, -2837.6, 2157.3, -2857.1, 2177.2, -2871.3, 2197.7, -2893.3, 2212, -2903.6, 2215.6, -2906.2, 2233.4, -2925.9, 2254, -2963, 2263.8, -2987, 2264.6, -2998, 2261.5, -3006.5];
-export const EICHHOERNLIPLATZ = { x: 1966.7, z: -2550.8 };
-export const SQUIRREL = {
-  length: 180, // s
-  maxActive: 3,
-  spawnNear: 6, spawnFar: 26, // m from the player
-  lure: 19, // m: a squirrel on the ground notices the nut
-  still: 0.35, // m/s: standing still
-  nervous: 1.4, // m/s: moving this fast scares an approaching squirrel
-  panic: 3.4, // m/s: running scares every squirrel within panicR
-  panicR: 12,
-  take: 1.1, // s at the hand
-  reach: 0.75, // m
-  hop: 1.6, // m/s on the ground
-  climb: 1.8, // m/s down the trunk
-  cooldown: 30, // s a tree rests after its squirrel left or fled
-  points: { fed: 100, streak: 25, maxStreak: 5 }
-};
-
-/** Spots for squirrels: points every `step` m, alternately 5-8 m left and right of the trail (`trees`, when given,
- *  [{x, z}] near the trail, are preferred: the runtime passes the trees of js/tlm-trees-data.js) */
-export function squirrelSpots(pts = SEEPROMENADE, step = 14, trees = null, rand = seededRandom(11)) {
-  const out = [];
-  let s = 0, next = step * 0.5, side = 1;
-  for (let i = 2; i < pts.length; i += 2) {
-    const ax = pts[i - 2], az = pts[i - 1], bx = pts[i], bz = pts[i + 1];
-    const L = Math.hypot(bx - ax, bz - az);
-    if (L < 1e-6) continue;
-    const ux = (bx - ax) / L, uz = (bz - az) / L;
-    while (next <= s + L) {
-      const t = next - s;
-      const off = 5 + rand() * 3;
-      let x = ax + ux * t + uz * off * side, z = az + uz * t - ux * off * side;
-      if (trees && trees.length) {
-        let best = null, bd = 9;
-        for (const tr of trees) { const d = Math.hypot(tr.x - x, tr.z - z); if (d < bd) { bd = d; best = tr; } }
-        if (best) { x = best.x; z = best.z; }
-      }
-      out.push({ x, z, s: next, cool: 0, used: false });
-      side = -side;
-      next += step;
-    }
-    s += L;
-  }
-  return out;
-}
-
-export function createSquirrelGame(spots) {
-  return { spots, squirrels: [], t: 0, fed: 0, fled: 0, streak: 0, best: 0, score: 0, done: false, ids: 0, last: null };
-}
-
-/**
- * One step: the player { x, z, speed, offering }; squirrels come down near the player, notice a held-out nut, hop
- * closer while the player stays still, take the nut; any haste scares them back up.
- */
-export function stepSquirrels(g, p, dt, rand) {
-  if (g.done) return g;
-  g.t += dt;
-  if (g.t >= SQUIRREL.length) g.done = true;
-  for (const sp of g.spots) sp.cool = Math.max(0, sp.cool - dt);
-  // new squirrels at free trees near the player
-  const active = g.squirrels.filter((s) => s.state !== 'gone');
-  if (active.length < SQUIRREL.maxActive && !g.done) {
-    const free = g.spots.filter((sp) => !sp.used && sp.cool <= 0 && (() => { const d = Math.hypot(sp.x - p.x, sp.z - p.z); return d > SQUIRREL.spawnNear && d < SQUIRREL.spawnFar; })());
-    if (free.length && rand() < dt * 1.5) {
-      const sp = free[Math.floor(rand() * free.length)];
-      sp.used = true;
-      g.squirrels.push({ id: ++g.ids, spot: sp, x: sp.x, z: sp.z, y: 4 + rand() * 3, state: 'down', t: 0, heading: rand() * 6.28, hop: 0, sit: 6 + rand() * 6 });
-    }
-  }
-  const panic = p.speed > SQUIRREL.panic;
-  for (const s of g.squirrels) {
-    if (s.state === 'gone') continue;
-    const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz);
-    s.t += dt;
-    const scare = () => { s.state = 'flee'; s.t = 0; g.fled++; g.streak = 0; g.last = { kind: 'fled', at: g.t }; };
-    if ((s.state === 'ground' || s.state === 'approach' || s.state === 'eat') && panic && d < SQUIRREL.panicR) scare();
-    switch (s.state) {
-      case 'down': // down the trunk
-        s.y = Math.max(0, s.y - SQUIRREL.climb * dt);
-        if (s.y <= 0) { s.state = 'ground'; s.t = 0; }
-        break;
-      case 'ground': // sits, looks about; a nut held out within reach of its nose brings it over
-        if (p.offering && d < SQUIRREL.lure && p.speed < SQUIRREL.still) { s.state = 'approach'; s.t = 0; }
-        else if (s.t > s.sit) { s.state = 'up'; s.t = 0; }
-        break;
-      case 'approach': {
-        if (p.speed > SQUIRREL.nervous || !p.offering) { if (p.speed > SQUIRREL.nervous) scare(); else { s.state = 'ground'; s.t = 0; } break; }
-        s.heading = Math.atan2(dx, dz);
-        if (d > SQUIRREL.reach) {
-          const step = Math.min(d - SQUIRREL.reach * 0.8, SQUIRREL.hop * dt * (0.6 + 0.8 * Math.abs(Math.sin(s.t * 6))));
-          s.x += (dx / d) * step; s.z += (dz / d) * step;
-          s.hop = Math.abs(Math.sin(s.t * 9)) * 0.18;
-        } else { s.state = 'eat'; s.t = 0; s.hop = 0; }
-        break;
-      }
-      case 'eat':
-        if (p.speed > SQUIRREL.nervous) { scare(); break; }
-        if (!p.offering) { s.state = 'ground'; s.t = 0; break; }
-        if (s.t >= SQUIRREL.take) {
-          g.fed++; g.streak++; g.best = Math.max(g.best, g.streak);
-          const pts = SQUIRREL.points.fed + SQUIRREL.points.streak * Math.min(SQUIRREL.points.maxStreak, g.streak - 1);
-          g.score += pts;
-          g.last = { kind: 'fed', points: pts, at: g.t };
-          s.state = 'leave'; s.t = 0;
-        }
-        break;
-      case 'leave': case 'flee': case 'up': {
-        // back to its tree and up
-        const tx = s.spot.x - s.x, tz = s.spot.z - s.z, td = Math.hypot(tx, tz);
-        const v = s.state === 'flee' ? 5 : 2.2;
-        if (td > 0.2) { s.heading = Math.atan2(tx, tz); const st = Math.min(td, v * dt); s.x += (tx / td) * st; s.z += (tz / td) * st; s.hop = Math.abs(Math.sin(s.t * 12)) * 0.2; }
-        else { s.y += SQUIRREL.climb * 2 * dt; s.hop = 0; if (s.y > 5) { s.state = 'gone'; s.spot.used = false; s.spot.cool = SQUIRREL.cooldown; } }
-        break;
-      }
-    }
-  }
-  g.squirrels = g.squirrels.filter((s) => s.state !== 'gone');
-  return g;
-}
-
-/** The point on the trail nearest (x, z) and the arc length there */
-export function nearestOnTrail(x, z, pts = SEEPROMENADE) {
-  let best = null, s = 0;
-  for (let i = 2; i < pts.length; i += 2) {
-    const ax = pts[i - 2], az = pts[i - 1], bx = pts[i], bz = pts[i + 1];
-    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
-    const t = L2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1) : 0;
-    const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z);
-    if (!best || d < best.d) best = { x: px, z: pz, d, s: s + L * t, heading: Math.atan2(dx, dz) };
-    s += L;
-  }
-  return best;
-}
-
-const SQUIRREL_START = { x: 1930.5, z: -2504.5 };
-const SQUIRREL_SPOT = { x: 1956.5, z: -2547.5, r: 3 }; // on the path at the Eichhörnliplatz
-export const SQUIRREL_MISSION = {
-  id: 'squirrel-trail',
-  title: 'Feeding the squirrels at the Davosersee',
-  intro: 'The squirrels of the Seepromenade at the Davosersee (by the Eichhörnliplatz) are famously tame. Walk the lakeside path through the larch wood; when a squirrel comes down a trunk, stand still and hold out a hazelnut (hold E or the Nut button). Do not move while it hops over, or it is gone up the tree again; running scares them all. Three minutes: feed as many as you can.',
-  mode: 'person',
-  season: 'summer',
-  time: 'golden',
-  features: ['squirrels'],
-  scoreMode: LOCAL_SCORE_MODE,
-  medals: { gold: 1600, silver: 1100, bronze: 600 },
-  colour: '#c0602b',
-  icon: 'squirrel',
-  finish: 'Out of nuts: the squirrels will remember you.',
-  start: { x: SQUIRREL_START.x, z: SQUIRREL_START.z, heading: 2.6 },
-  props: [],
-  createState() { return { game: createSquirrelGame(squirrelSpots()) }; },
-  score: (state) => state.game.score,
-  summary(state) {
-    const g = state.game;
-    return [msg('{a} squirrels fed · best streak {b} · {c} scared away', '{a} Eichhörnchen gefüttert · beste Serie {b} · {c} verscheucht', { a: g.fed, b: g.best, c: g.fled })];
-  },
-  objectives: [
-    walkTo(SQUIRREL_SPOT, 'Walk to the Eichhörnliplatz', 'the Eichhörnliplatz', 'zum Eichhörnliplatz', 'path'),
-    {
-      id: 'feed',
-      title: 'Feed the squirrels (3 min)',
-      check(ctx, state) {
-        const g = state.game;
-        const on = nearestOnTrail(ctx.x, ctx.z);
-        const off = on && on.d > 18;
-        return {
-          done: g.done, progress: g.t / SQUIRREL.length,
-          text: msg(g.streak > 1 ? '{n} fed · {p} pts · {clock} · streak {s}' : '{n} fed · {p} pts · {clock}', (q) => `${q.n} gefüttert · ${q.p} Pkt. · ${q.clock}${q.s > 1 ? ` · Serie ${q.s}` : ''}`, { n: g.fed, p: g.score, clock: fmtClock(SQUIRREL.length - g.t), s: g.streak }),
-          target: off ? { x: on.x, z: on.z } : null,
-          hint: off ? 'Back to the lakeside path' : 'Stand still, hold E (Nut)'
-        };
-      }
-    },
   ]
 };
 
@@ -1245,6 +603,10 @@ export const SLIDE = {
   jolt: 8, // braking per rad² below θeq − joltFree
   joltFree: 0.3,
   flip: 1.45, // rad: higher than this the rider flips (a big brake)
+  // the lights in the tube: s (m) and where on the wall (rad, as θ); ridden over, the water jet behind it pushes. They lie
+  // beside the ideal line, two of them high on the wall where it rubs: worth it or not is the rider's choice
+  jet: 1.7, reach: 0.12,
+  lights: [{ s: 17, a: 0.76 }, { s: 38, a: 0.19 }, { s: 53, a: -0.52 }, { s: 70, a: 0.7 }, { s: 82, a: -0.19 }, { s: 99, a: -0.54 }, { s: 111, a: -0.88 }, { s: 122, a: 0.34 }, { s: 138, a: -0.52 }, { s: 149, a: 0.19 }, { s: 164, a: 0.9 }, { s: 173, a: 0.56 }],
   segments: [
     { len: 8, curve: 0, slope: 0.22 },
     { len: 24, curve: 1 / 5, slope: 0.12 },
@@ -1284,7 +646,7 @@ export function slideCenterline(step = 1, segs = SLIDE.segments) {
   return out;
 }
 
-export const createRider = () => ({ s: 0, v: 1.2, theta: 0, t: 0, done: false, rubT: 0, joltT: 0, flips: 0, top: 0 });
+export const createRider = () => ({ s: 0, v: 1.2, theta: 0, t: 0, done: false, rubT: 0, joltT: 0, flips: 0, top: 0, next: 0, lit: 0, hits: [], litT: -9 });
 
 /** The equilibrium angle on the wall for speed v in a bend of curvature κ (signed: + up the outer wall of a left bend) */
 export const thetaEq = (v, curve) => Math.atan((v * v * curve) / SLIDE.g);
@@ -1314,6 +676,12 @@ export function stepRider(r, steer, dt, segs = SLIDE.segments) {
   const k = seg.curve;
   const lineFactor = k !== 0 ? 1 + Math.abs(k) * SLIDE.tube * Math.sin(Math.abs(r.theta)) * Math.sign(r.theta * k) : 1;
   r.s += (r.v * dt) / Math.max(0.6, lineFactor);
+  const light = segs === SLIDE.segments ? SLIDE.lights[r.next] : null;
+  if (light && r.s >= light.s) {
+    const on = Math.abs(r.theta - light.a) <= SLIDE.reach;
+    r.hits.push(on); r.next++;
+    if (on) { r.v += SLIDE.jet; r.lit++; r.litT = r.t; }
+  }
   if (r.s >= slideLength(segs)) { r.s = slideLength(segs); r.done = true; }
   return r;
 }
@@ -1326,16 +694,26 @@ export function idealSteer(r, segs = SLIDE.segments) {
   return clamp((eq * (SLIDE.over - 1) + 0.04 * Math.sign(seg.curve)) / SLIDE.lean, -1, 1);
 }
 
+/** A rider who goes for the lights: early enough over to the next one, on the ideal line between them */
+export function lightSteer(r, ahead = 4) {
+  const l = SLIDE.lights[r.next], seg = slideAt(r.s);
+  if (!l || l.s - r.s > ahead || l.s < r.s) return idealSteer(r);
+  const at = slideAt(l.s), curve = seg.curve;
+  if (Math.sign(at.curve) !== Math.sign(curve) && l.s - r.s > 2.5) return idealSteer(r);
+  return clamp((thetaEq(r.v, curve) * SLIDE.over - l.a) / (SLIDE.lean * (curve === 0 ? 0.6 : 1)), -1, 1);
+}
+
 export const WATERSLIDE_MISSION = {
   id: 'waterslide-race',
+  rules: 2, board: 'waterslide-race-2',
   title: 'Slide race at the eau-là-là',
-  intro: 'The eau-là-là\'s slide against the clock. Climb the tower and go: in the bends the speed pushes you up the wall; lean with A / D (← / →, or the joystick) to hold the ideal line just below that. Too high on the wall rubs and brakes, too low jolts you. Splash down in the pool as fast as you can.',
+  intro: 'The eau-là-là\'s slide against the clock. Climb the tower and go: in the bends the speed pushes you up the wall; lean with A / D (← / →, or the joystick) to hold the ideal line just below that. Too high on the wall rubs and brakes, too low jolts you. Ride over the lights in the tube and the jet behind them pushes you on; two of them lie high up. Splash down in the pool as fast as you can.',
   mode: 'person',
   season: 'summer',
   time: 'midday',
   features: ['waterslide'],
-  bonusMs: 41 * 1000,
-  medals: { gold: 41 * 1000, silver: 46 * 1000, bronze: 57 * 1000 },
+  bonusMs: 38000,
+  medals: { gold: 38000, silver: 41000, bronze: 48000 }, // (some 7 s with the fall into the pool, up to the start; gold wants the lights, the ideal line alone is silver, no steering bronze)
   colour: '#2fd0e0',
   icon: 'slide',
   finish: 'Splash! Into the pool at full speed.',
@@ -1344,7 +722,7 @@ export const WATERSLIDE_MISSION = {
   createState() { return { rider: null }; },
   summary(state) {
     const r = state.rider;
-    return r ? [msg('Top speed {v} km/h · on the wall {a} s · jolts {b} s', 'Höchsttempo {v} km/h · an der Wand {a} s · Schläge {b} s', { v: (r.top * 3.6).toFixed(0), a: r.rubT.toFixed(1), b: r.joltT.toFixed(1) })] : [];
+    return r ? [msg('{l} of {n} lights · top speed {v} km/h · on the wall {a} s · jolts {b} s', '{l} von {n} Lichtern · Höchsttempo {v} km/h · an der Wand {a} s · Schläge {b} s', { l: r.lit, n: SLIDE.lights.length, v: (r.top * 3.6).toFixed(0), a: r.rubT.toFixed(1), b: r.joltT.toFixed(1) })] : [];
   },
   objectives: [
     walkTo(EAU.stairs, 'Up the slide tower', 'the slide tower', 'zum Rutschbahnturm'),
@@ -1355,7 +733,7 @@ export const WATERSLIDE_MISSION = {
       check(ctx, state) {
         const r = state.rider;
         if (!r) return { done: false, progress: 0, text: 'Sit down at the top …', target: null, hint: null };
-        return { done: r.done, progress: r.s / slideLength(), text: msg('{v} km/h · {d} to the pool', '{v} km/h · noch {d} bis zum Becken', { v: (r.v * 3.6).toFixed(0), d: fmtDist(slideLength() - r.s) }), target: null, hint: 'A / D or ← / →: lean into the bends' };
+        return { done: r.done && r.landed !== false, progress: r.s / slideLength(), text: msg('{v} km/h · {d} to the pool', '{v} km/h · noch {d} bis zum Becken', { v: (r.v * 3.6).toFixed(0), d: fmtDist(slideLength() - r.s) }), target: null, hint: 'A / D or ← / →: lean into the bends' };
       }
     }
   ]
@@ -1488,7 +866,7 @@ export const KIRCHNER_MISSION = {
   intro: 'Ernst Ludwig Kirchner painted Davos in blazing colours: blue mountains, green slopes, pink snow, black outlines. Set up the easel in front of the Kirchner Museum and paint the view in his palette: pick a colour and a brush and paint with the mouse or a finger, outline with black. "Template" lays a posterised version of the view over the canvas. Three minutes; the likeness, the strong colours and the contours count. Your picture can be saved.',
   mode: 'person',
   season: 'summer',
-  time: 'golden',
+  time: 'midday', // (at golden hour the valley lies in the mountains' shade and has no colours to paint)
   features: ['kirchner'],
   scoreMode: LOCAL_SCORE_MODE,
   medals: { gold: 620, silver: 450, bronze: 280 },
@@ -1518,4 +896,4 @@ export const KIRCHNER_MISSION = {
   ]
 };
 
-export const LOCAL_MISSIONS = [BEER_MISSION, GIPFELI_MISSION, RACLETTE_MISSION, IBEX_MISSION, SQUIRREL_MISSION, TENNIS_MISSION, WATERSLIDE_MISSION, KIRCHNER_MISSION];
+export const LOCAL_MISSIONS = [BEER_MISSION, GIPFELI_MISSION, RACLETTE_MISSION, TENNIS_MISSION, WATERSLIDE_MISSION, KIRCHNER_MISSION];

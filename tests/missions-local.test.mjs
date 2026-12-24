@@ -2,14 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   LOCAL_MISSIONS, BEER_MISSION, BREWERY, BEER_STOPS, BEER, BEERS, BEER_CRATES, createBeerState, createBeerCare, beerStep, beerCareStep, cratesGone,
-  GIPFELI_MISSION, GIPFELI, createRoll, rollStep, rollPoints, createGipfeli, gipfeliNext, gipfeliScore, gipfeliClock, deliveryPoints, GIPFELI_HOTELS,
-  RACLETTE_MISSION, RACLETTE, createRaclette, racletteStep, racletteScrape, meltGrade,
-  IBEX_MISSION, IBEX, createHunt, legalIbex, ibexZones, ibexRayHit, ibexShotResult, ballistics, ibexAlarm, huntShoot, stepHerd, herdCentre, seededRandom,
-  SQUIRREL_MISSION, SQUIRREL, SEEPROMENADE, squirrelSpots, createSquirrelGame, stepSquirrels, nearestOnTrail,
-  TENNIS_MISSION, COURT, createTennis, stepTennis, tiebreakServer, aimShot, swingQuality, predictBall, tennisScore,
+  seededRandom, TENNIS_MISSION, COURT, createTennis, stepTennis, tiebreakServer, aimShot, swingQuality, predictBall, tennisScore,
   WATERSLIDE_MISSION, SLIDE, slideLength, slideCenterline, createRider, stepRider, idealSteer, slideAt,
   KIRCHNER_MISSION, KIRCHNER, KIRCHNER_PALETTE, kirchnerIndex, nearestPalette, paletteMatch, scorePainting, templateEdges, gridMode
 } from '../js/missions-data-local.js';
+import { GIPFELI_STOPS } from '../js/missions-data-gipfeli.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { BREWERY_GATE } from '../js/bolgenstrasse-data.js';
 import { medalFor, missionMedals, missionPin } from '../js/missions-progress.js';
@@ -19,9 +16,9 @@ import { frameWith } from './helpers/frames.mjs';
 const frame = frameWith();
 const run = (def) => ({ def, state: def.createState() });
 
-test('the eight local missions are registered with their pins apart, scored by time or points', () => {
-  assert.equal(LOCAL_MISSIONS.length, 8);
-  assert.deepEqual(LOCAL_MISSIONS.map((m) => m.id), ['beer-delivery', 'gipfeli-weber', 'raclette-kaech', 'ibex-hunt', 'squirrel-trail', 'tennis-hall', 'waterslide-race', 'paint-kirchner']);
+test('the six local missions are registered with their pins apart, scored by time or points', () => {
+  assert.equal(LOCAL_MISSIONS.length, 6);
+  assert.deepEqual(LOCAL_MISSIONS.map((m) => m.id), ['beer-delivery', 'gipfeli-weber', 'raclette-kaech', 'tennis-hall', 'waterslide-race', 'paint-kirchner']);
   for (const m of LOCAL_MISSIONS) {
     assert.equal(getMission(m.id), m);
     assert.ok(MISSIONS.includes(m));
@@ -118,142 +115,9 @@ test('beer: the brewery\'s gate stands in the west end of its house, the crates\
   assert.ok(d > 6 && d < 14, `the van ${d} m off`);
 });
 
-// --- 2. Gipfeli -----------------------------------------------------------------------------------------------------
-test('gipfeli: an even pace rolls a perfect one, a rush tears it, a dawdle makes it sticky', () => {
-  const even = createRoll(); while (!even.done) rollStep(even, { dp: 1.3 / 60 }, 1 / 60);
-  assert.equal(rollPoints(even), 100);
-  const rush = createRoll(); while (!rush.done) rollStep(rush, { dp: 5 / 60 }, 1 / 60);
-  assert.ok(rollPoints(rush) < 20, `rushed ${rollPoints(rush)}`);
-  const slow = createRoll(); while (!slow.done) rollStep(slow, { dp: 0.4 / 60 }, 1 / 60);
-  assert.ok(rollPoints(slow) < 20, `slow ${rollPoints(slow)}`);
-  // steady taps make a decent roll
-  const taps = createRoll(); let n = 0;
-  while (!taps.done && n < 3000) { rollStep(taps, { push: n % 18 === 0 ? 1 : 0 }, 1 / 60); n++; }
-  assert.ok(taps.done && rollPoints(taps) >= 50, `taps ${rollPoints(taps)}`);
-});
-
-test('gipfeli: five rolls, then the hotels before seven; late ones earn little', () => {
-  const g = createGipfeli();
-  for (let k = 0; k < GIPFELI.count; k++) { while (!g.current.done) rollStep(g.current, { dp: 1.3 / 60 }, 1 / 60); gipfeliNext(g); }
-  assert.ok(g.formed);
-  assert.equal(gipfeliScore(g), 500);
-  assert.equal(gipfeliClock(0), 6 * 60 + 40);
-  assert.equal(gipfeliClock(120), 7 * 60);
-  assert.ok(deliveryPoints(gipfeliClock(30)) > deliveryPoints(gipfeliClock(90)));
-  assert.equal(deliveryPoints(gipfeliClock(200)), GIPFELI.points.late);
-  const state = { gipfeli: g };
-  const hotel = GIPFELI_HOTELS[0];
-  const obj = GIPFELI_MISSION.objectives[2];
-  assert.equal(obj.check(frame({ mode: 'cyclist', t: 1000, x: hotel.road.x + 30, z: hotel.road.z, speed: 5 }), state).done, false);
-  assert.equal(obj.check(frame({ mode: 'cyclist', t: 31000, ...hotel.road, speed: 0 }), state).done, true);
-  assert.equal(g.deliveries[0].points, deliveryPoints(gipfeliClock(30)));
-  assert.equal(GIPFELI_MISSION.score(state), 500 + g.deliveries[0].points);
-});
-
-// --- 3. Raclette ----------------------------------------------------------------------------------------------------
-test('raclette: the melt grades the plate; a burnt or wrong one costs, an impatient guest leaves', () => {
-  assert.deepEqual([0.2, 0.52, 0.65, 0.77, 0.85, 0.94, 1].map(meltGrade), ['raw', 'soft', 'normal', 'between', 'crispy', 'scorched', 'burnt']);
-  const g = createRaclette(1);
-  g.queue.push({ id: 1, kind: 'normal', wait: 0 }, { id: 2, kind: 'crispy', wait: 0 }, { id: 3, kind: 'crispy', wait: 0 });
-  g.melt = 0.65; assert.ok(racletteScrape(g).points >= RACLETTE.points.hit);
-  assert.equal(g.melt, RACLETTE.fresh, 'a fresh face after a scrape');
-  g.melt = 0.65; assert.equal(racletteScrape(g).points, RACLETTE.points.near, 'normal for a crispy order');
-  g.melt = 1.0; assert.equal(racletteScrape(g).points, RACLETTE.points.burnt);
-  const h = createRaclette(2);
-  h.queue.push({ id: 9, kind: 'normal', wait: RACLETTE.patience - 0.05 });
-  racletteStep(h, 0.1);
-  assert.equal(h.left, 1);
-  // a careful cook makes gold, the service ends after 90 s
-  const c = createRaclette(7);
-  while (!c.done) { racletteStep(c, 1 / 30); const q = c.queue[0]; if (q && meltGrade(c.melt) === q.kind && c.melt > (q.kind === 'normal' ? 0.64 : 0.84)) racletteScrape(c); }
-  assert.ok(c.t >= RACLETTE.length);
-  assert.equal(medalFor(c.score, RACLETTE_MISSION.medals, true), 'gold', `score ${c.score}`);
-});
+// (--- 2. and 3., the Gipfeli round and the raclette: tests/missions-counter.test.mjs)
 
 // --- 4. Ibex --------------------------------------------------------------------------------------------------------
-test('ibex: only an old buck with long horns may be taken; the vitals make a clean shot', () => {
-  const h = createHunt(3);
-  assert.deepEqual(h.herd.map(legalIbex), [true, true, false, false, false, false, false, false]);
-  for (const a of h.herd) a.y = 100;
-  const aimAt = (a, zone) => { const z = ibexZones(a).find((q) => q.zone === zone); const o = { x: a.x - Math.cos(a.heading) * 180, y: z.y + 2, z: a.z + Math.sin(a.heading) * 180 }; const d = { x: z.x - o.x, y: z.y - o.y, z: z.z - o.z }; const l = Math.hypot(d.x, d.y, d.z); return { o, d: { x: d.x / l, y: d.y / l, z: d.z / l } }; };
-  const buck = h.herd[0];
-  const { o, d } = aimAt(buck, 'vitals');
-  const hit = ibexRayHit([buck], o, d);
-  assert.equal(hit.zone, 'vitals');
-  assert.equal(ibexShotResult(hit, 180).kind, 'clean');
-  assert.ok(ibexShotResult(hit, 220).points > ibexShotResult(hit, 150).points, 'a longer shot is worth more');
-  const nanny = h.herd[3];
-  assert.equal(ibexShotResult({ animal: nanny, zone: 'vitals', t: 180 }, 180).kind, 'forbidden');
-  assert.ok(ibexShotResult({ animal: nanny, zone: 'vitals', t: 180 }, 180).points < 0);
-  assert.equal(ibexShotResult(null, 200).kind, 'miss');
-  // a shot: the ammo, the score, the animal down; a miss scatters the herd
-  const res = huntShoot(h, o, d);
-  assert.equal(res.kind, 'clean');
-  assert.equal(h.ammo, IBEX.ammo - 1);
-  assert.equal(buck.state, 'down');
-  const before = herdCentre(h.herd);
-  huntShoot(h, o, { x: 0, y: 1, z: 0 });
-  assert.equal(h.shots[1].kind, 'miss');
-  for (let k = 0; k < 120; k++) stepHerd(h.herd, 0.05, h.rand);
-  const after = herdCentre(h.herd);
-  assert.ok(Math.hypot(after.x - before.x, after.z - before.z) > 3, 'the herd moved off');
-});
-
-test('ibex: the wind drifts the bullet and carries the scent; running and closeness spook the herd', () => {
-  const cross = ballistics(200, { dir: Math.PI / 2, speed: 4 }, 0); // the wind blows across the line (towards +x)
-  assert.ok(Math.abs(cross.side) > 0.2 && Math.abs(cross.side) < 0.6, `drift ${cross.side}`);
-  assert.ok(Math.abs(ballistics(200, { dir: 0, speed: 4 }, 0).side) < 1e-9, 'a head or tail wind does not drift');
-  assert.ok(Math.abs(ballistics(IBEX.zero, { dir: 0, speed: 0 }, 0).drop) < 1e-9, 'zeroed at 200 m');
-  assert.ok(ballistics(300, { dir: 0, speed: 0 }, 0).drop > 0);
-  const herd = createHunt(3).herd;
-  const c = herdCentre(herd);
-  const far = { x: c.x - 240, z: c.z, speed: 1 };
-  const calm = ibexAlarm(herd, far, { dir: Math.PI, speed: 3 }); // (blowing towards −x: from the herd to the hunter)
-  assert.ok(calm.add < 0);
-  assert.equal(ibexAlarm(herd, far, { dir: Math.PI / 2, speed: 3 }).why, 'the wind carries your scent');
-  assert.equal(ibexAlarm(herd, { x: c.x - 180, z: c.z, speed: 5 }, { dir: Math.PI, speed: 3 }).why, 'you are running');
-  assert.equal(ibexAlarm(herd, { x: c.x - 60, z: c.z, speed: 0 }, { dir: Math.PI, speed: 3 }).why, 'too close');
-  // the mission: the stand first
-  const r = run(IBEX_MISSION);
-  assert.equal(IBEX_MISSION.objectives[0].check(frame({ x: IBEX.stand.x, z: IBEX.stand.z }), r.state).done, true);
-  assert.equal(IBEX_MISSION.objectives[1].check(frame(), r.state).done, false);
-});
-
-// --- 5. Squirrels ---------------------------------------------------------------------------------------------------
-test('squirrels: spots beside the lakeside path; a still hand with a nut feeds them, haste scares them', () => {
-  const spots = squirrelSpots();
-  assert.ok(spots.length > 50);
-  for (const s of spots) { const on = nearestOnTrail(s.x, s.z); assert.ok(on.d > 4 && on.d < 9, `spot ${on.d.toFixed(1)} m off the path`); }
-  // standing still at the Eichhörnliplatz with a nut
-  const g = createSquirrelGame(squirrelSpots());
-  const rand = seededRandom(2);
-  const p = { x: 1956.5, z: -2547.5, speed: 0, offering: true };
-  while (!g.done) stepSquirrels(g, p, 1 / 30, rand);
-  assert.ok(g.fed >= 3, `fed ${g.fed}`);
-  assert.equal(g.score > 0, true);
-  // running about all the time feeds none and scares some
-  const h = createSquirrelGame(squirrelSpots());
-  let s = 0;
-  const r2 = seededRandom(5);
-  while (!h.done) { s += 4 / 30; const on = pointAt(s); stepSquirrels(h, { x: on.x, z: on.z, speed: 4, offering: true }, 1 / 30, r2); }
-  assert.equal(h.fed, 0);
-  // the objectives: to the Eichhörnliplatz, then three minutes
-  const r = run(SQUIRREL_MISSION);
-  assert.equal(SQUIRREL_MISSION.objectives[1].check(frame({ x: 1956.5, z: -2547.5 }), r.state).done, false);
-  r.state.game.t = SQUIRREL.length; stepSquirrels(r.state.game, p, 0.01, rand);
-  assert.equal(SQUIRREL_MISSION.objectives[1].check(frame({ x: 1956.5, z: -2547.5 }), r.state).done, true);
-});
-function pointAt(s) {
-  const pts = SEEPROMENADE; let acc = 0;
-  for (let i = 2; i < pts.length; i += 2) {
-    const L = Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
-    if (acc + L >= s % 950) { const f = (s % 950 - acc) / L; return { x: pts[i - 2] + (pts[i] - pts[i - 2]) * f, z: pts[i - 1] + (pts[i + 1] - pts[i - 1]) * f }; }
-    acc += L;
-  }
-  return { x: pts[0], z: pts[1] };
-}
-
-// --- 6. Tennis ------------------------------------------------------------------------------------------------------
 test('tennis: a casual player (no running, Space pressed roughly as the ball comes) wins most tiebreaks', () => {
   let wins = 0;
   for (let seed = 1; seed <= 12; seed++) {
@@ -392,7 +256,7 @@ test('mission starts and pins: not inside a building, the local ones 1.5 m clear
     }
   }
   // (the local missions' doors are reached from outside: in front of a wall, never inside)
-  for (const d of [BREWERY.door, ...BEER_STOPS.map((s) => s.door), GIPFELI_MISSION.objectives[0].check(frame(), {}).target, KIRCHNER.easel]) {
+  for (const d of [BREWERY.door, ...BEER_STOPS.map((s) => s.door), ...GIPFELI_STOPS, KIRCHNER.easel]) {
     assert.equal(probe(d.x, d.z).inside, null);
   }
   if (reported.length) t.diagnostic(`starts inside a building (other packages): ${reported.join('; ')}`);

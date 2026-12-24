@@ -111,9 +111,18 @@ export function chairKit(id, near = true) {
 }
 
 // --- The T-bars -----------------------------------------------------------------------------------------------------------------
-// The bent hanger on the rope, the spring box with the reel, the cord with its red sleeve, the black T: 3 m under the rope
-// as it runs up empty (js/missions-resort.js hangs its own cord from there to the skiers)
-export function tbarKit(near = true) {
+// The bent hanger on the rope, the spring box with the reel, the cord with its red sleeve, the black T: 3 m under the rope,
+// wound up, as it runs empty. In use the hanger is drawn without its bar (`out`), and the bar (tbarBarKit: the T at the origin,
+// its red stem up +y) and the cord (tbarCordKit: a metre of it, up +y) for themselves, from the box to the riders behind it
+export const TBAR_BOX = 1.5, TBAR_REST = 3, TBAR_STEM = 0.95; // m from the rope to where the cord leaves the box, to the T wound up; the stem's length
+export function tbarBarKit(near = true) {
+  const k = new Kit(), red = paint(0xc23a30, 0.6), T = paint(0x1b1d1f, 0.7);
+  k.tube([[0, 0.03, 0], [0, TBAR_STEM, 0]], 0.024, red, { sides: near ? 5 : 3 });
+  k.tube([[-0.55, 0.01, 0], [-0.3, 0, 0], [0, 0.03, 0], [0.3, 0, 0], [0.55, 0.01, 0]], 0.036, T, { sides: near ? 6 : 4, smooth: near ? 1 : 0, caps: true });
+  return k;
+}
+export function tbarCordKit() { return new Kit().tube([[0, 0, 0], [0, 1, 0]], 0.012, STEEL.white, { sides: 4 }); }
+export function tbarKit(near = true, out = false) {
   const k = new Kit(), galv = paint(0xd5d9dc, 0.4, 0.4), red = paint(0xc23a30, 0.6), T = paint(0x1b1d1f, 0.7);
   if (!near) {
     k.bar([-0.05, 0, 0], [-0.14, -0.9, 0], 0.06, 0.06, galv);
@@ -126,6 +135,7 @@ export function tbarKit(near = true) {
   k.tube([[-0.04, 0, 0], [-0.24, -0.16, 0], [-0.28, -0.5, 0], [-0.12, -0.85, 0], [0, -1.1, 0]], 0.028, galv, { sides: 5, smooth: 2 });
   k.wheel([0, -1.24, 0], 0.07, 0.17, galv, { seg: 12 });
   k.box(0.16, 0.2, 0.16, 0, -1.4, 0, STEEL.white);
+  if (out) return k;
   k.tube([[0, -1.46, 0], [0, -2.2, 0]], 0.012, STEEL.white, { sides: 4 });
   k.tube([[0, -2.15, 0], [0, -2.95, 0]], 0.024, red, { sides: 5 });
   k.tube([[-0.55, -2.99, 0], [-0.3, -3.0, 0], [0, -2.97, 0], [0.3, -3.0, 0], [0.55, -2.99, 0]], 0.036, T, { sides: 6, smooth: 1, caps: true });

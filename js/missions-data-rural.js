@@ -1,8 +1,9 @@
-import { makeRoute, routePoint, stepGarbage, mulberry32 } from './missions-data-work.js';
+import { BIOGAS } from './davos-biogas-data.js';
+import { makeRoute, routePoint } from './missions-data-work.js';
 import { msg } from './messages.js';
 
 // js/missions-data-rural.js
-// Two missions of the Davos countryside (js/missions-data.js lists them; js/missions-rural.js has their runtime): their
+// The Davos countryside (js/missions-data.js lists them; js/missions-rural.js has their runtime): their
 // definitions and the pure logic, three.js-free like the other packages (tests/missions-rural.test.mjs drives them with
 // synthetic frames).
 //
@@ -10,13 +11,8 @@ import { msg } from './messages.js';
 //                  they sell Can-Am ATVs, the test ride is invented): through the village to the Bedraweg, round the
 //                  tracks and meadows of the Bedra, over the bumps (air time takes seconds off), through mud and a late
 //                  patch of old snow (grip gone), back by the Mühlestrasse. Gold by time.
-//   bio-round      All year. An open transporter round the hotels of Davos Dorf and down the Promenade, then out the
-//                  Dischmastrasse (cleared all winter, unlike the Bünda's lanes) to the biogas plant at the Duchli Ranch
-//                  (Davos Biogas GmbH): the kitchens' waste in round barrels at the hotels, lifted from the side onto the load bed
-//                  while the truck stands (the refuse round's stop logic, js/missions-data-work.js stepGarbage), an empty
-//                  set down in its place. The barrels stack up visibly, a load gauge, flies and a stink cloud. Two barrels
-//                  hold plastic: spot it and reject the barrel before it is up, or the whole batch is spoiled. At the
-//                  plant the barrels are tipped into the digester's hopper. Medals by points: barrels, clean load, time.
+//   the kitchen waste  The way and the places of js/missions-data-bio.js: round Davos Dorf and the Promenade, out the Dischmastrasse
+//                  (cleared all winter) to the biogas plant at the Duchli Ranch, the load bed of its open transporter.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
@@ -24,9 +20,6 @@ const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(
 const jumpsDe = (n) => `${n} ${n === 1 ? 'sauberer Sprung' : 'saubere Sprünge'}`;
 /** The quad's toast of a clean landing (js/missions-rural.js) */
 export const airTimeText = (air) => msg('Air time {a} s: -{b} s', 'Flugzeit {a} s: -{b} s', { a: air.toFixed(1), b: QUAD.airBonusMs / 1000 });
-/** The green-waste round's toasts (js/missions-rural.js): a clean barrel rejected, a barrel loaded */
-export const wrongRejectText = () => msg('That one was clean: {pts} pts', 'Die war sauber: {pts} Pkt.', { pts: BIO.points.wrongReject });
-export const barrelUpText = (n) => msg('Barrel up: {n} on the bed', 'Fass oben: {n} auf der Ladefläche', { n });
 const smooth = (t) => t * t * (3 - 2 * t);
 
 // =====================================================================================================================
@@ -234,7 +227,7 @@ function quadObjective(id, title, key, last) {
 export const QUAD_MISSION = {
   id: 'quad-heldstab',
   title: 'Quad ride from Heldstab',
-  intro: 'Heldstab AG on the Bahnhofstrasse in Davos Dorf sells farm machinery, and quads too. Today one is yours for a test ride: through the village to the Bedraweg, round the tracks and meadows above Dorf, and back along the Mühlestrasse. The quad is light and twitchy. Hit the bumps fast: a clean jump takes 1.5 s off your time. Mud and the last old snow take your grip away, and in the air nothing steers.',
+  intro: 'Heldstab AG on the Bahnhofstrasse in Davos Dorf sells farm machinery, and quads too. Today one is yours for a test ride: through the village to the Bedraweg, round the tracks and meadows above Dorf, and back along the Mühlestrasse. The quad is light and twitchy; the handbrake (Space) brings its tail round in the tight turns. Hit the bumps fast: a clean jump takes 1.5 s off your time. Mud and the last old snow take your grip away, and in the air nothing steers.',
   mode: 'car',
   season: 'summer',
   time: 'midday',
@@ -265,24 +258,24 @@ export const QUAD_MISSION = {
 };
 
 // =====================================================================================================================
-// 2. Bioabfälle sammeln: through Davos Dorf to the biogas plant at the Duchli Ranch
-// The plant's position comes from the user: LV95 E 2784006.44, N 1185913.81 (x 1506.44, z -413.81); the hopper stands there,
-// 7 m off the Duchliweg (OSM w1443014922), which the transporter reaches by road.
+// 2. The way of the kitchen waste (js/missions-data-bio.js): through Davos Dorf to the biogas plant at the Duchli Ranch
+// The plant's position comes from the user: LV95 E 2784006.44, N 1185913.81 (x 1506.44, z -413.81); by the Duchliweg
+// (OSM w1443014922), which the transporter reaches by road.
 export const BIO_PLANT = { x: 1506.44, z: -413.81, lv95: { E: 2784006.44, N: 1185913.81 } };
-export const BIO_HOPPER = { x: BIO_PLANT.x, z: BIO_PLANT.z, halfW: 2.6, halfL: 2.1, heading: Math.atan2(136, 85) };
-export const BIO_DIGESTERS = [{ x: 1532, z: -432, r: 9, h: 6.5 }, { x: 1553, z: -414, r: 7.5, h: 5.5 }];
+// (the plant itself: js/davos-biogas.js; the hopper on the asphalt across the Duchliweg is the mission's)
+/** Where the lorry is emptied, the one constant to move it by: the lorry's stop (the way's last point), the camera and the driver's place
+ *  follow from it. `heading` runs along the Duchliweg; the camera stands on the hopper's side (cos, -sin) of it: + Math.PI for the other */
+export const BIO_HOPPER = { x: 1500.1, z: -403.5, halfW: 2.6, halfL: 2.1, heading: Math.atan2(-136, -85) };
+/** A place `across` (to the camera's side) and `along` its heading from the hopper: [x, z] */
+export function byHopper(across, along, H = BIO_HOPPER) { const s = Math.sin(H.heading), c = Math.cos(H.heading); return [H.x + c * across + s * along, H.z - s * across + c * along]; }
+// (too much gas burns off at the plant's thin steel chimney)
+export const BIO_FLARE = { x: BIOGAS.chimney.p[0], z: BIOGAS.chimney.p[1], y: BIOGAS.chimney.top };
+// The Duchliweg's last straight (OSM w1443014922), and the point of it beside the hopper
+const DUCHLIWEG = [1568.2, -366.7, 1502.7, -407.7];
+function besideHopper([ax, az, bx, bz] = DUCHLIWEG, H = BIO_HOPPER) { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), k = Math.max(0, ((H.x - ax) * dx + (H.z - az) * dz) / (l * l)); return [ax + dx * k, az + dz * k].map((v) => +v.toFixed(1)); }
 
-export const BIO = {
-  // (js/missions-data-work.js GARBAGE's fields. The barrels go up from the side: `rear` is the way from the truck's centre
-  // back to the middle of its load bed, and the stop is measured from there, whichever side the barrel stands on)
-  stopRadius: 6.5, stopSpeed: 0.8, loadS: 3.4, unloadS: 7, rear: 0.75,
-  plantR: 9, // m from the middle of the load bed to the hopper
-  guideAhead: 70, offWay: 45, // the arrow to the plant: this far ahead along the way, or back to it from this far off
-  points: { barrel: 10, rejected: 15, clean: 60, spoiled: -40, wrongReject: -10, time: 80 },
-  // the time bonus: full up to fastMs, none from slowMs. An ideal round, worked out from the handling (top speed, power,
-  // the bends at 3.2 m/s², the ten stops of loadS and the hopper: tests/missions-rural.test.mjs idealRound): 3.35 km, ~6:00
-  fastMs: 435000, slowMs: 870000
-};
+/** The arrow along the way: `ahead` m on, back to it from `off` m beside it */
+export const BIO_GUIDE = { ahead: 70, off: 45 };
 
 // The way (OSM centrelines, js/davos-geodata.js roadGraph, one-way streets in their direction): the Bahnhofstrasse down
 // from the Flüelakreuzung, the Promenade to the Schiaweg, the Talstrasse back up to the Dischmakreuzung, the Dischmastrasse
@@ -294,7 +287,7 @@ export const BIO_ROUTE = [
   642.7, -1390.1, 627.3, -1366.2, 608.4, -1325.1, 590.8, -1277.8, 578.6, -1217.6, 577, -1205.8, 571.9, -1177, 558.6, -1101.5, 553.1, -1071.4, 544.3, -1029, 535.2, -991.2, 533.9, -985.5, 515.2, -915.3, 501.9, -871.9, 491, -831.8, 485.4, -818.5, 479.5, -807.9, 535.5, -775.2, 583, -744.9, 596.3, -777,
   601.8, -796.1, 606.4, -817.9, 644.3, -1170.9, 654.1, -1166.7, 665.3, -1163.5, 671.2, -1162.5, 684.4, -1161.7, 696.6, -1159.3, 702.8, -1157.2, 715.9, -1150.2, 722.1, -1146, 726.8, -1140.9, 744, -1121.9, 751.8, -1109.9, 761.4, -1087.5, 786.3, -1012.6, 797.1, -979.5, 809.1, -947.8, 817.5, -931.7, 833.9, -901.4,
   925.3, -755.1, 987.3, -644.7, 1089.6, -454.4, 1094.5, -444.8, 1138.4, -363.1, 1143.4, -355.6, 1153.7, -345.9, 1159.3, -341.7, 1268.9, -278.8, 1285.8, -269, 1303.8, -260.9, 1344.1, -247.1, 1369.6, -237.3, 1416, -213.2, 1424.5, -222.8, 1426.6, -227.7, 1428.3, -242, 1428.7, -250.5, 1431, -254.6, 1433, -255.6,
-  1435, -255.6, 1437, -255.4, 1439, -255.2, 1441, -256, 1447, -256, 1516, -253.6, 1520.2, -263.1, 1523.2, -271.2, 1537.5, -283.5, 1551, -291.8, 1565.3, -300.6, 1578.8, -304.8, 1582.4, -319, 1584.5, -330.1, 1584.5, -333.4, 1582.9, -344.2, 1581.4, -348.2, 1571.3, -363.7, 1568.2, -366.7, 1502.7, -407.7
+  1435, -255.6, 1437, -255.4, 1439, -255.2, 1441, -256, 1447, -256, 1516, -253.6, 1520.2, -263.1, 1523.2, -271.2, 1537.5, -283.5, 1551, -291.8, 1565.3, -300.6, 1578.8, -304.8, 1582.4, -319, 1584.5, -330.1, 1584.5, -333.4, 1582.9, -344.2, 1581.4, -348.2, 1571.3, -363.7, 1568.2, -366.7, ...besideHopper()
 ];
 // The barrels, and where they stand on the load bed (truck frame: x across, y up from the ground, z forward): six on the
 // boards, four more on top of them
@@ -308,36 +301,10 @@ const BIO_LINE = makeRoute(BIO_ROUTE);
 export const bioRouteLength = () => BIO_LINE.length;
 export const BIO_START = { x: 1004.1, z: -1742.5, heading: Math.atan2(971.5 - 1005.2, -1703.5 + 1743.8) }; // (down the Bahnhofstrasse)
 
-// The collection points: the kitchens of ten hotels on the way (OSM tourism=hotel, js/shops-data.js: name, element, its
-// point), each barrel on the verge of the street in front of the hotel (arc length along the way, the side: 1 left of
-// the way, -1 right; 4 m off the centreline, clear of the houses)
-export const BIO_HOTELS = [
-  { name: 'Turmhotel Victoria', osm: 'n623883946', x: 960.2, z: -1746.8, s: 27, side: -1 }, // Alte Flüelastrasse 2, on the Bahnhofstrasse
-  { name: 'Hotel Flüela', osm: 'w117012166', x: 844.5, z: -1617.8, s: 198, side: -1 }, // Bahnhofstrasse 5
-  { name: 'Hotel Montana', osm: 'n2282077534', x: 834.3, z: -1507.4, s: 292, side: 1 }, // Bahnhofstrasse
-  { name: 'Hotel Seehof', osm: 'w117012182', x: 696.3, z: -1511.2, s: 430, side: -1 }, // Promenade 159, at its corner
-  { name: 'Sport Hotel Parsenn', osm: 'w116881152', x: 669.7, z: -1389.3, s: 531, side: 1 }, // Promenade
-  { name: 'Hotel Meierhof', osm: 'w118240455', x: 546.9, z: -1161.6, s: 792, side: -1 }, // Promenade 135
-  { name: 'Hotel Concordia', osm: 'w126895457', x: 552.6, z: -963.6, s: 985, side: 1 }, // Promenade
-  { name: 'Alpine Inn', osm: 'n2749938965', x: 512.6, z: -842, s: 1112, side: 1 }, // Promenade
-  { name: 'Hotel Cresta', osm: 'n982616241', x: 552.6, z: -741, s: 1238, side: -1 }, // on the Schiaweg
-  { name: 'Solaria', osm: 'n2615277888', x: 950.1, z: -779, s: 2227, side: 1 } // the Dischmastrasse, at the Solaria lane
-];
-
-/** The ten barrels, one at each hotel; `seed` picks the two with plastic in them (never the first and never next to each other) */
-export function bioStops(seed = 1) {
-  const rnd = mulberry32(seed);
-  const a = 1 + Math.floor(rnd() * 4), b = a + 2 + Math.floor(rnd() * (BIO_HOTELS.length - a - 2));
-  return BIO_HOTELS.map(({ s, side, name }, i) => {
-    const p = routePoint(BIO_LINE, s, side * 4);
-    return { i, x: +p.x.toFixed(1), z: +p.z.toFixed(1), heading: p.heading, kind: 'barrel', n: 1, plastic: i === a || i === b, name, s };
-  });
-}
-
 /** Where the arrow points on the way to the plant: a point of the way `ahead` m on from the truck's place on it (the
  *  nearest, searched from `from` on, so that the yard's loop back to the hopper does not pull it ahead), or back to the way
  *  when the truck has left it. { s (the truck's place), x, z } */
-export function bioGuide(x, z, from = 0, ahead = BIO.guideAhead) {
+export function bioGuide(x, z, from = 0, ahead = BIO_GUIDE.ahead) {
   const { pts, cum } = BIO_LINE, n = pts.length / 2;
   let best = Infinity, bs = from;
   for (let i = 1; i < n; i++) {
@@ -347,145 +314,8 @@ export function bioGuide(x, z, from = 0, ahead = BIO.guideAhead) {
     if (d < best) { best = d; bs = cum[i - 1] + t * (cum[i] - cum[i - 1]); }
     if (from > 0 && cum[i - 1] > from + 600) break; // (once on the way, a window along it: not where the way passed before)
   }
-  const p = routePoint(BIO_LINE, best > BIO.offWay ? bs : bs + ahead);
-  return { s: Math.max(from, bs), x: p.x, z: p.z, off: best > BIO.offWay };
+  const p = routePoint(BIO_LINE, best > BIO_GUIDE.off ? bs : bs + ahead);
+  return { s: Math.max(from, bs), x: p.x, z: p.z, off: best > BIO_GUIDE.off };
 }
 
-const bedOf = (truck, G = BIO) => ({ x: truck.x - Math.sin(truck.heading) * G.rear, z: truck.z - Math.cos(truck.heading) * G.rear });
-
-/** The barrel beside the load bed while the truck stands, or null */
-export function stopAtBed(state, truck, G = BIO) {
-  if (Math.abs(truck.speed) >= G.stopSpeed) return null;
-  const t = bedOf(truck, G);
-  let best = null, bd = G.stopRadius;
-  for (const s of state.stops) {
-    if (s.done) continue;
-    const d = Math.hypot(s.x - t.x, s.z - t.z);
-    if (d <= bd) { bd = d; best = s; }
-  }
-  return best;
-}
-
-/** The reject key at a barrel: 'rejected' (plastic, rightly left behind), 'wrong' (a clean one left behind) or null */
-export function rejectBarrel(state, truck, G = BIO) {
-  const s = stopAtBed(state, truck, G);
-  if (!s) return null;
-  s.done = true; s.rejected = true; s.t = 0; s.counted = true;
-  state.loading = null;
-  if (s.plastic) { state.rejected++; return 'rejected'; }
-  state.wrong++;
-  return 'wrong';
-}
-
-/** The share of the truck's capacity filled */
-export const bioLoad = (state) => clamp(((state.collected) / Math.max(1, state.stops.length - 2)) * (1 - (state.unloaded || 0)), 0, 1);
-
-/** The points (never below zero): barrels + plastic rejected + clean load (or a spoiled batch) + the time bonus */
-export function bioScore(state, P = BIO.points) {
-  const clean = state.collected - state.spoiledBarrels;
-  const k = clamp((BIO.slowMs - (state.tMs || 0)) / (BIO.slowMs - BIO.fastMs), 0, 1);
-  const finished = state.unloaded >= 1;
-  return Math.max(0, Math.round(clean * P.barrel + state.rejected * P.rejected + state.wrong * P.wrongReject + (state.spoiled ? P.spoiled : finished && state.collected > 0 ? P.clean : 0) + (finished ? k * P.time : 0)));
-}
-
-export const BIO_MISSION = {
-  id: 'bio-round',
-  title: 'Green waste to the biogas plant',
-  intro: 'The hotels\' kitchens fill a barrel of green waste a day, and it goes to the biogas plant at the Duchli Ranch. Take the open transporter round the hotels: down the Bahnhofstrasse, along the Promenade, back up the Talstrasse. Stop with the load bed beside each hotel\'s barrel, and the crew lifts it up while you stand and sets an empty in its place. Look into the barrels: two of them have plastic in them. Reject those with Space or E (or the Reject button) before they are up on the bed, or the whole batch is spoiled. Then out along the Dischmastrasse, the road that is cleared in winter, and through the ranch\'s yard to the digester\'s hopper, where the barrels are tipped in. Points for barrels, a clean load and the time.',
-  mode: 'car',
-  season: null,
-  time: 'midday',
-  features: ['workVehicle', 'bioRound'],
-  props: [],
-  vehicle: 'bioTruck',
-  colour: '#6a9c2f',
-  icon: 'biogas',
-  scoreMode: true,
-  scoreUnit: 'pts',
-  // (all right and full time bonus: 80 + 30 + 60 + 80 = 250; a clean run needs 170 + time: gold by ~9:30, silver by
-  // ~13:10, against an ideal round of ~6:00; a spoiled batch reaches 135 at most)
-  medals: { gold: 225, silver: 185, bronze: 100 },
-  timeLimitMs: 1260000,
-  finish: 'The hopper swallows the hotels\' kitchen waste, the digester burps contentedly. Electricity and district heat by Thursday, and the flies stay at the plant.',
-  start: BIO_START,
-  createState() {
-    const seed = Math.floor(Math.random() * 1e9);
-    return { stops: bioStops(seed).map((s) => ({ ...s, done: false, t: 0, counted: false, rejected: false })), collected: 0, rejected: 0, wrong: 0, spoiled: false, spoiledBarrels: 0, missed: 0, loading: null, unloadT: 0, unloaded: 0, atPlant: false, guideS: 0, tMs: 0, penaltyMs: 0 };
-  },
-  update(ctx, state) {
-    state.tMs = ctx.t;
-    const tail = bedOf(ctx);
-    state.atPlant = Math.hypot(tail.x - BIO_PLANT.x, tail.z - BIO_PLANT.z) <= BIO.plantR;
-    for (const s of state.stops) {
-      if (!s.done || s.counted) continue;
-      s.counted = true;
-      if (s.plastic) { state.spoiled = true; state.spoiledBarrels++; state.justSpoiled = true; }
-    }
-  },
-  score(state) { return bioScore(state); },
-  objectives: [
-    {
-      id: 'collect',
-      title: 'Collect the barrels at the hotels',
-      check(ctx, state) {
-        if (ctx.t > BIO_MISSION.timeLimitMs) return { done: false, fail: 'The barrels are overflowing and the wasps have taken over the village: too slow.', text: '', progress: null, target: null, hint: null };
-        const left = state.stops.filter((s) => !s.done);
-        // (at the hopper with barrels left out: the round is over, those stay behind)
-        if (state.atPlant && state.collected > 0 && left.length && Math.abs(ctx.speed) < 1) {
-          state.missed = left.filter((s) => !s.plastic).length;
-          return { done: true, progress: 1, text: '', target: null, hint: null };
-        }
-        let next = null, bd = Infinity;
-        for (const s of left) { const d = Math.hypot(s.x - ctx.x, s.z - ctx.z); if (d < bd) { bd = d; next = s; } }
-        const handled = state.stops.length - left.length;
-        const load = Math.round(bioLoad(state) * 100);
-        const bp = { n: handled, of: state.stops.length, load, name: next?.name, d: fmtDist(bd) };
-        const text = next ? msg('Barrels {n}/{of} · load {load} % · next {name} {d}', 'Fässer {n}/{of} · Ladung {load} % · nächstes {name} {d}', bp)
-          : msg('Barrels {n}/{of} · load {load} %', 'Fässer {n}/{of} · Ladung {load} %', bp);
-        const l = state.loading;
-        const hint = ctx.mode !== 'car' ? 'Back into the truck'
-          : l ? msg('Loading … {pct} % · Space: reject the barrel', 'Laden … {pct} % · Leertaste: Fass stehen lassen', { pct: Math.round((l.t / BIO.loadS) * 100) })
-            : state.spoiled ? 'Plastic in the batch: it is spoiled'
-              : next && bd < 16 ? 'Stop with the load bed beside the barrel. Plastic in it? Reject!' : null;
-        return { done: !left.length, progress: handled / state.stops.length, text, target: next ? { x: next.x, z: next.z, r: 2.5 } : null, hint };
-      }
-    },
-    {
-      id: 'unload',
-      title: 'Unload at the biogas plant',
-      check(ctx, state) {
-        if (ctx.t > BIO_MISSION.timeLimitMs) return { done: false, fail: 'The load has started to ferment on its own: too slow.', text: '', progress: null, target: null, hint: null };
-        if (state.atPlant && Math.abs(ctx.speed) < BIO.stopSpeed) state.unloadT += ctx.dt;
-        state.unloaded = clamp(state.unloadT / BIO.unloadS, 0, 1);
-        // (the arrow leads along the way: out the Dischmastrasse and round through the ranch's yard, the last stretch to
-        // the hopper itself)
-        const g = bioGuide(ctx.x, ctx.z, state.guideS || 0);
-        state.guideS = g.s;
-        const left = Math.max(0, BIO_LINE.length - g.s), d = Math.hypot(ctx.x - BIO_PLANT.x, ctx.z - BIO_PLANT.z);
-        const close = left < 90 && d < 60;
-        return {
-          done: state.unloaded >= 1, progress: state.unloaded,
-          text: state.atPlant ? msg('Unloading … {pct} %', 'Abladen … {pct} %', { pct: Math.round(state.unloaded * 100) })
-            : msg('To the hopper · {d}', 'Zum Annahmebunker · {d}', { d: fmtDist(g.off ? d : left) }),
-          target: close ? { x: BIO_PLANT.x, z: BIO_PLANT.z, r: BIO.plantR, style: 'pad' } : { x: g.x, z: g.z },
-          hint: state.atPlant ? 'Stand still while the barrels are tipped' : close && d < 40 ? 'Stop with the load bed beside the hopper'
-            : g.off ? 'Back to the way: the Dischmastrasse to the Duchli Ranch' : g.s < BIO_LINE.length - 420 ? 'Out along the Dischmastrasse: it is cleared in winter' : 'Through the ranch\'s yard and back along the track to the hopper'
-        };
-      }
-    }
-  ],
-  summary(state) {
-    // (the clean barrels left behind and those left out only when there are)
-    const p = { a: state.collected - state.spoiledBarrels, b: state.rejected, c: state.wrong, d: state.missed };
-    const en = `{a} clean barrels · {b} of 2 plastic barrels rejected${p.c ? ' · {c} clean left behind' : ''}${p.d ? ' · {d} left out' : ''}`;
-    const de = `{a} saubere Fässer · {b} von 2 Plastik-Fässern stehen gelassen${p.c ? ' · {c} saubere stehen gelassen' : ''}${p.d ? ' · {d} ausgelassen' : ''}`;
-    const lines = [msg(en, de, p)];
-    lines.push(state.spoiled ? 'Batch spoiled: the plastic went into the digester\'s hopper' : 'A clean load from the hotels\' kitchens: the plant manager nods');
-    return lines;
-  }
-};
-
-/** The refuse round's stop logic for this round's numbers */
-export const stepBioStops = (state, truck, dt) => stepGarbage(state, truck, dt, BIO);
-
-export const RURAL_MISSIONS = [QUAD_MISSION, BIO_MISSION];
+export const RURAL_MISSIONS = [QUAD_MISSION];

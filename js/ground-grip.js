@@ -3,10 +3,11 @@ import { isCarriageway } from './street-corners.js';
 import { PARKING_DATA } from './parking-data.js';
 import { inFlatRing } from './ring.js';
 import { surfaceHeight } from './terrain.js';
+import { onLakeIce } from './davos-lake.js';
 
 // js/ground-grip.js
 // What a wheel stands on at a place of the map, for the open world's physics (js/vehicle-dynamics.js groundOf):
-// 'road' (asphalt: the streets, the car parks, the forecourts along them, a tunnel's floor), 'gravel' (tracks) or 'grass'.
+// 'road' (asphalt: the streets, the car parks, the forecourts along them, a tunnel's floor), 'gravel' (tracks), 'ice' (the frozen lake) or 'grass'.
 
 const FORECOURT = 7; // (m beyond the carriageway's edge: pavements, yards, house fronts)
 let lots = null;
@@ -21,6 +22,7 @@ const paved = (road) => isCarriageway(road) || road.kind === 'living_street' || 
 
 /** The surface at (x, z); `y`: the wheel's height, to tell a tunnel under the hill */
 export function surfaceAt(x, z, y = NaN) {
+  if (onLakeIce(x, z)) return 'ice';
   if (Number.isFinite(y) && surfaceHeight(x, z) - y > 3) return 'road';
   if (mappedRoadAt(x, z, paved)) return 'road';
   if (mappedRoadAt(x, z)) return 'gravel';

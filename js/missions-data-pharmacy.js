@@ -6,7 +6,7 @@ import { msg } from './messages.js';
 //
 //   pharmacy-cargo-bike  All year, in the morning. The Amavita Apotheke Flüela, Bahnhofstrasse 1 in Davos Dorf (OSM
 //                        n1086729131), sends its home deliveries out on the yellow cargo bike (js/controllers.js
-//                        createCargoBikeEntity, the player mode `cargobike`): six parcels to six real addresses round
+//                        createCargoBikeEntity, the player mode `cargobike`): six parcels to six houses round
 //                        Davos Dorf (OSM building footprints with addr:street / addr:housenumber; the doors on the
 //                        street in front of them). One is insulin in a cool box: it goes first, cold for 1:30 from the
 //                        start (+45 s once it is warm). Two hold glass (eye drops, a cough syrup): a kerb taken at speed
@@ -31,6 +31,8 @@ export const PHARMACY = {
 // The rules of the round
 export const DELIVERY = {
   handS: 1.5, // s standing in a door's ring to hand the parcel over
+  close: { r: 1.8, handS: 0.6 }, // right beside whoever waits there: a quick hand-over
+  waits: 2.2, // m from the ring's middle towards the house: where they stand
   stopSpeed: 1.0, // m/s: "standing"
   coldMs: 90000, // the insulin's cool box keeps it cold this long from the start
   warmPenaltyMs: 45000,
@@ -44,14 +46,15 @@ export const DELIVERY = {
 
 // The six parcels: the address (the OSM building with that addr:street / addr:housenumber), what is in it, its kind
 // ('cold' | 'fragile' | 'normal'), the door: the street's edge in front of the house (on the street named in the
-// address), and `face`: the heading from the door to the house
+// address), and `face`: the heading from the door to the house. In the texts only the street: whose medicine it is stays with the
+// pharmacy
 export const PARCELS = [
-  { id: 'insulin', address: 'Mühlestrasse 10', osm: 'w117012210', house: { x: 994.3, z: -1325.5 }, content: 'Insulin (cool box)', kind: 'cold', door: { x: 1003.1, z: -1340.8, r: 5 } },
-  { id: 'tablets', address: 'Museumstrasse 6', osm: 'w127034267', house: { x: 1068.0, z: -1409.6 }, content: 'Blood pressure tablets', kind: 'normal', door: { x: 1059.4, z: -1416.7, r: 5 } },
-  { id: 'inhaler', address: 'Mühlestrasse 3', osm: 'w116881238', house: { x: 916.9, z: -1455.2 }, content: 'Asthma inhaler', kind: 'normal', door: { x: 899.5, z: -1444.0, r: 5 } },
-  { id: 'eyedrops', address: 'Tschuggenstrasse 5', osm: 'w117138747', house: { x: 765.3, z: -1763.7 }, content: 'Eye drops (glass)', kind: 'fragile', door: { x: 774.5, z: -1761.2, r: 5 } },
-  { id: 'dressings', address: 'Palüdastrasse 8', osm: 'w117138763', house: { x: 656.7, z: -1683.4 }, content: 'Wound dressings', kind: 'normal', door: { x: 663.7, z: -1665.4, r: 5 } },
-  { id: 'syrup', address: 'Salzgäbastrasse 10', osm: 'w117138608', house: { x: 599.0, z: -1518.5 }, content: 'Cough syrup (glass)', kind: 'fragile', door: { x: 612.4, z: -1507.6, r: 5 } }
+  { id: 'insulin', address: 'Mühlestrasse', osm: 'w117012210', house: { x: 994.3, z: -1325.5 }, content: 'Insulin (cool box)', kind: 'cold', door: { x: 1003.1, z: -1340.8, r: 5 } },
+  { id: 'tablets', address: 'Museumstrasse', osm: 'w127034267', house: { x: 1068.0, z: -1409.6 }, content: 'Blood pressure tablets', kind: 'normal', door: { x: 1059.4, z: -1416.7, r: 5 } },
+  { id: 'inhaler', address: 'Mühlestrasse', osm: 'w116881238', house: { x: 916.9, z: -1455.2 }, content: 'Asthma inhaler', kind: 'normal', door: { x: 899.5, z: -1444.0, r: 5 } },
+  { id: 'eyedrops', address: 'Tschuggenstrasse', osm: 'w117138747', house: { x: 765.3, z: -1763.7 }, content: 'Eye drops (glass)', kind: 'fragile', door: { x: 774.5, z: -1761.2, r: 5 } },
+  { id: 'dressings', address: 'Palüdastrasse', osm: 'w117138763', house: { x: 656.7, z: -1683.4 }, content: 'Wound dressings', kind: 'normal', door: { x: 663.7, z: -1665.4, r: 5 } },
+  { id: 'syrup', address: 'Salzgäbastrasse', osm: 'w117138608', house: { x: 599.0, z: -1518.5 }, content: 'Cough syrup (glass)', kind: 'fragile', door: { x: 612.4, z: -1507.6, r: 5 } }
 ].map((p) => ({ ...p, face: Math.atan2(p.house.x - p.door.x, p.house.z - p.door.z) }));
 
 export const parcelById = (id) => PARCELS.find((p) => p.id === id) || null;
@@ -143,6 +146,9 @@ export function doorAt(state, x, z) {
   return best;
 }
 
+/** Where the one who waits for a parcel stands */
+export const waitingAt = (p, R = DELIVERY) => ({ x: p.door.x + Math.sin(p.face) * R.waits, z: p.door.z + Math.cos(p.face) * R.waits, yaw: p.face + Math.PI });
+
 /** One frame at the doors: standing in a ring hands that parcel over after handS. Returns the parcel delivered, or null */
 export function stepHandover(state, ctx, R = DELIVERY) {
   const s = ctx.mode === 'cargobike' ? doorAt(state, ctx.x, ctx.z) : null;
@@ -150,7 +156,11 @@ export function stepHandover(state, ctx, R = DELIVERY) {
   if (!s || !still) { state.hand = s ? { id: s.id, t: 0 } : null; return null; }
   if (state.hand?.id !== s.id) state.hand = { id: s.id, t: 0 };
   state.hand.t += ctx.dt || 0;
-  if (state.hand.t < R.handS) return null;
+  // (from hand to hand, or they have to come over)
+  const w = waitingAt(parcelById(s.id)), need = Math.hypot(w.x - ctx.x, w.z - ctx.z) < R.close.r ? R.close.handS : R.handS;
+  state.hand.of = need;
+  if (state.hand.t < need) return null;
+  if (need < R.handS) state.quick = (state.quick || 0) + 1;
   s.delivered = true;
   s.at = ctx.t || 0;
   state.delivered++;
@@ -186,12 +196,12 @@ const fragilePct = (state) => {
   const worst = Math.min(...f.map((p) => p.condition));
   return worst < 1 ? Math.round(worst * 100) : null;
 };
-const handHint = (state) => (state.hand && state.hand.t > 0 ? msg('Handing over … {pct} %', 'Übergabe … {pct} %', { pct: Math.round(clamp(state.hand.t / DELIVERY.handS, 0, 1) * 100) }) : null);
+const handHint = (state) => (state.hand && state.hand.t > 0 ? msg('Handing over … {pct} %', 'Übergabe … {pct} %', { pct: Math.round(clamp(state.hand.t / (state.hand.of || DELIVERY.handS), 0, 1) * 100) }) : null);
 const rideHint = (ctx, state, target, d) => {
   if (ctx.mode !== 'cargobike') return 'Back onto the cargo bike';
   const h = handHint(state);
   if (h) return h;
-  if (target && d <= target.r) return 'Stop at the door to hand the parcel over';
+  if (target && d <= target.r) return 'Stop right beside them: from hand to hand it is quicker';
   if (fragileAboard(state).length && Math.abs(ctx.speed || 0) > 6) return 'Glass aboard: slow down over kerbs';
   return null;
 };
@@ -200,10 +210,10 @@ const PHARMACY_ID = 'pharmacy-cargo-bike';
 export const PHARMACY_MISSION = {
   id: PHARMACY_ID,
   title: 'Medicine round by cargo bike',
-  intro: 'The morning round of the Amavita Apotheke Flüela at the Bahnhofstrasse in Davos Dorf: six parcels in the crate of the yellow cargo bike, for six addresses round the village. The insulin in the cool box goes first, it stays cold for 1:30 (+45 s if it gets warm). Two parcels hold glass: take the kerbs slowly and do not crash, or they break (+30 s each). Stop at each door to hand a parcel over, then ride back to the pharmacy.',
+  intro: 'The round of the Amavita Apotheke Flüela at the Bahnhofstrasse in Davos Dorf: six parcels in the crate of the yellow cargo bike, for six addresses round the village. The insulin in the cool box goes first, it stays cold for 1:30 (+45 s if it gets warm). Two parcels hold glass: take the kerbs slowly and do not crash, or they break (+30 s each). Stop at each door, right beside whoever waits there: from hand to hand it goes quicker, then ride back to the pharmacy.',
   mode: 'cargobike',
   season: null,
-  time: 'morning',
+  time: 'midday',
   features: ['pharmacyRound'],
   props: [],
   colour: '#2e9d47',
@@ -227,7 +237,7 @@ export const PHARMACY_MISSION = {
   objectives: [
     {
       id: 'insulin',
-      title: 'The insulin to Mühlestrasse 10',
+      title: 'The insulin to the Mühlestrasse',
       check(ctx, state) {
         const p = PARCELS[0], s = state.parcels[0];
         const d = Math.hypot(p.door.x - ctx.x, p.door.z - ctx.z);

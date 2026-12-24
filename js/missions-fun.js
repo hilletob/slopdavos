@@ -14,7 +14,7 @@ import { el } from './dom.js';
 // js/missions-fun.js
 // The runtime of the fun missions (js/missions-data-fun.js has their definitions and the games' pure logic):
 // js/missions.js merges FUN_FEATURES into its features, a mission asks for one by def.features.
-//  - headbang: an interior (a music venue, VENUES: the BOX's metal band, the Bolgenschanze's DJ) built once
+//  - headbang: an interior (a music venue, VENUES: the BOX's metal band; the Bolgenschanze's DJ is js/missions-apres.js's) built once
 //    the player walks through the door, as a small group of its own high above the door (nothing of the city in view),
 //    the camera inside it; disposed again with the run (the phone keeps no interior it does not need). Unlit
 //    materials with the shading baked into vertex colours (no extra lights: they would recompile the city's shaders).
@@ -548,39 +548,6 @@ const DANCES = {
       }
       nod(r.rig, a, r.role === 'band' ? Math.sin(s.now / 900 + r.phase * 5) * 0.12 : 0);
     }
-  },
-  // Après-ski: everybody jumps on the beat, arms in the air (three ways of doing so: fists up, one arm waving, clapping)
-  jump: {
-    air(r, s) {
-      if (r.role === 'player') return s.tapAge < 0.34 ? 0.3 * Math.sin((s.tapAge / 0.34) * Math.PI) : 0;
-      if (r.role === 'dj') return 0;
-      if (s.cheering) return Math.max(0, Math.sin((s.now / 1000) * 8 + r.phase * 6)) * 0.3;
-      if (!s.playing) return 0;
-      const p = (s.phase + r.phase * 0.07) % 1;
-      return p < 0.42 ? Math.sin((p / 0.42) * Math.PI) * 0.2 * r.energy * (0.45 + 0.55 * s.hype) : 0;
-    },
-    pose(r, s) {
-      const pump = s.playing ? Math.pow(Math.max(0, Math.cos(((s.phase + r.phase * 0.07) % 1) * Math.PI * 2)), 2) : 0.3;
-      if (r.role === 'player') {
-        const up = Math.exp(-Math.max(0, s.tapAge) / 0.22);
-        raiseArm(r.rig, 0, 0.5 + 2.2 * up, 1.0 - 0.75 * up, 0.25);
-        raiseArm(r.rig, 1, 0.5 + 2.2 * up, 1.0 - 0.75 * up, 0.25);
-        nod(r.rig, 0.28 * up - 0.06);
-        return;
-      }
-      if (r.role === 'dj') {
-        raiseArm(r.rig, 0, 0.95, 1.25, 0.12); // (a hand on the deck)
-        raiseArm(r.rig, 1, 2.1 + 0.5 * pump, 0.3 + 0.5 * (1 - pump), 0.3);
-      } else if (r.arms === 0) {
-        for (const i of [0, 1]) raiseArm(r.rig, i, 2.45 + 0.35 * pump, 0.2 + 0.45 * (1 - pump), 0.28);
-      } else if (r.arms === 1) {
-        raiseArm(r.rig, r.left ? 0 : 1, 2.7, 0.2, 0.38 + 0.26 * Math.sin(s.now / 260 + r.phase * 6));
-        raiseArm(r.rig, r.left ? 1 : 0, 0.55, 1.5, 0.14); // (the other holds a beer)
-      } else {
-        for (const i of [0, 1]) raiseArm(r.rig, i, 1.25 + 0.75 * pump, 1.75 - 0.5 * pump, 0.04);
-      }
-      nod(r.rig, 0.3 * pump - 0.08, Math.sin(s.now / 700 + r.phase * 6) * 0.12);
-    }
   }
 };
 
@@ -628,7 +595,7 @@ const VENUES = {
     // the band's black shirts and jeans, long hair (the people glow magenta under the lights)
     dress: { coat: [0x141416, 0x1c1c20, 0x101012, 0x26262a, 0x35161a], coatF: [0x141416, 0x1c1c20, 0x2a1020, 0x101012], legs: [0x18181c, 0x22252c, 0x2f3540], legsF: [0x18181c, 0x22252c, 0x2f3540], hair: [0x120f0d, 0x1a1512, 0x2a1f16, 0x3a2a1a, 0x584022], casual: true },
     hue: (now) => (0.83 + Math.sin(now / 2400) * 0.12 + 1) % 1,
-    glow: 0.22,
+    glow: 0.42,
     dance: DANCES.bang,
     button: 'BANG',
     countIn: 'Get ready … the drummer counts in',
@@ -682,16 +649,8 @@ const VENUES = {
     dress: { coat: [0xe02a2a, 0x1f6fe0, 0xffb400, 0x13a06a, 0xff5a1f, 0x0d2e6e, 0xf2f2f6, 0x8a2be2], coatF: [0xff3f8f, 0x24c7d8, 0xfff14a, 0xe02a2a, 0x7c4dff, 0xf2f2f6, 0xff7a1a, 0x18b78a], legs: [0x12141a, 0x1b2c52, 0x323640, 0xc8ccd4, 0x7a1f1f], legsF: [0xf0f0f4, 0x12141a, 0x2a2f55, 0xe86aa6, 0x1aa0a8], hair: [0x1a1512, 0x584022, 0x8f6d43, 0xc9a35e, 0x5e3020, 0xe0c88a], casual: true },
     hue: (now) => { const k = Math.sin(now / 1500) * 0.5 + 0.5; return 0.07 + k * 0.03; }, // (warm: the amber lights of a hut, the jackets keep their colours)
     glow: 0.3,
-    dance: DANCES.jump,
-    button: 'JUMP',
-    countIn: 'Get ready … the DJ counts in',
     punter: skier,
-    performers(add, { sz, stageH }) {
-      add(skier(false), 0, sz - 1.95, 0, stageH, 'dj');
-      for (const x of [-3.9, 3.9]) add(skier(), x, sz - 1.1, 0, stageH, 'band'); // (two ski instructors dancing on the stage)
-    },
     rows: (sz) => [[sz + 1.2, [-5.8, -4.6, -3.4, -2.2, -1.0, 1.0, 2.2, 3.4, 4.6, 5.8]], [sz + 2.5, [-6.2, -5, -3.8, -2.6, -1.4, 1.4, 2.7, 3.9, 5.1, 6.2]], [sz + 3.9, [-5.6, -4.3, -3, -1.7, -0.3, 1.3, 2.6, 4.1, 5.5]], [sz + 5.4, [-4.6, -3, -1.3, 0.6, 2.0, 3.6, 5.2]]],
-    playerRig: () => new PersonRig({ seed: 0.291, hair: 0.25, girth: 1.02 }),
     // a mirror ball and the dance floor's tiles, three colours taking turns on the beat
     extras(group, fx, { hd, sz, h }) {
       const tileGeo = [[], [], []];
@@ -1350,4 +1309,5 @@ const RHB_FEATURE = {
 };
 
 export { raiseArm }; // (for js/missions-bars.js)
+export { Interior, VENUES, buildVenue, makeCrowd, nod, roomLayout }; // (the Bolgenschanze's party: js/missions-apres.js)
 export const FUN_FEATURES = { headbang: HEADBANG_FEATURE, gondola: GONDOLA_FEATURE, rhbDriver: RHB_FEATURE };

@@ -232,7 +232,7 @@ export const SEILPARK_MISSION = {
   intro: `The Adventure Park Färich, in the trees at the mouth of the Flüela valley. Up the ladder, then from deck to deck: a wobbly bridge, a balance beam, a tyre traverse, a wilder bridge and the zipline. On every deck clip BOTH carabiners with Space (the Clip button) before you step off: forget it and the guide whistles you back, +${ROPE.scoldMs / 1000} s. On a crossing W walks and A/D lean against the sway. Fall and you only dangle in your harness, comically and unharmed, for +${ROPE.fallMs / 1000} s. On the zipline brake with S before the mattress. A clean run earns the gold.`,
   mode: 'person',
   season: 'summer',
-  time: 'golden',
+  time: 'midday', // (in the wood it is too dark for the ropes by the evening)
   features: ['ropePark'],
   medals: ROPE.medals,
   bonusMs: ROPE.medals.gold,

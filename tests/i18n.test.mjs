@@ -38,7 +38,7 @@ test('browser language selects German and translates static and generated game t
   says(P.pinHoverText('Golden Hour', null, null), 'Mission: Golden Hour · Click to set the waypoint', 'Mission: Goldene Stunde · Klicken, um den Wegpunkt zu setzen');
   says(P.upToPointsText(), `Up to ${P.FIRST_CLEAR_POINTS + P.MEDAL_POINTS.gold} points`, `Bis zu ${P.FIRST_CLEAR_POINTS + P.MEDAL_POINTS.gold} Punkte`);
   says(P.pointsText(350), '350 pts', '350 Pkt.');
-  assert.match(t("The Natureisbahn Davos, Europe's largest natural ice rink: two laps"), /^Zwei Runden/);
+  assert.match(t('The Natureisbahn Davos, a natural ice rink with a 400 m track.'), /^Die Natureisbahn Davos/);
 });
 
 test('the map says its counts, its search, where the player is and the place under the pointer in both languages', async () => {
@@ -57,28 +57,23 @@ test('the steps\' titles made as their modules load say themselves in both langu
   const steps = MISSIONS.flatMap((m) => m.objectives.map((o) => [m.id, o]));
   for (const [id, o] of steps) if (o.titleText) assert.equal(o.titleText(), o.title, `${id} ${o.id}`);
   const step = (mission, objective) => steps.find(([id, o]) => id === mission && o.id === objective)[1].titleText();
-  says(step('shots-ex-bar', 'shots'), '6 rounds of flaming shots', '6 Runden Flaming Shots');
   says(step('flaemmli-rot-liechtli', 'flaemmli'), '3 rounds of Flämmli', '3 Runden Flämmli');
   says(step('nageln-tijuana', 'nageln'), '3 games of Nageln', '3 Partien Nageln');
   says(step('pizza-heaven', 'toppings'), 'Top 4 pizzas', 'Belege 4 Pizzas');
   says(step('pizza-heaven', 'deliver-seehof'), 'Deliver to Hotel Seehof', 'Lieferung an Hotel Seehof');
-  says(step('gipfeli-weber', 'hotel-montana'), 'Deliver to the Hotel Montana', 'Lieferung an Hotel Montana');
-  says(step('gipfeli-weber', 'form'), 'Roll 5 Gipfeli', '5 Gipfeli rollen');
   // (a title without a number made at load is a pair)
-  assert.equal(t(steps.find(([id, o]) => id === 'raclette-kaech' && o.id === 'serve')[1].title), '90 s Raclette servieren');
+  assert.equal(t(steps.find(([id, o]) => id === 'raclette-kaech' && o.id === 'serve')[1].title), 'Ein Abend an der Theke');
   says(step('davos-nordic', 'split1'), 'Split 1 at 1.1 km', 'Zwischenzeit 1 bei 1.1 km');
   says(step('rhb-driver', 'stop1'), 'Stop at Davos Dorf', 'Bei Davos Dorf anhalten');
   says(step('golf', 'hole-14'), 'Hole 14 · Par 3', 'Loch 14 · Par 3');
   says(step('minigolf-waldhaus', 'hole1'), 'Hole 1: The hill (par 2)', 'Loch 1: Der Hügel (Par 2)');
   says(step('minigolf-waldhaus', 'hole7'), 'Hole 7: Two posts (par 2)', 'Loch 7: Zwei Pfosten (Par 2)');
   says(step('ice-minigolf', 'hole5'), 'Hole 5: The players\u2019 tunnel (par 2)', 'Loch 5: Der Spielertunnel (Par 2)');
-  says(step('speed-skating', 'lap1'), 'Lap 1 of 2', 'Runde 1 von 2');
-  says(step('speed-skating', 'lap2'), 'Lap 2 of 2: to the finish', 'Runde 2 von 2: ins Ziel');
+  says(step('speed-skating', 'm600'), 'To the split at 600 m', 'Zur Zwischenzeit bei 600 m');
+  says(step('speed-skating', 'm1000'), 'To the finish at 1000 m', 'Ins Ziel bei 1000 m');
   says(step('hockey-penalty', 'period3'), 'Period 3 of 3', '3. Drittel von 3');
   says(step('ski-slalom', 'gates'), 'Through the 24 gates', 'Durch alle 24 Tore');
   says(step('big-air', 'jump2'), 'Jump 2 of 3', 'Sprung 2 von 3');
-  says(step('dischma-loipe', 'groom'), 'Groom 90 % of the trail', '90 % der Loipe präparieren');
-  says(step('lawinen-sprengen', 'zone4'), 'Trigger zone 4 of 4', 'Zone 4 von 4 auslösen');
   // the bib beside the cross-country race's clock
   const { SPORT_TEXT, XC_PLAYER_BIB } = await import('../js/missions-data-sport.js');
   says(SPORT_TEXT.bib(), `Bib ${XC_PLAYER_BIB}`, `Startnummer ${XC_PLAYER_BIB}`);
@@ -233,11 +228,7 @@ test('the rural missions translate names, intros and generated texts', async () 
   const R = await import('../js/missions-data-rural.js');
   setLanguage('de');
   assert.equal(t('Quad ride from Heldstab'), 'Quadfahrt ab Heldstab');
-  assert.equal(t('Green waste to the biogas plant'), 'Bioabfall zur Biogasanlage');
   assert.match(t('Heldstab AG on the Bahnhofstrasse in Davos Dorf sells'), /^Die Heldstab AG/);
-  assert.match(t("The hotels' kitchens fill a barrel of green waste a day, and it goes to the biogas plant."), /^Die Hotelküchen.*Dischmastrasse/);
-  assert.equal(t('Collect the barrels at the hotels'), 'Fässer bei den Hotels einsammeln');
-  assert.equal(t('Out along the Dischmastrasse: it is cleared in winter'), 'Hinaus über die Dischmastrasse: Sie wird im Winter geräumt');
   // (the moving texts are made with msg(), js/messages.js: made by the mission, then translated)
   const says = (made, en, de) => { assert.equal(made, en); assert.equal(t(made), de); };
   const frame = (over = {}) => ({ mode: 'car', x: 0, y: 0, z: 0, heading: 0, speed: 0, dt: 0.05, t: 0, ...over });
@@ -251,22 +242,6 @@ test('the rural missions translate names, intros and generated texts', async () 
   says(Q.summary(quad({ jumps: 2, patches: 4 }))[0], '2 clean jumps (-3 s) · 4 mud and snow patches crossed', '2 saubere Sprünge (-3 s) · 4 Schlamm- und Schneefelder durchquert');
   says(Q.summary(quad({ jumps: 1, patches: 1 }))[0], '1 clean jump (-1.5 s) · 1 mud and snow patch crossed', '1 sauberer Sprung (-1.5 s) · 1 Schlamm- oder Schneefeld durchquert');
   says(R.airTimeText(0.83), 'Air time 0.8 s: -1.5 s', 'Flugzeit 0.8 s: -1.5 s');
-  const B = R.BIO_MISSION, [collect, unload] = B.objectives;
-  // (ten barrels, four handled and three of them on the bed; the nearest left 90 m away)
-  const stops = Array.from({ length: 10 }, (_, i) => ({ i, x: i < 4 ? 0 : i === 4 ? 90 : 5000, z: 0, done: i < 4, name: i === 4 ? 'Hotel Seehof' : 'Hotel Europe', plastic: false }));
-  const bio = (over) => ({ ...B.createState(), stops, collected: 3, ...over });
-  says(collect.check(frame(), bio()).text, 'Barrels 4/10 · load 38 % · next Hotel Seehof 90 m', 'Fässer 4/10 · Ladung 38 % · nächstes Hotel Seehof 90 m');
-  says(collect.check(frame(), bio({ stops: stops.map((s) => ({ ...s, done: true })), collected: 8 })).text, 'Barrels 10/10 · load 100 %', 'Fässer 10/10 · Ladung 100 %');
-  says(collect.check(frame(), bio({ loading: { t: 0.4 * R.BIO.loadS } })).hint, 'Loading … 40 % · Space: reject the barrel', 'Laden … 40 % · Leertaste: Fass stehen lassen');
-  says(R.barrelUpText(4), 'Barrel up: 4 on the bed', 'Fass oben: 4 auf der Ladefläche');
-  says(R.wrongRejectText(), 'That one was clean: -10 pts', 'Die war sauber: -10 Pkt.');
-  says(unload.check(frame({ dt: 0 }), bio({ atPlant: true, unloadT: 0.25 * R.BIO.unloadS })).text, 'Unloading … 25 %', 'Abladen … 25 %');
-  assert.match(unload.check(frame({ x: R.BIO_START.x, z: R.BIO_START.z }), bio()).text, /^To the hopper · [\d.]+ km$/);
-  const hopper = unload.check(frame({ x: R.BIO_START.x, z: R.BIO_START.z }), bio()).text;
-  says(hopper, hopper, hopper.replace('To the hopper', 'Zum Annahmebunker'));
-  says(B.summary(bio({ collected: 8, spoiledBarrels: 0, rejected: 2 }))[0], '8 clean barrels · 2 of 2 plastic barrels rejected', '8 saubere Fässer · 2 von 2 Plastik-Fässern stehen gelassen');
-  says(B.summary(bio({ collected: 7, spoiledBarrels: 1, rejected: 1, wrong: 1, missed: 2 }))[0], '6 clean barrels · 1 of 2 plastic barrels rejected · 1 clean left behind · 2 left out',
-    '6 saubere Fässer · 1 von 2 Plastik-Fässern stehen gelassen · 1 saubere stehen gelassen · 2 ausgelassen');
   assert.equal(t('Biogas plant'), 'Biogasanlage');
 });
 
@@ -312,7 +287,7 @@ test('gastro, resort and après-ski missions translate names, intros and generat
   says(TOBOGGAN_MISSION.summary({ ...run, bumps: 2, rams: 0, topSpeed: 44 / 3.6 })[0], '2 bumps · 0 rams · top speed 44 km/h', '2 Rummse · 0-mal aufgefahren · Höchsttempo 44 km/h');
   assert.match(t('A bluebird winter morning and half of Davos wants up the Jakobshorn.'), /^Ein Wintermorgen/);
   assert.equal(t('Après-ski at the Bolgenschanze'), 'Après-Ski in der Bolgenschanze');
-  assert.match(t('Last run done, boots still on: the après-ski party at the Bolgenschanze.'), /SPRINGEN/);
+  assert.match(t('Last run done, boots still on, and the Bolgenschanze on the Skistrasse in Davos Platz is full.'), /aus dem Gedächtnis/);
   assert.match(t('Metal night at the BOX Davos on the Bahnhofstrasse in Davos Dorf.'), /×5/);
   assert.equal(t('JUMP'), 'SPRINGEN');
   assert.equal(t('Crane driver at the Hotel Derby'), 'Kranführer beim Hotel Derby');
@@ -329,22 +304,12 @@ test('gastro, resort and après-ski missions translate names, intros and generat
   says(crane.summary({ ...W.createCraneState(), results: [] })[0], 'Set down:', 'Abgesetzt:');
   assert.equal(t('Hold A: slew the jib round towards the yellow ring on the load'), 'A halten: Schwenk den Ausleger zum gelben Ring bei der Last');
   says(W.craneNextText('rebar bundle'), 'Next: the rebar bundle in the yard', 'Als Nächstes: Armierungsbund auf dem Werkplatz');
-  const mush = W.MUSHROOM_MISSION;
-  says(mush.summary({ ...mush.createState(), basket: ['flyAgaric', 'flyAgaric', 'porcini', 'porcini', 'porcini'] })[0], '2× Fliegenpilz (fly agaric) -50 · 3× Steinpilz (porcini) +45', '2× Fliegenpilz -50 · 3× Steinpilz +45');
-  const fly = { kind: 'flyAgaric', x: 10, z: 10 };
-  const near = mush.objectives[0].check({ x: 10.5, z: 10, t: 0 }, { ...mush.createState(), items: [fly] }).hint;
-  assert.equal(near, `${W.MUSHROOM_KINDS.flyAgaric.desc} · Space: into the basket`);
-  assert.match(t(near), /^Leuchtend roter Hut .* · Space: in den Korb$/);
-  says(mush.objectives[0].check({ x: 10, z: 10, t: 0 }, { ...mush.createState(), picking: { t: W.MUSHROOMS.pickS / 4 } }).hint, 'Picking … 25 %', 'Pflücken … 25 %');
   const { MOWING_MISSION, createMowGame } = await import('../js/missions-data-mowing.js'), { REFUSE_MISSION, createRound } = await import('../js/missions-data-refuse.js');
   says(MOWING_MISSION.objectives[0].check({ x: -60, z: -470, t: 0, mode: 'car' }, { game: { ...createMowGame(), short: 0.4 } }).text, 'Lawn mown 40 % of 95 %', 'Rasen gemäht: 40 % von 95 %');
   const round = createRound(); round.emptied = 3; round.stops[0].far = 120;
   says(REFUSE_MISSION.objectives[0].check({ x: 0, z: 0, speed: 0, mode: 'car' }, { game: round }).text, '3 of 9 emptied · next 120 m', '3 von 9 geleert · nächste 120 m');
   // (the first missions' texts, js/missions-data.js, made with msg() too)
-  const { LAWINEN_MISSION, REGA_MISSION } = await import('../js/missions-data.js');
-  const zone = LAWINEN_MISSION.zones[0], blast = LAWINEN_MISSION.createState();
-  says(LAWINEN_MISSION.objectives[0].check({ x: zone.x + 300, z: zone.z }, { ...blast, ammo: 1, misses: 2 }).text, '300 m · 1 round left · 2 missed', '300 m · noch 1 Schuss · 2 daneben');
-  says(LAWINEN_MISSION.objectives[0].check({ x: zone.x + 1250, z: zone.z }, { ...blast }).text, '1.3 km · 12 rounds left', '1.3 km · noch 12 Schuss');
+  const { REGA_MISSION } = await import('../js/missions-data.js');
   says(REGA_MISSION.objectives[0].check({ x: 2170, z: 3390, t: 0 }, REGA_MISSION.createState()).text, '1.3 km to the east flank of the Jakobshorn', '1.3 km bis zur Ostflanke des Jakobshorns');
   assert.equal(t('Set down: zero speed, steady'), 'Aufsetzen: stillstehen, ruhig halten');
   assert.equal(t('Get out of the car [F]'), 'Aus dem Auto steigen [F]');
@@ -357,9 +322,9 @@ test('gastro, resort and après-ski missions translate names, intros and generat
   says(drive.check({ t: 0, x: W.TIP_SPOT.x + 1200, z: W.TIP_SPOT.z }, { ...snow, load: 14 }).text, '1.2 km to the snow dump · 14.0 m³', '1.2 km bis zur Schneedeponie · 14.0 m³');
   const backing = tip.check({}, { ...snow, load: 6.5, pose: { placed: false, dist: 3.24 } });
   says(backing.text, '6.5 m³ left on the bed', 'Noch 6.5 m³ auf der Brücke');
-  says(backing.hint, 'Tail to the mark, nose away from the water: 3.2 m', 'Heck zur Markierung, Front weg vom Wasser: 3.2 m');
+  says(backing.hint, 'Tail to the mark, nose away from the lake: 3.2 m', 'Heck zur Markierung, Front weg vom See: 3.2 m');
   const [lake, knocks] = haul.summary({ ...snow, tipped: 12.5, spilled: 1.2, shed: 0.3, hits: 1 });
-  says(lake, '12.5 of 14 m³ in the lake · 1.2 m³ beside the truck · 0.3 m³ lost in bends', '12.5 von 14 m³ im See · 1.2 m³ neben dem Lastwagen · 0.3 m³ in Kurven verloren');
+  says(lake, '12.5 of 14 m³ over the bank · 1.2 m³ beside the truck · 0.3 m³ lost in bends', '12.5 von 14 m³ über das Ufer · 1.2 m³ neben dem Lastwagen · 0.3 m³ in Kurven verloren');
   says(knocks, '1 knock against the truck', '1 Rempler am Lastwagen');
   says(crane.summary({ ...W.createCraneState(), results: [], hits: 1, hard: 2 })[1], '1 hit · 2 hard landings', '1 Treffer · 2 harte Landungen');
   says(crane.summary({ ...W.createCraneState(), results: [], hits: 3, hard: 1 })[1], '3 hits · 1 hard landing', '3 Treffer · 1 harte Landung');
@@ -390,18 +355,22 @@ test('gastro, resort and après-ski missions translate names, intros and generat
   says(G.pizzaDriveLine({ heat: 0.8, delivered: 1, carrying: true }, 420), 'Hot pizzas 80 % · 1/4 delivered · 420 pts · carrying a box', 'Heisse Pizzas 80 % · 1/4 geliefert · 420 Pkt. · Schachtel in den Armen');
   says(G.popText({ text: G.deliveryPopText(eis, 0.8), points: 130 }), 'Eisstadion: 80 % hot  +130', 'Eisstadion: 80 % heiss  +130');
   says(G.barRoundLine(2, 6, 140, 1, 3), 'Round 2 of 6 · 140 pts · 1/3 mishaps', 'Runde 2 von 6 · 140 Pkt. · 1/3 Pannen');
-  const shots = { ...G.createShots(), drinks: 5, perfect: 2, strikes: 1, log: [] };
-  says(G.SHOTS_MISSION.summary({ game: shots })[0], '5 of 6 shots down · 2 perfect moments · 1 mishap', '5 von 6 Shots getrunken · 2 perfekte Momente · 1 Panne');
+  const bar = await import('../js/missions-data-exbar.js');
+  says(G.SHOTS_MISSION.summary({ game: { ...bar.createBar(), served: 9, perfect: 4, toasts: 2, lost: 1, left: 0 } })[0], '9 shots served, 4 of them right to the hand · 2 toasts · 1 glasses lost · 0 guests gone', '9 Shots serviert, 4 davon genau in die Hand · 2-mal «Ex!» · 1 Gläser verloren · 0 Gäste gegangen');
   says(G.FLAEMMLI_MISSION.summary({ game: { ...G.createFlaemmli(), drinks: 3, perfect: 4, strikes: 0, log: [] } })[0], '3 of 3 Flämmli down · 4 perfect moments · 0 mishaps', '3 von 3 Flämmli getrunken · 4 perfekte Momente · 0 Pannen');
   // the resort's games
   const R = await import('../js/missions-data-resort.js');
-  says(R.TBAR_MISSION.objectives[1].check({}, { game: { ...R.createTbarGame(), skiers: 5, t: R.TBAR.length - 90, streak: 4 } }).text, '5 skiers up · 1:30 · run of 4', '5 Skifahrer oben · 1:30 · Serie von 4');
-  says(R.TBAR_MISSION.summary({ game: { ...R.createTbarGame(), pairs: 9, perfects: 4, best: 5, knocks: 1, empties: 2 } })[0], '9 pairs up · 4 perfect hand-overs · best run 5 · 1 knocked over · 2 empty bars', '9 Paare hinauf · 4 perfekte Übergaben · beste Serie 5 · 1 umgeworfen · 2 leere Bügel');
-  says(R.tbarCardText({ skiers: 1, queue: [{ kind: 'kids' }] }, 80, '2.4', true), 'skier up · 80 s · rope 2.4 m/s · next pair ready · kids: careful!', 'Skifahrer oben · 80 s · Seil 2.4 m/s · nächstes Paar bereit · Kinder: Vorsicht!');
-  says(R.tbarCardText({ skiers: 7, queue: [] }, 80, '2.4', false), 'skiers up · 80 s · rope 2.4 m/s · moving up …', 'Skifahrer oben · 80 s · Seil 2.4 m/s · fährt hoch …');
+  {
+    const { TBAR, TBAR_MISSION: m, TBAR_TEXT, createLift } = await import('../js/missions-data-tbar.js'), game = { ...createLift(1), skiers: 5, bars: 3, perfects: 2, t: TBAR.length - 90, fallen: [] };
+    says(m.objectives[1].check({}, { game }).text, '5 skiers up · 1:30', '5 Skifahrer oben · 1:30');
+    says(m.summary({ game })[0], '5 skiers up on 3 bars · 2 set perfectly · best multiplier ×1', '5 Skifahrer oben an 3 Bügeln · 2 perfekt gesetzt · bester Faktor ×1');
+    says(m.objectives[0].check({ x: TBAR.spot.x + 30, z: TBAR.spot.z }).text, '30 m to the loading point', '30 m bis zur Einstiegsstelle');
+    says(TBAR_TEXT.up({ kind: 'good', points: 40 }), 'Up they go  +40', 'Hinauf  +40');
+    game.fallen = [{ t: 0, off: 0 }];
+    says(m.objectives[1].check({}, { game }).hint, 'Fallen on the track: stop the rope (S)', 'Sturz auf der Spur: Seil anhalten (S)');
+  }
   // (a score with its unit, js/missions-data.js scoreText)
   const { scoreText } = await import('../js/missions-data.js');
-  says(scoreText(R.TBAR_MISSION, 12), '12 skiers', '12 Skifahrer');
   says(R.waxCardText({ pairs: [{}, {}, {}] }, 90, 'read the board, pick the wax (1-5 or tap)'), 'pts · 3 pairs · 90 s · read the board, pick the wax (1-5 or tap)', 'Pkt. · 3 Paare · 90 s · Tafel lesen, Wachs wählen (1–5 oder antippen)');
   says(R.WAX_MISSION.summary({ bench: { pairs: [{ points: 80 }, { points: 65 }] } })[0], '2 pairs waxed · 80 · 65', '2 Paare gewachst · 80 · 65');
   says(R.WAX_MISSION.summary({ bench: { pairs: [] } })[0], '0 pairs waxed · no pair finished', '0 Paare gewachst · kein Paar fertig');
@@ -416,7 +385,6 @@ test('gastro, resort and après-ski missions translate names, intros and generat
   const marshal = R.MARSHAL_MISSION;
   says(marshal.summary({ game: { good: 5, crooked: 2, blockers: 1, closes: 0 } })[0], '5 cars parked well · 2 crooked · 1 blockers · 0 close calls', '5 Autos gut geparkt · 2 schräg · 1 blockiert · 0 Beinahe-Unfälle');
   says(marshal.objectives[1].check({}, { game: { score: 300, good: 5, crooked: 2, t: R.MARSHAL.length - 75, cross: { state: 'idle' }, cars: [] } }).text, '300 pts · 7 parked · 1:15', '300 Pkt. · 7 geparkt · 1:15');
-  says(R.TBAR_MISSION.objectives[0].check({ x: R.TBAR.spot.x + 30, z: R.TBAR.spot.z }).text, '30 m to the loading point', '30 m bis zur Einstiegsstelle');
 });
 
 test('the rope park and the Seehofseeli translate names, intros and generated texts', async () => {
@@ -543,15 +511,12 @@ test('the end panels: failed and aborted, the awards, the score units and the su
   // (the scores with their units, js/missions-data.js scoreText: in the medals' limits, the best and the splits too)
   {
     const { scoreText } = await import('../js/missions-data.js');
-    const { HOCKEY_PENALTY_MISSION: match, CURLING_MISSION: curling } = await import('../js/missions-data-ice.js');
+    const { HOCKEY_PENALTY_MISSION: match } = await import('../js/missions-data-ice.js');
     const { DAVOS_NORDIC_MISSION: nordic } = await import('../js/missions-data-sport.js');
     const { POND_MISSION: pond } = await import('../js/missions-data-outdoor.js');
-    const { RESORT_MISSIONS } = await import('../js/missions-data-resort.js');
     says(scoreText(match, 3), '3 goals ahead', '3 Tore Vorsprung');
     says(scoreText(match, 1), '1 goals ahead', '1 Tor Vorsprung');
-    says(scoreText(curling, 7), '7 points', '7 Punkte');
     says(scoreText(nordic, 80), '80 WC pts', '80 Weltcup-Punkte');
-    says(scoreText(RESORT_MISSIONS.find((m) => m.scoreUnit === 'skiers'), 1), '1 skiers', '1 Skifahrer');
     says(scoreText({}, 450.4), '450 pts', '450 Pkt.');
     const { medalLimitText, bestText } = await import('../js/missions-progress.js');
     says(bestText('score', scoreText(pond, 4)), 'Best score 4 goals ahead', 'Bestwert 4 Tore Vorsprung');
@@ -681,8 +646,14 @@ test('the end panels: failed and aborted, the awards, the score units and the su
     for (const [en, de] of [['Runabout', 'Kleinwagen'], ['Four-by-four', 'Geländewagen'], ['Sports saloon', 'Sportlimousine']]) assert.equal(t(en), de);
   }
   // (the summaries are made with msg(), js/messages.js: by the missions from a state set up for them)
-  const { LAWINEN_MISSION } = await import('../js/missions-data.js');
-  says(LAWINEN_MISSION.summary({ shots: 2, hits: 1, misses: 1 })[0], '2 shots · 1 hit · 1 missed', '2 Schüsse · 1 Treffer · 1 daneben');
+  {
+    const { AVALANCHEUR_MISSION: m, AVA_TEXT, correction, createBlasting } = await import('../js/missions-data-avalancheur.js'), game = createBlasting(() => 0, 1);
+    Object.assign(game, { shots: 4, misses: 1, bulls: 2, best: 3, shells: 6 }); game.slopes[0].left = 0;
+    says(m.summary({ game })[0], '1 of 7 slopes · 4 arrows, 1 missed · 2 right on the crown · best multiplier ×3', '1 von 7 Hängen · 4 Pfeile, 1 daneben · 2 genau in den Anriss · bester Faktor ×3');
+    says(m.objectives[0].check({}, { game }).text, '1 of 7 slopes · 6 arrows · 4:00', '1 von 7 Hängen · 6 Pfeile · 4:00');
+    says(correction(12, -3), '12 m too far right', '12 m zu weit rechts');
+    says(AVA_TEXT.miss({ slope: { id: 5 }, across: -20.2, down: 31 }), 'Slope 5: 20 m too far left, 31 m too low', 'Hang 5: 20 m zu weit links, 31 m zu tief');
+  }
   const { MTB_MISSION } = await import('../js/missions-data-snow.js');
   says(MTB_MISSION.summary({ crashes: 1 })[0], '1 crash (+5 s)', '1 Sturz (+5 s)');
   const { overLimitText } = await import('../js/missions-data-fun.js');
@@ -796,7 +767,7 @@ test('the resort jobs, the Victoria, the Pfadi, the hikes and the jetpack say th
   const { VICTORIA_MISSIONS } = VICTORIA;
   const { HIKE_MISSIONS } = await import('../js/missions-data-hike.js');
   // the gamepad's actions of the resort jobs and the Victoria (js/missions-resort.js, js/missions-victoria.js)
-  for (const s of ['Hand over the bar', 'pick the wax', 'Previous wax', 'Next wax', 'Take this wax', 'move the tool', 'Tool back', 'Tool on', 'Wave left', 'Wave straight on', 'Wave right', 'Stop the car', 'Next chore', 'Clear the waypoint']) assert.notEqual(t(s), s, s);
+  for (const s of ['hold: take the bar, let go: set it', 'pick the wax', 'Previous wax', 'Next wax', 'Take this wax', 'move the tool', 'Tool back', 'Tool on', 'Wave left', 'Wave straight on', 'Wave right', 'Stop the car', 'Next chore', 'Clear the waypoint']) assert.notEqual(t(s), s, s);
   assert.equal(t(VICTORIA.burnerLabel(3)), 'Platte 3');
   // the hints that say what to do now
   const marshal = RESORT_MISSIONS.find((m) => m.id === 'parking-marshal').objectives.find((o) => o.id === 'marshal');
@@ -888,7 +859,7 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
   // the moving texts are made with msg(), js/messages.js: by the missions (and the helpers their runtimes call), then translated
   const { HORN_SLEDGE_MISSION, TOBOGGAN_MISSION } = await import('../js/missions-data-sledge.js');
   const { SLALOM_MISSION, MTB_MISSION, SNOW_TEXT } = await import('../js/missions-data-snow.js');
-  const { HOCKEY_PENALTY_MISSION, ICE_TEXT } = await import('../js/missions-data-ice.js');
+  const { HOCKEY_PENALTY_MISSION } = await import('../js/missions-data-ice.js');
   const on = (mode, p, d = 0) => ({ mode, x: p.x + d, y: 0, z: p.z, heading: 0, speed: 0, dt: 0.1, t: 1000 });
   const horn = HORN_SLEDGE_MISSION.createState(), cps = horn.cps.length;
   const sledge = (over, d = 0) => HORN_SLEDGE_MISSION.objectives[0].check(on('sledge', horn.cps[over.next ?? 0], d), { ...horn, ...over });
@@ -910,10 +881,14 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
   says(MTB_MISSION.objectives[0].check(on('cyclist', bike.cps[0]), { ...bike, crashT: 1 }).hint, 'Crash! +5 s', 'Sturz! +5 s');
   says(MTB_MISSION.objectives[0].check(on('cyclist', bike.cps[0]), { ...bike, next: 3, skipped: 1 }).text, 'Checkpoint 2 missed: ride back to it', 'Checkpoint 2 verpasst: zurück dorthin');
   says(SNOW_TEXT.tooFast(), 'Too fast for that turn: +5 s', 'Zu schnell für diese Kurve: +5 s');
-  says(ICE_TEXT.aim((-1.5 * Math.PI) / 180), 'Aim −1.5°', 'Richtung −1.5°');
-  says(ICE_TEXT.aim((2 * Math.PI) / 180), 'Aim +2.0°', 'Richtung +2.0°');
-  says(ICE_TEXT.inHouse(1), 'In the house: 1 points', 'Im Haus: 1 Punkt');
-  says(ICE_TEXT.inHouse(4), 'In the house: 4 points', 'Im Haus: 4 Punkte');
+  {
+    const { CURL_TEXT } = await import('../js/missions-data-curling.js'), { SK_TEXT } = await import('../js/missions-data-skating.js');
+    says(CURL_TEXT.end({ n: 1, team: 0, points: 2 }), 'End 1: 2 for Davos', 'End 1: 2 für Davos');
+    says(CURL_TEXT.end({ n: 2, team: null, points: 0 }), 'End 2: nobody scores', 'End 2: keine Punkte');
+    says(CURL_TEXT.shot({ what: 'knock', n: 2, points: 320 }), 'Double take-out!  +320', 'Doppel-Take-out!  +320');
+    says(SK_TEXT.split({ splits: [18.5], rivalSplits: [18.77] }, 1), '200 m: 0:18.50 · −0.27', '200 m: 0:18.50 · −0.27');
+    says(SK_TEXT.penalty('hindered', 3000), 'He had the right of way: +3 s', 'Er hatte Vortritt: +3 s');
+  }
   const game = HOCKEY_PENALTY_MISSION.createState().game, panel = (over) => HOCKEY_PENALTY_MISSION.objectives[0].check({}, { game: { ...game, ...over } });
   says(panel({ us: 2, them: 1, period: 2, clock: 25.2 }).text, 'HCD 2 : 1 ZSC · 2nd period · 0:35', 'HCD 2 : 1 ZSC · 2. Drittel · 0:35');
   says(panel({ us: 2, them: 2, phase: 'so', so: { side: 0, us: ['goal'], them: ['save'] } }).text, 'HCD 2 : 2 ZSC · penalties ● / ○', 'HCD 2 : 2 ZSC · Penaltys ● / ○');
@@ -927,7 +902,7 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
     ...tips, 'steer · lean', 'brake (with A/D: tight turn)', 'duck · push off', 'push off', 'hold: brake', 'lean into the bend',
     'tuck', 'carve · in the air: spin', 'tuck, brake · in the air: flip', 'hold and let go: jump · in the air: grab', 'Down to the kicker: tuck (W) for speed',
     'Missed the kicker', 'Try again: this one does not count', 'Back up for the next jump …', 'Push', 'Curl ↺ left',
-    'Hogged: short of the hog line, removed', 'Wrong way: the race runs counter-clockwise', 'Sweep: hold Space',
+    'Hogged: short of the hog line, removed', 'Two false starts: disqualified.', 'hold: sweep',
     'hold: spray', 'walk backwards', 'hold: transceiver check', 'kick turn', 'hold: next step', 'hold: probe · dig'
   ];
   for (const w of words) assert.notEqual(t(w), w, `"${w}" has its German`);
@@ -952,32 +927,10 @@ test('the local missions, the Silberberg and the gastro rooms say their keys, ga
   const atBox = { mode: 'person', x: box.door.x + 30, z: box.door.z };
   says(beer.objectives[5].check(atBox, { beer: { ...L.createBeerState(), van: { x: box.door.x + 1200, z: box.door.z } } }).text, 'The van is 1.2 km away: drive closer to BOX Davos', 'Der Bus ist 1.2 km weg: fahr näher heran · BOX Davos');
   says(beer.objectives[5].check(atBox, { beer: { ...L.createBeerState(), carrying: true, van: { x: box.door.x + 10, z: box.door.z } } }).text, 'Carry the crate to the door · 30 m', 'Trag die Kiste zur Tür · 30 m');
-  const montana = L.GIPFELI_HOTELS.find((h) => h.id === 'montana'), ride = L.GIPFELI_MISSION.objectives.find((o) => o.id === 'hotel-montana');
-  const bike = (min) => ({ mode: 'cyclist', x: montana.road.x + 1300, z: montana.road.z, speed: 5, t: ((min - L.GIPFELI.clockStart) / L.GIPFELI.clockRate) * 1000 });
-  says(ride.check(bike(6 * 60 + 52), { gipfeli: { ...L.createGipfeli(), rideStart: 0 } }).text, '6:52 · 8 min to 7:00 · 1.3 km to the Hotel Montana', '6:52 · noch 8 min bis 7:00 · 1.3 km zum Hotel Montana');
-  says(ride.check(bike(7 * 60 + 3), { gipfeli: { ...L.createGipfeli(), rideStart: 0 } }).text, '7:03 · late! · 1.3 km to the Hotel Montana', '7:03 · zu spät! · 1.3 km zum Hotel Montana');
-  says(L.GIPFELI_MISSION.objectives[0].check({ mode: 'person', x: L.WEBER.door.x + 12, z: L.WEBER.door.z }).text, '12 m to the bakery', '12 m bis zur Bäckerei');
-  const spot = L.SQUIRREL_MISSION.objectives[0].check({ mode: 'person', x: 0, z: 0 }).target;
-  says(L.SQUIRREL_MISSION.objectives[0].check({ mode: 'person', x: spot.x, z: spot.z + 40 }).text, '40 m to the Eichhörnliplatz', '40 m bis zum Eichhörnliplatz');
-  const ibex = L.IBEX_MISSION, hunt = L.createHunt(3);
-  says(ibex.objectives[0].check({ x: L.IBEX.stand.x + 120, z: L.IBEX.stand.z }, { hunt: { ...hunt, alarmWhy: 'too close' } }).text, '120 m to the stand · the herd is uneasy: too close', '120 m bis zum Hochsitz · die Herde wird unruhig: zu nah');
-  says(ibex.objectives[0].check({ x: L.IBEX.stand.x + 120, z: L.IBEX.stand.z }, { hunt: { ...hunt, alarmWhy: 'the wind carries your scent' } }).text, '120 m to the stand · the herd is uneasy: the wind carries your scent', '120 m bis zum Hochsitz · die Herde wird unruhig: der Wind trägt deine Witterung hin');
-  says(ibex.objectives[0].check({ x: L.IBEX.stand.x + 120, z: L.IBEX.stand.z }, { hunt }).text, '120 m to the stand', '120 m bis zum Hochsitz');
-  const herd = L.herdCentre(hunt.herd);
-  says(ibex.objectives[1].check({ x: herd.x + 140, z: herd.z }, { hunt: { ...hunt, ammo: 3, score: 120 } }).text, '3 rounds · 120 pts · herd 140 m', '3 Schuss · 120 Pkt. · Herde 140 m');
-  says(ibex.objectives[1].check({ x: herd.x + 140, z: herd.z }, { hunt: { ...hunt, ammo: 1, score: -40 } }).text, '1 round · 0 pts · herd 140 m', '1 Schuss · 0 Pkt. · Herde 140 m');
-  const nanny = L.ibexShotResult({ animal: { sex: 'f', age: 'adult', horn: 0.3 }, zone: 'vitals', t: 180 }, 180);
-  const buck = L.ibexShotResult({ animal: { sex: 'm', age: 'old', horn: 0.92 }, zone: 'vitals', t: 180 }, 180);
-  const miss = L.ibexShotResult(null, 200);
-  const shots = ibex.summary({ hunt: { ...hunt, shots: [nanny, buck, miss].map((r) => ({ ...r, range: 180 })) } });
-  says(nanny.text, 'Not allowed: a nanny (female)! Fine and penalty', 'Nicht erlaubt: eine Geiss! Busse und Strafpunkte');
-  says(shots[0], 'Not allowed: a nanny (female)! Fine and penalty (-150)', 'Nicht erlaubt: eine Geiss! Busse und Strafpunkte (-150)');
-  says(shots[1], `Clean shot on the buck (92 cm horns) at 180 m (+${buck.points})`, `Sauberer Schuss auf den Bock (92 cm Hörner) auf 180 m (+${buck.points})`);
-  says(shots[2], 'Missed: the herd bolts up the slope (-20)', 'Daneben: Die Herde flieht den Hang hinauf (-20)');
-  const squirrels = L.createSquirrelGame(L.squirrelSpots());
-  const feed = (g) => L.SQUIRREL_MISSION.objectives[1].check({ x: L.SEEPROMENADE[0], z: L.SEEPROMENADE[1] }, { game: { ...squirrels, ...g } }).text;
-  says(feed({ fed: 4, score: 120, t: L.SQUIRREL.length - 130, streak: 3 }), '4 fed · 120 pts · 2:10 · streak 3', '4 gefüttert · 120 Pkt. · 2:10 · Serie 3');
-  says(feed({ fed: 4, score: 120, t: L.SQUIRREL.length - 130, streak: 1 }), '4 fed · 120 pts · 2:10', '4 gefüttert · 120 Pkt. · 2:10');
+  const round = (await import('../js/missions-data-gipfeli.js')).createGipfeli(), ride = L.LOCAL_MISSIONS.find((m) => m.id === 'gipfeli-weber').objectives[0];
+  says(ride.check({ mode: 'cyclist' }, { gipfeli: round }).text, 'On the right in 31 m · 24 bags left', 'Kundschaft rechts in 31 m · noch 24 Säckli');
+  for (const q of round.stops.slice(0, 7)) q.state = 'got';
+  says(ride.check({ mode: 'cyclist' }, { gipfeli: { ...round, s: 263 } }).text, 'Hotel Montana on the right in 20 m · 24 bags left', 'Hotel Montana rechts in 20 m · noch 24 Säckli');
   says(L.WATERSLIDE_MISSION.objectives[1].check({}, { rider: { ...L.createRider(), v: 42 / 3.6, s: L.slideLength() - 120 } }).text, '42 km/h · 120 m to the pool', '42 km/h · noch 120 m bis zum Becken');
   says(L.KIRCHNER_MISSION.objectives[1].check({}, { paint: { t: L.KIRCHNER.length - 130, result: null } }).text, '2:10 left', 'noch 2:10');
   // (the slide's HUD in js/missions-local.js, which needs three.js, makes its metres to go the same way)

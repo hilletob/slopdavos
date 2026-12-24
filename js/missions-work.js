@@ -4,17 +4,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { groundHeight } from './terrain.js';
 import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
 import { DAVOS_DATA } from './davos-geodata.js';
-import { TLM_TREES } from './tlm-trees-data.js';
 import {
   BLOWER, stepBlower, chuteLanding, routePoint, projectRoute, augerTake,
-  stepPicking,
-  MUSHROOMS, createMushrooms, nearestMushroom,
   CRANE, CRANE_WING, craneNextText, createCraneSite, craneSurface, createCrane, stepCrane, stepCraneLoad, craneHookAction, craneNextMove, craneHook, craneTrolley, craneWind, swingOf,
   LOADER, TIP_SPOT, createLoaderRoute, createLoaderGrid, createLoaderTruck, stepLoaderTruck, stepChute, shedInBend, tipPose, stepTip, blowerHitsTruck, depositHeap, inRingXZ
 } from './missions-data-work.js';
 import { VEHICLES, holdButton, bindHold, holdKey, holding, createToast, particles, lump, GridMesh } from './missions-kit.js';
 import { workSeat } from './cockpit-specs.js';
-import { inFlatRing as inRing } from './ring.js';
 import { paintPlate, onPlateArms } from './plates.js';
 import { msg } from './messages.js';
 
@@ -25,7 +21,6 @@ import { msg } from './messages.js';
 //                   blower, the front mower (js/lawn-mower.js), the refuse truck (js/refuse-truck.js) ..., with its own
 //                   handling (car.drive), size (car.dims) and chase camera; the VW T3 hidden meanwhile, all of it given
 //                   back at the end (as the patrol car of js/missions.js policeCar).
-//   mushrooms     — the mushrooms in the forest (four instanced meshes, only those within ~32 m drawn).
 //   towerCrane    — the crane at the Hotel Derby (merged boxes under one material), its new wing and site, the rope, the
 //                   loads, the marks and the crew; the keys drive the crane once the walker has reached the ladder, the
 //                   camera behind the load or in the cab (V).
@@ -36,7 +31,7 @@ import { msg } from './messages.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrapPi = (a) => { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; else if (a < -Math.PI) a += Math.PI * 2; return a; };
 const hash = (i) => { let x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+const _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const mat = (color, o = {}) => new THREE.MeshStandardNodeMaterial({ color, roughness: 0.75, ...o });
 
@@ -306,113 +301,6 @@ const workVehicle = {
       if (!car.cockpitShown) v.driver.crowd.add(v.driver.rig, 0); // (not round the 'pov' camera's eye: js/cockpit.js)
       v.driver.crowd.end();
     }
-  }
-};
-
-// =====================================================================================================================
-// 6. The mushrooms
-let MUSHROOM_SITES = null; // (where they stand: the forest test over swissTLM3D is done once)
-function forestTest() {
-  const f = MUSHROOMS.field;
-  const areas = (TLM_TREES?.areas || []).filter((a) => a.kind === 'forest' && a.rings[0].some((v, i) => i % 2 === 0 && v > f.x0 - 600 && v < f.x1 + 600 && a.rings[0][i + 1] > f.z0 - 600 && a.rings[0][i + 1] < f.z1 + 600));
-  return (x, z) => areas.some((a) => { let c = false; for (const r of a.rings) if (inRing(r, x, z)) c = !c; return c; });
-}
-function flyAgaricTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const x = c.getContext('2d');
-  x.fillStyle = '#d0201a'; x.fillRect(0, 0, 128, 128);
-  x.fillStyle = '#f6f2e8';
-  for (let i = 0; i < 26; i++) { x.beginPath(); x.arc(hash(i) * 128, 10 + hash(i + 40) * 64, 3 + hash(i + 9) * 4, 0, Math.PI * 2); x.fill(); }
-  x.fillStyle = '#f1ead8'; x.fillRect(0, 96, 128, 32); // (the gills under the cap)
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-const MUSH_LOOK = {
-  porcini: { cap: 0x6e4220, stem: 0xe8dcc0, stemW: 1.45, shape: 'bolete' },
-  bitter: { cap: 0x8a6438, stem: 0xa98a62, stemW: 1.3, shape: 'bolete' },
-  chanterelle: { cap: 0xf0b622, stem: 0xf0b622, stemW: 0.7, shape: 'funnel' },
-  falseChanterelle: { cap: 0xe9731a, stem: 0xd86a18, stemW: 0.55, shape: 'funnel' },
-  flyAgaric: { cap: 0xffffff, stem: 0xf4f0e2, stemW: 1, shape: 'agaric' }
-};
-const MUSH_SCALE = 1.7; // (bigger than life: they have to be found on a screen)
-const DRAW_RADIUS = 32;
-
-const mushrooms = {
-  setup(run) {
-    MUSHROOM_SITES ||= createMushrooms(forestTest());
-    const n = MUSHROOM_SITES.length;
-    const capGeo = new THREE.SphereGeometry(0.075, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1).translate(0, 0.09, 0);
-    const funnelGeo = mergeGeometries([0, 1, 2].map((i) => new THREE.CylinderGeometry(0.045, 0.012, 0.075, 10, 1, false).translate(Math.cos(i * 2.1) * 0.06 * (i ? 1 : 0), 0.04, Math.sin(i * 2.1) * 0.06 * (i ? 1 : 0)).scale(1, 1 - i * 0.15, 1)));
-    const stemGeo = new THREE.CylinderGeometry(0.022, 0.03, 0.1, 8).translate(0, 0.05, 0);
-    const meshes = {
-      stem: new THREE.InstancedMesh(stemGeo, mat(0xffffff, { roughness: 0.8 }), n),
-      bolete: new THREE.InstancedMesh(capGeo, mat(0xffffff, { roughness: 0.6 }), n),
-      funnel: new THREE.InstancedMesh(funnelGeo, mat(0xffffff, { roughness: 0.7 }), n),
-      agaric: new THREE.InstancedMesh(capGeo.clone().scale(1.35, 1.1, 1.35), new THREE.MeshStandardNodeMaterial({ map: flyAgaricTexture(), roughness: 0.5 }), n)
-    };
-    for (const key of ['stem', 'bolete', 'funnel']) meshes[key].setColorAt(0, _c.set(0xffffff)); // (the colour attribute from the start: the pipeline is built with it)
-    for (const m of Object.values(meshes)) { m.count = 0; m.castShadow = true; m.frustumCulled = false; run.group.add(run.storage(m)); }
-    // (the colours once: per-instance colour index = the slot of the drawn list, so they are set as drawn)
-    run.work = { meshes, toast: createToast(run), keyHold: false, touchHold: false, drawT: 1, drawnAt: null };
-    bindHold(run);
-    holdButton(run, 'Pick', { icon: 'i-hand' });
-  },
-  reset(run) {
-    const w = run.work;
-    run.state.items = MUSHROOM_SITES.map((m) => ({ ...m, picked: false, y: groundHeight(m.x, m.z) }));
-    w.drawT = 1; w.drawnAt = null;
-    w.keyHold = w.touchHold = false;
-    w.toast.hide();
-  },
-  key(run, e) { holdKey(run, e); },
-  /** The mushrooms within DRAW_RADIUS of (x, z) into the instanced meshes */
-  draw(run, x, z) {
-    const w = run.work, M = w.meshes, items = run.state.items;
-    const counts = { stem: 0, bolete: 0, funnel: 0, agaric: 0 };
-    for (const m of items) {
-      if (m.picked || Math.abs(m.x - x) > DRAW_RADIUS || Math.abs(m.z - z) > DRAW_RADIUS) continue;
-      const L = MUSH_LOOK[m.kind], s = m.size * MUSH_SCALE;
-      _q.setFromAxisAngle(UP, m.yaw);
-      const add = (key, sx, sy, colour) => {
-        const mesh = M[key], k = counts[key]++;
-        mesh.setMatrixAt(k, _m.compose(_p.set(m.x, m.y - 0.01, m.z), _q, _s.set(s * sx, s * sy, s * sx)));
-        if (colour != null) mesh.setColorAt(k, _c.set(colour));
-      };
-      if (L.shape === 'funnel') add('funnel', 1, 1, L.cap);
-      else {
-        add('stem', L.stemW, L.shape === 'agaric' ? 1.5 : 1, L.stem);
-        if (L.shape === 'agaric') add('agaric', 1, 1, null); else add('bolete', L.stemW * 0.85, 1, L.cap);
-      }
-    }
-    for (const [key, mesh] of Object.entries(M)) {
-      mesh.count = counts[key];
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
-    w.drawnAt = { x, z };
-  },
-  update(run, ctx, dt, cm) {
-    const w = run.work, st = run.state;
-    if (!st.items) return;
-    const live = run.phase === 'ready' || run.phase === 'running';
-    let picked = false;
-    if (live && ctx.mode === 'person' && run.index === 0) {
-      const m = nearestMushroom(st.items, ctx.x, ctx.z, MUSHROOMS.reach);
-      if (stepPicking(st, m, holding(run), dt, MUSHROOMS.pickS) === 'done') {
-        m.picked = true;
-        st.basket.push(m.kind);
-        picked = true;
-        w.keyHold = false;
-        w.toast.show(msg('Into the basket ({n}/{of})', 'In den Korb ({n}/{of})', { n: st.basket.length, of: MUSHROOMS.basket }), '#f3d9a4', 1.1);
-      }
-    } else st.picking = null;
-    // (redrawn when the player has moved a few metres, or one was picked)
-    w.drawT += dt;
-    const moved = !w.drawnAt || Math.hypot(ctx.x - w.drawnAt.x, ctx.z - w.drawnAt.z) > 4;
-    if (picked || (moved && w.drawT > 0.3)) { w.drawT = 0; mushrooms.draw(run, ctx.x, ctx.z); }
-    w.toast.update(dt);
   }
 };
 
@@ -1072,7 +960,7 @@ const snowLoad = {
         snowLoad.spray(run, car, 1);
       }
       st.pose = tipPose(car.position.x, car.position.z, car.heading, car.speed || 0);
-      st.inLake = w.lake ? inRingXZ(w.lake.ring, car.position.x, car.position.z) : false;
+      st.downBank = !!w.lake && inRingXZ(w.lake.ring, car.position.x, car.position.z); // (no water there in winter: the drained lake's bank)
       if (run.index === 3) {
         const out = stepTip(st, st.pose.ok, holding(run), dt);
         if (out > 0) snowLoad.dumpFx(run, car, out, dt);
@@ -1118,7 +1006,7 @@ const snowLoad = {
       lump(pb, a, { x: a.x + Math.cos(h) * (Math.random() < 0.5 ? 3 : -3), y: car.position.y, z: a.z - Math.sin(h) * 3 }, 0.6, { size: 0.3, grow: 0.3 });
     }
   },
-  /** The load sliding off the tail, into the water */
+  /** The load sliding off the tail, down the bank */
   dumpFx(run, car, out, dt) {
     const w = run.work, pb = particles(run), h = car.heading;
     w.spawnAcc += (out / Math.max(dt, 1e-3)) * 7 * dt;
@@ -1127,9 +1015,10 @@ const snowLoad = {
       const tail = LOADER.truckBody.halfL + 0.2;
       const a = { x: car.position.x - Math.sin(h) * tail, y: car.position.y + 1.8, z: car.position.z - Math.cos(h) * tail };
       const b = { x: a.x - Math.sin(h) * (1.5 + Math.random() * 3) + (Math.random() - 0.5) * 2, y: car.position.y - 0.3, z: a.z - Math.cos(h) * (1.5 + Math.random() * 3) + (Math.random() - 0.5) * 2 };
+      b.y = run.hooks.controllerManager.getGroundHeight(b.x, b.z, 'person');
       lump(pb, a, b, 0.55 + Math.random() * 0.2, { size: 0.5, grow: 0.6 });
     }
   }
 };
 
-export const WORK_FEATURES = { workVehicle, mushrooms, towerCrane, snowLoad };
+export const WORK_FEATURES = { workVehicle, towerCrane, snowLoad };

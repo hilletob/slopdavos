@@ -1,28 +1,21 @@
 // js/missions-data-resort.js
-// Three jobs of a winter day in the resort (js/missions-data.js spreads RESORT_MISSIONS into MISSIONS; js/missions-resort.js
+// Two jobs of a winter day in the resort (js/missions-data.js spreads RESORT_MISSIONS into MISSIONS; js/missions-resort.js
 // has their runtime: the props, input, camera, HUD and the music). Like js/missions-data.js: no three.js and no DOM in here,
 // so that tests/missions-resort.test.mjs drives the games with synthetic frames. Everything scored (scoreMode).
 //
-//  - tbar-attendant: the Bügellift Hauptertäli on the Parsenn (OSM w51510598, valley station n658524654, 2441 m): hand the
-//    T-bar to each pair of skiers at the right moment, with a Ländler playing from the lift hut. Score: skiers sent up.
 //  - wax-hofmaenner: the waxing bench at Sport Hofmänner (OSM n4068557218, Mattastrasse, Davos Platz): read the snow
 //    temperature, pick the wax, iron it on evenly, scrape, brush. Score: quality of each pair.
 //  - parking-marshal: the Parkplatz Jakobshornbahn (OSM w37349398, Davos Platz) on a winter morning: wave each car to a free
 //    bay. Score: cars parked well, minus crooked parkers, blockers and close calls with skiers crossing.
 // The world frame is js/davos-frame.js: x = E − 2782500, z = 1185500 − N; heading = atan2(dx, dz) (0: +z, south).
-import { BERGBAHNEN } from './bergbahnen-data.js';
 import { msg } from './messages.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
 const fmtClock = (s) => { const v = Math.max(0, Math.ceil(s)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
 
-// The three games' moving texts in both languages (js/messages.js): made here and in js/missions-resort.js, whose HUD
+// The two games' moving texts in both languages (js/messages.js): made here and in js/missions-resort.js, whose HUD
 // cards put the score in bold before them
-/** The T-bar's card after the bold count: skiers up, the time left, the rope, the next pair */
-export const tbarCardText = (g, left, rope, ready) => msg('{skiers} up · {s} s · rope {rope} m/s{state}{kids}',
-  (q) => `Skifahrer oben · ${q.s} s · Seil ${q.rope} m/s${q.ready ? ' · nächstes Paar bereit' : ' · fährt hoch …'}${q.kids ? ' · Kinder: Vorsicht!' : ''}`,
-  { skiers: g.skiers === 1 ? 'skier' : 'skiers', s: left, rope, state: ready ? ' · next pair ready' : ' · moving up …', ready, kids: g.queue[0]?.kind === 'kids' ? ' · kids: careful!' : '' });
 /** The waxing bench's card after the bold score; `stage` what to do now (a pair of js/i18n.js) */
 export const waxCardText = (b, left, stage) => msg('pts · {n} pairs · {s} s · {stage}', 'Pkt. · {n} Paare · {s} s · {stage|t}', { n: b.pairs.length, s: left, stage });
 /** A pair handed back: the customer and the points */
@@ -59,204 +52,7 @@ function walkTo(spot, title, label, to, id = 'walk') {
 }
 
 // =====================================================================================================================
-// 1. The T-bar attendant
-// =====================================================================================================================
-// The lift as js/bergbahnen.js runs it (js/bergbahnen-data.js): the up rope lies gauge / 2 to the right of the line of
-// supports; the bars pass the loading point `load` m after the valley station's wheel.
-export const TBAR_LIFT_ID = 'w51510598';
-const lift = BERGBAHNEN.ropeways.find((r) => r.id === TBAR_LIFT_ID);
-const [s0, s1] = lift.supports;
-const liftLen = Math.hypot(s1.x - s0.x, s1.z - s0.z);
-const ldx = (s1.x - s0.x) / liftLen, ldz = (s1.z - s0.z) / liftLen; // up the line
-const lrx = -ldz, lrz = ldx; // to the right of it, as js/bergbahnen.js ropeLine offsets it
-const ROPE_OFFSET = 1.3; // (GAUGE['t-bar'] / 2)
-const LOAD_S = 14; // m of rope from the wheel to the loading point
-export const TBAR = {
-  length: 120, // s
-  speed: [3, 4.6], // m/s of the rope, at the start and at the end: the morning rush, the boss turns it up
-  spacing: (3 * 3600 * (lift.occupancy || 2)) / (lift.capacity || 1000), // m between two bars (js/bergbahnen.js)
-  firstGap: 24, // m the first bar has to go to the loading point
-  perfect: 0.14, // s off the bar's arrival: a clean hand-over
-  window: 0.36, // s: still good
-  fumble: 0.95, // s: within this but outside the window the bar hits a skier
-  kidFactor: 0.75, // the kids' bar has to be lower: a narrower window
-  queue: 7, // pairs waiting in the lane
-  gap: 3.1, // m between two pairs in the lane
-  shuffle: 1.7, // m/s the lane moves up
-  clear: 2.2, // s a fallen pair blocks the lane
-  loadS: LOAD_S,
-  station: { x: s0.x, z: s0.z },
-  dir: { x: ldx, z: ldz },
-  right: { x: lrx, z: lrz },
-  heading: Math.atan2(ldx, ldz),
-  load: { x: round1(s0.x + ldx * LOAD_S + lrx * ROPE_OFFSET), z: round1(s0.z + ldz * LOAD_S + lrz * ROPE_OFFSET) },
-  spot: { x: round1(s0.x + ldx * LOAD_S + lrx * (ROPE_OFFSET + 2.3)), z: round1(s0.z + ldz * LOAD_S + lrz * (ROPE_OFFSET + 2.3)), r: 2.6 },
-  hut: { x: round1(s0.x + ldx * 9 - lrx * 5.5), z: round1(s0.z + ldz * 9 - lrz * 5.5) }, // across the lane from the attendant
-  medals: { gold: 40, silver: 30, bronze: 16 }
-};
-
-export const tbarSpeed = (t) => TBAR.speed[0] + (TBAR.speed[1] - TBAR.speed[0]) * clamp(t / TBAR.length, 0, 1);
-export const tbarBarS = (i) => TBAR.firstGap + i * TBAR.spacing;
-
-function tbarPair(g, slot) {
-  const r = g.rand();
-  return { id: ++g.ids, kind: r < 0.16 ? 'kids' : r < 0.3 ? 'boarders' : 'skiers', pos: slot * TBAR.gap + TBAR.gap * 0.5 };
-}
-
-export function createTbarGame(seed = 11) {
-  const g = {
-    rand: seededRandom(seed), ids: 0, t: 0, s: 0, next: 0, handled: false, queue: [], sent: [], fallen: [],
-    skiers: 0, pairs: 0, perfects: 0, empties: 0, knocks: 0, streak: 0, best: 0, clear: 0, last: null, events: [], done: false
-  };
-  for (let i = 0; i < TBAR.queue; i++) g.queue.push(tbarPair(g, i));
-  g.queue[0].pos = 0;
-  return g;
-}
-
-/** Seconds until the next bar reaches the loading point (below zero: just past it) */
-export const tbarTimeTo = (g) => (tbarBarS(g.next) - g.s) / tbarSpeed(g.t);
-export const tbarFrontReady = (g) => g.clear <= 0 && g.queue.length > 0 && g.queue[0].pos <= 0.25;
-
-function tbarEvent(g, e) { g.last = { ...e, at: g.t }; g.events.push(g.last); return g.last; }
-
-/** The time goes on: the rope, the lane, the bars that pass */
-export function tbarStep(g, dt) {
-  if (g.done || dt <= 0) return g;
-  g.t += dt;
-  g.s += tbarSpeed(g.t) * dt;
-  g.clear = Math.max(0, g.clear - dt);
-  for (const f of g.fallen) f.t += dt;
-  g.fallen = g.fallen.filter((f) => f.t < 3.2);
-  // the lane moves up (the front pair not while a fallen one is in the way)
-  g.queue.forEach((p, i) => {
-    if (g.clear > 0) return;
-    p.pos = Math.max(i * TBAR.gap, p.pos - TBAR.shuffle * dt);
-  });
-  while (g.queue.length < TBAR.queue) g.queue.push(tbarPair(g, g.queue.length + 1));
-  // a bar nobody took swings by empty
-  if (tbarTimeTo(g) < -TBAR.fumble) {
-    if (!g.handled) { g.empties++; g.streak = 0; tbarEvent(g, { kind: 'empty', bar: g.next }); }
-    g.next++;
-    g.handled = false;
-  }
-  if (g.t >= TBAR.length) g.done = true;
-  return g;
-}
-
-/** The attendant hands over the bar (a key, a tap). Returns the event, or null when there is nothing to do */
-export function tbarHandOver(g) {
-  if (g.done || g.handled) return null; // (this bar is gone already)
-  const dt = tbarTimeTo(g), off = Math.abs(dt);
-  if (off > TBAR.fumble) return tbarEvent(g, { kind: 'air' }); // no bar in reach: a grab at the air, no harm
-  if (!tbarFrontReady(g)) return tbarEvent(g, { kind: 'nobody' }); // nobody in place yet: the bar goes up empty
-  const pair = g.queue[0];
-  const wide = TBAR.window * (pair.kind === 'kids' ? TBAR.kidFactor : 1);
-  g.handled = true;
-  g.queue.shift();
-  if (off <= wide) {
-    const perfect = off <= TBAR.perfect;
-    g.pairs++; g.skiers += 2; g.streak++; g.best = Math.max(g.best, g.streak);
-    if (perfect) g.perfects++;
-    g.sent.push({ id: pair.id, kind: pair.kind, s0: tbarBarS(g.next), bar: g.next });
-    if (g.sent.length > 14) g.sent.shift();
-    return tbarEvent(g, { kind: perfect ? 'perfect' : 'good', bar: g.next, pair });
-  }
-  g.knocks++; g.streak = 0; g.clear = TBAR.clear;
-  g.fallen.push({ id: pair.id, kind: pair.kind, t: 0, side: dt > 0 ? 1 : -1 });
-  return tbarEvent(g, { kind: 'knock', early: dt > 0, bar: g.next, pair });
-}
-
-export const TBAR_MISSION = {
-  id: 'tbar-attendant',
-  title: 'Lift attendant at the Hauptertäli',
-  intro: 'A sunny day on the Parsenn, and the lift hut\'s radio plays a Ländler. You are the attendant of the Hauptertäli T-bar: skiers come up the lane in pairs, and you hand them the bar just as it arrives. Press Space (or tap) when the bar reaches the green mark. Too early or too late and it knocks a skier over (they laugh it off); do nothing and it swings up empty. The rush builds: the boss turns the lift up. Two minutes: how many skiers can you send up?',
-  mode: 'person',
-  season: 'winter',
-  time: 'midday',
-  features: ['tbarAttendant'],
-  scoreMode: true,
-  scoreUnit: 'skiers',
-  medals: TBAR.medals,
-  colour: '#2a8fd8',
-  icon: 'tbar',
-  finish: 'The lunch break: the lane is empty, the Ländler plays on.',
-  start: { x: round1(TBAR.spot.x + lrx * 13 - ldx * 9), z: round1(TBAR.spot.z + lrz * 13 - ldz * 9), heading: Math.atan2(-lrx * 13 + ldx * 9, -lrz * 13 + ldz * 9) },
-  props: [],
-  createState() { return { game: null }; },
-  score: (state) => state.game?.skiers ?? 0,
-  summary(state) {
-    const g = state.game;
-    return g ? [msg('{a} pairs up · {b} perfect hand-overs · best run {c} · {d} knocked over · {e} empty bars', '{a} Paare hinauf · {b} perfekte Übergaben · beste Serie {c} · {d} umgeworfen · {e} leere Bügel', { a: g.pairs, b: g.perfects, c: g.best, d: g.knocks, e: g.empties })] : [];
-  },
-  objectives: [
-    walkTo(TBAR.spot, 'Go to the loading point', 'the loading point', 'zur Einstiegsstelle'),
-    {
-      id: 'operate',
-      title: 'Send them up (2 min)',
-      check(ctx, state) {
-        const g = state.game;
-        if (!g) return { done: false, progress: 0, text: 'The lift is starting …', target: null, hint: null };
-        return { done: g.done, progress: g.t / TBAR.length, text: msg('{n} skiers up · {clock}{run}', (q) => `${q.n} Skifahrer oben · ${q.clock}${q.streak ? ` · Serie von ${q.streak}` : ''}`, { n: g.skiers, clock: fmtClock(TBAR.length - g.t), run: g.streak > 2 ? ` · run of ${g.streak}` : '', streak: g.streak > 2 ? g.streak : 0 }), target: null, hint: 'Space / tap: hand over the bar' };
-      }
-    }
-  ]
-};
-
-// --- The Ländler -------------------------------------------------------------------------------------------------------
-// A short Swiss Ländler in G, 3/4, the form AABB: the Schwyzerörgeli (accordion) has the tune, the clarinet joins a third
-// below on the repeats, the bass and the chords go oom-pah-pah. js/missions-resort.js synthesises it.
-const CHORD_TONES = { G: [7, 11, 2], C: [0, 4, 7], D: [2, 6, 9, 0] }; // pitch classes (D: D7)
-const CHORD_BASS = { G: 43, C: 48, D: 38 }; // MIDI: the bass note of each chord
-export const LAENDLER_TEMPO = 150; // crotchets a minute
-const LAENDLER_A = [
-  ['G', 'B4:.5 D5:.5 G5:1 D5:.5 B4:.5'],
-  ['G', 'D5:.5 B4:.5 A4:.5 B4:.5 G4:1'],
-  ['D', 'A4:.5 C5:.5 F#5:1 E5:.5 D5:.5'],
-  ['D', 'C5:.5 D5:.5 A4:1 F#4:1'],
-  ['D', 'A4:.5 D5:.5 F#5:.5 A5:.5 F#5:.5 D5:.5'],
-  ['D', 'C5:.5 A4:.5 D5:.5 C5:.5 A4:1'],
-  ['G', 'B4:.5 G5:.5 F#5:.5 E5:.5 D5:.5 B4:.5'],
-  ['G', 'G4:1 G5:1 -:1']
-];
-const LAENDLER_B = [
-  ['C', 'E5:.5 G5:.5 C6:1 G5:.5 E5:.5'],
-  ['C', 'E5:.5 F5:.5 E5:.5 D5:.5 C5:1'],
-  ['G', 'D5:.5 G5:.5 B5:1 G5:.5 D5:.5'],
-  ['G', 'D5:.5 E5:.5 D5:.5 C5:.5 B4:1'],
-  ['D', 'A4:.5 D5:.5 F#5:1 A5:.5 F#5:.5'],
-  ['D', 'F#5:.5 G5:.5 F#5:.5 E5:.5 D5:1'],
-  ['G', 'B4:.5 D5:.5 G5:.5 F#5:.5 E5:.5 D5:.5'],
-  ['G', 'G5:1 D5:.5 B4:.5 G4:1']
-];
-const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-/** 'F#5' → MIDI */
-export function noteMidi(name) {
-  const m = /^([A-G])(#?)(\d)$/.exec(name);
-  return m ? (Number(m[3]) + 1) * 12 + SEMI[m[1]] + (m[2] ? 1 : 0) : null;
-}
-export const midiHz = (m) => 440 * 2 ** ((m - 69) / 12);
-const G_MAJOR = [7, 9, 11, 0, 2, 4, 6];
-/** The diatonic third below in G major */
-export function thirdBelow(midi) {
-  const i = G_MAJOR.indexOf(((midi % 12) + 12) % 12);
-  if (i < 0) return midi - 3;
-  const pc = G_MAJOR[(i + 5) % 7];
-  return midi - (((midi % 12) - pc + 12) % 12);
-}
-const parseBar = ([chord, tune], clarinet) => ({
-  chord, bass: CHORD_BASS[chord], tones: CHORD_TONES[chord], clarinet,
-  notes: tune.split(' ').map((n) => { const [name, beats] = n.split(':'); return { midi: name === '-' ? null : noteMidi(name), beats: Number(beats) }; })
-});
-/** The whole loop, bar by bar: { chord, bass, tones, clarinet, notes: [{ midi | null, beats }] } */
-export const LAENDLER = [
-  ...LAENDLER_A.map((b) => parseBar(b, false)), ...LAENDLER_A.map((b) => parseBar(b, true)),
-  ...LAENDLER_B.map((b) => parseBar(b, false)), ...LAENDLER_B.map((b) => parseBar(b, true))
-];
-/** Reduced by distance from the hut (m): 1 beside it, silent past 220 m */
-export const laendlerLevel = (d) => { const k = clamp(1 - d / 220, 0, 1); return k * k; };
-
-// =====================================================================================================================
-// 2. Waxing at Hofmänner
+// 1. Waxing at Hofmänner
 // =====================================================================================================================
 // Sport Hofmänner: OSM n4068557218 (shop=sports), in the big building on the Mattastrasse; the door on its south side.
 export const HOFMAENNER = { door: { x: -240.6, z: 199.5, r: 2.6 }, start: { x: -252.6, z: 203.6, heading: 1.2 } };
@@ -453,7 +249,7 @@ export const WAX_MISSION = {
 };
 
 // =====================================================================================================================
-// 3. The parking marshal
+// 2. The parking marshal
 // =====================================================================================================================
 // The Parkplatz Jakobshornbahn (OSM w37349398), the long lot along the Brämabüelstrasse below the valley station: the bays
 // js/parking.js lays out (two rows either side of one 6 m aisle), the free ones js/parking.js lotBays hands out. Along the
@@ -701,4 +497,4 @@ export const MARSHAL_MISSION = {
   ]
 };
 
-export const RESORT_MISSIONS = [TBAR_MISSION, WAX_MISSION, MARSHAL_MISSION];
+export const RESORT_MISSIONS = [WAX_MISSION, MARSHAL_MISSION];

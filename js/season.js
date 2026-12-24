@@ -1,4 +1,4 @@
-import { uniform, renderGroup, float, vec3, mix, max, min, dot, sin, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
+import { abs, uniform, renderGroup, float, vec3, mix, max, min, dot, sin, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
 import { QUALITY } from './quality.js';
 import { gameClock, applyClockSwitches } from './game-clock.js';
 import { presetMinute } from './day-cycle.js';
@@ -159,7 +159,9 @@ export function freezeWater(material, { all = false, still: stillNode = null } =
   const still = all ? float(1) : stillNode ? max(byHeight, stillNode) : byHeight;
   const ice = winter.mul(still);
   const blotch = SIMPLE() ? float(0.5) : mx_noise_float(positionWorld.xz.mul(0.08)).mul(0.5).add(0.5);
-  const iceColour = mix(vec3(0.42, 0.47, 0.52), vec3(0.8, 0.84, 0.9), blotch);
+  // (blown bare and dark here, under snow there, the ridges of old cracks running across)
+  const crack = SIMPLE() ? float(0) : smoothstep(0.022, 0.006, abs(mx_noise_float(positionWorld.xz.mul(0.021).add(11)))).max(smoothstep(0.016, 0.004, abs(mx_noise_float(positionWorld.xz.mul(0.05).add(71)))).mul(0.6));
+  const iceColour = mix(mix(vec3(0.3, 0.38, 0.45), vec3(0.8, 0.84, 0.9), smoothstep(0.3, 0.6, blotch)), vec3(0.86, 0.9, 0.95), crack.mul(0.7));
   if (material.colorNode) material.colorNode = mix(material.colorNode, iceColour, ice);
   if (material.roughnessNode) material.roughnessNode = mix(material.roughnessNode, float(0.55), ice);
   if (material.metalnessNode) material.metalnessNode = mix(material.metalnessNode, float(0), ice);

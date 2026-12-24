@@ -372,17 +372,32 @@ function buildKafi(group, parts) {
     box(0.03, 1.4, 2.2, -hw + 0.02, 1.55, -1.4, 0xd2eefb), box(0.03, 1.4, 2.2, hw - 0.02, 1.55, -1.4, 0xd2eefb),
     // the counter (you are behind it), its top
     box(4.6, COUNTER_TOP - 0.05, 0.6, 0, (COUNTER_TOP - 0.05) / 2, COUNTER_Z, WOOD), box(4.7, 0.05, 0.72, 0, COUNTER_TOP - 0.025, COUNTER_Z, 0xdcd3c2),
-    // the machine: body, group heads, the drip tray, red accent
-    box(0.84, 0.36, 0.42, STATION_X.pull, COUNTER_TOP + 0.3, COUNTER_Z - 0.04, 0xbcc2c9), box(0.84, 0.04, 0.42, STATION_X.pull, COUNTER_TOP + 0.1, COUNTER_Z + 0.02, 0x6e747b),
-    box(0.84, 0.03, 0.44, STATION_X.pull, COUNTER_TOP + 0.49, COUNTER_Z - 0.04, 0xa61c2c),
-    cyl(0.05, 0.05, 0.04, STATION_X.pull, COUNTER_TOP + 0.26, COUNTER_Z + 0.08, 0x3a3e44, 10), box(0.03, 0.02, 0.14, STATION_X.pull, COUNTER_TOP + 0.26, COUNTER_Z + 0.2, 0x1a1a1e),
+    // the machine: the steel body on its feet with a red panel, two group heads with their handles over the drip tray, dials
+    // and buttons, the cups that warm on top behind their rail, the steam wand
+    ...((X, Y, Z) => [
+      box(0.86, 0.2, 0.36, X, Y + 0.42, Z - 0.06, 0xc3c9cf), box(0.86, 0.31, 0.16, X, Y + 0.17, Z - 0.16, 0x9aa1a8), box(0.88, 0.02, 0.4, X, Y + 0.01, Z, 0x7b8289), box(0.78, 0.004, 0.3, X, Y + 0.021, Z + 0.03, 0x33373c),
+      ...Array.from({ length: 12 }, (_, i) => box(0.045, 0.006, 0.28, X - 0.36 + i * 0.065, Y + 0.024, Z + 0.03, 0xb4bac0)),
+      box(0.8, 0.13, 0.012, X, Y + 0.43, Z + 0.126, 0xa61c2c), box(0.86, 0.025, 0.38, X, Y + 0.532, Z - 0.06, 0x4f565d),
+      ...[-0.28, 0, 0.28].flatMap((dx) => [cyl(0.045, 0.045, 0.07, X + dx, Y + 0.3, Z + 0.06, 0xd6dbe0, 16), cyl(0.052, 0.046, 0.035, X + dx, Y + 0.25, Z + 0.06, 0x2b2f34, 16), box(0.03, 0.026, 0.17, X + dx, Y + 0.25, Z + 0.18, 0x3a2416), box(0.016, 0.03, 0.016, X + dx - 0.014, Y + 0.22, Z + 0.06, 0x8d939b), box(0.016, 0.03, 0.016, X + dx + 0.014, Y + 0.22, Z + 0.06, 0x8d939b),
+        ...[-0.05, 0, 0.05].map((k) => box(0.026, 0.026, 0.008, X + dx + k, Y + 0.43, Z + 0.135, 0xf0e6d0))]),
+      ...[-0.14, 0.14].map((dx) => { const g = new THREE.CylinderGeometry(0.024, 0.024, 0.012, 16).rotateX(Math.PI / 2); g.translate(X + dx, Y + 0.43, Z + 0.135); return paint(g, 0xf7f7f2); }),
+      ...Array.from({ length: 14 }, (_, i) => { const r = Math.floor(i / 7), k = i % 7; return cyl(0.043, 0.03, 0.055, X - 0.33 + k * 0.11, Y + 0.572, Z - 0.13 + r * 0.12, i % 5 === 2 ? 0xa61c2c : 0xf6f1e5, 14); }),
+      box(0.86, 0.008, 0.008, X, Y + 0.6, Z + 0.12, 0xd6dbe0), box(0.008, 0.06, 0.008, X - 0.42, Y + 0.57, Z + 0.12, 0xd6dbe0), box(0.008, 0.06, 0.008, X + 0.42, Y + 0.57, Z + 0.12, 0xd6dbe0),
+      cyl(0.007, 0.007, 0.24, X + 0.46, Y + 0.26, Z + 0.08, 0xd6dbe0, 8), cyl(0.022, 0.022, 0.03, X + 0.45, Y + 0.4, Z + 0.08, 0x1a1a1e, 12)
+    ])(STATION_X.pull, COUNTER_TOP, COUNTER_Z),
     // the grinder with its hopper, the tamping mat
     box(0.2, 0.34, 0.24, STATION_X.grind, COUNTER_TOP + 0.17, COUNTER_Z, 0x24262a), cyl(0.11, 0.07, 0.2, STATION_X.grind, COUNTER_TOP + 0.44, COUNTER_Z, 0xc9dbe0, 10), cyl(0.09, 0.08, 0.12, STATION_X.grind, COUNTER_TOP + 0.42, COUNTER_Z, 0x3b2413, 10),
     box(0.26, 0.012, 0.26, STATION_X.tamp, COUNTER_TOP + 0.006, COUNTER_Z, 0x24262a), cyl(0.045, 0.045, 0.03, STATION_X.tamp, COUNTER_TOP + 0.03, COUNTER_Z, 0x8d939b, 10), cyl(0.02, 0.028, 0.08, STATION_X.tamp, COUNTER_TOP + 0.08, COUNTER_Z, 0x3a2416, 8),
     // the jug by the steam wand
     cyl(0.055, 0.065, 0.13, STATION_X.steam, COUNTER_TOP + 0.065, COUNTER_Z, 0xd3d7dc, 10),
-    // the glass case with the cakes
-    box(1.0, 0.4, 0.44, 1.65, COUNTER_TOP + 0.2, COUNTER_Z - 0.02, 0xdfeef2), cyl(0.14, 0.14, 0.08, 1.4, COUNTER_TOP + 0.26, COUNTER_Z + 0.02, 0xd9843a, 12), cyl(0.14, 0.14, 0.08, 1.85, COUNTER_TOP + 0.26, COUNTER_Z + 0.02, 0x5b3a22, 12),
+    // the glass case with the cakes: its base and its top on four posts, a shelf, a Rüeblitorte cut open, a Nusstorte, Gipfeli
+    ...((X, Y, Z) => [
+      box(1.0, 0.03, 0.44, X, Y + 0.015, Z, 0x6b4426), box(1.0, 0.02, 0.4, X, Y + 0.41, Z, 0xe8eef0), box(0.96, 0.008, 0.24, X, Y + 0.23, Z - 0.07, 0xd6e4ea),
+      ...[-0.49, 0.49].flatMap((dx) => [-0.19, 0.19].map((dz) => box(0.016, 0.4, 0.016, X + dx, Y + 0.21, Z + dz, 0xc3c9cf))),
+      ...[[-0.27, 0xd9843a, 0xf6ead2], [0.24, 0xb9773a, 0xcf9a55]].flatMap(([dx, side, top]) => [cyl(0.15, 0.15, 0.01, X + dx, Y + 0.036, Z + 0.02, 0xf6f1e5, 22), cyl(0.125, 0.125, 0.07, X + dx, Y + 0.075, Z + 0.02, side, 22), cyl(0.126, 0.126, 0.012, X + dx, Y + 0.116, Z + 0.02, top, 22)]),
+      ...Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2; return cyl(0.009, 0.013, 0.022, X - 0.27 + Math.cos(a) * 0.095, Y + 0.132, Z + 0.02 + Math.sin(a) * 0.095, 0xe8751a, 6); }),
+      ...Array.from({ length: 5 }, (_, i) => { const g = new THREE.TorusGeometry(0.036, 0.017, 7, 12, 4.1).rotateX(Math.PI / 2).rotateY(0.6 + i * 0.3); g.translate(X - 0.34 + i * 0.17, Y + 0.252, Z - 0.07); return paint(g, 0xcf8a35); })
+    ])(1.65, COUNTER_TOP, COUNTER_Z - 0.02),
     // the tables and chairs of the regulars
     cyl(0.5, 0.5, 0.04, -2.6, 0.74, -1.95, LIGHT, 14), cyl(0.05, 0.05, 0.74, -2.6, 0.37, -1.95, 0x2a1a10, 8), cyl(0.05, 0.04, 0.07, -2.5, 0.8, -1.8, 0xf6f1e5, 8), cyl(0.05, 0.04, 0.07, -2.75, 0.8, -2.1, 0xf6f1e5, 8),
     cyl(0.5, 0.5, 0.04, 2.35, 0.74, -1.85, LIGHT, 14), cyl(0.05, 0.05, 0.74, 2.35, 0.37, -1.85, 0x2a1a10, 8), cyl(0.05, 0.04, 0.07, 2.2, 0.8, -1.7, 0xf6f1e5, 8), cyl(0.05, 0.04, 0.07, 2.45, 0.8, -2.0, 0xf6f1e5, 8),
@@ -406,7 +421,7 @@ function buildKafi(group, parts) {
   const saucer = meshOf(new THREE.CylinderGeometry(0.075, 0.06, 0.008, 14), white);
   const drink = meshOf(new THREE.CylinderGeometry(0.048, 0.048, 0.004, 12), new THREE.MeshBasicNodeMaterial({ color: 0x3b2011 }));
   cup.add(body, saucer, drink);
-  cup.position.set(STATION_X.pull, COUNTER_TOP + 0.005, COUNTER_Z + 0.08);
+  cup.position.set(STATION_X.pull, COUNTER_TOP + 0.028, COUNTER_Z + 0.08);
   group.add(cup);
   const stream = meshOf(new THREE.CylinderGeometry(0.006, 0.004, 0.17, 6), new THREE.MeshBasicNodeMaterial({ color: 0x5a3216 }));
   stream.position.set(STATION_X.pull, COUNTER_TOP + 0.16, COUNTER_Z + 0.08);

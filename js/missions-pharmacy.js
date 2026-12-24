@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceHeight } from './terrain.js';
 import { createToast } from './missions-kit.js';
-import { PARCELS, eventText } from './missions-data-pharmacy.js';
+import { PARCELS, eventText, waitingAt } from './missions-data-pharmacy.js';
+import { Cast, fewer, waveElbow, waveTarget } from './mission-people.js';
 
 // js/missions-pharmacy.js
 // The runtime of the medicine round by cargo bike (js/missions-data-pharmacy.js has its definition and the pure logic;
@@ -11,12 +12,13 @@ import { PARCELS, eventText } from './missions-data-pharmacy.js';
 //                   offers none: js/main.js) brought out for the run and put away again at its end, the player back on
 //                   the bike where it stands; an open crate on its deck (the pharmacy's green cross on its front) with the
 //                   six parcels in it (the cool box white with a blue lid, the glass ones taped red), each gone from the
-//                   crate once handed over and set down on the doorstep instead; a parcel floating over each door still
+//                   crate once handed over, into the arms of whoever waits at the door; a parcel floating over each door still
 //                   waiting; the toasts (delivered, a bump, a crash, broken, the insulin warm) and a thump for a knock.
 // Everything is built for the run: the crate on the bike's lean pivot is taken off and disposed at the teardown, the rest
 // goes with the run's group (js/missions.js disposes it).
 
 const mat = (color, o = {}) => new THREE.MeshStandardNodeMaterial({ color, roughness: 0.75, ...o });
+const _p = new THREE.Vector3(), _e = new THREE.Vector3();
 const KIND_COLOUR = { cold: 0x4aa8e8, fragile: 0xe0552b, normal: 0x2e9d47 };
 const DECK_TOP = 0.272, DECK_Z = [-0.03, 0.62], CRATE = { w: 0.46, h: 0.24, wall: 0.014 };
 // the parcels' places in the crate (local to the bike's lean pivot: x across, z forward) and their sizes
@@ -108,13 +110,16 @@ const pharmacyRound = {
       run.group.add(m);
       return m;
     });
-    run.pharmacy = { crate, aboard, markers, doorsteps, toast: createToast(run), spin: 0 };
+    // who waits for it: at the nearest doors, one figure a door as one rides up to it
+    const cast = new Cast(run, fewer() ? 2 : 3), looks = ['f02', 'm04', 'f01'].slice(0, fewer() ? 2 : 3), people = looks.map((model, i) => ({ f: cast.add({ model, outfit: 'own', seed: 0.2 + 0.27 * i, female: model[0] === 'f' }), at: -1, since: 0 }));
+    run.pharmacy = { crate, aboard, markers, doorsteps, toast: createToast(run), spin: 0, cast, people };
   },
   reset(run) {
     const ph = run.pharmacy;
     for (const m of ph.aboard) { m.visible = true; m.scale.set(1, 1, 1); m.rotation.z = 0; }
     for (const m of ph.markers) m.visible = true;
     for (const m of ph.doorsteps) m.visible = false;
+    for (const q of ph.people) { q.at = -1; q.f.shown = false; }
     ph.toast.hide();
   },
   update(run, ctx, dt) {
@@ -124,7 +129,7 @@ const pharmacyRound = {
     st.parcels.forEach((s, i) => {
       ph.aboard[i].visible = !s.delivered;
       ph.markers[i].visible = !s.delivered && run.phase !== 'done';
-      ph.doorsteps[i].visible = s.delivered;
+      ph.doorsteps[i].visible = s.delivered && !ph.people.some((q) => q.at === i);
       if (s.broken && !s.delivered) { ph.aboard[i].scale.set(1, 0.8, 1); ph.aboard[i].rotation.z = 0.25; }
       const m = ph.markers[i];
       if (m.visible) {
@@ -146,6 +151,27 @@ const pharmacyRound = {
       else if (e.type === 'broken' || e.type === 'warm') ph.toast.show(text, '#ff6a5a', 2.2);
     }
     ph.toast.update(dt);
+    if (run.phase === 'intro' || run.disposed) return;
+    const ground = (_o, x, z) => surfaceHeight(x, z) + 0.1, far = (i) => Math.hypot(PARCELS[i].door.x - ctx.x, PARCELS[i].door.z - ctx.z);
+    // (a figure stays where it is until one is well away, then waits at the next door)
+    for (const q of ph.people) if (q.at >= 0 && far(q.at) > 95) { q.at = -1; q.f.shown = false; }
+    for (const i of PARCELS.map((_, k) => k).filter((k) => !st.parcels[k].delivered && far(k) < 85 && !ph.people.some((q) => q.at === k)).sort((a, b) => far(a) - far(b))) {
+      const q = ph.people.find((o) => o.at < 0); if (!q) break;
+      const w = waitingAt(PARCELS[i]); q.at = i; q.since = 0; q.f.shown = true; q.f.place(w.x, w.z, w.yaw, ground);
+    }
+    for (const q of ph.people) {
+      if (q.at < 0) continue;
+      const s = st.parcels[q.at], p = PARCELS[q.at], w = waitingAt(p), d = Math.hypot(w.x - ctx.x, w.z - ctx.z), m = ph.doorsteps[q.at];
+      q.f.step(dt, w.x, w.z, d < 30 ? Math.atan2(ctx.x - w.x, ctx.z - w.z) : w.yaw, ground);
+      const y = surfaceHeight(w.x, w.z), sx = Math.sin(q.f.yaw), cz = Math.cos(q.f.yaw);
+      if (s.delivered) { // the parcel in both arms
+        q.since += dt; m.visible = true; m.position.set(w.x + sx * 0.34, y + 1.08, w.z + cz * 0.34); m.rotation.y = q.f.yaw;
+        for (const i of [0, 1]) q.f.reach(i, _p.set(w.x + sx * 0.33 + (i ? -1 : 1) * cz * 0.17, y + 1.16, w.z + cz * 0.33 - (i ? -1 : 1) * sx * 0.17), _e.set(0, -1, 0));
+      } else if (st.hand?.id === p.id && st.hand.t > 0) for (const i of [0, 1]) q.f.reach(i, _p.set(w.x + sx * 0.52 + (i ? -1 : 1) * cz * 0.16, y + 1.18, w.z + cz * 0.52 - (i ? -1 : 1) * sx * 0.16), _e.set(0, -1, 0));
+      else if (d < 45 && d > 4) q.f.reach(1, waveTarget(_p, q.f, y, ph.spin), waveElbow(_e, q.f));
+      q.f.look(dt, d < 30 ? _p.set(ctx.x, ctx.y + 1.5, ctx.z) : null);
+    }
+    ph.cast.flush();
   },
   teardown(run) {
     const ph = run.pharmacy;

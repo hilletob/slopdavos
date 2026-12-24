@@ -7,10 +7,6 @@ export { inRingXZ };
 // runtime: the maps' meshes, the vehicles, the props): their definitions and the pure logic behind them, three.js-free
 // like the other packages (tests/missions-work.test.mjs drives them with synthetic frames and bots).
 //
-//   mushroom-hunt  Summer/autumn. Mushrooms in the forest at the mouth of the Dischmatal: porcini, chanterelles and
-//                  their look-alikes (bitter bolete, false chanterelle) and fly agarics; the HUD describes the one in
-//                  front of the player, Space picks it. Ten in the basket (or five minutes), then to the mushroom
-//                  control: points for the edible ones, deductions for the rest. Medals by points.
 //   derby-crane    Summer. A tower crane on an (assumed) building site at the Hotel Derby, Davos Dorf: slew, trolley and
 //                  hoist, the load swings under the hook, three loads set on marked spots of a new wing. Scored by
 //                  precision, gentleness and time.
@@ -19,8 +15,7 @@ export { inRingXZ };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
-const picking = (share) => msg('Picking … {p} %', 'Pflücken … {p} %', { p: Math.round(share * 100) });
-/** A small deterministic PRNG (the bushes and the mushrooms stand in the same places every run) */
+/** A small deterministic PRNG (what a seed gives, it gives again) */
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
@@ -242,159 +237,6 @@ export function chuteLanding(p, a, side, B = BLOWER) {
   const ca = Math.cos(a), sa = Math.sin(a);
   return { s: p.s + ca * B.throwAhead - sa * side * B.throwSide, d: p.d + sa * B.throwAhead + ca * side * B.throwSide };
 }
-
-/** A round of collection points (js/missions-data-rural.js, the green waste): the truck { x, z, heading, speed }; the state's stops are loaded
- *  where it stands still with its tail beside them. `G`: { rear, stopSpeed, stopRadius, loadS } */
-export function stepGarbage(state, truck, dt, G) {
-  const tx = truck.x - Math.sin(truck.heading) * G.rear, tz = truck.z - Math.cos(truck.heading) * G.rear;
-  const still = Math.abs(truck.speed) < G.stopSpeed;
-  state.loading = null;
-  for (const st of state.stops) {
-    if (st.done) continue;
-    const near = Math.hypot(st.x - tx, st.z - tz) <= G.stopRadius;
-    if (near && still) {
-      st.t = (st.t || 0) + dt;
-      state.loading = st;
-      if (st.t >= G.loadS) { st.done = true; state.collected++; return 'loaded'; }
-    } else if (near) state.nearMoving = true;
-  }
-  return null;
-}
-
-/** Holding the key at a bush: { bush, t } in state.picking; returns 'picked' | 'damaged' | null */
-export function stepPicking(state, bush, hold, dt, pickS) {
-  if (!hold || !bush) { state.picking = null; return null; }
-  if (state.picking?.item !== bush) state.picking = { item: bush, t: 0 };
-  state.picking.t += dt;
-  if (state.picking.t < pickS) return null;
-  state.picking = null;
-  return 'done';
-}
-
-// =====================================================================================================================
-// 6. Pilzeln: the spruce forest at the mouth of the Dischmatal, between the Dischmastrasse and the Dischmabach
-// (swissTLM3D forest, 1590-1640 m, gently rising to the south)
-export const MUSHROOM_KINDS = {
-  porcini: { name: 'Steinpilz (porcini)', points: 15, edible: true, desc: 'Fat brown cap, white to yellowish pores underneath, a stout pale stem with a fine white net' },
-  bitter: { name: 'Gallenröhrling (bitter bolete)', points: -10, edible: false, desc: 'Brown cap, pinkish pores underneath, a stem with a coarse dark net' },
-  chanterelle: { name: 'Eierschwamm (chanterelle)', points: 8, edible: true, desc: 'Egg-yellow funnel, blunt forking ridges running down the stem, firm, smells of apricot' },
-  falseChanterelle: { name: 'Falscher Eierschwamm (false chanterelle)', points: -10, edible: false, desc: 'Orange funnel with thin, crowded true gills, soft, hardly any smell' },
-  flyAgaric: { name: 'Fliegenpilz (fly agaric)', points: -25, edible: false, desc: 'Bright red cap with white flakes, white gills, a ring on the stem' }
-};
-export const MUSHROOMS = {
-  field: { x0: 1560, x1: 1720, z0: -55, z1: 100 },
-  counts: { porcini: 13, bitter: 10, chanterelle: 16, falseChanterelle: 10, flyAgaric: 10 },
-  basket: 10,
-  reach: 1.7, pickS: 0.6,
-  timeMs: 300000,
-  describeAt: 2.6, // m: the HUD describes the mushroom in front
-  control: { x: 1592, z: -78 }, // the mushroom control at the forest's edge (by the Dischmastrasse)
-  seed: 0x9117
-};
-export const MUSHROOM_START = { x: 1590, z: -84, heading: 0.15 };
-
-/**
- * The mushrooms: [{ i, kind, x, z, size, yaw, picked }] in the forest of the field (inForest(x, z): the caller's test,
- * the tests pass a stub; null: anywhere in the field)
- */
-export function createMushrooms(inForest = null, M = MUSHROOMS) {
-  const rnd = mulberry32(M.seed);
-  const out = [];
-  for (const [kind, n] of Object.entries(M.counts)) {
-    let placed = 0, tries = 0;
-    while (placed < n && tries++ < n * 60) {
-      const x = M.field.x0 + rnd() * (M.field.x1 - M.field.x0), z = M.field.z0 + rnd() * (M.field.z1 - M.field.z0);
-      if (inForest && !inForest(x, z)) continue;
-      if (out.some((m) => Math.hypot(m.x - x, m.z - z) < 2.2)) continue;
-      out.push({ i: out.length, kind, x: +x.toFixed(2), z: +z.toFixed(2), size: 0.8 + rnd() * 0.5, yaw: rnd() * Math.PI * 2, picked: false });
-      placed++;
-    }
-  }
-  return out;
-}
-
-export function nearestMushroom(list, x, z, reach) {
-  let best = null, bd = reach;
-  for (const m of list) {
-    if (m.picked) continue;
-    const d = Math.hypot(m.x - x, m.z - z);
-    if (d < bd) { bd = d; best = m; }
-  }
-  return best;
-}
-
-/** The control's verdict on a basket: { score, edible, rejected, poisonous } */
-export function mushroomControl(basket) {
-  let score = 0, edible = 0, rejected = 0, poisonous = 0;
-  for (const kind of basket) {
-    const k = MUSHROOM_KINDS[kind];
-    score += k.points;
-    if (k.edible) edible++; else { rejected++; if (kind === 'flyAgaric') poisonous++; }
-  }
-  return { score, edible, rejected, poisonous };
-}
-
-const MUSHROOM_ID = 'mushroom-hunt';
-export const MUSHROOM_MISSION = {
-  id: MUSHROOM_ID,
-  title: 'Mushroom hunt in the Dischma forest',
-  intro: 'Late summer rain, and the forest at the mouth of the Dischmatal is full of mushrooms. Fill your basket with ten (or five minutes): porcini and chanterelles are wanted; their look-alikes, the bitter bolete and the false chanterelle, spoil the dish, and the fly agaric is poisonous. Look closely, the HUD describes the mushroom in front of you; hold Space (or Pick) to take it. Then bring the basket to the mushroom control at the forest\'s edge.',
-  mode: 'person',
-  season: 'summer',
-  time: 'golden',
-  features: ['mushrooms'],
-  colour: '#a0522d',
-  icon: 'mushroom',
-  scoreMode: true,
-  scoreUnit: 'pts',
-  // (10 in the basket: all porcini 150; a good basket of porcini and chanterelles 110-130)
-  medals: { gold: 120, silver: 85, bronze: 50 },
-  finish: 'The control sorts your basket on its table. What is left goes into the pan with butter and parsley.',
-  start: MUSHROOM_START,
-  props: [{ id: 'inspector', type: 'helper', x: MUSHROOMS.control.x + 1.2, z: MUSHROOMS.control.z - 1.5, face: { x: MUSHROOM_START.x, z: MUSHROOM_START.z + 6 } }],
-  createState() { return { items: null, basket: [], picking: null, result: null, penaltyMs: 0 }; },
-  score(state) { return state.result ? state.result.score : mushroomControl(state.basket).score; },
-  objectives: [
-    {
-      id: 'collect',
-      title: 'Fill the basket',
-      check(ctx, state) {
-        const n = state.basket.length;
-        const timeUp = ctx.t >= MUSHROOMS.timeMs;
-        const left = Math.max(0, MUSHROOMS.timeMs - ctx.t);
-        const m = state.items ? nearestMushroom(state.items, ctx.x, ctx.z, MUSHROOMS.describeAt) : null;
-        const desc = m && MUSHROOM_KINDS[m.kind].desc;
-        const hint = state.picking ? picking(state.picking.t / MUSHROOMS.pickS) : m ? (Math.hypot(m.x - ctx.x, m.z - ctx.z) <= MUSHROOMS.reach ? msg('{desc} · Space: into the basket', '{desc|t} · Space: in den Korb', { desc }) : desc) : null;
-        const f = MUSHROOMS.field;
-        const far = ctx.x < f.x0 - 15 || ctx.x > f.x1 + 15 || ctx.z < f.z0 - 15 || ctx.z > f.z1 + 15;
-        return {
-          done: n >= MUSHROOMS.basket || timeUp, progress: n / MUSHROOMS.basket,
-          text: msg('Basket {n}/{of} · {clock} left', 'Korb {n}/{of} · noch {clock}', { n, of: MUSHROOMS.basket, clock: `${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}` }),
-          target: far ? { x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2, r: 8 } : null, hint
-        };
-      }
-    },
-    {
-      id: 'control',
-      title: 'To the mushroom control',
-      check(ctx, state) {
-        const c = MUSHROOMS.control;
-        const d = Math.hypot(ctx.x - c.x, ctx.z - c.z);
-        const done = d <= 3.5;
-        if (done && !state.result) state.result = mushroomControl(state.basket);
-        return { done, progress: null, text: msg('Basket of {n} · control {d}', 'Korb mit {n} Pilzen · Kontrolle {d}', { n: state.basket.length, d: fmtDist(d) }), target: { x: c.x, z: c.z, r: 3.5 }, hint: null };
-      }
-    }
-  ],
-  summary(state) {
-    const r = state.result || mushroomControl(state.basket);
-    const count = {};
-    for (const k of state.basket) count[k] = (count[k] || 0) + 1;
-    const parts = Object.entries(count).map(([k, n]) => ({ n, kind: MUSHROOM_KINDS[k].name, pts: `${MUSHROOM_KINDS[k].points > 0 ? '+' : ''}${MUSHROOM_KINDS[k].points * n}` }));
-    const line = parts.map((q) => `${q.n}× ${q.kind} ${q.pts}`).join(' · ');
-    return [(parts.length && msg('{line}', (_, tr) => parts.map((q) => `${q.n}× ${tr(q.kind)} ${q.pts}`).join(' · '), { line })) || 'An empty basket', msg('{a} edible · {b} thrown out{poison}', (q) => `${q.a} essbar · ${q.b} weggeworfen${q.n ? ` (${q.n} giftig!)` : ''}`, { a: r.edible, b: r.rejected, poison: r.poisonous ? ` (${r.poisonous} poisonous!)` : '', n: r.poisonous })];
-  }
-};
 
 // =====================================================================================================================
 // 7. Kranführer beim Derby. ASSUMPTION: "kranführer beim derby" is read as a tower crane on a building site at the Hotel
@@ -752,7 +594,8 @@ export const CRANE_MISSION = {
 // =====================================================================================================================
 // 8. Schnee abführen. The snow blower of mission 2 on the same Bündastrasse, but its chute now throws into a tipper
 // driving alongside; then the player takes the truck to the snow dump at the Davosersee (a real one: the Gemeinde has
-// long tipped clean snow into the lake, over a narrow access road) and tips it from the marked spot on the shore.
+// long tipped clean snow into the lake, over a narrow access road) and tips it from the marked spot on the shore, down the
+// bank: over the winter the lake stands metres below it (js/davos-lake.js).
 export const LOADER = {
   length: 215, // m of the Bündastrasse: to just before the junction with the lane south
   blowerD: -1.6, truckD: 1.9, // m: their lanes (+ to the left of the way out)
@@ -873,7 +716,7 @@ const volText = (v) => v.toFixed(1);
 export const SNOW_HAUL_MISSION = {
   id: 'snow-haul',
   title: 'Carting the snow to the Davosersee',
-  intro: 'The drifts on the Bündastrasse have to go. Drive the snow blower beside the tipper with the chute set low, W and S to keep pace, and keep the stream on the load bed: what lands beside it is wasted, V turns the chute. When the truck is full, climb across with E, take it down through Davos Dorf to the snow dump on the Davosersee, reverse with your tail to the marked spot on the shore and hold E to tip. Fast bends throw snow off the load. Mind the lake.',
+  intro: 'The drifts on the Bündastrasse have to go. Drive the snow blower beside the tipper with the chute set low, W and S to keep pace, and keep the stream on the load bed: what lands beside it is wasted, V turns the chute. When the truck is full, climb across with E, take it down through Davos Dorf to the snow dump on the Davosersee, reverse with your tail to the marked spot on the shore and hold E to tip. Fast bends throw snow off the load. Behind the mark the bank drops away: in winter the lake lies far below its shore.',
   mode: 'car',
   season: 'winter',
   time: 'midday',
@@ -885,7 +728,7 @@ export const SNOW_HAUL_MISSION = {
   scoreMode: true,
   scoreUnit: 'pts',
   medals: { gold: 850, silver: 700, bronze: 500 },
-  finish: 'The load slides off into the Davosersee. The road is black again and the Werkhof sends the next truck.',
+  finish: 'The load slides down the bank of the Davosersee. The road is black again and the Werkhof sends the next truck.',
   get start() { const p = routePoint(createLoaderRoute(), 8, LOADER.blowerD); return { x: +p.x.toFixed(2), z: +p.z.toFixed(2), heading: p.heading }; },
   createState: createSnowState,
   update(ctx, state) { state.t = ctx.t; },
@@ -924,19 +767,18 @@ export const SNOW_HAUL_MISSION = {
       id: 'tip',
       title: 'Back up and tip',
       check(ctx, state) {
-        if (state.inLake) return { done: false, fail: 'The truck is in the Davosersee. The Werkhof is not amused.', text: '', progress: null, target: null, hint: null };
         const pose = state.pose;
-        const hint = state.tipped > 0 && state.load > 0 ? 'Hold on: it is sliding' : !pose ? null : !pose.placed ? msg('Tail to the mark, nose away from the water: {d} m', 'Heck zur Markierung, Front weg vom Wasser: {d} m', { d: pose.dist.toFixed(1) }) : !pose.stopped ? 'Stop the truck' : 'Hold E to tip';
+        const hint = state.downBank ? 'Too far: back up the bank' : state.tipped > 0 && state.load > 0 ? 'Hold on: it is sliding' : !pose ? null : !pose.placed ? msg('Tail to the mark, nose away from the lake: {d} m', 'Heck zur Markierung, Front weg vom See: {d} m', { d: pose.dist.toFixed(1) }) : !pose.stopped ? 'Stop the truck' : 'Hold E to tip';
         return { done: state.load <= 0.01, progress: state.tipped / Math.max(0.01, state.tipped + state.load), text: msg('{v} m³ left on the bed', 'Noch {v} m³ auf der Brücke', { v: volText(state.load) }), target: pose?.placed ? null : { x: TIP_SPOT.x, z: TIP_SPOT.z, r: TIP_SPOT.r, style: 'pad' }, hint }; // (in place, the marker's column would stand in the view)
       }
     }
   ],
   summary(state) {
     return [
-      msg('{a} of {cap} m³ in the lake · {b} m³ beside the truck · {c} m³ lost in bends', '{a} von {cap} m³ im See · {b} m³ neben dem Lastwagen · {c} m³ in Kurven verloren', { a: volText(state.tipped), cap: LOADER.capacity, b: volText(state.spilled), c: volText(state.shed) }),
+      msg('{a} of {cap} m³ over the bank · {b} m³ beside the truck · {c} m³ lost in bends', '{a} von {cap} m³ über das Ufer · {b} m³ neben dem Lastwagen · {c} m³ in Kurven verloren', { a: volText(state.tipped), cap: LOADER.capacity, b: volText(state.spilled), c: volText(state.shed) }),
       msg('{n} {knocks} against the truck', '{n} Rempler am Lastwagen', { n: state.hits, knocks: state.hits === 1 ? 'knock' : 'knocks' })
     ];
   }
 };
 
-export const WORK_MISSIONS = [MUSHROOM_MISSION, CRANE_MISSION, SNOW_HAUL_MISSION];
+export const WORK_MISSIONS = [CRANE_MISSION, SNOW_HAUL_MISSION];

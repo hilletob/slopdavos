@@ -1,22 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  RESORT_MISSIONS, TBAR_MISSION, TBAR, TBAR_LIFT_ID, createTbarGame, tbarStep, tbarHandOver, tbarTimeTo, tbarSpeed, tbarFrontReady,
-  LAENDLER, LAENDLER_TEMPO, noteMidi, midiHz, thirdBelow, laendlerLevel,
+  RESORT_MISSIONS,
   WAX_MISSION, WAX, WAXES, HOFMAENNER, waxFor, waxOff, ironHeat, ironBand, createWaxBench, waxPick, waxStep, waxQuality, skiMelted, skiBurnt,
   MARSHAL_MISSION, MARSHAL, ZONES, marshalZones, zoneFree, createMarshal, marshalStep, marshalGesture, marshalActive, marshalCarPose
 } from '../js/missions-data-resort.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
-import { BERGBAHNEN } from '../js/bergbahnen-data.js';
-import { WORLD_BOUNDS, lonLatToWorld } from '../js/davos-frame.js';
+import { lonLatToWorld } from '../js/davos-frame.js';
 import { PARKING_DATA } from '../js/parking-data.js';
 import { medalFor, missionMedals, missionPin } from '../js/missions-progress.js';
 
-// (js/missions-data-resort.js is three.js-free: the three games run on synthetic frames here)
+// (js/missions-data-resort.js is three.js-free: the games run on synthetic frames here)
 const DT = 1 / 30;
 
-test('the three resort missions are registered, scored, with their pins apart', () => {
-  assert.deepEqual(RESORT_MISSIONS.map((m) => m.id), ['tbar-attendant', 'wax-hofmaenner', 'parking-marshal']);
+test('the two resort missions are registered, scored, with their pins apart', () => {
+  assert.deepEqual(RESORT_MISSIONS.map((m) => m.id), ['wax-hofmaenner', 'parking-marshal']);
   for (const m of RESORT_MISSIONS) {
     assert.equal(getMission(m.id), m);
     assert.ok(MISSIONS.includes(m));
@@ -34,17 +32,7 @@ test('the three resort missions are registered, scored, with their pins apart', 
   }
 });
 
-test('the places are real and in the world: the Hauptertäli T-bar, Hofmänner, the Jakobshorn car park', () => {
-  const [x0, z0, x1, z1] = WORLD_BOUNDS;
-  const inWorld = (p) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1;
-  // OSM n658524654, the valley station of w51510598
-  const station = lonLatToWorld(9.80115, 46.8252126);
-  assert.ok(inWorld(station));
-  const lift = BERGBAHNEN.ropeways.find((r) => r.id === TBAR_LIFT_ID);
-  assert.equal(lift.name, 'Hauptertäli');
-  assert.equal(lift.kind, 't-bar');
-  assert.ok(Math.hypot(lift.supports[0].x - station.x, lift.supports[0].z - station.z) < 1);
-  assert.ok(Math.hypot(TBAR.load.x - station.x, TBAR.load.z - station.z) < TBAR.loadS + 3);
+test('the places are real and in the world: Hofmänner, the Jakobshorn car park', () => {
   // OSM n4068557218
   const shop = lonLatToWorld(9.8261894, 46.7940286);
   assert.ok(Math.hypot(HOFMAENNER.door.x - shop.x, HOFMAENNER.door.z - shop.z) < 15, 'the door by the shop');
@@ -58,103 +46,6 @@ test('the places are real and in the world: the Hauptertäli T-bar, Hofmänner, 
   }
   assert.ok(inside, 'the marshal in the lot');
   assert.ok(Math.hypot(MARSHAL.frame.dx, MARSHAL.frame.dz) > 0.999 && Math.hypot(MARSHAL.frame.dx, MARSHAL.frame.dz) < 1.001);
-});
-
-// --- 1. The T-bar --------------------------------------------------------------------------------------------------------
-/** Plays a run: `press(g)` asked each frame whether to hand over now */
-function playTbar(press, seed = 11) {
-  const g = createTbarGame(seed);
-  while (!g.done) {
-    tbarStep(g, DT);
-    if (press(g)) tbarHandOver(g);
-    g.events.length = 0;
-  }
-  return g;
-}
-
-test('t-bar: a clean attendant fills the lift, and earns gold', () => {
-  const g = playTbar((gm) => !gm.handled && tbarFrontReady(gm) && Math.abs(tbarTimeTo(gm)) < 0.05);
-  assert.ok(g.skiers >= TBAR.medals.gold, `${g.skiers} skiers`);
-  assert.equal(g.knocks, 0);
-  assert.equal(g.skiers, g.pairs * 2);
-  assert.equal(medalFor(TBAR_MISSION.score({ game: g }), missionMedals(TBAR_MISSION), true), 'gold');
-  assert.ok(g.perfects > 10);
-});
-
-test('t-bar: no hand-over sends nobody up, the bars swing by empty', () => {
-  const g = playTbar(() => false);
-  assert.equal(g.skiers, 0);
-  assert.ok(g.empties > 15);
-  assert.equal(g.knocks, 0);
-});
-
-test('t-bar: too early or too late knocks a skier over and holds up the lane', () => {
-  for (const off of [0.6, -0.6]) {
-    const g = createTbarGame(4);
-    while (tbarTimeTo(g) > off) tbarStep(g, DT);
-    assert.ok(tbarFrontReady(g));
-    const before = g.queue[0].id;
-    const e = tbarHandOver(g);
-    assert.equal(e.kind, 'knock');
-    assert.equal(e.early, off > 0);
-    assert.equal(g.knocks, 1);
-    assert.equal(g.skiers, 0);
-    assert.notEqual(g.queue[0].id, before);
-    assert.equal(g.fallen.length, 1);
-    assert.equal(tbarFrontReady(g), false, 'the fallen pair is in the way');
-    assert.equal(tbarHandOver(g), null, 'one bar, one hand-over');
-    for (let t = 0; t < TBAR.clear + 2.2; t += DT) tbarStep(g, DT);
-    assert.ok(g.fallen.length <= 1);
-    assert.ok(tbarFrontReady(g), 'they get up, the lane moves on');
-  }
-});
-
-test('t-bar: a grab with no bar near does no harm; the kids have a narrower window', () => {
-  const g = createTbarGame(4);
-  assert.equal(tbarHandOver(g).kind, 'air');
-  assert.equal(g.knocks, 0);
-  const k = createTbarGame(4);
-  k.queue[0].kind = 'kids';
-  while (tbarTimeTo(k) > TBAR.window * 0.9) tbarStep(k, DT);
-  assert.equal(tbarHandOver(k).kind, 'knock', 'good for grown-ups, too early for kids');
-  const a = createTbarGame(4);
-  a.queue[0].kind = 'skiers';
-  while (tbarTimeTo(a) > TBAR.window * 0.9) tbarStep(a, DT);
-  assert.equal(tbarHandOver(a).kind, 'good');
-});
-
-test('t-bar: the rope gets faster, the bars come sooner; the spacing is the lift\'s own', () => {
-  assert.equal(tbarSpeed(0), TBAR.speed[0]);
-  assert.equal(tbarSpeed(TBAR.length), TBAR.speed[1]);
-  const lift = BERGBAHNEN.ropeways.find((r) => r.id === TBAR_LIFT_ID);
-  assert.ok(Math.abs(TBAR.spacing - (3 * 3600 * lift.occupancy) / lift.capacity) < 1e-6);
-  assert.ok(TBAR.spacing / TBAR.speed[1] > TBAR.gap / TBAR.shuffle + 0.5, 'the next pair is in place before the next bar');
-  const g = playTbar((gm) => !gm.handled && tbarFrontReady(gm) && Math.abs(tbarTimeTo(gm)) < 0.05);
-  assert.ok(g.sent.length <= 14, 'only the last few are kept for the view');
-});
-
-test('the Ländler: 3/4 throughout, AABB, the tune on the chord at each bar\'s first beat', () => {
-  assert.equal(LAENDLER.length, 32);
-  assert.ok(LAENDLER_TEMPO >= 120 && LAENDLER_TEMPO <= 180);
-  for (const bar of LAENDLER) {
-    assert.equal(bar.notes.reduce((a, n) => a + n.beats, 0), 3);
-    assert.ok(bar.tones.includes(bar.notes[0].midi % 12), `first note ${bar.notes[0].midi} on ${bar.chord}`);
-    assert.ok(bar.bass >= 36 && bar.bass <= 52);
-    assert.ok(bar.tones.includes(bar.bass % 12), 'the bass on the chord');
-    for (const n of bar.notes) if (n.midi != null) assert.ok(n.midi >= 60 && n.midi <= 90, 'in the Örgeli\'s range');
-  }
-  assert.deepEqual(LAENDLER.slice(0, 8).map((b) => b.notes), LAENDLER.slice(8, 16).map((b) => b.notes), 'A A');
-  assert.deepEqual(LAENDLER.slice(16, 24).map((b) => b.notes), LAENDLER.slice(24, 32).map((b) => b.notes), 'B B');
-  assert.ok(LAENDLER.slice(8, 16).every((b) => b.clarinet) && LAENDLER.slice(0, 8).every((b) => !b.clarinet), 'the clarinet on the repeat');
-  assert.equal(noteMidi('A4'), 69);
-  assert.equal(noteMidi('F#5'), 78);
-  assert.ok(Math.abs(midiHz(69) - 440) < 1e-9);
-  assert.equal(thirdBelow(noteMidi('B4')), noteMidi('G4'), 'a major third');
-  assert.equal(thirdBelow(noteMidi('A4')), noteMidi('F#4'));
-  assert.equal(thirdBelow(noteMidi('G5')), noteMidi('E5'), 'a minor third');
-  assert.equal(laendlerLevel(0), 1);
-  assert.equal(laendlerLevel(300), 0);
-  assert.ok(laendlerLevel(20) > laendlerLevel(80));
 });
 
 // --- 2. The waxing bench ---------------------------------------------------------------------------------------------
