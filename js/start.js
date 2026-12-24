@@ -7,13 +7,13 @@ const SESSION_KEY = 'slopdavos-session'; // (js/account.js; a static import here
 const PULL_LIMIT = 1500; // ms
 
 // The loading screen's picture (css/style.css loader-scene): the valley in the season the game opens in, winter with
-// ?winter or by the saved clock (js/game-clock.js: an 8-day year whose days 4-7 are winter)
+// ?winter or by the saved clock (js/game-clock.js: a 16-day year whose days 8-15 are winter; version 1 had 8 days, 4-7 winter)
 {
   let winter = false;
   try {
     const q = new URLSearchParams(location.search);
     const saved = JSON.parse(localStorage.getItem('slopdavos-clock') || 'null');
-    winter = q.has('winter') || (!q.has('summer') && Number.isFinite(saved?.total) && Math.floor(saved.total / 1440) % 8 >= 4);
+    winter = q.has('winter') || (!q.has('summer') && Number.isFinite(saved?.total) && (saved.v === 1 ? Math.floor(saved.total / 1440) % 8 >= 4 : Math.floor(saved.total / 1440) % 16 >= 8));
   } catch { /* (storage off: the summer picture) */ }
   document.getElementById('loading-overlay')?.classList.add(winter ? 'is-winter' : 'is-summer');
 }

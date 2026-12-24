@@ -14,15 +14,15 @@ import { KEYS } from './storage-keys.js';
 // the sun): a summer day has 16 h 44 of daylight at 1.18 s a game minute and a night at 0.59 s; a winter day 10 h 05 at
 // 1.41 s and a night at 0.70 s; the day of the thaw lies between them.
 //
-// The year has 8 game days, the real calendar plays no part: days 0-3 are summer, days 4-7 winter, and the season changes
+// The year has 16 game days: days 0-7 are summer, days 8-15 winter (what happens on them: js/calendar.js), and the season changes
 // at midnight, in the dark, which is when what only exists in one season is switched (`seasonAt`). What the eye sees is a
 // separate, slow blend (`winterBlendAt`): the first snow falls and settles from 20:00 on the last summer day to 06:00 on
 // the first winter day, the thaw takes the last winter day from 06:00 to 18:00.
 
 export const MINUTES_PER_DAY = 1440;
 export const REAL_SECONDS_PER_DAY = 1440;
-export const YEAR_DAYS = 8;
-export const SEASON_DAYS = 4;
+export const YEAR_DAYS = 16;
+export const SEASON_DAYS = 8;
 export const YEAR_MINUTES = YEAR_DAYS * MINUTES_PER_DAY;
 
 const SNOW_START = 20 * 60; // the last summer day: the first flakes, and the snow starts to settle
@@ -137,7 +137,7 @@ export function nextSeasonDay(total, season) {
 }
 
 // The sun at 8 deg on a given day: a real morning or evening in either season (07:00 is dark in winter, 18:00 broad day in summer)
-const lightAt = (day, rising) => {
+export const lightAt = (day, rising) => {
   const start = day * MINUTES_PER_DAY;
   const w = winterBlendAt(start + 12 * 60);
   return start + minuteAtHeight(8, winterBlendAt(start + minuteAtHeight(8, w, rising)), rising);
@@ -157,17 +157,26 @@ export function fastForwardTarget(kind, total) {
 }
 
 const STORAGE_KEY = KEYS.clock;
-const STORAGE_VERSION = 1;
+const STORAGE_VERSION = 2;
 const SAVE_EVERY = 10; // real seconds
 // A first visit starts on the first summer day in the morning: the longest way to the first snow, which on the mobile
 // profile also means building the winter scenery only when it is needed (js/quality.js lazyWinter)
 export const FIRST_VISIT = 9 * 60;
 
+// Version 1 counted in a year of 8 days (0-3 summer, 4-7 winter, the WEF on 5 and 6). Its day becomes the first day not before
+// it that is the same thing in the year of 16: summer, the evening of the first snow, winter, the WEF, the thaw. So the
+// season, a WEF under way and the time of day stay, and the days' count never falls (js/economy.js pays by it).
+const YEAR_OF_8 = [0, 2, 6, 7, 8, 12, 13, 15];
+export function fromYearOf8(total) {
+  const day = dayOf(total), want = YEAR_OF_8[day % 8];
+  return (day + ((want - day) % YEAR_DAYS + YEAR_DAYS) % YEAR_DAYS) * MINUTES_PER_DAY + minuteOfDay(total);
+}
+
 export function createGameClock({ storage = null, key = STORAGE_KEY } = {}) {
   let total = FIRST_VISIT;
   try {
     const saved = JSON.parse(storage?.getItem(key) ?? 'null');
-    if (saved?.v === STORAGE_VERSION && Number.isFinite(saved.total) && saved.total >= 0) total = saved.total;
+    if (Number.isFinite(saved?.total) && saved.total >= 0) total = saved.v === STORAGE_VERSION ? saved.total : saved.v === 1 ? fromYearOf8(saved.total) : total;
   } catch { /* (a first visit, or no storage) */ }
   let frozen = false; // (?time=, __slopdavos.time(): the debug switches hold the time of day)
   let held = false; // (a mission holds the clock at its time)

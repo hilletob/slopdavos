@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MINUTES_PER_DAY, REAL_SECONDS_PER_DAY, YEAR_DAYS, DAY_PROFILES, advance, realSecondsBetween, seasonAt, winterBlendAt, snowfallAt, formatClock,
-  nextTimeOfDay, nextSeasonDay, nextSeasonMorning, createGameClock, applyClockSwitches, dayOfYear, minuteOfDay
+  nextTimeOfDay, nextSeasonDay, nextSeasonMorning, createGameClock, applyClockSwitches, dayOfYear, minuteOfDay, fromYearOf8
 } from '../js/game-clock.js';
 import { TIME_PRESETS, presetMinute, createSample, sampleDay, presetAt, wearHoursAt } from '../js/day-cycle.js';
 import { sunHeight, sunVector, solarNoon, minuteAtHeight, SUNRISE_HEIGHT, CIVIL_HEIGHT } from '../js/solar.js';
@@ -15,21 +15,21 @@ const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} ~ ${b
 test('every game day takes exactly 24 real minutes, in both seasons, the night running twice as fast', () => {
   assert.equal(REAL_SECONDS_PER_DAY, 24 * 60);
   for (let d = 0; d < 16; d++) near(realSecondsBetween(at(d, 0), at(d + 1, 0)), 1440, 1e-6);
-  for (const start of [at(0, 9), at(3, 21), at(5, 3)]) near(advance(start, realSecondsBetween(start, start + 500)), start + 500, 1e-6);
-  const summer = DAY_PROFILES[1], winter = DAY_PROFILES[5], thaw = DAY_PROFILES[7];
+  for (const start of [at(0, 9), at(7, 21), at(9, 3)]) near(advance(start, realSecondsBetween(start, start + 500)), start + 500, 1e-6);
+  const summer = DAY_PROFILES[1], winter = DAY_PROFILES[9], thaw = DAY_PROFILES[15];
   for (const p of [summer, winter, thaw]) near(p.night, p.day / 2);
   near(summer.day, 1.178, 0.002);
   near(winter.day, 1.408, 0.002);
   assert.ok(thaw.day > summer.day && thaw.day < winter.day);
-  assert.ok(realSecondsBetween(at(1, 8), at(1, 20)) < realSecondsBetween(at(5, 8), at(5, 20)) + 1e-6);
+  assert.ok(realSecondsBetween(at(1, 8), at(1, 20)) < realSecondsBetween(at(9, 8), at(9, 20)) + 1e-6);
 });
 
 test('advance crosses the changes of rate exactly, in small steps as in big ones', () => {
   const p = DAY_PROFILES[1];
   near(advance(at(1, 0) + p.dusk - 1, p.day + p.night), at(1, 0) + p.dusk + 1, 1e-6); // (one minute at each rate)
-  let t = at(3, 5, 30);
+  let t = at(7, 5, 30);
   for (let i = 0; i < 1440 * 60; i++) t = advance(t, 1 / 60); // (a real day, frame by frame, over two kinds of day)
-  assert.ok(Math.abs(realSecondsBetween(at(3, 5, 30), t) - 1440) < 0.01);
+  assert.ok(Math.abs(realSecondsBetween(at(7, 5, 30), t) - 1440) < 0.01);
   assert.equal(advance(100, 0), 100);
 });
 
@@ -58,39 +58,39 @@ test('the sun times of Davos on the two anchor days, within two minutes of the N
   near(v.y, Math.sin((sunHeight(600, 0.3) * Math.PI) / 180), 1e-9);
 });
 
-test('the year: 8 days, 4 of summer, 4 of winter, changing at midnight', () => {
-  assert.equal(YEAR_DAYS, 8);
-  for (let d = 0; d < 16; d++) assert.equal(seasonAt(at(d, 12)), d % 8 < 4 ? 'summer' : 'winter', `day ${d}`);
-  assert.equal(seasonAt(at(3, 23, 59)), 'summer');
-  assert.equal(seasonAt(at(4, 0)), 'winter');
-  assert.equal(seasonAt(at(7, 23, 59)), 'winter');
-  assert.equal(seasonAt(at(8, 0)), 'summer');
+test('the year: 16 days, 8 of summer, 8 of winter, changing at midnight', () => {
+  assert.equal(YEAR_DAYS, 16);
+  for (let d = 0; d < 32; d++) assert.equal(seasonAt(at(d, 12)), d % 16 < 8 ? 'summer' : 'winter', `day ${d}`);
+  assert.equal(seasonAt(at(7, 23, 59)), 'summer');
+  assert.equal(seasonAt(at(8, 0)), 'winter');
+  assert.equal(seasonAt(at(15, 23, 59)), 'winter');
+  assert.equal(seasonAt(at(16, 0)), 'summer');
 });
 
 test('the snow settles over the snowfall night, the thaw takes a day, nothing moves otherwise', () => {
   assert.equal(winterBlendAt(at(1, 12)), 0);
-  assert.equal(winterBlendAt(at(3, 19, 59)), 0);
-  near(winterBlendAt(at(3, 20)), 0);
-  near(winterBlendAt(at(4, 1)), 0.5); // (halfway through the 10 hours from 20:00 to 06:00)
-  assert.equal(winterBlendAt(at(4, 6)), 1);
-  assert.equal(winterBlendAt(at(5, 12)), 1);
-  assert.equal(winterBlendAt(at(6, 23)), 1);
-  assert.equal(winterBlendAt(at(7, 5, 59)), 1);
-  near(winterBlendAt(at(7, 12)), 0.5);
-  assert.equal(winterBlendAt(at(7, 18)), 0);
-  assert.equal(winterBlendAt(at(8, 0)), 0);
+  assert.equal(winterBlendAt(at(7, 19, 59)), 0);
+  near(winterBlendAt(at(7, 20)), 0);
+  near(winterBlendAt(at(8, 1)), 0.5); // (halfway through the 10 hours from 20:00 to 06:00)
+  assert.equal(winterBlendAt(at(8, 6)), 1);
+  assert.equal(winterBlendAt(at(9, 12)), 1);
+  assert.equal(winterBlendAt(at(14, 23)), 1);
+  assert.equal(winterBlendAt(at(15, 5, 59)), 1);
+  near(winterBlendAt(at(15, 12)), 0.5);
+  assert.equal(winterBlendAt(at(15, 18)), 0);
+  assert.equal(winterBlendAt(at(16, 0)), 0);
   // At the switch of the scenery (midnight) it is dark, the snow half fallen one way and long gone the other
-  near(winterBlendAt(at(4, 0)), 0.4);
+  near(winterBlendAt(at(8, 0)), 0.4);
   // Never a jump: the blend moves by little per game minute all year
-  for (let t = 0; t < 8 * DAY; t += 1) assert.ok(Math.abs(winterBlendAt(t + 1) - winterBlendAt(t)) < 0.002, `at ${t}`);
+  for (let t = 0; t < 16 * DAY; t += 1) assert.ok(Math.abs(winterBlendAt(t + 1) - winterBlendAt(t)) < 0.002, `at ${t}`);
 });
 
 test('the calendar snows from the evening before the first snow lies until it lies (the weather does the rest)', () => {
-  assert.equal(snowfallAt(at(3, 19)), 0);
-  assert.equal(snowfallAt(at(3, 21)), 1);
-  assert.equal(snowfallAt(at(4, 3)), 1);
-  assert.equal(snowfallAt(at(4, 7)), 0);
-  assert.equal(snowfallAt(at(6, 12)), 0);
+  assert.equal(snowfallAt(at(7, 19)), 0);
+  assert.equal(snowfallAt(at(7, 21)), 1);
+  assert.equal(snowfallAt(at(8, 3)), 1);
+  assert.equal(snowfallAt(at(8, 7)), 0);
+  assert.equal(snowfallAt(at(14, 12)), 0);
   assert.equal(snowfallAt(at(0, 12)), 0);
 });
 
@@ -100,14 +100,14 @@ test('the times to fast-forward to', () => {
   assert.equal(nextTimeOfDay(at(0, 6), 7 * 60), at(0, 7));
   assert.equal(nextTimeOfDay(at(0, 7), 7 * 60), at(1, 7));
   assert.equal(nextTimeOfDay(at(0, 19), 18 * 60), at(1, 18));
-  assert.equal(nextSeasonDay(at(1, 12), 'winter'), at(4, 0));
-  assert.equal(nextSeasonDay(at(5, 12), 'winter'), at(6, 0), '(the next day that is winter)');
-  assert.equal(nextSeasonDay(at(5, 12), 'summer'), at(8, 0));
-  assert.equal(dayOfYear(nextSeasonMorning(at(1, 12))), 4);
-  assert.equal(dayOfYear(nextSeasonMorning(at(5, 12))), 0);
+  assert.equal(nextSeasonDay(at(1, 12), 'winter'), at(8, 0));
+  assert.equal(nextSeasonDay(at(9, 12), 'winter'), at(10, 0), '(the next day that is winter)');
+  assert.equal(nextSeasonDay(at(9, 12), 'summer'), at(16, 0));
+  assert.equal(dayOfYear(nextSeasonMorning(at(1, 12))), 8);
+  assert.equal(dayOfYear(nextSeasonMorning(at(9, 12))), 0);
   assert.ok(sunHeight(minuteOfDay(nextSeasonMorning(at(1, 12))), 1) > 7, 'a winter morning in the light, not at 07:00 in the dark');
   assert.equal(winterBlendAt(nextSeasonMorning(at(1, 12))), 1, 'the morning after the snowfall: it lies');
-  assert.equal(winterBlendAt(nextSeasonMorning(at(5, 12))), 0);
+  assert.equal(winterBlendAt(nextSeasonMorning(at(9, 12))), 0);
 });
 
 test('the clock: ticks, stands still when held or frozen, and remembers', () => {
@@ -121,15 +121,15 @@ test('the clock: ticks, stands still when held or frozen, and remembers', () => 
   near(c.total, 9 * 60 + 10);
   c.freeze(true); c.tick(100); near(c.total, 9 * 60 + 10); c.freeze(false);
   c.takeJump();
-  c.hold(at(5, 13, 30), 'winter');
+  c.hold(at(9, 13, 30), 'winter');
   assert.equal(c.takeJump(), true);
   assert.equal(c.isWinter, true);
   c.tick(500);
-  assert.equal(c.total, at(5, 13, 30), 'a mission holds the clock');
+  assert.equal(c.total, at(9, 13, 30), 'a mission holds the clock');
   c.release();
   assert.equal(c.takeJump(), true);
-  c.tick(DAY_PROFILES[5].night * 10);
-  assert.ok(c.total > at(5, 13, 30) && c.total < at(5, 13, 40.1));
+  c.tick(DAY_PROFILES[9].night * 10);
+  assert.ok(c.total > at(9, 13, 30) && c.total < at(9, 13, 40.1));
   c.save();
   const again = createGameClock({ storage });
   near(again.total, c.total);
@@ -141,16 +141,33 @@ test('the clock: ticks, stands still when held or frozen, and remembers', () => 
   assert.ok(broken.total > 9 * 60);
 });
 
+test('a clock saved in the year of 8 days goes on in the year of 16: the same season, WEF and hour, never back', () => {
+  for (let d = 0; d < 80; d++) for (const m of [0, 1, 725.5, 1199, 1201, 1439.9]) {
+    const old = d * DAY + m, now = fromYearOf8(old), was = d % 8, is = dayOfYear(now);
+    assert.ok(now >= old && now - old < 16 * DAY, `${old} -> ${now}`);
+    near(minuteOfDay(now), m, 1e-6);
+    assert.equal(seasonAt(now), was < 4 ? 'summer' : 'winter');
+    assert.equal(is === 12 || is === 13, was === 5 || was === 6, 'the WEF');
+    assert.equal(is === 7, was === 3, 'the evening of the first snow');
+    assert.equal(is === 15, was === 7, 'the thaw');
+  }
+  const c = createGameClock({ storage: fakeStorage({ 'slopdavos-clock': JSON.stringify({ v: 1, total: 5 * DAY + 600 }) }) });
+  assert.equal(c.total, at(12, 10));
+  c.save();
+  assert.equal(createGameClock({ storage: fakeStorage({ 'slopdavos-clock': JSON.stringify({ v: 2, total: at(12, 10) }) }) }).total, at(12, 10), 'once only');
+  assert.equal(createGameClock({ storage: fakeStorage({ 'slopdavos-clock': '{"v":9,"total":99}' }) }).total, 9 * 60);
+});
+
 test('a held mission shows its season whatever the snow is doing', () => {
   const c = createGameClock();
-  c.hold(at(7, 12), 'winter'); // (the thaw, half gone)
+  c.hold(at(15, 12), 'winter'); // (the thaw, half gone)
   assert.equal(c.winterBlend, 1);
   c.release();
   near(c.winterBlend, 0.5);
-  c.hold(at(3, 23), 'summer'); // (the snowfall night)
+  c.hold(at(7, 23), 'summer'); // (the snowfall night)
   assert.equal(c.winterBlend, 0);
   c.release();
-  c.hold(at(3, 23), null);
+  c.hold(at(7, 23), null);
   assert.ok(c.winterBlend > 0, 'no season of its own: the calendar');
   c.release();
 });
@@ -177,10 +194,10 @@ test('the URL\'s switches: ?winter, ?summer, ?time=', () => {
   assert.equal(free.frozen, false);
   assert.equal(free.total, 9 * 60);
   // on the thaw's day ?winter goes on to a full winter day
-  const thaw = createGameClock(); thaw.jumpTo(at(7, 12));
+  const thaw = createGameClock(); thaw.jumpTo(at(15, 12));
   applyClockSwitches(thaw, '?winter');
   assert.equal(thaw.winterBlend, 1);
-  assert.equal(dayOfYear(thaw.total), 5);
+  assert.equal(dayOfYear(thaw.total), 9);
   assert.equal(minuteOfDay(thaw.total), 12 * 60);
 });
 

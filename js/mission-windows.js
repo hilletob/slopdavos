@@ -1,10 +1,12 @@
-import { MINUTES_PER_DAY, YEAR_DAYS, dayOf, minuteOfDay, seasonAt, seasonOfDay, formatClock, nextSeasonDay, realSecondsBetween, winterBlendAt } from './game-clock.js';
+import { MINUTES_PER_DAY, YEAR_DAYS, dayOf, minuteOfDay, seasonAt, formatClock, nextSeasonDay, realSecondsBetween, winterBlendAt } from './game-clock.js';
+import { eventInText, eventOf, eventOn, nextEventDay } from './calendar.js';
 import { presetMinute } from './day-cycle.js';
 import { sunHeight, solarNoon, CIVIL_HEIGHT } from './solar.js';
 import { msg } from './messages.js';
 
 // js/mission-windows.js
-// When a mission can be started from its pin: a season (its def.season, null all year) and a state of the sun that follows
+// When a mission can be started from its pin: an event of the year (its def.event, js/calendar.js: only on those days) or a
+// season (its def.season, null all year) and a state of the sun that follows
 // from its def.time (and def.nightTime). By the sun, not by the hour: an evening at 18:00 is dark in winter and broad
 // daylight in summer. No three.js and no DOM in here (tests/mission-windows.test.mjs runs all the missions). Wide on purpose,
 // nothing is rare: outside the window the pin is grey and says when it opens, the list's "Wait until then" fast-forwards to
@@ -25,7 +27,9 @@ export const SUN_WINDOWS = {
 
 // The sun a mission goes by: its own season's where it has one, so that its window is the same on the thaw's day
 const blendFor = (def, total) => (def.season === 'winter' ? 1 : def.season === 'summer' ? 0 : winterBlendAt(total));
-const seasonFits = (def, total) => !def.season || seasonAt(total) === def.season;
+const seasonFits = (def, total) => (!def.event || eventOn(def.event, total)) && (!def.season || seasonAt(total) === def.season);
+// The next day after today that the mission's event or season has
+const nextFitDay = (def, total) => (def.event ? nextEventDay(def.event, total) : nextSeasonDay(total, def.season));
 const dayTest = (def) => SUN_WINDOWS[def.time] || SUN_WINDOWS.golden;
 const nightTest = (def) => (def.nightTime ? SUN_WINDOWS[def.nightTime] || NIGHT : null);
 const passes = (test, def, total) => {
@@ -33,8 +37,8 @@ const passes = (test, def, total) => {
   return test(sunHeight(m, w), m, solarNoon(w));
 };
 
-/** { season, time, nightTime } of a mission, with the tests that apply */
-export const missionWindow = (def) => ({ season: def.season || null, test: dayTest(def), nightTest: nightTest(def) });
+/** { event, season, time, nightTime } of a mission, with the tests that apply */
+export const missionWindow = (def) => ({ event: def.event || null, season: def.season || null, test: dayTest(def), nightTest: nightTest(def) });
 
 /** The mission's night variant is what a start now would be */
 export function nightVariantOpen(def, total) {
@@ -54,8 +58,8 @@ export function nextOpening(def, total) {
   const end = total + (YEAR_DAYS + 1) * MINUTES_PER_DAY;
   let t = Math.floor(total), last = total;
   while (t < end) {
-    // (out of season: on to the season's first day)
-    if (!seasonFits(def, t)) { t = nextSeasonDay(t, def.season); last = t - 1; if (missionOpen(def, t)) return t; continue; }
+    // (out of season, or no event: on to its first day)
+    if (!seasonFits(def, t)) { t = nextFitDay(def, t); last = t - 1; if (missionOpen(def, t)) return t; continue; }
     t += STEP;
     if (missionOpen(def, t)) {
       let lo = Math.max(last, t - STEP), hi = t;
@@ -70,27 +74,29 @@ export function nextOpening(def, total) {
   return end;
 }
 
-/** What a closed mission says: { kind: 'time', at: '18:00' } or { kind: 'season', season, days }; null when it is open */
+/** What a closed mission says: { kind: 'time', at: '18:00' }, { kind: 'season', season, days } or { kind: 'event', event, days }; null when it is open */
 export function closedInfo(def, total) {
   if (missionOpen(def, total)) return null;
   const next = nextOpening(def, total);
   const days = dayOf(next) - dayOf(total);
+  if (def.event && (days >= 2 || !eventOn(def.event, total))) return { kind: 'event', event: def.event, days };
   if (def.season && (days >= 2 || seasonAt(total) !== def.season)) return { kind: 'season', season: def.season, days };
   return { kind: 'time', at: formatClock(next) };
 }
 
-/** "Opens at 18:00" / "In summer: in 3 days" (with their German, js/messages.js); '' when it is open */
+/** "Opens at 18:00" / "In summer: in 3 days" / "At the WEF: in 3 days" (with their German, js/messages.js); '' when it is open */
 export function closedText(def, total) {
   const info = closedInfo(def, total);
   if (!info) return '';
   if (info.kind === 'time') return msg('Opens at {at}', 'Öffnet um {at}', { at: info.at });
+  if (info.kind === 'event') return eventInText(eventOf(info.event), info.days);
   return msg('In {season}: in {days} day{s}', (p) => `Im ${p.season === 'winter' ? 'Winter' : 'Sommer'}: in ${p.days} ${p.days === 1 ? 'Tag' : 'Tagen'}`,
     { season: info.season, days: info.days, s: info.days === 1 ? '' : 's' });
 }
 
 /**
  * Where the clock stands for a run of the mission: its own time of day (def.time, the night variant's def.nightTime, by the
- * sun of that season) on the nearest day of its season, which may be a little back (the mission's look comes first; the
+ * sun of that season) on the nearest day of its season or event, which may be a little back (the mission's look comes first; the
  * clock goes on from there).
  */
 export function missionClockTime(def, night, total) {
@@ -104,7 +110,7 @@ export function missionClockTime(def, night, total) {
     return m;
   };
   const today = dayOf(total);
-  const fits = (d) => !def.season || seasonOfDay(((d % YEAR_DAYS) + YEAR_DAYS) % YEAR_DAYS) === def.season;
+  const fits = (d) => seasonFits(def, d * MINUTES_PER_DAY);
   let best = null;
   for (const d of [today, today + 1, today - 1]) {
     if (d < 0 || !fits(d)) continue;
@@ -113,7 +119,7 @@ export function missionClockTime(def, night, total) {
     if (best === null || Math.abs(t - total) < Math.abs(best - total)) best = t;
   }
   if (best !== null) return best;
-  const next = nextSeasonDay(total, def.season);
+  const next = nextFitDay(def, total);
   return next + minuteOn(dayOf(next));
 }
 

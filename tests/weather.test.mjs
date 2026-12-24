@@ -67,7 +67,7 @@ test('the roads stay wet for a while after the rain, and with the melt of the th
     if (w.rain === 0 && w.wet > 0.3) found = true;
   }
   assert.ok(found, 'wet roads after the rain has stopped');
-  assert.ok(weatherAt(at(7, 15)).wet > 0.5, 'the thaw');
+  assert.ok(weatherAt(at(15, 15)).wet > 0.5, 'the thaw');
   assert.ok(weatherAt(at(0, 9)).wet === 0);
 });
 

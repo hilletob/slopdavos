@@ -306,6 +306,7 @@ export const JETPACK_MISSION = {
   intro: 'January, the World Economic Forum. A start-up from Zürich wants to show its jetpack to the investors waiting on the terrace of the Berghotel Schatzalp, the old sanatorium of the Magic Mountain. But the test pilot is stuck in the tailback at the Wolfgang, and the Schatzalpbahn is booked out by delegations. You were hired to carry the fuel cans. Now you wear the thing. Fly the demo: from the Kurpark by the Kongresszentrum through the gates of light over the town, low over the Natureisbahn and round the spire of St. Johann. Then land at the pit crew on the Promenade for a full tank, climb along the Schatzalpbahn and land on the hotel\'s terrace. Space climbs, Q sinks, with neither the pack hovers by itself; W leans forward, S brakes, A/D turn. On a phone the stick steers and the buttons climb and sink. Watch the tank: every second in the air burns fuel, climbing most. Touch down slower than 30 km/h or you tumble (+10 s); a wall costs 3 s.',
   mode: 'person',
   season: 'winter',
+  event: 'wef',
   time: 'golden',
   features: ['jetpack'],
   props: [],

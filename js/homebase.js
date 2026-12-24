@@ -1,6 +1,7 @@
 import { msg } from './messages.js';
 import { KEYS } from './storage-keys.js';
-import { dayOf, dayOfYear, MINUTES_PER_DAY, YEAR_DAYS } from './game-clock.js';
+import { dayOf, dayOfYear, MINUTES_PER_DAY } from './game-clock.js';
+import { daysToEvent, eventOf, eventOn } from './calendar.js';
 import { francsText } from './economy.js';
 
 // js/homebase.js
@@ -16,7 +17,7 @@ import { francsText } from './economy.js';
 // (GARAGE_MODELS: the traffic's bodies with a livelier drive, and two of their own). Like all money here it is a layer over the
 // open world and no lock: nothing in the valley needs a home, and the cars of the road stay free to take.
 //
-// The WEF: two days in the middle of the game's winter (WEF, of the 8-day year of js/game-clock.js). A bought home
+// The WEF: two days in the middle of the game's winter (WEF: js/calendar.js). A bought home
 // the player has put up for letting (a standing choice per home, made at its door) is full of tenants for those days:
 // its cars are theirs, the player cannot sleep there, and the rent comes in by the game hour. The choice can be
 // changed any time except taken back while the tenants are in. A rented room cannot be let on.
@@ -35,23 +36,19 @@ import { francsText } from './economy.js';
 export const HOME_KEY = KEYS.home;
 export const HOME_VERSION = 1;
 
-/** The WEF in the game's year: its first day (0-based, the winter is days 4–7), how many days, and the most game
+/** The WEF in the game's year (js/calendar.js): its first day (0-based), how many days, and the most game
  *  minutes one frame may count towards the rent (a jump of the clock is more) */
-export const WEF = { day: 5, days: 2, step: 3 };
+export const WEF = { day: eventOf('wef').day, days: eventOf('wef').days, step: 3 };
 export const WEF_HOURS = WEF.days * 24;
 
 export const isWefDay = (dayInYear) => dayInYear >= WEF.day && dayInYear < WEF.day + WEF.days;
 /** Is the WEF on at the game time `total` (minutes, js/game-clock.js)? */
-export const wefAt = (total) => isWefDay(dayOfYear(total));
+export const wefAt = (total) => eventOn('wef', total);
 /** The RhB's halt at the Kongresszentrum and the Eisstadion: only during the WEF do trains call there */
 export const WEF_STATION = 'Davos Kongress/Eisstadion';
 export const stationOpen = (name, total) => name !== WEF_STATION || wefAt(total);
 /** The days until the WEF's first day (0: it is on; 1: it begins at the coming midnight) */
-export function daysToWef(total) {
-  if (wefAt(total)) return 0;
-  const d = dayOfYear(total);
-  return (WEF.day - d + YEAR_DAYS) % YEAR_DAYS;
-}
+export const daysToWef = (total) => daysToEvent('wef', total);
 /** The game hours of the running WEF still to come (0 when none is on) */
 export function wefHoursLeft(total) {
   if (!wefAt(total)) return 0;

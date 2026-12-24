@@ -7,7 +7,7 @@ import { msg } from './messages.js';
 // js/missions-zamboni.js has the runtime: the hall, the crowd, the scoreboard, the machine and the ice's look). Like the
 // other packages: no three.js and no DOM in here, so that tests/missions-zamboni.test.mjs drives the machine with a bot.
 //
-//   eisstadion-zamboni  An HCD home game, after two periods. The siren goes, the players leave for the dressing rooms,
+//   eisstadion-zamboni  The Spengler Cup, after two periods. The siren goes, the players leave for the dressing rooms,
 //                       and the ice they leave behind is grey, cut and scattered with snow. In the Vaillant Arena the ice
 //                       crew has seventeen minutes; here the intermission is tighter. The resurfacer drives out through
 //                       its gate in the west end boards; the conditioner behind it shaves the ice, the auger carries the
@@ -309,9 +309,10 @@ const offHint = (state) => (state.on ? null : 'Space: conditioner on');
 export const ZAMBONI_MISSION = {
   id: ZAMBONI_ID,
   title: 'The ice resurfacer in the intermission',
-  intro: 'HC Davos against the ZSC Lions, 2 : 1 after two periods, and the Eisstadion is sold out. The siren has gone, the players are in the dressing rooms, and the ice they left behind is grey and cut up. You drive the ice resurfacer: out through its gate in the west end boards and over the whole rink before the teams come back. The conditioner behind the machine shaves the ice and lays a film of warm water, 2.3 m wide, that freezes as smooth as glass. Do it the way the ice masters do: first two laps along the boards, then ovals towards the middle, each pass overlapping the last by a hand\'s width. W drives, S brakes and backs up, A/D steer: it is a heavy machine with a wide turning circle, so turn early. Space switches the conditioner on and off, V shows the ice from above. Water laid on water that has not frozen yet pools into puddles, a hard knock against the boards costs points, and the water tank does not last for ever. At least 95 % of the ice, then back through the gate before the intermission clock runs out. Points for the ice, the time left and a clean run.',
+  intro: 'The Spengler Cup between Christmas and New Year: HC Davos against the Frosthafen Elks, 2 : 1 after two periods, the Eisstadion is sold out and the festival tent next door is singing. The siren has gone, the players are in the dressing rooms, and the ice they left behind is grey and cut up. You drive the ice resurfacer: out through its gate in the west end boards and over the whole rink before the teams come back. The conditioner behind the machine shaves the ice and lays a film of warm water, 2.3 m wide, that freezes as smooth as glass. Do it the way the ice masters do: first two laps along the boards, then ovals towards the middle, each pass overlapping the last by a hand\'s width. W drives, S brakes and backs up, A/D steer: it is a heavy machine with a wide turning circle, so turn early. Space switches the conditioner on and off, V shows the ice from above. Water laid on water that has not frozen yet pools into puddles, a hard knock against the boards costs points, and the water tank does not last for ever. At least 95 % of the ice, then back through the gate before the intermission clock runs out. Points for the ice, the time left and a clean run.',
   mode: 'person',
-  season: null,
+  season: 'winter',
+  event: 'spengler',
   time: 'evening', // (an evening game: the second intermission at about half past nine)
   features: ['zamboni'],
   props: [],

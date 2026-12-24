@@ -1,8 +1,9 @@
-import { fastForwardTarget, seasonAt, dayOf, formatClock, dayText, laterText } from './game-clock.js';
+import { fastForwardTarget, seasonAt, dayOf, formatClock, laterText } from './game-clock.js';
+import { dayLine, eventName, nextEvent } from './calendar.js';
 import { setLocalizedText } from './i18n.js';
 
 // js/fast-forward.js
-// Vorspulen: the top bar's menu (next morning, next evening, next season) and the missions' "Wait until then". A short fade
+// Vorspulen: the top bar's menu (next morning, next evening, next event of the year, next season) and the missions' "Wait until then". A short fade
 // to black, the clock jumps behind it (with whatever a change of season has to build), and back. Not during a mission,
 // whose clock stands still.
 
@@ -50,18 +51,24 @@ export function buildFastForward({ clock, apply, button, popover, closePopovers 
       clock.takeJump();
       apply(true);
       done?.();
-    }, days > 0 ? dayText(dayOf(target), seasonAt(target) === 'winter', formatClock(target)) : formatClock(target));
+    }, days > 0 ? dayLine(target, true) : formatClock(target));
   }
 
   // The menu: what "next season" means right now, and no fast-forward while a mission holds the clock
   const seasonName = popover?.querySelector('[data-ff-season]');
   const seasonSub = popover?.querySelector('[data-ff-season-sub]');
+  const eventLabel = popover?.querySelector('[data-ff-event]');
+  const eventSub = popover?.querySelector('[data-ff-event-sub]');
+  const targetOf = (kind) => (kind === 'event' ? nextEvent(clock.total).total : fastForwardTarget(kind, clock.total));
   popover?.addEventListener('beforetoggle', (e) => {
     if (e.newState !== 'open') return;
     for (const kind of ['morning', 'evening']) {
       const sub = popover.querySelector(`[data-ff="${kind}"] .pop-sub`);
       if (sub) sub.textContent = formatClock(fastForwardTarget(kind, clock.total));
     }
+    const event = nextEvent(clock.total);
+    if (eventLabel) setLocalizedText(eventLabel, eventName(event.event));
+    if (eventSub) setLocalizedText(eventSub, laterText(dayOf(event.total) - dayOf(clock.total), formatClock(event.total)));
     const target = fastForwardTarget('season', clock.total);
     if (seasonName) setLocalizedText(seasonName, seasonAt(target) === 'winter' ? 'To the winter' : 'To the summer');
     const days = dayOf(target) - dayOf(clock.total);
@@ -69,7 +76,7 @@ export function buildFastForward({ clock, apply, button, popover, closePopovers 
   });
   popover?.querySelectorAll('[data-ff]').forEach((item) => item.addEventListener('click', () => {
     closePopovers();
-    go(fastForwardTarget(item.dataset.ff, clock.total));
+    go(targetOf(item.dataset.ff));
   }));
 
   return {

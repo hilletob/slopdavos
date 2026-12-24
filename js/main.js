@@ -305,7 +305,8 @@ import { QUALITY, setBackend, skipped, skipLabel, setWorldCenter, inWorld, WORLD
 import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats } from './gpu-memory.js';
 import { isWinter, onSeasonChange, setSeason, setWinterBlend } from './season.js';
-import { gameClock, dayText } from './game-clock.js';
+import { gameClock } from './game-clock.js';
+import { dayLine, eventAt } from './calendar.js';
 import { missionClockTime } from './mission-windows.js';
 import { buildFastForward } from './fast-forward.js';
 import { presetMinute, createSample, sampleDay, skiersOut, wearHoursAt } from './day-cycle.js';
@@ -317,7 +318,6 @@ import { buildSideIncome } from './side-income-world.js';
 import { buildHomebase } from './homebase-world.js';
 import { BASES } from './homebase.js';
 import { buildStory } from './story-world.js';
-import { wefAt } from './homebase.js';
 import { createPlayStats, travelKind } from './play-stats.js';
 import { createHeatTrail } from './heat-trail.js';
 import { createLiveBeacon, liveEnabled, setLiveEnabled } from './live-beacon.js';
@@ -1428,13 +1428,11 @@ async function initApp() {
   function renderClock() {
     const text = gameClock.text;
     if (text !== clockText && elClockTime) { clockText = text; elClockTime.textContent = text; }
-    const wef = wefAt(gameClock.total); // (the WEF's two days, js/homebase.js: named in place of the season)
-    const key = `${gameClock.day}${gameClock.isWinter ? 'w' : 's'}${wef ? 'f' : ''}${weatherNow.id}`;
+    const event = eventAt(gameClock.total); // (js/calendar.js: named in place of the season)
+    const key = `${gameClock.day}${gameClock.isWinter ? 'w' : 's'}${event?.id ?? ''}${weatherNow.id}`;
     if (key !== clockDayKey && elClockDay) {
       clockDayKey = key;
-      setLocalizedText(elClockDay, wef
-        ? msg('Day {n} · WEF · {weather|t}', 'Tag {n} · WEF · {weather|t}', { n: gameClock.day + 1, weather: weatherText(weatherNow.id) })
-        : msg('{day|t} · {weather|t}', '{day|t} · {weather|t}', { day: dayText(gameClock.day, gameClock.isWinter), weather: weatherText(weatherNow.id) }));
+      setLocalizedText(elClockDay, msg('{day|t} · {weather|t}', '{day|t} · {weather|t}', { day: dayLine(gameClock.total), weather: weatherText(weatherNow.id) }));
     }
   }
 

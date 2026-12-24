@@ -467,9 +467,9 @@ test('the game\'s clock, the fast-forward and the missions\' windows speak Germa
   const opens = closedText(mission({}), at(1, 22));
   assert.match(opens, /^Opens at \d\d:\d\d$/);
   assert.equal(t(opens), opens.replace('Opens at', 'Öffnet um'));
-  says(closedText(mission({ season: 'summer' }), at(5, 12)), 'In summer: in 3 days', 'Im Sommer: in 3 Tagen');
-  says(closedText(mission({ season: 'summer' }), at(7, 12)), 'In summer: in 1 day', 'Im Sommer: in 1 Tag');
-  says(closedText(mission({ season: 'winter' }), at(1, 12)), 'In winter: in 3 days', 'Im Winter: in 3 Tagen');
+  says(closedText(mission({ season: 'summer' }), at(13, 12)), 'In summer: in 3 days', 'Im Sommer: in 3 Tagen');
+  says(closedText(mission({ season: 'summer' }), at(15, 12)), 'In summer: in 1 day', 'Im Sommer: in 1 Tag');
+  says(closedText(mission({ season: 'winter' }), at(5, 12)), 'In winter: in 3 days', 'Im Winter: in 3 Tagen');
   assert.equal(t('Wait until then'), 'Bis dann warten');
   assert.equal(t('Ready: the clock starts with your first input'), 'Bereit: Die Stoppuhr läuft ab deiner ersten Eingabe');
   const P = await import('../js/missions-progress.js');
@@ -626,13 +626,13 @@ test('the end panels: failed and aborted, the awards, the score units and the su
     says(H.doorSubText(studio, store, day(1)), 'Sleep, let it for the WEF', 'Schlafen, fürs WEF vermieten');
     says(H.letNoteText(studio, store, day(1)), 'The rent comes in by the game hour while you are about in the valley; time fast-forwarded pays nothing.', 'Die Miete kommt pro Spielstunde, solange du im Tal unterwegs bist; vorgespulte Zeit zahlt nichts.');
     store.setLet(studio.id, true, day(1));
-    says(H.doorText(studio, store, day(5)), 'Let for the WEF: Studio on the Talstrasse', 'Fürs WEF vermietet: Studio an der Talstrasse');
-    says(H.doorSubText(studio, store, day(5)), 'The tenants are in until the WEF is over', 'Die Mieter sind da, bis das WEF vorbei ist');
+    says(H.doorText(studio, store, day(12)), 'Let for the WEF: Studio on the Talstrasse', 'Fürs WEF vermietet: Studio an der Talstrasse');
+    says(H.doorSubText(studio, store, day(12)), 'The tenants are in until the WEF is over', 'Die Mieter sind da, bis das WEF vorbei ist');
     says(H.doorSubText(studio, store, day(1)), 'Sleep, let it for the WEF', 'Schlafen, fürs WEF vermieten');
-    says(H.wefWhenText(day(1)), 'The WEF begins in 4 days', 'Das WEF beginnt in 4 Tagen');
-    says(H.wefWhenText(day(4)), 'The WEF begins tomorrow', 'Das WEF beginnt morgen');
-    says(H.wefWhenText(day(5, 0)), 'The WEF is on: 48 more hours', 'Das WEF läuft: noch 48 Stunden');
-    says(H.wefWhenText(day(6, 23.5)), 'The WEF is on: one more hour', 'Das WEF läuft: noch 1 Stunde');
+    says(H.wefWhenText(day(8)), 'The WEF begins in 4 days', 'Das WEF beginnt in 4 Tagen');
+    says(H.wefWhenText(day(11)), 'The WEF begins tomorrow', 'Das WEF beginnt morgen');
+    says(H.wefWhenText(day(12, 0)), 'The WEF is on: 48 more hours', 'Das WEF läuft: noch 48 Stunden');
+    says(H.wefWhenText(day(13, 23.5)), 'The WEF is on: one more hour', 'Das WEF läuft: noch 1 Stunde');
     says(H.rentPaidText(125), 'WEF rent · Fr. 125', 'WEF-Miete · Fr. 125');
     says(H.rentPaidSubText(), 'for the last game hour', 'für die letzte Spielstunde');
     says(H.wefBeginsText(), 'The WEF has begun', 'Das WEF hat begonnen');
@@ -979,7 +979,7 @@ test('the ice resurfacer in the Eisstadion speaks German: its steps, hints, HUD,
   setLanguage('de');
   const m = ZAMBONI_MISSION;
   assert.equal(t(m.title), 'Die Eismaschine in der Drittelpause');
-  assert.match(t(m.intro), /^Der HC Davos gegen die ZSC Lions/);
+  assert.match(t(m.intro), /^Der Spengler Cup zwischen Weihnachten und Neujahr: Der HC Davos/);
   assert.match(t(m.finish), /Eiscrew/);
   for (const o of m.objectives) assert.notEqual(t(o.title), o.title, o.title);
   // every text and hint a step can show, in each of its states

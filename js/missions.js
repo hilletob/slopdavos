@@ -13,7 +13,8 @@ import { MissionManager, worldCellsReady, ownsControls, OWN_CONTROLS_CLASS } fro
 import { bestScoreOf, createProgressStore, missionPin, missionMedals, MEDAL_LABELS, entryPoints, medalText, upToPointsText, pointsText, modeSwitchText, medalLimitText, pointsOfText, stepsText, timeText, bestText, firstBestText, newBestText, awardNotesText } from './missions-progress.js';
 import { buildMissionWorld, drawMissionIcon } from './missions-world.js';
 import { createWalletStore, francsText, payKindText, upToPayText, paidTodayText, payNoteText, payOf, salaryFor, salaryPerHour, salaryLineText, salaryNoteText, incomeRateText } from './economy.js';
-import { gameClock, formatClock, dayText } from './game-clock.js';
+import { gameClock } from './game-clock.js';
+import { dayLine } from './calendar.js';
 import { missionOpen, closedText, nextOpening, listGroups, searchMatches } from './mission-windows.js';
 import { t as translateUI, setLocalizedText } from './i18n.js';
 import { SNOW_FEATURES } from './missions-snow.js';
@@ -278,7 +279,7 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
   // The game's time, and for what is closed now when it opens: "Wait until then" fast-forwards, and the list comes back
   // with the mission open (a link in a new tab, or ?mission=<id>, always starts it directly, moving the clock)
   const now = gameClock.total;
-  missionsPane.append(el('p', 'mission-list-time', dayText(gameClock.day, gameClock.isWinter, formatClock(now))));
+  missionsPane.append(el('p', 'mission-list-time', dayLine(now, true)));
   const waitFor = (m) => {
     const query = missionsPane.querySelector('.mission-search')?.value || '';
     const reopened = fastForward?.go(nextOpening(m, gameClock.total), () => {

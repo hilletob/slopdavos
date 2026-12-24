@@ -1,6 +1,7 @@
 import { abs, uniform, renderGroup, float, vec3, mix, max, min, dot, sin, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
 import { QUALITY } from './quality.js';
 import { gameClock, applyClockSwitches } from './game-clock.js';
+import { applyEventSwitch } from './calendar.js';
 import { presetMinute } from './day-cycle.js';
 
 // (the mobile profile, js/quality.js simpleMaterials: the snow below without its noise fields, altitude bands, rock and
@@ -207,6 +208,9 @@ export function snowyStreet(material, { cover = 0.75, top = false, paint = false
 
 // The URL's debug switches (?winter, ?summer, ?time=...) move the clock before anything is built: the winter scenery goes
 // by isWinter() as the world is built (js/main.js)
-if (typeof location !== 'undefined') applyClockSwitches(gameClock, location.search, presetMinute);
+if (typeof location !== 'undefined') {
+  applyEventSwitch(gameClock, location.search); // (first: ?time= is that day's)
+  applyClockSwitches(gameClock, location.search, presetMinute);
+}
 target = gameClock.isWinter ? 1 : 0;
 winter.value = gameClock.winterBlend;

@@ -22,17 +22,17 @@ const rich = (francs) => { const w = createWalletStore(memoryStorage()); w.earn(
 test('the WEF: two days in the middle of the winter, every year', () => {
   assert.equal(WEF_HOURS, 48);
   for (let d = WEF.day; d < WEF.day + WEF.days; d++) assert.equal(seasonOfDay(d), 'winter');
-  assert.deepEqual(Array.from({ length: YEAR_DAYS }, (_, d) => isWefDay(d)), [false, false, false, false, false, true, true, false]);
-  assert.equal(wefAt(at(5, 0)), true);
-  assert.equal(wefAt(at(6, 23.9)), true);
-  assert.equal(wefAt(at(7, 0)), false);
-  assert.equal(wefAt(at(YEAR_DAYS + 5)), true, 'the next year too');
-  assert.equal(daysToWef(at(0)), 5);
-  assert.equal(daysToWef(at(4, 23)), 1);
-  assert.equal(daysToWef(at(5)), 0);
-  assert.equal(daysToWef(at(7)), 6, 'after it: the next year\'s');
-  assert.equal(wefHoursLeft(at(5, 0)), 48);
-  assert.equal(wefHoursLeft(at(6, 18)), 6);
+  assert.deepEqual(Array.from({ length: YEAR_DAYS }, (_, d) => isWefDay(d)), [...new Array(12).fill(false), true, true, false, false]);
+  assert.equal(wefAt(at(12, 0)), true);
+  assert.equal(wefAt(at(13, 23.9)), true);
+  assert.equal(wefAt(at(14, 0)), false);
+  assert.equal(wefAt(at(YEAR_DAYS + 12)), true, 'the next year too');
+  assert.equal(daysToWef(at(0)), 12);
+  assert.equal(daysToWef(at(11, 23)), 1);
+  assert.equal(daysToWef(at(12)), 0);
+  assert.equal(daysToWef(at(14)), 14, 'after it: the next year\'s');
+  assert.equal(wefHoursLeft(at(12, 0)), 48);
+  assert.equal(wefHoursLeft(at(13, 18)), 6);
   assert.equal(wefHoursLeft(at(3)), 0);
 });
 
@@ -141,13 +141,13 @@ test('letting: a standing choice, not taken back while the tenants are in; home 
   assert.deepEqual(store.setLet(b.id, true, at(1)), { ok: true });
   assert.equal(store.occupied(b.id, at(1)), false, 'let, but no WEF yet');
   assert.equal(store.home(at(1)).id, b.id);
-  assert.equal(store.occupied(b.id, at(5)), true);
-  assert.equal(store.home(at(5)).id, a.id, 'the tenants are in: the other home');
-  assert.deepEqual(store.setLet(b.id, false, at(5)), { ok: false, reason: 'tenants' });
+  assert.equal(store.occupied(b.id, at(12)), true);
+  assert.equal(store.home(at(12)).id, a.id, 'the tenants are in: the other home');
+  assert.deepEqual(store.setLet(b.id, false, at(12)), { ok: false, reason: 'tenants' });
   assert.equal(store.isLet(b.id), true);
-  assert.deepEqual(store.setLet(a.id, true, at(6)), { ok: true }, 'during the WEF a home can still be let');
-  assert.equal(store.home(at(6)).id, room.id, 'both let: back in the rented room');
-  assert.deepEqual(store.setLet(b.id, false, at(7)), { ok: true }, 'after the WEF it can be taken back');
+  assert.deepEqual(store.setLet(a.id, true, at(13)), { ok: true }, 'during the WEF a home can still be let');
+  assert.equal(store.home(at(13)).id, room.id, 'both let: back in the rented room');
+  assert.deepEqual(store.setLet(b.id, false, at(14)), { ok: true }, 'after the WEF it can be taken back');
   assert.equal(store.perHour(), a.perHour);
 });
 
@@ -191,17 +191,17 @@ test('the tenants\' rent: by the game hour played during the WEF, of the homes l
   const [, a, b] = BASES;
   store.buy(a.id); store.buy(b.id);
   const start = wallet.francs;
-  assert.equal(play(store, at(5, 8), 180).hours, 0, 'nothing is let');
-  store.setLet(a.id, true, at(5, 11));
+  assert.equal(play(store, at(12, 8), 180).hours, 0, 'nothing is let');
+  store.setLet(a.id, true, at(12, 11));
   assert.equal(play(store, at(2, 8), 180).hours, 0, 'no WEF');
-  const wef = play(store, at(5, 11), 180, 10);
+  const wef = play(store, at(12, 11), 180, 10);
   assert.deepEqual([wef.wef, wef.salary], [3 * a.perHour, 30]);
   assert.equal(wallet.francs, start + 3 * a.perHour + 30);
   assert.equal(store.rent, 3 * a.perHour);
-  assert.equal(store.tick(at(5, 14), at(6, 7)), null, 'a fast-forward through the WEF pays nothing');
-  store.setLet(b.id, true, at(6, 7));
-  assert.equal(play(store, at(6, 7), 60).wef, a.perHour + b.perHour, 'both homes');
-  assert.equal(play(store, at(7, 0), 120).hours, 0, 'the WEF is over');
+  assert.equal(store.tick(at(12, 14), at(13, 7)), null, 'a fast-forward through the WEF pays nothing');
+  store.setLet(b.id, true, at(13, 7));
+  assert.equal(play(store, at(13, 7), 60).wef, a.perHour + b.perHour, 'both homes');
+  assert.equal(play(store, at(14, 0), 120).hours, 0, 'the WEF is over');
 });
 
 test('the room\'s rent: off by the game hour; unpaid it is owed and taken with the next money; a game day owed and the room is gone', () => {
@@ -256,7 +256,7 @@ test('the cars in the bays: those of the homes owned, minus the homes full of te
   }
   store.setLet(dear.id, true, at(1));
   assert.equal(garageCars(store, at(1)).length, cars.length, 'let, but the WEF is not on');
-  assert.deepEqual(garageCars(store, at(5)).map((c) => c.base), cheap.cars.map(() => cheap.id), 'the tenants have the dear home\'s cars');
+  assert.deepEqual(garageCars(store, at(12)).map((c) => c.base), cheap.cars.map(() => cheap.id), 'the tenants have the dear home\'s cars');
 });
 
 test('a saved state is tidied: unknown homes, garbage and other versions go', () => {
