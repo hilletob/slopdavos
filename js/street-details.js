@@ -462,21 +462,10 @@ function buildStreetDetails(scene) {
 
   console.info(`[streetDetails] ${treePositions.length} trees`);
 
-  // Procedural trees (js/trees.js): species skeletons with leaf-spray cards, one instanced mesh per species, variant &
-  // level of detail, each tree's level following the camera
+  // Procedural trees (js/trees.js): species skeletons with leaf-spray cards, an instanced mesh per cell, species & shape
+  // near by, one per cell farther off, each tree's level following the camera
   const treeField = createTreeField(scene, treePositions);
   group.add(treeField.group);
-  // Whole-crown cards (level 2) only stand beyond trees.js' LOD_MID (420 m): from the ground that's far outside the
-  // sun's shadow range (lighting.js, ~200 m at street level), so they stay out of the shadow passes there (~80 draws).
-  // From the air, where the range grows to 720 m, they cast again (update below).
-  // (the field makes its meshes as they are first needed, and gives the later ones the same setting)
-  let farTreeShadows = true;
-  const setFarTreeShadows = (on) => {
-    if (on === farTreeShadows) return;
-    farTreeShadows = on;
-    treeField.setFarShadows(on);
-  };
-  setFarTreeShadows(false);
 
   // =========================================================================
   // 8. CLUSTERED STREETLIGHTS & STREET FURNITURE LIGHT POOLS
@@ -572,7 +561,6 @@ function buildStreetDetails(scene) {
     if (!camera) return;
     animateFalling();
     const altitude = camera.position.y - groundHeight(camera.position.x, camera.position.z);
-    setFarTreeShadows(farTreeShadows ? altitude > 90 : altitude > 110);
     const glow = cityUniforms && cityUniforms.uInteriorGlow ? cityUniforms.uInteriorGlow.value : 0.48;
     // Streetlights fade in smoothly as dusk approaches (matching lampBulbGlow smoothstep(0.4, 1.1, uInteriorGlow))
     const lampScale = Math.min(1.25, Math.max(0.0, (glow - 0.36) * 1.15));

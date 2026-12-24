@@ -3,6 +3,27 @@
 // the same place with the same camera). `shots`: further pairs of the same model. Every text German and English.
 export const CHANGELOG = [
   {
+    date: '2026-12-24',
+    models: [
+      {
+        id: 'hockey', shots: ['hockey-weiher'],
+        title: { de: 'Hockey im Eisstadion und auf dem Seehofseeli', en: 'Hockey in the stadium and on the Seehofseeli' },
+        text: {
+          de: 'Im Eisstadion schoss man fünf Penaltys vor leeren Rängen. Jetzt spielst du dort mit dem HC Davos drei gegen drei gegen die ZSC Lions, über drei Drittel, mit Goalies, Ausrüstung in den Farben der Teams und Publikum. Auch auf dem Seehofseeli wird nach den neuen Regeln gespielt: mit Sprint, Pass, Direktschuss und Checks, und die Teams tragen Blau und Orange.',
+          en: 'In the stadium you used to take five penalties in front of empty stands. Now you play there for HC Davos, three against three against the ZSC Lions, over three periods, with goalies, kit in the teams’ colours and a crowd. The Seehofseeli plays by the new rules too: with sprints, passes, one-timers and checks, and the teams wear blue and orange.'
+        }
+      },
+      {
+        id: 'baeume', shots: ['baeume-winter', 'baeume-hang'],
+        title: { de: 'Bäume und Wälder', en: 'Trees and forests' },
+        text: {
+          de: 'Aus der Nähe hatten die Fichten Zweige wie schwarze Farne, und von weitem bestand der Wald aus Kegeln wie aus Karton. Jetzt haben Fichten, Lärchen und Arven feine Nadelzweige und spitze Wipfel, und jeder Baum sieht auf Distanz so aus wie von nahem, samt Stamm. Im Winter liegt der Schnee auf den Ästen, und die Lärchen stehen kahl.',
+          en: 'Up close the spruces had twigs like black ferns, and from afar the forest was made of cardboard cones. Spruces, larches and stone pines now have fine needled twigs and pointed tops, and each tree looks the same from a distance as it does up close, trunk included. In winter the snow lies on the boughs, and the larches stand bare.'
+        }
+      }
+    ]
+  },
+  {
     date: '2026-12-23',
     models: [
       {

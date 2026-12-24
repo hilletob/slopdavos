@@ -95,3 +95,29 @@ test('the riders on the runs: on the snow, leaning into their turns, the near an
     assert.ok(a.basis[0].clone().cross(a.basis[1]).dot(a.basis[2]) > 0.999);
   }
 });
+
+test('at night nobody is on the runs: they leave where the camera does not see it, all at once when the clock jumps', () => {
+  setSeason(true); setWinterBlend(1);
+  const scene = new THREE.Scene(), W = buildWinterSports(scene), cam = new THREE.PerspectiveCamera(56, 1.6, 0.1, 3000), riders = W.group.userData.riders;
+  cam.position.set(443, groundHeight(443, 1184) + 3, 1184);
+  cam.lookAt(600, groundHeight(600, 1300), 1300);
+  cam.updateMatrixWorld(true);
+  const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  const on = () => riders.filter((a) => a.active), seen = (a) => Math.hypot(a.x - cam.position.x, a.z - cam.position.z) < 440 && view.containsPoint(new THREE.Vector3(a.x, a.y + 1, a.z));
+  for (let i = 0; i < 60; i++) W.update(1 / 30, cam, [], 1);
+  const day = on().length;
+  assert.ok(day > 40);
+  let out = 1, gone = 0;
+  for (; out > 0; out = Math.max(0, out - 0.0005)) { // (dusk, a minute long)
+    const before = on().filter((a) => seen(a) && a.s < a.p.length - 15);
+    W.update(1 / 30, cam, [], out);
+    gone += before.filter((a) => !a.active).length;
+  }
+  assert.equal(gone, 0, 'nobody vanished in view on the way down');
+  for (let i = 0; i < 30 * 60; i++) W.update(1 / 30, cam, [], 0);
+  assert.ok(on().every(seen) && on().length < day / 4, `${on().length} of ${day} still on their way`);
+  W.update(1 / 30, cam, [], 1);
+  assert.ok(on().length > 40, 'morning, by a jump of the clock: all there');
+  W.update(1 / 30, cam, [], 0);
+  assert.equal(on().length, 0, 'and night again');
+});

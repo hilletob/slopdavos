@@ -8,6 +8,7 @@ import { nearestDrivingPoint, waterAt } from './city-config.js';
 import { createTargetMarker, drapeRing } from './missions-props.js';
 import { relativeBearing, formatDistance } from './missions-data.js';
 import { gameClock } from './game-clock.js';
+import { stationOpen } from './homebase.js';
 import { QUALITY } from './quality.js';
 import { el } from './dom.js';
 import {
@@ -147,7 +148,7 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
   // --- The taxi ----------------------------------------------------------------------------------------------------------
   const places = [
     ...SHOPS_DATA.filter((s) => TAXI_PLACES.has(s.kind) && s.name).map((s) => ({ name: s.name, x: s.x, z: s.z })),
-    ...(DAVOS_DATA.stations || []).filter((s) => s.name).map((s) => ({ name: `Bahnhof ${s.name}`, x: s.x, z: s.z }))
+    ...(DAVOS_DATA.stations || []).filter((s) => s.name).map((s) => ({ name: `Bahnhof ${s.name}`, x: s.x, z: s.z, station: s.name }))
   ];
   /** Where someone can stand waving: at the kerb on the driver's side of a road ahead of the car, or null */
   function hailSpot(p) {
@@ -168,6 +169,7 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
   }
   const taxi = createTaxi({
     places, hailSpot,
+    open: (place) => !place.station || stationOpen(place.station, gameClock.total),
     snap: (place) => { const q = roadAt(place.x, place.z); return q && Math.hypot(q.x - place.x, q.z - place.z) < 70 ? q : null; }
   });
 

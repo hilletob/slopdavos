@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SETTER, createSetter, createLoipeGuide, guidedOffsets, stepSetter, pressed } from '../js/track-setter.js';
-import { loipeTracksAt, LAYOUT } from '../js/loipen.js';
+import { SETTER, createSetter, stepSetter, pressed } from '../js/track-setter.js';
 import { groomMap } from '../js/groom-map.js';
 import { buildSnowcatModel, poseParts, PART, ARM, TILLER_RAISED } from '../js/snowcat.js';
 import { createSnowfarmGrid, createSnowfarmRoute, loopPose, stepTiller, SNOWFARM } from '../js/missions-data-snowfarm.js';
-import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { routePoint } from '../js/missions-data-work.js';
 
 const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} for ${b}`);
@@ -19,56 +17,19 @@ test('the plates swing down in about 1.5 s, only over a lowered tiller, and fold
   run(s, { down: true }, SETTER.swing * 0.8);
   assert.equal(pressed(s.left), null, 'on their way');
   run(s, { down: true }, SETTER.swing * 0.3);
-  assert.deepEqual([pressed(s.left), pressed(s.right)], [-SETTER.rest, SETTER.rest], 'no Loipe: at rest, a plate each side');
+  assert.deepEqual([pressed(s.left), pressed(s.right)], [-SETTER.rest, SETTER.rest], 'a plate each side');
   run(s, { down: false }, 0.1);
   assert.equal(pressed(s.left), null, 'lifted at once');
   run(s, { down: false }, 2);
   assert.equal(s.right.s, 0);
 });
 
-test('on a Loipe the plates lie where its classic tracks are, whichever way along and off the middle', () => {
-  // a trail eastwards, both styles: the tracks 2.6 m either side; a classic one southwards
-  const guide = createLoipeGuide([{ pts: [0, 0, 200, 0], g: 'classic+skating' }, { pts: [0, 100, 0, 300], g: 'classic' }, { pts: [300, 0, 400, 0], g: 'skating' }], (t) => LAYOUT[t.g]);
-  const east = Math.PI / 2;
-  let at = guidedOffsets(guide, 50, 0, east);
-  near(at.left, -2.6, 1e-9, 'left'); near(at.right, 2.6, 1e-9, 'right');
-  // 0.3 m to the right of the middle (south, +z): the right track is nearer by as much
-  at = guidedOffsets(guide, 50, 0.3, east);
-  near(at.left, -2.9, 1e-9, 'left'); near(at.right, 2.3, 1e-9, 'right');
-  // the same place the other way round
-  at = guidedOffsets(guide, 50, 0.3, -east);
-  near(at.left, -2.3, 1e-9, 'left back'); near(at.right, 2.9, 1e-9, 'right back');
-  // on the right-hand half: only the right track is in reach
-  at = guidedOffsets(guide, 50, 1.1, east);
-  assert.equal(at.left, null);
-  near(at.right, 1.5, 1e-9, 'right half');
-  at = guidedOffsets(guide, 0.2, 200, 0); // (southwards the right hand is west: 0.2 m left of the middle)
-  near(at.left, -0.45, 1e-9, 'classic left'); near(at.right, 0.85, 1e-9, 'classic right');
-  assert.equal(guidedOffsets(guide, 50, 0, 0), null, 'across the trail: no guide');
-  assert.equal(guidedOffsets(guide, 50, 20, east), null, 'off it');
-  assert.equal(guidedOffsets(guide, 350, 0, east), null, 'a skating trail has no classic tracks');
-  // a plate whose track goes out of reach lifts, the other goes on
-  const s = run(createSetter(), { down: true, at: { left: -2.6, right: 2.6 } }, 3);
-  assert.deepEqual([pressed(s.left), pressed(s.right)], [-2.6, 2.6]);
-  run(s, { down: true, at: { left: null, right: 1.5 } }, 0.6);
-  assert.ok(pressed(s.right) === null && s.right.u > 2.5, 'so far to slide: it lifts first');
-  run(s, { down: true, at: { left: null, right: 1.5 } }, 2.4);
-  assert.deepEqual([pressed(s.left), pressed(s.right)], [null, 1.5]);
-  run(s, { down: true, at: { left: null, right: 1.7 } }, 0.05);
-  assert.ok(pressed(s.right) > 1.5, 'a little it slides pressed down');
-});
-
-test('the Loipen of Davos guide the plates in winter only', async () => {
-  const { winter } = await import('../js/season.js');
-  const trail = DAVOS_DATA.loipen.find((t) => t.id === 'w1034080622'), [ax, az, bx, bz] = trail.pts; // the Dischma mission's
-  const was = winter.value, x = (ax + bx) / 2, z = (az + bz) / 2, heading = Math.atan2(bx - ax, bz - az);
-  winter.value = 1;
-  const at = loipeTracksAt(x, z, heading);
-  winter.value = 0;
-  assert.equal(loipeTracksAt(x, z, heading), null);
-  winter.value = was;
-  const [l, r] = LAYOUT[trail.grooming].tracks;
-  near(at.left, l, 0.02, 'left'); near(at.right, r, 0.02, 'right');
+test('the plates stay where they are across the groomer, whatever lies under them', () => {
+  const s = run(createSetter(), { down: true }, 3);
+  run(s, { down: true, at: { left: -2.6, right: 2.6 } }, 2); // (what they once slid to: a Loipe's own tracks)
+  assert.deepEqual([pressed(s.left), pressed(s.right)], [-SETTER.rest, SETTER.rest]);
+  run(s, { down: false }, 2);
+  assert.deepEqual([s.left.u, s.right.u], [-SETTER.rest, SETTER.rest]);
 });
 
 test('the groom map keeps the pressed tracks with the pass: the distance to the nearer one, on the segments for later', () => {

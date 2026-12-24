@@ -83,6 +83,32 @@ test('the lean walk lists what three.js lists, and in a shadow map only what cas
   assert.deepEqual(walk(Object.assign(mesh(), { name: 'quad' }), new THREE.OrthographicCamera()), ['quad']);
 });
 
+test('the shadow maps of a view go through what its walk met: the same list, also what the relief hides from the view', () => {
+  const scene = new THREE.Scene(), seen = [], looked = [];
+  const leaf = (name, parent, over = {}) => { const m = Object.assign(mesh(), { name }, over); parent.add(m); return m; };
+  const group = new THREE.Group(), empty = new THREE.Group(), lod = new THREE.LOD();
+  lod.name = 'lod';
+  scene.add(group, empty, lod);
+  leaf('caster', group, { castShadow: true }); leaf('plain', group); leaf('behind', group, { behindRelief: true, castShadow: true });
+  const parent = leaf('parent', group); leaf('child', parent, { castShadow: true });
+  Object.defineProperty(empty, 'children', { get() { looked.push('empty'); return []; } });
+  const renderer = { info: { frame: 7 }, shadowMap: { enabled: true, type: THREE.PCFShadowMap }, _projectObject(o, camera, order, list, clip) { seen.push(o.name); for (const c of o.children) this._projectObject(c, camera, order, list, clip); } };
+  leanWalk(renderer);
+  const walk = (camera) => { seen.length = looked.length = 0; renderer._projectObject(scene, camera, 0, {}, null); return [...seen].sort(); };
+  const view = new THREE.PerspectiveCamera(), sun = new THREE.OrthographicCamera(), shadowPass = { isShadowPassMaterial: true };
+  scene.overrideMaterial = shadowPass;
+  const alone = walk(sun);
+  scene.overrideMaterial = null;
+  assert.deepEqual(walk(view), ['caster', 'child', 'lod', 'parent', 'plain']);
+  scene.overrideMaterial = shadowPass;
+  assert.deepEqual(walk(sun), alone, 'the first cascade');
+  assert.deepEqual(walk(sun), ['behind', 'caster', 'child', 'lod'], 'and the second');
+  assert.deepEqual(looked, [], 'without the rest of the scene');
+  renderer.info.frame = 8;
+  walk(sun);
+  assert.deepEqual(looked.length > 0, true, 'another frame: the whole scene, until its view has been walked');
+});
+
 test('see-through cells: by their order, on the ground the wide layers under the local ones, then from the back to the front', () => {
   const cells = [['water', 3, 250, 0.9], ['ice', 1, 250, 0.99], ['turf', 1, 4000, 0.2], ['near sign', 0, 250, 0.5], ['far sign', 0, 1000, 0.8], ['farther yard', 1, 250, 0.995]];
   const drawn = cells.map(([name, order, size, z]) => ({ name, order, size, z })).sort(laidFirst).map((c) => c.name);

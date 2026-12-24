@@ -3,9 +3,10 @@
 // button through its `offers`). On foot in winter: a skier coming along is stopped (F), one within reach is robbed of
 // what they stand on (F); they stay behind on foot (js/ski-victim.js). The player's own figure then rides it anywhere:
 // skis and board on the slalom's and the big air's physics (js/missions-data-snow.js stepRider), here with the houses, the
-// trees and the posts in the way; cross-country skis on the Davos Nordic's (js/missions-data-sport.js stepXc), following
-// the Loipe they are on. Standing still F takes them off: they lie in the snow there and can be put on again.
-// A mission, a teleport, getting anywhere else than on foot and the thaw end it.
+// trees and the posts in the way; cross-country skis simply go while W is held (glideXc; no rhythm to keep as in the
+// Davos Nordic race), following the Loipe they are on. Standing still F takes them off: they lie in the snow there and can be put on again.
+// A mission, a teleport, getting anywhere else than on foot and the thaw end it; on a lift (js/lift-rides.js) one keeps them:
+// suspend() hands the figure over and the gear to js/lift-figure.js, resume() takes both back where one gets off.
 import * as THREE from 'three/webgpu';
 import { groundHeight, surfaceHeight } from './terrain.js';
 import { isWinter } from './season.js';
@@ -16,7 +17,7 @@ import { trailPoint } from './cross-country-routes.js';
 import { pathFrame } from './ski-avoid.js';
 import { between, POSES, Poser } from './mission-people.js';
 import { BOARD_PARAMS, SKI_PARAMS, createRider, deepSnowAt, riderSpeed, stepRider, travelHeading } from './missions-data-snow.js';
-import { XC_PARAMS, createXcSkier, stepXc, xcNeedle } from './missions-data-sport.js';
+import { createXcSkier } from './missions-data-sport.js';
 import { edgeSound, MissionAudio, snowPuff, snowSpray } from './missions-fx.js';
 import { particles } from './missions-kit.js';
 
@@ -63,6 +64,24 @@ export function bumpRider(r, dx, dz) {
   r.vx += nx * into * 1.15; r.vz += nz * into * 1.15;
   if (into > CRASH && !(r.crashT > 0)) { r.crashT = 1.8; r.vx *= 0.3; r.vz *= 0.3; }
   return into;
+}
+
+/**
+ * Cross-country skis in the open world: W alone (or the stick ahead) strides up to a brisk pace, slower uphill and in the deep
+ * snow but never stuck; let go they glide on, downhill they run by themselves; S brakes. `sk` createXcSkier(), `input`
+ * { forward 0..1, back 0..1, steer -1..1 (+ left) }, `grade` the rise per metre ahead.
+ */
+export const XC_FREE = { classic: 6.8, skate: 7.8, climb: 2.6, accel: 3, brake: 6, top: 16 };
+export function glideXc(sk, input, dt, style, { grade = 0, offTrack = false } = {}) {
+  const F = XC_FREE, fwd = input.forward || 0, cruise = F[style] || F.skate;
+  const wants = fwd > 0.1 ? Math.max(F.climb, cruise * (1 - 2.2 * clamp(grade, -0.2, 0.3)) * (offTrack ? 0.7 : 1)) * Math.min(1, 0.35 + 0.65 * fwd) : 0;
+  sk.tuck = fwd < 0.1 && grade < -0.02 && sk.speed > 3;
+  const coast = -9.81 * grade - (sk.speed > 0.05 ? 0.25 + (offTrack ? 0.6 : 0) : 0) - (sk.tuck ? 0.003 : 0.005) * sk.speed * sk.speed;
+  const stride = wants > sk.speed ? F.accel * Math.min(1, (wants - sk.speed) / 1.2) : -Infinity;
+  sk.speed = clamp(sk.speed + (Math.max(coast, stride) - (input.back || 0) * F.brake) * dt, 0, F.top);
+  sk.poling = fwd > 0.1 && grade < -0.015 && sk.speed > 5; // (fast enough: both poles at once)
+  sk.omega = clamp(input.steer || 0, -1, 1) * Math.min(1.9, 7 / Math.max(sk.speed, 0.1));
+  sk.heading = wrapPi(sk.heading + sk.omega * dt);
 }
 
 // --- What one stands on -------------------------------------------------------------------------------------------------------
@@ -123,7 +142,7 @@ function disposeGear(g) {
 }
 
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
-const _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3(), _P = new THREE.Vector3(), _v = new THREE.Vector3(), _d = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+const _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3(), _P = new THREE.Vector3(), _v = new THREE.Vector3(), _d = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1), _s = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _qf = new THREE.Quaternion(), _qp = new THREE.Quaternion();
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrapPi = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
@@ -183,7 +202,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     const e = person(), p = e.position, xc = gear.kind === 'xc', cleanups = [];
     ride = {
       gear, xc, cleanups, scene, storage: (m) => m, audio: sound, // (what js/missions-fx.js and js/missions-kit.js take for a run)
-      P: xc ? XC_PARAMS[gear.style === 'classic' ? 'classic' : 'skate'] : { ...(gear.kind === 'board' ? BOARD_PARAMS : SKI_PARAMS), snow: deepSnowAt },
+      P: xc ? null : { ...(gear.kind === 'board' ? BOARD_PARAMS : SKI_PARAMS), snow: deepSnowAt },
       rider: null, skier: null, lift: 0.1, held: true, side: 1, spray: { acc: 0 }, t: 0, phase: 0, grade: 0, trail: null, trailT: 0,
       poser: { rig: null }, lastX: p.x, lastZ: p.z, saved: { chaseDistance: e.chaseDistance, chaseHeight: e.chaseHeight }
     };
@@ -200,20 +219,71 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     // (js/gta.js: no vehicles, no doors meanwhile, F takes them off; js/paraglide-free.js: no wing)
     cm.snowGear = {
       kind: gear.kind,
+      /** Slow enough to get on a lift */
+      get calm() { return e.speed < OFF_SPEED && !r.rider?.airborne && !(r.rider?.crashT > 0); },
+      suspend: () => suspend(r), resume: () => resume(r), carry: (how, feet, hands, q) => carry(r.gear, how, feet, hands, q),
       action: () => ({ kind: 'exit', ok: e.speed < OFF_SPEED && !r.rider?.airborne, reason: 'Brake to a stop first (S)', label: TEXT[gear.kind].off(), tap: TAP.off(), run: () => stop() })
     };
     setVehiclePanel?.({ mode: 'person', label: TEXT[gear.kind].name(), topSpeedKmh: TEXT[gear.kind].top });
-    const riding = () => ride === r, hint = (kbd, label) => ({ kind: 'hint', kbd, label, when: riding });
+    const riding = () => ride === r && !r.suspended, hint = (kbd, label) => ({ kind: 'hint', kbd, label, when: riding });
     const off = actions?.layer('ski gear', [
-      ...(xc ? [hint(['W'], 'hold: stride · let go downhill: tuck'), hint(['Q'], 'hold: double pole (flat)'), hint(['A', 'D'], 'steer')]
+      ...(xc ? [hint(['W'], 'hold: stride · let go downhill: tuck'), hint(['A', 'D'], 'steer'), hint(['S'], 'brake')]
         : gear.kind === 'board' ? [hint(['A', 'D'], 'carve · in the air: spin'), hint(['W', 'S'], 'tuck, brake · in the air: flip'), hint(['Space'], 'hold and let go: jump · in the air: grab')]
           : [hint(['A', 'D'], 'steer'), hint(['W'], 'tuck'), hint(['S'], 'brake'), hint(['Space'], 'hold and let go: jump')]),
-      xc ? { id: 'down', kind: 'hold', input: 'down', label: 'Double pole', keys: ['KeyQ'], keyboard: false, hint: false, when: riding }
-        : { id: 'up', kind: 'hold', input: 'up', label: 'Jump', keys: ['Space'], keyboard: false, hint: false, when: riding },
-      { id: 'ski-off', keys: ['KeyF', 'KeyG'], kbd: ['F'], pad: 'x', touch: false, label: () => TEXT[gear.kind].off(), when: riding, run: () => gta?.use() }
+      ...(xc ? [] : [{ id: 'up', kind: 'hold', input: 'up', label: 'Jump', keys: ['Space'], keyboard: false, hint: false, when: riding }]),
+      { id: 'ski-off', keys: ['KeyF', 'KeyG'], kbd: ['F'], pad: 'x', touch: false, label: () => (gta?.action?.kind === 'lift' ? 'Get in' : TEXT[gear.kind].off()), // (at a lift's station F gets on)
+        when: riding, run: () => gta?.use() }
     ], { replace: riding, rank: 5 });
     if (off) cleanups.push(off);
   }
+
+  /** Onto a lift: the figure is somebody else's until resume(); the gear stays the player's */
+  function suspend(r) {
+    if (ride !== r || r.suspended) return;
+    r.suspended = true;
+    r.edgeVoice?.set?.(0, 1);
+    if (cm.personDriver === r.driver) cm.personDriver = null;
+    if (cm.personPoser === r.pose) cm.personPoser = null;
+    actions?.notify();
+  }
+  /** Off the lift, where the person stands now, the skis pointing its way; standing until the player sets off */
+  function resume(r) {
+    if (ride !== r || !r.suspended) return;
+    const e = person(), p = e.position;
+    r.suspended = false;
+    r.gear.group.visible = true;
+    r.gear.feet.forEach((f) => { f.visible = true; });
+    p.y = surfaceHeight(p.x, p.z, p.y) + r.lift;
+    if (r.xc) { r.skier = createXcSkier(e.heading); r.trail = null; } else r.rider = createRider(p.x, p.y, p.z, e.heading);
+    r.held = true;
+    r.lastX = p.x; r.lastZ = p.z;
+    e.speed = 0; e.verticalVel = 0;
+    cm.personDriver = r.driver;
+    cm.personPoser = r.pose;
+    actions?.notify();
+  }
+  /** The gear while the figure rides a lift: 'lap' on the feet, the poles over the knees; 'stand' on the feet, waiting;
+   *  'stowed' upright beside it in a cabin; null: out of sight */
+  function carry(g, how, feet, hands, q) {
+    g.group.visible = !!how;
+    if (!how) return;
+    const long = g.kind === 'xc' ? (g.style === 'classic' ? 2.0 : 1.8) : 1;
+    _X.set(1, 0, 0).applyQuaternion(q); _Z.set(0, 0, 1).applyQuaternion(q);
+    if (how === 'stowed') {
+      _qf.setFromAxisAngle(_d.set(1, 0, 0), -Math.PI / 2).premultiply(q);
+      const half = (g.kind === 'xc' ? 0.46 * long : g.kind === 'board' ? 0.775 : 0.83) + 0.02;
+      g.feet.forEach((f, i) => setMatrix(f, _P.copy(feet[0]).addScaledVector(_X, 0.42 + i * 0.05).addScaledVector(_Z, 0.12).addScaledVector(UP, half), _qf, _s.set(1, 1, long)));
+      g.poles.forEach((p, i) => setMatrix(p, _P.copy(feet[0]).addScaledVector(_X, 0.52 + i * 0.05).addScaledVector(_Z, 0.12).addScaledVector(UP, g.length), _qp.identity(), _s.set(1, g.length, 1)));
+    } else {
+      // (a board hangs from the front foot, turned a little out)
+      if (g.kind === 'board') setMatrix(g.feet[0], _P.copy(feet[0]).addScaledVector(_Z, -0.2), _qf.setFromAxisAngle(UP, 0.35).premultiply(q));
+      else g.feet.forEach((f, i) => setMatrix(f, feet[i], q, _s.set(1, 1, long)));
+      g.poles.forEach((p, i) => {
+        if (how === 'lap') setPole(p, _P.copy(hands[1]).addScaledVector(_X, -0.25).addScaledVector(_Z, 0.04 * i), _Y.copy(_X), g.length);
+        else setPole(p, hands[i], _Y.copy(_Z).multiplyScalar(0.15).addScaledVector(UP, -1).normalize(), g.length);
+      });
+    }
+      }
 
   /** Off they come. `keep`: they stay lying in the snow beside the player (else gone: a teleport, a mission) */
   function stop(keep = true) {
@@ -396,7 +466,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     // (with no steering the skis follow the Loipe, keeping to where they are across it)
     if (on && !steer && sk.speed > 0.6) {
       const dir = Math.sin(sk.heading) * r.trail.tx + Math.cos(sk.heading) * r.trail.tz;
-      if (Math.abs(dir) > 0.6) {
+      if (Math.abs(dir) > 0.8) { // (whoever turns off it, leaves it)
         const w = Math.sign(dir), a = trailPoint(r.trail.trail, clamp(r.trail.s + w * (5 + sk.speed), 0, r.trail.trail.length), ahead), lat = clamp(r.trail.lat, -2.6, 2.6);
         const x = a.x - a.dz * lat, z = a.z + a.dx * lat;
         if (Math.hypot(x - p.x, z - p.z) > 3) steer = clamp(wrapPi(Math.atan2(x - p.x, z - p.z) - sk.heading) * 2.2, -0.8, 0.8);
@@ -407,9 +477,8 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     r.grade += (grade - r.grade) * Math.min(1, dt * 6);
     // standing on a slope: the skis across until the player sets off
     if (sk.speed < 0.3 && back) r.held = true;
-    if (r.held && (fwd || k.down)) r.held = false;
-    // (without the race's needle to time them by there are no power strokes)
-    stepXc(sk, { forward: Math.max(fwd, k.down ? 0.6 : 0), back: r.held ? 1 : back, steer, push: false, pole: !!k.down }, dt, r.P, { grade: r.held ? 0 : r.grade, offTrack: !on });
+    if (r.held && fwd) r.held = false;
+    glideXc(sk, { forward: fwd, back: r.held ? 1 : back, steer }, dt, r.gear.style, { grade: r.held ? 0 : r.grade, offTrack: !on });
     if (r.held) sk.speed = Math.max(0, sk.speed - 4 * dt);
     r.lift += clamp((on ? 0.15 : 0.05) - r.lift, -0.5 * dt, 0.5 * dt);
     const x = p.x + Math.sin(sk.heading) * sk.speed * dt, z = p.z + Math.cos(sk.heading) * sk.speed * dt, to = pushOut(e, x, p.y, z);
@@ -425,9 +494,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     const sk = r.skier, rig = who.rig, g = r.gear, p = who.position, T = SKIER_TECH, classic = g.style === 'classic';
     const still = sk.speed < 0.3;
     const tech = still ? T.STAND : sk.tuck ? T.TUCK : sk.poling ? T.DOUBLE_POLE : classic ? T.DIAGONAL : T.V2_ALT;
-    // the gait follows the strokes: half a cycle a stroke
-    if (!still && tech !== T.TUCK && num(cm.keys.forward) > 0.2) r.phase = (sk.side > 0 ? 0 : 0.5) + 0.5 * xcNeedle(sk, r.P);
-    else r.phase = (r.phase + skierCadence(tech, Math.max(sk.speed, 0.8), r.grade) * dt * (still ? 1 : Math.min(1, sk.speed / 1.5))) % 1;
+    r.phase = (r.phase + skierCadence(tech, Math.max(sk.speed, 0.8), r.grade) * dt * (still ? 1 : Math.min(1, sk.speed / 1.5))) % 1;
     Object.assign(rig, { x: p.x, z: p.z, yaw: who.heading, speed: 0, gait: 0, run: 0, placed: true });
     poseSkierRig(rig, tech, r.phase % 1, sk.speed, r.grade, classic ? 'classic' : 'skate', p.x, p.z, snowUnder(r));
     for (let i = 0; i < 2; i++) { g.feet[i].matrix.copy(rig.skis[i]); g.feet[i].matrixWorldNeedsUpdate = true; }
@@ -449,7 +516,8 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
       r.workParticles?.update(dt, camera);
       r.gear.group.updateMatrixWorld(true); // (the scene's matrices are not kept by themselves)
       // (somebody else moves the figure now: a lift, a dialog)
-      if (r.jumped || !onFoot() || missions?.active || !isWinter() || cm.personDriver !== r.driver) stop(false);
+      const lost = r.suspended ? cm.activeMode !== 'lift' : r.jumped || !onFoot() || cm.personDriver !== r.driver;
+      if (lost || missions?.active || !isWinter()) stop(false);
     }
     if ((check -= dt) > 0 || !left.length) return;
     check = 1;

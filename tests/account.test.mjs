@@ -64,9 +64,9 @@ test('the login replaces the page and gives the GPU back first, and the page aft
   assert.match(ui, /signIn\(id, \{ beforeLeave: leaving \}\)/);
   assert.match(main, /leaving: leavePage/);
   assert.match(main, /const leavePage = \(breath = MOVE_BREATH\) => \{\s*renderer\.setAnimationLoop\(null\);[^]*?device\?\.destroy[^]*?MOVING_KEY, String\(breath\)/);
-  assert.match(main, /if \(QUALITY\.oneFrameInFlight && queue\?\.onSubmittedWorkDone\) \{[^]*?const gpuFrames = createGpuFrameLoop\(\{\s*queue,[^]*?renderer\.setAnimationLoop\(gpuFrames\.run\)/, 'the mobile renderer uses the guarded GPU queue');
+  assert.match(main, /if \(QUALITY\.framesInFlight && queue\?\.onSubmittedWorkDone\) \{[^]*?const gpuFrames = createGpuFrameLoop\(\{\s*queue,[^]*?renderer\.setAnimationLoop\(gpuFrames\.run\)/, 'the mobile renderer uses the guarded GPU queue');
   assert.match(main, /GPU silent after the app came back/, 'a GPU that stays silent after the app comes back reloads the page');
-  assert.match(read('js/quality.js'), /oneFrameInFlight: true/);
+  assert.match(read('js/quality.js'), /framesInFlight: 2/);
   assert.match(main, /const reloadAfterGone = \(\) => \{ leavePage\(GONE_BREATH\);/, 'a reload after the GPU is gone leaves the same way, with a longer breath');
   assert.match(main, /const whenGone = \{[^]*?reload: reloadAfterGone,[^]*?\n  \};/, 'the device-lost options reload by leaving first');
   assert.match(main, /watchDeviceLost\(renderer\.backend\.device, whenGone\)/, 'lost');

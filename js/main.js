@@ -16,7 +16,7 @@ import { buildRhB } from './rhb.js';
 import { buildTunnels } from './tunnels.js';
 import { buildVBD } from './vbd.js';
 import { buildLevelCrossings } from './level-crossings.js';
-import { buildLoipen, loipeTracksAt } from './loipen.js';
+import { buildLoipen } from './loipen.js';
 import { buildCrossCountry } from './cross-country.js';
 import { createSkiBodies, roadBodies } from './ski-avoid.js';
 import { buildSkiTheft } from './ski-theft.js';
@@ -33,7 +33,11 @@ import { createWeather, weatherSwitch, weatherText } from './weather.js';
 import { msg } from './messages.js';
 import { buildStreams } from './streams.js';
 import { buildShops } from './shops.js';
-import { buildBergbahnen } from './bergbahnen.js';
+import { buildBergbahnen, FUNICULAR_CONTROLS } from './bergbahnen.js';
+import { LIFT_CONTROLS, TRAM_CONTROLS } from './lift-lines.js';
+import { createLiftRides, liftLines } from './lift-rides.js';
+import { createLiftFigure } from './lift-figure.js';
+import { BERGBAHNEN } from './bergbahnen-data.js';
 import { buildAirObstacles } from './air-obstacles.js';
 import { buildTourRoutes } from './tour-routes.js';
 import { namesOverlay, createSummitLabels } from './names.js';
@@ -264,7 +268,7 @@ import { buildUnderwis } from './underwis.js';
 import { buildMedergerstrasse } from './medergerstrasse.js';
 import { buildSapuen } from './sapuen.js';
 import { buildSapuenerstrasse } from './sapuenerstrasse.js';
-import { placeOnTerrain, liftColliders, streamTerrain, placeTerrainBlocks, TERRAIN, releaseWaterLevel, refreshTerrainChunks, constrainToTunnel } from './terrain.js';
+import { placeOnTerrain, liftColliders, streamTerrain, placeTerrainBlocks, groundHeight, TERRAIN, releaseWaterLevel, refreshTerrainChunks, constrainToTunnel } from './terrain.js';
 import { WorldStreamer, groundBuilder, paintBuilder, trackBuilder, parkingBuilder, vectorGroundBuilder } from './world-stream.js';
 import { createLandmarkStream, loadLandmarkData } from './landmark-stream.js';
 import { createResidentialBuildings } from './residential-buildings.js';
@@ -282,10 +286,10 @@ import { LightingSystem } from './lighting.js';
 import { MapSystem } from './town-map.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
 import { leanWalk, recordStaticDraws } from './static-draws.js';
-import { createHorizon } from './horizon.js';
+import { createHorizon, hideBehindRelief } from './horizon.js';
 import { CityAudioSystem } from './audio-system.js';
 import { CarRadio } from './car-radio.js';
-import { createFrameGuard, createGpuFrameLoop, createSceneryQueue, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
+import { createFrameGuard, createGpuFrameLoop, framesAllowed, createSceneryQueue, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
 import { markWorldReady } from './world-ready.js';
 import { createWorldDrawBudget, precompileShaders, renderEmptyFrame } from './shader-warmup.js';
 import { setupPopovers, setupFigureMenu, setupCredits, blurClickedButtons } from './hud-dialogs.js';
@@ -300,7 +304,7 @@ import { isWinter, onSeasonChange, setSeason, setWinterBlend } from './season.js
 import { gameClock, dayText } from './game-clock.js';
 import { missionClockTime } from './mission-windows.js';
 import { buildFastForward } from './fast-forward.js';
-import { presetMinute, createSample, sampleDay, wearHoursAt } from './day-cycle.js';
+import { presetMinute, createSample, sampleDay, skiersOut, wearHoursAt } from './day-cycle.js';
 import { groomMap } from './groom-map.js';
 import { buildMissions } from './missions.js';
 import { buildGta, hasGtaState } from './gta.js';
@@ -549,11 +553,13 @@ async function initApp() {
   }
   // What is built once the town stands gets what the start-up build gives the static scenery: compacted, on WebGPU its
   // instances in storage buffers, its matrices set (the scene's are frozen)
+  let watchRelief = NOOP; // (what the relief may hide, once the start's scene stands: see `relief` below)
   const finishLateScenery = (roots) => {
     compact(roots);
     for (const root of roots) {
       if (renderer.backend.isWebGPUBackend) root.traverse((o) => { if (o.isInstancedMesh) o.instanceMatrix = new THREE.StorageInstancedBufferAttribute(o.instanceMatrix.array, 16); });
       root.updateMatrixWorld(true);
+      watchRelief(root);
     }
   };
   // The winter-only scenery: on the mobile profile (js/quality.js) only built once winter comes (trails and runs a
@@ -966,6 +972,13 @@ async function initApp() {
   controllerManager.setBuildingInteriors(liftColliders([...(cityBlocks.interiors || []).filter((b) => !replaced.has(b.id)), ...(landmarkBuildings.interiors || [])]));
   worldHooks.controllers = controllerManager; // (the cells built from now on hand their colliders over directly)
   if (!skipped('rhb')) controllerManager.setRailway(rhb); // the rhb mode drives one of the trains
+  // The lifts one can ride (js/lift-rides.js). `within`: the ride is skipped only to where the town is built (the mobile
+  // profile streams it in along the way; a jump beyond would have to reload the page, as a teleport does)
+  const lifts = createLiftRides({
+    lines: liftLines({ loops: LIFT_CONTROLS, trams: TRAM_CONTROLS, funiculars: FUNICULAR_CONTROLS, nameOf: (id) => BERGBAHNEN.ropeways.find((r) => r.id === id)?.name }),
+    ground: groundHeight, within: (x, z) => inWorld(x, z, -250)
+  });
+  controllerManager.setLifts(lifts, createLiftFigure(lifts));
   trafficBodies.push(controllerManager.snowcatTrafficBody); // the parked snow groomer is solid for the traffic
   // The cars that pull out of the bays along the streets and park in them (off: ?qset=skip:parkingTraffic)
   const parkingTraffic = skipped('parkingTraffic') ? null : createParkingTraffic({ traffic: trafficSystem, cm: controllerManager, trafficBodies });
@@ -982,7 +995,7 @@ async function initApp() {
     if (saved) {
       restored = true;
       for (const mode of Object.keys(controllerManager.entities)) {
-        if (mode === 'rhb' || mode === 'cargobike') continue; // the train is where the timetable has it
+        if (mode === 'rhb' || mode === 'lift' || mode === 'cargobike') continue; // the train is where the timetable has it
         const p = saved.entities?.[mode];
         if (!p || ![p.x, p.y, p.z, p.heading].every(Number.isFinite)) continue;
         controllerManager.setMode(mode);
@@ -1005,10 +1018,11 @@ async function initApp() {
 
   function savePlayerState() {
     try {
-      const entities = Object.fromEntries(Object.entries(controllerManager.entities).map(([mode, entity]) => [mode, {
+      // (on a lift: on foot at the station where the player got on, js/gta.js boardLift)
+      const entities = Object.fromEntries(Object.entries(controllerManager.entities).filter(([mode]) => mode !== 'lift').map(([mode, entity]) => [mode, {
         x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading
       }]));
-      localStorage.setItem(KEYS.playerState, JSON.stringify({ version: SAVE_VERSION, activeMode: controllerManager.activeMode, entities }));
+      localStorage.setItem(KEYS.playerState, JSON.stringify({ version: SAVE_VERSION, activeMode: controllerManager.activeMode === 'lift' ? 'person' : controllerManager.activeMode, entities }));
     } catch { /* Storage may be disabled or full. */ }
   }
 
@@ -1117,19 +1131,29 @@ async function initApp() {
   leanWalk(renderer);
   const staticDraws = QUALITY.staticDraws && renderer.backend.isWebGPUBackend
     ? recordStaticDraws(renderer, scene, { isStaticRoot: (o) => RECORDED_ROOTS.has(o.name) || bespokeBuildings.has(o), horizon: createHorizon(TERRAIN) }) : null;
-  if (staticDraws) {
+  const relief = !staticDraws && QUALITY.reliefCulling ? hideBehindRelief(createHorizon(TERRAIN)) : null;
+  if (staticDraws || relief) {
     // (drawn the usual way, but left out too where a mountain hides them: the terrain, the meadows' and water's clear
-    // surfaces, the brooks, the ranges around, the lifts' stations)
+    // surfaces, the brooks, the ranges around, the lifts' stations; where nothing is recorded all the rest that stands
+    // still from the start as well)
     const box = new THREE.Box3();
-    for (const name of ['TownGround', 'Streams', 'surroundings', 'Bergbahnen']) {
-      scene.getObjectByName(name)?.traverse((o) => {
-        if (!o.isMesh || (name === 'Bergbahnen' && o.name !== 'Lift terminals') || o.isInstancedMesh || !o.frustumCulled || o.material.positionNode) return;
-        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    const names = new Set(['TownGround', 'Streams', 'surroundings', 'Bergbahnen']);
+    if (relief) for (const name of ['TownBlocks', 'ResidentialShells', 'Street walls', 'StreetDetails', 'AirObstacles', 'HikingSignposts', 'Landwasser and RhB tunnels', 'LandmarkBuildings']) names.add(name);
+    const still = relief ? /^Lift (terminals|pylons)$/ : /^Lift terminals$/;
+    watchRelief = (root) => {
+      if (!names.has(root?.name)) return;
+      root.traverse((o) => {
+        if (!o.isMesh || (root.name === 'Bergbahnen' && !still.test(o.name)) || !o.frustumCulled || o.material.positionNode) return;
+        // (instances: only those that never move, and not the forest, which repacks its own)
+        if (o.isInstancedMesh && (!relief || o.userData.dynamic || o.instanceMatrix.usage === THREE.DynamicDrawUsage || o.parent?.parent?.name === 'Trees')) return;
+        const own = o.isInstancedMesh ? o : o.geometry;
+        if (!own.boundingBox) own.computeBoundingBox();
         o.updateWorldMatrix(true, false);
-        box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
-        if (Number.isFinite(box.min.x + box.max.y)) staticDraws.watch(o, box.clone());
+        box.copy(own.boundingBox).applyMatrix4(o.matrixWorld);
+        if (Number.isFinite(box.min.x + box.max.y)) (staticDraws || relief).watch(o, box.clone());
       });
-    }
+    };
+    for (const root of scene.children) watchRelief(root);
   }
   markInit('culling');
   await breathe();
@@ -1261,7 +1285,6 @@ async function initApp() {
   ]);
   const car = () => controllerManager.entities.car;
   const cat = () => controllerManager.entities.snowcat;
-  controllerManager.loipeTracks = loipeTracksAt; // (its track setter finds the Loipe's classic tracks)
   // The radio (js/car-radio.js): on from the start in the car, the groomer, the Rega helicopter, on the bike and under
   // the free paraglider (no mode of its own). No keys: the station shows in the speed cluster (js/hud-radio.js)
   let glidingNow = () => false; // (the free flight is built further down)
@@ -1373,6 +1396,7 @@ async function initApp() {
     lightning.setStorm(weatherNow.storm);
     audioSystem.setWeather(weatherNow.rain, weatherNow.wind);
     sampleDay(gameClock.minute, w, daySample);
+    bergbahnen.setSkiers?.(skiersOut(gameClock.minute, w), force); // (who rides up on the chairs)
     lightingSystem.applySample(daySample, w, force, weatherNow);
     colorGrade.applyLook(daySample, weatherNow);
     if (force) staticDraws?.refreshAll();
@@ -1425,6 +1449,7 @@ async function initApp() {
   const renderLocation = createLocationSign(elLocation, { roads: ROADS.map((r) => r.name), places: TOWN_LANDMARKS.map((l) => l.name) });
 
   function teleportTo(x, z, heading = Math.PI) {
+    if (controllerManager.activeMode === 'lift') selectMode('person'); // (off the lift: the chair goes on without)
     const destination = controllerManager.teleportActiveTo(x, z, heading);
     touchControls.reset();
     gamepadControls.reset();
@@ -1612,7 +1637,7 @@ async function initApp() {
   const missions = buildMissions(scene, { controllerManager, cameraSystem, selectMode, setVehiclePanel, holdClock, releaseClock, fastForward, teleportXZ: teleportTo, savePlayerState, audio: audioSystem, trafficBodies, traffic: trafficSystem, vbd, world, mapSystem, actions });
   // Getting in and out (js/gta.js): the player on foot takes the vehicles standing about (on a first visit by the
   // Bahnhof Davos Platz)
-  gta = buildGta({ scene, controllerManager, touchControls, actions, selectMode, rhb, missions, mapSystem, savePlayerState, traffic: trafficSystem, vbd, trafficBodies, audio: audioSystem });
+  gta = buildGta({ scene, controllerManager, touchControls, actions, selectMode, rhb, missions, mapSystem, savePlayerState, traffic: trafficSystem, vbd, trafficBodies, audio: audioSystem, lifts, veil: fastForward.behindVeil, cameraSystem });
   renderVehiclePanel(); // (a taken car, bus or quad ridden on from the save: its name in the cluster, not the van's)
   // the vehicles' interiors for the 'pov' camera (js/cockpit.js; lit by the sun and the sky alone, not by the lamps round the car)
   const cockpits = createCockpits({ controllerManager, cameraSystem, lights: [lightingSystem.sunLight, lightingSystem.hemiLight], clock: gameClock });
@@ -1653,8 +1678,8 @@ async function initApp() {
   liveButton?.addEventListener('click', () => { setLiveEnabled(!liveEnabled()); updateLiveButton(); });
   updateLiveButton();
   const travelNow = () => travelKind({
-    mode: controllerManager.activeMode,
-    passenger: !!controllerManager.rhbPassenger,
+    mode: controllerManager.activeMode === 'lift' ? 'rhb' : controllerManager.activeMode, // (the statistics count a lift as riding along)
+    passenger: !!controllerManager.rhbPassenger || controllerManager.activeMode === 'lift',
     body: gta?.takeover?.body,
     mission: missions.run?.def,
     // (a horn sledge mounted in a mission's middle, js/missions-sledge.js: the Fondue Night is on foot until its ride)
@@ -1740,7 +1765,7 @@ async function initApp() {
     if (xr?.presenting) { xr.update(dt); xrPadControls.update(dt); } // (the headset's controllers, js/xr.js)
     else gamepadControls.update(dt);
     // The trains first: in the rhb mode the player rides in one, and the controllers follow its cab this frame
-    rhb.update(dt, { player: controllerManager.getActiveEntity().position });
+    rhb.update(dt, { player: controllerManager.getActiveEntity().position, total: gameClock.total });
     bergbahnen.update(dt, cameraSystem.camera.position); // (the cabins far from the camera move every fourth frame)
     vbd.update(dt, { player: controllerManager.getActiveEntity().position, barriers: levelCrossings.bodies, camera: cameraSystem.camera.position, traffic: trafficSystem });
     levelCrossings.update(dt, { traffic: trafficSystem, buses: vbd.bodies, player: controllerManager.getActiveEntity(), mode: controllerManager.activeMode, camera: cameraSystem.camera.position,
@@ -1785,8 +1810,9 @@ async function initApp() {
     rainfall.update(cameraSystem.camera);
     lightning.update(realDt, cameraSystem.camera);
     skiBodies.update(dt); // whom the skiers give way to: the player, the vehicles standing about
-    crossCountry.update(dt, cameraSystem.camera, skiBodies.bodies);
-    { const at = cameraSystem.camera.position; winterHikers.update(dt, cameraSystem.camera, roadBodies(skiBodies.bodies, trafficBodies, trafficSystem.cars || [], at.x, at.z, 420, hikersMind)); }
+    const onTrails = skiersOut(gameClock.minute, gameClock.winterBlend, true); // (at night nobody is on skis)
+    crossCountry.update(dt, cameraSystem.camera, skiBodies.bodies, onTrails);
+    { const at = cameraSystem.camera.position; winterHikers.update(dt, cameraSystem.camera, roadBodies(skiBodies.bodies, trafficBodies, trafficSystem.cars || [], at.x, at.z, 420, hikersMind), onTrails); }
     mapSystem.update();
     summitLabels?.update(cameraSystem.camera, dt, !mapSystem.isFullMapOpen);
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
@@ -1807,7 +1833,7 @@ async function initApp() {
       const p = controllerManager.getActiveEntity().position;
       world.update(p.x, p.z, cameraSystem.camera.position);
     }
-    winterSports.update(dt, cameraSystem.camera, skiBodies.bodies); // skiers and snowboarders near the camera (winter only)
+    winterSports.update(dt, cameraSystem.camera, skiBodies.bodies, skiersOut(gameClock.minute, gameClock.winterBlend)); // skiers and snowboarders near the camera (winter only)
     if (!skipped('winter')) groomMap.update(dt, cameraSystem.camera.position, controllerManager); // the snow's wear, the groomer's tracks
     missions.update(dt, controllerManager, cameraSystem); // the mission's clock, progress and markers; else the pins in the world
     // the terrain chunks' full geometry near the camera, coarse farther (after the missions: a mission's own camera — the
@@ -1828,7 +1854,7 @@ async function initApp() {
     cockpits.update(dt); // the interior round the 'pov' camera, its needles and wheel (hung on the vehicle: before its matrices)
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
-    staticDraws?.update(cameraSystem.camera.position);
+    (staticDraws || relief)?.update(cameraSystem.camera.position);
 
     // Render frame via TSL RenderPipeline (SSR + Bloom)
     if (!warmedUp && !QUALITY.mobile) {
@@ -1920,7 +1946,7 @@ async function initApp() {
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
           shaderModules() { return shaderModuleStats(); },
-          drawBudget: drawBudget?.info, staticDraws,
+          drawBudget: drawBudget?.info, staticDraws, relief,
         };
         initTimings = null;
         loading.done();
@@ -2002,12 +2028,14 @@ async function initApp() {
     }, now);
   };
   const queue = renderer.backend.device?.queue;
-  if (QUALITY.oneFrameInFlight && queue?.onSubmittedWorkDone) {
+  if (QUALITY.framesInFlight && queue?.onSubmittedWorkDone) {
     // A slow shader compile can hold a frame for several seconds. Recovery handles a stuck queue without submitting
     // another copy of the scene while the first still holds its memory.
     renderer.info.autoReset = false; // (three.js resets its counts every tick, a skipped one would show nothing drawn)
+    let mostFrames = 1;
     const gpuFrames = createGpuFrameLoop({
       queue,
+      most: () => mostFrames,
       draw: (now) => {
         renderer.info.reset();
         frame(now);
@@ -2017,6 +2045,8 @@ async function initApp() {
         deviceGone(text, whenGone);
       }
     });
+    const allowFrames = () => { mostFrames = framesAllowed(QUALITY.framesInFlight, { settled: boot.finished, storage: localStorage }); };
+    setInterval(allowFrames, 2000);
     renderer.setAnimationLoop(gpuFrames.run);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) gpuFrames.visible(); });
   } else {

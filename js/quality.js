@@ -61,9 +61,10 @@ const PROFILES = {
     stagedDraws: false,
     releaseCpu: true, // drop the CPU copies of uploaded static geometry (?qset=releaseCpu:false keeps them)
     staticDraws: true, // the static town recorded once in render bundles and replayed (js/static-draws.js; ?qset=staticDraws:false to compare)
+    reliefCulling: true, // what a mountain hides is left out (js/horizon.js), recorded or not (?qset=reliefCulling:false to compare)
     flatDraws: false, // nothing drawn with an index buffer (see the mobile profile; js/gpu-memory.js flattenDraws)
     dropShaderModules: false, // a shader module only while its pipeline is made (see the mobile profile; js/gpu-memory.js)
-    oneFrameInFlight: false, // the next frame only once the GPU is through with the last (see the mobile profile)
+    framesInFlight: 0, // frames on the GPU at once at most (0: as many as the browser lets; see the mobile profile)
     terrainChunk: 64, // nodes a terrain chunk side (8 m a node: 512 m); the orthophotos come in tiles of 64
     terrainBlock: 4, // far off, this many chunks a side drawn as one (js/terrain.js; 0: never)
     compactGeometry: false, // share the static meshes' equal vertices and keep their normals in bytes (js/gpu-memory.js)
@@ -142,6 +143,7 @@ const PROFILES = {
     stagedDraws: true, // introduce new geometry and shaders over several WebGPU frames
     releaseCpu: true, // drop the CPU copies of uploaded static geometry (?qset=releaseCpu:false keeps them)
     staticDraws: false, // (render bundles untested in Safari's GPU process)
+    reliefCulling: true,
     compactGeometry: true,
     // (nothing drawn with an index buffer: Safari checks every indexed draw's indices on the GPU first, and its GPU
     // process, the one iOS kills first at 300 MB, held ~200 MB for the terrain's indexed chunks and ~100 MB for the
@@ -152,12 +154,14 @@ const PROFILES = {
     // (Safari's GPU process holds ~1.7 MB a shader module for as long as the page does, and three.js holds all of
     // them: ~90 MB here for modules the pipelines no longer need; js/gpu-memory.js dropShaderModules)
     dropShaderModules: true,
-    // (Safari's GPU process holds every frame in flight with all it draws: one at a time is ~30 MB less; js/main.js)
-    oneFrameInFlight: true,
+    // (Safari's GPU process holds every frame in flight with all it draws, ~30 MB each: never more than two. One at a
+    // time had the page and the GPU wait for each other: 25 ms a frame where two make 10.6. One still while the game
+    // loads, and for a day after the device lost its GPU: js/frame-guard.js framesAllowed; ?qset=framesInFlight:1)
+    framesInFlight: 2,
     // (chunks of 1024 m, 336 instead of 1344 meshes: Safari's web and GPU processes hold ~16 KB a GPU object whatever
     // its size; each chunk's orthophoto is composed of its 2 x 2 tiles, js/swissimage.js)
     terrainChunk: 128,
-    terrainBlock: 0,
+    terrainBlock: 2, // (168 of a frame's 850 draws were the terrain's chunks, most of them kilometres away)
     precompileAll: false, // (frustum culling off uploaded every vertex of the valley at once: only the start view's)
     clusterLights: [64, 64, 16, 16],
     // (an iPhone 13's GPU process died on a shader module at the start: no clustered light loop in every lit shader,
@@ -184,7 +188,7 @@ const PROFILES = {
 };
 // A VR headset (Meta Quest in its browser, or ?vr=1; js/xr.js): the phone's profile on the WebGL 2 backend, which is
 // the one three.js renders WebXR with. Its hooks for Safari's GPU process (flatDraws, dropShaderModules,
-// oneFrameInFlight) are WebGPU-only and off; the scene is drawn twice a frame at 72 Hz, so the town round about is
+// framesInFlight) are WebGPU-only and off; the scene is drawn twice a frame at 72 Hz, so the town round about is
 // smaller and the forest sparser still. ?qset= tunes it as any profile (xrScale: the eye buffers' scale, xrMultiview:
 // both eyes in one pass, xrVignette: the comfort vignette while moving).
 PROFILES.quest = {
@@ -195,7 +199,7 @@ PROFILES.quest = {
   stagedDraws: false,
   flatDraws: false,
   dropShaderModules: false,
-  oneFrameInFlight: false,
+  framesInFlight: 0,
   shaderLog: false,
   groundClasses: false, // (not tried on the headset yet)
   worldRadius: 1000,

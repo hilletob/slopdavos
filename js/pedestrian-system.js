@@ -12,6 +12,10 @@ import { gwrCount } from './gwr.js';
 // (1000 used to pile up, overlapping, on the few dozen walkable sidewalk lines near the Promenade.)
 const NUM_PEDS = QUALITY.pedestrians; // 260 (90 on the mobile profile, js/quality.js)
 const PED_SPACING = 8; // m of walking line per person placed on it; spawning never packs a line tighter than this
+// ... nor puts one more where CROWD people already are within CROWD_RADIUS m, nor into a connected piece of sidewalk that
+// holds one every PIECE_SPACING m of its two lines: some are closed pockets of a hundred metres, and filled up without
+// end from the streets round about (50 people within 10 m)
+const PIECE_SPACING = 6, CROWD = 4, CROWD_RADIUS = 12, BUNCH = 7;
 const MAX_CURB_QUEUE = 5; // people waiting on one side of a crosswalk, walking one way, before others go elsewhere
 // Some of Davos' sidewalk lines form small pockets that are easy to walk into but hard to leave (short stubs, curb
 // corners only linked one way) or curbs whose crosswalk rarely gets clear. Whoever has not got further than
@@ -73,6 +77,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       v: 0, // current speed, easing up to it and down to stops
       pause: 0,
       route: null,
+      piece: null, // the connected sidewalk it walks on
       nextRoute: null,
       nextLeg: 0,
       goalX: 0,
@@ -120,10 +125,29 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
 
   // Placed pedestrians per walking line, rebuilt once a frame before replenishing, so spawns spread out instead of
   // filling the few sidewalk lines near the focus.
-  const trackLoad = new Map();
+  const trackLoad = new Map(), loaded = new Set();
   function countTracks() {
     trackLoad.clear();
-    for (const p of peds) if (p.placed && p.route) trackLoad.set(p.route, (trackLoad.get(p.route) || 0) + 1);
+    for (const piece of loaded) piece.load = 0;
+    loaded.clear();
+    for (const p of peds) {
+      if (!p.placed || !p.route) continue;
+      trackLoad.set(p.route, (trackLoad.get(p.route) || 0) + 1);
+      if (p.piece) { p.piece.load++; loaded.add(p.piece); }
+    }
+  }
+  const pieceFull = (piece) => piece.load >= Math.max(1, piece.metres / PIECE_SPACING);
+  function crowded(x, z, most = CROWD, r = CROWD_RADIUS) {
+    let near = 0;
+    for (const q of peds) if (q.placed && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r && ++near >= most) return true;
+    return false;
+  }
+  // Walkers bunch at the ends of a sidewalk all the same: one of a bunch nobody sees goes elsewhere (one is looked at a
+  // frame)
+  let bunchCursor = 0, noRoom = 0;
+  function outOfBunch() {
+    const p = peds[bunchCursor = (bunchCursor + 1) % NUM_PEDS];
+    return p.placed && !p.conversation && !p.waiting && !p.node && crowded(p.x, p.z, BUNCH, 8) && !nearView(p.x, p.z, 2, PED_SPAWN_DISTANCE, p.surfaceY) ? p : null;
   }
   // How many people a walking line takes: one every PED_SPACING m where it runs between houses, one every
   // RURAL_SPACING m out of the villages (the Flüela and Landwasser roads, the side valleys), so that a pass road
@@ -147,6 +171,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       const share = built / samples;
       // (a fractional place is rounded up or down at random once per line, so short rural lines are mostly empty)
       cap = Math.floor(route.len * share / PED_SPACING + route.len * (1 - share) / RURAL_SPACING + Math.random());
+      if (pedRoutes.twinned(route)) cap = Math.ceil(cap / 2); // (the street's other direction has the same line)
       if (share > 0) cap = Math.max(1, cap);
     }
     trackCapacity.set(route, cap);
@@ -188,6 +213,8 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
         ? crosswalkTrack(nearSignals[Math.floor(Math.random() * nearSignals.length)])
         : nearEdges.length > 0 && sidewalkTrack(nearEdges[Math.floor(Math.random() * nearEdges.length)]);
       if (!ok || trackFull(track.route)) continue;
+      const piece = pedRoutes.piece(track.route);
+      if (pieceFull(piece)) continue;
       const along = (focusX - track.ax) * track.ux + (focusZ - track.az) * track.uz;
       const minT = Math.max(0, along - rMax), maxT = Math.min(track.len, along + rMax);
       if (minT > maxT) continue;
@@ -199,6 +226,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       if (d < rMin || d > rMax || (protectView && nearView(x, z, 2, PED_SPAWN_DISTANCE))) continue;
       if (player.active && Math.hypot(x - player.x, z - player.z) < 10) continue;
       if (crosswalk && track.node.curb.some((q) => Math.hypot(q.x - x, q.z - z) < QUEUE_GAP)) continue;
+      if (crowded(x, z)) continue;
       if (p.conversation) endConversation(p.conversation);
       Object.assign(p, track);
       p.t = t;
@@ -224,6 +252,9 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       p.rig.placed = false; // stands afresh where it now is
       p.placed = true;
       trackLoad.set(track.route, (trackLoad.get(track.route) || 0) + 1);
+      p.piece = piece;
+      piece.load++;
+      loaded.add(piece);
       if (crosswalk) atCurb(p);
       return true;
     }
@@ -696,7 +727,8 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     const heading = diving ? p.diveHeading : p.leap ? p.leap.heading : partner ? Math.atan2(partner.x - p.x, partner.z - p.z)
       : Math.abs(sideStep) > 0.01 ? Math.atan2(p.uz * Math.sign(sideStep), -p.ux * Math.sign(sideStep))
       : Math.atan2(p.ux * p.dir, p.uz * p.dir);
-    p.surfaceY = surfaceHeight(p.x, p.z, p.surfaceY);
+    // (out of sight every eighth frame: a few metres' walk at most)
+    if (draw || p.surfaceY === undefined || !(--p.groundIn > 0)) { p.surfaceY = surfaceHeight(p.x, p.z, p.surfaceY); p.groundIn = 8; }
     if (clips) {
       const f = p.rig.female;
       const want = partner ? (p.conversation.a === p ? clips.talk(f) : clips.listen(f)) : clips.idle(f);
@@ -728,15 +760,20 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
 
     for (const n of walkedNodes) n.walkers.length = 0;
     walkedNodes.length = 0;
-    let pedBudget = jump ? NUM_PEDS : 12;
+    let pedBudget = jump ? NUM_PEDS : noRoom > 0 ? 2 : 12;
+    noRoom--;
     countTracks();
+    const bunched = outOfBunch();
     for (let scanned = 0; scanned < NUM_PEDS && pedBudget > 0; scanned++) {
       const p = peds[pedCursor];
       pedCursor = (pedCursor + 1) % NUM_PEDS;
       const d = p.placed ? Math.hypot(p.x - focusX, p.z - focusZ) : Infinity;
-      if (d <= (jump ? NEAR_RADIUS : PED_RADIUS) && !stuck(p)) continue;
+      if (d <= (jump ? NEAR_RADIUS : PED_RADIUS) && p !== bunched && !stuck(p)) continue;
       pedBudget--;
-      if (spawnPed(p, jump ? 0 : 60, jump ? NEAR_RADIUS : 280, !jump) || !p.placed || d <= PED_RADIUS) continue;
+      if (spawnPed(p, jump ? 0 : 60, jump ? NEAR_RADIUS : 280, !jump) || !p.placed || (d <= PED_RADIUS && p !== bunched)) {
+        if (!p.placed) noRoom = 30; // (no room round about: looked for less eagerly for a while)
+        continue;
+      }
       // no room on the walks around (out of the villages): rather than walk on far away, they wait unplaced
       if (p.conversation) endConversation(p.conversation);
       p.placed = false;

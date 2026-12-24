@@ -22,6 +22,19 @@ function onSegment(a, b, x, z) {
   return { t, d: Math.hypot(a.x + ex * t - x, a.z + ez * t - z) };
 }
 
+/**
+ * The stop a train ({ dir, s: its front, served: the s of the stop it was last at }) runs to: of `stops` ([{ name, s }] in
+ * the order of its way) the next one that is open (`open(name)`), or null at the line's end. Decided once, as the train
+ * leaves the stop before (kept in t.leg): what opens or closes meanwhile, at midnight or by a jump of the clock, holds
+ * for the next train.
+ */
+export function nextStop(t, stops, open = () => true) {
+  if (!t.leg || t.leg.served !== t.served || t.leg.dir !== t.dir) {
+    t.leg = { served: t.served, dir: t.dir, stop: stops.find((q) => q.s > t.served + 1 && q.s > t.s - 1 && open(q.name)) || null };
+  }
+  return t.leg.stop;
+}
+
 // Graph of track points: [{ x, z, edges: [{ to, len, tunnel, bridge }] }]
 export function trackGraph(railways) {
   const ways = railways.filter((r) => r.kind === 'narrow_gauge' && r.pts.length >= 4)

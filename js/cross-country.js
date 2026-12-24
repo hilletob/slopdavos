@@ -14,6 +14,7 @@ import {
 import { worldReady } from './world-ready.js';
 import { HALT_FOR, pathFrame, speedToStop } from './ski-avoid.js';
 import { Victim } from './ski-victim.js';
+import { clockJumped } from './winter-sports.js';
 
 // Cross-country skiers on the Loipen in winter (js/loipen.js draws the trails; js/cross-country-routes.js runs the
 // traffic): classic skiers in the tracks (diagonal stride, double poling on the flat, a tuck downhill) and skaters on the
@@ -730,7 +731,7 @@ export function buildCrossCountry(scene) {
   });
   const positions = skiers.map(() => ({}));
 
-  let near = { stretches: [], total: 0 }, nearAt = null, refresh = 0, wasActive = false;
+  let near = { stretches: [], total: 0 }, nearAt = null, refresh = 0, wasActive = false, wasOut = 1;
   const frustum = new THREE.Frustum(), projView = new THREE.Matrix4(), sphere = new THREE.Sphere();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), tipDir = new THREE.Vector3(), out = new THREE.Vector3();
   const stats = { active: 0, drawn: 0, near: 0, classic: 0, skate: 0, techniques: {} };
@@ -837,7 +838,9 @@ export function buildCrossCountry(scene) {
     return out;
   };
 
-  api.update = function update(dt, camera, bodies = []) {
+  /** `share`: how many of the day's skiers are out (js/day-cycle.js skiersOut: 0 at night .. 1). Those too many leave where
+   *  nobody sees it, all at once when the clock jumps. A race asks no clock */
+  api.update = function update(dt, camera, bodies = [], share = 1) {
     if (winter.value < 0.5 || !net.trails.length || !api.enabled) {
       if (wasActive) deactivate();
       wasActive = false;
@@ -845,24 +848,35 @@ export function buildCrossCountry(scene) {
     }
     dt *= api.timeScale;
     const cam = camera.position;
+    projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(projView);
     if (api.race) runRace(dt);
     else {
     if (raceWas) { deactivate(); raceWas = false; nearAt = null; wasActive = false; }
     // The trail near the camera (refreshed every second, or at once after a jump)
     refresh -= dt;
-    const moved = nearAt ? Math.hypot(cam.x - nearAt.x, cam.z - nearAt.z) : Infinity;
-    if (refresh <= 0 || moved > 120 || !wasActive) {
+    const moved = nearAt ? Math.hypot(cam.x - nearAt.x, cam.z - nearAt.z) : Infinity, anew = clockJumped(wasOut, share, dt);
+    wasOut = share;
+    if (refresh <= 0 || moved > 120 || !wasActive || anew) {
       near = nearbyStretches(net, cam.x, cam.z, RADIUS);
-      const fill = moved > 400 || !wasActive; // (after a jump the skiers are placed anywhere around)
+      const fill = moved > 400 || !wasActive || anew; // (after a jump the skiers are placed anywhere around)
       nearAt = { x: cam.x, z: cam.z };
       refresh = 1;
-      const want = Math.min(MAX, Math.floor(near.total * PER_METRE));
+      const want = Math.min(MAX, Math.floor(near.total * PER_METRE * share));
       let count = 0;
       for (const sk of skiers) {
         if (!sk.active) continue;
         const p = skierPosition(sk, positions[sk.id]);
         if (Math.hypot(p.x - cam.x, p.z - cam.z) > RADIUS * 1.15) sk.active = false;
         else count++;
+      }
+      for (let i = skiers.length - 1; i >= 0 && count > want; i--) {
+        const sk = skiers[i];
+        if (!sk.active) continue;
+        const p = positions[sk.id];
+        sphere.center.set(p.x, groundAt(p.x, p.z) + 1, p.z); sphere.radius = 3;
+        if (!anew && Math.hypot(p.x - cam.x, p.z - cam.z) < 450 && frustum.intersectsSphere(sphere)) continue;
+        sk.active = false; count--;
       }
       for (const sk of skiers) {
         if (count >= want) break;
@@ -903,8 +917,6 @@ export function buildCrossCountry(scene) {
     }
 
     // Poses for the skiers in view
-    projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(projView);
     for (const l of lods) l.count = 0;
     if (robbed.length) walkers(dt, cam, bodies);
     let skis = 0, poles = 0, active = 0, classic = 0;

@@ -52,6 +52,17 @@ test('only a taxi takes passengers: one of the traffic, whatever its body; no ot
   for (const body of [null, { kind: 'traffic', bodyType: 'sedan', v: {} }, { kind: 'traffic', bodyType: 't3', v: {} }, { kind: 'traffic', bodyType: 'taxi', police: true }, { kind: 'bus' }, { kind: 'quad' }, { kind: 'garage', bodyType: 'gt' }]) assert.ok(!isTaxi(body), JSON.stringify(body));
 });
 
+test('the taxi: nobody wants to go to a place that is closed now', () => {
+  const places = [{ name: 'Bahnhof A', x: 1000, z: 0, station: 'A' }, { name: 'B', x: 1100, z: 0 }];
+  for (const [closed, to] of [['A', 'B'], [null, 'Bahnhof A']]) {
+    const taxi = createTaxi({ places, hailSpot: (p) => ({ x: p.x + 100, z: p.z, yaw: 0 }), open: (q) => q.station !== closed || !closed, rnd: () => 0 });
+    const p = { x: 0, z: 0, speed: 10, heading: Math.PI / 2, driving: true };
+    for (let i = 0; i < 100 && taxi.state !== 'hail'; i++) if (taxi.step(1, p)?.type === 'hail') break;
+    Object.assign(p, { x: 97, speed: 0 });
+    assert.equal(taxi.step(1, p).fare.to.name, to);
+  }
+});
+
 test('the taxi: a hail for a driver, the pickup when stopped beside them, the fare and the tip when stopped at the place', () => {
   const places = [{ name: 'Hotel Test', x: 1000, z: 0 }];
   const taxi = createTaxi({ places, hailSpot: (p) => ({ x: p.x + 100, z: p.z, yaw: 0 }), rnd: () => 0 });

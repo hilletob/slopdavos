@@ -443,6 +443,7 @@ export function buildStreams(scene) {
   if (cells.length) group.add(...cells);
   // Hide the cells too far off for their strips to show, from the view camera of every scene render (the shadow
   // cascades are orthographic and keep the view's)
+  const was = { x: Infinity, y: 0, z: 0, k: 0, under: false }; // (the view they were last looked over for)
   const prevBeforeRender = scene.onBeforeRender;
   scene.onBeforeRender = function (renderer, scn, camera, target) {
     prevBeforeRender.call(this, renderer, scn, camera, target);
@@ -451,6 +452,9 @@ export function buildStreams(scene) {
     const e = camera.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14];
     const k = camera.projectionMatrix.elements[5] * (renderer.domElement?.clientHeight || 800) / 2 / MIN_PX; // px per metre at 1 m
     const snowedUnder = winter.value >= 1; // (the small creeks, fully faded out: not drawn at all)
+    // (the ~500 cells are looked over again once the camera has gone a metre: standing still nothing changes)
+    if (snowedUnder === was.under && k === was.k && Math.abs(cx - was.x) + Math.abs(cy - was.y) + Math.abs(cz - was.z) < 1) return;
+    was.x = cx; was.y = cy; was.z = cz; was.k = k; was.under = snowedUnder;
     for (const mesh of cells) {
       if (snowedUnder && mesh.userData.small) { mesh.visible = false; continue; }
       const { min, max } = mesh.geometry.boundingBox;

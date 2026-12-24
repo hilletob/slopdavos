@@ -74,7 +74,7 @@ test('the steps\' titles made as their modules load say themselves in both langu
   says(step('ice-minigolf', 'hole5'), 'Hole 5: The players\u2019 tunnel (par 2)', 'Loch 5: Der Spielertunnel (Par 2)');
   says(step('speed-skating', 'lap1'), 'Lap 1 of 2', 'Runde 1 von 2');
   says(step('speed-skating', 'lap2'), 'Lap 2 of 2: to the finish', 'Runde 2 von 2: ins Ziel');
-  says(step('hockey-penalty', 'penalty3'), 'Penalty 3 of 5', 'Penalty 3 von 5');
+  says(step('hockey-penalty', 'period3'), 'Period 3 of 3', '3. Drittel von 3');
   says(step('ski-slalom', 'gates'), 'Through the 24 gates', 'Durch alle 24 Tore');
   says(step('big-air', 'jump2'), 'Jump 2 of 3', 'Sprung 2 von 3');
   says(step('dischma-loipe', 'groom'), 'Groom 90 % of the trail', '90 % der Loipe präparieren');
@@ -438,22 +438,20 @@ test('the rope park and the Seehofseeli translate names, intros and generated te
   assert.equal(t('Hockey on the Seehofseeli'), 'Hockey auf dem Seehofseeli');
   assert.match(t('Dusk on the Seehof Seeli, the little pond.'), /^Abenddämmerung/);
   // (the ways to go are made with msg(), js/messages.js: made by the mission, then translated)
-  const { SEILPARK_MISSION, POND_MISSION, ROPE_LEGS, ROPE_LADDER, POND, pondLine, carabinersText } = await import('../js/missions-data-outdoor.js');
+  const { SEILPARK_MISSION, POND_MISSION, ROPE_LEGS, ROPE_LADDER, POND, createPondMatch, pondLine, carabinersText } = await import('../js/missions-data-outdoor.js');
   const rope = SEILPARK_MISSION.createState(), byId = (m, id) => m.objectives.find((o) => o.id === id);
   says(byId(SEILPARK_MISSION, 'crossing1').check({}, { ...rope, stage: 'deck', st: 0, clips: 1, block: 0 }).text, 'Clip your carabiners: Space (1/2)', 'Karabiner einhängen: Space (1/2)');
   says(carabinersText(1), 'Carabiners 1/2', 'Karabiner 1/2');
   says(byId(SEILPARK_MISSION, 'crossing1').check({}, { ...rope, stage: 'cross', st: 0, s: ROPE_LEGS[0].len - 12 }).text, '12 m to the next deck', '12 m bis zur nächsten Plattform');
   says(byId(SEILPARK_MISSION, 'ladder').check({ x: ROPE_LADDER.x + 30, z: ROPE_LADDER.z }, rope).text, '30 m to the ladder', '30 m bis zur Leiter');
-  says(byId(POND_MISSION, 'spot').check({ x: POND.spot.x + 25, z: POND.spot.z }).text, '25 m to the face-off', '25 m bis zum Bully');
   says(SEILPARK_MISSION.summary({ ...rope, falls: 1, forgot: 0, crash: false })[0], '1 fall · 0 forgotten · soft landing', '1 Sturz · 0 vergessen · weiche Landung');
   says(SEILPARK_MISSION.summary({ ...rope, falls: 2, forgot: 1, crash: true })[0], '2 falls · 1 forgotten · mattress at full speed', '2 Stürze · 1 vergessen · mit vollem Tempo in die Matte');
-  says(pondLine({ us: 2, them: 1, sudden: false, clock: POND.clockS - 125 }), 'You 2 : 1 Locals · 2:05', 'Du 2 : 1 Einheimische · 2:05');
-  says(pondLine({ us: 3, them: 3, sudden: true, clock: POND.clockS }), 'You 3 : 3 Locals · next goal wins', 'Du 3 : 3 Einheimische · das nächste Tor entscheidet');
-  const pond = (o) => POND_MISSION.summary({ game: { us: 5, them: 2, myGoals: 3, myAssists: 0, ...o } })[0];
-  says(pond({}), 'Won 5 : 2 · your goals: 3', 'Gewonnen 5 : 2 · deine Tore: 3');
-  says(pond({ myAssists: 1 }), 'Won 5 : 2 · your goals: 3 · assists: 1', 'Gewonnen 5 : 2 · deine Tore: 3 · Assists: 1');
-  says(pond({ us: 2, them: 2 }), 'Drawn 2 : 2 · your goals: 3', 'Unentschieden 2 : 2 · deine Tore: 3');
-  assert.equal(t('Body check: the puck is loose!'), 'Bodycheck: Der Puck ist frei!');
+  says(pondLine({ ...createPondMatch(1), us: 2, them: 1, clock: POND.clockS - 125 }), 'You 2 : 1 Locals · 2:05', 'Du 2 : 1 Einheimische · 2:05');
+  says(pondLine({ ...createPondMatch(1), us: 3, them: 3, sudden: true, clock: POND.clockS }), 'You 3 : 3 Locals · next goal wins', 'Du 3 : 3 Einheimische · das nächste Tor entscheidet');
+  const pond = (o, stats) => POND_MISSION.summary({ game: { ...createPondMatch(1), us: 5, them: 2, stats: { shots: [9, 4], steals: 6, checks: 1, myGoals: 3, myAssists: 0, ...stats }, ...o } });
+  says(pond({}, { myAssists: 1 })[0], 'Won 5 : 2 · your goals: 3 · assists: 1', 'Gewonnen 5 : 2 · deine Tore: 3 · Assists: 1');
+  says(pond({ us: 2 })[0], 'Drawn 2 : 2 · your goals: 3 · assists: 0', 'Unentschieden 2 : 2 · deine Tore: 3 · Assists: 0');
+  says(pond({})[1], 'Shots 9 : 4 · pucks won: 6 · body checks: 1', 'Schüsse 9 : 4 · Pucks erobert: 6 · Bodychecks: 1');
   const { scoreText } = await import('../js/missions-data.js');
   says(scoreText(POND_MISSION, 3), '3 goals ahead', '3 Tore Vorsprung');
   says(scoreText(POND_MISSION, 1), '1 goals ahead', '1 Tor Vorsprung');
@@ -557,12 +555,12 @@ test('the end panels: failed and aborted, the awards, the score units and the su
   // (the scores with their units, js/missions-data.js scoreText: in the medals' limits, the best and the splits too)
   {
     const { scoreText } = await import('../js/missions-data.js');
-    const { HOCKEY_PENALTY_MISSION: penalties, CURLING_MISSION: curling } = await import('../js/missions-data-ice.js');
+    const { HOCKEY_PENALTY_MISSION: match, CURLING_MISSION: curling } = await import('../js/missions-data-ice.js');
     const { DAVOS_NORDIC_MISSION: nordic } = await import('../js/missions-data-sport.js');
     const { POND_MISSION: pond } = await import('../js/missions-data-outdoor.js');
     const { RESORT_MISSIONS } = await import('../js/missions-data-resort.js');
-    says(scoreText(penalties, 3), '3 goals', '3 Tore');
-    says(scoreText(penalties, 1), '1 goals', '1 Tor');
+    says(scoreText(match, 3), '3 goals ahead', '3 Tore Vorsprung');
+    says(scoreText(match, 1), '1 goals ahead', '1 Tor Vorsprung');
     says(scoreText(curling, 7), '7 points', '7 Punkte');
     says(scoreText(nordic, 80), '80 WC pts', '80 Weltcup-Punkte');
     says(scoreText(RESORT_MISSIONS.find((m) => m.scoreUnit === 'skiers'), 1), '1 skiers', '1 Skifahrer');
@@ -928,9 +926,10 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
   says(ICE_TEXT.aim((2 * Math.PI) / 180), 'Aim +2.0°', 'Richtung +2.0°');
   says(ICE_TEXT.inHouse(1), 'In the house: 1 points', 'Im Haus: 1 Punkt');
   says(ICE_TEXT.inHouse(4), 'In the house: 4 points', 'Im Haus: 4 Punkte');
-  const shootout = HOCKEY_PENALTY_MISSION.createState().game;
-  says(HOCKEY_PENALTY_MISSION.objectives[0].check({}, { game: { ...shootout, attempt: 1, results: ['save'], goals: 2 } }).text, 'Saved by the goalie · 2 goals', 'Vom Goalie gehalten · 2 Tore');
-  says(HOCKEY_PENALTY_MISSION.objectives[0].check({}, { game: { ...shootout, attempt: 1, results: ['goal'], goals: 1 } }).text, 'GOAL! · 1 goal', 'TOR! · 1 Tor');
+  const game = HOCKEY_PENALTY_MISSION.createState().game, panel = (over) => HOCKEY_PENALTY_MISSION.objectives[0].check({}, { game: { ...game, ...over } });
+  says(panel({ us: 2, them: 1, period: 2, clock: 25.2 }).text, 'HCD 2 : 1 ZSC · 2nd period · 0:35', 'HCD 2 : 1 ZSC · 2. Drittel · 0:35');
+  says(panel({ us: 2, them: 2, phase: 'so', so: { side: 0, us: ['goal'], them: ['save'] } }).text, 'HCD 2 : 2 ZSC · penalties ● / ○', 'HCD 2 : 2 ZSC · Penaltys ● / ○');
+  says(HOCKEY_PENALTY_MISSION.summary({ game: { ...game, us: 4, them: 2 } })[0], 'Won 4 : 2 · your goals: 0 · assists: 0', 'Gewonnen 4 : 2 · deine Tore: 0 · Assists: 0');
   // the sections' tips (the objectives' hints while nothing else needs saying) and the key bars' labels
   const tips = [HORN_SLEDGE_MISSION, TOBOGGAN_MISSION].flatMap((m) => {
     const st = m.createState(), s = m.start;
@@ -939,11 +938,17 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
   const words = [
     ...tips, 'steer · lean', 'brake (with A/D: tight turn)', 'duck · push off', 'push off', 'hold: brake', 'lean into the bend',
     'tuck', 'carve · in the air: spin', 'tuck, brake · in the air: flip', 'hold and let go: jump · in the air: grab', 'Down to the kicker: tuck (W) for speed',
-    'Missed the kicker', 'Try again: this one does not count', 'Back up for the next jump …', 'Push', 'GLOVE SAVE', 'off target', 'Curl ↺ left',
+    'Missed the kicker', 'Try again: this one does not count', 'Back up for the next jump …', 'Push', 'Curl ↺ left',
     'Hogged: short of the hog line, removed', 'Wrong way: the race runs counter-clockwise', 'Sweep: hold Space',
     'hold: spray', 'walk backwards', 'hold: transceiver check', 'kick turn', 'hold: next step', 'hold: probe · dig'
   ];
   for (const w of words) assert.notEqual(t(w), w, `"${w}" has its German`);
+  // (everything the hockey's runtime calls out, js/missions-hockey.js: the flashes, the big words, the hints)
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../js/missions-hockey.js', import.meta.url), 'utf8');
+  const calls = source.split('\n').filter((l) => /(flash|shout)\(run, |for \(const line of|_?(shoot|pass) = \{/.test(l)).flatMap((l) => [...l.matchAll(/'([^']*)'/g)].map((m) => m[1])).filter((w) => /^[A-Z]/.test(w));
+  assert.ok(calls.length > 40, `${calls.length} texts`);
+  for (const w of new Set(calls)) if (!['Pass', 'Sprint'].includes(w)) assert.notEqual(t(w), w, `"${w}" has its German`);
   setLanguage('en');
 });
 

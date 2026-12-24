@@ -97,7 +97,7 @@ export function at(line, s, out = {}) {
 // A shuttle (funicular cars, aerial tramway cabins): s runs 0 → len → 0, with acceleration, a top speed and a dwell at
 // each end. Returns { s, v (signed m/s), a } after `dt`.
 export function shuttle(len, vmax, accel = 0.6, dwell = 40) {
-  const st = { s: Math.random() * len, dir: 1, v: 0, wait: 0, a: 0 };
+  const st = { s: Math.random() * len, dir: 1, v: 0, wait: 0, a: 0, len, dwell, vmax };
   st.update = (dt) => {
     if (st.held) return st; // (a mission drives it: js/missions-parsenn.js, FUNICULAR_CONTROLS)
     if (st.wait > 0) { st.wait -= dt; st.v = 0; st.a = 0; return st; }

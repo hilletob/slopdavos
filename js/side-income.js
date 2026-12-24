@@ -73,7 +73,7 @@ export function pickDestination(places, from, rnd = Math.random) {
 /**
  * The taxi's state machine. `places`: [{ name, x, z }] the passengers know; `hailSpot(player)`: where someone can
  * stand at the roadside ahead ({ x, z, yaw }) or null; `snap(place)`: the point on the road by a place ({ x, z }) or
- * null when there is no road there.
+ * null when there is no road there; `open(place)`: whether anybody goes there now.
  * step(dt, player) every frame, player { x, z, speed, heading, driving (in a car that can be a taxi) }: returns what
  * happened just now, or null:
  *   { type: 'hail', hail }             someone waves at hail { x, z, yaw }
@@ -82,7 +82,7 @@ export function pickDestination(places, from, rnd = Math.random) {
  *   { type: 'paid', fare, tip, total } set down at the place
  *   { type: 'left', fare }             the driver got out on the way: the ride is over, nothing is paid
  */
-export function createTaxi({ places, hailSpot, snap = (p) => p, rnd = Math.random }) {
+export function createTaxi({ places, hailSpot, snap = (p) => p, open = () => true, rnd = Math.random }) {
   let state = 'idle', wait = TAXI.firstWait, hail = null, fare = null;
   const pause = () => TAXI.pauseMin + rnd() * (TAXI.pauseMax - TAXI.pauseMin);
   const idle = (seconds) => { state = 'idle'; hail = null; fare = null; wait = seconds; };
@@ -108,7 +108,7 @@ export function createTaxi({ places, hailSpot, snap = (p) => p, rnd = Math.rando
         // (a few tries: a place with no road beside it is no place for a taxi)
         let to = null;
         for (let i = 0; i < 4 && !to; i++) {
-          const place = pickDestination(places, hail, rnd);
+          const place = pickDestination(places.filter(open), hail, rnd);
           const at = place && snap(place);
           if (at) to = { name: place.name, x: at.x, z: at.z };
         }

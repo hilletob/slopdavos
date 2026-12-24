@@ -7,6 +7,7 @@ import { winter } from './season.js';
 import { winterTrails, TRAIL_LIFT } from './winter-hikes.js';
 import { worldReady } from './world-ready.js';
 import { walkersAside } from './ski-avoid.js';
+import { clockJumped } from './winter-sports.js';
 
 // Winter hikers on the Winterwanderwege (js/winter-hikes.js draws the trails): people in down jackets, beanies,
 // mittens and boots, strolling at 1.1-1.4 m/s alone, in pairs or threes, keeping right, some with trekking poles,
@@ -334,7 +335,7 @@ export function buildWinterHikers(scene) {
     dog: null, offset: 0, onRoad: false, dogPhase: 0, dogColor: new THREE.Color(), leadColor: new THREE.Color(), dogScale: 1, inView: false
   }));
 
-  let near = { stretches: [], total: 0 }, nearAt = null, refresh = 0, wasActive = false;
+  let near = { stretches: [], total: 0 }, nearAt = null, refresh = 0, wasActive = false, wasOut = 1;
   const frustum = new THREE.Frustum(), projView = new THREE.Matrix4(), sphere = new THREE.Sphere();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), v3 = new THREE.Vector3(), dir3 = new THREE.Vector3();
   const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
@@ -437,7 +438,9 @@ export function buildWinterHikers(scene) {
     return true;
   }
 
-  api.update = function update(dt, camera, bodies = []) {
+  /** `out`: how many of the day's walkers are out (js/day-cycle.js skiersOut: these paths have no lamps). Those too many
+   *  leave where nobody sees it, all at once when the clock jumps */
+  api.update = function update(dt, camera, bodies = [], out = 1) {
     if (winter.value < 0.5 || !trails.length || !api.enabled) {
       if (wasActive) deactivate();
       wasActive = false;
@@ -450,10 +453,11 @@ export function buildWinterHikers(scene) {
     // The trail near the camera (every second, or at once after a jump); groups that have fallen behind are dropped,
     // new ones turn up out of sight
     refresh -= dt;
-    const moved = nearAt ? Math.hypot(cam.x - nearAt.x, cam.z - nearAt.z) : Infinity;
-    if (refresh <= 0 || moved > 120 || !wasActive) {
+    const moved = nearAt ? Math.hypot(cam.x - nearAt.x, cam.z - nearAt.z) : Infinity, anew = clockJumped(wasOut, out, dt);
+    wasOut = out;
+    if (refresh <= 0 || moved > 120 || !wasActive || anew) {
       near = nearbyStretches(trails, cam.x, cam.z, RADIUS);
-      const fill = moved > 400 || !wasActive;
+      const fill = moved > 400 || !wasActive || anew;
       nearAt = { x: cam.x, z: cam.z };
       refresh = 1;
       for (const g of groups) {
@@ -461,8 +465,16 @@ export function buildWinterHikers(scene) {
         const p = trailPoint(g.trail, g.s, tp, g.hint);
         if (Math.hypot(p.x - cam.x, p.z - cam.z) > RADIUS * 1.15) g.active = false;
       }
-      const want = Math.min(MAX, Math.floor(near.total * PER_METRE));
+      const want = Math.min(MAX, Math.floor(near.total * PER_METRE * out));
       let count = activeWalkers();
+      for (let i = groups.length - 1; i >= 0 && count > want; i--) {
+        const g = groups[i];
+        if (!g.active) continue;
+        const p = trailPoint(g.trail, g.s, tp, g.hint);
+        sphere.center.set(p.x, groundHeight(p.x, p.z) + 1, p.z); sphere.radius = 4;
+        if (!anew && Math.hypot(p.x - cam.x, p.z - cam.z) < 450 && frustum.intersectsSphere(sphere)) continue;
+        g.active = false; count -= g.size;
+      }
       for (const g of groups) {
         if (count >= want) break;
         if (g.active) continue;

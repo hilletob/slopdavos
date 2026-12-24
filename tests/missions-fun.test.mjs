@@ -291,7 +291,7 @@ test('gondola: pieces slide towards the front by themselves; the clock ends the 
   assert.equal(m.objectives[1].check(frame(), { game: g }).done, true);
 });
 
-const STOPS = [{ name: 'Davos Wolfgang', s: 872 }, { name: 'Davos Dorf', s: 4507 }, { name: 'Davos Kongress/Eisstadion', s: 5884 }, { name: 'Davos Platz', s: 7169 }];
+const STOPS = [{ name: 'Davos Wolfgang', s: 872 }, { name: 'Davos Dorf', s: 4507 }, { name: 'Davos Platz', s: 7169 }];
 
 test('RhB: the speed limits by section, the timetable from distance and speed', () => {
   const sec = rhbSpeedSections(STOPS);
@@ -300,16 +300,17 @@ test('RhB: the speed limits by section, the timetable from distance and speed', 
   assert.equal(rhbLimitAt(sec, 2500), 45, 'the bends by the lake');
   assert.equal(rhbLimitAt(sec, 4507), 40, 'Davos Dorf');
   assert.equal(rhbLimitAt(sec, 5300), 50, 'through the town');
-  assert.equal(rhbLimitAt(sec, 5884), 40, 'the halt');
+  assert.equal(rhbLimitAt(sec, 5884), 50, 'no halt at Kongress/Eisstadion: trains call there during the WEF only');
   // the fastest run: more than the distance at the limit allows, less than half that speed
   const run = rhbRunTime(sec, 872, 4507);
   assert.ok(run > 3635 / (60 / 3.6) && run < 3635 / (30 / 3.6), `${run} s`);
   const tt = rhbTimetable(STOPS, sec);
-  assert.deepEqual(tt.map((s) => s.name), ['Davos Dorf', 'Davos Kongress/Eisstadion', 'Davos Platz']);
+  assert.deepEqual(tt.map((s) => s.name), ['Davos Dorf', 'Davos Platz']);
+  assert.deepEqual([RHB_DRIVE.from, ...RHB_DRIVE.stops], STOPS.map((s) => s.name));
   for (const s of tt) assert.equal(s.arrive % 5, 0);
   assert.ok(tt[0].arrive > run, 'a margin over the fastest run');
   assert.ok(tt[1].arrive > tt[0].depart && tt[0].depart - tt[0].arrive >= RHB_DRIVE.dwell);
-  assert.equal(tt[2].depart, null);
+  assert.equal(tt[1].depart, null);
 });
 
 test('RhB: a stop scores punctuality, the stop board and the doors', () => {
@@ -344,8 +345,8 @@ function drive(d, { error = 0, late = 0, dwell = 25, speed = 10 }) {
 test('RhB: a clean run makes gold; late, sloppy or speeding runs less', () => {
   const clean = drive(createRhbDrive(STOPS), {});
   assert.ok(clean.done);
-  assert.equal(clean.results.length, 3);
-  assert.equal(rhbDriveScore(clean), 750);
+  assert.equal(clean.results.length, 2);
+  assert.equal(rhbDriveScore(clean), 500);
   const def = FUN_MISSIONS[2];
   assert.equal(medalFor(def.score({ drive: clean }), def.medals, true), 'gold');
   for (const o of def.objectives) assert.equal(o.check(frame({ mode: 'rhb' }), { drive: clean }).done, true);
@@ -370,10 +371,10 @@ test('RhB: running through a station misses it; the halt counts only within the 
   assert.equal(d.results[0].total, 0);
   // the last stop: done once the train has stood a few seconds
   const e = createRhbDrive(STOPS);
-  e.index = 2;
-  rhbDriveStep(e, { t: 660, s: STOPS[3].s + 0.4, speed: 0, dt: 0.1 });
+  e.index = 1;
+  rhbDriveStep(e, { t: 660, s: STOPS[2].s + 0.4, speed: 0, dt: 0.1 });
   assert.equal(e.phase, 'halt');
-  for (let i = 0; i < 40; i++) rhbDriveStep(e, { t: 660 + i * 0.1, s: STOPS[3].s + 0.4, speed: 0, dt: 0.1 });
+  for (let i = 0; i < 40; i++) rhbDriveStep(e, { t: 660 + i * 0.1, s: STOPS[2].s + 0.4, speed: 0, dt: 0.1 });
   assert.ok(e.done);
   assert.equal(e.results[0].doors, 50);
 });

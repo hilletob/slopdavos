@@ -1209,12 +1209,7 @@ function createTreeMaterial(leafAtlas) {
     const bob = sin(time.mul(2.1).add(g.x.mul(0.9)).add(g.z.mul(0.7)).add(phase)).mul(0.05).mul(aTree.z).mul(strength);
     // leaves flutter, every card on its own
     const flutter = sin(time.mul(8.0).add(aTree.w.mul(37.0)).add(g.y.mul(2.0))).mul(0.03).mul(isLeaf).mul(aTree.z).mul(strength.add(0.25));
-    // Geometries holding both variants of a level (trees.js mergeVariants: aTree.w + 4 on variant 0, + 2 on variant
-    // 1) keep the tree's own variant (aTreeData.w's fraction past 0.5: variant 1) and collapse the other to a point
-    const merged = step(1.5, aTree.w);
-    const vertexVariant = merged.mul(step(aTree.w, 3.5));
-    const keep = float(1.0).sub(merged.mul(abs(vertexVariant.sub(step(0.5, rnd)))));
-    return p.add(sway).add(vec3(0.0, bob, 0.0)).add(normalLocal.mul(flutter)).mul(keep);
+    return p.add(sway).add(vec3(0.0, bob, 0.0)).add(normalLocal.mul(flutter));
   })();
 
   // Coverage: leaf cards from the atlas; bark is opaque from outside (its back faces are dropped)
@@ -1250,7 +1245,8 @@ function createTreeMaterial(leafAtlas) {
   mat.normalNode = normalViewGeometry;
 
   // Sky light: street-canyon occlusion, deep inside the crown far less
-  mat.aoNode = canyonSkyAONode().mul(crownAO.mul(0.75).add(0.25));
+  // (a quarter at the innermost left the whole shaded side of a spruce black)
+  mat.aoNode = canyonSkyAONode().mul(crownAO.mul(0.5).add(0.5));
 
   // Light through the leaves: yellow-green, strongest out on the thin shell
   mat.translucencyNode = aData.xyz.mul(vec3(1.0, 1.2, 0.45)).mul(leaf.r.mul(1.5)).mul(crownAO.mul(0.8).add(0.2)).mul(isLeaf);

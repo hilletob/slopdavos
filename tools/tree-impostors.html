@@ -1,0 +1,113 @@
+<!doctype html><meta charset="utf-8"><title>tools/bake-tree-impostors.sh</title>
+<!-- The page behind tools/bake-tree-impostors.sh: draws every near tree model of js/trees.js as the pictures its distant
+     cards show (js/tree-impostors.js), and leaves them in globalThis.baked = { png, manifest } -->
+<script>
+(async () => {
+  const html = await (await fetch('../play.html')).text();
+  const map = Object.assign(document.createElement('script'), { type: 'importmap', textContent: html.match(/<script type="importmap">([^]*?)<\/script>/)[1] });
+  document.head.append(map);
+  const run = Object.assign(document.createElement('script'), { type: 'module', textContent: document.getElementById('bake').textContent });
+  document.head.append(run);
+})();
+</script>
+<script type="text/plain" id="bake">
+import * as THREE from 'three/webgpu';
+import { attribute, float, fract, frontFacing, mix, mx_noise_float, normalWorldGeometry, smoothstep, texture, uv, vec2, vec3, vec4, uniform } from 'three/tsl';
+import { createTreeField, TREE_SPECIES } from '../js/trees.js';
+import { ATLAS, CELL_W, CELL_H, COLS } from '../js/tree-impostors.js';
+
+const SS = 6; // each picture drawn this much larger, then averaged down
+// what is pictured: the near models by species and shape (js/trees.js BAKED_SHAPES; `views`: how many sides)
+const WANTED = [
+  ['spruce', 0, 2], ['spruce', 1, 2], ['spruce', 2, 2], ['larch', 0, 1, true], ['larch', 1, 1, true], ['larch', 2, 1, true],
+  ['arve', 0, 1], ['arve', 1, 1], ['maple', 0, 1, true], ['rowan', 0, 1, true], ['ash', 0, 1, true], ['birch', 0, 1, true], ['shrub', 0, 1, true]
+];
+const r = new THREE.WebGPURenderer({ antialias: false });
+r.shadowMap.enabled = true;
+await r.init();
+const field = createTreeField(new THREE.Scene(), WANTED.map(([name, near], i) => ({ x: i * 6, z: 135, y: 0, scale: 1, species: TREE_SPECIES.findIndex((s) => s.name === name), near, yaw: 0 })));
+for (let i = 0; i < 100 && !field.stats.baked?.loaded; i++) await new Promise((f) => setTimeout(f, 100));
+if (!field.stats.baked?.loaded) throw new Error('the near models did not load');
+const geometryOf = (name, near) => { const g = field.nearGeometry(name, near); if (!g) throw new Error(`no model ${name} ${near}`); return g; };
+
+const leaf = texture(field.atlas.texture, uv()), aTree = attribute('aTree', 'vec4'), isLeaf = aTree.x, bare = uniform(0);
+const mask = mix(float(frontFacing), leaf.a.mul(mix(float(1), smoothstep(0.35, 0.7, leaf.b), bare)), isLeaf).greaterThan(0.5);
+// 1. what it is: r brightness, g hue, b wood
+const what = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+const grain = mx_noise_float(uv().mul(vec2(5, 1.1))).mul(0.18).add(0.5);
+what.colorNode = vec4(mix(vec3(grain, 0.5, 1), vec3(leaf.r.mul(aTree.y.mul(0.35).add(0.65)), leaf.g, leaf.b), isLeaf), 1);
+what.maskNode = mask;
+// 2. how much sky it sees: lit from above and a little from all round, the limbs shading what is under them
+const light = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, color: 0xffffff });
+light.maskNode = mask; light.maskShadowNode = mask;
+const scene = new THREE.Scene();
+const tops = [[0, 1, 0.12], [0.75, 0.75, 0.2], [-0.75, 0.75, 0.2], [0, 0.6, 0.8], [0, 0.25, 1]].map(([x, y, z]) => {
+  const l = new THREE.DirectionalLight(0xffffff, 0.72); l.position.set(x * 60, y * 60 + 8, z * 60); l.target.position.set(0, 8, 0); l.castShadow = true;
+  Object.assign(l.shadow.camera, { left: -13, right: 13, top: 16, bottom: -16, near: 1, far: 130 }); l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.004; l.shadow.radius = 2;
+  scene.add(l, l.target); return l;
+});
+scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+
+async function shoot(mesh, material, w, h) {
+  const rt = new THREE.RenderTarget(w, h, { type: THREE.UnsignedByteType, colorSpace: THREE.NoColorSpace });
+  mesh.material = material; r.setClearColor(0x000000, 0); r.setRenderTarget(rt);
+  await r.renderAsync(scene, cam);
+  const px = await r.readRenderTargetPixelsAsync(rt, 0, 0, w, h);
+  r.setRenderTarget(null); rt.dispose();
+  const stride = Math.ceil(w * 4 / 256) * 256; // (WebGPU pads the rows)
+  if (px.length === w * h * 4) return px;
+  const out = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) out.set(px.subarray(y * stride, y * stride + w * 4), y * w * 4); return out;
+}
+const N = ATLAS, rgb = new Float32Array(N * N * 3), cover = new Float32Array(N * N);
+// one picture into the atlas at (x0, y0), w x h
+async function picture(geometry, { yaw = 0, top = false, bareTree = 0 }, x0, y0, w, h, frame) {
+  const mesh = new THREE.Mesh(geometry, what); mesh.rotation.y = yaw; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
+  bare.value = bareTree;
+  if (top) { Object.assign(cam, { left: -frame.r, right: frame.r, top: frame.r, bottom: -frame.r }); cam.position.set(0, 60, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); }
+  else { Object.assign(cam, { left: -frame.w / 2, right: frame.w / 2, top: frame.h, bottom: 0 }); cam.position.set(0, 0, 50); cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0); }
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const A = await shoot(mesh, what, w * SS, h * SS), L = await shoot(mesh, light, w * SS, h * SS);
+  scene.remove(mesh);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let n = 0; const s = [0, 0, 0];
+    for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) {
+      const o = ((y * SS + j) * w * SS + x * SS + i) * 4;
+      if (A[o + 3] < 128) continue;
+      n++; const l = Math.min(1.15, 0.3 + L[o] / 255 * 1.05); s[0] += A[o] * l; s[1] += A[o + 1]; s[2] += A[o + 2];
+    }
+    const o = (y0 + y) * N + x0 + x;
+    cover[o] = n / (SS * SS); if (n) for (let c = 0; c < 3; c++) rgb[o * 3 + c] = Math.min(255, s[c] / n);
+  }
+}
+const place = (cell) => [(cell % COLS) * CELL_W, Math.floor(cell / COLS) * CELL_H];
+const trees = []; let cell = 0; const G = 2; // (px kept clear round each picture)
+for (const [name, near, views, winterToo] of WANTED) {
+  const g = geometryOf(name, near), p = g.attributes.position; let w = 0, h = 0;
+  for (let i = 0; i < p.count; i++) { w = Math.max(w, Math.hypot(p.getX(i), p.getZ(i))); h = Math.max(h, p.getY(i)); }
+  const frame = { w: w * 2 * CELL_W / (CELL_W - 2 * G), h: h * CELL_H / (CELL_H - 2 * G) };
+  const t = { species: name, near, w: +frame.w.toFixed(3), h: +frame.h.toFixed(3), sides: [], bare: -1, top: -1 };
+  for (let v = 0; v < views; v++) { await picture(g, { yaw: v * Math.PI / 2 }, ...place(cell), CELL_W, CELL_H, frame); t.sides.push(cell++); }
+  if (winterToo) { await picture(g, { bareTree: 1 }, ...place(cell), CELL_W, CELL_H, frame); t.bare = cell++; }
+  trees.push(t);
+}
+if (cell > 24) throw new Error(`${cell} pictures: no room for the tops`);
+let half = 48;
+for (const name of [...new Set(trees.map((t) => t.species))]) {
+  const of = trees.filter((t) => t.species === name), t = of[Math.min(1, of.length - 1)], [x, y] = place(half >> 1);
+  await picture(geometryOf(name, t.near), { top: true }, x, y + (half & 1) * CELL_H / 2, CELL_W, CELL_W, { r: t.w / 2 });
+  for (const o of of) o.top = half; half++;
+}
+// the colours run on under the empty texels round the leaves, so that no filtering pulls black into their edges
+const solid = Uint8Array.from(cover, (c) => (c > 0 ? 1 : 0));
+for (let pass = 0; pass < 24; pass++) {
+  const was = solid.slice();
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const o = y * N + x; if (was[o]) continue; let n = 0; const s = [0, 0, 0]; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= N || Y >= N || !was[Y * N + X]) continue; n++; for (let c = 0; c < 3; c++) s[c] += rgb[(Y * N + X) * 3 + c]; } if (n) { for (let c = 0; c < 3; c++) rgb[o * 3 + c] = s[c] / n; solid[o] = 1; } }
+}
+// the picture: the colours above, the coverage below as grey (an alpha channel would come back premultiplied)
+const canvas = new OffscreenCanvas(N, N * 2), ctx = canvas.getContext('2d'), img = ctx.createImageData(N, N * 2);
+for (let i = 0; i < N * N; i++) { for (let c = 0; c < 3; c++) { img.data[i * 4 + c] = Math.round(rgb[i * 3 + c]); img.data[(N * N + i) * 4 + c] = Math.round(cover[i] * 255); } img.data[i * 4 + 3] = img.data[(N * N + i) * 4 + 3] = 255; }
+ctx.putImageData(img, 0, 0);
+const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer()); let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+globalThis.baked = { png: btoa(bin), manifest: { generator: 'tools/bake-tree-impostors.sh', trees } };
+</script>

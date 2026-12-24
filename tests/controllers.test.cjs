@@ -703,6 +703,25 @@ test('a passenger rides the train without its controls; leaving gets off; mode l
   assert.deepEqual(changes, [['car', 'rhb'], ['rhb', 'car']]);
 });
 
+test('on a lift the entity rides in the seat; anything that changes the mode, a teleport too, lets go of the chair', () => {
+  const { controller, ent } = teleportHarness('person');
+  let left = 0;
+  const seat = { x: 5, y: 40, z: 7, heading: 1, climb: 0.3, along: 200, kind: 'chair', pose: 'sit', hidden: false };
+  const lifts = { riding: false, pace: 1, ride: { line: { drop: 3.2 } }, update() {}, seat: () => seat, label: () => 'Jet', leave() { left++; this.riding = false; } };
+  controller.setLifts(lifts);
+  controller._liftAt = { copy() { return this; }, distanceTo: () => 0.5 };
+  const lift = controller.entities.lift = { type: 'lift', position: { x: 0, y: 0, z: 0, set(x, y, z) { Object.assign(this, { x, y, z }); } }, heading: 0, speed: 0, chaseDistance: 9, chaseYaw: 0, slopePitch: 0, cameraTargetOffset: { y: 0 }, pov: {} };
+  controller.setMode('lift');
+  assert.equal(controller.activeMode, 'person', 'nobody has boarded');
+  lifts.riding = true;
+  controller.setMode('lift');
+  controller.updateLift(0.1);
+  assert.deepEqual([lift.position.x, lift.position.y, lift.position.z, lift.heading, lift.label], [5, 36.8, 7, 1, 'Jet']);
+  assert.ok(lift.speed > 0 && lift.speed <= 5);
+  assert.deepEqual({ ...controller.teleportActiveTo(30, 20, 0.7) }, { x: 30, z: 20 });
+  assert.deepEqual([controller.activeMode, left, ent.position.x], ['person', 1, 30]);
+});
+
 test('cargo bike teleport clearance includes its forward cargo deck and small front wheel', () => {
   const obstacle = { minX: -0.12, maxX: 0.12, minZ: 0.84, maxZ: 1.04, maxY: 20 };
   const { controller } = teleportHarness('cargobike', [obstacle]);

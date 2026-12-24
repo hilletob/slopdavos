@@ -81,6 +81,16 @@ export function presetMinute(id, w) {
   }
 }
 
+/**
+ * How many of the day's people on skis are out at a minute of the clock (0 none .. 1 all; `w` the season, 0 summer .. 1
+ * winter): on the pistes from the sun 5 degrees up to its setting, on the Loipen (`loipe`) half an hour longer, to the
+ * dusk; the same in the morning. At night nobody is.
+ */
+export function skiersOut(minute, w, loipe = false) {
+  const h = sunHeight(minute, w), [none, all] = loipe ? [-4, 0] : [0, 5];
+  return Math.min(1, Math.max(0, (h - none) / (all - none)));
+}
+
 const COLOURS = ['sunColor', 'hemiSky', 'hemiGround', 'skyTop', 'skyHorizon', 'fogColor'];
 const NUMBERS = Object.keys(TIME_PRESETS.golden).filter((k) => !['id', 'name', ...COLOURS].includes(k));
 const COLOUR_NAMES = COLOURS.map((c) => [`${c}R`, `${c}G`, `${c}B`]);

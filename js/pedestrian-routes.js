@@ -192,17 +192,25 @@ function createPedestrianRoutes({ walkable, onSidewalk }, blockAt) {
     return best;
   }
 
-  // Is the sidewalk this line belongs to more than a tiny pocket? Short road stubs can leave a few metres of
-  // sidewalk linked only to themselves; people placed there would walk round it for ever.
-  const ROOMY = 20; // m of connected walking lines
-  const roomyLines = new WeakMap();
-  function roomy(track) {
-    if (roomyLines.has(track)) return roomyLines.get(track);
-    const seen = new Set([track]), open = [track];
-    let length = 0;
-    while (open.length && length < ROOMY) {
+  // The connected sidewalk a line belongs to: how many metres of it there are (the two directions of a street lay their
+  // lines on each other: counted once), looked at as far as LARGE. A pocket, closed on all sides, holds only so many
+  // people (js/pedestrian-system.js), or it fills up with those who cannot get out; in a tiny one (a few metres at a
+  // short road stub, linked only to themselves) they would walk round for ever.
+  const ROOMY = 20, LARGE = 400; // m of connected walking lines
+  const twinOf = (t) => `${Math.round(t.ax + t.ux * t.len / 2)},${Math.round(t.az + t.uz * t.len / 2)}`;
+  const pieces = new WeakMap(), large = { metres: Infinity, load: 0 };
+  function piece(track) {
+    const known = pieces.get(track);
+    if (known) return known;
+    const seen = new Set([track]), open = [track], counted = new Set();
+    let metres = 0, total = 0;
+    while (open.length && metres < LARGE) {
       const t = open.pop();
-      if (t.edge) length += t.len;
+      if (t.edge) {
+        total += t.len;
+        const twin = twinOf(t);
+        if (!counted.has(twin)) { counted.add(twin); metres += t.len; }
+      }
       for (const dir of [1, -1]) {
         for (const path of links(t, dir)) {
           const next = path[path.length - 1].track;
@@ -210,10 +218,18 @@ function createPedestrianRoutes({ walkable, onSidewalk }, blockAt) {
         }
       }
     }
-    const result = length >= ROOMY;
     // Every line reached from a pocket is in the same pocket; lines of a large sidewalk only know about themselves.
-    if (result) roomyLines.set(track, true); else for (const t of seen) roomyLines.set(t, false);
+    const result = metres >= LARGE ? large : { metres, roomy: total >= ROOMY, load: 0 };
+    if (result === large) pieces.set(track, large); else for (const t of seen) if (!pieces.has(t)) pieces.set(t, result);
     return result;
+  }
+  const roomy = (track) => { const p = piece(track); return p === large || p.roomy; };
+  // Does the other direction of the street lay the same line?
+  function twinned(track) {
+    const e = track.edge;
+    if (!e) return false;
+    const key = twinOf(track);
+    return (e.to.out || []).some((o) => o.to === e.from && along(o).some((t) => twinOf(t) === key));
   }
 
   function canDodge(p, offset) {
@@ -222,7 +238,7 @@ function createPedestrianRoutes({ walkable, onSidewalk }, blockAt) {
     return !!block && onSidewalk(target.x, target.z) && cornerClear(p, target, block);
   }
 
-  return { along, across, next, roomy, canDodge };
+  return { along, across, next, roomy, piece, twinned, canDodge };
 }
 
 /** How far a walker at t of a track stands off its line, round the parking bays on it (m to the side (uz, -ux)) */

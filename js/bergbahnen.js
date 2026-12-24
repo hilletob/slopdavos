@@ -210,6 +210,8 @@ function carsOf(f) {
   if ((f.cars || 1) > 1) return { id: 'parsennLower', opts: [{ length, width, grade: -grade }, { length, width, grade }], numbers: [1, 2] };
   return { id: 'parsennUpper', opts: [{ length, width, grade }], numbers: [3, 4] };
 }
+// The steps in a car (js/funicular-cars.js inside()): m over the track, and how far the middle of the last one is from the car's end
+const STEP = { schatzalp: { floor: 0.98, end: 0.67 }, parsennLower: { floor: 1.02, end: 1.5 }, parsennUpper: { floor: 1.02, end: 1.5 } };
 const parsennWidth = (gauge) => (gauge >= 1.1 ? 2.7 : 2.45);
 const carNear = () => (QUALITY.mobile ? 110 : 260); // m
 
@@ -256,8 +258,7 @@ function buildFuniculars(group) {
   const placeCar = (p, s, length, flip, out) => {
     at(p, s - length / 2, A); at(p, s + length / 2, B);
     const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, run = Math.hypot(dx, dz) || 1e-6;
-    const hidden = (point(p, s - length / 2 - 12).tunnel && point(p, s + length / 2 + 12).tunnel);
-    if (hidden) return out.makeScale(0, 0, 0);
+    if (inBore(p, s, length)) return out.makeScale(0, 0, 0);
     const k = run / length;
     // columns: x across, y up, z along the chord (rise dy over the car's length)
     sh.set(1, 0, 0, 0, 0, 1, dy / length, 0, 0, 0, k, 0, 0, 0, 0, 1);
@@ -265,15 +266,18 @@ function buildFuniculars(group) {
     if (flip) out.multiply(turn);
     return out.setPosition((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
   };
+  const inBore = (p, s, length) => point(p, s - length / 2 - 12).tunnel && point(p, s + length / 2 + 12).tunnel;
   const point = (p, v) => { const k = p.cum.findIndex((c) => c >= v); return p.pts[k < 0 ? p.pts.length - 1 : k]; };
+  const trainStart = ({ paths, run, trainLength }, t) => (t ? paths[1].len - 0.3 - run.s - trainLength : run.s + 0.3);
   const placeLine = (l) => {
-    const { paths, far, near, cars, carLength, gap, trainLength, run } = l;
+    const { paths, far, near, cars, carLength, gap } = l;
     let close = false;
     const reach = carNear();
     // Train 0 climbs on path 0 from the valley; train 1 descends on path 1 (its distance from the valley is the rest).
     // sTrain: the train's valley end; car c (0 = the valley car) centred above it; with two cars the valley car is
     // turned round (its driving end downhill)
-    [[paths[0], run.s + 0.3], [paths[1], paths[1].len - 0.3 - run.s - trainLength]].forEach(([p, sTrain], t) => {
+    [0, 1].forEach((t) => {
+      const p = paths[t], sTrain = trainStart(l, t);
       for (let c = 0; c < cars; c++) {
         placeCar(p, sTrain + c * (carLength + gap) + carLength / 2, carLength, cars > 1 && c === 0, m);
         if (t === 0 && l.hideClimbing) m.makeScale(0, 0, 0); // (the camera rides in it: js/missions-parsenn.js)
@@ -289,12 +293,14 @@ function buildFuniculars(group) {
   let eye = null;
   const update = (dt, focus = null) => {
     if (focus) { eye = focus; way.update(focus); }
-    for (const l of lines) { l.run.update(dt); placeLine(l); }
+    for (const l of lines) { for (let n = l.run.boost || 1; n > 0; n--) l.run.update(dt); placeLine(l); }
   };
   // A mission may take a line over (js/missions-parsenn.js, the machinist's cab): hold(true) stops its own shuttle,
   // the mission sets run.s (train 0's valley end from the bottom of its run) and place() puts the cars there at once;
   // at(k, s) is a point of path k (0 the climbing train's, 1 the other's) with its direction; hideClimbing(true) leaves
-  // train 0 out (a camera inside a car sees its boxes' backs)
+  // train 0 out (a camera inside a car sees its boxes' backs). The player riding along (js/lift-rides.js): stand(t, up, out)
+  // where one stands in train t at the end it leaves behind, going `up` or down: on the lowest or the highest step { x, y, z }
+  // (y the floor), its direction uphill { dx, dy, dz }, `hidden` in a bore
   for (const l of lines) {
     const runLen = l.paths[0].len - l.trainLength - 0.6;
     FUNICULAR_CONTROLS.set(l.f.id, {
@@ -304,7 +310,15 @@ function buildFuniculars(group) {
       hideClimbing(on) { l.hideClimbing = !!on; placeLine(l); },
       portalHoles() {}, // (the portals are js/tunnels.js' now, lit inside: nothing to hide for a camera in the tunnel)
       bores: l.paths[0].bores, // [[from, to]] along path 0: the stretches enclosed between portals
-      at: (k, s, out = {}) => at(l.paths[k], s, out)
+      at: (k, s, out = {}) => at(l.paths[k], s, out),
+      stand(t, up, out = {}) {
+        const { floor, end } = STEP[carsOf(l.f).id], p = l.paths[t], s = trainStart(l, t) + (up ? 0 : (l.cars - 1) * (l.carLength + l.gap)) + l.carLength / 2;
+        at(p, s - l.carLength / 2, A); at(p, s + l.carLength / 2, B);
+        const run = Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) || 1, u = up ? end / l.carLength : 1 - end / l.carLength;
+        Object.assign(out, { x: A.x + (B.x - A.x) * u, y: A.y + (B.y - A.y) * u + floor, z: A.z + (B.z - A.z) * u, dx: (B.x - A.x) / run, dy: (B.y - A.y) / run, dz: (B.z - A.z) / run });
+        out.hidden = inBore(p, s, l.carLength);
+        return out;
+      }
     });
   }
   update.ropes = way.ropes;
@@ -455,5 +469,5 @@ export function buildBergbahnen(scene) {
   group.userData.colliders = ropeways.colliders;
   group.userData.stats = { funiculars: BERGBAHNEN.funiculars.length, ropeways: BERGBAHNEN.ropeways.length };
   group.userData.funiculars = updateFuniculars.lines.map((l) => ({ label: l.f.label, run: l.run, length: l.paths[0].len - l.trainLength - 0.6 }));
-  return { group, colliders: ropeways.colliders, update(dt, focus = null) { dt = Math.min(dt, 0.1); updateFuniculars(dt, focus); ropeways.update(dt, focus); } };
+  return { group, colliders: ropeways.colliders, setSkiers: ropeways.setSkiers, update(dt, focus = null) { dt = Math.min(dt, 0.1); updateFuniculars(dt, focus); ropeways.update(dt, focus); } };
 }

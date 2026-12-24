@@ -14,7 +14,7 @@ import { TERRAIN, OVERPASSES } from './terrain.js';
 import { QUALITY } from './quality.js';
 import { KIND, wallColliders, wallLines, wallTriangles } from './street-walls-data.js';
 
-const TILE = 512;
+const TILE = QUALITY.mobile ? 1536 : 512; // (a phone draws few and larger ones: 60 draws a frame for 20k triangles)
 
 // --- Material ------------------------------------------------------------------------------------------------------------
 // Concrete: light grey, the formwork's boards every 0.5 m up the face, panels of 2.5 m a shade apart, damp streaks down

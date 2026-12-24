@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHorizon } from '../js/horizon.js';
+import { createHorizon, hideBehindRelief } from '../js/horizon.js';
 
 // Flat ground at 0 with a wall of hills (200 m high) along x = 2000..2200
 const cols = 1001, rows = 1001, cell = 8, minX = -4000, minZ = -4000;
@@ -48,4 +48,17 @@ test('never hides what a ray over the ground reaches', () => {
     }
   }
   assert.ok(hidden > 100, `only ${hidden} hidden`);
+});
+
+test('without render bundles what the relief hides is flagged on the mesh, later meshes at once', () => {
+  let hidden = false;
+  const horizon = { update: () => true, hides: () => hidden };
+  const relief = hideBehindRelief(horizon), a = {}, b = {};
+  relief.watch(a, {});
+  assert.equal(a.behindRelief, false);
+  hidden = true;
+  relief.update({ x: 0, y: 0, z: 0 });
+  relief.watch(b, {});
+  assert.deepEqual([a.behindRelief, b.behindRelief], [true, true]);
+  assert.deepEqual(relief.info(), { watched: 2, behind: 2 });
 });

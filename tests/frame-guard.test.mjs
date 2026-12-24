@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrameGuard, createGpuFrameLoop, createSceneryQueue, watchDeviceLost, deviceGone, FRAME_ERROR_KEY, LOST_KEY, SHOW_AFTER, RELOAD_GAP } from '../js/frame-guard.js';
+import { createFrameGuard, createGpuFrameLoop, framesAllowed, CAREFUL_FOR, createSceneryQueue, watchDeviceLost, deviceGone, FRAME_ERROR_KEY, LOST_KEY, SHOW_AFTER, RELOAD_GAP } from '../js/frame-guard.js';
 
 test('scenery waits for rendered views and shares the available frames with nearby houses', async () => {
   const queue = createSceneryQueue();
@@ -66,6 +66,33 @@ test('slow WebGPU frames cannot start a second submission, even after returning 
   loop.run(now + 1);
   assert.deepEqual(submitted, [0, 100000]);
   assert.deepEqual(faults, ['GPU did not finish the submitted frame']);
+});
+
+test('with two frames allowed the next one starts while the GPU is on the last, never a third', async () => {
+  const done = [], drawn = [];
+  let most = 1;
+  const loop = createGpuFrameLoop({
+    queue: { onSubmittedWorkDone: () => new Promise((resolve) => done.push(resolve)) },
+    draw: (time) => drawn.push(time), onFailure: assert.fail, most: () => most, now: () => 0
+  });
+  loop.run(1); loop.run(2);
+  assert.deepEqual(drawn, [1], 'one at a time while the game loads');
+  most = 2;
+  loop.run(3); loop.run(4);
+  assert.deepEqual(drawn, [1, 3]);
+  done.shift()();
+  await Promise.resolve();
+  loop.run(5); loop.run(6);
+  assert.deepEqual(drawn, [1, 3, 5]);
+});
+
+test('one frame at a time while loading, and for a day after the GPU was lost', () => {
+  const storage = memory(), now = 1e12;
+  assert.equal(framesAllowed(2, { settled: false, storage, now }), 1);
+  assert.equal(framesAllowed(2, { storage, now }), 2);
+  storage.setItem(LOST_KEY, String(now - 1000));
+  assert.equal(framesAllowed(2, { storage, now }), 1);
+  assert.equal(framesAllowed(2, { storage, now: now + CAREFUL_FOR }), 2);
 });
 
 test('a frame that throws is still drawn, kept for the next start and told after a while', () => {

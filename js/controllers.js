@@ -107,7 +107,6 @@ const SNOWCAT_DRIVE = {
   turnRate: 1.05, maxGrade: 1.0, length: 2.3, track: 1.5 // half length & half track width over which it pitches & rolls (m)
 };
 const SETTER_PLATE_Z = ARM.joint[1]; // m: where its plates lie on the snow
-const SETTER_BACK = 3.3; // m behind the groomer's middle: where js/groom-map.js stamps what the tiller and the setter leave
 // Night lights of the driven vehicle (only the active one is lit, and only from dusk on; `L` toggles the high beam).
 // All are plain unshadowed spots, so they stay clustered (no shader rebuild when toggled) and at most 3 burn at once.
 // Beams: intensity (cd-like), reach (m), half-angle & penumbra, downward pitch and toe-out (rad); a decay of 1.6
@@ -287,9 +286,11 @@ class ThirdPersonControllerManager {
     // (the mobile profile's stand-in for the vehicles' beams, js/ground-beams.js: in the scene from the start, so that the
     // loading screen compiles its one pipeline)
     if (!QUALITY.clusteredLighting) scene.add(groundBeamsMesh());
-    this.activeMode = 'car'; // 'person' | 'car' | 'cyclist' | 'cargobike' | 'helicopter' | 'snowcat' | 'rhb'
+    this.activeMode = 'car'; // 'person' | 'car' | 'cyclist' | 'cargobike' | 'helicopter' | 'snowcat' | 'rhb' | 'lift'
     this.railway = null; // js/rhb.js, for the rhb mode (setRailway)
     this.rhbPassenger = null; // the train the player rides in as a passenger (the rhb mode without the controls, js/gta.js)
+    this.lifts = null; // js/lift-rides.js, for the lift mode (setLifts), and what draws the figure in the seat (js/lift-figure.js)
+    this.liftPoser = null;
     // The GTA mode (js/gta.js): parked vehicles look parked (no rider on the bike, the rotor at rest) and the parked
     // instances of the depots (js/vehicle-depots.js: { type, x, y, z, heading }) are solid like the parked T3
     this.gtaParkedLook = false;
@@ -318,7 +319,8 @@ class ThirdPersonControllerManager {
       cargobike: this.createCargoBikeEntity(),
       helicopter: this.createHelicopterEntity(),
       snowcat: this.createSnowcatEntity(),
-      rhb: this.createRhBEntity()
+      rhb: this.createRhBEntity(),
+      lift: this.createLiftEntity()
     };
     // The player's figure (js/player-figure.js): the chosen Rocketbox person on foot and on the bikes, once it has loaded
     this.figure = applyFigure(this, chosenFigure()).catch((e) => console.warn('[player-figure]', e));
@@ -655,11 +657,20 @@ class ThirdPersonControllerManager {
     this.railway = railway;
   }
 
+  // The lifts (js/lift-rides.js createLiftRides): in the lift mode the player sits in a chair or stands in a cabin, no
+  // controls. `poser` (dt, person, manager) puts the figure there
+  setLifts(lifts, poser = null) {
+    this.lifts = lifts;
+    this.liftPoser = poser;
+  }
+
   // `passenger`: a train of js/rhb.js to ride in (the rhb mode without the controls); `train`: the train to drive
   // (otherwise the first one on the map)
   setMode(mode, { passenger = null, train = null } = {}) {
     if (!this.entities[mode]) return;
     const prev = this.activeMode;
+    if (mode === 'lift' && !this.lifts?.riding) return; // (js/gta.js boards first)
+    if (prev === 'lift' && mode !== 'lift') this.lifts?.leave(); // (a mission's start, a teleport: the chair goes on without)
     if (mode === 'rhb') {
       if (passenger) {
         if (prev === 'rhb' && !this.rhbPassenger) this.railway?.takeOver(false);
@@ -680,6 +691,7 @@ class ThirdPersonControllerManager {
     if (this.entities.rhb) this.entities.rhb.label = this.rhbPassenger ? 'RhB · Passenger' : 'RhB';
     this.activeMode = mode;
     if (mode === 'rhb') this.updateRhB(0);
+    if (mode === 'lift') this.updateLift(0);
     const car = this.entities.car;
     if (mode !== 'car' && car?.carState) Object.assign(car.carState.value, { x: 0, y: 0, z: 0, w: 0 });
     if (prev !== mode) for (const fn of this._modeListeners || []) fn(prev, mode);
@@ -796,6 +808,7 @@ class ThirdPersonControllerManager {
   }
 
   teleportActiveTo(x, z, heading = Math.PI, savedAltitude = null) {
+    if (this.activeMode === 'lift') this.setMode('person'); // (off the lift, wherever it is)
     const ent = this.getActiveEntity();
     if (this.activeMode === 'rhb') return { x: ent.position.x, z: ent.position.z }; // bound to the rails
     this.resetInput();
@@ -818,7 +831,7 @@ class ThirdPersonControllerManager {
   // caller has: js/gta.js getting in and out); `y`: its height (else the ground's; the helicopter's skids on it)
   placeEntity(mode, x, z, heading, y = null) {
     const ent = this.entities[mode];
-    if (!ent || mode === 'rhb' || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+    if (!ent || mode === 'rhb' || mode === 'lift' || !Number.isFinite(x) || !Number.isFinite(z)) return null;
     ent.position.x = x;
     ent.position.z = z;
     if (Number.isFinite(heading)) ent.heading = heading;
@@ -879,7 +892,7 @@ class ThirdPersonControllerManager {
     const margin = heli ? 6000 : 0;
     const entity = this.getActiveEntity();
     // Conservative body cylinders, including the van's corners, bicycle wheels and helicopter tail/rotor.
-    const body = { person: [0.48, 1.9], car: [2.55, 2.0], cyclist: [1.0, 1.9], cargobike: [1.45, 1.9], helicopter: [8.2, 3.4], snowcat: [4.25, 3.3], rhb: [0.1, 0.1] };
+    const body = { person: [0.48, 1.9], car: [2.55, 2.0], cyclist: [1.0, 1.9], cargobike: [1.45, 1.9], helicopter: [8.2, 3.4], snowcat: [4.25, 3.3], rhb: [0.1, 0.1], lift: [0.1, 0.1] };
     const others = Object.values(this.entities).filter(e => e !== entity).map(e => ({
       x: e.position.x, z: e.position.z, radius: body[e.type][0],
       bottom: e.position.y - (e.type === 'helicopter' ? 0.7 : 0), top: e.position.y + body[e.type][1]
@@ -1487,6 +1500,51 @@ class ThirdPersonControllerManager {
     e.speed = cab.speed;
   }
 
+  // Riding a lift: no model of its own either (the chair is the lift's, the figure the pedestrian's); never seen, so that
+  // nothing takes it for a vehicle standing about. `dims`: what a skier under the chair would run into, had it any size
+  createLiftEntity() {
+    const root = new THREE.Group();
+    root.name = 'LiftPassenger';
+    root.visible = false;
+    this.scene.add(root);
+    return {
+      type: 'lift', label: 'Lift', mesh: root, position: new THREE.Vector3(), heading: 0, speed: 0, dims: { halfW: 0.3, halfL: 0.3, top: 1.5, mass: 80 },
+      cameraTargetOffset: new THREE.Vector3(0, 0.6, 0), chaseDistance: 9, chaseHeight: 1.6, chaseYaw: 0, slopePitch: 0, pov: { forward: 0.2, eye: 0.78 }
+    };
+  }
+
+  // The entity rides in the seat of js/lift-rides.js. The camera comes out of the station with it: in the hall it stands
+  // close (in a cabin inside it), out on the line at its distance and a little to the outside, from where one sees the
+  // figure in the chair and not only its back rest, clear of the pylons between the two ropes.
+  updateLift(dt) {
+    const e = this.entities.lift;
+    this.lifts?.update(dt);
+    const seat = this.lifts?.seat();
+    if (!seat) return;
+    // (behind a funicular's car, at whose rear window one stands, from the start: its halls are deep enough, and its other
+    // passengers are not made to be looked at from an arm's length)
+    const chair = seat.kind === 'chair', rail = seat.kind === 'funicular', far = chair ? 9 : seat.kind === 'gondola' || rail ? 12 : 16, near = chair ? 4.5 : rail ? 5.5 : 2.4;
+    // (the speed as it goes, slow through the stations; hurried on, the lift's own)
+    const at = (this._liftAt ??= new THREE.Vector3()).copy(e.position);
+    e.position.set(seat.x, seat.y, seat.z);
+    if (seat.pose === 'sit') e.position.y -= this.lifts.ride.line.drop;
+    else if (seat.kind === 'gondola' && seat.pose === 'stand') e.position.y -= this.lifts.ride.line.drop;
+    e.heading = seat.heading;
+    const v = dt > 0 ? at.distanceTo(e.position) / dt / this.lifts.pace : 0;
+    if (!dt) e.speed = 0;
+    else if (v < 15) e.speed += (v - e.speed) * Math.min(1, dt * 3); // (beyond: a jump behind a fade)
+    e.label = this.lifts.label();
+    e.topSpeedKmh = chair ? 20 : 40;
+    const out = Math.max(0, Math.min(1, (seat.along - (chair ? 6 : 4)) / 22)), k = dt > 0 ? 1 - Math.exp(-dt * 1.5) : 1;
+    e.chaseDistance += (near + (far - near) * out - e.chaseDistance) * k;
+    e.chaseYaw += ((rail ? 0.12 : 0.35) * out - e.chaseYaw) * k;
+    e.slopePitch += (-seat.climb * (chair ? 1 : rail ? 0.75 : 0.4) - e.slopePitch) * k; // (higher behind a cabin: through its window, not from under its floor)
+    e.chaseHeight = chair ? 1.2 : 1.7 + 1.1 * out;
+    e.cameraTargetOffset.y = seat.pose === 'sit' ? 0.3 : 0.9;
+    e.pov.forward = seat.pose === 'sit' ? 0.2 : 0.35;
+    e.pov.eye = seat.pose === 'sit' ? 0.78 : 1.62;
+  }
+
   isPointOnSidewalk(x, z) {
     const b = blockAt(x, z);
     return !!b && !(b.park > 0.6 && !b.median);
@@ -1901,9 +1959,10 @@ class ThirdPersonControllerManager {
   // where it now is, planting its feet on the ground; the cyclist sits on the bike, hands on the grips, feet on the
   // pedals, helmet on its head
   poseCharacters(dt) {
-    const p = this.entities.person;
+    const p = this.entities.person, aboard = this.activeMode === 'lift' && !!this.liftPoser;
     // (a mission's own pose, js/missions-ice.js: the skater's crouch; (dt, person, manager) => void instead of the walk)
-    if (this.personPoser && this.activeMode === 'person') this.personPoser(dt, p, this);
+    if (aboard) this.liftPoser(dt, p, this);
+    else if (this.personPoser && this.activeMode === 'person') this.personPoser(dt, p, this);
     else {
       const air = p.position.y - this.getGroundHeight(p.position.x, p.position.z, 'person', p.position.y);
       p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, air > 0.02 ? air : 0);
@@ -1911,7 +1970,7 @@ class ThirdPersonControllerManager {
     p.crowd.begin();
     // (the GTA mode: hidden while it sits in a vehicle; not drawn round a camera pressed into its head by a wall,
     // js/cameras.js applySpringArm)
-    if (!p.hidden && !(p.cameraInside && this.activeMode === 'person')) p.crowd.add(p.rig, 0);
+    if (aboard ? !this.lifts.seat()?.hidden : !p.hidden && !(p.cameraInside && this.activeMode === 'person')) p.crowd.add(p.rig, 0);
     p.crowd.end();
 
     for (const mode of ['cyclist', 'cargobike']) {
@@ -1988,6 +2047,8 @@ class ThirdPersonControllerManager {
       this.updateSnowcat(dt);
     } else if (this.activeMode === 'rhb') {
       this.updateRhB(dt);
+    } else if (this.activeMode === 'lift') {
+      this.updateLift(dt);
     }
     this.animateSnowcat(elapsed);
 
@@ -2452,17 +2513,14 @@ class ThirdPersonControllerManager {
     const s = this.entities.snowcat;
     if (!s?.beacon) return;
     if (s.beaconOn) s.beaconAngle = ((elapsed * BEACON_REV_PER_S) % 1) * Math.PI * 2;
-    // The tiller swings towards its position at a steady hydraulic pace (~1.5 s from end to end); the setter's plates swing
-    // down and slide to where the Loipe under them has its classic tracks
+    // The tiller swings towards its position at a steady hydraulic pace (~1.5 s from end to end), and so do the setter's plates
     const lift = s.model?.tillerLift;
     if (lift) {
       const dt = Math.min(0.1, Math.max(0, elapsed - (s._tillerTime ?? elapsed)));
       s._tillerTime = elapsed;
       const target = s.tillerRaised ? TILLER_RAISED : 0, step = (TILLER_RAISED / 1.5) * dt;
       lift.value += Math.max(-step, Math.min(step, target - lift.value));
-      const back = s.setterDown ? SETTER_BACK : 0; // (js/loipen.js loipeTracksAt, set by js/main.js)
-      const at = back && this.loipeTracks ? this.loipeTracks(s.position.x - Math.sin(s.heading) * back, s.position.z - Math.cos(s.heading) * back, s.heading) : null;
-      stepSetter(s.setter, { down: s.setterDown && !s.tillerRaised, ready: lift.value < 0.1, at, dt });
+      stepSetter(s.setter, { down: s.setterDown && !s.tillerRaised, ready: lift.value < 0.1, dt });
       // (each plate rides on the snow under it, on a cross slope too)
       for (const p of [s.setter.left, s.setter.right]) {
         let y = 0;

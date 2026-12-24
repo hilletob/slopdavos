@@ -1,8 +1,9 @@
 // Taking somebody's skis (js/ski-theft.js): whom, how they stop, what a wall does to the rider on them, and the one left behind
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REACH, STOP_REACH, bumpRider, pickVictim } from '../js/ski-theft.js';
+import { REACH, STOP_REACH, bumpRider, glideXc, pickVictim } from '../js/ski-theft.js';
 import { speedToStop } from '../js/ski-avoid.js';
+import { createXcSkier } from '../js/missions-data-sport.js';
 import { Victim } from '../js/ski-victim.js';
 import { travelKind } from '../js/play-stats.js';
 
@@ -64,4 +65,23 @@ test('the play statistics count the taken gear as what it is', () => {
   assert.equal(travelKind({ mode: 'person', gear: 'board' }), 'snowboard');
   assert.equal(travelKind({ mode: 'person', gear: 'xc' }), 'xc-ski');
   assert.equal(travelKind({ mode: 'person', gear: null }), 'walk');
+});
+
+test('cross-country skis go with W alone: brisk on the flat, on up a steep climb and through the deep snow', () => {
+  const after = (seconds, style, how, input = { forward: 1 }, speed = 0) => {
+    const sk = createXcSkier(0);
+    sk.speed = speed;
+    for (let t = 0; t < seconds; t += 1 / 60) glideXc(sk, input, 1 / 60, style, how);
+    return sk.speed;
+  };
+  for (const style of ['classic', 'skate']) {
+    assert.ok(after(3, style, {}) > 5, 'under way within 3 s');
+    assert.ok(after(6, style, { grade: 0.05 }) > 5);
+    assert.ok(after(6, style, { grade: 0.3 }) > 2);
+    assert.ok(after(6, style, { grade: 0.4, offTrack: true }) > 2);
+    assert.ok(after(6, style, { offTrack: true }) > 4);
+  }
+  assert.ok(after(3, 'classic', {}, {}, 6) > 4, 'let go they glide on');
+  assert.ok(after(10, 'classic', { grade: -0.08 }, {}, 2) > 6, 'downhill they run by themselves');
+  assert.equal(after(2, 'skate', {}, { back: 1 }, 8), 0);
 });

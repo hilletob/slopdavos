@@ -9,9 +9,11 @@ import { KEYS } from './storage-keys.js';
 // Points: a mission's first completion earns FIRST_CLEAR_POINTS, its best medal MEDAL_POINTS on top. Only the best
 // medal a mission ever earned counts (a slower run or the same medal again earns nothing: no farming); the day and night
 // variants share one entry. Stored in localStorage under PROGRESS_KEY, versioned:
-//   { v: 1, missions: { [id]: { medal: 'gold' | 'silver' | 'bronze' | null, bestMs, bestScore?, runs, at (ms since 1970) } } }
+//   { v: 1, missions: { [id]: { medal: 'gold' | 'silver' | 'bronze' | null, bestMs, bestScore?, rules?, runs, at (ms since 1970) } } }
 // A mission with `scoreMode: true` is judged by its points instead (def.score(state), higher is better): its medals are
 // the lowest score for each medal, its entry keeps the best score (bestScore) beside the time of that run.
+// A mission whose points mean something else than before says so by `rules: 2` (3, ...): the medal earned under the old
+// rules stays, the best score of the old ones counts no longer (bestScoreOf).
 // (an older or unreadable entry starts afresh, seeded from the best times js/missions-data.js kept before points came)
 // Licences, beside the missions: `licences: { [id]: at (ms since 1970) }` (only there once one is held): a mission's exam
 // passed (def.licence, js/missions.js finish()) opens something in the open world for good, e.g. 'paraglider': the free
@@ -44,6 +46,9 @@ export function deriveMedals(bonusMs) {
 }
 
 export const missionMedals = (def) => def.medals || (def.bonusMs ? deriveMedals(def.bonusMs) : null);
+
+/** The best score of an entry under the mission's rules of today, or null */
+export const bestScoreOf = (entry, def) => (Number.isFinite(entry?.bestScore) && (entry.rules || 1) === (def.rules || 1) ? entry.bestScore : null);
 
 /** The points one mission's entry is worth */
 export function entryPoints(entry) {
@@ -107,6 +112,7 @@ export function readProgress(storage, missions = null) {
         medal: MEDALS.includes(e.medal) ? e.medal : null,
         bestMs: Number.isFinite(e.bestMs) ? e.bestMs : null,
         ...(Number.isFinite(e.bestScore) ? { bestScore: e.bestScore } : {}),
+        ...(e.rules > 1 ? { rules: e.rules } : {}),
         runs: Number.isFinite(e.runs) ? e.runs : 1,
         at: Number.isFinite(e.at) ? e.at : 0
       };
@@ -138,7 +144,9 @@ export function recordCompletion(progress, def, ms, now = 0, score = null) {
     runs: (prev?.runs || 0) + 1,
     at: now
   };
-  if (scored || Number.isFinite(prev?.bestScore)) entry.bestScore = Math.max(scored ? score : -Infinity, prev?.bestScore ?? -Infinity);
+  const before = bestScoreOf(prev, def);
+  if (scored || before !== null) entry.bestScore = Math.max(scored ? score : -Infinity, before ?? -Infinity);
+  if (def.rules > 1) entry.rules = def.rules;
   const next = { v: PROGRESS_VERSION, missions: { ...progress.missions, [def.id]: entry } };
   if (progress.licences) next.licences = progress.licences;
   const points = entryPoints(entry) - entryPoints(prev);

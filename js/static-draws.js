@@ -19,10 +19,12 @@ import * as THREE from 'three/webgpu';
 // or at once after refreshAll() (a jump of the clock).
 
 export const STATIC_CELL = 250; // m
-const REFRESH_FRAMES = 16;
+const REFRESH_FRAMES = 24;
 const SCAN_OBJECTS = 1200; // scene objects looked at per frame for new static meshes
 const RECORD_CELLS = 8; // cells that may take in new meshes per frame
 const TAKE_MESHES = 100; // and meshes at most
+const CHECK_FRAMES = 2; // whether what was recorded still holds is asked of each mesh once in this many frames
+const MOVED_FRAMES = 4; // what is recorded is looked over for having moved once in this many frames
 const SETTLE_FRAMES = 20; // a mesh stands unchanged this long before it is taken in
 
 const proto = THREE.Object3D.prototype;
@@ -33,16 +35,23 @@ const proto = THREE.Object3D.prototype;
  * the signposts far off) and 3,000 recorded (below), three times a frame: ~5 of its 20 ms. Here a parent looks its children
  * over before it goes into them, and a shadow map's walk leaves out at once what casts none (three.js lists and sorts it,
  * then passes it over). The list is the same. Installed once per renderer, on every profile.
+ * The shadow maps of a view come right after its own walk, which notes what casts: their two cascades go through that
+ * list (~300 things) instead of the whole scene again. (`info.frame` and the scene say whether the list is this view's)
  */
 export function leanWalk(renderer) {
   const project = renderer._projectObject; // (three.js' own: it draws a leaf, and what is no plain mesh or group)
-  let shadow = false;
+  let shadow = false, gather = false, depth = 0;
+  const casters = []; // what casts a shadow, as the view's walk met it (what a leaf holds below itself comes with it)
+  let castersOf = null, castersAt = -1;
   const walk = function (object, camera, groupOrder, renderList, clippingContext) {
-    if (object.visible === false || object.recorded === true || (object.behindRelief === true && !camera.isOrthographicCamera)) return;
+    if (object.visible === false || object.recorded === true) return;
+    if (object.behindRelief === true && !camera.isOrthographicCamera) { if (gather && depth === 1) casters.push(object); return; }
     const { children } = object;
     if (object.isMesh === true || object.isSprite === true || object.isLine === true || object.isPoints === true) {
+      if (gather && depth === 1 && (object.castShadow === true || children.length)) casters.push(object);
       if (!shadow || object.castShadow === true) { project.call(this, object, camera, groupOrder, renderList, clippingContext); return; } // (and its children)
     } else if (object.isLight === true || object.isLOD === true || object.isBundleGroup === true || object.isClippingGroup === true || object.isLineLoop === true) {
+      if (gather && depth === 1) casters.push(object);
       project.call(this, object, camera, groupOrder, renderList, clippingContext);
       return;
     } else if (object.isGroup === true && object.layers.test(camera.layers)) groupOrder = object.renderOrder;
@@ -51,11 +60,23 @@ export function leanWalk(renderer) {
       if (child.visible === true && child.recorded !== true) walk.call(this, child, camera, groupOrder, renderList, clippingContext);
     }
   };
-  let depth = 0; // (three.js' own comes back here with the children of what it drew)
   renderer._projectObject = function (object, camera, groupOrder, renderList, clippingContext) {
-    if (depth === 0) shadow = object.isScene === true && object.overrideMaterial?.isShadowPassMaterial === true && this.shadowMap.type !== THREE.VSMShadowMap;
-    depth++;
-    try { walk.call(this, object, camera, groupOrder, renderList, clippingContext); } finally { depth--; }
+    if (depth === 0) {
+      const over = object.isScene === true ? object.overrideMaterial : null;
+      shadow = !!over && over.isShadowPassMaterial === true && this.shadowMap.type !== THREE.VSMShadowMap;
+      const frame = this.info?.frame ?? -1;
+      if (shadow && castersOf === object && castersAt === frame) {
+        depth = 1;
+        try {
+          for (const o of casters) walk.call(this, o, camera, 0, renderList, clippingContext);
+        } finally { depth = 0; }
+        return;
+      }
+      gather = !shadow && !over && object.isScene === true && this.shadowMap?.enabled === true && !camera.isOrthographicCamera;
+      if (gather) { casters.length = 0; castersOf = object; castersAt = frame; }
+    }
+    depth++; // (three.js' own comes back here with the children of what it drew)
+    try { walk.call(this, object, camera, groupOrder, renderList, clippingContext); } finally { if (--depth === 0) gather = false; }
   };
 }
 
@@ -117,6 +138,7 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
   const cells = new Map(); // key -> { key, group, meshes: Set, sphere, dirty, cast, layers }
   const candidates = new Map(); // mesh -> { geometry, material, since }
   const texturesOf = new WeakMap(); // texture -> Set(cell)
+  const usersOf = new WeakMap(); // material -> Set(entry)
   const stats = { recorded: 0, replayed: 0, cellsDrawn: 0, refreshed: 0 };
   let width = 0, height = 0, turns = 0;
   let running = false, frame = 0, refreshUntil = 0, walk = null;
@@ -143,7 +165,7 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
     if (!own.boundingBox) own.computeBoundingBox();
     return target.copy(own.boundingBox).applyMatrix4(mesh.matrixWorld);
   };
-  const judge = (c) => { c.hidden = !!horizon?.hides(c.box); };
+  const judge = (c) => { const was = c.hidden; c.hidden = !!horizon?.hides(c.box); if (c.hidden !== was) resort = true; };
   const bound = (c) => {
     c.sphere.makeEmpty(); c.box.makeEmpty();
     for (const mesh of c.meshes) { c.sphere.union(worldSphere(mesh, _sphere)); c.box.union(worldBox(mesh, _box)); }
@@ -167,16 +189,27 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
       c.sphere.makeEmpty();
       group.staticCell = c;
       cells.set(key, c);
+      resort = true;
     }
     c.meshes.add(mesh);
     c.sphere.union(_sphere);
     c.box.union(worldBox(mesh, _box));
     judge(c);
-    entries.set(mesh, {
+    const e = {
       mesh, geometry: mesh.geometry, material: mesh.material, version: mesh.material.version,
       start: mesh.geometry.drawRange.start, count: mesh.geometry.drawRange.count, instances: mesh.count, cast: mesh.castShadow, levels: ground, cell: c,
       placed: mesh.instanceMatrix?.version, x: at[12], y: at[13], z: at[14], turnX: at[0], turnZ: at[2]
-    });
+    };
+    entries.set(mesh, e);
+    // (its buffers gone, its bundle must not be replayed once more: at once, not when its turn comes)
+    e.gone = () => { if (entries.get(mesh) === e) giveBack(e); };
+    mesh.geometry.addEventListener('dispose', e.gone);
+    let users = usersOf.get(mesh.material);
+    if (!users) {
+      usersOf.set(mesh.material, (users = new Set()));
+      mesh.material.addEventListener('dispose', () => { for (const user of [...users]) user.gone(); });
+    }
+    users.add(e);
     mesh.recorded = true;
     touch(c);
     return c;
@@ -192,16 +225,26 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
   const giveBack = (e) => {
     const c = e.cell;
     e.mesh.recorded = false;
+    e.geometry.removeEventListener('dispose', e.gone);
+    usersOf.get(e.material)?.delete(e);
     entries.delete(e.mesh);
     c.meshes.delete(e.mesh);
-    if (!c.meshes.size) { cells.delete(c.key); c.gone = true; } else { c.loose = true; touch(c); }
+    if (!c.meshes.size) { cells.delete(c.key); c.gone = true; resort = true; } else { c.loose = true; touch(c); }
   };
 
   // What was recorded still holds? (a few property reads a mesh: ~0.1 ms for 2000)
+  // (whether what a mesh hangs under is shown, once a frame for all that hang there: a few hundred parents for 4500 meshes)
+  const parentsShown = new Map();
+  const shown = (mesh) => {
+    if (mesh.visible === false || !mesh.parent) return false;
+    let is = parentsShown.get(mesh.parent);
+    if (is === undefined) parentsShown.set(mesh.parent, (is = shownIn(scene, mesh.parent)));
+    return is;
+  };
   const changed = (e) => {
     const { mesh, geometry } = e;
     return mesh.geometry !== geometry || mesh.material !== e.material || e.material.version !== e.version || mesh.count !== e.instances ||
-      (!e.levels && (geometry.drawRange.start !== e.start || geometry.drawRange.count !== e.count)) || mesh.castShadow !== e.cast || !shownIn(scene, mesh);
+      (!e.levels && (geometry.drawRange.start !== e.start || geometry.drawRange.count !== e.count)) || mesh.castShadow !== e.cast || !shown(mesh);
   };
 
   // The walk for new meshes, SCAN_OBJECTS a frame
@@ -248,6 +291,7 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
   const project = renderer._projectObject, replay = renderer._renderBundle, replayAll = renderer._renderBundles, renderScene = renderer._renderScene, transparents = renderer._renderTransparents;
   const { backend } = renderer;
 
+  let casting = [], inView = [], sorted = -1, resort = true; // the cells that cast shadows, and those the relief leaves in view
   let laid = []; // the see-through cells of the view being drawn, in their order
   const NOTHING = { groupOrder: 0, renderOrder: Infinity, z: 0 }; // (three.js leaves its see-through list out when it is empty)
   renderer._projectObject = function (object, camera, groupOrder, renderList, clippingContext) {
@@ -259,8 +303,9 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
     if (scene.overrideMaterial && !shadow) return;
     _frustum.setFromProjectionMatrix(_matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const ground = [];
-    for (const c of cells.values()) {
-      if ((shadow ? !c.cast : c.hidden) || (c.layers & camera.layers.mask) === 0 || !_frustum.intersectsSphere(c.sphere)) continue;
+    if (sorted !== cells.size || resort) { resort = false; sorted = cells.size; casting = []; inView = []; for (const c of cells.values()) { if (c.cast) casting.push(c); if (!c.hidden) inView.push(c); } }
+    for (const c of shadow ? casting : inView) {
+      if ((c.layers & camera.layers.mask) === 0 || !_frustum.intersectsSphere(c.sphere)) continue;
       const bundle = { bundleGroup: c.group, camera, renderList: null, clippingContext };
       if (c.ground) { ground.push(bundle); continue; }
       if (c.order === null || shadow) { renderList.pushBundle(bundle); continue; }
@@ -462,8 +507,13 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
       if (_size.x !== width || _size.y !== height) { width = _size.x; height = _size.y; touchAll(); }
       frame++;
       for (const k of Object.keys(stats)) stats[k] = 0;
+      parentsShown.clear();
+      let turn = 0;
       for (const e of entries.values()) {
-        if (moved(e)) {
+        // (whether it moved after all, an exception, in turn: each within MOVED_FRAMES)
+        const at = turn++ + frame;
+        if (at % CHECK_FRAMES) continue;
+        if (at % MOVED_FRAMES === 0 && moved(e)) {
           const n = (moves.get(e.mesh) || 0) + 1;
           moves.set(e.mesh, n);
           if (n >= MOVES) e.mesh.userData.dynamic = true;

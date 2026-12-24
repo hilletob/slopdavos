@@ -172,6 +172,7 @@ export function drawLabels(ctx, v, lang = 'de') {
   for (const [name, x, z] of PLACES) text(name, v.toX(x), v.toY(z), { size: 15, weight: 600, colour: '#ffffff' });
   if (v.s > 0.25) {
     for (const st of DAVOS_DATA.stations) {
+      if (st.name === 'Davos Kongress/Eisstadion') continue; // (trains call there during the WEF only, js/homebase.js stationOpen)
       const x = v.toX(st.x), y = v.toY(st.z);
       ctx.fillStyle = PALETTE.rail;
       ctx.fillRect(x - 3, y - 3, 6, 6);

@@ -183,3 +183,15 @@ test('the manager calls onFrame every frame, a mission running or not; the start
   setMissionStartInReach(null);
   assert.equal(missionStartInReach(), null);
 });
+
+test('a mission with new rules keeps the medal, and starts its best score afresh', async () => {
+  const { bestScoreOf } = await import('../js/missions-progress.js'), { mergeProgress } = await import('../js/account-merge.js');
+  const old = { v: 1, missions: { puck: { medal: 'gold', bestMs: 60000, bestScore: 5, runs: 3, at: 1 } } };
+  const def = { id: 'puck', scoreMode: true, rules: 2, medals: { gold: 3, silver: 2, bronze: 1 } };
+  assert.equal(bestScoreOf(old.missions.puck, def), null);
+  const { progress } = recordCompletion(old, def, 200000, 2, 1);
+  assert.deepEqual(progress.missions.puck, { medal: 'gold', bestMs: 60000, bestScore: 1, rules: 2, runs: 4, at: 2 });
+  assert.equal(bestScoreOf(progress.missions.puck, def), 1);
+  // (a device that still has the old score does not bring it back)
+  assert.equal(mergeProgress(old, progress).missions.puck.bestScore, 1);
+});

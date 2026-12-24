@@ -43,6 +43,9 @@ export const WEF_HOURS = WEF.days * 24;
 export const isWefDay = (dayInYear) => dayInYear >= WEF.day && dayInYear < WEF.day + WEF.days;
 /** Is the WEF on at the game time `total` (minutes, js/game-clock.js)? */
 export const wefAt = (total) => isWefDay(dayOfYear(total));
+/** The RhB's halt at the Kongresszentrum and the Eisstadion: only during the WEF do trains call there */
+export const WEF_STATION = 'Davos Kongress/Eisstadion';
+export const stationOpen = (name, total) => name !== WEF_STATION || wefAt(total);
 /** The days until the WEF's first day (0: it is on; 1: it begins at the coming midnight) */
 export function daysToWef(total) {
   if (wefAt(total)) return 0;

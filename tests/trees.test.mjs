@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { SPECIES_HEIGHT, SPECIES_INDEX, TREE_SPECIES } from '../js/trees.js';
+import { ATLAS, CELL_H, CELL_W, COLS, impostorGeometry, packTiles, pickImpostor } from '../js/tree-impostors.js';
 
 const dir = new URL('../assets/trees/', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('ez-trees.json', dir), 'utf8'));
@@ -36,4 +37,31 @@ test('the baked EZ-Tree models: mostly spruce and larch, within the triangle bud
     assert.ok(index.every((i) => i < m.vertices), name);
     assert.ok(m.cards > 500, `${name}: ${m.cards} leaf cards`);
   }
+});
+
+test('every species has its picture for the distance, each at a place of its own in the atlas', () => {
+  const { trees } = JSON.parse(readFileSync(new URL('impostors.json', dir), 'utf8'));
+  assert.ok(existsSync(new URL('impostors.webp', dir)));
+  const cells = COLS * (ATLAS / CELL_H), taken = new Set();
+  assert.equal(CELL_W * COLS, ATLAS);
+  for (const t of trees) {
+    const name = `${t.species} ${t.near}`, s = TREE_SPECIES[SPECIES_INDEX[t.species]];
+    for (const c of [...t.sides, ...(t.bare >= 0 ? [t.bare] : [])]) {
+      assert.ok(c >= 0 && c < 24 && !taken.has(c), `${name}: cell ${c}`);
+      taken.add(c);
+    }
+    assert.ok(t.top >= 48 && t.top < cells * 2, `${name}: the view from above in the last row`);
+    assert.equal(t.bare >= 0, !s.conifer || !!s.deciduous, `${name}: bare in winter`);
+    assert.ok(t.h > SPECIES_HEIGHT[SPECIES_INDEX[t.species]] * 0.75 && t.h < SPECIES_HEIGHT[SPECIES_INDEX[t.species]] * 1.8, `${name}: ${t.h} m`);
+    // (as the shader takes them apart again)
+    const [sides, rest] = packTiles(t);
+    assert.equal(sides % 64, t.sides[0]);
+    assert.equal(Math.floor(sides / 64) % 32, t.sides[1] ?? t.sides[0]);
+    assert.equal((rest % 64) - 1, t.bare);
+    assert.equal(Math.floor(rest / 64), t.top);
+  }
+  for (const s of TREE_SPECIES) for (const near of [0, 1, 2, 3]) assert.equal(pickImpostor(trees, s.name, near)?.species, s.name, `${s.name} ${near}`);
+  assert.equal(pickImpostor(trees, 'spruce', 1).near, 1);
+  assert.equal(pickImpostor(trees, 'spruce', 3).near, 2, 'the broken one by the tall one');
+  assert.equal(impostorGeometry().index.count / 3, 6, 'six triangles a tree');
 });

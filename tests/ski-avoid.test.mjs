@@ -164,3 +164,23 @@ test('the bodies: the player as the box they drive, its speed from its way, a te
   e.position.x += 500; B.update(1 / 60);
   assert.equal(B.bodies[0].vx, 0);
 });
+
+test('at night nobody is on the Loipen, but a race asks no clock', async () => {
+  const { buildCrossCountry } = await import('../js/cross-country.js');
+  setSeason(true); setWinterBlend(1);
+  const cc = buildCrossCountry(new THREE.Scene()), cam = new THREE.PerspectiveCamera(56, 1.6, 0.1, 3000);
+  const trail = cc.net.trails.reduce((a, b) => (b.length > a.length ? b : a)), [x, z] = trail.pts;
+  cam.position.set(x, groundHeight(x, z) + 3, z);
+  cam.updateMatrixWorld(true); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+  const on = () => cc.skiers.filter((s) => s.active).length, run = (seconds, share) => { for (let t = 0; t < seconds; t += 1 / 30) cc.update(1 / 30, cam, [], share); };
+  run(2, 1);
+  const day = on();
+  assert.ok(day > 5, `${day} by day`);
+  run(0.1, 0);
+  assert.equal(on(), 0, 'the clock jumped to the night: all gone');
+  run(0.1, 1);
+  assert.equal(on(), day, 'and back');
+  cc.race = { trail, racers: [0, 1, 2].map((i) => ({ s: 10 + 5 * i, v: 4, style: CLASSIC, offset: 0, grade: 0 })) };
+  run(0.5, 0);
+  assert.equal(on(), 3, 'the racers');
+});

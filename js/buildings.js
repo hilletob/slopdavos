@@ -402,7 +402,8 @@ function buildCityBlocks(scene, { bag = false, covered } = {}) {
   buckets.forEach((items, matIdx) => {
     if (items.length === 0) return;
     let firstMesh;
-    for (const cell of TOWN_DATA ? mappedSpatialGroups(items) : [items]) {
+    // (on a phone in cells of 3 km, as the few roofs: 114 draws a frame for 11k triangles)
+    for (const cell of TOWN_DATA ? mappedSpatialGroups(items, undefined, QUALITY.mobile ? 3000 : undefined) : [items]) {
       const inst = createFacadeBoxes(materials[matIdx], cell);
       inst.castShadow = true;
       inst.receiveShadow = true;

@@ -25,6 +25,7 @@ function cleanEntry(e) {
     medal: MEDALS.includes(e.medal) ? e.medal : null,
     bestMs: finite(e.bestMs) ? e.bestMs : null,
     ...(finite(e.bestScore) ? { bestScore: e.bestScore } : {}),
+    ...(finite(e.rules) && e.rules > 1 ? { rules: e.rules } : {}),
     runs: finite(e.runs) ? e.runs : 1,
     at: finite(e.at) ? e.at : 0
   };
@@ -39,7 +40,10 @@ function mergeEntry(a, b) {
     runs: Math.max(a.runs, b.runs), // (the most on one device, not the sum: every sync would count the runs again)
     at: Math.max(a.at, b.at)
   };
-  if (finite(a.bestScore) || finite(b.bestScore)) entry.bestScore = Math.max(a.bestScore ?? -Infinity, b.bestScore ?? -Infinity);
+  // (points of a mission's newest rules only: js/missions-progress.js bestScoreOf)
+  const rules = Math.max(a.rules || 1, b.rules || 1), scores = [a, b].filter((e) => finite(e.bestScore) && (e.rules || 1) === rules).map((e) => e.bestScore);
+  if (scores.length) entry.bestScore = Math.max(...scores);
+  if (rules > 1) entry.rules = rules;
   return entry;
 }
 

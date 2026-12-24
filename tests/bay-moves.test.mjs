@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { leavePath, arrivePath, pathAt, speedBefore } from '../js/bay-moves.js';
+import { leavePath, arrivePath, roundedPath, withRunUp, searchWay, pathAt, speedBefore } from '../js/bay-moves.js';
 
 // A street running north (+z), its lane's centre line on x = 0; the bays lie east of it (x > 0)
 const lane = { dx: 0, dz: 1 };
@@ -56,4 +56,37 @@ test('into a bay: a straight run on the lane, then the turn, nose first; along t
 test('braking to a speed at a point', () => {
   assert.equal(speedBefore(0, 2.8, 2.6), 2.8);
   assert.ok(Math.abs(speedBefore(10, 0, 2) - Math.sqrt(40)) < 1e-9);
+});
+
+test('a way of several corners is driven round them, never tighter than a car turns; a kink too tight is refused', () => {
+  const way = roundedPath([{ x: 0, z: 0 }, { x: 0, z: 12 }, { x: 20, z: 12 }, { x: 20, z: 30 }]);
+  smooth(way);
+  assert.ok(Math.abs(way.pts[0].heading) < 1e-6 && Math.abs(norm(last(way).heading)) < 1e-6);
+  for (let i = 1; i < way.pts.length; i++) {
+    const turn = Math.abs(norm(way.pts[i].heading - way.pts[i - 1].heading)), d = way.pts[i].d - way.pts[i - 1].d;
+    assert.ok(turn < 1e-6 || d / turn > 3.5, `a bend of ${(d / turn).toFixed(1)} m`);
+  }
+  assert.equal(roundedPath([{ x: 0, z: 0 }, { x: 0, z: 2 }, { x: 8, z: 2 }]), null, 'no room for the bend');
+  const back = roundedPath([{ x: 0, z: 0 }, { x: 0, z: 10 }], true);
+  assert.ok(back.reverse && Math.abs(norm(back.pts[0].heading - Math.PI)) < 1e-6, 'backwards: the nose points the other way');
+});
+
+test('the run up the lane is driven before the way into the bay', () => {
+  const path = arrivePath({ x: 6, z: 30, heading: -Math.PI / 2 }, foot(30), lane, 0), start = path.pts[0];
+  const all = withRunUp([{ x: 0, z: start.z - 20 }, { x: 0, z: start.z }], path);
+  assert.ok(Math.abs(all.curveFrom - 20) < 1e-6 && Math.abs(all.len - path.len - 20) < 1e-6);
+  assert.equal(all.heading, path.heading);
+  smooth(all);
+});
+
+test('the way out of a car park goes round what stands there, by the driveway, and gives up where there is none', () => {
+  const find = (cost) => { const run = searchWay({ x: 0, z: 0 }, cost, (x) => (x >= 30 ? { x, z: 0 } : null)); for (;;) { const r = run.next(); if (r.done) return r.value; } };
+  const wall = (x, z) => x > 9.5 && x < 11.5 && z < 8;
+  const way = find((x, z) => (wall(x, z) || Math.abs(z) > 20 ? 0 : 1));
+  assert.ok(way.points.length >= 3 && way.points.length <= 6, `${way.points.length} points`);
+  assert.ok(way.points.some((p) => p.z >= 8), 'round the end of the wall');
+  assert.ok(way.cost > 33 && way.cost < 40);
+  const drive = find((x, z) => (Math.abs(z - 10) < 2 ? 1 : 6));
+  assert.ok(drive.points.some((p) => Math.abs(p.z - 10) < 2.5), 'along the driveway');
+  assert.equal(find((x) => (x > 9 && x < 12 ? 0 : 1)), null);
 });

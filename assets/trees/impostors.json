@@ -1,0 +1,151 @@
+{
+ "generator": "tools/bake-tree-impostors.sh",
+ "trees": [
+  {
+   "species": "spruce",
+   "near": 0,
+   "w": 17.249,
+   "h": 22.855,
+   "sides": [
+    0,
+    1
+   ],
+   "bare": -1,
+   "top": 48
+  },
+  {
+   "species": "spruce",
+   "near": 1,
+   "w": 13.567,
+   "h": 23.077,
+   "sides": [
+    2,
+    3
+   ],
+   "bare": -1,
+   "top": 48
+  },
+  {
+   "species": "spruce",
+   "near": 2,
+   "w": 11.126,
+   "h": 23.206,
+   "sides": [
+    4,
+    5
+   ],
+   "bare": -1,
+   "top": 48
+  },
+  {
+   "species": "larch",
+   "near": 0,
+   "w": 16.147,
+   "h": 20.291,
+   "sides": [
+    6
+   ],
+   "bare": 7,
+   "top": 49
+  },
+  {
+   "species": "larch",
+   "near": 1,
+   "w": 13.273,
+   "h": 20.958,
+   "sides": [
+    8
+   ],
+   "bare": 9,
+   "top": 49
+  },
+  {
+   "species": "larch",
+   "near": 2,
+   "w": 10.357,
+   "h": 20.9,
+   "sides": [
+    10
+   ],
+   "bare": 11,
+   "top": 49
+  },
+  {
+   "species": "arve",
+   "near": 0,
+   "w": 10.234,
+   "h": 15.198,
+   "sides": [
+    12
+   ],
+   "bare": -1,
+   "top": 50
+  },
+  {
+   "species": "arve",
+   "near": 1,
+   "w": 10.957,
+   "h": 14.666,
+   "sides": [
+    13
+   ],
+   "bare": -1,
+   "top": 50
+  },
+  {
+   "species": "maple",
+   "near": 0,
+   "w": 15.38,
+   "h": 14.627,
+   "sides": [
+    14
+   ],
+   "bare": 15,
+   "top": 51
+  },
+  {
+   "species": "rowan",
+   "near": 0,
+   "w": 10.671,
+   "h": 8.405,
+   "sides": [
+    16
+   ],
+   "bare": 17,
+   "top": 52
+  },
+  {
+   "species": "ash",
+   "near": 0,
+   "w": 12.634,
+   "h": 13.38,
+   "sides": [
+    18
+   ],
+   "bare": 19,
+   "top": 53
+  },
+  {
+   "species": "birch",
+   "near": 0,
+   "w": 11.917,
+   "h": 15.523,
+   "sides": [
+    20
+   ],
+   "bare": 21,
+   "top": 54
+  },
+  {
+   "species": "shrub",
+   "near": 0,
+   "w": 8.033,
+   "h": 4.496,
+   "sides": [
+    22
+   ],
+   "bare": 23,
+   "top": 55
+  }
+ ]
+}

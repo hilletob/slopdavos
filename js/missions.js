@@ -10,7 +10,7 @@ import { TELEPORT_LOCATIONS, isTypingInField } from './city-config.js';
 import { setWorldCenter, QUALITY } from './quality.js';
 import { releaseRenderState } from './gpu-memory.js';
 import { MissionManager, worldCellsReady, ownsControls, OWN_CONTROLS_CLASS } from './missions-manager.js';
-import { createProgressStore, missionPin, missionMedals, MEDAL_LABELS, entryPoints, medalText, upToPointsText, pointsText, modeSwitchText, medalLimitText, pointsOfText, stepsText, timeText, bestText, firstBestText, newBestText, awardNotesText } from './missions-progress.js';
+import { bestScoreOf, createProgressStore, missionPin, missionMedals, MEDAL_LABELS, entryPoints, medalText, upToPointsText, pointsText, modeSwitchText, medalLimitText, pointsOfText, stepsText, timeText, bestText, firstBestText, newBestText, awardNotesText } from './missions-progress.js';
 import { buildMissionWorld, drawMissionIcon } from './missions-world.js';
 import { createWalletStore, francsText, payKindText, upToPayText, paidTodayText, payNoteText, payOf, salaryFor, salaryPerHour, salaryLineText, salaryNoteText, incomeRateText } from './economy.js';
 import { gameClock, formatClock, dayText } from './game-clock.js';
@@ -303,7 +303,7 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
     const payLine = upToPayText(m); // (what it pays: "Wage up to Fr. 240")
     if (payLine) meta.append(el('span', 'mission-list-pay', payLine));
     const b = best[bestTimeKey(m.id)];
-    if (m.scoreMode) { if (Number.isFinite(entry?.bestScore)) meta.append(el('span', 'mission-list-best', scoreText(m, entry.bestScore))); }
+    if (m.scoreMode) { const best = bestScoreOf(entry, m); if (best !== null) meta.append(el('span', 'mission-list-best', scoreText(m, best))); }
     else if (Number.isFinite(b)) meta.append(el('span', 'mission-list-best', formatTime(b)));
     if (m.licence && progress.hasLicence(m.licence.id)) { const tag = el('span', 'mission-list-licence', m.licence.badge || m.licence.name); tag.title = m.licence.held; meta.append(tag); } // (its exam passed)
     if (closed) meta.append(el('span', 'mission-row-when', closedText(m, now)));
@@ -622,7 +622,7 @@ class MissionRun {
   /** "Best time 03:12.4" (a scoreMode mission: its best score) */
   bestText() {
     if (this.def.scoreMode) {
-      const s = this.hooks.progress?.entry(this.def.id)?.bestScore;
+      const s = bestScoreOf(this.hooks.progress?.entry(this.def.id), this.def);
       return Number.isFinite(s) ? bestText('score', Math.round(s)) : 'No best score yet';
     }
     const best = readBestTimes(globalThis.localStorage)[this.bestKey];
@@ -1089,7 +1089,7 @@ class MissionRun {
     const score = this.def.scoreMode ? this.def.score(this.state) : null;
     if (this.def.scoreMode) {
       // (judged by points: the best score is kept with the progress, not with the best times)
-      const prev = this.hooks.progress?.entry(this.def.id)?.bestScore;
+      const prev = bestScoreOf(this.hooks.progress?.entry(this.def.id), this.def);
       const previous = Number.isFinite(prev) ? prev : null;
       rec = { best: previous === null ? score : Math.max(previous, score), previous, improved: previous === null || score > previous };
     } else rec = recordBestTime(globalThis.localStorage, this.bestKey, total);

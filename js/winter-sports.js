@@ -361,6 +361,9 @@ class DressedRiders {
 }
 const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _z = new THREE.Vector3();
 
+/** Has the clock jumped (a mission, the fast-forward, a time chosen) since the last frame, by the share of people out (js/day-cycle.js skiersOut)? Dusk itself takes a minute */
+export const clockJumped = (was, out, dt) => Math.abs(out - was) > Math.max(0.004, 0.1 * dt);
+
 export function buildWinterSports(scene) {
   const group = new THREE.Group();
   group.name = 'Skiers & snowboarders';
@@ -463,7 +466,7 @@ export function buildWinterSports(scene) {
   };
   const tmp = {}, m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0), Yc = new THREE.Vector3();
-  let lastCam = null, populated = 0, dressed = null;
+  let lastCam = null, populated = 0, dressed = null, wasOut = 1;
   const stats = { active: 0, dressed: 0, near: 0, far: 0, runs: runs.length };
 
   // The swing of the turns, its room beside the edges, and the rider's own line across the run (m to its right)
@@ -629,7 +632,9 @@ export function buildWinterSports(scene) {
     return out;
   }
 
-  function update(dt, camera, bodies = []) {
+  /** `out`: how many of the day's skiers are out (js/day-cycle.js skiersOut: 0 at night .. 1). Those too many leave where
+   *  nobody sees it, all at once when the clock jumps; whoever was robbed of their skis walks on */
+  function update(dt, camera, bodies = [], out = 1) {
     const on = isWinter() && winter.value > 0.5;
     if (!on) {
       if (populated) { for (const a of agents) a.active = false; populated = 0; }
@@ -654,7 +659,15 @@ export function buildWinterSports(scene) {
     let nearbySamples = 0;
     const r = Math.ceil(RADIUS / CELL), cx = Math.floor(cam.x / CELL), cz = Math.floor(cam.z / CELL);
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) nearbySamples += cells.get(`${cx + i},${cz + j}`)?.length || 0;
-    const want = Math.min(MAX, Math.round(nearbySamples * 0.45));
+    const want = Math.min(MAX, Math.round(nearbySamples * 0.45 * out));
+    const anew = clockJumped(wasOut, out, dt);
+    wasOut = out;
+    if (anew) populated = 0;
+    const unseen = (x, y, z) => {
+      if (Math.hypot(x - cam.x, z - cam.z) > 450) return true;
+      sphere.center.set(x, y + 1, z);
+      return !frustum.intersectsSphere(sphere);
+    };
     const step_dt = Math.min(dt, 0.05);
     let nearCount = 0, farCount = 0, active = 0;
     dressed?.begin();
@@ -669,11 +682,11 @@ export function buildWinterSports(scene) {
     }
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i];
-      if (i >= want) { a.active = false; continue; }
+      if (i >= want && (!a.active || anew || unseen(a.x, a.y, a.z))) { a.active = false; continue; }
       if (!a.active) {
         // (back from the lift after a while, so that the riders don't come down in a queue)
         if (a.wait > 0 && populated) { a.wait -= dt; continue; }
-        spawn(a, cam.x, cam.z, populated >= want);
+        spawn(a, cam.x, cam.z, populated >= want || (out < 1 && !anew && !jumped));
         if (!a.active) continue;
         a.phase = rand() * Math.PI * 2;
       }

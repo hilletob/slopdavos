@@ -284,6 +284,7 @@ function populationContext() {
     CAR_SPACING: [36, 85, 190], BIKE_SPACING: [500, 200, 40], carCap: [0, 0, 0], bikeCap: [0, 0, 0], nearClass: [[], [], []],
     nearEdges: [], nearSignals: [], track: {}, KERB: 1.6, QUEUE_GAP: 0.62,
     atCurb: () => {}, laneClear: () => true, nearTramBody: () => false, trackFull: () => false, trackLoad: new Map(), STUCK_TIME: 45,
+    pedRoutes: { piece: () => context.piece }, piece: { metres: 100, load: 0 }, pieceFull: (piece) => piece.load >= 7, loaded: new Set(), crowded: () => false,
     place: (v, e, lane, s) => Object.assign(v, { edge: e, lane, s })
   };
   context.nearView = trafficFunction('nearView', context);
@@ -406,6 +407,35 @@ test('pedestrians are not placed on sidewalk lines that are already full', () =>
   assert.equal(trafficFunction('spawnPed', context)(ped, 60, 280, true), true);
   assert.equal(context.trackLoad.get(context.track.route), 1);
   assert.equal(ped.anchorTime, 45);
+  // nor into a pocket of sidewalk that has its people, nor where some stand about already
+  assert.equal(context.piece.load, 1);
+  context.piece.load = 7;
+  assert.equal(trafficFunction('spawnPed', context)(ped, 60, 280, true), false);
+  context.piece.load = 0;
+  const others = [0, 3, 6, 9].map((z) => ({ placed: true, x: 1, z: 200 + z }));
+  Object.assign(context, { peds: others, CROWD: 4, CROWD_RADIUS: 12 });
+  context.crowded = trafficFunction('crowded', context);
+  assert.equal(trafficFunction('spawnPed', context)(ped, 60, 280, true), false);
+  others[0].placed = false;
+  assert.equal(trafficFunction('spawnPed', context)(ped, 60, 280, true), true);
+});
+
+test('a connected sidewalk knows its metres, the two directions of a street counted once', async () => {
+  const { createPedestrianRoutes } = await import('../js/pedestrian-routes.js');
+  const poly = [{ x: -9, z: -20 }, { x: 9, z: -20 }, { x: 9, z: 120 }, { x: -9, z: 120 }];
+  const west = { poly }, east = { poly };
+  const routes = createPedestrianRoutes({ walkable: () => true, onSidewalk: () => true }, (x) => (x < 0 ? west : east));
+  const A = { in: [], out: [] }, B = { in: [], out: [] };
+  const there = { sx: 0, sz: 0, dx: 0, dz: 1, rx: -1, rz: 0, len: 100, half: 4, from: A, to: B };
+  const back = { sx: 0, sz: 100, dx: 0, dz: -1, rx: 1, rz: 0, len: 100, half: 4, from: B, to: A };
+  A.out.push(there); A.in.push(back); B.out.push(back); B.in.push(there);
+  const lines = routes.along(there);
+  assert.equal(lines.length, 4, 'two on each side');
+  for (const l of lines) {
+    assert.equal(routes.piece(l).metres, 200, 'the two lines of its side');
+    assert.ok(routes.roomy(l) && routes.twinned(l));
+  }
+  assert.notEqual(routes.piece(lines[0]), routes.piece(lines[3]), 'the street lies between');
 });
 
 // (A tunnel 150 m under the ground: the camera at its floor, level, looking along +z, with a 30 degree cone upwards)

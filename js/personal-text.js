@@ -1,6 +1,6 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './account-config.js';
 import { getClient, hasStoredSession } from './account.js';
-import { missionMedals } from './missions-progress.js';
+import { bestScoreOf, missionMedals } from './missions-progress.js';
 import { currentSession } from './play-stats.js';
 import { readCharacter } from './player-character.js';
 import { KEYS } from './storage-keys.js';
@@ -62,13 +62,13 @@ export function sessionFacts({ session = currentSession(), clock = null, log = e
 /** A briefing's text is kept until the player's history with the mission or their character changes; a result's never */
 export function cacheKey({ def, moment, lang, entry, character = '' }) {
   if (moment !== 'intro') return null;
-  return [def.id, lang, entry?.runs || 0, entry?.medal || '-', Math.round(entry?.bestMs ?? -1), Math.round(entry?.bestScore ?? -1), character].join('|');
+  return [def.id, lang, entry?.runs || 0, entry?.medal || '-', Math.round(entry?.bestMs ?? -1), Math.round(bestScoreOf(entry, def) ?? -1), character].join('|');
 }
 
 /** What the function is asked. `briefing`: the mission's own text as the page shows it, `summary`: the result's extra lines */
 export function requestBody({ def, title = def.title, briefing, summary = [], moment, lang, entry = null, result = null, character = '', figure = '', session = null }) {
   const body = { mission: def.id, title, briefing, lang, moment, scoreMode: !!def.scoreMode, medals: missionMedals(def) || {} };
-  if (entry) body.entry = { runs: entry.runs, medal: entry.medal, bestMs: entry.bestMs, bestScore: entry.bestScore ?? null };
+  if (entry) body.entry = { runs: entry.runs, medal: entry.medal, bestMs: entry.bestMs, bestScore: bestScoreOf(entry, def) };
   if (moment === 'finish' && result) {
     body.result = {
       total: Math.round(result.total), score: Number.isFinite(result.score) ? result.score : null,

@@ -259,7 +259,9 @@ class CameraSystem {
     const length = Math.hypot(dx, dy, dz);
     this.seeThrough.focus.copy(pivot);
     this.seeThrough.radius = entity.type === 'person' || entity.type === 'cyclist' ? 1.6 : 2.6;
-    if (!(length > 0.3) || typeof this.controllerManager.nearColliders !== 'function') { this.armLength = Infinity; return; }
+    // (on a lift the chase distance is made for the halls it goes through, js/controllers.js updateLift, whose footprints'
+    // walls stand where the car goes)
+    if (entity.type === 'lift' || !(length > 0.3) || typeof this.controllerManager.nearColliders !== 'function') { this.armLength = Infinity; return; }
     let free = length;
     const mx = (pivot.x + cur.x) * 0.5, mz = (pivot.z + cur.z) * 0.5;
     const solids = this._armSolids ??= [];
@@ -337,6 +339,7 @@ class CameraSystem {
 
     switch (this.activePresetId) {
       case 'chase': {
+        const chaseYaw = totalYaw + (entity.chaseYaw || 0); // (a lift's passenger is seen from the side a little, js/controllers.js updateLift)
         const dist = entity.chaseDistance * this.zoomMultiplier * (1 + Math.min(0.25, this.smoothedSpeed * 0.01));
         const height = entity.chaseHeight * this.zoomMultiplier + Math.sin(this.orbitPitchOffset) * dist * 0.85;
         const horizDist = Math.cos(this.orbitPitchOffset) * dist + speedLag;
@@ -345,9 +348,9 @@ class CameraSystem {
         // the framing of level ground instead of turning into a bird's eye
         const slope = Math.tan(entity.slopePitch || 0) * Math.cos(this.orbitYawOffset);
         desiredPos.set(
-          entity.position.x - Math.sin(totalYaw) * horizDist,
+          entity.position.x - Math.sin(chaseYaw) * horizDist,
           entity.position.y + height + slope * horizDist,
-          entity.position.z - Math.cos(totalYaw) * horizDist
+          entity.position.z - Math.cos(chaseYaw) * horizDist
         );
         // (never under the ground behind: Davos' streets lie well below the flat world's y = 0)
         desiredPos.y = Math.max(cameraGround(desiredPos.x, desiredPos.z, entity.position.y) + 0.65, desiredPos.y);

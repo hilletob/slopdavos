@@ -68,9 +68,25 @@ export function watchDeviceLost(device, options = {}) {
 /** Safari, when its GPU process has died: every call on the device throws this, and `device.lost` needn't resolve (seen on an iPhone 13) */
 export const meansDeviceGone = (text) => /Unable to make command encoder/i.test(String(text));
 
-/** Submits a frame only after the previous frame's GPU work has completed. */
-export function createGpuFrameLoop({ queue, draw, onFailure, now = () => performance.now(), timeout = 60000 }) {
-  let pending = false, since = 0, failed = false;
+/** How long a device that lost its GPU gets one frame at a time again (framesAllowed) */
+export const CAREFUL_FOR = 86400000; // ms
+/**
+ * How many frames may be on the GPU at once: `most`, but one while the game loads (`settled` false: whole frames of
+ * uploads and shader compiles) and for a day after this device lost its GPU (each frame in flight is ~30 MB there).
+ */
+export function framesAllowed(most, { settled = true, storage = null, now = Date.now() } = {}) {
+  if (!settled) return 1;
+  let lost = 0;
+  try { lost = +storage?.getItem(LOST_KEY) || 0; } catch { /* storage may be off */ }
+  return lost && now - lost < CAREFUL_FOR ? 1 : Math.max(1, most);
+}
+
+/**
+ * Submits a frame only while fewer than `most()` are still on the GPU. With one, the page and the GPU wait for each
+ * other in turn (10 + 10 ms made 25 ms a frame); with two, the page prepares the next while the GPU draws the last.
+ */
+export function createGpuFrameLoop({ queue, draw, onFailure, most = () => 1, now = () => performance.now(), timeout = 60000 }) {
+  let pending = 0, since = 0, failed = false; // (since: when the GPU last got or finished something)
   const fail = (text) => {
     if (failed) return;
     failed = true;
@@ -79,15 +95,15 @@ export function createGpuFrameLoop({ queue, draw, onFailure, now = () => perform
   return {
     run(time) {
       if (failed) return;
-      if (pending) {
+      if (pending >= most()) {
         if (now() - since >= timeout) fail('GPU did not finish the submitted frame');
         return;
       }
-      pending = true;
+      pending++;
       draw(time);
       since = now();
       queue.onSubmittedWorkDone().then(
-        () => { pending = false; },
+        () => { pending--; since = now(); },
         (error) => fail(`GPU queue failed: ${describe(error)}`)
       );
     },

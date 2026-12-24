@@ -1134,7 +1134,8 @@ class MapSystem {
       // themselves. Every frame of a canvas is a surface in flight in Safari's GPU process: 35-40 MB there for a map
       // that stands still)
       if (!this.fullRedrawEvery || performance.now() - (this.fullDrawnAt || 0) >= this.fullRedrawEvery) this.renderFullMap();
-    } else {
+    } else if (performance.now() - (this.miniDrawnAt || 0) > 12) { // (60 times a second is enough of the radar at 120)
+      this.miniDrawnAt = performance.now();
       this.renderMinimap();
     }
   }

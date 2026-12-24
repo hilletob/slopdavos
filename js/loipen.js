@@ -7,7 +7,7 @@ import { winter, packedSnow } from './season.js';
 import { QUALITY, segmentInWorld } from './quality.js';
 import { chunkedMeshes } from './scene-culling.js';
 import { bumpedNormal, FULL_DAY, groomSample, loipeBase, trackMarks, wearSince } from './groom-map.js';
-import { createLoipeGuide, guidedOffsets, SETTER } from './track-setter.js';
+import { SETTER } from './track-setter.js';
 import { worldReady } from './world-ready.js';
 
 // The cross-country ski trails of Davos (OSM piste:type=nordic in js/davos-geodata.js: the Landwasser and Flüela
@@ -16,7 +16,7 @@ import { worldReady } from './world-ready.js';
 // corduroy, or a skating lane between two classic tracks; laid on the terrain over the roads and paths they share.
 // Worn down through the day (js/groom-map.js's snow clock: the grooves blur and break, the skating lane loses its
 // cord to the skaters' strokes), freshly groomed again where the player's groomer passes: its tiller combs the old classic
-// tracks away, its track setter (js/track-setter.js) presses new ones, where LAYOUT has them.
+// tracks away, its track setter (js/track-setter.js) presses new ones where it drives.
 // Wooden marker posts with turquoise tops stand along them every 25-50 m.
 
 // Widths in metres; `skate`: the skating lane [from, to] across the centre line, `tracks`: the classic tracks' centres
@@ -179,15 +179,6 @@ function buildPosts(trails) {
   mesh.name = 'Loipen posts';
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
-}
-
-let guide = null;
-/** Where the track setter's plates belong on the Loipe under (x, z) for a groomer heading that way: js/track-setter.js
- *  guidedOffsets(); null off the Loipen, and in summer */
-export function loipeTracksAt(x, z, heading) {
-  if (winter.value < 0.5) return null;
-  guide ??= createLoipeGuide(DAVOS_DATA.loipen || [], (t) => LAYOUT[t.grooming] || LAYOUT['classic+skating']);
-  return guidedOffsets(guide, x, z, heading);
 }
 
 export function buildLoipen(scene) {

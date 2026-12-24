@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
-import { buildLine, carOnRoute, project, routePoint } from '../js/rhb-route.js';
+import { buildLine, carOnRoute, project, routePoint, nextStop } from '../js/rhb-route.js';
+import { WEF, WEF_STATION, stationOpen } from '../js/homebase.js';
 import { CAR_GAP, CONSIST, UNIT_LENGTH } from '../js/rhb-model.js';
 import { RHB_DRIVE, rhbTimetable } from '../js/missions-data-fun.js';
 
@@ -76,6 +77,37 @@ test('the two directions part and meet at the loops only, each stop on its own t
 test('the RhB driver\'s run: the distances and the timetable from Wolfgang to Platz', () => {
   const stops = [RHB_DRIVE.from, ...RHB_DRIVE.stops].map((name) => ({ name, s: line.stations.find((s) => s.name === name).south }));
   const legs = stops.slice(1).map((s, i) => Math.round(s.s - stops[i].s));
-  [3635, 1377, 1285].forEach((m, i) => assert.ok(Math.abs(legs[i] - m) < 6, `${stops[i + 1].name}: ${legs[i]} m`));
-  assert.deepEqual(rhbTimetable(stops).map((s) => s.arrive), [315, 495, 670]);
+  [3635, 2662].forEach((m, i) => assert.ok(Math.abs(legs[i] - m) < 6, `${stops[i + 1].name}: ${legs[i]} m`));
+  assert.deepEqual(rhbTimetable(stops).map((s) => s.arrive), [315, 600]);
+});
+
+test('trains call at Kongress/Eisstadion during the WEF only; which it is, each train decides as it leaves the stop before', () => {
+  assert.ok(line.stations.some((s) => s.name === WEF_STATION), 'it stays in the line');
+  for (const dir of ['south', 'north']) {
+    const stops = line.stations.map((s) => ({ name: s.name, s: s[dir] })).sort((a, b) => a.s - b.s), k = stops.findIndex((s) => s.name === WEF_STATION);
+    let total = 0; // (game minutes)
+    const open = (name) => stationOpen(name, total), begins = WEF.day * 1440, ends = (WEF.day + WEF.days) * 1440;
+    const leaving = (i) => ({ dir, s: stops[i].s, served: stops[i].s });
+    total = begins + 600;
+    assert.equal(nextStop(leaving(k - 1), stops, open), stops[k], 'during the WEF');
+    assert.equal(nextStop(leaving(k), stops, open), stops[k + 1]);
+    total = 600;
+    assert.equal(nextStop(leaving(k - 1), stops, open), stops[k + 1], 'the rest of the year: past it');
+    // off a minute before the midnight the WEF begins: past it still; the next train stops
+    total = begins - 1;
+    const t = leaving(k - 1);
+    assert.equal(nextStop(t, stops, open), stops[k + 1]);
+    total = begins + 1; t.s += 300;
+    assert.equal(nextStop(t, stops, open), stops[k + 1], 'under way it does not change its mind');
+    assert.equal(nextStop(leaving(k - 1), stops, open), stops[k]);
+    // off a minute before it ends: it stops there and leaves again
+    total = ends - 1;
+    const late = leaving(k - 1);
+    assert.equal(nextStop(late, stops, open), stops[k]);
+    total = ends + 5; late.s = stops[k].s - 0.3;
+    assert.equal(nextStop(late, stops, open), stops[k]);
+    late.served = stops[k].s;
+    assert.equal(nextStop(late, stops, open), stops[k + 1]);
+    assert.equal(nextStop(leaving(stops.length - 1), stops, open), null, 'after the last one: off the map');
+  }
 });

@@ -6,11 +6,10 @@ import { DAVOS_DATA } from './davos-geodata.js';
 import { inFlatRing } from './ring.js';
 import { groundHeight } from './terrain.js';
 import { nightGlow } from './building-kit.js';
-import { cityUniforms } from './tsl-materials.js';
 import { isWinter, onSeasonChange } from './season.js';
 import { Kit, STEEL, liftMaterial } from './lift-parts.js';
 import { CHAIR_STYLES, SEAT, chairKit, chairStyle, riderKit, tbarKit } from './lift-chairs.js';
-import { cabinId, cabinKit } from './lift-cabins.js';
+import { GONDOLA_DROP, cabinDropOf, cabinId, cabinKit } from './lift-cabins.js';
 import { PYLONS, pylonKit, pylonType, trainKit } from './lift-pylons.js';
 import { STATION_H, chairStation, stationBoxes, stationStyle } from './lift-stations.js';
 import { terminalKit } from './lift-terminals.js';
@@ -129,21 +128,26 @@ function makeLoop(right, left, nodes, gauge, speed, slow, zone) {
     if (s < left.len) { at(left, left.len - s, out); out.dx = -out.dx; out.dy = -out.dy; out.dz = -out.dz; out.end = Math.min(s, left.len - s); return out; }
     return turn(wheels[1], Math.min(arc, s - left.len), out);
   };
-  if (!slow) return { len: total, place, warp: (t) => t };
+  const parts = { up: right.len, down: left.len, arc }; // (the loop's stretches in the order it goes: up, the top wheel, down, the valley's)
+  if (!slow) return { len: total, place, warp: (t) => t, parts };
   const Z = Math.min(zone, right.len / 3), pieces = [];
   let s = 0, t = 0;
   const go = (len, v0, v1) => { const dur = (2 * len) / (v0 + v1); pieces.push({ t, s, v: v0, a: (v1 - v0) / dur }); s += len; t += dur; };
   for (const rope of [right, left]) { go(Z, slow, speed); go(rope.len - 2 * Z, speed, speed); go(Z, speed, slow); go(arc, slow, slow); }
   const len = t * speed;
   const warp = (m) => { const T = m / speed; let i = pieces.length - 1; while (i && pieces[i].t > T) i--; const p = pieces[i], q = T - p.t; return p.s + p.v * q + 0.5 * p.a * q * q; };
-  return { len, place, warp };
+  return { len, place, warp, parts };
 }
 
 // The circulating lifts' handles (r.id -> { clock { t, speed, kick }, count, spacing, loopLen, place(s, out) on the up rope, where(t, out)
 // on the loop by the clock }):
-// js/missions-resort.js drives the T-bar's clock so that the bar in its game is the bar on the rope.
+// js/missions-resort.js drives the T-bar's clock so that the bar in its game is the bar on the rope. For the player who rides
+// along (js/lift-rides.js): `parts` the loop's stretches, `clockAt(s)` the clock's reading for a place on it, `entry(k)` the
+// vehicle as it is drawn (px, py, pz, yaw, pitch; `taken`: nobody else gets on), `ends` a chair lift's two wheels, `running()`,
+// and clock.boost: so many times as fast for whoever holds the key (clock.speed stays: `stored` below compares it).
 export const LIFT_CONTROLS = new Map();
-// The tramways' shuttles (r.id -> run: `s` along the right rope from the valley, `held`: tools/changelog-shots.mjs)
+// The tramways' shuttles (r.id -> run: `s` along the right rope from the valley, `held`: tools/changelog-shots.mjs; `entry(0 | 1)`
+// the cabin on the right rope, on the left one, `drop` its floor under the rope, `running()`, `boost` as above)
 export const TRAM_CONTROLS = new Map();
 
 // --- The ropes ------------------------------------------------------------------------------------------------------------------
@@ -269,11 +273,13 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
     if (tram) {
       const v = r.duration ? Math.min(12, r.length / (r.duration * 60)) : 8, run = shuttle(right.len, v, 0.5, 40);
       TRAM_CONTROLS.set(r.id, run);
-      if (allYear(r)) movers.push(run);
-      else movers.push({ update(dt) { if (isWinter()) return run.update(dt); run.s = 0; run.v = run.a = 0; run.dir = 1; } });
+      const step = (dt) => { for (let n = run.boost || 1; n > 0; n--) run.update(dt); };
+      if (allYear(r)) movers.push({ update: step });
+      else movers.push({ update(dt) { if (isWinter()) return step(dt); run.s = 0; run.v = run.a = 0; run.dir = 1; } });
       // (the arm on the outside of both lanes: the second cabin hangs the other way round)
       for (const [l, s, sgn] of [[right, () => run.s, 1], [left, () => left.len - run.s, -1]]) entries.push({ place: (out) => { at(l, s(), out); out.end = 99; if (sgn < 0) { out.dx = -out.dx; out.dz = -out.dz; } return out; }, sway: () => run.a, phase: movers.length * 2 + entries.length, number: entries.length + (/Sektion 2/.test(r.name) ? 3 : 1) });
       const id = cabinId(r);
+      Object.assign(run, { entry: (k) => entries[k], drop: cabinDropOf(id), running: () => allYear(r) || isWinter() });
       sets.push(farSet(group, far(id, () => cabinKit(id, false)), vehicleMaterial(), entries, sphere, pool(id, () => cabinKit(id))));
       continue;
     }
@@ -284,8 +290,13 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
     const count = Math.min(400, Math.floor(loop.len / spacing));
     if (!isTbar(r)) spacing = loop.len / count; // (no gap where the loop closes; the T-bars' is what js/missions-data-resort.js reckons with)
     const clock = { t: Math.random() * loop.len, speed, kick: null };
-    movers.push({ update: (dt) => { clock.t = (clock.t + clock.speed * dt) % loop.len; } });
-    LIFT_CONTROLS.set(r.id, { clock, count, spacing, loopLen: loop.len, place: (s, out) => at(right, s, out), where: (t, out) => loop.place(loop.warp(t % loop.len), out) });
+    movers.push({ update: (dt) => { clock.t = (clock.t + clock.speed * dt * (clock.boost || 1)) % loop.len; } });
+    LIFT_CONTROLS.set(r.id, {
+      clock, count, spacing, loopLen: loop.len, place: (s, out) => at(right, s, out), where: (t, out) => loop.place(loop.warp(t % loop.len), out),
+      parts: loop.parts, ends: line.ends, gauge, seats: r.kind === 'chair_lift' ? CHAIR_STYLES[chairStyle(r)].seats : 0, drop: r.kind === 'chair_lift' ? -SEAT.y : GONDOLA_DROP,
+      clockAt(s) { let a = 0, b = loop.len; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (loop.warp(m) < s) a = m; else b = m; } return b; },
+      entry: (k) => entries[k], running: () => allYear(r) || isWinter()
+    });
     for (let k = 0; k < count; k++) entries.push({ place: (out) => loop.place(loop.warp((clock.t + k * spacing) % loop.len), out), kick: () => (clock.kick?.index === k ? clock.kick.value : 0), number: k + 1 });
     const id = r.kind === 'chair_lift' ? chairStyle(r) : isTbar(r) ? 'tbar' : cabinId(r);
     const kit = (near) => (r.kind === 'chair_lift' ? chairKit(id, near) : isTbar(r) ? tbarKit(near) : cabinKit(id, near));
@@ -302,13 +313,16 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
   }
   const updateStations = buildStations(group, stations), updatePylons = buildPylons(group, pylons);
   const riders = makePool(group, 'Lift riders', riderKit().geometry(), liftMaterial({ poses: true }), PHONE ? 16 : 60, true);
-  const moved = updateVehicles(sets, pools, riders, probe);
+  const crowd = { share: 1, anew: true }, moved = updateVehicles(sets, pools, riders, probe, crowd);
   const update = (dt, focus = null) => {
     for (const run of movers) run.update(dt);
     moved(dt, focus);
     if (focus) { updatePylons(focus); updateStations(focus); }
   };
-  return { update, colliders };
+  /** How many of the day's skiers are out (js/day-cycle.js skiersOut, 0 .. 1): each chair is filled by it as it leaves the
+   *  valley, so that the evening's last ones finish their ride. `anew`: the clock has jumped, all of them at once */
+  const setSkiers = (share, anew = false) => { crowd.share = share; crowd.anew ||= anew; };
+  return { update, colliders, setSkiers };
 }
 
 function farSet(group, geometry, material, entries, sphere, near, zone = 0) {
@@ -327,12 +341,12 @@ const firstOf = new Map();
 // moved every frame. Those within NEAR_UPDATE of `focus` (the camera) do; the others every fourth frame, a quarter of them
 // at a time: a chair a kilometre off moves well under half a metre in between.
 const NEAR_UPDATE = 900;
-function updateVehicles(sets, pools, riders, probe) {
+function updateVehicles(sets, pools, riders, probe, crowd) {
   const m = new THREE.Matrix4(), chair = new THREE.Matrix4(), seat = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   let time = 0, tick = 0;
   return (dt, focus) => {
     time += dt;
-    const all = !focus || tick < 4, turn = tick++ & 3;
+    const anew = crowd.anew, all = !focus || tick < 4 || anew, turn = tick++ & 3;
     for (const p of pools.values()) p.near.length = 0;
     for (const set of sets) {
       const { mesh, entries, near, zone } = set;
@@ -340,15 +354,17 @@ function updateVehicles(sets, pools, riders, probe) {
       let moved = false;
       for (let i = 0; i < entries.length; i++) {
         const en = entries[i];
-        if (!all && (i & 3) !== turn && Math.abs(en.px - focus.x) + Math.abs(en.pz - focus.z) > NEAR_UPDATE) continue;
+        if (!all && !en.taken && (i & 3) !== turn && Math.abs(en.px - focus.x) + Math.abs(en.pz - focus.z) > NEAR_UPDATE) continue;
         moved = true;
         en.place(probe);
         en.px = probe.x; en.py = probe.y; en.pz = probe.z;
         // Hanging plumb, turned along the rope; a tramway cabin swings with its acceleration, the others gently on the line
         const free = zone ? Math.max(0, Math.min(1, (probe.end - zone) / 12)) : 1;
         const swing = en.sway ? Math.max(-0.08, Math.min(0.08, en.sway() * 0.06)) + Math.sin(time * 0.9 + en.phase) * 0.006 : Math.sin(time * 1.3 + i * 1.7) * 0.02 * free;
-        en.yaw = Math.atan2(probe.dx, probe.dz); en.pitch = swing + (en.kick?.() || 0); en.open = zone ? 1 - Math.max(0, Math.min(1, (probe.end - zone * 0.8) / 14)) : 0;
-        en.up = !probe.down && probe.end > 2.5;
+        en.yaw = Math.atan2(probe.dx, probe.dz); en.pitch = swing + (en.kick?.() || 0); en.climb = Math.atan2(probe.dy, Math.hypot(probe.dx, probe.dz)); en.open = zone ? 1 - Math.max(0, Math.min(1, (probe.end - zone * 0.8) / 14)) : 0;
+        const up = !probe.down && probe.end > 2.5;
+        if (set.seats && (up !== en.up || anew)) en.riders = up ? boarding(en, set) : 0;
+        en.up = up;
         const d = near && focus ? Math.hypot(en.px - focus.x, en.py - focus.y, en.pz - focus.z) : Infinity;
         if (d < NEAR) { en.d = d; en.set = set; en.i = i; near.near.push(en); }
         e.set(en.pitch, en.yaw, 0);
@@ -356,9 +372,8 @@ function updateVehicles(sets, pools, riders, probe) {
       }
       if (moved) mesh.instanceMatrix.needsUpdate = true;
     }
+    crowd.anew = false;
     if (!focus) return;
-    // (skiers ride up while the pistes are open: a chair in two empty, the others with two to all their seats taken)
-    const open = isWinter() && cityUniforms.uInteriorGlow.value < 0.7;
     let aboard = 0;
     // The nearest of each kind in full, the farthest first: their panes are blended over what stands behind
     for (const p of pools.values()) {
@@ -369,7 +384,7 @@ function updateVehicles(sets, pools, riders, probe) {
         const en = list[n - 1 - k];
         e.set(en.pitch, en.yaw, 0);
         mesh.setMatrixAt(k, chair.compose(pos.set(en.px, en.py, en.pz), q.setFromEuler(e), one));
-        if (open && en.up && en.set.seats) aboard = seatRiders(en, chair, aboard);
+        if (en.riders && !en.taken) aboard = seatRiders(en, chair, aboard);
         pose.setXYZW(k, Math.cos(en.yaw), Math.sin(en.yaw), en.open * en.open * (3 - 2 * en.open), en.number);
         en.set.mesh.setMatrixAt(en.i, HIDDEN);
       }
@@ -377,8 +392,16 @@ function updateVehicles(sets, pools, riders, probe) {
     }
     showPool(riders, aboard);
   };
+  // How many get on as a chair leaves the valley: a chair in two empty, the others with one to all their seats taken; early
+  // and late in the day fewer chairs, at night and in summer nobody
+  function boarding(en, set) {
+    if (en.taken || !isWinter() || (en.number * 0.7548777) % 1 >= crowd.share) return 0;
+    const luck = luckOf(en, set);
+    return luck < 0.42 ? 0 : 1 + Math.floor(((luck - 0.42) / 0.58) * set.seats);
+  }
+  function luckOf(en, set) { return (en.number * 0.6180339 + set.entries.length * 0.37) % 1; }
   function seatRiders(en, chair, count) {
-    const seats = en.set.seats, luck = (en.number * 0.6180339 + en.set.entries.length * 0.37) % 1, n = luck < 0.42 ? 0 : 1 + Math.floor(((luck - 0.42) / 0.58) * seats), pose = riders.mesh.geometry.attributes.pose, from = Math.floor((seats - n) * ((luck * 7.3) % 1) + 0.5);
+    const seats = en.set.seats, luck = luckOf(en, en.set), n = en.riders, pose = riders.mesh.geometry.attributes.pose, from = Math.floor((seats - n) * ((luck * 7.3) % 1) + 0.5);
     for (let i = 0; i < n && count < riders.max; i++, count++) {
       riders.mesh.setMatrixAt(count, seat.makeTranslation((from + i - (seats - 1) / 2) * 0.5, SEAT.y, SEAT.z).premultiply(chair));
       pose.setXYZW(count, 1, 0, 0, en.number * 7 + i * 3 + 1);

@@ -5,6 +5,7 @@ import { snowyRoof, winter } from './season.js';
 import { surfaceHeight } from './terrain.js';
 import { QUALITY, skipped } from './quality.js';
 import { releaseImageAfterUpload } from './gpu-memory.js';
+import { impostorAtlas, impostorGeometry, impostorMaterial, packTiles, pickImpostor } from './tree-impostors.js';
 
 // js/trees.js
 // Procedural street, park & forest trees, planted by street-details.js (section 7) and city-grid.js (the woods):
@@ -18,8 +19,9 @@ import { releaseImageAfterUpload } from './gpu-memory.js';
 //   whose mipmaps keep their coverage, so distant crowns don't thin out; bare broadleaves and larches in winter
 // - Crown-shell normals, interior occlusion & sway weights baked per vertex (attributes: createTreeMaterial in
 //   tsl-materials.js)
-// - Three levels of detail (two variants per species up close), picked per tree from the camera distance and
-//   regrouped per spatial cell / species / variant / level whenever the camera has moved a few metres
+// - Two levels of detail, picked per tree from the camera distance and regrouped per spatial cell whenever the camera has
+//   moved a few metres: the model up close, and from ~90 m on its picture on crossed cards (js/tree-impostors.js), all
+//   species in one mesh
 // - Up close, the spruce, larch, maple and birch are models grown with EZ-Tree (Dan Greenheck, MIT) and baked offline
 //   (tools/bake-ez-trees.mjs → assets/trees/), shaded the same way
 
@@ -46,10 +48,8 @@ const smooth = (e0, e1, x) => {
 // =====================================================================================================================
 // 1. LEAF ATLAS: 4x4 tiles of leaf sprays drawn in metres and fitted to their tile (tileMeters = the card's world size)
 //    0 palmate leaves (mountain maple) · 1 pinnate fronds (rowan, ash) · 2 oval leaves (alder / willow shrubs)
-//    3 dense far-canopy clump (whole-crown cards of the far level) · 4 spruce shoot (dense needles, side shoots)
-//    5 larch twig (tufts of soft needles) · 6 whole spruce/larch silhouette (tiered cone: the crossed cards of a distant
-//    one) · 7 birch twig (hanging, small toothed leaves) · 8 Swiss stone pine shoot (long needles in brush-like tufts)
-//    9 whole Swiss stone pine silhouette (a rounded column)
+//    3 dense canopy clump (whole-crown cards inside the broadleaves' crowns) · 4 spruce shoot (dense needles, side shoots)
+//    5 larch twig (tufts of soft needles) · 7 birch twig (hanging, small toothed leaves) · 8 Swiss stone pine shoot (long needles in brush-like tufts)
 //    Texels: r = leaf brightness, g = per-leaf hue jitter, b = twig / stalk mask, a = coverage
 // =====================================================================================================================
 const TILES = 4;
@@ -59,8 +59,6 @@ const ATLAS_SIZE = QUALITY.treeAtlas;
 const TILE = ATLAS_SIZE / TILES;
 const GUTTER = 8; // px kept clear round every tile, so mip levels don't bleed between tiles
 const TILE_FAR = 3;
-const TILE_CONIFER_FAR = 6;
-const TILE_ARVE_FAR = 9;
 const tileOrigin = (k) => [(k % TILES) * TILE, Math.floor(k / TILES) * TILE];
 
 // Spray primitives in metres (x right, y up from the card's attachment point): twigs (polylines) & leaves
@@ -179,73 +177,72 @@ function buildSprays(rng) {
     sprays.push(prims);
   }
 
-  // Needles in two ranks along a shoot, swept forward (stiff spruce needles or soft larch ones)
-  const needles = (prims, pts, from, spacing, len, angle, t0) => {
-    for (let t = from; t <= 1; t += spacing) {
-      const { p, a } = at(pts, t);
-      // the needle mass itself (solid enough for the alpha test at any distance), then the needles at its edges
-      prims.push({ type: 'oval', p, a: a + R(-0.5, 0.5), len: len * 2.3, wid: 0.78, t: Math.min(1, t0 + t * 0.4) * 0.85 });
-      for (const sd of [-1, 1]) {
-        const na = a + sd * (angle + R(-0.18, 0.18));
-        const l = len * R(0.8, 1.15) * (1 - t * 0.25);
-        prims.push({ type: 'needle', a: p, b: [p[0] + Math.sin(na) * l, p[1] + Math.cos(na) * l], w: 0.0042, t: Math.min(1, t0 + t * 0.4) });
+  // 4. Norway spruce: the flat fan of a limb's end — long side shoots near its base, ever shorter ones to the tip, each
+  //    with side shoots of its own, all of them slender cords of short needles with the light between them (as solid
+  //    leaves they made a fern of every limb); the outermost growth is the brightest
+  {
+    const prims = [];
+    const cord = (pts, from, width, t0, t1) => {
+      const cut = pts.slice(Math.floor(from * (pts.length - 1)));
+      prims.push({ type: 'cord', pts: cut, w0: width, w1: width * 0.55, t: (t0 + t1) / 2 });
+      for (let t = from; t <= 1; t += 0.0075 / Math.max(0.08, spanOf(pts))) {
+        const { p, a } = at(pts, t), l = 0.019 * R(0.7, 1.2) * (1 - t * 0.3);
+        for (const sd of [-1, 1]) {
+          const na = a + sd * R(0.45, 0.95);
+          prims.push({ type: 'needle', a: p, b: [p[0] + Math.sin(na) * l, p[1] + Math.cos(na) * l], w: 0.0038, t: lerp(t0, t1, t) });
+        }
       }
-    }
-  };
-
-  // 4. Norway spruce: a shoot with alternate side shoots, sweeping down a little, all densely clad in short needles
-  {
-    const prims = [];
-    const main = twig(0, 0, R(-0.08, 0.08), 0.78, R(-0.15, 0.15), 16);
-    prims.push({ type: 'twig', pts: main, w0: 0.013, w1: 0.004 });
-    // (inner needles darker: t low near the shoot's base, which leafRGB darkens)
-    needles(prims, main, 0.02, 0.011, 0.034, 0.75, 0.05);
-    let side = rng() < 0.5 ? 1 : -1;
-    for (let t = 0.08; t < 0.92; t += R(0.055, 0.075)) {
-      const { p, a } = at(main, t);
-      side = -side;
-      const shoot = twig(p[0], p[1], a + side * R(0.75, 1.05), R(0.2, 0.3) * (1 - t * 0.55), side * 0.35, 8);
-      prims.push({ type: 'twig', pts: shoot, w0: 0.007, w1: 0.003 });
-      needles(prims, shoot, 0.06, 0.04, 0.03, 0.8, t * 0.7);
-    }
-    sprays.push(prims);
-  }
-
-  // 5. European larch: a twig set with short shoots, each a tuft of fine soft needles radiating forward
-  {
-    const prims = [];
-    const main = twig(0, 0, R(-0.1, 0.1), 0.66, R(-0.25, 0.25), 14);
-    prims.push({ type: 'twig', pts: main, w0: 0.011, w1: 0.004 });
+    };
+    const spanOf = (pts) => pts.reduce((d, q, i) => (i ? d + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0), 0);
+    const main = twig(0, 0, R(-0.05, 0.05), 0.8, R(-0.12, 0.12), 18);
+    prims.push({ type: 'twig', pts: main, w0: 0.012, w1: 0.004 });
     let side = 1;
-    for (let t = 0.08; t <= 1; t += R(0.07, 0.1)) {
+    for (let t = 0.05; t < 0.96; t += R(0.034, 0.052)) {
       const { p, a } = at(main, t);
       side = -side;
-      const c = [p[0] + Math.sin(a + side * 1.2) * 0.012, p[1] + Math.cos(a + side * 1.2) * 0.012];
-      for (let k = 0; k < 16; k++) {
-        const na = a + side * 0.5 + R(-1.15, 1.15);
-        const l = R(0.03, 0.045);
-        prims.push({ type: 'needle', a: c, b: [c[0] + Math.sin(na) * l, c[1] + Math.cos(na) * l], w: 0.0032, t });
+      const len = (0.36 * Math.pow(1 - t, 0.8) + 0.05) * R(0.7, 1.15);
+      const shoot = twig(p[0], p[1], a + side * R(0.7, 1.0), len, -side * R(0.1, 0.45), 9);
+      prims.push({ type: 'twig', pts: shoot.slice(0, 5), w0: 0.005, w1: 0.003 });
+      for (let u = 0.25, s2 = 1; u < 0.85 && len > 0.12; u += R(0.13, 0.2), s2 = -s2) {
+        const q = at(shoot, u);
+        cord(twig(q.p[0], q.p[1], q.a + s2 * R(0.55, 0.85), len * 0.34 * (1.1 - u) * R(0.8, 1.3) + 0.02, 0, 4), 0, 0.011, 0.25 + 0.3 * t, 0.8);
       }
+      cord(shoot, 0.06, 0.013, 0.15 + 0.3 * t, 1);
+    }
+    cord(main, 0.1, 0.014, 0.1, 1);
+    sprays.push(prims);
+  }
+
+  // 5. European larch: a hanging twig with thin side twigs, all set with short shoots, each a soft tuft of needles
+  {
+    const prims = [];
+    const tufts = (pts, from, step, t0) => {
+      let side = 1;
+      for (let t = from; t <= 1; t += step * R(0.8, 1.25)) {
+        const { p, a } = at(pts, t);
+        side = -side;
+        const c = [p[0] + Math.sin(a + side * 1.2) * 0.01, p[1] + Math.cos(a + side * 1.2) * 0.01];
+        prims.push({ type: 'oval', p: [c[0] - Math.sin(a) * 0.012, c[1] - Math.cos(a) * 0.012], a: a + side * 0.4, len: 0.036, wid: 0.75, t: t0 * 0.7 });
+        for (let k = 0; k < 15; k++) {
+          const na = a + side * 0.45 + R(-1.35, 1.35), l = R(0.03, 0.048);
+          prims.push({ type: 'needle', a: c, b: [c[0] + Math.sin(na) * l, c[1] + Math.cos(na) * l], w: 0.0034, t: Math.min(1, t0 + t * 0.4) });
+        }
+      }
+    };
+    const main = twig(0, 0, R(-0.08, 0.08), 0.7, R(-0.2, 0.2), 14);
+    prims.push({ type: 'twig', pts: main, w0: 0.011, w1: 0.004 });
+    tufts(main, 0.08, 0.075, 0.5);
+    for (let t = 0.1, side = 1; t < 0.85; t += R(0.09, 0.14), side = -side) {
+      const { p, a } = at(main, t);
+      const shoot = twig(p[0], p[1], a + side * R(0.6, 0.95), (0.3 * (1 - t) + 0.07) * R(0.75, 1.15), -side * R(0.1, 0.5), 8);
+      prims.push({ type: 'twig', pts: shoot, w0: 0.006, w1: 0.003 });
+      tufts(shoot, 0.2, 0.24, 0.6);
     }
     sprays.push(prims);
   }
 
-  // 6. Whole conifer, 10 m tall: tiers of drooping limbs, each a fringe of needle clumps, narrowing to the leader
-  {
-    const prims = [];
-    for (let y = 0.4; y < 9.8; y += R(0.32, 0.42)) {
-      const w = 1.85 * Math.pow(1 - y / 10, 0.95) + 0.1;
-      for (let k = 0; k < 26 + w * 22; k++) {
-        const u = R(-1, 1);
-        const x = u * w;
-        const droop = -0.45 * Math.pow(Math.abs(u), 1.6);
-        const py = y + droop + R(-0.05, 0.38) * (1 - Math.abs(u) * 0.5);
-        prims.push({ type: 'oval', p: [x, py], a: R(-Math.PI, Math.PI), len: R(0.22, 0.32), wid: 0.6, t: Math.min(1, 0.35 + y / 14 + (1 - Math.abs(u)) * 0.1) });
-      }
-    }
-    prims.push({ type: 'oval', p: [0, 9.6], a: 0, len: 0.5, wid: 0.35, t: 1 }); // the leader
-    sprays.push(prims);
-  }
+  // 6. (a whole conifer, until js/tree-impostors.js)
+  sprays.push(null);
 
   // 7. Silver birch: thin twigs arching out and hanging down, with small triangular, toothed leaves on short stalks
   {
@@ -293,19 +290,6 @@ function buildSprays(rng) {
     sprays.push(prims);
   }
 
-  // 9. Whole Swiss stone pine, 10 m tall: a dense, rounded column, broad almost to the top, irregular and lumpy
-  {
-    const prims = [];
-    for (let y = 0.6; y < 9.6; y += R(0.3, 0.4)) {
-      const w = 1.75 * Math.pow(Math.max(0, 1 - Math.pow(y / 9.8, 2.6)), 0.6) + 0.25 + R(-0.15, 0.15);
-      for (let k = 0; k < 28 + w * 24; k++) {
-        const u = R(-1, 1);
-        const lump = 1 + 0.18 * Math.sin(y * 2.1 + u * 3.0);
-        prims.push({ type: 'oval', p: [u * w * lump, y + R(-0.15, 0.3)], a: R(-Math.PI, Math.PI), len: R(0.24, 0.34), wid: 0.65, t: Math.min(1, 0.3 + y / 16 + (1 - Math.abs(u)) * 0.12) });
-      }
-    }
-    sprays.push(prims);
-  }
   return sprays;
 }
 
@@ -322,7 +306,7 @@ function sprayBounds(prims) {
     maxY = Math.max(maxY, y + r);
   };
   for (const q of prims) {
-    if (q.type === 'twig' || (q.type === 'stalk' && q.pts)) for (const p of q.pts) add(p[0], p[1]);
+    if (q.type === 'twig' || q.type === 'cord' || (q.type === 'stalk' && q.pts)) for (const p of q.pts) add(p[0], p[1]);
     else if (q.type === 'stalk' || q.type === 'needle') {
       add(q.a[0], q.a[1]);
       add(q.b[0], q.b[1]);
@@ -354,6 +338,7 @@ function createLeafAtlas() {
   const tileMeters = [];
 
   sprays.forEach((prims, k) => {
+    if (!prims) return;
     // Fit: attachment point at the bottom centre of the tile (the far clump: centred), widest extent to the gutter
     const b = sprayBounds(prims);
     const [ox, oy] = tileOrigin(k);
@@ -422,7 +407,10 @@ function createLeafAtlas() {
     for (const q of prims) {
       if (q.type === 'twig') stroke(q.pts, q.w0, q.w1, rgb(110, 128, 255));
       else if (q.type === 'stalk') stroke(q.pts || [q.a, q.b], q.w, q.w * 0.7, rgb(120, 128, 150));
-      else if (q.type === 'needle') {
+      else if (q.type === 'cord') { // (a shoot's needles seen as one: what the alpha test keeps of it from afar)
+        const [r, g] = leafRGB(q.t);
+        stroke(q.pts, q.w0, q.w1, rgb(Math.round(r * 0.72), g));
+      } else if (q.type === 'needle') {
         const [r, g] = leafRGB(q.t);
         stroke([q.a, q.b], q.w, q.w * 0.6, rgb(Math.round(r * 0.9), g));
       }
@@ -584,7 +572,7 @@ const SPECIES = [
     branches: { n: 2, t: [0.25, 0.95], angle: [0.85, 1.2], len: [0.5, 0.32], up: 0, out: 0.02, droop: 0.14, jitter: 0.08, segs: 3 },
     twigs: { n: 2, t: [0.3, 1.0], angle: [0.55, 0.95], len: [0.6, 0.42], up: 0, out: 0, droop: 0.3, jitter: 0.1, segs: 2 },
     cards: { perTwig: 2, scale: [1.8, 2.3], droop: 0.3, alongLimbs: 9, limbFrom: 0.08 },
-    tints: [0x1f3b26, 0x25432b, 0x1b3322]
+    tints: [0x36532f, 0x3f5d34, 0x2f4a2b]
   },
   { // 4: European larch (Lärche): a lighter, more open cone of upswept limbs with hanging side twigs and soft, bright
     //    green needle tufts (bare in winter: season.js)
@@ -598,13 +586,13 @@ const SPECIES = [
   },
   { // 5: Swiss stone pine (Arve): the tree of the treeline above Davos — a stout trunk and many upswept limbs whose
     //    ends curve up like candelabra arms, a dense rounded column of dark green needle brushes
-    name: 'arve', tile: 8, farTile: TILE_ARVE_FAR, conifer: true,
+    name: 'arve', tile: 8, conifer: true,
     trunk: { r: 0.36, top: 12, lean: 0.03, segs: 9 },
-    limbs: { n: 16, y: [1.6, 11.4], tilt: [1.25, 0.6], len: [2.9, 1.3], r: 0.4, up: 0.22, out: 0, droop: 0, jitter: 0.1, segs: 5 },
-    branches: { n: 3, t: [0.3, 1.0], angle: [0.5, 0.85], len: [0.55, 0.4], up: 0.12, out: 0.02, droop: 0, jitter: 0.1, segs: 3 },
+    limbs: { n: 26, y: [1.6, 11.4], tilt: [1.25, 0.6], len: [2.9, 1.3], r: 0.4, up: 0.22, out: 0, droop: 0, jitter: 0.1, segs: 5 },
+    branches: { n: 3, t: [0.2, 1.0], angle: [0.5, 0.85], len: [0.55, 0.4], up: 0.12, out: 0.02, droop: 0, jitter: 0.1, segs: 3 },
     twigs: { n: 2, t: [0.4, 1.0], angle: [0.4, 0.8], len: [0.5, 0.35], up: 0.06, out: 0, droop: 0.05, jitter: 0.1, segs: 2 },
-    cards: { perTwig: 3, scale: [1.3, 1.7], droop: 0.0, alongLimbs: 7, limbFrom: 0.15 },
-    tints: [0x1c3a22, 0x234428, 0x18321e]
+    cards: { perTwig: 4, scale: [2.0, 2.7], droop: 0.0, alongLimbs: 12, limbFrom: 0.12 },
+    tints: [0x2f4d30, 0x375838, 0x29442b]
   },
   { // 6: Silver birch (Birke): a slender white trunk, steep limbs and long hanging twigs, a light, airy crown
     name: 'birch', tile: 7, bark: 'birch',
@@ -929,8 +917,8 @@ function swayWeight(b, t) {
   }
 }
 
-// Leaf cards of one tree: lod 0 on every twig, lod 1 fewer & larger along the branches, lod 2 a shell of whole-crown
-// cards (far-canopy tile) round the crown ellipsoid
+// Leaf cards of one tree, in three layers (`lod`): 0 on every twig, 1 fewer & larger along the branches, 2 a shell of
+// whole-crown cards (canopy tile) round the crown ellipsoid
 function placeCards(sp, branches, lod, tileMeters, rng, crown) {
   const R = (a, b) => a + (b - a) * rng();
   const cards = [];
@@ -960,19 +948,6 @@ function placeCards(sp, branches, lod, tileMeters, rng, crown) {
       face.addScaledVector(up, -face.dot(up)).normalize();
       cards.push({ at: a.p, up, face, size: size * 0.9, tile: sp.tile });
     }
-  }
-  if (lod >= 1 && sp.conifer) {
-    // Crossed upright cards of the whole tree, scaled to the crown's height: a full, dense cone from mid range on
-    // (three at the far level, six at mid range)
-    const scale = (crown.top - crown.bottom) / 10;
-    const n = lod === 1 ? 6 : 3;
-    for (let i = 0; i < n; i++) {
-      const ang = (i * Math.PI) / n + R(-0.1, 0.1);
-      const face = new V3(Math.cos(ang), 0, Math.sin(ang));
-      const far = sp.farTile ?? TILE_CONIFER_FAR;
-      cards.push({ at: new V3(0, crown.bottom - 0.4 * scale, 0), up: new V3(0, 1, 0), face, size: tileMeters[far] * scale, tile: far });
-    }
-    return cards;
   }
   if (lod === 0) {
     for (const b of branches) {
@@ -1035,8 +1010,8 @@ function placeCards(sp, branches, lod, tileMeters, rng, crown) {
   return cards;
 }
 
-// One species / variant: [lod0, lod1, lod2] geometries (lod 2 only for variant 0)
-function buildTreeGeometries(speciesIndex, variant, tileMeters) {
+// One species / variant as grown here, until its baked model is there (or for good, where there is none)
+function buildTreeGeometry(speciesIndex, variant, tileMeters) {
   const sp = SPECIES[speciesIndex];
   const seed = 7919 * (speciesIndex + 1) + 104729 * (variant + 1);
   const branches = growTree(sp, seed);
@@ -1054,45 +1029,27 @@ function buildTreeGeometries(speciesIndex, variant, tileMeters) {
   }
   const crown = (sp.conifer ? makeCone : makeCrown)(pts);
 
-  const geos = [];
-  const levels = variant === 0 ? [0, 1, 2] : [0, 1];
-  for (const lod of levels) {
-    const gb = new TreeGeometryBuilder();
-    const rng = mulberry32(seed + lod * 31337);
-    const aoAt = (p) => crown.barkAO(p);
-    // Bark: lod 0 everything, lod 1 trunk + limbs + branches (coarser), lod 2 trunk + limbs as thin prisms
-    for (const b of branches) {
-      if (lod === 0) {
-        const radial = [9, 6, 4, 3][b.level];
-        addTube(gb, b, radial, 1, aoAt, swayWeight);
-      } else if (lod === 1 && b.level <= (sp.conifer ? 0 : 2)) {
-        addTube(gb, b, sp.conifer ? 6 : [6, 5, 3][b.level], 2, aoAt, swayWeight);
-      } else if (lod === 2 && b.level <= (sp.conifer ? 0 : 1)) { // (a conifer's limbs hide behind its cards)
-        addTube(gb, b, b.level === 0 ? 5 : 3, b.level === 0 ? 4 : 6, aoAt, swayWeight);
-      }
-    }
-    // Close trees add the coarse branch cards and the whole-crown shell on top of the twig cards, so a crown seen
-    // from above (helicopter) stays as full as the distant levels
-    // (a conifer's crossed whole-tree cards would show as flat sheets up close: its near levels do without them)
-    const cards = lod === 0
-      ? [...cards0, ...placeCards(sp, branches, 1, tileMeters, rng, crown), ...(sp.conifer ? [] : placeCards(sp, branches, 2, tileMeters, rng, crown))]
-      : placeCards(sp, branches, lod, tileMeters, rng, crown);
-    for (const c of cards) addCard(gb, c.at, c.up, c.face, c.size, c.tile, rng() < 0.5, rng(), crown);
-    const g = gb.build();
-    g.userData = { species: sp.name, variant, lod, cards: cards.length, triangles: gb.idx.length / 3 };
-    geos[lod] = g;
-  }
-  return geos;
+  const gb = new TreeGeometryBuilder();
+  const rng = mulberry32(seed);
+  const aoAt = (p) => crown.barkAO(p);
+  for (const b of branches) addTube(gb, b, [9, 6, 4, 3][b.level], 1, aoAt, swayWeight);
+  // The coarse branch cards and the whole-crown shell on top of the twig cards, so that a broadleaf's crown is as full
+  // from above (helicopter); a conifer's limbs carry all of theirs
+  const cards = sp.conifer ? cards0 : [...cards0, ...placeCards(sp, branches, 1, tileMeters, rng, crown), ...placeCards(sp, branches, 2, tileMeters, rng, crown)];
+  for (const c of cards) addCard(gb, c.at, c.up, c.face, c.size, c.tile, rng() < 0.5, rng(), crown);
+  const g = gb.build();
+  g.userData = { species: sp.name, variant, lod: 0, cards: cards.length, triangles: gb.idx.length / 3 };
+  return g;
 }
 
 // =====================================================================================================================
 // 5. TREE FIELD: per-tree level of detail, with spatial cells culled separately in the view and shadow passes
 // =====================================================================================================================
-// Cell size per level: the near trees in small cells, culled closely; the farther levels, each tree a few cards, in
-// larger ones (a mesh per cell, species & variant: the distant cells would otherwise cost hundreds of draws a frame)
-const TREE_CELL_SIZE = [200, 400, 1200];
-const LOD_NEAR = 105 * QUALITY.treeDetail; // full detail within (m)
-const LOD_MID = 420 * QUALITY.treeDetail; // coarse cards & branches within; whole-crown cards beyond
+// Cell size per level: the near trees in small cells, culled closely; the pictures, six triangles a tree and a mesh for all
+// the species of a cell, in larger ones
+const LEVELS = 2, FAR = 1;
+const TREE_CELL_SIZE = [200, 600];
+const LOD_NEAR = 90 * QUALITY.treeDetail; // the model within (m), its picture beyond
 const LOD_HYSTERESIS = 6;
 // Draw distance per tier (0 park & plaza, 1 avenue & esplanade, 2 cross-street); at street level everything beyond
 // LOW_CUTOFF is behind the buildings anyway
@@ -1113,6 +1070,18 @@ function nearVariant(sp, scale, r, variant) {
   return scale < 0.62 ? 0 : scale < 1.0 ? 1 : 2;
 }
 
+// A conifer runs out into a point: the models' crowns end as broad as a brush. From SPIRE of the height on everything is
+// drawn in towards the leader, and the leader a little up
+const SPIRE = 0.42;
+function pointed(pos, height) {
+  for (let i = 0; i < pos.length; i += 3) {
+    const t = (pos[i + 1] / height - SPIRE) / (1.06 - SPIRE);
+    if (t <= 0) continue;
+    const k = 1 - 0.84 * Math.pow(Math.min(1, t), 1.55);
+    pos[i] *= k; pos[i + 2] *= k; pos[i + 1] += height * 0.025 * t * t * t;
+  }
+}
+
 // One baked model (ez-trees.json entry) as a tree geometry: dequantised, its leaf cards mapped into the species' tile
 function bakedGeometry(m, bin) {
   const n = m.vertices;
@@ -1127,6 +1096,7 @@ function bakedGeometry(m, bin) {
     nrm[i] = n8[i] / 127;
   }
   for (let i = 0; i < n * 4; i++) attr[i] = a8[i] / 255;
+  if (SPECIES[SPECIES_INDEX[m.species]].conifer && m.shape !== 'broken') pointed(pos, m.height);
   const [ox, oy] = tileOrigin(m.tile);
   const span = TILE - 2 * GUTTER;
   for (let i = 0; i < n; i++) {
@@ -1151,31 +1121,6 @@ async function loadBakedTrees() {
   const manifest = await (await fetch(BAKED_URL)).json();
   const bin = await (await fetch(new URL('ez-trees.bin', BAKED_URL))).arrayBuffer();
   return manifest.models.map((m) => bakedGeometry(m, bin));
-}
-
-// The two variants of a level in one geometry (one draw per cell & species instead of two; for small geometries): aTree.w (the card's
-// flutter phase, 0..1) is raised by 4 on variant 0's vertices and by 2 on variant 1's, and the tree material collapses
-// the vertices of the variant a tree doesn't use (its own variant: aTreeData.w's fraction past 0.5, see createTreeField)
-function mergeVariants(a, b) {
-  const g = new THREE.BufferGeometry();
-  const na = a.attributes.position.count;
-  for (const name of Object.keys(a.attributes)) {
-    const A = a.attributes[name], B = b.attributes[name], size = A.itemSize;
-    const arr = new Float32Array((A.count + B.count) * size);
-    arr.set(A.array, 0);
-    arr.set(B.array, A.count * size);
-    if (name === 'aTree') for (let v = 0; v < A.count + B.count; v++) arr[v * 4 + 3] += v < na ? 4 : 2;
-    g.setAttribute(name, new THREE.BufferAttribute(arr, size));
-  }
-  const ia = a.index.array, ib = b.index.array, n = na + b.attributes.position.count;
-  const idx = new (n > 65535 ? Uint32Array : Uint16Array)(ia.length + ib.length);
-  idx.set(ia, 0);
-  for (let k = 0; k < ib.length; k++) idx[ia.length + k] = ib[k] + na;
-  g.setIndex(new THREE.BufferAttribute(idx, 1));
-  g.computeBoundingSphere();
-  g.computeBoundingBox();
-  g.userData = { ...a.userData, variant: 'both', triangles: (ia.length + ib.length) / 3 };
-  return g;
 }
 
 /** Whether the tree at site `t` is planted on this device profile (js/quality.js: a share of the park and forest trees,
@@ -1298,8 +1243,12 @@ function createTreeField(scene, sites) {
     material.maskShadowNode = alpha.greaterThan(0.5); // (the shadows stay whole)
   }
 
-  // Geometries: [species][variant][lod]
-  const geos = SPECIES.map((_, s) => [0, 1].map((v) => buildTreeGeometries(s, v, atlas.tileMeters)));
+  // The pictures the far level shows (js/tree-impostors.js): nothing is seen of it until they are there
+  const pictures = impostorAtlas(), farMaterial = impostorMaterial(pictures.texture);
+  let farTrees = null; // the list of them
+
+  // Geometries: [species][variant]
+  const geos = SPECIES.map((_, s) => [0, 1].map((v) => buildTreeGeometry(s, v, atlas.tileMeters)));
 
   // Per-tree transform & data
   const N = sites.length;
@@ -1308,28 +1257,27 @@ function createTreeField(scene, sites) {
   const px = new Float32Array(N);
   const py = new Float32Array(N);
   const pz = new Float32Array(N);
-  const meshOf = new Int32Array(N * 3); // mesh index per level
-  const cellOf = new Array(N * 3); // cell per level
+  const meshOf = new Int32Array(N * LEVELS); // mesh index per level
+  const cellOf = new Array(N * LEVELS);
+  const nearOf = new Uint8Array(N); // which near model (its picture is that model's) // cell per level
   const tier = new Uint8Array(N);
   const lod = new Uint8Array(N).fill(255);
 
-  // Shared geometry types: lod 0 & 1 per species & variant, lod 2 per species
+  // Shared geometry types: the near models per species & shape, one far type for all
   const types = [];
-  const makeType = (geo, name) => {
+  const makeType = (geo, name, mat = material) => {
     const height = Math.max(Math.abs(geo.boundingBox.min.y), Math.abs(geo.boundingBox.max.y));
     // The material adds wind after the instance transform: height-squared lean/rock, plus bob and flutter.
     const windPadding = Math.hypot(0.2, 0.06) * Math.hypot(0.86, 0.51) * (height / 11) ** 2 + 2;
-    const type = { geo, name, windPadding, meshes: [] };
+    const type = { geo, name, windPadding, meshes: [], material: mat };
     types.push(type);
     return type;
   };
   const meshIndex = SPECIES.map((sp, s) => ({
-    l0: (BAKED_SHAPES[sp.name] || [0, 1]).map((_, v) => makeType(geos[s][v % 2][0], `Trees_${sp.name}_v${v}_lod0`)),
-    // (the conifers' middle level, a few dozen triangles, with both variants in one geometry; the broadleaves' are
-    // ten times the size, too many to carry twice: past 105 m, turned, scaled and tinted per tree, one variant does)
-    l1: [sp.conifer ? makeType(mergeVariants(geos[s][0][1], geos[s][1][1]), `Trees_${sp.name}_lod1`) : makeType(geos[s][0][1], `Trees_${sp.name}_v0_lod1`)],
-    l2: makeType(geos[s][0][2], `Trees_${sp.name}_lod2`)
+    l0: (BAKED_SHAPES[sp.name] || [0, 1]).map((_, v) => makeType(geos[s][v % 2], `Trees_${sp.name}_v${v}_lod0`))
   }));
+  const farType = makeType(impostorGeometry(), 'Trees_far', farMaterial);
+  farType.windPadding = 2;
   const cells = new Map();
   const meshes = [];
 
@@ -1350,16 +1298,17 @@ function createTreeField(scene, sites) {
     dummy.updateMatrix();
     dummy.matrix.toArray(mats, i * 16);
     tint.setHex(SPECIES[sp].tints[Math.floor(r3 * 2.999)]).multiplyScalar(0.82 + r1 * 0.36);
-    // w: species + (variant 1: 0.5) + a random fraction (the middle level's variant, see mergeVariants)
+    // w: species + (variant 1: 0.5) + a random fraction
     data[i * 4] = tint.r; data[i * 4 + 1] = tint.g; data[i * 4 + 2] = tint.b; data[i * 4 + 3] = sp + variant * 0.5 + r2 * 0.499;
     px[i] = t.x;
     py[i] = ground + (t.y || 0) + 6 * s;
     pz[i] = t.z;
     tier[i] = Math.min(2, t.tier || 0);
     const mi = meshIndex[sp];
-    const near = mi.l0[t.near ?? nearVariant(SPECIES[sp], s, r1, variant)];
+    nearOf[i] = t.near ?? nearVariant(SPECIES[sp], s, r1, variant);
+    const near = mi.l0[nearOf[i]];
     // (cells looked up by number; the name only made once a cell is: ~200,000 strings at the start otherwise)
-    for (let l = 0; l < 3; l++) {
+    for (let l = 0; l < LEVELS; l++) {
       const size = TREE_CELL_SIZE[l], cx = Math.floor(t.x / size), cz = Math.floor(t.z / size);
       let cell = cells.get((l * 200000 + cx + 100000) * 200000 + cz + 100000);
       if (!cell) {
@@ -1372,15 +1321,15 @@ function createTreeField(scene, sites) {
         cells.set((l * 200000 + cx + 100000) * 200000 + cz + 100000, cell);
       }
       cell.trees.push(i);
-      cellOf[i * 3 + l] = cell;
-      const type = l === 0 ? near : l === 1 ? mi.l1[0] : mi.l2;
+      cellOf[i * LEVELS + l] = cell;
+      const type = l === FAR ? farType : near;
       let index = cell.meshes.get(type);
       if (index === undefined) {
         index = meshes.length;
         meshes.push({ type, cell, name: `${type.name}_${cell.key}`, capacity: 0 });
         cell.meshes.set(type, index);
       }
-      meshOf[i * 3 + l] = index;
+      meshOf[i * LEVELS + l] = index;
       meshes[index].capacity++;
     }
   });
@@ -1389,7 +1338,6 @@ function createTreeField(scene, sites) {
   // levels) of which a few hundred ever show from one place; each one made up front cost ~2 KB of objects
   const instanced = new Array(meshes.length).fill(null);
   let template = null; // the first mesh made: its instance attribute class (main.js makes it a storage attribute on WebGPU)
-  let farShadows = true; // whether the whole-crown level casts shadows (setFarShadows)
   function meshFor(mi) {
     if (instanced[mi]) return instanced[mi];
     const m = meshes[mi];
@@ -1406,14 +1354,15 @@ function createTreeField(scene, sites) {
     // never show some of theirs (~40 MB of the 60 MB of buffers stayed empty)
     geo.setAttribute('aTreeData', new THREE.InstancedBufferAttribute(new Float32Array(0), 4));
     geo.userData = m.type.geo.userData;
-    const mesh = new THREE.InstancedMesh(geo, material, 0);
+    const mesh = new THREE.InstancedMesh(geo, m.type.material, 0);
+    if (m.cell.level === FAR) geo.setAttribute('aTiles', new THREE.InstancedBufferAttribute(new Float32Array(0), 4));
     if (template) mesh.instanceMatrix = new template.instanceMatrix.constructor(new Float32Array(0), 16);
     else template = mesh;
     mesh.name = m.name;
     mesh.count = 0;
     mesh.visible = false;
-    mesh.castShadow = m.cell.level < 2 || farShadows;
-    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = m.cell.level !== FAR; // (two crossed cards would throw their shadows on each other)
     mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
     // (every mesh of a geometry type shares its pipeline: main.js precompiles one of them)
     if (m.type.meshes.length) mesh.userData.sharesPipelineWith = m.type.meshes[0];
@@ -1432,6 +1381,7 @@ function createTreeField(scene, sites) {
     if (mesh.instanceMatrix.count >= cap) return;
     mesh.instanceMatrix = new mesh.instanceMatrix.constructor(new Float32Array(cap * 16), 16);
     mesh.geometry.setAttribute('aTreeData', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4));
+    if (meshes[mi].cell.level === FAR) mesh.geometry.setAttribute('aTiles', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4));
   }
 
   // Repack only cells whose trees changed level; the meshes and their buffer capacities stay fixed.
@@ -1444,14 +1394,21 @@ function createTreeField(scene, sites) {
     for (const cell of dirtyCells) {
       for (const mi of cell.meshes.values()) counts[mi] = 0;
       const l = cell.level;
+      if (l === FAR && !farTrees) continue;
       for (const i of cell.trees) {
         if (lod[i] !== l || cleared[i] || pruned[i]) continue;
-        const mi = meshOf[i * 3 + l];
+        const mi = meshOf[i * LEVELS + l];
         const c = counts[mi]++;
         if (c === 0) allocate(mi);
         const mesh = instanced[mi];
         mesh.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), c * 16);
         mesh.geometry.attributes.aTreeData.array.set(data.subarray(i * 4, i * 4 + 4), c * 4);
+        if (l !== FAR) continue;
+        // (the cards are a metre wide and high: the picture's size on top of the tree's)
+        const picture = farTrees[Math.floor(data[i * 4 + 3])][nearOf[i]], to = mesh.instanceMatrix.array, o = c * 16;
+        for (let k = 0; k < 3; k++) { to[o + k] *= picture.w; to[o + 4 + k] *= picture.h; to[o + 8 + k] *= picture.w; }
+        const tiles = mesh.geometry.attributes.aTiles.array;
+        tiles[c * 4] = picture.tiles[0]; tiles[c * 4 + 1] = picture.tiles[1]; tiles[c * 4 + 2] = mats[i * 16 + 12]; tiles[c * 4 + 3] = mats[i * 16 + 14];
       }
       let visible = false;
       for (const mi of cell.meshes.values()) {
@@ -1463,7 +1420,8 @@ function createTreeField(scene, sites) {
         if (n > 0) {
           visible = true;
           // main.js swaps instanceMatrix for a storage attribute: look it up here on every changed cell.
-          for (const attr of [mesh.instanceMatrix, mesh.geometry.attributes.aTreeData]) {
+          for (const attr of [mesh.instanceMatrix, mesh.geometry.attributes.aTreeData, mesh.geometry.attributes.aTiles]) {
+            if (!attr) continue;
             attr.clearUpdateRanges();
             attr.addUpdateRange(0, n * attr.itemSize);
             attr.needsUpdate = true;
@@ -1493,17 +1451,17 @@ function createTreeField(scene, sites) {
       const dz = pz[i] - cam.z;
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const maxD = low ? Math.min(maxDist[tier[i]], lowCutoff) : maxDist[tier[i]];
-      // levels 0-2, 3 = hidden; next to a boundary a tree keeps the level it has
-      const curL = lod[i] === 255 ? 3 : lod[i];
-      let nextL = d < LOD_NEAR ? 0 : d < LOD_MID ? 1 : d < maxD ? 2 : 3;
+      // levels 0 and 1, 2 = hidden; next to a boundary a tree keeps the level it has
+      const curL = lod[i] === 255 ? LEVELS : lod[i];
+      let nextL = d < LOD_NEAR ? 0 : d < maxD ? FAR : LEVELS;
       if (Math.abs(nextL - curL) === 1) {
-        const edge = [LOD_NEAR, LOD_MID, maxD][Math.min(nextL, curL)];
+        const edge = Math.min(nextL, curL) === 0 ? LOD_NEAR : maxD;
         if (Math.abs(d - edge) < LOD_HYSTERESIS) nextL = curL;
       }
-      const next = nextL === 3 ? 255 : nextL;
+      const next = nextL === LEVELS ? 255 : nextL;
       if (next !== lod[i]) {
-        if (lod[i] !== 255) dirtyCells.add(cellOf[i * 3 + lod[i]]);
-        if (next !== 255) dirtyCells.add(cellOf[i * 3 + next]);
+        if (lod[i] !== 255) dirtyCells.add(cellOf[i * LEVELS + lod[i]]);
+        if (next !== 255) dirtyCells.add(cellOf[i * LEVELS + next]);
         lod[i] = next;
         changed = true;
       }
@@ -1578,25 +1536,28 @@ function createTreeField(scene, sites) {
     }).catch((err) => console.warn('[trees] baked close-up models unavailable, procedural ones stay:', err));
   }
 
+  if (typeof fetch !== 'undefined' && typeof document !== 'undefined') {
+    pictures.load(coverageMips).then((list) => {
+      // per species and near model
+      farTrees = SPECIES.map((sp, s) => meshIndex[s].l0.map((_, near) => { const t = pickImpostor(list, sp.name, near); return { w: t.w, h: t.h, tiles: packTiles(t) }; }));
+      for (const cell of cells.values()) if (cell.level === FAR) dirtyCells.add(cell);
+      rebuild();
+    }).catch((err) => console.warn('[trees] no pictures of the distant trees, only the near ones stand:', err));
+  }
+
   const stats = {
     baked,
     trees: N,
-    triangles: geos.map((v) => v.map((l) => l.map((g) => g && g.userData.triangles))),
-    cards: geos.map((v) => v.map((l) => l.map((g) => g && g.userData.cards)))
+    triangles: geos.map((v) => v.map((g) => g.userData.triangles)),
+    cards: geos.map((v) => v.map((g) => g.userData.cards))
   };
-  // Whether the whole-crown level (beyond LOD_MID) casts shadows, for the meshes made so far and those made later
-  function setFarShadows(on) {
-    farShadows = on;
-    for (let mi = 0; mi < meshes.length; mi++) if (instanced[mi] && meshes[mi].cell.level === 2) instanced[mi].castShadow = on;
-  }
-
   /** Leaves out the trees within r of (x, z) (null: all trees back) */
   function setClearing(c) {
     for (let i = 0; i < N; i++) {
       const out = c && (px[i] - c.x) ** 2 + (pz[i] - c.z) ** 2 < c.r * c.r ? 1 : 0;
       if (out === cleared[i]) continue;
       cleared[i] = out;
-      if (lod[i] !== 255) dirtyCells.add(cellOf[i * 3 + lod[i]]);
+      if (lod[i] !== 255) dirtyCells.add(cellOf[i * LEVELS + lod[i]]);
     }
     rebuild();
   }
@@ -1616,17 +1577,17 @@ function createTreeField(scene, sites) {
     for (let i = 0; i < N; i++) {
       if (!pruned[i]) continue;
       pruned[i] = 0;
-      if (lod[i] !== 255) dirtyCells.add(cellOf[i * 3 + lod[i]]);
+      if (lod[i] !== 255) dirtyCells.add(cellOf[i * LEVELS + lod[i]]);
     }
     if (cutAt) {
       for (let i = 0; i < N; i++) {
-        const type = meshes[meshOf[i * 3]].type, bb = type.geo.boundingBox, o = i * 16;
+        const type = meshes[meshOf[i * LEVELS]].type, bb = type.geo.boundingBox, o = i * 16;
         const sx = Math.hypot(mats[o], mats[o + 1], mats[o + 2]), sy = Math.hypot(mats[o + 4], mats[o + 5], mats[o + 6]);
         const reach = Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) * sx;
         const cut = cleared[i] ? null : cutAt(px[i], pz[i], reach);
         if (cut == null) continue;
         pruned[i] = 1;
-        if (lod[i] !== 255) dirtyCells.add(cellOf[i * 3 + lod[i]]);
+        if (lod[i] !== 255) dirtyCells.add(cellOf[i * LEVELS + lod[i]]);
         if (cut > mats[o + 13] + bb.max.y * sy - 1) continue; // (a shrub or a young tree wholly under the cut: cleared away, no stump left)
         const geo = prunedGeometry(type.geo, (cut - mats[o + 13]) / sy);
         geo.setAttribute('aTreeData', new THREE.InstancedBufferAttribute(data.slice(i * 4, i * 4 + 4), 4));
@@ -1647,10 +1608,11 @@ function createTreeField(scene, sites) {
   }
 
   // (meshes: those made so far)
-  const field = { group, material, atlas, update, meshes: instanced.filter(Boolean), setFarShadows, setClearing, setPruning, stats };
+  const nearGeometry = (name, near) => meshIndex[SPECIES.findIndex((sp) => sp.name === name)]?.l0[near]?.geo; // (tools/tree-impostors.html)
+  const field = { group, material, atlas, update, meshes: instanced.filter(Boolean), setClearing, setPruning, nearGeometry, stats };
   group.userData.field = field; // (found by name: scene.getObjectByName('Trees'))
   return field;
 }
 
 // (makeCrown & makeCone also shade the baked EZ-Tree models: tools/bake-ez-trees.mjs)
-export { createTreeField, createLeafAtlas, buildTreeGeometries, makeCrown, makeCone, SPECIES as TREE_SPECIES, SPECIES_INDEX, SPECIES_HEIGHT };
+export { createTreeField, createLeafAtlas, buildTreeGeometry, makeCrown, makeCone, SPECIES as TREE_SPECIES, SPECIES_INDEX, SPECIES_HEIGHT };

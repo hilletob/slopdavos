@@ -5,13 +5,15 @@ import { DAVOS_DATA } from './davos-geodata.js';
 import { LEVEL_CROSSINGS } from './level-crossings-data.js';
 import { railSurfaceHeight, groundHeight, deckHeight, railTunnelHeight } from './terrain.js';
 import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
-import { buildLine, carOnRoute, routePoint, project } from './rhb-route.js';
+import { buildLine, carOnRoute, nextStop, routePoint, project } from './rhb-route.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
+import { stationOpen } from './homebase.js';
 import { RAIL_CAR_CONTACT, playerContact, playerMass } from './vehicle-specs.js';
 
 // The Rhaetian Railway through Davos (js/rhb-route.js): red four-car RhB multiple units, the ABe 4/16 "Capricorn"
 // (js/rhb-model.js) that has run Landquart – Davos since 2022, ply the single-track line Wolfgang – Davos Dorf –
-// Kongress/Eisstadion – Davos Platz – Frauenkirch – Glaris – Monstein – Wiesen and back, stopping at every station.
+// Kongress/Eisstadion – Davos Platz – Frauenkirch – Glaris – Monstein – Wiesen and back, stopping at every
+// station (at Kongress/Eisstadion during the WEF only, js/homebase.js stationOpen: else they run through).
 // The line is cut into blocks between the stations with a passing loop and the ends of the map; a train enters a block
 // only when no other train holds it, so opposing trains wait for each other and cross on the loops, each on its own
 // track. Beyond the map's edge a train turns back after a while. Every car is a solid body: the player bounces off it,
@@ -346,14 +348,14 @@ export function buildRhB(scene) {
     const car = CONSIST[t.dir][1];
     return { x: b.x, y: b.y + SEAT_LIFT, z: b.z, heading: Math.atan2(b.sin, b.cos), climb: b.climb || 0, tunnel: !!b.tunnel, speed: t.speed, visible, station: stationOf(t), car: car.type, turned: car.flip };
   }
-  // A train standing at a platform with a door within `reach` metres of (x, z) (a car's side): { train, station,
+  // A train standing at an open station's platform with a door within `reach` metres of (x, z) (a car's side): { train, station,
   // distance } or null. The driven train is not boarded (its driver is the player).
   function boardable(x, z, reach = 6) {
     let best = null;
     trains.forEach((t, i) => {
       if (t === manual) return;
       const station = stationOf(t);
-      if (!station) return;
+      if (!station || !stationOpen(station.name, clock)) return;
       for (let c = 0; c < CAR_COUNT; c++) {
         const b = bodies[i * CAR_COUNT + c];
         const dx = x - b.x, dz = z - b.z;
@@ -390,6 +392,8 @@ export function buildRhB(scene) {
     return out;
   }
 
+  let clock = 0; // the game's time (js/game-clock.js total)
+  const open = (name) => stationOpen(name, clock);
   function step(dt, player) {
     for (const t of trains) {
       if (t === manual) { stepManual(t, dt); continue; }
@@ -410,7 +414,7 @@ export function buildRhB(scene) {
         if (t.dwell > 0) continue;
       }
       // Authority: up to the next stop; at a loop, on into the next block only once it is ours
-      const next = stops[t.dir].find((s) => s.s > t.served + 1 && s.s > t.s - 1);
+      const next = nextStop(t, stops[t.dir], open);
       let limitS = route.len + TRAIN_LENGTH + 20;
       t.nextStop = next ? next.s : Infinity; // (the level crossings beyond it stay open meanwhile, js/level-crossings.js)
       if (next) limitS = next.s;
@@ -440,7 +444,8 @@ export function buildRhB(scene) {
       }
     }
   }
-  function update(dt, { player = null } = {}) {
+  function update(dt, { player = null, total = clock } = {}) {
+    clock = total;
     step(Math.min(dt, 0.1), player);
     place(player);
   }

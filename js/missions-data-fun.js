@@ -559,7 +559,7 @@ export const GONDOLA_MISSION = {
 // =====================================================================================================================
 export const RHB_DRIVE = {
   from: 'Davos Wolfgang',
-  stops: ['Davos Dorf', 'Davos Kongress/Eisstadion', 'Davos Platz'],
+  stops: ['Davos Dorf', 'Davos Platz'], // (not Kongress/Eisstadion: a halt during the WEF only, js/homebase.js stationOpen)
   accel: 0.5, brake: 0.8, // m/s² the timetable assumes (the train does 0.6 and 1.2)
   margin: 1.12, reserve: 10, // the timetable: the fastest run × margin + reserve s
   dwell: 20, // s the doors stay open
@@ -571,14 +571,13 @@ export const RHB_DRIVE = {
 /** The line's speed limits southbound from Wolfgang: [{ from, to (route s, m), kmh, name }], from the stops' s */
 export function rhbSpeedSections(stops) {
   const by = Object.fromEntries(stops.map((s) => [s.name, s.s]));
-  const w = by['Davos Wolfgang'], d = by['Davos Dorf'], k = by['Davos Kongress/Eisstadion'], p = by['Davos Platz'];
+  const w = by['Davos Wolfgang'], d = by['Davos Dorf'], p = by['Davos Platz'];
   const out = [];
   const add = (from, to, kmh, name) => { if (Number.isFinite(from) && Number.isFinite(to) && to > from) out.push({ from, to, kmh, name }); };
   add(w - 200, w + 250, 40, 'Wolfgang station');
   add(w + 1300, w + 2000, 45, 'Davosersee bends');
   add(d - 300, d + 120, 40, 'Davos Dorf station');
   add(d + 120, p - 300, 50, 'Through the town');
-  add(k - 150, k + 80, 40, 'Kongress/Eisstadion halt');
   add(p - 300, p + 150, 40, 'Davos Platz station');
   // (the inner sections win: sorted by speed, the slowest first)
   return out.sort((a, b) => a.kmh - b.kmh);
@@ -725,13 +724,15 @@ function rhbStopObjective(name, i) {
 export const RHB_MISSION = {
   id: 'rhb-driver',
   title: 'RhB driver: Wolfgang – Davos Platz',
-  intro: 'Take the Capricorn from Davos Wolfgang down to Davos Platz, stopping at Davos Dorf and Kongress/Eisstadion on the way. Keep to the timetable, stop with the front at the board (the marker), keep the doors open 20 s and respect the speed limits. W is the throttle, S the brake.',
+  intro: 'Take the Capricorn from Davos Wolfgang down to Davos Platz, stopping at Davos Dorf on the way. Keep to the timetable, stop with the front at the board (the marker), keep the doors open 20 s and respect the speed limits. W is the throttle, S the brake.',
   mode: 'rhb',
   season: null,
   time: 'golden',
   features: ['rhbDriver'],
+  rules: 2, // (one stop fewer, fewer points: js/missions-progress.js)
+  board: 'rhb-driver-2', // (two stops instead of three: a new list, supabase/migrations/20261224110000_rhb_driver_2.sql)
   scoreMode: FUN_SCORE_MODE,
-  medals: { gold: 600, silver: 450, bronze: 280 },
+  medals: { gold: 400, silver: 300, bronze: 190 },
   colour: '#e2001a',
   icon: 'train',
   finish: 'Davos Platz, end of the run. Nicely driven!',

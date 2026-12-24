@@ -69,3 +69,20 @@ export function createHorizon(grid, { reach = 16000 } = {}) {
     }
   };
 }
+
+/**
+ * Where nothing is recorded (the mobile profile; js/static-draws.js does the same with its cells): the meshes that stand
+ * still and that the relief may hide, flagged `behindRelief`, which the renderer's walk skips (leanWalk). A phone drew
+ * the terrain, the walls and the skyline of the whole valley through its mountains.
+ */
+export function hideBehindRelief(horizon) {
+  const watched = new Map(); // mesh -> its world box
+  return {
+    watch(mesh, box) { watched.set(mesh, box); mesh.behindRelief = horizon.hides(box); }, // (later ones: by the horizon as it stands)
+    update({ x, y, z }) {
+      if (!horizon.update(x, y, z)) return;
+      for (const [mesh, box] of watched) mesh.behindRelief = horizon.hides(box);
+    },
+    info: () => ({ watched: watched.size, behind: [...watched.keys()].filter((m) => m.behindRelief).length })
+  };
+}

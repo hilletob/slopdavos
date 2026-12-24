@@ -136,7 +136,7 @@ function buildGate() {
 /** The hall's inside above the stands: the stands' flat roof (the outline less the pitched roof's verge) at the eaves,
  *  the glazed gables under the verge, the pitched roof's facets from below (the landmark's roof is drawn from outside
  *  only), dark; the floodlights' bars over the ice in the rink's frame (added to the root) */
-function buildCeiling(floor) {
+export function buildCeiling(floor) {
   const S = EISSTADION, T = S.thickness + 0.05, mat = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.9, emissive: 0x1b1e24, emissiveIntensity: 0.5, side: THREE.DoubleSide });
   const verge = stadiumVerge();
   const shape = new THREE.Shape(S.outline.map((p) => new THREE.Vector2(p.x, -p.z)));
@@ -189,11 +189,11 @@ function spectatorGeometry(hat) {
 }
 
 /** The crowd: seated spectators on the stands' bowl (js/missions-ice.js buildStands), facing the ice, the club's colours
- *  among them; a share of the seats empty in the intermission. Two instanced meshes for those bareheaded and two for
+ *  among them; a share of the seats empty in the intermission (`share`: of the seats taken). Two instanced meshes for those bareheaded and two for
  *  those in a hat */
-function buildCrowd(run, stands) {
+export function buildCrowd(run, stands, share = QUALITY.mobile ? 0.22 : 0.48) {
   const { inner, outer, y0, top } = stands.userData.bowl;
-  const share = QUALITY.mobile ? 0.22 : 0.48, ROWS = 18, SUB = 3;
+  const ROWS = 18, SUB = 3;
   const N = inner.length, seats = [];
   const centre = rinkWorld(0, 0);
   const palette = [0xf2c400, 0x1d3f8f, 0x1d3f8f, 0xf2c400, 0x2a2d33, 0x2a2d33, 0xe8e8e8, 0x55595e, 0xb3202a, 0x6b4f3a, 0x14305e];
@@ -230,7 +230,7 @@ function buildCrowd(run, stands) {
 }
 
 /** The video cube over centre ice: the score and the intermission's clock on its four faces (one canvas) */
-function buildCube() {
+export function buildCube() {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 320;
   const tex = new THREE.CanvasTexture(c);

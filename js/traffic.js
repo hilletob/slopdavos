@@ -847,7 +847,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   // distant vehicles are recycled instead. With `fromLane`, only moves the current lane allows.
   const weights = [];
   function chooseMove(v, fromLane) {
-    const e = v.edge;
+    const e = v.edge, led = v.ways?.get(e)?.move; // (on its way to a parking bay: js/parking-traffic.js)
+    if (led && (!fromLane || led.out[v.lane] >= 0)) return led;
     let total = 0;
     for (let k = 0; k < e.moves.length; k++) {
       const m = e.moves[k];
@@ -1611,6 +1612,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     v.edge = e;
     v.lane = lane;
     v.s = s;
+    v.ways = null;
     v.conn = null;
     v.trail = null;
     v.commit = null;
@@ -1634,24 +1636,83 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   }
 
   // --- The kerb: cars that park and pull out (js/parking-traffic.js) drive themselves between a bay and a lane; here is
-  // what they need of the road. The lane nearest (x, z) on the streets round the focus, within `reach` m and clear of
-  // the street's ends by `margin`: { e, lane, s, x, z, dx, dz, d } or null
-  function laneNear(x, z, reach, margin = 8) {
+  // what they need of the road. The lane nearest (x, z) on the streets round the focus (or on those of `list`), within
+  // `reach` m and clear of the junctions by `margin` (a bend of the street is none, goesOn): { e, lane, s, x, z, dx, dz,
+  // d } or null
+  function laneNear(x, z, reach, margin = 8, list = nearEdges) {
     let best = null, bestD = reach;
-    for (const e of nearEdges) {
-      if (e.tunnel || e.len < 2 * margin + 4) continue;
+    for (const e of list) {
+      if (e.tunnel) continue;
       const s = (x - e.sx) * e.dx + (z - e.sz) * e.dz;
-      if (s < margin || s > e.len - margin) continue;
+      if (s < (goesOn(e.from) ? 0 : margin) || s > e.len - (goesOn(e.to) ? 0 : margin)) continue;
       const side = (x - e.sx) * e.rx + (z - e.sz) * e.rz;
       for (let i = 0; i < e.lanes.length; i++) {
         const d = Math.abs(side - e.lanes[i]);
-        if (d < bestD) { bestD = d; best = { e, lane: i, s, x: e.sx + e.dx * s + e.rx * e.lanes[i], z: e.sz + e.dz * s + e.rz * e.lanes[i], dx: e.dx, dz: e.dz, d }; }
+        if (d < bestD) { bestD = d; best = { ...kerbPoint(e, i, s), d }; }
       }
     }
     return best;
   }
+  const kerbPoint = (e, lane, s) => ({ e, lane, s, x: e.sx + e.dx * s + e.rx * e.lanes[lane], z: e.sz + e.dz * s + e.rz * e.lanes[lane], dx: e.dx, dz: e.dz });
+  // The edges that lead onto e: [{ e, m: the move, lane: a lane it is made from }]
+  const leadingTo = (e) => (e.from.in || []).flatMap((f) => f.moves.filter((m) => m.to === e && !m.uturn).map((m) => ({ e: f, m, lane: m.out.findIndex((j) => j >= 0) }))).filter((q) => q.lane >= 0);
+  // Nothing but the street itself goes on at this node: nobody turns there, nobody joins
+  const goesOn = (n) => (n.goesOn ??= !!n.shape || (n.in || []).every((e) => e.moves.filter((m) => !m.uturn).length === 1 && leadingTo(e.moves.find((m) => !m.uturn).to).length === 1));
   const kerb = {
     laneNear,
+    edgesNear: (x, z, r) => nearEdges.filter((e) => { const s = clamp((x - e.sx) * e.dx + (z - e.sz) * e.dz, 0, e.len); return (e.sx + e.dx * s - x) ** 2 + (e.sz + e.dz * s - z) ** 2 < r * r; }),
+    /** The lane `ds` m on from (negative: before) a place on it, round the street's bends but over no junction: its places from there on, the last one that far; or null */
+    follow(at, ds) {
+      const out = [at];
+      let { e, lane, s } = at;
+      for (let n = 0; n < 8; n++) {
+        const t = s + ds;
+        if (t >= 0 && t <= e.len) { out.push(kerbPoint(e, lane, t)); return out; }
+        const end = kerbPoint(e, lane, t < 0 ? 0 : e.len), node = t < 0 ? e.from : e.to;
+        if (!goesOn(node)) return null;
+        const on = t < 0 ? leadingTo(e).find((q) => q.m.out[q.lane] === lane) : e.moves.find((m) => !m.uturn && m.out[lane] >= 0);
+        if (!on) return null;
+        ds = t < 0 ? t : t - e.len;
+        if (t < 0) { e = on.e; lane = on.lane; s = e.len; } else { lane = on.out[lane]; e = on.to; s = 0; }
+        const p = kerbPoint(e, lane, s), gap = Math.hypot(p.x - end.x, p.z - end.z);
+        ds = ds < 0 ? Math.min(-0.01, ds + gap) : Math.max(0.01, ds - gap);
+        out.push(end, p);
+      }
+      return null;
+    },
+    /** The lane from v to a place on it (kerbPoint), over no junction and `reach` m at most: { points, run: its length }, or null */
+    upTo(v, to, reach) {
+      const points = [];
+      let { edge: e, lane, s } = v, run = 0;
+      while (run < reach) {
+        points.push(kerbPoint(e, lane, s));
+        const last = e === to.e && lane === to.lane && to.s >= s, end = last ? to : kerbPoint(e, lane, e.len);
+        run += end.s - s;
+        points.push(kerbPoint(e, lane, end.s));
+        if (last) return run <= reach ? { points, run } : null;
+        const on = goesOn(e.to) && e.moves.find((m) => !m.uturn && m.out[lane] >= 0);
+        if (!on) return null;
+        lane = on.out[lane]; e = on.to; s = 0;
+        const p = kerbPoint(e, lane, 0), q = points[points.length - 1];
+        run += Math.hypot(p.x - q.x, p.z - q.z);
+      }
+      return null;
+    },
+    /** The ways to a street within `reach` m of road: Map edge → { move to take at its end, m to go from its end to e } */
+    waysTo(e, reach) {
+      const ways = new Map([[e, { move: null, left: 0 }]]), open = [e];
+      for (let i = 0; i < open.length && open.length < 160; i++) {
+        const left = ways.get(open[i]).left + (i ? open[i].len : 0);
+        if (left > reach) continue;
+        for (const q of leadingTo(open[i])) if (!ways.has(q.e) && !q.e.tunnel) { ways.set(q.e, { move: q.m, left }); open.push(q.e); }
+      }
+      return ways;
+    },
+    /** v is to take these ways (null: to go where it likes again) */
+    lead(v, ways) {
+      v.ways = ways;
+      if (ways && v.edge && !v.conn && !v.commit && !v.claimed) v.move = chooseMove(v, false);
+    },
     /** Is the lane free at s, with `margin` m either way (more behind a car coming up: its two seconds)? */
     laneFree: (e, lane, s, margin) => laneClear(e.occ[lane], s, margin),
     /** v, driven by hand until now, is on the lane at s and drives on as traffic */
@@ -1673,7 +1734,13 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const tunnel = e && e.tunnel && roadTunnelAt(x, z);
     return tunnel ? tunnel.y : surfaceHeight(x, z, onDeck ? Infinity : -Infinity);
   }
+  const UNSEEN_EVERY = 8; // frames: how often what the camera can't see feels for the ground (three heights each)
   function elevate(v, half) {
+    if (v.y !== undefined && hasView && !visible(v.x, v.z, half + 14, v.y)) {
+      v.groundIn = (v.groundIn ?? Math.floor(Math.random() * UNSEEN_EVERY)) - 1;
+      if (v.groundIn > 0) return;
+      v.groundIn = UNSEEN_EVERY;
+    }
     // (kerbLift: a car driving into a bay or out of one sinks to the car park's level, js/parking-traffic.js)
     if (v.y === undefined) v.y = appearLevel(v.edge, v.x, v.z) + ROAD_TOP + (v.kerbLift || 0);
     else v.y = surfaceHeight(v.x, v.z, v.y) + ROAD_TOP + (v.kerbLift || 0);
