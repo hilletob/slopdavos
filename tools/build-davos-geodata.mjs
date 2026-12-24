@@ -313,6 +313,9 @@ const sidewalkCulverts = new Set();
 // Ways OSM leaves unnamed that the game names (street labels, js/tunnel-profile.js's drivable tunnels): the gallery of
 // the Prättigauerstrasse (Hauptstrasse 28) along the Davosersee, mapped as an unnamed tunnel
 const OSM_NAMES = { 30419867: 'Seegalerie' };
+// Ways a building made by hand draws itself: the aisle under the Pischabahn's parking deck and the ramp onto it, which
+// would lie as streets on the terrain the deck's storey is cut out of (js/pischa-deck.js)
+const LEFT_OUT = new Set([255807599, 255807615]);
 for (const e of osm.elements) {
   const t = OSM_NAMES[e.id] && !e.tags?.name ? { ...e.tags, name: OSM_NAMES[e.id] } : e.tags || {};
   if (e.type === 'node') {
@@ -325,7 +328,7 @@ for (const e of osm.elements) {
     else if (t.railway === 'station' || t.railway === 'halt') stations.push({ x: r1(x), z: r1(z), name: t.name || '', kind: t.railway });
     continue;
   }
-  if (e.type !== 'way' || !e.geometry) continue;
+  if (e.type !== 'way' || !e.geometry || LEFT_OUT.has(e.id)) continue;
   const pts = geomPts(e.geometry);
   if (!bboxInFrame(bbox(pts), 50)) continue;
   const culvert = sidewalkCulverts.has(e.id);

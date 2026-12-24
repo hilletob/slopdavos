@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  MISSIONS, getMission, DISCHMA_MISSION, REGA_MISSION, LAWINEN_MISSION, TOEFF_MISSION, TOEFF_POLIZEI_MISSION, SPITAL_PAD,
+  MISSIONS, getMission, DISCHMA_MISSION, REGA_MISSION, LAWINEN_MISSION, SPITAL_PAD,
   samplePolyline, polylineLength, markGroomed, doneFraction, nearestUndone, relativeBearing, formatTime, formatDistance,
   simulateShot, inZone, findLoipe, pointOnRun, recordBestTime, readBestTimes, bestTimeKey, BEST_TIMES_KEY, SAMPLE_STEP
 } from '../js/missions-data.js';
@@ -105,38 +105,11 @@ test('the Dischma mission reads the groom map frame by frame and finishes at 90 
   assert.equal(view.target, null);
 });
 
-test('the Rega rescue: approach, five steady seconds low over the patient, three seconds down on the pad', () => {
+test('the Rega rescue starts on the Spital\'s pad and is judged by points (js/missions-data-rega.js, tests/missions-rega.test.mjs)', () => {
   const m = REGA_MISSION;
-  const state = m.createState();
-  const p = state.patient;
-  assert.ok(p.x > 400 && p.x < 1100 && p.z > 2000 && p.z < 2700, 'the patient lies on the Jakobshorn Standard');
-  assert.equal(m.props.find((q) => q.type === 'patient').hideAfter, 'pickup');
   assert.deepEqual([m.start.x, m.start.z, m.start.onGround], [SPITAL_PAD.x, SPITAL_PAD.z, true]);
-  let view = m.objectives[0].check(frame({ mode: 'helicopter', x: p.x - 500, z: p.z, agl: 80 }), state);
-  assert.equal(view.done, false);
-  assert.match(view.text, /500 m/);
-  assert.equal(m.objectives[0].check(frame({ x: p.x - 20, z: p.z, agl: 30 }), state).done, true);
-  // the night variant wants the searchlight
-  assert.equal(m.objectives[0].check(frame({ x: p.x, z: p.z, agl: 30, night: true }), state).hint, 'Turn on the searchlight [L]');
-  assert.equal(m.objectives[0].check(frame({ x: p.x, z: p.z, agl: 30, night: true, highBeam: true }), state).hint, null);
-  // hovering: 2 m over the snow, 3 m off, 0.5 s steps
-  for (let i = 0; i < 9; i++) view = m.objectives[1].check(frame({ x: p.x + 3, z: p.z, agl: 2, dt: 0.5 }), state);
-  assert.equal(view.done, false);
-  assert.match(view.text, /Rescue under way/);
-  assert.ok(view.progress > 0.85);
-  // drifting up resets the count
-  view = m.objectives[1].check(frame({ x: p.x + 3, z: p.z, agl: 6, dt: 0.5 }), state);
-  assert.equal(state.hover, 0);
-  for (let i = 0; i < 11; i++) view = m.objectives[1].check(frame({ x: p.x + 3, z: p.z, agl: 2, dt: 0.5 }), state);
-  assert.equal(view.done, true);
-  // landing on the pad
-  const ret = m.objectives[2];
-  view = ret.check(frame({ x: SPITAL_PAD.x + 2, z: SPITAL_PAD.z, agl: 0.3, dt: 1 }), state);
-  assert.equal(view.done, false);
-  view = ret.check(frame({ x: SPITAL_PAD.x + 2, z: SPITAL_PAD.z, agl: 0.3, dt: 1 }), state);
-  view = ret.check(frame({ x: SPITAL_PAD.x + 2, z: SPITAL_PAD.z, agl: 0.3, dt: 1.1 }), state);
-  assert.equal(view.done, true);
-  assert.equal(view.target.style, 'pad');
+  assert.deepEqual([m.scoreMode, m.rules, m.board], [true, 2, 'rega-rettung-2']);
+  assert.equal(m.objectives[0].check(frame({ mode: 'helicopter', x: 1000, z: 2000, agl: 60, night: true }), m.createState()).hint, 'Turn on the searchlight [L]');
 });
 
 test('the avalanche mission: four zones in turn, a miss costs a shell, no shells left fails it', () => {
@@ -178,57 +151,6 @@ test('a shell falls on the ground where gravity takes it', () => {
   assert.equal(simulateShot({ x: 0, y: 1000, z: 0 }, { x: 0, y: 500, z: 0 }, flat, { maxT: 1 }), null);
   assert.equal(inZone({ x: 10, z: 10, r: 5 }, 13, 13), true);
   assert.equal(inZone({ x: 10, z: 10, r: 5 }, 14, 14), false);
-});
-
-test('the motorbike accident: land in the meadow, eight seconds of care, back to the pad', () => {
-  const m = TOEFF_MISSION;
-  const state = m.createState();
-  const site = m.objectives[0].check(frame({ mode: 'helicopter', x: 0, z: 0, agl: 50 }), state).target;
-  assert.ok(site.x > 4800 && site.x < 5200, 'on the Flüelapassstrasse above the Tschuggen');
-  assert.ok(m.props.some((p) => p.type === 'motorbike') && m.props.some((p) => p.type === 'policeCar' && p.block));
-  const lz = m.objectives[1].check(frame({ x: 0, z: 0 }), state).target;
-  assert.ok(lz.r === 12 && lz.style === 'pad');
-  assert.ok(Math.hypot(lz.x - site.x, lz.z - site.z) > 15 && Math.hypot(lz.x - site.x, lz.z - site.z) < 90, 'the landing zone is beside the road');
-  let view;
-  for (let i = 0; i < 3; i++) view = m.objectives[1].check(frame({ x: lz.x + 3, z: lz.z - 2, agl: 0.4, dt: 0.8 }), state);
-  assert.equal(view.done, true);
-  for (let i = 0; i < 7; i++) view = m.objectives[2].check(frame({ x: lz.x + 3, z: lz.z - 2, agl: 0.4, dt: 1 }), state);
-  assert.equal(view.done, false);
-  assert.match(view.text, /Treating the patient … 1 s/);
-  view = m.objectives[2].check(frame({ x: lz.x + 3, z: lz.z - 2, agl: 5, dt: 1 }), state);
-  assert.equal(state.treat, 0, 'lifting off resets the care');
-  for (let i = 0; i < 9; i++) view = m.objectives[2].check(frame({ x: lz.x + 3, z: lz.z - 2, agl: 0.4, dt: 1 }), state);
-  assert.equal(view.done, true);
-  assert.equal(m.objectives[3].id, 'return');
-});
-
-test('the Kapo variant: blue light, the car across the road, cones on foot, the Rega by script', () => {
-  const m = TOEFF_POLIZEI_MISSION;
-  assert.equal(m.mode, 'car');
-  assert.deepEqual(m.features, ['policeCar', 'regaScript']);
-  assert.equal(m.start.teleport, 'promenade');
-  const state = m.createState();
-  let view = m.objectives[0].check(frame({ mode: 'car', x: 0, z: 0 }), state);
-  assert.equal(view.hint, 'Turn on the blue lights [K]');
-  assert.equal(m.objectives[0].check(frame({ mode: 'car', x: 0, z: 0, blueLight: true }), state).hint, null);
-  const zone = m.objectives[1].check(frame({ mode: 'car' }), state).target;
-  assert.equal(zone.style, 'hazard');
-  for (let i = 0; i < 4; i++) view = m.objectives[1].check(frame({ mode: 'car', x: zone.x, z: zone.z, blueLight: true, dt: 1 }), state);
-  assert.equal(view.done, true);
-  // the cones want the pedestrian
-  const cone = m.objectives[2];
-  assert.deepEqual(cone.allowModes, ['car', 'person']);
-  view = cone.check(frame({ mode: 'car', x: 0, z: 0 }), state);
-  assert.equal(view.hint, 'Get out of the car [F]');
-  const c = view.target;
-  for (let i = 0; i < 3; i++) view = cone.check(frame({ mode: 'person', x: c.x + 1, z: c.z, dt: 1 }), state);
-  assert.equal(view.done, true);
-  assert.ok(m.props.some((p) => p.type === 'cone' && p.showAfter === 'cone1'));
-  // the Rega phase comes from the runtime
-  const rega = m.objectives.at(-1);
-  assert.equal(rega.check(frame({ mode: 'person' }), state).done, false);
-  m.update(frame({ rega: { phase: 'gone' } }), state);
-  assert.equal(rega.check(frame({ mode: 'person' }), state).done, true);
 });
 
 test('time and distance formats, the bearing for the arrow', () => {

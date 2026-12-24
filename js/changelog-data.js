@@ -1,10 +1,147 @@
 // js/changelog-data.js — what changelog.html shows: the 3D models that were rebuilt, newest first, each with a picture
 // before and after (assets/changelog/<id>-before.webp and -after.webp, 1600 x 900, taken by tools/changelog-shots.mjs from
-// the same place with the same camera). `shots`: further pairs of the same model. Every text German and English.
+// the same place with the same camera). `shots`: further pairs of the same model. `fresh: true`: a new mission, `'news'`: something else new, with nothing before it:
+// one picture each instead of the pair (assets/changelog/<id>.webp). Every text German and English.
 export const CHANGELOG = [
   {
     date: '2026-12-24',
     models: [
+      {
+        id: 'handbremse', fresh: 'news',
+        title: { de: 'Handbremse und neue Fahrphysik', en: 'Handbrake and new driving physics' },
+        text: {
+          de: 'Mit der Leertaste ziehst du die Handbremse, und das Heck kommt herum. Vorder- und Hinterräder haften jetzt getrennt, Gas und Bremse verlagern das Gewicht. Der T3 bricht gern aus, moderne Autos fangen sich selbst, Lastwagen rutschen kaum.',
+          en: 'The space bar pulls the handbrake, and the tail comes round. Front and rear wheels now grip separately, gas and brakes shift the weight. The T3 likes to slide, modern cars catch themselves, lorries hardly budge.'
+        }
+      },
+      {
+        id: 'pischa-parkdeck', shots: ['pischa-parkdeck-rampe'],
+        title: { de: 'Parkdeck der Pischabahn', en: 'The Pischabahn’s parking deck' },
+        text: {
+          de: 'Zwischen Flüelastrasse und Hof lag bloss schräger Asphalt. Jetzt steht dort das Betondeck mit seinen zwei Knicken, nach Luftbild und Höhenmodell von swisstopo: Oben parkieren die Autos auf dem Dach, unten zwischen den Stützen. Beide Ebenen sind befahrbar, dazu gibt es die Rampe vom Hof und die Treppe.',
+          en: 'Between the Flüela road and the yard there was only sloping asphalt. Now the concrete deck with its two kinks stands there, after swisstopo’s aerial photo and height model: cars park on its roof and between the columns below. You can drive on both levels, with the ramp from the yard and the stairs.'
+        }
+      },
+      {
+        id: 'rega-lawine', fresh: true, shots: ['rega-lawine-graben', 'rega-lawine-hund'],
+        title: { de: 'Rega: Lawine am Hanengretji', en: 'Rega: avalanche at the Hanengretji' },
+        text: {
+          de: 'Ein Schneebrett hat Leute verschüttet, und jede Minute zählt. Du fliegst den Helikopter an den Hang, suchst mit Hund und Gerät, gräbst sie aus und holst sie mit der Winde heraus.',
+          en: 'A slab has buried people, and every minute counts. You fly the helicopter to the slope, search with dog and transceiver, dig them out and lift them off with the winch.'
+        }
+      },
+      {
+        id: 'verfolgung', fresh: true,
+        title: { de: 'Polizei: Verfolgung in der Nacht', en: 'Police: chase at night' },
+        text: {
+          de: 'Ein roter Wagen flieht durch die Stadt. Mit Blaulicht bleibst du an ihm dran.',
+          en: 'A red car flees through the town. With the blue lights on, you stay behind it.'
+        }
+      },
+      {
+        id: 'skitour-pischahorn', fresh: true, shots: ['skitour-grat', 'skitour-abfahrt'],
+        title: { de: 'Skitour aufs Pischahorn', en: 'Ski tour up the Pischahorn' },
+        text: {
+          de: 'Mit der Pischabahn hinauf, Felle aufziehen und auf der Route der Landeskarte auf 2979 Meter. In der Kabine liest du das Lawinenbulletin und planst, welche Hänge du umgehst. Den Grat gehst du zu Fuss mit den Ski auf dem Rucksack, oben liegt das Nebelmeer, und dann warten über tausend Höhenmeter Pulver.',
+          en: 'Up with the Pischabahn, skins on, and along the route of the national map to 2979 metres. In the cabin you read the avalanche bulletin and plan which slopes to go round. The ridge is walked with the skis on the pack, a sea of fog lies below the summit, and then more than a thousand metres of powder are waiting.'
+        }
+      },
+      {
+        id: 'drehleiter', fresh: true, shots: ['drehleiter-korb', 'drehleiter-boden'],
+        title: { de: 'Feuerwehr: Rettung mit der Drehleiter', en: 'Fire brigade: rescue with the turntable ladder' },
+        text: {
+          de: 'Rauch im Treppenhaus eines Blocks im Herti, und auf den Balkonen warten die Leute. Vom Korb aus drehst, hebst und schiebst du die Leiter selbst: Drei haben Platz, je mehr mitfahren, desto weniger weit reicht sie, und bei Böen schwankt sie.',
+          en: 'Smoke in the stairwell of a block in the Herti quarter, and people waiting on the balconies. From the basket you turn, raise and run out the ladder yourself: it holds three, reaches less far the more are aboard, and sways in the gusts.'
+        }
+      },
+      {
+        id: 'oelsperre', fresh: true, shots: ['oelsperre-boot', 'oelsperre-ring'],
+        title: { de: 'Feuerwehr: Öl auf dem Davosersee', en: 'Fire brigade: oil on the Davosersee' },
+        text: {
+          de: 'Ein Ölfilm treibt über den See. Mit dem Arbeitsboot legst du die schwimmende Sperre darum, bevor er das Ufer erreicht. Fährst du zu schnell, schlüpft das Öl darunter durch. Danach schöpfst du es ab, und die Enten schickst du mit der Hupe in Sicherheit.',
+          en: 'An oil slick drifts across the lake. With the workboat you lay the floating barrier round it before it reaches the shore. Go too fast, and the oil slips under. Then you skim it off, and send the ducks to safety with the horn.'
+        }
+      },
+      {
+        id: 'herzalarm', fresh: true, shots: ['herzalarm-fahrt', 'herzalarm-analyse'],
+        title: { de: 'Ambulanz: Herzalarm im Sertig', en: 'Ambulance: cardiac arrest in the Sertig' },
+        text: {
+          de: 'Mit Blaulicht ins Sertigtal, dann zählt der Takt: dreissigmal drücken, zweimal beatmen. Du schickst die Gaffer zurück, damit der Defibrillator bereit wird, und beim Schock darf niemand den Patienten berühren.',
+          en: 'With blue lights up the Sertig valley, and then the beat counts: thirty compressions, two breaths. You send the onlookers back so that the defibrillator can be made ready, and nobody may touch the patient when the shock is given.'
+        }
+      },
+      {
+        id: 'schlittenunfall', fresh: true, shots: ['schlittenunfall-feld', 'schlittenunfall-ambulanz'],
+        title: { de: 'Ambulanz: Schlittenunfall in der Dischma', en: 'Ambulance: sleigh accident in the Dischma' },
+        text: {
+          de: 'Ein Pferdeschlitten ist umgekippt, und du bist als Erster bei acht Leuten. Wer kann gehen, wer atmet wie, wer gibt Antwort? Du verteilst Rot, Gelb und Grün, und der Lauteste ist nicht der Schlimmste. Einer fehlt, seine Spuren führen durch den Schnee.',
+          en: 'A horse sleigh has tipped over, and you are the first to reach eight people. Who can walk, how do they breathe, who answers? You hand out red, yellow and green, and the loudest is not the worst off. One is missing, his tracks lead through the snow.'
+        }
+      },
+      {
+        id: 'heustock', fresh: true, shots: ['heustock-rettung', 'heustock-glut'],
+        title: { de: 'Feuerwehr: Brand im Heustock', en: 'Fire brigade: the hay barn on fire' },
+        text: {
+          de: 'Vom Stützpunkt in Davos Platz mit dem Tanklöschfahrzeug durch den Verkehr zum brennenden Stall an der Clavadelerstrasse. Mit dem Strahlrohr kühlst du die Tür, holst die Bäuerin und ihr Kalb heraus und hältst das Feuer auf, bevor es das Dach nimmt. Der Tank ist bald leer, der Hydrant nicht.',
+          en: 'From the station in Davos Platz with the fire engine through the traffic to the burning barn on the Clavadelerstrasse. With the nozzle you cool the door, bring out the farmer and her calf and hold the fire before it takes the roof. The tank is soon empty, the hydrant is not.'
+        }
+      },
+      {
+        id: 'schneeschaufeln', shots: ['schneefraese-mission'],
+        title: { de: 'Schnee räumen: Schaufel, Fräse und Pflug', en: 'Clearing snow: shovel, blower and plough' },
+        text: {
+          de: 'Beim Schaufeln stand die Figur mit hängenden Armen hinter einem Brett. Jetzt hält sie die Schaufel mit beiden Händen, und du wirfst den Schnee gezielt in den Garten, baust dem Nachbarskind einen Schneemann und weichst Dachlawinen aus. Die Schneefräse will auf Volllast laufen, verstopft in den Schneewehen und darf weder Fenster noch Leute treffen. Der Pflug bricht am Wolfgang durch Schneewehen, und jeder saubere Abschnitt zählt mehr als der letzte.',
+          en: 'With the shovel the figure used to stand behind a board with its arms hanging. Now it holds the scoop in both hands, you aim the snow into the garden, build the neighbour’s child a snowman and get out of the way of snow from the roof. The snow blower wants to run at full load, jams in the drifts and must hit neither windows nor people. On the Wolfgang the plough breaks through drifts, and each clean section counts more than the last.'
+        }
+      },
+      {
+        id: 'eisstadion-publikum',
+        title: { de: 'Publikum im Eisstadion', en: 'The crowd in the ice stadium' },
+        text: {
+          de: 'In der Drittelpause sassen die Zuschauer reglos im Dunkeln. Jetzt sind die Ränge beleuchtet und voller besetzt, das Publikum springt auf, jubelt mit erhobenen Armen und lässt eine Welle durchs Stadion laufen, beim Hockey wie bei der Fahrt mit der Eismaschine.',
+          en: 'In the intermission the spectators used to sit in the dark without moving. The stands are now lit and fuller, the crowd jumps up, cheers with raised arms and sends a wave round the stadium, in the hockey match as well as on the ice resurfacer.'
+        }
+      },
+      {
+        id: 'strelaberg', shots: ['strelaberg-station'],
+        title: { de: 'Liftstationen am Strelaberg', en: 'Lift stations at the Strelaberg' },
+        text: {
+          de: 'Wo du die Alpenrosen pflückst, standen ein erfundenes Blockhaus und ein grauer Klotz. Nach Fotos von 2012 stehen dort jetzt die Bretterhalle des Bügellifts zum Strelapass und das weisse Kassenhaus. Die Sesselbahn hat ihre rote Haube bekommen, und ein falscher Turm ist weg.',
+          en: 'Where you pick the Alpenrosen stood an invented log house and a grey block. After photographs from 2012 the boarded hall of the T-bar to the Strelapass and the white ticket house stand there now. The chair lift has its red hood, and a tower that never existed is gone.'
+        }
+      },
+      {
+        id: 'kehrichtwagen', shots: ['kehrichtwagen-front'],
+        title: { de: 'Kehrichtwagen und Lader', en: 'Refuse truck and loaders' },
+        text: {
+          de: 'Der Wagen hat ein neues Fahrerhaus, ein verripptes Heck und zwei Lader auf den Trittbrettern. An jedem Halt springen sie ab, holen die Säcke und werfen sie ein. Bremst du zu hart, laufen sie dir hinterher.',
+          en: 'The truck has a new cab, a ribbed tail and two loaders on the footboards. At every stop they jump off, fetch the bags and throw them in. Brake too hard, and they run after you.'
+        }
+      },
+      {
+        id: 'rasenmaeher',
+        title: { de: 'Rasenmäher im Kurpark', en: 'The mower in the Kurpark' },
+        text: {
+          de: 'Aus dem roten Kasten ist ein Frontmäher geworden, mit Mähwerk, Überrollbügel und Fangkorb. Das Mähwerk hebst du zum Wenden, und gerade Bahnen geben mehr Punkte.',
+          en: 'The red box has become a front mower, with a cutting deck, a roll bar and a grass box. You lift the deck to turn, and straight lanes score more.'
+        }
+      },
+      {
+        id: 'motorradunfall',
+        title: { de: 'Motorradunfall an der Flüelastrasse', en: 'Motorbike crash on the Flüela road' },
+        text: {
+          de: 'Das Motorrad bestand aus Quadern, der Fahrer aus Kapseln. Jetzt liegt eine Maschine mit Rahmen, Gabel und Koffer auf der Strasse, mit Bremsspur und Trümmern, und jemand kniet beim Verletzten.',
+          en: 'The motorbike was made of blocks, its rider of capsules. Now a machine with frame, fork and top case lies on the road, with skid marks and debris, and someone kneels by the casualty.'
+        }
+      },
+      {
+        id: 'rega-rettung',
+        title: { de: 'Rega: eine Kufe am Hang', en: 'Rega: one skid on the slope' },
+        text: {
+          de: 'Der Helikopter setzt nur eine Kufe auf, während die Crew den Verletzten einlädt. Die alte Rettung spielte auf der Piste. Für das Vorher-Bild stehen ihre Figuren am neuen Ort.',
+          en: 'The helicopter sets down only one skid while the crew loads the casualty. The old rescue took place on the piste. For the picture before, its figures stand at the new place.'
+        }
+      },
       {
         id: 'hockey', shots: ['hockey-weiher'],
         title: { de: 'Hockey im Eisstadion und auf dem Seehofseeli', en: 'Hockey in the stadium and on the Seehofseeli' },

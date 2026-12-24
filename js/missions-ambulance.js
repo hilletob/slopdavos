@@ -624,3 +624,4 @@ const ambulance = {
 };
 
 export const AMBULANCE_FEATURES = { ambulance };
+export { buildStretcher }; // (js/missions-toeff.js: the Rega's)

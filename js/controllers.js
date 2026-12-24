@@ -32,7 +32,7 @@ import { buildSnowcatModel, SNOWCAT_MODEL, BEACON_REV_PER_S, TILLER_RAISED, ARM 
 import { stepSetter } from './track-setter.js';
 import { inPointRing as pointInRing } from './ring.js';
 import { VEHICLE_SPECS, playerMass, DYNAMICS } from './vehicle-specs.js';
-import { stepSpeed, gripFor, crossPull, takeOff, stepTip, tipHeight, HOP, DRY_ROAD } from './vehicle-dynamics.js';
+import { stepSpeed, gripFor, crossPull, takeOff, stepTip, tipHeight, stepAxles, casterAngle, AXLES, HOP, DRY_ROAD } from './vehicle-dynamics.js';
 
 // js/controllers.js
 // Sculpted, non-blocky GTA 6-style 3D models, animations, and physics controllers
@@ -627,7 +627,7 @@ class ThirdPersonControllerManager {
   resetInput() {
     this._pressedCodes.clear();
     this._stickDirections = { touch: null, gamepad: null };
-    this._brakeHeld = false; this._brake = null; this._gasHeld = false; this._pedalKeys = {};
+    this.handbrakeOn = false; this._brakeHeld = false; this._brake = null; this._gasHeld = false; this._pedalKeys = {};
     this._keyboardKeys = {};
     this._touchKeys = {};
     this._gamepadKeys = {};
@@ -651,6 +651,9 @@ class ThirdPersonControllerManager {
     this._steerStick = cur;
     return (this.steer = Math.sign(cur) * Math.abs(cur) ** STEER_CURVE);
   }
+
+  /** The handbrake pulled or let go (js/main.js's action: Space, the pad's B, the touch button) */
+  setHandbrake(on) { this.handbrakeOn = !!on; }
 
   // The RhB trains (js/rhb.js buildRhB): in the rhb mode the player drives one of them
   setRailway(railway) {
@@ -2357,6 +2360,10 @@ class ThirdPersonControllerManager {
     else if (this.keys.backward) throttle = -this.keys.backward;
 
     const braking = c.speed * throttle < 0;
+    // The handbrake (setHandbrake): it locks the rear wheels, and with them what drives them
+    const axles = real && real.dyn.front ? this._axles ??= {} : null, handbrake = axles && this.handbrakeOn && !flying ? 1 : 0;
+    c.handbrake = handbrake;
+    if (handbrake && !braking) throttle *= real.dyn.layout === 'fwd' ? 1 : real.dyn.layout === 'awd' ? 0.4 : 0;
 
     const steerInput = this.turnInput(dt);
 
@@ -2376,7 +2383,7 @@ class ThirdPersonControllerManager {
       const forward = vx * sin + vz * cos;
       const sideways = vx * cos - vz * sin;
       const lying = !!tip?.down;
-      const speed = lying ? Math.sign(forward) * Math.max(0, Math.abs(forward) - 5 * step) : flying ? forward / (1 + 0.0008 * Math.abs(forward) * step) : real ? stepSpeed(forward, throttle, step, real) : driveSpeed(forward, throttle, step, CAR);
+      let speed = lying ? Math.sign(forward) * Math.max(0, Math.abs(forward) - 5 * step) : flying ? forward / (1 + 0.0008 * Math.abs(forward) * step) : real ? stepSpeed(forward, throttle, step, real) : driveSpeed(forward, throttle, step, CAR);
       const acceleration = (speed - forward) / step;
       // Braking and cornering share tire grip; air resistance does not use it.
       const tireAcceleration = acceleration + CAR.drag * forward * Math.abs(forward) + down;
@@ -2388,12 +2395,25 @@ class ThirdPersonControllerManager {
       const maxSteer = Math.atan(turn / Math.max(speed * speed, turn / Math.tan(0.60))) * (hurt ? hurt.steer : 1);
       // (a bent axle draws to its side as soon as it rolls)
       const astray = hurt ? hurt.pull * Math.min(1, Math.abs(speed) / 6) * maxSteer : 0;
-      c.steerAngle += (steerInput * maxSteer + astray - c.steerAngle) * steerResponse;
+      // (on two axles, js/vehicle-dynamics.js stepAxles: how much of that counts; slowly it rolls where the wheels point)
+      const two = !axles || lying || flying ? 0 : Math.max(0, Math.min(1, (Math.abs(speed) - AXLES.slow) / (AXLES.fast - AXLES.slow)));
+      const into = two && !handbrake ? casterAngle(speed, sideways + CAR.wheelbase * (1 - real.dyn.front) * c.angularVel) * two : 0;
+      // (a driver who steers against the slide gets the lock for it)
+      const lock = into * steerInput > 0 ? maxSteer + Math.min(0.3, Math.abs(into)) : maxSteer;
+      c.steerAngle += (Math.max(-0.6, Math.min(0.6, steerInput * lock + into)) + astray - c.steerAngle) * steerResponse;
       const yawLimit = grip / Math.max(2, Math.abs(speed));
-      const targetYaw = Math.max(-yawLimit, Math.min(yawLimit, lying ? 0 : speed * Math.tan(c.steerAngle) / CAR.wheelbase));
+      const targetYaw = Math.max(-yawLimit, Math.min(yawLimit, lying ? 0 : speed * Math.tan(two ? steerInput * maxSteer + astray : c.steerAngle) / CAR.wheelbase));
       // Collision spin remains part of the yaw velocity; the tires gradually regain control.
       const yawStep = grip * 0.65 * step;
-      c.angularVel += Math.max(-yawStep, Math.min(yawStep, (targetYaw - c.angularVel) * yawResponse));
+      let spin = Math.max(-yawStep, Math.min(yawStep, (targetYaw - c.angularVel) * yawResponse)), pushed = null;
+      if (two) {
+        const f = this._axleIn ??= {};
+        f.u = speed; f.v = sideways; f.w = c.angularVel; f.steer = c.steerAngle; f.ax = acceleration + down; f.grip = tyres; f.base = CAR.wheelbase; f.dyn = real.dyn; f.brake = handbrake; f.target = targetYaw;
+        pushed = stepAxles(f, axles);
+        spin += (pushed.aw * step - spin) * two;
+        speed -= Math.sign(speed) * Math.min(Math.abs(speed), pushed.drag * two * step);
+      } else if (handbrake) speed -= Math.sign(speed) * Math.min(Math.abs(speed), 0.4 * tyres * step);
+      c.angularVel += spin;
       c.heading += c.angularVel * step;
 
       // Turning the chassis must not instantly rotate its momentum. Tires remove sideways slip
@@ -2403,7 +2423,8 @@ class ThirdPersonControllerManager {
       const worldZ = cos * speed - sin * sideways;
       c.speed = worldX * nextSin + worldZ * nextCos;
       const slip = worldX * nextCos - worldZ * nextSin + (real && !flying && !lying ? crossPull(real.bank, speed, tyres) * step : 0);
-      const correction = Math.max(-grip * step, Math.min(grip * step, -slip * tireResponse));
+      let correction = Math.max(-grip * step, Math.min(grip * step, -slip * tireResponse));
+      if (pushed) correction += (pushed.ay * step - correction) * two;
       c.vx = nextCos * (slip + correction);
       c.vz = -nextSin * (slip + correction);
       c.position.x += (nextSin * c.speed + c.vx) * step;
@@ -2428,6 +2449,13 @@ class ThirdPersonControllerManager {
       c.heaveVel += (-c.heaveY * 85 - c.heaveVel * 12) * step;
       c.heaveY = Math.max(-0.08, Math.min(0.14, c.heaveY + c.heaveVel * step));
     }
+    // (how fast the rear tyres slide over the ground, m/s, for what is heard and seen of it: js/tyre-marks.js)
+    const across = c.vx * Math.cos(c.heading) - c.vz * Math.sin(c.heading) - (axles ? CAR.wheelbase * real.dyn.front * c.angularVel : 0);
+    c.skid = !real || flying ? 0 : handbrake ? Math.hypot(c.speed, across) : !axles || axles.slip > 1.15 ? Math.abs(across) : 0;
+    // (in a slide the chase camera follows the way it goes, not its nose: one sees it stand across the road)
+    const drift = axles && !flying && c.speed > 0 && Math.hypot(c.speed, c.vx, c.vz) > 3 ? Math.atan2(c.vx * Math.cos(c.heading) - c.vz * Math.sin(c.heading), c.speed) : 0;
+    c.chaseYaw = (c.chaseYaw || 0) + ((Math.abs(drift) > 0.08 ? Math.max(-1.2, Math.min(1.2, drift)) * 0.8 : 0) - (c.chaseYaw || 0)) * (1 - Math.exp(-5 * dt));
+    if (Math.abs(c.chaseYaw) < 1e-4) c.chaseYaw = 0;
     this.stepHop(c, dt, real && !c.airborne);
     c.chassisPivot.position.y = c.heaveY;
 

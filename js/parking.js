@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PARKING_DATA } from './parking-data.js';
-import { drapeOverlay, surfaceHeight, liftColliders, fitEdge } from './terrain.js';
+import { drapeOverlay, groundHeight, surfaceHeight, liftColliders, fitEdge } from './terrain.js';
 import { BODY_SPECS, LAMPS_OUT, buildCarGeometry, buildCarProxyGeometry, createLoftedCarMaterial } from './actor-models.js';
 import { createPv5Mesh } from './kia-pv5.js';
 import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
@@ -14,8 +14,9 @@ import { lotPaint, lotRowsOf, rowBays } from './ground-markings-area.js';
 import { GROUND_MARKINGS } from './ground-markings-data.js';
 import { createLooseCars, LOOSE_MASS } from './loose-cars.js';
 import { LEVEL_LOTS, buildLevelLots } from './level-lots.js';
-import { pavedGeometry } from './vector-ground.js';
+import { pavedGeometry, withoutCuts } from './vector-ground.js';
 import { drawnLift } from './drawn-ground.js';
+import { DECK_BAYS, PISCHA_LOT_ID, deckAt, floorAt, nearDeck } from './pischa-deck-data.js';
 import { SEEGALERIE_LOT_ID, SEEGALERIE_BAYS, SEEGALERIE_HOLES, SEEGALERIE_FLOOR } from './seegalerie-lot.js';
 
 // The car parks OSM lacks (private yards and forecourts): their bays read from the paint in the aerial photo
@@ -24,7 +25,9 @@ import { SEEGALERIE_LOT_ID, SEEGALERIE_BAYS, SEEGALERIE_HOLES, SEEGALERIE_FLOOR 
 const ALL_LOTS = [...(PARKING_DATA || []), ...(GROUND_MARKINGS.cells || []).flatMap((c) => c.lots || [])];
 // The lots laid out by hand: their bays ([x, z, angle, w, l, occupied, kind, pitch]: kind a body type for the campers,
 // pitch a gravel pitch without lines) and the pieces left out of their asphalt
-const HAND_LOTS = { [SEEGALERIE_LOT_ID]: { bays: SEEGALERIE_BAYS, holes: SEEGALERIE_HOLES, floor: SEEGALERIE_FLOOR } };
+const HAND_LOTS = { [SEEGALERIE_LOT_ID]: { bays: SEEGALERIE_BAYS, holes: SEEGALERIE_HOLES, floor: SEEGALERIE_FLOOR },
+  // (the Pischabahn's: the yard as anywhere, without what lies under its parking deck and its ramp, and the deck's bays)
+  [PISCHA_LOT_ID]: { deck: true } };
 
 // The open-air car parks of Davos (js/parking-data.js, tools/fetch-parking.mjs: OSM amenity=parking areas) with their
 // bays and parked cars. The bays come in straight rows, worked out by tools/markings-clean.mjs over the whole town
@@ -81,11 +84,11 @@ function lineColour(lot, bayCount) {
 
 // The lines between the bays (and their back ends), draped on the lot, with the road paint's attributes (`paint`: metres
 // along, period, duty; `side`: offset from the line's centre, for the anti-aliased widening; `color`)
-function bayLines(bays, levelY = null) {
+function bayLines(bays, levelY = null, heightAt = null) {
   const positions = [], paints = [], sides = [], colors = [];
   // (cut where it passes into the terrain's next triangle, js/terrain.js fitEdge; not on a level deck)
   const line = (ax, az, bx, bz, col) => {
-    const p = levelY === null ? fitEdge([ax, az, bx, bz], QUALITY.fitSlack / 2) : [ax, az, bx, bz];
+    const p = levelY === null && !heightAt ? fitEdge([ax, az, bx, bz], QUALITY.fitSlack / 2) : [ax, az, bx, bz];
     for (let i = 2, along = 0; i < p.length; i += 2) along += quad(p[i - 2], p[i - 1], p[i], p[i + 1], col, along);
   };
   const quad = (ax, az, bx, bz, col, s0) => {
@@ -113,6 +116,11 @@ function bayLines(bays, levelY = null) {
   g.setAttribute('paint', new THREE.Float32BufferAttribute(paints, 3));
   g.setAttribute('side', new THREE.Float32BufferAttribute(sides, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  if (heightAt) { // (on the storeys of a parking deck, js/pischa-deck.js)
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const y = heightAt(p.getX(i), p.getZ(i)); p.setY(i, (Number.isFinite(y) ? y : 0) + LINE_LIFT); }
+    return g;
+  }
   // (on a level car park, js/level-lots.js: flat on its deck — draped, the lines along its edge would hang down its wall)
   if (levelY !== null) { g.translate(0, levelY + LINE_LIFT, 0); return g; }
   const draped = drapeOverlay(g, { conform: true, lift: LINE_LIFT });
@@ -120,6 +128,7 @@ function bayLines(bays, levelY = null) {
   return draped;
 }
 
+const lowerFloor = (x, z) => floorAt(x, z, groundHeight);
 // The asphalt of a lot, draped on the terrain
 function lotSurface(lot) {
   if (lot.kind === 'traced') return null; // (the yard's, js/vector-ground.js)
@@ -139,7 +148,11 @@ function lotSurface(lot) {
   }
   const hand = HAND_LOTS[lot.id];
   // (cut along the terrain's own triangles, js/vector-ground.js pavedGeometry)
-  if (!hand) { flatGeometry.dispose(); return pavedGeometry(ring.flatMap((p) => [p.x, p.z]), [], SURFACE_LIFT); }
+  if (!hand || hand.deck) {
+    flatGeometry.dispose();
+    const paved = pavedGeometry(ring.flatMap((p) => [p.x, p.z]), [], SURFACE_LIFT);
+    return hand && paved ? withoutCuts(paved) : paved; // (not in under a parking deck)
+  }
   // (split to 2 m: the pieces too steep or too low are taken out triangle by triangle)
   const draped = drapeOverlay(flatGeometry, { maxEdge: 2, lift: SURFACE_LIFT });
   flatGeometry.dispose();
@@ -205,7 +218,7 @@ export function stepParkedCars(dt) { looseParkedCars.step(dt); }
 
 let sharedMaterials = null, sharedFarGeometry = null;
 /** The bays of a lot: laid out by hand, or its rows (js/ground-markings-area.js) */
-const baysOf = (lot) => (HAND_LOTS[lot.id]
+const baysOf = (lot) => (HAND_LOTS[lot.id]?.deck ? [...rowBays(lotRowsOf(lot)).filter((b) => !nearDeck(b.x, b.z)), ...DECK_BAYS] : HAND_LOTS[lot.id]
   ? HAND_LOTS[lot.id].bays.map(([x, z, angle, w, l, occupied, kind, pitch]) => ({ x, z, ux: Math.sin(angle), uz: Math.cos(angle), w, l, occupied: !!occupied, kind: kind || null, pitch: !!pitch, shared: 0 }))
   : rowBays(lotRowsOf(lot)));
 /**
@@ -240,7 +253,11 @@ export function buildParking(scene, region = worldRegion()) {
 
   // Lines (one merged mesh), pulled forward over the asphalt
   const lineGeometries = [];
-  const painted = bays.filter((b) => !b.pitch);
+  const painted = bays.filter((b) => !b.pitch && !b.storey);
+  for (const [storey, heightAt] of [['roof', deckAt], ['lower', lowerFloor]]) {
+    const g = bayLines(bays.filter((b) => b.storey === storey), null, heightAt);
+    if (g) lineGeometries.push(g);
+  }
   for (const levelY of [null, ...new Set(painted.map((b) => LEVEL_LOTS[b.lot]?.y).filter((y) => y !== undefined))]) {
     const some = painted.filter((b) => (LEVEL_LOTS[b.lot]?.y ?? null) === levelY);
     for (let i = 0; i < some.length; i += 400) { const g = bayLines(some.slice(i, i + 400), levelY); if (g) lineGeometries.push(g); }
@@ -270,8 +287,8 @@ export function buildParking(scene, region = worldRegion()) {
     const col = new THREE.Color(palette[Math.floor(hash(i * 13 + 5) * palette.length)]);
     // Nose in or nose out (along the kerb: the way the traffic goes)
     const flip = !b.kerb && hash(i * 31 + 7) < 0.35 ? -1 : 1;
-    const key = bayKey(b.x, b.z);
-    cars.push({ key, x: b.x, z: b.z, ux: b.ux * flip, uz: b.uz * flip, kind, col, taken: lotCars.isTaken(key), stays: b.kerb === 2 }); // (stays: beside the buses' lane, nobody pulls out across it)
+    const key = b.key || bayKey(b.x, b.z);
+    cars.push({ key, x: b.x, z: b.z, ux: b.ux * flip, uz: b.uz * flip, kind, col, taken: lotCars.isTaken(key), stays: b.kerb === 2 || !!b.stays, storey: b.storey, y: b.storey === 'lower' ? lowerFloor(b.x, b.z) : undefined }); // (stays: beside the buses' lane, nobody pulls out across it, nor from the parking deck)
   });
 
   // Far: the lofted proxies (no shadows), one instanced mesh per body type holding the cars of the 200 m cells within FAR,
@@ -360,7 +377,7 @@ export function buildParking(scene, region = worldRegion()) {
         entry.cars.push(c);
         // (loose: js/controllers.js shoves the car instead of stopping dead at it)
         c.collider = { minY: 0, maxY: c.top, obb: { cx: c.x, cz: c.z, hx: hw, hz: half, cs: 1, sn: 0 }, loose: c };
-        bound(c, false);
+        bound(c, !!c.storey); // (on a parking deck: at its height already, js/terrain.js liftColliders leaves it)
         if (!c.taken) colliders.push(c.collider);
         lotCars.add(c);
       }

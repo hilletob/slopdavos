@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, float, mx_noise_float, normalize, positionWorld, smoothstep } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { polygonGeometry } from './golf.js';
-import { drapeOverlay, fitLine, onMappedWater, streamAt, terrainTiles } from './terrain.js';
+import { drapeOverlay, fitLine, onMappedWater, storeyCuts, streamAt, terrainTiles } from './terrain.js';
 import { cutTriangles } from './terrain-grid.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { createRoadPaintMaterial } from './tsl-materials.js';
@@ -119,10 +119,10 @@ function trackRects(minX, minZ, maxX, maxZ) {
   }
   return [...found];
 }
-/** `g` (draped, non-indexed) without the track bed, or `g` itself where no track crosses it */
-function withoutTrackBed(g) {
+/** `g` (draped, non-indexed) without the track bed and without what a storey is cut out of (js/terrain.js), or `g` itself where no track crosses it */
+export function withoutCuts(g) {
   g.computeBoundingBox();
-  const b = g.boundingBox, rects = trackRects(b.min.x, b.min.z, b.max.x, b.max.z);
+  const b = g.boundingBox, rects = [...trackRects(b.min.x, b.min.z, b.max.x, b.max.z), ...storeyCuts(b.min.x, b.min.z, b.max.x, b.max.z)];
   if (!rects.length) return g;
   const p = g.attributes.position.array, n = p.length / 3;
   // (cutTriangles rounds the new vertices' normals, as for normals in bytes: these go in scaled up)
@@ -207,7 +207,7 @@ export function pavedGeometry(ring, holes, lift) {
 function yardGeometry(s) {
   const draped = pavedGeometry(s.ring, s.holes || [], SURFACE_LIFT);
   if (!draped) return null;
-  const g = withoutTrackBed(draped), n = g.attributes.position.count;
+  const g = withoutCuts(draped), n = g.attributes.position.count;
   if (!n) return null;
   const dir = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) dir[2 * i] = 1;
@@ -220,7 +220,7 @@ function yardGeometry(s) {
 function surfaceGeometry(s, heading) {
   if (s.kind === 'yard') return yardGeometry(s);
   const flat = polygonGeometry(s.ring, s.holes || []);
-  const g = withoutWater(withoutTrackBed(drapeOverlay(flat, { maxEdge: SURFACE_EDGE, lift: SURFACE_LIFT, fineEdge: FINE_EDGE })));
+  const g = withoutWater(withoutCuts(drapeOverlay(flat, { maxEdge: SURFACE_EDGE, lift: SURFACE_LIFT, fineEdge: FINE_EDGE })));
   flat.dispose();
   const p = g.attributes.position, n = p.count;
   const kind = new Float32Array(n).fill(GROUND_KINDS[s.kind].index), edge = new Float32Array(n), dir = new Float32Array(n * 2);

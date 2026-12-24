@@ -110,28 +110,32 @@ export function playerMass(mode, dims = null) {
  *   that does it; cda: drag area, m²; roll: rolling resistance on asphalt, m/s²; cg: the centre of gravity's height over
  *   the wheelbase (how much a climb or a brake shifts from one axle to the other); regen: m/s² more on the overrun (an electric
  *   motor); offroad: how much better than road tyres its tyres hold off the asphalt.
+ *   front: the front axle's share of the weight; tail: how well the rear tyres hold against the front ones (over 1: it pushes
+ *   straight on at the limit, under 1: the tail comes first); esp: how firmly the electronics turn it back in a slide, 0 none;
+ *   spare: what is left of the driven tyres' hold across with the pedal down (a traction control's); inertia: how unwillingly it
+ *   turns (js/vehicle-dynamics.js stepAxles).
  * The mass is the body's own (its box, TRAFFIC_MASS), top speed, brakes, grip and steering its `drive`'s.
  */
 export const DYNAMICS = {
-  t3: { power: 54, pull: 4.2, layout: 'rwd', cda: 1.15, roll: 0.14, cg: 0.3 },
-  hatch: { power: 62, pull: 4.8, layout: 'fwd', cda: 0.64, roll: 0.12, cg: 0.21 },
-  sedan: { power: 105, pull: 5.6, layout: 'fwd', cda: 0.66, roll: 0.12, cg: 0.2 },
-  taxi: { power: 105, pull: 5.6, layout: 'fwd', cda: 0.68, roll: 0.12, cg: 0.2 },
-  police: { power: 165, pull: 6.8, layout: 'awd', cda: 0.72, roll: 0.12, cg: 0.2, offroad: 1.05 },
-  suv: { power: 140, pull: 6.2, layout: 'awd', cda: 0.85, roll: 0.14, cg: 0.24, offroad: 1.3 },
-  sport: { power: 235, pull: 8.2, layout: 'rwd', cda: 0.62, roll: 0.12, cg: 0.18, offroad: 0.85 },
-  gt: { power: 320, pull: 9.4, layout: 'awd', cda: 0.62, roll: 0.12, cg: 0.17, offroad: 0.8 },
-  pv5: { power: 105, pull: 6.0, layout: 'fwd', cda: 0.95, roll: 0.12, cg: 0.19, regen: 0.7 },
-  truck: { power: 135, pull: 2.4, layout: 'rwd', cda: 4.6, roll: 0.09, cg: 0.3 },
-  bus: { power: 230, pull: 1.6, layout: 'rwd', cda: 5.2, roll: 0.08, cg: 0.2 },
-  plough: { power: 265, pull: 2.2, layout: 'awd', cda: 5.5, roll: 0.1, cg: 0.34, offroad: 1.35 },
+  t3: { power: 54, pull: 4.2, layout: 'rwd', cda: 1.15, roll: 0.14, cg: 0.3, front: 0.46, tail: 0.97, esp: 0.1, spare: 0.62, inertia: 1.2 },
+  hatch: { power: 62, pull: 4.8, layout: 'fwd', cda: 0.64, roll: 0.12, cg: 0.21, front: 0.61, esp: 0.6 },
+  sedan: { power: 105, pull: 5.6, layout: 'fwd', cda: 0.66, roll: 0.12, cg: 0.2, front: 0.59 },
+  taxi: { power: 105, pull: 5.6, layout: 'fwd', cda: 0.68, roll: 0.12, cg: 0.2, front: 0.59 },
+  police: { power: 165, pull: 6.8, layout: 'awd', cda: 0.72, roll: 0.12, cg: 0.2, offroad: 1.05, front: 0.55, esp: 0.5, tail: 1.03 },
+  suv: { power: 140, pull: 6.2, layout: 'awd', cda: 0.85, roll: 0.14, cg: 0.24, offroad: 1.3, front: 0.55 },
+  sport: { power: 235, pull: 8.2, layout: 'rwd', cda: 0.62, roll: 0.12, cg: 0.18, offroad: 0.85, front: 0.47, tail: 1, esp: 0.35, spare: 0.6 },
+  gt: { power: 320, pull: 9.4, layout: 'awd', cda: 0.62, roll: 0.12, cg: 0.17, offroad: 0.8, front: 0.5, esp: 0.45, spare: 0.7 },
+  pv5: { power: 105, pull: 6.0, layout: 'fwd', cda: 0.95, roll: 0.12, cg: 0.19, regen: 0.7, front: 0.52, esp: 0.85 },
+  truck: { power: 135, pull: 2.4, layout: 'rwd', cda: 4.6, roll: 0.09, cg: 0.3, front: 0.42, tail: 1.12, esp: 0.8, inertia: 1.5 },
+  bus: { power: 230, pull: 1.6, layout: 'rwd', cda: 5.2, roll: 0.08, cg: 0.2, front: 0.36, tail: 1.18, esp: 0.95, inertia: 1.6 },
+  plough: { power: 265, pull: 2.2, layout: 'awd', cda: 5.5, roll: 0.1, cg: 0.34, offroad: 1.35, front: 0.5, tail: 1.12, esp: 0.8, inertia: 1.5 },
   // (the missions' own: js/gta-damage.js MISSION_KINDS; the loaded lorries of 18 t, the ambulance, the machines)
-  hgv: { power: 260, pull: 1.9, layout: 'rwd', cda: 5.6, roll: 0.09, cg: 0.3 },
-  ambulance: { power: 140, pull: 4.4, layout: 'rwd', cda: 2.3, roll: 0.13, cg: 0.27 },
-  blower: { power: 75, pull: 2.2, layout: 'awd', cda: 4, roll: 0.3, cg: 0.4, offroad: 1.7 },
-  mower: { power: 9, pull: 2.2, layout: 'rwd', cda: 1, roll: 0.25, cg: 0.35, offroad: 1.5 },
-  resurfacer: { power: 55, pull: 2.4, layout: 'awd', cda: 3, roll: 0.25, cg: 0.35, offroad: 2.6 }, // (studded tyres)
-  quad: { power: 24, pull: 5.4, layout: 'awd', cda: 0.75, roll: 0.3, cg: 0.4, lean: 0.3, offroad: 1.45 },
+  hgv: { power: 260, pull: 1.9, layout: 'rwd', cda: 5.6, roll: 0.09, cg: 0.3, front: 0.36, tail: 1.14, esp: 0.9, inertia: 1.6 },
+  ambulance: { power: 140, pull: 4.4, layout: 'rwd', cda: 2.3, roll: 0.13, cg: 0.27, front: 0.44, esp: 0.7 },
+  blower: { power: 75, pull: 2.2, layout: 'awd', cda: 4, roll: 0.3, cg: 0.4, offroad: 1.7, front: 0.5, tail: 1.15, esp: 0.9 },
+  mower: { power: 20, pull: 3, layout: 'rwd', cda: 1, roll: 0.25, cg: 0.35, offroad: 2.4, front: 0.5, tail: 1.15, esp: 1 }, // (turf tyres: it turns on the spot, nearly)
+  resurfacer: { power: 55, pull: 2.4, layout: 'awd', cda: 3, roll: 0.25, cg: 0.35, offroad: 2.6, front: 0.5, tail: 1.15, esp: 1 }, // (studded tyres)
+  quad: { power: 24, pull: 5.4, layout: 'awd', cda: 0.75, roll: 0.3, cg: 0.4, lean: 0.3, offroad: 1.45, front: 0.5, tail: 1.02, esp: 0.3, spare: 0.72, inertia: 1.2 },
   // (the rider's legs, a strong one's; the cargo bike's motor helps up to 25 km/h: assist)
   cyclist: { power: 1, pull: 3, layout: 'rwd', cda: 0.36, roll: 0.06, cg: 0.6, offroad: 1.2, mass: 95 },
   mtb: { power: 1, pull: 3, layout: 'rwd', cda: 0.42, roll: 0.08, cg: 0.6, offroad: 1.5, mass: 95 },

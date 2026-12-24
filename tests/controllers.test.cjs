@@ -1256,3 +1256,52 @@ test('a jump asked for just before landing goes off on landing; a single tap is 
   assert.equal(jumps, 3);
   assert.equal(p.position.y, 0);
 });
+
+// Two axles (js/vehicle-dynamics.js stepAxles): how far (degrees) the car stands across its way at most, and where it ends
+function thrown(dynamics, plan, { speed = 14, seconds = 3.5, hz = 60, drive = null, winter = false } = {}) {
+  const sim = carDynamicsHarness({ speed, dynamics, drive, dims: { mass: 1700, halfW: 0.93, halfL: 2.3, top: 1.9 } }), { controller, car } = sim;
+  controller.freePhysics = () => true;
+  controller.slopeHeight = () => 0;
+  controller.groundUnder = (x, z, out) => Object.assign(out, winter ? { mu: 0.55, roll: 0.08, paved: true } : { mu: 1, roll: 0, paved: true });
+  let most = 0;
+  for (let i = 0; i < seconds * hz; i++) {
+    const p = plan(i / hz);
+    controller.keys.left = !!p.left; controller.keys.right = !!p.right; controller.keys.forward = p.gas || 0; controller.keys.backward = p.brake || 0;
+    controller.setHandbrake(!!p.pull);
+    controller.updateCar(1 / hz);
+    const [x, z] = carVelocity(car), v = Math.hypot(x, z);
+    if (v > 2.5) most = Math.max(most, Math.acos(Math.max(-1, Math.min(1, (x * Math.sin(car.heading) + z * Math.cos(car.heading)) / v))) * 57.3);
+  }
+  return { most, turned: car.heading * 57.3, car };
+}
+const LORRY_LIKE = { speed: 25, reverseSpeed: 6, acceleration: 2.4, powerSpeed: 10, rolling: 0.2, drag: 0.0012, coast: 1, brake: 6, wheelbase: 4, grip: 7, cornering: 5.5 };
+const pullIntoBend = (t) => ({ left: t < 0.9, pull: t > 0.2 && t < 0.9, gas: t > 0.9 ? 0.6 : 0 });
+
+test('the handbrake throws the T3 round, a modern car a little, a lorry hardly', () => {
+  const t3 = thrown('t3', pullIntoBend), sedan = thrown('sedan', pullIntoBend), truck = thrown('truck', pullIntoBend, { drive: { ...LORRY_LIKE } });
+  assert.ok(t3.most > 40 && t3.most < 95, `the T3 stands ${t3.most.toFixed(0)}° across`);
+  assert.ok(sedan.most > 12 && sedan.most < t3.most - 15, `the sedan ${sedan.most.toFixed(0)}°`);
+  assert.ok(truck.most < 15, `the lorry ${truck.most.toFixed(0)}°`);
+  for (const r of [t3, sedan, truck]) assert.ok(Math.abs(r.car.angularVel) < 0.15, 'it has caught itself again');
+});
+
+test('without the handbrake nothing spins on a dry road, and a full lock turns as before', () => {
+  for (const kind of ['t3', 'hatch', 'sedan', 'taxi', 'police', 'suv', 'sport', 'gt', 'pv5', 'ambulance']) {
+    for (const speed of [8, 14, 25]) {
+      const bend = thrown(kind, () => ({ left: 1, gas: 0.4 }), { speed }), swerve = thrown(kind, (t) => ({ left: t < 0.5 || (t > 1.2 && t < 1.6), right: t > 0.5 && t < 1.2 }), { speed });
+      assert.ok(bend.most < 14, `${kind} at ${speed} m/s: ${bend.most.toFixed(0)}° in a bend`);
+      assert.ok(swerve.most < 14 && Math.abs(swerve.car.angularVel) < 0.2, `${kind} at ${speed} m/s: ${swerve.most.toFixed(0)}° in a swerve`);
+      assert.ok(bend.turned > (speed > 20 ? 45 : 60), `${kind} at ${speed} m/s turns ${bend.turned.toFixed(0)}°`);
+    }
+  }
+});
+
+test('the slide is the same at any frame rate, and the handbrake stops a car going straight', () => {
+  const [slow, fast] = [30, 120].map((hz) => thrown('t3', pullIntoBend, { hz }));
+  assert.ok(Math.abs(slow.turned - fast.turned) < 12, `${slow.turned.toFixed(0)}° and ${fast.turned.toFixed(0)}°`);
+  const straight = thrown('t3', () => ({ pull: 1 }), { seconds: 5 });
+  assert.ok(Math.abs(straight.car.speed) < 0.3 && Math.abs(straight.turned) < 2);
+  assert.ok(straight.car.position.z > 14 && straight.car.position.z < 45, `in ${straight.car.position.z.toFixed(0)} m`);
+  const snow = thrown('t3', (t) => ({ left: 1, gas: 1 }), { speed: 10, winter: true });
+  assert.ok(snow.most > 12, 'on snow the pedal alone brings the T3 round');
+});

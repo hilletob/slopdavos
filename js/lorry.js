@@ -529,6 +529,10 @@ export function createBioLorry(bed) {
   return assemble(BIO_LORRY, LIVERY.BIO, 0xf3f5f3, [front, rest], 'GreenWasteTransporter', ownPlate(18));
 }
 
+/** What another lorry on this cab is built with (js/fire-engine.js): the parts' names, the cab and what is put on it, and
+ *  the meshes of it all under one group, painted `hex` by the one material */
+export const LORRY_KIT = { PART, cab, bumper, cabFittings, chassis, sideGuard, tail, plate, stripes, once, assemble: (spec, hex, parts, name, plateIndex) => assemble(spec, 3, hex, parts, name, plateIndex) };
+
 // ---- The paint ---------------------------------------------------------------------------------------------------------------
 let material = null;
 /** The one material of all the lorries (see above) */

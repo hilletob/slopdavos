@@ -86,7 +86,7 @@ export function glideXc(sk, input, dt, style, { grade = 0, offTrack = false } = 
 
 // --- What one stands on -------------------------------------------------------------------------------------------------------
 /** A ski or a board along z, its origin at the binding: `width` waisted, the ends turned up by `tip` and `tail` (m) */
-function plank(length, width, thick, tip, tail, back = 0.5) {
+export function plank(length, width, thick, tip, tail, back = 0.5) {
   const N = 20, pos = [], index = [];
   for (let i = 0; i <= N; i++) {
     const u = i / N, z = (u - back) * length, end = Math.min(u, 1 - u) * length;

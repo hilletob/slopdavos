@@ -124,7 +124,7 @@ test('all missions: a run holds the clock at the mission\'s own time, in its sea
 
 test('what a start from the pin, then the wait button, then a link do to the clock', () => {
   const clock = createGameClock();
-  const golf = MISSIONS.find((m) => m.season === 'summer' && m.time === 'midday');
+  const golf = MISSIONS.find((m) => m.season === 'summer' && m.time === 'midday' && !m.nightTime); // (one without a night variant)
   const slalom = MISSIONS.find((m) => m.season === 'winter' && m.time === 'midday');
   clock.jumpTo(at(1, 3));
   assert.equal(missionOpen(golf, clock.total), false);

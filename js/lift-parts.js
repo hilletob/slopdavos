@@ -224,6 +224,8 @@ export const LETTERS = {
   gipfel: row('WEISSFLUHGIPFEL', 0, 520, 512, 60, { font: `800 50px ${SANS}`, ink: '#ffffff' }),
   gipfelEnd: row('GIPFEL', 512, 520, 256, 60, { font: `900 54px ${SANS}`, ink: '#22336f' }),
   huette: row('PARSENNHÜTTE', 0, 580, 512, 60, { font: `800 50px ${SANS}`, ink: '#ffffff' }),
+  strelaberg: row('STRELAPASS', 512, 584, 256, 48, { font: `800 38px ${SANS}`, ink: '#23272e' }),
+  sprayed: { at: [776, 524, 240, 108], draw: sprayed },
   jakobshorn: { at: [408, 900, 616, 124], draw: outline },
   count1: { at: [408, 836, 48, 56], draw: counts('1') }, count2: { at: [456, 836, 48, 56], draw: counts('2') }, count3: { at: [504, 836, 48, 56], draw: counts('3') }, count4: { at: [552, 836, 48, 56], draw: counts('4') }, // (1 to 4 side by side: the Jakobshornbahn's cabins, by the instance's `pose`)
   schifer: row('Schifer 1560 m', 0, 640, 420, 64, { font: `500 46px Georgia, serif`, ink: '#8a3b22' }),
@@ -246,6 +248,18 @@ function timetable(g, x, y, w, h) {
   g.font = `400 21px ${SANS}`;
   ['Timetable', 'Erste Fahrt / First run', 'Letzte Fahrt / Last run', 'Letzte Pistenkontrolle'].forEach((t, i) => g.fillText(t, x + 16, y + 74 + i * 32));
   ['09.00', '16.00', '16.15'].forEach((t, i) => { g.fillStyle = '#1d5b37'; g.fillRect(x + 288, y + 84 + i * 32, 84, 28); g.fillStyle = '#fff'; g.font = `600 22px ${SANS}`; g.fillText(t, x + 300, y + 106 + i * 32); });
+}
+// Sprayed on the ticket house below the Strelaberg (the photograph's is pink too; the word is the game's own)
+function sprayed(g, x, y, w, h) {
+  g.save(); g.lineJoin = 'round'; g.textAlign = 'left';
+  g.fillStyle = 'rgba(232,170,60,0.75)'; for (const [a, b, r] of [[0.12, 0.25, 9], [0.5, 0.86, 7], [0.93, 0.3, 10], [0.7, 0.12, 6]]) { g.beginPath(); g.arc(x + a * w, y + b * h, r, 0, 7); g.fill(); }
+  let at = x + 10;
+  [...'STRELA'].forEach((c, i) => {
+    g.save(); g.translate(at, y + h * (0.8 + 0.05 * Math.sin(i * 2.1))); g.rotate(-0.09 + 0.07 * Math.cos(i * 1.7)); g.font = `900 ${i % 2 ? 70 : 78}px ${SANS}`;
+    g.strokeStyle = '#2a1c22'; g.lineWidth = 13; g.strokeText(c, 4, 5); g.strokeStyle = '#f7dfe6'; g.lineWidth = 6; g.strokeText(c, 0, 0); g.fillStyle = '#cf4569'; g.fillText(c, 0, 0);
+    at += g.measureText(c).width * 0.78; g.restore();
+  });
+  g.restore();
 }
 function notice(g, x, y, w, h) {
   g.fillStyle = '#f2f2ee'; g.fillRect(x, y, w, h);

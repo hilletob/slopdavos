@@ -143,8 +143,18 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     dirty = true;
   }
   // The stand-ins in this season are solid (controllers.js dynamicColliders)
+  // (a mission that lands on a pad, def.pad: the helicopter that stands there has made room as long as it runs; its box
+  // held the arriving one off, 1.3 + 4.5 = 5.8 m beside the middle)
+  let padOf = null; // (the run's pad, or null)
+  const madeRoom = (p) => !!padOf && p.type === 'helicopter' && Math.hypot(p.x - padOf.x, p.z - padOf.z) < padOf.r + VEHICLE_FOOTPRINTS.helicopter.halfL;
+  function clearPad() {
+    const run = missionRun(), pad = run?.def?.mode === 'helicopter' && Number.isFinite(run.def.pad?.r) ? run.def.pad : null;
+    if (pad === padOf) return;
+    padOf = pad;
+    refreshColliders();
+  }
   function refreshColliders() {
-    cm.parkedVehicles = parked.filter((p) => inSeason(p, winter())).concat(takeover.colliders());
+    cm.parkedVehicles = parked.filter((p) => inSeason(p, winter()) && !madeRoom(p)).concat(takeover.colliders());
   }
 
   // On the slope like the driven vehicles (controllers.js update: pitch over the wheelbase, roll over the track)
@@ -176,7 +186,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     const near = [];
     for (const p of parked) {
       const d = Math.hypot(p.x - camPos.x, p.z - camPos.z);
-      const want = inSeason(p, w) && d < SHOW_RADIUS[p.type] && templates[p.type];
+      const want = inSeason(p, w) && !madeRoom(p) && d < SHOW_RADIUS[p.type] && templates[p.type];
       if (want) near.push([d, p]);
       else if (p.visual) {
         p.visual.visible = false;
@@ -804,6 +814,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   let saveAt = 0, liftMoves = false;
   function update(dt, camera) {
     frame++;
+    clearPad();
     bookkeepCodeSwitch();
     settleCar();
     if (frame % 120 === 60) { returnStrays(); clearBikes(); }

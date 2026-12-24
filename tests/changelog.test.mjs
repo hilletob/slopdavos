@@ -16,7 +16,8 @@ test('the changelog: newest day first, every model with both languages and both 
       assert.doesNotMatch(m.title.de + m.text.de, /ß/);
       for (const id of [m.id, ...(m.shots || [])]) {
         assert.ok(!ids.has(id), `${id} twice`); ids.add(id);
-        for (const when of ['before', 'after']) assert.ok(existsSync(at(`assets/changelog/${id}-${when}.webp`)), `${id}-${when}.webp`);
+        // (a new mission, `fresh`: one picture each, there is no before)
+        for (const name of m.fresh ? [id] : [`${id}-before`, `${id}-after`]) assert.ok(existsSync(at(`assets/changelog/${name}.webp`)), `${name}.webp`);
       }
     }
   }

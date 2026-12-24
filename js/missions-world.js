@@ -76,6 +76,17 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
       ctx.closePath(); ctx.fill();
       break;
     }
+    case 'pursuit': { // a car from the side under its blue light (js/missions-data-polizei.js: the pursuit)
+      ctx.beginPath(); ctx.moveTo(-g, g * 0.45); ctx.lineTo(-g, g * 0.02); ctx.lineTo(-g * 0.62, -g * 0.05); ctx.lineTo(-g * 0.36, -g * 0.42); ctx.lineTo(g * 0.3, -g * 0.42); ctx.lineTo(g * 0.6, -g * 0.02); ctx.lineTo(g, g * 0.1); ctx.lineTo(g, g * 0.45); ctx.closePath(); ctx.fill();
+      for (const s of [-0.52, 0.55]) { ctx.beginPath(); ctx.arc(g * s, g * 0.48, g * 0.24, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillRect(-g * 0.18, -g * 0.62, g * 0.32, g * 0.14); ctx.lineWidth = g * 0.12;
+      for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(-g * 0.02 + k * g * 0.26, -g * 0.74); ctx.lineTo(-g * 0.02 + k * g * 0.42, -g); ctx.stroke(); }
+      break;
+    }
+    case 'dog': { // a pointed-eared head in profile, the nose to the right (js/missions-data-polizei.js: the tracking dog)
+      ctx.beginPath(); ctx.moveTo(-g * 0.62, g * 0.95); ctx.lineTo(-g * 0.72, -g * 0.1); ctx.lineTo(-g * 0.52, -g); ctx.lineTo(-g * 0.12, -g * 0.52); ctx.lineTo(g * 0.2, -g * 0.4); ctx.lineTo(g * 0.42, -g * 0.08); ctx.lineTo(g * 0.95, g * 0.08); ctx.lineTo(g * 0.92, g * 0.36); ctx.lineTo(g * 0.3, g * 0.48); ctx.lineTo(g * 0.16, g * 0.95); ctx.closePath(); ctx.fill();
+      break;
+    }
     case 'radar': { // a laser gun with its beam (js/missions-data-radar.js: the speed check)
       ctx.beginPath(); ctx.roundRect(-g * 0.95, -g * 0.55, g * 1.2, g * 0.6, g * 0.12); ctx.fill();
       ctx.beginPath(); ctx.moveTo(-g * 0.7, 0); ctx.lineTo(-g * 0.25, 0); ctx.lineTo(-g * 0.45, g * 0.85); ctx.lineTo(-g * 0.85, g * 0.85); ctx.closePath(); ctx.fill();
@@ -467,6 +478,13 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
       for (const x of [-0.45, 0.45]) { ctx.beginPath(); ctx.arc(x * g, g * 0.45, g * 0.22, 0, Math.PI * 2); ctx.fill(); }
       break;
     }
+    case 'skitour': { // a summit, the track zig-zagging up it on the one side, the turns down on the other (js/missions-data-pischahorn.js)
+      ctx.beginPath(); ctx.moveTo(-g, g * 0.85); ctx.lineTo(-g * 0.08, -g * 0.9); ctx.lineTo(g * 0.12, -g * 0.55); ctx.lineTo(g, g * 0.85); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = def.colour || '#2f7fd6'; ctx.lineWidth = g * 0.13; ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(-g * 0.68, g * 0.68); ctx.lineTo(-g * 0.12, g * 0.36); ctx.lineTo(-g * 0.42, g * 0.1); ctx.lineTo(-g * 0.06, -g * 0.14); ctx.lineTo(-g * 0.16, -g * 0.42); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(g * 0.12, -g * 0.36); ctx.bezierCurveTo(g * 0.5, -g * 0.1, g * 0.0, g * 0.08, g * 0.3, g * 0.26); ctx.bezierCurveTo(g * 0.62, g * 0.44, g * 0.2, g * 0.54, g * 0.56, g * 0.72); ctx.stroke();
+      break;
+    }
     case 'splitboard': { // the board's two halves side by side, a skin track zig-zagging up beside them (js/missions-data-splitboard.js)
       for (const x of [-0.62, -0.18]) { ctx.beginPath(); ctx.roundRect(g * x, -g * 0.95, g * 0.36, g * 1.9, g * 0.18); ctx.fill(); }
       ctx.lineWidth = g * 0.14;
@@ -559,6 +577,38 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
       ctx.beginPath(); ctx.moveTo(0, -g); ctx.bezierCurveTo(g * 0.15, -g * 0.55, g * 0.5, -g * 0.25, g * 0.5, g * 0.05);
       ctx.arc(0, g * 0.05, g * 0.5, 0, Math.PI); ctx.bezierCurveTo(-g * 0.5, -g * 0.25, -g * 0.15, -g * 0.55, 0, -g); ctx.fill();
       ctx.beginPath(); ctx.ellipse(0, g * 0.82, g * 0.85, g * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'boom': { // a drop in a ring of floats on the water (js/missions-data-oelwehr.js)
+      ctx.beginPath(); ctx.moveTo(0, -g * 0.8); ctx.bezierCurveTo(g * 0.12, -g * 0.4, g * 0.42, -g * 0.15, g * 0.42, g * 0.12); ctx.arc(0, g * 0.12, g * 0.42, 0, Math.PI); ctx.bezierCurveTo(-g * 0.42, -g * 0.15, -g * 0.12, -g * 0.4, 0, -g * 0.8); ctx.fill();
+      for (let i = 0; i < 11; i++) { const a = Math.PI * (-0.12 + (i * 1.24) / 10); ctx.beginPath(); ctx.arc(Math.cos(a) * g * 0.94, g * 0.22 + Math.sin(a) * g * 0.66, g * 0.12, 0, Math.PI * 2); ctx.fill(); }
+      break;
+    }
+    case 'heart': { // a heart with a beat across it (js/missions-data-reanimation.js)
+      ctx.beginPath(); ctx.moveTo(0, g * 0.9); ctx.bezierCurveTo(-g * 0.75, g * 0.3, -g, -g * 0.05, -g * 0.95, -g * 0.4); ctx.bezierCurveTo(-g * 0.9, -g * 0.9, -g * 0.25, -g * 0.95, 0, -g * 0.42);
+      ctx.bezierCurveTo(g * 0.25, -g * 0.95, g * 0.9, -g * 0.9, g * 0.95, -g * 0.4); ctx.bezierCurveTo(g, -g * 0.05, g * 0.75, g * 0.3, 0, g * 0.9); ctx.fill();
+      ctx.save(); ctx.strokeStyle = def.colour || '#d6284b'; ctx.lineWidth = g * 0.16; ctx.beginPath(); ctx.moveTo(-g * 0.86, 0); ctx.lineTo(-g * 0.34, 0); ctx.lineTo(-g * 0.14, -g * 0.4); ctx.lineTo(g * 0.12, g * 0.36); ctx.lineTo(g * 0.3, 0); ctx.lineTo(g * 0.86, 0); ctx.stroke(); ctx.restore();
+      break;
+    }
+    case 'tags': { // three tags, red, yellow and green (js/missions-data-triage.js)
+      ctx.save();
+      for (const [i, c] of ['#e5322d', '#f5c518', '#2fae5a'].entries()) { ctx.save(); ctx.translate((i - 1) * g * 0.62, (i === 1 ? -0.1 : 0.06) * g); ctx.rotate((i - 1) * 0.2); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(-g * 0.33, -g * 0.72, g * 0.66, g * 1.44, g * 0.12); ctx.fill(); ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(-g * 0.23, -g * 0.3, g * 0.46, g * 0.9, g * 0.06); ctx.fill(); ctx.beginPath(); ctx.arc(0, -g * 0.5, g * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+      ctx.restore();
+      break;
+    }
+    case 'ladder': { // a ladder run out to a balcony (js/missions-data-drehleiter.js)
+      ctx.save(); ctx.lineWidth = g * 0.17; ctx.lineCap = 'round'; ctx.beginPath();
+      for (const o of [-0.17, 0.17]) { ctx.moveTo(-g * (0.72 - o), g * (0.82 + o * 0.6)); ctx.lineTo(g * (0.42 + o), -g * (0.62 - o * 0.6)); }
+      for (let i = 0; i < 4; i++) { const x = -0.52 + i * 0.3, y = 0.56 - i * 0.375; ctx.moveTo(g * (x - 0.15), g * (y - 0.1)); ctx.lineTo(g * (x + 0.17), g * (y + 0.11)); }
+      ctx.stroke(); ctx.restore();
+      ctx.fillRect(g * 0.3, -g * 0.72, g * 0.62, g * 0.36); ctx.fillRect(-g, g * 0.72, g * 1.2, g * 0.24);
+      break;
+    }
+    case 'fireengine': { // a flame, white at its heart (js/missions-data-feuerwehr.js)
+      ctx.beginPath(); ctx.moveTo(g * 0.08, -g); ctx.bezierCurveTo(g * 0.2, -g * 0.45, g * 0.85, -g * 0.2, g * 0.72, g * 0.4); ctx.bezierCurveTo(g * 0.62, g * 0.95, -g * 0.62, g * 0.98, -g * 0.72, g * 0.35);
+      ctx.bezierCurveTo(-g * 0.78, 0, -g * 0.5, -g * 0.18, -g * 0.42, -g * 0.45); ctx.bezierCurveTo(-g * 0.25, -g * 0.3, -g * 0.18, -g * 0.15, -g * 0.14, 0); ctx.bezierCurveTo(g * 0.1, -g * 0.3, g * 0.12, -g * 0.65, g * 0.08, -g); ctx.fill();
+      ctx.fillStyle = def.colour || '#d8261c';
+      ctx.beginPath(); ctx.moveTo(g * 0.05, g * 0.05); ctx.bezierCurveTo(g * 0.12, g * 0.3, g * 0.42, g * 0.35, g * 0.32, g * 0.6); ctx.bezierCurveTo(g * 0.22, g * 0.82, -g * 0.28, g * 0.82, -g * 0.32, g * 0.55); ctx.bezierCurveTo(-g * 0.32, g * 0.35, -g * 0.02, g * 0.3, g * 0.05, g * 0.05); ctx.fill();
       break;
     }
     case 'ambulance': { // a box ambulance from the side: the box with its cross, the cab, the beacon (js/missions-data-ambulance.js)

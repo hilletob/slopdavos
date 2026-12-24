@@ -26,6 +26,10 @@ export const PLOUGH_LORRY = {
 };
 /** The green-waste lorry: a short dropside on the small wheels */
 export const BIO_LORRY = { cabZ: 2.9, lift: 0, axles: [1.66, -1.5], wheelX: 1.02, twinX: 0.9, wheelRadius: LORRY_WHEEL, zRear: -2.75, headlight: [0.84, 0.67], zFront: 2.95 };
+/** The refuse truck (js/refuse-truck.js): the cab on large wheels, the body with its hopper behind */
+export const REFUSE_LORRY = { cabZ: 4.05, lift: 0.22, axles: [2.81, -1.6], wheelX: 0.99, twinX: 0.87, wheelRadius: 0.5, zRear: -2.7, headlight: [0.84, 0.89], zFront: 4.1 };
+/** The fire engine (js/fire-engine.js): the cab on large wheels, a crew's cabin behind it, the body with its shutters */
+export const FIRE_LORRY = { cabZ: 3.75, lift: 0.26, axles: [2.51, -1.55], wheelX: 0.99, twinX: 0.87, wheelRadius: 0.5, zRear: -3.75, headlight: [0.84, 0.93], zFront: 3.8 };
 
 /** The seat's cab for js/cockpit-specs.js lorryCockpit(): the cab above at z, `lift` higher */
 export const cabMeasures = ({ cabZ, lift }) => ({

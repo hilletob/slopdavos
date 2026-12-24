@@ -61,7 +61,7 @@ function stage(run) {
 }
 
 /** A short beep (the transceiver; a step of the transition done) */
-function beep(run, freq = 1760, seconds = 0.12, gain = 0.12) {
+export function beep(run, freq = 1760, seconds = 0.12, gain = 0.12) {
   const a = run.audio;
   if (!a?.live) return;
   const ctx = a.audio.context, o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
@@ -613,7 +613,7 @@ function placeWorker(b, pose, hands, look) {
 
 // The track in the snow: thin quads, the oldest dropped
 const TRACK_MAX = QUALITY.mobile ? 1400 : 2600;
-function buildTrack(run) {
+export function buildTrack(run) {
   const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardNodeMaterial({ color: 0xb9c8da, roughness: 1, transparent: true, opacity: 0.85, depthWrite: false }), TRACK_MAX);
   m.frustumCulled = false;
@@ -625,7 +625,7 @@ function buildTrack(run) {
   return { mesh: m, next: 0, me: { last: null }, reto: { last: null }, dirty: false };
 }
 /** `w`: whose feet (each leaves a line of their own) */
-function addTrack(tr, w, x, z, height, width, offsets) {
+export function addTrack(tr, w, x, z, height, width, offsets) {
   const last = w.last;
   if (!last) { w.last = { x, z }; return; }
   const dx = x - last.x, dz = z - last.z, L = Math.hypot(dx, dz);
@@ -699,7 +699,7 @@ function buildTransceiver(run) {
 }
 
 /** The slab's crown: a wall of snow 0.7 m high across the slope, `ahead` m uphill of (x, z), 44 m wide */
-function buildCrown(x, z, up, ahead = 14) {
+export function buildCrown(x, z, up, ahead = 14) {
   const ux = Math.sin(up), uz = Math.cos(up), ax = Math.cos(up), az = -Math.sin(up);
   const cx = x + ux * ahead, cz = z + uz * ahead, pos = [], idx = [];
   const n = 23;
@@ -718,7 +718,7 @@ function buildCrown(x, z, up, ahead = 14) {
   return m;
 }
 /** The debris: lumps of snow over the track of the slab, from (ax, az) down to (bx, bz) */
-function buildDebris(run, ax, az, bx, bz) {
+export function buildDebris(run, ax, az, bx, bz) {
   const n = 60, m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat(0xeef3f8, { roughness: 1 }), n);
   const L = Math.hypot(bx - ax, bz - az) || 1, tx = (bx - ax) / L, tz = (bz - az) / L;
   for (let i = 0; i < n; i++) {

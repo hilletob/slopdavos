@@ -95,22 +95,22 @@ export const BASES = [
   },
   {
     id: 'talstrasse', name: 'Studio on the Talstrasse', de: 'Studio an der Talstrasse', place: 'Talstrasse · Davos Platz',
-    price: 30000, perHour: 75, door: { x: -474.9, z: 290.3, yaw: 2.618 },
+    price: 45000, perHour: 110, door: { x: -474.9, z: 290.3, yaw: 2.618 },
     cars: [car('estate', [0.5, 0.52, 0.55], -480.98, 301.31, 0.987)]
   },
   {
     id: 'dorf', name: 'Flat in Davos Dorf', de: 'Wohnung in Davos Dorf', place: 'Mühlestrasse · Davos Dorf',
-    price: 90000, perHour: 225, door: { x: 858.4, z: -1519.5, yaw: 3.578 },
+    price: 135000, perHour: 340, door: { x: 858.4, z: -1519.5, yaw: 3.578 },
     cars: [car('allroad', [0.07, 0.16, 0.12], 859.65, -1515.73, 2.295), car('runabout', [0.72, 0.1, 0.08], 861.2, -1513.99, 2.425)]
   },
   {
     id: 'matta', name: 'Flat by the Jakobshornbahn', de: 'Wohnung bei der Jakobshornbahn', place: 'Mattastrasse · Davos Platz',
-    price: 240000, perHour: 600, door: { x: -282.7, z: 217.6, yaw: 6.109 },
+    price: 360000, perHour: 900, door: { x: -282.7, z: 217.6, yaw: 6.109 },
     cars: [car('sport', [0.03, 0.05, 0.18], -285.48, 198.13, 2.75), car('allroad', [0.62, 0.64, 0.66], -283.16, 199.09, 2.75)]
   },
   {
     id: 'kongress', name: 'Penthouse by the Kongresszentrum', de: 'Penthouse beim Kongresszentrum', place: 'Scalettastrasse · Davos Platz',
-    price: 600000, perHour: 1500, door: { x: 183.8, z: -784.1, yaw: 3.229 },
+    price: 900000, perHour: 2250, door: { x: 183.8, z: -784.1, yaw: 3.229 },
     cars: [car('gt', [0.55, 0.02, 0.03], 185.86, -760.84, 0.071), car('sport', [0.02, 0.02, 0.02], 183.37, -760.66, 0.071), car('allroad', [0.85, 0.85, 0.82], 180.88, -760.49, 0.071)]
   }
 ];

@@ -265,7 +265,7 @@ export function createShell() {
   return mesh;
 }
 
-// --- A Rega H145 flown by script (js/missions.js regaScript): the fuselage, main rotor with its blur disc, fenestron ----
+// --- A Rega H145 flown by script (js/missions-toeff.js): the fuselage, main rotor with its blur disc, fenestron ----
 export function createScriptedRega() {
   const root = new THREE.Group();
   root.name = 'MissionRega';

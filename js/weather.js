@@ -30,6 +30,8 @@ export const WEATHER_STATES = {
   snow: { cloud: 1, overcast: 1, fog: 0.3, rain: 0, snow: 1, wind: 0.4, storm: 0 },
   storm: { cloud: 1, overcast: 1, fog: 0.2, rain: 1, snow: 0, wind: 0.95, storm: 1 }
 };
+// ... and one only a mission holds, no day's course: the fog low in the valleys, the sun above it (js/missions-data-pischahorn.js)
+const HELD_STATES = { ...WEATHER_STATES, fogsea: { cloud: 0.22, overcast: 0.1, fog: 0.85, rain: 0, snow: 0, wind: 0.35, storm: 0 } };
 export const WEATHER_IDS = Object.keys(WEATHER_STATES);
 const VALUES = ['cloud', 'overcast', 'fog', 'rain', 'snow', 'wind', 'storm'];
 
@@ -130,9 +132,9 @@ export function weatherAt(total, out = createWeatherSample()) {
 
 /** A state held as it is (the debug switches, a mission's weather): no course and no calendar */
 export function fixedWeather(id, out = createWeatherSample()) {
-  const s = WEATHER_STATES[id] || WEATHER_STATES.clear;
+  const s = HELD_STATES[id] || HELD_STATES.clear;
   for (const v of VALUES) out[v] = s[v];
-  out.id = WEATHER_STATES[id] ? id : 'clear';
+  out.id = HELD_STATES[id] ? id : 'clear';
   out.wet = s.rain;
   return out;
 }
@@ -142,14 +144,21 @@ export function fixedWeather(id, out = createWeatherSample()) {
  * `at(total)` returns the same object every call.
  */
 export function createWeather() {
-  let held = null;
+  let held = null, other = null, part = 0;
   const out = createWeatherSample();
   return {
     get held() { return held; },
     /** Hold a state (an unknown id or null lets the course go on) */
-    hold(id) { held = id && WEATHER_STATES[id] ? id : null; },
-    release() { held = null; },
-    at(total) { return held ? fixedWeather(held, out) : weatherAt(total, out); }
+    hold(id) { held = id && HELD_STATES[id] ? id : null; other = null; },
+    /** `share` 0..1 of another state over the one held: a front coming in during a mission (js/missions-mowing.js) */
+    mix(id, share) { other = id && HELD_STATES[id] && share > 0 ? id : null; part = Math.min(1, share); },
+    release() { held = other = null; },
+    at(total) {
+      if (!held) return weatherAt(total, out);
+      fixedWeather(held, out);
+      if (other) { const s = HELD_STATES[other]; for (const v of VALUES) out[v] += (s[v] - out[v]) * part; out.wet = out.rain; if (part > 0.5) out.id = other; }
+      return out;
+    }
   };
 }
 
@@ -160,6 +169,7 @@ const WORDS = {
   cloudy: ['Cloudy', 'Bewölkt'],
   overcast: ['Overcast', 'Bedeckt'],
   fog: ['Fog', 'Nebel'],
+  fogsea: ['Sea of fog', 'Nebelmeer'],
   rain: ['Rain', 'Regen'],
   snow: ['Snow', 'Schnee'],
   storm: ['Thunderstorm', 'Gewitter']

@@ -4,6 +4,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { KIND, Kit, STEEL, paint } from './lift-parts.js';
 import { bullwheel } from './lift-stations.js';
 import { jakobshornValley, jschalpTop, jschalpValley } from './jakobshornbahn.js';
+import { STRELABERG } from './lift-sites.js';
 import { QUALITY } from './quality.js';
 
 // js/lift-houses.js
@@ -11,7 +12,8 @@ import { QUALITY } from './quality.js';
 // tiles drew as blocks of flats): the Rinerhornbahn's valley station (a broad timber house over a concrete foot, its orange
 // name and the mountain's line on the gable, green machinery in the mouth) and top station on Jatzmeder (the low timber
 // restaurant with the gondolas' shed), the Pischabahn's raked concrete hall by the Flüela road and its brown one at the
-// top, the Parsennhüttenbahn's top on the Weissfluhjoch, the Gipfelbahn's on the Weissfluhgipfel.
+// top, the Parsennhüttenbahn's top on the Weissfluhjoch, the Gipfelbahn's on the Weissfluhgipfel; and the drive hall of the
+// T-bar to the Strelapass below the Strelaberg with its ticket house.
 // Each on its mapped footprint, in the terminal's frame (js/lift-terminals.js): the origin on the ground under the rope's
 // end, z along the rope outwards, x across; `H` the rope.
 
@@ -28,6 +30,7 @@ const SITES = {
   'Rinerhornbahn|top': { osm: 'w116881285', build: rinerhornTop },
   'Pischabahn|valley': { osm: 'w255807595', build: pischaValley },
   'Pischabahn|top': { osm: 'w255808856', build: pischaTop },
+  'Strelaberg-Strelapass|valley': { osm: 'w1528449963', build: strelabergValley },
   'Parsennhüttenbahn|top': { osm: 'w107675930', build: huetteTop },
   'Gipfelbahn|top': { osm: 'w326999829', build: gipfelTop }
 };
@@ -44,6 +47,8 @@ for (const { osm } of Object.values(SITES)) {
   for (let x = Math.min(...xs); x < Math.max(...xs); x += 3) for (let z = Math.min(...zs); z < Math.max(...zs); z += 3) if (inFlatRing(ring, x, z)) out.push({ x, z, r: 2.2 });
   excludeBuildings(out);
 }
+// (and what it has by the chair lift's top below the Strelaberg: a tower where the station is, the shed twice its height)
+excludeBuildings([[-1364, -1255], [-1366, -1238], [-1363, -1238], [-1360, -1238], [-1357.5, -1238], [-1364, -1234], [-1361, -1234], [-1358, -1234], [-1361, -1230]].map(([x, z]) => ({ x, z, r: 2.6 })));
 // (and the block swissBUILDINGS3D has beside the Jakobshornbahn's footprint, where its wing stands: js/jakobshornbahn.js)
 excludeBuildings([-557.5, -553.5, -549.5].flatMap((x) => [444, 448, 452, 456, 460, 464].map((z) => ({ x, z, r: 2.6 }))));
 
@@ -268,5 +273,90 @@ function gipfelTop(t, { H, R, ground, near }) {
     windows(k, [b, zf], [b, zb], 0.1, 0.9, 3, 1.3, 1.1, 4.6); windows(k, [a, zf], [b, zf], 0.15, 0.85, 2, 1.3, 1.1, 4.6);
     for (const [x, z, h] of [[-5, -9, 9], [4, -11, 12], [6.5, -6, 7]]) { k.tube([[x, 14.5, z], [x, 15 + h, z]], [0.1, 0.03], STEEL.white, { sides: 6 }); k.bar([x - 0.6, 15 + h * 0.7, z], [x + 0.6, 15 + h * 0.7, z], 0.05, 0.05, STEEL.white); }
   }
+  return k;
+}
+
+// --- The T-bar below the Strelaberg ----------------------------------------------------------------------------------------------
+/**
+ * The drive hall of the T-bar to the Strelapass, the ticket house before it. Outlines from the survey, heights from
+ * swissSURFACE3D (2020: the roofs at 562.7 to 561.4 and 559.5 to 559.0, on ground from 556.2 down to 554.3); the look after
+ * two photographs of a trip report on alpinforum.com (11 February 2012) and SWISSIMAGE: weathered upright boards under a
+ * roof that falls to the valley and leans out over the open mouth on struts, the green wheel and the green beam with its
+ * rollers in the mouth between concrete posts; the ticket house rendered white under a rusty tin roof, the counter's
+ * window under a board, pink lettering sprayed beside it (here a word of the game's own).
+ */
+function strelabergValley(t, { H, R, ground, near }) {
+  const k = new Kit(), c = near ? 0 : 0.1, grey = near ? boards(0x6b5138) : paint(0x5c4632, 0.9), dim = paint(0x33281e, 0.95), frame = paint(0x3f7a4a, 0.5, 0.2);
+  // the hall
+  const x0 = -2.92, x1 = 3.85, z0 = -2.95, z1 = 6.65, over = 0.95;
+  const top = (z) => 6.25 + ((z - z0) / (z1 - z0)) * 1.2 - c, f = lowest(ground, x0, x1, z0, z1) - 0.8, a = -R - 0.75, b = R + 0.75, head = H + 0.35;
+  const side = (x, za, zb, m, flip) => { const P = [[x, f, za], [x, f, zb], [x, top(zb), zb], [x, top(za), za]]; k.face(flip ? [...P].reverse() : P, m, (flip ? [...P].reverse() : P).map(([, y, z]) => [z, y / 10])); };
+  side(x0 + c, z0 + c, z1 - c, grey, false); side(x1 - c, z0 + c, z1 - c, grey, true);
+  wall(k, [x1 - c, z0 + c], [x0 + c, z0 + c], f, top(z0), grey);
+  for (const [p, q, lo] of [[x0 + c, a, f], [b, x1 - c, f], [a, b, head]]) wall(k, [p, z1 - c], [q, z1 - c], lo, top(z1), grey);
+  const roof = near ? snowed(0x57524e) : paint(0x8f8d8a, 0.8), r0 = z0 - 0.35, r1 = z1 + over, e0 = x0 - 0.4 + c, e1 = x1 + 0.4 - c, T = 0.24;
+  const slab = (m, y, up) => { const P = [[e0, top(r0) + y, r0], [e0, top(r1) + y, r1], [e1, top(r1) + y, r1], [e1, top(r0) + y, r0]]; k.face(up ? P : [...P].reverse(), m); };
+  slab(roof, T, true); slab(dim, 0, false);
+  for (const [p, q] of [[[e0, r0], [e0, r1]], [[e0, r1], [e1, r1]], [[e1, r1], [e1, r0]], [[e1, r0], [e0, r0]]]) k.face([[p[0], top(p[1]), p[1]], [q[0], top(q[1]), q[1]], [q[0], top(q[1]) + T, q[1]], [p[0], top(p[1]) + T, p[1]]], dim);
+  // the ticket house
+  const Q = STRELABERG.tickets, mx = Q.reduce((s, p) => s + p[0], 0) / 4, mz = Q.reduce((s, p) => s + p[1], 0) / 4, P = Q.map(([x, z]) => { const l = Math.hypot(x - mx, z - mz); return [x + ((mx - x) / l) * c * 1.4, z + ((mz - z) / l) * c * 1.4]; });
+  const white = paint(0xd9d4c4, 0.92), rust = near ? { ...snowed(0x8d5638) } : paint(0x96694f, 0.85), low = Math.min(...Q.map(([x, z]) => ground(x, z))) - 0.8;
+  const lid = (z) => 3.62 + ((z - 0.45) / 11.56) * 0.5 - c; // (falling to the valley)
+  for (let i = 0; i < 4; i++) { const p = P[i], q = P[(i + 1) % 4]; k.face([[p[0], low, p[1]], [q[0], low, q[1]], [q[0], lid(q[1]), q[1]], [p[0], lid(p[1]), p[1]]], white); }
+  // (its tin roof: a hand out over the wall uphill, more than a metre downhill)
+  const long = [Q[2][0] - Q[1][0], Q[2][1] - Q[1][1]], L = Math.hypot(...long), u = [long[0] / L, long[1] / L], n = [u[1], -u[0]], out = (p, s, o) => [p[0] + u[0] * s + n[0] * o, p[1] + u[1] * s + n[1] * o];
+  const E = [out(Q[0], -0.35 + c, 1.15 - c), out(Q[1], -0.35 + c, -0.4 + c), out(Q[2], 0.4 - c, -0.4 + c), out(Q[3], 0.4 - c, 1.15 - c)], y = (p) => lid(p[1]);
+  k.face(E.map((p) => [p[0], y(p) + 0.2, p[1]]), rust); k.face([...E].reverse().map((p) => [p[0], y(p), p[1]]), dim);
+  for (let i = 0; i < 4; i++) { const p = E[i], q = E[(i + 1) % 4]; k.face([[p[0], y(p), p[1]], [q[0], y(q), q[1]], [q[0], y(q) + 0.2, q[1]], [p[0], y(p) + 0.2, p[1]]], near ? paint(0xb9b6ae, 0.7) : dim); }
+  // the shed of boards by the chair lift's top: 4 m high under a rusty roof that falls to the valley
+  {
+    const S = STRELABERG.shed, m = [0, 1].map((i) => S.reduce((s, p) => s + p[i], 0) / 4), grow = (p, o) => { const l = Math.hypot(p[0] - m[0], p[1] - m[1]); return [p[0] + ((p[0] - m[0]) / l) * o, p[1] + ((p[1] - m[1]) / l) * o]; };
+    const y = ([, z]) => 10.3 + ((z - 42.42) / 7.78) * 0.6 - c, lo = Math.min(...S.map(([x, z]) => ground(x, z))) - 0.6;
+    for (let i = 0; i < 4; i++) { const p = grow(S[i], -c), q = grow(S[(i + 1) % 4], -c), l = Math.hypot(q[0] - p[0], q[1] - p[1]); k.face([[q[0], lo, q[1]], [p[0], lo, p[1]], [p[0], y(p), p[1]], [q[0], y(q), q[1]]].reverse(), grey, [[l, 0], [0, 0], [0, 1], [l, 1]].reverse()); }
+    const e = S.map((p) => grow(p, 0.45 - c));
+    k.face(e.map((p) => [p[0], y(p) + 0.16, p[1]]), rust); k.face([...e].reverse().map((p) => [p[0], y(p), p[1]]), dim);
+    for (let i = 0; i < 4; i++) { const p = e[i], q = e[(i + 1) % 4]; k.face([[p[0], y(p), p[1]], [q[0], y(q), q[1]], [q[0], y(q) + 0.16, q[1]], [p[0], y(p) + 0.16, p[1]]], dim); }
+  }
+  // (from afar the dark lies at the back of the hall: the far shape stays inside the near one and would close its mouth)
+  if (!near) { k.face([[x0 + c, f, z0 + 0.3], [x1 - c, f, z0 + 0.3], [x1 - c, 6, z0 + 0.3], [x0 + c, 6, z0 + 0.3]], black); return k; }
+
+  // in the mouth: concrete posts, the boards hanging down from the lintel, the hall's inside in the dark, the floor
+  const g1 = Math.min(ground(a, z1), ground(b, z1));
+  for (const x of [a, b]) k.box(0.45, head - f, 0.5, x, (head + f) / 2, z1 - 0.2, concrete);
+  for (let i = 0; i < 9; i++) { const w = (b - a - 0.5) / 9, x = a + 0.25 + (i + 0.5) * w, d = 0.35 + 0.5 * Math.abs(Math.sin(i * 1.3)); k.box(w - 0.02, d, 0.05, x, head - d / 2 + 0.1, z1 + 0.02, grey); }
+  const X0 = x0 + 0.12, X1 = x1 - 0.12, Z0 = z0 + 0.12, Z1 = z1 - 0.05, inner = paint(0x6a5540, 0.95, 0, KIND.LITSHEET);
+  wall(k, [X0, Z1], [X0, Z0], f, 6.2, inner); wall(k, [X1, Z0], [X1, Z1], f, 6.2, inner); wall(k, [X0, Z0 + 0.25], [X1, Z0 + 0.25], f, 6.2, inner);
+  k.face([[X0, g1 + 0.06, Z1], [X1, g1 + 0.06, Z1], [X1, ground(0, z0) + 0.35, Z0], [X0, ground(0, z0) + 0.35, Z0]], concrete);
+  for (const x of [X0 + 0.1, X1 - 0.1]) for (const [p, q] of [[Z0 + 0.3, 1.6], [4.6, 1.9]]) k.bar([x, 0.4, p], [x, 5.8, q], 0.12, 0.16, umber); // (the braces)
+  // the drive: the wheel and its frame, the motor over it, the oil drum, the red bars on their hook
+  bullwheel(k, R, H, frame);
+  for (const e of [-1, 1]) { k.box(0.24, H + 1.2 - 0.2, 0.24, e * (R + 0.35), (H + 1.2) / 2 + 0.1, -0.6, frame); k.bar([e * (R + 0.35), 0.4, -0.6], [e * (R + 0.35), H + 0.6, 2.2], 0.1, 0.1, frame); }
+  k.box(2 * R + 1, 0.28, 0.3, 0, H + 1.1, -0.6, frame); k.bar([0, H + 1.05, -0.8], [0, H + 1.05, 2.4], 0.2, 0.28, frame, { caps: true }); k.box(0.8, 0.55, 0.9, 0, H + 1.45, 0.2, paint(0x2f3438, 0.5, 0.3));
+  k.drum([X1 - 0.55, 0.95, 4.2], [[-0.44, 0.01], [-0.44, 0.29], [0.44, 0.29], [0.44, 0.01]], paint(0xb02a24, 0.5, 0.2), { axis: 'y', seg: FINE ? 14 : 8 });
+  for (let i = 0; i < 5; i++) k.bar([X1 - 0.12, 1.9, 1.2 + i * 0.13], [X1 - 0.12, 3.1, 1.2 + i * 0.13], 0.05, 0.05, paint(0xc8352c, 0.6));
+  k.box(1.2, 0.07, 0.2, 0, 5.75, 4.4, lamp);
+  // the beam across the mouth with the rollers the ropes run out over; the roof's struts and the tube under its edge
+  k.box(2 * R + 2.3, 0.42, 0.34, 0, H + 0.62, z1 + 0.42, frame);
+  for (const e of [-1, 1]) {
+    k.box(0.34, 0.95, 0.4, e * (R + 0.95), H + 0.35, z1 + 0.42, frame);
+    for (let i = 0; i < 3; i++) k.wheel([e * R, H + 0.2, z1 + 0.05 + i * 0.4], 0.06, 0.18, STEEL.rubber, { seg: FINE ? 12 : 7, side: STEEL.rim });
+    k.bar([e * R, H + 0.42, z1 + 0.05], [e * R, H + 0.42, z1 + 0.9], 0.08, 0.12, frame);
+  }
+  for (const x of [x0 + 0.3, (x0 + x1) / 2, x1 - 0.3]) k.bar([x, top(z1) - 1.3, z1 + 0.03], [x, top(r1) - 0.08, r1 - 0.15], 0.12, 0.14, umber);
+  k.box(x1 - x0 + 0.6, 0.16, 0.14, (x0 + x1) / 2, top(r1) - 0.1, r1 - 0.15, umber);
+
+  // the ticket house: the counter's front to the south-west, the door and a shutter uphill
+  const wallAt = (p, q, s0, s1, y0, y1, o) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / l, uz = (q[1] - p[1]) / l, X = (s, v) => [p[0] + ux * s - uz * o, v, p[1] + uz * s + ux * o]; return [X(s0, y0), X(s1, y0), X(s1, y1), X(s0, y1)]; };
+  const [, B, C, D] = Q, gC = ground(...C), gB = ground(...B);
+  const at = (s0, s1, y0, y1, m, o = 0.05) => k.face(wallAt(C, D, s0, s1, y0, y1, o), m);
+  at(0.75, 2.05, gC + 0.95, gC + 1.75, paint(0x5b5a55, 0.8), 0.03); at(0.85, 1.95, gC + 1.02, gC + 1.7, paint(0x20262a, 0.2, 0.2), 0.06);
+  k.bar([...wallAt(C, D, 0.65, 0, gC + 0.9, 0, 0.14)[0]], [...wallAt(C, D, 2.15, 0, gC + 0.9, 0, 0.14)[0]], 0.28, 0.05, umber, { caps: true });
+  at(0.1, 0.62, gC + 0.85, gC + 1.65, STEEL.white, 0.05); // (the timetable)
+  at(0.75, 3.35, gC + 2.05, gC + 2.68, paint(0xd8dcda, 0.6), 0.07); at(1.45, 2.75, gC + 2.09, gC + 2.64, paint(0xe6d483, 0.6), 0.09);
+  k.sign(wallAt(C, D, 1.5, 2.7, gC + 2.16, gC + 2.57, 0.1), 'strelaberg', paint(0xe6d483, 0.6), { lift: 0.01 });
+  k.drum([...wallAt(C, D, 3.06, 0, gC + 2.36, 0, 0.1)[0]], [[-0.2, 0.001], [0.2, 0.001]], STEEL.white, { seg: 4 });
+  k.sign(wallAt(C, D, 2.45, 5.85, gC + 0.1, gC + 1.63, 0.04), 'sprayed', { ...white, k: 0 }, { lift: 0.01 });
+  k.face(wallAt(B, C, 8.6, 9.5, gC + 0.02, gC + 2.0, 0.05), paint(0x5a4030, 0.85)); k.face(wallAt(B, C, 2.2, 3.4, gB + 1.0, gB + 1.9, 0.05), paint(0x4e463c, 0.85));
+  k.tube([[...wallAt(C, D, 0.2, 0, lid(C[1]), 0, -0.5)[0]], [...wallAt(C, D, 0.2, 0, lid(C[1]) + 2.6, 0, -0.5)[0]]], 0.02, STEEL.galv, { sides: 5 });
   return k;
 }

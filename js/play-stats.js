@@ -23,12 +23,13 @@ export const TRAVEL_KINDS = {
   ski: 'Skis', snowboard: 'Snowboard', 'xc-ski': 'Cross-country skis', sledge: 'Sledge', toboggan: 'Summer toboggan',
   skates: 'Skates', skateboard: 'Skateboard', snowshoe: 'Snowshoes', paraglider: 'Paraglider', waterslide: 'Water slide',
   climbing: 'Rope park', crane: 'Crane', quad: 'Quad', 'snow-blower': 'Snow blower', mower: 'Ride-on mower',
-  'garbage-truck': 'Garbage truck', truck: 'Truck'
+  'garbage-truck': 'Garbage truck', truck: 'Truck', 'fire-engine': 'Fire engine'
 };
 
 // (a mission's vehicle, missions-data*.js `vehicle`, and the missions on foot that move the player some other way)
-const MISSION_VEHICLES = { blower: 'snow-blower', mower: 'mower', garbage: 'garbage-truck', quad: 'quad', bioTruck: 'truck' };
+const MISSION_VEHICLES = { blower: 'snow-blower', mower: 'mower', garbage: 'garbage-truck', quad: 'quad', bioTruck: 'truck', fireEngine: 'fire-engine', ladderEngine: 'fire-engine' };
 const MISSION_TRAVEL = {
+  'pischahorn-skitour': 'ski',
   'ski-slalom': 'ski', 'big-air': 'ski', 'davos-nordic': 'xc-ski', 'horn-sledge-rinerhorn': 'sledge',
   'sommerrodelbahn-schatzalp': 'toboggan', 'speed-skating': 'skates', 'hockey-penalty': 'skates', 'seehofseeli-hockey': 'skates',
   'skate-bowl': 'skateboard', 'snowshoe-junkerboden': 'snowshoe', 'paraglider-rinerhorn': 'paraglider',

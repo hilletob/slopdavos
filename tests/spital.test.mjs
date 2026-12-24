@@ -107,3 +107,13 @@ test('a wall under the Rega pad is measured from the ground, not from the pad (n
   const ground = Math.max(...[-5, 0, 5].flatMap((dx) => [-0.2, 0, 0.2].map((dz) => groundHeight(x + dx, z + dz))));
   assert.ok(c.maxY <= ground + 9.5, `the wall's top ${c.maxY.toFixed(1)} is 9 m over the ground (${ground.toFixed(1)}), not over the pad (${y})`);
 });
+
+test('beside the Rega pad the wing\'s roof carries, the pad on it goes first, and the door of the plaster room keeps its ground', async () => {
+  const { addPlatform, addLevelArea, groundHeight, surfaceHeight } = await import('../js/terrain.js');
+  const { x, z, radius, y, roof } = HELIPAD;
+  addPlatform(x, z, radius, y); addLevelArea(roof.ring, roof.y, { under: true });
+  assert.ok(Math.abs(surfaceHeight(x, z) - y) < 0.01); assert.ok(Math.abs(surfaceHeight(x + radius - 0.3, z) - y) < 0.01);
+  assert.ok(Math.abs(surfaceHeight(x + radius + 1.5, z) - roof.y) < 0.01, 'the roof east of the deck');
+  assert.ok(Math.abs(surfaceHeight(x - radius - 1.5, z) - roof.y) < 0.01, 'and west of it');
+  assert.ok(Math.abs(surfaceHeight(-1116.5, 907.5) - groundHeight(-1116.5, 907.5)) < 0.6, 'the forecourt before the door');
+});

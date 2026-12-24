@@ -288,6 +288,21 @@ export function funicularEnclosedAt(x, z) {
   }
   return false;
 }
+// Buildings one drives or walks through on two levels: a deck over a floor of its own that the terrain is cut out of (the
+// Pischabahn's parking deck, js/pischa-deck.js). { minX, maxX, minZ, maxZ, deck(x, z), floor(x, z) (NaN outside), cuts }
+const STOREYS = [];
+export function addStorey(s) { STOREYS.push(s); }
+/** The storey at (x, z): { deck, floor } (NaN where it has none), or null outside every one */
+export function storeyAt(x, z) {
+  for (const s of STOREYS) {
+    if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
+    const floor = s.floor(x, z);
+    if (floor === floor) return { deck: s.deck(x, z), floor };
+  }
+  return null;
+}
+/** The rectangles (terrain-grid.js cutTriangles) these are cut out of the ground with, near a box */
+export const storeyCuts = (x0, z0, x1, z1) => STOREYS.filter((s) => s.minX <= x1 && s.maxX >= x0 && s.minZ <= z1 && s.maxZ >= z0).flatMap((s) => s.cuts);
 const tunnelCuts = () => cutRects || (cutRects = [...allTunnels(), ...getFunicularTunnels()].flatMap((t) => [
   ...runRects(t, tunnelOpenRuns(t), t.width / 2 + 0.1),
   // (a gallery: GALLERY_FOOT m more on its valley side, where js/tunnels.js lays the foot of its wall)
@@ -335,7 +350,10 @@ export function tunnelFloor(x, z, nearY) {
 /** The ground under a camera at about `nearY`: the mountain, or the floor when it follows someone through a tunnel */
 export function cameraGround(x, z, nearY) {
   const floor = tunnelFloor(x, z, nearY);
-  return Number.isFinite(floor) ? floor : groundHeight(x, z);
+  if (Number.isFinite(floor)) return floor;
+  const storey = STOREYS.length ? storeyAt(x, z) : null;
+  if (storey) return nearY < storey.deck - 1.2 || !(storey.deck === storey.deck) ? storey.floor : storey.deck;
+  return groundHeight(x, z);
 }
 /** Keeps someone between a tunnel's walls: without them, the surface beyond the wall would be the top of the mountain */
 export function constrainToTunnel(position, radius = 1.2) {
@@ -471,11 +489,11 @@ export function addPlatform(x, z, r, y) {
 
 /** Registers a level area: the polygon `ring` ([x, z, …]) whose surface lies at `y` — a car park levelled on its retaining
  *  walls (js/level-lots.js). It counts as a landing platform for surfaceHeight() (the cars and whoever walks or drives
- *  on it stand on its level), not as a bridge */
-export function addLevelArea(ring, y) {
+ *  on it stand on its level), not as a bridge; `y` may be a function of (x, z): a ramp. `under`: a roof that carries a platform (addPlatform): the platform on it goes first */
+export function addLevelArea(ring, y, { under = false } = {}) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < ring.length; i += 2) { minX = Math.min(minX, ring[i]); maxX = Math.max(maxX, ring[i]); minZ = Math.min(minZ, ring[i + 1]); maxZ = Math.max(maxZ, ring[i + 1]); }
-  const s = { poly: ring, y, minX, maxX, minZ, maxZ, platform: true };
+  const s = { poly: ring, y, minX, maxX, minZ, maxZ, platform: true, under };
   for (let ix = Math.floor(minX / DECK_CELL); ix <= Math.floor(maxX / DECK_CELL); ix++) {
     for (let iz = Math.floor(minZ / DECK_CELL); iz <= Math.floor(maxZ / DECK_CELL); iz++) {
       const k = ix * 65536 + iz;
@@ -499,10 +517,10 @@ const inLevelArea = (s, x, z) => {
 export function deckHeight(x, z, platforms = true) {
   const list = deckCells.get(Math.floor(x / DECK_CELL) * 65536 + Math.floor(z / DECK_CELL));
   if (!list) return NaN;
-  let best = Infinity, h = NaN;
+  let best = Infinity, h = NaN, roof = NaN;
   for (const s of list) {
     if (s.platform && !platforms) continue;
-    if (s.poly) { if (inLevelArea(s, x, z)) { best = 0; h = s.y; } continue; }
+    if (s.poly) { if (inLevelArea(s, x, z)) { if (s.under) roof = s.y; else { best = 0; h = typeof s.y === 'function' ? s.y(x, z) : s.y; } } continue; }
     const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz || 1e-9;
     const raw = ((x - s.ax) * dx + (z - s.az) * dz) / L2;
     if ((s.lid || s.plank) && (raw < 0 || raw > 1)) continue; // (a rectangle, no round ends: its long sides fall away into the cut)
@@ -510,7 +528,7 @@ export function deckHeight(x, z, platforms = true) {
     const d = Math.hypot(s.ax + t * dx - x, s.az + t * dz - z);
     if (d <= s.half && d < best) { best = d; h = s.ya + t * (s.yb - s.ya); }
   }
-  return h;
+  return h === h ? h : roof;
 }
 
 // The deck of a road bridge at (x, z), or NaN
@@ -552,6 +570,11 @@ export function surfaceHeight(x, z, nearY) {
   // (a tunnel's floor lies beneath the surveyed mountain: only for someone entering a mouth or already down there)
   const floor = tunnelFloor(x, z, nearY);
   if (floor === floor) return floor;
+  const storey = STOREYS.length ? storeyAt(x, z) : null;
+  if (storey) {
+    if (!(storey.deck === storey.deck)) return storey.floor;
+    return nearY === undefined || Math.abs(nearY - storey.deck) <= Math.abs(nearY - storey.floor) ? storey.deck : storey.floor;
+  }
   const d = deckHeight(x, z);
   if (!(d === d)) return g;
   if (nearY === undefined || d - g < 2) return d > g ? d : g;
@@ -981,7 +1004,7 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
     // A tunnel's mouth in this chunk: the surface is cut open there, in full detail at every distance (only the coarse
     // geometry, beyond TERRAIN_FULL, stays closed)
     const x0 = minX + i0 * cell, z0 = minZ + j0 * cell, x1 = x0 + (nc - 1) * cell, z1 = z0 + (nr - 1) * cell;
-    const cuts = tunnelCuts().filter((r) => Math.max(r.ax, r.bx) + r.half >= x0 && Math.min(r.ax, r.bx) - r.half <= x1 && Math.max(r.az, r.bz) + r.half >= z0 && Math.min(r.az, r.bz) - r.half <= z1);
+    const cuts = [...tunnelCuts(), ...storeyCuts(x0, z0, x1, z1)].filter((r) => Math.max(r.ax, r.bx) + r.half >= x0 && Math.min(r.ax, r.bx) - r.half <= x1 && Math.max(r.az, r.bz) + r.half >= z0 && Math.min(r.az, r.bz) - r.half <= z1);
     if (cuts.length) {
       const cut = cutTriangles(pos, nor, index, levels[0].start, levels[0].count, cuts);
       pos = cut.positions; nor = cut.normals; index = cut.index;

@@ -272,17 +272,10 @@ test('the rural missions translate names, intros and generated texts', async () 
 
 test('the care missions translate names, intros and generated texts', async () => {
   setLanguage('de');
-  assert.equal(t('Snowshoeing on the Junkerboden'), 'Schneeschuhlaufen am Junkerboden');
-  assert.match(t('Fresh snow on the Junkerboden, the terrace above Frauenkirch.'), /^Neuschnee/);
   assert.equal(t('A plaster cast at the Spital'), 'Bein gipsen im Spital');
   assert.match(t('A busy day in the plaster room of the Spital Davos.'), /^Viel los im Gipszimmer/);
   // (the moving texts are made with msg(), js/messages.js: made by the missions from a state set up for them)
   const C = await import('../js/missions-data-care.js');
-  const shoes = C.SNOWSHOE_MISSION, [flag] = shoes.objectives, bench = shoes.objectives.find((o) => o.id === 'bench');
-  const walk = { ...shoes.createState(), shoer: null };
-  says(flag.check({ x: C.SHOE.flags[0].x + 120, z: C.SHOE.flags[0].z }, walk).text, '120 m to the flag', '120 m bis zum Fähnli');
-  says(bench.check({ x: C.SHOE.bench.x + 80, z: C.SHOE.bench.z }, walk).text, '80 m to the bench', '80 m bis zum Bänkli');
-  says(shoes.summary({ ...walk, walked: 100, packed: 80, zoneEntries: 1, startled: 2, shoer: { stumbles: 3 } })[0], '80 % on the packed line · 1 times in the Wildruhezone · 2 grouse startled · 3 stumbles', '80 % auf der Spur · 1-mal in der Wildruhezone · 2 Birkhühner aufgeschreckt · 3 Stolperer');
   const cast = C.CAST_MISSION, room = { ...C.createCastGame(), i: 1, score: 120, t: 90 };
   says(cast.objectives[0].check({ x: -1116.5 + 30, z: 907.5 }).text, '30 m to the Spital Davos', '30 m bis zum Spital Davos');
   says(cast.objectives[1].check({}, { room }).text, 'Patient 2 of 3 · 120 pts · 1:30', 'Patient 2 von 3 · 120 Pkt. · 1:30');
@@ -343,21 +336,16 @@ test('gastro, resort and après-ski missions translate names, intros and generat
   assert.equal(near, `${W.MUSHROOM_KINDS.flyAgaric.desc} · Space: into the basket`);
   assert.match(t(near), /^Leuchtend roter Hut .* · Space: in den Korb$/);
   says(mush.objectives[0].check({ x: 10, z: 10, t: 0 }, { ...mush.createState(), picking: { t: W.MUSHROOMS.pickS / 4 } }).hint, 'Picking … 25 %', 'Pflücken … 25 %');
-  says(W.SNOW_BLOWER_MISSION.summary({ hits: 1, buried: 3, penaltyMs: 0 })[0], `1 parked car hit (+${W.BLOWER.hitMs / 1000} s) · cars buried for 3 s (+${Math.round(3 * W.BLOWER.buryRate)} s)`, `1 parkiertes Auto angefahren (+${W.BLOWER.hitMs / 1000} s) · Autos 3 s lang zugeschüttet (+${Math.round(3 * W.BLOWER.buryRate)} s)`);
-  says(W.SNOW_BLOWER_MISSION.summary({ hits: 2, buried: 0, penaltyMs: 0 })[0], `2 parked cars hit (+${(2 * W.BLOWER.hitMs) / 1000} s) · cars buried for 0 s (+0 s)`, `2 parkierte Autos angefahren (+${(2 * W.BLOWER.hitMs) / 1000} s) · Autos 0 s lang zugeschüttet (+0 s)`);
-  says(W.LAWN_MISSION.objectives[0].check({ x: 0, z: 0, t: 0, mode: 'car' }, { ...W.LAWN_MISSION.createState(), mown: 0.4, trodden: 2 }).text, 'Lawn mown 40 % of 93 % · beds trodden 2 (+4 s)', 'Rasen gemäht: 40 % von 93 % · Beete zertrampelt 2 (+4 s)');
-  const garbage = W.GARBAGE_MISSION, g = garbage.createState();
-  says(garbage.objectives[0].check({ x: 0, z: 0, speed: 0, mode: 'car' }, { ...g, atKma: true, collected: 8, stops: g.stops.map((p, i) => ({ ...p, done: i > 0 })) }).text, `1 point left out (+${W.GARBAGE.missMs / 1000} s)`, `1 Sammelstelle ausgelassen (+${W.GARBAGE.missMs / 1000} s)`);
-  says(garbage.objectives[0].check({ x: 0, z: 0, speed: 0, mode: 'car' }, { ...g, atKma: true, collected: 7, stops: g.stops.map((p, i) => ({ ...p, done: i > 1 })) }).text, `2 points left out (+${(2 * W.GARBAGE.missMs) / 1000} s)`, `2 Sammelstellen ausgelassen (+${(2 * W.GARBAGE.missMs) / 1000} s)`);
-  says(garbage.objectives[0].check({ x: 0, z: 0, speed: 0, mode: 'car' }, { ...g, loading: { t: W.GARBAGE.loadS / 2 } }).hint, 'Loading … 50 %', 'Laden … 50 %');
-  says(garbage.objectives[1].check({ x: W.GARBAGE.kma.x + 1200, z: W.GARBAGE.kma.z, speed: 0, dt: 0 }, g).text, 'To the KMA · 1.2 km', 'Zur KMA · 1.2 km');
+  const { MOWING_MISSION, createMowGame } = await import('../js/missions-data-mowing.js'), { REFUSE_MISSION, createRound } = await import('../js/missions-data-refuse.js');
+  says(MOWING_MISSION.objectives[0].check({ x: -60, z: -470, t: 0, mode: 'car' }, { game: { ...createMowGame(), short: 0.4 } }).text, 'Lawn mown 40 % of 95 %', 'Rasen gemäht: 40 % von 95 %');
+  const round = createRound(); round.emptied = 3; round.stops[0].far = 120;
+  says(REFUSE_MISSION.objectives[0].check({ x: 0, z: 0, speed: 0, mode: 'car' }, { game: round }).text, '3 of 9 emptied · next 120 m', '3 von 9 geleert · nächste 120 m');
   // (the first missions' texts, js/missions-data.js, made with msg() too)
   const { LAWINEN_MISSION, REGA_MISSION } = await import('../js/missions-data.js');
   const zone = LAWINEN_MISSION.zones[0], blast = LAWINEN_MISSION.createState();
   says(LAWINEN_MISSION.objectives[0].check({ x: zone.x + 300, z: zone.z }, { ...blast, ammo: 1, misses: 2 }).text, '300 m · 1 round left · 2 missed', '300 m · noch 1 Schuss · 2 daneben');
   says(LAWINEN_MISSION.objectives[0].check({ x: zone.x + 1250, z: zone.z }, { ...blast }).text, '1.3 km · 12 rounds left', '1.3 km · noch 12 Schuss');
-  const rega = REGA_MISSION.createState(), pickup = REGA_MISSION.objectives.find((o) => o.id === 'pickup');
-  says(pickup.check({ ...rega.patient, agl: 1, speed: 0, verticalSpeed: 0, dt: 2 }, rega).text, 'Rescue under way … 3 s', 'Rettung läuft … 3 s');
+  says(REGA_MISSION.objectives[0].check({ x: 2170, z: 3390, t: 0 }, REGA_MISSION.createState()).text, '1.3 km to the east flank of the Jakobshorn', '1.3 km bis zur Ostflanke des Jakobshorns');
   assert.equal(t('Set down: zero speed, steady'), 'Aufsetzen: stillstehen, ruhig halten');
   assert.equal(t('Get out of the car [F]'), 'Aus dem Auto steigen [F]');
   assert.equal(t('Carting the snow to the Davosersee'), 'Schnee abführen an den Davosersee');
@@ -659,12 +647,12 @@ test('the end panels: failed and aborted, the awards, the score units and the su
     says(E.incomeRateText(86), '+Fr. 86 a game hour', '+Fr. 86 pro Spielstunde');
     // (a flat for sale)
     says(H.doorText(studio, store, day(1)), 'For sale: Studio on the Talstrasse', 'Zu verkaufen: Studio an der Talstrasse');
-    says(H.doorSubText(studio, store, day(1)), 'Fr. 30’000 · have a look', 'Fr. 30’000 · ansehen');
-    says(H.priceText(studio), 'Price Fr. 30’000', 'Preis Fr. 30’000');
-    says(H.buyText(studio), 'Buy for Fr. 30’000', 'Kaufen für Fr. 30’000');
-    says(H.mapLabelText(studio), 'Studio on the Talstrasse · Fr. 30’000', 'Studio an der Talstrasse · Fr. 30’000');
+    says(H.doorSubText(studio, store, day(1)), 'Fr. 45’000 · have a look', 'Fr. 45’000 · ansehen');
+    says(H.priceText(studio), 'Price Fr. 45’000', 'Preis Fr. 45’000');
+    says(H.buyText(studio), 'Buy for Fr. 45’000', 'Kaufen für Fr. 45’000');
+    says(H.mapLabelText(studio), 'Studio on the Talstrasse · Fr. 45’000', 'Studio an der Talstrasse · Fr. 45’000');
     says(H.missingText(350), 'Fr. 350 short', 'Es fehlen Fr. 350');
-    says(H.rentText(studio), 'WEF rent Fr. 75 a game hour · Fr. 3’600 for the whole WEF', 'WEF-Miete Fr. 75 pro Spielstunde · Fr. 3’600 für das ganze WEF');
+    says(H.rentText(studio), 'WEF rent Fr. 110 a game hour · Fr. 5’280 for the whole WEF', 'WEF-Miete Fr. 110 pro Spielstunde · Fr. 5’280 für das ganze WEF');
     says(H.modelLine('runabout'), 'Runabout · 150 km/h', 'Kleinwagen · 150 km/h');
     says(H.modelLine('sport'), 'Sports saloon · 210 km/h', 'Sportlimousine · 210 km/h');
     store.buy(studio.id);
@@ -1306,4 +1294,24 @@ test('the story «Hochsaison»: its chapters, goals and notes in German (js/stor
     assert.ok(!/ß/.test(de), `${c.id}: ${part} in Swiss spelling`);
   }
   assert.ok(!/ß/.test(t(S.ENDING.tale())) && t(S.ENDING.tale()) !== S.ENDING.tale());
+});
+
+test('the motorbike crash and the police translate their names, steps, hints and ends', async () => {
+  setLanguage('de');
+  const { TOEFF_MISSIONS, kapoHint, createKapo } = await import('../js/missions-data-toeff.js');
+  const { POLIZEI_MISSIONS, PRINT_NAMES, answerText, chaseHint, createChase, createTrack, trackHint } = await import('../js/missions-data-polizei.js');
+  for (const m of [...TOEFF_MISSIONS, ...POLIZEI_MISSIONS]) for (const text of [m.title, m.intro, m.finish, ...m.objectives.map((o) => o.title)]) assert.notEqual(t(text), text, text);
+  for (const text of [...Object.values(PRINT_NAMES), answerText('a'), answerText('b'), kapoHint(createKapo()), chaseHint(createChase()), trackHint({ ...createTrack(), lure: { t: 0, gone: 0 } })]) assert.notEqual(t(text), text, text);
+});
+
+test('the Rega\'s two winter missions speak German: names, steps, hints, what flashes up', async () => {
+  const { REGA_MISSIONS } = await import('../js/missions-data-rega.js'), { readFileSync } = await import('node:fs');
+  setLanguage('de');
+  try {
+    for (const m of REGA_MISSIONS) for (const text of [m.title, m.intro, m.finish, ...m.objectives.map((o) => o.title)]) { assert.notEqual(t(text), text, text); assert.ok(!t(text).includes('ß')); }
+    const data = readFileSync(new URL('../js/missions-data-rega.js', import.meta.url), 'utf8'), runtime = readFileSync(new URL('../js/missions-rega.js', import.meta.url), 'utf8');
+    const said = [...data.matchAll(/(?:\? |: |why: |return )'([A-Z][^'{}]* [^'{}]*)'/g), ...runtime.matchAll(/(?:flash\(|\? |: )'([A-Z][^'{}]* [^'{}]*)'/g)].map((x) => x[1]).filter((x) => !/^M\d/.test(x));
+    assert.ok(said.length > 60);
+    for (const text of said) assert.notEqual(t(text), text, text);
+  } finally { setLanguage('en'); }
 });

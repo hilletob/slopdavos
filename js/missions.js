@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { MISSIONS, getMission, SPITAL_PAD, LAUNCHER, formatTime, formatDistance, relativeBearing, bestTimeKey, readBestTimes, recordBestTime, simulateShot, inZone, scoreText } from './missions-data.js';
-import { createTargetMarker, createZoneRing, drapeRing, createAimMarker, createLauncher, createShell, createScriptedRega, createPoliceCar, PROP_BUILDERS, slopeQuaternion } from './missions-props.js';
+import { createTargetMarker, createZoneRing, drapeRing, createAimMarker, createLauncher, createShell, createPoliceCar, PROP_BUILDERS, slopeQuaternion } from './missions-props.js';
 import { setLightbar } from './actor-models.js';
 import { ParticleBatch, MissionAudio, CameraShake, FX_SHARE } from './missions-fx.js';
 import { surfaceHeight, groundHeight, groundNormal } from './terrain.js';
@@ -24,6 +24,10 @@ import { SLEDGE_FEATURES } from './missions-sledge.js';
 import { MINE_FEATURES } from './missions-mine.js';
 import { LOCAL_FEATURES } from './missions-local.js';
 import { WORK_FEATURES } from './missions-work.js';
+import { ALPENROSEN_FEATURES } from './missions-alpenrosen.js';
+import { SNOWWORK_FEATURES } from './missions-snowwork.js';
+import { MOWING_FEATURES } from './missions-mowing.js';
+import { REFUSE_FEATURES } from './missions-refuse.js';
 import { SPORT_FEATURES } from './missions-sport.js';
 import { RESORT_FEATURES } from './missions-resort.js';
 import { GASTRO_FEATURES } from './missions-gastro.js';
@@ -35,6 +39,7 @@ import { EXPERT_FEATURES } from './missions-expert.js';
 import { WEF_FEATURES } from './missions-wef.js';
 import { RURAL_FEATURES } from './missions-rural.js';
 import { CARE_FEATURES } from './missions-care.js';
+import { SNOWSHOE_FEATURES } from './missions-snowshoe.js';
 import { PARAGLIDE_FEATURES } from './missions-paraglide.js';
 import { RINK_FEATURES } from './missions-rink.js';
 import { SPLITBOARD_FEATURES } from './missions-splitboard.js';
@@ -54,6 +59,15 @@ import { PARSENN_FEATURES } from './missions-parsenn.js';
 import { SOS_FEATURES } from './missions-sos.js';
 import { AMBULANCE_FEATURES } from './missions-ambulance.js';
 import { FONDUE_FEATURES } from './missions-fondue.js';
+import { TOEFF_FEATURES } from './missions-toeff.js';
+import { REGA_FEATURES } from './missions-rega.js';
+import { PISCHAHORN_FEATURES } from './missions-pischahorn.js';
+import { POLIZEI_FEATURES } from './missions-polizei.js';
+import { FEUERWEHR_FEATURES } from './missions-feuerwehr.js';
+import { TRIAGE_FEATURES } from './missions-triage.js';
+import { REANIMATION_FEATURES } from './missions-reanimation.js';
+import { OELWEHR_FEATURES } from './missions-oelwehr.js';
+import { DREHLEITER_FEATURES } from './missions-drehleiter.js';
 import { el } from './dom.js';
 import { KEYS } from './storage-keys.js';
 
@@ -974,7 +988,7 @@ class MissionRun {
       segs: { array: groomMap.segs, count: groomMap.count }, highBeam: !!cm.highBeam, blueLight: !!this.features.policeCar && !!this.blueLight,
       night: this.night, dt, t: this.phase === 'running' ? now - this.startedAt : 0,
       shooter: this.shooter ? { shots: this.shooter.shots, hits: this.shooter.hits, misses: this.shooter.misses, ammo: this.shooter.ammo, inFlight: !!this.shooter.shell } : null,
-      rega: this.rega ? { phase: this.rega.phase } : null, camera: cs.camera
+      camera: cs.camera
     };
   }
 
@@ -1349,7 +1363,7 @@ const FEATURES = {
     }
   },
 
-  // The player's car wears the Kantonspolizei estate (toeff-unfall-polizei): the VW T3 hidden, the patrol car on the
+  // The player's car wears the Kantonspolizei estate (the radar mission, the WEF escort): the VW T3 hidden, the patrol car on the
   // same physics; K toggles the blue light and the siren
   policeCar: {
     setup(run) {
@@ -1384,56 +1398,7 @@ const FEATURES = {
       if (ctx.mode !== 'car') run.audio.siren(false);
       else if (run.blueLight) run.audio.siren(true);
     }
-  },
-
-  // A Rega H145 flown by script (toeff-unfall-polizei): once the cones stand it comes up the valley, lands beside the
-  // road, takes the patient and leaves
-  regaScript: {
-    setup(run) {
-      run.regaMesh = createScriptedRega();
-      run.group.add(run.regaMesh);
-      run.rega = { phase: 'none', t: 0 };
-    },
-    reset(run) { run.rega.phase = 'none'; run.rega.t = 0; run.regaMesh.visible = false; },
-    teardown(run) { run.regaMesh.visible = false; run.rega.phase = 'gone'; }, // (its meshes go with the run's group)
-    update(run, ctx, dt) {
-      const r = run.rega, m = run.regaMesh, lz = run.def.landing;
-      const objective = run.def.objectives[run.index];
-      if (r.phase === 'none' && objective?.id === 'rega') {
-        r.phase = 'inbound';
-        const dx = SPITAL_PAD.x - lz.x, dz = SPITAL_PAD.z - lz.z, L = Math.hypot(dx, dz);
-        m.position.set(lz.x + (dx / L) * 1400, groundHeight(lz.x, lz.z) + 160, lz.z + (dz / L) * 1400);
-        m.visible = true;
-        r.speed = 0;
-      }
-      if (r.phase === 'none' || r.phase === 'gone') return;
-      r.t += dt;
-      const groundY = groundHeight(lz.x, lz.z);
-      m.userData.rotor.rotation.y += dt * 28;
-      m.userData.tail.rotation.x += dt * 60;
-      if (r.phase === 'inbound') {
-        const dx = lz.x - m.position.x, dz = lz.z - m.position.z, d = Math.hypot(dx, dz);
-        const targetY = groundY + (d > 1.5 ? Math.min(60, 1.2 + d * 0.3) : 1.2);
-        const v = Math.min(40, 4 + d * 0.12);
-        if (d > 1.5) { m.position.x += (dx / d) * v * dt; m.position.z += (dz / d) * v * dt; m.rotation.y = Math.atan2(dx, dz); }
-        m.position.y += (targetY - m.position.y) * Math.min(1, dt * 1.2);
-        m.rotation.x = Math.min(0.2, v / 200);
-        if (d <= 1.5 && m.position.y - groundY < 1.5) { m.position.y = groundY + 1.2; r.phase = 'landed'; r.t = 0; m.rotation.x = 0; }
-      } else if (r.phase === 'landed') {
-        if (r.t > 12) { r.phase = 'departing'; r.t = 0; run.onObjectiveDone('rega'); }
-      } else if (r.phase === 'departing') {
-        const dx = SPITAL_PAD.x - lz.x, dz = SPITAL_PAD.z - lz.z, L = Math.hypot(dx, dz);
-        const climb = Math.min(1, r.t / 4);
-        m.position.y += (6 + 10 * climb) * dt;
-        if (r.t > 2.5) { m.position.x += (dx / L) * 30 * climb * dt; m.position.z += (dz / L) * 30 * climb * dt; m.rotation.y = Math.atan2(dx, dz); m.rotation.x = 0.15 * climb; }
-        if (r.t > 10) r.phase = 'gone';
-      }
-      m.updateMatrixWorld(true);
-    }
-  },
-
-  // (the parked patrol car's traffic body is registered by buildProps: nothing per frame)
-  trafficBlock: { setup() {} }
+  }
 };
 // skis, board, mtb (js/missions-snow.js)
 Object.assign(FEATURES, SNOW_FEATURES);
@@ -1449,8 +1414,11 @@ Object.assign(FEATURES, SLEDGE_FEATURES);
 Object.assign(FEATURES, MINE_FEATURES);
 // the eight missions at real places: beer run, Gipfeli, raclette, ibex, squirrels, tennis, slide, Kirchner (js/missions-local.js)
 Object.assign(FEATURES, LOCAL_FEATURES);
-// the snow shovel, the work vehicles, the lawn, the refuse round, the Alpenrosen, the mushrooms (js/missions-work.js)
+// the snow shovel, the work vehicles, the lawn, the refuse round, the mushrooms (js/missions-work.js)
 Object.assign(FEATURES, WORK_FEATURES);
+Object.assign(FEATURES, ALPENROSEN_FEATURES); // the Alpenrosen below the Strelaberg (js/missions-alpenrosen.js)
+Object.assign(FEATURES, SNOWWORK_FEATURES); // the snow shovel and the rotary blower (js/missions-snowwork.js)
+Object.assign(FEATURES, MOWING_FEATURES, REFUSE_FEATURES); // the lawn in the Kurpark (js/missions-mowing.js), the refuse round (js/missions-refuse.js)
 // Davos Nordic's skis and race, minigolf, darts, the skate bowl (js/missions-sport.js)
 Object.assign(FEATURES, SPORT_FEATURES);
 // the T-bar at the Hauptertäli, the waxing bench at Hofmänner, the marshal on the Jakobshorn car park (js/missions-resort.js)
@@ -1468,8 +1436,8 @@ Object.assign(FEATURES, EXPERT_FEATURES);
 Object.assign(FEATURES, WEF_FEATURES);
 // (js/missions-rural.js: the quad course from Heldstab, the green-waste round's extras on js/missions-work.js garbageRound)
 Object.assign(FEATURES, RURAL_FEATURES);
-// (js/missions-care.js: snowshoes on the Junkerboden, the plaster room of the Spital)
-Object.assign(FEATURES, CARE_FEATURES);
+// (js/missions-care.js: the plaster room of the Spital; js/missions-snowshoe.js: the hare's track on the Junkerboden)
+Object.assign(FEATURES, CARE_FEATURES, SNOWSHOE_FEATURES);
 Object.assign(FEATURES, RINK_FEATURES); // fresh ice on the Seehofseeli (js/missions-rink.js)
 Object.assign(FEATURES, SPLITBOARD_FEATURES); // the splitboard tour on the Chörbschhorn (js/missions-splitboard.js)
 Object.assign(FEATURES, PFADI_FEATURES); // Pfadi Davos: a Spatz and a campfire in the Mattawald (js/missions-pfadi.js)
@@ -1488,4 +1456,13 @@ Object.assign(FEATURES, SAMD_FEATURES); // the long break on the SAMD's roof: th
 Object.assign(FEATURES, PARSENN_FEATURES); // the machinist's cab on the Parsennbahn (js/missions-parsenn.js)
 Object.assign(FEATURES, SOS_FEATURES); // the piste rescue on the Jakobshorn: the rescue sledge behind the skier (js/missions-sos.js)
 Object.assign(FEATURES, AMBULANCE_FEATURES); // the Spital's ambulance: the blue light, the patient, the stretcher (js/missions-ambulance.js)
+Object.assign(FEATURES, TOEFF_FEATURES); // the motorbike crash on the Flüela road: the Rega's crew, the patrol (js/missions-toeff.js)
+Object.assign(FEATURES, REGA_FEATURES); // the Rega in winter: one skid on the slope, the avalanche with dog and winch (js/missions-rega.js)
+Object.assign(FEATURES, PISCHAHORN_FEATURES); // the ski tour on the Pischahorn: the cabin, the skins, the ridge, the powder (js/missions-pischahorn.js)
+Object.assign(FEATURES, POLIZEI_FEATURES); // the police: the pursuit, the tracking dog (js/missions-polizei.js)
+Object.assign(FEATURES, FEUERWEHR_FEATURES); // the fire brigade: the engine's drive, the flames, the hose (js/missions-feuerwehr.js)
+Object.assign(FEATURES, TRIAGE_FEATURES); // the tipped sleigh in the Dischma: the card, the tags, who goes first (js/missions-triage.js)
+Object.assign(FEATURES, REANIMATION_FEATURES); // the heart alarm in the Sertig: the beat, the defibrillator, the onlookers (js/missions-reanimation.js)
+Object.assign(FEATURES, OELWEHR_FEATURES); // the oil on the Davosersee: the workboat, the boom, the skimmer (js/missions-oelwehr.js)
+Object.assign(FEATURES, DREHLEITER_FEATURES); // the turntable ladder: the basket, the people on the balconies (js/missions-drehleiter.js)
 Object.assign(FEATURES, FONDUE_FEATURES); // the Drupal Mountain Camp's Fondue Night (js/missions-fondue.js)

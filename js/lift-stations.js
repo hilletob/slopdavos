@@ -12,7 +12,8 @@ import { QUALITY } from './quality.js';
 //    below: the bullwheel, the rail and the tyres that drive the chairs show;
 //  - 'glass' (Bräma Jet): blue glass bent over white ribs' feet, a flat grey back wall framed in white;
 //  - 'yellow' (Carjöl): the yellow cover with its mirrored panes;
-//  - 'open' (Schatzalp-Strelaberg, a fixed grip): the bullwheel in its frame, no cover.
+//  - 'open' (Schatzalp-Strelaberg, a fixed grip): the red bullwheel in its frame; at the top a red tin hood over it, a log
+//    hut on a concrete foot and the boarded landing (photographs of 2012, alpinforum.com).
 // Local frame: the origin on the ground under the bullwheel, +z down the line to the next support, x across; the ropes at
 // x = ±gauge / 2, `H` over the ground. Each station has a near shape (built when the camera comes within reach,
 // js/bergbahnen.js) and a far one, which stands a hand's breadth inside the near one and so needs no hiding.
@@ -24,6 +25,7 @@ const sheet = (c) => paint(c, 0.5, 0.35, KIND.SHEET), roofGrey = paint(0xaeb3b7,
 const HUTS = {
   red: { wall: paint(0x7c1f26, 0.7), door: STEEL.white, roof: paint(0x54595d, 0.7, 0.1, KIND.SNOWED) },
   timber: { wall: paint(0xa8662b, 0.8), door: STEEL.white, roof: paint(0x4a4038, 0.8, 0, KIND.SNOWED) },
+  logs: { wall: paint(0x7a4a26, 0.8), door: paint(0x5c3a20, 0.8), roof: paint(0x8a5a40, 0.8, 0, KIND.SNOWED) },
   dark: { wall: paint(0x54402f, 0.85), door: STEEL.white, roof: paint(0x54595d, 0.7, 0.1, KIND.SNOWED) },
   yellow: { wall: paint(0x8c2a26, 0.7), door: paint(0xe9a514, 0.5), roof: paint(0xe9a514, 0.5, 0, KIND.SNOWED) }
 };
@@ -36,7 +38,7 @@ export const STATIONS = {
   meierhof: { cover: 'sheet', name: 'meierhof', skin: sheet(0xd5dadd), top: sheet(0xc6ccd0), hut: 'timber', column: STEEL.concrete, rear: true },
   braema: { cover: 'glass', name: 'braema', skin: paint(0x26334f, 0.1, 0.35, KIND.PANES), hut: 'red', column: paint(0xa0a5a8, 0.6, 0.1) },
   carjoel: { cover: 'yellow', name: 'carjoel', skin: paint(0xe8a21a, 0.35, 0.05), hut: 'yellow', column: STEEL.concrete, rear: true },
-  schatz: { cover: 'open', hut: 'timber' }
+  schatz: { cover: 'open', hut: 'logs' }
 };
 const BY_LIFT = [[/Clavadeler/, 'clavadeler'], [/Jatz/, 'jatz'], [/Usser/, 'usser'], [/Rapid/, 'rapid'], [/Totalp/, 'totalp'], [/Meierhof/, 'meierhof'], [/Bräma/, 'braema'], [/Carjöl/, 'carjoel'], [/Schatzalp/, 'schatz']];
 export const stationStyle = (r) => (BY_LIFT.find(([re]) => re.test(r.name)) || [0, (r.occupancy || 2) >= 4 ? 'meierhof' : 'schatz'])[1];
@@ -259,19 +261,32 @@ function exits(k, G, ground) {
 }
 function striped(k, x, y, z) { for (let i = 0; i < 6; i++) k.tube([[x, y - 0.3 + i * 0.36, z], [x, y + 0.06 + i * 0.36, z]], 0.035, i % 2 ? STEEL.black : STEEL.yellow, { sides: 5 }); }
 
+// The red tin hood over the top station's wheel: upright sides, its roof falling to the front and to both sides
+function hood(k, g, H, c) {
+  const x = g + 0.45 - c, a = -g - 1.1 + c, b = g + 0.5 - c, y = H + 0.42, m = c ? paint(0xa3202a, 0.5, 0.2) : sheet(0xa3202a), P = [[-x, a], [x, a], [x, b], [-x, b]], h = [0.6, 0.6, 0.25, 0.25], T = [[-x + 0.9, a + 0.5, 1.1 - c], [x - 0.9, a + 0.5, 1.1 - c], [x - 0.9, b - 1.2, 0.75 - c], [-x + 0.9, b - 1.2, 0.75 - c]];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4, p = P[i], q = P[j], l = Math.hypot(q[0] - p[0], q[1] - p[1]), uv = [[l, 0], [0, 0], [0, 1], [l, 1]];
+    k.face([[q[0], y, q[1]], [p[0], y, p[1]], [p[0], y + h[i], p[1]], [q[0], y + h[j], q[1]]], m, uv);
+    k.face([[q[0], y + h[j], q[1]], [p[0], y + h[i], p[1]], [T[i][0], y + T[i][2], T[i][1]], [T[j][0], y + T[j][2], T[j][1]]], m, uv);
+  }
+  k.face([...T].reverse().map(([X, z, t]) => [X, y + t, z]), { ...m, k: KIND.SNOWED });
+  k.face(P.map(([X, z]) => [X, y, z]), paint(0x5a1218, 0.8));
+}
 // A fixed grip's end: the bullwheel under a beam between two columns, the counterweight or the drive on it, the hut
 function openStation(k, { G, H, ground, valley, gates, hut, near }) {
   const g = G / 2, z = -g - 0.9, f = Math.min(ground(0, z), 0) - 1.4, m = STEEL.galv;
   if (!near) {
     k.box(0.4, H + 0.5 - f, 0.4, 0, (H + 1.3 + f) / 2, z, m, { skip: 'b' }); k.box(0.4, 0.4, g + 2.4, 0, H + 0.95, z / 2 + 0.3, m);
     k.drum([0, H, 0], [[-0.1, g - 0.1], [0.1, g - 0.1]], m, { axis: 'y', seg: 12 });
+    if (!valley) hood(k, g, H, 0.08);
     if (hut) hutKit(k, STATIONS.schatz, hut, G, ground, false);
     return k;
   }
   k.box(1.8, 1.4, 1.8, 0, f + 1.0, z, STEEL.concrete);
   for (const e of [-1, 1]) { k.bar([e * 0.75, f + 1, z], [e * 0.28, H + 1.0, z], 0.2, 0.24, m); k.bar([e * 0.28, H + 1.0, z], [e * 0.28, H + 1.0, 2.2], 0.18, 0.3, m, { caps: true }); }
   for (const y of [1.4, 2.6]) k.bar([-0.7 + y * 0.09, y, z], [0.7 - y * 0.09, y, z], 0.1, 0.12, m);
-  bullwheel(k, g, H, m);
+  bullwheel(k, g, H, STEEL.red);
+  if (!valley) hood(k, g, H, 0);
   k.drum([0, H + 0.5, 0], [[-0.5, 0.12], [0.5, 0.12]], STEEL.dark, { axis: 'y', seg: 8 });
   if (valley) { k.box(1.1, 0.7, 1.5, 0, H + 1.5, -0.3, paint(0x3f6a55, 0.5, 0.2)); k.box(0.6, 0.5, 0.9, 0, H + 1.4, -1.6, STEEL.dark); }
   else { k.box(1.3, 1.1, 0.8, 0, H - 1.6, z - 1.2, STEEL.concrete); for (const e of [-0.4, 0.4]) k.bar([e, H + 0.9, z - 1.2], [e, H - 1.1, z - 1.2], 0.05, 0.05, STEEL.dark); k.box(1.0, 0.18, 1.5, 0, H + 0.95, z - 0.6, m); }

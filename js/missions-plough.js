@@ -1,14 +1,18 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted } from './missions-props.js';
-import { VEHICLES, createToast, particles, lump } from './missions-kit.js';
+import { VEHICLES, particles, lump } from './missions-kit.js';
+import { CameraShake, FX_SHARE, SlideSound } from './missions-fx.js';
+import { snowHud } from './missions-snowhud.js';
+import { msg } from './messages.js';
 import { createPloughLorry } from './lorry.js';
 import { PLOUGH_LORRY, lorryLamps } from './lorry-shape.js';
 import { releaseVehicle } from './hijack.js';
 import { routePoint } from './missions-data-work.js';
 import {
   PLOUGH, PLOUGH_JOINTS, PLOUGH_JUNCTIONS, createPloughRoute, createPloughGrid, resetPloughGrid, createPoles, laneShare,
-  stepPlough, poleHits, jointCrossed, buriedJunction, boxesOverlap, roadPose, zoneAt, bladeGeometry, buriedText
+  stepPlough, poleHits, jointCrossed, buriedJunction, boxesOverlap, roadPose, zoneAt, bladeGeometry, buriedText,
+  driftAhead, throughDrift, stepRun, endOfWay, ploughAhead, ploughCost
 } from './missions-data-plough.js';
 
 // js/missions-plough.js
@@ -216,7 +220,7 @@ const plough = {
     sign.position.set(pt.x, ground(pt.x, pt.z), pt.z);
     sign.rotation.y = pt.heading + Math.PI; // (its face to the lorry coming up)
     run.group.add(sign);
-    run.work = { route, grid, snow, poles, poleMesh, toast: createToast(run), pose: {}, prevBladeS: null, lastHit: new Map(), spawnAcc: 0, buriedNow: new Set(), wasUp: true };
+    run.work = { route, grid, snow, poles, poleMesh, hud: snowHud(run, { road: true, drift: 'Snow drift: take a run at it' }), shake: new CameraShake(), sound: new SlideSound(run.audio?.audio, 'blade'), deep: 0, pose: {}, prevBladeS: null, lastHit: new Map(), spawnAcc: 0, buriedNow: new Set(), wasUp: true, lit: () => 0.62 };
     // the keys: V swings the blade, F lifts it (the capture listener, key(), swallows them: F would get out, V turn the camera);
     // getting out (F) leaves the key bar and the touch buttons for the run
     run.button('use', null);
@@ -248,7 +252,8 @@ const plough = {
     w.prevBladeS = null;
     w.lastHit.clear();
     w.buriedNow.clear();
-    w.toast.hide();
+    w.deep = 0;
+    run.workParticles?.clear();
     const car = run.hooks.controllerManager.entities.car;
     car.speed = 0;
   },
@@ -284,21 +289,21 @@ const plough = {
     if (live(run) && ctx.mode === 'car') {
       const out = stepPlough(w.grid, pose, pose.a, speed, st.lowered, st.side, dt);
       // the throw: onto the road (the blade swung the wrong way), or far over the verge by the houses
-      if (out.vol > 0 && out.onRoad / out.vol > 0.5) {
+      if (out.vol > 0 && out.onRoad / out.vol > 0.5 && Math.abs(Math.cos(pose.a)) > 0.8) { // (turning round one cannot help it)
         st.roadThrow = true;
-        if (running) { st.roadSec += dt; st.penaltyMs += dt * 1000 * P.roadRate; }
+        if (running) st.roadSec += dt;
       }
       if (st.lowered && speed > P.zoneSpeed && zoneAt(b.c.s) && Math.abs(pose.d) < 6) {
         st.zoneFast = true;
-        if (running) { st.zoneSec += dt; st.penaltyMs += dt * 1000 * P.zoneRate; }
+        if (running) st.zoneSec += dt;
       }
       // the bridge joints
       if (w.prevBladeS != null && st.lowered && Math.abs(speed) > P.jointSpeed && Math.abs(pose.d) < 6) {
         const j = jointCrossed(w.prevBladeS, b.c.s);
         if (j != null && running) {
-          st.joints++; st.penaltyMs += P.jointMs;
-          w.toast.show('The blade hit the bridge joint!', '#ff8f80', 2);
-          run.audio?.thump?.();
+          st.joints++;
+          w.hud.flash('The blade hit the bridge joint!', 'is-bad', 2);
+          run.audio?.thump?.(); w.shake.kick(0.035, { seconds: 0.5 });
           car.speed *= 0.6;
         }
       }
@@ -315,8 +320,8 @@ const plough = {
         const key = `${buried.s}:${pose.up ? 'up' : 'down'}`;
         if (!w.buriedNow.has(key) && running) {
           w.buriedNow.add(key);
-          st.buried++; st.penaltyMs += P.buryMs;
-          w.toast.show(buriedText(buried.name), '#ff8f80', 2.2);
+          st.buried++;
+          w.hud.flash(buriedText(buried.name), 'is-bad', 2.2);
         }
       }
       // the snow poles
@@ -324,11 +329,24 @@ const plough = {
       if (hits.length) {
         plough.placePoles(run);
         if (running) {
-          st.poles += hits.length; st.penaltyMs += hits.length * P.poleMs;
-          w.toast.show('Snow pole knocked down! +3 s', '#ffb070', 1.6);
+          st.poles += hits.length;
+          w.hud.flash('Snow pole knocked down!', 'is-bad', 1.6);
         }
       }
+      // the drifts: they hold the lorry, at speed it goes through in a cloud
+      const deep = st.lowered && speed > 0.2 && Math.abs(pose.d) < 7 ? driftAhead(w.grid, b) : 0;
+      w.deep += (deep - w.deep) * Math.min(1, dt / 0.12);
+      if (deep > 0) {
+        car.speed = throughDrift(speed, deep, dt);
+        if (speed > 5) { w.shake.kick(0.004 + 0.0011 * speed * deep, { seconds: 0.2 }); plough.burst(run, car, speed, deep, dt); }
+      }
+      st.stuckNow = st.lowered && !!st.drift && st.slowed && Math.abs(speed) < 1.5 && !st.through[st.drift];
+      if (running) {
+        const way = st.s >= P.passS && !st.judged[`${P.sections.length - 2}u`] ? endOfWay(st, w.grid, true) : st.home && !st.judged['0d'] ? endOfWay(st, w.grid, false) : stepRun(st, w.grid, b.c.s, pose.up, speed);
+        if (way) plough.tell(run, way);
+      }
       if (out.vol > 0) plough.spray(run, car, out, dt);
+      w.sound.set(st.lowered && Math.abs(speed) > 0.6 ? clamp(Math.abs(speed) / 13, 0.12, 1) * (out.vol > 0 ? 1 : 0.8) : 0, 0.75 + Math.abs(speed) / 26);
       st.offLane = pose.up ? pose.d > -1.0 || pose.d < -3.8 : pose.d < 1.0 || pose.d > 3.8;
       plough.traffic(run, car, dt, running);
     }
@@ -337,8 +355,7 @@ const plough = {
     st.north = laneShare(w.grid, 1);
     st.south = laneShare(w.grid, 2);
     w.snow.update(dt);
-    w.toast.update(dt);
-    run.workParticles?.update(dt, ctx.camera);
+    w.hud.update(dt, { points: Math.max(0, st.points - ploughCost(st)), mult: Math.min(P.chainMax, st.chain + 1), left: st.chain / P.chainMax, ahead: ploughAhead(st, b.c.s, pose.up, Math.sign(st.side) || -1) });
     if (v?.blade) {
       // the blade swings to its side and lifts; the spinner turns while the lorry moves
       const yaw = st.side * PLOUGH.bladeAngle;
@@ -348,10 +365,33 @@ const plough = {
       v.spinner.rotation.y += dt * (Math.abs(speed) > 0.5 ? 14 : 1.5);
     }
   },
+  after(run, ctx, dt) {
+    if (run.disposed) return;
+    run.work.shake.apply(ctx.camera, dt);
+    run.workParticles?.update(dt, ctx.camera);
+  },
+  /** What the sections and the drifts brought */
+  tell(run, e) {
+    const w = run.work;
+    if (e.kind === 'clean') w.hud.flash(msg('Clean section ×{m} +{n}', 'Sauberer Abschnitt ×{m} +{n}', { m: e.chain, n: e.got }), e.chain >= 4 ? 'is-gold' : 'is-good', 1.8);
+    else if (e.kind === 'section') w.hud.flash('Section not clean: the chain starts again', '', 1.6);
+    else if (e.kind === 'drift') { w.hud.flash(msg('Through the drift! +{n}', 'Durch die Wehe! +{n}', { n: e.got }), 'is-gold', 1.6); run.audio?.thump?.(0.5); }
+    else if (e.kind === 'stuck') { w.hud.flash('Stuck in the drift!', 'is-bad', 1.8); run.audio?.thump?.(0.7); }
+  },
+  /** A drift bursting over the blade and round the cab */
+  burst(run, car, speed, deep, dt) {
+    const w = run.work, pb = particles(run), h = car.heading, fx = Math.sin(h), fz = Math.cos(h), lx = fz, lz = -fx, lit = w.lit();
+    w.burstAcc = (w.burstAcc || 0) + Math.min(1, deep * 1.8) * speed * 9 * FX_SHARE * dt;
+    while (w.burstAcc >= 1) {
+      w.burstAcc--;
+      const side = (Math.random() - 0.5) * 2, up = 1.5 + Math.random() * 0.3 * speed;
+      pb.spawn({ x: car.position.x + fx * 4.2 + lx * side * 1.7, y: car.position.y + 0.5 + Math.random() * 0.6, z: car.position.z + fz * 4.2 + lz * side * 1.7, vx: fx * speed * 0.7 + lx * side * (2 + speed * 0.35), vy: up, vz: fz * speed * 0.7 + lz * side * (2 + speed * 0.35), gravity: 6, drag: 0.9, life: 0.9 + 0.6 * Math.random(), size0: 0.4, size1: 2.4, alpha: 0.55, r: 0.9 * lit, g: 0.94 * lit, b: lit, kind: 'lump' });
+    }
+  },
   /** The snow leaving the blade's trailing end in an arc onto the wall */
   spray(run, car, out, dt) {
     const w = run.work, pb = particles(run);
-    w.spawnAcc += Math.min(1.5, out.vol / Math.max(dt, 1e-3) / 1.2) * 45 * dt;
+    w.spawnAcc += Math.min(1.8, out.vol / Math.max(dt, 1e-3) / 1.2) * (40 + 3 * Math.abs(car.speed || 0)) * FX_SHARE * dt;
     if (w.spawnAcc < 1) return;
     const st = run.state, h = car.heading, fx = Math.sin(h), fz = Math.cos(h), lx = Math.cos(h), lz = -Math.sin(h);
     const across = PLOUGH.bladeHalf * Math.cos(PLOUGH.bladeAngle), back = PLOUGH.bladeHalf * Math.sin(PLOUGH.bladeAngle);
@@ -361,7 +401,8 @@ const plough = {
     while (w.spawnAcc >= 1) {
       w.spawnAcc--;
       const b = { x: tgt.x + (Math.random() - 0.5) * 1.6, y: gy + 0.4, z: tgt.z + (Math.random() - 0.5) * 1.6 };
-      lump(pb, o, b, 0.35 + Math.random() * 0.25 + out.far * 0.08, { size: 0.22, grow: 0.5, alpha: 0.8 });
+      // (faster, the snow stands off the blade in a higher arc)
+      lump(pb, o, b, 0.35 + Math.random() * 0.25 + out.far * 0.14, { size: 0.24, grow: 0.5 + out.far * 0.35, alpha: 0.7, r: 0.9 * w.lit(), g: 0.94 * w.lit(), bl: w.lit() });
     }
   },
   /** The traffic round the plough: what comes towards it eases to its kerb and slows, keeps rolling; a car that stands in
@@ -376,16 +417,19 @@ const plough = {
       for (const veh of list || []) {
         if (!veh.edge || veh.held) continue;
         const dx = veh.x - car.position.x, dz = veh.z - car.position.z;
-        if (Math.abs(dx) > 70 || Math.abs(dz) > 70) { letGo(veh); continue; }
+        if (Math.abs(dx) > 130 || Math.abs(dz) > 130) { letGo(veh); continue; }
         const ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
         const facing = Math.sin(veh.yaw) * fx + Math.cos(veh.yaw) * fz;
+        // (nobody drives ahead of the plough up the uncleared lane: far off, out of its light, such a one is gone)
+        if (facing > 0.5 && ahead > (run.phase === 'running' ? 58 : 6) && ahead < 130 && Math.abs(side) < 9 && !veh.bus) { letGo(veh); veh.speed = 0; releaseVehicle(veh); continue; }
+        if (Math.abs(dx) > 70 || Math.abs(dz) > 70) { letGo(veh); continue; }
         // a collision
         if (Math.abs(ahead) < 9 && Math.abs(side) < 5 && boxesOverlap(me, { x: veh.x, z: veh.z, h: veh.yaw, halfW: veh.halfWidth || 0.9, halfL: veh.half || 2.2 })) {
           const last = w.lastHit.get(veh) || -1e9;
           if (now - last > 3000 && running && Math.abs(car.speed || 0) + (veh.speed || 0) > 1.2) {
-            st.hits++; st.penaltyMs += PLOUGH.hitMs;
-            w.toast.show('You hit a car! +10 s', '#ff8f80', 2);
-            run.audio?.thump?.();
+            st.hits++;
+            w.hud.flash('You hit a car!', 'is-bad', 2);
+            run.audio?.thump?.(); w.shake.kick(0.03, { seconds: 0.5 });
           }
           w.lastHit.set(veh, now);
         }

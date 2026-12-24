@@ -96,6 +96,13 @@ export class ActionRegistry {
   /** relabel()'s label for `id`: a string, null (hidden) or undefined (none) */
   override(id) { return this._labels.get(id); }
 
+  /** Whether another action or hint than `id` available now goes by this key or gamepad button (the handbrake gives way to a
+   *  mission's Space) */
+  taken(id, code, pad = null) {
+    const name = keyName(code);
+    return this._layers.some((l) => l.actions.some((a) => a.id !== id && (a.keys?.includes(code) || (pad && a.pad === pad) || (a.kbd && call(a.kbd)?.includes(name))) && (!a.when || a.when())));
+  }
+
   /** What the key bar shows: [{ kbd: ['L'], label, on, action }] in the list's order */
   hints() {
     const out = [];

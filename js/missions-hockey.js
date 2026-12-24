@@ -663,10 +663,9 @@ const hockeyMatch = {
     }
     S.tick?.(dt, H.party >= 0 && g.phase === 'goal');
     if (H.fans) {
-      // (bodies and heads of the two kinds of fans: up out of their seats, out of step)
-      H.fanT = Math.max(0, H.fanT - dt);
-      const up = clamp(H.fanT, 0, 1), now = performance.now() / 1000;
-      H.fans.children.forEach((c, i) => { c.position.y = up * (0.2 + 0.16 * Math.abs(Math.sin(now * 6.4 + (i >> 1) * 1.3))); });
+      if (H.fanT > 0) H.fans.cheer(H.fanT);
+      H.fanT = 0;
+      H.fans.tick(dt);
     }
     // the snow: a hard stop throws it, a hard carve a little
     const me = g.players[g.me];

@@ -59,3 +59,10 @@ what it was built after. No superlatives, no file names, no triangle counts. Cre
 finger, arrow keys), both languages, no sideways scrolling, no errors. Show the user the page's picture.
 
 Stop your own server on 8768 and delete the old version's folder. Commit and push only when the user says so.
+
+## 5. New missions
+
+The user's rule (24 December 2026): new missions get an entry too. There is no before, so the entry has `fresh: true` and its
+pictures are `assets/changelog/<id>.webp` (1600 x 900, no HUD), `shots` for further ones: the first large, the others in pairs
+below it, best an odd number in all. Take them while a bot of tests/helpers plays the mission. The page puts «Neue Mission» on
+the first.

@@ -1,33 +1,12 @@
-import { DETAIL_HOUSES, frame as houseFrame } from './detail-houses-data.js';
 import { inFlatRing as inRingXZ } from './ring.js';
 import { msg } from './messages.js';
 export { inRingXZ };
 
 // js/missions-data-work.js
-// Eight missions of everyday work in the Landschaft Davos (js/missions-data.js lists them; js/missions-work.js has their
+// Missions of everyday work in the Landschaft Davos (js/missions-data.js lists them; js/missions-work.js has their
 // runtime: the maps' meshes, the vehicles, the props): their definitions and the pure logic behind them, three.js-free
 // like the other packages (tests/missions-work.test.mjs drives them with synthetic frames and bots).
 //
-//   snow-shovel    Winter. On foot with a snow pusher: the access path in front of Dischmastrasse 19 (Davos Dorf) is
-//                  cleared of 30 cm of fresh snow. A height map over the path (SHOVEL_GRID), the blade scrapes the snow
-//                  into its load as the player walks with Space held, a full load is thrown to the side onto a heap
-//                  (into the margin of the same map: the heaps grow visibly). Gold by time.
-//   snow-blower    Winter. A compact rotary snow blower (Rolba/Zaugg-like) clears the Bündastrasse in Davos Dorf after
-//                  a snowfall: a snow map along the road (s along it, d across it), the blower takes what is under its
-//                  auger and throws it in a high arc to the side (V turns the chute); parked cars are not to be hit
-//                  nor buried. Driving too fast chokes the auger (it leaves snow behind).
-//   lawn-mowing    Summer. A ride-on mower on a lawn of the Kurpark (Davos Platz): a grass map, the deck cuts the
-//                  cells it passes, the cut grass shows light and dark stripes by the direction of the pass (as the
-//                  groom map shows the tiller's passes); the two flower beds are not to be driven over (+2 s a trodden
-//                  patch).
-//   garbage-run    All year. A refuse truck's round from the Kehrichtmehrzweckanlage Davos (KMA, Clavadelerstrasse 4)
-//                  through the Hof quarter of Davos Platz: ten collection points (bags, containers) to stop at — the
-//                  crew loads automatically while the truck stands — and back to the KMA to unload. A point left out
-//                  costs 45 s.
-//   alpine-roses   Summer. Alpenrosen (Rhododendron ferrugineum) on the slope below the Strelaberg (~2050-2150 m, just
-//                  above the forest): a small bouquet of 12 flowering sprigs (Space held at a flowering bush); bushes
-//                  not in flower are left alone (+3 s for a damaged one); the protected area (Naturschutz) is not to be
-//                  entered (+10 s each time). Back to the start.
 //   mushroom-hunt  Summer/autumn. Mushrooms in the forest at the mouth of the Dischmatal: porcini, chanterelles and
 //                  their look-alikes (bitter bolete, false chanterelle) and fly agarics; the HUD describes the one in
 //                  front of the player, Space picks it. Ten in the basket (or five minutes), then to the mushroom
@@ -41,11 +20,6 @@ export { inRingXZ };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
 const picking = (share) => msg('Picking … {p} %', 'Pflücken … {p} %', { p: Math.round(share * 100) });
-const pct = (f) => `${Math.floor(f * 100)} %`;
-/** The garbage round's count of the bins collected, with the way to the next (`next`, or null) */
-export const collectedText = (state, next) => (next ? msg('Collected {n}/{of} · next {d}', 'Eingesammelt {n}/{of} · nächste {d}', { n: state.collected, of: state.stops.length, d: next })
-  : msg('Collected {n}/{of}', 'Eingesammelt {n}/{of}', { n: state.collected, of: state.stops.length }));
-
 /** A small deterministic PRNG (the bushes and the mushrooms stand in the same places every run) */
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -177,155 +151,6 @@ export function projectRoute(route, x, z, out = {}) {
 }
 
 // =====================================================================================================================
-// 1. Schneeschaufeln: the access path of Dischmastrasse 19
-// (the house's frame, js/detail-houses-data.js: local x along the ridge to the east gable, z to the south front with
-// the lean-to; the door's outdoor stair comes down on the east side, the Dischmastrasse runs along the west gable)
-const HOUSE = DETAIL_HOUSES.find((h) => h.id === 'dischmastrasse-19');
-const HF = houseFrame(HOUSE);
-const houseToWorld = (lx, lz) => ({ x: HF.cx + HF.u[0] * lx + HF.v[0] * lz, z: HF.cz + HF.u[1] * lx + HF.v[1] * lz });
-// The path: south of the house, from inside the street fence (local x -6.4; the fence runs at ~-7.6) to past the
-// stair's foot (x 7.0), 3.2 m wide
-// (local z 6.3 to 9.5, clear of the lean-to's roof); the margin round it takes the heaps (not to the north: the house)
-export const SHOVEL = {
-  depth: 0.3, // m of fresh snow
-  cell: 0.25,
-  margin: 2.5,
-  size: { u: 13.4, v: 3.2 },
-  bladeHalfW: 0.32, bladeAhead: 0.7, bladeHalfL: 0.16, // the pusher's blade: 0.64 m wide, 0.7 m in front of the feet
-  capacity: 0.16, // m³ on the blade before it has to be thrown
-  throwS: 0.55, // s a throw takes (no scraping meanwhile)
-  throwReach: 3.4, // m at most from the player to where the snow lands
-  clearAt: 0.03, // m: a cell counts as cleared
-  goal: 0.95,
-  sides: { north: false, south: true, west: false, east: true } // where the heaps may go (north: the house; west: the fence and the street)
-};
-{
-  // (the frame's u along the house's x axis; makeFrame's v = u turned clockwise = the house's z, to the south front)
-  const o = houseToWorld(-6.4, 6.3);
-  SHOVEL.frame = makeFrame(o.x, o.z, HF.u[0], HF.u[1], SHOVEL.margin);
-}
-export const SHOVEL_START = (() => { const p = houseToWorld(-5.4, 7.9); return { x: +p.x.toFixed(2), z: +p.z.toFixed(2), heading: Math.atan2(HF.u[0], HF.u[1]) }; })();
-
-export function createShovelGrid(S = SHOVEL) {
-  const cols = Math.round((S.size.u + 2 * S.margin) / S.cell), rows = Math.round((S.size.v + 2 * S.margin) / S.cell);
-  const g = createGrid(cols, rows, S.cell);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const u = (i + 0.5) * S.cell - S.margin, v = (j + 0.5) * S.cell - S.margin;
-    const inside = u >= 0 && u <= S.size.u && v >= 0 && v <= S.size.v;
-    const k = j * cols + i;
-    g.mask[k] = inside ? MASK_TARGET : MASK_MARGIN;
-    g.h[k] = S.depth; // (the margin too: the snow lies everywhere; the heaps grow on it)
-  }
-  return g;
-}
-
-/** Where a throw from (u, v) lands: the nearest allowed edge of the path, 0.7 m beyond it (grid metres) */
-export function throwTarget(u, v, S = SHOVEL) {
-  const m = S.margin, U = S.size.u + m, V = S.size.v + m;
-  const opts = [];
-  if (S.sides.south) opts.push({ d: V - v, u, v: V + 0.7 });
-  if (S.sides.north) opts.push({ d: v - m, u, v: m - 0.7 });
-  if (S.sides.west) opts.push({ d: u - m, u: m - 0.7, v });
-  if (S.sides.east) opts.push({ d: U - u, u: U + 0.7, v });
-  opts.sort((a, b) => a.d - b.d);
-  const t = opts[0];
-  // (no further than the reach: a throw from the far side of the path falls short, onto the path)
-  const dx = t.u - u, dv = t.v - v, L = Math.hypot(dx, dv);
-  const k = L > S.throwReach ? S.throwReach / L : 1;
-  return { u: u + dx * k, v: v + dv * k };
-}
-
-export const createShovel = () => ({ load: 0, throwT: 0, throwTo: null, throwLoad: 0, throws: 0, moved: 0 });
-
-/**
- * One step of the shovel. p: { u, v } the player in the grid, f: { u, v } its facing (unit), speed (m/s), hold (the
- * key). Returns 'throw' when a throw starts, 'land' when its snow comes down, else null.
- */
-export function stepShovel(sh, g, p, f, speed, hold, dt, S = SHOVEL) {
-  let ev = null;
-  if (sh.throwT > 0) {
-    const before = sh.throwT;
-    sh.throwT -= dt;
-    if (before > S.throwS * 0.35 && sh.throwT <= S.throwS * 0.35) { depositHeap(g, sh.throwTo.u, sh.throwTo.v, sh.throwLoad, 0.75); ev = 'land'; }
-    if (sh.throwT > 0) return ev;
-    sh.throwT = 0;
-  }
-  if (hold && speed > 0.15) {
-    const area = g.cell * g.cell;
-    forCellsInBox(g, p.u + f.u * S.bladeAhead, p.v + f.v * S.bladeAhead, f.u, f.v, S.bladeHalfL, S.bladeHalfW, (k, i, j) => {
-      const room = (S.capacity - sh.load) / area;
-      if (room <= 0 || g.h[k] <= 0) return;
-      const take = Math.min(g.h[k], room);
-      g.h[k] -= take;
-      sh.load += take * area;
-      touch(g, i, j);
-    });
-  }
-  if (sh.load >= S.capacity - 1e-6 || (!hold && sh.load > 0.004)) {
-    sh.throwTo = throwTarget(p.u, p.v, S);
-    sh.throwLoad = sh.load;
-    sh.load = 0;
-    sh.throwT = S.throwS;
-    sh.throws++;
-    ev = 'throw';
-  }
-  return ev;
-}
-
-export const shovelCleared = (g, S = SHOVEL) => gridFraction(g, (h) => h <= S.clearAt);
-
-/** A bot along the path in rows (the calibration, the tests): the waypoints in grid metres */
-export function shovelBotPath(S = SHOVEL) {
-  const m = S.margin, pts = [];
-  const rows = Math.ceil(S.size.v / (S.bladeHalfW * 2 - 0.08));
-  for (let r = 0; r < rows; r++) {
-    const v = m + Math.min(S.size.v - S.bladeHalfW + 0.04, S.bladeHalfW - 0.04 + r * (S.bladeHalfW * 2 - 0.08));
-    const a = m - S.bladeAhead + 0.1, b = m + S.size.u - S.bladeAhead + 0.3;
-    pts.push(r % 2 ? [b, v, a, v] : [a, v, b, v]);
-  }
-  return pts;
-}
-
-const SHOVEL_ID = 'snow-shovel';
-export const SNOW_SHOVEL_MISSION = {
-  id: SHOVEL_ID,
-  title: 'Snow shovelling at Dischmastrasse',
-  intro: 'Thirty centimetres of fresh snow overnight in Davos Dorf. Clear the access path of the larch chalet at Dischmastrasse 19, from the street to the stair at the door. Hold Space (or the Shovel button) and walk: the pusher scrapes the snow up; when it is full you throw it aside onto a heap in the garden (it happens by itself, and when you let go). At least 95 % of the path has to be clear.',
-  mode: 'person',
-  season: 'winter',
-  time: 'midday',
-  features: ['shovel'],
-  props: [],
-  colour: '#5aa9e6',
-  icon: 'shovel',
-  // (an ideal bot along the path in rows at 1.6 m/s: ~2:00, shovelBotPath; the scripted run in the game with its
-  // sweeping up of the last patches 3:15)
-  bonusMs: 165000,
-  medals: { gold: 165000, silver: 225000, bronze: 330000 },
-  timeLimitMs: 600000,
-  finish: 'The path is clear down to the gravel, the heaps stand in the garden. A coffee in the Stube is earned.',
-  start: SHOVEL_START,
-  createState() { return { cleared: 0, load: 0, throws: 0, penaltyMs: 0 }; },
-  objectives: [0.5, SHOVEL.goal].map((goal, k) => ({
-    id: k ? 'all' : 'half',
-    title: k ? 'Clear the whole path' : 'Clear half of the path',
-    check(ctx, state) {
-      if (ctx.t > SNOW_SHOVEL_MISSION.timeLimitMs) return { done: false, fail: 'Too slow: the postman has already slipped on the path.', text: '', progress: state.cleared, target: null, hint: null };
-      const blade = state.load > 0 ? Math.round((state.load / SHOVEL.capacity) * 100) : null;
-      return {
-        done: state.cleared >= goal,
-        progress: state.cleared / SHOVEL.goal,
-        text: msg('Path cleared {a} of {b}{load}', (q) => `Weg geräumt: ${q.a} von ${q.b}${q.blade !== null ? ` · Schaufel ${q.blade} %` : ''}`,
-          { a: pct(state.cleared), b: pct(SHOVEL.goal), load: blade !== null ? ` · blade ${blade} %` : '', blade }),
-        target: null,
-        hint: ctx.mode !== 'person' ? 'On foot!' : state.load === 0 && state.cleared < 0.02 ? 'Hold Space and walk along the path' : null
-      };
-    }
-  })),
-  summary(state) { return [msg('{n} shovels thrown onto the heaps · {p} of the path cleared', '{n} Schaufeln auf die Haufen geworfen · {p} des Wegs geräumt', { n: state.throws, p: pct(state.cleared) })]; }
-};
-
-// =====================================================================================================================
 // 2. Schneeschleuder: the Bündastrasse in Davos Dorf (OSM w26127856, residential, 6 m), its first 300 m from the
 // Dischmastrasse to the east
 export const BUENDA_ROAD = [744, -1121.9, 779.7, -1125.2, 784.1, -1126.2, 857.9, -1152.6, 867.9, -1155, 870.2, -1155.4, 875.2, -1156, 878.9, -1156, 963.9, -1147.9, 999.8, -1144.5, 1054.1, -1139.5];
@@ -339,11 +164,7 @@ export const BLOWER = {
   ahead: 2.0, halfL: 0.35, // the auger 2 m in front of the blower's centre
   chokeSpeed: 3.6, // m/s: faster, the auger chokes and leaves snow behind
   clearAt: 0.05,
-  goal: 0.95,
   throwSide: 9, throwAhead: 3, // m: where the chute's snow lands (to the side, a little ahead)
-  buryRadius: 3.2, // m round a parked car: snow landing there buries it
-  buryRate: 2, // s of penalty a second of burying
-  hitMs: 10000,
   body: { halfW: 1.25, halfL: 2.6 } // the blower with its auger, for the collisions with the parked cars
 };
 // (three cars parked half on the kerb: on the right going out, on the left, on the right again)
@@ -422,168 +243,9 @@ export function chuteLanding(p, a, side, B = BLOWER) {
   return { s: p.s + ca * B.throwAhead - sa * side * B.throwSide, d: p.d + sa * B.throwAhead + ca * side * B.throwSide };
 }
 
-const BLOWER_ID = 'snow-blower';
-export const SNOW_BLOWER_MISSION = {
-  id: BLOWER_ID,
-  title: 'Snow blower on the Bündastrasse',
-  intro: 'Forty centimetres overnight: the Werkhof sends you out with the rotary snow blower. Clear the Bündastrasse in Davos Dorf, 300 m from the Dischmastrasse, kerb to kerb: up one side, turn, back down the other. The auger is 2.8 m wide and chokes when you drive faster than 13 km/h. Mind the parked cars: hitting one costs 10 s, and the chute (V turns it to the other side) must not bury them.',
-  mode: 'car',
-  season: 'winter',
-  time: 'midday',
-  features: ['workVehicle', 'snowBlower'],
-  props: [],
-  vehicle: 'blower',
-  colour: '#f28c28',
-  icon: 'snowblower',
-  // (two passes of 300 m at ~3.5 m/s and a turn: ~3:20 by bot; a human swerving round the cars a little more)
-  bonusMs: 225000,
-  medals: { gold: 225000, silver: 300000, bronze: 420000 },
-  timeLimitMs: 900000,
-  finish: 'The Bündastrasse is black again, the snow lies in the gardens and not on the cars. The first post bus can come.',
-  get start() { const p = routePoint(createBlowerRoute(), 6, -1.2); return { x: +p.x.toFixed(2), z: +p.z.toFixed(2), heading: p.heading }; },
-  createState() { return { cleared: 0, hits: 0, buried: 0, penaltyMs: 0, choke: false, chute: -1, s: 0 }; },
-  objectives: [0.5, BLOWER.goal].map((goal, k) => ({
-    id: k ? 'all' : 'half',
-    title: k ? 'Clear the whole road' : 'Clear the first half',
-    check(ctx, state) {
-      if (ctx.t > SNOW_BLOWER_MISSION.timeLimitMs) return { done: false, fail: 'The morning traffic is stuck in the snow: too slow.', text: '', progress: state.cleared, target: null, hint: null };
-      const buried = state.buried > 0.5 ? Math.round(state.buried) : null;
-      const pen = state.hits || buried !== null ? ` · ${state.hits} hit${state.hits === 1 ? '' : 's'}${buried !== null ? `, cars buried ${buried} s` : ''}` : '';
-      const penDe = pen && ` · ${state.hits} Treffer${buried !== null ? `, Autos ${buried} s lang zugeschüttet` : ''}`;
-      const hint = ctx.mode !== 'car' ? 'Back into the blower' : state.burying ? 'You are burying a parked car: V turns the chute!' : state.choke ? 'Too fast: the auger chokes and leaves snow' : null;
-      return { done: state.cleared >= goal, progress: state.cleared / BLOWER.goal, text: msg('Road cleared {a} of {b}{pen}', 'Strasse geräumt: {a} von {b}{penDe}', { a: pct(state.cleared), b: pct(BLOWER.goal), pen, penDe }), target: null, hint };
-    }
-  })),
-  summary(state) {
-    return [msg('{n} parked car{s} hit (+{a} s) · cars buried for {b} s (+{c} s)', (q) => `${q.n} ${q.n === 1 ? 'parkiertes Auto' : 'parkierte Autos'} angefahren (+${q.a} s) · Autos ${q.b} s lang zugeschüttet (+${q.c} s)`,
-      { n: state.hits, s: state.hits === 1 ? '' : 's', a: (state.hits * BLOWER.hitMs) / 1000, b: Math.round(state.buried), c: Math.round(state.buried * BLOWER.buryRate) })];
-  }
-};
-
-// =====================================================================================================================
-// 3. Rasenmähen: a lawn in the Kurpark (Davos Platz), between the trees of the park's west wood and the spruces by
-// the Carl-Dorno-Weg (OSM park "Kurpark"; the open lawn x -74..-52, z -459..-445)
-export const MOWER = {
-  x0: -74, z0: -459, size: { u: 22, v: 14 },
-  cell: 0.5,
-  deckHalfW: 0.65, deckAhead: 0.15, deckHalfL: 0.42, // the cutting deck: 1.3 m wide, under the middle of the mower
-  bodyHalfW: 0.55, bodyHalfL: 0.95, // the wheels' footprint (the beds)
-  beds: [{ x: -67.5, z: -453.5, r: 1.6 }, { x: -57.5, z: -449.5, r: 1.3 }],
-  bedMs: 2000, // a trodden patch of a bed
-  goal: 0.93
-};
-MOWER.frame = makeFrame(MOWER.x0, MOWER.z0, 1, 0, 0);
-// (makeFrame's v = u turned clockwise: for u = +x that is (0, 1)... (-uz, ux) = (0, 1): +z, south)
-
-export function createLawnGrid(M = MOWER) {
-  const cols = Math.round(M.size.u / M.cell), rows = Math.round(M.size.v / M.cell);
-  const g = createGrid(cols, rows, M.cell);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const k = j * cols + i;
-    const w = M.frame.toWorld((i + 0.5) * M.cell, (j + 0.5) * M.cell);
-    g.h[k] = 1;
-    const d = Math.min(...M.beds.map((b) => Math.hypot(w.x - b.x, w.z - b.z) - b.r));
-    // (the bed itself; a ring of 0.5 m round it the deck cannot reach without the wheels on the bed: not counted)
-    g.mask[k] = d <= 0.15 ? MASK_BLOCKED : d <= 0.65 ? MASK_MARGIN : MASK_TARGET;
-  }
-  return g;
-}
-
-/**
- * One step of the mower: p = { u, v } its centre in the grid, f = { u, v } its facing, speed. Cuts the grass under the
- * deck (the stripe by the pass's direction); returns the bed cells newly trodden
- */
-export function stepMower(g, p, f, speed, M = MOWER) {
-  if (Math.abs(speed) < 0.1) return 0;
-  // (the stripe: the pass's direction along the lawn's long axis, or across it when the pass runs that way)
-  const stripe = Math.abs(f.u) >= Math.abs(f.v) ? (f.u >= 0 ? 1 : 2) : (f.v >= 0 ? 3 : 4);
-  // (a cell whose middle is within a hand's breadth of the deck's edge counts: the blades' wind lays the edge down)
-  forCellsInBox(g, p.u + f.u * M.deckAhead, p.v + f.v * M.deckAhead, f.u, f.v, M.deckHalfL, M.deckHalfW + 0.12, (k, i, j) => {
-    if (g.mask[k] === MASK_BLOCKED) return;
-    if (g.h[k] > 0 || g.dir[k] !== stripe) { g.h[k] = 0; g.dir[k] = stripe; touch(g, i, j); }
-  });
-  let trodden = 0;
-  forCellsInBox(g, p.u, p.v, f.u, f.v, M.bodyHalfL, M.bodyHalfW, (k, i, j) => {
-    if (g.mask[k] === MASK_BLOCKED && g.h[k] > 0) { g.h[k] = 0; trodden++; touch(g, i, j); }
-  });
-  return trodden;
-}
-
-export const lawnMown = (g) => gridFraction(g, (h) => h <= 0);
-
-/** A bot's passes over the lawn (the calibration): rows along u, `spacing` m apart */
-export function mowerBotPath(M = MOWER, spacing = 1.1) {
-  const pts = [];
-  const rows = Math.ceil(M.size.v / spacing);
-  for (let r = 0; r < rows; r++) {
-    const v = Math.min(M.size.v - M.deckHalfW + 0.05, M.deckHalfW - 0.05 + r * spacing);
-    pts.push(r % 2 ? [M.size.u + 0.6, v, -0.6, v] : [-0.6, v, M.size.u + 0.6, v]);
-  }
-  return pts;
-}
-
-const LAWN_ID = 'lawn-mowing';
-export const LAWN_MISSION = {
-  id: LAWN_ID,
-  title: 'Mowing the Kurpark lawn',
-  intro: 'The Kurpark in Davos Platz has a concert on Sunday: the lawn by the Carl-Dorno-Weg needs cutting. Drive the ride-on mower over it in lanes (the cut grass shows its stripes) until 93 % are short. The two flower beds of the Stadtgärtnerei stay as they are: every trodden patch costs 2 s.',
-  mode: 'car',
-  season: 'summer',
-  time: 'midday',
-  features: ['workVehicle', 'mower'],
-  props: [],
-  vehicle: 'mower',
-  colour: '#4caf50',
-  icon: 'mower',
-  // (lanes 1.1 m apart at the mower's 2.6 m/s and a turn at each end: ~3:15 by an ideal bot; the scripted run in the
-  // game, clumsy at the turns, 4:25 plus the beds it drove through)
-  bonusMs: 240000,
-  medals: { gold: 240000, silver: 330000, bronze: 450000 },
-  timeLimitMs: 900000,
-  finish: 'The lawn lies in neat stripes, the beds are whole. The band can come.',
-  start: { x: -76.5, z: -452, heading: Math.PI / 2 },
-  createState() { return { mown: 0, trodden: 0, penaltyMs: 0 }; },
-  objectives: [0.5, MOWER.goal].map((goal, k) => ({
-    id: k ? 'all' : 'half',
-    title: k ? 'Mow the whole lawn' : 'Mow half of the lawn',
-    check(ctx, state) {
-      if (ctx.t > LAWN_MISSION.timeLimitMs) return { done: false, fail: 'The concert starts and the grass is still high.', text: '', progress: state.mown, target: null, hint: null };
-      const c = MOWER.frame.toWorld(MOWER.size.u / 2, MOWER.size.v / 2);
-      const far = Math.hypot(ctx.x - c.x, ctx.z - c.z) > 22;
-      return {
-        done: state.mown >= goal, progress: state.mown / MOWER.goal, text: state.trodden ? msg('Lawn mown {a} of {b} · beds trodden {n} (+{s} s)', 'Rasen gemäht: {a} von {b} · Beete zertrampelt {n} (+{s} s)', { a: pct(state.mown), b: pct(MOWER.goal), n: state.trodden, s: (state.trodden * MOWER.bedMs) / 1000 }) : msg('Lawn mown {a} of {b}', 'Rasen gemäht: {a} von {b}', { a: pct(state.mown), b: pct(MOWER.goal) }),
-        target: far ? { x: c.x, z: c.z, r: 4 } : null,
-        hint: ctx.mode !== 'car' ? 'Back onto the mower' : state.onBed ? 'Off the flower bed!' : null
-      };
-    }
-  })),
-  summary(state) { return [msg('{n} bed patch{es} trodden (+{s} s)', (q) => `${q.n} ${q.n === 1 ? 'Beet' : 'Beete'} zertrampelt (+${q.s} s)`, { n: state.trodden, es: state.trodden === 1 ? '' : 'es', s: (state.trodden * MOWER.bedMs) / 1000 })]; }
-};
-
-// =====================================================================================================================
-// 4. Kehrichtentsorgung: from the KMA (Kehrichtmehrzweckanlage Davos, Clavadelerstrasse 4, OSM w127946886) through the
-// Hof quarter: up the Hofstrasse, the Maienstrasse, down the Obere Hofstrasse and the Hofstrasse back
-export const GARBAGE_LOOP = [-1188.9, 1605.8, -1163.5, 1589.6, -1161.5, 1588.1, -1145, 1574.2, -1143.2, 1572.5, -1128.3, 1555.8, -1126.6, 1553.6, -1112.5, 1531.8, -1097.2, 1502.7, -1059.8, 1431.7, -1049.7, 1406.8, -1031.3, 1361.3, -1013.6, 1312.9, -996.5, 1255.1, -937.4, 1276.7, -994.2, 1419, -1049.7, 1406.8];
-export const GARBAGE = {
-  kma: { x: -1213, z: 1612, r: 9 }, // the forecourt by the KMA's east front (the Brüchweg)
-  stopRadius: 5.5, // m from the truck's tail to the point
-  stopSpeed: 0.8, // m/s: standing
-  loadS: 3.2, // s the crew needs at a point
-  unloadS: 4,
-  missMs: 45000,
-  rear: 3.6 // m from the truck's centre to its tail
-};
-// (the points: arc length along GARBAGE_LOOP and the side, 4.3 m off the line: on the verge, clear of the houses)
-const STOP_PLACES = [[45, -1, 'bags'], [100, -1, 'container'], [215, -1, 'bags'], [290, -1, 'container'], [345, -1, 'bags'], [440, 1, 'container'], [500, -1, 'bags'], [545, -1, 'container'], [600, -1, 'bags'], [650, -1, 'container']];
-export function garbageStops(loop = makeRoute(GARBAGE_LOOP)) {
-  return STOP_PLACES.map(([s, side, kind], i) => {
-    const p = routePoint(loop, s, side * 4.3);
-    return { i, x: +p.x.toFixed(1), z: +p.z.toFixed(1), heading: p.heading, kind, n: kind === 'bags' ? 3 + (i % 3) : 1 };
-  });
-}
-
-/** One step of the round: the truck { x, z, heading, speed }; the state's stops loaded where the truck stands still */
-export function stepGarbage(state, truck, dt, G = GARBAGE) {
+/** A round of collection points (js/missions-data-rural.js, the green waste): the truck { x, z, heading, speed }; the state's stops are loaded
+ *  where it stands still with its tail beside them. `G`: { rear, stopSpeed, stopRadius, loadS } */
+export function stepGarbage(state, truck, dt, G) {
   const tx = truck.x - Math.sin(truck.heading) * G.rear, tz = truck.z - Math.cos(truck.heading) * G.rear;
   const still = Math.abs(truck.speed) < G.stopSpeed;
   state.loading = null;
@@ -599,119 +261,6 @@ export function stepGarbage(state, truck, dt, G = GARBAGE) {
   return null;
 }
 
-const GARBAGE_ID = 'garbage-run';
-export const GARBAGE_MISSION = {
-  id: GARBAGE_ID,
-  title: 'Refuse round in Davos Platz',
-  intro: 'Tuesday is refuse day in the Hof quarter. Take the refuse truck from the KMA on the Clavadelerstrasse up the Hofstrasse, round by the Maienstrasse and the Obere Hofstrasse and back: stop with the tail at each of the ten collection points (the crew loads the bags and empties the containers while you stand), then unload at the KMA. Every point left out costs 45 s.',
-  mode: 'car',
-  season: null,
-  time: 'midday',
-  features: ['workVehicle', 'garbageRound'],
-  props: [],
-  vehicle: 'garbage',
-  colour: '#7c8b3a',
-  icon: 'garbage',
-  // (the loop is 680 m and as much back down: ~1.1 km at ~7 m/s with ten stops of 3.2 s: ~3:30 by a careful bot)
-  bonusMs: 240000,
-  medals: { gold: 240000, silver: 330000, bronze: 480000 },
-  finish: 'The press has swallowed the quarter\'s rubbish, the truck tips its load in the KMA. The Hof quarter is tidy for another week.',
-  start: { x: -1203.5, z: 1611.5, heading: Math.atan2(-1188.9 + 1203.5, 1605.8 - 1611.5) },
-  createState() {
-    return { stops: garbageStops().map((s) => ({ ...s, done: false, t: 0 })), collected: 0, missed: 0, penaltyMs: 0, loading: null, unloadT: 0, atKma: false };
-  },
-  update(ctx, state) {
-    state.atKma = Math.hypot(ctx.x - GARBAGE.kma.x, ctx.z - GARBAGE.kma.z) <= GARBAGE.kma.r;
-  },
-  objectives: [
-    {
-      id: 'collect',
-      title: 'Empty the collection points',
-      check(ctx, state) {
-        const left = state.stops.filter((s) => !s.done);
-        // back at the KMA with points left out: the round is over, each one missed costs its 45 s
-        if (state.atKma && state.collected > 0 && left.length && Math.abs(ctx.speed) < 1) {
-          state.missed = left.length;
-          state.penaltyMs = state.missed * GARBAGE.missMs;
-          return { done: true, progress: 1, text: msg('{n} point{s} left out (+{t} s)', (q) => `${q.n} ${q.n === 1 ? 'Sammelstelle' : 'Sammelstellen'} ausgelassen (+${q.t} s)`, { n: left.length, s: left.length === 1 ? '' : 's', t: (left.length * GARBAGE.missMs) / 1000 }), target: null, hint: null };
-        }
-        let next = null, bd = Infinity;
-        for (const s of left) { const d = Math.hypot(s.x - ctx.x, s.z - ctx.z); if (d < bd) { bd = d; next = s; } }
-        const loading = state.loading;
-        const text = collectedText(state, next ? fmtDist(bd) : null);
-        const hint = ctx.mode !== 'car' ? 'Back into the truck' : loading ? msg('Loading … {p} %', 'Laden … {p} %', { p: Math.round((loading.t / GARBAGE.loadS) * 100) }) : next && bd < 14 ? 'Stop with the tail at the bins' : null;
-        return { done: !left.length, progress: state.collected / state.stops.length, text, target: next ? { x: next.x, z: next.z, r: 2.5 } : null, hint };
-      }
-    },
-    {
-      id: 'unload',
-      title: 'Unload at the KMA',
-      check(ctx, state) {
-        if (state.atKma && Math.abs(ctx.speed) < GARBAGE.stopSpeed) state.unloadT += ctx.dt;
-        const d = Math.hypot(ctx.x - GARBAGE.kma.x, ctx.z - GARBAGE.kma.z);
-        return {
-          done: state.unloadT >= GARBAGE.unloadS, progress: state.unloadT / GARBAGE.unloadS,
-          text: state.atKma ? msg('Unloading … {pct} %', 'Abladen … {pct} %', { pct: Math.round((state.unloadT / GARBAGE.unloadS) * 100) }) : msg('To the KMA · {d}', 'Zur KMA · {d}', { d: fmtDist(d) }),
-          target: { x: GARBAGE.kma.x, z: GARBAGE.kma.z, r: GARBAGE.kma.r, style: 'pad' }, hint: state.atKma ? 'Stand still while the press empties' : null
-        };
-      }
-    }
-  ],
-  summary(state) {
-    return [msg('{a} of {b} collection points emptied{missed}', (q) => `${q.a} von ${q.b} Sammelstellen geleert${q.n ? ` · ${q.n} ausgelassen (+${q.s} s)` : ''}`,
-      { a: state.collected, b: state.stops.length, missed: state.missed ? ` · ${state.missed} left out (+${(state.missed * GARBAGE.missMs) / 1000} s)` : '', n: state.missed, s: (state.missed * GARBAGE.missMs) / 1000 })];
-  }
-};
-
-// =====================================================================================================================
-// 5. Alpenrosen: the open slope below the Strelaberg (Schatzalp-Strela), just above the forest's edge (swissTLM3D:
-// forest from x > -1450 at z -1050 and below z -1000), 2040-2150 m
-export const ROSES = {
-  field: { x0: -1745, x1: -1575, z0: -1175, z1: -1078 },
-  count: 170,
-  bloomShare: 0.36,
-  reach: 1.4, // m from the bush
-  pickS: 0.8, // s held
-  goal: 12,
-  damageMs: 3000,
-  zone: { x: -1690, z: -1148, r: 22 }, // the protected area (Naturschutz): the lushest flowering bushes inside it
-  zoneMs: 10000,
-  seed: 0x5a7e1a
-};
-export const ROSES_START = { x: -1590, z: -1068, heading: Math.atan2(-1640 + 1590, -1120 + 1068) };
-
-/** The bushes: [{ i, x, z, size, bloom, inZone, picked }] (deterministic) */
-export function createRoseBushes(R = ROSES) {
-  const rnd = mulberry32(R.seed);
-  const out = [];
-  let tries = 0;
-  while (out.length < R.count && tries++ < R.count * 20) {
-    // (in clumps: a centre, then a few round it, as the rhododendron grows)
-    const cx = R.field.x0 + rnd() * (R.field.x1 - R.field.x0), cz = R.field.z0 + rnd() * (R.field.z1 - R.field.z0);
-    const n = 2 + Math.floor(rnd() * 4);
-    for (let k = 0; k < n && out.length < R.count; k++) {
-      const a = rnd() * Math.PI * 2, d = rnd() * 4;
-      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-      if (x < R.field.x0 || x > R.field.x1 || z < R.field.z0 || z > R.field.z1) continue;
-      if (out.some((b) => Math.hypot(b.x - x, b.z - z) < 2.3)) continue;
-      const inZone = Math.hypot(x - R.zone.x, z - R.zone.z) <= R.zone.r;
-      out.push({ i: out.length, x: +x.toFixed(2), z: +z.toFixed(2), size: 0.7 + rnd() * 0.6, bloom: rnd() < (inZone ? 0.75 : R.bloomShare), inZone, picked: false, damaged: false });
-    }
-  }
-  return out;
-}
-
-/** The nearest bush not yet touched within reach of (x, z), or null */
-export function nearestBush(bushes, x, z, reach = ROSES.reach) {
-  let best = null, bd = reach;
-  for (const b of bushes) {
-    if (b.picked || b.damaged) continue;
-    const d = Math.hypot(b.x - x, b.z - z);
-    if (d < bd) { bd = d; best = b; }
-  }
-  return best;
-}
-
 /** Holding the key at a bush: { bush, t } in state.picking; returns 'picked' | 'damaged' | null */
 export function stepPicking(state, bush, hold, dt, pickS) {
   if (!hold || !bush) { state.picking = null; return null; }
@@ -721,61 +270,6 @@ export function stepPicking(state, bush, hold, dt, pickS) {
   state.picking = null;
   return 'done';
 }
-
-const ROSES_ID = 'alpine-roses';
-export const ALPINE_ROSES_MISSION = {
-  id: ROSES_ID,
-  title: 'Alpine roses below the Strelaberg',
-  intro: 'July, and the Alpenrosen are out on the slopes below the Strelaberg, just above the forest. Pick a small bouquet of 12 flowering sprigs: walk up to a bush in flower and hold Space (or Pick). Leave the bushes without flowers alone (+3 s for a damaged one), and keep out of the fenced nature reserve, however red it is in there (+10 s each time you step in). Then back down to where you started.',
-  mode: 'person',
-  season: 'summer',
-  time: 'golden',
-  features: ['alpineRoses'],
-  props: [],
-  colour: '#e0457b',
-  icon: 'flower',
-  // (a scripted run in the game from bush to bush, the nearest flowering one outside the reserve each time: 1:24)
-  bonusMs: 120000,
-  medals: { gold: 120000, silver: 165000, bronze: 240000 },
-  timeLimitMs: 600000,
-  finish: 'A bouquet of Alpenrosen, deep pink against the grey of the Strela. It goes into a jar on the table of the Schatzalp hut.',
-  start: ROSES_START,
-  createState() { return { bushes: createRoseBushes(), picked: 0, damaged: 0, entries: 0, inZone: false, picking: null, penaltyMs: 0 }; },
-  update(ctx, state) {
-    const z = ROSES.zone;
-    const inside = Math.hypot(ctx.x - z.x, ctx.z - z.z) <= z.r;
-    if (inside && !state.inZone && ctx.t > 0) { state.entries++; state.penaltyMs += ROSES.zoneMs; }
-    state.inZone = inside;
-  },
-  objectives: [
-    {
-      id: 'pick',
-      title: 'Pick 12 flowering sprigs',
-      check(ctx, state) {
-        if (ctx.t > ALPINE_ROSES_MISSION.timeLimitMs) return { done: false, fail: 'The sun is down behind the Strela: too slow.', text: '', progress: state.picked / ROSES.goal, target: null, hint: null };
-        const b = nearestBush(state.bushes, ctx.x, ctx.z, 3.5);
-        const zone = state.entries ? (state.entries * ROSES.zoneMs) / 1000 : 0, hurt = state.damaged ? (state.damaged * ROSES.damageMs) / 1000 : 0;
-        const pen = state.entries || state.damaged ? ` · ${state.entries ? `reserve ${state.entries}× (+${zone} s)` : ''}${state.entries && state.damaged ? ', ' : ''}${state.damaged ? `${state.damaged} damaged (+${hurt} s)` : ''}` : '';
-        const penDe = pen && ` · ${state.entries ? `Schutzgebiet ${state.entries}× (+${zone} s)` : ''}${state.entries && state.damaged ? ', ' : ''}${state.damaged ? `${state.damaged} beschädigt (+${hurt} s)` : ''}`;
-        const hint = state.inZone ? 'Nature reserve: out of here!' : state.picking ? picking(state.picking.t / ROSES.pickS)
-          : b && Math.hypot(b.x - ctx.x, b.z - ctx.z) <= ROSES.reach ? (b.bloom ? 'In flower: hold Space to pick' : 'No flowers on this one: leave it') : null;
-        // (the way to the field from afar)
-        const f = ROSES.field, cx = (f.x0 + f.x1) / 2, cz = (f.z0 + f.z1) / 2;
-        const far = ctx.x < f.x0 - 10 || ctx.x > f.x1 + 10 || ctx.z < f.z0 - 10 || ctx.z > f.z1 + 10;
-        return { done: state.picked >= ROSES.goal, progress: state.picked / ROSES.goal, text: msg('Bouquet {n}/{of}{pen}', 'Blumenstrauss {n}/{of}{penDe}', { n: state.picked, of: ROSES.goal, pen, penDe }), target: far ? { x: cx, z: cz, r: 6 } : null, hint };
-      }
-    },
-    {
-      id: 'back',
-      title: 'Back down to the start',
-      check(ctx, state) {
-        const d = Math.hypot(ctx.x - ROSES_START.x, ctx.z - ROSES_START.z);
-        return { done: d <= 4, progress: null, text: msg('Bouquet of {n} · {d} to go', 'Blumenstrauss mit {n} Zweigen · noch {d}', { n: state.picked, d: fmtDist(d) }), target: { x: ROSES_START.x, z: ROSES_START.z, r: 4 }, hint: state.inZone ? 'Nature reserve: out of here!' : null };
-      }
-    }
-  ],
-  summary(state) { return [msg('{a} sprigs · {b} bush{es} damaged · into the reserve {c}×', (q) => `${q.a} Zweige · ${q.b} ${q.b === 1 ? 'Strauch' : 'Sträucher'} beschädigt · ${q.c}× ins Schutzgebiet`, { a: state.picked, b: state.damaged, es: state.damaged === 1 ? '' : 'es', c: state.entries })]; }
-};
 
 // =====================================================================================================================
 // 6. Pilzeln: the spruce forest at the mouth of the Dischmatal, between the Dischmastrasse and the Dischmabach
@@ -1445,4 +939,4 @@ export const SNOW_HAUL_MISSION = {
   }
 };
 
-export const WORK_MISSIONS = [SNOW_SHOVEL_MISSION, SNOW_BLOWER_MISSION, LAWN_MISSION, GARBAGE_MISSION, ALPINE_ROSES_MISSION, MUSHROOM_MISSION, CRANE_MISSION, SNOW_HAUL_MISSION];
+export const WORK_MISSIONS = [MUSHROOM_MISSION, CRANE_MISSION, SNOW_HAUL_MISSION];

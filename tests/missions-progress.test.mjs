@@ -96,10 +96,10 @@ test('storage: versioned, read back, a broken or older entry starts afresh from 
   assert.deepEqual(readProgress(storage), progress);
   // broken JSON, a wrong version: empty, or seeded from the best times
   assert.deepEqual(readProgress(memoryStorage({ [PROGRESS_KEY]: '{oops' })), emptyProgress());
-  const old = memoryStorage({ [PROGRESS_KEY]: JSON.stringify({ v: 0, missions: { x: {} } }), [BEST_TIMES_KEY]: JSON.stringify({ 'rega-rettung@night': 200000, 'rega-rettung': 170000 }) });
+  const old = memoryStorage({ [PROGRESS_KEY]: JSON.stringify({ v: 0, missions: { x: {} } }), [BEST_TIMES_KEY]: JSON.stringify({ 'dischma-loipe@night': 200000, 'dischma-loipe': 170000 }) });
   const seeded = readProgress(old, MISSIONS);
-  assert.equal(seeded.missions['rega-rettung'].medal, 'gold', 'the faster of day and night');
-  assert.equal(seeded.missions['rega-rettung'].bestMs, 170000);
+  assert.equal(seeded.missions['dischma-loipe'].medal, 'gold', 'the faster of day and night');
+  assert.equal(seeded.missions['dischma-loipe'].bestMs, 170000);
   assert.equal(Object.keys(seeded.missions).length, 1);
   // junk in an entry is cleaned
   const junk = memoryStorage({ [PROGRESS_KEY]: JSON.stringify({ v: 1, missions: { a: { medal: 'platinum', bestMs: 'x' }, b: null } }) });
@@ -150,8 +150,10 @@ test('pins: the start, or `pin` where the marker stands elsewhere (the Rega miss
   assert.ok(Math.hypot(rega.x - toeff.x, rega.z - toeff.z) > START_RADIUS * 2, 'the two Rega pins do not overlap');
   assert.ok(Math.hypot(rega.x + 1139, rega.z - 924.5) < 60, 'by the Spital pad');
   const police = getMission('toeff-unfall-polizei');
-  assert.deepEqual(missionPin(police, { promenade: { x: -580, z: 70 } }), { x: -580, z: 70 }, 'a teleport start resolves');
-  assert.deepEqual(missionPin(police), { x: -600, z: 60 });
+  assert.deepEqual(missionPin(police), { x: police.start.x, z: police.start.z }, 'the patrol starts on the pass road');
+  const teleport = { ...police, start: { teleport: 'promenade', x: -600, z: 60 } };
+  assert.deepEqual(missionPin(teleport, { promenade: { x: -580, z: 70 } }), { x: -580, z: 70 }, 'a teleport start resolves');
+  assert.deepEqual(missionPin(teleport), { x: -600, z: 60 });
 });
 
 test('reach: on foot or in the mission vehicle, inside the circle, the nearest wins, not from high above', () => {

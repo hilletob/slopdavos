@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { VEHICLES } from './missions-kit.js';
-import './missions-work.js'; // (registers VEHICLES.blower, .mower, .garbage)
+import './missions-work.js'; // (registers VEHICLES.blower)
+import './missions-mowing.js'; // (.mower)
+import './missions-refuse.js'; // (.garbage)
 import './missions-rural.js'; // (registers VEHICLES.quad)
 
 // js/race-ghosts.js

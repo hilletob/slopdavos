@@ -56,7 +56,7 @@ test('no yard of the vector ground over the Seehof Seeli (its ice read as paved 
   assert.ok(onMappedWater(DAVOS_DATA.water, 715, -1425) && !onMappedWater(DAVOS_DATA.water, 715, -1460));
   // js/vector-ground.js drops the surfaces' triangles there
   const src = readFileSync(new URL('../js/vector-ground.js', import.meta.url), 'utf8');
-  assert.match(src, /withoutWater\(withoutTrackBed\(drapeOverlay/);
+  assert.match(src, /withoutWater\(withoutCuts\(drapeOverlay/);
 });
 
 test('the town\'s water material freezes still water by its vertices, the rest by its height', () => {

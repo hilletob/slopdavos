@@ -71,7 +71,7 @@ export function buildLightning(scene, { lighting, onStrike = null } = {}) {
     }
   }
 
-  function strike(camera) {
+  function strike(camera, at = null) { // (`at`: how far off, m)
     const fwd = camera.getWorldDirection(_a);
     const ahead = Math.atan2(fwd.x, fwd.z);
     // (one in view whose lower part the mountains hide is placed again, nearer, a few times at most)
@@ -79,11 +79,12 @@ export function buildLightning(scene, { lighting, onStrike = null } = {}) {
     for (let tries = 0; tries < 4; tries++) {
       const spot = strikeSpot(Math.random(), Math.random(), Math.random(), ahead, NEAR, FAR);
       ({ angle, d } = spot);
-      if (spot.inView) d = Math.max(NEAR * 0.6, d * Math.pow(0.6, tries)); // (nearer each time: in front of the ridge)
+      if (at !== null) d = at;
+      else if (spot.inView) d = Math.max(NEAR * 0.6, d * Math.pow(0.6, tries)); // (nearer each time: in front of the ridge)
       x = camera.position.x + Math.sin(angle) * d; z = camera.position.z + Math.cos(angle) * d;
       ground = groundHeight(x, z);
       if (!Number.isFinite(ground)) ground = camera.position.y - 100;
-      if (!spot.inView) break;
+      if (!spot.inView || at !== null) break;
       _b.set(x, ground + (boltTop(ground) - ground) * 0.25, z);
       if (sightClear(camera.position, _b, groundHeight, 32)) break;
     }
@@ -140,8 +141,8 @@ export function buildLightning(scene, { lighting, onStrike = null } = {}) {
     bolt,
     /** How hard it storms (0 .. 1, js/weather.js) */
     setStorm(v) { storm = v; },
-    /** A strike at once (the debug switch: __slopdavos.lightning(hold)); `hold` seconds: its flash stands still that long */
-    strikeNow(camera, hold = 0) { strike(camera); holdUntil = hold > 0 ? clock + hold : -1; },
+    /** A strike at once (the debug switch: __slopdavos.lightning(hold); a mission's: `at` m off); `hold` seconds: its flash stands still that long */
+    strikeNow(camera, hold = 0, at = null) { strike(camera, at); holdUntil = hold > 0 ? clock + hold : -1; },
     /** Per frame */
     update(dt, camera) {
       clock += dt;

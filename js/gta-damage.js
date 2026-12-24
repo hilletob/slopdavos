@@ -8,6 +8,7 @@ import { DEPOTS } from './vehicle-depots.js';
 import { nearestDrivingPoint } from './city-config.js';
 import { isWinter } from './season.js';
 import { ParticleBatch, FX_SHARE, SlideSound } from './missions-fx.js';
+import { TyreMarks } from './tyre-marks.js';
 import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
 import { el } from './dom.js';
@@ -38,7 +39,7 @@ import {
 // The missions' vehicles (their `vehicle`, js/missions-kit.js VEHICLES) as kinds of js/vehicle-specs.js DYNAMICS
 const MISSION_KINDS = {
   ambulance: 'ambulance', postVan: 'pv5', plough: 'plough', quad: 'quad', bioTruck: 'truck', garbage: 'hgv', snowfarmTipper: 'hgv',
-  blower: 'blower', mower: 'mower', zamboni: 'resurfacer'
+  blower: 'blower', mower: 'mower', zamboni: 'resurfacer', patrol: 'police'
 };
 const SMOKE_FROM = 0.6;
 const POST_MASS = 450; // (kg: what a lamp post is worth before it breaks off)
@@ -203,7 +204,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     if (worn.run && worn.run.phase !== 'running' && worn.run.phase !== 'ready') return;
     const own = playerMass('car', car.dims), hitCar = struck(other);
     if (hitCar) { mass = hitCar.mass; ram(hitCar, x, z, -nx, -nz, speed, ownDeltaV(speed, hitCar.mass, own)); }
-    const felt = blow(speed, ownDeltaV(speed, own, kind === 'post' ? POST_MASS : mass), own), look = merger.add(felt.dv, 0, clock), amount = look * felt.share;
+    const felt = blow(speed, ownDeltaV(speed, own, kind === 'post' ? POST_MASS : mass), own), look = merger.add(felt.dv, 0, clock), amount = look * felt.share * (worn.run?.def.tough ?? 1); // (`tough`: a mission of hard driving, whose vehicle bears more: js/missions-data-polizei.js)
     if (!(look > 0)) return;
     debris(x, car.position.y, z, nx, nz, look, car.speed);
     const d = worn.holder.damage ||= newDamage(), was = d.total;
@@ -343,10 +344,20 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   // Sideways on its wheels over a hard dry road: the tyres
   function stepSqueal() {
     if (cm.activeMode !== 'car' || car.airborne || car.tip?.down) return;
-    const slide = Math.abs((car.vx || 0) * Math.cos(car.heading) - (car.vz || 0) * Math.sin(car.heading));
+    const slide = car.skid || 0;
     if (slide < 1.8) return;
     const mu = cm.groundUnder(car.position.x, car.position.z, under)?.mu ?? 0;
     if (mu > 0.7) squeal.set((slide - 1.4) / 6, 0.92 + 0.16 * Math.min(1, slide / 10));
+  }
+  // What the sliding tyres leave: marks, smoke, snow, dust (js/tyre-marks.js)
+  let marks = null;
+  const on = { paved: true, winter: false, wet: 0 };
+  const puff = (p) => (smoke ??= new ParticleBatch(scene, { max: QUALITY.mobile ? 24 : 110 })).spawn(p);
+  function stepMarks(dt) {
+    if (cm.activeMode !== 'car' || !(car.skid > 1)) { if (marks) marks.last[0] = marks.last[1] = null; return; }
+    on.paved = cm.groundUnder(car.position.x, car.position.z, under)?.paved ?? true; on.winter = isWinter(); on.wet = weather?.()?.wet || 0;
+    const base = (car.drive?.wheelbase ?? 2.46) / 2, y = car.position.y;
+    (marks ??= new TyreMarks(scene)).step(dt, car, { half: (car.dims?.halfW ?? 0.93) * 0.8, axle: base, ground: (x, z) => cm.getGroundHeight(x, z, 'car', y), on, spawn: puff, share: FX_SHARE });
   }
   function stepGrind(dt) {
     const v = Math.hypot(car.speed, car.vx || 0, car.vz || 0), side = car.tip?.down;
@@ -494,6 +505,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
       stepRammed();
       stepGrind(dt);
       stepSqueal();
+      stepMarks(dt);
       stepSmoke(dt, camera);
       renderPrompt();
     },

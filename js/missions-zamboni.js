@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { texture, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, positionLocal, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { EISSTADION, stadiumFacets, stadiumVerge } from './landmark-buildings-data.js';
 import { RINK, rinkWorld, rinkLocal } from './missions-data-ice.js';
@@ -20,8 +20,8 @@ import { el } from './dom.js';
 // The runtime of js/missions-data-zamboni.js (ZAMBONI_FEATURES, merged into js/missions.js FEATURES):
 //   zamboni — the Eisstadion in the second intermission: the rink (js/missions-ice.js, as the penalty shoot-out's: the
 //             ice with its markings, the boards and the glass, the stands up to the roof) with the resurfacer's gate in
-//             the west end boards and its tunnel, the crowd in the stands (one instanced mesh of seated figures in HCD
-//             yellow and blue, the seats left empty by those queueing for a beer), the video cube over centre ice
+//             the west end boards and its tunnel, the crowd in the stands (instanced figures in HCD yellow and blue, the
+//             same as in the match: they cheer the ice as it gets done, a wave goes round), the video cube over centre ice
 //             with the score and the intermission's clock. The ice's state is a small texture over the markings (a
 //             texel a 0.5 m cell: rough and scratched, the warm film, puddles) that a node material blends with a
 //             scratch pattern. The resurfacer is js/missions-rink.js's model in the Eisstadion's lettering; the
@@ -175,23 +175,28 @@ function spectatorGeometry(hat) {
     return painted(g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), hex);
   };
   const ball = (r, x, y, z, hex, sy = 1, w = 6, h = 4) => painted(new THREE.SphereGeometry(r, w, h).scale(1, sy, 1).translate(x, y, z), hex);
+  // (`aUp`: how far a point rises when the arms go up: the elbows half as far as the hands)
+  const up = (g, f = () => 0) => { const p = g.attributes.position, a = new Float32Array(p.count); for (let i = 0; i < p.count; i++) a[i] = f(p.getY(i), p.getZ(i)); g.setAttribute('aUp', new THREE.BufferAttribute(a, 1)); return g; };
   const W = 0xffffff, SKIN = 0xd7a684, LEGS = 0x23262e, SHOE = 0x121316;
   const body = [limb([0, 0.02, -0.02], [0, 0.46, 0.02], 0.17, 0.2, W, 7), ball(0.2, 0, 0.45, 0.02, W, 0.55, 7, 4)];
   const rest = [limb([0, 0.5, 0.03], [0, 0.62, 0.05], 0.055, 0.05, SKIN), ball(0.105, 0, 0.7, 0.06, SKIN, 1.18, 7, 5)];
   rest.push(hat ? painted(new THREE.SphereGeometry(0.122, 7, 3, 0, Math.PI * 2, 0, Math.PI * 0.52).translate(0, 0.72, 0.05), hat) : painted(new THREE.SphereGeometry(0.118, 7, 3, 0, Math.PI * 2, 0, Math.PI * 0.6).rotateX(-0.45).translate(0, 0.72, 0.045), 0x3a281c));
   for (const s of [1, -1]) {
-    body.push(limb([0.21 * s, 0.43, 0.02], [0.25 * s, 0.17, 0.12], 0.06, 0.052, W), limb([0.25 * s, 0.17, 0.12], [0.1 * s, 0.12, 0.34], 0.052, 0.045, W));
+    body.push(up(limb([0.21 * s, 0.43, 0.02], [0.25 * s, 0.17, 0.12], 0.06, 0.052, W), (y) => 0.5 * clamp((0.43 - y) / 0.26, 0, 1)), up(limb([0.25 * s, 0.17, 0.12], [0.1 * s, 0.12, 0.34], 0.052, 0.045, W), (_y, z) => 0.5 + 0.45 * clamp((z - 0.12) / 0.22, 0, 1)));
     if (QUALITY.mobile) continue; // (the row in front hides the rest)
-    rest.push(ball(0.05, 0.09 * s, 0.12, 0.37, SKIN, 1, 5, 3), limb([0.09 * s, 0.02, 0], [0.11 * s, 0.03, 0.42], 0.085, 0.07, LEGS), limb([0.11 * s, 0.05, 0.42], [0.11 * s, -0.4, 0.4], 0.06, 0.05, LEGS),
+    rest.push(up(ball(0.05, 0.09 * s, 0.12, 0.37, SKIN, 1, 5, 3), () => 0.95), limb([0.09 * s, 0.02, 0], [0.11 * s, 0.03, 0.42], 0.085, 0.07, LEGS), limb([0.11 * s, 0.05, 0.42], [0.11 * s, -0.4, 0.4], 0.06, 0.05, LEGS),
       painted(new THREE.BoxGeometry(0.09, 0.08, 0.24).translate(0.11 * s, -0.42, 0.45), SHOE));
   }
+  for (const g of [...body, ...rest]) if (!g.attributes.aUp) up(g);
   return [mergeGeometries(body), mergeGeometries(rest)];
 }
 
 /** The crowd: seated spectators on the stands' bowl (js/missions-ice.js buildStands), facing the ice, the club's colours
- *  among them; a share of the seats empty in the intermission (`share`: of the seats taken). Two instanced meshes for those bareheaded and two for
- *  those in a hat */
-export function buildCrowd(run, stands, share = QUALITY.mobile ? 0.22 : 0.48) {
+ *  among them (`share`: of the seats taken). Two instanced meshes for those bareheaded and two for those in a hat.
+ *  They live in the vertex shader: cheer(s) brings them to their feet with their arms up, each out of step with the next,
+ *  wave() sends a wave once round the bowl; `light`: how much of their own colour the hall's lamps give back (by night);
+ *  tick(dt) once a frame. Both missions in the Eisstadion have them */
+export function buildCrowd(run, stands, share = QUALITY.mobile ? 0.22 : 0.62, light = 0.12) {
   const { inner, outer, y0, top } = stands.userData.bowl;
   const ROWS = 18, SUB = 3;
   const N = inner.length, seats = [];
@@ -207,25 +212,47 @@ export function buildCrowd(run, stands, share = QUALITY.mobile ? 0.22 : 0.48) {
       const x = ix + (ox - ix) * f, z = iz + (oz - iz) * f;
       const l = rinkLocal(x, z);
       if (l.x < -HL + 1 && Math.abs(l.y - G.y) < G.halfW + 1.5 && f < 0.35) continue; // (over the tunnel's mouth)
-      seats.push({ x, z, y: y0 + (top - y0) * f, k });
+      seats.push({ x, z, y: y0 + (top - y0) * f, k, turn: (Math.atan2(l.y / HW, l.x / HL) / (Math.PI * 2) + 1) % 1 });
     }
   }
   const crowd = new THREE.Group();
   crowd.name = 'ZamboniCrowd';
   // (a little light of their own: the hall's floodlights)
-  const material = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0x30343c, emissiveIntensity: 0.6, side: THREE.DoubleSide });
+  const uTime = uniform(0), uCheer = uniform(0), uWave = uniform(-1);
+  const material = () => {
+    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, side: THREE.DoubleSide }), hue = attribute('color', 'vec3').mul(attribute('aHue', 'vec3'));
+    m.colorNode = hue; m.emissiveNode = hue.mul(light).add(vec3(0.018, 0.02, 0.027));
+    const seat = attribute('aSeat', 'vec2'), hop = uTime.mul(6.4).add(seat.y.mul(6.28)).sin().abs();
+    const off = seat.x.sub(uWave).add(1.5).fract().sub(0.5).mul(13), wave = off.mul(off).negate().exp().mul(uWave.greaterThanEqual(0));
+    // (not everyone gets up at once, a few stay seated)
+    const cheer = uCheer.mul(1.35).sub(seat.y.mul(0.5)).clamp(0, 1).mul(hop.mul(0.4).add(0.6)), up = cheer.max(wave);
+    m.positionNode = positionLocal.add(vec3(0, up.mul(0.34).add(attribute('aUp', 'float').mul(up)), 0));
+    return m;
+  };
   for (const hat of [null, 0x173f94]) {
     const mine = seats.filter((s) => (hash(s.k + 21) < 0.45) === !!hat), [body, rest] = spectatorGeometry(hat).map((g) => new THREE.InstancedMesh(g, material(), mine.length));
+    const hue = new Float32Array(mine.length * 3), plain = new Float32Array(mine.length * 3).fill(1);
     mine.forEach((s, i) => {
       const yaw = Math.atan2(centre.x - s.x, centre.z - s.z) + (hash(s.k + 5) - 0.5) * 0.5;
       _q.setFromAxisAngle(UP, yaw);
       const h = 0.92 + hash(s.k + 9) * 0.16;
       _m.compose(_p.set(s.x, s.y + 0.46, s.z), _q, _s.set(h, h, h));
       body.setMatrixAt(i, _m); rest.setMatrixAt(i, _m);
-      body.setColorAt(i, _c.setHex(palette[Math.floor(hash(s.k + 13) * palette.length)]));
+      _c.setHex(palette[Math.floor(hash(s.k + 13) * palette.length)]).toArray(hue, i * 3);
     });
-    for (const m of [body, rest]) { m.frustumCulled = false; crowd.add(run.storage(m)); }
+    const seat = new THREE.InstancedBufferAttribute(new Float32Array(mine.flatMap((s) => [s.turn, hash(s.k + 33)])), 2);
+    body.geometry.setAttribute('aHue', new THREE.InstancedBufferAttribute(hue, 3)); rest.geometry.setAttribute('aHue', new THREE.InstancedBufferAttribute(plain, 3));
+    for (const m of [body, rest]) { m.geometry.setAttribute('aSeat', seat); m.frustumCulled = false; crowd.add(run.storage(m)); }
   }
+  let left = 0;
+  crowd.cheer = (seconds) => { left = Math.max(left, seconds); };
+  crowd.wave = () => { if (uWave.value < 0) uWave.value = 0; };
+  crowd.tick = (dt) => {
+    uTime.value += dt; left = Math.max(0, left - dt);
+    uCheer.value += (Math.min(1, left * 1.5) - uCheer.value) * Math.min(1, dt * 7);
+    if (uWave.value >= 0 && (uWave.value += dt / 5.5) > 1.15) uWave.value = -1; // (once round and a little over its start)
+  };
+  crowd.calm = () => { left = uCheer.value = 0; uWave.value = -1; };
   return crowd;
 }
 
@@ -303,7 +330,12 @@ const zamboni = {
     // the stands, the crowd on them, the video cube
     const floor = Math.min(...EISSTADION.outline.map((p) => groundHeight(p.x, p.z)));
     const stands = buildStands(y + 1.15, floor + EISSTADION.eaves - 0.6);
-    run.group.add(stands, buildCrowd(run, stands), buildCeiling(floor));
+    z.fans = buildCrowd(run, stands, undefined, 0.6);
+    // (the seats and the steps in the same light)
+    stands.material.dispose();
+    stands.material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+    stands.material.emissiveNode = attribute('color', 'vec3').mul(0.38);
+    run.group.add(stands, z.fans, buildCeiling(floor));
     root.add(buildFloodlights());
     z.cube = buildCube();
     z.cube.group.position.set(0, 14.5, 0);
@@ -357,6 +389,8 @@ const zamboni = {
     z.view = 'chase';
     z.cam = null;
     z.toast.hide();
+    z.fans.calm();
+    z.mark = 0; z.idle = 25;
     z.cube.shown = null;
     paintCube(z.cube, ZAMBONI.timeLimitMs);
     run._edge_up = true; // (the Enter of the start: no toggle yet)
@@ -433,11 +467,15 @@ const zamboni = {
     }
     if (z.knock) {
       st.bumps = m.bumps;
-      rinkSound(run, 'boards', 1);
+      rinkSound(run, 'boards', 1); rinkSound(run, 'ooh'); z.fans.cheer(0.5);
       z.toast.show(knockText(), '#ff9e8a', 1.8);
       z.knock = 0;
     }
     stepFilm(g, dt);
+    // the crowd: a cheer for every fifth of the ice, a wave at half time and now and then, all of them up at the end
+    const mark = Math.floor((st.ice || 0) * 5 + 1e-6);
+    if (running && mark > z.mark) { z.mark = mark; z.fans.cheer(1.6); rinkSound(run, 'cheer', 0.45); if (mark === 3) z.fans.wave(); }
+    if (running && (z.idle -= dt) <= 0) { z.idle = 32; z.fans.wave(); }
     if (m.water <= 0 && !st.dry) { st.dry = true; m.on = false; }
     if (m.water > 0 && m.water < 0.12 && performance.now() - z.lowT > 12000 && running) { z.lowT = performance.now(); z.toast.show('Water tank almost empty', '#ffc83d', 1.8); }
     // the shares for the steps and the HUD, five times a second
@@ -474,6 +512,11 @@ const zamboni = {
   },
   after(run, ctx, dt) {
     const z = run.zam, v = z.v;
+    if (run.disposed) return;
+    // (the ice is done: they go on under the end panel)
+    if (run.state?.finished && !z.done) { z.fans.cheer(9); z.fans.wave(); rinkSound(run, 'cheer'); rinkSound(run, 'horn'); }
+    z.done = !!run.state?.finished;
+    z.fans.tick(dt);
     if (v.beacon) v.beacon.material.emissiveIntensity = live(run) ? 0.6 + 0.6 * Math.max(0, Math.sin(performance.now() / 120)) : 0.3;
     zamboni.camera(run, ctx, dt);
   },

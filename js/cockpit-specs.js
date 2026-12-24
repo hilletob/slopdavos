@@ -24,7 +24,7 @@
 
 import { PV5, PV5_KINDS, PV5_MIRROR, CAB_SHIFT } from './kia-pv5-shape.js';
 import { T3_MIRROR } from './vehicle-specs.js';
-import { BIO_LORRY, LORRY, PLOUGH_LORRY, cabMeasures } from './lorry-shape.js';
+import { BIO_LORRY, FIRE_LORRY, REFUSE_LORRY, LORRY, PLOUGH_LORRY, cabMeasures } from './lorry-shape.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -293,6 +293,10 @@ export function lorryCockpit({ key, roofY, belt, halfW, rail, dz = 0.2, cowl = 2
 }
 /** The snow plough: the blade, the plough lamps and the mirrors ahead are the model's own */
 export const PLOUGH_COCKPIT = lorryCockpit({ key: 'plough', look: 'plough', ...cabMeasures(PLOUGH_LORRY) });
+/** The fire engine (js/fire-engine.js): the plough's cabin behind another nose */
+export const FIRE_COCKPIT = lorryCockpit({ key: 'plough', look: 'plough', ...cabMeasures(FIRE_LORRY) });
+/** The refuse truck (js/refuse-truck.js) */
+export const REFUSE_COCKPIT = lorryCockpit({ key: 'bio', ...cabMeasures(REFUSE_LORRY) });
 /** The box lorry of the traffic (hidden from the seat with everything on it: so the interior has mirrors of its own) */
 export const LORRY_COCKPIT = lorryCockpit({ key: 'truck', ...cabMeasures(LORRY), extras: ['stick'], mirrors: 'tall' });
 /** The green-waste lorry, and the ambulance (js/ambulance-body.js: a van's cab before the box, its windscreen further
@@ -427,13 +431,16 @@ export const seatOf = (cockpit) => (cockpit.pitch ? { seat: cockpit.seat, pitch:
  *  - the tipper: its cab's interior, the loaded model's cab shell and panes hidden (`ready`: not before it is loaded)
  *  - a machine with an open seat (`v.seat`: the ice resurfacer, the snow blower, the mower, the quad): the driver's
  *    eyes and a small speedometer; the driver's figure is not drawn meanwhile
- *  - anything else (the refuse truck: a closed model in one piece per paint): the camera over the nose (roofSeat)
+ *  - anything else: the camera over the nose (roofSeat)
  * The interior hangs on the model (`anchor`), which follows the hidden car.
  */
 const WORK_CABS = {
   plough: () => PLOUGH_COCKPIT,
   bioTruck: () => BIO_COCKPIT,
+  garbage: () => REFUSE_COCKPIT,
   ambulance: () => AMBULANCE_COCKPIT,
+  fireEngine: () => FIRE_COCKPIT,
+  ladderEngine: () => FIRE_COCKPIT,
   postVan: () => pv5Cockpit('pv5cargo')
 };
 export function workSeat(key, v) {
@@ -446,7 +453,7 @@ export function workSeat(key, v) {
   const cab = WORK_CABS[key]?.();
   if (cab) {
     // (the works vehicles' beacon turns all the time; the ambulance's blue lamps as its mission switches them: `blue`)
-    const cockpit = { ...cab, anchor: v.group, beacon: key === 'ambulance' ? () => !!v.blue : () => true };
+    const cockpit = { ...cab, anchor: v.group, beacon: key === 'ambulance' || key === 'fireEngine' || key === 'ladderEngine' ? () => !!v.blue : () => true };
     return { pov: seatOf(cockpit), cockpit, povHide: [v.group.children.find((o) => o.isMesh)] };
   }
   if (key === 'quad') { const cockpit = { ...QUAD_COCKPIT, anchor: v.group }; return { pov: seatOf(cockpit), cockpit, povHide: null }; }

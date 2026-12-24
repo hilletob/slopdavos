@@ -215,6 +215,8 @@ const headlampOn = (h, hex = 0x2a3036) => {
 const tourHelmet = (h, hex, lens) => [
   ...helmet(h, hex), ...helmet(h, hex, { goggles: 0x1b1d22, lens }).slice(1).map((p) => ({ ...p, kind: SKIS })), ...helmet(h, hex, { goggles: 0x15171b, lens, worn: true }).slice(1).map((p) => ({ ...p, kind: SPLINT }))
 ];
+/** A touring helmet with the goggles on the eyes for the way down (kind 3) */
+const tourGoggles = (h, hex, lens) => [...helmet(h, hex), ...helmet(h, hex, { goggles: 0x15171b, lens, worn: true }).slice(1).map((p) => ({ ...p, kind: POLES }))];
 /** The poles pushed together and strapped to the rucksack's side (kind 3) */
 const foldedPoles = () => [0, 1].flatMap((i) => [part(rod([0.165 + 0.02 * i, 0.98, -0.2 - 0.03 * i], [0.15 + 0.02 * i, 1.62, -0.21 - 0.03 * i], 0.009, 5), METAL, B.CHEST, POLES), part(rod([0.15 + 0.02 * i, 1.6, -0.21 - 0.03 * i], [0.147 + 0.02 * i, 1.72, -0.21 - 0.03 * i], 0.016, 6), 0x17181b, B.CHEST, POLES)]);
 /** Soft snowboard boots over the shoes */
@@ -258,6 +260,13 @@ const PRINTS = {
       x.font = `800 ${30 * k}px system-ui, "Helvetica Neue", Arial, sans-serif`; x.fillText('DAVOSER', cx, cy, 118 * k);
       x.font = `700 ${17 * k}px system-ui, "Helvetica Neue", Arial, sans-serif`; x.fillText('CRAFT BEER', cx, cy + 25 * k, 104 * k);
     }
+  },
+  // (the Kantonspolizei, js/police-kit.js: white on the blue, dark on the high-visibility jacket)
+  polizei(x) { PRINTS.police(x, '#f2f4f6'); }, polizeiVis(x) { PRINTS.police(x, '#141a2a'); },
+  police(x, ink) {
+    x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = '800 31px system-ui, "Helvetica Neue", Arial, sans-serif'; x.fillText('POLIZEI', 64, 50, 120);
+    x.font = '700 24px system-ui, "Helvetica Neue", Arial, sans-serif'; x.fillText('POLIZEI', 192, 60, 104);
   },
   badge(x) { x.fillStyle = '#f4f6f7'; x.beginPath(); x.roundRect(146, 34, 92, 60, 6); x.fill(); x.fillStyle = '#c8102e'; x.fillRect(156, 44, 20, 20); x.fillStyle = '#5a636b'; x.fillRect(184, 48, 44, 7); x.fillRect(156, 74, 72, 7); }
 };
@@ -347,6 +356,16 @@ export const OUTFITS = {
     top: 0xf2c014, top2: 0x2b3a5c, split: 1.3, hem: 0.87, puff: 0.018, legs: 0x1c2a4a, hands: 0x17181b, shoes: 0x2a2d33,
     gear: (h) => [neckRing(h, 0x2b3a5c), ...tourHelmet(h, 0x1f5fd1, 0x37b6c9), ...softBoots(0x3a332c), ...tourPack(0x7c2b33, 0x23262b, { tall: 1.15 }), ...foldedPoles(),
       ...splitSkis(0x1f5fd1, 0xf2c014), ...snowboard(0x1f5fd1, 0x3a332c, 12).map((p) => ({ ...p, kind: SPLINT }))]
+  },
+  // the two on the Pischahorn (js/missions-pischahorn.js): touring boots, the airbag rucksack, the goggles worn on the way
+  // down (kind 3); their skis and poles are the mission's own
+  skitourer: {
+    top: 0xd9382b, top2: 0x23262d, split: 1.12, hem: 0.87, puff: 0.018, legs: 0x2a2f3a, hands: 0x1b1d22, shoes: 0x2a2d33,
+    gear: (h) => [neckRing(h, 0x23262d), ...tourGoggles(h, 0xf4f5f3, 0xf07a1a), ...skiBoots(0xe6e9ec, 0xd9382b), ...tourPack(0x2c3540, 0xf2a21a, { tall: 1.15 })]
+  },
+  skitourerF: {
+    top: 0x18a2a6, top2: 0xf2c14e, split: 1.33, hem: 0.87, puff: 0.018, legs: 0x3a2f4c, hands: 0x23262c, shoes: 0x2a2d33,
+    gear: (h) => [neckRing(h, 0xf2c14e), ...tourGoggles(h, 0xf2c14e, 0x37b6c9), ...skiBoots(0xf2c14e, 0x18a2a6), ...tourPack(0x7c2b33, 0x23262b, { tall: 1.1 })]
   }
 };
 

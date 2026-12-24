@@ -410,7 +410,7 @@ test('a mission\'s work vehicle: a cab, an open seat, or the camera over the nos
   assert.deepEqual(openSeat('m', seat, 10, 3).seat, open.pov.seat);
   assert.equal(workSeat('quad', { ...model, seat }).cockpit.kind, 'quad');
   // a closed model in one piece: no interior
-  const none = workSeat('garbage', model);
+  const none = workSeat('quadbike', model);
   assert.equal(none.cockpit, false);
   assert.deepEqual(none.pov, roofSeat(model.dims));
   // (every vehicle a mission names has its key here or an open seat or falls back: the registry's keys)

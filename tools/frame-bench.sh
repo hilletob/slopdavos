@@ -13,7 +13,7 @@ variants=$(printf '%s\n' "$@" | node -e 'console.log(JSON.stringify(require("fs"
 ardia browse script --close --timeout 9m --max-output 60000 <<EOF
 const wanted = '${SPOTS:-street,platz,dorf}'.split(','), listRoots = ${ROOTS:-0}, base = 'http://127.0.0.1:$port/';
 const spots = { street: null, platz: [-300, 8, 200, -544, 20, 456], dorf: [700, 20, -1350, 560, 80, -1560] };
-const p = await openTab(base + 'robots.txt'); await p.setViewportSize($size);
+const p = await openTab(base + 'robots.txt'); await p.cdp('Emulation.setDeviceMetricsOverride', { ...$size, deviceScaleFactor: 1, mobile: false });
 const lines = [];
 for (const q of $variants) {
   // (a guest's five minutes start again: the game stops after them, js/guest-gate.js)

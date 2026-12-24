@@ -26,6 +26,7 @@ const CLEAR = 10; // m out of the tunnel: where a ride begins there
 const CLIMB = 8; // m: up or down from the spot, and one is not at it
 
 const mod = (a, n) => ((a % n) + n) % n;
+const timesOf = (fast) => (fast === true ? HURRY : fast || 1);
 const other = (end) => (end === 'valley' ? 'top' : 'valley');
 
 /** A circulating lift: `c` of LIFT_CONTROLS */
@@ -44,7 +45,7 @@ function loopLine(id, name, stops, c, kind) {
       return k;
     },
     free(k) { c.entry(k).taken = false; clock.boost = 1; },
-    boost(on) { clock.boost = on ? HURRY : 1; },
+    boost(on) { clock.boost = timesOf(on); },
     /** The whole loop turned on, behind a fade, so that vehicle `k` comes in `s` seconds */
     bring(k, end, s) { clock.t = mod(load[end] - s * clock.speed - k * spacing, len); },
     /** Seconds until vehicle `k` has the player on board; until it lets go of them */
@@ -81,7 +82,7 @@ function shuttleLine(id, name, stops, run, { kind, car, running = () => true, bo
       return k;
     },
     free() { run.boost = 1; },
-    boost(on) { run.boost = on ? HURRY : 1; },
+    boost(on) { run.boost = timesOf(on); },
     bring(k, end, s) {
       const top = end === 'top', bore = bores[end] ? (bores[end] + CLEAR) / len : 0; // (the camera behind it in the open too)
       put(k, top ? 1 - bore : bore);
@@ -190,7 +191,7 @@ export function createLiftRides({ lines, ground, within = () => true }) {
     } else if (line.bored(k, ride.to)) ride.state = 'off', ride.dark = true;
     else if (line.there(k, ride.to)) { ride.state = 'there'; ride.stood = true; }
     else if (ride.state === 'there') { ride.state = 'ride'; [ride.from, ride.to] = [ride.to, ride.from]; ride.line.boost(false); }
-    line.boost(fast && ride.state === 'ride');
+    line.boost(ride.state === 'ride' ? fast : false);
   }
 
   /** Where the player is: { x, y, z, heading, pitch, climb, hidden, along (m from the nearer end), kind, pose } or null */
@@ -215,9 +216,10 @@ export function createLiftRides({ lines, ground, within = () => true }) {
     /** On the way: it can be hurried, or skipped (not to where `within` says no) */
     get moving() { return ride?.state === 'ride'; },
     get skippable() { const stop = ride?.state === 'ride' && ride.line.stops[ride.to]; return !!stop && within(stop.x, stop.z); },
-    hurry(on) { fast = !!on; },
+    /** (a mission's ride: so many times as fast, js/missions-pischahorn.js) */
+    hurry(on) { fast = typeof on === 'number' ? on : !!on; },
     /** So many times as fast as it runs by itself, right now */
-    get pace() { return fast && ride?.state === 'ride' ? HURRY : 1; },
+    get pace() { return ride?.state === 'ride' ? timesOf(fast) : 1; },
     skip() { if (!ride || ride.state !== 'ride') return false; ride.line.skip(ride.k, ride.to); ride.state = 'off'; return true; },
     /** Whether one may get off now (js/gta.js), and where: the stop's data */
     exit() {

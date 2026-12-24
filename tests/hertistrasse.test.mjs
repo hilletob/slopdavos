@@ -266,7 +266,8 @@ test('the missions\' doors and starts near the quarter stay outside it', async (
   for (const f of readdirSync(dir).filter((n) => /^missions-data-.*\.js$/.test(n))) {
     let mod;
     try { mod = await import(new URL(f, dir)); } catch { continue; }
-    for (const k of Object.keys(mod)) if (typeof mod[k] === 'object') walk(mod[k], 0);
+    // (the ladder's STACKS are the block's own fronts, not places to stand)
+    for (const k of Object.keys(mod)) if (typeof mod[k] === 'object' && k !== 'STACKS') walk(mod[k], 0);
   }
   assert.ok(points.length > 20, 'the missions\' places read');
   for (const [x, z] of points) assert.ok(!insideQuarter(x, z), `a mission's place at ${x}, ${z} inside the quarter`);

@@ -399,7 +399,10 @@ export class MissionAudio {
 const SLIDES = { //        band 1, its Q, band 2, its Q, share, loudness, flutter
   metal: { f1: 760, q1: 2.2, f2: 2700, q2: 5, share: 0.75, loud: 0.5, flutter: 0.6 },
   tyre: { f1: 830, q1: 11, f2: 1260, q2: 14, share: 0.8, loud: 0.75, flutter: 0.18 },
-  edge: { f1: 2500, q1: 0.8, f2: 5200, q2: 1.1, share: 0.55, loud: 0.17, flutter: 0.4 }
+  edge: { f1: 2500, q1: 0.8, f2: 5200, q2: 1.1, share: 0.55, loud: 0.17, flutter: 0.4 },
+  scoop: { f1: 1500, q1: 0.9, f2: 3900, q2: 1.4, share: 0.7, loud: 0.3, flutter: 0.45 }, // (a snow shovel over gravel)
+  auger: { f1: 150, q1: 1.6, f2: 520, q2: 1.8, share: 0.6, loud: 0.85, flutter: 0.35 }, // (snow through the blower's head)
+  blade: { f1: 420, q1: 1.1, f2: 2100, q2: 1.6, share: 0.55, loud: 0.4, flutter: 0.4 } // (the plough's steel edge on the asphalt)
 };
 let slideNoise = null;
 export class SlideSound {

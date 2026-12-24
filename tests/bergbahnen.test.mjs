@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { BERGBAHNEN } from '../js/bergbahnen-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { funicularTrack, funicularTunnels, trackLength } from '../js/funicular-track.js';
+import * as liftSites from '../js/lift-sites.js';
 
 // js/bergbahnen.js's terminal plan (its three.js imports stubbed: only the table is needed)
 const require = createRequire(import.meta.url);
@@ -16,7 +17,7 @@ const { LIFT_TERMINALS, LIFT_PORTALS } = loadModule(readFileSync(new URL('../js/
     ...Object.fromEntries(['three/webgpu', 'three/tsl', 'three/addons/utils/BufferGeometryUtils.js', 'three/addons/geometries/RoundedBoxGeometry.js', './tsl-materials.js', './building-kit.js', './quality.js', './lift-track.js', './lift-lines.js', './lift-parts.js', './funicular-cars.js', './funicular-way.js', './landmarks.js'].map((k) => [k, stub])),
     './terrain.js': { groundHeight: () => 0, funicularEnclosedAt: () => false, getFunicularTunnels: () => [], funicularTunnelParts: () => null, TUNNEL_ROOF: { road: 5.8, rail: 5.5 } },
     './bergbahnen-data.js': { BERGBAHNEN }, './davos-geodata.js': { DAVOS_DATA }, './swissbuildings3d.js': { excludeBuildings() {}, carveBuildings() {} },
-    './funicular-track.js': { funicularTrack }, './ring.js': ring
+    './funicular-track.js': { funicularTrack }, './ring.js': ring, './lift-sites.js': liftSites
   },
   globals: { Math, Number, Map, Infinity },
   filename: 'bergbahnen.js'

@@ -233,7 +233,7 @@ export const storyNowText = (chapter) => msg('Story · {title|t}', 'Story · {ti
 export const chapterDoneText = (chapter) => msg('Chapter done: {title|t}', 'Kapitel geschafft: {title|t}', { title: chapter.title() });
 export const nextChapterText = (chapter) => msg('Next: {title|t} · see Missions › Story', 'Weiter: {title|t} · siehe Missionen › Story', { title: chapter.title() });
 export const storyOverText = () => msg('The story is told: {title|t}', 'Die Story ist erzählt: {title|t}', { title: ENDING.title() });
-/** "3 of 5", "Fr. 1’200 of Fr. 30’000" */
+/** "3 of 5", "Fr. 1’200 of Fr. 45’000" */
 export function progressText(chapter, s) {
   const p = chapter.progress?.(s);
   if (!p) return null;

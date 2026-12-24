@@ -172,3 +172,54 @@ export function crossPull(bank, speed, grip) {
   const down = (-G * bank) / Math.sqrt(1 + bank * bank);
   return down * (Math.abs(down) > grip ? 1 : 0.3 * Math.min(1, Math.abs(speed) / 8)) + 0; // (+ 0: no minus nought)
 }
+
+// --- Two axles ---------------------------------------------------------------------------------------------------------
+// Turning, each axle with tyres of its own (js/controllers.js updateCar): the front ones are steered, the rear ones follow,
+// each holds as much as its share of the weight lets it, and less across the more it pushes, brakes or slides. So the tail
+// steps out when it is unloaded (off the gas, on the brakes in a bend), when the engine takes the grip of the rear tyres, and
+// at once when the handbrake locks them. What a driver's hands do by themselves is in it too: in a slide the wheel runs
+// into it (CASTER), and an ESP (dyn.esp, 0 to 1) turns the vehicle back to where it is steered, but for the handbrake.
+
+/** AXLES: the slip angle (rad) the tyres hold best at; what a locked wheel holds of it; the share of the front wheels' run
+ *  into a slide; the speeds (m/s) between which a vehicle goes over from rolling where its wheels point to sliding on them */
+export const AXLES = { peak: 0.13, locked: 0.62, caster: 0.72, free: 0.05, slow: 2.2, fast: 5 };
+// Of the whole, what an axle's tyres hold across at the slip angle a: up to the peak, a little less beyond it
+const hold = (a) => { const x = a / AXLES.peak, m = Math.abs(x); return m < 1 ? x * (1.5 - 0.5 * x * x) : Math.sign(x) * Math.max(0.8, 1 - 0.05 * (m - 1)); };
+
+/** The angle (rad, + to the left) the front wheels run into a slide by themselves: `v` the sideways speed at them */
+export function casterAngle(u, v) {
+  if (u < AXLES.slow) return 0;
+  const a = Math.atan2(v, u), over = Math.max(0, Math.abs(a) - AXLES.free);
+  return Math.sign(a) * over * AXLES.caster;
+}
+
+/**
+ * One step of a vehicle on its two axles. u: its speed along its heading, v: sideways (+ to the left), w: its yaw rate (+ to the
+ * left), `steer` the front wheels' angle, `ax` what the engine or the brakes change u with (m/s²), `grip` what all four tyres
+ * hold (gripFor), `base` the wheelbase, `brake` the handbrake (0 to 1), `target` the yaw rate an ESP steers to.
+ * Into `out`: { ay (the tyres' push across, m/s²), aw (the yaw's change, rad/s²), drag (what sliding takes off u, m/s²), slip (how
+ * much the rear tyres slide: 1 at their limit) }.
+ */
+export function stepAxles({ u, v, w, steer, ax, grip, base, dyn, brake = 0, target = 0 }, out = {}) {
+  const way = u < 0 ? -1 : 1, front = dyn.front ?? 0.54, a = base * (1 - front), b = base * front, g = 9.81;
+  const load = clamp(front - (dyn.cg * Math.max(-5, Math.min(5, ax))) / g, 0.2, 0.85); // (the weight on the front axle: more on the brakes, less on the gas)
+  const F = grip * load, R = grip * (1 - load) * (dyn.tail ?? 1.06), run = Math.max(Math.abs(u), 1.5);
+  const af = way * steer - Math.atan2(v + a * w, run), ar = -Math.atan2(v - b * w, run);
+  // What the rear tyres push or brake with is not there to hold across; a traction control or an ABS leaves some of it
+  const drives = dyn.layout === 'awd' ? 0.5 : dyn.layout === 'rwd' ? 1 : 0, along = ax * u > 0 ? Math.abs(ax) * drives : Math.abs(ax) * (1 - load) * 0.55;
+  const spare = Math.sqrt(Math.max((dyn.spare ?? 0.8) ** 2, 1 - Math.min(1, along / Math.max(R, 0.1)) ** 2));
+  const pulls = ax * u > 0 ? Math.abs(ax) * (1 - drives) : Math.abs(ax) * load, left = Math.sqrt(Math.max(0.72, 1 - Math.min(1, pulls / Math.max(F, 0.1)) ** 2));
+  let ff = F * left * hold(af), fr = R * spare * hold(ar), drag = 0;
+  if (brake > 0) {
+    // (locked: a tyre that does not roll only rubs, straight against the way it goes)
+    const vr = v - b * w, s = Math.hypot(u, vr) || 1, rub = R * AXLES.locked * Math.min(1, s / 1.2);
+    fr += (-rub * (vr / s) - fr) * brake;
+    drag += rub * (Math.abs(u) / s) * brake;
+  }
+  drag += Math.abs(ff * Math.sin(steer));
+  let aw = (a * ff * Math.cos(steer) - b * fr) / (a * b * (dyn.inertia ?? 1.15));
+  const esp = (dyn.esp ?? 0.75) * (1 - brake);
+  if (esp > 0) aw += clamp((target - w) * 9 * esp, -grip * 0.55 * esp, grip * 0.55 * esp);
+  out.ay = ff * Math.cos(steer) + fr; out.aw = aw; out.drag = drag; out.slip = Math.abs(ar) / AXLES.peak;
+  return out;
+}

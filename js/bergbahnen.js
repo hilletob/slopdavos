@@ -12,6 +12,7 @@ import { buildFunicularWay } from './funicular-way.js';
 import { LIFT_CONTROLS, buildRopeways } from './lift-lines.js';
 import { QUALITY } from './quality.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
+import { STRELABERG } from './lift-sites.js';
 import { inFlatRing as inRing } from './ring.js';
 
 // The mountain railways of Davos (js/bergbahnen-data.js, tools/fetch-bergbahnen.mjs):
@@ -465,6 +466,13 @@ export function buildBergbahnen(scene) {
   const ropeways = buildRopeways(group, { supportsOf: ropeSupports, gauges: GAUGE, sags: SAG, terminals: LIFT_TERMINALS, ropes: updateFuniculars.ropes, covers: CHAIRLIFT_TERMINAL_BUILDINGS.map((b) => b.id) });
   // (under a station's cover one walks: the player's walls stand on its column, js/buildings.js, not on the footprint)
   for (const { id, node } of CHAIRLIFT_TERMINAL_BUILDINGS) SURVEYED_FOOTPRINTS.set(id, [[[node.x - 0.6, node.z - 0.6], [node.x + 0.6, node.z - 0.6], [node.x + 0.6, node.z + 0.6], [node.x - 0.6, node.z + 0.6]]]);
+  // (and on the T-bar's drive hall and ticket house below the Strelaberg, js/lift-houses.js)
+  const drive = LIFT_TERMINALS.find((t) => t.valley && t.lift === 'Strelaberg-Strelapass');
+  if (drive) {
+    const { node, next } = drive, yaw = Math.atan2(next.x - node.x, next.z - node.z), c = Math.cos(yaw), s = Math.sin(yaw);
+    const world = (ring) => ring.map(([x, z]) => [node.x + x * c + z * s, node.z - x * s + z * c]);
+    SURVEYED_FOOTPRINTS.set('w1528449963', [world(STRELABERG.hall)]); SURVEYED_FOOTPRINTS.set('w26127045', [world(STRELABERG.tickets)]); SURVEYED_FOOTPRINTS.set('w1528449962', [world(STRELABERG.shed)]);
+  }
   scene.add(group);
   group.userData.colliders = ropeways.colliders;
   group.userData.stats = { funiculars: BERGBAHNEN.funiculars.length, ropeways: BERGBAHNEN.ropeways.length };

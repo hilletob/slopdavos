@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#080b10" />
   <title>Changelog · GTA Davos</title>
-  <meta name="description" content="Was sich an den Modellen von GTA Davos ändert, vorher und nachher zum Schieben." />
+  <meta name="description" content="Was in GTA Davos neu ist und was sich ändert: neue Missionen, und Modelle vorher und nachher zum Schieben." />
   <link rel="canonical" href="https://davos.tschopp.cloud/changelog.html" />
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
@@ -47,6 +47,14 @@
     @media (min-width: 900px) { article header { grid-template-columns: 5fr 7fr; align-items: end; } }
     .pair + .pair { margin-top: 18px; }
 
+    /* What is new has nothing before it: its pictures as they are, the first large, the others beside each other under it. */
+    .views { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+    .views figure { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #141b25; }
+    .views figure:first-child, .views figure:last-child:nth-child(even) { grid-column: 1 / -1; }
+    .views img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .views .tag { position: absolute; top: 14px; left: 14px; padding: 7px 11px 6px; background: var(--gold); color: #0a0a0b; font: 400 14px/1 var(--display); text-transform: uppercase; letter-spacing: 0.14em; }
+    @media (max-width: 600px) { .views { grid-template-columns: 1fr; gap: 12px; } .views figure { grid-column: 1 / -1; } .views .tag { top: 8px; left: 8px; font-size: 12px; } }
+
     /* The slider: the picture after, over it the one before, cut off at --at; a range input over the whole of it takes the
        pointer and the arrow keys. */
     .pair { --at: 50%; position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #141b25; }
@@ -81,7 +89,7 @@
   <main class="wrap">
     <div class="intro">
       <h1>Changelog</h1>
-      <p data-t="intro">Fahrzeuge, Häuser und Figuren werden laufend nach dem Vorbild überarbeitet. Zieh den Regler, um vorher und nachher zu vergleichen.</p>
+      <p data-t="intro">Neue Missionen kommen dazu, und Fahrzeuge, Häuser und Figuren werden laufend nach dem Vorbild überarbeitet. Zieh den Regler, um vorher und nachher zu vergleichen.</p>
     </div>
     <div id="log"></div>
     <noscript><p>Diese Seite braucht JavaScript. · This page needs JavaScript.</p></noscript>
@@ -98,8 +106,8 @@
 
     const KEY = 'slopdavos-language'; // (the game's and the front page's)
     const TEXT = {
-      de: { play: 'Spielen', intro: 'Fahrzeuge, Häuser und Figuren werden laufend nach dem Vorbild überarbeitet. Zieh den Regler, um vorher und nachher zu vergleichen.', home: 'Startseite', privacy: 'Datenschutz', source: 'Quellcode', before: 'Vorher', after: 'Nachher', slider: 'Vorher und nachher vergleichen' },
-      en: { play: 'Play', intro: 'Vehicles, houses and figures are reworked all the time after the real ones. Drag the slider to compare before and after.', home: 'Front page', privacy: 'Privacy', source: 'Source code', before: 'Before', after: 'After', slider: 'Compare before and after' }
+      de: { play: 'Spielen', intro: 'Neue Missionen kommen dazu, und Fahrzeuge, Häuser und Figuren werden laufend nach dem Vorbild überarbeitet. Zieh den Regler, um vorher und nachher zu vergleichen.', home: 'Startseite', privacy: 'Datenschutz', source: 'Quellcode', before: 'Vorher', after: 'Nachher', fresh: 'Neue Mission', news: 'Neu', slider: 'Vorher und nachher vergleichen' },
+      en: { play: 'Play', intro: 'New missions are added, and vehicles, houses and figures are reworked all the time after the real ones. Drag the slider to compare before and after.', home: 'Front page', privacy: 'Privacy', source: 'Source code', before: 'Before', after: 'After', fresh: 'New mission', news: 'New', slider: 'Compare before and after' }
     };
     const make = (tag, className, ...children) => { const e = document.createElement(tag); if (className) e.className = className; e.append(...children); return e; };
 
@@ -118,6 +126,12 @@
       });
       return figure;
     }
+    /** A new mission, or something else new: its pictures, `<id>.webp` (nothing to compare them with) */
+    function views(ids, title, t, tag = t.fresh) {
+      const box = make('div', 'views', ...ids.map((id) => make('figure', '', Object.assign(new Image(1600, 900), { src: `./assets/changelog/${id}.webp`, alt: title, loading: 'lazy', decoding: 'async' }))));
+      box.firstChild.append(make('span', 'tag', tag));
+      return box;
+    }
     function show(lang) {
       const t = TEXT[lang];
       document.documentElement.lang = lang;
@@ -126,7 +140,7 @@
       document.getElementById('log').replaceChildren(...CHANGELOG.map(({ date, models }) => make('section', '',
         make('h2', 'day', new Intl.DateTimeFormat(lang === 'de' ? 'de-CH' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(date))),
         ...models.map((m) => {
-          const article = make('article', '', make('header', '', make('h3', '', m.title[lang]), make('p', '', m.text[lang])), ...[m.id, ...(m.shots || [])].map((id) => pair(id, m.title[lang], t)));
+          const article = make('article', '', make('header', '', make('h3', '', m.title[lang]), make('p', '', m.text[lang])), ...(m.fresh ? [views([m.id, ...(m.shots || [])], m.title[lang], t, m.fresh === 'news' ? t.news : t.fresh)] : [m.id, ...(m.shots || [])].map((id) => pair(id, m.title[lang], t))));
           article.id = m.id;
           return article;
         }))));

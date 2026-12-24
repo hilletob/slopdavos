@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, mix, smoothstep, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cityUniforms } from './tsl-materials.js';
-import { addPlatform } from './terrain.js';
+import { addLevelArea, addPlatform } from './terrain.js';
 import { boxInWorld } from './quality.js';
 
 // The Rega landing pad of the Spital Davos (Promenade 4, Davos Platz): a raised deck on the flat roof of the hospital's
@@ -18,7 +18,11 @@ export const HELIPAD = {
   y: 4.75, // the pad's surface (1562.75 m a.s.l.), a hand over the surveyed platform
   size: 12.6, // m, square
   rotation: 0.17, // rad about y: the square turned with the wing (its east edge runs ~10° off north)
-  radius: 7.5 // the platform disc the helicopter can set down on (reaches the corners)
+  radius: 7.5, // the platform disc the helicopter can set down on (reaches the corners)
+  // The wing's roof round the pad (js/spital-data.js 'west-wing', its western part; the rest, over the plaster room's
+  // door, is left out), 2 m under the deck: whoever comes in a little beside the pad comes down on it and slides or
+  // lifts over onto the deck, instead of sinking through the roof to the ground 14 m below
+  roof: { y: 2.7, ring: [-1125, 914.8, -1133.3, 915.1, -1143.4, 916.8, -1152.4, 910.0, -1161.7, 923.5, -1145.5, 934.1, -1125, 929.9] }
 };
 
 // The marking: a light grey deck, the hospital heliport's white cross (ICAO Annex 14 vol. II) with a red H in the middle,
@@ -105,7 +109,7 @@ export function buildHelipad(scene, { force = false } = {}) {
   group.name = 'Rega-Landeplatz Spital Davos';
   group.userData.terrain = 'absolute'; // its heights are surveyed (main.js placeOnTerrain leaves it be)
   const { x, z, y, size, rotation, radius } = HELIPAD;
-  if (!platformAdded) { addPlatform(x, z, radius, y); platformAdded = true; }
+  if (!platformAdded) { addPlatform(x, z, radius, y); addLevelArea(HELIPAD.roof.ring, HELIPAD.roof.y, { under: true }); platformAdded = true; }
   if (!force && !boxInWorld(x - radius, x + radius, z - radius, z + radius, 300)) return { group }; // (beyond the mobile profile's town)
 
   const slab = new THREE.Mesh(new THREE.BoxGeometry(size, 0.14, size), new THREE.MeshStandardNodeMaterial({ map: padTexture(), roughness: 0.85, metalness: 0 }));
