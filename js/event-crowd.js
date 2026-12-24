@@ -16,6 +16,8 @@ export const CROWD_POSES = {
   drink: { ...POSES.stand, ...arms([0.27, 0.86, 0.06], [-0.13, 1.18, 0.3], [0.3, 0, -1], [-0.5, -0.7, -0.4]) },
   // both arms up
   cheer: { ...POSES.stand, head: [-0.12, 0, 0], ...arms([0.36, 1.86, 0.12], [-0.36, 1.86, 0.12], [1, 0.1, -0.2], [-1, 0.1, -0.2]) },
+  // on the phone
+  phone: { ...POSES.stand, head: [0.05, 0.1, 0.12], ...arms([0.27, 0.86, 0.06], [-0.13, 1.6, 0.06], [0.3, 0, -1], [-0.9, -0.5, 0.1]) },
   // clapping
   clap: { ...POSES.stand, ...arms([0.035, 1.24, 0.34], [-0.035, 1.24, 0.34], [0.7, -0.5, -0.2], [-0.7, -0.5, -0.2]) },
   // one hand up, a photo or a wave
@@ -94,6 +96,7 @@ const COATS = [0x15181d, 0x1d222b, 0x2b2f36, 0x3b3128, 0x22304a, 0x4a4d52, 0x6a5
 const PANTS = [0x23262c, 0x2f3d57, 0x4a4a42, 0x3a3f46, 0x5a4a3a, 0x1b1d22];
 const CAPS = [0xb3271f, 0x1f2b45, 0xe9ebec, 0x2f6f8f, 0xd9a02e, 0x2a2f36, 0x5b7f4a];
 const SKINS = [0xd9a98a, 0xe5bd9f, 0xc68b66, 0x8a5a3c, 0xefcbb0, 0x5f3d29];
+const WORK = { agent: [0x0f1114, 0x0f1114, 0x0f1114], warden: [0xf0d21e, 0xd9bd1a, 0x23262c], soldier: [0x5a6048, 0x4a503c, 0x3a4032], police: [0x18213a, 0x151b2c, 0x10141f] };
 /** Somebody: `kind` 'winter' | 'coat' | 'summer' | 'fan' | an outfit's name; `rand` 0–1 */
 export function somebody(rand, kind) {
   const pick = (a) => a[Math.floor(rand() * a.length)];
@@ -102,6 +105,9 @@ export function somebody(rand, kind) {
   if (kind === 'coat') return { ...base, outfit: 'evCoat', jacket: pick(COATS), pants: pick([0x15181d, 0x22262e, 0x2b2f36]) };
   if (kind === 'summer') return { ...base, outfit: 'evSummer', jacket: pick(SHIRTS) };
   if (kind === 'winter') return { ...base, outfit: 'evWinter', jacket: pick(JACKETS) };
+  // the week of the WEF: dark coats with a badge, bodyguards, wardens in yellow, soldiers, the police
+  if (kind === 'delegate') return rand() < 0.8 ? { ...base, outfit: 'evCoat', jacket: pick(COATS), pants: pick([0x15181d, 0x22262e, 0x2b2f36, 0x2f3d57]), accent: pick([0x1f5fd0, 0xe9ebec, 0xc8202b, 0x3b3128]) } : { ...base, outfit: 'evWinter', jacket: pick([0x23262c, 0x1f2b45, 0x3a3f46]), accent: pick([0x23262c, 0x2a2f36]) };
+  if (WORK[kind]) { const [jacket, pants, accent] = WORK[kind]; return { ...base, outfit: kind === 'agent' ? 'evCoat' : 'evWinter', jacket, pants, accent }; }
   const o = OUTFITS[kind] || {};
   return { ...base, outfit: OUTFITS[kind] ? kind : 'evWinter', jacket: o.top ?? pick(JACKETS), pants: o.legs ?? base.pants };
 }

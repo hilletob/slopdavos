@@ -65,6 +65,7 @@ import { JETPACK_FEATURES } from './missions-jetpack.js';
 import { VICTORIA_FEATURES } from './missions-victoria.js';
 import { SKATING_FEATURES } from './missions-skating.js';
 import { LOIPE_FEATURES } from './missions-loipe.js';
+import { HELIPORT_FEATURES } from './missions-heliport.js';
 import { SPENGLER_FEATURES } from './missions-spengler.js';
 import { AVALANCHEUR_FEATURES } from './missions-avalancheur.js';
 import { HELIBLAST_FEATURES } from './missions-heliblast.js';
@@ -1153,7 +1154,9 @@ class MissionRun {
       u.bar.hidden = view.progress == null;
       if (view.progress != null) u.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, view.progress))})`;
       const hint = view.hint || (this.phase === 'ready' ? (this.hooks.race ? 'Ready: the countdown starts the clock' : 'Ready: the clock starts with your first input') : '');
-      if (u.hint.textContent !== translateUI(hint || '')) setLocalizedText(u.hint, hint || '');
+      // (on a phone the space bar is the big button)
+      const said = translateUI(hint || ''), shown = document.body?.classList.contains('touch-enabled') ? said.replace(/\bLeertaste\b/g, 'Knopf').replace(/\bSpace\b/g, 'Button') : said;
+      if (u.hint.textContent !== shown) setLocalizedText(u.hint, shown === said ? hint || '' : shown);
       u.hint.hidden = !hint;
       this.placeTarget(view.target, ctx);
     } else if (this.phase === 'loading') {
@@ -1310,6 +1313,7 @@ Object.assign(FEATURES, POST_FEATURES); // the postman empties the post boxes fr
 Object.assign(FEATURES, JETPACK_FEATURES); // the jetpack demo from the Kongress to the Schatzalp (js/missions-jetpack.js)
 Object.assign(FEATURES, VICTORIA_FEATURES); // a shift at the Turmhotel Victoria (js/missions-victoria.js)
 Object.assign(FEATURES, LOIPE_FEATURES); // the night shift on the Dischma trail (js/missions-loipe.js)
+Object.assign(FEATURES, HELIPORT_FEATURES); // the marshaller on the Lago heliport during the WEF (js/missions-heliport.js)
 Object.assign(FEATURES, SPENGLER_FEATURES); // the shift in the Spengler Cup's tent (js/missions-spengler.js)
 Object.assign(FEATURES, AVALANCHEUR_FEATURES); // the Avalancheur below the Salezer Horn (js/missions-avalancheur.js)
 Object.assign(FEATURES, HELIBLAST_FEATURES); // hand charges thrown from the helicopter onto the avalanche slopes (js/missions-heliblast.js)

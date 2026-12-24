@@ -194,6 +194,9 @@ class CityAudioSources {
 
     this.streetVehicles(this.cars, elapsed, 100);
     this.streetVehicles(this.buses, elapsed, 1000);
+    if (this.extra) this.streetVehicles(this.extra, elapsed, 2000); // (the patrol cars of js/wef-pursuit-world.js)
+    // (the helicopters of js/missions-heliport.js: { x, y, z, speed, load, heading } | null)
+    if (this.helicopters) this.helicopters.forEach((h, i) => { if (h.on) this.motor(h, 'helicopter', h.x, h.y, h.z, h.speed, h.load, h.heading, false, false, seedAt(3000 + i), false, 0.5, 260); });
     for (let i = 0; i < this.highwayCars.length; i++) {
       const car = this.highwayCars[i];
       // Lane ends sink into the road and the Battery tunnel is underground; neither should sound above ground.

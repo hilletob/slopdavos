@@ -113,8 +113,8 @@ export const during = (hours, h) => !hours || (hours[0] <= hours[1] ? h >= hours
 
 // --- The set -----------------------------------------------------------------------------------------------------------------
 export class EventSet {
-  constructor(name, { winter = false, seed = 7, ground = trodHeight, atlas = 1024 } = {}) {
-    this.name = name; this.winter = winter; this.ground = ground; this.people = winter ? 'winter' : 'summer';
+  constructor(name, { winter = false, seed = 7, ground = trodHeight, atlas = 1024, crowdCell = CELL } = {}) {
+    this.name = name; this.crowdCell = crowdCell; this.winter = winter; this.ground = ground; this.people = winter ? 'winter' : 'summer';
     this.rand = seeded(seed);
     this.hours = [7, 0.5]; // when its people are about (a person's own: o.hours)
     this.cells = new Map(); this.crowd = []; this.colliders = []; this.arts = new Map(); this.updates = []; this.disposals = [];
@@ -203,7 +203,7 @@ export class EventSet {
     const cells = new Map();
     this.crowd.forEach((p, i) => {
       if (QUALITY.mobile && !p.keep && i % 3) return;
-      const hours = p.hours || this.hours, k = `${Math.floor(p.x / CELL)}|${Math.floor(p.z / CELL)}|${hours}`;
+      const hours = p.hours || this.hours, k = `${Math.floor(p.x / this.crowdCell)}|${Math.floor(p.z / this.crowdCell)}|${hours}`;
       if (!cells.has(k)) cells.set(k, { hours, list: [] });
       cells.get(k).list.push(p);
     });

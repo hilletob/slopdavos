@@ -7,6 +7,30 @@ export const CHANGELOG = [
     date: '2026-12-24',
     models: [
       {
+        id: 'netnode-haus', shots: ['netnode-haus-nacht'], fresh: 'news',
+        title: { de: 'NETNODE am WEF', en: 'NETNODE at the WEF' },
+        text: {
+          de: 'Am Hang neben dem Hilton, gegenüber vom Kongresszentrum, steht für die Dauer des WEF das Haus von NETNODE. Auf dem Dach leuchtet das Logo aus massiven Buchstaben, fast 24 m breit.',
+          en: 'On the slope beside the Hilton, across from the Congress Centre, the house of NETNODE stands for the length of the WEF. On its roof the logo shines in solid letters, almost 24 m wide.'
+        }
+      },
+      {
+        id: 'kraftwerk-anbau', shots: ['kraftwerk-anbau-nacht'], fresh: 'news',
+        title: { de: 'Kraftwerk AI am Kirchner Museum', en: 'Kraftwerk AI at the Kirchner Museum' },
+        text: {
+          de: 'Das Kirchner Museum hat vier Kuben, am WEF kommt ein fünfter dazu: der Anbau von Kraftwerk AI. Auf jeder Seite leuchtet das K aus 256 Punkten. Es denkt, arbeitet und hakt ab, wie auf der Website. Der Fussweg zum Kurpark führt darunter durch.',
+          en: 'The Kirchner Museum has four cubes, and for the WEF it gets a fifth: the annexe of Kraftwerk AI. On every side shines the K in 256 dots. It thinks, works and ticks things off, as on the website. The footpath to the Kurpark goes through underneath.'
+        }
+      },
+      {
+        id: 'wef', shots: ['wef-kihuesli', 'wef-misanthropic', 'wef-heliport'], fresh: 'news',
+        title: { de: 'Das WEF baut die Promenade um', en: 'The WEF rebuilds the Promenade' },
+        text: {
+          de: 'Zwei Tage lang tragen die Läden der Promenade fremde Namen, dazu kommen Pavillons, Schleusen, Gitter und das Loft 23. Vorlage waren Bilder vom Januar 2026, die Firmen sind Parodien, ausser NETNODE und Kraftwerk AI. Strassen sind gesperrt, drei Buslinien fahren anders; wer durch eine Schranke fährt, hat die Polizei hinter sich. Neue Mission: Einweiser auf dem Heliport am See.',
+          en: 'For two days the Promenade\'s shops carry other names, with pavilions, checkpoints, fences and the Loft 23. Pictures from January 2026 were the model, the companies are parodies, except NETNODE and Kraftwerk AI. Streets are closed and three bus lines run differently; whoever drives through a gate has the police behind them. New mission: marshaller on the heliport by the lake.'
+        }
+      },
+      {
         id: 'spengler-cup', shots: ['spengler-dorf', 'spengler-loft'], fresh: 'news',
         title: { de: 'Der Spengler Cup steht in der Stadt', en: 'The Spengler Cup stands in the town' },
         text: {

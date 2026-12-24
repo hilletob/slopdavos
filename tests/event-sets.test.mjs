@@ -28,6 +28,7 @@ test('the sets: sound geometry, solids of a sensible size, not too many draws an
     assert.ok(part.group.children.length > 0 && part.group.children.length < 160, `${key}: ${part.group.children.length} meshes`);
     let corners = 0;
     for (const m of part.group.children) {
+      if (!m.geometry) continue; // (a group of something that moves)
       const p = m.geometry.attributes.position;
       corners += p.count * (m.isInstancedMesh ? m.count : 1);
       for (let i = 0; i < p.array.length; i += 97) assert.ok(Number.isFinite(p.array[i]), `${key}: ${m.name}`);

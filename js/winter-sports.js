@@ -230,7 +230,7 @@ function prepareRuns() {
     }
     const length = cum[n - 1];
     return {
-      index, run: r, n, cum, tx, tz, length, half: r.w / 2,
+      index, run: r, n, cum, tx, tz, length, stop: length - 2, half: r.w / 2,
       grade: Math.max(0.03, (r.drop || 0) / Math.max(1, length)),
       weight: (POPULARITY[r.d] ?? 0.5) * (r.road ? 0.5 : 1)
     };
@@ -452,7 +452,7 @@ export function buildWinterSports(scene) {
   const spawn = (a, camX, camZ, hidden) => {
     const q = pick(camX, camZ, { hidden });
     if (!q) { a.active = false; return; }
-    a.active = true; a.p = q.p; a.s = Math.min(q.p.length - 5, q.s + (rand() - 0.5) * SAMPLE); a.ox = a.oz = 0;
+    a.active = true; a.p = q.p; a.s = Math.min(q.p.stop - 3, q.s + (rand() - 0.5) * SAMPLE); a.ox = a.oz = 0;
     pace(a);
     a.v = a.speed; a.pace = 1; a.halt = null; a.aside = a.asideTo = a.asideV = a.asideA = 0;
   };
@@ -532,6 +532,7 @@ export function buildWinterSports(scene) {
     a.s += along * dt;
     const omega = (Math.PI * 2 * along) / a.wave;
     a.phase += omega * dt;
+    if (a.s >= p.stop && p.stop < p.length - 2) return false; // (an event stands on the run's foot: keepOut)
     if (a.s >= p.length - 2) {
       // The run's foot: carry on down a linked run (gliding over from where this one ended), else back up
       const next = p.run.next;
@@ -725,7 +726,16 @@ export function buildWinterSports(scene) {
 
   scene.add(group);
   group.userData.riders = agents; // (who is on the runs now, { active, x, y, z }: js/missions-sos.js keeps its rescue sledge clear of them)
-  const api = { group, update, victims, onFoot, stats: () => ({ ...stats, triangles }) };
+  /** The runs end before what an event has put on them (`rings` [[x, z] …], js/event-world.js); [] : they are whole again */
+  let kept = null;
+  const keepOut = (rings) => {
+    if (rings === kept) return;
+    kept = rings;
+    const inside = (x, z) => rings.some((r) => { let c = false; for (let i = 0, k = r.length - 1; i < r.length; k = i++) if ((r[i][1] > z) !== (r[k][1] > z) && x < ((r[k][0] - r[i][0]) * (z - r[i][1])) / (r[k][1] - r[i][1]) + r[i][0]) c = !c; return c; });
+    const at = {};
+    for (const p of runs) { p.stop = p.length - 2; if (rings.length) for (let s = 0; s < p.length; s += 4) { sampleRun(p, s, at); if (inside(at.x, at.z)) { p.stop = Math.max(4, s - 14); break; } } }
+  };
+  const api = { group, update, keepOut, victims, onFoot, stats: () => ({ ...stats, triangles }) };
   if (typeof window !== 'undefined') window.__winterSports = api; // (probe hook)
   return api;
 }

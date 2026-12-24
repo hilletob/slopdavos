@@ -40,7 +40,7 @@ export function placeBeside(solids, x, z, r, ok = () => true) {
   return null;
 }
 
-const RADIUS = { person: 0.6, cyclist: 1.1, cargobike: 1.5, car: 2.7, snowcat: 4.4 };
+const NONE = [], RADIUS = { person: 0.6, cyclist: 1.1, cargobike: 1.5, car: 2.7, snowcat: 4.4 };
 
 export function createEventWorld({ scene, sets, roads, controllers, traffic = null, vbd = null, finish = () => {}, onChange = () => {} }) {
   let graph = null, key = '', part = null, now = null, suspended = false, closures = [], rings = [], out = true, clearIn = 0, look = null, running = 0;
@@ -71,6 +71,7 @@ export function createEventWorld({ scene, sets, roads, controllers, traffic = nu
     }
     const set = now && sets[now.event.id];
     close(on && set?.closures ? set.closures(now.phase) : [], on && set?.lines ? set.lines(now.phase) : []);
+    traffic?.setFleet?.((on && set?.fleet?.(now.phase)) || null);
     rings = on && set?.clear ? set.clear(now.phase) : [];
     if (on) clearBays();
     else { for (const k of taken) returnLotBay(k, controllers); taken.clear(); }
@@ -136,6 +137,8 @@ export function createEventWorld({ scene, sets, roads, controllers, traffic = nu
     get now() { return out ? null : now; },
     get part() { return out ? null : part; },
     get closures() { return closures; },
+    /** The rings no skier rides into (js/winter-sports.js keepOut): a set on a run's foot */
+    get slopes() { return !out && now && sets[now.event.id]?.slopes ? rings : NONE; },
     get look() { return look; }
   };
   return world;

@@ -2451,10 +2451,21 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     return n;
   }
 
+  // What drives about during an event (js/event-world.js): { black: the share of the private cars and vans in black }, null: as ever
+  const BLACKS = [0x0b0c0e, 0x101216, 0x15171a].map((hex) => new THREE.Color(hex).toArray().map(Math.fround));
+  function setFleet(fleet) {
+    cars.forEach((c, i) => {
+      if (c.isTaxi || c.isPolice || c.bodyType === 'truck' || c.bodyType === 't3') return;
+      c.ownPaint ??= c.paint;
+      c.paint = fleet?.black && ((i * 37) % 100) / 100 < fleet.black ? BLACKS[i % BLACKS.length] : c.ownPaint;
+    });
+  }
+
   return {
     group,
     update,
     setClosures,
+    setFleet,
     setCollisionListener,
     setImpactListener(listener) { impactListener = listener; },
     knockOver,

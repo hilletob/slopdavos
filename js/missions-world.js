@@ -121,6 +121,12 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
       ctx.beginPath(); ctx.ellipse(-g * 0.45, g * 0.62, g * 0.36, g * 0.18, 0, 0, Math.PI * 2); ctx.fill();
       break;
     }
+    case 'helicopter': { // seen from the side: hull, boom, rotor, skids
+      ctx.lineWidth = r * 0.13;
+      ctx.beginPath(); ctx.ellipse(-g * 0.25, g * 0.1, g * 0.62, g * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(g * 0.2, 0); ctx.lineTo(g * 1.05, -g * 0.12); ctx.moveTo(g * 1.05, -g * 0.45); ctx.lineTo(g * 1.05, g * 0.2); ctx.moveTo(-g * 1.05, -g * 0.62); ctx.lineTo(g * 0.6, -g * 0.62); ctx.moveTo(-g * 0.22, -g * 0.6); ctx.lineTo(-g * 0.22, -g * 0.2); ctx.moveTo(-g * 0.85, g * 0.85); ctx.lineTo(g * 0.4, g * 0.85); ctx.stroke();
+      break;
+    }
     case 'curling': { // a stone with its handle
       ctx.beginPath(); ctx.ellipse(0, g * 0.3, g * 0.85, g * 0.5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.lineWidth = g * 0.2; ctx.beginPath(); ctx.moveTo(-g * 0.35, -g * 0.15); ctx.lineTo(-g * 0.35, -g * 0.55); ctx.lineTo(g * 0.55, -g * 0.55); ctx.stroke();

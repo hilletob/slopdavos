@@ -308,6 +308,7 @@ import { isWinter, onSeasonChange, setSeason, setWinterBlend } from './season.js
 import { gameClock } from './game-clock.js';
 import { dayLine, eventAt, eventName } from './calendar.js';
 import { createEventWorld, eventOverlay } from './event-world.js';
+import { buildWefPursuit } from './wef-pursuit-world.js';
 import { EVENT_SETS } from './event-sets.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { missionClockTime } from './mission-windows.js';
@@ -1659,7 +1660,7 @@ async function initApp() {
     applyClock(true);
   };
   // Missions (js/missions.js): their pins in the open world (Enter in a start circle), the list, ?mission=<id>
-  const missions = buildMissions(scene, { controllerManager, cameraSystem, selectMode, setVehiclePanel, holdClock, releaseClock, mixWeather: (id, share) => weather.mix(id, share), strike: (metres) => lightning.strikeNow(cameraSystem.camera, 0, metres), fastForward, teleportXZ: teleportTo, savePlayerState, audio: audioSystem, trafficBodies, traffic: trafficSystem, vbd, world, mapSystem, actions });
+  const missions = buildMissions(scene, { controllerManager, cameraSystem, selectMode, setVehiclePanel, holdClock, releaseClock, mixWeather: (id, share) => weather.mix(id, share), strike: (metres) => lightning.strikeNow(cameraSystem.camera, 0, metres), fastForward, teleportXZ: teleportTo, savePlayerState, audio: audioSystem, trafficBodies, traffic: trafficSystem, vbd, world, mapSystem, actions, rhb, eventWorld });
   // Getting in and out (js/gta.js): the player on foot takes the vehicles standing about (on a first visit by the
   // Bahnhof Davos Platz)
   gta = buildGta({ scene, controllerManager, touchControls, actions, selectMode, rhb, missions, mapSystem, savePlayerState, traffic: trafficSystem, vbd, trafficBodies, audio: audioSystem, lifts, veil: fastForward.behindVeil, cameraSystem });
@@ -1679,6 +1680,11 @@ async function initApp() {
   const homebase = buildHomebase({ scene, controllerManager, missions, mapSystem, gta, wallet: missions.wallet, flashFrancs: missions.flashFrancs, say: sideIncome.say, fastForward, teleport: userTeleport, salary: () => missions.salaryPerHour() });
   // What js/gta-damage.js needs of the rest: the rain on the road, the word at the top, the homes' yards
   Object.assign(gta.damage, { weather: () => weatherNow, say: sideIncome.say, homes: () => BASES.filter((b) => homebase.store.has(b.id)).map((b) => b.door) });
+  // The police behind whoever drives into the WEF's closed streets (js/wef-pursuit-world.js)
+  const wefPursuit = buildWefPursuit({
+    scene, controllers: controllerManager, eventWorld, trafficBodies, missions, takeover: () => gta?.takeover, taxi: () => sideIncome.taxi, wallet: missions.wallet,
+    say: sideIncome.say, veil: fastForward.behindVeil, teleport: userTeleport, mapSystem, setText: setLocalizedText, audio: audioSystem.sources, finish: finishLateScenery
+  });
   // «Hochsaison» (js/story-world.js): the story's chapters over the money, the missions and the homes; a thread, no mode
   const story = buildStory({ missions, wallet: missions.wallet, homebase, say: sideIncome.say, teleport: userTeleport });
   actions.layer('look', [hint(['Drag'], 'Orbit', () => modeNow() !== 'helicopter')]);
@@ -1837,6 +1843,7 @@ async function initApp() {
     skiBodies.update(dt); // whom the skiers give way to: the player, the vehicles standing about
     const onTrails = skiersOut(gameClock.minute, gameClock.winterBlend, true); // (at night nobody is on skis)
     eventWorld.update(dt, { camera: cameraSystem.camera.position, total: gameClock.total, minute: gameClock.minute, player: controllerManager.getActiveEntity(), mode: controllerManager.activeMode });
+    wefPursuit.update(dt);
     crossCountry.update(dt, cameraSystem.camera, skiBodies.bodies, onTrails);
     { const at = cameraSystem.camera.position; winterHikers.update(dt, cameraSystem.camera, roadBodies(skiBodies.bodies, trafficBodies, trafficSystem.cars || [], at.x, at.z, 420, hikersMind), onTrails); }
     mapSystem.update();
@@ -1859,6 +1866,7 @@ async function initApp() {
       const p = controllerManager.getActiveEntity().position;
       world.update(p.x, p.z, cameraSystem.camera.position);
     }
+    winterSports.keepOut?.(eventWorld.slopes);
     winterSports.update(dt, cameraSystem.camera, skiBodies.bodies, skiersOut(gameClock.minute, gameClock.winterBlend)); // skiers and snowboarders near the camera (winter only)
     if (!skipped('winter')) groomMap.update(dt, cameraSystem.camera.position, controllerManager); // the snow's wear, the groomer's tracks
     missions.update(dt, controllerManager, cameraSystem); // the mission's clock, progress and markers; else the pins in the world
@@ -1951,7 +1959,7 @@ async function initApp() {
         window.__slopdavos = {
           ready: true, firstFrameAt: performance.now(), init: initTimings.join(', '),
           backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL fallback',
-          scene, renderer, cameraSystem, controllerManager, TELEPORT_LOCATIONS, trafficSystem, swissBuildings: swissStream, trams, rhb, vbd, eventWorld, levelCrossings, trafficSigns, mapSystem, radio,
+          scene, renderer, cameraSystem, controllerManager, TELEPORT_LOCATIONS, trafficSystem, swissBuildings: swissStream, trams, rhb, vbd, eventWorld, wefPursuit, levelCrossings, trafficSigns, mapSystem, radio,
           teleport(key) { const l = TELEPORT_LOCATIONS[key]; return teleportTo(l.x, l.z, l.heading); },
           teleportXZ(x, z, heading = 0) { return teleportTo(x, z, heading); },
           mode(m) { selectMode(m); },
