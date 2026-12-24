@@ -3,7 +3,7 @@ import { VBD_DATA } from './vbd-data.js';
 import { busBays } from './bus-bays.js';
 import { surfaceHeight, ROAD_TOP } from './terrain.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
-import { detourOf } from './road-closures.js';
+import { detourOf, lineOver } from './road-closures.js';
 import { RAIL_CAR_CONTACT, playerContact, playerMass } from './vehicle-specs.js';
 import { bellowsPositions, bellowsIndex, bellowsRingCount, trailerYaw, solveTrailerAxle, wrapAngle, MAX_BEND } from './bus-joint.js';
 import { MAX_SPEED, BRAKE, DWELL, brakingSpeed, stepBus, stepHailed, hailPoint, enterRoute, nextStop, gapToBody, gapToStanding, bodyInTheWay } from './bus-stopping.js';
@@ -35,6 +35,8 @@ const ENTRY_RETRY = 2, ENTRY_PATIENCE = 60;
 const CAR_GAP = 7, PED_GAP = 5, LOOK = 60, PROBE = 10, BLOCKED = 6, PUSH = 4, PUSH_SPEED = 2.5;
 // Buses per line (one direction each, alternating)
 const FLEET = { 301: 4, 303: 2, 304: 2, 308: 2, 312: 2, 313: 2 };
+// ... and the spare ones in the depot, for the lines that only run at an event (setLines)
+const SPARE = 4;
 // Lines run with the articulated Citaro G (18 m): the busiest, the 301 through the valley
 const ARTICULATED = new Set(['301']);
 const JOINT = 0.9; // the bellows' length: the gap between the two cars' end walls, the turntable in its middle
@@ -226,6 +228,13 @@ export function buildVBD(scene) {
     }
   }
 
+  for (let i = 0; i < SPARE && routes.length; i++) {
+    const b = { route: routes[0], s: LENGTH, speed: 0, dwell: 0, served: -1, y: undefined, ref: '', art: false, len: LENGTH, frontLen: LENGTH, off: true, diverted: true };
+    numbers.solo = i % 2 ? 16 : 11; plate = i; // (the fleet numbers left free; plates of buses it is never seen beside)
+    dress(b); b.mesh.visible = false;
+    buses.push(b);
+  }
+
   const bodies = buses.map((b) => ({ x: 1e7, z: 1e7, prevX: 1e7, prevZ: 1e7, y: -1e4, sin: 0, cos: 1, halfW: HALF_WIDTH, halfL: b.len / 2, mass: b.art ? MASS * 1.4 : MASS, vx: 0, vz: 0, angularVel: 0, tram: true }));
   // (bodies[i] goes with buses[i]; an articulated bus taken by the player (js/gta.js) has a second body for its rear car,
   // after them: away at x 1e7 while the bus is in service, its one body then covering both cars)
@@ -374,7 +383,7 @@ export function buildVBD(scene) {
   }
   function setClosure(c) {
     closure = c && c.pts?.length ? c : null;
-    if (!closure) for (const b of buses) if (b.diverted) divert(b, false);
+    if (!closure) for (const b of buses) if (b.diverted && !b.off) divert(b, false);
   }
 
   // The streets closed for an event (js/road-closures.js: laid closures, js/event-world.js): the routes that run along one
@@ -402,6 +411,30 @@ export function buildVBD(scene) {
       }
     }
     return detours.size;
+  }
+  /** The lines that only run at an event (js/event-world.js): [{ ref, colour, from, to, via, stops, buses }]
+   *  (js/road-closures.js lineOver), driven by the spare buses; [] sends them back to the depot */
+  function setLines(lines, graph, closures = []) {
+    const spare = buses.filter((b) => 'off' in b);
+    for (const b of spare) if (!b.off && !b.held && !b.parked) { b.off = true; b.hailed = false; divert(b, true); }
+    routes.length = mapped.length;
+    let i = 0, run = 0;
+    for (const l of lines) {
+      const legs = lineOver(graph, l, closures);
+      if (!legs) { console.warn(`[vbd] no way for the line ${l.ref} ${l.from} – ${l.to}`); continue; }
+      const own = legs.map((leg, k) => polyline({ ref: l.ref, colour: l.colour, from: k ? l.to : l.from, to: k ? l.from : l.to, name: `Bus ${l.ref}`, ...leg }));
+      routes.push(...own); run++;
+      for (let k = 0; k < (l.buses || 1); k++) {
+        while (spare[i] && !spare[i].off) i++; // (one the player has taken)
+        const b = spare[i++];
+        if (!b) break;
+        const r = own[k % 2];
+        Object.assign(b, { route: r, s: Math.max(LENGTH, r.len * (0.15 + 0.5 * Math.floor(k / 2))), speed: 0, dwell: 0, push: 0, served: -1, off: false, y: undefined });
+        b.served = r.stops.reduce((last, st) => (st.s <= b.s ? st.s : last), -1);
+        showSign(b); divert(b, false);
+      }
+    }
+    return run;
   }
   function nearestOn(r, p) {
     let best = Infinity, s = 0;
@@ -438,7 +471,7 @@ export function buildVBD(scene) {
   function step(dt, player, barriers = [], traffic = null) {
     frameDt = dt; framePlayer = player; frameBarriers = barriers; frameTraffic = traffic;
     for (const b of buses) {
-      if (b.held || b.parked) continue; // (the player's, js/gta.js)
+      if (b.held || b.parked || b.off) continue; // (the player's, js/gta.js; in the depot)
       const closed = inClosure(b.cx, b.cz);
       if (closed !== !!b.diverted) divert(b, closed);
       if (b.diverted) continue;
@@ -664,9 +697,9 @@ export function buildVBD(scene) {
     }
   }
 
-  group.userData.stats = { buses: buses.length, lines: [...new Set(buses.map((b) => b.ref))], routes: routes.length };
+  group.userData.stats = { buses: buses.filter((b) => !b.off).length, lines: [...new Set(buses.map((b) => b.ref))], routes: routes.length };
   return {
-    group, update, collidePlayer, bodies, buses, routes, hold, pose, park, release, hail, unhail, setService, setClosure, setDetours, JOINT,
+    group, update, collidePlayer, bodies, buses, routes, hold, pose, park, release, hail, unhail, setService, setClosure, setDetours, setLines, JOINT,
     /** For the player driving a line (js/side-income-jobs.js): where a bus stands at distance s of a route, the route
      *  a line carries on with at its end, and a held bus put on a route (its display shows the new destination) */
     pointAt, nextRoute,

@@ -286,7 +286,7 @@ export function tent(f, { w = 10, l = 15, eave = 3, ridge = 5, hex = WHITE, wall
   }
   for (let i = 0; i <= n; i++) {
     const z = -b + l * i / n;
-    for (const s of [-1, 1]) { f.box(0.12, eave, 0.12, s * (a - 0.08), 0, z, ALU); f.rod([s * (a - 0.08), eave, z], [0, ridge - 0.08, z], 0.05, ALU); }
+    for (const s of [-1, 1]) { f.box(0.12, eave, 0.12, s * (a - 0.08), 0, z, ALU, { glow: glow * 0.6 }); f.rod([s * (a - 0.08), eave, z], [0, ridge - 0.08, z], 0.05, ALU, { glow: glow * 0.6 }); }
   }
   if (floor !== null) f.carpet(w, l, floor, { glow: floorGlow, lift: 0.12 });
   return f;

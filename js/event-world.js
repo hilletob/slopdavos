@@ -43,15 +43,16 @@ export function placeBeside(solids, x, z, r, ok = () => true) {
 const RADIUS = { person: 0.6, cyclist: 1.1, cargobike: 1.5, car: 2.7, snowcat: 4.4 };
 
 export function createEventWorld({ scene, sets, roads, controllers, traffic = null, vbd = null, finish = () => {}, onChange = () => {} }) {
-  let graph = null, key = '', part = null, now = null, suspended = false, closures = [], rings = [], out = true, clearIn = 0, look = null;
+  let graph = null, key = '', part = null, now = null, suspended = false, closures = [], rings = [], out = true, clearIn = 0, look = null, running = 0;
   const taken = new Set(); // the bays whose cars are away
   const keyOf = (p) => (p ? `${p.event.id}|${p.phase}` : '');
 
-  function close(list) {
+  function close(list, lines = []) {
     closures = list.length ? layClosures(roads, list) : [];
     traffic?.setClosures?.(closures);
-    if (closures.length) graph ??= streetGraph(roads.map((r) => (r.oneway && BUS_BOTH_WAYS.test(r.name) ? { ...r, oneway: false } : r)));
+    if (closures.length || lines.length) graph ??= streetGraph(roads.map((r) => (r.oneway && BUS_BOTH_WAYS.test(r.name) ? { ...r, oneway: false } : r)));
     vbd?.setDetours?.(closures, graph);
+    if (lines.length || running) running = vbd?.setLines?.(lines, graph, closures) || 0;
   }
   function clearBays() {
     if (!rings.length) return;
@@ -69,7 +70,7 @@ export function createEventWorld({ scene, sets, roads, controllers, traffic = nu
       if (on) { controllers.addColliders(part.colliders); makeRoom(); } else controllers.removeColliders(part.colliders);
     }
     const set = now && sets[now.event.id];
-    close(on && set?.closures ? set.closures(now.phase) : []);
+    close(on && set?.closures ? set.closures(now.phase) : [], on && set?.lines ? set.lines(now.phase) : []);
     rings = on && set?.clear ? set.clear(now.phase) : [];
     if (on) clearBays();
     else { for (const k of taken) returnLotBay(k, controllers); taken.clear(); }

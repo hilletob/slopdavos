@@ -142,6 +142,32 @@ export function closeEdges(edges, closures) {
 }
 
 /**
+ * An event's own bus line (js/vbd.js setLines) over the streets: `via` [[x, z], …] the points it goes by from end to end,
+ * `stops` [{ name, at: [x, z] }] in any order. Returns { pts, stops: [{ s, name }] } there and back, or null when a street
+ * is missing. `closures`: those a bus may not use.
+ */
+export function lineOver(graph, { via, stops }, closures = []) {
+  const own = closures.filter((c) => !c.buses), price = (a, b) => (runsAlong(own, a, b) ? 0 : 1);
+  const leg = (list) => {
+    const pts = [];
+    for (let i = 1; i < list.length; i++) {
+      const a = nearestNode(graph, ...list[i - 1]), b = nearestNode(graph, ...list[i]);
+      if (!a || !b || a.d > 60 || b.d > 60) return null;
+      const way = wayBetween(a.node, b.node, price);
+      if (!way) return null;
+      for (const n of way) if (!pts.length || pts[pts.length - 1].x !== n.x || pts[pts.length - 1].z !== n.z) pts.push({ x: n.x, z: n.z });
+    }
+    if (pts.length < 2) return null;
+    const on = stops.map((q) => ({ name: q.name, ...toLine(pts, ...q.at) })).filter((q) => q.d < 30).sort((a, b) => a.s - b.s);
+    const len = pts.reduce((n, p, i) => n + (i ? Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z) : 0), 0);
+    // (a bus stands with its whole length on the line, also at its ends)
+    return { pts, stops: on.map((q) => ({ name: q.name, s: Math.max(14, Math.min(len - 2, q.s)) })) };
+  };
+  const there = leg(via), back = leg([...via].reverse());
+  return there && back ? [there, back] : null;
+}
+
+/**
  * A bus route { pts: [{ x, z }], cum, len, stops: [{ s, ... }] } round the closures: { pts, stops } with the stops still
  * served, null when it does not touch them, and false when there is no way round.
  */

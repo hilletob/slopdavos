@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-24',
     models: [
       {
+        id: 'spengler-cup', shots: ['spengler-dorf', 'spengler-loft'], fresh: 'news',
+        title: { de: 'Der Spengler Cup steht in der Stadt', en: 'The Spengler Cup stands in the town' },
+        text: {
+          de: 'An den Spieltagen des Cups steht neben der Eishalle das grosse Festzelt, davor das Dorf mit Ständen, Fahnen und Medien, im Kurpark das Loft 23. Alles ist nach Aufnahmen vom Dezember 2025 gebaut. Ein Shuttlebus fährt ab Seeparkplatz. Neue Mission: eine Schicht im Zelt, mit vollem Tablett durchs Gedränge.',
+          en: 'On the days of the cup the big tent stands beside the arena, before it the village of stalls, flags and media, and the Loft 23 in the Kurpark. All of it is built after pictures from December 2025. A shuttle bus runs from the car park by the lake. New mission: a shift in the tent, a full tray through the crowd.'
+        }
+      },
+      {
         id: 'biogas', shots: ['biogas-hof'],
         title: { de: 'Biogasanlage bei der Duchli Ranch', en: 'The biogas plant at the Duchli Ranch' },
         text: {

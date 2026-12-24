@@ -65,6 +65,7 @@ import { JETPACK_FEATURES } from './missions-jetpack.js';
 import { VICTORIA_FEATURES } from './missions-victoria.js';
 import { SKATING_FEATURES } from './missions-skating.js';
 import { LOIPE_FEATURES } from './missions-loipe.js';
+import { SPENGLER_FEATURES } from './missions-spengler.js';
 import { AVALANCHEUR_FEATURES } from './missions-avalancheur.js';
 import { HELIBLAST_FEATURES } from './missions-heliblast.js';
 import { ZAMBONI_FEATURES } from './missions-zamboni.js';
@@ -1309,6 +1310,7 @@ Object.assign(FEATURES, POST_FEATURES); // the postman empties the post boxes fr
 Object.assign(FEATURES, JETPACK_FEATURES); // the jetpack demo from the Kongress to the Schatzalp (js/missions-jetpack.js)
 Object.assign(FEATURES, VICTORIA_FEATURES); // a shift at the Turmhotel Victoria (js/missions-victoria.js)
 Object.assign(FEATURES, LOIPE_FEATURES); // the night shift on the Dischma trail (js/missions-loipe.js)
+Object.assign(FEATURES, SPENGLER_FEATURES); // the shift in the Spengler Cup's tent (js/missions-spengler.js)
 Object.assign(FEATURES, AVALANCHEUR_FEATURES); // the Avalancheur below the Salezer Horn (js/missions-avalancheur.js)
 Object.assign(FEATURES, HELIBLAST_FEATURES); // hand charges thrown from the helicopter onto the avalanche slopes (js/missions-heliblast.js)
 Object.assign(FEATURES, ZAMBONI_FEATURES); // the ice resurfacer in the Eisstadion's second intermission (js/missions-zamboni.js)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { closeEdges, closureAt, detourOf, layClosures, nearestNode, runsAlong, streetGraph, stretchOf, wayBetween } from '../js/road-closures.js';
+import { spengler } from '../js/event-spengler.js';
+import { closeEdges, closureAt, detourOf, layClosures, lineOver, nearestNode, runsAlong, streetGraph, stretchOf, wayBetween } from '../js/road-closures.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { VBD_DATA } from '../js/vbd-data.js';
 
@@ -82,4 +83,15 @@ test('every bus line finds a way round, over streets that are open, and keeps it
   }
   assert.ok(touched >= 6, `${touched} routes`);
   assert.ok(nearestNode(graph, 206, -641).d < 5);
+});
+
+test('an event\'s own bus line runs over the open streets, there and back, with its stops', () => {
+  const graph = streetGraph(DAVOS_DATA.roads), line = spengler.lines('on')[0], legs = lineOver(graph, line);
+  assert.ok(legs, 'there is a way'); assert.equal(legs.length, 2);
+  for (const l of legs) {
+    assert.ok(l.stops.length >= 2, `${l.stops.length} stops`); assert.ok(l.stops.every((s, i) => !i || s.s > l.stops[i - 1].s));
+    const len = l.pts.reduce((n, p, i) => n + (i ? Math.hypot(p.x - l.pts[i - 1].x, p.z - l.pts[i - 1].z) : 0), 0);
+    assert.ok(len > 1800 && len < 4500, `${Math.round(len)} m`);
+  }
+  assert.deepEqual(spengler.lines('before'), []);
 });

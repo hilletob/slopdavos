@@ -77,6 +77,7 @@ export const PAY = {
   'snowfarm-loipe': wage(300),
   'seehofseeli-ice': wage(240),
   'eisstadion-zamboni': wage(280),
+  'spengler-festzelt': wage(260),
   'cast-spital': wage(260),
   'sehtest-meerkaemper': wage(260),
   'wax-hofmaenner': wage(180),
