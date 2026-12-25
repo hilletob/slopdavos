@@ -241,7 +241,7 @@ export function escortScore(st) {
   return Math.round(time + 1000 * cohesionShare(st) + 10 * st.composure);
 }
 
-const blueHint = (ctx) => (ctx.blueLight ? null : 'Blue light and siren: K (the traffic gives way)');
+const blueHint = (ctx) => (ctx.blueLight ? null : msg('Blue light and siren (K): the traffic gives way', 'Blaulicht und Sirene (K): der Verkehr macht Platz'));
 const failOf = (st) => (st.lost ? 'The motorcade has lost you: the delegation arrives by bus.' : st.composure <= 0 ? 'Composure gone: the delegation asks for another driver.' : null);
 
 function gateObjective(gate) {
@@ -523,7 +523,7 @@ export function marchScore(st) {
 }
 
 const marchFail = (st) => (st.permit ? 'The liaison politely folds up your permit: the march ends here, and everybody goes for a coffee.' : st.dissolved ? 'The march has melted away into the Konditorei. The cake is said to be excellent.' : null);
-const marchHint = (st) => (st.dialog ? 'Answer the liaison: 1, 2 or 3' : st.action ? null : st.gap > MARCH.gapGood ? 'Too fast: wait for the crowd' : 'Space on the beat: call, and the crowd answers');
+const marchHint = (st) => (st.dialog ? msg('Answer the liaison', 'Antworte der Verbindungsperson') : st.action ? null : st.gap > MARCH.gapGood ? 'Too fast: wait for the crowd' : 'Space on the beat: call, and the crowd answers');
 const marchText = (st, text) => {
   if (st.dialog) return 'The police liaison wants a word';
   if (st.action?.kind === 'stop') return msg('Everybody stands still … {s} s', 'Alle stehen still … {s} s', { s: Math.ceil(st.action.left) });
@@ -539,7 +539,10 @@ export const MARCH_WP1 = (() => { const p = routeAhead(MARCH_ROUTE, WP1_ARC, 0);
 export const ANTI_WEF_MISSION = {
   id: 'anti-wef-demo',
   title: 'Lead the anti-WEF march',
-  intro: 'The Forum is in town, and so is the registered counter-march. Megaphone in hand, you walk at the head of it down the Promenade: thirty people, three placards and a thermos. Call on the beat (Space or the button), the crowd answers: good chants bring bystanders along, a lost beat or walking away from them (W held down outruns them) sends them off for hot chocolate. Stay on the registered route and talk calmly to the police liaison. The rally point lies short of the fence. Score: the crowd, the chant, the route and the rally.',
+  get intro() {
+    return msg('The Forum is in town, and so is the registered counter-march. Megaphone in hand, you walk at the head of it down the Promenade: thirty people, three placards and a thermos. Call on the beat with Space, the crowd answers: good chants bring bystanders along, a lost beat or walking away from them (W held down outruns them) sends them off for hot chocolate. Stay on the registered route and talk calmly to the police liaison. The rally point lies short of the fence. Score: the crowd, the chant, the route and the rally.',
+      'Das Forum ist in der Stadt, der bewilligte Gegenumzug auch. Mit dem Megafon gehst du an seiner Spitze die Promenade hinunter: dreissig Leute, drei Plakate und eine Thermoskanne. Ruf im Takt mit Space, die Menge antwortet: Gute Sprechchöre locken Leute vom Strassenrand an; wer den Takt verliert oder davonläuft (W gedrückt ist zu schnell), schickt sie zur heissen Schokolade. Bleib auf der bewilligten Route und rede ruhig mit der Polizei-Verbindungsperson. Der Kundgebungsplatz liegt vor dem Zaun. Punkte für die Menge, den Sprechchor, die Route und die Kundgebung.');
+  },
   mode: 'person',
   season: 'winter',
   event: 'wef',

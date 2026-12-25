@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { rinkSound } from './missions-ice.js';
-import { closeRoad as wideBerth, live, num, rescueHud, styleOnce } from './missions-blaulicht.js';
+import { closeRoad as wideBerth, live, num } from './missions-blaulicht.js';
+import { missionPanel } from './hud-kit.js';
+import { msg } from './messages.js';
 import { BIKE_KINDS, TRAFFIC_FRAMES, createBikeTraffic } from './bicycles.js';
 import { crossingSites } from './level-crossing-sites.js';
 import { KIT, RIDER_GRIP, riderShape } from './bike-riders.js';
@@ -10,6 +12,7 @@ import { t } from './i18n.js';
 import { BENDS, LINE_S, RIDERS, TDS, TDS_TEXT, WAY, bendAt, bestAt, createRace, gradeAt, nextBend, placeNow, pointsNow, stepRace, toGo, wayPoint } from './missions-data-tourdesuisse.js';
 
 // js/missions-tourdesuisse.js
+// (hud-kit)
 // The runtime of the breakaway at the Tour de Suisse (js/missions-data-tourdesuisse.js has the race): one feature, `breakaway`.
 // The player's bike is the game's own cyclist on a racing bike, moved along the way by the race (js/controllers.js: the bike's
 // `driver`), so the game's camera, cluster and touch controls go with it. The four others and the field are drawn like the
@@ -23,7 +26,6 @@ const ROAD = BIKE_KINDS.indexOf('road');
 /** The jerseys: the four who are away, then the field's teams */
 const JERSEYS = [...RIDERS.map((r) => r.colour), 0x29a9d8, 0x1f8a50, 0x23262b, 0x7a4f8c, 0xf5dc1e, 0xd6d8da, 0xf5dc1e];
 const FIELD = QUALITY.mobile ? 18 : 44, FIELD_NEAR = QUALITY.mobile ? 150 : 260;
-const CSS = '.tds-gap { margin-top: 7px; display: flex; justify-content: space-between; gap: 10px; font: 700 12.5px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; } .tds-gap b { font-weight: 800; } .tds-gap .is-near { color: #ff9484; }';
 const G = (run) => run.state?.game;
 
 /** The ribbon of the best line through a bend, from where one has to begin to brake */
@@ -43,7 +45,6 @@ const breakaway = {
   // (a touch screen keeps its stick and its pedals)
   ownControls: () => !document.body.classList.contains('touch-enabled'),
   setup(run) {
-    styleOnce('tds-css', CSS);
     const cm = run.hooks.controllerManager, bike = cm.entities.cyclist, height = (x, z, y) => cm.getGroundHeight(x, z, 'cyclist', y);
     const w = run.tds = { height, attack: false, tuck: false, back: false, t: 0, stand: 0, low: 0, pose: [], field: [], cheer: 0, shut: 0, bank: 0, fall: 0 };
     // --- the others and the field
@@ -76,17 +77,16 @@ const breakaway = {
     });
     breakaway.close(run);
     // --- the display and the controls
-    w.hud = rescueHud(run, [{ id: 'legs', label: 'Strength', colour: '#4ade80' }, { id: 'wind', label: 'Shelter', colour: '#29a9d8' }], { mult: false });
-    w.gap = document.createElement('div'); w.gap.className = 'tds-gap'; w.place = document.createElement('b'); w.lead = document.createElement('span'); w.gap.append(w.place, w.lead); w.hud.root.append(w.gap);
+    w.hud = missionPanel(run, { mult: false, hidden: true, stats: [{ id: 'place', label: msg('Place', 'Rang') }, { id: 'far', label: msg('To go', 'Noch') }, { id: 'field', label: 'Field' }], rows: [{ id: 'legs', label: 'Strength', tone: 'ok' }, { id: 'wind', label: 'Shelter', tone: 'info' }] });
     run.button('up', null);
     run.actions([
-      { id: 'tds-attack', kind: 'hold', primary: true, label: 'Attack, sprint', touchLabel: 'Attack', icon: 'i-press', glyph: '»', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { w.attack = !!on; } },
-      { id: 'tds-low', kind: 'hold', primary: true, label: 'Get low', touchLabel: 'Low', icon: 'i-chevron-down', keys: ['ShiftLeft'], kbd: ['Shift'], keyboard: false, pad: 'b', run: (on) => { w.tuck = !!on; } },
-      { id: 'tds-back', kind: 'hold', label: 'Look back', touchLabel: 'Back', icon: 'i-eye', keys: ['KeyQ'], kbd: ['Q'], keyboard: false, pad: 'y', run: (on) => { w.back = !!on; } },
+      { id: 'tds-attack', role: 'act', kind: 'hold', label: 'Attack, sprint', touchLabel: 'Attack', icon: 'i-press', glyph: '»', keyboard: false, run: (on) => { w.attack = !!on; } },
+      { id: 'tds-low', role: 'low', primary: true, kind: 'hold', label: 'Get low', touchLabel: () => msg('Duck', 'Ducken'), icon: 'i-chevron-down', keyboard: false, run: (on) => { w.tuck = !!on; } },
+      { id: 'tds-back', role: 'look', kind: 'hold', label: 'Look back', touchLabel: 'Back', icon: 'i-eye', keyboard: false, run: (on) => { w.back = !!on; } },
       { kind: 'hint', kbd: ['W'], label: 'pedal' }, { kind: 'hint', kbd: ['S'], label: 'brake' }, { kind: 'hint', kbd: ['A', 'D'], label: 'your line on the road' }
     ], { replace: true });
     // (held keys: from the page itself, so that a key let go of elsewhere does not stick)
-    const keys = { Space: 'attack', ShiftLeft: 'tuck', ShiftRight: 'tuck', KeyQ: 'back' };
+    const keys = { Space: 'attack', KeyQ: 'tuck', ShiftLeft: 'tuck', ShiftRight: 'tuck', KeyC: 'back' }; // (Shift: getting low before it was Q)
     const on = (e) => { const k = keys[e.code]; if (!k || run.phase === 'intro' || e.target?.closest?.('input, textarea')) return; if (e.type === 'keydown' && live(run)) { e.preventDefault(); w[k] = true; } else if (e.type === 'keyup') w[k] = false; };
     const off = () => { w.attack = w.tuck = w.back = false; };
     addEventListener('keydown', on); addEventListener('keyup', on); addEventListener('blur', off);
@@ -97,13 +97,14 @@ const breakaway = {
   close(run) {
     const { traffic, vbd, eventWorld } = run.hooks, pts = [];
     for (let s = 0; s <= WAY.length; s += 12) { const p = wayPoint(s, 0, {}); pts.push({ x: p.x, z: p.z }); }
-    traffic?.setClosures?.([...(eventWorld?.closures || []), { street: 'the race', pts }]);
+    const others = Array.isArray(eventWorld?.closures) ? eventWorld.closures : [];
+    traffic?.setClosures?.([...others, { street: 'the race', pts }]);
     vbd?.setClosure?.({ pts, r: 11 });
     // the level crossing of the RhB: no train between the five and the field
     const near = crossingSites().map((c) => ({ c, s: pts.findIndex((q) => Math.hypot(q.x - c.x, q.z - c.z) < 14) * 12 })).filter((c) => c.s > 0 && Number.isFinite(c.c.south) && Number.isFinite(c.c.north));
     run.rails = near[0] || null;
     run.cleanups.push(() => run.hooks.rhb?.keepFree?.(null));
-    run.cleanups.push(() => { traffic?.setClosures?.(eventWorld?.closures || []); vbd?.setClosure?.(null); wideBerth(run, { x: 0, z: 0, near: 0, far: 0 }, false); });
+    run.cleanups.push(() => { traffic?.setClosures?.(others); vbd?.setClosure?.(null); wideBerth(run, { x: 0, z: 0, near: 0, far: 0 }, false); });
   },
   reset(run) {
     const w = run.tds;
@@ -112,8 +113,8 @@ const breakaway = {
     w.hud.clear();
     breakaway.drive(run, run.hooks.controllerManager.entities.cyclist, 0);
   },
-  key(run, e) { // (Space and Shift are the race's)
-    if (run.phase === 'intro' || !['Space', 'ShiftLeft', 'ShiftRight', 'KeyQ'].includes(e.code)) return;
+  key(run, e) { // (these are the race's)
+    if (run.phase === 'intro' || !['Space', 'ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyC'].includes(e.code)) return;
     e.preventDefault?.();
   },
   update(run, _ctx, dt, cm) {
@@ -201,10 +202,11 @@ const breakaway = {
     // the display
     const H = w.hud, r = g.me;
     H.root.hidden = !live(run);
-    H.update(dt, { points: pointsNow(g), rows: { legs: { f: r.w, low: r.blown || r.w < 0.2, text: r.blown ? t('empty') : `${Math.round(r.w * 100)} %` }, wind: { f: r.shelter, text: r.shelter > 0.5 ? t('in the wheel') : r.shelter > 0.1 ? t('some') : t('none') } } });
-    const n = placeNow(g), place = g.caught ? t('in the field') : `${n}. / ${toGo(g) > 0 ? TDS_TEXT.far(toGo(g)) : t('finish')}`, lead = g.caught ? '' : `${t('Field')} ${g.gapS >= 0 ? '−' : '+'}${Math.abs(Math.round(g.gapS))} s`;
-    if (w.place.textContent !== place) w.place.textContent = place;
-    if (w.lead.textContent !== lead) { w.lead.textContent = lead; w.lead.className = g.gapS < 9 ? 'is-near' : ''; }
+    H.update(dt, {
+      points: pointsNow(g),
+      stats: g.caught ? { place: null, far: null, field: { text: t('in the field'), tone: 'bad' } } : { place: `${placeNow(g)}.`, far: toGo(g) > 0 ? t(TDS_TEXT.far(toGo(g))) : t('finish'), field: { text: `${g.gapS >= 0 ? '−' : '+'}${Math.abs(Math.round(g.gapS))} s`, tone: g.gapS < 9 ? 'bad' : '' } },
+      rows: { legs: { f: r.w, tone: r.blown || r.w < 0.2 ? 'bad' : 'ok', low: r.blown || r.w < 0.2, text: r.blown ? t('empty') : `${Math.round(r.w * 100)} %` }, wind: { f: r.shelter, text: r.shelter > 0.5 ? t('in the wheel') : r.shelter > 0.1 ? t('some') : t('none') } }
+    });
   },
   /** One of the others on his bike */
   rider(w, q, s, off, v, u, up, tuck, pedals, cam, dt) {
