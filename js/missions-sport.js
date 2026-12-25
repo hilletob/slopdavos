@@ -15,6 +15,9 @@ import {
   BOWL, BOWL_SIGMA, SKATE, bowlSurface, floorEdge, createBoarder, stepBoarder, boarderSpeed, addTrick, comboMultiplier, skateTotal, bowlToWorld, bowlHeadingToWorld, SCHUESSLA, SPORT_TEXT
 } from './missions-data-sport.js';
 import { el } from './dom.js';
+import { styleOnce } from './missions-blaulicht.js';
+import { choiceCards, hudSay, missionPanel } from './hud-kit.js';
+import { msg } from './messages.js';
 import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 
 // js/missions-sport.js
@@ -35,76 +38,23 @@ import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 //   skateBowl — the Schüssla: the concrete bowl on its raised deck, coping, quarterpipes; the skateboarder (the skater's
 //               pose from js/missions-ice.js tilted onto the wall), the board, the trick HUD, its camera
 // Everything is built when the mission starts and goes with the run (its group, its DOM, the controllers' hooks).
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const fmtSec = (s) => { const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${r.toFixed(1).padStart(4, '0')}`; };
 const INTERIOR_LIFT = 400; // m: the bar room floats this high above its door (out of sight of the town)
 
-// --- Styles (injected once a run; no shared stylesheet edit) ----------------------------------------------------------
+// (what the kit has not: the scorecard, a desktop's only, and the darts' sight)
 const STYLE = `
-.sport-hud{position:fixed;left:50%;bottom:max(54px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 14px;min-width:250px;pointer-events:none;font-size:13px;font-weight:600;text-align:center}
-.sport-hud[hidden],.sport-hud [hidden]{display:none!important}
-.sport-row{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
-.sport-meter{position:relative;width:220px;height:12px;border-radius:6px;background:rgba(255,255,255,.14);overflow:hidden}
-.sport-meter-zone{position:absolute;top:0;bottom:0;background:rgba(80,220,140,.45)}
-.sport-meter-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#3fd6ff,#fff)}
-.sport-meter-needle{position:absolute;top:-2px;bottom:-2px;width:3px;margin-left:-1px;background:#fff;box-shadow:0 0 4px #000}
-.sport-flash{font-size:15px;font-weight:800;min-height:18px}
-.sport-flash.is-good{color:#5be08c}.sport-flash.is-bad{color:#ff7a6b}.sport-flash.is-gold{color:#ffc83d}
-.sport-big{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%);z-index:12;pointer-events:none;font-size:58px;font-weight:900;color:#fff;text-shadow:0 3px 14px rgba(0,0,0,.6);opacity:0;transition:opacity .25s;text-align:center}
-.sport-big.is-on{opacity:1}
-.sport-big small{display:block;font-size:20px;font-weight:700}
-.sport-choice{display:flex;gap:10px;pointer-events:auto}
-.sport-choice button{pointer-events:auto;border:0;border-radius:12px;padding:12px 18px;font:800 15px Inter,system-ui,sans-serif;color:#fff;background:linear-gradient(180deg,#e3262f,#9d1219);box-shadow:0 6px 18px rgba(0,0,0,.35);touch-action:manipulation}
-.sport-choice button.is-skate{background:linear-gradient(180deg,#2f7bff,#1847b5)}
-.sport-choice kbd{font:600 11px Inter,system-ui,sans-serif;opacity:.75;margin-left:6px}
-.sport-board{display:grid;grid-template-columns:repeat(6,auto);gap:2px 10px;font-size:12px;font-variant-numeric:tabular-nums}
-.sport-board .is-now{color:#ffc83d}
-.sport-cross{position:fixed;z-index:12;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.5),inset 0 0 0 1px rgba(0,0,0,.5)}
-.sport-cross::before,.sport-cross::after{content:'';position:absolute;background:#ff3b3b;left:50%;top:50%}
-.sport-cross::before{width:2px;height:40px;margin:-20px 0 0 -1px}.sport-cross::after{width:40px;height:2px;margin:-1px 0 0 -20px}
-.sport-cross[hidden]{display:none}
-.sport-balance{position:relative;width:200px;height:10px;border-radius:5px;background:linear-gradient(90deg,#ff5b5b,#ffc83d 30%,#5be08c 45%,#5be08c 55%,#ffc83d 70%,#ff5b5b)}
-.sport-balance span{position:absolute;top:-3px;width:4px;height:16px;margin-left:-2px;background:#fff;box-shadow:0 0 4px #000}
-body.sport-indoor #touch-controls,body.sport-indoor .gta-prompt,body.sport-indoor .touch-use,body.sport-indoor .mission-prompt{display:none!important}
-body.touch-enabled .sport-hud{bottom:calc(max(12px,env(safe-area-inset-bottom)) + var(--touch-clear, 200px))}
-body.sport-indoor.touch-enabled .sport-hud{bottom:max(14px,env(safe-area-inset-bottom))}
-@media (max-width:820px){body.touch-enabled:not(.sport-indoor) .sport-hud{bottom:auto;top:calc(max(12px,env(safe-area-inset-top)) + 188px)}.sport-hud{min-width:0;padding:6px 10px;font-size:12px}.sport-meter{width:170px}.sport-big{font-size:42px}}
+.sport-card { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; font-size: var(--t-1); font-weight: 650; text-align: center; color: var(--text-2); } .sport-card > span { padding: 3px 0; border-radius: 6px; background: var(--well); } .sport-card > .is-now { color: var(--taxi-ink); background: var(--taxi); }
+.is-compact .sport-card { display: none; }
+.sport-cross { position: fixed; z-index: var(--z-hud); width: 34px; height: 34px; margin: -17px 0 0 -17px; pointer-events: none; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.5); } .sport-cross[hidden] { display: none; }
+.sport-cross::before, .sport-cross::after { content: ''; position: absolute; background: var(--taxi); left: 50%; top: 50%; } .sport-cross::before { width: 2px; height: 40px; margin: -20px 0 0 -1px; } .sport-cross::after { width: 40px; height: 2px; margin: -1px 0 0 -20px; }
+body.sport-indoor #touch-controls, body.sport-indoor .gta-prompt, body.sport-indoor .touch-use, body.sport-indoor .mission-prompt { display: none !important; }
 `;
-function addStyle(run) {
-  if (run._sportStyle) return;
-  const s = el('style');
-  s.dataset.sport = '1';
-  s.textContent = STYLE;
-  document.head.append(s);
-  run._sportStyle = s;
-  run.cleanups.push(() => s.remove());
-}
-function hudPanel(run) {
-  addStyle(run);
-  const hud = el('div', 'panel sport-hud');
-  const big = el('div', 'sport-big');
-  document.body.append(hud, big);
-  run.cleanups.push(() => { hud.remove(); big.remove(); });
-  return { hud, big };
-}
-function meter(zoneFrom = null, zoneTo = 1) {
-  const m = el('div', 'sport-meter');
-  const zone = el('span', 'sport-meter-zone'), fill = el('span', 'sport-meter-fill'), needle = el('span', 'sport-meter-needle');
-  m.append(zone, fill, needle);
-  if (zoneFrom == null) zone.hidden = true;
-  else { zone.style.left = `${zoneFrom * 100}%`; zone.style.right = `${(1 - zoneTo) * 100}%`; }
-  return { m, zone, fill, needle, set(v) { needle.style.left = `${clamp(v, 0, 1) * 100}%`; fill.style.width = `${clamp(v, 0, 1) * 100}%`; } };
-}
-function bigText(run, node, text, sub = '', ms = 1100) {
-  node.replaceChildren(document.createTextNode(text));
-  if (sub) node.append(el('small', null, sub));
-  node.classList.add('is-on');
-  clearTimeout(node._t);
-  if (ms) node._t = setTimeout(() => node.classList.remove('is-on'), ms);
-}
-const setText = (node, t) => { if (node.textContent !== t) node.textContent = t; };
+/** A word on what just happened: large when it stands alone, with a second half as a line */
+const bigText = (text, sub = '', ms = 1100, tone = 'gold') => hudSay(sub ? `${t(text)} · ${t(sub)}` : text, tone, ms / 1000, { big: !sub });
 
 /** The touch screens' jump (`up`) or descend (`down`) button relabelled, and shown, for the mission (js/actions.js) */
 function touchButton(run, action, text) { run.button(action, text); }
@@ -277,41 +227,16 @@ const xcSkis = {
     const cm = run.hooks.controllerManager;
     const xc = run.xc = { skier: createXcSkier(0), P: XC_PARAMS.skate, phase: 0, gear: createSkiGear(), frozen: true, assist: true };
     run.group.add(xc.gear.group);
-    const { hud, big } = hudPanel(run);
-    xc.ui = { hud, big };
-    const choice = el('div', 'sport-choice');
-    const bClassic = el('button', null, 'Classic'); bClassic.type = 'button'; bClassic.append(el('kbd', null, '1'));
-    const bSkate = el('button', 'is-skate', 'Skating'); bSkate.type = 'button'; bSkate.append(el('kbd', null, '2'));
-    run.listen(bClassic, 'click', () => xcSkis.choose(run, 'classic'));
-    run.listen(bSkate, 'click', () => xcSkis.choose(run, 'skate'));
-    choice.append(bClassic, bSkate);
-    const mt = meter(XC_PARAMS.skate.window, 1);
-    const row = el('div', 'sport-row');
-    xc.ui.speed = el('span', null, '0 km/h');
-    xc.ui.clock = el('span', null, '0:00.0');
-    xc.ui.place = el('span', null, '');
-    row.append(el('span', null, 'Rhythm'), mt.m, xc.ui.speed);
-    const row2 = el('div', 'sport-row');
-    // (the bib, made once and on show the whole race, made again on a switch of language: msg() remembers only its last
-    // texts, js/messages.js)
-    const bib = el('span', null, SPORT_TEXT.bib());
-    run.listen(window, 'languagechange', () => { bib.textContent = SPORT_TEXT.bib(); });
-    row2.append(bib, xc.ui.clock, xc.ui.place);
-    xc.ui.flash = el('div', 'sport-flash');
-    xc.ui.meter = mt;
-    xc.ui.choice = choice;
-    xc.ui.race = el('div');
-    xc.ui.race.append(row, row2, xc.ui.flash);
+    xc.ui = missionPanel(run, { points: false, stats: [{ id: 'clock', label: 'Time' }, { id: 'place', label: msg('Place', 'Rang') }, { id: 'speed', label: msg('Speed', 'Tempo'), unit: 'km/h' }],
+      rows: [{ id: 'rhythm', label: 'Rhythm', needle: true, band: [XC_PARAMS.skate.window, 1] }], hidden: true });
+    xc.choice = choiceCards(run, { onPick: (style) => xcSkis.choose(run, style) });
     // the key bar; before the start the technique's choice (1 / 2, the buttons, the gamepad's d-pad left / right)
     const choosing = () => !!run.state?.race && !run.state.race.style;
     run.actions([
       { id: 'xc-classic', label: 'Classic', keys: ['Digit1'], keyboard: false, pad: 'left', touch: false, when: choosing, run: () => xcSkis.choose(run, 'classic') },
       { id: 'xc-skate', label: 'Skating', keys: ['Digit2'], keyboard: false, pad: 'right', touch: false, when: choosing, run: () => xcSkis.choose(run, 'skate') },
-      { kind: 'hint', kbd: ['W'], label: 'hold: stride · let go downhill: tuck' }, { kind: 'hint', kbd: ['Space'], label: 'in the green: power stroke' },
-      { kind: 'hint', kbd: ['Q'], label: 'hold: double pole (flat)' }, { kind: 'hint', kbd: ['A', 'D'], label: 'steer' }
+      ...[[['W'], 'hold: stride · let go downhill: tuck'], [['Space'], 'in the green: power stroke'], [['Q'], 'hold: double pole (flat)'], [['A', 'D'], 'steer']].map(([kbd, label]) => ({ kind: 'hint', kbd, label, when: () => !choosing() }))
     ], { replace: true });
-    xc.ui.race.hidden = true;
-    hud.append(choice, xc.ui.race);
     run.vehiclePanel({ label: 'Cross-country skis', topSpeedKmh: 54 }); // (the cluster at the bottom right, js/main.js: the person's speed)
     cm.personDriver = (dt) => xcSkis.drive(run, dt, cm);
     cm.personPoser = (dt, p) => xcSkis.pose(run, dt, p);
@@ -328,11 +253,9 @@ const xcSkis = {
     const xc = run.xc;
     const p = run.hooks.controllerManager.entities.person;
     xc.skier = createXcSkier(p.heading);
-    xc.ui.choice.hidden = false;
-    xc.ui.race.hidden = true;
     run._sportEdge_up = true;
-    touchButton(run, 'up', 'Kick');
-    touchButton(run, 'down', 'Double pole');
+    touchButton(run, 'up', null); // (the buttons come with the technique)
+    touchButton(run, 'down', null);
   },
   choose(run, style) {
     const st = run.state?.race;
@@ -341,10 +264,8 @@ const xcSkis = {
     st.field = createField(style);
     st.skier = run.xc.skier;
     run.xc.P = XC_PARAMS[style];
-    const mt = run.xc.ui.meter;
-    mt.zone.style.left = `${run.xc.P.window * 100}%`;
-    run.xc.ui.choice.hidden = true;
-    run.xc.ui.race.hidden = false;
+    touchButton(run, 'up', 'Kick');
+    touchButton(run, 'down', msg('Double-pole', 'Doppelstock'));
     // the player's lane: the right-hand classic track, or the right half of the skating lane
     const cm = run.hooks.controllerManager, p = cm.entities.person;
     const q = linePoint(XC_LINE, 0.5);
@@ -378,7 +299,7 @@ const xcSkis = {
     if (!go) edge(run, cm, 'up');
     sk.heading = p.heading;
     const stroke = stepXc(sk, input, dt, xc.P, { grade, offTrack: !!st && st.off > 4 });
-    if (go && (stroke === 'power' || (sk.last === 'early' && sk.lastAge === 0))) xcSkis.flash(run, stroke === 'power' ? ['Power stroke!', 'is-good'] : ['Too early: stumble', 'is-bad']);
+    if (go && (stroke === 'power' || (sk.last === 'early' && sk.lastAge === 0))) hudSay(...(stroke === 'power' ? [msg('Power stroke!', 'Kraftschub!'), 'ok'] : [msg('Too early: stumble', 'Zu früh: gestolpert'), 'bad']), 0.9);
     p.heading = sk.heading;
     p.speed = sk.speed;
     p.position.x += Math.sin(sk.heading) * sk.speed * dt;
@@ -386,11 +307,6 @@ const xcSkis = {
     cm.resolveHorizontalCollision(p.position, 0.48, null, p);
     p.position.y = trailY(p.position.x, p.position.z);
     p.verticalVel = 0;
-  },
-  flash(run, [text, cls]) {
-    const f = run.xc.ui.flash;
-    f.textContent = text; f.className = `sport-flash ${cls}`;
-    run.xc.flashAt = performance.now();
   },
   pose(run, dt, p) {
     const xc = run.xc, sk = xc.skier, rig = p.rig;
@@ -423,20 +339,15 @@ const xcSkis = {
       gear.poles[i].scale.set(1, poleLen, 1);
     }
   },
-  update(run) {
-    const xc = run.xc, st = run.state?.race;
-    if (!st) return;
-    if (!st.style) return;
-    xc.ui.meter.set(xcNeedle(xc.skier, xc.P));
-    setText(xc.ui.speed, `${(xc.skier.speed * 3.6).toFixed(0)} km/h`);
-    setText(xc.ui.clock, st.started ? fmtSec(st.finishT ?? st.raceT) : SPORT_TEXT.startIn(Math.ceil(st.countdown)));
-    if (st.started && st.field) {
-      const place = st.finishT !== null ? st.place : livePlace(st);
-      setText(xc.ui.place, SPORT_TEXT.placeOf(place, st.field.length + 1));
-    }
-    if (xc.flashAt && performance.now() - xc.flashAt > 900) { xc.ui.flash.textContent = ''; xc.flashAt = 0; }
-  },
-  after(run) { run.xc.ui.hud.hidden = !live(run); }
+  after(run, ctx, dt) {
+    const xc = run.xc, st = run.state?.race, choosing = !!st && !st.style && live(run);
+    xc.ui.root.hidden = !(live(run) && st?.style);
+    if (choosing) xc.choice.show({ title: SPORT_TEXT.bib(), items: [{ id: 'classic', label: 'Classic', key: '1' }, { id: 'skate', label: 'Skating', key: '2' }] }); else xc.choice.hide();
+    if (!st?.style) return;
+    const clock = st.started ? fmtSec(st.finishT ?? st.raceT) : SPORT_TEXT.startIn(Math.ceil(st.countdown)), n = xcNeedle(xc.skier, xc.P);
+    const place = st.started && st.field ? SPORT_TEXT.placeOf(st.finishT !== null ? st.place : livePlace(st), st.field.length + 1) : null;
+    xc.ui.update(dt, { stats: { clock: t(clock), place: place && t(place), speed: (xc.skier.speed * 3.6).toFixed(0) }, rows: { rhythm: { f: n, band: [xc.P.window, 1] } } });
+  }
 };
 /** The player's place on the course now: the racers further along */
 function livePlace(st) {
@@ -532,22 +443,22 @@ const xcRace = {
     const ui = run.xc?.ui;
     if (st.style && !st.started) {
       const n = Math.ceil(st.countdown);
-      if (n !== R.lastCount) { R.lastCount = n; if (ui) bigText(run, ui.big, String(n), 'Davos Nordic', 0); R.blips.beep(false); }
+      if (n !== R.lastCount) { R.lastCount = n; if (ui) bigText(String(n)); R.blips.beep(false); }
     } else if (st.started && R.lastCount !== 0) {
       R.lastCount = 0;
-      if (ui) bigText(run, ui.big, 'GO!', '', 900);
+      if (ui) bigText('GO!', '', 900, 'ok');
       R.blips.beep(true);
     }
     // the splits as they come
     if (st.splits.length > R.announced) {
       const sp = st.splits[R.announced++];
-      if (ui) bigText(run, ui.big, SPORT_TEXT.place(sp.place),
+      if (ui) bigText(SPORT_TEXT.place(sp.place),
         SPORT_TEXT.split(R.announced, `${fmtSec(sp.t)} · ${sp.gap >= 0 ? '+' : '−'}${Math.abs(sp.gap).toFixed(1)} s`), 2200);
       R.blips.bell();
     }
     if (st.finishT !== null && !R.finished) {
       R.finished = true;
-      if (ui) bigText(run, ui.big, SPORT_TEXT.finished(st.place), fmtSec(st.finishT), 3000);
+      if (ui) bigText(SPORT_TEXT.finished(st.place), fmtSec(st.finishT), 3000);
       R.blips.bell();
       R.cheer = 4;
     }
@@ -790,15 +701,13 @@ const minigolf = {
     mg.dots.frustumCulled = false;
     g.add(buildPath(course, look), mg.ball, mg.putter, run.storage(mg.dots));
     // HUD: the hole, the strokes, the power bar; the scorecard
-    const { hud, big } = hudPanel(run);
-    mg.ui = { hud, big, title: el('div', 'sport-flash is-gold'), line: el('div'), card: el('div', 'sport-board') };
-    mg.ui.meter = meter();
-    const row = el('div', 'sport-row');
-    row.append(el('span', null, 'Power'), mg.ui.meter.m);
-    hud.append(mg.ui.title, mg.ui.line, row, mg.ui.card);
+    mg.ui = missionPanel(run, { points: false, stats: [{ id: 'stroke', label: msg('Stroke', 'Schlag') }, { id: 'total', label: msg('Total', 'Total') }], rows: [{ id: 'power', label: 'Power', tone: 'gold' }], hidden: true });
+    styleOnce('sport-css', STYLE);
+    mg.card = el('div', 'hud-own sport-card');
+    mg.ui.root.append(mg.card);
     run.actions([
       ...look.keys.map(([kbd, label]) => ({ kind: 'hint', kbd, label })),
-      { id: 'mg-overview', label: 'Overview', icon: 'i-eye', keys: ['KeyV'], keyboard: false, pad: 'x', run: () => { if (live(run)) run.mg.overview = !run.mg.overview; } }
+      { id: 'mg-overview', role: 'look', label: 'Overview', icon: 'i-eye', keyboard: false, run: () => { if (live(run)) run.mg.overview = !run.mg.overview; } }
     ], { replace: true });
     // the slingshot: drag from anywhere on the view, the ball goes the other way, the drag's length is the power
     const canvas = document.getElementById('canvas-container');
@@ -863,7 +772,7 @@ const minigolf = {
     if (minigolfPutt(g, mg.aim, power)) { mg.blips.click(1.4); mg.power = 0; }
   },
   key(run, e) {
-    if (e.code === 'KeyV' && !e.repeat && live(run)) { run.mg.overview = !run.mg.overview; e.preventDefault(); }
+    if ((e.code === 'KeyC' || e.code === 'KeyV') && !e.repeat && live(run)) { run.mg.overview = !run.mg.overview; e.preventDefault(); e.stopImmediatePropagation(); }
   },
   drive(run, dt, cm) {
     const p = cm.entities.person, mg = run.mg, g = run.state?.game;
@@ -903,13 +812,13 @@ const minigolf = {
         for (const e of ev) {
           if (e === 'wall' || e === 'post') mg.blips.click(0.7);
           else if (e === 'blade') mg.blips.thud(0.8);
-          else if (e === 'water') { mg.blips.tone(300, 0.4, { slide: 0.4 }); bigText(run, mg.ui.big, 'In the ditch!', '+1 stroke, back to where it was hit'); }
+          else if (e === 'water') { mg.blips.tone(300, 0.4, { slide: 0.4 }); bigText('In the ditch!', '+1 stroke, back to where it was hit', 1800, 'bad'); }
           else if (e === 'cup') { mg.blips.tone(988, 0.25); mg.blips.tone(1318, 0.4, { delay: 0.12 }); }
           else if (e === 'loop') mg.blips.tone(700, 0.2, { slide: 1.6 });
         }
       }
       if (g.ball.holed) {
-        if (!mg.wait) { mg.wait = 1.8; const s = g.strokes[g.hole]; bigText(run, mg.ui.big, strokeName(s, course.holes[g.hole].par), SPORT_TEXT.strokes(s), 1700); }
+        if (!mg.wait) { mg.wait = 1.8; const s = g.strokes[g.hole]; bigText(strokeName(s, course.holes[g.hole].par), SPORT_TEXT.strokes(s), 1700); }
         mg.wait -= dt;
         if (mg.wait <= 0) { mg.wait = 0; minigolfNext(g); mg.aim = 0; mg.cam = null; }
       }
@@ -920,21 +829,15 @@ const minigolf = {
       if (rotor) rotor.rotation.z = -windmillAngle(course.holes[i].windmill, g.clock);
     }
     // the HUD
-    const hole = course.holes[Math.min(g.hole, course.holes.length - 1)];
-    setText(mg.ui.title, SPORT_TEXT.holeTitle(g.hole + 1, course.holes.length, hole.name, hole.par));
-    setText(mg.ui.line, SPORT_TEXT.strokeTotal(g.strokes[g.hole] + (g.ball.moving || g.ball.holed ? 0 : 1), minigolfTotal(g)));
-    mg.ui.meter.set(mg.drag ? mg.drag.power : mg.power);
+    mg.ui.update(dt, { stats: { stroke: String(g.strokes[g.hole] + (g.ball.moving || g.ball.holed ? 0 : 1)), total: String(minigolfTotal(g)) }, rows: { power: { f: mg.drag ? mg.drag.power : mg.power } } });
     if (mg.lastHole !== g.hole || mg.lastStrokes !== minigolfTotal(g)) {
       mg.lastHole = g.hole; mg.lastStrokes = minigolfTotal(g);
-      mg.ui.card.replaceChildren(...course.holes.flatMap((h, i) => {
-        const c = el('span', i === g.hole && !g.done ? 'is-now' : null, `${i + 1}: ${i < g.history.length || i === g.hole ? g.strokes[i] : '–'}`);
-        return [c];
-      }));
+      mg.card.replaceChildren(...course.holes.map((h, i) => el('span', i === g.hole && !g.done ? 'is-now' : null, i < g.history.length || i === g.hole ? String(g.strokes[i]) : '·')));
     }
   },
   after(run, ctx, dt) {
     const mg = run.mg, g = run.state?.game;
-    mg.ui.hud.hidden = !live(run);
+    mg.ui.root.hidden = !live(run);
     if (!g || run.phase === 'intro' || run.phase === 'aborted') return;
     const hole = course.holes[g.hole];
     // the ball (in the loop: round the ring)
@@ -1165,19 +1068,14 @@ const darts = {
   // (js/missions.js hides the game's own controls while this is true: at the oche; the walk to the door keeps them)
   ownControls: (run) => !!run.dd?.interior,
   setup(run) {
-    addStyle(run);
+    styleOnce('sport-css', STYLE);
     const dd = run.dd = { interior: null, aim: { x: 0, y: fieldCentreY(20, 3) }, charge: 0, charging: false, chargeT: 0, steadyT: 0, t: 0, flights: [], stuck: [], wait: 0, keys: { up: 0, down: 0, left: 0, right: 0 }, blips: new Blips(run.hooks.audio), rand: Math.random };
-    const { hud, big } = hudPanel(run);
-    dd.ui = { hud, big, title: el('div', 'sport-flash is-gold'), line: el('div'), flash: el('div', 'sport-flash'), meter: meter(DART.ideal - DART.band / 2, DART.ideal + DART.band / 2) };
-    const row = el('div', 'sport-row');
-    row.append(el('span', null, 'Throw'), dd.ui.meter.m);
-    hud.append(dd.ui.title, dd.ui.line, row, dd.ui.flash);
-    hud.hidden = true;
+    dd.ui = missionPanel(run, { points: false, stats: [{ id: 'left', label: msg('301, double out', '301, Double Out') }, { id: 'darts', label: msg('Dart', 'Pfeil') }], rows: [{ id: 'throw', label: 'Throw', needle: true, band: [DART.ideal - DART.band / 2, DART.ideal + DART.band / 2] }], hidden: true });
     const cross = el('div', 'sport-cross');
     cross.hidden = true;
     document.body.append(cross);
     run.cleanups.push(() => cross.remove());
-    dd.ui.cross = cross;
+    dd.cross = cross;
     // pointer: aim where it points (the board's plane); a press winds up (mouse), a swipe up throws (touch)
     const canvas = document.getElementById('canvas-container');
     let touch = null;
@@ -1217,7 +1115,7 @@ const darts = {
   reset(run) {
     const dd = run.dd;
     dd.interior?.dispose(); dd.interior = null;
-    dd.ui.hud.hidden = true; dd.ui.cross.hidden = true;
+    dd.ui.root.hidden = true; dd.cross.hidden = true;
     dd.offKeys?.(); dd.offKeys = null;
     dd.flights.length = 0; dd.stuck.length = 0; dd.wait = 0; dd.charging = false; dd.charge = 0;
     dd.aim = { x: 0, y: fieldCentreY(20, 3) };
@@ -1262,8 +1160,8 @@ const darts = {
     run.state.game = dd.game;
     run.state.inside = true;
     drawChalk(parts.chalk, dd.game);
-    dd.ui.hud.hidden = false;
-    dd.ui.cross.hidden = false;
+    dd.ui.root.hidden = false;
+    dd.cross.hidden = false;
     run._sportEdge_up = true;
     // the oche's keys in the key bar (the walk to the pub keeps the game's) and on the gamepad: the d-pad aims, A held
     // winds up and let go throws (the keys themselves: key() below; the touch screens aim with the finger and flick)
@@ -1273,7 +1171,7 @@ const darts = {
     const ddLayer = run.actions([
       { kind: 'hint', kbd: ['Mouse', 'W', 'A', 'S', 'D'], label: 'aim' },
       ...['up', 'down', 'left', 'right'].map((dir) => ({ id: `dart-${dir}`, kind: 'hold', label: 'aim', pad: dir, touch: false, hint: false, run: aim(dir) })),
-      { id: 'dart-throw', kind: 'hold', label: 'hold, let go in the green', keys: ['Space'], kbd: ['Space', 'Click'], keyboard: false, pad: 'a', touch: false,
+      { id: 'dart-throw', role: 'act', kind: 'hold', label: 'hold, let go in the green', kbd: ['Space', 'Click'], keyboard: false, touch: false,
         run: (on) => { if (on) { if (darts.canThrow(run)) { dd.charging = true; dd.chargeT = 0; } } else if (dd.charging) { dd.charging = false; darts.throw(run, dd.charge); } } }
     ]);
     dd.offKeys = () => { ddLayer(); ddJump(); };
@@ -1309,7 +1207,6 @@ const darts = {
     if (mx || my) { dd.aim.x = clamp(dd.aim.x + mx * 0.09 * dt, -0.24, 0.24); dd.aim.y = clamp(dd.aim.y + my * 0.09 * dt, -0.24, 0.24); dd.steadyT = 0; }
     // the wind-up: 0 → 1 in 0.9 s, then back down
     if (dd.charging) { dd.chargeT += dt; const ph = (dd.chargeT / 0.9) % 2; dd.charge = ph < 1 ? ph : 2 - ph; }
-    dd.ui.meter.set(dd.charge);
     // the darts in flight: 0.32 s from the hand to the board
     for (let i = dd.flights.length - 1; i >= 0; i--) {
       const f = dd.flights[i];
@@ -1319,10 +1216,9 @@ const darts = {
         const r = x01Dart(g, f.res);
         dd.blips.thud(0.9);
         if (f.res.score > 0) dd.stuck.push(f.mesh); else { f.mesh.removeFromParent(); disposeTree(f.mesh); }
-        const flashTxt = r.result === 'bust' ? ['BUST', 'is-bad'] : r.result === 'checkout' ? [SPORT_TEXT.gameShot(f.res.label), 'is-gold'] : [f.res.label === 'Miss' ? 'Miss' : SPORT_TEXT.hit(f.res.label, f.res.score), f.res.mult === 3 || f.res.num === 25 ? 'is-gold' : f.res.score ? 'is-good' : 'is-bad'];
-        dd.ui.flash.textContent = flashTxt[0]; dd.ui.flash.className = `sport-flash ${flashTxt[1]}`;
-        if (r.result === 'bust') bigText(run, dd.ui.big, 'BUST', SPORT_TEXT.backTo(g.remaining), 1300);
-        if (f.res.mult === 3 && f.res.num === 20) bigText(run, dd.ui.big, 'T20!', '', 700);
+        const flashTxt = r.result === 'bust' ? [`${t('BUST')} · ${t(SPORT_TEXT.backTo(g.remaining))}`, 'bad'] : r.result === 'checkout' ? [SPORT_TEXT.gameShot(f.res.label), 'gold'] : [f.res.label === 'Miss' ? 'Miss' : SPORT_TEXT.hit(f.res.label, f.res.score), f.res.mult === 3 || f.res.num === 25 ? 'gold' : f.res.score ? 'ok' : 'bad'];
+        hudSay(flashTxt[0], flashTxt[1], 1.5);
+        if (f.res.mult === 3 && f.res.num === 20) bigText('T20!', '', 900);
         drawChalk(dd.parts.chalk, g);
         if (r.turnOver && !g.done) dd.wait = 1.3;
         else if (f.res.score === 0 && f.mesh.parent) { /* (a miss falls) */ }
@@ -1333,12 +1229,11 @@ const darts = {
       dd.wait -= dt;
       if (dd.wait <= 0) { for (const m of dd.stuck) { m.removeFromParent(); disposeTree(m); } dd.stuck.length = 0; }
     }
-    setText(dd.ui.title, SPORT_TEXT.x01(g.remaining));
-    setText(dd.ui.line, SPORT_TEXT.dartLine(g.darts));
+    dd.ui.update(dt, { stats: { left: String(g.remaining), darts: `${Math.min(DART.maxDarts, g.darts + 1)}/${DART.maxDarts}` }, rows: { throw: { f: dd.charge } } });
   },
   after(run, ctx, dt) {
     const dd = run.dd;
-    if (!live(run)) { dd.ui.hud.hidden = true; dd.ui.cross.hidden = true; }
+    if (!live(run)) { dd.ui.root.hidden = true; dd.cross.hidden = true; }
     if (!dd.interior || run.phase === 'aborted') return;
     // the camera: from the oche's side, a little closer than the thrower, the board centred
     const cam = ctx.camera;
@@ -1351,7 +1246,7 @@ const darts = {
     const sw = swayAt(dd.t, Math.min(1, dd.steadyT / 1.2));
     const o = dd.interior.origin;
     _proj.set(o.x - 1.4 + dd.aim.x + sw.x, o.y + BOARD.height + dd.aim.y + sw.y, o.z + BOARD_Z).project(cam);
-    const c = dd.ui.cross;
+    const c = dd.cross;
     c.style.left = `${((_proj.x + 1) / 2) * window.innerWidth}px`;
     c.style.top = `${((1 - _proj.y) / 2) * window.innerHeight}px`;
     c.hidden = !darts.canThrow(run) || !live(run);
@@ -1570,28 +1465,9 @@ function tiltRig(rig, q, pivot) {
   }
 }
 
-const SKATE_STYLE = `
-.sk-special{position:relative;width:220px;height:9px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}
-.sk-special span{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ff8a00,#ffd23d)}
-.sk-special.is-full{animation:sk-glow .5s ease-in-out infinite alternate}
-.sk-special.is-full span{background:linear-gradient(90deg,#ffd23d,#fff6a8,#ffd23d)}
-@keyframes sk-glow{from{box-shadow:0 0 4px #ffd23d}to{box-shadow:0 0 16px #ffd23d,0 0 2px #fff}}
-.sk-label{font:800 10px Inter,system-ui,sans-serif;letter-spacing:.12em;opacity:.7;margin-bottom:-4px}
-.sk-names{max-width:min(560px,90vw);font:italic 800 14px Inter,system-ui,sans-serif;color:#fff;text-shadow:0 2px 0 #000,0 0 6px rgba(0,0,0,.6);line-height:1.25;min-height:18px}
-.sk-combo{font:italic 900 26px Inter,system-ui,sans-serif;color:#ffd23d;text-shadow:2px 2px 0 #7a2b00,0 0 10px rgba(0,0,0,.5);min-height:30px;letter-spacing:.02em}
-.sk-combo small{font-size:18px;color:#fff;margin-left:6px}
-.sk-gap{width:160px;height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
-.sk-gap span{display:block;height:100%;width:100%;background:#ffd23d;transform-origin:left}
-.sport-big.sk-bank{color:#5be08c;font-style:italic;text-shadow:3px 3px 0 #0b4d24,0 3px 14px rgba(0,0,0,.6)}
-.sport-big.sk-bail{color:#ff5b4f;font-style:italic;text-shadow:3px 3px 0 #5a0a05,0 3px 14px rgba(0,0,0,.6)}
-.sport-big.sk-special-on{color:#ffd23d;font-style:italic;text-shadow:3px 3px 0 #7a2b00,0 3px 14px rgba(0,0,0,.6)}
-.sk-land{font:italic 900 15px Inter,system-ui,sans-serif;min-height:18px}
-.sk-land.is-perfect{color:#3fd6ff}.sk-land.is-sloppy{color:#ffb15b}
-`;
-
 const skateBowl = {
   setup(run) {
-    const sb = run.sb = { deckY: bowlDeckY(), blips: new Blips(run.hooks.audio), cam: null, flashAt: 0, landAt: 0, banked: 0 };
+    const sb = run.sb = { deckY: bowlDeckY(), blips: new Blips(run.hooks.audio), cam: null, banked: 0 };
     const g = sb.group = buildBowl();
     g.name = 'Schuessla';
     const c0 = bowlToWorld(0, 0);
@@ -1606,19 +1482,9 @@ const skateBowl = {
     for (const m of sb.crowd.crowd.meshes) run.group.add(m);
     sb.ground = () => sb.deckY;
     for (const p of sb.crowd.people) p.rig.reset(p.x, p.z, p.yaw, sb.ground);
-    const { hud, big } = hudPanel(run);
-    const style = el('style'); style.textContent = SKATE_STYLE; document.head.append(style);
-    run.cleanups.push(() => style.remove());
-    sb.ui = {
-      hud, big, time: el('span', 'sport-flash is-gold'), score: el('span', 'sport-flash'),
-      specialLabel: el('div', 'sk-label', 'SPECIAL'), special: el('div', 'sk-special'), specialFill: el('span'),
-      names: el('div', 'sk-names'), combo: el('div', 'sk-combo'), gap: el('div', 'sk-gap'), gapFill: el('span'),
-      land: el('div', 'sk-land'), trick: el('div', 'sport-flash'), bal: el('div', 'sport-balance')
-    };
-    sb.ui.special.append(sb.ui.specialFill); sb.ui.gap.append(sb.ui.gapFill);
-    sb.ui.balNeedle = el('span'); sb.ui.bal.append(sb.ui.balNeedle); sb.ui.bal.hidden = true;
-    const row = el('div', 'sport-row'); row.append(sb.ui.time, sb.ui.score);
-    hud.append(row, sb.ui.specialLabel, sb.ui.special, sb.ui.names, sb.ui.combo, sb.ui.gap, sb.ui.land, sb.ui.trick, sb.ui.bal);
+    // the points, the combo's multiplier with the time left to link the next trick, the special meter and, while one balances
+    // (a grind, a manual), the balance; under them the combo's tricks
+    sb.ui = missionPanel(run, { left: true, stats: [{ id: 'time', label: 'Time', unit: 's' }], rows: [{ id: 'special', label: msg('Special', 'Special') }, { id: 'balance', label: msg('Balance', 'Balance'), needle: true, band: [0.32, 0.68] }], road: 1, hidden: true });
     run.hints([[['W'], 'speed'], [['A', 'D'], 'steer · spin · balance'], [['Space'], 'ollie · flip'], [['Q'], 'grab · manual'], [['Space', 'Q'], 'special']]);
     const cm = run.hooks.controllerManager;
     run.vehiclePanel({ label: 'Skateboard', topSpeedKmh: 30, camera: false }); // (the cluster at the bottom right, js/main.js: the person's speed)
@@ -1685,7 +1551,6 @@ const skateBowl = {
   },
   event(run, e) {
     const sb = run.sb, st = run.state, sc = st.score;
-    const flash = (text, cls) => { setText(sb.ui.trick, text); sb.ui.trick.className = `sport-flash ${cls}`; sb.flashAt = performance.now(); };
     const add = (trick) => { addTrick(sc, trick); st.last = trick; };
     switch (e.type) {
       case 'air': sb.blips.click(e.popped ? 1.2 : 0.8); if (e.popped) sb.blips.tone(420, 0.08, { type: 'triangle', vol: 0.12, slide: 1.6 }); break;
@@ -1694,7 +1559,7 @@ const skateBowl = {
       case 'grab': sb.blips.tone(330, 0.12, { type: 'sine', vol: 0.1, slide: 1.3 }); break;
       case 'special':
         sb.blips.tone(520, 0.5, { type: 'square', vol: 0.08, slide: 2 });
-        sb.ui.big.className = 'sport-big sk-special-on'; bigText(run, sb.ui.big, 'SPECIAL!', e.name, 900);
+        bigText('SPECIAL!', e.name, 1200);
         break;
       case 'grind': sb.blips.tone(240, 0.3, { type: 'sawtooth', vol: 0.05 }); break;
       case 'manual': sb.blips.tone(600, 0.06, { type: 'triangle', vol: 0.06 }); break;
@@ -1702,15 +1567,14 @@ const skateBowl = {
         sb.blips.thud(e.quality === 'sloppy' ? 1.2 : 0.9);
         for (const t of e.tricks) add(t);
         const qt = e.quality === 'perfect' ? 'Perfect landing!' : e.quality === 'sloppy' ? 'Sloppy landing' : e.fakie ? 'Fakie' : '';
-        setText(sb.ui.land, qt); sb.ui.land.className = `sk-land is-${e.quality}`; sb.landAt = performance.now();
+        if (qt) hudSay(qt, e.quality === 'perfect' ? 'ok' : e.quality === 'sloppy' ? 'warn' : '', 1);
         break;
       }
       case 'grindEnd': case 'manualEnd': add(e.trick); break;
       case 'bail':
         add(e.trick);
         sb.blips.tone(150, 0.35, { slide: 0.5, vol: 0.2 });
-        flash(e.trick.name, 'is-bad');
-        sb.ui.big.className = 'sport-big sk-bail'; bigText(run, sb.ui.big, 'Bail!', '', 900);
+        bigText('Bail!', e.trick.name === 'Bail' ? '' : e.trick.name, 1200, 'bad');
         break;
       default: break;
     }
@@ -1773,11 +1637,6 @@ const skateBowl = {
     if (!st) return;
     const sc = st.score, ui = sb.ui;
     const left = Math.max(0, SKATE.runTime - st.t);
-    setText(ui.time, st.started ? `${left.toFixed(1)} s` : 'Drop in: W');
-    setText(ui.score, `${fmtPts(skateTotal(sc))} pts`);
-    // the special meter
-    ui.specialFill.style.width = `${Math.round(sc.special * 100)}%`;
-    ui.special.classList.toggle('is-full', sc.special >= 1);
     // the combo: the tricks so far (and the one in the air), its points × the multiplier, the time left to link
     const b = st.boarder, c = sc.combo;
     const names = c ? c.names.slice(-7) : [];
@@ -1789,33 +1648,27 @@ const skateBowl = {
     }
     if (b?.grind) names.push(b.grind.name);
     if (b?.manual) names.push(b.manual.name);
-    setText(ui.names, `${c && c.names.length > 7 ? '… + ' : ''}${names.join(' + ')}`);
-    if (c) { ui.combo.replaceChildren(document.createTextNode(fmtPts(c.base)), el('small', null, `× ${comboMultiplier(c)}`)); ui.combo._v = 1; }
-    else if (ui.combo._v) { ui.combo.textContent = ''; ui.combo._v = 0; }
-    const busy = b && (b.mode !== 'ride' || b.manual);
-    ui.gap.hidden = !c;
-    ui.gapFill.style.transform = `scaleX(${busy ? 1 : clamp(1 - sc.sinceTrick / SKATE.comboGap, 0, 1)})`;
+    const busy = b && (b.mode !== 'ride' || b.manual), bal = b?.grind || b?.manual;
+    ui.update(dt, {
+      points: skateTotal(sc), mult: c ? comboMultiplier(c) : 1, left: c ? (busy ? 1 : 1 - sc.sinceTrick / SKATE.comboGap) : 0,
+      stats: { time: { text: left.toFixed(1), tone: st.started && left < 10 ? 'bad' : '' } },
+      rows: { special: { f: sc.special, tone: sc.special >= 1 ? 'gold' : '' }, balance: { hidden: !bal, f: bal ? (bal.b + 1) / 2 : 0.5 } },
+      road: !st.started ? [{ sign: '↓', text: msg('Drop in (Space)', 'Fahr hinein (Leertaste)') }] : names.length ? [{ sign: '+', text: `${names.length > 3 ? '… + ' : ''}${names.slice(-3).join(' + ')}`, far: c ? fmtPts(c.base) : '' }] : []
+    });
     // a combo banked: its points big and green
     if (sc.combos !== sb.banked) {
       sb.banked = sc.combos;
       if (sc.lastBank > 0) {
-        sb.ui.big.className = 'sport-big sk-bank';
-        bigText(run, sb.ui.big, `+${fmtPts(sc.lastBank)}`, sc.lastBank >= 5000 ? 'Sick combo!' : sc.lastBank >= 2000 ? 'Nice combo' : '', 1100);
+        bigText(`+${fmtPts(sc.lastBank)}`, sc.lastBank >= 5000 ? 'Sick combo!' : sc.lastBank >= 2000 ? 'Nice combo' : '', 1300, 'ok');
         sb.blips.tone(660, 0.12, { type: 'triangle', vol: 0.1 }); sb.blips.tone(990, 0.18, { type: 'triangle', vol: 0.1, delay: 0.1 });
       }
     }
-    // the balance (a grind, a manual)
-    const bal = b?.grind || b?.manual;
-    ui.bal.hidden = !bal;
-    if (bal) ui.balNeedle.style.left = `${clamp((bal.b + 1) / 2, 0, 1) * 100}%`;
-    if (sb.flashAt && performance.now() - sb.flashAt > 1600) { ui.trick.textContent = ''; sb.flashAt = 0; }
-    if (sb.landAt && performance.now() - sb.landAt > 1000) { ui.land.textContent = ''; sb.landAt = 0; }
-    if (st.over && !sb.whistled) { sb.whistled = true; sb.blips.beep(true); sb.ui.big.className = 'sport-big'; bigText(run, sb.ui.big, 'Time!', `${fmtPts(skateTotal(sc))} pts`, 2000); }
+    if (st.over && !sb.whistled) { sb.whistled = true; sb.blips.beep(true); bigText('Time!', `${fmtPts(skateTotal(sc))} pts`, 2000); }
     poseCrowd(sb.crowd, dt, sb.ground, (c && c.count > 3) || sc.special >= 1 ? 1 : 0);
   },
   after(run, ctx, dt) {
     const sb = run.sb;
-    sb.ui.hud.hidden = !live(run);
+    sb.ui.root.hidden = !live(run);
     if (run.phase === 'intro' || run.phase === 'aborted') return;
     // the camera: up on the deck's far side, looking down into the bowl at the skater
     const p = run.hooks.controllerManager.entities.person.position;

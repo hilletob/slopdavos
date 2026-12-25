@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { Stage, addStyle, blip, bottomHud, box, keyHints, merged, meshOf, paint } from './missions-local.js';
+import { Stage, blip, box, keyHints, merged, meshOf, paint } from './missions-local.js';
 import { SLIDE, createRider, slideAt, slideCenterline, slideLength, stepRider, thetaEq } from './missions-data-local.js';
 import { Cast, waveElbow, waveTarget } from './mission-people.js';
 import { QUALITY } from './quality.js';
+import { hudSay, missionPanel } from './hud-kit.js';
+import { msg } from './messages.js';
 import { t as tr } from './i18n.js';
 
 // js/missions-slide.js
@@ -10,6 +12,7 @@ import { t as tr } from './i18n.js';
 // rings of light and see-through by turns, the water that runs down it and up the wall in the bends, the lamps with the jet
 // behind them, the sky and the mountains round its upper half, the hall round its lower half, and the pool one lands in.
 // How the stretches follow each other and the hall's inside are the game's invention. Built when one sits down at the top.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, k) => a + (b - a) * k;
 const live = (run) => run.phase === 'running' || run.phase === 'ready';
@@ -152,8 +155,8 @@ function buildSlide(run, group, ws) {
 
 const waterslide = {
   setup(run) {
-    addStyle(run);
-    run.ws = { stage: null, cast: null, countdown: 0, hud: bottomHud(run), T: 0, fallT: -1, hit: null, seen: 0 };
+    run.ws = { stage: null, cast: null, countdown: 0, T: 0, fallT: -1, hit: null, seen: 0 };
+    run.ws.hud = missionPanel(run, { points: false, stats: [{ id: 'v', label: msg('Speed', 'Tempo'), unit: 'km/h' }, { id: 'lights', label: msg('Lights', 'Lichter') }, { id: 'left', label: msg('to the pool', 'bis zum Becken'), unit: 'm' }], hidden: true });
     // in the tube: A / D, the stick or the gamepad lean (the game's steering, eased: cm.turnInput); the jump button goes
     const inTube = () => !!run.ws.stage;
     run.button('up', null);
@@ -164,7 +167,7 @@ const waterslide = {
     ws.stage?.dispose(); ws.stage = null;
     if (ws.cast) { ws.cast.gone = true; for (const f of ws.cast.people) { f.mesh.removeFromParent(); f.mesh.geometry.dispose(); f.mesh.material.dispose(); } ws.cast = null; }
   },
-  reset(run) { waterslide.leave(run); run.state.rider = null; Object.assign(run.ws, { countdown: 0, fallT: -1, hit: null, seen: 0 }); },
+  reset(run) { waterslide.leave(run); run.state.rider = null; Object.assign(run.ws, { wet: false, countdown: 0, fallT: -1, hit: null, seen: 0 }); },
   teardown(run) { waterslide.leave(run); },
   update(run, ctx, dt, cm) {
     const ws = run.ws;
@@ -200,7 +203,7 @@ const waterslide = {
   },
   after(run, ctx, dt) {
     const ws = run.ws, r = run.state.rider || createRider(), sliding = !!ws.stage && (run.phase === 'running' || run.phase === 'done');
-    ws.hud.show(sliding);
+    ws.hud.root.hidden = !sliding;
     if (!ws.stage) return;
     dt = Math.min(dt, 0.05);
     const L = ws.line;
@@ -229,8 +232,13 @@ const waterslide = {
     }
     waterslide.folk(run, dt, ctx.camera, r);
     const s = slideAt(r.s), dev = (r.theta - thetaEq(r.v, s.curve)) * Math.sign(s.curve || 1), line = s.curve === 0 ? 'straight' : dev > SLIDE.rubFree ? 'too high: braking!' : dev < -SLIDE.joltFree ? 'too low: bumpy' : 'ideal line';
-    ws.hud.set(ws.countdown > 0 ? `<b>${Math.ceil(ws.countdown)}</b> … ${tr('get ready: A / D lean into the bends')}` : r.done ? `<b>${tr('Splash!')}</b> ${r.t.toFixed(1)} s ${tr('on the slide')}`
-      : `<b>${(r.v * 3.6).toFixed(0)}</b> km/h · ${r.lit} ${tr('lights')} · ${tr(r.t - r.litT < 0.7 ? 'the jet pushes!' : line)} · ${Math.max(0, Math.round(slideLength() - r.s))} m ${tr('to the pool')}`);
+    ws.hud.update(dt, { stats: { v: { text: (r.v * 3.6).toFixed(0), tone: ws.countdown > 0 || r.done || line === 'straight' ? '' : line === 'ideal line' ? 'ok' : 'bad' }, lights: String(r.lit), left: String(Math.max(0, Math.round(slideLength() - r.s))) } });
+    // (a word when it changes: the line one holds, the lights' jet)
+    const say = ws.countdown > 0 ? null : r.done ? null : r.t - r.litT < 0.7 ? 'the jet pushes!' : line === 'too high: braking!' || line === 'too low: bumpy' ? line : null;
+    ws.sayT = say === ws.said ? (ws.sayT || 0) + dt : 0; ws.said = say;
+    if (ws.countdown > 0) hudSay(`${Math.ceil(ws.countdown)}`, 'gold', 0.5, { big: true });
+    else if (say && (ws.sayT > 0.25 || say === 'the jet pushes!')) hudSay(say, say === 'the jet pushes!' ? 'ok' : 'bad', 0.4);
+    else if (r.done && !ws.wet) { ws.wet = true; hudSay(`${tr('Splash!')} ${r.t.toFixed(1)} s ${tr('on the slide')}`, 'gold', 2.4); }
   },
   folk(run, dt, cam, r) {
     const ws = run.ws, o = ws.stage.origin, a = new THREE.Vector3(), b = new THREE.Vector3(), near = r.s > 100, ground = () => o.y + ws.floor;

@@ -6,31 +6,29 @@ import { particles } from './missions-kit.js';
 import { FX_SHARE, edgeSound, snowPuff, snowSpray } from './missions-fx.js';
 import { Cast, POSES, between } from './mission-people.js';
 import { blip } from './missions-local.js';
-import { live, rescueHud } from './missions-blaulicht.js';
+import { live, rescueHud, styleOnce } from './missions-blaulicht.js';
 import { chime, num, tone, whistle } from './police-kit.js';
 import { msg } from './messages.js';
+import { hudPanel, setText } from './hud-kit.js';
 import { COSTUMES, CONTEST, DEVICES, LANE, RIDE, act, doing, enough, laneAt, laneY, pick, rideOver, ridersLeft } from './missions-data-waterslide.js';
 
 // js/missions-waterslide.js
 // The runtime of the waterslide contest (js/missions-data-waterslide.js has the rules, js/event-closing.js the place): one
 // feature, `basin`. The six riders with what they ride and wear, the spray, the fall into the water; the player's own ride with the
 // game's camera behind; on the water a little level shows how the body stands. A and D pick and steer, Space pushes off and waves.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, k) => a + (b - a) * k;
 const UP = new THREE.Vector3(0, 1, 0), WEST = -Math.PI / 2;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const DRESS = ['slideTrunks', 'slideBanana', 'slideMarmot'], MODELS = ['m02', 'f01', 'm04', 'f02', 'm02', 'm04'];
+// (the choice: what one rides, what one wears; the balance on the water, seen from above; who is still in it)
 const CSS = `
-.wsl{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:13;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff;font:700 15px/1.25 system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.7)}
-.wsl-pick{display:grid;gap:6px;padding:10px 18px;border-radius:14px;background:rgba(8,28,52,.78);min-width:240px;text-align:center}
-.wsl-pick b{font-size:19px}.wsl-pick small{font-weight:600;opacity:.8}
-.wsl-ball{position:relative;left:210px;width:128px;height:128px;border-radius:50%;background:radial-gradient(circle,rgba(31,155,224,.35),rgba(8,28,52,.78));border:3px solid rgba(255,255,255,.75)}
-.wsl-ball i{position:absolute;left:50%;top:calc(50% + 14px);width:46px;height:46px;margin:-23px;border-radius:50%;border:3px dashed #4ade80}
-.wsl-ball span{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
-.wsl-list{position:fixed;right:18px;top:50%;transform:translateY(-50%);z-index:12;pointer-events:none;padding:10px 14px;border-radius:12px;background:rgba(8,28,52,.72);color:#fff;font:650 14px/1.6 system-ui,sans-serif}
-.wsl-list div{display:flex;gap:10px;justify-content:space-between}.wsl-list .out{opacity:.45;text-decoration:line-through}.wsl-list .me{color:#ffd84a}
-.wsl [hidden],.wsl-list[hidden],.wsl[hidden]{display:none}
-@media (max-width:900px),(pointer:coarse){.wsl{bottom:calc(20px + env(safe-area-inset-bottom))}.wsl-ball{left:min(130px,24vw);bottom:40px;width:104px;height:104px}.wsl-list{font-size:11px;line-height:1.45;padding:5px 9px;top:calc(142px + env(safe-area-inset-top));transform:none;right:18px}.wsl-pick{min-width:200px;padding:8px 12px}}`;
+.wsl-pick { display: grid; gap: 8px; width: min(320px, 100%); } .wsl-row { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; text-align: center; } .wsl-row .hud-pick { padding: 0; font-size: var(--t-3); } .wsl-row b { display: block; font-size: var(--t-3); font-weight: 700; } .wsl-pick small { font-size: var(--t-1); color: var(--text-2); } .wsl-pick > small { text-align: center; }
+.wsl-ball { position: relative; box-sizing: border-box; width: 116px; height: 116px; padding: 0; border-radius: 50%; } .is-compact .wsl-ball { width: 100px; height: 100px; padding: 0; border-radius: 50%; }
+.wsl-ball i { position: absolute; left: 50%; top: calc(50% + 12px); width: 42px; height: 42px; margin: -21px; border-radius: 50%; border: 2px dashed var(--ok); box-sizing: border-box; } .wsl-ball span { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35); }
+.wsl-list { display: flex; flex-wrap: wrap; gap: 4px; } .wsl-list > span { padding: 2px 6px; border-radius: 6px; background: var(--well); font-size: var(--t-1); font-weight: 600; } .wsl-list .out { opacity: 0.5; text-decoration: line-through; } .wsl-list .me { box-shadow: inset 0 0 0 1px var(--taxi); } .wsl-list .is-dry { color: var(--ok); } .wsl-list .is-wet { color: var(--info); }
+.is-compact .wsl-list { flex: 1 1 100%; } .is-short .wsl-list { display: none; }`;
 const el = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; parent?.append(e); return e; };
 
 /** What is ridden, lying along +z, its top at y 0 */
@@ -56,21 +54,29 @@ const basin = {
     run.cleanups.push(() => { for (const g of Object.values(geos)) g.dispose(); mat.dispose(); });
     w.line = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, LANE.half * 2), new THREE.MeshBasicNodeMaterial({ color: '#e0261d' })); run.group.add(w.line);
     // the level, the choice, the list
-    if (!document.getElementById('wsl-css')) { const s = el('style'); s.id = 'wsl-css'; s.textContent = CSS; document.head.append(s); }
-    w.root = el('div', 'wsl', document.body); w.pickBox = el('div', 'wsl-pick', w.root); w.ball = el('div', 'wsl-ball', w.root); el('i', '', w.ball); w.dot = el('span', '', w.ball); w.list = el('div', 'wsl-list', document.body);
-    run.cleanups.push(() => { w.root.remove(); w.list.remove(); });
+    styleOnce('wsl-css', CSS);
+    w.pickBox = hudPanel(run, 'dock', 'choice', 'wsl-pick'); w.ball = hudPanel(run, 'dock', 'act', 'wsl-ball'); el('i', '', w.ball); w.dot = el('span', '', w.ball); w.list = el('div', 'hud-own wsl-list');
+    w.names = [['◀', '▶', 'What you ride', (d) => [d, 0]], ['▲', '▼', 'What you wear', (d) => [0, d]]].map(([a, b, what, step]) => {
+      const row = el('div', 'wsl-row', w.pickBox), arrow = (sign, d) => { const q = el('button', 'hud-pick', row); q.type = 'button'; q.textContent = sign; run.listen(q, 'pointerdown', (e) => { e.preventDefault(); const g = run.state?.game; if (g?.phase === 'pick' && live(run)) pick(g, ...step(d)); }); };
+      arrow(a, -1); const words = el('div', '', row); el('small', '', words).textContent = tr(what); const name = el('b', '', words); arrow(b, 1); return name;
+    });
+    w.style = el('small', '', w.pickBox);
     w.hud = rescueHud(run, [{ id: 'speed', label: 'Speed', colour: '#7cc4ff' }, { id: 'carry', label: 'Will it carry?', colour: '#4ade80' }], { mult: false });
-    run.hints([[['A', 'D'], 'device · steer · stay upright'], [['W', 'S'], 'costume · tuck · lean forward and back'], [['Space'], 'ready · push off · wave on the water']]);
-    run.button('up', null);
+    w.hud.root.append(w.list);
     const label = () => ({ pick: 'Ready', rivals: 'Hurry on', push: 'Push!', run: 'Push!', water: 'Wave' })[doing(run.state?.game || { phase: 'pick' })] || 'Ready';
-    run.actions([{ id: 'slide-act', kind: 'hold', primary: true, label, touchLabel: label, icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, hint: false, pad: 'a', run: (on) => basin.act(run, on) }], { replace: false });
+    // (what the keys do now: they choose, they steer, they balance)
+    const now = () => ({ pick: 0, water: 2 })[doing(run.state?.game || { phase: 'pick' })] ?? 1, hint = (kbd, when, text) => ({ kind: 'hint', kbd, label: text, when: () => now() === when });
+    run.actions([hint(['A', 'D'], 0, msg('device', 'Gerät')), hint(['W', 'S'], 0, msg('costume', 'Kostüm')), hint(['A', 'D'], 1, 'steer'), hint(['W'], 1, msg('tuck', 'Hocke')), hint(['A', 'D'], 2, msg('stay upright', 'aufrecht bleiben')), hint(['W', 'S'], 2, msg('lean', 'vor- und zurücklehnen')),
+      { kind: 'hint', kbd: ['Space'], label: () => label() }], { replace: true });
+    run.button('up', null);
+    run.actions([{ id: 'slide-act', role: 'act', kind: 'hold', label, touchLabel: label, icon: 'i-hand', keyboard: false, hint: false, run: (on) => basin.act(run, on) }], { replace: false });
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') w.wave = false; });
     w.drive = (dt) => basin.drive(run, dt, cm); cm.personDriver = w.drive;
     run.cleanups.push(() => { if (cm.personDriver === w.drive) cm.personDriver = null; });
   },
   reset(run) {
     const w = run.basin, cm = run.hooks.controllerManager, p = cm.entities.person;
-    w.hud.root.hidden = false; w.hud.clear(); run.workParticles?.clear(); w.wave = false; w.said = ''; w.was = { x: 0, y: 0 }; w.listed = ''; w.picked = '';
+    w.hud.root.hidden = false; w.hud.clear(); run.workParticles?.clear(); w.wave = false; w.said = ''; w.was = { x: 0, y: 0 }; w.listed = '';
     cm.personDriver = w.drive; cm.setEntityHidden('person', true); p.chaseDistance = 6.2; p.chaseHeight = 2.4;
     for (const o of [...w.me, ...w.rivals]) { o.sink = 0; o.gone = null; }
   },
@@ -79,7 +85,7 @@ const basin = {
     cm.personDriver = null; cm.setEntityHidden('person', cm.activeMode !== 'person'); Object.assign(p, w.saved); p.slopePitch = 0; p.speed = 0;
     // (off the lane, onto the meadow beside the jury)
     const q = laneAt(LANE.l + LANE.pool + 6, -8.5); p.position.set(q.x, cm.getGroundHeight(q.x, q.z, 'person'), q.z);
-    w.root.hidden = w.list.hidden = true; w.hud.root.hidden = true;
+    w.pickBox.hidden = w.ball.hidden = w.hud.root.hidden = true;
   },
   key(run, e) {
     if (e.code !== 'Space' || run.phase === 'intro') return;
@@ -183,25 +189,22 @@ const basin = {
   panels(run, g, dt) {
     const w = run.basin, on = run.phase !== 'intro', d = doing(g), r = g.ride;
     if (d !== w.said) { w.said = d; run.hooks.actions?.notify(); }
-    w.root.hidden = !on || !(d === 'pick' || d === 'water'); w.pickBox.hidden = d !== 'pick'; w.ball.hidden = d !== 'water'; w.list.hidden = !on || d === 'pick';
+    w.pickBox.hidden = !on || d !== 'pick'; w.ball.hidden = !on || d !== 'water'; w.list.hidden = d === 'pick';
     if (!on) return;
     if (d === 'pick') {
-      const D = DEVICES[g.dev], C = COSTUMES[g.costume], key = `${D.id}|${C.id}`, x = (v) => `×${v.toFixed(1)}`;
-      if (key !== w.picked) {
-        w.picked = key; w.pickBox.replaceChildren();
-        for (const [a, b, o, k] of [['◀', '▶', D, 'What you ride'], ['▲', '▼', C, 'What you wear']]) { el('small', '', w.pickBox).textContent = tr(k); el('b', '', w.pickBox).textContent = `${a} ${tr(o.name[0])} ${b}`; }
-        el('small', '', w.pickBox).textContent = `${tr('Style')} ${x(D.style * C.style)}`;
-      }
+      const D = DEVICES[g.dev], C = COSTUMES[g.costume];
+      setText(w.names[0], tr(D.name[0])); setText(w.names[1], tr(C.name[0])); setText(w.style, `${tr('Style')} ×${(D.style * C.style).toFixed(1)}`);
     } else if (d === 'water') {
       const off = Math.abs(r.p - RIDE.best) + Math.abs(r.q) * 0.7;
-      w.dot.style.transform = `translate(${(clamp(r.q, -1, 1) * 54).toFixed(1)}px,${(clamp(r.p, -1, 1) * 54).toFixed(1)}px)`; w.dot.style.background = off < 0.25 ? '#4ade80' : off < 0.55 ? '#ffc83d' : '#ff6a5a';
+      w.dot.style.transform = `translate(${(clamp(r.q, -1, 1) * 42).toFixed(1)}px,${(clamp(r.p, -1, 1) * 42).toFixed(1)}px)`; w.dot.dataset.tone = off < 0.25 ? 'ok' : off < 0.55 ? 'gold' : 'bad';
     }
-    const list = g.rivals.map((o) => [o.name, o.out ? 'out' : '', o.out ? '' : o.result === 'out' ? '✓' : o.result ? '💦' : '']).concat([[tr('You'), 'me', r?.state === 'out' ? '✓' : r && rideOver(r) ? '💦' : '']]), key = JSON.stringify(list);
-    if (key !== w.listed) { w.listed = key; w.list.replaceChildren(...list.map(([n, c, s]) => { const e = el('div', c); el('span', '', e).textContent = n; el('span', '', e).textContent = s; return e; })); }
+    const mark = (dry) => (dry ? [' is-dry', ' ✓'] : [' is-wet', ' ≈']), none = ['', ''];
+    const list = g.rivals.map((o) => [o.name, o.out ? 'out' : '', ...(o.out || !o.result ? none : mark(o.result === 'out'))]).concat([[tr('You'), 'me', ...(r && (r.state === 'out' || rideOver(r)) ? mark(r.state === 'out') : none)]]), key = JSON.stringify(list);
+    if (key !== w.listed) { w.listed = key; w.list.replaceChildren(...list.map(([n, c, how, s]) => { const e = el('span', `${c}${how}`.trim()); e.textContent = n + s; return e; })); }
     const k = r && g.phase === 'mine' && r.state !== 'gate' ? enough(r) : 0;
     w.hud.update(dt, { points: g.points, rows: {
-      speed: { f: r && g.phase === 'mine' ? r.v / 12 : 0, text: r && g.phase === 'mine' ? `${Math.round(r.v * 3.6)} km/h` : '–' },
-      carry: { f: k, colour: k > 0.62 ? '#4ade80' : k > 0.5 ? '#ffc83d' : '#ff6a5a', text: k ? tr(k > 0.62 ? 'yes' : k > 0.5 ? 'barely' : 'no') : '–' }
+      speed: { hidden: d === 'pick', f: r && g.phase === 'mine' ? r.v / 12 : 0, text: r && g.phase === 'mine' ? `${Math.round(r.v * 3.6)} km/h` : '' },
+      carry: { hidden: d === 'pick', f: k, tone: k > 0.62 ? 'ok' : k > 0.5 ? 'gold' : 'bad', text: k ? tr(k > 0.62 ? 'yes' : k > 0.5 ? 'barely' : 'no') : '' }
     } });
   },
   event(run, g, e) {

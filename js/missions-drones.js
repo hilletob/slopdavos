@@ -8,6 +8,7 @@ import { rinkSound } from './missions-ice.js';
 import { msg } from './messages.js';
 import { t as tr } from './i18n.js';
 import { el } from './dom.js';
+import { place, setText } from './hud-kit.js';
 import { DroneSky, SKY, sky } from './drone-show.js';
 import { DESK, FIGURES, figurePoints } from './drone-show-data.js';
 import { pond } from './event-august.js';
@@ -19,33 +20,30 @@ import { ACCENTS, FINALE, PLACE, RHYTHM, SHOW, barTime, bend, flash, freshness, 
 // looks over his shoulder at the sky above the pond and leans a little after the figures. The music is the Bolgenschanze's DJ
 // (js/missions-fun.js), the clock is the music's. On the screen: the bar with its four beats, the three figures that lie
 // ready, the wind with its ring (a stick for the thumb, too) and the batteries.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _to = new THREE.Vector3();
 const KEYS = { Digit1: 0, Numpad1: 0, Digit2: 1, Numpad2: 1, Digit3: 2, Numpad3: 2 };
 
+// (the desk lies in the dock: the wind at the left thumb, the beat over the cards at the right one, the batteries between)
 const CSS = `
-.drs { position: fixed; inset: 0; z-index: 14; pointer-events: none; font: 600 12px/1.2 system-ui, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; } .drs[hidden], .drs [hidden] { display: none !important; }
-.drs-mid { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: 474px; }
-.drs-bar { position: relative; height: 26px; margin-bottom: 9px; border-radius: 9px; background: rgba(8, 12, 22, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); overflow: hidden; }
-.drs-bar b { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.28); } .drs-one { position: absolute; top: 0; bottom: 0; left: 50%; width: 16.6%; margin-left: -8.3%; background: rgba(74, 222, 128, 0.28); border-inline: 2px solid #4ade80; box-sizing: border-box; }
-.drs-n { position: absolute; top: 3px; bottom: 3px; width: 8px; margin-left: -4px; border-radius: 4px; background: rgba(255, 255, 255, 0.5); will-change: transform; left: 0; } .drs-n.is-one { background: #fff; } .drs-n.is-phrase { background: #ffc83d; box-shadow: 0 0 10px #ffc83d; } .drs-n.is-flash { background: #ff4d5a; width: 12px; margin-left: -6px; }
-.drs-bar.is-hit { box-shadow: inset 0 0 0 2px #ffc83d; } .drs-bar.is-off { box-shadow: inset 0 0 0 2px #ff5a48; }
-.drs-cards { display: flex; gap: 9px; } .drs-card { position: relative; flex: 1; height: 96px; padding: 0; border: 0; border-radius: 13px; background: rgba(8, 12, 22, 0.78); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22); color: inherit; font: inherit; pointer-events: auto; touch-action: none; cursor: pointer; transition: transform 0.08s; -webkit-tap-highlight-color: transparent; }
-.drs-card:active, .drs-card.is-down { transform: scale(0.95); } .drs-card.is-wait { opacity: 0.42; } .drs-card.is-wish { box-shadow: inset 0 0 0 2.5px #ff5fa2, 0 0 16px rgba(255, 95, 162, 0.55); }
-.drs-card canvas { position: absolute; left: 50%; top: 5px; width: 88px; height: 62px; margin-left: -44px; } .drs-card span { position: absolute; left: 6px; right: 6px; bottom: 7px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .drs-card kbd { position: absolute; left: 7px; top: 7px; font: 800 12px/1 system-ui; opacity: 0.6; } .drs-card em { position: absolute; right: 7px; top: 6px; font: 700 10px/1 system-ui; color: #ffc83d; letter-spacing: 1px; } .drs-card i { position: absolute; right: 7px; top: 20px; font: 800 11px/1 system-ui; color: #ff9ec6; }
-.drs-flash { width: 100%; height: 96px; border: 0; border-radius: 13px; background: #c81e2e; color: #fff; font: 900 26px/1 system-ui; letter-spacing: 3px; pointer-events: auto; touch-action: none; } .drs-flash:active { background: #ff4d5a; }
-.drs-wind { position: absolute; left: calc(26px + env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 156px; height: 156px; border-radius: 50%; background: radial-gradient(circle, rgba(74, 222, 128, 0.24) 0 23%, rgba(8, 12, 22, 0.7) 24%); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.25); pointer-events: auto; touch-action: none; }
-.drs-wind u { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 12px currentColor; text-decoration: none; } .drs-wind s { position: absolute; left: 50%; top: 50%; width: 46%; height: 5px; margin-top: -2.5px; border-radius: 3px; background: linear-gradient(90deg, rgba(120, 190, 255, 0), #8cc8ff); transform-origin: left; text-decoration: none; } .drs-wind s::after { content: ''; position: absolute; right: -5px; top: -4px; border-left: 10px solid #8cc8ff; border-top: 6.5px solid transparent; border-bottom: 6.5px solid transparent; } .drs-wind s.is-next { opacity: 0.65; filter: hue-rotate(170deg) saturate(2); }
-.drs-wind small { position: absolute; left: 0; right: 0; top: 13%; text-align: center; white-space: nowrap; font-size: 11px; opacity: 0.85; } .drs-wind small.is-gust { color: #ffb199; opacity: 1; font-weight: 800; }
-.drs-pack { position: absolute; right: calc(26px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 168px; padding: 9px 10px; border: 0; border-radius: 13px; background: rgba(8, 12, 22, 0.78); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22); color: inherit; font: inherit; text-align: left; pointer-events: auto; touch-action: none; cursor: pointer; }
-.drs-cells { display: flex; gap: 5px; height: 46px; margin: 7px 0 7px; } .drs-cells div { flex: 1; position: relative; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; } .drs-cells div > i { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform-origin: bottom; background: #4ade80; } .drs-cells .is-mid > i { background: #ffc83d; } .drs-cells .is-low { animation: drs-blink 0.5s steps(2) infinite; } .drs-cells .is-low > i { background: #ff4d5a; } .drs-cells .is-out { background: rgba(255, 77, 90, 0.3); } .drs-cells .is-mark { box-shadow: 0 0 0 2.5px #58b8ff; } @keyframes drs-blink { 50% { opacity: 0.35; } }
-.drs-pack p { margin: 0; display: flex; justify-content: space-between; font-size: 11px; } .drs-pack p b { font-weight: 800; } .drs-pack.is-call { box-shadow: inset 0 0 0 2.5px #ff4d5a; }
-@media (max-width: 900px), (max-height: 520px) {
-  .drs-mid { left: auto; right: calc(12px + env(safe-area-inset-right)); transform: none; width: 318px; bottom: calc(10px + env(safe-area-inset-bottom)); } .drs-card, .drs-flash { height: 80px; } .drs-card canvas { width: 72px; height: 51px; margin-left: -36px; } .drs-card span { font-size: 11px; bottom: 6px; } .drs-card kbd { display: none; } .drs-bar { height: 22px; margin-bottom: 7px; }
-  .drs-wind { width: 128px; height: 128px; left: calc(16px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); } .drs-pack { right: calc(342px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); width: 124px; padding: 7px 8px; } .drs-cells { height: 34px; margin: 5px 0; gap: 4px; }
-}
-@media (max-width: 640px) and (min-height: 521px) { .drs-mid { left: 10px; right: 10px; width: auto; } .drs-wind { bottom: calc(136px + env(safe-area-inset-bottom)); } .drs-pack { right: 12px; bottom: calc(136px + env(safe-area-inset-bottom)); width: 138px; } }
+.drs { display: grid; grid-template: 'wind mid pack' auto / 150px 460px 160px; align-items: end; gap: 16px; font-size: var(--t-2); font-weight: 600; line-height: 1.2; user-select: none; -webkit-user-select: none; }
+.drs-mid { grid-area: mid; } .drs-mid > [hidden] { display: none !important; } .drs-bar, .drs-card, .drs-pack { background: var(--glass-strong); box-shadow: inset 0 0 0 1px var(--glass-border); }
+.drs-bar { position: relative; height: 24px; margin-bottom: 8px; border-radius: 8px; overflow: hidden; } .drs-one { position: absolute; top: 0; bottom: 0; left: 50%; width: 16.6%; margin-left: -8.3%; background: color-mix(in srgb, var(--ok) 40%, transparent); }
+.drs-n { position: absolute; top: 4px; bottom: 4px; left: 0; width: 7px; margin-left: -3.5px; border-radius: 4px; background: var(--text-2); will-change: transform; } .drs-n.is-one { background: #fff; } .drs-n.is-phrase { background: var(--taxi); } .drs-n.is-flash { background: var(--bad); width: 12px; margin-left: -6px; }
+.drs-bar.is-hit { box-shadow: inset 0 0 0 2px var(--taxi); } .drs-bar.is-off { box-shadow: inset 0 0 0 2px var(--bad); }
+.drs-cards { display: flex; gap: 8px; } .drs-card { position: relative; flex: 1; min-width: 0; height: 92px; padding: 0; border-radius: var(--r-ctl); pointer-events: auto; touch-action: none; transition: transform 0.08s; } .drs-card:active { transform: scale(0.95); } .drs-card.is-wait { opacity: 0.45; } .drs-card.is-wish { box-shadow: inset 0 0 0 2px var(--taxi); }
+.drs-card canvas { position: absolute; left: 50%; top: 5px; width: 85px; height: 60px; margin-left: -42px; } .drs-card span { position: absolute; left: 4px; right: 4px; bottom: 7px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drs-card kbd { position: absolute; left: 6px; top: 6px; } .drs-card em { position: absolute; right: 7px; top: 6px; font-size: var(--t-1); font-style: normal; color: var(--taxi); } .drs-card i { position: absolute; right: 7px; top: 20px; font-size: var(--t-1); font-weight: 700; font-style: normal; color: var(--text-2); }
+.drs-flash { width: 100%; height: 92px; border-radius: var(--r-ctl); background: var(--taxi); color: var(--taxi-ink); font-size: var(--t-5); font-weight: 750; pointer-events: auto; touch-action: none; } .drs-flash:active { background: #fff; }
+.drs-wind { grid-area: wind; position: relative; width: 150px; height: 150px; border-radius: 50%; background: var(--glass-strong); box-shadow: inset 0 0 0 1px var(--glass-border); pointer-events: auto; touch-action: none; } .drs-wind::before { content: ''; position: absolute; inset: 38%; border-radius: 50%; background: color-mix(in srgb, var(--ok) 34%, transparent); }
+.drs-wind u { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; background: var(--ok); } .drs-wind s { position: absolute; left: 50%; top: 50%; width: 46%; height: 4px; margin-top: -2px; border-radius: 3px; color: var(--info); background: currentColor; transform-origin: left; } .drs-wind s::after { content: ''; position: absolute; right: -5px; top: -4.5px; border-left: 10px solid currentColor; border-top: 6.5px solid transparent; border-bottom: 6.5px solid transparent; } .drs-wind s.is-next { color: var(--warn); opacity: 0.75; } .drs-wind [hidden] { display: none; }
+.drs-wind small { position: absolute; left: 0; right: 0; top: 13%; text-align: center; white-space: nowrap; font-size: var(--t-1); color: var(--text-2); } .drs-wind small.is-gust { color: var(--warn); font-weight: 700; }
+.drs-pack { grid-area: pack; padding: 8px 10px; border-radius: var(--r-ctl); font-size: var(--t-1); text-align: left; pointer-events: auto; touch-action: none; } .drs-pack p { margin: 0; display: flex; justify-content: space-between; } .drs-pack p b { font-weight: 700; } .drs-pack.is-call { box-shadow: inset 0 0 0 2px var(--bad); }
+.drs-cells { display: flex; gap: 5px; height: 42px; margin: 7px 0; } .drs-cells div { flex: 1; position: relative; border-radius: 4px; background: var(--well); overflow: hidden; } .drs-cells div > i { position: absolute; inset: 0; transform-origin: bottom; background: var(--ok); } .drs-cells .is-mid > i { background: var(--taxi); } .drs-cells .is-low { animation: hud-low 0.5s infinite alternate; } .drs-cells .is-low > i { background: var(--bad); } .drs-cells .is-out { background: color-mix(in srgb, var(--bad) 40%, transparent); } .drs-cells .is-mark { box-shadow: 0 0 0 2px var(--info); }
+.is-compact .drs { width: 100%; grid-template: 'wind pack' auto 'mid mid' auto / 1fr 132px; gap: 8px; } .is-compact .drs-wind { width: 116px; height: 116px; } .is-compact .drs-card, .is-compact .drs-flash { height: 78px; } .is-compact .drs-card canvas { width: 68px; height: 48px; margin-left: -34px; } .is-compact .drs-card span { font-size: var(--t-1); } .is-compact .drs-card kbd { display: none; } .is-compact .drs-cells { height: 30px; margin: 5px 0; }
+.is-compact.is-short .drs { width: calc(100vw - 120px); grid-template: 'wind pack mid' auto / 116px 116px 300px; justify-content: space-between; }
 `;
 
 /** A figure as the dots it is made of, for its card */
@@ -77,8 +75,8 @@ const drohnenshow = {
       return { f, x: DESK.x + x * cs + z * sn, z: DESK.z - x * sn + z * cs, yaw: DESK.yaw + yaw, i };
     });
     // the display
-    w.hud = rescueHud(run, [{ id: 'sharp', label: 'The figure', colour: '#4ade80' }]);
-    const H = w.H = { root: el('div', 'drs'), mid: el('div', 'drs-mid'), bar: el('div', 'drs-bar'), notes: [], cards: [], row: el('div', 'drs-cards'), flash: el('button', 'drs-flash', tr('FLASH')), wind: el('div', 'drs-wind'), dot: el('u'), arrow: el('s'), next: el('s', 'is-next'), gust: el('small'), pack: el('button', 'drs-pack'), cells: [], spare: el('b'), swap: el('span') };
+    w.hud = rescueHud(run, [{ id: 'sharp', label: 'The figure', tone: 'ok' }]);
+    const H = w.H = { root: place('dock', el('div', 'drs'), 'choice'), mid: el('div', 'drs-mid'), bar: el('div', 'drs-bar'), notes: [], cards: [], row: el('div', 'drs-cards'), flash: el('button', 'drs-flash', tr('FLASH')), wind: el('div', 'drs-wind'), dot: el('u'), arrow: el('s'), next: el('s', 'is-next'), gust: el('small'), pack: el('button', 'drs-pack'), cells: [], spare: el('b'), swap: el('span') };
     H.bar.append(el('div', 'drs-one'));
     for (let i = 0; i < 14; i++) { const n = el('div', 'drs-n'); n.hidden = true; H.bar.append(n); H.notes.push(n); }
     for (let i = 0; i < 3; i++) {
@@ -93,7 +91,7 @@ const drohnenshow = {
     H.wind.append(H.arrow, H.next, H.dot, H.gust);
     const cells = el('div', 'drs-cells'); for (let i = 0; i < 6; i++) { const c = el('div'), f = el('i'); c.append(f); cells.append(c); H.cells.push({ c, f }); }
     const head = el('p'), foot = el('p'); head.append(el('span', null, tr('Batteries')), H.spare); foot.append(H.swap); H.pack.append(head, cells, foot);
-    H.root.append(H.wind, H.mid, H.pack); H.root.hidden = true; document.body.append(H.root);
+    H.root.append(H.wind, H.mid, H.pack); H.root.hidden = true;
     run.cleanups.push(() => H.root.remove());
     // the thumb on the wind
     const move = (e) => { const r = H.wind.getBoundingClientRect(), k = r.width * 0.36, x = (e.clientX - r.left - r.width / 2) / k, y = -(e.clientY - r.top - r.height / 2) / k, d = Math.max(1, Math.hypot(x, y)); w.thumb.x = x / d; w.thumb.y = y / d; };
@@ -105,7 +103,7 @@ const drohnenshow = {
     run.actions([
       { id: 'drs-1', label: 'Send off a figure', keys: ['Digit1'], kbd: ['1', '2', '3'], pad: 'x', ...no, when: playing, run: () => drohnenshow.send(run, 0) }, { id: 'drs-2', label: 'The second figure', keys: ['Digit2'], hint: false, pad: 'a', ...no, when: playing, run: () => drohnenshow.send(run, 1) }, { id: 'drs-3', label: 'The third figure', keys: ['Digit3'], hint: false, pad: 'b', ...no, when: playing, run: () => drohnenshow.send(run, 2) },
       { id: 'drs-swap', label: 'Exchange batteries', keys: ['KeyE'], kbd: ['E'], pad: 'y', ...no, when: playing, run: () => drohnenshow.mark(run) },
-      { id: 'drs-flash', label: 'Flash', keys: ['Space'], kbd: ['Space'], pad: 'a', ...no, when: () => !playing(), run: () => drohnenshow.flash(run) }
+      { id: 'drs-flash', role: 'act', label: 'Flash', ...no, when: () => !playing(), run: () => drohnenshow.flash(run) }
     ], { replace: true });
     run.vehiclePanel({ mode: 'person', label: 'At the desk', speed: false, camera: false });
     run.hints([[['W', 'A', 'S', 'D'], 'hold against the wind']]);
@@ -229,7 +227,7 @@ const drohnenshow = {
   },
   draw(run, g, dt) {
     const w = run.drs, H = w.H, t = drohnenshow.time(run), q = sharpness(g) * (standing(g) ? 1 : 0.4), f = standing(g) ? freshness(g) : 1;
-    w.hud.update(dt, { points: g.points, mult: g.mult, rows: { sharp: { f: g.fig ? q : 0, colour: q > 0.75 ? '#4ade80' : q > 0.45 ? '#ffc83d' : '#ff7a6b', low: !!g.fig && standing(g) && q < 0.45, text: g.fig && !g.finale && standing(g) && f < 0.75 ? tr('stale') : `${Math.round((g.fig ? q : 0) * 100)}%` } } });
+    w.hud.update(dt, { points: g.points, mult: g.mult, rows: { sharp: { f: g.fig ? q : 0, tone: q > 0.75 ? 'ok' : q > 0.45 ? 'gold' : 'bad', low: !!g.fig && standing(g) && q < 0.45, text: g.fig && !g.finale && standing(g) && f < 0.75 ? tr('stale') : `${Math.round((g.fig ? q : 0) * 100)}%` } } });
     // the bar: the beats run to the middle from the right, green is where to tap
     const wide = 1.6 * SHOW.bar, x0 = t - wide / 2; let n = 0;
     const note = (at, cls) => { const m = H.notes[n++]; if (!m) return; m.hidden = false; m.className = `drs-n ${cls}`; m.style.left = `${((at - x0) / wide * 100).toFixed(2)}%`; };
@@ -247,7 +245,7 @@ const drohnenshow = {
     });
     // the wind: what blows, what is coming, the dot
     const R = H.wind.clientWidth * 0.43 || 60, blow = Math.hypot(g.wind.x, g.wind.y), next = nextGust(g), d = Math.hypot(g.off.x, g.off.y), turn = (x, y) => `rotate(${Math.atan2(-y, x).toFixed(3)}rad)`;
-    H.dot.style.transform = `translate(${(g.off.x * R).toFixed(1)}px, ${(-g.off.y * R).toFixed(1)}px)`; const c = d < SHOW.ring ? '#4ade80' : d < 0.6 ? '#ffc83d' : '#ff4d5a'; if (H.colour !== c) { H.colour = c; H.dot.style.background = H.dot.style.color = c; }
+    H.dot.style.transform = `translate(${(g.off.x * R).toFixed(1)}px, ${(-g.off.y * R).toFixed(1)}px)`; const c = `var(--${d < SHOW.ring ? 'ok' : d < 0.6 ? 'taxi' : 'bad'})`; if (H.colour !== c) { H.colour = c; H.dot.style.background = c; }
     H.arrow.style.transform = `${turn(g.wind.x, g.wind.y)} scaleX(${clamp(blow, 0.12, 1).toFixed(2)})`; H.arrow.style.opacity = clamp(blow * 1.6, 0.2, 1).toFixed(2);
     const soon = !!next && next.in > 0; H.next.hidden = !soon; if (soon) H.next.style.transform = `${turn(next.x, next.y)} scaleX(0.95)`;
     const say = soon ? 'A gust is coming' : blow > 0.4 ? 'A gust!' : 'Wind'; if (H.say !== say) { H.say = say; H.gust.textContent = tr(say); H.gust.classList.toggle('is-gust', say !== 'Wind'); }
@@ -258,8 +256,8 @@ const drohnenshow = {
       low ||= v < SHOW.low && !m; if (q2.key !== key) { q2.key = key; q2.c.className = key; } q2.f.style.transform = `scaleY(${v.toFixed(2)})`;
     });
     H.pack.classList.toggle('is-call', low && g.spares > g.marked.length && !g.finale);
-    const spare = `${tr('Spares')} ${g.spares}`, swap = g.marked.length ? tr(msg('{n} at the next figure', '{n} bei der nächsten Figur', { n: g.marked.length })) : tr(matchMedia('(pointer: coarse)').matches ? 'Exchange' : 'Exchange (E)');
-    if (H.spare.textContent !== spare) H.spare.textContent = spare; if (H.swap.textContent !== swap) H.swap.textContent = swap;
+    const spare = `${tr('Spares')} ${g.spares}`, swap = g.marked.length ? tr(msg('{n} at the next figure', '{n} bei der nächsten Figur', { n: g.marked.length })) : tr(document.body.classList.contains('touch-enabled') ? 'Exchange' : 'Exchange (E)');
+    setText(H.spare, spare); setText(H.swap, swap);
   }
 };
 

@@ -10,14 +10,16 @@ import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
+import { choiceCards, hudPanel, meter, setText, speech, timingBar } from './hud-kit.js';
 import { FOR_STANCE, SWING, createSchwinget, gripAt, schwingetPoints, stepSchwinget } from './missions-data-schwinget.js';
 
 // js/missions-schwinget.js
 // The runtime of the Sertig Schwinget (js/missions-data-schwinget.js has the rules, js/schwinger-figures.js the two bodies and
 // their swings, js/event-schwinget.js the feast round them): one feature, `schwinget`. The player's own figure in breeches of
 // drill in the first ring, the opponents who walk in one after the other, the referee; a camera low beside the two that goes
-// round with them. The display: both men's stand and strength, the four swings as a cross of keys (the touch screen's buttons),
-// the bar of the hold and of the ground, the judges' board with the mark. All of it goes with the run.
+// round with them. The display: both men's stand and strength in the panel, the four swings laid out as the keys lie, the bar of the
+// hold and of the ground, the judges' board with the mark. All of it goes with the run.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const RING = 0, HOME = 0.6; // (the ring, and how the pair stands in it at the start: across the way the camera looks up the valley)
@@ -28,28 +30,18 @@ function tinted(g, hex) { const c = new THREE.Color(hex), a = g.attributes.color
 const LOOKS = [{ model: 'm02', outfit: 'schwTurner', tall: 1.05, seed: 0.2 }, { model: 'm04', outfit: 'schwSenn2B', tall: 1.0, seed: 0.5 }, { model: 'm02', outfit: 'schwGreen', tall: 0.98, seed: 0.7 }, { model: 'm04', outfit: 'schwTurner2B', tall: 1.02, seed: 0.35 }, { model: 'm02', outfit: 'schwKing', tall: 1.1, seed: 0.9 }, { model: 'm04', outfit: 'schwKingB', tall: 1.07, seed: 0.1 }];
 const LOOK_OF = { flurin: 0, hitsch: 1, luzi: 2, koebi: 3, gieri: 4, res: 5, beni: 2 }, FEWER = { 2: 0, 3: 1 };
 
+// (the two men side by side, the six marks; the four swings as W over A S D; the judges' board)
 const CSS = `
-.swg { position: fixed; z-index: 12; font: 600 12px/1.2 system-ui, sans-serif; color: #fff; } .swg[hidden] { display: none; }
-.swg-men { left: 50%; bottom: max(52px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: 460px; padding: 10px 16px 12px; pointer-events: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 26px; }
-.swg-men > strong { font: 800 14px/1.2 system-ui, sans-serif; } .swg-men > strong + strong { text-align: right; }
-.swg-bar { position: relative; height: 13px; border-radius: 7px; overflow: hidden; background: rgba(255, 255, 255, 0.14); } .swg-bar > i { position: absolute; inset: 0; transform-origin: left; background: var(--c); border-radius: 7px; } .swg-bar.is-his > i { transform-origin: right; }
-.swg-bar.is-thin { height: 7px; } .swg-bar.is-low > i { animation: swg-low 0.5s infinite alternate; } @keyframes swg-low { to { opacity: 0.45; } }
-.swg-men > small { opacity: 0.75; font-weight: 600; } .swg-men > small.is-his { text-align: right; }
-.swg-marks { grid-column: 1 / 3; display: flex; gap: 5px; margin-top: 5px; } .swg-marks > span { flex: 1; text-align: center; padding: 3px 0; border-radius: 5px; background: rgba(255, 255, 255, 0.1); font: 700 12px/1.2 ui-monospace, Menlo, monospace; } .swg-marks > .is-now { box-shadow: inset 0 0 0 1.5px #ffd23a; } .swg-marks > .is-ten { background: #c99a1e; } .swg-marks > .is-won { background: #2f7f4f; } .swg-marks > .is-lost { background: #8c2f2a; }
-.swg-pad { right: 26px; bottom: max(150px, env(safe-area-inset-bottom)); width: 236px; height: 190px; }
-.swg-key { position: absolute; width: 104px; height: 52px; margin: 0; padding: 0; border: 0; border-radius: 13px; background: rgba(18, 24, 34, 0.78); color: #fff; font: 700 14px/1.15 system-ui, sans-serif; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; transition: background 0.12s, transform 0.08s, opacity 0.2s; }
-.swg-key > b { display: block; font: 800 11px/1.2 system-ui, sans-serif; opacity: 0.65; } .swg-key.is-down { transform: scale(0.93); background: #e0b56a; color: #1c1206; } .swg-key.is-cue { background: #2fa866; box-shadow: 0 0 0 3px rgba(120, 255, 180, 0.55); } .swg-key.is-off { opacity: 0.42; }
-.swg-key[data-k=up] { left: 66px; top: 0; } .swg-key[data-k=left] { left: 0; top: 60px; } .swg-key[data-k=right] { right: 0; top: 60px; } .swg-key[data-k=down] { left: 66px; top: 120px; }
-.swg-act { left: 50%; bottom: max(196px, calc(env(safe-area-inset-bottom) + 196px)); transform: translateX(-50%); } .swg-act .swg-key { position: static; width: auto; min-width: 190px; height: 50px; padding: 0 20px; font-size: 16px; } .swg-act .swg-key.is-cue { background: #d2452f; box-shadow: 0 0 0 3px rgba(255, 170, 140, 0.6); }
-.swg-meter { left: 50%; bottom: max(258px, calc(env(safe-area-inset-bottom) + 258px)); transform: translateX(-50%); width: 280px; text-align: center; pointer-events: none; } .swg-meter > span { display: inline-block; padding: 4px 11px; border-radius: 9px; background: rgba(10, 14, 20, 0.72); }
-.swg-meter > div { position: relative; height: 20px; margin-top: 5px; border-radius: 10px; background: rgba(10, 14, 20, 0.7); overflow: hidden; } .swg-meter u { position: absolute; top: 0; bottom: 0; right: 0; width: 18%; background: rgba(74, 222, 128, 0.75); } .swg-meter i { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; transform-origin: left; background: linear-gradient(90deg, #b98a4a, #ffe0a3); }
-.swg-meter.is-ground u { display: none; } .swg-meter.is-slack > div { box-shadow: 0 0 0 3px rgba(120, 255, 180, 0.8); }
-.swg-board { left: 50%; top: 21%; transform: translate(-50%, 0) rotate(-1.5deg); padding: 12px 26px 14px; text-align: center; pointer-events: none; background: #f3e7cb; color: #2a1c10; border: 5px solid #8a5a34; border-radius: 6px; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4); } .swg-board > b { display: block; font: 900 46px/1 Georgia, serif; } .swg-board > span { font: 700 14px/1.3 system-ui, sans-serif; }
-body.touch-enabled .swg-men { bottom: auto; top: 214px; width: min(340px, 88vw); padding: 7px 11px 8px; gap: 3px 16px; box-sizing: border-box; } body.touch-enabled .swg-men > strong { font-size: 12px; }
-body.touch-enabled .swg-pad { right: max(14px, env(safe-area-inset-right)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 14px); width: 208px; height: 192px; } body.touch-enabled .swg-pad .swg-key { width: 94px; height: 58px; font-size: 13px; } body.touch-enabled .swg-key[data-k=up], body.touch-enabled .swg-key[data-k=down] { left: 57px; } body.touch-enabled .swg-key[data-k=left], body.touch-enabled .swg-key[data-k=right] { top: 66px; } body.touch-enabled .swg-key[data-k=down] { top: 132px; } body.touch-enabled .swg-key > b { display: none; }
-body.touch-enabled .swg-act { left: max(14px, env(safe-area-inset-left)); transform: none; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 44px); } body.touch-enabled .swg-act .swg-key { min-width: 0; width: 122px; height: 92px; padding: 0 8px; border-radius: 24px; font-size: 15px; }
-body.touch-enabled .swg-meter { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 236px); width: 230px; } body.touch-enabled .swg-board { top: 39%; }
-@media (max-height: 480px) { body.touch-enabled .swg-men { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); left: 46%; width: 300px; } body.touch-enabled .swg-men > small { display: none; } body.touch-enabled .swg-meter { bottom: 104px; left: 46%; width: 190px; } body.touch-enabled .swg-board { top: 24%; padding: 7px 18px 8px; } body.touch-enabled .swg-board > b { font-size: 32px; } }
+.is-compact .swg-men { flex: 1 1 200px; } .swg-men { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 14px; } .swg-men > strong { font-size: var(--t-2); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .swg-men > strong + strong { text-align: right; }
+.swg-men .hud-row { display: block; } .swg-men .hud-row > b, .swg-men .hud-row > small { display: none; } .swg-men .is-his .hud-bar > span { transform-origin: right; } .swg-men .is-thin > .hud-bar { height: 5px; }
+.swg-marks { grid-column: 1 / 3; display: flex; gap: 4px; } .swg-marks > span { flex: 1; text-align: center; padding: 2px 0; border-radius: 6px; background: var(--well); font-size: var(--t-1); font-weight: 650; }
+.swg-marks > .is-now { box-shadow: inset 0 0 0 1.5px var(--taxi); } .swg-marks > .is-ten { color: var(--taxi-ink); background: var(--taxi); } .swg-marks > .is-won { color: var(--ok); } .swg-marks > .is-lost { color: var(--bad); }
+.swg-pad { width: min(380px, 100%); } .swg-pad .hud-choice-row { grid-template-columns: repeat(3, 1fr); } .swg-pad .hud-pick:first-child { grid-column: 2; } .swg-pad .hud-pick:nth-child(2) { grid-column: 1; }
+.swg-pad .hud-pick[data-state='right'] { color: #08210f; background: var(--ok); }
+.is-compact .swg-pad { padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; } .is-compact .swg-pad::before, .is-compact .swg-pad::after { display: none; } .is-compact .swg-pad .hud-pick:not([data-state='right']) { background: var(--glass-strong); }
+.is-short .swg-pad .hud-choice-row { grid-template-columns: repeat(4, 1fr); gap: 5px; } .is-short .swg-pad .hud-pick.hud-pick { grid-column: auto; padding: 4px 2px; font-size: var(--t-1); }
+body.mission-own-controls.is-compact.is-short:has(.swg-pad):has(.touch-action:not([hidden])) #hud-dock { bottom: 22px; } /* (between the thumbs) */
+.swg-board { text-align: center; } .swg-board > b { display: block; font-size: 38px; line-height: 1; font-weight: 750; } .swg-board > span { font-size: var(--t-3); font-weight: 650; color: var(--text-2); }
 `;
 
 const SAY = {
@@ -58,6 +50,8 @@ const SAY = {
 };
 const ACT = { hand: msg('Shake hands', 'Handschlag'), grip: msg('Take the hold', 'Griff fassen'), stand: msg('Brace', 'Gegenhalten'), press: msg('Press!', 'Drücken!'), bridge: msg('Bridge!', 'Brücke!'), wipe: msg('Wipe off the sawdust', 'Sägemehl abwischen'), thank: msg('Shake hands', 'Handschlag'), walk: msg('Go on', 'Weiter') };
 const KIND = { flat: msg('Flat throw!', 'Plattwurf!'), win: msg('Won on the ground', 'Am Boden gewonnen'), draw: msg('Drawn', 'Gestellt'), loss: msg('Lost', 'Verloren') };
+
+const PAD = [['kurz', 'W'], ['brienzer', 'A'], ['huefter', 'S'], ['uebersprung', 'D']];
 
 const G = (run) => run.state?.game;
 const spin = (at, yaw, x, z) => [at.x + x * Math.cos(yaw) + z * Math.sin(yaw), at.z - x * Math.sin(yaw) + z * Math.cos(yaw)];
@@ -80,10 +74,10 @@ const schwinget = {
     run.cleanups.push(() => { ringTaken.index = -1; });
     schwinget.display(run);
     run.button('up', null); run.button('use', null);
-    const key = (id, k, code, kbd, pad) => ({ id: `swg-${k}`, primary: true, label: SWING[id].name, keys: [code], kbd: [kbd], keyboard: false, touch: false, pad, run: () => schwinget.press(run, k) });
+    const key = (id, k, code, kbd, pad) => ({ id: `swg-${k}`, label: SWING[id].name, keys: [code], kbd: [kbd], keyboard: false, touch: () => false, pad, run: () => schwinget.press(run, k) });
     run.actions([
       key('kurz', 'up', 'KeyW', 'W', 'up'), key('brienzer', 'left', 'KeyA', 'A', 'left'), key('huefter', 'down', 'KeyS', 'S', 'down'), key('uebersprung', 'right', 'KeyD', 'D', 'right'),
-      { id: 'swg-act', primary: true, label: () => t(schwinget.actLabel(run)), keys: ['Space'], kbd: ['Space'], keyboard: false, touch: false, pad: 'a', run: () => schwinget.press(run, 'act') }
+      { id: 'swg-act', role: 'act', label: () => t(schwinget.actLabel(run)), icon: 'i-hand', keyboard: false, when: () => schwinget.acts(run), run: () => schwinget.press(run, 'act') }
     ], { replace: true });
     run.vehiclePanel({ mode: 'person', label: 'In the sawdust', speed: false, camera: false });
     run.cleanups.push(() => walkerBack(run));
@@ -91,26 +85,16 @@ const schwinget = {
   display(run) {
     const w = run.swg;
     w.hud = rescueHud(run, [], { mult: false });
-    const men = el('div', 'panel swg swg-men'), U = { men }, bar = (his, thin, colour) => { const b = el('div', `swg-bar${his ? ' is-his' : ''}${thin ? ' is-thin' : ''}`), i = el('i'); b.style.setProperty('--c', colour); b.append(i); return { b, i }; };
-    U.you = el('strong', null, t(msg('You', 'Du'))); U.name = el('strong', null, '');
-    U.stand = bar(false, false, '#4fc27a'); U.hisStand = bar(true, false, '#e8703a'); U.power = bar(false, true, '#58b7ff'); U.hisPower = bar(true, true, '#58b7ff');
-    const small = (his) => el('small', his ? 'is-his' : null, `${t(msg('Stand', 'Stand'))} · ${t(msg('Strength', 'Kraft'))}`);
-    U.marks = el('div', 'swg-marks'); U.mark = Array.from({ length: 6 }, (_v, i) => { const s = el('span', null, String(i + 1)); U.marks.append(s); return s; });
-    men.append(U.you, U.name, U.stand.b, U.hisStand.b, U.power.b, U.hisPower.b, small(false), small(true), U.marks);
-    const pad = U.pad = el('div', 'swg swg-pad'), actBox = U.actBox = el('div', 'swg swg-act');
-    U.keys = {};
-    const button = (k, label, kbd, box) => {
-      const b = el('button', 'swg-key'); b.type = 'button'; b.dataset.k = k; const n = el('b', null, kbd), s = el('span', null, label); b.append(n, s); b.label = s; box.append(b); U.keys[k] = b;
-      run.listen(b, 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); schwinget.press(run, k); });
-      return b;
-    };
-    for (const [id, kbd] of [['kurz', '▲ W'], ['brienzer', '◀ A'], ['uebersprung', 'D ▶'], ['huefter', '▼ S']]) button(SWING[id].key, t(SWING[id].name), kbd, pad);
-    button('act', '', t(msg('Space', 'Leertaste')), actBox);
-    const meter = U.meter = el('div', 'swg swg-meter'); U.meterText = el('span', null, ''); const track = el('div'); U.meterFill = el('i'); track.append(el('u'), U.meterFill); meter.append(U.meterText, track);
-    const board = U.board = el('div', 'swg swg-board'); U.boardMark = el('b', null, ''); U.boardText = el('span', null, ''); board.append(U.boardMark, U.boardText);
-    for (const n of [men, pad, actBox, meter, board]) { n.hidden = true; document.body.append(n); }
+    const men = el('div', 'hud-own swg-men'), U = { men }, bar = (his, thin, tone) => { const m = meter({ tone }); m.root.classList.toggle('is-his', his); m.root.classList.toggle('is-thin', thin); return m; };
+    U.name = el('strong', null, '');
+    U.stand = bar(false, false, 'ok'); U.hisStand = bar(true, false, 'warn'); U.power = bar(false, true, 'info'); U.hisPower = bar(true, true, 'info');
+    const marks = el('div', 'swg-marks'); U.mark = Array.from({ length: 6 }, (_v, i) => { const s = el('span', null, String(i + 1)); marks.append(s); return s; });
+    men.append(el('strong', null, t(msg('You', 'Du'))), U.name, U.stand.root, U.hisStand.root, U.power.root, U.hisPower.root, marks);
+    w.hud.root.append(men);
+    U.pad = choiceCards(run, { onPick: (k) => schwinget.press(run, k) }); U.pad.root.classList.add('swg-pad');
+    U.meter = timingBar(run); U.speech = speech(run);
+    U.board = hudPanel(run, 'dock', 'info', 'swg-board'); U.boardMark = el('b'); U.boardText = el('span'); U.board.append(U.boardMark, U.boardText); U.board.hidden = true;
     w.ui = U;
-    run.cleanups.push(() => { for (const n of [men, pad, actBox, meter, board]) n.remove(); });
   },
   reset(run) {
     const w = run.swg, cm = run.hooks.controllerManager;
@@ -123,7 +107,7 @@ const schwinget = {
     const j = spin(w.centre, HOME, -2.5, 0.6);
     w.judge.place(j[0], j[1], HOME + Math.PI / 2, w.ground); w.judge.shown = true;
     w.hud.root.hidden = false; w.hud.clear();
-    w.ui.men.hidden = false; w.ui.board.hidden = true;
+    w.ui.board.hidden = true; w.ui.speech.hush();
     cm.setEntityHidden?.('person', true);
     cm.personDriver = () => schwinget.hold(run);
     cm.personPoser = (_dt, p) => { p.rig.placed = true; };
@@ -138,8 +122,7 @@ const schwinget = {
     if (run.disposed || !live(run) || !G(run)) return;
     if (run.phase === 'ready') { run.phase = 'running'; run.startedAt = run.gameClock || 0; run.ui.panel.dataset.phase = 'running'; }
     if (w.queue.length < 3) w.queue.push(k);
-    const b = w.ui.keys[k];
-    b.classList.add('is-down'); clearTimeout(b.up); b.up = setTimeout(() => b.classList.remove('is-down'), 130);
+    w.pressed = k; w.pressT = 0.13;
   },
   key(run, e) {
     const k = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'act' }[e.code];
@@ -147,6 +130,8 @@ const schwinget = {
     e.preventDefault?.(); e.stopImmediatePropagation?.();
     if (!e.repeat) schwinget.press(run, k);
   },
+  /** Whether Space has something to do now */
+  acts(run) { const g = G(run); return !!g && live(run) && ['hand', 'grip', 'stand', 'ground', 'wipe'].includes(g.phase) && !(g.wait && g.phase !== 'stand'); },
   actLabel(run) {
     const g = G(run);
     if (!g) return ACT.stand;
@@ -171,7 +156,7 @@ const schwinget = {
       m.update(s);
       left -= s;
     }
-    const sig = `${g.phase}|${g.side}`;
+    const sig = `${g.phase}|${g.side}|${g.wait ? 1 : 0}`;
     if (sig !== w.sig) { w.sig = sig; run.hooks.actions?.notify(); }
   },
   foeFigure(w, id) { const i = LOOK_OF[id]; return w.foes[i] || w.foes[FEWER[i]]; },
@@ -210,6 +195,7 @@ const schwinget = {
   result(run, g, e) {
     const w = run.swg, U = w.ui, won = e.kind === 'flat' || e.kind === 'win';
     U.board.hidden = false; U.boardMark.textContent = e.mark.toFixed(2);
+    U.speech.hush();
     U.boardText.textContent = `${t(KIND[e.kind])}${e.bonus ? ` · +${e.bonus}` : ''}`;
     w.boardT = 3.6; w.overT = 0; w.helped = e.kind === 'draw' ? 3 : 0; w.judgeUp = 1.6;
     if (won) rinkSound(run, 'cheer', e.kind === 'flat' ? 1 : 0.6); else if (e.kind === 'loss') rinkSound(run, 'ooh');
@@ -293,33 +279,24 @@ const schwinget = {
   },
   draw(run, g, dt) {
     const w = run.swg, U = w.ui, on = live(run);
-    if (w.lineIn > 0 && (w.lineIn -= dt) <= 0) w.hud.flash(w.line, '', 2);
+    if (w.lineIn > 0 && (w.lineIn -= dt) <= 0) U.speech.say(w.line, { who: g.foe.name, seconds: 2.6 });
     if (w.boardT > 0 && (w.boardT -= dt) <= 0) U.board.hidden = true;
     w.hud.update(dt, { points: schwingetPoints(g) });
-    // (a phone held upright: under the points, what is called out below it)
-    if ((w.placed = (w.placed || 0) - dt) <= 0) {
-      w.placed = 0.4;
-      const up = globalThis.innerHeight > globalThis.innerWidth && document.body.classList.contains('touch-enabled'), r = up ? w.hud.root.getBoundingClientRect?.() : null;
-      U.men.style.top = r?.height ? `${Math.round(r.bottom + 5)}px` : '';
-      const flash = w.hud.root.querySelector?.('.rsc-flash'); if (flash) Object.assign(flash.style, r?.height ? { marginTop: '100px', whiteSpace: 'normal', width: '90vw', textAlign: 'center' } : { marginTop: '', whiteSpace: '', width: '', textAlign: '' });
-    }
-    const show = (n, v) => { if (n.hidden === v) n.hidden = !v; };
-    show(U.men, on || run.phase === 'intro' ? on : false); show(U.pad, on && (g.phase === 'stand' || g.phase === 'grip' || g.phase === 'rise')); show(U.actBox, on && ['hand', 'grip', 'stand', 'ground', 'wipe'].includes(g.phase) && !(g.wait && g.phase !== 'stand')); show(U.meter, on && ((g.phase === 'grip' && !g.wait) || g.phase === 'ground'));
-    const set = (o, f, low) => { const s = `scaleX(${clamp(f, 0, 1).toFixed(3)})`; if (o.s !== s) { o.s = s; o.i.style.transform = s; } o.b.classList.toggle('is-low', !!low); };
-    set(U.stand, g.me.stand / 100, g.me.stand < 32); set(U.hisStand, g.him.stand / g.foe.tough, false); set(U.power, g.me.power / 100, g.me.power < 25); set(U.hisPower, g.him.power / 100, false);
-    if (w.name !== g.foe.name) { w.name = g.foe.name; U.name.textContent = g.foe.name; }
+    if (!on) { w.hud.root.hidden = true; U.pad.hide(); U.meter.hide(); return; }
+    U.stand.set({ f: g.me.stand / 100, low: g.me.stand < 32 }); U.hisStand.set({ f: g.him.stand / g.foe.tough }); U.power.set({ f: g.me.power / 100, low: g.me.power < 25 }); U.hisPower.set({ f: g.him.power / 100 });
+    setText(U.name, g.foe.name);
     if (w.marked !== g.marks.length || w.now !== g.bout) { w.marked = g.marks.length; w.now = g.bout; U.mark.forEach((s, i) => { const r = g.marks[i]; s.textContent = r ? r.mark.toFixed(2) : String(i + 1); s.className = r ? (r.kind === 'flat' ? 'is-ten' : r.kind === 'win' ? 'is-won' : r.kind === 'loss' ? 'is-lost' : '') : i === g.bout ? 'is-now' : ''; }); }
-    const label = t(schwinget.actLabel(run));
-    if (w.label !== label) { w.label = label; U.keys.act.label.textContent = label; }
-    const slack = g.phase === 'ground' && (g.breath < 0.12) === (g.side > 0), cue = g.phase === 'stand' ? w.cue?.key : null;
-    for (const k in U.keys) { U.keys[k].classList.toggle('is-cue', k === cue || (k === 'act' && slack)); if (k !== 'act') U.keys[k].classList.toggle('is-off', g.phase !== 'stand' || g.act?.kind === 'busy'); }
-    if (!U.meter.hidden) {
-      const ground = g.phase === 'ground';
-      U.meter.classList.toggle('is-ground', ground); U.meter.classList.toggle('is-slack', slack);
-      U.meterFill.style.transform = `scaleX(${clamp(ground ? g.u : gripAt(g.swingT), 0, 1).toFixed(3)})`;
-      const text = t(ground ? (g.side > 0 ? msg('Turn him on his back', 'Dreh ihn auf den Rücken') : msg('Your back is close to the sawdust', 'Dein Rücken ist nah am Sägemehl')) : msg('Close the hand in the green', 'Im Grünen zupacken'));
-      if (w.meterText !== text) { w.meterText = text; U.meterText.textContent = text; }
-    }
+    // the four swings: what fits his stance now is green in the first bouts, the key just pressed yellow
+    const touch = document.body.classList.contains('touch-enabled');
+    if ((w.pressT = (w.pressT || 0) - dt) <= 0) w.pressed = null;
+    if (g.phase === 'stand' || g.phase === 'rise' || (g.phase === 'grip' && g.wait)) {
+      const cue = g.phase === 'stand' ? w.cue?.key : null, off = g.phase !== 'stand' || g.act?.kind === 'busy';
+      U.pad.show({ items: PAD.map(([id, kbd]) => { const k = SWING[id].key; return { id: k, label: SWING[id].name, key: touch ? null : kbd, disabled: off, state: k === cue ? 'right' : k === w.pressed ? 'on' : '' }; }) });
+    } else U.pad.hide();
+    // the hold: close the hand in the green. The ground: press while he gathers breath (under him: bridge on the beat)
+    if (g.phase === 'ground') U.meter.show({ label: g.side > 0 ? msg('Turn him on his back', 'Dreh ihn auf den Rücken') : msg('Your back is close to the sawdust', 'Dein Rücken ist nah am Sägemehl'), band: g.side > 0 ? [0, 0.12] : [0.12, 1], at: g.breath, done: g.u });
+    else if (g.phase === 'grip' && !g.wait) U.meter.show({ label: msg('Close the hand in the green', 'Im Grünen zupacken'), band: [0.82, 1], at: gripAt(g.swingT) });
+    else U.meter.hide();
   }
 };
 const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));

@@ -14,6 +14,8 @@ import { Cast, Poser, ease, fewer, turnTowards, waveElbow, waveTarget } from './
 import { CRATE, GATE_FACING, GATE_MIDDLE, atGate, breweryMaterial, brewhouse, crateGeometry, setBreweryGate } from './craft-beer-brewery.js';
 import { particles } from './missions-kit.js';
 import { el } from './dom.js';
+import { styleOnce } from './missions-blaulicht.js';
+import { hudSay, missionPanel, setText, speech } from './hud-kit.js';
 import { sponsorBoards } from './sponsor-boards.js';
 import { msg } from './messages.js';
 import { KEYS } from './storage-keys.js';
@@ -30,6 +32,7 @@ import { KEYS } from './storage-keys.js';
 //    tube), unlit materials with the shading baked into vertex colours, built when entered and disposed with the run.
 // Everything is built on demand and disposed with the run (the phone keeps nothing it does not need). The games run on
 // the mission's frame time (dt), never on a clock of their own.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const LIFT = 420; // m: the stages float this high above their door
@@ -38,49 +41,28 @@ const live = (run) => run.phase === 'running' || run.phase === 'ready';
 const isTouch = () => document.body.classList.contains('touch-enabled') || matchMedia('(pointer: coarse)').matches;
 
 // --- Styles -------------------------------------------------------------------------------------------------------------
+// (the crates in their beers' colours; the easel's canvas and its tools, a room of its own; the stages indoors)
 const STYLE = `
-.lm-hud{position:fixed;left:50%;bottom:var(--keybar-clear,54px);transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;font-family:Inter,system-ui,sans-serif;color:#fff;width:min(620px,calc(100vw - 20px))}
-.lm-hud[hidden],.lm-game[hidden],.lm-pad[hidden]{display:none!important}
-.lm-card{background:rgba(10,12,20,.78);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:8px 12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13px;font-variant-numeric:tabular-nums;text-align:center}
-.lm-card b{font-size:18px}
-.lm-pop{font:900 26px Inter,system-ui,sans-serif;color:#ffe14f;text-shadow:0 2px 14px rgba(0,0,0,.6);min-height:32px;transition:transform .1s}
-.lm-pop.bad{color:#ff6b6b}
-.lm-game{position:fixed;inset:0;z-index:38;display:flex;align-items:flex-start;justify-content:center;padding-top:196px;box-sizing:border-box;background:rgba(6,8,14,.35);font-family:Inter,system-ui,sans-serif;color:#fff}
-.lm-game-box{display:flex;flex-direction:column;gap:8px;align-items:center;max-width:calc(100vw - 16px)}
-.lm-game canvas{border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.5);touch-action:none;max-width:calc(100vw - 16px);background:#222}
-.lm-row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
-.lm-btn{pointer-events:auto;border:0;border-radius:999px;padding:12px 22px;font:800 16px Inter,system-ui,sans-serif;color:#fff;background:linear-gradient(180deg,#ffb84f,#e0761c);box-shadow:0 6px 18px rgba(224,118,28,.4);touch-action:manipulation;user-select:none;-webkit-user-select:none}
-.lm-btn.sec{background:rgba(255,255,255,.14);box-shadow:none;border:1px solid rgba(255,255,255,.25)}
-.lm-btn.on,.lm-btn:active{filter:brightness(1.25);transform:scale(.97)}
-.lm-pad{position:fixed;right:16px;bottom:120px;z-index:45;display:flex;flex-direction:column;gap:10px;align-items:flex-end;pointer-events:none}
-.lm-pad .lm-btn{min-width:84px;min-height:52px}
-.lm-swatch{width:38px;height:38px;border-radius:50%;border:3px solid rgba(255,255,255,.3);pointer-events:auto;touch-action:manipulation}
-.lm-swatch.on{border-color:#fff;transform:scale(1.12)}
-.lm-wind{display:inline-block;transition:transform .2s}
-.lm-paint{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
-.lm-paint-tools{display:flex;flex-direction:column;gap:8px;align-items:center;background:rgba(10,12,20,.8);border-radius:14px;padding:8px}
-.lm-paint-wrap{position:relative}
-.lm-motif{width:150px;border-radius:8px;display:block;border:2px solid rgba(255,255,255,.3)}
-.lm-motif[hidden]{display:none}
-.lm-paint-wrap img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.38;image-rendering:pixelated;border-radius:16px}
-.lm-paint-wrap img[hidden]{display:none}
-.lm-result img{max-width:100%;max-height:30vh;border-radius:10px;display:block;margin:6px auto}
-.lm-gallery{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px}
-.lm-gallery img{width:72px;height:48px;object-fit:cover;border-radius:6px;opacity:.9}
-body.lm-indoor .gta-prompt,body.lm-indoor .touch-use,body.lm-indoor .mission-prompt{display:none!important}
-body.lm-nojoy #touch-controls{display:none!important}
-body.lm-court .hud-bottom-left,body.lm-court .hud-bottom-right{display:none!important}
-body.touch-enabled .lm-hud{bottom:calc(max(12px,env(safe-area-inset-bottom)) + var(--touch-clear,180px))}
-body.touch-enabled.lm-nojoy .lm-hud{bottom:8px}
-@media (max-width:640px){.lm-paint-tools{flex-direction:row;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 16px);padding:6px}.lm-motif{width:96px}.lm-paint-tools .lm-btn{padding:6px 10px!important;font-size:13px}.lm-swatch{width:30px;height:30px}.lm-pad{right:10px;bottom:150px}.lm-hud{bottom:8px}.lm-game{padding-top:calc(env(safe-area-inset-top,0px) + 168px)}}
-@media (max-height:500px){.lm-game{padding-top:calc(env(safe-area-inset-top,0px) + 4px);z-index:46}.lm-game-box{gap:4px}.lm-game .lm-card{padding:3px 10px;font-size:11px}.lm-game .lm-card b{font-size:13px}.lm-game .lm-btn{padding:7px 18px;font-size:14px}.lm-paint{flex-wrap:nowrap}.lm-paint-tools{gap:4px;padding:5px}.lm-motif{width:96px}.lm-swatch{width:28px;height:28px}.lm-paint-tools .lm-btn{padding:4px 9px!important;font-size:12px}}
+.lm-crates { display: flex; gap: 4px; } .lm-crates > i { width: 14px; height: 11px; border-radius: 3px; border: 1.5px solid var(--c); background: var(--c); }
+.lm-crates > .is-waiting { opacity: 0.5; } .lm-crates > .is-gone { opacity: 0.3; background: none; }
+.lm-game { position: fixed; inset: 0; z-index: var(--z-room); display: flex; align-items: center; justify-content: center; padding: 70px 8px 8px; box-sizing: border-box; background: rgba(6, 8, 14, 0.35); } .lm-game[hidden] { display: none; }
+.lm-game-box { display: flex; flex-direction: column; gap: 8px; align-items: center; max-width: 100%; } .lm-info { text-align: center; } .lm-info > strong { font-size: var(--t-4); font-weight: 700; }
+.lm-paint { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; justify-content: center; } .lm-paint-wrap { position: relative; } .lm-paint-wrap > * { border-radius: var(--r-panel); }
+.lm-game canvas { display: block; max-width: 100%; touch-action: none; }
+.lm-paint-wrap img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.38; image-rendering: pixelated; } .lm-game img[hidden] { display: none; }
+.lm-tools, .lm-row { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; } .lm-tools { flex-direction: column; } .lm-colours { max-width: 184px; }
+.lm-tools .hud-pick { min-width: 44px; font-weight: 650; } .lm-tools .lm-done { color: var(--taxi-ink); background: var(--taxi); border-color: transparent; }
+.lm-swatch { width: 38px; height: 38px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.3); touch-action: manipulation; } .lm-swatch[data-state='on'] { border-color: #fff; box-shadow: 0 0 0 2px var(--taxi); }
+.lm-motif { width: 150px; border-radius: 8px; display: block; }
+.is-compact .lm-game { padding-top: 140px; align-items: flex-start; } .is-compact .lm-tools { flex-flow: row wrap; max-width: 400px; } .is-compact .lm-colours { max-width: 208px; } .is-compact .lm-motif { width: 120px; } .is-compact .lm-swatch { width: 44px; height: 44px; }
+.is-compact.is-short .lm-game { padding: 4px; z-index: calc(var(--z-dialog) + 1); } .is-short .lm-game-box { gap: 4px; } .is-short .lm-info { padding: 2px 10px; } .is-short .lm-info > strong { font-size: var(--t-3); } .is-short .lm-paint { flex-wrap: nowrap; } .is-compact.is-short .lm-tools { max-width: 212px; gap: 5px; padding: 5px; } .is-short .lm-motif { display: none; } .is-short .lm-tools .lm-row { gap: 5px; } .is-short .lm-tools .hud-pick { padding: 4px 8px; }
+.lm-result img { max-width: 100%; max-height: 30vh; border-radius: 10px; display: block; margin: 6px auto; }
+.lm-gallery { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 6px; } .lm-gallery img { width: 72px; height: 48px; object-fit: cover; border-radius: 6px; opacity: 0.9; }
+body.lm-indoor .gta-prompt, body.lm-indoor .touch-use, body.lm-indoor .mission-prompt { display: none !important; }
+body.lm-nojoy #touch-controls { display: none !important; }
+body.lm-court .hud-bottom-left, body.lm-court .hud-bottom-right { display: none !important; }
 `;
-function addStyle(run) {
-  const s = el('style');
-  s.textContent = STYLE;
-  document.head.append(s);
-  run.cleanups.push(() => s.remove());
-}
+const addStyle = () => styleOnce('local-css', STYLE);
 
 // --- Geometry helpers ---------------------------------------------------------------------------------------------------
 /** Paints a geometry in one colour (vertex colours), shaded from above when `bake` (the unlit stages) */
@@ -138,6 +120,7 @@ const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
 // --- A stage high above the door ---------------------------------------------------------------------------------------
 class Stage {
   constructor(run, door, build, { joystick = false } = {}) {
+    addStyle();
     this.run = run;
     this.origin = new THREE.Vector3(door.x, surfaceHeight(door.x, door.z) + LIFT, door.z);
     this.group = new THREE.Group();
@@ -201,28 +184,6 @@ function blip(run, kind = 'pock') {
   o.connect(g); o.start(t); o.stop(t + 0.25);
 }
 
-/** The bottom HUD card with a line and a pop for "+100" */
-function bottomHud(run) {
-  const hud = el('div', 'lm-hud');
-  hud.hidden = true;
-  const pop = el('div', 'lm-pop', '');
-  const card = el('div', 'lm-card');
-  hud.append(pop, card);
-  document.body.append(hud);
-  run.cleanups.push(() => hud.remove());
-  let popT = null;
-  return {
-    hud, card, pop,
-    show(on) { hud.hidden = !on; },
-    set(html) { if (card.innerHTML !== html) card.innerHTML = html; },
-    flash(text, bad = false) {
-      pop.textContent = text; pop.className = `lm-pop${bad ? ' bad' : ''}`; pop.style.transform = 'scale(1.25)';
-      clearTimeout(popT); popT = setTimeout(() => { pop.style.transform = ''; }, 120);
-      clearTimeout(pop._t); pop._t = setTimeout(() => { pop.textContent = ''; }, 1500);
-    }
-  };
-}
-/** Touch buttons at the bottom right: [{ label, down(), up?() }] */
 /** A game's lines in the key bar (js/actions.js, kind 'hint'): [[['Space'], 'scrape'], ...], shown while `when()`;
  *  `replace()` puts them in place of the game's walking hints (a mini game's own controls do that by themselves) */
 function keyHints(run, list, when, replace) {
@@ -329,18 +290,23 @@ const BEER_FEATURE = {
     bv.arms = Object.assign(Object.create(Poser.prototype), { rig, saved: new Float32Array(rig.pose.length) });
     bv.pose = (dt, p) => BEER_FEATURE.carryPose(run, dt, p, cm);
     run.cleanups.push(() => { if (cm.personPoser === bv.pose) cm.personPoser = null; bv.room?.removeFromParent(); bv.room?.geometry.dispose(); bv.room?.material.dispose(); setBreweryGate(0); });
-    bv.hud = bottomHud(run);
+    bv.hud = missionPanel(run, { points: false, stats: [{ id: 'bottles', label: msg('bottles whole', 'Flaschen ganz') }], road: 1, hidden: true });
+    bv.chips = BEER_CRATES.map((b) => { const c = el('i'); c.style.setProperty('--c', BEERS[b].colour); return c; });
+    const crates = el('div', 'hud-own lm-crates');
+    crates.append(...bv.chips);
+    bv.hud.root.insertBefore(crates, bv.hud.root.lastChild);
+    bv.speech = speech(run);
     bv.particles = particles(run);
-    addStyle(run);
+    addStyle();
   },
   reset(run) {
     const bv = run.bv, [bx, bz] = atGate(GATE_MIDDLE - 0.55, 0.45);
-    Object.assign(bv, { gate: 0, shake: 0, held: null, give: 0, waveT: 0, says: null, takenAt: -1 });
+    Object.assign(bv, { gate: 0, shake: 0, held: null, give: 0, waveT: 0, takenAt: -1 });
+    bv.speech.hush();
     bv.brewer.place(bx, bz, GATE_FACING, workGround);
     bv.brewer.shown = true;
     for (const h of bv.hosts) { h.shown = false; h.stop = -1; h.has = null; }
     bv.taken.visible = false;
-    bv.hud.key = '';
   },
   teardown() {},
   update(run, ctx, dt, cm) {
@@ -356,17 +322,17 @@ const BEER_FEATURE = {
       if (what === 'deliver') {
         care.carryEmpty = run.index < BEER_STOPS.length;
         blip(run, 'good');
-        bv.hud.flash(tr(msg('Delivered: {what}', 'Abgegeben: {what|t}', { what: stop.name })));
-        bv.says = { text: tr(care.broken - (care.told || 0) > 2 ? SHARDS : LANDLORDS[stop.id]), t: 5 };
+        hudSay(msg('Delivered: {what}', 'Abgegeben: {what|t}', { what: stop.name }), 'ok');
+        bv.speech.say(care.broken - (care.told || 0) > 2 ? SHARDS : LANDLORDS[stop.id], { who: stop.name, seconds: 5 });
         care.told = care.broken;
       } else glassSound(run, false);
-      if (what === 'stow' && st.phase === 'deliver') { bv.waveT = 9; bv.says = { text: tr(msg('All aboard. And gently: they are full!', 'Alles drauf. Und fahr sanft: Die sind voll!')), t: 5 }; }
+      if (what === 'stow' && st.phase === 'deliver') { bv.waveT = 9; bv.speech.say(msg('All aboard. And gently: they are full!', 'Alles drauf. Und fahr sanft: Die sind voll!'), { who: tr(msg('Brewer', 'Brauer')), seconds: 5 }); }
     }
     const n = beerCareStep(care, st, ctx, { vx: f.x * car.speed + (car.vx || 0), vz: f.z * car.speed + (car.vz || 0), heading: car.heading }, dt);
     if (n > 0) {
       glassSound(run, true);
       bv.shake = 1;
-      bv.hud.flash(tr(msg('Broken: −{n}', 'Zerbrochen: −{n}', { n })), true);
+      hudSay(msg('Broken: −{n}', 'Zerbrochen: −{n}', { n }), 'bad');
       const at = ctx.mode === 'car' ? { x: car.position.x - f.x * 0.2, y: car.position.y + 2.3, z: car.position.z - f.z * 0.2 } : { x: ctx.x + f.x * 0.3, y: ctx.y + 1.1, z: ctx.z };
       for (let k = 0; k < Math.min(24, 8 + n * 3); k++) { // (foam and brown splinters)
         const glass = k % 3 === 0;
@@ -422,20 +388,10 @@ const BEER_FEATURE = {
     BEER_FEATURE.people(run, ctx, dt, cm, next);
     bv.particles.update(dt, ctx.camera);
     // --- the HUD: the crates in their beers' colours, the bottles, what the next bar has ordered
-    bv.hud.show(on);
-    bv.hud.hud.style.marginBottom = ctx.mode === 'car' ? '52px' : ''; // (clear of the prompt to get out)
-    if (bv.says && (bv.says.t -= dt) <= 0) bv.says = null;
-    const key = `${gone}/${inHand}/${loading}/${st.loaded}/${care.broken}/${care.carryEmpty}/${run.index}/${bv.says?.text}`;
-    if (key !== bv.hud.key) {
-      bv.hud.key = key;
-      const chips = BEER_CRATES.map((b, k) => {
-        const state = k < gone ? 'opacity:.22' : loading && k >= st.loaded * perTrip ? 'opacity:.5' : '';
-        return `<i style="display:inline-block;width:13px;height:10px;margin:0 2px;border-radius:2px;border:1.5px solid ${BEERS[b].colour};background:${k < gone ? 'transparent' : BEERS[b].colour};${state}"></i>`;
-      }).join('');
-      const total = BEER.bottles * BEER_CRATES.length;
-      const line = bv.says ? `«${bv.says.text}»` : care.carryEmpty ? tr('Take the empties back to the van') : next ? `${next.name}: ${next.crates > 1 ? `${next.crates} × ` : ''}${BEERS[next.beer].name}` : tr('Six crates for five bars');
-      bv.hud.set(`${chips} &nbsp;<b${care.broken ? ' style="color:#ff9d7a"' : ''}>${total - care.broken}</b>/${total} ${tr('bottles')}<br>${line}`);
-    }
+    bv.hud.root.hidden = !on;
+    bv.chips.forEach((c, k) => { const name = k < gone ? 'is-gone' : loading && k >= st.loaded * perTrip ? 'is-waiting' : ''; if (c.className !== name) c.className = name; });
+    const total = BEER.bottles * BEER_CRATES.length, line = care.carryEmpty ? 'Take the empties back to the van' : next ? `${next.name}: ${BEERS[next.beer].name}` : 'Six crates for five bars';
+    bv.hud.update(dt, { stats: { bottles: { text: `${total - care.broken}/${total}`, tone: care.broken ? 'bad' : '' } }, road: [{ sign: care.carryEmpty || !next ? '▣' : next.crates, text: line }] });
   },
   /** The brewer and the landlords, the gate and the brewhouse behind it */
   people(run, ctx, dt, cm, next) {
@@ -671,8 +627,9 @@ function buildHall(group, tn) {
 const TN_TMP = { hand: new THREE.Vector3(), pole: new THREE.Vector3(), dir: new THREE.Vector3(), basis: new THREE.Matrix4(), shaft: new THREE.Vector3(), face: new THREE.Vector3(), side: new THREE.Vector3() };
 const TENNIS_FEATURE = {
   setup(run) {
-    addStyle(run);
-    run.tn = { stage: null, swing: false, hud: bottomHud(run), lastPts: 0 };
+    addStyle();
+    run.tn = { stage: null, swing: false, lastPts: 0,
+      hud: missionPanel(run, { points: false, stats: [{ id: 'p', label: 'You' }, { id: 'a', label: 'Coach' }], road: 1, hidden: true }) };
     // on the court: the stick (or WASD) runs, Space / J / a click swings (key() takes them), the big touch button and the
     // gamepad's A too (js/actions.js); the jump button goes
     const onCourt = () => !!run.tn.stage;
@@ -680,7 +637,7 @@ const TENNIS_FEATURE = {
     // (one layer: a second one replacing the game's would hide the swing under it)
     run.actions([
       { kind: 'hint', kbd: ['W', 'A', 'S', 'D'], label: 'run to the ball', when: onCourt }, // (the legs run on their own while the stick is left alone)
-      { id: 'tennis-swing', primary: true, label: 'Hit the ball', touchLabel: 'Hit', icon: 'i-hand', keys: ['Space', 'KeyJ'], kbd: ['Space', 'Click'], keyboard: false, pad: 'a', when: onCourt, run: () => { run.tn.swing = true; } },
+      { id: 'tennis-swing', role: 'act', label: 'Hit the ball', touchLabel: 'Hit', icon: 'i-hand', kbd: ['Space', 'Click'], keyboard: false, when: onCourt, run: () => { run.tn.swing = true; } },
       { kind: 'hint', kbd: ['A', 'D'], label: 'held at the swing: aim left / right', when: onCourt }
     ], { replace: onCourt });
     const canvas = document.getElementById('canvas-container');
@@ -718,12 +675,12 @@ const TENNIS_FEATURE = {
     if (t.score.p + t.score.a !== pts) {
       const l = t.last;
       blip(run, l.who === 'p' ? 'good' : 'bad');
-      tn.hud.flash(`${tr(l.who === 'p' ? 'Your point' : 'Coach\'s point')}: ${tr(l.why)}`, l.who !== 'p');
-    } else if (t.last?.why === 'fault' && t.last.at === t.t) tn.hud.flash(tr('Fault'), true);
+      hudSay(`${tr(l.who === 'p' ? 'Your point' : 'Coach\'s point')}: ${tr(l.why)}`, l.who === 'p' ? 'ok' : 'bad', 2);
+    } else if (t.last?.why === 'fault' && t.last.at === t.t) hudSay('Fault', 'bad');
   },
   after(run, ctx, dt) {
     const tn = run.tn, t = run.state.game;
-    tn.hud.show(!!tn.stage && run.phase === 'running');
+    tn.hud.root.hidden = !(tn.stage && run.phase === 'running');
     if (!tn.stage || !t) return;
     const b = t.ball;
     const showBall = t.phase !== 'between' || b.live;
@@ -777,8 +734,8 @@ const TENNIS_FEATURE = {
     tn.crowd.begin(); tn.crowd.add(tn.rigP, 0); tn.crowd.add(tn.rigA, 0); tn.crowd.end();
     // the camera: high behind the player, the whole court ahead (the player fully in view)
     tn.stage.camera(ctx.camera, { x: t.p.x * 0.45, y: 5.6, z: clamp(t.p.z + 6.4, 11, HALL.L / 2 - 0.6) }, { x: t.p.x * 0.2, y: 0, z: 2.5 });
-    const serve = t.phase === 'serve' ? ` · ${tr(t.server === 'p' ? (t.toss ? 'Space at the top!' : 'your serve: Space') : 'coach serves')}` : '';
-    tn.hud.set(`${tr('You')} <b>${t.score.p}</b> : <b>${t.score.a}</b> ${tr('Coach')}${serve}${t.fault && t.phase === 'serve' ? ` · ${tr('second serve')}` : ''}`);
+    const serve = t.phase !== 'serve' ? null : `${tr(t.server === 'p' ? (t.toss ? 'Space at the top!' : 'your serve: Space') : 'coach serves')}${t.fault ? ` · ${tr('second serve')}` : ''}`;
+    tn.hud.update(dt, { stats: { p: String(t.score.p), a: String(t.score.a) }, road: serve ? [{ sign: '●', tone: t.server === 'p' ? 'gold' : 'info', text: serve }] : [] });
   }
 };
 
@@ -799,43 +756,45 @@ const KIRCHNER_FEATURE = {
   // (js/missions.js hides the game's own controls while this is true: at the easel; the walk there keeps them)
   ownControls: (run) => !!run.kp?.open,
   setup(run) {
-    addStyle(run);
+    addStyle();
     const game = el('div', 'lm-game');
     game.hidden = true;
     const boxEl = el('div', 'lm-game-box');
-    const info = el('div', 'lm-card', '');
+    const info = el('div', 'panel hud-panel lm-info'), time = el('strong'), says = el('span');
+    info.append(time, says);
     const row = el('div', 'lm-paint');
     const wrap = el('div', 'lm-paint-wrap');
     const canvas = el('canvas');
     canvas.width = PW; canvas.height = PH;
     const ih = globalThis.innerHeight || PH; // (a phone on its side: the canvas the whole height, the tools beside it)
-    const dispW = Math.max(240, Math.min(PW, (globalThis.innerWidth || PW) - (isTouch() ? (ih <= 500 ? 230 : 20) : 140), (ih <= 500 ? ih - 44 : ih - 300) * 1.5));
+    const dispW = Math.max(240, Math.min(PW, (globalThis.innerWidth || PW) - (isTouch() ? (ih <= 500 ? 320 : 20) : 240), (ih <= 500 ? ih - 60 : ih - (isTouch() ? 300 : 190)) * 1.5));
     canvas.style.width = `${dispW}px`; canvas.style.aspectRatio = `${PW} / ${PH}`; canvas.style.background = `rgb(${BG.join(',')})`;
     const tplImg = el('img'); tplImg.hidden = true; tplImg.alt = '';
     wrap.append(canvas, tplImg);
-    const tools = el('div', 'lm-paint-tools');
+    const tools = el('div', 'panel hud-panel lm-tools');
     const motif = el('img', 'lm-motif'); motif.alt = 'The view'; motif.title = 'The view (your motif)'; motif.hidden = true;
-    const kp = run.kp = { motif, game, canvas, ctx: canvas.getContext('2d', { willReadFrequently: false }), info, tplImg, colour: 0, size: 18, open: false, drawing: null, template: null, captureN: 0, shown: false, png: null };
+    const kp = run.kp = { motif, game, canvas, ctx: canvas.getContext('2d', { willReadFrequently: false }), time, says, tplImg, colour: 0, size: 18, open: false, drawing: null, template: null, captureN: 0, shown: false, png: null };
+    const tool = (label, cls = '') => { const b = el('button', `hud-pick ${cls}`.trim(), label); b.type = 'button'; return b; }, mark = (list, i) => list.forEach((x, k) => { x.dataset.state = k === i ? 'on' : ''; });
     const swatches = KIRCHNER_PALETTE.map((p, i) => {
-      const s = el('button', `lm-swatch${i === 0 ? ' on' : ''}`); s.type = 'button'; s.style.background = p.hex; s.title = p.name;
-      run.listen(s, 'pointerdown', (e) => { e.preventDefault(); kp.colour = i; swatches.forEach((x, k) => x.classList.toggle('on', k === i)); });
+      const s = el('button', 'lm-swatch'); s.type = 'button'; s.dataset.state = i === 0 ? 'on' : ''; s.style.background = p.hex; s.title = p.name;
+      run.listen(s, 'pointerdown', (e) => { e.preventDefault(); kp.colour = i; mark(swatches, i); });
       return s;
     });
     const sizes = [['S', 6], ['M', 18], ['L', 42]].map(([label, px]) => {
-      const b = el('button', `lm-btn sec${px === 18 ? ' on' : ''}`, label); b.type = 'button'; b.style.padding = '6px 12px';
-      run.listen(b, 'pointerdown', (e) => { e.preventDefault(); kp.size = px; sizes.forEach((x) => x.classList.toggle('on', x === b)); });
+      const b = tool(label); b.dataset.state = px === 18 ? 'on' : '';
+      run.listen(b, 'pointerdown', (e) => { e.preventDefault(); kp.size = px; mark(sizes, sizes.indexOf(b)); });
       return b;
     });
-    const contour = el('button', 'lm-btn sec', 'Contour'); contour.type = 'button'; contour.style.padding = '6px 12px';
-    run.listen(contour, 'pointerdown', (e) => { e.preventDefault(); kp.colour = 7; kp.size = 5; swatches.forEach((x, k) => x.classList.toggle('on', k === 7)); sizes.forEach((x) => x.classList.toggle('on', x.textContent === 'S')); });
-    const tpl = el('button', 'lm-btn sec', 'Template'); tpl.type = 'button'; tpl.style.padding = '6px 12px';
-    run.listen(tpl, 'pointerdown', (e) => { e.preventDefault(); tplImg.hidden = !tplImg.hidden; tpl.classList.toggle('on', !tplImg.hidden); });
-    const clear = el('button', 'lm-btn sec', 'Clear'); clear.type = 'button'; clear.style.padding = '6px 12px';
+    const contour = tool('Contour');
+    run.listen(contour, 'pointerdown', (e) => { e.preventDefault(); kp.colour = 7; kp.size = 5; mark(swatches, 7); mark(sizes, 0); });
+    const tpl = tool('Template');
+    run.listen(tpl, 'pointerdown', (e) => { e.preventDefault(); tplImg.hidden = !tplImg.hidden; tpl.dataset.state = tplImg.hidden ? '' : 'on'; });
+    const clear = tool('Clear');
     run.listen(clear, 'pointerdown', (e) => { e.preventDefault(); kp.ctx.clearRect(0, 0, PW, PH); });
-    const done = el('button', 'lm-btn', 'Done'); done.type = 'button';
+    const done = tool('Done', 'lm-done');
     run.listen(done, 'pointerdown', (e) => { e.preventDefault(); KIRCHNER_FEATURE.finish(run); });
     // (the tools in rows of their own: one column of them ran off a 720 px window)
-    const swRow = el('div', 'lm-row'); swRow.style.maxWidth = '184px'; swRow.append(...swatches);
+    const swRow = el('div', 'lm-row lm-colours'); swRow.append(...swatches);
     const rowOf = (...items) => { const r = el('div', 'lm-row'); r.append(...items); return r; };
     tools.append(motif, swRow, rowOf(...sizes), rowOf(contour, tpl), rowOf(clear, done));
     row.append(wrap, tools);
@@ -949,7 +908,7 @@ const KIRCHNER_FEATURE = {
     const out = document.createElement('canvas'); out.width = PW; out.height = PH;
     const g = out.getContext('2d');
     g.fillStyle = `rgb(${BG.join(',')})`; g.fillRect(0, 0, PW, PH); g.drawImage(kp.canvas, 0, 0);
-    g.font = 'italic 600 16px Georgia, serif'; g.fillStyle = 'rgba(20,16,20,.7)'; g.textAlign = 'right';
+    g.font = 'italic 600 16px Inter, Helvetica, Arial, sans-serif'; g.fillStyle = 'rgba(20,16,20,.7)'; g.textAlign = 'right';
     g.fillText(`Davos, ${new Date().toLocaleDateString('de-CH')}`, PW - 14, PH - 12);
     kp.png = out.toDataURL('image/png');
     try {
@@ -985,7 +944,7 @@ const KIRCHNER_FEATURE = {
         if (kp.captureN === 6) queueMicrotask(() => { if (!run.disposed && kp.open) { KIRCHNER_FEATURE.capture(run); kp.game.hidden = false; } });
       }
       const p = run.state.paint;
-      if (p) kp.info.innerHTML = `<b>${Math.max(0, Math.ceil(KIRCHNER.length - p.t))} s</b> · ${tr('paint the view in Kirchner\'s colours')} · ${tr('"Template" shows the posterised view')}${kp.template && !kp.template.fromView ? ` ${tr('(a sketch: the view could not be read)')}` : ''}`;
+      if (p) { setText(kp.time, `${Math.max(0, Math.ceil(KIRCHNER.length - p.t))} s`); setText(kp.says, ` · ${tr('paint the view in Kirchner\'s colours')}${kp.template && !kp.template.fromView ? ` ${tr('(a sketch: the view could not be read)')}` : ''}`); }
     }
     // the finish dialog: the picture, its download, the gallery
     if (run.phase === 'done' && kp.png && !kp.shown && run.ui.overlay && !run.ui.overlay.hidden) {
@@ -1014,4 +973,4 @@ export const LOCAL_FEATURES = {
   kirchner: KIRCHNER_FEATURE
 };
 // (what a stage and its display are made of, for js/missions-slide.js)
-export { Stage, addStyle, blip, bottomHud, box, keyHints, merged, meshOf, paint };
+export { Stage, blip, box, keyHints, merged, meshOf, paint };

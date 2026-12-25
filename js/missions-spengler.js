@@ -11,6 +11,8 @@ import { rinkSound } from './missions-ice.js';
 import { msg } from './messages.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
+import { hudSlot } from './hud-kit.js';
+import { isCompact } from './hud-size.js';
 import { COUNTER, PICTURES, drawPicture } from './event-spengler.js';
 import { HALL, HALL_BARS, HALL_TABLES, SHIFT, STATIONS, guide, route, shares, shout, tableNo, taken, toHall, toWorld, walkPace, wanted } from './missions-data-spengler.js';
 
@@ -23,6 +25,7 @@ import { HALL, HALL_BARS, HALL_TABLES, SHIFT, STATIONS, guide, route, shares, sh
 // head in its own colour, the same on the table's top, on its sign over the table, in the list and on the plan of the tent, which
 // stands where the town's map is otherwise; signs of tables out of sight wait at the picture's edge. The camera follows from
 // higher up, over the heads, and stays under the roof and inside the walls.
+// (hud-kit)
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4();
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -33,41 +36,29 @@ const HEAD = ['#2f95ff', '#ff5ac8', '#19d3c5'], WAVE = '#ffffff';
 const colourOf = (s) => (s.kind === 'load' ? COUNTER[s.id].bg : s.kind === 'serve' ? HEAD[s.o.slot % 3] : WAVE);
 const PINS = 8, ARROWS = 44, GAP = 0.95;
 
+// (the orders in the panel, each in its table's colour; the signs over the tables; the plan: where the town's map is otherwise,
+// on a phone beside the orders)
 const CSS = `
-.fzt { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
-.fzt-o { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 9px 3px 0; border-radius: 9px; background: rgba(255, 255, 255, 0.1); font-size: 12px; position: relative; overflow: hidden; } .fzt-o[hidden] { display: none; }
-.fzt-n { align-self: stretch; min-width: 34px; margin-bottom: -3px; display: grid; place-items: center; background: var(--c); color: #06121f; font: 900 18px/1 system-ui, sans-serif; }
-.fzt-o > i { position: absolute; left: 34px; right: 0; bottom: 0; height: 4px; transform-origin: left; background: var(--c); } .fzt-o.is-low > i { background: #ff5a48; animation: hud-low 0.5s ease-in-out infinite alternate; } .fzt-o.is-now { box-shadow: inset 0 0 0 2px var(--c); }
+.fzt { display: flex; flex-direction: column; gap: 5px; } .fzt:not(:has(.fzt-o:not([hidden]))) { display: none; }
+.fzt-o { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 9px 3px 0; border-radius: 9px; background: var(--well); position: relative; overflow: hidden; }
+.fzt-n { align-self: stretch; min-width: 34px; margin-bottom: -3px; display: grid; place-items: center; background: var(--c); color: #06121f; font-size: 17px; font-weight: 750; }
+.fzt-o > i { position: absolute; left: 34px; right: 0; bottom: 0; height: 4px; transform-origin: left; background: var(--c); } .fzt-o.is-low > i { background: var(--bad); animation: hud-low 0.5s ease-in-out infinite alternate; } .fzt-o.is-now { box-shadow: inset 0 0 0 2px var(--c); }
 .fzt-things { display: inline-flex; align-items: center; gap: 3px; } .fzt-things svg { width: 22px; height: 22px; display: block; } .fzt-things svg.is-open { opacity: 0.3; filter: grayscale(0.75); }
-.fzt-o small { margin-left: auto; font-size: 11px; font-weight: 700; opacity: 0.8; white-space: nowrap; } .fzt-o.is-ready small { color: #8df0b4; opacity: 1; }
-.fzt-pins { position: fixed; inset: 0; z-index: 11; pointer-events: none; overflow: hidden; font-family: system-ui, sans-serif; }
-.fzp { position: absolute; left: 0; top: 0; display: flex; align-items: center; height: 30px; border-radius: 9px; background: rgba(9, 20, 34, 0.9); color: #fff; box-shadow: 0 0 0 2px var(--c), 0 3px 10px rgba(0, 0, 0, 0.5); will-change: transform; white-space: nowrap; } .fzp[hidden] { display: none; }
-.fzp-n { align-self: stretch; min-width: 28px; padding: 0 5px; display: grid; place-items: center; border-radius: 7px 0 0 7px; background: var(--c); color: #06121f; font: 900 17px/1 system-ui, sans-serif; } .fzp-n svg { width: 24px; height: 24px; }
-.fzp-w { display: inline-flex; align-items: center; gap: 2px; padding: 0 8px 2px 7px; font: 800 14px/1 system-ui, sans-serif; } .fzp-w svg { width: 19px; height: 19px; } .fzp-w svg.is-open { opacity: 0.35; }
-.fzp > i { position: absolute; left: 31px; right: 5px; bottom: 3px; height: 3px; border-radius: 2px; transform-origin: left; background: var(--c); } .fzp.is-low > i { background: #ff5a48; }
+.fzt-o small { margin-left: auto; font-size: var(--t-1); font-weight: 650; color: var(--text-2); white-space: nowrap; } .fzt-o.is-ready small { color: var(--ok); }
+.fzt-pins { position: fixed; inset: 0; z-index: calc(var(--z-hud) + 1); pointer-events: none; overflow: hidden; }
+.fzp { position: absolute; left: 0; top: 0; display: flex; align-items: center; height: 30px; border-radius: 9px; background: var(--glass-strong); color: #fff; box-shadow: 0 0 0 2px var(--c), 0 3px 10px rgba(0, 0, 0, 0.5); will-change: transform; white-space: nowrap; } .fzp[hidden] { display: none; }
+.fzp-n { align-self: stretch; min-width: 28px; padding: 0 5px; display: grid; place-items: center; border-radius: 7px 0 0 7px; background: var(--c); color: #06121f; font-size: 17px; font-weight: 750; line-height: 1; } .fzp-n svg { width: 24px; height: 24px; }
+.fzp-w { display: inline-flex; align-items: center; gap: 2px; padding: 0 8px 2px 7px; font-size: 14px; font-weight: 700; line-height: 1; } .fzp-w svg { width: 19px; height: 19px; } .fzp-w svg.is-open { opacity: 0.35; }
+.fzp > i { position: absolute; left: 31px; right: 5px; bottom: 3px; height: 3px; border-radius: 2px; transform-origin: left; background: var(--c); } .fzp.is-low > i { background: var(--bad); }
 .fzp-t { position: absolute; left: 50%; top: 100%; margin: 2px 0 0 -8px; border: 8px solid transparent; border-top-color: var(--c); border-bottom: 0; }
 .fzp.is-left .fzp-t { left: -11px; top: 50%; margin: -8px 0 0; border: 8px solid transparent; border-right-color: var(--c); border-left: 0; } .fzp.is-right .fzp-t { left: auto; right: -11px; top: 50%; margin: -8px 0 0; border: 8px solid transparent; border-left-color: var(--c); border-right: 0; }
-.fzp.is-now { height: 40px; z-index: 2; box-shadow: 0 0 0 3px var(--c), 0 0 22px var(--c); } .fzp.is-now .fzp-n { min-width: 38px; font-size: 24px; } .fzp.is-now .fzp-n svg { width: 32px; height: 32px; } .fzp.is-now .fzp-w { font-size: 16px; gap: 3px; } .fzp.is-now .fzp-w svg { width: 25px; height: 25px; } .fzp.is-now > i { left: 43px; }
+.fzp.is-now { height: 40px; z-index: 2; box-shadow: 0 0 0 3px var(--c); } .fzp.is-now .fzp-n { min-width: 38px; font-size: 24px; } .fzp.is-now .fzp-n svg { width: 32px; height: 32px; } .fzp.is-now .fzp-w { font-size: 16px; gap: 3px; } .fzp.is-now .fzp-w svg { width: 25px; height: 25px; } .fzp.is-now > i { left: 43px; }
 .fzp.is-now .fzp-t { border-width: 12px; margin-left: -12px; } .fzp.is-now.is-left .fzp-t { left: -16px; margin: -12px 0 0; } .fzp.is-now.is-right .fzp-t { right: -16px; margin: -12px 0 0; }
-.fzt-plan { position: fixed; z-index: 11; left: max(var(--edge), env(safe-area-inset-left)); bottom: max(var(--edge), env(safe-area-inset-bottom)); width: 206px; height: 280px; padding: 0; overflow: hidden; pointer-events: none; } .fzt-plan[hidden] { display: none; } .fzt-plan canvas { width: 100%; height: 100%; display: block; }
-body.fzt-on .hud-bottom-left, body.fzt-on:not(.touch-enabled) .hud-bottom-right { display: none; }
-body.fzt-on .mission > .mission-nav { display: none; } body.fzt-on .rsc-flash { padding: 5px 12px 6px; border-radius: 10px; background: rgba(9, 20, 34, 0.85); }
-@media (max-height: 520px) and (min-width: 821px) { /* (a phone on its side: the clock and what to do now, nothing over the tables) */
-  body.fzt-on .mission { width: 250px; padding: 6px 10px 8px; row-gap: 4px; } body.fzt-on .mission :is(.mission-head, .mission-text, .mission-splits, .mission-step, .mission-bar) { display: none; }
-  body.touch-enabled.fzt-on .hud-bottom-right { display: none; } body.touch-enabled.fzt-on .fzt-plan { top: calc(max(var(--edge), env(safe-area-inset-top)) + 58px); width: 126px; height: 170px; }
-  body.fzt-on .mission > .mission-clock { grid-row: 1; font-size: 18px; line-height: 1; } body.fzt-on .mission > .mission-hint { font-size: 12px; }
-}
-@media (max-height: 760px) { .fzt-plan { width: 162px; height: 220px; } }
-body.touch-enabled .fzt-plan { left: auto; right: max(var(--edge), env(safe-area-inset-right)); bottom: auto; top: calc(max(var(--edge), env(safe-area-inset-top)) + 118px); width: 104px; height: 140px; }
-@media (max-width: 520px) { /* (a phone held upright: the panels in a column on the left, the plan beside them, the picture below free) */
-  body.touch-enabled .fzt-plan { top: calc(max(var(--edge), env(safe-area-inset-top)) + 60px); width: 108px; height: 146px; } body.touch-enabled.fzt-on .hud-bottom-right { display: none; }
-  body.fzt-on .mission-hud.hud-top-center { top: calc(max(var(--edge), env(safe-area-inset-top)) + 60px); left: max(var(--edge), env(safe-area-inset-left)); transform: none; } body.fzt-on .mission-hud .mission, body.fzt-on .rsc { width: calc(100vw - 2 * var(--edge) - 116px); box-sizing: border-box; }
-  body.fzt-on .rsc { left: max(var(--edge), env(safe-area-inset-left)); transform: none; } body.fzt-on .mission-hint { white-space: normal; } body.fzt-on .rsc-flash { left: 0; width: calc(100vw - 2 * var(--edge)); transform: none; white-space: normal; text-align: center; }
-}
-@media (max-width: 820px), (max-height: 520px) {
-  .fzt { margin-top: 5px; gap: 3px; } .fzt-o { height: 26px; font-size: 11px; gap: 6px; } .fzt-n { min-width: 28px; font-size: 15px; } .fzt-o > i { left: 28px; height: 3px; } .fzt-things svg { width: 18px; height: 18px; }
-  .fzp { height: 26px; } .fzp-n { min-width: 24px; font-size: 15px; } .fzp-w svg { width: 16px; height: 16px; } .fzp.is-now { height: 34px; } .fzp.is-now .fzp-n { min-width: 32px; font-size: 20px; } .fzp.is-now .fzp-n svg { width: 26px; height: 26px; } .fzp.is-now .fzp-w { font-size: 14px; } .fzp.is-now .fzp-w svg { width: 21px; height: 21px; } .fzp.is-now > i { left: 37px; }
-}
+body.fzt-on .hud-bottom-left > :not(.fzt-plan), body.fzt-on .hud-bottom-right { display: none; }
+.fzt-plan canvas { display: block; width: 200px; height: 266px; } @media (max-height: 760px) { .fzt-plan canvas { width: 162px; height: 216px; } } .hud-panel > .fzt-plan { padding: 0; border: 0; background: none; box-shadow: none; }
+.is-compact .fzt-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 6px 10px; } .is-compact .fzt-panel > .fzt-plan { grid-area: 1 / 2 / span 4 / 3; } .is-compact .fzt-panel:has(.fzt-plan) .fzt-plan canvas { width: 78px; height: 104px; }
+.is-compact .fzt { gap: 3px; } .is-compact .fzt-o { height: 24px; gap: 6px; } .is-compact .fzt-n { min-width: 28px; font-size: 14px; } .is-compact .fzt-o > i { left: 28px; height: 3px; } .is-compact .fzt-things svg { width: 17px; height: 17px; }
+.is-compact .fzp { height: 26px; } .is-compact .fzp-n { min-width: 24px; font-size: 15px; } .is-compact .fzp-w svg { width: 16px; height: 16px; } .is-compact .fzp.is-now { height: 34px; } .is-compact .fzp.is-now .fzp-n { min-width: 32px; font-size: 20px; } .is-compact .fzp.is-now .fzp-n svg { width: 26px; height: 26px; } .is-compact .fzp.is-now .fzp-w { font-size: 14px; } .is-compact .fzp.is-now .fzp-w svg { width: 21px; height: 21px; } .is-compact .fzp.is-now > i { left: 37px; }
 `;
 /** The picture of a glass, a mug or a plate for the page; `open`: not on the tray yet */
 function picture(id, open = false) {
@@ -95,13 +86,14 @@ function signs(run) {
   const layer = el('div', 'fzt-pins'), v = new THREE.Vector3(), boxes = [];
   document.body.append(layer); run.cleanups.push(() => layer.remove());
   const pool = Array.from({ length: PINS }, () => { const root = el('div', 'fzp'), n = el('b', 'fzp-n'), what = el('span', 'fzp-w'), bar = el('i'), tip = el('span', 'fzp-t'); root.append(n, what, bar, tip); root.hidden = true; layer.append(root); return { root, n, what, bar, tip, id: null, key: '', w: 0, h: 0, x: 0, y: 0, cls: '' }; });
-  let blocked = [], looked = 0;
+  let blocked = [], looked = 0, side0 = 8, foot = 8; // (how far the signs keep off the edges: a phone's notch, its home bar)
   const hit = (a, x, y, w, h, m) => x < a.x + a.w + m && x + w > a.x - m && y < a.y + a.h + m && y + h > a.y - m;
   return { layer, show(dt, cam, list) {
     const W = globalThis.innerWidth, H = globalThis.innerHeight;
     if ((looked -= dt) <= 0) { // (the panels they keep off)
       looked = 0.5;
-      blocked = [...document.querySelectorAll('.rsc, .mission, .fzt-plan, .hud-top-left .brand, .toolbar, .hud-bottom-right, .touch-action, #touch-stick')].map((q) => q.getBoundingClientRect()).filter((q) => q.width && q.height).map((q) => ({ x: q.left, y: q.top, w: q.width, h: q.height }));
+      side0 = isCompact() ? hudSlot('top').getBoundingClientRect().left : 8; foot = isCompact() ? 36 : 8;
+      blocked = [...document.querySelectorAll('#hud-top > *, #hud-dock > *, .fzt-plan, .hud-top-left .brand, .toolbar, .touch-action, #touch-stick')].map((q) => q.getBoundingClientRect()).filter((q) => q.width && q.height).map((q) => ({ x: q.left, y: q.top, w: q.width, h: q.height }));
     }
     boxes.length = 0;
     for (const p of pool) if (p.id !== null && !list.some((q) => q.id === p.id)) { p.id = null; p.root.hidden = true; }
@@ -117,10 +109,10 @@ function signs(run) {
       if (!p.w) { p.w = p.root.offsetWidth; p.h = p.root.offsetHeight; }
       const w = p.w, h = p.h, tip = q.now ? 16 : 11;
       let x, y;
-      if (out) { x = side < 0 ? 16 + tip : W - 16 - tip - w; y = H * (0.44 + 0.26 * clamp((Math.abs(side) - half) / (Math.PI - half), 0, 1)) - h / 2; } else { v.applyMatrix4(cam.projectionMatrix); x = (v.x * 0.5 + 0.5) * W - w / 2; y = (0.5 - v.y * 0.5) * H - h - tip; }
-      x = clamp(x, 8, W - w - 8); y = clamp(y, 8, H - h - 8 - tip);
+      if (out) { x = side < 0 ? side0 + 4 + tip : W - side0 - 4 - tip - w; y = H * (0.44 + 0.26 * clamp((Math.abs(side) - half) / (Math.PI - half), 0, 1)) - h / 2; } else { v.applyMatrix4(cam.projectionMatrix); x = (v.x * 0.5 + 0.5) * W - w / 2; y = (0.5 - v.y * 0.5) * H - h - tip; }
+      x = clamp(x, side0, W - w - side0); y = clamp(y, 8, H - h - foot - tip);
       // (off the panels, the stick and the signs that are there: to the nearest free place beside, above or below one of them)
-      const tall = out ? h : h + tip, all = [...blocked, ...boxes], free = (u, z) => u >= 4 && z >= 4 && u + w <= W - 4 && z + tall <= H - 4 && (!out || (side < 0 ? u + w / 2 < W / 2 : u + w / 2 > W / 2)) && !all.some((b) => hit(b, u, z, w, tall, 5));
+      const tall = out ? h : h + tip, all = [...blocked, ...boxes], free = (u, z) => u >= side0 - 4 && z >= 4 && u + w <= W - side0 + 4 && z + tall <= H - foot + 4 && (!out || (side < 0 ? u + w / 2 < W / 2 : u + w / 2 > W / 2)) && !all.some((b) => hit(b, u, z, w, tall, 5));
       let off = 0;
       if (!free(x, y)) {
         const m = 6, beside = out ? tip + m : m, spots = (u, z) => all.flatMap((b) => [[u, b.y + b.h + m], [u, b.y - tall - m], [b.x + b.w + beside, z], [b.x - w - beside, z]]), near = (list) => list.filter(([u, z]) => free(u, z)).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
@@ -148,7 +140,7 @@ function drawPlan(run, g, me, yaw) {
   const q = c.getContext('2d'), k = Math.min(W / (2 * VIEW.x), H / (VIEW.z1 - VIEW.z0)), X = (x) => W / 2 + x * k, Y = (z) => H / 2 + (z - (VIEW.z0 + VIEW.z1) / 2) * k, box = (x, z, a, b, r = 0) => { q.beginPath(); q.roundRect(X(x - a / 2), Y(z - b / 2), a * k, b * k, r * k); };
   q.clearRect(0, 0, W, H); q.textAlign = 'center'; q.textBaseline = 'middle';
   q.fillStyle = '#5b4028'; q.fillRect(X(-14), Y(-16), 28 * k, 38 * k); q.strokeStyle = 'rgba(255,255,255,0.75)'; q.lineWidth = 1.5 * dpr; q.strokeRect(X(-14), Y(-16), 28 * k, 38 * k);
-  q.fillStyle = '#1c2733'; box(0.5, -14.6, 11, 2.8, 0.3); q.fill(); q.fillStyle = 'rgba(255,255,255,0.8)'; q.font = `700 ${1.5 * k}px system-ui, sans-serif`; q.fillText(t(msg('Stage', 'Bühne')), X(0.5), Y(-14.55));
+  q.fillStyle = '#1c2733'; box(0.5, -14.6, 11, 2.8, 0.3); q.fill(); q.fillStyle = 'rgba(255,255,255,0.8)'; if (k > 5 * dpr) { q.font = `700 ${1.7 * k}px Inter, sans-serif`; q.fillText(t(msg('Stage', 'Bühne')), X(0.5), Y(-14.55)); } // (on a phone the plan is too small for letters: the colours say it)
   // the counters in the colours of their signs
   for (const [id, x, z, a, b, px, pz] of [['beer', -5.8, 20.6, 7.4, 2.8, -5.5, 20.6], ['punch', 1.3, 20.6, 6.4, 2.8, 1.5, 20.6], ['food', -12.3, STATIONS[2].z, 3.2, 4.6, -12.3, STATIONS[2].z], ['food', -12.3, STATIONS[3].z, 3.2, 4.6, -12.3, STATIONS[3].z]]) { q.fillStyle = COUNTER[id].bg; box(x, z, a, b, 0.4); q.fill(); q.fillStyle = COUNTER[id].plate; q.beginPath(); q.arc(X(px), Y(pz), 1.35 * k, 0, 7); q.fill(); drawPicture(q, id, X(px), Y(pz), 2.1 * k); }
   q.fillStyle = '#8a6a48'; for (const [x, z] of HALL_BARS) { q.beginPath(); q.arc(X(x), Y(z), 0.5 * k, 0, 7); q.fill(); }
@@ -158,7 +150,7 @@ function drawPlan(run, g, me, yaw) {
     const o = by.get(i), now = o && s?.o === o, big = now ? 1.18 + 0.1 * Math.sin(w.t * 6) : 1;
     q.fillStyle = !o ? '#c08a4b' : o.state === 'wave' ? WAVE : HEAD[o.slot % 3]; box(T.x, T.z, (o ? 2.7 : 1.7) * big, (o ? 2.9 : 2.3) * big, 0.35); q.fill();
     if (now) { q.strokeStyle = '#ffd45e'; q.lineWidth = 0.4 * k; q.stroke(); }
-    q.fillStyle = o ? '#06121f' : 'rgba(30,16,4,0.75)'; q.font = `800 ${(o ? 2.1 : 1.35) * k}px system-ui, sans-serif`; q.fillText(o?.state === 'wave' ? '!' : String(tableNo(i)), X(T.x), Y(T.z + 0.1));
+    q.fillStyle = o ? '#06121f' : 'rgba(30,16,4,0.75)'; if (k < 5 * dpr) return; q.font = `750 ${(o ? 2.1 : 1.6) * k}px Inter, sans-serif`; q.fillText(o?.state === 'wave' ? '!' : String(tableNo(i)), X(T.x), Y(T.z + 0.1));
   });
   q.save(); q.translate(X(clamp(me.x, -13.6, 13.6)), Y(clamp(me.z, -15.6, 21.6))); q.rotate(Math.PI - yaw); q.beginPath(); q.moveTo(0, -1.7 * k); q.lineTo(1.15 * k, 1.2 * k); q.lineTo(0, 0.55 * k); q.lineTo(-1.15 * k, 1.2 * k); q.closePath(); q.fillStyle = '#ffd45e'; q.strokeStyle = '#1a1206'; q.lineWidth = 0.35 * k; q.stroke(); q.fill(); q.restore();
 }
@@ -198,16 +190,16 @@ const festzelt = {
       m.position.set(q.x, groundHeight(q.x, q.z) + 0.19, q.z); run.group.add(m); return m;
     });
     // the plan of the tent in place of the town's map; the walker's camera higher and further back, given back at the end
-    const plan = w.plan = { root: el('div', 'panel fzt-plan'), canvas: document.createElement('canvas') }; plan.root.append(plan.canvas); plan.root.hidden = true; document.body.append(plan.root);
+    const plan = w.plan = { root: el('div', 'panel fzt-plan'), canvas: document.createElement('canvas') }; plan.root.append(plan.canvas); plan.root.hidden = true;
     const p = cm.entities.person, was = { d: p.chaseDistance, h: p.chaseHeight }; w.was = was;
     run.cleanups.push(() => { plan.root.remove(); document.body.classList.remove('fzt-on'); p.chaseDistance = was.d; p.chaseHeight = was.h; });
     // the display
-    const hud = w.hud = rescueHud(run, [{ id: 'tray', label: 'Tray', colour: '#4ade80' }]), box = el('div', 'fzt');
+    const hud = w.hud = rescueHud(run, [{ id: 'tray', label: 'Tray', tone: 'ok' }]), box = el('div', 'hud-own fzt');
     w.rows = Array.from({ length: SHIFT.head }, () => { const r = el('div', 'fzt-o'), n = el('b', 'fzt-n'), what = el('span', 'fzt-things'), far = el('small'), bar = el('i'); r.append(n, what, far, bar); r.hidden = true; box.append(r); return { r, n, what, far, bar, key: '' }; });
-    hud.root.append(box);
+    hud.root.classList.add('fzt-panel'); hud.root.append(box);
     run.hints([[['W', 'A', 'S', 'D'], 'walk: gently with a full tray'], [['Space'], 'shout: "Mind your backs!"']]);
     run.button('up', null);
-    run.actions([{ id: 'fzt-shout', primary: true, label: 'Mind your backs!', icon: 'i-horn', keys: ['Space'], kbd: ['Space'], keyboard: false, hint: false, pad: 'a', run: () => festzelt.shout(run) }], { replace: false });
+    run.actions([{ id: 'fzt-shout', role: 'act', label: 'Mind your backs!', icon: 'i-horn', keyboard: false, hint: false, run: () => festzelt.shout(run) }], { replace: false });
   },
   reset(run) {
     const w = run.fzt, g = run.state.game;
@@ -344,7 +336,7 @@ const festzelt = {
   },
   draw(run, g, dt, ctx) {
     const w = run.fzt, lean = clamp(g.lean, 0, 1), n = g.tray.length;
-    w.hud.update(dt, { points: g.points, mult: g.mult, rows: { tray: { f: n ? lean : 0, colour: lean > 0.75 ? '#ff7a6b' : lean > 0.5 ? '#ffc83d' : '#4ade80', low: n > 0 && lean > 0.75, text: `${n}/${SHIFT.tray}` } } });
+    w.hud.update(dt, { points: g.points, mult: g.mult, rows: { tray: { f: n ? lean : 0, tone: lean > 0.75 ? 'bad' : lean > 0.5 ? 'gold' : 'ok', low: n > 0 && lean > 0.75, text: `${n}/${SHIFT.tray}` } } });
     const S = shares(g);
     w.rows.forEach((r, i) => {
       const q = S[i];
@@ -391,7 +383,7 @@ const festzelt = {
     }
     if (ctx.camera) w.signs.show(dt, ctx.camera, list);
     w.tops.forEach((m, i) => { const o = on ? g.orders[i] : null; m.visible = !!o; if (!o) return; const T = HALL_TABLES[o.table], p = toWorld(T.x, T.z); m.position.set(p.x, groundHeight(p.x, p.z) + 0.8, p.z); m.material.color.set(o.state === 'wave' ? WAVE : HEAD[o.slot % 3]); m.material.opacity = o.state === 'wave' ? 0.45 + 0.3 * Math.sin(w.t * 5) : 0.85; });
-    if ((w.planIn -= dt) <= 0) { w.planIn = 0.1; drawPlan(run, g, me, ctx.heading - HALL.yaw); }
+    if ((w.planIn -= dt) <= 0) { w.planIn = 0.1; const home = isCompact() ? w.hud.root : document.querySelector('.hud-bottom-left'); if (home && w.plan.root.parentNode !== home) home.append(w.plan.root); drawPlan(run, g, me, ctx.heading - HALL.yaw); }
   }
 };
 

@@ -344,7 +344,7 @@ export const DAVOS_NORDIC_MISSION = {
       id: 'technique',
       title: 'Choose your technique',
       check(ctx, state) {
-        return { done: !!state.race.style, progress: null, text: '1: Classic (diagonal stride in the tracks) · 2: Skating (V2 skate)', target: null, hint: 'Press 1 or 2, or tap a button' };
+        return { done: !!state.race.style, progress: null, text: '1: Classic (diagonal stride in the tracks) · 2: Skating (V2 skate)', target: null, hint: null };
       }
     },
     {
@@ -693,7 +693,7 @@ export const MINIGOLF_MISSION = {
       const done = g.history.length > i;
       const n = g.strokes[i];
       const text = SPORT_TEXT.strokeLine(n, g.ball.moving ? 'rolling' : null, minigolfTotal(g), MINIGOLF_PAR);
-      return { done, progress: null, text, target: null, hint: g.ball.holed && !done ? strokeName(n, hole.par) : null };
+      return { done, progress: null, text, target: null, hint: null };
     }
   }))
 };
@@ -816,7 +816,7 @@ export const ICE_MINIGOLF_MISSION = {
       const done = g.history.length > i;
       const n = g.strokes[i];
       const text = SPORT_TEXT.strokeLine(n, g.ball.moving ? 'sliding' : null, minigolfTotal(g), ICE_PAR);
-      return { done, progress: null, text, target: null, hint: g.ball.holed && !done ? strokeName(n, hole.par) : null };
+      return { done, progress: null, text, target: null, hint: null };
     }
   }))
 };
@@ -1422,7 +1422,7 @@ export const SKATE_BOWL_MISSION = {
         const sc = state.score;
         const left = Math.max(0, SKATE.runTime - state.t);
         const combo = sc.combo ? ` · combo ${comboValue(sc.combo)}` : '';
-        return { done: state.over, progress: Math.min(1, state.t / SKATE.runTime), text: `${Math.ceil(left)} s · ${skateTotal(sc)} pts${combo}`, target: null, hint: state.last ? `${state.last.name}${state.last.points ? ` +${state.last.points}` : ''}` : null };
+        return { done: state.over, progress: Math.min(1, state.t / SKATE.runTime), text: `${Math.ceil(left)} s · ${skateTotal(sc)} pts${combo}`, target: null, hint: null };
       }
     }
   ]
