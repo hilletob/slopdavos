@@ -16,7 +16,7 @@ import { releaseImageAfterUpload } from './gpu-memory.js';
 
 /** ~4000 K, as the eye used to the moonlight sees it: a little warm */
 export const LAMP_COLOUR = 0xffe7c6;
-/** ~3000 K: the candelabras before the hotels */
+/** ~3000 K: a lantern's warm light (none stands in the town at present: the old candelabras on the Promenade were taken out, there are none) */
 export const LANTERN_COLOUR = 0xffd09a;
 
 class LampLight extends THREE.Light {
@@ -36,7 +36,7 @@ LampLight.registerNode(LampLightNode);
  * `masts`, `lanterns`: the lamps' heads [{ x, y (over the foot), z, tx, tz }], { x, y, z, intensity, dist } the lanterns';
  * `candela`: a mast's strength, by which the lanterns' is measured; `height(x, z)`: the street's height
  */
-export function createTownLamps(scene, { masts, lanterns, candela, height }) {
+export function createTownLamps(scene, { masts, lanterns = [], candela, height }) {
   const lamps = [
     ...masts.map((s) => ({ site: s, x: s.x, z: s.z, y: s.y, ax: s.tx - s.x, az: s.tz - s.z, h: 0, off: false, warm: false })),
     ...lanterns.map((s) => ({ site: s, x: s.x, z: s.z, y: s.y, h: 0, off: false, warm: true, share: s.intensity / candela, reach: s.dist }))

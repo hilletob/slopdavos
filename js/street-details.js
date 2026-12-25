@@ -15,10 +15,10 @@ import { groundHeight, surfaceHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
 import { winter } from './season.js';
 import { LAMP_DECAY } from './lamp-map.js';
-import { LAMP_COLOUR, LANTERN_COLOUR, createTownLamps } from './town-lamps.js';
+import { LAMP_COLOUR, createTownLamps } from './town-lamps.js';
 
 // js/street-details.js
-// The street furniture of the mapped town, instanced: the swan-neck streetlights and the Promenade's candelabras (knocked
+// The street furniture of the mapped town, instanced: the swan-neck streetlights (knocked
 // over when driven into), the traffic signals OpenStreetMap maps, the streets' name blades, the yellow post boxes, the
 // trees of the parks and squares, and the pooled lights of the lamps around the player.
 
@@ -176,24 +176,6 @@ function buildStreetDetails(scene) {
     new THREE.BoxGeometry(0.78, 0.09, 0.3).rotateZ(-0.06).translate(DAVOS_LAMP.reach, 8.99, 0) // the flat LED head
   ].map((g) => g.toNonIndexed()));
   const davosLensGeo = new THREE.PlaneGeometry(0.62, 0.22).rotateX(Math.PI / 2).rotateZ(-0.06).translate(DAVOS_LAMP.reach + 0.02, DAVOS_LAMP.y, 0);
-  // ...and the cast-iron candelabra of the promenade in front of the hotels (anthracite post, curved side arms and three
-  // hexagonal lanterns), glowing a little warmer
-  const kandelaberGlow = new THREE.MeshBasicNodeMaterial();
-  kandelaberGlow.colorNode = mix(color(0xcfcdc4), color(0xffdcae).mul(2.0), smoothstep(0.4, 1.1, cityUniforms.uInteriorGlow)); // (~3000 K, as its light)
-  const KANDELABER_HEADS = [[0, 4.62], [-0.62, 4.08], [0.62, 4.08]]; // lantern centres (local x, y)
-  const lanternGlass = (x, y) => new THREE.CylinderGeometry(0.15, 0.1, 0.4, 6).translate(x, y, 0);
-  const kandelaberPostGeo = mergeGeometries([
-    new THREE.CylinderGeometry(0.12, 0.17, 0.7, 8).translate(0, 0.35, 0),
-    new THREE.CylinderGeometry(0.055, 0.075, 3.75, 8).translate(0, 2.55, 0),
-    ...[-1, 1].map((s) => new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 3.7, 0),
-      new THREE.Vector3(s * 0.6, 3.7, 0), new THREE.Vector3(s * 0.62, 3.84, 0)), 6, 0.025, 4)),
-    ...KANDELABER_HEADS.flatMap(([x, y]) => [
-      new THREE.CylinderGeometry(0.05, 0.07, 0.08, 6).translate(x, y - 0.24, 0), // the lantern's foot
-      new THREE.ConeGeometry(0.21, 0.17, 6).translate(x, y + 0.285, 0), // its roof
-      new THREE.SphereGeometry(0.035, 5, 4).translate(x, y + 0.4, 0) // the finial
-    ])
-  ].map((g) => g.toNonIndexed()));
-  const kandelaberGlassGeo = mergeGeometries(KANDELABER_HEADS.map(([x, y]) => lanternGlass(x, y).toNonIndexed()));
 
   // =========================================================================
   // 1. TRAFFIC SIGNALS, STREET BLADES & WALK SIGNALS
@@ -206,15 +188,13 @@ function buildStreetDetails(scene) {
   const audioSignals = [];
   const signalIntersections = [];
   const davosMastMatrices = []; // the swan-neck masts
-  const kandelaberMatrices = []; // Davos candelabras
-  const davosMastSites = [], kandelaberSites = []; // their light sites, by instance (put out when one is knocked over)
-  // The hotels along the Promenade (OSM tourism=hotel, centroids) and the Parsennbahn's valley station: candelabras
-  // there instead of the masts, on their side of the street ([x, z, n]: a row of them, n more either way 11 m apart)
-  const KANDELABER_SPOTS = [[699, -1511], [672, -1389], [668, -1440, 2], [544, -1165], [551, -963], [318, -735], [187, -619],
+  const davosMastSites = []; // their light sites, by instance (put out when one is knocked over)
+  // No lamp on the hotels' side of the Promenade before these ([x, z]: the hotels, OSM tourism=hotel, and the Parsennbahn's
+  // valley station): the masts across the street light it (the user, 2026-12-25: there are no old candelabras there)
+  const NO_LAMP_BEFORE = [[699, -1511], [672, -1389], [668, -1440], [544, -1165], [551, -963], [318, -735], [187, -619],
     [166, -667], [-266, -532], [-604, -121], [-590, 73], [-622, 204]];
   const cobraLampSites = [];
   const lampHead = (s) => ({ x: s.x + s.nx * DAVOS_LAMP.reach, y: DAVOS_LAMP.y - 0.05, z: s.z + s.nz * DAVOS_LAMP.reach, tx: s.x + s.nx * 3.6, tz: s.z + s.nz * 3.6 });
-  const streetPointSites = [];
   // Only nearby poles can conflict, even with street furniture across the whole island.
   const POLE_CELL = 8;
   const poleCells = new Map();
@@ -241,27 +221,12 @@ function buildStreetDetails(scene) {
       if (waterAt(s.x, s.z) && !s.road.bridge) continue;
       const block = blockAt(s.x, s.z);
       if (block && !block.sidewalk && !block.id?.toString().startsWith('sidewalk') && block.source && !block.park) continue;
-      const spot = s.name === 'Promenade' && KANDELABER_SPOTS.find(([hx, hz]) => Math.hypot(hx - s.x, hz - s.z) < 32 && (hx - s.x) * s.nx + (hz - s.z) * s.nz < 0);
-      if (spot) {
-        // a candelabra on the hotel's side of the Promenade (the hotel behind it), its arms along the street
-        for (let k = -(spot[2] || 0); k <= (spot[2] || 0); k++) {
-          const x = s.x + s.ux * 11 * k, z = s.z + s.uz * 11 * k, b = blockAt(x, z);
-          if (k && (Math.hypot(spot[0] - x, spot[1] - z) > 32 || (b && !b.sidewalk && !b.id?.toString().startsWith('sidewalk') && b.source && !b.park))) continue;
-          setMatrix(kandelaberMatrices, x, 0, z, 1, 1, 1, -Math.atan2(s.uz, s.ux));
-          // warm white (~3000 K); a point light at the lanterns' height lights the pavement in a ring ~10 m across
-          // (and the hotel's light facade 3 m behind it, which anything much stronger burns out to white: the light
-          // sits 1 m to the street side of the lanterns, away from the wall)
-          streetPointSites.push({ x: x + s.nx, y: 4.3, z: z + s.nz, color: LANTERN_COLOUR, intensity: 36, dist: 11 });
-          kandelaberSites.push(streetPointSites[streetPointSites.length - 1]);
-          addPole(x, z, 0.17);
-        }
-      } else {
-        const yaw = Math.atan2(-s.nz, s.nx);
-        setMatrix(davosMastMatrices, s.x, 0, s.z, 1, 1, 1, yaw);
-        cobraLampSites.push(lampHead(s));
-        davosMastSites.push(cobraLampSites[cobraLampSites.length - 1]);
-        addPole(s.x, s.z, 0.15);
-      }
+      if (s.name === 'Promenade' && NO_LAMP_BEFORE.some(([hx, hz]) => Math.hypot(hx - s.x, hz - s.z) < 32 && (hx - s.x) * s.nx + (hz - s.z) * s.nz < 0)) continue;
+      const yaw = Math.atan2(-s.nz, s.nx);
+      setMatrix(davosMastMatrices, s.x, 0, s.z, 1, 1, 1, yaw);
+      cobraLampSites.push(lampHead(s));
+      davosMastSites.push(cobraLampSites[cobraLampSites.length - 1]);
+      addPole(s.x, s.z, 0.15);
       if (s.name && i % 4 === 0 && (streetSignMatrices.has(s.name) || streetSignMatrices.size < 70 || expansionStreetSigns.has(s.name))) {
         if (!streetSignMatrices.has(s.name)) streetSignMatrices.set(s.name, []);
         setMatrix(streetSignMatrices.get(s.name), s.x, 3.25, s.z, 1.8, 0.33, 0.055, -Math.atan2(s.uz, s.ux));
@@ -301,7 +266,7 @@ function buildStreetDetails(scene) {
     return inst;
   }
 
-  // The masts and candelabras go down when a vehicle drives into them (controllers.js setKnockablePosts, which
+  // The masts go down when a vehicle drives into them (controllers.js setKnockablePosts, which
   // calls set.fall): the hit instance turns about its foot in the direction of travel over FALL_MS, then lies there
   // for the session, its lens blanked and its light taken out of the pool (site.off). Only the instance matrix of
   // the hit mast changes, in place: no new geometry or draw.
@@ -390,12 +355,8 @@ function buildStreetDetails(scene) {
   if (davosMastGeo) {
     const mastInst = addMatrixArrayInstanced(davosMastGeo, davosMastMat, davosMastMatrices);
     const mastLens = addMatrixArrayInstanced(davosLensGeo, davosLampGlow, davosMastMatrices, false);
-    const kandInst = addMatrixArrayInstanced(kandelaberPostGeo, poleMetalMat, kandelaberMatrices);
-    const kandGlass = addMatrixArrayInstanced(kandelaberGlassGeo, kandelaberGlow, kandelaberMatrices, false);
     for (const m of [mastInst, mastLens]) if (m) m.name = 'DavosStreetlights';
-    for (const m of [kandInst, kandGlass]) if (m) m.name = 'DavosCandelabras';
     addKnockable(mastInst, mastLens, davosMastMatrices, davosMastSites, 0.15);
-    addKnockable(kandInst, kandGlass, kandelaberMatrices, kandelaberSites, 0.17);
   }
   if (streetSignMatrices.size) {
     // One draw for every street's name blades (was one per street). The thin blades cast no sun shadow (their poles do).
@@ -471,9 +432,7 @@ function buildStreetDetails(scene) {
   // 8. CLUSTERED STREETLIGHTS & STREET FURNITURE LIGHT POOLS
   // =========================================================================
   const STREETLIGHT_SPOT_POOL = 36;
-  const STREET_POINT_POOL = 48;
   const STREETLIGHT_DIST = 115;
-  const STREET_POINT_DIST = 110;
 
   const streetLightsGroup = new THREE.Group();
   streetLightsGroup.name = 'StreetClusteredLights';
@@ -496,17 +455,9 @@ function buildStreetDetails(scene) {
     streetlightSpotPool.push(spot);
   }
 
-  const streetPointPool = [];
-  for (let i = 0; i < STREET_POINT_POOL; i++) {
-    const pt = new THREE.PointLight(0xffe4b4, 0, 12, 1.35);
-    pt.position.set(0, -1000, 0);
-    streetLightsGroup.add(pt);
-    streetPointPool.push(pt);
-  }
-
   // Every lamp's light beyond the pools (and on a phone, which has no real lights, all of it): js/town-lamps.js
   const LAMP_CANDELA = 20;
-  const townLamps = createTownLamps(scene, { masts: [...cobraLampSites, ...lampSitesBeyond().map(lampHead)], lanterns: streetPointSites, candela: LAMP_CANDELA, height: surfaceHeight });
+  const townLamps = createTownLamps(scene, { masts: [...cobraLampSites, ...lampSitesBeyond().map(lampHead)], candela: LAMP_CANDELA, height: surfaceHeight });
 
   // Source positions are static. Query nearby cells instead of scanning the island every frame.
   const LIGHT_CELL = 128;
@@ -521,7 +472,6 @@ function buildStreetDetails(scene) {
     return cells;
   }
   const cobraCells = indexLights(cobraLampSites);
-  const pointCells = indexLights(streetPointSites);
 
   // (`up`: the camera's height over the ground there. Not over the map's zero, the lake: Glaris lies 100 m under it, and
   // had no street lamps)
@@ -550,7 +500,6 @@ function buildStreetDetails(scene) {
   }
 
   const activeCobras = [];
-  const activePoints = [];
 
   function smoothFade(d, start, end) {
     const t = Math.min(1, Math.max(0, (end - d) / (end - start)));
@@ -573,10 +522,6 @@ function buildStreetDetails(scene) {
       for (let i = 0; i < STREETLIGHT_SPOT_POOL; i++) {
         streetlightSpotPool[i].intensity = 0;
         streetlightSpotPool[i].position.set(0, -1000, 0);
-      }
-      for (let i = 0; i < STREET_POINT_POOL; i++) {
-        streetPointPool[i].intensity = 0;
-        streetPointPool[i].position.set(0, -1000, 0);
       }
       return;
     }
@@ -604,26 +549,6 @@ function buildStreetDetails(scene) {
     for (let i = spotUsed; i < STREETLIGHT_SPOT_POOL; i++) {
       streetlightSpotPool[i].intensity = 0;
       streetlightSpotPool[i].position.set(0, -1000, 0);
-    }
-
-    const ptCount = nearbyLights(pointCells, camera, STREET_POINT_DIST, activePoints, up);
-
-    const ptCutoff = ptCount > STREET_POINT_POOL
-      ? Math.min(STREET_POINT_DIST, activePoints[STREET_POINT_POOL]._effDist)
-      : STREET_POINT_DIST;
-    const ptUsed = Math.min(ptCount, STREET_POINT_POOL);
-    for (let i = 0; i < ptUsed; i++) {
-      const s = activePoints[i];
-      const fade = smoothFade(s._effDist, ptCutoff * 0.62, ptCutoff);
-      const pt = streetPointPool[i];
-      pt.color.setHex(s.color);
-      pt.position.set(s.x, s.y + (s._h ?? (s._h = surfaceHeight(s.x, s.z))), s.z);
-      pt.distance = s.dist;
-      pt.intensity = s.intensity * lampScale * fade * snowDim;
-    }
-    for (let i = ptUsed; i < STREET_POINT_POOL; i++) {
-      streetPointPool[i].intensity = 0;
-      streetPointPool[i].position.set(0, -1000, 0);
     }
   }
 
