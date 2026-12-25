@@ -39,7 +39,7 @@ import { KEYS, readJson } from './storage-keys.js';
 // T3s among them), "Take the <kind>" (F) puts the player into it; a VBD bus standing: "Drive the bus", one coming along: "Stop the bus";
 // a bike standing at a signal: "Take the bike"; a car parked in a car park (js/parking.js): "Get in the <kind>". Got out
 // of, they stand where they were left until the player is far away. The traffic's quads (js/gta-quads.js): "Take the quad".
-// The lifts (js/lift-rides.js): at a station, on foot or on somebody's skis, F gets on; Space held hurries that line, T goes
+// The lifts (js/lift-rides.js): at a station, on foot or on somebody's skis (the T-bars: only on them), F gets on; Space held hurries that line, T goes
 // straight to the other end; off a chair at the top by itself, off a car where it stands in the station.
 // Things at hand that are no vehicles (the door of a home, js/homebase-world.js) offer themselves through `offers`:
 // the same prompt, key and touch button.
@@ -61,7 +61,7 @@ export function hasGtaState() {
   return readJson(STATE_KEY)?.version === STATE_VERSION;
 }
 
-export function buildGta({ scene, controllerManager: cm, touchControls, actions = null, selectMode, rhb, missions = null, mapSystem = null, savePlayerState = null, traffic = null, vbd = null, trafficBodies = null, audio = null, lifts = null, veil = null, cameraSystem = null }) {
+export function buildGta({ scene, controllerManager: cm, touchControls, actions = null, selectMode, rhb, missions = null, mapSystem = null, savePlayerState = null, traffic = null, vbd = null, trafficBodies = null, audio = null, lifts = null, veil = null, settled = null, cameraSystem = null }) {
   cm.gtaParkedLook = true;
   const missionRun = () => missions?.run || null;
   const winter = () => isWinter();
@@ -418,7 +418,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     if (mode === 'person' && cm.paragliding) return null; // (the wing is out, js/paraglide-free.js: no vehicles meanwhile)
     // (the lifts: not during a mission, whose own way it is; on skis while they are slow enough)
     const lift = mode === 'person' && !missionRun() && (!cm.snowGear || cm.snowGear.calm) ? lifts?.boardable(p.x, p.y, p.z, { gear: !!cm.snowGear }) : null;
-    const ascent = lift && { kind: 'lift', lift, distance: lift.distance, label: msg('Get on: {line}', 'Einsteigen: {line}', { line: lift.line.name }), sub: liftWay(lift.line, lift.to) };
+    const ascent = lift && { kind: 'lift', lift, distance: lift.distance, label: lift.line.kind === 'tow' ? msg('Take the T-bar: {line}', 'Anbügeln: {line}', { line: lift.line.name }) : msg('Get on: {line}', 'Einsteigen: {line}', { line: lift.line.name }), tap: lift.line.kind === 'tow' ? msg('T-bar', 'Anbügeln') : null, sub: liftWay(lift.line, lift.to) };
     if (mode === 'person' && cm.snowGear) return ascent || cm.snowGear.action(); // (on somebody's skis, js/ski-theft.js: off with them first)
     if (mode === 'person') {
       const vehicle = findEnterable({ x: p.x, y: p.y, z: p.z }, enterCandidates().filter((c) => missionAllows(c.type)));
@@ -438,7 +438,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       // (a mission's work vehicle on the player's car, js/missions-work.js workVehicle: by its own name)
       const name = (vehicle?.kind === 'entity' && vehicle.type === 'car' && (missionRun()?.vehicle?.label || (missionRun()?.features?.policeCar && 'patrol car'))) || VEHICLE_LABELS[vehicle?.type];
       if (vehicle) return { kind: 'enter', target: vehicle, label: msg('Get in the {v}', 'Einsteigen: {v|t}', { v: name }), sub: vehicle.kind === 'parked' ? vehicle.ref.label || null : null };
-      return offer;
+      return offer || towHint(p);
     }
     if (mode === 'lift') {
       const out = lifts.exit();
@@ -527,6 +527,13 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
 
   // --- The lifts ----------------------------------------------------------------------------------------------------
   const liftWay = (line, end) => msg('To: {place}', 'Nach: {place|t}', { place: lifts.placeName(line, end) });
+  /** On foot by a T-bar: what it takes to ride it */
+  function towHint(p) {
+    const at = missionRun() ? null : lifts?.boardable(p.x, p.y, p.z, { gearless: true });
+    if (at?.line.kind !== 'tow') return null;
+    const why = msg('On skis or a snowboard only', 'Nur mit Ski oder Snowboard');
+    return { kind: 'offer', distance: at.distance, label: at.line.name, sub: why, tap: msg('Skis only', 'Nur mit Ski'), run: () => flash(msg('Borrow somebody’s skis first: stop a skier on the run', 'Hol dir zuerst Ski: Halte auf der Piste jemanden an'), 3200) };
+  }
   // Onto the next chair, or into the car that stands there; a long wait passes behind a fade
   function boardLift(at) {
     const soon = lifts.fades(at);
@@ -562,7 +569,8 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   }
   function skipLift() {
     if (!lifts?.skippable) return false;
-    if (veil) veil(() => { if (lifts.skip()) { leaveLift(); recentre(); } }); else if (lifts.skip()) leaveLift();
+    // (on a phone the town at the other end is built meanwhile: js/main.js `settled`)
+    if (veil) veil(() => { if (lifts.skip()) { leaveLift(); recentre(); return settled?.(); } }); else if (lifts.skip()) leaveLift();
     return true;
   }
   // At the end of the way the chair lets go of the player by itself; into a tunnel (the Parsennbahn's ends) behind a fade
@@ -690,7 +698,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
 
   let action = null;
   let flashText = null, flashUntil = 0;
-  function flash(text) { flashText = text; flashUntil = performance.now() + 1800; render(); }
+  function flash(text, ms = 1800) { flashText = text; flashUntil = performance.now() + ms; render(); }
 
   function use({ drive = false } = {}) {
     if (mapSystem?.isFullMapOpen || missions?.listOpen) return false;
@@ -719,7 +727,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     { id: 'use', keys: ['KeyF', 'KeyG'], when: () => !!action, kbd: () => (cm.activeMode === 'snowcat' ? ['G'] : ['F']), pad: 'x', touch: false, label: () => (cm.activeMode === 'person' ? (action?.kind === 'offer' ? action.tap || 'Open' : 'Get in') : 'Get out'), run: (code) => (code === 'KeyF' && cm.activeMode === 'snowcat' ? false : use()) },
     { id: 'drive', keys: ['KeyT'], hint: false, touch: false, when: () => cm.activeMode === 'person', run: () => { const a = currentAction(); if (a?.kind !== 'board' || !a.drive) return false; use({ drive: true }); } },
     { id: 'lift-fast', kind: 'hold', primary: true, label: () => msg('Hold: faster', 'Halten: schneller'), touchLabel: () => msg('Faster', 'Schneller'), glyph: '»', keys: ['Space'], pad: 'a', when: () => cm.activeMode === 'lift' && !!lifts?.moving, run: (on) => lifts.hurry(on) },
-    { id: 'lift-skip', primary: true, label: () => msg('Skip the ride', 'Fahrt überspringen'), touchLabel: () => msg('Skip', 'Ans Ziel'), glyph: '⇥', keys: ['KeyT'], pad: 'right', when: () => cm.activeMode === 'lift' && !!lifts?.skippable, run: () => skipLift() },
+    { id: 'lift-skip', primary: true, label: () => msg('Straight to: {place}', 'Direkt ans Ziel: {place|t}', { place: lifts.placeName(lifts.ride.line, lifts.ride.to) }), touchLabel: () => msg('Skip', 'Ans Ziel'), glyph: '⇥', keys: ['KeyT'], pad: 'right', when: () => cm.activeMode === 'lift' && !!lifts?.skippable, run: () => skipLift() },
     { id: 'blue', kind: 'toggle', label: 'Blue light', keys: ['KeyK'], icon: 'i-beacon', pad: 'right', when: () => !missionRun() && takeover.inPatrolCar(), state: () => takeover.blueOn(), run: () => takeover.toggleBlue() }
   ]);
 
@@ -732,8 +740,8 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     const hidden = !show || document.body.classList.contains('touch-enabled');
     if (prompt.hidden !== hidden) prompt.hidden = hidden; // (every frame: written only when it changes)
     if (show) {
-      promptText.textContent = flashing && a.kind === 'exit' && !a.ok ? flashText : a.label;
-      const reasonShown = flashing && a.kind === 'exit' && !a.ok;
+      const reasonShown = flashing && (a.kind === 'offer' || (a.kind === 'exit' && !a.ok));
+      promptText.textContent = reasonShown ? flashText : a.label;
       promptSub.textContent = reasonShown ? '' : a.sub || '';
       promptSub.hidden = reasonShown || !a.sub;
       keyF.hidden = cm.activeMode === 'snowcat';
@@ -745,7 +753,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       promptSub.hidden = true;
     }
     // the touch button: also while moving (a tap then tells why not)
-    const label = !a ? null : a.kind === 'take' ? (a.tap ? a.tap : a.parked ? 'Get in' : 'Take') : a.kind === 'enter' ? 'Get in' : a.kind === 'lift' ? 'Get in' : a.kind === 'board' ? 'Board' : a.kind === 'offer' ? a.tap || 'Open' : a.kind === 'exit' ? a.tap || (a.label === 'Get off' ? 'Get off' : 'Get out') : null;
+    const label = !a ? null : a.kind === 'take' ? (a.tap ? a.tap : a.parked ? 'Get in' : 'Take') : a.kind === 'enter' ? 'Get in' : a.kind === 'lift' ? a.tap || 'Get in' : a.kind === 'board' ? 'Board' : a.kind === 'offer' ? a.tap || 'Open' : a.kind === 'exit' ? a.tap || (a.label === 'Get off' ? 'Get off' : 'Get out') : null;
     touchControls?.setTapButton?.(tapButton, label, !a ? null : a.kind === 'exit' ? GLYPHS.out : a.kind === 'board' || a.kind === 'lift' ? GLYPHS.board : GLYPHS.in);
     if (tapButton) tapButton.classList.toggle('is-waiting', !!a && a.kind === 'exit' && !a.ok);
   }

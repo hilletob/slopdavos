@@ -360,7 +360,7 @@ function ringCentre(ring) {
   for (let i = 0; i < ring.length; i += 2) { x += ring[i]; z += ring[i + 1]; }
   return { x: (x * 2) / ring.length, z: (z * 2) / ring.length };
 }
-const CHAIRLIFT_TERMINAL_BUILDINGS = BERGBAHNEN.ropeways.filter((r) => r.kind === 'chair_lift').flatMap((r) => [r.supports[0], r.supports.at(-1)])
+export const CHAIRLIFT_TERMINAL_BUILDINGS = BERGBAHNEN.ropeways.filter((r) => r.kind === 'chair_lift').flatMap((r) => [r.supports[0], r.supports.at(-1)])
   .flatMap((s) => (DAVOS_DATA.buildings || []).filter((b) => {
     const a = ringArea(b.ring), c = ringCentre(b.ring);
     return (a < 250 && inRing(b.ring, s.x, s.z)) || (a < 40 && Math.hypot(c.x - s.x, c.z - s.z) < 10);
@@ -477,5 +477,5 @@ export function buildBergbahnen(scene) {
   group.userData.colliders = ropeways.colliders;
   group.userData.stats = { funiculars: BERGBAHNEN.funiculars.length, ropeways: BERGBAHNEN.ropeways.length };
   group.userData.funiculars = updateFuniculars.lines.map((l) => ({ label: l.f.label, run: l.run, length: l.paths[0].len - l.trainLength - 0.6 }));
-  return { group, colliders: ropeways.colliders, setSkiers: ropeways.setSkiers, update(dt, focus = null) { dt = Math.min(dt, 0.1); updateFuniculars(dt, focus); ropeways.update(dt, focus); } };
+  return { group, colliders: ropeways.colliders, setSkiers: ropeways.setSkiers, onLeave: ropeways.onLeave, update(dt, focus = null) { dt = Math.min(dt, 0.1); updateFuniculars(dt, focus); ropeways.update(dt, focus); } };
 }

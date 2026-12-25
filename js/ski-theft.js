@@ -231,7 +231,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
         : gear.kind === 'board' ? [hint(['A', 'D'], 'carve · in the air: spin'), hint(['W', 'S'], 'tuck, brake · in the air: flip'), hint(['Space'], 'hold and let go: jump · in the air: grab')]
           : [hint(['A', 'D'], 'steer'), hint(['W'], 'tuck'), hint(['S'], 'brake'), hint(['Space'], 'hold and let go: jump')]),
       ...(xc ? [] : [{ id: 'up', kind: 'hold', input: 'up', label: 'Jump', keys: ['Space'], keyboard: false, hint: false, when: riding }]),
-      { id: 'ski-off', keys: ['KeyF', 'KeyG'], kbd: ['F'], pad: 'x', touch: false, label: () => (gta?.action?.kind === 'lift' ? 'Get in' : TEXT[gear.kind].off()), // (at a lift's station F gets on)
+      { id: 'ski-off', keys: ['KeyF', 'KeyG'], kbd: ['F'], pad: 'x', touch: false, label: () => (gta?.action?.kind === 'lift' ? gta.action.tap || 'Get in' : TEXT[gear.kind].off()), // (at a lift's station F gets on)
         when: riding, run: () => gta?.use() }
     ], { replace: riding, rank: 5 });
     if (off) cleanups.push(off);
@@ -262,7 +262,8 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     cm.personPoser = r.pose;
     actions?.notify();
   }
-  /** The gear while the figure rides a lift: 'lap' on the feet, the poles over the knees; 'stand' on the feet, waiting;
+  /** The gear while the figure rides a lift: 'lap' on the feet, the poles over the knees; 'stand' on the feet, waiting; 'tow' too, behind a
+   *  T-bar, the poles both in the outer hand, the board under both feet;
    *  'stowed' upright beside it in a cabin; null: out of sight */
   function carry(g, how, feet, hands, q) {
     g.group.visible = !!how;
@@ -276,10 +277,12 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
       g.poles.forEach((p, i) => setMatrix(p, _P.copy(feet[0]).addScaledVector(_X, 0.52 + i * 0.05).addScaledVector(_Z, 0.12).addScaledVector(UP, g.length), _qp.identity(), _s.set(1, g.length, 1)));
     } else {
       // (a board hangs from the front foot, turned a little out)
-      if (g.kind === 'board') setMatrix(g.feet[0], _P.copy(feet[0]).addScaledVector(_Z, -0.2), _qf.setFromAxisAngle(UP, 0.35).premultiply(q));
+      if (g.kind === 'board' && how === 'tow') setMatrix(g.feet[0], _P.copy(feet[0]).lerp(feet[1], 0.5), q);
+      else if (g.kind === 'board') setMatrix(g.feet[0], _P.copy(feet[0]).addScaledVector(_Z, -0.2), _qf.setFromAxisAngle(UP, 0.35).premultiply(q));
       else g.feet.forEach((f, i) => setMatrix(f, feet[i], q, _s.set(1, 1, long)));
       g.poles.forEach((p, i) => {
         if (how === 'lap') setPole(p, _P.copy(hands[1]).addScaledVector(_X, -0.25).addScaledVector(_Z, 0.04 * i), _Y.copy(_X), g.length);
+        else if (how === 'tow') setPole(p, _P.copy(hands[0]).addScaledVector(_X, 0.03 * i), _Y.copy(_Z).multiplyScalar(-0.75).addScaledVector(UP, -0.85).addScaledVector(_X, 0.12).normalize(), g.length);
         else setPole(p, hands[i], _Y.copy(_Z).multiplyScalar(0.15).addScaledVector(UP, -1).normalize(), g.length);
       });
     }

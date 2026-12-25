@@ -80,15 +80,19 @@ test('the key held hurries this line only, let go it runs as ever; the clock\'s 
   assert.equal(c.clock.boost, 1);
 });
 
-test('skipped, one is at the other end; not where the phone has no town', () => {
+test('skipped, one is at the other end, from the moment one has got on', () => {
   const { rides, run } = world(), ride = rides.board(rides.boardable(0, 0, 510));
-  assert.equal(rides.skip(), false, 'not while waiting');
-  run(10, () => ride.state === 'ride');
+  assert.equal(ride.state, 'wait');
+  assert.ok(rides.skippable && rides.skip(), 'still waiting for the chair');
+  assert.deepEqual([ride.state, rides.exit().stop], ['off', STOPS.chair.valley]);
+  assert.equal(rides.skip(), false, 'once');
+  const up = rides.board(rides.boardable(0, 0, -6));
+  run(10, () => up.state === 'ride');
+  run(20);
   assert.ok(rides.skippable && rides.skip());
-  assert.equal(rides.exit().stop, STOPS.chair.valley);
-  const far = createLiftRides({ lines: rides.lines, ground: () => 0, within: () => false });
-  far.board(far.boardable(100, 0, 0), { soon: true });
-  assert.ok(far.moving && !far.skippable);
+  assert.equal(rides.exit().stop, STOPS.chair.top);
+  rides.board(rides.boardable(100, 0, 0), { soon: true });
+  assert.ok(rides.skippable, 'a cabin in the station too');
 });
 
 test('a car that is not there is brought; one gets off where it stands again, or rides back', () => {

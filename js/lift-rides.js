@@ -1,4 +1,6 @@
 import { LIFT_NAMES, LIFT_STOPS } from './lift-stops-data.js';
+import { LIFT_EXITS } from './lift-exits-data.js';
+import { onWay, waysOf } from './lift-exits.js';
 import { msg } from './messages.js';
 
 // js/lift-rides.js
@@ -13,9 +15,13 @@ import { msg } from './messages.js';
 //    gets off when it stands again, or stays on and rides back.
 //  - The Parsennbahn's ends lie in tunnels, its cars are not drawn there: a ride begins where it comes into the open, and
 //    ends behind a fade where the last bore begins.
+//  - The T-bars take whoever comes on skis or a board, up only: the bar is brought behind a fade, the player is pulled
+//    TOW.lead m behind its hanger over the snow (js/lift-tows.js draws the bar), and lets go where the others do.
 
 export const STOP_REACH = 9; // m from the spot to the prompt
 const WHEEL_REACH = 6; // m from where the chairs take one on
+const GEAR_REACH = 15, GEAR_WHEEL = 11; // the same two on skis: one glides up to a lift, and does not step about in front of it
+export const TOW = { load: 10.5, lead: 3.2, side: 0.33 }; // m from the wheel to where one gets on; behind the hanger; left of the bar's stem (js/lift-tows.js LOAD, LEAD, APART)
 export const PATIENCE = 9; // s: a longer wait is faded over
 export const HURRY = 6; // times as fast while the key is held
 const LOAD = 3.5; // m after the wheel: where one sits down
@@ -63,6 +69,34 @@ function loopLine(id, name, stops, c, kind) {
   };
 }
 
+/** A T-bar: `c` of LIFT_CONTROLS, `c.tow` its towLine() */
+function towLift(id, name, c) {
+  const { clock, parts, loopLen: len, spacing, count, tow } = c, p = {}, load = { valley: TOW.load + TOW.lead }, off = { top: tow.off };
+  const at = (s, side, o = {}) => { c.place(Math.max(0, Math.min(parts.up, s)), p); const l = Math.hypot(p.dx, p.dz) || 1; return Object.assign(o, { x: p.x - (p.dz / l) * side, z: p.z + (p.dx / l) * side, yaw: Math.atan2(p.dx, p.dz) }); }; // (`side` m to the right)
+  // set down a few metres on where the others ski off to the run; else aside of the track
+  const foot = at(TOW.load - 1, 1.9), way = waysOf(id)[0], end = way ? onWay(way, 7, 0, {}) : at(tow.off - TOW.lead + 3, 3), time = (k) => mod(clock.t + k * spacing, len);
+  const stops = { valley: { x: foot.x, z: foot.z, heading: foot.yaw, name: null }, top: { x: end.x, z: end.z, heading: way ? Math.atan2(end.tx, end.tz) : end.yaw - 1.2, name: null } };
+  return {
+    id, name, stops, kind: 'tow', circulates: true, gearOnly: true, drop: 0, seats: 0,
+    running: () => c.running() && clock.speed > 0 && !clock.worked,
+    wait(end) { return mod(load[end] - clock.t, spacing) / clock.speed; },
+    take(end) { const k = mod(Math.round((load[end] - this.wait(end) * clock.speed - clock.t) / spacing), count); c.entry(k).taken = true; return k; },
+    free(k) { c.entry(k).taken = false; clock.boost = 1; },
+    boost(on) { clock.boost = timesOf(on); },
+    bring(k, end, s) { clock.t = mod(load[end] - s * clock.speed - k * spacing, len); },
+    until(k, end) { const s = mod(load[end] - time(k), len); return (s > len / 2 ? 0 : s) / clock.speed; },
+    left(k, to) { const s = mod(off[to] - time(k), len); return (s > len * 0.75 ? 0 : s) / clock.speed; },
+    share(k, from, to) { return 1 - Math.min(1, this.left(k, to) * clock.speed / (off.top - load.valley)); },
+    skip(k, to) { clock.t = mod(off[to] - k * spacing, len); },
+    spot: () => at(TOW.load, -TOW.side),
+    seat(k, to, out) {
+      const s = time(k) - TOW.lead;
+      at(s, -TOW.side, out);
+      return Object.assign(out, { heading: out.yaw, pitch: 0, hidden: false, along: Math.max(0, Math.min(s, off.top - s)) });
+    }
+  };
+}
+
 /** A line with two cars on one rope. `run` its shuttle (js/lift-track.js), `car(k, out, up)` where one stands in car k (0: the
  *  one that climbs as run.s grows) on the way up or down: { x, y, z, heading (uphill), climb, hidden }; `bores` { valley, top }: m of tunnel at the ends */
 function shuttleLine(id, name, stops, run, { kind, car, running = () => true, bores = {} }) {
@@ -105,7 +139,7 @@ function shuttleLine(id, name, stops, run, { kind, car, running = () => true, bo
 }
 
 /** The lines one can ride, from the lifts' handles (js/lift-lines.js LIFT_CONTROLS, TRAM_CONTROLS, js/bergbahnen.js
- *  FUNICULAR_CONTROLS); `nameOf(id)` the map's name. A lift that is not built (or not on the map) is left out. */
+ *  FUNICULAR_CONTROLS), the T-bars with them; `nameOf(id)` the map's name. A lift that is not built (or not on the map) is left out. */
 export function liftLines({ loops, trams, funiculars, nameOf, stops = LIFT_STOPS }) {
   const out = [];
   for (const [id, ends] of Object.entries(stops)) {
@@ -126,29 +160,31 @@ export function liftLines({ loops, trams, funiculars, nameOf, stops = LIFT_STOPS
       }));
     }
   }
+  for (const [id, c] of loops) if (c.tow && LIFT_EXITS[id]) out.push(towLift(id, nameOf(id) || id, c));
   return out;
 }
 
 /**
- * The rides. `lines` of liftLines(), `ground(x, z)` the ground's height, `within(x, z)` whether one may be set down there
- * by a jump (skip()).
+ * The rides. `lines` of liftLines(), `ground(x, z)` the ground's height.
  * One ride at a time: `ride` { line, from, to, k, state } with state 'wait' (for the chair), 'ride', 'there' (the car stands in
  * the station: one may get off) and 'off' (one has to: js/gta.js sets the player down at ride.to).
  */
-export function createLiftRides({ lines, ground, within = () => true }) {
+export function createLiftRides({ lines, ground }) {
   let ride = null, fast = false;
   const spot = {}, at = {};
 
   /** What one could board at (x, y, z): { line, end, to, distance } the nearest, or null. `gear`: on skis or a board, which
-   *  go up only (down there is the piste, and off the skis one can ride down) */
-  function boardable(x, y, z, { gear = false } = {}) {
+   *  go up only (down there is the piste, and off the skis one can ride down); without, no T-bar (`gearless`: it is named all
+   *  the same, for the prompt to say so) */
+  function boardable(x, y, z, { gear = false, gearless = false } = {}) {
     let best = null;
     for (const line of lines) {
+      if (line.gearOnly && !gear && !gearless) continue;
       for (const end of ['valley', 'top']) {
-        if (gear && end === 'top') continue;
+        if ((gear || line.gearOnly) && end === 'top') continue;
         const stop = line.stops[end];
-        let distance = Math.hypot(x - stop.x, z - stop.z), near = distance <= (stop.r ?? STOP_REACH);
-        if (!near && line.circulates && distance < 40) { const p = (at[line.id + end] ??= line.spot(end)), d = Math.hypot(x - p.x, z - p.z); if (d < WHEEL_REACH) { near = true; distance = Math.min(distance, d); } }
+        let distance = Math.hypot(x - stop.x, z - stop.z), near = distance <= Math.max(stop.r ?? STOP_REACH, gear ? GEAR_REACH : 0);
+        if (!near && line.circulates && distance < 40) { const p = (at[line.id + end] ??= line.spot(end)), d = Math.hypot(x - p.x, z - p.z); if (d < (gear ? GEAR_WHEEL : WHEEL_REACH)) { near = true; distance = Math.min(distance, d); } }
         if (!near || Math.abs(ground(stop.x, stop.z) - y) > CLIMB || !line.running()) continue;
         // (where two lines meet, the one that goes on up)
         const score = distance + (end === 'top' ? 20 : 0);
@@ -158,8 +194,9 @@ export function createLiftRides({ lines, ground, within = () => true }) {
     return best;
   }
 
-  /** Whether getting on wants a fade: a long wait, and a gondola always (its platform is no ground to stand and wait on) */
-  const fades = ({ line, end }) => line.kind === 'gondola' || line.wait(end) > PATIENCE;
+  /** Whether getting on wants a fade: a long wait; a gondola always (its platform is no ground to stand and wait on), and a
+   *  T-bar (the next bar is somebody else's, who already stands there) */
+  const fades = ({ line, end }) => line.kind === 'gondola' || line.kind === 'tow' || line.wait(end) > PATIENCE;
 
   /** Gets on. `soon`: the vehicle is brought (behind a fade: the caller's) */
   function board({ line, end }, { soon = false } = {}) {
@@ -204,7 +241,12 @@ export function createLiftRides({ lines, ground, within = () => true }) {
     }
     line.seat(k, to, spot);
     spot.kind = line.kind;
-    spot.pose = line.kind === 'chair' ? 'sit' : 'stand';
+    spot.pose = line.kind === 'chair' ? 'sit' : line.kind === 'tow' ? 'tow' : 'stand';
+    if (line.kind === 'tow') { // (on the snow, as steep as it is)
+      const fx = Math.sin(spot.heading), fz = Math.cos(spot.heading);
+      spot.y = ground(spot.x, spot.z);
+      spot.climb = Math.atan2(ground(spot.x + fx * 1.2, spot.z + fz * 1.2) - ground(spot.x - fx * 1.2, spot.z - fz * 1.2), 2.4);
+    }
     return spot;
   }
 
@@ -213,14 +255,15 @@ export function createLiftRides({ lines, ground, within = () => true }) {
     lines, boardable, fades, board, leave, update, seat, placeName,
     get ride() { return ride; },
     get riding() { return !!ride; },
-    /** On the way: it can be hurried, or skipped (not to where `within` says no) */
+    /** On the way: it can be hurried */
     get moving() { return ride?.state === 'ride'; },
-    get skippable() { const stop = ride?.state === 'ride' && ride.line.stops[ride.to]; return !!stop && within(stop.x, stop.z); },
+    /** One can go straight to the other end: from the moment one has got on, still waiting for the chair too */
+    get skippable() { return ride?.state === 'ride' || ride?.state === 'wait'; },
     /** (a mission's ride: so many times as fast, js/missions-pischahorn.js) */
     hurry(on) { fast = typeof on === 'number' ? on : !!on; },
     /** So many times as fast as it runs by itself, right now */
     get pace() { return ride?.state === 'ride' ? timesOf(fast) : 1; },
-    skip() { if (!ride || ride.state !== 'ride') return false; ride.line.skip(ride.k, ride.to); ride.state = 'off'; return true; },
+    skip() { if (!this.skippable) return false; ride.line.skip(ride.k, ride.to); ride.state = 'off'; return true; },
     /** Whether one may get off now (js/gta.js), and where: the stop's data */
     exit() {
       if (!ride) return null;

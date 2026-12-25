@@ -5,11 +5,12 @@ import { SKI_PISTES } from './ski-pistes-data.js';
 import { groundHeight } from './terrain.js';
 import { winter, isWinter } from './season.js';
 import { QUALITY } from './quality.js';
-import { DressedCrowd, POSES, Poser, bakeFigure } from './mission-people.js';
+import { DressedCrowd, POSES, Poser, bakeFigure, between } from './mission-people.js';
 import { loadPersonModel } from './person-models.js';
 import { bodyOnPath, HALT_FOR, planAside, PLAN_EVERY, pathFrame } from './ski-avoid.js';
 import { deepSnowAt } from './missions-data-snow.js';
 import { Victim } from './ski-victim.js';
+import { onWay, riderClothes, waysOf } from './lift-exits.js';
 
 // js/winter-sports.js
 // Skiers and snowboarders on the downhill runs (js/ski-pistes-data.js), in winter and near the camera only.
@@ -19,6 +20,8 @@ import { Victim } from './ski-victim.js';
 //   inside pole as they change edges. They give way (js/ski-avoid.js) to the player, to vehicles standing about and to
 //   whoever is below them: their line shifts across the run, or they brake. At the foot of a run they carry on down the next one (OSM: the runs passing
 //   within 30 m, tools/fetch-ski-pistes.mjs), else they reappear at a run out of sight (as if back from the lift).
+// - Whoever gets off a chair or a T-bar near the camera (fromLift, told by js/lift-lines.js) rides on as one of them: straight on out of the
+//   next chair's way, a moment's wait (the boarders have a binding to close), then down one of the runs (js/lift-exits.js).
 // - The nearest few (DRESSED, not on the phone) are the game's converted people in ski clothes (js/mission-people.js
 //   DressedCrowd: two figures, a man and a woman, one draw each), every one posed for their turn: the knees and the hips
 //   into it, the trunk upright over them, the inside ski ahead, the hands with the poles; the boarders turned along
@@ -37,6 +40,7 @@ const FAR = 1100; // none drawn beyond
 const SAMPLE = 25; // spawn points along the runs every SAMPLE m
 const CELL = 250;
 const G = 9.81;
+const ON_PISTE = 0.27; // m over the terrain: the piste is a ribbon 0.22 m over it, drawn a little towards the camera (js/ski-pistes.js)
 
 // --- Figures ----------------------------------------------------------------------------------------------------------
 // Local frame: +z forward (the direction of travel), +y up, +x left; the feet at y = 0.
@@ -342,7 +346,7 @@ class DressedRiders {
       poser.strike(boarderPose(a, -a.lean * g, g), a.x, a.y, a.z, _q);
     } else {
       _q.setFromRotationMatrix(_m.makeBasis(bx, by, bz));
-      poser.strike(skierPose(a), a.x, a.y, a.z, _q);
+      poser.strike(a.rise > 0 ? between(skierPose(a), POSES.tuck, a.rise) : skierPose(a), a.x, a.y, a.z, _q); // (up from the chair)
     }
     return crowd.add(poser.rig, this.clothes(a));
   }
@@ -418,6 +422,7 @@ export function buildWinterSports(scene) {
       amp: style === 'carve' ? 5 + rand() * 3 : style === 'board' ? 4 + rand() * 3 : 1.5 + rand() * 1,
       p: null, s: 0, phase: rand() * Math.PI * 2, ox: 0, oz: 0,
       lane: rand() * 2 - 1, wait: 0, i,
+      way: null, d: 0, side: 0, lot: 0, stay: 0, ease: 1, rise: 0, // from the lift to the run: the way, m along it, m beside it off the chair, where they gather; the swing's share as they set off
       aside: 0, asideTo: 0, asideV: 0, asideA: 0, v: 0, pace: 1, planT: i * 0.017, // giving way: m right of its line, the speed now
       ...lookOf(i), lean: 0, dressed: false,
       x: 0, y: 0, z: 0, basis: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], crouch: 1, plant: 0, fx: 0, fy: 0, fz: 1
@@ -454,7 +459,7 @@ export function buildWinterSports(scene) {
     if (!q) { a.active = false; return; }
     a.active = true; a.p = q.p; a.s = Math.min(q.p.stop - 3, q.s + (rand() - 0.5) * SAMPLE); a.ox = a.oz = 0;
     pace(a);
-    a.v = a.speed; a.pace = 1; a.halt = null; a.aside = a.asideTo = a.asideV = a.asideA = 0;
+    a.v = a.speed; a.pace = 1; a.halt = null; a.way = null; a.ease = 1; a.rise = 0; a.aside = a.asideTo = a.asideV = a.asideA = 0;
   };
 
   // Progress down the run (m/s): as fast as the turn shape allows at the lateral acceleration the rider takes on
@@ -470,8 +475,8 @@ export function buildWinterSports(scene) {
   const stats = { active: 0, dressed: 0, near: 0, far: 0, runs: runs.length };
 
   // The swing of the turns, its room beside the edges, and the rider's own line across the run (m to its right)
-  const swingOf = (a) => Math.max(0.4, Math.min(a.amp, a.p.half - 2.5));
-  const lineOf = (a, amp) => Math.max(-1, Math.min(1, a.lane)) * Math.max(0, a.p.half - 2.5 - amp);
+  const swingOf = (a) => Math.max(0.4, Math.min(a.amp, a.p.half - 2.5)) * a.ease;
+  const lineOf = (a, amp) => Math.max(-1, Math.min(1, a.lane)) * Math.max(0, a.p.half - 2.5 - (a.ease < 1 ? Math.max(0.4, Math.min(a.amp, a.p.half - 2.5)) : amp));
   const asideRate = (a) => Math.min(4.5, 0.6 + 0.6 * a.v);
 
   // Giving way: to the bodies (js/ski-avoid.js) and to the riders below (whoever comes from above has to see to it)
@@ -484,11 +489,12 @@ export function buildWinterSports(scene) {
     }
     for (const b of agents) {
       if (b === a || !b.active || !b.p) continue;
+      if (b.way && b.v < 0.3 && b.d < b.way.len - 12) continue; // (still standing by the lift)
       const reach = 6 + 3 * a.v;
       if (Math.abs(b.x - a.x) > reach || Math.abs(b.z - a.z) > reach) continue;
       const o = bodyOnPath({ x: b.x, z: b.z, vx: b.fx * b.v, vz: b.fz * b.v, fx: b.fx, fz: b.fz, halfW: 0.35, halfL: 0.8 }, run.pts, cum, a.s, 1, a.v, a.x, a.z);
       if (!o || o.ds < -0.3 || (o.ds < 0.3 && b.i > a.i)) continue;
-      if (b.p === a.p) { // (its turns are known)
+      if (b.p === a.p && !b.way) { // (its turns are known)
         const amp = swingOf(b), line = o.lat - amp * Math.sin(b.phase), w = (Math.PI * 2 * b.v) / b.wave;
         o.vs = b.v;
         o.at = (t) => line + amp * Math.sin(b.phase + w * t);
@@ -521,8 +527,98 @@ export function buildWinterSports(scene) {
   }
   const haltAt = {}, p0 = (a) => a.p.run.pts;
 
+  // --- From the lift onto the run -------------------------------------------------------------------------------------------------
+  const runAt = new Map(runs.map((p) => [p.index, p]));
+  let eye = null, wanted = MAX;
+  /** Somebody gets off lift `id` at the top (js/lift-lines.js onLeave): one of the riders takes their place, in their clothes. false: nobody is free */
+  function fromLift(id, { number, side = 0, speed = 1.2, d = 0 }) {
+    const ways = waysOf(id).filter((w) => runAt.has(w.run));
+    if (!ways.length || !eye) return false;
+    const { x, z } = onWay(ways[0], d, side, wayAt), close = Math.hypot(x - eye.x, z - eye.z) < 90;
+    // (one who is not out, else the farthest one nobody sees; near the camera a skier, as they sat on the chair)
+    let a = null, far = 140;
+    for (let i = 0; i < Math.min(wanted, MAX); i++) {
+      const b = agents[i];
+      if (close && b.board) continue;
+      if (!b.active) { a = b; break; }
+      const e = Math.hypot(b.x - eye.x, b.z - eye.z);
+      if (e > far && (e > 450 || !frustum.intersectsSphere(sphere.set(P.set(b.x, b.y + 1, b.z), 3)))) { a = b; far = e; }
+    }
+    if (!a) return false;
+    // (no more than a handful standing about: with a crowd there the others ride straight on)
+    const crowd = agents.filter((b) => b.active && b.way && b.stay > 0 && Math.hypot(b.x - x, b.z - z) < 40).length;
+    let t = rand() * ways.reduce((sum, w) => sum + runAt.get(w.run).weight, 0), way = ways[0];
+    for (const w of ways) { way = w; if ((t -= runAt.get(w.run).weight) <= 0) break; }
+    Object.assign(a, {
+      ...riderClothes(number), active: true, way, p: runAt.get(way.run), s: way.s, d, side, v: speed, lot: Math.min(way.len - 6, 9 + rand() * 8), stay: crowd > 4 ? 0 : a.board ? 5 + rand() * 12 : rand() < 0.35 ? 0 : 1 + rand() * 7,
+      spread: (rand() * 2 - 1) * way.wide, phase: rand() < 0.5 ? 0 : Math.PI, ease: 0, rise: d > 0 ? 0 : 1, ox: 0, oz: 0, aside: 0, asideTo: 0, asideV: 0, asideA: 0, pace: 1, halt: null, wait: 0, plant: 0, stuck: 0, dressed: false
+    });
+    pace(a);
+    glide(a, 0, NOBODY);
+    return true;
+  }
+  const wayAt = {}, NOBODY = [];
+  const soft = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  /** Is anybody (a body or another rider by the lift) close ahead? */
+  function blocked(a, bodies) {
+    const ahead = (x, z, r) => { const dx = x - a.x, dz = z - a.z, f = dx * a.fx + dz * a.fz; return f > 0 && f < 1.2 + r + a.v * 0.8 && Math.abs(dx * a.fz - dz * a.fx) < 0.35 + r; };
+    for (const b of bodies) if (Math.abs(b.y - a.y) < 2.5 && ahead(b.x, b.z, b.halfW || 0.4)) return true;
+    for (const b of agents) if (b !== a && b.active && b.way && ahead(b.x, b.z, 0.3)) return true;
+    return false;
+  }
+  /** A rider on the way from the lift: a frame further. Down on the run they are one of the others */
+  function glide(a, dt, bodies) {
+    const w = a.way;
+    a.rise = Math.max(0, a.rise - dt * 1.4);
+    if (a.halt && (a.halt.t -= dt) <= 0) a.halt = null;
+    // off the lift at its pace, to a stop where they gather, then faster and faster onto the run
+    let want = a.d < a.lot ? Math.min(2.6, Math.sqrt(2.4 * Math.max(0, a.lot - a.d)) + 0.12) : Math.min(a.speed, 1.4 + (a.d - a.lot) * 0.35);
+    if (a.d >= a.lot - 0.15 && a.stay > 0) { a.stay -= dt; want = 0; }
+    if (a.halt) want = 0;
+    else if (want > 0 && dt > 0 && blocked(a, bodies)) { a.stuck += dt; if (a.stuck < 2.5) want = 0; else { want = Math.min(want, 1); a.side = Math.max(-2, Math.min(2, a.side + dt * (a.i & 1 ? 0.8 : -0.8))); } } else a.stuck = Math.max(0, a.stuck - dt * 0.5); // (round whoever stays)
+    a.v += Math.max(-4 * dt, Math.min(1.5 * dt, want - a.v));
+    a.d += a.v * dt;
+    // beside the way: as they sat, spread out where they gather, then over to their own line down the run
+    const amp = swingOf(a), u = (d) => a.side * (1 - soft((d - a.lot) / 8)) + a.spread * soft((d - 4) / 7) * (1 - soft((d - a.lot) / Math.max(6, w.len - a.lot))) + lineOf(a, amp) * soft((d - a.lot) / Math.max(6, w.len - a.lot));
+    const q = onWay(w, a.d, u(a.d), wayAt), du = u(a.d + 0.5) - u(a.d - 0.5);
+    let hx = q.tx - q.tz * du, hz = q.tz + q.tx * du;
+    const hl = Math.hypot(hx, hz) || 1;
+    hx /= hl; hz /= hl;
+    const lift = snowAt(q.x, q.z);
+    a.lean += (Math.max(-0.5, Math.min(0.5, (-a.v * a.v * q.bend) / G)) - a.lean) * Math.min(1, dt * 5);
+    if (a.d >= w.len) { // (on the run now; the turns grow from nothing)
+      a.way = null; a.s = w.s + (a.d - w.len); a.ease = 0.02; a.aside = a.asideV = a.asideA = 0;
+      const { x, z } = q;
+      if (!step(a, 0)) return false;
+      a.ox = x - a.x; a.oz = z - a.z; a.x = x; a.z = z; a.y = lift;
+      return true;
+    }
+    a.x = q.x; a.z = q.z; a.y = lift;
+    const grade = groundHeight(a.x + hx, a.z + hz) - groundHeight(a.x, a.z);
+    Z.set(hx, grade, hz).normalize();
+    X.crossVectors(UP, Z).normalize();
+    Y.crossVectors(Z, X).addScaledVector(X, a.lean).normalize();
+    X.crossVectors(Y, Z).normalize();
+    a.basis[0].copy(X); a.basis[1].copy(Y); a.basis[2].copy(Z);
+    a.crouch = a.board ? 0.97 : 0.95; a.plant = 0;
+    a.fx = hx; a.fz = hz; a.fy = grade;
+    return true;
+  }
+  /** After a jump of the camera: whoever would be standing about by the lifts there already */
+  function peopleTheTops() {
+    for (const { id, x, z, open } of tops) {
+      if (Math.hypot(x - eye.x, z - eye.z) > 300 || !open()) continue;
+      const len = waysOf(id)[0]?.len || 0;
+      for (let k = 0; k < 5; k++) fromLift(id, { number: Math.floor(rand() * 900) + 1, side: rand() - 0.5, d: Math.min(len - 4, 5 + k * 4 + rand() * 2) });
+    }
+  }
+  let tops = [];
+  /** `list` [{ id, x, z, open() }]: the lifts' tops (js/main.js) */
+  const setLiftTops = (list) => { tops = list; };
+
   function step(a, dt, depth = 0) {
     const p = a.p;
+    if (a.ease < 1) a.ease = Math.min(1, a.ease + dt / 2.5);
     // Along the run at the skier's own pace; the turns across it
     let want = a.speed * a.pace;
     if (a.halt && (a.halt.t -= dt) <= 0) a.halt = null;
@@ -545,7 +641,7 @@ export function buildWinterSports(scene) {
       pace(a);
       if (!step(a, 0, depth + 1)) return false;
       // (gliding over from where the rider was: the offset fades out over the next seconds)
-      a.ox += fromX - a.x; a.oz += fromZ - a.z; a.x = fromX; a.z = fromZ; a.y = groundHeight(fromX, fromZ) + 0.24;
+      a.ox += fromX - a.x; a.oz += fromZ - a.z; a.x = fromX; a.z = fromZ; a.y = groundHeight(fromX, fromZ) + ON_PISTE;
       return true;
     }
     const decay = Math.exp(-dt * 0.7);
@@ -569,7 +665,7 @@ export function buildWinterSports(scene) {
     let hx = tmp.tx + rx * du, hz = tmp.tz + rz * du;
     const hl = Math.hypot(hx, hz) || 1;
     hx /= hl; hz /= hl;
-    a.y = groundHeight(a.x, a.z) + 0.24 - 0.18 * Math.max(0, Math.min(1, Math.abs(u) - a.p.half)); // (the piste is a ribbon 0.22 m over the terrain, js/ski-pistes.js)
+    a.y = groundHeight(a.x, a.z) + ON_PISTE - 0.21 * Math.max(0, Math.min(1, Math.abs(u) - a.p.half));
     // Pitched with the slope along the heading, leaning into the turn (the lateral acceleration against gravity)
     const grade = groundHeight(a.x + hx, a.z + hz) - groundHeight(a.x, a.z);
     Z.set(hx, grade, hz).normalize();
@@ -602,7 +698,7 @@ export function buildWinterSports(scene) {
 
   // --- Robbed of their skis or board (js/ski-theft.js) ---------------------------------------------------------------------
   const onFoot = []; // { look (the rider's), victim }
-  const snowAt = (x, z) => groundHeight(x, z) + 0.04 + 0.2 * (1 - deepSnowAt(x, z));
+  const snowAt = (x, z) => groundHeight(x, z) + 0.04 + (ON_PISTE - 0.04) * (1 - deepSnowAt(x, z));
   function walkers(dt, cam, bodies) {
     for (let i = onFoot.length - 1; i >= 0; i--) {
       const { victim: w } = onFoot[i];
@@ -652,6 +748,7 @@ export function buildWinterSports(scene) {
     // A jump of the camera (teleport, camera switch): repopulate around it anywhere, in sight or not
     const jumped = !lastCam || Math.hypot(cam.x - lastCam.x, cam.z - lastCam.z) > 300;
     lastCam = { x: cam.x, z: cam.z };
+    eye = cam;
     if (jumped) {
       for (const a of agents) a.active = false;
       populated = 0;
@@ -662,8 +759,9 @@ export function buildWinterSports(scene) {
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) nearbySamples += cells.get(`${cx + i},${cz + j}`)?.length || 0;
     const want = Math.min(MAX, Math.round(nearbySamples * 0.45 * out));
     const anew = clockJumped(wasOut, out, dt);
-    wasOut = out;
+    wasOut = out; wanted = want;
     if (anew) populated = 0;
+    if ((jumped || anew) && out > 0.3) peopleTheTops();
     const unseen = (x, y, z) => {
       if (Math.hypot(x - cam.x, z - cam.z) > 450) return true;
       sphere.center.set(x, y + 1, z);
@@ -691,8 +789,8 @@ export function buildWinterSports(scene) {
         if (!a.active) continue;
         a.phase = rand() * Math.PI * 2;
       }
-      if ((a.planT -= dt) <= 0) { a.planT = PLAN_EVERY; giveWay(a, bodies); }
-      if (!step(a, step_dt) || Math.hypot(a.x - cam.x, a.z - cam.z) > RADIUS + 150) {
+      if (!a.way && (a.planT -= dt) <= 0) { a.planT = PLAN_EVERY; giveWay(a, bodies); }
+      if (!(a.way ? glide(a, step_dt, bodies) : step(a, step_dt)) || Math.hypot(a.x - cam.x, a.z - cam.z) > RADIUS + 150) {
         // At the foot of a run that leads nowhere further, or out of the neighbourhood: off to the lift
         a.active = false;
         a.wait = 2 + rand() * 25;
@@ -735,7 +833,7 @@ export function buildWinterSports(scene) {
     const at = {};
     for (const p of runs) { p.stop = p.length - 2; if (rings.length) for (let s = 0; s < p.length; s += 4) { sampleRun(p, s, at); if (inside(at.x, at.z)) { p.stop = Math.max(4, s - 14); break; } } }
   };
-  const api = { group, update, keepOut, victims, onFoot, stats: () => ({ ...stats, triangles }) };
+  const api = { group, update, keepOut, victims, onFoot, fromLift, setLiftTops, stats: () => ({ ...stats, triangles }) };
   if (typeof window !== 'undefined') window.__winterSports = api; // (probe hook)
   return api;
 }

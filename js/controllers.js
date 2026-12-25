@@ -1527,7 +1527,7 @@ class ThirdPersonControllerManager {
     if (!seat) return;
     // (behind a funicular's car, at whose rear window one stands, from the start: its halls are deep enough, and its other
     // passengers are not made to be looked at from an arm's length)
-    const chair = seat.kind === 'chair', rail = seat.kind === 'funicular', far = chair ? 9 : seat.kind === 'gondola' || rail ? 12 : 16, near = chair ? 4.5 : rail ? 5.5 : 2.4;
+    const chair = seat.kind === 'chair', rail = seat.kind === 'funicular', tow = seat.kind === 'tow', far = chair ? 9 : tow ? 7.5 : seat.kind === 'gondola' || rail ? 12 : 16, near = chair ? 4.5 : tow ? 5.5 : rail ? 5.5 : 2.4;
     // (the speed as it goes, slow through the stations; hurried on, the lift's own)
     const at = (this._liftAt ??= new THREE.Vector3()).copy(e.position);
     e.position.set(seat.x, seat.y, seat.z);
@@ -1538,12 +1538,12 @@ class ThirdPersonControllerManager {
     if (!dt) e.speed = 0;
     else if (v < 15) e.speed += (v - e.speed) * Math.min(1, dt * 3); // (beyond: a jump behind a fade)
     e.label = this.lifts.label();
-    e.topSpeedKmh = chair ? 20 : 40;
+    e.topSpeedKmh = chair || tow ? 20 : 40;
     const out = Math.max(0, Math.min(1, (seat.along - (chair ? 6 : 4)) / 22)), k = dt > 0 ? 1 - Math.exp(-dt * 1.5) : 1;
     e.chaseDistance += (near + (far - near) * out - e.chaseDistance) * k;
     e.chaseYaw += ((rail ? 0.12 : 0.35) * out - e.chaseYaw) * k;
-    e.slopePitch += (-seat.climb * (chair ? 1 : rail ? 0.75 : 0.4) - e.slopePitch) * k; // (higher behind a cabin: through its window, not from under its floor)
-    e.chaseHeight = chair ? 1.2 : 1.7 + 1.1 * out;
+    e.slopePitch += (-seat.climb * (chair || tow ? 1 : rail ? 0.75 : 0.4) - e.slopePitch) * k; // (higher behind a cabin: through its window, not from under its floor)
+    e.chaseHeight = chair ? 1.2 : tow ? 2 : 1.7 + 1.1 * out;
     e.cameraTargetOffset.y = seat.pose === 'sit' ? 0.3 : 0.9;
     e.pov.forward = seat.pose === 'sit' ? 0.2 : 0.35;
     e.pov.eye = seat.pose === 'sit' ? 0.78 : 1.62;

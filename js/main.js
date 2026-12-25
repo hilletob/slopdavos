@@ -988,13 +988,15 @@ async function initApp() {
   controllerManager.setBuildingInteriors(liftColliders([...(cityBlocks.interiors || []).filter((b) => !replaced.has(b.id)), ...(landmarkBuildings.interiors || [])]));
   worldHooks.controllers = controllerManager; // (the cells built from now on hand their colliders over directly)
   if (!skipped('rhb')) controllerManager.setRailway(rhb); // the rhb mode drives one of the trains
-  // The lifts one can ride (js/lift-rides.js). `within`: the ride is skipped only to where the town is built (the mobile
-  // profile streams it in along the way; a jump beyond would have to reload the page, as a teleport does)
+  // The lifts one can ride (js/lift-rides.js)
   const lifts = createLiftRides({
     lines: liftLines({ loops: LIFT_CONTROLS, trams: TRAM_CONTROLS, funiculars: FUNICULAR_CONTROLS, nameOf: (id) => BERGBAHNEN.ropeways.find((r) => r.id === id)?.name }),
-    ground: groundHeight, within: (x, z) => inWorld(x, z, -250)
+    ground: groundHeight
   });
   controllerManager.setLifts(lifts, createLiftFigure(lifts));
+  // (whoever gets off a chair or a T-bar rides on down the run)
+  bergbahnen.onLeave?.((id, who) => winterSports.fromLift?.(id, who));
+  winterSports.setLiftTops?.([...LIFT_CONTROLS].filter(([, c]) => c.letGo && !c.tow?.quiet).map(([id, c]) => ({ id, x: c.letGo.x, z: c.letGo.z, open: c.running })));
   trafficBodies.push(controllerManager.snowcatTrafficBody); // the parked snow groomer is solid for the traffic
   // The cars that pull out of the bays along the streets and park in them (off: ?qset=skip:parkingTraffic)
   const parkingTraffic = skipped('parkingTraffic') ? null : createParkingTraffic({ traffic: trafficSystem, cm: controllerManager, trafficBodies });
@@ -1633,9 +1635,18 @@ async function initApp() {
   };
   // Missions (js/missions.js): their pins in the open world (Enter in a start circle), the list, ?mission=<id>
   const missions = buildMissions(scene, { controllerManager, cameraSystem, selectMode, setVehiclePanel, holdClock, releaseClock, mixWeather: (id, share) => weather.mix(id, share), strike: (metres) => lightning.strikeNow(cameraSystem.camera, 0, metres), fastForward, teleportXZ: teleportTo, savePlayerState, audio: audioSystem, trafficBodies, traffic: trafficSystem, vbd, world, mapSystem, actions, rhb, eventWorld });
+  /** After a jump along a lift the mobile profile's streets round the player are built anew, as on the way there
+   *  (js/world-stream.js): until they stand, a few seconds at most */
+  const townSettled = !world ? null : async () => {
+    for (const t0 = performance.now(); performance.now() - t0 < 6000;) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const { queued, busy } = world.info();
+      if (performance.now() - t0 > 900 && !queued && !busy) return;
+    }
+  };
   // Getting in and out (js/gta.js): the player on foot takes the vehicles standing about (on a first visit by the
   // Bahnhof Davos Platz)
-  gta = buildGta({ scene, controllerManager, touchControls, actions, selectMode, rhb, missions, mapSystem, savePlayerState, traffic: trafficSystem, vbd, trafficBodies, audio: audioSystem, lifts, veil: fastForward.behindVeil, cameraSystem });
+  gta = buildGta({ scene, controllerManager, touchControls, actions, selectMode, rhb, missions, mapSystem, savePlayerState, traffic: trafficSystem, vbd, trafficBodies, audio: audioSystem, lifts, veil: fastForward.behindVeil, settled: townSettled, cameraSystem });
   renderVehiclePanel(); // (a taken car, bus or quad ridden on from the save: its name in the cluster, not the van's)
   // the vehicles' interiors for the 'pov' camera (js/cockpit.js; lit by the sun and the sky alone, not by the lamps round the car)
   // (the navigation leads to where the mission wants one, else to the waypoint: js/cockpit-screens.js)

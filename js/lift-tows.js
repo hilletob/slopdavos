@@ -16,7 +16,8 @@ import { QUALITY } from './quality.js';
 export const LEAD = 3.2; // m the hanger is ahead of its riders: 32 to 40 degrees off the vertical under a rope 6 to 7 m up
 export const SEAT_Y = 0.8, SEAT_Z = -0.27, APART = 0.33; // the T behind their thighs: over the snow, behind their boots; m from the stem to each of them
 export const TILT = 0.3;
-const LOAD = 10.5, OFF = 7, LOW = 3; // m from the wheels to where they get on, off; m the rope has to be over the snow for it
+export const LOAD = 10.5; // m from the wheel to where they get on
+const OFF = 7, LOW = 3; // m from the top wheel to where they get off; m the rope has to be over the snow for it
 const LANE = 2.75, GATE = 4.8, GAP = 2.6, WAITING = 3; // the queue beside the track (js/missions-data-tbar.js lanePlace has the attendant's)
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v), smooth = (k) => { k = clamp01(k); return k * k * (3 - 2 * k); };
 
@@ -67,28 +68,30 @@ export function towedKit(side) {
 
 const luckOf = (n) => (n * 0.6180339) % 1, _p = {};
 /** How many ride hanger `en`, decided before they are in sight: a hanger in three goes up empty, one in six with one alone */
-export function towParty(en, share) { const l = luckOf(en.number); return (en.number * 0.7548777) % 1 >= share || l < 0.3 ? 0 : l < 0.45 ? 1 : 2; }
-/** `free(x, z)`: no house stands there. The line of a T-bar that carries riders, or null (the short practice lifts, the farmers' one with its bar every 200 m) */
+export function towParty(en, share, quiet = false) { const l = luckOf(en.number); return quiet || (en.number * 0.7548777) % 1 >= share || l < 0.3 ? 0 : l < 0.45 ? 1 : 2; }
+/** `free(x, z)`: no house stands there. The line of a T-bar that carries riders, or null (the short practice lifts). `off`:
+ *  where its hanger is as they let go; `quiet`: nobody but the player rides it (the farmers' one with its bar every 200 m) */
 export function towLine(r, line, free = () => true) {
-  if (r.kind === 'drag_lift' || line.up < 150 || line.spacing > 60) return null;
+  if (r.kind === 'drag_lift' || line.up < 150) return null;
   let top = line.up - OFF;
   for (; top > line.up * 0.7; top -= 2) { const q = line.at(top, _p); if (q.y - groundHeight(q.x, q.z) > LOW) break; }
   // the places in the queue that no house stands on
   const q = line.at(LOAD, _p), l = Math.hypot(q.dx, q.dz), dx = q.dx / l, dz = q.dz / l;
   let waiting = 0;
   while (waiting < WAITING) { const on = -(GATE - 0.5) - waiting * GAP; if (![-0.9, 0.9].every((a) => [-0.9, 0.9].every((b) => free(q.x + dx * (on + a) - dz * (LANE + b), q.z + dz * (on + a) + dx * (LANE + b))))) break; waiting++; }
-  return { ...line, top, waiting };
+  return { ...line, top, waiting, off: top - LEAD, quiet: line.spacing > 60 };
 }
 /**
  * Where hanger `en` has its bar and its riders. `line`: towLine's { up: the up rope's length, top: where they let go, len: the loop's, spacing, at(s, out): the up
- * rope }, `u`: m along the loop, `put(x, y, z, yaw, pitch, side, number)` once a rider
+ * rope }, `u`: m along the loop, `put(x, y, z, yaw, pitch, side, number)` once a rider. `en.riders` -1: the player alone (js/lift-rides.js; drawn by
+ * js/lift-figure.js), `en.away`: they have let go and are the runs' skiers now (js/winter-sports.js)
  */
 export function towRide(line, en, u, put) {
-  const h = (u > line.len - (WAITING + 1) * line.spacing ? u - line.len : u) - LOAD, n = en.riders, last = line.top - LOAD - LEAD;
+  const h = (u > line.len - (WAITING + 1) * line.spacing ? u - line.len : u) - LOAD, mine = en.riders < 0, n = mine ? 1 : en.riders, last = line.top - LOAD - LEAD;
   en.bar = null;
   if (!n || h > last + 24) return;
   const at = (s) => line.at(Math.max(0, Math.min(line.up, s)), _p), both = (x, z, yaw, wide, pitch) => {
-    for (let i = 0; i < n; i++) { const e = i ? -1 : 1, px = x + Math.cos(yaw) * wide * e, pz = z - Math.sin(yaw) * wide * e; put(px, groundHeight(px, pz), pz, yaw, pitch, e, en.number * 7 + i * 3 + 1); }
+    for (let i = mine ? n : 0; i < n; i++) { const e = i ? -1 : 1, px = x + Math.cos(yaw) * wide * e, pz = z - Math.sin(yaw) * wide * e; put(px, groundHeight(px, pz), pz, yaw, pitch, e, en.number * 7 + i * 3 + 1); }
   };
   const bar = (x, z, yaw, k, hanger) => {
     const o = (en.own ||= {}), y = groundHeight(x, z) + SEAT_Y, bx = x + Math.sin(yaw) * SEAT_Z, bz = z + Math.cos(yaw) * SEAT_Z;
@@ -115,6 +118,7 @@ export function towRide(line, en, u, put) {
   }
   // off at the top: the bar is wound in, they ski away to the side
   if (off < 3) { const b = at(s), g = { ...at(Math.min(line.up, LOAD + h)) }; bar(b.x, b.z, yaw, 1 - smooth(off / 3), g); en.bar.tilt = TILT * (1 - off / 3); }
+  if (en.away) return;
   const e = at(LOAD + last - LEAD), ey = Math.atan2(e.dx, e.dz), a = Math.min(1, off / 9) * 0.9, d = off;
   both(e.x + Math.sin(ey - a * 0.6) * d, e.z + Math.cos(ey - a * 0.6) * d, ey - a, APART + off * 0.05, 0.05);
 }

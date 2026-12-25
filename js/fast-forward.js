@@ -32,7 +32,7 @@ export function buildFastForward({ clock, apply, button, popover, closePopovers 
     veil.classList.add('is-on');
     await wait(FADE_MS);
     await nextFrames(); // (the black is on screen before the work holds up the main thread)
-    try { fn(); } catch (error) { console.warn('[fast-forward]', error); }
+    try { await fn(); } catch (error) { console.warn('[fast-forward]', error); }
     await nextFrames(); // (... and the frames of the new time are drawn before it lifts)
     veil.classList.remove('is-on');
     await wait(FADE_MS);

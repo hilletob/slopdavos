@@ -9,7 +9,7 @@ import { nightGlow } from './building-kit.js';
 import { isWinter, onSeasonChange } from './season.js';
 import { Kit, STEEL, liftMaterial } from './lift-parts.js';
 import { CHAIR_STYLES, SEAT, chairKit, chairStyle, riderKit, tbarBarKit, tbarCordKit, tbarKit } from './lift-chairs.js';
-import { barMatrices, towLine, towParty, towRide, towedKit } from './lift-tows.js';
+import { APART, LEAD, barMatrices, towLine, towParty, towRide, towedKit } from './lift-tows.js';
 import { GONDOLA_DROP, cabinDropOf, cabinId, cabinKit } from './lift-cabins.js';
 import { PYLONS, pylonKit, pylonType, trainKit } from './lift-pylons.js';
 import { STATION_H, chairStation, stationBoxes, stationStyle } from './lift-stations.js';
@@ -210,6 +210,14 @@ function showPool({ mesh }, n) {
   if (mesh.geometry.attributes.pose) mesh.geometry.attributes.pose.needsUpdate = true;
 }
 
+// Where a chair or a T-bar lets go of its riders: LIFT_CONTROLS' `letGo` { x, z, dx, dz (the way on), on: m straight ahead, out of the
+// next one's way } (tools/build-lift-exits.mjs looks for the ways onto the runs from there)
+const UP_AT = 2.5; // m before a chair lift's wheel, where one stands up
+function letGo(r, line, s, on) {
+  const p = at(line, s, {}), l = Math.hypot(p.dx, p.dz) || 1;
+  LIFT_CONTROLS.get(r.id).letGo = { x: p.x, z: p.z, dx: p.dx / l, dz: p.dz / l, on };
+}
+
 export function buildRopeways(group, { supportsOf, gauges, sags, terminals, ropes: more = [], covers: liftCovers = [] }) {
   const ropes = [...more], pylons = [], movers = [], stations = [], colliders = [];
   const farOf = new Map(), pools = new Map();
@@ -305,7 +313,9 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
     const set = farSet(group, far(id, () => kit(false)), vehicleMaterial(), entries, sphere, pool(id, () => kit(true)), zone);
     set.mesh.castShadow = !isTbar(r);
     if (r.kind === 'chair_lift') set.seats = CHAIR_STYLES[id].seats;
-    if (isTbar(r)) { set.out = pool('tbar out', () => tbarKit(true, true)); set.tow = towLine(r, { up: right.len, len: loop.len, spacing, at: (s, out) => at(right, s, out), clock }, (x, z) => !houses.some((b) => inFlatRing(b.ring, x, z))); }
+    if (r.kind === 'chair_lift') letGo(r, right, right.len - UP_AT, UP_AT + gauge / 2 + 2.5);
+    if (isTbar(r)) { set.out = pool('tbar out', () => tbarKit(true, true)); set.tow = towLine(r, { up: right.len, len: loop.len, spacing, at: (s, out) => at(right, s, out), clock }, (x, z) => !houses.some((b) => inFlatRing(b.ring, x, z))); if (set.tow) { LIFT_CONTROLS.get(r.id).tow = set.tow; letGo(r, right, set.tow.off - LEAD, 4); } }
+    set.id = r.id;
     if (!allYear(r)) set.stored = () => !isWinter() && clock.speed === speed; // (unless a mission has taken the lift over: js/missions-resort.js)
     sets.push(set);
   }
@@ -327,7 +337,10 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
   /** How many of the day's skiers are out (js/day-cycle.js skiersOut, 0 .. 1): each chair is filled by it as it leaves the
    *  valley, so that the evening's last ones finish their ride. `anew`: the clock has jumped, all of them at once */
   const setSkiers = (share, anew = false) => { crowd.share = share; crowd.anew ||= anew; };
-  return { update, colliders, setSkiers };
+  /** `fn(lift id, { number, side (m to the right of the seat's middle), speed })` as somebody gets off at the top within LEAVE_WITHIN of
+   *  the camera (js/winter-sports.js: the skier who rides on down the run); it gives back whether it has taken them */
+  const onLeave = (fn) => { crowd.leave = fn; };
+  return { update, colliders, setSkiers, onLeave };
 }
 
 function farSet(group, geometry, material, entries, sphere, near, zone = 0) {
@@ -345,7 +358,7 @@ const firstOf = new Map();
 // Every cabin and chair of the valley is placed along its rope: the biggest item of a frame's JavaScript when all of them
 // moved every frame. Those within NEAR_UPDATE of `focus` (the camera) do; the others every fourth frame, a quarter of them
 // at a time: a chair a kilometre off moves well under half a metre in between.
-const NEAR_UPDATE = 900;
+const NEAR_UPDATE = 900, LEAVE_WITHIN = 500;
 function updateVehicles(sets, pools, riders, probe, crowd, tows) {
   const barAt = new THREE.Matrix4(), cordAt = new THREE.Matrix4(), towed = { bars: 0, sides: [0, 0] };
   const m = new THREE.Matrix4(), chair = new THREE.Matrix4(), seat = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -370,10 +383,12 @@ function updateVehicles(sets, pools, riders, probe, crowd, tows) {
         const swing = en.sway ? Math.max(-0.08, Math.min(0.08, en.sway() * 0.06)) + Math.sin(time * 0.9 + en.phase) * 0.006 : Math.sin(time * 1.3 + i * 1.7) * 0.02 * free;
         en.yaw = Math.atan2(probe.dx, probe.dz); en.pitch = swing + (en.kick?.() || 0); en.climb = Math.atan2(probe.dy, Math.hypot(probe.dx, probe.dz)); en.open = zone ? 1 - Math.max(0, Math.min(1, (probe.end - zone * 0.8) / 14)) : 0;
         const up = !probe.down && probe.end > 2.5;
+        const leaves = set.seats && en.up && !up && !anew && !en.taken ? en.riders : 0;
         if (set.seats && (up !== en.up || anew)) en.riders = up ? boarding(en, set) : 0;
         en.up = up;
         const d = near && focus ? Math.hypot(en.px - focus.x, en.py - focus.y, en.pz - focus.z) : Infinity;
-        if (set.tow && !set.tow.clock.worked) ride(set.tow, en, i, d, anew);
+        if (leaves && d < LEAVE_WITHIN) for (let k = 0, from = firstSeat(en, set, leaves); k < leaves; k++) crowd.leave?.(set.id, { number: riderNumber(en, k), side: ((set.seats - 1) / 2 - from - k) * 0.5, speed: 1.2 });
+        if (set.tow && !set.tow.clock.worked) ride(set, en, i, d, anew);
         if (d < NEAR) { en.d = d; en.set = set; en.i = i; (en.bar ? set.out : near).near.push(en); if (en.bar) en.pitch = en.bar.tilt || 0; }
         e.set(en.pitch, en.yaw, 0);
         mesh.setMatrixAt(i, m.compose(pos.set(en.px, en.py, en.pz), q.setFromEuler(e), one));
@@ -402,9 +417,14 @@ function updateVehicles(sets, pools, riders, probe, crowd, tows) {
     showPool(tows.bars, towed.bars); showPool(tows.cords, towed.bars); showPool(tows.left, towed.sides[0]); showPool(tows.right, towed.sides[1]);
   };
   // The T-bars' ordinary traffic (js/lift-tows.js): who rides is settled on the way down, out of sight
-  function ride(tow, en, i, d, anew) {
+  function ride(set, en, i, d, anew) {
+    const { tow } = set;
     const u = (tow.clock.t + i * tow.spacing) % tow.len;
-    if (anew || (u > tow.up + 20 && u < tow.len - 5 * tow.spacing)) en.riders = isWinter() && !en.taken ? towParty(en, crowd.share) : 0;
+    if (anew || (u > tow.up + 20 && u < tow.len - 5 * tow.spacing)) en.riders = isWinter() ? towParty(en, crowd.share, tow.quiet) : 0;
+    if (en.taken) en.riders = -1; else if (en.riders < 0 && u < tow.off) en.riders = 0; // (the player's bar, wound in once they have let go of it)
+    if (u < tow.off || u > tow.off + 24) en.away = false;
+    else if (en.riders > 0 && !en.off && !anew && d < LEAVE_WITHIN) for (let k = 0; k < en.riders; k++) en.away = !!crowd.leave?.(set.id, { number: riderNumber(en, k), side: k ? APART : -APART, speed: tow.clock.speed }) || en.away;
+    en.off = u >= tow.off && u <= tow.off + 24;
     if (d < NEAR + 20) towRide(tow, en, u, stand); else en.bar = null;
   }
   function stand(x, y, z, yaw, pitch, side, number) {
@@ -426,12 +446,14 @@ function updateVehicles(sets, pools, riders, probe, crowd, tows) {
     const luck = luckOf(en, set);
     return luck < 0.42 ? 0 : 1 + Math.floor(((luck - 0.42) / 0.58) * set.seats);
   }
+  function riderNumber(en, i) { return en.number * 7 + i * 3 + 1; } // (their clothes)
+  function firstSeat(en, set, n) { return Math.floor((set.seats - n) * ((luckOf(en, set) * 7.3) % 1) + 0.5); }
   function luckOf(en, set) { return (en.number * 0.6180339 + set.entries.length * 0.37) % 1; }
   function seatRiders(en, chair, count) {
-    const seats = en.set.seats, luck = luckOf(en, en.set), n = en.riders, pose = riders.mesh.geometry.attributes.pose, from = Math.floor((seats - n) * ((luck * 7.3) % 1) + 0.5);
+    const seats = en.set.seats, n = en.riders, pose = riders.mesh.geometry.attributes.pose, from = firstSeat(en, en.set, n);
     for (let i = 0; i < n && count < riders.max; i++, count++) {
       riders.mesh.setMatrixAt(count, seat.makeTranslation((from + i - (seats - 1) / 2) * 0.5, SEAT.y, SEAT.z).premultiply(chair));
-      pose.setXYZW(count, 1, 0, 0, en.number * 7 + i * 3 + 1);
+      pose.setXYZW(count, 1, 0, 0, riderNumber(en, i));
     }
     return count;
   }
