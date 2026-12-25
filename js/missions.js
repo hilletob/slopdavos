@@ -150,7 +150,7 @@ export function buildMissions(scene, hooks) {
   const manager = new MissionManager({
     getMission,
     createRun: (def, opts) => {
-      const run = new MissionRun(scene, def, { ...hooks, missions: manager, progress, wallet, flashPoints: (n, anchor) => world?.flashPoints(n, anchor), flashFrancs: (n, anchor) => world?.flashFrancs(n, anchor) }, opts);
+      const run = new missionParts.MissionRun(scene, def, { ...hooks, missions: manager, progress, wallet, flashPoints: (n, anchor) => world?.flashPoints(n, anchor), flashFrancs: (n, anchor) => world?.flashFrancs(n, anchor) }, opts);
       globalThis.__slopdavosMission = run; // (test hooks: tools/probe scripts drive the mission through it)
       return run;
     },
@@ -1340,3 +1340,6 @@ Object.assign(FEATURES, REANIMATION_FEATURES); // the heart alarm in the Sertig:
 Object.assign(FEATURES, OELWEHR_FEATURES); // the oil on the Davosersee: the workboat, the boom, the skimmer (js/missions-oelwehr.js)
 Object.assign(FEATURES, DREHLEITER_FEATURES); // the turntable ladder: the basket, the people on the balconies (js/missions-drehleiter.js)
 Object.assign(FEATURES, FONDUE_FEATURES); // the Drupal Mountain Camp's Fondue Night (js/missions-fondue.js)
+
+/** What a mission is run with, looked up at each start: tools/dev-hot.mjs hangs an edited module's parts in while the game runs */
+export const missionParts = { MissionRun, FEATURES };

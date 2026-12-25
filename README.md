@@ -76,6 +76,11 @@ npm install && npm test
 
 A WebGPU-capable browser is needed (recent Chrome, Edge or Safari).
 
+With `tools/serve.py`, edited missions, events, German texts and styles are taken into the running game (a note at the
+bottom right says so; Shift+R starts the mission or event again with them, `?hot=auto` does it by itself, scripts call
+`await __slopdavosHot.take()`). What the town is built from (terrain, streets, traffic, controllers) needs a reload, which
+`play.html?fast` shortens. Neither is part of the live game.
+
 ## Data
 
 The generated data is committed (`js/davos-geodata.js`, `data/davos-terrain.bin`, `data/davos-surroundings.bin`,

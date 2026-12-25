@@ -2732,6 +2732,9 @@ const missionIntros = [
   ['A school morning at the SAMD', 'Ein Schulmorgen an der SAMD, der Schweizerischen Alpinen Mittelschule an der Guggerbachstrasse. Gian und Mätti, zwei Internatsschüler mit nichts Besserem zu tun, schleichen sich in der grossen Pause aufs Flachdach. Geh zur Seitentür bei der Einfahrt, dann leg dich an die Brüstung: Unten ist der Pausenhof voll. Das Fadenkreuz bewegst du mit der Maus, durch Ziehen oder mit W/A/S/D; halt die Taste oder die Leertaste zum Aufziehen (grösser: mehr Punkte, langsamer aus dem Mund), lass los, und er fällt. Er fällt zwei Sekunden lang: Halte bei den Leuten vor und achte auf den Wind (der Pfeil). Der Rektor gibt am meisten, der Velofahrer ist schnell. Finger weg vom Hund, vom Chindsgi-Kind und von der Hausmutter. Jeder Treffer lässt den Hof hochschauen: Halte C zum Abtauchen, bis es sich beruhigt, sonst kommt der Hausmeister durch die Dachluke. Nach 2:30 läutet die Glocke.'],
 ];
 
+/** The two tables (tools/dev-hot.mjs puts edited texts in while the game runs) */
+export const phrases = { enToDe, missionIntros };
+
 const sourceText = new WeakMap();
 const sourceAttributes = new WeakMap();
 const translatedText = new WeakMap();

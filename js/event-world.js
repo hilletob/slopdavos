@@ -121,6 +121,10 @@ export function createEventWorld({ scene, sets, roads, controllers, traffic = nu
       onChange(now);
       return true;
     },
+    /** Puts the set that stands up anew (tools/dev-hot.mjs: its module was edited while the game runs) */
+    rebuild(total) { takeDown(); key = ''; now = null; return world.apply(total); },
+    /** The id of the event whose set is built, shown or not */
+    get standing() { return now?.event.id ?? null; },
     /** A mission that is not the event's own begins (true) or is over (false) */
     suspend(on) {
       if (on === suspended) return;
