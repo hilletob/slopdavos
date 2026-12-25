@@ -491,7 +491,7 @@ export const MARSHAL_MISSION = {
         if (!g) return { done: false, progress: 0, text: 'The first cars are turning in …', target: null, hint: null };
         return { done: g.done, progress: g.t / MARSHAL.length, text: msg('{pts} pts · {n} parked · {clock}', '{pts} Pkt. · {n} geparkt · {clock}', { pts: Math.max(0, g.score), n: g.good + g.crooked, clock: fmtClock(MARSHAL.length - g.t) }), target: null,
           // (what to do now: the skiers first, then the car in hand, to a side whose arrows are green)
-          hint: g.cross.state !== 'idle' ? 'Skiers crossing: stop the car (↓ / Space)' : marshalActive(g) ? 'Wave the car to free bays: ← / ↑ / →' : null };
+          hint: g.cross.state !== 'idle' ? msg('Skiers crossing: stop the car!', 'Skifahrer queren: Halt das Auto an!') : null };
       }
     }
   ]

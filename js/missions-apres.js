@@ -8,12 +8,14 @@ import { live } from './police-kit.js';
 import { msg } from './messages.js';
 import { t as tr } from './i18n.js';
 import { el } from './dom.js';
+import { place, setText } from './hud-kit.js';
 
 // js/missions-apres.js
 // The runtime of the party at the Bolgenschanze (js/missions-data-apres.js has the rules): the hut and its DJ from
 // js/missions-fun.js, the player in front of the stage and the two dancers on it as real figures (js/mission-people.js)
 // who do the moves with their whole body, the crowd that does what the player does, more of it the better it goes; the
 // notes come down three lanes. The clock is the music's.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, k) => a + (b - a) * k;
 const UP = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion(), _c = new THREE.Color();
@@ -37,17 +39,18 @@ function bodyOf(move, age, low, bounce) {
   return { pose, air: move === 'J' && age < 0.36 ? 0.27 * Math.sin((age / 0.36) * Math.PI) * (1 - low) : 0 };
 }
 
+// (the lanes stand in the dock, beside the player where there is room; the moves have a colour each)
 const CSS = `
-.apr { position: fixed; left: 62%; bottom: calc(66px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 13; width: 330px; height: 46vh; pointer-events: none; } .apr[hidden] { display: none; }
-.apr-lane { position: absolute; top: 0; bottom: 0; width: 33.33%; background: linear-gradient(180deg, rgba(10, 10, 18, 0), rgba(10, 10, 18, 0.55) 45%); border-left: 1px solid rgba(255, 255, 255, 0.1); box-sizing: border-box; }
-.apr-hit { position: absolute; left: 50%; bottom: 8px; width: 76px; height: 54px; margin-left: -38px; border-radius: 14px; box-sizing: border-box; border: 3px solid rgba(255, 255, 255, 0.5); background: rgba(10, 10, 18, 0.55); display: grid; place-items: center; font: 900 26px/1 system-ui, sans-serif; color: rgba(255, 255, 255, 0.6); transition: background 0.1s, border-color 0.1s; } .apr-hit small { font: 700 10px/1 system-ui, sans-serif; opacity: 0.8; }
-.apr-hit.is-perfect { background: #ffc83d; border-color: #fff2c4; color: #201600; } .apr-hit.is-good { background: #1f9d6b; border-color: #b9f5d8; color: #fff; } .apr-hit.is-bad { background: #a8322a; border-color: #ffb0a6; color: #fff; }
-.apr-n { position: absolute; bottom: 8px; width: 72px; height: 50px; margin-left: -36px; border-radius: 13px; display: grid; place-items: center; font: 900 27px/1 system-ui, sans-serif; color: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(255, 255, 255, 0.55); will-change: transform; } .apr-n[hidden] { display: none; }
-.apr-n[data-m=L] { background: #2f7fe0; } .apr-n[data-m=J] { background: #e8751a; } .apr-n[data-m=R] { background: #c83aa0; } .apr-n[data-m=Q] { background: #3a3d4a; width: 96%; left: 2%; margin: 0; font-size: 24px; letter-spacing: 6px; } .apr-n.is-show { opacity: 0.4; box-shadow: none; }
-.apr-say { position: absolute; left: 50%; top: -6px; transform: translate(-50%, -100%); white-space: nowrap; padding: 7px 16px; border-radius: 12px; background: rgba(10, 10, 18, 0.8); font: 800 19px/1.1 system-ui, sans-serif; color: #fff; } .apr-say.is-show { background: #2f7fe0; } .apr-say.is-answer { background: #ffc83d; color: #201600; } .apr-say.is-squat { background: #e0442e; } .apr-say[hidden] { display: none; }
-.apr-down { position: absolute; left: 0; right: 0; bottom: 8px; height: 54px; border-radius: 14px; background: rgba(10, 10, 18, 0.85); box-shadow: inset 0 0 0 3px #e0442e; overflow: hidden; display: grid; place-items: center; font: 900 19px/1 system-ui, sans-serif; color: #fff; } .apr-down[hidden] { display: none; } .apr-down > i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: rgba(224, 68, 46, 0.65); transform-origin: left; } .apr-down > span { position: relative; } .apr-down.is-now { box-shadow: inset 0 0 0 4px #ffe14f; }
-@media (max-width: 900px), (max-height: 520px) { .apr { left: 61%; width: 240px; height: 56vh; bottom: calc(10px + env(safe-area-inset-bottom)); } .apr-hit { width: 62px; height: 44px; margin-left: -31px; font-size: 20px; } .apr-n { width: 58px; height: 40px; margin-left: -29px; font-size: 21px; } .apr-say { font-size: 14px; padding: 5px 11px; } .apr-hit small { display: none; } .apr-down { height: 44px; font-size: 15px; } }
-@media (max-width: 560px) { .apr { left: 50%; bottom: 34%; height: 34vh; } }
+.apr { position: relative; left: 12vw; width: 300px; } .apr-lanes { position: relative; height: 44vh; }
+.apr-lane { position: absolute; top: 0; bottom: 0; width: 33.33%; } .apr-lane + .apr-lane { border-left: 1px solid var(--glass-border); }
+.apr-hit { position: absolute; left: 50%; bottom: 0; width: 76px; height: 54px; margin-left: -38px; border-radius: var(--r-ctl); box-sizing: border-box; border: 2px solid rgba(255, 255, 255, 0.5); background: var(--glass-strong); display: grid; place-content: center; justify-items: center; gap: 3px; font-size: var(--t-4); font-weight: 750; line-height: 1; color: var(--text-2); transition: background 0.1s, border-color 0.1s; } .apr-hit small { font-size: var(--t-1); font-weight: 600; }
+.apr-hit.is-perfect { background: var(--taxi); border-color: #fff; color: var(--taxi-ink); } .apr-hit.is-good { background: var(--ok); border-color: #fff; color: #08210f; } .apr-hit.is-bad { background: var(--bad); border-color: #fff; color: #2c0a06; }
+.apr-n { position: absolute; bottom: 2px; width: 72px; height: 50px; margin-left: -36px; border-radius: 9px; display: grid; place-items: center; font-size: var(--t-4); font-weight: 750; color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 0 0 1.5px rgba(255, 255, 255, 0.55); will-change: transform; } .apr-n[hidden] { display: none; }
+.apr-n[data-m=L] { background: #2f7fe0; } .apr-n[data-m=J] { background: #d96a14; } .apr-n[data-m=R] { background: #c83aa0; } .apr-n[data-m=Q] { background: #3a3d4a; width: 96%; left: 2%; margin: 0; } .apr-n.is-show { opacity: 0.45; box-shadow: none; }
+.apr-say { width: max-content; max-width: 100%; margin: 0 auto 8px; padding: 5px 12px; border-radius: var(--r-ctl); background: var(--glass-strong); font-size: var(--t-3); font-weight: 700; } .apr-say.is-answer { background: var(--taxi); color: var(--taxi-ink); } .apr-say.is-squat { color: var(--bad); }
+.apr-down { position: absolute; left: 0; right: 0; bottom: 0; height: 54px; border-radius: var(--r-ctl); background: var(--glass-strong); box-shadow: inset 0 0 0 2px var(--bad); overflow: hidden; display: grid; place-items: center; font-size: var(--t-3); font-weight: 750; } .apr-down > i { position: absolute; inset: 0; background: color-mix(in srgb, var(--bad) 55%, transparent); transform-origin: left; } .apr-down > span { position: relative; } .apr-down.is-now { box-shadow: inset 0 0 0 3px var(--taxi); }
+.is-compact .apr { left: 0; width: 228px; } .is-compact .apr-lanes { height: 26vh; } .is-compact .apr-hit { width: 66px; height: 40px; margin-left: -33px; } .is-compact .apr-hit small { display: none; } .is-compact .apr-n { width: 62px; height: 36px; margin-left: -31px; font-size: 17px; } .is-compact .apr-n[data-m=Q] { width: 96%; margin: 0; } .is-compact .apr-down { height: 40px; }
+.is-compact.is-short .apr { left: 6vw; } .is-short .apr-lanes { height: 50vh; } body.mission-own-controls.is-compact.is-short:has(.apr):has(.touch-action:not([hidden])) #hud-dock { bottom: 22px; }
 `;
 const SIGN = { L: '◀', J: '▲', R: '▶', Q: '???' };
 
@@ -56,11 +59,10 @@ const apres = {
     styleOnce('apres-css', CSS);
     const w = run.apr = { room: null, band: null, fx: {}, T: 0, down: false };
     w.hud = rescueHud(run, [{ id: 'party', label: 'The hut dances', colour: '#ff9a3c' }]);
-    const H = w.H = { root: el('div', 'apr'), hits: {}, notes: [], say: el('div', 'apr-say'), down: el('div', 'apr-down'), bar: el('i'), word: el('span') };
-    LANES.forEach((m, i) => { const lane = el('div', 'apr-lane'), hit = el('div', 'apr-hit'), k = el('small', null, { L: 'A', J: 'Space', R: 'D' }[m]); lane.style.left = `${i * 33.33}%`; hit.append(el('span', null, SIGN[m]), k); lane.append(hit); H.root.append(lane); H.hits[m] = hit; });
-    for (let i = 0; i < 16; i++) { const n = el('div', 'apr-n'); n.hidden = true; H.root.append(n); H.notes.push(n); }
-    H.down.append(H.bar, H.word); H.down.hidden = true; H.root.append(H.down, H.say); H.root.hidden = true;
-    document.body.append(H.root);
+    const H = w.H = { root: place('dock', el('div', 'apr'), 'act'), lanes: el('div', 'apr-lanes'), hits: {}, notes: [], say: el('div', 'apr-say'), down: el('div', 'apr-down'), bar: el('i'), word: el('span') };
+    LANES.forEach((m, i) => { const lane = el('div', 'apr-lane'), hit = el('div', 'apr-hit'), k = el('small', null, { L: 'A', J: 'Space', R: 'D' }[m]); lane.style.left = `${i * 33.33}%`; hit.append(el('span', null, SIGN[m]), k); lane.append(hit); H.lanes.append(lane); H.hits[m] = hit; });
+    for (let i = 0; i < 16; i++) { const n = el('div', 'apr-n'); n.hidden = true; H.lanes.append(n); H.notes.push(n); }
+    H.down.append(H.bar, H.word); H.down.hidden = true; H.lanes.append(H.down); H.root.append(H.say, H.lanes); H.root.hidden = true;
     run.cleanups.push(() => H.root.remove());
     run.listen(window, 'keyup', (e) => { if (e.code === 'KeyS' || e.code === 'ArrowDown') apres.up(run, e.timeStamp); }, { capture: true });
     run.listen(window, 'blur', () => { if (w.down) apres.up(run); });
@@ -125,7 +127,7 @@ const apres = {
     const g = run.state.game, part = () => apresPart(g, apres.time(run));
     w.off = [run.button('up', null), run.button('use', null), run.actions([
       { id: 'a-right', primary: true, label: 'Right', glyph: '▶', keys: ['KeyD'], kbd: ['D'], keyboard: false, pad: 'right', when: () => part() !== 'squat', run: () => apres.tap(run, 'R') },
-      { id: 'a-jump', primary: true, label: 'Jump', glyph: '▲', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => part() !== 'squat', run: () => apres.tap(run, 'J') },
+      { id: 'a-jump', role: 'act', label: 'Jump', glyph: '▲', keyboard: false, when: () => part() !== 'squat', run: () => apres.tap(run, 'J') },
       { id: 'a-left', primary: true, label: 'Left', glyph: '◀', keys: ['KeyA'], kbd: ['A'], keyboard: false, pad: 'left', when: () => part() !== 'squat', run: () => apres.tap(run, 'L') },
       { id: 'a-down', kind: 'hold', primary: true, label: 'Down', glyph: '▼', keys: ['KeyS'], kbd: ['S'], keyboard: false, pad: 'b', when: () => part() === 'squat' || w.down, run: (on) => (on ? apres.down(run) : apres.up(run)) }
     ], { replace: true })];
@@ -235,7 +237,7 @@ const apres = {
   lanes(run, t) {
     const w = run.apr, g = run.state.game, H = w.H, C = g.chart;
     if (!live(run)) return;
-    const high = H.high ||= H.root.clientHeight || 400;
+    const high = H.high ||= H.lanes.clientHeight || 400;
     if (w.highT !== innerHeight) { w.highT = innerHeight; H.high = 0; }
     let k = 0;
     const put = (at, move, cls) => {
@@ -243,7 +245,7 @@ const apres = {
       const m = cls === 'echo' ? 'Q' : move, key = `${m}${cls}`;
       n.hidden = false;
       if (n.key !== key) { n.key = key; n.dataset.m = m; n.textContent = m === 'Q' ? '?' : SIGN[m]; n.className = `apr-n${cls === 'show' ? ' is-show' : ''}`; if (m !== 'Q') n.style.left = `${(LANES.indexOf(m) + 0.5) * 33.33}%`; else n.style.left = ''; }
-      n.style.transform = `translateY(${(-((at - t) / AHEAD) * (high - 60)).toFixed(1)}px)`;
+      n.style.transform = `translateY(${(-((at - t) / AHEAD) * (high - 52)).toFixed(1)}px)`;
     };
     for (const n of C.shows) if (n.t > t - 0.05 && n.t < t + AHEAD) put(n.t, n.move, 'show');
     for (let i = Math.max(0, g.next - 1); i < C.notes.length && C.notes[i].t < t + AHEAD; i++) if (!g.judged[i] && C.notes[i].t > t - 0.14) put(C.notes[i].t, C.notes[i].move, C.notes[i].echo >= 0 ? 'echo' : 'note');
@@ -252,7 +254,7 @@ const apres = {
     H.down.hidden = !s;
     if (s) {
       const f = clamp((t - s.from) / (s.to - s.from), 0, 1), word = tr(!g.down ? 'Hold: down!' : s.to - t < 0.25 ? 'NOW!' : 'Stay down …');
-      H.bar.style.transform = `scaleX(${f.toFixed(3)})`; if (H.word.textContent !== word) H.word.textContent = word; H.down.classList.toggle('is-now', g.down && s.to - t < 0.25);
+      H.bar.style.transform = `scaleX(${f.toFixed(3)})`; setText(H.word, word); H.down.classList.toggle('is-now', g.down && s.to - t < 0.25);
     }
     const part = w.part, say = t < 0 ? 'The DJ counts in' : part === 'show' ? 'Watch the stage!' : part === 'answer' ? 'Your turn, from memory!' : part === 'squat' ? 'Everybody down!' : '';
     H.say.hidden = !say;

@@ -5,7 +5,7 @@ import { MineAudio } from './mine-audio.js';
 import { OreView } from './missions-mine-ore.js';
 import { TourView } from './missions-mine-tour.js';
 import { Cast } from './mission-people.js';
-import { styleOnce } from './missions-blaulicht.js';
+import { choiceCards, speech } from './hud-kit.js';
 import { live } from './police-kit.js';
 import { getLanguage } from './i18n.js';
 import { el } from './dom.js';
@@ -15,14 +15,7 @@ import { el } from './dom.js';
 // missions, def.mine.kind 'ore' | 'tour'): the adit's portal in the world (built for the run only), Jöri waiting at it on the
 // tour, and what is played behind it, js/missions-mine-ore.js or js/missions-mine-tour.js, made when the player steps in and
 // gone when they are out again. Here too are Jöri's words and his questions at the bottom of the picture.
-
-const CSS = `
-.mine-say, .mine-quiz { position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 14; width: min(540px, calc(100vw - 32px)); box-sizing: border-box; background: rgba(14, 10, 6, 0.88); border: 1px solid rgba(255, 200, 120, 0.35); border-radius: 14px; padding: 11px 16px; color: #f6ead2; font: 500 16px/1.4 Inter, system-ui, sans-serif; }
-.mine-say { pointer-events: none; opacity: 0; transition: opacity 0.25s; } .mine-say.is-on { opacity: 1; } .mine-quiz { z-index: 15; } .mine-quiz[hidden] { display: none; } .mine-say b, .mine-quiz b { color: #ffc46a; margin-right: 7px; }
-.mine-quiz div { display: flex; gap: 8px; margin-top: 9px; } .mine-quiz button { flex: 1; min-height: 44px; border: 1px solid rgba(255, 200, 120, 0.55); background: rgba(255, 196, 106, 0.14); color: #ffe6ba; border-radius: 10px; padding: 8px 10px; font: 700 15px Inter, system-ui, sans-serif; cursor: pointer; } .mine-quiz button:hover { background: rgba(255, 196, 106, 0.3); }
-@media (max-height: 520px) { .mine-say, .mine-quiz { width: min(420px, 50vw); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); font-size: 13.5px; padding: 8px 12px; } .mine-quiz button { font-size: 13px; padding: 6px; } }
-@media (max-width: 560px) and (min-height: 521px) { .mine-say, .mine-quiz { bottom: calc(210px + env(safe-area-inset-bottom, 0px)); } }
-`;
+// (hud-kit)
 
 // --- The portal in the world ---------------------------------------------------------------------------------------------------
 function buildPortal(group, a, name) {
@@ -51,22 +44,17 @@ function buildPortal(group, a, name) {
 // (the lines are pairs [English, German] of js/missions-data-mine-tour.js)
 const own = (pair) => pair[getLanguage() === 'de' ? 1 : 0];
 class Talk {
-  constructor(run) {
-    this.say = el('div', 'mine-say'); this.quiz = el('div', 'mine-quiz'); this.quiz.hidden = true; document.body.append(this.say, this.quiz);
-    run.cleanups.push(() => { this.say.remove(); this.quiz.remove(); });
-  }
+  constructor(run) { this.speech = speech(run, 'Jöri'); this.quiz = choiceCards(run, { onPick: (i) => this.pick?.(i) }); this.quiz.root.lastChild.style.gridTemplateColumns = 'repeat(3, 1fr)'; }
   show(line) {
     if (line === this.line) return;
-    this.line = line; this.say.classList.toggle('is-on', !!line);
-    if (line) this.say.replaceChildren(el('b', null, 'Jöri:'), document.createTextNode(own(line)));
+    this.line = line;
+    if (line) this.speech.say(own(line), { seconds: 0 }); else this.speech.hush();
   }
   ask(q, pick) {
-    this.quiz.hidden = !q;
-    if (!q) return;
+    this.pick = pick;
+    if (!q) { this.quiz.hide(); return; }
     this.show(null);
-    const row = el('div');
-    q.answers.forEach((a, i) => { const b = el('button', null, `${i + 1} · ${own(a)}`); b.type = 'button'; b.addEventListener('click', () => pick(i)); row.append(b); });
-    this.quiz.replaceChildren(el('b', null, 'Jöri:'), document.createTextNode(own(q.ask)), row);
+    this.quiz.show({ title: `Jöri: ${own(q.ask)}`, items: q.answers.map((a, i) => ({ id: i, label: own(a), key: String(i + 1) })) });
   }
 }
 const ground = (_, x, z) => groundHeight(x, z); // (as PersonRig asks for it)
@@ -77,7 +65,6 @@ const wanted = (run) => live(run) && !!run.def.objectives[run.index]?.inside;
 
 const mineFeature = {
   setup(run) {
-    styleOnce('mine-css', CSS);
     const kind = run.def.mine?.kind || 'ore', adit = ADITS[run.def.mine?.adit || 'hilfsstollen'], M = run.mine = { kind, adit, view: null, audio: null, key: false, greetT: 0, off: null, talk: new Talk(run) };
     buildPortal(run.group, adit, kind === 'tour' ? 'Dalvazzer' : 'Hilfsstollen');
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') M.key = false; }, { capture: true });

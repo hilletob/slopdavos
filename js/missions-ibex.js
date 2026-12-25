@@ -20,6 +20,7 @@ import { el } from './dom.js';
 // The runtime of the ibex hunt on the Schiawang (js/missions-data-ibex.js has the rules, js/ibex.js the animals): the herd
 // on its terraces, the rocks one hides behind, the spotting scope with the card to judge by, the rifle and its scope, the wind
 // (a vane in the panel, seeds in the air), the hunter's own walk, low and upright.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (k) => k * k * (3 - 2 * k);
 // (the ground as it is drawn and walked on: a hand's breadth over the survey, js/controllers.js getGroundHeight)
@@ -27,8 +28,7 @@ const surfaceHeight = (x, z) => survey(x, z) + 0.09;
 const UP = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _eye = new THREE.Vector3();
 const KNEEL = between(POSES.stoop, POSES.kneel, 0.8), SWAY = { base: 0.00075, breath: 0.0062, rock: 0.3, low: 0.7, held: 0.22 };
 const CSS = `
-.ib-wind { display: flex; align-items: center; gap: 9px; margin-top: 7px; font-size: 11px; font-weight: 600; } .ib-wind b { width: 86px; opacity: 0.78; font-weight: 600; } .ib-wind i { display: inline-block; font: 800 17px/1 system-ui, sans-serif; } .ib-wind.is-bad { color: #ff9484; }
-@media (max-width: 820px), (max-height: 520px) { .ib-wind { margin-top: 4px; font-size: 10px; gap: 7px; } .ib-wind b { width: 74px; } }
+.ib-wind { display: flex; align-items: center; gap: 8px; font-size: var(--t-1); font-weight: 600; } .ib-wind b { color: var(--text-2); font-weight: 600; } .ib-wind i { font-size: 15px; font-style: normal; line-height: 1; } .ib-wind.is-bad { color: var(--bad); }
 `;
 
 /** A horn from the side, as many knots on it as the class has at least */
@@ -78,19 +78,19 @@ const ibexHunt = {
     w.lens = new Lens(run, { scope: { fov: [9, 1.5], glass: 'scope' }, rifle: { fov: [5, 1.9], glass: 'rifle' } });
     w.card = pickCard(run, (i) => { const g = run.state?.game; if (g?.card && live(run)) judge(g, i); });
     w.hud = rescueHud(run, [{ id: 'breath', label: 'Breath', colour: '#9fd0ff', band: [0, 0.4] }, { id: 'noise', label: 'Your steps', colour: '#cfe3ff' }, { id: 'ears', label: 'Their unease', colour: '#ffc83d' }]);
-    w.wind = el('div', 'ib-wind'); w.arrow = el('i', null, '➤'); w.windText = el('span'); w.wind.append(el('b', null, t('Wind')), w.arrow, w.windText); w.hud.root.append(w.wind);
+    w.wind = el('div', 'hud-own ib-wind'); w.arrow = el('i', null, '➤'); w.windText = el('span'); w.wind.append(el('b', null, t('Wind')), w.arrow, w.windText); w.hud.root.append(w.wind);
     w.badges = new Badges(run);
     w.rifle = buildRifle(); w.pack = buildPack(); run.group.add(w.rifle, w.pack);
     run.vehiclePanel({ label: 'On the hunt', topSpeedKmh: 16 });
     run.button('up', null); run.button('down', null);
     const S = () => run.state?.game, free = () => live(run) && !S()?.over, lens = () => free() && w.lens.on;
     run.actions([
-      { id: 'ibex-use', primary: true, label: () => (S()?.card ? 'That is it' : w.lens.kind === 'rifle' ? 'Fire' : 'Judge the animal'), touchLabel: () => (S()?.card ? 'That is it' : w.lens.kind === 'rifle' ? 'Fire' : 'Judge'), icon: 'i-eye', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: lens, run: () => ibexHunt.use(run) },
-      { id: 'ibex-scope', kind: 'toggle', label: 'Spotting scope', touchLabel: 'Scope', icon: 'i-search', keys: ['KeyC'], kbd: ['C'], keyboard: false, pad: 'x', when: free, state: () => w.lens.kind === 'scope', run: () => ibexHunt.raise(run, 'scope') },
-      { id: 'ibex-rifle', kind: 'toggle', label: 'Rifle', icon: 'i-fire', keys: ['KeyF'], kbd: ['F'], keyboard: false, pad: 'y', when: free, state: () => w.lens.kind === 'rifle', run: () => ibexHunt.raise(run, 'rifle') },
+      { id: 'ibex-use', role: 'act', label: () => (S()?.card ? 'That is it' : w.lens.kind === 'rifle' ? 'Fire' : 'Judge the animal'), touchLabel: () => (S()?.card ? 'That is it' : w.lens.kind === 'rifle' ? 'Fire' : 'Judge'), icon: 'i-eye', keyboard: false, when: lens, run: () => ibexHunt.use(run) },
+      { id: 'ibex-scope', role: 'look', kind: 'toggle', label: 'Spotting scope', touchLabel: 'Scope', icon: 'i-search', keyboard: false, when: free, state: () => w.lens.kind === 'scope', run: () => ibexHunt.raise(run, 'scope') },
+      { id: 'ibex-rifle', kind: 'toggle', label: 'Rifle', icon: 'i-fire', keys: ['KeyF'], kbd: ['F'], keyboard: false, pad: 'x', when: free, state: () => w.lens.kind === 'rifle', run: () => ibexHunt.raise(run, 'rifle') },
       { id: 'ibex-zoom', label: 'Zoom', icon: 'i-plus', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'up', when: lens, run: () => { w.lens.want = w.lens.want > 0.5 ? 0 : 1; } },
       { id: 'ibex-breath', kind: 'hold', label: 'Hold your breath', touchLabel: 'Breath', icon: 'i-press', keys: ['ShiftLeft'], kbd: ['Shift'], keyboard: false, pad: 'b', when: () => lens() && w.lens.kind === 'rifle', run: (on) => { w.breathBtn = on; } },
-      { id: 'ibex-sneak', kind: 'hold', label: 'Low and quiet', touchLabel: 'Low', icon: 'i-walk', keys: ['KeyQ'], kbd: ['Q'], keyboard: false, pad: 'b', when: () => free() && !w.lens.on, run: (on) => { w.sneakBtn = on; } }
+      { id: 'ibex-sneak', role: 'low', kind: 'hold', label: 'Low and quiet', touchLabel: 'Low', icon: 'i-walk', keyboard: false, when: () => free() && !w.lens.on, run: (on) => { w.sneakBtn = on; } }
     ], { replace: false });
     run.listen(window, 'keyup', (e) => { if (e.code === 'KeyQ') w.sneakKey = false; if (e.code.startsWith('Shift')) w.breathKey = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.sneakKey = w.sneakBtn = w.breathKey = w.breathBtn = false; });
@@ -210,9 +210,9 @@ const ibexHunt = {
     if (L.on) { const a = L.kind === 'scope' && !g.card ? ibexHunt.under(run) : null; if (!g.card) L.turn(dt, k, a ? 0.5 : 1); if (!live(run) || g.over === 'gone' || g.over === 'late') L.close(); }
     const wind = windOf(g.t), alarm = g.alarm || 0;
     w.hud.update(dt, { points: g.points, mult: multiplier(g.streak), rows: {
-      breath: { f: W.breath, colour: W.breath < 0.4 ? '#4ade80' : W.breath < 0.8 ? '#ffc83d' : '#f87171', low: W.blown },
-      noise: { f: W.noise, colour: W.noise < 0.35 ? '#4ade80' : W.noise < 0.7 ? '#ffc83d' : '#f87171' },
-      ears: { f: alarm, low: alarm > 0.6, colour: alarm < 0.35 ? '#4ade80' : alarm < 0.65 ? '#ffc83d' : '#f87171', text: g.why === 'smelt' ? '≋' : g.why === 'seen' ? '◉' : g.why === 'heard' ? '♪' : '' } } });
+      breath: { f: W.breath, colour: W.breath < 0.4 ? '#5ee08f' : W.breath < 0.8 ? '#ffc83d' : '#ff7a6b', low: W.blown },
+      noise: { f: W.noise, colour: W.noise < 0.35 ? '#5ee08f' : W.noise < 0.7 ? '#ffc83d' : '#ff7a6b' },
+      ears: { f: alarm, low: alarm > 0.6, colour: alarm < 0.35 ? '#5ee08f' : alarm < 0.65 ? '#ffc83d' : '#ff7a6b', text: g.why === 'smelt' ? '≋' : g.why === 'seen' ? '◉' : g.why === 'heard' ? '♪' : '' } } });
     // (the arrow as one looks: up is away from the camera)
     const look = L.on ? L.yaw : run.hooks.controllerManager.entities.person.heading, turn = Math.round(((look - wind.dir) * 180) / Math.PI - 90);
     if (w.turn !== turn) { w.turn = turn; w.arrow.style.transform = `rotate(${turn}deg)`; }

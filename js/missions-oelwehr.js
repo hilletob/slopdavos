@@ -18,6 +18,7 @@ import { msg } from './messages.js';
 // wheel and a mate at the reel, the boom as a chain of floats, the film as one sheet on the water whose colours come out of
 // how thick it lies (a small density map, thin: the colours of a rainbow, thick: brown), the skimmer on its hose, the ducks,
 // the engine up on the lakeside path. Everything is built for the run and goes with it.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -143,9 +144,9 @@ const oilBoom = {
     const skims = () => G()?.phase === 'skim';
     run.actions([{ kind: 'hint', kbd: ['W', 'S'], label: 'throttle', when: () => !skims() }, { kind: 'hint', kbd: ['A', 'D'], label: 'steer', when: () => !skims() }, { kind: 'hint', kbd: ['W', 'A', 'S', 'D'], label: 'steer the skimmer', when: skims }], { replace: true });
     run.actions([
-      { id: 'oil-act', primary: true, label: () => (G()?.phase === 'tow' ? 'Hook on' : 'Set the buoy'), icon: 'i-hook', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'a', when: () => { const g = G(); return !!g && (g.phase === 'boat' || (g.phase === 'tow' && !!w.canHook)); }, run: () => { w.act = true; } },
-      { id: 'oil-pump', kind: 'hold', primary: true, label: 'Pump', icon: 'i-chute', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => G()?.phase === 'skim', run: (on) => { w.btn.pump = on; } },
-      { id: 'oil-horn', label: 'Horn', icon: 'i-horn', keys: ['KeyH'], kbd: ['H'], keyboard: false, pad: 'x', when: () => G()?.phase !== 'skim', run: () => { w.horn = true; } }
+      { id: 'oil-act', role: 'second', label: () => (G()?.phase === 'tow' ? 'Hook on' : 'Set the buoy'), icon: 'i-hook', keyboard: false, when: () => { const g = G(); return !!g && (g.phase === 'boat' || (g.phase === 'tow' && !!w.canHook)); }, run: () => { w.act = true; } },
+      { id: 'oil-pump', role: 'act', kind: 'hold', label: 'Pump', icon: 'i-chute', keyboard: false, when: () => G()?.phase === 'skim', run: (on) => { w.btn.pump = on; } },
+      { id: 'oil-horn', role: 'horn', label: 'Horn', keyboard: false, when: () => G()?.phase !== 'skim', run: () => { w.horn = true; } }
     ], { replace: false });
     run.button('up', null); run.button('use', null);
     run.listen(window, 'keyup', (e) => { w.key[e.code] = false; }, { capture: true });
@@ -169,8 +170,8 @@ const oilBoom = {
   },
   key(run, e) {
     const w = run.oil;
-    if (run.phase === 'intro' || !['KeyE', 'Space', 'KeyH', 'KeyF'].includes(e.code)) return;
-    if (!e.repeat) { if (e.code === 'KeyE') w.act = true; if (e.code === 'KeyH') w.horn = true; }
+    if (run.phase === 'intro' || !['KeyE', 'Space', 'KeyB', 'KeyH', 'KeyF'].includes(e.code)) return;
+    if (!e.repeat) { if (e.code === 'KeyE') w.act = true; if (e.code === 'KeyB' || e.code === 'KeyH') w.horn = true; }
     w.key[e.code] = true;
     e.preventDefault?.(); e.stopImmediatePropagation?.();
   },

@@ -9,8 +9,10 @@ import {
   slfNote, slfTime, snowpackFromSlf
 } from './missions-data-expert.js';
 import { el } from './dom.js';
+import { styleOnce } from './missions-blaulicht.js';
 
 // js/missions-expert.js
+// (hud-kit)
 // The runtime of the two expert missions (js/missions-data-expert.js has their definitions and the games' pure logic):
 // js/missions.js merges EXPERT_FEATURES into its features, a mission asks for one by def.features.
 //  - eyeTest: the phoropter on a canvas over the view. The Landolt chart is drawn once and blurred by averaging shifted copies
@@ -21,34 +23,27 @@ import { el } from './dom.js';
 // Everything is built on entry and goes with the run (the field in run.group, the DOM in run.cleanups, the off-screen canvases
 // emptied at teardown); the games run on the mission's frame time. The canvases' texts call t(): the DOM observer can't see them.
 
-const W = 560, H = 480;
+const W = 560;
+// (a phone held upright shows the board at 0.67 of its size: its letters are never below 11 px there, and what lies under `from` is
+// drawn out in height, so that the buttons are as tall as a thumb)
+let H = 480, least = 0, from = 999, pull = 1;
+const sy = (y) => (y > from ? from + (y - from) * pull : y);
+const font = (weight, px, small = false) => `${weight} ${Math.round(Math.max(px, small ? least * 0.86 : least) * 2) / 2}px Inter, sans-serif`, lines = (px) => Math.max(px, least * 1.12);
+const KEY = /^(\d|[A-Z]|Space|Enter)$/; // (a key's name under a button: not on a touch screen)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'running' || run.phase === 'ready';
 const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
 const fmtClock = (s) => { const v = Math.max(0, Math.ceil(s)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
-const FONT = 'Inter, system-ui, sans-serif';
 
+// (the board: a canvas over the picture; the words over a cut)
 const STYLE = `
-.ex-game{position:fixed;inset:0;z-index:38;display:flex;align-items:flex-start;justify-content:center;padding-top:196px;box-sizing:border-box;background:rgba(14,14,18,.88);font-family:Inter,system-ui,sans-serif;color:#fff}
-.ex-game[hidden],.ex-cut[hidden]{display:none!important}
-.ex-box{display:flex;flex-direction:column;gap:6px;align-items:center;max-width:calc(100vw - 16px)}
-.ex-game canvas{border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.5);touch-action:none;max-width:calc(100vw - 16px);background:#222;user-select:none;-webkit-user-select:none}
-.ex-info{background:rgba(10,12,20,.8);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:5px 12px;font-size:13px;text-align:center;max-width:560px}
-.ex-cut{position:fixed;inset:0;z-index:47;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center;background:#0a1020;color:#eaf2ff;font:700 22px Inter,system-ui,sans-serif;transition:opacity .45s;opacity:0;pointer-events:none}
-.ex-cut.on{opacity:1}
-.ex-src{font-size:12px;color:#cfd6df;text-align:center;max-width:560px}
-.ex-src a{color:#9fd0ff;font-weight:700}
-.ex-cut .ex-src{display:block;margin-top:14px;font-size:14px;font-weight:600}
-body.ex-busy .gta-prompt,body.ex-busy .touch-use,body.ex-busy .mission-prompt,body.ex-busy #touch-controls{display:none!important}
-@media (max-width:640px){.ex-game{padding-top:calc(env(safe-area-inset-top,0px) + 168px)}.ex-info{font-size:11px;padding:3px 8px}}
-@media (max-height:500px){.ex-game{padding-top:2px;z-index:46}.ex-info{display:none}}
+.ex-game { position: fixed; inset: 0; z-index: var(--z-room); display: flex; align-items: center; justify-content: center; padding: 70px 8px 8px; box-sizing: border-box; background: rgba(14, 14, 18, 0.8); } .ex-game[hidden] { display: none; }
+.ex-box { display: flex; flex-direction: column; gap: 8px; align-items: center; max-width: 100%; } .ex-game canvas { border-radius: var(--r-panel); touch-action: none; max-width: 100%; user-select: none; -webkit-user-select: none; } .ex-info { max-width: 560px; box-sizing: border-box; text-align: center; }
+.ex-cut { position: fixed; inset: 0; z-index: calc(var(--z-dialog) + 2); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; text-align: center; background: #0a1020; font-size: var(--t-4); font-weight: 650; transition: opacity 0.45s; opacity: 0; pointer-events: none; } .ex-cut[hidden] { display: none; } .ex-cut.on { opacity: 1; }
+.ex-src { font-size: var(--t-2); color: var(--text-2); text-align: center; max-width: 560px; } .ex-src a { color: var(--info); font-weight: 650; } .ex-cut .ex-src { display: block; margin-top: 14px; }
+.is-compact .ex-game { padding-top: 104px; align-items: flex-start; } .is-compact.is-short .ex-game { padding: 3px; z-index: calc(var(--z-dialog) + 1); } .is-short .ex-info { display: none; }
+body.ex-busy .gta-prompt, body.ex-busy .touch-use, body.ex-busy .mission-prompt, body.ex-busy #touch-controls { display: none !important; }
 `;
-function addStyle(run) {
-  const s = el('style');
-  s.textContent = STYLE;
-  document.head.append(s);
-  run.cleanups.push(() => s.remove());
-}
 
 /** The walker waits (the job has its own controls): frozen and out of sight */
 function holdPlayer(run, on) {
@@ -92,15 +87,18 @@ function blip(run, kind = 'pock') {
 }
 
 // --- The board: a canvas with buttons drawn on it -------------------------------------------------------------------
-function createBoard(run, onPress) {
+function createBoard(run, onPress, stretchFrom) {
+  styleOnce('expert-css', STYLE);
   const game = el('div', 'ex-game');
   game.hidden = true;
-  const box = el('div', 'ex-box'), info = el('div', 'ex-info', ''), canvas = el('canvas');
+  const box = el('div', 'ex-box'), info = el('div', 'panel hud-panel ex-info'), canvas = el('canvas');
   const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+  const iw = globalThis.innerWidth || W, ih = globalThis.innerHeight || H, phone = iw < 500 && ih > iw;
+  from = stretchFrom; pull = phone ? 1.38 : 1; H = Math.round(sy(480));
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  const iw = globalThis.innerWidth || W, ih = globalThis.innerHeight || H;
-  const room = ih <= 500 ? ih - 6 : ih - (iw <= 640 ? 210 : 280); // (a phone on its side: the canvas takes the whole height; on a desk the key bar under it)
-  canvas.style.width = `${Math.max(240, Math.min(W, iw - 16, room * (W / H)))}px`;
+  const room = ih <= 500 ? ih - 6 : ih - (phone ? 160 : 200), wide = Math.max(240, Math.min(W, iw - 16, room * (W / H))); // (a phone on its side: the canvas takes the whole height)
+  least = Math.min(16.5, (11 * W) / wide);
+  canvas.style.width = `${wide}px`;
   canvas.style.aspectRatio = `${W} / ${H}`;
   const c = canvas.getContext('2d');
   c.scale(dpr, dpr);
@@ -132,18 +130,19 @@ function showBoard(run, b, on) {
 /** A button: remembered for the pointer, drawn at once. opts: { on, off, colour, fg, key, sub } */
 function button(b, id, x, y, w, h, label, opts = {}) {
   const c = b.c;
+  h = sy(y + h) - sy(y); y = sy(y);
   b.hits.push({ id, x, y, w, h, off: !!opts.off });
   const pressed = b.down === id;
-  c.fillStyle = opts.off ? '#3a3f4a' : opts.colour || (opts.on ? '#1c76e0' : '#2c3442');
+  c.fillStyle = opts.off ? '#3a3f4a' : opts.colour || (opts.on ? '#3a3520' : '#2c3442');
   c.beginPath(); c.roundRect(x, y, w, h, 10); c.fill();
   if (pressed) { c.fillStyle = 'rgba(255,255,255,.25)'; c.fill(); }
-  if (opts.on) { c.strokeStyle = '#ffe14f'; c.lineWidth = 2.5; c.stroke(); }
+  if (opts.on) { c.strokeStyle = '#ffc21a'; c.lineWidth = 2.5; c.stroke(); }
   c.fillStyle = opts.off ? 'rgba(255,255,255,.4)' : opts.fg || '#fff';
   c.textAlign = 'center';
-  const mid = y + h / 2, sub = opts.sub ?? null;
-  c.font = `800 ${opts.size || 15}px ${FONT}`;
+  const mid = y + h / 2, sub = opts.sub && !(document.body.classList.contains('touch-enabled') && KEY.test(opts.sub)) ? opts.sub : null;
+  c.font = font(700, opts.size || 15);
   c.fillText(label, x + w / 2, sub ? mid - 2 : mid + 5, w - 8);
-  if (sub) { c.font = `600 11px ${FONT}`; c.globalAlpha = 0.72; c.fillText(sub, x + w / 2, mid + 14, w - 6); c.globalAlpha = 1; }
+  if (sub) { c.font = font(600, 11, true); c.globalAlpha = 0.72; c.fillText(sub, x + w / 2, mid + 14, w - 6); c.globalAlpha = 1; }
 }
 function wrap(c, text, x, y, width, lh) {
   let line = '', yy = y;
@@ -156,10 +155,10 @@ function wrap(c, text, x, y, width, lh) {
 }
 function drawPop(c, b, y) {
   if (!b.pop) return;
-  c.font = `900 22px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.7)';
+  c.font = font(750, 22); c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.7)';
   const text = t(b.pop.text);
   c.strokeText(text, W / 2, y, W - 20);
-  c.fillStyle = b.pop.bad ? '#ff8a7a' : '#ffe14f';
+  c.fillStyle = b.pop.bad ? '#ff7a6b' : '#ffc21a';
   c.fillText(text, W / 2, y, W - 20);
 }
 
@@ -242,35 +241,35 @@ function drawEye(ey, g) {
   }
   if (g.cmp) {
     c.fillStyle = 'rgba(28,118,224,.92)'; c.beginPath(); c.roundRect(20, 20, 92, 30, 8); c.fill();
-    c.fillStyle = '#fff'; c.font = `900 16px ${FONT}`; c.textAlign = 'center';
+    c.fillStyle = '#fff'; c.font = font(750, 16); c.textAlign = 'center';
     c.fillText(`${t('Lens')} ${g.cmp.shown}`, 66, 41);
   }
   // the head of the board: score and clock
-  c.textAlign = 'right'; c.fillStyle = '#ffe14f'; c.font = `900 18px ${FONT}`;
+  c.textAlign = 'right'; c.fillStyle = '#ffc21a'; c.font = font(750, 18);
   c.fillText(`${g.score} ${t('pts')}`, W - 14, 28);
-  c.fillStyle = '#fff'; c.font = `700 13px ${FONT}`;
+  c.fillStyle = '#fff'; c.font = font(700, 13);
   c.fillText(`${fmtClock(EYE.length - g.t)}  ·  ${t('Customer')} ${Math.min(g.index + 1, g.customers.length)}/${g.customers.length}`, W - 14, 46);
   if (cu) {
     const fx = 310;
     drawFace(c, fx, 52, 30, cu.hair, cu.squint && !P, g.t);
-    c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = `800 15px ${FONT}`; c.fillText(cu.name, fx + 38, 66, 170);
-    c.fillStyle = 'rgba(255,255,255,.7)'; c.font = `600 12px ${FONT}`; c.fillText(t(cu.job), fx + 38, 83, 170);
+    c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = font(750, 15); c.fillText(cu.name, fx + 38, 66, 170);
+    c.fillStyle = 'rgba(255,255,255,.7)'; c.font = font(600, 12); c.fillText(t(cu.job), fx + 38, 83, 170);
     if (!P) {
       // what the customer says
       const said = ey.said || (g.cmp?.answer ? eyeLine(cu, g.cmp.answer) : g.cmp ? (g.cmp.seen === 2 ? '…' : t('Flip to lens two')) : cu.steps === 0 ? cu.hello : t('Ask away.'));
       c.fillStyle = '#f4f1e6'; c.beginPath(); c.roundRect(278, 96, 268, 62, 10); c.fill();
-      c.fillStyle = '#222'; c.font = `700 14px ${FONT}`; c.textAlign = 'left';
-      wrap(c, t(said), 288, 118, 250, 18);
+      c.fillStyle = '#222'; c.font = font(700, 14); c.textAlign = 'left';
+      wrap(c, t(said), 288, 118, 250, lines(18));
       // the phoropter's dials
       const row = (y, dial, name) => {
         const on = g.dial === dial, q = g.cmp?.dial === dial ? g.cmp : null;
         c.fillStyle = on ? 'rgba(255,225,79,.16)' : 'rgba(255,255,255,.06)'; c.beginPath(); c.roundRect(278, y, 268, 46, 8); c.fill();
-        c.fillStyle = on ? '#ffe14f' : '#cfd6df'; c.font = `700 13px ${FONT}`; c.fillText(t(name), 288, y + 28);
+        c.fillStyle = on ? '#ffc21a' : '#cfd6df'; c.font = font(700, 13); c.fillText(t(name), 288, y + 28);
         c.textAlign = 'right'; c.fillStyle = '#fff';
         if (q) {
-          c.font = `800 14px ${FONT}`;
+          c.font = font(750, 14);
           c.fillText(`${q.shown === 1 ? '▶' : ''}1: ${fmtDioptre(q.one)}   ${q.shown === 2 ? '▶' : ''}2: ${fmtDioptre(q.two)}`, 538, y + 29);
-        } else { c.font = `900 20px ${FONT}`; c.fillText(fmtDioptre(cu.lens[dial]), 538, y + 31); }
+        } else { c.font = font(750, 20); c.fillText(fmtDioptre(cu.lens[dial]), 538, y + 31); }
         c.textAlign = 'left';
       };
       row(164, 'sph', 'Sphere');
@@ -280,14 +279,14 @@ function drawEye(ey, g) {
   if (P && g.last) {
     const L = g.last, Q = L.quality;
     c.fillStyle = '#f4f1e6'; c.beginPath(); c.roundRect(278, 96, 268, 172, 10); c.fill();
-    c.fillStyle = '#222'; c.textAlign = 'left'; c.font = `800 14px ${FONT}`;
-    wrap(c, t(L.reaction), 288, 118, 250, 18);
-    c.font = `700 13px ${FONT}`;
+    c.fillStyle = '#222'; c.textAlign = 'left'; c.font = font(750, 14);
+    wrap(c, t(L.reaction), 288, 118, 250, lines(18));
+    c.font = font(700, 13);
     c.fillText(`${t('Written')}: ${fmtDioptre(L.lens.sph)} / ${fmtDioptre(L.lens.cyl)}`, 288, 162);
     c.fillText(`${t('Actual')}: ${fmtDioptre(L.S)} / ${fmtDioptre(L.C)}`, 288, 182);
-    c.fillStyle = '#555'; c.font = `600 12px ${FONT}`;
+    c.fillStyle = '#555'; c.font = font(600, 12);
     c.fillText(`${t('Accuracy')} ${Q.accuracy} · ${t('Questions')} ${Q.steps} · ${t('Speed')} ${Q.quick}${Q.caught ? ` · ${t('Squint')} ${Q.caught}` : ''}`, 288, 204, 250);
-    c.fillStyle = Q.total >= 70 ? '#1a8f4a' : '#c0392b'; c.font = `900 28px ${FONT}`;
+    c.fillStyle = Q.total >= 70 ? '#1a8f4a' : '#c0392b'; c.font = font(750, 28);
     c.fillText(`+${Q.total}`, 288, 246);
   }
   // the controls
@@ -311,8 +310,7 @@ const EYE_FEATURE = {
   // (js/missions.js hides the game's own controls while this is true: at the phoropter; the walk to the shop keeps them)
   ownControls: (run) => !!run.ey?.b.open,
   setup(run) {
-    addStyle(run);
-    const b = createBoard(run, (id) => EYE_FEATURE.act(run, id));
+    const b = createBoard(run, (id) => EYE_FEATURE.act(run, id), 274);
     run.ey = { b, sharp: null, blur: null, blurC: null, blurKey: '', dpr: b.dpr, said: null, saidT: 0 };
     // the phoropter's main keys in the key bar (js/actions.js, one row); the board's buttons carry all of them, the keys
     // themselves are key() below's
@@ -533,7 +531,7 @@ function drawPit(c, g) {
     c.fillStyle = '#6d5e4f'; c.fillRect(x, PIT.bottom - 3, w, 3); // the ground
   }
   // the depth scale
-  c.fillStyle = 'rgba(20,40,70,.85)'; c.font = `700 10px ${FONT}`; c.textAlign = 'left';
+  c.fillStyle = 'rgba(20,40,70,.85)'; c.font = font(700, 10, true); c.textAlign = 'left';
   for (let d = 0; d <= s.H; d += 50) { if (pitY(s, s.H - d) <= dugTo + 1) { c.fillRect(x, pitY(s, s.H - d), 7, 1.5); c.fillText(`${d}`, x + 9, pitY(s, s.H - d) + (d === 0 ? 10 : 4)); } }
   // the tool in the wall
   if (g.stage === 'layers' && g.sub === 'hard' && g.selected != null) {
@@ -549,7 +547,7 @@ function drawPit(c, g) {
     c.fillStyle = '#d6322a'; c.fillRect(right - 74, y - 1.5, 74, 3);
     c.fillStyle = '#30343b'; c.beginPath(); c.roundRect(right - 30, y - 10, 30, 20, 4); c.fill();
     c.fillStyle = 'rgba(10,20,40,.88)'; c.beginPath(); c.roundRect(x + 24, PIT.top + 6, 134, 42, 8); c.fill();
-    c.fillStyle = T.holding ? '#7dff7d' : '#9fb0c4'; c.textAlign = 'center'; c.font = `900 26px ${FONT}`;
+    c.fillStyle = T.holding ? '#5ee08f' : '#9fb0c4'; c.textAlign = 'center'; c.font = font(750, 26);
     c.fillText(T.value == null ? '--.- °C' : `${T.value.toFixed(1)} °C`, x + 91, PIT.top + 36);
   } else if (g.stage === 'ct' || g.stage === 'pick') {
     // the 30 x 30 cm column, cut free in the wall, the shovel blade on top; once broken the block above the fracture slides
@@ -575,12 +573,12 @@ function drawSheet(c, g) {
   const px0 = SH.x + 28, px1 = SH.x + 244, py0 = SH.y + 42, py1 = SH.y + SH.h - 24, cols = px1 + 12;
   const hy = (h) => py1 - (h / s.H) * (py1 - py0), hx = (hard) => px1 - ((hard + 1) / 5) * (px1 - px0), tx = (T) => px1 + (clamp(T, -20, 0) / 20) * (px1 - px0);
   c.fillStyle = '#fbfbf4'; c.beginPath(); c.roundRect(SH.x, SH.y, SH.w, SH.h, 8); c.fill();
-  c.fillStyle = '#1c2a3a'; c.textAlign = 'left'; c.font = `800 12px ${FONT}`;
+  c.fillStyle = '#1c2a3a'; c.textAlign = 'left'; c.font = font(750, 12);
   const when = s.source?.kind === 'slf' ? ` · SLF ${slfTime(s.source.measured)}` : '';
   c.fillText(`${t('Snow profile')} · Weissfluhjoch 2536 m${when}`, SH.x + 8, SH.y + 15, SH.w - 14);
   // the grid and the temperature axis along the top
-  c.font = `600 9.5px ${FONT}`; c.textAlign = 'center'; c.strokeStyle = 'rgba(30,50,80,.16)'; c.lineWidth = 1;
-  for (let T = -20; T <= 0; T += 5) { const x = tx(T); c.beginPath(); c.moveTo(x, py0); c.lineTo(x, py1); c.stroke(); c.fillStyle = '#b3261e'; c.fillText(T === 0 ? '0 °C' : `${T}`.replace('-', '−'), x, py0 - 5); }
+  c.font = font(600, 9.5, true); c.textAlign = 'center'; c.strokeStyle = 'rgba(30,50,80,.16)'; c.lineWidth = 1;
+  for (let T = -20; T <= 0; T += 5) { const x = tx(T); c.beginPath(); c.moveTo(x, py0); c.lineTo(x, py1); c.stroke(); c.fillStyle = '#b3261e'; c.fillText(T === 0 ? (least > 12 ? '0°' : '0 °C') : `${T}`.replace('-', '−'), x, py0 - 5); }
   // the hardness axis along the bottom
   c.fillStyle = '#1b4f8a';
   HARDNESS.forEach((v, i) => c.fillText(v.id, hx(i), py1 + 13));
@@ -588,8 +586,8 @@ function drawSheet(c, g) {
   c.textAlign = 'right'; c.fillStyle = '#1c2a3a';
   for (let h = 0; h <= s.H; h += 50) { c.fillText(`${h}`, px0 - 4, hy(h) + 3); c.beginPath(); c.moveTo(px0, hy(h)); c.lineTo(px1, hy(h)); c.stroke(); }
   // the columns' heads
-  c.textAlign = 'center'; c.fillStyle = '#1c2a3a'; c.font = `700 9.5px ${FONT}`;
-  c.fillText(t('Grain'), cols + 14, py0 - 5); c.fillText(t('Hard'), cols + 50, py0 - 5);
+  c.textAlign = 'center'; c.fillStyle = '#1c2a3a'; c.font = font(700, 9.5, true);
+  c.fillText(t('Grain'), cols + (least > 12 ? 8 : 14), py0 - 5, 40); c.fillText(t('Hard'), cols + (least > 12 ? 56 : 50), py0 - 5, 44);
   s.layers.forEach((l, i) => {
     const y0 = hy(l.top), y1 = hy(l.bottom), mid = (y0 + y1) / 2;
     const hasHard = r.hard[i] != null;
@@ -604,10 +602,10 @@ function drawSheet(c, g) {
     c.strokeStyle = 'rgba(30,50,80,.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(px0, y1); c.lineTo(SH.x + SH.w - 6, y1); c.stroke();
     // the grain's symbol and the hardness in words, as written; on the returned sheet the truth beside them when they differ
     const G = r.grain[i] ? GRAINS.find((v) => v.id === r.grain[i]) : null;
-    c.textAlign = 'center'; c.font = `800 13px ${FONT}`;
+    c.textAlign = 'center'; c.font = font(750, 13);
     if (G) { c.fillStyle = truth && r.grain[i] !== l.grain ? '#c0392b' : '#1c2a3a'; c.fillText(G.symbol, cols + 6, mid + 4); }
     if (truth && r.grain[i] !== l.grain) { c.fillStyle = '#1a8f4a'; c.fillText(GRAINS.find((v) => v.id === l.grain).symbol, cols + 24, mid + 4); }
-    c.font = `800 11px ${FONT}`;
+    c.font = font(750, 11, true);
     if (hasHard) { c.fillStyle = truth && r.hard[i] !== l.hard ? '#c0392b' : '#1c2a3a'; c.fillText(HARDNESS[r.hard[i]].id, cols + 44, mid + 4); }
     if (truth && r.hard[i] !== l.hard) { c.fillStyle = '#1a8f4a'; c.fillText(HARDNESS[l.hard].id, cols + 66, mid + 4); }
   });
@@ -627,7 +625,7 @@ function drawSheet(c, g) {
     if (layer) {
       const y = hy(layer.top), right = truth && r.ctLayer !== s.weak;
       c.strokeStyle = right ? '#c0392b' : '#b3261e'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(px0, y); c.lineTo(px1, y); c.stroke();
-      c.fillStyle = '#b3261e'; c.textAlign = 'left'; c.font = `900 11px ${FONT}`; c.fillText(`CT${r.ctTap}`, px0 + 3, y - 3);
+      c.fillStyle = '#b3261e'; c.textAlign = 'left'; c.font = font(750, 11, true); c.fillText(`CT${r.ctTap}`, px0 + 3, y - 3);
     }
   }
 }
@@ -650,13 +648,13 @@ function drawSnow(sp, g) {
   drawPit(c, g);
   drawSheet(c, g);
   const yP = 330, x0 = 10, bw = W - 20;
-  const prompt = (text) => { c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = `700 14px ${FONT}`; c.fillText(text, x0, yP + 14, bw - 74); };
-  c.fillStyle = '#ffe14f'; c.font = `800 14px ${FONT}`; c.textAlign = 'right';
+  const prompt = (text) => { c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = font(700, 14); c.fillText(text, x0, yP + 14, bw - 74); };
+  c.fillStyle = '#ffc21a'; c.font = font(750, 14); c.textAlign = 'right';
   c.fillText(fmtClock(g.t), W - 12, yP + 14);
   if (g.stage === 'dig') {
     prompt(`${t('The pit')}: ${Math.round(g.dug * s.H)} / ${s.H} cm`);
     c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(x0, yP + 24, bw, 8);
-    c.fillStyle = '#7dff7d'; c.fillRect(x0, yP + 24, bw * g.dug, 8);
+    c.fillStyle = '#5ee08f'; c.fillRect(x0, yP + 24, bw * g.dug, 8);
     button(b, 'hold', x0, yP + 40, bw, 96, t('Hold to dig'), { colour: '#1c76e0', size: 22, sub: 'Space' });
   } else if (g.stage === 'layers' && g.sub === 'hard') {
     const l = s.layers[g.layer];
@@ -676,7 +674,7 @@ function drawSnow(sp, g) {
     GRAINS.forEach((v, i) => {
       const x = x0 + (i % 3) * (w + 6), y = yP + 24 + Math.floor(i / 3) * 58;
       button(b, `grain${i}`, x, y, w, 52, `${v.symbol} ${t(v.name)}`, { size: 13, sub: `${i + 1}` });
-      drawCrystal(c, v.id, x + 18, y + 26, 10);
+      drawCrystal(c, v.id, x + 18, sy(y + 26), 10);
     });
   } else if (g.stage === 'temp') {
     prompt(`${t('Thermometer')}: ${g.depths[g.temp.i] ?? ''} cm · ${g.temp.i + 1}/${g.depths.length}`);
@@ -692,29 +690,29 @@ function drawSnow(sp, g) {
       button(b, `layer${i}`, x0 + (i % 3) * (w + 6), yP + 24 + Math.floor(i / 3) * 58, w, 52, `${s.H - l.top}-${s.H - l.bottom} cm`, { size: 14, sub: `${i + 1}` });
     });
   } else if (g.stage === 'danger') {
-    c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = `600 12px ${FONT}`;
-    wrap(c, t('Breaks from the wrist: high. From the elbow: considerable. From the shoulder: moderate. No break: low. 30 cm of fresh snow: one level more.'), x0, yP + 12, bw, 15);
+    c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = font(600, 12);
+    wrap(c, t('Breaks from the wrist: high. From the elbow: considerable. From the shoulder: moderate. No break: low. 30 cm of fresh snow: one level more.'), x0, yP + 12, bw, lines(15));
     const w = (bw - 24) / 5;
     DANGER.forEach((d, i) => button(b, `danger${d.level}`, x0 + i * (w + 6), yP + 46, w, 92, `${d.level}`, { colour: d.colour, fg: d.level <= 3 ? '#111' : '#fff', size: 28, sub: t(d.name) }));
   } else if (g.stage === 'sheet') {
     const r = g.result;
     // the marks over the pit panel
     c.fillStyle = 'rgba(14,20,32,.93)'; c.fillRect(PIT.x, PIT.sky, PIT.w, PIT.bottom - PIT.sky);
-    c.textAlign = 'left'; c.fillStyle = '#ffe14f'; c.font = `900 26px ${FONT}`; c.fillText(`${r.total}`, PIT.x + 10, PIT.sky + 32);
-    c.fillStyle = '#fff'; c.font = `700 13px ${FONT}`; c.fillText(`/ 1000 ${t('pts')}`, PIT.x + 74, PIT.sky + 32);
+    c.textAlign = 'left'; c.fillStyle = '#ffc21a'; c.font = font(750, 26); c.fillText(`${r.total}`, PIT.x + 10, PIT.sky + 32);
+    c.fillStyle = '#fff'; c.font = font(700, 13); c.fillText(`/ 1000 ${t('pts')}`, PIT.x + 74, PIT.sky + 32);
     const rows = [['Hardness', r.hardness, SNOW.points.hardness], ['Grain', r.grain, SNOW.points.grain], ['Temperature', r.temp, SNOW.points.temp], ['Weak layer', r.ct, SNOW.points.ct], ['Danger level', r.danger, SNOW.points.danger], ['Time', r.time, SNOW.points.time]];
     rows.forEach(([name, got, max], i) => {
       const y = PIT.sky + 58 + i * 40;
-      c.fillStyle = '#cfd6df'; c.font = `700 12px ${FONT}`; c.textAlign = 'left'; c.fillText(t(name), PIT.x + 10, y, 120);
+      c.fillStyle = '#cfd6df'; c.font = font(700, 12); c.textAlign = 'left'; c.fillText(t(name), PIT.x + 10, y, 120);
       c.textAlign = 'right'; c.fillStyle = '#fff'; c.fillText(`${got}`, PIT.x + PIT.w - 10, y);
       c.fillStyle = 'rgba(255,255,255,.15)'; c.fillRect(PIT.x + 10, y + 6, PIT.w - 20, 6);
-      c.fillStyle = got >= max * 0.75 ? '#7dff7d' : got >= max * 0.4 ? '#ffc83d' : '#ff6b6b'; c.fillRect(PIT.x + 10, y + 6, (PIT.w - 20) * (got / max), 6);
+      c.fillStyle = got >= max * 0.75 ? '#5ee08f' : got >= max * 0.4 ? '#ffc83d' : '#ff6b6b'; c.fillRect(PIT.x + 10, y + 6, (PIT.w - 20) * (got / max), 6);
     });
-    c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = `700 13px ${FONT}`;
+    c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = font(700, 13);
     const bulletin = s.bulletin != null ? ` · ${t('SLF bulletin')} ${s.bulletin}` : '';
     c.fillText(`${t('Danger level')}: ${t('yours')} ${g.record.danger} · ${t('profile')} ${s.danger}${bulletin} · ${s.ct == null ? 'CTN' : `CT${s.ct}`} · ${s.newSnow} cm ${t('fresh snow')}`, x0, yP + 16, bw);
-    c.font = `600 12px ${FONT}`; c.fillStyle = '#cfd6df';
-    wrap(c, t('One pit is only one clue: the real bulletin weighs many profiles, the weather and the observers.'), x0, yP + 36, bw, 15);
+    c.font = font(600, 12); c.fillStyle = '#cfd6df';
+    wrap(c, t('One pit is only one clue: the real bulletin weighs many profiles, the weather and the observers.'), x0, yP + 36, bw, lines(15));
     button(b, 'close', x0, yP + 74, bw, 66, t('Send it to the forecasters'), { colour: '#1a8f4a', size: 18, sub: 'Space' });
   }
   drawPop(c, b, 318);
@@ -724,8 +722,7 @@ const SNOW_FEATURE = {
   // (js/missions.js hides the game's own controls while this is true: at the profile board and on the ride up; the walks keep them)
   ownControls: (run) => !!run._exHeld,
   setup(run) {
-    addStyle(run);
-    const b = createBoard(run, (id) => SNOW_FEATURE.act(run, id));
+    const b = createBoard(run, (id) => SNOW_FEATURE.act(run, id), 352);
     const cut = el('div', 'ex-cut', '');
     cut.hidden = true;
     document.body.append(cut);

@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
+import { hudPanel, hudSay, meter } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 import { setLocalizedText } from './i18n.js';
-import { el, clamp, live, swallow, gameKey, addStyle, box, cyl, solid, meshOf, textPlane, glow, makeCrowd, poseCrowd, Room, blip, flashPop } from './missions-gastro.js';
+import { el, clamp, live, swallow, gameKey, box, cyl, solid, meshOf, textPlane, glow, makeCrowd, poseCrowd, Room, blip } from './missions-gastro.js';
 import {
   CHORES, CHORE_KEYS, HOUSEKEEPING, hkStep, hkPick, hkStroke, hkRoom, hkAllowed, hkProgress, createHousekeeping,
   DISHES, KITCHEN, KITCHEN_ORDERS, createKitchen, kitchenStep, kitchenPress,
@@ -11,7 +13,7 @@ import {
 // js/missions-victoria.js
 // The runtime of the shift at the Turmhotel Victoria (js/missions-data-victoria.js has the definition and the three
 // games' pure logic): js/missions.js merges VICTORIA_FEATURES into its features. The rooms float above the staff door
-// like js/missions-gastro.js's bars (its Room, geometry helpers, crowd, sounds and HUD style are reused here), each built
+// like js/missions-gastro.js's bars (its Room, geometry helpers, crowd and sounds are reused here), each built
 // when its step begins and disposed when the next one starts:
 //  - housekeeping: a hotel room seen from the door: the bed made as it is worked, the towels from the floor to the rail,
 //    the grime fading from the bath and the mirror, the bin emptied, the minibar filled. Seven chore buttons, two pads.
@@ -19,29 +21,17 @@ import {
 //    buttons, each with its doneness gauge.
 //  - laundry: the Lingerie: the linen over two baskets (whites left, colours right), then the mangle's feed table with
 //    the sheet running into the rollers, its sideways drift on a gauge; two pads, held to steer.
+// (hud-kit)
 
+// (one panel at the foot: what is to do, how it stands, the chores or burners with their bars, the two pads)
 const STYLE = `
-.vc-row{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;width:min(560px,calc(100vw - 12px))}
-.vc-row[hidden],.vc-pads[hidden],.vc-bar[hidden],.vc-chips[hidden]{display:none!important}
-.vc-row.three{grid-template-columns:repeat(3,1fr)}
-.vc-row .gs-top{font-size:11.5px;justify-content:center;min-height:46px;line-height:1.15}
-.vc-row .gs-top.on{background:#7b4fa0;border-color:#d9b8ff;box-shadow:0 0 14px rgba(170,110,230,.7)}
-.vc-row .gs-top.done{opacity:.4;text-decoration:line-through}
-.vc-row .gs-top:disabled{opacity:.32}
-.vc-row .gs-top b{display:block;width:100%;height:7px;margin-top:3px;border-radius:4px;background:rgba(255,255,255,.16);position:relative;overflow:hidden}
-.vc-row .gs-top b u{position:absolute;top:0;bottom:0;background:#3fbf6b;text-decoration:none}
-.vc-row .gs-top b s{position:absolute;top:-1px;bottom:-1px;width:4px;margin-left:-2px;background:#fff;text-decoration:none}
-.vc-row .gs-top b.fill s{display:none}
-.vc-row .gs-top b.fill u{left:0;background:#b98ce8}
-.vc-pads{display:flex;gap:10px;justify-content:center;width:100%}
-.vc-pads .gs-act{min-width:0;flex:1;max-width:240px;padding:12px 10px;font-size:17px;background:linear-gradient(180deg,#9a6cc4,#5e3486);box-shadow:0 6px 18px rgba(94,52,134,.45)}
-.vc-pads .gs-act.held{filter:brightness(1.35);transform:scale(.97)}
-.vc-bar{height:9px;margin-top:6px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}
-.vc-bar span{display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#3fbf6b,#f2b632 70%,#e8391f)}
-.vc-chips{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:5px}
-.vc-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid rgba(255,255,255,.5)}
-@media (max-width:520px){.vc-row .gs-top{font-size:10.5px;min-height:42px}}
-`;
+.vc { display: flex; flex-direction: column; gap: 8px; width: 100%; } .vc-line { text-align: center; } .vc-line > div + div { color: var(--text-2); } .vc > .hud-row, .vc .hud-pick .hud-row { display: block; width: 100%; } .vc .hud-row > b, .vc .hud-row > small { display: none; }
+.vc-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .vc-row.three { grid-template-columns: repeat(3, 1fr); } .vc-row .hud-pick { position: relative; flex-direction: column; justify-content: space-between; gap: 5px; padding: 6px; font-size: var(--t-1); font-weight: 600; line-height: 1.15; text-align: center; } .vc-row .hud-pick > span { margin: auto; } .vc-row kbd { position: absolute; left: 4px; top: 4px; } .is-compact .vc-row kbd { display: none; } .vc-row .is-done { text-decoration: line-through; opacity: 0.5; }
+.vc-row .hud-pick[data-state='right'] { background: color-mix(in srgb, var(--ok) 26%, transparent); }
+.vc-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .vc-pads .hud-pick { min-height: 52px; font-size: var(--t-3); font-weight: 700; touch-action: none; } .vc-pads .is-held { color: var(--taxi-ink); background: var(--taxi); }
+.vc-chips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; } .vc-chips > span { padding: 2px 8px; border-radius: 7px; background: var(--well); font-weight: 600; } .vc-chips > .is-next { color: var(--taxi-ink); background: var(--taxi); }
+.vc-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(255, 255, 255, 0.5); }
+.is-short .vc { gap: 5px; } .is-short .vc-line { display: flex; gap: 12px; justify-content: center; } .is-short .vc-row:not(.three) { grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); } .is-short .vc-pads .hud-pick { min-height: 44px; } .is-compact.is-short #hud-dock:has(.vc) { width: 560px; }`;
 
 const STATIONS = ['housekeeping', 'kitchen', 'laundry'];
 const _d = new THREE.Color();
@@ -352,31 +342,16 @@ function poseLaundry(p, g, vc, t) {
 // The HUD: a line and a label, a slot (a gauge, a bar or chips), a row of buttons, two pads
 // =====================================================================================================================
 function makeHud(run) {
-  addStyle(run);
-  const s = el('style');
-  s.textContent = STYLE;
-  document.head.append(s);
-  run.cleanups.push(() => s.remove());
-  const hud = el('div', 'gs-hud gs-pizza');
-  hud.hidden = true;
-  const pop = el('div', 'gs-pop');
-  const card = el('div', 'gs-card');
-  const line = el('div'), label = el('div');
-  const gauge = el('div', 'gs-gauge'), zone = el('span', 'gs-zone'), needle = el('span', 'gs-needle');
-  gauge.append(zone, needle);
-  const bar = el('div', 'vc-bar'), barFill = el('span');
-  bar.append(barFill);
-  const chips = el('div', 'vc-chips');
-  card.append(line, label, gauge, bar, chips);
-  const row = el('div', 'vc-row');
-  const pads = el('div', 'vc-pads');
-  const left = el('button', 'gs-act', '◀'), right = el('button', 'gs-act', '▶');
+  styleOnce('victoria-css', STYLE);
+  const hud = hudPanel(run, 'dock', 'info', 'vc'), card = el('div', 'vc-line'), line = el('div'), label = el('div'), chips = el('div', 'vc-chips'), row = el('div', 'vc-row'), pads = el('div', 'vc-pads');
+  // (the drift of the sheet in the mangle; the time that is left)
+  const gauge = meter({ needle: true, band: [0.5 - LAUNDRY.green / (2 * LAUNDRY.jam), 0.5 + LAUNDRY.green / (2 * LAUNDRY.jam)] }), bar = meter();
+  const left = el('button', 'hud-pick', '◀'), right = el('button', 'hud-pick', '▶');
   left.type = right.type = 'button';
-  pads.append(left, right);
-  hud.append(pop, card, row, pads);
-  document.body.append(hud);
-  run.cleanups.push(() => hud.remove());
-  return { hud, pop, line, label, gauge, zone, needle, bar, barFill, chips, row, pads, left, right, buttons: [], rowKey: '' };
+  card.append(line, label); pads.append(left, right);
+  hud.append(card, gauge.root, bar.root, chips, row, pads);
+  hud.hidden = true;
+  return { hud, line, label, gauge, bar, chips, row, pads, left, right, buttons: [], rowKey: '' };
 }
 const setText = (node, t) => { if (node._src !== t) { node._src = t; setLocalizedText(node, t); } }; // (the source kept: js/i18n.js translates it once)
 const show = (node, on) => { if (node.hidden === on) node.hidden = !on; };
@@ -455,7 +430,7 @@ const victoria = {
   side(run, side, down) {
     const vc = run.vc, s = run.state, id = victoria.station(run);
     vc.keys[side < 0 ? 'left' : 'right'] = down;
-    (side < 0 ? vc.ui.left : vc.ui.right).classList.toggle('held', down);
+    (side < 0 ? vc.ui.left : vc.ui.right).classList.toggle('is-held', down);
     if (!down || !live(run) || !vc.room) return;
     if (id === 'housekeeping' && s.hk) {
       const r = hkStroke(s.hk, side);
@@ -520,7 +495,7 @@ const victoria = {
       laundryStep(g, dt);
       if (g.sheets.length > n) blip(run, g.sheets.at(-1).jam ? 'bad' : 'good');
     }
-    if (g.last && g.last.seq !== vc.seq) { vc.seq = g.last.seq; flashPop(vc.ui.pop, popOf(g.last)); if (g.last.good && id !== 'housekeeping') blip(run, 'good'); }
+    if (g.last && g.last.seq !== vc.seq) { vc.seq = g.last.seq; hudSay(popOf(g.last).text, g.last.good ? 'ok' : 'bad', 1.5); if (g.last.good && id !== 'housekeeping') blip(run, 'good'); }
   },
   after(run, ctx, dt) {
     const vc = run.vc, s = run.state;
@@ -557,13 +532,12 @@ const victoria = {
     ui.rowKey = key;
     ui.row.className = `vc-row ${cls}`;
     ui.buttons = items.map((it) => {
-      const b = el('button', 'gs-top');
+      const b = el('button', 'hud-pick');
       b.type = 'button';
-      const name = el('span', null, it.label), kbd = el('kbd', null, `${it.key}`), meter = el('b'), u = el('u'), st = el('s');
-      meter.append(u, st);
-      b.append(name, meter, kbd);
+      const name = el('span', null, it.label), kbd = el('kbd', null, `${it.key}`), m = meter(it.meter);
+      b.append(name, m.root, kbd);
       run.listen(b, 'pointerdown', (e) => { e.preventDefault(); victoria.pick(run, it.index); });
-      return { b, name, meter, u, st, index: it.index };
+      return { b, name, m, index: it.index };
     });
     ui.row.replaceChildren(...ui.buttons.map((x) => x.b));
   },
@@ -571,36 +545,34 @@ const victoria = {
     const room = hkRoom(g);
     setText(ui.line, roomLine(room.name, g.left, victoriaScore(run.state)));
     setText(ui.label, g.phase === 'inspect' ? 'The Gouvernante has a look …' : g.chore ? scrubLine(g.chore) : backSoonLine(room));
-    show(ui.gauge, false); show(ui.chips, false); show(ui.bar, true); show(ui.pads, true); show(ui.row, true);
-    ui.barFill.style.transform = `scaleX(${clamp(g.left / HOUSEKEEPING.time[g.room], 0, 1)})`;
-    setText(ui.left, '◀ A'); setText(ui.right, 'D ▶');
-    victoria.row(run, ui, `hk:${g.room}`, room.chores.map((c) => ({ label: CHORES[c].name, key: CHORE_KEYS.indexOf(c) + 1, index: CHORE_KEYS.indexOf(c) })));
+    show(ui.gauge.root, false); show(ui.chips, false); show(ui.pads, true); show(ui.row, true);
+    const left = g.left / HOUSEKEEPING.time[g.room], touch = document.body.classList.contains('touch-enabled');
+    ui.bar.set({ f: left, tone: left < 0.25 ? 'bad' : 'gold' });
+    setText(ui.left, touch ? '◀' : '◀ A'); setText(ui.right, touch ? '▶' : 'D ▶');
+    victoria.row(run, ui, `hk:${g.room}`, room.chores.map((c) => ({ label: CHORES[c].name, key: CHORE_KEYS.indexOf(c) + 1, index: CHORE_KEYS.indexOf(c), meter: { tone: 'ok' } })));
     for (const x of ui.buttons) {
       const id = CHORE_KEYS[x.index], done = g.done.includes(id);
-      x.b.classList.toggle('done', done);
-      x.b.classList.toggle('on', g.chore === id);
+      x.b.classList.toggle('is-done', done);
+      x.b.dataset.state = g.chore === id ? 'on' : '';
       x.b.disabled = !done && !hkAllowed(g, id);
-      x.meter.className = 'fill';
-      x.u.style.width = `${hkProgress(g, id) * 100}%`;
+      x.m.set({ f: hkProgress(g, id) });
     }
   },
   hudKitchen(run, g, ui) {
     setText(ui.line, kitchenLine(g, victoriaScore(run.state)));
     setText(ui.label, g.queue.length ? 'New ticket: put it on a free burner' : g.pans.some(Boolean) ? 'Plate each dish in the green' : 'Waiting for the next ticket …');
-    show(ui.gauge, false); show(ui.bar, false); show(ui.pads, false); show(ui.row, true);
+    show(ui.gauge.root, false); show(ui.bar.root, false); show(ui.pads, false); show(ui.row, true);
     show(ui.chips, g.queue.length > 0);
     const chipKey = g.queue.join(',');
-    if (ui.chips._k !== chipKey) { ui.chips._k = chipKey; ui.chips.replaceChildren(...g.queue.map((o, i) => el('span', `gs-chip${i === 0 ? ' next' : ''}`, tableLine(o)))); }
-    victoria.row(run, ui, 'kitchen', [0, 1, 2].map((i) => ({ label: burnerLabel(i + 1), key: i + 1, index: i })), 'three');
+    if (ui.chips._k !== chipKey) { ui.chips._k = chipKey; ui.chips.replaceChildren(...g.queue.map((o, i) => el('span', i === 0 ? 'is-next' : null, tableLine(o)))); }
+    victoria.row(run, ui, 'kitchen', [0, 1, 2].map((i) => ({ label: burnerLabel(i + 1), key: i + 1, index: i, meter: { needle: true, band: KITCHEN.window.map((v) => v / KITCHEN.burnt) } })), 'three');
     for (const x of ui.buttons) {
       const pan = g.pans[x.index];
       setText(x.name, pan ? DISHES[KITCHEN_ORDERS[pan.order].dish].name : g.queue.length ? 'Put it on' : burnerLabel(x.index + 1));
-      x.b.classList.toggle('on', !!pan && pan.d >= KITCHEN.window[0] && pan.d <= KITCHEN.window[1]);
+      x.b.dataset.state = pan && pan.d >= KITCHEN.window[0] && pan.d <= KITCHEN.window[1] ? 'right' : '';
       x.b.disabled = !pan && !g.queue.length;
-      x.meter.className = '';
-      x.meter.style.visibility = pan ? 'visible' : 'hidden';
-      x.u.style.left = `${(KITCHEN.window[0] / KITCHEN.burnt) * 100}%`; x.u.style.width = `${((KITCHEN.window[1] - KITCHEN.window[0]) / KITCHEN.burnt) * 100}%`;
-      x.st.style.left = `${clamp((pan?.d || 0) / KITCHEN.burnt, 0, 1) * 100}%`;
+      x.m.root.style.visibility = pan ? '' : 'hidden';
+      x.m.set({ f: (pan?.d || 0) / KITCHEN.burnt });
     }
   },
   hudLaundry(run, g, ui) {
@@ -609,21 +581,17 @@ const victoria = {
       const it = LINEN[g.item];
       setText(ui.line, sortLine(g, victoriaScore(run.state)));
       if (ui.label._k !== `${g.item}`) { ui.label._k = `${g.item}`; ui.label._src = null; const sw = el('i', 'vc-swatch'); sw.style.background = it.colour; ui.label.replaceChildren(sw, el('span', null, it.name)); }
-      show(ui.gauge, false); show(ui.bar, true);
-      ui.barFill.style.transform = `scaleX(${clamp(1 - g.itemT / sortWindow(g), 0, 1)})`;
+      show(ui.gauge.root, false);
+      ui.bar.set({ f: 1 - g.itemT / sortWindow(g), tone: 'gold' });
       setText(ui.left, '◀ Whites'); setText(ui.right, 'Colours ▶');
       return;
     }
     ui.label._k = null;
-    show(ui.bar, false);
+    show(ui.bar.root, false);
     setText(ui.line, mangleLine(g, victoriaScore(run.state)));
     setText(ui.label, g.phase === 'wash' ? 'The drum turns …' : g.phase === 'mangle' ? 'Keep the sheet straight: hold ◀ or ▶' : g.sheet >= LAUNDRY.sheets ? 'All through' : 'Next sheet …');
-    show(ui.gauge, g.phase === 'mangle');
-    if (g.phase === 'mangle') {
-      const J = LAUNDRY.jam, v = (g.off + J) / (2 * J);
-      ui.zone.style.left = `${(0.5 - LAUNDRY.green / (2 * J)) * 100}%`; ui.zone.style.width = `${(LAUNDRY.green / J) * 100}%`;
-      ui.needle.style.left = `${clamp(v, 0, 1) * 100}%`;
-    }
+    show(ui.gauge.root, g.phase === 'mangle');
+    if (g.phase === 'mangle') ui.gauge.set({ f: (g.off + LAUNDRY.jam) / (2 * LAUNDRY.jam) });
     setText(ui.left, '◀'); setText(ui.right, '▶');
   }
 };

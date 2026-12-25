@@ -18,6 +18,7 @@ import { t } from './i18n.js';
 // The runtime of the kitchen waste round (js/missions-data-bio.js has the rules, js/missions-rural.js the open transporter and the
 // plant): the barrels at the kitchens and on the bed, the grate at the tail with what slides down it, the man of the crew, the
 // digester's pressure with its flare.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (k) => k * k * (3 - 2 * k);
 const UP = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _a = new THREE.Vector3(), _e = new THREE.Euler(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0), ONE = new THREE.Vector3(1, 1, 1);
@@ -72,7 +73,7 @@ const bioRound = {
     w.bar = handBar(run);
     run.button('up', null);
     const busy = () => live(run) && (!!run.state?.game.belt || !!run.state?.game.dose);
-    run.actions([{ id: 'bio-hand', kind: 'hold', primary: true, label: () => (run.state?.game.dose ? 'Feed the digester' : 'Grip it'), touchLabel: () => (run.state?.game.dose ? 'Feed' : 'Grip'), icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: busy, run: (on) => bioRound.hand(run, on) }]);
+    run.actions([{ id: 'bio-hand', role: 'act', kind: 'hold', label: () => (run.state?.game.dose ? 'Feed the digester' : 'Grip it'), touchLabel: () => (run.state?.game.dose ? 'Feed' : 'Grip'), icon: 'i-hand', keyboard: false, when: busy, run: (on) => bioRound.hand(run, on) }]);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') w.feed = false; }, { capture: true });
   },
   reset(run) { const w = run.work; bioRound.clear(run); w.feed = false; w.view = 0; w.bar.hide(); w.hud.clear(); w.hud.root.hidden = false; w.man.shown = false; w.grate.root.visible = false; run.state.game = createBio(run.state.game.seed); run.workParticles?.clear?.(); },

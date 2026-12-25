@@ -4,45 +4,28 @@ import {
   wrappedText, patientDoneText
 } from './missions-data-care.js';
 import { el } from './dom.js';
+import { msg } from './messages.js';
+import { styleOnce } from './missions-blaulicht.js';
+import { setText } from './hud-kit.js';
 
 // js/missions-care.js
 // The runtime of the gentle job (js/missions-data-care.js has their definitions and the pure logic): js/missions.js
 // merges CARE_FEATURES into its features, a mission asks for one by def.features.
 //  - castRoom: the plaster room on a canvas over the view, the walker waiting at the door (as js/missions-resort.js waxBench).
+// (hud-kit)
 // Everything is built on demand and goes with the run's group or its cleanups; the games run on the mission's frame time.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'running' || run.phase === 'ready';
 const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
 
+// (the plaster room: a canvas over the picture, a line above it)
 const STYLE = `
-.cr-hud{position:fixed;left:50%;bottom:var(--keybar-clear,54px);transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;font-family:Inter,system-ui,sans-serif;color:#fff;width:min(460px,calc(100vw - 20px))}
-.cr-hud[hidden],.cr-game[hidden]{display:none!important}
-.cr-card{background:rgba(10,12,20,.8);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:8px 12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13px;font-variant-numeric:tabular-nums;text-align:center}
-.cr-card b{font-size:18px}
-.cr-pop{font:900 22px Inter,system-ui,sans-serif;color:#ffe14f;text-shadow:0 2px 14px rgba(0,0,0,.6);min-height:28px;text-align:center}
-.cr-pop.bad{color:#ff6b6b}
-.cr-row{display:flex;align-items:center;gap:8px;width:100%;font-size:12px;font-weight:700;text-shadow:0 1px 4px rgba(0,0,0,.7)}
-.cr-row>span:first-child{width:62px;text-align:right}
-.cr-bar{position:relative;flex:1;height:14px;border-radius:7px;background:rgba(10,12,20,.75);border:1px solid rgba(255,255,255,.2);overflow:hidden}
-.cr-bar i{position:absolute;top:0;bottom:0;display:block}
-.cr-bar .fill{left:0;background:linear-gradient(90deg,#ff7a59,#ffd34f 45%,#6fe27d)}
-.cr-bar .zone{background:rgba(120,235,120,.55)}
-.cr-bar .needle{width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 6px #fff}
-body.touch-enabled .cr-hud{bottom:calc(max(12px,env(safe-area-inset-bottom)) + var(--touch-clear, 200px))}
-.cr-game{position:fixed;inset:0;z-index:38;display:flex;align-items:flex-start;justify-content:center;padding-top:196px;box-sizing:border-box;background:rgba(12,18,20,.88);font-family:Inter,system-ui,sans-serif;color:#fff}
-.cr-game-box{display:flex;flex-direction:column;gap:8px;align-items:center;max-width:calc(100vw - 16px)}
-.cr-game canvas{border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.5);touch-action:none;max-width:calc(100vw - 16px);background:#222}
-body.cr-busy .gta-prompt,body.cr-busy .touch-use,body.cr-busy .mission-prompt,body.cr-busy #touch-controls{display:none!important}
-@media (max-width:640px){.cr-game{padding-top:calc(env(safe-area-inset-top,0px) + 168px)}}
-@media (max-height:500px){.cr-game{padding-top:4px;z-index:46}.cr-game .cr-card{padding:2px 8px;font-size:11px}.cr-game-box{gap:3px}.cr-hud{bottom:4px;gap:3px}.cr-pop{font-size:16px;min-height:18px}}
+.cr-game { position: fixed; inset: 0; z-index: var(--z-room); display: flex; align-items: center; justify-content: center; padding: 70px 8px 8px; box-sizing: border-box; background: rgba(12, 18, 20, 0.8); } .cr-game[hidden] { display: none; }
+.cr-game-box { display: flex; flex-direction: column; gap: 8px; align-items: center; max-width: 100%; } .cr-game canvas { border-radius: var(--r-panel); touch-action: none; max-width: 100%; } .cr-info { text-align: center; } .cr-info > strong { font-size: var(--t-4); font-weight: 700; }
+.is-compact .cr-game { padding-top: 140px; align-items: flex-start; } .is-compact.is-short .cr-game { padding: 4px; z-index: calc(var(--z-dialog) + 1); } .is-short .cr-game-box { gap: 3px; } .is-short .cr-info { padding: 2px 10px; } .is-short .cr-info > strong { font-size: var(--t-3); }
+body.cr-busy .gta-prompt, body.cr-busy .touch-use, body.cr-busy .mission-prompt, body.cr-busy #touch-controls { display: none !important; }
 `;
-function addStyle(run) {
-  const s = el('style');
-  s.textContent = STYLE;
-  document.head.append(s);
-  run.cleanups.push(() => s.remove());
-}
 
 /** A small sound on the city's mix (silent when off) */
 function blip(run, kind = 'pock') {
@@ -70,7 +53,10 @@ function blip(run, kind = 'pock') {
 // =====================================================================================================================
 // The plaster room
 // =====================================================================================================================
-const WW = 640, WH = 430;
+const WW = 640;
+// (a phone held upright shows the room at 0.6 of its size: its letters are drawn larger and the buttons as tall as a thumb)
+let WH = 430, big = 1;
+const font = (weight, px) => `${weight} ${Math.round(px * big)}px Inter, sans-serif`, upTo = (px) => (big > 1.3 ? px : 0);
 const LEG_X0 = 66, LEG_X1 = 574, LEG_Y = 214, LEG_H = 60;
 const BTN = [{ x: 80, y: 352, w: 220, h: 58 }, { x: 340, y: 352, w: 220, h: 58 }];
 const DONE_BTN = { x: 430, y: 356, w: 180, h: 54 };
@@ -102,24 +88,28 @@ const CAST_ROOM = {
   // (js/missions.js hides the game's own controls while this is true: at the plaster table; the walk to the Spital keeps them)
   ownControls: (run) => !!run.cx?.open,
   setup(run) {
-    addStyle(run);
+    styleOnce('care-css', STYLE);
     const game = el('div', 'cr-game');
     game.hidden = true;
     const box_ = el('div', 'cr-game-box');
     const canvas = el('canvas');
-    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1), iw = globalThis.innerWidth || WW, ih = globalThis.innerHeight || WH, phone = iw < 500;
+    WH = phone ? 460 : 430;
+    for (const r of [...BTN, DONE_BTN]) { r.h = phone ? 80 : r === DONE_BTN ? 54 : 58; r.y = r === DONE_BTN ? 356 : phone ? 368 : 352; }
     canvas.width = Math.round(WW * dpr); canvas.height = Math.round(WH * dpr);
-    const roomH = (globalThis.innerHeight || WH) - ((globalThis.innerHeight || WH) <= 500 ? 36 : 280); // (a phone on its side: the room takes the whole height)
-    canvas.style.width = `${Math.max(240, Math.min(WW, (globalThis.innerWidth || WW) - 20, roomH * (WW / WH)))}px`;
+    const wide = Math.max(240, Math.min(WW, iw - 20, (ih - (ih <= 500 ? 48 : 200)) * (WW / WH))); // (a phone on its side: the room takes the whole height)
+    big = wide < 0.7 * WW ? 1.6 : wide < 0.95 * WW ? 1.2 : 1;
+    canvas.style.width = `${wide}px`;
     canvas.style.aspectRatio = `${WW} / ${WH}`;
     const c = canvas.getContext('2d');
     c.scale(dpr, dpr);
-    const info = el('div', 'cr-card', '');
+    const info = el('div', 'panel hud-panel cr-info'), score = el('strong'), says = el('span');
+    info.append(score, says);
     box_.append(info, canvas);
     game.append(box_);
     document.body.append(game);
     run.cleanups.push(() => game.remove());
-    const cx = run.cx = { game, canvas, c, info, open: false, finger: null, last: null, press: false, keys: { left: false, right: false, hold: false }, pop: null, strokes: [] };
+    const cx = run.cx = { game, canvas, c, score, says, open: false, finger: null, last: null, press: false, keys: { left: false, right: false, hold: false }, pop: null, strokes: [] };
     run.listen(canvas, 'pointerdown', (e) => {
       e.preventDefault();
       const g = run.state.room;
@@ -223,12 +213,12 @@ const CAST_ROOM = {
     if (run.phase === 'done' && cx.open) { cx.open = false; cx.game.hidden = true; holdPlayer(run, false); }
     if (!cx.open || !g) return;
     drawRoom(cx.c, cx, g);
-    const stage = STAGE_HELP[g.patient.stage] || '';
-    const html = `<b>${g.score}</b> ${t('pts')} · ${t('Patient')} ${Math.min(g.i + 1, 3)}/3 · ${t(stage)}`;
-    if (cx.info._html !== html) { cx.info._html = html; cx.info.innerHTML = html; }
+    const stage = (document.body.classList.contains('touch-enabled') ? STAGE_TOUCH : STAGE_HELP)[g.patient.stage] || '';
+    setText(cx.score, String(g.score)); setText(cx.says, ` ${t('pts')} · ${t('Patient')} ${Math.min(g.i + 1, 3)}/3 · ${t(stage)}`);
   }
 };
 
+const num = (n) => (document.body.classList.contains('touch-enabled') ? '' : `${n}  `);
 const STAGE_HELP = {
   xray: 'read the X-ray: which leg, how long a cast (1, 2 or tap)',
   angle: 'set the angle: A/D or drag, then Space',
@@ -237,6 +227,10 @@ const STAGE_HELP = {
   wrap: 'wrap in even turns: up with D, back with A, or drag',
   smooth: 'smooth it before it sets: rub up and down, or hold D',
   sign: 'sign the cast: draw, or Space'
+};
+const STAGE_TOUCH = {
+  xray: msg('read the X-ray: which leg, how long a cast', 'Röntgenbild lesen: welches Bein, wie langer Gips'), angle: msg('drag to set the angle, then hold it', 'den Winkel ziehen, dann festhalten'), pad: msg('pad with cotton wool: drag', 'mit Watte polstern: ziehen'),
+  wet: msg('hold the bandage in the bucket, let go in the green', 'die Binde in den Kessel halten, im Grünen loslassen'), wrap: msg('drag up and back in even turns', 'in gleichmässigen Touren hoch und zurück ziehen'), smooth: msg('smooth it before it sets: rub up and down', 'glätten, bevor es hart wird: hin und her reiben'), sign: msg('sign the cast: draw on it', 'den Gips unterschreiben: zeichne darauf')
 };
 const STAGE_NAMES = { xray: 'X-ray', angle: 'Angle', pad: 'Padding', wet: 'Bucket', wrap: 'Wrap', smooth: 'Smooth', sign: 'Sign' };
 
@@ -250,7 +244,7 @@ function autoSignature() {
 function button(c, r, text, hot = false) {
   c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.roundRect(r.x + 3, r.y + 4, r.w, r.h, 12); c.fill();
   c.fillStyle = hot ? '#2c8fe0' : '#37566f'; c.beginPath(); c.roundRect(r.x, r.y, r.w, r.h, 12); c.fill();
-  c.fillStyle = '#fff'; c.font = '800 17px Inter, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#fff'; c.font = font(750, 17); c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 1, r.w - 12);
   c.textBaseline = 'alphabetic';
 }
@@ -322,7 +316,7 @@ function drawXray(c, p) {
     c.lineWidth = 11; c.beginPath(); c.moveTo(l.x - 5, 146); c.lineTo(l.x - 5, 288); c.stroke();
     c.lineWidth = 5; c.beginPath(); c.moveTo(l.x + 13, 150); c.lineTo(l.x + 11, 290); c.stroke();
     c.beginPath(); c.arc(l.x + 1, 298, 11, 0, 6.3); c.fill();
-    c.fillStyle = '#ffe14f'; c.font = '900 22px Inter, sans-serif'; c.textAlign = 'center'; c.fillText(l.mark, l.x - 54, 110);
+    c.fillStyle = '#ffc21a'; c.font = font(750, 22); c.textAlign = 'center'; c.fillText(l.mark, l.x - 54, 110);
     if (p.leg === l.side) {
       // the crack: a dark zig-zag across the shin (nothing else to see)
       const y = 146 + p.at * 142;
@@ -331,10 +325,10 @@ function drawXray(c, p) {
       c.beginPath(); c.moveTo(l.x + 7, y - 2); c.lineTo(l.x + 16, y + 3); c.stroke();
     }
   }
-  c.fillStyle = '#d8e6ec'; c.font = '700 13px Inter, sans-serif'; c.textAlign = 'center';
-  c.fillText(t('By the ankle: short cast. Up by the knee: long cast.'), 320, 331, 330);
-  button(c, BTN[0], p.pickedLeg ? `1  ${t('Short cast')}` : `1  ${t('Left leg')}`, true);
-  button(c, BTN[1], p.pickedLeg ? `2  ${t('Long cast')}` : `2  ${t('Right leg')}`, true);
+  c.fillStyle = '#d8e6ec'; c.font = font(700, 13); c.textAlign = 'center';
+  c.fillText(t('By the ankle: short cast. Up by the knee: long cast.'), 320, big > 1.3 ? 358 : 331, big > 1.3 ? 560 : 330);
+  button(c, BTN[0], `${num(1)}${t(p.pickedLeg ? 'Short cast' : 'Left leg')}`, true);
+  button(c, BTN[1], `${num(2)}${t(p.pickedLeg ? 'Long cast' : 'Right leg')}`, true);
 }
 
 function drawAngle(c, p) {
@@ -355,9 +349,9 @@ function drawAngle(c, p) {
     limb(px, py, rad(-p.angle), 96, 32, skin);
     c.fillStyle = '#d9a981'; c.beginPath(); c.arc(px, py, 22, 0, 6.3); c.fill();
   }
-  c.fillStyle = '#fff'; c.font = '900 34px Inter, sans-serif'; c.textAlign = 'left';
+  c.fillStyle = '#fff'; c.font = font(750, 34); c.textAlign = 'left';
   c.fillText(`${Math.round(p.angle)}°`, 440, 150);
-  c.font = '700 14px Inter, sans-serif';
+  c.font = font(700, 14);
   c.fillStyle = '#c9f5cd'; c.fillText(`${t(long ? 'Knee' : 'Ankle')}: ${t('green is right')} (${A.target}°)`, 400, 176, 228);
   button(c, DONE_BTN, t('Hold it here'), true);
 }
@@ -377,7 +371,7 @@ function drawWet(c, p) {
   c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(150, 368, 340, 14);
   c.fillStyle = 'rgba(120,235,120,.9)'; c.fillRect(S(lo), 368, S(hi) - S(lo), 14);
   c.fillStyle = '#fff'; c.fillRect(S(p.wet) - 2, 364, 4, 22);
-  c.font = '700 12px Inter, sans-serif'; c.textAlign = 'center';
+  c.font = font(700, 12); c.textAlign = 'center';
   c.fillText(t('dry'), 170, 404); c.fillText(t('just right'), (S(lo) + S(hi)) / 2, 404); c.fillText(t('soggy'), 470, 404);
 }
 
@@ -391,7 +385,7 @@ function drawLeg(c, p) {
   const x = LEG_X0 + p.u * (LEG_X1 - LEG_X0);
   if (stage === 'pad') {
     c.fillStyle = '#fbf9f2'; c.beginPath(); c.arc(x, LEG_Y - LEG_H / 2 - 18, 22, 0, 6.3); c.fill(); c.strokeStyle = '#d3cdbd'; c.lineWidth = 2; c.stroke();
-    c.fillStyle = '#fff'; c.font = '700 14px Inter, sans-serif'; c.textAlign = 'center';
+    c.fillStyle = '#fff'; c.font = font(700, 14); c.textAlign = 'center';
     c.fillText(`${t('cotton wool')} ${Math.round(padShare(p) * 100)} %`, WW / 2, 330);
   } else if (stage === 'wrap') {
     c.fillStyle = '#f7f3e8'; c.beginPath(); c.roundRect(x - 14, LEG_Y - LEG_H / 2 - 26, 28, LEG_H + 52, 8); c.fill(); c.strokeStyle = '#cfc8b6'; c.lineWidth = 2; c.stroke();
@@ -402,21 +396,21 @@ function drawLeg(c, p) {
     c.fillStyle = 'rgba(120,235,120,.9)'; c.fillRect(S(v0 * 0.8), 358, S(v0 * 1.25) - S(v0 * 0.8), 14);
     c.fillStyle = 'rgba(255,90,60,.7)'; c.fillRect(S(v0 * 1.25), 358, 490 - S(v0 * 1.25), 14);
     c.fillStyle = '#fff'; c.fillRect(S(Math.abs(p.v)) - 2, 354, 4, 22);
-    c.font = '700 12px Inter, sans-serif'; c.textAlign = 'center';
-    c.fillText(t('too slow: lumps'), 210, 394); c.fillText(t('even'), (S(v0 * 0.8) + S(v0 * 1.25)) / 2, 394); c.fillText(t('too fast: gaps'), 440, 394);
-    c.font = '800 15px Inter, sans-serif';
+    c.font = font(700, 12); c.textAlign = 'center';
+    c.fillText(t('too slow: lumps'), big > 1.3 ? 190 : 210, 394 + upTo(6)); c.fillText(big > 1 ? '' : t('even'), (S(v0 * 0.8) + S(v0 * 1.25)) / 2, 394); c.fillText(t('too fast: gaps'), big > 1.3 ? 470 : 440, 394 + upTo(6));
+    c.font = font(750, 15);
     c.fillText(p.pass === 0 ? `${t('Up the leg')} →` : `← ${t('Back down')}`, WW / 2, 330);
   } else if (stage === 'smooth') {
     c.fillStyle = '#e8bb96'; c.beginPath(); c.roundRect(x - 24, LEG_Y - 20, 48, 40, 16); c.fill(); c.strokeStyle = 'rgba(120,80,50,.5)'; c.lineWidth = 2; c.stroke();
     c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.roundRect(140, 352, 360, 26, 8); c.fill();
     c.fillStyle = `rgb(${Math.round(120 + 135 * p.set)},${Math.round(235 - 120 * p.set)},90)`; c.fillRect(150, 358, 340 * p.set, 14);
-    c.fillStyle = '#fff'; c.font = '700 13px Inter, sans-serif'; c.textAlign = 'center';
+    c.fillStyle = '#fff'; c.font = font(700, 13); c.textAlign = 'center';
     c.fillText(`${t('the plaster sets')} ${Math.round(p.set * 100)} %`, WW / 2, 396);
-    c.font = '800 15px Inter, sans-serif';
+    c.font = font(750, 15);
     c.fillText(`${t('Smooth')} ${Math.round((p.cells.reduce((a, cell) => a + cell.smooth, 0) / p.cells.length) * 100)} %`, WW / 2, 330);
   } else if (stage === 'sign') {
     button(c, DONE_BTN, t('Signed'), true);
-    c.fillStyle = '#fff'; c.font = '800 15px Inter, sans-serif'; c.textAlign = 'left';
+    c.fillStyle = '#fff'; c.font = font(750, 15); c.textAlign = 'left';
     c.fillText(`${castGaps(p)} ${t('gaps')} · ${castLumps(p)} ${t('lumps')}`, 40, 386);
   }
 }
@@ -431,15 +425,15 @@ function drawRoom(c, cx, g) {
   c.fillStyle = '#5c7d88'; c.fillRect(0, 150, WW, WH - 150);
   c.fillStyle = '#8fb0ba'; c.beginPath(); c.roundRect(14, 164, WW - 28, 116, 14); c.fill();
   // the patient
-  c.fillStyle = '#1d3a44'; c.textAlign = 'left'; c.font = '800 16px Inter, sans-serif'; c.fillText(p.name, 16, 26);
-  c.font = '600 12px Inter, sans-serif'; c.fillText(`${t('by Rega from')} ${t(p.from)}`, 16, 44);
-  c.fillText(`${t('in the room')} ${Math.floor(p.t)} s / ${CAST.limit[p.i]} s`, 16, 60);
+  c.fillStyle = '#1d3a44'; c.textAlign = 'left'; c.font = font(750, 16); c.fillText(p.name, 16, 26);
+  c.font = font(600, 12); c.fillText(`${t('by Rega from')} ${t(p.from)}`, 16, 44 + upTo(5), 430);
+  c.fillText(`${t('in the room')} ${Math.floor(p.t)} s / ${CAST.limit[p.i]} s`, 16, 60 + upTo(10));
   // the steps
-  c.textAlign = 'right'; c.font = '700 12px Inter, sans-serif';
+  c.textAlign = 'right'; c.font = font(700, 12);
   CAST_STAGES.forEach((s, i) => {
     const at = CAST_STAGES.indexOf(p.stage);
     c.fillStyle = i === at ? '#b5360d' : i < at ? '#1d7a48' : 'rgba(29,58,68,.55)';
-    c.fillText(t(STAGE_NAMES[s]), WW - 14, 20 + i * 15);
+    c.fillText(t(STAGE_NAMES[s]), WW - 14, 20 + i * (big > 1 ? 20 : 15));
   });
   if (p.stage === 'xray') drawXray(c, p);
   else if (p.stage === 'angle') drawAngle(c, p);
@@ -451,12 +445,12 @@ function drawRoom(c, cx, g) {
   }
   if (cx.pop) {
     c.textAlign = 'center';
-    c.font = '900 24px Inter, sans-serif'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.65)';
+    c.font = font(750, 24); c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.65)';
     const text = t(cx.pop.text);
     c.strokeText(text, WW / 2, 92, WW - 30);
-    c.fillStyle = cx.pop.good ? '#ffe14f' : '#ff8a7a'; c.fillText(text, WW / 2, 92, WW - 30);
+    c.fillStyle = cx.pop.good ? '#ffc21a' : '#ff7a6b'; c.fillText(text, WW / 2, 92, WW - 30);
     if (cx.pop.sub) {
-      c.font = '700 14px Inter, sans-serif'; c.lineWidth = 4;
+      c.font = font(700, 14); c.lineWidth = 4;
       const sub = t(cx.pop.sub);
       c.strokeText(sub, WW / 2, 116, WW - 30); c.fillStyle = '#fff'; c.fillText(sub, WW / 2, 116, WW - 30);
     }

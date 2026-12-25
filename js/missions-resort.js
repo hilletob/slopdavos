@@ -9,9 +9,12 @@ import { t } from './i18n.js';
 import {
   WAX, WAXES, createWaxBench, waxPick, waxStep, ironHeat, ironBand, waxFor, skiMelted,
   MARSHAL, ZONES, marshalZones, zoneFree, createMarshal, marshalStep, marshalGesture, marshalActive, marshalCarPose,
-  waxCardText, waxPairText, waxWrongText, marshalCardText, marshalHandText
+  waxCardText, waxPairText, waxWrongText, marshalHandText
 } from './missions-data-resort.js';
 import { el } from './dom.js';
+import { msg } from './messages.js';
+import { styleOnce } from './missions-blaulicht.js';
+import { choiceCards, missionPanel, setText } from './hud-kit.js';
 
 // js/missions-resort.js
 // The runtime of the two resort jobs (js/missions-data-resort.js has their definitions and the games' pure logic):
@@ -20,44 +23,22 @@ import { el } from './dom.js';
 //  - parkingMarshal: the traffic's car models (js/actor-models.js, as js/parking.js parks them) rolling up the real aisle
 //    into the bays js/parking.js left free, green arrows over the free bays.
 // Everything is built on demand and disposed with the run; the games run on the mission's frame time (dt).
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'running' || run.phase === 'ready';
 const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
 
+// (the bench is a room of its own over the picture; the marshal's four signals, each with its zone's colour)
 const STYLE = `
-.rs-hud{position:fixed;left:50%;bottom:var(--keybar-clear,54px);transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;font-family:Inter,system-ui,sans-serif;color:#fff;width:min(640px,calc(100vw - 20px))}
-.rs-hud[hidden],.rs-game[hidden],.rs-pad[hidden]{display:none!important}
-.rs-card{background:rgba(10,12,20,.8);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:8px 12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13px;font-variant-numeric:tabular-nums;text-align:center}
-.rs-card b{font-size:18px}
-.rs-pop{font:900 26px Inter,system-ui,sans-serif;color:#ffe14f;text-shadow:0 2px 14px rgba(0,0,0,.6);min-height:32px;text-align:center}
-.rs-pop.bad{color:#ff6b6b}
-.rs-strip{position:relative;width:100%;height:44px;border-radius:12px;background:rgba(10,12,20,.8);border:1px solid rgba(255,255,255,.18);overflow:hidden}
-.rs-strip i{position:absolute;top:0;bottom:0;display:block}
-.rs-strip .ok{background:rgba(120,230,120,.3)}
-.rs-strip .best{background:rgba(120,240,120,.65)}
-.rs-strip .bar{width:6px;margin-left:-3px;background:#fff;border-radius:3px;box-shadow:0 0 8px #fff;top:6px;bottom:6px}
-.rs-btn{pointer-events:auto;border:0;border-radius:999px;padding:12px 22px;font:800 16px Inter,system-ui,sans-serif;color:#fff;background:linear-gradient(180deg,#4fb2ff,#1c76e0);box-shadow:0 6px 18px rgba(28,118,224,.4);touch-action:manipulation;user-select:none;-webkit-user-select:none}
-.rs-btn:active,.rs-btn.on{filter:brightness(1.25);transform:scale(.97)}
-.rs-pad{display:flex;gap:8px;justify-content:center;pointer-events:auto;flex-wrap:wrap}
-.rs-pad .rs-btn{min-width:72px;min-height:52px;padding:8px 14px}
-.rs-pad .rs-stop{background:linear-gradient(180deg,#ff6f61,#d6322a);box-shadow:none}
-.rs-zone{display:inline-block;min-width:66px;padding:2px 6px;border-radius:8px;margin:0 3px;background:rgba(255,255,255,.12)}
-.rs-zone.empty{background:rgba(255,80,80,.3)}
-.rs-warn{background:#ffb300;color:#231;padding:2px 10px;border-radius:999px;font-weight:800}
-.rs-game{position:fixed;inset:0;z-index:38;display:flex;align-items:flex-start;justify-content:center;padding-top:196px;box-sizing:border-box;background:rgba(14,11,8,.86);font-family:Inter,system-ui,sans-serif;color:#fff}
-.rs-game-box{display:flex;flex-direction:column;gap:8px;align-items:center;max-width:calc(100vw - 16px)}
-.rs-game canvas{border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.5);touch-action:none;max-width:calc(100vw - 16px);background:#222}
-body.rs-busy .gta-prompt,body.rs-busy .touch-use,body.rs-busy .mission-prompt,body.rs-busy:not(.rs-touch) #touch-controls{display:none!important}
-@media (max-width:640px){.rs-hud{bottom:8px}.rs-game{padding-top:calc(env(safe-area-inset-top,0px) + 168px)}}
-@media (max-height:500px){.rs-game{padding-top:4px;z-index:46}.rs-game .rs-card{padding:2px 8px;font-size:11px}.rs-game .rs-card b{font-size:13px}.rs-game-box{gap:3px}.rs-hud{bottom:4px;gap:3px}.rs-hud .rs-card{padding:3px 8px;font-size:11px}.rs-hud .rs-card b{font-size:13px}.rs-pop{font-size:17px;min-height:20px}.rs-pad .rs-btn{min-height:38px;padding:3px 10px;font-size:13px}.rs-hud>.rs-btn{padding:6px 18px;font-size:14px}.rs-strip{height:26px}.rs-zone{min-width:44px}}
+.rs-game { position: fixed; inset: 0; z-index: var(--z-room); display: flex; align-items: center; justify-content: center; padding: 70px 8px 8px; box-sizing: border-box; background: rgba(14, 11, 8, 0.8); } .rs-game[hidden] { display: none; }
+.rs-game-box { display: flex; flex-direction: column; gap: 8px; align-items: center; max-width: 100%; } .rs-game canvas { border-radius: var(--r-panel); touch-action: none; max-width: 100%; } .rs-info { text-align: center; } .rs-info > strong { font-size: var(--t-4); font-weight: 700; }
+.is-compact .rs-game { padding-top: 140px; align-items: flex-start; } .is-compact.is-short .rs-game { padding: 4px; z-index: calc(var(--z-dialog) + 1); } .is-short .rs-game-box { gap: 3px; } .is-short .rs-info { padding: 2px 10px; } .is-short .rs-info > strong { font-size: var(--t-3); }
+.rs-signs .hud-choice-row { grid-template-columns: repeat(4, 1fr); } .rs-signs .hud-pick { min-height: 56px; padding: 6px 4px; text-align: center; border-bottom: 3px solid var(--zone, var(--bad)); } .is-compact .rs-signs strong { font-size: var(--t-1); white-space: nowrap; } .rs-signs .hud-pick:nth-child(1) { --zone: #39d0ff; } .rs-signs .hud-pick:nth-child(2) { --zone: #7dff7d; } .rs-signs .hud-pick:nth-child(3) { --zone: #ffb347; } .rs-signs .hud-pick:nth-child(4) { color: var(--bad); } .rs-signs .hud-pick[data-state='on'] { color: #2c0a06; background: var(--bad); }
+body.rs-busy .gta-prompt, body.rs-busy .touch-use, body.rs-busy .mission-prompt, body.rs-busy:not(.rs-touch) #touch-controls { display: none !important; }
 `;
-export function addStyle(run) {
-  const s = el('style');
-  s.textContent = STYLE;
-  document.head.append(s);
-  run.cleanups.push(() => s.remove());
-}
+/** (js/missions-tbar.js too: the walker who waits, holdPlayer) */
+export const addStyle = () => styleOnce('resort-css', STYLE);
 
 // --- Geometry helpers ---------------------------------------------------------------------------------------------------
 function paint(g, col) {
@@ -174,25 +155,6 @@ export function blip(run, kind = 'pock') {
   o.connect(g); o.start(t); o.stop(t + 0.25);
 }
 
-/** The bottom HUD: a pop line, optional nodes, a card */
-function bottomHud(run, nodes = []) {
-  const hud = el('div', 'rs-hud');
-  hud.hidden = true;
-  const pop = el('div', 'rs-pop', ''), card = el('div', 'rs-card');
-  hud.append(pop, ...nodes, card);
-  document.body.append(hud);
-  run.cleanups.push(() => hud.remove());
-  return {
-    hud, card, pop,
-    show(on) { hud.hidden = !on; },
-    set(html) { if (card._html !== html) { card._html = html; card.innerHTML = html; } },
-    flash(text, bad = false) {
-      pop.textContent = text; pop.className = `rs-pop${bad ? ' bad' : ''}`;
-      clearTimeout(pop._t); pop._t = setTimeout(() => { pop.textContent = ''; }, 1400);
-    }
-  };
-}
-
 export const SUITS = ['#d6322a', '#1c76e0', '#f0a020', '#2aa66a', '#8a3fc7', '#f2f2f2', '#14213d', '#e86aa6', '#00a3a3', '#b4531f'];
 const _col = new THREE.Color();
 
@@ -233,30 +195,36 @@ export const guestMat = () => Object.assign(litMat(), { side: THREE.DoubleSide }
 const WW = 640, WH = 430;
 const SKI_X0 = 48, SKI_X1 = 592, SKI_Y = [190, 262], SKI_H = 34, SWATCH_Y = 356;
 const canvasPoint = (canvas, e) => { const r = canvas.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * WW, y: ((e.clientY - r.top) / r.height) * WH }; };
-const swatchRect = (i) => ({ x: 34 + i * 118, y: SWATCH_Y, w: 102, h: 56 });
+// (a phone shows the bench at 0.6 of its size: its letters are drawn as much larger, the waxes tall enough for a thumb)
+let big = 1;
+const font = (weight, px) => `${weight} ${Math.round(px * big)}px Inter, sans-serif`;
+const swatchRect = (i) => ({ x: 34 + i * 118 - (big > 1.3 ? 6 : 0), y: SWATCH_Y - (big > 1.3 ? 6 : 0), w: big > 1.3 ? 112 : 102, h: big > 1.3 ? 76 : 56 });
 
 const WAX_FEATURE = {
   // (js/missions.js hides the game's own controls while this is true: at the wax bench; the walk to the shop keeps them)
   ownControls: (run) => !!run.wx?.open,
   setup(run) {
-    addStyle(run);
+    addStyle();
     const game = el('div', 'rs-game');
     game.hidden = true;
     const box_ = el('div', 'rs-game-box');
     const canvas = el('canvas');
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     canvas.width = Math.round(WW * dpr); canvas.height = Math.round(WH * dpr);
-    const roomH = (globalThis.innerHeight || WH) - ((globalThis.innerHeight || WH) <= 500 ? 36 : 280); // (a phone on its side: the bench takes the whole height)
-    canvas.style.width = `${Math.max(240, Math.min(WW, (globalThis.innerWidth || WW) - 20, roomH * (WW / WH)))}px`;
+    const roomH = (globalThis.innerHeight || WH) - ((globalThis.innerHeight || WH) <= 500 ? 48 : 200); // (a phone on its side: the bench takes the whole height)
+    const wide = Math.max(240, Math.min(WW, (globalThis.innerWidth || WW) - 20, roomH * (WW / WH)));
+    big = wide < 0.7 * WW ? 1.55 : wide < 0.95 * WW ? 1.2 : 1;
+    canvas.style.width = `${wide}px`;
     canvas.style.aspectRatio = `${WW} / ${WH}`;
     const c = canvas.getContext('2d');
     c.scale(dpr, dpr);
-    const info = el('div', 'rs-card', '');
+    const info = el('div', 'panel hud-panel rs-info'), score = el('strong'), says = el('span');
+    info.append(score, says);
     box_.append(info, canvas);
     game.append(box_);
     document.body.append(game);
     run.cleanups.push(() => game.remove());
-    run.wx = { game, canvas, c, info, open: false, finger: null, keys: { left: false, right: false }, pop: null, sel: null };
+    run.wx = { game, canvas, c, score, says, open: false, finger: null, keys: { left: false, right: false }, pop: null, sel: null };
     run.listen(canvas, 'pointerdown', (e) => {
       e.preventDefault();
       const p = canvasPoint(canvas, e), b = run.state.bench;
@@ -332,11 +300,13 @@ const WAX_FEATURE = {
     if (!wx.open || !b) return;
     drawBench(wx.c, wx, b);
     const left = Math.max(0, Math.ceil(WAX.length - b.t));
-    const stage = { wax: 'read the board, pick the wax (1-5 or tap)', iron: 'drag the iron, or hold → and keep it in the band', scrape: 'scrape, tip to tail: drag, or hold →', brush: 'brush, tip to tail: drag, or hold →' }[b.pair.stage] || '';
-    const html = `<b>${b.score}</b> ${waxCardText(b, left, stage)}`;
-    if (wx.info._html !== html) { wx.info._html = html; wx.info.innerHTML = html; }
+    const stage = (document.body.classList.contains('touch-enabled') ? STAGE_TOUCH : STAGE)[b.pair.stage] || '';
+    setText(wx.score, String(b.score)); setText(wx.says, ` ${t(waxCardText(b, left, stage))}`);
   }
 };
+
+const STAGE = { wax: 'read the board, pick the wax (1-5 or tap)', iron: 'drag the iron, or hold → and keep it in the band', scrape: 'scrape, tip to tail: drag, or hold →', brush: 'brush, tip to tail: drag, or hold →' };
+const STAGE_TOUCH = { wax: msg('read the board, tap the wax', 'Tafel lesen, Wachs antippen'), iron: msg('drag the iron and keep it in the band', 'zieh das Eisen und bleib im Band'), scrape: msg('scrape: drag from tip to tail', 'abziehen: von der Spitze zum Ende ziehen'), brush: msg('brush: drag from tip to tail', 'bürsten: von der Spitze zum Ende ziehen') };
 
 function drawSki(c, y, cells, p, active, wax) {
   const w = SKI_X1 - SKI_X0, cw = w / cells.length, waxCol = wax ? WAXES.find((v) => v.id === wax)?.colour : null;
@@ -354,8 +324,8 @@ function drawSki(c, y, cells, p, active, wax) {
     } else if (waxCol && cell.heat > 0.3) { c.fillStyle = waxCol; c.globalAlpha = 0.25 + clamp(cell.heat, 0, 1) * 0.4; c.fillRect(x, y + 6, cw + 0.5, SKI_H - 12); c.globalAlpha = 1; }
   });
   if (p.stage === 'brush' && p.shine > 0) { c.fillStyle = `rgba(255,255,255,${p.shine * 0.25})`; c.fillRect(SKI_X0 + 12, y + 3, w - 12, SKI_H - 6); }
-  c.fillStyle = active ? '#ffe14f' : 'rgba(255,255,255,.4)'; c.font = '700 11px Inter, sans-serif'; c.textAlign = 'left';
-  c.fillText(t('tip'), SKI_X0 - 28, y + SKI_H / 2 + 4);
+  c.fillStyle = active ? '#ffc21a' : 'rgba(255,255,255,.4)'; c.font = font(700, 11); c.textAlign = 'left';
+  c.fillText(t('tip'), big > 1 ? 4 : SKI_X0 - 28, big > 1 ? y - 4 : y + SKI_H / 2 + 4);
 }
 
 function drawBench(c, wx, b) {
@@ -368,24 +338,24 @@ function drawBench(c, wx, b) {
   // the board: the snow's temperature
   c.fillStyle = '#10261b'; c.beginPath(); c.roundRect(20, 14, 208, 136, 10); c.fill();
   c.strokeStyle = '#7a5a34'; c.lineWidth = 5; c.stroke();
-  c.fillStyle = '#d9efe2'; c.textAlign = 'center'; c.font = '700 13px Inter, sans-serif'; c.fillText(`Loipe ${p.loipe}`, 124, 40);
+  c.fillStyle = '#d9efe2'; c.textAlign = 'center'; c.font = font(700, 13); c.fillText(`Loipe ${p.loipe}`, 124, 40);
   c.fillText(t('snow temperature'), 124, 60);
-  c.font = '900 56px Inter, sans-serif'; c.fillStyle = '#fff'; c.fillText(`${p.temp > 0 ? '+' : p.temp < 0 ? '−' : ''}${Math.abs(p.temp)}°`, 124, 120);
+  c.font = '750 56px Inter, sans-serif'; c.fillStyle = '#fff'; c.fillText(`${p.temp > 0 ? '+' : p.temp < 0 ? '−' : ''}${Math.abs(p.temp)}°`, 124, 120);
   // the wax chart on the wall
   WAXES.forEach((w, i) => {
     const y = 18 + i * 27;
     c.fillStyle = w.colour; c.beginPath(); c.roundRect(244, y, 36, 22, 5); c.fill();
-    c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = '700 13px Inter, sans-serif';
+    c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = font(700, 13);
     c.fillText(`${t(w.name)}  ${i === 0 ? `${t('above')} ${w.to}°` : i === WAXES.length - 1 ? `${t('below')} ${w.from}°` : `${w.from}° ${t('to')} ${w.to}°`}`, 288, y + 16);
   });
   // the customer
-  c.fillStyle = '#ffe9b0'; c.textAlign = 'right'; c.font = '800 15px Inter, sans-serif'; c.fillText(p.customer, WW - 20, 40);
-  c.font = '600 12px Inter, sans-serif'; c.fillStyle = 'rgba(255,255,255,.8)'; c.fillText(`${t('pair no.')} ${p.id}`, WW - 20, 58);
+  c.fillStyle = '#ffe9b0'; c.textAlign = 'right'; c.font = font(750, 15); c.fillText(p.customer, WW - 20, 40);
+  c.font = font(600, 12); c.fillStyle = 'rgba(255,255,255,.8)'; c.fillText(`${t('pair no.')} ${p.id}`, WW - 20, 58);
   const stage = ['wax', 'iron', 'scrape', 'brush'];
   stage.forEach((s, i) => {
     const on = s === p.stage, done = stage.indexOf(p.stage) > i;
-    c.fillStyle = on ? '#ffe14f' : done ? '#7dffb0' : 'rgba(255,255,255,.35)';
-    c.fillText(t(s[0].toUpperCase() + s.slice(1)), WW - 20, 84 + i * 18);
+    c.fillStyle = on ? '#ffc21a' : done ? '#5ee08f' : 'rgba(255,255,255,.35)';
+    c.fillText(t(s[0].toUpperCase() + s.slice(1)), WW - 20, 84 + i * (big > 1 ? 21 : 18));
   });
   // the skis
   p.skis.forEach((cells, i) => drawSki(c, SKI_Y[i], cells, p, p.stage === 'iron' ? p.ski === i : true, p.wax));
@@ -404,11 +374,11 @@ function drawBench(c, wx, b) {
     c.fillStyle = 'rgba(120,235,120,.9)'; c.fillRect(S(lo), 372, S(hi) - S(lo), 14);
     c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(S(hi), 372, 490 - S(hi), 14);
     c.fillStyle = '#fff'; c.fillRect(S(Math.abs(p.v)) - 2, 368, 4, 22);
-    c.font = '700 12px Inter, sans-serif'; c.textAlign = 'center';
-    c.fillText(t('too slow: burns'), 212, 408); c.fillText(t('even'), (S(lo) + S(hi)) / 2, 408); c.fillText(t('too fast: no melt'), 440, 408);
-    c.textAlign = 'left'; c.fillText(`${t('iron')} ${Math.round(110 + (heat - 0.85) * 120)}°`, 20, 384);
+    c.font = font(700, 12); c.textAlign = 'center';
+    c.fillText(t('too slow: burns'), big > 1 ? 190 : 212, 408 + 6 * (big - 1)); if (big === 1) c.fillText(t('even'), (S(lo) + S(hi)) / 2, 408); c.fillText(t('too fast: no melt'), big > 1 ? 470 : 440, 408 + 6 * (big - 1));
+    c.textAlign = 'left'; c.fillText(`${t('iron')} ${Math.round(110 + (heat - 0.85) * 120)}°`, 20, big > 1.3 ? 350 : 384);
     const pct = Math.round((skiMelted(p.skis[p.ski])) * 100);
-    c.fillText(`${t('ski')} ${p.ski + 1}/2 · ${pct}%`, 512, 384);
+    c.fillText(`${t('ski')} ${p.ski + 1}/2 · ${pct}%`, big > 1.3 ? 490 : 512, big > 1.3 ? 350 : 384);
   } else if (p.stage === 'scrape' || p.stage === 'brush') {
     const yTop = SKI_Y[0] - 16, yBot = SKI_Y[1] + SKI_H + 16;
     if (p.stage === 'scrape') { c.fillStyle = 'rgba(180,220,255,.85)'; c.beginPath(); c.roundRect(toolX - 9, yTop, 18, yBot - yTop, 4); c.fill(); }
@@ -416,28 +386,28 @@ function drawBench(c, wx, b) {
       c.fillStyle = '#7a4c28'; c.beginPath(); c.roundRect(toolX - 16, yTop, 32, yBot - yTop, 6); c.fill();
       c.fillStyle = 'rgba(240,220,180,.9)'; for (let y = yTop + 4; y < yBot - 4; y += 7) c.fillRect(toolX - 12, y, 24, 2);
     }
-    c.fillStyle = '#fff'; c.font = '700 14px Inter, sans-serif'; c.textAlign = 'center';
+    c.fillStyle = '#fff'; c.font = font(700, 14); c.textAlign = 'center';
     const n = p.stage === 'scrape' ? `${Math.round((1 - p.excess) * 100)}% ${t('of the wax off')}` : `${Math.round(p.shine * 100)}% ${t('brushed')}`;
     c.fillText(`${t(p.stage === 'scrape' ? 'Scrape' : 'Brush')} ${t('tip → tail')} · ${n}`, WW / 2, 390);
     c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(SKI_X0, 402, SKI_X1 - SKI_X0, 6);
-    c.fillStyle = '#7dffb0'; c.fillRect(SKI_X0, 402, (SKI_X1 - SKI_X0) * clamp(p.pass, 0, 1), 6);
+    c.fillStyle = '#5ee08f'; c.fillRect(SKI_X0, 402, (SKI_X1 - SKI_X0) * clamp(p.pass, 0, 1), 6);
   } else {
     // the waxes: five bars to pick from
     WAXES.forEach((w, i) => {
       const r = swatchRect(i);
       c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.roundRect(r.x + 3, r.y + 4, r.w, r.h, 9); c.fill();
       c.fillStyle = w.colour; c.beginPath(); c.roundRect(r.x, r.y, r.w, r.h, 9); c.fill();
-      c.fillStyle = i === 0 ? '#222' : '#fff'; c.font = '800 15px Inter, sans-serif'; c.textAlign = 'center';
-      c.fillText(`${i + 1} ${t(w.name)}`, r.x + r.w / 2, r.y + 34);
+      c.fillStyle = i === 0 ? '#222' : '#fff'; c.font = font(750, 15); c.textAlign = 'center';
+      c.fillText(big > 1.3 ? t(w.name) : `${i + 1} ${t(w.name)}`, r.x + r.w / 2, r.y + r.h / 2 + 6);
       if (wx.sel === i) { c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.roundRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8, 12); c.stroke(); } // (the gamepad's wax in hand)
     });
-    c.fillStyle = '#fff'; c.font = '700 14px Inter, sans-serif'; c.textAlign = 'center';
-    c.fillText(t('Which wax for this snow?'), WW / 2, 342);
+    c.fillStyle = '#fff'; c.font = font(700, 14); c.textAlign = 'center';
+    c.fillText(t('Which wax for this snow?'), WW / 2, big > 1.3 ? 335 : 342);
   }
   if (wx.pop) {
     const text = t(wx.pop.text); // (the outline too: it was the English under the German)
-    c.font = '900 24px Inter, sans-serif'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.65)'; c.strokeText(text, WW / 2, 178);
-    c.fillStyle = wx.pop.good ? '#ffe14f' : '#ff8a7a'; c.fillText(text, WW / 2, 178);
+    c.font = font(750, 24); c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.65)'; c.strokeText(text, WW / 2, 178);
+    c.fillStyle = wx.pop.good ? '#ffc21a' : '#ff7a6b'; c.fillText(text, WW / 2, 178);
   }
 }
 
@@ -464,17 +434,10 @@ const MARSHAL_FEATURE = {
   // (js/missions.js hides the game's own controls while this is true: directing the cars (the arrows are the signals); the walk there keeps them)
   ownControls: (run) => !!run.pm?.open,
   setup(run) {
-    addStyle(run);
-    const pad = el('div', 'rs-pad');
-    const btns = [['left', '← Left'], ['straight', '↑ Straight'], ['right', 'Right →'], ['stop', 'Stop']].map(([id, label]) => {
-      const b = el('button', `rs-btn${id === 'stop' ? ' rs-stop' : ''}`, label);
-      b.type = 'button';
-      run.listen(b, 'pointerdown', (e) => { e.preventDefault(); MARSHAL_FEATURE.gesture(run, id); });
-      pad.append(b);
-      return b;
-    });
-    void btns;
-    const hud = bottomHud(run, [pad]);
+    addStyle();
+    const hud = missionPanel(run, { mult: false, stats: [{ id: 'left', label: 'Time', unit: 's' }, { id: 'good', label: msg('good', 'gut') }, { id: 'crooked', label: msg('crooked', 'schräg') }], road: 1, hidden: true });
+    const signs = choiceCards(run, { onPick: (what) => MARSHAL_FEATURE.gesture(run, what) });
+    signs.root.classList.add('rs-signs');
     // the four signals in the register (js/actions.js): the gamepad's d-pad, A for the stop; the keys themselves are
     // key() below's, the touch screens tap the pad
     const open = () => !!run.pm?.open;
@@ -497,11 +460,11 @@ const MARSHAL_FEATURE = {
     for (let i = 0; i < 6; i++) suitMesh.setColorAt(i, c.set(SUITS[(i * 3 + 1) % SUITS.length]));
     for (const m of [suitMesh, gearMesh]) { m.count = 0; m.frustumCulled = false; m.castShadow = true; run.group.add(run.storage(m)); }
     const worker = buildWorker(run, 'marshal', 'f02');
-    run.pm = { hud, arrows, tag, suitMesh, gearMesh, worker, open: false, zones: null, sedan: null, suv: null, colours: new Map(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ'), p: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1), pose: {} };
+    run.pm = { hud, signs, arrows, tag, suitMesh, gearMesh, worker, open: false, zones: null, sedan: null, suv: null, colours: new Map(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ'), p: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1), pose: {} };
   },
   reset(run) {
     const pm = run.pm;
-    pm.open = false; pm.hud.show(false); placeWorker(pm.worker, false); pm.tag.visible = false;
+    pm.open = false; pm.hud.root.hidden = true; pm.signs.hide(); placeWorker(pm.worker, false); pm.tag.visible = false;
     pm.arrows.count = pm.suitMesh.count = pm.gearMesh.count = 0;
     if (pm.sedan) pm.sedan.count = pm.suv.count = 0;
     pm.colours.clear();
@@ -520,7 +483,7 @@ const MARSHAL_FEATURE = {
     const F = MARSHAL.frame;
     const wx = F.x - F.dz * MARSHAL.marshalLat, wz = F.z + F.dx * MARSHAL.marshalLat;
     placeWorker(pm.worker, true, wx, wz, MARSHAL.heading + Math.PI); // (facing the cars)
-    pm.hud.show(true);
+    pm.hud.root.hidden = false;
   },
   gesture(run, what) {
     const g = run.state.game;
@@ -538,14 +501,14 @@ const MARSHAL_FEATURE = {
   events(run, g) {
     const H = run.pm.hud;
     for (const e of g.events) {
-      if (e.kind === 'good') { H.flash('Parked +100'); blip(run, 'good'); }
-      else if (e.kind === 'crooked') { H.flash('Crooked +40', true); blip(run, 'pock'); }
-      else if (e.kind === 'blocker') { H.flash('Blocking the aisle! −80', true); blip(run, 'honk'); }
-      else if (e.kind === 'close') { H.flash('Mind the skiers! −40', true); blip(run, 'honk'); }
-      else if (e.kind === 'late') { H.flash('Too late: he\'ll park crooked', true); }
-      else if (e.kind === 'full') { H.flash('Nothing free there!', true); blip(run, 'bad'); }
-      else if (e.kind === 'guess') { H.flash('No sign from you: he does as he likes', true); }
-      else if (e.kind === 'cross-warn') { H.flash('Skiers about to cross!'); }
+      if (e.kind === 'good') { H.flash('Parked +100', 'ok'); blip(run, 'good'); }
+      else if (e.kind === 'crooked') { H.flash('Crooked +40', 'bad'); blip(run, 'pock'); }
+      else if (e.kind === 'blocker') { H.flash('Blocking the aisle! −80', 'bad'); blip(run, 'honk'); }
+      else if (e.kind === 'close') { H.flash('Mind the skiers! −40', 'bad'); blip(run, 'honk'); }
+      else if (e.kind === 'late') { H.flash('Too late: he\'ll park crooked', 'bad'); }
+      else if (e.kind === 'full') { H.flash('Nothing free there!', 'bad'); blip(run, 'bad'); }
+      else if (e.kind === 'guess') { H.flash('No sign from you: he does as he likes', 'bad'); }
+      else if (e.kind === 'cross-warn') { H.flash('Skiers about to cross!', 'gold'); }
       else if (e.kind === 'sent') blip(run, 'pock');
     }
     g.events.length = 0;
@@ -560,7 +523,7 @@ const MARSHAL_FEATURE = {
   },
   after(run, ctx, dt) {
     const pm = run.pm, g = run.state.game;
-    if (run.phase === 'done') pm.hud.show(false);
+    if (run.phase === 'done') { pm.hud.root.hidden = true; pm.signs.hide(); }
     pm.worker.eye = pm.tag.visible ? pm.tag.position : null; // (the car whose turn it is)
     poseWorker(pm.worker, dt);
     if (!pm.open || !g) return;
@@ -642,10 +605,11 @@ const MARSHAL_FEATURE = {
     cam.lookAt(F.x + D.x * 14, gy + 0.5, F.z + D.z * 14);
     cam.updateMatrixWorld();
     // --- the HUD ---
-    const chip = (z, label) => { const free = zoneFree(g.zones[z]); return `<span class="rs-zone${free ? '' : ' empty'}" style="border-bottom:3px solid ${ZONE_COLOUR[z]}">${label} <b>${free}</b></span>`; };
-    const warn = X.state === 'warn' ? ' <span class="rs-warn">Skiers coming: hold the car!</span>' : X.state === 'on' ? ' <span class="rs-warn">Skiers crossing!</span>' : '';
+    if (!live(run)) return;
+    const free = (z) => msg('{n} free', '{n} frei', { n: zoneFree(g.zones[z]) }), busy = X.state !== 'idle';
     const hand = marshalHandText(active?.held ? Math.ceil(MARSHAL.patience - active.waited) : null, active && !active.held ? Math.max(0, Math.round(-active.a)) : null);
-    pm.hud.set(`<b>${Math.max(0, g.score)}</b> ${marshalCardText(g, Math.max(0, Math.ceil(MARSHAL.length - g.t)), hand)}${warn}<br>${chip('left', '←')}${chip('straight', '↑')}${chip('right', '→')}`);
+    pm.hud.update(dt, { points: Math.max(0, g.score), stats: { left: String(Math.max(0, Math.ceil(MARSHAL.length - g.t))), good: String(g.good), crooked: { text: String(g.crooked), tone: g.blockers ? 'bad' : '' } }, road: [{ sign: active ? '▲' : '–', tone: active?.held ? 'bad' : active ? 'gold' : 'info', text: hand }] });
+    pm.signs.show({ items: [['left', '← Left'], ['straight', '↑ Straight'], ['right', 'Right →']].map(([id, label]) => ({ id, label, sub: free(id) })).concat({ id: 'stop', label: 'Stop', state: busy ? 'on' : '' }) });
   }
 };
 

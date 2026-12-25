@@ -771,11 +771,11 @@ test('the resort jobs, the Victoria, the Pfadi, the hikes and the jetpack say th
   // the hints that say what to do now
   const marshal = RESORT_MISSIONS.find((m) => m.id === 'parking-marshal').objectives.find((o) => o.id === 'marshal');
   const g = { score: 0, good: 0, crooked: 0, t: 10, done: false, cars: [], cross: { state: 'warn' } };
-  assert.equal(t(marshal.check({}, { game: g }).hint), 'Skifahrer queren: Auto anhalten (↓ / Space)');
+  assert.equal(t(marshal.check({}, { game: g }).hint), 'Skifahrer queren: Halt das Auto an!');
   assert.equal(t('Wave the car to free bays: ← / ↑ / →'), 'Wink das Auto zu freien Plätzen: ← / ↑ / →');
   const laundry = VICTORIA_MISSIONS[0].objectives.find((o) => o.id === 'laundry');
-  assert.equal(t(laundry.check({}, { laundry: { phase: 'sort', item: 0, sheet: 0, score: 0, finished: false } }).hint), 'A / ◀: Weisses · D / ▶: Buntes');
-  assert.equal(t(laundry.check({}, { laundry: { phase: 'mangle', item: 0, sheet: 1, score: 0, finished: false } }).hint), 'A oder D (◀ ▶) halten: Leintuch gerade halten');
+  assert.equal(t(laundry.check({}, { laundry: { phase: 'sort', item: 0, sheet: 0, score: 0, finished: false } }).hint), 'Weisses nach links, Buntes nach rechts');
+  assert.equal(t(laundry.check({}, { laundry: { phase: 'mangle', item: 0, sheet: 1, score: 0, finished: false } }).hint), 'Links oder rechts halten: Leintuch gerade halten');
   for (const id of ['housekeeping', 'kitchen']) {
     const o = VICTORIA_MISSIONS[0].objectives.find((x) => x.id === id);
     const state = id === 'housekeeping' ? { hk: { room: 0, done: [], results: [], left: 10, score: 0, finished: false } } : { kitchen: { served: [], score: 0, finished: false } };

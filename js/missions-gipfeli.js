@@ -14,6 +14,7 @@ import { msg } from './messages.js';
 // The runtime of the Gipfeli round (js/missions-data-gipfeli.js has the rules): the basket on the bike's bars with the bags in
 // it, the ring that shows where a bag comes down, the bags in the air, and those who wait before their doors: they wave,
 // watch the bag come, step towards it and catch it with both hands. Everything goes with the run.
+// (hud-kit)
 
 // (who waits on a summer afternoon; the town's clothes are js/mission-counter.js's)
 const FOLK = [{ model: 'f01', outfit: 'own', female: true, seed: 0.21 }, { model: 'm02', outfit: 'townBlue', seed: 0.62 }, { model: 'f04', outfit: 'townSand', female: true, seed: 0.44 }, { model: 'm04', outfit: 'own', seed: 0.81 }, { model: 'f02', outfit: 'townBlue', female: true, seed: 0.33 }, { model: 'm02', outfit: 'own', seed: 0.12 }];
