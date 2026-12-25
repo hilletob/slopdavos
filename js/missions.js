@@ -667,7 +667,8 @@ class MissionRun {
   }
 
   /** The time penalties the mission has handed out so far (state.penaltyMs: a missed gate, a crash), in ms */
-  penaltyMs() { return this.state?.penaltyMs || 0; }
+  // (and what a time lapse left out: the way counts as if it had been made, js/missions-data-heliblast.js LAPSE)
+  penaltyMs() { return (this.state?.penaltyMs || 0) + (this.state?.lapseMs || 0); }
 
   /** The leaderboard of this run (js/leaderboard.js), or null: the day's run of a mission with `board` is ranked */
   get board() { return (!this.night && this.def.board) || null; }

@@ -581,12 +581,14 @@ async function initApp() {
   // it is ~4 MB of vertex data, and building it again would allocate ~50 MB of arrays and about as much again of objects
   // each time, on a phone whose trouble is such peaks
   let winterSceneryBuilt = false;
+  let winterHikePosts = [];
   const buildWinterScenery = () => {
     if (winterSceneryBuilt) return;
     winterSceneryBuilt = true;
     buildLoipen(scene); // cross-country ski trails, shown in winter
     buildSkiPistes(scene); // the groomed downhill runs with their edge poles, shown in winter
-    buildWinterHikes(scene); // the signposted winter hiking trails with their pink markers, shown in winter
+    const { posts } = buildWinterHikes(scene).userData; // the signposted winter hiking trails with their pink markers, shown in winter
+    if (worldHooks.controllers) worldHooks.controllers.addKnockablePosts(posts); else winterHikePosts = posts; // (their signposts are solid)
   };
   const winterSceneryPending = () => !skipped('winter') && !winterSceneryBuilt;
   if (skipped('winter')) { /* (no pistes, trails or winter hikes) */ } else if (!QUALITY.lazyWinter || isWinter()) buildWinterScenery();
@@ -1003,7 +1005,7 @@ async function initApp() {
   if (!skipped('winter')) buildParkedResurfacers(scene, controllerManager); // an ice resurfacer by the Seehof Seeli and one at the Eisstadion, in winter (js/missions-rink.js)
   controllerManager.setTrees(streetDetails.trees); // ... and the driven one stops at the trees
   // The lamp posts and sign posts stop the player, and go down under a vehicle at speed (controllers.js knockOverPost)
-  controllerManager.setKnockablePosts([...streetDetails.knockablePosts, ...trafficSigns.knockablePosts]);
+  controllerManager.setKnockablePosts([...streetDetails.knockablePosts, ...trafficSigns.knockablePosts, ...winterHikePosts]);
   controllerManager.entities.cargobike.mesh.visible = false; // the cargo bike is no longer offered in Davos
   // Reuse teleport placement so saved players return at rest, close to their last positions. A first visit (or a save
   // from an older version) starts by bike on the Talstrasse by the Seehof Seeli (controllers.js PLAYER_STARTS).
@@ -1511,7 +1513,7 @@ async function initApp() {
   // their data is fetched now, apart from the start), the signposts at the trails' junctions, the summits' names
   (mapSystem.overlays ||= []).unshift(namesOverlay());
   (mapSystem.overlays ||= []).push(eventOverlay(eventWorld, EVENT_SETS, ({ event, phase }) => t(phase === 'on' ? eventName(event) : msg('{event|t} (building site)', '{event|t} (Baustelle)', { event: eventName(event) }))));
-  if (!skipped('signs')) buildTourRoutes(scene, mapSystem).catch((e) => console.warn('[tour-routes]', e));
+  if (!skipped('signs')) buildTourRoutes(scene, mapSystem, controllerManager).catch((e) => console.warn('[tour-routes]', e));
   const summitLabels = QUALITY.summitNames && !skipped('details') ? createSummitLabels() : null;
   if (openMapBtn) openMapBtn.addEventListener('click', () => mapSystem.toggleFullMap(true));
 

@@ -15,7 +15,7 @@ import { clamp, driveLine, driveObjective, driveOf, driveState, share } from './
 //                          railing and at its height. Each balcony's air runs out at its own rate, the top ones first.
 //
 // The block stands there (js/hertistrasse-data.js has its survey: the walls, the six rows of balconies on the street's
-// side); that it smoulders in its cellar is made up. The ladder's numbers are those of its kind (30 m long, about 18 m out,
+// side); that it burns in its cellar is made up. The ladder's numbers are those of its kind (30 m long, about 18 m out,
 // less with more people in the basket), not of the one Davos has.
 
 // --- The places --------------------------------------------------------------------------------------------------------------
@@ -66,6 +66,20 @@ export const GROUPS = [
   { id: 'cat', stack: 'C', floor: 3, s: 2.0, n: 1, rate: 0.4, cat: true },
   { id: 'late', stack: 'A', floor: 4, s: 6.6, n: 1, rate: 0.8, from: 42 }
 ];
+// Where it burns: `stack`, `s` m along it, `y` the flames' foot, `wide` m, `h` how high they stand (1: about 3 m), `out` m
+// from the wall, `from`: s after the ladder has come. In the entrance and the cellar's windows at first, then in the flats
+// on the ground floor, after the surge in the one above; never on a balcony with people, nor right under one
+export const FIRES = [
+  { stack: 'B', s: 3.06, y: GROUND + 0.1, wide: 1.5, h: 0.8, out: 0.25, from: -20 },
+  { stack: 'A', s: 2.4, y: GROUND + 0.1, wide: 1.1, h: 0.5, out: 0.2, from: -20 },
+  { stack: 'A', s: 8.4, y: GROUND + 0.1, wide: 1.1, h: 0.45, out: 0.2, from: -8 },
+  { stack: 'B', s: 3.0, y: FLOORS[0] + 0.2, wide: 2.4, h: 0.75, out: 0.35, from: -4 },
+  { stack: 'A', s: 3.0, y: FLOORS[0] + 0.2, wide: 2.0, h: 0.8, out: 0.35, from: 30 },
+  { stack: 'B', s: 3.0, y: FLOORS[1] + 0.2, wide: 2.0, h: 0.8, out: 0.35, from: 62 },
+  { stack: 'C', s: 2.0, y: FLOORS[0] + 0.2, wide: 1.8, h: 0.7, out: 0.35, from: 75 }
+];
+/** How high fire `f` stands now, 0-1: it rises within 8 s; `over`: s since everyone is down (the crew puts it out) */
+export const fireAt = (f, g, over = 0) => clamp(((g.started ? g.t : 0) - f.from) / 8, 0, 1) * clamp(1 - over / 9, 0, 1);
 export const PEOPLE = GROUPS.reduce((n, g) => n + g.n, 0);
 export const SURGE = { at: 62, k: 1.4 }; // (s: the smoke comes through the doors of the upper floors)
 export const POINTS = { drive: 300, driveFast: 125, driveSlow: 280, crash: 30, person: 120, air: 1.6, cat: 60, steady: 40, most: 4, knock: 40, time: 500, timeFast: 95, timeSlow: 330 };
@@ -223,7 +237,7 @@ export function ladderHint(g, L = LADDER) {
 const DREHLEITER_MISSION = {
   id: 'feuerwehr-drehleiter',
   title: 'Fire brigade: the turntable ladder',
-  intro: 'Alarm in the evening: something smoulders in the cellar of a block of flats in the Herti quarter, the stairwell is full of smoke, and the people stand on their balconies. Take the turntable ladder down the Promenade and along the Talstrasse to the Hertistrasse, blue light and siren on (K). Stop close to the house: that decides how far you reach. Then you work the ladder from the basket: A and D turn it, W and S run it out and in, Space raises it, Shift lowers it. Bring it still to the railing at the people\'s height, and they climb in. Three fit, but the more are aboard, the less far out it may go. Set them down on the lawn. The top floors have the least air, and the gusts make the basket swing.',
+  intro: 'Alarm in the evening: fire in the cellar of a block of flats in the Herti quarter. The flames are up to the ground floor, the stairwell is full of smoke, and the people stand on their balconies. Take the turntable ladder down the Promenade and along the Talstrasse to the Hertistrasse, blue light and siren on (K). Stop close to the house: that decides how far you reach. Then you work the ladder from the basket: A and D turn it, W and S run it out and in, Space raises it, Shift lowers it. Bring it still to the railing at the people\'s height, and they climb in. Three fit, but the more are aboard, the less far out it may go. Set them down on the lawn. The top floors have the least air, and the gusts make the basket swing.',
   mode: 'car',
   season: 'summer',
   time: 'twilight',
@@ -236,7 +250,7 @@ const DREHLEITER_MISSION = {
   scoreUnit: 'pts',
   medals: { gold: 2500, silver: 1900, bronze: 1100 },
   timeLimitMs: LIMIT,
-  finish: 'Everyone is down, and the crew has aired the stairwell: tonight they all sleep in their own beds again.',
+  finish: 'Everyone is down, the fire is out, and nobody was hurt. The neighbours have already made up beds for the night.',
   start: { x: DEPOT.x, z: DEPOT.z, heading: DEPOT.heading },
   createState() { return { ...driveState(), game: createLadder() }; },
   score: ladderScore,

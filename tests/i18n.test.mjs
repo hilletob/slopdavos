@@ -712,7 +712,7 @@ test('the avalanche blasting from the helicopter speaks German', async () => {
   const m = HELIBLAST_MISSION;
   const says = (made, en, de) => { assert.equal(made, en); assert.equal(t(made), de); };
   assert.equal(t(m.title), 'Lawinensprengung aus dem Helikopter');
-  assert.match(t(m.intro), /^Januar, sieben Uhr morgens/);
+  assert.match(t(m.intro), /^Januar, kurz nach Sonnenaufgang/);
   assert.match(t(m.finish), /erste Gondel/);
   for (const o of m.objectives) assert.notEqual(t(o.title), o.title, o.title);
   // every text and hint a step can show, in each of its states

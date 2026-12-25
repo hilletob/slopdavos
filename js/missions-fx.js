@@ -92,11 +92,12 @@ export class ParticleBatch {
 
   /** The powder avalanche released at (x, z): `count` lumps of snow over `seconds`, `spread` m round the release point.
    *  With `run` (m) the avalanche has a front that rides down the fall line for that far, shedding the dense core and the
-   *  powder cloud as it goes, `width` m across; `crack`: the fracture line zips across the crown first */
-  avalanche(x, z, { count = 150, seconds = 2.2, spread = 26, run = 0, width = spread * 2, crack = false } = {}) {
+   *  powder cloud as it goes, `width` m across; `crack`: the fracture line zips across the crown first; `core`: how much of it is
+   *  the core; `path` ({ path: [x, z, …], step }): the way it takes, where that is known */
+  avalanche(x, z, { count = 150, seconds = 2.2, spread = 26, run = 0, width = spread * 2, crack = false, core = 0.6, delay = 0, path = null } = {}) {
     const n = groundNormal(x, z, this._n), h = Math.hypot(n.x, n.z) || 1e-3;
     const dx = n.x / h, dz = n.z / h;
-    this.releases.push({ x, z, left: count, rate: count / seconds, spread, acc: 0, run, width, fx: x, fz: z, v: 4, travelled: 0, dx, dz, t: 0 });
+    this.releases.push({ x, z, left: count, rate: count / seconds, spread, acc: 0, run, width, fx: x, fz: z, v: 4, travelled: 0, dx, dz, t: -delay, core, path });
     if (crack) this.fracture(x - dx * spread * 0.55, z - dz * spread * 0.55, dx, dz, width);
   }
 
@@ -126,7 +127,7 @@ export class ParticleBatch {
     const across = (rnd() - 0.5) * r.width * (0.7 + Math.min(0.6, r.travelled / 250)), back = rnd() * 14;
     const px = r.fx - r.dz * across - r.dx * back, pz = r.fz + r.dx * across - r.dz * back;
     const v = r.v * (0.75 + rnd() * 0.3), gy = groundHeight(px, pz);
-    if (rnd() < 0.6) {
+    if (rnd() < r.core) {
       // (the core in the shade of its own cloud: greyer and bluer than the snow it runs over, each lump its own tone)
       const k = 0.42 + rnd() * 0.38;
       this.spawn({ x: px, y: gy + 1.5, z: pz, vx: r.dx * v, vz: r.dz * v, kind: 'avalanche', life: 5 + rnd() * 3, size0: (5 + rnd() * 5) * FX_GROW, size1: (18 + rnd() * 14) * FX_GROW, alpha: 0.85 + rnd() * 0.15, r: k, g: k + 0.03, b: k + 0.11, lift: 1.5 + rnd() * 3, cap: 34, rise: 4 });
@@ -139,10 +140,13 @@ export class ParticleBatch {
   update(dt, camera) {
     // The avalanches: their fronts ride down the fall line (faster on the steep, braking in the run-out), shedding lumps
     for (const r of this.releases) {
-      r.t += dt;
+      if ((r.t += dt) < 0) continue; // (`delay`)
       if (r.run && r.travelled < r.run) {
-        const n = groundNormal(r.fx, r.fz, this._n), h = Math.hypot(n.x, n.z);
-        if (h > 1e-3) { r.dx += (n.x / h - r.dx) * Math.min(1, dt * 3); r.dz += (n.z / h - r.dz) * Math.min(1, dt * 3); const l = Math.hypot(r.dx, r.dz) || 1; r.dx /= l; r.dz /= l; }
+        const n = groundNormal(r.fx, r.fz, this._n), h = Math.hypot(n.x, n.z), way = r.path;
+        if (way) {
+          const i = Math.min(way.path.length / 2 - 2, Math.floor(r.travelled / way.step)), ax = way.path[i * 2 + 2] - way.path[i * 2], az = way.path[i * 2 + 3] - way.path[i * 2 + 1], l = Math.hypot(ax, az) || 1;
+          r.dx = ax / l; r.dz = az / l;
+        } else if (h > 1e-3) { r.dx += (n.x / h - r.dx) * Math.min(1, dt * 3); r.dz += (n.z / h - r.dz) * Math.min(1, dt * 3); const l = Math.hypot(r.dx, r.dz) || 1; r.dx /= l; r.dz /= l; }
         r.v = Math.min(38, r.v + (2 + 14 * (h / (n.y || 1))) * dt);
         if (h < 0.15) r.v *= Math.max(0, 1 - 1.4 * dt); // (the run-out: flatter than ~8°)
         const step = r.v * dt;

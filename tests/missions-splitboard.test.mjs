@@ -4,7 +4,7 @@ import {
   SPLITBOARD_MISSION, SPLITBOARD_MISSIONS, SPLIT, SPLIT_PLACES, ASCENT_ROUTE, DESCENT_ROUTE, skinPace, climbRate, kickTurnHeading,
   createSkinner, stepSkinner, glideSpeed, slopeAt, createTransition, stepTransition, transitionShare, ascentPoles, poleRadius, descentGates, updateGates,
   skinBot, rideBot, createTrail, addToTrail, trailEnd, trailPoint, createPartner, stepPartner, lineOffset, createRisk, stepRisk,
-  burialSpot, searchView, createRescue, stepRescue, gateMissedText
+  burialSpot, searchView, createRescue, stepRescue, gateMissedText, UP_LAPSES, lapseDue, startLapse, stepLapse
 } from '../js/missions-data-splitboard.js';
 import { createRider, stepRider, riderSpeed, updateCheckpoints, lineLength, TOUR_BOARD_PARAMS } from '../js/missions-data-snow.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
@@ -348,4 +348,21 @@ test('the rescue: buried down the fall line, the signal from 50 m, the fine sear
   assert.equal(view.done, false);
   st.failed = 'A second avalanche';
   assert.ok(m.objectives[2].check(frame(), st).fail);
+});
+
+test('the long even stretches of the ascent go by in a time lapse, once each, clear of the gusts, and count your own pace', () => {
+  for (const l of UP_LAPSES) for (const g of SPLIT.gusts.at) assert.ok(g + SPLIT.gusts.s * SPLIT.skin.flat < l.from || g > l.to, `gust at ${g}`);
+  const st = SPLITBOARD_MISSION.createState();
+  st.upT = 100;
+  assert.equal(lapseDue(st, 300, 0), null);
+  assert.equal(lapseDue(st, 565, 60), null, 'only on the line');
+  const l = lapseDue(st, 565, 3);
+  assert.equal(l, UP_LAPSES[0]);
+  startLapse(st, l, 565);
+  let t = 0; do t += 0.05; while (!stepLapse(st, 0.05) && t < 30);
+  assert.ok(Math.abs(t - l.s) < 0.1);
+  assert.ok(Math.abs(st.lapseMs / 1000 + t - (l.to - 565) / 5.65) < 1.5, `${st.lapseMs}`);
+  assert.ok(st.up.cps[st.up.next].s > l.to && st.up.cps[st.up.next - 1].s <= l.to + 5, 'the poles on the way are taken');
+  assert.equal(st.penaltyMs, 0);
+  assert.equal(lapseDue(st, 600, 0), null, 'not twice');
 });

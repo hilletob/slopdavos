@@ -392,6 +392,37 @@ export function stepGust(g, s, dt, G = SPLIT.gusts) {
   return 0;
 }
 
+// --- The time lapses on the way up --------------------------------------------------------------------------------------------
+/** The long even stretches between what happens (the steep bit at 1040 m, the Hauptertälli, the gusts on the ridge): walked in a
+ *  time lapse, once each: from, to (m of ASCENT_ROUTE); `minutes` the sun moves on */
+export const UP_LAPSES = [{ from: 560, to: 1000, s: 7.5, minutes: 20 }, { from: 1180, to: 1960, s: 9.5, minutes: 34 }, { from: 2540, to: 2840, s: 6.5, minutes: 16 }];
+const LAPSE_PACE = [5.5, 7.3]; // m/s: what it counts as, your own pace so far within these (js/missions.js penaltyMs: lapseMs)
+/** The lapse that begins at `s` m of the line, `off` m beside it, or null */
+export function lapseDue(state, s, off) {
+  if (state.lapse || off > 26 || state.risk.exposed || state.wind > 0.05 || Math.abs(state.retoBehind) > SPLIT.partner.lost) return null;
+  return UP_LAPSES.find((l, i) => i >= state.lapses && s >= l.from && s < l.to - 160) || null;
+}
+export function startLapse(state, l, s) {
+  const v = clamp(s / Math.max(1, state.upT + state.lapseMs / 1000), ...LAPSE_PACE);
+  state.lapses = UP_LAPSES.indexOf(l) + 1;
+  state.lapse = { l, t: 0, f: 0, from: s, s, ms: ((l.to - s) / v) * 1000, base: state.lapseMs, clock: UP_LAPSES.slice(0, state.lapses - 1).reduce((a, x) => a + x.minutes, 0) };
+  return state.lapse;
+}
+/** One frame of it: `s` moves on, the poles on the way are taken. True once it is over */
+export function stepLapse(state, dt) {
+  const L = state.lapse, up = state.up;
+  L.t = Math.min(L.l.s, L.t + dt);
+  const u = L.t / L.l.s;
+  L.f = u * u * (3 - 2 * u);
+  L.s = L.from + (L.l.to - L.from) * L.f;
+  state.lapseMs = L.base + Math.max(0, L.ms * L.f - L.t * 1000);
+  while (up.next < up.cps.length - 1 && up.cps[up.next].s < L.s + 4) up.next++;
+  up.skipped = null;
+  if (u < 1) return false;
+  state.lapse = null;
+  return true;
+}
+
 // --- What Reto says ----------------------------------------------------------------------------------------------------------
 // Short, and only what can be seen from there: the passes and the ridge of the map. `up`, `down`: from how many metres of the
 // line on (the poles', the gates'); the others by name (js/missions-splitboard.js).
@@ -603,6 +634,7 @@ function upObjective([id, title, toS]) {
       const o = override(ctx, state);
       if (o) return o;
       if (ctx.t > SPLIT.timeLimitMs) return { done: false, fail: 'The sun has turned the snow to mush: too late for the descent today.', text: '', progress: null, target: null };
+      if (state.lapse) return { done: false, progress: state.lapse.s / UP_LEN, text: msg('Time lapse · {d} to go', 'Zeitraffer · noch {d}', { d: fmtDist(state.lapse.l.to - state.lapse.s) }), target: null, hint: null };
       const up = state.up, cp = up.cps[up.next], n = up.cps.length, sk = up.skipped != null ? up.cps[up.skipped] : null;
       const text = sk ? msg('Marker pole {n} missed: back to it', 'Markierstange {n} verpasst: zurück zu ihr', { n: sk.i + 1 })
         : msg('Marker pole {i}/{n} · {d}', 'Markierstange {i}/{n} · {d}', { i: Math.min(n, up.next + 1), n, d: cp ? fmtDist(Math.hypot(cp.x - ctx.x, cp.z - ctx.z)) : '' });
@@ -663,7 +695,7 @@ export const SPLITBOARD_MISSION = {
       up: { cps: ascentPoles(), next: 0, skipped: null },
       trans: createTransition(),
       down: { gates: descentGates(), next: 0, passed: 0, missed: 0, penaltyMs: 0, results: GATES.map(() => null) },
-      breath: createBreath(), gust: { i: 0, t: 0 }, wind: 0, leading: false, ledT: 0, upT: 0,
+      breath: createBreath(), gust: { i: 0, t: 0 }, wind: 0, leading: false, ledT: 0, upT: 0, lapse: null, lapses: 0, lapseMs: 0,
       penaltyMs: 0, prev: null, lastGate: null, slipping: false, steepHint: false, kicks: 0, slipT: 0, topSpeed: 0
     };
   },

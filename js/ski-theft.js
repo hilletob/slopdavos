@@ -15,8 +15,11 @@ import { boarderPose, skierPose } from './winter-sports.js';
 import { poseSkierRig, skierCadence, SKIER_TECH } from './cross-country.js';
 import { trailPoint } from './cross-country-routes.js';
 import { pathFrame } from './ski-avoid.js';
-import { between, POSES, Poser } from './mission-people.js';
-import { BOARD_PARAMS, SKI_PARAMS, createRider, deepSnowAt, riderSpeed, stepRider, travelHeading } from './missions-data-snow.js';
+import { BONES, between, POSES, Poser, skiHelmetGeometry } from './mission-people.js';
+import { addTrack, buildTrack, comeRound, flushTrack, followHeading } from './snow-track.js';
+import { FIGURES, chosenFigure } from './player-figure.js';
+import { QUALITY } from './quality.js';
+import { FREE_BOARD_PARAMS, FREE_SKI_PARAMS, createRider, deepSnowAt, riderSpeed, stepRider, travelHeading } from './missions-data-snow.js';
 import { createXcSkier } from './missions-data-sport.js';
 import { edgeSound, MissionAudio, snowPuff, snowSpray } from './missions-fx.js';
 import { particles } from './missions-kit.js';
@@ -201,8 +204,8 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
   function start(gear, heading) {
     const e = person(), p = e.position, xc = gear.kind === 'xc', cleanups = [];
     ride = {
-      gear, xc, cleanups, scene, storage: (m) => m, audio: sound, // (what js/missions-fx.js and js/missions-kit.js take for a run)
-      P: xc ? null : { ...(gear.kind === 'board' ? BOARD_PARAMS : SKI_PARAMS), snow: deepSnowAt },
+      gear, xc, cleanups, scene, group: scene, storage: (m) => m, audio: sound, // (what js/missions-fx.js and js/missions-kit.js take for a run)
+      P: xc ? null : gear.kind === 'board' ? FREE_BOARD_PARAMS : FREE_SKI_PARAMS,
       rider: null, skier: null, lift: 0.1, held: true, side: 1, spray: { acc: 0 }, t: 0, phase: 0, grade: 0, trail: null, trailT: 0,
       poser: { rig: null }, lastX: p.x, lastZ: p.z, saved: { chaseDistance: e.chaseDistance, chaseHeight: e.chaseHeight }
     };
@@ -210,8 +213,12 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     if (xc) ride.skier = createXcSkier(heading); else ride.rider = createRider(p.x, y, p.z, heading);
     e.heading = heading; e.speed = 0; e.verticalVel = 0;
     p.y = y;
-    if (!xc) { e.chaseDistance = gear.kind === 'board' ? 7.5 : 6.4; e.chaseHeight = gear.kind === 'board' ? 2.6 : 2.3; }
+    if (!xc) { e.chaseDistance = gear.kind === 'board' ? 7.6 : 7.2; e.chaseHeight = 2.7; }
     const r = ride;
+    if (!xc) {
+      r.track = buildTrack(ride, QUALITY.mobile ? 500 : 1400);
+      cleanups.push(() => { r.track.mesh.removeFromParent(); r.track.mesh.geometry.dispose(); r.track.mesh.material.dispose(); });
+    }
     r.driver = (dt) => (xc ? driveXc(r, dt) : drive(r, dt));
     r.pose = (dt, who) => (xc ? poseXc(r, dt, who) : pose(r, dt, who));
     cm.personDriver = r.driver;
@@ -293,6 +300,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     const r = ride;
     if (!r) return;
     ride = null;
+    wearHelmet(false);
     const e = person(), p = e.position;
     r.edgeVoice?.set?.(0, 1);
     for (const fn of r.cleanups.splice(0).reverse()) fn();
@@ -389,8 +397,12 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     p.set(s.x, s.y, s.z);
     r.lastX = s.x; r.lastZ = s.z;
     const travel = travelHeading(s, s.heading);
-    // (the camera follows the way the rider goes: through a spin it stays behind)
-    e.heading = s.airborne || s.crashT > 0 ? travel : s.heading;
+    // (the camera follows softly the way the rider goes: through a spin it stays behind, down the slope one sees where it goes)
+    const slid = !r.held && comeRound(s, dt);
+    e.heading = r.held ? s.heading : followHeading(e.heading, s.airborne || s.crashT > 0 || slid ? travel : s.heading, dt);
+    const board = r.gear.kind === 'board';
+    if (s.airborne || r.held) r.track.me.last = null; else addTrack(r.track, r.track.me, s.x, s.z, height, board ? 0.3 : 0.12, board ? [0] : [0.12, -0.12]);
+    flushTrack(r.track);
     s.heading = e.heading + wrapPi(s.heading - e.heading);
     e.speed = riderSpeed(s);
     e.verticalVel = s.vy;
@@ -512,9 +524,35 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
   }
 
   // --- Every frame (js/main.js, after the controllers) ---------------------------------------------------------------------------
+  // The helmet, on skis and a snowboard (whoever wears a cap of their own keeps it, js/player-figure.js FIGURES): it goes
+  // where the head's bone is, whoever posed it (here, js/lift-figure.js)
+  let helmet = null;
+  const hairOut = () => { if (helmet && helmet.on.geometry === helmet.body) helmet.on.geometry = helmet.was; };
+  function wearHelmet(on) {
+    const e = person(), crowd = e.crowd, body = crowd?.meshes?.[0];
+    if (on && helmet?.crowd !== crowd && body) {
+      if (helmet) { hairOut(); helmet.mesh.removeFromParent(); helmet.mesh.geometry.dispose(); helmet.body.dispose(); }
+      const worn = skiHelmetGeometry(body.geometry, !crowd.model);
+      const mesh = new THREE.Mesh(worn.helmet, helmet?.mesh.material || new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.05, side: THREE.DoubleSide }));
+      mesh.name = 'Player ski helmet'; mesh.castShadow = true; mesh.frustumCulled = false;
+      scene.add(mesh);
+      helmet = { mesh, crowd, on: body, was: body.geometry, body: worn.body };
+    }
+    if (!helmet) return;
+    helmet.mesh.visible = on && !e.hidden && !(e.cameraInside && cm.activeMode === 'person') && FIGURES.find((f) => f.id === chosenFigure())?.helmet !== false;
+    if (!on || !helmet.mesh.visible) { hairOut(); return; }
+    if (body.geometry === helmet.was) body.geometry = helmet.body; // (the hair under it)
+    const a = e.rig.pose, o = BONES.HEAD * 8;
+    helmet.mesh.quaternion.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
+    helmet.mesh.position.set(a[o + 4], a[o + 5], a[o + 6]);
+    helmet.mesh.scale.setScalar(a[o + 7]);
+    helmet.mesh.updateMatrixWorld(true);
+  }
+
   let check = 0;
   function update(dt, camera) {
     const r = ride;
+    if (r || helmet) wearHelmet(!!r && !r.xc);
     if (r) {
       r.workParticles?.update(dt, camera);
       r.gear.group.updateMatrixWorld(true); // (the scene's matrices are not kept by themselves)
@@ -528,7 +566,9 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     for (let i = left.length - 1; i >= 0; i--) if (!isWinter() || Math.hypot(left[i].x - p.x, left[i].z - p.z) > LEFT_FAR) disposeGear(left.splice(i, 1)[0]);
   }
 
-  const api = { update, stop, get ride() { return ride; }, get kind() { return ride?.gear.kind || null; }, left };
+  /** A pair of skis, a board ('ski' | 'board' | 'xc') under the player's feet where they stand (the probes') */
+  const give = (kind, style = null) => { stop(false); const g = buildGear(kind, style, 0xd7261e); scene.add(g.group); start(g, person().heading); };
+  const api = { update, stop, give, get ride() { return ride; }, get kind() { return ride?.gear.kind || null; }, left };
   if (typeof window !== 'undefined') window.__skiTheft = api; // (probe hook)
   return api;
 }

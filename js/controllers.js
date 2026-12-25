@@ -1936,6 +1936,8 @@ class ThirdPersonControllerManager {
     this._postCells = cells;
     return list.length;
   }
+  // ... and more of them later (the hiking signposts come with the routes' data, js/tour-routes.js)
+  addKnockablePosts(posts = []) { return this.setKnockablePosts([...(this._posts || []), ...posts]); }
 
   // The trees (street-details.js sites: { x, z, scale }) whose trunks stop the snow groomer, bucketed once
   // (packed: one typed array of [x, z, r] sorted by cell, and per cell its span as start * 1024 + count, a small integer:

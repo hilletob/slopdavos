@@ -9,6 +9,7 @@ import { cullInstanced } from './scene-culling.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { bayRoads } from './bus-bays.js';
 import { signpostObstacles, signpostSpot } from './signpost-sites.js';
+import { knockablePosts } from './post-fall.js';
 import { TLM_TREES } from './tlm-trees-data.js';
 
 // The marked and the published routes of the Landschaft Davos (js/tour-routes-data.js, tools/fetch-tour-routes.mjs:
@@ -235,11 +236,12 @@ export function buildSignposts(scene, nodes) {
   const sites = nodes.filter((n) => n.c in TIP);
   if (sites.length) {
     const obstacles = signpostObstacles({ ...DAVOS_DATA, roads: [...DAVOS_DATA.roads, ...bayRoads()], trees: [...TLM_TREES.trees, ...(TLM_TREES.shrubs || [])] });
-    const tips = new Float32Array(sites.length * 4);
+    const tips = new Float32Array(sites.length * 4), stand = [];
     const mesh = new THREE.InstancedMesh(geometry, signpostMaterial(), sites.length);
     sites.forEach((s, i) => {
       // (beside the junction, clear of the ways meeting there by their mapped widths: js/signpost-sites.js)
       const { x, z } = signpostSpot(obstacles, s.x, s.z, s.a);
+      stand.push({ x, z });
       mesh.setMatrixAt(i, m.compose(p.set(x, groundHeight(x, z) - 0.3, z), q.setFromAxisAngle(up, s.a), one));
       const t = TIP[s.c];
       if (t) tips.set([t.r, t.g, t.b, 1], i * 4);
@@ -252,15 +254,16 @@ export function buildSignposts(scene, nodes) {
     scene.add(group);
     // (spread over the whole map: cut into squares the view culls, none drawn beyond 700 m, where a post is a pixel)
     cullInstanced(mesh, { cell: 400, maxDistance: 700 });
+    group.userData.posts = knockablePosts(group, stand); // (solid; a vehicle at speed knocks one over)
   } else scene.add(group);
   group.userData.stats = { signposts: nodes.length };
   return group;
 }
 
 /** Fetches the routes, stands the signposts into the scene and lays the routes over the map. Resolves with the data. */
-export async function buildTourRoutes(scene, mapSystem) {
+export async function buildTourRoutes(scene, mapSystem, controllers = null) {
   const { TOUR_ROUTES } = await import('./tour-routes-data.js');
-  buildSignposts(scene, TOUR_ROUTES.nodes);
+  controllers?.addKnockablePosts(buildSignposts(scene, TOUR_ROUTES.nodes).userData.posts);
   // (under the map's other layers: the names, the vehicles, the mission pins)
   if (mapSystem && typeof Path2D !== 'undefined') (mapSystem.overlays ||= []).unshift(tourRoutesOverlay(TOUR_ROUTES));
   return TOUR_ROUTES;

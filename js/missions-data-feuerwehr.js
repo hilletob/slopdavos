@@ -77,9 +77,9 @@ export const FIRE = {
   quench: 0.36, wide: 1.5, soak: 0.55,
   tankS: 32, refill: 2.4, // s of spraying out of the tank; how much faster the hydrant fills it than the nozzle empties it
   throwTank: 19, throwHydrant: 27, weak: 0.72, // m the jet carries; the tank's jet against the hydrant's
-  hydrantS: 2.6, hydrantR: 2.6,
+  hydrantS: 2, hydrantR: 4.2, // s it takes to connect it, from how near (one press: it goes on by itself while one stays)
   // the farmer: the air in the stable (100), what goes a second by itself and by the heat about the door
-  air: 0.42, smoke: 1.0, coolS: 0.34, fetchS: 2.0, fetchR: 2.3,
+  air: 0.42, smoke: 1.0, coolS: 0.34, fetchS: 2.0, fetchR: 2.8,
   // too close to the flames: what a place at full heat gives at 1 m, how much of it one bears
   radiate: 7.5, bear: 1, shield: 0.55,
   nests: 3, nestS: 1.3, nestWide: 1.25, nestWait: 32,
@@ -97,7 +97,7 @@ export const fireCells = () => CELLS;
 export function createScene() {
   return {
     heat: CELLS.map(() => 0), wet: CELLS.map(() => 0), lit: CELLS.map(() => 0), burnt: CELLS.map(() => 0), // (lit: how near it is to catching)
-    started: false, t: 0, barn: 100, tank: 1, hydrant: false, hydrantT: 0, power: 0, spraying: false,
+    started: false, t: 0, barn: 100, tank: 1, hydrant: false, hydrantT: 0, job: null, power: 0, spraying: false,
     air: 100, savedAir: 0, person: 'inside', wave: 0, waveT: -1, held: 0, fetchT: 0, hot: 0, burn: 0, out: false, nests: null, done: false, dousedT: 0,
     x: 0, z: 0, h: 0, vx: 0, vz: 0, events: []
   };
@@ -134,7 +134,7 @@ export function arrive(g, s, F = FIRE) {
 export const jetReach = (g, F = FIRE) => (g.hydrant ? F.throwHydrant : F.throwTank);
 
 /**
- * One step at the scene. `input`: { x, z (the way to walk, world, length 0..1), spray, hold (E), hit: { x, y, z } the point
+ * One step at the scene. `input`: { x, z (the way to walk, world, length 0..1), spray, hold (E pressed), hit: { x, y, z } the point
  * aimed at }. What happened is in g.events.
  */
 export function stepScene(g, dt, input, F = FIRE) {
@@ -146,18 +146,20 @@ export function stepScene(g, dt, input, F = FIRE) {
   g.vx += ((input.x / L) * want * top - g.vx) * k; g.vz += ((input.z / L) * want * top - g.vz) * k;
   const p = keepOut(g.x + g.vx * dt, g.z + g.vz * dt);
   g.x = p.x; g.z = p.z;
-  // the hydrant: standing at it with E
+  // what E begins goes on by itself while one stays there: the hydrant, the farmer behind the cooled door
   const atHydrant = !g.hydrant && dist2d(g, HYDRANT) < F.hydrantR;
-  if (atHydrant && input.hold) { if ((g.hydrantT += dt) >= F.hydrantS) { g.hydrant = true; ev('hydrant'); } } else if (!g.hydrant) g.hydrantT = Math.max(0, g.hydrantT - dt * 2);
-  // the farmer: the door cool, close to it, E
   const atDoor = g.person === 'inside' && dist2d(g, DOOR) < F.fetchR, open = doorOpen(g);
-  if (atDoor && open && input.hold) { if ((g.fetchT += dt) >= F.fetchS) { g.person = 'saved'; g.savedAir = g.air; ev('saved', { air: g.air }); } } else if (g.person === 'inside') g.fetchT = Math.max(0, g.fetchT - dt * 2);
+  if (input.hold && atHydrant) g.job = 'hydrant'; else if (input.hold && atDoor && open) g.job = 'farmer';
+  if ((g.job === 'hydrant' && !atHydrant) || (g.job === 'farmer' && !(atDoor && open))) g.job = null;
+  if (g.job === 'hydrant') { if ((g.hydrantT += dt) >= F.hydrantS) { g.hydrant = true; g.job = null; ev('hydrant'); } } else if (!g.hydrant) g.hydrantT = Math.max(0, g.hydrantT - dt * 2);
+  // the farmer: the door cool, close to it
+  if (g.job === 'farmer') { if ((g.fetchT += dt) >= F.fetchS) { g.person = 'saved'; g.savedAir = g.air; g.job = null; ev('saved', { air: g.air }); } } else if (g.person === 'inside') g.fetchT = Math.max(0, g.fetchT - dt * 2);
   if (g.person === 'inside') {
     g.air = Math.max(0, g.air - (F.air + F.smoke * doorHeat(g)) * dt);
     if (g.air <= 0) { g.person = 'crew'; ev('crew'); } // (the men with the breathing apparatus bring her out)
   }
   // the water
-  const busy = input.hold && (atHydrant || (atDoor && open));
+  const busy = !!g.job;
   g.spraying = !!input.spray && !busy && g.tank > 0;
   if (g.hydrant) g.tank = Math.min(1, g.tank + (F.refill / F.tankS) * dt);
   if (g.spraying) { g.tank = Math.max(0, g.tank - dt / F.tankS); if (g.tank <= 0) ev('empty'); }
@@ -261,16 +263,18 @@ const sceneText = (g) => msg('Barn {b} · {n} places burning', (p) => `Stall ${p
 export function sceneHint(g) {
   if (g.hot > 0.85) return 'Too close to the flames: step back!';
   if (g.tank <= 0 && !g.hydrant) return 'The tank is empty: connect the hydrant up the road (E)';
-  if (!g.hydrant && dist2d(g, HYDRANT) < FIRE.hydrantR) return msg('Connect the hydrant: hold (E)', 'Hydrant anschliessen: halten (E)');
-  if (g.person === 'inside' && dist2d(g, DOOR) < FIRE.fetchR + 1.5) return doorOpen(g) ? msg('Bring the farmer out: hold (E)', 'Bäuerin herausholen: halten (E)') : 'Too hot: cool the door and the boards above it';
+  if (!g.hydrant && dist2d(g, HYDRANT) < FIRE.hydrantR) return g.job ? msg('Connecting the hydrant …', 'Der Hydrant wird angeschlossen …') : msg('Connect the hydrant (E)', 'Hydrant anschliessen (E)');
+  if (g.person === 'inside' && dist2d(g, DOOR) < FIRE.fetchR + 1.5) return doorOpen(g) ? (g.job ? msg('Stay with her …', 'Bleib bei ihr …') : msg('Bring the farmer out (E)', 'Bäuerin herausholen (E)')) : 'Too hot: cool the door and the boards above it';
   if (g.waveT >= 0) return g.wave ? 'It crackles under the roof: wet it before it breaks out' : 'It crackles in the gable on the road: wet it before it breaks out';
   if (!g.hydrant && g.tank < 0.45) return 'The tank runs low: connect the hydrant up the road';
   return null;
 }
+/** Where to go now, if anywhere: the hydrant, once the tank runs down (it stands up the road, behind whoever faces the fire; near it one sees it, and its own ring) */
+export const sceneTarget = (g) => (g.started && !g.hydrant && !g.done && g.tank < (g.person === 'inside' ? 0.3 : 0.6) && dist2d(g, HYDRANT) > 9 ? { x: HYDRANT.x, z: HYDRANT.z, r: 1.6, style: 'plain' } : null);
 export const FEUERWEHR_MISSION = {
   id: 'feuerwehr-heustock',
   title: 'Fire brigade: the burning hay barn',
-  intro: 'Alarm at the depot in Davos Platz: hay that was brought in too damp has heated up by itself, and a barn at the Clavadelerstrasse is on fire. Take the engine down the Promenade with blue light and siren (K); the traffic pulls over. There you take the nozzle. Aim with the mouse or a finger, Space sprays: the flames climb and spread along the boards, and what is wet does not catch. The tank lasts for half a minute; the hydrant up the road (hold E) gives water without end and a longer throw. The farmer is still in the stable with a calf: cool the south door, then bring them out (hold E). At the end soak the embers behind the boards.',
+  intro: 'Alarm at the depot in Davos Platz: hay that was brought in too damp has heated up by itself, and a barn at the Clavadelerstrasse is on fire. Take the engine down the Promenade with blue light and siren (K); the traffic pulls over. There you take the nozzle. Aim with the mouse or a finger, Space sprays: the flames climb and spread along the boards, and what is wet does not catch. The tank lasts for half a minute; the hydrant up the road (E) gives water without end and a longer throw. The farmer is still in the stable with a calf: cool the south door, then bring them out (E). At the end soak the embers behind the boards.',
   mode: 'car',
   season: 'summer',
   time: 'twilight',
@@ -303,14 +307,14 @@ export const FEUERWEHR_MISSION = {
       allowModes: ['person'],
       check(ctx, state) {
         const g = state.game, fail = late(ctx) || lost(g);
-        return { done: !fail && g.person !== 'inside', fail, progress: g.air / 100, text: msg('Air in the stable {a} · barn {b}', 'Luft im Stall {a} · Gebäude {b}', { a: pct(g.air), b: pct(g.barn) }), target: null, hint: g.started ? sceneHint(g) || (g.t < 9 ? 'Water on the door in the long side: cool it down' : null) : null };
+        return { done: !fail && g.person !== 'inside', fail, progress: g.air / 100, text: msg('Air in the stable {a} · barn {b}', 'Luft im Stall {a} · Gebäude {b}', { a: pct(g.air), b: pct(g.barn) }), target: sceneTarget(g), hint: g.started ? sceneHint(g) || (g.t < 9 ? 'Water on the door in the long side: cool it down' : null) : null };
       }
     },
     {
       id: 'fire',
       title: 'Put the fire out',
       allowModes: ['person'],
-      check(ctx, state) { const g = state.game, fail = late(ctx) || lost(g); return { done: !fail && g.out, fail, progress: g.barn / 100, text: sceneText(g), target: null, hint: sceneHint(g) }; }
+      check(ctx, state) { const g = state.game, fail = late(ctx) || lost(g); return { done: !fail && g.out, fail, progress: g.barn / 100, text: sceneText(g), target: sceneTarget(g), hint: sceneHint(g) }; }
     },
     {
       id: 'embers',
@@ -318,7 +322,7 @@ export const FEUERWEHR_MISSION = {
       allowModes: ['person'],
       check(ctx, state) {
         const g = state.game, fail = late(ctx) || lost(g), n = g.nests ? g.nests.filter((q) => q.left > 0).length : 0;
-        return { done: !fail && g.done, fail, progress: g.nests ? 1 - n / FIRE.nests : 0, text: burning(g) ? sceneText(g) : msg('{n} of {m} embers left', 'Noch {n} von {m} Glutnestern', { n, m: FIRE.nests }), target: null, hint: sceneHint(g) || (g.nestT < 8 ? 'They glow behind the boards: hold the jet on them' : null) };
+        return { done: !fail && g.done, fail, progress: g.nests ? 1 - n / FIRE.nests : 0, text: burning(g) ? sceneText(g) : msg('{n} of {m} embers left', 'Noch {n} von {m} Glutnestern', { n, m: FIRE.nests }), target: sceneTarget(g), hint: sceneHint(g) || (g.nestT < 8 ? 'They glow behind the boards: hold the jet on them' : null) };
       }
     }
   ],

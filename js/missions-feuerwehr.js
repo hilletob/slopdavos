@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, texture, uv, vec2, vec4 } from 'three/tsl';
+import { attribute, texture, uv, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
 import { painted } from './missions-props.js';
@@ -13,6 +13,7 @@ import { Hose, closeRoad, coneRows, styleOnce } from './missions-blaulicht.js';
 import { missionPanel } from './hud-kit.js';
 import { BARN, CLOSED, DOOR, FACES, FIRE, HYDRANT, SAFE, arrive, doorHeat, doorOpen, fireCells, heatSum, jetReach, keepOut, onFace, parkEngine, rayHit, stepKnock, stepScene } from './missions-data-feuerwehr.js';
 import { QUALITY } from './quality.js';
+import { FRAMES, Flames, spots } from './flames.js';
 import { msg } from './messages.js';
 import { el } from './dom.js';
 
@@ -33,7 +34,7 @@ const num = (v) => (v === true ? 1 : +v || 0);
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const UP = new THREE.Vector3(0, 1, 0);
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3();
+const _p = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3();
 const CELLS = fireCells(), LIT = 0.6; // (the particles are not lit: by dusk they are this bright)
 
 VEHICLES.fireEngine = buildFireEngine;
@@ -60,72 +61,7 @@ function buildCalf() {
   return { group: g, legs, x: 0, z: 0, yaw: 0, phase: 0 };
 }
 
-// --- The flames ----------------------------------------------------------------------------------------------------------------
-const FRAMES = 4;
-/** Four flames side by side: tongues of overlapping glows, white-yellow at the foot, orange, red at the tips */
-function flameTexture() {
-  const W = 128, H = 192, c = document.createElement('canvas');
-  c.width = W * FRAMES; c.height = H;
-  const g = c.getContext('2d');
-  g.globalCompositeOperation = 'lighter';
-  let seed = 3;
-  const rnd = () => hash(seed++);
-  for (let f = 0; f < FRAMES; f++) {
-    g.save(); g.beginPath(); g.rect(f * W, 0, W, H); g.clip();
-    const lean = (rnd() - 0.5) * 26;
-    for (let i = 0; i < 74; i++) {
-      const k = rnd() ** 0.8, y = H - 14 - k * (H - 46), wide = (1 - k) ** 0.75 * 34 + 4, x = f * W + W / 2 + lean * k * k + Math.sin(k * 6 + f * 1.9) * 9 * k + (rnd() - 0.5) * wide * 1.5, r = (1 - k * 0.72) * (13 + rnd() * 13);
-      const a = 0.2 * (1 - k * 0.55), col = k < 0.3 ? `255,${200 + rnd() * 40},${110 + rnd() * 50}` : k < 0.62 ? `255,${125 + rnd() * 45},${28 + rnd() * 24}` : `232,${58 + rnd() * 32},12`;
-      const q = g.createRadialGradient(x, y, 0, x, y, r);
-      q.addColorStop(0, `rgba(${col},${a})`); q.addColorStop(0.5, `rgba(${col},${a * 0.5})`); q.addColorStop(1, `rgba(${col},0)`);
-      g.fillStyle = q; g.save(); g.translate(x, y); g.scale(1, 1.5); g.translate(-x, -y); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore();
-    }
-    g.restore();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-class Flames {
-  constructor(run, max) {
-    this.max = max;
-    const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.44, 0);
-    geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage)); // (the frame, brightness, how orange, opacity)
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), a = attribute('aTint', 'vec4');
-    this.map = flameTexture();
-    const px = texture(this.map, vec2(uv().x.mul(0.96).add(0.02).add(a.x).div(FRAMES), uv().y));
-    m.colorNode = vec4(px.rgb.mul(a.y), px.a.mul(a.w));
-    this.mesh = new THREE.InstancedMesh(geo, m, max);
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 980; this.mesh.count = 0; this.mesh.name = 'Flames';
-    run.group.add(run.storage(this.mesh));
-    run.cleanups.push(() => this.map.dispose());
-  }
-  begin(camera) { this.n = 0; this.yaw = Math.atan2(camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]); }
-  add(x, y, z, w, h, frame, bright, alpha, tilt = 0) {
-    if (this.n >= this.max) return;
-    _q.setFromAxisAngle(UP, this.yaw);
-    if (tilt) _q.multiply(new THREE.Quaternion().setFromAxisAngle(_v.set(0, 0, 1), tilt));
-    this.mesh.setMatrixAt(this.n, _m.compose(_p.set(x, y, z), _q, _s.set(w, h, 1)));
-    this.mesh.geometry.attributes.aTint.setXYZW(this.n++, frame, bright, 0, alpha);
-  }
-  end() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.geometry.attributes.aTint.needsUpdate = true; }
-}
-/** Soft round spots lying on the barn's faces: the scorch (black), the glow (additive), one draw each */
-function spots(run, colour, additive) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-  for (const [k, a] of (additive ? [[0, 1], [0.2, 0.72], [0.45, 0.32], [0.7, 0.09], [1, 0]] : [[0, 1], [0.45, 0.8], [0.75, 0.3], [1, 0]])) q.addColorStop(k, `rgba(255,255,255,${a})`);
-  g.fillStyle = q; g.fillRect(0, 0, 64, 64);
-  const map = new THREE.CanvasTexture(c), geo = new THREE.PlaneGeometry(1, 1), n = CELLS.length + 6;
-  geo.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -2 }), col = new THREE.Color(colour);
-  m.colorNode = vec4(col.r, col.g, col.b, texture(map, uv()).a.mul(attribute('aAlpha', 'float')));
-  const mesh = new THREE.InstancedMesh(geo, m, n);
-  mesh.frustumCulled = false; mesh.renderOrder = additive ? 970 : 960;
-  run.group.add(run.storage(mesh)); run.cleanups.push(() => map.dispose());
-  return { mesh, set(i, x, y, z, quat, w, h, a) { mesh.setMatrixAt(i, _m.compose(_p.set(x, y, z), quat, _s.set(w, h, 1))); geo.attributes.aAlpha.setX(i, a); }, done() { mesh.instanceMatrix.needsUpdate = true; geo.attributes.aAlpha.needsUpdate = true; } };
-}
+// --- The flames (js/flames.js) on the barn's faces ---------------------------------------------------------------------------------
 /** How a quad lies on each face (its normal outwards) */
 const LIES = (() => {
   const out = {};
@@ -216,7 +152,7 @@ function buildHud(run) {
     root: panel.root, aim, hot, flash: panel.flash,
     update(dt, g) {
       panel.update(dt, { rows: {
-        water: { f: g.hydrant ? 1 : g.tank, label: g.hydrant ? 'Hydrant' : 'Tank', low: !g.hydrant && g.tank < 0.3, tone: !g.hydrant && g.tank < 0.3 ? 'bad' : 'info', text: g.hydrant ? '∞' : pct(g.tank) },
+        water: g.job === 'hydrant' ? { f: g.hydrantT / FIRE.hydrantS, label: 'Connecting …', low: false, tone: 'ok', text: pct(g.hydrantT / FIRE.hydrantS) } : { f: g.hydrant ? 1 : g.tank, label: g.hydrant ? 'Hydrant' : 'Tank', low: !g.hydrant && g.tank < 0.3, tone: !g.hydrant && g.tank < 0.3 ? 'bad' : 'info', text: g.hydrant ? '∞' : pct(g.tank) },
         barn: { f: g.barn / 100, low: g.barn < 35, tone: g.barn < 35 ? 'bad' : 'ok', text: pct(g.barn / 100) },
         air: g.person === 'inside' ? { f: g.air / 100, low: g.air < 40, tone: g.air < 40 ? 'bad' : 'gold', text: pct(g.air / 100) } : { hidden: true }
       } });
@@ -230,12 +166,12 @@ const fireBrigade = {
   setup(run) {
     const cm = run.hooks.controllerManager, ground = (_o, x, z) => groundHeight(x, z) + (roadside(x) ? 0.06 : 0);
     const w = run.fw = {
-      ground, on: false, mouse: false, btn: { spray: false, hold: false }, key: { spray: false, hold: false }, ndc: { x: 0, y: 0.2 }, pointer: false, hit: new THREE.Vector3(...Object.values(onFace('S', 7.7, 3))), want: new THREE.Vector3(), cam: null, view: new THREE.PerspectiveCamera(), shake: new CameraShake(),
+      ground, on: false, mouse: false, btn: { spray: false }, key: { spray: false }, grab: false, seek: null, lock: null, ndc: { x: 0, y: 0.2 }, pointer: false, hit: new THREE.Vector3(...Object.values(onFace('S', 7.7, 3))), want: new THREE.Vector3(), cam: null, view: new THREE.PerspectiveCamera(), shake: new CameraShake(),
       water: new SlideSound(run.audio?.audio, 'edge'), roar: new SlideSound(run.audio?.audio, 'auger'), trail: [], smokeT: 0, splash: 0, flick: 0, t: 0, warn: 0, exit: null
     };
     run.blueLight = true;
     w.flames = new Flames(run, QUALITY.mobile ? 76 : 150);
-    w.scorch = spots(run, 0x050404, false); w.glow = spots(run, 0xff5a12, true);
+    w.scorch = spots(run, 0x050404, false, CELLS.length + 6); w.glow = spots(run, 0xff5a12, true, CELLS.length + 6);
     w.jet = new Jet(run);
     w.smoke = new ParticleBatch(run.scene, { max: QUALITY.mobile ? 130 : 300 }); w.smoke.mesh.renderOrder = 975;
     run.cleanups.push(() => w.smoke.dispose());
@@ -265,8 +201,8 @@ const fireBrigade = {
     run.listen(canvas, 'pointermove', (e) => { if (e.pointerType !== 'mouse' || !w.on) return; const r = rect(); w.ndc.x = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -0.95, 0.95); w.ndc.y = clamp(1 - ((e.clientY - r.top) / r.height) * 2, -0.7, 0.92); w.pointer = true; });
     run.listen(canvas, 'pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0 && w.on) w.mouse = true; });
     const up = () => { w.mouse = false; };
-    run.listen(window, 'pointerup', up); run.listen(window, 'blur', () => { up(); w.key.spray = w.key.hold = w.btn.spray = w.btn.hold = false; });
-    run.listen(window, 'keyup', (e) => { if (e.code === 'Space') w.key.spray = false; if (e.code === 'KeyE') w.key.hold = false; }, { capture: true });
+    run.listen(window, 'pointerup', up); run.listen(window, 'blur', () => { up(); w.key.spray = w.btn.spray = w.grab = false; });
+    run.listen(window, 'keyup', (e) => { if (e.code === 'Space') w.key.spray = false; }, { capture: true });
     run.actions([
       { id: 'blue', role: 'blue', kind: 'toggle', label: 'Blue light', keyboard: false, when: () => !w.on, state: () => !!run.blueLight, run: () => fireBrigade.key(run, { code: 'KeyK', repeat: false }) }
     ], { replace: false });
@@ -280,8 +216,8 @@ const fireBrigade = {
   reset(run) {
     const w = run.fw, cm = run.hooks.controllerManager;
     closeRoad(run, CLOSED, false); w.cones.visible = false;
-    w.on = false; w.cam = null; w.exit = null; w.trail.length = 0; w.warn = 0; w.mouse = false; w.swapped = false;
-    w.key.spray = w.key.hold = w.btn.spray = w.btn.hold = false;
+    w.on = false; w.cam = null; w.seek = w.lock = null; w.seeks = false; w.exit = null; w.trail.length = 0; w.warn = 0; w.mouse = false; w.swapped = false;
+    w.key.spray = w.btn.spray = w.grab = false;
     fireBrigade.release(run);
     run.blueLight = true;
     cm.personDriver = null; cm.personPoser = null; parkEngine(null);
@@ -299,7 +235,7 @@ const fireBrigade = {
     const w = run.fw;
     fireBrigade.release(run);
     w.offs = [run.hints([[['W', 'A', 'S', 'D'], 'walk'], [['Drag'], 'aim']]), run.actions([
-      { id: 'fw-hold', role: 'second', kind: 'hold', label: () => (nearDoor(run) ? 'Bring out' : 'Connect'), icon: 'i-hand', keyboard: false, when: () => nearDoor(run) || nearHydrant(run), run: (on) => { w.btn.hold = on; } },
+      { id: 'fw-hold', role: 'second', label: () => (nearDoor(run) ? 'Bring out' : 'Connect'), icon: 'i-hand', keyboard: false, when: () => nearDoor(run) || nearHydrant(run), run: () => { w.grab = true; } },
       { id: 'fw-spray', role: 'act', kind: 'hold', label: 'Water', icon: 'i-fire', keyboard: false, run: (on) => { w.btn.spray = on; } }
     ], { replace: false })];
   },
@@ -309,7 +245,7 @@ const fireBrigade = {
     if (run.phase === 'intro') return;
     if (e.code === 'KeyK' && !e.repeat && !w.on) { run.blueLight = !run.blueLight; return; }
     if (!w.on) return;
-    if (e.code === 'Space') w.key.spray = true; else if (e.code === 'KeyE') w.key.hold = true; else if (e.code !== 'KeyF') return;
+    if (e.code === 'Space') w.key.spray = true; else if (e.code === 'KeyE') w.grab = true; else if (e.code !== 'KeyF') return;
     e.preventDefault?.(); e.stopImmediatePropagation?.(); // (no jumping, no getting back into the engine)
   },
   update(run, ctx, dt, cm) {
@@ -385,8 +321,13 @@ const fireBrigade = {
   read(run, cm, dt) {
     // (the picture as it was last drawn: the game's own camera has been set again since)
     const w = run.fw, g = run.state.game, k = cm.keys, cam = w.view, cs = run.hooks.cameraSystem;
-    const f = num(k.forward) - num(k.backward), r = num(k.right) - num(k.left), L = Math.max(1, Math.hypot(f, r)), a = w.cam ? w.cam.a : 0, sn = Math.sin(a) / L, c = Math.cos(a) / L;
-    const inp = { x: f * sn - r * c, z: f * c + r * sn, spray: w.key.spray || w.btn.spray || w.mouse, hold: w.key.hold || w.btn.hold, hit: w.hit };
+    const f = num(k.forward) - num(k.backward), r = num(k.right) - num(k.left), L = Math.max(1, Math.hypot(f, r)), q = Math.atan2(r, f);
+    // (while the picture swings round, a key held down keeps its way)
+    if (w.lock && (Math.hypot(f, r) < 0.1 || Math.abs(Math.atan2(Math.sin(q - w.lock.q), Math.cos(q - w.lock.q))) > 0.5)) w.lock = null;
+    w.way = q;
+    const a = w.lock ? w.lock.a : w.cam ? w.cam.a : 0, sn = Math.sin(a) / L, c = Math.cos(a) / L;
+    const inp = { x: f * sn - r * c, z: f * c + r * sn, spray: w.key.spray || w.btn.spray || w.mouse, hold: w.grab, hit: w.hit };
+    w.grab = false; // (one press: the work goes on by itself while one stays there)
     // (a drag, the right stick: they turn the camera's offsets, which here move the aim)
     const yaw = cs.orbitYawOffset || 0, pitch = cs.orbitPitchOffset || 0;
     if (!w.mouse && Math.abs(yaw) + Math.abs(pitch) > 1e-4) { w.ndc.x = clamp(w.ndc.x - yaw * 1.5, -0.9, 0.9); w.ndc.y = clamp(w.ndc.y - pitch * 2.2, -0.6, 0.9); w.dragT = 1.2; }
@@ -446,7 +387,11 @@ const fireBrigade = {
     const w = run.fw, g = run.state.game, mid = { x: -1102.5, z: 1750.5 };
     // (looking at the wall one stands before: past the barn's middle along it)
     const south = clamp((g.z - 1754.5) / 5, 0, 1), fx = mid.x + (g.x - mid.x) * 0.62 * south, fz = mid.z + (g.z - mid.z) * 0.45 * (1 - south);
-    const want = Math.atan2(fx - g.x, fz - g.z), first = !w.cam, C = w.cam || (w.cam = { a: want, x: g.x, z: g.z });
+    // (on the way to the hydrant, which stands behind him as he faces the fire: round to it, or he would not see it)
+    const to = Math.hypot(HYDRANT.x - g.x, HYDRANT.z - g.z), seek = !g.hydrant && to < 9 && g.waveT < 0 && !g.spraying;
+    if (w.cam && seek !== w.seeks) { w.seeks = seek; w.lock ||= { a: w.cam.a, q: w.way || 0 }; }
+    if (seek && to > 1.8) w.seek = Math.atan2(HYDRANT.x - g.x, HYDRANT.z - g.z); else if (!seek) w.seek = null;
+    const want = w.seek ?? Math.atan2(fx - g.x, fz - g.z), first = !w.cam, C = w.cam || (w.cam = { a: want, x: g.x, z: g.z });
     let da = want - C.a; da -= Math.round(da / (Math.PI * 2)) * Math.PI * 2;
     const k = (r) => (first ? 1 : 1 - Math.exp(-r * dt));
     C.a += da * k(2.2); C.x += (g.x - C.x) * k(8); C.z += (g.z - C.z) * k(8);
@@ -542,7 +487,7 @@ const fireBrigade = {
     w.ring.visible = on && !g.hydrant && live(run); if (w.ring.visible) { w.ring.scale.setScalar(1 + 0.08 * Math.sin(w.t * 4)); w.ring.material.opacity = 0.5 + 0.4 * (g.hydrantT / FIRE.hydrantS) + 0.15 * Math.sin(w.t * 4); }
     w.doorRing.visible = on && g.person === 'inside' && live(run); if (w.doorRing.visible) { w.doorRing.material.color.setHex(doorOpen(g) ? 0x4ade80 : 0xff5a3a); w.doorRing.material.opacity = 0.55 + 0.25 * Math.sin(w.t * 4) + 0.2 * (g.fetchT / FIRE.fetchS); }
     if (on) {
-      const yaw = Math.atan2(w.hit.x - g.x, w.hit.z - g.z), y = w.ground(null, g.x, g.z), s = me.rig.s, busy = (nearHydrant(run) || nearDoor(run)) && (w.key.hold || w.btn.hold);
+      const yaw = Math.atan2(w.hit.x - g.x, w.hit.z - g.z), y = w.ground(null, g.x, g.z), s = me.rig.s, busy = !!g.job;
       w.face = w.face === undefined ? yaw : w.face + (((yaw - w.face + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 9);
       me.step(dt, g.x, g.z, w.face, w.ground);
       const fx = Math.sin(w.face), fz = Math.cos(w.face), lx = fz, lz = -fx, rise = clamp((w.hit.y - y - 1.2) / Math.max(4, Math.hypot(w.hit.x - g.x, w.hit.z - g.z)), -0.3, 0.9), kick = g.spraying ? Math.sin(w.t * 43) * 0.006 : 0;

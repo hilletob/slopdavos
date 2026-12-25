@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
   HELIBLAST_MISSION, HELIBLAST_MISSIONS, HB, ZONES, START, PIN, compass, throwCharge, stepCharge, predictLanding, fallLine, inPath,
-  createBlastState, dropRefusal, requestDrop, stepBlast, heliOf
+  createBlastState, dropRefusal, requestDrop, stepBlast, heliOf, LAPSE, lapseDue, lapsing, startLapse, stepLapse
 } from '../js/missions-data-heliblast.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { missionMedals, missionPin } from '../js/missions-progress.js';
@@ -130,6 +130,28 @@ test('a charge on the zone releases it, a miss costs 10 s, under the helicopter 
   assert.equal(s.hits, 1); assert.equal(s.cloudHits, 1, 'once per slab');
   assert.equal(s.penaltyMs, HB.cloudPenaltyMs);
   assert.equal(HELIBLAST_MISSION.objectives[0].check({ x: 0, z: 120, y: 0, agl: 30 }, { ...s, note: null }).hint, 'Away from the avalanche path!');
+});
+
+test('the way across to the Parsenn is a time lapse that counts what the flight would have taken', async () => {
+  const { groundHeight } = await import('../js/terrain.js');
+  const s = createBlastState(), z = ZONES[1], h = heli({ x: z.x + 40, z: z.z, y: groundHeight(z.x, z.z) + 60, heading: 1, agl: 60 });
+  assert.equal(lapseDue(s, h), false, 'not before the second slope is down');
+  s.hits = 2; s.released[0] = s.released[1] = HB.settleS;
+  assert.ok(lapseDue(s, h));
+  startLapse(s, h, groundHeight);
+  assert.ok(lapsing(s)); assert.equal(dropRefusal(s, h), 'done'); assert.equal(lapseDue(s, h), false);
+  assert.match(HELIBLAST_MISSION.objectives[2].check({ x: h.x, z: h.z, y: 0, agl: 60 }, s).text, /^Time lapse/);
+  let at = h, t = 0;
+  while (lapsing(s) && t < 30) {
+    const was = at, before = s.lapseMs; at = stepLapse(s, 0.05, groundHeight); t += 0.05;
+    assert.ok(at.y > groundHeight(at.x, at.z) + 25, 'over the ground all the way');
+    assert.ok(Math.hypot(at.x - was.x, at.z - was.z) < 90 && s.lapseMs >= before - 51);
+  }
+  assert.ok(Math.abs(t - LAPSE.s) < 0.1);
+  const far = Math.hypot(at.x - ZONES[2].x, at.z - ZONES[2].z);
+  assert.ok(far > HB.near && far < 500, `${far} m before the zone`);
+  assert.ok(Math.abs(s.lapseMs + LAPSE.s * 1000 - (6400 / LAPSE.v) * 1000) < 8000, `${s.lapseMs}`);
+  assert.equal(s.penaltyMs, 0, 'it is no penalty');
 });
 
 test('out of charges with zones left fails it', () => {

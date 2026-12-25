@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HIKE, HIKE_MISSIONS, SCHWARZHORN_MISSION, JOERISEEN_MISSION, DAWN, createHike, stepHike, hikeScore, hikeProgress, locate, lineLengths, dawnMinute, dawnStart, sunriseMinute, LAMP, lampVertexCount, lampStrength, lampPool, WILD, createWildlife, resetWildlife, stepWildlife } from '../js/missions-data-hike.js';
+import { HIKE, HIKE_MISSIONS, SCHWARZHORN_MISSION, JOERISEEN_MISSION, DAWN, createHike, stepHike, hikeScore, locate, lineLengths, dawnMinute, dawnStart, sunriseMinute, LAMP, lampVertexCount, lampStrength, lampPool, WILD, createWildlife, resetWildlife, stepWildlife, STONES, pointAt, lapseDue, startLapse, stepLapse } from '../js/missions-data-hike.js';
 import { MISSIONS } from '../js/missions-data.js';
 import { missionOpen } from '../js/mission-windows.js';
 import { WORLD_BOUNDS } from '../js/davos-frame.js';
@@ -108,4 +108,28 @@ test('no animal goes into the water', () => {
   for (const a of w.animals) a.x = Math.min(a.x, 504);
   for (let i = 0; i < 3000; i++) stepWildlife(w, 0.05, 480 + (i % 200) / 10, 0, wet);
   for (const a of w.animals) assert.ok(a.x <= 505.01, `${a.x}`);
+});
+
+test('the even stretches go by in a time lapse that counts your own pace, clear of the shortcuts, the animals and the stones', () => {
+  for (const m of HIKE_MISSIONS) {
+    const h = m.createState().hike;
+    for (const l of m.lapses) {
+      assert.ok(l.to - l.from > 200 && l.to < h.total - 80, `${m.id} ${l.from}`);
+      for (const c of h.cuts) assert.ok(l.to <= c.from - 28 || l.from >= c.to, `${m.id}: the shortcut at ${c.from}`);
+      for (const b of m.wildlife) assert.ok(b.at * h.total < l.from - 40 || b.at * h.total > l.to + 40, `${m.id}: the ${b.kind} at ${b.at}`);
+      if (m.stonesAt) assert.ok(m.stonesAt * h.total < l.from || m.stonesAt * h.total > l.to + STONES.ahead, m.id);
+    }
+    // walked at 6 m/s: the same time with the lapses as without them
+    let s = 0, real = 0;
+    while (s < h.total - 1) {
+      const due = lapseDue(h, m.lapses);
+      if (due) { startLapse(h, due, m.lapses); while (!stepLapse(h, 0.05)) real += 0.05; real += 0.05; s = h.reached; }
+      s += 6 * 0.05; real += 0.05;
+      const p = pointAt(h.route, h.lengths, s); stepHike(h, p.x, p.z, 0.05);
+    }
+    assert.equal(h.lapses, m.lapses.length, m.id);
+    assert.ok(Math.abs(h.time - h.total / 6) < 12, `${m.id}: ${h.time.toFixed(0)} s for ${(h.total / 6).toFixed(0)}`);
+    assert.ok(Math.abs(real + h.lapsedMs / 1000 - h.time) < 1.5, `${m.id}: the stopwatch says the same`);
+    assert.ok(real < h.time * 0.75, `${m.id}: ${real.toFixed(0)} s of playing`);
+  }
 });

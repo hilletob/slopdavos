@@ -4,6 +4,7 @@ import { groundHeight } from './terrain.js';
 import { painted, createShell } from './missions-props.js';
 import { CameraShake, FX_SHARE, ParticleBatch } from './missions-fx.js';
 import { Cast, OUTFITS, boxOf, neckRing, beanie, part, BONES as B } from './mission-people.js';
+import { buildScar, disposeScar, stepScar } from './avalanche-scar.js';
 import { live, num, onScreen, rescueHud, styleOnce, walkerBack } from './missions-blaulicht.js';
 import { hudTag, setText } from './hud-kit.js';
 import { isCompact } from './hud-size.js';
@@ -24,7 +25,7 @@ import { AVA, AVA_TEXT, POST, blockedSlope, createBlasting, elevationFor, fire, 
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const UP = new THREE.Vector3(0, 1, 0), RAD = Math.PI / 180;
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Color(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
+const _p = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const FOV = { wide: 46, scope: 11 };
 const VIEW = { back: 6.6, side: 1.7, up: 2.6 }; // m: the camera behind the launcher, over the right shoulder
 
@@ -103,51 +104,6 @@ function crownLine(s) {
   m.renderOrder = 3; m.name = 'CrownLine';
   return m;
 }
-const hash = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); };
-/** What a slab leaves: the wall at its crown, the bed it ran on, narrowing to the run-out with its lumps. `share`: of the
- *  slab gone; the parts show as the avalanche passes them (setDrawRange, js/missions-avalancheur.js scars) */
-function buildScar(s, share) {
-  const path = s.path, n = path.length / 2, W = 7, pos = [], col = [], idx = [], from = share < 0.9 ? 2 : 0; // (a hit too low: it breaks further down)
-  const rows = [];
-  for (let i = from; i < n; i++) {
-    const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1), dx = path[i1 * 2] - path[i0 * 2], dz = path[i1 * 2 + 1] - path[i0 * 2 + 1], l = Math.hypot(dx, dz) || 1;
-    rows.push({ x: path[i * 2], z: path[i * 2 + 1], dx: dx / l, dz: dz / l, k: (i - from) / Math.max(1, n - 1 - from) });
-  }
-  rows.forEach((r, i) => {
-    const open = Math.min(1, 0.86 + i * 0.05), half = s.halfW * (share < 0.9 ? 0.62 : 0.96) * open * (1 - 0.42 * r.k);
-    for (let j = 0; j < W; j++) {
-      const u = (j / (W - 1)) * 2 - 1, rag = (hash(i, j) - 0.5) * (Math.abs(u) > 0.9 ? 5 : 2), a = u * half + rag, back = i === 0 ? -Math.abs(Math.sin(u * 5)) * 2.4 - u * u * -3 : 0;
-      const x = r.x - r.dz * a + r.dx * back, z = r.z + r.dx * a + r.dz * back;
-      pos.push(x, groundHeight(x, z) + 0.55, z);
-      // (the bed: old hard snow, streaked along the fall line; the run-out: dirty lumps)
-      const streak = hash(j * 3 + 1, 7) * 0.12, d = 0.74 - streak - (r.k > 0.62 ? 0.07 * hash(i, j + 40) : 0);
-      _c.setRGB(d * 0.86, d * 0.93, d * 1.05); col.push(_c.r, _c.g, _c.b);
-    }
-  });
-  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < W - 1; j++) { const a = i * W + j; idx.push(a, a + 1, a + W, a + 1, a + W + 1, a + W); }
-  // the crown wall: a step of a metre and a half, in its own shade
-  const wall = pos.length / 3, high = 1.2 + 0.35 * s.size;
-  for (let j = 0; j < W; j++) for (const up of [0, 1]) { pos.push(pos[j * 3], pos[j * 3 + 1] - 0.4 + up * high, pos[j * 3 + 2]); const d = up ? 0.6 : 0.36; col.push(d * 0.8, d * 0.9, d * 1.1); }
-  const wi = [];
-  for (let j = 0; j < W - 1; j++) { const a = wall + j * 2; wi.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex([...wi, ...idx]);
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
-  m.name = 'AvalancheScar'; m.receiveShadow = true;
-  // the lumps of the run-out
-  const count = Math.round((QUALITY.mobile ? 24 : 60) * (0.5 + s.size * 0.35) * (share < 0.9 ? 0.6 : 1)), lumps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardNodeMaterial({ color: 0xc9d4e0, roughness: 0.95, flatShading: true }), count);
-  for (let i = 0; i < count; i++) {
-    const r = rows[Math.min(rows.length - 1, Math.floor(rows.length * (0.62 + 0.38 * hash(i, 3))))], a = (hash(i, 9) - 0.5) * s.halfW * 1.1, size = 0.5 + hash(i, 5) ** 3 * 2.6, x = r.x - r.dz * a + (hash(i, 6) - 0.5) * 9, z = r.z + r.dx * a + (hash(i, 8) - 0.5) * 9;
-    lumps.setMatrixAt(i, _m.compose(_p.set(x, groundHeight(x, z) + size * 0.25, z), _q.setFromEuler(_e.set(hash(i, 1) * 6, hash(i, 2) * 6, 0)), _s.set(size, size * 0.7, size * 1.1)));
-  }
-  _s.set(1, 1, 1);
-  lumps.count = 0; lumps.castShadow = !QUALITY.mobile; lumps.frustumCulled = false;
-  return { mesh: m, lumps, count, wall: wi.length, rows: rows.length - 1, row: (W - 1) * 6, t: 0 };
-}
-
 /** Where the two on skis cross the way of a slope: as far below its crown as they can be seen from the launcher all along */
 function tourWay(s) {
   const eye = groundHeight(POST.x, POST.z) + VIEW.up, seen = (x, z) => { const D = Math.hypot(x - POST.x, z - POST.z), y = groundHeight(x, z) + 1.2; for (let d = 12; d < D - 10; d += 6) { const k = d / D; if (groundHeight(POST.x + (x - POST.x) * k, POST.z + (z - POST.z) * k) > eye + (y - eye) * k) return false; } return true; };
@@ -213,7 +169,7 @@ const avalancheur = {
     const w = run.ava, cm = run.hooks.controllerManager, cs = run.hooks.cameraSystem;
     run.state.game = createBlasting(groundHeight, 1 + Math.floor(Math.random() * 1e6));
     const g = G(run);
-    for (const s of w.scars) { for (const o of [s.mesh, s.lumps]) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); } s.lumps.dispose(); }
+    for (const s of w.scars) disposeScar(s);
     for (const c of w.crowns) { c.removeFromParent(); c.geometry.dispose(); c.material.dispose(); }
     w.scars = []; w.batch.clear(); w.shake.clear();
     w.crowns = g.slopes.map((s) => { const c = crownLine(s); run.group.add(c); return c; });
@@ -284,7 +240,7 @@ const avalancheur = {
           run.audio?.rumble?.(D, { seconds: 6 + s.size, delay: 0.4 });
           w.shake.kick(CameraShake.strengthAt(D, 0.3), { delay: D / 340 + 0.8, seconds: 4 + s.size });
           const scar = buildScar(s, big ? 1 : e.share);
-          scar.mesh.geometry.setDrawRange(0, 0); run.group.add(scar.mesh, run.storage(scar.lumps)); w.scars.push(scar);
+          run.group.add(scar.mesh, run.storage(scar.lumps)); w.scars.push(scar);
         };
         if (e.kind === 'chain') w.later = { in: 3.2, send }; else send();
         H.flash(e.kind === 'chain' ? AVA_TEXT.chain(e) : AVA_TEXT.release(e), e.hit === 'part' ? '' : e.hit === 'bull' || e.kind === 'chain' ? 'is-gold' : 'is-good', 2.6);
@@ -309,13 +265,7 @@ const avalancheur = {
     if (run.phase !== 'intro') avalancheur.camera(run, cam, dt);
     avalancheur.gun(run, g, dt);
     avalancheur.people(run, g, dt);
-    for (const s of w.scars) {
-      // (it runs at some 30 m/s: the bed shows behind the front, the lumps once it stands)
-      s.t += dt;
-      const n = clamp(Math.floor((s.t * 30) / 10), 0, s.rows);
-      s.mesh.geometry.setDrawRange(0, s.t < 0.15 ? 0 : s.wall + n * s.row);
-      s.lumps.count = Math.round(s.count * clamp((s.t - 9) / 5, 0, 1));
-    }
+    for (const s of w.scars) stepScar(s, dt);
     w.batch.update(dt, cam);
     avalancheur.overlay(run, g, cam, dt);
   },

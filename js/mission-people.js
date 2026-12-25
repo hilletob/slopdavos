@@ -67,6 +67,12 @@ function rings(rows, seg, capEnd = false) {
   return g;
 }
 
+/** Point `i` of a head's hair pressed into the shell of a cap, less and less towards its rim */
+function pressed(pos, i, head, most) {
+  const y = pos[i * 3 + 1], ex = (pos[i * 3] - head.x) / head.rx, ey = (y - head.y) / head.ry, ez = (pos[i * 3 + 2] - head.z) / head.rz, r = Math.hypot(ex, ey, ez);
+  const k = (most + 0.6 * (1 - ramp(y, head.y - 0.03, head.y + 0.03))) / r;
+  if (k < 1) { pos[i * 3] = head.x + ex * k * head.rx; pos[i * 3 + 1] = head.y + ey * k * head.ry; pos[i * 3 + 2] = head.z + ez * k * head.rz; }
+}
 /** The head of a figure's geometry: the crown's height, the forehead's z, half its width (as js/player-figure.js helmetFit) */
 function headOf(geometry, lofted) {
   const p = geometry.attributes.position, k = geometry.attributes.skin;
@@ -217,6 +223,21 @@ const tourHelmet = (h, hex, lens) => [
 ];
 /** A touring helmet with the goggles on the eyes for the way down (kind 3) */
 const tourGoggles = (h, hex, lens) => [...helmet(h, hex), ...helmet(h, hex, { goggles: 0x15171b, lens, worn: true }).slice(1).map((p) => ({ ...p, kind: POLES }))];
+/**
+ * A ski helmet with its goggles on the eyes for a figure that wears clothes of its own (the player's, js/ski-theft.js): one
+ * geometry in the bind pose of `source`, coloured by its vertices, which follows the head's bone (BONES.HEAD of the rig's pose);
+ * and `body`, the figure with its hair pressed under it (its other attributes are the source's own)
+ */
+export function skiHelmetGeometry(source, lofted, hex = 0xf2f3f1, lens = 0xf07a1a) {
+  const head = headOf(source, lofted), at = source.attributes.position.clone(), k = source.attributes.skin;
+  for (let i = 0; i < at.count; i++) if ((k.getZ(i) > 0.5 ? k.getY(i) : k.getX(i)) === B.HEAD && at.getY(i) > head.y - 0.03) pressed(at.array, i, head, 0.99);
+  const body = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(source.attributes)) body.setAttribute(name, name === 'position' ? at : a);
+  body.setIndex(source.index); body.boundingSphere = source.boundingSphere; body.userData = { ...source.userData };
+  const parts = helmet(head, hex, { goggles: 0x15171b, lens, worn: true }).map((p) => p.geometry.index ? p.geometry.toNonIndexed() : p.geometry), g = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  return { helmet: g, body };
+}
 /** The poles pushed together and strapped to the rucksack's side (kind 3) */
 const foldedPoles = () => [0, 1].flatMap((i) => [part(rod([0.165 + 0.02 * i, 0.98, -0.2 - 0.03 * i], [0.15 + 0.02 * i, 1.62, -0.21 - 0.03 * i], 0.009, 5), METAL, B.CHEST, POLES), part(rod([0.15 + 0.02 * i, 1.6, -0.21 - 0.03 * i], [0.147 + 0.02 * i, 1.72, -0.21 - 0.03 * i], 0.016, 6), 0x17181b, B.CHEST, POLES)]);
 /** Soft snowboard boots over the shoes */
@@ -441,9 +462,7 @@ function dressArrays(source, outfit, lofted, female, low = false) {
     }
     if (capped && (bone === B.HEAD) && y > head.y - 0.03) {
       // the hair pressed under the cap: into the shell, less and less towards its rim
-      const ex = (pos[i * 3] - head.x) / head.rx, ey = (pos[i * 3 + 1] - head.y) / head.ry, ez = (pos[i * 3 + 2] - head.z) / head.rz, r = Math.hypot(ex, ey, ez);
-      const most = (low ? 0.86 : 0.99) + 0.6 * (1 - ramp(y, head.y - 0.03, head.y + 0.03));
-      if (r > most) { const k = most / r; pos[i * 3] = head.x + ex * k * head.rx; pos[i * 3 + 1] = head.y + ey * k * head.ry; pos[i * 3 + 2] = head.z + ez * k * head.rz; }
+      pressed(pos, i, head, low ? 0.86 : 0.99);
     }
   }
   let v = n, q = 0;

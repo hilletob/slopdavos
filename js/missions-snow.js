@@ -6,6 +6,7 @@ import { jumpHints } from './missions-ice.js';
 import { t } from './i18n.js';
 import { msg } from './messages.js';
 import { snowSpray, snowPuff, edgeSound } from './missions-fx.js';
+import { addTrack, buildTrack, clearTrack, comeRound, flushTrack, followHeading } from './snow-track.js';
 import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 import {
   createRider, stepRider, riderSpeed, travelHeading, SKI_PARAMS, BOARD_PARAMS, SNOW_GRAVITY, deepSnowAt,
@@ -54,6 +55,7 @@ function riderFeature(kind) {
       };
       s.figure = run.storage(createRiderFigure(board ? { board: true, jacket: 0x6b3fb5, pants: 0x18191c, accent: 0xf0c419 } : { jacket: 0xd7261e, pants: 0x15161a, accent: 0xf2f2f0 }));
       run.group.add(s.figure);
+      s.track = buildTrack(run);
       const park = run.def.park || null;
       s.height = park ? (x, z) => groundHeight(x, z) + bigAirProfile(x, z, park) : groundHeight;
       if (run.def.course === 'slalom') buildSlalomCourse(run, run.def.createState());
@@ -80,6 +82,7 @@ function riderFeature(kind) {
       s.person.chaseHeight = board ? 2.6 : 2.3;
       s.backT = 0; s.stillT = 0; s.left = false;
       s.landings.length = 0;
+      clearTrack(s.track);
       s.gateColours = null;
     },
     teardown(run) {
@@ -157,8 +160,11 @@ function drive(run, dt, cm) {
   p.position.set(r.x, r.y + 0.03, r.z);
   const travel = travelHeading(r, r.heading);
   // (the camera follows the way the rider goes: through a spin it stays behind, not round and round)
-  p.heading = r.airborne || r.crashT > 0 ? travel : r.heading;
+  const back = live && comeRound(r, dt);
+  p.heading = live ? followHeading(p.heading, r.airborne || r.crashT > 0 || back ? travel : r.heading, dt, 4.2) : r.heading;
   r.heading = wrapNear(r.heading, p.heading);
+  if (r.airborne || !live) s.track.me.last = null; else addTrack(s.track, s.track.me, r.x, r.z, s.height, s.board ? 0.3 : 0.12, s.board ? [0] : [0.12, -0.12]);
+  flushTrack(s.track);
   p.speed = riderSpeed(r);
   p.verticalVel = r.vy;
   // the chase camera keeps the framing of level ground down the slope (js/cameras.js slopePitch)

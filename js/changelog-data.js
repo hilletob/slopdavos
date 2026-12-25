@@ -7,6 +7,30 @@ export const CHANGELOG = [
     date: '2026-12-25',
     models: [
       {
+        id: 'heli-avalanche', shots: ['heli-avalanche-cloud'],
+        title: { de: 'Lawinensprengen mit dem Heli: eine richtige Schneebrettlawine', en: 'Avalanche blasting by helicopter: a proper slab avalanche' },
+        text: {
+          de: 'Nach der Sprengung reisst das Schneebrett jetzt sichtbar an. Schollen rutschen ab, die Staubwolke folgt der Sturzbahn, und Anriss, Gleitfläche und Ablagerung bleiben liegen. Die Kamera schaut dabei auf den Hang. Den Flug vom Jakobshorn hinüber zur Parsenn zeigt ein Zeitraffer.',
+          en: 'After the blast the slab now visibly breaks away. Blocks slide off, the powder cloud follows the path, and the crown, the bed and the debris remain. The camera watches the slope meanwhile. The flight from the Jakobshorn across to the Parsenn goes by in a time lapse.'
+        }
+      },
+      {
+        id: 'ladder-fire',
+        title: { de: 'Drehleiter: mehr Feuer am Haus', en: 'Turntable ladder: more fire at the house' },
+        text: {
+          de: 'Bisher rauchte es beim Einsatz mit der Drehleiter nur. Jetzt schlagen Flammen aus Fenstern und Balkonen, und je länger der Einsatz dauert, desto mehr werden es.',
+          en: 'The turntable ladder\'s call used to have nothing but smoke. Now flames come out of windows and balconies, and there are more of them the longer it takes.'
+        }
+      },
+      {
+        id: 'ski-helmet',
+        title: { de: 'Skifahren mit Helm und Skibrille', en: 'Skiing with a helmet and goggles' },
+        text: {
+          de: 'Wer sich im Skigebiet Ski oder ein Snowboard nimmt, trägt jetzt Helm und Skibrille. Auch das Fahren ist neu: Die Kamera folgt weicher, im Schnee bleibt eine Spur, und im Tiefschnee gleiten die Ski wie auf der Skitour aufs Pischahorn.',
+          en: 'Whoever takes skis or a snowboard in the ski area now wears a helmet and goggles. The skiing is new as well: the camera follows more softly, a track stays in the snow, and in deep snow the skis glide as they do on the tour to the Pischahorn.'
+        }
+      },
+      {
         id: 'pischa-top-hall',
         title: { de: 'Pischabahn: Einfahrt in die Bergstation', en: 'Pischabahn: rolling into the top station' },
         text: {

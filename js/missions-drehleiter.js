@@ -5,9 +5,10 @@ import { CameraShake, FX_SHARE, ParticleBatch, SlideSound } from './missions-fx.
 import { Cast, OUTFITS, POSES, between, ease, fewer, neckRing, waveElbow, waveTarget } from './mission-people.js';
 import { BlueDrive, closeRoad, coneRows, getOut, live, num, onScreen, rescueHud, styleOnce, walkerBack } from './missions-blaulicht.js';
 import { hudTag, setText } from './hud-kit.js';
+import { FRAMES, Flames, spots } from './flames.js';
 import { BASKET, buildLadderEngine } from './ladder-engine.js';
 import { chosenFigure } from './player-figure.js';
-import { CLOSED, FLOORS, GROUND, LADDER, PEOPLE, POINTS, RAIL, SAFE, STACKS, balcony, calm, leversFor, liftPoints, park, stepLadder } from './missions-data-drehleiter.js';
+import { CLOSED, FIRES, FLOORS, GROUND, LADDER, PEOPLE, POINTS, RAIL, SAFE, STACKS, balcony, calm, fireAt, leversFor, liftPoints, park, stepLadder } from './missions-data-drehleiter.js';
 import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
 import { t } from './i18n.js';
@@ -22,7 +23,8 @@ import { el } from './dom.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), TONGUES = QUALITY.mobile ? 5 : 9; // (flames in one place)
+const FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 const _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 
 VEHICLES.ladderEngine = buildLadderEngine;
@@ -58,6 +60,9 @@ const turntableLadder = {
     w.cones = coneRows(run, CLOSED.cones);
     w.smoke = new ParticleBatch(run.scene, { max: QUALITY.mobile ? 90 : 220 });
     run.cleanups.push(() => w.smoke.dispose());
+    w.flames = new Flames(run, FIRES.length * TONGUES);
+    w.scorch = spots(run, 0x050404, false, FIRES.length); w.glow = spots(run, 0xff6a1c, true, FIRES.length * 2);
+    w.roar = new SlideSound(run.audio?.audio, 'auger');
     const cast = w.cast = new Cast(run, PEOPLE + 2), few = fewer();
     const model = (o) => ({ ...o, model: few && o.model === 'f02' ? 'f04' : few && o.model === 'm04' ? 'm02' : o.model });
     w.me = cast.add({ model: chosenFigure(), outfit: 'firefighter', seed: 0.3 });
@@ -199,6 +204,7 @@ const turntableLadder = {
     turntableLadder.ladder(run, dt);
     turntableLadder.people(run, dt, cam);
     if (w.on) { turntableLadder.camera(run, cam, dt); turntableLadder.signs(run, cam, dt); }
+    turntableLadder.fires(run, cam, dt);
     turntableLadder.haze(run, cam, dt);
     w.shake.apply(cam, dt);
     w.smoke.update(dt, cam);
@@ -346,11 +352,37 @@ const turntableLadder = {
       }
     });
   },
+  /** The flames out of the entrance, the cellar's windows and the lower flats, their glow and the soot on the wall */
+  fires(run, cam, dt) {
+    const w = run.dl, g = run.state.game, near = cam.position.distanceTo(_a.set(418, 0, -300)) < 420;
+    w.over = run.phase === 'done' || g.done ? (w.over || 0) + dt : 0;
+    let all = 0;
+    w.flames.begin(cam);
+    FIRES.forEach((f, n) => {
+      const F = STACKS[f.stack], k = near ? fireAt(f, g, w.over) : 0, H = f.h * k, N = F.n, soot = near ? fireAt(f, g) : 0, x = F.o.x + F.u.x * f.s, z = F.o.z + F.u.z * f.s, flick = 0.8 + 0.2 * Math.sin(w.t * 11 + n * 2.1) * Math.sin(w.t * 7.3 + n);
+      _q.setFromAxisAngle(UP, Math.atan2(N.x, N.z));
+      w.scorch.set(n, x + N.x * 0.03, f.y + 1.7 * f.h + 0.5, z + N.z * 0.03, _q, f.wide * 1.9, 4.2 * f.h, 0.75 * soot);
+      w.glow.set(n * 2, x + N.x * 0.05, f.y + 1.1 * f.h, z + N.z * 0.05, _q, f.wide * 3.4, 6 * f.h, clamp(0.5 * k * flick, 0, 0.8));
+      const low = f.y < GROUND + 1; // (its light on the lawn before the wall)
+      w.glow.set(n * 2 + 1, x + N.x * 1.6, low ? groundHeight(x + N.x * 1.6, z + N.z * 1.6) + 0.12 : -500, z + N.z * 1.6, FLAT, f.wide * 4, f.wide * 4, low ? 0.3 * k * flick : 0);
+      all += H;
+      if (H < 0.03) return;
+      for (let i = 0; i < TONGUES; i++) {
+        const id = n * 17 + i, sp = 0.5 + 0.5 * hash(id), ph = (w.t * (0.75 + 0.5 * hash(id + 50)) + hash(id + 9)) % 1, u = (hash(id + 20) - 0.5) * f.wide, out = f.out + 0.5 * hash(id + 4) * f.h, big = 0.35 + 0.75 * H;
+        w.flames.add(x + F.u.x * u + N.x * out, f.y + ph * 0.45 * big, z + F.u.z * u + N.z * out, (1.0 + 0.9 * sp) * big * (hash(id + 71 + Math.floor(w.t * 3 + id)) > 0.5 ? 1 : -1), (1.9 + 1.9 * sp) * big * flick,
+          Math.floor(hash(id + Math.floor(w.t * (5 + 3 * sp) + id * 0.37)) * FRAMES), 0.95, clamp(Math.sin(ph * Math.PI) * 1.4, 0, 1) * (0.35 + 0.45 * k), Math.sin(w.t * 3.1 + id) * 0.12);
+      }
+      // sparks, now and then
+      if (Math.random() < dt * 2.2 * H * FX_SHARE) w.smoke.spawn({ x: x + N.x * 0.6, y: f.y + 1, z: z + N.z * 0.6, vx: N.x * 0.5 + (Math.random() - 0.5), vy: 2.4 + Math.random() * 2.4, vz: N.z * 0.5 + (Math.random() - 0.5), gravity: 0.4, drag: 0.3, life: 1.2 + Math.random() * 1.3, size0: 0.07, size1: 0.03, alpha: 1, r: 2.8, g: 1.3, b: 0.4, kind: 'flash' });
+    });
+    w.flames.end(); w.scorch.done(); w.glow.done();
+    w.roar.set(g.started && !run.disposed ? clamp(all / 11, 0, 0.4) : 0, 0.75 + 0.1 * Math.sin(w.t * 3));
+  },
   /** The smoke: out of the front door, up the house, out of the doors of the upper floors */
   haze(run, cam, dt) {
     const w = run.dl, g = run.state.game;
     if (cam.position.distanceTo(_a.set(418, 0, -300)) > 420) return;
-    w.smokeT += (run.phase === 'done' ? 1.4 : 7.5) * FX_SHARE * dt;
+    w.smokeT += (run.phase === 'done' ? 1.4 : 8.5) * FX_SHARE * dt;
     while (w.smokeT >= 1) {
       w.smokeT--;
       const door = Math.random() < 0.55, B = STACKS.B, r = Math.random();

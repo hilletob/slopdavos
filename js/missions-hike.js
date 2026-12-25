@@ -25,12 +25,14 @@ import { Cast, POSES, between, ease, groundFrame } from './mission-people.js';
 import { BreathBar, PoleSet, playerModel, poleArms } from './missions-tour.js';
 import { bindHold, createToast, holdKey, holding, particles } from './missions-kit.js';
 import { seededRandom } from './missions-data-expert.js';
+import { LapseClock, flyBeside } from './time-lapse.js';
 import { waterAt } from './city-config.js';
 import { QUALITY } from './quality.js';
 import { ibexGeometry } from './ibex.js';
 import {
   stepHike, lineLengths, pointAt, dawnMinute, dawnStart, sunriseMinute, DAWN, LAMP, lampVertexCount, lampStrength, lampPool,
-  WILD, createWildlife, resetWildlife, stepWildlife, undisturbed, wildHop, hikeProgress, stepPace, createStones, stepStones, STONES
+  WILD, createWildlife, resetWildlife, stepWildlife, undisturbed, wildHop, hikeProgress, stepPace, createStones, stepStones, STONES,
+  lapseDue, startLapse, stepLapse
 } from './missions-data-hike.js';
 
 const MARK_EVERY = 45; // m between the waymarks
@@ -159,12 +161,18 @@ const hikeTrail = {
 // --- The hiker ---------------------------------------------------------------------------------------------------------
 const _look = new THREE.Vector3();
 const walkGround = (cm) => (_, x, z) => cm.getGroundHeight(x, z, 'person', cm.entities.person.position.y);
+const LAPSE_WALK = 1.9; // m/s: the steps of the figure in the time lapse
+function carried(me, dx, dz, ground) {
+  const { rig } = me, dy = ground(null, me.x + dx, me.z + dz) - ground(null, me.x, me.z);
+  me.x += dx; me.z += dz; rig.x += dx; rig.z += dz; rig.pelvisY += dy;
+  for (const f of rig.feet) for (const [k, d] of [['x', dx], ['y', dy], ['z', dz]]) for (const at of ['p', 'a', 'l', 't']) if (Number.isFinite(f[at + k])) f[at + k] += d;
+}
 const HIKE_HINTS = [[['W', 'S'], 'Walk'], [['A', 'D'], 'Turn'], [['Drag'], 'Orbit']];
 const hiker = {
   setup(run) {
     const cm = run.hooks.controllerManager, cast = new Cast(run, 1), model = playerModel(), race = run.def.features.includes('sunriseClock');
     run.work ||= {};
-    run.hiker = { cast, me: cast.add({ model, outfit: run.def.outfit, seed: 0.31, female: model[0] === 'f' }), poles: new PoleSet(run, 1), bar: new BreathBar(run, { race }), toast: createToast(run), ground: walkGround(cm), fall: 0, seat: 0, breathT: 0 };
+    run.hiker = { cast, me: cast.add({ model, outfit: run.def.outfit, seed: 0.31, female: model[0] === 'f' }), poles: new PoleSet(run, 1), bar: new BreathBar(run, { race }), toast: createToast(run), clock: new LapseClock(), carry: { x: 0, z: 0 }, ground: walkGround(cm), fall: 0, seat: 0, breathT: 0 };
     run.hiker.me.rig.trackHead = true;
     run.hints(HIKE_HINTS);
     bindHold(run);
@@ -175,6 +183,7 @@ const hiker = {
     // summit, hit by a stone or sliding, no step
     const walk = Object.getPrototypeOf(cm).updatePerson;
     cm.updatePerson = (dt) => {
+      if (hiker.lapse(run, cm, dt)) return;
       const k = cm.keys, f = k.forward, b = k.backward, pace = run.hiker.pace ?? 1, held = run.hiker.held;
       if (held) k.forward = k.backward = 0; else { if (f) k.forward = Number(f) * pace; if (b) k.backward = Number(b) * Math.min(1, pace); }
       if (held) k.left = k.right = 0;
@@ -184,8 +193,35 @@ const hiker = {
     };
     run.cleanups.push(() => { delete cm.updatePerson; });
   },
+  /** The even stretches in a time lapse (js/missions-data-hike.js lapses): along the path at a walk, the ground going by under
+   *  the feet, the clock running on. True while it lasts */
+  lapse(run, cm, dt) {
+    const h = run.state?.hike, H = run.hiker, p = cm.entities.person, s = run.state?.stones;
+    if (!h || run.phase !== 'running' || (s?.loose && !s.through)) return false;
+    if (!h.lapse) {
+      const due = lapseDue(h, run.def.lapses);
+      if (!due) return false;
+      startLapse(h, due, run.def.lapses);
+      const q = pointAt(h.route, h.lengths, h.furthest);
+      H.beside = { x: p.position.x - q.x, z: p.position.z - q.z };
+      run.work.touchHold = false;
+    }
+    const L = h.lapse, at = (d) => pointAt(h.route, h.lengths, d);
+    stepLapse(h, Math.min(dt, 0.1));
+    const left = Math.exp(-L.t * 1.6), a = at(L.s), b = at(L.s + 4), c = at(L.s - 4), x = a.x + H.beside.x * left, z = a.z + H.beside.z * left;
+    const yaw = Math.atan2(b.x - c.x, b.z - c.z), turn = Math.atan2(Math.sin(yaw - p.heading), Math.cos(yaw - p.heading));
+    const dx = x - p.position.x, dz = z - p.position.z, d = Math.hypot(dx, dz), over = d > 0 ? Math.max(0, 1 - (LAPSE_WALK * dt) / d) : 0;
+    p.position.set(x, cm.getGroundHeight(x, z, 'person', groundHeight(x, z) + 1), z);
+    H.carry.x += dx * over; H.carry.z += dz * over;
+    p.heading += turn * Math.min(1, dt * 7); p.speed = LAPSE_WALK; p.verticalVel = 0;
+    run.lastPos.copy(p.position);
+    if (L.l.minutes) H.clock.to(run.def.lapses.slice(0, h.lapses - 1).reduce((m, l) => m + l.minutes, 0) + L.l.minutes * L.f);
+    return true;
+  },
   reset(run) {
     const cm = run.hooks.controllerManager, H = run.hiker, st = run.resolveStart();
+    H.carry.x = H.carry.z = 0;
+    H.clock.reset();
     H.fall = H.seat = 0; H.held = false; H.pace = 1;
     run.work.keyHold = run.work.touchHold = false;
     cm.setEntityHidden('person', true);
@@ -203,7 +239,7 @@ const hiker = {
     const sx = Math.sin(ctx.heading), cx = Math.cos(ctx.heading), e = 1.2, moving = Math.abs(p.speed) > 0.4 && !!(k.forward || k.backward);
     const gx = (groundHeight(ctx.x + e, ctx.z) - groundHeight(ctx.x - e, ctx.z)) / (2 * e), gz = (groundHeight(ctx.x, ctx.z + e) - groundHeight(ctx.x, ctx.z - e)) / (2 * e);
     const slips = h.slips, wind = h.breath.winded, on = run.phase === 'running' && h.arrivedAt === null;
-    H.pace = on ? stepPace(h, { push: holding(run), moving, grade: gx * sx + gz * cx, slope: Math.atan(Math.hypot(gx, gz)) }, dt) : 1;
+    H.pace = on && !h.lapse ? stepPace(h, { push: holding(run), moving, grade: gx * sx + gz * cx, slope: Math.atan(Math.hypot(gx, gz)) }, dt) : 1;
     H.held = h.stunT > 0 || h.slipT > 0 || h.arrivedAt !== null;
     if (h.slips > slips) { H.toast.show(msg('Loose ground!', 'Loses Geröll!'), '#ffd0a8', 1.2); run.audio?.rumble?.(40, { seconds: 1.2, severity: 0.5 }); }
     if (h.breath.winded && !wind) H.toast.show(msg('Out of breath', 'Ausser Atem'), '#ffb3a8', 1.2);
@@ -220,8 +256,13 @@ const hiker = {
   after(run, ctx, dt, cm, cs) {
     const H = run.hiker, h = run.state?.hike, { me } = H, p = cm.entities.person.position, y = H.ground(null, p.x, p.z);
     me.shown = cm.activeMode === 'person' && cs.activePresetId !== 'pov';
+    const L = h?.lapse;
+    if (L && me.shown && !run.disposed) flyBeside(cs.camera, (s) => pointAt(h.route, h.lengths, s), L.s, L.f, ease(L.t / 1.1) * ease((L.l.s - L.t) / 1.2), { off: 13, back: 11, up: 5 });
     if (!live(run) && !run.view) H.bar.show(false);
     if (run.view?.pose(dt)) { H.poles.hide(0); H.cast.flush(); return; }
+    // (what the time lapse goes further than a walk: the figure is carried over it, feet and all)
+    const { carry } = H;
+    if (carry.x || carry.z) { carried(me, carry.x, carry.z, H.ground); carry.x = carry.z = 0; }
     me.step(dt, p.x, p.z, cm.entities.person.heading, H.ground);
     // sliding, hit by a stone: down on a knee, and up again
     const down = h && (h.stunT > 0 || h.slipT > 0);

@@ -104,8 +104,12 @@ test('the water: it carries so far, runs out, and comes without end from the hyd
   step({ spray: true, hit: c }, FIRE.tankS);
   assert.ok(g.tank < 0.02 && !g.hydrant && /tank is empty/.test(sceneHint({ ...g, hot: 0, tank: 0 })));
   g.x = HYDRANT.x; g.z = HYDRANT.z;
-  step({ hold: true }, FIRE.hydrantS + 0.1);
-  assert.ok(g.hydrant);
+  // (one press is enough, it goes on by itself; walking off lets it go)
+  step({ hold: true }, 0.02); assert.equal(g.job, 'hydrant');
+  g.x -= FIRE.hydrantR + 1; step({}, 0.1); assert.ok(!g.job && !g.hydrant);
+  g.x = HYDRANT.x; step({ hold: true }, 0.02);
+  step({}, FIRE.hydrantS + 0.1);
+  assert.ok(g.hydrant && !g.job);
   step({ spray: true, hit: c }, 10);
   assert.ok(g.tank > 0.2, 'fills faster than it is spent');
 });

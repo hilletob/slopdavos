@@ -55,6 +55,34 @@ export const ZONES = [
 export const START = { x: -1139, z: 924.5, heading: 1.07 };
 export const PIN = { x: -1104, z: 880 };
 
+/** The flight across from the Jakobshorn to the Parsenn, 6.8 km with nothing to do on the way: in a time lapse of `s` seconds
+ *  once zone `after` has run. It counts on the clock what it takes at `v` m/s (state.lapseMs, js/missions.js penaltyMs), so that
+ *  the board's times stay comparable; it ends `back` m before the next zone; the sun moves on by `minutes` */
+export const LAPSE = { after: 1, s: 9.5, v: 58, back: 420, over: 75, minutes: 30 };
+const smooth = (u) => u * u * u * (u * (u * 6 - 15) + 10);
+export function startLapse(state, heli, groundAt, zones = ZONES) {
+  const zone = zones[LAPSE.after + 1], dx = heli.x - zone.x, dz = heli.z - zone.z, d = Math.hypot(dx, dz), k = LAPSE.back / d;
+  const x = zone.x + dx * k, z = zone.z + dz * k, y = Math.max(groundAt(x, z) + LAPSE.over, groundAt(zone.x, zone.z) + HB.aglMax);
+  state.lapse = { t: 0, f: 0, done: false, from: { x: heli.x, y: heli.y, z: heli.z, heading: heli.heading }, to: { x, y, z }, heading: Math.atan2(-dx, -dz), ms: ((d - LAPSE.back) / LAPSE.v) * 1000 };
+  return state.lapse;
+}
+/** Whether the way across begins now: both slopes here are down, nothing burns, and the Parsenn is still far */
+export const lapseDue = (state, heli, zones = ZONES) => !state.lapse && !state.failed && !state.charge && state.hits === LAPSE.after + 1 && state.released[LAPSE.after] >= HB.settleS
+  && Math.hypot(heli.x - zones[LAPSE.after + 1].x, heli.z - zones[LAPSE.after + 1].z) > 2000;
+/** One frame of it: where the helicopter is, { x, y, z, heading } */
+export function stepLapse(state, dt, groundAt) {
+  const L = state.lapse;
+  L.t = Math.min(LAPSE.s, L.t + dt);
+  L.f = smooth(L.t / LAPSE.s);
+  const { from, to } = L, x = from.x + (to.x - from.x) * L.f, z = from.z + (to.z - from.z) * L.f;
+  const y = Math.max(from.y + (to.y - from.y) * L.f + Math.sin(L.f * Math.PI) * 160, groundAt(x, z) + LAPSE.over * Math.min(1, 0.4 + L.t));
+  const turn = Math.min(1, L.t / 1.6), a = Math.atan2(Math.sin(L.heading - from.heading), Math.cos(L.heading - from.heading));
+  state.lapseMs = Math.max(0, L.ms * L.f - L.t * 1000);
+  if (L.t >= LAPSE.s) L.done = true;
+  return { x, y, z, heading: from.heading + a * turn * turn * (3 - 2 * turn) };
+}
+export const lapsing = (state) => !!state?.lapse && !state.lapse.done;
+
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 /** The compass direction of a vector in the world frame (north is −z) */
 export const compass = (dx, dz) => COMPASS[(Math.round((Math.atan2(dx, -dz) / (2 * Math.PI)) * 8) + 8) % 8];
@@ -122,7 +150,7 @@ export function inPath(path, zone, x, z) {
 
 export function createBlastState(zones = ZONES) {
   return {
-    charges: HB.charges, thrown: 0, hits: 0, misses: 0, cloudHits: 0, penaltyMs: 0,
+    charges: HB.charges, thrown: 0, hits: 0, misses: 0, cloudHits: 0, penaltyMs: 0, lapse: null, lapseMs: 0,
     charge: null, aim: null, released: zones.map(() => null), paths: zones.map(() => null), clouded: zones.map(() => false),
     note: null, noteT: 0, failed: null, events: []
   };
@@ -130,7 +158,7 @@ export function createBlastState(zones = ZONES) {
 
 /** Why the blaster will not throw now, or null: 'live' (a charge is burning), 'empty', 'low', 'high', 'done' */
 export function dropRefusal(state, heli, zones = ZONES) {
-  if (state.failed || state.hits >= zones.length) return 'done';
+  if (state.failed || state.hits >= zones.length || lapsing(state)) return 'done';
   if (state.charge) return 'live';
   if (state.charges <= 0) return 'empty';
   if (heli.agl < HB.aglMin) return 'low';
@@ -223,6 +251,7 @@ function zoneObjective(zone, i) {
         const close = Math.hypot(c.x - ctx.x, c.y - ctx.y, c.z - ctx.z) < HB.dangerR + 15;
         return { done: false, fail, progress: Math.max(0, c.fuse) / HB.fuse, text: msg('Charge away · fuse {s} s · {left}', 'Ladung unterwegs · Zündschnur {s} s · {left|t}', { s: Math.max(0, Math.ceil(c.fuse)), left: chargesText(state.charges) }), target, hint: close ? 'Pull up and away from the charge!' : 'Hold off: it goes any second' };
       }
+      if (lapsing(state)) return { done: false, fail, progress: state.lapse.f, text: msg('Time lapse · across to the Parsenn', 'Zeitraffer · hinüber zur Parsenn'), target, hint: null };
       const dx = zone.x - ctx.x, dz = zone.z - ctx.z, d = Math.hypot(dx, dz);
       if (d > HB.near) {
         return { done: false, fail, progress: null, text: msg('{d} {dir} · {where}', (p, tr) => `${p.d} ${COMPASS_DE[p.dir]} · ${tr(p.where)}`, { d: fmtDist(d), dir: compass(dx, dz), where: zone.name }), target, hint: state.note || (i === 0 && d > 1500 ? 'Fly to the yellow ring on the Jakobshorn' : i === 2 && d > 1500 ? 'Across the valley to the Parsenn, below the Weissfluhjoch' : null) };
@@ -239,11 +268,12 @@ export const HELIBLAST_MISSION = {
   id: HELIBLAST_ID,
   title: 'Avalanche blasting from the helicopter',
   get intro() {
-    return msg('January, seven in the morning, 60 cm of fresh snow overnight. The pistes stay closed until the slopes above them have been released. The blaster of the avalanche service sits at the open door, the charges in a box at his feet. Fly him to the four zones: two on the Jakobshorn, two on the Parsenn below the Weissfluhjoch. Over each yellow ring hover 15 to 45 m above the snow, as still as you can: a charge falls with the helicopter\'s speed, the white mark shows where it will land. Throw it (G), then pull away: the fuse burns for six seconds. Do not hang low in the path when the slab goes. Eight charges for four zones; a miss costs 10 s.',
-      'Januar, sieben Uhr morgens, über Nacht 60 cm Neuschnee. Die Pisten bleiben zu, bis die Hänge darüber ausgelöst sind. Der Sprengmeister des Lawinendienstes sitzt an der offenen Tür, die Ladungen in einer Kiste zu seinen Füssen. Flieg ihn zu den vier Zonen: zwei am Jakobshorn, zwei auf der Parsenn unter dem Weissfluhjoch. Über jedem gelben Ring schwebst du 15 bis 45 m über dem Schnee, so ruhig wie möglich: Eine Ladung fällt mit dem Tempo des Helikopters, die weisse Markierung zeigt, wo sie landet. Wirf sie (G), dann zieh weg: Die Zündschnur brennt sechs Sekunden. Häng nicht tief in der Sturzbahn, wenn das Schneebrett losgeht. Acht Ladungen für vier Zonen; ein Fehlwurf kostet 10 s.');
+    return msg('January, just after sunrise, 60 cm of fresh snow overnight. The pistes stay closed until the slopes above them have been released. The blaster of the avalanche service sits at the open door, the charges in a box at his feet. Fly him to the four zones: two on the Jakobshorn, two on the Parsenn below the Weissfluhjoch. Over each yellow ring hover 15 to 45 m above the snow, as still as you can: a charge falls with the helicopter\'s speed, the white mark shows where it will land. Throw it (G), then pull away: the fuse burns for six seconds. Do not hang low in the path when the slab goes. Eight charges for four zones; a miss costs 10 s.',
+      'Januar, kurz nach Sonnenaufgang, über Nacht 60 cm Neuschnee. Die Pisten bleiben zu, bis die Hänge darüber ausgelöst sind. Der Sprengmeister des Lawinendienstes sitzt an der offenen Tür, die Ladungen in einer Kiste zu seinen Füssen. Flieg ihn zu den vier Zonen: zwei am Jakobshorn, zwei auf der Parsenn unter dem Weissfluhjoch. Über jedem gelben Ring schwebst du 15 bis 45 m über dem Schnee, so ruhig wie möglich: Eine Ladung fällt mit dem Tempo des Helikopters, die weisse Markierung zeigt, wo sie landet. Wirf sie (G), dann zieh weg: Die Zündschnur brennt sechs Sekunden. Häng nicht tief in der Sturzbahn, wenn das Schneebrett losgeht. Acht Ladungen für vier Zonen; ein Fehlwurf kostet 10 s.');
   },
   mode: 'helicopter',
   season: 'winter',
+  minute: 8 * 60 + 45, // (the first sun on the slopes)
   time: 'golden', // (the low sun of the early morning, when the services blast: js/mission-windows.js opens it at either golden hour)
   features: ['heliBlast'],
   props: [],
@@ -256,7 +286,7 @@ export const HELIBLAST_MISSION = {
   // its 50 s. Silver for a miss or two and a detour, bronze for any flight that gets there)
   bonusMs: 270000,
   medals: { gold: 270000, silver: 360000, bronze: 510000 },
-  finish: 'All four zones have run. The patrol skis the debris, the ropes come down, and at half past eight the first gondola of the day leaves for the Jakobshorn.',
+  finish: 'All four zones have run. The patrol skis the debris, the ropes come down, and at half past nine the first gondola of the day leaves for the Jakobshorn.',
   start: { x: START.x, z: START.z, heading: START.heading, onGround: true },
   createState() { return createBlastState(); },
   update() {},

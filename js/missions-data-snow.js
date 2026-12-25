@@ -68,6 +68,11 @@ export const BOARD_PARAMS = {
 /** The board off the runs altogether (the splitboard tour): tracked spring snow over a soft base */
 export const TOUR_BOARD_PARAMS = { ...BOARD_PARAMS, snow: () => 0.4 };
 
+/** The player's own skis and board in the open world (js/ski-theft.js): the runs as in the races, but beside them the deep snow
+ *  carries and glides, as on the Pischahorn (js/missions-data-pischahorn.js); the races keep their numbers, and their times */
+export const FREE_SKI_PARAMS = { ...SKI_PARAMS, mu: 0.03, turnRate: 2.3, snow: (x, z) => deepSnowAt(x, z), edges: { ...SKI_PARAMS.edges, roll: 5, over: 1.2, deep: { mu: 0.012, drag: 0.0015, hold: 0.88, soft: 1.8 } } };
+export const FREE_BOARD_PARAMS = { ...BOARD_PARAMS, snow: (x, z) => deepSnowAt(x, z), edges: { ...BOARD_PARAMS.edges, deep: { mu: 0.012, drag: 0.0012, hold: 0.9, soft: 1.8 } } };
+
 let groomed = null;
 /** How deep the snow is at (x, z): 0 on a groomed run, 1 a few metres beside it (the `snow` of a rider's numbers) */
 export function deepSnowAt(x, z) {

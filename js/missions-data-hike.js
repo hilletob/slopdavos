@@ -63,13 +63,13 @@ export function createHike(route, cuts = []) {
   const lengths = lineLengths(route);
   return {
     route, lengths, total: lengths[lengths.length - 1], along: 0, furthest: 0, off: 0, offTime: 0, time: 0, arrivedAt: null,
-    breath: createBreath(), loose: false, pushedT: 0, slipT: 0, stunT: 0, slips: 0,
+    breath: createBreath(), lapse: null, lapses: 0, lapsedMs: 0, reached: 0, loose: false, pushedT: 0, slipT: 0, stunT: 0, slips: 0,
     cuts: cuts.map(([from, to]) => ({ from, to, a: pointAt(route, lengths, from), b: pointAt(route, lengths, to), walked: 0, taken: false }))
   };
 }
 export function stepHike(h, x, z, dt) {
   if (h.arrivedAt !== null) return;
-  h.time += dt;
+  if (!h.lapse) h.time += dt;
   const step = h.x === undefined ? 0 : Math.hypot(x - h.x, z - h.z);
   h.x = x; h.z = z;
   let { along, off } = locate(h.route, h.lengths, x, z, h.furthest);
@@ -93,6 +93,36 @@ export function stepPace(h, { push = false, moving = true, grade = 0, slope = 0 
   if (h.pushedT >= L.hold) { h.pushedT = 0; h.slipT = L.slip; h.slips++; h.breath.left = Math.max(0, h.breath.left - L.cost); return 0; }
   return pace * (h.loose ? L.pace : 1);
 }
+// --- The time lapses ---------------------------------------------------------------------------------------------------
+// The even stretches between the shortcuts, the animals and the stones go by in a time lapse, once each, if one is on the path:
+// `lapses` of a mission: [from, to] m along, `s` seconds. The hike's time runs on at your own pace so far, within LAPSE_PACE.
+const LAPSE_PACE = [5.2, 7.4]; // m/s
+/** The lapse that begins where the walker is, or null */
+export function lapseDue(h, lapses = []) {
+  if (h.lapse || h.arrivedAt !== null || h.stunT > 0 || h.slipT > 0 || h.off > 6 || h.furthest - h.along > 20) return null;
+  return lapses.find((l, i) => i >= h.lapses && h.furthest >= l.from && h.furthest < l.to - 140) || null;
+}
+export function startLapse(h, l, lapses) {
+  const v = Math.max(LAPSE_PACE[0], Math.min(LAPSE_PACE[1], h.furthest / Math.max(1, h.time)));
+  h.lapses = lapses.indexOf(l) + 1;
+  h.lapse = { l, t: 0, f: 0, from: h.furthest, s: h.furthest, ms: ((l.to - h.furthest) / v) * 1000, began: h.time, base: h.lapsedMs };
+  return h.lapse;
+}
+/** One frame of it: how far along the walker is now. True once it is over */
+export function stepLapse(h, dt) {
+  const L = h.lapse;
+  L.t = Math.min(L.l.s, L.t + dt);
+  const u = L.t / L.l.s, took = L.t * 1000;
+  L.f = u * u * (3 - 2 * u);
+  L.s = L.from + (L.l.to - L.from) * L.f;
+  h.reached = h.furthest = h.along = L.s;
+  h.lapsedMs = L.base + Math.max(0, L.ms * L.f - took);
+  h.time = L.began + Math.max(took, L.ms * L.f) / 1000;
+  if (u < 1) return false;
+  h.lapse = null;
+  return true;
+}
+
 /** The shortcut that begins or runs where the walker is, or null */
 export const cutNear = (h, reach = 28) => h.cuts.find((c) => h.furthest > c.from - reach && h.furthest < c.from + 12) || null;
 export const hikeScore = (h) => Math.max(0, Math.round(HIKE.full - (h.arrivedAt ?? h.time) - h.offTime));
@@ -306,14 +336,14 @@ function stageObjective(stage, i, count) {
     allowModes: ['person'],
     check(ctx, state) {
       const h = state.hike, d = Math.hypot(ctx.x - stage.x, ctx.z - stage.z);
-      const done = d < HIKE.reach && h.furthest >= stage.along - HIKE.look;
+      const done = (d < HIKE.reach && h.furthest >= stage.along - HIKE.look) || h.reached > stage.along; // (or passed in a time lapse)
       if (done && i === count - 1 && h.arrivedAt === null) h.arrivedAt = h.time;
       return {
         done,
         progress: hikeProgress(h),
-        text: msg('{d} to go · stage {n} of {of}', 'noch {d} · Etappe {n} von {of}', { d: fmtDist(h.total - h.furthest), n: i + 1, of: count }),
-        target: { x: stage.x, z: stage.z, r: HIKE.reach, style: 'plain' },
-        hint: stageHint(h, state)
+        text: h.lapse ? msg('Time lapse · {d} to go', 'Zeitraffer · noch {d}', { d: fmtDist(h.total - h.furthest) }) : msg('{d} to go · stage {n} of {of}', 'noch {d} · Etappe {n} von {of}', { d: fmtDist(h.total - h.furthest), n: i + 1, of: count }),
+        target: h.lapse ? null : { x: stage.x, z: stage.z, r: HIKE.reach, style: 'plain' },
+        hint: h.lapse ? null : stageHint(h, state)
       };
     }
   };
@@ -347,6 +377,7 @@ export const SCHWARZHORN_MISSION = {
   time: 'predawn',
   features: ['hikeTrail', 'hiker', 'sunriseClock', 'headlamp', 'wildlife', 'stones', 'summitView'],
   outfit: 'hikerNight',
+  lapses: [{ from: 230, to: 630, s: 7 }, { from: 880, to: 1330, s: 7.5 }, { from: 2030, to: 2290, s: 6 }, { from: 2550, to: 3190, s: 8 }],
   stonesAt: 0.38, // (share of the line: under the second band)
   wildlife: [
     { kind: 'chamois', at: 0.2, side: 50, count: 4 }, { kind: 'ibex', at: 0.385, side: -34, count: 4 },
@@ -360,7 +391,8 @@ export const SCHWARZHORN_MISSION = {
   finish: 'The sun over the ridges, the valleys still in shadow, and a very cold thermos.',
   start: { x: SH_START[0], z: SH_START[1], heading: headingTo(SCHWARZHORN_ROUTE[0], SCHWARZHORN_ROUTE[3]) },
   props: [],
-  createState() { return { hike: createHike(SCHWARZHORN_ROUTE, SCHWARZHORN_CUTS), watched: false, watchK: 0, stones: null, calm: null }; },
+  update(ctx, state) { state.lapseMs = state.hike.lapsedMs; },
+  createState() { return { hike: createHike(SCHWARZHORN_ROUTE, SCHWARZHORN_CUTS), lapseMs: 0, watched: false, watchK: 0, stones: null, calm: null }; },
   score: (state) => hikeScore(state.hike),
   summary(state) {
     const h = state.hike, t = Math.round(h.arrivedAt ?? h.time);
@@ -399,6 +431,7 @@ export const JOERISEEN_MISSION = {
   time: 'midday',
   features: ['hikeTrail', 'hiker', 'wildlife'],
   outfit: 'hikerDay',
+  lapses: [{ from: 790, to: 1270, s: 7, minutes: 18 }, { from: 1850, to: 2650, s: 9, minutes: 30 }, { from: 3980, to: 4720, s: 9, minutes: 24 }],
   wildlife: [
     { kind: 'chamois', at: 0.28, side: 40, count: 4 }, { kind: 'ibex', at: 0.56, side: -24, count: 4 }, { kind: 'chamois', at: 0.78, side: 36, count: 3 }
   ],
@@ -410,7 +443,8 @@ export const JOERISEEN_MISSION = {
   finish: 'Boots off at the Jöriseen: the water is as cold as it looks.',
   start: { x: JO_START[0], z: JO_START[1], heading: headingTo(JOERISEEN_ROUTE[0], JOERISEEN_ROUTE[Math.min(3, JOERISEEN_ROUTE.length - 1)]) },
   props: [],
-  createState() { return { hike: createHike(JOERISEEN_ROUTE, JOERISEEN_CUTS), calm: null }; },
+  update(ctx, state) { state.lapseMs = state.hike.lapsedMs; },
+  createState() { return { hike: createHike(JOERISEEN_ROUTE, JOERISEEN_CUTS), lapseMs: 0, calm: null }; },
   score: (state) => hikeScore(state.hike),
   summary(state) {
     const h = state.hike, t = Math.round(h.arrivedAt ?? h.time);

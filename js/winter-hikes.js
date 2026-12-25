@@ -3,7 +3,8 @@ import { abs, attribute, cameraPosition, color, distance, dot, float, floor, fra
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WINTER_HIKES } from './winter-hikes-data.js';
 import { drapeOverlay, groundHeight } from './terrain.js';
-import { winter } from './season.js';
+import { winter, isWinter } from './season.js';
+import { knockablePosts } from './post-fall.js';
 import { chunkedMeshes } from './scene-culling.js';
 import { boxInWorld } from './quality.js';
 import { DAVOS_DATA } from './davos-geodata.js';
@@ -246,6 +247,8 @@ export function buildWinterHikes(scene) {
   const { stakes, signs } = markerSites(trails);
   if (stakes.length) group.add(markerMesh(stakeGeometry(), createMarkerMaterial({ stake: true }), stakes, 'Winterwanderweg stakes', 0.4));
   if (signs.length) group.add(markerMesh(signGeometry(), createMarkerMaterial({ stake: false }), signs, 'Winterwanderweg signposts', 0.3));
+  // (the signposts are solid while they are out; the thin stakes give way)
+  group.userData.posts = knockablePosts(group, signs, { stands: isWinter });
   group.userData.stats = { trails: trails.length, km: Math.round(trails.reduce((s, t) => s + t.len, 0) / 100) / 10, stakes: stakes.length, signs: signs.length };
   // Not drawn at all in summer; drawn while the loading screen compiles the shaders (js/world-ready.js)
   // so that switching to winter doesn't stall on them
