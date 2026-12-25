@@ -5,6 +5,7 @@ import { painted } from './missions-props.js';
 import { VEHICLES } from './missions-kit.js';
 import { BONES as B, Cast, OUTFITS, POSES, bedding, between, ease, fewer, neckRing, part, waveElbow, waveTarget } from './mission-people.js';
 import { BlueDrive, closeRoad, coneRows, getOut, live, onScreen, rescueHud, styleOnce, walkerBack } from './missions-blaulicht.js';
+import { hudPanel, hudTag, setText } from './hud-kit.js';
 import { chosenFigure } from './player-figure.js';
 import { routeOf, routeAhead, trailLength } from './missions-data-wef.js';
 import { BAYS, CLOSED, HORSES, PATIENTS, POINTS, ROUTE_PTS, RULES, SLEIGH, arrive, car as carHere, fieldPoints, keepOut, linesOf, multOf, stepField, waiting } from './missions-data-triage.js';
@@ -13,6 +14,7 @@ import { t } from './i18n.js';
 import { el } from './dom.js';
 
 // js/missions-triage.js
+// (hud-kit)
 // The runtime of the tipped sleigh in the Dischma (js/missions-data-triage.js has the rules): the drive with blue light, then
 // on foot with the game's own walking over the meadow: the eight people as they sit, lie and stand, the card that fills
 // line by line, the tags, foil blankets and slings, the tracks to the missing boy, the ambulances that come up the road and
@@ -90,18 +92,16 @@ function foilSitting() {
   return g;
 }
 
+// (the findings, in the dock over the hands; the tags' colours are the triage's own)
 const CSS = `
-.tri-card { position: fixed; right: max(26px, env(safe-area-inset-right)); top: 34%; z-index: 13; width: 262px; padding: 12px 15px 13px; pointer-events: none; font-variant-numeric: tabular-nums; }
-.tri-card[hidden] { display: none; } .tri-card > h4 { margin: 0 0 7px; font: 800 14px/1.15 system-ui, sans-serif; }
-.tri-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; font-size: 13px; font-weight: 600; opacity: 0.32; transition: opacity 0.2s; } .tri-line.is-on { opacity: 1; } .tri-line > b { font-weight: 800; } .tri-line.is-bad > b { color: #ff8f80; } .tri-line.is-ok > b { color: #8df0b4; }
-.tri-lung { display: inline-block; width: 12px; height: 12px; margin-right: 7px; border-radius: 50%; background: #9fd4ff; vertical-align: -1px; }
-.tri-look { height: 5px; margin-top: 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; } .tri-look > span { display: block; height: 100%; background: #ffc83d; transform-origin: left; }
-.tri-tags { display: flex; gap: 7px; margin-top: 10px; } .tri-tags > i { flex: 1; padding: 6px 0; border-radius: 8px; text-align: center; font: 800 12px/1 system-ui, sans-serif; font-style: normal; color: #fff; background: #e5322d; } .tri-tags > i:nth-child(2) { background: #f5c518; color: #221a00; } .tri-tags > i:nth-child(3) { background: #2fae5a; }
-.tri-chip { position: fixed; left: 0; top: 0; z-index: 12; display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; white-space: nowrap; font: 700 12.5px/1.15 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95); }
-.tri-chip[hidden] { display: none; } .tri-chip > em { font-style: normal; max-width: 210px; white-space: normal; text-align: center; } .tri-chip > em:empty { display: none; }
-.tri-chip > b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: rgba(14, 17, 22, 0.75); font: 800 15px/1 system-ui, sans-serif; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.6); } .tri-chip[data-tag='red'] > b { background: #e5322d; } .tri-chip[data-tag='yellow'] > b { background: #f5c518; color: #221a00; } .tri-chip[data-tag='green'] > b { background: #2fae5a; }
-.tri-chip > i { width: 42px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); overflow: hidden; } .tri-chip > i > span { display: block; height: 100%; background: #8df0b4; transform-origin: left; } .tri-chip.is-low > i > span { background: #ff6a55; }
-@media (max-width: 820px), (max-height: 520px) { .tri-card { right: calc(max(12px, env(safe-area-inset-right)) + 4px); top: 15%; width: 196px; padding: 8px 11px 9px; } .tri-card > h4 { font-size: 12px; margin-bottom: 3px; } .tri-line { min-height: 18px; font-size: 11px; } .tri-tags { margin-top: 6px; } .tri-tags > i { padding: 4px 0; font-size: 10px; } .tri-chip { font-size: 10.5px; } .tri-chip > b { width: 19px; height: 19px; font-size: 12px; } .tri-chip > em { max-width: 140px; } }
+.tri-card { width: min(340px, 100%); } .tri-card > strong { display: block; margin-bottom: 5px; font-size: var(--t-3); font-weight: 650; text-align: center; }
+.tri-lines { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 16px; }
+.tri-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--t-2); font-weight: 550; opacity: 0.4; transition: opacity 0.2s; } .tri-line > span { white-space: nowrap; }
+.tri-line.is-on { opacity: 1; } .tri-line > b { font-weight: 700; } .tri-line.is-bad > b { color: var(--bad); } .tri-line.is-ok > b { color: var(--ok); }
+.tri-lung { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--info); }
+.is-short .tri-card { width: 236px; } .is-short .tri-lines { grid-template-columns: 1fr; gap: 1px; }
+.hud-tag.tri-chip { width: max-content; max-width: min(230px, 50vw); white-space: normal; padding: 4px 7px; } .hud-tag.tri-chip > b { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 6px; background: var(--well); }
+.tri-chip[data-tag='red'] > b { background: #e5322d; } .tri-chip[data-tag='yellow'] > b { background: #f5c518; color: #221a00; } .tri-chip[data-tag='green'] > b { background: #2fae5a; }
 `;
 const LABEL = { bandage: 'Bandage', upright: 'Sit up', airway: 'Turn', sling: 'Sling', blanket: 'Blanket' };
 
@@ -143,15 +143,12 @@ const triage = {
     w.folk = PATIENTS.map((p) => cast.add(model(WHO[p.id])));
     w.hud = rescueHud(run, [{ id: 'car', label: 'Ambulance', colour: '#5fb4ff' }, { id: 'worst', label: 'Worst off', colour: '#ff7a6b' }]);
     styleOnce('triage-css', CSS);
-    const K = w.card = { root: el('div', 'panel tri-card'), title: el('h4'), lines: [], look: el('div', 'tri-look'), bar: el('span'), tags: el('div', 'tri-tags') };
-    K.root.append(K.title);
-    for (const label of ['Walks', 'Breath', 'Pulse at the wrist', 'Answers']) { const r = el('div', 'tri-line'), v = el('b'); r.append(el('span', null, t(label)), v); K.root.append(r); K.lines.push({ r, v }); }
+    const K = w.card = { root: hudPanel(run, 'dock', 'info', 'tri-card'), title: el('strong'), lines: [], look: el('div', 'hud-done'), bar: el('span') }, lines = el('div', 'tri-lines');
+    for (const label of ['Walks', 'Breath', 'Pulse at the wrist', 'Answers']) { const r = el('div', 'tri-line'), v = el('b'); r.append(el('span', null, t(label)), v); lines.append(r); K.lines.push({ r, v }); }
     K.look.append(K.bar);
-    for (const [i, c] of ['Red', 'Yellow', 'Green'].entries()) K.tags.append(el('i', null, `${i + 1} ${t(c)}`));
-    K.root.append(K.look, K.tags); K.root.hidden = true;
-    w.chips = PATIENTS.map(() => { const n = el('div', 'tri-chip'), say = el('em'), b = el('b'), bar = el('i'), fill = el('span'); bar.append(fill); n.append(say, b, bar); n.hidden = true; document.body.append(n); return { n, say, b, bar, fill }; });
-    document.body.append(K.root);
-    run.cleanups.push(() => { K.root.remove(); for (const c of w.chips) c.n.remove(); sit.dispose(); lie.dispose(); walkerBack(run); });
+    K.root.append(K.title, lines, K.look); K.root.hidden = true;
+    w.chips = PATIENTS.map(() => ({ tag: hudTag(run, { className: 'tri-chip' }), said: '' }));
+    run.cleanups.push(() => { sit.dispose(); lie.dispose(); walkerBack(run); });
     run.listen(window, 'keyup', (e) => { w.key[e.code] = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.key = {}; w.btn = {}; });
   },
@@ -160,7 +157,7 @@ const triage = {
     closeRoad(run, CLOSED, false);
     Object.assign(w, { on: false, swapped: false, key: {}, btn: {}, kneel: 0, trip: null, queue: [], tag: null, says: 0, car: null, sig: '' });
     w.cones.visible = false; w.card.root.hidden = true; w.hud.root.hidden = true; w.hud.clear();
-    for (const c of w.chips) c.n.hidden = true;
+    for (const c of w.chips) c.tag.hide();
     for (const off of w.offs || []) off?.();
     w.offs = null;
     cm.setEntityHidden?.('person', cm.activeMode !== 'person');
@@ -177,7 +174,7 @@ const triage = {
     const w = run.tri;
     if (run.phase === 'intro' || w.blue.key(e) || !w.on) return;
     const colour = { Digit1: 'red', Digit2: 'yellow', Digit3: 'green', Numpad1: 'red', Numpad2: 'yellow', Numpad3: 'green' }[e.code];
-    if (colour) { if (!e.repeat) w.tag = colour; } else if (e.code !== 'KeyE' && e.code !== 'KeyF') return;
+    if (colour) { if (!e.repeat) w.tag = colour; } else if (e.code !== 'Space' && e.code !== 'KeyE' && e.code !== 'KeyF') return;
     w.key[e.code] = true;
     e.preventDefault?.(); e.stopImmediatePropagation?.();
   },
@@ -191,7 +188,7 @@ const triage = {
     if (run.phase !== 'running' || cm.activeMode !== 'person') return;
     const p = cm.entities.person, q = keepOut(p.position.x, p.position.z);
     p.position.x = q.x; p.position.z = q.z;
-    const inp = { x: q.x, z: q.z, hold: !!(w.key.KeyE || w.btn.hold) && Math.abs(p.speed || 0) < 1.2, tag: w.tag };
+    const inp = { x: q.x, z: q.z, hold: !!(w.key.Space || w.key.KeyE || w.btn.hold) && Math.abs(p.speed || 0) < 1.2, tag: w.tag };
     w.tag = null;
     for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) { stepField(g, Math.min(left, 1 / 60), inp); inp.tag = null; }
     for (const e of g.events) triage.event(run, e);
@@ -206,7 +203,7 @@ const triage = {
     run.button('use', null); run.button('up', null);
     const tag = (id, colour, label, n, pad) => ({ id, primary: true, label, glyph: { red: '🔴', yellow: '🟡', green: '🟢' }[colour], keys: [`Digit${n}`], kbd: [String(n)], keyboard: false, pad, when: () => near().does === 'look' && linesOf(near().p) > 0, run: () => { w.tag = colour; } });
     w.offs = [run.hints([[['W', 'A', 'S', 'D'], 'walk']]), run.actions([
-      { id: 't-hold', kind: 'hold', primary: true, label: () => (near().does === 'load' ? 'Goes first' : near().does === 'treat' ? LABEL[near().p.need] : 'Look'), icon: 'i-hand', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'a', when: () => !!near().does, run: (on) => { w.btn.hold = on; } },
+      { id: 't-hold', role: 'act', kind: 'hold', label: () => (near().does === 'load' ? 'Goes first' : near().does === 'treat' ? LABEL[near().p.need] : 'Look'), icon: 'i-hand', keyboard: false, when: () => !!near().does, run: (on) => { w.btn.hold = on; } },
       tag('t-red', 'red', 'Red', 1, 'x'), tag('t-yellow', 'yellow', 'Yellow', 2, 'left'), tag('t-green', 'green', 'Green', 3, 'b')
     ], { replace: false })];
     run.vehiclePanel({ mode: 'person', label: 'On foot', camera: false });
@@ -296,7 +293,7 @@ const triage = {
     w.holder.step(dt, w.holder.x, w.holder.z, HORSES.yaw + Math.PI, ground);
     { const f = w.holder, s = Math.sin(f.yaw), c = Math.cos(f.yaw), hy = y(f); f.reach(0, _a.set(f.x + s * 0.42 + c * 0.42, hy + 1.52 + 0.02 * Math.sin(w.t), f.z + c * 0.42 - s * 0.42), _b.set(c, -0.6, -s), 1); f.reach(1, _a.set(f.x + s * 0.42 - c * 0.42, hy + 1.52, f.z + c * 0.42 + s * 0.42), _b.set(-c, -0.6, s), 1); f.look(dt, on ? person.position : null, 0.6); }
     // --- the player: walking by the game's rules; on one knee where he looks or helps
-    const N = on ? g.beside : null, low = N?.p && !['stand'].includes(N.p.pose) && !(N.p.lost && N.p.tag), work = N?.does && (w.key.KeyE || w.btn.hold) && Math.abs(person.speed || 0) < 1.2 ? 1 : 0;
+    const N = on ? g.beside : null, low = N?.p && !['stand'].includes(N.p.pose) && !(N.p.lost && N.p.tag), work = N?.does && (w.key.Space || w.key.KeyE || w.btn.hold) && Math.abs(person.speed || 0) < 1.2 ? 1 : 0;
     w.me.shown = on;
     if (on) {
       w.kneel += ((work && low ? 1 : 0) - w.kneel) * (1 - Math.exp(-dt * 8));
@@ -377,7 +374,7 @@ const triage = {
     K.root.hidden = !look;
     if (look) {
       const n = linesOf(p), title = t(p.sunk ? 'He was walking a moment ago' : 'How is he?');
-      if (K.title.textContent !== title) K.title.textContent = title;
+      setText(K.title, title);
       const says = [p.walks ? 'yes' : 'no', `${p.breath}/min`, p.pulse === 2 ? 'strong' : p.pulse ? 'weak' : 'none', p.answers ? 'yes' : 'no'], bad = [!p.walks, p.breath > 30 || p.breath < 1, !p.pulse, !p.answers];
       K.lines.forEach((l, i) => {
         const shown = i < n || (p.walks && i === 0 && n > 0);
@@ -387,7 +384,6 @@ const triage = {
         if (i === 1 && shown && l.lung) l.lung.style.transform = `scale(${(1 + 0.5 * Math.sin(w.t * (p.breath / 60) * Math.PI * 2)).toFixed(2)})`;
       });
       K.bar.style.transform = `scaleX(${clamp(p.seen / RULES.rows[p.walks ? 0 : 3], 0, 1).toFixed(3)})`;
-      K.tags.style.opacity = n ? 1 : 0.35;
     }
     w.says -= dt;
     if (w.says <= 0) { w.says = 3.4; const loud = g.people.map((q, i) => i).filter((i) => { const q = g.people[i]; return !q.away && !q.aboard && !(q.sunk && !q.answers) && SAYS[q.id] && (q.found || q.lost) && Math.hypot(q.at.x - g.x, q.at.z - g.z) < (q.loud ? 40 : 6); }); const i = loud[Math.floor(hash(Math.floor(w.t * 3)) * loud.length)]; w.sayer = i ?? -1; w.line = i === undefined ? '' : t(SAYS[g.people[i].id][Math.floor(w.t) % SAYS[g.people[i].id].length]); }
@@ -397,28 +393,23 @@ const triage = {
       const C = w.chips[i], h = q.pose === 'stand' || (q.lost && q.tag) ? 2.05 : q.pose === 'lie' ? 0.75 : 1.3;
       _a.set(q.at.x, groundHeight(q.at.x, q.at.z) + h, q.at.z);
       const vis = on && !q.aboard && (q.found || far < 12) && far < 60 && onScreen(_a, cam, 0.98);
-      C.n.hidden = !vis;
-      if (!vis) return;
+      if (!vis) { C.tag.hide(); return; }
       const X = ((_a.x + 1) / 2) * innerWidth; let Y = ((1 - _a.y) / 2) * innerHeight, wide = w.sayer === i && w.says < 3 ? 95 : 24, hid = false;
       const hits = (o) => Math.abs(o.x - X) < (o.w + wide) && Y - 40 < o.y && o.y - o.h < Y;
       for (let n = 0; n < 3; n++) { const o = taken.find(hits); if (!o) break; if (wide > 24) { wide = 24; continue; } Y = o.y - o.h - 4; }
       if (taken.some(hits) || ((1 - _a.y) / 2) * innerHeight - Y > 70) hid = true;
       const quiet = (w.sayer === i && wide <= 24) || (w.near > 0.3 && w.side?.id !== q.id);
       taken.push({ x: X, y: Y, w: wide, h: wide > 24 ? 66 : 38 });
-      C.n.style.transform = `translate(${X.toFixed(1)}px, ${Y.toFixed(1)}px) translate(-50%, -100%)`;
-      C.n.style.opacity = hid ? 0 : w.near > 0.3 && w.side?.id !== q.id ? 0.35 : far > 26 ? 0.7 : 1;
+      C.tag.at(X, Y);
+      C.tag.node.style.opacity = hid ? 0 : w.near > 0.3 && w.side?.id !== q.id ? 0.35 : far > 26 ? 0.7 : 1;
       const say = w.sayer === i && w.says < 3 && !quiet && !hid ? w.line : '';
-      if (C.said !== say) { C.said = say; C.say.textContent = say; }
-      const mark = q.tag ? (q.treated ? '✓' : '') : q.sunk ? '!' : '?', sig = `${q.tag}${mark}`;
-      if (C.sig !== sig) { C.sig = sig; C.n.dataset.tag = q.tag || ''; C.b.textContent = mark; }
-      const hold = N?.p === q && (N.does === 'treat' || N.does === 'load') && g.hold > 0;
-      C.fill.style.transform = `scaleX(${(hold ? g.hold : q.state / 100).toFixed(3)})`; C.fill.style.background = hold ? '#ffc83d' : '';
-      C.bar.style.display = q.tag ? '' : 'none';
-      C.n.classList.toggle('is-low', !hold && q.state < 40);
+      const hold = N?.p === q && (N.does === 'treat' || N.does === 'load') && g.hold > 0, mark = q.tag ? (q.treated ? '✓' : '·') : q.sunk ? '!' : '?';
+      if (C.tag.node.dataset.tag !== (q.tag || '')) C.tag.node.dataset.tag = q.tag || '';
+      C.tag.set({ big: mark, text: say, share: q.tag ? (hold ? g.hold : q.state / 100) : null, tone: '' });
     });
     const next = g.cars.find((c) => !c.left), here = carHere(g), wait = next ? next.at - g.t : 0, before = next ? next.at - (RULES.cars[g.cars.indexOf(next) - 1] || 0) : 1, worst = waiting(g).sort((a, b) => a.state - b.state)[0];
     w.hud.update(dt, { points: Math.max(0, fieldPoints(g)), mult: multOf(g), rows: {
-      car: { hidden: !next, f: here ? here.load.length / RULES.seats : 1 - wait / before, text: here ? `${here.load.length}/${RULES.seats}` : `${Math.max(0, Math.ceil(wait))} s`, colour: here ? '#4ade80' : '#5fb4ff' },
+      car: { hidden: !next, f: here ? here.load.length / RULES.seats : 1 - wait / before, text: here ? `${here.load.length}/${RULES.seats}` : `${Math.max(0, Math.ceil(wait))} s`, tone: here ? 'ok' : 'info' },
       worst: { hidden: !worst, f: (worst?.state || 0) / 100, text: worst ? `${Math.round(worst.state)} %` : '', low: (worst?.state || 100) < 35 }
     } });
   }

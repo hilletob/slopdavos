@@ -480,7 +480,7 @@ export const SNOW_CHAINS_MISSION = {
           const moved = car ? Math.hypot(car.x - PULLOVER.x, car.z - PULLOVER.z) > PULLOVER.r + 3 : false;
           return { done: false, progress: fitted / 2, text: msg('Chains on {n} of 2 wheels', 'Ketten an {n} von 2 Rädern', { n: fitted }), target: moved ? { x: PULLOVER.x, z: PULLOVER.z, r: PULLOVER.r, style: 'pad' } : null, hint: moved ? 'Back to the pull-in' : 'F: get out' };
         }
-        let target = null, text, hint = null;
+        let target = null, text; // (what the hands do: js/missions-winterroad.js says it beside the bar)
         const w = c.at >= 0 ? c.wheels[c.at] : null;
         if (!w) {
           const next = c.wheels.find((q) => !q.done);
@@ -491,9 +491,8 @@ export const SNOW_CHAINS_MISSION = {
           const step = CHAIN_STEPS[w.step];
           const work = step === 'lay' ? ['lay the chain out', 'Kette auslegen'] : step === 'pull' ? ['pull it over the tyre', 'über den Pneu ziehen'] : ['tension the chain', 'Kette spannen'];
           text = msg('{side} rear wheel: {work}', (q) => `Hinterrad ${q.side === 'Left' ? 'links' : 'rechts'}: ${q.de}`, { side, work: work[0], de: work[1] });
-          hint = step === 'lay' ? 'Hold Space' : step === 'pull' ? 'Space when the needle is in the green' : 'Tap Space quickly';
         }
-        return { done: fitted >= 2, progress: (fitted + (w ? (w.step + (w.step === 0 ? w.t / CHAINS.layS : w.step === 2 ? w.tension : 0)) / 3 : 0)) / 2, text, target, hint };
+        return { done: fitted >= 2, progress: (fitted + (w ? (w.step + (w.step === 0 ? w.t / CHAINS.layS : w.step === 2 ? w.tension : 0)) / 3 : 0)) / 2, text, target, hint: null };
       }
     },
     {

@@ -261,8 +261,8 @@ const sceneText = (g) => msg('Barn {b} · {n} places burning', (p) => `Stall ${p
 export function sceneHint(g) {
   if (g.hot > 0.85) return 'Too close to the flames: step back!';
   if (g.tank <= 0 && !g.hydrant) return 'The tank is empty: connect the hydrant up the road (E)';
-  if (!g.hydrant && dist2d(g, HYDRANT) < FIRE.hydrantR) return 'Hold E: connect the hydrant';
-  if (g.person === 'inside' && dist2d(g, DOOR) < FIRE.fetchR + 1.5) return doorOpen(g) ? 'Hold E: bring the farmer out' : 'Too hot: cool the door and the boards above it';
+  if (!g.hydrant && dist2d(g, HYDRANT) < FIRE.hydrantR) return msg('Connect the hydrant: hold (E)', 'Hydrant anschliessen: halten (E)');
+  if (g.person === 'inside' && dist2d(g, DOOR) < FIRE.fetchR + 1.5) return doorOpen(g) ? msg('Bring the farmer out: hold (E)', 'Bäuerin herausholen: halten (E)') : 'Too hot: cool the door and the boards above it';
   if (g.waveT >= 0) return g.wave ? 'It crackles under the roof: wet it before it breaks out' : 'It crackles in the gable on the road: wet it before it breaks out';
   if (!g.hydrant && g.tank < 0.45) return 'The tank runs low: connect the hydrant up the road';
   return null;

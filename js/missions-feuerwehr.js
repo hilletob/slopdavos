@@ -9,14 +9,15 @@ import { BONES as B, Cast, OUTFITS, boxOf, fewer, neckRing, part, shell, waveElb
 import { AMBULANCE_FEATURES } from './missions-ambulance.js';
 import { buildFireEngine } from './fire-engine.js';
 import { chosenFigure } from './player-figure.js';
-import { Hose, closeRoad, coneRows } from './missions-blaulicht.js';
+import { Hose, closeRoad, coneRows, styleOnce } from './missions-blaulicht.js';
+import { missionPanel } from './hud-kit.js';
 import { BARN, CLOSED, DOOR, FACES, FIRE, HYDRANT, SAFE, arrive, doorHeat, doorOpen, fireCells, heatSum, jetReach, keepOut, onFace, parkEngine, rayHit, stepKnock, stepScene } from './missions-data-feuerwehr.js';
 import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
-import { t } from './i18n.js';
 import { el } from './dom.js';
 
 // js/missions-feuerwehr.js
+// (hud-kit)
 // The runtime of the fire brigade's call (js/missions-data-feuerwehr.js has the rules). Two halves under one feature:
 //   the drive   the engine (js/fire-engine.js) on the player's car, K its blue lamps and siren; the traffic makes way as it
 //               does for the ambulance (js/missions-ambulance.js, whose rules are used here)
@@ -196,42 +197,30 @@ function buildNozzle() {
 }
 
 // --- The display -------------------------------------------------------------------------------------------------------------------
+// (the sight on the barn and the heat at the picture's edge; the rows are the kit's)
 const CSS = `
-.fwh { position: fixed; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 66px); transform: translateX(-50%); z-index: 13; width: 340px; padding: 9px 14px 11px; pointer-events: none; font-variant-numeric: tabular-nums; }
-.fwh-row { display: flex; align-items: center; gap: 9px; margin-top: 6px; font-size: 11px; font-weight: 600; } .fwh-row:first-child { margin-top: 0; } .fwh-row[hidden] { display: none; }
-.fwh-row > b { width: 74px; font-weight: 600; opacity: 0.78; } .fwh-row > small { width: 34px; text-align: right; font-size: 11px; }
-.fwh-bar { position: relative; flex: 1; height: 9px; border-radius: 5px; background: rgba(255, 255, 255, 0.13); overflow: hidden; } .fwh-bar > span { position: absolute; inset: 0; transform-origin: left; border-radius: inherit; background: var(--c, #fff); }
-.fwh-bar.is-low > span { animation: fwh-blink 0.6s ease-in-out infinite alternate; } @keyframes fwh-blink { to { opacity: 0.35; } }
-.fwh-flash { position: absolute; left: 50%; top: calc(100% + 14px); transform: translateX(-50%); white-space: nowrap; font: 800 21px/1.1 system-ui, sans-serif; color: #fff; text-shadow: 0 2px 7px rgba(0, 0, 0, 0.85); opacity: 0; transition: opacity 0.2s; }
-.fwh-flash.is-on { opacity: 1; } .fwh-flash.is-good { color: #8df0b4; } .fwh-flash.is-gold { color: #ffd45e; } .fwh-flash.is-bad { color: #ff9484; }
-.fwh-aim { position: fixed; left: 0; top: 0; z-index: 12; width: 34px; height: 34px; margin: -17px 0 0 -17px; pointer-events: none; border: 2.5px solid #bfe3ff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.fwh-aim { position: fixed; left: 0; top: 0; z-index: 9; width: 34px; height: 34px; margin: -17px 0 0 -17px; pointer-events: none; border: 2.5px solid #bfe3ff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
 .fwh-aim::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: currentColor; color: #bfe3ff; }
-.fwh-aim.is-far { border-color: #ff7a6b; } .fwh-aim.is-far::after { color: #ff7a6b; } .fwh-aim.is-on { border-color: #ffd45e; } .fwh-aim[hidden] { display: none; }
-.fwh-hot { position: fixed; inset: 0; z-index: 11; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(255, 86, 20, 0.55) 100%); }
-@media (max-width: 820px), (max-height: 520px) { .fwh { width: 236px; padding: 6px 10px 8px; } .fwh-row { margin-top: 4px; font-size: 10px; } .fwh-row > b { width: 58px; } .fwh-bar { height: 7px; } .fwh-flash { top: calc(100% + 8px); font-size: 16px; } }
-@media (max-height: 480px) { .fwh { left: 52%; width: 214px; top: calc(max(20px, env(safe-area-inset-top)) + 46px); } }
-@media (max-width: 820px) and (min-height: 481px) { .fwh { top: calc(max(12px, env(safe-area-inset-top)) + 150px); } }
+.fwh-aim.is-far { border-color: var(--bad); } .fwh-aim.is-far::after { color: var(--bad); } .fwh-aim.is-on { border-color: var(--taxi); } .fwh-aim[hidden] { display: none; }
+.fwh-hot { position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(255, 86, 20, 0.55) 100%); }
 `;
 function buildHud(run) {
-  if (!document.getElementById('fwh-css')) { const s = el('style', null, CSS); s.id = 'fwh-css'; document.head.append(s); }
-  const root = el('div', 'panel fwh'), aim = el('div', 'fwh-aim'), hot = el('div', 'fwh-hot'), flash = el('div', 'fwh-flash');
-  const row = (label, colour) => { const r = el('div', 'fwh-row'), b = el('b', null, t(label)), bar = el('div', 'fwh-bar'), fill = el('span'), n = el('small'); bar.style.setProperty('--c', colour); bar.append(fill); r.append(b, bar, n); root.append(r); return { r, b, bar, fill, n, label, shown: '' }; };
-  const water = row('Tank', '#5fb4ff'), barn = row('Barn', '#4ade80'), air = row('Air in the stable', '#ffc83d');
-  root.append(flash); document.body.append(root, aim, hot);
-  root.hidden = aim.hidden = true;
-  run.cleanups.push(() => { root.remove(); aim.remove(); hot.remove(); });
-  let left = 0;
-  const set = (o, f, low, text = `${Math.round(f * 100)}`) => { o.fill.style.transform = `scaleX(${clamp(f, 0, 1).toFixed(3)})`; o.bar.classList.toggle('is-low', low); if (o.shown !== text) { o.shown = text; o.n.textContent = text; } };
+  styleOnce('fwh-css', CSS);
+  const panel = missionPanel(run, { points: false, hidden: true, rows: [{ id: 'water', label: 'Tank', tone: 'info' }, { id: 'barn', label: 'Barn', tone: 'ok' }, { id: 'air', label: 'Air in the stable', tone: 'gold' }] });
+  const aim = el('div', 'fwh-aim'), hot = el('div', 'fwh-hot');
+  document.body.append(aim, hot);
+  aim.hidden = true;
+  run.cleanups.push(() => { aim.remove(); hot.remove(); });
+  const pct = (f) => `${Math.round(f * 100)} %`;
   return {
-    root, aim, hot,
-    flash(text, kind = '', s = 1.7) { flash.textContent = t(text); flash.className = `fwh-flash is-on ${kind}`; left = s; },
+    root: panel.root, aim, hot, flash: panel.flash,
     update(dt, g) {
-      const label = g.hydrant ? 'Hydrant' : 'Tank';
-      if (water.label !== label) { water.label = label; water.b.textContent = t(label); }
-      set(water, g.hydrant ? 1 : g.tank, !g.hydrant && g.tank < 0.3, g.hydrant ? '∞' : undefined); set(barn, g.barn / 100, g.barn < 35); set(air, g.air / 100, g.air < 40);
-      air.r.hidden = g.person !== 'inside';
+      panel.update(dt, { rows: {
+        water: { f: g.hydrant ? 1 : g.tank, label: g.hydrant ? 'Hydrant' : 'Tank', low: !g.hydrant && g.tank < 0.3, tone: !g.hydrant && g.tank < 0.3 ? 'bad' : 'info', text: g.hydrant ? '∞' : pct(g.tank) },
+        barn: { f: g.barn / 100, low: g.barn < 35, tone: g.barn < 35 ? 'bad' : 'ok', text: pct(g.barn / 100) },
+        air: g.person === 'inside' ? { f: g.air / 100, low: g.air < 40, tone: g.air < 40 ? 'bad' : 'gold', text: pct(g.air / 100) } : { hidden: true }
+      } });
       hot.style.opacity = clamp((g.hot - 0.45) * 1.3, 0, 1).toFixed(2);
-      if (left > 0 && (left -= dt) <= 0) flash.classList.remove('is-on');
     }
   };
 }
@@ -279,7 +268,7 @@ const fireBrigade = {
     run.listen(window, 'pointerup', up); run.listen(window, 'blur', () => { up(); w.key.spray = w.key.hold = w.btn.spray = w.btn.hold = false; });
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') w.key.spray = false; if (e.code === 'KeyE') w.key.hold = false; }, { capture: true });
     run.actions([
-      { id: 'blue', kind: 'toggle', label: 'Blue light', icon: 'i-beacon', keys: ['KeyK'], keyboard: false, pad: 'right', when: () => !w.on, state: () => !!run.blueLight, run: () => fireBrigade.key(run, { code: 'KeyK', repeat: false }) }
+      { id: 'blue', role: 'blue', kind: 'toggle', label: 'Blue light', keyboard: false, when: () => !w.on, state: () => !!run.blueLight, run: () => fireBrigade.key(run, { code: 'KeyK', repeat: false }) }
     ], { replace: false });
     run.cleanups.push(() => {
       cm.personDriver = null; cm.personPoser = null; parkEngine(null);
@@ -310,8 +299,8 @@ const fireBrigade = {
     const w = run.fw;
     fireBrigade.release(run);
     w.offs = [run.hints([[['W', 'A', 'S', 'D'], 'walk'], [['Drag'], 'aim']]), run.actions([
-      { id: 'fw-hold', kind: 'hold', primary: true, label: () => (nearDoor(run) ? 'Bring out' : 'Connect'), icon: 'i-hand', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'b', when: () => nearDoor(run) || nearHydrant(run), run: (on) => { w.btn.hold = on; } },
-      { id: 'fw-spray', kind: 'hold', primary: true, label: 'Water', icon: 'i-fire', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { w.btn.spray = on; } }
+      { id: 'fw-hold', role: 'second', kind: 'hold', label: () => (nearDoor(run) ? 'Bring out' : 'Connect'), icon: 'i-hand', keyboard: false, when: () => nearDoor(run) || nearHydrant(run), run: (on) => { w.btn.hold = on; } },
+      { id: 'fw-spray', role: 'act', kind: 'hold', label: 'Water', icon: 'i-fire', keyboard: false, run: (on) => { w.btn.spray = on; } }
     ], { replace: false })];
   },
   release(run) { for (const off of run.fw.offs || []) off?.(); run.fw.offs = null; },

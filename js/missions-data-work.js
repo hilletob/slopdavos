@@ -472,23 +472,23 @@ export function craneHookAction(c, site, st) {
 // The step hint: the one move to make next, in the order a crane driver makes them (the load lifted clear of the
 // terraces, the jib slewed round over the goal, the trolley run out or in, then down), with the key that makes it
 export const CRANE_MOVES = {
-  liftOff: 'Hooked: hold E to lift it off the ground',
-  liftClear: 'Hold E: lift it clear above the terraces first',
-  slewLoadLeft: 'Hold A: slew the jib round towards the yellow ring on the load',
-  slewLoadRight: 'Hold D: slew the jib round towards the yellow ring on the load',
-  trolleyLoadOut: 'Hold W: run the trolley out over the load',
-  trolleyLoadIn: 'Hold S: run the trolley in over the load',
-  lowerHook: 'Over the load: hold Q to lower the hook onto it',
-  raiseHook: 'The hook is too low: hold E to lift it a little',
-  take: 'Over the load: F takes it',
-  settle: 'Let the hook settle over the load, then F takes it',
-  slewPadLeft: 'Hold A: slew the jib round towards the yellow mark on the deck',
-  slewPadRight: 'Hold D: slew the jib round towards the yellow mark on the deck',
-  trolleyPadOut: 'Hold W: run the trolley out over the mark',
-  trolleyPadIn: 'Hold S: run the trolley in over the mark',
-  lowerLoad: 'Over the mark: hold Q to lower it gently',
-  release: 'Down on the mark: F lets it go',
-  offSpot: 'Off the mark: hold E to lift it, then set it down inside the ring'
+  get liftOff() { return msg('Hooked: hold Space to lift it off the ground', 'Angehängt: Leertaste halten und sie vom Boden heben'); },
+  get liftClear() { return msg('Hold Space: lift it clear above the terraces first', 'Leertaste halten: Heb sie zuerst über die Terrassen'); },
+  get slewLoadLeft() { return msg('Slew the jib round towards the yellow ring on the load (A)', 'Schwenk den Ausleger zum gelben Ring bei der Last (A)'); },
+  get slewLoadRight() { return msg('Slew the jib round towards the yellow ring on the load (D)', 'Schwenk den Ausleger zum gelben Ring bei der Last (D)'); },
+  get trolleyLoadOut() { return msg('Run the trolley out over the load (W)', 'Fahr die Laufkatze hinaus über die Last (W)'); },
+  get trolleyLoadIn() { return msg('Run the trolley in over the load (S)', 'Fahr die Laufkatze herein über die Last (S)'); },
+  get lowerHook() { return msg('Over the load: lower the hook onto it (Q)', 'Über der Last: Senk den Haken auf sie ab (Q)'); },
+  get raiseHook() { return msg('The hook is too low: lift it a little (Space)', 'Der Haken ist zu tief: Heb ihn etwas an (Leertaste)'); },
+  get take() { return msg('Over the load: hook it on (F)', 'Über der Last: anhängen (F)'); },
+  get settle() { return msg('Let the hook settle over the load, then hook it on (F)', 'Lass den Haken über der Last zur Ruhe kommen, dann anhängen (F)'); },
+  get slewPadLeft() { return msg('Slew the jib round towards the yellow mark on the deck (A)', 'Schwenk den Ausleger zur gelben Markierung auf dem Deck (A)'); },
+  get slewPadRight() { return msg('Slew the jib round towards the yellow mark on the deck (D)', 'Schwenk den Ausleger zur gelben Markierung auf dem Deck (D)'); },
+  get trolleyPadOut() { return msg('Run the trolley out over the mark (W)', 'Fahr die Laufkatze hinaus über die Markierung (W)'); },
+  get trolleyPadIn() { return msg('Run the trolley in over the mark (S)', 'Fahr die Laufkatze herein über die Markierung (S)'); },
+  get lowerLoad() { return msg('Over the mark: lower it gently (Q)', 'Über der Markierung: Senk sie sanft ab (Q)'); },
+  get release() { return msg('Down on the mark: let it go (F)', 'Sie steht auf der Markierung: aushängen (F)'); },
+  get offSpot() { return msg('Off the mark: lift it (Space), then set it down inside the ring', 'Neben der Markierung: anheben (Leertaste), dann im Ring absetzen'); }
 };
 /** craneNextMove's slack: how far off (m, at the trolley) the goal may be before the hint asks for a slew or the trolley */
 const CRANE_AIM = 1;
@@ -526,7 +526,7 @@ const num = (v) => v.toFixed(1);
 export const CRANE_MISSION = {
   id: 'derby-crane',
   title: 'Crane driver at the Hotel Derby',
-  intro: 'A new wing for the Hotel Derby in Davos Dorf, and the crane driver is off sick. Walk through the site gate and climb the tower crane. A and D slew, W and S run the trolley, E or Space lifts, Q lowers, F takes or lets go of a load, V changes the view. Loads swing under the hook: stop too hard and they keep going, so meet each swing with a small move the same way. Set the concrete, the rebar and the jacuzzi for the roof gently on their marked spots. Later on the wind comes up.',
+  get intro() { return msg('A new wing for the Hotel Derby in Davos Dorf, and the crane driver is off sick. Walk through the site gate and climb the tower crane. A and D slew, W and S run the trolley, Space lifts, Q lowers, F takes or lets go of a load, V changes the view. Loads swing under the hook: stop too hard and they keep going, so meet each swing with a small move the same way. Set the concrete, the rebar and the jacuzzi for the roof gently on their marked spots. Later on the wind comes up.', 'Das Hotel Derby in Davos Dorf bekommt einen neuen Flügel, und der Kranführer ist krank. Geh durchs Baustellentor und steig auf den Turmkran. A und D schwenken, W und S fahren die Laufkatze, die Leertaste hebt, Q senkt, F hängt die Last an oder aus, V wechselt die Ansicht. Die Last pendelt unter dem Haken: Bremst du zu hart, schwingt sie weiter. Fahr dem Pendeln deshalb mit einer kleinen Bewegung nach. Setz Beton, Armierung und den Jacuzzi fürs Dach sanft auf die markierten Stellen. Später kommt Wind auf.'); },
   mode: 'person',
   season: 'summer',
   time: 'midday',
@@ -716,7 +716,7 @@ const volText = (v) => v.toFixed(1);
 export const SNOW_HAUL_MISSION = {
   id: 'snow-haul',
   title: 'Carting the snow to the Davosersee',
-  intro: 'The drifts on the Bündastrasse have to go. Drive the snow blower beside the tipper with the chute set low, W and S to keep pace, and keep the stream on the load bed: what lands beside it is wasted, V turns the chute. When the truck is full, climb across with E, take it down through Davos Dorf to the snow dump on the Davosersee, reverse with your tail to the marked spot on the shore and hold E to tip. Fast bends throw snow off the load. Behind the mark the bank drops away: in winter the lake lies far below its shore.',
+  get intro() { return msg('The drifts on the Bündastrasse have to go. Drive the snow blower beside the tipper with the chute set low, W and S to keep pace, and keep the stream on the load bed: what lands beside it is wasted, V turns the chute. When the truck is full, climb across (Space), take it down through Davos Dorf to the snow dump on the Davosersee, reverse with your tail to the marked spot on the shore and hold Space to tip. Fast bends throw snow off the load. Behind the mark the bank drops away: in winter the lake lies far below its shore.', 'Die Schneewälle an der Bündastrasse müssen weg. Fahr die Schneefräse neben dem Kipper her, W und S halten das Tempo. Halte den Strahl auf der Ladebrücke: Was daneben landet, ist verloren. V dreht den Auswurf. Ist der Lastwagen voll, steig hinüber (Leertaste), fahr durch Davos Dorf zur Schneedeponie am Davosersee, setz rückwärts mit dem Heck an die Markierung am Ufer und halte die Leertaste zum Kippen. Schnelle Kurven werfen Schnee von der Ladung. Hinter der Markierung fällt das Ufer ab: Im Winter liegt der See weit unter seinem Rand.'); },
   mode: 'car',
   season: 'winter',
   time: 'midday',
@@ -750,7 +750,7 @@ export const SNOW_HAUL_MISSION = {
       id: 'swap',
       title: 'Climb into the truck',
       check(ctx, state) {
-        return { done: state.inTruck, progress: null, text: msg('{v} m³ on board', '{v} m³ geladen', { v: volText(state.load) }), target: state.truckAt ? { x: state.truckAt.x, z: state.truckAt.z, r: 4 } : null, hint: state.truckDist > LOADER.swapReach ? 'Drive closer to the truck' : 'E: climb across' };
+        return { done: state.inTruck, progress: null, text: msg('{v} m³ on board', '{v} m³ geladen', { v: volText(state.load) }), target: state.truckAt ? { x: state.truckAt.x, z: state.truckAt.z, r: 4 } : null, hint: state.truckDist > LOADER.swapReach ? 'Drive closer to the truck' : msg('Climb across (Space)', 'Hinübersteigen (Leertaste)') };
       }
     },
     {
@@ -768,7 +768,7 @@ export const SNOW_HAUL_MISSION = {
       title: 'Back up and tip',
       check(ctx, state) {
         const pose = state.pose;
-        const hint = state.downBank ? 'Too far: back up the bank' : state.tipped > 0 && state.load > 0 ? 'Hold on: it is sliding' : !pose ? null : !pose.placed ? msg('Tail to the mark, nose away from the lake: {d} m', 'Heck zur Markierung, Front weg vom See: {d} m', { d: pose.dist.toFixed(1) }) : !pose.stopped ? 'Stop the truck' : 'Hold E to tip';
+        const hint = state.downBank ? 'Too far: back up the bank' : state.tipped > 0 && state.load > 0 ? 'Hold on: it is sliding' : !pose ? null : !pose.placed ? msg('Tail to the mark, nose away from the lake: {d} m', 'Heck zur Markierung, Front weg vom See: {d} m', { d: pose.dist.toFixed(1) }) : !pose.stopped ? 'Stop the truck' : msg('Hold Space to tip', 'Leertaste halten zum Kippen');
         return { done: state.load <= 0.01, progress: state.tipped / Math.max(0.01, state.tipped + state.load), text: msg('{v} m³ left on the bed', 'Noch {v} m³ auf der Brücke', { v: volText(state.load) }), target: pose?.placed ? null : { x: TIP_SPOT.x, z: TIP_SPOT.z, r: TIP_SPOT.r, style: 'pad' }, hint }; // (in place, the marker's column would stand in the view)
       }
     }

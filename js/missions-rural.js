@@ -13,6 +13,7 @@ import {
 } from './missions-data-rural.js';
 
 // js/missions-rural.js
+// (hud-kit)
 // The runtime of the quad's mission (js/missions-data-rural.js has their definitions and logic; js/missions.js takes
 // RURAL_FEATURES into its FEATURES). Both drive the player's car through js/missions-work.js workVehicle, which wears the
 // vehicle registered here in its VEHICLES:
@@ -119,7 +120,7 @@ function numberAtlas(n) {
     const cx = (i % cols) * 128, cy = Math.floor(i / cols) * 128;
     x.fillStyle = '#ffffff'; x.fillRect(cx + 4, cy + 4, 120, 120);
     x.lineWidth = 10; x.strokeStyle = '#e0301e'; x.strokeRect(cx + 9, cy + 9, 110, 110);
-    x.fillStyle = '#16181b'; x.font = '900 76px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = '#16181b'; x.font = '900 76px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText(String(i + 1), cx + 64, cy + 68);
   }
   const tex = new THREE.CanvasTexture(c);
@@ -319,8 +320,8 @@ function doorDecalTexture() {
   x.fillStyle = '#f4f6ef'; x.beginPath(); x.ellipse(78, 72, 20, 40, 0.7, 0, Math.PI * 2); x.fill();
   x.strokeStyle = '#3f8a3a'; x.lineWidth = 5; x.beginPath(); x.moveTo(56, 98); x.lineTo(100, 46); x.stroke();
   x.fillStyle = '#1f3b22'; x.textBaseline = 'middle';
-  x.font = '800 64px system-ui, sans-serif'; x.fillText('DAVOS', 156, 52);
-  x.fillStyle = '#3f8a3a'; x.font = '700 31px system-ui, sans-serif'; x.fillText(t('Green waste round'), 158, 112);
+  x.font = '800 64px Arial, sans-serif'; x.fillText('DAVOS', 156, 52);
+  x.fillStyle = '#3f8a3a'; x.font = '700 31px Arial, sans-serif'; x.fillText(t('Green waste round'), 158, 112);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -389,7 +390,7 @@ export function addRouteOverlay(run, route, points, hex) {
       path(); ctx.strokeStyle = 'rgba(10, 14, 8, 0.75)'; ctx.lineWidth = mini ? 5 : 6.5; ctx.stroke();
       path(); ctx.strokeStyle = hex; ctx.lineWidth = mini ? 2.6 : 3.4; ctx.stroke();
       const r = mini ? 3.4 : 5, label = !mini && v.s >= 0.4;
-      ctx.font = '600 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.font = '600 11px Inter, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       for (const p of points()) {
         if (p.done) continue;
         const x = v.toX(p.x), y = v.toY(p.z);

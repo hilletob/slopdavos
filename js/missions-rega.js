@@ -7,6 +7,8 @@ import { Cast, POSES, fewer, groundFrame, waveElbow, waveTarget } from './missio
 import { Badges, Dressed, boxAt, chime, handBar, live, num, tone, vertexMat, wrapPi } from './police-kit.js';
 import { createDog } from './police-dog.js';
 import { snowHud } from './missions-snowhud.js';
+import { choiceCards, hudPanel, place } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
@@ -18,6 +20,7 @@ import {
 } from './missions-data-rega.js';
 
 // js/missions-rega.js
+// (hud-kit)
 // The runtime of the Rega's two winter missions (js/missions-data-rega.js has their places and rules).
 //   regaLawine   the slab's track with its crown, the debris as a field of its own over the terrain, the glove and the ski,
 //                the slope that has not gone; the rotor's snow cloud over the picture; the dog, the transceiver, the probe,
@@ -40,38 +43,34 @@ const smooth = (cam, C, pos, look, dt, rate = 3) => { const k = 1 - Math.exp(-dt
 // =====================================================================================================================
 // Shared: what the page shows, the snow in the air, the helicopter held by the mission
 const CSS = `
-.rg-sight { position: fixed; right: calc(20px + env(safe-area-inset-right, 0px)); top: calc(50% - 172px); z-index: 13; width: 132px; height: 132px; border-radius: 50%; background: rgba(12, 17, 25, 0.62); border: 2px solid rgba(255, 255, 255, 0.28); pointer-events: none; }
-.pk-bar.rg-side { left: auto; right: calc(20px + env(safe-area-inset-right, 0px)); bottom: auto; top: calc(50% - 20px); transform: none; width: 264px; }
-.rg-sight[hidden], .rg-find[hidden], .rg-cards[hidden] { display: none !important; }
-.rg-sight > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); } .rg-sight .rg-goal { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #ffb02e; } .rg-sight.is-on .rg-goal { border-color: #4ade80; background: rgba(74, 222, 128, 0.25); }
-.rg-sight .rg-dot { width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.35); } .rg-sight .rg-heli { width: 26px; height: 26px; opacity: 0.75; } .rg-sight .rg-word { color: #7fd1ff; font: 700 12px/1 system-ui, sans-serif; } .rg-sight.is-wind { width: 74px; height: 74px; } .rg-sight.is-wind .rg-goal, .rg-sight.is-wind .rg-dot, .rg-sight:not(.is-wind) .rg-word { display: none; } .rg-sight .rg-wind { inset: -13px; left: -13px; top: -13px; transform: none; } .rg-sight .rg-wind::after { content: '▼'; position: absolute; left: 50%; top: -5px; transform: translateX(-50%); color: #7fd1ff; font-size: 17px; }
-.rg-find { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 13; display: flex; align-items: stretch; gap: 14px; padding: 10px 16px; pointer-events: none; font: 700 13px/1.25 system-ui, sans-serif; }
-.rg-lvs { display: grid; grid-template-columns: 46px auto; column-gap: 10px; align-items: center; min-width: 142px; } .rg-lvs i { grid-row: 1 / 3; width: 46px; height: 46px; border-radius: 12px; background: #0f161f; border: 2px solid #ff7a1a; color: #ffb27a; display: grid; place-items: center; font: 800 25px/1 system-ui, sans-serif; font-style: normal; } .rg-lvs i > span { display: block; } .rg-lvs b { font: 800 23px/1 ui-monospace, Menlo, monospace; color: #9ff0b0; } .rg-lvs small, .rg-dog small { opacity: 0.72; font-weight: 600; font-size: 11px; }
-.rg-dog { display: grid; align-content: center; gap: 3px; min-width: 128px; padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, 0.18); } .rg-dog[data-m='scent'] b, .rg-dog[data-m='dig'] b { color: #ffd45e; }
-.rg-cards { position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 14; display: grid; grid-template-columns: repeat(4, 178px); gap: 10px; }
-.rg-cards button { all: unset; box-sizing: border-box; cursor: pointer; padding: 11px 13px 13px; border-radius: 14px; background: rgba(14, 19, 28, 0.94); color: #fff; font: 600 13.5px/1.3 system-ui, sans-serif; border: 2px solid rgba(255, 255, 255, 0.16); min-height: 92px; } .rg-cards button:hover, .rg-cards button:focus-visible { border-color: #ffc83d; } .rg-cards button b { display: block; font: 800 20px/1.1 system-ui, sans-serif; color: #ffc83d; margin-bottom: 5px; } .rg-cards button[data-k] { border-color: #4ade80; background: rgba(23, 74, 48, 0.9); pointer-events: none; }
+/* (seen from above: the mark, the hook or the skid, the wind) */
+.rg-sight { position: relative; flex: none; width: 116px; height: 116px; border-radius: 50%; background: var(--glass-strong); border: 2px solid rgba(255, 255, 255, 0.28); } .is-compact .rg-sight { width: 92px; height: 92px; } .is-short .rg-sight { width: 78px; height: 78px; }
+.rg-sight > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); } .rg-goal { width: 28%; height: 28%; border-radius: 50%; border: 3px solid var(--taxi); } .rg-sight.is-on .rg-goal { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 25%, transparent); }
+.rg-dot { width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.35); } .rg-heli { width: 24px; height: 24px; opacity: 0.75; }
+.rg-sight .rg-wind { inset: -13px; left: -13px; top: -13px; transform: none; } .rg-wind::after { content: '▼'; position: absolute; left: 50%; top: -4px; transform: translateX(-50%); color: var(--info); font-size: 16px; }
+.rg-word { color: var(--info); font-size: var(--t-1); font-weight: 650; } .rg-sight.is-wind { width: 56px; height: 56px; margin: 6px; } .rg-sight.is-wind .rg-goal, .rg-sight.is-wind .rg-dot, .rg-sight:not(.is-wind) .rg-word { display: none; } .is-compact .rg-sight.is-wind { width: 46px; height: 46px; }
+.rg-find { display: flex; align-items: center; gap: 14px; } .rg-lvs { display: grid; grid-template-columns: 42px auto; column-gap: 10px; align-items: center; min-width: 116px; } .rg-lvs small, .rg-dog small { font-size: var(--t-1); font-weight: 600; color: var(--text-2); }
+.rg-lvs i { grid-row: 1 / 3; display: grid; place-items: center; width: 42px; height: 42px; border-radius: var(--r-ctl); background: var(--well); color: var(--taxi); font-size: 22px; font-style: normal; font-weight: 750; line-height: 1; } .rg-lvs b { font-size: var(--t-4); font-weight: 750; line-height: 1.1; }
+.rg-dog { display: grid; gap: 2px; min-width: 84px; } .rg-dog b { font-weight: 650; } .rg-dog[data-m='scent'] b, .rg-dog[data-m='dig'] b { color: var(--taxi); }
+.rg-cards .hud-choice-row { grid-template-columns: 1fr 1fr; } .rg-cards .hud-pick { justify-content: flex-start; }
 .rg-white { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0; }
 .rg-sign { width: 26px; height: 30px; flex: none; }
-@media (max-width: 1100px), (max-height: 520px) {
-  .rg-sight { width: 92px; height: 92px; top: calc(max(12px, env(safe-area-inset-top)) + 64px); right: calc(14px + env(safe-area-inset-right, 0px)); } .rg-sight .rg-goal { width: 25px; height: 25px; } .rg-sight .rg-dot { width: 10px; height: 10px; }
-  .rg-find { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); padding: 7px 10px; gap: 9px; font-size: 11px; } .rg-lvs { grid-template-columns: 34px auto; min-width: 96px; column-gap: 7px; } .rg-lvs i { width: 34px; height: 34px; font-size: 19px; } .rg-lvs b { font-size: 17px; } .rg-dog { min-width: 84px; padding-left: 9px; }
-  .rg-sight.is-wind { width: 62px; height: 62px; right: calc(166px + env(safe-area-inset-right, 0px)); }
-  .pk-bar.rg-side { width: 226px; top: calc(max(12px, env(safe-area-inset-top)) + 168px); }
-  .rg-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(96vw, 760px); gap: 6px; bottom: 10px; } .rg-cards button { padding: 7px 9px; font-size: 11.5px; min-height: 66px; } .rg-cards button b { font-size: 15px; margin-bottom: 2px; }
-}
-@media (max-width: 560px) { .rg-cards { grid-template-columns: 1fr 1fr; } .rg-find { bottom: calc(210px + env(safe-area-inset-bottom, 0px)); } .rg-sight { top: calc(max(12px, env(safe-area-inset-top)) + 230px); } }
+/* (a phone held upright: above the stick, whatever buttons there are) */
+body.is-compact:not(.is-short):not(.mission-own-controls) #hud-dock:has(.rg-sight) { padding-bottom: max(0px, 132px - var(--touch-clear, 0px)); }
+/* (a phone held across: between the thumbs) */
+body.mission-own-controls.is-compact.is-short:has(.rg-white) #hud-dock { bottom: 21px; }
 `;
-function style() { if (!document.getElementById('rg-css')) { const s = el('style', null, CSS); s.id = 'rg-css'; document.head.append(s); } }
 const put = (run, node) => { document.body.append(node); run.cleanups.push(() => node.remove()); return node; };
 const say = (n, text) => { const v = t(text); if (n.textContent !== v) n.textContent = v; };
 const svg = (cls, view, html) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', view); s.setAttribute('class', cls); s.innerHTML = html; return s; };
 
-/** Seen from above: the mark in the middle, where the hook or the skid is, where the wind comes from */
-function sight(run) {
-  style();
-  const root = put(run, el('div', 'rg-sight')), wind = el('div', 'rg-wind'), goal = el('div', 'rg-goal'), dot = el('div', 'rg-dot'), word = el('div', 'rg-word');
+/** Seen from above: the mark in the middle, where the hook or the skid is, where the wind comes from. In the dock, or in `home` */
+function sight(run, home = null) {
+  styleOnce('rg-css', CSS);
+  const root = el('div', 'rg-sight'), wind = el('div', 'rg-wind'), goal = el('div', 'rg-goal'), dot = el('div', 'rg-dot'), word = el('div', 'rg-word');
   const heli = svg('rg-heli', '0 0 24 24', '<path d="M12 3v18M3 12h18" stroke="#ff6a5a" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="3.4" fill="#ff6a5a"/>');
   root.append(wind, goal, heli, dot, word); say(word, 'Wind'); root.hidden = true;
+  if (home) home.append(root); else { place('dock', root, 'info'); run.cleanups.push(() => root.remove()); }
   const at = (n, x, y, R) => { const l = Math.hypot(x, y), k = l > 1 ? 1 / l : 1; n.style.left = `${50 + x * k * R}%`; n.style.top = `${50 - y * k * R}%`; };
   return {
     /** right and ahead of the mark, 1 at the rim: the dot [x, y], the helicopter or null; `wind`: rad, from where, clockwise from ahead */
@@ -80,8 +79,6 @@ function sight(run) {
   };
 }
 
-
-const sideBar = handBar;
 
 const AIR = { mobile: 120, desk: 270 };
 /** The batch for the snow in the air; by night it is as dark as the snow */
@@ -225,7 +222,7 @@ const regaLawine = {
   // (the four on their pads are chosen, nobody walks)
   ownControls: (run) => stepId(run) === 'choose',
   setup(run) {
-    style();
+    styleOnce('rg-css', CSS);
     Object.assign(PAD, { x: SPITAL_PAD.x, z: SPITAL_PAD.z, r: SPITAL_PAD.r });
     const few = fewer(), cast = new Cast(run, 7), w = run.rg = {
       few, cast, t: 0, shake: new CameraShake(), scene: buildAvalanche(run), air: snowAir(run), haze: snowAir(run, true), dog: createDog(), key: { send: false, work: false }, btn: { send: false, work: false }, holes: 0, cam: null,
@@ -257,20 +254,21 @@ const regaLawine = {
     w.ring = new THREE.Mesh(new THREE.RingGeometry(WINCH.clipR - 0.18, WINCH.clipR, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10 })); w.ring.renderOrder = 3;
     run.group.add(w.sign, w.probe, w.mark, w.cable, w.hook, w.ring, ...w.bags);
     w.hud = snowHud(run, { gauge: { label: 'Chances', green: [60, 100], max: 100 }, mult: false });
-    w.bar = sideBar(run); w.badges = new Badges(run); w.sight = sight(run);
+    w.bar = handBar(run); w.badges = new Badges(run); w.sight = sight(run);
     // the transceiver and the dog
-    const find = w.find = put(run, el('div', 'panel rg-find')), lvs = el('div', 'rg-lvs'), i = el('i'), arrow = el('span', null, '▲'), d = el('b', null, '– –'), what = el('small'), dog = el('div', 'rg-dog'), name = el('small'), doing = el('b');
-    i.append(arrow); lvs.append(i, d, what); dog.append(name, doing); find.append(lvs, dog); find.hidden = true; Object.assign(w, { arrow, dist: d, what, dogBox: dog, dogName: name, dogDoing: doing });
+    const find = w.find = hudPanel(run, 'dock', 'info', 'rg-find'), lvs = el('div', 'rg-lvs'), i = el('i'), arrow = el('span', null, '▲'), d = el('b', null, '– –'), what = el('small'), dog = el('div', 'rg-dog'), name = el('small'), doing = el('b');
+    i.append(arrow); lvs.append(i, d, what); dog.append(name, doing); find.append(lvs, dog); w.wind = sight(run, find); find.hidden = true; Object.assign(w, { arrow, dist: d, what, dogBox: dog, dogName: name, dogDoing: doing });
     // the four to choose from
-    w.cards = put(run, el('div', 'rg-cards')); w.cards.hidden = true;
-    w.card = [0, 1, 2, 3].map((k) => { const b = el('button'), n = el('b', null, String(k + 1)), s = el('span'); b.type = 'button'; b.append(n, s); b.addEventListener('click', () => regaLawine.choose(run, k)); w.cards.append(b); return { b, n, s }; });
+    w.cards = choiceCards(run, { onPick: (k) => regaLawine.choose(run, k) }); w.cards.root.classList.add('rg-cards');
+    w.card = [];
+    w.ask = () => w.cards.show({ items: w.card });
     const up = (e) => { if (e.code === 'Space') w.key.send = false; if (e.code === 'KeyE') w.key.work = false; };
     run.listen(window, 'keyup', up, { capture: true });
     run.listen(window, 'blur', () => { w.key.send = w.key.work = w.btn.send = w.btn.work = false; });
     const searching = () => live(run) && stepId(run) === 'search' && !!run.state?.game.put;
     run.actions([
-      { id: 'rg-dog', kind: 'hold', primary: true, label: 'Send the dog', icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: searching, run: (on) => { w.btn.send = on; } },
-      { id: 'rg-work', kind: 'hold', primary: true, label: () => (run.state?.game.near !== null && run.state?.game.near !== undefined ? 'Shovel' : 'Probe'), icon: 'i-shovel', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'x', when: searching, run: (on) => { w.btn.work = on; } },
+      { id: 'rg-dog', role: 'act', kind: 'hold', label: 'Send the dog', touchLabel: 'Dog', icon: 'i-hand', keyboard: false, when: searching, run: (on) => { w.btn.send = on; } },
+      { id: 'rg-work', role: 'second', kind: 'hold', label: () => (run.state?.game.near !== null && run.state?.game.near !== undefined ? 'Shovel' : 'Probe'), icon: 'i-shovel', keyboard: false, when: searching, run: (on) => { w.btn.work = on; } },
       { kind: 'hint', kbd: ['W', 'A', 'S', 'D'], label: 'walk', when: searching },
       { kind: 'hint', kbd: ['1', '2', '3', '4'], label: 'choose', when: () => live(run) && stepId(run) === 'choose' },
       { kind: 'hint', kbd: ['W', 'A', 'S', 'D'], label: 'fly', when: () => stepId(run) === 'winch' }, { kind: 'hint', kbd: ['Space'], label: 'Cable in', when: () => stepId(run) === 'winch' }, { kind: 'hint', kbd: ['Q'], label: 'Cable out', when: () => stepId(run) === 'winch' }
@@ -280,11 +278,11 @@ const regaLawine = {
   reset(run) {
     const w = run.rg, cm = run.hooks.controllerManager;
     cm.personDriver = null; cm.setEntityHidden?.('helicopter', false); w.dressed.off(); w.key.send = w.key.work = w.btn.send = w.btn.work = false; w.cam = null; w.placed = false; w.out = false; w.lined = false; w.air.clear(); w.haze.clear(); w.scene.clear(); w.holes = 0; w.holeMesh.count = 0;
-    w.bar.hide(); w.badges.hide(); w.sight.hide(); w.find.hidden = true; w.cards.hidden = true; w.white.style.opacity = '0'; w.thrown = null; w.beepT = 0; w.prev = null; w.boarded = false; w.near = null;
+    w.bar.hide(); w.badges.hide(); w.sight.hide(); w.find.hidden = true; w.cards.hide(); w.white.style.opacity = '0'; w.thrown = null; w.beepT = 0; w.prev = null; w.boarded = false; w.near = null;
     w.relabel?.forEach((f) => f()); w.relabel = null; w.scoopT = 0; w.last = 0;
     for (const m of [w.probe, w.mark, w.cable, w.hook, w.ring, ...w.bags, ...w.flags, ...w.pits, ...w.shovels]) m.visible = false;
     w.dog.group.visible = false;
-    for (const c of w.card) delete c.b.dataset.k;
+    w.card = [];
   },
   key(run, e) {
     const w = run.rg, id = stepId(run);
@@ -354,14 +352,13 @@ const regaLawine = {
     cm.personDriver(0, cm);
     w.me.place(at.x, at.z, yaw, snowTop);
     const c = onField(LINE.u - 3, LINE.v - 7); w.friend.place(c.x, c.z, facing(c, onField(LINE.u, LINE.v)), snowTop);
-    g.people.forEach((p, i) => { const q = w.card[i]; delete q.b.dataset.k; say(q.s, CARES[p.care].text); q.n.textContent = `${i + 1}`; });
-    w.cards.hidden = false;
+    w.card = g.people.map((p, i) => ({ id: i, key: String(i + 1), label: CARES[p.care].text })); w.ask();
     run.hooks.actions?.notify();
   },
   /** Over the four with the cable in */
   board(run, cm) {
     const w = run.rg, g = run.state.game;
-    w.boarded = true; w.cards.hidden = true; w.badges.hide(); cm.personDriver = null; w.dressed.off(); cm.setEntityHidden?.('helicopter', false);
+    w.boarded = true; w.cards.hide(); w.badges.hide(); cm.personDriver = null; w.dressed.off(); cm.setEntityHidden?.('helicopter', false);
     g.winch = createWinch();
     const c = onField(LINE.u + 9, LINE.v); w.pick = { x: c.x, y: surfaceHeight(c.x, c.z), z: c.z };
     w.steer = { yaw: FIELD.yaw + Math.PI };
@@ -383,7 +380,7 @@ const regaLawine = {
     else if (e.kind === 'found') { const P = g.people[e.i]; w.scene.clear(P); H.flash(e.by === 'probe' ? msg('Hit after {n} {strokes}! {d} m deep', (q) => `Treffer nach ${q.n} ${q.n === 1 ? 'Stich' : 'Stichen'}! ${q.d} m tief`, { strokes: e.strokes === 1 ? 'stroke' : 'strokes', n: e.strokes, d: e.depth.toFixed(1) }) : e.by === 'dog' ? msg('She digs: here! {d} m deep', 'Sie scharrt: hier! {d} m tief', { d: e.depth.toFixed(1) }) : 'A ski, a glove: here!', 'is-gold', 2.2); chime(run); if (e.by === 'dog') bark(run, 3); const f = w.flags[e.i]; f.visible = true; f.position.set(P.x + Math.cos(P.yaw) * 1.5, snowTop(null, P.x, P.z) - 0.1, P.z - Math.sin(P.yaw) * 1.5); }
     else if (e.kind === 'scoop') { w.scoopT = 0.35; tone(run, [[e.full ? 220 : 160, 0, 0.09, 90]], { type: 'sawtooth', level: 0.05 }); const P = g.people[g.near]; if (P) for (let i = 0; i < 9 * FX_SHARE; i++) puff(w.air, { x: P.x, y: snowTop(null, P.x, P.z) + 0.4, z: P.z, vx: (Math.random() - 0.5) * 4, vy: 2.5 + Math.random() * 2, vz: (Math.random() - 0.5) * 4, gravity: 9, life: 0.7, size0: 0.25, size1: 0.6, alpha: 0.85 }); }
     else if (e.kind === 'out') { H.flash(msg('Out, breathing! +{n}', 'Draussen, atmet! +{n}', { n: e.pts }), e.state > 0.7 ? 'is-gold' : 'is-good', 2.2); chime(run); }
-    else if (e.kind === 'pick') { w.card[e.i].b.dataset.k = e.k + 1; w.card[e.i].n.textContent = `${e.i + 1} · ${t(e.k ? 'second' : 'first')}`; H.flash(e.right ? msg('Right +{n}', 'Richtig +{n}', { n: e.pts }) : e.pts ? msg('Good, but not the most urgent +{n}', 'Gut, aber nicht am dringendsten +{n}', { n: e.pts }) : 'Somebody else is worse off', e.right ? 'is-gold' : e.pts ? 'is-good' : 'is-bad', 2); chime(run, e.pts > 0); }
+    else if (e.kind === 'pick') { Object.assign(w.card[e.i], { state: 'right', disabled: true, sub: e.k ? 'second' : 'first' }); w.ask(); H.flash(e.right ? msg('Right +{n}', 'Richtig +{n}', { n: e.pts }) : e.pts ? msg('Good, but not the most urgent +{n}', 'Gut, aber nicht am dringendsten +{n}', { n: e.pts }) : 'Somebody else is worse off', e.right ? 'is-gold' : e.pts ? 'is-good' : 'is-bad', 2); chime(run, e.pts > 0); }
     else if (e.kind === 'clip') { H.flash('Hooked on: cable in!', 'is-good', 1.8); chime(run); }
     else if (e.kind === 'bump') { H.flash('They swing too far!  −40', 'is-bad', 1.8); w.shake.kick(0.012, { seconds: 0.5 }); chime(run, false); }
     else if (e.kind === 'aboard') { H.flash(msg('Aboard +{n}', 'An Bord +{n}', { n: e.pts }), e.pts > 130 ? 'is-gold' : 'is-good', 2); chime(run); }
@@ -410,7 +407,7 @@ const regaLawine = {
         g.people.forEach((_p, i) => { const q = lineAt(i); w.badges.show(`n${i}`, cam, { x: q.x, y: surfaceHeight(q.x, q.z) + 1.35, z: q.z }, { big: `${i + 1}`, tone: g.picks.includes(i) ? 'go' : '' }); });
       }
       if (id === 'winch' && w.pick) regaLawine.winchView(run, dt, cam, g.winch);
-    } else { w.find.hidden = true; w.cards.hidden = true; w.sight.hide(); w.bar.hide(); w.badges.hide(); w.white.style.opacity = '0'; }
+    } else { w.find.hidden = true; w.cards.hide(); w.sight.hide(); w.bar.hide(); w.badges.hide(); w.white.style.opacity = '0'; }
     const open = g.people.filter((p) => !p.out), min = AVA.minute + g.t * AVA.perS;
     w.hud.update(dt, { points: run.state.points, mult: 1, left: 0, load: open.length ? 100 * regaLawine.chance(min) : 25 * g.people.reduce((n, p) => n + p.state, 0) });
     w.air.update(dt, cam); w.haze.update(dt, cam);
@@ -442,7 +439,7 @@ const regaLawine = {
     w.badges.show('dog', cam, d.mode === 'heel' ? null : { x: d.x, y: snowTop(null, d.x, d.z) + 1.15, z: d.z }, { text: d.mode === 'run' ? '' : d.mode === 'dig' ? 'Here!' : 'Scent', big: '●', tone: d.mode === 'run' ? '' : 'warn', edge: Math.hypot(d.x - ctx.x, d.z - ctx.z), pulse: d.mode === 'dig' });
     for (const p of g.people) w.badges.show(`p${p.i}`, cam, p.found && !p.out ? { x: p.x, y: snowTop(null, p.x, p.z) + 2.5, z: p.z } : null, { text: 'Dig here', share: clamp(p.dug / p.work, 0, 1), tone: 'stop', edge: Math.hypot(p.x - ctx.x, p.z - ctx.z), row: 1 + p.order });
     const yaw = Math.atan2(cam.matrixWorld.elements[8], cam.matrixWorld.elements[10]) + Math.PI; // (where the camera looks)
-    w.sight.show({ wind: -(Math.atan2(-g.wind.x, -g.wind.z) - yaw) });
+    w.wind.show({ wind: -(Math.atan2(-g.wind.x, -g.wind.z) - yaw) });
   },
   winchView(run, dt, cam, q) {
     const w = run.rg, P = w.pick, s = w.steer.yaw, sn = Math.sin(s), cs = Math.cos(s), k = hookOf(q), T = PICKUPS[Math.min(q.n, PICKUPS.length - 1)];
@@ -452,7 +449,7 @@ const regaLawine = {
     smooth(cam, w.cam, _a.set(mx - sn * back - cs * -7, P.y + 16.5, mz - cs * back + sn * -7), _b.set(mx, P.y + 12, mz), dt, 2.4);
     const goal = q.stage === 'down' ? T : { x: q.x, z: q.z }, R = q.stage === 'down' ? 12 : 7, dx = k.x - goal.x, dz = k.z - goal.z;
     w.sight.show({ dot: [right(dx, dz) / R, ahead(dx, dz) / R], heli: [right(q.x - goal.x, q.z - goal.z) / R, ahead(q.x - goal.x, q.z - goal.z) / R], on: q.stage === 'down' ? Math.hypot(dx, dz) < WINCH.clipR : swingOf(q) < WINCH.inAt, wind: -(Math.atan2(-run.state.game.wind.x, -run.state.game.wind.z) - s) });
-    if (q.stage === 'down') w.bar.show({ label: q.clip > 0 ? 'Hold it: they clip in' : 'Cable: out [Q], in [Space]', band: [clamp((WINCH.h - 1.7) / WINCH.h, 0, 1), 1], at: q.L / WINCH.h, done: q.clip / WINCH.clipS });
+    if (q.stage === 'down') w.bar.show({ label: q.clip > 0 ? 'Hold it: they clip in' : msg('Let the cable out to them', 'Das Seil zu ihnen hinunterlassen'), band: [clamp((WINCH.h - 1.7) / WINCH.h, 0, 1), 1], at: q.L / WINCH.h, done: q.clip / WINCH.clipS });
     else w.bar.show({ label: 'Swing: keep it in the green', band: [0, WINCH.inAt / 0.6], at: swingOf(q) / 0.6, done: 1 - (q.L - WINCH.short) / (WINCH.h - WINCH.short) });
   },
   /** The dog, the flags, the pits, the probe, the cable */
@@ -547,7 +544,7 @@ const SAYS = { yes: 'Yes: that is them!', no: 'One arm up, one down: no, they ne
 
 const regaRescue = {
   setup(run) {
-    style();
+    styleOnce('rg-css', CSS);
     Object.assign(PAD, { x: SPITAL_PAD.x, z: SPITAL_PAD.z, r: SPITAL_PAD.r });
     const few = fewer(), cast = new Cast(run, 8), w = run.rr = {
       few, cast, t: 0, shake: new CameraShake(), air: snowAir(run), haze: snowAir(run, true), cam: null, wait: 0, blend: 0,
@@ -561,12 +558,12 @@ const regaRescue = {
     w.ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.2, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10 })); w.ring.renderOrder = 3;
     run.group.add(w.bag, w.ring);
     w.hud = snowHud(run, { gauge: { label: 'Patient', green: [60, 100], max: 100 } });
-    w.bar = sideBar(run); w.badges = new Badges(run); w.sight = sight(run);
+    w.bar = handBar(run); w.badges = new Badges(run); w.sight = sight(run);
     run.actions([{ kind: 'hint', kbd: ['W', 'S'], label: 'ahead, back', when: () => !!run.state?.game.hold }, { kind: 'hint', kbd: ['A', 'D'], label: 'to the slope, away', when: () => !!run.state?.game.hold }, { kind: 'hint', kbd: ['Q'], label: 'more weight', when: () => !!run.state?.game.hold }, { kind: 'hint', kbd: ['Space'], label: 'less weight', when: () => !!run.state?.game.hold }], { replace: () => live(run) && !!run.state?.game.hold });
   },
   reset(run) {
     const w = run.rr, g = run.state?.game;
-    w.cam = null; w.wait = 0; w.blend = 0; w.stage = 0; w.held = null; w.air.clear(); w.haze.clear(); w.bar.hide(); w.sight.hide(); w.badges.hide(); w.leave = 0;
+    regaRescue.buttons(run, false); w.cam = null; w.wait = 0; w.blend = 0; w.stage = 0; w.held = null; w.air.clear(); w.haze.clear(); w.bar.hide(); w.sight.hide(); w.badges.hide(); w.leave = 0;
     if (!g) return;
     // who stands where: the party that needs help at its spot, the others at the others
     const gr = (_o, x, z) => surfaceHeight(x, z);
@@ -596,7 +593,7 @@ const regaRescue = {
       regaRescue.placeHold(run, H, S, up);
       for (const e of H.events) regaRescue.event(run, e);
       H.events.length = 0;
-      if (H.left && !H.over) { g.hold = null; w.wait = 1.6; w.blend = 0.7; w.sight.hide(); w.bar.hide(); run.vehiclePanel(null); run.hooks.actions?.notify(); w.hud.flash('Round again: no harm done', '', 1.8); }
+      if (H.left && !H.over) { g.hold = null; regaRescue.buttons(run, false); w.wait = 1.6; w.blend = 0.7; w.sight.hide(); w.bar.hide(); run.vehiclePanel(null); run.hooks.actions?.notify(); w.hud.flash('Round again: no harm done', '', 1.8); }
     } else if ((g.stage === 1 || g.stage === 3) && !w.wait) {
       const d = Math.hypot(ctx.x - S.x, ctx.z - S.z), over = ctx.y - w.home.y;
       if (d < RESCUE.engage && over > -8 && over < RESCUE.engageH && Math.abs(ctx.speed) < 8) {
@@ -605,6 +602,7 @@ const regaRescue = {
         const a = clamp(g.hold.a, -7.5, 7.5), b = clamp(g.hold.b, -7.5, 5); Object.assign(g.hold, { a, b, va: 0, vb: 0 });
         w.turn = wrapPi(h.heading - g.hold.heading); w.from = 1; w.start = h.position.clone(); w.cam = null;
         run.vehiclePanel({ mode: 'helicopter', label: 'Rega', speed: false, camera: false });
+        regaRescue.buttons(run, true);
         run.hooks.actions?.notify();
         w.hud.flash(g.hold.bite < 0.95 ? 'Nose in the wind: good' : g.hold.bite > 1.05 ? 'Wind from behind: it will shake' : 'Over the orange mark, then down', g.hold.bite > 1.05 ? 'is-bad' : 'is-good', 2);
       }
@@ -620,6 +618,8 @@ const regaRescue = {
     for (const e of g.events) regaRescue.event(run, e);
     g.events.length = 0;
   },
+  /** A touch screen's up and down while the skid is on the slope (the game's own step aside with its hints) */
+  buttons(run, on) { const w = run.rr; w.offs?.forEach((f) => f()); w.offs = on ? [run.button('up', 'Ascend'), run.button('down', 'Descend')] : null; },
   placeHold(run, H, S, up) {
     const w = run.rr, p = holdAt(S, H), y = surfaceHeight(p.x, p.z) + 0.2 + H.y - 0.14 * H.p, x = p.x - Math.sin(up) * 1.25, z = p.z - Math.cos(up) * 1.25;
     w.from = Math.max(0, w.from - 0.02); // (from where it came, eased onto the way along the slope)
@@ -647,7 +647,7 @@ const regaRescue = {
     // (the step is done: up and away, the chase camera again)
     if (w.stage !== g.stage) {
       const was = w.stage; w.stage = g.stage;
-      if (g.stage === 2 || g.stage === 4) { w.blend = 0.8; w.wait = 2; h.verticalSpeed = 4.5; run.lastPos.copy(h.position); run.vehiclePanel(null); w.bar.hide(); w.sight.hide(); run.hooks.actions?.notify(); }
+      if (g.stage === 2 || g.stage === 4) { regaRescue.buttons(run, false); w.blend = 0.8; w.wait = 2; h.verticalSpeed = 4.5; run.lastPos.copy(h.position); run.vehiclePanel(null); w.bar.hide(); w.sight.hide(); run.hooks.actions?.notify(); }
       if (was === 0) w.badges.hide();
     }
     const near = Math.hypot(cam.position.x - RESCUE.area.x, cam.position.z - RESCUE.area.z) < 900;
@@ -676,7 +676,7 @@ const regaRescue = {
     smooth(cam, w.cam, _a, _b, dt, 3.4);
     const R = 5, right = -H.side * -1 * H.b; // (the slope on its right: up the slope is right)
     w.sight.show({ dot: [right / R, H.a / R], heli: null, on: Math.abs(H.a) < RESCUE.a && Math.abs(H.b) < RESCUE.b, wind: -(RESCUE.wind[H.stage].from - H.heading) });
-    w.bar.show({ label: H.on ? 'Weight on the skid: [Q] more, [Space] less' : H.y > 0.05 ? msg('Skid {n} m over the snow', 'Kufe {n} m über dem Schnee', { n: H.y.toFixed(1) }) : 'Down until the skid stands', band: RESCUE.band, at: H.on ? H.p : 0, done: H.done / H.need });
+    w.bar.show({ label: H.on ? msg('Weight on the skid: keep it in the green', 'Druck auf der Kufe: im grünen Bereich halten') : H.y > 0.05 ? msg('Skid {n} m over the snow', 'Kufe {n} m über dem Schnee', { n: H.y.toFixed(1) }) : 'Down until the skid stands', band: RESCUE.band, at: H.on ? H.p : 0, done: H.done / H.need });
   },
   people(run, dt, near, ctx) {
     const w = run.rr, g = run.state.game, H = g.hold, { doctor, hurt } = w, gr = w.gr, S = spotOf(g), home = w.home, h = run.hooks.controllerManager.entities.helicopter;
