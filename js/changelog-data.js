@@ -7,6 +7,22 @@ export const CHANGELOG = [
     date: '2026-12-25',
     models: [
       {
+        id: 'tour-coaches', shots: ['tour-coaches-street'],
+        title: { de: 'Tour de Suisse: Teambusse und Mannschaftsfahrzeuge', en: 'Tour de Suisse: team coaches and support vehicles' },
+        text: {
+          de: 'Hinter dem Ziel hat jetzt jedes der vier Teams seine eigene Gasse: ein Reisebus in den Teamfarben mit Markise, Rollentrainern und Verpflegungstisch, gegenüber der offene Werkstattwagen mit Velos auf den Montageständern, dazu das Teamauto mit Velos auf dem Dach und ein Kleinbus. In der Mission lässt sich der Fahrer jetzt wirklich nach links und rechts lenken.',
+          en: 'Behind the finish each of the four teams now has a lane of its own: a coach in the team\'s colours with its awning, rollers and food table, opposite it the open workshop lorry with bikes on their stands, and with them the team car with bikes on its roof and a minibus. In the mission the rider can now really be steered left and right.'
+        }
+      },
+      {
+        id: 'camper-roof-t3', shots: ['camper-roof-pv5'],
+        title: { de: 'VW T3 und Kia PV5 mit Schlafdach', en: 'VW T3 and Kia PV5 with a pop-up roof' },
+        text: {
+          de: 'Bei den Campern geht das Dach jetzt auf, und du kannst darin schlafen: anhalten, T drücken, und die Nacht zieht im Zeitraffer vorbei. Auf den Campingplätzen am Davosersee, in Glaris, in Frauenkirch und beim Sunstar ist das erlaubt. Überall sonst kostet es eine Busse, wenn nachts gerade eine Streife vorbeifährt und dich sieht.',
+          en: 'The roof of the camper vans now goes up, and you can sleep under it: stop, press T, and the night passes as a time-lapse. On the campsites by Lake Davos, in Glaris, in Frauenkirch and at the Sunstar this is allowed. Anywhere else it costs a fine if a patrol happens to drive past at night and sees you.'
+        }
+      },
+      {
         id: 'craft-beer-stand', shots: ['craft-beer-stand-winter'], fresh: 'news',
         title: { de: 'Davoser Craft Beer an allen Anlässen', en: 'Davoser Craft Beer at every event' },
         text: {

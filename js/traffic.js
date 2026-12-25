@@ -218,8 +218,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   // the taxi (an estate with a roof sign), each with separate spinning wheels; the box lorry ('truck', js/lorry.js); the VW T3
   // ('t3', js/vw-t3.js: a mesh and a material of its own, its axles not the same way from the middle); and the Kia PV5s,
   // the vans of the pool (js/kia-pv5.js, likewise), in their chassis variants: on the mobile profile, where every kind of
-  // body is two draws and its own vertices, only the passenger and the cargo van, which share theirs
-  const PV5_POOL = QUALITY.mobile ? ['pv5', 'pv5cargo'] : ['pv5cargo', 'pv5', 'pv5box', 'pv5high', 'pv5camper', 'pv5pickup', 'pv5cargo', 'pv5', 'pv5high', 'pv5cargo'];
+  // body is two draws and its own vertices, only the passenger and the cargo van, which share theirs, and the camper one can sleep in
+  const PV5_POOL = QUALITY.mobile ? ['pv5', 'pv5cargo', 'pv5camper'] : ['pv5cargo', 'pv5', 'pv5box', 'pv5high', 'pv5camper', 'pv5pickup', 'pv5cargo', 'pv5', 'pv5camper', 'pv5cargo'];
   const KINDS = ['taxi', 'sedan', 'hatch', 'suv', 'truck', 't3', ...new Set(PV5_POOL)];
   const SPECS = { ...BODY_SPECS, ...PV5_KINDS, t3: T3, truck: LORRY };
   const PV5_TAXI = 21; // (one of the taxis is a passenger PV5, in yellow, with its own roof sign)

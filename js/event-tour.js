@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { wayPoint } from './missions-data-tourdesuisse.js';
+import { TEAMS, bike, estate, minibus, teamBus, workshop } from './event-tour-vehicles.js';
 import { craftBeerStand } from './event-craft-beer.js';
 import { EventSet, PAINT, barTable, barriers, beerTable, container, flag, pagoda, screen, standing, walk } from './event-kit.js';
 import { KRAFTWERK_BOARD, KRAFTWERK_FLAG, KRAFTWERK_LONG, NETNODE_BOARD, NETNODE_FLAG, NETNODE_LONG, withSponsors } from './sponsor-boards.js';
@@ -9,7 +10,7 @@ import { KRAFTWERK_BOARD, KRAFTWERK_FLAG, KRAFTWERK_LONG, NETNODE_BOARD, NETNODE
 // the athletics track, after the pictures of the stages of June 2016 there (the green boards with the crowd leaning over them,
 // the yellow and green distance boards, the arch, the row of pagodas on the red track, the podium with the town's name) and, for
 // what those do not show, of other finishes of the race (the red gantry with its clock, the cabin of two containers, the folding
-// podium lorry, the coaches, the caravan). Up the Flüela road the fans stand in the bends, a devil with his trident among them.
+// podium lorry, the coaches, the caravan; the vehicles: js/event-tour-vehicles.js). Up the Flüela road the fans stand in the bends, a devil with his trident among them.
 // Where exactly the line lay is written nowhere: beside the track it fits the pictures. Sponsors and teams are made up, but for
 // NETNODE and Kraftwerk AI (js/sponsor-boards.js), who advertise at every sporting event.
 // The race itself is js/missions-tourdesuisse.js: it rides under the gantry, so nothing stands on the roadway.
@@ -135,59 +136,10 @@ function podium(f, on) {
 }
 
 // --- Vehicles ---------------------------------------------------------------------------------------------------------------------
-/** A body cut from its side view: points [z, y] (the front at +x of the frame), w wide */
-function profile(pts, w, bevel = 0.12) {
-  const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-  return new THREE.ExtrudeGeometry(shape, { depth: w - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 2, curveSegments: 4 }).translate(0, 0, -(w - 2 * bevel) / 2);
-}
-const wheelsOf = (f, xs, r, w, hub = 0xaab0b5) => { for (const x of xs) for (const s of [-1, 1]) { f.put(new THREE.CylinderGeometry(r, r, 0.3, 18).rotateX(Math.PI / 2), 0x17181a, x, r, s * (w / 2 - 0.15)); f.put(new THREE.CylinderGeometry(r * 0.56, r * 0.5, 0.04, 14).rotateX(Math.PI / 2), hub, x, r, s * (w / 2 + 0.005)); } };
-/** A team's three-axle coach, 13 m, the front to +x; its awning on the side +z */
-function teamBus(f, { name, sub, hex, band, ink = '#fff', bg }) {
-  const w = 2.55, l = 13, a = l / 2;
-  f.put(profile([[-a, 0.42], [a - 0.18, 0.38], [a - 0.02, 1.1], [a - 0.5, 3.1], [a - 0.95, 3.52], [-a + 0.3, 3.6], [-a, 3.2]], w), hex, 0, 0, 0);
-  for (const s of [-1, 1]) {
-    f.box(l - 1.5, 1.02, 0.04, -0.42, 1.95, s * (w / 2 + 0.005), 0x15191e); for (let i = 1; i < 7; i++) f.box(0.05, 1.02, 0.05, -a + 0.7 + i * 1.62, 1.95, s * (w / 2 + 0.012), 0x2b3036);
-    f.box(l - 0.9, 0.2, 0.04, -0.25, 0.62, s * (w / 2 + 0.005), band); f.sign(6.4, 0.95, -1.2, 1.36, s * (w / 2 + 0.03), { key: `bus-${name}`, ppm: 60, draw(g, W, h) { g.fillStyle = bg; g.fillRect(0, 0, W, h); g.fillStyle = ink; g.font = `italic 900 ${h * 0.6}px ${H}`; g.fillText(name, W / 2, h * 0.42, W * 0.94); g.font = `700 ${h * 0.2}px ${H}`; g.fillText(sub, W / 2, h * 0.85, W * 0.9); } }, { yaw: s > 0 ? 0 : Math.PI, glow: 0.2 });
-    f.box(0.1, 0.55, 0.18, a + 0.12, 2.35, s * 1.42, band); f.rod([a - 0.4, 3, s * 1.2], [a + 0.12, 2.85, s * 1.42], 0.03, 0x15191e);
-  }
-  f.put(new THREE.BoxGeometry(0.05, 1.7, 2.2), 0x15191e, a - 0.19, 1.98, 0, { roll: 0.235 }); f.box(0.06, 0.16, 0.5, a - 0.03, 0.72, 0.85, 0xf5f2dc, { glow: 0.3 }).box(0.06, 0.16, 0.5, a - 0.03, 0.72, -0.85, 0xf5f2dc, { glow: 0.3 });
-  wheelsOf(f, [a - 2.7, -a + 3.9, -a + 2.6], 0.5, w); f.box(2.2, 0.24, 1.6, 1, 3.58, 0, 0xd4d7d9);
-  // the awning, under it the trestles with the bikes, the box of bottles, folding chairs
-  const z1 = w / 2 + 2.6;
-  f.face([[-4.5, 3, w / 2], [2, 3, w / 2], [2, 2.55, z1], [-4.5, 2.55, z1]], band, { glow: 0.1 }); for (const x of [-4.4, 1.9]) f.rod([x, 0, z1 - 0.05], [x, 2.55, z1 - 0.05], 0.025, PAINT.ALU);
-  for (let i = 0; i < 4; i++) bike(f.at(-3.8 + i * 1.05, w / 2 + 1.5, 0.12), [hex, band][i % 2]);
-  f.box(0.6, 0.4, 0.45, 1.3, 0, w / 2 + 0.9, 0x2b6fb0); f.box(1.2, 0.05, 0.6, -5.4, 0.74, w / 2 + 1, 0xdddfe0); for (const x of [-5.9, -4.9]) f.box(0.04, 0.74, 0.5, x, 0, w / 2 + 1, 0x8b9196);
-  f.solid(l, 3.6, w, 0, 0); f.solid(4.6, 1, 0.9, -2.2, w / 2 + 1.5);
-}
-/** A racing bike on its stand (flat wheels and tubes; seen from a few metres) */
-function bike(f, hex) {
-  for (const z of [-0.5, 0.5]) { f.put(new THREE.TorusGeometry(0.33, 0.016, 5, 20).rotateY(Math.PI / 2), 0x17181a, 0, 0.34, z); f.put(new THREE.TorusGeometry(0.3, 0.018, 4, 20).rotateY(Math.PI / 2), 0x33373c, 0, 0.34, z); }
-  const p = { head: [0, 0.86, 0.36], low: [0, 0.74, 0.39], bb: [0, 0.28, -0.05], seat: [0, 0.82, -0.2], top: [0, 0.96, -0.24], rear: [0, 0.34, -0.5], front: [0, 0.34, 0.5] };
-  for (const [a, b, r] of [['head', 'seat', 0.016], ['low', 'bb', 0.021], ['bb', 'top', 0.015], ['bb', 'rear', 0.01], ['seat', 'rear', 0.008], ['head', 'front', 0.014]]) f.rod(p[a], p[b], r, hex, { seg: 6 });
-  f.box(0.13, 0.04, 0.26, 0, 0.96, -0.26, 0x15171a); f.rod([-0.2, 0.92, 0.42], [0.2, 0.92, 0.42], 0.013, 0x15171a); for (const s of [-1, 1]) f.rod([s * 0.2, 0.92, 0.42], [s * 0.2, 0.8, 0.46], 0.013, 0x15171a);
-}
-/** An estate car of the caravan or of the race's direction, the front to +x; `load(f)` rides on its roof (from y = 1.5) */
-function estate(f, hex, { art = null, glass = 0x171b20, load = null, rack = 0 } = {}) {
-  const l = 4.7, a = l / 2, w = 1.84;
-  f.put(profile([[-a, 0.42], [-a + 0.05, 0.98], [-a + 0.35, 1.02], [a - 1.45, 1.0], [a - 0.3, 0.84], [a, 0.66], [a - 0.03, 0.32], [-a + 0.1, 0.3]], w, 0.1), hex, 0, 0, 0);
-  f.put(profile([[-a + 0.12, 1], [-a + 0.45, 1.42], [-a + 0.9, 1.47], [0.35, 1.47], [a - 1.3, 1]], w - 0.22, 0.1), glass, 0, 0, 0); f.put(profile([[-a + 0.5, 1.42], [-a + 0.8, 1.5], [0.2, 1.5], [0.42, 1.43]], w - 0.3, 0.05), hex, 0, 0.02, 0);
-  for (const s of [-1, 1]) { f.box(0.12, 0.13, 0.42, a - 0.13, 0.62, s * 0.62, 0xf5f2dc, { glow: 0.3 }).box(0.06, 0.2, 0.26, -a - 0.01, 0.72, s * 0.7, 0xa3131a, { glow: 0.3 }).box(0.16, 0.12, 0.2, 0.72, 1, s * (w / 2 + 0.08), hex); if (art) f.sign(2.5, 0.5, -0.35, 0.72, s * (w / 2 + 0.012), art, { yaw: s > 0 ? 0 : Math.PI, glow: 0.1 }); }
-  wheelsOf(f, [a - 0.85, -a + 0.9], 0.33, w);
-  for (let i = 0; i < rack; i++) bike(f.at(-0.5, -0.6 + i * 0.4, Math.PI / 2, { level: true, y: 1.56 }), [0xf5dc1e, 0x1b5fa8, 0xd8232a, 0xf4f5f3][i % 4]);
-  load?.(f);
-  f.solid(l, 1.5, w, 0, 0);
-}
 const gipfeli = (f) => { const c = new THREE.CatmullRomCurve3([[-1.1, 1.75, 0.5], [-0.75, 1.95, -0.05], [0, 2.1, -0.3], [0.75, 1.95, -0.05], [1.1, 1.75, 0.5]].map((p) => new THREE.Vector3(...p))); for (let i = 0; i <= 12; i++) { const t = i / 12, p = c.getPoint(t); f.ball(0.14 + 0.34 * Math.sin(Math.PI * t), p.x - 0.3, p.y, p.z, i % 2 ? 0xc47a2a : 0xd9943c, { seg: 10, rings: 7 }); } };
 const cheese = (f) => { f.put(new THREE.CylinderGeometry(0.95, 0.95, 0.75, 20, 1, false, 0.5, 5), 0xf2c437, -0.3, 1.95, 0); for (let i = 0; i < 9; i++) f.ball(0.09 + (i % 3) * 0.03, -0.3 + Math.sin(1 + i * 0.52) * 0.93, 1.75 + (i % 3) * 0.2, Math.cos(1 + i * 0.52) * 0.93, 0xc9962a, { seg: 7, rings: 5 }); };
 const bigMarmot = (f) => { const B = 0x9a6a3c; f.ball(0.6, -0.3, 2.05, 0, B).ball(0.4, 0, 2.75, 0, B).ball(0.2, 0.34, 2.66, 0, 0xd9b58a).ball(0.06, 0.52, 2.72, 0, 0x17181a); for (const s of [-1, 1]) f.ball(0.11, -0.1, 3.08, s * 0.24, B).ball(0.05, 0.3, 2.86, s * 0.16, 0x17181a).ball(0.17, 0.12, 2.2, s * 0.42, B); f.box(0.06, 0.14, 0.14, 0.5, 2.48, 0, 0xf4f5f3); };
 const giantRider = (f) => { const Y = 0xf5dc1e; bike(f.at(-0.3, 0, Math.PI / 2, { level: true, y: 1.55 }), 0x15171a); f.rod([-0.55, 2.55, 0], [0.02, 2.95, 0], 0.17, Y, { seg: 10 }).ball(0.16, 0.24, 3.12, 0, 0xe5bd9f).ball(0.18, 0.2, 3.2, 0, Y).rod([0, 2.92, 0.14], [0.12, 2.5, 0.16], 0.05, Y).rod([0, 2.92, -0.14], [0.12, 2.5, -0.16], 0.05, Y).rod([-0.52, 2.5, 0.09], [-0.18, 2.2, 0.1], 0.08, 0x15171a).rod([-0.18, 2.2, 0.1], [-0.32, 1.85, 0.1], 0.05, 0xe5bd9f).rod([-0.52, 2.5, -0.09], [-0.25, 2.3, -0.1], 0.08, 0x15171a).rod([-0.25, 2.3, -0.1], [-0.3, 2, -0.1], 0.05, 0xe5bd9f); };
-
-/** The teams of the race: their coach's name, colours; js/missions-data-tourdesuisse.js has the riders */
-const TEAMS = [
-  { name: 'GIPFELI-EXPRESS', sub: 'Das Team mit Butter in den Beinen', hex: 0xe98a2d, band: 0x7a3f14, bg: '#e98a2d', ink: '#3b1d08' },
-  { name: 'Gelato Volante', sub: 'Squadra Ciclistica', hex: 0xf1f2f0, band: 0x1f8f6a, bg: '#f1f2f0', ink: '#c3202b' },
-  { name: 'Polder Pannenkoek', sub: 'Wielerploeg · altijd tegenwind', hex: 0x1b5fa8, band: 0xf27a1a, bg: '#1b5fa8' }
-];
 
 // --- The set ------------------------------------------------------------------------------------------------------------------------
 function finish(set, on) {
@@ -213,10 +165,11 @@ function finish(set, on) {
   craftBeerStand(s.at(22.4, 10.4, Math.PI), { on });
   podium(s.at(25, 47, Math.PI), on);
   barriers(set, [at(30.6, 38.6), at(19.4, 38.6)], { banner: [NETNODE_BOARD, KRAFTWERK_BOARD], both: true });
-  // the coaches and the caravan on the car park across the street, the direction's red cars behind the line
-  TEAMS.forEach((t, i) => teamBus(s.at(-19.5, 6 + i * 17, -Math.PI / 2), t));
-  [[0x1f8a50, murmeli, giantRider], [0xf4f5f3, kaes, cheese], [0xe98a2d, { text: 'GIPFELI-EXPRESS', bg: '#e98a2d', fg: '#3b1d08' }, gipfeli], [0x29a9d8, watt, bigMarmot]].forEach(([hex, art, load], i) => estate(s.at(-29.5, 0 + i * 8.4, Math.PI / 2), hex, { art, load }));
-  for (let i = 0; i < 2; i++) estate(s.at(-11.6, 38 + i * 7, Math.PI / 2), 0xc3202b, { art: { text: 'RENNLEITUNG', bg: RED, fg: '#fff' }, rack: 3 });
+  // the teams on the car park across the street, each a lane of its own: the coach towards the street, opposite the workshop lorry and
+  // the car, behind them the minibus; then the caravan, and the direction's red cars behind the line
+  TEAMS.forEach((t, i) => { const z = 6 + i * 17; teamBus(s.at(-19.5, z, -Math.PI / 2), t, on); workshop(s.at(-29.6, z - 3.2, Math.PI / 2), t, on); estate(s.at(-29.6, z + 5, -Math.PI / 2), t.hex, { team: t, rack: 4 }); minibus(i < 3 ? s.at(-34.4, z - 2 + (i % 2) * 3, Math.PI / 2) : s.at(-14.6, z + 2, -Math.PI / 2), t); });
+  [[0x1f8a50, murmeli, giantRider], [0xf4f5f3, kaes, cheese], [0xe98a2d, { text: 'GIPFELI-EXPRESS', bg: '#e98a2d', fg: '#3b1d08' }, gipfeli], [0x29a9d8, watt, bigMarmot]].forEach(([hex, art, load], i) => estate(s.at(-14.4, -12 - i * 6.6, Math.PI), hex, { art, load }));
+  for (let i = 0; i < 2; i++) estate(s.at(-11.6, 38 + i * 7, Math.PI / 2), 0xc3202b, { art: { text: 'RENNLEITUNG', bg: RED, fg: '#fff' }, rack: 3, beacon: true });
   for (const [z, x] of [[128, 4.4], [128, -4.4]]) closedSign(s.at(x, z, 0));
   if (!on) return;
   const free = (z) => (z > 20 && z < 26.5) || z > 44;
@@ -229,7 +182,7 @@ function finish(set, on) {
   standing(s.at(25, 32, 0), 46, 13, 10, { poses: ['stand', 'clap', 'cheer', 'wave'], jump: 0.05, beat: 6 });
   standing(s.at(14.2, -30, 0), 26, 2.6, 60, { poses: ['stand', 'stand', 'drink'], turn: 3, clear: (x, z) => z > 1 && z < 12 });
   standing(s.at(-15.4, 20, 0), 12, 1.6, 40, { poses: ['stand', 'wave', 'drink'], turn: 3 });
-  for (const t of [0, 1, 2]) s.person(-17.2, 8 + t * 17, 1.2, { pose: 'stand', jacket: TEAMS[t].hex, keep: true });
+  TEAMS.forEach((t, i) => s.person(-17.2, 8 + i * 17, 1.2, { pose: 'stand', jacket: t.hex, keep: true }));
 }
 /** The inflated arch over the road, green, 9 m wide */
 function inflated(f) {
@@ -295,7 +248,7 @@ export const tour = {
   id: 'tour',
   places: [{ x: FINISH.x, z: FINISH.z }, { x: -180, z: -196 }, { x: 2379, z: -1660 }],
   build({ phase, winter = false }) {
-    const set = new EventSet('Tour de Suisse', { winter, seed: 9, atlas: 2048 }), on = phase === 'on';
+    const set = new EventSet('Tour de Suisse', { winter, seed: 9, atlas: 2816 }), on = phase === 'on';
     set.hours = [8, 20];
     finish(set, on); fans(set, on);
     return set.part();

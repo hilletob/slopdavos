@@ -99,7 +99,8 @@ export const TDS = {
   empty: 0.5, again: 0.14, // the share of `steady` with the bar empty, until this much is back
   grip: 5.1, line: 1.5, low: 1.35, // m/s² the tyres hold; more of it on the best line; less bent low
   gap: 2.35, wheel: 9, wide: 0.95, // m from bike to bike in a line; how far back and to the side a wheel shelters
-  crash: 3.2, // s on the ground
+  across: [3.3, 1.8], // m/s to the side with the bars hard over; bent low
+  verge: 2.4, crash: 3.2, // s beside the road until one falls; s on the ground
   lead: 31, // s the field is behind at the start
   points: { place: [6000, 4200, 3500, 2900, 2400], field: 600, second: 45, most: 20, turn: 90, turns: 6, bend: 60 },
   turnS: 6, limitS: 720
@@ -255,19 +256,19 @@ function player(g, input, dt) {
   roll(r, P, dt);
   // the way across the road: the bars, the wheel ahead that draws one in, the bend that carries one out
   const k = bendAt(r.s), h = halfAt(r.s), need = asked(r.s, r.off, r.v), grip = held(r.s, r.off, r.tuck), out = -Math.sign(k), over = need - grip, steer = clamp(input.steer || 0, -1, 1);
-  let u = steer * (r.tuck ? 1.25 : 2.7) * clamp(r.v / 6, 0.2, 1);
+  let u = steer * (r.tuck ? TDS.across[1] : TDS.across[0]) * clamp(r.v / 6, 0.2, 1);
   if (Math.abs(steer) < 0.15 && front && front.s - r.s < 5) u += clamp((front.off - r.off) * 1.2, -0.7, 0.7);
   if (need > 1.2) u += out * Math.min(0.75, need * 0.11);
   r.slip = clamp((need / grip - 0.82) / 0.35, 0, 1);
   if (Math.abs(r.off) > h && Math.abs(steer) < 0.15) u -= Math.sign(r.off) * 1.6; // (back onto the road by oneself)
   if (over > 0) { u += out * Math.min(5, over * 1.5); r.v = Math.max(3, r.v - over * 0.55 * dt); }
-  r.u += (u - r.u) * Math.min(1, dt * 7); r.off += r.u * dt;
+  r.u += (u - r.u) * Math.min(1, dt * 9); r.off += r.u * dt;
   // the edge of the road: the verge, the kerb; too far or too fast over it, and down he goes
   const beyond = Math.abs(r.off) - h;
   if (beyond > 0) {
     r.v = Math.max(3, r.v - (2.5 + beyond * 7) * dt); r.away += dt;
     if (!r.rough) { r.rough = true; say(g, { kind: 'edge' }); }
-    if (beyond > 0.55 && (over > 2.2 || Math.abs(r.u) > 2.4) || r.away > 1.3 && beyond > 0.6) { r.down = TDS.crash; r.v = 0; r.away = 0; r.w = Math.max(0, r.w - 0.12); g.crashes = (g.crashes || 0) + 1; say(g, { kind: 'crash' }); }
+    if (beyond > 0.55 && (over > 2.2 || Math.abs(r.u) > 4.2) || r.away > TDS.verge && beyond > 0.6) { r.down = TDS.crash; r.v = 0; r.away = 0; r.w = Math.max(0, r.w - 0.12); g.crashes = (g.crashes || 0) + 1; say(g, { kind: 'crash' }); }
     r.off = Math.sign(r.off) * (h + Math.min(beyond, 0.75));
     if (steer * Math.sign(r.off) >= 0) r.u *= 1 - Math.min(1, dt * 3);
   } else { r.away = Math.max(0, r.away - dt); r.rough = false; }

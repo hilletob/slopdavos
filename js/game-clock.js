@@ -208,6 +208,13 @@ export function createGameClock({ storage = null, key = STORAGE_KEY } = {}) {
       dirty = true;
       clock.save();
     },
+    /** The time runs on to `t` faster than it would (a night's sleep, js/camper-sleep-world.js): no jump */
+    lapse(t) {
+      if (frozen || held || !(t > total)) return;
+      sinceSave += (t - total) / 30;
+      total = t;
+      if (sinceSave >= SAVE_EVERY) clock.save();
+    },
     /** The time of day, on the same day */
     setMinute(minute) { clock.jumpTo(dayOf(total) * MINUTES_PER_DAY + minute); },
     freeze(on = true) { frozen = !!on; },
