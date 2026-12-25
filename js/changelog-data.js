@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-24',
     models: [
       {
+        id: 'saisonschluss', shots: ['saisonschluss-anlauf'], fresh: 'news',
+        title: { de: 'Saisonschluss am Bolgen', en: 'The season\'s end at the Bolgen' },
+        text: {
+          de: 'Am letzten Tag des Winters steht am Fuss des Bolgen ein Becken voll Eiswasser: Anlauf aus Schnee, blaue Blache, Liegestühle, Iglu-Bar und Musik, nach Bildern des Contests auf Parsenn. Neue Mission: der Waterslide-Contest, sechs Leute, jede Runde weniger Anlauf, mit Gerät und Kostüm nach Wahl.',
+          en: 'On winter\'s last day a basin of ice water stands at the foot of the Bolgen: a run-in of snow, the blue tarpaulin, deckchairs, igloo bar and music, after pictures of the contest on the Parsenn. New mission: the waterslide contest, six riders, less run-in every round, device and costume of your choice.'
+        }
+      },
+      {
         id: 'netnode-haus', shots: ['netnode-haus-nacht'], fresh: 'news',
         title: { de: 'NETNODE am WEF', en: 'NETNODE at the WEF' },
         text: {

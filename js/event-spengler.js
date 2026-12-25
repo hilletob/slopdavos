@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { loft23 } from './event-loft.js';
 import { EventSet, barTable, barriers, beerTable, container, flag, heater, lampString, stage, stall, standing, tent, truss } from './event-kit.js';
+import { KRAFTWERK_FLAG, NETNODE_FLAG, withSponsors } from './sponsor-boards.js';
 
 // js/event-spengler.js
 // The Spengler Cup round the ice stadium (js/event-world.js puts it up), after the pictures of the tournament's own films
@@ -128,8 +129,9 @@ function streetSide(set, on) {
   const p = s.at(14, 11, -Math.PI / 2);
   p.carpet(34, 12.5, (i, k) => ((i >> 1) + (k >> 1)) % 3 ? 0xb98a58 : 0xa97b4c, { step: 1.75 });
   theCup(p.at(-12, 4, 0)); mask(p.at(4, 3.4, 0));
-  barriers(set, [p.world(-16, 7.2), p.world(16, 7.2)], { gap: (k) => k % 4 === 2 });
-  barriers(set, [p.world(17.5, 5), p.world(17.5, -9)], { banner: peak, both: true });
+  barriers(set, [p.world(-16, 7.2), p.world(16, 7.2)], { banner: withSponsors(), both: true, gap: (k) => k % 4 === 2 });
+  barriers(set, [p.world(17.5, 5), p.world(17.5, -9)], { banner: withSponsors([peak]), both: true });
+  [NETNODE_FLAG, KRAFTWERK_FLAG].forEach((art, i) => flag(s.at(-7.4, -4.4 - i * 4, 0), art, { pole: 7.5, w: 1.25, h: 3.9, banner: true }));
   if (!on) return;
   standing(p.at(0, 0, 0), 14, 22, 8, { kind: 'fan', poses: ['stand', 'drink', 'wave'], clear: (x, z) => Math.abs(x - 4) < 1.8 && z > 1.4 });
   p.person(3, 5.2, Math.PI, { kind: 'fan', pose: 'cheer', keep: true }); p.person(5, 5.4, Math.PI, { kind: 'fan', pose: 'wave' }); p.person(4.2, 6.6, Math.PI, { kind: 'winter', pose: 'wave' });

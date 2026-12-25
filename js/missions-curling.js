@@ -10,6 +10,7 @@ import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
+import { sponsorBoards } from './sponsor-boards.js';
 import { CURL, CURL_TEXT, FOE, ME, SHEET, call, createMatch, inHouse, lineNow, rest, sheetHeading, sheetWorld, stepCurling, throwFor, turnOf } from './missions-data-curling.js';
 
 // js/missions-curling.js
@@ -108,6 +109,9 @@ const curling = {
     bar(0.06, 0.07, 2 * SHEET.halfL, 0x2a3a55, -(SHEET.halfW + 0.2), 0.03, 0);
     const boards = new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6 }));
     boards.castShadow = boards.receiveShadow = true; root.add(boards);
+    root.add(sponsorBoards([-1, 1].flatMap((e) => [-6, -2, 2, 6].map((x, i) => ({ x: x - mid, y: -0.02, z: e * (EDGE.end + 0.35), yaw: e > 0 ? Math.PI : 0, w: 3.4, h: 0.95, who: i % 2 }))).concat(
+      // (and beside the ice, turned towards the thrower)
+      [-9, 1, 11].flatMap((z, i) => [[-EDGE.right - 1.5, 0.62], [-EDGE.left + 1.5, -0.62]].map(([x, turn], k) => ({ x, y: -0.02, z, yaw: Math.PI - turn, w: 3, h: 0.95, who: (i + k) % 2 }))))));
     run.group.add(root);
     // the stones: ten in play, and those waiting behind the hack
     const { body, grip } = stoneGeometries(), N = 24;

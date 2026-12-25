@@ -3,6 +3,7 @@ import { groundHeight } from './terrain.js';
 import { createRiderFigure } from './winter-sports.js';
 import { particles } from './missions-kit.js';
 import { snowSpray, snowPuff, edgeSound } from './missions-fx.js';
+import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 import {
   createRider, stepRider, riderSpeed, travelHeading, SKI_PARAMS, BOARD_PARAMS, SNOW_GRAVITY, deepSnowAt,
   bigAirProfile, bigAirU, recordBigAirJump, BIG_AIR_JUMPS, MTB_CRASH_MS, MTB_SKID, SNOW_TEXT
@@ -312,6 +313,8 @@ function buildSlalomCourse(run, state) {
   finish.position.set(f.x, Math.max(ground, groundHeight(f.x + f.nx * f.half, f.z + f.nz * f.half), groundHeight(f.x - f.nx * f.half, f.z - f.nz * f.half)), f.z);
   finish.rotation.y = fh;
   run.group.add(finish);
+  // the advertising either side of the finish, facing the racer
+  run.group.add(sponsorBoards([1, -1].flatMap((side) => [0, 1].map((i) => { const o = f.half + 2.6 + i * 4.4; return boardPlace(groundHeight, f.x + f.nx * o * side, f.z + f.nz * o * side, fh + Math.PI, { w: 4, h: 1, who: (i + (side > 0 ? 1 : 0)) % 2 }); }))));
 }
 
 function updateSlalomCourse(run) {
@@ -384,6 +387,9 @@ function buildBigAir(run, park) {
   marks.forEach(([x, z], i) => { _m.makeTranslation(x, groundHeight(x, z) + bigAirProfile(x, z, park) - 0.05, z); poles.setMatrixAt(i, _m); });
   poles.frustumCulled = false;
   run.group.add(run.storage(poles));
+  // the advertising either side of the kicker and of the landing's end, facing the rider
+  const snow = (x, z) => groundHeight(x, z) + bigAirProfile(x, z, park);
+  run.group.add(sponsorBoards([[lipU - 1, park.kickerWidth / 2 + 4.6], [u1 + 6, park.landingWidth / 2 + 3.4]].flatMap(([u, half], i) => [1, -1].map((side) => boardPlace(snow, k.x + ax * u + az * half * side, k.z + az * u - ax * half * side, k.heading + Math.PI, { w: 4, h: 1, who: (i + (side > 0 ? 1 : 0)) % 2 })))));
 }
 
 function updateBigAir(run, ctx, dt) {
@@ -460,6 +466,8 @@ function buildCheckpointArches(run, cps) {
   arches.frustumCulled = false;
   arches.name = 'MtbCheckpoints';
   run.group.add(run.storage(arches));
+  // the advertising beside the last arches, facing the rider
+  run.group.add(sponsorBoards(cps.slice(-4).flatMap((c, i) => { const h = Math.atan2(c.tx, c.tz); return [1, -1].map((side) => boardPlace(groundHeight, c.x + Math.cos(h) * 4.3 * side, c.z - Math.sin(h) * 4.3 * side, h + Math.PI, { w: 2.8, h: 0.8, who: (i + (side > 0 ? 1 : 0)) % 2 })); })));
   return { arches, shown: -1 };
 }
 

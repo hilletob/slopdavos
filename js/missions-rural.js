@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { t } from './i18n.js';
+import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 import { painted } from './missions-props.js';
 import { VEHICLES, createToast, particles, lump } from './missions-kit.js';
 import { createBioLorry } from './lorry.js';
@@ -102,6 +103,8 @@ function buildCourse(run) {
   }
   const mesh = new THREE.Mesh(mergeGeometries(parts), vertexMat({ roughness: 0.88, side: THREE.DoubleSide }));
   mesh.name = 'QuadCourse';
+  // the advertising either side of the finish and of every third gate, facing the rider
+  run.group.add(sponsorBoards(QUAD_GATE_LIST.filter((g, i) => g.finish || i % 3 === 1).flatMap((g, i) => [1, -1].map((side) => { const o = QUAD.gateHalf + 2.6; return boardPlace((x, z) => carGround(run, x, z), g.x + Math.cos(g.heading) * o * side, g.z - Math.sin(g.heading) * o * side, g.heading + Math.PI, { who: (i + (side > 0 ? 1 : 0)) % 2 }); }))));
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   run.group.add(mesh);

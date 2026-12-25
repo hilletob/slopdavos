@@ -15,6 +15,7 @@ import {
   BOWL, BOWL_SIGMA, SKATE, bowlSurface, floorEdge, createBoarder, stepBoarder, boarderSpeed, addTrick, comboMultiplier, skateTotal, bowlToWorld, bowlHeadingToWorld, SCHUESSLA, SPORT_TEXT
 } from './missions-data-sport.js';
 import { el } from './dom.js';
+import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 
 // js/missions-sport.js
 // The sport missions' runtime (js/missions-data-sport.js has their definitions and the pure game logic), as features of
@@ -475,17 +476,18 @@ const xcRace = {
     g.add(buildArch(['DAVOS NORDIC', t('START · FINISH')], 0.0, 8.5));
     XC_SPLITS.forEach((m, i) => g.add(buildArch([t(SPORT_TEXT.splitArch(i + 1)), t(`${(m / 1000).toFixed(1)} km`)], m, 7.5, { bg: '#1d5bc4', h: 3.6 })));
     // the stadium: fences either side of the first and last 70 m (red boards), the grandstand crowd behind them
-    const boards = [], spots = [];
+    const boards = [], ads = [], spots = [];
     const fence = (s0, s1, side) => {
       for (let s = s0; s < s1; s += 2.5) {
         const p = at(s, side * 4.4);
         const y = groundHeight(p.x, p.z);
-        boards.push([2.4, 0.9, 0.06, p.x, y + 0.45, p.z, (Math.floor(s / 2.5) % 3) ? 0xe3262f : 0xf2f2ee, p.h + Math.PI / 2]);
+        if (Math.floor(s / 2.5) % 3) boards.push([2.4, 0.9, 0.06, p.x, y + 0.45, p.z, 0xe3262f, p.h + Math.PI / 2]);
+        else ads.push({ x: p.x, y, z: p.z, yaw: p.h - side * Math.PI / 2, w: 2.4, h: 0.9, both: true });
       }
     };
     for (const side of [-1, 1]) { fence(2, 70, side); fence(XC_LENGTH - 70, XC_LENGTH - 2, side); }
     // (the out- and the in-bound legs share the City-Trail here: one set of fences on its outer sides does both)
-    g.add(mesh(shadedBoxes(boards), litMat(), false));
+    g.add(mesh(shadedBoxes(boards), litMat(), false), sponsorBoards(ads, { stand: false }));
     let k = 0;
     for (const side of [-1, 1]) for (let s = 6; s < 66; s += 2.2) {
       const p = at(s, side * (5.3 + (k % 3) * 0.7));
@@ -1485,6 +1487,8 @@ function buildBowl() {
   name.scale.setScalar(0.55);
   name.position.set(0, 0.01, oz - 0.45);
   g.add(name);
+  // the advertising on the deck's back edge
+  g.add(sponsorBoards([-1, 1].map((s) => ({ x: s * 2.4, y: 0, z: -oz + 0.1, yaw: 0, w: 3.6, h: 0.9, who: s > 0 ? 1 : 0, both: true }))));
   return g;
 }
 

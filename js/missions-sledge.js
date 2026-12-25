@@ -3,6 +3,7 @@ import { groundHeight } from './terrain.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { pointAt, riderSpeed, travelHeading } from './missions-data-snow.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 import {
   createCourse, createSledge, resetSledge, stepSledge, SLEDGE_TRACK, SLEDGE_CRASH_MS, runHeading,
   createTrough, troughY, troughCurve, troughBank, createToboggan, stepToboggan, createFamily, stepFamily, tiltLean, TOBOGGAN, TROUGH_LIFT
@@ -263,6 +264,8 @@ export function sledgeSetup(run, { course = createCourse(), arches = HORN_ARCHES
   const sledge = buildSledge();
   run.group.add(sledge);
   buildRun(run, course, arches, track, height);
+  // (the race's advertising at its start and its finish, facing the riders)
+  if (arches === HORN_ARCHES) run.group.add(sponsorBoards([22, course.length - 24, course.length - 4].flatMap((s, i) => { const p = pointAt(course.pts, s), h = runHeading(course, s), o = track.half + 3.4; return [1, -1].map((side) => boardPlace(height, p.x + Math.cos(h) * o * side, p.z - Math.sin(h) * o * side, h + Math.PI, { who: (i + (side > 0 ? 1 : 0)) % 2 })); })));
   // the partner on the back seat: one more of the city's figures
   const crowd = new PersonCrowd(1, { farDistance: 1e9 });
   for (const m of crowd.meshes) run.group.add(m);

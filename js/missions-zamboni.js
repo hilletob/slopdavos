@@ -15,6 +15,7 @@ import {
   puddleArea, machineWorld, inTunnel, iceText, knockText
 } from './missions-data-zamboni.js';
 import { el } from './dom.js';
+import { rinkPlaces, sponsorBoards } from './sponsor-boards.js';
 
 // js/missions-zamboni.js
 // The runtime of js/missions-data-zamboni.js (ZAMBONI_FEATURES, merged into js/missions.js FEATURES):
@@ -326,7 +327,7 @@ const zamboni = {
     overlay.position.y = 0.008;
     overlay.renderOrder = 2;
     run.cleanups.push(() => { z.covTex.dispose(); z.scratch.dispose(); });
-    root.add(ice, overlay, ...buildBoards(), buildGate());
+    root.add(ice, overlay, ...buildBoards(), buildGate(), sponsorBoards(rinkPlaces(RINK, { ends: [1] }), { stand: false, glow: 0.3 })); // (the gate is at the other end)
     // the stands, the crowd on them, the video cube
     const floor = Math.min(...EISSTADION.outline.map((p) => groundHeight(p.x, p.z)));
     const stands = buildStands(y + 1.15, floor + EISSTADION.eaves - 0.6);

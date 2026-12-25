@@ -12,6 +12,7 @@ import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
+import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 import { CHANGES, CORNER, HALF_STRAIGHT, OUTER, SK, SK_TEXT, createDuel, changeText, inBend, leadOf, needle, nextChange, raceTime, rollOut, skaterPose, startOf, stepDuel } from './missions-data-skating.js';
 
 // js/missions-skating.js
@@ -85,6 +86,9 @@ const speedDuel = {
     across(startOf(true) + 0.7, i0, d0, 0x1c56c8, 0.12); across(startOf(false) + 0.7, d0, o0, 0x1c56c8, 0.12);
     run.group.add(ribbon(0, HALF_STRAIGHT, () => d0, 0.08, y + 0.013, 0x2f6bff, 0.7));
     w.ways = CHANGES.map((_q, i) => { const from = i ? OUTER : 0, to = i ? 0 : OUTER, m = ribbon(CHANGES[0].from + 6, CHANGES[0].to - 8, (k) => { const e = clamp((k - 0.12) / 0.7, 0, 1); return from + (to - from) * e * e * (3 - 2 * e); }, 0.5, y + 0.014, 0x37d67a, 0.6, 3.2); m.visible = false; run.group.add(m); return m; });
+    // the advertising along the home straight and in the bends, at the ice's outer edge
+    w.boards = sponsorBoards(Array.from({ length: QUALITY.mobile ? 14 : 24 }, (_, i, n = QUALITY.mobile ? 14 : 24) => { const p = trackPoint((i + 0.5) * LAP_LENGTH / n, TRACK_LANES.ice - TRACK_LANES.line + 0.7); return boardPlace(groundHeight, p.x, p.z, p.heading + Math.PI / 2, { h: 0.75 }); }));
+    run.group.add(w.boards);
     // the skaters
     const cast = w.cast = new Cast(run, 2);
     w.people = [cast.add({ model: chosenFigure(), outfit: 'skateInner', seed: 0.3 }), cast.add({ model: 'm02', outfit: 'skateOuter', seed: 0.8, tall: 1.03 })];

@@ -281,8 +281,8 @@ function printTexture(name) {
 
 // --- The clothes ---------------------------------------------------------------------------------------------------------
 // top: the jacket's colour (top2: below `split`, sleeves and all; both null: the figure's own clothes), hem: how far down
-// it reaches, neck: where it ends at the neck, puff: how far it stands off the body, sleeves: false for bare forearms,
-// legs, hands (gloves), shoes, band: the reflective stripes' colour (bands: their heights on the jacket, braces: over the
+// it reaches, neck: where it ends at the neck, puff: how far it stands off the body, sleeves: false for bare forearms (bare: their colour, for a figure in long sleeves or tattoos),
+// (puff2: below `split`), legs, hands (gloves), shoes, band: the reflective stripes' colour (bands: their heights on the jacket, braces: over the
 // shoulders, legBands), print, glow: how much of the cloth's colour shines by itself (the fluorescent ones), gear(head)
 const NO_BANDS = [9, 9, 9, 9], METAL = 0xa9b0b8, LENS = 0xf08a2e;
 export const OUTFITS = {
@@ -321,6 +321,21 @@ export const OUTFITS = {
     band: 0xe3e8ec, bands: [1.345, 1.37, 0.95, 0.985],
     gear: (h) => [neckRing(h, 0xd21f1b), ...helmet(h, 0xf2f3f1, { goggles: 0x1b1d22, stripe: 0xd21f1b }), ...skiBoots(0x24272d), ...skis(0xd21f1b, 0xf2f3f1), ...poles(0xb9c0c8)]
   },
+  // the waterslide contest's riders (js/missions-waterslide.js): the numbered bib over swimming shorts and bare legs, the banana, the marmot
+  slideTrunks: { top: 0xf4f4f0, hem: 0.9, puff: 0.012, sleeves: false, legs: 0xd7a27d, shoes: 0x24272d, gear: (h) => [...SIDES.map((s, i) => part(rod([0.1 * s, 0.96, 0], [0.105 * s, 0.6, 0.005], 0.098, 12, 0.112), 0xe8452f, LEG[i][0])),
+    part(boxOf(0.2, 0.17, 0.012, 0, 1.25, 0.142, -0.06), 0x16357f, B.CHEST), ...helmet(h, 0x18a2a6, { goggles: 0x1b1d22, stripe: 0xffffff })] },
+  slideBanana: { top: 0xf6d21c, hem: 0.82, puff: 0.03, legs: 0xf6d21c, hands: 0xf6d21c, shoes: 0x24272d, glow: 0.05, gear: (h) => {
+    // (a peel round trunk and head, five-sided like the real one, bent forward at the top, the stalk brown)
+    const five = (y, r, z, dz = 1) => (a) => { const k = 1 + 0.07 * Math.cos(a * 5); return [Math.cos(a) * r * k, y, z + Math.sin(a) * r * 0.92 * k * dz]; }, top = h.y + h.ry;
+    const seg = h.low ? 10 : 30, hood = [[-0.02, 0.112, -0.052], [0.06, 0.075, -0.02], [0.13, 0.042, 0.03], [0.17, 0.028, 0.06]].map(([y, r, z]) => five(top + y, r, h.z + z));
+    const back = (a) => { const s = Math.sin(a); return [h.x + Math.cos(a) * (h.rx + 0.045), h.y - 0.09 - 0.02 * s, h.z - 0.02 + s * (h.rz + (s > 0 ? 0.012 : 0.05))]; }, brow = (a) => { const s = Math.sin(a); return [h.x + Math.cos(a) * (h.rx + 0.04), h.y + (s > 0.1 ? 0.075 : -0.02), h.z - 0.02 + s * (h.rz + 0.035)]; };
+    return [part(rings([five(0.74, 0.165, 0), five(0.86, 0.215, 0), five(1.05, 0.225, 0.005), five(1.26, 0.222, 0), five(1.42, 0.17, -0.02)], seg), 0xf6d21c, B.CHEST), part(rings([(a) => { const p = back(a); return Math.sin(a) > 0.35 ? brow(a) : p; }, brow, ...hood], seg, true), 0xf6d21c, B.HEAD),
+      part(rod([0, top + 0.165, h.z + 0.06], [0, top + 0.27, h.z + 0.11], 0.024, 7, 0.018), 0x5a3d1c, B.HEAD)];
+  } },
+  slideMarmot: { top: 0x8a6238, hem: 0.84, puff: 0.045, legs: 0x7a5530, hands: 0x4a3420, shoes: 0x3a2a1a, gear: (h) => [
+    part(shell({ ...h, rx: h.rx + 0.02, ry: h.ry + 0.02, rz: h.rz + 0.015 }, 0.03, helmetRim), 0x8a6238, B.HEAD), ...SIDES.map((s) => part(new THREE.SphereGeometry(0.042, 10, 8).scale(1, 1, 0.5).translate(h.x + s * (h.rx + 0.012), h.y + h.ry * 0.86, h.z - 0.02), 0x5f4326, B.HEAD)),
+    part(new THREE.SphereGeometry(0.05, 10, 8).scale(1, 0.7, 1).translate(h.x, h.y + h.ry * 0.62, h.z + h.rz + 0.04), 0xb08a58, B.HEAD), part(new THREE.SphereGeometry(0.018, 8, 6).translate(h.x, h.y + h.ry * 0.7, h.z + h.rz + 0.085), 0x15100c, B.HEAD),
+    part(new THREE.SphereGeometry(0.17, 14, 10).scale(0.95, 1.35, 0.42).translate(0, 1.1, 0.12), 0xd2ad78, B.CHEST), part(new THREE.CapsuleGeometry(0.065, 0.3, 4, 10).rotateX(-0.9).translate(0, 0.86, -0.3), 0x5f4326, B.PELVIS)] },
   // the car park's marshal: the high-vis jacket with its bands (js/missions-resort.js)
   marshal: { top: 0xf0e41c, hem: 0.86, puff: 0.018, legs: 0x23304a, hands: 0x2a2d33, shoes: 0x17181b, glow: 0.08, band: 0xe3e8ec, bands: [1.16, 1.21, 0.98, 1.03], gear: (h) => [neckRing(h, 0x23304a), ...beanie(h, 0x23304a, 0x1a2438)] },
   // the Eisstadion's ice master at the wheel of the resurfacer: the club's blue and yellow (js/missions-zamboni.js)
@@ -415,12 +430,13 @@ function dressArrays(source, outfit, lofted, female, low = false) {
     const cloth = !wrist && !shoe && bone !== B.HEAD && !(fore && outfit.sleeves === false);
     zone[i * 4] = cloth ? 1 : 0; zone[i * 4 + 1] = wrist ? 1 : 0; zone[i * 4 + 2] = shoe ? 1 : 0;
     tint[i * 4 + 3] = arm ? 1 : 0;
+    if (outfit.bare !== undefined && fore && !wrist && !cloth) { const c = new THREE.Color(outfit.bare); tint[i * 4] = c.r; tint[i * 4 + 1] = c.g; tint[i * 4 + 2] = c.b; zone[i * 4 + 3] = ALWAYS; }
     if (lofted) { // (the stand-in has no texture: its skin and hair are painted)
       const id = skin[i * 4 + 3], hair = id >= 6, bare = id === 4 || id === 5;
       if (hair || bare) { zone[i * 4] = 0; tint.set(hair || y > 1.7 ? HAIR : SKIN, i * 4); zone[i * 4 + 3] = zone[i * 4 + 1] && outfit.hands !== undefined ? 0 : ALWAYS; }
     }
     if (dyed && cloth && (arm || y > hem - 0.03)) {
-      const d = (outfit.puff ?? 0.012) * (arm ? 1 : ramp(y, hem - 0.03, hem)) * (1 - ramp(y, 1.43, 1.49) * (x < 0.12 ? 1 : 0.4)), f = first[i] * 3, l = Math.hypot(sums[f], sums[f + 1], sums[f + 2]) || 1;
+      const d = (outfit.puff2 !== undefined && !arm && y < outfit.split ? outfit.puff2 : outfit.puff ?? 0.012) * (arm ? 1 : ramp(y, hem - 0.03, hem)) * (1 - ramp(y, 1.43, 1.49) * (x < 0.12 ? 1 : 0.4)), f = first[i] * 3, l = Math.hypot(sums[f], sums[f + 1], sums[f + 2]) || 1;
       for (let c = 0; c < 3; c++) pos[i * 3 + c] += (sums[f + c] / l) * d;
     }
     if (capped && (bone === B.HEAD) && y > head.y - 0.03) {

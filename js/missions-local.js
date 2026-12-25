@@ -14,6 +14,7 @@ import { Cast, Poser, ease, fewer, turnTowards, waveElbow, waveTarget } from './
 import { CRATE, GATE_FACING, GATE_MIDDLE, atGate, breweryMaterial, brewhouse, crateGeometry, setBreweryGate } from './craft-beer-brewery.js';
 import { particles } from './missions-kit.js';
 import { el } from './dom.js';
+import { sponsorBoards } from './sponsor-boards.js';
 import { msg } from './messages.js';
 import { KEYS } from './storage-keys.js';
 
@@ -595,6 +596,7 @@ function buildHall(group, tn) {
   };
   wall(W, 0, -L / 2, 0, 'TC DAVOS · SPORTHALLE FÄRBI'); wall(W, 0, L / 2, Math.PI, 'TC DAVOS');
   wall(L, -W / 2, 0, Math.PI / 2, null); wall(L, W / 2, 0, -Math.PI / 2, null);
+  group.add(sponsorBoards([-6, -2, 2, 6].map((x, i) => ({ x, y: 0.1, z: -L / 2 + 0.25, yaw: 0, w: 3.7, h: 0.92, who: i % 2 })), { glow: 'flat' }));
   const parts = [box(W, 0.2, L, 0, H + 0.6, 0, '#b9b2a4')];
   // glulam beams across every 5 m, purlins along, the lights in rows between the beams
   for (let z = -L / 2 + 2.5; z < L / 2; z += 5) parts.push(box(W, 0.9, 0.28, 0, H + 0.05, z, '#b88452', true));

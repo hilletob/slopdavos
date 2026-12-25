@@ -14,6 +14,7 @@ import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
+import { rinkPlaces, sponsorBoards } from './sponsor-boards.js';
 
 // js/missions-hockey.js
 // The runtime of both hockey missions (js/missions-data-hockey.js has the game): one feature, `hockeyMatch`, on one of two
@@ -178,6 +179,7 @@ function buildArena(run) {
     return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: colour, roughness: 0.6, side: THREE.DoubleSide, emissive: colour, emissiveIntensity: 0.28, ...opts }));
   };
   root.add(wall(0, 0.2, 0xf2c400), wall(0.2, 1.04, 0xf4f6f8), wall(1.04, 1.12, 0x1d3f8f), wall(1.12, 2.9, 0xcfe6ff, { transparent: true, opacity: 0.1, depthWrite: false, emissiveIntensity: 0 }));
+  root.add(sponsorBoards(rinkPlaces(RINK), { stand: false, glow: 0.3 }));
   // the goals
   const red = new THREE.MeshStandardMaterial({ color: 0xd8202a, roughness: 0.4, emissive: 0xd8202a, emissiveIntensity: 0.2 }), base = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.5 });
   const netTex = netTexture();
