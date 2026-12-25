@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { EventSet, beerTable, during, fence, flag, lampString, stage, stall, standing, tent } from './event-kit.js';
+import { EventSet, beerTable, during, fence, flag, lampString, stage, stall, standing, streetSignals, tent } from './event-kit.js';
 import { shoreRing } from './seeli-park-data.js';
 import { QUALITY } from './quality.js';
 import { addLevelArea, trodHeight } from './terrain.js';
@@ -300,6 +300,7 @@ export const august = {
       .concat(Array.from({ length: 21 }, (_, i) => { const s = Math.floor(i / 3), x = 709 + s * 6.4, z = -1412.6 + 7 * Math.sin(Math.PI * s / 6); return jet(x, z + 1.4, 3.4, { dx: (i % 3 - 1) * 3.4, hue: 0.35 + s * 0.09, drops: QUALITY.mobile ? 8 : 18 }); })), 'Water show');
     const fires = bonfires(FIRES.map((q) => ({ x: q.x, y: trodHeight(q.x, q.z) + 0.5, z: q.z, h: 5.2 })));
     const air = new DroneSky({ pond: pond() });
+    streetSignals(set, [[723.3, -1487.9, 1.5], [777.7, -1454, 0.34], [645.9, -1185.8, 3.03]]); streetSignals(set, [[642.8, -1157, -0.11]], { noEntry: true });
     host.add(quiet.mesh, show.mesh, fires.mesh, air.group);
     set.group.add(host);
     set.updates.push((dt, ctx) => {
@@ -323,6 +324,8 @@ export const august = {
     return set.part({ shown: (on) => deckCarries(on), show: air });
   },
   closures: (phase) => (phase === 'on' ? [{ street: 'Promenade', from: [690, -1459], to: [619, -1348], buses: false }] : []),
+  // (round it: the Bahnhofstrasse and the Talstrasse carry cars both ways, as far as the Dischmastrasse)
+  contraflow: (phase) => (phase === 'on' ? [{ street: 'Bahnhofstrasse', from: [709.9, -1484.6], to: [772.7, -1468.1] }, { street: 'Talstrasse', from: [772.7, -1468.1], to: [644.3, -1170.9] }] : []),
   clear: () => [[[694, -1462], [684, -1466], [612, -1352], [626, -1342]]]
 };
 const _cam = { position: null };

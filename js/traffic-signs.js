@@ -7,6 +7,7 @@ import { TOWN_DATA } from './city-config.js';
 import { streetCorners, outOfCornerCut } from './street-corners.js';
 import { busBayShift } from './bus-bays.js';
 import { crossingSigns } from './level-crossing-sites.js';
+import { closureAt } from './road-closures.js';
 
 const CARRIAGEWAY_KINDS = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link',
   'secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'residential', 'unclassified', 'service']);
@@ -822,6 +823,7 @@ export function buildTrafficSigns(scene, { network = null, night = null } = {}) 
   plateMesh.receiveShadow = true;
   group.add(...hwMeshes, plateMesh);
 
+  let covered = new Set(); // posts whose plates are hidden (cover)
   // Packs the posts within VIEW_DISTANCE (all of them before the first update: the shaders compile with every one in)
   function fill(test) {
     const lm = plateMesh.instanceMatrix.array;
@@ -834,7 +836,7 @@ export function buildTrafficSigns(scene, { network = null, night = null } = {}) 
         const kind = parts[i].part;
         hwMeshes[kind].instanceMatrix.array.set(parts[i].matrix, used[kind]++ * 16);
       }
-      for (let i = post.plates[0]; i < post.plates[1]; i++) {
+      if (!covered.has(post)) for (let i = post.plates[0]; i < post.plates[1]; i++) {
         const pl = plates[i];
         lm.set(pl.matrix, k * 16);
         aFront.array.set(pl.front, k * 4);
@@ -856,6 +858,14 @@ export function buildTrafficSigns(scene, { network = null, night = null } = {}) 
     return n;
   }
   fill(null);
+
+  /** Hides the plates "one way" and "no entry" that stand on these stretches (js/road-closures.js layClosures): cars go both ways there for an event */
+  function cover(stretches) {
+    const now = new Set(stretches.length ? posts.filter((p) => (p.kind === 'oneway' || p.kind === 'noentry') && closureAt(stretches, p.x, p.z, 11)) : []);
+    if (!now.size && !covered.size) return 0;
+    covered = now; dirty = true;
+    return now.size;
+  }
 
   let last = -1e9, lastX = Infinity, lastZ = Infinity, shown = posts.length;
   const R2 = VIEW_DISTANCE * VIEW_DISTANCE;
@@ -879,5 +889,5 @@ export function buildTrafficSigns(scene, { network = null, night = null } = {}) 
   };
   group.userData.stats = stats;
   console.info(`[traffic-signs] ${posts.length} posts, ${plates.length} plates, ${parts.length} parts (${keys.size} graphics in a ${atlasW}x${atlasH} atlas), ${benches} benches, ${marks} zigzags, ${moved} moved off crosswalks`);
-  return { group, update, colliders, knockablePosts, stats, posts };
+  return { group, update, cover, colliders, knockablePosts, stats, posts };
 }

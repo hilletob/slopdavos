@@ -97,6 +97,9 @@ export function layClosures(roads, list) {
   });
 }
 
+/** Does an edge of js/road-network.js run along one of these stretches? */
+export const edgeAlong = (e, closures) => { const x = e.x0 ?? e.sx, z = e.z0 ?? e.sz, L = e.span ?? e.len; return runsAlong(closures, { x, z }, { x: x + e.dx * L, z: z + e.dz * L }); };
+
 /** The closure a point lies in, or null (`half`: m either side of the centreline) */
 export function closureAt(closures, x, z, half = CLOSURE_HALF_WIDTH) {
   for (const c of closures) if (toLine(c.pts, x, z).d < half) return c;
@@ -127,8 +130,8 @@ export function runsAlong(closures, a, b, half = CLOSURE_HALF_WIDTH) {
 export function closeEdges(edges, closures) {
   let n = 0;
   for (const e of edges) {
-    const x = e.x0 ?? e.sx, z = e.z0 ?? e.sz, L = e.span ?? e.len;
-    e.closed = closures.length > 0 && runsAlong(closures, { x, z }, { x: x + e.dx * L, z: z + e.dz * L });
+    if (e.spare && !e.open) continue; // (a bus lane: no way for cars today, setContraflow of js/road-network.js)
+    e.closed = closures.length > 0 && edgeAlong(e, closures);
     if (e.closed) n++;
   }
   if (n) for (let found = true; found;) {

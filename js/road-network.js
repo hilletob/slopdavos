@@ -28,6 +28,9 @@ const Z_MAX = Math.ceil(TOWN_BOUNDS.maxZ) + 20;
 // (Flüela, Dischma, Sertig, Clavadel, Monstein, Langwies), 2 the quarters' streets
 const MAIN_ROADS = /^(Promenade|Talstrasse|Prättigauerstrasse|Seegalerie|Landwasserstrasse|Landwassertunnel|Hauptstrasse)$/;
 const VALLEY_ROADS = /^(Flüelastrasse|Flüelapassstrasse|Via Pass dal Flüela|Flüela Pass|Dischmastrasse|Sertigerstrasse|Clavadelerstrasse|Monsteinerstrasse|Arosastrasse)$/;
+// One-way for cars, a lane against it for the buses: those that may carry cars both ways during an event (js/event-world.js
+// contraflow: the Talstrasse during the WEF and on 1 August, the piece of the Bahnhofstrasse that leads there)
+const CONTRA_ROADS = /^(Talstrasse|Bahnhofstrasse)$/;
 function roadClass(name, width) {
   if (MAIN_ROADS.test(name)) return 0;
   if (VALLEY_ROADS.test(name)) return 1;
@@ -527,7 +530,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
       split(pts[0], pts[pts.length - 1], 0, total);
       stations.push(B);
       const lanes = lanesOf(l);
-      for (let k = 0; k + 1 < stations.length; k++) runs.push({ from: stations[k], to: stations[k + 1], walk: l.walk, cls: roadClass(l.name, l.w), transit: THROUGH_ROADS.test(l.name), ...lanes });
+      for (let k = 0; k + 1 < stations.length; k++) runs.push({ from: stations[k], to: stations[k + 1], walk: l.walk, cls: roadClass(l.name, l.w), transit: THROUGH_ROADS.test(l.name), contra: (l.dir === 0 || !!l.bus) && CONTRA_ROADS.test(l.name), ...lanes });
     }
     console.info(`[roads] centreline streets: ${links.length} links not on the grid, ${runs.length} straight runs`);
     return runs;
@@ -585,7 +588,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
   };
   // `walk`: the raised sidewalks' widths [left, right] of from -> to, where mapped (js/city-grid.js draws them; the
   // pedestrians keep to them, js/pedestrian-routes.js)
-  function addEdgeGeneral(from, to, axis, lanes, half, divided, bus = 0, walk = null, cls = 2, transit = false) {
+  function addEdgeGeneral(from, to, axis, lanes, half, divided, bus = 0, walk = null, cls = 2, transit = false, contra = false) {
     const x0 = from.x;
     const z0 = from.z;
     const span = Math.hypot(to.x - x0, to.z - z0);
@@ -594,7 +597,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     const dz = (to.z - z0) / span;
     const open = lanes.filter((o) => laneOpen(x0, z0, dx, dz, span, o));
     if (!open.length) return;
-    edges.push({ from, to, axis, x0, z0, dx, dz, rx: -dz, rz: dx, span, half, lanes: open.sort((p, q) => p - q), moves: [], general: true, cand: lanes, divided: !!divided, bus, walk, cls, transit });
+    edges.push({ from, to, axis, x0, z0, dx, dz, rx: -dz, rz: dx, span, half, lanes: open.sort((p, q) => p - q), moves: [], general: true, cand: lanes, divided: !!divided, bus, walk, cls, transit, contra });
   }
   // A divided road drawn as two one-way roadways between the same two junctions (most of the Bowery) runs both ways
   // along one centreline here: each way keeps to the right of it, as on a two-way street, and the road is as wide as
@@ -623,8 +626,8 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     if (r.half >= 7.25) r.axis = o.axis = 'ave'; // as wide as a major road (see lanesOf)
   }
   for (const r of genRuns) {
-    if (r.fwd.length) addEdgeGeneral(r.from, r.to, r.axis, r.fwd, r.half, r.divided, r.bus, r.walk, r.cls, r.transit);
-    if (r.back.length) addEdgeGeneral(r.to, r.from, r.axis, r.back, r.half, r.divided, r.bus, r.walk && [r.walk[1], r.walk[0]], r.cls, r.transit);
+    if (r.fwd.length) addEdgeGeneral(r.from, r.to, r.axis, r.fwd, r.half, r.divided, r.bus, r.walk, r.cls, r.transit, r.contra);
+    if (r.back.length) addEdgeGeneral(r.to, r.from, r.axis, r.back, r.half, r.divided, r.bus, r.walk && [r.walk[1], r.walk[0]], r.cls, r.transit, r.contra);
   }
   // Two edges from one node to the same next one (a service road whose ends were drawn onto its main road's junctions)
   // would drive through each other: keep the grid's, else the one with the most lanes
@@ -1300,6 +1303,49 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     e.opposite = e.to.in.find((o) => o !== e && o.axisIndex === e.axisIndex && o.dx * e.dx + o.dz * e.dz < -0.7) || null;
   }
 
+  // 10. The buses' lanes of the one-way streets that carry cars both ways during an event: an edge each against the
+  //     street's own (`spare`), closed and joined to nothing until setContraflow opens it, so that the rest of the year
+  //     knows nothing of them. (Also the ways of the two-way pieces at their ends that 7. dropped, because nothing led
+  //     there: the Talstrasse west of the station Platz.) The same stop lines, sides and groups as the street's own way.
+  const spares = [];
+  for (const e of edges.filter((q) => q.contra && !(q.to.out || []).some((o) => o.to === q.from))) {
+    const lanes = e.lanes.filter((o) => laneOpen(e.x0 + e.dx * e.span, e.z0 + e.dz * e.span, -e.dx, -e.dz, e.span, o));
+    if (!lanes.length || lanes[0] < 1) { console.warn(`[roads] no way for cars against the one-way street at ${Math.round(e.x0)}, ${Math.round(e.z0)}`); continue; }
+    spares.push({
+      from: e.to, to: e.from, axis: e.axis, x0: e.x0 + e.dx * e.span, z0: e.z0 + e.dz * e.span, dx: -e.dx, dz: -e.dz, rx: -e.rx, rz: -e.rz, span: e.span, half: e.half,
+      sx: e.sx + e.dx * e.len, sz: e.sz + e.dz * e.len, len: e.len, lanes, cand: lanes, moves: [], general: true, divided: false, bus: e.bus, walk: e.walk && [e.walk[1], e.walk[0]], cls: e.cls, transit: e.transit,
+      inArm: e.outArm, outArm: e.inArm, inSide: e.outSide, outSide: e.inSide, axisIndex: e.outArm.group, clx: e.clx, clz: e.clz, opposite: null, spare: true, open: false, closed: true, id: edges.length + spares.length
+    });
+  }
+  edges.push(...spares);
+  function moveInto(e, f) {
+    const n = e.lanes.length, cross = e.dx * f.dz - e.dz * f.dx, m = { to: f, turn: cross > 0.5 ? 'R' : cross < -0.5 ? 'L' : 'S', cross, out: new Array(n).fill(-1) };
+    if (m.turn === 'L') link(e, m, 0, 0); else if (m.turn === 'R') link(e, m, n - 1, f.lanes.length - 1); else for (let i = 0; i < n; i++) link(e, m, i, nearestLane(e, i, f));
+    return m;
+  }
+  let undo = [];
+  /** Opens the lanes against the one-way streets for which `open(edge)` says so, and closes the others; returns how many are open */
+  function setContraflow(open = () => false) {
+    for (const f of undo.reverse()) f();
+    undo = [];
+    const on = spares.filter((e) => { e.open = !!open(e); e.closed = !e.open; e.moves = []; e.opposite = null; return e.open; });
+    const touched = new Set(on.flatMap((e) => [e.from, e.to]));
+    for (const n of touched) {
+      const was = { in: n.in, out: n.out, goesOn: n.goesOn };
+      undo.push(() => Object.assign(n, was));
+      n.in = [...n.in, ...on.filter((e) => e.to === n)]; n.out = [...n.out, ...on.filter((e) => e.from === n)]; n.goesOn = undefined;
+    }
+    for (const n of touched) for (const e of n.in) {
+      const was = { moves: e.moves, opposite: e.opposite }, ways = waysOn(e, n.out).filter((f) => (e.spare || f.spare) && f.to !== e.from);
+      undo.push(() => Object.assign(e, was));
+      e.moves = [...e.moves];
+      for (const f of ways) { const m = moveInto(e, f); if (m.out.some((j) => j >= 0)) e.moves.push(m); else if (e.spare && ways.length === 1) { m.out[0] = nearestLane(e, 0, f); e.moves.push(m); } }
+      if (e.spare && !e.moves.length && ways.length) { const m = moveInto(e, ways[0]); m.out[0] = nearestLane(e, 0, ways[0]); e.moves.push(m); }
+      e.opposite ??= n.in.find((o) => o !== e && o.axisIndex === e.axisIndex && o.dx * e.dx + o.dz * e.dz < -0.7) || null;
+    }
+    return on.length;
+  }
+
   // Lane-to-lane curves are built on first use and cached
   const curves = new Map();
   function connector(e, i, f, j) {
@@ -1320,7 +1366,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
   }
 
   const isRoadClear = (x, z, clear = 0.15) => !blockedOnStreet(x, z, clear);
-  return { nodes, edges, paintEdges, connector, curvePoint, walkable, onSidewalk, isRoadClear };
+  return { nodes, edges, paintEdges, setContraflow, connector, curvePoint, walkable, onSidewalk, isRoadClear };
 }
 
 // The edges of `outs` (those leaving the node e leads to) a vehicle on e may go on into: no U-turns and no turns
