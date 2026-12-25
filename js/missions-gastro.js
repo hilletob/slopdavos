@@ -7,11 +7,15 @@ import { surfaceHeight } from './terrain.js';
 import {
   FLAEMMLI, createFlaemmli, flaemmliStep, flaemmliPress, flaemmliRelease, flaemmliGauge, flaemmliSway, flaemmliScore,
   PIZZA, PIZZA_STOPS, TOPPINGS, createPizzaShop, pizzaShopStep, pizzaPick, pizzaOut, pizzaHeatStep, pizzaCarryStep, pizzaScore,
-  popText, barRoundLine, pizzaLine, pizzaDriveLine, deliveryPopText
+  popText, pizzaLine, deliveryPopText
 } from './missions-data-gastro.js';
 import { el } from './dom.js';
+import { t } from './i18n.js';
+import { msg } from './messages.js';
+import { hudPanel, hudSay, missionPanel, place, setText, timingBar } from './hud-kit.js';
 
 // js/missions-gastro.js
+// (hud-kit)
 // The runtime of the three gastro missions (js/missions-data-gastro.js has their definitions and the games' pure
 // logic): js/missions.js merges GASTRO_FEATURES into its features.
 //  - shots: the Ex Bar's bar room, built when entered high above the door (like js/missions-sport.js's pub): unlit
@@ -27,60 +31,36 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const LIFT = 410; // m: the rooms float this high above their door (out of sight of the town)
 const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
-const setText = (node, t) => { if (node.textContent !== t) node.textContent = t; };
 const gameKey = (code) => code === 'Space' || code === 'Enter' || code.startsWith('Key') || code.startsWith('Digit') || code.startsWith('Numpad') || code.startsWith('Arrow');
 
 const STYLE = `
-.gs-hud{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(520px,calc(100vw - 16px));font-family:Inter,system-ui,sans-serif;color:#fff;pointer-events:none}
-.gs-hud[hidden],.gs-veil[hidden]{display:none!important}
-.gs-card{width:100%;box-sizing:border-box;background:rgba(10,12,20,.8);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:9px 12px;font-size:13px;font-weight:600;text-align:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.gs-pop{min-height:28px;font:900 22px Inter,system-ui,sans-serif;color:#ffe14f;text-shadow:0 2px 12px rgba(0,0,0,.7);text-align:center}
-.gs-pop.bad{color:#ff7a7a}
-.gs-gauge{position:relative;height:18px;margin-top:7px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden}
-.gs-gauge[data-off]{visibility:hidden}
-.gs-zone{position:absolute;top:0;bottom:0;background:#3fbf6b}
-.gs-needle{position:absolute;top:-2px;bottom:-2px;width:5px;margin-left:-2px;background:#fff;box-shadow:0 0 8px #fff}
-.gs-act{pointer-events:auto;touch-action:manipulation;border:0;border-radius:999px;min-height:56px;min-width:210px;padding:12px 26px;font:800 18px Inter,system-ui,sans-serif;color:#fff;background:linear-gradient(180deg,#ef4657,#b3142a);box-shadow:0 6px 18px rgba(179,20,42,.45)}
-.gs-act:active{transform:scale(.97);filter:brightness(1.2)}
-.gs-act[disabled]{opacity:.35}
-.gs-gauge.in .gs-zone{background:#57e08a;box-shadow:0 0 12px rgba(87,224,138,.75)}
-.gs-caramel{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px;font-weight:700;color:#f0c987}
-.gs-caramel[hidden]{display:none}
-.gs-caramel i{flex:1;height:10px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}
-.gs-caramel span{display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#f4ecd8,#e0a64a 60%,#a8611c)}
-.gs-steps{display:flex;justify-content:center;gap:3px;margin-bottom:7px}
-.gs-steps[hidden]{display:none}
-.gs-step{display:flex;align-items:center;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.08);font-size:10.5px;font-weight:700;color:rgba(255,255,255,.5);white-space:nowrap;transition:background .2s,color .2s}
-.gs-step.done{color:#8fe3ad}
-.gs-step.done.bad{color:#ff9d9d}
-.gs-step.on{background:#ffe14f;color:#201a00}
-.gs-act.held{filter:brightness(1.35);transform:scale(.97)}
-.gs-veil{position:fixed;inset:0;z-index:37;pointer-events:none;background:radial-gradient(circle at 50% 45%,rgba(120,10,20,0) 42%,rgba(90,6,16,.8) 100%)}
-.gs-pizza{width:min(560px,calc(100vw - 12px))}
-.gs-ticket{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:5px}
-.gs-chip{padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.12);font-size:12px;font-weight:700}
-.gs-chip.next{background:#ffe14f;color:#201a00}
-.gs-chip.done{opacity:.45;text-decoration:line-through}
-.gs-board{display:flex;gap:8px;align-items:center;justify-content:center;width:100%}
-.gs-board canvas{width:clamp(96px,22vh,170px);aspect-ratio:1;border-radius:50%;flex:none}
-.gs-tops{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;flex:1;min-width:0}
-.gs-top{pointer-events:auto;touch-action:manipulation;border:1px solid rgba(255,255,255,.2);border-radius:11px;min-height:50px;padding:3px 2px;background:rgba(10,12,20,.82);color:#fff;font:700 11px Inter,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:2px;overflow:hidden}
-.gs-top:active{filter:brightness(1.5)}
-.gs-top i{width:14px;height:14px;border-radius:50%;display:block}
-.gs-top kbd{font:700 10px Inter,system-ui,sans-serif;opacity:.6}
-.gs-oven{pointer-events:auto;touch-action:manipulation;position:relative;width:100%;min-height:46px;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(28,12,6,.86);color:#fff;font:700 12px Inter,system-ui,sans-serif;display:flex;align-items:center;gap:9px;padding:6px 11px;text-align:left}
-.gs-oven b{flex:1;position:relative;height:15px;border-radius:8px;background:linear-gradient(90deg,#efe0b4 0 21%,#efd9a0 50%,#5dc46f 50% 75%,#a35a1e 75% 92%,#1b0f0a);overflow:hidden;opacity:.35}
-.gs-oven b u{position:absolute;top:-1px;bottom:-1px;width:5px;margin-left:-2px;background:#fff;box-shadow:0 0 7px #fff}
-.gs-oven.on b{opacity:1}.gs-oven.now{border-color:#8df0b4;box-shadow:0 0 16px rgba(93,196,111,.75)}.gs-oven.late{border-color:#ff7a5a;box-shadow:0 0 16px rgba(255,90,50,.7)}
-.gs-oven kbd{font:700 10px Inter,system-ui,sans-serif;opacity:.7}
-@media (hover:none){.gs-oven kbd{display:none}}
-.gs-heat{height:13px;margin-top:6px;border-radius:7px;background:rgba(255,255,255,.14);overflow:hidden}
-.gs-heat span{display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#3f8fd6,#f2b632 45%,#e8391f)}
-body.gs-indoor .gta-prompt,body.gs-indoor .touch-use,body.gs-indoor .mission-prompt,body.gs-indoor #touch-controls,body.gs-indoor .hud-bottom-left,body.gs-indoor .hud-bottom-right{display:none!important}
-body.gs-indoor:not(.touch-enabled) .gs-hud{bottom:var(--keybar-clear,54px)}
-@media (hover:none){.gs-top kbd{display:none}}
-@media (max-width:560px){.gs-step:not(.on){padding:0;width:8px;height:8px;align-self:center;background:currentColor}.gs-step:not(.on) b{display:none}}
-@media (max-width:520px){.gs-board{flex-direction:column;gap:6px}.gs-board canvas{width:clamp(84px,14vh,120px)}.gs-tops{width:100%;flex:none}.gs-top{font-size:10.5px}}
+.gs-gaugebox, .is-compact .gs-gaugebox { width: 100%; }
+.gs-gaugebox.is-idle .hud-track { visibility: hidden; }
+.gs-steps { display: flex; justify-content: center; gap: 3px; margin-bottom: 7px; }
+.gs-step { padding: 2px 6px; border-radius: 9px; background: var(--well); font-size: var(--t-1); font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.gs-step.done { color: var(--ok); } .gs-step.done.bad { color: var(--bad); } .gs-step.on { background: var(--taxi); color: var(--taxi-ink); }
+.is-compact .gs-step:not(.on) { align-self: center; width: 8px; height: 8px; padding: 0; background: currentColor; } .is-compact .gs-step:not(.on) b { display: none; }
+.gs-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.gs-chip { padding: 2px 8px; border-radius: 9px; background: var(--well); font-size: var(--t-2); font-weight: 600; }
+.gs-chip.next { background: var(--taxi); color: var(--taxi-ink); } .gs-chip.done { opacity: 0.45; text-decoration: line-through; }
+.gs-shop { display: grid; gap: 8px; width: 100%; } .gs-shop > div:first-child { text-align: center; }
+.gs-board { display: flex; gap: 10px; align-items: center; } .gs-board canvas { flex: none; width: 104px; aspect-ratio: 1; } .is-compact .gs-board canvas { width: 60px; } .is-compact .gs-board { gap: 7px; }
+.gs-tops { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; flex: 1; min-width: 0; }
+.gs-tops > .hud-pick { flex-direction: column; justify-content: center; gap: 3px; min-height: 48px; padding: 4px 2px; font-size: var(--t-1); font-weight: 600; line-height: 1.1; text-align: center; } .is-compact .gs-tops > .hud-pick { padding: 4px 0; letter-spacing: -0.02em; } .gs-tops i { width: 14px; height: 14px; border-radius: 50%; }
+.gs-oven { width: 100%; font-weight: 650; } .gs-oven b { position: relative; flex: 1; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #efe0b4 0 21%, #efd9a0 50%, #5dc46f 50% 75%, #a35a1e 75% 92%, #1b0f0a); opacity: 0.35; }
+.gs-oven b u { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px rgba(10, 11, 13, 0.7); } .gs-oven.on b { opacity: 1; }
+.gs-veil { position: fixed; inset: 0; z-index: 9; pointer-events: none; background: radial-gradient(circle at 50% 45%, rgba(120, 10, 20, 0) 42%, rgba(90, 6, 16, 0.8) 100%); } .gs-veil[hidden] { display: none; }
+/* (a phone held across: the game's panel at the foot, between the edges; the room is its own scene) */
+body.gs-indoor.mission-own-controls.is-compact.is-short #hud-dock { bottom: 21px; }
+body.gs-indoor.is-compact.is-short:has(.gs-shop:not([hidden])) #hud-dock { width: 700px; } .is-short .gs-tops { grid-template-columns: repeat(8, minmax(0, 1fr)); } .is-short .gs-board canvas { width: 50px; } .is-short .gs-shop { gap: 5px; }
+body.gs-indoor .gta-prompt, body.gs-indoor .touch-use, body.gs-indoor .mission-prompt, body.gs-indoor .hud-bottom-left, body.gs-indoor .hud-bottom-right { display: none !important; }
+/* (the panel of a room that is not one of the kit's yet: js/missions-victoria.js) */
+.gs-hud { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(520px, calc(100vw - 16px)); pointer-events: none; } .gs-hud[hidden] { display: none; }
+.gs-card { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--glass-strong); font-size: var(--t-2); font-weight: 600; text-align: center; }
+.gs-gauge { position: relative; height: 16px; margin-top: 7px; border-radius: 8px; background: var(--well); overflow: hidden; } .gs-gauge[data-off] { visibility: hidden; } .gs-zone { position: absolute; top: 0; bottom: 0; background: var(--ok); } .gs-needle { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: #fff; }
+.gs-act, .gs-top { pointer-events: auto; touch-action: manipulation; border: 1.5px solid var(--glass-border); border-radius: var(--r-ctl); background: var(--glass-strong); color: var(--text); font-weight: 650; } .gs-act { min-width: 210px; min-height: 56px; font-size: var(--t-3); } .gs-act[disabled] { opacity: 0.35; }
+.gs-top { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 50px; padding: 3px 2px; font-size: var(--t-1); }
+body.gs-indoor:not(.touch-enabled) .gs-hud { bottom: var(--keybar-clear, 54px); }
 `;
 function addStyle(run) {
   const s = el('style');
@@ -309,11 +289,20 @@ function holdNoise(run, st, kind) {
   src.connect(f).connect(g).connect(a.mix); src.start();
   st.noise = { src, g };
 }
-function flashPop(node, last) {
-  node.textContent = popText(last); // (with its points after two spaces, in both languages)
-  node.className = `gs-pop${last.good ? '' : ' bad'}`;
-  clearTimeout(node._t);
-  node._t = setTimeout(() => { node.textContent = ''; }, 1500);
+/** What just happened in the game, with its points (`_node`: where the rooms before the kit wrote it) */
+const flashPop = (_node, last) => hudSay(popText(last), last.good ? 'ok' : last.points > 0 ? 'gold' : 'bad', 1.5);
+
+/** The gauge of a game at a counter, in the dock: `own` nodes over it (the steps, the tickets), its label and its track (none
+ *  while there is nothing to measure). show({ label, value (0..1 or null), lo, hi }), hide() */
+function gaugePanel(run, ...own) {
+  const bar = timingBar(run);
+  bar.root.classList.add('gs-gaugebox');
+  bar.root.prepend(...own);
+  place('dock', bar.root, 'info');
+  return {
+    root: bar.root, hide: bar.hide,
+    show(g) { const on = g.value !== null; bar.root.classList.toggle('is-idle', !on); bar.show({ label: g.label, band: on ? [g.lo, g.hi] : [0, 0], at: on ? g.value : 0 }); }
+  };
 }
 
 // =====================================================================================================================
@@ -580,45 +569,18 @@ const barPeople = ([landlord, her, him]) => [
   { x: window.innerHeight > window.innerWidth ? -0.42 : -0.72, z: -1.15, yaw: 0.35, figure: landlord },
   { x: 1.35, z: 0.42, yaw: -1.9, female: true, figure: her }, { x: -1.55, z: 0.5, yaw: 1.9, figure: him }
 ];
-/** The HUD of a bar game: the pop, a card with a line, a label, a gauge (and a caramel bar), one big button */
-function barHud(run, firstButton, stepNames = null) {
+/** The display of a bar game: at the top the points, the round, the mishaps and the caramel, in the dock the steps of a
+ *  round (the one at hand, the ones done) and the gauge. The hand is the register's action */
+function barHud(run, stepNames = []) {
   addStyle(run);
-  const hud = el('div', 'gs-hud');
-  hud.hidden = true;
-  const pop = el('div', 'gs-pop');
-  const card = el('div', 'gs-card');
-  const line = el('div');
-  const label = el('div');
-  const gauge = el('div', 'gs-gauge'), zone = el('span', 'gs-zone'), needle = el('span', 'gs-needle');
-  gauge.append(zone, needle);
-  const caramel = el('div', 'gs-caramel'), caramelTrack = el('i'), caramelFill = el('span');
-  caramelTrack.append(caramelFill);
-  caramel.append(el('b', null, 'Caramel'), caramelTrack);
-  caramel.hidden = true;
-  // (a game of several steps a round shows them in a row: the one at hand, the ones done)
-  const steps = el('div', 'gs-steps');
-  steps.hidden = !stepNames;
-  const stepNodes = (stepNames || []).map((name) => { const n = el('span', 'gs-step'); n.append(el('b', null, name)); steps.append(n); return n; });
-  card.append(steps, line, label, gauge, caramel);
-  const act = el('button', 'gs-act', firstButton);
-  act.type = 'button';
-  hud.append(pop, card, act);
+  const panel = missionPanel(run, { mult: false, stats: [{ id: 'round', label: msg('Round', 'Runde') }, { id: 'strikes', label: msg('Mishaps', 'Pannen') }], rows: [{ id: 'caramel', label: 'Caramel', tone: 'gold' }], hidden: true });
+  const steps = el('div', 'gs-steps'), gauge = gaugePanel(run, steps);
+  const stepNodes = stepNames.map((name) => { const n = el('span', 'gs-step'); n.append(el('b', null, t(name))); steps.append(n); return n; });
   const veil = el('div', 'gs-veil');
   veil.hidden = true;
-  document.body.append(veil, hud);
-  run.cleanups.push(() => { hud.remove(); veil.remove(); });
-  return { hud, pop, line, label, gauge, zone, needle, caramel, caramelFill, act, veil, stepNodes };
-}
-function showGauge(ui, gauge) {
-  setText(ui.label, gauge.label);
-  ui.gauge.toggleAttribute('data-off', gauge.value === null);
-  if (gauge.value !== null) {
-    ui.zone.style.left = `${gauge.lo * 100}%`; ui.zone.style.width = `${(gauge.hi - gauge.lo) * 100}%`;
-    ui.needle.style.left = `${gauge.value * 100}%`;
-  }
-  ui.gauge.classList.toggle('in', gauge.value !== null && gauge.value >= gauge.lo && gauge.value <= gauge.hi);
-  ui.act.disabled = !gauge.button;
-  setText(ui.act, gauge.button || '…');
+  document.body.append(veil);
+  run.cleanups.push(() => veil.remove());
+  return { panel, gauge, veil, stepNodes, show(on) { panel.root.hidden = !on; if (!on) gauge.hide(); } };
 }
 
 // --- 1. Flaming shots in the Ex Bar -----------------------------------------------------------------------------------
@@ -735,23 +697,18 @@ const flaemmliSpec = (run) => ({ look: 'rot', rounds: FLAEMMLI.rounds, leave: fa
 const FL_STATE = () => ({ seq: 0, swayT: 0, shown: 0, swirlT: 0, pourT: 0, handT: 0, lift: 0, down: false, wide: 1, sipK: 0, sugarK: 0, bottleK: 0, smokeT: 0, prevStep: null, marks: {} });
 const flaemmli = {
   setup(run) {
-    const fl = run.fl = { room: null, parts: null, crowd: null, ui: barHud(run, 'Order a Flämmli', STEP_NAMES), noise: null, noiseKind: null, ...FL_STATE() };
-    const up = (e) => { if (fl.down) { e?.preventDefault?.(); flaemmli.release(run); } };
-    run.listen(fl.ui.act, 'pointerdown', (e) => { e.preventDefault(); try { fl.ui.act.setPointerCapture(e.pointerId); } catch { /* (a synthetic event) */ } flaemmli.press(run); });
-    run.listen(fl.ui.act, 'pointerup', up);
-    run.listen(fl.ui.act, 'pointercancel', up);
-    run.listen(fl.ui.act, 'lostpointercapture', up);
-    run.listen(fl.ui.act, 'contextmenu', (e) => e.preventDefault());
+    const fl = run.fl = { room: null, parts: null, crowd: null, ui: barHud(run, STEP_NAMES), button: '', noise: null, noiseKind: null, ...FL_STATE() };
     // (js/missions.js hands the features only keydown: the held steps need the key coming up too)
     run.listen(window, 'keyup', (e) => { if (fl.room && (e.code === 'Space' || e.code === 'Enter')) { swallow(e); flaemmli.release(run); } }, { capture: true });
     run.listen(window, 'blur', () => flaemmli.release(run));
-    run.actions([{ kind: 'hint', kbd: ['Space', 'Enter'], label: 'the red button (held: keep the key down)', when: () => !!fl.room }]);
+    // (the one button: what it does changes with the step, a short word on a touch screen)
+    run.actions([{ id: 'flaemmli', role: 'act', kind: 'hold', label: () => fl.button || '…', touchLabel: () => { const step = run.state?.game?.step, i = STEPS_SHOWN.indexOf(step); return i >= 0 ? (step === 'flambe' ? 'Swirl' : STEP_NAMES[i]) : step === 'order' ? msg('Order one', 'Bestellen') : '…'; }, icon: 'i-hand', keyboard: false, when: () => !!fl.room, run: (on) => (on ? flaemmli.press(run) : flaemmli.release(run)) }]);
   },
   leave(run) {
     const fl = run.fl;
     holdNoise(run, fl, null);
     fl.room?.dispose(); fl.room = null;
-    fl.ui.hud.hidden = true; fl.ui.veil.hidden = true;
+    fl.ui.show(false); fl.ui.veil.hidden = true;
   },
   reset(run) {
     flaemmli.leave(run);
@@ -793,7 +750,7 @@ const flaemmli = {
     });
     run.state.game = createFlaemmli(11, spec.rounds);
     run.state.inside = true;
-    fl.ui.hud.hidden = false;
+    fl.ui.show(true);
     fl.wide = 1; fl.prevStep = null; fl.marks = {};
   },
   update(run, ctx, dt) {
@@ -809,11 +766,11 @@ const flaemmli = {
     fl.swayT += dt;
     for (const k of ['swirlT', 'pourT', 'handT', 'lift', 'smokeT']) if (fl[k] > 0) fl[k] = Math.max(0, fl[k] - dt);
     if ((before === 'flambe' || before === 'ready' || before === 'smother') && (g.step === 'pause' || g.step === 'light')) blip(run, 'bad');
-    if (g.last && g.last.seq !== fl.seq) { fl.seq = g.last.seq; flashPop(fl.ui.pop, g.last); if (g.last.good) blip(run, 'good'); }
+    if (g.last && g.last.seq !== fl.seq) { fl.seq = g.last.seq; flashPop(null, g.last); if (g.last.good) blip(run, 'good'); }
   },
   after(run, ctx, dt) {
     const fl = run.fl;
-    if (!live(run)) { fl.ui.hud.hidden = true; holdNoise(run, fl, null); }
+    if (!live(run)) { fl.ui.show(false); holdNoise(run, fl, null); }
     fl.ui.veil.hidden = !fl.room || run.phase === 'aborted' || !run.state?.game?.drinks;
     if (!fl.room || run.phase === 'aborted') return;
     const g = run.state.game, p = fl.parts;
@@ -968,11 +925,9 @@ const flaemmli = {
     holdNoise(run, fl, sugaring ? 'sugar' : wPour ? 'pour' : null);
     // the HUD
     const ui = fl.ui;
-    setText(ui.line, barRoundLine(g.round, g.rounds, flaemmliScore(g), g.strikes, F.strikes));
-    showGauge(ui, gauge);
-    ui.act.classList.toggle('held', !!g.holding);
-    ui.caramel.hidden = gauge.caramel === null;
-    if (gauge.caramel !== null) ui.caramelFill.style.transform = `scaleX(${gauge.caramel})`;
+    ui.panel.update(dt, { points: flaemmliScore(g), stats: { round: `${Math.min(g.round, g.rounds)}/${g.rounds}`, strikes: { text: `${g.strikes}/${F.strikes}`, tone: g.strikes ? 'warn' : '' } }, rows: { caramel: gauge.caramel === null ? { hidden: true } : { f: gauge.caramel, text: `${Math.round(100 * gauge.caramel)} %` } } });
+    ui.gauge.show(gauge);
+    if (fl.button !== gauge.button) { fl.button = gauge.button; run.hooks.actions?.notify(); }
     const now = STEPS_SHOWN.indexOf(step);
     ui.stepNodes.forEach((n, i) => {
       const id = STEPS_SHOWN[i], done = id in fl.marks && i !== now;
@@ -1070,55 +1025,37 @@ function buildCarGear(run, car) {
 const pizzaRun = {
   setup(run) {
     addStyle(run);
-    const shopHud = el('div', 'gs-hud gs-pizza');
-    shopHud.hidden = true;
-    const pop = el('div', 'gs-pop');
-    const card = el('div', 'gs-card');
-    const line = el('div'), ticket = el('div', 'gs-ticket');
-    card.append(line, ticket);
-    const board = el('div', 'gs-board');
-    const cv = el('canvas');
+    const root = hudPanel(run, 'dock', 'choice', 'gs-shop'), line = el('div'), ticket = el('div', 'gs-chips'), board = el('div', 'gs-board'), cv = el('canvas'), tops = el('div', 'gs-tops');
+    root.hidden = true;
     cv.width = cv.height = PZ;
-    const tops = el('div', 'gs-tops');
-    TOPPINGS.forEach((t, i) => {
-      const b = el('button', 'gs-top');
+    TOPPINGS.forEach((o, i) => {
+      const b = el('button', 'hud-pick'), dot = el('i');
       b.type = 'button';
-      const dot = el('i');
-      dot.style.background = t.colour;
-      b.append(dot, el('span', null, t.name), el('kbd', null, `${i + 1}`));
-      run.listen(b, 'pointerdown', (e) => { e.preventDefault(); pizzaRun.pick(run, t.id); });
+      dot.style.background = o.colour;
+      b.append(dot, el('span', null, o.name.replace('nerf', 'ner\u00adf')), el('kbd', null, `${i + 1}`));
+      run.listen(b, 'pointerdown', (e) => { e.preventDefault(); pizzaRun.pick(run, o.id); });
       tops.append(b);
     });
     board.append(cv, tops);
-    // the oven: the pizza that has been in longest, on its way from pale to black
-    const oven = el('button', 'gs-oven'), ovenName = el('span', null, 'The oven'), ovenBar = el('b'), marks = [el('u'), el('u'), el('u')];
+    // the oven: the pizza that has been in longest, on its way from pale to black (a tap takes it out)
+    const oven = el('button', 'hud-pick gs-oven'), ovenBar = el('b'), marks = [el('u'), el('u'), el('u')];
     oven.type = 'button';
     ovenBar.append(...marks);
-    oven.append(ovenName, ovenBar, el('kbd', null, 'Space'));
+    oven.append(el('span', null, 'The oven'), ovenBar, el('kbd', null, 'Space'));
     run.listen(oven, 'pointerdown', (e) => { e.preventDefault(); pizzaRun.out(run); });
-    shopHud.append(pop, card, board, oven);
-    // the drive: a heat bar at the bottom
-    const driveHud = el('div', 'gs-hud');
-    driveHud.hidden = true;
-    const drivePop = el('div', 'gs-pop');
-    const dcard = el('div', 'gs-card');
-    const dline = el('div');
-    const heat = el('div', 'gs-heat'), heatFill = el('span');
-    heat.append(heatFill);
-    dcard.append(dline, heat);
-    driveHud.append(drivePop, dcard);
-    document.body.append(shopHud, driveHud);
-    run.cleanups.push(() => { shopHud.remove(); driveHud.remove(); });
+    root.append(line, ticket, board, oven);
     run.pz = {
       room: null, crowd: null, carry: buildCarGear(run, run.hooks.controllerManager.entities.car), seq: 0, ticketKey: '',
-      ui: { shopHud, oven, marks, pop, line, ticket, c: cv.getContext('2d'), driveHud, drivePop, dline, heatFill }
+      panel: missionPanel(run, { mult: false, rows: [{ id: 'heat', label: msg('Hot pizzas', 'Heisse Pizzas') }], stats: [{ id: 'drops', label: msg('Delivered', 'Geliefert') }], hidden: true }),
+      ui: { root, oven, marks, line, ticket, c: cv.getContext('2d') }
     };
-    run.actions([{ kind: 'hint', kbd: ['1–8'], label: 'the toppings, in the order of the ticket', when: () => !!run.pz.room }, { id: 'pz-oven', label: 'Out of the oven', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', touch: false, when: () => !!run.pz.room, run: () => pizzaRun.out(run) }]);
+    run.actions([{ kind: 'hint', kbd: ['1–8'], label: 'the toppings, in the order of the ticket', when: () => !!run.pz.room }, { id: 'pz-oven', role: 'act', label: 'Out of the oven', keyboard: false, touch: false, when: () => !!run.pz.room, run: () => pizzaRun.out(run) }]);
   },
   reset(run) {
     const pz = run.pz;
     pz.room?.dispose(); pz.room = null;
-    pz.ui.shopHud.hidden = true; pz.ui.driveHud.hidden = true;
+    pz.ui.root.hidden = pz.panel.root.hidden = true;
+    pz.panel.clear();
     pz.seq = 0; pz.ticketKey = '';
     pz.carry.visible = false;
     if (run.state) { run.state.shop = null; run.state.inside = false; }
@@ -1150,7 +1087,7 @@ const pizzaRun = {
     });
     run.state.shop = createPizzaShop(Math.random);
     run.state.inside = true;
-    pz.ui.shopHud.hidden = false;
+    pz.ui.root.hidden = false;
   },
   update(run, ctx, dt, cm) {
     const pz = run.pz, id = run.def.objectives[run.index]?.id;
@@ -1160,11 +1097,11 @@ const pizzaRun = {
     st.van = { x: car.position.x - Math.sin(car.heading) * 2.6, z: car.position.z - Math.cos(car.heading) * 2.6 };
     if (!live(run)) return;
     if (id === 'toppings' && !pz.room) pizzaRun.enter(run);
-    if (pz.room && id !== 'toppings') { pz.room.dispose(); pz.room = null; pz.ui.shopHud.hidden = true; }
+    if (pz.room && id !== 'toppings') { pz.room.dispose(); pz.room = null; pz.ui.root.hidden = true; }
     const s = run.state.shop;
     if (pz.room && s) {
       pizzaShopStep(s, dt);
-      if (s.last && s.last.seq !== pz.seq) { pz.seq = s.last.seq; flashPop(pz.ui.pop, s.last); }
+      if (s.last && s.last.seq !== pz.seq) { pz.seq = s.last.seq; flashPop(null, s.last); }
     }
     if (!s?.done) return;
     pizzaHeatStep(st, dt);
@@ -1174,18 +1111,22 @@ const pizzaRun = {
     if (what === 'deliver') {
       const d = st.drops[st.drops.length - 1];
       blip(run, 'good');
-      flashPop(pz.ui.drivePop, { text: deliveryPopText(stop, d.heat), points: d.points, good: d.heat > 0.25 });
+      flashPop(null, { text: deliveryPopText(stop, d.heat), points: d.points, good: d.heat > 0.25 });
     } else if (what === 'pick') blip(run, 'pock');
   },
   after(run, ctx, dt, cm) {
     const pz = run.pz, st = run.state?.run, s = run.state?.shop;
-    if (!live(run)) { pz.ui.shopHud.hidden = true; pz.ui.driveHud.hidden = true; pz.carry.visible = false; return; }
+    if (!live(run)) { pz.ui.root.hidden = pz.panel.root.hidden = true; pz.carry.visible = false; return; }
     if (pz.room && s) {
       const portrait = window.innerHeight > window.innerWidth;
       pz.room.camera(ctx.camera, { x: portrait ? 0 : 0.2, y: 1.62, z: portrait ? 2.2 : 1.15 }, { x: 0, y: portrait ? 0.7 : 0.98, z: -1.2 });
       poseCrowd(pz.crowd, dt);
       const order = s.orders[Math.min(s.order, s.orders.length - 1)], O = PIZZA.oven, first = s.oven[0];
-      pz.ui.oven.className = `gs-oven${first ? ' on' : ''}${first && first.t >= O.golden[0] && first.t <= O.golden[1] ? ' now' : first && first.t > O.golden[1] ? ' late' : ''}`;
+      pz.panel.root.hidden = false;
+      pz.panel.update(dt, { points: s.score, stats: { drops: null }, rows: { heat: { hidden: true } } });
+      pz.ui.oven.classList.toggle('on', !!first);
+      const how = !first ? '' : first.t > O.golden[1] ? 'wrong' : first.t >= O.golden[0] ? 'right' : '';
+      if (pz.ui.oven.dataset.state !== how) pz.ui.oven.dataset.state = how;
       pz.ui.marks.forEach((m, i) => { const o = s.oven[i]; m.hidden = !o; if (o) m.style.left = `${Math.min(100, (100 * o.t) / O.black).toFixed(1)}%`; });
       const key = `${s.order}/${s.picked}/${s.topped}`;
       if (key !== pz.ticketKey) {
@@ -1205,12 +1146,11 @@ const pizzaRun = {
       pz.carry.position.set(p.position.x + Math.sin(p.heading) * 0.38, p.position.y + 1.02, p.position.z + Math.cos(p.heading) * 0.38);
       pz.carry.rotation.y = p.heading;
     }
-    pz.ui.driveHud.hidden = false;
-    setText(pz.ui.dline, pizzaDriveLine(st, pizzaScore(run.state)));
-    pz.ui.heatFill.style.transform = `scaleX(${st.heat})`;
+    pz.panel.root.hidden = false;
+    pz.panel.update(dt, { points: pizzaScore(run.state), stats: { drops: `${st.delivered}/${PIZZA_STOPS.length}` }, rows: { heat: { f: st.heat, text: `${Math.round(st.heat * 100)} %`, tone: st.heat > 0.55 ? 'ok' : st.heat > 0.25 ? 'gold' : 'bad' } } });
   }
 };
 
 export const GASTRO_FEATURES = { flaemmli, pizzaRun };
 // (the indoor framework, for js/missions-bars.js)
-export { el, clamp, live, swallow, gameKey, addStyle, paint, box, cyl, solid, meshOf, textPlane, glow, makeCrowd, poseCrowd, figureOf, Room, blip, flashPop };
+export { el, clamp, live, swallow, gameKey, addStyle, paint, box, cyl, solid, meshOf, textPlane, glow, makeCrowd, poseCrowd, figureOf, Room, blip, flashPop, gaugePanel };

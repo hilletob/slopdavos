@@ -189,8 +189,8 @@ export const RHYTHM_MEDAL_SHARE = { gold: 0.5, silver: 0.2, bronze: 0.1 };
 export const rhythmMedals = (max) => ({ gold: roundTo(max * RHYTHM_MEDAL_SHARE.gold, 500), silver: roundTo(max * RHYTHM_MEDAL_SHARE.silver, 500), bronze: roundTo(max * RHYTHM_MEDAL_SHARE.bronze, 500) });
 
 /** A rhythm-game mission at a music venue (`venue`: js/missions-fun.js VENUES has its room, act, crowd and dance): the walk
- *  to `door`, then the song `rhythm`. `action` is the button's word, `tuning` the line before the first note */
-function rhythmMission({ door, doorTitle, doorLabel, doorTo, stepTitle, tuning, action, ...def }) {
+ *  to `door`, then the song `rhythm`. `tuning` the line before the first note */
+function rhythmMission({ door, doorTitle, doorLabel, doorTo, stepTitle, tuning, ...def }) {
   return {
     mode: 'person',
     features: ['headbang'],
@@ -213,14 +213,14 @@ function rhythmMission({ door, doorTitle, doorLabel, doorTo, stepTitle, tuning, 
         allowModes: ['person'],
         check(ctx, state) {
           const g = state.game;
-          if (!g) return { done: false, progress: 0, text: tuning, target: null, hint: `Space / tap ${action} on the beat` };
+          if (!g) return { done: false, progress: 0, text: tuning, target: null, hint: null };
           const left = Math.max(0, g.length - g.t);
           return {
             done: g.done,
             progress: Math.min(1, g.t / g.length),
             text: msg('{pts} pts · streak {n} · ×{m} · {clock}', '{pts} Pkt. · Serie {n} · ×{m} · {clock}', { pts: g.score.toLocaleString('en-US'), n: g.combo, m: headbangMultiplier(g.combo), clock: fmtClock(left) }),
             target: null,
-            hint: `Space / J / K or ${action} on the beat`
+            hint: g.t < 6 ? msg('On the beat, when the note is on the line (Space)', 'Im Takt, wenn die Note auf der Linie ist (Leertaste)') : null
           };
         }
       }
@@ -234,7 +234,7 @@ export const BOX_DOOR = { x: 996.9, z: -1834.6, r: 2.2 }; // the BOX Davos, Bahn
 export const HEADBANG_MISSION = rhythmMission({
   id: 'headbang-box',
   title: 'Headbang contest at the BOX',
-  intro: 'Metal night at the BOX Davos on the Bahnhofstrasse in Davos Dorf. Go in and bang your head to the band: hit Space (or tap BANG) right on the beat. Perfect hits score more, a streak multiplies your points up to ×5, the crowd goes wild. One song, 60 seconds.',
+  get intro() { return msg('Metal night at the BOX Davos on the Bahnhofstrasse in Davos Dorf. Go in and bang your head to the band: hit it right on the beat (Space). Perfect hits score more, a streak multiplies your points up to ×5, the crowd goes wild. One song, 60 seconds.', 'Metal-Nacht in der BOX Davos an der Bahnhofstrasse in Davos Dorf. Geh hinein und headbange zur Band: Triff genau den Takt (Leertaste). Perfekte Treffer zählen mehr, eine Serie vervielfacht deine Punkte bis ×5, die Menge dreht durch. Ein Song, 60 Sekunden.'); },
   venue: 'box',
   season: null, // all year round
   time: 'midnight',
@@ -248,8 +248,7 @@ export const HEADBANG_MISSION = rhythmMission({
   doorLabel: 'the BOX',
   doorTo: 'zur BOX',
   stepTitle: 'Headbang on the beat',
-  tuning: 'The band is tuning up …',
-  action: 'BANG'
+  tuning: 'The band is tuning up …'
 });
 
 // --- Après-ski at the Bolgenschanze: js/missions-data-apres.js has the party, its door is here (tests/skistrasse.test.mjs)
@@ -473,7 +472,7 @@ export const JAKOBSHORN_GATE = { x: -536.6, z: 470.6, r: 2.5 }; // the way in fr
 export const GONDOLA_MISSION = {
   id: 'gondola-tetris',
   title: 'Pack the Jakobshorn cabin',
-  intro: 'Rush hour at the valley station of the Jakobshornbahn in Davos Platz. Pack the big cabin like Tetris: skiers with their skis, snowboarders, families with prams, couples, a dog slide in from the door. ←/→ (A/D) move, ↑/W turn, S or Space drop, E or Enter sends the cabin. Full rows earn a bonus, holes cost. On a phone: swipe to move, tap to turn, swipe down to drop. 100 seconds.',
+  get intro() { return msg('Rush hour at the valley station of the Jakobshornbahn in Davos Platz. Pack the big cabin like Tetris: skiers with their skis, snowboarders, families with prams, couples, a dog slide in from the door. ←/→ (A/D) move, ↑/W turn, S or Space drop, E or Enter sends the cabin. Full rows earn a bonus, holes cost. On a phone: the pad, or swipe to move, tap to turn, swipe down to drop. 100 seconds.', 'Die Jakobshorn-Gondel wie bei Tetris füllen. Mit ←/→ oder A/D verschieben, mit ↑/W drehen, mit S oder Space abwerfen und mit E oder Enter die Gondel losschicken. Volle Reihen bringen Bonuspunkte, Lücken kosten Punkte. Auf dem Handy wischen und tippen. 100 Sekunden.'); },
   mode: 'person',
   season: null, // all year round
   time: 'morning',
@@ -511,7 +510,7 @@ export const GONDOLA_MISSION = {
           text: msg('{pts} pts · {up} up · cabin {c} {f} % · {clock}', '{pts} Pkt. · {up} oben · Gondel {c}: {f} % · {clock}',
             { pts: gondolaScore(g), up: gondolaPersons(g), c: g.cabin, f: Math.round(now.fill * 100), clock: fmtClock(GONDOLA.seconds - g.t) }),
           target: null,
-          hint: '←/→ move · ↑ turn · Space drop · E send the cabin'
+          hint: null
         };
       }
     }
@@ -665,7 +664,7 @@ function rhbStopObjective(name, i) {
     allowModes: ['rhb'],
     check(ctx, state) {
       const d = state.drive;
-      if (!d) return { done: false, progress: null, text: msg('Next stop {name}', 'Nächster Halt: {name}', { name }), target: null, hint: 'W: throttle · S: brake' };
+      if (!d) return { done: false, progress: null, text: msg('Next stop {name}', 'Nächster Halt: {name}', { name }), target: null, hint: msg('Throttle (W) · brake (S)', 'Gas (W) · Bremse (S)') };
       const stop = d.timetable[i];
       const result = d.results[i];
       if (result) return { done: true, progress: 1, text: result.missed ? `Missed ${name}` : msg('{name}: {pts} pts', '{name}: {pts} Pkt.', { name, pts: result.total }), target: null, hint: null };

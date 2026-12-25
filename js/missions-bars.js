@@ -1,14 +1,18 @@
 import * as THREE from 'three/webgpu';
 import { rollHairstyle } from './pedestrians.js';
-import { t, setLocalizedText } from './i18n.js';
+import { t } from './i18n.js';
+import { msg } from './messages.js';
+import { choiceCards, hudTag, missionPanel } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 import { raiseArm } from './missions-fun.js';
-import { el, clamp, live, swallow, gameKey, addStyle, paint, box, cyl, solid, meshOf, textPlane, glow, makeCrowd, poseCrowd, figureOf, Room, blip, flashPop } from './missions-gastro.js';
+import { el, clamp, live, swallow, gameKey, addStyle, paint, box, cyl, solid, meshOf, textPlane, glow, makeCrowd, poseCrowd, figureOf, Room, blip, flashPop, gaugePanel } from './missions-gastro.js';
 import {
-  NAGELN, NAGELN_RIVALS, NAGELN_LINEUPS, createNageln, nagelnStep, nagelnPress, nagelnGauge, nagelnLine,
-  BARISTA, DRINKS, RUSH, REGULARS, TABLE_FOLK, STATIONS, STATION_INFO, drinkById, orderText, createBarista, baristaStep, baristaAction, baristaPick, baristaGauge
+  NAGELN, NAGELN_RIVALS, NAGELN_LINEUPS, createNageln, nagelnStep, nagelnPress, nagelnGauge, nagelnScore,
+  BARISTA, DRINKS, RUSH, REGULARS, TABLE_FOLK, STATIONS, STATION_INFO, drinkById, baristaScore, createBarista, baristaStep, baristaAction, baristaPick, baristaGauge
 } from './missions-data-bars.js';
 
 // js/missions-bars.js
+// (hud-kit)
 // The runtime of the two bar missions (js/missions-data-bars.js has their definitions and the games' pure logic):
 // js/missions.js merges BARS_FEATURES into its features. The rooms float above their doors like js/missions-gastro.js's
 // (its Room, geometry helpers, crowd, sounds and HUD style are reused here), with one merged geometry per room.
@@ -18,65 +22,43 @@ import {
 //    each station, the regulars gossiping at their tables.
 // The speech bubbles are a few DOM nodes pinned over people's heads. Everything is built on entry and disposed with the run.
 
-const setLoc = (node, s) => { if (node._src !== s) { node._src = s; setLocalizedText(node, s); } };
-
 const STYLE = `
-.br-bubble{position:fixed;left:0;top:0;z-index:38;max-width:min(240px,46vw);padding:6px 10px;border-radius:12px;background:#fffdf5;color:#221a10;font:600 12.5px/1.25 Inter,system-ui,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.4);pointer-events:none;will-change:transform}
-.br-bubble[hidden]{display:none!important}
-.br-bubble b{display:block;font-size:10.5px;font-weight:800;color:#a2482c}
-.br-chips{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:5px}
-.br-row{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;width:min(560px,calc(100vw - 12px))}
-.br-row[hidden],.br-temp[hidden]{display:none!important}
-.br-row.picks{grid-template-columns:repeat(3,1fr)}
-.br-row .gs-top{font-size:12px;justify-content:center}
-.br-row .gs-top.on{background:#e8913a;border-color:#ffd9a8;color:#201000;box-shadow:0 0 14px rgba(232,145,58,.7)}
-.br-row .gs-top:disabled{opacity:.38}
-.br-tickets{display:flex;gap:5px;justify-content:center;margin-top:5px;flex-wrap:wrap}
-.br-ticket{flex:0 1 auto;min-width:64px;padding:3px 7px 4px;border-radius:8px;background:rgba(255,255,255,.12);font-size:11.5px;font-weight:700}
-.br-ticket.front{background:#ffe14f;color:#201a00}
-.br-ticket i{display:block;height:4px;margin-top:3px;border-radius:2px;background:#3fbf6b;transform-origin:left}
-.br-temp{font:800 15px Inter,system-ui,sans-serif;margin-top:4px}
-@media (max-width:520px){.br-row .gs-top{font-size:11px;min-height:46px}.br-bubble{font-size:11.5px}}
+/* (what somebody at the bar says: paper, not glass) */
+.hud-tag.br-bubble { flex-direction: column; align-items: stretch; gap: 0; width: max-content; max-width: min(240px, 46vw); white-space: normal; transform: none; font-weight: 550; line-height: 1.25; color: #221a10; background: #fffdf5; } .hud-tag.br-bubble > b { font-size: var(--t-1); font-weight: 700; color: #a2482c; }
+.br-cards .hud-choice-row { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .br-cards.is-picks .hud-choice-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .br-cards .hud-pick { padding: 4px 6px; flex-direction: column; gap: 3px; text-align: center; } .is-compact .br-cards:not(.is-picks) .hud-choice-row { gap: 3px; } .is-compact .br-cards:not(.is-picks) .hud-pick { padding: 4px 0; font-size: var(--t-1); letter-spacing: -0.01em; }
+body.gs-indoor.is-compact.is-short:has(.br-cards:not([hidden])) #hud-dock { width: 560px; }
+.gs-chips.br-over { margin-bottom: 7px; }
+.br-ticket { min-width: 64px; padding: 3px 7px 4px; border-radius: 8px; background: var(--well); font-size: var(--t-1); font-weight: 650; } .br-ticket.front { background: var(--taxi); color: var(--taxi-ink); }
+.br-ticket i { display: block; height: 4px; margin-top: 3px; border-radius: 2px; background: var(--tone); transform-origin: left; }
 `;
-function addBarsStyle(run) {
-  addStyle(run);
-  const s = el('style');
-  s.textContent = STYLE;
-  document.head.append(s);
-  run.cleanups.push(() => s.remove());
-}
+function addBarsStyle(run) { addStyle(run); styleOnce('bars-css', STYLE); }
 
 // --- Speech bubbles over people's heads ------------------------------------------------------------------------------
 const _v = new THREE.Vector3();
 class Bubbles {
   constructor(run, count = 3) {
     this.items = Array.from({ length: count }, () => {
-      const node = el('div', 'br-bubble'), name = el('b'), text = el('span');
-      node.append(name, text);
-      node.hidden = true;
-      document.body.append(node);
-      run.cleanups.push(() => node.remove());
-      return { node, name, text, person: null, left: 0 };
+      const tag = hudTag(run, { className: 'br-bubble' });
+      return { tag, node: tag.node, person: null, left: 0 };
     });
   }
-  clear() { for (const b of this.items) { b.person = null; b.left = 0; b.node.hidden = true; } }
+  clear() { for (const b of this.items) { b.person = null; b.left = 0; b.tag.hide(); } }
   say(person, who, text, ttl = 3.4) {
     // the person's own bubble if they have one, else the free one, else the one nearest its end
     const free = this.items.find((b) => b.person === person) || this.items.find((b) => !b.person) || this.items.reduce((a, b) => (b.left < a.left ? b : a));
     free.person = person; free.left = ttl;
-    setLoc(free.name, who);
-    setLoc(free.text, text);
-    free.node.hidden = false;
+    free.tag.set({ big: who ? t(who) : '', text });
+    free.tag.at(-999, 0); // (its size is known once it stands in the page)
   }
   /** Pins each bubble over its person's head (`origin`: the room's origin) */
   update(dt, camera, origin) {
-    const W = window.innerWidth, H = window.innerHeight, top = H > W ? 122 : 64;
-    // (the mission panel stays readable: a bubble that would cover it goes below it)
-    const panel = this.items.some((b) => b.person) ? document.querySelector('.panel.mission')?.getBoundingClientRect() : null;
+    const W = window.innerWidth, H = window.innerHeight, top = 64;
+    // (the panels at the top stay readable: a bubble that would cover them goes below)
+    const panel = this.items.some((b) => b.person) ? document.getElementById('hud-top')?.getBoundingClientRect() : null;
     for (const b of this.items) {
       if (!b.person) continue;
       b.left -= dt;
-      if (b.left <= 0) { b.person = null; b.node.hidden = true; continue; }
+      if (b.left <= 0) { b.person = null; b.tag.hide(); continue; }
       _v.set(origin.x + b.person.x, origin.y + 1.86, origin.z + b.person.z).project(camera);
       if (_v.z > 1) { b.node.style.visibility = 'hidden'; continue; }
       b.node.style.visibility = '';
@@ -84,7 +66,7 @@ class Bubbles {
       const x = clamp((_v.x + 1) * 0.5 * W - bw / 2, 6, W - bw - 6);
       let y = clamp((1 - _v.y) * 0.5 * H - bh - 4, top, H - bh - 6);
       if (panel && x < panel.right && x + bw > panel.left && y < panel.bottom) y = panel.bottom + 6;
-      b.node.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+      b.tag.at(x, y);
     }
   }
 }
@@ -193,26 +175,13 @@ const nageln = {
   ownControls: (run) => !!run.ng?.room,
   setup(run) {
     addBarsStyle(run);
-    const hud = el('div', 'gs-hud');
-    hud.hidden = true;
-    const pop = el('div', 'gs-pop');
-    const card = el('div', 'gs-card');
-    const line = el('div'), chips = el('div', 'br-chips'), label = el('div');
-    const gauge = el('div', 'gs-gauge'), zone = el('span', 'gs-zone'), needle = el('span', 'gs-needle');
-    gauge.append(zone, needle);
-    card.append(line, chips, label, gauge);
-    const act = el('button', 'gs-act', 'Aim');
-    act.type = 'button';
-    hud.append(pop, card, act);
-    document.body.append(hud);
-    run.cleanups.push(() => hud.remove());
-    run.ng = { room: null, parts: null, crowd: null, rivals: {}, folk: [], bubbles: new Bubbles(run, 3), chatSeen: 0, seq: 0, swingSeq: 0, swingAge: 9, cheer: 0, cheerT: 0, gameShown: 0, chipKey: '', ui: { hud, pop, line, chips, label, gauge, zone, needle, act } };
-    run.listen(act, 'pointerdown', (e) => { e.preventDefault(); nageln.press(run); });
+    const chips = el('div', 'gs-chips br-over'), panel = missionPanel(run, { mult: false, stats: [{ id: 'game', label: msg('Game', 'Partie') }, { id: 'round', label: msg('Round', 'Runde') }, { id: 'wins', label: msg('Won', 'Gewonnen') }], hidden: true });
+    run.ng = { room: null, parts: null, crowd: null, rivals: {}, folk: [], bubbles: new Bubbles(run, 3), chatSeen: 0, seq: 0, swingSeq: 0, swingAge: 9, cheer: 0, cheerT: 0, gameShown: 0, chipKey: '', ui: { panel, chips, gauge: gaugePanel(run, chips) } };
   },
   reset(run) {
     const ng = run.ng;
     ng.room?.dispose(); ng.room = null;
-    ng.ui.hud.hidden = true;
+    ng.ui.panel.root.hidden = true; ng.ui.gauge.hide();
     ng.offKeys?.(); ng.offKeys = null;
     ng.bubbles.clear();
     Object.assign(ng, { chatSeen: 0, seq: 0, swingSeq: 0, swingAge: 9, cheer: 0, cheerT: 0, gameShown: 0, chipKey: '' });
@@ -244,11 +213,11 @@ const nageln = {
     ng.folk = ng.crowd.people.filter((p) => !NAGELN_RIVALS[p.id]);
     run.state.game = createNageln(23);
     run.state.inside = true;
-    ng.ui.hud.hidden = false;
-    // the one button in the key bar and on the gamepad's A (the keys themselves: key() above; the touch screens tap the HUD's button)
+    ng.ui.panel.root.hidden = false;
+    // the one button (the keys themselves: key() above)
     ng.offKeys?.();
     const ngJump = run.button('up', null); // (the gamepad's A is the mission's now: no jump, js/gamepad-controls.js)
-    const ngLayer = run.actions([{ id: 'nageln-hit', label: 'aim, then strike in the green', keys: ['Space', 'Enter'], kbd: ['Space'], keyboard: false, pad: 'a', touch: false, run: () => nageln.press(run) }]);
+    const ngLayer = run.actions([{ id: 'nageln-hit', role: 'act', kind: 'hold', label: 'aim, then strike in the green', touchLabel: () => ng.button || '…', icon: 'i-hand', keyboard: false, run: (on) => { if (on) nageln.press(run); } }]);
     ng.offKeys = () => { ngLayer(); ngJump(); };
   },
   update(run, ctx, dt) {
@@ -265,7 +234,7 @@ const nageln = {
       blip(run, g.swing.kind === 'bent' || g.swing.kind === 'miss' ? 'bad' : 'pock');
     }
     if (g.cheer !== ng.cheer) { ng.cheer = g.cheer; ng.cheerT = 1.5; }
-    if (g.last && g.last.seq !== ng.seq) { ng.seq = g.last.seq; flashPop(ng.ui.pop, g.last); if (g.last.good) blip(run, 'good'); }
+    if (g.last && g.last.seq !== ng.seq) { ng.seq = g.last.seq; flashPop(null, g.last); if (g.last.good) blip(run, 'good'); }
     drainChat(g, ng, (c) => {
       const person = c.who === 'crowd' ? ng.folk[c.seq % ng.folk.length] : ng.rivals[c.who];
       if (person) ng.bubbles.say(person, person.name, c.text);
@@ -273,7 +242,7 @@ const nageln = {
   },
   after(run, ctx, dt) {
     const ng = run.ng;
-    if (!live(run)) ng.ui.hud.hidden = true;
+    if (!live(run)) { ng.ui.panel.root.hidden = true; ng.ui.gauge.hide(); }
     if (!ng.room || run.phase === 'aborted') { ng.bubbles.clear(); return; }
     const g = run.state.game;
     if (!g) return;
@@ -313,20 +282,16 @@ const nageln = {
     ng.bubbles.update(dt, ctx.camera, ng.room.origin);
     // the HUD
     const gauge = nagelnGauge(g), ui = ng.ui;
-    setLoc(ui.line, nagelnLine(g));
-    setLoc(ui.label, gauge.label);
+    if (live(run)) {
+      ui.panel.update(dt, { points: nagelnScore(g), stats: { game: `${g.gameNo}/${NAGELN.games}`, round: String(g.round), wins: String(g.wins) } });
+      ui.gauge.show(gauge);
+    }
+    if (ng.button !== gauge.button) { ng.button = gauge.button; run.hooks.actions?.notify(); }
     const key = `${g.gameNo}/${g.turn}/${g.players.map((p) => `${p.left.toFixed(1)}${p.bent ? 'b' : ''}`).join('/')}`;
     if (key !== ng.chipKey) {
       ng.chipKey = key;
       ui.chips.replaceChildren(...g.players.map((p, i) => el('span', `gs-chip${i === g.turn ? ' next' : ''}`, `${t(p.name)} ${p.left.toFixed(1)} cm${p.bent ? ' ⤴' : ''}`)));
     }
-    ui.gauge.toggleAttribute('data-off', gauge.value === null);
-    if (gauge.value !== null) {
-      ui.zone.style.left = `${gauge.lo * 100}%`; ui.zone.style.width = `${(gauge.hi - gauge.lo) * 100}%`;
-      ui.needle.style.left = `${gauge.value * 100}%`;
-    }
-    ui.act.disabled = !gauge.button;
-    setLoc(ui.act, gauge.button || '…');
   },
   /** One hammer: over your nail while you aim and raise it, else in the hand of whoever's turn it is */
   poseHammer(ng, g, n) {
@@ -443,42 +408,16 @@ const barista = {
   ownControls: (run) => !!run.br?.room,
   setup(run) {
     addBarsStyle(run);
-    const hud = el('div', 'gs-hud gs-pizza');
-    hud.hidden = true;
-    const pop = el('div', 'gs-pop');
-    const card = el('div', 'gs-card');
-    const line = el('div'), tickets = el('div', 'br-tickets'), label = el('div'), temp = el('div', 'br-temp');
-    temp.hidden = true;
-    const gauge = el('div', 'gs-gauge'), zone = el('span', 'gs-zone'), needle = el('span', 'gs-needle');
-    gauge.append(zone, needle);
-    card.append(line, tickets, label, temp, gauge);
-    const row = el('div', 'br-row'), picks = el('div', 'br-row picks');
-    picks.hidden = true;
-    const buttons = {};
-    STATIONS.forEach((id, i) => {
-      const b = el('button', 'gs-top');
-      b.type = 'button';
-      b.append(el('span', null, STATION_INFO[id].button), el('kbd', null, String(i + 1)));
-      run.listen(b, 'pointerdown', (e) => { e.preventDefault(); barista.press(run, id); });
-      row.append(b);
-      buttons[id] = b;
-    });
-    [...DRINKS.map((d) => [d.id, d.name]), ['ask', 'Ask again']].forEach(([id, name], i) => {
-      const b = el('button', 'gs-top');
-      b.type = 'button';
-      b.append(el('span', null, name), el('kbd', null, String(i + 1)));
-      run.listen(b, 'pointerdown', (e) => { e.preventDefault(); barista.pick(run, id); });
-      picks.append(b);
-    });
-    hud.append(pop, card, row, picks);
-    document.body.append(hud);
-    run.cleanups.push(() => hud.remove());
-    run.br = { room: null, parts: null, crowd: null, people: {}, bubbles: new Bubbles(run, 3), chatSeen: 0, seq: 0, ticketKey: '', ui: { hud, pop, line, tickets, label, temp, gauge, zone, needle, row, picks, buttons } };
+    const tickets = el('div', 'gs-chips br-over'), panel = missionPanel(run, { mult: false, stats: [{ id: 'order', label: msg('Order', 'Bestellung') }, { id: 'lost', label: msg('Walked out', 'Gegangen') }], hidden: true });
+    const gauge = gaugePanel(run, tickets), cards = choiceCards(run, { onPick: (id) => (run.state?.game?.step === 'pick' ? barista.pick(run, id) : barista.press(run, id)) });
+    cards.root.classList.add('br-cards');
+    const items = STATIONS.map((id, i) => ({ id, label: STATION_INFO[id].button, key: String(i + 1) })), picks = [...DRINKS.map((d) => [d.id, d.name]), ['ask', 'Ask again']].map(([id, label], i) => ({ id, label, key: String(i + 1) }));
+    run.br = { room: null, parts: null, crowd: null, people: {}, bubbles: new Bubbles(run, 3), chatSeen: 0, seq: 0, ticketKey: '', ui: { panel, tickets, gauge, cards, items, picks, show(on) { panel.root.hidden = !on; if (!on) { gauge.hide(); cards.hide(); } } } };
   },
   reset(run) {
     const br = run.br;
     br.room?.dispose(); br.room = null;
-    br.ui.hud.hidden = true;
+    br.ui.show(false);
     br.offKeys?.(); br.offKeys = null;
     br.bubbles.clear();
     Object.assign(br, { chatSeen: 0, seq: 0, ticketKey: '' });
@@ -526,14 +465,14 @@ const barista = {
     br.people = Object.fromEntries(br.crowd.people.map((p) => [p.id, p]));
     run.state.game = createBarista(31);
     run.state.inside = true;
-    br.ui.hud.hidden = false;
+    br.ui.show(true);
     // the stations' keys in the key bar, the station at work on Space and the gamepad's A (the keys themselves: key()
     // above; the touch screens tap the HUD's buttons)
     br.offKeys?.();
     const brJump = run.button('up', null); // (the gamepad's A is the mission's now: no jump, js/gamepad-controls.js)
     const brLayer = run.actions([
       { kind: 'hint', kbd: ['1-6'], label: 'a station · the usual: the drink' },
-      { id: 'barista-act', label: 'the station at work: stop in the green', keys: ['Space', 'Enter'], kbd: ['Space'], keyboard: false, pad: 'a', touch: false, run: () => barista.press(run, null) }
+      { id: 'barista-act', role: 'act', label: 'the station at work: stop in the green', keyboard: false, touch: false, run: () => barista.press(run, null) }
     ]);
     br.offKeys = () => { brLayer(); brJump(); };
   },
@@ -543,7 +482,7 @@ const barista = {
     const g = run.state?.game;
     if (!br.room || !g) return;
     baristaStep(g, dt);
-    if (g.last && g.last.seq !== br.seq) { br.seq = g.last.seq; flashPop(br.ui.pop, g.last); if (g.last.good) blip(run, 'good'); else blip(run, 'bad'); }
+    if (g.last && g.last.seq !== br.seq) { br.seq = g.last.seq; flashPop(null, g.last); if (g.last.good) blip(run, 'good'); else blip(run, 'bad'); }
     drainChat(g, br, (c) => {
       const person = br.people[c.who];
       if (person) br.bubbles.say(person, person.name, c.text, 3.8);
@@ -551,7 +490,7 @@ const barista = {
   },
   after(run, ctx, dt) {
     const br = run.br;
-    if (!live(run)) br.ui.hud.hidden = true;
+    if (!live(run)) br.ui.show(false);
     if (!br.room || run.phase === 'aborted') { br.bubbles.clear(); return; }
     const g = run.state.game;
     if (!g) return;
@@ -570,24 +509,15 @@ const barista = {
     br.bubbles.update(dt, ctx.camera, br.room.origin);
     // the HUD
     const ui = br.ui, gauge = baristaGauge(g);
-    setLoc(ui.line, orderText(g));
-    setLoc(ui.label, gauge.label);
-    ui.temp.hidden = gauge.temp === null;
-    if (gauge.temp !== null) ui.temp.textContent = `${gauge.temp} °C`;
-    ui.gauge.toggleAttribute('data-off', gauge.value === null);
-    if (gauge.value !== null) {
-      ui.zone.style.left = `${gauge.lo * 100}%`; ui.zone.style.width = `${(gauge.hi - gauge.lo) * 100}%`;
-      ui.needle.style.left = `${gauge.value * 100}%`;
-    }
-    const picking = g.step === 'pick';
-    ui.row.hidden = picking;
-    ui.picks.hidden = !picking;
-    const stations = g.work ? drinkById(g.work.guest.drink).stations : [];
-    for (const id of STATIONS) {
-      const b = ui.buttons[id], on = g.step === id;
-      b.classList.toggle('on', on);
-      b.disabled = !on;
-      b.style.visibility = !g.work || picking || stations.includes(id) ? '' : 'hidden';
+    const picking = g.step === 'pick', stations = g.work ? drinkById(g.work.guest.drink).stations : [];
+    if (live(run)) {
+      ui.panel.update(dt, { points: baristaScore(g), stats: { order: `${Math.min(g.served + g.lost + 1, RUSH.length)}/${RUSH.length}`, lost: { text: String(g.lost), tone: g.lost ? 'bad' : '' } } });
+      ui.gauge.show(gauge.temp === null ? gauge : { ...gauge, label: `${t(gauge.label)} · ${gauge.temp} °C` });
+      ui.cards.root.classList.toggle('is-picks', picking);
+      // (the stations: the one at work, those this drink wants after it, the others away)
+      for (const o of ui.items) { o.disabled = g.step !== o.id; o.state = o.disabled ? '' : 'on'; }
+      ui.cards.show({ items: picking ? ui.picks : ui.items });
+      ui.items.forEach((o, i) => { const b = ui.cards.root.lastChild.children[i], away = !picking && g.work && !stations.includes(o.id) ? 'hidden' : ''; if (b && b.style.visibility !== away) b.style.visibility = away; });
     }
     // the tickets, with what each guest's patience has left
     const shown = g.queue.slice(0, 4);
@@ -607,7 +537,7 @@ const barista = {
       if (!bar) return;
       const k = clamp(guest.left / BARISTA.patience, 0, 1);
       bar.style.transform = `scaleX(${k.toFixed(3)})`;
-      bar.style.background = k > 0.45 ? '#3fbf6b' : k > 0.2 ? '#f2b632' : '#e8391f';
+      bar.dataset.tone = k > 0.45 ? 'ok' : k > 0.2 ? 'gold' : 'bad';
     });
   },
   /** The cup under the machine or by the jug and how full it is, the stream, the steam, the marker on the station */
