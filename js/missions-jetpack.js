@@ -1,4 +1,5 @@
 // js/missions-jetpack.js
+// (hud-kit)
 // The runtime of js/missions-data-jetpack.js, as a feature of js/missions.js (JETPACK_FEATURES, merged into its FEATURES):
 //   jetpack — the flight: the controllers' personDriver steps the flight model (W/S lean and brake, A/D turn, Space climbs,
 //             Q sinks; a touch screen: the stick and the two buttons) and places the walker; their personPoser stands it
@@ -8,69 +9,27 @@
 //             next one bright with a beam down to the ground, the later ones faint), the pads painted on the ground and
 //             the pit crew's fuel drums, its green column of light over the roofs while the tank wants filling, the hose
 //             and a ring of light rising round the pilot while it fills, the pack's roar and the pump's ticking, and the
-//             HUD at the bottom: the pit crew's way and distance (or the filling tank), the tank, the height over the
-//             ground, the climb, the gates.
+//             panel: the height over the ground, the climb, the gates, the tank, the pit crew's way and distance.
 //             The houses are solid (the controllers' floor plans): a wall stops the flight, a roof can be landed on.
 // The camera is the chase camera following the walker. Everything goes with the run's group and its cleanups.
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
-import { t } from './i18n.js';
 import { ParticleBatch } from './missions-fx.js';
 import { poseHarness, bonePoint, walkerShadow, saveWalker, restoreWalker } from './missions-paraglide.js';
+import { jumpHints } from './missions-ice.js';
 import { drapeRing, RING_DEPTH } from './missions-props.js';
 import { JP, GATES, PAD, START, TOWN_GATES, stepJet, gatePoint, coursePoints, jetWorld } from './missions-data-jetpack.js';
-import { el } from './dom.js';
+import { hudSay, missionPanel } from './hud-kit.js';
 import { msg } from './messages.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const touch = () => !!globalThis.document?.body?.classList.contains('touch-enabled');
-const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
 
-const STYLE = `
-.jp-hud { position: fixed; left: 50%; bottom: max(54px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12;
-  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 14px; pointer-events: none; font-size: 12px; }
-.jp-hud[hidden] { display: none; }
-.jp-row { display: flex; gap: 14px; align-items: flex-end; }
-.jp-cell { display: flex; flex-direction: column; align-items: center; min-width: 54px; }
-.jp-k { font-size: 10px; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
-.jp-v { white-space: nowrap; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.jp-v.is-up { color: #5be08c; } .jp-v.is-down { color: #8fd3ff; }
-.jp-tank { display: flex; align-items: center; gap: 8px; }
-.jp-bar { position: relative; width: 250px; height: 12px; border-radius: 6px; background: rgba(255,255,255,0.14); overflow: hidden; }
-.jp-bar span { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: 0 50%; background: #ffb02e; }
-.jp-bar.is-low span { background: #ff5a3c; } .jp-bar.is-filling span { background: #5be08c; }
-.jp-pct { min-width: 44px; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
-.jp-bar.is-low + .jp-pct { color: #ff8a6b; }
-.jp-flash { font-size: 15px; font-weight: 800; min-height: 18px; color: #ffc83d; }
-.jp-call { display: flex; align-items: center; gap: 8px; padding: 3px 12px; border-radius: 999px; background: rgba(91,224,140,0.16);
-  border: 1px solid rgba(91,224,140,0.55); color: #8ff0b2; font-size: 16px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.jp-call[hidden] { display: none; }
-.jp-call i { display: inline-block; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent;
-  border-bottom: 14px solid currentColor; font-style: normal; }
-.jp-call.is-filling { background: rgba(91,224,140,0.3); color: #d9ffe6; font-size: 19px; animation: jp-pulse 0.8s ease-in-out infinite alternate; }
-.jp-call.is-filling i { display: none; }
-.jp-call.is-low { background: rgba(255,90,60,0.2); border-color: rgba(255,90,60,0.6); color: #ffb39e; }
-.jp-bar.is-filling { height: 16px; box-shadow: 0 0 10px rgba(91,224,140,0.75); animation: jp-pulse 0.8s ease-in-out infinite alternate; }
-@keyframes jp-pulse { from { opacity: 0.78; } to { opacity: 1; } }
-body.touch-enabled .jp-hud { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--touch-clear, 200px)); }
-@media (max-width: 820px) {
-  .jp-hud { padding: 6px 8px; gap: 4px; }
-  .jp-row { gap: 8px; } .jp-cell { min-width: 42px; } .jp-v { font-size: 15px; } .jp-k { font-size: 8px; letter-spacing: 0.02em; }
-  .jp-bar { width: 170px; } .jp-call { font-size: 13px; } .jp-call.is-filling { font-size: 15px; }
-  body.touch-enabled .jp-hud { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 178px); }
-}
-`;
-function ensureStyle() {
-  if (document.getElementById('jp-style')) return;
-  const s = document.createElement('style');
-  s.id = 'jp-style';
-  s.textContent = STYLE;
-  document.head.append(s);
-}
+const ARROWS = ['↑', '↖', '←', '↙', '↓', '↘', '→', '↗']; // (where the pit crew lies, seen from the pilot)
 
 // --- The pack ----------------------------------------------------------------------------------------------------------------
 // In the chest's frame (the PersonRig's chest joint: +y up the spine, +z forward, +x the pilot's left): the frame and the
@@ -296,10 +255,9 @@ const jetpack = {
   // (the game's key hints give way to the flight's own; a touch screen keeps its stick, the steering)
   ownControls: (run) => !!run.state?.flight && !touch(),
   setup(run) {
-    ensureStyle();
     const cm = run.hooks.controllerManager, person = cm.entities.person;
     const jp = run.jp = {
-      ...buildPack(), ...buildGates(run), roar: new Roar(run.hooks.audio), time: 0, hudT: 0, flashT: 0, lean: 0, roll: 0, steamAcc: 0,
+      ...buildPack(), ...buildGates(run), roar: new Roar(run.hooks.audio), time: 0, hudT: 0, lean: 0, roll: 0, steamAcc: 0,
       pose: { head: new THREE.Vector3(), headQ: new THREE.Quaternion(), pelvis: new THREE.Vector3(), pelvisQ: new THREE.Quaternion() },
       saved: saveWalker(person)
     };
@@ -325,29 +283,15 @@ const jetpack = {
     person.label = 'Jetpack';
     person.topSpeedKmh = 110;
     run.vehiclePanel({ label: 'Jetpack', topSpeedKmh: 110 }); // (the cluster at the bottom right, js/main.js)
-    // the HUD: the tank over the numbers
-    const hud = el('div', 'panel jp-hud');
-    const cell = (key) => { const c = el('div', 'jp-cell'), v = el('span', 'jp-v', '–'); c.append(el('span', 'jp-k', t(key)), v); return { c, v }; };
-    const ui = jp.ui = { hud, agl: cell('Above ground'), climb: cell('Climb'), gate: cell('Gates'), pen: cell('Penalty'), bar: el('div', 'jp-bar'), fill: el('span'), pct: el('span', 'jp-pct', '100 %'), flash: el('div', 'jp-flash'),
-      call: el('div', 'jp-call'), callArrow: el('i'), callText: el('span') };
-    ui.bar.append(ui.fill);
-    ui.call.append(ui.callArrow, ui.callText);
-    ui.call.hidden = true;
-    const tank = el('div', 'jp-tank');
-    tank.append(el('span', 'jp-k', t('Tank')), ui.bar, ui.pct);
-    const row = el('div', 'jp-row');
-    row.append(ui.agl.c, ui.climb.c, ui.gate.c, ui.pen.c);
-    hud.append(ui.flash, ui.call, tank, row);
-    hud.hidden = true;
-    document.body.append(hud);
-    run.hints([[['Space'], 'climb'], [['Q'], 'sink'], [['W'], 'forward'], [['S'], 'brake'], [['A', 'D'], 'turn']]);
+    // the panel: the numbers, the tank, the way to the pit crew
+    jp.panel = missionPanel(run, { points: false, hidden: true, road: 1, rows: [{ id: 'tank', label: 'Tank' }], stats: [{ id: 'agl', label: 'Above ground', unit: 'm' }, { id: 'climb', label: 'Climb' }, { id: 'gate', label: 'Gates' }, { id: 'pen', label: 'Penalty' }] });
+    jumpHints(run, [[['Space'], 'climb'], [['Q'], 'sink'], [['W'], 'forward'], [['S'], 'brake'], [['A', 'D'], 'turn']], true);
     run.button('up', 'Climb');
     run.button('down', 'Sink');
     // the walker is the pilot: driven and posed by the flight
     cm.personDriver = (dt) => jetpack.drive(run, dt, cm);
     cm.personPoser = (dt, p) => jetpack.pose(run, dt, p, cm);
     run.cleanups.push(() => {
-      hud.remove();
       jp.roar.stop();
       restoreWalker(cm, person, jp.saved);
       person.slopePitch = 0;
@@ -355,8 +299,7 @@ const jetpack = {
   },
   reset(run) {
     const jp = run.jp, cs = run.hooks.cameraSystem;
-    jp.lean = jp.roll = 0; jp.flashT = 0;
-    jp.ui.flash.textContent = '';
+    jp.lean = jp.roll = 0;
     const person = run.hooks.controllerManager.entities.person;
     person.rig.placed = false;
     person.chaseDistance = 7; person.chaseHeight = 2.6; person.cameraTargetOffset.y = -0.9; person.slopePitch = 0;
@@ -406,12 +349,12 @@ const jetpack = {
   event(run, f, e) {
     const jp = run.jp;
     if (e === 'gate') { jetpack.flash(run, msg('Gate {n}/{of}', 'Tor {n}/{of}', { n: f.gate, of: GATES.length })); jp.roar.blip(660, 990); run.hooks.actions?.notify?.(); }
-    else if (e === 'tumble') { jetpack.flash(run, 'Too fast: a tumble! +10 s'); jp.roar.blip(300, 120, 0.3, 0.1); }
-    else if (e === 'bump') { jetpack.flash(run, 'A wall! +3 s'); jp.roar.blip(220, 110, 0.2, 0.1); }
-    else if (e === 'refuelled') { jetpack.flash(run, 'Tank full: go!'); jp.roar.blip(520, 1040, 0.25); }
-    else if (e === 'dry') { jetpack.flash(run, 'The tank is dry!'); jp.roar.blip(400, 90, 0.6, 0.1); }
+    else if (e === 'tumble') { jetpack.flash(run, 'Too fast: a tumble! +10 s', 'bad'); jp.roar.blip(300, 120, 0.3, 0.1); }
+    else if (e === 'bump') { jetpack.flash(run, 'A wall! +3 s', 'bad'); jp.roar.blip(220, 110, 0.2, 0.1); }
+    else if (e === 'refuelled') { jetpack.flash(run, 'Tank full: go!', 'ok'); jp.roar.blip(520, 1040, 0.25); }
+    else if (e === 'dry') { jetpack.flash(run, 'The tank is dry!', 'bad'); jp.roar.blip(400, 90, 0.6, 0.1); }
   },
-  flash(run, text) { run.jp.ui.flash.textContent = t(text); run.jp.flashT = 2.2; },
+  flash(run, text, tone = 'gold') { hudSay(text, tone, 2.2); },
   /** The controllers' personPoser: walking on the ground; in the air upright under the thrust, leaning into the flight */
   pose(run, dt, p, cm) {
     const jp = run.jp, f = run.state?.flight, rig = p.rig;
@@ -479,7 +422,6 @@ const jetpack = {
     jetpack.pads(run, f, dt);
     jp.steam.update(dt, ctx.camera);
     jp.roar.update(air ? f.thrust : 0);
-    if (jp.flashT > 0) { jp.flashT -= dt; if (jp.flashT <= 0) jp.ui.flash.textContent = ''; }
   },
   /** The pads' columns of light, and the filling: the hose, the rising ring, the pump's ticking */
   pads(run, f, dt) {
@@ -517,40 +459,30 @@ const jetpack = {
     if (jp.pumpT <= 0) { jp.pumpT = 0.2; jp.roar.blip(260 + f.fuel * 5, 230 + f.fuel * 5, 0.06, 0.035); }
   },
   after(run, ctx, dt) {
-    const jp = run.jp, f = run.state?.flight, ui = jp.ui;
-    const show = !!f && (live(run) || run.phase === 'done');
-    ui.hud.hidden = !show;
+    const jp = run.jp, f = run.state?.flight, show = !!f && (live(run) || run.phase === 'done');
+    if (jp.panel.root.hidden === show) jp.panel.root.hidden = !show;
     if (!show) { if (!live(run)) jp.roar.update(0); return; }
     // (the numbers ten times a second: no layout every frame)
     jp.hudT -= dt;
     if (jp.hudT > 0) return;
     jp.hudT = 0.1;
-    ui.fill.style.transform = `scaleX(${clamp(f.fuel / 100, 0, 1).toFixed(3)})`;
-    ui.bar.classList.toggle('is-low', f.fuel < 20 && !f.refuelling);
-    ui.bar.classList.toggle('is-filling', !!f.refuelling);
-    setText(ui.pct, `${Math.round(f.fuel)} %`);
-    // the pit crew: the tank filling, or which way and how far while it wants filling
-    if (f.refuelling) {
-      ui.call.hidden = false;
-      ui.call.className = 'jp-call is-filling';
-      setText(ui.callText, `${t('Refuelling')} ${Math.round(f.fuel)} %`);
-    } else if (!f.refuelled && (f.gate >= TOWN_GATES || f.fuel < 30)) {
-      // (over the town a low tank can fill at the start's drums too: the nearer of the two)
+    // the pit crew: which way and how far while the tank wants filling (over the town a low tank can fill at the start's
+    // drums too: the nearer of the two)
+    let road = null;
+    if (!f.refuelling && !f.refuelled && (f.gate >= TOWN_GATES || f.fuel < 30)) {
       const dPad = Math.hypot(PAD.x - f.x, PAD.z - f.z), dStart = Math.hypot(START.x - f.x, START.z - f.z);
-      const s = f.gate < TOWN_GATES && dStart < dPad ? START : PAD, d = s === START ? dStart : dPad;
-      ui.call.hidden = false;
-      ui.call.className = f.fuel < 20 ? 'jp-call is-low' : 'jp-call';
-      setText(ui.callText, `${t('Pit crew')} · ${fmtDist(d)}`);
-      const rel = wrap(Math.atan2(s.x - f.x, s.z - f.z) - f.heading);
-      ui.callArrow.style.transform = `rotate(${(-rel).toFixed(2)}rad)`;
-    } else ui.call.hidden = true;
-    setText(ui.agl.v, `${Math.max(0, Math.round(f.agl))} m`);
-    const vy = f.phase === 'air' ? f.vy : 0;
-    setText(ui.climb.v, `${vy >= 0 ? '+' : '−'}${Math.abs(vy).toFixed(1)}`);
-    ui.climb.v.classList.toggle('is-up', vy > 0.5);
-    ui.climb.v.classList.toggle('is-down', vy < -0.5);
-    setText(ui.gate.v, `${Math.min(f.gate, GATES.length)}/${GATES.length}`);
-    setText(ui.pen.v, f.penaltyMs ? `+${Math.round(f.penaltyMs / 1000)} s` : '–');
+      const s = f.gate < TOWN_GATES && dStart < dPad ? START : PAD, rel = wrap(Math.atan2(s.x - f.x, s.z - f.z) - f.heading);
+      road = [{ sign: ARROWS[(Math.round(rel / (Math.PI / 4)) + 8) % 8], tone: f.fuel < 20 ? 'bad' : 'ok', text: 'Pit crew', far: fmtDist(s === START ? dStart : dPad) }];
+    }
+    const vy = f.phase === 'air' ? f.vy : 0, low = f.fuel < 20 && !f.refuelling;
+    jp.panel.update(dt, {
+      road,
+      rows: { tank: { label: f.refuelling ? 'Refuelling' : 'Tank', f: f.fuel / 100, tone: f.refuelling ? 'ok' : low ? 'bad' : 'gold', low, text: `${Math.round(f.fuel)} %` } },
+      stats: {
+        agl: String(Math.max(0, Math.round(f.agl))), climb: { text: `${vy >= 0 ? '+' : '−'}${Math.abs(vy).toFixed(1)}`, tone: vy > 0.5 ? 'ok' : vy < -0.5 ? 'info' : '' },
+        gate: `${Math.min(f.gate, GATES.length)}/${GATES.length}`, pen: f.penaltyMs ? { text: `+${Math.round(f.penaltyMs / 1000)} s`, tone: 'bad' } : null
+      }
+    });
   },
   teardown(run) { run.jp?.roar.stop(); }
 };

@@ -362,7 +362,7 @@ export const JETPACK_MISSION = {
           // (standing on the pad: its column of light out of the way of the pilot and the crew's drums)
           target: onPad ? null : { x: PAD.x, z: PAD.z, r: PAD.r, style: 'pad' },
           // (on the pad: the crew at work, nothing to do but wait; the green column and the HUD show the way there)
-          hint: onPad ? (f.refuelling ? 'Stay on the pad: the crew fills the tank' : null) : f.phase === 'ground' ? (f.fuel <= 0 ? 'The tank is dry: walk over to the pit crew' : 'Not on the pad: Space, and hop over') : f.fuel < 20 ? 'The tank is nearly dry!' : d < 60 && f.speed > JP.tumbleSpeed ? 'Slow down for the landing: S' : d < 60 ? 'Over the pad: hold Q to sink and touch down' : 'Follow the green column of light to the pit crew'
+          hint: onPad ? (f.refuelling ? 'Stay on the pad: the crew fills the tank' : null) : f.phase === 'ground' ? (f.fuel <= 0 ? 'The tank is dry: walk over to the pit crew' : 'Not on the pad: Space, and hop over') : f.fuel < 20 ? 'The tank is nearly dry!' : d < 60 && f.speed > JP.tumbleSpeed ? msg('Slow down for the landing (S)', 'Für die Landung abbremsen (S)') : d < 60 ? 'Over the pad: hold Q to sink and touch down' : 'Follow the green column of light to the pit crew'
         };
       }
     },
@@ -392,7 +392,7 @@ export const JETPACK_MISSION = {
           progress: null,
           text: msg('{d} to the terrace · tank {pct} %', '{d} bis zur Terrasse · Tank {pct} %', { d: fmtDist(d), pct: Math.round(f.fuel) }),
           target: { x: TERRACE.x, z: TERRACE.z, r: TERRACE.r, style: 'pad' },
-          hint: f.phase === 'ground' ? (f.fuel <= 0 ? 'The tank is dry: walk onto the terrace' : 'Not on the terrace: Space, and hop over') : f.fuel < 20 ? 'The tank is nearly dry!' : d < 60 && f.speed > JP.tumbleSpeed ? 'Slow down for the landing: S' : d < 60 ? 'Over the terrace: hold Q to sink and touch down' : null
+          hint: f.phase === 'ground' ? (f.fuel <= 0 ? 'The tank is dry: walk onto the terrace' : 'Not on the terrace: Space, and hop over') : f.fuel < 20 ? 'The tank is nearly dry!' : d < 60 && f.speed > JP.tumbleSpeed ? msg('Slow down for the landing (S)', 'Für die Landung abbremsen (S)') : d < 60 ? 'Over the terrace: hold Q to sink and touch down' : null
         };
       }
     }

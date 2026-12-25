@@ -6,7 +6,7 @@
 //    app, from the road below the Flüelapass (2333 m). The one mission whose clock moves: the dawn advances with the climb and
 //    with the time taken, whichever is further, and the sun comes up when it comes up. On the summit first: you watch it rise.
 //  - joeriseen: from the Wägerhus over the Jöriflüelafurgga to the Jöriseen, on the OSM paths, in daylight.
-// How they are walked: a steady pace keeps up all day; a quicker one (Space) is paid for with breath (js/missions-data-tour.js).
+// How they are walked: a steady pace keeps up all day; a quicker one (Shift) is paid for with breath (js/missions-data-tour.js).
 // Beside the path the steep ground is loose: slower, and pushed there it slides away under you. So the shortcuts between the
 // zigzags (`cuts`, a stone man at either end) are for the steady, the path for the quick. The ibex and the chamois stay
 // where they are if you go by them at a steady pace; on the Schwarzhorn the ibex above the path kick stones loose.
@@ -338,7 +338,10 @@ export const SCHWARZHORN_CUTS = [[1890, 1990], [3250, 3660]];
 export const SCHWARZHORN_MISSION = {
   id: 'schwarzhorn-sunrise',
   title: 'Sunrise on the Flüela Schwarzhorn',
-  intro: 'Before five in the morning on the road below the Flüelapass, 2333 m. The sun comes up in a good nine minutes, and you want to be on the summit before it: 3146 m. Follow the red and white waymarks with your headlamp. Hold Space to go quicker for as long as your breath lasts; it comes back at a steady pace, and quicker standing.',
+  get intro() {
+    return msg('Before five in the morning on the road below the Flüelapass, 2333 m. The sun comes up in a good nine minutes, and you want to be on the summit before it: 3146 m. Follow the red and white waymarks with your headlamp. Hold Shift to go quicker for as long as your breath lasts; it comes back at a steady pace, and quicker standing.',
+      'Vor fünf Uhr morgens auf der Strasse unter dem Flüelapass, 2333 m. In gut neun Minuten geht die Sonne auf, und du willst vor ihr auf dem Gipfel sein: 3146 m. Folge mit der Stirnlampe den weiss-rot-weissen Markierungen. Mit Shift gehst du schneller, solange der Atem reicht; er kommt im ruhigen Schritt zurück, und schneller im Stehen. Steinmännchen zeigen drei Abkürzungen gerade hinauf: kürzer, aber lose, nur für einen ruhigen Schritt.');
+  },
   mode: 'person',
   season: 'summer',
   time: 'predawn',
@@ -387,7 +390,10 @@ export const JOERISEEN_CUTS = [[360, 720], [1380, 1790], [3100, 3430]];
 export const JOERISEEN_MISSION = {
   id: 'joeriseen',
   title: 'The hike to the Jöriseen',
-  intro: 'A clear day at the Wägerhus on the Flüelastrasse, and behind the ridge a score of small lakes under the Jörigletscher. Follow the red and white waymarks up and over; the quicker you are, the more you score. Hold Space to go quicker for as long as your breath lasts; it comes back at a steady pace, and quicker standing. Stone men mark three shortcuts straight up: shorter, but loose, for a steady step only.',
+  get intro() {
+    return msg('A clear day at the Wägerhus on the Flüelastrasse, and behind the ridge a score of small lakes under the Jörigletscher. Follow the red and white waymarks up and over; the quicker you are, the more you score. Hold Shift to go quicker for as long as your breath lasts; it comes back at a steady pace, and quicker standing. Stone men mark three shortcuts straight up: shorter, but loose, for a steady step only.',
+      'Ein klarer Tag beim Wägerhus an der Flüelastrasse, und hinter dem Grat liegen rund zwanzig kleine Seen unter dem Jörigletscher. Folge den weiss-rot-weissen Markierungen hinauf und hinüber; je schneller, desto mehr Punkte. Mit Shift gehst du schneller, solange der Atem reicht; er kommt im ruhigen Schritt zurück, und schneller im Stehen. Steinmännchen zeigen drei Abkürzungen gerade hinauf: kürzer, aber lose, nur für einen ruhigen Schritt.');
+  },
   mode: 'person',
   season: 'summer',
   time: 'midday',

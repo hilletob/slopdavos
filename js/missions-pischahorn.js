@@ -23,6 +23,7 @@ import {
 import { createPlanPanel, createTourHud } from './missions-pischahorn-hud.js';
 
 // js/missions-pischahorn.js
+// (hud-kit)
 // The runtime of the ski tour on the Pischahorn (js/missions-data-pischahorn.js has the rules, js/missions-pischahorn-hud.js the
 // panels). PISCHAHORN_FEATURES, merged into js/missions.js FEATURES:
 //   pischahorn  the player's own figure in touring clothes and Flurina (js/mission-people.js), on their own touring skis: carried
@@ -205,12 +206,12 @@ const pischahorn = {
     run.actions([
       hint(['W'], 'walk', 'skin', 'foot'), hint(['A', 'D'], 'turn', 'skin', 'foot'),
       hint(['A', 'D'], 'turn, left and right in one rhythm', 'ski'), hint(['W'], 'tuck', 'ski'), hint(['S'], 'brake', 'ski'),
-      { id: 'pi-board', primary: true, label: 'Get in', touchLabel: 'Get in', icon: 'i-hand', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'a', when: () => at('valley'), run: () => { board(run); } },
+      { id: 'pi-board', role: 'act', label: 'Get in', icon: 'i-hand', keyboard: false, when: () => at('valley'), run: () => { board(run); } },
       ...[0, 1, 2].map((k) => ({ id: `pi-slope-${k}`, label: () => msg('slope {n}', 'Hang {n}', { n: k + 1 }), keys: [`Digit${k + 1}`], kbd: [String(k + 1)], keyboard: false, touch: false, pad: ['x', 'y', 'b'][k], when: () => at('ride') && !g().plan.done, run: () => mark(run, k) })),
-      { id: 'pi-settle', label: 'settle the plan', keys: ['Space'], kbd: ['Space'], keyboard: false, touch: false, pad: 'a', when: () => at('ride') && !g().plan.done, run: () => settle(run) },
-      { id: 'pi-act', kind: 'hold', primary: true, label: () => ACT[actOf(g())][0], touchLabel: () => ACT[actOf(g())][1], icon: 'i-swap', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => at('skins', 'skin', 'pack', 'foot', 'summit'), run: (on) => { s.btn = on; if (on) s.tap = true; } },
-      { id: 'pi-push', kind: 'hold', primary: true, label: 'hold: quicker', touchLabel: 'Quicker', icon: 'i-forward', keys: ['ShiftLeft', 'ShiftRight'], kbd: ['Shift'], keyboard: false, pad: 'x', when: () => at('skin', 'foot'), run: (on) => { s.pushBtn = on; } },
-      { id: 'pi-map', label: 'slope map', touchLabel: 'Slopes', icon: 'i-map', keys: ['KeyQ'], kbd: ['Q'], keyboard: false, pad: 'y', when: () => at('skin', 'ski'), run: () => { s.showMap = !s.showMap; } }
+      { id: 'pi-settle', role: 'act', label: 'settle the plan', keyboard: false, touch: false, when: () => at('ride') && !g().plan.done, run: () => settle(run) },
+      { id: 'pi-act', role: 'act', kind: 'hold', label: () => ACT[actOf(g())][0], touchLabel: () => ACT[actOf(g())][1], icon: 'i-swap', keyboard: false, when: () => at('skins', 'skin', 'pack', 'foot', 'summit'), run: (on) => { s.btn = on; if (on) s.tap = true; } },
+      { id: 'pi-push', role: 'fast', kind: 'hold', label: 'hold: quicker', touchLabel: 'Quicker', icon: 'i-forward', keyboard: false, when: () => at('skin', 'foot'), run: (on) => { s.pushBtn = on; } },
+      { id: 'pi-map', role: 'look', label: 'slope map', touchLabel: 'Slopes', icon: 'i-map', keyboard: false, when: () => at('skin', 'ski'), run: () => { s.showMap = !s.showMap; } }
     ], { replace: true });
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') s.key.space = false; else if (e.key === 'Shift') s.key.push = false; }, { capture: true });
     run.listen(window, 'blur', () => { s.key = {}; s.btn = s.pushBtn = false; });
@@ -225,10 +226,10 @@ const pischahorn = {
     const s = run.tour, g = run.state?.game;
     if (!g || !(live(run) || run.phase === 'loading')) return;
     const S = stageOf(g), eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (e.code === 'Space') { eat(); if (e.repeat) return; if (S.id === 'ride') settle(run); else { s.key.space = true; s.tap = true; } } else if (e.key === 'Shift') s.key.push = true;
+    if (e.code === 'Space') { eat(); if (e.repeat) return; if (S.id === 'ride') settle(run); else if (S.id === 'valley') board(run); else { s.key.space = true; s.tap = true; } } else if (e.key === 'Shift') s.key.push = true;
     else if (e.repeat) return;
     else if (e.code === 'KeyE' || (e.code === 'KeyF' && S.id === 'valley')) { eat(); if (S.id === 'valley') board(run); } else if (e.code === 'KeyF' || e.code === 'KeyT') eat(); // (no getting off half-way, no skipping)
-    else if (e.code === 'KeyQ') { eat(); s.showMap = !s.showMap; } else if (S.id === 'ride' && /^(Digit|Numpad)[123]$/.test(e.code)) { eat(); mark(run, Number(e.code.at(-1)) - 1); }
+    else if (e.code === 'KeyC' || e.code === 'KeyQ') { eat(); s.showMap = !s.showMap; } else if (S.id === 'ride' && /^(Digit|Numpad)[123]$/.test(e.code)) { eat(); mark(run, Number(e.code.at(-1)) - 1); }
   },
   reset(run) {
     const s = run.tour, cm = run.hooks.controllerManager, st = run.resolveStart();
@@ -334,7 +335,7 @@ function board(run) {
     recentre(run);
     advance(g);
   };
-  if (run.hooks.fastForward?.behindVeil) run.hooks.fastForward.behindVeil(go).then((ok) => { if (!ok) s.boarding = false; }); else go();
+  if (run.hooks.fastForward?.behindVeil) run.hooks.fastForward.behindVeil(go)?.then((ok) => { if (!ok) s.boarding = false; }); else go();
 }
 const recentre = (run) => { const cs = run.hooks.cameraSystem; cs?.resetOrbit?.(); if (cs) { cs.followEntity = null; cs.initialized = false; } };
 function mark(run, k) { const g = run.state.game; toggleKey(g, k); beep(run, g.plan.marks[k] ? 880 : 620, 0.05, 0.05); run.tour.plan?.paint(g.plan.marks, null); run.hooks.actions?.notify(); }
