@@ -818,7 +818,7 @@ const minigolf = {
         }
       }
       if (g.ball.holed) {
-        if (!mg.wait) { mg.wait = 1.8; const s = g.strokes[g.hole]; bigText(strokeName(s, course.holes[g.hole].par), SPORT_TEXT.strokes(s), 1700); }
+        if (!mg.wait) { mg.wait = 1.8; const s = g.strokes[g.hole], name = strokeName(s, course.holes[g.hole].par), many = SPORT_TEXT.strokes(s); bigText(name, t(name) === t(many) ? '' : many, 1700); }
         mg.wait -= dt;
         if (mg.wait <= 0) { mg.wait = 0; minigolfNext(g); mg.aim = 0; mg.cam = null; }
       }

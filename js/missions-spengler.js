@@ -199,7 +199,7 @@ const festzelt = {
     hud.root.classList.add('fzt-panel'); hud.root.append(box);
     run.hints([[['W', 'A', 'S', 'D'], 'walk: gently with a full tray'], [['Space'], 'shout: "Mind your backs!"']]);
     run.button('up', null);
-    run.actions([{ id: 'fzt-shout', role: 'act', label: 'Mind your backs!', icon: 'i-horn', keyboard: false, hint: false, run: () => festzelt.shout(run) }], { replace: false });
+    run.actions([{ id: 'fzt-shout', role: 'act', label: 'Mind your backs!', touchLabel: msg('Mind out!', 'Obacht!'), icon: 'i-horn', keyboard: false, hint: false, run: () => festzelt.shout(run) }], { replace: false });
   },
   reset(run) {
     const w = run.fzt, g = run.state.game;

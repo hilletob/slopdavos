@@ -475,7 +475,7 @@ export function laneBot(sl, c, opts = {}) {
 const near = (ctx, p, r = p.r) => Math.hypot(ctx.x - p.x, ctx.z - p.z) <= r;
 // (the run's two parts: the hairpins below the Schatzalp, the forest road down to the village)
 const SECTIONS = [
-  { id: 'upper', title: 'The upper hairpins', toS: 1100, tip: 'Hairpins: hold S with A/D to drift, let go of S for a push' },
+  { id: 'upper', title: 'The upper hairpins', toS: 1100, tip: msg('Hairpins: brake (S) and steer (A/D) to drift, let go for a push', 'Kehren: bremsen (S) und lenken (A/D) zum Driften, loslassen für den Schub') },
   { id: 'village', title: 'Down to Davos Platz', toS: Infinity, tip: 'Duck low (W) on the straights, drift through the hairpins' }
 ];
 const SHORTCUT_HINT = 'A shortcut: leave the run between the flags, down through the trees';

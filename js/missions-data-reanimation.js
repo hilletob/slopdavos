@@ -156,8 +156,8 @@ export function heartHint(g) {
   if (g.phase === 'look') return 'Hands off: the device is listening';
   if (g.phase === 'clear') return clearOf(g) ? 'All clear: E, the shock!' : 'Send them all back first: A left, D right';
   if (g.phase === 'breath') return 'Hold Space: a breath, let go in the green';
-  if (g.crowd.l > 0.72) return 'They crowd in on the left: A sends them back';
-  if (g.crowd.r > 0.72) return 'They crowd in on the right: D sends them back';
+  if (g.crowd.l > 0.72) return msg('They crowd in on the left: send them back (A)', 'Links drängen sie heran: schick sie zurück (A)');
+  if (g.crowd.r > 0.72) return msg('They crowd in on the right: send them back (D)', 'Rechts drängen sie heran: schick sie zurück (D)');
   if (g.crowd.asked && !g.crowd.helper) return 'E: ask the man in the red jacket to hold the others off';
   if (g.t < 9) return 'Space in the beat: press when the dots meet in the heart';
   return null;

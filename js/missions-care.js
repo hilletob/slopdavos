@@ -95,7 +95,7 @@ const CAST_ROOM = {
     const canvas = el('canvas');
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1), iw = globalThis.innerWidth || WW, ih = globalThis.innerHeight || WH, phone = iw < 500;
     WH = phone ? 460 : 430;
-    for (const r of [...BTN, DONE_BTN]) r.h = phone ? 80 : r === DONE_BTN ? 54 : 58;
+    for (const r of [...BTN, DONE_BTN]) { r.h = phone ? 80 : r === DONE_BTN ? 54 : 58; r.y = r === DONE_BTN ? 356 : phone ? 368 : 352; }
     canvas.width = Math.round(WW * dpr); canvas.height = Math.round(WH * dpr);
     const wide = Math.max(240, Math.min(WW, iw - 20, (ih - (ih <= 500 ? 48 : 200)) * (WW / WH))); // (a phone on its side: the room takes the whole height)
     big = wide < 0.7 * WW ? 1.6 : wide < 0.95 * WW ? 1.2 : 1;
@@ -326,7 +326,7 @@ function drawXray(c, p) {
     }
   }
   c.fillStyle = '#d8e6ec'; c.font = font(700, 13); c.textAlign = 'center';
-  c.fillText(t('By the ankle: short cast. Up by the knee: long cast.'), 320, big > 1 ? 340 : 331, big > 1 ? 560 : 330);
+  c.fillText(t('By the ankle: short cast. Up by the knee: long cast.'), 320, big > 1.3 ? 358 : 331, big > 1.3 ? 560 : 330);
   button(c, BTN[0], `${num(1)}${t(p.pickedLeg ? 'Short cast' : 'Left leg')}`, true);
   button(c, BTN[1], `${num(2)}${t(p.pickedLeg ? 'Long cast' : 'Right leg')}`, true);
 }
