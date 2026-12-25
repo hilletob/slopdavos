@@ -40,7 +40,7 @@ const CSS = `
 .swg-pad .hud-pick[data-state='right'] { color: #08210f; background: var(--ok); }
 .is-compact .swg-pad { padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; } .is-compact .swg-pad::before, .is-compact .swg-pad::after { display: none; } .is-compact .swg-pad .hud-pick:not([data-state='right']) { background: var(--glass-strong); }
 .is-short .swg-pad .hud-choice-row { grid-template-columns: repeat(4, 1fr); gap: 5px; } .is-short .swg-pad .hud-pick.hud-pick { grid-column: auto; padding: 4px 2px; font-size: var(--t-1); }
-body.mission-own-controls.is-compact.is-short:has(.swg-pad):has(.touch-action:not([hidden])) #hud-dock { bottom: 22px; } /* (between the thumbs) */
+
 .swg-board { text-align: center; } .swg-board > b { display: block; font-size: 38px; line-height: 1; font-weight: 750; } .swg-board > span { font-size: var(--t-3); font-weight: 650; color: var(--text-2); }
 `;
 

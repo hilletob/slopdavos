@@ -12,6 +12,7 @@ import { t } from './i18n.js';
 import { el } from './dom.js';
 
 // js/missions-blaulicht.js
+// (hud-kit)
 // What the calls with blue light and siren share at run time (js/missions-feuerwehr.js, js/missions-drehleiter.js,
 // js/missions-reanimation.js, js/missions-triage.js; the rules: js/missions-data-blaulicht.js):
 //   BlueDrive   K the blue lamps and the siren on the player's vehicle (js/missions-work.js workVehicle), the traffic

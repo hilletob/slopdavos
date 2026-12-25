@@ -11,6 +11,7 @@ import { hornVoice } from './audio-horns.js';
 import { hudTag, timingBar } from './hud-kit.js';
 
 // js/police-kit.js
+// (hud-kit)
 // What the missions of the Kantonspolizei share (js/missions-toeff.js, js/missions-polizei.js):
 //   patrol      the estate in the force's livery on the player's car, with its cockpit, the blue light and the glare
 //   OUTFITS     the officer in blue, in the high-visibility jacket; the biker, the Rega's crew

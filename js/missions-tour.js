@@ -8,6 +8,7 @@ import { missionPanel, speech } from './hud-kit.js';
 import { QUALITY } from './quality.js';
 
 // js/missions-tour.js
+// (hud-kit)
 // What the two tours on foot share at run time (js/missions-hike.js, js/missions-splitboard.js): the figures' bodies at
 // work, over the poses of js/mission-people.js, and the few things on the screen.
 //   PoleSet   everyone's poles in one instanced mesh: a pole stands where its tip was planted while the body goes by, then

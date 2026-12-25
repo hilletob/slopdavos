@@ -16,6 +16,7 @@ import {
 } from './missions-data-plough.js';
 
 // js/missions-plough.js
+// (hud-kit)
 // The runtime of the snow plough over the Wolfgang (js/missions-data-plough.js; js/missions.js takes PLOUGH_FEATURES into
 // its FEATURES):
 //   the lorry  — registered in js/missions-work.js VEHICLES as `plough`, worn by the player's car through workVehicle:

@@ -3,6 +3,7 @@ import { ParticleBatch } from './missions-fx.js';
 import { hudHush, hudSay, toneOf } from './hud-kit.js';
 
 // js/missions-kit.js
+// (hud-kit)
 // What the missions share at run time: the registry of the vehicles the player's car wears (js/missions-work.js
 // workVehicle), the hold key, the toast, the run's particles and a work map drawn as a mesh. Taken out of
 // js/missions-work.js, where it had grown up with the first work missions.

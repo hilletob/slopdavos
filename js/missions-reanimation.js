@@ -80,7 +80,7 @@ const CSS = `
 .hrt-side { position: fixed; top: 24%; bottom: 24%; width: 15vw; z-index: var(--z-hud); pointer-events: none; opacity: 0; display: flex; align-items: center; } .hrt-side.is-l { left: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--warn) 75%, transparent), transparent); } .hrt-side.is-r { right: 0; background: linear-gradient(270deg, color-mix(in srgb, var(--warn) 75%, transparent), transparent); justify-content: flex-end; }
 .hrt-side > b { margin: 0 12px; padding: 7px 12px; border-radius: var(--r-ctl); background: var(--glass-strong); font-size: var(--t-4); font-weight: 700; line-height: 1; } .is-short .hrt-side > b { margin: 0 56px; }
 .is-compact .hrt { height: 64px; } .is-short .hrt { width: 290px; } .is-short .hrt-side { top: 56%; bottom: 6%; } .is-compact .hrt-heart { width: 54px; height: 50px; margin: -25px 0 0 -27px; } .is-compact .hrt-dot { width: 13px; height: 13px; margin: -6.5px; } .is-compact .hrt-lane { height: 24px; margin-top: -12px; }
-body.mission-own-controls.is-compact.is-short:has(.hrt):has(.touch-action:not([hidden])) #hud-dock { bottom: 22px; }
+
 `;
 const HEART = '<svg viewBox="0 0 74 68" width="100%" height="100%"><path d="M37 64 C14 46 4 34 4 20 C4 9 12 3 20 3 C28 3 34 8 37 15 C40 8 46 3 54 3 C62 3 70 9 70 20 C70 34 60 46 37 64 Z"/></svg>';
 const DOTS = 5;

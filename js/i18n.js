@@ -196,7 +196,7 @@ const pairs = [
   ['Loading the surroundings …', 'Umgebung wird geladen …'],
   ['The stopwatch will be ready in a moment', 'Die Stoppuhr ist gleich bereit'],
   ['Press Enter or the button to start', 'Zum Starten Enter oder die Schaltfläche drücken'],
-  ['Get in', 'Einsteigen'], ['Get out', 'Aussteigen'],
+  ['Get in', 'Ein\u00adsteigen'], ['Get out', 'Aus\u00adsteigen'],
   ['Get off', 'Aussteigen'], ['Leave the cab', 'Führerstand verlassen'],
   ['Board the RhB', 'In die RhB einsteigen'], ['Take the bike', 'Fahrrad nehmen'], ['estate car', 'Kombi'], ['taxi', 'Taxi'], ['quad', 'Quad'], ['box lorry', 'Lastwagen'], ['PV5 Cargo', 'PV5 Kastenwagen'], ['PV5 high roof', 'PV5 Hochdach'], ['PV5 box van', 'PV5 Koffer'], ['PV5 pickup', 'PV5 Pritsche'], ['PV5 camper', 'PV5 Camper'], ['hatchback', 'Kleinwagen'],
   ['Drive the bus', 'Bus fahren'], ['RhB · Passenger', 'RhB · Mitfahrt'], ['Get on the quad', 'Aufs Quad steigen'], ['End of the line: you got off', 'Endstation: Du bist ausgestiegen'],
@@ -2458,7 +2458,7 @@ const pairs = [
   ['Stop board', 'Haltetafel'], ['Next limit', 'Nächstes Limit'], ['Clock', 'Uhr'], ['Due', 'Fahrplan'], ['Doors', 'Türen'], ['Score', 'Punkte'],
   ['Emergency brake', 'Notbremse'], ['Emergency', 'Not-Halt'], ['Time-lapse ×4', 'Zeitraffer ×4'], ['Lever', 'Fahrhebel'], ['past', 'vorbei'],
   ['dep.', 'Abf.'], ['arr.', 'Ank.'], ['open', 'offen'], ['closed', 'zu'],
-  ['Lever up', 'Hebel hoch'], ['Lever down', 'Hebel runter'], ['Faster', 'Schneller'], ['Slower', 'Langsamer'],
+  ['Lever up', 'Hebel hoch'], ['Lever down', 'Hebel runter'], ['Faster', 'Schneller'], ['Slower', 'Lang\u00adsamer'],
   ['Doors open: the drive is locked', 'Türen offen: Der Antrieb ist gesperrt'], ['Wait: the passengers are still boarding', 'Warte: Die Fahrgäste steigen noch ein'],
   ['Doors only at a standstill', 'Türen nur im Stillstand'], ['Not at the platform yet', 'Noch nicht am Perron'], ['Emergency brake!', 'Notbremse!'],
   ['Past the board: the limit switch trips', 'Über die Tafel hinaus: Der Endschalter löst aus'], ['Into the buffer stop!', 'In den Prellbock!'],
@@ -2849,5 +2849,6 @@ function start() {
   observer.observe(document.body, { childList: true, characterData: true, attributes: true, attributeFilter: attributes, subtree: true });
 }
 
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+// (without a page, in a test that only wants the texts' maker: nothing to start)
+if (!globalThis.document) { /* */ } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
 else start();

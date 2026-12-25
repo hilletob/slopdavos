@@ -50,7 +50,7 @@ const CSS = `
 .apr-say { width: max-content; max-width: 100%; margin: 0 auto 8px; padding: 5px 12px; border-radius: var(--r-ctl); background: var(--glass-strong); font-size: var(--t-3); font-weight: 700; } .apr-say.is-answer { background: var(--taxi); color: var(--taxi-ink); } .apr-say.is-squat { color: var(--bad); }
 .apr-down { position: absolute; left: 0; right: 0; bottom: 0; height: 54px; border-radius: var(--r-ctl); background: var(--glass-strong); box-shadow: inset 0 0 0 2px var(--bad); overflow: hidden; display: grid; place-items: center; font-size: var(--t-3); font-weight: 750; } .apr-down > i { position: absolute; inset: 0; background: color-mix(in srgb, var(--bad) 55%, transparent); transform-origin: left; } .apr-down > span { position: relative; } .apr-down.is-now { box-shadow: inset 0 0 0 3px var(--taxi); }
 .is-compact .apr { left: 0; width: 228px; } .is-compact .apr-lanes { height: 26vh; } .is-compact .apr-hit { width: 66px; height: 40px; margin-left: -33px; } .is-compact .apr-hit small { display: none; } .is-compact .apr-n { width: 62px; height: 36px; margin-left: -31px; font-size: 17px; } .is-compact .apr-n[data-m=Q] { width: 96%; margin: 0; } .is-compact .apr-down { height: 40px; }
-.is-compact.is-short .apr { left: 6vw; } .is-short .apr-lanes { height: 50vh; } body.mission-own-controls.is-compact.is-short:has(.apr):has(.touch-action:not([hidden])) #hud-dock { bottom: 22px; }
+.is-compact.is-short .apr { left: 6vw; } .is-short .apr-lanes { height: 50vh; }
 `;
 const SIGN = { L: '◀', J: '▲', R: '▶', Q: '???' };
 

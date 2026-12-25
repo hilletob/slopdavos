@@ -2,6 +2,7 @@ import { missionPanel } from './hud-kit.js';
 import { t } from './i18n.js';
 
 // js/missions-snowhud.js
+// (hud-kit)
 // What the three snow clearing missions show at the top of the picture (js/missions-snowwork.js, js/missions-plough.js): the
 // points and the multiplier with the time it has left, a gauge with its green range (the scoop's load, the auger's), and
 // the roadbook: what comes next along the way, how far off and on which side. A short word below it for what just happened.
