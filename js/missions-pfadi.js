@@ -3,11 +3,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight, groundNormal } from './terrain.js';
 import { ParticleBatch } from './missions-fx.js';
 import { createToast, particles } from './missions-kit.js';
+import { dockPanel, timingBar } from './hud-kit.js';
+import { msg } from './messages.js';
 import {
   PFADI, PFADI_PLACES, PFADI_STEPS, trailMarks, stepCamp, stepPhase, needle
 } from './missions-data-pfadi.js';
 
 // js/missions-pfadi.js
+// (hud-kit)
 // The runtime of js/missions-data-pfadi.js (PFADI_FEATURES, merged into js/missions.js FEATURES):
 //   pfadi — the evening of the Pfadi Davos in the Mattawald. The walker is the game's own pedestrian (js/controllers.js),
 //           Space (or E, or the touch button) is taken from the jump for the camp's work: held for the steps, pressed
@@ -16,8 +19,8 @@ import {
 //           its stick; the Spatz, its geometry posed from the held step (poseTent: the six cotton tarps laid out from
 //           their bundles, buttoned, the ridge raised on the two wooden poles, the edges pegged, the guy lines
 //           tensioned); the firewood on the forest floor and the pile by the fireplace; the fireplace (the stones, the
-//           tinder, the kindling, the logs, each as its step is held); the gauge of the flint and steel and of the breath
-//           (DOM); the sparks, the ember, the flames (additive particles), the smoke, the glow on the ground and on the
+//           tinder, the kindling, the logs, each as its step is held); at the foot the flint and steel's needle, the ember and
+//           the breath; the sparks, the ember, the flames (additive particles), the smoke, the glow on the ground and on the
 //           tent's cloth. (No real light: a new light in the scene would recompile every material of the town.)
 // Everything goes with the run's group and its cleanups.
 
@@ -407,34 +410,6 @@ function buildFlag(run) {
   return flag;
 }
 
-// --- The gauge (DOM): the flint and steel's needle and its green; the ember and the breath --------------------------------
-function buildGauge(run) {
-  const box = el('div', {
-    position: 'fixed', right: '22px', bottom: '200px', zIndex: 14, pointerEvents: 'none', display: 'none',
-    padding: '10px 14px 12px', borderRadius: '14px', background: 'rgba(12,16,24,0.72)', backdropFilter: 'blur(6px)', color: '#fff',
-    font: '700 12px/1.2 system-ui, sans-serif', letterSpacing: '0.08em', width: '300px'
-  });
-  const row = (label, green) => {
-    const wrap = el('div', { margin: '4px 0 8px' });
-    const name = el('div', { opacity: '0.85', marginBottom: '5px' }, label);
-    const bar = el('div', { position: 'relative', height: '14px', borderRadius: '7px', background: 'rgba(255,255,255,0.14)', overflow: 'hidden' });
-    if (green) bar.append(el('div', { position: 'absolute', top: 0, bottom: 0, left: `${green[0] * 100}%`, width: `${(green[1] - green[0]) * 100}%`, background: '#3fd66b' }));
-    const fill = el('div', { position: 'absolute', top: 0, bottom: 0, left: 0, width: '0%', background: 'linear-gradient(90deg,#ff8a2a,#ffd166)' });
-    const mark = el('div', { position: 'absolute', top: '-2px', bottom: '-2px', width: '4px', marginLeft: '-2px', left: '0%', background: '#fff', borderRadius: '2px', boxShadow: '0 0 6px #fff' });
-    bar.append(fill, mark);
-    wrap.append(name, bar);
-    box.append(wrap);
-    return { wrap, fill, mark, name };
-  };
-  const S = PFADI.strike;
-  const flint = row('FLINT AND STEEL', [S.lo, S.hi]);
-  const ember = row('EMBER');
-  const breath = row('BREATH');
-  document.body.append(box);
-  run.cleanups.push(() => box.remove());
-  return { box, flint, ember, breath };
-}
-
 // --- The feature -------------------------------------------------------------------------------------------------------
 const LABELS = { tent: 'Hold', wood: 'Pick up', ring: 'Hold', spark: 'Strike', blow: 'Blow' };
 const pfadi = {
@@ -442,7 +417,7 @@ const pfadi = {
     run.state = run.def.createState(); // (the props are built from it; setup() makes a fresh one before reset)
     buildMarks(run);
     const pf = run.pf = {
-      tent: buildTent(run), fireplace: buildFireplace(run), flag: buildFlag(run), gauge: buildGauge(run), toast: createToast(run),
+      tent: buildTent(run), fireplace: buildFireplace(run), flag: buildFlag(run), strike: timingBar(run), breath: dockPanel(run, { hidden: true, rows: [{ id: 'ember', label: msg('Ember', 'Glut'), tone: 'gold' }, { id: 'breath', label: 'Breath', tone: 'info' }] }), toast: createToast(run),
       keyHold: false, touchHold: false, pressed: false, wasTouch: false, trees: null, cleared: false, tentKey: '', flicker: 0, spawn: 0, smoke: 0,
       flames: null, stage: null, person: run.hooks.controllerManager.entities.person, camSaved: null
     };
@@ -464,7 +439,7 @@ const pfadi = {
     run.listen(window, 'blur', () => { pf.keyHold = false; pf.touchHold = false; });
     run.button('up', null);
     run.actions(Object.entries(LABELS).map(([id, label]) => ({
-      id: `pfadi-${id}`, kind: 'hold', primary: true, label, icon: id === 'spark' || id === 'blow' ? 'i-fire' : 'i-hand', keys: ['Space', 'KeyE'], kbd: ['Space'], keyboard: false, pad: 'a',
+      id: `pfadi-${id}`, role: 'act', kind: 'hold', label, icon: id === 'spark' || id === 'blow' ? 'i-fire' : 'i-hand', keys: ['Space', 'KeyE'], kbd: ['Space'], keyboard: false,
       when: () => stepId(run) === id, run: (on) => { if (on && !pf.touchHold) pf.pressed = true; pf.touchHold = on; }
     })));
     run.cleanups.push(() => pfadi.clearing(run, false));
@@ -477,7 +452,7 @@ const pfadi = {
     pf.toast.hide();
     for (const w of pf.woodMeshes) { w.item.visible = true; w.pile.visible = false; }
     pf.flames.particles.length = 0;
-    pf.gauge.box.style.display = 'none';
+    pf.strike.hide(); pf.breath.show(false);
     poseTent(pf.tent, stepPhase(run.state.tent, PFADI.tentSteps));
     poseFireplace(pf.fireplace, run.state.ring);
   },
@@ -522,20 +497,12 @@ const pfadi = {
       const events = stepCamp(st, id, { x: ctx.x, z: ctx.z, hold, press }, dt);
       for (const ev of events) pfadi.event(run, ev);
     }
-    // the gauge
-    const G = pf.gauge;
-    const showFlint = id === 'spark' && st.nearFire, showBlow = id === 'blow' && st.nearFire && !st.blow.caught;
-    G.box.style.display = showFlint || showBlow ? 'block' : 'none';
-    G.flint.wrap.style.display = showFlint ? 'block' : 'none';
-    G.breath.wrap.style.display = showBlow ? 'block' : 'none';
-    if (showFlint) { G.flint.mark.style.left = `${needle(st.flint.t) * 100}%`; G.ember.fill.style.width = `${st.flint.ember * 100}%`; }
-    if (showBlow) {
-      G.ember.fill.style.width = `${st.blow.glow * 100}%`;
-      G.breath.fill.style.width = `${(st.blow.breath / PFADI.blow.breath) * 100}%`;
-      G.breath.fill.style.background = st.blow.out ? '#ff5a4a' : 'linear-gradient(90deg,#7ec8ff,#d8f0ff)';
-    }
-    G.ember.mark.style.display = 'none';
-    G.breath.mark.style.display = 'none';
+    // the needle over the steel with the ember under it; the ember and the breath
+    if (id === 'spark' && st.nearFire && live(run)) pf.strike.show({ label: msg('Flint and steel', 'Feuerstein und Stahl'), band: [PFADI.strike.lo, PFADI.strike.hi], at: needle(st.flint.t), done: st.flint.ember });
+    else pf.strike.hide();
+    const blow = id === 'blow' && st.nearFire && !st.blow.caught && live(run);
+    pf.breath.show(blow);
+    if (blow) pf.breath.update({ rows: { ember: { f: st.blow.glow }, breath: { f: st.blow.breath / PFADI.blow.breath, tone: st.blow.out ? 'bad' : 'info', low: !!st.blow.out } } });
   },
   event(run, ev) {
     const pf = run.pf, F = PFADI_PLACES.fire;

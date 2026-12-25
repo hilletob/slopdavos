@@ -1,7 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { createRiderFigure } from './winter-sports.js';
-import { particles } from './missions-kit.js';
+import { createToast, particles } from './missions-kit.js';
+import { jumpHints } from './missions-ice.js';
+import { t } from './i18n.js';
+import { msg } from './messages.js';
 import { snowSpray, snowPuff, edgeSound } from './missions-fx.js';
 import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 import {
@@ -10,6 +13,7 @@ import {
 } from './missions-data-snow.js';
 
 // js/missions-snow.js
+// (hud-kit)
 // The mountain missions' runtime (js/missions-data-snow.js has their definitions and the pure logic; js/missions.js
 // takes these features into its FEATURES):
 //   skis  — the pedestrian on skis (ski-slalom): js/controllers.js personDriver steps the rider (stepRider) instead of
@@ -33,29 +37,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** A snow-white matte material (shared by the run's own snow props) */
 const snowMaterial = () => new THREE.MeshStandardNodeMaterial({ color: 0xdfe8f2, roughness: 0.85, metalness: 0 });
 
-/** A small HUD toast (the trick of a jump, a missed gate): inline styled, it goes with the run */
-function createToast(run) {
-  const t = document.createElement('div');
-  t.className = 'mission-snow-toast';
-  Object.assign(t.style, {
-    position: 'fixed', left: '50%', top: '38%', transform: 'translate(-50%, -50%)', zIndex: 14, pointerEvents: 'none',
-    font: '800 26px/1.15 system-ui, sans-serif', color: '#fff', textAlign: 'center', letterSpacing: '0.02em',
-    textShadow: '0 2px 6px rgba(0,0,0,0.75)', opacity: '0', transition: 'opacity 0.25s'
-  });
-  document.body.append(t);
-  run.cleanups.push(() => t.remove());
-  let timer = 0;
-  return {
-    show(text, sub = '', colour = '#fff', seconds = 2.4) {
-      t.replaceChildren(document.createTextNode(text));
-      if (sub) { const s = document.createElement('div'); s.textContent = sub; s.style.font = '650 15px/1.3 system-ui, sans-serif'; s.style.opacity = '0.9'; t.append(s); }
-      t.style.color = colour;
-      t.style.opacity = '1';
-      timer = seconds;
-    },
-    update(dt) { if (timer > 0 && (timer -= dt) <= 0) t.style.opacity = '0'; }
-  };
-}
+/** What just happened, with a word more on it: the trick of a jump, a missed gate */
+const say = (toast, text, more, colour, seconds) => toast.show(more ? `${t(text)} · ${t(more)}` : text, colour, seconds);
 
 // --- The rider (skis, board) -------------------------------------------------------------------------------------------
 function riderFeature(kind) {
@@ -78,7 +61,7 @@ function riderFeature(kind) {
       // the grab on touch screens: the jump button, held (the joystick spins and flips in the air)
       run.button('up', board ? 'Grab' : 'Jump');
       // the key bar: what the keys do on the skis or the board
-      run.hints(board
+      jumpHints(run, board
         ? [[['A', 'D'], 'carve · in the air: spin'], [['W', 'S'], 'tuck, brake · in the air: flip'], [['Space'], 'hold and let go: jump · in the air: grab']]
         : [[['A', 'D'], 'steer'], [['W'], 'tuck'], [['S'], 'brake'], [['Space'], 'hold and let go: jump']]);
       run.vehiclePanel({ label: board ? 'Snowboard' : 'Skis', topSpeedKmh: board ? 90 : 100 }); // (the cluster at the bottom right, js/main.js)
@@ -303,7 +286,7 @@ function buildSlalomCourse(run, state) {
   canvas.width = 1024; canvas.height = 64;
   const c2 = canvas.getContext('2d');
   c2.fillStyle = '#d42a20'; c2.fillRect(0, 0, 1024, 64);
-  c2.fillStyle = '#fff'; c2.font = '800 40px system-ui, sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+  c2.fillStyle = '#fff'; c2.font = '800 40px Inter, sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
   c2.fillText('ZIEL · FINISH · DAVOS VERTICAL', 512, 34);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -328,7 +311,7 @@ function updateSlalomCourse(run) {
     _c.set(res === 'pass' ? GATE_COLOURS.pass : res === 'miss' ? GATE_COLOURS.miss : GATE_COLOURS[st.gates[i].colour]);
     // (the poles keep their colour; the flags tell passed and missed)
     c.flags.setColorAt(i * 2, _c); c.flags.setColorAt(i * 2 + 1, _c);
-    if (res === 'miss') run.snow.toast.show(SNOW_TEXT.gateMissed(i + 1), '+3 s', '#ffb3a8', 1.6);
+    if (res === 'miss') say(run.snow.toast, SNOW_TEXT.gateMissed(i + 1), '+3 s', '#ffb3a8', 1.6);
     changed = true;
   }
   if (changed) c.flags.instanceColor.needsUpdate = true;
@@ -402,7 +385,8 @@ function updateBigAir(run, ctx, dt) {
     const jump = recordBigAirJump(st, landing, park);
     if (!jump) continue;
     const colour = jump.quality === 'clean' ? '#fff' : jump.quality === 'sketchy' ? '#ffd27a' : '#ff8f80';
-    s.toast.show(jump.quality === 'crash' ? 'Crash!' : jump.name, `${jump.quality === 'crash' ? 'no score' : `${jump.quality} landing`} · ${jump.points} pts · ${landing.time.toFixed(1)} s air`, colour, 2.8);
+    const facts = { p: jump.points, s: landing.time.toFixed(1) };
+    say(s.toast, jump.quality === 'crash' ? 'Crash!' : jump.name, jump.quality === 'crash' ? msg('no points', 'keine Punkte') : jump.quality === 'clean' ? msg('clean landing · {p} pts · {s} s', 'sauber gelandet · {p} Pkt. · {s} s', facts) : msg('{q} landing · {p} pts · {s} s', 'wacklig gelandet · {p} Pkt. · {s} s', { ...facts, q: jump.quality }), colour, 2.8);
     s.backT = st.jumps.length < BIG_AIR_JUMPS ? 3.2 : 0;
     st.note = st.jumps.length < BIG_AIR_JUMPS ? 'Back up for the next jump …' : null;
   }
@@ -416,7 +400,7 @@ function updateBigAir(run, ctx, dt) {
   else if (!r.airborne && (u > park.kickerLength + 3 || s.stillT > 4)) {
     back = true;
     st.note = u > park.kickerLength + 3 ? 'Missed the kicker: back to the top' : 'Stopped: back to the top';
-    s.toast.show(u > park.kickerLength + 3 ? 'Missed the kicker' : 'Back to the top', 'Try again: this one does not count', '#ffd27a', 2);
+    say(s.toast, u > park.kickerLength + 3 ? 'Missed the kicker' : 'Back to the top', 'Try again: this one does not count', '#ffd27a', 2);
   }
   if (back) {
     const start = run.resolveStart();
@@ -540,7 +524,7 @@ const mtbFeature = {
     // the turn and brake before it throws the rider off (as the horn sledge's lifting runner)
     if (m.wobble > K.warnS && !m.warned) {
       m.warned = true;
-      m.toast.show('Skidding: ease off, brake!', '', '#ffd27a', 1.2);
+      m.toast.show('Skidding: ease off, brake!', '#ffd27a', 1.2);
       tyreSkid(run);
     } else if (m.wobble <= 0) m.warned = false;
     if (m.wobble > K.holdS) {
@@ -550,7 +534,7 @@ const mtbFeature = {
       st.crashes++;
       st.penaltyMs += MTB_CRASH_MS;
       bike.speed = 0;
-      m.toast.show('Crash!', SNOW_TEXT.tooFast(), '#ff8f80', 2);
+      say(m.toast, 'Crash!', SNOW_TEXT.tooFast(), '#ff8f80', 2);
       run.audio?.thump?.();
     }
   }

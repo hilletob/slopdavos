@@ -1,4 +1,5 @@
 // js/missions-heliblast.js
+// (hud-kit)
 // The runtime of js/missions-data-heliblast.js, as a feature of js/missions.js (HELIBLAST_FEATURES, merged into its FEATURES):
 //   heliBlast — the blaster at the helicopter's door: G (the key bar's button, a touch button, the gamepad's A) throws a
 //               charge; the red bundle falls with its fuse sparking and lies in the snow until it goes off. The white

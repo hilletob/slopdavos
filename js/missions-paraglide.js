@@ -1,13 +1,15 @@
 // js/missions-paraglide.js
+// (hud-kit)
 // The runtime of js/missions-data-paraglide.js, as a feature of js/missions.js (PARAGLIDE_FEATURES, merged into its FEATURES):
 //   paraglider — the flight: the controllers' personDriver steps the flight model (the keys or the touch stick: A/D steer,
 //                W the speed bar, S the brakes, Space the flare) and places the walker; their personPoser seats it in the
 //                harness under the wing (the skinned PersonRig's bones written here), or lets it walk and run on the ground.
 //                The wing, its lines, the harness, helmet and gloves: js/paraglider-model.js; here how they move (laid out,
 //                coming up, swinging over the pilot, collapsing). Over every thermal a cumulus at the cloud base and choughs circling in it, one at the pilot's height;
-//                a windsock and a cross on the landing field at Glaris, both socks in the wind; the vario (its own instrument at the
-//                right, like the pilots' on the riser: the altimeter, the climb, the speed over the ground, the wind) that beeps
-//                in lift, buzzes softly near it and moans in strong sink; the HUD at the bottom (airtime, distance, points).
+//                a windsock and a cross on the landing field at Glaris, both socks in the wind; the vario (an instrument
+//                like the pilots' on the riser: the climb bar, the altimeter, the climb, the wind) that beeps in lift, buzzes
+//                softly near it and moans in strong sink; it heads the flight's panel, over the height, airtime, distance and
+//                points.
 // The camera is the chase camera following the walker, pulled back and up while flying. Everything goes with the run's
 // group and its cleanups (MissionRun.dispose).
 // The free flight (js/paraglide-free.js, with the licence) runs the same feature on a run of its own: `run.free` (no
@@ -16,71 +18,31 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { t } from './i18n.js';
-import { touchLabel } from './missions-ice.js';
+import { jumpHints, touchLabel } from './missions-ice.js';
 import { PG, LAUNCH, FIELD, THERMALS, H0, stepFlight, flightScore, thermalCentre, windAt, onGround } from './missions-data-paraglide.js';
 import { el } from './dom.js';
+import { hudSay, missionPanel, setText } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 import { ParagliderModel, seatPilot, hairTucked, RING } from './paraglider-model.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const touch = () => !!globalThis.document?.body?.classList.contains('touch-enabled');
-const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
 
-const STYLE = `
-.pg-hud { position: fixed; left: 50%; bottom: max(54px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12;
-  display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 12px; pointer-events: none; font-size: 12px; }
-.pg-hud[hidden] { display: none; }
-.pg-row { display: flex; gap: 12px; align-items: flex-end; }
-.pg-cell { display: flex; flex-direction: column; align-items: center; min-width: 52px; }
-.pg-k { font-size: 10px; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.06em; }
-.pg-v { white-space: nowrap; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.pg-u { font-size: 10px; opacity: 0.75; }
-.pg-vario .pg-v.is-up { color: #5be08c; } .pg-vario .pg-v.is-down { color: #ff8a6b; }
-.pg-bar { position: relative; width: 240px; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.14); overflow: hidden; }
-.pg-bar span { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; }
-.pg-bar span.is-up { background: #5be08c; } .pg-bar span.is-down { background: #ff8a6b; }
-.pg-bar::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: #fff; }
-.pg-flash { font-size: 15px; font-weight: 800; min-height: 18px; color: #ffc83d; }
-.pg-instr { position: fixed; right: 16px; top: 50%; transform: translateY(-50%); z-index: 12; width: 176px; padding: 10px 12px 9px;
-  pointer-events: none; border-radius: 14px; background: linear-gradient(#20262b, #14181c); color: #e9f2ea; border: 2px solid #3a434b;
-  box-shadow: 0 6px 18px rgba(0,0,0,0.35), inset 0 0 0 1px rgba(255,255,255,0.05); font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
-.pg-instr[hidden] { display: none; }
-.pg-instr-top { display: flex; justify-content: space-between; align-items: center; font-size: 9px; letter-spacing: 0.12em; opacity: 0.7; }
-.pg-led { width: 9px; height: 9px; border-radius: 50%; background: #2d3a31; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.4); }
-.pg-led.on { background: #6dff9b; box-shadow: 0 0 8px #6dff9b; } .pg-led.sink { background: #ff7a5c; box-shadow: 0 0 8px #ff7a5c; }
-.pg-instr-main { display: flex; gap: 8px; align-items: stretch; margin-top: 4px; }
-.pg-vbar { position: relative; width: 12px; border-radius: 3px; background: #0b0e10; overflow: hidden; }
-.pg-vbar::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(255,255,255,0.6); }
-.pg-vbar span { position: absolute; left: 1px; right: 1px; }
-.pg-vbar span.is-up { background: #5be08c; } .pg-vbar span.is-down { background: #ff8a6b; }
-.pg-instr-vals { flex: 1; display: flex; flex-direction: column; gap: 1px; }
-.pg-i-k { font-size: 9px; opacity: 0.65; letter-spacing: 0.06em; text-transform: uppercase; }
-.pg-i-alt { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; }
-.pg-i-alt small, .pg-i-climb small { font-size: 10px; font-weight: 600; opacity: 0.7; margin-left: 2px; }
-.pg-i-climb { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.pg-i-climb.is-up { color: #5be08c; } .pg-i-climb.is-down { color: #ff8a6b; }
-.pg-instr-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.1); }
-.pg-i-v { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.pg-instr-foot .pg-i-k { white-space: nowrap; }
-.pg-arrow { display: inline-block; width: 16px; height: 16px; line-height: 16px; text-align: center; font-size: 16px; font-weight: 900; color: #8fd3ff; transform-origin: 50% 50%; }
-body.touch-enabled .pg-hud { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--touch-clear, 200px)); }
-@media (max-width: 820px) {
-  .pg-hud { padding: 6px 8px; gap: 4px; }
-  .pg-row { gap: 6px; } .pg-cell { min-width: 40px; } .pg-v { font-size: 15px; } .pg-k { font-size: 8px; white-space: nowrap; letter-spacing: 0.02em; }
-  .pg-bar { width: 180px; }
-  .pg-instr { right: 10px; width: 124px; padding: 7px 9px; } .pg-instr-foot { grid-template-columns: 1fr; gap: 1px; } .pg-i-alt { font-size: 19px; } .pg-i-climb { font-size: 16px; } .pg-i-v { font-size: 11px; }
-  body.touch-enabled .pg-hud { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 178px); }
-  body.touch-enabled .pg-instr { transform: none; top: calc(max(12px, env(safe-area-inset-top)) + 268px); } /* (under the HUD, clear of the buttons in the corner) */
-}
+// (the vario, the first line of the panel: its climb bar and lamp, then the values as the kit writes them)
+const CSS = `
+.pg-vario { position: relative; display: flex; align-items: center; gap: 8px; order: -1; } .pg-vario .hud-stats { gap: 11px; } .pg-vario strong { font-size: 17px; }
+.pg-vbar { position: relative; flex: none; width: 9px; height: 36px; border-radius: 3px; background: var(--well); overflow: hidden; }
+.pg-vbar::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--text-2); }
+.pg-vbar > span { position: absolute; left: 0; right: 0; background: var(--tone); }
+.pg-led { position: absolute; right: 0; bottom: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--well); }
+.pg-led[data-tone='ok'], .pg-led[data-tone='bad'] { background: var(--tone); box-shadow: 0 0 7px var(--tone); }
+.pg-wind { display: flex; align-items: center; gap: 4px; } .pg-wind > i { font-style: normal; color: var(--info); }
+.is-compact .pg-vbar { height: 32px; } .is-compact .pg-led { position: static; }
+/* (the free flight has no mission's strip: under the toolbar) */
+.is-compact:not(.is-short) .pg-free { margin-top: calc(var(--bar-h) + 6px); }
 `;
-function ensureStyle() {
-  if (document.getElementById('pg-style')) return;
-  const s = document.createElement('style');
-  s.id = 'pg-style';
-  s.textContent = STYLE;
-  document.head.append(s);
-}
 
 // --- The pilot hanging in straps (the jetpack's, js/missions-jetpack.js; the paraglider's own seat: js/paraglider-model.js) ------------------------------------------------------------------------------------------------
 // (the bones as js/missions-ice.js poseSkater writes them: js/pedestrians.js PersonRig, the same constants)
@@ -313,11 +275,11 @@ const paraglider = {
   // (the game's key hints give way to the flight's own while airborne; a touch screen keeps its stick, the steering)
   ownControls: (run) => !!run.state?.flight && run.state.flight.phase === 'air' && !touch(),
   setup(run) {
-    ensureStyle();
+    styleOnce('pg-css', CSS);
     const cm = run.hooks.controllerManager, person = cm.entities.person;
     const pg = run.pg = {
       glider: new ParagliderModel(), clouds: [], time: 0, hudT: 0, 
-      socks: [], wind: { x: 0, z: 0, speed: 0, toward: 0 }, pitch: { v: 0, d: 0 }, roll: { v: 0, d: 0 }, hang: { v: 0, d: 0 }, drop: 0, legs: 1, push: 0, speed: 0, brakes: [0, 0], vario: new Vario(run.hooks.audio), flashT: 0,
+      socks: [], wind: { x: 0, z: 0, speed: 0, toward: 0 }, pitch: { v: 0, d: 0 }, roll: { v: 0, d: 0 }, hang: { v: 0, d: 0 }, drop: 0, legs: 1, push: 0, speed: 0, brakes: [0, 0], vario: new Vario(run.hooks.audio),
       saved: saveWalker(person)
     };
     run.group.add(pg.glider.group);
@@ -346,43 +308,23 @@ const paraglider = {
       run.group.add(w);
       pg.socks.push(w.userData.sock);
     }
-    // the HUD
-    const hud = el('div', 'panel pg-hud');
-    const cell = (key, unit = '') => { const c = el('div', 'pg-cell'), v = el('span', 'pg-v', '–'); c.append(el('span', 'pg-k', t(key)), v, el('span', 'pg-u', unit)); return { c, v }; };
-    const ui = pg.ui = {
-      hud, agl: cell('Above ground'), time: cell('Airtime'), dist: cell('Distance'), pts: cell('Points'),
-      flash: el('div', 'pg-flash')
-    };
-    ui.agl.c.classList.add('pg-agl');
-    if (run.free) ui.pts.c.style.display = 'none'; // (the free flight scores nothing)
-    const row = el('div', 'pg-row');
-    row.append(ui.agl.c, ui.time.c, ui.dist.c, ui.pts.c);
-    hud.append(row, ui.flash);
-    run.hints([[['A', 'D'], 'steer'], [['W'], 'speed bar'], [['S'], 'brakes'], [['Space'], 'flare']]);
-    hud.hidden = true;
-    // the vario on the riser: the altimeter big, its climb bar, the speed over the ground and the wind
-    const ins = el('div', 'pg-instr');
-    const top = el('div', 'pg-instr-top'); ui.led = el('span', 'pg-led'); top.append(el('span', null, 'VARIO'), ui.led);
-    const main = el('div', 'pg-instr-main'); ui.vbar = el('div', 'pg-vbar'); ui.vfill = el('span'); ui.vbar.append(ui.vfill);
-    const vals = el('div', 'pg-instr-vals');
-    ui.alt = el('div', 'pg-i-alt', '–'); ui.climb = el('div', 'pg-i-climb', '–');
-    vals.append(el('span', 'pg-i-k', t('Altitude')), ui.alt, el('span', 'pg-i-k', t('Climb')), ui.climb);
-    main.append(ui.vbar, vals);
-    const foot = el('div', 'pg-instr-foot');
-    ui.gs = el('span', 'pg-i-v', '–'); ui.windV = el('span', 'pg-i-v'); ui.arrow = el('span', 'pg-arrow', '↑'); ui.windT = el('span', null, '–');
-    ui.windV.append(ui.arrow, ui.windT);
-    const fc = (k, v) => { const c = el('div'); c.append(el('div', 'pg-i-k', t(k)), v); return c; };
-    foot.append(fc('Ground speed', ui.gs), fc('Wind', ui.windV));
-    ins.append(top, main, foot);
-    ins.hidden = true;
-    ui.instr = ins;
-    document.body.append(hud, ins);
+    const hints = [[['A', 'D'], 'steer'], [['W'], 'speed bar'], [['S'], 'brakes'], [['Space'], 'flare']];
+    if (run.free) run.hints(hints); else jumpHints(run, hints);
+    // the panel: the vario's line, the flight's numbers under it (the free flight scores nothing)
+    const panel = missionPanel(run, { points: false, hidden: true, stats: [{ id: 'agl', label: 'Above ground', unit: 'm' }, { id: 'time', label: 'Airtime' }, { id: 'dist', label: 'Distance' }, ...(run.free ? [] : [{ id: 'pts', label: 'Points' }])] });
+    const box = el('div', 'hud-own pg-vario'), line = el('div', 'hud-stats'), ui = pg.ui = { panel, bar: el('div', 'pg-vbar'), fill: el('span'), led: el('span', 'pg-led') };
+    const stat = (key, ...value) => { const c = el('div', 'hud-stat'), v = el('strong', null, '–'); if (value.length) v.replaceChildren(...value); c.append(v, el('span', null, t(key))); line.append(c); return { c, v }; };
+    ui.alt = stat('Altitude'); ui.climb = stat('Climb');
+    ui.arrow = el('i', null, '↑'); ui.windT = el('span', null, '–');
+    stat('Wind', ui.arrow, ui.windT).v.className = 'pg-wind';
+    ui.bar.append(ui.fill);
+    box.append(ui.bar, line, ui.led);
+    panel.root.prepend(box);
+    panel.root.classList.toggle('pg-free', !!run.free);
     // the walker is the pilot: driven and posed by the flight
     cm.personDriver = (dt) => paraglider.drive(run, dt, cm);
     cm.personPoser = (dt, p) => paraglider.pose(run, dt, p, cm);
     run.cleanups.push(() => {
-      hud.remove();
-      ins.remove();
       pg.vario.dispose();
       paraglider.tuck(pg, null);
       paraglider.eyeNear(pg, run.hooks.cameraSystem?.camera, false);
@@ -391,10 +333,9 @@ const paraglider = {
   },
   reset(run) {
     const pg = run.pg, cs = run.hooks.cameraSystem;
-    pg.drop = 0; pg.legs = 1; pg.push = 0; pg.flashT = 0; pg.brakes[0] = pg.brakes[1] = 0;
+    pg.drop = 0; pg.legs = 1; pg.push = 0; pg.brakes[0] = pg.brakes[1] = 0;
     for (const k of ['pitch', 'roll', 'hang']) pg[k].v = pg[k].d = 0;
     pg.glider.laidAt = null;
-    pg.ui.flash.textContent = '';
     run.hooks.controllerManager.entities.person.rig.placed = false;
     touchLabel(run, 'Launch');
     // the camera from behind and to the side, above the wing laid out on the slope
@@ -431,9 +372,9 @@ const paraglider = {
   phaseChange(run, f) {
     if (f.phase === 'air') { paraglider.flash(run, 'Airborne!'); touchLabel(run, 'Flare'); }
     if (f.phase === 'landed') paraglider.flash(run, f.landing.onField && !run.free ? 'Landed on the field!' : 'Landed');
-    if (f.phase === 'crashed') paraglider.flash(run, 'Crash landing');
+    if (f.phase === 'crashed') paraglider.flash(run, 'Crash landing', 'bad');
   },
-  flash(run, text) { run.pg.ui.flash.textContent = t(text); run.pg.flashT = 2.5; },
+  flash(run, text, tone = 'gold') { hudSay(text, tone, 2.5); },
   /**
    * The controllers' personPoser: walking and running on the ground, sat in the harness in the air; then the wing over the
    * pilot (js/paraglider-model.js) from the flight's state: 0 laid out behind .. 1 overhead, its swing, the brakes
@@ -547,45 +488,37 @@ const paraglider = {
       sock.rotation.set(clamp(1.35 - pg.wind.speed * 0.32, 0.15, 1.3) + flutter, pg.wind.toward + flutter * 1.5, 0, 'YXZ');
     }
     pg.vario.update(f?.phase === 'air' ? f.vario : 0, live(run) && f?.phase === 'air');
-    if (pg.flashT > 0) { pg.flashT -= dt; if (pg.flashT <= 0) pg.ui.flash.textContent = ''; }
   },
   after(run, ctx, dt) {
     const pg = run.pg, f = run.state?.flight, ui = pg.ui;
     const show = !!f && (live(run) || run.phase === 'done') && f.phase !== 'ready';
-    ui.hud.hidden = !show;
-    ui.instr.hidden = !show;
+    if (ui.panel.root.hidden === show) ui.panel.root.hidden = !show;
     if (show) {
       // the LED with every beep (every frame: the beeps are short)
       const vz0 = f.phase === 'air' ? f.vario : 0;
       const beeping = pg.vario.blink(vz0, live(run) && f.phase === 'air');
-      ui.led.className = beeping ? 'pg-led on' : vz0 < -2.6 ? 'pg-led sink' : 'pg-led';
+      const lamp = beeping ? 'ok' : vz0 < -2.6 ? 'bad' : '';
+      if (ui.led.dataset.tone !== lamp) ui.led.dataset.tone = lamp;
     }
     if (!show) { if (!live(run)) pg.vario.update(0, false); return; }
     // (the numbers ten times a second: no layout every frame)
     pg.hudT -= dt;
     if (pg.hudT > 0) return;
     pg.hudT = 0.1;
-    const air = f.phase === 'air';
-    setText(ui.agl.v, `${Math.max(0, Math.round(f.y - groundHeight(f.x, f.z)))} m`);
-    const vz = air ? f.vario : 0;
+    const air = f.phase === 'air', vz = air ? f.vario : 0, tone = vz > 0.2 ? 'ok' : vz < -1.6 ? 'bad' : '', share = clamp(Math.abs(vz) / 5, 0, 1) * 50;
     // the instrument
-    ui.alt.innerHTML = `${Math.round(f.y + H0).toLocaleString('de-CH')}<small>m</small>`;
-    ui.climb.innerHTML = `${vz >= 0 ? '+' : '−'}${Math.abs(vz).toFixed(1)}<small>m/s</small>`;
-    ui.climb.classList.toggle('is-up', vz > 0.2);
-    ui.climb.classList.toggle('is-down', vz < -1.6);
-    const share = clamp(Math.abs(vz) / 5, 0, 1) * 50;
-    ui.vfill.className = vz >= 0 ? 'is-up' : 'is-down';
-    ui.vfill.style.height = `${share}%`;
-    ui.vfill.style.top = vz >= 0 ? `${50 - share}%` : '50%';
-    setText(ui.gs, `${Math.round((air ? f.gs : 0) * 3.6)} km/h`);
+    setText(ui.alt.v, `${Math.round(f.y + H0).toLocaleString('de-CH')} m`);
+    setText(ui.climb.v, `${vz >= 0 ? '+' : '−'}${Math.abs(vz).toFixed(1)} m/s`);
+    if (ui.climb.c.dataset.tone !== tone) ui.climb.c.dataset.tone = tone;
+    ui.bar.dataset.tone = vz >= 0 ? 'ok' : 'bad';
+    ui.fill.style.height = `${share}%`;
+    ui.fill.style.top = vz >= 0 ? `${50 - share}%` : '50%';
     const w = air && f.wind ? f.wind : windAt(f.t, 0, pg.wind);
     setText(ui.windT, `${Math.round(w.speed * 3.6)} km/h`);
     // the arrow: where the wind blows to, as seen in the pilot's heading (up: a tailwind; the heading grows to the left)
     ui.arrow.style.transform = `rotate(${((f.heading - w.toward) * 180 / Math.PI).toFixed(0)}deg)`;
     const s = Math.round(f.airtime);
-    setText(ui.time.v, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-    setText(ui.dist.v, fmtDist(f.maxDist));
-    setText(ui.pts.v, `${flightScore(f)}`);
+    ui.panel.update(dt, { stats: { agl: String(Math.max(0, Math.round(f.y - groundHeight(f.x, f.z)))), time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, dist: fmtDist(f.maxDist), ...(run.free ? null : { pts: String(flightScore(f)) }) } });
   },
   teardown(run) { run.pg?.vario.dispose(); run.pg?.glider.dispose(); }
 };

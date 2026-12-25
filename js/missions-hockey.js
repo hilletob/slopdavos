@@ -4,7 +4,7 @@ import { groundHeight } from './terrain.js';
 import { EISSTADION } from './landmark-buildings-data.js';
 import { HOCKEY, RINK } from './missions-data-ice.js';
 import { CHARGE, aimOf, passTo, situation, startMatch, stepMatch } from './missions-data-hockey.js';
-import { buildIceHud, buildStands, poseSkater, rinkIceY, rinkShape, rinkSound, rinkTexture } from './missions-ice.js';
+import { buildStands, poseSkater, rinkIceY, rinkShape, rinkSound, rinkTexture } from './missions-ice.js';
 import { buildCeiling, buildCrowd, buildCube } from './missions-zamboni.js';
 import { cheerArms } from './missions-sport.js';
 import { particles } from './missions-kit.js';
@@ -14,9 +14,12 @@ import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
+import { hudHush, hudPanel, hudSay, setText, speech, toneOf } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 import { rinkPlaces, sponsorBoards } from './sponsor-boards.js';
 
 // js/missions-hockey.js
+// (hud-kit)
 // The runtime of both hockey missions (js/missions-data-hockey.js has the game): one feature, `hockeyMatch`, on one of two
 // sites (def.hockey.site): the arena, built here (the rink in the Eisstadion with its goals, stands, crowd and cube), or
 // the pond (HOCKEY_SITES.pond, js/missions-outdoor.js). The input is read by the camera (the stick pushed up skates away
@@ -224,51 +227,22 @@ function buildArena(run) {
 export const HOCKEY_SITES = { arena: buildArena };
 
 // =====================================================================================================================
-// The HUD: the scoreboard, a line for what just happened, the first match's three hints
-const STYLE = `
-.hky-board { position: fixed; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 66px); transform: translateX(-50%); z-index: 12; pointer-events: none; display: grid;
-  grid-template-columns: auto auto auto; align-items: center; column-gap: 12px; padding: 7px 14px; font-weight: 750; color: #fff; white-space: nowrap; }
-.hky-team { display: flex; align-items: center; gap: 7px; font-size: 15px; letter-spacing: 0.03em; }
-.hky-team i { width: 10px; height: 18px; border-radius: 2px; display: inline-block; }
-.hky-score { font-size: 25px; font-weight: 850; line-height: 1; font-variant-numeric: tabular-nums; }
-.hky-time { grid-column: 1 / 4; text-align: center; font-size: 12.5px; font-weight: 650; opacity: 0.85; margin-top: 3px; font-variant-numeric: tabular-nums; }
-.hky-flash { position: fixed; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 142px); transform: translateX(-50%); z-index: 12; pointer-events: none; font-size: 17px; font-weight: 800;
-  color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.75); text-align: center; opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
-.hky-flash.is-on { opacity: 1; } .hky-flash.is-good { color: #6ee79a; } .hky-flash.is-bad { color: #ff9484; } .hky-flash.is-gold { color: #ffd04a; }
-.hky-hint { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 12; pointer-events: none; margin: 0; padding: 10px 16px; list-style: none; font-size: 13.5px; font-weight: 600; line-height: 1.5;
-  max-width: min(92vw, 520px); transition: opacity 0.5s; }
-.hky-hint.is-off { opacity: 0; }
-.hky-big { font-size: 60px; top: 33%; }
-@media (max-width: 820px), (max-height: 480px) {
-  .hky-board { padding: 4px 10px; column-gap: 8px; } .hky-score { font-size: 19px; } .hky-team { font-size: 12.5px; } .hky-time { font-size: 11px; margin-top: 1px; }
-  .hky-flash { font-size: 14px; } .hky-big { font-size: 38px; }
-}
-@media (max-height: 480px) { .hky-board { top: calc(max(20px, env(safe-area-inset-top)) + 54px); } .hky-flash { top: calc(max(20px, env(safe-area-inset-top)) + 102px); } .hky-hint { bottom: max(10px, env(safe-area-inset-bottom)); font-size: 11.5px; line-height: 1.4; padding: 6px 12px; max-width: 420px; } }
-@media (max-width: 820px) and (min-height: 481px) { .hky-board { top: calc(max(12px, env(safe-area-inset-top)) + 150px); } .hky-flash { top: calc(max(12px, env(safe-area-inset-top)) + 206px); } .hky-hint { bottom: calc(var(--touch-clear, 200px) + 20px); } }
+// The HUD: the scoreboard, a word for what just happened, the first match's three hints one after the other at the foot
+const CSS = `
+.hky { display: grid; grid-template-columns: auto auto auto; justify-content: space-between; align-items: center; gap: 2px 8px; font-weight: 700; } .hky-team { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: var(--t-3); } .hky-team:last-of-type { justify-content: flex-end; }
+.hky-team > i { flex: none; width: 9px; height: 17px; border-radius: 2px; } .hky-score { font-size: var(--t-5); line-height: 1; } .hky-time { grid-column: 1 / -1; text-align: center; font-weight: 600; color: var(--text-2); }
+.is-compact .hky { display: flex; align-self: center; gap: 10px; padding: 5px 12px; } .is-compact .hky-score { font-size: 22px; } .is-compact .hky-time { margin-left: 2px; }
 `;
-function ensureStyle() {
-  if (document.getElementById('hky-style')) return;
-  const s = document.createElement('style');
-  s.id = 'hky-style';
-  s.textContent = STYLE;
-  document.head.append(s);
-}
-const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+const HINTS = ['Tap to shoot, hold for a slapshot: the stick picks the corner', 'Hold it while a pass is on its way: a one-timer', 'Without the puck the same button pokes; the other takes the nearest man'], HINT_S = 3.6;
 
 function buildHud(run) {
-  ensureStyle();
-  const { hud, big } = buildIceHud(run); // (the big word's style is the other ice missions')
-  hud.remove();
-  big.classList.add('hky-big');
-  const arena = run.hky.site.arena, names = arena ? ['HCD', 'ZSC'] : [t('You'), t('Locals')], colours = arena ? ['#f4c300', '#c8202a'] : ['#2a6be0', '#e0702a'];
-  const board = el('div', 'panel hky-board'), score = el('div', 'hky-score', '0 : 0'), time = el('div', 'hky-time');
+  styleOnce('hky-css', CSS);
+  const arena = run.hky.site.arena, names = arena ? ['HCD', 'ZSC'] : [t('You'), t('Locals')], colours = arena ? ['#f4c300', '#c8202a'] : ['#2a6be0', '#e0702a']; // (the teams' own)
+  const board = hudPanel(run, 'top', 'panel', 'hky'), score = el('div', 'hky-score', '0 : 0'), time = el('div', 'hky-time');
   const team = (i) => { const n = el('div', 'hky-team'), chip = el('i'); chip.style.background = colours[i]; n.append(...(i ? [document.createTextNode(names[i]), chip] : [chip, document.createTextNode(names[i])])); return n; };
   board.append(team(0), score, team(1), time);
-  const flash = el('div', 'hky-flash'), hint = el('ul', 'panel hky-hint is-off');
-  for (const line of ['Tap to shoot, hold for a slapshot: the stick picks the corner', 'Hold it while a pass is on its way: a one-timer', 'Without the puck the same button pokes; the other takes the nearest man']) hint.append(el('li', null, line));
-  document.body.append(board, flash, hint);
-  run.cleanups.push(() => { board.remove(); flash.remove(); hint.remove(); });
-  return { big, board, score, time, flash, hint, flashT: 0, bigT: 0, hintT: 0 };
+  run.cleanups.push(hudHush);
+  return { board, score, time, hint: speech(run), hintT: 0, hintOn: -1 };
 }
 
 // =====================================================================================================================
@@ -455,10 +429,10 @@ const hockeyMatch = {
     const shoot = { puck: 'Shoot', penalty: 'Shoot', mate: 'One-timer', faceoff: 'Draw', chase: 'Poke check' }, pass = { puck: 'Pass', mate: 'Call', faceoff: 'Draw', chase: 'Switch' };
     run.hints([[['W', 'A', 'S', 'D'], 'skate']]);
     run.actions([
-      { id: 'hky-sprint', kind: 'hold', label: 'Sprint', icon: 'i-bolt', glyph: '»', keys: ['ShiftLeft', 'ShiftRight', 'KeyL'], kbd: ['Shift'], pad: 'x', run: hold('sprint') },
+      { id: 'hky-sprint', kind: 'hold', label: 'Sprint', role: 'fast', primary: false, glyph: '»', keys: ['ShiftLeft', 'ShiftRight', 'KeyL'], run: hold('sprint') },
       // (the last primary button is the one on the left: the shot lies under the thumb)
-      { id: 'hky-shoot', kind: 'hold', primary: true, label: () => shoot[H.role] || 'Shoot', touchLabel: () => (H.role === 'mate' ? 'First time' : H.role === 'chase' ? 'Poke' : shoot[H.role] || 'Shoot'), glyph: '●', keys: ['Space', 'KeyJ'], kbd: ['Space'], pad: 'a', run: hold('shoot') },
-      { id: 'hky-pass', kind: 'hold', primary: true, label: () => pass[H.role] || 'Pass', glyph: '⇢', keys: ['KeyE', 'KeyK'], kbd: ['E'], pad: 'b', run: hold('pass') }
+      { id: 'hky-shoot', role: 'act', kind: 'hold', label: () => shoot[H.role] || 'Shoot', touchLabel: () => (H.role === 'mate' ? 'First time' : H.role === 'chase' ? 'Poke' : shoot[H.role] || 'Shoot'), glyph: '●', keys: ['Space', 'KeyJ'], kbd: ['Space'], run: hold('shoot') },
+      { id: 'hky-pass', role: 'second', kind: 'hold', label: () => pass[H.role] || 'Pass', glyph: '⇢', keys: ['KeyE', 'KeyK'], kbd: ['E'], run: hold('pass') }
     ], { replace: false });
     const canvas = document.getElementById('canvas-container');
     run.listen(canvas, 'pointerdown', (e) => { if (e.pointerType !== 'mouse') return; if (e.button === 0) H.mouse.shoot = true; else if (e.button === 2) H.mouse.pass = true; });
@@ -481,12 +455,12 @@ const hockeyMatch = {
     H.btn.shoot = H.btn.pass = H.btn.sprint = H.mouse.shoot = H.mouse.pass = false;
     run.hooks.cameraSystem.orbitYawOffset = 0;
     for (const l of H.lamps) l.on = 0;
-    H.ui.big.classList.remove('is-on'); H.ui.flash.classList.remove('is-on');
+    hudHush(); H.then = null;
     hockeyMatch.place(run);
     run.lastPos.copy(run.hooks.controllerManager.entities.person.position);
     run.hooks.cameraSystem.resetForTeleport?.();
     // the three hints, until the first match is played to its end
-    H.ui.hintT = run.hooks.progress?.entry?.(run.def.id) ? 0 : 9;
+    H.ui.hintT = run.hooks.progress?.entry?.(run.def.id) ? 0 : HINTS.length * HINT_S;
     hockeyMatch.draw(run, 1 / 60);
   },
   teardown(run) { run.hooks.cameraSystem.orbitYawOffset = 0; },
@@ -517,13 +491,13 @@ const hockeyMatch = {
   },
 
   // --- What happened ----------------------------------------------------------------------------------------------------------
-  flash(run, text, kind = '') { const u = run.hky.ui; u.flash.textContent = t(text); u.flash.className = `hky-flash is-on ${kind}`; u.flashT = 1.6; },
-  shout(run, text, colour = '#ffffff', s = 1.7) { const u = run.hky.ui; u.big.textContent = t(text); u.big.style.color = colour; u.big.classList.add('is-on'); u.bigT = s; },
+  flash(run, text, kind = '') { hudSay(text, toneOf(kind), 1.6); },
+  shout(run, text, colour = '', s = 1.7) { hudSay(text, toneOf(colour), s, { big: true }); },
   event(run, e) {
     const H = run.hky, g = H.g, me = g.me, arena = H.site.arena, us = (i) => i >= 0 && i < 3, near = arena ? 1 : 0.8;
     switch (e.kind) {
       case 'faceoff': H.party = -1; for (const l of H.lamps) l.on = 0; if (g.phase === 'faceoff') hockeyMatch.shout(run, 'FACE-OFF', '#ffffff', 1.2); break;
-      case 'drop': rinkSound(run, 'pass', 1); H.ui.big.classList.remove('is-on'); break;
+      case 'drop': rinkSound(run, 'pass', 1); hudHush(); break;
       case 'draw': hockeyMatch.flash(run, e.team ? (e.early ? 'Too early' : 'Face-off lost') : 'Face-off won', e.team ? 'is-bad' : 'is-good'); rinkSound(run, 'pass', 0.8); break;
       case 'shot': rinkSound(run, 'shot', e.power * near); if (e.by === me && e.power > 0.7) H.shake = 0.12; if (e.one && us(e.by)) hockeyMatch.flash(run, 'One-timer!', 'is-good'); break;
       case 'pass': rinkSound(run, 'pass', 0.7); break;
@@ -555,7 +529,8 @@ const hockeyMatch = {
         if (arena) { const l = H.lamps[ours ? 0 : 1]; if (l) l.on = 2.6; if (ours) { rinkSound(run, 'horn'); rinkSound(run, 'cheer'); H.fanT = 3.2; } else rinkSound(run, 'ooh'); } else { rinkSound(run, 'cheer', 0.4); }
         H.shake = ours ? 0.2 : 0;
         hockeyMatch.shout(run, ours ? 'GOAL!' : arena ? 'Goal for the ZSC' : 'Locals score', ours ? '#ffc83d' : '#ff9484', 2.1);
-        if (ours) hockeyMatch.flash(run, e.scorer === me ? (e.assist >= 0 ? 'Your goal, off the pass!' : 'Your goal!') : e.assist === me ? 'Your assist!' : 'Your mate scores', 'is-gold');
+        // (who scored it, once the big word has been read)
+        if (ours) H.then = { in: 1.3, text: e.scorer === me ? (e.assist >= 0 ? 'Your goal, off the pass!' : 'Your goal!') : e.assist === me ? 'Your assist!' : 'Your mate scores' };
         break;
       }
       default:
@@ -573,11 +548,11 @@ const hockeyMatch = {
       setText(u.time, g.so ? `${t('Penalties')}  ${marks(g.so.us)} : ${marks(g.so.them)}` : g.sudden ? t('next goal wins') : g.rules.periods > 1 ? `${t(['1st period', '2nd period', '3rd period'][g.period - 1])} · ${clock}` : clock);
       if (H.cube) paintBoard(H.cube, g, clock);
     }
-    if (u.flashT > 0 && (u.flashT -= dt) <= 0) u.flash.classList.remove('is-on');
-    if (u.bigT > 0 && (u.bigT -= dt) <= 0) u.big.classList.remove('is-on');
-    const hint = live(run) && u.hintT > 0;
-    if (hint && run.phase === 'running') u.hintT -= dt;
-    if (hint !== u.hintOn) { u.hintOn = hint; u.hint.classList.toggle('is-off', !hint); }
+    if (H.then && (H.then.in -= dt) <= 0) { hockeyMatch.flash(run, H.then.text, 'is-gold'); H.then = null; }
+    // the hints
+    const hint = live(run) && u.hintT > 0 ? HINTS.length - Math.ceil(u.hintT / HINT_S) : -1;
+    if (hint >= 0 && run.phase === 'running') u.hintT -= dt;
+    if (hint !== u.hintOn) { u.hintOn = hint; if (hint < 0) u.hint.hush(); else u.hint.say(HINTS[hint], { seconds: 0 }); }
   },
 
   // --- The picture --------------------------------------------------------------------------------------------------------------
@@ -739,14 +714,14 @@ function paintBoard(cube, g, clock) {
   const x = cube.canvas.getContext('2d'), W = cube.canvas.width, H = cube.canvas.height;
   x.fillStyle = '#05070a'; x.fillRect(0, 0, W, H);
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = '800 60px system-ui, sans-serif';
+  x.font = '800 60px Inter, sans-serif';
   x.fillStyle = '#ffd200'; x.fillText('HCD', W * 0.2, 58);
   x.fillStyle = '#ffffff'; x.fillText('ZSC', W * 0.8, 58);
-  x.font = '800 92px system-ui, sans-serif';
+  x.font = '800 92px Inter, sans-serif';
   x.fillStyle = '#ff5a2a'; x.fillText(`${g.us} : ${g.them}`, W / 2, 140);
   x.font = '800 84px ui-monospace, Menlo, monospace';
   x.fillStyle = '#ffd200'; x.fillText(g.so ? 'PENALTY' : clock, W / 2, 238);
-  x.font = '700 30px system-ui, sans-serif';
+  x.font = '700 30px Inter, sans-serif';
   x.fillStyle = '#9fb4d8'; if (!g.so) x.fillText(`${g.period}`, W * 0.92, 238);
   x.strokeStyle = '#1d3f8f'; x.lineWidth = 8; x.strokeRect(4, 4, W - 8, H - 8);
   cube.tex.needsUpdate = true;

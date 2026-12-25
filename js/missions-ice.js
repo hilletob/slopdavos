@@ -1,59 +1,25 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { EISSTADION, trackOutline, pointInRing } from './landmark-buildings-data.js';
+import { styleOnce } from './missions-blaulicht.js';
 import { TRACK, RINK, HOCKEY, rinkWorld } from './missions-data-ice.js';
-import { el } from './dom.js';
 
 // js/missions-ice.js
+// (hud-kit)
 // What the missions on the ice share (js/missions-skating.js, js/missions-hockey.js, js/missions-zamboni.js): the skater's
 // pose and his blades, the height of the ice, the rink's shape and markings, the stands, the rink's sounds.
 
-// --- The HUD's own pieces (injected once: no shared stylesheet edit) ---------------------------------------------------
-const STYLE = `
-.ice-hud { position: fixed; left: 50%; bottom: max(54px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12;
-  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 14px; min-width: 240px; pointer-events: none;
-  font-size: 13px; font-weight: 600; text-align: center; }
-.ice-hud .ice-row { display: flex; gap: 12px; align-items: center; justify-content: center; }
-.ice-meter { position: relative; width: 220px; height: 12px; border-radius: 6px; background: rgba(255,255,255,0.14); overflow: hidden; }
-.ice-meter-zone { position: absolute; top: 0; bottom: 0; background: rgba(80, 220, 140, 0.45); }
-.ice-meter-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #3fd6ff, #ffffff); }
-.ice-meter-mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #ffc83d; }
-.ice-meter-needle { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; background: #fff; box-shadow: 0 0 4px #000; }
-.ice-flash { font-size: 15px; font-weight: 800; letter-spacing: 0.02em; min-height: 18px; }
-.ice-flash.is-good { color: #5be08c; } .ice-flash.is-bad { color: #ff7a6b; } .ice-flash.is-gold { color: #ffc83d; }
-.ice-big { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 12; pointer-events: none; font-size: 54px;
-  font-weight: 900; color: #fff; text-shadow: 0 3px 14px rgba(0,0,0,0.6); opacity: 0; transition: opacity 0.25s; }
-.ice-big.is-on { opacity: 1; }
-.ice-tally { font-size: 18px; letter-spacing: 3px; }
-body.touch-enabled .ice-hud { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--touch-clear, 200px)); }
-@media (max-width: 820px) { body.touch-enabled .ice-hud { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 188px); } }
-@media (max-width: 820px) { .ice-hud { min-width: 0; padding: 6px 10px; font-size: 12px; } .ice-meter { width: 170px; } .ice-big { font-size: 40px; } }
-`;
-
-function ensureStyle() {
-  if (document.getElementById('ice-style')) return;
-  const s = document.createElement('style');
-  s.id = 'ice-style';
-  s.textContent = STYLE;
-  document.head.append(s);
+/** A display at the foot that is read while the left thumb steers: on a phone held upright over the stick, not under the thumb */
+export function overStick(root) {
+  styleOnce('over-stick', '.is-compact:not(.is-short) .over-stick { margin-bottom: 64px; }');
+  root.classList.add('over-stick');
 }
 
-export function buildIceHud(run) {
-  ensureStyle();
-  const hud = el('div', 'panel ice-hud');
-  const flash = el('div', 'ice-flash');
-  const big = el('div', 'ice-big');
-  document.body.append(hud, big);
-  run.cleanups.push(() => { hud.remove(); big.remove(); });
-  return { hud, flash, big };
-}
-
-export function meter() {
-  const m = el('div', 'ice-meter');
-  const zone = el('span', 'ice-meter-zone'), fill = el('span', 'ice-meter-fill'), mark = el('span', 'ice-meter-mark'), needle = el('span', 'ice-meter-needle');
-  m.append(zone, fill, mark, needle);
-  mark.hidden = true;
-  return { m, zone, fill, mark, needle };
+/** run.hints(list) that keep the jump's entry in the register beside them (and `down`'s): the hints hide the game's own, but
+ *  the button is the mission's here, and on a touch screen the texts call Space by its name (js/actions.js keyText) */
+export function jumpHints(run, list, down = false) {
+  const entry = (id, label, key) => ({ id, kind: 'hold', input: id, label, keys: [key], keyboard: false, hint: false });
+  return run.actions([...list.map(([kbd, label]) => ({ kind: 'hint', kbd, label })), entry('up', 'Jump', 'Space'), ...(down ? [entry('down', 'Descend', 'KeyQ')] : [])], { replace: true });
 }
 
 /** The touch screens' action button ("Jump") relabelled for the mission; given back at the end */

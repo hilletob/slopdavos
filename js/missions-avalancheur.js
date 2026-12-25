@@ -5,13 +5,17 @@ import { painted, createShell } from './missions-props.js';
 import { CameraShake, FX_SHARE, ParticleBatch } from './missions-fx.js';
 import { Cast, OUTFITS, boxOf, neckRing, beanie, part, BONES as B } from './mission-people.js';
 import { live, num, onScreen, rescueHud, styleOnce, walkerBack } from './missions-blaulicht.js';
+import { hudTag, setText } from './hud-kit.js';
+import { isCompact } from './hud-size.js';
 import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
+import { msg } from './messages.js';
 import { el } from './dom.js';
 import { AVA, AVA_TEXT, POST, blockedSlope, createBlasting, elevationFor, fire, flight, stepBlasting } from './missions-data-avalancheur.js';
 
 // js/missions-avalancheur.js
+// (hud-kit)
 // The runtime of js/missions-data-avalancheur.js (one feature, `avalancheur`): the launcher on its platform with the player
 // at its wheel and an observer beside, the sight (a cross on the slope where the arrow would land in still air, with marks
 // ten metres apart to hold off against the wind), the telescope, the dashed crowns with their numbers, the windsock and
@@ -36,13 +40,9 @@ OUTFITS.blaster = {
 
 const CSS = `
 .ava-sight { position: fixed; left: 0; top: 0; z-index: 11; pointer-events: none; } .ava-sight[hidden] { display: none; }
-.ava-tag { position: fixed; left: 0; top: 0; z-index: 10; pointer-events: none; display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 9px; font: 800 13px/1.1 system-ui, sans-serif; color: #201600; background: #ffc83d; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); white-space: nowrap; }
-.ava-tag[hidden] { display: none; } .ava-tag small { font-size: 9px; letter-spacing: 1px; opacity: 0.75; }
-.ava-tag[data-s='part'] { background: #ffe39a; } .ava-tag[data-s='blocked'] { background: #ef4b3c; color: #fff; }
-.ava-wind { display: flex; align-items: center; gap: 9px; margin-top: 7px; font-size: 11px; font-weight: 600; } .ava-wind > b { width: 86px; font-weight: 600; opacity: 0.78; }
-.ava-wind svg { width: 26px; height: 26px; flex: none; } .ava-wind strong { font: 800 15px/1 system-ui, sans-serif; } .ava-wind em { margin-left: auto; font-style: normal; opacity: 0.8; }
-.ava-tube { position: fixed; inset: 0; z-index: 9; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 0 41vh, rgba(4, 6, 10, 0.92) 42.5vh); } .ava-tube[hidden] { display: none; }
-@media (max-width: 820px), (max-height: 520px) { .ava-tag { font-size: 11px; padding: 2px 6px; } .ava-wind { margin-top: 4px; font-size: 10px; gap: 6px; } .ava-wind strong { font-size: 12px; white-space: nowrap; } .ava-wind > b { width: 44px; } .ava-wind svg { width: 20px; height: 20px; } }
+.ava-wind { display: flex; align-items: center; gap: 8px; } .ava-wind > * { white-space: nowrap; } .ava-wind > b { width: 60px; font-size: var(--t-1); font-weight: 600; color: var(--text-2); } .ava-wind > strong { font-size: var(--t-3); } .ava-wind > em { margin-left: auto; font-style: normal; color: var(--text-2); }
+.ava-wind > svg { flex: none; width: 24px; height: 24px; fill: var(--info); } .is-compact .ava-wind { flex: 1 1 100%; } .is-compact .ava-wind > b { width: auto; } .is-compact .ava-wind > svg { width: 18px; height: 18px; }
+.ava-tube { position: fixed; inset: 0; z-index: 8; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 0 41vh, rgba(4, 6, 10, 0.92) 42.5vh); } .ava-tube[hidden] { display: none; }
 `;
 
 // --- The launcher ------------------------------------------------------------------------------------------------------
@@ -185,19 +185,20 @@ const avalancheur = {
     w.tour = [cast.add({ model: 'm04', outfit: 'skitourer', seed: 0.5 }), cast.add({ model: 'f04', outfit: 'skitourerF', seed: 0.2, female: true })];
     // the display
     w.hud = rescueHud(run, [{ id: 'load', label: 'Launcher', colour: '#4ade80' }, { id: 'time', label: 'Time left', colour: '#7db7ff' }]);
-    const wind = el('div', 'ava-wind'), ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
-    svg.setAttribute('viewBox', '-13 -13 26 26'); path.setAttribute('d', 'M0,-11 L6,2 L2,2 L2,11 L-2,11 L-2,2 L-6,2 Z'); path.setAttribute('fill', '#7fd0ff'); svg.append(path);
+    const wind = el('div', 'hud-own ava-wind'), ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+    svg.setAttribute('viewBox', '-13 -13 26 26'); path.setAttribute('d', 'M0,-11 L6,2 L2,2 L2,11 L-2,11 L-2,2 L-6,2 Z'); svg.append(path);
     w.wind = { path, speed: el('strong', null, ''), side: el('em', null, '') };
     wind.append(el('b', null, t('Wind')), svg, w.wind.speed, w.wind.side);
     w.hud.root.append(wind);
-    w.sight = el('canvas', 'ava-sight'); w.sight.width = 520; w.sight.height = 130; w.sight.hidden = true;
+    w.sight = el('canvas', 'ava-sight'); w.sight.width = isCompact() ? 330 : 520; w.sight.height = 130; // (a phone's picture is narrow)
+    w.sight.hidden = true; w.sight.dataset.anchored = '';
     w.tube = el('div', 'ava-tube'); w.tube.hidden = true;
     document.body.append(w.tube, w.sight);
-    run.cleanups.push(() => { w.sight.remove(); w.tube.remove(); for (const o of w.tags) o.node.remove(); });
+    run.cleanups.push(() => { w.sight.remove(); w.tube.remove(); });
     run.button('up', null);
     run.actions([
-      { id: 'ava-fire', primary: true, label: 'Fire', icon: 'i-fire', keys: ['Space'], keyboard: false, pad: 'a', run: () => avalancheur.fire(run) },
-      { id: 'ava-scope', kind: 'toggle', label: 'Telescope', icon: 'i-search', keys: ['KeyQ'], kbd: ['Q'], keyboard: false, pad: 'x', state: () => w.scope, run: () => avalancheur.look(run) },
+      { id: 'ava-fire', role: 'act', label: 'Fire', icon: 'i-fire', keyboard: false, run: () => avalancheur.fire(run) },
+      { id: 'ava-scope', role: 'look', kind: 'toggle', label: 'Telescope', icon: 'i-search', keyboard: false, state: () => w.scope, run: () => avalancheur.look(run) },
       { kind: 'hint', kbd: ['A', 'D', 'W', 'S'], label: 'aim' }, { kind: 'hint', kbd: ['Drag'], label: 'aim' }
     ]);
     // (a click that is no drag fires as well)
@@ -214,10 +215,10 @@ const avalancheur = {
     const g = G(run);
     for (const s of w.scars) { for (const o of [s.mesh, s.lumps]) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); } s.lumps.dispose(); }
     for (const c of w.crowns) { c.removeFromParent(); c.geometry.dispose(); c.material.dispose(); }
-    for (const o of w.tags) o.node.remove();
     w.scars = []; w.batch.clear(); w.shake.clear();
     w.crowns = g.slopes.map((s) => { const c = crownLine(s); run.group.add(c); return c; });
-    w.tags = g.slopes.map((s) => { const node = el('div', 'ava-tag'); node.append(document.createTextNode(String(s.id)), el('small', null, '●'.repeat(s.size))); node.hidden = true; document.body.append(node); return { node, at: new THREE.Vector3(s.x, groundHeight(s.x, s.z) + 16, s.z), state: '' }; });
+    // (the slopes' numbers, with as many dots as they are big)
+    w.tags = g.slopes.map((s, i) => ({ tag: w.tags[i]?.tag || hudTag(run), dots: '●'.repeat(s.size), at: new THREE.Vector3(s.x, groundHeight(s.x, s.z) + 16, s.z) }));
     // (laid on the middle of the slopes to start with, still on none of them)
     const first = { x: -1290, z: -1890 };
     Object.assign(w, { yaw: Math.atan2(first.x - POST.x, first.z - POST.z), elev: elevationFor(groundHeight, first) ?? 0.5, look: null, scope: false, zoom: 0, held: true, loadK: 1, flag: 0 });
@@ -231,10 +232,10 @@ const avalancheur = {
     w.seen = null;
   },
   key(run, e) {
-    if (run.phase === 'intro' || !['Space', 'KeyF', 'KeyQ'].includes(e.code)) return;
+    if (run.phase === 'intro' || !['Space', 'KeyF', 'KeyC', 'KeyQ'].includes(e.code)) return;
     e.preventDefault?.(); e.stopImmediatePropagation?.();
     if (e.repeat) return;
-    if (e.code === 'KeyQ') avalancheur.look(run); else avalancheur.fire(run);
+    if (e.code === 'KeyC' || e.code === 'KeyQ') avalancheur.look(run); else avalancheur.fire(run);
   },
   look(run) { if (!live(run)) return; run.ava.scope = !run.ava.scope; run.hooks.actions?.notify(); },
   fire(run) {
@@ -288,7 +289,7 @@ const avalancheur = {
         if (e.kind === 'chain') w.later = { in: 3.2, send }; else send();
         H.flash(e.kind === 'chain' ? AVA_TEXT.chain(e) : AVA_TEXT.release(e), e.hit === 'part' ? '' : e.hit === 'bull' || e.kind === 'chain' ? 'is-gold' : 'is-good', 2.6);
       } else if (e.kind === 'wind') { if (live(run)) H.flash('The wind is turning', '', 1.6); }
-      else if (e.kind === 'tourers') H.flash(AVA_TEXT.tourers(e.slope), 'is-bad', 3.4);
+      else if (e.kind === 'tourers') H.flash(msg('People below slope {n}!', 'Leute unter Hang {n}!', { n: e.slope.id }), 'is-bad', 2); // (the hint says the rest)
       else if (e.kind === 'clear') H.flash(AVA_TEXT.clear(e.slope), 'is-good', 2);
       else if (e.kind === 'over') { w.scope = false; H.flash(e.why === 'clear' ? 'All seven slopes are down!' : e.why === 'time' ? 'Time is up' : 'That was the last arrow', e.why === 'clear' ? 'is-gold' : '', 3); }
     }
@@ -398,14 +399,22 @@ const avalancheur = {
   /** The sight, the slopes' numbers, the panel */
   overlay(run, g, cam, dt) {
     const w = run.ava, on = live(run), blocked = blockedSlope(g), W = globalThis.innerWidth || 1280, H = globalThis.innerHeight || 720;
+    // (the numbers keep out of the line at the top and, on a phone, out of the panel under it)
+    if ((w.roomT = (w.roomT ?? 0) - dt) <= 0) { w.roomT = 0.5; w.room = 30 + Math.max(document.querySelector('.hud-top-right')?.getBoundingClientRect().bottom || 0, isCompact() ? w.hud.root.getBoundingClientRect()[W > H ? 'top' : 'bottom'] : 0); }
+    const placed = [];
     g.slopes.forEach((s, i) => {
       const o = w.tags[i], state = s.left <= 0 ? 'gone' : s === blocked ? 'blocked' : s.left < 1 ? 'part' : 'open', c = w.crowns[i];
       c.visible = on && state !== 'gone';
       c.material.color.setHex(state === 'blocked' ? 0xff4a3a : 0xffc21a);
       const seen = on && state !== 'gone' && onScreen(_a.copy(o.at), cam);
-      if (o.node.hidden === seen) o.node.hidden = !seen;
-      if (o.state !== state) { o.state = state; o.node.dataset.s = state; }
-      if (seen) o.node.style.transform = `translate(${((_a.x + 1) / 2 * W).toFixed(1)}px, ${((1 - _a.y) / 2 * H).toFixed(1)}px) translate(-50%, -100%)`;
+      if (!seen) { o.tag.hide(); return; }
+      o.tag.set({ big: s.id, text: o.dots, tone: state === 'blocked' ? 'bad' : 'gold', share: state === 'part' ? s.left : null });
+      // (two close together: the later one below the other)
+      const x = (_a.x + 1) / 2 * W;
+      let y = Math.max((1 - _a.y) / 2 * H, w.room);
+      for (const q of placed) if (Math.abs(q.x - x) < 62 && Math.abs(q.y - y) < 28) y = q.y + 28;
+      placed.push({ x, y });
+      o.tag.at(x, y);
     });
     const D = Math.hypot(w.at.x - cam.position.x, w.at.y - cam.position.y, w.at.z - cam.position.z), px = H / 2 / Math.tan((cam.fov * RAD) / 2) / D, show = on && !g.over && onScreen(_a.set(w.at.x, w.at.y, w.at.z), cam);
     if (w.sight.hidden === show) w.sight.hidden = !show;
@@ -421,8 +430,7 @@ const avalancheur = {
     const v = Math.hypot(g.wind.x, g.wind.z), rel = Math.atan2(g.wind.x, g.wind.z) - w.yaw, cross = -Math.sin(rel) * v;
     w.wind.path.setAttribute('transform', `rotate(${(-rel / RAD).toFixed(0)}) scale(${(0.7 + v * 0.035).toFixed(2)})`);
     const sp = `${Math.round(v)} m/s`, side = Math.abs(cross) < 1 ? '' : t(cross > 0 ? 'pushes to the right' : 'pushes to the left');
-    if (w.wind.speed.textContent !== sp) w.wind.speed.textContent = sp;
-    if (w.wind.side.textContent !== side) w.wind.side.textContent = side;
+    setText(w.wind.speed, sp); setText(w.wind.side, side);
     const left = Math.max(0, AVA.limitS - g.t);
     w.hud.update(dt, { points: g.points, mult: g.mult, rows: {
       load: { f: g.reload > 0 ? 1 - g.reload / AVA.reloadS : 1, text: `${g.shells}`, colour: g.reload > 0 ? '#ffc83d' : '#4ade80', low: g.shells <= 2 },
@@ -443,7 +451,7 @@ const avalancheur = {
       line(cx + s * 11, cy, cx + s * end * px * 10, cy);
       for (let i = 1; i <= end; i++) { const X = cx + s * i * px * 10, h = i % 2 ? 5 : 8; if (Math.abs(X - cx) > 14) line(X, cy - h, X, cy + h); }
     }
-    x.font = '700 12px system-ui, sans-serif'; x.textAlign = 'center';
+    x.font = '700 12px Inter, sans-serif'; x.textAlign = 'center';
     if (px * 20 > 30) for (const s of [-1, 1]) for (let i = 2; i <= end; i += 2) x.fillText(String(i * 10), cx + s * i * px * 10, cy + 24);
     x.fillText(`${Math.round(D / 10) * 10} m`, cx, cy + 40);
   },

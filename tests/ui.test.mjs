@@ -117,7 +117,7 @@ test('one register of actions (js/actions.js): the keys, the key bar, the touch 
   for (const f of ['missions-rink.js', 'missions-golf.js', 'missions-outdoor.js', 'missions-paraglide.js', 'missions-sport.js']) {
     const src = read(f);
     assert.doesNotMatch(src, /-keys'/, `${f}: no legend of its own`);
-    assert.match(src, /run\.hints\(/, `${f}: hints in the bar`);
+    assert.match(src, /run\.hints\(|jumpHints\(run, /, `${f}: hints in the bar`);
     assert.doesNotMatch(src, /\+ 200px\)/, `${f}: clears the touch controls by --touch-clear`);
   }
   for (const text of ['Hazard lights', 'Chute', 'Climb across', 'Left', 'Right', 'walk', 'steer', 'flare', 'overview']) {

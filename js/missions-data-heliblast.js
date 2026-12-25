@@ -238,7 +238,10 @@ function zoneObjective(zone, i) {
 export const HELIBLAST_MISSION = {
   id: HELIBLAST_ID,
   title: 'Avalanche blasting from the helicopter',
-  intro: 'January, seven in the morning, 60 cm of fresh snow overnight. The pistes stay closed until the slopes above them have been released. The blaster of the avalanche service sits at the open door, the charges in a box at his feet. Fly him to the four zones: two on the Jakobshorn, two on the Parsenn below the Weissfluhjoch. Over each yellow ring hover 15 to 45 m above the snow, as still as you can: a charge falls with the helicopter\'s speed, the white mark shows where it will land. G (or the button) throws it, then pull away: the fuse burns for six seconds. Do not hang low in the path when the slab goes. Eight charges for four zones; a miss costs 10 s.',
+  get intro() {
+    return msg('January, seven in the morning, 60 cm of fresh snow overnight. The pistes stay closed until the slopes above them have been released. The blaster of the avalanche service sits at the open door, the charges in a box at his feet. Fly him to the four zones: two on the Jakobshorn, two on the Parsenn below the Weissfluhjoch. Over each yellow ring hover 15 to 45 m above the snow, as still as you can: a charge falls with the helicopter\'s speed, the white mark shows where it will land. Throw it (G), then pull away: the fuse burns for six seconds. Do not hang low in the path when the slab goes. Eight charges for four zones; a miss costs 10 s.',
+      'Januar, sieben Uhr morgens, über Nacht 60 cm Neuschnee. Die Pisten bleiben zu, bis die Hänge darüber ausgelöst sind. Der Sprengmeister des Lawinendienstes sitzt an der offenen Tür, die Ladungen in einer Kiste zu seinen Füssen. Flieg ihn zu den vier Zonen: zwei am Jakobshorn, zwei auf der Parsenn unter dem Weissfluhjoch. Über jedem gelben Ring schwebst du 15 bis 45 m über dem Schnee, so ruhig wie möglich: Eine Ladung fällt mit dem Tempo des Helikopters, die weisse Markierung zeigt, wo sie landet. Wirf sie (G), dann zieh weg: Die Zündschnur brennt sechs Sekunden. Häng nicht tief in der Sturzbahn, wenn das Schneebrett losgeht. Acht Ladungen für vier Zonen; ein Fehlwurf kostet 10 s.');
+  },
   mode: 'helicopter',
   season: 'winter',
   time: 'golden', // (the low sun of the early morning, when the services blast: js/mission-windows.js opens it at either golden hour)

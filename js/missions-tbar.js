@@ -6,16 +6,19 @@ import { APART, SEAT_Y, SEAT_Z, TILT, atRest } from './lift-tows.js';
 import { FX_SHARE } from './missions-fx.js';
 import { particles } from './missions-kit.js';
 import { live, rescueHud, styleOnce } from './missions-blaulicht.js';
+import { hudPanel } from './hud-kit.js';
 import { DressedCrowd, Poser, between } from './mission-people.js';
 import { loadPersonModel } from './person-models.js';
 import { SUITS, addStyle, blip, box, buildWorker, guestMat, holdPlayer, litMat, meshOf, placeWorker, skierGeometries, textPlane } from './missions-resort.js';
 import { QUALITY } from './quality.js';
 import { chosenFigure } from './player-figure.js';
 import { t } from './i18n.js';
+import { msg } from './messages.js';
 import { el } from './dom.js';
 import { LAENDLER, LAENDLER_TEMPO, PARTY_TEXT, ROPE_TEXT, TBAR, TBAR_LIFT_ID, TBAR_TEXT, callSingle, createLift, danger, frontReady, hangerAt, laendlerLevel, lanePlace, letGo, midiHz, pointOut, setRope, stepLift, takeBar, thirdBelow } from './missions-data-tbar.js';
 
 // js/missions-tbar.js
+// (hud-kit)
 // The runtime of the T-bar's attendant (js/missions-data-tbar.js has the rules and how such a lift is worked): one feature,
 // `tbarAttendant`. The hangers are the real lift's of js/lift-lines.js (LIFT_CONTROLS: the game drives the lift's clock, and sets
 // where each hanger's bar is, entry.bar of js/lift-tows.js: in the hand, behind two riders, reeling in). The people are the
@@ -223,21 +226,20 @@ function buildRails(run) {
   return g;
 }
 
+// (at the foot, over the hands: the hanger's way past the loading point; under it who comes next, and the rope's speed)
 const CSS = `
-.tbr { position: fixed; left: 50%; bottom: max(var(--keybar-clear, 54px), env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; width: min(620px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; font: 600 12px/1.2 system-ui, sans-serif; color: #fff; }
-.tbr[hidden] { display: none; }
-.tbr-strip { position: relative; height: 40px; border-radius: 11px; background: rgba(10, 14, 22, 0.8); border: 1px solid rgba(255, 255, 255, 0.18); overflow: hidden; } .tbr-strip i { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; white-space: nowrap; }
-.tbr-strip .take { background: rgba(70, 150, 255, 0.42); } .tbr-strip .sit { background: rgba(120, 230, 120, 0.28); } .tbr-strip .best { background: rgba(120, 240, 120, 0.72); color: #06270c; font-weight: 800; } .tbr-strip .tight { right: 0; background: rgba(230, 60, 45, 0.42); }
-.tbr-strip.is-held .take { opacity: 0.4; } .tbr-strip .bar { width: 6px; margin-left: -3px; top: 4px; bottom: 4px; border-radius: 3px; background: #fff; box-shadow: 0 0 8px #fff; } .tbr-strip .bar.is-held { width: 14px; margin-left: -7px; background: #ffd54a; box-shadow: 0 0 12px #ffd54a; } .tbr-strip .bar.is-gone { opacity: 0.35; }
-.tbr-row { display: flex; align-items: stretch; gap: 8px; } .tbr-row > div { border-radius: 11px; background: rgba(10, 14, 22, 0.8); border: 1px solid rgba(255, 255, 255, 0.14); }
-.tbr-next { flex: 1; display: flex; gap: 6px; padding: 6px; } .tbr-next span { flex: 1; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tbr-next span:first-child { flex: 1.7; opacity: 1; font-weight: 800; } .tbr-next span[data-k='kids'] { background: #b98900; } .tbr-next span[data-k='single'] { background: #2360b8; } .tbr-next span[data-k='strap'] { background: #b3402f; } .tbr-next span[data-k='ok'] { background: #1f8f5f; }
-.tbr-rope { display: flex; gap: 4px; padding: 6px; } .tbr-rope span { padding: 6px 9px; border-radius: 7px; background: rgba(255, 255, 255, 0.1); opacity: 0.65; } .tbr-rope span.is-on { background: #fff; color: #10141c; opacity: 1; font-weight: 800; } .tbr-rope span:first-child.is-on { background: #ef4b3c; color: #fff; }
-.tbr-alarm { position: fixed; left: 50%; top: 27%; transform: translateX(-50%); z-index: 41; padding: 10px 18px; border-radius: 12px; font: 800 20px/1.2 system-ui, sans-serif; color: #fff; background: rgba(214, 46, 32, 0.92); pointer-events: none; white-space: nowrap; } .tbr-alarm[hidden] { display: none; } .tbr-alarm.is-safe { background: rgba(31, 143, 95, 0.92); }
-.tbr-alarm > i { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: #fff; border-radius: 0 0 12px 12px; transform-origin: left; }
-@media (max-width: 820px), (max-height: 520px) { .tbr { width: min(440px, calc(100vw - 230px)); gap: 5px; font-size: 10.5px; } .tbr-strip { height: 26px; } .tbr-next span { padding: 4px 6px; } .tbr-next span:nth-child(3) { display: none; } .tbr-rope span { padding: 4px 6px; } .tbr-alarm { font-size: 15px; top: 34%; padding: 7px 13px; } }
-@media (max-height: 480px) { .tbr { bottom: max(14px, env(safe-area-inset-bottom)); } body.touch-enabled .tbr { left: max(14px, env(safe-area-inset-left)); transform: none; width: min(560px, calc(100vw - 270px)); } }
-@media (max-width: 520px) { .tbr { width: calc(100vw - 20px); bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--touch-clear, 200px)); } .tbr-alarm { white-space: normal; width: 80vw; text-align: center; } }
+.tbr { width: 100%; font-weight: 600; } #hud-dock:has(> .tbr:not([hidden])) { width: min(680px, calc(100vw - 2 * var(--edge))); }
+/* (held across: beside the buttons, not over them) */
+.is-compact.is-short #hud-dock:has(> .tbr:not([hidden])) { --touch-clear: 0px; width: 57vw; transform: translateX(calc(-50% - 16vw)); }
+.tbr-strip { position: relative; height: 32px; border-radius: 9px; background: var(--well); overflow: hidden; } .tbr-strip i { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font-size: var(--t-1); font-style: normal; white-space: nowrap; }
+.tbr-strip .take { background: color-mix(in srgb, var(--info) 48%, transparent); } .tbr-strip .sit { background: color-mix(in srgb, var(--ok) 30%, transparent); } .tbr-strip .best { color: #06270c; font-weight: 750; background: var(--ok); } .tbr-strip .tight { right: 0; background: color-mix(in srgb, var(--bad) 45%, transparent); }
+.tbr-strip.is-held .take { opacity: 0.4; } .tbr-strip .bar { width: 6px; margin-left: -3px; top: 3px; bottom: 3px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1.5px rgba(10, 11, 13, 0.7); } .tbr-strip .bar.is-held { width: 14px; margin-left: -7px; background: var(--taxi); } .tbr-strip .bar.is-gone { opacity: 0.35; }
+.tbr-row { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; } .tbr-row span { padding: 5px 8px; border-radius: 7px; background: var(--well); white-space: nowrap; }
+.tbr-next { flex: 1 1 230px; display: flex; gap: 6px; } .tbr-next span { flex: 1 1 auto; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; } .tbr-next span:first-child { flex-grow: 2; font-weight: 700; color: var(--text); }
+.tbr-next span[data-k='kids'] { color: var(--taxi-ink); background: var(--taxi); } .tbr-next span[data-k='single'] { color: #fff; background: #2358bd; } .tbr-next span[data-k='strap'] { color: #fff; background: #ab2f25; } .tbr-next span[data-k='ok'] { color: #fff; background: #14734a; }
+.tbr-rope { flex: none; display: flex; gap: 4px; } .tbr-rope span { color: var(--text-2); } .tbr-rope span.is-on { font-weight: 700; color: var(--taxi-ink); background: var(--taxi); } .tbr-rope span:first-child.is-on { color: #fff; background: #ab2f25; }
+.tbr-alarm { position: relative; padding: 7px 10px 9px; margin-bottom: 8px; border-radius: 9px; font-size: var(--t-3); text-align: center; color: #fff; background: #ab2f25; overflow: hidden; } .tbr-alarm.is-safe { background: #14734a; } .tbr-alarm > i { position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; background: #fff; transform-origin: left; }
+.is-compact .tbr-strip { height: 26px; } .is-compact .tbr-next span:nth-child(3), .is-short .tbr-next span:nth-child(2) { display: none; } .is-compact .tbr-rope { flex: 1 1 auto; } .is-compact .tbr-rope span { flex: 1; padding: 4px 6px; text-align: center; } .is-compact .tbr-next span { padding: 4px 6px; }
 `;
 const SPAN = [-9.5, 4.2], X = (h) => ((h - SPAN[0]) / (SPAN[1] - SPAN[0])) * 100; // (the strip: the hanger's way past the loading point, m, in %)
 
@@ -257,28 +259,27 @@ const tbarAttendant = {
     run.button('up', null);
     const at = () => !!run.tb?.open && live(run);
     run.actions([
-      { id: 'tbar-hand', kind: 'hold', primary: true, label: 'hold: take the bar, let go: set it', touchLabel: 'Bar', icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: at, run: (on) => tbarAttendant.press(run, on) },
-      { id: 'tbar-single', primary: true, label: 'Call a single', touchLabel: 'Single', icon: 'i-user', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'x', when: at, run: () => tbarAttendant.act(run, callSingle) },
-      { id: 'tbar-strap', primary: true, label: 'Point out the strap', touchLabel: 'Strap', icon: 'i-eye', keys: ['KeyQ'], kbd: ['Q'], keyboard: false, pad: 'y', when: at, run: () => tbarAttendant.act(run, pointOut) },
-      { id: 'tbar-quick', primary: true, label: 'Rope quicker', touchLabel: 'Quicker', glyph: '▲', keys: ['KeyW'], kbd: ['W'], keyboard: false, pad: 'up', when: at, run: () => tbarAttendant.rope(run, 1) },
-      { id: 'tbar-slow', primary: true, label: 'Rope slower, stop', touchLabel: 'Slower', glyph: '▼', keys: ['KeyS'], kbd: ['S'], keyboard: false, pad: 'down', when: at, run: () => tbarAttendant.rope(run, -1) }
+      { id: 'tbar-hand', role: 'act', kind: 'hold', label: () => msg('hold, let go: the bar', 'halten, loslassen: Bügel'), touchLabel: 'Bar', icon: 'i-hand', keyboard: false, when: at, run: (on) => tbarAttendant.press(run, on) },
+      { id: 'tbar-single', role: 'second', label: 'Call a single', touchLabel: 'Single', icon: 'i-user', keyboard: false, when: at, run: () => tbarAttendant.act(run, callSingle) },
+      { id: 'tbar-strap', primary: true, label: 'Point out the strap', touchLabel: 'Strap', icon: 'i-eye', keys: ['KeyQ'], keyboard: false, pad: 'y', when: at, run: () => tbarAttendant.act(run, pointOut) },
+      { id: 'tbar-quick', primary: true, label: 'Rope quicker', touchLabel: 'Quicker', glyph: '▲', keys: ['KeyW'], keyboard: false, hint: false, pad: 'up', when: at, run: () => tbarAttendant.rope(run, 1) },
+      { id: 'tbar-slow', primary: true, label: 'Rope slower, stop', touchLabel: 'Slower', glyph: '▼', keys: ['KeyS'], keyboard: false, hint: false, pad: 'down', when: at, run: () => tbarAttendant.rope(run, -1) },
+      { kind: 'hint', kbd: ['W', 'S'], label: () => msg('rope', 'Seil'), when: at }
     ]);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space' && run.tb?.open) tbarAttendant.press(run, false); }, { capture: true });
     run.listen(window, 'blur', () => { if (run.tb?.open) tbarAttendant.press(run, false); });
     tbarAttendant.display(run);
   },
   display(run) {
-    const tb = run.tb, hud = el('div', 'tbr'), strip = el('div', 'tbr-strip'), bars = [el('i', 'bar'), el('i', 'bar'), el('i', 'bar')];
+    const tb = run.tb, hud = hudPanel(run, 'dock', 'act', 'tbr'), strip = el('div', 'tbr-strip'), bars = [el('i', 'bar'), el('i', 'bar'), el('i', 'bar')];
     const zone = (c, a, b, text) => { const n = el('i', c, text ? t(text) : ''); n.style.left = `${X(a)}%`; if (b !== null) n.style.width = `${X(b) - X(a)}%`; strip.append(n); };
     zone('take', TBAR.take[0], TBAR.take[1], 'Take it'); zone('sit', TBAR.sit[0], TBAR.sit[1]); zone('best', TBAR.best[0], TBAR.best[1], 'Let it go'); zone('tight', TBAR.sit[1], null, 'Too late');
     strip.append(...bars);
     const row = el('div', 'tbr-row'), next = el('div', 'tbr-next'), rope = el('div', 'tbr-rope'), cards = [0, 1, 2].map(() => el('span')), notches = ROPE_TEXT.map((x) => el('span', null, t(x)));
     next.append(...cards); rope.append(...notches); row.append(next, rope);
-    hud.append(strip, row); hud.hidden = true;
     const alarm = el('div', 'tbr-alarm'), word = el('b', null, ''), left = el('i');
     alarm.append(word, left); alarm.hidden = true;
-    document.body.append(hud, alarm);
-    run.cleanups.push(() => { hud.remove(); alarm.remove(); });
+    hud.append(alarm, strip, row); hud.hidden = true;
     tb.ui = { hud, strip, bars, cards, notches, alarm, word, left };
     tb.hud = rescueHud(run, []);
   },

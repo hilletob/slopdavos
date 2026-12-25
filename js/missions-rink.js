@@ -4,8 +4,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceHeight } from './terrain.js';
 import { isWinter, onSeasonChange } from './season.js';
 import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
-import { touchLabel } from './missions-ice.js';
+import { jumpHints, touchLabel } from './missions-ice.js';
 import { el } from './dom.js';
+import { hudPanel } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 import { pondIceY } from './missions-outdoor.js';
 import { pondBankPoints } from './missions-data-outdoor.js';
 import { VEHICLES, GridMesh, createToast, particles, lump } from './missions-kit.js';
@@ -15,6 +17,7 @@ import {
 } from './missions-data-rink.js';
 
 // js/missions-rink.js
+// (hud-kit)
 // The runtime of js/missions-data-rink.js (RINK_FEATURES, merged into js/missions.js FEATURES):
 //   rinkIce — the Seehof Seeli's ice as one map mesh (js/missions-work.js GridMesh: a vertex a 0.5 m cell, its colour the
 //             state of the ice: grey and scratched, wet and dark, frozen clear, resurfaced bright, footprints), the snow
@@ -78,10 +81,10 @@ function decalTexture([title, line] = ['EISBAHN', 'Seehofseeli · Davos Dorf']) 
   c.width = 512; c.height = 128;
   const x = c.getContext('2d');
   x.fillStyle = '#1f5fbf';
-  x.font = '800 64px system-ui, sans-serif';
+  x.font = '800 64px Inter, sans-serif';
   x.textBaseline = 'middle';
   x.fillText(title, 18, 50);
-  x.font = '600 34px system-ui, sans-serif';
+  x.font = '600 34px Inter, sans-serif';
   x.fillStyle = '#3a4048';
   x.fillText(line, 20, 104);
   const t = new THREE.CanvasTexture(c);
@@ -367,7 +370,7 @@ const rinkIce = {
     // the walk with the hose (and Space for the jet) only while flooding; the key bar says so meanwhile
     if (hoseOn && live(run)) cm.personDriver = hoseWalk;
     else if (cm.personDriver === hoseWalk) cm.personDriver = null;
-    if (hoseOn && !w.hintsOff) w.hintsOff = run.hints([[['Space'], 'hold: spray'], [['S'], 'walk backwards'], [['W'], 'walk'], [['A', 'D'], 'turn']]);
+    if (hoseOn && !w.hintsOff) w.hintsOff = jumpHints(run, [[['Space'], 'hold: spray'], [['S'], 'walk backwards'], [['W'], 'walk'], [['A', 'D'], 'turn']]);
     else if (!hoseOn && w.hintsOff) { w.hintsOff(); w.hintsOff = null; }
     st.spraying = false;
     if (hoseOn && live(run)) {
@@ -397,12 +400,10 @@ const rinkIce = {
   plan(run, ctx, obj) {
     const w = run.work, on = obj === 'flood' || obj === 'resurface', g = w.grid;
     if (!w.plan) {
-      const box = el('div', 'panel'), cv = el('canvas'), low = globalThis.innerHeight <= 480; // (a phone on its side: beside the camera's panel)
-      Object.assign(box.style, { position: 'fixed', right: low ? '180px' : '24px', top: low ? '80px' : '96px', zIndex: 11, padding: '8px', pointerEvents: 'none' });
+      styleOnce('rink-css', '.rnk-plan { align-self: flex-start; } .rnk-plan > canvas { display: block; width: 150px; border-radius: 7px; } .is-compact .rnk-plan { align-self: flex-end; padding: 5px; } .is-compact .rnk-plan > canvas { width: 78px; }');
+      const box = hudPanel(run, 'top', 'panel', 'rnk-plan'), cv = el('canvas');
       cv.width = g.cols; cv.height = g.rows;
-      Object.assign(cv.style, { display: 'block', width: low ? '112px' : 'min(190px, 26vw)', height: 'auto', borderRadius: '8px', imageRendering: 'auto' });
-      box.append(cv); document.body.append(box);
-      run.cleanups.push(() => box.remove());
+      box.append(cv);
       w.plan = { box, cx: cv.getContext('2d'), image: null };
     }
     const P = w.plan;

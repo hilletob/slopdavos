@@ -3,21 +3,24 @@ import { attribute, positionLocal, texture, uniform, uv, vec2, vec3 } from 'thre
 import { groundHeight } from './terrain.js';
 import { EISSTADION, stadiumFacets, stadiumVerge } from './landmark-buildings-data.js';
 import { RINK, rinkWorld, rinkLocal } from './missions-data-ice.js';
-import { rinkShape, rinkTexture, buildStands, rinkIceY, rinkSound, buildIceHud, meter, edge, touchLabel } from './missions-ice.js';
+import { rinkShape, rinkTexture, buildStands, rinkIceY, rinkSound, edge, jumpHints, touchLabel } from './missions-ice.js';
 import { buildZamboniModel } from './missions-rink.js';
 import { createToast, particles } from './missions-kit.js';
+import { missionPanel } from './hud-kit.js';
+import { msg } from './messages.js';
+import { t } from './i18n.js';
 import { Cast } from './mission-people.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted } from './missions-props.js';
 import { QUALITY } from './quality.js';
 import {
   ZAMBONI, createZamboniIce, resetZamboniIce, createMachine, stepMachine, stepConditioner, stepFilm, iceShare, bandShare,
-  puddleArea, machineWorld, inTunnel, iceText, knockText
+  puddleArea, machineWorld, inTunnel, knockText
 } from './missions-data-zamboni.js';
-import { el } from './dom.js';
 import { rinkPlaces, sponsorBoards } from './sponsor-boards.js';
 
 // js/missions-zamboni.js
+// (hud-kit)
 // The runtime of js/missions-data-zamboni.js (ZAMBONI_FEATURES, merged into js/missions.js FEATURES):
 //   zamboni — the Eisstadion in the second intermission: the rink (js/missions-ice.js, as the penalty shoot-out's: the
 //             ice with its markings, the boards and the glass, the stands up to the roof) with the resurfacer's gate in
@@ -288,12 +291,12 @@ function paintCube(cube, left) {
   const g = cube.canvas.getContext('2d'), W = cube.canvas.width, H = cube.canvas.height;
   g.fillStyle = '#05070a'; g.fillRect(0, 0, W, H);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '800 64px system-ui, sans-serif';
+  g.font = '800 64px Inter, sans-serif';
   g.fillStyle = '#ffd200'; g.fillText('HCD', W * 0.2, 62);
   g.fillStyle = '#ffffff'; g.fillText('ZSC', W * 0.8, 62);
-  g.font = '800 84px system-ui, sans-serif';
+  g.font = '800 84px Inter, sans-serif';
   g.fillStyle = '#ff5a2a'; g.fillText('2 : 1', W / 2, 66);
-  g.font = '700 34px system-ui, sans-serif';
+  g.font = '700 34px Inter, sans-serif';
   g.fillStyle = '#9fb4d8'; g.fillText('PAUSE', W / 2, 150);
   g.font = '800 104px ui-monospace, Menlo, monospace';
   g.fillStyle = left < 60000 ? '#ff4a3a' : '#ffd200';
@@ -352,21 +355,12 @@ const zamboni = {
     z.driver = z.cast.add({ model: 'm02', outfit: 'icemaster', seed: 0.6, female: false });
     z.driver.mesh.castShadow = false;
     cm.setEntityHidden?.('person', true);
-    // the HUD: the ice done, the conditioner, the water and the snow tank
-    const { hud, flash, big } = buildIceHud(run);
-    const ui = z.ui = { hud, flash, big, ice: el('span', null, iceText(0)), cond: el('span', null, 'Conditioner off') };
-    ui.water = meter(); ui.snow = meter();
-    for (const mt of [ui.water, ui.snow]) { mt.zone.style.display = 'none'; mt.needle.style.display = 'none'; mt.m.style.width = '110px'; }
-    ui.water.fill.style.background = 'linear-gradient(90deg, #2f7fd8, #7cc4ff)';
-    ui.snow.fill.style.background = 'linear-gradient(90deg, #c9d3dc, #ffffff)';
-    const row1 = el('div', 'ice-row'), row2 = el('div', 'ice-row');
-    row1.append(ui.ice, ui.cond);
-    row2.append(el('span', null, 'Water'), ui.water.m, el('span', null, 'Snow tank'), ui.snow.m);
-    hud.append(row1, row2, flash);
+    // the panel: the ice done, the conditioner, the water and the snow tank
+    z.hud = missionPanel(run, { points: false, hidden: true, stats: [{ id: 'ice', label: msg('Ice', 'Eis') }, { id: 'cond', label: 'Conditioner' }], rows: [{ id: 'water', label: 'Water', tone: 'info' }, { id: 'snow', label: 'Snow tank' }] });
     z.toast = createToast(run);
-    // the keys: the driving in the key bar, Space for the conditioner (the touch screens' jump button), V the view
-    run.hints([[['W'], 'drive'], [['S'], 'brake · back up'], [['A', 'D'], 'steer'], [['Space'], 'conditioner on/off']]);
-    run.actions([{ id: 'zamboni-view', label: 'Overview', icon: 'i-eye', keys: ['KeyV'], keyboard: false, pad: 'x', run: () => zamboni.toggleView(run) }]);
+    // the keys: the driving in the key bar, Space for the conditioner (the touch screens' jump button), C the view
+    jumpHints(run, [[['W'], 'drive'], [['S'], 'brake · back up'], [['A', 'D'], 'steer'], [['Space'], 'conditioner on/off']]);
+    run.actions([{ id: 'zamboni-view', role: 'look', label: 'Overview', icon: 'i-eye', keyboard: false, run: () => zamboni.toggleView(run) }]);
     // the cluster at the bottom right: the machine and its speed (the person's, js/main.js); the camera is the mission's
     run.vehiclePanel({ label: 'Ice resurfacer', topSpeedKmh: 15, camera: false });
     // the driver: the controllers' person drives the machine and sits at its wheel meanwhile
@@ -404,7 +398,7 @@ const zamboni = {
   },
   teardown(run) { run.hooks.cameraSystem.orbitYawOffset = 0; },
   key(run, e) {
-    if (e.code !== 'KeyV' || run.phase === 'intro') return;
+    if ((e.code !== 'KeyC' && e.code !== 'KeyV') || run.phase === 'intro') return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (!e.repeat) zamboni.toggleView(run);
@@ -460,9 +454,9 @@ const zamboni = {
       if (m.on && m.water <= 0) { m.on = false; z.toast.show('The water tank is empty', '#ff9e8a', 1.6); }
     }
     if (st.finished && m.on) m.on = false;
-    const t = (ctx.t || 0) / 1000;
+    const now = (ctx.t || 0) / 1000;
     if (running) {
-      const out = stepConditioner(g, m, dt, t);
+      const out = stepConditioner(g, m, dt, now);
       if (out.puddles && performance.now() - z.puddleT > 1500) { z.puddleT = performance.now(); z.toast.show('Water on wet ice: a puddle!', '#7cc4ff', 1.6); }
       if (m.on && m.v > ZAMBONI.conditioner.minSpeed && m.water > 0) zamboni.steam(run, dt);
     }
@@ -485,11 +479,11 @@ const zamboni = {
       z.shareT = 0.2;
       Object.assign(st, { ice: iceShare(g), band: bandShare(g), puddleM2: puddleArea(g), water: m.water, snow: m.snow, on: m.on, bumps: m.bumps });
       st.inTunnel = inTunnel(m.x, m.y);
-      const ui = z.ui, ice = iceText(st.ice), cond = m.on ? 'Conditioner on' : 'Conditioner off';
-      if (ui.ice.textContent !== ice) ui.ice.textContent = ice;
-      if (ui.cond.textContent !== cond) { ui.cond.textContent = cond; ui.cond.style.color = m.on ? '#5be08c' : '#ffc83d'; }
-      ui.water.fill.style.width = `${m.water * 100}%`;
-      ui.snow.fill.style.width = `${m.snow * 100}%`;
+      z.hud.root.hidden = !live(run);
+      z.hud.update(dt, {
+        stats: { ice: `${Math.floor(st.ice * 100)} %`, cond: m.on ? { text: t(msg('on', 'ein')), tone: 'ok' } : { text: t(msg('off', 'aus')), tone: 'gold' } },
+        rows: { water: { f: m.water, low: m.water < 0.12, tone: m.water < 0.12 ? 'bad' : 'info' }, snow: { f: m.snow, tone: m.snow > 0.9 ? 'warn' : '' } }
+      });
     }
     // the ice's texture: the changed cells, up to fifteen times a second
     z.paintT -= dt;
@@ -522,7 +516,7 @@ const zamboni = {
     zamboni.camera(run, ctx, dt);
   },
   /** The camera: behind and over the machine along its heading (and the drag's offset), kept inside the hall; in the
-   *  tunnel it waits on the ice and looks into the gate; V: the whole ice from above the west end */
+   *  tunnel it waits on the ice and looks into the gate; C: the whole ice from above the west end */
   camera(run, ctx, dt) {
     const z = run.zam, m = z.m, cam = ctx.camera, cs = run.hooks.cameraSystem, y = z.y;
     let want;
