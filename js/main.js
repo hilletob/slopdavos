@@ -320,6 +320,7 @@ import { groomMap } from './groom-map.js';
 import { buildMissions } from './missions.js';
 import { buildGta, hasGtaState } from './gta.js';
 import { createCockpits } from './cockpit.js';
+import { bindCockpitTaps, createCockpitScreens } from './cockpit-screens.js';
 import { buildSideIncome } from './side-income-world.js';
 import { buildHomebase } from './homebase-world.js';
 import { BASES } from './homebase.js';
@@ -1635,7 +1636,10 @@ async function initApp() {
   gta = buildGta({ scene, controllerManager, touchControls, actions, selectMode, rhb, missions, mapSystem, savePlayerState, traffic: trafficSystem, vbd, trafficBodies, audio: audioSystem, lifts, veil: fastForward.behindVeil, cameraSystem });
   renderVehiclePanel(); // (a taken car, bus or quad ridden on from the save: its name in the cluster, not the van's)
   // the vehicles' interiors for the 'pov' camera (js/cockpit.js; lit by the sun and the sky alone, not by the lamps round the car)
-  const cockpits = createCockpits({ controllerManager, cameraSystem, lights: [lightingSystem.sunLight, lightingSystem.hemiLight], clock: gameClock });
+  // (the navigation leads to where the mission wants one, else to the waypoint: js/cockpit-screens.js)
+  const cockpitScreens = createCockpitScreens({ mapSystem, radio, t, target: () => (missions.run?.marker?.visible ? missions.run.marker.position : null) });
+  const cockpits = createCockpits({ controllerManager, cameraSystem, lights: [lightingSystem.sunLight, lightingSystem.hemiLight], clock: gameClock, screens: cockpitScreens });
+  bindCockpitTaps({ surface: renderer.domElement, cameraSystem, screens: cockpitScreens, onRadio: () => radio.cycle(), onMap: () => mapSystem.toggleFullMap(true) });
   // The free flight (js/paraglide-free.js): with the paragliding licence, P on a slope takes the wing off the back
   const freeFlight = buildFreeFlight({ scene, controllerManager, cameraSystem, touchControls, actions, missions, progress: globalThis.__slopdavosProgress, audio: audioSystem, mapSystem, weather: () => weatherNow });
   // Skiers, snowboarders and cross-country skiers robbed of what they stand on (js/ski-theft.js): F, then away on it

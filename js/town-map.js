@@ -24,6 +24,8 @@ import {
 const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const MIN_ZOOM = Math.min(0.06, 280 / (TOWN_BOUNDS.maxX - TOWN_BOUNDS.minX), 260 / (TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ));
 const MAX_ZOOM = 3.0; // single lots
+// The cockpit's navigation: pixels per metre on a picture 512 px wide, and the speeds (km/h) at which it goes a step further out or in
+const NAVI_STEPS = [{ s: 2.2, up: 42, down: -1 }, { s: 1.5, up: 78, down: 34 }, { s: 0.95, up: Infinity, down: 66 }];
 const RADAR_SCALE = 0.32; // radar pixels per metre on the ground (zooms out with altitude)
 const GRID_BEARING = (GEO.frame && GEO.frame.bearingDeg) ?? 0; // (the town's axes follow true north)
 
@@ -58,6 +60,11 @@ const MAP = {
   route: '#ffc21a',
   search: '#5fd0ff',
   halo: 'rgba(8, 11, 15, 0.9)'
+};
+// The navigation's own colours: a small screen in the sun wants more between the streets and the ground
+const NAVI_MAP = {
+  ...MAP, water: '#101c26', land: '#1d2a34', block: '#24333f', blockEdge: '#24333f', settlement: '#2b3b48', streets: '#a9bac7', mainRoads: '#c6d3dc', highway: '#d9a05a', park: '#24503a', parkEdge: '#24503a',
+  pond: '#1f5f8e', pondEdge: '#1f5f8e', buildings: ['#33454f', '#384b56', '#3d515d'], buildingEdge: '#24333f', landmarkEdge: 'rgba(255, 255, 255, 0.2)', route: '#2f8dff'
 };
 
 // Landmarks modelled by landmarks.js on their real OpenStreetMap lots (outlined in amber)
@@ -461,7 +468,7 @@ function getMapRoute(x0,z0,x1,z1){
 }
 
 // GPS route from the player to the waypoint, along the grid (x first, then z): taxi yellow on a dark casing
-function drawRoute(ctx, x0, y0, x1, y1, width, points=null) {
+function drawRoute(ctx, x0, y0, x1, y1, width, points=null, colour=MAP.route) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -471,7 +478,7 @@ function drawRoute(ctx, x0, y0, x1, y1, width, points=null) {
   ctx.strokeStyle = MAP.halo;
   ctx.lineWidth = width + 3;
   ctx.stroke();
-  ctx.strokeStyle = MAP.route;
+  ctx.strokeStyle = colour;
   ctx.lineWidth = width;
   ctx.stroke();
 }
@@ -953,7 +960,7 @@ class MapSystem {
    * The ground: land & water, Manhattan with its piers, parkland, blocks, Central Park, building footprints, landmark
    * lots, the main streets at low zoom, shore highways, bridges and the search highlight (world transform of view v)
    */
-  drawWorld(ctx, v, isMinimap) {
+  drawWorld(ctx, v, isMinimap, C = MAP) {
     const L = mapLayers();
     const s = v.s;
     const px = (n) => n / s; // screen pixels -> metres (line widths)
@@ -962,59 +969,59 @@ class MapSystem {
     ctx.lineCap = 'round';
 
     // 1. The mapped area
-    ctx.fillStyle = MAP.land;
+    ctx.fillStyle = C.land;
     ctx.fill(L.mapArea);
-    ctx.strokeStyle = MAP.shore;
+    ctx.strokeStyle = C.shore;
     ctx.lineWidth = px(isMinimap ? 1.6 : 2.0);
     ctx.stroke(L.mapArea);
 
     // 3. Parkland, blocks (curb islands) and park blocks
-    ctx.fillStyle = MAP.park;
+    ctx.fillStyle = C.park;
     L.parkLand.each(v, (p) => ctx.fill(p));
     if (L.settlement && s < SETTLEMENT_MAX_S) {
       // the overview: the villages as one area (settlementPath), no blocks
-      ctx.fillStyle = MAP.settlement;
+      ctx.fillStyle = C.settlement;
       ctx.fill(L.settlement);
     } else {
-      ctx.fillStyle = MAP.block;
+      ctx.fillStyle = C.block;
       L.blocks.each(v, (p) => ctx.fill(p));
       if (s >= 0.22) {
-        ctx.strokeStyle = MAP.blockEdge;
+        ctx.strokeStyle = C.blockEdge;
         ctx.lineWidth = px(Math.min(1.2, 0.5 + s));
         L.blocks.each(v, (p) => ctx.stroke(p));
       }
-      ctx.fillStyle = MAP.park;
+      ctx.fillStyle = C.park;
       L.parkBlocks.each(v, (p) => ctx.fill(p));
       if (s >= 0.1) {
-        ctx.strokeStyle = MAP.parkEdge;
+        ctx.strokeStyle = C.parkEdge;
         ctx.lineWidth = px(1);
         L.parkBlocks.each(v, (p) => ctx.stroke(p));
       }
     }
 
-    for(const r of L.mappedRoads){if(s<r.minS)continue;ctx.strokeStyle=r.pedestrian?MAP.blockEdge:MAP.streets;ctx.lineWidth=Math.max(r.width,px(.5));r.layer.each(v,(p)=>ctx.stroke(p));}
+    for(const r of L.mappedRoads){if(s<r.minS)continue;ctx.strokeStyle=r.pedestrian?C.blockEdge:C.streets;ctx.lineWidth=Math.max(r.width,px(.5));r.layer.each(v,(p)=>ctx.stroke(p));}
 
     // 4. Mapped park water bodies and the Spree
     if (v.sees(L.watersBounds)) {
-      ctx.fillStyle = MAP.pond;
+      ctx.fillStyle = C.pond;
       ctx.fill(L.waters);
-      ctx.strokeStyle = MAP.pondEdge;
+      ctx.strokeStyle = C.pondEdge;
       ctx.lineWidth = px(1);
       ctx.stroke(L.waters);
     }
 
-    for(const r of L.mappedBridges){if(s<r.minS)continue;ctx.strokeStyle=MAP.streets;ctx.lineWidth=r.width;r.layer.each(v,(p)=>ctx.stroke(p));}
+    for(const r of L.mappedBridges){if(s<r.minS)continue;ctx.strokeStyle=C.streets;ctx.lineWidth=r.width;r.layer.each(v,(p)=>ctx.stroke(p));}
 
     // 5. Building footprints, lowest first
     if (s >= 0.18) {
       const fp = footprintLayers(this.allBlocks);
       if (fp) {
         for (let i = 0; i < 3; i++) {
-          ctx.fillStyle = MAP.buildings[i];
+          ctx.fillStyle = C.buildings[i];
           fp.tones[i].each(v, (p) => ctx.fill(p));
         }
         if (s >= 0.6) {
-          ctx.strokeStyle = MAP.buildingEdge;
+          ctx.strokeStyle = C.buildingEdge;
           ctx.lineWidth = px(0.8);
           for (let i = 0; i < 3; i++) fp.tones[i].each(v, (p) => ctx.stroke(p));
         }
@@ -1023,30 +1030,30 @@ class MapSystem {
 
     // 6. Landmark lots (real OpenStreetMap outlines)
     if (s >= 0.05) {
-      ctx.fillStyle = MAP.block;
+      ctx.fillStyle = C.block;
       ctx.fill(L.landmarks);
-      ctx.fillStyle = MAP.landmarkFill;
+      ctx.fillStyle = C.landmarkFill;
       ctx.fill(L.landmarks);
-      ctx.strokeStyle = MAP.landmarkEdge;
+      ctx.strokeStyle = C.landmarkEdge;
       ctx.lineWidth = px(Math.max(0.9, Math.min(1.6, 1.4 * s)));
       ctx.stroke(L.landmarks);
     }
 
     // 7. Main streets as lines at low zoom
     if (s < 0.16) {
-      ctx.strokeStyle = MAP.mainRoads;
+      ctx.strokeStyle = C.mainRoads;
       ctx.lineWidth = px(s < 0.05 ? 0.7 : 1.1);
       L.mainRoads.each(v, (p) => ctx.stroke(p));
     }
 
     // 8. Shore highways
-    ctx.strokeStyle = MAP.highway;
+    ctx.strokeStyle = C.highway;
     ctx.lineWidth = Math.max(px(isMinimap ? 2.4 : 1.6), 14);
     ctx.stroke(L.highways);
 
     // 10. Search highlight: every stretch of the matching streets
     if (this.searchPath && !isMinimap) {
-      ctx.strokeStyle = MAP.search;
+      ctx.strokeStyle = C.search;
       ctx.lineWidth = Math.max(px(3), 9);
       ctx.stroke(this.searchPath);
     }
@@ -1286,6 +1293,74 @@ class MapSystem {
     drawPlayerArrow(ctx, -9, 6.5, 7);
     ctx.restore();
 
+    ctx.restore();
+  }
+
+  /**
+   * The navigation in a cockpit (js/cockpit-screens.js): the map round the vehicle, ahead at the top, onto (0, 0, w, h) of
+   * `ctx`; the way to `target` { x, z } (else to a mission's waypoint), how far it is, and the street at the foot. The
+   * ground comes from a render of its own, turned under the arrow, drawn again when the vehicle nears its edge.
+   */
+  renderNavi(ctx, w, h, { target = null } = {}) {
+    const ent = this.controllerManager.getActiveEntity(), px = ent.position.x, pz = ent.position.z, kmh = Math.abs(ent.speed || 0) * 3.6;
+    // (closer in town, wider the faster one goes; each step holds a little so that it does not flicker between two)
+    const unit = w / 512, steps = NAVI_STEPS, now = this.naviStep ?? 0;
+    if (kmh > steps[now].up) this.naviStep = Math.min(steps.length - 1, now + 1); else if (kmh < steps[now].down) this.naviStep = Math.max(0, now - 1); else this.naviStep = now;
+    const s = steps[this.naviStep].s * unit, cx = w / 2, cy = h * 0.66, reach = Math.hypot(w / 2, cy), side = Math.ceil(reach * 3.2);
+    const fp = footprintLayers(this.allBlocks), version = fp ? fp.version : 0;
+    let c = this.naviCache;
+    if (!c || c.version !== version || c.s !== s || c.side !== side || Math.hypot(px - c.cx, pz - c.cz) * s > side / 2 - reach) {
+      if (!c || c.side !== side) { c = this.naviCache = { canvas: document.createElement('canvas'), side }; c.canvas.width = c.canvas.height = side; c.ctx = c.canvas.getContext('2d'); }
+      // (a little ahead: one drives out of it that way)
+      const ahead = Math.min(side / 2 - reach, side * 0.12) / s;
+      Object.assign(c, { cx: px + Math.sin(ent.heading) * ahead, cz: pz + Math.cos(ent.heading) * ahead, s, version });
+      c.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      c.ctx.fillStyle = MAP.water;
+      c.ctx.fillRect(0, 0, side, side);
+      this.drawWorld(c.ctx, new MapView(c.cx, c.cz, s, side, side, 1), true, NAVI_MAP);
+    }
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+    ctx.fillStyle = MAP.water;
+    ctx.fillRect(0, 0, w, h);
+    ctx.translate(cx, cy);
+    ctx.rotate((ent.heading || 0) - Math.PI);
+    ctx.drawImage(c.canvas, (c.cx - px) * s - side / 2, (c.cz - pz) * s - side / 2);
+    const to = target || (this.waypoint?.mission ? this.waypoint : null);
+    if (to) {
+      const x = (to.x - px) * s, y = (to.z - pz) * s, route = getMapRoute(px, pz, to.x, to.z);
+      drawRoute(ctx, 0, 0, x, y, 11 * unit, route && route.map((p) => ({ x: (p.x - px) * s, z: (p.z - pz) * s })), NAVI_MAP.route);
+      drawWaypoint(ctx, x, y, 13 * unit);
+    }
+    ctx.rotate(Math.PI - (ent.heading || 0));
+    ctx.scale(unit, unit);
+    drawPlayerArrow(ctx, -32, 22, 24);
+    ctx.scale(1 / unit, 1 / unit);
+    ctx.translate(-cx, -cy);
+    const bar = Math.round(h * 0.2), pad = bar * 0.3, font = "Inter, -apple-system, 'Helvetica Neue', Arial, sans-serif";
+    ctx.textBaseline = 'middle';
+    // where one is, at the foot
+    ctx.fillStyle = 'rgba(8, 11, 15, 0.82)';
+    ctx.fillRect(0, h - bar, w, bar);
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+    ctx.font = `600 ${bar * 0.62}px ${font}`;
+    ctx.fillText(getLocationLabel(px, pz).split(' · ').at(-1).split(' & ')[0].replace(/^near /, ''), w / 2, h - bar / 2, w - 2 * pad);
+    // the way there: which side it lies on, as the crow flies, and how far
+    if (to) {
+      const far = Math.hypot(to.x - px, to.z - pz), text = far < 1000 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1)} km`;
+      ctx.font = `700 ${bar * 0.68}px ${font}`;
+      const tw = ctx.measureText(text).width, bw = tw + bar * 1.2 + pad;
+      ctx.fillStyle = 'rgba(8, 11, 15, 0.82)';
+      ctx.fillRect(0, 0, bw, bar * 1.15);
+      ctx.save();
+      ctx.translate(bar * 0.6, bar * 0.58);
+      ctx.rotate((ent.heading || 0) - Math.atan2(to.x - px, to.z - pz));
+      ctx.fillStyle = MAP.route;
+      ctx.beginPath(); ctx.moveTo(0, -bar * 0.38); ctx.lineTo(bar * 0.29, bar * 0.31); ctx.lineTo(0, bar * 0.14); ctx.lineTo(-bar * 0.29, bar * 0.31); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff';
+      ctx.fillText(text, bar * 1.2, bar * 0.61);
+    }
     ctx.restore();
   }
 

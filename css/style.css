@@ -1226,6 +1226,10 @@ body[data-mode='helicopter'] .gauge-alt {
   overflow: hidden;
 }
 
+/* (in a cockpit with its own navigation and radio: js/cockpit-screens.js) */
+body.cockpit-navi .radar, body.cockpit-radio :is(.gauge-radio, .gauge) { display: none; }
+body.cockpit-radio .camera-switch { border-top: 0; }
+
 /* Speed as a share of the mode's top speed */
 #hud-speed-meter {
   position: absolute;

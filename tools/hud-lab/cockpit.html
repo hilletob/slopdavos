@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="de-CH"><head><meta charset="utf-8" /><meta name="robots" content="noindex" /><title>Cockpits · HUD-Labor</title>
+<!-- Every vehicle's cockpit from the driver's seat, without the town: ?only=t3,hatch &night=1 &w=560 &h=350 &fov=56 -->
+<style>body{margin:0;background:#101114;color:#ddd;font:600 13px Inter,sans-serif}main{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--w),1fr));gap:10px;padding:10px}figure{margin:0}img{display:block;width:100%;border-radius:8px}figcaption{padding:4px 2px}</style>
+<script>{ const r = new XMLHttpRequest(); r.open('GET', '/play.html', false); r.send(); document.write(/<script type="importmap">[^]*?<\/script>/.exec(r.responseText)[0]); }</script></head>
+<body><main id="out"></main>
+<canvas id="minimap-canvas" hidden></canvas><canvas id="fullmap-canvas" hidden></canvas>
+<script type="module">
+  const Q = new URLSearchParams(location.search), W = +(Q.get('w') || 560), H = +(Q.get('h') || 350), only = Q.get('only')?.split(',');
+  document.documentElement.style.setProperty('--w', `${Math.min(W, 640)}px`);
+  const THREE = await import('three/webgpu');
+  const [C, { createCockpits, registerSeat }, { createCockpitScreens }, { MapSystem }, { BODY_SPECS }, { PV5_KINDS }, { RADIO_STATIONS }] = await Promise.all([import('/js/cockpit-specs.js'), import('/js/cockpit.js'), import('/js/cockpit-screens.js'), import('/js/town-map.js'), import('/js/actor-models.js'), import('/js/kia-pv5-shape.js'), import('/js/car-radio.js')]);
+  const renderer = new THREE.WebGPURenderer({ antialias: true }); renderer.setSize(W, H); await renderer.init();
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene(), night = +(Q.get('night') || 0);
+  scene.background = new THREE.Color(night ? 0x0a1020 : 0x9fc0dc);
+  const sun = new THREE.DirectionalLight(0xffffff, night ? 0.1 : 2.2); sun.position.set(3, 6, 2); const sky = new THREE.HemisphereLight(0xbfd8ff, 0x55504a, night ? 0.15 : 1.4); scene.add(sun, sky);
+  const paint = [0.5, 0.04, 0.03], list = { t3: C.T3_COCKPIT };
+  for (const type of ['hatch', 'sedan', 'suv', 'taxi', 'sport', 'gt', 'truck']) list[type] = C.carCockpit(type, BODY_SPECS[type], { paint });
+  list.pv5 = C.pv5Cockpit(Object.keys(PV5_KINDS)[0]); list.lorry = C.LORRY_COCKPIT; list.tipper = C.TIPPER_COCKPIT; list.plough = C.PLOUGH_COCKPIT; list.ambulance = C.AMBULANCE_COCKPIT; list.groomer = C.SNOWCAT_COCKPIT; list.heli = C.HELI_COCKPIT; list.quad = C.QUAD_COCKPIT;
+  let spec = null;
+  const entity = { position: new THREE.Vector3(-300, 0, 200), heading: 2.2, speed: 11, mesh: new THREE.Group(), povHide: [], dims: {}, drive: { speed: 40 } };
+  scene.add(entity.mesh);
+  const cm = { activeMode: 'car', entities: { car: entity }, getActiveEntity: () => entity, beamScale: night, highBeam: false };
+  const cameraSystem = { camera: new THREE.PerspectiveCamera(+(Q.get('fov') || 56), W / H, 0.05, 500), activePresetId: 'pov', seated: true, currentPos: new THREE.Vector3(), currentLookAt: new THREE.Vector3(0, 0, 1) };
+  const radio = { station: RADIO_STATIONS[0], on: true, status: 'on', available: () => true };
+  const mapSystem = new MapSystem({ controllerManager: cm, cameraSystem, trafficSystem: { cars: [] }, allBlocks: [] });
+  const screens = createCockpitScreens({ mapSystem, radio, target: () => ({ x: 560, z: -1500 }) });
+  const cockpits = createCockpits({ controllerManager: cm, cameraSystem, lights: [sun, sky], clock: { minute: 615 }, screens });
+  registerSeat('car', () => spec);
+  const errors = (globalThis.__errors = []);
+  for (const [name, s] of Object.entries(list)) {
+    if (only && !only.includes(name)) continue;
+    try {
+      spec = s;
+      entity.mesh.position.set(0, 0, 0);
+      const cam = cameraSystem.camera, [x, y, z] = s.seat, pitch = +(Q.get('pitch') || 0.2);
+      cam.aspect = W / H; cam.position.set(x, y, z); cam.up.set(0, 1, 0); cam.lookAt(x + +(Q.get('look') || 0) * -1, y - pitch, z + 1); cameraSystem.currentPos.copy(cam.position);
+      for (let i = 0; i < 4; i++) { cockpits.update(0.4); renderer.render(scene, cam); await new Promise((r) => setTimeout(r, 40)); }
+      const c = document.createElement('canvas'); c.width = W; c.height = H; renderer.render(scene, cam); c.getContext('2d').drawImage(renderer.domElement, 0, 0, W, H);
+      const f = document.createElement('figure'), i = document.createElement('img'), t = document.createElement('figcaption'); i.src = c.toDataURL('image/jpeg', 0.9); t.textContent = name; f.append(i, t); document.getElementById('out').append(f);
+      cockpits.release();
+    } catch (e) { errors.push(`${name}: ${e.stack || e}`); }
+  }
+  globalThis.__done = true;
+  const p = document.createElement('p'); p.textContent = errors.join('\n'); p.style.cssText = 'white-space:pre-wrap;padding:10px;color:#ff9a8c'; document.body.append(p);
+</script></body></html>
