@@ -30,22 +30,22 @@ export const FOR_STANCE = Object.fromEntries(Object.entries(SWING).map(([id, s])
  * swings; window: s a stance stays; tough: his stand; might: what his swings do; feint: how often a stance is a lie
  */
 export const FOES = [
-  { id: 'flurin', name: 'Flurin Zaunpfahl', club: 'SK Hinderem Mond', open: { high: 6, step: 2, push: 1 }, attack: 0.2, tell: 1.05, window: 1.7, tough: 153, might: 30, feint: 0, bur: 0.7,
-    line: msg('Stands as straight as his name says.', 'Steht so gerade, wie er heisst.') },
-  { id: 'hitsch', name: 'Hitsch Heustock', club: 'SK Obenabe', open: { push: 6, high: 2, back: 1 }, attack: 0.3, tell: 0.95, window: 1.5, tough: 174, might: 34, feint: 0, bur: 0.85,
+  { id: 'flurin', name: 'Flurin Meisser', club: 'SK Klosters', open: { high: 6, step: 2, push: 1 }, attack: 0.2, tell: 1.05, window: 1.7, tough: 153, might: 30, feint: 0, bur: 0.7,
+    line: msg('Stands very upright. Too upright.', 'Steht sehr aufrecht. Zu aufrecht.') },
+  { id: 'hitsch', name: 'Hitsch Conrad', club: 'SK Wiesen', open: { push: 6, high: 2, back: 1 }, attack: 0.3, tell: 0.95, window: 1.5, tough: 174, might: 34, feint: 0, bur: 0.85,
     line: msg('Pushes everything he meets. Hay, cows, you.', 'Schiebt alles vor sich her. Heu, Kühe, dich.') },
-  { id: 'luzi', name: 'Luzi Latschenkiefer', club: 'SK Sagmähl', open: { back: 6, step: 2, high: 1 }, attack: 0.32, tell: 0.88, window: 1.3, tough: 195, might: 36, feint: 0.06, bur: 0.9,
+  { id: 'luzi', name: 'Luzi Hartmann', club: 'SK Filisur', open: { back: 6, step: 2, high: 1 }, attack: 0.32, tell: 0.88, window: 1.3, tough: 195, might: 36, feint: 0.06, bur: 0.9,
     line: msg('Sits back and waits. His wife knows it too.', 'Sitzt nach hinten und wartet. Daheim auch.') },
-  { id: 'koebi', name: 'Köbi Kuhglocke', club: 'SK Chrüz und Quer', open: { step: 5, back: 2, push: 2, high: 1 }, attack: 0.38, tell: 0.8, window: 1.2, tough: 205, might: 38, feint: 0.24, bur: 1,
+  { id: 'koebi', name: 'Köbi Gruber', club: 'SK Bergün', open: { step: 5, back: 2, push: 2, high: 1 }, attack: 0.38, tell: 0.8, window: 1.2, tough: 205, might: 38, feint: 0.24, bur: 1,
     line: msg('Shows you one thing and does another.', 'Zeigt dir das eine und macht das andere.') },
-  { id: 'gieri', name: 'Gieri Granit', club: 'SK Usem Stand', open: { push: 3, back: 3, high: 2, step: 2 }, attack: 0.42, tell: 0.86, window: 1.15, tough: 265, might: 46, feint: 0.08, bur: 1.3,
+  { id: 'gieri', name: 'Gieri Derungs', club: 'SK Thusis', open: { push: 3, back: 3, high: 2, step: 2 }, attack: 0.42, tell: 0.86, window: 1.15, tough: 265, might: 46, feint: 0.08, bur: 1.3,
     line: msg('130 kilos, 20 of them breakfast.', '130 Kilo, davon 20 Zmorge.') },
-  { id: 'res', name: 'Res Donnerbalken', club: 'SK Hinderem Mond', open: { high: 2, push: 2, back: 2, step: 2 }, attack: 0.46, tell: 0.7, window: 1.0, tough: 260, might: 44, feint: 0.16, bur: 1.2,
+  { id: 'res', name: 'Res Brunner', club: 'SK Klosters', open: { high: 2, push: 2, back: 2, step: 2 }, attack: 0.46, tell: 0.7, window: 1.0, tough: 260, might: 44, feint: 0.16, bur: 1.2,
     line: msg('Has won here five times. The bull knows him by name.', 'Hat hier fünfmal gewonnen. Der Muni kennt ihn beim Namen.') }
 ];
 /** For whoever is not among the two best: a sixth bout without a crown */
-export const LAST = { id: 'beni', name: 'Beni Güllenrohr', club: 'SK Usem Stand', open: { high: 2, push: 3, back: 2, step: 2 }, attack: 0.36, tell: 0.85, window: 1.25, tough: 208, might: 36, feint: 0.1, bur: 1,
-  line: msg('You smell him before you see him.', 'Man riecht ihn, bevor man ihn sieht.') };
+export const LAST = { id: 'beni', name: 'Beni Keller', club: 'SK Thusis', open: { high: 2, push: 3, back: 2, step: 2 }, attack: 0.36, tell: 0.85, window: 1.25, tough: 208, might: 36, feint: 0.1, bur: 1,
+  line: msg('Never gives up, not even in the sixth bout.', 'Gibt nie auf, auch im sechsten Gang nicht.') };
 /** The sums of the other two at the top after 1 … 5 bouts */
 const RIVALS = [[9.75, 19.5, 29.25, 38.75, 48.25], [10, 18.75, 28.25, 38, 47]];
 
@@ -250,7 +250,7 @@ export function table(g) {
   const n = g.marks.length;
   if (!n) return [];
   const last = n > 5 ? [g.final ? (g.champion ? 8.75 : 10) : 9.75, 9] : [0, 0];
-  return [{ name: 'Res Donnerbalken', sum: RIVALS[0][Math.min(n, 5) - 1] + last[0] }, { name: 'Urs Obeabe', sum: RIVALS[1][Math.min(n, 5) - 1] + last[1] }, { name: 'Du', me: true, sum: sumOf(g) }].sort((a, b) => b.sum - a.sum || (a.me ? -1 : 1));
+  return [{ name: 'Res Brunner', sum: RIVALS[0][Math.min(n, 5) - 1] + last[0] }, { name: 'Urs Kessler', sum: RIVALS[1][Math.min(n, 5) - 1] + last[1] }, { name: 'Du', me: true, sum: sumOf(g) }].sort((a, b) => b.sum - a.sum || (a.me ? -1 : 1));
 }
 const f2 = (v) => v.toFixed(2);
 
