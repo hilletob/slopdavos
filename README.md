@@ -81,6 +81,11 @@ bottom right says so; Shift+R starts the mission or event again with them, `?hot
 `await __slopdavosHot.take()`). What the town is built from (terrain, streets, traffic, controllers) needs a reload, which
 `play.html?fast` shortens. Neither is part of the live game.
 
+The displays can be worked on without the town: `/tools/hud-lab/` on the same server shows every mission's HUD over a still
+picture, on a phone held upright and across and on the desktop, played by the real mission code in a second or two, with what it
+covers, overlaps and cuts off. `/tools/hud-lab/cockpit.html` does the same for the dashboards. `npm run hud:check` goes through all of
+them (in the Ardia browser). The rules for the displays and the keys: `docs/hud-styleguide.md`.
+
 ## Data
 
 The generated data is committed (`js/davos-geodata.js`, `data/davos-terrain.bin`, `data/davos-surroundings.bin`,
