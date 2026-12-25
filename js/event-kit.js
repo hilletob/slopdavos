@@ -80,6 +80,15 @@ class Frame {
     if (both) { const b = new THREE.PlaneGeometry(w, h); b.userData.cell = cell; this.put(b, 0xffffff, x - Math.sin(yaw) * 0.02, y, z - Math.cos(yaw) * 0.02, { yaw: yaw + Math.PI, pitch: -pitch, glow, bucket: 'sign' }); }
     return this;
   }
+  /** A clock that runs, a panel like a sign's: `read()` gives its seconds (one function: one clock, however many faces it has) */
+  clock(w, h, x, y, z, read, { yaw = 0, glow = 2, bg = '#0c0d0e', fg = '#ffc62b', hours = false } = {}) {
+    const [wx, wz] = this.world(x, z), g = new THREE.PlaneGeometry(w, h);
+    let i = this.set.clocks.findIndex((c) => c.read === read);
+    if (i < 0) i = this.set.clocks.push({ read, bg, fg, hours, faces: [], shown: null }) - 1;
+    g.setAttribute('aFx', new THREE.BufferAttribute(new Float32Array(8).map((_, k) => (k % 2 ? 0 : glow)), 2));
+    this.set.clocks[i].faces.push(g.applyMatrix4(_m.compose(_p.set(wx, this.y + y, wz), _q.setFromEuler(_e.set(0, this.yaw + yaw, 0, 'YXZ')), _s)));
+    return this;
+  }
   /** A floor w × d laid over the ground as it lies there (nobody sinks in): `hex` or colour(i, k) of its `step` m tiles */
   carpet(w, d, hex, { step = 1.5, lift = 0.045, glow = 0, at: [ox, oz] = [0, 0] } = {}) {
     const n = Math.max(1, Math.round(w / step)), m = Math.max(1, Math.round(d / step)), pos = [], own = typeof hex === 'function';
@@ -114,12 +123,28 @@ class Frame {
 export const during = (hours, h) => !hours || (hours[0] <= hours[1] ? h >= hours[0] && h < hours[1] : h >= hours[0] || h < hours[1]);
 
 // --- The set -----------------------------------------------------------------------------------------------------------------
+/** Seconds as a clock shows them: 3:42, with the hours 3:12:47 */
+export function clockTime(seconds, hours = false) {
+  const s = Math.max(0, Math.floor(seconds)), two = (n) => String(n).padStart(2, '0');
+  return hours ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+}
+/** What is drawn on a canvas, lit like a sign (aFx.x: how much it shines by itself) */
+function drawnMaterial(canvas) {
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0 }), t = texture(map, uv()), fx = attribute('aFx', 'vec2');
+  material.colorNode = t.rgb;
+  material.emissiveNode = t.rgb.mul(fx.x.clamp(0, 1).mul(nightGlow()).mul(1.2).add(fx.x.sub(1).clamp(0, 8).mul(1.1)).add(float(0.02)));
+  material.polygonOffset = true; material.polygonOffsetFactor = -1; material.polygonOffsetUnits = -1;
+  return { map, material };
+}
+
 export class EventSet {
   constructor(name, { winter = false, seed = 7, ground = trodHeight, atlas = 1024, crowdCell = CELL } = {}) {
     this.name = name; this.crowdCell = crowdCell; this.winter = winter; this.ground = ground; this.people = winter ? 'winter' : 'summer';
     this.rand = seeded(seed);
     this.hours = [7, 0.5]; // when its people are about (a person's own: o.hours)
-    this.cells = new Map(); this.crowd = []; this.colliders = []; this.arts = new Map(); this.updates = []; this.disposals = [];
+    this.cells = new Map(); this.crowd = []; this.colliders = []; this.arts = new Map(); this.clocks = []; this.updates = []; this.disposals = [];
     this.atlas = { size: atlas, x: 4, y: 4, row: 0, draws: [] };
     this.group = new THREE.Group();
     this.group.name = name;
@@ -173,12 +198,7 @@ export class EventSet {
       g.restore();
     };
     A.draws.forEach(paint);
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0 }), t = texture(map, uv()), fx = attribute('aFx', 'vec2');
-    m.colorNode = t.rgb;
-    m.emissiveNode = t.rgb.mul(fx.x.clamp(0, 1).mul(nightGlow()).mul(1.2).add(fx.x.sub(1).clamp(0, 8).mul(1.1)).add(float(0.02)));
-    m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1;
+    const { map, material: m } = drawnMaterial(canvas);
     // (the flags among them wave, js/flag-wave.js: aFx.y m from the pole; a sign's is 0)
     const out = attribute('aFx', 'vec2').y, fly = vec2(out, out.mul(out));
     m.positionNode = positionLocal.add(flagOffset(fly)); m.colorNode = m.colorNode.mul(flagShade(fly));
@@ -188,6 +208,31 @@ export class EventSet {
     if (late.length) Promise.all(late.map((d) => d.art.when())).then(() => { if (!gone) { late.forEach(paint); map.needsUpdate = true; } }).catch(() => {});
     this.disposals.push(() => { gone = true; map.dispose(); m.dispose(); });
     return m;
+  }
+
+  /** The clocks that run have a small canvas of their own, a row each: the atlas would be far too large to send to the GPU every second */
+  _runningClocks() {
+    if (!this.clocks.length || typeof document === 'undefined') return;
+    const W = 256, H = 64, rows = this.clocks.length, canvas = document.createElement('canvas'), g = canvas.getContext('2d');
+    canvas.width = W; canvas.height = H * rows;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const { map, material } = drawnMaterial(canvas);
+    const paint = (c, i) => {
+      const text = clockTime(c.read(), c.hours);
+      if (text === c.shown) return false;
+      c.shown = text;
+      g.fillStyle = c.bg; g.fillRect(0, i * H, W, H);
+      g.fillStyle = c.fg; g.font = `800 ${H * 0.86}px "Courier New", monospace`; g.fillText(text, W / 2, (i + 0.55) * H, W * 0.94);
+      return true;
+    };
+    this.clocks.forEach((c, i) => { paint(c, i); for (const f of c.faces) { const a = f.attributes.uv; for (let k = 0; k < a.count; k++) a.setY(k, 1 - (i + 1 - a.getY(k)) / rows); } });
+    const faces = this.clocks.flatMap((c) => c.faces), mesh = new THREE.Mesh(mergeGeometries(faces), material);
+    for (const f of faces) f.dispose();
+    mesh.geometry.computeBoundingSphere();
+    mesh.name = `${this.name} clocks`;
+    this.group.add(mesh);
+    this.updates.push(() => { if (mesh.visible && this.clocks.map(paint).some(Boolean)) map.needsUpdate = true; });
+    this.disposals.push(() => { map.dispose(); material.dispose(); });
   }
 
   /** The meshes of all that was put in; once */
@@ -209,6 +254,7 @@ export class EventSet {
       this.group.add(mesh);
     }
     this.cells.clear();
+    this._runningClocks();
     // (the people by the cell too, fewer of them on a phone)
     const cells = new Map();
     this.crowd.forEach((p, i) => {

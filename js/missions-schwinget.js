@@ -156,6 +156,7 @@ const schwinget = {
       m.update(s);
       left -= s;
     }
+    ringTaken.time = g.clock;
     const sig = `${g.phase}|${g.side}|${g.wait ? 1 : 0}`;
     if (sig !== w.sig) { w.sig = sig; run.hooks.actions?.notify(); }
   },

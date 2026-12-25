@@ -90,6 +90,9 @@ export function wayPoint(s, off = 0, out = {}) {
 function nearest(x, z) { let best = 0, d = Infinity; for (let s = 0; s < WAY.length; s += 1) { const p = linePoint(WAY.line, s), q = Math.hypot(p.x - x, p.z - z); if (q < d) { d = q; best = s; } } return best; }
 export const LINE_S = nearest(-210, -149.15); // (js/event-tour.js FINISH)
 export const START_S = 150;
+/** The race's time on the clock over the finish (js/event-tour.js), s: null while nobody rides it; how long the stage has been under way at the start */
+export const raceClock = { at: null };
+export const RACE_BEFORE = 3 * 3600 + 6 * 60;
 
 export const TDS = {
   m: 78, roll: 3.06, drag: 0.117, tuck: 0.72, shelter: 0.5, // kg; N; N per (m/s)²; bent low; the share of the wind a wheel takes away

@@ -35,7 +35,7 @@ export function ringTop(k) {
   return r.top;
 }
 /** Set by the mission: the ring that is its own while it runs, or -1 */
-export const ringTaken = { index: -1 };
+export const ringTaken = { index: -1, time: 0 }; // (and how long its bout has been going on)
 
 // Whoever walks over the sawdust stands on it: registered once, there only while the feast is
 let up = false, registered = false;
@@ -77,7 +77,8 @@ const valley = { key: 'valley', ppm: 60, draw(g, w, h) {
   const ridge = (y, amp, c, k) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= 40; i++) g.lineTo(w * i / 40, h * (y - amp * Math.abs(Math.sin(i * k) * Math.cos(i * k * 0.37 + 1)))); g.lineTo(w, h); g.fill(); };
   ridge(0.6, 0.45, '#8b939c', 0.41); ridge(0.72, 0.25, '#6f7d74', 0.55); ridge(0.85, 0.2, '#4f7a45', 0.31); g.fillStyle = '#6fa04c'; g.fillRect(0, h * 0.85, w, h * 0.15); g.fillStyle = '#f2efe6'; g.fillRect(w * 0.48, h * 0.76, w * 0.03, h * 0.12); g.fillStyle = '#5a3a2a'; g.beginPath(); g.moveTo(w * 0.475, h * 0.76); g.lineTo(w * 0.495, h * 0.6); g.lineTo(w * 0.515, h * 0.76); g.fill();
 } };
-const clock = (k) => ({ key: `clock-${k}`, ppm: 90, draw(g, w, h) { g.fillStyle = '#121315'; g.fillRect(0, 0, w, h); g.fillStyle = '#f7e02a'; g.font = `700 ${h * 0.72}px "Courier New", monospace`; g.fillText(['3:42', '1:08', '4:15', '0:36'][k], w / 2, h * 0.54); } });
+// How long the bout in each ring has been going on, s: the clocks beside them
+const boutTime = [222, 68, 255, 36], boutClocks = boutTime.map((_, k) => () => boutTime[k]);
 
 // --- Pieces ----------------------------------------------------------------------------------------------------------------------------
 const PLANK = 0xd8b988, RAW = 0xc9a56f, LOG = 0xa9794a, BLUE = 0x1f3fa8;
@@ -134,7 +135,7 @@ function judges(f, k) {
   const c = f.at(-1.9, 0.2);
   for (let i = 0; i < 3; i++) c.rod([0, 1, 0], [Math.sin(i * 2.1) * 0.55, 0, Math.cos(i * 2.1) * 0.55], 0.018, 0x17181a);
   c.cyl(0.025, 0.025, 2.2, 0, 0.5, 0, 0x17181a, { seg: 6 }).box(0.5, 0.36, 0.1, 0, 2.78, 0, 0x17181a).box(1.05, 0.42, 0.1, 0, 2.3, 0, 0x17181a);
-  c.sign(0.4, 0.3, 0, 2.96, 0.06, { text: `${k + 1}`, bg: '#121315', fg: '#f7e02a' }, { glow: 1.4, both: false }).sign(0.98, 0.36, 0, 2.51, 0.06, clock(k), { glow: 1.6 });
+  c.sign(0.4, 0.3, 0, 2.96, 0.06, { text: `${k + 1}`, bg: '#121315', fg: '#f7e02a' }, { glow: 1.4, both: false }).clock(0.98, 0.36, 0, 2.51, 0.06, boutClocks[k], { glow: 1.6, bg: '#121315', fg: '#f7e02a' });
   c.solid(0.5, 2, 0.5, 0, 0);
 }
 
@@ -371,12 +372,12 @@ function wrestlers(set) {
     const c = ctx.camera, hour = (ctx.minute ?? 720) / 60, there = hour >= 9 && hour < 18.5;
     crowd.begin();
     if (there && c) for (const p of pairs) {
-      if (p.k === ringTaken.index) continue;
+      if (p.k === ringTaken.index) { boutTime[p.k] = ringTaken.time; continue; }
       const d = Math.hypot(c.x - p.r.x, c.z - p.r.z);
       if (d > 260) continue;
       // (far off they stand in their hold and are moved now and then)
       p.late += dt;
-      if (d < NEAR || p.late > 0.12) { p.play.update(Math.min(0.12, p.late)); p.late = 0; p.play.motion.strike(...p.figures); }
+      if (d < NEAR || p.late > 0.12) { p.play.update(Math.min(0.12, p.late)); p.late = 0; p.play.motion.strike(...p.figures); boutTime[p.k] = p.play.time; }
       p.figures.forEach((f, i) => { const [jacket, second, pants] = LOOKS[p.k * 2 + i]; crowd.add(f.rig, { jacket, second, split: 0.985, pants, accent: second, bare: true }); });
     }
     crowd.end();

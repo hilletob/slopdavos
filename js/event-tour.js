@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { wayPoint } from './missions-data-tourdesuisse.js';
+import { raceClock, wayPoint } from './missions-data-tourdesuisse.js';
 import { TEAMS, bike, estate, minibus, teamBus, workshop } from './event-tour-vehicles.js';
 import { craftBeerStand } from './event-craft-beer.js';
 import { EventSet, PAINT, barTable, barriers, beerTable, container, flag, pagoda, screen, standing, walk } from './event-kit.js';
@@ -76,7 +76,11 @@ function along(s, z0, z1, x0, side, rows, gap = () => false) {
     if (r === 0 && set.rand() < 0.36) { const x = side * (x0 - 0.42), y = 1.15 + set.rand() * 0.5; s.rod([x, y - 0.35, z], [x - side * 0.16, y + 0.22, z], 0.008, 0xd8c9a3, { seg: 3 }); s.sign(0.34, 0.34, x - side * 0.17, y + 0.1, z + 0.17, swiss, { yaw: -side * Math.PI / 2, glow: 0, both: true }); }
   }
 }
+// The clock runs on by itself; while the player races it shows that race's time (js/missions-tourdesuisse.js)
+let ownTime = 3 * 3600 + 12 * 60 + 47;
+const raceTime = () => (ownTime = raceClock.at ?? ownTime);
 function gantry(f) {
+  f.set.updates.push((dt) => { ownTime += dt; });
   // a square girder clad in panels: legs a metre wide, the beam with the race's name, the clock hanging under it
   const a = 5.05, top = 5.5;
   for (const s of [-1, 1]) {
@@ -86,7 +90,7 @@ function gantry(f) {
   f.box(2 * a + 1, 1.25, 1, 0, top - 1.1, 0, 0xf0f1ef);
   for (const q of [0, Math.PI]) {
     f.sign(2 * a + 0.96, 1.2, 0, top - 0.48, q ? -0.51 : 0.51, beam, { yaw: q, glow: 0.4 });
-    f.sign(2.2, 0.52, 0, top - 1.42, q ? -0.16 : 0.16, { key: 'clock', ppm: 90, draw(g, w, h) { g.fillStyle = '#0c0d0e'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffc62b'; g.font = `800 ${h * 0.72}px "Courier New", monospace`; g.fillText('3:12:47', w / 2, h * 0.55); } }, { yaw: q, glow: 2 });
+    f.clock(2.2, 0.52, 0, top - 1.42, q ? -0.16 : 0.16, raceTime, { yaw: q, hours: true });
   }
   f.box(2.3, 0.6, 0.28, 0, top - 1.72, 0, 0x121315);
   // on the beam, side by side, to be read by those who come and from behind the line

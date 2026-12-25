@@ -9,7 +9,7 @@ import { KIT, RIDER_GRIP, riderShape } from './bike-riders.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
-import { BENDS, LINE_S, RIDERS, TDS, TDS_TEXT, WAY, bendAt, bestAt, createRace, gradeAt, nextBend, placeNow, pointsNow, stepRace, toGo, wayPoint } from './missions-data-tourdesuisse.js';
+import { BENDS, LINE_S, RIDERS, TDS, TDS_TEXT, WAY, bendAt, bestAt, createRace, gradeAt, nextBend, placeNow, pointsNow, raceClock, RACE_BEFORE, stepRace, toGo, wayPoint } from './missions-data-tourdesuisse.js';
 
 // js/missions-tourdesuisse.js
 // (hud-kit)
@@ -75,6 +75,7 @@ const breakaway = {
       cm.setBikeKind?.(look?.kind || 'ebike', look?.paint ?? null);
       const cam = run.hooks.cameraSystem; if (cam) { cam.lookShare = 0; cam.orbitYawOffset = 0; }
     });
+    run.cleanups.push(() => { raceClock.at = null; });
     breakaway.close(run);
     // --- the display and the controls
     w.hud = missionPanel(run, { mult: false, hidden: true, stats: [{ id: 'place', label: msg('Place', 'Rang') }, { id: 'far', label: msg('To go', 'Noch') }, { id: 'field', label: 'Field' }], rows: [{ id: 'legs', label: 'Strength', tone: 'ok' }, { id: 'wind', label: 'Shelter', tone: 'info' }] });
@@ -120,6 +121,7 @@ const breakaway = {
   update(run, _ctx, dt, cm) {
     const w = run.tds, g = G(run), k = cm.keys;
     if (!g || !live(run)) return;
+    raceClock.at = RACE_BEFORE + g.t;
     const pedal = num(k.forward), brake = num(k.backward);
     if (run.phase === 'ready' && (pedal > 0.1 || w.attack)) { run.phase = 'running'; run.startedAt = run.gameClock || 0; run.ui.panel.dataset.phase = 'running'; }
     if (run.phase !== 'running') return;

@@ -461,11 +461,11 @@ export class PairMotion {
 /** Two who wrestle by themselves: update(dt) runs their bouts over and over; { motion, down: who lies } */
 export function ringPair(at, rand) {
   const m = new PairMotion(at), home = { ...m.at };
-  let wait = 0, swap = false, todo = 0, id = 'kurz';
+  let wait = 0, swap = false, todo = 0, id = 'kurz', time = Math.floor(rand() * 240), fights = false; // (time: of the bout, s)
   const next = {
-    stand: () => { m.pose('shake', { fade: 0.6 }); return [1.4, 'reach']; },
+    stand: () => { time = 0; m.pose('shake', { fade: 0.6 }); return [1.4, 'reach']; },
     reach: () => { m.pose('reach', { fade: 0.6 }); return [0.9, 'hold']; },
-    hold: () => { m.pose('grip', { fade: 0.5 }); todo = 2 + Math.floor(rand() * 4); return [1.6, 'feel']; },
+    hold: () => { fights = true; m.pose('grip', { fade: 0.5 }); todo = 2 + Math.floor(rand() * 4); return [1.6, 'feel']; },
     feel: () => {
       if (todo-- <= 0) return next.swing();
       const r = rand();
@@ -477,14 +477,15 @@ export function ringPair(at, rand) {
     },
     calm: () => { m.pose('grip', { fade: 0.45 }); return [0.8 + rand(), 'feel']; },
     swing: () => { id = SWINGS[Math.floor(rand() * 4)]; swap = rand() < 0.5; m.move(id, { swap, speed: 0.92 }); return [MOVES[id].keys.at(-1).t + 1.6, 'help']; },
-    help: () => { m.help({ fade: 0.9 }); return [1.1, 'rise']; },
+    help: () => { fights = false; m.help({ fade: 0.9 }); return [1.1, 'rise']; },
     rise: () => { m.up({ fade: 0.8 }); return [0.9, 'wipe']; },
     wipe: () => { m.wipe(); return [2.4, 'away']; },
     away: () => { m.pose('stand', { fade: 0.9 }); return [3 + rand() * 4, 'stand']; }
   };
   let state = 'stand';
   wait = rand() * 3;
-  return { motion: m, update(dt) {
+  return { motion: m, get time() { return time; }, update(dt) {
+    if (fights) time += dt;
     if ((wait -= dt) <= 0) {
       [wait, state] = next[state]();
     }
