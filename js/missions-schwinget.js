@@ -48,7 +48,7 @@ const SAY = {
   high: msg('He stands upright: lift him!', 'Er steht aufrecht: heb ihn!'), push: msg('He pushes: over your hip!', 'Er schiebt: über die Hüfte!'), back: msg('He sits back: trip him backwards!', 'Er sitzt nach hinten: leg ihn um!'), step: msg('His right leg is ahead: hook it!', 'Sein rechtes Bein steht vorn: hak ein!'),
   coil: msg('He gathers himself: brace!', 'Er holt aus: gegenhalten!')
 };
-const ACT = { hand: msg('Shake hands', 'Handschlag'), grip: msg('Take the hold', 'Griff fassen'), stand: msg('Brace', 'Gegenhalten'), press: msg('Press!', 'Drücken!'), bridge: msg('Bridge!', 'Brücke!'), wipe: msg('Wipe off the sawdust', 'Sägemehl abwischen'), thank: msg('Shake hands', 'Handschlag'), walk: msg('Go on', 'Weiter') };
+const ACT = { hand: msg('Shake hands', 'Handschlag'), grip: msg('Take the hold', 'Griff fassen'), stand: msg('Brace', 'Gegen\u00adhalten'), press: msg('Press!', 'Drücken!'), bridge: msg('Bridge!', 'Brücke!'), wipe: msg('Wipe off the sawdust', 'Sägemehl abwischen'), thank: msg('Shake hands', 'Handschlag'), walk: msg('Go on', 'Weiter') };
 const KIND = { flat: msg('Flat throw!', 'Plattwurf!'), win: msg('Won on the ground', 'Am Boden gewonnen'), draw: msg('Drawn', 'Gestellt'), loss: msg('Lost', 'Verloren') };
 
 const PAD = [['kurz', 'W'], ['brienzer', 'A'], ['huefter', 'S'], ['uebersprung', 'D']];

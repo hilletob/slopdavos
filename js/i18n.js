@@ -1371,7 +1371,7 @@ const pairs = [
   ['The Weber Gipfeli challenge', 'Die Weber-Gipfeli-Challenge'],
   ['to the pool', 'bis zum Becken'], ['lights', 'Lichter'], ['the jet pushes!', 'die Düse schiebt!'], ['The oven', 'Der Ofen'], ['Out of the oven', 'Aus dem Ofen nehmen'], ['All topped: the last ones are in the oven', 'Alle belegt: Die letzten sind im Ofen'],
   ['Keys 1-8 or tap the toppings, in the ticket\'s order · Space: a pizza out of the oven', 'Tasten 1-8 oder antippen: die Zutaten in der Reihenfolge auf dem Zettel · Leertaste: Pizza aus dem Ofen'],
-  ['Raclette at Käch', 'Raclette bei Käch'], ['Scrape the cheese', 'Käse abstreifen'], ['Knife', 'Messer'], ['Pour a shot', 'Einschenken'],
+  ['Raclette at Käch', 'Raclette bei Käch'], ['Scrape the cheese', 'Käse abstreifen'], ['Knife', 'Messer'], ['Pour a shot', 'Ein\u00adschenken'],
   // the raclette counter, the Ex Bar, the Gipfeli round, the Bolgenschanze's party (js/missions-raclette.js, -exbar.js, -gipfeli.js, -apres.js)
   ['An evening at the counter', 'Ein Abend an der Theke'], ['The grill clicks as it cools. The last crust is yours.', 'Der Grill knackt beim Abkühlen. Die letzte Kruste gehört dir.'], ['Plain', 'Nature'],
   ['Pepper', 'Pfeffer'], ['Smoked', 'Rauch'], ['crisp', 'knusprig'], ['Crust!', 'Kruste!'], ['Under the grill', 'Unter den Grill'], ['Off the grill', 'Weg vom Grill'], ['Grill', 'Grill'],

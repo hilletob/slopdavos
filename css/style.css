@@ -2413,7 +2413,7 @@ body.touch-enabled .mission-list li.mission-row .mission-row-actions .mission-ro
   font-size: var(--t-2); line-height: 1.25; color: var(--text); background: var(--glass-strong); box-shadow: inset 2.5px 0 0 var(--taxi);
 }
 .is-compact.is-short .mission-hint { max-width: 300px; margin-right: 0; }
-.is-compact .mission-hint.is-read { display: none; }
+.is-compact .mission-hint.is-read, .is-compact:has(.lm-game:not([hidden])) .mission-hint { display: none; } /* (.lm-game: Kirchner's easel has the place) */
 /* (during a mission the touch hint gives way to the mission strip) */
 body:has(#mission-hud) .touch-look-hint, body:has(.side-job:not([hidden])) .touch-look-hint { display: none; }
 /* A mission's own controls in charge (a bar, a dartboard, a cockpit: ownControls(run), js/missions.js): no walking
