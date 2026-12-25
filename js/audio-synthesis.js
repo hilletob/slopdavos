@@ -1,3 +1,5 @@
+import { ENGINES, bankLevels, engineBuffers } from './audio-engines.js';
+
 // Shared procedural audio and continuously running, mono vehicle voices. Spatial placement and overall mixing
 // belong to the caller; every source and processing node created by a voice is released by dispose().
 
@@ -34,64 +36,6 @@ function normalizeLoop(buffer, rms, ceiling = 0.9) {
   const scale = Math.min(ceiling / Math.max(peak, 0.0001), rms / Math.max(Math.sqrt(energy / data.length), 0.0001));
   for (let i = 0; i < data.length; i++) data[i] *= scale;
   return buffer;
-}
-
-function combustionBuffers(context, cylinders, diesel, seed) {
-  const rate = context.sampleRate;
-  const referenceRPM = 1200;
-  const highReferenceRPM = diesel ? 2400 : 3600;
-  const cycles = 20; // Twenty complete four-stroke cycles, not a single repeating waveform.
-  const mechanical = context.createBuffer(1, Math.round(cycles * 120 / referenceRPM * rate), rate);
-  const random = randomSequence(seed);
-  const cylinderStrength = Array.from({ length: cylinders }, () => 0.83 + random() * 0.34);
-  const cylinderDelay = Array.from({ length: cylinders }, () => (random() - 0.5) * 0.035);
-  const resonance = (diesel ? 93 : cylinders === 6 ? 118 : 145) * (0.97 + random() * 0.06);
-  const duration = Math.round(rate * (diesel ? 0.062 : 0.048));
-
-  function exhaustBuffer(rpm, clatter) {
-    const length = Math.round(cycles * 120 / rpm * rate);
-    const buffer = context.createBuffer(1, length, rate);
-    const pressure = buffer.getChannelData(0);
-    const interval = length / (cycles * cylinders);
-    // Separate timing from sample noise so both RPM banks share the same firing phases and cylinder balance.
-    const timing = randomSequence(seed), noise = randomSequence(seed ^ 0x65786861);
-    for (let firing = 0; firing < cycles * cylinders; firing++) {
-      const cylinder = firing % cylinders;
-      let index = Math.round((firing + cylinderDelay[cylinder] + (timing() - 0.5) * 0.012) * interval);
-      index = (index + length) % length;
-      const strength = cylinderStrength[cylinder] * (0.92 + timing() * 0.16);
-      const decay = (diesel ? 0.019 : 0.012) * (0.95 + timing() * 0.1);
-      let lowNoise = 0;
-      for (let i = 0; i < duration; i++) {
-        const t = i / rate;
-        const white = noise() * 2 - 1;
-        lowNoise += (white - lowNoise) * 0.16;
-        const attack = 1 - Math.exp(-t / 0.00065);
-        const tail = Math.exp(-t / decay);
-        // Keep the exhaust's resonance and decay in seconds as firing frequency increases. Pitching one
-        // idle loop through the entire rev range would shrink every pulse into a thin, high-pitched buzz.
-        const release = Math.exp(-t / 0.0022) - 0.36 * Math.exp(-t / 0.009);
-        const body = Math.sin(2 * Math.PI * resonance * t) * tail * 0.34;
-        pressure[index] += strength * attack * (release + body + lowNoise * tail * (diesel ? 0.5 : 0.28));
-        if (clatter) {
-          // Injector/valve impacts contain much more noise than ringing, with a separate delayed tappet click.
-          const valveTime = Math.max(0, t - 0.009);
-          const valve = t > 0.009 ? Math.exp(-valveTime / 0.0016) * (white * 0.65 + Math.sin(valveTime * 14900) * 0.12) : 0;
-          clatter[index] += strength * (white * attack * Math.exp(-t / (diesel ? 0.0036 : 0.0022)) + valve * 0.35);
-        }
-        if (++index === length) index = 0;
-      }
-    }
-    return normalizeLoop(buffer, 0.30);
-  }
-
-  return {
-    exhaust: exhaustBuffer(referenceRPM, mechanical.getChannelData(0)),
-    highExhaust: exhaustBuffer(highReferenceRPM),
-    mechanical: normalizeLoop(mechanical, diesel ? 0.22 : 0.18, 0.85),
-    referenceRPM,
-    highReferenceRPM
-  };
 }
 
 function rotorBuffers(context) {
@@ -225,6 +169,18 @@ function sirenSweepWave(context) {
   return context.createPeriodicWave(real, imaginary);
 }
 
+/** An engine's loops (js/audio-engines.js), made when they are first needed: 5 to 15 ms each */
+export function engineSound(context, resources, id) {
+  if (!resources.engines.has(id)) resources.engines.set(id, engineBuffers(context, id));
+  return resources.engines.get(id);
+}
+// (the harder it pulls, the more the peaks of the pulses are pressed flat: overtones that a louder loop alone has not)
+let pressCurve = null;
+function press() {
+  if (!pressCurve) { pressCurve = new Float32Array(257); for (let i = 0; i < 257; i++) pressCurve[i] = Math.tanh((i / 128 - 1) * 1.6); }
+  return pressCurve;
+}
+
 export function createSynthResources(context) {
   const sampleRate = context.sampleRate;
   const noise = context.createBuffer(1, Math.round(sampleRate * 2), sampleRate);
@@ -284,11 +240,7 @@ export function createSynthResources(context) {
   return {
     noise,
     impulse,
-    combustion: {
-      sedan: combustionBuffers(context, 4, false, 0x73656461),
-      suv: combustionBuffers(context, 6, false, 0x73757631),
-      bus: combustionBuffers(context, 6, true, 0x64696573)
-    },
+    engines: new Map(), // (id → its loops: engineSound)
     rotor: helicopter.rotor,
     rotorEnvelope: helicopter.envelope,
     turbine: turbineBuffer(context),
@@ -317,7 +269,7 @@ function smoothParameter(parameter, timeConstant = 0.07, epsilon = 0.0001, snapI
 }
 
 export function createMotorVoice(context, resources, kind, output) {
-  if (!['sedan', 'suv', 'electric', 'bus', 'snowcat', 'helicopter', 'cyclist', 'siren'].includes(kind)) {
+  if (!ENGINES[kind] && !['electric', 'helicopter', 'cyclist', 'siren'].includes(kind)) {
     throw new RangeError(`Unknown motor voice: ${kind}`);
   }
   const nodes = [];
@@ -361,112 +313,68 @@ export function createMotorVoice(context, resources, kind, output) {
   mix.connect(output);
   let render;
 
-  if (kind === 'sedan' || kind === 'suv' || kind === 'bus' || kind === 'snowcat') {
-    // The snow groomer: the bus's six-cylinder diesel through a hydrostatic drive, so its revs follow the throttle
-    // (and the grade), not the track speed, and it never shifts
-    const snowcat = kind === 'snowcat';
-    const bus = kind === 'bus' || snowcat;
-    const suv = kind === 'suv';
-    const sound = resources.combustion[snowcat ? 'bus' : kind];
-    const bankRatio = sound.highExhaust.duration / sound.exhaust.duration;
-    const idle = bus ? 620 : suv ? 710 : 780;
-    const ratios = bus ? [320, 205, 145, 108, 82] : [500, 325, 230, 170, 130];
-    let gear = 0, rpm = idle, throttle = 0, previousTime = -1, gearLock = 0, shiftUntil = 0;
-    const exhaust = loop(sound.exhaust);
-    const highExhaust = loop(sound.highExhaust);
-    highExhaust.playbackRate.value = bankRatio;
-    const lowBankGain = gain(1), highBankGain = gain();
-    const exhaustFilter = filter('lowpass', 500, 0.65);
-    const exhaustGain = gain();
-    exhaust.connect(lowBankGain).connect(exhaustFilter);
-    highExhaust.connect(highBankGain).connect(exhaustFilter);
-    exhaustFilter.connect(exhaustGain).connect(mix);
-    const mechanism = loop(sound.mechanical);
-    const mechanismFilter = filter('bandpass', bus ? 1400 : 1700, 0.45);
-    const mechanismGain = gain();
-    mechanism.connect(mechanismFilter).connect(mechanismGain).connect(mix);
-    const road = loop();
-    const roadHighpass = filter('highpass', 120, 0.5);
-    const roadLowpass = filter('lowpass', 1400, 0.5);
-    const roadGain = gain();
+  if (ENGINES[kind]) {
+    // The snow groomer: a diesel through a hydrostatic drive, so its revs follow the throttle (and the grade), not the
+    // track speed, and it never shifts
+    const snowcat = kind === 'snowcat', sound = engineSound(context, resources, kind), E = sound.spec, [idle, most] = E.rpm;
+    let gear = 0, rpm = idle, throttle = 0, previousTime = -1, gearLock = 0, shiftUntil = 0, wobble = serial * 1.7;
+    const heavy = E.knock > 0.5, drive = gain(0.5), shaper = own(context.createWaveShaper()), exhaustFilter = filter('lowpass', 500, 0.65), exhaustGain = gain();
+    shaper.curve = press();
+    const banks = sound.exhaust.map((b) => { const source = loop(b), g = gain(); source.connect(g).connect(drive); return { rate: smoothParameter(source.playbackRate, 0.03, 0.0004, true), level: smoothParameter(g.gain, 0.06, 0.0005, true) }; });
+    drive.connect(shaper).connect(exhaustFilter).connect(exhaustGain).connect(mix);
+    // the growl of the air going in, with the throttle open
+    const intakeFilter = filter('bandpass', E.intake, 1.1), intakeGain = gain();
+    shaper.connect(intakeFilter).connect(intakeGain).connect(mix);
+    const works = loop(sound.works), worksFilter = filter('bandpass', heavy ? 1900 : 2300, 0.4), worksGain = gain();
+    works.connect(worksFilter).connect(worksGain).connect(mix);
+    const road = loop(), roadHighpass = filter('highpass', 120, 0.5), roadLowpass = filter('lowpass', 1400, 0.5), roadGain = gain();
     road.connect(roadHighpass).connect(roadLowpass).connect(roadGain).connect(mix);
-    const exhaustRate = smoothParameter(exhaust.playbackRate, 0.035, 0.0005, true);
-    const highExhaustRate = smoothParameter(highExhaust.playbackRate, 0.035, 0.0005 * bankRatio, true);
-    const lowBankLevel = smoothParameter(lowBankGain.gain, 0.07, 0.0001, true);
-    const highBankLevel = smoothParameter(highBankGain.gain, 0.07, 0.0001, true);
-    const mechanicalRate = smoothParameter(mechanism.playbackRate, 0.035, 0.0005, true);
-    const exhaustCutoff = smoothParameter(exhaustFilter.frequency, 0.07, 1);
-    const exhaustLevel = smoothParameter(exhaustGain.gain, 0.055);
-    const mechanicalFrequency = smoothParameter(mechanismFilter.frequency, 0.12, 1);
-    const mechanicalLevel = smoothParameter(mechanismGain.gain, 0.09);
-    const roadLevel = smoothParameter(roadGain.gain, 0.18);
-    const roadFrequency = smoothParameter(roadLowpass.frequency, 0.18, 1);
-    const noiseRate = smoothParameter(road.playbackRate, 0.12, 0.001);
+    let turboPitch = null, turboLevel = null;
+    if (E.turbo) { const whistle = oscillator('sine', 2500), g = gain(); whistle.connect(g).connect(mix); turboPitch = smoothParameter(whistle.frequency, 0.35, 2); turboLevel = smoothParameter(g.gain, 0.3, 0.00005); }
+    const driveLevel = smoothParameter(drive.gain, 0.06, 0.002), worksRate = smoothParameter(works.playbackRate, 0.03, 0.0005, true), worksLevel = smoothParameter(worksGain.gain, 0.09);
+    const exhaustCutoff = smoothParameter(exhaustFilter.frequency, 0.06, 1), exhaustLevel = smoothParameter(exhaustGain.gain, 0.05), intakeLevel = smoothParameter(intakeGain.gain, 0.05);
+    const roadLevel = smoothParameter(roadGain.gain, 0.18), roadFrequency = smoothParameter(roadLowpass.frequency, 0.18, 1), noiseRate = smoothParameter(road.playbackRate, 0.12, 0.001);
+    const mixOf = [0, 0, 0], ratios = E.ratios;
     render = (speed, load, doppler, now) => {
-      const first = previousTime < 0;
-      const dt = first ? 0.1 : clamp(now - previousTime, 0, 0.5);
+      const first = previousTime < 0, dt = first ? 0.1 : clamp(now - previousTime, 0, 0.5);
       previousTime = now;
-      throttle = first ? load : throttle + (load - throttle) * (1 - Math.exp(-dt / (load > throttle ? 0.14 : 0.32)));
-      const shiftRPM = (bus ? 1700 : 2700) + throttle * (bus ? 950 : 2900);
-      let upshift = false;
-      if (snowcat) {
-        gear = 0;
-      } else if (speed < 0.6) {
-        // A fresh launch starts in first immediately, even after a hard stop from top gear.
-        gear = 0;
-        gearLock = shiftUntil = 0;
-      } else if (first) {
-        while (gear < ratios.length - 1 && speed * ratios[gear] > shiftRPM) gear++;
-      } else if (now >= gearLock) {
-        const oldGear = gear;
-        const wheelRPM = speed * ratios[gear];
-        if (gear < ratios.length - 1 && wheelRPM > shiftRPM) gear++;
-        else if (gear > 0 && speed * ratios[gear - 1] < shiftRPM * 0.82
-          && (wheelRPM < (bus ? 1000 : 1600) || (throttle > 0.65 && wheelRPM < shiftRPM * 0.55))) gear--;
-        if (gear !== oldGear) {
-          gearLock = now + 0.65;
-          upshift = gear > oldGear;
-          if (upshift) shiftUntil = now + 0.16;
-        }
+      throttle = first ? load : throttle + (load - throttle) * (1 - Math.exp(-dt / (load > throttle ? 0.1 : 0.22)));
+      const shiftRPM = E.shift[0] + throttle * E.shift[1];
+      let shifted = 0;
+      if (snowcat) gear = 0;
+      else if (speed < 0.6) { gear = 0; gearLock = shiftUntil = 0; } // (a fresh launch starts in first at once, even after a hard stop from top gear)
+      else if (first) { while (gear < ratios.length - 1 && speed * ratios[gear] > shiftRPM) gear++; }
+      else if (now >= gearLock) {
+        const was = gear, wheel = speed * ratios[gear];
+        if (gear < ratios.length - 1 && wheel > shiftRPM) gear++;
+        else if (gear > 0 && speed * ratios[gear - 1] < shiftRPM * 0.82 && (wheel < idle * 1.65 || (throttle > 0.65 && wheel < shiftRPM * 0.55))) gear--;
+        if (gear !== was) { shifted = gear - was; gearLock = now + 0.45 + E.clutch * 1.4; shiftUntil = now + E.clutch; }
       }
-      // Wheel-coupled RPM, with torque-converter slip at low speed. Coasting retains engine braking rather than
-      // dropping straight to idle; hysteresis and a minimum gear dwell prevent hunting around a shift boundary.
-      const slip = throttle * (bus ? 600 : 1500) * Math.max(0.12, 1 - speed / 16);
-      const targetRPM = snowcat ? clamp(idle + 180 + throttle * 1350 + speed * 45, idle, 2200)
-        : clamp(Math.max(idle, speed * ratios[gear]) + slip, idle, bus ? 2900 : 6200);
-      // The playback-rate ramps provide the short RPM fall on an upshift; do not soften it twice.
-      rpm = first || upshift ? targetRPM : rpm + (targetRPM - rpm) * (1 - Math.exp(-dt / (targetRPM > rpm ? 0.12 : 0.075)));
-      const pitch = (0.97 + variation * 0.06) * doppler;
-      const effort = Math.min(1, throttle + speed * 0.005);
-      const rolling = Math.min(1.35, speed / 28);
-      exhaustRate(rpm / sound.referenceRPM * pitch, now);
-      highExhaustRate(rpm / sound.referenceRPM * pitch * bankRatio, now);
-      // Same cycle count, starting phase and proportional rates keep the firings in step. Equal-power
-      // blending avoids a volume dip between the banks' different exhaust resonances.
-      const bank = clamp((rpm - sound.referenceRPM) / (sound.highReferenceRPM - sound.referenceRPM), 0, 1);
-      const blend = bank * bank * (3 - 2 * bank);
-      lowBankLevel(Math.cos(blend * Math.PI / 2), now);
-      highBankLevel(Math.sin(blend * Math.PI / 2), now);
-      mechanicalRate(rpm / sound.referenceRPM * pitch, now);
-      const cutoff = (bus ? 480 : 650) + rpm * 0.24;
-      const exhaustIdle = bus ? 0.16 : suv ? 0.13 : 0.11;
-      const mechanicalIdle = bus ? 0.10 : 0.03;
-      if (upshift) {
-        const unloaded = Math.min(effort, 0.06);
-        exhaustCutoff(cutoff + unloaded * (bus ? 1400 : 1800), now, 0.012);
-        exhaustLevel(exhaustIdle + unloaded * (bus ? 0.22 : 0.26), now, 0.012);
-        mechanicalLevel(mechanicalIdle + unloaded * (bus ? 0.15 : 0.085), now, 0.012);
-      }
-      // Schedule unloading and recovery on the audio clock. Updates during the shift can revise
-      // the recovery target without cancelling the cut, even though controls run at only 10 Hz.
-      const loadTime = Math.max(now, shiftUntil);
-      const recovery = now < shiftUntil ? 0.045 : undefined;
-      exhaustCutoff(cutoff + effort * (bus ? 1400 : 1800), loadTime, recovery);
-      exhaustLevel(exhaustIdle + effort * (bus ? 0.22 : 0.26), loadTime, recovery);
-      mechanicalFrequency(((bus ? 1050 : 1250) + rpm * 0.12) * doppler, now);
-      mechanicalLevel(mechanicalIdle + effort * (bus ? 0.15 : 0.085), loadTime, recovery);
-      // Keep tire noise low and soft; its level follows road speed, not throttle release.
-      roadLevel(Math.pow(rolling, 1.25) * (bus ? 0.16 : 0.10), now);
+      // Coupled to the wheels, slipping clutch or converter as it pulls away; coasting it brakes and does not fall to idling
+      const slip = throttle * (most - idle) * 0.3 * Math.max(0.1, 1 - speed / 14), coupled = Math.max(idle, speed * ratios[gear]) + slip;
+      const target = snowcat ? clamp(idle + 180 + throttle * 1350 + speed * 45, idle, most) : clamp(coupled, idle, most);
+      rpm = first ? target : rpm + (target - rpm) * (1 - Math.exp(-dt / (now < shiftUntil ? 0.1 : target > rpm ? 0.1 : 0.12)));
+      // (never quite steady, least of all idling)
+      wobble += dt;
+      const calm = idle / rpm, hunt = 1 + (0.013 * Math.sin(wobble * 2.3) + 0.009 * Math.sin(wobble * 5.9 + 1)) * calm;
+      const turning = rpm * hunt * (0.98 + variation * 0.04) * doppler, effort = Math.min(1, throttle + speed * 0.004), rolling = Math.min(1.35, speed / 28), high = clamp((rpm - idle) / (most - idle), 0, 1);
+      bankLevels(sound.speeds, rpm, mixOf);
+      banks.forEach((b, i) => { b.rate(turning / sound.speeds[i], now); b.level(mixOf[i], now); });
+      worksRate(turning / sound.speeds[0], now);
+      const open = (pull, at, soft) => {
+        driveLevel(0.42 + pull * 0.95 + high * 0.15, at, soft);
+        exhaustCutoff((E.muffle * 0.75 + rpm * (heavy ? 0.3 : 0.2) + pull * E.muffle * 1.7) * doppler, at, soft);
+        exhaustLevel(E.level * (0.2 + 0.03 * high), at, soft);
+        intakeLevel(E.level * pull * pull * (0.06 + 0.16 * high), at, soft);
+      };
+      // (the clutch: off the throttle at once and back on when the gear is in, both on the audio's clock)
+      if (shifted) open(Math.min(effort, 0.05), now, 0.02);
+      open(effort, Math.max(now, shiftUntil), now < shiftUntil ? 0.06 : undefined);
+      worksLevel(E.level * (heavy ? 0.13 + effort * 0.12 : 0.028 + effort * 0.03 + high * 0.03), now);
+      turboPitch?.((1900 + 5200 * high * (0.55 + 0.45 * throttle)) * doppler, now);
+      turboLevel?.(E.turbo * 0.007 * high * (0.2 + 0.8 * throttle), now);
+      // the tyres: with the speed, not with the throttle
+      roadLevel(Math.pow(rolling, 1.25) * (heavy ? 0.16 : 0.11), now);
       roadFrequency((900 + Math.min(1, rolling) * 1000) * doppler, now);
       noiseRate(doppler * (0.96 + variation * 0.08), now);
     };

@@ -11,6 +11,7 @@
 //   the keys in the register (js/actions.js: key bar, touch buttons, gamepad), the winch's hum, the horn, the chime.
 // The player stays on foot at the valley station meanwhile (hidden). Everything goes with the run's group and its
 // cleanups; the lines are given back to their own shuttles.
+import { hornVoice } from './audio-horns.js';
 import * as THREE from 'three/webgpu';
 import { fract, mix, smoothstep, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -189,7 +190,16 @@ function tone(run, { freqs, seconds, type = 'square', level = 0.12, cutoff = 180
   lp.connect(g).connect(A.audio.mix);
   for (const f of freqs) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(lp); o.start(now); o.stop(now + seconds + 0.05); }
 }
-const horn = (run) => tone(run, { freqs: [415, 523], seconds: 1.0, level: 0.1 });
+// (an air horn, js/audio-horns.js, and thrown back by the slope across the valley a moment later)
+function horn(run) {
+  const A = run.audio;
+  if (!A.live) return;
+  const ctx = A.audio.context, out = ctx.createGain(), echo = ctx.createDelay(1), dull = ctx.createBiquadFilter(), back = ctx.createGain(), again = ctx.createGain();
+  echo.delayTime.value = 0.62; dull.type = 'lowpass'; dull.frequency.value = 900; back.gain.value = 0.2; again.gain.value = 0.38;
+  out.connect(A.audio.mix); out.connect(echo); echo.connect(dull).connect(back).connect(A.audio.mix); dull.connect(again).connect(echo);
+  const v = hornVoice(ctx, A.audio.resources.horns, 'funicular', out, { level: 0.5, seconds: 1.2 });
+  setTimeout(() => { v?.dispose(); for (const n of [out, echo, dull, back, again]) n.disconnect(); }, 5000);
+}
 function chime(run) {
   tone(run, { freqs: [659], seconds: 0.45, type: 'sine', level: 0.12, cutoff: 4000 });
   setTimeout(() => { if (!run.disposed) tone(run, { freqs: [523], seconds: 0.6, type: 'sine', level: 0.12, cutoff: 4000 }); }, 380);

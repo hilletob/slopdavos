@@ -1,3 +1,4 @@
+import { hornOf, hornVoice } from './audio-horns.js';
 import { setControlRate } from './audio-synthesis.js';
 
 const TAU = Math.PI * 2;
@@ -148,33 +149,6 @@ function speechFragment(ctx, speaker, seed) {
   }, 0.5);
 }
 
-function horn(ctx, duration, seed) {
-  const random = randomSource(seed);
-  const frequencies = [365 + random() * 45, 465 + random() * 55];
-  const phases = [random(), random()];
-  const delay = 0.006 + random() * 0.009;
-  const harmonics = [0.52, 1, 0.65, 0.37, 0.24, 0.14, 0.085];
-  let flutter = 0, air = 0;
-  return makeBuffer(ctx, duration, (t) => {
-    const noise = random() * 2 - 1;
-    flutter += (noise - flutter) * 0.008;
-    air += (noise - air) * 0.24;
-    let tone = 0;
-    for (let reed = 0; reed < 2; reed++) {
-      const local = Math.max(0, t - reed * delay);
-      const attack = 1 - Math.exp(-local * (reed ? 160 : 230));
-      const settling = 1 - 0.065 * Math.exp(-local * 65);
-      phases[reed] += frequencies[reed] * (settling + flutter * 0.045 + Math.sin(local * 71 + reed) * 0.0025) / ctx.sampleRate;
-      let buzz = 0;
-      for (let i = 0; i < harmonics.length; i++) buzz += Math.sin(TAU * phases[reed] * (i + 1)) * harmonics[i];
-      tone += buzz * attack * (reed ? 0.83 : 1);
-    }
-    const release = smoothstep((duration - t) / 0.045);
-    const chatter = (noise - air) * Math.exp(-t * 55) * 0.6;
-    return (tone * (0.95 + flutter * 0.6) + air * 0.17 + chatter) * release;
-  }, 0.7);
-}
-
 function crashBody(ctx, seed) {
   const random = randomSource(seed);
   const coefficients = [35, 200 + random() * 60, 800].map((frequency) => 1 - Math.exp(-TAU * frequency / ctx.sampleRate));
@@ -307,7 +281,7 @@ export function createEventResources(ctx, resources) {
     ...resources,
     footsteps: Array.from({ length: 8 }, (_, i) => footstep(ctx, i + 1)),
     syllables: speakers.map((speaker, voice) => Array.from({ length: 4 }, (_, i) => speechFragment(ctx, speaker, i + voice * 4 + 20))),
-    horns: [0.22, 0.37, 0.55].map((duration, i) => horn(ctx, duration, 17 + i)),
+    horns: new Map(), // (the recordings, once they are loaded: js/audio-horns.js)
     crashes: {
       body: Array.from({ length: 3 }, (_, i) => crashBody(ctx, i + 301)),
       metal: Array.from({ length: 3 }, (_, i) => crashMetal(ctx, i + 401)),
@@ -390,7 +364,13 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
       variant = (variant + 1 + Math.floor(random() * (voice.length - 1))) % voice.length;
     }
   } else if (kind === 'horn') {
-    play(resources.horns[Math.floor(random() * resources.horns.length)], start, 0.94 + random() * 0.12);
+    // (a short one, sometimes twice, sometimes one leans on it: every driver has their own)
+    const id = hornOf(options.horn, random()), pitch = 0.96 + random() * 0.08, long = random() < 0.35 ? 0.55 + random() * 0.5 : 0.16 + random() * 0.12;
+    const blasts = [hornVoice(ctx, resources.horns, id, gain, { level: 1, seconds: long, pitch, when: start })];
+    if (long < 0.3 && random() < 0.6) blasts.push(hornVoice(ctx, resources.horns, id, gain, { level: 1, seconds: long, pitch, when: start + long + 0.13 }));
+    const live = blasts.filter(Boolean), dispose = event.dispose;
+    for (const v of live) event.endTime = Math.max(event.endTime, v.endTime);
+    event.dispose = (immediate) => { for (const v of live) v.dispose(); if (disposed) return; dispose(immediate); if (!sources.size) gain.disconnect(); };
   } else if (kind === 'crash') {
     const severity = clamp(finite(options.severity, intensity));
     const variant = Math.floor(random() * resources.crashes.body.length);

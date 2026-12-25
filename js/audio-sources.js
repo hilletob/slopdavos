@@ -1,4 +1,5 @@
 import { signalPhase, walkSignal } from './city-config.js';
+import { engineOf, engineOfBody } from './audio-engines.js';
 
 const MOTOR_RANGE = 180;
 const SIREN_RANGE = 220;
@@ -101,6 +102,8 @@ class CityAudioSources {
     };
   }
 
+  engineOf(entity) { return engineOfBody(this.worn?.(), entity.drive?.electric); }
+
   distanceSq(x, y, z) {
     const dx = x - this.listener.x;
     const dy = y - this.listener.y;
@@ -154,7 +157,7 @@ class CityAudioSources {
       }
       const green = !v.edge.to.signal || signalPhase(elapsed, v.edge.axisIndex === 0) === 'green';
       const blocked = v.wait > 2 && v.speed < 0.5 && v.gap < 8 && v.leaderSpeed < 0.5 && green && !v.conn && !v.yielding;
-      this.motor(v, v.bus || v.bodyType === 'truck' ? 'bus' : v.isElectric ? 'electric' : v.isSUV ? 'suv' : 'sedan', v.x, 0.7, v.z,
+      this.motor(v, engineOf(v), v.x, 0.7, v.z,
         v.speed, roadLoad(v.speed, v.acc, v.driver.a), v.yaw + v.yawOffset, !!v.isPolice, false, seedAt(seedOffset + i), blocked);
     }
   }
@@ -181,7 +184,7 @@ class CityAudioSources {
       } else {
         // Inactive bicycles stop updating and are silent, even if their stored speed is left over from riding.
         if (!player && (entity.type === 'cyclist' || entity.type === 'cargobike')) continue;
-        const kind = entity.type === 'car' ? (entity.drive?.electric ? 'electric' : 'sedan') : entity.type === 'cargobike' ? 'cyclist' : entity.type;
+        const kind = entity.type === 'car' ? engineOfBody(this.worn?.(), entity.drive?.electric) : entity.type === 'cargobike' ? 'cyclist' : entity.type;
         const helicopter = kind === 'helicopter';
         const verticalSpeed = player && helicopter ? helicopterVerticalSpeed(entity) : 0;
         const load = player ? helicopter ? helicopterLoad(entity, keys, verticalSpeed) : driveLoad(keys, entity.speed, kind === 'cyclist') : 0;

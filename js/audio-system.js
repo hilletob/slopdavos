@@ -1,4 +1,6 @@
-import { createSynthResources, createMotorVoice, setControlRate } from './audio-synthesis.js';
+import { createSynthResources, createMotorVoice, engineSound, setControlRate } from './audio-synthesis.js';
+import { hornOf, hornVoice, loadHorns } from './audio-horns.js';
+import { ENGINES } from './audio-engines.js';
 import { createEventResources, playEvent, playThunder, createWindVoice } from './audio-events.js';
 import { CityAudioSources } from './audio-sources.js';
 import { CityAcoustics } from './audio-acoustics.js';
@@ -203,6 +205,9 @@ class CityAudioSystem {
     this.reflectionFilter.Q.value = 0.5;
     this.reflections.connect(this.reverb).connect(this.reflectionFilter).connect(this.world);
     this.wind = createWindVoice(context, this.resources, this.world);
+    loadHorns(context, this.resources.horns);
+    // (the engines' loops one after the other, before their first car comes by)
+    Object.keys(ENGINES).forEach((id, i) => setTimeout(() => { if (!this.disposed && context.state !== 'closed') engineSound(context, this.resources, id); }, 400 + i * 350));
     context.onstatechange = () => this.onStateChange();
   }
 
@@ -233,6 +238,7 @@ class CityAudioSystem {
     }
     for (const event of this.events) { event.voice.dispose(true); event.emitter.dispose(); }
     this.events.length = 0;
+    this.endHorn();
     this.conversations = new WeakMap();
     this.states = new WeakMap();
     this.collisionPairs = new WeakMap();
@@ -289,12 +295,13 @@ class CityAudioSystem {
       if (siren && !source.police) continue;
       if (++count > limit) break;
       let slot = pool.get(source.id);
+      if (slot && slot.kind !== source.kind && !siren) { slot.voice.dispose(); slot.emitter.dispose(); pool.delete(source.id); slot = null; } // (another car under the same driver)
       if (!slot) {
         // Retiring voices count against the budget, so rapid source changes cannot temporarily double the graph.
         if (pool.size >= limit) continue;
         const emitter = new SpatialEmitter(this.context, this.world, this.reflections, this.acoustics,
           siren ? 9 : source.kind === 'helicopter' ? 12 : 4, siren ? 0.9 : 0, siren, this.panning);
-        slot = { emitter, voice: createMotorVoice(this.context, this.resources, siren ? 'siren' : source.kind, emitter.input),
+        slot = { emitter, kind: source.kind, voice: createMotorVoice(this.context, this.resources, siren ? 'siren' : source.kind, emitter.input),
           distance: 0, x: source.x, y: source.y, z: source.z, fresh: true };
         pool.set(source.id, slot);
       }
@@ -423,11 +430,27 @@ class CityAudioSystem {
     return this.emit('bell', source, { intensity: 0.5 });
   }
 
-  honk(entity) {
-    if (!this.ready || !this.enabled || this.context?.state !== 'running' || entity?.type !== 'car') return;
-    const now = this.context.currentTime;
-    if (now - this.lastHorn < 0.8) return;
-    if (this.emit('horn', { id: entity, ...entity.position, heading: entity.heading, seed: 4 }, { intensity: 0.7 })) this.lastHorn = now;
+  /** The player's horn: sounds from honk(entity, true) to honk(entity, false) */
+  honk(entity, on = true) {
+    if (!on) { this.horn?.voice.stop(); return; }
+    if (!this.ready || !this.enabled || !this.haveListener || this.context?.state !== 'running' || !entity?.position) return;
+    this.endHorn();
+    const kind = entity.type === 'car' ? this.sources.engineOf(entity) : entity.type, now = this.context.currentTime;
+    const emitter = new SpatialEmitter(this.context, this.world, this.reflections, this.acoustics, 8, 0, true, this.panning);
+    emitter.update({ ...entity.position, heading: entity.heading }, this.listener, now, 160, true, true);
+    const voice = hornVoice(this.context, this.resources.horns, hornOf(kind), emitter.input, { level: 0.6 });
+    if (!voice) { emitter.dispose(); return; }
+    this.horn = { entity, emitter, voice, since: now };
+    this.lastHorn = now;
+  }
+  endHorn() { if (this.horn) { this.horn.voice.dispose(); this.horn.emitter.dispose(); this.horn = null; } }
+  /** It goes along with the car; let go of (or forgotten: 6 s), it ends */
+  stepHorn(now) {
+    const h = this.horn;
+    if (!h) return;
+    if (now > h.voice.endTime) { this.endHorn(); return; }
+    if (now - h.since > 6) h.voice.stop();
+    h.emitter.update({ ...h.entity.position, heading: h.entity.heading }, this.listener, now, 160, false);
   }
 
   update(dt, elapsed, camera, night = false) {
@@ -461,6 +484,7 @@ class CityAudioSystem {
     smooth(this.reflections.gain, 0.02 + enclosure * 0.22, now, 0.4);
     smooth(this.reflectionFilter.frequency, 2400 + enclosure * 3400, now, 0.4);
     smooth(this.master.gain, 0.65, now, 0.12);
+    this.stepHorn(now);
     const sources = this.sources.collect(this.listener, elapsed);
     for (let i = this.events.length - 1; i >= 0; i--) {
       const event = this.events[i];
@@ -532,7 +556,7 @@ class CityAudioSystem {
       const state = this.state(source, now);
       state.stopped = source.blocked ? state.stopped + dt : 0;
       if (state.stopped > 4 && now > state.horn && now - this.lastHorn > 3) {
-        if (this.emit('horn', source, { intensity: 0.55 })) {
+        if (this.emit('horn', source, { intensity: 0.55, horn: source.kind })) {
           state.horn = now + 18 + state.variation * 15;
           this.lastHorn = now;
         }
