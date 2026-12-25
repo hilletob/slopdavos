@@ -1,22 +1,26 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial, buildLightbarGeometry, createLightbarMaterial, setLightbar, buildSteerableWheelGeo } from './actor-models.js';
+import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial, setLightbar, buildSteerableWheelGeo } from './actor-models.js';
 import { createPoliceCar } from './missions-props.js';
 import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
 import { releaseVehicle } from './hijack.js';
 import { t, setLocalizedText } from './i18n.js';
 import {
-  ESCORT, ESCORT_ROUTE, WEF_GATES, ROADBLOCK, PICKUP, DROPOFF, escortRadio, escortBlocked, escortDelay, escortScore, roadblockPush, projectRoute, trailAt,
-  MARCH, MARCH_ROUTE, MARCH_RHYTHM, MARCH_SLOGANS, FENCE, RALLY, marchCall, marchChoose, chantQuality, marchScore
+  ESCORT, ESCORT_ROUTE, escortDelay, escortScore, trailAt,
+  MARCH, MARCH_ROUTE, MARCH_RHYTHM, MARCH_SLOGANS, RALLY, marchCall, marchChoose, chantQuality, marchScore
 } from './missions-data-wef.js';
 import { pullRoom } from './missions-data-ambulance.js';
+import { VEHICLES } from './missions-kit.js';
+import { blueAction, blueKey, patrolCockpit } from './police-kit.js';
+import { EscortPosts } from './missions-wef-posts.js';
 import { el } from './dom.js';
 
 // js/missions-wef.js
 // The runtime of the WEF week's two missions (js/missions-data-wef.js has their definitions and logic):
-//  - wefEscort: beside the policeCar feature of js/missions.js (the patrol car, K for the blue light): the three black
-//    limousines and the chase car (one instanced draw of the traffic's estate, with its shared material), the security
-//    gates with their fences, soldiers and barriers, the roadblock, J for the radio.
+//  - wefEscort: beside the workVehicle feature of js/missions-work.js (the patrol car of js/police-kit.js with its cockpit,
+//    handling and damage; K for the blue light and the siren): the three black limousines (one instanced draw of the
+//    traffic's estate, with its shared material), a second patrol car behind them, the people who receive
+//    them (js/missions-wef-posts.js) at the two checkpoints of the town's own set (js/event-wef-gates.js) and at the door.
 //  - wefMarch: the crowd (js/pedestrians.js PersonCrowd, mixed hairstyles by rollHairstyle) in ranks behind the player on
 //    the recorded trail, the banner and the placards (an atlas drawn with t(), so in the player's language), the liaison's
 //    car at the tail, the beat lane, the chant, the three calm answers.
@@ -79,36 +83,15 @@ class Scenery {
   box(x, y, z, w, h, d, yaw, hex) {
     this.parts.push(painted(new THREE.BoxGeometry(w, h, d).rotateY(yaw).translate(x, y, z), hex));
   }
-  /** A site fence from a to b: posts and three rails, a panel every 3.5 m */
-  fence(ax, az, bx, bz) {
-    const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 3.5)), yaw = Math.atan2(bz - az, -(bx - ax)) + Math.PI / 2;
-    for (let i = 0; i < n; i++) {
-      const k0 = i / n, k1 = (i + 1) / n, x0 = ax + (bx - ax) * k0, z0 = az + (bz - az) * k0, x1 = ax + (bx - ax) * k1, z1 = az + (bz - az) * k1;
-      const y0 = this.y(x0, z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, my = this.y(mx, mz), len = L / n;
-      this.box(x0, y0 + 1.1, z0, 0.09, 2.2, 0.09, 0, 0x4d5358);
-      for (const h of [0.4, 1.15, 2.05]) this.box(mx, my + h, mz, 0.05, 0.06, len, yaw, 0x7d858c);
-      this.box(mx, my + 1.1, mz, 0.02, 1.8, len, yaw, 0x6c747b);
-    }
-  }
-  /** A soldier in camouflage with a beret, the hands behind the back */
-  soldier(x, z, yaw) {
-    const y = this.y(x, z), add = (g, hex) => this.parts.push(painted(g.rotateY(yaw).translate(x, y, z), hex));
-    add(new THREE.CapsuleGeometry(0.1, 0.5, 2, 6).translate(-0.12, 0.42, 0), 0x3f4a33);
-    add(new THREE.CapsuleGeometry(0.1, 0.5, 2, 6).translate(0.12, 0.42, 0), 0x3f4a33);
-    add(new THREE.CapsuleGeometry(0.21, 0.45, 2, 7).translate(0, 1.12, 0), 0x56603f);
-    add(new THREE.SphereGeometry(0.12, 8, 6).translate(0, 1.58, 0), 0xe0b896);
-    add(new THREE.SphereGeometry(0.135, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.05, 0.55, 1.05).translate(0, 1.64, 0), 0x1f2a4d);
-  }
   /** A pile of cleared snow */
   snow(x, z, r) {
-    this.parts.push(painted(new THREE.SphereGeometry(r, 8, 5).scale(1.5, 0.5, 1).translate(x, this.y(x, z) + 0.1, z), 0xf1f5fa));
-  }
-  /** An army truck in olive */
-  truck(x, z, yaw) {
-    const y = this.y(x, z), add = (w, h, d, ox, oy, oz, hex) => this.parts.push(painted(new THREE.BoxGeometry(w, h, d).translate(ox, oy, oz).rotateY(yaw).translate(x, y, z), hex));
-    add(2.3, 2.1, 4.2, 0, 1.75, -1, 0x4a5338);
-    add(2.3, 1.7, 1.8, 0, 1.45, 2.1, 0x3d452f);
-    add(2.35, 0.5, 6.3, 0, 0.55, 0, 0x22251d);
+    const g = new THREE.SphereGeometry(r, 18, 10), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { // (as the plough leaves it: lumps, a flat foot running out over the road)
+      const u = p.getX(i) / r, v = p.getY(i) / r, w = p.getZ(i) / r, k = 1 + 0.13 * Math.sin(u * 5 + x) * Math.sin(w * 6 + z) + 0.07 * Math.sin(u * 11 + z + v * 7), out = 1 + 0.3 * Math.max(0, 0.4 - v);
+      p.setXYZ(i, u * r * 1.45 * k * out, v * r * 0.52 * k, w * r * k * out);
+    }
+    g.computeVertexNormals();
+    this.parts.push(painted(g.translate(x, this.y(x, z) + 0.02, z), 0xdfe6ec));
   }
   mesh(material) {
     const m = new THREE.Mesh(mergeGeometries(this.parts), material);
@@ -122,50 +105,7 @@ class Scenery {
 }
 const sceneryMaterial = () => new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 });
 
-/** A barrier arm of red and white, its pivot at the post: rotation.z lifts it. In `dir` across the road */
-function barrierArm(material, x, y, z, yaw) {
-  const parts = [];
-  for (let i = 0; i < 5; i++) parts.push(painted(new THREE.BoxGeometry(1.4, 0.1, 0.08).translate(0.7 + i * 1.4, 0, 0), i % 2 ? 0xf2f2f0 : 0xd2232a));
-  const arm = new THREE.Mesh(mergeGeometries(parts), material);
-  for (const g of parts) g.dispose();
-  arm.position.set(x, y + 1.05, z);
-  arm.rotation.set(0, yaw, 0, 'YXZ');
-  arm.castShadow = true;
-  return arm;
-}
-
-const _p = { s: 0, d: 0 }, _tan = { x: 0, z: 0, dx: 0, dz: 1 };
-
-/** A gate on the road at (gate.x, gate.z): fences along both kerbs, soldiers, a truck, a barrier arm to lift */
-function buildGate(sc, material, gate, route, hw = 5) {
-  projectRoute(route, gate.x, gate.z, 0, 0, 1e9, _p);
-  const s0 = _p.s, side = (s, o) => { trailAt(route, s, _tan); return { x: _tan.x + _tan.dz * o, z: _tan.z - _tan.dx * o }; };
-  for (const o of [hw, -hw]) {
-    for (const [a, b] of [[-36, -18], [-18, -5], [5, 18], [18, 36]]) {
-      const p = side(s0 + a, o), q = side(s0 + b, o);
-      sc.fence(p.x, p.z, q.x, q.z);
-    }
-  }
-  trailAt(route, s0, _tan);
-  const tx = _tan.dx, tz = _tan.dz, nx = tz, nz = -tx, yaw = Math.atan2(tx, tz);
-  sc.soldier(gate.x + nx * (hw + 1.3), gate.z + nz * (hw + 1.3), yaw + Math.PI / 2);
-  sc.soldier(gate.x - nx * (hw + 1.3) + tx, gate.z - nz * (hw + 1.3) + tz, yaw - Math.PI / 2);
-  sc.soldier(gate.x + nx * (hw + 1.3) - tx * 2.5, gate.z + nz * (hw + 1.3) - tz * 2.5, yaw + Math.PI / 2);
-  sc.box(gate.x + nx * (hw + 3), sc.y(gate.x, gate.z) + 1.2, gate.z + nz * (hw + 3), 2.2, 2.4, 2.2, yaw, 0x8c9093); // the guard hut
-  sc.truck(gate.x - nx * (hw + 3.4) - tx * 9, gate.z - nz * (hw + 3.4) - tz * 9, yaw);
-  for (const k of [-24, -12, 12, 26]) sc.snow(gate.x + nx * (hw - 0.8) * (k % 2 ? 1 : -1) + tx * k, gate.z + nz * (hw - 0.8) * (k % 2 ? 1 : -1) + tz * k, 1.3);
-  const px = gate.x + nx * hw, pz = gate.z + nz * hw;
-  return barrierArm(material, px, sc.y(px, pz), pz, yaw + Math.PI / 2);
-}
-
-/** A closure across the road at `at`, across `dir` (dx, dz), half width hw */
-function buildClosure(sc, at, dx, dz, hw) {
-  const nx = dz, nz = -dx;
-  sc.fence(at.x - nx * hw, at.z - nz * hw, at.x + nx * hw, at.z + nz * hw);
-  for (const k of [-3.2, 0, 3.2]) sc.soldier(at.x + nx * k - dx * 1.8, at.z + nz * k - dz * 1.8, Math.atan2(-dx, -dz));
-  sc.snow(at.x + nx * (hw + 1), at.z + nz * (hw + 1), 1.6);
-  sc.snow(at.x - nx * (hw + 1), at.z - nz * (hw + 1), 1.6);
-}
+const _tan = { x: 0, z: 0, dx: 0, dz: 1 };
 
 // --- The traffic holds back -----------------------------------------------------------------------------------------------
 const CLOSURE_R = 11; // m round each of the route's points ahead
@@ -255,7 +195,7 @@ function placeBody(b, f, y) {
 // =========================================================================================================================
 // 1. The escort
 const LIMO_STRETCH = 1.12;
-const CONVOY = 4;
+const CONVOY = 4, LIMOS = CONVOY - 1; // (the last of them is the second patrol car)
 const _m = new THREE.Matrix4(), _pos = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _m2 = new THREE.Matrix4(), _wq = new THREE.Quaternion(), _wp = new THREE.Vector3(), _ax = new THREE.Vector3(1, 0, 0), _one = new THREE.Vector3(1, 1, 1);
 
@@ -263,50 +203,47 @@ function buildConvoy(run) {
   const spec = BODY_SPECS.sedan, root = new THREE.Group();
   root.name = 'WefConvoy';
   const geo = buildCarGeometry(spec, false);
-  const paint = new Float32Array(3 * CONVOY), state = new Float32Array(4 * CONVOY);
-  for (let i = 0; i < CONVOY; i++) {
-    const police = i === CONVOY - 1;
-    paint.set(police ? [0.92, 0.93, 0.94] : [0.018, 0.02, 0.025], i * 3);
-    state.set([0, 0, 0, police ? 1 : 0], i * 4);
-  }
+  const paint = new Float32Array(3 * LIMOS), state = new Float32Array(4 * LIMOS);
+  for (let i = 0; i < LIMOS; i++) paint.set([0.018, 0.02, 0.025], i * 3);
   geo.setAttribute('paintColor', new THREE.InstancedBufferAttribute(paint, 3));
   geo.setAttribute('carState', new THREE.InstancedBufferAttribute(state, 4));
   const mat = createLoftedCarMaterial(spec);
   mat.userData.shared = true; // (cached by js/actor-models.js, the traffic's own)
-  const bodies = new THREE.InstancedMesh(geo, mat, CONVOY);
+  const bodies = new THREE.InstancedMesh(geo, mat, LIMOS);
   bodies.castShadow = true;
   bodies.frustumCulled = false;
   const wheelMat = createLoftedCarMaterial(spec, true);
   wheelMat.userData.shared = true;
   const wheels = [-1, 1].map((sideSign) => {
-    const m = new THREE.InstancedMesh(buildSteerableWheelGeo(spec, sideSign), wheelMat, CONVOY * 2);
+    const m = new THREE.InstancedMesh(buildSteerableWheelGeo(spec, sideSign), wheelMat, LIMOS * 2);
     m.frustumCulled = false;
     m.castShadow = true;
     m.userData.side = sideSign;
     return m;
   });
-  const barMat = createLightbarMaterial();
-  barMat.userData.shared = true;
-  const bar = new THREE.InstancedMesh(buildLightbarGeometry(spec), barMat, 1);
-  bar.frustumCulled = false;
-  bar.castShadow = true;
-  root.add(bodies, ...wheels, bar);
-  return { root, bodies, wheels, bar, spec, state, spin: 0 };
+  const tail = VEHICLES.patrol(); // (the same car as the player's, its blue light on with yours)
+  root.add(bodies, ...wheels, tail.group);
+  return { root, bodies, wheels, tail, spec, state, spin: 0 };
 }
 
-function placeConvoy(w, convoy, cm, dt) {
-  const { bodies, wheels, bar, spec, state } = w;
+function placeConvoy(w, convoy, cm, dt, blue = false) {
+  const { bodies, wheels, tail, spec, state } = w;
   let brakeChanged = false, spinMean = 0;
   convoy.forEach((f, i) => {
-    const police = i === CONVOY - 1, stretch = police ? 1 : LIMO_STRETCH, yaw = Math.atan2(f.dx, f.dz);
+    const stretch = LIMO_STRETCH, yaw = Math.atan2(f.dx, f.dz);
     const y = cm.getGroundHeight(f.x, f.z, 'car');
     const yF = cm.getGroundHeight(f.x + f.dx * 2, f.z + f.dz * 2, 'car'), yB = cm.getGroundHeight(f.x - f.dx * 2, f.z - f.dz * 2, 'car');
     _e.set(-Math.atan2(yF - yB, 4), yaw, 0);
+    spinMean += f.v;
+    if (i >= LIMOS) {
+      tail.group.position.set(f.x, y, f.z); tail.group.rotation.copy(_e);
+      for (const wheel of tail.wheels) wheel.mesh.rotation.x += f.v * dt / wheel.r;
+      tail.blue = blue; tail.pose(tail.group, null, dt);
+      return;
+    }
     _q.setFromEuler(_e);
     _m.compose(_pos.set(f.x, y, f.z), _q, _s.set(1, 1, stretch));
     bodies.setMatrixAt(i, _m);
-    if (police) { _m.compose(_pos, _q, _one); bar.setMatrixAt(0, _m); }
-    spinMean += f.v;
     const brake = f.v < 0.3 ? 1 : 0;
     if (state[i * 4] !== brake) { state[i * 4] = brake; brakeChanged = true; }
     _m.compose(_pos, _q, _one);
@@ -321,7 +258,6 @@ function placeConvoy(w, convoy, cm, dt) {
   w.spin += (spinMean / CONVOY) * dt / 0.35;
   if (brakeChanged) bodies.geometry.attributes.carState.needsUpdate = true;
   bodies.instanceMatrix.needsUpdate = true;
-  bar.instanceMatrix.needsUpdate = true;
   for (const wm of wheels) wm.instanceMatrix.needsUpdate = true;
 }
 
@@ -331,31 +267,17 @@ const wefEscort = {
     const cm = run.hooks.controllerManager;
     const mat = sceneryMaterial();
     const sc = new Scenery(cm);
-    const wf = run.wf = { arms: [], convoy: buildConvoy(run), bodies: [] };
-    for (const g of WEF_GATES) {
-      const arm = buildGate(sc, mat, g, ESCORT_ROUTE);
-      arm.userData.gate = g;
-      wf.arms.push(arm);
-      run.group.add(arm);
-    }
-    // the Kongresszentrum's perimeter along the Talstrasse, and the door
-    sc.fence(84, -388, 168, -438);
-    sc.fence(190, -456, 196, -486);
-    sc.soldier(DROPOFF.x + 5, DROPOFF.z + 6, Math.PI);
-    sc.soldier(DROPOFF.x - 5, DROPOFF.z + 6, Math.PI);
-    // the roadblock: a closure across the Promenade, the broken-down snow blower in orange in front of it
-    const rb = ROADBLOCK, dx = 0.763, dz = 0.647; // (the Promenade's way here, towards the fence)
-    buildClosure(sc, { x: rb.x - dx * 3, z: rb.z - dz * 3 }, -dx, -dz, 5);
-    const ry = sc.y(rb.x, rb.z);
-    sc.box(rb.x + dx * 2, ry + 1.2, rb.z + dz * 2, 2.4, 2.1, 4.2, Math.atan2(dx, dz), 0xe2701c);
-    sc.box(rb.x + dx * 5, ry + 0.9, rb.z + dz * 5, 2.9, 1.5, 1.4, Math.atan2(dx, dz), 0xc9c9c4);
+    patrolCockpit(run);
+    Object.assign(cm.entities.car, { chaseDistance: 8.2, chaseHeight: 3.1 }); // (the game's own camera, a little higher: the gates over the roof; js/missions-work.js gives it back)
+    run.blueLight = false;
+    const wf = run.wf = { convoy: buildConvoy(run), bodies: [] };
+    wf.posts = new EscortPosts(run);
     // snow cleared to the kerbs along the way, and at the station
-    for (const k of [120, 300, 480, 640, 860, 1040, 1300, 1560, 1900, 2240]) {
+    for (const k of [120, 300, 480, 640, 860, 1040]) {
       trailAt(ESCORT_ROUTE, k, _tan);
       sc.snow(_tan.x + _tan.dz * 5.4, _tan.z - _tan.dx * 5.4, 1.5);
       sc.snow(_tan.x - _tan.dz * 5.4 + _tan.dx * 8, _tan.z + _tan.dx * 5.4 + _tan.dz * 8, 1.2);
     }
-    sc.snow(PICKUP.x + 8, PICKUP.z - 10, 1.6);
     run.group.add(sc.mesh(mat));
     run.storage(wf.convoy.root);
     run.group.add(wf.convoy.root);
@@ -377,55 +299,39 @@ const wefEscort = {
     hud.append(wf.ui.say, card);
     document.body.append(hud);
     run.cleanups.push(() => hud.remove());
-    // the radio: the small touch row, the gamepad, the key bar (js/actions.js; the blue light's button comes with the
-    // policeCar feature of js/missions.js)
-    run.actions([
-      { id: 'radio', label: 'Radio', icon: 'i-radio', keys: ['KeyJ'], keyboard: false, pad: 'l3', run: () => wefEscort.radio(run) }
-    ]);
-  },
-  radio(run) {
-    if (run.phase !== 'running' && run.phase !== 'ready') return;
-    if (escortRadio(run.state.escort, { t: run.elapsed })) run.audio.thump();
+    run.actions([blueAction(run)]); // (the small touch row, the gamepad, the key bar: js/actions.js)
   },
   reset(run) {
     const wf = run.wf;
     releaseTraffic(run);
-    wf.camH = null;
-    for (const a of wf.arms) a.rotation.z = 0;
+    run.blueLight = run.vehicle.blue = false;
+    run.audio.siren(false);
     placeConvoy(wf.convoy, run.state.escort.convoy, run.hooks.controllerManager, 0);
     wf.lastSay = null;
   },
-  teardown(run) { releaseTraffic(run); },
+  teardown(run) { run.audio.siren(false); releaseTraffic(run); },
   key(run, e) {
     if (run.phase === 'intro') return;
-    if (e.code === 'KeyJ' && !e.repeat) { e.preventDefault(); wefEscort.radio(run); }
+    blueKey(run, e);
     // (the door stays shut: F and G would climb out of the car and end the run)
     if (e.code === 'KeyF' || e.code === 'KeyG') { e.preventDefault(); e.stopImmediatePropagation(); }
   },
   update(run, ctx, dt, cm) {
     const st = run.state.escort, wf = run.wf;
-    // the roadblock stops the car
-    const ent = cm.getActiveEntity();
-    const pushed = roadblockPush(ent.position.x, ent.position.z);
-    if (pushed.hit) {
-      ent.position.x = pushed.x; ent.position.z = pushed.z;
-      ent.speed = 0;
-      if ('vx' in ent) { ent.vx = 0; ent.vz = 0; }
-      escortBlocked(st, ctx);
-    }
+    run.vehicle.blue = !!run.blueLight;
+    run.audio.siren(!!run.blueLight && ctx.mode === 'car' && (run.phase === 'running' || run.phase === 'ready'));
     // the blue light clears the way ahead; the convoy's own cars are held for
     if (ctx.blueLight) holdTraffic(run, [{ x: ctx.x + Math.sin(ctx.heading) * 25, z: ctx.z + Math.cos(ctx.heading) * 25 }, ctx, st.convoy[0], st.convoy[3]], 32, dt, st.boarded ? closureAhead(ESCORT_ROUTE, st.routeS, 45, 145) : null);
-    // the barriers lift as the car comes up
-    for (const a of wf.arms) {
-      const g = a.userData.gate, open = Math.hypot(ctx.x - g.x, ctx.z - g.z) < 60;
-      a.rotation.z += clamp((open ? 1.45 : 0) - a.rotation.z, -1.4 * dt, 1.4 * dt);
-    }
+    // the VBD's buses are not the traffic's: with the blue light on, the street is closed to them from behind the motorcade
+    // to well ahead, as for the march (one waiting at its stop on the Promenade filled the lane)
+    run.hooks.vbd?.setClosure?.(ctx.blueLight && st.boarded ? { pts: closureAhead(ESCORT_ROUTE, Math.max(30, st.routeS - 60), 0, 420), r: 14 } : null);
     st.convoy.forEach((f, i) => placeBody(wf.bodies[i], f, cm.getGroundHeight(f.x, f.z, 'car')));
   },
   after(run, ctx, dt, cm) {
     const st = run.state.escort, ui = run.wf.ui;
-    placeConvoy(run.wf.convoy, st.convoy, cm, dt);
-    followCamera(run, ctx, dt, 30, 13, 20);
+    placeConvoy(run.wf.convoy, st.convoy, cm, dt, !!run.blueLight);
+    if (run.phase === 'done' || run.phase === 'failed' || run.phase === 'aborted') run.hooks.vbd?.setClosure?.(null);
+    run.wf.posts.update(dt, ctx);
     const gap = Math.round(st.gap), bad = st.gap > ESCORT.gapWarn, warn = st.gap > ESCORT.gapGood;
     ui.gap.textContent = st.boarded ? `${gap} m` : '–';
     ui.composure.textContent = `${Math.round(st.composure)}`;
@@ -575,11 +481,8 @@ const wefMarch = {
     const megaphone = wf.megaphone = new THREE.Mesh(mergeOwn([painted(new THREE.CylinderGeometry(0.13, 0.04, 0.34, 10).rotateX(Math.PI / 2).translate(0, 0, 0.17), 0xf2f2f0), painted(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 6).translate(0, -0.1, 0.02), 0xd2232a)]), sceneryMaterial());
     megaphone.castShadow = true;
     run.group.add(megaphone);
-    // the fence, soldiers, snow, a tail car
+    // snow, a tail car (the fence is the town's own gate across the Promenade, js/event-wef-gates.js)
     const sc = new Scenery(cm), smat = sceneryMaterial();
-    const dx = 0.763, dz = 0.647; // (along the Promenade, against the march)
-    buildClosure(sc, FENCE, dx, dz, 5);
-    for (const [ax, az, bx, bz] of [[FENCE.x + 3.3, FENCE.z - 3.8, FENCE.x + 26, FENCE.z - 28], [FENCE.x - 3.2, FENCE.z + 3.8, FENCE.x - 28, FENCE.z + 26]]) sc.fence(ax, az, bx, bz);
     for (const k of [50, 110, 170, 240, 320, 400]) {
       trailAt(MARCH_ROUTE, k, _tan);
       sc.snow(_tan.x + _tan.dz * 5.2, _tan.z - _tan.dx * 5.2, 1.4);

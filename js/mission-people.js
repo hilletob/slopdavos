@@ -864,13 +864,13 @@ export class Cast {
  * null the lofted body. begin(), add() each, end() once a frame. The caller disposes nothing: it lives as long as the game.
  */
 export class DressedCrowd {
-  constructor(group, max, { model = null, outfit }) {
+  constructor(group, max, { model = null, outfit, print = false }) {
     const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), o = OUTFITS[outfit];
     blank.needsUpdate = true;
     this.max = max; this.count = 0;
     this.pose = poseBuffer(max * CROWD_STRIDE);
     this.scale = model?.scale || 1; this.female = !!model?.female;
-    this.mesh = new THREE.Mesh(dressGeometry(model ? model.geometry : buildPersonGeometry(1), o, !model, this.female), outfitMaterial(this.pose, 0, model ? model.map : blank, blank, o, true));
+    this.mesh = new THREE.Mesh(dressGeometry(model ? model.geometry : buildPersonGeometry(1), o, !model, this.female), outfitMaterial(this.pose, 0, model ? model.map : blank, print && o.print ? printTexture(o.print) : blank, o, true));
     this.mesh.name = `Dressed ${outfit}s`;
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;

@@ -167,7 +167,7 @@ test('the standing income: a completed mission brings a share of its best run ev
   }
   // (the sum over what is completed: by each mission's best medal, nothing for one not completed)
   const done = { 'snow-shovel': { medal: 'gold' }, 'wef-escort': { medal: null }, joeriseen: { medal: 'gold' } };
-  assert.equal(salaryPerHour(MISSIONS, (id) => done[id] || null), 6 + 6 + 0);
+  assert.equal(salaryPerHour(MISSIONS, (id) => done[id] || null), 6 + 4 + 0);
   assert.equal(salaryPerHour(MISSIONS, () => null), 0);
 });
 

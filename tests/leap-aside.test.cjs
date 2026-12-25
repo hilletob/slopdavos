@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const source = readFileSync(join(__dirname, '../js/pedestrian-system.js'), 'utf8');
 function setup({ solidAt = null, y = -46, speed = 12 } = {}) {
   const player = { x: 0, z: 0, vx: 0, vz: speed, halfW: 0.9, halfL: 2.3, entity: { position: { y } } };
-  const context = { player, clock: 10, pedRange: 30, PEDESTRIAN_DIVE_DURATION: 2.5, LEAP_TIME: 0.95, LEAP_MAX: 3.6, solidAt, endConversation() {} };
+  const context = { player, clock: 10, pedRange: 30, PEDESTRIAN_DIVE_DURATION: 2.5, LEAP_TIME: 0.95, LEAP_MAX: 3.6, solidAt, onLeap: null, endConversation() {} };
   context.otherLevel = (p) => vm.runInNewContext(source.match(/const otherLevel = (.*);\n/)[1], context)(p);
   return vm.runInNewContext(`(${source.match(/ {2}function leapAside\([^]*?\n {2}\}/)[0].trim()})`, context);
 }

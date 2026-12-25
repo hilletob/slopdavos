@@ -28,7 +28,7 @@ import {
   createLoftedBusMaterial
 } from './actor-models.js';
 import { inService, releaseVehicle } from './hijack.js';
-import { closeEdges } from './road-closures.js';
+import { closeEdges, edgeAlong } from './road-closures.js';
 import { T3, T3_PAINTS, createVwT3Traffic, lampCode } from './vw-t3.js';
 import { createPv5Mesh, createPv5Wheels, createPv5Sign, lampCode as pv5Lamps } from './kia-pv5.js';
 import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
@@ -44,7 +44,7 @@ import { GEO } from './geo.js';
 
 // js/traffic.js
 // Manhattan traffic and pedestrians on the road graph road-network.js derives from the city as built:
-// - 100 European cars (estates, hatchbacks, compact SUVs, taxis, Kia PV5 vans, two VW T3s, a police car) keep to their lanes and follow the vehicle
+// - 100 European cars (estates, hatchbacks, compact SUVs, taxis, Kia PV5 vans, two VW T3s, three police cars) keep to their lanes and follow the vehicle
 //   ahead (Intelligent Driver Model), change lanes to overtake or to reach a turn lane, turn into other streets,
 //   stop for the signals street-details.js shows, give way to oncoming traffic when turning left, to the avenue at
 //   unsignalized corners and to pedestrians on crosswalks, and never enter an intersection they can't clear.
@@ -171,7 +171,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     // e.inSide / e.outSide: the crosswalks crossed on the way into e.to / out of e.from; e.axisIndex: its group at e.to;
     // e.opposite: the oncoming edge of its road there (road-network.js)
     e.to.approach[e.inSide] = e;
-    e.to.road[e.inSide] = e.from.road[e.outSide] = e;
+    if (!e.spare) e.to.road[e.inSide] = e.from.road[e.outSide] = e;
     e.through = 0; // vehicles from e crossing e.to straight on or to the right
     e.lefts = 0; // and to the left
     // e.tunnel: a street under a mountain (no sidewalks to walk there, and its height is not the ground's)
@@ -255,7 +255,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   let policeCount = 0, taxis = 0;
 
   for (let i = 0; i < NUM_CARS; i++) {
-    const isPolice = (i % 100) === 6;
+    const isPolice = (i % 40) === 6; // (three patrol cars, one on a phone)
     const k = i % 20;
     // 20% estates, 25% hatchbacks, 20% compact SUVs, 10% vans (the PV5s), 10% taxis (Davos has many), 15% box lorries (the
     // deliveries of a town at the end of its valley), spread through the pool (k = 3, 10, 17: the lanes fill in its order)
@@ -705,6 +705,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const metres = [0, 0, 0], bikeMetres = [0, 0, 0];
     for (const list of nearClass) list.length = 0;
     for (const e of edges) {
+      if (e.spare && !e.open) continue; // (the buses' own lane today)
       const s = clamp((focusX - e.sx) * e.dx + (focusZ - e.sz) * e.dz, 0, e.len);
       const dx = e.sx + e.dx * s - focusX, dz = e.sz + e.dz * s - focusZ;
       if (dx * dx + dz * dz < NEAR_RADIUS * NEAR_RADIUS) {
@@ -2438,15 +2439,17 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   // The streets closed for an event (js/road-closures.js: laid closures): nobody turns into them any more, nobody appears
   // there, and whoever is on one is gone at once (it happens behind the fast-forward's veil, js/event-world.js)
-  let closures = [];
-  function setClosures(list) {
-    if (!list.length && !closures.length) return 0;
-    closures = list;
+  // `both`: the stretches of one-way streets that carry cars both ways meanwhile, on the buses' lane (js/road-network.js setContraflow)
+  let closures = [], contra = [];
+  function setClosures(list, both = []) {
+    if (!list.length && !closures.length && !both.length && !contra.length) return 0;
+    if (both.length || contra.length) { network.setContraflow((e) => both.length > 0 && edgeAlong(e, both)); nearX = Infinity; }
+    closures = list; contra = both;
     const n = closeEdges(edges, closures);
     for (const v of vehicles) {
       if (!v.edge || !inService(v)) continue;
       if (v.edge.closed) { v.conn = v.trail = v.commit = v.move = v.through = null; v.speed = 0; v.slow = Infinity; releaseVehicle(v); continue; }
-      if (v.move?.to.closed && !v.conn && !v.commit) v.move = chooseMove(v, false);
+      if (v.move && !v.conn && !v.commit && (v.move.to.closed || !v.edge.moves.includes(v.move))) v.move = chooseMove(v, false);
     }
     return n;
   }
@@ -2470,6 +2473,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     setImpactListener(listener) { impactListener = listener; },
     knockOver,
     setSolid(fn) { pedestrianSystem.setSolid(fn); }, // (where nobody can leap to: js/gta-damage.js)
+    setLeapListener(fn) { pedestrianSystem.setLeapListener(fn); }, // (who had to leap out of the player's way: js/wef-pursuit-world.js)
     setTramBodies(bodies) { tramBodies = bodies; },
     setGates(gates) { pedestrianSystem.setGates(gates); }, // the closed level crossings (js/level-crossings.js)
     obstacleGrid,

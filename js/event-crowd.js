@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, float, normalLocal, positionGeometry, positionLocal, select, sin, time, vec3 } from 'three/tsl';
-import { ACCENT, JACKET, OUTFITS, POSES, bakeFigure, between, neckRing, beanie } from './mission-people.js';
+import { ACCENT, BONES, JACKET, OUTFITS, POSES, bakeFigure, between, boxOf, neckRing, beanie, pack, part, rod } from './mission-people.js';
 import { nightGlow } from './building-kit.js';
 import { QUALITY } from './quality.js';
 
@@ -32,6 +32,10 @@ export { between };
 // Clothes the missions had no use for: a winter coat with a cap, a dark coat of the congress, a summer shirt
 OUTFITS.evWinter ??= { top: 0x2d4a73, hem: 0.82, puff: 0.02, legs: 0x23262c, shoes: 0x1b1d22, hands: 0x1b1d22, gear: (h) => beanie(h, ACCENT).concat(neckRing(h, JACKET)) };
 OUTFITS.evCoat ??= { top: 0x1c2027, hem: 0.62, puff: 0.014, legs: 0x1b1e25, shoes: 0x121317, gear: (h) => [neckRing(h, ACCENT)] };
+// ... a shorter jacket over the suit with the badge on its blue lanyard; the same with a rucksack
+const badge = () => [part(rod([0.075, 1.47, 0.085], [0.012, 1.2, 0.158], 0.006, 5), 0x1f5fd0, BONES.CHEST), part(rod([-0.075, 1.47, 0.085], [-0.012, 1.2, 0.158], 0.006, 5), 0x1f5fd0, BONES.CHEST), part(boxOf(0.075, 0.105, 0.006, 0, 1.145, 0.162, -0.04), 0xf4f5f6, BONES.CHEST), part(boxOf(0.075, 0.026, 0.007, 0, 1.186, 0.163, -0.04), 0x1f5fd0, BONES.CHEST)];
+OUTFITS.evBadge ??= { top: 0x22304a, hem: 0.86, puff: 0.012, legs: 0x1b1e25, shoes: 0x121317, gear: () => badge() };
+OUTFITS.evBadgePack ??= { top: 0x2b2f36, hem: 0.84, puff: 0.018, legs: 0x23262c, shoes: 0x121317, gear: (h) => [neckRing(h, ACCENT), ...badge(), ...pack(0x22252b, 0x3a3f46).map((q) => ({ ...q, kind: 1 }))] };
 OUTFITS.evSummer ??= { top: 0xd8dde0, hem: 0.88, puff: 0.004, sleeves: false, legs: 0x3f5673, shoes: 0xe4e4e0 };
 
 let material = null;
@@ -59,29 +63,45 @@ function shapeOf(outfit, pose) {
   return shapes.get(key);
 }
 
+const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), s = new THREE.Vector3();
+// Frozen, from further off, these share the shape of others: fewer draws
+const ON_FEET = new Set(['stand', 'drink', 'phone', 'clap', 'wave']);
+const STILL = { evBadgePack: 'evBadge' };
+/** Somebody's place in their draw */
+export const inMatrix = (p, mesh) => mesh.setMatrixAt(p.slot, m.compose(at.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), s.setScalar(p.scale)));
+
 /**
  * The meshes of a crowd: `people` [{ x, y, z, yaw, pose, outfit, jacket, pants, accent, skin, scale, jump, sway, beat }]
  * (colours 0xRRGGBB). One InstancedMesh per clothing and pose.
  */
 export function crowdMeshes(people, name = 'Crowd') {
   const groups = new Map();
-  for (const p of people) { const k = `${p.outfit}|${p.pose}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
-  const out = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), s = new THREE.Vector3();
-  for (const list of groups.values()) {
-    const f = shapeOf(list[0].outfit, list[0].pose), g = new THREE.BufferGeometry(), n = list.length;
+  for (const p of people) { const k = `${STILL[p.outfit] || p.outfit}|${p.pose}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+  // (one or two in a pose of their own are not worth a draw: they stand like the most of those in the same clothes)
+  for (const [k, list] of groups) {
+    const [outfit, pose] = k.split('|');
+    if (list.length > 2 || list[0].keep || !ON_FEET.has(pose)) continue;
+    let most = null;
+    for (const [j, other] of groups) { const [o, q] = j.split('|'); if (j !== k && o === outfit && ON_FEET.has(q) && other.length > (most?.length ?? 0)) most = other; }
+    if (most) { most.push(...list); groups.delete(k); }
+  }
+  const out = [];
+  for (const [k, list] of groups) {
+    const [outfit, pose] = k.split('|'), f = shapeOf(outfit, pose), g = new THREE.BufferGeometry(), n = list.length;
     g.setAttribute('position', new THREE.Float32BufferAttribute(f.position, 3));
     g.setAttribute('normal', new THREE.Int8BufferAttribute(f.normal.map((v) => Math.round(v * 127)), 3, true));
     g.setAttribute('aRole', new THREE.Float32BufferAttribute(f.role, 1));
     const look = new Float32Array(n * 4), move = new Float32Array(n * 4);
     const mesh = new THREE.InstancedMesh(g, crowdMaterial(), n);
     list.forEach((p, i) => {
+      p.mesh = mesh; p.slot = i; // (js/event-people.js takes them out when they come to life)
       look.set([p.jacket, p.pants, p.accent, p.skin], i * 4);
       move.set([p.phase + (p.lit ? 100 : 0), p.jump, p.sway, p.beat], i * 4);
-      mesh.setMatrixAt(i, m.compose(at.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), s.setScalar(p.scale)));
+      inMatrix(p, mesh);
     });
     g.setAttribute('aLook', new THREE.InstancedBufferAttribute(look, 4));
     g.setAttribute('aMove', new THREE.InstancedBufferAttribute(move, 4));
-    mesh.name = `${name} ${list[0].outfit} ${list[0].pose}`;
+    mesh.name = `${name} ${outfit} ${pose}`;
     mesh.castShadow = !QUALITY.mobile;
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
@@ -106,7 +126,12 @@ export function somebody(rand, kind) {
   if (kind === 'summer') return { ...base, outfit: 'evSummer', jacket: pick(SHIRTS) };
   if (kind === 'winter') return { ...base, outfit: 'evWinter', jacket: pick(JACKETS) };
   // the week of the WEF: dark coats with a badge, bodyguards, wardens in yellow, soldiers, the police
-  if (kind === 'delegate') return rand() < 0.8 ? { ...base, outfit: 'evCoat', jacket: pick(COATS), pants: pick([0x15181d, 0x22262e, 0x2b2f36, 0x2f3d57]), accent: pick([0x1f5fd0, 0xe9ebec, 0xc8202b, 0x3b3128]) } : { ...base, outfit: 'evWinter', jacket: pick([0x23262c, 0x1f2b45, 0x3a3f46]), accent: pick([0x23262c, 0x2a2f36]) };
+  if (kind === 'delegate') {
+    const k = rand(), outfit = k < 0.36 ? 'evCoat' : k < 0.66 ? 'evBadge' : k < 0.84 ? 'evBadgePack' : 'evWinter';
+    return { ...base, outfit, jacket: outfit === 'evCoat' ? pick([...COATS, 0xb08a5a, 0x8c8f94, 0x5b2230]) : pick([0x15181d, 0x22304a, 0x3a3f46, 0x4a4d52, 0x5a4636, 0x2f4a3f, 0x6b2a2f, 0x39506e]), pants: pick([0x15181d, 0x22262e, 0x2b2f36, 0x2f3d57, 0x4a4a42]), accent: pick([0x1f5fd0, 0xe9ebec, 0xc8202b, 0x3b3128, 0xc9a13b, 0x5b6f86]) };
+  }
+  const worn = { police: 'kapoWinter', warden: 'wefWarden', soldier: 'wefSoldier' }[kind]; // (js/police-kit.js, js/event-wef-gates.js)
+  if (OUTFITS[worn]) kind = worn;
   if (WORK[kind]) { const [jacket, pants, accent] = WORK[kind]; return { ...base, outfit: kind === 'agent' ? 'evCoat' : 'evWinter', jacket, pants, accent }; }
   const o = OUTFITS[kind] || {};
   return { ...base, outfit: OUTFITS[kind] ? kind : 'evWinter', jacket: o.top ?? pick(JACKETS), pants: o.legs ?? base.pants };

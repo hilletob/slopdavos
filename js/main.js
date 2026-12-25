@@ -328,7 +328,7 @@ import { createLiveBeacon, liveEnabled, setLiveEnabled } from './live-beacon.js'
 import { buildFreeFlight } from './paraglide-free.js';
 import { buildSkyGliders } from './sky-gliders.js';
 import { GTA_START } from './vehicle-depots.js';
-import { VEHICLE_SPECS } from './vehicle-specs.js';
+import { VEHICLE_SPECS, playerContact } from './vehicle-specs.js';
 import { DirectLighting, watchShaderModules, previousGpuLog } from './gpu-diagnostics.js';
 import { KEYS, readJson, writeJson } from './storage-keys.js';
 
@@ -1311,7 +1311,7 @@ async function initApp() {
     { id: 'brake', kind: 'hold', primary: true, label: () => (controllerManager.brakeReverses() ? 'Reverse' : 'Brake'), icon: 'i-brake', className: 'touch-brake', hint: false, when: is('car', 'cyclist', 'cargobike', 'snowcat'), run: (on) => controllerManager.setBrake(on) },
     // (it locks the rear wheels: a pull in a bend and the tail comes round, js/vehicle-dynamics.js stepAxles; a mission with Space or A of its own goes first)
     { id: 'handbrake', kind: 'hold', primary: true, label: 'Handbrake', touchLabel: 'Handbrake', icon: 'i-handbrake', className: 'touch-handbrake', keys: ['Space'], pad: 'a', when: () => is('car')() && !!controllerManager.freePhysics?.() && !actions.taken('handbrake', 'Space', 'a'), run: (on) => controllerManager.setHandbrake(on) },
-    { id: 'horn', fold: true, label: 'Horn', keys: ['KeyB'], icon: 'i-horn', pad: 'l3', when: is('car', 'snowcat', 'rhb'), run: () => { if (mapSystem.isFullMapOpen) return false; audioSystem.honk(controllerManager.getActiveEntity()); } },
+    { id: 'horn', fold: true, kind: 'hold', label: 'Horn', keys: ['KeyB'], icon: 'i-horn', pad: 'l3', when: is('car', 'snowcat', 'rhb'), run: (on) => { if (on && mapSystem.isFullMapOpen) return false; audioSystem.honk(controllerManager.getActiveEntity(), on); } },
     { id: 'indicatorLeft', fold: true, kind: 'toggle', label: 'Left', keys: ['KeyQ'], icon: 'i-ind-left', hint: false, when: is('car'), state: () => car()?.indicator === 'left', run: () => controllerManager.toggleIndicator('left') },
     { id: 'indicatorRight', fold: true, kind: 'toggle', label: 'Right', keys: ['KeyE'], icon: 'i-ind-right', hint: false, when: is('car'), state: () => car()?.indicator === 'right', run: () => controllerManager.toggleIndicator('right') },
     hint(['Q', 'E'], 'Indicators', is('car')),
@@ -1389,7 +1389,7 @@ async function initApp() {
 
   // What stands in the town only during an event (js/event-world.js, js/event-sets.js)
   const eventWorld = createEventWorld({
-    scene, sets: EVENT_SETS, roads: DAVOS_DATA.roads, controllers: controllerManager, traffic: trafficSystem, vbd, finish: finishLateScenery
+    scene, sets: EVENT_SETS, roads: DAVOS_DATA.roads, controllers: controllerManager, traffic: trafficSystem, vbd, signs: trafficSigns, finish: finishLateScenery
   });
 
   // The game's clock (js/game-clock.js) drives the light and the season: a tick every frame costs nothing, what it says
@@ -1680,11 +1680,30 @@ async function initApp() {
   const homebase = buildHomebase({ scene, controllerManager, missions, mapSystem, gta, wallet: missions.wallet, flashFrancs: missions.flashFrancs, say: sideIncome.say, fastForward, teleport: userTeleport, salary: () => missions.salaryPerHour() });
   // What js/gta-damage.js needs of the rest: the rain on the road, the word at the top, the homes' yards
   Object.assign(gta.damage, { weather: () => weatherNow, say: sideIncome.say, homes: () => BASES.filter((b) => homebase.store.has(b.id)).map((b) => b.door) });
-  // The police behind whoever drives into the WEF's closed streets (js/wef-pursuit-world.js)
+  // What the people of an event's set get out of the way of (js/event-people.js): the player's vehicle on the ground, the police behind it
+  const eventCarList = [], eventCarMe = { x: 0, z: 0, vx: 0, vz: 0, halfW: 1, halfL: 2.3 };
+  function eventCars() {
+    eventCarList.length = 0;
+    const mode = controllerManager.activeMode, e = controllerManager.getActiveEntity();
+    if (mode !== 'person' && e && e.position.y - controllerManager.getGroundHeight(e.position.x, e.position.z, mode) < 2.2) {
+      const box = playerContact(mode, e.dims), sin = Math.sin(e.heading || 0), cos = Math.cos(e.heading || 0), v = e.speed || 0;
+      eventCarList.push(Object.assign(eventCarMe, { x: e.position.x, z: e.position.z, vx: sin * v + (e.vx || 0), vz: cos * v + (e.vz || 0), halfW: box?.halfW ?? 0.6, halfL: box?.halfL ?? 1.2 }));
+    }
+    if (wefPursuit.pursuit.on) eventCarList.push(...wefPursuit.pursuit.cops);
+    return eventCarList;
+  }
+  const solidTouch = { nx: 0, nz: 0, depth: 0 };
+  function solidThere(x, z, y) {
+    for (const c of controllerManager.nearColliders(x, z, 1)) if (controllerManager.boxContact(c, x, y, z, 0, 0.3, 0.3, 1.7, solidTouch)) return true;
+    return false;
+  }
+  const looseKnock = (x, y, z, speed) => audioSystem.crash({ a: controllerManager.getActiveEntity(), b: eventCarMe, x, y, z, speed: Math.min(speed, 5) }); // (a cone struck: js/event-loose-props.js)
+  // The police behind whoever puts others in danger, or drives into the WEF's closed streets (js/wef-pursuit-world.js)
   const wefPursuit = buildWefPursuit({
-    scene, controllers: controllerManager, eventWorld, trafficBodies, missions, takeover: () => gta?.takeover, taxi: () => sideIncome.taxi, wallet: missions.wallet,
+    scene, controllers: controllerManager, eventWorld, traffic: trafficSystem, camera: () => cameraSystem.camera, solid: solidThere, trafficBodies, missions, takeover: () => gta?.takeover, taxi: () => sideIncome.taxi, wallet: missions.wallet,
     say: sideIncome.say, veil: fastForward.behindVeil, teleport: userTeleport, mapSystem, setText: setLocalizedText, audio: audioSystem.sources, finish: finishLateScenery
   });
+  audioSystem.sources.worn = () => gta?.takeover?.body ?? null; // (which engine and which horn the player's car has: js/audio-engines.js)
   // «Hochsaison» (js/story-world.js): the story's chapters over the money, the missions and the homes; a thread, no mode
   const story = buildStory({ missions, wallet: missions.wallet, homebase, say: sideIncome.say, teleport: userTeleport });
   actions.layer('look', [hint(['Drag'], 'Orbit', () => modeNow() !== 'helicopter')]);
@@ -1842,7 +1861,7 @@ async function initApp() {
     lightning.update(realDt, cameraSystem.camera);
     skiBodies.update(dt); // whom the skiers give way to: the player, the vehicles standing about
     const onTrails = skiersOut(gameClock.minute, gameClock.winterBlend, true); // (at night nobody is on skis)
-    eventWorld.update(dt, { camera: cameraSystem.camera.position, total: gameClock.total, minute: gameClock.minute, player: controllerManager.getActiveEntity(), mode: controllerManager.activeMode });
+    eventWorld.update(dt, { camera: cameraSystem.camera.position, total: gameClock.total, minute: gameClock.minute, player: controllerManager.getActiveEntity(), mode: controllerManager.activeMode, cars: eventCars, buses: vbd.bodies, traffic: trafficSystem, onLeap: (c, x, z) => { if (c === eventCarMe) wefPursuit.note('people', x, z); }, solid: solidThere, knocked: looseKnock });
     wefPursuit.update(dt);
     crossCountry.update(dt, cameraSystem.camera, skiBodies.bodies, onTrails);
     { const at = cameraSystem.camera.position; winterHikers.update(dt, cameraSystem.camera, roadBodies(skiBodies.bodies, trafficBodies, trafficSystem.cars || [], at.x, at.z, 420, hikersMind), onTrails); }
@@ -1960,7 +1979,7 @@ async function initApp() {
         window.__slopdavos = {
           ready: true, firstFrameAt: performance.now(), init: initTimings.join(', '),
           backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL fallback',
-          scene, renderer, cameraSystem, controllerManager, TELEPORT_LOCATIONS, trafficSystem, swissBuildings: swissStream, trams, rhb, vbd, eventWorld, wefPursuit, levelCrossings, trafficSigns, mapSystem, radio,
+          scene, renderer, cameraSystem, controllerManager, TELEPORT_LOCATIONS, trafficSystem, swissBuildings: swissStream, trams, rhb, vbd, eventWorld, wefPursuit, levelCrossings, trafficSigns, mapSystem, radio, audio: audioSystem,
           teleport(key) { const l = TELEPORT_LOCATIONS[key]; return teleportTo(l.x, l.z, l.heading); },
           teleportXZ(x, z, heading = 0) { return teleportTo(x, z, heading); },
           mode(m) { selectMode(m); },

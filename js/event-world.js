@@ -9,6 +9,7 @@ import { lotCars, returnLotBay, takeLotBay } from './parking.js';
 //
 // An event's module (EVENT_SETS in js/event-sets.js) is { id, build(ctx), closures(phase), clear(phase) }:
 //   build({ phase, winter }) → { group, colliders, update(dt, ctx), dispose() } (js/event-kit.js EventSet.part()), or null
+//   contraflow(phase) → the one-way streets that carry cars both ways meanwhile, as closures are given;
 //   closures(phase) → the streets closed (js/road-closures.js); clear(phase) → rings [[x, z] …] no parked car stands in
 // While a mission runs that is not the event's own (def.event), the set is out of the world, its streets are open: the
 // missions were made for the everyday town, and their ways lead through what stands there now.
@@ -42,14 +43,15 @@ export function placeBeside(solids, x, z, r, ok = () => true) {
 
 const NONE = [], RADIUS = { person: 0.6, cyclist: 1.1, cargobike: 1.5, car: 2.7, snowcat: 4.4 };
 
-export function createEventWorld({ scene, sets, roads, controllers, traffic = null, vbd = null, finish = () => {}, onChange = () => {} }) {
+export function createEventWorld({ scene, sets, roads, controllers, traffic = null, vbd = null, signs = null, finish = () => {}, onChange = () => {} }) {
   let graph = null, key = '', part = null, now = null, suspended = false, closures = [], rings = [], out = true, clearIn = 0, look = null, running = 0;
   const taken = new Set(); // the bays whose cars are away
   const keyOf = (p) => (p ? `${p.event.id}|${p.phase}` : '');
 
-  function close(list, lines = []) {
+  function close(list, lines = [], both = []) {
     closures = list.length ? layClosures(roads, list) : [];
-    traffic?.setClosures?.(closures);
+    const ways = both.length ? layClosures(roads, both) : [];
+    traffic?.setClosures?.(closures, ways); signs?.cover?.(ways);
     if (closures.length || lines.length) graph ??= streetGraph(roads.map((r) => (r.oneway && BUS_BOTH_WAYS.test(r.name) ? { ...r, oneway: false } : r)));
     vbd?.setDetours?.(closures, graph);
     if (lines.length || running) running = vbd?.setLines?.(lines, graph, closures) || 0;
@@ -70,7 +72,7 @@ export function createEventWorld({ scene, sets, roads, controllers, traffic = nu
       if (on) { controllers.addColliders(part.colliders); makeRoom(); } else controllers.removeColliders(part.colliders);
     }
     const set = now && sets[now.event.id];
-    close(on && set?.closures ? set.closures(now.phase) : [], on && set?.lines ? set.lines(now.phase) : []);
+    close(on && set?.closures ? set.closures(now.phase) : [], on && set?.lines ? set.lines(now.phase) : [], on && set?.contraflow ? set.contraflow(now.phase) : []);
     traffic?.setFleet?.((on && set?.fleet?.(now.phase)) || null);
     rings = on && set?.clear ? set.clear(now.phase) : [];
     if (on) clearBays();
@@ -92,6 +94,7 @@ export function createEventWorld({ scene, sets, roads, controllers, traffic = nu
     show(false);
     if (!part) return;
     scene.remove(part.group);
+    part.release?.(); // (what is shared with the next event's set: js/event-people.js)
     part.group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); releaseRenderState(o); } });
     part.dispose?.();
     part = null;

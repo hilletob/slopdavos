@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, float, mix, positionLocal, sin, texture, time, uv, vec3 } from 'three/tsl';
 import { nightGlow } from './building-kit.js';
 import { crowdMeshes, somebody } from './event-crowd.js';
+import { LivePeople } from './event-people.js';
 import { QUALITY } from './quality.js';
 import { liftColliders, trodHeight } from './terrain.js';
 
@@ -103,7 +104,7 @@ class Frame {
   /** Somebody standing there (js/event-crowd.js): o: { kind, pose, jump, sway, beat, y, hours: [from, to], lit: under lamps, ...colours } */
   person(x, z, yaw = 0, o = {}) {
     const [wx, wz] = this.world(x, z), who = somebody(this.set.rand, o.kind || this.set.people);
-    this.set.crowd.push({ pose: 'stand', jump: 0, sway: 0.03 + this.set.rand() * 0.03, beat: 1.2 + this.set.rand(), ...who, ...o, x: wx, z: wz, y: (o.level || o.y !== undefined ? this.y + (o.y || 0) : this.set.ground(wx, wz)), yaw: this.yaw + yaw });
+    this.set.crowd.push({ pose: 'stand', jump: 0, sway: 0.03 + this.set.rand() * 0.03, beat: 1.2 + this.set.rand(), ...who, ...o, fixed: !!o.level || o.y !== undefined, x: wx, z: wz, y: (o.level || o.y !== undefined ? this.y + (o.y || 0) : this.set.ground(wx, wz)), yaw: this.yaw + yaw });
     return this;
   }
 }
@@ -126,7 +127,7 @@ export class EventSet {
   at(x, z, yaw = 0, y = this.ground(x, z)) { return new Frame(this, x, z, yaw, y); }
 
   add(geometry, hex, matrix, { glow, wave, bucket, gradient }, wx, wz) {
-    const key = `${bucket}|${Math.floor(wx / CELL)}|${Math.floor(wz / CELL)}`;
+    const key = `${bucket}|${this.oneCell ?? `${Math.floor(wx / CELL)}|${Math.floor(wz / CELL)}`}`;
     let list = this.cells.get(key);
     if (!list) this.cells.set(key, (list = []));
     const g = geometry.index ? geometry.toNonIndexed() : geometry, n = g.attributes.position.count;
@@ -209,6 +210,7 @@ export class EventSet {
     });
     this.crowds = [...cells.values()].flatMap(({ hours, list }) => crowdMeshes(list, `${this.name} people`).map((m) => { m.userData.hours = hours; return m; }));
     for (const m of this.crowds) this.group.add(m);
+    if (this.crowds.length) { this.live = new LivePeople(this); this.group.add(this.live.group); }
     return this;
   }
 
@@ -216,7 +218,7 @@ export class EventSet {
   part(extra = {}) {
     this.build();
     liftColliders(this.colliders);
-    return { group: this.group, colliders: this.colliders, update: (dt, ctx) => this.update(dt, ctx), dispose: () => this.dispose(), ...extra };
+    return { group: this.group, colliders: this.colliders, live: this.live, update: (dt, ctx) => this.update(dt, ctx), release: () => this.live?.release(), dispose: () => this.dispose(), ...extra };
   }
 
   update(dt, ctx) {
@@ -228,6 +230,7 @@ export class EventSet {
         if (s && m.isMesh) m.visible = during(m.userData.hours, (ctx.minute ?? 720) / 60) && Math.hypot(s.center.x - c.x, s.center.y - c.y, s.center.z - c.z) - s.radius < (m.isInstancedMesh ? PEOPLE_FAR : FAR);
       }
     }
+    this.live?.update(dt, ctx, (p) => during(p.hours || this.hours, (ctx.minute ?? 720) / 60));
     for (const f of this.updates) f(dt, ctx);
   }
 
@@ -523,4 +526,39 @@ export function truck(f, { l = 9, h = 3.4, w = 2.5, hex = WHITE, stripe = null, 
   if (art) for (const s of [0, Math.PI]) f.sign(box * 0.8, (h - y) * 0.42, cab ? -1.1 : 0, y + (h - y) * 0.62, (s ? -1 : 1) * (w / 2 + 0.03), art, { yaw: s, glow: 0.2 });
   f.solid(l, h, w, 0, 0);
   return f;
+}
+
+// --- Two-way traffic on a one-way street ------------------------------------------------------------------------------------------
+const edgeOf = (g, W, H, pts, r) => { g.beginPath(); g.lineJoin = 'round'; pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x * W, y * H)); g.closePath(); g.lineWidth = r * W; g.stroke(); g.fill(); };
+/** Gegenverkehr (1.26 of the Signalisationsverordnung) on the white board of a temporary signal */
+const TWO_WAY = { key: 'two-way', ppm: 150, draw(g, W, H) {
+  g.fillStyle = '#f5f6f4'; g.fillRect(0, 0, W, H);
+  const T = [[0.5, 0.1], [0.92, 0.66], [0.08, 0.66]];
+  g.fillStyle = g.strokeStyle = '#c4161c'; edgeOf(g, W, H, T, 0.07);
+  g.fillStyle = g.strokeStyle = '#f5f6f4'; edgeOf(g, W, H, [[0.5, 0.235], [0.79, 0.615], [0.21, 0.615]], 0.01);
+  g.fillStyle = '#15171a';
+  for (const [x, up] of [[0.42, false], [0.58, true]]) { // (they come down on the left, one goes up on the right)
+    const y0 = 0.36, y1 = 0.59, tip = up ? y0 : y1, d = up ? 1 : -1;
+    g.fillRect((x - 0.018) * W, (up ? y0 + 0.06 : y0 + 0.02) * H, 0.036 * W, (y1 - y0 - 0.08) * H);
+    g.beginPath(); g.moveTo(x * W, tip * H); g.lineTo((x - 0.055) * W, (tip + d * 0.08) * H); g.lineTo((x + 0.055) * W, (tip + d * 0.08) * H); g.closePath(); g.fill();
+  }
+  g.font = `800 ${H * 0.115}px Helvetica, Arial, sans-serif`; g.fillText('Gegenverkehr', W / 2, H * 0.86, W * 0.9);
+} };
+/** Einfahrt verboten (2.02), buses excepted, as a temporary signal */
+const NO_ENTRY = { key: 'no-entry-bus', ppm: 150, draw(g, W, H) {
+  g.fillStyle = '#f5f6f4'; g.fillRect(0, 0, W, H); g.fillStyle = '#c4161c'; g.beginPath(); g.arc(W / 2, H * 0.38, W * 0.38, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.fillRect(W * 0.22, H * 0.325, W * 0.56, H * 0.11);
+  g.fillStyle = '#15171a'; g.font = `800 ${H * 0.1}px Helvetica, Arial, sans-serif`; g.fillText('ausgenommen Bus', W / 2, H * 0.86, W * 0.9);
+} };
+/** Temporary signals beside a street 6.5 m wide: `at` [[x, z on its centreline, yaw of whoever is to read it] …] */
+export function streetSignals(set, at, { noEntry = false } = {}) {
+  // (they stand far apart: into the draws of a cell that is there already, rather than two draws for each of them)
+  set.oneCell = [...set.cells.keys()].find((k) => k.startsWith('sign|') && set.cells.has(k.replace('sign', 'solid')))?.slice(5) ?? null;
+  for (const [x, z, yaw] of at) {
+    const f = set.at(x, z, yaw).at(-4.1, 0);
+    for (const s of [-0.3, 0.3]) f.box(0.045, 2.35, 0.045, s, 0, 0, STEEL).box(0.28, 0.12, 0.7, s, 0, 0, 0x2b2d30);
+    f.box(0.9, 1.05, 0.02, 0, 1.3, -0.03, 0xb9bec2).sign(0.88, 1.03, 0, 1.825, -0.05, noEntry ? NO_ENTRY : TWO_WAY, { yaw: Math.PI, glow: 0.5 });
+    f.solid(0.8, 2.3, 0.4, 0, 0);
+  }
+  set.oneCell = null;
 }

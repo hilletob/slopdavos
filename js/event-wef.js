@@ -1,10 +1,11 @@
-import { EventSet, PAINT, barriers, container, fence, flag, heater, pagoda, standing, walk } from './event-kit.js';
+import { EventSet, PAINT, barriers, container, fence, flag, heater, pagoda, standing, streetSignals, walk } from './event-kit.js';
 import { loft23 } from './event-loft.js';
 import { STREET } from './event-spengler.js';
 import { HOUSES, googolBoard, houses } from './event-wef-houses.js';
 import { kraftwerkHouse, netnodeHouse } from './event-wef-netnode.js';
+import { wefGates } from './event-wef-gates.js';
 import { lago } from './event-wef-heliport.js';
-import { GATES, WEF_CLOSURES } from './wef-pursuit.js';
+import { CHECKPOINTS, GATES, WEF_CLOSURES } from './wef-pursuit.js';
 
 // js/event-wef.js
 // The World Economic Forum's week (js/event-world.js puts it up): the closed stretch of the Promenade before the
@@ -14,7 +15,7 @@ import { GATES, WEF_CLOSURES } from './wef-pursuit.js';
 // and pictures of January 2026 and the traffic order of the same year (wef.gr.ch): what is closed, and for whom.
 // The day before and the day after it is all bare frames, pallets and lorries, and the streets are open.
 
-const { ALU, WHITE, WOOD, BLACK } = PAINT, SANS = 'Helvetica, Arial, sans-serif', BLUE = '#1f3fcb';
+const { WHITE, WOOD } = PAINT, SANS = 'Helvetica, Arial, sans-serif', BLUE = '#1f3fcb';
 
 /** The forum's sign in our town: a croissant on top of the world */
 function gipfeli(g, x, y, s, colour = '#fff') {
@@ -27,35 +28,6 @@ const pennant = { key: 'wef-pennant', ppm: 46, draw(g, W, H) { g.fillStyle = BLU
 const stripes = (key, a, across = false, cross = null) => ({ key: `nation-${key}`, ppm: 34, draw(g, W, H) { a.forEach((c, i) => { g.fillStyle = c; if (across) g.fillRect(0, H * i / a.length, W, H / a.length + 1); else g.fillRect(W * i / a.length, 0, W / a.length + 1, H); }); if (cross) { g.fillStyle = cross; g.fillRect(W / 2 - H * 0.09, H * 0.2, H * 0.18, H * 0.6); g.fillRect(W / 2 - H * 0.3, H * 0.41, H * 0.6, H * 0.18); } } });
 const NATIONS = [stripes('ch', ['#d8232a'], false, '#fff'), stripes('it', ['#0f8a45', '#f4f5f0', '#cd2130']), stripes('fr', ['#1f3f94', '#f4f5f0', '#df2a35']), stripes('de', ['#16171a', '#d32027', '#f4c718'], true), stripes('at', ['#cf2531', '#f4f5f0', '#cf2531'], true), stripes('be', ['#16171a', '#f4d229', '#df2a35']), stripes('nl', ['#ab1e2c', '#f4f5f0', '#22468a'], true), stripes('ie', ['#1a9a5c', '#f4f5f0', '#f08336']), stripes('pl', ['#f4f5f0', '#d8203c'], true), stripes('ua', ['#1f62b6', '#f7d417'], true)];
 const board = (text, bg = '#1c56b0', fg = '#fff') => ({ text, bg, fg, weight: 700 });
-const noEntry = { key: 'no-entry', ppm: 120, draw(g, W, H) { g.fillStyle = '#d9dcde'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; g.beginPath(); g.arc(W / 2, H * 0.36, W * 0.4, 0, 7); g.fill(); g.strokeStyle = '#cf1f2b'; g.lineWidth = W * 0.12; g.beginPath(); g.arc(W / 2, H * 0.36, W * 0.36, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.fillRect(W * 0.08, H * 0.7, W * 0.84, H * 0.24); g.fillStyle = '#111'; g.font = `700 ${W * 0.12}px ${SANS}`; g.fillText('Ausgenommen', W / 2, H * 0.77, W * 0.78); g.fillText('sehr Wichtige', W / 2, H * 0.87, W * 0.78); } };
-
-/** Traffic cones: they fall over and nobody minds */
-const cone = (f, x, z) => f.box(0.36, 0.03, 0.36, x, 0, z, 0x1d1f22).cyl(0.13, 0.035, 0.7, x, 0.03, z, 0xf0571e, { seg: 9 }).cyl(0.105, 0.085, 0.14, x, 0.27, z, 0xf4f4f2, { seg: 9 });
-/** A gate: mesh fences on both pavements with a frame of timber to walk through, cones over the road, a hut, wardens, the board */
-function gate(set, q, { tower = false } = {}) {
-  const f = set.at(q.x, q.z, q.yaw), h = q.half; // (+z: into the zone)
-  for (let i = 0; i < 5; i++) cone(f, -h + 0.5 + i * (2 * h - 1) / 4, (i % 2) * 0.25);
-  for (const s of [-1, 1]) {
-    const x = s * (h + 1.65);
-    for (const k of [-1, 1]) f.box(0.12, 2.7, 0.14, x + k * 1.05, 0, 0, WOOD);
-    f.box(2.4, 0.16, 0.16, x, 2.6, 0, WOOD).sign(1.5, 0.42, x, 2.38, 0.1, board(s > 0 ? 'Eingang / Entrance' : 'Ausgang / Exit'), { yaw: Math.PI, glow: 0.8 }).sign(1.5, 0.42, x, 2.38, 0.12, board(s > 0 ? 'Ausgang / Exit' : 'Eingang / Entrance'), { glow: 0.8 });
-    const a = f.world(s * (h + 2.85), 0), b = f.world(s * (h + 6.4), 0.4);
-    fence(set, [a, b]);
-    f.cyl(0.035, 0.035, 2.5, s * (h + 0.35), 0, -0.6, 0x9aa0a4, { seg: 8 }); f.sign(0.66, 0.98, s * (h + 0.35), 2.05, -0.66, noEntry, { yaw: Math.PI, glow: 0.3 });
-  }
-  const c = f.at(h + 2.1, 2.6, -Math.PI / 2);
-  c.box(2.2, 2.35, 2.2, 0, 0, 0, 0xc9a36c).box(2.6, 0.1, 2.6, 0, 2.35, 0, 0x5b5f63).box(1.2, 0.8, 0.05, 0, 1.15, 1.11, 0xffe0ae, { glow: 0.9 }).solid(2.2, 2.4, 2.2, 0, 0);
-  f.person(-h - 0.4, 0.7, Math.PI, { kind: 'warden', pose: 'wave', keep: true, hours: [0, 24] }); f.person(h - 0.2, 1, Math.PI + 0.4, { kind: 'warden', keep: true, hours: [0, 24] });
-  f.person(-h - 2.2, 2.4, Math.PI, { kind: 'police', keep: true, hours: [0, 24] }); f.person(-h - 2.9, 2.6, Math.PI - 0.5, { kind: 'police', hours: [0, 24] }); f.person(h + 0.6, 4.4, Math.PI, { kind: 'soldier', hours: [0, 24] });
-  if (tower) { // the television's scaffold
-    const t = f.at(-h - 5, 5, 0);
-    for (const x of [-1.2, 1.2]) for (const z of [-1, 1]) t.rod([x, 0, z], [x, 6, z], 0.03, ALU);
-    for (const y of [2.4, 4.9]) t.box(2.6, 0.08, 2.2, 0, y, 0, WOOD);
-    for (const y of [1.2, 3.6, 6]) for (const z of [-1, 1]) t.rod([-1.2, y, z], [1.2, y, z], 0.025, ALU);
-    t.rod([-1.2, 0, 1], [1.2, 2.4, 1], 0.025, ALU); t.solid(2.6, 5, 2.2, 0, 0);
-    t.person(-0.3, -0.2, 0.6, { kind: 'delegate', y: 4.98, pose: 'stand' }); t.box(0.3, 0.3, 0.6, 0.5, 6, -0.3, BLACK).rod([0.5, 4.95, -0.3], [0.5, 6, -0.3], 0.04, BLACK);
-  }
-}
 
 // The Promenade before the Kongresszentrum runs from west to east; its middle there: x → z
 const mid = (x) => -632.4 - 0.0406 * x;
@@ -85,7 +57,7 @@ function congress(set, on) {
   for (const [x, z] of [[2, -619], [9, -617.5], [40, -616]]) pagoda(set.at(x, z, Math.PI), { s: 5, wall: WHITE, open: ['front'] });
   const k = set.at(52.5, mid(52.5) + 6.4, Math.PI);
   k.box(7, 3.5, 4.6, 0, -0.1, 0, 0xb9b6ba).box(7.2, 0.14, 4.8, 0, 3.4, 0, 0x3a3d42).box(1.8, 2.2, 0.06, 0, 0, 2.33, 0x8f8d92).sign(2.2, 0.5, 0, 2.7, 2.36, board('Kofferraum auf', BLUE), { glow: 0.9 }).solid(7, 3.5, 4.6, 0, 0);
-  standing(set.at(75, mid(75) - 4.6, 0), 16, 46, 2, { kind: 'delegate', poses: ['stand', 'phone', 'drink', 'stand'], turn: 3 });
+  standing(set.at(75, mid(75) - 4.6, 0), 16, 46, 2, { kind: 'delegate', poses: ['stand', 'phone', 'drink', 'stand'], turn: 3, clear: (x) => Math.abs(x - 5) < 8 }); // (but where the motorcade sets down: js/missions-data-wef.js DROPOFF)
   standing(set.at(225, -634, 0), 12, 18, 4, { kind: 'delegate', poses: ['stand', 'phone'], turn: 3 });
 }
 
@@ -122,14 +94,18 @@ export const wef = {
     const set = new EventSet('WEF', { winter, seed: 53, atlas: 4096, crowdCell: 320 }), on = phase === 'on';
     houses(set, on); netnodeHouse(set, on); kraftwerkHouse(set, on); congress(set, on); belvedere(set, on); lago(set, on, phase);
     loft23(set.at(STREET.x, STREET.z, STREET.yaw), { open: on, longer: 33 });
+    // (Gegenverkehr on the Talstrasse: at both its ends, and where one turns into it)
+    streetSignals(set, [[777.7, -1454, 0.34], [645.9, -1185.8, 3.03], [642.8, -1157, -0.11], [289.1, -500.2, 2.01], [262.3, -486.6, -1.07], [-95.4, -272, 2.44], [-115.6, -249.9, -0.78], [-414.6, 108.1, 2.6], [-429.9, 133.9, -0.41], [-615.2, 403.8, 2.22]]);
     if (on) {
-      GATES.forEach((q) => gate(set, q, { tower: q.id === 'west' }));
+      wefGates(set, [...GATES, ...CHECKPOINTS]);
       googolBoard(set.at(495, -832, -1.4)); protest(set);
       container(set.at(445.5, -758, 0.85), { l: 6, hex: 0xf2f3f4, windows: 2 });
     }
     return set.part();
   },
   closures: (phase) => (phase === 'on' ? WEF_CLOSURES : []),
+  // (from the station Platz to the Bahnhofstrasse in Dorf, already while the town is being built up and until it is taken down)
+  contraflow: () => [{ street: 'Talstrasse', from: [-771, 606.8], to: [772.7, -1468.1] }],
   // three small lines, as in the timetable of the week: to the Symondpark, past the Belvédère, round the back to the Congress Centre
   lines: (phase) => (phase === 'on' ? [
     { ref: 'W1', colour: '#1f6fd0', from: 'Bahnhof Dorf', to: 'Symondpark', buses: 1, via: [[832, -1538], [438, -764], [207, -767]], stops: [{ name: 'Bahnhof Davos Dorf', at: [832, -1538] }, { name: 'Parsennbahn', at: [690, -1458] }, { name: 'Dischmastrasse', at: [558, -1101] }, { name: 'Schiabach', at: [493, -841] }, { name: 'Symondpark', at: [207, -767] }] },

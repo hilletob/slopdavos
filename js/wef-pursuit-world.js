@@ -1,11 +1,16 @@
 import * as THREE from 'three/webgpu';
 import { CarPool } from './mission-cars.js';
-import { beforeGate, caughtSubText, caughtText, chaseText, createPursuit, fineFor, lostSubText, lostText, startSubText, startText } from './wef-pursuit.js';
+import { CHASE, CITY, awayText, beforeGate, calmText, caughtSubText, caughtText, chaseText, createPursuit, fineFor, fineSubText, footText, holdText, lostSubText, lostText, runText, seenSubText, seenText, startSubText, startText } from './wef-pursuit.js';
+import { createWatch } from './police-watch.js';
+import { releaseVehicle, inService } from './hijack.js';
+import { playerContact, playerMass } from './vehicle-specs.js';
 
 // js/wef-pursuit-world.js
-// The police behind whoever drives into the closed streets of the WEF (js/wef-pursuit.js has the rules): the two patrol
-// cars with their blue light and siren, the word at the top, the bar of the heat, the dots on the radar. Never during a
-// mission, in the town's buses, at the wheel of a snow plough or a patrol car, nor with a fare in the taxi.
+// The police behind whoever puts others in danger with a car while a patrol car of the traffic looks on (js/police-watch.js),
+// and behind whoever drives into the closed streets of the WEF (js/wef-pursuit.js has the rules): the two patrol
+// cars with their blue light and siren, what their pushes do to the player's car, the word at the top with the bar (red: how
+// nearly they have you; green: how nearly you are rid of them), the dots on the radar. Never during a
+// mission nor at the wheel of a patrol car; the gates are open to buses, snow ploughs and a taxi with its fare.
 
 const CSS = `
 .wefp { position: fixed; left: 50%; top: 148px; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px;
@@ -14,16 +19,19 @@ const CSS = `
 .wefp i { width: 9px; height: 9px; border-radius: 50%; background: #3c7bff; animation: wefp 0.7s steps(2) infinite; }
 .wefp i + i { animation-delay: -0.35s; }
 .wefp b { display: block; width: 96px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
-.wefp b::after { content: ''; display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ffd23c, #ff4a3c); transform-origin: left; transform: scaleX(var(--heat, 0)); }
+.wefp b::after { content: ''; display: block; height: 100%; width: 100%; background: #ff4a3c; transform-origin: left; transform: scaleX(var(--k, 0)); }
+.wefp.is-away b::after { background: #4ade80; } .wefp.is-held { background: rgba(140, 18, 18, 0.9); }
 @keyframes wefp { 50% { background: #13204a; } }
 @media (max-width: 900px) { .wefp { top: auto; bottom: 150px; } }
 @media (max-height: 480px) { .wefp { top: auto; bottom: 14px; } }`;
 
-export function buildWefPursuit({ scene, controllers, eventWorld, trafficBodies, missions, takeover, taxi, wallet, say, veil, teleport, mapSystem, setText, audio, finish = () => {} }) {
-  const p = createPursuit(), group = new THREE.Group(), list = [], sirens = [];
+export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camera, solid, trafficBodies, missions, takeover, taxi, wallet, say, veil, teleport, mapSystem, setText, audio, finish = () => {} }) {
+  // (a wall where a patrol car wants to go: as for the player's own car)
+  const p = createPursuit(CHASE, { free: (x, z, yaw) => controllers.isSpotClear('car', x, z, yaw) }), group = new THREE.Group(), list = [], sirens = [];
   group.name = 'WefPursuit';
+  const watch = createWatch(), resting = []; // (resting: patrol cars after a chase, standing there until nobody looks)
   let pool = null, panel = null, meter = null, text = null, busy = false;
-  const me = { x: 0, z: 0, yaw: 0, speed: 0, driving: false, exempt: false, closures: [] };
+  const me = { x: 0, z: 0, yaw: 0, speed: 0, driving: false, exempt: false, permit: false, closures: [], body: { angularVel: 0 } };
 
   // (built with the first chase: two cars and a bar nobody else needs)
   function open() {
@@ -43,30 +51,95 @@ export function buildWefPursuit({ scene, controllers, eventWorld, trafficBodies,
   }
   function shut() {
     if (!pool) return;
-    pool.draw([]); group.visible = false; panel.hidden = true;
+    pool.draw([]); group.visible = resting.length > 0; panel.hidden = true;
     for (const s of sirens) s.edge = null;
   }
-  const exempt = (body) => !!missions.run || body?.kind === 'bus' || body?.kind === 'plough' || !!body?.police || taxi()?.state === 'fare';
+  const permit = (body) => body?.kind === 'bus' || body?.kind === 'plough' || taxi()?.state === 'fare';
+  // Whoever could see it: the traffic's patrol cars, and those that stand at an event (their set's `patrols`)
+  const seers = [];
+  function patrols() {
+    seers.length = 0;
+    for (const v of traffic?.cars || []) if (v.isPolice && inService(v) && v.edge) seers.push({ x: v.x, z: v.z, yaw: v.yaw + (v.yawOffset || 0), v: v.speed, car: v });
+    for (const q of eventWorld.part?.patrols || []) seers.push({ x: q.x, z: q.z, yaw: q.yaw, v: 0, car: null });
+    return seers;
+  }
+  function clear(ax, az, bx, bz) {
+    const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 2.2);
+    for (let i = 1; i < n; i++) { const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n; if (solid?.(x, z, controllers.getGroundHeight(x, z, 'car') + 1.9)) return false; }
+    return true;
+  }
+  /** Something the player's car did (js/gta-damage.js, js/pedestrian-system.js, js/event-people.js) */
+  let ownSpeed = 0;
+  function note(cause, x, z, blow) {
+    if (controllers.activeMode !== 'car' || missions.run || busy) return;
+    if (p.on) { if (cause !== 'car') p.more(); return; }
+    watch.note(cause, x, z, { blow, own: ownSpeed });
+  }
+  controllers.onStrike = (e, speed, other) => { if (e?.type === 'car' && other && !other.parked && !other.held && (other.bike || other.edge || other.bus)) note(other.bike ? 'bike' : 'car', other.x, other.z, speed); };
+  traffic?.setLeapListener?.((q) => note('people', q.x, q.z));
 
   let shown = '';
+  function place(c, blue) {
+    const y = controllers.getGroundHeight(c.x, c.z, 'car'), s = Math.sin(c.yaw) * 2.3, k = Math.cos(c.yaw) * 2.3;
+    const a = controllers.getGroundHeight(c.x + s, c.z + k, 'car'), b = controllers.getGroundHeight(c.x - s, c.z - k, 'car');
+    list.push({ body: 'police', x: c.x, y: Math.max(y, (a + b) / 2), z: c.z, yaw: c.yaw, pitch: -Math.atan2(a - b, 4.6), speed: c.v, brake: c.brake, blue, solid: true });
+  }
+  // (after a chase they do not vanish before your eyes)
+  const _d = new THREE.Vector3();
+  function stepResting(dt) {
+    const at = camera().position; camera().getWorldDirection(_d);
+    for (let i = resting.length - 1; i >= 0; i--) {
+      const c = resting[i], dx = c.x - at.x, dz = c.z - at.z, d = Math.hypot(dx, dz);
+      if (d > 140 || (d > 22 && dx * _d.x + dz * _d.z < -0.1 * d)) { resting.splice(i, 1); continue; }
+      c.v = Math.max(0, c.v - 7 * dt); c.x += Math.sin(c.yaw) * c.v * dt; c.z += Math.cos(c.yaw) * c.v * dt; c.brake = true;
+    }
+    list.length = 0;
+    for (const c of resting) place(c, false);
+    pool.draw(list, dt); group.visible = list.length > 0;
+  }
   function draw(dt) {
     list.length = 0;
     p.cops.forEach((c, i) => {
-      const y = controllers.getGroundHeight(c.x, c.z, 'car'), s = Math.sin(c.yaw) * 2.3, k = Math.cos(c.yaw) * 2.3;
-      const a = controllers.getGroundHeight(c.x + s, c.z + k, 'car'), b = controllers.getGroundHeight(c.x - s, c.z - k, 'car');
-      list.push({ body: 'police', x: c.x, y: Math.max(y, (a + b) / 2), z: c.z, yaw: c.yaw, pitch: -Math.atan2(a - b, 4.6), speed: c.v, brake: c.brake, blue: true });
+      place(c, true);
       Object.assign(sirens[i], { edge: SOUND_EDGE, x: c.x, z: c.z, yaw: c.yaw, speed: c.v });
     });
     pool.draw(list, dt);
-    const m = Math.round(Math.min(p.near, 999) / 5) * 5, key = `${m}|${Math.round(p.heat * 40)}`;
-    if (key !== shown && p.cops.length) { shown = key; setText(text, chaseText(m)); meter.style.setProperty('--heat', p.heat.toFixed(3)); }
+    const m = Math.round(Math.min(p.near, 999) / 5) * 5, state = p.hold > 0.04 ? 'held' : p.away > 0.04 ? 'away' : 'on', k = state === 'held' ? p.hold : state === 'away' ? p.away : 0, key = `${state}|${m}|${Math.round(k * 40)}|${me.driving}`;
+    if (key === shown || !p.cops.length) return;
+    shown = key;
+    setText(text, state === 'held' ? holdText() : !me.driving ? (p.rules.footFar ? runText() : footText()) : state === 'away' ? awayText() : chaseText(m));
+    panel.classList.toggle('is-held', state === 'held'); panel.classList.toggle('is-away', state === 'away'); meter.style.setProperty('--k', k.toFixed(3));
   }
   const SOUND_EDGE = { to: {}, axisIndex: 0 };
 
-  function caught(gate) {
-    const fine = fineFor(wallet.francs), q = beforeGate(gate);
+  // The player's car as a body of the contacts (as js/traffic.js collideWithPlayer), and what they did to it
+  function readBody(e) {
+    const b = me.body, box = playerContact('car', e.dims), sin = Math.sin(e.heading), cos = Math.cos(e.heading), v = e.speed || 0;
+    return Object.assign(b, { x: e.position.x, z: e.position.z, sin, cos, halfW: box?.halfW ?? 0.95, halfL: box?.halfL ?? 2.3, mass: playerMass(e.type, e.dims), vx: sin * v + (e.vx || 0), vz: cos * v + (e.vz || 0), angularVel: e.angularVel || 0 });
+  }
+  let quiet = 0, lastCause = null;
+  function writeBody(e, dt) {
+    const b = me.body;
+    quiet = Math.max(0, quiet - dt);
+    if (!p.hits.length && Math.hypot(b.x - e.position.x, b.z - e.position.z) < 1e-6) return;
+    e.position.x = b.x; e.position.z = b.z;
+    if (e.mesh) e.mesh.position.copy(e.position);
+    e.speed = b.vx * b.sin + b.vz * b.cos; e.vx = b.vx - b.sin * e.speed; e.vz = b.vz - b.cos * e.speed; e.angularVel = b.angularVel;
+    for (const h of p.hits) {
+      const kick = Math.min(12, h.impulse / b.mass);
+      e.pitchVel = (e.pitchVel || 0) + (h.nx * b.sin + h.nz * b.cos) * kick * 0.16; e.rollVel = (e.rollVel || 0) - (h.nx * b.cos - h.nz * b.sin) * Math.min(kick, 1.5) * 0.12; e.heaveVel = (e.heaveVel || 0) + Math.min(0.7, kick * 0.06);
+      if (h.speed < 1.2 || quiet > 0) continue;
+      quiet = 0.35; // (one thud and one dent a push; their bumpers are soft: no wreck out of a chase)
+      controllers.reportCollision(e, h.cop, 'traffic', h.x, e.position.y + 0.56, h.z, h.nx, 0, h.nz, h.speed * 0.6, h.cop.mass);
+      if (h.speed > 2.5) e.lastCollisionSpark = { x: h.x, y: 0.56, z: h.z, nx: h.nx, nz: h.nz, speed: h.speed };
+    }
+  }
+
+  function caught({ gate, fine: most }) {
+    const fine = fineFor(wallet.francs, { fine: most }), q = gate && beforeGate(gate), e = controllers.getActiveEntity();
+    if (!gate) { e.speed = 0; e.vx = e.vz = 0; }
     busy = true;
-    Promise.resolve(veil(() => { teleport(q.x, q.z, q.yaw); if (fine) wallet.spend(fine); }, caughtText(fine))).finally(() => { busy = false; say(caughtText(fine), caughtSubText(fine), 5200); });
+    Promise.resolve(veil(() => { if (q) teleport(q.x, q.z, q.yaw); if (fine) wallet.spend(fine); }, caughtText(fine))).finally(() => { busy = false; say(caughtText(fine), gate ? caughtSubText(fine) : fineSubText(fine), 5200); });
   }
 
   if (mapSystem) (mapSystem.overlays ||= []).push({
@@ -82,14 +155,30 @@ export function buildWefPursuit({ scene, controllers, eventWorld, trafficBodies,
   return {
     update(dt) {
       const now = eventWorld.now, zone = now?.event.id === 'wef' && now.phase === 'on' && !missions.run;
-      if (busy || (!zone && !p.on)) return;
-      const e = controllers.getActiveEntity(), body = takeover()?.body;
-      Object.assign(me, { x: e.position.x, z: e.position.z, yaw: e.heading, speed: e.speed || 0, driving: controllers.activeMode === 'car', exempt: exempt(body), closures: zone ? eventWorld.closures : [] });
-      const event = p.step(dt, me);
-      if (event?.type === 'start') { open(); say(startText(), startSubText(), 5200); }
-      if (event && event.type !== 'start') { shut(); if (event.type === 'caught') caught(event.gate); else if (!missions.run) say(lostText(), lostSubText(), 3600); }
+      if (busy) return;
+      const e = controllers.getActiveEntity(), body = takeover()?.body, driving = controllers.activeMode === 'car';
+      const seen = driving && !p.on ? watch.step(dt, patrols, clear) : null;
+      ownSpeed = driving ? Math.hypot(e.speed || 0, e.vx || 0, e.vz || 0) : 0;
+      if (!zone && !p.on && !seen) { p.rest(dt); if (resting.length) stepResting(dt); return; }
+      Object.assign(me, { x: e.position.x, z: e.position.z, yaw: e.heading, speed: e.speed || 0, driving, exempt: !!missions.run || !!body?.police, permit: permit(body), closures: zone ? eventWorld.closures : [] });
+      if (me.driving) readBody(e);
+      let event = null;
+      if (seen) {
+        event = p.begin(seen.cause, me, seen.by.car ? seen.by : null, zone ? CHASE : CITY);
+        if (event && seen.by.car) releaseVehicle(seen.by.car); // (it is that one that comes)
+      }
+      event ||= p.step(dt, me);
+      if (me.driving && p.on) writeBody(e, dt);
+      if (event?.type === 'start') { resting.length = 0; watch.clear(); open(); if (event.cause === 'gate') say(startText(), startSubText(), 5200); else say(seenText(), seenSubText(event.cause), 5200); }
+      if (event && event.type !== 'start') {
+        const gate = lastCause === 'gate';
+        shut();
+        if (event.type === 'caught') caught(event); else { resting.push(...(event.left || [])); if (!missions.run) say(lostText(), gate ? lostSubText() : calmText(), 3600); }
+      }
+      lastCause = p.cause;
+      if (!p.on && resting.length) stepResting(dt);
       if (p.on) draw(dt);
     },
-    pursuit: p
+    pursuit: p, note, resting, patrols, clear
   };
 }

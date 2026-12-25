@@ -1005,7 +1005,7 @@ class MissionRun {
     return {
       mode: cm.activeMode, x: p.x, y: p.y, z: p.z, heading: ent.heading, speed: ent.speed || 0, verticalSpeed: ent.verticalSpeed || ent.verticalVel || 0,
       agl: p.y - ground, tillerRaised: !!cat?.tillerRaised, tillerLift: cat?.model?.tillerLift?.value ?? 0, setterRaised: !!cat && !cat.setterDown,
-      segs: { array: groomMap.segs, count: groomMap.count }, highBeam: !!cm.highBeam, blueLight: !!this.features.policeCar && !!this.blueLight,
+      segs: { array: groomMap.segs, count: groomMap.count }, highBeam: !!cm.highBeam, blueLight: (!!this.features.policeCar || this.def.vehicle === 'patrol') && !!this.blueLight,
       night: this.night, dt, t: this.phase === 'running' ? now - this.startedAt : 0,
       camera: cs.camera
     };
@@ -1227,7 +1227,7 @@ class MissionRun {
 // Features: the runtime extras a mission can ask for (def.features)
 
 const FEATURES = {
-  // The player's car wears the Kantonspolizei estate (the radar mission, the WEF escort): the VW T3 hidden, the patrol car on the
+  // The player's car wears the Kantonspolizei estate (the radar mission): the VW T3 hidden, the patrol car on the
   // same physics; K toggles the blue light and the siren
   policeCar: {
     setup(run) {

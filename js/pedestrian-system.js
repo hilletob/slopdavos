@@ -381,6 +381,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   const LEAP_MAX = 3.6; // m
   // (in the tunnel under them, or on the bridge over them)
   const otherLevel = (p) => Math.abs((player.entity?.position.y ?? 0) - (p.surfaceY ?? player.entity?.position.y ?? 0)) > 3;
+  let onLeap = null; // (p) whenever somebody has to
   let solidAt = null; // (x, z, y) -> does something solid stand there
   function leapAside(p) {
     const speed = Math.hypot(player.vx, player.vz);
@@ -409,6 +410,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       p.avoidUntil = clock + PEDESTRIAN_DIVE_DURATION;
       p.restTime = Math.max(p.restTime, clock + 5);
       p.socialTime = Math.max(p.socialTime, clock + 5);
+      onLeap?.(p);
       return true;
     }
     return false;
@@ -794,7 +796,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     pedCrowd.end();
   }
 
-  return { peds, guests, meshes: pedCrowd.meshes, update, setGates(list) { gates = list; }, setSolid(fn) { solidAt = fn; } };
+  return { peds, guests, meshes: pedCrowd.meshes, update, setGates(list) { gates = list; }, setSolid(fn) { solidAt = fn; }, setLeapListener(fn) { onLeap = fn; } };
 }
 
 export { createPedestrianSystem };

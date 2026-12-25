@@ -6,8 +6,9 @@ import { createRhythm, createHeadbang, headbangTap, headbangAdvance } from './mi
 // no DOM in here, tests/missions-wef.test.mjs drives them on synthetic frames). The delegation and everybody else are
 // fictional: no real person, leader or company is named.
 //  - wef-escort: the patrol car leads a fictional delegation's motorcade from the Bahnhof Davos Dorf to the
-//    Kongresszentrum: Promenade, the Scalettastrasse (the detour you radio in), the Kurgartenstrasse and the Talstrasse,
-//    in the streets' real one-way direction. Three limousines and a chase car drive the player's recorded trail.
+//    Kongresszentrum: the Bahnhofstrasse, the Promenade with its two controls (in Dorf, and at the Scalettastrasse where
+//    the closed zone begins), on along the closed Promenade to the entrance, in the street's one-way direction. Three
+//    limousines and a chase car drive the player's recorded trail.
 //  - anti-wef-demo: on foot, megaphone in hand, at the head of a registered march down the Promenade: a peaceful and comic
 //    affair, a chant in call and response, a police liaison to talk to, a rally point short of the security fence.
 // Both share the trail (createTrail ...) and its followers (stepFollowers), and the way the traffic gives way
@@ -128,22 +129,18 @@ export const ESCORT_START = { x: 967, z: -1701, heading: -0.739 }; // (on the Ba
 export const PICKUP = { x: 848.4, z: -1562.2, r: 7, name: 'the Bahnhof Davos Dorf', toDe: 'zum Bahnhof Davos Dorf' };
 // The service lane in front of the station, the limousines waiting on it (OSM), to its mouth on the Bahnhofstrasse
 export const ESCORT_SEED = [919, -1631.1, 878, -1574.9, 875.5, -1572.5, 871, -1570.7, 866.5, -1571.4, 860.8, -1574.6];
-// Bahnhofstrasse, Promenade, Scalettastrasse, Promenade, Kurgartenstrasse, Talstrasse, the drive to the Kongresszentrum:
-// the road axes of js/davos-geodata.js, simplified to 0.8 m
-export const ESCORT_ROUTE_PTS = [860.8, -1574.6, 785.2, -1476.9, 777.9, -1470.6, 771.3, -1467.9, 759.6, -1468.8, 751.9, -1472.7, 735.2, -1484.7, 728, -1487.4, 719.3, -1487.8, 709.9, -1484.6, 690, -1458.8, 628.6, -1368.8, 608.4, -1325.1, 590.8, -1277.8, 578.6, -1217.6, 558.6, -1101.5, 544.3, -1029, 515.2, -915.3, 489.3, -827.1, 479.5, -807.9, 462.4, -785.4, 437.7, -764.3, 424.4, -775.7, 418.4, -778, 409.7, -779.1, 32, -757.1, 14.4, -755.2, 5.7, -748.1, -40.3, -700.8, -43.7, -693, -42.7, -686.7, -35.3, -668.8, -35.9, -661.9, -40.9, -653.2, -58.6, -636.4, -60.6, -629.5, -70.9, -628.5, -93.1, -623.3, -105.3, -619.3, -122.3, -611.6, -144.2, -598.9, -154.4, -590.4, -163.3, -579.3, -177.1, -554.3, -170.4, -548.8, -166.5, -542.6, -165.9, -532.4, -169.2, -522.3, -190.7, -490.7, -224, -455.7, -228.7, -445.5, -228.7, -435.4, -226.1, -429.6, -149.5, -315.9, -105.1, -260.6, -79, -288.9, -25.5, -323.1, 72, -374.6, 188.8, -443.1, 184.2, -455.9, 178.5, -483.7];
+// Bahnhofstrasse and Promenade to the entrance of the Kongresszentrum: the road axes of js/davos-geodata.js, simplified to 0.8 m
+export const ESCORT_ROUTE_PTS = [860.8, -1574.6, 785.2, -1476.9, 777.9, -1470.6, 771.3, -1467.9, 759.6, -1468.8, 751.9, -1472.7, 735.2, -1484.7, 728, -1487.4, 719.3, -1487.8, 709.9, -1484.6, 690, -1458.8, 628.6, -1368.8, 608.4, -1325.1, 590.8, -1277.8, 578.6, -1217.6, 558.6, -1101.5, 544.3, -1029, 515.2, -915.3, 489.3, -827.1, 479.5, -807.9, 462.4, -785.4, 437.7, -764.3,
+  420.2, -749, 410.6, -740.9, 399.5, -731.6, 383.8, -718.3, 365.1, -702.6, 312.5, -658.2, 304.1, -652.2, 298.4, -649.1, 294.8, -647.6, 290.1, -646.1, 280.4, -643.5, 269.4, -642.7, 218.7, -641, 206.1, -640.6, 80, -635.6];
 export const ESCORT_ROUTE = routeOf(ESCORT_ROUTE_PTS);
 export const ESCORT_LENGTH = trailLength(ESCORT_ROUTE);
+// The two controls, the town's own of this week (js/wef-pursuit.js CHECKPOINTS and the gate `east`, built by js/event-wef-gates.js)
 export const WEF_GATES = [
-  { id: 'gate-promenade', x: 565.5, z: -1141.5, r: 11, name: 'the Promenade gate', toDe: 'zur Schleuse Promenade', title: 'Security gate on the Promenade' },
-  { id: 'gate-scaletta', x: 210, z: -767.4, r: 11, name: 'the Scalettastrasse gate', toDe: 'zur Schleuse Scalettastrasse', title: 'Security gate on the Scalettastrasse' },
-  { id: 'gate-kurgarten', x: -180, z: -361.3, r: 11, name: 'the Kurgartenstrasse gate', toDe: 'zur Schleuse Kurgartenstrasse', title: 'Security gate on the Kurgartenstrasse' },
-  { id: 'gate-talstrasse', x: 72, z: -374.6, r: 11, name: 'the Talstrasse gate', toDe: 'zur Schleuse Talstrasse', title: 'Security gate on the Talstrasse' }
+  { id: 'gate-dorf', x: 698, z: -1469.2, r: 11, name: 'the Dorf checkpoint', toDe: 'zum Checkpoint Dorf', title: 'Checkpoint in Davos Dorf' },
+  { id: 'gate-scaletta', x: 427, z: -755, r: 11, name: 'the Scalettastrasse checkpoint', toDe: 'zum Checkpoint Scalettastrasse', title: 'Checkpoint at the Scalettastrasse' }
 ];
-export const DROPOFF = { x: 181, z: -471.5, r: 8, name: 'the Kongresszentrum', toDe: 'zum Kongresszentrum' };
-// The Promenade in front of the Kongresszentrum is shut: a snow blower has broken down at the barrier. The turn into the
-// Scalettastrasse is the last way round.
-export const ROADBLOCK = { x: 385, z: -719.6, r: 7 };
-export const DETOUR_TURN = { x: 432, z: -770, r: 18, name: 'the Scalettastrasse', toDe: 'zur Scalettastrasse' };
+// On the Promenade before the entrance (js/event-wef.js congress: the grey hall's covered way): the limousines behind you stand at the door
+export const DROPOFF = { x: 80, z: -635.6, r: 8, name: 'the Kongresszentrum', toDe: 'zum Kongresszentrum' };
 
 export const ESCORT = {
   boardS: 4, // s at the station
@@ -157,9 +154,7 @@ export const ESCORT = {
   contact: 6, // composure touching your own convoy costs
   stopAfter: 5, // s standing still until it costs composure
   stopRate: 1.5, // composure a second
-  noRadio: 10, // composure taking the turn without radioing it in costs
-  blocked: 15, // composure hitting the roadblock costs
-  parS: 240, // s from the pick-up to the door: the schedule, ~10 m/s with the gates
+  parS: 140, // s from the pick-up to the door: the schedule, ~10 m/s with the two checkpoints
   timePenalty: 8 // points a second behind schedule
 };
 
@@ -177,7 +172,7 @@ export function createEscort() {
     convoy: [slot(L - 8, 15.5, 11), slot(L - 17, 15.5, 8), slot(L - 26, 15.5, 8), slot(L - 35, 16, 9)],
     boarded: false, boardT: 0, dropT: 0, arrived: false, leadS: L,
     gap: 0, composure: 100, crashes: 0, contacts: 0, rushed: 0, formT: 0, escortT: 0, stoppedT: 0,
-    radioed: false, radioAt: -1, unannounced: false, blockHits: 0, routeS: 0, routeD: 0,
+    routeS: 0, routeD: 0,
     t: 0, prevSpeed: 0, hitCooldown: 0, contactCooldown: 0, gateSeen: {}, last: null, lastAt: -1e9, lost: false
   };
 }
@@ -236,32 +231,6 @@ export function escortStep(st, ctx) {
   return st;
 }
 
-/** The roadblock: where (x, z) ends up pushed out of it, { x, z, hit } */
-export function roadblockPush(x, z, b = ROADBLOCK) {
-  const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz);
-  if (d >= b.r) return { x, z, hit: false };
-  if (d < 1e-3) return { x: b.x + b.r, z, hit: true };
-  return { x: b.x + (dx / d) * b.r, z: b.z + (dz / d) * b.r, hit: true };
-}
-
-/** The car ran into the roadblock (js/missions-wef.js stops it there) */
-export function escortBlocked(st, ctx) {
-  if (st.hitCooldown) return;
-  st.blockHits++;
-  st.hitCooldown = 6; // (one contact, one penalty)
-  lose(st, ESCORT.blocked, 'The road is shut: the Scalettastrasse is the way round', ctx);
-}
-
-/** J: the detour radioed in */
-export function escortRadio(st, ctx) {
-  if (st.radioed || !st.boarded) return false;
-  st.radioed = true;
-  st.radioAt = ctx.t;
-  st.last = 'Control: detour via the Scalettastrasse, the gates are told';
-  st.lastAt = ctx.t;
-  return true;
-}
-
 /** How far behind the schedule the convoy is, s (negative: ahead), at route arc length st.routeS */
 export const escortDelay = (st) => st.escortT - (st.routeS / ESCORT_LENGTH) * ESCORT.parS;
 
@@ -284,8 +253,8 @@ function gateObjective(gate) {
       const st = state.escort, d = dist2d(ctx, gate), inside = d <= gate.r;
       if (inside && !st.gateSeen[gate.id]) {
         st.gateSeen[gate.id] = true;
-        if (Math.abs(ctx.speed) > ESCORT.gateLimit) { st.rushed++; lose(st, ESCORT.gateRushed, 'Too fast at the gate: 30 km/h at the barrier', ctx); }
-        else { st.last = 'Gate open, the soldiers salute'; st.lastAt = ctx.t; }
+        if (Math.abs(ctx.speed) > ESCORT.gateLimit) { st.rushed++; lose(st, ESCORT.gateRushed, 'Too fast at the checkpoint: 30 km/h at the barrier', ctx); }
+        else { st.last = 'Checkpoint open, the soldiers salute'; st.lastAt = ctx.t; }
       }
       const fail = failOf(st);
       const text = msg('{d} to {where} · under 30 km/h', '{d} bis {to} · unter 30 km/h', { d: formatDistance(d), where: gate.name, to: gate.toDe });
@@ -298,16 +267,17 @@ function gateObjective(gate) {
 export const WEF_ESCORT_MISSION = {
   id: 'wef-escort',
   title: 'Escort at the WEF',
-  intro: 'January, the World Economic Forum, and Davos is a fortress. You drive the police lead car of a fictional delegation. Fetch the three black limousines and the chase car at the Bahnhof Davos Dorf, then lead them along the Promenade and the Talstrasse to the Kongresszentrum. Blue light and siren (K) clear the traffic ahead. The convoy drives your trail: too fast and it breaks up, too slow and the schedule slips, a stop or a crash costs composure. At the security gates, under 30 km/h. Listen to the radio: J radios a detour. Score: time, cohesion, composure.',
+  intro: 'January, the World Economic Forum, and Davos is a fortress. You drive the police lead car of a fictional delegation. Fetch the three black limousines and the chase car at the Bahnhof Davos Dorf, then lead them along the Promenade to the Kongresszentrum. Blue light and siren (K) clear the traffic ahead. The convoy drives your trail: too fast and it breaks up, too slow and the schedule slips, a stop or a crash costs composure. At the two checkpoints, in Dorf and at the Scalettastrasse, under 30 km/h. Score: time, cohesion, composure.',
   mode: 'car',
   season: 'winter',
   event: 'wef',
   time: 'midday',
   scoreMode: true,
-  features: ['policeCar', 'wefEscort'],
-  medals: { gold: 2500, silver: 2000, bronze: 1400 },
+  features: ['workVehicle', 'wefEscort'], vehicle: 'patrol', tough: 0.3, // (the estate of the Kantonspolizei: js/police-kit.js)
+  medals: { gold: 2800, silver: 2450, bronze: 2000 },
   score: (state) => escortScore(state.escort),
   colour: '#27457a',
+  rules: 2, board: 'wef-escort-2', // (another way, a new list: supabase/migrations/20261225120000_wef_escort_2.sql)
   icon: 'motorcade',
   finish: 'The delegation steps out at the Kongresszentrum and asks whether Davos always has this much snow. Well driven.',
   start: { ...ESCORT_START },
@@ -317,8 +287,8 @@ export const WEF_ESCORT_MISSION = {
   summary(state) {
     const s = state.escort;
     return [msg('Cohesion {c} % · composure {k} · {n} {crashes} · {r} {gates} rushed',
-      (p) => `Zusammenhalt ${p.c} % · Fassung ${p.k} · ${p.n} ${p.n === 1 ? 'Unfall' : 'Unfälle'} · ${p.r} ${p.r === 1 ? 'Schleuse' : 'Schleusen'} zu schnell`,
-      { c: Math.round(100 * cohesionShare(s)), k: Math.round(s.composure), n: s.crashes, crashes: s.crashes === 1 ? 'crash' : 'crashes', r: s.rushed, gates: s.rushed === 1 ? 'gate' : 'gates' })];
+      (p) => `Zusammenhalt ${p.c} % · Fassung ${p.k} · ${p.n} ${p.n === 1 ? 'Unfall' : 'Unfälle'} · ${p.r} ${p.r === 1 ? 'Checkpoint' : 'Checkpoints'} zu schnell`,
+      { c: Math.round(100 * cohesionShare(s)), k: Math.round(s.composure), n: s.crashes, crashes: s.crashes === 1 ? 'crash' : 'crashes', r: s.rushed, gates: s.rushed === 1 ? 'checkpoint' : 'checkpoints' })];
   },
   objectives: [
     {
@@ -335,22 +305,7 @@ export const WEF_ESCORT_MISSION = {
         return { done, progress: clamp(st.boardT / ESCORT.boardS, 0, 1), text, target: { x: PICKUP.x, z: PICKUP.z, r: PICKUP.r, style: 'pad' }, hint: blueHint(ctx) };
       }
     },
-    gateObjective(WEF_GATES[0]),
-    {
-      id: 'radio',
-      title: 'Radio the detour',
-      check(ctx, state) {
-        const st = state.escort, d = dist2d(ctx, DETOUR_TURN), at = d <= DETOUR_TURN.r;
-        if (at && !st.radioed && !st.unannounced) {
-          st.unannounced = true;
-          lose(st, ESCORT.noRadio, 'Unannounced at the turn: the gates scramble', ctx);
-        }
-        const text = st.radioed ? msg('{d} to {where}', '{d} bis {to}', { d: formatDistance(d), where: DETOUR_TURN.name, to: DETOUR_TURN.toDe }) : 'Control: a snow blower has broken down at the Kongress. Radio the detour: J';
-        const fail = failOf(st);
-        return { done: at && !fail, progress: null, text, target: d < 130 ? { x: DETOUR_TURN.x, z: DETOUR_TURN.z, r: DETOUR_TURN.r, style: 'hazard' } : routeAhead(ESCORT_ROUTE, st.routeS, 70), hint: st.radioed ? blueHint(ctx) : 'Radio: J', fail };
-      }
-    },
-    ...WEF_GATES.slice(1).map(gateObjective),
+    ...WEF_GATES.map(gateObjective),
     {
       id: 'dropoff',
       title: 'Set the delegation down at the Kongresszentrum',

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AMERON, bays, colliderWalls, isClosed, onWall, outwardRing, part, partAt, pointInRing, ringArea2, wallFrame } from '../js/ameron-data.js';
-import { ROADBLOCK } from '../js/missions-data-wef.js';
+import { ESCORT_ROUTE, ESCORT_LENGTH, trailAt } from '../js/missions-data-wef.js';
 
 const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06;
 /** Is a → b (or b → a) a wall of the part? */
@@ -100,7 +100,7 @@ test('the balconies stand before windows of the south faces, under the top floor
   for (const s of Pl.s) for (const o of Pl.o) assert.equal(partAt(...onWall(S, s, o)), part('middle'), 'the machine room on the middle block\'s roof');
 });
 
-test('the colliders: the walls outside OpenStreetMap\'s footprint; the WEF\'s roadblock stays clear', () => {
+test('the colliders: the walls outside OpenStreetMap\'s footprint; the WEF escort\'s way stays clear', () => {
   const C = colliderWalls();
   assert.ok(C.length >= 2);
   for (const c of C) {
@@ -111,9 +111,10 @@ test('the colliders: the walls outside OpenStreetMap\'s footprint; the WEF\'s ro
   }
   // the south faces (2.4 m out of the footprint's) are colliders
   assert.ok(C.some((c) => near(c.a, AMERON.street.a) && near(c.b, AMERON.street.b)));
-  // js/missions-data-wef.js: the roadblock on the Symondsstrasse by the Promenade, its circle off the walls
-  for (const p of AMERON.parts) {
-    assert.ok(!pointInRing(p.ring, ROADBLOCK.x, ROADBLOCK.z) && !nearRing(p.ring, ROADBLOCK.x, ROADBLOCK.z, ROADBLOCK.r + 1), `${p.id}`);
+  // js/missions-data-wef.js: the motorcade goes past on the Promenade, a pavement's width off the walls
+  for (const p of AMERON.parts) for (let s = 0; s < ESCORT_LENGTH; s += 2) {
+    const at = trailAt(ESCORT_ROUTE, s);
+    assert.ok(!pointInRing(p.ring, at.x, at.z) && !nearRing(p.ring, at.x, at.z, 4.5), `${p.id}`);
   }
   // the hotel's entrance: a step before it is out of every part and in reach from the street
   const G = wallFrame(AMERON.street.a, AMERON.street.b), [ex, ez] = onWall(G, AMERON.street.entrance.s, 1.5);

@@ -4,6 +4,28 @@
 // one picture each instead of the pair (assets/changelog/<id>.webp). Every text German and English.
 export const CHANGELOG = [
   {
+    date: '2026-12-25',
+    models: [
+      {
+        id: 'silberberg-abenteuer',
+        shots: ['silberberg-ader', 'silberberg-wasserrad'],
+        title: { de: 'Silberberg: das Bergwerk als Abenteuer', en: 'Silberberg: the mine as an adventure' },
+        text: {
+          de: 'Statt der engen Stollen nach Vermessung gibt es ein geräumiges Bergwerk mit Kammern, Wasserrad, See und Steg. Beim Erz füllst du Pulver ein, zündest die Lunte, sammelst unter fallenden Steinen und fährst mit dem Wagen hinaus. Bei der Führung bricht der Steg: Folge im Dunkeln Jöris Klopfen, befreie ihn und lauf vor dem Wasser davon.',
+          en: 'Instead of the narrow surveyed galleries there is a roomy mine with chambers, a water wheel, a lake and a footbridge. For the ore you fill in the powder, light the fuse, gather under falling stones and ride the cart out. On the tour the bridge breaks: follow Jöri\'s knocking in the dark, free him and run from the water.'
+        }
+      },
+      {
+        id: 'anlass-leute',
+        title: { de: 'Die Leute an den Anlässen leben', en: 'The people at the events come alive' },
+        text: {
+          de: 'Am WEF, im Festzelt, am 1. August und an allen anderen Anlässen haben die Leute jetzt Gesichter. Sie reden miteinander, trinken, schauen sich nach dir um, machen Platz und springen weg, wenn ein Auto kommt. Danach gehen sie an ihren Platz zurück.',
+          en: 'At the WEF, in the marquee, on 1 August and at every other event the people now have faces. They talk to each other, drink, look round at you, step aside and leap out of the way of a car. Then they walk back to their place.'
+        }
+      }
+    ]
+  },
+  {
     date: '2026-12-24',
     models: [
       {

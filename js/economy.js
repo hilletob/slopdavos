@@ -62,7 +62,7 @@ export const PAY = {
   'parsenn-maschinist': wage(300),
   'rhb-driver': wage(360),
   'jetpack-schatzalp': wage(500),
-  'wef-escort': wage(600),
+  'wef-escort': wage(400),
   // --- work: the town's services
   'snow-shovel': wage(140),
   'snow-blower': wage(220),

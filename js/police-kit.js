@@ -7,6 +7,7 @@ import { carCockpit, seatOf } from './cockpit-specs.js';
 import { driveFor, releaseVehicle } from './hijack.js';
 import { AMBULANCE, givesWay, makeWay, midBlock, pullRoom, pullSide } from './missions-data-ambulance.js';
 import { AMBULANCE_FEATURES } from './missions-ambulance.js';
+import { hornVoice } from './audio-horns.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
 
@@ -232,7 +233,16 @@ export function tone(run, notes, { type = 'triangle', level = 0.12 } = {}) {
   }
 }
 export const whistle = (run) => { tone(run, [[2350, 0, 0.42, 2420], [2480, 0, 0.42, 2390]], { type: 'square', level: 0.035 }); };
-export const honk = (run) => { tone(run, [[392, 0, 0.34], [494, 0, 0.34], [392, 0.45, 0.22], [494, 0.45, 0.22]], { type: 'sawtooth', level: 0.045 }); };
+/** Somebody loses patience: two blasts of a car's horn */
+export function honk(run) {
+  const a = run.audio?.audio;
+  if (!run.audio?.live) return;
+  for (const [at, len] of [[0, 330], [470, 220]]) setTimeout(() => {
+    if (!run.audio?.live) return;
+    const v = hornVoice(a.context, a.resources.horns, 'car-1', a.mix, { level: 0.25, seconds: len / 1000 });
+    if (v) setTimeout(() => v.dispose(), len + 900);
+  }, at);
+}
 export const chime = (run, up = true) => tone(run, up ? [[660, 0, 0.09], [990, 0.08, 0.16]] : [[330, 0, 0.12], [247, 0.1, 0.2]], { level: 0.08 });
 
 // --- Things of the road -------------------------------------------------------------------------------------------------------------------

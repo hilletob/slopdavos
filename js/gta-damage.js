@@ -198,6 +198,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   // --- Impacts ------------------------------------------------------------------------------------------------------------------
   // (x, z) in the world, the normal from what was hit towards the car, `speed` the closing speed along it
   function impact(e, kind, x, z, nx, nz, speed, mass, other = null) {
+    cm.onStrike?.(e, speed, other); // (js/wef-pursuit-world.js: does the police see it)
     if (other?.bike) traffic.knockOver(other, -nx, -nz, speed); // (js/bike-fall.js)
     if (e === heli && heli) return hitCopter(kind, x, z, nx, nz, speed);
     if (e !== car || !worn?.holder || cm.activeMode !== 'car') return;

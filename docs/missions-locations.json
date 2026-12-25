@@ -2325,7 +2325,7 @@
    "id": "wef-escort",
    "status": "bestehend",
    "name": "Eskorte am WEF",
-   "kurz": "Am WEF im Januar den Polizei-Führungswagen einer fiktiven Delegation fahren: drei schwarze Limousinen und ein Begleitwagen folgen der eigenen Spur vom Bahnhof Davos Dorf zum Kongresszentrum. Blaulicht (K) hält den Verkehr zurück, an den Sicherheitsschleusen unter 30 km/h, die Umleitung per Funk (J) melden. Punkte für Zeit, Zusammenhalt der Kolonne und Fassung.",
+   "kurz": "Am WEF im Januar den Polizei-Führungswagen einer fiktiven Delegation fahren: drei schwarze Limousinen und ein Begleitwagen folgen der eigenen Spur vom Bahnhof Davos Dorf zum Kongresszentrum. Blaulicht (K) hält den Verkehr zurück, an den beiden Checkpoints unter 30 km/h, dann über die gesperrte Promenade vor den Eingang. Punkte für Zeit, Zusammenhalt der Kolonne und Fassung.",
    "saison": "winter",
    "fahrzeug": "Polizeiwagen",
    "anreise": "Start auf der Bahnhofstrasse, Davos Dorf, rund 150 m vor dem Bahnhof",
@@ -2340,72 +2340,36 @@
    },
    "punkte": [
     {
-     "name": "Schleuse Promenade",
-     "x": 565.5,
-     "z": -1141.5,
+     "name": "Checkpoint Dorf (Promenade nach der Bahnhofstrasse)",
+     "x": 698,
+     "z": -1469.2,
      "lv95": {
-      "E": 2783066,
-      "N": 1186642
+      "E": 2783198,
+      "N": 1186969
      }
     },
     {
-     "name": "Einbiegen Scalettastrasse (Umleitung)",
-     "x": 432,
-     "z": -770,
+     "name": "Checkpoint Scalettastrasse, Beginn der gesperrten Promenade",
+     "x": 427,
+     "z": -755,
      "lv95": {
-      "E": 2782932,
-      "N": 1186270
+      "E": 2782927,
+      "N": 1186255
      }
     },
     {
-     "name": "Sperre Promenade vor dem Kongress (Schneefräse)",
-     "x": 385,
-     "z": -719.6,
+     "name": "Kongresszentrum, Eingang Promenade",
+     "x": 80,
+     "z": -635.6,
      "lv95": {
-      "E": 2782885,
-      "N": 1186220
-     }
-    },
-    {
-     "name": "Schleuse Scalettastrasse",
-     "x": 210,
-     "z": -767.4,
-     "lv95": {
-      "E": 2782710,
-      "N": 1186267
-     }
-    },
-    {
-     "name": "Schleuse Kurgartenstrasse",
-     "x": -180,
-     "z": -361.3,
-     "lv95": {
-      "E": 2782320,
-      "N": 1185861
-     }
-    },
-    {
-     "name": "Schleuse Talstrasse",
-     "x": 72,
-     "z": -374.6,
-     "lv95": {
-      "E": 2782572,
-      "N": 1185875
-     }
-    },
-    {
-     "name": "Kongresszentrum, Vorfahrt Talstrasse 49a",
-     "x": 181,
-     "z": -471.5,
-     "lv95": {
-      "E": 2782681,
-      "N": 1185972
+      "E": 2782580,
+      "N": 1186136
      }
     }
    ],
-   "quelle": "js/missions-data-wef.js (Strassenachsen aus js/davos-geodata.js, OSM; Einbahnrichtungen aus OSM: Promenade Richtung Platz, Talstrasse Richtung Dorf)",
+   "quelle": "js/missions-data-wef.js (Strassenachsen aus js/davos-geodata.js, OSM; Einbahnrichtungen aus OSM: Promenade Richtung Platz)",
    "unsicherheit": "mittel",
-   "unsicherheitNotiz": "Strassen und Einbahnrichtungen aus OSM belegt; Lage der Schleusen, Zäune und der Sperre sind Spielannahmen, nicht die realen WEF-Sicherheitsdispositive. Delegation frei erfunden.",
+   "unsicherheitNotiz": "Strassen und Einbahnrichtungen aus OSM belegt; Lage der beiden Checkpoints nach Angabe des Nutzers, ihre Ausstattung ist eine Spielannahme. Delegation frei erfunden.",
    "nr": 54
   },
   {

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   WEF_MISSIONS, WEF_ESCORT_MISSION, ANTI_WEF_MISSION, createTrail, trailPush, trailAt, trailLength, trailBend, createFollower, stepFollowers, routeOf, projectRoute, routeAhead,
-  ESCORT, ESCORT_START, ESCORT_ROUTE, ESCORT_ROUTE_PTS, ESCORT_SEED, ESCORT_LENGTH, PICKUP, DROPOFF, WEF_GATES, ROADBLOCK, DETOUR_TURN, createEscort, escortStep, escortRadio, escortScore, escortBlocked, escortDelay, cohesionShare, isCrash, roadblockPush,
+  ESCORT, ESCORT_START, ESCORT_ROUTE, ESCORT_ROUTE_PTS, ESCORT_SEED, ESCORT_LENGTH, PICKUP, DROPOFF, WEF_GATES, escortScore, escortDelay, cohesionShare, isCrash,
   MARCH, MARCH_ROUTE, MARCH_ROUTE_PTS, MARCH_SEED, MARCH_START, MARCH_RHYTHM, MARCH_SLOGANS, LIAISON, RALLY, FENCE, createMarch, marchStep, marchCall, marchChoose, marchScore, chantQuality, routeShare
 } from '../js/missions-data-wef.js';
 import { HEADBANG } from '../js/missions-data-fun.js';
@@ -11,6 +11,7 @@ import { seededRandom } from '../js/missions-data-local.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { medalFor, missionMedals, missionPin } from '../js/missions-progress.js';
+import { CHECKPOINTS, GATES, nearestGate } from '../js/wef-pursuit.js';
 import { frameWith } from './helpers/frames.mjs';
 
 const DT = 1 / 30;
@@ -51,7 +52,7 @@ test('the WEF missions are registered, by points, with their pins apart from eve
     const pin = missionPin(m);
     for (const o of MISSIONS) if (o !== m) { const p = missionPin(o); assert.ok(Math.hypot(p.x - pin.x, p.z - pin.z) > 30, `${m.id} vs ${o.id}`); }
   }
-  assert.ok(WEF_ESCORT_MISSION.features.includes('policeCar'));
+  assert.ok(WEF_ESCORT_MISSION.features.includes('workVehicle') && WEF_ESCORT_MISSION.vehicle === 'patrol');
 });
 
 test('the runtime is preloaded and the missions join in the engine', () => {
@@ -134,7 +135,7 @@ test('escort: start, pick-up, drop-off, gates and the whole route lie clear of t
   // the start faces its target, along the Bahnhofstrasse
   const bearing = Math.atan2(PICKUP.x - ESCORT_START.x, PICKUP.z - ESCORT_START.z);
   assert.ok(Math.abs(bearing - ESCORT_START.heading) < 0.15);
-  for (const p of [PICKUP, DROPOFF, DETOUR_TURN, ...WEF_GATES]) {
+  for (const p of [PICKUP, DROPOFF, ...WEF_GATES]) {
     assert.ok(!inBuilding(p.x, p.z), `${p.name || p.id}`);
     assert.ok(streetDistance(p.x, p.z) < 7, `${p.name || p.id} on a street`);
   }
@@ -145,10 +146,10 @@ test('escort: start, pick-up, drop-off, gates and the whole route lie clear of t
   }
   for (let i = 0; i < ESCORT_SEED.length; i += 2) assert.ok(!inBuilding(ESCORT_SEED[i], ESCORT_SEED[i + 1]));
   assert.ok(ESCORT_ROUTE_PTS.length > 60);
-  assert.ok(streetDistance(ROADBLOCK.x, ROADBLOCK.z) < 3);
+  assert.ok(ESCORT_LENGTH > 1200 && ESCORT_LENGTH < 1600, `${ESCORT_LENGTH}`);
 });
 
-test('escort: Promenade and Talstrasse are driven in their one-way direction', () => {
+test('escort: the Promenade is driven in its one-way direction, no detour round it', () => {
   const dirOn = (name, x, z, dx, dz) => {
     for (const r of DAVOS_DATA.roads) {
       if (r.name !== name || !r.oneway) continue;
@@ -162,14 +163,13 @@ test('escort: Promenade and Talstrasse are driven in their one-way direction', (
     return null;
   };
   const along = (s) => { const p = trailAt(ESCORT_ROUTE, s); return [p.x, p.z, p.dx, p.dz]; };
-  let promenade = 0, talstrasse = 0;
+  let promenade = 0;
   for (let s = 0; s < ESCORT_LENGTH; s += 6) {
     const [x, z, dx, dz] = along(s);
-    const a = dirOn('Promenade', x, z, dx, dz), b = dirOn('Talstrasse', x, z, dx, dz);
+    const a = dirOn('Promenade', x, z, dx, dz);
     if (a !== null) { promenade++; assert.ok(a > 0, `the Promenade against its way at ${s}`); }
-    if (b !== null) { talstrasse++; assert.ok(b > 0, `the Talstrasse against its way at ${s}`); }
   }
-  assert.ok(promenade > 50 && talstrasse > 30, `${promenade} ${talstrasse}`);
+  assert.ok(promenade * 6 > ESCORT_LENGTH * 0.75, `${promenade}`);
 });
 
 test('march: start, liaison, rally and fence; the route on the Promenade, clear of the houses', () => {
@@ -189,7 +189,7 @@ test('march: start, liaison, rally and fence; the route on the Promenade, clear 
 
 // --- The escort, driven -----------------------------------------------------------------------------------------------------
 /** A synthetic drive of the whole route at `pace` m/s (slowing for the gates when `careful`), through the objectives */
-function driveEscort({ pace = 11, careful = true, radio = true, stopAt = null, jolt = 0 } = {}) {
+function driveEscort({ pace = 11, careful = true, stopAt = null, jolt = 0 } = {}) {
   const m = WEF_ESCORT_MISSION, state = m.createState(), st = state.escort;
   let t = 0, index = 0, guard = 0, s = 0;
   const step = (x, z, speed) => {
@@ -210,7 +210,6 @@ function driveEscort({ pace = 11, careful = true, radio = true, stopAt = null, j
     if (careful) for (const g of WEF_GATES) if (Math.hypot(p.x - g.x, p.z - g.z) < 45) want = Math.min(want, 8);
     if (s >= ESCORT_LENGTH - 12) want = 0;
     speed += Math.max(-5 * DT, Math.min(3 * DT, want - speed));
-    if (radio && !st.radioed && index === 2) escortRadio(st, { t: t * 1000 });
     if (stopAt !== null && s > stopAt && s < stopAt + 0.5) { for (let k = 0; k < 20 / DT; k++) { const f = step(p.x, p.z, 0); if (f) return { st, state, fail: f, t }; } s += 1; }
     if (jolt && jolted < jolt && s > 500 * (jolted + 1)) { jolted++; speed = 1; }
     const fail = step(p.x, p.z, speed);
@@ -268,30 +267,17 @@ test('escort: the medals tell runs apart', () => {
   const lim = missionMedals(WEF_ESCORT_MISSION);
   const medal = (o) => medalFor(escortScore(driveEscort(o).st), lim, true);
   assert.equal(medal({ pace: 11 }), 'gold');
-  assert.ok(['silver', 'bronze'].includes(medal({ pace: 11, careful: false, radio: false, jolt: 2 })));
+  assert.ok(['silver', 'bronze'].includes(medal({ pace: 11, careful: false, jolt: 2 })));
   assert.ok(['silver', 'bronze', null].includes(medal({ pace: 7 })));
 });
 
-test('escort: radio and roadblock', () => {
-  const st = createEscort();
-  assert.equal(escortRadio(st, { t: 0 }), false, 'nobody to radio for before the pick-up');
-  st.boarded = true;
-  assert.equal(escortRadio(st, { t: 0 }), true);
-  assert.equal(escortRadio(st, { t: 0 }), false);
-  const p = roadblockPush(ROADBLOCK.x + 1, ROADBLOCK.z);
-  assert.ok(p.hit);
-  assert.ok(Math.abs(Math.hypot(p.x - ROADBLOCK.x, p.z - ROADBLOCK.z) - ROADBLOCK.r) < 1e-6);
-  assert.equal(roadblockPush(ROADBLOCK.x + 20, ROADBLOCK.z).hit, false);
-  const before = st.composure;
-  escortBlocked(st, { t: 0 });
-  assert.equal(st.composure, before - ESCORT.blocked);
-});
-
-test('escort: the Scalettastrasse is the way round the block: the route misses it', () => {
-  for (let s = 0; s < ESCORT_LENGTH; s += 3) {
-    const p = trailAt(ESCORT_ROUTE, s);
-    assert.ok(Math.hypot(p.x - ROADBLOCK.x, p.z - ROADBLOCK.z) > ROADBLOCK.r + 3, `at ${s}`);
-  }
+test('escort: its two controls are the town\'s own, one post in one place', () => {
+  const [dorf] = CHECKPOINTS, east = GATES.find((g) => g.id === 'east');
+  assert.deepEqual(WEF_GATES.map((g) => [g.x, g.z]), [dorf, east].map((g) => [g.x, g.z]));
+  assert.deepEqual(WEF_ESCORT_MISSION.objectives.map((o) => o.id), ['pickup', 'gate-dorf', 'gate-scaletta', 'dropoff']);
+  // both are met in their direction; behind the second the way leads along the closed Promenade
+  for (const g of [dorf, east]) { const at = trailAt(ESCORT_ROUTE, projectRoute(ESCORT_ROUTE, g.x, g.z, 0, 0, 1e9).s); assert.ok(at.dx * Math.sin(g.yaw) + at.dz * Math.cos(g.yaw) > 0.99, g.id); }
+  assert.equal(nearestGate(dorf.x, dorf.z).id, 'east', 'the control in Dorf is no gate of the closed zone');
 });
 
 // --- The march, walked ------------------------------------------------------------------------------------------------------

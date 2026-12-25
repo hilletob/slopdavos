@@ -415,7 +415,7 @@ test('the rope park and the Seehofseeli translate names, intros and generated te
 });
 
 test('the WEF missions translate names, intros, generated texts and slogans', async () => {
-  const { WEF_ESCORT_MISSION: escort, ANTI_WEF_MISSION: march, WEF_GATES, PICKUP, DROPOFF, DETOUR_TURN, RALLY, LIAISON, MARCH_WP1, ESCORT, MARCH, createEscort, createMarch } = await import('../js/missions-data-wef.js');
+  const { WEF_ESCORT_MISSION: escort, ANTI_WEF_MISSION: march, WEF_GATES, PICKUP, DROPOFF, RALLY, LIAISON, MARCH_WP1, ESCORT, MARCH, createEscort, createMarch } = await import('../js/missions-data-wef.js');
   setLanguage('de');
   // (the moving texts are made with msg(), js/messages.js: made by the mission, then translated)
   const says = (made, en, de) => { assert.equal(made, en); assert.equal(t(made), de); };
@@ -425,9 +425,8 @@ test('the WEF missions translate names, intros, generated texts and slogans', as
   assert.equal(t('Lead the anti-WEF march'), 'Anti-WEF-Demo anführen');
   assert.match(t('January, the World Economic Forum, and Davos is a fortress.'), /^Januar/);
   assert.match(t('The Forum is in town, and so is the registered counter-march.'), /^Das Forum/);
-  says(gate.check(ctx(WEF_GATES[0], 120), { escort: createEscort() }).text, '120 m to the Promenade gate · under 30 km/h', '120 m bis zur Schleuse Promenade · unter 30 km/h');
+  says(gate.check(ctx(WEF_GATES[0], 120), { escort: createEscort() }).text, '120 m to the Dorf checkpoint · under 30 km/h', '120 m bis zum Checkpoint Dorf · unter 30 km/h');
   says(escort.objectives[0].check(ctx(PICKUP, 40), { escort: createEscort() }).text, '40 m to the Bahnhof Davos Dorf · stop ahead of the limousines', '40 m bis zum Bahnhof Davos Dorf · vor den Limousinen anhalten');
-  says(escort.objectives.find((o) => o.id === 'radio').check(ctx(DETOUR_TURN, 300), { escort: { ...createEscort(), radioed: true } }).text, '300 m to the Scalettastrasse', '300 m bis zur Scalettastrasse');
   says(drop.check(ctx(DROPOFF, 1200), { escort: createEscort() }).text, '1.2 km to the Kongresszentrum', '1.2 km bis zum Kongresszentrum');
   says(drop.check(ctx(DROPOFF, 0, { dt: 0.5 }), { escort: createEscort() }).text, `The door opens … ${Math.ceil(ESCORT.dropS - 0.5)} s`, `Die Tür geht auf … ${Math.ceil(ESCORT.dropS - 0.5)} s`);
   says(march.objectives[2].check(ctx(RALLY, 90), { march: { ...createMarch(), count: 34 } }).text, '34 marchers · 90 m to the rally point', '34 Leute · 90 m bis zum Kundgebungsplatz');
@@ -439,8 +438,8 @@ test('the WEF missions translate names, intros, generated texts and slogans', as
   says(march.summary({ march: { ...createMarch(), count: 41, perfect: 9, good: 0, miss: 1, onT: 3, totalT: 4, goodwill: 12 } })[0], '41 marchers · chant 90 % · on the route 75 % · goodwill 12', '41 Leute · Sprechchor 90 % · auf der Route 75 % · Wohlwollen 12');
   assert.equal(t('Davos for the Davosers!'), 'Davos den Davosern!');
   says(escort.objectives[0].check(ctx(PICKUP, 0, { dt: ESCORT.boardS - 2.5 }), { escort: createEscort() }).text, 'The delegation is boarding … 3 s', 'Die Delegation steigt ein … 3 s');
-  says(escort.summary({ escort: { ...createEscort(), formT: 90, escortT: 100, composure: 88.2, crashes: 1, rushed: 0 } })[0], 'Cohesion 90 % · composure 88 · 1 crash · 0 gates rushed', 'Zusammenhalt 90 % · Fassung 88 · 1 Unfall · 0 Schleusen zu schnell');
-  says(escort.summary({ escort: { ...createEscort(), formT: 90, escortT: 100, composure: 61, crashes: 2, rushed: 1 } })[0], 'Cohesion 90 % · composure 61 · 2 crashes · 1 gate rushed', 'Zusammenhalt 90 % · Fassung 61 · 2 Unfälle · 1 Schleuse zu schnell');
+  says(escort.summary({ escort: { ...createEscort(), formT: 90, escortT: 100, composure: 88.2, crashes: 1, rushed: 0 } })[0], 'Cohesion 90 % · composure 88 · 1 crash · 0 checkpoints rushed', 'Zusammenhalt 90 % · Fassung 88 · 1 Unfall · 0 Checkpoints zu schnell');
+  says(escort.summary({ escort: { ...createEscort(), formT: 90, escortT: 100, composure: 61, crashes: 2, rushed: 1 } })[0], 'Cohesion 90 % · composure 61 · 2 crashes · 1 checkpoint rushed', 'Zusammenhalt 90 % · Fassung 61 · 2 Unfälle · 1 Checkpoint zu schnell');
   assert.equal(t('DAVOS FOR THE DAVOSERS'), 'DAVOS DEN DAVOSERN');
   // (the march's controls: the call, the liaison's answers in the key bar and the hint while the dialog is open)
   assert.equal(t('Call'), 'Rufen');
@@ -939,7 +938,7 @@ test('the local missions, the Silberberg and the gastro rooms say their keys, ga
   const words = [
     'roll the dough down', 'or tap steadily', 'scrape a plate', 'or across the cheese', 'scope', 'hold: hold your breath', 'fire', 'lower the scope',
     'Hold out a nut', 'Nut', 'Hit the ball', 'Hit', 'run to the ball', 'held at the swing: aim left / right', 'lean into the bends', 'or the arrows',
-    'paint on the canvas', 'colour, brush, Template, Done', 'answer Jöri', 'hold at a lit vein: strike', 'the red button',
+    'paint on the canvas', 'colour, brush, Template, Done', 'answer Jöri', 'the red button',
     'the red button (held: keep the key down)', 'the toppings, in the order of the ticket', 'Swipe', 'Wheel', 'Right click',
     'Perfect Gipfeli!', 'Too fast: a bit loose', 'Orders', 'Extra crispy', 'Waiting for guests …', 'scorched', 'Wanted extra crispy',
     'The herd bolts!', 'may be taken', 'legal: old bucks', 'Scared it away!', "Coach's point", 'double fault', 'your serve: Space',
@@ -949,29 +948,30 @@ test('the local missions, the Silberberg and the gastro rooms say their keys, ga
   setLanguage('en');
 });
 
-test('the Silberberg\'s ore shift speaks German: its HUD, toasts and summary', async () => {
-  const D = await import('../js/missions-data-mine.js');
+test('the Silberberg speaks German: every step of both missions, their hints, summaries and what stands in the picture', async () => {
+  const { MINE_MISSION, TOUR_MISSION } = await import('../js/missions-data-mine.js'), O = await import('../js/missions-data-mine-ore.js'), T = await import('../js/missions-data-mine-tour.js');
+  const fs = await import('node:fs');
   setLanguage('de');
-  // (its moving texts are made with msg(), js/messages.js: made by the mission, then translated)
-  const says = (made, en, de) => { assert.equal(made, en); assert.equal(t(made), de); };
-  const M = D.MINE_MISSION, mine = M.objectives.find((o) => o.id === 'mine');
-  const shift = (over) => ({ basket: { galena: 0, sphalerite: 0, barren: 0, kg: 0, pts: 0 }, lamp: 130, delivered: 0, bonus: 0, ore: { galena: 0, sphalerite: 0, barren: 0 }, over: null, target: null, ...over });
-  says(mine.check({}, { shift: shift({ delivered: 120, basket: { kg: 7.25 } }) }).text, '120 pts · basket 7.3/20 kg · lamp 2:10', '120 Pkt. · Korb 7.3/20 kg · Lampe 2:10');
-  says(D.basketText(shift({ delivered: 120, basket: { kg: 7.25 } }), 14.4), 'Basket 7.3/20 kg · ore bin 14 m · 120 pts', 'Korb 7.3/20 kg · Erzkasten 14 m · 120 Pkt.');
-  says(D.oreText('galena', 0.5), '+0.5 kg galena', '+0.5 kg Bleiglanz');
-  says(D.oreText('barren', 1.25), '+1.3 kg barren rock', '+1.3 kg taubes Gestein');
-  says(D.dumpText(12.5, 96.4), '12.5 kg into the ore bin: +96 pts', '12.5 kg in den Erzkasten: +96 Pkt.');
-  says(D.veinText({ kind: 'sphalerite', kg: 6, mined: 1.5 }), 'Sphalerite · 4.5 kg · hold Strike', 'Zinkblende · 4.5 kg · Zuschlagen halten');
-  says(D.veinText({ kind: 'barren', kg: 3, mined: 0 }), 'Barren rock · 3 kg · hold Strike', 'Taubes Gestein · 3 kg · Zuschlagen halten');
-  const ore = { galena: 12.5, sphalerite: 4, barren: 0.25 };
-  const [mined, out] = M.summary({ shift: shift({ ore, bonus: 40 }) });
-  says(mined, 'Mined: 12.5 kg galena · 4 kg sphalerite · 0.3 kg barren rock', 'Abgebaut: 12.5 kg Bleiglanz · 4 kg Zinkblende · 0.3 kg taubes Gestein');
-  says(out, 'Out with 2:10 of oil left: +40 pts', 'Draussen mit 2:10 Öl übrig: +40 Pkt.');
-  says(M.summary({ shift: shift({ ore, bonus: 0 }) })[1], 'Out with 2:10 of oil left.', 'Draussen mit 2:10 Öl übrig.');
-  says(M.summary({ shift: shift({ ore, over: 'dark', basket: { kg: 3.5 } }) })[1], 'The lamp went out inside: 3.5 kg in the basket stayed with you.', 'Die Lampe erlosch drinnen: 3.5 kg im Korb blieben bei dir.');
-  says(M.summary({ shift: shift({ ore, over: 'dark' }) })[1], 'The lamp went out inside.', 'Die Lampe erlosch drinnen.');
+  assert.match(t(MINE_MISSION.intro), /^Der Silberberg über dem Schmelzboden/); assert.match(t(TOUR_MISSION.intro), /^Rundgang durch das Silberbergwerk mit Jöri/);
+  for (const [m, make, step, bot] of [[MINE_MISSION, O.createOre, O.stepOre, O.oreBot(0.7, 2)], [TOUR_MISSION, T.createTour, T.stepTour, T.tourBot(0.5, 2)]]) {
+    const state = m.createState(), seen = new Set([m.title, m.finish]);
+    const look = (o) => { const v = o.check({ x: 0, z: 0 }, state); for (const s of [v.text, v.hint]) if (s) { assert.notEqual(t(s), s, `${m.id}: ${s}`); assert.doesNotMatch(t(s), /\bthe\b|\{/); } return v.done; };
+    look(m.objectives[0]); look(m.objectives[1]);
+    for (const o of m.objectives) seen.add(o.titleText ? o.titleText() : o.title);
+    for (const s of seen) assert.notEqual(t(s), s, s);
+    state.game = make(2);
+    for (let i = 1, n = 0; i < m.objectives.length && n < 40000; n++) { step(state.game, bot(state.game, 1 / 30), 1 / 30); if (look(m.objectives[i])) i++; }
+    for (const s of m.summary(state)) assert.notEqual(t(s), s, s);
+  }
+  // (the plain texts of the runtime: flash(), labels, the big words)
+  for (const f of ['ore', 'ride', 'tour']) {
+    const src = fs.readFileSync(new URL(`../js/missions-mine-${f}.js`, import.meta.url), 'utf8');
+    const words = [...src.matchAll(/(?:flash\(|[lL]abel: |\? |: )'([A-Z][^'\\]{2,})'(?=[,) ])/g), ...src.matchAll(/\['[▼■▲◀▶↖↗✊✋↻⚒]', '([^']+)'/g)].map((x) => x[1]);
+    assert.ok(words.length > 5);
+    for (const w of words) if (!/^(Key|Digit|Math|Space)/.test(w)) assert.notEqual(t(w), w, `${f}: "${w}" has its German`);
+  }
+  for (const m of T.QUIZ.silver.answers.concat(T.CALLS)) assert.equal(m.length, 2);
   setLanguage('en');
-  assert.equal(t(mined), mined);
 });
 
 test('the ice resurfacer in the Eisstadion speaks German: its steps, hints, HUD, keys and summary', async () => {
