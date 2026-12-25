@@ -49,7 +49,7 @@ export const MIGRATED = readdirSync(new URL('../js/', import.meta.url)).filter((
 test('a mission built from the kit brings no fonts and no safe-area sums of its own', () => {
   for (const f of MIGRATED) {
     const src = read(`js/${f}`);
-    assert.doesNotMatch(src, /system-ui/, `${f}: the page's font`);
+    assert.doesNotMatch(src, /font(-family)?: ?[^;\n]*system-ui/, `${f}: the page's font`); // (a sign painted into the world has its own)
     assert.doesNotMatch(src, /safe-area-inset/, `${f}: a place of the kit (top, dock)`);
   }
 });
