@@ -11,6 +11,7 @@ import { multiplier } from './missions-data-snowwork.js';
 import { POST_GAME, ROUND_WAY, TRAYS, createPost, letterS, nextBox, roundClock, sortInto, stepRound, trayName, useKey } from './missions-data-post.js';
 import { BONES as B, Cast, OUTFITS, boxOf, neckRing, part, shell, waveElbow, waveTarget } from './mission-people.js';
 import { rescueHud, styleOnce } from './missions-blaulicht.js';
+import { place as dockAt } from './hud-kit.js';
 import { Badges, chime, handBar, live, tone } from './police-kit.js';
 import { createDog } from './police-dog.js';
 import { QUALITY } from './quality.js';
@@ -19,6 +20,7 @@ import { t } from './i18n.js';
 import { el } from './dom.js';
 
 // js/missions-post.js
+// (hud-kit)
 // The runtime of the postman's round (js/missions-data-post.js has the rules; js/missions.js takes POST_FEATURES into its
 // FEATURES). The player's car is driven through js/missions-work.js workVehicle, which wears the vehicle registered here:
 //   postVan     the Post's yellow delivery van: the traffic's Kia PV5 Cargo (js/kia-pv5.js) painted yellow with a black
@@ -39,7 +41,7 @@ function bandTexture() {
   const x = c.getContext('2d');
   x.fillStyle = '#16181b'; x.fillRect(0, 18, 512, 60);
   x.fillStyle = '#ffcc00'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = '900 52px system-ui, sans-serif'; x.fillText('POST', 256, 50);
+  x.font = '900 52px Arial, sans-serif'; x.fillText('POST', 256, 50);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -99,9 +101,9 @@ function plateTexture(times) {
   x.fillStyle = '#f7f7f2'; x.fillRect(0, 0, 256, 128);
   x.strokeStyle = '#16181b'; x.lineWidth = 6; x.strokeRect(3, 3, 250, 122);
   x.fillStyle = '#16181b'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = '800 30px system-ui, sans-serif'; x.fillText('Leerung', 128, 32);
+  x.font = '800 30px Arial, sans-serif'; x.fillText('Leerung', 128, 32);
   const lines = times.split(' · ');
-  lines.forEach((l, i) => { x.font = `700 ${lines.length > 1 ? 28 : 34}px system-ui, sans-serif`; x.fillText(l, 128, lines.length > 1 ? 70 + i * 32 : 84); });
+  lines.forEach((l, i) => { x.font = `700 ${lines.length > 1 ? 28 : 34}px Arial, sans-serif`; x.fillText(l, 128, lines.length > 1 ? 70 + i * 32 : 84); });
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -135,37 +137,36 @@ function buildBoxStatic() {
 /** The word on the front, over the slot */
 function frontTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
-  x.fillStyle = '#17191c'; x.font = '900 40px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POST', 128, 34);
+  x.fillStyle = '#17191c'; x.font = '900 40px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POST', 128, 34);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; return tex;
 }
 
 // =====================================================================================================================
 // The sorting desk: a letter, three trays
 const CSS = `
-.pb-desk { position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 41; width: 560px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; touch-action: none; user-select: none; -webkit-user-select: none; } .pb-desk[hidden] { display: none; }
-.pb-stage { grid-column: 1 / -1; position: relative; height: 172px; } .pb-card { position: absolute; left: 50%; top: 0; width: 292px; height: 156px; margin-left: -146px; box-sizing: border-box; padding: 58px 16px 0 104px; border-radius: 4px; color: #1d2430; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); font: 500 14px/1.28 system-ui, sans-serif; will-change: transform; }
-.pb-card b { display: block; margin-top: 3px; font-size: 20px; font-weight: 800; white-space: nowrap; } .pb-card.is-hand { font-family: 'Bradley Hand', 'Segoe Print', 'Noteworthy', 'Comic Sans MS', cursive; font-size: 16px; line-height: 1.15; } .pb-card.is-hand b { font-size: 21px; font-weight: 700; }
-.pb-card i { position: absolute; right: 10px; top: 9px; width: 34px; height: 42px; background: #d6402f; outline: 2px dashed rgba(255, 255, 255, 0.9); outline-offset: -3px; } .pb-card u { position: absolute; right: 26px; top: 14px; width: 54px; height: 34px; border: 2px solid rgba(40, 50, 70, 0.45); border-radius: 50%; }
-.pb-time { position: absolute; left: 50%; bottom: 0; width: 292px; height: 6px; margin-left: -146px; border-radius: 4px; background: rgba(0, 0, 0, 0.35); overflow: hidden; } .pb-time > span { display: block; height: 100%; background: #ffc83d; transform-origin: left; }
-.pb-tray { padding: 11px 8px 12px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.22); background: rgba(14, 19, 27, 0.85); color: #fff; text-align: center; font: 800 18px/1.1 system-ui, sans-serif; cursor: pointer; } .pb-tray kbd { display: inline-block; margin-right: 8px; padding: 3px 7px; border-radius: 5px; background: rgba(255, 255, 255, 0.18); font: 700 13px/1 ui-monospace, monospace; } .touch-enabled .pb-tray kbd { display: none; }
-.pb-tray small { display: block; margin-top: 4px; font: 600 11.5px/1.2 system-ui, sans-serif; opacity: 0.72; } .pb-tray.is-right { border-color: #4ade80; background: #15643c; } .pb-tray.is-wrong { border-color: #f87171; background: #7d2119; } .pb-tray.is-want { border-color: #ffc83d; }
-@media (max-width: 820px), (max-height: 520px) { .pb-desk { width: 400px; gap: 7px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); } .pb-stage { height: 116px; } .pb-card { width: 224px; height: 106px; margin-left: -112px; padding: 34px 8px 0 66px; font-size: 11.5px; } .pb-card b { font-size: 16px; } .pb-card.is-hand { font-size: 13px; } .pb-card.is-hand b { font-size: 17px; } .pb-card i { width: 24px; height: 30px; } .pb-card u { width: 40px; height: 24px; right: 18px; } .pb-time { width: 224px; margin-left: -112px; height: 5px; } .pb-tray { padding: 9px 4px; font-size: 14px; } .pb-tray small { display: none; } }
-@media (max-width: 420px) { .pb-desk { width: calc(100vw - 16px); } }
+.pod-desk { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pod-stage { grid-column: 1 / -1; position: relative; height: 168px; }
+.pod-card { position: absolute; left: 50%; top: 0; width: 292px; height: 152px; margin-left: -146px; padding: 56px 16px 0 104px; border-radius: 4px; color: #1d2430; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); font-size: 14px; line-height: 1.28; } .pod-card > span { display: block; }
+.pod-card b { display: block; margin-top: 3px; font-size: var(--t-4); font-weight: 750; white-space: nowrap; } .pod-card.is-hand { font-family: 'Bradley Hand', 'Segoe Print', 'Noteworthy', cursive; font-size: 16px; line-height: 1.15; }
+.pod-card i { position: absolute; right: 10px; top: 9px; width: 34px; height: 42px; background: #d6402f; outline: 2px dashed rgba(255, 255, 255, 0.9); outline-offset: -3px; } .pod-card u { position: absolute; right: 26px; top: 14px; width: 54px; height: 34px; border: 2px solid rgba(40, 50, 70, 0.45); border-radius: 50%; }
+.pod-time { position: absolute; left: 50%; bottom: 2px; width: 292px; height: 6px; margin: 0 0 0 -146px; background: var(--glass-strong); }
+.pod-desk > .hud-pick { background: var(--glass-strong); } .pod-desk .hud-pick-words { text-align: center; } .pod-desk .hud-pick-words > strong { font-size: var(--t-3); } .pod-desk > .hud-pick[data-state='right'] { background: #14734a; color: #fff; } .pod-desk > .hud-pick[data-state='wrong'] { background: #ab2f25; color: #fff; }
+.is-compact .pod-stage { height: 122px; } .is-compact .pod-card { width: 236px; height: 108px; margin-left: -118px; padding: 34px 8px 0 70px; font-size: 12px; } .is-compact .pod-card b { font-size: 16px; } .is-compact .pod-card.is-hand { font-size: 13px; } .is-compact .pod-card i { width: 24px; height: 30px; } .is-compact .pod-card u { width: 40px; height: 24px; right: 18px; } .is-compact .pod-time { width: 236px; margin-left: -118px; } .is-compact .pod-desk .hud-pick { min-height: 52px; } .is-compact .pod-desk small { display: none; }
 `;
 const PAPER = ['#fbfaf4', '#f3efe2', '#e6eef6', '#f7f3e0', '#fbe3e6'];
 const KEYS = { KeyA: 0, ArrowLeft: 0, KeyW: 1, ArrowUp: 1, KeyD: 2, ArrowRight: 2 };
 function buildDesk(run, choose) {
   styleOnce('post-desk-css', CSS);
-  const root = el('div', 'pb-desk'), stage = el('div', 'pb-stage'), card = el('div', 'pb-card'), who = el('span'), street = el('span'), place = el('b'), stamp = el('i'), mark = el('u'), time = el('div', 'pb-time'), bar = el('span');
-  who.style.display = street.style.display = 'block'; card.append(stamp, mark, who, street, place); time.append(bar); stage.append(card, time); root.append(stage);
-  const hints = ['7260 – 7278, 7494', '1000 – 9658', 'DE, AT, IT, FR …'], trays = TRAYS.map((id, k) => { const b = el('div', 'pb-tray'), name = el('span', null, t(trayName(id))); b.append(el('kbd', null, 'AWD'[k]), name, el('small', null, hints[k])); b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); choose(k); }); root.append(b); return b; });
-  root.hidden = true; document.body.append(root); run.cleanups.push(() => root.remove());
+  const root = el('div', 'pod-desk'), stage = el('div', 'pod-stage'), card = el('div', 'pod-card'), who = el('span'), street = el('span'), place = el('b'), stamp = el('i'), mark = el('u'), time = el('div', 'hud-done pod-time'), bar = el('span');
+  card.append(stamp, mark, who, street, place); time.append(bar); stage.append(card, time); root.append(stage);
+  const hints = ['7260 – 7278, 7494', '1000 – 9658', 'DE, AT, IT, FR …'], trays = TRAYS.map((id, k) => { const b = el('button', 'hud-pick'), words = el('span', 'hud-pick-words'); b.type = 'button'; words.append(el('strong', null, t(trayName(id))), el('small', null, hints[k])); b.append(el('kbd', null, 'AWD'[k]), words); b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); choose(k); }); root.append(b); return b; });
+  root.hidden = true; dockAt('dock', root, 'act'); run.cleanups.push(() => root.remove());
   let shown = null; const lit = [0, 0, 0], kind = ['', '', ''];
   return {
     light(k, how, s = 0.5) { lit[k] = s; kind[k] = how; },
     update(g, dt) {
       const s = g.sort; if (root.hidden !== !s) root.hidden = !s;
-      trays.forEach((b, k) => { if (lit[k] > 0) lit[k] -= dt; const c = `pb-tray${lit[k] > 0 ? ` ${kind[k]}` : ''}`; if (b.className !== c) b.className = c; });
+      trays.forEach((b, k) => { if (lit[k] > 0) lit[k] -= dt; const c = lit[k] > 0 ? kind[k] : ''; if (b.dataset.state !== c) b.dataset.state = c; });
       if (!s) { shown = null; return; }
       const l = s.box.hand[s.i]; card.hidden = !l; if (!l) return;
       if (l !== shown) { shown = l; who.textContent = l.who; street.textContent = l.street; place.textContent = l.place; card.style.background = PAPER[l.tint]; stamp.style.background = l.stamp ? '#d6402f' : '#2f62ae'; card.classList.toggle('is-hand', l.hand); }
@@ -208,10 +209,10 @@ const postRound = {
     w.sheets = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(letterGeo, paper); m.visible = false; m.castShadow = true; run.group.add(m); return m; });
     w.inHand = first.people.map(() => { const m = new THREE.Mesh(letterGeo, paper); m.visible = false; run.group.add(m); return m; });
     w.desk = buildDesk(run, (k) => postRound.tray(run, k)); w.bar = handBar(run); w.badges = new Badges(run);
-    w.hud = rescueHud(run, [{ id: 'clock', label: 'Noon dispatch', colour: '#ffc83d' }, { id: 'boxes', label: 'Post boxes', colour: '#ffd84a' }]);
+    w.hud = rescueHud(run, [{ id: 'clock', label: msg('Dispatch', 'Versand'), colour: '#ffc83d' }, { id: 'boxes', label: 'Post boxes', colour: '#ffd84a' }]);
     const S = () => run.state?.game, sorting = () => live(run) && !!S()?.sort, atBox = () => live(run) && !!S()?.at && !S().sort;
     run.actions([
-      { id: 'post-open', kind: 'hold', primary: true, label: 'Open the box', touchLabel: 'Open', icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: atBox, run: (on) => postRound.use(run, on) },
+      { id: 'post-open', role: 'act', kind: 'hold', label: 'Open the box', touchLabel: 'Open', icon: 'i-hand', keyboard: false, when: atBox, run: (on) => postRound.use(run, on) },
       ...['left', 'up', 'right'].map((pad, k) => ({ id: `post-tray${k}`, label: TRAYS[k] === 'davos' ? 'Davos' : TRAYS[k] === 'swiss' ? 'Switzerland' : 'Abroad', icon: 'i-hand', keys: [['KeyA', 'KeyW', 'KeyD'][k]], kbd: ['AWD'[k]], keyboard: false, hint: false, touch: false, pad, when: sorting, run: () => postRound.tray(run, k) }))
     ], { replace: false });
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') postRound.use(run, false); }, { capture: true });
@@ -255,7 +256,7 @@ const postRound = {
   },
   event(run, e, car) {
     const w = run.work, H = w.hud, g = run.state.game;
-    if (e.kind === 'stop') { H.flash(e.grade === 2 ? msg('Door to door! +{n}', 'Tür an Tür! +{n}', { n: e.got }) : e.grade ? msg('Good stop +{n}', 'Guter Halt +{n}', { n: e.got }) : msg('A few steps to walk +{n}', 'Ein paar Schritte zu gehen +{n}', { n: e.got }), e.grade === 2 ? 'is-gold' : e.grade ? 'is-good' : '', 1.4); if (e.grade === 2) chime(run); } else if (e.kind === 'open') { run.audio?.thump?.(0.16); } else if (e.kind === 'right') { w.desk.light(e.k, 'is-right', 0.3); tone(run, [[700 + 60 * Math.min(8, g.streak.level * 2), 0, 0.05]], { level: 0.05 }); postRound.toss(run, car); } else if (e.kind === 'wrong') { w.desk.light(e.k, 'is-wrong', 0.75); if (e.want >= 0) w.desk.light(e.want, 'is-want', 0.75); chime(run, false); } else if (e.kind === 'wish') { H.flash(msg('To the Christkind: it gets an answer +{n}', 'Ans Christkind: Das bekommt Antwort +{n}', { n: e.got }), 'is-gold', 2.2); chime(run); postRound.toss(run, car); } else if (e.kind === 'slow') { H.flash('Too slow: the letter goes unsorted', 'is-bad', 1.1); tone(run, [[300, 0, 0.1]], { level: 0.05 }); } else if (e.kind === 'shut') { H.flash(msg('Emptied: {n} of 8', 'Geleert: {n} von 8', { n: e.n }), 'is-good', 1.5); run.audio?.thump?.(0.22); if (w.walk) w.walk.back = true; } else if (e.kind === 'away') H.flash('Driven off in the middle of it', 'is-bad', 1.6);
+    if (e.kind === 'stop') { H.flash(e.grade === 2 ? msg('Door to door! +{n}', 'Tür an Tür! +{n}', { n: e.got }) : e.grade ? msg('Good stop +{n}', 'Guter Halt +{n}', { n: e.got }) : msg('A few steps to walk +{n}', 'Ein paar Schritte zu gehen +{n}', { n: e.got }), e.grade === 2 ? 'is-gold' : e.grade ? 'is-good' : '', 1.4); if (e.grade === 2) chime(run); } else if (e.kind === 'open') { run.audio?.thump?.(0.16); } else if (e.kind === 'right') { w.desk.light(e.k, 'right', 0.3); tone(run, [[700 + 60 * Math.min(8, g.streak.level * 2), 0, 0.05]], { level: 0.05 }); postRound.toss(run, car); } else if (e.kind === 'wrong') { w.desk.light(e.k, 'wrong', 0.75); if (e.want >= 0) w.desk.light(e.want, 'on', 0.75); chime(run, false); } else if (e.kind === 'wish') { H.flash(msg('To the Christkind: it gets an answer +{n}', 'Ans Christkind: Das bekommt Antwort +{n}', { n: e.got }), 'is-gold', 2.2); chime(run); postRound.toss(run, car); } else if (e.kind === 'slow') { H.flash('Too slow: the letter goes unsorted', 'is-bad', 1.1); tone(run, [[300, 0, 0.1]], { level: 0.05 }); } else if (e.kind === 'shut') { H.flash(msg('Emptied: {n} of 8', 'Geleert: {n} von 8', { n: e.n }), 'is-good', 1.5); run.audio?.thump?.(0.22); if (w.walk) w.walk.back = true; } else if (e.kind === 'away') H.flash('Driven off in the middle of it', 'is-bad', 1.6);
     else if (e.kind === 'leftOut') H.flash('A post box left out', 'is-bad', 1.8);
     else if (e.kind === 'crash') { H.flash(msg('Collision! −{n}', 'Kollision! −{n}', { n: e.cost }), 'is-bad', 1.8); run.audio?.thump?.(0.8); w.shake.kick(0.025, { seconds: 0.5 }); } else if (e.kind === 'biscuit') tone(run, [[500, 0, 0.12, 900]], { level: 0.04 });
     else if (e.kind === 'dogOff') { H.flash(msg('Fetch! The box is free +{n}', 'Hol\'s! Der Kasten ist frei +{n}', { n: e.got }), 'is-gold', 2); chime(run); } else if (e.kind === 'dogBack') H.flash(e.short ? 'Too short: gone in a bite, and back it is' : 'Too far: it lost sight of it', 'is-bad', 1.8);

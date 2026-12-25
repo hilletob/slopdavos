@@ -1,4 +1,5 @@
 // js/missions-parsenn.js
+// (hud-kit)
 // The runtime of js/missions-data-parsenn.js, as a feature of js/missions.js (PARSENN_FEATURES, merged into its FEATURES):
 //   parsennCab — the machinist's cab at the front of the Parsennbahn's climbing car. The cars are js/bergbahnen.js' own:
 //   the mission takes the two lines over (FUNICULAR_CONTROLS: their shuttles held, the drive's s set and the cars placed
@@ -7,7 +8,7 @@
 //   mission's own, a few unlit boxes round the eye: the desk with its lever and lamps, the windscreen's frame); the
 //   tunnels and the stations underground (Davos Dorf, the Weissfluhjoch) a lit tube along the track where the ground
 //   hides it, the platforms beside the stops, the haul rope between the rails, the yellow stop line and the board.
-//   The control desk's HUD at the right (the limit, the speed, the lever, the board, the next limit, the doors),
+//   The control desk's values in the mission's panel (the limit, the speed, the clock, the lever, the board, the next limit),
 //   the keys in the register (js/actions.js: key bar, touch buttons, gamepad), the winch's hum, the horn, the chime.
 // The player stays on foot at the valley station meanwhile (hidden). Everything goes with the run's group and its
 // cleanups; the lines are given back to their own shuttles.
@@ -23,44 +24,13 @@ import {
   soundHorn, emergencyBrake, setTimelapse, driveScore, fmtClock, fmtError
 } from './missions-data-parsenn.js';
 import { el } from './dom.js';
+import { hudHush, hudSay, missionPanel } from './hud-kit.js';
 
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const SWALLOW = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyB', 'KeyX', 'KeyT', 'KeyG', 'KeyE', 'KeyQ', 'KeyC', 'ShiftLeft', 'ShiftRight']);
 const EYE = { back: 1.25, up: 2.15 }; // m behind the front, over the rails
 const CAB_FOV = 66;
-
-const STYLE = `
-.pb-desk{position:fixed;right:16px;top:132px;z-index:40;font-family:Inter,system-ui,sans-serif;color:#fff;pointer-events:none;width:248px}
-.pb-desk[hidden],.pb-fade[hidden]{display:none}
-.pb-card{background:rgba(10,12,20,.8);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 24px rgba(0,0,0,.35);font-variant-numeric:tabular-nums}
-.pb-top{display:flex;gap:10px;align-items:center}
-.pb-limit{width:54px;height:54px;flex:none;border-radius:50%;background:#fff;border:7px solid #d4001a;color:#111;display:flex;align-items:center;justify-content:center;font:900 19px Inter,system-ui,sans-serif;box-sizing:border-box}
-.pb-speed{font:800 30px Inter,system-ui,sans-serif;line-height:1}
-.pb-speed.is-over{color:#ff5b5b}
-.pb-unit{font-size:12px;opacity:.75}
-.pb-lever{margin-left:auto;display:flex;gap:6px;align-items:flex-end}
-.pb-gauge{position:relative;width:14px;height:54px;border-radius:7px;background:rgba(255,255,255,.12);overflow:hidden}
-.pb-gauge i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#2fd27a,#ffe14f);display:block}
-.pb-gauge.is-brake i{background:#ff6b6b}
-.pb-lv{font-size:12px;text-align:right;line-height:1.3}
-.pb-lv b{font-size:15px}
-.pb-rows{margin-top:8px;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px}
-.pb-rows span:nth-child(odd){opacity:.7}
-.pb-rows span:nth-child(even){text-align:right;font-weight:600}
-.pb-board.is-near{color:#ffe14f}
-.pb-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.pb-tag{font:700 11px Inter,system-ui,sans-serif;border-radius:999px;padding:3px 8px;background:rgba(255,255,255,.12)}
-.pb-tag.is-on{background:#2fb3ff;color:#001}
-.pb-tag.is-warn{background:#ff5b5b;color:#fff}
-.pb-pop{position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:41;font:900 26px Inter,system-ui,sans-serif;color:#ffe14f;text-shadow:0 2px 14px rgba(0,0,0,.7);pointer-events:none;opacity:0;transition:opacity .25s;text-align:center;white-space:nowrap}
-.pb-pop.is-on{opacity:1}
-.pb-pop.bad{color:#ff6b6b}
-.pb-fade{position:fixed;inset:0;background:#000;z-index:39;pointer-events:none;opacity:0}
-body.pb-cab #touch-controls .touch-movement,body.pb-cab .gta-prompt,body.pb-cab .mission-prompt{display:none!important}
-@media (max-width:640px){.pb-desk{right:8px;top:calc(env(safe-area-inset-top,0px) + 150px);transform:scale(.82);transform-origin:top right}}
-@media (max-height:520px){.pb-desk{right:8px;top:calc(env(safe-area-inset-top,0px) + 62px);transform:scale(.66);transform-origin:top right}.pb-minor,.pb-tags{display:none!important}}
-`;
 
 // --- Geometry --------------------------------------------------------------------------------------------------------
 // Boxes [w, h, d, x, y, z, colour] in one geometry with vertex colours
@@ -228,12 +198,8 @@ function hum(run, v, vmax, on) {
 // --- The feature -----------------------------------------------------------------------------------------------------
 const parsennCab = {
   setup(run) {
-    if (!document.getElementById('pb-style')) {
-      const s = el('style'); s.id = 'pb-style'; s.textContent = STYLE; document.head.append(s);
-      run.cleanups.push(() => s.remove());
-    }
     const ctrls = SECTIONS.map((sec) => FUNICULAR_CONTROLS.get(sec.lineId) || null);
-    const pb = run.pb = { ctrls, lines: parsennLines(), input: { up: false, down: false, brake: false }, hold: { up: 0, down: 0 }, active: false, popT: 0, fadeOut: 0, P: {}, Q: {}, look: { yaw: 0, pitch: 0 } };
+    const pb = run.pb = { ctrls, lines: parsennLines(), input: { up: false, down: false, brake: false }, hold: { up: 0, down: 0 }, active: false, fadeOut: 0, P: {}, Q: {}, look: { yaw: 0, pitch: 0 } };
     run.group.add(pb.world = new THREE.Group());
     pb.world.name = 'ParsennCab';
     // the cluster at the bottom right: the car, its speed and where it is (the camera is the cab's: no switch)
@@ -267,7 +233,7 @@ const parsennCab = {
     run.actions([
       { id: 'pb-up', kind: 'hold', primary: true, label: 'Lever up', touchLabel: 'Faster', glyph: '▲', keys: ['KeyW'], kbd: ['W'], keyboard: false, pad: 'up', run: (on) => { pb.input.up = on; if (on) parsennCab.begin(run); } },
       { id: 'pb-down', kind: 'hold', primary: true, label: 'Lever down', touchLabel: 'Slower', glyph: '▼', keys: ['KeyS'], kbd: ['S'], keyboard: false, pad: 'down', run: (on) => { pb.input.down = on; if (on) parsennCab.begin(run); } },
-      { id: 'pb-brake', kind: 'hold', primary: true, label: 'Brake', glyph: '■', keys: ['Space'], keyboard: false, pad: 'b', run: (on) => { pb.input.brake = on; if (on) parsennCab.begin(run); } },
+      { id: 'pb-brake', role: 'act', kind: 'hold', label: 'Brake', glyph: '■', keyboard: false, pad: 'b', run: (on) => { pb.input.brake = on; if (on) parsennCab.begin(run); } },
       { id: 'pb-doors', primary: true, label: 'Doors', glyph: '⇆', keys: ['KeyF'], keyboard: false, pad: 'a', run: act((v) => toggleDoors(v)) },
       { id: 'pb-horn', label: 'Horn', icon: 'i-horn', keys: ['KeyB'], keyboard: false, pad: 'y', run: act((v) => soundHorn(v)) },
       { id: 'pb-emergency', label: 'Emergency brake', touchLabel: 'Emergency', glyph: '!', keys: ['KeyX'], keyboard: false, pad: 'l3', run: act((v) => emergencyBrake(v)) },
@@ -279,7 +245,6 @@ const parsennCab = {
       const m = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', Space: 'brake' }[e.code];
       if (m) { pb.input[m] = false; e.preventDefault(); e.stopImmediatePropagation(); }
     }, { capture: true });
-    run.cleanups.push(() => document.body.classList.remove('pb-cab'));
   },
 
   buildWorld(run) {
@@ -352,31 +317,27 @@ const parsennCab = {
 
   buildHud(run) {
     const pb = run.pb;
-    const desk = el('div', 'pb-desk'); desk.hidden = true;
-    const card = el('div', 'pb-card');
-    const top = el('div', 'pb-top');
-    const limit = el('div', 'pb-limit', '36');
-    const sp = el('div'); const speed = el('div', 'pb-speed', '0'); sp.append(speed, el('div', 'pb-unit', 'km/h'));
-    const lever = el('div', 'pb-lever');
-    const lv = el('div', 'pb-lv');
-    const gauge = el('div', 'pb-gauge'); const fill = el('i'); gauge.append(fill);
-    lever.append(lv, gauge);
-    top.append(limit, sp, lever);
-    const rows = el('div', 'pb-rows');
-    const row = (label, minor = false) => { const k = el('span', minor ? 'pb-minor' : null, tr(label)), v = el('span', minor ? 'pb-minor' : null); rows.append(k, v); return v; };
-    // (a phone held across: the minor rows and the tags step aside for the touch buttons)
-    const r = { board: row('Stop board'), next: row('Next limit'), clock: row('Clock', true), due: row('Due'), doors: row('Doors', true), score: row('Score', true) };
-    r.board.classList.add('pb-board');
-    const tags = el('div', 'pb-tags');
-    const tag = (text) => { const t = el('span', 'pb-tag', tr(text)); tags.append(t); return t; };
-    const tg = { brake: tag('Brake'), emergency: tag('Emergency brake'), timelapse: tag('Time-lapse ×4') };
-    card.append(top, rows, tags);
-    desk.append(card);
-    const pop = el('div', 'pb-pop');
-    const fade = el('div', 'pb-fade');
-    document.body.append(desk, pop, fade);
-    run.cleanups.push(() => { desk.remove(); pop.remove(); fade.remove(); });
-    pb.hud = { desk, limit, speed, lv, gauge, fill, r, tg, pop, fade, sig: {} };
+    // the desk: the speed and its limit, the clock and when the train is due; the lever; the stop board and the next limit, the nearer first
+    const panel = missionPanel(run, { mult: false, stats: [{ id: 'speed', label: 'km/h' }, { id: 'limit', label: 'limit' }, { id: 'clock', label: 'Clock' }, { id: 'due', label: 'dep.' }], rows: [{ id: 'lever', label: 'Lever', tone: 'ok' }], road: 2, hidden: true });
+    const fade = el('div');
+    fade.style.cssText = 'position:fixed;inset:0;z-index:9;background:#000;pointer-events:none;opacity:0'; // (the change at Höhenweg: the displays stay)
+    document.body.append(fade);
+    run.cleanups.push(() => fade.remove());
+    pb.hud = { panel, fade };
+  },
+  renderDesk(run, dt, d) {
+    const { panel } = run.pb.hud, line = driveLine(d), limit = driveLimit(d), kmh = Math.round(d.v * 3.6), tt = d.timetable[d.k], start = d.phase === 'boarding' || d.phase === 'ready';
+    const togo = toBoard(d), near = Math.abs(togo), next = nextLimit(line.limits, d.s, line.topKmh), braked = run.pb.input.brake || d.emergency;
+    const board = { sign: '■', tone: near < 10 ? 'gold' : '', text: 'Stop board', far: `${near < 1 ? `${Math.round(near * 100)} cm` : near < 10 ? `${near.toFixed(1)} m` : `${Math.round(togo)} m`}${togo < 0 ? ` ${tr('past')}` : ''}` };
+    const ahead = next ? { sign: String(next.kmh), tone: 'bad', text: 'Next limit', far: `${Math.round(next.from - d.s)} m` } : null;
+    const doors = d.doors === 'open' ? { sign: '⇆', tone: 'warn', text: `${tr('Doors')} ${tr('open')}`, far: `${d.aboard}/${line.section.passengers}` } : null;
+    panel.update(dt, {
+      points: driveScore(d), road: [doors, ...(ahead && next.from - d.s < togo ? [ahead, board] : [board, ahead])].filter(Boolean),
+      rows: { lever: { f: d.lever, tone: braked ? 'bad' : 'ok', label: braked ? 'Brake' : 'Lever', text: `${Math.round(d.lever * 100)} % → ${Math.round(d.lever * line.topKmh)} km/h` } },
+      stats: { speed: { text: String(kmh), tone: kmh > limit + PB.tolerance ? 'bad' : '' }, limit: String(limit), clock: fmtClock(d.t), due: fmtClock(start ? tt.depart : tt.arrive) }
+    });
+    const label = panel.root.querySelector('.hud-stat:last-child > span'), what = tr(start ? 'dep.' : 'arr.');
+    if (label.textContent !== what) label.textContent = what;
   },
 
   /** The first input starts the clock (the controllers never see the cab's keys, so js/missions.js would not notice) */
@@ -395,14 +356,13 @@ const parsennCab = {
     run.state.drive = createDrive(pb.lines);
     Object.assign(pb.input, { up: false, down: false, brake: false });
     pb.hold.up = pb.hold.down = 0;
-    pb.fadeOut = 0; pb.popT = 0; pb.lastK = 0;
+    pb.fadeOut = 0; hudHush(); pb.lastK = 0;
     pb.active = true;
     pb.cab.visible = true;
-    pb.hud.desk.hidden = false;
+    pb.hud.panel.root.hidden = false;
     // the walker waits at the valley station, out of sight
     const ent = cm.getActiveEntity();
     if (ent?.mesh) { pb.walker = ent.mesh; ent.mesh.visible = false; }
-    document.body.classList.add('pb-cab');
     const cs = run.hooks.cameraSystem;
     cs.resetOrbit?.(); if (cs) cs.orbitPitchOffset = 0;
   },
@@ -413,7 +373,6 @@ const parsennCab = {
     if (pb.walker) pb.walker.visible = true;
     pb.active = false;
     run.audio.audio?.setCabin?.(0);
-    document.body.classList.remove('pb-cab');
     run.hooks.cameraSystem?.resetForTeleport?.();
   },
 
@@ -439,11 +398,7 @@ const parsennCab = {
   },
 
   flash(run, text, bad = false) {
-    const H = run.pb.hud;
-    H.pop.textContent = tr(text);
-    H.pop.classList.toggle('bad', bad);
-    H.pop.classList.add('is-on');
-    run.pb.popT = 2.2;
+    hudSay(text, bad ? 'bad' : 'gold', 2.2);
   },
 
   update(run, ctx, dt) {
@@ -498,7 +453,7 @@ const parsennCab = {
     const pb = run.pb, d = run.state?.drive, H = pb.hud;
     if (!pb.active || !d) { pb.cab.visible = false; return; }
     // --- the camera in the cab
-    const c = pb.ctrls[d.k], line = driveLine(d);
+    const c = pb.ctrls[d.k];
     const front = clamp(d.s, 0, c.runLen + PB.buffer) + 0.3 + c.trainLength;
     const eyeS = Math.min(front - EYE.back, c.paths[0].len - EYE.back);
     const P = c.at(0, eyeS, pb.P);
@@ -531,33 +486,9 @@ const parsennCab = {
     if (d.phase === 'change') fade = clamp(d.changeT / (PB.fade * 0.5), 0, 1);
     else if (pb.fadeOut > 0) { pb.fadeOut = Math.max(0, pb.fadeOut - dt / 0.8); fade = pb.fadeOut; }
     H.fade.style.opacity = String(fade);
-    if (pb.popT > 0) { pb.popT -= dt; if (pb.popT <= 0) H.pop.classList.remove('is-on'); }
     // --- the desk
-    H.desk.hidden = run.phase === 'done' || run.phase === 'failed' || run.phase === 'aborted';
-    const set = (node, key, text) => { if (H.sig[key] !== text) { H.sig[key] = text; node.textContent = text; } };
-    const limit = driveLimit(d), kmh = Math.round(d.v * 3.6);
-    set(H.limit, 'limit', String(limit));
-    set(H.speed, 'speed', String(kmh));
-    H.speed.classList.toggle('is-over', kmh > limit + PB.tolerance);
-    set(H.lv, 'lever', `${tr('Lever')} ${Math.round(d.lever * 100)} %\n→ ${Math.round(d.lever * line.topKmh)} km/h`);
-    H.lv.style.whiteSpace = 'pre-line';
-    H.fill.style.height = `${Math.round(d.lever * 100)}%`;
-    H.gauge.classList.toggle('is-brake', pb.input.brake || d.emergency);
-    const togo = toBoard(d);
-    const near = Math.abs(togo);
-    set(H.r.board, 'board', `${near < 1 ? `${Math.round(near * 100)} cm` : near < 10 ? `${near.toFixed(1)} m` : `${Math.round(togo)} m`}${togo < 0 ? ` ${tr('past')}` : ''}`);
-    H.r.board.classList.toggle('is-near', Math.abs(togo) < 10);
-    const next = nextLimit(line.limits, d.s, line.topKmh);
-    set(H.r.next, 'next', next ? `${next.kmh} km/h ${tr('in')} ${Math.round(next.from - d.s)} m` : '—');
-    set(H.r.clock, 'clock', fmtClock(d.t));
-    const tt = d.timetable[d.k];
-    const due = d.phase === 'boarding' || d.phase === 'ready' ? `${tr('dep.')} ${fmtClock(tt.depart)}` : `${tr('arr.')} ${fmtClock(tt.arrive)}`;
-    set(H.r.due, 'due', due);
-    set(H.r.doors, 'doors', `${tr(d.doors === 'open' ? 'open' : 'closed')} · ${d.aboard}/${line.section.passengers}`);
-    set(H.r.score, 'score', String(driveScore(d)));
-    H.tg.brake.classList.toggle('is-on', pb.input.brake && !d.emergency);
-    H.tg.emergency.classList.toggle('is-warn', d.emergency);
-    H.tg.timelapse.classList.toggle('is-on', d.timelapse);
+    H.panel.root.hidden = !live(run);
+    parsennCab.renderDesk(run, dt, d);
   }
 };
 
