@@ -10,8 +10,11 @@ import {
   RHB_DRIVE, createRhbDrive, rhbDriveStep, rhbLimitAt, rhbDriveScore, FUN_TEXT
 } from './missions-data-fun.js';
 import { el } from './dom.js';
+import { msg } from './messages.js';
+import { hudPanel, hudSay, missionPanel, setText } from './hud-kit.js';
 
 // js/missions-fun.js
+// (hud-kit)
 // The runtime of the fun missions (js/missions-data-fun.js has their definitions and the games' pure logic):
 // js/missions.js merges FUN_FEATURES into its features, a mission asks for one by def.features.
 //  - headbang: an interior (a music venue, VENUES: the BOX's metal band; the Bolgenschanze's DJ is js/missions-apres.js's) built once
@@ -24,55 +27,25 @@ import { el } from './dom.js';
 //  - rhbDriver: the train the rhb mode drives (js/rhb.js takeOver), set at Davos Wolfgang; the HUD's speed, limit and
 //    timetable.
 // The keys are taken in the mission's capture listener (they never reach the walking pedestrian); on touch screens
-// the games have their own buttons and drag on the view.
+// the register's buttons beat and send, the cabin has a pad of its own and drags on the view.
 
 const INTERIOR_LIFT = 400; // m: the interiors float this high above their door (out of sight of the town)
 
 // --- Shared: styles, geometry, people ---------------------------------------------------------------------------------
 const STYLE = `
-.fun-hud{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;font-family:Inter,system-ui,sans-serif;color:#fff;width:min(560px,calc(100vw - 24px))}
-.fun-hud[hidden]{display:none}
-.fun-hud .panel{pointer-events:auto}
-.fun-card{background:rgba(10,12,20,.78);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:8px 12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
-.fun-row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
-.fun-big{font-size:26px;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums}
-.fun-sub{font-size:13px;opacity:.85;font-variant-numeric:tabular-nums}
-.fun-btn{pointer-events:auto;border:0;border-radius:999px;padding:14px 28px;font:800 18px Inter,system-ui,sans-serif;color:#fff;background:linear-gradient(180deg,#ff4fd8,#a21cff);box-shadow:0 6px 18px rgba(162,28,255,.45);touch-action:manipulation;user-select:none;-webkit-user-select:none}
-.fun-btn:active,.fun-btn.is-pressed{transform:scale(.96);filter:brightness(1.2)}
-.fun-lane{position:relative;width:100%;height:46px;border-radius:12px;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.1));border:1px solid rgba(255,255,255,.15);overflow:hidden}
-.fun-lane-hit{position:absolute;left:18%;top:4px;bottom:4px;width:4px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 12px #ff4fd8}
-.fun-lane-note{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#ff4fd8 55%,#7a0bd1);box-shadow:0 0 10px rgba(255,79,216,.8)}
-.fun-lane-note.is-off{background:radial-gradient(circle at 35% 35%,#fff,#3fd6ff 55%,#0b5ad1);box-shadow:0 0 10px rgba(63,214,255,.8)}
-.fun-lane-note.is-hit{opacity:0}
-.fun-lane-note.is-miss{background:#555;box-shadow:none;opacity:.6}
-.fun-judge{font:900 28px Inter,system-ui,sans-serif;letter-spacing:.06em;text-shadow:0 2px 14px rgba(0,0,0,.6);height:34px;transition:transform .08s}
-.fun-judge.perfect{color:#ffe14f}.fun-judge.good{color:#7dffb0}.fun-judge.miss,.fun-judge.off{color:#ff6b6b}
-.fun-judge.pop{transform:scale(1.25)}
-.fun-queue{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.fun-group{pointer-events:auto;min-width:58px;border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:6px 8px;background:rgba(10,12,20,.8);color:#fff;font:700 13px Inter,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:2px;touch-action:manipulation}
-.fun-group b{font-size:20px}
-.fun-group kbd{font:600 10px Inter,system-ui,sans-serif;opacity:.7}
-.fun-group .dots{letter-spacing:2px;color:#3fd6ff}
-.fun-toggle{pointer-events:auto;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 14px;background:rgba(10,12,20,.8);color:#fff;font:700 13px Inter,system-ui,sans-serif}
-.fun-next{display:flex;align-items:center;gap:6px}
-.fun-next-grid{display:inline-grid;gap:2px}
-.fun-next-grid span{width:12px;height:12px;border-radius:2px;background:rgba(255,255,255,.08)}
-.fun-pad{min-width:52px;min-height:44px;font-size:20px;touch-action:manipulation}
-.fun-send{padding:10px 20px;font-size:15px;background:linear-gradient(180deg,#2fb3ff,#0a6fd1);box-shadow:0 6px 18px rgba(10,111,209,.45)}
-.fun-flash{color:#ffe14f;font-weight:800;min-height:18px}
-.fun-rhb{position:fixed;right:16px;top:132px;z-index:40;font-family:Inter,system-ui,sans-serif;color:#fff;display:flex;gap:10px;align-items:stretch;pointer-events:none}
-.fun-rhb[hidden]{display:none}
-.fun-limit{width:58px;height:58px;border-radius:50%;background:#fff;border:7px solid #d4001a;color:#111;display:flex;align-items:center;justify-content:center;font:900 20px Inter,system-ui,sans-serif;box-sizing:border-box}
-.fun-speed{font:800 30px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
-.fun-speed.is-over{color:#ff5b5b}
-.fun-rhb table{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
-.fun-rhb td{padding:1px 6px;white-space:nowrap}
-.fun-rhb tr.is-next td{color:#ffe14f;font-weight:700}
-.fun-rhb tr.is-done td{opacity:.6}
-body.fun-indoor #touch-controls,body.fun-indoor .gta-prompt,body.fun-indoor .touch-use,body.fun-indoor .mission-prompt{display:none!important}
-body.fun-indoor:not(.touch-enabled) .fun-hud{bottom:var(--keybar-clear,54px)}
-@media (max-width:640px){body.fun-indoor .hud-bottom-right,body.fun-indoor .hud-bottom-left{visibility:hidden}}
-@media (max-width:640px){.fun-hud{bottom:10px}.fun-big{font-size:21px}.fun-btn{padding:16px 34px}.fun-rhb{left:8px;right:auto;bottom:auto;top:calc(env(safe-area-inset-top,0px) + 150px);transform:scale(.88);transform-origin:top left}}
+.fun-rhythm { width: 100%; }
+.fun-lane { position: relative; height: 40px; border-radius: var(--r-ctl); background: var(--well); overflow: hidden; } .is-short .fun-lane { height: 34px; }
+.fun-lane-hit { position: absolute; left: 18%; top: 3px; bottom: 3px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; }
+.fun-lane-note { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--taxi); } .fun-lane-note.is-off { background: var(--info); }
+.fun-lane-note.is-hit { opacity: 0; } .fun-lane-note.is-miss { background: var(--text-3); }
+.fun-judge { height: 24px; margin-bottom: 4px; font-size: var(--t-4); font-weight: 750; line-height: 24px; text-align: center; transition: transform 0.08s; } .fun-judge.is-wait { font-size: var(--t-2); font-weight: 650; } .fun-judge.pop { transform: scale(1.2); }
+.fun-judge.perfect { color: var(--taxi); } .fun-judge.good { color: var(--ok); } .fun-judge.miss, .fun-judge.off { color: var(--bad); }
+.fun-next { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--t-1); font-weight: 600; color: var(--text-2); } .fun-next > b { color: var(--text); } .is-compact .fun-next { flex: 1 1 100%; min-height: 0; }
+.fun-next-grid { display: inline-grid; gap: 2px; } .fun-next-grid span { width: 9px; height: 9px; border-radius: 2px; background: var(--well); }
+.fun-pad { display: none; } .touch-enabled .fun-pad { display: grid; grid-template-columns: repeat(4, 1fr) 1.6fr; gap: 6px; width: 100%; } .fun-pad > .hud-pick { min-height: 48px; font-size: 18px; } .fun-pad > .hud-pick:last-child { font-size: var(--t-2); font-weight: 650; }
+body.fun-indoor .gta-prompt, body.fun-indoor .touch-use, body.fun-indoor .mission-prompt { display: none !important; }
+body.fun-indoor.is-compact .hud-bottom-right, body.fun-indoor.is-compact .hud-bottom-left { visibility: hidden; }
+/* (a phone held across: between the thumbs at the foot) */
 `;
 
 function addStyle(run) {
@@ -745,34 +718,23 @@ const HEADBANG_FEATURE = {
   setup(run) {
     addStyle(run);
     const venue = VENUES[run.def.venue];
-    const hud = el('div', 'fun-hud');
+    const panel = missionPanel(run, { stats: [{ id: 'streak', label: msg('Streak', 'Serie') }, { id: 'left', label: 'Time' }], hidden: true });
+    const hud = hudPanel(run, 'dock', 'act', 'fun-rhythm'), judge = el('div', 'fun-judge'), lane = el('div', 'fun-lane');
     hud.hidden = true;
-    const card = el('div', 'fun-card');
-    const score = el('div', 'fun-big', '0');
-    const sub = el('div', 'fun-sub', '');
-    const row = el('div', 'fun-row'); row.append(score, sub); card.append(row);
-    const judge = el('div', 'fun-judge', '');
-    const lane = el('div', 'fun-lane');
     lane.append(el('span', 'fun-lane-hit'));
     const notes = [];
     for (let i = 0; i < 14; i++) { const n = el('span', 'fun-lane-note'); n.hidden = true; lane.append(n); notes.push(n); }
-    const bang = el('button', 'fun-btn', venue.button);
-    bang.type = 'button';
-    run.listen(bang, 'pointerdown', (e) => { e.preventDefault(); bang.classList.add('is-pressed'); HEADBANG_FEATURE.tap(run, e.timeStamp); });
-    run.listen(bang, 'pointerup', () => bang.classList.remove('is-pressed'));
-    hud.append(judge, card, lane, bang);
-    document.body.append(hud);
-    run.cleanups.push(() => hud.remove());
+    hud.append(judge, lane);
     // a tap on the view counts too (touch screens)
     const canvas = document.getElementById('canvas-container');
     run.listen(canvas, 'pointerdown', (e) => { if (e.pointerType === 'touch' && run.hb?.interior) HEADBANG_FEATURE.tap(run, e.timeStamp); });
-    run.hb = { venue, rhythm: run.def.rhythm, hud, score, sub, judge, lane, notes, interior: null, band: null, fx: {}, rigs: [], player: null, t0: 0, nodAt: -1e9, cheerAt: -1e9, lastJudge: null };
+    run.hb = { venue, rhythm: run.def.rhythm, hud, panel, judge, lane, notes, interior: null, band: null, fx: {}, rigs: [], player: null, t0: 0, nodAt: -1e9, cheerAt: -1e9, lastJudge: null };
   },
   reset(run) {
     const hb = run.hb;
     hb.interior?.dispose(); hb.interior = null;
     hb.band?.dispose(); hb.band = hb.venue.band(run.hooks.audio, hb.rhythm);
-    hb.hud.hidden = true;
+    hb.hud.hidden = hb.panel.root.hidden = true;
     hb.offKeys?.(); hb.offKeys = null;
     hb.rigs = []; hb.player = null; hb.lastJudge = null;
     run.state.game = null; run.state.inside = false;
@@ -801,11 +763,11 @@ const HEADBANG_FEATURE = {
     hb.player = add(venue.playerRig(), 0, sz + 1.9, Math.PI, 0, 'player');
     for (const r of hb.rigs) r.rig.reset(r.x, r.z, r.yaw, ground(r.y));
     hb.ground = ground;
-    hb.hud.hidden = false;
-    // the beat in the key bar and on the gamepad's A (the keys themselves: key() below; the touch screens tap the button)
+    hb.hud.hidden = hb.panel.root.hidden = false;
+    // the beat in the key bar and on the gamepad's A (the keys themselves: key() below)
     hb.offKeys?.();
     const hbJump = run.button('up', null); // (the gamepad's A is the mission's now: no jump, js/gamepad-controls.js)
-    const hbLayer = run.actions([{ id: 'beat', label: run.def.stepTitle, keys: ['Space', 'KeyJ', 'KeyK', 'Enter'], kbd: ['Space', 'J', 'K'], keyboard: false, pad: 'a', touch: false, run: () => HEADBANG_FEATURE.tap(run) }]);
+    const hbLayer = run.actions([{ id: 'beat', role: 'act', kind: 'hold', label: run.def.stepTitle, touchLabel: venue.button, glyph: '♪', kbd: ['Space', 'J', 'K'], keyboard: false, run: (on) => { if (on) HEADBANG_FEATURE.tap(run); } }]);
     hb.offKeys = () => { hbLayer(); hbJump(); };
     hb.t0 = performance.now() + 1400; // (the fade, a breath, then the count-in)
     run.state.game = createHeadbang(hb.rhythm);
@@ -899,13 +861,11 @@ const HEADBANG_FEATURE = {
         n.className = `fun-lane-note${g.chart[i].beat % 1 ? ' is-off' : ''}${st === 1 || st === 2 ? ' is-hit' : st === 3 ? ' is-miss' : ''}`;
       }
       for (; k < hb.notes.length; k++) hb.notes[k].hidden = true;
-      const sc = g.score.toLocaleString('en-US');
-      if (hb.score.textContent !== sc) hb.score.textContent = sc;
-      const left = Math.max(0, rhythm.length - Math.max(0, t));
-      const line = t < 0 ? venue.countIn : FUN_TEXT.streak(headbangMultiplier(g.combo), g.combo, Math.ceil(left));
-      if (hb.sub.textContent !== line) hb.sub.textContent = line;
+      const left = Math.ceil(Math.max(0, rhythm.length - Math.max(0, t)));
+      hb.panel.update(dt, { points: g.score, mult: headbangMultiplier(g.combo), stats: { streak: String(g.combo), left: `${left} s` } });
+      if (t < 0) { hb.judge.className = 'fun-judge is-wait'; setText(hb.judge, venue.countIn); } else if (!g.last && hb.judge.textContent === venue.countIn) setText(hb.judge, '');
     }
-    if (run.phase === 'done' || run.phase === 'failed') hb.hud.hidden = true;
+    if (run.phase === 'done' || run.phase === 'failed') hb.hud.hidden = hb.panel.root.hidden = true;
   }
 };
 
@@ -997,23 +957,19 @@ const GONDOLA_FEATURE = {
   ownControls: (run) => !!run.gp?.interior,
   setup(run) {
     addStyle(run);
-    const hud = el('div', 'fun-hud');
-    hud.hidden = true;
-    const card = el('div', 'fun-card');
-    const big = el('div', 'fun-big', '0');
-    const sub = el('div', 'fun-sub', '');
-    const next = el('div', 'fun-next');
-    const row = el('div', 'fun-row'); row.append(big, sub, next); card.append(row);
-    const flash = el('div', 'fun-flash', '');
-    const pad = el('div', 'fun-row');
-    const btn = (label, fn, cls = 'fun-toggle') => { const b = el('button', cls, label); b.type = 'button'; run.listen(b, 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }); return b; };
-    pad.append(
-      btn('◀', () => GONDOLA_FEATURE.act(run, 'left'), 'fun-toggle fun-pad'), btn('⟳', () => GONDOLA_FEATURE.act(run, 'rotate'), 'fun-toggle fun-pad'),
-      btn('▼', () => GONDOLA_FEATURE.act(run, 'drop'), 'fun-toggle fun-pad'), btn('▶', () => GONDOLA_FEATURE.act(run, 'right'), 'fun-toggle fun-pad'),
-      btn('Send cabin', () => GONDOLA_FEATURE.act(run, 'depart'), 'fun-btn fun-send'));
-    hud.append(flash, card, pad);
-    document.body.append(hud);
-    run.cleanups.push(() => hud.remove());
+    // (the points, the cabin and what comes next at the top; the pad in the dock, on a touch screen only)
+    const panel = missionPanel(run, { mult: false, stats: [{ id: 'aboard', label: msg('Aboard', 'An Bord') }, { id: 'left', label: 'Time' }], rows: [{ id: 'fill', label: msg('Cabin', 'Gondel'), tone: 'gold' }], hidden: true });
+    const next = el('div', 'hud-own fun-next'), pad = hudPanel(run, 'dock', 'act', 'fun-pad');
+    panel.root.append(next);
+    pad.hidden = true;
+    for (const [label, what, name] of [['◀', 'left', 'Move'], ['⟳', 'rotate', 'Turn'], ['▼', 'drop', 'Drop'], ['▶', 'right', 'Move right'], ['Send cabin', 'depart', '']]) {
+      const b = el('button', 'hud-pick', label);
+      b.type = 'button';
+      if (name) b.setAttribute('aria-label', name);
+      run.listen(b, 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); GONDOLA_FEATURE.act(run, what); });
+      pad.append(b);
+    }
+    const hud = { set hidden(v) { panel.root.hidden = pad.hidden = v; } };
     // swipes on the view: sideways moves (a cell every 36 px), down drops, a tap turns
     const canvas = document.getElementById('canvas-container');
     let sw = null;
@@ -1031,7 +987,7 @@ const GONDOLA_FEATURE = {
       else if (!sw.used && Math.hypot(dx, dy) < 10 && performance.now() - sw.t < 300) GONDOLA_FEATURE.act(run, 'rotate');
       sw = null;
     });
-    run.gp = { hud, big, sub, next, flash, interior: null, parts: {}, rigs: new Map(), blips: new Blips(run.hooks.audio), startIn: 0, sig: '' };
+    run.gp = { hud, panel, next, interior: null, parts: {}, rigs: new Map(), blips: new Blips(run.hooks.audio), startIn: 0, sig: '' };
   },
   reset(run) {
     const gp = run.gp;
@@ -1089,10 +1045,7 @@ const GONDOLA_FEATURE = {
       if (ev.type === 'lock') gp.blips.thud(0.7);
       if (ev.type === 'depart') {
         gp.blips.tone(660, 0.25, { type: 'triangle', vol: 0.1, slide: 1.5 });
-        gp.flash.textContent = FUN_TEXT.cabinGone(ev);
-        gp.flash.style.color = ev.points >= 200 ? '#7dffb0' : ev.points > 0 ? '#ffe14f' : '#ff6b6b';
-        clearTimeout(gp.flashTimer);
-        gp.flashTimer = setTimeout(() => { gp.flash.textContent = ''; }, 3500);
+        hudSay(FUN_TEXT.cabinGone(ev), ev.points >= 200 ? 'ok' : ev.points > 0 ? 'gold' : 'bad', 3.5);
       }
     }
   },
@@ -1174,20 +1127,20 @@ const GONDOLA_FEATURE = {
     const d = Math.max(3.4, (GONDOLA.cols * CELL + 1.0) / 2 / (tanV * cam.aspect), (GONDOLA.rows * CELL + 1.2) / 2 / tanV / 0.62);
     gp.interior.camera(cam, { x: 0, y: d * 0.96, z: d * 0.27 + 0.2 }, { x: 0, y: 0, z: -0.75 });
     // the HUD
-    const score = String(gondolaScore(g));
-    if (gp.big.textContent !== score) gp.big.textContent = score;
     const now = gondolaCabinScore(g.grid, g.placed);
-    const line = gp.startIn > 0 ? 'The cabin comes in …' : g.departing ? 'The cabin is leaving …' : FUN_TEXT.cabinLine(gondolaPersons(g), g.cabin, now.persons, now.fill, Math.ceil(Math.max(0, GONDOLA.seconds - g.t)));
-    if (gp.sub.textContent !== line) gp.sub.textContent = line;
+    gp.panel.update(dt, {
+      points: gondolaScore(g), stats: { aboard: String(gondolaPersons(g) + now.persons), left: `${Math.ceil(Math.max(0, GONDOLA.seconds - g.t))} s` },
+      rows: { fill: { f: gp.startIn > 0 || g.departing ? 0 : now.fill, label: msg('Cabin {n}', 'Gondel {n}', { n: g.cabin }), text: gp.startIn > 0 || g.departing ? '…' : `${Math.round(now.fill * 100)} %` } }
+    });
     if (g.next !== gp.sig) {
       gp.sig = g.next;
       const def = GONDOLA_PIECES[g.next];
       const cells = rotateCells(def.cells, 0);
       const w = Math.max(...cells.map((c) => c[0])) + 1, h = Math.max(...cells.map((c) => c[1])) + 1;
       const grid = el('span', 'fun-next-grid');
-      grid.style.gridTemplateColumns = `repeat(${w}, 12px)`;
+      grid.style.gridTemplateColumns = `repeat(${w}, 9px)`;
       for (let r = h - 1; r >= 0; r--) for (let c = 0; c < w; c++) { const s = el('span'); if (cells.some((p) => p[0] === c && p[1] === r)) s.style.background = def.colour; grid.append(s); }
-      gp.next.replaceChildren(el('span', 'fun-sub', 'Next'), grid, el('span', 'fun-sub', def.label));
+      gp.next.replaceChildren(el('span', null, 'Next'), grid, el('b', null, def.label));
     }
     if (run.phase === 'done' || run.phase === 'failed') gp.hud.hidden = true;
   }
@@ -1198,30 +1151,13 @@ const GONDOLA_FEATURE = {
 // =====================================================================================================================
 const RHB_FEATURE = {
   setup(run) {
-    addStyle(run);
-    const hud = el('div', 'fun-rhb');
-    hud.hidden = true;
-    const card = el('div', 'fun-card');
-    const top = el('div', 'fun-row');
-    top.style.justifyContent = 'flex-start';
-    const limit = el('div', 'fun-limit', '60');
-    const speedBox = el('div');
-    const speed = el('div', 'fun-speed', '0');
-    const unit = el('div', 'fun-sub', 'km/h');
-    speedBox.append(speed, unit);
-    const info = el('div', 'fun-sub');
-    info.style.maxWidth = '220px';
-    top.append(limit, speedBox, info);
-    const table = el('table');
-    card.append(top, table);
-    hud.append(card);
-    document.body.append(hud);
-    run.cleanups.push(() => hud.remove());
+    // the cab: the speed, the limit, the clock against the timetable; what comes next along the line
+    const panel = missionPanel(run, { mult: false, stats: [{ id: 'speed', label: 'km/h' }, { id: 'limit', label: 'limit' }, { id: 'now', label: msg('Now', 'Jetzt') }, { id: 'due', label: msg('Due', 'Soll') }], road: 2, hidden: true });
     // the stop board at the platform: a post with a white board
     const board = mesh(shadedBoxes([[0.1, 2.6, 0.1, 0, 1.3, 0, 0x8a8f96], [0.7, 0.9, 0.06, 0, 2.6, 0, 0xffffff], [0.5, 0.5, 0.07, 0, 2.6, 0, 0xff7a00]]));
     board.visible = false;
     run.group.add(board);
-    run.rd = { hud, limit, speed, info, table, board, train: null, sig: '' };
+    run.rd = { panel, board, train: null, results: 0 };
   },
   reset(run) {
     const rd = run.rd;
@@ -1252,8 +1188,8 @@ const RHB_FEATURE = {
     rd.train = train;
     rd.line = line;
     run.state.drive = createRhbDrive(stops);
-    rd.sig = '';
-    rd.hud.hidden = false;
+    rd.results = 0;
+    rd.panel.root.hidden = false;
   },
   teardown(run) { run.rd.board.visible = false; },
   update(run, ctx, dt) {
@@ -1272,37 +1208,27 @@ const RHB_FEATURE = {
       rd.board.visible = true;
     } else rd.board.visible = false;
   },
-  after(run) {
+  after(run, ctx, dt) {
     const rd = run.rd, d = run.state.drive;
     if (!d) return;
     const kmh = Math.round(d.speed * 3.6);
     const limit = rhbLimitAt(d.sections, d.s);
-    rd.speed.textContent = String(kmh);
-    rd.speed.classList.toggle('is-over', kmh > limit + RHB_DRIVE.tolerance);
-    rd.limit.textContent = String(limit);
     // the next lower limit ahead
     let ahead = null;
     for (const sec of d.sections) if (sec.from > d.s && sec.from - d.s < 1500 && sec.kmh < limit && (!ahead || sec.from < ahead.from)) ahead = sec;
     const stop = d.timetable[d.index];
-    const parts = [];
-    if (stop) parts.push(FUN_TEXT.stopBoard(stop.name.replace('Davos ', ''), Math.round(stop.s - d.s)));
-    if (ahead) parts.push(`${ahead.kmh} km/h in ${Math.round(ahead.from - d.s)} m`);
-    if (d.phase === 'halt') parts.push(d.halt.dwell < RHB_DRIVE.dwell ? FUN_TEXT.doorsOpen(Math.ceil(RHB_DRIVE.dwell - d.halt.dwell)) : 'Doors closed: depart');
-    parts.push(FUN_TEXT.score(rhbDriveScore(d)));
-    const text = FUN_TEXT.cab(parts);
-    if (rd.info.textContent !== text) rd.info.textContent = text;
-    // the timetable: due and actual
-    const sig = `${d.index}|${d.results.length}|${Math.floor(d.t)}`;
-    if (sig !== rd.sig) {
-      rd.sig = sig;
-      const fmt = (s) => { const v = Math.max(0, Math.round(s)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
-      rd.table.replaceChildren(...d.timetable.map((st, i) => {
-        const tr = el('tr', i === d.index ? 'is-next' : i < d.index ? 'is-done' : '');
-        const r = d.results[i];
-        const actual = r ? (r.missed ? 'missed' : `${fmt(st.arrive + r.delay)} (${r.delay >= 0 ? '+' : '−'}${Math.abs(Math.round(r.delay))} s)`) : i === d.index ? FUN_TEXT.now(fmt(d.t)) : '';
-        tr.append(el('td', null, st.name.replace('Davos ', '')), el('td', null, fmt(st.arrive)), el('td', null, actual), el('td', null, r ? `${r.total} pts` : ''));
-        return tr;
-      }));
+    const road = [], fmt = (v) => { const n = Math.max(0, Math.round(v)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+    if (d.phase === 'halt') road.push({ sign: '⇆', text: d.halt.dwell < RHB_DRIVE.dwell ? FUN_TEXT.doorsOpen(Math.ceil(RHB_DRIVE.dwell - d.halt.dwell)) : 'Doors closed: depart' });
+    if (stop) road.push({ sign: '●', text: msg('Stop board {name}', 'Haltetafel {name}', { name: stop.name.replace('Davos ', '') }), far: `${Math.round(stop.s - d.s)} m` });
+    if (ahead) road.splice(ahead.from < (stop?.s ?? Infinity) && road.length ? road.length - 1 : road.length, 0, { sign: String(ahead.kmh), tone: 'bad', text: msg('Limit {v} km/h', 'Limite {v} km/h', { v: ahead.kmh }), far: `${Math.round(ahead.from - d.s)} m` });
+    rd.panel.update(dt, {
+      points: rhbDriveScore(d), road,
+      stats: { speed: { text: String(kmh), tone: kmh > limit + RHB_DRIVE.tolerance ? 'bad' : '' }, limit: String(limit), now: stop ? fmt(d.t) : null, due: stop ? { text: fmt(stop.arrive), tone: d.t > stop.arrive ? 'warn' : '' } : null }
+    });
+    // (how a stop went against the timetable, the moment it is judged)
+    if (d.results.length > rd.results) {
+      const r = d.results[rd.results++];
+      hudSay(r.missed ? 'missed' : msg('{d} s · +{n}', '{d} s · +{n}', { d: `${r.delay >= 0 ? '+' : '−'}${Math.abs(Math.round(r.delay))}`, n: r.total }), r.missed ? 'bad' : Math.abs(r.delay) < 10 ? 'ok' : 'gold', 3);
     }
     if (run.phase === 'done') rd.board.visible = false;
   }

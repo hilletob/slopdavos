@@ -16,7 +16,7 @@ import { msg } from './messages.js';
 //                 is the end
 //   the strokes   one after another, right and left: Space just as the needle comes to the mark. Long strokes on the straight,
 //                 short crossovers in the bend: the rhythm changes twice a lap
-//   the legs      every stroke costs; W (all out) pushes harder and costs far more. Empty legs push at half their strength
+//   the legs      every stroke costs; Shift (all out) pushes harder and costs far more. Empty legs push at half their strength
 //   the line      the bend carries outwards: lean in with A, but the cones of the lane stand close
 //   the pair      two metres behind the other skater there is hardly any wind; at the change the player gives way at the first
 //                 one (from the inner lane) and has the right of way at the second
@@ -237,7 +237,10 @@ export const SPEED_SKATING_MISSION = {
   rules: 2, // (another distance and another race than the old two laps alone)
   board: 'speed-skating-2',
   title: 'Speed skating: 1000 m in a pair',
-  intro: 'The Natureisbahn Davos, a natural ice rink with a 400 m track. You skate 1000 m against a rival in the other lane. Wait for the gun: a push before it is a false start. Then one stroke after another: Space just as the needle meets the mark, long strokes on the straight, short ones in the bend. Hold W to go all out, but your legs only last for part of the race. In the bend lean in with A, without touching the cones. On the back straight you change lanes: whoever comes from the outer lane has the right of way. At the first change that is your rival, and close behind him you are out of the wind.',
+  get intro() {
+    return msg('The Natureisbahn Davos, a natural ice rink with a 400 m track. You skate 1000 m against a rival in the other lane. Wait for the gun: a push before it is a false start. Then one stroke after another: Space just as the needle meets the mark, long strokes on the straight, short ones in the bend. Hold Shift to go all out, but your legs only last for part of the race. In the bend lean in with A, without touching the cones. On the back straight you change lanes: whoever comes from the outer lane has the right of way. At the first change that is your rival, and close behind him you are out of the wind.',
+      'Die Natureisbahn Davos mit ihrer 400-m-Bahn: Du läufst 1000 m gegen einen Gegner auf der anderen Bahn. Warte auf den Startschuss, wer vorher abstösst, macht einen Fehlstart. Dann Schritt um Schritt: Space genau dann, wenn der Zeiger auf der Marke ist, lange Schritte auf der Geraden, kurze in der Kurve. Mit Shift gibst du alles, aber deine Beine halten das nur einen Teil des Rennens durch. In der Kurve lehnst du dich mit A hinein, ohne die Kegel zu berühren. Auf der Gegengeraden wechselt ihr die Bahn: Wer von aussen kommt, hat Vortritt. Beim ersten Wechsel ist das dein Gegner, und dicht hinter ihm läufst du im Windschatten.');
+  },
   mode: 'person',
   season: 'winter',
   time: 'golden',

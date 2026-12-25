@@ -13,6 +13,7 @@ import { pressed } from './track-setter.js';
 import { trackMarks } from './groom-map.js';
 
 // js/missions-snowfarm.js
+// (hud-kit)
 // The runtime of Snowfarming (js/missions-data-snowfarm.js has the definitions and the pure logic; js/missions.js takes
 // SNOWFARM_FEATURES into its FEATURES):
 //   snowfarm — the Loipe's snow as one mesh along the loop (a vertex a cell of the map, closed over the seam: the snow's
@@ -379,7 +380,7 @@ const snowfarm = {
     };
     // the hold: the bed up (the big touch button, the gamepad's A, the key bar's Space); the jump button goes meanwhile
     run.button('up', null);
-    run.actions([{ id: 'work-hold', kind: 'hold', primary: true, label: 'Spread', icon: 'i-chute', keys: ['Space', 'KeyE'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => canSpread(run, cm), run: (on) => { run.work.touchHold = on; } }]);
+    run.actions([{ id: 'work-hold', role: 'act', kind: 'hold', label: 'Spread', icon: 'i-chute', keys: ['Space', 'KeyE'], kbd: ['Space'], keyboard: false, when: () => canSpread(run, cm), run: (on) => { run.work.touchHold = on; } }]);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space' || e.code === 'KeyE') run.work.keyHold = false; }, { capture: true });
     run.listen(window, 'blur', () => { run.work.keyHold = false; run.work.touchHold = false; });
     // the car and the snowcat as they were (the snowcat stays in its shed in summer): given back at the end

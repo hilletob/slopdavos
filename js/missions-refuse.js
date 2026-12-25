@@ -20,6 +20,7 @@ import { msg } from './messages.js';
 // its lift and its tailgate moving; two loaders in orange, on the step with both hands on its handles, then on foot with the bags in
 // their hands and the containers before them; the neighbour in the dressing gown with a last one; the marks on the road where the
 // tail should stand; the parked cars and those that queue up behind; the gate of the KMA. While they load, the camera looks at the tail.
+// (hud-kit)
 
 VEHICLES.garbage = buildRefuseTruck;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (t) => t * t * (3 - 2 * t);
@@ -108,7 +109,7 @@ const refuse = {
     w.tail = strip(0.16, 3.3, FAR, 0.9); run.group.add(w.tail);
     w.gate = buildGateProp(w.road); run.group.add(w.gate);
     w.hud = rescueHud(run, [{ id: 'step', label: 'On the step', colour: '#4ade80' }, { id: 'hopper', label: 'Hopper', colour: '#cfe3ff', band: [REFUSE.pressGood, 1] }, { id: 'queue', label: 'Patience behind', colour: '#ffc83d' }]);
-    run.actions([{ id: 'press', primary: true, label: 'Compact', icon: 'i-press', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: () => refuse.press(run) }], { replace: false });
+    run.actions([{ id: 'press', role: 'act', label: 'Compact', icon: 'i-press', keyboard: false, run: () => refuse.press(run) }], { replace: false });
     run.button('up', null);
     run.cleanups.push(() => closeRoad(run, false, w.zone, 1, 1e6));
     w.zone = { x: -1040, z: 1400 };

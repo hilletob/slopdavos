@@ -5,9 +5,11 @@ import { onScreen, styleOnce } from './missions-blaulicht.js';
 import { chosenFigure } from './player-figure.js';
 import { gameClock } from './game-clock.js';
 import { el } from './dom.js';
+import { setText } from './hud-kit.js';
 import { t } from './i18n.js';
 
 // js/mission-counter.js
+// (hud-kit)
 // Behind a counter: what the raclette (js/missions-raclette.js) and the Ex Bar (js/missions-exbar.js) share. A room high over
 // its door (js/missions-gastro.js Room), the player's own body seen through its eyes (its arms do the work, IK), and the guests:
 // real figures (js/mission-people.js) who come in, wait with their order over the head and a ring for their patience, wave when
@@ -16,7 +18,6 @@ import { t } from './i18n.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const UP = new THREE.Vector3(0, 1, 0);
 const _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _v = new THREE.Vector3();
-const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
 
 OUTFITS.cheesemonger ||= { ...OUTFITS.landlord, top: 0xf1ede4, legs: 0x23262c };
 OUTFITS.townBlue ||= { top: 0x2c4a6e, hem: 0.88, puff: 0.012, legs: 0x2b2e35, shoes: 0x3a2c22 };
@@ -28,16 +29,16 @@ const FOLK = [
   { model: 'f01', outfit: 'townSand', female: true, seed: 0.71 }, { model: 'm02', outfit: 'fan', seed: 0.55 }
 ];
 
+// (over the heads: whose drink it is in its own colour, the ring their patience, a party's frame)
 const CSS = `
-.cnt-layer { position: fixed; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; } .cnt-layer[hidden] { display: none; }
-.cnt-bub { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 7px; padding: 6px 11px 6px 6px; border-radius: 22px; background: rgba(250, 247, 240, 0.96); color: #221a12; font: 800 15px/1.05 system-ui, sans-serif; white-space: nowrap; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45); will-change: transform; border: 3px solid transparent; }
-.cnt-bub[hidden] { display: none; }
-.cnt-bub > i { flex: none; width: 32px; height: 32px; border-radius: 50%; background: conic-gradient(var(--r, #35b46a) calc(var(--k, 1) * 360deg), rgba(0, 0, 0, 0.13) 0); display: grid; place-items: center; }
-.cnt-bub > i > em { width: 23px; height: 23px; border-radius: 50%; background: var(--c, #ccc); font: 800 12px/23px system-ui, sans-serif; font-style: normal; text-align: center; color: #fff; box-shadow: inset 0 0 0 2px #fff; }
-.cnt-bub small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 700; opacity: 0.72; }
-.cnt-bub.is-party { border-color: var(--p); } .cnt-bub.is-late { animation: cnt-late 0.5s infinite alternate; } .cnt-bub.is-said { background: rgba(22, 24, 30, 0.86); color: #fff; padding: 7px 12px; } .cnt-bub.is-said > i { display: none; } .cnt-bub.is-said.is-good { background: #1f8a55; } .cnt-bub.is-said.is-bad { background: #a33a30; }
-@keyframes cnt-late { to { background: #ffd2c9; } }
-@media (max-width: 900px), (max-height: 520px) { .cnt-bub { font-size: 12px; gap: 5px; padding: 3px 8px 3px 3px; border-width: 2px; } .cnt-bub > i { width: 26px; height: 26px; } .cnt-bub > i > em { width: 18px; height: 18px; line-height: 18px; font-size: 10px; } .cnt-bub small { font-size: 10px; margin-top: 0; } }
+.cnt-layer { position: fixed; inset: 0; z-index: calc(var(--z-hud) - 1); pointer-events: none; overflow: hidden; } .cnt-layer[hidden] { display: none; }
+.cnt-bub { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 7px; padding: 4px 11px 4px 4px; border: 2px solid transparent; border-radius: 21px; background: var(--glass-strong); color: var(--text); font-size: var(--t-3); font-weight: 650; line-height: 1.05; white-space: nowrap; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); will-change: transform; } .cnt-bub[hidden] { display: none; }
+.cnt-bub > i { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: conic-gradient(var(--tone, var(--ok)) calc(var(--k, 1) * 360deg), var(--well) 0); }
+.cnt-bub > i > em { width: 23px; height: 23px; border-radius: 50%; background: var(--c, #ccc); color: #fff; font-size: var(--t-2); font-style: normal; font-weight: 750; line-height: 23px; text-align: center; }
+.cnt-bub small { display: block; margin-top: 2px; font-size: var(--t-1); font-weight: 600; color: var(--text-2); }
+.cnt-bub.is-party { border-color: var(--p); } .cnt-bub.is-late { animation: cnt-late 0.5s infinite alternate; } @keyframes cnt-late { to { background: #7d2119; } }
+.cnt-bub.is-said { padding: 7px 12px; border-radius: 12px; } .cnt-bub.is-said > i { display: none; } .cnt-bub.is-said.is-good { background: #14734a; } .cnt-bub.is-said.is-bad { background: #ab2f25; }
+.is-compact .cnt-bub { gap: 5px; padding: 3px 8px 3px 3px; font-size: var(--t-2); } .is-compact .cnt-bub > i { width: 28px; height: 28px; } .is-compact .cnt-bub > i > em { width: 20px; height: 20px; font-size: var(--t-1); line-height: 20px; } .is-compact .cnt-bub.is-said { padding: 5px 9px; }
 `;
 const PARTY = ['#3f8cff', '#e0567f', '#f0a020', '#8a5fd6', '#1f9d6b'];
 
@@ -140,7 +141,7 @@ export class Counter {
     if (show) { _v.set(f.x + Math.sin(f.yaw) * 0.2, this.o.y + this.high * f.rig.s, f.z + Math.cos(f.yaw) * 0.2); show = onScreen(_v, cam, 1.05); }
     if (b.hidden === !!show) b.hidden = !show;
     if (!show) return;
-    const x = clamp((_v.x * 0.5 + 0.5) * innerWidth, 60, innerWidth - 60), y = Math.max(4, (0.5 - _v.y * 0.5) * innerHeight), at = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -50%)`;
+    const x = clamp((_v.x * 0.5 + 0.5) * innerWidth, 64, innerWidth - 64), y = Math.max(4, (0.5 - _v.y * 0.5) * innerHeight), at = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -50%)`;
     if (p.place !== at) { p.place = at; b.style.transform = at; }
     const key = said ? `s${said.text}` : `${q.id}${o.text}${o.small}`;
     if (p.key !== key) {
@@ -153,15 +154,19 @@ export class Counter {
     if (said) { if ((said.s -= 1 / 60) <= 0) p.said = null; return; }
     b.classList.toggle('is-late', late);
     const k = Math.round(clamp(1 - q.wait / patience, 0, 1) * 40) / 40;
-    if (k !== p.k) { p.k = k; p.ring.style.setProperty('--k', k); p.ring.style.setProperty('--r', k > 0.55 ? '#35b46a' : k > 0.3 ? '#f0a020' : '#e0442e'); }
+    if (k !== p.k) { p.k = k; p.ring.style.setProperty('--k', k); p.ring.dataset.tone = k > 0.55 ? 'ok' : k > 0.3 ? 'gold' : 'bad'; }
   }
 }
 
-/** A gauge at a point of the picture: its bands and a needle (js/missions-raclette.js: a wheel's melt) */
-export function placeNode(node, v, cam, memo, { dx = 0, dy = 0 } = {}) {
+/** A gauge at a point of the picture: its bands and a needle (js/missions-raclette.js: a wheel's melt). `half`: px, half its
+ *  width: it stays whole inside the picture's sides, and over its foot */
+export function placeNode(node, v, cam, memo, { dx = 0, dy = 0, half = 0 } = {}) {
   const ok = onScreen(v, cam, 1.1);
   if (node.hidden === ok) node.hidden = !ok;
   if (!ok) return;
-  const at = `translate(${((v.x * 0.5 + 0.5) * innerWidth + dx).toFixed(0)}px, ${((0.5 - v.y * 0.5) * innerHeight + dy).toFixed(0)}px) translate(-50%, 0)`;
+  let x = (v.x * 0.5 + 0.5) * innerWidth + dx, y = (0.5 - v.y * 0.5) * innerHeight + dy;
+  // (a phone held across: beside the thumb's buttons)
+  if (half) { x = clamp(x, half + 6, innerWidth - half - (document.body.classList.contains('is-short') ? 280 : 6)); y = Math.min(y, innerHeight - 66); }
+  const at = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, 0)`;
   if (memo.at !== at) { memo.at = at; node.style.transform = at; }
 }

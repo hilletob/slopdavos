@@ -384,7 +384,7 @@ export const flaemmliScore = (g) => (g ? Math.max(0, Math.round(g.score)) : 0);
 export const FLAEMMLI_MISSION = {
   id: 'flaemmli-rot-liechtli',
   title: 'Flämmli in the Rot Liechtli',
-  intro: 'Evening in the Rot Liechtli, the little pub in Davos Platz, and time for a real Flämmli. Walk in and take your place at the bar. Then three rounds, all with one button (Space, Enter or a tap; hold it where it says hold): heap sugar into the espresso, drink the espresso off but leave the sugar in the cup, pour a Williams onto the sugar and light it. Now swirl the cup to keep it burning while the sugar caramelises: the flame sinks by itself and every draught from the door knocks it down, but swirl too hard and it sloshes over your fingers. Once the caramel is golden, pour it into the shot glass still burning, smother the flame with your palm before the glass gets hot, and down it. Every Flämmli narrows the windows and sways the room. Three mishaps and the landlord calls time.',
+  get intro() { return msg('Evening in the Rot Liechtli, the little pub in Davos Platz, and time for a real Flämmli. Walk in and take your place at the bar. Then three rounds, all with one button (hold it where it says hold): heap sugar into the espresso, drink the espresso off but leave the sugar in the cup, pour a Williams onto the sugar and light it. Now swirl the cup to keep it burning while the sugar caramelises: the flame sinks by itself and every draught from the door knocks it down, but swirl too hard and it sloshes over your fingers. Once the caramel is golden, pour it into the shot glass still burning, smother the flame with your palm before the glass gets hot, and down it. Every Flämmli narrows the windows and sways the room. Three mishaps and the landlord calls time.', 'Abend im Rot Liechtli, dem kleinen Pub in Davos Platz, und Zeit für ein richtiges Flämmli. Geh hinein und setz dich an die Bar. Dann folgen drei Runden, alles mit einer Taste (halten, wo «halten» steht): einen Haufen Zucker in den Espresso, den Espresso trinken, aber den Zucker im Tassli lassen, einen Williams auf den Zucker leeren und anzünden. Jetzt das Tassli schwenken, damit es weiterbrennt, während der Zucker caramelisiert: Die Flamme sinkt von selbst, und jeder Luftzug von der Tür drückt sie herunter; schwenkst du zu wild, schwappt es über die Finger. Ist das Caramel golden, leerst du es brennend ins Shotglas, erstickst die Flamme mit der Hand, bevor das Glas heiss wird, und kippst es. Jedes Flämmli macht die Fenster enger und bringt den Raum zum Schwanken. Nach drei Pannen ruft der Wirt Feierabend.'); },
   mode: 'person',
   season: null,
   time: 'evening',
@@ -419,7 +419,7 @@ export const FLAEMMLI_MISSION = {
       check(ctx, state) {
         const g = state.game;
         if (!g) return { done: false, progress: 0, text: 'Finding a place at the bar …', target: null, hint: null };
-        return { done: g.done, progress: g.log.length / FLAEMMLI.rounds, text: barRoundLine(g.round, FLAEMMLI.rounds, flaemmliScore(g), g.strikes, FLAEMMLI.strikes), target: null, hint: 'Space or the button' };
+        return { done: g.done, progress: g.log.length / FLAEMMLI.rounds, text: barRoundLine(g.round, FLAEMMLI.rounds, flaemmliScore(g), g.strikes, FLAEMMLI.strikes), target: null, hint: null };
       }
     }
   ]
@@ -604,7 +604,7 @@ export const PIZZA_MISSION = {
   id: 'pizza-heaven',
   rules: 2, board: 'pizza-heaven-2',
   title: 'The Pizza Heaven rush',
-  intro: 'Friday night at Pizza Heaven, the Pizzakurier on the Promenade, and the courier has called in sick. Get out of the van (F) and walk into the shop: top four pizzas with the toppings on the ticket, in their order (keys 1-8 or tap), quickly and without a wrong pick, and keep an eye on the oven: Space takes a pizza out, best when it is golden brown, while the next one waits for its toppings. Then take them to four addresses from the Eisstadion to Davos Dorf: park, take the box from the back of the van, carry it to the door. The heat bar falls from the moment the pizzas leave the shop, and hot pizzas pay.',
+  get intro() { return msg('Friday night at Pizza Heaven, the Pizzakurier on the Promenade, and the courier has called in sick. Get out of the van (F) and walk into the shop: top four pizzas with the toppings on the ticket, in their order quickly and without a wrong pick, and keep an eye on the oven: take a pizza out (Space), best when it is golden brown, while the next one waits for its toppings. Then take them to four addresses from the Eisstadion to Davos Dorf: park, take the box from the back of the van, carry it to the door. The heat bar falls from the moment the pizzas leave the shop, and hot pizzas pay.', 'Freitagabend im Pizza Heaven, dem Pizzakurier an der Promenade, und der Kurier hat sich krankgemeldet. Steig aus dem Lieferwagen (F) und geh in den Laden: Belege vier Pizzas mit den Zutaten auf dem Bon, in der angegebenen Reihenfolge, schnell und ohne falsche Zutat, und behalte den Ofen im Auge: Nimm eine Pizza heraus (Leertaste), am besten goldbraun, während die nächste auf ihre Zutaten wartet. Dann bring sie zu vier Adressen vom Eisstadion bis Davos Dorf: parken, die Schachtel hinten aus dem Lieferwagen nehmen und zur Tür tragen. Der Wärmebalken sinkt ab dem Moment, in dem die Pizzas den Laden verlassen, und heisse Pizzas zahlen sich aus.'); },
   mode: 'car',
   allowModes: ['car', 'person'],
   season: null,
@@ -638,7 +638,7 @@ export const PIZZA_MISSION = {
       check(ctx, state) {
         const s = state.shop;
         if (!s) return { done: false, progress: 0, text: 'Aprons on …', target: null, hint: null };
-        return { done: s.done, progress: s.results.length / PIZZA_ORDERS.length, text: msg('Pizza {n} of {of} · {pts} pts', 'Pizza {n} von {of} · {pts} Pkt.', { n: Math.min(s.order + 1, PIZZA_ORDERS.length), of: PIZZA_ORDERS.length, pts: s.score }), target: null, hint: 'Keys 1-8 or tap the toppings, in the ticket\'s order · Space: a pizza out of the oven' };
+        return { done: s.done, progress: s.results.length / PIZZA_ORDERS.length, text: msg('Pizza {n} of {of} · {pts} pts', 'Pizza {n} von {of} · {pts} Pkt.', { n: Math.min(s.order + 1, PIZZA_ORDERS.length), of: PIZZA_ORDERS.length, pts: s.score }), target: null, hint: msg('The toppings in the order of the ticket', 'Die Zutaten in der Reihenfolge auf dem Bon') };
       }
     },
     ...PIZZA_STOPS.map(pizzaDeliverObjective)

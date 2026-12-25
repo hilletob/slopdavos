@@ -154,7 +154,7 @@ class GamepadControls {
       if (closeMap) this.callbacks.onCloseMap?.();
       return;
     }
-    if (cycleCamera) this.callbacks.onCycleCamera?.(1);
+    if (cycleCamera && !slotted.some(([a]) => a.pad === 'y')) this.callbacks.onCycleCamera?.(1);
     if (revision !== this.revision) return;
     for (const [a, on] of slotted) {
       if (a.kind === 'hold') this.actions.hold(a, on);

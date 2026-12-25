@@ -5,7 +5,7 @@ import { FRAME } from './davos-frame.js';
 import { driverScreenMesh } from './bus-signs.js';
 import { buildSaloon, saloon } from './rhb-model.js';
 import { ambulanceCab } from './ambulance-interior.js';
-import { DASHES, patrol, heliPanel, tftPod, bikeDisplay, steeringWheel, t3Binnacle } from './cockpit-dashes.js';
+import { DASHES, livingScreen, suckerNavi, uprightNavi, patrol, heliPanel, tftPod, bikeDisplay, steeringWheel, t3Binnacle } from './cockpit-dashes.js';
 
 // js/cockpit.js
 // The vehicles seen from the driver's seat (the camera preset 'pov', js/cameras.js): the interior around the eye — the
@@ -435,6 +435,7 @@ function buildCabin(c, kit) {
     if (d.police) patrol(d);
     S.frame();
   } else t3Board(d);
+  uprightNavi(d);
 
   // the steering column and its stalks (the wheel itself turns: a part); a train's desk has none
   const Wh = c.wheel;
@@ -581,10 +582,15 @@ function t3Board(d) {
   // (it stands clear of the dash: its foot)
   const podLow = P.at[1] - (P.height / 2 + 0.01 * k) * Math.cos(P.tilt);
   if (podLow > D.top + 0.015) S.box(0.3 * k, podLow - D.top + 0.06, 0.12 * k, ex, (podLow + D.top) / 2 + 0.01, P.at[2] + 0.07 * k, t.dash);
-  // the dash's face: the radio with its lit display, the glovebox
-  const fz = D.edge - 0.004, fy = D.top - 0.075;
-  S.box(0.2, 0.06, 0.012, 0, fy - 0.06, fz, FACE);
-  S.box(0.085, 0.022, 0.006, 0.035, fy - 0.058, fz - 0.007, 0x2c8f9c, { lamp: LAMP.BACKLIGHT });
+  // the dash's face: the radio with its lit display right under the lip, in sight over the wheel, the glovebox
+  const fz = D.edge - 0.004, fy = D.top - 0.075, ry = fy + 0.017;
+  S.box(0.2, 0.056, 0.012, 0, ry, fz, FACE);
+  S.box(0.112, 0.032, 0.004, 0.0, ry, fz - 0.007, 0x0a0b0d);
+  for (const x of [-0.082, 0.082]) S.frame(faceFrame(x, ry, fz - 0.006)).disc(0, 0, 0.013, 0.004, 0x2a2c30, 0, 16).disc(0, 0, 0.009, 0.007, 0x8a8f94, 0, 14).frame(); // (volume, tuning)
+  S.frame(faceFrame(0, ry, fz - 0.0095));
+  livingScreen(d, 'radio', 0, 0, 0.104, 0.025, 0.0004);
+  S.frame();
+  suckerNavi(d, 0.045, c.screen.y0 + 0.07, c.screen.z0 - 0.17);
   t3Dash(S, c, t, fy, fz);
   S.box(0.4, 0.15, 0.008, -ex, fy - 0.14, fz, t.pad);
 }
@@ -794,8 +800,8 @@ const kit = { Sculpt, dial, needle, readout, wheel, faceFrame, LAMP, CLUSTER_DRO
  * matrices are set (js/main.js); release() takes the interior away at once (js/gta-takeover.js calls it through
  * entity.cockpitView before it changes the car's body).
  */
-export function createCockpits({ controllerManager: cm, cameraSystem, lights = null, clock = null }) {
-  // (`clock`: js/game-clock.js, for the clocks on the dashboards)
+export function createCockpits({ controllerManager: cm, cameraSystem, lights = null, clock = null, screens = null }) {
+  // (`clock`: js/game-clock.js, for the clocks on the dashboards; `screens`: js/cockpit-screens.js, the navigation and the radio)
   // (`lights`: the sun and the sky. A cabin takes its light from them alone: the street lamps and headlamps round the
   // car, real lights on the desktop, would shine on the dash as if the car had no roof)
   if (lights) cockpitMaterial().lightsNode = new THREE.LightsNode().setLights(lights);
@@ -826,7 +832,7 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
     }
     const paint = made.paint ? { ...made.paint, attribute: objects[made.paint.part].geometry.attributes.color } : null;
     if (paint) paint.attribute.setUsage(THREE.DynamicDrawUsage);
-    return { root, moving, numbers, placed, aspect: 0, paint, tint: null };
+    return { root, moving, numbers, placed, aspect: 0, paint, tint: null, screens: objects.filter((o) => o.userData.screen) };
   }
   // the bonnet and the mirrors in the body's paint (linear [r, g, b]): the shading of each vertex is kept
   function tint(view, rgb) {
@@ -881,7 +887,7 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
   function update(dt) {
     const entity = cm.getActiveEntity(), spec = wanted(entity);
     if (shown && (shown.spec !== spec || shown.entity !== entity)) release();
-    if (!spec) return;
+    if (!spec) { screens?.update(dt, null); return; }
     if (!shown) show(spec, entity);
     // (what stands elsewhere on a screen held upright)
     const aspect = cameraSystem.camera.aspect;
@@ -915,9 +921,10 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
     lampsA.value.set(night * BACKLIGHT, (s?.y || 0) * TELLTALE, (s?.z || 0) * TELLTALE, cm.highBeam && night > 0.01 ? TELLTALE : 0);
     lampsB.value.set(spec.beacon?.(entity) ? TELLTALE : 0, night > 0.01 ? TELLTALE * 0.5 : 0, 2.2, (spec.dark ? 1 : night) * SALOON_LIGHT);
     cabinLight.value = 0.3 - 0.26 * (spec.dark ? 1 : night);
+    screens?.update(dt, shown.view.screens, night, aspect);
   }
 
-  const api = { update, release, get shown() { return shown ? shown.spec : null; }, views };
+  const api = { update, release, get shown() { return shown ? shown.spec : null; }, get screens() { return shown ? shown.view.screens : null; }, views };
   for (const entity of Object.values(cm.entities)) entity.cockpitView = api;
   // (the modes whose entity keeps its body: where the eye sits and what goes out of its way)
   for (const [mode, mount] of MOUNTS) {

@@ -8,24 +8,37 @@ import { styleOnce } from './missions-blaulicht.js';
 import { orePoints } from './missions-data-mine-ore.js';
 import { live } from './police-kit.js';
 import { msg } from './messages.js';
-import { t } from './i18n.js';
 import { el } from './dom.js';
+import { hudPanel, meter, setText } from './hud-kit.js';
+import { t } from './i18n.js';
 
 // js/missions-mine-ride.js
 // The ride on the ore cart, drawn (js/missions-data-mine-ride.js has the track and the rules): the old haulage gallery swept
 // along the track, the lake hall and the hall of the waterfall on their trestles, the beams, the forks, the ore on the
-// walls, the cart with the player in it; what comes next stands big in the middle of the picture.
+// walls, the cart with the player in it; what comes next stands big over the hands (Cue, the tour's too).
+// (hud-kit)
 
-// (the big word is the tour's too)
-export const CUE_CSS = `
-.mi-cue { position: fixed; left: 50%; top: 25%; transform: translateX(-50%); z-index: 12; display: flex; flex-direction: column; align-items: center; gap: 2px; width: max-content; white-space: nowrap; pointer-events: none; color: #fff; font: 900 30px/1 system-ui, sans-serif; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75); opacity: 0; transition: opacity 0.12s; } .mi-cue.is-on { opacity: 1; }
-.mi-cue > i { font: 900 74px/0.9 system-ui, sans-serif; font-style: normal; color: var(--c, #ffd45e); } .mi-cue.is-now > i { animation: mi-cue 0.28s infinite alternate; } @keyframes mi-cue { to { transform: scale(1.18); } } .mi-cue.is-ok { opacity: 0.45; }
-@media (max-width: 560px) and (min-height: 521px) { .mi-cue { top: 31%; font-size: 24px; } .mi-cue > i { font-size: 56px; } }
-/* (a phone held across: on the right, the left has the mission's panel) */
-@media (max-height: 520px) { .mi-cue { left: 78%; top: 36%; font-size: 20px; } .mi-cue > i { font-size: 46px; } }
+const CUE_CSS = `
+.mi-cue { display: grid; grid-template-columns: auto auto; align-items: center; gap: 4px 12px; font-size: var(--t-4); font-weight: 750; } .mi-cue > i { font-size: 38px; font-style: normal; line-height: 1; color: var(--tone); } .mi-cue > .hud-row { grid-column: 1 / 3; display: block; min-width: 200px; } .mi-cue .hud-row > b, .mi-cue .hud-row > small { display: none; }
+.mi-cue.is-now > i { animation: mi-cue 0.28s infinite alternate; } @keyframes mi-cue { to { transform: scale(1.15); } } .mi-cue.is-ok { opacity: 0.55; } .is-short .mi-cue > i { font-size: 28px; }
 `;
-const CUE = { duck: ['▼', 'Duck!', '#ff8f6a'], brake: ['■', 'Brake!', '#ff5a4a'], fast: ['▲', 'Keep going, no brakes!', '#8df0b4'] };
-const LEAN = { '-1': ['◀', 'Lean left', '#ffd45e'], 1: ['▶', 'Lean right', '#ffd45e'] }, FORK = { '-1': ['↖', 'Points: left!', '#8fc8ff'], 1: ['↗', 'Points: right!', '#8fc8ff'] };
+/** The one thing to do now: a sign and a word over the hands, a bar under them when it takes a while */
+export class Cue {
+  constructor(run) {
+    styleOnce('mine-cue-css', CUE_CSS);
+    this.root = hudPanel(run, 'dock', 'act', 'mi-cue'); this.sign = el('i'); this.word = el('span'); this.bar = meter();
+    this.root.append(this.sign, this.word, this.bar.root); this.root.hidden = true;
+  }
+  show(sign, word, tone, { now = false, ok = false, bar = null } = {}) {
+    this.root.hidden = false; this.root.dataset.tone = tone; setText(this.sign, sign); setText(this.word, t(word));
+    this.root.classList.toggle('is-now', now); this.root.classList.toggle('is-ok', ok);
+    this.bar.set({ hidden: bar === null, f: bar ?? 0, tone });
+  }
+  hide() { this.root.hidden = true; }
+  remove() { this.root.remove(); }
+}
+const CUE = { duck: ['▼', 'Duck!', 'warn'], brake: ['■', 'Brake!', 'bad'], fast: ['▲', 'Keep going, no brakes!', 'ok'] };
+const LEAN = { '-1': ['◀', 'Lean left', 'gold'], 1: ['▶', 'Lean right', 'gold'] }, FORK = { '-1': ['↖', 'Points: left!', 'info'], 1: ['↗', 'Points: right!', 'info'] };
 const IN = { hip: [0, 0.8, -0.14], hipR: [0.32, 0, 0], spine: [0.2, 0, 0], head: [-0.25, 0, 0], hands: [[0.4, 0.68, 0.62], [-0.4, 0.68, 0.62]], elbows: [[0.7, -0.5, -0.4], [-0.7, -0.5, -0.4]], feet: [[0.17, 0.08, 0.12], [-0.17, 0.08, -0.16]], feetR: [[0, 0.1, 0], [0, -0.1, 0]], knees: [[0.15, 0, 1], [-0.15, 0, 1]] };
 const LOW = { ...IN, hip: [0, 0.36, -0.22], hipR: [0.6, 0, 0], spine: [0.55, 0, 0], head: [-0.5, 0, 0], hands: [[0.38, 0.6, 0.6], [-0.38, 0.6, 0.6]], feet: [[0.18, 0.08, 0.06], [-0.18, 0.08, -0.14]], knees: [[0.35, 0.2, 1], [-0.35, 0.2, 1]] };
 const _r = {}, _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4();
@@ -41,7 +54,6 @@ function at(T, s, side = 0, out = {}) {
 
 export class RideView {
   constructor(view, ride) {
-    styleOnce('mine-cue-css', CUE_CSS);
     this.view = view; this.world = view.world; this.ride = ride; this.audio = view.audio;
     const W = this.world, T = this.T = rideTrack();
     // the ore level is not needed any more: gone before the new one comes
@@ -58,7 +70,7 @@ export class RideView {
     this.falls = this.waterfall(T, fall, level); this.fallHall = fall; this.lakeHall = lake;
     W.show(level); W.dark(false, 0.35); W.shake = 0.6;
     W.hull.scale.setScalar(1.5);
-    this.cue = el('div', 'mi-cue'); this.sign = el('i'); this.word = el('span'); this.cue.append(this.sign, this.word); document.body.append(this.cue);
+    this.cue = new Cue(view.run);
     this.roll = 0; this.bank = 0; this.dustT = 0; this.side = 0; this.camS = 0;
   }
   lamps(T) {
@@ -201,18 +213,15 @@ export class RideView {
     const all = this.level.flames; this.level.flames = all.filter((l) => l.s0 > r.s - 8 && l.s0 < r.s + 62); W.frame(cam, dt); this.level.flames = all; W.marks.end(); G.end();
     A.loop('roll', r.air > 0 ? 0.02 : 0.1 + 0.3 * clamp(r.v / 15, 0, 1), 220 + r.v * 32); A.loop('brake', r.braking ? 0.3 : r.tilt > 0.3 ? 0.16 : 0, 2300 + r.v * 60); A.loop('rumble', clamp(0.7 - (r.s - r.chase) * 0.013, 0.12, 0.6)); A.loop('water', clamp(0.36 - Math.abs(r.s - this.falls.s) * 0.007, 0, 0.36), 700);
     this.cues(r);
-    V.hud.update(dt, { points: orePoints(g), mult: 1, rows: { time: { f: r.s / T.length, text: `${Math.round(r.v * 3.6)} km/h`, label: 'Way out' }, load: { f: clamp((r.s - r.chase) / 45, 0, 1), text: `${Math.max(0, Math.round(r.s - r.chase))} m`, label: 'Dust behind', low: r.s - r.chase < 14 } } });
+    V.hud.update(dt, { points: orePoints(g), mult: 1, rows: { time: { f: r.s / T.length, text: `${Math.round(r.v * 3.6)} km/h`, label: msg('Way', 'Weg') }, load: { f: clamp((r.s - r.chase) / 45, 0, 1), text: `${Math.max(0, Math.round(r.s - r.chase))} m`, label: msg('Dust', 'Staub'), low: r.s - r.chase < 14 } } });
 
   }
   cues(r) {
-    const next = rideNext(r).find((c) => c.kind !== 'gate' && c.kind !== 'grab' && !(c.kind === 'fork' && c.set === c.side)), on = !!next && live(this.view.run) && !r.done, n = this.cue;
-    n.classList.toggle('is-on', on);
-    if (!on) return;
-    const [sign, word, colour] = next.kind === 'lean' ? LEAN[next.side] : next.kind === 'fork' ? FORK[next.side] : CUE[next.kind], time = next.d / Math.max(4, r.v);
+    const next = rideNext(r).find((c) => c.kind !== 'gate' && c.kind !== 'grab' && !(c.kind === 'fork' && c.set === c.side)), on = !!next && live(this.view.run) && !r.done;
+    if (!on) { this.cue.hide(); return; }
+    const [sign, word, tone] = next.kind === 'lean' ? LEAN[next.side] : next.kind === 'fork' ? FORK[next.side] : CUE[next.kind], time = next.d / Math.max(4, r.v);
     const ok = next.kind === 'duck' ? r.duck > RIDE.beamAt : next.kind === 'lean' ? r.lean * next.side > 0.6 : false;
-    if (this.sign.textContent !== sign) this.sign.textContent = sign;
-    const w = t(word); if (this.word.textContent !== w) this.word.textContent = w;
-    n.style.setProperty('--c', colour); n.classList.toggle('is-now', time < 0.55 && !ok); n.classList.toggle('is-ok', ok);
+    this.cue.show(sign, word, tone, { now: time < 0.55 && !ok, ok });
   }
   leave() { this.cue.remove(); }
 }

@@ -9,6 +9,7 @@ import { msg } from './messages.js';
 import { el } from './dom.js';
 
 // js/missions-exbar.js
+// (hud-kit)
 // The runtime of the night behind the bar of the Ex Bar (js/missions-data-exbar.js has the rules): the long counter running
 // away from the player, the bottles at hand, the glass that fills, burns and slides, the guests along both sides
 // (js/mission-counter.js) with their coasters in the colour of what they want. Built when one steps in, gone with the run.
@@ -83,21 +84,21 @@ function buildRoom(group, P) {
   P.bit = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 9 }));
 }
 
+// (the glass that fills, at the glass; the push up the counter with the marks of who waits on this side: instruments in the picture)
 const CSS = `
-.xb-k { position: absolute; left: 0; top: 0; width: 170px; height: 20px; border-radius: 10px; background: rgba(10, 12, 20, 0.82); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); overflow: hidden; } .xb-k[hidden], .xb-p[hidden] { display: none; }
-.xb-k > i { position: absolute; top: 0; bottom: 0; background: #35b46a; } .xb-k > b { position: absolute; top: 0; bottom: 0; left: 0; width: 5px; margin-left: -2px; background: #fff; box-shadow: 0 0 6px #fff; }
-.xb-p { position: absolute; left: calc(50% - 330px); bottom: 20%; width: 26px; height: 40vh; border-radius: 13px; background: rgba(10, 12, 20, 0.78); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28); }
-.xb-p > u { position: absolute; left: 0; right: 0; top: 0; border-radius: 13px 13px 0 0; background: rgba(225, 60, 50, 0.65); } .xb-p > i { position: absolute; left: -5px; right: -5px; height: 9px; margin-bottom: -4.5px; border-radius: 5px; background: var(--c); box-shadow: 0 0 0 2px #fff; } .xb-p > i[hidden] { display: none; }
-.xb-p > b { position: absolute; left: -10px; right: -10px; height: 5px; margin-bottom: -2.5px; border-radius: 3px; background: #ffe14f; box-shadow: 0 0 9px #ffe14f; bottom: 0; }
-@media (max-width: 900px), (max-height: 520px) { .xb-p { left: max(14px, calc(50% - 250px)); width: 20px; height: 38vh; bottom: 9%; } .xb-k { width: 130px; height: 16px; } }
-@media (max-width: 560px) { .xb-p { left: 18px; bottom: 34%; height: 30vh; } }
+.xb-k { position: absolute; left: 0; top: 0; width: 172px; height: 18px; border-radius: 9px; background: var(--glass-strong); overflow: hidden; } .xb-k[hidden], .xb-p[hidden], .xb-p > i[hidden] { display: none; } .xb-k > i { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ok) 62%, transparent); }
+.xb-k > b { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 0 1.5px rgba(10, 11, 13, 0.7); }
+.xb-p { position: absolute; left: max(24px, calc(50% - 390px)); bottom: 14%; width: 26px; height: 46vh; border-radius: 13px; background: var(--glass-strong); }
+.xb-p > u { position: absolute; left: 0; right: 0; top: 0; border-radius: 13px 13px 0 0; background: color-mix(in srgb, var(--bad) 46%, transparent); } .xb-p > i { position: absolute; left: -5px; right: -5px; height: 12px; margin-bottom: -6px; border: 2px solid #fff; border-radius: 6px; background: var(--c); }
+.xb-p > b { position: absolute; left: -8px; right: -8px; height: 5px; margin-bottom: -2.5px; border-radius: 3px; background: var(--taxi); box-shadow: 0 0 0 1.5px rgba(10, 11, 13, 0.7); }
+.is-compact .xb-k { width: 130px; height: 16px; } .is-compact .xb-p { left: 18px; bottom: 30%; width: 20px; height: 30vh; } .is-compact.is-short .xb-p { left: max(60px, calc(50% - 250px)); bottom: 9%; height: 42vh; }
 `;
 
 const exbar = {
   setup(run) {
     styleOnce('exbar-css', CSS);
     const w = run.xb = { on: null, key: false, hold: false, T: 0 };
-    w.hud = rescueHud(run, [{ id: 'time', label: 'Opening hours', colour: '#6fa8ff' }, { id: 'burn', label: 'Flame', colour: '#ffb545' }]);
+    w.hud = rescueHud(run, [{ id: 'time', label: 'Opening hours', tone: 'info' }, { id: 'burn', label: 'Flame', tone: 'gold' }]);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') w.key = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.key = w.hold = false; });
     // (a finger or the mouse on the picture: the hand; on the left or the right half of it the glass changes the side)
@@ -132,8 +133,8 @@ const exbar = {
     L.append(w.k.n, w.p.n);
     const full = () => g.step !== 'empty' && g.step !== 'pour';
     w.off = [run.button('up', null), run.button('use', null), run.actions([
-      { id: 'x-hand', kind: 'hold', primary: true, label: () => (full() ? 'Slide' : 'Pour a shot'), icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { if (on) w.press = true; w.hold = on; } },
-      { id: 'x-next', primary: true, label: 'Other bottle', touchLabel: 'Bottle', glyph: '⇄', keys: ['KeyS'], kbd: ['1', '2', '3'], keyboard: false, pad: 'b', when: () => !full(), run: () => { chooseDrink(g, g.drink + 1); } },
+      { id: 'x-hand', role: 'act', kind: 'hold', label: () => (full() ? 'Slide' : 'Pour a shot'), icon: 'i-hand', keyboard: false, run: (on) => { if (on) w.press = true; w.hold = on; } },
+      { id: 'x-next', role: 'second', label: 'Other bottle', touchLabel: 'Bottle', glyph: '⇄', kbd: ['1', '2', '3'], keyboard: false, when: () => !full(), run: () => { chooseDrink(g, g.drink + 1); } },
       { id: 'x-right', primary: true, label: 'Right side', touchLabel: 'Right', glyph: '▶', keys: ['KeyD'], kbd: ['D'], keyboard: false, pad: 'right', run: () => { chooseSide(g, 1); } },
       { id: 'x-left', primary: true, label: 'Left side', touchLabel: 'Left', glyph: '◀', keys: ['KeyA'], kbd: ['A'], keyboard: false, pad: 'left', run: () => { chooseSide(g, -1); } }
     ], { replace: true })];

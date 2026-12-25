@@ -15,6 +15,7 @@ import { paintPlate, onPlateArms } from './plates.js';
 import { msg } from './messages.js';
 
 // js/missions-work.js
+// (hud-kit)
 // The runtime of the eight work missions (js/missions-data-work.js has their definitions and the pure logic; js/missions.js
 // takes WORK_FEATURES into its FEATURES):
 //   workVehicle   — the player's car (js/controllers.js `car`, its physics) wears the mission's vehicle: the snow
@@ -468,7 +469,8 @@ function craneControls(run) {
   return [
     run.actions([
       { kind: 'hint', kbd: ['A', 'D'], label: 'Slew' }, { kind: 'hint', kbd: ['W', 'S'], label: 'Trolley' },
-      { kind: 'hint', kbd: ['E'], label: 'Lift' }, { kind: 'hint', kbd: ['Q'], label: 'Lower' },
+      // (the controllers read these two themselves: here for the key bar and the texts)
+      { id: 'up', kind: 'hold', input: 'up', label: 'Lift', keys: ['Space'], keyboard: false }, { id: 'down', kind: 'hold', input: 'down', label: 'Lower', keys: ['KeyQ'], keyboard: false },
       { id: 'hook', label: 'Hook on / let go', touchLabel: 'Hook', icon: 'i-hook', keys: ['KeyF'], keyboard: false, pad: 'right', run: () => towerCrane.hookAction(run) },
       { id: 'view', label: 'View', icon: 'i-camera', keys: ['KeyV'], keyboard: false, pad: 'b', run: () => { run.work.view = run.work.view === 'chase' ? 'cab' : 'chase'; } }
     ], { replace: true }),
@@ -572,7 +574,7 @@ const towerCrane = {
     const w = run.work, st = run.state;
     if (!st?.cab || !(run.phase === 'running' || run.phase === 'ready')) return;
     const r = craneHookAction(w.crane, w.site, st);
-    if (r === 'hooked') { w.toast.show('Hooked: E lifts it', '#ffe9a6', 1.6); run.audio?.thump?.(); }
+    if (r === 'hooked') { w.toast.show(msg('Hooked: lift it (Space)', 'Angehängt: anheben (Leertaste)'), '#ffe9a6', 1.6); run.audio?.thump?.(); }
     else if (r === 'released') {
       const last = st.results[st.results.length - 1];
       const placed = w.site.loads[st.index - 1];
@@ -582,7 +584,7 @@ const towerCrane = {
       else w.toast.show(msg('Set down  +{p}', 'Abgesetzt  +{p}', { p: Math.round(last.points) }), '#a8ffb0', 1.6);
       // (what comes next, after the score: the next load in the yard, its yellow ring)
       w.nextIn = w.site.loads[st.index] ? 1.7 : 0;
-    } else if (r === 'off-spot') w.toast.show('Not on the marked spot: E lifts it again', '#ff8f80', 1.6);
+    } else if (r === 'off-spot') w.toast.show(msg('Not on the marked spot: lift it again (Space)', 'Nicht auf der Markierung: wieder anheben (Leertaste)'), '#ff8f80', 1.6);
     else if (r === 'not-down') w.toast.show('Lower it onto the spot first (Q)', '#fff', 1.4);
     else w.toast.show('The hook is not over the load', '#fff', 1.2);
   },

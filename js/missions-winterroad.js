@@ -4,9 +4,11 @@ import { surfaceHeight } from './terrain.js';
 import { particles, createToast } from './missions-kit.js';
 import { TYRES, SPIN, CHAINS, CHAIN_STEPS, stepTraction, slopePull, needleAt } from './missions-data-winterroad.js';
 import { t } from './i18n.js';
-import { el } from './dom.js';
+import { msg } from './messages.js';
+import { dockPanel, timingBar } from './hud-kit.js';
 
 // js/missions-winterroad.js
+// (hud-kit)
 // The runtime of winter driving (js/missions-data-winterroad.js has the definitions and the pure logic; js/missions.js
 // takes WINTERROAD_FEATURES into its FEATURES):
 //   winterDrive — the player's VW T3 on the mission's tyres: a handling table of its own on the van (car.drive, read by
@@ -148,36 +150,18 @@ function chainLaidGeo() {
   return mergeGeometries(parts);
 }
 
+/** The step at hand, in the dock: how far the chain lies out or is tensioned, or the needle over the tyre */
 function chainPanel(run) {
-  const box = el('div');
-  Object.assign(box.style, {
-    position: 'fixed', left: '50%', bottom: '22%', transform: 'translateX(-50%)', zIndex: 14, pointerEvents: 'none', width: 'min(320px, 80vw)',
-    padding: '10px 14px 12px', borderRadius: '12px', background: 'rgba(8,12,20,0.78)', color: '#fff', font: '700 15px/1.25 system-ui, sans-serif', textAlign: 'center', display: 'none'
-  });
-  const label = el('div', null, '');
-  const bar = el('div');
-  Object.assign(bar.style, { position: 'relative', height: '16px', marginTop: '8px', borderRadius: '8px', background: 'rgba(255,255,255,0.16)', overflow: 'hidden' });
-  const zone = el('div'), fill = el('div'), needle = el('div');
-  Object.assign(zone.style, { position: 'absolute', top: 0, bottom: 0, left: `${CHAINS.zone[0] * 100}%`, width: `${(CHAINS.zone[1] - CHAINS.zone[0]) * 100}%`, background: 'rgba(110, 220, 130, 0.75)' });
-  Object.assign(fill.style, { position: 'absolute', top: 0, bottom: 0, left: 0, width: '0%', background: '#9fd8ff' });
-  Object.assign(needle.style, { position: 'absolute', top: '-2px', bottom: '-2px', width: '4px', marginLeft: '-2px', background: '#fff', boxShadow: '0 0 4px #000' });
-  bar.append(zone, fill, needle);
-  box.append(label, bar);
-  document.body.append(box);
-  run.cleanups.push(() => box.remove());
-  let shown = '';
+  // (a phone held upright: above the stick)
+  const work = dockPanel(run, { label: true, rows: [{ id: 'chain', label: 'Chains', tone: 'info' }], hidden: true }), pull = timingBar(run);
+  for (const p of [work, pull]) p.root.classList.add('wr-chain');
   return {
     show(step, value, side) {
-      box.style.display = 'block';
-      const text = `${t(side === 'left' ? 'Left rear wheel' : 'Right rear wheel')} · ${t(step === 'lay' ? 'Lay the chain out: hold Space' : step === 'pull' ? 'Pull it over: Space in the green' : 'Tension it: tap Space')}`;
-      if (text !== shown) { label.textContent = text; shown = text; }
-      zone.style.display = step === 'pull' ? 'block' : 'none';
-      needle.style.display = step === 'pull' ? 'block' : 'none';
-      fill.style.display = step === 'pull' ? 'none' : 'block';
-      if (step === 'pull') needle.style.left = `${value * 100}%`;
-      else fill.style.width = `${clamp(value, 0, 1) * 100}%`;
+      const label = `${t(side === 'left' ? 'Left rear wheel' : 'Right rear wheel')} · ${t(step === 'lay' ? msg('lay the chain out: hold Space', 'Kette auslegen: Leertaste halten') : step === 'pull' ? msg('pull it over: Space in the green', 'darüberziehen: Leertaste im Grünen') : msg('tension it: tap Space', 'spannen: Leertaste antippen'))}`;
+      work.show(step !== 'pull');
+      if (step === 'pull') pull.show({ label, band: CHAINS.zone, at: value }); else { pull.hide(); work.update({ label, rows: { chain: { f: value, text: `${Math.round(100 * clamp(value, 0, 1))} %` } } }); }
     },
-    hide() { box.style.display = 'none'; }
+    hide() { work.show(false); pull.hide(); }
   };
 }
 
@@ -229,7 +213,7 @@ const snowChains = {
     // the hold (Space or E on foot; the touch button, the pad's A)
     const working = () => objectiveId(run) === 'chains' && cm.activeMode === 'person';
     run.button('up', null);
-    run.actions([{ id: 'chain-hold', kind: 'hold', primary: true, label: 'Chains', icon: 'i-hand', keys: ['Space', 'KeyE'], kbd: ['Space'], keyboard: false, pad: 'a', when: working, run: (on) => { if (on && !run.winter.hold) run.winter.presses++; run.winter.hold = on; } }]);
+    run.actions([{ id: 'chain-hold', role: 'act', kind: 'hold', label: 'Chains', icon: 'i-hand', keyboard: false, when: working, run: (on) => { if (on && !run.winter.hold) run.winter.presses++; run.winter.hold = on; } }]);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space' || e.code === 'KeyE') run.winter.hold = false; }, { capture: true });
     run.listen(window, 'blur', () => { run.winter.hold = false; });
     run.winter.working = working;

@@ -87,7 +87,7 @@ export function openClub({ scene, place, hooks, actions, touch, say, onLeave }) 
   const out = () => { if (!gone) onLeave(); };
   const off = actions.layer('nightlife', [
     ...club.moves.map((m) => ({ id: `nl-${m.id}`, primary: true, label: m.label, touchLabel: m.touch, glyph: m.glyph, keys: [m.key], pad: { KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', KeyE: 'l3', Space: 'a' }[m.key], run: () => press(m.id) })),
-    { id: 'nl-leave', primary: true, className: 'nl-leave', label: leaveText, glyph: '✕', keys: ['KeyF', 'Escape'], kbd: ['F'], pad: 'b', run: out }
+    { id: 'nl-leave', primary: true, leave: true, className: 'nl-leave', label: leaveText, glyph: '✕', keys: ['KeyF', 'Escape'], kbd: ['F'], pad: 'b', run: out }
   ], { replace: true, rank: 5 });
   const jump = actions.override('up');
   actions.relabel('up', null); // (the touch screens' jump button steps aside)

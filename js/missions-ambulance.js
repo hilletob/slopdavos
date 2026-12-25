@@ -29,6 +29,7 @@ import { AMBULANCE, BACK_LENGTH, OUT_LENGTH, SCENE, SPITAL_BAY, stepRide, givesW
 //               patient, two bystanders), the two paramedics with the stretcher, the nurse at the Spital's doors: the
 //               people of js/mission-people.js, walking by their rigs' gait (carePose, handoverPose: when, scene(): how).
 // Everything is built for the run and goes with its group (js/missions.js disposes it).
+// (hud-kit)
 
 const vertexMat = (o = {}) => new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.08, ...o });
 const boxAt = (w, h, l, hex, x, y, z, rx = 0, ry = 0, rz = 0) => painted(new THREE.BoxGeometry(w, h, l), hex).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
@@ -231,7 +232,7 @@ const ambulance = {
     // K as an action of the register (js/actions.js): the touch button, the gamepad, the key bar; the key itself stays
     // with key() below
     run.actions([
-      { id: 'blue', kind: 'toggle', label: 'Blue light', icon: 'i-beacon', keys: ['KeyK'], keyboard: false, pad: 'right', state: () => !!run.blueLight, run: () => ambulance.key(run, { code: 'KeyK', repeat: false }) }
+      { id: 'blue', role: 'blue', kind: 'toggle', label: 'Blue light', keyboard: false, state: () => !!run.blueLight, run: () => ambulance.key(run, { code: 'KeyK', repeat: false }) }
     ]);
   },
   reset(run) {

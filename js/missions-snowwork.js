@@ -15,6 +15,7 @@ import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
 
 // js/missions-snowwork.js
+// (hud-kit)
 // The runtime of the snow shovel and the rotary snow blower (js/missions-data-snowwork.js has the rules):
 //   shovel      the path's snow as a mesh (js/missions-kit.js GridMesh); the player in his own figure, both hands on the
 //               scoop, walked by the game's own rules and seen from the garden side; the ring where the throw will land, the

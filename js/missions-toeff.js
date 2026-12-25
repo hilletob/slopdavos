@@ -8,7 +8,7 @@ import { buildStretcher } from './missions-ambulance.js';
 import { stepKnock } from './missions-data-feuerwehr.js';
 import { CarPool, PAINTS } from './mission-cars.js';
 import { createHelmet, createTourer } from './motorbike.js';
-import { Badges, Dressed, blueAction, blueKey, boxAt, chime, closeRoad, coneParts, handBar, honk, live, makeRoom, num, patrolCockpit, placeHud, releaseRoom, tone, triangleParts, vertexMat, whistle, wrapPi } from './police-kit.js';
+import { Badges, Dressed, blueAction, blueKey, boxAt, chime, closeRoad, coneParts, handBar, honk, live, makeRoom, num, patrolCockpit, releaseRoom, tone, triangleParts, vertexMat, whistle, wrapPi } from './police-kit.js';
 import { snowHud } from './missions-snowhud.js';
 import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
@@ -25,6 +25,7 @@ import { CARE, CARE_TASKS, CRASH, KAPO, LANE, REGA, SPITAL_PAD, SPOTS, STOPS, on
 //   kapoCrash    the patrol car (js/police-kit.js); the officer on foot with triangles and cones; the one lane seen from the
 //                slope above, the cars (js/mission-cars.js), the emergency doctor, the Rega flown by script, the stretcher
 // Everything is built for the run and goes with it.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -158,12 +159,11 @@ const regaCrash = {
     w.ring = new THREE.Mesh(new THREE.RingGeometry(CRASH.wash - 0.7, CRASH.wash, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10 }));
     w.ring.position.set(P.x, scene.ground(null, P.x, P.z), P.z); w.ring.renderOrder = 3; run.group.add(w.ring);
     drapeRing(w.ring, P.x, w.ring.position.y, P.z, 1, 0.35);
-    w.hud = snowHud(run, { gauge: { label: 'Patient', green: [60, 100], max: 100 } });
-    placeHud(); document.querySelector('.snw.pk-hud .snw-mult')?.remove();
+    w.hud = snowHud(run, { gauge: { label: 'Patient', green: [60, 100], max: 100 }, mult: false });
     w.bar = handBar(run); w.toast = createToast(run); w.badges = new Badges(run);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space' || e.code === 'KeyE') w.key.hold = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.key.hold = w.btn.hold = false; });
-    run.actions([{ id: 'tf-hold', kind: 'hold', primary: true, label: () => (run.state?.game.care.task === 2 ? 'Lift!' : 'Pull steadily'), icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => stepId(run) === 'care' && (run.state?.game.care.task ?? 0) > 0, run: (on) => { w.btn.hold = on; } },
+    run.actions([{ id: 'tf-hold', role: 'act', kind: 'hold', label: () => (run.state?.game.care.task === 2 ? 'Lift!' : 'Pull steadily'), icon: 'i-hand', keyboard: false, when: () => stepId(run) === 'care' && (run.state?.game.care.task ?? 0) > 0, run: (on) => { w.btn.hold = on; } },
       { kind: 'hint', kbd: ['A', 'D'], label: 'Hold still', when: () => stepId(run) === 'care' && run.state?.game.care.task === 0 },
       { kind: 'hint', kbd: ['W', 'A', 'D'], label: 'walk', when: () => stepId(run) === 'carry' }], { replace: () => live(run) && ['care', 'carry'].includes(stepId(run)) });
     run.cleanups.push(() => { cm.personDriver = null; });
@@ -404,12 +404,12 @@ const kapoCrash = {
     for (const m of Object.values(w.held)) { m.visible = false; m.castShadow = true; run.group.add(m); }
     w.ghost = ghost;
     w.rega = createScriptedRega(); run.group.add(run.storage(w.rega));
-    w.hud = snowHud(run); placeHud(); w.toast = createToast(run); w.badges = new Badges(run);
+    w.hud = snowHud(run); w.toast = createToast(run); w.badges = new Badges(run);
     run.blueLight = true;
     run.actions([
       blueAction(run, () => run.index < 2),
       { id: 'kc-up', primary: true, label: () => (run.state?.game.go.up ? 'Stop Davos' : 'Davos: go'), icon: 'i-hand', keys: ['KeyA'], kbd: ['A'], keyboard: false, pad: 'x', when: () => stepId(run) === 'traffic', state: () => !!run.state?.game.go.up, run: () => { w.press.up = true; } },
-      { id: 'kc-whistle', primary: true, label: 'Whistle', icon: 'i-sound', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => stepId(run) === 'traffic', run: () => { w.press.whistle = true; } },
+      { id: 'kc-whistle', role: 'act', label: 'Whistle', icon: 'i-sound', keyboard: false, when: () => stepId(run) === 'traffic', run: () => { w.press.whistle = true; } },
       { id: 'kc-down', primary: true, label: () => (run.state?.game.go.down ? 'Stop the pass' : 'Pass: go'), icon: 'i-hand', keys: ['KeyD'], kbd: ['D'], keyboard: false, pad: 'b', when: () => stepId(run) === 'traffic', state: () => !!run.state?.game.go.down, run: () => { w.press.down = true; } }
     ], { replace: false });
     run.cleanups.push(() => { cm.personDriver = null; });

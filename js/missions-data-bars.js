@@ -244,7 +244,7 @@ export const nagelnScore = (g) => (g ? Math.max(0, Math.round(g.score)) : 0);
 export const NAGELN_MISSION = {
   id: 'nageln-tijuana',
   title: 'Nageln in the Tijuana Bar',
-  intro: 'Rock’n’roll in the Tijuana Bar on the Talstrasse, and tonight the stump comes out. Nageln is the Alpine bar game: everyone’s nail started in a tree stump, one swing per turn with the narrow wedge end of the hammer, and the first to drive it flush wins. Walk in, then three games against the bar crowd. One button (Space, Enter or a tap): stop the hammer over your nail, then strike when the power is in the green. Too hard or off the head and the nail bends, a miss goes into the wood; both cost you the turn. Wins and few strokes pay.',
+  get intro() { return msg('Rock’n’roll in the Tijuana Bar on the Talstrasse, and tonight the stump comes out. Nageln is the Alpine bar game: everyone’s nail started in a tree stump, one swing per turn with the narrow wedge end of the hammer, and the first to drive it flush wins. Walk in, then three games against the bar crowd. One button: stop the hammer over your nail, then strike when the power is in the green. Too hard or off the head and the nail bends, a miss goes into the wood; both cost you the turn. Wins and few strokes pay.', 'Rock’n’Roll in der Tijuana Bar an der Talstrasse, und heute Abend kommt der Baumstamm hervor. Nageln ist das Beizenspiel aus den Alpen: Jeder hat seinen Nagel im Stock angeschlagen, pro Zug ein Schlag mit der schmalen Keilseite des Hammers, und wer ihn zuerst ganz versenkt, gewinnt. Geh hinein, dann drei Partien gegen die Leute an der Bar. Alles mit einer Taste: Halte den Hammer über deinem Nagel an und schlag zu, wenn die Kraft im grünen Bereich ist. Zu hart oder neben den Kopf, und der Nagel verbiegt sich, ein Fehlschlag geht ins Holz; beides kostet dich den Zug. Siege und wenige Schläge zahlen sich aus.'); },
   mode: 'person',
   season: null,
   time: 'evening',
@@ -279,7 +279,7 @@ export const NAGELN_MISSION = {
       check(ctx, state) {
         const g = state.game;
         if (!g) return { done: false, progress: 0, text: 'Finding a place at the stump …', target: null, hint: null };
-        return { done: g.done, progress: g.log.length / NAGELN.games, text: msg('Game {n} of {of} · {w} won · {s} strokes · {pts} pts', 'Partie {n} von {of} · {w} gewonnen · {s} Schläge · {pts} Pkt.', { n: g.gameNo, of: NAGELN.games, w: g.wins, s: g.strokes, pts: nagelnScore(g) }), target: null, hint: 'Space or the button' };
+        return { done: g.done, progress: g.log.length / NAGELN.games, text: msg('Game {n} of {of} · {w} won · {s} strokes · {pts} pts', 'Partie {n} von {of} · {w} gewonnen · {s} Schläge · {pts} Pkt.', { n: g.gameNo, of: NAGELN.games, w: g.wins, s: g.strokes, pts: nagelnScore(g) }), target: null, hint: null };
       }
     }
   ]
@@ -549,7 +549,7 @@ export const baristaScore = (g) => (g ? Math.max(0, Math.round(g.score)) : 0);
 export const BARISTA_MISSION = {
   id: 'barista-kafi-klatsch',
   title: 'Barista at the Kafi Klatsch',
-  intro: 'Morning rush at the Kafi Klatsch on the Promenade (the sign says Kaffeeklatsch). Go in and get behind the counter: Café crème, Schale, Espresso, Latte Macchiato, Cappuccino, guest after guest. One button for each station, and only the one at work counts (the buttons, keys 1-6 or just Space): grind, tamp, pull the shot, steam the milk to the right heat, pour, serve, each time stopping in the green. Serve before the guest gives up. And listen: the regulars tell you their order once. The next time it is only “the usual”, and remembering it pays.',
+  get intro() { return msg('Morning rush at the Kafi Klatsch on the Promenade (the sign says Kaffeeklatsch). Go in and get behind the counter: Café crème, Schale, Espresso, Latte Macchiato, Cappuccino, guest after guest. One button for each station, and only the one at work counts: grind, tamp, pull the shot, steam the milk to the right heat, pour, serve, each time stopping in the green. Serve before the guest gives up. And listen: the regulars tell you their order once. The next time it is only “the usual”, and remembering it pays.', 'Morgenansturm im Kafi Klatsch an der Promenade (auf dem Schild steht Kaffeeklatsch). Geh hinein und stell dich hinter die Theke: Café crème, Schale, Espresso, Latte Macchiato, Cappuccino, Gast um Gast. Für jede Station eine Taste, und nur die aktuelle zählt: mahlen, tampen, Kaffee beziehen, Milch auf die richtige Temperatur schäumen, giessen, servieren, jedes Mal im grünen Bereich anhalten. Serviere, bevor der Gast aufgibt. Und hör zu: Die Stammgäste sagen dir ihre Bestellung einmal. Beim nächsten Mal heisst es nur noch «wie immer», und wer es sich gemerkt hat, verdient mehr.'); },
   mode: 'person',
   season: null,
   time: 'morning',
@@ -585,7 +585,7 @@ export const BARISTA_MISSION = {
       check(ctx, state) {
         const g = state.game;
         if (!g) return { done: false, progress: 0, text: 'Tying on the apron …', target: null, hint: null };
-        return { done: g.done, progress: (g.served + g.lost) / RUSH.length, text: orderText(g), target: null, hint: 'Space or the buttons' };
+        return { done: g.done, progress: (g.served + g.lost) / RUSH.length, text: orderText(g), target: null, hint: null };
       }
     }
   ]

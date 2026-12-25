@@ -36,13 +36,15 @@ export function setupPopovers() {
       const anchor = document.getElementById(pop.dataset.anchor) || invoker;
       const align = document.getElementById(pop.dataset.align) || invoker;
       if (!anchor || !align) return;
-      const r = anchor.getBoundingClientRect();
+      // (a control the phone's layout leaves out: against the toolbar)
+      const at = anchor.getClientRects().length ? anchor : document.getElementById('hud-toolbar');
+      const r = at.getBoundingClientRect();
       const spaceAbove = Math.max(0, r.top - 20);
       const spaceBelow = Math.max(0, window.innerHeight - r.bottom - 20);
       let above = pop.dataset.side === 'above';
       // The camera control moves to the top on touch screens; open toward the available space.
       if ((above ? spaceAbove : spaceBelow) < 160) above = spaceAbove > spaceBelow;
-      pop.style.right = `${Math.max(8, window.innerWidth - align.getBoundingClientRect().right)}px`;
+      pop.style.right = `${Math.max(8, window.innerWidth - (align.getClientRects().length ? align : at).getBoundingClientRect().right)}px`;
       if (above) {
         pop.style.top = 'auto';
         pop.style.bottom = `${window.innerHeight - r.top + 8}px`;
@@ -55,6 +57,25 @@ export function setupPopovers() {
     });
   });
   return closePopovers;
+}
+
+/** A phone's toolbar has the clock, the map and the menu; the rest of the toolbar is in the menu there: the missions, the
+ *  teleport, the cameras and the account, each opening what its button opens on a wide screen */
+export function setupCompactMenu({ closePopovers }) {
+  const menu = document.getElementById('menu-popover'), account = document.getElementById('btn-account');
+  const open = {
+    missions: () => document.getElementById('btn-missions')?.click(),
+    teleport: () => document.getElementById('teleport-popover')?.showPopover?.(),
+    camera: () => document.getElementById('camera-popover')?.showPopover?.(),
+    account: () => document.getElementById('account-popover')?.showPopover?.()
+  };
+  menu?.addEventListener('beforetoggle', (e) => {
+    if (e.newState !== 'open') return;
+    const item = menu.querySelector('[data-menu="account"]'), camera = document.getElementById('menu-camera'), now = document.getElementById('hud-active-camera');
+    if (item) item.hidden = !account || account.hidden;
+    if (camera && now) setLocalizedText(camera, now.textContent);
+  });
+  menu?.querySelectorAll('[data-menu]').forEach((item) => item.addEventListener('click', () => { closePopovers(); open[item.dataset.menu]?.(); }));
 }
 
 /** The figure dialog (a choice of six, kept in this browser) and the character in the player's own words */

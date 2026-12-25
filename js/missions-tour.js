@@ -4,10 +4,11 @@ import { PERSON_BONES as B } from './pedestrians.js';
 import { painted } from './missions-props.js';
 import { POSES, STANCE, between } from './mission-people.js';
 import { chosenFigure } from './player-figure.js';
-import { el } from './dom.js';
+import { missionPanel, speech } from './hud-kit.js';
 import { QUALITY } from './quality.js';
 
 // js/missions-tour.js
+// (hud-kit)
 // What the two tours on foot share at run time (js/missions-hike.js, js/missions-splitboard.js): the figures' bodies at
 // work, over the poses of js/mission-people.js, and the few things on the screen.
 //   PoleSet   everyone's poles in one instanced mesh: a pole stands where its tip was planted while the body goes by, then
@@ -204,88 +205,29 @@ export function ridePose(fig, g, { x, y, z, X, Y, Z, lean = 0, tuck = 0, air = f
   fig.x = x; fig.z = z; fig.yaw = fig.rig.yaw = Math.atan2(_c.x, _c.z);
 }
 
-// --- On the screen -----------------------------------------------------------------------------------------------------------
-const touchScreen = () => !!globalThis.document?.body?.classList.contains('touch-enabled');
-const lowScreen = () => !!globalThis.matchMedia?.('(max-height: 520px)').matches;
-/** `box` on a touch screen: under the mission's strip at the top (the walker stands between the stick and the
- *  buttons), held upright or across; kept there when it is turned */
-function underStrip(run, box) {
-  const place = () => { box.style.top = `calc(${lowScreen() ? 84 : 208}px + env(safe-area-inset-top, 0px))`; };
-  Object.assign(box.style, { left: '50%', transform: 'translateX(-50%)' });
-  place();
-  run.listen(globalThis, 'resize', place);
-}
-
-/** The breath as a bar; `race`: a second line under it, how far the walker and the light are on the way to the sunrise */
+// --- On the screen (js/hud-kit.js) -------------------------------------------------------------------------------------------
+/** The breath as a bar; `race`: two more, how far the walker and the light are on the way to the sunrise */
 export class BreathBar {
   constructor(run, { race = false } = {}) {
-    const box = this.box = el('div', 'panel tour-breath');
-    Object.assign(box.style, {
-      position: 'fixed', zIndex: 14,
-      pointerEvents: 'none', display: 'none', padding: '7px 12px 8px', borderRadius: '12px',
-      width: touchScreen() ? '232px' : '272px', boxSizing: 'border-box', font: '700 12px/1.2 system-ui, sans-serif', color: '#fff', background: 'rgba(12,14,20,0.66)', border: '1px solid rgba(255,255,255,0.12)'
-    });
-    if (touchScreen()) underStrip(run, box); else Object.assign(box.style, { right: '20px', bottom: '182px' }); // (over the speed)
-    const row = (label) => {
-      const r = el('div'), name = el('span', null, label), track = el('span');
-      Object.assign(r.style, { display: 'flex', alignItems: 'center', gap: '8px' });
-      Object.assign(name.style, { minWidth: '44px', opacity: '0.85' });
-      Object.assign(track.style, { position: 'relative', flex: '1', height: '7px', borderRadius: '4px', background: 'rgba(255,255,255,0.16)' });
-      r.append(name, track);
-      return { r, name, track };
-    };
-    const b = this.breath = row('Breath');
-    this.fill = el('span');
-    Object.assign(this.fill.style, { position: 'absolute', left: 0, top: 0, bottom: 0, width: '100%', borderRadius: '4px', background: '#7fd3f0' });
-    b.track.append(this.fill);
-    box.append(b.r);
-    if (race) {
-      const s = row('Sun up');
-      s.r.style.marginTop = '7px';
-      s.track.style.background = 'linear-gradient(90deg, #1a2747 0%, #35518c 45%, #c9708a 82%, #ffc46b 100%)';
-      const dot = (fill, size) => { const d = el('span'); Object.assign(d.style, { position: 'absolute', top: '50%', width: `${size}px`, height: `${size}px`, margin: `${-size / 2}px 0 0 ${-size / 2}px`, borderRadius: '50%', background: fill, boxShadow: '0 0 0 2px rgba(12,14,20,0.8)' }); s.track.append(d); return d; };
-      this.sun = dot('#ffd34d', 13); this.me = dot('#ffffff', 9);
-      box.append(s.r);
-    }
-    document.body.append(box);
-    run.cleanups.push(() => box.remove());
-    this.shown = false; this.at = [-1, -1, -1, ''];
+    this.race = race;
+    this.panel = missionPanel(run, { points: false, hidden: true, rows: [{ id: 'breath', label: 'Breath', tone: 'info' }, ...(race ? [{ id: 'me', label: 'You' }, { id: 'sun', label: 'Sun up', tone: 'gold' }] : [])] });
+    this.shown = false;
   }
 
-  show(on) { if (on !== this.shown) { this.shown = on; this.box.style.display = on ? 'block' : 'none'; } }
+  show(on) { if (on !== this.shown) { this.shown = on; this.panel.root.hidden = !on; } }
 
   /** `b`: a breath (createBreath); `me`, `sun`: shares of the way */
   set(b, me = 0, sun = 0) {
-    const colour = b.winded ? '#ff8f6b' : b.pushing ? '#ffd34d' : '#7fd3f0', p = Math.round(b.left * 200) / 2, at = this.at;
-    if (p !== at[0]) { at[0] = p; this.fill.style.width = `${p}%`; }
-    if (colour !== at[3]) { at[3] = colour; this.fill.style.background = colour; }
-    if (!this.sun) return;
-    const m = Math.round(clamp(me, 0, 1) * 500) / 5, s = Math.round(clamp(sun, 0, 1) * 500) / 5;
-    if (m !== at[1]) { at[1] = m; this.me.style.left = `${m}%`; }
-    if (s !== at[2]) { at[2] = s; this.sun.style.left = `${s}%`; }
+    const { rows } = this.panel;
+    rows.breath.set({ f: b.left, tone: b.winded ? 'bad' : b.pushing ? 'gold' : 'info', low: !!b.winded });
+    if (this.race) { rows.me.set({ f: me, tone: me >= sun ? 'ok' : 'bad' }); rows.sun.set({ f: sun }); }
   }
 }
 
-/** What someone says: their name and a line, for as long as it takes to read, the next one after it (under the bar at the top: the two of them walk at the foot of the picture) */
+/** What someone says: their name and a line, for as long as it takes to read, the next one after it */
 export class Speech {
-  constructor(run, who, colour = '#ffd34d') {
-    const box = this.box = el('div', 'panel tour-speech');
-    Object.assign(box.style, {
-      position: 'fixed', left: '50%', top: '88px', transform: 'translateX(-50%)', zIndex: 14, pointerEvents: 'none', maxWidth: 'min(520px, 86vw)', width: 'max-content', padding: '8px 14px', borderRadius: '14px',
-      font: '500 16px/1.35 system-ui, sans-serif', color: '#fff', background: 'rgba(12,14,20,0.74)', textAlign: 'center', opacity: '0', transition: 'opacity 0.25s'
-    });
-    if (touchScreen()) { // (clear of the toasts at 36 %: under them; held across, at the foot between the stick and the buttons)
-      const place = () => Object.assign(box.style, lowScreen() ? { top: 'auto', bottom: '10px' } : { top: '44%', bottom: 'auto' });
-      place();
-      run.listen(globalThis, 'resize', place);
-    }
-    const name = el('strong', null, who);
-    Object.assign(name.style, { color: colour, marginRight: '8px' });
-    this.text = el('span');
-    box.append(name, this.text);
-    box.setAttribute('role', 'status');
-    document.body.append(box);
-    run.cleanups.push(() => box.remove());
+  constructor(run, who) {
+    this.line = speech(run, who);
     this.queue = []; this.left = 0; this.gap = 0;
   }
 
@@ -297,13 +239,13 @@ export class Speech {
   /** Said now, whatever was being said; what was waiting comes after it */
   now(text, seconds = 1.6 + text.length * 0.052) { this.left = this.gap = 0; this.queue.unshift([text, seconds]); this.queue.length = Math.min(this.queue.length, 3); }
 
-  clear() { this.queue.length = 0; this.left = 0; this.gap = 0; this.box.style.opacity = '0'; }
+  clear() { this.queue.length = 0; this.left = 0; this.gap = 0; this.line.hush(); }
 
   update(dt) {
-    if (this.left > 0) { this.left -= dt; if (this.left <= 0) { this.box.style.opacity = '0'; this.gap = 0.5; } return; }
+    if (this.left > 0) { this.left -= dt; if (this.left <= 0) { this.line.hush(); this.gap = 0.5; } return; }
     if (this.gap > 0) { this.gap -= dt; return; }
     const next = this.queue.shift();
     if (!next) return;
-    this.text.textContent = next[0]; this.left = next[1]; this.box.style.opacity = '1';
+    this.line.say(next[0], { seconds: 0 }); this.left = next[1];
   }
 }

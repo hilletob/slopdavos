@@ -12,6 +12,7 @@ import { particles } from './missions-kit.js';
 import { FX_SHARE } from './missions-fx.js';
 import { BONES as B, POSES, Poser } from './mission-people.js';
 import { onScreen, rescueHud, styleOnce } from './missions-blaulicht.js';
+import { pickCard } from './missions-lens.js';
 import { Badges, chime, live, num, tone } from './police-kit.js';
 import { painted } from './missions-props.js';
 import { msg } from './messages.js';
@@ -22,6 +23,7 @@ import { el } from './dom.js';
 // The runtime of the hare's track on the Junkerboden (js/missions-data-snowshoe.js has the rules): the prints of five animals in the
 // snow and one's own behind one, the snowshoes under the player's feet; crouching at a print with the field card; the
 // animals (js/wild-animals.js); the camera's lens with its sway; the Wildruhezone with its cord and signs.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (k) => k * k * (3 - 2 * k);
 const wrap = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
@@ -109,26 +111,24 @@ function buildZone(group) {
   }
   const posts = new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p))), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })); for (const p of parts) p.dispose(); posts.castShadow = true; group.add(posts);
   const c = document.createElement('canvas'); c.width = 384; c.height = 256; const g = c.getContext('2d');
-  g.fillStyle = '#f7f5ea'; g.fillRect(0, 0, 384, 256); g.strokeStyle = '#d5481d'; g.lineWidth = 14; g.strokeRect(7, 7, 370, 242); g.fillStyle = '#1b1d1f'; g.textAlign = 'center'; g.font = '800 50px system-ui, sans-serif'; g.fillText('Wildruhezone', 192, 88, 340); g.font = '600 27px system-ui, sans-serif'; g.fillText(t('No entry in winter'), 192, 140, 340); g.font = '500 23px system-ui, sans-serif'; g.fillText(t('Winter home of the grouse'), 192, 184, 340);
+  g.fillStyle = '#f7f5ea'; g.fillRect(0, 0, 384, 256); g.strokeStyle = '#d5481d'; g.lineWidth = 14; g.strokeRect(7, 7, 370, 242); g.fillStyle = '#1b1d1f'; g.textAlign = 'center'; g.font = '800 50px Inter, Arial, sans-serif'; g.fillText('Wildruhezone', 192, 88, 340); g.font = '600 27px Inter, Arial, sans-serif'; g.fillText(t('No entry in winter'), 192, 140, 340); g.font = '500 23px Inter, Arial, sans-serif'; g.fillText(t('Winter home of the grouse'), 192, 184, 340);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const sign = new THREE.PlaneGeometry(0.72, 0.48), mat = new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.6, side: THREE.DoubleSide });
   for (let i = 0; i < N; i += 5) { const p = at(i), m = new THREE.Mesh(sign, mat), a = (i / N) * Math.PI * 2; m.position.set(p.x + Math.cos(a) * 0.05, p.y + 1.55, p.z + Math.sin(a) * 0.05); m.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); m.castShadow = true; group.add(m); }
 }
 /** A folding rule of thirty centimetres beside the print */
 function buildRule() {
-  const c = document.createElement('canvas'); c.width = 300; c.height = 28; const x = c.getContext('2d'); x.fillStyle = '#f1c62d'; x.fillRect(0, 0, 300, 28); x.fillStyle = '#1a1a1a'; x.font = '700 13px system-ui'; for (let i = 0; i <= 30; i++) { x.fillRect(i * 10, 0, 1.4, i % 5 ? 7 : 13); if (i % 10 === 0 && i) x.fillText(String(i), i * 10 - 17, 25); }
+  const c = document.createElement('canvas'); c.width = 300; c.height = 28; const x = c.getContext('2d'); x.fillStyle = '#f1c62d'; x.fillRect(0, 0, 300, 28); x.fillStyle = '#1a1a1a'; x.font = '700 13px Inter, Arial, sans-serif'; for (let i = 0; i <= 30; i++) { x.fillRect(i * 10, 0, 1.4, i % 5 ? 7 : 13); if (i % 10 === 0 && i) x.fillText(String(i), i * 10 - 17, 25); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.004, 0.028), new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.6 })); m.visible = false; return m;
 }
 
 const CSS = `
-.hz-card { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; padding: 10px 14px 13px; text-align: center; font: 700 14px/1.2 system-ui, sans-serif; } .hz-card[hidden], .hz-lens[hidden] { display: none; }
-.hz-row { display: flex; gap: 10px; margin-top: 9px; } .hz-pick { width: 108px; padding: 6px 6px 8px; border-radius: 10px; border: 2px solid transparent; background: #eef2f6; color: #1c2733; cursor: pointer; font: 700 12.5px/1.15 system-ui, sans-serif; touch-action: none; } .hz-pick canvas { display: block; width: 92px; height: 104px; margin: 0 auto 4px; }
-.hz-pick.is-sel { border-color: #ffc83d; box-shadow: 0 0 0 3px rgba(255, 200, 61, 0.35); } .hz-pick.is-right { background: #c9f2d6; border-color: #22a55e; } .hz-pick.is-wrong { background: #f7cfc8; border-color: #d2402c; }
+.hz-lens[hidden] { display: none; }
 .hz-lens { position: fixed; inset: 0; z-index: 8; pointer-events: none; background: radial-gradient(ellipse 62% 70% at 50% 50%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.72) 100%); }
 .hz-lens i { position: absolute; width: 34px; height: 34px; border: 2.5px solid rgba(255, 255, 255, 0.85); } .hz-lens i:nth-child(1) { left: 14%; top: 14%; border-right: 0; border-bottom: 0; } .hz-lens i:nth-child(2) { right: 14%; top: 14%; border-left: 0; border-bottom: 0; } .hz-lens i:nth-child(3) { left: 14%; bottom: 14%; border-right: 0; border-top: 0; } .hz-lens i:nth-child(4) { right: 14%; bottom: 14%; border-left: 0; border-top: 0; }
-.hz-lens b { position: absolute; left: 50%; top: 50%; width: 74px; height: 74px; margin: -37px 0 0 -37px; border: 2px solid rgba(255, 255, 255, 0.75); border-radius: 50%; } .hz-lens.is-calm b { border-color: #8df0b4; } .hz-lens u { position: absolute; inset: 0; background: #fff; opacity: 0; }
-@media (max-width: 820px), (max-height: 520px) { .hz-card { bottom: 10px; padding: 6px 8px 8px; font-size: 12px; } .hz-row { gap: 6px; margin-top: 5px; } .hz-pick { width: 78px; padding: 4px; font-size: 11px; } .hz-pick canvas { width: 60px; height: 68px; } .hz-lens b { width: 52px; height: 52px; margin: -26px 0 0 -26px; } }
+.hz-lens b { position: absolute; left: 50%; top: 50%; width: 74px; height: 74px; margin: -37px 0 0 -37px; border: 2px solid rgba(255, 255, 255, 0.75); border-radius: 50%; } .hz-lens.is-calm b { border-color: var(--ok); } .hz-lens u { position: absolute; inset: 0; background: #fff; opacity: 0; }
+.is-compact .hz-lens b { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
 `;
 /** What the card shows of a gait: three or four marks one after the other */
 function cardPicture(kind) {
@@ -137,16 +137,9 @@ function cardPicture(kind) {
   return c;
 }
 function buildCard(run, pick) {
-  const root = el('div', 'panel hz-card'), title = el('div'), row = el('div', 'hz-row'); root.append(title, row); root.hidden = true; document.body.append(root); run.cleanups.push(() => root.remove());
-  let shown = null, picks = [];
-  return {
-    update(c) {
-      root.hidden = !c; if (!c) { shown = null; return; }
-      if (shown !== c) { shown = c; row.replaceChildren(); picks = c.choices.map((id, i) => { const b = el('div', 'hz-pick'); b.append(cardPicture(id), el('span', null, t(speciesName(id)))); b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pick(i); }); row.append(b); return b; }); }
-      const text = t(c.answer ? (c.answer.right ? 'Rightly read' : 'No: look at how the feet fall') : 'Whose track is this?'); if (title.textContent !== text) title.textContent = text;
-      picks.forEach((b, i) => { b.classList.toggle('is-sel', i === c.sel && !c.answer); b.classList.toggle('is-right', !!c.answer && c.choices[i] === c.answer.what); b.classList.toggle('is-wrong', !!c.answer && !c.answer.right && i === c.sel); });
-    }
-  };
+  const card = pickCard(run, pick);
+  return { update: (c) => card.update(c && { key: c, title: c.answer ? (c.answer.right ? 'Rightly read' : 'No: look at how the feet fall') : 'Whose track is this?', picks: c.choices.map((id) => ({ id, label: speciesName(id), picture: c.pictures?.[id] || ((c.pictures ||= {})[id] = cardPicture(id)) })),
+    sel: c.sel, right: c.answer ? c.choices.indexOf(c.answer.what) : null, wrong: c.answer && !c.answer.right ? c.sel : null }) };
 }
 
 const snowGround = (_o, x, z) => groundHeight(x, z);
@@ -177,9 +170,9 @@ const hareTrack = {
     run.button('up', null); run.button('down', null);
     const S = () => run.state?.game, walking = () => live(run) && !S()?.card;
     run.actions([
-      { id: 'hare-use', primary: true, label: 'Read / shutter', touchLabel: 'Read', icon: 'i-eye', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: () => hareTrack.use(run) },
-      { id: 'hare-lens', kind: 'toggle', label: 'Camera', icon: 'i-camera', keys: ['KeyC'], kbd: ['C'], keyboard: false, pad: 'x', when: walking, state: () => !!w.lens, run: () => hareTrack.toggle(run) },
-      { id: 'hare-sneak', kind: 'hold', label: 'Sneak', icon: 'i-walk', keys: ['KeyQ'], kbd: ['Q'], keyboard: false, pad: 'b', when: walking, run: (on) => { w.sneakBtn = on; } }
+      { id: 'hare-use', role: 'act', label: 'Read / shutter', touchLabel: 'Read', icon: 'i-eye', keyboard: false, run: () => hareTrack.use(run) },
+      { id: 'hare-lens', role: 'look', kind: 'toggle', label: 'Camera', icon: 'i-camera', keyboard: false, when: walking, state: () => !!w.lens, run: () => hareTrack.toggle(run) },
+      { id: 'hare-sneak', role: 'low', kind: 'hold', label: 'Sneak', icon: 'i-walk', keyboard: false, when: walking, run: (on) => { w.sneakBtn = on; } }
     ], { replace: false });
     run.listen(window, 'keyup', (e) => { if (e.code === 'KeyQ') w.sneakKey = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.sneakKey = w.sneakBtn = false; });
@@ -302,9 +295,9 @@ const hareTrack = {
     }
     const near = [g.hare, ...g.deer].filter((a) => a.state === 'rest' && Math.hypot(a.x - p.position.x, a.z - p.position.z) < 48 && (a !== g.hare || g.leg === 2 || g.leg === 5)).sort((a, b) => b.alert - a.alert)[0], W = g.walker;
     w.hud.update(dt, { points: g.points, mult: multiplier(g.streak), rows: {
-      breath: { f: W.breath, colour: W.breath < 0.5 ? '#4ade80' : W.breath < 0.8 ? '#ffc83d' : '#f87171', low: W.blown },
-      noise: { f: W.noise, colour: W.noise < 0.35 ? '#4ade80' : W.noise < 0.7 ? '#ffc83d' : '#f87171' },
-      ears: { f: near?.alert ?? 0, hidden: !near, text: near?.up ? '!' : '', low: !!near && near.alert > 0.6, colour: (near?.alert ?? 0) < 0.35 ? '#4ade80' : near.alert < 0.7 ? '#ffc83d' : '#f87171' } } });
+      breath: { f: W.breath, colour: W.breath < 0.5 ? '#5ee08f' : W.breath < 0.8 ? '#ffc83d' : '#ff7a6b', low: W.blown },
+      noise: { f: W.noise, colour: W.noise < 0.35 ? '#5ee08f' : W.noise < 0.7 ? '#ffc83d' : '#ff7a6b' },
+      ears: { f: near?.alert ?? 0, hidden: !near, text: near?.up ? '!' : '', low: !!near && near.alert > 0.6, colour: (near?.alert ?? 0) < 0.35 ? '#5ee08f' : near.alert < 0.7 ? '#ffc83d' : '#ff7a6b' } } });
     w.card.update(g.card);
   },
   event(run, e, p) {

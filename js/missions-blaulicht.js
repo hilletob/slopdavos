@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
 import { painted } from './missions-props.js';
 import { createToast } from './missions-kit.js';
+import { missionPanel } from './hud-kit.js';
 import { AMBULANCE_FEATURES } from './missions-ambulance.js';
 import { stepKnock } from './missions-data-blaulicht.js';
 import { releaseVehicle } from './hijack.js';
@@ -11,6 +12,7 @@ import { t } from './i18n.js';
 import { el } from './dom.js';
 
 // js/missions-blaulicht.js
+// (hud-kit)
 // What the calls with blue light and siren share at run time (js/missions-feuerwehr.js, js/missions-drehleiter.js,
 // js/missions-reanimation.js, js/missions-triage.js; the rules: js/missions-data-blaulicht.js):
 //   BlueDrive   K the blue lamps and the siren on the player's vehicle (js/missions-work.js workVehicle), the traffic
@@ -129,23 +131,6 @@ export function onScreen(v, cam, edge = 1) {
 }
 
 // --- The display -----------------------------------------------------------------------------------------------------------
-const CSS = `
-.rsc { position: fixed; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 66px); transform: translateX(-50%); z-index: 13; width: 340px; padding: 9px 14px 11px; pointer-events: none; font-variant-numeric: tabular-nums; }
-.rsc-top { display: flex; align-items: baseline; gap: 10px; } .rsc-points { font: 800 26px/1 system-ui, sans-serif; } .rsc-unit { font-size: 11px; font-weight: 600; opacity: 0.65; margin-left: -5px; }
-.rsc-mult { margin-left: auto; padding: 3px 9px 4px; border-radius: 8px; font: 800 17px/1 system-ui, sans-serif; background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.75); }
-.rsc-mult[data-m='2'] { background: #2f6fd0; color: #fff; } .rsc-mult[data-m='3'] { background: #1f9d6b; color: #fff; } .rsc-mult[data-m='4'] { background: #e08a12; color: #fff; } .rsc-mult[data-m='5'] { background: #ffc83d; color: #201600; }
-.rsc-mult.is-up { animation: rsc-pop 0.35s ease-out; } @keyframes rsc-pop { 40% { transform: scale(1.35); } }
-.rsc-row { display: flex; align-items: center; gap: 9px; margin-top: 7px; font-size: 11px; font-weight: 600; } .rsc-row[hidden], .rsc[hidden] { display: none; }
-.rsc-row > b { width: 86px; font-weight: 600; opacity: 0.78; white-space: nowrap; } .rsc-row > small { min-width: 38px; text-align: right; font-size: 11px; white-space: nowrap; }
-.rsc-bar { position: relative; flex: 1; height: 9px; border-radius: 5px; background: rgba(255, 255, 255, 0.13); overflow: hidden; } .rsc-bar > span { position: absolute; inset: 0; transform-origin: left; border-radius: inherit; background: var(--c, #fff); }
-.rsc-bar > i { position: absolute; top: 0; bottom: 0; background: rgba(74, 222, 128, 0.42); }
-.rsc-bar.is-low > span { animation: rsc-blink 0.6s ease-in-out infinite alternate; } @keyframes rsc-blink { to { opacity: 0.35; } }
-.rsc-flash { position: absolute; left: 50%; top: calc(100% + 14px); transform: translateX(-50%); white-space: nowrap; font: 800 21px/1.1 system-ui, sans-serif; color: #fff; text-shadow: 0 2px 7px rgba(0, 0, 0, 0.85); opacity: 0; transition: opacity 0.2s; }
-.rsc-flash.is-on { opacity: 1; } .rsc-flash.is-good { color: #8df0b4; } .rsc-flash.is-gold { color: #ffd45e; } .rsc-flash.is-bad { color: #ff9484; }
-@media (max-width: 820px), (max-height: 520px) { .rsc { width: 236px; padding: 6px 10px 8px; } .rsc-points { font-size: 18px; } .rsc-mult { font-size: 13px; padding: 2px 7px 3px; } .rsc-row { margin-top: 4px; font-size: 10px; gap: 7px; } .rsc-row > b { width: 66px; overflow: hidden; text-overflow: ellipsis; } .rsc-bar { height: 7px; } .rsc-flash { top: calc(100% + 8px); font-size: 16px; } }
-@media (max-height: 480px) { .rsc { left: 52%; width: 220px; top: calc(max(20px, env(safe-area-inset-top)) + 46px); } }
-@media (max-width: 820px) and (min-height: 481px) { .rsc { top: calc(max(12px, env(safe-area-inset-top)) + 150px); } }
-`;
 /** A style sheet once in the page */
 export function styleOnce(id, css) {
   if (document.getElementById(id)) return;
@@ -154,53 +139,8 @@ export function styleOnce(id, css) {
   document.head.append(s);
 }
 /**
- * The panel of a call: `rows`: [{ id, label, colour, band: [from, to] (a green range, 0..1) }]. Every frame update(dt, { points,
- * mult, rows: { id: { f (0..1), text, low, label, hidden } } }); flash(text, 'is-good' | 'is-gold' | 'is-bad', seconds)
+ * The panel of a call (js/hud-kit.js missionPanel): `rows`: [{ id, label, colour, band: [from, to] (a green range, 0..1) }]. Every
+ * frame update(dt, { points, mult, rows: { id: { f (0..1), text, low, label, hidden } } }); flash(text, 'is-good' | 'is-gold' |
+ * 'is-bad', seconds). Hidden until its mission shows it (root.hidden)
  */
-export function rescueHud(run, rows, { mult: withMult = true } = {}) {
-  styleOnce('rescue-hud-css', CSS);
-  const root = el('div', 'panel rsc'), top = el('div', 'rsc-top'), points = el('span', 'rsc-points', '0'), mult = el('span', 'rsc-mult', '×1'), flash = el('div', 'rsc-flash');
-  top.append(points, el('span', 'rsc-unit', t('pts')));
-  if (withMult) top.append(mult);
-  root.append(top);
-  const R = {};
-  for (const o of rows) {
-    const r = el('div', 'rsc-row'), b = el('b', null, t(o.label)), bar = el('div', 'rsc-bar'), fill = el('span'), n = el('small');
-    bar.style.setProperty('--c', o.colour);
-    if (o.band) { const i = el('i'); i.style.left = `${o.band[0] * 100}%`; i.style.width = `${(o.band[1] - o.band[0]) * 100}%`; bar.append(i); }
-    bar.append(fill); r.append(b, bar, n); root.append(r);
-    R[o.id] = { r, b, bar, fill, n, label: o.label, text: '' };
-  }
-  root.append(flash);
-  document.body.append(root);
-  root.hidden = true;
-  run.cleanups.push(() => root.remove());
-  let left = 0, shown = 0, was = 1, placed = 0;
-  // (a phone held upright: under the mission's card, however many lines that has)
-  const place = () => { const W = globalThis.innerWidth, up = W <= 520 && globalThis.innerHeight > W, card = up ? run.ui?.panel?.getBoundingClientRect?.() : null; root.style.top = card?.height && card.top < 200 ? `${Math.round(card.bottom + 6)}px` : ''; };
-  return {
-    root,
-    flash(text, kind = '', s = 1.7) { flash.textContent = t(text); flash.className = `rsc-flash is-on ${kind}`; left = s; },
-    clear() { left = 0; flash.classList.remove('is-on'); shown = 0; },
-    update(dt, { points: p = 0, mult: m = 1, rows: list = {} }) {
-      if ((placed -= dt) <= 0) { placed = 0.4; place(); }
-      const to = Math.round(p);
-      shown = Math.abs(to - shown) < 1 ? to : shown + (to - shown) * Math.min(1, dt * 9);
-      const txt = String(Math.round(shown));
-      if (points.textContent !== txt) points.textContent = txt;
-      if (m !== was) { mult.textContent = `×${m}`; mult.dataset.m = m; mult.classList.remove('is-up'); if (m > was) { void mult.offsetWidth; mult.classList.add('is-up'); } was = m; }
-      for (const id in list) {
-        const o = R[id], v = list[id];
-        o.r.hidden = !!v.hidden;
-        if (v.hidden) continue;
-        o.fill.style.transform = `scaleX(${clamp(v.f, 0, 1).toFixed(3)})`;
-        if (v.colour && o.colour !== v.colour) { o.colour = v.colour; o.bar.style.setProperty('--c', v.colour); }
-        o.bar.classList.toggle('is-low', !!v.low);
-        const text = v.text ?? '';
-        if (o.text !== text) { o.text = text; o.n.textContent = text; }
-        if (v.label && o.label !== v.label) { o.label = v.label; o.b.textContent = t(v.label); }
-      }
-      if (left > 0 && (left -= dt) <= 0) flash.classList.remove('is-on');
-    }
-  };
-}
+export const rescueHud = (run, rows, { mult = true } = {}) => missionPanel(run, { rows, mult, hidden: true });

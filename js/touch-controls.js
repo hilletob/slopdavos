@@ -12,14 +12,23 @@
 // "Swing" for the jump) are followed. The two fixed buttons `up` and `down` feed the controllers' inputs straight (an
 // analog hold like the stick); the others call the register.
 import { MODES } from './vehicle-specs.js';
+import { sizeHud } from './hud-size.js';
 
 const DEAD_ZONE = 0.15;
+const ROW = 3; // buttons in a row, and there are two rows
 const STICK_RADIUS = 50; // (px: the knob's travel from the centre to full strength)
 const STICK_MARGIN = 66; // (px: how near the screen's edges the stick's ring is drawn, so it stays in sight)
 const FINGER_REACH = 72; // (px: a touch this near the stick's finger is that finger, releaseLiftedFingers)
 // Where the gas and the brake are pedals (js/main.js, the actions 'gas' and 'brake'), the stick only steers
 const STEER_ONLY = new Set(['car', 'cyclist', 'cargobike', 'snowcat']);
 const FIXED_LABELS = (mode) => ({ up: mode === 'helicopter' ? 'Ascend' : 'Jump', down: 'Descend' });
+
+/** The buttons in this order in a row; where they stand so already nothing is touched (moving one would let go of the finger on it) */
+function settle(row, buttons) {
+  const now = row.children ? [...row.children].filter((b) => buttons.includes(b)) : [];
+  if (now.length === buttons.length && buttons.every((b, i) => now[i] === b)) return;
+  for (const b of buttons) row.append(b);
+}
 
 class TouchControls {
   constructor(controllerManager, { actions = null } = {}) {
@@ -145,6 +154,7 @@ class TouchControls {
     if (changed) this.reset();
     this.available = available;
     document.body.classList.toggle('touch-enabled', available);
+    sizeHud();
     this.root.hidden = !this.enabled || !available;
     if (changed && typeof this.onAvailabilityChange === 'function') this.onAvailabilityChange(available);
   }
@@ -227,16 +237,19 @@ class TouchControls {
       if (!a) { entry.button.hidden = true; if (entry.pointer !== null) this.releaseDynamic(entry, false); continue; }
       entry.action = a;
     }
+    // Two rows at most, three buttons each: the big one under the thumb, over it the small one with "more" in its corner (arrange)
+    const where = this.arrange([...wanted], this.buttons.filter((b) => !b.hidden).length);
     const order = { primary: { before: [], after: [] }, extra: [], pinned: [] };
-    const folds = (a) => !!a.fold && !!this.rows.pinned && !!this.more;
     for (const [id, a] of wanted) {
       let entry = this.dynamic.get(id);
       if (!entry) { entry = this.makeButton(a); this.dynamic.set(id, entry); }
       entry.action = a;
       const b = entry.button;
       b.hidden = false;
-      b.classList.toggle('is-primary', !!a.primary);
-      b.classList.toggle('is-extra', !a.primary);
+      const row = where.get(id);
+      if (!row) { if (entry.pointer !== null) this.releaseDynamic(entry, false); b.hidden = true; continue; } // (no place for it here)
+      b.classList.toggle('is-primary', row === 'primary');
+      b.classList.toggle('is-extra', row !== 'primary');
       b.classList.toggle('is-held', a.kind === 'hold' && A.held(a));
       if (a.kind === 'toggle') b.setAttribute('data-on', String(!!a.state?.())); else b.removeAttribute?.('data-on');
       const label = (typeof a.touchLabel === 'function' ? a.touchLabel() : a.touchLabel) ?? A.label(a); // (a short face for a long hint: "Hook" for "Hook on / let go"; the German has to fit too)
@@ -265,18 +278,17 @@ class TouchControls {
       }
       const glyph = entry.glyph ?? a.glyph;
       if (!a.icon && glyph != null && entry.face.textContent !== glyph) entry.face.textContent = glyph;
-      if (a.primary) (a.order < 0 ? order.primary.before : order.primary.after).push(b);
-      else if (folds(a) || !this.rows.pinned) order.extra.push(b);
-      else order.pinned.push(b);
+      if (row === 'primary') (a.order < 0 ? order.primary.before : order.primary.after).push(b);
+      else order[row].push(b);
     }
     const rows = this.rows;
     if (rows.primary) {
       const first = this.buttons[0] || null;
       for (const b of order.primary.before) if (b.nextSibling !== first || b.parentNode !== rows.primary) rows.primary.insertBefore(b, first);
-      for (const b of order.primary.after) rows.primary.append(b);
+      settle(rows.primary, order.primary.after);
     }
-    if (rows.extra) for (const b of order.extra) rows.extra.append(b);
-    if (rows.pinned) for (const b of order.pinned) rows.pinned.append(b);
+    if (rows.extra) settle(rows.extra, order.extra);
+    if (rows.pinned) settle(rows.pinned, order.pinned);
     // (without the fold's button and its row, an older page: the extras always in sight)
     const folding = !!this.more && !!rows.pinned;
     const open = this.extraOpen || !folding;
@@ -288,9 +300,49 @@ class TouchControls {
       this.more.setAttribute('aria-expanded', String(folding && open));
       // folded away, a switch that is on (the hazard lights, the high beam) shows on the fold's button
       let on = false;
-      if (folding && !open) for (const a of wanted.values()) if (!a.primary && folds(a) && a.kind === 'toggle' && a.id !== 'radio' && a.state?.()) { on = true; break; }
+      if (folding && !open) for (const [id, a] of wanted) if (where.get(id) === 'extra' && a.kind === 'toggle' && a.id !== 'radio' && a.state?.()) { on = true; break; }
       this.more.setAttribute('data-on', String(on));
     }
+    this.measure();
+  }
+
+  /** Which row each button stands in: id → 'primary' | 'pinned' | 'extra' (folded away). What a mission and the pedals need
+   *  comes first; the handbrake takes a big place that is left, getting out one of either size; short of places the
+   *  handbrake is left out, then a mission's last small ones are folded away. `fixed`: how many of the fixed buttons (jump, descend) show */
+  arrange(list, fixed) {
+    const where = new Map();
+    if (!this.more || !this.rows.pinned) { // (an older page, without the fold's button and its row)
+      for (const [id, a] of list) where.set(id, a.primary ? 'primary' : this.rows.pinned ? 'pinned' : 'extra');
+      return where;
+    }
+    const big = [], small = [], late = [];
+    const out = new Set(['touch-use', ...[...list].filter(([, a]) => a.leave).map(([id]) => id)]); // (the ways out: never behind "more")
+    for (const [id, a] of list) {
+      if (a.fold) where.set(id, 'extra');
+      else if (id === 'handbrake' || id === 'touch-use') late.push(id);
+      else (a.primary ? big : small).push(id);
+    }
+    const bigRoom = Math.max(0, ROW - fixed), more = () => ([...where.values()].includes('extra') ? 1 : 0);
+    small.unshift(...big.splice(bigRoom)); // (more big ones than places: the last are drawn small)
+    const room = () => bigRoom - big.length + ROW - more() - small.length;
+    if (late.includes('handbrake') && room() < late.length) late.splice(late.indexOf('handbrake'), 1); // (left out: behind "more" nobody pulls it in time)
+    for (const id of ['handbrake', 'touch-use']) if (late.includes(id)) (big.length < bigRoom ? big : small).push(id);
+    while (small.length + more() > ROW) { // (still too many: a mission's last small ones; getting out stays)
+      const i = small.findLastIndex((id) => !out.has(id));
+      where.set(small[i], 'extra');
+      small.splice(i, 1);
+    }
+    for (const id of big) where.set(id, 'primary');
+    for (const id of small) where.set(id, 'pinned');
+    return where;
+  }
+
+  /** How high the buttons stand, for what is shown over them (css/hud.css #hud-dock) */
+  measure() {
+    const height = this.rows.primary?.parentNode?.offsetHeight;
+    if (!Number.isFinite(height) || height === this.cleared) return;
+    this.cleared = height;
+    document.body.style?.setProperty?.('--touch-clear', `${height ? height + 6 : 0}px`);
   }
 
   makeButton(a) {

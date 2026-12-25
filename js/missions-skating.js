@@ -7,20 +7,22 @@ import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { particles } from './missions-kit.js';
 import { FX_SHARE } from './missions-fx.js';
 import { Cast, OUTFITS, BONES as B, beanie, neckRing, part, rod } from './mission-people.js';
-import { live, num, styleOnce, walkerBack } from './missions-blaulicht.js';
+import { live, num, walkerBack } from './missions-blaulicht.js';
+import { missionPanel, timingBar } from './hud-kit.js';
+import { msg } from './messages.js';
 import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
-import { el } from './dom.js';
 import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 import { CHANGES, CORNER, HALF_STRAIGHT, OUTER, SK, SK_TEXT, createDuel, changeText, inBend, leadOf, needle, nextChange, raceTime, rollOut, skaterPose, startOf, stepDuel } from './missions-data-skating.js';
 
 // js/missions-skating.js
+// (hud-kit)
 // The runtime of the 1000 m in a pair (js/missions-data-skating.js has the race): one feature, `speedDuel`. Both skaters are the
 // game's converted figures in racing suits (js/mission-people.js), posed by js/missions-ice.js poseSkater; the lanes' cones (they
 // fly when somebody runs into them), the lines, the way across at the changes painted on the ice, spectators along the home
 // straight. The camera follows the track behind the player and opens up with the speed. The display: the stroke's bar with its
-// mark, the legs, the lead over the other. All of it goes with the run.
+// mark at the foot, the lead over the other, the pace and the legs at the top. All of it goes with the run.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
@@ -31,21 +33,6 @@ const suit = (top, top2, band) => ({
 });
 OUTFITS.skateInner = suit(0x1f6fd6, 0x12213f, 0xffffff);
 OUTFITS.skateOuter = suit(0xf07a1a, 0x23262d, 0xd21f1b);
-
-const CSS = `
-.skt { position: fixed; left: 50%; bottom: max(56px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12; width: 360px; padding: 9px 14px 11px; pointer-events: none; font: 600 12px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.skt[hidden] { display: none; } .skt-row { display: flex; align-items: center; gap: 10px; } .skt-row + .skt-row { margin-top: 7px; } .skt-row > b { width: 46px; font-weight: 600; opacity: 0.75; } .skt-row > small { width: 58px; text-align: right; font-size: 12px; }
-.skt-bar { position: relative; flex: 1; height: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.13); overflow: hidden; }
-.skt-bar > i { position: absolute; top: 0; bottom: 0; background: rgba(74, 222, 128, 0.35); } .skt-bar > u { position: absolute; top: 0; bottom: 0; background: #4ade80; } .skt-bar > span { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 6px #000; }
-.skt-legs { height: 9px; } .skt-legs > span { left: 0; width: 100%; margin: 0; box-shadow: none; transform-origin: left; background: #4ade80; }
-.skt-legs.is-low > span { background: #ff7a6b; } .skt-legs.is-out > span { background: #ffc83d; }
-.skt-lead { position: fixed; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 72px); transform: translateX(-50%); z-index: 12; pointer-events: none; text-align: center; color: #fff; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8); }
-.skt-lead strong { display: block; font: 800 25px/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; } .skt-lead em { display: block; margin-top: 5px; font: 800 20px/1.15 system-ui, sans-serif; font-style: normal; opacity: 0; transition: opacity 0.2s; }
-.skt-lead em.is-on { opacity: 1; } .skt-lead .is-good { color: #8df0b4; } .skt-lead .is-bad { color: #ff9484; } .skt-lead .is-gold { color: #ffd45e; }
-body.touch-enabled .skt { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 132px); width: 260px; padding: 6px 10px 8px; }
-@media (max-height: 480px) { body.touch-enabled .skt { top: calc(max(20px, env(safe-area-inset-top)) + 92px); left: 52%; width: 240px; } .skt-lead { top: calc(max(20px, env(safe-area-inset-top)) + 56px); left: 52%; } .skt-lead strong { font-size: 18px; } .skt-lead em { font-size: 15px; margin-top: 2px; } }
-@media (max-width: 820px) and (min-height: 481px) { .skt-lead { top: calc(max(12px, env(safe-area-inset-top)) + 150px); } body.touch-enabled .skt { top: calc(max(12px, env(safe-area-inset-top)) + 226px); } }
-`;
 
 const matIce = (hex, opacity = 0.85) => new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
 /** A ribbon on the ice from s0 to s1, its middle at off(k) */
@@ -69,8 +56,7 @@ const speedDuel = {
   // (js/missions.js hides the game's own controls while this is true; a touch screen keeps its stick: it leans and changes lanes)
   ownControls: () => !document.body.classList.contains('touch-enabled'),
   setup(run) {
-    styleOnce('skating-css', CSS);
-    const y = trackIceY(), w = run.skt = { y, push: false, held: false, cam: null, flash: 0, t: 0, phase: [0, 0], effort: [0, 0], cones: [], loose: [], glow: 0 };
+    const y = trackIceY(), w = run.skt = { y, push: false, held: false, cam: null, t: 0, phase: [0, 0], effort: [0, 0], cones: [], loose: [], glow: 0 };
     // the cones: along the inner kerb, between the lanes in the bends
     const spots = [];
     for (let s = 0; s < LAP_LENGTH; s += 6) spots.push({ s, off: TRACK_LANES.inner - TRACK_LANES.line, hex: 0xff5a1f });
@@ -105,33 +91,26 @@ const speedDuel = {
     speedDuel.display(run);
     run.button('up', null);
     run.actions([
-      { id: 'skt-push', kind: 'hold', primary: true, label: 'Push off on the mark', touchLabel: 'Push', icon: 'i-press', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { w.push ||= !!on; } },
-      { id: 'skt-out', kind: 'hold', primary: true, label: 'All out', touchLabel: 'All out', icon: 'i-bolt', glyph: '»', keys: ['KeyW'], kbd: ['W'], keyboard: false, pad: 'b', run: (on) => { w.out = !!on; } },
+      { id: 'skt-push', role: 'act', kind: 'hold', label: 'Push off on the mark', touchLabel: 'Push', icon: 'i-press', keyboard: false, run: (on) => { w.push ||= !!on; } },
+      { id: 'skt-out', role: 'fast', kind: 'hold', label: 'All out', glyph: '»', keyboard: false, run: (on) => { w.out = !!on; } },
       { kind: 'hint', kbd: ['A', 'D'], label: 'lean in, change lanes' }, { kind: 'hint', kbd: ['S'], label: 'brake' }
     ], { replace: true });
+    run.listen(window, 'keyup', (e) => { if (e.key === 'Shift') w.out = false; }, { capture: true });
+    run.listen(window, 'blur', () => { w.out = false; });
     run.vehiclePanel({ mode: 'person', label: 'Skates', speed: () => G(run)?.me.v || 0, topSpeedKmh: 60, camera: false });
     run.cleanups.push(() => walkerBack(run));
   },
   display(run) {
-    const w = run.skt, hud = el('div', 'panel skt'), row = (name, bar, small) => { const r = el('div', 'skt-row'); r.append(el('b', null, t(name)), bar); if (small) r.append(small); hud.append(r); };
-    const bar = el('div', 'skt-bar'), good = el('i'), mark = el('u'), pin = el('span'), kmh = el('small', null, ''), legs = el('div', 'skt-bar skt-legs'), fill = el('span');
-    const X = w.X = (n) => clamp((n / SK.late) * 100, 0, 100);
-    good.style.left = `${X(1 - SK.good)}%`; good.style.width = `${X(1 + SK.good) - X(1 - SK.good)}%`; mark.style.left = `${X(1 - SK.perfect)}%`; mark.style.width = `${X(1 + SK.perfect) - X(1 - SK.perfect)}%`;
-    bar.append(good, mark, pin); legs.append(fill);
-    row('Stroke', bar, kmh); row('Legs', legs, el('small', null, ''));
-    const lead = el('div', 'skt-lead'), big = el('strong', null, ''), word = el('em', null, '');
-    lead.append(big, word);
-    document.body.append(hud, lead);
-    hud.hidden = true;
-    w.ui = { hud, pin, kmh, legs, fill, lead, big, word };
-    run.cleanups.push(() => { hud.remove(); lead.remove(); });
+    const w = run.skt;
+    w.hud = missionPanel(run, { points: false, hidden: true, stats: [{ id: 'lead', label: msg('Lead', 'Vorsprung') }, { id: 'pace', label: 'Speed', unit: 'km/h' }], rows: [{ id: 'legs', label: 'Legs', tone: 'ok' }] });
+    w.bar = timingBar(run);
   },
-  say(run, text, kind = '', s = 1.6) { const w = run.skt; w.ui.word.textContent = t(text); w.ui.word.className = `is-on ${kind}`; w.flash = s; },
+  say(run, text, kind = '', s = 1.6) { run.skt.hud.flash(text, kind, s); },
   reset(run) {
     const w = run.skt, cm = run.hooks.controllerManager;
     run.state.game = createDuel(1 + Math.floor(Math.random() * 1e6));
-    Object.assign(w, { push: false, out: false, cam: null, flash: 0, loose: [], phase: [0, 0], effort: [0, 0], cheer: 0 });
-    w.ui.word.className = ''; w.ui.big.textContent = ''; w.ui.hud.hidden = false;
+    Object.assign(w, { push: false, out: false, cam: null, loose: [], phase: [0, 0], effort: [0, 0], cheer: 0 });
+    w.hud.root.hidden = false; w.hud.clear();
     w.cones.forEach((c, i) => w.coneMesh.setMatrixAt(i, _m.makeTranslation(c.x, w.y, c.z)));
     w.coneMesh.instanceMatrix.needsUpdate = true;
     run.workParticles?.clear();
@@ -149,9 +128,9 @@ const speedDuel = {
     p.position.set(at.x, run.skt.y, at.z); p.heading = at.heading; p.speed = g.me.v; p.verticalVel = 0;
   },
   key(run, e) {
-    if (run.phase === 'intro' || e.code !== 'Space') return;
+    if (run.phase === 'intro' || (e.code !== 'Space' && e.key !== 'Shift')) return;
     e.preventDefault?.(); e.stopImmediatePropagation?.();
-    if (!e.repeat) run.skt.push = true;
+    if (e.key === 'Shift') run.skt.out = true; else if (!e.repeat) run.skt.push = true;
   },
   update(run, _ctx, dt, cm) {
     const w = run.skt, g = G(run), k = cm.keys;
@@ -257,19 +236,16 @@ const speedDuel = {
     cam.updateMatrixWorld();
   },
   draw(run, g, dt) {
-    const w = run.skt, U = w.ui, k = g.me, race = g.phase === 'race';
-    if (w.flash > 0 && (w.flash -= dt) <= 0) U.word.className = '';
+    const w = run.skt, k = g.me, race = g.phase === 'race', X = (n) => n / SK.late, on = run.phase !== 'intro' && run.phase !== 'done';
     w.glow = Math.max(0, w.glow - dt);
-    U.hud.hidden = run.phase === 'intro' || run.phase === 'done';
-    U.pin.style.left = `${w.X(race && g.reaction !== null ? needle(k) : 0).toFixed(1)}%`;
-    U.pin.style.background = w.glow > 0 ? (w.hit === 'perfect' ? '#4ade80' : w.hit === 'good' ? '#fff' : '#ff9484') : '#fff';
-    const kmh = `${Math.round(k.v * 3.6)} km/h`;
-    if (U.kmh.textContent !== kmh) U.kmh.textContent = kmh;
-    U.fill.style.transform = `scaleX(${k.legs.toFixed(3)})`;
-    U.legs.classList.toggle('is-low', k.legs < SK.legs.tired); U.legs.classList.toggle('is-out', k.legs >= SK.legs.tired && !!w.out);
-    let text = '', cls = '';
-    if (race && live(run) && g.t > 3) { const d = leadOf(g); text = `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(0)} m${g.draft ? ` · ${t('out of the wind')}` : ''}`; cls = d >= 0 ? 'is-good' : 'is-bad'; }
-    if (U.big.textContent !== text) { U.big.textContent = text; U.big.className = cls; }
+    w.hud.root.hidden = !on;
+    // the mark to push on; the hand takes the colour of the last stroke for a moment
+    if (on) w.bar.show({ label: 'Stroke', band: [X(1 - SK.perfect), X(1 + SK.perfect)], ok: [X(1 - SK.good), X(1 + SK.good)], at: X(race && g.reaction !== null ? needle(k) : 0), tone: w.glow > 0 ? (w.hit === 'perfect' ? 'ok' : w.hit === 'good' ? 'gold' : 'bad') : undefined }); else w.bar.hide();
+    const d = race && live(run) && g.t > 3 ? leadOf(g) : null;
+    w.hud.update(dt, {
+      stats: { lead: d === null ? '–' : { text: `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(0)} m`, tone: d >= 0 ? 'ok' : 'bad' }, pace: String(Math.round(k.v * 3.6)) },
+      rows: { legs: { f: k.legs, low: k.legs < SK.legs.tired, tone: k.legs < SK.legs.tired ? 'bad' : w.out ? 'gold' : 'ok', text: race && g.draft ? t('out of the wind') : '' } }
+    });
   }
 };
 

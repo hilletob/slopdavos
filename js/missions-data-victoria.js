@@ -381,7 +381,7 @@ export const VICTORIA_MISSION = {
       check(ctx, state) {
         const g = state.hk;
         if (!g) return { done: false, progress: 0, text: 'Taking the trolley …', target: null, hint: null };
-        return { done: g.finished, progress: (g.results.length + (g.finished ? 0 : hkRoom(g).chores.length ? g.done.length / hkRoom(g).chores.length : 0)) / HOUSEKEEPING.rooms.length, text: roomLine(hkRoom(g).name, g.left, g.score), target: null, hint: '1-7 or tap: pick a chore · then A, D, A …: scrub' };
+        return { done: g.finished, progress: (g.results.length + (g.finished ? 0 : hkRoom(g).chores.length ? g.done.length / hkRoom(g).chores.length : 0)) / HOUSEKEEPING.rooms.length, text: roomLine(hkRoom(g).name, g.left, g.score), target: null, hint: msg('Pick a chore · then scrub left and right in turns', 'Wähl eine Arbeit · dann abwechselnd links und rechts wischen') };
       }
     },
     {
@@ -391,7 +391,7 @@ export const VICTORIA_MISSION = {
       check(ctx, state) {
         const g = state.kitchen;
         if (!g) return { done: false, progress: 0, text: 'Down to the kitchen …', target: null, hint: null };
-        return { done: g.finished, progress: g.served.length / KITCHEN_ORDERS.length, text: msg('{a} of {b} dishes · {pts} pts', '{a} von {b} Gerichten · {pts} Pkt.', { a: g.served.length, b: KITCHEN_ORDERS.length, pts: Math.round(g.score) }), target: null, hint: '1-3 or tap: the ticket onto a burner · again in the green: plate it' };
+        return { done: g.finished, progress: g.served.length / KITCHEN_ORDERS.length, text: msg('{a} of {b} dishes · {pts} pts', '{a} von {b} Gerichten · {pts} Pkt.', { a: g.served.length, b: KITCHEN_ORDERS.length, pts: Math.round(g.score) }), target: null, hint: msg('Put the ticket on a burner · plate it in the green', 'Bon auf eine Platte · im grünen Bereich anrichten') };
       }
     },
     {
@@ -403,7 +403,7 @@ export const VICTORIA_MISSION = {
         if (!g) return { done: false, progress: 0, text: 'Down to the Lingerie …', target: null, hint: null };
         const p = g.phase === 'sort' ? 0.4 * g.item / LINEN.length : 0.4 + 0.6 * g.sheet / LAUNDRY.sheets;
         return { done: g.finished, progress: p, text: g.phase === 'sort' ? msg('Item {a} of {b} · {pts} pts', 'Stück {a} von {b} · {pts} Pkt.', { a: g.item + 1, b: LINEN.length, pts: Math.round(g.score) })
-          : msg('Sheet {a} of {b} · {pts} pts', 'Leintuch {a} von {b} · {pts} Pkt.', { a: Math.min(g.sheet + 1, LAUNDRY.sheets), b: LAUNDRY.sheets, pts: Math.round(g.score) }), target: null, hint: g.phase === 'sort' ? 'A / ◀: whites · D / ▶: colours' : 'Hold A or D (◀ ▶): keep the sheet straight' };
+          : msg('Sheet {a} of {b} · {pts} pts', 'Leintuch {a} von {b} · {pts} Pkt.', { a: Math.min(g.sheet + 1, LAUNDRY.sheets), b: LAUNDRY.sheets, pts: Math.round(g.score) }), target: null, hint: g.phase === 'sort' ? msg('Whites to the left, colours to the right', 'Weisses nach links, Buntes nach rechts') : msg('Hold left or right: keep the sheet straight', 'Links oder rechts halten: Leintuch gerade halten') };
       }
     }
   ]

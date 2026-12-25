@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { t3Angle } from './cockpit-specs.js';
+import { screenMesh } from './cockpit-screens.js';
 
 // js/cockpit-dashes.js
 // The dashboards of js/cockpit.js, one a kind of vehicle, each after photographs of the real thing: the compact car's two
@@ -112,26 +113,36 @@ function glass(d, x, y, w, h, z, { r = 0.006, rim = 0.006, surround = GLOSS, ink
   d.S.poly(rounded(x, y, w + 2 * rim, h + 2 * rim, r + rim), z, surround);
   return d.S.poly(rounded(x, y, w, h, r), z + 0.0006, ink, d.LAMP.ALWAYS);
 }
-/** The valley on the navigation: the road along the Landwasser, the lake, the side valleys, the line to follow and where one is */
-function map(d, x, y, w, h, z, { bar = true } = {}) {
-  const S = d.S, A = d.LAMP.ALWAYS, at = ([u, v]) => [x + (u - 0.5) * w, y + (v - 0.5) * h];
-  const way = (pts, s, colour, dz = 0) => { for (let i = 1; i < pts.length; i++) { const [p, q] = [at(pts[i - 1]), at(pts[i])]; S.line(p[0], p[1], q[0], q[1], s, z + 0.0004 + dz, colour, A); } };
-  S.poly(rounded(x, y, w, h, 0.005), z + 0.0002, 0x0b1d1c, A);
-  S.poly([[0.72, 0.72], [0.8, 0.7], [0.86, 0.8], [0.84, 0.92], [0.77, 0.9]].map(at), z + 0.0004, 0x174a72, A);
-  way([[0.04, 0.12], [0.24, 0.3], [0.45, 0.42], [0.62, 0.6], [0.72, 0.72]], 0.0022, 0x174a72);
-  for (const p of [[[0.45, 0.42], [0.62, 0.3], [0.9, 0.16]], [[0.62, 0.6], [0.8, 0.52], [0.96, 0.5]], [[0.24, 0.3], [0.34, 0.12]], [[0.45, 0.42], [0.3, 0.62], [0.16, 0.74]], [[0.52, 0.5], [0.44, 0.72], [0.3, 0.86]], [[0.1, 0.44], [0.3, 0.62], [0.5, 0.86]]]) way(p, 0.0014, 0x31544d);
-  way([[0.02, 0.2], [0.22, 0.37], [0.44, 0.49], [0.6, 0.67], [0.7, 0.86], [0.74, 0.98]], 0.0036, 0x7b8a86, 0.0002);
-  way([[0.22, 0.37], [0.44, 0.49], [0.6, 0.67], [0.7, 0.86]], 0.0028, 0x2f86ff, 0.0004);
-  S.poly([[0.415, 0.44], [0.45, 0.47], [0.475, 0.42], [0.47, 0.55]].map(at), z + 0.001, WHITE, A);
-  if (bar) { S.poly([[0.03, 0.74], [0.3, 0.74], [0.3, 0.95], [0.03, 0.95]].map(at), z + 0.001, 0x0e3a2a, A); S.text('300', ...at([0.2, 0.845]), h * 0.09, z + 0.0014, WHITE, A); const a = at([0.075, 0.79]), b = at([0.075, 0.87]); S.line(...a, ...b, 0.0022, z + 0.0014, WHITE, A).poly([[b[0] - 0.0045, b[1]], [b[0] + 0.0045, b[1]], [b[0], b[1] + 0.0065]], z + 0.0014, WHITE, A); }
+const _e = new THREE.Euler(), _id = new THREE.Matrix4();
+/** One of the living screens (js/cockpit-screens.js: 'navi', 'radio'), centred on (x, y) in the frame being drawn in */
+export function livingScreen(d, kind, x, y, w, h, z) {
+  const F = d.S.m || _id;
+  _e.setFromRotationMatrix(F, 'YXZ');
+  d.parts.push({ mesh: screenMesh(kind, w, h), position: new THREE.Vector3(x, y, z).applyMatrix4(F).toArray(), tilt: -_e.x, yaw: _e.y - Math.PI });
 }
-/** A home screen: coloured tiles in rows */
-function tiles(d, x, y, w, h, z, cols, rows, colours) {
-  const tw = w / cols, th = h / rows, s = Math.min(tw, th) * 0.5;
-  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
-    const u = x + (q + 0.5 - cols / 2) * tw, v = y - (r + 0.5 - rows / 2) * th;
-    d.S.poly(rounded(u, v + s * 0.16, s, s, s * 0.24, 2), z + 0.0004, lit(colours[(r * cols + q) % colours.length]), d.LAMP.ALWAYS).line(u - s * 0.4, v - s * 0.62, u + s * 0.4, v - s * 0.62, s * 0.1, z + 0.0004, DIM, d.LAMP.ALWAYS);
-  }
+/** The navigation: the map round the vehicle, the way to follow, the radio's station in its foot */
+function map(d, x, y, w, h, z) {
+  livingScreen(d, 'navi', x, y, w, h, z + 0.0004);
+}
+/** On a phone held upright one sees no wider than the pod: there a small navigation stands on the pod's edge instead (the
+ *  dash's own is out of the picture; only one of the two is drawn, js/cockpit-screens.js) */
+export function uprightNavi(d) {
+  if (!d.parts.some((p) => p.mesh?.userData.screen?.kind === 'navi')) return;
+  const { P, k } = d, w = 0.125, h = 0.082, S = new d.Sculpt();
+  plate(S, 0, 0, w + 0.01, h + 0.01, 0.014, -0.0145, 0x17181b, { r: 0.008 });
+  S.box(0.03, 0.05, 0.02, 0, -h / 2 - 0.02, -0.012, BLACK);
+  const at = [P.at[0] - 0.055, P.at[1] + P.height / 2 + 0.02 * k + h / 2, P.at[2] + 0.03], mesh = screenMesh('navi', w, h);
+  mesh.userData.screen.upright = true;
+  const place = (aspect) => ({ position: at, tilt: 0.12, yaw: 0, scale: aspect < 0.8 ? 1 : 1e-4 });
+  d.parts.push({ geometry: S.geometry(), place }, { mesh, place });
+}
+/** A small navigation on a sucker at the windscreen, for the vehicles whose dash has no screen: at the vehicle's (x, y, z) */
+export function suckerNavi(d, x, y, z, { w = 0.148, h = 0.094, tilt = 0.14, yaw = 0.2 } = {}) {
+  const { S } = d;
+  S.tube([x, y, z + 0.012], [x, y + 0.035, z + 0.085], 0.008, BLACK, 7);
+  screen(d, x, y, z, w, h, { tilt, yaw, thick: 0.016, rim: 0.006, colour: 0x17181b });
+  map(d, 0, 0, w - 0.004, h - 0.004, 0.0008);
+  S.frame();
 }
 /** Lines of writing too small to read, `n` from (x, y) down */
 function lines(d, x, y, w, n, step, z, colour = DIM, s = 0.0022) {
@@ -238,7 +249,7 @@ function estate(d) {
   digital(d, P.width - 0.026 * k, P.height - 0.03 * k, { ring: 0x9fb3bf });
   S.frame();
   screen(d, 0.02, b.y0 + 0.028, D.edge + 0.012, 0.236, 0.136, { tilt: 0.12, yaw: 0.06 });
-  if (d.police) dispatch(d); else { tiles(d, 0, 0.008, 0.216, 0.1, 0.0012, 5, 2, [0x3b7dd8, 0x7a4bc4, 0x2f9e6b, 0xc0562a, 0x2a7f96, 0x8a8f95, 0xb03a5a, 0x3f8f3a]); lines(d, -0.1, 0.0615, 0.2, 1, 0, 0.0014); }
+  if (d.police) dispatch(d); else { map(d, 0, 0, 0.232, 0.132, 0.0012); lines(d, -0.1, 0.0615, 0.2, 1, 0, 0.0014); }
   S.frame();
   on(d, 0.02, b.y0 - 0.098, D.edge + 0.016, 0.1, () => { keys(d, -0.105, 0.007, 7, 0.031, 0.011, 0.004, 0, { marks: [WHITE], caps: [, , , 0x7e1714] }); });
   for (const x of [0.085, -0.045]) on(d, x, b.y0 - 0.127, D.edge + 0.03, 0, () => vent(S, 0, 0, 0.12, 0.026, 0, { n: 3 }));
@@ -248,7 +259,7 @@ function estate(d) {
 /** The patrol car's screen: the call, the units on the map */
 function dispatch(d) {
   const { S, LAMP } = d;
-  map(d, 0.05, -0.006, 0.13, 0.116, 0.0012, { bar: false });
+  map(d, 0.05, -0.006, 0.13, 0.116, 0.0012);
   S.poly(rounded(0, 0.06, 0.236, 0.016, 0.003), 0.0014, 0x12488f, LAMP.ALWAYS).text('117', -0.095, 0.06, 0.009, 0.002, WHITE, LAMP.ALWAYS);
   lines(d, -0.108, 0.036, 0.075, 6, 0.0135, 0.0014, 0x7c8d9c);
   S.poly(rounded(-0.068, -0.053, 0.08, 0.017, 0.003), 0.0014, 0x1c6b3a, LAMP.ALWAYS);
@@ -313,7 +324,7 @@ function sport(d) {
   tellTales(d, { y: h / 2 - 0.016 * k, below: false, gap: 0.014 });
   S.frame();
   screen(d, ex - w / 2 - 0.133, P.at[1] + 0.004, P.at[2] - 0.03, 0.262, h - 0.014, { tilt: P.tilt, yaw: 0.24, thick: 0.01, rim: 0.007 });
-  map(d, 0.055, 0, 0.14, h - 0.03, 0.0012, { bar: false });
+  map(d, 0.055, 0, 0.14, h - 0.03, 0.0012);
   for (let i = 0; i < 4; i++) S.line(-0.118, 0.038 - i * 0.024, -0.05, 0.038 - i * 0.024, 0.0026, 0.0014, i ? 0x7f8c9a : 0x2f7fe0, A).line(-0.118, 0.029 - i * 0.024, -0.118 + [0.06, 0.044, 0.052, 0.034][i], 0.029 - i * 0.024, 0.004, 0.0014, lit([0xd8301f, 0xa8281a, 0xd8301f, 0x2f7fe0][i]), A);
   S.frame();
   for (const x of [0.07, -0.075, d.W - 0.1, -d.W + 0.1]) on(d, x, b.y0 - 0.104, b.edge(x) + 0.026, 0, () => vent(S, 0, 0, 0.13, 0.026, 0, { n: 3, trim: GRAPHITE }));
@@ -350,7 +361,7 @@ function gt(d) {
   tellTales(d, { y: -0.06 * k, below: false, gap: 0.06 });
   S.frame();
   screen(d, -0.03, b.y0 - 0.052, D.edge - 0.008, 0.25, 0.092, { tilt: 0.1, yaw: 0.04 });
-  tiles(d, 0, 0, 0.22, 0.084, 0.0012, 6, 2, [0x3b7dd8, 0xb03030, 0x2f9e6b, 0x8a8f95, 0xc07a20, 0x5a4bb0]);
+  map(d, 0, 0, 0.246, 0.088, 0.0012);
   S.frame();
   for (const x of [-0.25, -0.44, -0.63]) on(d, x, b.y0 - 0.076, D.edge + 0.024, 0, () => vent(S, 0, 0, 0.17, 0.018, 0, { n: 2, r: 0.003 }));
   on(d, -0.03, b.y0 - 0.116, D.edge + 0.01, 0.2, () => keys(d, -0.09, 0, 6, 0.032, 0.013, 0.004, 0, { colour: 0x33363b, marks: [WHITE] }));
@@ -425,8 +436,8 @@ function lorryPanel(d, b, { x = d.ex - 0.42, multimedia = false, yaw = 0.42 } = 
     if (multimedia) {
       plate(S, 0, -0.014, 0.25, 0.108, 0.008, 0, GLOSS, { r: 0.012 });
       glass(d, 0, -0.008, 0.234, 0.082, 0.0082, { rim: 0, r: 0.006 });
-      map(d, 0.05, -0.008, 0.13, 0.076, 0.0092, { bar: false });
-      for (let i = 0; i < 3; i++) S.poly(rounded(-0.067, 0.02 - i * 0.027, 0.088, 0.022, 0.004), 0.0094, [0x1a4b7a, 0x24303c, 0x24303c][i], LAMP.ALWAYS).line(-0.1, 0.02 - i * 0.027, -0.06, 0.02 - i * 0.027, 0.0026, 0.01, WHITE, LAMP.ALWAYS);
+      map(d, -0.045, -0.008, 0.136, 0.076, 0.0092);
+      for (let i = 0; i < 3; i++) S.poly(rounded(0.07, 0.02 - i * 0.027, 0.084, 0.022, 0.004), 0.0094, [0x1a4b7a, 0x24303c, 0x24303c][i], LAMP.ALWAYS).line(0.036, 0.02 - i * 0.027, 0.076, 0.02 - i * 0.027, 0.0026, 0.01, WHITE, LAMP.ALWAYS);
       keys(d, -0.108, -0.082, 8, 0.0255, 0.018, 0.005, 0, { marks: [WHITE], caps: [, , , 0x9a1c14] });
       keys(d, -0.108, -0.106, 8, 0.0255, 0.018, 0.005, 0, { marks: [LED, WHITE, WHITE, AMBER] });
       keys(d, -0.108, -0.13, 8, 0.0255, 0.018, 0.005, 0, { marks: [WHITE] });
@@ -435,7 +446,7 @@ function lorryPanel(d, b, { x = d.ex - 0.42, multimedia = false, yaw = 0.42 } = 
       keys(d, -0.052, 0.022, 10, 0.03, 0.024, 0.005, 0, { cols: 5, marks: [WHITE], caps: [0x9a1c14] });
       keys(d, -0.052, -0.044, 5, 0.03, 0.024, 0.005, 0, { marks: [LED, WHITE, AMBER, WHITE, WHITE] });
       S.box(0.18, 0.048, 0.008, 0.024, -0.09, 0.003, 0x0c0d0f).poly(rounded(0.0, -0.082, 0.085, 0.017, 0.002), 0.0078, 0x17342a, LAMP.BACKLIGHT);
-      clock(d, 0, -0.082, 0.0095, { F: S.m, tilt: 0.34, yaw, z: 0.0086, colour: 0x8fe0b0 });
+      livingScreen(d, 'radio', 0, -0.082, 0.085, 0.017, 0.0084);
       S.box(0.18, 0.048, 0.008, 0.024, -0.142, 0.003, 0x0c0d0f).line(-0.056, -0.142, 0.104, -0.142, 0.002, 0.0078, GRAPHITE); // (the tachograph's slot)
     }
   }, yaw);
@@ -447,6 +458,7 @@ function lorryCab(d, { multimedia = false, parted = false, ring } = {}) {
   lorryDials(d, { parted, ring });
   S.frame();
   lorryPanel(d, b, { multimedia });
+  if (!multimedia) suckerNavi(d, ex - 0.36, b.crest(ex - 0.36) + 0.1, b.edge(ex - 0.36) + 0.1, { yaw: 0.42 });
   // (the vents: at the door, at the panel's far end, before the passenger; the tray along the windscreen with its papers)
   on(d, ex + 0.27, b.crest(ex + 0.27) - 0.045, b.edge(ex + 0.27) - 0.002, 0.1, () => vent(S, 0, 0, 0.09, 0.06, 0, { n: 4 }));
   for (const x of [-0.2, -W + 0.16]) on(d, x, b.crest(x) - 0.05, b.edge(x), 0.1, () => vent(S, 0, 0, 0.16, 0.06, 0, { n: 4 }));
@@ -773,7 +785,7 @@ export function heliPanel(d, m, half, h) {
   S.poly(rounded(mx - 0.03, -0.062, 0.06, 0.02, 0.004), z, 0x1f5fae, A).text('480', mx - 0.03, -0.062, 0.009, z + 0.0006, WHITE, A).arc(mx + 0.042, -0.064, 0.02, 0.022, -2, 2, z, WHITE, A, 14).line(mx + 0.042, -0.064, mx + 0.054, -0.054, 0.0014, z + 0.0004, WHITE, A);
   const lx = m - (half - w / 2 - 0.035);
   display(lx);
-  map(d, lx, 0.045, w - 0.012, 0.086, z - 0.0004, { bar: false });
+  map(d, lx, 0.045, w - 0.012, 0.086, z - 0.0004);
   compass(lx, -0.05, 0.034);
   const sx = (lx + mx) / 2;
   plate(S, sx, 0.03, 0.082, 0.1, 0.007, 0.0002, 0x101113, { r: 0.005 });

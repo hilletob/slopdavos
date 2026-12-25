@@ -6,6 +6,7 @@ import { PARCELS, eventText, waitingAt } from './missions-data-pharmacy.js';
 import { Cast, fewer, waveElbow, waveTarget } from './mission-people.js';
 
 // js/missions-pharmacy.js
+// (hud-kit)
 // The runtime of the medicine round by cargo bike (js/missions-data-pharmacy.js has its definition and the pure logic;
 // js/missions.js takes PHARMACY_FEATURES into its FEATURES):
 //   pharmacyRound — the player's cargo bike (js/controllers.js `cargobike`, put away in the open world since Davos

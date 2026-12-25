@@ -13,6 +13,7 @@ import { msg } from './messages.js';
 import { DUTY, FACING, NOSE, holding, lagoAt, offer, press, spotOf } from './missions-data-heliport.js';
 
 // js/missions-heliport.js
+// (hud-kit)
 // The runtime of the marshaller by the lake (js/missions-data-heliport.js has the rules, js/event-wef-heliport.js the
 // field): one feature, `lago`. The helicopters circle, come in, hover and sink with the snow flying under them; the
 // player's arms give the signals; the guests walk behind; a black car waits on the mats before every pad.
@@ -55,12 +56,12 @@ const lago = {
     run.cleanups.push(() => { if (cm.personPoser === w.pose) cm.personPoser = null; if (cm.personDriver === w.hold) cm.personDriver = null; });
     const cast = w.cast = new Cast(run, 12), dress = OUTFITS.evCoat ? 'evCoat' : 'own';
     w.guests = Array.from({ length: 12 }, (_, i) => ({ f: cast.add({ model: MODELS[i % 4], outfit: i % 5 === 4 ? 'own' : dress, seed: 0.2 + i * 0.061, female: i % 2 === 1, tall: 0.96 + (i % 4) * 0.025 }), q: null }));
-    w.hud = rescueHud(run, [{ id: 'fuel', label: 'Fuel of the next', colour: '#4ade80' }, { id: 'ring', label: 'Off the middle', colour: '#4ade80' }, { id: 'height', label: 'Height', colour: '#7cc4ff' }]);
+    w.hud = rescueHud(run, [{ id: 'fuel', label: 'Fuel of the next', tone: 'ok' }, { id: 'ring', label: 'Off the middle', tone: 'ok' }, { id: 'height', label: 'Height', tone: 'info' }]);
     run.hints([[['W', 'A', 'S', 'D'], 'walk · at the cube: away, left, towards you, right'], [['Space'], 'call in · hold: down · clear for take-off']]);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') w.down = false; });
     run.button('up', null);
     const label = () => ({ call: 'Call it in', off: 'Clear for take-off', down: 'hold: down' })[offer(run.state?.game || EMPTY)?.kind] || 'Signal';
-    run.actions([{ id: 'lago-act', kind: 'hold', primary: true, label, touchLabel: () => ({ call: 'Call in', off: 'Take-off', down: 'Down' })[offer(run.state?.game || EMPTY)?.kind] || 'Signal', icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, hint: false, pad: 'a', run: (on) => lago.act(run, on) }], { replace: false });
+    run.actions([{ id: 'lago-act', role: 'act', kind: 'hold', label, touchLabel: () => ({ call: 'Call in', off: 'Take-off', down: 'Down' })[offer(run.state?.game || EMPTY)?.kind] || 'Signal', icon: 'i-hand', keyboard: false, hint: false, run: (on) => lago.act(run, on) }], { replace: false });
   },
   reset(run) {
     const w = run.lago;
@@ -149,9 +150,9 @@ const lago = {
     if (run.phase === 'intro') return;
     const next = f || holding(g)[0], fuel = next ? clamp(next.fuel, 0, 1) : 1, left = next ? Math.ceil(next.fuel * DUTY.fuelS) : 0;
     w.hud.update(dt, { points: g.points, mult: g.mult, rows: {
-      fuel: { f: next ? fuel : 0, colour: fuel > 0.5 ? '#4ade80' : fuel > 0.25 ? '#ffc83d' : '#ff6a5a', low: !!next && fuel < 0.25, text: next ? `${Math.max(0, left)} s` : '–' },
-      ring: { f: f ? 1 - clamp(d / DUTY.ring, 0, 1) : 0, colour: d < DUTY.perfect ? '#4ade80' : d < DUTY.good ? '#ffc83d' : '#ff6a5a', text: f ? `${d.toFixed(1)} m` : '–' },
-      height: { f: f ? f.h / DUTY.top : 0, text: f ? `${f.h.toFixed(f.h < 3 ? 1 : 0)} m` : '–' }
+      fuel: { hidden: !next, f: fuel, colour: fuel > 0.5 ? '#4ade80' : fuel > 0.25 ? '#ffc83d' : '#ff6a5a', low: fuel < 0.25, text: `${Math.max(0, left)} s` },
+      ring: { hidden: !f, f: f ? 1 - clamp(d / DUTY.ring, 0, 1) : 0, colour: d < DUTY.perfect ? '#4ade80' : d < DUTY.good ? '#ffc83d' : '#ff6a5a', text: f ? `${d.toFixed(1)} m` : '–' },
+      height: { hidden: !f, f: f ? f.h / DUTY.top : 0, text: f ? `${f.h.toFixed(f.h < 3 ? 1 : 0)} m` : '–' }
     } });
   },
   fly(run, g, f, h, dt) {

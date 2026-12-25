@@ -6,22 +6,18 @@ import { Builder, MineWorld, PHONE, Things, WOOD, cartGeometry, lantern, rails, 
 import { RideView } from './missions-mine-ride.js';
 import { POSES } from './mission-people.js';
 import { chosenFigure } from './player-figure.js';
-import { rescueHud, styleOnce } from './missions-blaulicht.js';
+import { rescueHud } from './missions-blaulicht.js';
+import { timingBar } from './hud-kit.js';
 import { live } from './police-kit.js';
 import { msg } from './messages.js';
-import { el } from './dom.js';
 
 // js/missions-mine-ore.js
 // Ore in the Silberberg, drawn and played (js/missions-data-mine-ore.js has the rules, js/mine-world.js the means): the main
 // gallery with its three chambers, the powder's gauge, the burning fuse, the ore that flies out of the wall, the stones,
 // the collapse behind the player; then the cart (js/missions-mine-ride.js).
+// (hud-kit)
 
 const LAMP = [1, 0.62, 0.3], V = new THREE.Vector3(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
-const CSS = `
-.mi-fill { position: fixed; left: 50%; bottom: 24%; transform: translateX(-50%); z-index: 12; width: 300px; height: 26px; border-radius: 13px; background: rgba(12, 10, 8, 0.82); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4); overflow: hidden; pointer-events: none; } .mi-fill[hidden] { display: none; }
-.mi-fill > i { position: absolute; top: 0; bottom: 0; background: rgba(66, 190, 110, 0.55); } .mi-fill > u { position: absolute; top: 0; bottom: 0; background: rgba(255, 212, 94, 0.85); } .mi-fill > b { position: absolute; left: 0; top: 5px; bottom: 5px; border-radius: 8px; background: #f3eee2; }
-@media (max-height: 520px) { .mi-fill { width: 230px; height: 20px; bottom: 30%; } }
-`;
 
 /** The lanterns of the ore level */
 function oreLamps(cave) {
@@ -41,7 +37,6 @@ function oreLamps(cave) {
 
 export class OreView {
   constructor(run, door, audio) {
-    styleOnce('mine-ore-css', CSS);
     this.run = run; this.audio = audio;
     const W = this.world = new MineWorld(run, door, { people: 1, glows: 230 }), cave = oreCave({ voxel: PHONE ? 0.62 : 0.5 });
     cave.build();
@@ -75,9 +70,7 @@ export class OreView {
     this.me.place(W.origin.x + this.game.w.x, W.origin.z + this.game.w.z, 0, W.ground);
     for (const c of CHAMBERS) { const s = signMesh(W, 'Cover', 1.5, 0.46, { bg: '#1c6b3a', fg: '#ffffff' }); s.position.set(c.cover[0] - 0.1, cave.floor(...c.cover) + 2.05, c.cover[1] + 1.78); s.rotation.y = Math.PI; s.material.color.set(0xffffff); this.level.group.add(s); }
     this.hud = rescueHud(run, [{ id: 'time', label: 'Time', colour: '#ffb545' }, { id: 'load', label: 'Basket', colour: '#6fb8ff' }]);
-    this.fill = el('div', 'mi-fill'); const green = el('i'), gold = el('u'); this.bar = el('b');
-    green.style.left = `${ORE.green[0] * 100}%`; green.style.width = `${(ORE.green[1] - ORE.green[0]) * 100}%`; gold.style.left = `${ORE.mark[0] * 100}%`; gold.style.width = `${(ORE.mark[1] - ORE.mark[0]) * 100}%`;
-    this.fill.append(green, gold, this.bar); this.fill.hidden = true; document.body.append(this.fill);
+    this.fill = timingBar(run); // (the powder in the hole: green will do, best in the narrow band)
     this.hold = { act: false, brake: false };
     this.hud.root.hidden = false;
   }
@@ -117,8 +110,8 @@ export class OreView {
   actions() {
     const g = () => this.game, r = () => g().phase === 'ride';
     return [
-      { id: 'mi-act', kind: 'hold', primary: true, when: () => !r(), label: () => { const q = g(); return q.phase === 'charge' && q.at !== 'fuse' ? 'Hold: pour the powder' : q.at === 'fuse' ? 'Light the fuse' : q.at === 'on' ? 'On to the next chamber' : 'Act'; }, touchLabel: () => { const q = g(); return q.phase === 'charge' && q.at !== 'fuse' ? msg('Powder', 'Pulver') : q.at === 'fuse' ? msg('Light', 'Anzünden') : q.at === 'on' ? msg('Onward', 'Weiter') : 'Act'; }, icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { this.hold.act = on; } },
-      { id: 'mi-duck', kind: 'hold', primary: true, when: r, label: 'Get down', icon: 'i-chevron-down', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { this.hold.act = on; } },
+      { id: 'mi-act', role: 'act', kind: 'hold', when: () => !r(), label: () => { const q = g(); return q.phase === 'charge' && q.at !== 'fuse' ? 'Hold: pour the powder' : q.at === 'fuse' ? 'Light the fuse' : q.at === 'on' ? 'On to the next chamber' : 'Act'; }, touchLabel: () => { const q = g(); return q.phase === 'charge' && q.at !== 'fuse' ? msg('Powder', 'Pulver') : q.at === 'fuse' ? msg('Light', 'Anzünden') : q.at === 'on' ? msg('Onward', 'Weiter') : 'Act'; }, icon: 'i-hand', keyboard: false, run: (on) => { this.hold.act = on; } },
+      { id: 'mi-duck', role: 'act', kind: 'hold', when: r, label: 'Get down', icon: 'i-chevron-down', keyboard: false, run: (on) => { this.hold.act = on; } },
       { id: 'mi-brake', kind: 'hold', primary: true, when: r, label: 'Brake', icon: 'i-press', keys: ['KeyS'], kbd: ['S'], keyboard: false, pad: 'x', run: (on) => { this.hold.brake = on; } },
       { kind: 'hint', kbd: ['W', 'A', 'S', 'D'], label: 'walk', when: () => !r() }, { kind: 'hint', kbd: ['A', 'D'], label: 'lean', when: r }
     ];
@@ -139,7 +132,7 @@ export class OreView {
     if (this.ride && e.kind !== 'phase') return;
     if (e.kind === 'filled') { if (e.how === 'mark') { H.flash(msg('Just right! +{n}', 'Genau richtig! +{n}', { n: e.n }), 'is-gold', 1.2); A.good(); } else if (e.how === 'good') { H.flash(msg('Good +{n}', 'Gut +{n}', { n: e.n }), 'is-good', 1.1); A.good(); } else { H.flash(e.how === 'over' ? 'Too much powder: the roof will suffer' : 'Not much powder: less ore', 'is-bad', 1.6); A.bad(); } A.loop('water', 0); } else if (e.kind === 'pour') A.loop('water', 0.1, 2600);
     else if (e.kind === 'phase' && e.phase === 'fuse') { H.flash('It burns! Into cover!', 'is-gold', 2); A.burst({ s: 0.4, v: 0.3, type: 'highpass', hz: 3000 }); } else if (e.kind === 'phase' && e.phase === 'charge' && g.blast) H.flash('That one is finished. On to the next chamber', 'is-good', 2.4);
-    else if (e.kind === 'phase' && e.phase === 'flee') { H.flash('The mountain is coming down! To the cart!', 'is-bad', 3); A.quake(4); W.shake = 1; } else if (e.kind === 'phase' && e.phase === 'board') { this.boardT = 0; A.thud(); } else if (e.kind === 'phase' && e.phase === 'ride') { this.fill.hidden = true; this.ride = new RideView(this, g.ride); this.run.hooks.actions?.notify(); } else if (e.kind === 'blast') this.blast(c, e.safe);
+    else if (e.kind === 'phase' && e.phase === 'flee') { H.flash('The mountain is coming down! To the cart!', 'is-bad', 3); A.quake(4); W.shake = 1; } else if (e.kind === 'phase' && e.phase === 'board') { this.boardT = 0; A.thud(); } else if (e.kind === 'phase' && e.phase === 'ride') { this.fill.hide(); this.ride = new RideView(this, g.ride); this.run.hooks.actions?.notify(); } else if (e.kind === 'blast') this.blast(c, e.safe);
     else if (e.kind === 'late') { H.flash(msg('In at the last moment! +{n}', 'Im letzten Augenblick! +{n}', { n: e.n }), 'is-gold', 1.8); A.good(); } else if (e.kind === 'cover') H.flash(msg('Safe in cover +{n}', 'Sicher in Deckung +{n}', { n: e.n }), 'is-good', 1.4);
     else if (e.kind === 'open') H.flash(msg('Not in cover! {n}', 'Nicht in Deckung! {n}', { n: e.n }), 'is-bad', 1.8);
     else if (e.kind === 'pick') { if (e.ore === 'silver') { A.silver(); H.flash(msg('Silver! {n}', 'Silber! {n}', { n: e.n }), 'is-gold', 1.2); } else A.pick(g.basket.length); if (e.full) H.flash('The basket is full: to the cart', 'is-gold', 1.6); } else if (e.kind === 'bank') { A.tip(e.k); H.flash(msg('{k} pieces in the cart +{n}', '{k} Stück im Wagen +{n}', { k: e.k, n: e.n }), 'is-good', 1.5); this.load = Math.min(1, this.load + e.k / 40); W.puff(this.cartAt[0], 1.2, this.cartAt[1], { n: 4, size: 0.5 }); } else if (e.kind === 'stone') {
@@ -244,7 +237,7 @@ export class OreView {
     W.frame(cam, dt); W.marks.end(); G.end();
     this.audio.drip(dt); this.audio.loop('hum', 0.05);
     // --- the display
-    const h = g.holding ? g.holes[g.blast][g.holding - 1] : null; this.fill.hidden = !h; if (h) this.bar.style.width = `${h.fill * 100}%`;
+    const h = g.holding ? g.holes[g.blast][g.holding - 1] : null; if (h) this.fill.show({ label: 'Hold: pour the powder', ok: ORE.green, band: ORE.mark, at: h.fill, done: h.fill }); else this.fill.hide();
     const left = g.phase === 'gather' ? Math.max(0, ORE.gather[g.blast] - g.pt) : g.phase === 'fuse' ? g.burn : 0, of = g.phase === 'gather' ? ORE.gather[g.blast] : g.burnOf || 1;
     this.hud.update(dt, { points: orePoints(g), mult: g.phase === 'gather' ? oreMult(g) : 1, rows: { time: { f: left / of, text: `${Math.ceil(left)} s`, low: left < 5, hidden: !left }, load: { f: g.basket.length / ORE.basket, text: `${g.basket.length}/${ORE.basket}`, hidden: g.phase !== 'gather' } } });
   }
@@ -271,5 +264,5 @@ export class OreView {
       if (i > 3 && (i - 4) % 5 === 0) W.marks.add(2, p.x + v.x * off * 2.5, cave.floor(p.x, p.z) + 0.08, p.z + v.z * off * 2.5, 0.42, col, { yaw: Math.atan2(v.x, v.z), alpha: 0.9 * Math.sin(Math.PI * clamp((i - 4 + off * 5) / 20, 0.05, 0.95)) });
     }
   }
-  leave() { this.ride?.leave(); this.ride = null; this.hud.root.remove(); this.fill.remove(); this.world.leave(); this.audio.quiet(); }
+  leave() { this.ride?.leave(); this.ride = null; this.hud.root.remove(); this.fill.root.remove(); this.world.leave(); this.audio.quiet(); }
 }

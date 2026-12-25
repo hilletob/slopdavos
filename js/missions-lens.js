@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { styleOnce } from './missions-blaulicht.js';
 import { num } from './police-kit.js';
+import { choiceCards, hudPanel, setText } from './hud-kit.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
 
@@ -10,21 +11,19 @@ import { el } from './dom.js';
 //   Lens      the game's camera taken for a spotting scope, a rifle's scope or a hand lens: turned by the walking keys, the
 //             touch stick, a gamepad and by dragging, the slower the closer it is zoomed; given back on close()
 //   pickCard  a card of up to four choices with a picture each: keys, touch, gamepad
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const _a = new THREE.Vector3();
 const CSS = `
-.ml-glass { position: fixed; inset: 0; z-index: 8; pointer-events: none; } .ml-glass[hidden], .ml-card[hidden], .ml-note[hidden] { display: none; }
+.ml-glass { position: fixed; inset: 0; z-index: 8; pointer-events: none; } .ml-glass[hidden] { display: none; }
 .ml-glass.is-scope, .ml-glass.is-rifle { --r: min(43vh, 43vw); background: radial-gradient(circle var(--r) at 50% 50%, rgba(0, 0, 0, 0) 95%, rgba(4, 5, 7, 0.97) 100%); }
 .ml-glass.is-rifle::before, .ml-glass.is-rifle::after { content: ''; position: absolute; background: rgba(8, 9, 11, 0.85); } .ml-glass.is-rifle::before { left: calc(50% - min(43vh, 43vw)); width: calc(2 * min(43vh, 43vw)); top: 50%; height: 1.5px; -webkit-mask: linear-gradient(90deg, #000 46%, transparent 46% 54%, #000 54%); mask: linear-gradient(90deg, #000 46%, transparent 46% 54%, #000 54%); } .ml-glass.is-rifle::after { top: calc(50% - min(43vh, 43vw)); height: calc(2 * min(43vh, 43vw)); left: 50%; width: 1.5px; -webkit-mask: linear-gradient(#000 46%, transparent 46% 54%, #000 54%); mask: linear-gradient(#000 46%, transparent 46% 54%, #000 54%); }
-.ml-glass > b { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2px 0 0 -2px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); } .ml-glass.is-scope > b { background: rgba(255, 255, 255, 0.8); }
-.ml-note { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 14; padding: 7px 13px 8px; border-radius: 10px; background: rgba(14, 18, 25, 0.82); color: #fff; font: 700 14px/1.2 system-ui, sans-serif; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; } .ml-note.is-good { background: #17814f; } .ml-note.is-bad { background: #a5342a; }
-.ml-card { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; padding: 9px 14px 12px; text-align: center; font: 700 14px/1.25 system-ui, sans-serif; max-width: calc(100vw - 20px); }
-.ml-row { display: flex; justify-content: center; gap: 10px; margin-top: 8px; } .ml-pick { width: 118px; padding: 6px 6px 8px; border-radius: 10px; border: 2px solid transparent; background: #eef2f6; color: #1c2733; cursor: pointer; font: 700 12.5px/1.15 system-ui, sans-serif; touch-action: none; } .ml-pick canvas { display: block; width: 104px; height: 66px; margin: 0 auto 4px; }
-.ml-pick.is-sel { border-color: #ffc83d; box-shadow: 0 0 0 3px rgba(255, 200, 61, 0.35); } .ml-pick.is-right { background: #c9f2d6; border-color: #22a55e; } .ml-pick.is-wrong { background: #f7cfc8; border-color: #d2402c; }
-@media (max-width: 820px), (max-height: 520px) { .ml-card { bottom: 8px; padding: 6px 8px 8px; font-size: 12px; } .ml-row { gap: 6px; margin-top: 5px; } .ml-pick { width: 84px; padding: 4px; font-size: 10.5px; } .ml-pick canvas { width: 72px; height: 46px; } .ml-note { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); font-size: 12px; } }
+.ml-glass > b { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2px 0 0 -2px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); } .ml-glass.is-scope > b { background: rgba(255, 255, 255, 0.8); }
+.ml-note { font-weight: 650; white-space: nowrap; color: var(--tone); }
+.ml-card { width: auto; max-width: 100%; } .ml-card .hud-choice-row { display: flex; justify-content: center; } .ml-card .hud-pick { flex: 0 1 122px; gap: 5px; padding: 5px; } .ml-card .hud-pick canvas { width: 104px; background: #eef2f6; } .ml-card kbd { position: absolute; margin: 4px; align-self: flex-start; }
+.is-compact .ml-card .hud-pick { flex-basis: 92px; font-size: var(--t-1); } .is-compact .ml-card .hud-pick canvas { width: 76px; } .is-compact .ml-card kbd { display: none; } .is-short .ml-card .hud-pick canvas { width: 62px; }
 `;
-const text = (node, v) => { if (node.textContent !== v) node.textContent = v; };
 
 export class Lens {
   /** `kinds`: { id: { fov: [widest, closest] in degrees up and down, glass: 'scope' | 'rifle' | '' } } */
@@ -32,9 +31,9 @@ export class Lens {
     styleOnce('mission-lens-css', CSS);
     this.run = run; this.kinds = kinds; this.kind = null; this.zoom = 0; this.want = 0; this.yaw = this.pitch = 0; this.eye = new THREE.Vector3(); this.dir = new THREE.Vector3(0, 0, 1); this.held = 0; this.fov0 = 0;
     this.glass = el('div', 'ml-glass'); this.glass.append(el('b')); this.glass.hidden = true;
-    this.note = el('div', 'ml-note'); this.note.hidden = true;
-    document.body.append(this.glass, this.note);
-    run.cleanups.push(() => { this.close(); this.glass.remove(); this.note.remove(); });
+    this.note = hudPanel(run, 'dock', 'info', 'ml-note'); this.note.hidden = true;
+    document.body.append(this.glass);
+    run.cleanups.push(() => { this.close(); this.glass.remove(); });
   }
   get on() { return !!this.kind; }
   open(kind, yaw, pitch) {
@@ -73,32 +72,21 @@ export class Lens {
     if (Math.abs(cam.fov - fov) > 1e-4) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
   }
-  say(line, tone = '') { this.note.hidden = !line; if (!line) return; text(this.note, t(line)); this.note.className = `ml-note${tone ? ` is-${tone}` : ''}`; }
+  say(line, tone = '') { this.note.hidden = !line; if (!line) return; setText(this.note, t(line)); this.note.dataset.tone = tone === 'good' ? 'ok' : tone; }
 }
 
-/** update({ key, title, picks: [{ id, label, draw(canvas context, w, h) }], sel, right, wrong }) or null; `pick(i)`: tapped */
+/** update({ key, title, picks: [{ id, label, draw(canvas context, w, h) or picture: canvas }], sel, right, wrong }) or null; `pick(i)`: tapped */
 export function pickCard(run, pick) {
   styleOnce('mission-lens-css', CSS);
-  const root = el('div', 'panel ml-card'), title = el('div'), row = el('div', 'ml-row');
-  root.append(title, row); root.hidden = true; document.body.append(root); run.cleanups.push(() => root.remove());
-  let shown = null, nodes = [];
+  const cards = choiceCards(run, { onPick: pick });
+  cards.root.classList.add('ml-card');
+  let shown = null, pictures = [];
+  const drawn = (p) => { if (!p.draw) return p.picture; const v = document.createElement('canvas'); v.width = 208; v.height = 132; p.draw(v.getContext('2d'), 208, 132); return v; };
   return {
     update(c) {
-      root.hidden = !c;
-      if (!c) { shown = null; return; }
-      if (shown !== c.key) {
-        shown = c.key;
-        nodes = c.picks.map((p, i) => {
-          const b = el('div', 'ml-pick');
-          if (p.draw) { const v = document.createElement('canvas'); v.width = 208; v.height = 132; p.draw(v.getContext('2d'), 208, 132); b.append(v); }
-          b.append(el('span', null, `${i + 1} · ${t(p.label)}`));
-          b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pick(i); });
-          return b;
-        });
-        row.replaceChildren(...nodes);
-      }
-      text(title, t(c.title));
-      nodes.forEach((b, i) => { b.classList.toggle('is-sel', i === c.sel && c.right == null); b.classList.toggle('is-right', c.right != null && i === c.right); b.classList.toggle('is-wrong', c.wrong != null && i === c.wrong); });
+      if (!c) { cards.hide(); shown = null; return; }
+      if (shown !== c.key) { shown = c.key; pictures = c.picks.map(drawn); }
+      cards.show({ title: c.title, items: c.picks.map((p, i) => ({ id: i, label: p.label, picture: pictures[i], key: String(i + 1), state: c.right != null && i === c.right ? 'right' : c.wrong != null && i === c.wrong ? 'wrong' : i === c.sel && c.right == null ? 'on' : '' })) });
     }
   };
 }

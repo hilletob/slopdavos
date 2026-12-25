@@ -1,0 +1,169 @@
+/* css/hud.css */
+/* The missions' displays (js/hud-kit.js), one look for all of them. The colours, the type and the sizes are the tokens of
+   css/style.css; the rules behind them: docs/hud-styleguide.md. To be seen without the game: tools/hud-lab.
+   Two sizes besides the desktop's, set on the body by js/hud-size.js: .is-compact (a narrow window, a touch screen) and
+   .is-short (a phone held across). */
+
+/* --- The two places ------------------------------------------------------------------------------------------------ */
+.hud-slot { display: flex; flex-direction: column; pointer-events: none; }
+.hud-slot > * { pointer-events: none; }
+.hud-slot [hidden], .hud-slot > [hidden], .hud-tag[hidden], .hud-tag [hidden] { display: none !important; }
+#hud-top {
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 60px); /* (under the brand) */
+  left: max(var(--edge), env(safe-area-inset-left));
+  width: 300px;
+  gap: 6px;
+  z-index: var(--z-hud);
+}
+#hud-dock {
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + var(--keybar-clear));
+  width: min(520px, calc(100vw - 2 * var(--edge)));
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 8px;
+  z-index: var(--z-dock);
+}
+/* (a phone: the strip shares its line with the toolbar, what follows has the whole width) */
+.is-compact #hud-top { top: max(var(--edge), env(safe-area-inset-top)); right: max(var(--edge), env(safe-area-inset-right)); width: auto; }
+.is-compact #hud-dock { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + var(--touch-clear, 0px)); }
+/* (the stick in the other corner is as high as two rows of buttons: 154px and a little air) */
+body.touch-enabled:not(.mission-own-controls) #hud-dock { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + max(var(--touch-clear, 0px), 162px)); }
+/* (a tablet, a narrow window: no wider than it needs to be, beside the toolbar) */
+@media (min-width: 640px) {
+  .is-compact #hud-top { right: auto; width: 420px; }
+  .is-compact .mission-hud, .is-compact .side-job { margin-right: 0 !important; }
+}
+/* (held across: at the left, between the thumbs at the foot) */
+.is-compact.is-short #hud-top { right: auto; width: 300px; }
+body.is-compact.is-short #hud-dock { bottom: max(8px, env(safe-area-inset-bottom)); width: min(340px, 40vw); }
+/* (a room or a board of the mission's own has the walking controls' place) */
+body.mission-own-controls.is-compact #hud-dock { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
+body.mission-own-controls.is-compact:not(.is-short):has(.touch-action:not([hidden])) #hud-dock { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + var(--touch-clear, 0px)); }
+
+/* --- A panel -------------------------------------------------------------------------------------------------------- */
+.hud-panel { padding: 10px 12px; font-size: var(--t-2); line-height: 1.3; color: var(--text); font-variant-numeric: tabular-nums; }
+.is-compact .hud-panel { padding: 7px 10px; border-radius: 12px; }
+.hud-mission { display: flex; flex-direction: column; gap: 8px; }
+
+.hud-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; }
+.hud-score > .hud-points { font-size: var(--t-5); font-weight: 750; line-height: 1; letter-spacing: -0.01em; }
+.hud-unit { font-size: var(--t-1); font-weight: 600; color: var(--text-2); }
+.hud-mult { margin-left: auto; padding: 3px 8px; border-radius: 7px; font-size: var(--t-3); font-weight: 750; line-height: 1; color: var(--text-2); background: var(--well); }
+.hud-mult.is-high { color: var(--taxi-ink); background: var(--taxi); }
+.hud-mult.is-up { animation: hud-pop 0.35s ease-out; }
+@keyframes hud-pop { 40% { transform: scale(1.3); } }
+.hud-left { flex: 0 0 100%; height: 3px; margin-top: 7px; border-radius: 3px; background: var(--well); overflow: hidden; }
+.hud-left > span { display: block; height: 100%; border-radius: inherit; background: var(--taxi); transform-origin: left; }
+
+/* --- Bars ----------------------------------------------------------------------------------------------------------- */
+[data-tone='ok'] { --tone: var(--ok); } [data-tone='gold'] { --tone: var(--taxi); } [data-tone='warn'] { --tone: var(--warn); }
+[data-tone='bad'] { --tone: var(--bad); } [data-tone='info'] { --tone: var(--info); } [data-tone=''] { --tone: var(--text); }
+.hud-rows { display: grid; gap: 6px; }
+.hud-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.hud-row > b { font-size: var(--t-1); font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-row > small { min-width: 34px; font-size: var(--t-1); font-weight: 650; text-align: right; white-space: nowrap; }
+.hud-row > small:empty { display: none; }
+.hud-bar { position: relative; height: 8px; border-radius: 4px; background: var(--well); overflow: hidden; }
+.hud-bar > span { position: absolute; inset: 0; border-radius: inherit; background: var(--tone, var(--text)); transform-origin: left; }
+.hud-bar.has-needle { overflow: visible; }
+.hud-bar.has-needle > span, .hud-track > b { inset: auto; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 1.5px rgba(10, 11, 13, 0.7); }
+.hud-band, .hud-over, .hud-will { position: absolute; top: 0; bottom: 0; border-radius: inherit; background: color-mix(in srgb, var(--ok) 46%, transparent); }
+.hud-over { right: 0; background: color-mix(in srgb, var(--bad) 46%, transparent); }
+.hud-will { background: color-mix(in srgb, var(--taxi) 38%, transparent); }
+.hud-bar.is-low > span { animation: hud-low 0.6s ease-in-out infinite alternate; }
+@keyframes hud-low { to { opacity: 0.35; } }
+
+/* --- What comes next ---------------------------------------------------------------------------------------------------- */
+.hud-road { display: grid; gap: 4px; }
+.hud-next { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.hud-next + .hud-next { color: var(--text-2); }
+.hud-next > em { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: var(--t-1); font-style: normal; font-weight: 750; color: var(--taxi-ink); background: var(--tone, var(--taxi)); }
+.hud-next[data-tone=''] > em { background: var(--taxi); }
+.hud-next > span { min-width: 0; } .hud-next > small { margin-left: auto; font-size: var(--t-1); white-space: nowrap; }
+
+/* --- Values in a line ------------------------------------------------------------------------------------------------------ */
+.hud-stats { display: flex; gap: 14px; }
+.hud-stat { display: flex; flex-direction: column; min-width: 0; }
+.hud-stat > strong { font-size: var(--t-4); font-weight: 700; line-height: 1.1; white-space: nowrap; color: var(--tone, var(--text)); }
+.hud-stat > span { font-size: var(--t-1); font-weight: 550; color: var(--text-2); white-space: nowrap; }
+
+/* (a phone: the points at the left, the bars beside them in two columns, each under its name) */
+.is-compact .hud-mission { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+/* (the points alone: no wider than they are) */
+.is-compact .hud-mission:not(:has(.hud-row:not([hidden]), .hud-next:not([hidden]), .hud-stat:not([hidden]), .hud-own)) { align-self: flex-start; }
+.is-compact .hud-score { flex: none; }
+.is-compact .hud-score > .hud-points { font-size: 22px; }
+.is-compact .hud-mult { margin-left: 6px; padding: 2px 6px; }
+.is-compact .hud-left { margin-top: 4px; }
+.is-compact .hud-rows { flex: 1 1 150px; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 5px 12px; }
+.is-compact .hud-info .hud-rows { flex: none; }
+.is-compact .hud-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; }
+.is-compact .hud-row > .hud-bar { grid-column: 1 / -1; grid-row: 2; height: 5px; }
+.is-compact .hud-row > small { min-width: 0; }
+.is-compact .hud-road { flex: 1 1 100%; } .is-compact .hud-next + .hud-next { display: none; }
+.is-compact .hud-stat > strong { font-size: 17px; }
+
+/* --- A word on what just happened --------------------------------------------------------------------------------------------- */
+.hud-say {
+  position: fixed; left: 50%; top: 17%; max-width: min(560px, 90vw); padding: 7px 16px 8px; border-radius: 12px; transform: translate(-50%, -6px);
+  font-size: var(--t-4); font-weight: 700; line-height: 1.2; text-align: center; text-wrap: balance; color: var(--tone, #fff); background: var(--glass-strong);
+  opacity: 0; transition: opacity 0.18s ease, transform 0.25s var(--ease-out);
+}
+.hud-say[data-tone=''] { color: #fff; }
+.hud-say.is-on { opacity: 1; transform: translate(-50%, 0); }
+.hud-say.is-big { font-size: 40px; top: 28%; padding: 10px 24px 12px; border-radius: var(--r-panel); }
+/* (a phone: in the column, under whatever the mission shows there) */
+.is-compact .hud-say { position: static; align-self: center; max-width: 100%; padding: 5px 12px 6px; font-size: 16px; transform: translateY(-6px); }
+.is-compact .hud-say.is-on { transform: none; }
+.is-compact .hud-say.is-big { font-size: 28px; }
+
+/* --- The dock ---------------------------------------------------------------------------------------------------------------- */
+.hud-timing { width: min(320px, 100%); text-align: center; font-weight: 650; }
+.hud-track { position: relative; height: 16px; margin-top: 8px; border-radius: 8px; background: var(--well); }
+.hud-track > b { position: absolute; }
+.hud-timing[data-tone='ok'] .hud-track > b { background: #fff; box-shadow: 0 0 0 2px var(--ok); }
+.hud-track > .hud-band { background: color-mix(in srgb, var(--ok) 62%, transparent); }
+.hud-done { height: 4px; margin-top: 8px; border-radius: 3px; background: var(--well); overflow: hidden; }
+.hud-done > span { display: block; height: 100%; background: var(--taxi); transform-origin: left; }
+.hud-beats { display: flex; justify-content: center; gap: 12px; margin-top: 8px; }
+.hud-beats > span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-size: var(--t-3); font-weight: 750; color: var(--text-2); background: var(--well); }
+.hud-beats > span.is-on { color: var(--taxi-ink); background: var(--taxi); }
+.is-compact .hud-timing { width: min(280px, 100%); } .is-compact .hud-track { height: 14px; margin-top: 6px; }
+
+.hud-choice { width: 100%; }
+.hud-choice-title { margin-bottom: 8px; font-size: var(--t-3); font-weight: 650; text-align: center; text-wrap: balance; }
+.hud-choice-row { display: grid; grid-template-columns: repeat(var(--columns, auto-fit), minmax(min(120px, 100%), 1fr)); gap: 8px; }
+.hud-pick {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 10px; border: 1.5px solid var(--glass-border);
+  border-radius: var(--r-ctl); background: var(--well); font-size: var(--t-2); text-align: left; pointer-events: auto; touch-action: manipulation;
+}
+.hud-pick:has(canvas, img) { flex-direction: column; text-align: center; }
+.hud-pick canvas, .hud-pick img { max-width: 100%; border-radius: 7px; }
+.hud-pick-words { display: flex; flex-direction: column; min-width: 0; } .hud-pick-words > strong { font-weight: 650; } .hud-pick-words > small { font-size: var(--t-1); color: var(--text-2); }
+.hud-pick:hover { background: rgba(255, 255, 255, 0.18); }
+.hud-pick[data-state='on'] { border-color: var(--taxi); color: var(--taxi); }
+.hud-pick[data-state='right'] { border-color: var(--ok); color: var(--ok); } .hud-pick[data-state='wrong'] { border-color: var(--bad); color: var(--bad); }
+.hud-pick:disabled { opacity: 0.5; cursor: default; }
+
+.hud-speech { max-width: 100%; font-size: var(--t-3); line-height: 1.35; text-align: center; text-wrap: pretty; }
+.hud-speech > strong { margin-right: 7px; font-size: var(--t-2); font-weight: 700; color: var(--tone); }
+.is-compact .hud-speech { font-size: 14px; }
+.hud-info { display: flex; flex-direction: column; gap: 7px; min-width: 220px; } .hud-info .hud-stats { justify-content: center; }
+.hud-info-label { font-weight: 650; text-align: center; } .hud-info-label:empty { display: none; }
+
+/* --- A sign over a point of the picture ----------------------------------------------------------------------------------------- */
+.hud-tag {
+  position: fixed; left: 0; top: 0; z-index: calc(var(--z-hud) - 1); display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 9px;
+  transform: translate(-50%, -100%); font-size: var(--t-2); font-weight: 650; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums;
+  color: #fff; background: var(--glass-strong); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); pointer-events: none;
+}
+.hud-tag > b { font-size: var(--t-3); font-weight: 750; }
+.hud-tag[data-tone='ok'] { background: #14734a; } .hud-tag[data-tone='bad'] { background: #ab2f25; } .hud-tag[data-tone='info'] { background: #2358bd; }
+.hud-tag[data-tone='gold'], .hud-tag[data-tone='warn'] { color: var(--taxi-ink); background: var(--taxi); }
+.hud-tag.is-tap { min-height: 44px; pointer-events: auto; cursor: pointer; }
+.hud-tag > i { display: block; width: 34px; height: 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.28); overflow: hidden; } .hud-tag > i > u { display: block; height: 100%; background: currentColor; transform-origin: left; }
+.hud-tag.is-pulse { animation: hud-pulse 0.7s infinite alternate; } @keyframes hud-pulse { to { box-shadow: 0 0 0 5px color-mix(in srgb, var(--taxi) 40%, transparent); } }
+.is-compact .hud-tag { padding: 4px 7px; gap: 5px; font-size: var(--t-1); } .is-compact .hud-tag > b { font-size: 13px; }
+
+body.hud-minimized .hud-tag, body.hud-minimized #hud-dock:not(:has(.hud-choice:not([hidden]), .hud-timing:not([hidden]))) { opacity: 0; }

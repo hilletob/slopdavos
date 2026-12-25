@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { ParticleBatch } from './missions-fx.js';
-import { el } from './dom.js';
+import { hudHush, hudSay, toneOf } from './hud-kit.js';
 
 // js/missions-kit.js
+// (hud-kit)
 // What the missions share at run time: the registry of the vehicles the player's car wears (js/missions-work.js
 // workVehicle), the hold key, the toast, the run's particles and a work map drawn as a mesh. Taken out of
 // js/missions-work.js, where it had grown up with the first work missions.
@@ -35,20 +36,10 @@ export function holdKey(run, e) {
 }
 export const holding = (run) => !!(run.work.keyHold || run.work.touchHold);
 
+/** A word on what just happened (js/hud-kit.js hudSay): show(text, colour, seconds) — of the colour only its tone counts */
 export function createToast(run) {
-  const t = el('div');
-  Object.assign(t.style, {
-    position: 'fixed', left: '50%', top: '36%', transform: 'translate(-50%, -50%)', zIndex: 14, pointerEvents: 'none',
-    font: '800 24px/1.15 system-ui, sans-serif', color: '#fff', textAlign: 'center', textShadow: '0 2px 6px rgba(0,0,0,0.75)', opacity: '0', transition: 'opacity 0.25s'
-  });
-  document.body.append(t);
-  run.cleanups.push(() => t.remove());
-  let left = 0;
-  return {
-    show(text, colour = '#fff', seconds = 1.4) { t.textContent = text; t.style.color = colour; t.style.opacity = '1'; left = seconds; },
-    update(dt) { if (left > 0 && (left -= dt) <= 0) t.style.opacity = '0'; },
-    hide() { left = 0; t.style.opacity = '0'; }
-  };
+  run.cleanups.push(hudHush);
+  return { show(text, colour = '', seconds = 1.4) { hudSay(text, toneOf(colour), seconds); }, update() {}, hide: hudHush };
 }
 
 /** The particle batch of the run (the throws, the chute, the clippings); torn down with it */

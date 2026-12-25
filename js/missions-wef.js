@@ -4,7 +4,7 @@ import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial, setLightbar, bui
 import { createPoliceCar } from './missions-props.js';
 import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
 import { releaseVehicle } from './hijack.js';
-import { t, setLocalizedText } from './i18n.js';
+import { t } from './i18n.js';
 import {
   ESCORT, ESCORT_ROUTE, escortDelay, escortScore, trailAt,
   MARCH, MARCH_ROUTE, MARCH_RHYTHM, MARCH_SLOGANS, RALLY, marchCall, marchChoose, chantQuality, marchScore
@@ -14,8 +14,12 @@ import { VEHICLES } from './missions-kit.js';
 import { blueAction, blueKey, patrolCockpit } from './police-kit.js';
 import { EscortPosts } from './missions-wef-posts.js';
 import { el } from './dom.js';
+import { choiceCards, hudPanel, hudSay, missionPanel, setText, speech } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
+import { msg } from './messages.js';
 
 // js/missions-wef.js
+// (hud-kit)
 // The runtime of the WEF week's two missions (js/missions-data-wef.js has their definitions and logic):
 //  - wefEscort: beside the workVehicle feature of js/missions-work.js (the patrol car of js/police-kit.js with its cockpit,
 //    handling and damage; K for the blue light and the siren): the three black limousines (one instanced draw of the
@@ -33,41 +37,17 @@ import { el } from './dom.js';
 // disposed with the run (js/missions.js disposeTree).
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const setText = (node, text) => { if (node.textContent !== t(text)) setLocalizedText(node, text); };
 
 // --- Styles -------------------------------------------------------------------------------------------------------------
-const STYLE = `
-.wf-hud{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:12;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;font-family:Inter,system-ui,sans-serif;color:#fff;width:min(460px,calc(100vw - 16px))}
-.wf-card{width:100%;box-sizing:border-box;background:rgba(10,12,20,.78);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:8px 12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:13px}
-.wf-row{display:flex;gap:12px;justify-content:space-between;align-items:baseline}
-.wf-row b{font-size:17px;font-variant-numeric:tabular-nums}
-.wf-label{opacity:.7;font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin-right:5px}
-.wf-bar{position:relative;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:6px}
-.wf-bar span{position:absolute;inset:0;transform-origin:left;background:#4fd67a}
-.wf-bar.warn span{background:#ffc21a}.wf-bar.bad span{background:#ff5a4f}
-.wf-say{min-height:18px;font-weight:700;text-align:center;text-shadow:0 1px 8px rgba(0,0,0,.8);font-size:14px}
-.wf-btn{pointer-events:auto;touch-action:manipulation;border:0;border-radius:999px;min-height:50px;min-width:92px;padding:10px 18px;font:800 15px Inter,system-ui,sans-serif;color:#fff;background:linear-gradient(180deg,#3f8bff,#2257c9);box-shadow:0 5px 16px rgba(0,0,0,.35);cursor:pointer}
-.wf-btn.sec{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);box-shadow:none}
-.wf-btn kbd{font:inherit;opacity:.7;margin-left:6px;font-size:12px}
-body.touch-enabled .wf-btn kbd{display:none}
-body.touch-enabled .wf-hud{bottom:auto;top:calc(max(12px,env(safe-area-inset-top)) + 188px)}
-.wf-lane{position:relative;height:26px;border-radius:13px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:6px}
-.wf-lane i{position:absolute;left:34px;top:0;bottom:0;width:4px;background:#fff;opacity:.8}
-.wf-lane u{position:absolute;left:0;top:5px;width:16px;height:16px;border-radius:50%;background:#ff8a4f;will-change:transform}
-.wf-call{font:900 18px Inter,system-ui,sans-serif;text-align:center;min-height:24px;text-shadow:0 1px 8px rgba(0,0,0,.8)}
-.wf-call.resp{color:#ffe14f}
-.wf-dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;width:min(440px,calc(100vw - 24px));box-sizing:border-box;background:rgba(10,12,20,.92);border:1px solid rgba(255,255,255,.2);border-radius:16px;padding:16px;color:#fff;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:10px}
-.wf-dialog[hidden],.wf-hud[hidden]{display:none!important}
-.wf-dialog h3{margin:0;font-size:16px}
-.wf-dialog p{margin:0;font-size:14px;opacity:.85}
-.wf-dialog .wf-btn{width:100%;text-align:left;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);box-shadow:none}
+// (the march's beat at the foot: the slogan, and the notes that run in to the white line)
+const CSS = `
+.wf-beat { width: min(420px, 100%); } .wf-call { display: flex; justify-content: center; gap: 10px; font-size: 17px; font-weight: 750; line-height: 1.25; text-align: center; } .wf-beat.is-resp .wf-call { color: var(--taxi); }
+.wf-lane { position: relative; height: 24px; margin-top: 7px; border-radius: 12px; background: var(--well); overflow: hidden; }
+.wf-lane > i { position: absolute; left: 34px; top: 0; bottom: 0; width: 4px; background: var(--tone, #fff); } .wf-lane > u { position: absolute; left: 0; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--taxi); will-change: transform; }
+.wf-lane > em { position: absolute; right: 10px; top: 0; font-style: normal; font-weight: 700; line-height: 24px; color: var(--tone, #fff); }
+.is-short #hud-dock:has(> .wf-answers:not([hidden])) { width: min(640px, 76vw); } .wf-answers > .hud-choice-row { --columns: 1; } .is-short .wf-answers > .hud-choice-row { --columns: 3; }
+.is-compact .wf-beat { width: min(340px, 100%); } .is-compact .wf-call { font-size: var(--t-3); }
 `;
-function ensureStyle(run) {
-  const s = el('style');
-  s.textContent = STYLE;
-  document.head.append(s);
-  run.cleanups.push(() => s.remove());
-}
 
 // --- Merged scenery -------------------------------------------------------------------------------------------------------
 function painted(geometry, hex) {
@@ -263,7 +243,6 @@ function placeConvoy(w, convoy, cm, dt, blue = false) {
 
 const wefEscort = {
   setup(run) {
-    ensureStyle(run);
     const cm = run.hooks.controllerManager;
     const mat = sceneryMaterial();
     const sc = new Scenery(cm);
@@ -285,20 +264,8 @@ const wefEscort = {
     wefEscort.buildHud(run);
   },
   buildHud(run) {
-    const wf = run.wf;
-    const hud = el('div', 'wf-hud');
-    const card = el('div', 'wf-card');
-    const row = el('div', 'wf-row');
-    const stat = (label) => { const s = el('span'); s.append(el('span', 'wf-label', label)); const b = el('b', null, '–'); s.append(b); row.append(s); return b; };
-    wf.ui = { hud, gap: stat('Gap'), composure: stat('Composure'), schedule: stat('Schedule') };
-    const bar = el('div', 'wf-bar'), fill = el('span');
-    bar.append(fill);
-    wf.ui.bar = bar; wf.ui.fill = fill;
-    wf.ui.say = el('div', 'wf-say');
-    card.append(row, bar);
-    hud.append(wf.ui.say, card);
-    document.body.append(hud);
-    run.cleanups.push(() => hud.remove());
+    // (the bar of the gap: full close behind you, empty where the delegation is lost)
+    run.wf.hud = missionPanel(run, { points: false, hidden: true, stats: [{ id: 'schedule', label: 'Schedule' }], rows: [{ id: 'gap', label: 'Gap', tone: 'ok' }, { id: 'composure', label: 'Composure', tone: 'info' }] });
     run.actions([blueAction(run)]); // (the small touch row, the gamepad, the key bar: js/actions.js)
   },
   reset(run) {
@@ -307,7 +274,7 @@ const wefEscort = {
     run.blueLight = run.vehicle.blue = false;
     run.audio.siren(false);
     placeConvoy(wf.convoy, run.state.escort.convoy, run.hooks.controllerManager, 0);
-    wf.lastSay = null;
+    wf.said = null;
   },
   teardown(run) { run.audio.siren(false); releaseTraffic(run); },
   key(run, e) {
@@ -328,20 +295,20 @@ const wefEscort = {
     st.convoy.forEach((f, i) => placeBody(wf.bodies[i], f, cm.getGroundHeight(f.x, f.z, 'car')));
   },
   after(run, ctx, dt, cm) {
-    const st = run.state.escort, ui = run.wf.ui;
+    const st = run.state.escort, wf = run.wf;
     placeConvoy(run.wf.convoy, st.convoy, cm, dt, !!run.blueLight);
     if (run.phase === 'done' || run.phase === 'failed' || run.phase === 'aborted') run.hooks.vbd?.setClosure?.(null);
     run.wf.posts.update(dt, ctx);
-    const gap = Math.round(st.gap), bad = st.gap > ESCORT.gapWarn, warn = st.gap > ESCORT.gapGood;
-    ui.gap.textContent = st.boarded ? `${gap} m` : '–';
-    ui.composure.textContent = `${Math.round(st.composure)}`;
-    const delay = st.boarded ? Math.round(escortDelay(st)) : 0;
-    ui.schedule.textContent = `${delay > 0 ? '+' : ''}${delay} s`;
-    ui.bar.className = `wf-bar${bad ? ' bad' : warn ? ' warn' : ''}`;
-    ui.fill.style.transform = `scaleX(${clamp(1 - st.gap / ESCORT.gapLost, 0, 1)})`;
-    const showing = st.last && ctx.t - st.lastAt < 4000 ? st.last : '';
-    setText(ui.say, showing);
-    ui.hud.hidden = run.phase === 'done' || run.phase === 'intro' || run.phase === 'failed' || run.phase === 'aborted';
+    const { hud } = wf, on = run.phase === 'ready' || run.phase === 'running', delay = st.boarded ? Math.round(escortDelay(st)) : 0;
+    if (hud.root.hidden === on) hud.root.hidden = !on;
+    hud.update(dt, {
+      stats: { schedule: { text: `${delay > 0 ? '+' : ''}${delay} s`, tone: delay > 0 ? 'gold' : '' } },
+      rows: {
+        gap: { f: st.boarded ? 1 - st.gap / ESCORT.gapLost : 1, tone: st.gap > ESCORT.gapWarn ? 'bad' : st.gap > ESCORT.gapGood ? 'gold' : 'ok', low: st.gap > ESCORT.gapWarn, text: st.boarded ? `${Math.round(st.gap)} m` : '' },
+        composure: { f: st.composure / 100, tone: st.composure < 35 ? 'bad' : 'info', text: String(Math.round(st.composure)) }
+      }
+    });
+    if (on && st.last && st.lastAt !== wf.said) { wf.said = st.lastAt; if (ctx.t - st.lastAt < 4000) hudSay(st.last, '', 4); }
   }
 };
 
@@ -359,7 +326,7 @@ function drawAtlas() {
   g.fillStyle = '#c0301e'; g.fillRect(0, 0, 1024, 14); g.fillRect(0, 114, 1024, 14);
   const fit = (text, x, y, w, size) => {
     let s = size;
-    do { g.font = `900 ${s}px Inter,system-ui,sans-serif`; s -= 2; } while (g.measureText(text).width > w && s > 14);
+    do { g.font = `900 ${s}px Inter,sans-serif`; s -= 2; } while (g.measureText(text).width > w && s > 14);
     g.fillText(text, x, y);
   };
   g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -447,7 +414,7 @@ const wefMarch = {
   // (js/missions.js hides the game's own controls while this is true: talking to the police liaison (answers 1 2 3); the march keeps them)
   ownControls: (run) => !!run.state?.march?.dialog,
   setup(run) {
-    ensureStyle(run);
+    styleOnce('wf-css', CSS);
     const cm = run.hooks.controllerManager;
     const wf = run.wf = { people: [], placards: [], bodies: [], lastBar: -1, lastBeat: -1 };
     // the crowd
@@ -499,41 +466,28 @@ const wefMarch = {
   },
   buildHud(run) {
     const wf = run.wf;
-    const hud = el('div', 'wf-hud'), card = el('div', 'wf-card'), row = el('div', 'wf-row');
-    const stat = (label) => { const s = el('span'); s.append(el('span', 'wf-label', label)); const b = el('b', null, '–'); s.append(b); row.append(s); return b; };
-    const ui = wf.ui = { hud, count: stat('Marchers'), morale: stat('Morale'), chant: stat('Chant'), call: el('div', 'wf-call'), say: el('div', 'wf-say'), lane: el('div', 'wf-lane'), notes: [] };
-    ui.lane.append(el('i'));
+    wf.hud = missionPanel(run, { points: false, hidden: true, stats: [{ id: 'count', label: 'Marchers' }, { id: 'morale', label: 'Morale' }, { id: 'chant', label: 'Chant' }] });
+    const ui = wf.ui = { beat: hudPanel(run, 'dock', 'act', 'wf-beat'), call: el('div', 'wf-call'), lane: el('div', 'wf-lane'), hit: el('em'), notes: [] };
+    ui.lane.append(el('i'), ui.hit);
     for (let i = 0; i < 5; i++) { const u = el('u'); ui.lane.append(u); ui.notes.push(u); }
-    card.append(row, ui.lane);
-    hud.append(ui.say, ui.call, card);
-    document.body.append(hud);
+    ui.beat.append(ui.call, ui.lane);
+    ui.beat.hidden = true;
+    // the police liaison: the word and the three answers
+    ui.liaison = speech(run, t('The police liaison'), { tone: 'info' });
+    ui.answers = choiceCards(run, { onPick: (choice) => wefMarch.choose(run, choice) });
+    ui.answers.root.classList.add('wf-answers');
     // the call and the liaison's answers in the register (js/actions.js): the call is the big touch button, the key
-    // bar's Space and the pad's A (the jump button goes: Space calls); the answers are the dialog's own buttons on a
+    // bar's Space and the pad's A (the jump button goes: Space calls); the answers are the cards' own buttons on a
     // touch screen, 1-3 in the key bar, the d-pad on a gamepad (up, right, down as the buttons stand)
     const talking = () => !!run.state?.march?.dialog;
     run.button('up', null);
     run.actions([
-      { id: 'march-call', primary: true, label: 'Call', icon: 'i-sound', keys: ['Space'], keyboard: false, pad: 'a', when: () => !talking(), run: () => wefMarch.call(run) },
+      { id: 'march-call', role: 'act', label: 'Call', icon: 'i-sound', keyboard: false, when: () => !talking(), run: () => wefMarch.call(run) },
       { id: 'march-stop', label: 'Stop and talk', keys: ['Digit1'], keyboard: false, touch: false, hint: false, pad: 'up', when: talking, run: () => wefMarch.choose(run, 'stop') },
       { id: 'march-sit', label: 'Sit-in, in the snow', keys: ['Digit2'], keyboard: false, touch: false, hint: false, pad: 'right', when: talking, run: () => wefMarch.choose(run, 'sit') },
       { id: 'march-back', label: 'Turn back to the agreed route', keys: ['Digit3'], keyboard: false, touch: false, hint: false, pad: 'down', when: talking, run: () => wefMarch.choose(run, 'back') },
       { kind: 'hint', kbd: ['1', '2', '3'], label: 'Answer', when: talking }
     ]);
-    const dialog = el('div', 'wf-dialog');
-    dialog.hidden = true;
-    ui.dialog = dialog;
-    ui.dialogTitle = el('h3', null, 'The police liaison');
-    ui.dialogText = el('p');
-    dialog.append(ui.dialogTitle, ui.dialogText);
-    for (const [choice, label, key] of [['stop', 'Stop and talk', '1'], ['sit', 'Sit-in, in the snow', '2'], ['back', 'Turn back to the agreed route', '3']]) {
-      const b = el('button', 'wf-btn', label);
-      b.type = 'button';
-      b.append(el('kbd', null, key));
-      run.listen(b, 'pointerdown', (e) => { e.preventDefault(); wefMarch.choose(run, choice); });
-      dialog.append(b);
-    }
-    document.body.append(dialog);
-    run.cleanups.push(() => { hud.remove(); dialog.remove(); });
   },
   call(run) {
     if (run.phase !== 'running' && run.phase !== 'ready') return;
@@ -559,7 +513,7 @@ const wefMarch = {
     releaseTraffic(run);
     wf.camH = null;
     for (const p of wf.people) { p.rig.placed = false; p.yAt = -1; }
-    wf.lastBar = -1; wf.lastBeat = -1;
+    wf.lastBar = -1; wf.lastBeat = -1; wf.said = null;
     wefMarch.pose(run, 0, run.hooks.controllerManager);
   },
   teardown(run) { releaseTraffic(run); },
@@ -647,9 +601,9 @@ const wefMarch = {
     if (run.phase === 'done' || run.phase === 'failed' || run.phase === 'aborted') run.hooks.vbd?.setClosure?.(null); // (the street opens again)
     wefMarch.pose(run, dt, cm);
     followCamera(run, ctx, dt, 26, 13, 2);
-    ui.count.textContent = `${st.count}`;
-    ui.morale.textContent = `${Math.round(st.morale)}`;
-    ui.chant.textContent = `${Math.round(chantQuality(st) * 100)} %`;
+    const on = run.phase === 'ready' || run.phase === 'running', talk = on && !!st.dialog;
+    wf.hud.root.hidden = !on; ui.beat.hidden = !on || talk;
+    wf.hud.update(dt, { stats: { count: String(st.count), morale: { text: String(Math.round(st.morale)), tone: st.morale < 35 ? 'bad' : '' }, chant: `${Math.round(chantQuality(st) * 100)} %` } });
     // the lane: the notes come in from the right to the white line
     const chart = st.game.chart;
     let n = st.game.next;
@@ -665,19 +619,21 @@ const wefMarch = {
     const k = Math.floor(st.songT / MARCH_RHYTHM.beat) - MARCH_RHYTHM.countIn;
     if (k >= 0) {
       const bar = Math.floor(k / 4), pair = MARCH_SLOGANS[Math.floor(bar / 2) % MARCH_SLOGANS.length], resp = bar % 2 === 1;
-      setText(ui.call, pair[resp ? 1 : 0]);
-      ui.call.classList.toggle('resp', resp);
-    } else setText(ui.call, 'Get ready …');
-    const showing = st.say && ctx.t - st.sayAt < 4000 ? st.say : st.lastHit && ctx.t - st.lastHitAt < 500 ? ({ perfect: 'Perfect!', good: 'Good', off: 'Off the beat' })[st.lastHit] : '';
-    setText(ui.say, showing);
+      setText(ui.call, t(pair[resp ? 1 : 0]));
+      ui.beat.classList.toggle('is-resp', resp);
+    } else setText(ui.call, t('Get ready …'));
+    // (how the last call sat, at the end of the lane)
+    const hit = st.lastHit && ctx.t - st.lastHitAt < 500 ? st.lastHit : '';
+    setText(ui.hit, hit ? t({ perfect: 'Perfect!', good: 'Good', off: 'Off the beat' }[hit]) : '');
+    ui.lane.dataset.tone = { perfect: 'gold', good: 'ok', off: 'bad' }[hit] || '';
+    if (on && st.say && st.sayAt !== wf.said) { wf.said = st.sayAt; if (ctx.t - st.sayAt < 4000) hudSay(st.say, '', 4); }
     // the liaison's three answers
-    const show = !!st.dialog;
-    if (ui.dialog.hidden === show) {
-      ui.dialog.hidden = !show;
-      if (show) setText(ui.dialogText, st.dialog.reason === 'stray' ? 'You have left the registered route, and the fence is that way. What now?' : 'The crowd behind you wants to go on to the fence. The permit ends at the rally point. How do you answer?');
+    if (talk !== !!wf.talk) {
+      wf.talk = talk;
+      if (!talk) { ui.liaison.hush(); ui.answers.hide(); return; }
+      ui.liaison.say(st.dialog.reason === 'stray' ? 'You have left the registered route, and the fence is that way. What now?' : msg('The crowd wants to go on to the fence. The permit ends at the rally point. How do you answer?', 'Die Menge will weiter bis zum Zaun. Die Bewilligung endet beim Kundgebungsplatz. Was antwortest du?'), { seconds: 0 });
+      ui.answers.show({ items: [{ id: 'stop', label: 'Stop and talk', key: '1' }, { id: 'sit', label: 'Sit-in, in the snow', key: '2' }, { id: 'back', label: 'Turn back to the agreed route', key: '3' }] });
     }
-    ui.hud.hidden = run.phase === 'done' || run.phase === 'intro' || run.phase === 'failed' || run.phase === 'aborted';
-    if (ui.hud.hidden) ui.dialog.hidden = true;
   }
 };
 

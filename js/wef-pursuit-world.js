@@ -3,9 +3,12 @@ import { CarPool } from './mission-cars.js';
 import { CHASE, CITY, awayText, beforeGate, calmText, caughtSubText, caughtText, chaseText, createPursuit, fineFor, fineSubText, footText, holdText, lostSubText, lostText, runText, seenSubText, seenText, startSubText, startText } from './wef-pursuit.js';
 import { createWatch } from './police-watch.js';
 import { releaseVehicle, inService } from './hijack.js';
+import { hudPanel, meter as bar } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 import { playerContact, playerMass } from './vehicle-specs.js';
 
 // js/wef-pursuit-world.js
+// (hud-kit)
 // The police behind whoever puts others in danger with a car while a patrol car of the traffic looks on (js/police-watch.js),
 // and behind whoever drives into the closed streets of the WEF (js/wef-pursuit.js has the rules): the two patrol
 // cars with their blue light and siren, what their pushes do to the player's car, the word at the top with the bar (red: how
@@ -13,17 +16,12 @@ import { playerContact, playerMass } from './vehicle-specs.js';
 // mission nor at the wheel of a patrol car; the gates are open to buses, snow ploughs and a taxi with its fare.
 
 const CSS = `
-.wefp { position: fixed; left: 50%; top: 148px; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px;
-  background: rgba(14, 18, 30, 0.82); color: #fff; font: 600 13px/1.2 Inter, system-ui, sans-serif; pointer-events: none; white-space: nowrap; }
-.wefp[hidden] { display: none; }
-.wefp i { width: 9px; height: 9px; border-radius: 50%; background: #3c7bff; animation: wefp 0.7s steps(2) infinite; }
-.wefp i + i { animation-delay: -0.35s; }
-.wefp b { display: block; width: 96px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
-.wefp b::after { content: ''; display: block; height: 100%; width: 100%; background: #ff4a3c; transform-origin: left; transform: scaleX(var(--k, 0)); }
-.wefp.is-away b::after { background: #4ade80; } .wefp.is-held { background: rgba(140, 18, 18, 0.9); }
-@keyframes wefp { 50% { background: #13204a; } }
-@media (max-width: 900px) { .wefp { top: auto; bottom: 150px; } }
-@media (max-height: 480px) { .wefp { top: auto; bottom: 14px; } }`;
+.wefp { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5px 10px; font-weight: 650; } .wefp.is-held { background: rgba(125, 26, 20, 0.92); }
+/* (a phone: beside the toolbar, as the missions' strip) */
+.is-compact:not(.is-short) .wefp { margin-right: calc(var(--bar-w) + 6px); min-height: var(--bar-h); }
+.wefp-lights { display: flex; gap: 4px; } .wefp-lights > i { width: 9px; height: 9px; border-radius: 50%; background: var(--info); animation: wefp 0.7s steps(2) infinite; } .wefp-lights > i + i { animation-delay: -0.35s; }
+.wefp > .hud-row { grid-column: 1 / -1; display: block; } @keyframes wefp { 50% { background: var(--sign-blue); } }
+`;
 
 export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camera, solid, trafficBodies, missions, takeover, taxi, wallet, say, veil, teleport, mapSystem, setText, audio, finish = () => {} }) {
   // (a wall where a patrol car wants to go: as for the player's own car)
@@ -39,11 +37,11 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
       scene.add(group);
       pool = new CarPool({ storage: (o) => o, group, hooks: { trafficBodies }, trafficBodies: [] }, { kinds: { police: 2 }, bodies: 2 });
       finish([group]);
-      const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
-      panel = document.createElement('div'); panel.className = 'wefp'; panel.setAttribute('role', 'status');
-      text = document.createElement('span'); meter = document.createElement('b');
-      panel.append(document.createElement('i'), document.createElement('i'), text, meter);
-      document.body.append(panel);
+      styleOnce('wefp-css', CSS);
+      panel = hudPanel(null, 'top', 'panel', 'wefp'); panel.setAttribute('role', 'status');
+      const lights = document.createElement('div'); lights.className = 'wefp-lights'; lights.append(document.createElement('i'), document.createElement('i'));
+      text = document.createElement('span'); meter = bar({ tone: 'bad' });
+      panel.append(lights, text, meter.root);
       for (let i = 0; i < 2; i++) sirens.push({ edge: null, isPolice: true, bodyType: 'sedan', x: 0, z: 0, yaw: 0, yawOffset: 0, speed: 0, acc: 0, wait: 0, gap: 99, leaderSpeed: 9, conn: null, yielding: false, driver: { a: 1.6 } });
     }
     group.visible = true; panel.hidden = !shown;
@@ -108,7 +106,7 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
     if (key === shown || !p.cops.length) return;
     shown = key;
     setText(text, state === 'held' ? holdText() : !me.driving ? (p.rules.footFar ? runText() : footText()) : state === 'away' ? awayText() : chaseText(m));
-    panel.classList.toggle('is-held', state === 'held'); panel.classList.toggle('is-away', state === 'away'); meter.style.setProperty('--k', k.toFixed(3));
+    panel.classList.toggle('is-held', state === 'held'); meter.set({ f: k, tone: state === 'away' ? 'ok' : 'bad' });
   }
   const SOUND_EDGE = { to: {}, axisIndex: 0 };
 

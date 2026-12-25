@@ -9,8 +9,12 @@ import {
   RADAR, FINES, LASER_SPOT, TRIPOD, AIM_HEADING, STOP_S, ROAD_LENGTH, STREAM, roadFrame, brakeSpeed, chooseDriver, laserTarget, createStream, stepStream
 } from './missions-data-radar.js';
 import { el } from './dom.js';
+import { msg } from './messages.js';
+import { choiceCards, hudPanel, missionPanel, setText } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 
 // js/missions-radar.js
+// (hud-kit)
 // The runtime of the police speed check (js/missions-data-radar.js; RADAR_FEATURES merged into js/missions.js FEATURES):
 //   radarCheck — the laser on its tripod beside the Talstrasse, the view through it (the camera at the laser, zoomed,
 //                aimed by dragging or A/D; Space or a click measures), its display (the reading in big red digits, the
@@ -30,51 +34,27 @@ const stepId = (run) => run.def.objectives[run.index]?.id;
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const LASER_FOV = 18;
 const EYE = 1.62; // m: the officer's eye at the sight
-const LASER_REACH = 2.6; // m from the laser's spot: Q looks through it
+const LASER_REACH = 2.6; // m from the laser's spot: C looks through it
 
+// (the laser's own display and its sight; the points, the time and the fine are the kit's)
 const STYLE = `
-.radar-display{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;pointer-events:none;
-  background:linear-gradient(#24282e,#15181c);border:2px solid #3a4048;border-radius:14px;padding:8px 14px 9px;min-width:250px;box-shadow:0 8px 28px rgba(0,0,0,.45);
-  font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;color:#d9dde2}
-.radar-display[hidden]{display:none}
-.radar-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:.12em;color:#8b939c;text-transform:uppercase}
-.radar-sign{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#fff;border:4px solid #d0021b;color:#111;font:800 11px/1 Inter,Arial,sans-serif;letter-spacing:0}
-.radar-lcd{margin:4px 0 2px;background:#0b0606;border-radius:8px;padding:2px 12px;display:flex;align-items:baseline;justify-content:flex-end;gap:8px;box-shadow:inset 0 0 12px rgba(0,0,0,.9)}
-.radar-kmh{font-size:64px;font-weight:800;line-height:1.05;color:#ff3b2f;text-shadow:0 0 12px rgba(255,59,47,.75);font-variant-numeric:tabular-nums;letter-spacing:.04em}
-.radar-kmh.is-dim{color:#4a1512;text-shadow:none}
-.radar-kmh.is-error{font-size:30px;line-height:2.2;color:#ffb21a;text-shadow:0 0 10px rgba(255,178,26,.6)}
-.radar-unit{font-size:15px;color:#ff6a5f}
-.radar-row{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#c7ccd2}
-.radar-lockbar{height:4px;background:#2b2f35;border-radius:2px;margin-top:4px;overflow:hidden}
-.radar-lockbar>span{display:block;height:100%;width:100%;background:#ff3b2f;transform-origin:left;transform:scaleX(0)}
-.radar-session{margin-top:5px;font-size:12px;color:#9aa3ad;display:flex;justify-content:space-between;gap:10px}
-.radar-toast{position:fixed;left:50%;bottom:calc(250px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:31;pointer-events:none;
-  background:rgba(16,20,26,.88);color:#fff;border-radius:10px;padding:7px 14px;font:600 14px/1.3 Inter,system-ui,sans-serif;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
-.radar-toast[hidden]{display:none}
-.radar-toast b{margin-left:8px}
-.radar-toast b.is-plus{color:#5fe08a}.radar-toast b.is-minus{color:#ff6b5f}
-.radar-scope{position:fixed;inset:0;z-index:5;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 34vmin,rgba(0,0,0,.55) 46vmin,rgba(0,0,0,.85) 70vmin)}
-.radar-scope[hidden],.radar-box[hidden]{display:none}
-.radar-cross{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border:2px solid rgba(255,59,47,.9);border-radius:50%}
-.radar-cross::before,.radar-cross::after{content:"";position:absolute;background:rgba(255,59,47,.9)}
-.radar-cross::before{left:50%;top:-14px;bottom:-14px;width:2px;margin-left:-1px}
-.radar-cross::after{top:50%;left:-14px;right:-14px;height:2px;margin-top:-1px}
-.radar-dot{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#ff3b2f;box-shadow:0 0 6px #ff3b2f}
-.radar-box{position:fixed;z-index:6;pointer-events:none;border:2px solid #ffb21a;border-radius:4px;box-shadow:0 0 8px rgba(255,178,26,.6);transform:translate(-50%,-50%)}
-.radar-box.is-lock{border-color:#ff3b2f;box-shadow:0 0 10px rgba(255,59,47,.8)}
-.radar-fine{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:32;background:rgba(18,22,28,.94);color:#fff;border-radius:14px;padding:12px 14px;
-  font:500 14px/1.35 Inter,system-ui,sans-serif;box-shadow:0 10px 32px rgba(0,0,0,.5);max-width:min(560px,94vw)}
-.radar-fine[hidden]{display:none}
-.radar-fine h3{margin:0 0 4px;font-size:16px}
-.radar-fine p{margin:0 0 10px;color:#c9d0d8}
-.radar-fine-buttons{display:flex;flex-wrap:wrap;gap:6px}
-.radar-fine button{flex:1 1 30%;min-width:100px;border:0;border-radius:9px;padding:8px 8px;background:#2d6cdf;color:#fff;font:700 14px/1.2 Inter,system-ui,sans-serif;cursor:pointer}
-.radar-fine button.is-letgo{background:#47505b}
-.radar-fine button small{display:block;font-weight:500;font-size:11px;opacity:.8}
-.radar-fine button.is-pad{outline:2px solid #ffd27a;outline-offset:2px}
-.radar-fine-pad{margin:9px 0 0;font-size:12px;color:#c9d0d8}
-.radar-fine-pad[hidden]{display:none}
-.radar-fine kbd{font:700 11px/1 ui-monospace,monospace;background:rgba(255,255,255,.18);border-radius:4px;padding:2px 4px;margin-right:6px}
+.radar-display { width: 212px; }
+.radar-head, .radar-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: var(--t-1); font-weight: 600; color: var(--text-2); }
+.radar-sign { display: grid; place-items: center; width: 26px; height: 26px; border: 4px solid #d0021b; border-radius: 50%; background: #fff; color: #111; font-weight: 800; }
+.radar-lcd { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; margin: 5px 0 4px; padding: 0 10px; border-radius: 8px; background: #0b0606; color: #ff3b2f; }
+.radar-kmh { font: 700 46px/1.15 ui-monospace, Menlo, monospace; } .radar-kmh.is-dim { color: #6b2a25; } .radar-kmh.is-error { font-size: 22px; line-height: 2.4; color: var(--warn); }
+.radar-unit { font-size: var(--t-2); font-weight: 600; }
+.radar-lockbar { height: 4px; margin-top: 5px; border-radius: 2px; background: var(--well); overflow: hidden; } .radar-lockbar > span { display: block; height: 100%; background: var(--taxi); transform-origin: left; transform: scaleX(0); }
+.is-compact .radar-display { width: 172px; } .is-compact .radar-kmh { font-size: 32px; } .is-compact .radar-kmh.is-error { font-size: 17px; line-height: 2.2; } .is-compact .radar-head { display: none; } .is-compact .radar-lcd { margin-top: 0; }
+.radar-fine .hud-choice-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .radar-fine .hud-pick:last-child { grid-column: span 2; } /* (five answers in two lines) */
+/* (a phone held across: the reading below the sight, between the thumbs) */
+.radar-scope { position: fixed; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 34vmin, rgba(0, 0, 0, 0.55) 46vmin, rgba(0, 0, 0, 0.85) 70vmin); }
+.radar-scope[hidden], .radar-box[hidden] { display: none; }
+.radar-cross { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 2px solid rgba(255, 59, 47, 0.9); border-radius: 50%; }
+.radar-cross::before, .radar-cross::after { content: ''; position: absolute; background: rgba(255, 59, 47, 0.9); }
+.radar-cross::before { left: 50%; top: -14px; bottom: -14px; width: 2px; margin-left: -1px; } .radar-cross::after { top: 50%; left: -14px; right: -14px; height: 2px; margin-top: -1px; }
+.radar-dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #ff3b2f; }
+.radar-box { position: fixed; z-index: 6; pointer-events: none; border: 2px solid var(--taxi); border-radius: 4px; transform: translate(-50%, -50%); } .radar-box.is-lock { border-color: #ff3b2f; }
 `;
 
 // --- The tripod with the laser, the stop sign --------------------------------------------------------------------------
@@ -345,74 +325,39 @@ const nearLaser = (run, cm) => {
 // --- The display -----------------------------------------------------------------------------------------------------------
 function buildHud(run) {
   const R = run.radar;
-  const style = el('style');
-  style.textContent = STYLE;
-  document.head.append(style);
-  const box = el('div', 'radar-display');
-  const head = el('div', 'radar-head');
-  R.ui = {};
-  R.ui.title = el('span', null, 'LASER · KAPO GR');
-  const sign = el('span', 'radar-sign', String(RADAR.limit));
-  head.append(R.ui.title, sign);
-  const lcd = el('div', 'radar-lcd');
-  R.ui.kmh = el('span', 'radar-kmh is-dim', '---');
-  R.ui.unit = el('span', 'radar-unit', 'km/h');
-  lcd.append(R.ui.kmh, R.ui.unit);
-  const row = el('div', 'radar-row');
-  R.ui.dist = el('span', null, '---.- m');
-  R.ui.status = el('span', null, 'READY');
-  row.append(R.ui.dist, R.ui.status);
-  const bar = el('div', 'radar-lockbar');
-  R.ui.lock = el('span');
-  bar.append(R.ui.lock);
-  const session = el('div', 'radar-session');
-  R.ui.score = el('span');
-  R.ui.time = el('span');
-  session.append(R.ui.score, R.ui.time);
-  box.append(head, lcd, row, bar, session);
+  styleOnce('radar-css', STYLE);
+  const panel = missionPanel(run, { mult: false, stats: [{ id: 'time', label: 'Time' }, { id: 'stops', label: 'Stopped' }], hidden: true });
+  const box = hudPanel(run, 'dock', 'info', 'radar-display'), head = el('div', 'radar-head'), lcd = el('div', 'radar-lcd'), row = el('div', 'radar-row'), bar = el('div', 'radar-lockbar');
+  const kmh = el('span', 'radar-kmh is-dim', '---'), unit = el('span', 'radar-unit', 'km/h'), dist = el('span', null, '---.- m'), status = el('span', null, 'READY'), lock = el('span');
+  head.append(el('span', null, 'Laser · Kapo GR'), el('span', 'radar-sign', String(RADAR.limit)));
+  lcd.append(kmh, unit); row.append(dist, status); bar.append(lock);
+  box.append(head, lcd, row, bar);
   box.hidden = true;
-  const toast = el('div', 'radar-toast');
-  toast.hidden = true;
-  const scope = el('div', 'radar-scope');
+  const scope = el('div', 'radar-scope'), target = el('div', 'radar-box');
   scope.append(el('div', 'radar-cross'), el('div', 'radar-dot'));
-  scope.hidden = true;
-  const target = el('div', 'radar-box');
-  target.hidden = true;
-  const fine = el('div', 'radar-fine');
-  fine.hidden = true;
-  R.ui.fineHead = el('h3');
-  R.ui.fineText = el('p');
-  const buttons = el('div', 'radar-fine-buttons');
-  R.ui.fineButtons = FINE_ORDER.map((k) => {
-    const b = el('button', k === 0 ? 'is-letgo' : null);
-    b.type = 'button';
-    b.addEventListener('click', () => { R.input.fine = k; });
-    buttons.append(b);
-    return { k, b };
-  });
-  // (with a gamepad: the d-pad picks a button, A gives it — the register's radar-fine actions)
-  R.ui.finePad = el('p', 'radar-fine-pad');
-  R.ui.finePad.hidden = true;
-  fine.append(R.ui.fineHead, R.ui.fineText, buttons, R.ui.finePad);
-  document.body.append(box, toast, scope, target, fine);
-  Object.assign(R.ui, { box, toast, scope, target, fine });
-  run.cleanups.push(() => { for (const n of [style, box, toast, scope, target, fine]) n.remove(); });
+  scope.hidden = target.hidden = true;
+  document.body.append(scope, target);
+  const fine = choiceCards(run, { onPick: (k) => { R.input.fine = k; } });
+  fine.root.classList.add('radar-fine');
+  R.ui = { panel, box, kmh, unit, dist, status, lock, scope, target, fine, said: '' };
+  run.cleanups.push(() => { for (const n of [scope, target]) n.remove(); });
 }
 
 /** Whether a standard gamepad is connected (the fine panel then shows its buttons' slots and the one picked) */
 const padConnected = () => {
   try { return [...(navigator.getGamepads?.() || [])].some((g) => g?.connected && g.mapping === 'standard'); } catch { return false; }
 };
-const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const _p = new THREE.Vector3();
 
 function renderHud(run, check, ctx) {
   const R = run.radar, u = R.ui, L = check.laser;
   const on = stepId(run) === 'check' && live(run);
-  u.box.hidden = !on;
+  u.panel.root.hidden = !on;
+  u.box.hidden = !(on && R.laserOn); // (away from the sight there is nothing to read)
   u.scope.hidden = !(on && R.laserOn);
-  if (!on) { u.toast.hidden = true; u.target.hidden = true; u.fine.hidden = true; return; }
+  if (!on) { u.target.hidden = true; u.fine.hide(); return; }
+  u.panel.update(ctx.dt || 0.016, { points: check.score, stats: { time: check.t < RADAR.length ? clock(RADAR.length - check.t) : { text: '0:00', tone: 'bad' }, stops: String(check.counts.stops) } });
   // the reading
   u.kmh.classList.toggle('is-dim', L.phase === 'idle' || L.phase === 'lock');
   u.kmh.classList.toggle('is-error', L.phase === 'error');
@@ -422,17 +367,10 @@ function renderHud(run, check, ctx) {
   setText(u.dist, L.dist != null && L.phase !== 'idle' ? `${L.dist.toFixed(1)} m` : '---.- m');
   setText(u.status, L.phase === 'lock' ? 'MEASURING' : L.phase === 'shown' ? 'READING' : L.phase === 'error' ? 'ERROR' : R.laserOn ? 'READY' : 'STANDBY');
   u.lock.style.transform = `scaleX(${L.phase === 'lock' ? clamp(L.lock / RADAR.lockTime, 0, 1) : L.phase === 'shown' ? 1 : 0})`;
-  setText(u.score, `${t('Points')} ${Math.round(check.score)} · ${t('Stopped')} ${check.counts.stops}`);
-  setText(u.time, check.t < RADAR.length ? clock(RADAR.length - check.t) : t('Time is up'));
   // the latest word
-  const m = check.msg;
-  const fresh = m && check.t - m.t < 3.2;
-  u.toast.hidden = !fresh;
-  if (fresh && u.toast.dataset.key !== `${m.t}|${m.text}`) {
-    u.toast.dataset.key = `${m.t}|${m.text}`;
-    u.toast.replaceChildren(document.createTextNode(m.text));
-    if (m.points) u.toast.append(el('b', m.points > 0 ? 'is-plus' : 'is-minus', `${m.points > 0 ? '+' : ''}${m.points}`));
-  }
+  const m = check.msg, said = m ? `${m.t}|${m.text}` : '';
+  if (m && said !== u.said) u.panel.flash(`${m.text}${m.points ? ` ${m.points > 0 ? '+' : '−'}${Math.abs(m.points)}` : ''}`, m.points > 0 ? 'ok' : m.points < 0 ? 'bad' : '', 3.2);
+  u.said = said;
   // the car in the laser's cone (the lock: the one being measured)
   const cam = ctx.camera;
   const lockCar = L.phase === 'lock' ? carAt(R, L.target) : null;
@@ -451,27 +389,14 @@ function renderHud(run, check, ctx) {
   } else u.target.hidden = true;
   // the fine
   const st = check.stop;
-  u.fine.hidden = !st?.atCar;
-  if (st?.atCar) {
-    setText(u.fineHead, t('Traffic stop'));
-    setText(u.fineText, st.kmh != null
-      ? `${t('Reading')} ${st.kmh} km/h · ${t('limit')} ${RADAR.limit} km/h · ${t('tolerance')} ${RADAR.tolerance} km/h`
-      : t('No reading for this car'));
-    const deLang = /^de\b/.test(document.documentElement.lang || '');
-    const pad = padConnected();
-    u.finePad.hidden = !pad;
-    if (pad) setText(u.finePad, t('Gamepad: ◀ ▶ choose · A confirm'));
-    u.fineButtons.forEach(({ b }, i) => b.classList.toggle('is-pad', pad && i === R.fineSel));
-    for (const { k, b } of u.fineButtons) {
-      const label = k === 0 ? t('Let go') : deLang ? FINES[k - 1].de : FINES[k - 1].label;
-      const sub = k === 0 ? t('no offence') : FINES[k - 1].range;
-      const key = String(k);
-      if (b.dataset.label !== label + sub) {
-        b.dataset.label = label + sub;
-        b.replaceChildren(el('kbd', null, key), document.createTextNode(label), el('small', null, sub));
-      }
-    }
-  }
+  if (!st?.atCar) { u.fine.hide(); return; }
+  const pad = padConnected(), head = st.kmh != null
+    ? `${t('Reading')} ${st.kmh} km/h · ${t('limit')} ${RADAR.limit} km/h · ${t('tolerance')} ${RADAR.tolerance} km/h`
+    : t('No reading for this car');
+  u.fine.show({
+    title: pad ? `${head} · ${t('Gamepad: ◀ ▶ choose · A confirm')}` : head,
+    items: FINE_ORDER.map((k, i) => ({ id: k, key: String(k), label: k ? msg(FINES[k - 1].label, FINES[k - 1].de) : 'Let go', sub: k ? FINES[k - 1].range : 'no offence', state: pad && i === R.fineSel ? 'on' : '' }))
+  });
 }
 
 function beep(run, high) {
@@ -517,14 +442,14 @@ const radarCheck = {
     const checking = () => stepId(run) === 'check' && live(run);
     const atCar = () => checking() && !!run.state?.check?.stop?.atCar;
     const cm = run.hooks.controllerManager;
-    // the gamepad's slots (the keys stay with key() below): A measures through the laser, B the stop sign, d-pad right
-    // the laser (the game's mission extra; Y cycles the camera); at the stopped car the d-pad steps through the fines
+    // the gamepad's slots (the keys stay with key() below): A measures through the laser, B the stop sign, Y the
+    // laser; at the stopped car the d-pad steps through the fines
     // and A gives the one picked (the jump steps aside meanwhile: see update). No touch buttons: the panel's own are
     const step = (d) => () => { R.fineSel = (R.fineSel + d + FINE_ORDER.length) % FINE_ORDER.length; };
     run.actions([
-      { id: 'radar-measure', primary: true, label: 'Measure', icon: 'i-fire', keys: ['Space'], keyboard: false, pad: 'a', when: () => checking() && R.laserOn, run: () => { R.input.measure = true; } },
-      { id: 'radar-stop', primary: true, label: 'Stop sign', keys: ['KeyE'], keyboard: false, pad: 'b', when: () => checking() && cm.activeMode === 'person', run: () => { R.input.stop = true; } },
-      { id: 'radar-laser', kind: 'toggle', primary: true, label: 'Laser', glyph: '◎', keys: ['KeyQ'], keyboard: false, pad: 'right', when: () => checking() && (R.laserOn || nearLaser(run, cm)), state: () => R.laserOn, run: () => setLaser(run, !R.laserOn) },
+      { id: 'radar-measure', role: 'act', label: 'Measure', icon: 'i-fire', keyboard: false, when: () => checking() && R.laserOn, run: () => { R.input.measure = true; } },
+      { id: 'radar-stop', role: 'second', label: 'Stop sign', keyboard: false, when: () => checking() && cm.activeMode === 'person', run: () => { R.input.stop = true; } },
+      { id: 'radar-laser', role: 'look', kind: 'toggle', label: 'Laser', glyph: '◎', keyboard: false, when: () => checking() && (R.laserOn || nearLaser(run, cm)), state: () => R.laserOn, run: () => setLaser(run, !R.laserOn) },
       { kind: 'hint', kbd: ['Drag', 'A', 'D'], label: 'Aim', when: () => checking() && R.laserOn },
       { id: 'radar-fine-prev', label: 'Previous fine', pad: 'left', touch: false, hint: false, when: atCar, run: step(-1) },
       { id: 'radar-fine-next', label: 'Next fine', pad: 'right', touch: false, hint: false, when: atCar, run: step(1) },
@@ -572,7 +497,7 @@ const radarCheck = {
     if (stepId(run) !== 'check' || !live(run)) return;
     const cm = run.hooks.controllerManager;
     const swallow = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (e.code === 'KeyQ' && (R.laserOn || nearLaser(run, cm))) { swallow(); if (!e.repeat) setLaser(run, !R.laserOn); return; }
+    if ((e.code === 'KeyC' || e.code === 'KeyQ') && (R.laserOn || nearLaser(run, cm))) { swallow(); if (!e.repeat) setLaser(run, !R.laserOn); return; }
     if (e.code === 'KeyE' && cm.activeMode === 'person') { swallow(); if (!e.repeat) R.input.stop = true; return; }
     const st = run.state?.check?.stop;
     if (st?.atCar && e.code in FINE_KEYS) { swallow(); if (!e.repeat) R.input.fine = FINE_KEYS[e.code]; return; }
@@ -629,8 +554,7 @@ const radarCheck = {
     renderStream(run, dt);
     // (the reading's beep)
     if (check.laser.phase !== R.lastPhase) { if (check.laser.phase === 'shown') beep(run, true); R.lastPhase = check.laser.phase; }
-    // (a stopped car is waiting: out of the laser's view once, so the walker and the stick come back to go to it; a phone
-    // has no other way out while the display covers the small row)
+    // (a stopped car is waiting: out of the laser's view once, so the walker and the stick come back to go to it)
     const stopPhase = check.stop?.phase || null;
     if (stopPhase === 'stopped' && R.lastStop !== 'stopped' && R.laserOn) setLaser(run, false);
     R.lastStop = stopPhase;

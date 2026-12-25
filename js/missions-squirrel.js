@@ -16,6 +16,7 @@ import { msg } from './messages.js';
 // The runtime of the six of the Eichhörnliplatz (js/missions-data-squirrel.js has the rules, js/squirrel.js the animals): their
 // trees, the arc on the ground that shows how near one dares to come, the nuts in the air, the hand held out with the camera
 // down beside it, the people with their dog, the nutcracker.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (k) => k * k * (3 - 2 * k), hash = (n) => { const v = Math.sin(n * 91.7) * 43758.5453; return v - Math.floor(v); };
 // (the ground as it is drawn and walked on: a hand's breadth over the survey, js/controllers.js getGroundHeight)
@@ -73,9 +74,9 @@ const squirrels = {
     run.button('up', null); run.button('down', null);
     const S = () => run.state?.game, on = () => live(run) && !S()?.done;
     run.actions([
-      { id: 'sq-throw', kind: 'hold', primary: true, label: 'Hold: throw a nut', touchLabel: 'Throw', icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => on() && !S()?.hand, run: (down) => squirrels.throwing(run, down) },
+      { id: 'sq-throw', role: 'act', kind: 'hold', label: 'Hold: throw a nut', touchLabel: 'Throw', icon: 'i-hand', keyboard: false, when: () => on() && !S()?.hand, run: (down) => squirrels.throwing(run, down) },
       { id: 'sq-hand', kind: 'toggle', label: 'Hold a nut out', touchLabel: 'Hand', icon: 'i-press', keys: ['KeyQ'], kbd: ['Q'], keyboard: false, pad: 'x', when: on, state: () => !!S()?.hand, run: () => squirrels.hand(run) },
-      { id: 'sq-ask', label: 'Ask them to wait', touchLabel: 'Wait!', icon: 'i-user', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'y', when: () => on() && S()?.dog.state === 'walks' && !S().dog.asked, run: () => ask(S()) }
+      { id: 'sq-ask', role: 'second', label: 'Ask them to wait', touchLabel: 'Wait!', icon: 'i-user', keyboard: false, when: () => on() && S()?.dog.state === 'walks' && !S().dog.asked, run: () => ask(S()) }
     ], { replace: false });
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') squirrels.throwing(run, false); }, { capture: true });
     cm.personPoser = (dt, p) => squirrels.pose(run, dt, p, cm);

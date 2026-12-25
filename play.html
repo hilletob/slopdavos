@@ -48,6 +48,9 @@
   <link rel="modulepreload" href="./js/hud-location.js" />
   <link rel="modulepreload" href="./js/hud-radio.js" />
   <link rel="modulepreload" href="./js/hud-keybar.js" />
+  <link rel="modulepreload" href="./js/game-actions.js" />
+  <link rel="modulepreload" href="./js/hud-size.js" />
+  <link rel="modulepreload" href="./js/hud-kit.js" />
   <link rel="modulepreload" href="./js/dom.js" />
   <link rel="modulepreload" href="./js/world-ready.js" />
   <link rel="modulepreload" href="./js/ring.js" />
@@ -127,6 +130,7 @@
   <link rel="modulepreload" href="./js/cameras.js" />
   <link rel="modulepreload" href="./js/cockpit-specs.js" />
   <link rel="modulepreload" href="./js/cockpit-dashes.js" />
+  <link rel="modulepreload" href="./js/cockpit-screens.js" />
   <link rel="modulepreload" href="./js/cockpit.js" />
   <link rel="modulepreload" href="./js/town-map.js" />
   <link rel="modulepreload" href="./js/scene-culling.js" />
@@ -963,7 +967,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&amp;family=Overpass:wght@600;700&amp;display=swap" />
-  <link rel="stylesheet" href="./css/style.css?v=20261106-labels" />
+  <link rel="stylesheet" href="./css/style.css?v=20261225-hud" />
+  <link rel="stylesheet" href="./css/hud.css?v=20261225-hud" />
 </head>
 <body>
   <!-- Icon sprite (24 × 24 stroke icons, drawn in currentColor) -->
@@ -1090,6 +1095,13 @@
 
   <!-- The menu: what is set once in a while (the language, the sound, the clean view), the credits and the privacy -->
   <div id="menu-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" data-align="hud-toolbar" aria-label="Menu">
+    <!-- (a phone: what the toolbar has no room for, js/hud-dialogs.js setupCompactMenu) -->
+    <div class="menu-more">
+      <button class="pop-item" type="button" data-menu="missions"><span class="pop-name"><span class="mission-score-star" aria-hidden="true">★</span>Missions</span><span class="pop-state"><span id="menu-francs" class="menu-francs"></span></span></button>
+      <button class="pop-item" type="button" data-menu="teleport"><span class="pop-name"><svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg>Teleport</span></button>
+      <button class="pop-item" type="button" data-menu="camera"><span class="pop-name"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Camera</span><span class="pop-state"><span id="menu-camera"></span></span></button>
+      <button class="pop-item" type="button" data-menu="account" hidden><span class="pop-name"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>Account</span></button>
+    </div>
     <div class="pop-title">Menu</div>
     <div class="pop-row">
       <span class="pop-name">Language</span>

@@ -11,6 +11,7 @@ import { gameClock } from './game-clock.js';
 import { stationOpen } from './homebase.js';
 import { QUALITY } from './quality.js';
 import { el } from './dom.js';
+import { place } from './hud-kit.js';
 import {
   TAXI, FINDS, isTaxi, onDutyText, onDutySubText, createTaxi, createFindsStore, crystalSites, siteGrid,
   hailText, hailSubText, fareToText, fareSubText, dropText, paidText, fareLostText, hailGoneText, crystalText
@@ -223,7 +224,7 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
   }
 
   // --- The panel under the toolbar: the hail, the ride, what came in ---------------------------------------------------------
-  const panel = el('div', 'panel side-job');
+  const panel = place('top', el('div', 'panel side-job'), 'job'); // (js/hud-kit.js)
   panel.hidden = true;
   const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   arrow.setAttribute('viewBox', '0 0 24 24');
@@ -242,7 +243,6 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
   underRow.append(state, sub);
   words.append(lineRow, headRow, underRow);
   panel.append(arrow, words);
-  document.body.append(panel);
   // (written only when it changes: the page's observers, js/i18n.js among them, hear every write)
   const write = (node, text) => { if (node.textContent !== text) node.textContent = text; };
   const hide = (node, h) => { if (node.hidden !== h) node.hidden = h; };

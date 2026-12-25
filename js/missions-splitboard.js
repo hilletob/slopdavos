@@ -1,7 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
-import { touchLabel, edge } from './missions-ice.js';
+import { jumpHints, touchLabel, edge } from './missions-ice.js';
+import { el } from './dom.js';
+import { t } from './i18n.js';
+import { msg } from './messages.js';
+import { hudPanel, setText } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 import { createToast, particles } from './missions-kit.js';
 import { painted } from './missions-props.js';
 import { Cast, POSES, ease, groundFrame, turnTowards } from './mission-people.js';
@@ -17,6 +22,7 @@ import {
 } from './missions-data-splitboard.js';
 
 // js/missions-splitboard.js
+// (hud-kit)
 // The runtime of js/missions-data-splitboard.js (SPLITBOARD_FEATURES, merged into js/missions.js FEATURES):
 //   splitboard — the tour on the Chörbschhorn. js/controllers.js personDriver moves the pedestrian meanwhile: standing for
 //               the transceiver's check, on skins (stepSkinner) up from marker pole to marker pole, standing again for the
@@ -174,7 +180,7 @@ function topsheetTexture() {
   x.strokeStyle = '#f4f6f8'; x.lineWidth = 5; x.lineJoin = 'round';
   x.beginPath(); x.moveTo(0, 230); x.lineTo(30, 190); x.lineTo(48, 205); x.lineTo(78, 140); x.lineTo(98, 175); x.lineTo(128, 160); x.stroke();
   x.save(); x.translate(64, 820); x.rotate(Math.PI / 2);
-  x.fillStyle = 'rgba(244,246,248,0.92)'; x.font = '800 34px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = 'rgba(244,246,248,0.92)'; x.font = '800 34px Inter, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillText('CHÖRBSCH', 0, 0);
   x.restore();
   const t = new THREE.CanvasTexture(c);
@@ -657,7 +663,7 @@ function nameTag(name) {
   const x = c.getContext('2d');
   x.fillStyle = 'rgba(12,18,28,0.72)';
   x.beginPath(); x.roundRect(40, 8, 176, 48, 24); x.fill();
-  x.fillStyle = '#ffd34d'; x.font = '800 32px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = '#ffd34d'; x.font = '800 32px Inter, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillText(name, 128, 33);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -666,35 +672,27 @@ function nameTag(name) {
   return tag;
 }
 
-/** The transceiver's display (bottom middle): the mode, the distance, the arrow; hidden while not needed */
+/** The transceiver's display, a line at the top (beside the two of them, not over them): the arrow, the mode, the distance */
+const CSS = `
+.lvs { display: flex; align-items: center; gap: 12px; }
+.lvs > i { flex: none; width: 34px; font-size: 27px; font-style: normal; line-height: 34px; text-align: center; color: var(--taxi); }
+.lvs > span { font-size: var(--t-3); font-weight: 650; }
+.lvs > strong { margin-left: auto; font-size: var(--t-5); font-weight: 750; line-height: 1; color: var(--ok); }
+`;
 function buildTransceiver(run) {
-  const box = document.createElement('div');
-  Object.assign(box.style, {
-    position: 'fixed', left: '50%', bottom: '118px', transform: 'translateX(-50%)', zIndex: 14, pointerEvents: 'none',
-    width: '150px', padding: '10px 12px 12px', borderRadius: '16px', background: 'linear-gradient(#1b2633, #0f161f)',
-    border: '2px solid #ff7a1a', boxShadow: '0 6px 18px rgba(0,0,0,0.45)', color: '#e9f2ff', textAlign: 'center',
-    font: '700 13px/1.2 system-ui, sans-serif', display: 'none'
-  });
-  const mode = document.createElement('div'), arrow = document.createElement('div'), dist = document.createElement('div');
-  mode.style.cssText = 'letter-spacing:0.08em;font-size:11px;color:#ffb27a';
-  arrow.style.cssText = 'font-size:34px;line-height:40px;height:40px;transition:transform 0.1s';
-  dist.style.cssText = 'font:800 22px/1.1 ui-monospace, Menlo, monospace;color:#9ff0b0';
-  box.append(mode, arrow, dist);
-  // (beside the two of them, not over them; on a touch screen under the mission's strip)
-  if (globalThis.document.body.classList.contains('touch-enabled')) Object.assign(box.style, { bottom: 'auto', top: globalThis.matchMedia?.('(max-height: 520px)').matches ? '84px' : '208px' });
-  else Object.assign(box.style, { left: 'auto', right: '20px', bottom: '184px', transform: 'none' });
-  document.body.append(box);
-  run.cleanups.push(() => box.remove());
+  styleOnce('lvs-css', CSS);
+  const root = hudPanel(run, 'top', 'panel', 'lvs'), arrow = el('i', null, '·'), mode = el('span'), dist = el('strong');
+  root.append(arrow, mode, dist);
+  root.hidden = true;
   return {
     show(m, d, angle) {
-      box.style.display = 'block';
-      if (mode.textContent !== m) mode.textContent = m;
-      const txt = d == null ? '– – –' : `${d.toFixed(1)} m`;
-      if (dist.textContent !== txt) dist.textContent = txt;
-      arrow.textContent = angle == null ? '·' : '▲';
-      arrow.style.transform = `rotate(${angle == null ? 0 : (-angle * 180) / Math.PI}deg)`;
+      if (root.hidden) root.hidden = false;
+      setText(mode, t(m));
+      setText(dist, d == null ? '– – –' : `${d.toFixed(1)} m`);
+      setText(arrow, angle == null ? '·' : '▲');
+      arrow.style.transform = `rotate(${angle == null ? 0 : ((-angle * 180) / Math.PI).toFixed(0)}deg)`;
     },
-    hide() { box.style.display = 'none'; }
+    hide() { if (!root.hidden) root.hidden = true; }
   };
 }
 
@@ -776,8 +774,8 @@ const splitboard = {
     // stage's key hints, which hide what lies under them)
     const up = () => run.split.stage === 'skin' && live(run);
     run.split.upActions = () => run.actions([
-      { id: 'split-push', kind: 'hold', primary: true, label: 'hold: quicker', touchLabel: 'Quicker', icon: 'i-forward', keys: ['ShiftLeft', 'ShiftRight'], kbd: ['Shift'], keyboard: false, pad: 'a', when: up, run: (on) => { run.split.pushTouch = on; } },
-      { id: 'split-turns', kind: 'tap', label: 'change over', touchLabel: 'Change over', icon: 'i-swap', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'x', when: up, run: () => changeOver(run) }
+      { id: 'split-push', role: 'fast', kind: 'hold', label: 'hold: quicker', touchLabel: 'Quicker', icon: 'i-forward', keyboard: false, when: up, run: (on) => { run.split.pushTouch = on; } },
+      { id: 'split-turns', role: 'second', label: 'change over', touchLabel: 'Change over', icon: 'i-swap', keyboard: false, when: up, run: () => changeOver(run) }
     ]);
     run.listen(window, 'keyup', (e) => { if (e.key === 'Shift') run.split.pushKey = false; }, { capture: true });
     run.listen(window, 'blur', () => { run.split.pushKey = run.split.pushTouch = false; });
@@ -859,8 +857,8 @@ const splitboard = {
       const at = checkSpot(s.skinner), d = Math.hypot(at.x - me.x, at.z - me.z);
       s.beepT -= dt;
       if (hold && s.beepT <= 0) { s.beepT = 0.22; beep(run, st.check.step === 0 ? 1180 : 1440, 0.06, 0.08); }
-      if (st.check.step === 0) s.lvs.show(`${SPLIT.partner.name.toUpperCase()} · SEARCH`, hold ? d : null, null);
-      else s.lvs.show('YOU · SEARCH', hold ? d : null, hold ? Math.atan2(at.x - me.x, at.z - me.z) - s.person.heading : null);
+      if (st.check.step === 0) s.lvs.show(msg('{name}: searching', '{name}: sucht', { name: SPLIT.partner.name }), hold ? d : null, null);
+      else s.lvs.show(msg('You: searching', 'Du: suchst'), hold ? d : null, hold ? Math.atan2(at.x - me.x, at.z - me.z) - s.person.heading : null);
       if (done) {
         beep(run, 2100, 0.2, 0.1);
         s.toast.show(done.id === 'send' ? `${SPLIT.partner.name} hears you: sending ✓` : `You hear ${SPLIT.partner.name}: receiving ✓`, '#9ff0b0', 1.6);
@@ -944,7 +942,7 @@ function enterStage(run, now, cm) {
   const s = run.split, prev = s.stage;
   s.stage = now;
   s.hintsOff?.();
-  s.hintsOff = STAGE_HINTS[now] ? run.hints(STAGE_HINTS[now]) : null;
+  s.hintsOff = STAGE_HINTS[now] ? jumpHints(run, STAGE_HINTS[now]) : null;
   s.upOff?.();
   s.upOff = now === 'skin' ? s.upActions() : null;
   run.hooks.actions?.notify();
@@ -1136,7 +1134,7 @@ function release(run, up) {
 function updateRescue(run, hold, dt) {
   const s = run.split, st = run.state, rs = st.rescue, p = s.person.position;
   const v = searchView(p.x, p.z, s.person.heading, rs.x, rs.z);
-  s.lvs.show(rs.stage === 'search' ? 'SEARCH' : rs.stage === 'probe' ? 'PROBE' : 'DIG', v.mode === 'none' ? null : v.dist, v.mode === 'none' ? null : v.arrow);
+  s.lvs.show(rs.stage === 'search' ? msg('Search', 'Suchen') : rs.stage === 'probe' ? msg('Probe', 'Sondieren') : msg('Dig', 'Schaufeln'), v.mode === 'none' ? null : v.dist, v.mode === 'none' ? null : v.arrow);
   s.beepT -= dt;
   if (v.mode !== 'none' && s.beepT <= 0) { s.beepT = clamp(v.dist / 25, 0.08, 1.2); beep(run, 1500, 0.05, 0.07); }
   const done = stepRescue(rs, p.x, p.z, hold, dt);

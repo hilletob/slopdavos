@@ -235,8 +235,8 @@ test('the interiors: few draws on one material, flat geometry, the needle and th
     assert.equal(hide.visible, false, `${name}: what the body names is hidden`);
     assert.equal(w.body.visible, true, `${name}: and nothing else`);
     const meshes = [];
-    root.traverse((o) => { if (o.isMesh && o.name !== 'DriverScreen') meshes.push(o); }); // (the bus's screen: below)
-    assert.ok(meshes.length >= 2 && meshes.length <= (6), `${name}: ${meshes.length} draws`);
+    root.traverse((o) => { if (o.isMesh && o.name !== 'DriverScreen' && !o.userData.screen) meshes.push(o); }); // (the bus's screen, the navigation and the radio: below)
+    assert.ok(meshes.length >= 2 && meshes.length <= 7, `${name}: ${meshes.length} draws`);
     assert.equal(new Set(meshes.map((m) => m.material)).size, 1, `${name}: one material`);
     let vertices = 0;
     for (const m of meshes) {
@@ -350,7 +350,7 @@ test('a cabin takes its light from the sun and the sky alone', () => {
   createCockpits({ controllerManager: w.cm, cameraSystem: w.cs, lights: [sun, sky] }).update(0.016);
   const mesh = shownRoot(w).children.find((o) => o.isMesh);
   assert.deepEqual(mesh.material.lightsNode.getLights(), [sun, sky]);
-  assert.match(read('js/main.js'), /createCockpits\(\{ controllerManager, cameraSystem, lights: \[lightingSystem\.sunLight, lightingSystem\.hemiLight\], clock: gameClock \}\)/);
+  assert.match(read('js/main.js'), /createCockpits\(\{ controllerManager, cameraSystem, lights: \[lightingSystem\.sunLight, lightingSystem\.hemiLight\], clock: gameClock, screens: cockpitScreens \}\)/);
 });
 
 test('the lorries on js/lorry.js\' cab: the interior by its own numbers', () => {
@@ -475,7 +475,7 @@ test('the other modes at run time: each its seat, its interior, what it hides', 
   assert.equal(turned().length, want.length);
   assert.deepEqual(view().numbers.map((n) => n.last), [36, 1658]);
   turned().forEach((a, i) => assert.ok(Math.abs(a - want[i]) < 1e-6, `the helicopter's hand ${i}: ${a} for ${want[i]}`));
-  assert.equal(view().root.children.length, 6, 'the cabin, the horizon, two numbers, a hand, the cyclic');
+  assert.equal(view().root.children.length, 7, 'the cabin, the horizon, two numbers, a hand, the cyclic, the map');
   // the groomer: its one body goes; the wheel by its turning, the beacon's lamp
   cm.activeMode = 'snowcat';
   cockpits.update(0.016);
@@ -528,7 +528,7 @@ test('the other modes at run time: each its seat, its interior, what it hides', 
   assert.equal(cockpits.shown, null, 'without a model to hang on: none while the car is hidden');
   // all on the one material, a handful of draws each
   for (const v of cockpits.views.values()) {
-    const meshes = v.root.children.filter((o) => o.isMesh);
+    const meshes = v.root.children.filter((o) => o.isMesh && !o.userData.screen);
     assert.ok(meshes.length <= 6 && new Set(meshes.map((m) => m.material)).size === 1);
     for (const m of meshes) assert.ok(m.geometry.index === null && m.geometry.attributes.position.array.every(Number.isFinite));
   }
@@ -568,4 +568,25 @@ test('wired in: the car\'s bodies give their seat, the camera rides in it, the m
   for (const m of ['cockpit', 'cockpit-dashes', 'cockpit-specs']) assert.ok(html.includes(`<link rel="modulepreload" href="./js/${m}.js" />`), m);
   assert.deepEqual([...read('js/cockpit-specs.js').matchAll(/^import .* from '(.*)';$/gm)].map((m) => m[1]), ['./kia-pv5-shape.js', './vehicle-specs.js', './lorry-shape.js'], 'the specs stay pure: measures only');
   for (const file of ['js/cockpit.js', 'js/cockpit-dashes.js']) assert.doesNotMatch(read(file), /document\.|textContent|CanvasTexture/, `${file}: no page writes, no textures`);
+});
+
+test('the navigation and the radio: every car has the map, once, with the radio in its foot or in its slot; the open machines have none', async () => {
+  const { partOf, stationLine } = await import('../js/cockpit-screens.js');
+  const kinds = (cockpit) => {
+    const w = world({ cockpit, povHide: () => [], drive: { speed: 36 }, speed: 0, steerAngle: 0 }), list = [];
+    w.cockpits.update(0.016);
+    shownRoot(w).traverse((o) => { if (o.userData.screen && !o.userData.screen.upright) list.push(o.userData.screen.kind); });
+    assert.deepEqual(w.cockpits.screens.filter((o) => !o.userData.screen.upright).map((o) => o.userData.screen.kind), list);
+    return list.sort().join(' ');
+  };
+  assert.equal(kinds(null), 'navi radio', 'the T3: a navigation on a sucker, the station in the radio');
+  assert.equal(kinds(LORRY_COCKPIT), 'navi radio');
+  for (const [type, , c] of cars()) assert.match(kinds(c), /^navi( radio)?$/, type);
+  for (const c of [PLOUGH_COCKPIT, ...VANS]) assert.equal(kinds(c), 'navi');
+  assert.equal(kinds(QUAD_COCKPIT), '');
+  // (a screen shows the part of the one picture that has its proportions)
+  const wide = partOf('navi', 2), tall = partOf('navi', 0.5);
+  assert.equal(wide.w, 2 * wide.h); assert.equal(tall.h, 2 * tall.w);
+  assert.deepEqual(stationLine({ station: { name: 'Radio Grischa' }, status: 'error' }), { name: 'Radio Grischa', note: 'No signal' });
+  assert.equal(stationLine({ station: null }).name, 'Radio off');
 });

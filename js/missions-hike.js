@@ -1,9 +1,10 @@
 // js/missions-hike.js
+// (hud-kit)
 // The runtime of js/missions-data-hike.js:
 //  - hikeTrail: the waymarks along the line, stakes and painted stones, the stone men at the shortcuts and on the summit (one
 //    merged mesh), the trodden middle of the path, and the hike's walk, time and time off the path.
 //  - hiker: the player's own figure in a hiker's clothes with rucksack and poles (js/mission-people.js, js/missions-tour.js),
-//    and the pace: the controllers' own walk, quicker while Space is held and the breath lasts, slower on loose ground.
+//    and the pace: the controllers' own walk, quicker while Shift is held and the breath lasts, slower on loose ground.
 //  - sunriseClock: the one mission clock that moves. js/game-clock.js holds it for a mission; this moves the held time on, in
 //    half minutes, so the light steps are no more than the world's usual, and lets it go on past the sunrise.
 //  - headlamp: the light of the lamp on her forehead: a pool on the ground, and in the materials of the path, the marks and
@@ -167,8 +168,9 @@ const hiker = {
     run.hiker.me.rig.trackHead = true;
     run.hints(HIKE_HINTS);
     bindHold(run);
-    run.button('up', null); // (no jumping with the poles: Space is the quicker pace)
-    run.actions([{ id: 'hike-push', kind: 'hold', primary: true, label: 'hold: quicker', touchLabel: 'Quicker', icon: 'i-forward', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { run.work.touchHold = on; } }]);
+    run.listen(window, 'keyup', (e) => { if (e.key === 'Shift') run.work.keyHold = false; }, { capture: true });
+    run.button('up', null); // (no jumping with the poles)
+    run.actions([{ id: 'hike-push', role: 'fast', kind: 'hold', label: 'hold: quicker', touchLabel: 'Quicker', icon: 'i-forward', keyboard: false, run: (on) => { run.work.touchHold = on; } }]);
     // the controllers' own walk at the hike's pace (their collisions, their stick on a touch screen); sat down on the
     // summit, hit by a stone or sliding, no step
     const walk = Object.getPrototypeOf(cm).updatePerson;
@@ -192,7 +194,8 @@ const hiker = {
     H.toast.hide();
   },
   teardown(run) { const cm = run.hooks.controllerManager; cm.setEntityHidden('person', cm.activeMode !== 'person'); },
-  key(run, e) { if (run.phase === 'ready' || run.phase === 'running') holdKey(run, e); },
+  // (Shift; Space, the key of before, still does it)
+  key(run, e) { if (run.phase !== 'ready' && run.phase !== 'running') return; if (e.key === 'Shift') run.work.keyHold = true; else holdKey(run, e); },
   update(run, ctx, dt, cm) {
     const H = run.hiker, h = run.state?.hike, p = cm.entities.person, k = cm.keys;
     H.toast.update(dt);

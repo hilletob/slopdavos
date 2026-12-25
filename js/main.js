@@ -1,4 +1,4 @@
-import { setLocalizedText, t } from './i18n.js';
+import { getLanguage, setLocalizedText, setTextDress, t } from './i18n.js';
 import * as THREE from 'three/webgpu';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, vec3, smoothstep } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
@@ -296,11 +296,13 @@ import { CarRadio } from './car-radio.js';
 import { createFrameGuard, createGpuFrameLoop, framesAllowed, createSceneryQueue, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
 import { markWorldReady } from './world-ready.js';
 import { createWorldDrawBudget, precompileShaders, renderEmptyFrame } from './shader-warmup.js';
-import { setupPopovers, setupFigureMenu, setupCredits, blurClickedButtons } from './hud-dialogs.js';
+import { bindHudSize } from './hud-size.js';
+import { setupCompactMenu, setupPopovers, setupFigureMenu, setupCredits, blurClickedButtons } from './hud-dialogs.js';
 import { createLoadingScreen } from './loading-screen.js';
 import { createLocationSign } from './hud-location.js';
-import { bindRadioBadge, radioLogo } from './hud-radio.js';
+import { bindRadioBadge } from './hud-radio.js';
 import { bindKeyBar } from './hud-keybar.js';
+import { dressTexts, movementActions, vehicleActions } from './game-actions.js';
 import { QUALITY, setBackend, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
 import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats } from './gpu-memory.js';
@@ -318,6 +320,7 @@ import { groomMap } from './groom-map.js';
 import { buildMissions } from './missions.js';
 import { buildGta, hasGtaState } from './gta.js';
 import { createCockpits } from './cockpit.js';
+import { bindCockpitTaps, createCockpitScreens } from './cockpit-screens.js';
 import { buildSideIncome } from './side-income-world.js';
 import { buildHomebase } from './homebase-world.js';
 import { BASES } from './homebase.js';
@@ -1040,7 +1043,9 @@ async function initApp() {
   }
 
   const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
+  bindHudSize(); // (js/hud-size.js: the classes of a phone's layout)
   const touchControls = new TouchControls(controllerManager, { actions });
+  touchControls.onAvailabilityChange = dressTexts({ actions, controllerManager, setTextDress, getLanguage, translate: t }); // (the buttons' names for the keys')
   // On foot behind the chase camera the touch stick points where to walk on the screen (js/controllers.js
   // _cameraSteered): the camera's view is the figure's heading and the orbit around it; turning the view against the
   // figure also keeps the camera from swinging back behind it meanwhile (js/cameras.js orbitHold)
@@ -1282,51 +1287,15 @@ async function initApp() {
   // movement as hints, the vehicles' extras as actions (the keyboard: bindKeyboard below). The GTA mode (js/gta.js)
   // and the free flight (js/paraglide-free.js) add their layers, the missions theirs (js/missions.js run.actions).
   const modeNow = () => controllerManager.activeMode;
-  const is = (...modes) => () => modes.includes(modeNow());
   const hint = (kbd, label, when) => ({ kind: 'hint', kbd, label, when });
-  const driving = () => modeNow() === 'rhb' && !controllerManager.rhbPassenger;
-  actions.layer('movement', [
-    hint(['W', 'S'], 'Walk', is('person')), hint(['A', 'D'], 'Turn', is('person')),
-    { id: 'up', kind: 'hold', input: 'up', label: 'Jump', keys: ['Space'], keyboard: false, when: is('person') },
-    hint(['W', 'S'], 'Drive', is('car')), hint(['A', 'D'], 'Steer', is('car')),
-    hint(['W', 'S'], 'Pedal', is('cyclist')), hint(['A', 'D'], 'Lean', is('cyclist')),
-    hint(['W'], 'Throttle', driving), hint(['S'], 'Brake', driving),
-    hint(['W', 'S'], 'Pitch', is('helicopter')), hint(['A', 'D'], 'Yaw', is('helicopter')),
-    { id: 'up', kind: 'hold', input: 'up', label: 'Ascend', keys: ['Space', 'KeyE'], keyboard: false, when: is('helicopter') },
-    { id: 'down', kind: 'hold', input: 'down', label: 'Descend', keys: ['KeyQ', 'KeyC'], keyboard: false, when: is('helicopter') },
-    hint(['W', 'S'], 'Drive', is('snowcat')), hint(['A', 'D'], 'Turn', is('snowcat'))
-  ]);
-  const car = () => controllerManager.entities.car;
-  const cat = () => controllerManager.entities.snowcat;
+  actions.layer('movement', movementActions(controllerManager)); // (js/game-actions.js)
   // The radio (js/car-radio.js): on from the start in the car, the groomer, the Rega helicopter, on the bike and under
   // the free paraglider (no mode of its own). No keys: the station shows in the speed cluster (js/hud-radio.js)
   let glidingNow = () => false; // (the free flight is built further down)
   const radio = new CarRadio({ audio: audioSystem, mode: modeNow, also: () => glidingNow(), onChange: () => actions.notify() }); // (→ renderRadio below, and the touch button)
   const renderRadio = bindRadioBadge(document.getElementById('hud-radio'), radio);
   actions.subscribe(renderRadio); // (the mode changed, the wing came out)
-  // (`fold`: on a touch screen these small buttons are folded away behind the "more" button, js/touch-controls.js)
-  actions.layer('vehicle', [
-    // (a touch screen's pedals: in a wheeled vehicle the stick only steers, js/touch-controls.js. The gas drives; the
-    // brake brakes to a stand, and pressed while standing it backs up, js/controllers.js setBrake. The keyboard and
-    // the gamepad have their own: W and S, the triggers)
-    { id: 'gas', kind: 'hold', primary: true, label: 'Gas', icon: 'i-gas', className: 'touch-gas', hint: false, when: is('car', 'cyclist', 'cargobike', 'snowcat'), run: (on) => controllerManager.setGas(on) },
-    { id: 'brake', kind: 'hold', primary: true, label: () => (controllerManager.brakeReverses() ? 'Reverse' : 'Brake'), icon: 'i-brake', className: 'touch-brake', hint: false, when: is('car', 'cyclist', 'cargobike', 'snowcat'), run: (on) => controllerManager.setBrake(on) },
-    // (it locks the rear wheels: a pull in a bend and the tail comes round, js/vehicle-dynamics.js stepAxles; a mission with Space or A of its own goes first)
-    { id: 'handbrake', kind: 'hold', primary: true, label: 'Handbrake', touchLabel: 'Handbrake', icon: 'i-handbrake', className: 'touch-handbrake', keys: ['Space'], pad: 'a', when: () => is('car')() && !!controllerManager.freePhysics?.() && !actions.taken('handbrake', 'Space', 'a'), run: (on) => controllerManager.setHandbrake(on) },
-    { id: 'horn', fold: true, kind: 'hold', label: 'Horn', keys: ['KeyB'], icon: 'i-horn', pad: 'l3', when: is('car', 'snowcat', 'rhb'), run: (on) => { if (on && mapSystem.isFullMapOpen) return false; audioSystem.honk(controllerManager.getActiveEntity(), on); } },
-    { id: 'indicatorLeft', fold: true, kind: 'toggle', label: 'Left', keys: ['KeyQ'], icon: 'i-ind-left', hint: false, when: is('car'), state: () => car()?.indicator === 'left', run: () => controllerManager.toggleIndicator('left') },
-    { id: 'indicatorRight', fold: true, kind: 'toggle', label: 'Right', keys: ['KeyE'], icon: 'i-ind-right', hint: false, when: is('car'), state: () => car()?.indicator === 'right', run: () => controllerManager.toggleIndicator('right') },
-    hint(['Q', 'E'], 'Indicators', is('car')),
-    { id: 'hazard', fold: true, kind: 'toggle', label: 'Hazard lights', touchLabel: 'Hazard', keys: ['KeyX'], icon: 'i-hazard', when: is('car'), state: () => car()?.indicator === 'hazard', run: () => controllerManager.toggleIndicator('hazard') },
-    { id: 'highBeam', fold: true, kind: 'toggle', label: () => (modeNow() === 'helicopter' ? 'Searchlight' : 'High beam'), touchLabel: () => (modeNow() === 'helicopter' ? 'Spotlight' : 'High beam'), keys: ['KeyL'], icon: 'i-beam', pad: 'b', when: is('car', 'snowcat', 'helicopter'), state: () => !!controllerManager.highBeam, run: () => controllerManager.toggleHighBeam() },
-    // (a touch screen has no speed cluster: the radio's button there, with the station's logo as its face and the
-    // same click as the logo's in the cluster; no key)
-    { id: 'radio', fold: true, kind: 'toggle', label: () => radio.station?.short || 'Radio off', icon: 'i-car-radio', image: () => radioLogo(radio.station), hint: false, when: () => radio.available(), state: () => radio.on, run: () => radio.cycle() },
-    { id: 'beacon', fold: true, kind: 'toggle', label: 'Beacon', keys: ['KeyK'], icon: 'i-beacon', when: is('snowcat'), state: () => !!cat()?.beaconOn, run: () => controllerManager.toggleBeacon() },
-    { id: 'tiller', fold: true, kind: 'toggle', label: 'Tiller', keys: ['KeyF'], icon: 'i-tiller', pad: 'right', when: is('snowcat'), state: () => !!cat() && !cat().tillerRaised, run: () => controllerManager.toggleTiller() },
-    // (the classic track setter, js/track-setter.js: lowering it lowers the tiller too, raising the tiller folds it up)
-    { id: 'setter', fold: true, kind: 'toggle', label: () => (cat()?.setterDown ? 'Raise the track setter' : 'Lower the track setter'), touchLabel: 'Track setter', keys: ['KeyT'], icon: 'i-setter', pad: 'left', when: is('snowcat'), state: () => !!cat()?.setterDown, run: () => controllerManager.toggleSetter() }
-  ]);
+  actions.layer('vehicle', vehicleActions({ controllerManager, actions, radio, honk: (on) => { if (on && mapSystem.isFullMapOpen) return false; audioSystem.honk(controllerManager.getActiveEntity(), on); } }));
 
   // The key bar at the bottom (js/hud-keybar.js)
   const renderHints = bindKeyBar(elControlsHint, actions);
@@ -1454,6 +1423,7 @@ async function initApp() {
 
   // The toolbar's popovers and dialogs (js/hud-dialogs.js)
   const closePopovers = setupPopovers();
+  setupCompactMenu({ closePopovers });
   setupFigureMenu({ controllerManager, closePopovers });
   setupCredits({ closePopovers });
   blurClickedButtons();
@@ -1668,7 +1638,10 @@ async function initApp() {
   gta = buildGta({ scene, controllerManager, touchControls, actions, selectMode, rhb, missions, mapSystem, savePlayerState, traffic: trafficSystem, vbd, trafficBodies, audio: audioSystem, lifts, veil: fastForward.behindVeil, cameraSystem });
   renderVehiclePanel(); // (a taken car, bus or quad ridden on from the save: its name in the cluster, not the van's)
   // the vehicles' interiors for the 'pov' camera (js/cockpit.js; lit by the sun and the sky alone, not by the lamps round the car)
-  const cockpits = createCockpits({ controllerManager, cameraSystem, lights: [lightingSystem.sunLight, lightingSystem.hemiLight], clock: gameClock });
+  // (the navigation leads to where the mission wants one, else to the waypoint: js/cockpit-screens.js)
+  const cockpitScreens = createCockpitScreens({ mapSystem, radio, t, target: () => (missions.run?.marker?.visible ? missions.run.marker.position : null) });
+  const cockpits = createCockpits({ controllerManager, cameraSystem, lights: [lightingSystem.sunLight, lightingSystem.hemiLight], clock: gameClock, screens: cockpitScreens });
+  bindCockpitTaps({ surface: renderer.domElement, cameraSystem, screens: cockpitScreens, onRadio: () => radio.cycle(), onMap: () => mapSystem.toggleFullMap(true) });
   // The free flight (js/paraglide-free.js): with the paragliding licence, P on a slope takes the wing off the back
   const freeFlight = buildFreeFlight({ scene, controllerManager, cameraSystem, touchControls, actions, missions, progress: globalThis.__slopdavosProgress, audio: audioSystem, mapSystem, weather: () => weatherNow });
   // Skiers, snowboarders and cross-country skiers robbed of what they stand on (js/ski-theft.js): F, then away on it

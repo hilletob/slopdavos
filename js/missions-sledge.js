@@ -4,12 +4,16 @@ import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { pointAt, riderSpeed, travelHeading } from './missions-data-snow.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { boardPlace, sponsorBoards } from './sponsor-boards.js';
+import { t } from './i18n.js';
+import { dockPanel, hudHush, hudSay, missionPanel, toneOf } from './hud-kit.js';
+import { isCompact } from './hud-size.js';
 import {
   createCourse, createSledge, resetSledge, stepSledge, SLEDGE_TRACK, SLEDGE_CRASH_MS, runHeading,
   createTrough, troughY, troughCurve, troughBank, createToboggan, stepToboggan, createFamily, stepFamily, tiltLean, TOBOGGAN, TROUGH_LIFT
 } from './missions-data-sledge.js';
 
 // js/missions-sledge.js
+// (hud-kit)
 // The horn sledge race's runtime (js/missions-data-sledge.js has its definition and the pure logic; js/missions.js takes
 // SLEDGE_FEATURES into its FEATURES):
 //   hornSledge — the pedestrian on a horn sledge: js/controllers.js personDriver steps the sledge (stepSledge) instead
@@ -101,7 +105,7 @@ function bannerTexture(text, bg = '#b5652b') {
   c2.fillStyle = bg; c2.fillRect(0, 0, 1024, 96);
   c2.fillStyle = '#fff'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
   let px = 54;
-  do c2.font = `800 ${px}px system-ui, sans-serif`; while (c2.measureText(text).width > 960 && (px -= 2) > 20); // (the whole text on the banner)
+  do c2.font = `800 ${px}px Arial, sans-serif`; while (c2.measureText(text).width > 960 && (px -= 2) > 20); // (the whole text on the banner)
   c2.fillText(text, 512, 50);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -190,36 +194,16 @@ function buildRun(run, course, arches, T = SLEDGE_TRACK, height = groundHeight) 
 }
 
 // --- The HUD: speed, the tip meter ---------------------------------------------------------------------------------------
-function buildHud(run, meterLabel = 'Tilt') {
-  const box = document.createElement('div');
-  box.className = 'panel mission-sledge-hud';
-  Object.assign(box.style, {
-    position: 'fixed', left: '50%', bottom: 'calc(62px + env(safe-area-inset-bottom, 0px))', transform: 'translateX(-50%)', zIndex: 14, pointerEvents: 'none',
-    display: 'flex', gap: '12px', alignItems: 'center', padding: '7px 14px', borderRadius: '12px', font: '700 15px/1.2 system-ui, sans-serif',
-    color: '#fff', background: 'rgba(12,14,20,0.7)', fontVariantNumeric: 'tabular-nums'
-  });
-  const speed = document.createElement('span');
-  speed.textContent = '0 km/h';
-  speed.style.minWidth = '64px';
-  const meter = document.createElement('span');
-  Object.assign(meter.style, { position: 'relative', width: '110px', height: '9px', borderRadius: '5px', background: 'rgba(255,255,255,0.18)', overflow: 'hidden' });
-  const fill = document.createElement('span');
-  Object.assign(fill.style, { position: 'absolute', left: 0, top: 0, bottom: 0, width: '0%', background: '#3fd66b', borderRadius: '5px' });
-  meter.append(fill);
-  const label = document.createElement('span');
-  label.textContent = meterLabel;
-  label.style.opacity = '0.75';
-  box.append(speed, label, meter);
-  document.body.append(box);
-  run.cleanups.push(() => box.remove());
-  const toast = document.createElement('div');
-  Object.assign(toast.style, {
-    position: 'fixed', left: '50%', top: '38%', transform: 'translate(-50%, -50%)', zIndex: 14, pointerEvents: 'none',
-    font: '800 28px/1.15 system-ui, sans-serif', color: '#ff8f80', textAlign: 'center', textShadow: '0 2px 6px rgba(0,0,0,0.75)', opacity: '0', transition: 'opacity 0.25s'
-  });
-  document.body.append(toast);
-  run.cleanups.push(() => toast.remove());
-  return { box, speed, fill, toast, toastT: 0 };
+function buildHud(run, label = 'Tilt') {
+  // (at the foot; on a phone at the top, clear of the thumb on the stick)
+  const parts = { stats: [{ id: 'speed', label: 'km/h' }], rows: [{ id: 'meter', label }] }, D = isCompact() ? missionPanel(run, { points: false, ...parts }) : dockPanel(run, parts), row = {};
+  const update = (v) => (D.show ? D.update(v) : D.update(0, v));
+  const set = (o) => update({ rows: { meter: Object.assign(row, o) } });
+  return {
+    box: { children: [null, { set textContent(v) { set({ label: v }); } }] }, // (the Fondue Night names the meter and fills it by these: js/missions-fondue.js)
+    fill: { style: { set width(v) { set({ f: parseFloat(v) / 100 }); }, set background(v) { set({ tone: toneOf(v) }); } } },
+    show(on) { D.root.hidden = !on; }, set, speed: (ms) => update({ stats: { speed: String(Math.round(ms * 3.6)) } })
+  };
 }
 
 /** The scrape of the runner still on the snow as the other one lifts: a short hiss of filtered noise (on the city's
@@ -239,12 +223,8 @@ function runnerScrape(run, pitch = 1) {
   src.start(now);
 }
 
-function showToast(hud, text, colour = '#ff8f80', seconds = 2) {
-  hud.toast.textContent = text;
-  hud.toast.style.color = colour;
-  hud.toast.style.opacity = '1';
-  hud.toastT = seconds;
-}
+/** What just happened; `cost`: the seconds it adds */
+const showToast = (_hud, text, colour = '#ff8f80', seconds = 2, cost = 0) => hudSay(cost ? `${t(text)} +${cost / 1000} s` : text, toneOf(colour), seconds);
 
 // --- The feature ---------------------------------------------------------------------------------------------------------
 const HORN_ARCHES = [[3, 'START · HORNSCHLITTENRENNEN RINERHORN', 0xb5652b], [-2, 'ZIEL · FINISH · GLARIS', 0xd42a20]];
@@ -275,7 +255,7 @@ export function sledgeSetup(run, { course = createCourse(), arches = HORN_ARCHES
     inputFilter: null, params: null, offHints: null, wait: false, height, track, onEvent: null,
     saved: { chaseDistance: person.chaseDistance, chaseHeight: person.chaseHeight }
   };
-  if (!mounted) { sledge.visible = false; for (const m of crowd.meshes) m.visible = false; run.sl.hud.box.style.display = 'none'; }
+  if (!mounted) { sledge.visible = false; for (const m of crowd.meshes) m.visible = false; run.sl.hud.show(false); }
   run.cleanups.push(() => {
     if (cm.personDriver) cm.personDriver = null;
     cm.personPoser = null;
@@ -308,7 +288,7 @@ export function sledgeMount(run, s = 0, { wait = false, hints = null } = {}) {
   cm.setEntityHidden?.('person', false);
   S.sledge.visible = true;
   for (const m of S.crowd.meshes) m.visible = true;
-  S.hud.box.style.display = 'flex';
+  S.hud.show(true);
   if (!S.mounted) {
     S.mounted = true;
     // (the key bar says what the keys do on the sledge; the touch stick steers, brakes and ducks the same way)
@@ -318,8 +298,7 @@ export function sledgeMount(run, s = 0, { wait = false, hints = null } = {}) {
   S.roll = 0;
   S.warned = false;
   S.wait = wait;
-  S.hud.toastT = 0;
-  S.hud.toast.style.opacity = '0';
+  hudHush();
 }
 
 /** Off the sledge again, on foot where the mission puts the player next (a restart of a mission that begins on foot) */
@@ -333,8 +312,8 @@ export function sledgeUnmount(run) {
   cm.personPoser = null;
   S.sledge.visible = false;
   for (const m of S.crowd.meshes) m.visible = false;
-  S.hud.box.style.display = 'none'; // (its inline display: flex stands over `hidden`)
-  S.hud.toast.style.opacity = '0';
+  S.hud.show(false);
+  hudHush();
   S.offHints?.(); S.offHints = null;
   run.vehiclePanel(null);
   const p = S.person;
@@ -344,12 +323,9 @@ export function sledgeUnmount(run) {
   Object.assign(p, S.saved);
 }
 
-/** The HUD out of the way of the briefing and of the panels at the end (its inline display: flex stands over `hidden`).
- *  From a feature's `after`, which runs in every phase: `update` runs only while the mission is live (js/missions.js) */
-function hudShown(run, hud) {
-  const show = run.phase === 'loading' || run.phase === 'ready' || run.phase === 'running' ? 'flex' : 'none';
-  if (hud.box.style.display !== show) hud.box.style.display = show;
-}
+/** The HUD out of the way of the briefing and of the panels at the end. From a feature's `after`, which runs in every phase:
+ *  `update` runs only while the mission is live (js/missions.js) */
+const hudShown = (run, hud) => hud.show(run.phase === 'loading' || run.phase === 'ready' || run.phase === 'running');
 
 const hornSledge = {
   setup(run) { sledgeSetup(run); },
@@ -419,8 +395,7 @@ const hornSledge = {
     if (S.onEvent?.(ev, sl)) return;
     if (ev === 'crash') {
       if (st) { st.penaltyMs += SLEDGE_CRASH_MS; st.why = sl.last; }
-      showToast(S.hud, sl.last === 'net' ? 'Into the net!' : sl.last === 'lost' ? 'Off the run!' : sl.last === 'tree' ? 'Into a tree!' : 'Tipped over!', '#ff8f80', 2);
-      S.hud.toast.append(Object.assign(document.createElement('div'), { textContent: `+${SLEDGE_CRASH_MS / 1000} s`, style: 'font:650 15px system-ui,sans-serif;opacity:.9' }));
+      showToast(S.hud, sl.last === 'net' ? 'Into the net!' : sl.last === 'lost' ? 'Off the run!' : sl.last === 'tree' ? 'Into a tree!' : 'Tipped over!', '#ff8f80', 2, SLEDGE_CRASH_MS);
       run.audio?.thump?.();
     } else if (ev === 'net') {
       showToast(S.hud, 'Caught by the net', '#ffd27a', 1.2);
@@ -467,13 +442,10 @@ const hornSledge = {
   update(run, ctx, dt) {
     const S = run.sl, sl = S.sl, hud = S.hud;
     if (!sl) return;
-    if (hud.toastT > 0 && (hud.toastT -= dt) <= 0) hud.toast.style.opacity = '0';
-    const kmh = `${Math.round(riderSpeed(sl.rider) * 3.6)} km/h`;
-    if (hud.speed.textContent !== kmh) hud.speed.textContent = kmh;
+    hud.speed(riderSpeed(sl.rider));
     // the tilt: how close the sledge is to its tip limit (the lateral acceleration), red once it starts to go over
     const level = sl.tip > 0 ? 0.75 + 0.25 * sl.tip : clamp(Math.abs(sl.latG) / (S.params?.track || S.track).tipG, 0, 1) * 0.75;
-    hud.fill.style.width = `${Math.round(level * 100)}%`;
-    hud.fill.style.background = sl.tip > 0 ? '#ff4b3e' : level > 0.55 ? '#ffc21a' : '#3fd66b';
+    hud.set({ f: level, tone: sl.tip > 0 ? 'bad' : level > 0.55 ? 'gold' : 'ok' });
   },
   after(run) { if (run.sl.sl) hudShown(run, run.sl.hud); }
 };
@@ -676,8 +648,7 @@ const tobogganRun = {
     cm.personDriver = (dt) => tobogganRun.drive(run, dt, cm);
     cm.personPoser = (dt, pp) => tobogganRun.pose(run, dt, pp);
     cm.setEntityHidden?.('person', false);
-    S.hud.toastT = 0;
-    S.hud.toast.style.opacity = '0';
+    hudHush();
   },
   teardown(run) {
     const cm = run.hooks.controllerManager;
@@ -725,13 +696,11 @@ const tobogganRun = {
     const S = run.to, st = run.state, T = TOBOGGAN;
     if (ev === 'bump') {
       if (st) st.penaltyMs += T.bumpMs;
-      showToast(S.hud, 'Boing! Over the wall', '#ff8f80', 2);
-      S.hud.toast.append(Object.assign(document.createElement('div'), { textContent: `+${T.bumpMs / 1000} s`, style: 'font:650 15px system-ui,sans-serif;opacity:.9' }));
+      showToast(S.hud, 'Boing! Over the wall', '#ff8f80', 2, T.bumpMs);
       run.audio?.thump?.();
     } else if (ev === 'ram') {
       if (st) st.penaltyMs += T.ramMs;
-      showToast(S.hud, 'You rammed the family!', '#ff8f80', 2);
-      S.hud.toast.append(Object.assign(document.createElement('div'), { textContent: `+${T.ramMs / 1000} s`, style: 'font:650 15px system-ui,sans-serif;opacity:.9' }));
+      showToast(S.hud, 'You rammed the family!', '#ff8f80', 2, T.ramMs);
       run.audio?.thump?.();
     }
   },
@@ -771,18 +740,15 @@ const tobogganRun = {
   update(run, ctx, dt) {
     const S = run.to, sl = S.sl, hud = S.hud;
     if (!sl) return;
-    if (hud.toastT > 0 && (hud.toastT -= dt) <= 0) hud.toast.style.opacity = '0';
-    const kmh = `${Math.round(sl.v * 3.6)} km/h`;
-    if (hud.speed.textContent !== kmh) hud.speed.textContent = kmh;
+    hud.speed(sl.v);
     const level = sl.wall > 0.02 ? 0.75 + 0.25 * sl.wall : clamp(sl.latG / TOBOGGAN.warnG, 0, 1) * 0.75;
-    hud.fill.style.width = `${Math.round(level * 100)}%`;
-    hud.fill.style.background = sl.wall > 0.02 ? '#ff4b3e' : level > 0.55 ? '#ffc21a' : '#3fd66b';
+    hud.set({ f: level, tone: sl.wall > 0.02 ? 'bad' : level > 0.55 ? 'gold' : 'ok' });
   },
   after(run) { if (run.to.sl) hudShown(run, run.to.hud); }
 };
 
 export const SLEDGE_FEATURES = { hornSledge, tobogganRun };
-/** The sledge's HUD for the frame (the speed, the tilt, the toast's fading): for a mission that mounts the sledge itself */
+/** The sledge's HUD for the frame (the speed, the tilt): for a mission that mounts the sledge itself */
 export const sledgeUpdate = (run, ctx, dt) => hornSledge.update(run, ctx, dt);
 /** … and its HUD hidden under the briefing and the end's panels: from the mission's `after`, every frame */
 export const sledgeAfter = (run) => hornSledge.after(run);

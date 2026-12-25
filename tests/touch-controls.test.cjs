@@ -90,7 +90,7 @@ function harness({ coarse = true, mode = 'person', actions = null, width = 390, 
     setTouchInput(action, value) { input[action] = value; },
     clearTouchInput() { for (const action of Object.keys(input)) input[action] = 0; }
   };
-  const { TouchControls } = loadModule(source, { globals: { window, document }, imports: { './vehicle-specs.js': require('../js/vehicle-specs.js') } });
+  const { TouchControls } = loadModule(source, { globals: { window, document }, imports: { './vehicle-specs.js': require('../js/vehicle-specs.js'), './hud-size.js': { sizeHud() {} } } });
   const controls = new TouchControls(controller, { actions });
   return { controls, controller, window, document, media, root, stick, knob, surface, more, buttons, labels, input, rows };
 }
@@ -507,4 +507,24 @@ test('a held button lets go when no finger is on it any more', () => {
   document.dispatch('touchcancel', { touches: [] });
   assert.equal(input.up, 0);
   assert.equal(buttons.up.getAttribute('aria-pressed'), 'false');
+});
+
+test('two rows of three buttons at most: the pedals and a mission\'s own first, the handbrake in reach or not there, getting out always', async () => {
+  const { ActionRegistry } = await import('../js/actions.js');
+  const rowsOf = (list) => {
+    const A = new ActionRegistry();
+    A.layer('car', list);
+    const h = harness({ mode: 'car', actions: A, fold: true });
+    for (const b of Object.values(h.buttons)) b.hidden = true;
+    const where = h.controls.arrange(list.map((a) => [a.id, a]), 0), of = (row) => [...where].filter(([, r]) => r === row).map(([id]) => id).sort();
+    assert.ok(of('primary').length <= 3 && of('pinned').length + (of('extra').length ? 1 : 0) <= 3);
+    return { big: of('primary'), small: of('pinned'), folded: of('extra') };
+  };
+  const horn = { id: 'horn', fold: true }, gas = { id: 'gas', primary: true }, brake = { id: 'brake', primary: true }, hand = { id: 'handbrake', primary: true }, out = { id: 'touch-use', primary: true, order: -1 }, own = (id) => ({ id });
+  assert.deepEqual(rowsOf([gas, brake, hand, out, horn]), { big: ['brake', 'gas', 'handbrake'], small: ['touch-use'], folded: ['horn'] });
+  assert.deepEqual(rowsOf([gas, brake, hand, out, horn, own('blue')]), { big: ['brake', 'gas', 'handbrake'], small: ['blue', 'touch-use'], folded: ['horn'] });
+  assert.deepEqual(rowsOf([gas, brake, hand, out, horn, own('lift'), own('side')]), { big: ['brake', 'gas', 'touch-use'], small: ['lift', 'side'], folded: ['horn'] }, 'the plough: no handbrake at all, never behind "more"');
+  assert.deepEqual(rowsOf([gas, brake, out, own('a'), own('b'), own('c'), own('d')]).small, ['a', 'b']);
+  assert.deepEqual(rowsOf([...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, primary: true })), { id: 'x', primary: true, leave: true }]), { big: ['a', 'b', 'c'], small: ['d', 'x'], folded: ['e', 'f'] }, 'the dance floor: its way out stays');
+  assert.deepEqual(rowsOf(['a', 'b', 'c', 'd'].map((id) => ({ id, primary: true }))), { big: ['a', 'b', 'c'], small: ['d'], folded: [] });
 });

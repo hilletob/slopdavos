@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
-import { t } from './i18n.js';
-import { buildIceHud, edge, meter, poseSkater, touchLabel } from './missions-ice.js';
+import { edge, jumpHints, poseSkater, touchLabel } from './missions-ice.js';
+import { hudHush, hudSay, timingBar } from './hud-kit.js';
 import { cheerArms } from './missions-sport.js';
 import {
   ROPE, ROPE_KINDS, ROPE_LADDER, ROPE_LEGS, ROPE_STATIONS, ropeAloft, ropePose, stepRope,
@@ -11,6 +11,7 @@ import {
 import { HOCKEY_FEATURES, HOCKEY_SITES } from './missions-hockey.js';
 
 // js/missions-outdoor.js
+// (hud-kit)
 // The runtime of js/missions-data-outdoor.js, as features of js/missions.js (OUTDOOR_FEATURES, merged into its FEATURES):
 //   ropePark   — the rope course in the Färich: posts on the real tree sites, decks, a ladder, the crossings (each one mesh
 //                that swings with the walker's sway), the safety cables, the zipline with its mattress, the guide. On the
@@ -22,12 +23,10 @@ import { HOCKEY_FEATURES, HOCKEY_SITES } from './missions-hockey.js';
 // Each is merged geometry on one shared-per-run vertex-colour material, built on entry; everything goes with the run's
 // group and its cleanups (MissionRun.dispose).
 
-const el = (tag, className, text) => { const e = document.createElement(tag); if (className) e.className = className; if (text != null) e.textContent = t(text); return e; };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const standGround = (_o, x, z) => groundHeight(x, z);
 const walkGround = (c, x, z, nearY) => c.getGroundHeight(x, z, 'person', nearY);
-const setText = (node, text) => { const v = t(text); if (node.textContent !== v) node.textContent = v; };
 
 // --- Merged geometry: boxes, tubes, quads in one vertex-coloured buffer ------------------------------------------------
 const _c = new THREE.Color();
@@ -231,7 +230,7 @@ const ropePark = {
       decks: ROPE_STATIONS.map((s) => groundHeight(s.x, s.z) + s.h),
       groundY: groundHeight(ROPE_LADDER.x, ROPE_LADDER.z),
       landY: groundHeight(ROPE.landing.x, ROPE.landing.z),
-      crossings: [], camera: null, phase: 0, bigAt: 0, flashAt: 0, aloftWas: false, wave: 0
+      crossings: [], camera: null, phase: 0, aloftWas: false, wave: 0
     };
     buildCourse(run, rp, material);
     ROPE_LEGS.forEach((leg, i) => {
@@ -250,16 +249,10 @@ const ropePark = {
     rp.helmet = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: 0xd8302a, roughness: 0.5 }));
     rp.helmet.visible = false;
     run.group.add(rp.helmet);
-    // HUD: the balance needle, the carabiners
-    const { hud, flash, big } = buildIceHud(run);
-    const mt = meter();
-    mt.zone.style.left = '30%'; mt.zone.style.right = '30%';
-    mt.fill.style.display = 'none';
-    const row = el('div', 'ice-row');
-    rp.ui = { hud, flash, big, mt, row, clips: el('span') };
-    row.append(rp.ui.clips, mt.m);
-    hud.append(row, flash);
-    run.hints([[['W'], 'walk'], [['A', 'D'], 'balance'], [['Space'], 'clip'], [['S'], 'brake']]);
+    // at the foot: the two carabiners on a deck, the balance on a crossing
+    rp.bar = timingBar(run);
+    run.cleanups.push(hudHush);
+    jumpHints(run, [[['W'], 'walk'], [['A', 'D'], 'balance'], [['Space'], 'clip'], [['S'], 'brake']]);
     cm.personDriver = (dt) => ropePark.drive(run, dt, cm);
     cm.personPoser = (dt, p) => ropePark.pose(run, dt, p, cm);
     run.cleanups.push(() => {
@@ -281,8 +274,7 @@ const ropePark = {
     run.hooks.controllerManager.entities.person.rig.placed = false;
     touchLabel(run, 'Clip');
     run._edge_up = true;
-    rp.ui.flash.textContent = '';
-    rp.ui.big.classList.remove('is-on');
+    hudHush();
     for (const c of rp.crossings) if (c) c.rotation.set(0, 0, 0);
     for (const l of rp.lanyards) l.visible = false;
     rp.helmet.visible = false;
@@ -369,37 +361,20 @@ const ropePark = {
       mesh.quaternion.setFromAxisAngle(_b.set(leg.dir.x, 0, leg.dir.z), target);
     });
     // HUD
-    setText(rp.ui.clips, g.stage === 'deck' ? carabinersText(g.clips) : g.stage === 'cross' ? 'Balance' : '');
-    const showNeedle = g.stage === 'cross';
-    rp.ui.row.hidden = g.stage !== 'cross' && g.stage !== 'deck';
-    rp.ui.hud.hidden = rp.ui.row.hidden && !rp.ui.flash.textContent; // (no empty panel on the ladder)
-    rp.ui.mt.m.style.visibility = showNeedle ? 'visible' : 'hidden';
-    if (showNeedle) rp.ui.mt.needle.style.left = `${clamp((1 - g.sway) * 50, 0, 100)}%`;
-    if (rp.flashAt && performance.now() - rp.flashAt > 2600) { rp.ui.flash.textContent = ''; rp.flashAt = 0; }
-    if (rp.bigAt && performance.now() - rp.bigAt > 1400) { rp.ui.big.classList.remove('is-on'); rp.bigAt = 0; }
+    if (g.stage === 'cross' && live(run)) rp.bar.show({ label: 'Balance', band: [0.3, 0.7], at: (1 - g.sway) / 2 });
+    else if (g.stage === 'deck' && live(run)) rp.bar.beats(carabinersText(g.clips), g.clips, 2);
+    else rp.bar.hide();
   },
-  say(run, text, kind) {
-    const f = run.rope.ui.flash;
-    f.textContent = t(text);
-    f.className = `ice-flash ${kind}`;
-    run.rope.flashAt = performance.now();
-  },
-  shout(run, text, colour = '#ffffff') {
-    const { big } = run.rope.ui;
-    big.textContent = t(text);
-    big.style.color = colour;
-    big.classList.add('is-on');
-    run.rope.bigAt = performance.now();
-  },
+  say(run, text, tone) { hudSay(text, tone, 2.6); },
   event(run, e) {
-    if (e.kind === 'clip') { run.audio?.thump?.(); ropePark.say(run, e.n === 1 ? 'Click: one carabiner' : 'Click: both clipped', 'is-good'); }
-    else if (e.kind === 'scold') { run.audio?.thump?.(); ropePark.say(run, e.line, 'is-bad'); ropePark.shout(run, 'WHISTLE!', '#ff7a6b'); run.rope.wave = 2.5; }
-    else if (e.kind === 'fall') { run.audio?.boom?.(60, 0.2); ropePark.say(run, 'Whoops: hanging in your harness  +5 s', 'is-bad'); ropePark.shout(run, 'WHOOPS!', '#ffc83d'); run.rope.wave = 3; }
-    else if (e.kind === 'winch') ropePark.say(run, 'The guide winches you back', 'is-good');
-    else if (e.kind === 'arrive') ropePark.say(run, 'New deck: clip in again', 'is-good');
-    else if (e.kind === 'zip') { ropePark.say(run, 'Off you go!', 'is-gold'); run.rope.wave = 2; }
-    else if (e.kind === 'soft') ropePark.say(run, 'A soft landing', 'is-gold');
-    else if (e.kind === 'crash') { run.audio?.boom?.(40, 0.25); ropePark.say(run, 'Into the mattress at full speed  +3 s', 'is-bad'); ropePark.shout(run, 'OOF!', '#ffc83d'); }
+    if (e.kind === 'clip') { run.audio?.thump?.(); ropePark.say(run, e.n === 1 ? 'Click: one carabiner' : 'Click: both clipped', 'ok'); }
+    else if (e.kind === 'scold') { run.audio?.thump?.(); ropePark.say(run, e.line, 'bad'); run.rope.wave = 2.5; }
+    else if (e.kind === 'fall') { run.audio?.boom?.(60, 0.2); ropePark.say(run, 'Whoops: hanging in your harness  +5 s', 'bad'); run.rope.wave = 3; }
+    else if (e.kind === 'winch') ropePark.say(run, 'The guide winches you back', 'ok');
+    else if (e.kind === 'arrive') ropePark.say(run, 'New deck: clip in again', 'ok');
+    else if (e.kind === 'zip') { ropePark.say(run, 'Off you go!', 'gold'); run.rope.wave = 2; }
+    else if (e.kind === 'soft') ropePark.say(run, 'A soft landing', 'gold');
+    else if (e.kind === 'crash') { run.audio?.boom?.(40, 0.25); ropePark.say(run, 'Into the mattress at full speed  +3 s', 'bad'); }
   },
   after(run, ctx, dt, cm) {
     const rp = run.rope, g = run.state;

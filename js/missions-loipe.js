@@ -6,31 +6,24 @@ import { linePoint } from './missions-data-sport.js';
 import { particles } from './missions-kit.js';
 import { FX_SHARE } from './missions-fx.js';
 import { Cast, waveElbow, waveTarget } from './mission-people.js';
-import { live, rescueHud, styleOnce } from './missions-blaulicht.js';
+import { live } from './missions-blaulicht.js';
+import { missionPanel } from './hud-kit.js';
 import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
-import { el } from './dom.js';
 import { AHEAD_TEXT, BEND, CROSSINGS, LOIPE, LOIPE_TEXT, SKIERS, SNOW, TRAIL, ahead, snowAt, tillerOf } from './missions-data-loipe.js';
 
 // js/missions-loipe.js
+// (hud-kit)
 // The runtime of the night shift on the Dischma trail (js/missions-data-loipe.js has the rules): one feature, `loipeShift`. The
 // snowcat, its tiller, its track setter, its lamps and the corduroy are the game's own (js/controllers.js, js/groom-map.js);
 // what comes on top is the display (the pace with its green range, the line, what comes next), the ice and the soft snow on the
 // trail, the farm tracks' gravel between their snow stakes, the boards round the hairpin, the late skiers with their headlamps.
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const hash = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); };
 
-const CSS = `
-.lpe { margin-top: 8px; font-size: 11px; font-weight: 600; } .lpe-row { display: flex; align-items: center; gap: 9px; } .lpe-row + .lpe-row { margin-top: 6px; } .lpe-row > b { width: 46px; font-weight: 600; opacity: 0.78; } .lpe-row > small { width: 52px; text-align: right; font-size: 11px; }
-.lpe-bar { position: relative; flex: 1; height: 11px; border-radius: 6px; background: rgba(255, 255, 255, 0.13); overflow: hidden; } .lpe-bar > i { position: absolute; top: 0; bottom: 0; background: rgba(74, 222, 128, 0.5); transition: left 0.3s, width 0.3s; } .lpe-bar > u { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 5px #000; }
-.lpe-bar.is-ok > u { background: #4ade80; } .lpe-bar.is-off > u { background: #ff7a6b; }
-.lpe-road { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; } .lpe-road > div { display: flex; align-items: center; gap: 8px; font-size: 12.5px; } .lpe-road > div[hidden] { display: none; } .lpe-road > div + div { opacity: 0.6; font-size: 11.5px; } .lpe-road small { margin-left: auto; opacity: 0.85; }
-.lpe-road em { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font: 800 12px/1 system-ui, sans-serif; font-style: normal; background: #ffc83d; color: #201600; } .lpe-road [data-k='cross'] em { background: #ef5b4c; color: #fff; } .lpe-road [data-k='skier'] em { background: #3f8cff; color: #fff; } .lpe-road [data-k='ice'] em { background: #9fd8ff; } .lpe-road [data-k='soft'] em { background: #f3f6f9; }
-@media (max-width: 820px), (max-height: 520px) { .lpe { margin-top: 5px; font-size: 10px; } .lpe-row + .lpe-row { margin-top: 4px; } .lpe-bar { height: 8px; } .lpe-road { margin-top: 5px; } .lpe-road > div { font-size: 11px; } .lpe-road > div + div { display: none; } .lpe-road em { width: 16px; height: 16px; font-size: 10px; } }
-`;
-const SIGN = { cross: '▲', bend: '↶', bendEnd: '▼', ice: '❄', soft: '≈', skier: '☻' };
+const SIGN = { cross: ['▲', 'bad'], bend: ['↶'], bendEnd: ['▼'], ice: ['❄', 'info'], soft: ['≈'], skier: ['☻', 'info'] };
+const K = 30; // km/h: the pace's scale
 const at = (s, off) => { const p = linePoint(TRAIL, s); return { x: p.x + p.dz * off, z: p.z - p.dx * off, h: Math.atan2(p.dx, p.dz) }; };
 
 /** A strip laid on the trail from s0 to s1; colour(i, j, out) paints it */
@@ -50,7 +43,6 @@ function strip(s0, s1, half, lift, step, across, colour, mat) {
 
 const loipeShift = {
   setup(run) {
-    styleOnce('loipe-css', CSS);
     const w = run.lpe = { lumps: [], t: 0, dust: 0 }, D = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide };
     const ice = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.62, ...D }), dirt = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 1, ...D });
     for (const z of SNOW) if (z.kind === 'ice') run.group.add(strip(z.from, z.to, 2.7, 0.05, 2.5, 4, (i, j, c) => { const k = 0.62 + 0.2 * hash(i, j); c.setRGB(k * 0.72, k * 0.9, k); }, ice));
@@ -78,13 +70,8 @@ const loipeShift = {
     loipeShift.display(run);
   },
   display(run) {
-    const w = run.lpe, hud = w.hud = rescueHud(run, []), box = el('div', 'lpe'), bar = () => { const b = el('div', 'lpe-bar'), band = el('i'), pin = el('u'); b.append(band, pin); return { b, band, pin }; };
-    const pace = bar(), line = bar(), kmh = el('small', null, ''), off = el('small', null, ''), r1 = el('div', 'lpe-row'), r2 = el('div', 'lpe-row'), road = el('div', 'lpe-road');
-    r1.append(el('b', null, t('Pace')), pace.b, kmh); r2.append(el('b', null, t('Line')), line.b, off);
-    line.band.style.left = `${50 - (LOIPE.line.good / 3) * 50}%`; line.band.style.width = `${(LOIPE.line.good / 3) * 100}%`;
-    const rows = [0, 1].map(() => { const r = el('div'), sign = el('em'), text = el('span'), far = el('small'); r.append(sign, text, far); r.hidden = true; road.append(r); return { r, sign, text, far, kind: '' }; });
-    box.append(r1, r2, road); hud.root.append(box);
-    w.ui = { pace, line, kmh, off, rows };
+    const half = LOIPE.line.good / 6; // (the line's scale: 3 m to either side)
+    run.lpe.hud = missionPanel(run, { hidden: true, road: 2, rows: [{ id: 'pace', label: 'Pace', needle: true }, { id: 'line', label: 'Line', needle: true, band: [0.5 - half, 0.5 + half] }] });
   },
   reset(run) {
     const w = run.lpe, cat = run.hooks.controllerManager.entities.snowcat;
@@ -142,20 +129,11 @@ const loipeShift = {
     w.cast.flush();
   },
   draw(run, g, dt) {
-    const w = run.lpe, U = w.ui, [lo, hi] = LOIPE.pace[snowAt(g.s + 3)], K = 30;
-    w.hud.update(dt, { points: g.points, mult: g.mult });
-    const L = `${(lo / K) * 100}%`, W = `${((hi - lo) / K) * 100}%`;
-    if (U.pace.band.style.left !== L) { U.pace.band.style.left = L; U.pace.band.style.width = W; }
-    U.pace.pin.style.left = `${clamp((g.kmh / K) * 100, 0, 100).toFixed(1)}%`; U.pace.b.className = `lpe-bar ${g.kmh >= lo && g.kmh <= hi ? 'is-ok' : 'is-off'}`;
-    U.line.pin.style.left = `${clamp(50 - (g.off / 3) * 50, 0, 100).toFixed(1)}%`; U.line.b.className = `lpe-bar ${Math.abs(g.off) <= LOIPE.line.good ? 'is-ok' : 'is-off'}`;
-    const kmh = `${Math.round(g.kmh)} km/h`, off = `${Math.abs(g.off).toFixed(1)} m`;
-    if (U.kmh.textContent !== kmh) U.kmh.textContent = kmh;
-    if (U.off.textContent !== off) U.off.textContent = off;
-    const next = ahead(g);
-    U.rows.forEach((r, i) => {
-      const a = next[i], kind = a?.kind || '';
-      if (r.kind !== kind) { r.kind = kind; r.r.hidden = !a; if (a) { r.r.dataset.k = kind; r.sign.textContent = SIGN[kind]; r.text.textContent = t(AHEAD_TEXT[kind]); } }
-      if (a) { const far = a.d < 2 ? t('now') : `${Math.ceil(a.d / 5) * 5} m`; if (r.far.textContent !== far) r.far.textContent = far; }
+    const [lo, hi] = LOIPE.pace[snowAt(g.s + 3)];
+    run.lpe.hud.update(dt, {
+      points: g.points, mult: g.mult,
+      rows: { pace: { f: g.kmh / K, band: [lo / K, hi / K], text: `${Math.round(g.kmh)} km/h` }, line: { f: 0.5 - g.off / 6, text: `${Math.abs(g.off).toFixed(1)} m` } },
+      road: ahead(g).map((a) => ({ sign: SIGN[a.kind][0], tone: SIGN[a.kind][1], text: AHEAD_TEXT[a.kind], far: a.d < 2 ? t('now') : `${Math.ceil(a.d / 5) * 5} m` }))
     });
   }
 };

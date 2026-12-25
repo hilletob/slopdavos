@@ -339,10 +339,10 @@ export const PRINT_NAMES = { toni: 'Zigzag sole, a stick on the right', boots: '
 export const answerText = (who) => (who === 'a' ? '"An old man with a stick? Yes, a good half hour ago. He went up into the forest, not along the Promenade."' : '"Somebody with two poles went up to the right, but he was young and fast. Your man? No. Try straight on."');
 export function trackHint(g, C = TRACK) {
   if (g.lure) return g.lure.gone > 0 ? 'She is after something else …' : 'She is distracted: "Such!" [Space]';
-  if (g.askAt >= 0) return 'Ask: hold E';
+  if (g.askAt >= 0) return msg('Ask: hold (E)', 'Fragen: (E) halten');
   if (g.mode === 'fork') return g.seen.every(Boolean) ? 'Read the dog and the prints, then walk into the right way' : 'Let her cast about: nose down and tail up is his trail';
   if (g.mode === 'false') return g.shut[g.arm] ? 'No trail here: back to the fork' : null;
-  if (g.found) return 'Hold E: the blanket round his shoulders';
+  if (g.found) return msg('Hold (E): the blanket round his shoulders', '(E) halten: die Decke um seine Schultern');
   if (g.leash > C.taut) return 'The leash is taut: keep up with her';
   if (g.leash < C.good[0]) return 'Too close: give her leash';
   return null;
