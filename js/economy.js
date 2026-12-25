@@ -80,6 +80,8 @@ export const PAY = {
   'spengler-festzelt': wage(260),
   'wef-heliport': wage(320),
   'waterslide-contest': wage(240),
+  'drohnenshow': wage(260),
+  'sertig-schwinget': prize(240),
   'cast-spital': wage(260),
   'sehtest-meerkaemper': wage(260),
   'wax-hofmaenner': wage(180),

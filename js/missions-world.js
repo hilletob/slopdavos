@@ -127,6 +127,15 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
       ctx.beginPath(); ctx.moveTo(g * 0.2, 0); ctx.lineTo(g * 1.05, -g * 0.12); ctx.moveTo(g * 1.05, -g * 0.45); ctx.lineTo(g * 1.05, g * 0.2); ctx.moveTo(-g * 1.05, -g * 0.62); ctx.lineTo(g * 0.6, -g * 0.62); ctx.moveTo(-g * 0.22, -g * 0.6); ctx.lineTo(-g * 0.22, -g * 0.2); ctx.moveTo(-g * 0.85, g * 0.85); ctx.lineTo(g * 0.4, g * 0.85); ctx.stroke();
       break;
     }
+    case 'schwingen': { // two men in one hold, bent shoulder to shoulder
+      ctx.lineWidth = g * 0.24;
+      for (const s of [-1, 1]) {
+        ctx.beginPath(); ctx.arc(s * g * 0.2, -g * 0.62, g * 0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(s * g * 0.12, -g * 0.3); ctx.lineTo(s * g * 0.55, -g * 0.05); ctx.lineTo(s * g * 0.42, g * 0.4); ctx.lineTo(s * g * 0.62, g * 0.85); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(s * g * 0.55, 0); ctx.lineTo(s * g * 0.85, g * 0.42); ctx.lineTo(s * g * 0.95, g * 0.85); ctx.stroke();
+      }
+      break;
+    }
     case 'curling': { // a stone with its handle
       ctx.beginPath(); ctx.ellipse(0, g * 0.3, g * 0.85, g * 0.5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.lineWidth = g * 0.2; ctx.beginPath(); ctx.moveTo(-g * 0.35, -g * 0.15); ctx.lineTo(-g * 0.35, -g * 0.55); ctx.lineTo(g * 0.55, -g * 0.55); ctx.stroke();
@@ -136,6 +145,12 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
       ctx.lineWidth = g * 0.18;
       for (const x of [-0.55, 0.45]) { ctx.beginPath(); ctx.ellipse(g * x, g * 0.55, g * 0.3, g * 0.22, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.moveTo(g * (x + 0.26), g * 0.5); ctx.lineTo(g * (x + 0.26), -g * 0.75); ctx.stroke(); }
       ctx.lineWidth = g * 0.3; ctx.beginPath(); ctx.moveTo(-g * 0.29, -g * 0.72); ctx.lineTo(g * 0.71, -g * 0.82); ctx.stroke();
+      break;
+    }
+    case 'drone': { // a quadcopter from above: the arms crossed, a ring at each end (js/missions-data-drones.js)
+      ctx.lineWidth = g * 0.2; ctx.beginPath(); ctx.moveTo(-g * 0.55, -g * 0.55); ctx.lineTo(g * 0.55, g * 0.55); ctx.moveTo(g * 0.55, -g * 0.55); ctx.lineTo(-g * 0.55, g * 0.55); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(-g * 0.3, -g * 0.3, g * 0.6, g * 0.6, g * 0.14); ctx.fill();
+      ctx.lineWidth = g * 0.14; for (const x of [-1, 1]) for (const y of [-1, 1]) { ctx.beginPath(); ctx.arc(g * 0.62 * x, g * 0.62 * y, g * 0.33, 0, Math.PI * 2); ctx.stroke(); }
       break;
     }
     case 'discoball': { // a mirror ball on its string, its facets' lines in the disc's colour (js/missions-data-fun.js: the Bolgenschanze)

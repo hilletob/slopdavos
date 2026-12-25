@@ -27,6 +27,26 @@ export const CHANGELOG = [
         }
       },
       {
+        id: 'sertig-schwinget',
+        shots: ['schwinget-handschlag', 'schwinget-sieger'],
+        fresh: 'news',
+        title: { de: 'Neu: Das Sertig-Schwinget', en: 'New: The Sertig Schwinget' },
+        text: {
+          de: 'Am fünften Tag wird im Sertig geschwungen: vier Sägemehlringe, Tribüne und Bänke, Festzelt, Gabentempel, Alphörner, Fahnenschwinger und ein Muni. Auf den Tüchern hängen NETNODE, Kraftwerk AI und schlussgang.ch. Neue Mission: Griff fassen, den Gegner lesen, im richtigen Moment ziehen, sechs Gänge bis zum Schlussgang. Wer gewinnt, wird auf den Schultern getragen.',
+          en: 'On the fifth day there is Swiss wrestling in the Sertig: four rings of sawdust, a stand and benches, a marquee, the table of prizes, alphorns, flag throwers and a bull. NETNODE, Kraftwerk AI and schlussgang.ch hang on the banners. New mission: take the grip, read your opponent, swing at the right moment, six bouts up to the final. The winner is carried on the shoulders.'
+        }
+      },
+      {
+        id: 'erster-august',
+        shots: ['drohnenshow', 'erster-august-abend'],
+        fresh: 'news',
+        title: { de: 'Neu: 1. August am Seehofseeli mit Drohnenshow', en: 'New: 1 August by the Seehofseeli, with a drone show' },
+        text: {
+          de: 'Am sechsten Tag feiert Davos: Festplatz auf dem Wasser, Bühne, Musikgesellschaft, Stände auf der Promenade, Lampions und Höhenfeuer. Ab 22:15 Uhr steigen 300 Drohnen auf und zeichnen Schweizerkreuz, Steinbock, Tinzenhorn, NETNODE und das K von Kraftwerk AI in den Nachthimmel. Neue Mission: Leite die Show im Takt der Musik, halte den Wind aus und wechsle die Akkus rechtzeitig.',
+          en: 'On the sixth day Davos celebrates: a festival deck on the water, a stage, the brass band, stalls on the Promenade, paper lanterns and fires on the heights. From 22:15 on, 300 drones rise and draw the Swiss cross, an ibex, the Tinzenhorn, NETNODE and the K of Kraftwerk AI into the night sky. New mission: run the show to the beat of the music, hold it against the wind and change the batteries in time.'
+        }
+      },
+      {
         id: 'saisonschluss', shots: ['saisonschluss-anlauf'], fresh: 'news',
         title: { de: 'Saisonschluss am Bolgen', en: 'The season\'s end at the Bolgen' },
         text: {

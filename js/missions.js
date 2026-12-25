@@ -68,6 +68,8 @@ import { LOIPE_FEATURES } from './missions-loipe.js';
 import { WATERSLIDE_FEATURES } from './missions-waterslide.js';
 import { HELIPORT_FEATURES } from './missions-heliport.js';
 import { SPENGLER_FEATURES } from './missions-spengler.js';
+import { DRONES_FEATURES } from './missions-drones.js';
+import { SCHWINGET_FEATURES } from './missions-schwinget.js';
 import { TDS_FEATURES } from './missions-tourdesuisse.js';
 import { AVALANCHEUR_FEATURES } from './missions-avalancheur.js';
 import { HELIBLAST_FEATURES } from './missions-heliblast.js';
@@ -1318,6 +1320,8 @@ Object.assign(FEATURES, LOIPE_FEATURES); // the night shift on the Dischma trail
 Object.assign(FEATURES, WATERSLIDE_FEATURES); // the waterslide contest at the season's end (js/missions-waterslide.js)
 Object.assign(FEATURES, HELIPORT_FEATURES); // the marshaller on the Lago heliport during the WEF (js/missions-heliport.js)
 Object.assign(FEATURES, SPENGLER_FEATURES); // the shift in the Spengler Cup's tent (js/missions-spengler.js)
+Object.assign(FEATURES, DRONES_FEATURES); // the drone show over the Seehofseeli on 1 August (js/missions-drones.js)
+Object.assign(FEATURES, SCHWINGET_FEATURES); // the Sertig Schwinget: two men in breeches of drill (js/missions-schwinget.js)
 Object.assign(FEATURES, TDS_FEATURES); // the breakaway at the Tour de Suisse (js/missions-tourdesuisse.js)
 Object.assign(FEATURES, AVALANCHEUR_FEATURES); // the Avalancheur below the Salezer Horn (js/missions-avalancheur.js)
 Object.assign(FEATURES, HELIBLAST_FEATURES); // hand charges thrown from the helicopter onto the avalanche slopes (js/missions-heliblast.js)
