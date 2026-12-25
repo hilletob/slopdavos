@@ -17,6 +17,7 @@ import { msg } from './messages.js';
 // their trusses in six states (near the player in full, further off simpler), the protected flowers between them, the bumblebees;
 // the player in his own figure on one knee at a bush, the shears at the truss he looks at, the bouquet growing in his left hand;
 // the clouds, the flashes and the rain of the storm (js/main.js hooks mixWeather and strike).
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (t) => t * t * (3 - 2 * t);
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -160,8 +161,8 @@ const alpineRoses = {
     run.button('up', null);
     const S = () => run.state?.game, kneeling = () => live(run) && !!S()?.at, rare = () => live(run) && !S()?.at && !!w.front?.rare;
     run.actions([
-      { id: 'rose-use', kind: 'hold', primary: true, label: 'Kneel / cut', touchLabel: 'Cut', icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { w.btn = on; if (on) alpineRoses.use(run); } },
-      { id: 'rose-photo', label: 'Take a photo', touchLabel: 'Photo', icon: 'i-camera', keys: ['KeyC'], kbd: ['C'], keyboard: false, pad: 'x', when: rare, run: () => alpineRoses.photo(run) },
+      { id: 'rose-use', role: 'act', kind: 'hold', label: 'Kneel / cut', touchLabel: 'Cut', icon: 'i-hand', keyboard: false, run: (on) => { w.btn = on; if (on) alpineRoses.use(run); } },
+      { id: 'rose-photo', role: 'look', label: 'Take a photo', touchLabel: 'Photo', icon: 'i-camera', keyboard: false, when: rare, run: () => alpineRoses.photo(run) },
       { id: 'rose-up', label: 'Stand up', icon: 'i-close', keys: ['KeyX'], kbd: ['X'], keyboard: false, pad: 'b', when: kneeling, run: () => { if (S()) rise(S()); } }
     ], { replace: false });
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') w.key = false; }, { capture: true });

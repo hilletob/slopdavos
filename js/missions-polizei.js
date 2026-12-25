@@ -11,6 +11,9 @@ import { CarPool } from './mission-cars.js';
 import { createDog } from './police-dog.js';
 import { Badges, Dressed, blueAction, blueKey, boxAt, chime, handBar, live, makeRoom, patrolCockpit, releaseRoom, tone, vertexMat, wrapPi } from './police-kit.js';
 import { snowHud } from './missions-snowhud.js';
+import { styleOnce } from './missions-blaulicht.js';
+import { place, speech } from './hud-kit.js';
+import { isCompact } from './hud-size.js';
 import { chosenFigure } from './player-figure.js';
 import { msg } from './messages.js';
 import { t } from './i18n.js';
@@ -24,6 +27,7 @@ import { CHASE, FORKS, LEGS, LOOP, PRINT_NAMES, TONI, TRACK, answerText, loopAt,
 //   trackingDog   the player as the handler on foot by the game's own walking, Ayla (js/police-dog.js) on the leash, the
 //                 footprints in the snow, who to ask, what distracts her, Toni on his log
 // Everything is built for the run and goes with it.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -177,10 +181,8 @@ const _pr = { s: 0, d: 0 };
 // The tracking dog
 OUTFITS.toni = { top: 0x4a4f57, top2: 0x3d4149, split: 1.12, hem: 0.72, puff: 0.02, legs: 0x3a332c, hands: 0x2c2520, shoes: 0x2a211b, hair: 0xb9b5ad, gear: (h) => [...beanie(h, 0xa3262a, 0x841d21), neckRing(h, 0x8a6a3a, { y0: 1.44, y1: 1.54, wide: 0.016 })] };
 const CARD = `
-.pd-card { position: fixed; right: max(18px, env(safe-area-inset-right)); top: 34%; z-index: 13; width: 236px; padding: 10px 12px 12px; pointer-events: none; opacity: 0; transform: translateX(14px); transition: opacity 0.2s, transform 0.2s; } .pd-card.is-on { opacity: 1; transform: none; }
-.pd-card h4 { margin: 0 0 7px; font: 700 13px/1.2 system-ui, sans-serif; } .pd-two { display: flex; gap: 8px; } .pd-two figure { margin: 0; flex: 1; } .pd-two canvas { display: block; width: 100%; border-radius: 8px; } .pd-two figcaption { margin-top: 4px; font: 600 10.5px/1.25 system-ui, sans-serif; opacity: 0.8; }
-.pd-say { position: fixed; left: 50%; bottom: calc(128px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 13; max-width: min(560px, 88vw); padding: 10px 16px; pointer-events: none; text-align: center; font: 600 15px/1.35 system-ui, sans-serif; } .pd-say[hidden] { display: none; }
-@media (max-width: 820px), (max-height: 520px) { .pd-card { width: 168px; top: 24%; padding: 7px 8px 8px; } .pd-card h4 { font-size: 11px; margin-bottom: 4px; } .pd-two figcaption { font-size: 9px; } .pd-say { font-size: 12px; bottom: 84px; padding: 7px 11px; } }
+.pd-card[hidden] { display: none; } .pd-card h4 { margin: 0 0 6px; font-size: var(--t-2); font-weight: 650; } .pd-two { display: flex; gap: 8px; } .pd-two figure { margin: 0; flex: 1; } .pd-two canvas { display: block; width: 100%; max-width: 100px; border-radius: 8px; } .pd-two figcaption { margin-top: 4px; font-size: var(--t-1); line-height: 1.2; color: var(--text-2); }
+.is-compact .pd-card { width: 160px; padding: 7px 8px; } .is-compact .pd-card h4 { display: none; } .is-compact .pd-two canvas { max-width: 66px; } .is-short .pd-card { width: 116px; } .is-short .pd-two figcaption { display: none; } .is-short .pd-two canvas { max-width: 44px; }
 `;
 // The prints, a pair of steps to a tile of 0.8 x 1.5 m (the way they go is up): soles pressed into the snow, dots of sticks
 const INK = 'rgba(38, 52, 78, A)';
@@ -223,7 +225,7 @@ function lureMeshes() {
 
 const trackingDog = {
   setup(run) {
-    if (!document.getElementById('pd-css')) { const s = el('style', null, CARD); s.id = 'pd-css'; document.head.append(s); }
+    styleOnce('pd-css', CARD);
     const cm = run.hooks.controllerManager, few = fewer(), ground = (_o, x, z) => cm.getGroundHeight(x, z, 'person'), cast = new Cast(run, 4);
     const w = run.td = {
       ground, cast, few, t: 0, press: false, btn: false, key: false, say: 0, shake: new CameraShake(), dog: createDog(),
@@ -257,22 +259,24 @@ const trackingDog = {
     log.position.set(TONI.x - Math.sin(TONI.yaw) * 0.12, y + 0.2, TONI.z - Math.cos(TONI.yaw) * 0.12); log.rotation.y = TONI.yaw; log.castShadow = true; run.group.add(log);
     w.stick = new THREE.Mesh(mergeGeometries([painted(new THREE.CylinderGeometry(0.012, 0.01, 0.84, 7).translate(0, 0.42, 0), 0x4a2f1b), painted(new THREE.TorusGeometry(0.045, 0.012, 6, 12, Math.PI).translate(-0.045, 0.84, 0), 0x4a2f1b)]), vertexMat()); run.group.add(w.stick);
     w.hud = snowHud(run, { gauge: { label: 'Leash', green: [TRACK.good[0], TRACK.good[1]], max: 10 } }); w.badges = new Badges(run); w.toast = createToast(run);
-    const card = el('div', 'panel pd-card'), title = el('h4', null, t('Compare the footprints')), two = el('div', 'pd-two'), mk = (cap) => { const f = el('figure'), c = printCanvas(), k = el('figcaption', null, cap); f.append(c, k); two.append(f); return { c, k }; };
-    w.his = mk(t('Toni')); w.this = mk(''); card.append(title, two); document.body.append(card); showPrint(w.his.c, 'toni'); w.card = card; w.cardKind = '';
-    w.sayBox = el('div', 'panel pd-say'); w.sayBox.hidden = true; document.body.append(w.sayBox);
-    run.cleanups.push(() => { card.remove(); w.sayBox.remove(); cm.personDriver = null; });
+    const card = el('div', 'panel hud-panel pd-card'), title = el('h4', null, t('Compare the footprints')), two = el('div', 'pd-two'), mk = (cap) => { const f = el('figure'), c = printCanvas(), k = el('figcaption', null, cap); f.append(c, k); two.append(f); return { c, k }; };
+    w.his = mk(t('Toni')); w.this = mk(''); card.append(title, two); card.hidden = true;
+    if (isCompact()) place('dock', card, 'info'); else place('top', card, 'extra');
+    showPrint(w.his.c, 'toni'); w.card = card; w.cardKind = '';
+    w.speech = speech(run);
+    run.cleanups.push(() => { card.remove(); cm.personDriver = null; });
     run.listen(window, 'keyup', (e) => { if (e.code === 'KeyE') w.key = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.key = w.btn = false; });
     run.button('up', null);
     run.actions([
-      { id: 'td-go', primary: true, label: '"Such!"', icon: 'i-sound', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => !run.state?.game.found, run: () => { w.press = true; } },
-      { id: 'td-hold', kind: 'hold', primary: true, label: () => (run.state?.game.found ? 'Blanket' : 'Ask'), icon: 'i-hand', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'b', when: () => !!run.state?.game.found || (run.state?.game.askAt ?? -1) >= 0, run: (on) => { w.btn = on; } }
+      { id: 'td-go', role: 'act', label: '"Such!"', icon: 'i-sound', keyboard: false, when: () => !run.state?.game.found, run: () => { w.press = true; } },
+      { id: 'td-hold', role: 'second', kind: 'hold', label: () => (run.state?.game.found ? 'Blanket' : 'Ask'), icon: 'i-hand', keyboard: false, when: () => !!run.state?.game.found || (run.state?.game.askAt ?? -1) >= 0, run: (on) => { w.btn = on; } }
     ], { replace: false });
   },
   reset(run) {
     const w = run.td;
     run.hooks.controllerManager.personDriver = null;
-    w.press = w.key = w.btn = false; w.sayBox.hidden = true; w.say = 0; w.card.classList.remove('is-on'); w.badges.hide(); w.toast.hide(); w.placed = false; w.askWas = -1; w.gold = false; w.cam = null; w.laid = false;
+    w.press = w.key = w.btn = false; w.speech.hush(); w.card.hidden = true; w.badges.hide(); w.toast.hide(); w.placed = false; w.askWas = -1; w.gold = false; w.cam = null; w.laid = false;
     w.toni.mesh.material.userData.dye?.top.value.setHex(OUTFITS.toni.top); w.toni.mesh.material.userData.dye?.top2.value.setHex(OUTFITS.toni.top2);
     for (const m of Object.values(w.lures)) m.visible = false;
     const s = run.def.start; w.dressed.start(s.x, s.z, s.heading);
@@ -305,7 +309,7 @@ const trackingDog = {
     else if (e.kind === 'focus') { H.flash(msg('"Such!" She is back at work +{n}', '„Such!“ Sie arbeitet weiter +{n}', { n: e.pts }), 'is-gold', 1.4); chime(run); }
     else if (e.kind === 'off') { H.flash(run.state.game.lure?.what === 'sausage' ? 'She has eaten the sausage first' : 'Off she goes, after it …', 'is-bad', 2); bark(3); }
     else if (e.kind === 'false') H.flash('She was working: do not disturb  −15', 'is-bad', 1.4);
-    else if (e.kind === 'answer') { w.sayBox.textContent = t(answerText(e.who)); w.sayBox.hidden = false; w.say = 7; H.flash('+30', 'is-good', 1); }
+    else if (e.kind === 'answer') { w.speech.say(answerText(e.who), { seconds: 7 }); H.flash('+30', 'is-good', 1); }
     else if (e.kind === 'found') { H.flash('She lies down: found!', 'is-gold', 2.6); bark(2); chime(run); run.hooks.actions?.notify(); }
     else if (e.kind === 'done') { run.hooks.controllerManager.personDriver = (_dt, m) => { m.entities.person.speed = 0; }; H.flash(msg('Toni is warm again +{n}', 'Toni hat wieder warm +{n}', { n: 700 }), 'is-gold', 3); chime(run); }
   },
@@ -346,11 +350,10 @@ const trackingDog = {
     let near = null;
     if (g.mode === 'fork' || g.mode === 'false') for (const a of FORKS[g.leg].arms) { const q = trailAt(a.way, 4.2, { x: 0, z: 0, dx: 0, dz: 1 }), d = Math.hypot(q.x - me.x, q.z - me.z); if (d < 3.1 && (!near || d < near.d)) near = { d, a }; }
     const kind = near?.a.prints || '';
-    if (kind !== w.cardKind) { w.cardKind = kind; w.card.classList.toggle('is-on', !!kind && live(run)); if (kind) { showPrint(w.this.c, kind); w.this.k.textContent = t(PRINT_NAMES[kind]); w.his.k.textContent = t(PRINT_NAMES.toni); } }
+    if (kind !== w.cardKind) { w.cardKind = kind; w.card.hidden = !(kind && live(run)); if (kind) { showPrint(w.this.c, kind); w.this.k.textContent = t(PRINT_NAMES[kind]); w.his.k.textContent = t(PRINT_NAMES.toni); } }
     // --- the ways of a fork, the ones shut again
     const F = g.mode === 'fork' || (g.mode === 'false' && g.shut?.[g.arm]) ? FORKS[g.leg] : null;
     for (let i = 0; i < 3; i++) { const a = F?.arms[i], q = a && trailAt(a.way, TRACK.commit + 1.4, { x: 0, z: 0, dx: 0, dz: 1 }); w.badges.show(`arm${i}`, cam, a && live(run) ? { x: q.x, y: gr(null, q.x, q.z) + 1.9, z: q.z } : null, { text: g.shut?.[i] ? 'Nothing there' : g.cast === i && !g.home && g.mode === 'fork' ? 'Ayla sniffs' : 'This way?', tone: g.shut?.[i] ? 'stop' : g.cast === i && !g.home ? 'blue' : '' }); }
-    if (w.say > 0 && (w.say -= dt) <= 0) w.sayBox.hidden = true;
     w.hud.update(dt, { points: Math.max(0, g.points), mult: g.mult, left: (g.chain % TRACK.chainS) / TRACK.chainS, load: Math.min(10, g.leash) });
     w.cast.flush();
   },

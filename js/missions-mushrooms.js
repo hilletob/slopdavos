@@ -11,6 +11,7 @@ import { SHROOM, createShrooms, examine, kindName, kneelAt, layOut, leave, nearS
 import { MUSHROOM_KINDS, mushroomGeometry } from './mushroom-models.js';
 import { Cast, OUTFITS } from './mission-people.js';
 import { onScreen, rescueHud, styleOnce } from './missions-blaulicht.js';
+import { hudPanel } from './hud-kit.js';
 import { Badges, boxAt, chime, live, tone, vertexMat } from './police-kit.js';
 import { painted } from './missions-props.js';
 import { msg } from './messages.js';
@@ -21,6 +22,7 @@ import { el } from './dom.js';
 // The runtime of the mushrooms in the Dischma forest (js/missions-data-mushrooms.js has the rules, js/mushroom-models.js the
 // mushrooms): what grows between the trees; on one's knees the camera close to the moss, the mushroom turned over and cut open in
 // front of it, and the card with what one sees; the control's table, where the basket is laid out one by one.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (k) => k * k * (3 - 2 * k), hash = (n) => { const v = Math.sin(n * 91.7) * 43758.5453; return v - Math.floor(v); };
 // (the ground as it is drawn and walked on: a hand's breadth over the survey, js/controllers.js getGroundHeight)
@@ -29,11 +31,8 @@ const UP = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _q = new THREE.
 const BIGGER = 1.55; // (than life: one has to find them on a screen)
 const FELT = 0.8; // m: the moss one kneels in
 const CSS = `
-.mu-card { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; width: min(620px, calc(100vw - 20px)); padding: 11px 15px 13px; font: 600 14px/1.35 system-ui, sans-serif; } .mu-card[hidden] { display: none; }
-.mu-lines { min-height: 58px; } .mu-lines > div::before { content: '·'; margin-right: 7px; opacity: 0.6; } .mu-lines > div:last-child { color: #ffe0a3; }
-.mu-acts { display: flex; gap: 8px; margin-top: 9px; } .mu-act { flex: 1; padding: 9px 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.13); text-align: center; cursor: pointer; font: 700 13px/1.15 system-ui, sans-serif; touch-action: none; user-select: none; } .mu-act kbd { font: 700 11px/1 ui-monospace, monospace; background: rgba(255, 255, 255, 0.2); border-radius: 4px; padding: 2px 5px; margin-right: 6px; } .touch-enabled .mu-act kbd { display: none; }
-.mu-act.is-off { opacity: 0.35; pointer-events: none; } .mu-act.is-take { background: #17814f; } .mu-act.is-leave { background: #7b4a2b; }
-@media (max-width: 820px), (max-height: 520px) { .mu-card { bottom: 8px; padding: 7px 10px 9px; font-size: 12px; } .mu-lines { min-height: 0; } .mu-act { font-size: 11.5px; padding: 8px 4px; } .mu-acts { gap: 6px; margin-top: 6px; } }
+.mu-card { width: 100%; } .mu-lines { text-align: center; } .mu-lines > div:last-child { color: var(--taxi); } .mu-acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; } .mu-acts .hud-pick { padding: 6px 4px; font-weight: 600; text-align: center; }
+.is-compact .mu-card { font-size: var(--t-2); } .is-compact .mu-acts kbd { display: none; }
 `;
 OUTFITS.shroomLady = { top: 0x4d6b45, hem: 0.86, puff: 0.014, legs: 0x4a4038, shoes: 0x2e2620, hair: 0xb9bcc0 };
 
@@ -96,7 +95,7 @@ function buildTable(run) {
   const mesh = new THREE.Mesh(mergeGeometries(parts), vertexMat({ roughness: 0.85 })); for (const g of parts) g.dispose();
   mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'MushroomControl';
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
-  g.fillStyle = '#f5efdf'; g.fillRect(0, 0, 512, 256); g.strokeStyle = '#6b4d30'; g.lineWidth = 16; g.strokeRect(8, 8, 496, 240); g.fillStyle = '#2a2118'; g.textAlign = 'center'; g.font = '800 60px system-ui, sans-serif'; g.fillText(t('Mushroom control'), 256, 110, 460); g.font = '600 34px system-ui, sans-serif'; g.fillText(t('Free of charge · 2 kg per person'), 256, 180, 460);
+  g.fillStyle = '#f5efdf'; g.fillRect(0, 0, 512, 256); g.strokeStyle = '#6b4d30'; g.lineWidth = 16; g.strokeRect(8, 8, 496, 240); g.fillStyle = '#2a2118'; g.textAlign = 'center'; g.font = '800 60px Inter, Arial, sans-serif'; g.fillText(t('Mushroom control'), 256, 110, 460); g.font = '600 34px Inter, Arial, sans-serif'; g.fillText(t('Free of charge · 2 kg per person'), 256, 180, 460);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.7, side: THREE.DoubleSide })); sign.position.set(0.255, 2.0, 1.45); sign.rotation.y = -Math.PI / 2; sign.castShadow = true;
   const root = new THREE.Group(); root.add(mesh, sign); root.position.set(x, y, z); run.group.add(root);
@@ -128,20 +127,19 @@ function buildMoss(run) {
   };
 }
 function buildCard(run, act) {
-  const root = el('div', 'panel mu-card'), lines = el('div', 'mu-lines'), acts = el('div', 'mu-acts'), B = {};
-  for (const [id, key, label, cls] of [['under', '1', 'Turn it over', ''], ['cut', '2', 'Cut it open', ''], ['take', 'Space', 'Into the basket', ' is-take'], ['leave', 'S', 'Leave it', ' is-leave']]) {
-    const b = B[id] = el('div', `mu-act${cls}`); b.append(el('kbd', null, key), el('span', null, t(label)));
+  const root = hudPanel(run, 'dock', 'choice', 'mu-card'), lines = el('div', 'mu-lines'), acts = el('div', 'mu-acts'), B = {};
+  for (const [id, key, label] of [['under', '1', 'Turn it over'], ['cut', '2', 'Cut it open'], ['take', 'Space', 'Into the basket'], ['leave', 'S', 'Leave it']]) {
+    const b = B[id] = el('button', 'hud-pick'); b.type = 'button'; b.append(el('kbd', null, key), el('span', null, t(label)));
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); act(id); }); acts.append(b);
   }
-  root.append(lines, acts); root.hidden = true; document.body.append(root); run.cleanups.push(() => root.remove());
+  root.append(lines, acts); root.hidden = true;
   let shown = '';
   return {
     update(g) {
       const m = g.at; root.hidden = !m; if (!m) { shown = ''; return; }
       const key = `${m.i}${m.under}${m.cut}`;
       if (shown !== key) { shown = key; lines.replaceChildren(...sightings(m).map((s) => el('div', null, t(s)))); }
-      for (const id of ['under', 'cut']) B[id].classList.toggle('is-off', !!g.act || m[id]);
-      for (const id of ['take', 'leave']) B[id].classList.toggle('is-off', !!g.act);
+      for (const id in B) B[id].disabled = !!g.act || ((id === 'under' || id === 'cut') && !!m[id]);
     }
   };
 }
@@ -161,7 +159,7 @@ const mushrooms = {
     run.button('up', null); run.button('down', null);
     const S = () => run.state?.game, knees = () => live(run) && !!S()?.at;
     run.actions([
-      { id: 'mu-use', primary: true, label: () => (S()?.at ? 'Into the basket' : 'Kneel down'), touchLabel: () => (S()?.at ? 'Take' : 'Kneel'), icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => live(run) && !S()?.laying, run: () => mushrooms.use(run) },
+      { id: 'mu-use', role: 'act', touch: () => !S()?.at, label: () => (S()?.at ? 'Into the basket' : 'Kneel down'), touchLabel: () => (S()?.at ? 'Take' : 'Kneel'), icon: 'i-hand', keyboard: false, when: () => live(run) && !S()?.laying, run: () => mushrooms.use(run) },
       { id: 'mu-under', label: 'Turn it over', keys: ['Digit1'], kbd: ['1'], keyboard: false, touch: false, pad: 'x', when: knees, run: () => mushrooms.act(run, 'under') },
       { id: 'mu-cut', label: 'Cut it open', keys: ['Digit2'], kbd: ['2'], keyboard: false, touch: false, pad: 'y', when: knees, run: () => mushrooms.act(run, 'cut') },
       { id: 'mu-leave', label: 'Leave it', keys: ['KeyS'], kbd: ['S'], keyboard: false, touch: false, pad: 'b', when: knees, run: () => mushrooms.act(run, 'leave') }
@@ -227,7 +225,7 @@ const mushrooms = {
     const left = Math.max(0, SHROOM.shutS - g.t);
     w.hud.update(dt, { points: g.points, mult: multiplier(g.streak), rows: {
       weight: { f: g.grams / SHROOM.limitG, text: `${(g.grams / 1000).toFixed(2)} kg` },
-      time: { f: left / SHROOM.shutS, low: left < 60, colour: left > 90 ? '#9fd0ff' : left > 45 ? '#ffc83d' : '#f87171', text: `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, hidden: !!g.laying }
+      time: { f: left / SHROOM.shutS, low: left < 60, colour: left > 90 ? '#9fd0ff' : left > 45 ? '#ffc83d' : '#ff7a6b', text: `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, hidden: !!g.laying }
     } });
     { const hide = !!g.at; if (w.hud.root.hidden !== hide) w.hud.root.hidden = hide; } // (the mushroom has the picture)
     w.card.update(g);

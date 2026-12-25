@@ -733,7 +733,7 @@ export const WATERSLIDE_MISSION = {
       check(ctx, state) {
         const r = state.rider;
         if (!r) return { done: false, progress: 0, text: 'Sit down at the top …', target: null, hint: null };
-        return { done: r.done && r.landed !== false, progress: r.s / slideLength(), text: msg('{v} km/h · {d} to the pool', '{v} km/h · noch {d} bis zum Becken', { v: (r.v * 3.6).toFixed(0), d: fmtDist(slideLength() - r.s) }), target: null, hint: 'A / D or ← / →: lean into the bends' };
+        return { done: r.done && r.landed !== false, progress: r.s / slideLength(), text: msg('{v} km/h · {d} to the pool', '{v} km/h · noch {d} bis zum Becken', { v: (r.v * 3.6).toFixed(0), d: fmtDist(slideLength() - r.s) }), target: null, hint: msg('Lean into the bends (A / D)', 'Lehn dich in die Kurven (A / D)') };
       }
     }
   ]

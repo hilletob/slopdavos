@@ -10,6 +10,7 @@ import { BEAT, CLOSED, CPR, PATIENT, POINTS, arrive, clearOf, heartPoints, stepH
 import { msg } from './messages.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
+import { hudPanel, setText } from './hud-kit.js';
 
 // js/missions-reanimation.js
 // The runtime of the heart alarm in the Sertig (js/missions-data-reanimation.js has the rules): the drive with blue light
@@ -17,6 +18,7 @@ import { el } from './dom.js';
 // chest going down under his hands, the partner at the head with the bag and the defibrillator, the onlookers coming
 // closer on either side and stepping back. The device beeps the beat, a bass goes along with it. Everything is built for the
 // run and goes with it.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -66,21 +68,19 @@ function buildMask() {
   return m;
 }
 
+// (the beats run into the heart from both sides, over the hands; the breath's bar takes their place; a glow at the picture's
+// edge where the people come too close)
 const CSS = `
-.hrt { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 13; width: min(560px, 78vw); height: 92px; pointer-events: none; }
-.hrt[hidden] { display: none; }
-.hrt-lane { position: absolute; left: 0; right: 0; top: 50%; height: 34px; margin-top: -17px; border-radius: 17px; background: linear-gradient(90deg, rgba(10, 14, 20, 0) 0%, rgba(10, 14, 20, 0.62) 22%, rgba(10, 14, 20, 0.62) 78%, rgba(10, 14, 20, 0) 100%); }
-.hrt-dot { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, 0.6); will-change: transform; }
-.hrt-dot.is-hit { background: #8df0b4; } .hrt-dot.is-gold { background: #ffd45e; } .hrt-dot[hidden] { display: none; }
-.hrt-heart { position: absolute; left: 50%; top: 50%; width: 74px; height: 68px; margin: -34px 0 0 -37px; } .hrt-heart path { fill: rgba(214, 40, 75, 0.35); stroke: #ff5b7d; stroke-width: 3; transition: fill 0.1s; } .hrt-heart.is-gold path { fill: #ffd45e; stroke: #ffe9a8; } .hrt-heart.is-good path { fill: #4ade80; stroke: #c4f5d6; } .hrt-heart.is-off path { fill: #6b2230; stroke: #ff9484; }
-.hrt-word { position: absolute; left: 50%; top: -20px; transform: translateX(-50%); font: 800 17px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9); white-space: nowrap; }
-.hrt-word.is-gold { color: #ffd45e; } .hrt-word.is-good { color: #8df0b4; } .hrt-word.is-off { color: #ff9484; }
-.hrt-lung { position: absolute; left: 50%; top: 50%; width: 260px; height: 30px; margin: -15px 0 0 -130px; border-radius: 15px; background: rgba(10, 14, 20, 0.7); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); overflow: hidden; } .hrt-lung > i { position: absolute; top: 0; bottom: 0; background: rgba(74, 222, 128, 0.55); } .hrt-lung > span { position: absolute; inset: 0; transform-origin: left; background: #9fd4ff; opacity: 0.85; }
+.hrt { position: relative; box-sizing: border-box; width: 100%; height: 84px; } .hrt-lane { position: absolute; left: 10px; right: 10px; top: 50%; height: 32px; margin-top: -16px; border-radius: 16px; background: var(--well); }
+.hrt-dot { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: #fff; will-change: transform; } .hrt-dot.is-hit { background: var(--ok); } .hrt-dot.is-gold { background: var(--taxi); } .hrt-dot[hidden] { display: none; }
+.hrt-heart { position: absolute; left: 50%; top: 50%; width: 70px; height: 64px; margin: -32px 0 0 -35px; } .hrt-heart path { fill: rgba(64, 18, 28, 0.85); stroke: var(--bad); stroke-width: 3; transition: fill 0.1s; } .hrt-heart.is-gold path { fill: var(--taxi); stroke: #fff; } .hrt-heart.is-good path { fill: var(--ok); stroke: #fff; } .hrt-heart.is-off path { fill: var(--bad); }
+.hrt-word { position: absolute; left: 50%; top: -16px; transform: translateX(-50%); padding: 2px 9px 3px; border-radius: 8px; background: var(--glass-strong); font-size: var(--t-3); font-weight: 700; line-height: 1.2; white-space: nowrap; } .hrt-word:empty { display: none; } .hrt-word.is-gold { color: var(--taxi); } .hrt-word.is-good { color: var(--ok); } .hrt-word.is-off { color: var(--bad); }
+.hrt-lung { position: absolute; left: 50%; top: 50%; width: min(260px, 90%); height: 26px; transform: translate(-50%, -50%); border-radius: 13px; background: var(--well); overflow: hidden; } .hrt-lung > i { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ok) 62%, transparent); } .hrt-lung > span { position: absolute; inset: 0; transform-origin: left; background: var(--info); opacity: 0.85; }
 .hrt.is-breath .hrt-lane, .hrt.is-breath .hrt-dot, .hrt.is-breath .hrt-heart, .hrt:not(.is-breath) .hrt-lung, .hrt.is-wait .hrt-lane, .hrt.is-wait .hrt-dot { display: none; }
-.hrt-side { position: fixed; top: 24%; bottom: 24%; width: 15vw; z-index: 11; pointer-events: none; opacity: 0; display: flex; align-items: center; } .hrt-side.is-l { left: 0; background: linear-gradient(90deg, rgba(255, 150, 40, 0.75), rgba(255, 150, 40, 0)); justify-content: flex-start; } .hrt-side.is-r { right: 0; background: linear-gradient(270deg, rgba(255, 150, 40, 0.75), rgba(255, 150, 40, 0)); justify-content: flex-end; }
-.hrt-side > b { margin: 0 20px; padding: 8px 13px; border-radius: 10px; background: rgba(12, 14, 18, 0.8); color: #fff; font: 800 22px/1 system-ui, sans-serif; }
-@media (max-width: 820px), (max-height: 520px) { .hrt { width: 44vw; height: 70px; bottom: calc(14px + env(safe-area-inset-bottom)); } .hrt-heart { width: 54px; height: 50px; margin: -25px 0 0 -27px; } .hrt-dot { width: 13px; height: 13px; margin: -6.5px; } .hrt-lane { height: 24px; margin-top: -12px; } .hrt-word { font-size: 13px; top: -14px; } .hrt-lung { width: 180px; margin-left: -90px; height: 22px; margin-top: -11px; } .hrt-side > b { font-size: 16px; padding: 6px 9px; margin: 0 10px; } }
-@media (max-width: 820px) and (min-height: 521px) { .hrt { width: 88vw; bottom: calc(230px + env(safe-area-inset-bottom)); } }
+.hrt-side { position: fixed; top: 24%; bottom: 24%; width: 15vw; z-index: var(--z-hud); pointer-events: none; opacity: 0; display: flex; align-items: center; } .hrt-side.is-l { left: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--warn) 75%, transparent), transparent); } .hrt-side.is-r { right: 0; background: linear-gradient(270deg, color-mix(in srgb, var(--warn) 75%, transparent), transparent); justify-content: flex-end; }
+.hrt-side > b { margin: 0 12px; padding: 7px 12px; border-radius: var(--r-ctl); background: var(--glass-strong); font-size: var(--t-4); font-weight: 700; line-height: 1; } .is-short .hrt-side > b { margin: 0 56px; }
+.is-compact .hrt { height: 64px; } .is-short .hrt { width: 290px; } .is-short .hrt-side { top: 56%; bottom: 6%; } .is-compact .hrt-heart { width: 54px; height: 50px; margin: -25px 0 0 -27px; } .is-compact .hrt-dot { width: 13px; height: 13px; margin: -6.5px; } .is-compact .hrt-lane { height: 24px; margin-top: -12px; }
+body.mission-own-controls.is-compact.is-short:has(.hrt):has(.touch-action:not([hidden])) #hud-dock { bottom: 22px; }
 `;
 const HEART = '<svg viewBox="0 0 74 68" width="100%" height="100%"><path d="M37 64 C14 46 4 34 4 20 C4 9 12 3 20 3 C28 3 34 8 37 15 C40 8 46 3 54 3 C62 3 70 9 70 20 C70 34 60 46 37 64 Z"/></svg>';
 const DOTS = 5;
@@ -99,14 +99,14 @@ const heartAlarm = {
     w.crowd = CROWD.map((o) => ({ ...o, f: cast.add(model(o.who)), k: 0 }));
     w.hud = rescueHud(run, [{ id: 'flow', label: 'Blood flow', colour: '#ff5b7d', band: [0.62, 1] }, { id: 'left', label: 'Strength', colour: '#8df0b4' }, { id: 'aed', label: 'Defibrillator', colour: '#ffc83d' }]);
     styleOnce('heart-css', CSS);
-    const H = w.track = { root: el('div', 'hrt'), lane: el('div', 'hrt-lane'), heart: el('div', 'hrt-heart'), word: el('div', 'hrt-word'), lung: el('div', 'hrt-lung'), air: el('span'), green: el('i'), dots: [], l: el('div', 'hrt-side is-l'), r: el('div', 'hrt-side is-r') };
+    const H = w.track = { root: hudPanel(run, 'dock', 'act', 'hrt'), lane: el('div', 'hrt-lane'), heart: el('div', 'hrt-heart'), word: el('div', 'hrt-word'), lung: el('div', 'hrt-lung'), air: el('span'), green: el('i'), dots: [], l: el('div', 'hrt-side is-l'), r: el('div', 'hrt-side is-r') };
     H.heart.innerHTML = HEART;
     H.green.style.left = `${CPR.green[0] * 100}%`; H.green.style.width = `${(CPR.green[1] - CPR.green[0]) * 100}%`;
     H.lung.append(H.green, H.air); H.root.append(H.lane, H.heart, H.lung, H.word);
     for (let i = 0; i < DOTS * 2; i++) { const d = el('div', 'hrt-dot'); H.root.append(d); H.dots.push(d); }
     H.lKey = el('b', null, 'A'); H.rKey = el('b', null, 'D'); H.l.append(H.lKey); H.r.append(H.rKey);
     H.root.hidden = true;
-    document.body.append(H.root, H.l, H.r);
+    document.body.append(H.l, H.r);
     run.cleanups.push(() => { H.root.remove(); H.l.remove(); H.r.remove(); walkerBack(run); });
     run.listen(window, 'keyup', (e) => { w.key[e.code] = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.key = {}; w.btn = {}; });
@@ -168,8 +168,8 @@ const heartAlarm = {
     w.on = true; w.cones.visible = true;
     run.button('use', null); run.button('up', null);
     w.offs = [run.actions([
-      { id: 'h-press', kind: 'hold', primary: true, label: () => (g.phase === 'breath' ? 'Breathe' : 'Press'), icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => g.phase === 'set' || g.phase === 'breath', run: (on) => { if (on) w.press = true; w.btn.pump = on; } },
-      { id: 'h-act', primary: true, label: () => (g.phase === 'clear' ? 'Shock' : 'Ask for help'), icon: 'i-beam', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'b', when: () => g.phase === 'clear' || (g.crowd.asked && !g.crowd.helper), run: () => { w.act = true; } },
+      { id: 'h-press', role: 'act', kind: 'hold', label: () => (g.phase === 'breath' ? 'Breathe' : 'Press'), icon: 'i-hand', keyboard: false, when: () => g.phase === 'set' || g.phase === 'breath', run: (on) => { if (on) w.press = true; w.btn.pump = on; } },
+      { id: 'h-act', role: 'second', label: () => (g.phase === 'clear' ? 'Shock' : 'Ask for help'), icon: 'i-beam', keyboard: false, when: () => g.phase === 'clear' || (g.crowd.asked && !g.crowd.helper), run: () => { w.act = true; } },
       // (the touch buttons stand from the right to the left: the left one last)
       { id: 'h-right', primary: true, label: 'Back, right', touchLabel: 'Right side', glyph: '▶', keys: ['KeyD'], kbd: ['D'], keyboard: false, pad: 'right', run: () => { w.right = true; } },
       { id: 'h-left', primary: true, label: 'Back, left', touchLabel: 'Left side', glyph: '◀', keys: ['KeyA'], kbd: ['A'], keyboard: false, pad: 'left', run: () => { w.left = true; } }
@@ -277,7 +277,7 @@ const heartAlarm = {
     H.heart.className = `hrt-heart ${w.flash > 0 ? kind : ''}`;
     let word = '';
     if (g.phase === 'clear') word = t(clearOf(g) ? 'All clear: shock!' : 'Everybody clear!'); else if (g.phase === 'look') word = t('Hands off …'); else if (g.phase === 'breath') word = t('Hold, let go in the green'); else if (w.word > 0) word = t(w.how === 'perfect' ? 'Perfect' : w.how === 'good' ? 'Good' : 'Off the beat');
-    if (H.word.textContent !== word) H.word.textContent = word;
+    setText(H.word, word);
     H.word.className = `hrt-word ${g.phase === 'set' ? kind : g.phase === 'clear' ? (clearOf(g) ? 'is-good' : 'is-off') : ''}`;
     H.air.style.transform = `scaleX(${clamp(g.phase === 'breath' ? g.breath : 0, 0, 1).toFixed(3)})`;
     H.l.style.opacity = on ? clamp((g.crowd.l - 0.5) * 2.1, 0, 1).toFixed(2) : 0; H.r.style.opacity = on ? clamp((g.crowd.r - 0.5) * 2.1, 0, 1).toFixed(2) : 0;

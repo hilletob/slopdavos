@@ -21,6 +21,7 @@ import { msg } from './messages.js';
 // deck cuts down, the two flower beds, the trailer with its heap, the two on their blanket, the hedgehog, three alphorns that
 // tune up for the concert; the front mower (js/lawn-mower.js) with the player in the gardeners' green at its wheel; two lines on the
 // grass ahead of the deck that say how it lies to the last lane; the clouds that come up; and the lawn from above at the end.
+// (hud-kit)
 
 VEHICLES.mower = buildFrontMower;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (t) => t * t * (3 - 2 * t);
@@ -176,7 +177,7 @@ const mowing = {
     // where the deck will go
     w.guides = [1, -1].map(() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9 * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage)); const idx = []; for (let i = 0; i < 8; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); g.setIndex(idx); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: GOOD, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 5; run.group.add(m); return m; });
     w.hud = rescueHud(run, [{ id: 'lane', label: 'Lane', colour: '#4ade80', band: [0.8, 1] }, { id: 'load', label: 'Blades', colour: '#cfe3ff', band: [0, 0.6] }, { id: 'box', label: 'Grass box', colour: '#8fcf5a', band: [MOW.box.good, 1] }]);
-    run.actions([{ id: 'deck', primary: true, label: 'Deck up / down', touchLabel: 'Deck', icon: 'i-mower', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: () => mowing.deck(run) }], { replace: false });
+    run.actions([{ id: 'deck', role: 'act', label: 'Deck up / down', touchLabel: 'Deck', icon: 'i-mower', keyboard: false, run: () => mowing.deck(run) }], { replace: false });
     run.button('up', null);
     run.cleanups.push(() => { run.hooks.mixWeather?.(null, 0); });
     w.chase = [car.chaseDistance, car.chaseHeight];

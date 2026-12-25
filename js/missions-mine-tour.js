@@ -3,13 +3,12 @@ import { BRIDGE, ESCAPE, GATE_S, NODES, PILE, PLACES, QUIZ, TOUR, UP_WAY, answer
 import { mineSeedOfDay } from './missions-data-mine.js';
 import { clamp, lerp, noise3, wayAt, wayOn, wrapPi } from './mine-cave.js';
 import { Builder, MineWorld, PHONE, Things, WOOD, lantern, rails, rockColour, stoneGeometry, thingGeometry, timbers, walkWish, waterMesh, dayMesh } from './mine-world.js';
-import { CUE_CSS } from './missions-mine-ride.js';
+import { Cue } from './missions-mine-ride.js';
 import { POSES } from './mission-people.js';
 import { chosenFigure } from './player-figure.js';
 import { rescueHud, styleOnce } from './missions-blaulicht.js';
 import { live } from './police-kit.js';
 import { msg } from './messages.js';
-import { t } from './i18n.js';
 import { el } from './dom.js';
 
 // js/missions-mine-tour.js
@@ -17,14 +16,12 @@ import { el } from './dom.js';
 // show mine: St Barbara among her candles, the water wheel, the vein, the footbridge that goes plank by plank. Downstairs
 // the old workings in the dark: the glimmer of a knock running through the rock, the arrow of the answer, the water, the
 // rocks over Jöri, the flood behind the two of them on the way up to the day.
+// (hud-kit)
 
+// (where the answer to a knock comes from: an arrow on a wide ring round the middle)
 const CSS = `
-.mi-ping { position: fixed; left: 50%; top: 50%; width: min(56vh, 420px); height: min(56vh, 420px); margin: calc(min(56vh, 420px) / -2) 0 0 calc(min(56vh, 420px) / -2); z-index: 12; pointer-events: none; opacity: 0; transition: opacity 0.35s; } .mi-ping.is-on { opacity: 1; transition: opacity 0.05s; }
-.mi-ping > i { position: absolute; left: 50%; top: -14px; width: 0; height: 0; margin-left: -22px; border: 22px solid transparent; border-top: 0; border-bottom: 34px solid #ffd45e; filter: drop-shadow(0 0 9px rgba(255, 190, 70, 0.9)); }
-.mi-near { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); z-index: 12; pointer-events: none; font: 800 19px/1.2 system-ui, sans-serif; color: #ffe2a0; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity 0.4s; } .mi-near.is-on { opacity: 1; }
-.mi-pull { position: fixed; left: 50%; bottom: 25%; transform: translateX(-50%); z-index: 12; width: 280px; height: 24px; border-radius: 12px; overflow: hidden; background: rgba(12, 10, 8, 0.82); box-shadow: 0 0 0 2px var(--c, #8df0b4); pointer-events: none; } .mi-pull[hidden] { display: none; } .mi-pull > b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c, #8df0b4); }
-@media (max-height: 520px) { .mi-near { font-size: 15px; top: 66%; } .mi-pull { width: 210px; height: 18px; bottom: 32%; } }
-@media (max-width: 560px) and (min-height: 521px) { .mi-pull { bottom: 37%; } }
+.mi-ping { position: fixed; left: 50%; top: 50%; width: min(56vh, 76vw, 420px); aspect-ratio: 1; translate: -50% -50%; z-index: var(--z-hud); pointer-events: none; opacity: 0; transition: opacity 0.35s; } .mi-ping.is-on { opacity: 1; transition: opacity 0.05s; }
+.mi-ping > i { position: absolute; left: 50%; top: 0; margin-left: -20px; border: 20px solid transparent; border-top: 0; border-bottom: 30px solid var(--taxi); filter: drop-shadow(0 0 6px rgba(0, 0, 0, 0.6)); }
 `;
 const LAMP = [1, 0.64, 0.32], BLUE = [0.3, 0.62, 1], V = new THREE.Vector3(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 const LYING = { ...POSES.sit, hipR: [-0.55, 0, 0], spine: [0.3, 0, 0], hands: [[0.42, 0.1, -0.2], [-0.2, 0.36, 0.34]], elbows: [[0.4, 0.4, -1], [-1, -0.2, -0.3]] };
@@ -51,7 +48,7 @@ function lowLamps(cave) {
 
 export class TourView {
   constructor(run, door, audio, talk) {
-    styleOnce('mine-cue-css', CUE_CSS); styleOnce('mine-tour-css', CSS);
+    styleOnce('mine-tour-css', CSS);
     this.run = run; this.audio = audio; this.talk = talk;
     const W = this.world = new MineWorld(run, door, { people: 2, glows: 200 }), voxel = PHONE ? 0.65 : 0.5, up = upCave({ voxel }), low = lowCave({ voxel: PHONE ? 0.7 : 0.55 });
     up.build(); low.build();
@@ -74,9 +71,9 @@ export class TourView {
     for (const f of [this.me, this.jo]) f.wear({ skis: false, poles: false, pack: false });
     W.show(this.up); const g = this.game, o = W.origin; this.me.place(o.x + g.w.x, o.z + g.w.z, 0, W.ground); this.jo.place(o.x, o.z + 6, Math.PI, W.ground);
     this.hud = rescueHud(run, [{ id: 'water', label: 'Water', colour: '#4fb4e8' }, { id: 'near', label: 'Knocking', colour: '#ffd45e' }], { mult: false }); this.hud.root.hidden = false;
-    this.ping = el('div', 'mi-ping'); this.ping.append(el('i')); this.near = el('div', 'mi-near'); this.cue = el('div', 'mi-cue'); this.sign = el('i'); this.word = el('span'); this.cue.append(this.sign, this.word); this.pull = el('div', 'mi-pull'); this.pullB = el('b'); this.pull.append(this.pullB); this.pull.hidden = true;
-    document.body.append(this.ping, this.near, this.cue, this.pull);
-    this.hold = { act: false }; this.offT = []; this.pingT = 0; this.stepT = 0; this.nearT = 0;
+    this.ping = el('div', 'mi-ping'); this.ping.append(el('i')); this.cue = new Cue(run);
+    document.body.append(this.ping);
+    this.hold = { act: false }; this.offT = []; this.pingT = 0; this.stepT = 0;
   }
   buildUp(b, cave, lamps) {
     for (const l of lamps) if (l.flame !== false && l.size !== 0.55) lantern(b, l.x, l.y, l.z);
@@ -117,8 +114,8 @@ export class TourView {
     const g = () => this.game, asks = () => !!g().quiz;
     const label = () => { const q = g(); return q.phase === 'walk' ? (q.striking ? 'Strike' : 'Go on') : q.phase === 'bridge' ? 'Hold on!' : q.phase === 'search' ? 'Knock' : q.phase === 'free' ? 'Hold: pull' : q.at === 'gate' ? 'Hold: crank' : 'Act'; };
     return [
-      { id: 'mt-act', kind: 'hold', primary: true, when: () => !asks(), label, touchLabel: () => ({ free: msg('Pull', 'Ziehen'), escape: g().at === 'gate' ? msg('Crank', 'Kurbeln') : null })[g().phase] || label(), icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { this.hold.act = on; } },
-      ...[0, 1, 2].map((i) => ({ id: `mt-q${i}`, kind: 'tap', label: 'answer Jöri', keys: [`Digit${i + 1}`], kbd: [String(i + 1)], keyboard: false, pad: ['x', 'y', 'b'][i], when: asks, run: () => this.answer(i) })),
+      { id: 'mt-act', role: 'act', kind: 'hold', when: () => !asks(), label, touchLabel: () => ({ free: msg('Pull', 'Ziehen'), escape: g().at === 'gate' ? msg('Crank', 'Kurbeln') : null })[g().phase] || label(), icon: 'i-hand', keyboard: false, run: (on) => { this.hold.act = on; } },
+      ...[0, 1, 2].map((i) => ({ id: `mt-q${i}`, kind: 'tap', label: 'answer Jöri', keys: [`Digit${i + 1}`], kbd: [String(i + 1)], keyboard: false, touch: false, pad: ['x', 'y', 'b'][i], when: asks, run: () => this.answer(i) })),
       { kind: 'hint', kbd: ['W', 'A', 'S', 'D'], label: 'walk' }
     ];
   }
@@ -130,7 +127,7 @@ export class TourView {
     for (const e of g.events) this.event(e);
     g.events.length = 0;
     if (was !== `${g.phase}${g.at}${g.quiz}${g.striking}`) run.hooks.actions?.notify();
-    if (!g.quiz && !this.talk.quiz.hidden) this.talk.ask(null);
+    if (!g.quiz) this.talk.ask(null);
     this.talk.show(g.line);
   }
   event(e) {
@@ -138,7 +135,7 @@ export class TourView {
     if (e.kind === 'quiz') this.talk.ask(QUIZ[g.quiz], (i) => this.answer(i));
     else if (e.kind === 'answer') { this.talk.ask(null); H.flash(e.right ? msg('Right! +{n}', 'Richtig! +{n}', { n: e.n }) : 'Not quite', e.right ? 'is-good' : 'is-bad', 1.6); if (e.right) A.good(); else A.bad(); } else if (e.kind === 'blow') { A.strike(); W.shake = Math.max(W.shake, 0.5); this.blow = 1; W.puff(PLACES.vein[0] + 2.6, 1.4, PLACES.vein[1], { n: 5, size: 0.4 }); } else if (e.kind === 'nugget') { A.silver(); H.flash(msg('A piece of silver ore! +{n}', 'Ein Stück Silbererz! +{n}', { n: e.n }), 'is-gold', 2); } else if (e.kind === 'crack') { A.creak(0.2); A.crack(); A.quake(3); W.shake = 0.9; this.talk.ask(null); H.flash('The bridge is breaking! Run!', 'is-bad', 2); } else if (e.kind === 'plank') { A.crack(); W.shake = Math.max(W.shake, 0.45); this.gone ??= []; this.gone[e.i] = 0; W.puff(BRIDGE.x, 0, BRIDGE.from + ((e.i + 0.5) / TOUR.planks) * (BRIDGE.to - BRIDGE.from), { n: 3, size: 0.4 }); } else if (e.kind === 'last') { A.crack(); A.crack(); W.shake = 1; } else if (e.kind === 'held') { H.flash(msg('Held on! +{n}', 'Festgehalten! +{n}', { n: e.n }), 'is-gold', 1.8); A.thud(); } else if (e.kind === 'fell') { H.flash('You fall …', 'is-bad', 1.8); A.whoosh(0.8); } else if (e.kind === 'phase') {
       if (e.phase === 'fall') { this.fx = g.w.x; this.fz = g.w.z; } else if (e.phase === 'search') { W.show(this.low); W.dark(false, 1.1); W.cam.yaw = 0.05; A.splash(0.5); A.thud(); W.shake = 0.8; H.flash('Your lamp is out. Knock, and listen!', 'is-gold', 4); } else if (e.phase === 'free') H.flash('Pull! Let go when it creaks', 'is-gold', 3.4); else if (e.phase === 'escape') { A.quake(4); W.shake = 1; }
-    } else if (e.kind === 'knock') { A.knock(1, 0, 2); W.glimmerAt(e.x, cave.floor(e.x, e.z) + 1.2, e.z, 1); } else if (e.kind === 'reply') { this.pingT = e.own ? 1.1 : 2.3; this.pingK = e.own ? 0.45 : 1; const a = this.side(); A.knock(clamp(0.16 + e.loud * 0.85, 0.12, 1) * (e.own ? 0.7 : 1), Math.sin(a) * 0.85, 3, e.loud < 0.6); if (!e.own) { this.near.textContent = t(e.nearer > 0 ? 'Nearer' : e.nearer < 0 ? 'Farther away' : g.loud > 0.75 ? 'Quite near' : 'Knock, knock …'); this.near.style.color = e.nearer > 0 ? '#8df0b4' : e.nearer < 0 ? '#ff9484' : '#ffe2a0'; this.nearT = 2.2; } } else if (e.kind === 'find') { A.silver(); H.flash(msg('Silver, forgotten here! +{n}', 'Silber, hier vergessen! +{n}', { n: e.n }), 'is-gold', 2); } else if (e.kind === 'found') { A.good(); H.flash(msg('Jöri! Found +{n}', 'Jöri! Gefunden +{n}', { n: e.n }), 'is-gold', 2.4); } else if (e.kind === 'creak') { A.creak(0.2); W.shake = Math.max(W.shake, 0.35); } else if (e.kind === 'slip') { A.slab(); W.shake = 0.9; H.flash(msg('It slips back! {n}', 'Er rutscht zurück! {n}', { n: e.n }), 'is-bad', 1.5); W.puff(PILE.x, 0.8, PILE.z, { n: 8 }); } else if (e.kind === 'off') { A.stone(0, 0.6); A.good(); H.flash('That one is off!', 'is-good', 1.1); W.puff(PILE.x, 0.6, PILE.z, { n: 5 }); this.offT[e.i] = 0; } else if (e.kind === 'freed') { A.good(); H.flash(msg('He is free! +{n}. Now run!', 'Er ist frei! +{n}. Jetzt raus!', { n: e.n }), 'is-gold', 2.6); } else if (e.kind === 'swept') { A.splash(0.8); W.shake = 0.8; H.flash(msg('The water has you {n}', 'Das Wasser hat dich {n}', { n: e.n }), 'is-bad', 1.5); } else if (e.kind === 'stone') { const d = Math.hypot(e.x - g.w.x, e.z - g.w.z); A.stone(0, clamp(0.5 - d * 0.03, 0.08, 0.5)); W.shake = Math.max(W.shake, 0.4 - d * 0.05); W.puff(e.x, cave.floor(e.x, e.z) + 0.15, e.z, { n: 5, size: 0.7, spread: 0.6 }); } else if (e.kind === 'hit') { A.thud(); W.shake = 0.9; H.flash(msg('Ouch! {n}', 'Autsch! {n}', { n: e.n }), 'is-bad', 1.1); } else if (e.kind === 'gate') { A.slab(); H.flash('The gate is up! On!', 'is-good', 1.6); } else if (e.kind === 'out') { H.flash(msg('Out! +{n}', 'Draussen! +{n}', { n: e.n }), 'is-gold', 2.6); A.good(); }
+    } else if (e.kind === 'knock') { A.knock(1, 0, 2); W.glimmerAt(e.x, cave.floor(e.x, e.z) + 1.2, e.z, 1); } else if (e.kind === 'reply') { this.pingT = e.own ? 1.1 : 2.3; this.pingK = e.own ? 0.45 : 1; const a = this.side(); A.knock(clamp(0.16 + e.loud * 0.85, 0.12, 1) * (e.own ? 0.7 : 1), Math.sin(a) * 0.85, 3, e.loud < 0.6); if (!e.own) { H.flash(e.nearer > 0 ? 'Nearer' : e.nearer < 0 ? 'Farther away' : g.loud > 0.75 ? 'Quite near' : 'Knock, knock …', e.nearer > 0 ? 'ok' : e.nearer < 0 ? 'bad' : 'gold', 2.2); } } else if (e.kind === 'find') { A.silver(); H.flash(msg('Silver, forgotten here! +{n}', 'Silber, hier vergessen! +{n}', { n: e.n }), 'is-gold', 2); } else if (e.kind === 'found') { A.good(); H.flash(msg('Jöri! Found +{n}', 'Jöri! Gefunden +{n}', { n: e.n }), 'is-gold', 2.4); } else if (e.kind === 'creak') { A.creak(0.2); W.shake = Math.max(W.shake, 0.35); } else if (e.kind === 'slip') { A.slab(); W.shake = 0.9; H.flash(msg('It slips back! {n}', 'Er rutscht zurück! {n}', { n: e.n }), 'is-bad', 1.5); W.puff(PILE.x, 0.8, PILE.z, { n: 8 }); } else if (e.kind === 'off') { A.stone(0, 0.6); A.good(); H.flash('That one is off!', 'is-good', 1.1); W.puff(PILE.x, 0.6, PILE.z, { n: 5 }); this.offT[e.i] = 0; } else if (e.kind === 'freed') { A.good(); H.flash(msg('He is free! +{n}. Now run!', 'Er ist frei! +{n}. Jetzt raus!', { n: e.n }), 'is-gold', 2.6); } else if (e.kind === 'swept') { A.splash(0.8); W.shake = 0.8; H.flash(msg('The water has you {n}', 'Das Wasser hat dich {n}', { n: e.n }), 'is-bad', 1.5); } else if (e.kind === 'stone') { const d = Math.hypot(e.x - g.w.x, e.z - g.w.z); A.stone(0, clamp(0.5 - d * 0.03, 0.08, 0.5)); W.shake = Math.max(W.shake, 0.4 - d * 0.05); W.puff(e.x, cave.floor(e.x, e.z) + 0.15, e.z, { n: 5, size: 0.7, spread: 0.6 }); } else if (e.kind === 'hit') { A.thud(); W.shake = 0.9; H.flash(msg('Ouch! {n}', 'Autsch! {n}', { n: e.n }), 'is-bad', 1.1); } else if (e.kind === 'gate') { A.slab(); H.flash('The gate is up! On!', 'is-good', 1.6); } else if (e.kind === 'out') { H.flash(msg('Out! +{n}', 'Draussen! +{n}', { n: e.n }), 'is-gold', 2.6); A.good(); }
   }
   /** Where Jöri knocks from, against where the camera looks (+ to the right) */
   side() { const g = this.game, w = g.w, n = NODES[g.way?.to || 'A'], x = g.way?.to === 'J' ? PILE.x : n[0], z = g.way?.to === 'J' ? PILE.z : n[1]; return wrapPi(this.world.cam.yaw - Math.atan2(x - w.x, z - w.z)); }
@@ -198,7 +195,6 @@ export class TourView {
     A.drip(dt); A.loop('hum', 0.05);
     if (!up && moving > 0.8 && depthAt(g) > 0.08 && (this.stepT -= dt * moving) < 0) { this.stepT = 1.7; A.splash(0.12 + 0.12 * depthAt(g)); }
     this.pingT = Math.max(0, this.pingT - dt); this.ping.classList.toggle('is-on', this.pingT > 0 && g.phase === 'search'); this.ping.style.opacity = this.pingT > 0 && g.phase === 'search' ? this.pingK : ''; if (this.pingT > 0) this.ping.style.transform = `rotate(${this.side()}rad)`;
-    this.nearT = Math.max(0, this.nearT - dt); this.near.classList.toggle('is-on', this.nearT > 0 && g.phase === 'search');
     this.prompt(g);
     this.hud.update(dt, { points: tourPoints(g), rows: { water: { f: clamp((g.water + 0.5) / 1.6, 0, 1), text: `${Math.round(Math.max(0, g.water + 0.5) * 100)} cm`, hidden: up || g.phase === 'escape' }, near: g.phase === 'escape' ? { f: clamp((g.escS - g.flood) / 16, 0, 1), text: `${Math.max(0, Math.round(g.escS - g.flood))} m`, label: 'Water behind', low: g.escS - g.flood < 5 } : { f: g.loud, text: '', label: 'Knocking', hidden: g.phase !== 'search' } } });
   }
@@ -251,18 +247,14 @@ export class TourView {
       W.shake = Math.max(W.shake, clamp(0.55 - (g.escS - F) * 0.03, 0.12, 0.5));
     } else for (let i = 0; i < 7; i++) { const k = -1.62 + i * 0.54; this.rope.add(p.x - p.tz * k, y, p.z + p.tx * k, { ry: a, s: [9, 3.3, 3], tint: 0xa8713c }); }
   }
-  /** The big word in the middle, the bar of what is being pulled or cranked */
+  /** The one thing to do now, the bar of what is being pulled or cranked */
   prompt(g) {
     let c = null, bar = -1;
-    if (g.phase === 'bridge') c = g.grab !== null ? ['✊', 'Hold on!', '#ffd45e', true] : ['▲', 'Run!', '#ff8f6a', true];
-    else if (g.phase === 'free' && g.at) { const calm = g.creak.mode === 'calm'; c = calm ? ['✊', 'Hold: pull', '#8df0b4', false] : ['✋', 'Let go!', '#ff5a4a', true]; bar = g.rocks[g.rock] ?? -1; } else if (g.at === 'gate') { c = ['↻', 'Hold: crank', '#ffd45e', true]; bar = g.gate; } else if (g.striking) c = ['⚒', 'Strike!', '#ffd45e', true];
-    const on = !!c && live(this.run); this.cue.classList.toggle('is-on', on); this.pull.hidden = !on || bar < 0;
-    if (!on) return;
-    if (this.sign.textContent !== c[0]) this.sign.textContent = c[0];
-    const w = t(c[1]); if (this.word.textContent !== w) this.word.textContent = w;
-    this.cue.style.setProperty('--c', c[2]); this.pull.style.setProperty('--c', c[2]); this.cue.classList.toggle('is-now', c[3]); if (bar >= 0) this.pullB.style.width = `${bar * 100}%`;
+    if (g.phase === 'bridge') c = g.grab !== null ? ['↧', 'Hold on!', 'gold', true] : ['▲', 'Run!', 'warn', true];
+    else if (g.phase === 'free' && g.at) { const calm = g.creak.mode === 'calm'; c = calm ? ['↧', 'Hold: pull', 'ok', false] : ['✕', 'Let go!', 'bad', true]; bar = g.rocks[g.rock] ?? -1; } else if (g.at === 'gate') { c = ['↻', 'Hold: crank', 'gold', true]; bar = g.gate; } else if (g.striking) c = ['⚒', 'Strike!', 'gold', true];
+    if (c && live(this.run)) this.cue.show(c[0], c[1], c[2], { now: c[3], bar: bar < 0 ? null : bar }); else this.cue.hide();
   }
-  leave() { this.hud.root.remove(); for (const n of [this.ping, this.near, this.cue, this.pull]) n.remove(); this.talk.show(null); this.talk.ask(null); this.world.leave(); this.audio.quiet(); }
+  leave() { this.hud.root.remove(); this.ping.remove(); this.cue.remove(); this.talk.show(null); this.talk.ask(null); this.world.leave(); this.audio.quiet(); }
 }
 const J0 = { x: PILE.x, y: 0.35, z: PILE.z + 0.4 };
 

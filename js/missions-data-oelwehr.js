@@ -295,7 +295,7 @@ const share100 = (g, v) => pct((100 * v) / OIL.n);
 export function lakeHint(g) {
   if (g.phase === 'boat') {
     if (g.t < 5) return 'Round the slick: it drifts south, towards the Strandbad';
-    return g.ducks.some((d) => !d.oiled && g.blobs.some((b) => b.on && !b.lost && Math.hypot(b.x - d.x, b.z - d.z) < 8)) ? 'The ducks lie in the oil\'s way: sound the horn (H)' : 'E: start buoy over board, a little way off the oil\'s edge';
+    return g.ducks.some((d) => !d.oiled && g.blobs.some((b) => b.on && !b.lost && Math.hypot(b.x - d.x, b.z - d.z) < 8)) ? msg('The ducks lie in the oil\'s way: sound the horn (B)', 'Die Enten liegen dem Öl im Weg: Gib Horn (B)') : 'E: start buoy over board, a little way off the oil\'s edge';
   }
   if (g.phase === 'tow') {
     if (g.slipping) return 'Too fast: the oil slips under the boom. Slow down!';
@@ -311,7 +311,7 @@ export function lakeHint(g) {
 const OELWEHR_MISSION = {
   id: 'feuerwehr-oelsperre',
   title: 'Oil on the Davosersee',
-  intro: 'A summer\'s afternoon, and a film of oil drifts before the north wind towards the Strandbad; nobody knows yet where it comes from. The fire brigade\'s workboat lies at the boathouse. Set the start buoy over board (E), run the boom off the reel round the slick and hook it on at the buoy again, before its 176 metres are at an end. Pulled fast against the oil, the boom lets it slip under: there go slowly. Drive the ducks out of its way with the horn (H). Then you steer the skimmer inside the ring and pump with Space: where the film is dark it draws oil, where it is thin only water, and the tank is soon full.',
+  intro: msg('A summer\'s afternoon, and a film of oil drifts before the north wind towards the Strandbad; nobody knows yet where it comes from. The fire brigade\'s workboat lies at the boathouse. Set the start buoy over board (E), run the boom off the reel round the slick and hook it on at the buoy again, before its 176 metres are at an end. Pulled fast against the oil, the boom lets it slip under: there go slowly. Drive the ducks out of its way with the horn (B). Then you steer the skimmer inside the ring and pump with Space: where the film is dark it draws oil, where it is thin only water, and the tank is soon full.', 'Ein Sommernachmittag, und ein Ölfilm treibt vor dem Nordwind aufs Strandbad zu; woher er kommt, weiss noch niemand. Das Arbeitsboot der Feuerwehr liegt beim Bootshaus. Setz die Startboje über Bord (E), leg die Ölsperre von der Rolle rund um den Teppich und häng sie an der Boje wieder ein, bevor ihre 176 Meter zu Ende sind. Zu schnell gegen das Öl gezogen, lässt die Sperre es unten durch: dort langsam fahren. Vertreib die Enten mit dem Horn aus seinem Weg (B). Dann steuerst du den Skimmer im Ring und pumpst mit der Leertaste: Wo der Film dunkel ist, saugt er Öl, wo er dünn ist, nur Wasser, und der Tank ist bald voll.'),
   mode: 'person',
   season: 'summer',
   time: 'midday',

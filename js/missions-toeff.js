@@ -25,6 +25,7 @@ import { CARE, CARE_TASKS, CRASH, KAPO, LANE, REGA, SPITAL_PAD, SPOTS, STOPS, on
 //   kapoCrash    the patrol car (js/police-kit.js); the officer on foot with triangles and cones; the one lane seen from the
 //                slope above, the cars (js/mission-cars.js), the emergency doctor, the Rega flown by script, the stretcher
 // Everything is built for the run and goes with it.
+// (hud-kit)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -162,7 +163,7 @@ const regaCrash = {
     w.bar = handBar(run); w.toast = createToast(run); w.badges = new Badges(run);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space' || e.code === 'KeyE') w.key.hold = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.key.hold = w.btn.hold = false; });
-    run.actions([{ id: 'tf-hold', kind: 'hold', primary: true, label: () => (run.state?.game.care.task === 2 ? 'Lift!' : 'Pull steadily'), icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => stepId(run) === 'care' && (run.state?.game.care.task ?? 0) > 0, run: (on) => { w.btn.hold = on; } },
+    run.actions([{ id: 'tf-hold', role: 'act', kind: 'hold', label: () => (run.state?.game.care.task === 2 ? 'Lift!' : 'Pull steadily'), icon: 'i-hand', keyboard: false, when: () => stepId(run) === 'care' && (run.state?.game.care.task ?? 0) > 0, run: (on) => { w.btn.hold = on; } },
       { kind: 'hint', kbd: ['A', 'D'], label: 'Hold still', when: () => stepId(run) === 'care' && run.state?.game.care.task === 0 },
       { kind: 'hint', kbd: ['W', 'A', 'D'], label: 'walk', when: () => stepId(run) === 'carry' }], { replace: () => live(run) && ['care', 'carry'].includes(stepId(run)) });
     run.cleanups.push(() => { cm.personDriver = null; });
@@ -408,7 +409,7 @@ const kapoCrash = {
     run.actions([
       blueAction(run, () => run.index < 2),
       { id: 'kc-up', primary: true, label: () => (run.state?.game.go.up ? 'Stop Davos' : 'Davos: go'), icon: 'i-hand', keys: ['KeyA'], kbd: ['A'], keyboard: false, pad: 'x', when: () => stepId(run) === 'traffic', state: () => !!run.state?.game.go.up, run: () => { w.press.up = true; } },
-      { id: 'kc-whistle', primary: true, label: 'Whistle', icon: 'i-sound', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', when: () => stepId(run) === 'traffic', run: () => { w.press.whistle = true; } },
+      { id: 'kc-whistle', role: 'act', label: 'Whistle', icon: 'i-sound', keyboard: false, when: () => stepId(run) === 'traffic', run: () => { w.press.whistle = true; } },
       { id: 'kc-down', primary: true, label: () => (run.state?.game.go.down ? 'Stop the pass' : 'Pass: go'), icon: 'i-hand', keys: ['KeyD'], kbd: ['D'], keyboard: false, pad: 'b', when: () => stepId(run) === 'traffic', state: () => !!run.state?.game.go.down, run: () => { w.press.down = true; } }
     ], { replace: false });
     run.cleanups.push(() => { cm.personDriver = null; });
