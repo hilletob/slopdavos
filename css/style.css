@@ -2111,6 +2111,7 @@ body.touch-enabled .mission-list li.mission-row .mission-row-actions .mission-ro
 .mission-split-lap { color: var(--text-3); }
 
 /* The overlays: the intro, the finish, the list */
+.mission-hud [hidden],
 .mission [hidden],
 .mission-overlay[hidden] { display: none !important; }
 
@@ -2383,7 +2384,8 @@ body.touch-enabled .mission-list li.mission-row .mission-row-actions .mission-ro
 /* Phones: the strip is the top line's left part, the clock, the step in two lines at most and the way there; a tap opens
    the missions. The hint stands under it until it has been read (js/missions.js is-read). The title, the best time, the
    step's text and the splits stay in the start and finish dialogs */
-.is-compact .mission-hud { display: flex; flex-direction: column; gap: 6px; margin-right: calc(var(--bar-w) + 6px); min-height: var(--bar-h); }
+.mission-hud { display: flex; flex-direction: column; gap: 6px; }
+.is-compact .mission-hud { margin-right: calc(var(--bar-w) + 6px); min-height: var(--bar-h); }
 .is-compact.is-short .mission-hud { margin-right: 0; }
 .is-compact .mission {
   grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 9px; row-gap: 0;
@@ -2397,14 +2399,13 @@ body.touch-enabled .mission-list li.mission-row .mission-row-actions .mission-ro
 .is-compact .mission-arrow { width: 16px; height: 16px; }
 .is-compact .mission > .mission-bar { grid-area: auto; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; }
 .is-compact .mission-bar[hidden], .is-compact .mission-nav[hidden] { display: none; }
-.is-compact .mission > .mission-hint {
-  grid-area: auto; position: absolute; left: 0; top: calc(100% + 6px); width: max-content; max-width: calc(100vw - 2 * var(--edge)); padding: 6px 10px; border-radius: 10px;
-  font-size: var(--t-2); color: var(--text); background: var(--glass-strong); box-shadow: inset 2.5px 0 0 var(--taxi); pointer-events: none;
+/* (under the strip and as wide as the screen: past the toolbar's end) */
+.is-compact .mission-hint {
+  align-self: flex-start; width: max-content; max-width: calc(100vw - 2 * var(--edge)); margin-right: calc(-1 * var(--bar-w) - 6px); padding: 6px 10px; border-radius: 10px;
+  font-size: var(--t-2); line-height: 1.25; color: var(--text); background: var(--glass-strong); box-shadow: inset 2.5px 0 0 var(--taxi);
 }
-.is-compact.is-short .mission > .mission-hint { max-width: 300px; }
-.is-compact .mission > .mission-hint.is-read, .is-compact .mission > .mission-hint[hidden] { display: none; }
-/* (while the hint stands, what comes under the strip makes room for it) */
-.is-compact .mission-hud:has(.mission-hint:not([hidden], .is-read)) { margin-bottom: 38px; }
+.is-compact.is-short .mission-hint { max-width: 300px; margin-right: 0; }
+.is-compact .mission-hint.is-read { display: none; }
 /* (during a mission the touch hint gives way to the mission strip) */
 body:has(#mission-hud) .touch-look-hint, body:has(.side-job:not([hidden])) .touch-look-hint { display: none; }
 /* A mission's own controls in charge (a bar, a dartboard, a cockpit: ownControls(run), js/missions.js): no walking

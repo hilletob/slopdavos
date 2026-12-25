@@ -65,6 +65,8 @@ const [{ setLocalizedText, setTextDress, getLanguage, t }, { actions, bindKeyboa
   import('../../js/town-map.js'), import('../../js/missions.js'), import('../../js/game-clock.js'), import('../../js/hud-dialogs.js'), import('../../js/hud-radio.js'), import('../../js/car-radio.js'), import('../../js/mission-windows.js'), import('../../js/hud-size.js')
 ]);
 
+await import('../../js/event-sets.js').catch((e) => errors.push(String(e.stack || e))); // (the WEF's people wear what the events' modules bring)
+
 const NOTHING = () => undefined;
 /** Something the missions talk to that is not there: what `own` has, else a function that does nothing */
 const deaf = (own = {}) => new Proxy(own, { get: (o, k) => (k in o ? o[k] : typeof k === 'symbol' || k === 'then' ? undefined : NOTHING), has: () => true });

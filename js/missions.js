@@ -643,8 +643,8 @@ class MissionRun {
     arrow.append(path);
     this.ui.arrow = arrow;
     this.ui.nav.append(arrow, this.ui.dist);
-    panel.append(head, this.ui.clock, step, this.ui.text, this.ui.bar, this.ui.nav, this.ui.hint, this.ui.splits, menu);
-    hud.append(panel);
+    panel.append(head, this.ui.clock, step, this.ui.text, this.ui.bar, this.ui.nav, this.ui.splits, menu);
+    hud.append(panel, this.ui.hint);
     place('top', hud, 'strip'); // (js/hud-kit.js: the mission's own panel stands under it)
     // (a phone has no room for the "Missions" button: the strip itself opens the list, css/hud.css)
     panel.addEventListener('click', (e) => { if (isCompact() && !e.target.closest('button')) this.hooks.missions?.showList(); });

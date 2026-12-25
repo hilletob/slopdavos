@@ -5,7 +5,7 @@
 export const LIMITS = { text: 11, tap: 44, covered: 0.24, centre: 0.06 };
 const CELL = 6; // px: the grid the covered area is counted on
 /** The part of the picture that is kept free: the road, the figure, what one aims at (shares of width and height) */
-export const centreOf = (w, h) => (h > w ? { x0: 0.08, x1: 0.92, y0: 0.3, y1: 0.6 } : { x0: 0.3, x1: 0.7, y0: 0.24, y1: 0.7 });
+export const centreOf = (w, h) => (h > w ? { x0: 0.08, x1: 0.92, y0: 0.3, y1: 0.6 } : h <= 500 ? { x0: 0.42, x1: 0.72, y0: 0.24, y1: 0.7 } : { x0: 0.3, x1: 0.7, y0: 0.24, y1: 0.7 }); // (held across, the left third is the displays')
 export const KEY_WORDS = /\b(Space|Leertaste|Shift|Umschalt|Enter|Esc)\b|[[(]([A-Z]|[A-Z]\/[A-Z])[\])]|\b[WASDQEFK]\/[WASDQEFK]\b|\bTaste [A-Z]\b|\b(press|hold|halte?n?) [A-Z]\b/;
 
 const nameOf = (e) => (e.id ? `#${e.id}` : `${e.tagName.toLowerCase()}${e.classList.length ? `.${[...e.classList].filter((c) => !/^(is|has)-/.test(c)).slice(0, 2).join('.')}` : ''}`);
