@@ -5,15 +5,19 @@ import { t as tr } from './i18n.js';
 import { logoImage, drawLogo } from './logos.js';
 import { pointAt, riderSpeed } from './missions-data-snow.js';
 import { runHeading } from './missions-data-sledge.js';
-import { sledgeSetup, sledgeMount, sledgeUnmount, sledgeUpdate, sledgeAfter, sledgeToast } from './missions-sledge.js';
+import { sledgeSetup, sledgeMount, sledgeUnmount, sledgeUpdate, sledgeAfter } from './missions-sledge.js';
 import { el, live, swallow, blip, makeCrowd, poseCrowd } from './missions-gastro.js';
 import {
   STIR, stirPoint, stirLift, stirGauge, fondueStir, flaemmliParams, createTipsy, tipsyInput, tipsyRoll, driftInput, assistInput, effectWord, passShortcut,
   schlittelCourse, schlittelHeight, SCHLITTEL_START_S, SCHLITTEL_TRACK, SCHLITTEL_SNOW, LANE, KONGRESS_DOOR, SCHATZALP_ARRIVAL, FONDUE_TABLE
 } from './missions-data-fondue.js';
 import { DRIFT } from './missions-data-sledge.js';
+import { styleOnce } from './missions-blaulicht.js';
+import { dockPanel, hudSay } from './hud-kit.js';
+import { msg } from './messages.js';
 
 // js/missions-fondue.js
+// (hud-kit)
 // The runtime of the Drupal Mountain Camp's Fondue Night (js/missions-data-fondue.js has its definition and the pure
 // logic; js/missions.js takes FONDUE_FEATURES into its FEATURES):
 //   fondueNight — the camp's banner on the Kongresszentrum's south front and two flags at its entrance, a few of the
@@ -22,7 +26,7 @@ import { DRIFT } from './missions-data-sledge.js';
 //                 stroke handed to stirPoint); the cut to the top of the sled run and the ride on the horn sledge of
 //                 js/missions-sledge.js (sledgeSetup / sledgeMount): the run's packed snow drawn as one smooth ribbon on
 //                 the height the sledge rides, torches along it, the shortcuts' flags, tracks and snow walls; the drift's
-//                 charge on the HUD's meter; a camera that follows the sledge's own track (never into the slope or the
+//                 charge over the hands; a camera that follows the sledge's own track (never into the slope or the
 //                 trees beside it); after a Flämmli with effect, late horns and a swaying view.
 //   flaemmli    — the Flämmli itself is js/missions-gastro.js's (the Rot Liechtli's game, one round in the Stübli).
 // Everything is built for the run and goes with its group and its cleanups: nothing of it stays at the Kongress.
@@ -35,23 +39,14 @@ const PW = 420, PH = 420, POT = { x: 210, y: 204, r: 166 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const stage = (run) => run.def.objectives[run.index]?.id;
 
+// (the pot: a canvas over the picture with a line above it; the words over a cut)
 const STYLE = `
-.fd-game{position:fixed;inset:0;z-index:38;display:flex;align-items:flex-start;justify-content:center;padding-top:196px;box-sizing:border-box;background:rgba(6,8,14,.45);font-family:Inter,system-ui,sans-serif;color:#fff}
-.fd-game[hidden],.fd-veil[hidden]{display:none!important}
-.fd-box{display:flex;flex-direction:column;gap:8px;align-items:center;max-width:calc(100vw - 16px)}
-.fd-card{background:rgba(10,12,20,.8);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:8px 14px;font-size:13px;font-weight:600;text-align:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);max-width:420px;box-sizing:border-box}
-.fd-card b{font-size:18px}
-.fd-game canvas{border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.5);touch-action:none;max-width:calc(100vw - 16px);background:#2a1b12;cursor:crosshair}
-.fd-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-.fd-btn{border:0;border-radius:999px;min-height:54px;padding:12px 22px;font:800 16px Inter,system-ui,sans-serif;color:#fff;background:linear-gradient(180deg,#ffb84f,#e0761c);box-shadow:0 6px 18px rgba(224,118,28,.4);touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
-.fd-btn.sec{background:linear-gradient(180deg,#2c8fd0,${BLUE});box-shadow:0 6px 18px rgba(6,120,190,.4)}
-.fd-btn:active{filter:brightness(1.2);transform:scale(.97)}
-.fd-btn kbd{font:700 12px Inter,system-ui,sans-serif;opacity:.8;margin-left:8px;padding:2px 6px;border:1px solid rgba(255,255,255,.5);border-radius:5px}
-body.touch-enabled .fd-btn kbd{display:none}
-.fd-veil{position:fixed;inset:0;z-index:37;background:#05070c;opacity:0;transition:opacity .6s;pointer-events:none;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;font:800 22px/1.3 Inter,system-ui,sans-serif;color:#fff;text-align:center}
-.fd-veil.on{opacity:1}
-body.fd-hold #touch-controls{display:none!important}
-@media (max-height:500px){.fd-game{padding-top:8px}}
+.fd-game { position: fixed; inset: 0; z-index: var(--z-room); display: flex; align-items: center; justify-content: center; padding: 70px 8px 8px; box-sizing: border-box; background: rgba(6, 8, 14, 0.45); } .fd-game[hidden] { display: none; }
+.fd-box { display: flex; flex-direction: column; gap: 8px; align-items: center; max-width: 100%; } .fd-card { max-width: 420px; box-sizing: border-box; text-align: center; } .fd-card b { font-size: var(--t-4); font-weight: 700; }
+.fd-game canvas { border-radius: var(--r-panel); touch-action: none; max-width: 100%; cursor: crosshair; }
+.fd-veil { position: fixed; inset: 0; z-index: calc(var(--z-room) - 1); background: #05070c; opacity: 0; transition: opacity 0.6s; pointer-events: none; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; font-size: var(--t-4); font-weight: 650; text-align: center; } .fd-veil[hidden] { display: none; } .fd-veil.on { opacity: 1; }
+body.fd-hold #touch-controls { display: none !important; }
+.is-compact .fd-game { padding-top: 150px; align-items: flex-start; } .is-compact.is-short .fd-game { padding: 8px; }
 `;
 
 // --- Small builders ---------------------------------------------------------------------------------------------------------
@@ -240,11 +235,11 @@ function drawPot(c, fd, g, now) {
   }
   // the count, the message of the last stroke
   c.textAlign = 'center';
-  c.font = '900 30px Inter, system-ui, sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(40,20,5,.7)'; c.lineWidth = 5;
+  c.font = '750 30px Inter, sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(40,20,5,.7)'; c.lineWidth = 5;
   const count = `${Math.min(g.eights, STIR.goal)}/${STIR.goal}`;
   c.strokeText(count, 44, 44); c.fillText(count, 44, 44);
   if (fd.pop && fd.pop.t > 0) {
-    c.font = '900 22px Inter, system-ui, sans-serif'; c.fillStyle = fd.pop.good ? '#ffe14f' : '#ff8f80';
+    c.font = '750 22px Inter, sans-serif'; c.fillStyle = fd.pop.good ? '#ffc21a' : '#ff7a6b';
     c.globalAlpha = Math.min(1, fd.pop.t * 2);
     c.strokeText(fd.pop.text, cx, 34, PW - 110); c.fillText(fd.pop.text, cx, 34, PW - 110);
     c.globalAlpha = 1;
@@ -252,9 +247,9 @@ function drawPot(c, fd, g, now) {
   // how close it is to catching
   const bx = 40, by = PH - 30, bw = PW - 80;
   c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.roundRect(bx, by, bw, 14, 7); c.fill();
-  c.fillStyle = g.burn > 0.75 ? '#ff4b3e' : g.burn > 0.5 ? '#ffc21a' : '#3fd66b';
+  c.fillStyle = g.burn > 0.75 ? '#ff7a6b' : g.burn > 0.5 ? '#ffc21a' : '#5ee08f';
   c.beginPath(); c.roundRect(bx, by, Math.max(14, bw * clamp(g.burn, 0, 1)), 14, 7); c.fill();
-  c.font = '700 12px Inter, system-ui, sans-serif'; c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(tr('creamy'), bx, by - 6);
+  c.font = '650 13px Inter, sans-serif'; c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(tr('creamy'), bx, by - 6);
   c.textAlign = 'right'; c.fillText(tr('catching'), bx + bw, by - 6);
 }
 // --- The run's snow, the shortcuts ---------------------------------------------------------------------------------------
@@ -430,16 +425,16 @@ const fondueNight = {
   // (js/missions.js hides the game's own controls while this is true: at the pot; the Flämmli has its own, js/missions-gastro.js)
   ownControls: (run) => !!run.fd?.potOpen,
   setup(run) {
-    const s = el('style'); s.textContent = STYLE; document.head.append(s);
-    run.cleanups.push(() => { s.remove(); document.body.classList.remove('fd-hold'); });
+    styleOnce('fondue-css', STYLE);
+    run.cleanups.push(() => { document.body.classList.remove('fd-hold'); });
     // the pot
     const game = el('div', 'fd-game'); game.hidden = true;
     const box = el('div', 'fd-box');
-    const info = el('div', 'fd-card');
+    const info = el('div', 'panel hud-panel fd-card');
     const canvas = el('canvas');
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     canvas.width = PW * dpr; canvas.height = PH * dpr;
-    const fit = () => { const ih = globalThis.innerHeight || 800, iw = globalThis.innerWidth || 800; canvas.style.width = `${Math.max(220, Math.min(PW, iw - 20, ih <= 500 ? ih - 70 : ih - 300))}px`; };
+    const fit = () => { const ih = globalThis.innerHeight || 800, iw = globalThis.innerWidth || 800; canvas.style.width = `${Math.max(220, Math.min(PW, iw - 20, ih <= 500 ? ih - 70 : ih - 230))}px`; };
     fit();
     run.listen(window, 'resize', fit);
     const c2 = canvas.getContext('2d'); c2.scale(dpr, dpr);
@@ -450,7 +445,7 @@ const fondueNight = {
     run.cleanups.push(() => { game.remove(); veil.remove(); });
 
     const fd = run.fd = {
-      game, info, canvas, ctx: c2, veil,
+      game, info, canvas, ctx: c2, veil, drift: dockPanel(run, { rows: [{ id: 'drift', label: 'Drift' }], hidden: true }),
       potOpen: false, held: false, down: false, fork: null, trail: [], pop: null, seq: 0, clock: 0,
       cut: null, tipsy: null, rideT: 0, rolled: 0,
       trail3: [], camOn: false, camPos: new THREE.Vector3(), camWant: new THREE.Vector3(), camLook: new THREE.Vector3(),
@@ -497,16 +492,16 @@ const fondueNight = {
     const S = run.sl, st = run.state;
     if (ev === 'boost') {
       const n = sl.boostLevel;
-      sledgeToast(S.hud, tr(['Drift boost!', 'Big drift boost!', 'Mega drift boost!'][n - 1]), ['#7fd6ff', '#5ab8ff', '#b88cff'][n - 1], 1.1);
+      hudSay(['Drift boost!', 'Big drift boost!', 'Mega drift boost!'][n - 1], ['ok', 'ok', 'gold'][n - 1], 1.1);
       blip(run, 'good');
       return true;
     }
-    if (ev === 'spun') { sledgeToast(S.hud, tr('Spun round: no boost'), '#ffd27a', 1.2); return true; }
+    if (ev === 'spun') { hudSay('Spun round: no boost', 'warn', 1.2); return true; }
     if (ev === 'drift' || ev === 'straight' || ev === 'lane' || ev === 'wall') return true;
-    if (ev === 'edge') { sledgeToast(S.hud, tr('Deep snow!'), '#ffd27a', 0.8); return true; }
+    if (ev === 'edge') { hudSay('Deep snow!', 'warn', 0.8); return true; }
     if (ev === 'shortcut') {
       if (st && sl.lastLane) passShortcut(st, sl.lastLane.s1);
-      sledgeToast(S.hud, tr('Shortcut!'), '#7dff9a', 1.2);
+      hudSay('Shortcut!', 'ok', 1.2);
       blip(run, 'good');
       return true;
     }
@@ -602,7 +597,7 @@ const fondueNight = {
         st.riding = true;
         fd.rideT = 0;
         fd.trail3.length = 0; fd.camOn = false;
-        sledgeToast(S.hud, tr(k >= 0.45 ? 'The valley sways: steer early!' : 'W to go: the sledge keeps to the run by itself'), '#ffd27a', 3);
+        hudSay(k >= 0.45 ? 'The valley sways: steer early!' : msg('Off you go (W): the sledge keeps to the run by itself', 'Fahr los (W): Der Schlitten hält sich von selbst an die Bahn'), 'gold', 3);
       });
     }
     if (st.riding) {
@@ -638,16 +633,10 @@ const fondueNight = {
       const cs = run.hooks.cameraSystem;
       if (cs?.activePresetId === 'chase' && !cs.isDragging && !(cs.userOrbitTimer > 0)) rideCamera(run, ctx.camera, dt);
       else fd.camOn = false;
-      // the drift's charge on the HUD's meter (where the tilt is otherwise)
-      const hud = S.hud;
-      if (sl.drift) {
-        const c = sl.drift.charge, lv = DRIFT.levels, level = c >= lv[2] ? 3 : c >= lv[1] ? 2 : c >= lv[0] ? 1 : 0;
-        hud.fill.style.width = `${Math.round(Math.min(1, c / lv[2]) * 100)}%`;
-        hud.fill.style.background = ['#9fb3c8', '#7fd6ff', '#5ab8ff', '#b88cff'][level];
-      }
-      const label = hud.box.children[1], want = tr(sl.drift ? 'Drift' : 'Tilt');
-      if (label && label.textContent !== want) label.textContent = want;
-    } else fd.camOn = false;
+      // the drift's charge, over the hands while one drifts
+      fd.drift.show(!!sl.drift);
+      if (sl.drift) { const c = sl.drift.charge, lv = DRIFT.levels; fd.drift.update({ rows: { drift: { f: c / lv[2], tone: c >= lv[2] ? 'gold' : c >= lv[1] ? 'ok' : c >= lv[0] ? 'info' : '' } } }); }
+    } else { fd.camOn = false; fd.drift.show(false); }
     // after a Flämmli with effect the view sways (after the camera is placed for the frame, as js/missions-fx.js's shake)
     if (fd.tipsy && st?.riding && run.phase === 'running' && ctx.camera) {
       fd.rolled = tipsyRoll(fd.rideT, fd.tipsy.k) * Math.min(1, fd.rideT / 2);
