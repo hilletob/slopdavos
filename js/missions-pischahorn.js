@@ -330,7 +330,8 @@ function board(run) {
     if (run.disposed || !live(run)) return;
     if (!line) { advance(g); settlePlan(g); arrive(run); return; } // (no lift on the map: up all the same)
     lifts.board({ line, end: 'valley' }, { soon: true });
-    cm.liftPoser = (dt, person) => { person.rig.pose.fill(0); person.rig.placed = false; run.lastPos.copy(cm.entities.lift.position); inCabin(run, dt, lifts); }; // (the cabin brought down from up the line is no teleport)
+    cm.liftPoser = (dt, person) => { person.rig.pose.fill(0); person.rig.placed = false; run.lastPos.copy(cm.entities.lift.position); inCabin(run, dt, lifts); lookOn(run, lifts, cm); }; // (the cabin brought down from up the line is no teleport)
+    s.pace = 1; s.outside = null;
     run.hooks.selectMode('lift');
     recentre(run);
     advance(g);
@@ -348,6 +349,19 @@ function settle(run) {
   s.planGone = 4.5;
   run.hooks.actions?.notify();
 }
+/** How many times as fast as by itself with `left` s of it to go: quickly on the line, slowing down evenly from far off (5 m/s² at the
+ *  Pischabahn's 4.2 m/s) into the station, where it still rolls in twice as fast */
+export const rollIn = (left) => Math.max(2, Math.min(13, Math.sqrt(2.4 * Math.max(0, left))));
+/** The camera on the way: in the cabin with them until it is out of the hall, then, with a cut, behind it from outside. There it stays
+ *  to the end and sees it roll into the station, instead of going in through the cabin's back wall */
+function lookOn(run, lifts, cm) {
+  const s = run.tour, r = lifts.ride, at = lifts.seat(), e = cm.entities.lift;
+  if (!r || !at) return;
+  const outside = at.along > 16 || r.line.share(r.k, 'valley', 'top') > 0.5;
+  if (outside) { const k = ease(clamp((at.along - 14) / 45, 0, 1)); e.chaseDistance = 13.5 + 2.5 * k; e.chaseYaw = 0.35 * k; e.chaseHeight = 2.8; } else { e.chaseDistance = 2.4; e.chaseYaw = 0; }
+  if (s.outside !== null && s.outside !== outside) recentre(run);
+  s.outside = outside;
+}
 /** The way up: at its own pace while the plan is made, then on quickly; off at the top behind a fade */
 function ride(run, g, dt, cm) {
   const s = run.tour, lifts = cm.lifts, r = lifts?.ride;
@@ -355,7 +369,8 @@ function ride(run, g, dt, cm) {
   if (s.plan && g.plan.done && (s.planGone -= dt) <= 0) { s.plan.remove(); s.plan = null; }
   if (!r) { if (!s.boarding) { settle(run); arrive(run); } return; }
   const left = r.line.left(r.k, 'top');
-  lifts.hurry(left < 6 ? false : (g.plan.done && !s.plan) || g.t > 40 ? 13 : g.t > 5 ? 3 : false);
+  s.pace = Math.min(rollIn(left), (g.plan.done && !s.plan) || g.t > 40 ? 13 : g.t > 5 ? 3 : 1, s.pace + 5 * dt);
+  lifts.hurry(Math.round(s.pace));
   if (r.state !== 'there' && r.state !== 'off') return;
   if (g.t < 5 || s.boarding) return;
   if (!g.plan.done) settle(run);

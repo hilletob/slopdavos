@@ -7,7 +7,8 @@ import { msg } from './messages.js';
 // js/camper-sleep.js
 // Sleeping in a van with a pop-up roof (the VW T3 campers, the Kia PV5 camper): the rules and the words. The night passes
 // as a time-lapse, not as a jump: the traffic drives on, and camping wild is found out only if one of its patrol cars
-// really drives past in the dark and has the van in plain sight. On the campsites nobody minds; by day neither.
+// really drives past in the dark and has the van in plain sight. That costs once a night: with the fine paid one sleeps on, there
+// or anywhere else. On the campsites nobody minds; by day neither.
 // No three.js and no DOM (tests/camper-sleep.test.mjs); js/camper-sleep-world.js is the runtime.
 
 /** The paints of the VW T3s with a pop-up roof (js/vw-t3-body.js T3_LOOKS `camper`: the paint says which van it is) */
@@ -23,7 +24,7 @@ export const SLEEP = {
   rate: 30, longest: 22, // game minutes a second, or as many as it takes to be through in so many seconds
   sight: { sight: 60, near: 12, cone: 0.2 }, // how a patrol car driving past sees a van in the dark (js/police-watch.js witness)
   passing: 1, // m/s: it drives past, it does not just stand about
-  fine: 150, moveOn: 300 // Fr. at most; m round the spot they sent you away from, until the morning
+  fine: 150 // Fr. at most, once a night
 };
 
 /** The official pitches (OpenStreetMap; the one at the lake as js/seegalerie-lot.js lays it out). `ring` or `at` + `r`; `sign`: its board */
@@ -61,15 +62,16 @@ export const sleepTargets = (total) => ['morning', 'evening'].map((kind) => ({ k
 
 /**
  * A sleep from `from` to `to` at (x, z). step(dt, patrols, clear) → null | { type: 'found', by } | { type: 'morning' }; `total` is where the
- * clock stands. `patrols` () => [{ x, z, yaw, v }], `clear` as in js/police-watch.js: asked only in the dark, off the campsites.
+ * clock stands. `patrols` () => [{ x, z, yaw, v }], `clear` as in js/police-watch.js: asked only in the dark, off the campsites,
+ * and not once this night's fine is `paid`.
  */
-export function createSleep({ from, to, x, z, site = campsiteAt(x, z) }) {
+export function createSleep({ from, to, x, z, site = campsiteAt(x, z), paid = false }) {
   const rate = Math.max(SLEEP.rate, (to - from) / SLEEP.longest), me = { x, z };
   const s = {
-    total: from, to, site,
+    total: from, to, site, paid,
     step(dt, patrols, clear) {
       s.total = Math.min(to, s.total + rate * Math.min(dt, 0.1));
-      if (!site && isNight(s.total)) {
+      if (!site && !paid && isNight(s.total)) {
         const by = witness(patrols().filter((q) => q.v > SLEEP.passing), me, clear, SLEEP.sight);
         if (by) return { type: 'found', by };
       }
@@ -86,14 +88,15 @@ export const sleepLabel = () => msg('Sleep', 'Schlafen');
 export const wakeLabel = () => msg('Wake up', 'Aufwachen');
 export const bedText = () => msg('Bed under the pop-up roof', 'Bett unter dem Schlafdach');
 export const placeText = (site) => (site ? msg('Campsite: {name}', 'Campingplatz: {name}', { name: site.name }) : msg('Camping wild', 'Wildcampen'));
-export const ruleText = (site) => (site ? msg('You may stay the night here.', 'Hier darfst du über Nacht stehen.')
+export const ruleText = (site, paid = false) => (site ? msg('You may stay the night here.', 'Hier darfst du über Nacht stehen.')
+  : paid ? msg('The police have already been to see you tonight: until the morning nobody disturbs you.', 'Die Polizei war heute Nacht schon bei dir: Bis am Morgen stört dich niemand mehr.')
   : msg('Not allowed in Davos. If a patrol drives past at night and sees you, it costs up to {fr}.', 'In Davos verboten. Fährt nachts eine Streife vorbei und sieht dich, kostet das bis zu {fr}.', { fr: francsText(SLEEP.fine) }));
 export const untilText = ({ kind, total }) => (kind === 'morning' ? msg('Sleep until the morning ({time})', 'Bis am Morgen schlafen ({time})', { time: formatClock(total) })
   : msg('Lie down until the evening ({time})', 'Bis am Abend hinlegen ({time})', { time: formatClock(total) }));
-export const sentAwayText = () => msg('The police sent you away from here: drive on, or find a campsite.', 'Die Polizei hat dich hier weggeschickt: Fahr weiter oder such einen Campingplatz.');
+export const sleepOnText = ({ total }) => msg('Sleep on until the morning ({time})', 'Weiterschlafen bis am Morgen ({time})', { time: formatClock(total) });
 export const goodNightText = () => msg('Good night', 'Gute Nacht');
 export const morningText = () => msg('Slept well', 'Gut geschlafen');
-export const morningSubText = (site) => (site ? msg('Good morning from {name}', 'Guten Morgen, {name}', { name: site.name }) : msg('Nobody noticed you', 'Niemand hat dich bemerkt'));
+export const morningSubText = (site, paid = false) => (site ? msg('Good morning from {name}', 'Guten Morgen, {name}', { name: site.name }) : paid ? msg('Good morning', 'Guten Morgen') : msg('Nobody noticed you', 'Niemand hat dich bemerkt'));
 export const foundKicker = () => msg('Police · {what}', 'Polizei · {what}', { what: 'Davos' });
 export const foundTitle = () => msg('Knock, knock', 'Es klopft ans Fenster');
 export const foundText = (time) => msg('It is {time}. A patrol drove past and saw your van. Camping wild is not allowed in Davos.', 'Es ist {time}. Eine Streife ist vorbeigefahren und hat deinen Bus gesehen. Wildcampen ist in Davos verboten.', { time });

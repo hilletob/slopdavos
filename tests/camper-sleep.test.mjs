@@ -44,6 +44,13 @@ test('camping wild: undisturbed unless a patrol drives past in the dark and sees
   assert.equal(night({ patrols: () => [{ ...passing, yaw: Math.PI }] }).type, 'morning', 'driving away from it');
   assert.equal(night({ patrols: () => [{ ...passing, z: 2900 }] }).type, 'morning', 'too far off');
 });
+test('a fine is paid once a night: after it one sleeps on, whoever drives past', () => {
+  const f = night({ patrols: () => [passing] });
+  assert.equal(f.type, 'found');
+  const on = night({ from: f.total, patrols: () => [passing], paid: true });
+  assert.equal(on.type, 'morning');
+  assert.equal(on.total, at(2, 7));
+});
 test('nobody minds on a campsite, nor by day', () => {
   for (const s of CAMPSITES) {
     const m = s.ring ? middleOf(s) : { x: s.spots[0][0], z: s.spots[0][1] };

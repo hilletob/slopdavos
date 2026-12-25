@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-25',
     models: [
       {
+        id: 'pischa-top-hall',
+        title: { de: 'Pischabahn: Einfahrt in die Bergstation', en: 'Pischabahn: rolling into the top station' },
+        text: {
+          de: 'Die Kabine fuhr bisher durch die geschlossene Vorderwand der Halle, und auf dem Perron lag Schnee. Jetzt sind die beiden Fahrspuren offen, wie es das ansteigende Seil verlangt. In der Skitour aufs Pischahorn bremst die Kabine gleichmässig ab, und du siehst sie von aussen einfahren.',
+          en: 'The cabin used to pass through the closed front wall of the hall, and snow lay on the platform. Now both lanes are open, as the climbing rope needs them. On the ski tour to the Pischahorn the cabin slows down evenly, and you see it roll in from outside.'
+        }
+      },
+      {
         id: 'cockpit-navi', shots: ['cockpit-navi-suv'],
         title: { de: 'Cockpit: Navi mit der echten Karte, Radio mit dem Sender', en: 'Cockpit: the real map on the navigation, the station on the radio' },
         text: {

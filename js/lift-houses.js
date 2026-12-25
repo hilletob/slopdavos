@@ -5,6 +5,8 @@ import { KIND, Kit, STEEL, paint } from './lift-parts.js';
 import { bullwheel } from './lift-stations.js';
 import { jakobshornValley, jschalpTop, jschalpValley } from './jakobshornbahn.js';
 import { STRELABERG } from './lift-sites.js';
+import { BERGBAHNEN } from './bergbahnen-data.js';
+import { addStorey } from './terrain.js';
 import { QUALITY } from './quality.js';
 
 // js/lift-houses.js
@@ -51,6 +53,15 @@ for (const { osm } of Object.values(SITES)) {
 excludeBuildings([[-1364, -1255], [-1366, -1238], [-1363, -1238], [-1360, -1238], [-1357.5, -1238], [-1364, -1234], [-1361, -1234], [-1358, -1234], [-1361, -1230]].map(([x, z]) => ({ x, z, r: 2.6 })));
 // (and the block swissBUILDINGS3D has beside the Jakobshornbahn's footprint, where its wing stands: js/jakobshornbahn.js)
 excludeBuildings([-557.5, -553.5, -549.5].flatMap((x) => [444, 448, 452, 456, 460, 464].map((z) => ({ x, z, r: 2.6 }))));
+// (the ground behind the Pischabahn's top station is up to 0.6 m higher than its platforms: cut out inside the hall, whose lanes'
+// floor lies there instead, or the snow would lie on them)
+{
+  const s = BERGBAHNEN.ropeways.find((r) => r.name === 'Pischabahn')?.supports, a = s?.at(-1), b = s?.at(-2);
+  if (a) {
+    const l = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, at = (z) => [a.x - 0.3 * uz + ux * z, a.z + 0.3 * ux + uz * z], [p, q] = [at(-8.4), at(3)];
+    addStorey({ minX: a.x - 14, maxX: a.x + 14, minZ: a.z - 14, maxZ: a.z + 14, deck: () => NaN, floor: () => NaN, cuts: [{ ax: p[0], az: p[1], bx: q[0], bz: q[1], half: 8.4 }] });
+  }
+}
 
 // --- The pieces -----------------------------------------------------------------------------------------------------------------
 const lowest = (ground, x0, x1, z0, z1) => Math.min(...[[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, z1], [(x0 + x1) / 2, z0]].map(([x, z]) => ground(x, z)));
@@ -172,37 +183,42 @@ function rinerhornTop(t, { H, R, ground, near }) {
 /**
  * A hall open to the ropes, its roof running up to them and out over the mouth: x0..x1, z0 (the back) to z1 (the mouth's
  * foot), `over` how far the roof's edge leans out over the foot (or back from it), `yf` / `yb` the roof's height in front and behind, `floor` the
- * platforms', the walls' skin outside (`side`) and inside, `beam` the steelwork's paint
+ * platforms', the walls' skin outside (`side`) and inside, `beam` the steelwork's paint, `rise` what the rope climbs a metre on
+ * its way in (riseOf): a cabin hangs that much lower at the mouth, and its lane is open down to there
  */
-function tramHall(k, { x0, x1, z0, z1, over, yf, yb, floor, f, side, edge, inner, beam, roof, R, H, near, gallery = false }) {
+const riseOf = ({ node, next, sag }) => 4 * sag - (next.y - node.y) / (Math.hypot(next.x - node.x, next.z - node.z) || 1);
+/** m under the platforms the lanes' floor lies at z: below the cabin (3.4 m to its end) wherever it passes there */
+export const laneDepth = (rise, z) => (rise > 0 ? Math.max(0.6, rise * (z + 3.4) + 0.4) : 1.6);
+function tramHall(k, { rise, x0, x1, z0, z1, over, yf, yb, floor, f, side, edge, inner, beam, roof, R, H, near, gallery = false }) {
   const c = near ? 0 : 0.12, T = 0.45, zi = Math.max(z0 + 1, z1 - 15), X0 = x0 + c, X1 = x1 - c, plain = (m) => (near ? m : { ...m, k: 0 });
+  const lane = (z) => Math.max(f, floor - laneDepth(rise, z)), sill = lane(z1);
   const top = (z) => yb + ((yf - yb) * (z - z0)) / (z1 + over - z0) - c;
   const flank = (x, zb) => [[x, f, zb], [x, f, z1], [x, floor, z1], [x, yf + 0.26, z1 + over], [x, top(zb) + 0.26, zb]];
   const uvs = (P) => P.map(([, y, z]) => [z, y / 10]);
+  for (const [a, b] of [[z1 - c, 0], [0, Math.max(-3, zi)], [-3, zi - c]]) if (a > b) k.face([[x0 + T, lane(a), a], [x1 - T, lane(a), a], [x1 - T, lane(b), b], [x0 + T, lane(b), b]], black); // (the lanes' floor)
   let P = flank(X0, z0 + c); k.face(P, plain(side), uvs(P));
   P = flank(X1, z0 + c).reverse(); k.face(P, plain(side), uvs(P));
   wall(k, [X1, z0 + c], [X0, z0 + c], f, top(z0) + 0.26, plain(side));
   k.face([[X0 - 0.35, top(z0 - 0.4) + 0.3, z0 - 0.4], [X0 - 0.35, yf + 0.3 - c, z1 + over + 0.3 - c], [X1 + 0.35, yf + 0.3 - c, z1 + over + 0.3 - c], [X1 + 0.35, top(z0 - 0.4) + 0.3, z0 - 0.4]], plain(roof));
-  if (!near) { k.face([[X0, f, z1 - c], [X1, f, z1 - c], [X1, floor - 2.4, z1 - c], [X0, floor - 2.4, z1 - c]], edge); k.face([[X0, floor - 2.4, zi - c], [X1, floor - 2.4, zi - c], [X1, top(zi) - 0.2, zi - c], [X0, top(zi) - 0.2, zi - c]], black); return; } // (the dark at the back: the near shape's hall is open)
+  if (!near) { k.face([[X0, f, z1 - c], [X1, f, z1 - c], [X1, sill, z1 - c], [X0, sill, z1 - c]], edge); k.face([[X0, sill, zi - c], [X1, sill, zi - c], [X1, top(zi) - 0.2, zi - c], [X0, top(zi) - 0.2, zi - c]], black); return; } // (the dark at the back: the near shape's hall is open)
   // the walls' thickness round the mouth, their insides, the ceiling with its beams, the back in the dark
   for (const [a, b] of [[x0, x0 + T], [x1 - T, x1]]) { wall(k, [a, z1], [b, z1], f, floor, edge); k.face([[a, floor, z1], [b, floor, z1], [b, yf, z1 + over], [a, yf, z1 + over]], edge); }
   const lit = { ...inner, k: KIND.LIT };
   P = flank(x0 + T, zi).reverse(); k.face(P, lit, uvs(P)); P = flank(x1 - T, zi); k.face(P, lit, uvs(P));
-  wall(k, [x0 + T, z1], [x1 - T, z1], f, floor, edge);
+  wall(k, [x0 + T, z1], [x1 - T, z1], f, sill, edge); // (up to the lanes; the platforms' fronts stand above it)
   k.face([[x0, yf, z1 + over + 0.3], [x1, yf, z1 + over + 0.3], [x1, yf + 0.3, z1 + over + 0.3], [x0, yf + 0.3, z1 + over + 0.3]], edge);
   k.face([[x0, top(zi) - 0.05, zi], [x1, top(zi) - 0.05, zi], [x1, yf - 0.05, z1 + over + 0.3], [x0, yf - 0.05, z1 + over + 0.3]], paint(0x4c4034, 0.9, 0, KIND.LIT));
   k.face([[x0 + T, floor, zi], [x1 - T, floor, zi], [x1 - T, top(zi), zi], [x0 + T, top(zi), zi]], paint(0x26282a, 0.9, 0, KIND.LIT));
   for (let i = 0; i < 5; i++) { const z = zi + 1 + ((z1 + over - zi - 1.4) * i) / 4; k.box(x1 - x0 - 2 * T, 0.45, 0.28, (x0 + x1) / 2, top(z) - 0.35, z, beam); }
   // the platforms between the cabins' lanes and beside them, with their rails; the tubes that lead the cabins in
-  k.face([[x0 + T, floor - 2.4, z1], [x1 - T, floor - 2.4, z1], [x1 - T, floor - 2.4, zi], [x0 + T, floor - 2.4, zi]], black);
-  const lane = 1.95, zp = z1 - 0.4;
-  for (const [a, b] of [[x0 + T, -R - lane], [-R + lane, R - lane], [R + lane, x1 - T]]) {
+  const half = 1.95, zp = z1 - 0.4;
+  for (const [a, b] of [[x0 + T, -R - half], [-R + half, R - half], [R + half, x1 - T]]) {
     if (b - a < 0.3) continue;
-    k.box(b - a, 0.3, zp - zi, (a + b) / 2, floor - 0.15, (zp + zi) / 2, concrete); k.box(b - a, 2.4, 0.3, (a + b) / 2, floor - 1.4, zp - 0.15, concrete);
+    k.box(b - a, 0.3, zp - zi, (a + b) / 2, floor - 0.15, (zp + zi) / 2, concrete); k.box(b - a, floor - sill, 0.3, (a + b) / 2, (floor + sill) / 2 - 0.2, zp - 0.15, concrete); wall(k, [a, z1], [b, z1], sill, floor, edge); k.face([[a, floor, z1], [b, floor, z1], [b, floor, zp], [a, floor, zp]], concrete);
     rail(k, [a + 0.1, floor, zp - 0.1], [b - 0.1, floor, zp - 0.1]);
   }
   for (const e of [-1, 1]) for (const s of [-1, 1]) {
-    const x = e * R + s * (lane - 0.12);
+    const x = e * R + s * (half - 0.12);
     k.tube([[x + s * 0.7, floor - 0.4, z1 + 2.6], [x + s * 0.25, floor + 1.2, z1 + 1.4], [x, floor + 1.6, z1 - 1], [x, floor + 1.6, z1 - 6]], 0.07, STEEL.white, { sides: 6, smooth: FINE ? 2 : 0 });
     for (const z of [z1 - 0.8, z1 - 4]) k.bar([x, floor - 0.1, z], [x, floor + 1.6, z], 0.09, 0.09, STEEL.white);
   }
@@ -227,7 +243,7 @@ function tramHall(k, { x0, x1, z0, z1, over, yf, yb, floor, f, side, edge, inner
 }
 function pischaValley(t, { H, R, ground, near }) {
   const k = new Kit(), x0 = -8.6, x1 = 7.3, z0 = -10.3, z1 = 6.8, floor = H - 8.7, f = lowest(ground, x0, x1, z0, z1) - 0.9;
-  tramHall(k, { x0, x1, z0, z1, over: -2.6, yf: 16.6, yb: 12.4, floor, f, side: concrete, edge: concrete, inner: paint(0x8f8d86, 0.95), beam: paint(0xb9cdcb, 0.5, 0.2), roof: snowed(0x5c5a56), R, H, near, gallery: true });
+  tramHall(k, { rise: riseOf(t), x0, x1, z0, z1, over: -2.6, yf: 16.6, yb: 12.4, floor, f, side: concrete, edge: concrete, inner: paint(0x8f8d86, 0.95), beam: paint(0xb9cdcb, 0.5, 0.2), roof: snowed(0x5c5a56), R, H, near, gallery: true });
   // the brown boards on the hall's flanks behind the concrete frame, the name on them
   const c = near ? 0.05 : -0.1, m = near ? larch : paint(0x9a5a2c, 0.85), top = (z) => 12.4 + ((16.6 - 12.4) * (z - z0)) / 14.5 - 0.25, B = (x, za, zb, y0) => [[x, y0, za], [x, y0, zb], [x, top(zb), zb], [x, top(za), za]];
   let P = B(x0 - c, z0, 0.4, 5.4); k.face(P, m, P.map(([, y, z]) => [z, y / 10])); P = B(x1 + c, z0, 0.4, 5.4).reverse(); k.face(P, m, P.map(([, y, z]) => [z, y / 10]));
@@ -245,7 +261,7 @@ function pischaValley(t, { H, R, ground, near }) {
 }
 function pischaTop(t, { H, R, ground, near }) {
   const k = new Kit(), brown = boards(0x54302a), x0 = -9.2, x1 = 8.6, z0 = -12, z1 = 6.6, floor = H - 8.7, f = lowest(ground, x0, x1, z0, z1) - 0.9, C = near ? 0 : 0.12;
-  tramHall(k, { x0, x1, z0, z1, over: 2.2, yf: 15.8, yb: 13.6, floor, f, side: brown, edge: paint(0x54302a, 0.7), inner: paint(0x5d6b6a, 0.8), beam: paint(0x2f7d84, 0.5, 0.2), roof: snowed(0x4e4a48), R, H, near });
+  tramHall(k, { rise: riseOf(t), x0, x1, z0, z1, over: 2.2, yf: 15.8, yb: 13.6, floor, f, side: brown, edge: paint(0x54302a, 0.7), inner: paint(0x5d6b6a, 0.8), beam: paint(0x2f7d84, 0.5, 0.2), roof: snowed(0x4e4a48), R, H, near });
   // the hall's concrete foot and the long restaurant wing on both sides, rubble under a band of windows
   const stone = paint(0x918d86, 0.95), wood = near ? umber : paint(0x5a3626, 0.85);
   for (const [a, b, zb, zf, h] of [[-19.8, x0, -26, 3.8, 5.4], [x1, 60.5, -20.4, 4.6, 6.6]]) {
@@ -253,18 +269,18 @@ function pischaTop(t, { H, R, ground, near }) {
     for (const [p, q] of [[[b, zb + C], [a + C, zb + C]], [[a + C, zb + C], [a + C, zf - C]], [[a + C, zf - C], [b - C, zf - C]], [[b - C, zf - C], [b - C, zb + C]]]) { wall(k, p, q, wf, y, stone); wall(k, p, q, y, h, wood); if (near) windows(k, p, q, 0.03, 0.97, Math.max(2, Math.round(Math.hypot(p[0] - q[0], p[1] - q[1]) / 3)), 2.2, 1.5, y + 0.7); }
     k.box(b - a + 1 - C, 0.4, zf - zb + 1 - C, (a + b) / 2, h + 0.2 - C, (zf + zb) / 2, near ? snowed(0x5c5a56) : paint(0x9b9a98, 0.8));
   }
-  if (near) { k.box(x1 - x0 + 0.1, floor - f - 2, 0.2, (x0 + x1) / 2, (floor + f) / 2 - 1, z1 + 0.05, stone); windows(k, [x1 + 0.05, z1], [x1 + 0.05, z0], 0.2, 0.9, 2, 1.1, 1.4, 9.4); windows(k, [x0 - 0.05, z0], [x0 - 0.05, z1], 0.1, 0.8, 2, 1.1, 1.4, 9.4); }
+  if (near) { const foot = Math.max(f + 0.2, floor - laneDepth(riseOf(t), z1) - 0.05); k.box(x1 - x0 + 0.1, foot - f, 0.2, (x0 + x1) / 2, (foot + f) / 2, z1 + 0.05, stone); windows(k, [x1 + 0.05, z1], [x1 + 0.05, z0], 0.2, 0.9, 2, 1.1, 1.4, 9.4); windows(k, [x0 - 0.05, z0], [x0 - 0.05, z1], 0.1, 0.8, 2, 1.1, 1.4, 9.4); }
   return k;
 }
 function huetteTop(t, { H, R, ground, near }) {
   const k = new Kit(), brown = boards(0x6f5038), x0 = -7.3, x1 = 7.3, z0 = -17.5, z1 = 12.2, f = lowest(ground, x0, x1, z0, z1) - 0.9;
-  tramHall(k, { x0, x1, z0, z1, over: 2.4, yf: 15.4, yb: 12.2, floor: H - 8.2, f, side: brown, edge: paint(0x6f5038, 0.7), inner: paint(0x6a6e70, 0.8), beam: STEEL.galv, roof: snowed(0x4e4a48), R, H, near });
+  tramHall(k, { rise: riseOf(t), x0, x1, z0, z1, over: 2.4, yf: 15.4, yb: 12.2, floor: H - 8.2, f, side: brown, edge: paint(0x6f5038, 0.7), inner: paint(0x6a6e70, 0.8), beam: STEEL.galv, roof: snowed(0x4e4a48), R, H, near });
   if (near) { windows(k, [x0 - 0.05, z0], [x0 - 0.05, z1], 0.06, 0.45, 4, 1.4, 1.2, 5.2); windows(k, [x1 + 0.05, z1], [x1 + 0.05, z0], 0.55, 0.94, 4, 1.4, 1.2, 5.2); k.tube([[2, 13, -10], [2, 21, -10]], [0.09, 0.04], STEEL.white, { sides: 6 }); }
   return k;
 }
 function gipfelTop(t, { H, R, ground, near }) {
   const k = new Kit(), dark = boards(0x3d2f29), x0 = -8.3, x1 = 8.3, z0 = -13.8, z1 = 6.4, f = lowest(ground, x0, x1, z0, z1) - 0.9;
-  tramHall(k, { x0, x1, z0, z1, over: 1.2, yf: 15.6, yb: 14.6, floor: H - 8.2, f, side: dark, edge: concrete, inner: paint(0x5d6062, 0.8), beam: STEEL.galv, roof: snowed(0x4e4a48), R, H, near });
+  tramHall(k, { rise: riseOf(t), x0, x1, z0, z1, over: 1.2, yf: 15.6, yb: 14.6, floor: H - 8.2, f, side: dark, edge: concrete, inner: paint(0x5d6062, 0.8), beam: STEEL.galv, roof: snowed(0x4e4a48), R, H, near });
   // the annex under its own roof, the masts
   const C = near ? 0 : 0.12, a = x1, b = 14.5, zb = -13.6, zf = -4, wf = Math.max(-9, lowest(ground, a, b, zb, zf) - 0.8), grey = near ? boards(0x8d8f90) : paint(0x8d8f90, 0.7);
   for (const [p, q] of [[[b - C, zb + C], [a, zb + C]], [[a, zf - C], [b - C, zf - C]], [[b - C, zf - C], [b - C, zb + C]]]) wall(k, p, q, wf, 7.5, grey);

@@ -9,7 +9,7 @@ import { el } from './dom.js';
 import { buildCamperRoof } from './camper-roof.js';
 import {
   CAMPSITES, SLEEP, bedText, camperHintSubText, camperHintText, campingFine, campsiteAt, createSleep, driveOnText, fineText, foundKicker, foundText, foundTitle, goodNightText,
-  isCamper, isNight, middleOf, morningSubText, morningText, placeText, ruleText, sentAwayText, sleepLabel, sleepTargets, untilText, wakeLabel
+  isCamper, isNight, middleOf, morningSubText, morningText, placeText, ruleText, sleepLabel, sleepOnText, sleepTargets, untilText, wakeLabel
 } from './camper-sleep.js';
 
 // js/camper-sleep-world.js
@@ -36,7 +36,8 @@ export function buildCamperSleep({ scene, controllerManager: cm, missions, mapSy
   const speed = () => Math.hypot(car.speed || 0, car.vx || 0, car.vz || 0);
   let sleep = null; // the sleep under way (createSleep)
   let found = null; // { t, car, fine, time }: they stand there, the knock comes
-  let sentAway = null; // { x, z, until }
+  let paidUntil = 0; // (the clock's total: they have been here tonight, until the morning they do not come again)
+  const paid = () => clock.total < paidUntil;
   let up = 0, want = 0, lightIn = 0, starting = null, ready = false;
   const roofs = {};
   let roof = null;
@@ -64,20 +65,19 @@ export function buildCamperSleep({ scene, controllerManager: cm, missions, mapSy
     buttons.replaceChildren(...list);
     if (!dialog.open) dialog.showModal();
   }
-  dialog.addEventListener('close', () => {
+  function dismiss() { // (they are done here)
     if (!found) return;
-    found.car.blue = false; // (they are done here)
+    found.car.blue = false;
     found = null;
     want = 0;
     actions.notify();
-  });
+  }
+  dialog.addEventListener('close', dismiss);
   function ask() {
     if (!canSleep()) return false;
     const { x, z } = car.position, site = campsiteAt(x, z);
-    if (sentAway && clock.total >= sentAway.until) sentAway = null;
-    const barred = !site && sentAway && Math.hypot(x - sentAway.x, z - sentAway.z) < SLEEP.moveOn;
-    show(car.label, bedText(), site ? 'own' : 'let', placeText(site), barred ? sentAwayText() : ruleText(site),
-      barred ? [] : sleepTargets(clock.total).map((q, i) => button(untilText(q), () => { dialog.close(); lieDown(q.total); }, i > 0)));
+    show(car.label, bedText(), site ? 'own' : 'let', placeText(site), ruleText(site, paid()),
+      sleepTargets(clock.total).map((q, i) => button(untilText(q), () => { dialog.close(); lieDown(q.total); }, i > 0)));
     return true;
   }
 
@@ -97,13 +97,12 @@ export function buildCamperSleep({ scene, controllerManager: cm, missions, mapSy
     cm.lightsOut = false;
     if (s) applyClock(true);
     want = 0;
-    if (type === 'morning') say(morningText(), morningSubText(s.site), 3600);
+    if (type === 'morning') say(morningText(), morningSubText(s.site, s.paid), 3600);
     actions.notify();
   }
   function caught(by) {
     const fine = campingFine(wallet.francs), time = formatClock(clock.total);
-    const { x, z } = car.position;
-    sentAway = { x, z, until: fastForwardTarget('morning', clock.total) };
+    paidUntil = fastForwardTarget('morning', clock.total);
     wake('found');
     want = 1; // (the roof stays up until they have had their say)
     if (fine) wallet.spend(fine);
@@ -185,7 +184,7 @@ export function buildCamperSleep({ scene, controllerManager: cm, missions, mapSy
     if ((sleep || starting) && (!inside || missions?.run || clock.held || speed() > SLEEP.away)) wake('early');
     if (starting && up >= 1) {
       const { x, z } = car.position;
-      sleep = createSleep({ from: clock.total, to: starting.to, x, z });
+      sleep = createSleep({ from: clock.total, to: starting.to, x, z, paid: paid() });
       starting = null;
     }
     if (sleep && !fastForward.running) { // (a midnight that changes the season or an event's set passes behind the veil)
@@ -198,7 +197,11 @@ export function buildCamperSleep({ scene, controllerManager: cm, missions, mapSy
     }
     if (found && !dialog.open) {
       found.t += dt;
-      if (found.t > KNOCK_S) show(foundKicker(), foundTitle(), 'sale', fineText(found.fine), foundText(found.time), [button(driveOnText(), () => dialog.close())]);
+      if (found.t > KNOCK_S) show(foundKicker(), foundTitle(), 'sale', fineText(found.fine), foundText(found.time), [
+        // (dismissed at once: the dialog's own close event comes only after lieDown() has asked whether one can)
+        button(sleepOnText({ total: paidUntil }), () => { dialog.close(); dismiss(); lieDown(paidUntil); }),
+        button(driveOnText(), () => dialog.close(), true)
+      ]);
     }
     stepRoof(dt);
     const now = canSleep();

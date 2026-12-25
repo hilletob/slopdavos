@@ -166,3 +166,15 @@ test('lost far off the line, the tour brings one back', () => {
   stepTour(g, {}, DT);
   assert.ok(kinds(g).includes('lost') && dist(g.sk, upAt(g.s)) < 60);
 });
+
+test('the Pischabahn rolls in: no jump of the pace, never standing still, and the hall leaves its lanes open', async () => {
+  await import('./helpers/dom-stub.mjs');
+  const { rollIn } = await import('../js/missions-pischahorn.js'), { laneDepth } = await import('../js/lift-houses.js');
+  assert.equal(rollIn(400), 13);
+  assert.equal(rollIn(0), 2);
+  for (let left = 0; left < 120; left += 0.25) assert.ok(rollIn(left + 0.25) >= rollIn(left));
+  // (from the full pace down on the way that is left at 4.2 m/s, never harder than 5.5 m/s²)
+  for (let left = 3; left < 70; left += 1) { const v = (l) => 4.2 * rollIn(l), a = (v(left + 0.5) ** 2 - v(left) ** 2) / (2 * 0.5 * 4.2); assert.ok(a < 5.5, `${left}: ${a}`); }
+  // (a cabin 6 m long, its floor 0.1 m over the platforms where it stops, hanging lower the farther out: clear of the lane's floor)
+  for (const rise of [0.28, 0.34, 0.45]) for (let c = 0; c < 12; c += 0.5) for (let z = c - 3; z <= c + 3; z += 0.5) assert.ok(0.1 - rise * c > -laneDepth(rise, z), `${rise} ${c} ${z}`);
+});
