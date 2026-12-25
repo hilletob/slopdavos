@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 import { el } from './dom.js';
 
 // js/missions-raclette.js
+// (hud-kit)
 // The runtime of the raclette counter (js/missions-data-raclette.js has the rules): the grill with its two glowing places, the
 // three half wheels whose faces melt, bubble and brown, the knife and the plate in the player's hands, the guests across
 // the counter (js/mission-counter.js). Built when one steps in, gone with the run.
@@ -105,15 +106,16 @@ function buildShop(group, P) {
   P.smoke = [0, 1, 2].map(() => { const h = glow(0.4, 0.5, 0x8d8a86, 0); group.add(h); return h; });
 }
 
+// (at each wheel how far its face is, at the knife how big the portion gets: instruments in the picture, the panel is the kit's)
 const CSS = `
-.rcl-g { position: absolute; left: 0; top: 0; width: 132px; padding: 6px 8px 8px; border-radius: 12px; background: rgba(14, 15, 20, 0.76); color: #fff; font: 700 13px/1.1 system-ui, sans-serif; pointer-events: none; box-sizing: border-box; border: 2px solid transparent; will-change: transform; }
-.rcl-g[hidden], .rcl-k[hidden] { display: none; } .rcl-g.is-at { border-color: #ffd45e; background: rgba(38, 30, 12, 0.88); }
-.rcl-g > div { display: flex; align-items: center; gap: 6px; } .rcl-g kbd { font: 800 11px/16px system-ui, sans-serif; width: 16px; height: 16px; border-radius: 4px; text-align: center; background: rgba(255, 255, 255, 0.2); } .rcl-g u { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff; } .rcl-g small { margin-left: auto; font-size: 11px; color: #ffd45e; letter-spacing: 1px; }
-.rcl-b { position: relative; height: 13px; margin-top: 6px; border-radius: 7px; background: rgba(255, 255, 255, 0.16); overflow: hidden; } .rcl-b > i { position: absolute; top: 0; bottom: 0; } .rcl-b > i.s { background: #f2c02e; } .rcl-b > i.c { background: #b9661d; } .rcl-b > i.x { background: #2a1713; right: 0; }
-.rcl-b > b { position: absolute; top: -1px; bottom: -1px; left: 0; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 5px #fff; }
-.rcl-g.is-hot { animation: rcl-hot 0.3s infinite alternate; } @keyframes rcl-hot { to { border-color: #ff5a3c; } }
-.rcl-k { position: absolute; left: 0; top: 0; width: 210px; height: 20px; border-radius: 10px; background: rgba(12, 13, 18, 0.8); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); overflow: hidden; } .rcl-k > i { position: absolute; top: 0; bottom: 0; background: #35b46a; } .rcl-k > b { position: absolute; top: 0; bottom: 0; width: 5px; margin-left: -2px; background: #fff; box-shadow: 0 0 6px #fff; }
-@media (max-width: 900px), (max-height: 520px) { .rcl-g { width: 98px; padding: 4px 6px 6px; font-size: 11px; } .rcl-b { height: 10px; margin-top: 4px; } .rcl-g kbd { display: none; } .rcl-k { width: 150px; height: 16px; } }
+.rcl-g { position: absolute; left: 0; top: 0; width: 132px; padding: 5px 8px 7px; border: 2px solid transparent; border-radius: var(--r-ctl); background: var(--glass-strong); font-size: var(--t-2); font-weight: 650; line-height: 1.1; will-change: transform; }
+.rcl-g[hidden], .rcl-k[hidden] { display: none; } .rcl-g.is-at { border-color: var(--taxi); }
+.rcl-g > div:first-child { display: flex; align-items: center; gap: 6px; } .rcl-g u { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff; } .rcl-g small { margin-left: auto; font-size: var(--t-1); color: var(--taxi); }
+.rcl-b { position: relative; height: 12px; margin-top: 5px; border-radius: 6px; background: var(--well); overflow: hidden; } .rcl-b > i { position: absolute; top: 0; bottom: 0; } .rcl-b > i.s { background: #f2c02e; } .rcl-b > i.c { background: #b9661d; } .rcl-b > i.x { background: #2a1713; right: 0; }
+.rcl-b > b, .rcl-k > b { position: absolute; top: 0; bottom: 0; left: 0; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 0 1.5px rgba(10, 11, 13, 0.7); }
+.rcl-g.is-hot { animation: rcl-hot 0.3s infinite alternate; } @keyframes rcl-hot { to { border-color: var(--bad); } }
+.rcl-k { position: absolute; left: 0; top: 0; width: 210px; height: 18px; border-radius: 9px; background: var(--glass-strong); overflow: hidden; } .rcl-k > i { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ok) 62%, transparent); }
+.is-compact .rcl-g { width: 104px; padding: 4px 6px 6px; font-size: var(--t-1); } .is-compact.is-short .rcl-g { width: 90px; } .is-compact .rcl-b { height: 10px; margin-top: 4px; } .is-compact .rcl-k { width: 150px; height: 16px; }
 `;
 const pct = (v) => `${((100 * v) / RACLETTE.burnt / 1.06).toFixed(1)}%`;
 
@@ -121,7 +123,7 @@ const raclette = {
   setup(run) {
     styleOnce('raclette-css', CSS);
     const w = run.rcl = { on: null, key: {}, hold: false, T: 0, fly: [] };
-    w.hud = rescueHud(run, [{ id: 'time', label: 'Service', colour: '#ffb627' }]);
+    w.hud = rescueHud(run, [{ id: 'time', label: 'Service', tone: 'gold' }]);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space') w.key.Space = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.key = {}; w.hold = false; });
     // a wheel under the finger: a tap chooses it or swings it, held down the knife goes
@@ -161,8 +163,8 @@ const raclette = {
     const kn = w.kn = { n: el('div', 'rcl-k'), i: el('i'), b: el('b'), memo: {} };
     kn.i.style.left = `${RACLETTE.portion[0] * 100}%`; kn.i.style.width = `${(RACLETTE.portion[1] - RACLETTE.portion[0]) * 100}%`; kn.n.append(kn.i, kn.b); kn.n.hidden = true; w.on.layer.append(kn.n);
     w.off = [run.button('up', null), run.button('use', null), run.actions([
-      { id: 'r-knife', kind: 'hold', primary: true, label: 'Scrape the cheese', touchLabel: 'Knife', icon: 'i-hand', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { if (on) w.press = true; w.hold = on; } },
-      { id: 'r-swing', primary: true, label: () => (g.wheels[g.at].slot >= 0 ? 'Off the grill' : 'Under the grill'), touchLabel: 'Grill', glyph: '♨', keys: ['KeyS'], kbd: ['S'], keyboard: false, pad: 'b', run: () => { swing(g); } },
+      { id: 'r-knife', role: 'act', kind: 'hold', label: 'Scrape the cheese', touchLabel: 'Knife', icon: 'i-hand', keyboard: false, run: (on) => { if (on) w.press = true; w.hold = on; } },
+      { id: 'r-swing', role: 'second', label: () => (g.wheels[g.at].slot >= 0 ? 'Off the grill' : 'Under the grill'), touchLabel: 'Grill', glyph: '♨', keyboard: false, run: () => { swing(g); } },
       { id: 'r-right', primary: true, label: 'Next wheel', touchLabel: 'Right', glyph: '▶', keys: ['KeyD'], kbd: ['D'], keyboard: false, pad: 'right', run: () => { choose(g, Math.min(2, g.at + 1)); } },
       { id: 'r-left', primary: true, label: 'Wheel before', touchLabel: 'Left', glyph: '◀', keys: ['KeyA'], kbd: ['A'], keyboard: false, pad: 'left', run: () => { choose(g, Math.max(0, g.at - 1)); } }
     ], { replace: true })];
@@ -225,7 +227,7 @@ const raclette = {
       paintFace(m.F, q.melt, cut ? g.knife.s : -1, T + i * 3, i);
       m.crust.scale.y = 0.25 + Math.min(1, q.plates / RACLETTE.crust) * 1.1; m.crust.visible = q.plates > 0;
       const G = w.gauges[i], kind = meltOf(q.melt);
-      placeNode(G.n, C.at(m.x, FACE - 0.05, m.z + WIDE / 2, _p), cam, G.memo, { dy: 4 });
+      placeNode(G.n, C.at(m.x, FACE - 0.05, m.z + WIDE / 2, _p), cam, G.memo, { dy: 4, half: G.n.offsetWidth / 2 || 60 });
       G.at.style.left = pct(Math.min(q.melt, RACLETTE.burnt * 1.05));
       G.n.classList.toggle('is-at', g.at === i); G.n.classList.toggle('is-hot', kind === 'dark' || kind === 'burnt');
       if (G.dots !== q.plates) { G.dots = q.plates; G.crust.textContent = q.plates >= RACLETTE.crust ? t('Crust!') : '•'.repeat(q.plates); }

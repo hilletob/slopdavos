@@ -7,8 +7,13 @@ import {
   landingFor, shotTable, powerFor, carryAt, windAgainstAim, shotReport, alongAim, GOLF_TEXT
 } from './missions-data-golf.js';
 import { el } from './dom.js';
+import { msg } from './messages.js';
+import { t } from './i18n.js';
+import { hudHush, hudPanel, hudSay, hudTag, missionPanel, setText } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 
 // js/missions-golf.js
+// (hud-kit)
 // The golf mission's runtime (js/missions-data-golf.js has its definition and the pure game logic: the surfaces, the
 // ball's flight, bounce and roll, the cup, the round's strokes and score), as a feature of js/missions.js (GOLF_FEATURES,
 // merged into its FEATURES):
@@ -29,76 +34,22 @@ const ADDRESS_REACH = 2.2; // m: walking this close to the ball takes the stance
 const TRAIL_MAX = 1200;
 
 // --- The HUD's own pieces (injected once: no shared stylesheet edit) ---------------------------------------------------
+// (the bag and the swing's meter in the dock while one stands at the ball; the card and the wind at the top)
 const STYLE = `
-.golf-hud { position: fixed; left: 50%; bottom: max(46px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12;
-  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 12px; min-width: 300px; max-width: 780px; pointer-events: none;
-  font-size: 13px; font-weight: 600; text-align: center; }
-.golf-row { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; }
-.golf-card { font-size: 14px; letter-spacing: 0.01em; }
-.golf-card b { font-weight: 800; }
-.golf-clubs { display: flex; gap: 4px; pointer-events: auto; }
-.golf-club { min-width: 40px; padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08);
-  color: inherit; font: inherit; font-size: 12px; cursor: pointer; line-height: 1.1; }
-.golf-club small { display: block; font-size: 10px; opacity: 0.7; font-weight: 500; white-space: nowrap; }
-.golf-club.is-on { background: #3aa655; border-color: #8fe0a2; color: #fff; }
-.golf-wind { display: inline-flex; align-items: center; gap: 4px; }
-.golf-wind svg { width: 18px; height: 18px; fill: #9fdcff; transition: transform 0.2s; }
-.golf-meter { position: relative; width: 260px; height: 14px; border-radius: 7px; background: rgba(255,255,255,0.14); overflow: hidden; }
-.golf-meter-fill { position: absolute; top: 0; bottom: 0; left: 20%; width: 0; background: linear-gradient(90deg, #3fd6ff, #ffffff 80%, #ff9a3d); }
-.golf-meter-zone { position: absolute; top: 0; bottom: 0; background: rgba(80, 220, 140, 0.6); }
-.golf-meter-line { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: #5be08c; }
-.golf-meter-power { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: #ffc83d; }
-.golf-meter-needle { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; background: #fff; box-shadow: 0 0 4px #000; }
-.golf-flash { font-size: 14px; font-weight: 800; min-height: 18px; min-width: 150px; text-align: left; }
-.golf-flash.is-good { color: #5be08c; } .golf-flash.is-bad { color: #ff7a6b; } .golf-flash.is-gold { color: #ffc83d; }
-.golf-big { position: fixed; left: 50%; top: 36%; transform: translate(-50%, -50%); z-index: 12; pointer-events: none; font-size: 52px;
-  font-weight: 900; color: #fff; text-shadow: 0 3px 14px rgba(0,0,0,0.6); opacity: 0; transition: opacity 0.25s; white-space: nowrap; }
-.golf-big.is-on { opacity: 1; }
-.golf-cart { pointer-events: auto; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.3); background: rgba(58,166,85,0.85);
-  color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
-.golf-cart[hidden] { display: none; }
-.golf-plan { font-size: 12px; font-weight: 600; gap: 8px; }
-.golf-plan span:not(:empty) + span:not(:empty)::before { content: '·'; margin-right: 8px; opacity: 0.6; }
-.golf-plan .golf-need { color: #ff8a80; } .golf-plan .golf-need.is-out { color: #ffc83d; }
-.golf-wind-words { font-weight: 500; opacity: 0.85; }
-.golf-meter-target { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; background: #ff3b30; box-shadow: 0 0 0 1px #fff; }
-.golf-meter-target[hidden] { display: none; }
-.golf-readout { font-size: 13px; font-weight: 800; min-width: 92px; text-align: left; color: #ffe08a; }
-.golf-steps[hidden] { display: none; }
-.golf-steps { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; font-size: 11px; font-weight: 600; }
-.golf-step { padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.08); opacity: 0.55; }
-.golf-step.is-on { background: rgba(255,200,61,0.25); box-shadow: inset 0 0 0 1px #ffc83d; opacity: 1; }
-.golf-step b { color: #ffc83d; margin-right: 3px; }
-.golf-report { display: flex; flex-direction: column; gap: 1px; font-size: 12px; font-weight: 600; max-width: 520px; }
-.golf-report[hidden] { display: none; }
-.golf-report-lines span:not(:empty) + span:not(:empty)::before { content: ' · '; opacity: 0.6; }
-.golf-report-tip { color: #ffe08a; }
-.golf-mark { position: fixed; left: 0; top: 0; z-index: 11; pointer-events: none; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center;
-  font-size: 13px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.8); white-space: nowrap; will-change: transform; }
-.golf-mark[hidden] { display: none; }
-.golf-mark-pin .golf-mark-label { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 12px; background: rgba(200,20,20,0.88); box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(0,0,0,0.45); }
-.golf-mark-pin svg { width: 14px; height: 14px; }
-.golf-mark-pin .golf-mark-stem { width: 2px; height: 14px; background: #fff; box-shadow: 0 0 2px #000; }
-.golf-mark-pin.is-edge .golf-mark-stem { display: none; }
-.golf-mark-arrow { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 11px solid #fff; margin-bottom: 2px; display: none; }
-.golf-mark.is-edge .golf-mark-arrow { display: block; }
-.golf-mark-land .golf-mark-label { padding: 1px 6px; border-radius: 9px; background: rgba(40,30,0,0.65); color: #ffd23d; font-size: 12px; box-shadow: 0 0 0 1px #ffd23d; }
-body.touch-enabled .golf-hud { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--touch-clear, 200px)); }
-@media (max-width: 820px) { body.touch-enabled .golf-hud { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--touch-clear, 200px) + 80px); } }
-@media (max-width: 820px) { .golf-hud { min-width: 0; width: min(380px, calc(100vw - 16px)); box-sizing: border-box; padding: 5px 8px; font-size: 12px; gap: 3px; } .golf-meter { width: 200px; } .golf-big { font-size: 38px; } .golf-club { min-width: 34px; }
-  .golf-step:not(.is-on) { display: none; } .golf-plan { font-size: 11px; gap: 6px; } .golf-report { font-size: 11px; } .golf-readout { min-width: 0; font-size: 12px; }
-  .golf-card { font-size: 12px; } .golf-club { min-width: 30px; padding: 2px 4px; font-size: 11px; } .golf-club small { font-size: 9px; }
-  .golf-wind-label, .golf-pin-dist { display: none; } .golf-row { gap: 6px; } .golf-flash { min-width: 0; font-size: 12px; } }
+.golf-desk { width: 100%; text-align: center; } .golf-desk > * + * { margin-top: 7px; } .is-compact .golf-desk > * + * { margin-top: 5px; }
+.golf-clubs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .golf-clubs > .hud-pick { flex-direction: column; gap: 0; padding: 4px 2px; font-weight: 650; line-height: 1.2; } .golf-clubs small { font-size: var(--t-1); color: var(--text-2); }
+.golf-plan { color: var(--text-2); font-weight: 550; } .golf-plan > span:not(:empty) + span:not(:empty)::before { content: '\\00a0· '; } .golf-plan > .golf-need { color: var(--text); font-weight: 650; } .golf-plan > .golf-need.is-out { color: var(--warn); }
+.golf-step { font-weight: 650; } .is-compact .golf-plan > span:first-child, .is-compact .golf-plan > span:last-child { display: none; } .is-compact .golf-plan > .golf-need:not(:empty)::before { content: none !important; }
+.golf-meter { position: relative; height: 16px; border-radius: 8px; background: var(--well); overflow: hidden; } .golf-meter > * { position: absolute; top: 0; bottom: 0; }
+.golf-meter-fill { width: 0; background: var(--info); } .golf-meter-zone { background: color-mix(in srgb, var(--ok) 62%, transparent); } .golf-meter-line { width: 2px; margin-left: -1px; background: var(--ok); }
+.golf-meter-power { width: 3px; margin-left: -1px; background: var(--taxi); } .golf-meter-needle { width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 0 1.5px rgba(10, 11, 13, 0.7); } .golf-meter-target { width: 4px; margin-left: -2px; background: #ff3b30; box-shadow: 0 0 0 1px #fff; }
+.golf-report-tip { margin-top: 3px; color: var(--taxi); } .golf-report-lines > span:not(:empty) + span:not(:empty)::before { content: ' · '; color: var(--text-2); }
+.is-compact .golf-desk:has(> .golf-report-tip:not(:empty)) > .golf-report-lines { display: none; }
+.golf-wind { display: flex; align-items: center; gap: 6px; font-size: var(--t-1); font-weight: 600; color: var(--text-2); } .golf-wind > b { font-size: var(--t-2); color: var(--text); } .golf-wind svg { width: 18px; height: 18px; fill: var(--info); transition: transform 0.2s; }
+/* (a phone held upright: above the stick; held across: between the thumbs) */
+body.is-compact:not(.is-short) #hud-dock:has(.golf-desk:not([hidden])) { padding-bottom: max(0px, 132px - var(--touch-clear, 0px)); }
+body.mission-own-controls.is-compact.is-short:has(.golf-desk:not([hidden])) #hud-dock { bottom: 21px; } .is-short .golf-clubs > .hud-pick { min-height: 44px; }
 `;
-
-function ensureStyle() {
-  if (document.getElementById('golf-style')) return;
-  const s = document.createElement('style');
-  s.id = 'golf-style';
-  s.textContent = STYLE;
-  document.head.append(s);
-}
-
 
 // =====================================================================================================================
 // The golfer's pose: the skinned person's bones written straight into its PersonRig (js/pedestrians.js), as
@@ -345,7 +296,6 @@ function slopeArrows(from, pin, heightAt) {
 // =====================================================================================================================
 const golf = {
   setup(run) {
-    ensureStyle();
     const cm = run.hooks.controllerManager;
     const G = run.golf = { mode: 'address', meter: createMeter(), ball: null, t: 0, cam: null, phi: 0, preview: null, dirty: true, flashAt: 0, bigAt: 0, upWas: true, fwdWas: false, backWas: false, downAt: 0 };
     // the props (only while the mission runs: they go with the run's group)
@@ -389,8 +339,7 @@ const golf = {
     run.state.hint = null;
     G.ball = golf.newBall(run);
     setLine(G.trail, []);
-    G.ui.flash.textContent = '';
-    G.ui.big.classList.remove('is-on');
+    hudHush();
     golf.showReport(run, null);
     golf.address(run, true);
   },
@@ -539,11 +488,11 @@ const golf = {
       }
       G.fwdWas = fwd; G.backWas = back;
       if (G.dirty) golf.placeGolfer(run);
-      if (upEdge) { meterStart(m); G.downAt = now; run.state.hint = 'Stop the power at the red mark: press again (or let go)'; golf.showReport(run, null); G.ui.flash.textContent = ''; }
+      if (upEdge) { meterStart(m); G.downAt = now; run.state.hint = null; golf.showReport(run, null); hudHush(); }
     } else if (m.phase === 'power') {
       if (upEdge) meterPower(m);
       else if (upFall && now - G.downAt > 250) meterPower(m);
-      if (m.phase === 'accuracy') { run.state.hint = 'Strike on the green line: early hooks left, late slices right'; G.dirty = true; }
+      if (m.phase === 'accuracy') { G.dirty = true; }
     } else if (m.phase === 'accuracy') {
       if (upEdge) meterAccuracy(m);
     }
@@ -552,7 +501,7 @@ const golf = {
     const top = club.putt ? 0.12 + 0.55 * Math.sqrt(m.power || m.value) : 2.25 * Math.min(1, 0.25 + 0.75 * (m.power || m.value));
     if (m.phase === 'power') G.phi = club.putt ? 0.12 + 0.55 * Math.sqrt(m.value) : 2.25 * Math.min(1, 0.25 + 0.75 * m.value);
     else if (m.phase === 'accuracy') G.phi = top;
-    else if (m.phase === 'idle') { G.phi = 0; if (!run.state.hint || G.lastHintIdle !== true) { run.state.hint = club.putt ? 'Space / Swing: putt (A/D aim)' : 'Space / Swing: start the swing (W/S club, A/D aim)'; G.lastHintIdle = true; } }
+    else if (m.phase === 'idle') { G.phi = 0; if (!run.state.hint || G.lastHintIdle !== true) { run.state.hint = r.i || r.strokes ? null : msg('Aim (A/D), then swing', 'Zielen (A/D), dann schwingen'); G.lastHintIdle = true; } }
     if (m.phase !== 'idle') G.lastHintIdle = false;
     if (m.phase === 'done') {
       G.mode = 'down';
@@ -613,7 +562,6 @@ const golf = {
     run.state.inFlight = false;
     if (ev.result) {
       const res = ev.result;
-      golf.big(run, res.name);
       golf.say(run, GOLF_TEXT.holed(res), res.strokes <= res.par);
       G.mode = 'holed';
       G.t = 0;
@@ -628,7 +576,7 @@ const golf = {
     const G = run.golf, r = run.state.round;
     G.t += dt;
     if (G.t < 2.4) return;
-    G.ui.big.classList.remove('is-on');
+    hudHush();
     if (!nextHole(r)) { G.mode = 'done'; golf.release(run); return; }
     G.ball = golf.newBall(run);
     setLine(G.trail, []);
@@ -757,178 +705,104 @@ const golf = {
   renderMarks(run, cam) {
     const G = run.golf, u = G.ui, r = run.state.round, h = currentHole(r), b = G.ball;
     const showPin = !!(cam && h && live(run) && G.mode !== 'holed' && G.mode !== 'done');
-    u.pinMark.hidden = !showPin;
     if (showPin) {
-      const p = screenPoint(cam, h.pin.x, G.flagTop ?? turfY(h.pin.x, h.pin.z) + 2.4, h.pin.z, 34, 90);
-      const d = Math.round(Math.hypot(h.pin.x - b.x, h.pin.z - b.z));
-      const text = `${d} m`;
-      if (u.pinText.textContent !== text) u.pinText.textContent = text;
-      u.pinMark.classList.toggle('is-edge', p.edge);
-      u.pinMark.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, ${p.edge ? '-50%' : '-100%'})`;
-      u.pinArrow.style.transform = p.edge ? `rotate(${p.angle.toFixed(3)}rad)` : '';
-    }
-    const showLand = !!(cam && G.landing.visible && G.preview?.landing);
-    u.landMark.hidden = !showLand;
-    if (showLand) {
-      const l = G.landing.position;
-      const p = screenPoint(cam, l.x, l.y + 0.5, l.z, 20, 60);
-      u.landMark.hidden = p.edge;
-      const text = `${Math.round(G.carryNow ?? 0)} m`;
-      if (u.landText.textContent !== text) u.landText.textContent = text;
-      u.landMark.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
-    }
+      const p = screenPoint(cam, h.pin.x, G.flagTop ?? turfY(h.pin.x, h.pin.z) + 2.4, h.pin.z, 34, 90), left = p.x < innerWidth / 2;
+      const d = `${Math.round(Math.hypot(h.pin.x - b.x, h.pin.z - b.z))} m`;
+      u.pin.set({ big: p.edge ? (left ? '◀' : '▶') : '⚑', text: `${t('Pin')} ${d}`, tone: 'bad' });
+      if (u.pin.node.hidden) u.pin.at(-999, 0); // (its width is known once it stands in the page)
+      const half = u.pin.node.offsetWidth / 2 + 10;
+      u.pin.at(clamp(p.x, half, innerWidth - half), p.y);
+    } else u.pin.hide();
+    const l = G.landing.position, p = cam && G.landing.visible && G.preview?.landing ? screenPoint(cam, l.x, l.y + 0.5, l.z, 20, 60) : null;
+    if (p && !p.edge) { u.land.set({ text: `${Math.round(G.carryNow ?? 0)} m`, tone: 'gold' }); u.land.at(p.x, p.y); } else u.land.hide();
   },
 
   buildHud(run) {
     const G = run.golf;
-    const hud = el('div', 'panel golf-hud');
-    const card = el('div', 'golf-row golf-card');
-    const clubs = el('div', 'golf-clubs');
+    styleOnce('golf-style', STYLE);
+    // the card at the top: the stroke, the round against par, the pin, the wind (its arrow against the aim, in words too)
+    const panel = missionPanel(run, { points: false, stats: [{ id: 'shot', label: msg('Shot', 'Schlag') }, { id: 'par', label: 'Par' }, { id: 'total', label: 'Total' }, { id: 'pin', label: 'Pin' }], hidden: true });
+    const wind = el('div', 'hud-own golf-wind'), arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    arrow.setAttribute('viewBox', '0 0 24 24');
+    path.setAttribute('d', 'M12 2.5 19 20l-7-4-7 4z');
+    arrow.append(path);
+    const windText = el('b'), windWords = el('span');
+    wind.append(arrow, windText, windWords);
+    panel.root.append(wind);
+    // at the ball: the clubs, the plan (the club's full swing from here, what the pin needs, the wind's and the lie's share), the meter, the press that is due
+    const desk = hudPanel(run, 'dock', 'act', 'golf-desk'), clubs = el('div', 'golf-clubs');
+    desk.hidden = true;
     const chips = CLUBS.map((c, i) => {
-      const b = el('button', 'golf-club');
+      const b = el('button', 'hud-pick', c.short);
       b.type = 'button';
-      b.append(document.createTextNode(c.short), el('small', null, c.putt ? `${PUTT_MAX} m` : `${c.carry} m`));
+      b.append(el('small', null, c.putt ? `${PUTT_MAX} m` : `${c.carry} m`));
       b.title = GOLF_TEXT.clubKey(c.label, i + 1);
       b.dataset.club = c.id;
       run.listen(b, 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); golf.setClub(run, c.id); });
       clubs.append(b);
       return b;
     });
-    const info = el('div', 'golf-row');
-    const wind = el('span', 'golf-wind');
-    const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    arrow.setAttribute('viewBox', '0 0 24 24');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', 'M12 2.5 19 20l-7-4-7 4z');
-    arrow.append(path);
-    const windText = el('span'), windWords = el('span', 'golf-wind-words');
-    wind.append(el('span', 'golf-wind-label', 'Wind'), arrow, windText, windWords);
-    const pin = el('span', 'golf-pin-dist'), lie = el('span');
-    info.append(wind, pin, lie);
-    const meter = el('div', 'golf-meter');
-    const zone = el('span', 'golf-meter-zone'), fill = el('span', 'golf-meter-fill'), line = el('span', 'golf-meter-line'), power = el('span', 'golf-meter-power'), needle = el('span', 'golf-meter-needle');
-    const target = el('span', 'golf-meter-target');
+    const plan = el('div', 'golf-plan'), planClub = el('span'), planNeed = el('span', 'golf-need'), planWind = el('span'), planLie = el('span'), step = el('div', 'golf-step');
+    plan.append(planClub, planNeed, planWind, planLie);
+    const meter = el('div', 'golf-meter'), zone = el('span', 'golf-meter-zone'), fill = el('span', 'golf-meter-fill'), line = el('span', 'golf-meter-line'), power = el('span', 'golf-meter-power'), needle = el('span', 'golf-meter-needle'), target = el('span', 'golf-meter-target');
     target.title = 'The power the pin needs';
     meter.append(fill, zone, line, target, power, needle);
-    const span = 1 - METER.below;
-    const at = (v) => `${((v - METER.below) / span) * 100}%`;
-    line.style.left = at(0);
+    const span = 1 - METER.below, at = (v) => `${((v - METER.below) / span) * 100}%`;
+    line.style.left = fill.style.left = at(0);
     zone.style.left = at(-METER.perfect); zone.style.width = `${((2 * METER.perfect) / span) * 100}%`;
-    fill.style.left = at(0);
-    const flash = el('div', 'golf-flash');
-    const readout = el('div', 'golf-readout');
-    // the plan: the club's full swing from here (the wind and the lie in), what the pin needs, the wind's and the lie's share
-    const plan = el('div', 'golf-row golf-plan');
-    const planClub = el('span'), planNeed = el('span', 'golf-need'), planWind = el('span'), planLie = el('span');
-    plan.append(planClub, planNeed, planWind, planLie);
-    // the swing's three presses, the one due lit
-    const steps = el('div', 'golf-steps');
-    const stepTexts = ['Start the swing', 'Stop the power at the red mark', 'Strike on the green line (early: hook left · late: slice right)'];
-    const stepKeys = [];
-    const stepEls = stepTexts.map((t, i) => { const s = el('span', 'golf-step'); const k = el('b', null, 'Space'); stepKeys.push(k); s.append(el('b', null, `${i + 1}`), k, el('span', null, t)); steps.append(s); return s; });
+    desk.append(clubs, plan, meter, step);
     // the report after a shot: what it did and why
-    const report = el('div', 'golf-report');
+    const report = hudPanel(run, 'dock', 'info', 'golf-desk'), reportLines = el('div', 'golf-report-lines'), reportTip = el('div', 'golf-report-tip');
     report.hidden = true;
-    const reportLines = el('div', 'golf-report-lines'), reportTip = el('div', 'golf-report-tip');
     report.append(reportLines, reportTip);
-    // the screen's markers
-    const pinMark = el('div', 'golf-mark golf-mark-pin');
-    const pinArrow = el('span', 'golf-mark-arrow'), pinLabel = el('span', 'golf-mark-label'), pinText = el('span');
-    const flagIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    flagIcon.setAttribute('viewBox', '0 0 16 16');
-    flagIcon.innerHTML = '<path d="M3 1h1.6v14H3z" fill="#fff"/><path d="M4.6 1.5 13 4.6 4.6 7.8z" fill="#fff"/>';
-    pinLabel.append(flagIcon, el('span', null, 'Pin'), pinText);
-    pinMark.append(pinArrow, pinLabel, el('span', 'golf-mark-stem'));
-    const landMark = el('div', 'golf-mark golf-mark-land');
-    const landText = el('span', 'golf-mark-label');
-    landMark.append(landText);
-    pinMark.hidden = landMark.hidden = true;
-    const foot = el('div', 'golf-row');
-    const cart = el('button', 'golf-cart', 'Cart to the ball (C)');
-    cart.type = 'button';
-    run.listen(cart, 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); golf.cart(run); });
-    foot.append(cart);
-    // the key bar; the cart (C, the HUD's button) also on the gamepad's d-pad right while the player walks to the ball
     run.hints([[['W', 'S', '1-5'], 'club'], [['A', 'D', 'Drag'], 'aim'], [['Space'], 'swing']]);
     run.actions([
-      { id: 'golf-cart', label: 'Cart', keys: ['KeyC'], keyboard: false, pad: 'right', touch: false, when: () => G.mode === 'walk' || G.mode === 'settled', run: () => golf.cart(run) }
+      { id: 'golf-cart', label: 'Cart to the ball', touchLabel: msg('To the ball', 'Zum Ball'), glyph: '»', keys: ['KeyC'], keyboard: false, pad: 'right', when: () => G.mode === 'walk' || G.mode === 'settled', run: () => golf.cart(run) }
     ], { replace: false }); // (the hints above stay in the bar)
-    const mid = el('div', 'golf-row');
-    mid.append(clubs, info);
-    const low = el('div', 'golf-row');
-    low.append(meter, readout, flash);
-    hud.append(card, mid, plan, low, steps, report, foot);
-    const big = el('div', 'golf-big');
-    document.body.append(hud, big, pinMark, landMark);
-    run.cleanups.push(() => { hud.remove(); big.remove(); pinMark.remove(); landMark.remove(); });
-    G.ui = { steps, hud, card, chips, arrow, windText, windWords, pin, lie, meter, fill, power, needle, target, flash, readout, cart, big, at,
-      planClub, planNeed, planWind, planLie, stepEls, stepKeys, report, reportLines, reportTip, pinMark, pinArrow, pinText, landMark, landText };
+    G.ui = { panel, desk, clubs, chips, arrow, windText, windWords, fill, power, needle, target, at, planClub, planNeed, planWind, planLie, step, report, reportLines, reportTip, pin: hudTag(run), land: hudTag(run) };
   },
   renderHud(run) {
-    const G = run.golf, u = G.ui, r = run.state.round, h = currentHole(r);
+    const G = run.golf, u = G.ui, r = run.state.round, h = currentHole(r), on = live(run) && G.mode !== 'done', aiming = G.mode === 'address' || G.mode === 'down';
+    u.panel.root.hidden = !(on && h);
+    u.desk.hidden = !(on && h && aiming);
+    if (!on) u.report.hidden = true;
     if (!h) return;
-    const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
-    const tp = toPar(r);
-    set(u.card, GOLF_TEXT.card(h, r.strokes + (G.mode === 'flight' || G.mode === 'settled' ? 0 : 1), formatToPar(tp)));
-    for (const c of u.chips) c.classList.toggle('is-on', c.dataset.club === r.club);
-    const rel = (r.wind.dir - r.aim) * 180 / Math.PI;
-    u.arrow.style.transform = `rotate(${-rel}deg)`;
-    set(u.windText, `${r.wind.speed.toFixed(1)} m/s`);
-    set(u.pin, GOLF_TEXT.pin(Math.round(distanceToPin(r))));
-    const lieKey = G.mode === 'flight' ? G.ball.lie : r.ball?.lie;
-    set(u.lie, SURFACES[lieKey]?.label || '');
-    const m = G.meter;
-    const v = m.phase === 'idle' ? 0 : m.phase === 'done' ? m.power : m.value;
+    u.panel.update(0, { stats: { shot: String(r.strokes + (G.mode === 'flight' || G.mode === 'settled' ? 0 : 1)), par: String(h.par), total: { text: formatToPar(toPar(r)), tone: toPar(r) < 0 ? 'ok' : '' }, pin: `${Math.round(distanceToPin(r))} m` } });
+    u.arrow.style.transform = `rotate(${(r.aim - r.wind.dir) * 180 / Math.PI}deg)`;
+    setText(u.windText, `${r.wind.speed.toFixed(1)} m/s`);
+    setText(u.windWords, t(windAgainstAim(r.wind, r.aim).words));
+    if (G.mode !== G.shownMode) { G.shownMode = G.mode; run.hooks.actions?.notify(); }
+    if (u.desk.hidden) return;
+    for (const c of u.chips) { const state = c.dataset.club === r.club ? 'on' : ''; if (c.dataset.state !== state) c.dataset.state = state; }
+    const m = G.meter, v = m.phase === 'idle' ? 0 : m.phase === 'done' ? m.power : m.value, pw = m.phase === 'power' ? m.value : m.power;
     u.needle.style.left = u.at(v);
-    const pw = m.phase === 'power' ? m.value : m.power;
     u.fill.style.width = `${(Math.max(0, pw) / (1 - METER.below)) * 100}%`;
     u.power.hidden = !(m.phase === 'accuracy' || m.phase === 'done');
     if (!u.power.hidden) u.power.style.left = u.at(m.power);
-    // the wind in words against the aim, the plan, the pin's mark on the meter, the needle's carry, the step due
-    set(u.windWords, windAgainstAim(r.wind, r.aim).words);
+    // the plan, the pin's mark on the meter, the press that is due (with the needle's carry while it runs)
     const club = golf.club(run);
-    const aiming = G.mode === 'address' || G.mode === 'down';
-    if (aiming && G.table) {
-      set(u.planClub, GOLF_TEXT.full(club.label, club.putt, Math.round(G.full)));
-      set(u.planNeed, G.need.reach ? GOLF_TEXT.needs(Math.round(G.need.power * 100)) : 'the pin is out of reach');
+    if (G.table) {
+      setText(u.planClub, t(GOLF_TEXT.full(club.label, club.putt, Math.round(G.full))));
+      setText(u.planNeed, t(G.need.reach ? GOLF_TEXT.needs(Math.round(G.need.power * 100)) : 'the pin is out of reach'));
       u.planNeed.classList.toggle('is-out', !G.need.reach);
-      const wl = G.windFull ? Math.round(G.windFull.long) : 0;
-      set(u.planWind, wl ? GOLF_TEXT.wind(wl) : '');
-      const loss = Math.round((G.lieLoss || 0) * 100);
-      set(u.planLie, loss >= 2 ? GOLF_TEXT.lieLoss(SURFACES[G.ball.lie]?.label || '', loss) : '');
-    } else { set(u.planClub, ''); set(u.planNeed, ''); set(u.planWind, ''); set(u.planLie, ''); }
-    u.target.hidden = !(aiming && G.need?.reach);
+      const wl = G.windFull ? Math.round(G.windFull.long) : 0, loss = Math.round((G.lieLoss || 0) * 100);
+      setText(u.planWind, wl ? t(GOLF_TEXT.wind(wl)) : '');
+      setText(u.planLie, loss >= 2 ? t(GOLF_TEXT.lieLoss(SURFACES[G.ball.lie]?.label || '', loss)) : '');
+    }
+    u.target.hidden = !G.need?.reach;
     if (!u.target.hidden) u.target.style.left = u.at(G.need.power);
-    const swinging = m.phase === 'power' || m.phase === 'accuracy';
-    set(u.readout, swinging ? `${Math.round(Math.max(0, pw) * 100)} % → ${Math.round(G.carryNow ?? 0)} m` : '');
-    const due = !aiming ? -1 : m.phase === 'idle' ? 0 : m.phase === 'power' ? 1 : m.phase === 'accuracy' ? 2 : -1;
-    const key = document.body.classList.contains('touch-enabled') ? 'Swing' : 'Space';
-    u.stepEls.forEach((s, i) => s.classList.toggle('is-on', i === due));
-    u.steps.hidden = due < 0;
-    for (const k of u.stepKeys) set(k, key);
-    u.cart.hidden = !(G.mode === 'walk');
-    if (G.flashAt && performance.now() - G.flashAt > 2600) { u.flash.textContent = ''; G.flashAt = 0; }
-    if (G.bigAt && performance.now() - G.bigAt > 2200) { u.big.classList.remove('is-on'); G.bigAt = 0; }
+    const due = { idle: 'Start the swing', power: 'Stop the power at the red mark', accuracy: 'Strike on the green line' }[m.phase];
+    setText(u.step, m.phase === 'power' ? `${t(due)} · ${Math.round(Math.max(0, pw) * 100)} % · ${Math.round(G.carryNow ?? 0)} m` : due === 'Strike on the green line' ? t(msg('Strike on the green line', 'Auf der grünen Linie schlagen')) : due ? t(due) : '…');
   },
   /** The report after a shot (null: away, at the next swing) */
   showReport(run, rep) {
     const u = run.golf.ui;
     u.report.hidden = !rep;
-    u.reportLines.replaceChildren(...(rep ? rep.lines.map((t) => el('span', null, t)) : []));
+    u.reportLines.replaceChildren(...(rep ? rep.lines.map((line) => el('span', null, line)) : []));
     u.reportTip.textContent = rep?.tip || '';
   },
-  say(run, text, good) {
-    const f = run.golf.ui.flash;
-    f.textContent = text;
-    f.className = `golf-flash ${good ? 'is-good' : 'is-bad'}`;
-    run.golf.flashAt = performance.now();
-  },
-  big(run, text) {
-    const b = run.golf.ui.big;
-    b.textContent = text;
-    b.classList.add('is-on');
-    run.golf.bigAt = performance.now();
-  },
+  say(run, text, good) { hudSay(text, good ? 'ok' : 'bad', 2.6); },
+  big(run, text) { hudSay(text, 'gold', 2.2, { big: true }); },
 
   /** The camera: behind the ball along the aim at the address; after the ball in the air and while it rolls; down at
    *  the cup when it drops; the cart's swing between. Walking: the game's own camera */

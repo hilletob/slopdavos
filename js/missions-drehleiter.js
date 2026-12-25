@@ -4,6 +4,7 @@ import { VEHICLES } from './missions-kit.js';
 import { CameraShake, FX_SHARE, ParticleBatch, SlideSound } from './missions-fx.js';
 import { Cast, OUTFITS, POSES, between, ease, fewer, neckRing, waveElbow, waveTarget } from './mission-people.js';
 import { BlueDrive, closeRoad, coneRows, getOut, live, num, onScreen, rescueHud, styleOnce, walkerBack } from './missions-blaulicht.js';
+import { hudTag, setText } from './hud-kit.js';
 import { BASKET, buildLadderEngine } from './ladder-engine.js';
 import { chosenFigure } from './player-figure.js';
 import { CLOSED, FLOORS, GROUND, LADDER, PEOPLE, POINTS, RAIL, SAFE, STACKS, balcony, calm, leversFor, liftPoints, park, stepLadder } from './missions-data-drehleiter.js';
@@ -13,6 +14,7 @@ import { t } from './i18n.js';
 import { el } from './dom.js';
 
 // js/missions-drehleiter.js
+// (hud-kit)
 // The runtime of the turntable ladder (js/missions-data-drehleiter.js has the rules; js/ladder-engine.js the vehicle): the
 // drive with blue light, then the player in the basket at the levers (A D W S, Space and Shift or the two buttons), the
 // people on their balconies with their air over them, over the railing into the basket and down onto the lawn, the smoke
@@ -40,16 +42,13 @@ const WHO = {
 const CLIMB = { ...POSES.stand, hip: [0, 0.98, 0.02], hipR: [0.42, 0, 0], spine: [0.3, 0, 0], head: [-0.2, 0, 0], hands: [[0.26, 1.02, 0.42], [-0.26, 1.02, 0.42]], elbows: [[0.7, -0.5, -0.5], [-0.7, -0.5, -0.5]], feet: [[0.12, 0.62, 0.28], [-0.1, 0.1, -0.12]], feetR: [[0.25, 0.1, 0], [0.6, 0, 0]], knees: [[0.35, 0.5, 1], [-0.1, 0, 1]] };
 const SLOTS = [[0.52, 0.12], [0.02, -0.3], [0.7, -0.38]]; // (in the basket's frame)
 
+// (the frame round the place before a balcony: how the basket stands to it)
 const CSS = `
-.lad-chip { position: fixed; left: 0; top: 0; z-index: 12; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 700 12px/1.1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); white-space: nowrap; }
-.lad-chip[hidden] { display: none; } .lad-chip > b { font-size: 13px; }
-.lad-chip > i { width: 52px; height: 7px; border-radius: 4px; background: rgba(0, 0, 0, 0.55); overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); } .lad-chip > i > span { display: block; height: 100%; background: #4ade80; transform-origin: left; }
-.lad-chip.is-mid > i > span { background: #ffc83d; } .lad-chip.is-low > i > span { background: #ff6a55; animation: hud-low 0.5s ease-in-out infinite alternate; }
-.lad-dock { position: fixed; left: 0; top: 0; z-index: 12; width: 132px; height: 92px; margin: -46px 0 0 -66px; pointer-events: none; border: 2.5px solid rgba(255, 255, 255, 0.85); border-radius: 10px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(0, 0, 0, 0.35); transition: border-color 0.15s; }
-.lad-dock[hidden] { display: none; } .lad-dock.is-ok { border-color: #ffd45e; } .lad-dock.is-still { border-color: #4ade80; }
-.lad-dock > span { position: absolute; left: 50%; bottom: -24px; transform: translateX(-50%); font: 800 14px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.95); white-space: nowrap; }
-.lad-dock > i { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%; transform-origin: left; background: #4ade80; border-radius: 0 0 7px 7px; }
-@media (max-width: 820px), (max-height: 520px) { .lad-chip { font-size: 10px; } .lad-chip > i { width: 38px; height: 5px; } .lad-dock { width: 92px; height: 66px; margin: -33px 0 0 -46px; } .lad-dock > span { font-size: 12px; bottom: -19px; } }
+.lad-dock { position: fixed; left: 0; top: 0; z-index: 9; width: 132px; height: 92px; margin: -46px 0 0 -66px; pointer-events: none; border: 2.5px solid rgba(255, 255, 255, 0.85); border-radius: var(--r-ctl); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(0, 0, 0, 0.35); transition: border-color 0.15s; }
+.lad-dock[hidden] { display: none; } .lad-dock.is-ok { border-color: var(--taxi); } .lad-dock.is-still { border-color: var(--ok); }
+.lad-dock > span { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); padding: 3px 8px; border-radius: 8px; background: var(--glass-strong); color: #fff; font-size: var(--t-2); font-weight: 650; white-space: nowrap; }
+.lad-dock > i { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%; transform-origin: left; background: var(--ok); }
+.is-compact .lad-dock { width: 92px; height: 66px; margin: -33px 0 0 -46px; } .is-compact .lad-dock > span { font-size: var(--t-1); }
 `;
 
 const turntableLadder = {
@@ -88,9 +87,9 @@ const turntableLadder = {
       { id: 'sway', label: 'Sway', colour: '#8df0b4' }
     ]);
     styleOnce('ladder-css', CSS);
-    w.chips = w.folk.map(() => { const n = el('div', 'lad-chip'), b = el('b'), bar = el('i'), fill = el('span'); bar.append(fill); n.append(b, bar); n.hidden = true; document.body.append(n); return { n, b, fill }; });
+    w.chips = w.folk.map(() => hudTag(run));
     w.dock = el('div', 'lad-dock'); w.dockText = el('span'); w.dockBar = el('i'); w.dock.append(w.dockText, w.dockBar); w.dock.hidden = true; document.body.append(w.dock);
-    run.cleanups.push(() => { for (const c of w.chips) c.n.remove(); w.dock.remove(); });
+    run.cleanups.push(() => w.dock.remove());
     run.listen(window, 'keyup', (e) => { w.key[e.code] = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.key = {}; w.btn.up = w.btn.down = false; });
     run.cleanups.push(() => walkerBack(run));
@@ -100,7 +99,7 @@ const turntableLadder = {
     closeRoad(run, CLOSED, false);
     Object.assign(w, { on: false, swapped: false, cam: null, jack: 0, walkers: [], key: {}, party: false }); w.btn.up = w.btn.down = false;
     w.cones.visible = false; w.ring.visible = w.spot.visible = w.crate.visible = w.beam.visible = false;
-    for (const c of w.chips) c.n.hidden = true;
+    for (const c of w.chips) c.hide();
     w.dock.hidden = true; w.hud.root.hidden = true; w.hud.clear();
     for (const off of w.offs || []) off?.();
     w.offs = null;
@@ -150,7 +149,7 @@ const turntableLadder = {
     w.truck = { x: car.position.x, y: car.position.y, z: car.position.z, heading: car.heading };
     run.button('use', null); run.button('up', null);
     w.offs = [run.hints([[['A', 'D'], 'turn'], [['W', 'S'], 'run out and in']]), run.actions([
-      { id: 'dl-up', kind: 'hold', primary: true, label: 'Raise', glyph: '▲', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { w.btn.up = on; } },
+      { id: 'dl-up', role: 'act', kind: 'hold', label: 'Raise', glyph: '▲', keyboard: false, run: (on) => { w.btn.up = on; } },
       { id: 'dl-down', kind: 'hold', primary: true, label: 'Lower', glyph: '▼', keys: ['ShiftLeft'], kbd: ['Shift'], keyboard: false, pad: 'b', run: (on) => { w.btn.down = on; } }
     ], { replace: false })];
     run.vehiclePanel({ mode: 'person', label: 'In the basket', speed: false, camera: false });
@@ -317,23 +316,22 @@ const turntableLadder = {
   /** The air over each balcony, the frame that says how the basket stands to the one before it, the panel */
   signs(run, cam, dt) {
     const w = run.dl, g = run.state.game, on = live(run) && g.started;
-    const put = (n, x, y, z) => { const vis = on && onScreen(_a.set(x, y, z), cam, 1.05); n.hidden = !vis; if (vis) n.style.transform = `translate(${(((_a.x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - _a.y) / 2) * innerHeight).toFixed(1)}px)`; return vis; };
+    const at2 = (x, y, z) => (on && onScreen(_a.set(x, y, z), cam, 1.05) ? [((_a.x + 1) / 2) * innerWidth, ((1 - _a.y) / 2) * innerHeight] : null);
     g.groups.forEach((q, i) => {
-      const C = w.chips[i], at = balcony(q.stack, q.floor, q.s, 1.4);
-      if (!q.here || !q.left || (g.near?.i === i && g.near.gap < 3.5)) { C.n.hidden = true; return; }
-      if (!put(C.n, at.x, at.y + 2.55, at.z)) return;
-      const text = `${q.left} × ${Math.ceil(q.air)} %`;
-      if (C.text !== text) { C.text = text; C.b.textContent = text; }
-      C.fill.style.transform = `scaleX(${(q.air / 100).toFixed(3)})`;
-      C.n.classList.toggle('is-mid', q.air < 60 && q.air >= 32); C.n.classList.toggle('is-low', q.air < 32);
+      const C = w.chips[i], at = balcony(q.stack, q.floor, q.s, 1.4), xy = q.here && q.left && !(g.near?.i === i && g.near.gap < 3.5) ? at2(at.x, at.y + 2.55, at.z) : null;
+      if (!xy) { C.hide(); return; }
+      C.at(...xy);
+      C.set({ big: String(q.left), text: `${Math.ceil(q.air)} %`, share: q.air / 100, tone: q.air < 32 ? 'bad' : q.air < 60 ? 'gold' : '', pulse: q.air < 32 });
     });
     const d = g.near && g.load.length < LADDER.seats ? g.near : null;
     if (d && d.gap < 6 && d.gap > -2) {
-      const q = g.groups[d.i], at = balcony(q.stack, q.floor, q.s, 1.45);
-      if (put(w.dock, at.x, at.y + 0.75, at.z)) {
+      const q = g.groups[d.i], at = balcony(q.stack, q.floor, q.s, 1.45), xy = at2(at.x, at.y + 0.75, at.z);
+      if (w.dock.hidden === !!xy) w.dock.hidden = !xy;
+      if (xy) {
+        w.dock.style.transform = `translate(${xy[0].toFixed(1)}px, ${xy[1].toFixed(1)}px)`;
         const arrows = `${d.high < LADDER.under ? '▲' : d.high > LADDER.over ? '▼' : ''}${Math.abs(d.side) > LADDER.side ? '◀▶' : ''}`;
         const text = d.ok ? t(d.still ? 'They climb in …' : 'Hold it still') : `${arrows ? `${arrows} ` : ''}${Math.max(0, d.gap).toFixed(1)} m`;
-        if (w.dockText.textContent !== text) w.dockText.textContent = text;
+        setText(w.dockText, text);
         w.dock.classList.toggle('is-ok', d.ok && !d.still); w.dock.classList.toggle('is-still', d.ok && d.still);
         w.dockBar.style.transform = `scaleX(${clamp(g.board, 0, 1).toFixed(3)})`;
       }
@@ -342,9 +340,9 @@ const turntableLadder = {
     w.hud.update(dt, {
       points: g.started ? Math.max(0, liftPoints(g)) : 0, mult: Math.max(1, g.streak),
       rows: {
-        reach: { f: g.limit, text: `${far.toFixed(0)} m`, low: g.limit > 0.95, colour: g.limit > 0.95 ? '#ff7a6b' : g.limit > 0.85 ? '#ffc83d' : '#5fb4ff' },
+        reach: { f: g.limit, text: `${far.toFixed(0)} m`, low: g.limit > 0.95, tone: g.limit > 0.95 ? 'bad' : g.limit > 0.85 ? 'gold' : 'info' },
         load: { f: g.load.length / LADDER.seats, text: `${g.load.length}/${LADDER.seats}` },
-        sway: { f: clamp(sway / (LADDER.calm * 2.2), 0, 1), text: calm(g) ? t('still') : t('swings'), colour: calm(g) ? '#8df0b4' : '#ffc83d' }
+        sway: { f: clamp(sway / (LADDER.calm * 2.2), 0, 1), text: calm(g) ? t('still') : '', tone: calm(g) ? 'ok' : 'gold' }
       }
     });
   },

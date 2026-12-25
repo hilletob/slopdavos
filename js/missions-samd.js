@@ -9,58 +9,39 @@ import {
   ROOF, ROLES, SPIT, yardToWorld, eyeAt, clampAim, startHock, releaseHock, setDuck, hockLevel, stepBreak, comboMult
 } from './missions-data-samd.js';
 import { el } from './dom.js';
+import { hudSay, hudTag, missionPanel, setText, speech } from './hud-kit.js';
+import { styleOnce } from './missions-blaulicht.js';
 import { TRAFFIC_FRAMES, plainBikeGeometry } from './bicycles.js';
 
 // js/missions-samd.js
+// (hud-kit)
 // The runtime of the long break on the SAMD's roof (js/missions-data-samd.js; SAMD_FEATURES merged into js/missions.js
 // FEATURES):
 //   samdRoof — once the walk has reached the side door, the boys are up: the walker frozen and out of sight, the camera
 //              at the parapet looking down over the yard (the building's own parapet in front), the reticle on the ground
 //              (mouse: where it points; touch: a drag moves it; W/A/S/D, the arrows or the d-pad: moved), Space / the
-//              mouse button / the Hock button held to hock, let go to drop; C / Shift / the Duck button held to duck
+//              mouse button / the Hock button held to hock, let go to drop; Q / Shift / the Duck button held to duck
 //              behind the parapet. The yard's people are the city's figures (js/pedestrians.js, one small crowd of
 //              their own), the dog and the cyclist simple meshes; the gobs, the splats on the ground and on the heads
 //              are pooled meshes. A hit: the walker stops, turns to the school, shakes both fists (cheerArms) and
-//              shouts (a speech bubble), the points pop. The HUD at the bottom: the wind's arrow (in the view's frame),
-//              the hock and the suspicion. The Rektor, the teacher and the hands-off ones wear a tag.
+//              shouts (a speech bubble), the points pop. The panel: the points and the combo, the wind's arrow (in the
+//              view's frame), the hock and the suspicion; Mätti's word in the dock. The Rektor, the teacher and the hands-off ones wear a tag.
 // Everything goes with the run's group and its cleanups; the walker, the camera's field of view and the key bar are
 // given back when the break ends or the run is torn down.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
-const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 const isTouch = () => document.body.classList.contains('touch-enabled') || matchMedia('(pointer: coarse)').matches;
 const MAX_PEOPLE = QUALITY.mobile ? 12 : 16;
 const AIM_SPEED = 9; // m/s: the keys move the reticle
 const rigGround = (_owner, x, z) => groundHeight(x, z); // (js/pedestrians.js PersonRig asks ground(owner, x, z))
 
 const STYLE = `
-.samd-hud{position:fixed;left:50%;bottom:calc(var(--keybar-clear,86px) + 10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:31;pointer-events:none;
-  display:flex;gap:14px;align-items:center;padding:7px 14px;border-radius:14px;background:rgba(10,14,22,.72);backdrop-filter:blur(6px);
-  color:#fff;font:700 12px/1.2 Inter,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);white-space:nowrap}
-.samd-hud[hidden],.samd-cross[hidden],.samd-big[hidden],.samd-tag[hidden],.samd-bubble[hidden]{display:none!important}
-.samd-wind{display:flex;align-items:center;gap:6px}
-.samd-wind i{display:inline-block;font-style:normal;font-size:20px;line-height:20px;color:#9fe3ff;transition:transform .2s}
-.samd-meter{display:flex;align-items:center;gap:6px}
-.samd-meter b{display:block;width:84px;height:8px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}
-.samd-meter b span{display:block;height:100%;width:0;background:#9be15d;border-radius:4px}
-.samd-meter.sus b span{background:linear-gradient(90deg,#ffd23f,#ff5a3c)}
-.samd-meter.sus.hot{color:#ff8a6a}
-.samd-layer{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:hidden;font:800 12px/1.2 Inter,system-ui,sans-serif}
-.samd-tag{position:absolute;left:0;top:0;transform:translate(-50%,-100%);padding:2px 7px;border-radius:9px;background:rgba(12,18,28,.75);color:#fff;white-space:nowrap}
-.samd-tag.no{background:rgba(190,30,30,.85)}
-.samd-tag.vip{background:rgba(214,160,20,.92);color:#1a1200}
-.samd-bubble{position:absolute;left:0;top:0;transform:translate(-50%,-100%);max-width:220px;padding:6px 10px;border-radius:12px;background:#fff;color:#111;
-  font:800 13px/1.25 "Comic Sans MS","Chalkboard SE",Inter,system-ui,sans-serif;box-shadow:0 3px 10px rgba(0,0,0,.35);text-align:center;white-space:normal}
-.samd-bubble::after{content:'';position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fff}
-.samd-pop{position:absolute;left:0;top:0;transform:translate(-50%,-100%);font:900 20px/1 Inter,system-ui,sans-serif;color:#9dff6a;text-shadow:0 2px 4px #000;transition:opacity .2s}
-.samd-pop.bad{color:#ff6a5a}
-.samd-big{position:fixed;left:50%;top:32%;transform:translate(-50%,-50%);z-index:32;pointer-events:none;text-align:center;color:#fff;
-  font:900 44px/1.05 Inter,system-ui,sans-serif;text-shadow:0 4px 18px rgba(0,0,0,.7)}
-.samd-big small{display:block;font-size:18px;font-weight:700;margin-top:6px}
-.samd-sidekick{position:fixed;left:50%;bottom:calc(var(--keybar-clear,86px) + 58px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:31;pointer-events:none;
-  color:#fff;font:800 15px/1.2 Inter,system-ui,sans-serif;text-shadow:0 2px 6px #000,0 0 2px #000;white-space:nowrap}
-@media (max-width:640px){.samd-hud{gap:8px;padding:6px 9px;font-size:11px}.samd-meter b{width:56px}.samd-big{font-size:32px}}
+.samd-wind { display: flex; align-items: center; gap: 6px; font-size: var(--t-2); font-weight: 600; color: var(--text-2); }
+.samd-wind > i { font-style: normal; font-size: var(--t-4); line-height: 1; color: var(--info); } .samd-wind > b { color: var(--text); }
+/* (a phone held across: Mätti between the thumbs, not in the yard) */
+body.mission-own-controls.is-compact.is-short:has(.samd-wind) #hud-dock { bottom: 21px; }
+.hud-tag.samd-bubble { width: max-content; max-width: 200px; white-space: normal; text-align: center; color: #111; background: #fff; }
 `;
 
 // --- Meshes ---------------------------------------------------------------------------------------------------------------
@@ -123,8 +104,8 @@ const samdRoof = {
   // (the game's own controls step aside while the boys are on the roof)
   ownControls: (run) => !!run.samd?.up,
   setup(run) {
-    const css = el('style'); css.textContent = STYLE; document.head.append(css); run.cleanups.push(() => css.remove());
-    const S = run.samd = { up: false, aim: yardToWorld(0, 20), keys: { up: 0, down: 0, left: 0, right: 0 }, rigs: new Map(), tags: new Map(), bubbles: [], pops: [], duckK: 0, fov: null, held: null, t: 0, bigT: 0 };
+    styleOnce('samd-css', STYLE);
+    const S = run.samd = { up: false, aim: yardToWorld(0, 20), keys: { up: 0, down: 0, left: 0, right: 0 }, rigs: new Map(), tags: new Map(), bubbles: [], pops: [], free: [], duckK: 0, fov: null, held: null, t: 0 };
     // the yard's people
     S.crowd = new PersonCrowd(MAX_PEOPLE, { farDistance: 40, castShadow: !QUALITY.mobile });
     for (const m of S.crowd.meshes) run.group.add(m);
@@ -155,29 +136,23 @@ const samdRoof = {
     reticle.visible = false;
     S.reticle = reticle; S.fill = fill;
     run.group.add(reticle);
-    // the HUD: the wind, the hock, the suspicion; Mätti's line; the tags, bubbles and pops over the yard; the big text
-    const hud = el('div', 'samd-hud'); hud.hidden = true;
-    const wind = el('span', 'samd-wind'); S.windLabel = el('span', null, 'Wind'); S.windArrow = el('i', null, '↑'); S.windSpeed = el('span', null, '');
-    wind.append(S.windLabel, S.windArrow, S.windSpeed);
-    const hock = el('span', 'samd-meter'); S.hockLabel = el('span', null, 'Hock'); const hb = el('b'); S.hockBar = el('span'); hb.append(S.hockBar); hock.append(S.hockLabel, hb);
-    const sus = el('span', 'samd-meter sus'); S.susLabel = el('span', null, 'Suspicion'); const sb = el('b'); S.susBar = el('span'); sb.append(S.susBar); sus.append(S.susLabel, sb);
-    S.susBox = sus;
-    hud.append(wind, hock, sus);
-    const layer = el('div', 'samd-layer');
-    const side = el('div', 'samd-sidekick'); side.hidden = true;
-    const big = el('div', 'samd-big'); big.hidden = true;
-    document.body.append(hud, layer, side, big);
-    run.cleanups.push(() => { hud.remove(); layer.remove(); side.remove(); big.remove(); });
-    Object.assign(S, { hud, layer, side, big });
+    // the panel: the points, the wind, the hock, the suspicion; Mätti's line (the tags, bubbles and points over the yard: tag())
+    S.panel = missionPanel(run, { hidden: true, rows: [{ id: 'hock', label: 'Hock', tone: 'ok' }, { id: 'sus', label: 'Suspicion', tone: 'gold' }] });
+    const wind = el('div', 'hud-own samd-wind');
+    S.windArrow = el('i', null, '↑'); S.windSpeed = el('b');
+    wind.append(el('span', null, 'Wind'), S.windArrow, S.windSpeed);
+    S.panel.root.append(wind);
+    S.side = speech(run, 'Mätti');
     // the controls: the register's (key bar, touch buttons, gamepad); the keys themselves go through key() below
     const roof = () => S.up && live(run);
     const st = () => run.state?.brk;
     const aimKey = (dir) => (on) => { S.keys[dir] = on ? 1 : 0; };
     run.actions([
       { kind: 'hint', kbd: isTouch() ? ['Drag'] : ['Mouse', 'W', 'A', 'S', 'D'], label: 'aim', when: roof },
-      { id: 'samd-hock', kind: 'hold', primary: true, label: 'Hock, let go to drop', touchLabel: 'Hock', glyph: '💧', keys: ['Space'], kbd: ['Space', 'Click'], keyboard: false, pad: 'a', when: roof,
+      { id: 'samd-hock', role: 'act', kind: 'hold', label: 'Hock, let go to drop', touchLabel: 'Hock', glyph: '💧', kbd: ['Space', 'Click'], keyboard: false, when: roof,
         run: (on) => { const b = st(); if (!b) return; if (on) startHock(b); else samdRoof.drop(run); } },
-      { id: 'samd-duck', kind: 'hold', primary: true, label: 'Duck', touchLabel: 'Duck', glyph: '⬇', keys: ['KeyC'], kbd: ['C'], keyboard: false, pad: 'b', when: roof,
+      // (big and on B: the d-pad aims, and ducking is half the game)
+      { id: 'samd-duck', role: 'low', kind: 'hold', primary: true, label: 'Duck', glyph: '⬇', keyboard: false, pad: 'b', when: roof,
         run: (on) => { const b = st(); if (b) setDuck(b, on); } },
       ...['up', 'down', 'left', 'right'].map((dir) => ({ id: `samd-${dir}`, kind: 'hold', label: 'aim', pad: dir, touch: false, hint: false, when: roof, run: aimKey(dir) }))
     ]);
@@ -209,7 +184,7 @@ const samdRoof = {
       const dir = AIM_KEYS[e.code];
       if (dir) S.keys[dir] = 0;
       if (e.code === 'Space' && S.keyHock) { S.keyHock = false; samdRoof.drop(run); }
-      if ((e.code === 'KeyC' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && run.state?.brk) setDuck(run.state.brk, false);
+      if (DUCK_KEYS.has(e.code) && run.state?.brk) setDuck(run.state.brk, false);
     }, { capture: true });
     run.listen(window, 'blur', () => { S.keys = { up: 0, down: 0, left: 0, right: 0 }; });
   },
@@ -217,15 +192,13 @@ const samdRoof = {
     const S = run.samd;
     samdRoof.down(run);
     for (const r of S.rigs.keys()) S.rigs.delete(r);
-    for (const tag of S.tags.values()) tag.remove();
+    for (const tag of [...S.tags.values(), ...S.bubbles.map((b) => b.tag), ...S.pops.map((p) => p.tag)]) samdRoof.untag(run, tag);
     S.tags.clear();
-    for (const b of S.bubbles) b.node.remove();
-    for (const p of S.pops) p.node.remove();
     S.bubbles.length = 0; S.pops.length = 0;
     for (const s of S.splats) s.mesh.visible = false;
     for (const b of S.blobs) b.mesh.visible = false;
     S.aim = yardToWorld(0, 20);
-    S.big.hidden = true; S.side.hidden = true;
+    S.panel.clear(); S.side.hush();
   },
   teardown(run) { samdRoof.down(run); },
   key(run, e) {
@@ -236,7 +209,7 @@ const samdRoof = {
     if (dir) { swallow(); S.keys[dir] = 1; return; }
     const b = run.state?.brk;
     if (e.code === 'Space') { swallow(); if (!e.repeat && b && startHock(b)) S.keyHock = true; return; }
-    if (e.code === 'KeyC' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') { swallow(); if (b) setDuck(b, true); }
+    if (DUCK_KEYS.has(e.code)) { swallow(); if (b) setDuck(b, true); }
   },
   /** The yard's ground under a screen point */
   groundAt(run, sx, sy) {
@@ -281,8 +254,8 @@ const samdRoof = {
     if (h) { if (h.had) cm.personDriver = h.prev ?? null; else delete cm.personDriver; }
     cm.setEntityHidden?.('person', false);
     if (cam && S.fov) { cam.fov = S.fov; cam.updateProjectionMatrix(); S.fov = null; }
-    S.reticle.visible = false; S.hud.hidden = true; S.side.hidden = true;
-    for (const tag of S.tags.values()) tag.hidden = true;
+    S.reticle.visible = false; S.panel.root.hidden = true; S.side.hush();
+    for (const tag of S.tags.values()) tag.hide();
     S.keys = { up: 0, down: 0, left: 0, right: 0 };
     run.hooks.cameraSystem?.resetForTeleport?.();
     run.hooks.actions?.notify();
@@ -306,27 +279,30 @@ const samdRoof = {
       const blob = S.blobs[S.blobI++ % S.blobs.length];
       blob.id = e.id; blob.t = 5; blob.mesh.visible = true;
       const w = b.walkers.find((x) => x.id === e.id);
-      if (w) S.bubbles.push({ node: S.layer.appendChild(el('div', 'samd-bubble', tr(e.line))), id: e.id, t: 2.8 });
-      const pop = el('div', `samd-pop${e.points < 0 ? ' bad' : ''}`, `${e.points > 0 ? '+' : ''}${e.points}${e.combo >= 2 && e.points > 0 ? ` ×${comboMult(e.combo).toFixed(2).replace(/0$/, '')}` : ''}`);
-      S.pops.push({ node: S.layer.appendChild(pop), x: e.x, y: e.y + 0.4, z: e.z, t: 1.3 });
+      if (w) S.bubbles.push({ tag: samdRoof.tag(run, { text: e.line }, true), id: e.id, t: 2.8 });
+      const pop = `${e.points > 0 ? '+' : ''}${e.points}${e.combo >= 2 && e.points > 0 ? ` ×${comboMult(e.combo).toFixed(2).replace(/0$/, '')}` : ''}`;
+      S.pops.push({ tag: samdRoof.tag(run, { big: pop, tone: e.points < 0 ? 'bad' : 'ok' }), x: e.x, y: e.y + 2.2, z: e.z, t: 1.3 });
     } else if (e.kind === 'splat') {
       blip(run, 'splat');
       const s = S.splats[S.splatI++ % S.splats.length];
       s.t = 6; s.mesh.visible = true; s.mesh.position.set(e.x, e.y + 0.03, e.z);
     } else if (e.kind === 'warn') blip(run, 'spit');
-    else if (e.kind === 'caught') samdRoof.big(run, 'The Hausmeister!', 'Caught at the parapet: detention', 4);
-    else if (e.kind === 'bell') { blip(run, 'bell'); samdRoof.big(run, 'Ring!', 'The long break is over', 3); }
-    else if (e.kind === 'rektor') samdRoof.big(run, 'The Rektor!', 'Crossing the yard to the Aula', 1.8);
+    else if (e.kind === 'caught') hudSay(`${tr('The Hausmeister!')} ${tr('Caught at the parapet: detention')}`, 'bad', 4);
+    else if (e.kind === 'bell') { blip(run, 'bell'); hudSay(`${tr('Ring!')} ${tr('The long break is over')}`, 'gold', 3); }
+    else if (e.kind === 'rektor') hudSay(`${tr('The Rektor!')} ${tr('Crossing the yard to the Aula')}`, 'gold', 1.8);
   },
-  big(run, title, sub, s) {
-    const S = run.samd;
-    S.big.replaceChildren(document.createTextNode(tr(title)), el('small', null, tr(sub)));
-    S.big.hidden = false; S.bigT = s;
+  /** A sign over somebody in the yard (js/hud-kit.js hudTag): one that is free again, or a new one */
+  tag(run, what, bubble = false) {
+    const S = run.samd, tag = S.free.pop() || hudTag(run);
+    tag.node.classList.toggle('samd-bubble', bubble);
+    tag.node.style.opacity = '';
+    tag.set(what);
+    return tag;
   },
+  untag(run, tag) { tag.hide(); run.samd.free.push(tag); },
   after(run, ctx, dt) {
     const S = run.samd, b = run.state?.brk;
     if (!b) return;
-    if (S.bigT > 0 && (S.bigT -= dt) <= 0) S.big.hidden = true;
     if (S.up && !live(run)) samdRoof.down(run);
     // the people of the yard
     S.crowd.begin();
@@ -377,7 +353,7 @@ const samdRoof = {
       if (!w || bl.t <= 0) { bl.mesh.visible = false; continue; }
       bl.mesh.position.set(w.x, groundHeight(w.x, w.z) + ROLES[w.role].height + 0.02, w.z);
     }
-    if (!S.up) { for (const p of S.pops) p.node.hidden = true; for (const bb of S.bubbles) bb.node.hidden = true; return; }
+    if (!S.up) { for (const p of [...S.pops, ...S.bubbles]) p.tag.hide(); return; }
     // the camera: at the parapet, down over the yard (ducked: down behind it, looking up at the sky)
     const cam = ctx.camera;
     S.duckK += ((b.ducked ? 1 : 0) - S.duckK) * Math.min(1, dt * 8);
@@ -401,52 +377,47 @@ const samdRoof = {
     }
     // the tags over the Rektor, the teachers and the hands-off ones
     const W = window.innerWidth, H = window.innerHeight;
-    const place = (node, x, y, z) => {
+    const place = (tag, x, y, z) => {
       _p.set(x, y, z).project(cam);
       const on = _p.z < 1 && Math.abs(_p.x) < 1.1 && Math.abs(_p.y) < 1.1;
-      if (node.hidden === on) node.hidden = !on;
-      if (on) node.style.transform = `translate(${((_p.x + 1) / 2 * W).toFixed(1)}px,${((1 - _p.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%)`;
+      if (on) tag.at(((_p.x + 1) / 2) * W, ((1 - _p.y) / 2) * H); else tag.hide();
     };
     for (const w of b.walkers) {
       const R = ROLES[w.role];
-      if (!(R.forbidden || w.role === 'rektor' || w.role === 'teacher') || S.bubbles.some((bb) => bb.id === w.id)) { S.tags.get(w.id)?.toggleAttribute('hidden', true); continue; }
+      if (!(R.forbidden || w.role === 'rektor' || w.role === 'teacher') || S.bubbles.some((bb) => bb.id === w.id)) { S.tags.get(w.id)?.hide(); continue; }
       let tag = S.tags.get(w.id);
-      if (!tag) { tag = el('div', `samd-tag ${R.forbidden ? 'no' : w.role === 'rektor' ? 'vip' : ''}`, `${tr(R.label)}${R.forbidden ? ' ✕' : ` +${R.points}`}`); S.layer.append(tag); S.tags.set(w.id, tag); }
+      if (!tag) S.tags.set(w.id, tag = samdRoof.tag(run, { text: R.label, big: R.forbidden ? '✕' : `+${R.points}`, tone: R.forbidden ? 'bad' : w.role === 'rektor' ? 'gold' : '' }));
       place(tag, w.x, groundHeight(w.x, w.z) + R.height + 0.45, w.z);
     }
-    for (const [id, tag] of S.tags) if (!seen.has(id)) { tag.remove(); S.tags.delete(id); }
+    for (const [id, tag] of S.tags) if (!seen.has(id)) { samdRoof.untag(run, tag); S.tags.delete(id); }
     // the shouts and the points
     for (let i = S.bubbles.length - 1; i >= 0; i--) {
       const bb = S.bubbles[i];
       bb.t -= dt;
       const w = b.walkers.find((x) => x.id === bb.id);
-      if (bb.t <= 0 || !w) { bb.node.remove(); S.bubbles.splice(i, 1); continue; }
-      place(bb.node, w.x, groundHeight(w.x, w.z) + ROLES[w.role].height + 1.1, w.z);
+      if (bb.t <= 0 || !w) { samdRoof.untag(run, bb.tag); S.bubbles.splice(i, 1); continue; }
+      place(bb.tag, w.x, groundHeight(w.x, w.z) + ROLES[w.role].height + 1.1, w.z);
     }
     for (let i = S.pops.length - 1; i >= 0; i--) {
       const p = S.pops[i];
       p.t -= dt; p.y += dt * 1.2;
-      if (p.t <= 0) { p.node.remove(); S.pops.splice(i, 1); continue; }
-      place(p.node, p.x, p.y, p.z);
-      p.node.style.opacity = String(clamp(p.t / 0.4, 0, 1));
+      if (p.t <= 0) { samdRoof.untag(run, p.tag); S.pops.splice(i, 1); continue; }
+      place(p.tag, p.x, p.y, p.z);
+      p.tag.node.style.opacity = String(clamp(p.t / 0.4, 0, 1));
     }
-    // the HUD: the wind's arrow turned into the view (up: away over the yard), the hock, the suspicion; Mätti
-    S.hud.hidden = false;
-    const wv = b.windNow, vx = wv.x * ROOF.U.x + wv.z * ROOF.U.z, vy = wv.x * ROOF.V.x + wv.z * ROOF.V.z;
+    // the panel: the wind's arrow turned into the view (up: away over the yard), the hock, the suspicion; Mätti
+    S.panel.root.hidden = !live(run);
+    const wv = b.windNow, vx = wv.x * ROOF.U.x + wv.z * ROOF.U.z, vy = wv.x * ROOF.V.x + wv.z * ROOF.V.z, reload = b.mouth === 'reload';
     S.windArrow.style.transform = `rotate(${Math.atan2(vx, vy).toFixed(2)}rad)`;
-    setText(S.windLabel, tr('Wind'));
     setText(S.windSpeed, `${wv.speed.toFixed(1)} m/s`);
-    setText(S.hockLabel, tr(b.mouth === 'reload' ? 'Collecting' : 'Hock'));
-    S.hockBar.style.width = `${Math.round((b.mouth === 'reload' ? 0 : hockLevel(b)) * 100)}%`;
-    S.hockBar.style.background = b.hockT > SPIT.hockS * 2 ? '#ff6a5a' : '';
-    setText(S.susLabel, tr('Suspicion'));
-    S.susBar.style.width = `${Math.round(clamp(b.suspicion, 0, 1) * 100)}%`;
-    S.susBox.classList.toggle('hot', b.suspicion >= SPIT.sus.warn);
-    const line = b.note ? `Mätti: ${tr(b.note)}` : '';
-    S.side.hidden = !line;
-    if (line) setText(S.side, line);
+    S.panel.update(dt, { points: b.points, mult: b.combo >= 2 ? +comboMult(b.combo).toFixed(2) : 1, rows: {
+      hock: { f: reload ? 0 : hockLevel(b), label: reload ? 'Collecting' : 'Hock', tone: b.hockT > SPIT.hockS * 2 ? 'bad' : 'ok' },
+      sus: { f: b.suspicion, tone: b.suspicion >= SPIT.sus.warn ? 'bad' : 'gold', low: b.suspicion >= SPIT.sus.warn }
+    } });
+    if (S.note !== b.note) { S.note = b.note; if (b.note) S.side.say(b.note, { seconds: 0 }); else S.side.hush(); }
   }
 };
+const DUCK_KEYS = new Set(['KeyQ', 'KeyC', 'ShiftLeft', 'ShiftRight']);
 const AIM_KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
 
 export const SAMD_FEATURES = { samdRoof };

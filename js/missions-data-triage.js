@@ -86,7 +86,7 @@ export function besides(g, R = RULES) {
 /** How many lines of the card stand there */
 export const linesOf = (p, R = RULES) => (p.walks && p.seen >= R.rows[0] ? 1 : R.rows.filter((s) => p.seen >= s).length);
 
-/** One step. `input`: { x, z (where the player stands), hold (E), tag ('red' | 'yellow' | 'green', just now) } */
+/** One step. `input`: { x, z (where the player stands), hold (Space), tag ('red' | 'yellow' | 'green', just now) } */
 export function stepField(g, dt, input, R = RULES, P = POINTS) {
   if (!g.started || g.done) return;
   const ev = (kind, o = {}) => g.events.push({ kind, ...o });
@@ -155,13 +155,13 @@ const DRIVE = driveOf(ROUTE_PTS, STOP, POINTS);
 export const ROUTE = DRIVE.route, ROUTE_LENGTH = DRIVE.length;
 export const triageScore = (st) => Math.max(0, DRIVE.score(st) + fieldPoints(st.game));
 const late = (ctx) => (ctx.t > LIMIT ? 'Too late: the on-call doctor has taken over.' : null);
-const NEEDS = { bandage: 'Hold E: pressure bandage', upright: 'Hold E: sit him up, open the jacket', airway: 'Hold E: free the airway, onto the side', sling: 'Hold E: put the arm in a sling', blanket: 'Hold E: wrap up in a blanket' };
+const NEEDS = { bandage: () => msg('Hold Space: pressure bandage', 'Leertaste halten: Druckverband'), upright: () => msg('Hold Space: sit him up, open the jacket', 'Leertaste halten: Aufsetzen, Jacke öffnen'), airway: () => msg('Hold Space: free the airway, onto the side', 'Leertaste halten: Atemweg frei machen, auf die Seite drehen'), sling: () => msg('Hold Space: put the arm in a sling', 'Leertaste halten: Arm in die Schlinge'), blanket: () => msg('Hold Space: wrap up in a blanket', 'Leertaste halten: In die Decke packen') };
 export function triageHint(g) {
   const B = g.beside;
   if (!B) return null;
-  if (B.does === 'look') return linesOf(B.p) ? '1 red · 2 yellow · 3 green, or hold E to look on' : 'Hold E: look at how he is';
-  if (B.does === 'load') return 'Hold E: this one goes first';
-  if (B.does === 'treat') return NEEDS[B.p.need];
+  if (B.does === 'look') return linesOf(B.p) ? msg('Give the colour, or look on (Space)', 'Farbe vergeben oder weiter untersuchen (Leertaste)') : msg('Hold Space: look at how he is', 'Leertaste halten: Schau, wie es ihm geht');
+  if (B.does === 'load') return msg('Hold Space: this one goes first', 'Leertaste halten: Diese Person fährt zuerst');
+  if (B.does === 'treat') return NEEDS[B.p.need]();
   if (g.people.some((p) => p.sunk && !p.tag)) return 'One has sunk down: look at him again';
   if (car(g) && waiting(g).length) return 'The ambulance waits: who goes first?';
   const boy = g.people.find((p) => p.lost);
@@ -176,7 +176,7 @@ export function triageHint(g) {
 const TRIAGE_MISSION = {
   id: 'ambulanz-triage',
   title: 'Ambulance: the tipped sleigh in the Dischma',
-  intro: 'A winter\'s noon in the Dischma: snow has slid off a roof, the horses have shied, and a sleigh with eight aboard has tipped over on the meadow by the road. You are the first ambulance there (blue light and siren: K), and you cannot help everybody at once. Go to each and hold E: walks he, how does he breathe, is there a pulse, does he answer? Then give the tag: 1 red, 2 yellow, 3 green. Walks: green. Over 30 breaths a minute, no pulse at the wrist or no answer: red. The rest: yellow. The loud ones are not the worst off, and one of the eight is missing. Then treat them, and say who goes first when the next ambulances come.',
+  get intro() { return msg('A winter\'s noon in the Dischma: snow has slid off a roof, the horses have shied, and a sleigh with eight aboard has tipped over on the meadow by the road. You are the first ambulance there (blue light and siren: K), and you cannot help everybody at once. Go to each and look closely (hold Space): walks he, how does he breathe, is there a pulse, does he answer? Then give the tag: 1 red, 2 yellow, 3 green. Walks: green. Over 30 breaths a minute, no pulse at the wrist or no answer: red. The rest: yellow. The loud ones are not the worst off, and one of the eight is missing. Then treat them, and say who goes first when the next ambulances come.', 'Wintermittag in der Dischma: Schnee ist von einem Dach gerutscht, die Pferde sind durchgegangen, und ein Schlitten mit acht Leuten ist auf der Wiese neben der Strasse umgekippt. Du bist mit der ersten Ambulanz da (Blaulicht und Horn: K) und kannst nicht allen gleichzeitig helfen. Geh zu jedem hin und schau genau (Leertaste halten): Kann er gehen, wie atmet er, hat er Puls, gibt er Antwort? Dann vergib die Karte: 1 Rot, 2 Gelb, 3 Grün. Wer geht: Grün. Über 30 Atemzüge pro Minute, kein Puls am Handgelenk oder keine Antwort: Rot. Alle anderen: Gelb. Die Lauten sind nicht am schlimmsten dran, und eins der acht fehlt. Dann versorgst du sie und sagst, wer zuerst fährt, wenn die nächsten Ambulanzen kommen.'); },
   mode: 'car',
   season: 'winter',
   time: 'midday',

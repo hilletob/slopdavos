@@ -10,9 +10,12 @@ import { SKI_PISTES } from './ski-pistes-data.js';
 import {
   SOS, SOS_RUNS, SOS_SKI_PARAMS, SOS_TOW_PARAMS, SOS_TEXT, createTow, stepTow, createTowFilter, towInput, comfortStep, besidePiste
 } from './missions-data-sos.js';
-import { el } from './dom.js';
+import { dockPanel, missionPanel } from './hud-kit.js';
+import { isCompact } from './hud-size.js';
+import { live } from './missions-blaulicht.js';
 
 // js/missions-sos.js
+// (hud-kit)
 // The runtime of js/missions-data-sos.js (SOS_FEATURES, merged into js/missions.js FEATURES):
 //   sos — the piste rescue on the Jakobshorn, on top of js/missions-snow.js's `skis` (the mission asks for both; `skis`
 //         comes first: the pedestrian on skis, stepped by the controllers' personDriver). This feature gives that rider
@@ -211,16 +214,16 @@ const drawSos = (line) => (c, w, h) => {
   const u = h * 0.5, cx = h * 0.42, cy = h * 0.42, t = u * 0.3;
   c.fillRect(cx - t / 2, cy - u / 2, t, u); c.fillRect(cx - u / 2, cy - t / 2, u, t);
   c.textBaseline = 'middle';
-  c.font = `800 ${Math.round(h * 0.42)}px system-ui, sans-serif`; c.fillText('SOS', h * 0.84, h * 0.4);
+  c.font = `800 ${Math.round(h * 0.42)}px Arial, sans-serif`; c.fillText('SOS', h * 0.84, h * 0.4);
   // (the line under it: as large as the board's width lets it be)
-  c.font = `700 ${Math.round(h * 0.13)}px system-ui, sans-serif`;
+  c.font = `700 ${Math.round(h * 0.13)}px Arial, sans-serif`;
   const fit = Math.min(1, (w - h * 0.2) / c.measureText(line).width);
-  c.font = `700 ${Math.round(h * 0.13 * fit)}px system-ui, sans-serif`; c.fillText(line, h * 0.1, h * 0.84);
+  c.font = `700 ${Math.round(h * 0.13 * fit)}px Arial, sans-serif`; c.fillText(line, h * 0.1, h * 0.84);
 };
 const drawSlow = (c, w, h) => {
   c.fillStyle = '#f6c800'; c.fillRect(0, 0, w, h);
   c.fillStyle = '#15161a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = `800 ${Math.round(h * 0.56)}px system-ui, sans-serif`; c.fillText('LANGSAM · SLOW', w / 2, h * 0.54);
+  c.font = `800 ${Math.round(h * 0.56)}px Arial, sans-serif`; c.fillText('LANGSAM · SLOW', w / 2, h * 0.54);
 };
 
 /** Two skis planted in the snow, crossed: the sign of an accident below, on every piste */
@@ -238,30 +241,12 @@ function buildCrossedSkis(x, z, heading) {
 }
 
 // --- The patient's meter ---------------------------------------------------------------------------------------------------
+/** With the sledge: the speed (red over what the patient bears), that limit, the patient's comfort. At the foot; on a phone at the top, clear of the thumbs */
 function buildHud(run) {
-  const boxEl = el('div', 'panel mission-sos-hud');
-  // (a phone held across: small and at the very foot of the screen, under the sledge, where a desktop has its key hints)
-  const low = !!globalThis.matchMedia?.('(max-height: 520px)').matches;
-  Object.assign(boxEl.style, {
-    position: 'fixed', left: '50%', bottom: `calc(${low ? 6 : 62}px + env(safe-area-inset-bottom, 0px))`, transform: 'translateX(-50%)', zIndex: 14, pointerEvents: 'none',
-    display: 'none', gap: low ? '7px' : '10px', alignItems: 'center', padding: low ? '3px 10px' : '7px 14px', borderRadius: '12px', font: `700 ${low ? 12 : 15}px/1.2 system-ui, sans-serif`,
-    color: '#fff', background: 'rgba(12,14,20,0.72)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', border: '2px solid transparent', transition: 'border-color 0.3s'
-  });
-  const speed = el('span', null, '0 km/h');
-  speed.style.minWidth = low ? '50px' : '62px';
-  const limit = el('span', null, `max. ${Math.round(SOS.comfort.speed * 3.6)}`);
-  Object.assign(limit.style, { opacity: '0.6', fontSize: low ? '10px' : '12px' });
-  const meter = el('span');
-  Object.assign(meter.style, { position: 'relative', width: low ? '84px' : '120px', height: low ? '7px' : '10px', borderRadius: '5px', background: 'rgba(255,255,255,0.18)', overflow: 'hidden' });
-  const fill = el('span');
-  Object.assign(fill.style, { position: 'absolute', left: 0, top: 0, bottom: 0, width: '100%', background: '#3fd66b', borderRadius: '5px' });
-  meter.append(fill);
-  const value = el('span', null, SOS_TEXT.comfort(100));
-  value.style.minWidth = low ? '74px' : '92px';
-  boxEl.append(speed, limit, meter, value);
-  document.body.append(boxEl);
-  run.cleanups.push(() => boxEl.remove());
-  return { box: boxEl, speed, fill, value, shown: null, kmh: -1, pct: -1, flashT: 0 };
+  const parts = { stats: [{ id: 'speed', label: 'km/h' }, { id: 'limit', label: 'limit' }], rows: [{ id: 'patient', label: 'Patient' }], hidden: true };
+  if (!isCompact()) return Object.assign(dockPanel(run, parts), { flashT: 0 });
+  const panel = missionPanel(run, { points: false, ...parts });
+  return { flashT: 0, show(on) { panel.root.hidden = !on; }, update: (v) => panel.update(0, v) };
 }
 
 // --- The feature -----------------------------------------------------------------------------------------------------------
@@ -680,7 +665,7 @@ const sos = {
     const s = run.sos, sn = run.snow, r = sn.rider, hud = s.hud;
     const tow = s.stage === 'tow' && !!s.tow;
     // the meter: only with the sledge
-    if (hud.shown !== tow) { hud.shown = tow; hud.box.style.display = tow ? 'flex' : 'none'; }
+    hud.show(tow && live(run));
     if (!r) return;
     if (tow && run.phase === 'done') stepTow(s.tow, r, dt, sn.height); // (handed over: the sledge comes to rest behind the patroller)
     if (tow) { const t = s.tow; placeAkja(s.akja, t.x, t.y, t.z, t.heading, t.pitch, t.roll); }
@@ -688,16 +673,11 @@ const sos = {
     if (!tow) return;
     // the meter
     const c = run.state.comfort, kmh = Math.round(riderSpeed(r) * 3.6), pct = Math.max(0, Math.ceil(c.value - 1e-9));
-    if (kmh !== hud.kmh) { hud.kmh = kmh; hud.speed.textContent = `${kmh} km/h`; hud.speed.style.color = kmh > SOS.comfort.speed * 3.6 + 0.5 ? '#ff8f80' : '#fff'; }
-    if (pct !== hud.pct) {
-      hud.pct = pct;
-      hud.value.textContent = SOS_TEXT.comfort(c.value);
-      hud.fill.style.width = `${pct}%`;
-      hud.fill.style.background = pct > 60 ? '#3fd66b' : pct > 30 ? '#ffc21a' : '#ff5a4d';
-    }
-    const flash = hud.flashT > 0 || !!c.strain;
     if (hud.flashT > 0) hud.flashT -= dt;
-    hud.box.style.borderColor = flash ? '#ff5a4d' : 'transparent';
+    hud.update({
+      stats: { speed: { text: String(kmh), tone: kmh > SOS.comfort.speed * 3.6 + 0.5 ? 'bad' : '' }, limit: String(Math.round(SOS.comfort.speed * 3.6)) },
+      rows: { patient: { f: pct / 100, text: `${pct} %`, tone: pct > 60 ? 'ok' : pct > 30 ? 'gold' : 'bad', low: hud.flashT > 0 || !!c.strain } }
+    });
   },
 
   teardown(run) {
