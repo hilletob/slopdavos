@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { texture, uniform, uv } from 'three/tsl';
 import { QUALITY } from './quality.js';
-import { msg } from './messages.js';
 import { radioLogo } from './hud-radio.js';
 
 // js/cockpit-screens.js
@@ -58,7 +57,7 @@ export function screenMesh(kind, w, h) {
 export function stationLine(radio, t = String) {
   const s = radio?.station;
   if (!s) return { name: t('Radio off'), note: '' };
-  return { name: s.name, note: radio.status === 'tuning' ? t(msg('Tuning …', 'Suche Sender …')) : radio.status === 'error' ? t('No signal') : '' };
+  return { name: s.name, note: radio.status === 'error' ? t('No signal') : '' };
 }
 const logos = new Map(); // station id -> Image (drawn once it is there)
 function logoOf(station, onLoad) {
@@ -93,7 +92,7 @@ export function createCockpitScreens({ mapSystem, radio, target = () => null, t 
     ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
     ctx.font = `600 ${h * 0.5}px ${FONT}`; ctx.fillStyle = ACCENT;
     ctx.fillText('›', x + w - pad, y + h * 0.47);
-    ctx.textAlign = 'left'; ctx.fillStyle = radio?.station ? INK : DIM;
+    ctx.textAlign = 'left'; ctx.fillStyle = radio?.status === 'on' ? INK : DIM; // (paler until the station is there)
     ctx.font = `600 ${h * 0.4}px ${FONT}`;
     ctx.fillText(fitText(ctx, note || name, x + w - pad * 3 - left), left, y + h * 0.53);
   }

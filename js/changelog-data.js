@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-25',
     models: [
       {
+        id: 'cockpit-navi', shots: ['cockpit-navi-suv'],
+        title: { de: 'Cockpit: Navi mit der echten Karte, Radio mit dem Sender', en: 'Cockpit: the real map on the navigation, the station on the radio' },
+        text: {
+          de: 'In der Sicht vom Fahrersitz zeigt das Navi jetzt die Karte rund um dein Fahrzeug, die Strasse, auf der du bist, und den Weg zum Ziel der Mission. Im Radio steht der Sender. Ein Klick aufs Radio schaltet weiter, ein Klick auf die Karte öffnet die grosse. Der VW T3 und die Lastwagen haben dafür ein kleines Navi an der Scheibe.',
+          en: 'From the driver\'s seat the navigation now shows the map round your vehicle, the street you are on and the way to the mission\'s goal. The radio shows its station. A click on the radio goes on to the next one, a click on the map opens the big one. The VW T3 and the lorries have a small navigation at the windscreen for it.'
+        }
+      },
+      {
         id: 'craft-beer-stand', shots: ['craft-beer-stand-winter'], fresh: 'news',
         title: { de: 'Davoser Craft Beer an allen Anlässen', en: 'Davoser Craft Beer at every event' },
         text: {
