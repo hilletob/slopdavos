@@ -123,7 +123,7 @@ const breakaway = {
     const pedal = num(k.forward), brake = num(k.backward);
     if (run.phase === 'ready' && (pedal > 0.1 || w.attack)) { run.phase = 'running'; run.startedAt = run.gameClock || 0; run.ui.panel.dataset.phase = 'running'; }
     if (run.phase !== 'running') return;
-    const input = { pedal, brake, attack: w.attack, tuck: w.tuck, steer: clamp(cm.steer ?? num(k.left) - num(k.right), -1, 1) };
+    const input = { pedal, brake, attack: w.attack, tuck: w.tuck, steer: clamp(cm.turnInput(dt), -1, 1) }; // (nobody else asks for it here: the bike's own driving, which does, stands aside for `drive`)
     let left = Math.min(dt, 0.1);
     while (left > 1e-6) { const s = Math.min(left, 1 / 60); stepRace(g, input, s); left -= s; }
     for (const e of g.events.splice(0)) breakaway.event(run, g, e);
@@ -155,19 +155,19 @@ const breakaway = {
     const r = g.me, p = wayPoint(r.s, r.off, _p), down = r.down > 0, rolling = run.phase === 'running' || run.phase === 'done', v = rolling ? r.v : 0;
     b.position.set(p.x, w.height(p.x, p.z, b.position.y), p.z);
     (w.at ||= { x: 0, z: 0 }).x = p.x; w.at.z = p.z; run.lastPos?.copy(b.position);
-    b.heading = p.yaw + (v > 1 ? Math.atan2(r.u, Math.max(6, r.v)) * 0.7 : 0);
+    b.heading = p.yaw + (v > 1 ? Math.atan2(r.u, Math.max(6, r.v)) * 1.25 : 0);
     b.speed = v;
     // (into the bend as far as the speed asks for; out of the saddle the bike rocks with the pedals; on the ground on its side)
     const up = r.up && rolling;
     w.stand += ((up ? 1 : 0) - w.stand) * ease(6, dt); w.low += ((r.tuck && rolling ? 1 : 0) - w.low) * ease(5, dt);
-    const lean = down ? 1.32 * (w.side || 1) * -1 : clamp(-Math.atan(v * v * bendAt(r.s) / 9.81), -0.62, 0.62) - clamp(r.u * 0.05, -0.12, 0.12);
+    const lean = down ? 1.32 * (w.side || 1) * -1 : clamp(-Math.atan(v * v * bendAt(r.s) / 9.81), -0.62, 0.62) - clamp(r.u * 0.085, -0.3, 0.3);
     w.bank += (lean - w.bank) * ease(down ? 9 : 6, dt);
     b.leanAngle = w.bank; b.footDown = rolling ? 0 : 1;
     b.leanPivot.rotation.z = w.bank + Math.sin(b.pedalPhase) * 0.1 * w.stand - b.footDown * 0.14;
     const turn = v * dt / b.rearWheelRadius;
     b.frontWheel.rotation.x += turn; b.rearWheel.rotation.x += turn;
     if (rolling && r.P > 40 && !down) b.pedalPhase += dt * (up ? 11.6 : 8.4 + r.P * 0.003);
-    const steer = clamp(bendAt(r.s) * 1.2 + r.u * 0.03, -0.3, 0.3);
+    const steer = clamp(bendAt(r.s) * 1.2 + r.u * 0.06, -0.35, 0.35);
     b.frontSteerPivot.rotation.y = b.handlebarPivot.rotation.y = steer; if (b.bikeFrame?.steerPivot) b.bikeFrame.steerAngle = steer;
     b.gaze = clamp(bendAt(r.s + 18) * 14, -0.45, 0.45);
     b.posture = { ...b.bikeFrame, footDown: b.footDown, footSide: 1, look: b.gaze * (rolling ? 1 : 0), lift: 0, stand: 0.75 * w.stand, lean: (b.bikeFrame.lean ?? 0.42) + 0.2 * w.low - 0.1 * w.stand };

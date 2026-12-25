@@ -32,7 +32,7 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
   const me = { x: 0, z: 0, yaw: 0, speed: 0, driving: false, exempt: false, permit: false, closures: [], body: { angularVel: 0 } };
 
   // (built with the first chase: two cars and a bar nobody else needs)
-  function open() {
+  function open(shown = true) {
     if (!pool) {
       scene.add(group);
       pool = new CarPool({ storage: (o) => o, group, hooks: { trafficBodies }, trafficBodies: [] }, { kinds: { police: 2 }, bodies: 2 });
@@ -44,7 +44,7 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
       panel.append(lights, text, meter.root);
       for (let i = 0; i < 2; i++) sirens.push({ edge: null, isPolice: true, bodyType: 'sedan', x: 0, z: 0, yaw: 0, yawOffset: 0, speed: 0, acc: 0, wait: 0, gap: 99, leaderSpeed: 9, conn: null, yielding: false, driver: { a: 1.6 } });
     }
-    group.visible = true; panel.hidden = false;
+    group.visible = true; panel.hidden = !shown;
     if (audio && !audio.extra?.includes(sirens[0])) audio.extra = [...(audio.extra || []), ...sirens];
   }
   function shut() {
@@ -92,7 +92,7 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
       c.v = Math.max(0, c.v - 7 * dt); c.x += Math.sin(c.yaw) * c.v * dt; c.z += Math.cos(c.yaw) * c.v * dt; c.brake = true;
     }
     list.length = 0;
-    for (const c of resting) place(c, false);
+    for (const c of resting) place(c, !!c.blue);
     pool.draw(list, dt); group.visible = list.length > 0;
   }
   function draw(dt) {
@@ -177,6 +177,14 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
       if (!p.on && resting.length) stepResting(dt);
       if (p.on) draw(dt);
     },
-    pursuit: p, note, resting, patrols, clear
+    pursuit: p, note, resting, patrols, clear,
+    /** A patrol car of the traffic (one of patrols()) stops where it is, its blue light on (js/camper-sleep-world.js): what stands there, `blue` */
+    visit(by) {
+      open(false);
+      const c = { x: by.x, z: by.z, yaw: by.yaw, v: by.v || 0, brake: true, blue: true };
+      releaseVehicle(by.car);
+      resting.push(c);
+      return c;
+    }
   };
 }

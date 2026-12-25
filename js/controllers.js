@@ -2113,7 +2113,7 @@ class ThirdPersonControllerManager {
     // VW T3: the two round headlamps (placed at the lamps by vehicle-lights.js, aimed by CAR_BEAMS)
     const car = this.entities.car;
     if (car?.headLights) {
-      const on = lit('car'), beam = high ? CAR_BEAMS.high : CAR_BEAMS.low;
+      const on = lit('car') && !this.lightsOut, beam = high ? CAR_BEAMS.high : CAR_BEAMS.low;
       if (on && car._highBeam !== high) {
         car._highBeam = high;
         car.headLights.forEach((spot, i) => {
@@ -2128,7 +2128,7 @@ class ThirdPersonControllerManager {
         spot.visible = shines;
         spot.intensity = shines ? beam.intensity * beamScale * beamOnSnow(0.25) : 0;
       });
-      if (car.lampState) car.lampState.value.set(this.activeMode === 'car' ? 1 : 0, high ? 1 : 0);
+      if (car.lampState) car.lampState.value.set(this.activeMode === 'car' && !this.lightsOut ? 1 : 0, high ? 1 : 0);
       car.van?.sync();
     }
 
@@ -2192,7 +2192,7 @@ class ThirdPersonControllerManager {
     const mode = this.activeMode, e = this.entities[mode], high = !!this.highBeam;
     const fade = Math.min(1, beamScale);
     let beam = null, z0 = 0;
-    if (e && beamScale > 0.01) {
+    if (e && beamScale > 0.01 && !(this.lightsOut && mode === 'car')) {
       if (mode === 'car') {
         const spec = e.lightSpec || T3, lampX = spec.headlight[0];
         z0 = spec.zFront;

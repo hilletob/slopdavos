@@ -15,6 +15,7 @@
 // Pure data and functions (no three.js), shared by the game and the tests.
 
 import { PV5_KINDS, isPv5, pv5Drive } from './kia-pv5-shape.js';
+import { isCamper } from './camper-sleep.js';
 
 /** How close (m) the pedestrian must stand to the outline of a car / bus / bike to take it */
 export const TAKE_RADIUS = { car: 3, bus: 5, bike: 2 };
@@ -27,7 +28,7 @@ export const MAX_LEFT = 6;
 
 /** The traffic's body classes (js/traffic.js KINDS) in the prompt */
 export const TRAFFIC_LABELS = { sedan: 'estate car', hatch: 'hatchback', suv: 'SUV', taxi: 'taxi', truck: 'box lorry', t3: 'VW T3', police: 'patrol car' };
-export const trafficLabel = (car) => (car?.isPolice ? TRAFFIC_LABELS.police : car?.isTaxi ? TRAFFIC_LABELS.taxi : PV5_KINDS[car?.bodyType]?.label || TRAFFIC_LABELS[car?.bodyType] || 'car');
+export const trafficLabel = (car) => (car?.isPolice ? TRAFFIC_LABELS.police : car?.isTaxi ? TRAFFIC_LABELS.taxi : PV5_KINDS[car?.bodyType]?.label || (isCamper(car) ? 'VW T3 camper' : null) || TRAFFIC_LABELS[car?.bodyType] || 'car');
 
 /**
  * The player car's handling for a body (js/controllers.js CAR_DRIVE's fields): the cars on the van's tuning with their

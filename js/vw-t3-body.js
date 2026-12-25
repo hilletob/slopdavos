@@ -41,17 +41,17 @@ T3.lampX = [T3.headlight[0], T3.taillight[0]];
  *   upper    the second colour: from the waist up (`split`: 'waist') or only the roof (else); none: one colour all over
  *   square   the late model's twin rectangular lamps; plastic: its black cladding along the foot, with the bumpers' ends
  *   bumper   'chrome' with black ends, or black
- *   camper   the pop-up roof (closed), curtains, the sockets on the left; `sockets`, `louvre`: only those, the louvred window
+ *   camper   the pop-up roof (closed; raised for the night: js/camper-roof.js; the paints also in js/camper-sleep.js), curtains, the sockets on the left; `sockets`, `louvre`: only those, the louvred window
  *   rims     the steel wheels in the paint; caps: chrome hub caps, or the late model's silver ones
  *   rack     carries skis on its roof in winter
  */
 export const T3_LOOKS = [
   { paint: 0x2c38b2, upper: 0xe9ebe6, bumper: 'black', sockets: true, louvre: true }, // the player's: royal blue under a white roof
-  { paint: 0x26703a, upper: 0xbccb9d, split: 'waist', bumper: 'chrome' },
+  { paint: 0x26703a, upper: 0xbccb9d, split: 'waist', bumper: 'chrome', camper: true },
   { paint: 0x954c29, upper: 0xdfc7a4, split: 'waist', bumper: 'chrome' },
   { paint: 0xe2a116, upper: 0xe9e7dc, bumper: 'chrome', camper: true },
   { paint: 0x9c1a1f, upper: 0xe8e1cc, split: 'waist', bumper: 'chrome', rack: true },
-  { paint: 0x1a4459, bumper: 'black', square: true, plastic: true },
+  { paint: 0x1a4459, bumper: 'black', square: true, plastic: true, camper: true },
   { paint: 0x4a7ba6, upper: 0xe9e4d3, split: 'waist', bumper: 'black' },
   { paint: 0xe7e5da, upper: 0xeceae1, bumper: 'black', square: true, plastic: true, camper: true },
   { paint: 0x2a629a, bumper: 'black', rims: true, rack: true },

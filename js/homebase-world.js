@@ -226,9 +226,11 @@ export function buildHomebase({ scene, controllerManager: cm, missions = null, m
 
   // --- Every frame: the book's hour (the income and the rents), the WEF's beginning and end -----------------------------------
   let frame = 0, before = gameClock.total, wef = wefAt(before);
-  function update() {
+  /** `asleep`: the clock runs ahead of a sleeping player (js/camper-sleep-world.js), which counts as little as a jump */
+  function update(asleep = false) {
     frame++;
     const total = gameClock.total;
+    if (asleep) before = total;
     const hour = store.tick(before, total, income());
     before = total;
     const quiet = !!missions?.run;

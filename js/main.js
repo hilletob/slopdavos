@@ -324,6 +324,7 @@ import { bindCockpitTaps, createCockpitScreens } from './cockpit-screens.js';
 import { buildSideIncome } from './side-income-world.js';
 import { buildHomebase } from './homebase-world.js';
 import { BASES } from './homebase.js';
+import { buildCamperSleep } from './camper-sleep-world.js';
 import { buildStory } from './story-world.js';
 import { createPlayStats, travelKind } from './play-stats.js';
 import { createHeatTrail } from './heat-trail.js';
@@ -1676,13 +1677,18 @@ async function initApp() {
     scene, controllers: controllerManager, eventWorld, traffic: trafficSystem, camera: () => cameraSystem.camera, solid: solidThere, trafficBodies, missions, takeover: () => gta?.takeover, taxi: () => sideIncome.taxi, wallet: missions.wallet,
     say: sideIncome.say, veil: fastForward.behindVeil, teleport: userTeleport, mapSystem, setText: setLocalizedText, audio: audioSystem.sources, finish: finishLateScenery
   });
+  // A night in the van with the pop-up roof (js/camper-sleep-world.js)
+  const camperSleep = buildCamperSleep({
+    scene, controllerManager, missions, mapSystem, gta, actions, clock: gameClock, applyClock, fastForward, pursuit: wefPursuit, clear: wefPursuit.clear, wallet: missions.wallet, say: sideIncome.say,
+    chase: () => { if (cameraSystem.activePresetId !== 'chase') selectCamera('chase', true); }
+  });
   audioSystem.sources.worn = () => gta?.takeover?.body ?? null; // (which engine and which horn the player's car has: js/audio-engines.js)
   // «Hochsaison» (js/story-world.js): the story's chapters over the money, the missions and the homes; a thread, no mode
   const story = buildStory({ missions, wallet: missions.wallet, homebase, say: sideIncome.say, teleport: userTeleport });
   actions.layer('look', [hint(['Drag'], 'Orbit', () => modeNow() !== 'helicopter')]);
   // The register's keyboard: after the missions' own capture listeners; nothing while the map, the missions' list or
   // a mission's intro is open
-  bindKeyboard(actions, { blocked: () => mapSystem.isFullMapOpen || !!missions.listOpen || missions.run?.phase === 'intro' || !!homebase?.dialogOpen || !!story?.dialogOpen });
+  bindKeyboard(actions, { blocked: () => mapSystem.isFullMapOpen || !!missions.listOpen || missions.run?.phase === 'intro' || !!homebase?.dialogOpen || !!camperSleep?.dialogOpen || !!story?.dialogOpen });
   renderHints();
   // The play time and the ways of travel (js/play-stats.js), counted from the first frame shown
   const playStats = createPlayStats();
@@ -1871,7 +1877,8 @@ async function initApp() {
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD
     skyGliders?.update(dt, cameraSystem.camera);
     sideIncome.update(dt); // the taxi's passengers, the line bus, the snow plough, the crystals lying about
-    homebase.update(); // the homes' signs; the standing income and the rents by the game hour
+    camperSleep.update(dt); // the night in the van: its roof, the clock running ahead, the patrol that sees it
+    homebase.update(camperSleep.asleep); // the homes' signs; the standing income and the rents by the game hour
     story.update(dt); // the story's chapters: a look at the goals, the notes
     if (warmedUp || drawBudget) trafficSigns.update(cameraSystem.camera.position);
     // (in a closed cab nothing falls round the eye: the snow and the rain begin beyond its glass)
@@ -1968,7 +1975,7 @@ async function initApp() {
           },
           info() { return renderer.info ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles } : null; },
           quality: QUALITY, world, residential, landmarks, xr, // (xr: the VR headset's rig, js/xr.js; null off the 'quest' profile)
-          get gta() { return gta; }, skyGliders, sideIncome, homebase, story, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
+          get gta() { return gta; }, skyGliders, sideIncome, homebase, camperSleep, story, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
           cockpits,
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },

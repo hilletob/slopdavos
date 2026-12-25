@@ -85,6 +85,16 @@ test('neither doing nothing nor holding one key wins anything', () => {
   for (const bot of ['nothing', 'pedalOnly', 'mash']) for (const g of many(bot, 6)) { assert.ok(g.done); assert.ok(g.points < bronze, `${bot} ${g.points}`); }
   assert.ok(many('pedalOnly', 3).every((g) => g.crashes > 0), 'nobody gets round the bends without braking');
 });
+test('the bars answer: from one side of the road to the other within a second and a half, a tap is a small correction', () => {
+  const go = (steer, s, tuck = false) => { const g = createRace(3); g.me.off = 0; for (let i = 0; i < s * 60; i++) stepRace(g, { pedal: 1, attack: false, brake: 0, steer, tuck }, 1 / 60); return g.me; };
+  assert.ok(go(1, 0.7).off > 1.6 && go(-1, 0.7).off < -1.6, `${go(1, 0.7).off} ${go(-1, 0.7).off}`);
+  assert.ok(Math.abs(go(1, 0.12).off) < 0.4);
+  assert.ok(go(1, 0.7, true).off < go(1, 0.7).off, 'bent low he steers less');
+});
+test('the mission asks the controllers for the bars (js/controllers.js turnInput): with a driver of its own nobody else does', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync(new URL('../js/missions-tourdesuisse.js', import.meta.url), 'utf8'), /steer: clamp\(cm\.turnInput\(dt\)/);
+});
 test('a wheel saves strength, an attack costs it', () => {
   const run = (input, s) => { const g = createRace(3); for (let i = 0; i < s * 60; i++) { stepRace(g, input(g), 1 / 60); } return g; };
   const wheel = run((g) => { const o = ahead(g); return { pedal: 1, steer: o ? clamp((o.off - g.me.off) * 1.2, -1, 1) : 0, brake: 0 }; }, 9), attack = run(() => ({ pedal: 1, attack: true, steer: 0, brake: 0 }), 9);

@@ -240,7 +240,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     car._highBeam = undefined; // (the headlamps placed afresh, js/controllers.js updateVehicleLights)
     if (on) {
       car.van?.paint(body?.paint || T3_BLUE);
-      Object.assign(car, { wheels: t3.wheels, wheelRadius: T3.wheelRadius, dims: null, drive: null, lightSpec: null, label: T3.label, chaseDistance: T3.chase[0], chaseHeight: T3.chase[1] });
+      Object.assign(car, { wheels: t3.wheels, wheelRadius: T3.wheelRadius, dims: null, drive: null, lightSpec: null, label: body ? trafficLabel(body) : T3.label, chaseDistance: T3.chase[0], chaseHeight: T3.chase[1] });
       damage?.wear(body, t3.meshes[0], T3);
       return;
     }
@@ -538,13 +538,13 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   let frame = 0, moved = false;
   function update(dt) {
     frame++;
-    const active = cm.activeMode === 'car';
+    const active = cm.activeMode === 'car', lit = active && !cm.lightsOut; // (lightsOut: asleep in it, js/camper-sleep-world.js)
     if (body?.kind === 'traffic' && body.model) {
       // the lamps: brake and turn signals from the car's state (js/controllers.js updateCar), the livery
       const s = car.carState?.value, a = body.model.state.array;
       const reversing = active && s?.w > 0.5, x = !active ? (body.model.spec.car ? LAMPS_OUT : 0) : body.model.spec.car && reversing ? 2 : s?.x || 0, y = active ? s?.y || 0 : 0, z = active ? s?.z || 0 : 0;
       // (a PV5's and the lorry's head, tail and reverse lamps go by the instance too)
-      const w = isPv5(body.bodyType) ? lampCode(active, active && !!cm.highBeam, reversing, body.v?.plate)
+      const w = isPv5(body.bodyType) ? lampCode(lit, lit && !!cm.highBeam, reversing, body.v?.plate)
         : body.bodyType === 'truck' ? lorryLamps(active, { high: !!cm.highBeam, reverse: reversing }) : a[3];
       if (a[0] !== x || a[1] !== y || a[2] !== z || a[3] !== w) { a[0] = x; a[1] = y; a[2] = z; a[3] = w; body.model.state.needsUpdate = true; }
       if (!active && blue) { siren?.siren(false); }
