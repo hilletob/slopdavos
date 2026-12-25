@@ -1,7 +1,7 @@
 import { msg } from './messages.js';
 import { KEYS } from './storage-keys.js';
 import { francsText } from './economy.js';
-import { BASES, baseName } from './homebase.js';
+import { BASES, baseName, baseOf } from './homebase.js';
 
 // js/story.js
 // «Hochsaison»: the story that runs through the open world's money. New in town with a rucksack and a friend's old
@@ -15,7 +15,7 @@ import { BASES, baseName } from './homebase.js';
 // is kept (STORY_KEY, with the world in the cloud save), so a room lost or money spent never takes the story back,
 // and what a returning player has already done counts the moment its chapter comes up.
 //
-// The snapshot: { earned (all francs that ever came in), francs, salary (the standing income a game hour), jobs (paid
+// The snapshot: { earned (all francs that ever came in), francs, salary (the wages a game day), jobs (paid
 // missions completed), homes (the player's, rented ones too), owned (bought ones), top (the dearest is bought),
 // wefRent (the tenants' rent ever) }
 //
@@ -25,9 +25,9 @@ export const STORY_KEY = KEYS.story;
 export const STORY_VERSION = 1;
 export const STORY_NAME = 'Hochsaison';
 
-const ROOM = BASES[0], FIRST = BASES[1], TOP = BASES[BASES.length - 1];
+const ROOM = BASES[0], FIRST = BASES[1], TOP = baseOf('kongress'); // (the Schatzalp is beyond the story)
 export const FIRST_FRANCS = ROOM.rent.moveIn;
-export const JOBS_GOAL = 5, SALARY_GOAL = 60, HOMES_GOAL = 3;
+export const JOBS_GOAL = 5, SALARY_GOAL = 1200, HOMES_GOAL = 3;
 
 const upTo = (have, need) => [Math.max(0, Math.min(have, need)), need];
 
@@ -74,13 +74,13 @@ export const CHAPTERS = [
     id: 'arbeit',
     title: () => msg('Finding your feet', 'Fuss fassen'),
     tale: () => msg(
-      'Nobody in Davos has just one job. The works yard, the pistes, a kitchen, the Spital: do a job properly once and they call you again, and from then on its pay comes in hour by hour.',
-      'In Davos hat niemand nur eine Stelle. Werkhof, Piste, Küche, Spital: Wer eine Arbeit einmal sauber erledigt, wird wieder gerufen, und von da an kommt der Lohn Stunde für Stunde.'
+      'Nobody in Davos has just one job. The works yard, the pistes, a kitchen, the Spital: do a job properly once and it is yours, and from then on it pays every day.',
+      'In Davos hat niemand nur eine Stelle. Werkhof, Piste, Küche, Spital: Wer eine Arbeit einmal sauber erledigt, hat den Job, und von da an kommt der Lohn jeden Tag.'
     ),
     goal: () => msg('Complete {n} paid missions', 'Schliesse {n} bezahlte Missionen ab', { n: JOBS_GOAL }),
     hint: () => msg(
-      'The missions\' list says for each what it pays and what it brings in for good.',
-      'Die Missionsliste zeigt bei jeder Mission, was sie zahlt und was sie dauerhaft einbringt.'
+      'In the missions\' list, «Jobs» pay every day and «One-offs» once, but more.',
+      'In der Missionsliste zahlen «Jobs» jeden Tag, «Einmalige» nur einmal, dafür mehr.'
     ),
     done: (s) => s.jobs >= JOBS_GOAL,
     progress: (s) => upTo(s.jobs, JOBS_GOAL),
@@ -90,13 +90,13 @@ export const CHAPTERS = [
     id: 'saison',
     title: () => msg('The season is running', 'Die Saison läuft'),
     tale: () => msg(
-      'Frau Buol is on first-name terms by now, and at the end of the week something is left in the account. Time to get better at it: a gold medal pays more than twice a bronze one.',
-      'Frau Buol grüsst inzwischen mit dem Vornamen, und Ende Woche bleibt auf dem Konto etwas übrig. Zeit, besser zu werden: Eine Goldmedaille zahlt mehr als das Doppelte einer bronzenen.'
+      'Frau Buol is on first-name terms by now, and at the end of the week something is left in the account. Time to get better at it: good work pays up to four times as much.',
+      'Frau Buol grüsst inzwischen mit dem Vornamen, und Ende Woche bleibt auf dem Konto etwas übrig. Zeit, besser zu werden: Gute Arbeit zahlt bis zu viermal so viel.'
     ),
-    goal: () => msg('Bring your regular income to {fr} a game hour', 'Bring dein regelmässiges Einkommen auf {fr} pro Spielstunde', { fr: francsText(SALARY_GOAL) }),
+    goal: () => msg('Bring your wages to {fr} a day', 'Bring deinen Lohn auf {fr} pro Tag', { fr: francsText(SALARY_GOAL) }),
     hint: () => msg(
-      'More missions completed, or better medals in those you have: both raise it.',
-      'Mehr abgeschlossene Missionen oder bessere Medaillen in den bisherigen: Beides erhöht es.'
+      'Take on more jobs, or do the ones you have better: both raise it.',
+      'Nimm mehr Jobs an oder mach die bisherigen besser: Beides erhöht ihn.'
     ),
     done: (s) => s.salary >= SALARY_GOAL,
     progress: (s) => upTo(s.salary, SALARY_GOAL),

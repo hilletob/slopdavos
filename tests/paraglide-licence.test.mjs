@@ -6,7 +6,7 @@ import {
   launchSpot, createFlight, stepFlight, botInput, onGround
 } from '../js/missions-data-paraglide.js';
 import {
-  emptyProgress, readProgress, saveProgress, recordCompletion, createProgressStore, hasLicence, grantLicence, cleanLicences, totalPoints, PROGRESS_KEY
+  emptyProgress, readProgress, saveProgress, recordCompletion, createProgressStore, hasLicence, grantLicence, cleanLicences, PROGRESS_KEY
 } from '../js/missions-progress.js';
 import { mergeProgress, cleanProgress, canonical } from '../js/account-merge.js';
 import { travelKind } from '../js/play-stats.js';
@@ -46,7 +46,7 @@ test('the bot\'s glide from the Rinerhorn to the field passes the exam on the re
   assert.equal(PARAGLIDE_MISSION.licence.passed({ flight: f }), true);
 });
 
-test('the licence in the progress: granted once, kept through the records, read back, no points of its own', () => {
+test('the licence in the progress: granted once, kept through the records, read back', () => {
   const p0 = emptyProgress();
   assert.equal(hasLicence(p0, 'paraglider'), false);
   const { progress: p1, first } = grantLicence(p0, 'paraglider', 123);
@@ -57,7 +57,6 @@ test('the licence in the progress: granted once, kept through the records, read 
   assert.equal(grantLicence(p1, 'paraglider', 999).progress.licences.paraglider, 123);
   const { progress: p2 } = recordCompletion(p1, PARAGLIDE_MISSION, 600000, 5, 1200);
   assert.equal(p2.licences.paraglider, 123, 'a record keeps the licences');
-  assert.equal(totalPoints(p2), totalPoints(recordCompletion(p0, PARAGLIDE_MISSION, 600000, 5, 1200).progress));
   const s = memoryStorage();
   saveProgress(s, p2);
   assert.equal(readProgress(s).licences.paraglider, 123);
@@ -105,9 +104,6 @@ test('the cloud save: the licence survives cleaning and merging, from either sid
   const s = memoryStorage();
   s.setItem(PROGRESS_KEY, JSON.stringify(mergeProgress(m({ paraglider: 5 }), null)));
   assert.equal(hasLicence(readProgress(s), 'paraglider'), true);
-  // the server's points (save_points) count only the missions: nothing to change there
-  const sql = readFileSync(new URL('../supabase/migrations/20261106190000_points_cap.sql', import.meta.url), 'utf8');
-  assert.match(sql, /progress->'missions'/);
 });
 
 test('the free flight\'s thermals: the mission\'s and more over the valley, on sunny faces with room to climb', async () => {

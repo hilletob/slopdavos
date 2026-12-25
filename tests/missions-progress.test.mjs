@@ -3,12 +3,11 @@ import test from 'node:test';
 import { MISSIONS, getMission, BEST_TIMES_KEY } from '../js/missions-data.js';
 import { MissionManager, missionStartInReach, setMissionStartInReach } from '../js/missions-manager.js';
 import {
-  PROGRESS_KEY, PROGRESS_VERSION, MEDAL_POINTS, FIRST_CLEAR_POINTS, medalFor, medalRank, deriveMedals, missionMedals,
-  entryPoints, totalPoints, maxPoints, emptyProgress, readProgress, saveProgress, recordCompletion, createProgressStore,
+  PROGRESS_KEY, PROGRESS_VERSION, LEAST_SHARE, medalFor, deriveMedals, missionMedals, runShare, entryShare, fullLimit, completedCount, emptyProgress, readProgress, saveProgress, recordCompletion, createProgressStore,
   progressFromBestTimes, missionPin, canStartIn, missionInReach, pinsNear, START_RADIUS
 } from '../js/missions-progress.js';
 
-// (js/missions-progress.js is three.js-free: medals, points and the pins' reach run on plain objects here)
+// (js/missions-progress.js is three.js-free: the limits, the shares and the pins' reach run on plain objects here)
 
 const memoryStorage = (init = {}) => {
   const m = new Map(Object.entries(init));
@@ -39,7 +38,6 @@ test('medalFor: the limits are inclusive, slower than bronze earns none', () => 
   assert.equal(medalFor(6 * MIN + 1, def.medals), null);
   assert.equal(medalFor(NaN, def.medals), null);
   assert.equal(medalFor(MIN, null), null);
-  assert.deepEqual([null, 'bronze', 'silver', 'gold'].map(medalRank), [0, 1, 2, 3]);
 });
 
 test('deriveMedals: gold at the bonus, silver and bronze slower, rounded to 30 s', () => {
@@ -48,43 +46,33 @@ test('deriveMedals: gold at the bonus, silver and bronze slower, rounded to 30 s
   assert.equal(missionMedals({}), null);
 });
 
-test('points: the first completion and the best medal, nothing for a worse or equal run (no farming)', () => {
-  let p = emptyProgress();
-  // first run, slower than bronze: the completion bonus only
-  let r = recordCompletion(p, def, 7 * MIN);
-  assert.equal(r.award.points, FIRST_CLEAR_POINTS);
-  assert.equal(r.award.medal, null);
-  assert.ok(r.award.firstClear);
-  assert.deepEqual(p, emptyProgress(), 'the old progress is left as it was');
-  p = r.progress;
-  // bronze: its points on top
-  r = recordCompletion(p, def, 5 * MIN);
-  assert.equal(r.award.points, MEDAL_POINTS.bronze);
-  assert.ok(r.award.medalUp && !r.award.firstClear);
-  p = r.progress;
-  // bronze again: nothing
-  r = recordCompletion(p, def, 5.5 * MIN);
-  assert.equal(r.award.points, 0);
-  assert.equal(r.award.bestMedal, 'bronze');
-  p = r.progress;
-  // gold: the difference to bronze
-  r = recordCompletion(p, def, 2.5 * MIN);
-  assert.equal(r.award.points, MEDAL_POINTS.gold - MEDAL_POINTS.bronze);
-  p = r.progress;
-  // a slow run after gold: nothing, the gold stays, the best time stays
-  r = recordCompletion(p, def, 10 * MIN);
-  assert.equal(r.award.points, 0);
-  assert.equal(r.progress.missions.test.medal, 'gold');
-  assert.equal(r.progress.missions.test.bestMs, 2.5 * MIN);
-  assert.equal(r.progress.missions.test.runs, 5);
-  assert.equal(totalPoints(r.progress), FIRST_CLEAR_POINTS + MEDAL_POINTS.gold);
+test('runShare: the limits are worth 100, 70 and 45 %, everything between in proportion, never less than the least', () => {
+  const share = (min) => Math.round(1000 * runShare(min * MIN, def.medals)) / 1000;
+  assert.deepEqual([2, 3, 3.5, 4, 5, 6].map(share), [1, 1, 0.85, 0.7, 0.575, 0.45]);
+  assert.deepEqual([9, 12, 60].map(share), [0.35, 0.25, 0.25]);
+  const points = { gold: 900, silver: 600, bronze: 300 };
+  assert.deepEqual([1000, 900, 750, 600, 300, 150, 0].map((v) => Math.round(1000 * runShare(v, points, true)) / 1000), [1, 1, 0.85, 0.7, 0.45, 0.35, 0.25]);
+  assert.deepEqual([runShare(NaN, def.medals), runShare(null, points, true), runShare(MIN, null)], [LEAST_SHARE, LEAST_SHARE, LEAST_SHARE]);
+  for (const m of MISSIONS) {
+    const l = missionMedals(m), from = m.scoreMode ? 0 : l.bronze * 2.2, to = m.scoreMode ? l.gold * 1.1 : 0;
+    let last = 0;
+    for (let i = 0; i <= 200; i++) { const v = runShare(from + ((to - from) * i) / 200, l, m.scoreMode); assert.ok(v >= last - 1e-9 && v >= LEAST_SHARE && v <= 1, m.id); last = v; }
+    assert.equal(last, 1, m.id);
+    assert.equal(fullLimit(m), l.gold);
+  }
 });
 
-test('gold straight away earns the completion and the gold at once', () => {
-  const { award, progress } = recordCompletion(emptyProgress(), def, MIN);
-  assert.equal(award.points, FIRST_CLEAR_POINTS + MEDAL_POINTS.gold);
-  assert.equal(entryPoints(progress.missions.test), award.points);
-  assert.equal(maxPoints(MISSIONS), MISSIONS.length * (FIRST_CLEAR_POINTS + MEDAL_POINTS.gold));
+test('a run: the entry before and after, the best kept whatever comes later', () => {
+  let r = recordCompletion(emptyProgress(), def, 7 * MIN);
+  assert.deepEqual([r.award.first, r.award.before], [true, null]);
+  assert.deepEqual(r.progress.missions.test, { bestMs: 7 * MIN, runs: 1, at: 0 });
+  r = recordCompletion(r.progress, def, 2.5 * MIN);
+  assert.deepEqual([r.award.first, r.award.share, r.award.before.bestMs], [false, 1, 7 * MIN]);
+  r = recordCompletion(r.progress, def, 10 * MIN);
+  assert.ok(r.award.share < 0.45);
+  assert.equal(r.award.entry.bestMs, 2.5 * MIN);
+  assert.equal(entryShare(def, r.award.entry), 1);
+  assert.equal(r.award.entry.runs, 3);
 });
 
 test('storage: versioned, read back, a broken or older entry starts afresh from the best times', () => {
@@ -98,49 +86,37 @@ test('storage: versioned, read back, a broken or older entry starts afresh from 
   assert.deepEqual(readProgress(memoryStorage({ [PROGRESS_KEY]: '{oops' })), emptyProgress());
   const old = memoryStorage({ [PROGRESS_KEY]: JSON.stringify({ v: 0, missions: { x: {} } }), [BEST_TIMES_KEY]: JSON.stringify({ 'sos-jakobshorn@night': 200000, 'sos-jakobshorn': 170000 }) });
   const seeded = readProgress(old, MISSIONS);
-  assert.equal(seeded.missions['sos-jakobshorn'].medal, 'gold', 'the faster of day and night');
-  assert.equal(seeded.missions['sos-jakobshorn'].bestMs, 170000);
+  assert.equal(seeded.missions['sos-jakobshorn'].bestMs, 170000, 'the faster of day and night');
   assert.equal(Object.keys(seeded.missions).length, 1);
   // junk in an entry is cleaned
   const junk = memoryStorage({ [PROGRESS_KEY]: JSON.stringify({ v: 1, missions: { a: { medal: 'platinum', bestMs: 'x' }, b: null } }) });
-  assert.deepEqual(readProgress(junk).missions, { a: { medal: null, bestMs: null, runs: 1, at: 0 } });
+  assert.deepEqual(readProgress(junk).missions, { a: { bestMs: null, runs: 1, at: 0 } });
   // no storage at all
   assert.deepEqual(readProgress(null), emptyProgress());
   assert.equal(saveProgress({ setItem() { throw new Error('quota'); } }, progress), false);
 });
 
-test('progressFromBestTimes: medals by the stored times', () => {
+test('progressFromBestTimes: an entry a stored time', () => {
   const p = progressFromBestTimes({ 'lawinen-heli': 8 * MIN, 'sos-jakobshorn': 20 * MIN }, MISSIONS);
-  assert.equal(p.missions['lawinen-heli'].medal, 'bronze');
-  assert.equal(p.missions['sos-jakobshorn'].medal, null);
-  assert.equal(totalPoints(p), 2 * FIRST_CLEAR_POINTS + MEDAL_POINTS.bronze);
+  assert.deepEqual(p.missions['lawinen-heli'], { bestMs: 8 * MIN, runs: 1, at: 0 });
+  assert.equal(completedCount(p, MISSIONS), 2);
 });
 
 test('the store records, saves and tells its listeners', () => {
-  const storage = memoryStorage();
-  const store = createProgressStore(storage, MISSIONS);
-  const heard = [];
-  store.subscribe((progress, award, d) => heard.push([d.id, award.points]));
-  const lawinen = getMission('lawinen-heli');
-  assert.equal(store.points, 0);
-  const award = store.record(lawinen, 100000);
-  assert.equal(award.medal, 'gold');
-  assert.equal(store.points, FIRST_CLEAR_POINTS + MEDAL_POINTS.gold);
-  assert.equal(store.medal('lawinen-heli'), 'gold');
-  assert.deepEqual(heard, [['lawinen-heli', 750]]);
-  assert.equal(createProgressStore(storage, MISSIONS).points, 750, 'kept across a reload');
+  const storage = memoryStorage(), store = createProgressStore(storage, MISSIONS), heard = [];
+  store.subscribe((progress, award, d) => heard.push([d.id, award.share]));
+  assert.equal(store.completed, 0);
+  assert.equal(store.record(getMission('lawinen-heli'), 100000).share, 1);
+  assert.deepEqual(heard, [['lawinen-heli', 1]]);
+  assert.equal(createProgressStore(storage, MISSIONS).completed, 1, 'kept across a reload');
 });
 
-test('a mission taken out of the game leaves its entry in a save, but no points in the total', () => {
-  const storage = memoryStorage();
-  const entry = { medal: 'gold', bestMs: 60000, runs: 3, at: 1 };
+test('a mission taken out of the game leaves its entry in a save, but does not count', () => {
+  const storage = memoryStorage(), entry = { medal: 'gold', bestMs: 60000, runs: 3, at: 1 };
   saveProgress(storage, { v: 1, missions: { 'foosball-la-onda': entry, 'lawinen-heli': entry } });
-  assert.ok(!getMission('foosball-la-onda'), 'the table football is gone');
   const store = createProgressStore(storage, MISSIONS);
-  assert.equal(store.points, FIRST_CLEAR_POINTS + MEDAL_POINTS.gold, 'only the mission that exists counts');
-  assert.ok(store.points <= store.maxPoints);
-  assert.ok(store.entry('foosball-la-onda'), 'the entry itself is kept (the cloud save carries it on)');
-  assert.equal(totalPoints(store.progress), 2 * (FIRST_CLEAR_POINTS + MEDAL_POINTS.gold), 'without the missions: all there is');
+  assert.equal(store.completed, 1, 'only the mission that exists counts');
+  assert.deepEqual(store.entry('foosball-la-onda'), { bestMs: 60000, runs: 3, at: 1 }, 'the entry itself is kept, without the medal of old');
 });
 
 test('pins: the start, or `pin` where the marker stands elsewhere (the Rega missions by the Spital, apart)', () => {
@@ -186,13 +162,13 @@ test('the manager calls onFrame every frame, a mission running or not; the start
   assert.equal(missionStartInReach(), null);
 });
 
-test('a mission with new rules keeps the medal, and starts its best score afresh', async () => {
+test('a mission with new rules keeps the completion, and starts its best score afresh', async () => {
   const { bestScoreOf } = await import('../js/missions-progress.js'), { mergeProgress } = await import('../js/account-merge.js');
   const old = { v: 1, missions: { puck: { medal: 'gold', bestMs: 60000, bestScore: 5, runs: 3, at: 1 } } };
   const def = { id: 'puck', scoreMode: true, rules: 2, medals: { gold: 3, silver: 2, bronze: 1 } };
   assert.equal(bestScoreOf(old.missions.puck, def), null);
   const { progress } = recordCompletion(old, def, 200000, 2, 1);
-  assert.deepEqual(progress.missions.puck, { medal: 'gold', bestMs: 60000, bestScore: 1, rules: 2, runs: 4, at: 2 });
+  assert.deepEqual(progress.missions.puck, { bestMs: 60000, bestScore: 1, rules: 2, runs: 4, at: 2 });
   assert.equal(bestScoreOf(progress.missions.puck, def), 1);
   // (a device that still has the old score does not bring it back)
   assert.equal(mergeProgress(old, progress).missions.puck.bestScore, 1);

@@ -4,6 +4,7 @@ import test from 'node:test';
 import { cleanName, nameFits, NAME_MAX } from '../js/leaderboard.js';
 import { SESSION_KEY } from '../js/account.js';
 import { MISSIONS } from '../js/missions-data.js';
+import { francsText } from '../js/economy.js';
 import { missionMedals } from '../js/missions-progress.js';
 
 const dir = new URL('../supabase/migrations/', import.meta.url);
@@ -78,14 +79,14 @@ test('the missions recognise a signed-in player by the account\'s own session ke
 const overviewFile = readdirSync(dir).find((f) => f.endsWith('_leaderboard_overview.sql'));
 const overviewSql = readFileSync(new URL(overviewFile, dir), 'utf8');
 
-test('the overall list counts the points like the game, capped at what all the missions are worth', async () => {
-  const { maxPoints, FIRST_CLEAR_POINTS, MEDAL_POINTS } = await import('../js/missions-progress.js');
-  // (a cap above the missions' worth costs nothing, one below it would cut real players: a new mission raises it)
-  // (the latest migration that defines save_points has the cap in force)
-  const capSql = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(new URL(f, dir), 'utf8')).filter((sql) => /function public\.save_points\(/.test(sql)).at(-1);
-  const cap = +/least\((\d+), coalesce\(sum/.exec(capSql)[1];
-  assert.ok(cap >= maxPoints(MISSIONS), `the cap ${cap} is at least ${maxPoints(MISSIONS)}: raise it in a new migration`);
-  assert.ok(overviewSql.includes(`sum(${FIRST_CLEAR_POINTS} + case e.value->>'medal' when 'gold' then ${MEDAL_POINTS.gold} when 'silver' then ${MEDAL_POINTS.silver} when 'bronze' then ${MEDAL_POINTS.bronze} else 0 end)`));
+const earnedSql = readFileSync(new URL('20261225180000_earned_board.sql', dir), 'utf8');
+
+test('the overall list: the money ever earned, from the wallet in the save\'s world, capped', () => {
+  assert.match(earnedSql, /world->'wallet'->>'earned'/);
+  assert.match(earnedSql, /least\(99999999, greatest\(0,/);
+  assert.match(earnedSql, /revoke all on function public\.save_earned\(jsonb\) from public, anon, authenticated/);
+  assert.match(earnedSql, /grant execute on function public\.earned_view\(integer, integer\) to anon, authenticated/);
+  assert.equal([...earnedSql.matchAll(/security definer set search_path = ''/g)].length, 2);
 });
 
 test('the overview\'s inner functions stay closed, the lists are open to guests', () => {
@@ -97,7 +98,7 @@ test('the overview\'s inner functions stay closed, the lists are open to guests'
 });
 
 test('the comparison: the lead, the gap to the line above and to the leader', async () => {
-  const { compareText, timeGap, pointsGap } = await import('../js/leaderboard-ui.js');
+  const { compareText, timeGap } = await import('../js/leaderboard-ui.js');
   const { formatTime } = await import('../js/missions-data.js');
   const times = { value: (r) => r.total_ms, gap: (ms) => timeGap(ms, formatTime) };
   const row = (place, total_ms, is_me = false) => ({ place, name: `p${place}`, total_ms, is_me, players: 23 });
@@ -106,14 +107,14 @@ test('the comparison: the lead, the gap to the line above and to the leader', as
   assert.equal(compareText([row(1, 30000), row(2, 31000, true), row(3, 32000)], times), 'Place 2 of 23 · 1.0 s behind place 1');
   assert.equal(compareText([row(1, 30000), row(6, 95000), row(7, 99100, true)], times), 'Place 7 of 23 · 4.1 s behind place 6 · 01:09.1 behind the leader');
   assert.equal(compareText([row(1, 30000)], times), null);
-  const pts = { value: (r) => r.points, gap: pointsGap };
-  assert.equal(compareText([{ place: 1, points: 9000, players: 3 }, { place: 2, points: 8250, is_me: true, players: 3 }], pts), 'Place 2 of 3 · 750 points behind place 1');
+  const money = { value: (r) => -r.earned, gap: francsText };
+  assert.equal(compareText([{ place: 1, earned: 9000, players: 3 }, { place: 2, earned: 7750, is_me: true, players: 3 }], money), 'Place 2 of 3 · Fr. 1’250 behind place 1');
 });
 
-test('every mission is a list in the overview, after the overall points (and the free flight\'s at the end)', async () => {
+test('every mission is a list in the overview, after the money earned (and the free flight\'s at the end)', async () => {
   const { overviewTabs } = await import('../js/leaderboard-overview.js');
   const ids = overviewTabs().map((t) => t.id);
-  assert.equal(ids[0], 'points');
+  assert.equal(ids[0], 'earned');
   assert.equal(ids.at(-1), 'free-flight-1');
   assert.deepEqual(ids.slice(1, -1).sort(), MISSIONS.map((m) => m.board).sort());
 });

@@ -1,36 +1,36 @@
 import { MISSIONS, formatTime, scoreText } from './missions-data.js';
 import { FREE_FLIGHT_BOARD, freeFlightText } from './missions-data-paraglide.js';
-import { fetchBoard, fetchPoints } from './leaderboard.js';
+import { fetchBoard, fetchEarned } from './leaderboard.js';
 import { el } from './dom.js';
-import { msg } from './messages.js';
-import { boardList, compareText, listKind, pointsGap } from './leaderboard-ui.js';
+import { boardList, compareText, listKind } from './leaderboard-ui.js';
+import { francsText } from './economy.js';
 import { KEYS } from './storage-keys.js';
 
 // js/leaderboard-overview.js
-// All the leaderboards, the second tab of the missions' dialog (js/missions.js): the overall list of the missions' points
+// All the leaderboards, the second tab of the missions' dialog (js/missions.js): the overall list of the money earned
 // (from the cloud saves) and every mission's list (times, or scores for a mission judged by points), each with the top
 // and the lines around the player. One list at a time; "All leaderboards" leads to the lists to choose from, with a search.
 
 const LAST_KEY = KEYS.leaderboardLast; // (the list picked last time, a convenience only)
 
-/** The lists: the overall points first, then every mission in the game's order, by time and by points */
+/** The lists: the money earned first, then every mission in the game's order, by time and by points */
 export function overviewTabs(missions = MISSIONS) {
   const ranked = missions.filter((m) => m.board);
   return [
-    { id: 'points', group: 'Overall', label: 'Mission points', title: 'Mission points' },
+    { id: 'earned', group: 'Overall', label: 'Earned in total', title: 'Earned in total' },
     ...ranked.filter((m) => !m.scoreMode).map((m) => ({ id: m.board, group: 'By time', label: m.title, title: m.title, def: m })),
     ...ranked.filter((m) => m.scoreMode).map((m) => ({ id: m.board, group: 'By points', label: m.title, title: m.title, def: m })),
     { id: FREE_FLIGHT_BOARD, group: 'Free play', label: 'Longest free flight', title: 'Longest free flight', free: true }
   ];
 }
 
-const POINTS = {
-  load: () => fetchPoints(),
-  value: (r) => r.points,
-  gap: pointsGap,
-  show: (r) => msg('{n} pts', '{n} Pkt.', { n: r.points }),
-  empty: 'No points on the list yet.',
-  hint: 'The points of your missions, from your cloud save. Every medal counts.'
+const EARNED = {
+  load: () => fetchEarned(),
+  value: (r) => -r.earned,
+  gap: (n) => francsText(n),
+  show: (r) => francsText(r.earned),
+  empty: 'Nobody has earned anything yet.',
+  hint: 'All the money you ever earned, spent or not, from your cloud save.'
 };
 const listOf = (def) => {
   const score = def.scoreMode ? (v) => scoreText(def, v) : null;
@@ -60,14 +60,14 @@ const fold = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 /** Renders the lists into `container` (the leaderboards tab of the missions' dialog, js/missions.js): one list at a time,
  *  with "All leaderboards" back to the lists to choose from (a search over them, a row a list with the mission's icon).
  *  `signedIn`: whether there is a player to place, `start`: the list to show first (else the one picked last time, else
- *  the missions' points), `icon(def)`: a mission's icon as a node, `onStart(def)`: starts the mission of a list,
+ *  the money earned), `icon(def)`: a mission's icon as a node, `onStart(def)`: starts the mission of a list,
  *  `translate`: a title in the page's language (for the search) */
 export function renderLeaderboards(container, { signedIn = false, start = null, icon = null, onStart = null, translate = (v) => v } = {}) {
   const tabs = overviewTabs();
   let shown = 0;
   const glyph = (tab) => {
     if (tab.def && icon) return icon(tab.def);
-    return el('span', 'leaderboard-glyph', tab.free ? '➶' : '★');
+    return el('span', 'leaderboard-glyph', tab.free ? '➶' : 'Fr.');
   };
 
   // --- The lists to choose from ---------------------------------------------------------------------------------------
@@ -118,7 +118,7 @@ export function renderLeaderboards(container, { signedIn = false, start = null, 
   const show = async (tab) => {
     const ticket = ++shown;
     remember(tab.id);
-    const kind = tab.free ? FREE_FLIGHT : tab.def ? listOf(tab.def) : POINTS;
+    const kind = tab.free ? FREE_FLIGHT : tab.def ? listOf(tab.def) : EARNED;
     const back = el('button', 'leaderboard-back', 'All leaderboards');
     back.type = 'button';
     back.addEventListener('click', chooser);

@@ -12,7 +12,7 @@ import {
   rentText, missingText, boughtText, rentPaidText, rentPaidSubText, wefBeginsText, wefBeginsSubText, wefOverText,
   wefOverSubText, letNoteText, sleepText, letOnText, letOffText, buyText, homeTeleportText, roomRentText, moveInText,
   noticeText, movedInText, movedOutText, roomNoteText, rentOwedText, rentOwedSubText, evictedText, evictedSubText,
-  incomeText, mapLabelText
+  incomeText, mapLabelText, paydayText, paydaySubText, isBusiness, takingsText, businessPitchText, businessNoteText
 } from './homebase.js';
 
 // js/homebase-world.js
@@ -20,8 +20,8 @@ import {
 // green: the player's, amber: let for the WEF), the homes on the radar and the map, the door's prompt (js/gta.js
 // offers: F, the touch button) and the dialog behind it (move in or buy; sleep until morning; give notice, or let it
 // for the WEF), the cars in the bays (js/gta-garage.js, told here which there are), "Home" in the teleport menu, and
-// the household's book settled by the game hour played: the standing income of the missions completed (`salary`,
-// js/economy.js) and the tenants' rent coming in, the room's rent going out. None of it is a mission, and it steps
+// the household's book settled by the game hour played: the tenants' rent coming in, the room's rent going out; and the wages of the player's
+// jobs (`income`, js/economy.js dailyIncome) and the businesses' takings on payday, as a new game day begins. None of it is a mission, and it steps
 // aside while one runs.
 
 const SIGN_RADIUS = QUALITY.mobile ? 160 : 380;
@@ -36,11 +36,10 @@ function signGeometry() {
 }
 const bandGeometry = (hex) => painted(new THREE.BoxGeometry(0.88, 0.17, 0.085), hex).translate(0, 1.76, 0);
 
-export function buildHomebase({ scene, controllerManager: cm, missions = null, mapSystem = null, gta = null, wallet = null, flashFrancs = null, say = null, fastForward = null, teleport = null, salary = null }) {
+export function buildHomebase({ scene, controllerManager: cm, missions = null, mapSystem = null, gta = null, wallet = null, flashFrancs = null, say = null, fastForward = null, teleport = null, income = () => ({ francs: 0, jobs: 0 }) }) {
   const store = createHomeStore(globalThis.localStorage, wallet);
   const garage = gta?.takeover?.garage || null;
   const stateOf = (base) => (!store.has(base.id) ? 'sale' : store.isLet(base.id) ? 'let' : 'own');
-  const income = () => salary?.() || 0;
   const groundAt = (x, z, y) => cm.getGroundHeight(x, z, 'person', y);
 
   // --- The cars in the bays ---------------------------------------------------------------------------------------------
@@ -114,8 +113,8 @@ export function buildHomebase({ scene, controllerManager: cm, missions = null, m
     facts.replaceChildren(
       ...(mine ? [] : [fact(base.rent ? roomRentText(base) : priceText(base), 'home-price')]),
       ...base.cars.map((c) => fact(modelLine(c.model), 'home-car')),
-      ...(base.rent ? (mine ? [fact(roomRentText(base))] : []) : [fact(rentText(base)), fact(wefWhenText(total))]),
-      fact(incomeText(income()))
+      ...(base.rent ? (mine ? [fact(roomRentText(base))] : []) : isBusiness(base) ? [fact(takingsText(base))] : [fact(rentText(base)), fact(wefWhenText(total))]),
+      fact(incomeText(income().francs))
     );
     actions.replaceChildren();
     const sleep = () => {
@@ -124,7 +123,7 @@ export function buildHomebase({ scene, controllerManager: cm, missions = null, m
     if (!mine) {
       // (to let: the first rent and in; for sale: the price)
       const cost = base.rent ? base.rent.moveIn : base.price, short = cost - (wallet?.francs ?? 0);
-      const pitch = base.rent ? roomNoteText(base, store) : msg('Yours for good: the cars in its bays come with it.', 'Für immer deins: Die Autos auf den Parkplätzen gehören dazu.');
+      const pitch = base.rent ? roomNoteText(base, store) : isBusiness(base) ? businessPitchText() : msg('Yours for good: the cars in its bays come with it.', 'Für immer deins: Die Autos auf den Parkplätzen gehören dazu.');
       setLocalizedText(note, lastNote || (short > 0 ? missingText(short) : pitch));
       const take = button(base.rent ? moveInText(base) : buyText(base), () => {
         const r = base.rent ? store.moveIn(base.id) : store.buy(base.id);
@@ -138,6 +137,9 @@ export function buildHomebase({ scene, controllerManager: cm, missions = null, m
       setLocalizedText(note, lastNote || roomNoteText(base, store));
       sleep();
       actions.append(button(noticeText(), () => { if (store.giveNotice(base.id).ok) say?.(movedOutText(base), null, 3200); render(); }, true));
+    } else if (isBusiness(base)) {
+      setLocalizedText(note, lastNote || businessNoteText());
+      sleep();
     } else {
       setLocalizedText(note, lastNote || letNoteText(base, store, total));
       sleep();
@@ -224,16 +226,19 @@ export function buildHomebase({ scene, controllerManager: cm, missions = null, m
   store.subscribe(() => { syncCars(); if (shown) render(); for (const s of signs) s.state = null; });
   wallet?.subscribe?.(() => { if (shown && !store.has(shown.id)) render(); });
 
-  // --- Every frame: the book's hour (the income and the rents), the WEF's beginning and end -----------------------------------
+  // --- Every frame: the book's hour (the rents), payday, the WEF's beginning and end -----------------------------------
   let frame = 0, before = gameClock.total, wef = wefAt(before);
   /** `asleep`: the clock runs ahead of a sleeping player (js/camper-sleep-world.js), which counts as little as a jump */
   function update(asleep = false) {
     frame++;
     const total = gameClock.total;
     if (asleep) before = total;
-    const hour = store.tick(before, total, income());
+    const hour = store.tick(before, total);
     before = total;
     const quiet = !!missions?.run;
+    // (while a mission runs the clock may stand elsewhere: payday waits until it is over)
+    const wages = quiet ? null : income(), pay = wages && store.payday(total, wages.francs);
+    if (pay) { flashFrancs?.(pay.francs); say?.(paydayText(pay.francs), paydaySubText(pay, wages.jobs, store.businesses().length), 4200); }
     if (hour) {
       // (the hour's gain flashes at the wallet; a word only for what is not everyday: the tenants' rent, a debt, a notice)
       if (hour.net > 0) flashFrancs?.(hour.net);

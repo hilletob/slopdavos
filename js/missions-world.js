@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, color, positionGeometry, positionWorld, sin, smoothstep, time } from 'three/tsl';
 import { MISSIONS, formatDistance, relativeBearing } from './missions-data.js';
-import { missionPin, missionInReach, START_RADIUS, MEDAL_COLOURS, bestMedalText, noMedalYetText, upToPointsText, startText, pinHoverText } from './missions-progress.js';
+import { missionPin, missionInReach, START_RADIUS, startText, pinHoverText } from './missions-progress.js';
 import { setMissionStartInReach } from './missions-manager.js';
 import { drapeRing, RING_DEPTH } from './missions-props.js';
 import { surfaceHeight } from './terrain.js';
@@ -11,12 +11,12 @@ import { t, setLocalizedText } from './i18n.js';
 import { gameClock } from './game-clock.js';
 import { missionOpen, nightVariantOpen, closedText, nextOpening } from './mission-windows.js';
 import { el } from './dom.js';
-import { francsText, francsNumber } from './economy.js';
+import { francsText, francsNumber, payLineText, sortHintText } from './economy.js';
 
 // js/missions-world.js
 // The missions in the open world (js/missions.js builds it with the manager): a pin at every mission's start — a
 // column of light in the mission's colour with the start circle at its foot (one instanced mesh for all) and an icon
-// over it ringed in the medal the player holds (one sprite each), drawn only within PIN_RADIUS; the prompt
+// over it with a green ring once it is completed (one sprite each), drawn only within PIN_RADIUS; the prompt
 // "Enter: Start …" (a button too, for touch screens) while the player stands in a start circle, on foot or in the
 // mission's vehicle; the pins on the radar and the full map (js/town-map.js overlays; a click on one sets the map's
 // waypoint, an arrow in the HUD points the way); the points in the HUD with a "+250" as they come in. Nothing of the
@@ -29,8 +29,9 @@ const ICON_PX = 128;
 const ARROW = 'M12 2.5 19 20l-7-4-7 4z';
 
 // --- The icons (the sprites' canvases and the map's pins share them) -------------------------------------------------
-/** A mission's icon: a disc in its colour, a white glyph, the medal's ring round it; centred on (cx, cy), radius r */
-export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
+const RING = { open: '#8b93a1', done: '#4ade80' };
+/** A mission's icon: a disc in its colour, a white glyph, the ring round it green once completed; centred on (cx, cy), radius r */
+export function drawMissionIcon(ctx, def, done, cx, cy, r) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -38,7 +39,7 @@ export function drawMissionIcon(ctx, def, medal, cx, cy, r) {
   ctx.beginPath(); ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
   ctx.fillStyle = def.colour || '#3fd6ff'; ctx.fill();
   ctx.lineWidth = Math.max(1.5, r * 0.16);
-  ctx.strokeStyle = MEDAL_COLOURS[medal || 'none'];
+  ctx.strokeStyle = RING[done ? 'done' : 'open'];
   ctx.beginPath(); ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2); ctx.stroke();
   const g = r * 0.46; // the glyph's half size
   ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -696,7 +697,7 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
   pins.forEach((pin, i) => beams.setColorAt(i, _c.set(pin.def.colour || '#3fd6ff')));
   beams.instanceColor.needsUpdate = true;
 
-  // the icons over the beams: a sprite each, its canvas redrawn when the medal changes
+  // the icons over the beams: a sprite each, its canvas redrawn when the mission is completed
   for (const pin of pins) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = ICON_PX;
@@ -712,7 +713,7 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
   // (a closed pin's icon goes grey and fades, as does its beam: `ctx.filter` where the browser has it, the fade anyway)
   const drawPinIcon = (ctx, pin, x, y, r) => {
     if (pin.closed) { ctx.save(); ctx.filter = 'grayscale(1)'; ctx.globalAlpha = 0.6; }
-    drawMissionIcon(ctx, pin.def, progress.medal(pin.def.id), x, y, r);
+    drawMissionIcon(ctx, pin.def, !!progress.entry(pin.def.id), x, y, r);
     if (pin.closed) ctx.restore();
   };
   const drawIcon = (pin) => {
@@ -784,36 +785,14 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
   way.append(wayPanel);
   document.body.append(way);
 
-  // (the toolbar's missions button, index.html: shown now that there are missions, the points kept current)
+  // (the toolbar's missions button, index.html: shown now that there are missions)
   const score = document.getElementById('btn-missions');
-  const scoreValue = document.getElementById('hud-points');
   if (score) {
     score.hidden = false;
     score.addEventListener('click', () => manager.showList());
   }
-  const renderScore = () => { if (scoreValue) scoreValue.textContent = progress.points.toLocaleString('en-US'); };
-  renderScore();
 
-  /** "+250" floating up from the score (and from `anchor`, the finish dialog's medal, when given) */
-  function flashPoints(points, anchor = null) {
-    if (!(points > 0)) return;
-    for (const target of [score, anchor]) {
-      if (!target?.isConnected) continue;
-      const r = target.getBoundingClientRect();
-      if (!r.width) continue; // (hidden: the toolbar in the clean view)
-      const f = el('div', 'mission-points-pop', `+${points.toLocaleString('en-US')}`);
-      f.style.left = `${r.left + r.width / 2}px`;
-      f.style.top = `${r.top + r.height / 2}px`;
-      document.body.append(f);
-      setTimeout(() => f.remove(), 1800);
-    }
-    if (!score) return;
-    score.classList.remove('is-bumped');
-    void score.offsetWidth; // (restart the animation)
-    score.classList.add('is-bumped');
-  }
-
-  // The francs beside the points (js/economy.js): shown once there is a wallet, "+Fr. 240" floating up as they come in
+  // The francs in the missions' button (js/economy.js): shown once there is a wallet, "+Fr. 240" floating up as they come in
   // (the "Fr." stands in the page beside the number: a narrow screen shows the number alone, css/style.css)
   const francsValue = document.getElementById('hud-francs'), francsNumberNode = document.getElementById('hud-francs-value');
   const renderFrancs = () => { if (francsValue && francsNumberNode && wallet) { francsValue.hidden = false; francsNumberNode.textContent = francsNumber(wallet.francs); } };
@@ -833,7 +812,7 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
     }
   }
 
-  progress.subscribe(() => { drawIcons(); renderScore(); });
+  progress.subscribe(drawIcons);
 
   // --- Starting from a pin --------------------------------------------------------------------------------------------
   let inReach = null;
@@ -862,13 +841,12 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
 
   // --- The map: the pins on the radar (in view) and the full map (all); a click on one sets the waypoint -------------
   const PIN_PX = { mini: 7, full: 11 };
-  // The pins' icons drawn once into a small canvas each (by size, medal and closed), copied onto the map. Drawn straight
+  // The pins' icons drawn once into a small canvas each (by size, completed and closed), copied onto the map. Drawn straight
   // onto the map's full-screen canvas, every closed pin's grey `ctx.filter` was a filter pass over a layer of its own,
   // every frame — with the first frame's filter set-up, a frame of seconds on opening the map
   const mapIcons = new Map();
   const mapIcon = (pin, r, dpr) => {
-    const medal = progress.medal(pin.def.id);
-    const key = `${pin.def.id}|${medal || ''}|${pin.closed ? 1 : 0}|${r}|${dpr}`;
+    const key = `${pin.def.id}|${progress.entry(pin.def.id) ? 1 : 0}|${pin.closed ? 1 : 0}|${r}|${dpr}`;
     let c = mapIcons.get(key);
     if (!c) {
       const side = 2 * r + 4;
@@ -914,8 +892,7 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
     hover(mx, my, v) {
       const pin = overlay.pick(mx, my, v);
       if (!pin) return null;
-      const medal = progress.medal(pin.def.id);
-      return pinHoverText(pin.def.title, medal, pin.closed ? pin.closedLabel : null);
+      return pinHoverText(pin.def.title, !!progress.entry(pin.def.id), pin.closed ? pin.closedLabel : null);
     },
     click(mx, my, v) {
       const pin = overlay.pick(mx, my, v);
@@ -976,10 +953,9 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
       // (a closed start isn't a start: the shared keys and touch buttons go on as if there were none, js/gta.js)
       setMissionStartInReach(closed ? null : reach?.def.id);
       if (reach) {
-        const medal = progress.medal(reach.def.id);
         setLocalizedText(promptText, closed ? reach.def.title : startText(reach.def.title));
         if (closed) setLocalizedText(promptSub, reach.pin.closedLabel);
-        else promptSub.textContent = medal ? bestMedalText(medal) : progress.entry(reach.def.id) ? noMedalYetText() : upToPointsText();
+        else setLocalizedText(promptSub, payLineText(reach.def, progress.entry(reach.def.id)) || sortHintText('fun'));
         promptKey.textContent = closed ? 'U' : 'Enter';
         promptWait.hidden = !closed;
         prompt.classList.toggle('is-closed', closed);
@@ -1008,5 +984,5 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
     } else { hide(way, true); hide(radarClear, true); }
   }
 
-  return { update, flashPoints, flashFrancs, pins, overlay };
+  return { update, flashFrancs, pins, overlay };
 }

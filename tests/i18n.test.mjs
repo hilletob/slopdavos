@@ -34,10 +34,9 @@ test('browser language selects German and translates static and generated game t
   // (the start's prompt and a pin on the map, js/missions-world.js: made by js/missions-progress.js)
   const P = await import('../js/missions-progress.js');
   says(P.startText('Golf at the Golf Club Davos'), 'Start Golf at the Golf Club Davos', 'Starten: Golf im Golf Club Davos');
-  says(P.pinHoverText('Golf at the Golf Club Davos', 'silver', null), 'Mission: Golf at the Golf Club Davos · Silver · Click to set the waypoint', 'Mission: Golf im Golf Club Davos · Silber · Klicken, um den Wegpunkt zu setzen');
-  says(P.pinHoverText('Golden Hour', null, null), 'Mission: Golden Hour · Click to set the waypoint', 'Mission: Goldene Stunde · Klicken, um den Wegpunkt zu setzen');
-  says(P.upToPointsText(), `Up to ${P.FIRST_CLEAR_POINTS + P.MEDAL_POINTS.gold} points`, `Bis zu ${P.FIRST_CLEAR_POINTS + P.MEDAL_POINTS.gold} Punkte`);
-  says(P.pointsText(350), '350 pts', '350 Pkt.');
+  says(P.pinHoverText('Golf at the Golf Club Davos', true, null), 'Mission: Golf at the Golf Club Davos · Completed · Click to set the waypoint', 'Mission: Golf im Golf Club Davos · Erledigt · Klicken, um den Wegpunkt zu setzen');
+  says(P.pinHoverText('Golden Hour', false, null), 'Mission: Golden Hour · Click to set the waypoint', 'Mission: Goldene Stunde · Klicken, um den Wegpunkt zu setzen');
+  says(P.completedText(12, 97), '12 of 97 completed', '12 von 97 erledigt');
   assert.match(t('The Natureisbahn Davos, a natural ice rink with a 400 m track.'), /^Die Natureisbahn Davos/);
 });
 
@@ -472,13 +471,7 @@ test('the game\'s clock, the fast-forward and the missions\' windows speak Germa
   assert.equal(t('Wait until then'), 'Bis dann warten');
   assert.equal(t('Ready: the clock starts with your first input'), 'Bereit: Die Stoppuhr läuft ab deiner ersten Eingabe');
   const P = await import('../js/missions-progress.js');
-  says(P.medalLimitText('silver', '4:00'), 'Silver 4:00', 'Silber 4:00');
-  says(P.medalLimitText('gold', '120 pts'), 'Gold 120 pts', 'Gold 120 Pkt.');
-  assert.equal(t(' ' + P.medalLimitText('gold', '120 pts')), ' Gold 120 Pkt.', 'the space before it, as in the dialog');
-  says(P.medalText('silver'), 'Silver medal', 'Silbermedaille');
-  says(P.bestMedalText('gold'), 'Gold · best medal', 'Gold · beste Medaille');
-  says(P.noMedalYetText(), 'Completed · no medal yet', 'Abgeschlossen · noch keine Medaille');
-  says(P.pointsOfText('61,500'), 'of 61,500 points', 'von 61,500 Punkten');
+  says(P.fullLimitText('120 pts'), 'Full pay from 120 pts', 'Voller Betrag ab 120 Pkt.');
   says(P.stepsText(3), '3 steps', '3 Schritte');
   says(P.timeText('03:12.4'), 'Time 03:12.4', 'Zeit 03:12.4');
   says(P.bestText('time', '03:12.4'), 'Best time 03:12.4', 'Bestzeit 03:12.4');
@@ -487,8 +480,6 @@ test('the game\'s clock, the fast-forward and the missions\' windows speak Germa
   says(P.firstBestText('score'), 'First best score', 'Erster Punktestand');
   says(P.newBestText('time', '02:58.0', '03:12.4'), 'New best time 02:58.0 (was 03:12.4)', 'Neuer Zeitrekord 02:58.0 (vorher 03:12.4)');
   says(P.newBestText('score', '480 pts', '450 pts'), 'New best score 480 pts (was 450 pts)', 'Neuer Punkterekord 480 Pkt. (vorher 450 Pkt.)');
-  says(P.awardNotesText({ firstClear: true, points: 250 }), `first completion +${P.FIRST_CLEAR_POINTS}`, `erster Abschluss +${P.FIRST_CLEAR_POINTS}`);
-  says(P.awardNotesText({ points: 0, bestMedal: 'gold' }), 'you hold Gold: no new points', 'Gold bleibt dein Bestwert: keine neuen Punkte');
   const { rankText } = await import('../js/leaderboard-ui.js');
   says(rankText(3, 17), 'Rank 3 of 17', 'Rang 3 von 17');
   setLanguage('en');
@@ -496,16 +487,13 @@ test('the game\'s clock, the fast-forward and the missions\' windows speak Germa
   setLanguage('de');
 });
 
-test('the end panels: failed and aborted, the awards, the score units and the summaries come in German', async () => {
+test('the end panels: failed and aborted, the score units and the summaries come in German', async () => {
   setLanguage('de');
   assert.equal(t('Mission failed'), 'Mission gescheitert');
   {
     const P = await import('../js/missions-progress.js');
-    const award = { firstClear: true, medalUp: true, medal: 'silver', previousMedal: null, points: P.FIRST_CLEAR_POINTS + P.MEDAL_POINTS.silver };
     says(P.modeSwitchText('car'), 'Mode switch (car): the mission was aborted.', 'Moduswechsel (car): Die Mission wurde abgebrochen.');
-    const notes = P.awardNotesText(award);
-    assert.equal(notes, `first completion +${P.FIRST_CLEAR_POINTS} · Silver +${P.MEDAL_POINTS.silver}`);
-    assert.equal(t(notes), `erster Abschluss +${P.FIRST_CLEAR_POINTS} · Silber +${P.MEDAL_POINTS.silver}`);
+    says(P.fullLimitText('3:00'), 'Full pay from 3:00', 'Voller Betrag ab 3:00');
   }
   // (the scores with their units, js/missions-data.js scoreText: in the medals' limits, the best and the splits too)
   {
@@ -517,25 +505,17 @@ test('the end panels: failed and aborted, the awards, the score units and the su
     says(scoreText(match, 1), '1 goals ahead', '1 Tor Vorsprung');
     says(scoreText(nordic, 80), '80 WC pts', '80 Weltcup-Punkte');
     says(scoreText({}, 450.4), '450 pts', '450 Pkt.');
-    const { medalLimitText, bestText } = await import('../js/missions-progress.js');
+    const { fullLimitText, bestText } = await import('../js/missions-progress.js');
     says(bestText('score', scoreText(pond, 4)), 'Best score 4 goals ahead', 'Bestwert 4 Tore Vorsprung');
-    const limit = medalLimitText('gold', scoreText(pond, 3));
-    assert.equal(limit, 'Gold 3 goals ahead');
-    assert.equal(t(limit), 'Gold 3 Tore Vorsprung');
+    const limit = fullLimitText(scoreText(pond, 3));
+    assert.equal(limit, 'Full pay from 3 goals ahead');
+    assert.equal(t(limit), 'Voller Betrag ab 3 Tore Vorsprung');
   }
   // (the money, js/economy.js: what a mission pays, what came in and why)
   {
     const E = await import('../js/economy.js');
-    says(E.upToPayText({ id: 'snow-shovel' }), 'Wage up to Fr. 140', 'Lohn bis Fr. 140');
-    says(E.upToPayText({ id: 'ski-slalom' }), 'Prize money up to Fr. 250', 'Preisgeld bis Fr. 250');
-    says(E.upToPayText({ id: 'ibex-hunt' }), 'Proceeds up to Fr. 350', 'Erlös bis Fr. 350');
-    says(E.payKindText('wage'), 'Wage', 'Lohn');
-    says(E.paidTodayText(65), 'Paid today: Fr. 65 · a better run pays the difference', 'Heute bezahlt: Fr. 65 · ein besserer Lauf bringt die Differenz');
-    says(E.payNoteText({ medal: 'silver', francs: 100, before: 0 }), 'Silver: 70 % of the full amount', 'Silber: 70 % des vollen Betrags');
-    says(E.payNoteText({ medal: null, francs: 35, before: 0 }), 'No medal: 25 % of the full amount', 'Ohne Medaille: 25 % des vollen Betrags');
-    says(E.payNoteText({ medal: 'gold', francs: 75, before: 65 }), 'Better than earlier today: the difference to Fr. 65', 'Besser als vorhin: die Differenz zu Fr. 65');
-    says(E.payNoteText({ medal: 'gold', francs: 0, before: 140 }), 'Already paid today (Fr. 140) · paid again tomorrow', 'Heute schon bezahlt (Fr. 140) · morgen gibt es wieder Geld');
-    assert.equal(t('Missions: points, medals and francs'), 'Missionen: Punkte, Medaillen und Franken');
+    says(E.payKindText('wage'), 'Daily wage', 'Tageslohn');
+    assert.equal(t('Missions and your francs'), 'Missionen und deine Franken');
   }
   // (the open world's money, js/side-income.js: the taxi and the finds)
   {
@@ -601,14 +581,24 @@ test('the end panels: failed and aborted, the awards, the score units and the su
     says(H.rentOwedSubText(), 'Earn something before the landlady gives notice', 'Verdiene etwas, bevor die Vermieterin kündigt');
     says(H.evictedText(room), 'Notice given: Room in Frauenkirch', 'Gekündigt: Zimmer in Frauenkirch');
     says(H.evictedSubText(), 'The rent stayed unpaid for a game day', 'Die Miete blieb einen Spieltag lang offen');
-    says(H.incomeText(86), 'Your regular income: Fr. 86 a game hour', 'Dein regelmässiges Einkommen: Fr. 86 pro Spielstunde');
-    says(H.incomeText(0), 'No regular income yet: every paid mission completed brings one', 'Noch kein regelmässiges Einkommen: Jede bezahlte, absolvierte Mission bringt eines');
-    // (the standing income in the missions' dialogs, js/economy.js)
-    says(E.salaryLineText({ id: 'snow-shovel' }, null), 'Once completed: up to Fr. 6 a game hour, for good', 'Einmal absolviert: bis Fr. 6 pro Spielstunde, dauerhaft');
-    says(E.salaryLineText({ id: 'snow-shovel' }, { medal: 'gold' }), 'Regular income: Fr. 6 a game hour', 'Regelmässiges Einkommen: Fr. 6 pro Spielstunde');
-    says(E.salaryNoteText(3, 0), 'New regular income: Fr. 3 a game hour, for good', 'Neues regelmässiges Einkommen: Fr. 3 pro Spielstunde, dauerhaft');
-    says(E.salaryNoteText(6, 3), 'Regular income raised to Fr. 6 a game hour (was Fr. 3)', 'Regelmässiges Einkommen erhöht auf Fr. 6 pro Spielstunde (vorher Fr. 3)');
-    says(E.incomeRateText(86), '+Fr. 86 a game hour', '+Fr. 86 pro Spielstunde');
+    says(H.incomeText(860), 'Your wages: Fr. 860 a day', 'Dein Lohn: Fr. 860 pro Tag');
+    says(H.incomeText(0), 'No wages yet: do a job once and it pays every day', 'Noch kein Lohn: Erledige einen Job einmal, dann zahlt er jeden Tag');
+    says(H.paydayText(860), 'Payday · Fr. 860', 'Zahltag · Fr. 860');
+    says(H.paydaySubText({ full: true }, 4), 'The day\'s wages from 4 jobs', 'Der Tageslohn aus 4 Jobs');
+    says(H.paydaySubText({ full: true }, 4, 1), 'From 4 jobs and your business', 'Aus 4 Jobs und deinem Betrieb');
+    says(H.paydaySubText({ full: true }, 0, 2), 'The day\'s takings from 2 businesses', 'Die Tageseinnahmen aus 2 Betrieben');
+    says(H.paydaySubText({ full: false, hours: 4 }, 4), '4 of 8 game hours played: that part of a day\'s money', '4 von 8 Spielstunden gespielt: der Tag zahlt anteilig');
+    // (a business)
+    says(H.takingsText(H.baseOf('schatzalp')), 'Takings Fr. 15’000 a day', 'Einnahmen Fr. 15’000 pro Tag');
+    // (the missions' pay, js/economy.js)
+    const shovel = { id: 'snow-shovel', medals: { gold: 180000, silver: 240000, bronze: 360000 } }, show = { ...shovel, id: 'drohnenshow' };
+    says(E.payLineText(shovel), 'Up to Fr. 140 a day', 'Bis Fr. 140 pro Tag');
+    says(E.payLineText(shovel, { bestMs: 1 }), 'Wage Fr. 140 a day', 'Lohn Fr. 140 pro Tag');
+    says(E.payLineText(show), 'Fee up to Fr. 4’000, once', 'Honorar bis Fr. 4’000, einmalig');
+    says(E.payLineText(show, { bestMs: 1 }), 'Fee Fr. 4’000 received', 'Honorar Fr. 4’000 erhalten');
+    says(E.payNoteText({ sort: 'job', francs: 140, worth: 140, before: 0, share: 1 }), 'The job is yours: Fr. 140 every day from now on', 'Du hast den Job: ab jetzt Fr. 140 jeden Tag');
+    says(E.sortText('once'), 'One-off', 'Einmalig');
+    says(E.incomeRateText(860), '+Fr. 860 a day', '+Fr. 860 pro Tag');
     // (a flat for sale)
     says(H.doorText(studio, store, day(1)), 'For sale: Studio on the Talstrasse', 'Zu verkaufen: Studio an der Talstrasse');
     says(H.doorSubText(studio, store, day(1)), 'Fr. 45’000 · have a look', 'Fr. 45’000 · ansehen');
@@ -663,15 +653,16 @@ test('the end panels: failed and aborted, the awards, the score units and the su
 test('the leaderboards\' comparison and the email sign-in read in German', async () => {
   setLanguage('de');
   // (made by js/leaderboard-ui.js compareText from the lines of a list, its gaps by the list's kind)
-  const { compareText, listKind, pointsGap } = await import('../js/leaderboard-ui.js');
+  const { compareText, listKind } = await import('../js/leaderboard-ui.js');
   const { formatTime, scoreText } = await import('../js/missions-data.js');
   const times = listKind({ format: formatTime });
   const timed = (place, total_ms, is_me = false, players = 23) => ({ place, total_ms, is_me, players });
   says(compareText([timed(1, 30000), timed(6, 95000), timed(7, 99100, true)], times), 'Place 7 of 23 · 4.1 s behind place 6 · 01:09.1 behind the leader', 'Platz 7 von 23 · 4.1 s hinter Platz 6 · 01:09.1 hinter der Spitze');
-  const points = { value: (r) => r.points, gap: pointsGap };
+  const { francsText } = await import('../js/economy.js');
+  const points = { value: (r) => -r.points, gap: francsText };
   const pointed = (place, pts, is_me = false, players = 37) => ({ place, points: pts, is_me, players });
-  says(compareText([pointed(1, 9000, true), pointed(2, 8250)], points), 'You lead by 750 points over place 2', 'Du führst mit 750 Punkten vor Platz 2');
-  says(compareText([pointed(1, 30000), pointed(16, 15250), pointed(17, 14750, true)], points), 'Place 17 of 37 · 500 points behind place 16 · 15250 points behind the leader', 'Platz 17 von 37 · 500 Punkte hinter Platz 16 · 15250 Punkte hinter der Spitze');
+  says(compareText([pointed(1, 9000, true), pointed(2, 8250)], points), 'You lead by Fr. 750 over place 2', 'Du führst mit Fr. 750 vor Platz 2');
+  says(compareText([pointed(1, 30000), pointed(16, 15250), pointed(17, 14750, true)], points), 'Place 17 of 37 · Fr. 500 behind place 16 · Fr. 15’250 behind the leader', 'Platz 17 von 37 · Fr. 500 hinter Platz 16 · Fr. 15’250 hinter der Spitze');
   says(compareText([pointed(2, 30000, true, 3)], points), 'Place 2 of 3', 'Platz 2 von 3');
   assert.equal(t(compareText([pointed(1, 9000, true)], points)), 'Du führst');
   assert.equal(t('We sent a code to '), 'Wir haben einen Code geschickt an ');
@@ -1229,7 +1220,7 @@ test('the story «Hochsaison»: its chapters, goals and notes in German (js/stor
   says(room.hint(), 'Moving in costs Fr. 150, then Fr. 6 for every game hour you are about. The door is on the Landwasserstrasse.',
     'Der Einzug kostet Fr. 150, danach Fr. 6 für jede Spielstunde, die du unterwegs bist. Die Tür ist an der Landwasserstrasse.');
   says(work.goal(), 'Complete 5 paid missions', 'Schliesse 5 bezahlte Missionen ab');
-  says(season.goal(), 'Bring your regular income to Fr. 60 a game hour', 'Bring dein regelmässiges Einkommen auf Fr. 60 pro Spielstunde');
+  says(season.goal(), 'Bring your wages to Fr. 1’200 a day', 'Bring deinen Lohn auf Fr. 1’200 pro Tag');
   says(key.title(), 'Four walls of your own', 'Eigene vier Wände');
   says(wef.title(), 'High season', 'Hochsaison');
   says(more.goal(), 'Own 3 homes', 'Besitze 3 Objekte');

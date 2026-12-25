@@ -4,7 +4,7 @@
 // closed, Enter starts) or by link (--via link: ?mission=<id>, one page load each), then the intro, the first input, the
 // clock's hold and the season; a generic frame-locked autopilot plays what it can for --play seconds (it follows the
 // objective's target with the game's own key events); whatever is left is JUMPED (the objectives' check() answers "done",
-// through the run's own finish path); then the end panel, the medal and the points, "Back to the game" and the teardown:
+// through the run's own finish path); then the end panel, the pay, "Back to the game" and the teardown:
 // HUD, DOM, listeners, renderer.info against the moment before the start, the clock going on from the mission's time.
 //
 //   python3 tools/serve.py 8804
@@ -165,7 +165,7 @@ const HELPERS = () => {
     return {
       kicker: q('.mission-kicker'), title: q('.mission-dialog-title'), final: q('.mission-final-time'), award: q('.mission-award'),
       splits: o.querySelectorAll('.mission-dialog-splits li').length, buttons: [...o.querySelectorAll('.mission-btn')].map((b) => b.textContent.trim()), text: o.textContent.replace(/\s+/g, ' ').trim(),
-      result: M?.result ? { total: Math.round(M.result.total), score: M.result.score, medal: M.result.award?.medal ?? null, points: M.result.award?.points ?? null, firstClear: M.result.award?.firstClear } : null,
+      result: M?.result ? { total: Math.round(M.result.total), score: M.result.score, share: M.result.award?.share ?? null, francs: M.result.pay?.francs ?? null, first: M.result.award?.first } : null,
       splitTitles: [...o.querySelectorAll('.mission-dialog-splits li span:first-child')].map((n) => n.textContent)
     };
   };
@@ -192,12 +192,12 @@ async function playOne(page, id, errors, ctx) {
   }
   const before = await page.evaluate(async (id) => {
     const d = globalThis.__slopdavos, S = globalThis.__smoke;
-    if (globalThis.__slopdavosMission) return { census: S.census(), clock: S.clock(), pin: S.pin(id), points: globalThis.__slopdavosProgress.points };
+    if (globalThis.__slopdavosMission) return { census: S.census(), clock: S.clock(), pin: S.pin(id), completed: globalThis.__slopdavosProgress.completed };
     d.mode('person');
     const pin = S.pin(id);
     d.teleportXZ(pin.x, pin.z, 0);
     await S.frames(40);
-    return { census: await S.settled(), clock: S.clock(), pin: S.pin(id), points: globalThis.__slopdavosProgress.points };
+    return { census: await S.settled(), clock: S.clock(), pin: S.pin(id), completed: globalThis.__slopdavosProgress.completed };
   }, id);
   r.pinClosed = before.pin?.closed || false;
   r.clockBefore = `${before.clock.text} d${before.clock.day}`;
@@ -271,10 +271,9 @@ async function playOne(page, id, errors, ctx) {
   else {
     if (end.splits < 1) problem('no splits on the end panel');
     if (!end.final) problem('no final time/score');
-    if (!end.award) problem('no award line');
-    const pts = await page.evaluate(() => globalThis.__slopdavosProgress.points);
-    if (Number.isFinite(before.points) && end.result && pts - before.points !== end.result.points) problem(`points: panel +${end.result.points}, store ${pts - before.points}`);
-    r.pointsAfter = pts;
+    if (end.result?.francs != null && !end.award) problem('no pay line');
+    const done = await page.evaluate(() => globalThis.__slopdavosProgress.completed);
+    if (end.result && done - before.completed !== (end.result.first ? 1 : 0)) problem(`completed: ${before.completed} before, ${done} after`);
     if (LANG === 'de') { r.deText = end.text; r.deSplits = end.splitTitles; r.deButtons = end.buttons; r.deHud = r.first; }
   }
   if (SHOTS) await page.screenshot({ path: join(OUT, `${id}-end.png`) }).catch(() => {});
@@ -381,7 +380,7 @@ while (queue.length) {
   }
   rows.push(row);
   appendFileSync(RESULTS, `${JSON.stringify(row)}\n`);
-  console.log(`${id.padEnd(28)} start:${row.start ? 'ok' : 'NO'} ${row.startPath || ''} end:${row.endBy || '-'} medal:${row.end?.result?.medal ?? '-'} +${row.end?.result?.points ?? '-'} clock:${row.look?.clock ?? ''} ${row.problems.length ? `PROBLEMS: ${row.problems.join(' | ')}` : ''}`);
+  console.log(`${id.padEnd(28)} start:${row.start ? 'ok' : 'NO'} ${row.startPath || ''} end:${row.endBy || '-'} share:${row.end?.result?.share ?? '-'} Fr. ${row.end?.result?.francs ?? '-'} clock:${row.look?.clock ?? ''} ${row.problems.length ? `PROBLEMS: ${row.problems.join(' | ')}` : ''}`);
 }
 console.log(`\n${rows.filter((r) => !r.problems.length).length}/${rows.length} without problems; memory along the batch: ${JSON.stringify(ctx.geoLog.filter((_, i) => i % 10 === 0 || i === ctx.geoLog.length - 1))}`);
 await browser.close();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { MEDALS, PROGRESS_KEY as GAME_PROGRESS_KEY, readProgress } from '../js/missions-progress.js';
+import { PROGRESS_KEY as GAME_PROGRESS_KEY, readProgress } from '../js/missions-progress.js';
 import { mergeProgress, mergeBestTimes, mergeSaves, applySave, readLocalSave, canonical, ownedByOther, clearLocalSave, fromRow, cleanProgress, PROGRESS_KEY, WORLD_KEYS, WORLD_AT_KEY, OWNER_KEY } from '../js/account-merge.js';
 import { KEYS } from '../js/storage-keys.js';
 
@@ -16,9 +16,9 @@ const c = p({ ski: { medal: 'gold', bestMs: 65000, runs: 1, at: 30 } });
 
 test('merging progress keeps the best of everything, and does not count runs again', () => {
   const m = mergeProgress(a, b);
-  assert.deepEqual(m.missions.ski, { medal: 'silver', bestMs: 60000, runs: 5, at: 20 });
-  assert.deepEqual(m.missions.hike, { medal: 'gold', bestMs: 900, bestScore: 90, runs: 2, at: 5 });
-  assert.equal(m.missions.mine.medal, 'gold');
+  assert.deepEqual(m.missions.ski, { bestMs: 60000, runs: 5, at: 20 });
+  assert.deepEqual(m.missions.hike, { bestMs: 900, bestScore: 90, runs: 2, at: 5 });
+  assert.equal(m.missions.mine.bestMs, 5);
 });
 
 test('the order and the number of syncs do not matter', () => {
@@ -31,8 +31,8 @@ test('the order and the number of syncs do not matter', () => {
 
 test('a missing or strange save counts as empty, and garbage does not get in', () => {
   assert.deepEqual(mergeProgress(null, undefined), p({}));
-  assert.deepEqual(mergeProgress(a, { v: 99, missions: { ski: { medal: 'gold' } } }).missions.ski.medal, 'silver');
-  assert.equal(cleanProgress(p({ ski: { medal: 'platinum', bestMs: 'fast' } })).missions.ski.medal, null);
+  assert.deepEqual(mergeProgress(a, { v: 99, missions: { ski: { medal: 'gold' } } }).missions.ski.bestMs, 70000);
+  assert.ok(!('medal' in cleanProgress(p({ ski: { medal: 'gold', bestMs: 1 } })).missions.ski), 'the medals of old go');
   assert.equal(cleanProgress(p({ ski: { medal: 'platinum', bestMs: 'fast' } })).missions.ski.bestMs, null);
   assert.deepEqual(mergeBestTimes({ x: 'soon', y: 4 }, null), { y: 4 });
   assert.equal(canonical({ b: 1, a: [2, { d: 1, c: 2 }] }), canonical({ a: [2, { c: 2, d: 1 }], b: 1 }));
@@ -40,7 +40,6 @@ test('a missing or strange save counts as empty, and garbage does not get in', (
 
 test('what a save holds is what the game reads', () => {
   assert.equal(PROGRESS_KEY, GAME_PROGRESS_KEY);
-  assert.deepEqual([...MEDALS], ['bronze', 'silver', 'gold']);
   const s = storage();
   applySave(s, { progress: mergeProgress(a, b), bestTimes: {}, worldFrom: 'local' });
   assert.equal(readProgress(s).missions.ski.bestMs, 60000);

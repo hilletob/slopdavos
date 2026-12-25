@@ -9,9 +9,6 @@ import { msg } from './messages.js';
 /** A gap between two times: seconds below a minute, else mm:ss.d */
 export const timeGap = (ms, format) => (ms < 60000 ? `${(Math.max(0, ms) / 1000).toFixed(1)} s` : format(ms));
 
-/** A gap in points */
-export const pointsGap = (n) => msg('{n} points', '{n} Punkte', { n: Math.max(0, Math.round(n)) });
-
 /** How a list's lines are shown and compared: by time, or by score (`score(v)` writes one with its unit) */
 export function listKind({ format, score = null }) {
   if (score) return { value: (r) => -r.score, gap: (n) => score(n), show: (r) => score(r.score) };
@@ -46,7 +43,7 @@ export function boardList(rows, show) {
     if (row.place > last + 1) list.append(el('li', 'mission-board-gap', '…'));
     last = row.place;
     const li = el('li', row.is_me ? 'is-me' : null);
-    li.dataset.place = String(row.place); // (css/style.css: the first three in the medals' colours)
+    li.dataset.place = String(row.place); // (css/style.css: the first three in gold, silver and bronze)
     li.append(el('span', 'mission-board-place', String(row.place)), el('span', 'mission-board-name player-name', row.name), el('span', 'mission-board-time', show(row)));
     list.append(li);
   }

@@ -137,15 +137,15 @@ test('only a jump off the kicker counts, three at most, and the score is their s
   assert.deepEqual(checks, [true, true, true]);
 });
 
-test('the big air medals go by points (scoreMode): more is better, the best score is kept', () => {
+test('the big air is judged by points (scoreMode): more is better, the best score is kept', () => {
   const m = BIG_AIR_MISSION;
   assert.equal(medalFor(m.medals.gold, m.medals, true), 'gold');
   assert.equal(medalFor(m.medals.silver + 1, m.medals, true), 'silver');
   assert.equal(medalFor(m.medals.bronze - 1, m.medals, true), null);
   let { progress, award } = recordCompletion(emptyProgress(), m, 40000, 1, m.medals.silver);
-  assert.equal(award.medal, 'silver'); assert.equal(progress.missions[m.id].bestScore, m.medals.silver);
+  assert.equal(award.share, 0.7); assert.equal(progress.missions[m.id].bestScore, m.medals.silver);
   ({ progress, award } = recordCompletion(progress, m, 30000, 2, 10));
-  assert.equal(award.medal, null); assert.equal(progress.missions[m.id].medal, 'silver');
+  assert.ok(award.share < 0.3 && award.share >= 0.25);
   assert.equal(progress.missions[m.id].bestScore, m.medals.silver);
 });
 

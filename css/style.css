@@ -673,16 +673,13 @@ body.show-stats .brand-subtitle { display: block; }
 }
 .hud-clock-time { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hud-clock-day { font-size: 10px; font-weight: 500; opacity: 0.72; }
-/* The missions' points (js/missions-world.js): the star in taxi yellow, a bump when points come in */
+/* The missions and the francs (js/missions-world.js, js/economy.js): the star in taxi yellow */
 #btn-missions[hidden] { display: none; }
 #btn-missions .mission-score-star { color: var(--taxi); font-size: 13px; }
-#btn-missions .hud-points { font-variant-numeric: tabular-nums; font-weight: 700; }
 #btn-missions .tool-label { font-weight: 600; color: var(--text-2); }
-#btn-missions.is-bumped { animation: mission-score-bump 0.6s ease-out; }
-/* The francs beside the points (js/economy.js) */
-#btn-missions .hud-francs { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--francs); padding-left: 8px; margin-left: 2px; border-left: 1px solid rgba(255, 255, 255, 0.16); }
+#btn-missions .hud-francs { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--francs); }
 #btn-missions .hud-francs[hidden] { display: none; }
-/* (a narrow screen, where the toolbar just fits: the francs under the points, the number alone) */
+/* (a narrow screen, where the toolbar just fits: the francs under the star, the number alone) */
 @media (max-width: 620px) {
   #btn-missions:not(.icon-only) { display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-content: center; align-items: center; gap: 0 4px; padding: 0 4px; line-height: 1.1; }
   #btn-missions .hud-francs { grid-column: 1 / -1; grid-row: 2; padding: 0; margin: 0; border: 0; font-size: 10px; letter-spacing: -0.2px; text-align: center; }
@@ -1858,7 +1855,6 @@ body.touch-enabled .pop-item { min-height: 44px; }
 /* The missions' windows (js/mission-windows.js): closed in the list and at the pin */
 .mission-list-time { margin: 0 0 6px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .mission-list li.is-closed .mission-link { color: var(--text-3); background: rgba(255, 255, 255, 0.04); }
-.mission-list li.is-closed .mission-medal { opacity: 0.5; }
 .mission-list li.is-just-opened .mission-link { outline: 2px solid var(--taxi); outline-offset: -2px; }
 .mission-wait {
   flex: none; display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; padding: 4px 9px; min-width: 112px;
@@ -2213,15 +2209,6 @@ body.touch-enabled .pop-item { min-height: 44px; }
   animation: personal-in 0.35s ease-out;
 }
 @keyframes personal-in { from { opacity: 0; } to { opacity: 1; } }
-/* While it is being written: a spinner where the text will stand, with room for a few lines so the dialog jumps less */
-.mission-dialog-writing { display: flex; align-items: center; gap: 10px; min-height: 5.5em; color: var(--text-3); }
-.mission-dialog-spinner {
-  flex: none; width: 18px; height: 18px; border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.18); border-top-color: var(--taxi);
-  animation: personal-spin 0.8s linear infinite;
-}
-@keyframes personal-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .mission-dialog-spinner { animation-duration: 2.4s; } }
 @media (prefers-reduced-motion: reduce) { .mission-dialog-personal { animation: none; } }
 
 /* What the player says about themselves (js/player-character.js), under the figures */
@@ -2423,10 +2410,9 @@ body.mission-own-controls .hud-bottom-center { z-index: 39; }
 body.hud-minimized .mission-hud { opacity: 1; }
 
 /* ------------------------------------------------------------------------------------------------------------------
-   Missions in the open world (js/missions-world.js): the points, the start prompt, the waypoint, the medals
+   Missions in the open world (js/missions-world.js): the start prompt, the waypoint, the money
    ------------------------------------------------------------------------------------------------------------------ */
 .mission-score-star { color: var(--taxi); }
-@keyframes mission-score-bump { 30% { transform: scale(1.12); box-shadow: 0 0 0 3px rgba(255, 194, 26, 0.45); } }
 
 .mission-points-pop {
   position: fixed;
@@ -2498,23 +2484,6 @@ body.touch-enabled .mission-prompt { bottom: calc(max(var(--edge), env(safe-area
 .radar-clear[hidden] { display: none; }
 .radar-clear:hover { color: var(--taxi-ink); background: var(--taxi); }
 
-/* medals: a small disc (grey: none yet; dashed: not completed) */
-.mission-medal {
-  display: inline-block;
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  vertical-align: -1px;
-  background: #8b93a1;
-  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
-}
-.mission-medal-bronze { background: #c8814a; }
-.mission-medal-silver { background: #cfd6df; }
-.mission-medal-gold { background: #ffc83d; }
-.mission-medal.is-open { background: transparent; border: 1.5px dashed rgba(255, 255, 255, 0.35); box-shadow: none; }
-.mission-medal-big { width: 40px; height: 40px; box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.22), 0 0 0 3px rgba(255, 255, 255, 0.12); }
-
 .mission-award {
   display: flex;
   align-items: center;
@@ -2528,20 +2497,30 @@ body.touch-enabled .mission-prompt { bottom: calc(max(var(--edge), env(safe-area
 .mission-award-words strong { font-size: 15px; color: var(--text); }
 .mission-award-points { font-size: 22px; font-weight: 800; color: var(--taxi); font-variant-numeric: tabular-nums; }
 .mission-award-points.is-zero { color: var(--text-3); font-size: 16px; }
-.mission-medal-limits { gap: 4px 12px; }
-.mission-limit { white-space: nowrap; opacity: 0.7; }
-.mission-limit.is-held { opacity: 1; font-weight: 700; color: var(--text); }
+/* The three sorts of mission (js/economy.js): a tag in the list and the briefing, the list's filter, its line */
+.mission-sort-tag { font-weight: 650; color: var(--text-2); }
+.mission-sort-tag[data-sort="job"] { color: #8cc8ff; }
+.mission-sort-tag[data-sort="once"] { color: var(--taxi); }
+.mission-sort-tag[data-sort="fun"] { color: #f2a7d3; }
+.mission-sorts { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.mission-sort { min-height: 32px; padding: 4px 12px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: var(--text-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.mission-sort:hover { background: rgba(255, 255, 255, 0.14); }
+.mission-sort[aria-pressed="true"] { background: var(--text); color: #11161f; }
+.mission-sort-hint { margin: 0 0 4px; font-size: 12.5px; color: var(--text-3); }
+/* The whole briefing, folded away under the short one */
+.mission-more summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text-2); padding: 4px 0; }
+.mission-more .mission-dialog-text { font-size: 13px; color: var(--text-2); margin: 4px 0 0; }
 
-.mission-list-total { display: flex; align-items: baseline; gap: 6px; margin: 0 0 4px; font-size: 13px; color: var(--text-3); }
+.mission-list-total { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 6px; margin: 0 0 4px; font-size: 13px; color: var(--text-3); }
+.mission-list-total > * { white-space: nowrap; }
+.mission-list-total > :first-child { margin-right: auto; }
 .mission-list-total strong { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
-.mission-list-points { font-size: 11.5px; font-weight: 650; color: var(--text-2); font-variant-numeric: tabular-nums; }
 /* The money (js/economy.js): the wallet in the list's head, what a mission pays in its row and its briefing, the pay
-   in the end panel, the "+Fr. 240" a moment after the points' pop */
+   in the end panel, the "+Fr. 240" floating up */
 :root { --francs: #8fe3a8; }
-.mission-list-total .mission-list-francs { margin-left: auto; font-size: 18px; font-weight: 700; color: var(--francs); font-variant-numeric: tabular-nums; }
+.mission-list-total .mission-list-francs { font-size: 18px; font-weight: 700; color: var(--francs); font-variant-numeric: tabular-nums; }
 .mission-pay-line strong { color: var(--francs); font-weight: 650; }
 .mission-list-total .mission-list-income { margin-left: 10px; font-size: 12.5px; font-weight: 600; color: var(--francs); opacity: 0.85; font-variant-numeric: tabular-nums; }
-.mission-salary-note { color: var(--francs); }
 .mission-pay { margin-top: 6px; }
 .mission-pay-coin {
   display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
@@ -2645,8 +2624,6 @@ dialog.story-dialog::backdrop { background: rgba(6, 7, 9, 0.5); }
 .mission-waypoint.hud-top-center { top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px); }
 .mission-list li { flex-wrap: nowrap; }
 .mission-link { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mission-list-points { display: flex; flex-direction: column; align-items: flex-end; flex: none; white-space: nowrap; }
-.mission-list-points .mission-list-best { font-size: 10.5px; font-weight: 500; }
 /* a licence's exam passed (js/missions.js, js/missions-progress.js: the paragliding licence) */
 .mission-list-licence { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap;
   color: var(--taxi-ink); background: var(--taxi); }
@@ -2775,7 +2752,6 @@ body.touch-enabled .mission-waypoint.hud-top-center { left: max(var(--edge), env
 .mission-row .mission-link:hover { background: none; text-decoration: underline; }
 .mission-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .mission-row-meta > span + span::before { content: "·"; margin: 0 6px; color: var(--text-3); font-weight: 400; }
-.mission-row-meta .mission-list-points { display: inline; font-size: 12px; font-weight: 500; color: var(--text-3); }
 .mission-row-meta .mission-list-best { font-size: 12px; }
 .mission-row-meta .mission-list-licence::before { content: none; }
 .mission-row-meta .mission-list-licence { margin-left: 8px; }
@@ -2845,3 +2821,31 @@ body.touch-enabled .mission-waypoint.hud-top-center { left: max(var(--edge), env
   cursor: pointer;
 }
 .xr-enter[hidden] { display: none; }
+
+/* Going out (js/nightlife-world.js): the card of a bar, the soft edges after a few drinks; in the club (js/nightlife-dance.js)
+   the ring that closes on the beat, and the game's own prompts and joystick out of the way */
+.nl-card { display: flex; flex-direction: column; gap: 6px; }
+.nl-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 14px; border: 0;
+  border-radius: var(--r-ctl); font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: rgba(255, 255, 255, 0.07); cursor: pointer; text-align: left; }
+.nl-item:hover, .nl-item:focus-visible { color: var(--taxi-ink); background: var(--taxi); }
+.nl-item b { flex: none; font-variant-numeric: tabular-nums; }
+.nl-dialog .home-actions[hidden], .nl-dialog .home-note[hidden] { display: none; }
+.nl-dialog .home-actions .mission-btn { flex: 1; justify-content: center; min-height: 48px; font-size: 15px; }
+.nl-soft { position: fixed; inset: 0; z-index: 5; pointer-events: none; backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px);
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 45%, #000 95%); mask-image: radial-gradient(ellipse at center, transparent 45%, #000 95%); }
+.nl-soft[hidden] { display: none; }
+.nl-beat { --hype: 0; position: fixed; left: 50%; bottom: 84px; z-index: 13; width: 34px; height: 34px; margin-left: -17px; pointer-events: none; }
+.nl-beat i, .nl-beat b { position: absolute; inset: 0; border-radius: 50%; }
+.nl-beat i { border: 3px solid #fff; }
+.nl-beat b { background: color-mix(in srgb, #ffc21a calc(var(--hype) * 100%), rgba(255, 255, 255, 0.35)); box-shadow: 0 0 calc(var(--hype) * 34px) #ffc21a; }
+.nl-beat.is-hit i { animation: nl-miss 0.3s; }
+.nl-beat.is-hit.is-on i { animation: nl-hit 0.3s; }
+@keyframes nl-hit { from { border-color: #ffc21a; box-shadow: 0 0 26px 6px #ffc21a; } }
+@keyframes nl-miss { from { border-color: rgba(255, 255, 255, 0.2); } }
+.nl-beat span { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); white-space: nowrap; font-size: 17px; font-weight: 800; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7); }
+body.nl-sipping .mission-prompt, body.nl-dancing .gta-prompt, body.nl-dancing .mission-prompt, body.nl-dancing .hud-bottom-right,
+body.nl-dancing.touch-enabled #touch-controls .touch-movement, body.nl-dancing.touch-enabled .touch-use { display: none !important; }
+body.nl-dancing.touch-enabled .touch-actions, body.nl-dancing.touch-enabled .touch-primary { max-width: 290px; }
+body.nl-dancing.touch-enabled .nl-beat { left: max(56px, calc(50% - 180px)); bottom: 76px; }
+@media (orientation: portrait) { body.nl-dancing.touch-enabled .nl-beat { left: 50%; bottom: 250px; } }
+.touch-action.nl-leave { color: var(--text-2); }

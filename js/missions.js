@@ -10,9 +10,10 @@ import { TELEPORT_LOCATIONS, isTypingInField } from './city-config.js';
 import { setWorldCenter } from './quality.js';
 import { releaseRenderState } from './gpu-memory.js';
 import { MissionManager, worldCellsReady, ownsControls, OWN_CONTROLS_CLASS } from './missions-manager.js';
-import { bestScoreOf, createProgressStore, missionPin, missionMedals, MEDAL_LABELS, entryPoints, medalText, upToPointsText, pointsText, modeSwitchText, medalLimitText, pointsOfText, stepsText, timeText, bestText, firstBestText, newBestText, awardNotesText } from './missions-progress.js';
+import { bestScoreOf, createProgressStore, missionPin, fullLimit, modeSwitchText, fullLimitText, completedText, stepsText, timeText, bestText, firstBestText, newBestText } from './missions-progress.js';
+import { briefText } from './mission-briefs.js';
 import { buildMissionWorld, drawMissionIcon } from './missions-world.js';
-import { createWalletStore, francsText, payKindText, upToPayText, paidTodayText, payNoteText, payOf, salaryFor, salaryPerHour, salaryLineText, salaryNoteText, incomeRateText } from './economy.js';
+import { SORTS, createWalletStore, dailyIncome, francsText, payKindText, payLineText, betterRunText, payNoteText, payOf, sortOf, sortText, sortHintText, incomeRateText } from './economy.js';
 import { gameClock } from './game-clock.js';
 import { dayLine } from './calendar.js';
 import { missionOpen, closedText, nextOpening, listGroups, searchMatches } from './mission-windows.js';
@@ -94,8 +95,8 @@ import { KEYS } from './storage-keys.js';
 // js/missions.js
 // Missions: timed tasks in the city (js/missions-data.js has their definitions and the pure progress logic). In the
 // open world every mission has its pin (js/missions-world.js: Enter in the start circle starts it); the list, a link
-// (?mission=<id>, ?mission=list, &night=1 the night variant where there is one) or the HUD's score start them too.
-// A completed run earns a medal by its time and points (js/missions-progress.js, the best medal a mission counts). The module builds its HUD panel (top centre, the city's glass
+// (?mission=<id>, ?mission=list, &night=1 the night variant where there is one) or the HUD's francs start them too.
+// A completed run pays by how good it was (js/economy.js: a job every day, a one-off once, or it is just for fun). The module builds its HUD panel (top centre, the city's glass
 // panels), the target marker and the mission's props into the world, runs the stopwatch (it starts with the first
 // input after "Start", stops at the finish; a split a step; the best time a mission in localStorage) and ends with the
 // finish panel. A teleport or a change of mode during a mission aborts it (unless the step allows the mode); R restarts.
@@ -110,7 +111,6 @@ import { KEYS } from './storage-keys.js';
 export const stepTitle = (objective) => objective.titleText?.() ?? objective.title;
 
 const WORLD_WAIT_RADIUS = 600; // m: the streamed town's cells round the start built before the stopwatch is armed
-const PERSONAL_WAIT = 10000; // ms: how long a dialog waits for the text written for the player before it shows the mission's own
 const WORLD_WAIT_MAX_MS = 25000; // (a cell that never comes, e.g. a builder failed: the mission starts anyway)
 
 /** The head every dialog shares (css/style.css: .mission-dialog-head): the kicker and the title, the × at the top right
@@ -150,7 +150,7 @@ export function buildMissions(scene, hooks) {
   const manager = new MissionManager({
     getMission,
     createRun: (def, opts) => {
-      const run = new missionParts.MissionRun(scene, def, { ...hooks, missions: manager, progress, wallet, flashPoints: (n, anchor) => world?.flashPoints(n, anchor), flashFrancs: (n, anchor) => world?.flashFrancs(n, anchor) }, opts);
+      const run = new missionParts.MissionRun(scene, def, { ...hooks, missions: manager, progress, wallet, flashFrancs: (n, anchor) => world?.flashFrancs(n, anchor) }, opts);
       globalThis.__slopdavosMission = run; // (test hooks: tools/probe scripts drive the mission through it)
       return run;
     },
@@ -190,10 +190,10 @@ export function buildMissions(scene, hooks) {
   globalThis.__slopdavosProgress = progress;
   globalThis.__slopdavosWallet = wallet;
   manager.wallet = wallet;
-  // (the standing income of the missions completed, francs a game hour, js/economy.js; summed again when one is completed)
-  let salary = null;
-  progress.subscribe(() => { salary = null; });
-  manager.salaryPerHour = () => (salary ??= salaryPerHour(MISSIONS, (id) => progress.entry(id)));
+  // (the wages of the jobs held, { francs a game day, jobs }, js/economy.js; summed again when a mission is completed)
+  let income = null;
+  progress.subscribe(() => { income = null; });
+  manager.dailyIncome = () => (income ??= dailyIncome(MISSIONS, (id) => progress.entry(id)));
   // (and how many of the missions that pay are completed: the story's count of jobs, js/story.js)
   let paidDone = null;
   progress.subscribe(() => { paidDone = null; });
@@ -257,7 +257,7 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
       boardsShown = import('./leaderboard-overview.js')
         .then((o) => o.renderLeaderboards(boardsPane, {
           signedIn: signedIn(), start: board, translate: translateUI,
-          icon: (def) => missionIcon(def, progress.medal(def.id), !!progress.entry(def.id)),
+          icon: (def) => missionIcon(def, !!progress.entry(def.id)),
           onStart: (def) => manager.start(def.id, { night: false })
         }))
         .catch(() => boardsPane.replaceChildren(el('p', 'mission-dialog-note', 'The leaderboard is not reachable right now.')));
@@ -276,10 +276,10 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
   boardsPane.append(el('p', 'mission-dialog-note', 'Loading the leaderboard…'));
 
   const total = el('p', 'mission-list-total');
-  total.append(el('span', 'mission-score-star', '★'), el('strong', null, progress.points.toLocaleString('en-US')), el('span', null, ' ' + pointsOfText(progress.maxPoints.toLocaleString('en-US'))));
-  // (the wallet beside the points: what the missions have paid, js/economy.js)
+  total.append(el('span', null, completedText(progress.completed, MISSIONS.length)));
+  // (the wallet beside it, and what the jobs bring in a day: js/economy.js)
   if (wallet) total.append(el('span', 'mission-list-francs', francsText(wallet.francs)));
-  const income = manager.salaryPerHour?.() || 0; // (the standing income of the missions completed)
+  const income = manager.dailyIncome?.().francs || 0;
   if (wallet && income) total.append(el('span', 'mission-list-income', incomeRateText(income)));
   missionsPane.append(total);
   // The game's time, and for what is closed now when it opens: "Wait until then" fast-forwards, and the list comes back
@@ -304,6 +304,19 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
   search.autocomplete = 'off'; search.spellcheck = false; search.enterKeyHint = 'search';
   search.value = carriedQuery; carriedQuery = '';
   missionsPane.append(search);
+  // The three sorts (js/economy.js): one at a time or all, with a line on what the sort means
+  const sorts = el('div', 'mission-sorts');
+  sorts.setAttribute('role', 'group');
+  const sortHint = el('p', 'mission-sort-hint');
+  const sortButtons = [null, ...SORTS].map((sort) => {
+    const b = el('button', 'mission-sort', sort ? sortText(sort) : 'All');
+    b.type = 'button';
+    if (sort) b.dataset.sort = sort;
+    b.addEventListener('click', () => { shownSort = sort; filter(); });
+    sorts.append(b);
+    return { b, sort };
+  });
+  missionsPane.append(sorts, sortHint);
   const list = el('ul', 'mission-list');
   const best = readBestTimes(globalThis.localStorage);
   // The order (js/mission-windows.js listGroups): to do and open now, to do after a jump of the clock, done; the nearest
@@ -327,15 +340,15 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
     });
     if (closed) { li.classList.add('is-closed'); onPlain(a, () => waitFor(m)); } else go(a, m.id, false);
     const entry = progress.entry(m.id);
-    // The line under the title: how far it is, the medal and the points, the best, the licence
+    // The line under the title: its sort and what it pays, how far it is, the best, the licence
     const meta = el('div', 'mission-row-meta');
+    const sort = el('span', 'mission-sort-tag', sortText(sortOf(m)));
+    sort.dataset.sort = sortOf(m);
+    meta.append(sort);
+    const payLine = payLineText(m, entry);
+    if (payLine) meta.append(el('span', 'mission-list-pay', payLine));
     const d = distanceTo(m);
     if (d !== null) meta.append(el('span', 'mission-row-distance', formatDistance(d)));
-    if (entry) meta.append(el('span', null, entry.medal ? MEDAL_LABELS[entry.medal] : 'Completed, no medal'));
-    const score = el('span', 'mission-list-points', entry ? pointsText(entryPoints(entry)) : upToPointsText());
-    meta.append(score);
-    const payLine = upToPayText(m); // (what it pays: "Wage up to Fr. 240")
-    if (payLine) meta.append(el('span', 'mission-list-pay', payLine));
     const b = best[bestTimeKey(m.id, bestVariant(m))];
     if (m.scoreMode) { const best = bestScoreOf(entry, m); if (best !== null) meta.append(el('span', 'mission-list-best', scoreText(m, best))); }
     else if (Number.isFinite(b)) meta.append(el('span', 'mission-list-best', formatTime(b)));
@@ -367,7 +380,7 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
       go(tp, m.id, false);
       actions.append(tp);
     }
-    li.append(missionIcon(m, entry?.medal, !!entry), body, actions);
+    li.append(missionIcon(m, !!entry), body, actions);
     return { li, def: m, texts: [m.title, translateUI(m.title), m.id, m.vehicle || m.mode] };
   };
   for (const [key, label] of [['now', 'Open now'], ['later', 'After a time jump'], ['done', 'Completed']]) {
@@ -383,9 +396,12 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
   const none = el('p', 'mission-dialog-note', 'No mission found');
   const filter = () => {
     let shown = 0;
+    for (const { b, sort } of sortButtons) b.setAttribute('aria-pressed', String(sort === shownSort));
+    sortHint.hidden = !shownSort;
+    if (shownSort) setLocalizedText(sortHint, sortHintText(shownSort));
     for (const s of sections) {
       let n = 0;
-      for (const r of s.rows) { const hit = searchMatches(search.value, r.texts); r.li.hidden = !hit; if (hit) n++; }
+      for (const r of s.rows) { const hit = (!shownSort || sortOf(r.def) === shownSort) && searchMatches(search.value, r.texts); r.li.hidden = !hit; if (hit) n++; }
       s.head.hidden = !n;
       s.count.textContent = String(n);
       shown += n;
@@ -411,38 +427,19 @@ function showList(manager, progress, note = null, fastForward = null, { tab = 'm
   return overlay;
 }
 
+let shownSort = null; // the list's sort of missions, as it was last chosen (null: all)
 let carriedQuery = ''; // the search's text over a "Wait until then" (the list is built anew)
 
-/** A mission's icon for the list: its pin's (js/missions-world.js: the glyph on the mission's colour, the medal's ring) */
-function missionIcon(def, medal, completed) {
+/** A mission's icon for the list: its pin's (js/missions-world.js: the glyph on the mission's colour, a green ring once completed) */
+function missionIcon(def, completed) {
   const SIZE = 40, dpr = Math.min(3, globalThis.devicePixelRatio || 1);
   const c = el('canvas', `mission-list-icon${completed ? '' : ' is-open'}`);
   c.width = c.height = Math.round(SIZE * dpr);
-  c.title = medal ? medalText(medal) : completed ? 'Completed, no medal' : 'Not completed yet';
+  c.title = completed ? 'Completed' : 'Not completed yet';
   c.setAttribute('role', 'img');
   const g = c.getContext('2d');
-  if (g) { g.scale(dpr, dpr); drawMissionIcon(g, def, medal, SIZE / 2, SIZE / 2, SIZE / 2 - 1); }
+  if (g) { g.scale(dpr, dpr); drawMissionIcon(g, def, completed, SIZE / 2, SIZE / 2, SIZE / 2 - 1); }
   return c;
-}
-
-/** A medal as a small round badge (grey: none yet; dashed: not completed) */
-function medalBadge(medal, completed = true) {
-  const b = el('span', `mission-medal mission-medal-${medal || 'none'}${completed ? '' : ' is-open'}`);
-  b.title = medal ? medalText(medal) : completed ? 'Completed, no medal' : 'Not completed yet';
-  return b;
-}
-
-/** The medals' time limits as a line: Gold 3:00 · Silver 4:00 · Bronze 6:00 */
-function medalLimits(def, current = null) {
-  const limits = missionMedals(def);
-  const line = el('p', 'mission-dialog-meta mission-medal-limits');
-  if (!limits) return line;
-  for (const m of ['gold', 'silver', 'bronze']) {
-    const span = el('span', `mission-limit${current === m ? ' is-held' : ''}`);
-    span.append(medalBadge(m), document.createTextNode(' ' + medalLimitText(m, def.scoreMode ? scoreText(def, limits[m]) : formatTime(limits[m]).replace(/\.\d$/, ''))));
-    line.append(span);
-  }
-  return line;
 }
 
 /** Disposes what a run built: the geometries, its own materials and their textures (not the shared ones, marked by
@@ -742,46 +739,33 @@ class MissionRun {
     o.hidden = false;
   }
 
-  /** The mission's text for this dialog. A signed-in player with the personal texts on (js/personal-text.js) sees a
-   *  spinner in its place until the text written for them arrives; the mission's own text `node` shows instead when
-   *  none comes (out of reach, over the allowance, or later than PERSONAL_WAIT). `source`: the text in English,
-   *  `summary`: the result's extra lines. */
-  personalise(node, moment, source, summary = []) {
-    let wanted = false;
-    try { wanted = signedIn() && !this.hooks.race && !!source && globalThis.localStorage?.getItem(KEYS.aiText) !== 'off'; } catch { /* (no storage) */ }
-    if (!wanted) return node;
-    const waiting = el('p', 'mission-dialog-text mission-dialog-writing');
-    waiting.setAttribute('role', 'status');
-    waiting.append(el('span', 'mission-dialog-spinner'), el('span', null, moment === 'intro' ? 'Writing your briefing…' : 'Writing a few words on your run…'));
-    let shown = waiting;
-    const show = (next) => { if (shown !== next && shown.isConnected) shown.replaceWith(next); shown = next; };
-    const giveUp = setTimeout(() => show(node), PERSONAL_WAIT);
+  /** One sentence on the run, written for a signed-in player with the personal texts on (js/personal-text.js): it joins the
+   *  finished dialog under `after` if it comes in time, and nothing ever waits for it. `summary`: the result's extra lines. */
+  addComment(after, summary) {
+    try { if (!signedIn() || this.hooks.race || globalThis.localStorage?.getItem(KEYS.aiText) === 'off') return; } catch { return; }
+    const run = this.result;
     import('./personal-text.js')
-      .then((p) => p.personalText({
-        def: this.def, moment, title: translateUI(this.def.title), briefing: translateUI(source), summary: summary.map((line) => translateUI(line)),
-        entry: this.hooks.progress?.entry(this.def.id), result: this.result,
-        figure: globalThis.document?.getElementById('figure-state')?.textContent || '', // (the chosen figure's label, js/main.js)
-        clock: { minute: gameClock.minute, season: gameClock.season, day: gameClock.day + 1 }
+      .then((p) => p.runComment({
+        def: this.def, title: translateUI(this.def.title), brief: translateUI(briefText(this.def)), summary: summary.map((line) => translateUI(line)),
+        result: run, runs: this.hooks.progress?.entry(this.def.id)?.runs || 1
       }))
       .then((text) => {
-        clearTimeout(giveUp);
-        if (!text || shown !== waiting) { show(node); return; } // (no text, or the wait was given up: no swap under a reader's eyes)
+        if (!text || this.result !== run || !after.isConnected) return;
         const own = el('p', 'mission-dialog-text mission-dialog-personal ai-text', text);
-        show(own);
-        // (written in one language: the mission's own text is back when the player switches)
-        globalThis.addEventListener?.('languagechange', () => { if (shown === own) show(node); }, { once: true });
+        after.after(own);
+        // (written in one language: gone when the player switches)
+        globalThis.addEventListener?.('languagechange', () => own.remove(), { once: true });
       })
-      .catch(() => { clearTimeout(giveUp); show(node); });
-    return waiting;
+      .catch(() => {});
   }
 
-  /** This visit's missions, for the texts' writer (only a signed-in player has one) */
-  noteEnd(outcome, medal = null) {
-    if (signedIn()) import('./personal-text.js').then((p) => p.noteMission(this.def.id, outcome, this.elapsed, medal)).catch(() => {});
+  /** This visit's missions, for the comment's writer (only a signed-in player has one) */
+  noteEnd(outcome) {
+    if (signedIn()) import('./personal-text.js').then((p) => p.noteMission(this.def.id, outcome)).catch(() => {});
   }
 
   showIntro() {
-    const nodes = [this.personalise(el('p', 'mission-dialog-text', this.def.intro), 'intro', this.def.intro)];
+    const nodes = [el('p', 'mission-dialog-text', briefText(this.def))];
     // (a mission in someone's name shows their logo over the briefing: def.logo, e.g. the Pfadi Davos)
     if (this.def.logo) {
       const logo = el('img', 'mission-dialog-logo');
@@ -794,12 +778,13 @@ class MissionRun {
     const meta = el('p', 'mission-dialog-meta');
     meta.append(el('span', null, stepsText(this.def.objectives.length)), el('span', null, this.night ? 'Night' : 'Day'),
       el('span', 'mission-dialog-best', this.bestText()));
-    nodes.push(meta, medalLimits(this.def, this.hooks.progress?.medal(this.def.id)));
-    const payNode = this.payNode();
-    if (payNode) nodes.push(payNode);
+    nodes.push(this.payNode(), meta);
     const licence = this.licenceNode(false);
     if (licence) nodes.push(licence);
-    nodes.push(el('p', 'mission-dialog-note', 'The stopwatch starts with your first input after Start.'), ...this.boardNode(false));
+    // (every rule and key, for who wants them: folded away)
+    const more = el('details', 'mission-more');
+    more.append(el('summary', null, 'How it works'), el('p', 'mission-dialog-text', this.def.intro));
+    nodes.push(more, ...this.boardNode(false));
     // (a mission with a race: the lobby, js/race-ui.js through the manager)
     const race = this.def.race && !this.hooks.race && this.hooks.missions?.openRace ? [['Race together', null, () => this.hooks.missions.openRace(this.def), true]] : [];
     // (Gigi's table: the lobby for a round with other players, js/quiz-ui.js through the manager)
@@ -821,17 +806,6 @@ class MissionRun {
     else line.append(el('span', null, bestText(word, fmt(r.best))));
     if (scored) line.append(el('span', null, timeText(formatTime(r.total))));
     nodes.push(line);
-    let medalNode = null;
-    const award = r.award;
-    if (award) {
-      medalNode = el('div', `mission-award mission-award-${award.medal || 'none'}`);
-      const big = el('span', `mission-medal mission-medal-big mission-medal-${award.medal || 'none'}`);
-      const words = el('div', 'mission-award-words');
-      words.append(el('strong', null, award.medal ? medalText(award.medal) : 'No medal this time'));
-      words.append(el('span', null, awardNotesText(award)));
-      medalNode.append(big, words, el('span', `mission-award-points${award.points ? '' : ' is-zero'}`, `+${award.points}`));
-      nodes.push(medalNode, medalLimits(this.def, award.bestMedal));
-    }
     // (what the run paid, js/economy.js: its kind, why this much, the francs)
     let payBox = null;
     if (r.pay) {
@@ -840,9 +814,8 @@ class MissionRun {
       words.append(el('strong', null, payKindText(r.pay.kind)), el('span', null, payNoteText(r.pay)));
       payBox.append(el('span', 'mission-pay-coin', 'Fr.'), words, el('span', `mission-award-points mission-pay-francs${r.pay.francs ? '' : ' is-zero'}`, `+${francsText(r.pay.francs)}`));
       nodes.push(payBox);
-      // (and what it brings in from now on, every game hour: the standing income, new or raised)
-      const salaryNote = r.salary ? salaryNoteText(r.salary.now, r.salary.before) : null;
-      if (salaryNote) nodes.push(el('p', 'mission-dialog-note mission-salary-note', salaryNote));
+      const better = betterRunText(this.def, this.hooks.progress?.entry(this.def.id) || null);
+      if (better) nodes.push(el('p', 'mission-dialog-note', better));
     }
     const licence = this.licenceNode(true);
     if (licence) nodes.push(licence);
@@ -857,22 +830,25 @@ class MissionRun {
     nodes.push(splits);
     const extras = this.def.summary?.(this.state) || [];
     for (const extra of extras) nodes.push(el('p', 'mission-dialog-note', extra));
-    nodes.push(this.personalise(el('p', 'mission-dialog-text', this.def.finish), 'finish', this.def.finish, extras), ...this.boardNode(true));
+    const closing = el('p', 'mission-dialog-text', this.def.finish);
+    nodes.push(closing, ...this.boardNode(true));
     this.dialog('Mission complete', this.def.title, nodes, [['Restart', 'R', () => this.restart()], ['All missions', null, () => this.hooks.missions?.showList(), true], ['Back to the game', null, () => this.hooks.missions?.stop(), true]]);
-    if (award?.points) requestAnimationFrame(() => this.hooks.flashPoints?.(award.points, medalNode.querySelector('.mission-award-points')));
+    this.addComment(closing, extras);
     if (r.pay?.francs) requestAnimationFrame(() => this.hooks.flashFrancs?.(r.pay.francs, payBox.querySelector('.mission-pay-francs')));
   }
 
-  /** The briefing's line on what the mission pays (js/economy.js), and what it has paid today already; null: nothing */
+  /** The briefing's line on the money (js/economy.js): its sort, what it pays, and what it takes for the full amount */
   payNode() {
-    const line = upToPayText(this.def);
-    if (!line) return null;
+    const def = this.def, entry = this.hooks.progress?.entry(def.id) || null, sort = sortOf(def);
     const box = el('p', 'mission-dialog-meta mission-pay-line');
+    const tag = el('span', 'mission-sort-tag', sortText(sort));
+    tag.dataset.sort = sort;
+    box.append(tag);
+    const line = payLineText(def, entry);
+    if (!line) { box.append(el('span', null, sortHintText(sort))); return box; }
     box.append(el('strong', null, line));
-    const paid = this.hooks.wallet?.paidToday(this.def, gameClock.day) || 0;
-    if (paid) box.append(el('span', null, paidTodayText(paid)));
-    const salaryLine = salaryLineText(this.def, this.hooks.progress?.entry(this.def.id) || null);
-    if (salaryLine) box.append(el('span', 'mission-salary-line', salaryLine));
+    const limit = fullLimit(def);
+    if (limit !== null) box.append(el('span', null, fullLimitText(def.scoreMode ? scoreText(def, limit) : formatTime(limit).replace(/\.\d$/, ''))));
     return box;
   }
 
@@ -1018,7 +994,7 @@ class MissionRun {
   update(dt, cm, cs) {
     if (this.disposed) return;
     // The stopwatch runs on game time (the sum of the frames' dt, which main.js caps at 50 ms): at a low frame rate the
-    // simulation slows down, and a wall clock would then hand out slower times (and worse medals) on slower machines
+    // simulation slows down, and a wall clock would then hand out slower times (and less pay) on slower machines
     this.gameClock = (this.gameClock || 0) + dt * 1000;
     const now = this.gameClock;
     if (this.phase === 'loading') {
@@ -1131,12 +1107,10 @@ class MissionRun {
     const lic = this.def.licence;
     const licence = lic && this.hooks.progress?.grantLicence && lic.passed(this.state) ? this.hooks.progress.grantLicence(lic.id) : null;
     const award = this.hooks.progress ? this.hooks.progress.record(this.def, total, Date.now(), score) : null;
-    // (the run's pay into the wallet: by this run's medal, once per game day, js/economy.js)
-    const pay = award && this.hooks.wallet ? this.hooks.wallet.credit(this.def, award.medal, gameClock.day) : null;
-    // (the standing income it brings from now on, and what it brought before this run)
-    const salary = award && payOf(this.def) ? { now: salaryFor(this.def, award.bestMedal), before: award.firstClear ? 0 : salaryFor(this.def, award.previousMedal) } : null;
-    this.result = { total, score, best, previous, improved, award, licence, pay, salary };
-    this.noteEnd('finished', award?.medal ?? null);
+    // (the run's pay into the wallet: what the best run is worth now beyond what it was worth before, js/economy.js)
+    const pay = award && this.hooks.wallet ? this.hooks.wallet.credit(this.def, award.before, award.entry, award.share) : null;
+    this.result = { total, score, best, previous, improved, award, licence, pay };
+    this.noteEnd('finished');
     this.submitRanking(total, score);
     this.renderBest();
     this.marker.visible = false;

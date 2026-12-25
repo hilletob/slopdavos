@@ -3,10 +3,12 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import {
-  WALLET_KEY, WALLET_VERSION, MEDAL_SHARE, PAY, PAY_KINDS, payOf, payFor, emptyWallet, cleanWallet, readWallet, saveWallet,
-  creditRun, spend, createWalletStore, francsText, payKindText, upToPayText, paidTodayText, payNoteText,
-  SALARY_SHARE, salaryFor, salaryPerHour, salaryLineText, salaryNoteText, incomeRateText
+  WALLET_KEY, WALLET_VERSION, PAY, PAY_KINDS, SORTS, payOf, sortOf, payFor, worthOf, salaryFor, dailyIncome, emptyWallet, cleanWallet,
+  readWallet, saveWallet, creditRun, spend, createWalletStore, francsText, payKindText, sortText, payLineText, betterRunText, payNoteText,
+  perDayText, incomeRateText
 } from '../js/economy.js';
+import { LEAST_SHARE, emptyProgress, recordCompletion } from '../js/missions-progress.js';
+import { BASES } from '../js/homebase.js';
 import { WORLD_KEYS } from '../js/storage-keys.js';
 import { readLocalSave, mergeSaves, applySave } from '../js/account-merge.js';
 
@@ -16,170 +18,148 @@ const memoryStorage = (init = {}) => {
   const m = new Map(Object.entries(init));
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), map: m };
 };
-const job = { id: 'snow-shovel' }; // (a wage of 140 for gold)
-const hike = { id: 'joeriseen' }; // (pays nothing)
+const MIN = 60000, medals = { gold: 3 * MIN, silver: 4 * MIN, bronze: 6 * MIN };
+const job = { id: 'snow-shovel', medals }; // (Fr. 140 a day in full)
+const once = { id: 'drohnenshow', medals }; // (Fr. 4000 once)
+const hike = { id: 'joeriseen', medals }; // (for fun)
+/** Runs of `def` one after the other in `times` (ms): what each paid, and the wallet after */
+function runs(def, ...times) {
+  let progress = emptyProgress(), wallet = emptyWallet();
+  const pays = times.map((ms) => {
+    const r = recordCompletion(progress, def, ms);
+    const c = creditRun(wallet, def, r.award.before, r.award.entry, r.award.share);
+    progress = r.progress; wallet = c.wallet;
+    return c.pay;
+  });
+  return { pays, wallet, progress };
+}
 
-test('every mission says what it pays: a kind and the gold francs, or nothing; no pay for a mission that is gone', () => {
+test('every mission is a job, a one-off or for fun; no pay for a mission that is gone', () => {
   for (const m of MISSIONS) {
-    assert.ok(m.id in PAY, `${m.id} stands in PAY (js/economy.js): a wage, a prize, proceeds or null`);
-    const pay = PAY[m.id];
-    if (pay === null) continue;
+    assert.ok(m.id in PAY, `${m.id} stands in PAY (js/economy.js)`);
+    assert.ok(SORTS.includes(sortOf(m)), m.id);
+    const pay = payOf(m);
+    if (!pay) { assert.equal(sortOf(m), 'fun'); continue; }
     assert.ok(PAY_KINDS.includes(pay.kind), `${m.id}: ${pay.kind}`);
-    assert.ok(Number.isInteger(pay.gold) && pay.gold >= 40 && pay.gold <= 800 && pay.gold % 10 === 0, `${m.id}: ${pay.gold} francs`);
+    assert.equal(pay.kind === 'wage', pay.sort === 'job', `${m.id}: a job pays a wage`);
+    assert.equal(pay.full % 10, 0, m.id);
   }
   for (const id of Object.keys(PAY)) assert.ok(getMission(id), `${id} is a mission`);
-  // (work is what pays most: the game's own missions for a living)
-  assert.equal(payOf(getMission('wef-escort')).kind, 'wage');
-  assert.equal(payOf(getMission('ski-slalom')).kind, 'prize');
-  assert.equal(payOf(getMission('ibex-hunt')).kind, 'sale');
-  assert.equal(payOf(getMission('anti-wef-demo')), null);
-  assert.equal(payOf({ id: 'not-a-mission' }), null);
+  assert.equal(sortOf(getMission('dischma-loipe')), 'job');
+  assert.equal(sortOf(getMission('beer-delivery')), 'job');
+  assert.equal(sortOf(getMission('drohnenshow')), 'once');
+  assert.equal(sortOf({ id: 'not-a-mission' }), 'fun');
+  for (const sort of SORTS) assert.ok(MISSIONS.filter((m) => sortOf(m) === sort).length >= 15, sort);
 });
 
-test('payFor: gold pays the full amount, a worse medal its share, rounded to 5 francs; nothing for a mission without pay', () => {
-  assert.equal(payFor(job, 'gold'), 140);
-  assert.equal(payFor(job, 'silver'), 100); // (98)
-  assert.equal(payFor(job, 'bronze'), 65); // (63)
-  assert.equal(payFor(job, null), 35);
-  assert.equal(payFor(hike, 'gold'), 0);
-  for (const m of MISSIONS) {
-    if (!payOf(m)) continue;
-    const [g, s, b, n] = ['gold', 'silver', 'bronze', null].map((medal) => payFor(m, medal));
-    assert.ok(g > s && s > b && b > n && n >= 5, `${m.id}: ${g} > ${s} > ${b} > ${n}`);
-    for (const v of [g, s, b, n]) assert.equal(v % 5, 0, `${m.id}: ${v}`);
-  }
-  assert.ok(MEDAL_SHARE.gold === 1 && MEDAL_SHARE.none > 0);
+test('a one-off pays more than any day of a job, and all of them together about the first flat', () => {
+  const full = (sort) => Object.values(PAY).filter((p) => p?.sort === sort).map((p) => p.full);
+  assert.ok(Math.min(...full('once')) > Math.max(...full('job')));
+  const sum = full('once').reduce((a, b) => a + b, 0), first = BASES.find((b) => b.price).price;
+  assert.ok(sum > first && sum < first * 2.2, `${sum} against ${first}`);
 });
 
-test('creditRun: one pay per mission and game day, a better run the same day pays the difference, the next day pays again', () => {
-  const start = emptyWallet();
-  const first = creditRun(start, job, 'bronze', 3);
-  assert.deepEqual(first.pay, { kind: 'wage', medal: 'bronze', run: 65, francs: 65, before: 0, total: 65 });
-  assert.deepEqual(start, emptyWallet(), 'the old wallet is left as it was');
-  const same = creditRun(first.wallet, job, 'bronze', 3);
-  assert.equal(same.pay.francs, 0);
-  assert.equal(same.pay.before, 65);
-  assert.equal(same.wallet.francs, 65);
-  const worse = creditRun(same.wallet, job, null, 3);
-  assert.equal(worse.pay.francs, 0);
-  const better = creditRun(worse.wallet, job, 'gold', 3);
-  assert.deepEqual(better.pay, { kind: 'wage', medal: 'gold', run: 140, francs: 75, before: 65, total: 140 });
-  assert.deepEqual(better.wallet.paid, { 'snow-shovel': [3, 140] });
-  // another mission the same day is paid for itself
-  const other = creditRun(better.wallet, { id: 'garbage-run' }, 'gold', 3);
-  assert.equal(other.pay.francs, 240);
-  assert.equal(other.wallet.francs, 380);
-  // the next day: paid in full again, and yesterday's entries are gone
-  const next = creditRun(other.wallet, job, 'silver', 4);
-  assert.equal(next.pay.francs, 100);
-  assert.equal(next.wallet.francs, 480);
-  assert.equal(next.wallet.earned, 480);
-  assert.deepEqual(next.wallet.paid, { 'snow-shovel': [4, 100] });
-  // a mission that pays nothing leaves the wallet alone
-  const none = creditRun(next.wallet, hike, 'gold', 4);
-  assert.equal(none.pay, null);
-  assert.equal(none.wallet, next.wallet);
+test('a job: the first run pays the day and brings it every day, a better one the difference, a worse one nothing', () => {
+  const { pays, wallet, progress } = runs(job, 6 * MIN, 7 * MIN, 3 * MIN, 3 * MIN);
+  assert.deepEqual(pays.map((p) => p.francs), [65, 0, 75, 0]);
+  assert.deepEqual(pays[0], { sort: 'job', kind: 'wage', share: 0.45, francs: 65, worth: 65, before: 0, total: 65 });
+  assert.deepEqual([pays[2].worth, pays[2].before], [140, 65]);
+  assert.deepEqual([wallet.francs, wallet.earned], [140, 140]);
+  assert.equal(salaryFor(job, progress.missions[job.id]), 140);
+});
+
+test('a one-off: paid once, a better run pays the difference, no wage; for fun: nothing at all', () => {
+  const { pays, wallet, progress } = runs(once, 4 * MIN, 4 * MIN, 2 * MIN, 2 * MIN);
+  assert.deepEqual(pays.map((p) => p.francs), [2800, 0, 1200, 0]);
+  assert.equal(wallet.francs, 4000);
+  assert.equal(salaryFor(once, progress.missions[once.id]), 0);
+  const fun = runs(hike, MIN);
+  assert.deepEqual([fun.pays[0], fun.wallet.francs, worthOf(hike, fun.progress.missions[hike.id])], [null, 0, 0]);
+});
+
+test('payFor rounds to 5 francs, and every paid mission pays something for the poorest run', () => {
+  assert.equal(payFor(job, 0.7), 100); // (98)
+  assert.equal(payFor(hike, 1), 0);
+  for (const m of MISSIONS) if (payOf(m)) assert.ok(payFor(m, LEAST_SHARE) >= 5 && payFor(m, 1) === payOf(m).full, m.id);
+});
+
+test('the daily income: the wages of the jobs done, by their best runs', () => {
+  const done = { 'snow-shovel': { bestMs: 1 }, drohnenshow: { bestMs: 1, bestScore: 1e9 }, joeriseen: { bestMs: 1 } };
+  assert.deepEqual(dailyIncome([job, once, hike], (id) => done[id] || null), { francs: 140, jobs: 1 });
+  assert.deepEqual(dailyIncome(MISSIONS, () => null), { francs: 0, jobs: 0 });
+  // (a save from before the medals went: the entry's best counts as it is)
+  assert.equal(salaryFor(job, { medal: 'gold', bestMs: 2 * MIN, runs: 4, at: 1 }), 140);
 });
 
 test('spend takes francs out only when they are there; what was earned stays', () => {
   const w = { ...emptyWallet(), francs: 500, earned: 900 };
   assert.deepEqual(spend(w, 600), { wallet: w, ok: false });
   const paid = spend(w, 320);
-  assert.equal(paid.ok, true);
-  assert.equal(paid.wallet.francs, 180);
-  assert.equal(paid.wallet.earned, 900);
-  assert.equal(w.francs, 500);
+  assert.deepEqual([paid.ok, paid.wallet.francs, paid.wallet.earned, w.francs], [true, 180, 900, 500]);
 });
 
-test('the wallet is read tidied: another version, garbage and odd entries count for nothing', () => {
+test('the wallet is read tidied: another version and garbage count for nothing, the old pay book goes', () => {
   assert.deepEqual(cleanWallet(null), emptyWallet());
   assert.deepEqual(cleanWallet({ v: 99, francs: 1e6 }), emptyWallet());
-  assert.deepEqual(cleanWallet({ v: WALLET_VERSION, francs: -5, earned: 'x', paid: [] }), emptyWallet());
-  assert.deepEqual(cleanWallet({ v: 1, francs: 120.9, earned: 50, paid: { 'snow-shovel': [2, 65], 'BAD KEY': [2, 5], golf: [2.5, 5], curling: [2, 0], darts: 'x' } }),
-    { v: 1, francs: 120, earned: 120, paid: { 'snow-shovel': [2, 65] } });
+  assert.deepEqual(cleanWallet({ v: WALLET_VERSION, francs: -5, earned: 'x' }), emptyWallet());
+  assert.deepEqual(cleanWallet({ v: 1, francs: 120.9, earned: 50, paid: { 'snow-shovel': [2, 65] } }), { v: 1, francs: 120, earned: 120 });
   assert.deepEqual(readWallet(memoryStorage({ [WALLET_KEY]: '{not json' })), emptyWallet());
   assert.deepEqual(readWallet(null), emptyWallet());
   const s = memoryStorage();
-  assert.equal(saveWallet(s, { v: 1, francs: 40, earned: 40, paid: {} }), true);
+  assert.equal(saveWallet(s, { v: 1, francs: 40, earned: 40 }), true);
   assert.equal(readWallet(s).francs, 40);
 });
 
 test('the wallet store keeps the francs in storage and tells its listeners', () => {
-  const s = memoryStorage();
-  const store = createWalletStore(s);
-  const seen = [];
+  const s = memoryStorage(), store = createWalletStore(s), seen = [];
   const off = store.subscribe((wallet, pay, def) => seen.push([wallet.francs, pay?.francs ?? null, def?.id ?? null]));
-  assert.equal(store.francs, 0);
-  assert.equal(store.credit(hike, 'gold', 0), null);
+  const entry = { bestMs: MIN, runs: 1, at: 0 };
+  assert.equal(store.credit(hike, null, entry, 1), null);
   assert.equal(seen.length, 0, 'nothing came in: nobody is told');
-  assert.equal(store.credit(job, 'gold', 0).francs, 140);
-  assert.equal(store.paidToday(job, 0), 140);
-  assert.equal(store.paidToday(job, 1), 0);
-  assert.equal(store.credit(job, 'gold', 0).francs, 0);
+  assert.equal(store.credit(job, null, entry, 1).francs, 140);
+  assert.equal(store.credit(job, entry, entry, 1).francs, 0);
   assert.equal(store.spend(500), false);
   assert.equal(store.spend(40), true);
   assert.deepEqual(seen, [[140, 140, 'snow-shovel'], [140, 0, 'snow-shovel'], [100, null, null]]);
   assert.equal(store.earned, 140);
-  // a second store reads what the first kept
-  assert.equal(createWalletStore(s).francs, 100);
+  assert.equal(createWalletStore(s).francs, 100, 'a second store reads what the first kept');
   off();
-  store.credit({ id: 'garbage-run' }, 'gold', 0);
+  store.earn(5);
   assert.equal(seen.length, 3);
 });
 
 test('the wallet travels with the world of the cloud save: the newer world brings its wallet', () => {
   assert.equal(WORLD_KEYS.wallet, WALLET_KEY);
-  const s = memoryStorage({ [WALLET_KEY]: '{"v":1,"francs":90,"earned":90,"paid":{}}', [WORLD_KEYS.player]: '{"x":1}' });
-  assert.deepEqual(readLocalSave(s).world.wallet, { v: 1, francs: 90, earned: 90, paid: {} });
-  const cloud = { progress: null, bestTimes: null, world: { player: { x: 2 }, wallet: { v: 1, francs: 2400, earned: 3000, paid: {} } }, worldAt: Date.now() };
+  const s = memoryStorage({ [WALLET_KEY]: '{"v":1,"francs":90,"earned":90}', [WORLD_KEYS.player]: '{"x":1}' });
+  assert.deepEqual(readLocalSave(s).world.wallet, { v: 1, francs: 90, earned: 90 });
+  const cloud = { progress: null, bestTimes: null, world: { player: { x: 2 }, wallet: { v: 1, francs: 2400, earned: 3000 } }, worldAt: Date.now() };
   applySave(s, mergeSaves(readLocalSave(s), cloud));
   assert.equal(readWallet(s).francs, 2400);
 });
 
-test('the money\'s words: francs the Swiss way, the kinds and the notes of the end panel', () => {
-  assert.equal(francsText(0), 'Fr. 0');
-  assert.equal(francsText(240), 'Fr. 240');
-  assert.equal(francsText(1240), 'Fr. 1’240');
+test('the money\'s words', () => {
   assert.equal(francsText(1500000), 'Fr. 1’500’000');
-  assert.equal(payKindText('wage'), 'Wage');
-  assert.equal(upToPayText(job), 'Wage up to Fr. 140');
-  assert.equal(upToPayText(getMission('ski-slalom')), 'Prize money up to Fr. 250');
-  assert.equal(upToPayText(getMission('paint-kirchner')), 'Proceeds up to Fr. 300');
-  assert.equal(upToPayText(hike), null);
-  assert.equal(paidTodayText(65), 'Paid today: Fr. 65 · a better run pays the difference');
-  assert.equal(payNoteText({ medal: 'gold', francs: 140, before: 0 }), 'Gold: the full amount');
-  assert.equal(payNoteText({ medal: 'silver', francs: 100, before: 0 }), 'Silver: 70 % of the full amount');
-  assert.equal(payNoteText({ medal: 'bronze', francs: 65, before: 0 }), 'Bronze: 45 % of the full amount');
-  assert.equal(payNoteText({ medal: null, francs: 35, before: 0 }), 'No medal: 25 % of the full amount');
-  assert.equal(payNoteText({ medal: 'gold', francs: 75, before: 65 }), 'Better than earlier today: the difference to Fr. 65');
-  assert.equal(payNoteText({ medal: 'bronze', francs: 0, before: 140 }), 'Already paid today (Fr. 140) · paid again tomorrow');
-});
-
-test('the standing income: a completed mission brings a share of its best run every game hour, more for a better medal', () => {
-  assert.ok(SALARY_SHARE > 0 && SALARY_SHARE < 0.1);
-  assert.deepEqual(['gold', 'silver', 'bronze', null].map((m) => salaryFor(job, m)), [6, 4, 3, 1]);
-  assert.equal(salaryFor(hike, 'gold'), 0, 'what pays nothing brings no income');
-  for (const m of MISSIONS) {
-    if (!payOf(m)) { assert.equal(salaryFor(m, 'gold'), 0, m.id); continue; }
-    const [g, s, b, n] = ['gold', 'silver', 'bronze', null].map((medal) => salaryFor(m, medal));
-    assert.ok(g > n && g >= s && s >= b && b >= n && n >= 1, `${m.id}: ${g} ≥ ${s} ≥ ${b} ≥ ${n}`);
-    assert.ok(Number.isInteger(g) && g <= payFor(m, 'gold') / 10, `${m.id}: a run pays far more than an hour's income`);
-  }
-  // (the sum over what is completed: by each mission's best medal, nothing for one not completed)
-  const done = { 'snow-shovel': { medal: 'gold' }, 'wef-escort': { medal: null }, joeriseen: { medal: 'gold' } };
-  assert.equal(salaryPerHour(MISSIONS, (id) => done[id] || null), 6 + 4 + 0);
-  assert.equal(salaryPerHour(MISSIONS, () => null), 0);
-});
-
-test('the standing income\'s words', () => {
-  assert.equal(incomeRateText(86), '+Fr. 86 a game hour');
-  assert.equal(salaryLineText(job, null), 'Once completed: up to Fr. 6 a game hour, for good');
-  assert.equal(salaryLineText(job, { medal: 'silver' }), 'Regular income: Fr. 4 a game hour');
-  assert.equal(salaryLineText(hike, { medal: 'gold' }), null);
-  assert.equal(salaryNoteText(3, 0), 'New regular income: Fr. 3 a game hour, for good');
-  assert.equal(salaryNoteText(6, 3), 'Regular income raised to Fr. 6 a game hour (was Fr. 3)');
-  assert.equal(salaryNoteText(3, 3), null);
-  assert.equal(salaryNoteText(0, 0), null);
+  assert.deepEqual(SORTS.map(sortText), ['Job', 'One-off', 'For fun']);
+  assert.equal(payKindText('wage'), 'Daily wage');
+  assert.equal(perDayText(320), 'Fr. 320 a day');
+  assert.equal(incomeRateText(860), '+Fr. 860 a day');
+  const good = { bestMs: MIN }, fair = { bestMs: 4 * MIN };
+  assert.equal(payLineText(job), 'Up to Fr. 140 a day');
+  assert.equal(payLineText(job, fair), 'Wage Fr. 100 a day');
+  assert.equal(payLineText(once), 'Fee up to Fr. 4’000, once');
+  assert.equal(payLineText(once, good), 'Fee Fr. 4’000 received');
+  assert.equal(payLineText(hike, good), null);
+  assert.equal(betterRunText(job, fair), 'Do it better and the wage rises, up to Fr. 140');
+  assert.equal(betterRunText(once, fair), 'A better run pays the difference, up to Fr. 4’000');
+  assert.deepEqual([betterRunText(job, good), betterRunText(job, null), betterRunText(hike, fair)], [null, null, null]);
+  const note = (def, ...times) => payNoteText(runs(def, ...times).pays.at(-1));
+  assert.equal(note(job, 4 * MIN), 'The job is yours: Fr. 100 every day from now on');
+  assert.equal(note(job, 4 * MIN, MIN), 'Raise: now Fr. 140 a day');
+  assert.equal(note(job, MIN, MIN), 'You have this job: Fr. 140 a day');
+  assert.equal(note(once, MIN), 'The full amount');
+  assert.equal(note(once, 4 * MIN), '70 % of the full amount');
+  assert.equal(note(once, 4 * MIN, MIN), 'Better than before: the difference to Fr. 2’800');
+  assert.equal(note(once, MIN, MIN), 'Already paid: Fr. 4’000');
 });
 
 test('the page loads the money with the missions and shows the francs in the toolbar', () => {

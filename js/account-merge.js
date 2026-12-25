@@ -14,7 +14,6 @@ export { WORLD_KEYS };
 export const WORLD_AT_KEY = KEYS.worldAt;
 export const OWNER_KEY = KEYS.owner;
 
-const MEDALS = ['bronze', 'silver', 'gold'];
 const PROGRESS_VERSION = 1;
 const finite = (n) => typeof n === 'number' && Number.isFinite(n);
 const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -22,7 +21,6 @@ const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 function cleanEntry(e) {
   if (!isObject(e)) return null;
   return {
-    medal: MEDALS.includes(e.medal) ? e.medal : null,
     bestMs: finite(e.bestMs) ? e.bestMs : null,
     ...(finite(e.bestScore) ? { bestScore: e.bestScore } : {}),
     ...(finite(e.rules) && e.rules > 1 ? { rules: e.rules } : {}),
@@ -35,7 +33,6 @@ const least = (a, b) => (a === null ? b : b === null ? a : Math.min(a, b));
 
 function mergeEntry(a, b) {
   const entry = {
-    medal: MEDALS.indexOf(b.medal) > MEDALS.indexOf(a.medal) ? b.medal : a.medal,
     bestMs: least(a.bestMs, b.bestMs),
     runs: Math.max(a.runs, b.runs), // (the most on one device, not the sum: every sync would count the runs again)
     at: Math.max(a.at, b.at)

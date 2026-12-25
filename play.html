@@ -755,6 +755,7 @@
   <link rel="modulepreload" href="./js/missions-manager.js" />
   <link rel="modulepreload" href="./js/missions-progress.js" />
   <link rel="modulepreload" href="./js/economy.js" />
+  <link rel="modulepreload" href="./js/mission-briefs.js" />
   <link rel="modulepreload" href="./js/side-income.js" />
   <link rel="modulepreload" href="./js/side-income-world.js" />
   <link rel="modulepreload" href="./js/side-income-jobs.js" />
@@ -767,6 +768,8 @@
   <link rel="modulepreload" href="./js/camper-sleep.js" />
   <link rel="modulepreload" href="./js/camper-roof.js" />
   <link rel="modulepreload" href="./js/camper-sleep-world.js" />
+  <link rel="modulepreload" href="./js/nightlife.js" />
+  <link rel="modulepreload" href="./js/nightlife-world.js" />
   <link rel="modulepreload" href="./js/story.js" />
   <link rel="modulepreload" href="./js/story-world.js" />
   <link rel="modulepreload" href="./js/missions-world.js" />
@@ -1062,9 +1065,9 @@
         </span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
       <span class="toolbar-divider" aria-hidden="true"></span>
-      <!-- (the missions' points; js/missions-world.js shows the button and keeps the points current) -->
-      <button id="btn-missions" class="tool-btn" type="button" title="Missions: points, medals and francs" hidden>
-        <span class="mission-score-star" aria-hidden="true">★</span><span id="hud-points" class="hud-points">0</span><span id="hud-francs" class="hud-francs" hidden><span class="hud-francs-unit">Fr.&nbsp;</span><span id="hud-francs-value"></span></span><span class="tool-label">Missions</span>
+      <!-- (the missions and the francs; js/missions-world.js shows the button and keeps the francs current) -->
+      <button id="btn-missions" class="tool-btn" type="button" title="Missions and your francs" hidden>
+        <span class="mission-score-star" aria-hidden="true">★</span><span id="hud-francs" class="hud-francs" hidden><span class="hud-francs-unit">Fr.&nbsp;</span><span id="hud-francs-value"></span></span><span class="tool-label">Missions</span>
       </button>
       <button id="btn-teleport" class="tool-btn" type="button" popovertarget="teleport-popover" title="Teleport the active player">
         <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label">Teleport</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>

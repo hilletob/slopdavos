@@ -255,9 +255,9 @@ test('the score: strokes against par, birdie and eagle bonuses; the medals follo
     assert.equal(medalFor(score, GOLF_MEDALS, true), medalForToPar(total - 11), `${s} (${score} pts)`);
   }
   assert.ok(GOLF_MISSION.medals.gold > GOLF_MISSION.medals.silver && GOLF_MISSION.medals.silver > GOLF_MISSION.medals.bronze);
-  // the progress keeps the medal of the score
+  // the progress judges by the score
   const { award } = recordCompletion(emptyProgress(), GOLF_MISSION, 600000, 0, roundScore(res([2, 4, 4])));
-  assert.equal(award.medal, 'gold');
+  assert.equal(award.share, 1);
   // the mission's score and its objectives over a round played through
   const state = GOLF_MISSION.createState();
   state.round.results.push({ ref: 14, par: 3, strokes: 2 });

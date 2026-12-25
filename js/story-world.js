@@ -19,7 +19,7 @@ export function buildStory({ missions, wallet, homebase, say = null, teleport = 
   const store = createStoryStore(globalThis.localStorage);
   const homes = homebase.store, top = CHAPTERS[CHAPTERS.length - 1].place;
   const snapshot = () => ({
-    earned: wallet.earned, francs: wallet.francs, salary: missions.salaryPerHour?.() || 0, jobs: missions.paidDone?.() || 0,
+    earned: wallet.earned, francs: wallet.francs, salary: missions.dailyIncome?.().francs || 0, jobs: missions.paidDone?.() || 0,
     homes: homes.homes().length, owned: homes.owned().length, top: homes.owns(top.id), wefRent: homes.rent
   });
   const busy = () => !!missions.run || !!missions.listOpen || !!document.querySelector('dialog[open]');

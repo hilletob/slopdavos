@@ -46,8 +46,8 @@ export const submitScore = (run, score, total) => rpc('submit_score', { run, sco
 /** The top of a list, the player's own line and the lines around it: [{ place, name, total_ms, score, is_me, players }] (score: a list of scores) */
 export const fetchBoard = (board) => rpc('board_view', { board, how_many: 10, around: AROUND });
 
-/** The overall list of the missions' points from the cloud saves: [{ place, name, points, is_me, players }] */
-export const fetchPoints = () => rpc('points_view', { how_many: 10, around: AROUND });
+/** The overall list: the francs ever earned, from the cloud saves (*_earned_board.sql): [{ place, name, earned, is_me, players }] */
+export const fetchEarned = () => rpc('earned_view', { how_many: 10, around: AROUND });
 
 /** The player's public name (one is made up on first asking) */
 export const myName = () => rpc('my_profile');

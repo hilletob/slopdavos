@@ -37,10 +37,10 @@ test('the sport missions are listed, complete and score by points', () => {
   assert.equal(MINIGOLF_MISSION.season, 'summer');
   assert.equal(SKATE_BOWL_MISSION.season, 'summer');
   assert.equal(DARTS_MISSION.season, null);
-  // a podium earns a medal: World Cup points 100 / 80 / 60
+  // the podium's places are worth 100, 70 and 45 % of the pay: World Cup points 100 / 80 / 60
   const award = recordCompletion(emptyProgress(), DAVOS_NORDIC_MISSION, 700000, 0, xcPoints(2)).award;
-  assert.equal(award.medal, 'silver');
-  assert.equal(recordCompletion(emptyProgress(), DAVOS_NORDIC_MISSION, 700000, 0, xcPoints(4)).award.medal, null);
+  assert.equal(award.share, 0.7);
+  assert.ok(recordCompletion(emptyProgress(), DAVOS_NORDIC_MISSION, 700000, 0, xcPoints(4)).award.share < 0.45);
 });
 
 test('Davos Nordic: the course is a real loop on the Loipen, from the Bünda and back', () => {

@@ -3,9 +3,9 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
   WEF, WEF_HOURS, NOTICE_HOURS, HOME_KEY, BASES, GARAGE_MODELS, DOOR_REACH, isWefDay, wefAt, daysToWef, wefHoursLeft, baseOf, wefRent, topSpeedKmh,
-  cleanHome, createHomeStore, garageCars
+  WORKDAY_HOURS, cleanHome, createHomeStore, garageCars, isBusiness, paydayText, paydaySubText
 } from '../js/homebase.js';
-import { createWalletStore, salaryPerHour } from '../js/economy.js';
+import { createWalletStore, payFor, sortOf } from '../js/economy.js';
 import { MISSIONS } from '../js/missions-data.js';
 import { MINUTES_PER_DAY, YEAR_DAYS, seasonOfDay } from '../js/game-clock.js';
 import { WORLD_KEYS } from '../js/storage-keys.js';
@@ -37,9 +37,9 @@ test('the WEF: two days in the middle of the winter, every year', () => {
 });
 
 test('the homes: one to rent, the others for sale and dearer by place, with better cars and a higher rent; each door and bay its own', () => {
-  assert.ok(BASES.length >= 4);
+  assert.ok(BASES.length >= 10);
   const ids = new Set();
-  let price = 0, rent = 0, top = 0;
+  let price = 0, rent = 0, top = 0, takings = 0;
   for (const [i, b] of BASES.entries()) {
     assert.ok(!ids.has(b.id), b.id);
     ids.add(b.id);
@@ -49,6 +49,12 @@ test('the homes: one to rent, the others for sale and dearer by place, with bett
       // (the first is the room to rent: no price, a rent by the game hour and a first rent to move in)
       assert.ok(!b.price && b.rent.perHour > 0 && b.rent.moveIn >= b.rent.perHour * 12 && b.rent.moveIn <= 500, b.id);
       assert.equal(wefRent(b), 0);
+    } else if (isBusiness(b)) {
+      // (a business: takings every day, a hundredth of the price at most, never let)
+      assert.ok(!b.rent && !b.perHour && b.price > price && b.perDay > takings, b.id);
+      assert.ok(b.perDay / b.price > 0.005 && b.perDay / b.price < 0.01, b.id);
+      assert.equal(wefRent(b), 0);
+      price = b.price; takings = b.perDay;
     } else {
       assert.ok(!b.rent && b.price > price, `${b.id}: dearer than the one before`);
       assert.ok(b.perHour > rent, `${b.id}: a higher rent`);
@@ -56,10 +62,12 @@ test('the homes: one to rent, the others for sale and dearer by place, with bett
       // (a whole WEF brings in a good tenth of the price)
       assert.ok(wefRent(b) > b.price * 0.08 && wefRent(b) < b.price * 0.2, b.id);
     }
-    assert.ok(b.cars.length >= 1 && b.cars.length <= 3, b.id);
+    assert.ok(b.cars.length >= (isBusiness(b) ? 0 : 1) && b.cars.length <= 3, b.id);
     const best = Math.max(...b.cars.map((c) => topSpeedKmh(c.model)));
-    assert.ok(best >= top, `${b.id}: no slower than the cheaper home's best car`);
-    top = best;
+    if (!isBusiness(b)) {
+      assert.ok(best >= top, `${b.id}: no slower than the cheaper home's best car`);
+      top = best;
+    }
     for (const c of b.cars) {
       assert.ok(GARAGE_MODELS[c.model], c.model);
       assert.equal(c.paint.length, 3);
@@ -74,14 +82,13 @@ test('the homes: one to rent, the others for sale and dearer by place, with bett
   assert.ok(topSpeedKmh('gt') > 200);
 });
 
-test('the prices against the standing income: the cheapest flat takes game days of every mission in gold, the room\'s rent a few missions', () => {
-  const all = salaryPerHour(MISSIONS, () => ({ medal: 'gold' }));
-  const few = salaryPerHour(MISSIONS.slice(0, 40), () => ({ medal: 'bronze' }));
-  assert.ok(all >= 400 && all <= 900, String(all));
-  const [room, cheapest] = BASES, dearest = BASES[BASES.length - 1];
-  assert.ok(room.rent.perHour < few, `a room at ${room.rent.perHour} against ${few} of some bronze medals`);
-  assert.ok(cheapest.price / (all * 24) >= 2, 'not bought in a day or two of full income');
-  assert.ok(dearest.price / (all * 24) <= 80, 'and the dearest within reach');
+test('the prices against the wages: the first flat takes game days of every job done well, the room\'s rent little of a day', () => {
+  const jobs = MISSIONS.filter((m) => sortOf(m) === 'job'), all = jobs.reduce((sum, m) => sum + payFor(m, 1), 0);
+  assert.ok(all >= 7000 && all <= 11000, String(all));
+  const [room, cheapest] = BASES;
+  assert.ok(room.rent.perHour * 24 <= payFor(jobs[0], 0.7), 'one job done fairly keeps the room');
+  assert.ok(cheapest.price / all >= 4, 'not bought in a day or two of full wages');
+  assert.ok(baseOf('kongress').price / all <= 130, 'and the story\'s last home within reach');
 });
 
 test('buying: the price out of the wallet, once; no money, no home; the room is not for sale', () => {
@@ -152,40 +159,62 @@ test('letting: a standing choice, not taken back while the tenants are in; home 
 });
 
 // (played time: half a game minute a frame)
-const play = (store, from, minutes, salary = 0, step = 0.5) => {
+const play = (store, from, minutes, step = 0.5) => {
   let t = from;
-  const sum = { salary: 0, wef: 0, rent: 0, net: 0, hours: 0, evicted: [], owed: 0 };
+  const sum = { wef: 0, rent: 0, net: 0, hours: 0, evicted: [], owed: 0 };
   for (let i = 0; i < minutes / step; i++) {
-    const r = store.tick(t, t + step, salary);
+    const r = store.tick(t, t + step);
     t += step;
     if (!r) continue;
-    sum.salary += r.salary; sum.wef += r.wef; sum.rent += r.rent; sum.net += r.net; sum.hours++; sum.owed = r.owed;
+    sum.wef += r.wef; sum.rent += r.rent; sum.net += r.net; sum.hours++; sum.owed = r.owed;
     sum.evicted.push(...r.evicted);
   }
   return sum;
 };
 
-test('the standing income: by the game hour played, whatever the season; nothing for a jump of the clock', () => {
-  const wallet = rich(0);
-  const storage = memoryStorage();
-  const store = createHomeStore(storage, wallet);
-  assert.equal(play(store, at(2, 8), 180).hours, 0, 'no income, no home: nothing to settle');
-  const three = play(store, at(2, 8), 180, 40);
-  assert.deepEqual([three.hours, three.salary, three.net], [3, 120, 120]);
-  assert.equal(wallet.francs, 120);
-  assert.equal(store.salary, 120);
-  // (a fast-forward, a night slept through, the clock going back: nothing)
-  assert.equal(store.tick(at(2, 11), at(3, 7), 40), null);
-  assert.equal(store.tick(at(3, 7), at(3, 6), 40), null);
-  assert.equal(wallet.francs, 120);
-  // (the minutes towards the next hour are written down every ten: a reload loses little of the hour)
-  play(store, at(3, 7), 30, 40);
-  const kept = JSON.parse(storage.map.get(HOME_KEY));
-  assert.ok(kept.minutes >= 29 && kept.minutes <= 31, String(kept.minutes));
-  assert.equal(play(createHomeStore(storage, wallet), at(3, 8), 32, 40).hours, 1, 'and goes on from there');
+test('payday: the wages come in with the new day, for the hours played, a full day from WORKDAY_HOURS on', () => {
+  const wallet = rich(0), storage = memoryStorage(), store = createHomeStore(storage, wallet);
+  assert.equal(store.payday(at(2, 8), 800), null, 'the first look only notes the day');
+  play(store, at(2, 8), WORKDAY_HOURS * 60 + 120);
+  assert.equal(store.payday(at(2, 23), 800), null, 'the same day');
+  assert.deepEqual(store.payday(at(3, 0), 800), { francs: 800, hours: WORKDAY_HOURS, full: true });
+  assert.equal(store.payday(at(3, 1), 800), null, 'once a day');
+  assert.deepEqual([wallet.francs, store.salary], [800, 800]);
+  // (half a working day, slept through midnight: half the wage; nothing played: nothing)
+  play(store, at(3, 8), WORKDAY_HOURS * 30);
+  assert.deepEqual(store.payday(at(4, 7), 800), { francs: 400, hours: WORKDAY_HOURS / 2, full: false });
+  assert.equal(store.payday(at(9, 7), 800), null, 'days slept through pay nothing');
+  assert.equal(wallet.francs, 1200);
+  // (the clock put back is no payday, and what was worked goes on counting)
+  play(store, at(9, 8), WORKDAY_HOURS * 60);
+  assert.equal(store.payday(at(5, 8), 800), null);
+  assert.equal(store.payday(at(6, 8), 800).francs, 800);
+  // (no jobs, no payday; what was played is kept across a reload)
+  play(store, at(6, 9), WORKDAY_HOURS * 60);
+  assert.equal(store.payday(at(7, 0), 0), null);
+  play(store, at(7, 9), 60);
+  const kept = JSON.parse(storage.map.get(HOME_KEY)).worked;
+  assert.ok(kept >= 49 && kept <= 61, String(kept));
+  assert.equal(paydayText(800), 'Payday · Fr. 800');
+  assert.equal(paydaySubText({ full: true }, 3), 'The day\'s wages from 3 jobs');
+  assert.equal(paydaySubText({ full: true }, 1, 2), 'From your job and 2 businesses');
+  assert.equal(paydaySubText({ full: false, hours: 4 }, 3), '4 of 8 game hours played: that part of a day\'s money');
 });
 
-test('the tenants\' rent: by the game hour played during the WEF, of the homes let, on top of the income', () => {
+test('a business: its takings on payday beside the wages, never let, a room for the player', () => {
+  const wallet = rich(1e7), store = createHomeStore(memoryStorage(), wallet), hotel = baseOf('schatzalp'), inn = baseOf('strelaalp');
+  assert.ok(isBusiness(hotel) && isBusiness(inn) && !isBusiness(BASES[1]) && !isBusiness(BASES[0]));
+  store.buy(hotel.id); store.buy(inn.id);
+  assert.equal(store.perDay(), hotel.perDay + inn.perDay);
+  assert.deepEqual(store.setLet(hotel.id, true, at(1)), { ok: false, reason: 'unknown' });
+  assert.equal(store.home(at(12)).id, hotel.id, 'during the WEF too');
+  store.payday(at(1, 8), 100);
+  play(store, at(1, 8), WORKDAY_HOURS * 60);
+  assert.equal(store.payday(at(2, 0), 100).francs, 100 + hotel.perDay + inn.perDay);
+  assert.equal(cleanHome({ v: 1, owned: { [hotel.id]: { let: true } } }).owned[hotel.id].let, false);
+});
+
+test('the tenants\' rent: by the game hour played during the WEF, of the homes let', () => {
   const wallet = rich(1e7);
   const store = createHomeStore(memoryStorage(), wallet);
   const [, a, b] = BASES;
@@ -194,9 +223,9 @@ test('the tenants\' rent: by the game hour played during the WEF, of the homes l
   assert.equal(play(store, at(12, 8), 180).hours, 0, 'nothing is let');
   store.setLet(a.id, true, at(12, 11));
   assert.equal(play(store, at(2, 8), 180).hours, 0, 'no WEF');
-  const wef = play(store, at(12, 11), 180, 10);
-  assert.deepEqual([wef.wef, wef.salary], [3 * a.perHour, 30]);
-  assert.equal(wallet.francs, start + 3 * a.perHour + 30);
+  const wef = play(store, at(12, 11), 180);
+  assert.equal(wef.wef, 3 * a.perHour);
+  assert.equal(wallet.francs, start + 3 * a.perHour);
   assert.equal(store.rent, 3 * a.perHour);
   assert.equal(store.tick(at(12, 14), at(13, 7)), null, 'a fast-forward through the WEF pays nothing');
   store.setLet(b.id, true, at(13, 7));
@@ -221,9 +250,6 @@ test('the room\'s rent: off by the game hour; unpaid it is owed and taken with t
   const hour = play(store, at(1, 13), 60);
   assert.deepEqual([hour.rent, hour.owed], [3 * rate, 0]);
   assert.equal(wallet.francs, 2 * rate);
-  // (an income larger than the rent: the wallet grows by the difference)
-  const earning = play(store, at(1, 14), 120, rate + 4);
-  assert.equal(earning.net, 8);
   // (broke for a game day: notice)
   wallet.spend(wallet.francs);
   const out = play(store, at(2, 8), NOTICE_HOURS * 60);
@@ -244,7 +270,7 @@ test('the room\'s rent: off by the game hour; unpaid it is owed and taken with t
 test('the cars in the bays: those of the homes owned, minus the homes full of tenants', () => {
   const store = createHomeStore(memoryStorage(), rich(1e7));
   assert.deepEqual(garageCars(store, at(1)), []);
-  const dear = BASES[BASES.length - 1], cheap = BASES[1];
+  const dear = baseOf('kongress'), cheap = BASES[1];
   store.buy(dear.id); store.buy(cheap.id);
   const cars = garageCars(store, at(1));
   assert.equal(cars.length, dear.cars.length + cheap.cars.length);
@@ -260,12 +286,12 @@ test('the cars in the bays: those of the homes owned, minus the homes full of te
 });
 
 test('a saved state is tidied: unknown homes, garbage and other versions go', () => {
-  const empty = { v: 1, owned: {}, rented: {}, owed: 0, minutes: 0, rent: 0, salary: 0 };
+  const empty = { v: 1, owned: {}, rented: {}, owed: 0, minutes: 0, rent: 0, day: null, worked: 0, salary: 0 };
   assert.deepEqual(cleanHome(null), empty);
   assert.deepEqual(cleanHome({ v: 2, owned: { [BASES[1].id]: { let: true } } }), empty);
   const [room, a, b] = BASES;
-  const tidy = cleanHome({ v: 1, owned: { [room.id]: { let: true }, [a.id]: { let: 'yes' }, [b.id]: { let: true }, gone: { let: true }, x: 3 }, rented: { [room.id]: true, [a.id]: true }, owed: 17.9, minutes: 900, rent: 12.7, salary: -4 });
-  assert.deepEqual(tidy, { v: 1, owned: { [a.id]: { let: false }, [b.id]: { let: true } }, rented: { [room.id]: true }, owed: 17, minutes: 60, rent: 12, salary: 0 });
+  const tidy = cleanHome({ v: 1, owned: { [room.id]: { let: true }, [a.id]: { let: 'yes' }, [b.id]: { let: true }, gone: { let: true }, x: 3 }, rented: { [room.id]: true, [a.id]: true }, owed: 17.9, minutes: 900, rent: 12.7, salary: -4, day: 'x', worked: 9999 });
+  assert.deepEqual(tidy, { v: 1, owned: { [a.id]: { let: false }, [b.id]: { let: true } }, rented: { [room.id]: true }, owed: 17, minutes: 60, rent: 12, day: null, worked: WORKDAY_HOURS * 60, salary: 0 });
   assert.equal(cleanHome({ v: 1, owed: 50 }).owed, 0, 'no room, no debt');
   const store = createHomeStore(memoryStorage({ [HOME_KEY]: '{broken' }));
   assert.deepEqual(store.homes(), []);

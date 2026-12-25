@@ -5,8 +5,8 @@ import {
   STORY_KEY, CHAPTERS, ENDING, FIRST_FRANCS, JOBS_GOAL, SALARY_GOAL, HOMES_GOAL, emptyStory, cleanStory, advance, chapterAt, storyOver,
   createStoryStore, progressText, chapterNumberText
 } from '../js/story.js';
-import { BASES } from '../js/homebase.js';
-import { salaryPerHour } from '../js/economy.js';
+import { baseOf, BASES } from '../js/homebase.js';
+import { payFor, sortOf } from '../js/economy.js';
 import { MISSIONS } from '../js/missions-data.js';
 import { WORLD_KEYS } from '../js/storage-keys.js';
 
@@ -17,7 +17,7 @@ const memoryStorage = (init = {}) => {
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), map: m };
 };
 const nothing = { earned: 0, francs: 0, salary: 0, jobs: 0, homes: 0, owned: 0, top: false, wefRent: 0 };
-const top = BASES[BASES.length - 1];
+const top = baseOf('kongress');
 // (the snapshots of a player going through the story, one step each)
 const STEPS = [
   { ...nothing, earned: FIRST_FRANCS, francs: FIRST_FRANCS },
@@ -26,8 +26,8 @@ const STEPS = [
   { ...nothing, earned: 5000, homes: 1, jobs: 12, salary: SALARY_GOAL },
   { ...nothing, earned: 40000, homes: 2, owned: 1, jobs: 12, salary: SALARY_GOAL },
   { ...nothing, earned: 60000, homes: 2, owned: 1, jobs: 12, salary: SALARY_GOAL, wefRent: 75 },
-  { ...nothing, earned: 500000, homes: 4, owned: HOMES_GOAL, jobs: 30, salary: 300, wefRent: 9000 },
-  { ...nothing, earned: 2e6, homes: 5, owned: 4, top: true, jobs: 50, salary: 500, wefRent: 90000 }
+  { ...nothing, earned: 500000, homes: 4, owned: HOMES_GOAL, jobs: 30, salary: 3000, wefRent: 9000 },
+  { ...nothing, earned: 2e6, homes: 5, owned: 4, top: true, jobs: 30, salary: 5000, wefRent: 90000 }
 ];
 
 test('the chapters: each with a title, a tale, a goal and a hint in both languages, and a goal that nothing reaches by itself', () => {
@@ -45,11 +45,12 @@ test('the chapters: each with a title, a tale, a goal and a hint in both languag
   }
   assert.ok(ENDING.title() && ENDING.tale().length > 80);
   assert.equal(CHAPTERS[0].title(), 'New in town');
-  assert.equal(CHAPTERS[CHAPTERS.length - 1].place, top, 'the story ends at the dearest home');
+  assert.equal(CHAPTERS[CHAPTERS.length - 1].place, top, 'the story ends at the penthouse; the Schatzalp is beyond it');
 });
 
 test('the goals can be reached: the income asked for is a part of what the missions bring, the homes exist', () => {
-  assert.ok(SALARY_GOAL < salaryPerHour(MISSIONS, () => ({ medal: 'bronze' })) / 2, 'bronze in fewer than half of the missions is enough');
+  const fair = MISSIONS.filter((m) => sortOf(m) === 'job').reduce((sum, m) => sum + payFor(m, 0.45), 0);
+  assert.ok(SALARY_GOAL < fair / 2, `half of the jobs done poorly are enough: ${fair} a day`);
   assert.ok(JOBS_GOAL <= 10 && HOMES_GOAL < BASES.length);
   assert.equal(FIRST_FRANCS, BASES[0].rent.moveIn, 'the first francs are what the room takes to move in');
 });

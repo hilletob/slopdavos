@@ -46,7 +46,7 @@ test('the ambulance: one mission, all year, by day and by night, its vehicle, it
   assert.equal(M.bonusMs, m.gold);
   assert.equal(M.timeLimitMs, AMBULANCE.timeLimitMs);
   assert.ok(m.gold >= 4 * 60000 && m.gold <= 6 * 60000, 'a gold run of four to six minutes');
-  assert.equal(payFor(M, 'gold'), 450);
+  assert.equal(payFor(M, 1), 450);
   const state = M.createState();
   for (const o of M.objectives) {
     const v = o.check(frame({ x: 0, z: 0 }), state);

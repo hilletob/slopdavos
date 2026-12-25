@@ -83,7 +83,7 @@ test('the bays of the homes: no step from wheel to wheel, before and after the y
     assert.ok(lifts.every((l) => l === lifts[0] && l >= 0.06 && l <= 0.11), `${c.id}: ${lifts}`);
   };
   all().forEach(level);
-  assert.equal((await Promise.all(all().map((c) => loadYards(c.x, c.z)))).filter(Boolean).length, BASES.length, 'a cell a home, fetched once');
+  assert.equal((await Promise.all(all().map((c) => loadYards(c.x, c.z)))).filter(Boolean).length, BASES.filter((b) => b.cars.length).length - 1, 'a cell a home (the room and the Hotel Post share one), fetched once');
   all().forEach(level);
 });
 

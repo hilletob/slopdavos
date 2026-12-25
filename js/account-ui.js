@@ -62,7 +62,7 @@ export async function startAccount({ save, leaving, missionActive, pause, progre
     location.replace(location.pathname + location.search);
   };
 
-  /** The missions' texts written for the player (js/personal-text.js): on unless switched off here */
+  /** The sentence on a run written for the player (js/personal-text.js): on unless switched off here */
   const aiTextItem = () => {
     const key = KEYS.aiText;
     const on = () => { try { return localStorage.getItem(key) !== 'off'; } catch { return false; } };
@@ -73,7 +73,7 @@ export async function startAccount({ save, leaving, missionActive, pause, progre
       b.setAttribute('aria-pressed', String(on()));
     });
     b.setAttribute('aria-pressed', String(on()));
-    b.title = 'The missions\' texts written for you by an AI. For it your leaderboard name, your progress, how you play and the character you describe go to Anthropic.';
+    b.title = 'After a mission an AI writes one sentence on your run. For it your leaderboard name, the run, a few numbers on this visit and the character you describe go to Anthropic.';
     return b;
   };
 

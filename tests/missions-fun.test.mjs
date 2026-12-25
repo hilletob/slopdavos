@@ -37,7 +37,7 @@ test('the fun missions are registered, scored by points, their medals ascending'
   assert.equal(medalFor(def.medals.gold, def.medals, true), 'gold');
   assert.equal(medalFor(def.medals.bronze - 1, def.medals, true), null);
   const { award } = recordCompletion(emptyProgress(), def, 90000, 0, def.medals.silver);
-  assert.equal(award.medal, 'silver');
+  assert.equal(award.share, 0.7);
 });
 
 test('headbang: the chart runs at 140 BPM for about a minute, the walk to the door comes first', () => {
