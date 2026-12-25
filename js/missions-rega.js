@@ -80,8 +80,8 @@ function sight(run) {
   };
 }
 
-/** The bar of js/police-kit.js beside the action instead of over it */
-function sideBar(run) { const b = handBar(run), all = document.querySelectorAll('.pk-bar'); all[all.length - 1].classList.add('rg-side'); return b; }
+
+const sideBar = handBar;
 
 const AIR = { mobile: 120, desk: 270 };
 /** The batch for the snow in the air; by night it is as dark as the snow */
@@ -256,8 +256,7 @@ const regaLawine = {
     w.bags = [rescueBag(), rescueBag()];
     w.ring = new THREE.Mesh(new THREE.RingGeometry(WINCH.clipR - 0.18, WINCH.clipR, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10 })); w.ring.renderOrder = 3;
     run.group.add(w.sign, w.probe, w.mark, w.cable, w.hook, w.ring, ...w.bags);
-    w.hud = snowHud(run, { gauge: { label: 'Chances', green: [60, 100], max: 100 } });
-    document.querySelector('.snw .snw-mult')?.remove();
+    w.hud = snowHud(run, { gauge: { label: 'Chances', green: [60, 100], max: 100 }, mult: false });
     w.bar = sideBar(run); w.badges = new Badges(run); w.sight = sight(run);
     // the transceiver and the dog
     const find = w.find = put(run, el('div', 'panel rg-find')), lvs = el('div', 'rg-lvs'), i = el('i'), arrow = el('span', null, '▲'), d = el('b', null, '– –'), what = el('small'), dog = el('div', 'rg-dog'), name = el('small'), doing = el('b');

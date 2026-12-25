@@ -42,8 +42,6 @@ const num = (v) => (v === true ? 1 : Number(v) || 0);
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const snow = (_o, x, z) => groundHeight(x, z) + 0.02;
 const SIDES = [1, -1];
-const short = () => !!globalThis.matchMedia?.('(max-height: 520px)').matches; // (a phone held across)
-const lowScreen = () => !!globalThis.matchMedia?.('(max-width: 900px)').matches;
 
 // --- What they carry -------------------------------------------------------------------------------------------------------------------
 /** A pair of touring skis: placed one by one; the skins under them come and go */
@@ -191,7 +189,7 @@ const pischahorn = {
     for (const f of [me, mate]) f.wear({ pack: true, poles: false });
     const s = run.tour = {
       cast, me, mate, person, poles: new PoleSet(run, 2), skis: [buildSkis(run, 0x1c2a44, 0xf2a21a), buildSkis(run, 0xf4f5f3, 0x18a2a6)], gaits: [createSkinGait(), createSkinGait()],
-      airbag: buildAirbag(run), track: buildTrack(run), hud: createTourHud(run), speech: new Speech(run, 'Flurina', '#7fe0e2'), shake: new CameraShake(), wind: new SlideSound(run.audio?.audio, 'edge'),
+      airbag: buildAirbag(run), track: buildTrack(run), hud: createTourHud(run), speech: new Speech(run, 'Flurina'), shake: new CameraShake(), wind: new SlideSound(run.audio?.audio, 'edge'),
       map: null, showMap: true, plan: null, stage: null, key: {}, btn: false, tap: false, was: false, t: 0, said: {}, clock: -1, spray: [{ acc: 0 }, { acc: 0 }], shape: { style: 'carve', skill: 1, lean: 0, plant: 0, phase: 0 },
       partner: null, trail: null, replay: [], behind: 0, side: 1, drift: 0, gust: 0, boarding: false, labels: createSummitLabels(), look: 0, kneel: 0, brace: 0, fall: 0,
       saved: { chaseDistance: person.chaseDistance, chaseHeight: person.chaseHeight }, savedY: person.cameraTargetOffset.y, liftPoser: cm.liftPoser
@@ -399,7 +397,7 @@ function inCabin(run, dt, lifts) {
 function enter(run, cm) {
   const s = run.tour, g = run.state.game, S = stageOf(g), prev = s.stage, p = s.person;
   s.stage = S.id;
-  seatSpeech(run, S);
+
   run.hooks.actions?.notify();
   s.btn = s.tap = false; s.key.space = false;
   if (S.id === 'ride') { s.plan?.remove(); s.plan = createPlanPanel(run, g.bulletin, { onToggle: (i) => { if (!g.plan.done) mark(run, i); }, onDone: () => settle(run) }); s.planGone = 0; }
@@ -426,13 +424,6 @@ function enter(run, cm) {
   if (S.id === 'summit') { s.flag = 0; s.speech.clear(); s.look = 0; const q = PLACES.summit; s.me.place(q.x, q.z, 4.1, snow); s.mate.place(q.x + 1.3, q.z - 1.4, 4.0, snow); put(run, q.x, groundHeight(q.x, q.z), q.z, 4.1); }
   if (S.id !== 'summit') s.labels.root.style.display = 'none';
   cm.setEntityHidden('person', true);
-}
-/** Flurina's words where nothing else is: under the points; on a phone held across beside the mission's panel, in the cabin
- *  under it (the plan has the right half) */
-function seatSpeech(run, S) {
-  const st = run.tour.speech.box.style, ride = S.id === 'ride', right = Math.round(run.ui?.panel?.getBoundingClientRect?.().right || 310);
-  if (short()) Object.assign(st, ride ? { left: `${Math.max(10, right - 300)}px`, top: 'auto', bottom: '22px', transform: 'none', maxWidth: '330px' } : { left: `${right + 8}px`, top: '153px', bottom: 'auto', transform: 'none', maxWidth: `min(320px, calc(100vw - ${right + 100}px))` }, { fontSize: '12px', lineHeight: '1.25', padding: '5px 10px', textAlign: 'left' });
-  else if (!lowScreen()) Object.assign(st, { left: ride ? '34%' : '50%', top: ride ? '88px' : '236px' });
 }
 function put(run, x, y, z, heading) {
   const p = run.tour.person;

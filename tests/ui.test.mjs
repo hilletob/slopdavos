@@ -103,7 +103,10 @@ test('one register of actions (js/actions.js): the keys, the key bar, the touch 
   assert.match(css, /\.touch-action\[data-on="true"\]/);
   assert.match(css, /\.hint\.is-on kbd/);
   assert.doesNotMatch(css, /mode-switch|mode-btn/, 'the mode bar of the old game is gone: the vehicles are taken by getting in');
-  assert.match(css, /body\.touch-enabled #hud-active-camera \{ display: none; \}/, 'the camera cluster: three buttons on a phone');
+  // a phone's top line: the clock or the mission's strip, the map, the menu; the rest of the toolbar is in the menu
+  assert.match(css, /\.is-compact \.toolbar :is\(#btn-missions, #btn-teleport, #btn-account, \.toolbar-divider\)/);
+  assert.match(css, /body\.touch-enabled \.camera-switch \{ display: none; \}/);
+  for (const id of ['missions', 'teleport', 'camera', 'account']) assert.match(menu, new RegExp(`data-menu="${id}"`), `${id} is in a phone's menu`);
   assert.match(css, /#touch-controls \{\n  position: fixed;[^}]*bottom: max\(var\(--edge\), env\(safe-area-inset-bottom\)\);/, 'the touch controls sit at the bottom');
   for (const f of ['missions.js', 'missions-work.js', 'missions-wef.js', 'missions-snow.js', 'missions-rural.js']) assert.doesNotMatch(read(f), /mission-fire|'wf-pad'\)|craneKeyBar/, f);
   const missions = read('missions.js');

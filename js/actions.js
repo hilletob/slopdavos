@@ -21,6 +21,8 @@
 //     'left' | 'right' (the gamepad's button), primary: true (the big touch row; the small row otherwise),
 //     fold: true (a small touch button folded away behind the "more" button: the game's own horn, indicators, lights
 //     and radio; a mission's small buttons are not folded),
+//     role: 'act' | 'second' | 'fast' | 'look' | 'low' | 'horn' | 'blue' (ROLES below: the key, the gamepad's button and the
+//     size the same thing has everywhere; what the action says itself goes first),
 //     touch: false (no touch button; or a function saying when), hint: false (not in the bar),
 //     when: () => bool (available now), state: () => bool (a toggle's on/off), run(arg) (a tap: the key code or
 //     nothing; a hold: true on press, false on release; a toggle: nothing; returns false to say it did nothing, so a
@@ -37,6 +39,17 @@ export function keyName(code) {
 /** The standard gamepad's button indices of the slots an action may name */
 export const PAD_SLOTS = { a: 0, b: 1, x: 2, y: 3, l3: 10, up: 12, down: 13, left: 14, right: 15 };
 
+/** The same thing has the same key, gamepad button and place in every mission (docs/hud-styleguide.md) */
+export const ROLES = {
+  act: { keys: ['Space'], pad: 'a', primary: true }, // what one does here: grip, throw, pour, press
+  second: { keys: ['KeyE'], pad: 'b', primary: true }, // the other thing one does here
+  fast: { keys: ['ShiftLeft', 'ShiftRight'], kbd: ['Shift'], pad: 'x', primary: true }, // quicker, all out
+  look: { keys: ['KeyC'], pad: 'y' }, // look closely, the overview, the camera in the hand
+  low: { keys: ['KeyQ'], pad: 'down' }, // duck, quietly
+  horn: { keys: ['KeyB'], pad: 'l3', icon: 'i-horn' },
+  blue: { keys: ['KeyK'], pad: 'right', icon: 'i-beacon' }
+};
+
 const call = (v) => (typeof v === 'function' ? v() : v);
 const typing = (e) => { const t = e.target; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
 
@@ -51,7 +64,7 @@ export class ActionRegistry {
   /** Adds a layer of actions (bottom to top: by `rank`, then in the order added; the missions' layers rank above the
    *  game's whenever they come); returns what removes it again */
   layer(name, actions, { replace = false, rank = 0 } = {}) {
-    const layer = { name, actions: actions.map((a) => ({ kind: 'tap', ...a })), replace, rank };
+    const layer = { name, actions: actions.map((a) => ({ kind: 'tap', ...ROLES[a.role], ...a })), replace, rank };
     let i = this._layers.length;
     while (i > 0 && this._layers[i - 1].rank > rank) i--;
     this._layers.splice(i, 0, layer);
@@ -171,6 +184,38 @@ export function bindKeyboard(registry, { target = globalThis.window, blocked = (
   target.addEventListener('keydown', on(true));
   target.addEventListener('keyup', on(false));
   target.addEventListener('blur', () => registry.releaseAll());
+}
+
+// --- The keys' names in the texts, for who has no keyboard ------------------------------------------------------------------
+const NAMED = /\b(Space|Leertaste|Shift|Umschalttaste|Enter|Eingabetaste)\b|[[(][A-Z][\])]|\b[A-Z] ?\/ ?[A-Z]\b|^[A-Z]: /;
+const WORDS = { en: { gas: 'Gas', brake: 'Brake' }, de: { gas: 'Gas', brake: 'Bremse' } };
+/**
+ * A text that names keys, for a touch screen: each key becomes the name of the button that does it now («Werfen»), the
+ * movement keys the stick or the pedals; a key in brackets that no button stands for goes with its brackets.
+ * `translate`: the buttons' labels into the language shown
+ */
+export function keyText(text, { registry = actions, german = false, translate = (v) => v, pedals = false } = {}) {
+  if (!NAMED.test(text)) return text;
+  const list = registry.list().filter((a) => a.kind !== 'hint' && a.touch !== false), W = german ? WORDS.de : WORDS.en;
+  const quoted = (v) => (german ? `«${v}»` : `“${v}”`);
+  const button = (name) => {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const a = list[i], keys = a.kbd ? call(a.kbd) : (a.keys || []).map(keyName);
+      if (!keys.includes(name) || registry.hidden(a.id)) continue;
+      return quoted(translate((registry.override(a.id) ?? call(a.touchLabel)) || registry.label(a)));
+    }
+    return null;
+  };
+  const move = (k) => (pedals && k === 'W' ? quoted(W.gas) : pedals && k === 'S' ? quoted(W.brake) : 'WASD'.includes(k) ? (german ? 'Stick' : 'stick') : null);
+  const word = german ? 'Knopf' : 'button';
+  return text
+    .replace(/^([A-Z]): /, (_, k) => { const v = button(k) ?? move(k); return v ? `${v}: ` : ''; })
+    .replace(/(?:\b(?:[Dd]er|[Dd]ie|the) )?\b(Space|Leertaste)\b/g, () => button('Space') ?? word)
+    .replace(/(?:\b(?:[Dd]er|[Dd]ie|the) )?\b(Shift|Umschalttaste)\b/g, () => button('Shift') ?? word)
+    .replace(/\b(Enter|Eingabetaste)\b/g, () => button('Enter') ?? word)
+    .replace(/ ?[[(]([A-Z])[\])]/g, (_, k) => { const v = button(k) ?? move(k); return v ? ` (${v})` : ''; })
+    .replace(/([[(]?)\b([A-Z]) ?\/ ?([A-Z])\b([\])]?)/g, (all, open, a, b, close) => { const v = move(a) && move(b) ? (german ? 'Stick' : 'stick') : null; return v ? `${open}${v}${close}` : all; })
+    .replace(/\[(«[^»]*»|“[^”]*”|Knopf|button)\]/g, '$1');
 }
 
 /** The one register of the game */

@@ -1,3 +1,4 @@
+import { keyText } from './actions.js';
 import { radioLogo } from './hud-radio.js';
 
 // js/game-actions.js
@@ -53,4 +54,12 @@ export function vehicleActions({ controllerManager, actions, radio, honk }) {
     // (the classic track setter, js/track-setter.js: lowering it lowers the tiller too, raising the tiller folds it up)
     { id: 'setter', fold: true, kind: 'toggle', label: () => (cat()?.setterDown ? 'Raise the track setter' : 'Lower the track setter'), touchLabel: 'Track setter', keys: ['KeyT'], icon: 'i-setter', pad: 'left', when: is('snowcat'), state: () => !!cat()?.setterDown, run: () => controllerManager.toggleSetter() }
   ];
+}
+
+/** On a touch screen the texts name the buttons, not the keys (js/i18n.js setTextDress) */
+export function dressTexts({ actions, controllerManager, setTextDress, getLanguage, translate }) {
+  const PEDALS = new Set(['car', 'cyclist', 'cargobike', 'snowcat']);
+  const dress = () => setTextDress(!document.body.classList.contains('touch-enabled') ? null : (text) => keyText(text, { registry: actions, german: getLanguage() === 'de', translate, pedals: PEDALS.has(controllerManager.activeMode) }));
+  dress();
+  return dress;
 }

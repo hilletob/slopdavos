@@ -59,7 +59,11 @@ const run = promisify(execFile), rows = [];
 while (jobs.length) {
   const part = jobs.splice(0, 24);
   const code = `return JSON.stringify(await (${SCRIPT})(${JSON.stringify(part)}, ${!args['no-shots']}, 'http://127.0.0.1:${PORT}/'))`;
-  const { stdout } = await run('ardia', ['browse', 'script', '--close', '--timeout', '9m', '--max-output', '4000000', '-e', code], { maxBuffer: 1 << 28 });
+  let stdout = '';
+  for (let turn = 1; !stdout; turn++) {
+    // (a tab let go in the middle of it: the part once more)
+    try { ({ stdout } = await run('ardia', ['browse', 'script', '--close', '--timeout', '9m', '--max-output', '4000000', '-e', code], { maxBuffer: 1 << 28 })); } catch (error) { if (turn > 2) throw new Error(String(error.stderr || error.message).slice(0, 400), { cause: error }); }
+  }
   const text = stdout.slice(stdout.indexOf('['), stdout.lastIndexOf(']') + 1);
   for (const row of JSON.parse(text)) {
     if (row.shot) { const to = join(OUT, `${row.id.replace(':', '-')}.${row.device}.${row.lang}.png`); copyFileSync(row.shot, to); row.shot = to; }

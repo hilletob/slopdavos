@@ -1,4 +1,4 @@
-import { setLocalizedText, t } from './i18n.js';
+import { getLanguage, setLocalizedText, setTextDress, t } from './i18n.js';
 import * as THREE from 'three/webgpu';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, vec3, smoothstep } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
@@ -296,12 +296,13 @@ import { CarRadio } from './car-radio.js';
 import { createFrameGuard, createGpuFrameLoop, framesAllowed, createSceneryQueue, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
 import { markWorldReady } from './world-ready.js';
 import { createWorldDrawBudget, precompileShaders, renderEmptyFrame } from './shader-warmup.js';
-import { setupPopovers, setupFigureMenu, setupCredits, blurClickedButtons } from './hud-dialogs.js';
+import { bindHudSize } from './hud-size.js';
+import { setupCompactMenu, setupPopovers, setupFigureMenu, setupCredits, blurClickedButtons } from './hud-dialogs.js';
 import { createLoadingScreen } from './loading-screen.js';
 import { createLocationSign } from './hud-location.js';
 import { bindRadioBadge } from './hud-radio.js';
 import { bindKeyBar } from './hud-keybar.js';
-import { movementActions, vehicleActions } from './game-actions.js';
+import { dressTexts, movementActions, vehicleActions } from './game-actions.js';
 import { QUALITY, setBackend, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
 import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats } from './gpu-memory.js';
@@ -1039,7 +1040,9 @@ async function initApp() {
   }
 
   const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
+  bindHudSize(); // (js/hud-size.js: the classes of a phone's layout)
   const touchControls = new TouchControls(controllerManager, { actions });
+  touchControls.onAvailabilityChange = dressTexts({ actions, controllerManager, setTextDress, getLanguage, translate: t }); // (the buttons' names for the keys')
   // On foot behind the chase camera the touch stick points where to walk on the screen (js/controllers.js
   // _cameraSteered): the camera's view is the figure's heading and the orbit around it; turning the view against the
   // figure also keeps the camera from swinging back behind it meanwhile (js/cameras.js orbitHold)
@@ -1417,6 +1420,7 @@ async function initApp() {
 
   // The toolbar's popovers and dialogs (js/hud-dialogs.js)
   const closePopovers = setupPopovers();
+  setupCompactMenu({ closePopovers });
   setupFigureMenu({ controllerManager, closePopovers });
   setupCredits({ closePopovers });
   blurClickedButtons();

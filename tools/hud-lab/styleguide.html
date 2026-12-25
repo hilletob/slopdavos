@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="robots" content="noindex" />
+<title>Styleguide · HUD-Labor</title>
+<!-- The kit's parts as they are (js/hud-kit.js, css/hud.css), laid out in cells instead of the screen's places -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" />
+<link rel="stylesheet" href="/css/style.css" /><link rel="stylesheet" href="/css/hud.css" />
+<style>
+  html, body { height: auto; overflow: auto; background: #101114; user-select: text; -webkit-user-select: text; } body::before, body::after { display: none; }
+  main { max-width: 1240px; padding: 26px 24px 60px; } h1 { font-size: 22px; } h2 { margin: 34px 0 12px; font-size: 16px; } p.lead { margin-top: 6px; max-width: 68ch; line-height: 1.5; color: var(--text-2); }
+  .cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+  .cell { padding: 16px; border-radius: 12px; background: #8fa3b5 url(/assets/welcome/story-w-1-ankunft-1600.webp) center / cover; min-height: 150px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; }
+  .cell.is-snow { background: #eef3f8; } .cell > .hud-panel { width: 300px; max-width: 100%; } .cell > .hud-say, .is-compact .cell > .hud-say { position: static; transform: none; } .cell > .hud-tag { position: static; transform: none; }
+  figure { margin: 0; } figcaption { margin-bottom: 7px; font: 600 12.5px ui-monospace, monospace; color: var(--text-2); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; } .swatches div { width: 132px; padding: 44px 10px 9px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #101114; } .type p { margin: 5px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>HUD-Styleguide</h1>
+  <p class="lead">Die Teile, aus denen jede Missionsanzeige gebaut ist, gezeichnet mit dem CSS des Spiels. Die Regeln dazu stehen in docs/hud-styleguide.md.</p>
+  <h2>Töne</h2><div class="swatches" id="tones"></div>
+  <h2>Schrift</h2><div class="type" id="type"></div>
+  <h2>Bausteine am Desktop</h2><div class="cells" id="wide"></div>
+  <h2>Bausteine auf dem Handy</h2><div class="cells is-compact" id="small"></div>
+</main>
+<script type="module">
+  import { missionPanel, timingBar, choiceCards, speech, dockPanel, hudTag, hudSay } from '/js/hud-kit.js';
+  const TONES = [['--taxi', 'gold', 'aktiv, wichtig'], ['--ok', 'ok', 'gut'], ['--warn', 'warn', 'knapp'], ['--bad', 'bad', 'Fehler, Gefahr'], ['--info', 'info', 'neutral'], ['--text', '', 'ohne Ton']];
+  for (const [v, tone, words] of TONES) { const d = document.createElement('div'); d.style.background = `var(${v})`; d.textContent = `${tone || '–'} · ${words}`; document.getElementById('tones').append(d); }
+  for (const [v, words] of [['--t-5', '1 250 Punkte'], ['--t-4', '38 km/h'], ['--t-3', 'Wohin mit dem Schnee?'], ['--t-2', 'Fenster rechts: nach links werfen'], ['--t-1', 'Fräse']]) { const p = document.createElement('p'); p.style.cssText = `font-size:var(${v});font-weight:650`; p.textContent = `${words} (${v})`; document.getElementById('type').append(p); }
+  const cell = (home, name, node, snow = false) => { const f = document.createElement('figure'), c = document.createElement('figcaption'), d = document.createElement('div'); c.textContent = name; d.className = `cell${snow ? ' is-snow' : ''}`; d.append(...[].concat(node)); f.append(c, d); home.append(f); };
+  const run = { cleanups: [] };
+  for (const id of ['wide', 'small']) {
+    const home = document.getElementById(id);
+    const a = missionPanel(run, { left: true, rows: [{ id: 'load', label: 'Fräse', band: [0.5, 0.7], over: 0.7 }], road: 2 });
+    for (let i = 0; i < 90; i++) a.update(0.1, { points: 1250, mult: 3, left: 0.7, rows: { load: { f: 0.58, tone: 'ok' } }, road: [{ sign: '⌂', tone: 'bad', text: 'Fenster rechts: nach links werfen', far: 'jetzt' }, { sign: '≋', tone: 'info', text: 'Schneewehe', far: '15 m' }] });
+    cell(home, 'missionPanel: Punkte, Balken, Roadbook', a.root);
+    const b = missionPanel(run, { mult: false, rows: [{ id: 'a', label: 'Tank', tone: 'info' }, { id: 'b', label: 'Zeit', tone: 'gold' }, { id: 'c', label: 'Patient', band: [0.6, 1] }] });
+    for (let i = 0; i < 90; i++) b.update(0.1, { points: 480, rows: { a: { f: 0.62, text: '62 %' }, b: { f: 0.12, low: true, tone: 'bad', text: '0:18' }, c: { f: 0.74, tone: 'ok', text: '74' } } });
+    cell(home, 'missionPanel: drei Zeilen', b.root);
+    const t1 = timingBar(run); t1.show({ label: 'In der Mitte loslassen', band: [0.42, 0.58], ok: [0.3, 0.7], at: 0.5, done: 0.4 });
+    const t2 = timingBar(run); t2.beats('Drei Schläge im Takt', 2);
+    cell(home, 'timingBar', [t1.root, t2.root]);
+    const c = choiceCards(run, { onPick: () => {} }); c.show({ title: 'Wer kommt zuerst dran?', items: [{ id: 1, key: '1', label: 'Die Bewusstlose', sub: 'atmet flach', state: 'right' }, { id: 2, key: '2', label: 'Der Mann mit dem Armbruch' }] });
+    cell(home, 'choiceCards', c.root);
+    const s = speech(run, 'Flurina'); s.say('Der Hang links ist zu steil, wir queren weiter oben.', { seconds: 0 });
+    const d = dockPanel(run, { stats: [{ id: 'v', label: 'Tempo', unit: 'km/h' }, { id: 'max', label: 'Limite', unit: 'km/h' }], rows: [{ id: 'tilt', label: 'Neigung', needle: true, band: [0.35, 0.65] }] }); d.update({ stats: { v: { text: 38, tone: 'warn' }, max: 35 }, rows: { tilt: { f: 0.56 } } });
+    cell(home, 'speech, dockPanel', [s.root, d.root]);
+    const g = ['ok', 'gold', 'bad', 'info', ''].map((tone, i) => { const x = hudTag(run); x.set({ tone, big: ['✓', '!', '3', '12 m ▶', ''][i], text: ['Frei', 'Gleich', 'Zuerst', '', 'Hydrant'][i], share: i === 1 ? 0.6 : null }); x.node.hidden = false; return x.node; });
+    cell(home, 'hudTag', g, true);
+    const says = [['Volltreffer!', 'gold'], ['Sauber geräumt', 'ok'], ['Schnee an die Fenster!', 'bad']].map(([text, tone]) => { const n = hudSay(text, tone, 9999); const k = n.cloneNode(true); n.remove(); return k; });
+    cell(home, 'hudSay', says, true);
+  }
+</script>
+</body>
+</html>

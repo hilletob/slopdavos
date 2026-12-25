@@ -60,9 +60,9 @@ document.getElementById('loading-overlay')?.remove();
 
 // --- The game's modules ------------------------------------------------------------------------------------------------
 const THREE = await import('three/webgpu');
-const [{ setLocalizedText }, { actions, bindKeyboard }, { movementActions, vehicleActions }, { bindKeyBar }, { TouchControls }, { ThirdPersonControllerManager }, { CameraSystem }, { MapSystem }, { buildMissions }, { gameClock }, { setupPopovers }, { bindRadioBadge }, { CarRadio }, { missionClockTime }] = await Promise.all([
+const [{ setLocalizedText, setTextDress, getLanguage, t }, { actions, bindKeyboard }, { dressTexts, movementActions, vehicleActions }, { bindKeyBar }, { TouchControls }, { ThirdPersonControllerManager }, { CameraSystem }, { MapSystem }, { buildMissions }, { gameClock }, { setupPopovers, setupCompactMenu }, { bindRadioBadge }, { CarRadio }, { missionClockTime }, { bindHudSize }] = await Promise.all([
   import('../../js/i18n.js'), import('../../js/actions.js'), import('../../js/game-actions.js'), import('../../js/hud-keybar.js'), import('../../js/touch-controls.js'), import('../../js/controllers.js'), import('../../js/cameras.js'),
-  import('../../js/town-map.js'), import('../../js/missions.js'), import('../../js/game-clock.js'), import('../../js/hud-dialogs.js'), import('../../js/hud-radio.js'), import('../../js/car-radio.js'), import('../../js/mission-windows.js')
+  import('../../js/town-map.js'), import('../../js/missions.js'), import('../../js/game-clock.js'), import('../../js/hud-dialogs.js'), import('../../js/hud-radio.js'), import('../../js/car-radio.js'), import('../../js/mission-windows.js'), import('../../js/hud-size.js')
 ]);
 
 const NOTHING = () => undefined;
@@ -74,8 +74,10 @@ const scene = new THREE.Scene();
 const cm = new ThirdPersonControllerManager(scene, []);
 const surface = document.getElementById('canvas-container');
 const cameraSystem = new CameraSystem(surface, cm);
+bindHudSize();
 const touchControls = new TouchControls(cm, { actions });
 if (touch) { touchControls.touchSeen = true; touchControls.updateAvailability(); }
+dressTexts({ actions, controllerManager: cm, setTextDress, getLanguage, translate: t });
 const audio = deaf({ context: null, enabled: false, sources: deaf() });
 const traffic = deaf({ cars: [], buses: [], bikes: [], quads: [], guests: [], bodies: [] });
 const vbd = deaf({ bodies: [], buses: [] });
@@ -88,7 +90,7 @@ const useButton = touchControls.addTapButton({ className: 'touch-use', label: 'G
 actions.layer('gta', [{ id: 'use', keys: ['KeyF', 'KeyG'], pad: 'x', touch: false, when: () => !missions?.run && cm.activeMode !== 'person', kbd: () => (cm.activeMode === 'snowcat' ? ['G'] : ['F']), label: 'Get out', run: NOTHING }]);
 actions.layer('look', [{ kind: 'hint', kbd: ['Drag'], label: 'Orbit', when: () => cm.activeMode !== 'helicopter' }]);
 actions.subscribe(bindRadioBadge(document.getElementById('hud-radio'), radio));
-setupPopovers();
+setupCompactMenu({ closePopovers: setupPopovers() });
 const mapSystem = new MapSystem({ controllerManager: cm, cameraSystem, trafficSystem: traffic, allBlocks: [], onTeleport: NOTHING, onToggle: NOTHING });
 bindKeyBar(document.getElementById('hud-controls-hint'), actions)();
 

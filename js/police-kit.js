@@ -8,8 +8,7 @@ import { driveFor, releaseVehicle } from './hijack.js';
 import { AMBULANCE, givesWay, makeWay, midBlock, pullRoom, pullSide } from './missions-data-ambulance.js';
 import { AMBULANCE_FEATURES } from './missions-ambulance.js';
 import { hornVoice } from './audio-horns.js';
-import { t } from './i18n.js';
-import { el } from './dom.js';
+import { hudTag, timingBar } from './hud-kit.js';
 
 // js/police-kit.js
 // What the missions of the Kantonspolizei share (js/missions-toeff.js, js/missions-polizei.js):
@@ -142,42 +141,20 @@ export class Dressed {
 }
 
 // --- Signs of the page over points of the world -----------------------------------------------------------------------------------------
-const CSS = `
-.pk-badge { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 7px; padding: 5px 10px 6px; border-radius: 10px; background: rgba(14, 18, 25, 0.82); color: #fff; font: 700 13px/1.1 system-ui, sans-serif; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
-.pk-badge[hidden], .pk-badge [hidden] { display: none !important; } .pk-badge b { font: 800 18px/1 system-ui, sans-serif; } .pk-badge kbd { font: 700 11px/1 ui-monospace, monospace; background: rgba(255, 255, 255, 0.2); border-radius: 4px; padding: 3px 5px; }
-.pk-badge[data-tone='go'] { background: #17814f; } .pk-badge[data-tone='stop'] { background: #b3261e; } .pk-badge[data-tone='warn'] { background: #e39a12; color: #201600; } .pk-badge[data-tone='blue'] { background: #2457c5; }
-.pk-badge.is-tap { pointer-events: auto; cursor: pointer; } .pk-badge i { display: block; width: 34px; height: 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.25); overflow: hidden; } .pk-badge i > u { display: block; height: 100%; background: #fff; transform-origin: left; }
-.pk-badge.is-pulse { animation: pk-pulse 0.7s infinite alternate; } @keyframes pk-pulse { to { box-shadow: 0 0 0 6px rgba(255, 200, 60, 0.35); } }
-.pk-bar { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 13; width: 320px; padding: 9px 14px 12px; pointer-events: none; text-align: center; font: 700 14px/1.2 system-ui, sans-serif; }
-.pk-bar[hidden] { display: none; } .pk-track { position: relative; height: 16px; margin-top: 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.14); overflow: hidden; } .pk-track > i { position: absolute; top: 0; bottom: 0; background: rgba(74, 222, 128, 0.5); } .pk-track > b { position: absolute; top: -1px; bottom: -1px; width: 5px; margin-left: -2px; border-radius: 3px; background: #fff; box-shadow: 0 0 6px rgba(0, 0, 0, 0.6); }
-.pk-done { height: 5px; margin-top: 7px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; } .pk-done > u { display: block; height: 100%; background: #ffc83d; transform-origin: left; }
-.pk-beats { display: flex; justify-content: center; gap: 14px; margin-top: 8px; } .pk-beats > span { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.14); font: 800 17px/1 system-ui, sans-serif; } .pk-beats > span.is-on { background: #ffc83d; color: #201600; } .pk-beats > span:last-child.is-on { background: #4ade80; }
-@media (max-width: 820px), (max-height: 520px) { .pk-badge { font-size: 11px; padding: 4px 7px; gap: 5px; } .pk-badge b { font-size: 14px; } .pk-bar { width: 230px; font-size: 12px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); padding: 6px 10px 9px; } .pk-track { height: 12px; margin-top: 5px; } }
-@media (max-width: 820px) and (max-height: 480px) { .snw.pk-hud { left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); transform: none; width: 214px; } .snw.pk-hud .snw-flash { left: 4px; transform: none; } }
-@media (max-height: 520px) { .pk-bar { bottom: 12px; } .pk-beats > span { width: 26px; height: 26px; font-size: 13px; } }
-`;
-export function kitStyle() { if (!document.getElementById('pk-css')) { const s = el('style', null, CSS); s.id = 'pk-css'; document.head.append(s); } }
-/** js/missions-snowhud.js's points on a small phone: in the free corner at the top left, not over the mission's own strip */
-export function placeHud() { kitStyle(); const all = document.querySelectorAll('.snw'); all[all.length - 1]?.classList.add('pk-hud'); }
+const TONES = { go: 'ok', stop: 'bad', warn: 'gold', blue: 'info' };
 export class Badges {
-  constructor(run) { kitStyle(); this.run = run; this.list = new Map(); run.cleanups.push(() => { for (const b of this.list.values()) b.node.remove(); }); }
+  constructor(run) { this.run = run; this.list = new Map(); }
   /** `tap`: what a click or a tap on it does */
   get(id, tap = null) {
     let b = this.list.get(id);
-    if (!b) {
-      const node = el('div', `pk-badge${tap ? ' is-tap' : ''}`), key = el('kbd'), big = el('b'), text = el('span'), bar = el('i'), fill = el('u');
-      bar.append(fill); node.append(key, big, text, bar); node.hidden = true;
-      if (tap) node.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); tap(); });
-      document.body.append(node);
-      this.list.set(id, b = { node, key, big, text, bar, fill, seen: {} });
-    }
+    if (!b) this.list.set(id, b = hudTag(this.run, { tap }));
     return b;
   }
   /** Over { x, y, z }: { text, big, key, tone, share (0..1 or null), pulse, edge }; null hides it. `edge`: m to it: out of the
    *  picture it stands at the picture's side with an arrow and how far it is (`row`: below another one there); `left`: the share of a small screen's width the panels take */
   show(id, cam, at, o, tap = null) {
-    const b = this.get(id, tap), s = b.seen;
-    if (!at || !o) { if (!b.node.hidden) b.node.hidden = true; return; }
+    const b = this.get(id, tap);
+    if (!at || !o) { b.hide(); return; }
     let side = 0;
     if (o.edge != null) { // (where it lies from the camera: also for what is behind it)
       _v.set(at.x, at.y, at.z).applyMatrix4(cam.matrixWorldInverse.copy(cam.matrixWorld).invert());
@@ -186,38 +163,17 @@ export class Badges {
       if (side) o = { ...o, big: side < 0 ? `◀ ${Math.round(o.edge)} m` : `${Math.round(o.edge)} m ▶` };
     }
     _v.set(at.x, at.y, at.z).project(cam);
-    const off = !side && (_v.z > 1 || Math.abs(_v.x) > 1.25 || Math.abs(_v.y) > 1.25);
-    if (b.node.hidden !== off) b.node.hidden = off;
-    if (off) return;
+    if (!side && (_v.z > 1 || Math.abs(_v.x) > 1.25 || Math.abs(_v.y) > 1.25)) { b.hide(); return; }
+    b.set({ ...o, tone: TONES[o.tone] ?? o.tone });
+    if (b.node.hidden) b.at(-999, -999); // (its size is known once it stands in the page)
     const w = b.node.offsetWidth / 2 + 10, px = side ? (side < 0 ? w : innerWidth - w) : clamp(((_v.x + 1) / 2) * innerWidth, w, innerWidth - w), py = side ? innerHeight * 0.5 + (o.row || 0) * (b.node.offsetHeight + 8) : clamp(((1 - _v.y) / 2) * innerHeight, 60, innerHeight - 40);
     const from = o.left && innerWidth < 1000 ? innerWidth * o.left + w - 10 : 0; // (`left`: on a small screen not under the panels there)
-    b.node.style.left = `${Math.max(px, from).toFixed(1)}px`; b.node.style.top = `${(from > px ? py - 34 : py).toFixed(1)}px`;
-    const set = (k, v, f) => { if (s[k] !== v) { s[k] = v; f(v); } };
-    set('text', o.text ? t(o.text) : '', (v) => { b.text.textContent = v; b.text.hidden = !v; });
-    set('big', o.big ?? '', (v) => { b.big.textContent = v; b.big.hidden = v === ''; });
-    set('key', o.key ?? '', (v) => { b.key.textContent = v; b.key.hidden = !v || document.body.classList.contains('touch-enabled'); });
-    set('tone', o.tone ?? '', (v) => { b.node.dataset.tone = v; });
-    set('pulse', !!o.pulse, (v) => b.node.classList.toggle('is-pulse', v));
-    set('bar', o.share != null, (v) => { b.bar.hidden = !v; });
-    if (o.share != null) b.fill.style.transform = `scaleX(${clamp(o.share, 0, 1).toFixed(2)})`;
+    b.at(Math.max(px, from), from > px ? py - 34 : py);
   }
-  hide() { for (const b of this.list.values()) b.node.hidden = true; }
+  hide() { for (const b of this.list.values()) b.hide(); }
 }
-/** A bar with a green band and a needle, or three beats: { show({ label, band: [a, b], at, done }), beats(label, n), hide() } */
-export function handBar(run) {
-  kitStyle();
-  const root = el('div', 'panel pk-bar'), label = el('div'), track = el('div', 'pk-track'), band = el('i'), at = el('b'), done = el('div', 'pk-done'), fill = el('u'), beats = el('div', 'pk-beats');
-  track.append(band, at); done.append(fill);
-  const dots = ['1', '2', '3'].map((n) => { const d = el('span', null, n); beats.append(d); return d; });
-  root.append(label, track, beats, done); root.hidden = true;
-  document.body.append(root); run.cleanups.push(() => root.remove());
-  const say = (text) => { const v = t(text); if (label.textContent !== v) label.textContent = v; };
-  return {
-    show(o) { root.hidden = false; say(o.label); track.hidden = false; beats.style.display = 'none'; band.style.left = `${o.band[0] * 100}%`; band.style.width = `${(o.band[1] - o.band[0]) * 100}%`; at.style.left = `${clamp(o.at, 0, 1) * 100}%`; at.style.background = o.at >= o.band[0] && o.at <= o.band[1] ? '#4ade80' : '#ffb4a8'; fill.style.transform = `scaleX(${clamp(o.done, 0, 1)})`; },
-    beats(text, n) { root.hidden = false; say(text); track.hidden = true; beats.style.display = 'flex'; dots.forEach((d, i) => d.classList.toggle('is-on', n > i)); fill.style.transform = 'scaleX(1)'; },
-    hide() { root.hidden = true; }
-  };
-}
+/** A bar with a green band and a needle, or three beats (js/hud-kit.js): { show({ label, band: [a, b], at, done }), beats(label, n), hide() } */
+export const handBar = (run) => timingBar(run);
 
 // --- Small sounds ----------------------------------------------------------------------------------------------------------------------
 /** Tones on the city's mix: [[Hz, from s, for s], ...] */

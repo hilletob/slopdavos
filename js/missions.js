@@ -89,6 +89,8 @@ import { REANIMATION_FEATURES } from './missions-reanimation.js';
 import { OELWEHR_FEATURES } from './missions-oelwehr.js';
 import { DREHLEITER_FEATURES } from './missions-drehleiter.js';
 import { el } from './dom.js';
+import { hudHush, place } from './hud-kit.js';
+import { isCompact } from './hud-size.js';
 import { KEYS } from './storage-keys.js';
 
 // js/missions.js
@@ -463,6 +465,8 @@ function disposeTree(root) {
   }
 }
 
+const HINT_MS = 7000; // how long a hint stands on a phone
+
 class MissionRun {
   constructor(scene, def, hooks, { night, race = null }) {
     this.active = true;
@@ -489,7 +493,7 @@ class MissionRun {
     this.group.add(this.marker, ...Object.values(this.rings));
     this.props = [];
     this.features = {};
-    this.cleanups = []; // (what dispose() undoes: listeners, bodies, DOM)
+    this.cleanups = [hudHush]; // (what dispose() undoes: listeners, bodies, DOM; the last word on the screen)
     this.trafficBodies = [];
     this.disposed = false;
     this.audio = new MissionAudio(hooks.audio);
@@ -601,7 +605,7 @@ class MissionRun {
 
   // --- HUD -----------------------------------------------------------------------------------------------------------
   buildHud() {
-    const hud = el('div', 'hud hud-top-center mission-hud');
+    const hud = el('div', 'mission-hud');
     hud.id = 'mission-hud';
     const panel = el('section', 'panel mission');
     panel.setAttribute('aria-label', 'Mission');
@@ -641,7 +645,9 @@ class MissionRun {
     this.ui.nav.append(arrow, this.ui.dist);
     panel.append(head, this.ui.clock, step, this.ui.text, this.ui.bar, this.ui.nav, this.ui.hint, this.ui.splits, menu);
     hud.append(panel);
-    document.body.append(hud);
+    place('top', hud, 'strip'); // (js/hud-kit.js: the mission's own panel stands under it)
+    // (a phone has no room for the "Missions" button: the strip itself opens the list, css/hud.css)
+    panel.addEventListener('click', (e) => { if (isCompact() && !e.target.closest('button')) this.hooks.missions?.showList(); });
     this.renderBest();
     this.ui.overlay = el('div', 'mission-overlay');
     this.ui.overlay.id = 'mission-overlay';
@@ -1158,9 +1164,12 @@ class MissionRun {
       u.bar.hidden = view.progress == null;
       if (view.progress != null) u.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, view.progress))})`;
       const hint = view.hint || (this.phase === 'ready' ? (this.hooks.race ? 'Ready: the countdown starts the clock' : 'Ready: the clock starts with your first input') : '');
-      // (on a phone the space bar is the big button)
-      const said = translateUI(hint || ''), shown = document.body?.classList.contains('touch-enabled') ? said.replace(/\bLeertaste\b/g, 'Knopf').replace(/\bSpace\b/g, 'Button') : said;
-      if (u.hint.textContent !== shown) setLocalizedText(u.hint, shown === said ? hint || '' : shown);
+      const shown = translateUI(hint || ''); // (on a phone with the buttons' names for the keys': js/actions.js keyText)
+      if (u.hint.textContent !== shown) setLocalizedText(u.hint, hint || '');
+      // (on a phone a hint steps aside once it has been read; a new one, not just another number in it, shows again)
+      const gist = shown.replace(/[\d.,’']+/g, '');
+      if (gist !== this.hintGist) { this.hintGist = gist; this.hintAt = performance.now(); }
+      u.hint.classList.toggle('is-read', performance.now() - this.hintAt > HINT_MS);
       u.hint.hidden = !hint;
       this.placeTarget(view.target, ctx);
     } else if (this.phase === 'loading') {

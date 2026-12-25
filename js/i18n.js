@@ -2700,6 +2700,11 @@ let language = (() => {
   return /^de(?:-|$)/i.test(navigator.language || '') ? 'de' : 'en';
 })();
 
+// What is done to every text last, whatever the language (js/main.js: on a touch screen the keys' names become the
+// buttons', js/actions.js keyText)
+let dress = (text) => text;
+export function setTextDress(fn) { dress = fn || ((text) => text); if (document.body) updateTree(document.body); }
+
 function translate(value) {
   if (typeof value !== 'string') return value ?? '';
   if (language === 'en') return value;
@@ -2752,7 +2757,7 @@ function updateText(node) {
     original = current;
     sourceText.set(node, original);
   }
-  const next = translateKept(keptFor(node), original);
+  const kept = translateKept(keptFor(node), original), next = node.parentElement.nodeName === 'KBD' ? kept : dress(kept);
   translatedText.set(node, next);
   if (current !== next) node.nodeValue = next;
 }
@@ -2787,13 +2792,13 @@ function updateTree(root) {
 }
 
 export function getLanguage() { return language; }
-export function t(value) { return translate(value); }
+export function t(value) { return dress(translate(value)); }
 export function setLocalizedText(element, source) {
   const original = source || '';
   element.textContent = original;
   const node = element.firstChild;
-  if (node?.nodeType !== Node.TEXT_NODE) { element.textContent = translate(original); return; }
-  const rendered = translateKept(keptFor(node), original);
+  if (node?.nodeType !== Node.TEXT_NODE) { element.textContent = dress(translate(original)); return; }
+  const rendered = dress(translateKept(keptFor(node), original));
   node.nodeValue = rendered;
   sourceText.set(node, original);
   translatedText.set(node, rendered);

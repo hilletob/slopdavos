@@ -2,6 +2,7 @@ import { el } from './dom.js';
 import { t } from './i18n.js';
 import { msg } from './messages.js';
 import { groundHeight } from './terrain.js';
+import { missionPanel, timingBar } from './hud-kit.js';
 import { slopeAt } from './missions-data-splitboard.js';
 import { DOWN_ROUTE, KEYS, TOUR, UP_ROUTE } from './missions-data-pischahorn.js';
 
@@ -15,27 +16,6 @@ import { DOWN_ROUTE, KEYS, TOUR, UP_ROUTE } from './missions-data-pischahorn.js'
 
 const DEG = Math.PI / 180;
 const CSS = `
-.pih { position: fixed; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 66px); transform: translateX(-50%); z-index: 13; width: 322px; box-sizing: border-box; padding: 9px 14px 11px; pointer-events: none; font-variant-numeric: tabular-nums; }
-.pih-top { display: flex; align-items: baseline; gap: 10px; }
-.pih-points { font: 800 26px/1 system-ui, sans-serif; } .pih-unit { font-size: 11px; font-weight: 600; opacity: 0.65; margin-left: -5px; }
-.pih-mult { margin-left: auto; padding: 3px 9px 4px; border-radius: 8px; font: 800 17px/1 system-ui, sans-serif; background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.75); }
-.pih-mult[data-m='2'] { background: #2f6fd0; color: #fff; } .pih-mult[data-m='3'] { background: #1f9d6b; color: #fff; } .pih-mult[data-m='4'] { background: #e08a12; color: #fff; } .pih-mult[data-m='5'] { background: #ffc83d; color: #201600; }
-.pih-mult.is-up { animation: pih-pop 0.35s ease-out; } @keyframes pih-pop { 40% { transform: scale(1.35); } }
-.pih-row { display: flex; align-items: center; gap: 9px; margin-top: 8px; font-size: 11.5px; font-weight: 600; } .pih-row[hidden] { display: none; }
-.pih-row > b { width: 42px; font-weight: 600; opacity: 0.75; } .pih-row > em { font-style: normal; min-width: 34px; text-align: right; }
-.pih-gauge { position: relative; flex: 1; height: 11px; border-radius: 6px; background: rgba(255,255,255,0.13); overflow: hidden; }
-.pih-gauge > i, .pih-gauge > u { position: absolute; top: 0; bottom: 0; } .pih-gauge > i { background: rgba(74,222,128,0.42); } .pih-gauge > u { right: 0; background: rgba(248,113,113,0.5); }
-.pih-gauge > span { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; background: #fff; opacity: 0.92; transform-origin: left; }
-.pih-gauge[data-zone='good'] > span { background: #4ade80; } .pih-gauge[data-zone='bad'] > span { background: #f87171; } .pih-gauge[data-zone='warn'] > span { background: #ffc83d; }
-.pih-slope { display: inline-flex; align-items: center; gap: 6px; flex: 1; } .pih-slope > strong { padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.16); font-weight: 800; }
-.pih-slope > strong[data-c='1'] { background: #ffe03c; color: #221b00; } .pih-slope > strong[data-c='2'] { background: #f58c28; color: #221000; } .pih-slope > strong[data-c='3'] { background: #dc325a; color: #fff; }
-.pih-slope > span { opacity: 0.85; } .pih-slope[data-core='1'] > span { color: #ff9fd6; opacity: 1; }
-.pih-flash { position: absolute; left: 50%; top: calc(100% + 14px); transform: translateX(-50%); pointer-events: none; white-space: nowrap; font: 800 21px/1.1 system-ui, sans-serif; color: #fff; text-shadow: 0 2px 7px rgba(0,0,0,0.8); opacity: 0; transition: opacity 0.2s; }
-.pih-flash.is-on { opacity: 1; } .pih-flash.is-good { color: #8df0b4; } .pih-flash.is-gold { color: #ffd45e; } .pih-flash.is-bad { color: #ff9484; }
-.pih-moment { position: fixed; left: 50%; bottom: 40vh; transform: translateX(-50%); z-index: 13; width: 264px; padding: 9px 14px 12px; pointer-events: none; text-align: center; font: 700 13px/1.2 system-ui, sans-serif; } .pih-moment[hidden] { display: none; }
-.pih-moment.is-low { bottom: 92px; }
-.pih-track { position: relative; height: 16px; margin-top: 7px; border-radius: 8px; background: rgba(255,255,255,0.15); } .pih-track > i { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: rgba(255,200,61,0.4); } .pih-track > i + i { background: #4ade80; }
-.pih-track > span { position: absolute; top: -4px; bottom: -4px; width: 5px; margin-left: -2.5px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px rgba(12,14,20,0.7); }
 .pip { position: fixed; right: 20px; top: 88px; z-index: 14; width: 408px; box-sizing: border-box; padding: 13px 15px 14px; font: 500 13px/1.35 system-ui, sans-serif; color: #fff; }
 .pip[hidden] { display: none !important; }
 .pip h3 { margin: 0 0 2px; font: 800 15px/1.2 system-ui, sans-serif; } .pip canvas { display: block; width: 100%; border-radius: 9px; margin: 9px 0; background: #dfe7ef; }
@@ -46,14 +26,9 @@ const CSS = `
 .pip button.pip-go { justify-content: center; margin-top: 9px; background: #ffc83d; border-color: transparent; color: #221a00; font-weight: 800; } .pip.is-done button:not(.pip-go) { pointer-events: none; } .pip.is-done .pip-go { display: none; }
 .pip button[data-right='1']::after { content: '✓'; color: #8df0b4; font-weight: 800; } .pip button[data-right='0']::after { content: '✗'; color: #ff9484; font-weight: 800; }
 @media (max-width: 820px), (max-height: 520px) {
-  .pih { width: 228px; padding: 6px 10px 8px; } .pih-points { font-size: 19px; } .pih-mult { font-size: 14px; padding: 2px 7px 3px; } .pih-row { margin-top: 5px; font-size: 10.5px; } .pih-row > b { width: 34px; } .pih-gauge { height: 8px; } .pih-flash { top: calc(100% + 8px); font-size: 16px; }
-  .pih-moment { bottom: 42vh; width: 220px; }
   .pip { right: max(10px, env(safe-area-inset-right)); top: 74px; width: 470px; padding: 8px 10px 9px; font-size: 11px; display: grid; grid-template-columns: 218px 1fr; column-gap: 10px; } .pip > canvas { grid-column: 1; margin: 5px 0 0; } .pip-head { grid-column: 1; } .pip-head canvas { width: 46px; height: 46px; } .pip h3 { font-size: 12.5px; } .pip-list { grid-column: 2; grid-row: 1 / span 3; } .pip button { padding: 5px 7px; font-size: 11.5px; margin-top: 4px; } .pip button > span > i { font-size: 10px; } .pip-go { min-height: 32px; }
 }
-@media (max-height: 520px) { .pih-moment { bottom: 29vh; padding: 6px 12px 9px; } .pih-moment.is-low { bottom: 12px; } }
-@media (max-height: 480px) { .pih { top: calc(max(20px, env(safe-area-inset-top)) + 56px); } }
 @media (max-width: 560px) { .pip { left: 8px; right: 8px; width: auto; top: 220px; display: block; } }
-@media (max-width: 820px) and (min-height: 481px) { .pih { top: calc(max(12px, env(safe-area-inset-top)) + 150px); } }
 `;
 function ensureStyle() {
   if (document.getElementById('pischahorn-css')) return;
@@ -62,63 +37,26 @@ function ensureStyle() {
   document.head.append(s);
 }
 const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
-const pct = (v) => `${Math.max(0, Math.min(100, 100 * v)).toFixed(1)}%`;
 
+const DANGER = [[40, 'bad'], [35, 'warn'], [30, 'gold'], [0, '']]; // (the slope classes of swisstopo's map, °)
 export function createTourHud(run) {
-  ensureStyle();
-  const root = el('div', 'panel pih'), top = el('div', 'pih-top'), points = el('span', 'pih-points', '0'), mult = el('span', 'pih-mult', '×1');
-  top.append(points, el('span', 'pih-unit', t('pts')), mult);
-  const row = () => { const r = el('div', 'pih-row'), name = el('b'), g = el('div', 'pih-gauge'), i = el('i'), u = el('u'), fill = el('span'), n = el('em'); g.append(i, u, fill); r.append(name, g, n); return { r, name, g, i, u, fill, n }; };
-  const gauge = row(), slope = el('div', 'pih-row'), chip = el('div', 'pih-slope'), deg = el('strong'), core = el('span');
-  chip.append(deg, core); slope.append(el('b', null, t('Slope')), chip);
-  const flash = el('div', 'pih-flash');
-  root.append(top, gauge.r, slope, flash);
-  const moment = el('div', 'panel pih-moment'), label = el('div'), track = el('div', 'pih-track'), ok = el('i'), good = el('i'), mark = el('span');
-  track.append(ok, good, mark); moment.append(label, track); moment.hidden = true;
-  root.hidden = true;
-  document.body.append(root, moment);
-  run.cleanups.push(() => { root.remove(); moment.remove(); });
-  let shown = 0, was = 1, flashT = 0, kind = '';
-  const setGauge = (k, title, a = null, b = null) => {
-    if (kind === k) return;
-    kind = k;
-    gauge.name.textContent = t(title);
-    gauge.i.style.display = a ? '' : 'none'; gauge.u.style.display = b != null ? '' : 'none';
-    if (a) { gauge.i.style.left = pct(a[0]); gauge.i.style.width = pct(a[1] - a[0]); }
-    if (b != null) gauge.u.style.left = pct(b);
+  const panel = missionPanel(run, { hidden: true, rows: [{ id: 'gauge', label: 'Pulse' }, { id: 'slope', label: 'Slope' }] }), moment = timingBar(run);
+  const P = TOUR.pulse, share = (v) => (v - P.rest) / (P.max - P.rest), green = P.green.map(share), red = share(P.red);
+  /** What the stage is about: the heart going up, the legs going down, the wind on the ridge */
+  const gauge = {
+    skin: (s) => ({ label: 'Pulse', f: share(s.pulse), band: green, over: red, tone: s.red ? 'bad' : s.pulse >= P.green[0] && s.pulse <= P.green[1] ? 'ok' : '', text: String(Math.round(s.pulse)) }),
+    ski: (s) => ({ label: 'Legs', f: s.legs, band: null, over: null, tone: s.legs < 0.12 ? 'bad' : s.legs < 0.35 ? 'warn' : 'ok', text: `${Math.round(100 * s.legs)} %` }),
+    foot: (s) => ({ label: 'Wind', f: s.wind, band: null, over: null, tone: s.wind > 0.7 ? 'bad' : s.warn ? 'warn' : 'info', text: `${Math.round(12 + 74 * s.wind)}` })
   };
-  const P = TOUR.pulse, share = (v) => (v - P.rest) / (P.max - P.rest);
   return {
-    flash(text, tone = '', seconds = 1.5) { flash.textContent = t(text); flash.className = `pih-flash is-on ${tone}`; flashT = seconds; },
+    flash: panel.flash,
     /** { points, mult, stage: 'skin' | 'ski' | 'foot' | 'plain' (the points alone) | null, pulse, red, legs, wind, warn, slope (rad), core, moment: { text, ok, good: [a, b], at } | null } */
     update(dt, s) {
-      root.hidden = !s.stage;
-      const target = Math.round(s.points);
-      shown = Math.abs(target - shown) < 1 ? target : shown + (target - shown) * Math.min(1, dt * 9);
-      setText(points, String(Math.round(shown)));
-      if (s.mult !== was) { setText(mult, `×${s.mult}`); mult.dataset.m = s.mult; mult.classList.remove('is-up'); if (s.mult > was) { void mult.offsetWidth; mult.classList.add('is-up'); } was = s.mult; }
-      let f = 0, zone = '', n = '';
-      if (s.stage === 'ski') { setGauge('legs', 'Legs'); f = s.legs; zone = s.legs < 0.12 ? 'bad' : s.legs < 0.35 ? 'warn' : 'good'; n = `${Math.round(100 * s.legs)} %`; } else if (s.stage === 'foot') { setGauge('wind', 'Wind'); f = s.wind; zone = s.wind > 0.7 ? 'bad' : s.warn ? 'warn' : ''; n = `${Math.round(12 + 74 * s.wind)}`; } else { setGauge('pulse', 'Pulse', P.green.map(share), share(P.red)); f = share(s.pulse); zone = s.red ? 'bad' : s.pulse >= P.green[0] && s.pulse <= P.green[1] ? 'good' : ''; n = `${Math.round(s.pulse)}`; }
-      gauge.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, f)).toFixed(3)})`;
-      if (gauge.g.dataset.zone !== zone) gauge.g.dataset.zone = zone;
-      setText(gauge.n, n);
-      gauge.r.hidden = s.stage === 'plain'; slope.hidden = s.stage === 'foot' || s.stage === 'plain';
-      const d = Math.round((s.slope || 0) / DEG), c = d >= 40 ? '3' : d >= 35 ? '2' : d >= 30 ? '1' : '0';
-      setText(deg, `${d}°`);
-      if (deg.dataset.c !== c) deg.dataset.c = c;
-      if (chip.dataset.core !== (s.core ? '1' : '0')) { chip.dataset.core = s.core ? '1' : '0'; }
-      setText(core, s.core ? t('core zone') : d >= 30 ? t('outside the core zone') : '');
-      moment.hidden = !s.moment;
-      moment.classList.toggle('is-low', s.stage === 'plain');
-      if (s.moment) {
-        const m = s.moment;
-        setText(label, t(m.text));
-        ok.style.display = m.ok ? '' : 'none';
-        if (m.ok) { ok.style.left = pct(m.ok[0]); ok.style.width = pct(m.ok[1] - m.ok[0]); }
-        good.style.left = pct(m.good[0]); good.style.width = pct(m.good[1] - m.good[0]);
-        mark.style.left = pct(m.at);
-      }
-      if (flashT > 0 && (flashT -= dt) <= 0) flash.classList.remove('is-on');
+      panel.root.hidden = !s.stage;
+      const d = Math.round((s.slope || 0) / DEG), on = s.stage === 'skin' || s.stage === 'ski';
+      panel.update(dt, { points: s.points, mult: s.mult, rows: { gauge: gauge[s.stage]?.(s) ?? { hidden: true }, slope: on ? { f: d / 50, tone: DANGER.find(([from]) => d >= from)[1], text: s.core ? `${d}° · ${t('core zone')}` : `${d}°` } : { hidden: true } } });
+      const m = s.moment;
+      if (m) moment.show({ label: m.text, band: m.good, ok: m.ok, at: m.at }); else moment.hide();
     }
   };
 }

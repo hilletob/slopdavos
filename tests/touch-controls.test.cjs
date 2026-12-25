@@ -90,7 +90,7 @@ function harness({ coarse = true, mode = 'person', actions = null, width = 390, 
     setTouchInput(action, value) { input[action] = value; },
     clearTouchInput() { for (const action of Object.keys(input)) input[action] = 0; }
   };
-  const { TouchControls } = loadModule(source, { globals: { window, document }, imports: { './vehicle-specs.js': require('../js/vehicle-specs.js') } });
+  const { TouchControls } = loadModule(source, { globals: { window, document }, imports: { './vehicle-specs.js': require('../js/vehicle-specs.js'), './hud-size.js': { sizeHud() {} } } });
   const controls = new TouchControls(controller, { actions });
   return { controls, controller, window, document, media, root, stick, knob, surface, more, buttons, labels, input, rows };
 }

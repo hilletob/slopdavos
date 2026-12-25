@@ -44,7 +44,7 @@ const CSS = `
 .lad-chip { position: fixed; left: 0; top: 0; z-index: 12; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 700 12px/1.1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); white-space: nowrap; }
 .lad-chip[hidden] { display: none; } .lad-chip > b { font-size: 13px; }
 .lad-chip > i { width: 52px; height: 7px; border-radius: 4px; background: rgba(0, 0, 0, 0.55); overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); } .lad-chip > i > span { display: block; height: 100%; background: #4ade80; transform-origin: left; }
-.lad-chip.is-mid > i > span { background: #ffc83d; } .lad-chip.is-low > i > span { background: #ff6a55; animation: rsc-blink 0.5s ease-in-out infinite alternate; }
+.lad-chip.is-mid > i > span { background: #ffc83d; } .lad-chip.is-low > i > span { background: #ff6a55; animation: hud-low 0.5s ease-in-out infinite alternate; }
 .lad-dock { position: fixed; left: 0; top: 0; z-index: 12; width: 132px; height: 92px; margin: -46px 0 0 -66px; pointer-events: none; border: 2.5px solid rgba(255, 255, 255, 0.85); border-radius: 10px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(0, 0, 0, 0.35); transition: border-color 0.15s; }
 .lad-dock[hidden] { display: none; } .lad-dock.is-ok { border-color: #ffd45e; } .lad-dock.is-still { border-color: #4ade80; }
 .lad-dock > span { position: absolute; left: 50%; bottom: -24px; transform: translateX(-50%); font: 800 14px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.95); white-space: nowrap; }

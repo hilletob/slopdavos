@@ -24,8 +24,23 @@
   --sign-blue: #0d4e9b; /* Swiss street name plate: traffic blue */
   --highway: #c08a3e;
   --ok: #5ee08f;
-  --warn: #ffc857;
+  --warn: #ff9f45;
   --bad: #ff7a6b;
+  --info: #7cc4ff; /* (what is neither good nor bad: water, wind, a load) */
+  --well: rgba(255, 255, 255, 0.13); /* the ground of a bar, a chip */
+
+  /* Type: five sizes, nothing below 11px (docs/hud-styleguide.md) */
+  --t-1: 11px;
+  --t-2: 12.5px;
+  --t-3: 15px;
+  --t-4: 20px;
+  --t-5: 27px;
+
+  /* What lies over what: the displays, the hands' dock, a mission's own room, the dialogs */
+  --z-hud: 10;
+  --z-dock: 13;
+  --z-room: 38;
+  --z-dialog: 45;
 
   /* Shape & motion */
   --edge: 20px;
@@ -110,7 +125,7 @@ kbd {
   padding: 0 5px;
   border-radius: 5px;
   font-family: var(--font-sans);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -490,7 +505,7 @@ dialog.guest-gate::backdrop { background: rgba(6, 7, 9, 0.62); backdrop-filter: 
 .hud-attribution {
   right: max(var(--edge), env(safe-area-inset-right));
   bottom: 2px;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
   color: var(--text-2);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
@@ -672,7 +687,7 @@ body.show-stats .brand-subtitle { display: block; }
   white-space: nowrap;
 }
 .hud-clock-time { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.hud-clock-day { font-size: 10px; font-weight: 500; opacity: 0.72; }
+.hud-clock-day { font-size: 11px; font-weight: 500; opacity: 0.72; }
 /* The missions' points (js/missions-world.js): the star in taxi yellow, a bump when points come in */
 #btn-missions[hidden] { display: none; }
 #btn-missions .mission-score-star { color: var(--taxi); font-size: 13px; }
@@ -682,12 +697,6 @@ body.show-stats .brand-subtitle { display: block; }
 /* The francs beside the points (js/economy.js) */
 #btn-missions .hud-francs { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--francs); padding-left: 8px; margin-left: 2px; border-left: 1px solid rgba(255, 255, 255, 0.16); }
 #btn-missions .hud-francs[hidden] { display: none; }
-/* (a narrow screen, where the toolbar just fits: the francs under the points, the number alone) */
-@media (max-width: 620px) {
-  #btn-missions:not(.icon-only) { display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-content: center; align-items: center; gap: 0 4px; padding: 0 4px; line-height: 1.1; }
-  #btn-missions .hud-francs { grid-column: 1 / -1; grid-row: 2; padding: 0; margin: 0; border: 0; font-size: 10px; letter-spacing: -0.2px; text-align: center; }
-  #btn-missions .hud-francs-unit { display: none; }
-}
 /* The account button: "Sign in" as a guest, the icon alone once signed in (js/account-ui.js) */
 #btn-account[aria-pressed="true"] .tool-label { display: none; }
 .toolbar-divider {
@@ -705,7 +714,7 @@ body.show-stats .brand-subtitle { display: block; }
   padding: 0 5px;
   border-radius: var(--r-ctl);
   color: var(--text-2);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: .04em;
 }
@@ -816,7 +825,7 @@ body.hud-minimized .icon-show {
 
 .pop-title {
   padding: 9px 10px 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1006,7 +1015,7 @@ a.pop-item { text-decoration: none; }
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   line-height: 1;
   color: #ffffff;
@@ -1097,7 +1106,7 @@ a.pop-item { text-decoration: none; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1119,7 +1128,7 @@ body[data-mode='helicopter'] .gauge-alt {
 }
 
 .gauge-alt-label {
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -1558,7 +1567,7 @@ body[data-mode='helicopter'] .gauge-alt {
 
 .vehicle-swatch {
   background: #f97316;
-  font-size: 6px;
+  font-size: 11px;
   box-shadow: 0 0 0 1.5px #0b0f14;
 }
 
@@ -1717,7 +1726,7 @@ body[data-mode='helicopter'] .gauge-alt {
 }
 .touch-look-hint {
   position: fixed;
-  top: calc(max(var(--edge), env(safe-area-inset-top)) + 120px);
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 58px);
   right: max(var(--edge), env(safe-area-inset-right));
   padding: 4px;
 }
@@ -1777,10 +1786,10 @@ body[data-mode='helicopter'] .gauge-alt {
 .touch-face { display: inline-flex; align-items: center; justify-content: center; font-size: 23px; line-height: 1; }
 .touch-face .icon { width: 24px; height: 24px; }
 .touch-label { font-size: 11px; white-space: nowrap; max-width: 70px; overflow: hidden; text-overflow: ellipsis; }
-.touch-action.is-extra { width: 52px; height: 52px; gap: 0; }
+.touch-action.is-extra { width: 56px; height: 56px; gap: 0; }
 .touch-action.is-extra .touch-face { font-size: 17px; }
 .touch-action.is-extra .touch-face .icon { width: 20px; height: 20px; }
-.touch-action.is-extra .touch-label { font-size: 8px; letter-spacing: -0.1px; max-width: 48px; }
+.touch-action.is-extra .touch-label { max-width: 74px; margin-top: 1px; overflow: visible; letter-spacing: -0.15px; }
 .touch-action.touch-more { order: -5; width: 44px; height: 44px; color: var(--text-2); }
 .touch-action.touch-more.is-open { color: var(--taxi-ink); background: var(--taxi); border-color: var(--taxi); }
 /* A picture as the face (the radio's station logo): it takes the button, the label is left out */
@@ -1794,44 +1803,44 @@ body.touch-enabled .controls-hint,
 body.touch-enabled .radar,
 body.touch-enabled .gauge,
 body.touch-enabled kbd,
-body.touch-enabled .toolbar-divider,
 body.touch-enabled .seg-label { display: none; }
 
-body.touch-enabled .hud-top-right { top: max(var(--edge), env(safe-area-inset-top)); right: max(var(--edge), env(safe-area-inset-right)); }
-body.touch-enabled .toolbar { gap: 2px; padding: 4px; }
+/* The phone's top line (docs/hud-styleguide.md): the clock, or in a mission its strip at the left, the map and the menu;
+   everything else the toolbar has on a wide screen is in the menu (js/hud-dialogs.js setupCompactMenu) */
+.is-compact { --edge: 12px; --bar-h: 48px; --bar-w: 168px; }
+.is-compact:has(#mission-hud) { --bar-w: 96px; }
+.is-compact:has(#mission-hud) #btn-fastforward,
+.is-compact .toolbar :is(#btn-missions, #btn-teleport, #btn-account, .toolbar-divider),
+.is-compact:not(.hud-minimized) #btn-toggle-hud { display: none; }
+.is-compact .tool-btn { min-width: 44px; height: 44px; justify-content: center; }
+.is-compact .toolbar { gap: 1px; padding: 1px; border-radius: 13px; }
+.is-compact .tool-label, .is-compact .toolbar kbd, .is-compact .hud-clock-day { display: none; }
+.is-compact .hud-top-right { top: max(var(--edge), env(safe-area-inset-top)); right: max(var(--edge), env(safe-area-inset-right)); }
+.is-compact .hud-top-left .brand { display: none; }
+.menu-more { display: none; } .is-compact .menu-more { display: block; }
+.menu-more [hidden] { display: none; }
+.menu-more .pop-state { gap: 10px; font-variant-numeric: tabular-nums; } .menu-francs { color: var(--francs); }
+/* (what the cluster still has on a touch screen: the vehicle's condition, once it is damaged) */
+body.touch-enabled .camera-switch { display: none; }
+body.touch-enabled .cluster { width: 96px; }
+body.touch-enabled .cluster:not(:has(.gauge-condition:not([hidden]))) { display: none; }
+
 body.touch-enabled .language-btn { height: 40px; min-width: 40px; }
-body.touch-enabled .hud-top-left .brand { display: none; }
-body.touch-enabled .hud-clock-day { display: none; }
 body.touch-enabled .tool-btn.hud-clock { padding: 0 6px 0 10px; }
 body.touch-enabled .dialog-close { width: 44px; height: 44px; margin: -8px -10px 0 0; }
-body.touch-enabled .tool-btn { min-width: 44px; min-height: 44px; }
-body.touch-enabled .tool-label { display: none; }
 body.touch-enabled .hud-bottom-center { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
 body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px); right: max(var(--edge), env(safe-area-inset-right)); bottom: auto; }
-body.touch-enabled .cluster { width: auto; }
 body.touch-enabled .gauge-condition { margin: 5px 14px -5px; }
-body.touch-enabled .camera-switch { border: 0; }
-body.touch-enabled .camera-switch .icon-btn { width: 44px; height: 44px; }
-/* (three buttons, no name: it is in the popover; the mission strip fits under them) */
-body.touch-enabled .camera-current { flex: none; width: 44px; height: 44px; padding: 0; }
-body.touch-enabled #hud-active-camera { display: none; }
-/* The controls sit right at the bottom; the missions' phone HUDs clear them by --touch-clear (js/missions-golf.js
-   and the others) */
+/* The controls sit right at the bottom; what stands over them clears them by --touch-clear, their height as it is
+   (js/touch-controls.js measure) */
 body.touch-enabled { --touch-clear: 180px; }
 body.touch-enabled .hud-bottom-left { left: max(var(--edge), env(safe-area-inset-left)); bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 168px); max-width: calc(100% - 2 * var(--edge)); }
 body.touch-enabled .fullmap-header { top: max(var(--edge), env(safe-area-inset-top)); left: max(var(--edge), env(safe-area-inset-left)); right: max(var(--edge), env(safe-area-inset-right)); }
 body.touch-enabled .map-controls .icon-btn { width: 44px; height: 44px; }
 body.touch-enabled .pop-item { min-height: 44px; }
 
-@media (max-width: 360px) {
-  body.touch-enabled .toolbar { width: 194px; height: auto; flex-wrap: wrap; justify-content: center; }
-  body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 114px); }
-  .touch-look-hint { top: calc(max(var(--edge), env(safe-area-inset-top)) + 172px); }
-}
-
 @media (max-height: 500px) {
   body.touch-enabled .hud-bottom-left { display: none; }
-  body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 58px); }
   #touch-controls { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
 }
 
@@ -1865,7 +1874,7 @@ body.touch-enabled .pop-item { min-height: 44px; }
   border-radius: var(--r-ctl); background: rgba(255, 255, 255, 0.08); line-height: 1.15; text-align: right; cursor: pointer;
 }
 .mission-wait:hover { background: var(--hover); }
-.mission-wait-when { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+.mission-wait-when { font-size: 11px; color: var(--text-3); white-space: nowrap; }
 .mission-wait-go { font-size: 12px; font-weight: 650; color: var(--text); white-space: nowrap; }
 .mission-prompt-wait { flex: none; margin-left: 10px; font-size: 12px; font-weight: 650; color: var(--text-2); white-space: nowrap; }
 .mission-prompt-wait[hidden] { display: none; }
@@ -1915,15 +1924,7 @@ body.touch-enabled .pop-item { min-height: 44px; }
 /* ------------------------------------------------------------------------------------------------------------------
    Missions (js/missions.js, only with ?mission=<id> in the URL): the panel top centre, the overlays, the crosshair
    ------------------------------------------------------------------------------------------------------------------ */
-.hud-top-center {
-  top: max(var(--edge), env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-}
-
 .mission {
-  width: 290px;
-  max-width: calc(100vw - 2 * var(--edge));
   padding: 8px 11px 9px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1945,15 +1946,6 @@ body.touch-enabled .pop-item { min-height: 44px; }
    the way; js/missions.js sets is-fresh) */
 .mission:is([data-phase="ready"], [data-phase="running"]):not(.is-fresh) .mission-best,
 .mission:is([data-phase="ready"], [data-phase="running"]):not(.is-fresh) .mission-splits { display: none; }
-/* Desktop: at the top left, under the brand, away from the road ahead and from the toolbar */
-@media (min-width: 821px) {
-  .mission-hud.hud-top-center {
-    top: calc(max(var(--edge), env(safe-area-inset-top)) + 60px);
-    left: max(var(--edge), env(safe-area-inset-left));
-    transform: none;
-  }
-}
-
 /* the "Missionen" button: the list, without leaving the page (js/missions-manager.js) */
 .mission { position: relative; }
 .mission-menu {
@@ -1962,7 +1954,7 @@ body.touch-enabled .pop-item { min-height: 44px; }
   border: 0;
   border-radius: 7px;
   font: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   color: var(--text-2);
   background: rgba(255, 255, 255, 0.08);
@@ -1980,7 +1972,7 @@ body.touch-enabled .pop-item { min-height: 44px; }
 .mission-head .mission-kicker { display: none; }
 
 .mission-kicker {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -2000,7 +1992,7 @@ body.touch-enabled .pop-item { min-height: 44px; }
 }
 
 .mission-best {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -2032,7 +2024,7 @@ body.touch-enabled .pop-item { min-height: 44px; }
   flex: none;
   padding: 1px 6px;
   border-radius: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   background: rgba(255, 255, 255, 0.1);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -2380,28 +2372,31 @@ body.touch-enabled .pop-item { min-height: 44px; }
   font-variant-numeric: tabular-nums;
 }
 
-/* Phones: one compact strip under the top bar (time, step, progress, direction); the mission's title, best time,
-   step text, hints and splits stay in the start and finish dialogs */
-@media (max-width: 820px) {
-  .hud-top-center { top: calc(max(var(--edge), env(safe-area-inset-top)) + 120px); }
-  .mission {
-    width: auto; max-width: calc(100vw - 24px);
-    grid-template-columns: auto 1fr auto auto; column-gap: 8px; row-gap: 3px;
-    padding: 5px 10px; font-size: 11px; border-radius: 12px;
-  }
-  .mission .mission-head, .mission .mission-text, .mission .mission-splits { display: none; }
-  .mission > .mission-clock { font-size: 18px; line-height: 1; grid-column: 1; grid-row: 1; }
-  .mission > .mission-step { grid-column: 2; grid-row: 1; min-width: 72px; }
-  .mission-step-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-  .mission-step-n { display: none; }
-  .mission > .mission-nav { grid-column: 3; grid-row: 1; gap: 3px; white-space: nowrap; }
-  .mission-arrow { width: 14px; height: 14px; }
-  .mission-bar { height: 3px; }
-  .mission > .mission-menu { grid-column: 4; grid-row: 1; padding: 4px 7px; font-size: 10px; }
-  /* (the hint stays, on one line: what to do now) */
-  .mission-hint { padding: 2px 7px; font-size: 10.5px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mission-bar:empty, .mission-bar[hidden] { display: none; }
+/* Phones: the strip is the top line's left part, the clock, the step in two lines at most and the way there; a tap opens
+   the missions. The hint stands under it until it has been read (js/missions.js is-read). The title, the best time, the
+   step's text and the splits stay in the start and finish dialogs */
+.is-compact .mission-hud { display: flex; flex-direction: column; gap: 6px; margin-right: calc(var(--bar-w) + 6px); min-height: var(--bar-h); }
+.is-compact.is-short .mission-hud { margin-right: 0; }
+.is-compact .mission {
+  grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 9px; row-gap: 0;
+  min-height: var(--bar-h); padding: 5px 10px; border-radius: 13px; pointer-events: auto; cursor: pointer;
 }
+.is-compact .mission :is(.mission-head, .mission-text, .mission-splits, .mission-step-n, .mission-menu) { display: none; }
+.is-compact .mission > .mission-clock { font-size: 17px; grid-column: 1; grid-row: 1; }
+.is-compact .mission > .mission-step { grid-column: 2; grid-row: 1; align-self: center; min-width: 0; }
+.is-compact .mission-step-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--t-1); line-height: 1.2; text-wrap: balance; hyphens: auto; }
+.is-compact .mission > .mission-nav { grid-column: 3; grid-row: 1; flex-direction: column; gap: 1px; font-size: var(--t-1); white-space: nowrap; }
+.is-compact .mission-arrow { width: 16px; height: 16px; }
+.is-compact .mission > .mission-bar { grid-area: auto; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; }
+.is-compact .mission-bar[hidden], .is-compact .mission-nav[hidden] { display: none; }
+.is-compact .mission > .mission-hint {
+  grid-area: auto; position: absolute; left: 0; top: calc(100% + 6px); width: max-content; max-width: calc(100vw - 2 * var(--edge)); padding: 6px 10px; border-radius: 10px;
+  font-size: var(--t-2); color: var(--text); background: var(--glass-strong); box-shadow: inset 2.5px 0 0 var(--taxi); pointer-events: none;
+}
+.is-compact.is-short .mission > .mission-hint { max-width: 300px; }
+.is-compact .mission > .mission-hint.is-read, .is-compact .mission > .mission-hint[hidden] { display: none; }
+/* (while the hint stands, what comes under the strip makes room for it) */
+.is-compact .mission-hud:has(.mission-hint:not([hidden], .is-read)) { margin-bottom: 38px; }
 /* (during a mission the touch hint gives way to the mission strip) */
 body:has(#mission-hud) .touch-look-hint, body:has(.side-job:not([hidden])) .touch-look-hint { display: none; }
 /* A mission's own controls in charge (a bar, a dartboard, a cockpit: ownControls(run), js/missions.js): no walking
@@ -2473,23 +2468,15 @@ body.hud-minimized .mission-hud { opacity: 1; }
 body.touch-enabled .mission-prompt { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 300px); padding: 12px 18px; }
 
 .mission-waypoint[hidden] { display: none; }
-/* the compass: a round disc with a big needle in it (turned towards the waypoint, js/missions-world.js) and the
-   distance in large figures under it; a tap clears the waypoint. Shown where there is no radar (phones, touch
-   screens); with the radar on screen the needle and the distance are drawn in it (js/nyc-map.js drawRadarCompass) */
+/* the compass: a needle turned towards the waypoint (js/missions-world.js) and the distance, in the top line of a phone;
+   a tap clears the waypoint. With the radar on screen both are drawn in it (js/town-map.js drawRadarCompass) */
 .mission-compass {
-  display: flex; flex-direction: column; align-items: center; gap: 5px;
-  padding: 0; border: 0; background: none; font: inherit; color: var(--text); cursor: pointer; pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
+  display: inline-flex; align-items: center; gap: 7px; min-height: var(--bar-h); padding: 0 14px 0 9px; border-radius: 13px;
+  font: inherit; color: var(--text); cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent;
 }
-.mission-compass-disc {
-  display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.16), 0 6px 18px -8px rgba(0, 0, 0, 0.8);
-}
-.mission-waypoint .mission-arrow { width: 46px; height: 46px; flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
-.mission-waypoint-dist {
-  padding: 2px 9px; border-radius: 999px; background: rgba(10, 12, 15, 0.72);
-  font-size: 19px; font-weight: 800; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums;
-}
+.mission-compass-disc { display: grid; place-items: center; }
+.mission-waypoint .mission-arrow { width: 26px; height: 26px; flex: none; }
+.mission-waypoint-dist { font-size: 17px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .radar-clear {
   position: absolute; top: 7px; left: 7px; z-index: 1;
   width: 22px; height: 22px; padding: 0; border: 0; border-radius: 7px; font: inherit; font-size: 15px; line-height: 1;
@@ -2556,15 +2543,9 @@ body.touch-enabled .mission-prompt { bottom: calc(max(var(--edge), env(safe-area
 /* The open world's money (js/side-income-world.js): the taxi's hail and ride, a find, a fare paid; under the toolbar,
    an arrow towards the passenger or the place */
 .side-job {
-  position: fixed;
-  top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px);
-  left: 50%;
-  z-index: 11;
-  transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: min(calc(100vw - 2 * var(--edge)), 440px);
   padding: 8px 14px 8px 10px;
   border-radius: 12px;
   border: 1px solid rgba(255, 194, 26, 0.45);
@@ -2580,7 +2561,7 @@ body.touch-enabled .mission-prompt { bottom: calc(max(var(--edge), env(safe-area
 .side-job-line { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 3px; font-size: 11.5px; color: var(--text-2); }
 .side-job-line[hidden], .side-job-far[hidden], .side-job-state[hidden] { display: none; }
 /* (at the wheel of the line bus: a fixed width, so that the panel does not jump with every stop's name) */
-.side-job.is-line { width: min(calc(100vw - 2 * var(--edge)), 380px); }
+.side-job.is-line { width: 100%; }
 .is-line .side-job-words { flex: 1; }
 .is-line .side-job-title { flex: 1; font-size: 16px; }
 .is-line .side-job-sub { color: var(--text-2); }
@@ -2636,30 +2617,20 @@ dialog.story-dialog::backdrop { background: rgba(6, 7, 9, 0.5); }
   .home-facts { display: grid; grid-template-columns: 1fr 1fr; }
   .home-facts li { padding: 6px 10px; }
 }
-/* (a narrow screen: under the camera switcher and beside nothing) */
-@media (max-width: 620px) {
-  .side-job { top: calc(max(var(--edge), env(safe-area-inset-top)) + 124px); }
-}
+/* (a phone: the toolbar has the line's right end) */
+.is-compact:not(.is-short) .side-job { margin-right: calc(var(--bar-w) + 6px); }
 
-/* phones: the waypoint under the toolbar and the camera switcher */
-.mission-waypoint.hud-top-center { top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px); }
 .mission-list li { flex-wrap: nowrap; }
 .mission-link { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mission-list-points { display: flex; flex-direction: column; align-items: flex-end; flex: none; white-space: nowrap; }
-.mission-list-points .mission-list-best { font-size: 10.5px; font-weight: 500; }
+.mission-list-points .mission-list-best { font-size: 11px; font-weight: 500; }
 /* a licence's exam passed (js/missions.js, js/missions-progress.js: the paragliding licence) */
-.mission-list-licence { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap;
+.mission-list-licence { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;
   color: var(--taxi-ink); background: var(--taxi); }
 .mission-licence { padding: 8px 10px; border-radius: var(--r-ctl); background: rgba(255, 255, 255, 0.06); flex-direction: column; gap: 2px; }
 .mission-licence strong { font-size: 14px; color: var(--text); }
 .mission-licence strong.mission-new-best { color: var(--taxi); }
 .mission-licence span { font-weight: 500; color: var(--text-3); }
-/* phones and touch screens: the compass at the left under the toolbar, beside the camera switcher */
-@media (max-width: 820px) {
-  .mission-waypoint.hud-top-center { left: max(var(--edge), env(safe-area-inset-left)); transform: none; }
-}
-body.touch-enabled .mission-waypoint.hud-top-center { left: max(var(--edge), env(safe-area-inset-left)); transform: none; }
-
 /* Getting in and out (js/gta.js): the prompt to get in or out above the controls guide (under a mission's start
    prompt); the touch screens' "Get in / Get out" button among the big action buttons, under the right thumb */
 /* the free flight's note (js/paraglide-free.js) above the flight's panel at the bottom */
@@ -2726,7 +2697,7 @@ body.touch-enabled .mission-waypoint.hud-top-center { left: max(var(--edge), env
 .race-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .race-row .race-name { border-left: 3px solid var(--c, #fff); padding-left: 6px; }
 .race-status { font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
-.race-tag { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--taxi); }
+.race-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--taxi); }
 .race-waiting { font-weight: 600; color: var(--text-2); }
 .race-results { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--divider); }
 /* (the standings in the mission's panel: full width under the step, small) */

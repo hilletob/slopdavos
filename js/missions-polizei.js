@@ -9,7 +9,7 @@ import { stepKnock } from './missions-data-feuerwehr.js';
 import { projectRoute, trailAt, trailLength } from './missions-data-wef.js';
 import { CarPool } from './mission-cars.js';
 import { createDog } from './police-dog.js';
-import { Badges, Dressed, blueAction, blueKey, boxAt, chime, handBar, kitStyle, live, makeRoom, patrolCockpit, placeHud, releaseRoom, tone, vertexMat, wrapPi } from './police-kit.js';
+import { Badges, Dressed, blueAction, blueKey, boxAt, chime, handBar, live, makeRoom, patrolCockpit, releaseRoom, tone, vertexMat, wrapPi } from './police-kit.js';
 import { snowHud } from './missions-snowhud.js';
 import { chosenFigure } from './player-figure.js';
 import { msg } from './messages.js';
@@ -55,7 +55,7 @@ const pursuit = {
     w.spikes = new THREE.Mesh(mergeGeometries(parts), vertexMat({ metalness: 0.4, roughness: 0.4 })); w.spikes.castShadow = true; w.spikes.visible = false;
     w.stripe = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10 })); w.stripe.renderOrder = 3; w.stripe.visible = false;
     run.group.add(w.spikes, w.stripe);
-    w.hud = snowHud(run, { gauge: { label: 'His nerves', green: [45, 100], max: 100 } }); placeHud(); w.toast = createToast(run); w.badges = new Badges(run); w.bar = handBar(run);
+    w.hud = snowHud(run, { gauge: { label: 'His nerves', green: [45, 100], max: 100 } }); w.toast = createToast(run); w.badges = new Badges(run); w.bar = handBar(run);
     run.blueLight = true;
     run.actions([blueAction(run, () => run.index < 2)], { replace: false });
   },
@@ -223,7 +223,6 @@ function lureMeshes() {
 
 const trackingDog = {
   setup(run) {
-    kitStyle();
     if (!document.getElementById('pd-css')) { const s = el('style', null, CARD); s.id = 'pd-css'; document.head.append(s); }
     const cm = run.hooks.controllerManager, few = fewer(), ground = (_o, x, z) => cm.getGroundHeight(x, z, 'person'), cast = new Cast(run, 4);
     const w = run.td = {
@@ -257,7 +256,7 @@ const trackingDog = {
     const y = ground(null, TONI.x, TONI.z), log = new THREE.Mesh(mergeGeometries([painted(new THREE.CylinderGeometry(0.21, 0.23, 1.9, 14).rotateZ(Math.PI / 2), 0x5b4330), painted(new THREE.CylinderGeometry(0.212, 0.232, 1.86, 14, 1, false, -0.9, 1.8).rotateX(-Math.PI / 2).rotateZ(Math.PI / 2), 0xf0f4f8).translate(0, 0.02, 0)]), vertexMat({ roughness: 0.95 }));
     log.position.set(TONI.x - Math.sin(TONI.yaw) * 0.12, y + 0.2, TONI.z - Math.cos(TONI.yaw) * 0.12); log.rotation.y = TONI.yaw; log.castShadow = true; run.group.add(log);
     w.stick = new THREE.Mesh(mergeGeometries([painted(new THREE.CylinderGeometry(0.012, 0.01, 0.84, 7).translate(0, 0.42, 0), 0x4a2f1b), painted(new THREE.TorusGeometry(0.045, 0.012, 6, 12, Math.PI).translate(-0.045, 0.84, 0), 0x4a2f1b)]), vertexMat()); run.group.add(w.stick);
-    w.hud = snowHud(run, { gauge: { label: 'Leash', green: [TRACK.good[0], TRACK.good[1]], max: 10 } }); placeHud(); w.badges = new Badges(run); w.toast = createToast(run);
+    w.hud = snowHud(run, { gauge: { label: 'Leash', green: [TRACK.good[0], TRACK.good[1]], max: 10 } }); w.badges = new Badges(run); w.toast = createToast(run);
     const card = el('div', 'panel pd-card'), title = el('h4', null, t('Compare the footprints')), two = el('div', 'pd-two'), mk = (cap) => { const f = el('figure'), c = printCanvas(), k = el('figcaption', null, cap); f.append(c, k); two.append(f); return { c, k }; };
     w.his = mk(t('Toni')); w.this = mk(''); card.append(title, two); document.body.append(card); showPrint(w.his.c, 'toni'); w.card = card; w.cardKind = '';
     w.sayBox = el('div', 'panel pd-say'); w.sayBox.hidden = true; document.body.append(w.sayBox);

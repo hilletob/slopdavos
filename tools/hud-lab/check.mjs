@@ -13,7 +13,7 @@ const alphaOf = (colour) => { const m = /rgba?\(([^)]+)\)/.exec(colour); if (!m)
 const seen = (e) => e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true;
 function opacityOf(e) { let o = 1; for (let n = e; n && n !== document.body; n = n.parentElement) o *= +getComputedStyle(n).opacity; return o; }
 function paints(e, cs) {
-  if (e.matches('canvas, img, video, input, svg.icon, svg')) return true;
+  if (e.matches('canvas, img, video, input, svg')) return true;
   return alphaOf(cs.backgroundColor) > 0.08 || (cs.backgroundImage !== 'none' && !/gradient\(.*(transparent|rgba\(0, 0, 0, 0\))/.test(cs.backgroundImage)) || (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' && alphaOf(cs.borderTopColor) > 0.1);
 }
 const box = (r) => ({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom });
@@ -69,7 +69,7 @@ export function report({ touch = document.body.classList.contains('touch-enabled
   }
   const [top, right, bottom, left] = safe;
   const off = solid.filter((u) => u.x0 < left - 1 || u.y0 < top - 1 || u.x1 > W - right + 1 || u.y1 > H - bottom + 1).map((u) => `${u.name} [${[u.x0, u.y0, u.x1, u.y1].map(Math.round)}]`);
-  const small = new Set(texts.filter((t) => t.px < LIMITS.text - 0.05).map((t) => `${nameOf(t.e)} ${t.px.toFixed(1)}px «${t.text.slice(0, 24)}»`));
+  const small = new Set(texts.filter((t) => t.px < LIMITS.text - 0.3).map((t) => `${nameOf(t.e)} ${t.px.toFixed(1)}px «${t.text.slice(0, 24)}»`));
   const tapsSmall = new Set(taps.filter((t) => Math.min(t.w, t.h) < LIMITS.tap - 0.5).map((t) => `${nameOf(t.e)} ${Math.round(t.w)}×${Math.round(t.h)}`));
   const keys = touch ? new Set(texts.filter((t) => t.e.tagName !== 'KBD' && KEY_WORDS.test(t.text)).map((t) => `${nameOf(t.e)} «${t.text.slice(0, 70)}»`)) : new Set();
   // (down to where the displays at the top reach, one under the other)

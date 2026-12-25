@@ -12,6 +12,7 @@
 // "Swing" for the jump) are followed. The two fixed buttons `up` and `down` feed the controllers' inputs straight (an
 // analog hold like the stick); the others call the register.
 import { MODES } from './vehicle-specs.js';
+import { sizeHud } from './hud-size.js';
 
 const DEAD_ZONE = 0.15;
 const STICK_RADIUS = 50; // (px: the knob's travel from the centre to full strength)
@@ -145,6 +146,7 @@ class TouchControls {
     if (changed) this.reset();
     this.available = available;
     document.body.classList.toggle('touch-enabled', available);
+    sizeHud();
     this.root.hidden = !this.enabled || !available;
     if (changed && typeof this.onAvailabilityChange === 'function') this.onAvailabilityChange(available);
   }
@@ -291,6 +293,15 @@ class TouchControls {
       if (folding && !open) for (const a of wanted.values()) if (!a.primary && folds(a) && a.kind === 'toggle' && a.id !== 'radio' && a.state?.()) { on = true; break; }
       this.more.setAttribute('data-on', String(on));
     }
+    this.measure();
+  }
+
+  /** How high the buttons stand, for what is shown over them (css/hud.css #hud-dock) */
+  measure() {
+    const height = this.rows.primary?.parentNode?.offsetHeight;
+    if (!Number.isFinite(height) || height === this.cleared) return;
+    this.cleared = height;
+    document.body.style?.setProperty?.('--touch-clear', `${height ? height + 6 : 0}px`);
   }
 
   makeButton(a) {

@@ -8,7 +8,7 @@ import { buildStretcher } from './missions-ambulance.js';
 import { stepKnock } from './missions-data-feuerwehr.js';
 import { CarPool, PAINTS } from './mission-cars.js';
 import { createHelmet, createTourer } from './motorbike.js';
-import { Badges, Dressed, blueAction, blueKey, boxAt, chime, closeRoad, coneParts, handBar, honk, live, makeRoom, num, patrolCockpit, placeHud, releaseRoom, tone, triangleParts, vertexMat, whistle, wrapPi } from './police-kit.js';
+import { Badges, Dressed, blueAction, blueKey, boxAt, chime, closeRoad, coneParts, handBar, honk, live, makeRoom, num, patrolCockpit, releaseRoom, tone, triangleParts, vertexMat, whistle, wrapPi } from './police-kit.js';
 import { snowHud } from './missions-snowhud.js';
 import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
@@ -158,8 +158,7 @@ const regaCrash = {
     w.ring = new THREE.Mesh(new THREE.RingGeometry(CRASH.wash - 0.7, CRASH.wash, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10 }));
     w.ring.position.set(P.x, scene.ground(null, P.x, P.z), P.z); w.ring.renderOrder = 3; run.group.add(w.ring);
     drapeRing(w.ring, P.x, w.ring.position.y, P.z, 1, 0.35);
-    w.hud = snowHud(run, { gauge: { label: 'Patient', green: [60, 100], max: 100 } });
-    placeHud(); document.querySelector('.snw.pk-hud .snw-mult')?.remove();
+    w.hud = snowHud(run, { gauge: { label: 'Patient', green: [60, 100], max: 100 }, mult: false });
     w.bar = handBar(run); w.toast = createToast(run); w.badges = new Badges(run);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space' || e.code === 'KeyE') w.key.hold = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.key.hold = w.btn.hold = false; });
@@ -404,7 +403,7 @@ const kapoCrash = {
     for (const m of Object.values(w.held)) { m.visible = false; m.castShadow = true; run.group.add(m); }
     w.ghost = ghost;
     w.rega = createScriptedRega(); run.group.add(run.storage(w.rega));
-    w.hud = snowHud(run); placeHud(); w.toast = createToast(run); w.badges = new Badges(run);
+    w.hud = snowHud(run); w.toast = createToast(run); w.badges = new Badges(run);
     run.blueLight = true;
     run.actions([
       blueAction(run, () => run.index < 2),

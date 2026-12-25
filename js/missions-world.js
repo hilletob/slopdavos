@@ -11,6 +11,7 @@ import { t, setLocalizedText } from './i18n.js';
 import { gameClock } from './game-clock.js';
 import { missionOpen, nightVariantOpen, closedText, nextOpening } from './mission-windows.js';
 import { el } from './dom.js';
+import { place } from './hud-kit.js';
 import { francsText, francsNumber } from './economy.js';
 
 // js/missions-world.js
@@ -761,7 +762,7 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
 
   // (a round compass where there is no radar, phones and touch screens: the needle turns in a disc towards the
   // waypoint, the distance under it; a tap on it clears the waypoint)
-  const way = el('div', 'hud hud-top-center mission-waypoint');
+  const way = el('div', 'mission-waypoint');
   way.hidden = true;
   const wayPanel = el('button', 'mission-compass');
   wayPanel.type = 'button';
@@ -782,22 +783,24 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
   const radar = document.getElementById('minimap-card');
   const radarClear = document.getElementById('minimap-clear');
   way.append(wayPanel);
-  document.body.append(way);
+  place('top', way, 'job');
 
   // (the toolbar's missions button, index.html: shown now that there are missions, the points kept current)
   const score = document.getElementById('btn-missions');
-  const scoreValue = document.getElementById('hud-points');
+  const scoreValue = document.getElementById('hud-points'), menuPoints = document.getElementById('menu-points'), menuButton = document.getElementById('btn-menu');
   if (score) {
     score.hidden = false;
     score.addEventListener('click', () => manager.showList());
   }
-  const renderScore = () => { if (scoreValue) scoreValue.textContent = progress.points.toLocaleString('en-US'); };
+  const renderScore = () => { for (const node of [scoreValue, menuPoints]) if (node) node.textContent = progress.points.toLocaleString('en-US'); };
   renderScore();
 
+  // (a phone's toolbar has no points: they float up from the menu, which has them)
+  const seenOf = (node) => (node?.getClientRects().length ? node : menuButton);
   /** "+250" floating up from the score (and from `anchor`, the finish dialog's medal, when given) */
   function flashPoints(points, anchor = null) {
     if (!(points > 0)) return;
-    for (const target of [score, anchor]) {
+    for (const target of [seenOf(score), anchor]) {
       if (!target?.isConnected) continue;
       const r = target.getBoundingClientRect();
       if (!r.width) continue; // (hidden: the toolbar in the clean view)
@@ -815,13 +818,13 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
 
   // The francs beside the points (js/economy.js): shown once there is a wallet, "+Fr. 240" floating up as they come in
   // (the "Fr." stands in the page beside the number: a narrow screen shows the number alone, css/style.css)
-  const francsValue = document.getElementById('hud-francs'), francsNumberNode = document.getElementById('hud-francs-value');
-  const renderFrancs = () => { if (francsValue && francsNumberNode && wallet) { francsValue.hidden = false; francsNumberNode.textContent = francsNumber(wallet.francs); } };
+  const francsValue = document.getElementById('hud-francs'), francsNumberNode = document.getElementById('hud-francs-value'), menuFrancs = document.getElementById('menu-francs');
+  const renderFrancs = () => { if (francsValue && francsNumberNode && wallet) { francsValue.hidden = false; francsNumberNode.textContent = francsNumber(wallet.francs); } if (menuFrancs && wallet) menuFrancs.textContent = francsText(wallet.francs); };
   renderFrancs();
   wallet?.subscribe(renderFrancs);
   function flashFrancs(francs, anchor = null) {
     if (!(francs > 0)) return;
-    for (const target of [francsValue, anchor]) {
+    for (const target of [seenOf(francsValue), anchor]) {
       if (!target?.isConnected) continue;
       const r = target.getBoundingClientRect();
       if (!r.width) continue; // (hidden: the toolbar in the clean view)

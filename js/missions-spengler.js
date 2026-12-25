@@ -37,7 +37,7 @@ const CSS = `
 .fzt { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
 .fzt-o { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 9px 3px 0; border-radius: 9px; background: rgba(255, 255, 255, 0.1); font-size: 12px; position: relative; overflow: hidden; } .fzt-o[hidden] { display: none; }
 .fzt-n { align-self: stretch; min-width: 34px; margin-bottom: -3px; display: grid; place-items: center; background: var(--c); color: #06121f; font: 900 18px/1 system-ui, sans-serif; }
-.fzt-o > i { position: absolute; left: 34px; right: 0; bottom: 0; height: 4px; transform-origin: left; background: var(--c); } .fzt-o.is-low > i { background: #ff5a48; animation: rsc-blink 0.5s ease-in-out infinite alternate; } .fzt-o.is-now { box-shadow: inset 0 0 0 2px var(--c); }
+.fzt-o > i { position: absolute; left: 34px; right: 0; bottom: 0; height: 4px; transform-origin: left; background: var(--c); } .fzt-o.is-low > i { background: #ff5a48; animation: hud-low 0.5s ease-in-out infinite alternate; } .fzt-o.is-now { box-shadow: inset 0 0 0 2px var(--c); }
 .fzt-things { display: inline-flex; align-items: center; gap: 3px; } .fzt-things svg { width: 22px; height: 22px; display: block; } .fzt-things svg.is-open { opacity: 0.3; filter: grayscale(0.75); }
 .fzt-o small { margin-left: auto; font-size: 11px; font-weight: 700; opacity: 0.8; white-space: nowrap; } .fzt-o.is-ready small { color: #8df0b4; opacity: 1; }
 .fzt-pins { position: fixed; inset: 0; z-index: 11; pointer-events: none; overflow: hidden; font-family: system-ui, sans-serif; }
