@@ -1,19 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { EISSTADION, trackOutline, pointInRing } from './landmark-buildings-data.js';
-import { styleOnce } from './missions-blaulicht.js';
 import { TRACK, RINK, HOCKEY, rinkWorld } from './missions-data-ice.js';
 
 // js/missions-ice.js
 // (hud-kit)
 // What the missions on the ice share (js/missions-skating.js, js/missions-hockey.js, js/missions-zamboni.js): the skater's
 // pose and his blades, the height of the ice, the rink's shape and markings, the stands, the rink's sounds.
-
-/** A display at the foot that is read while the left thumb steers: on a phone held upright over the stick, not under the thumb */
-export function overStick(root) {
-  styleOnce('over-stick', '.is-compact:not(.is-short) .over-stick { margin-bottom: 64px; }');
-  root.classList.add('over-stick');
-}
 
 /** run.hints(list) that keep the jump's entry in the register beside them (and `down`'s): the hints hide the game's own, but
  *  the button is the mission's here, and on a touch screen the texts call Space by its name (js/actions.js keyText) */

@@ -9,7 +9,6 @@ import {
   ESCORT, ESCORT_ROUTE, escortDelay, escortScore, trailAt,
   MARCH, MARCH_ROUTE, MARCH_RHYTHM, MARCH_SLOGANS, RALLY, marchCall, marchChoose, chantQuality, marchScore
 } from './missions-data-wef.js';
-import { overStick } from './missions-ice.js';
 import { pullRoom } from './missions-data-ambulance.js';
 import { VEHICLES } from './missions-kit.js';
 import { blueAction, blueKey, patrolCockpit } from './police-kit.js';
@@ -472,7 +471,7 @@ const wefMarch = {
     ui.lane.append(el('i'), ui.hit);
     for (let i = 0; i < 5; i++) { const u = el('u'); ui.lane.append(u); ui.notes.push(u); }
     ui.beat.append(ui.call, ui.lane);
-    ui.beat.hidden = true; overStick(ui.beat);
+    ui.beat.hidden = true;
     // the police liaison: the word and the three answers
     ui.liaison = speech(run, t('The police liaison'), { tone: 'info' });
     ui.answers = choiceCards(run, { onPick: (choice) => wefMarch.choose(run, choice) });

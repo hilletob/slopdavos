@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
-import { edge, jumpHints, overStick, poseSkater, touchLabel } from './missions-ice.js';
+import { edge, jumpHints, poseSkater, touchLabel } from './missions-ice.js';
 import { hudHush, hudSay, timingBar } from './hud-kit.js';
 import { cheerArms } from './missions-sport.js';
 import {
@@ -250,7 +250,7 @@ const ropePark = {
     rp.helmet.visible = false;
     run.group.add(rp.helmet);
     // at the foot: the two carabiners on a deck, the balance on a crossing
-    rp.bar = timingBar(run); overStick(rp.bar.root);
+    rp.bar = timingBar(run);
     run.cleanups.push(hudHush);
     jumpHints(run, [[['W'], 'walk'], [['A', 'D'], 'balance'], [['Space'], 'clip'], [['S'], 'brake']]);
     cm.personDriver = (dt) => ropePark.drive(run, dt, cm);

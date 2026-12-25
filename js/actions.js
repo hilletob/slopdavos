@@ -187,7 +187,7 @@ export function bindKeyboard(registry, { target = globalThis.window, blocked = (
 }
 
 // --- The keys' names in the texts, for who has no keyboard ------------------------------------------------------------------
-const NAMED = /\b(Space|Leertaste|Shift|Umschalttaste|Enter|Eingabetaste)\b|[[(][A-Z][\])]|\b[A-Z] ?\/ ?[A-Z]\b|^[A-Z]: /;
+const NAMED = /\b(Space|Leertaste|Shift|Umschalttaste|Enter|Eingabetaste)\b|[[(][A-Z][\])]|\b[A-Z] ?\/ ?[A-Z]\b|^[A-Z]: |\b(mit|with) [A-Z]\b/;
 const WORDS = { en: { gas: 'Gas', brake: 'Brake' }, de: { gas: 'Gas', brake: 'Bremse' } };
 /**
  * A text that names keys, for a touch screen: each key becomes the name of the button that does it now («Werfen»), the
@@ -213,8 +213,10 @@ export function keyText(text, { registry = actions, german = false, translate = 
     .replace(/(?:\b(?:[Dd]er|[Dd]ie|the) )?\b(Space|Leertaste)\b/g, () => button('Space') ?? word)
     .replace(/(?:\b(?:[Dd]er|[Dd]ie|the) )?\b(Shift|Umschalttaste)\b/g, () => button('Shift') ?? word)
     .replace(/\b(Enter|Eingabetaste)\b/g, () => button('Enter') ?? word)
+    .replace(/\b(mit|with) ([A-Z])\b(?! ?\/)/g, (all, w, k) => { const v = button(k); return v ? `${w} ${v}` : move(k) ? (pedals && 'WS'.includes(k) ? `${w} ${move(k)}` : german ? `${w} dem Stick` : `${w} the stick`) : all; })
     .replace(/ ?[[(]([A-Z])[\])]/g, (_, k) => { const v = button(k) ?? move(k); return v ? ` (${v})` : ''; })
     .replace(/([[(]?)\b([A-Z]) ?\/ ?([A-Z])\b([\])]?)/g, (all, open, a, b, close) => { const v = move(a) && move(b) ? (german ? 'Stick' : 'stick') : null; return v ? `${open}${v}${close}` : all; })
+    .replace(/\bmit Stick\b/g, 'mit dem Stick').replace(/\bwith stick\b/g, 'with the stick')
     .replace(/\[(«[^»]*»|“[^”]*”|Knopf|button)\]/g, '$1');
 }
 

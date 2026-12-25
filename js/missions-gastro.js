@@ -51,7 +51,6 @@ const STYLE = `
 .gs-oven b u { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px rgba(10, 11, 13, 0.7); } .gs-oven.on b { opacity: 1; }
 .gs-veil { position: fixed; inset: 0; z-index: 9; pointer-events: none; background: radial-gradient(circle at 50% 45%, rgba(120, 10, 20, 0) 42%, rgba(90, 6, 16, 0.8) 100%); } .gs-veil[hidden] { display: none; }
 /* (a phone held across: the game's panel at the foot, between the edges; the room is its own scene) */
-body.gs-indoor.mission-own-controls.is-compact.is-short #hud-dock { bottom: 21px; }
 body.gs-indoor.is-compact.is-short:has(.gs-shop:not([hidden])) #hud-dock { width: 700px; } .is-short .gs-tops { grid-template-columns: repeat(8, minmax(0, 1fr)); } .is-short .gs-board canvas { width: 50px; } .is-short .gs-shop { gap: 5px; }
 body.gs-indoor .gta-prompt, body.gs-indoor .touch-use, body.gs-indoor .mission-prompt, body.gs-indoor .hud-bottom-left, body.gs-indoor .hud-bottom-right { display: none !important; }
 /* (the panel of a room that is not one of the kit's yet: js/missions-victoria.js) */

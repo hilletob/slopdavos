@@ -46,7 +46,6 @@ const STYLE = `
 body.fun-indoor .gta-prompt, body.fun-indoor .touch-use, body.fun-indoor .mission-prompt { display: none !important; }
 body.fun-indoor.is-compact .hud-bottom-right, body.fun-indoor.is-compact .hud-bottom-left { visibility: hidden; }
 /* (a phone held across: between the thumbs at the foot) */
-body.fun-indoor.mission-own-controls.is-compact.is-short #hud-dock { bottom: 21px; }
 `;
 
 function addStyle(run) {

@@ -48,7 +48,6 @@ const STYLE = `
 .is-compact .radar-display { width: 172px; } .is-compact .radar-kmh { font-size: 32px; } .is-compact .radar-kmh.is-error { font-size: 17px; line-height: 2.2; } .is-compact .radar-head { display: none; } .is-compact .radar-lcd { margin-top: 0; }
 .radar-fine .hud-choice-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .radar-fine .hud-pick:last-child { grid-column: span 2; } /* (five answers in two lines) */
 /* (a phone held across: the reading below the sight, between the thumbs) */
-body.mission-own-controls.is-compact.is-short:has(.radar-display:not([hidden])) #hud-dock { bottom: 21px; }
 .radar-scope { position: fixed; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 34vmin, rgba(0, 0, 0, 0.55) 46vmin, rgba(0, 0, 0, 0.85) 70vmin); }
 .radar-scope[hidden], .radar-box[hidden] { display: none; }
 .radar-cross { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 2px solid rgba(255, 59, 47, 0.9); border-radius: 50%; }

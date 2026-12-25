@@ -40,7 +40,6 @@ const STYLE = `
 .samd-wind { display: flex; align-items: center; gap: 6px; font-size: var(--t-2); font-weight: 600; color: var(--text-2); }
 .samd-wind > i { font-style: normal; font-size: var(--t-4); line-height: 1; color: var(--info); } .samd-wind > b { color: var(--text); }
 /* (a phone held across: Mätti between the thumbs, not in the yard) */
-body.mission-own-controls.is-compact.is-short:has(.samd-wind) #hud-dock { bottom: 21px; }
 .hud-tag.samd-bubble { width: max-content; max-width: 200px; white-space: normal; text-align: center; color: #111; background: #fff; }
 `;
 

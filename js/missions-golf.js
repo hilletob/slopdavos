@@ -47,8 +47,7 @@ const STYLE = `
 .is-compact .golf-desk:has(> .golf-report-tip:not(:empty)) > .golf-report-lines { display: none; }
 .golf-wind { display: flex; align-items: center; gap: 6px; font-size: var(--t-1); font-weight: 600; color: var(--text-2); } .golf-wind > b { font-size: var(--t-2); color: var(--text); } .golf-wind svg { width: 18px; height: 18px; fill: var(--info); transition: transform 0.2s; }
 /* (a phone held upright: above the stick; held across: between the thumbs) */
-body.is-compact:not(.is-short) #hud-dock:has(.golf-desk:not([hidden])) { padding-bottom: max(0px, 132px - var(--touch-clear, 0px)); }
-body.mission-own-controls.is-compact.is-short:has(.golf-desk:not([hidden])) #hud-dock { bottom: 21px; } .is-short .golf-clubs > .hud-pick { min-height: 44px; }
+.is-short .golf-clubs > .hud-pick { min-height: 44px; }
 `;
 
 // =====================================================================================================================

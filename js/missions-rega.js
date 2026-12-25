@@ -55,10 +55,6 @@ const CSS = `
 .rg-cards .hud-choice-row { grid-template-columns: 1fr 1fr; } .rg-cards .hud-pick { justify-content: flex-start; }
 .rg-white { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0; }
 .rg-sign { width: 26px; height: 30px; flex: none; }
-/* (a phone held upright: above the stick, whatever buttons there are) */
-body.is-compact:not(.is-short):not(.mission-own-controls) #hud-dock:has(.rg-sight) { padding-bottom: max(0px, 132px - var(--touch-clear, 0px)); }
-/* (a phone held across: between the thumbs) */
-body.mission-own-controls.is-compact.is-short:has(.rg-white) #hud-dock { bottom: 21px; }
 `;
 const put = (run, node) => { document.body.append(node); run.cleanups.push(() => node.remove()); return node; };
 const say = (n, text) => { const v = t(text); if (n.textContent !== v) n.textContent = v; };

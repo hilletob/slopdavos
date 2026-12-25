@@ -6,7 +6,6 @@ import { TYRES, SPIN, CHAINS, CHAIN_STEPS, stepTraction, slopePull, needleAt } f
 import { t } from './i18n.js';
 import { msg } from './messages.js';
 import { dockPanel, timingBar } from './hud-kit.js';
-import { styleOnce } from './missions-blaulicht.js';
 
 // js/missions-winterroad.js
 // (hud-kit)
@@ -154,7 +153,6 @@ function chainLaidGeo() {
 /** The step at hand, in the dock: how far the chain lies out or is tensioned, or the needle over the tyre */
 function chainPanel(run) {
   // (a phone held upright: above the stick)
-  styleOnce('chains-css', 'body.is-compact:not(.is-short) #hud-dock:has(.wr-chain:not([hidden])) { padding-bottom: max(0px, 132px - var(--touch-clear, 0px)); }');
   const work = dockPanel(run, { label: true, rows: [{ id: 'chain', label: 'Chains', tone: 'info' }], hidden: true }), pull = timingBar(run);
   for (const p of [work, pull]) p.root.classList.add('wr-chain');
   return {

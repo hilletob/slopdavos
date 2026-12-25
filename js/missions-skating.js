@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { LAP_LENGTH, TRACK_LANES, trackPoint } from './missions-data-ice.js';
-import { createBlades, overStick, placeBlades, poseSkater, rinkSound, trackIceY } from './missions-ice.js';
+import { createBlades, placeBlades, poseSkater, rinkSound, trackIceY } from './missions-ice.js';
 import { cheerArms } from './missions-sport.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { particles } from './missions-kit.js';
@@ -103,7 +103,7 @@ const speedDuel = {
   display(run) {
     const w = run.skt;
     w.hud = missionPanel(run, { points: false, hidden: true, stats: [{ id: 'lead', label: msg('Lead', 'Vorsprung') }, { id: 'pace', label: 'Speed', unit: 'km/h' }], rows: [{ id: 'legs', label: 'Legs', tone: 'ok' }] });
-    w.bar = timingBar(run); overStick(w.bar.root);
+    w.bar = timingBar(run);
   },
   say(run, text, kind = '', s = 1.6) { run.skt.hud.flash(text, kind, s); },
   reset(run) {

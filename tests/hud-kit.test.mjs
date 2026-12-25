@@ -37,7 +37,8 @@ test('on a touch screen a text names the button that does it, not the key', () =
   assert.equal(keyText('Mit der Leertaste werfen', de), 'Mit «Werfen» werfen');
   assert.equal(keyText('Fräse und Spurgerät runter (T)', de), 'Fräse und Spurgerät runter («Spurgerät»)');
   assert.equal(keyText('Bring them out (E)', { registry }), 'Bring them out', 'a key no button stands for goes');
-  assert.equal(keyText('Lehne dich mit A/D in die Kurve', de), 'Lehne dich mit Stick in die Kurve');
+  assert.equal(keyText('Lehne dich mit A/D in die Kurve', de), 'Lehne dich mit dem Stick in die Kurve');
+  assert.equal(keyText('Bergwärts drehen und mit W wieder hochsteigen', de), 'Bergwärts drehen und mit dem Stick wieder hochsteigen');
   assert.equal(keyText('F: aussteigen', de), 'aussteigen');
   assert.equal(keyText('Bremse (S)', { ...de, pedals: true }), 'Bremse («Bremse»)');
   assert.equal(keyText('Barrel 2 of 6 · 120 m', { registry }), 'Barrel 2 of 6 · 120 m');
