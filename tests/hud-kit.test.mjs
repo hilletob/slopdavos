@@ -52,3 +52,14 @@ test('a mission built from the kit brings no fonts and no safe-area sums of its 
     assert.doesNotMatch(src, /safe-area-inset/, `${f}: a place of the kit (top, dock)`);
   }
 });
+
+test('every mission has a German briefing of its own', async () => {
+  const { loadI18n } = await import('./helpers/dom-stub.mjs');
+  const { t } = await loadI18n(), { MISSIONS } = await import('../js/missions-data.js'), seen = new Map();
+  for (const m of MISSIONS) {
+    const german = t(m.intro);
+    assert.notEqual(german, m.intro, `${m.id}: German`);
+    assert.ok(!seen.has(german), `${m.id} reads like ${seen.get(german)}`);
+    seen.set(german, m.id);
+  }
+});

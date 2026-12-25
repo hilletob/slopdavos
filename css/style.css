@@ -1841,7 +1841,8 @@ body.touch-enabled { --touch-clear: 180px; }
 body.touch-enabled .hud-bottom-left { left: max(var(--edge), env(safe-area-inset-left)); bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 168px); max-width: calc(100% - 2 * var(--edge)); }
 body.touch-enabled .fullmap-header { top: max(var(--edge), env(safe-area-inset-top)); left: max(var(--edge), env(safe-area-inset-left)); right: max(var(--edge), env(safe-area-inset-right)); }
 body.touch-enabled .map-controls .icon-btn { width: 44px; height: 44px; }
-body.touch-enabled .pop-item { min-height: 44px; }
+body.touch-enabled .pop-item, body.touch-enabled .dialog-tab, body.touch-enabled .mission-btn, body.touch-enabled .mission-search { min-height: 44px; }
+body.touch-enabled .mission-list li.mission-row .mission-row-actions .mission-row-btn { min-height: 44px; }
 
 @media (max-height: 500px) {
   body.touch-enabled .hud-bottom-left { display: none; }
@@ -2119,10 +2120,13 @@ body.touch-enabled .pop-item { min-height: 44px; }
   z-index: 40;
   display: grid;
   place-items: center;
-  padding: var(--edge);
+  /* (clear of a phone's notch and home bar) */
+  --over-top: max(var(--edge), env(safe-area-inset-top)); --over-bottom: max(var(--edge), env(safe-area-inset-bottom));
+  padding: var(--over-top) max(var(--edge), env(safe-area-inset-right)) var(--over-bottom) max(var(--edge), env(safe-area-inset-left));
   background: rgba(6, 7, 9, 0.38);
   pointer-events: auto;
 }
+.mission-overlay > .mission-dialog { max-height: calc(100vh - var(--over-top) - var(--over-bottom)); max-height: calc(100dvh - var(--over-top) - var(--over-bottom)); }
 
 .mission-dialog {
   width: 440px;
