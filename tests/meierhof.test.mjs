@@ -130,7 +130,7 @@ test('the building in Node: every vertex finite, five meshes, no colliders of it
   assert.equal(colliders.length, 0);
   assert.equal(group.userData.terrain, 'absolute');
   const names = group.children.map((m) => m.name).sort();
-  assert.deepEqual(names, ['Meierhof decal', 'Meierhof glass', 'Meierhof plaster', 'Meierhof roof', 'Meierhof trim']);
+  assert.deepEqual(names, ['Meierhof decal', 'Meierhof flag', 'Meierhof glass', 'Meierhof plaster', 'Meierhof roof', 'Meierhof trim']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);

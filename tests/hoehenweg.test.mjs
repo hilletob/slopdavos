@@ -69,7 +69,7 @@ test('the building in Node: every vertex finite, every normal of unit length, si
   const scene = new THREE.Scene();
   const { group, colliders } = buildHoehenweg(scene);
   assert.equal(group.userData.terrain, 'absolute');
-  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Höhenweg decal', 'Höhenweg deck', 'Höhenweg glass', 'Höhenweg roof', 'Höhenweg trim', 'Höhenweg walls']);
+  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Höhenweg decal', 'Höhenweg deck', 'Höhenweg flag', 'Höhenweg glass', 'Höhenweg roof', 'Höhenweg trim', 'Höhenweg walls']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position, n = m.geometry.attributes.normal;
     assert.ok(p.count > 0);
@@ -98,11 +98,11 @@ test('on the phone every material is a plain skin or the lettering', async () =>
     const scene = new THREE.Scene();
     const { group } = buildHoehenweg(scene);
     assert.deepEqual(group.children.map((m) => m.name).sort(),
-      ['Höhenweg concrete', 'Höhenweg decal', 'Höhenweg deck', 'Höhenweg glass', 'Höhenweg redclad', 'Höhenweg roof', 'Höhenweg timber', 'Höhenweg trim']);
+      ['Höhenweg concrete', 'Höhenweg decal', 'Höhenweg deck', 'Höhenweg flag', 'Höhenweg glass', 'Höhenweg redclad', 'Höhenweg roof', 'Höhenweg timber', 'Höhenweg trim']);
     for (const m of group.children) {
       const mat = m.material, decal = mat.opacityNode && mat.transparent && !mat.emissiveNode;
       const procedural = mat.colorNode || mat.emissiveNode || mat.roughnessNode || mat.normalNode || mat.positionNode;
-      assert.ok(marked.has(mat) || decal || !procedural, `${m.name}: a full shader on the phone`);
+      assert.ok(marked.has(mat) || decal || m.name.endsWith(' flag') || !procedural, `${m.name}: a full shader on the phone`);
     }
   } finally {
     QUALITY.simpleMaterials = was;

@@ -118,7 +118,7 @@ test('the building in Node: every vertex finite, six meshes, the outlines regist
   assert.equal(colliders.length, 0);
   assert.equal(group.userData.terrain, 'absolute');
   const names = group.children.map((m) => m.name).sort();
-  assert.deepEqual(names, ['Schatzalp decal', 'Schatzalp loggia', 'Schatzalp plaster', 'Schatzalp rail', 'Schatzalp roof', 'Schatzalp trim']);
+  assert.deepEqual(names, ['Schatzalp decal', 'Schatzalp flag', 'Schatzalp loggia', 'Schatzalp plaster', 'Schatzalp rail', 'Schatzalp roof', 'Schatzalp trim']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);
@@ -133,7 +133,7 @@ test('the building in Node: every vertex finite, six meshes, the outlines regist
     const g2 = buildSchatzalp(new THREE.Scene()).group;
     for (const m of g2.children) {
       const mat = m.material;
-      if (m.name.endsWith('decal') || m.name.endsWith('trim')) continue;
+      if (m.name.endsWith('decal') || m.name.endsWith('flag') || m.name.endsWith('trim')) continue;
       assert.ok(!mat.roughnessNode && !mat.normalNode, `${m.name}: a plain skin on the phone`);
     }
   } finally { QUALITY.simpleMaterials = was; }

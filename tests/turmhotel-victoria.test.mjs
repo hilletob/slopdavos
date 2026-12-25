@@ -140,7 +140,7 @@ test('the building in Node: every vertex finite, six meshes, no colliders of its
   assert.equal(colliders.length, 0);
   assert.equal(group.userData.terrain, 'absolute');
   const names = group.children.map((m) => m.name.replace('Turmhotel Victoria ', '')).sort();
-  assert.deepEqual(names, ['decal', 'helm', 'plaster', 'roof', 'tower', 'trim']);
+  assert.deepEqual(names, ['decal', 'flag', 'helm', 'plaster', 'roof', 'tower', 'trim']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);
@@ -181,7 +181,7 @@ test('the phone\'s profile: only SIMPLE_SKINS\' materials, the trim\'s vertex co
       const mat = m.material;
       const decal = mat.opacityNode && mat.transparent && !mat.emissiveNode && !mat.roughnessNode && !mat.normalNode;
       const plain = !mat.colorNode && !mat.emissiveNode && !mat.roughnessNode && !mat.normalNode && !mat.positionNode;
-      assert.ok(mat.userData.simpleSkin || decal || plain, `${m.name}: a full shader on the phone`);
+      assert.ok(mat.userData.simpleSkin || decal || plain || m.name.endsWith(' flag'), `${m.name}: a full shader on the phone`);
     }
     assert.equal(group.children.find((m) => m.name.endsWith('tower')).material.userData.simpleSkin, 'windowed');
   } finally {

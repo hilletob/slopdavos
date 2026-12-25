@@ -11,6 +11,7 @@ import { msg } from './messages.js';
 import { t } from './i18n.js';
 import { hudHush, hudPanel, hudSay, hudTag, missionPanel, setText } from './hud-kit.js';
 import { styleOnce } from './missions-blaulicht.js';
+import { waving } from './flag-wave.js';
 
 // js/missions-golf.js
 // (hud-kit)
@@ -235,7 +236,8 @@ function createFlag() {
   const g = new THREE.Group();
   g.name = 'GolfMissionFlag';
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 8).translate(0, 1.2, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }));
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.55).translate(0.4 + 0.03, 2.4 - 0.275, 0), new THREE.MeshBasicMaterial({ color: 0xff2a1f, side: THREE.DoubleSide, fog: false }));
+  const cloth = new THREE.MeshBasicNodeMaterial({ color: 0xff2a1f, side: THREE.DoubleSide, fog: false });
+  const flag = new THREE.Mesh(waving(new THREE.PlaneGeometry(0.8, 0.55, 8, 1).translate(0.4 + 0.03, 2.4 - 0.275, 0), cloth, 0.03), cloth);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 16, 1, true).translate(0, 0.5, 0),
     new THREE.MeshBasicMaterial({ color: 0xff4a3a, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   beam.renderOrder = 2;

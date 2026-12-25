@@ -470,16 +470,16 @@ function buildFront(B) {
 // The banners on their poles before the front, the flag on the roof
 function buildFlags(B) {
   const F = southFrame(), Bn = E.banners;
-  const twoSided = (G, s0, s1, o, y0, y1, key) => {
-    B.decal(G, s0, s1, o, y0, y1, key);
+  const twoSided = (G, s0, s1, o, y0, y1, key, hang = false) => {
+    B.decal(G, s0, s1, o, y0, y1, key, { fly: 1, hang });
     const back = { a: onWall(G, s1, o), u: [-G.u[0], -G.u[1]], n: [-G.n[0], -G.n[1]], len: s1 - s0 };
-    B.decal(back, 0, s1 - s0, 0.02, y0, y1, key);
+    B.decal(back, 0, s1 - s0, 0.02, y0, y1, key, { fly: -1, hang });
   };
   Bn.at.forEach((s, i) => {
     const g = groundHeight(...onWall(F, s, Bn.out));
     B.box('trim', F, s - 0.05, s + 0.05, Bn.out - 0.05, Bn.out + 0.05, g - 0.3, g + Bn.pole, C.pole);
     B.box('trim', F, s, s + Bn.w + 0.12, Bn.out - 0.02, Bn.out + 0.02, g + Bn.y1 + 0.02, g + Bn.y1 + 0.06, C.pole);
-    twoSided(F, s + 0.08, s + 0.08 + Bn.w, Bn.out, g + Bn.y0, g + Bn.y1, Bn.kinds[i]);
+    twoSided(F, s + 0.08, s + 0.08 + Bn.w, Bn.out, g + Bn.y0, g + Bn.y1, Bn.kinds[i], true);
   });
   const Fl = E.flag, y1 = E.top + Fl.pole;
   B.box('trim', F, Fl.s - 0.05, Fl.s + 0.05, -Fl.in - 0.05, -Fl.in + 0.05, E.top, y1, C.pole);

@@ -178,7 +178,7 @@ test('the hotel in Node: every vertex finite, six meshes, the phone\'s materials
     const { group, colliders } = buildMountainPlaza(scene);
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name).sort();
-    assert.deepEqual(names, ['Mountain Plaza balcony', 'Mountain Plaza decal', 'Mountain Plaza glass', 'Mountain Plaza plaster', 'Mountain Plaza roof', 'Mountain Plaza trim']);
+    assert.deepEqual(names, ['Mountain Plaza balcony', 'Mountain Plaza cloth', 'Mountain Plaza decal', 'Mountain Plaza glass', 'Mountain Plaza plaster', 'Mountain Plaza roof', 'Mountain Plaza trim']);
     let tris = 0;
     for (const m of group.children) {
       const p = m.geometry.attributes.position;
@@ -190,7 +190,7 @@ test('the hotel in Node: every vertex finite, six meshes, the phone\'s materials
         // the phone: SIMPLE_SKINS (no procedural colour but the snow roof's and the windowed bands'), the trim's vertex
         // colours, the decal's texture
         const mat = m.material;
-        assert.ok(!mat.roughnessNode && !mat.normalNode && !mat.positionNode && !mat.metalnessNode, `${m.name}: a short shader`);
+        assert.ok(/ (flag|cloth)$/.test(m.name) || (!mat.roughnessNode && !mat.normalNode && !mat.positionNode && !mat.metalnessNode), `${m.name}: a short shader`);
       }
     }
     assert.ok(tris < 12000, `${tris} triangles`);

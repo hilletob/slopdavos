@@ -301,8 +301,8 @@ function buildLettering(B) {
       B.box('trim', F, s - 0.05, s + 0.05, po - 0.05, po + 0.05, p.top, top, C.pole);
       const [x, z] = onWall(F, s + 0.06, po);
       const front = { a: [x, z], u: F.u, n: F.n }, rear = { a: [x + F.u[0] * 1.6, z + F.u[1] * 1.6], u: [-F.u[0], -F.u[1]], n: [-F.n[0], -F.n[1]] };
-      B.decal(front, 0, 1.6, 0.01, top - 1.7, top - 0.1, 'flag');
-      B.decal(rear, 0, 1.6, 0.01, top - 1.7, top - 0.1, 'flag');
+      B.decal(front, 0, 1.6, 0.01, top - 1.7, top - 0.1, 'flag', { fly: 1 });
+      B.decal(rear, 0, 1.6, 0.01, top - 1.7, top - 0.1, 'flag', { fly: -1 });
     }
   }
   {

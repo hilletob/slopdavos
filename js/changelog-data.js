@@ -7,6 +7,22 @@ export const CHANGELOG = [
     date: '2026-12-25',
     models: [
       {
+        id: 'rope-carriages', shots: ['rope-carriages-jakobshorn'],
+        title: { de: 'Seilbahnen: Das Laufwerk folgt dem Seil', en: 'Cable cars: the carriage follows the rope' },
+        text: {
+          de: 'Die Rollen über der Kabine lagen bisher immer waagrecht, auch wo das Seil steil steigt. Jetzt neigt sich das Laufwerk mit dem Seil, und die Kabine hängt weiter senkrecht darunter. Dasselbe gilt für die Klemmen der Gondeln und Sessel. Ausserdem stehen keine Bäume mehr in den Schneisen der Bahnen.',
+          en: 'The wheels above the cabin used to lie level even where the rope climbs steeply. Now the carriage tilts with the rope while the cabin still hangs plumb below it, and so do the grips of the gondolas and chairs. There are no trees left in the lifts\' lanes either.'
+        }
+      },
+      {
+        id: 'flags-wave',
+        title: { de: 'Fahnen wehen im Wind', en: 'Flags wave in the wind' },
+        text: {
+          de: 'Die Fahnen auf den Häusern, an den Anlässen und in den Missionen waren meist steife Tafeln. Jetzt wehen sie: an ruhigen Tagen leicht, im Gewitter kräftig.',
+          en: 'The flags on the houses, at the events and in the missions were mostly stiff boards. Now they wave: a little on calm days, hard in a thunderstorm.'
+        }
+      },
+      {
         id: 'heli-avalanche', shots: ['heli-avalanche-cloud'],
         title: { de: 'Lawinensprengen mit dem Heli: eine richtige Schneebrettlawine', en: 'Avalanche blasting by helicopter: a proper slab avalanche' },
         text: {

@@ -377,12 +377,19 @@ function buildFlags(B) {
     const s = (x - F.a[0]) * F.u[0] + (z - F.a[1]) * F.u[1], o = (x - F.a[0]) * F.n[0] + (z - F.a[1]) * F.n[1];
     B.box('trim', F, s - 0.04, s + 0.04, o - 0.04, o + 0.04, top, top + Fl.h, C.pole);
     const y1 = top + Fl.h - 0.15, y0 = y1 - 0.95;
-    B.box('trim', F, s + 0.05, s + 1.45, o - 0.015, o + 0.015, y0, y1, colours[i]);
+    // (a face to each side; what is sewn on lies 1 cm before the cloth and swings with it)
+    const cloth = (s0, s1, k, h0, h1, colour) => {
+      for (const [side, a, b] of [[1, s0, s1], [-1, s1, s0]]) {
+        const P = (q, y) => { const [px, pz] = onWall(F, q, o + side * k); return [px, y, pz]; };
+        B.fly(P(a, h0), P(b, h0), P(b, h1), P(a, h1), null, { pole: side, colour, from: s0 - s - 0.05 });
+      }
+    };
+    cloth(s + 0.05, s + 1.45, 0.005, y0, y1, colours[i]);
     if (i === 0) {
       // (the white cross, on both sides of the cloth)
       const m = s + 0.75, h = (y0 + y1) / 2;
-      B.box('trim', F, m - 0.09, m + 0.09, o - 0.025, o + 0.025, h - 0.3, h + 0.3, C.flagWhite);
-      B.box('trim', F, m - 0.3, m + 0.3, o - 0.025, o + 0.025, h - 0.09, h + 0.09, C.flagWhite);
+      cloth(m - 0.09, m + 0.09, 0.02, h - 0.3, h + 0.3, C.flagWhite);
+      cloth(m - 0.3, m + 0.3, 0.02, h - 0.09, h + 0.09, C.flagWhite);
     }
   });
 }

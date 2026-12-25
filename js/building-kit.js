@@ -4,6 +4,7 @@ import { abs, attribute, float, floor, hash, mix, mx_noise_float, positionView, 
 import { cityUniforms } from './tsl-materials.js';
 import { onWall } from './spital-data.js';
 import { QUALITY } from './quality.js';
+import { flagMaterial, flyAt } from './flag-wave.js';
 
 // The scaffolding the buildings rebuilt by hand share (js/spital.js, js/alte-post.js, js/raetia-center.js,
 // js/st-johann.js, js/belvedere.js, js/marienkirche.js; the night's threshold also js/landmark-buildings.js,
@@ -99,9 +100,16 @@ export function decalMaterial(map, { roughness = 0.75, shade = null } = {}) {
   return m;
 }
 
+// The flags' material out of the decals' atlas
+function ofAtlas(decal) {
+  const map = decalAtlases.get(decal), m = flagMaterial(map);
+  decalAtlases.set(m, map);
+  return m;
+}
+
 /** Dispose a streamed building material and its dedicated decal atlas, if any. */
 export function disposeBuildingMaterial(material) {
-  decalAtlases.get(material)?.dispose();
+  decalAtlases.get(material)?.dispose?.();
   material.dispose();
 }
 
@@ -116,7 +124,7 @@ export class Builder {
   }
   bucket(name) {
     let b = this.buckets.get(name);
-    if (!b) this.buckets.set(name, (b = { pos: [], nrm: [], uv: [], half: [], col: [] }));
+    if (!b) this.buckets.set(name, (b = { pos: [], nrm: [], uv: [], half: [], col: [], fly: [] }));
     return b;
   }
   /** a, b, c, d: [x, y, z] round the quad; uvs: [[u, v] × 4]; `half` (the walls' aHalf), `colour` ([r, g, b], the trim) */
@@ -156,13 +164,32 @@ export class Builder {
     face(P(s0, o0, y0), P(s1, o0, y0), P(s1, o1, y0), P(s0, o1, y0), L, D); // the underside
   }
   /** A decal from the atlas on a wall: s0–s1 along it (left to right seen from outside), `o` m before it */
-  decal(F, s0, s1, o, y0, y1, key, { mirror = false } = {}) {
+  /**
+   * A flag's cloth, one face of it (js/flag-wave.js): a, b, c, d and uvs as in quad (a, b its foot); `pole` 1: held along a–d,
+   * −1: along b–c (the back face: it swings with the front one); `hang`: from its top edge. Into the bucket 'flag' (the
+   * decals' atlas), with a `colour` 'cloth'; `from`: how far off the pole it begins (m).
+   */
+  fly(a, b, c, d, uvs, { pole = 1, hang = false, colour = null, from = 0 } = {}) {
+    const name = colour ? 'cloth' : 'flag', w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]);
+    const mid = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k), at = (P, s, t) => mid(mid(P[0], P[1], s), mid(P[3], P[2], s), t);
+    const n = hang ? 2 : Math.max(3, Math.min(8, Math.round(w / 0.2))), m = hang ? Math.max(3, Math.min(14, Math.round(h / 0.35))) : 2;
+    const uv = uvs || [[0, 0], [1, 0], [1, 1], [0, 1]], out = this.bucket(name).fly;
+    for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) {
+      const c4 = [[i, k], [i + 1, k], [i + 1, k + 1], [i, k + 1]].map(([x, y]) => [x / n, y / m]);
+      this.quad(name, ...c4.map(([s, t]) => at([a, b, c, d], s, t)), c4.map(([s, t]) => at(uv, s, t)), { colour });
+      for (const j of [0, 1, 2, 0, 2, 3]) out.push(...flyAt((pole > 0 ? c4[j][0] : 1 - c4[j][0]) + from / w, c4[j][1], w, h, { hang, side: pole }));
+    }
+  }
+  /** `fly`: it is a flag's cloth, held at s0 (1) or at s1 (−1); `hang`: from its top edge (fly) */
+  decal(F, s0, s1, o, y0, y1, key, { mirror = false, fly = 0, hang = false } = {}) {
     const [ax, ay, aw, ah] = this.atlas[key], [W, H] = this.atlasSize;
     const P = (s, y) => { const [x, z] = onWall(F, s, o); return [x, y, z]; };
     let u0 = ax / W, u1 = (ax + aw) / W;
     if (mirror) [u0, u1] = [u1, u0];
     const v0 = 1 - (ay + ah) / H, v1 = 1 - ay / H;
-    this.quad('decal', P(s0, y0), P(s1, y0), P(s1, y1), P(s0, y1), [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+    const corners = [P(s0, y0), P(s1, y0), P(s1, y1), P(s0, y1)], uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    if (fly) this.fly(...corners, uvs, { pole: fly, hang });
+    else this.quad('decal', ...corners, uvs);
   }
   meshes(M) {
     const out = [];
@@ -173,9 +200,10 @@ export class Builder {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
       if ([].concat(this.walls).includes(name)) g.setAttribute('aHalf', new THREE.Float32BufferAttribute(b.half, 1));
       if (b.col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-      const mesh = new THREE.Mesh(g, M[name]);
+      if (b.fly.length) g.setAttribute('aFly', new THREE.Float32BufferAttribute(b.fly, 2));
+      const mesh = new THREE.Mesh(g, M[name] ??= name === 'flag' ? ofAtlas(M.decal) : name === 'cloth' ? flagMaterial() : undefined);
       mesh.name = `${this.name} ${name}`;
-      mesh.castShadow = name !== 'decal';
+      mesh.castShadow = name !== 'decal' && name !== 'flag';
       mesh.receiveShadow = true;
       out.push(mesh);
     }

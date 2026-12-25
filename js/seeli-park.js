@@ -189,10 +189,11 @@ function buildFlags(B) {
     const ux = fz, uz = -fx; // (the sail runs off the pole this way)
     const P = (s, y) => [x + ux * s, g + y, z + uz * s];
     const [y0, y1] = G.sail, w = G.w;
+    const sail = (a, b, c, d, colour) => { B.fly(a, b, c, d, null, { pole: 1, colour }); B.fly(b, a, d, c, null, { pole: -1, colour }); }; // (its two faces)
     // the sail in bands (white, a yellow stripe, the blue foot), its top curving down from the pole's tip
     const bands = [[y0, y0 + 0.9, SEELI.blue], [y0 + 0.9, y0 + 1.05, SEELI.yellow], [y0 + 1.05, y1 - 0.9, SEELI.white]];
-    for (const [a, b, colour] of bands) B.quad('wtrim', P(0.03, a), P(w, a), P(w, b), P(0.03, b), undefined, { colour });
-    B.quad('wtrim', P(0.03, y1 - 0.9), P(w, y1 - 0.9), P(w * 0.8, y1 - 0.2), P(0.03, y1 + 0.15), undefined, { colour: SEELI.white });
+    for (const [a, b, colour] of bands) sail(P(0.03, a), P(w, a), P(w, b), P(0.03, b), colour);
+    sail(P(0.03, y1 - 0.9), P(w, y1 - 0.9), P(w * 0.8, y1 - 0.2), P(0.03, y1 + 0.15), SEELI.white);
   }
 }
 function buildHut(B, colliders) {

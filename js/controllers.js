@@ -33,7 +33,7 @@ import { stepSetter } from './track-setter.js';
 import { inPointRing as pointInRing } from './ring.js';
 import { VEHICLE_SPECS, playerMass, DYNAMICS } from './vehicle-specs.js';
 import { inLake, lakeFrozen } from './davos-lake.js';
-import { stepSpeed, gripFor, crossPull, takeOff, stepTip, tipHeight, stepAxles, casterAngle, AXLES, HOP, DRY_ROAD } from './vehicle-dynamics.js';
+import { stepSpeed, gripFor, crossPull, takeOff, stepTip, tipHeight, tipKickOf, blowOver, digIn, swayed, stepAxles, casterAngle, AXLES, HOP, DRY_ROAD } from './vehicle-dynamics.js';
 
 // js/controllers.js
 // Sculpted, non-blocky GTA 6-style 3D models, animations, and physics controllers
@@ -1635,9 +1635,9 @@ class ThirdPersonControllerManager {
       const kick = Math.min(12, hit.impulse / a.mass);
       carEntity.pitchVel = (carEntity.pitchVel || 0) + (hit.nx * a.sin + hit.nz * a.cos) * kick * 0.16;
       carEntity.rollVel = (carEntity.rollVel || 0) - (hit.nx * a.cos - hit.nz * a.sin) * kick * 0.2;
-      this.tipKick(carEntity, -(hit.nx * a.cos - hit.nz * a.sin) * kick);
+      this.tipKick(carEntity, blowOver(a, hit, kick));
       carEntity.heaveVel = (carEntity.heaveVel || 0) + Math.min(0.7, kick * 0.06);
-      if (hit.speed > 2.2) carEntity.lastCollisionSpark = { x: hit.x, y: 0.56, z: hit.z, nx: hit.nx, nz: hit.nz, speed: hit.speed };
+      if (hit.speed > 2.2) carEntity.lastCollisionSpark = { x: hit.x, y: pos.y + 0.56, z: hit.z, nx: hit.nx, nz: hit.nz, speed: hit.speed };
     }
     this.reportCollision(entity, c, 'building', hit.x, pos.y + 0.56, hit.z, hit.nx, 0, hit.nz, hit.speed, c.loose.mass);
     return true;
@@ -1758,12 +1758,12 @@ class ThirdPersonControllerManager {
           }
           carEntity.pitchVel = (carEntity.pitchVel || 0) + (sinH * nx + cosH * nz) * Math.min(14.0, vn) * 0.16;
           carEntity.rollVel = (carEntity.rollVel || 0) - sideDot * Math.min(14.0, vn) * 0.22;
-          this.tipKick(carEntity, -sideDot * Math.min(14.0, vn));
+          this.tipKick(carEntity, -sideDot * Math.min(14.0, vn) * 0.7); // (a wall is as high as the car: it holds its roof too)
           carEntity.heaveVel = (carEntity.heaveVel || 0) + Math.min(1.4, vn * 0.11);
           if (vn > 2.2) {
             carEntity.lastCollisionSpark = {
               x: pos.x - nx * extX * 0.92,
-              y: 0.56,
+              y: pos.y + 0.56,
               z: pos.z - nz * extZ * 0.92,
               nx,
               nz,
@@ -2341,8 +2341,8 @@ class ThirdPersonControllerManager {
 
   // A blow from the side can throw the car onto two wheels, or over (`push`: m/s, + lifts its left side)
   tipKick(c, push) {
-    if (c !== this.entities.car || !c.tip || c.tip.down || Math.abs(push) < 5) return;
-    c.tip.v += push * 0.17;
+    if (c !== this.entities.car || !c.tip || c.tip.down || Math.abs(push) < 3) return;
+    c.tip.v += push * c.tip.kick;
   }
 
   updateCar(dt) {
@@ -2356,8 +2356,9 @@ class ThirdPersonControllerManager {
     // Off the ground: over a crest (hop), or where a mission has it fly (the quad over its mounds): no drive, no brakes, no steering
     const flying = !!real && (!!c.hop || !!c.airborne);
     // Over its outer wheels, or on its side (js/vehicle-dynamics.js stepTip): there it only slides. (Not the buses: js/vbd.js poses them)
-    const tip = real && c.dynamics !== 'bus' ? c.tip ??= { a: 0, v: 0, down: 0, t: 0 } : c.tip = null;
+    const tip = real && c.dynamics !== 'bus' ? c.tip ??= { a: 0, v: 0, down: 0, t: 0, kick: 0, was: 0 } : c.tip = null;
     const tipHalf = (c.dims?.halfW ?? PARKED_T3.halfW) * 0.9, tipTop = tip ? tipHeight(real.dyn, CAR.wheelbase) : 0;
+    if (tip) tip.kick = tipKickOf(tipTop);
 
     let throttle = 0;
     if (this.keys.forward) throttle = this.keys.forward;
@@ -2429,6 +2430,8 @@ class ThirdPersonControllerManager {
       const slip = worldX * nextCos - worldZ * nextSin + (real && !flying && !lying ? crossPull(real.bank, speed, tyres) * step : 0);
       let correction = Math.max(-grip * step, Math.min(grip * step, -slip * tireResponse));
       if (pushed) correction += (pushed.ay * step - correction) * two;
+      // Sideways off the road: the wheels dig into the meadow, and what stops them does not stop the body over them
+      if (tip && !flying && !lying) correction -= Math.sign(slip) * Math.min(Math.abs(slip), digIn(slip, real.ground) * step);
       c.vx = nextCos * (slip + correction);
       c.vz = -nextSin * (slip + correction);
       c.position.x += (nextSin * c.speed + c.vx) * step;
@@ -2445,7 +2448,7 @@ class ThirdPersonControllerManager {
 
       const targetPitch = -Math.max(-1, Math.min(1, flying ? 0 : (acceleration + down) / CAR.acceleration)) * 0.026;
       const targetRoll = Math.max(-0.09, Math.min(0.09, correction / step * 0.012));
-      if (tip && stepTip(tip, step, flying ? 0 : correction / step, flying ? 0 : real.bank, tipHalf, tipTop, Math.hypot(c.speed, c.vx, c.vz) < 1) === 'over') this.onRollover?.(c, tip.down);
+      if (tip && stepTip(tip, step, flying ? 0 : swayed(tip, correction / step, step, tipHalf, tipTop), flying ? 0 : real.bank, tipHalf, tipTop, Math.hypot(c.speed, c.vx, c.vz) < 1) === 'over') this.onRollover?.(c, tip.down);
       c.pitchVel += ((targetPitch - c.chassisPivot.rotation.x) * 68 - c.pitchVel * 11.2) * step;
       c.rollVel += ((targetRoll - c.chassisPivot.rotation.z) * 68 - c.rollVel * 11.2) * step;
       c.chassisPivot.rotation.x = Math.max(-0.22, Math.min(0.22, c.chassisPivot.rotation.x + c.pitchVel * step));

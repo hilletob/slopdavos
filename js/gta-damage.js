@@ -301,6 +301,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     if (!isWreck(d)) say?.(msg('Over on its side!', 'Umgekippt!'), msg('It is being put back on its wheels', 'Es wird wieder auf die Räder gestellt'), 2600);
   };
   traffic?.setImpactListener?.(impact);
+  traffic?.setBlowListener?.((e, push) => cm.tipKick?.(e, push));
   const touch = { nx: 0, nz: 0, depth: 0 };
   traffic?.setSolid?.((x, z, y = car.position.y) => {
     for (const c of cm.nearColliders(x, z, 1)) if (cm.boxContact(c, x, y, z, 0, 0.35, 0.35, 1.7, touch)) return true;

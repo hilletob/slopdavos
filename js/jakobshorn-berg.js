@@ -320,8 +320,8 @@ function buildMasts(B) {
     B.box('trim', F, -0.04, 0.04, -0.04, 0.04, y1, y1 + 3, C.rail);
     // the flag out from the pole towards the east, both its sides
     const fs = 1.3, front = { a: [m.at[0] + 0.05, m.at[1]], u: [1, 0], n: [0, 1] }, back = { a: [m.at[0] + 0.05 + fs, m.at[1]], u: [-1, 0], n: [0, -1] };
-    B.decal(front, 0, fs, 0.01, y1 + 3 - fs - 0.1, y1 + 2.9, 'flag');
-    B.decal(back, 0, fs, 0.01, y1 + 3 - fs - 0.1, y1 + 2.9, 'flag');
+    B.decal(front, 0, fs, 0.01, y1 + 3 - fs - 0.1, y1 + 2.9, 'flag', { fly: 1 });
+    B.decal(back, 0, fs, 0.01, y1 + 3 - fs - 0.1, y1 + 2.9, 'flag', { fly: -1 });
   }
 }
 

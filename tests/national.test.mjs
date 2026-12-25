@@ -174,7 +174,7 @@ test('the hotel in Node: every vertex finite, six meshes, the phone\'s materials
     assert.equal(colliders.length, 0);
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name).sort();
-    assert.deepEqual(names, ['National decal', 'National glass', 'National loggia', 'National roof', 'National trim', 'National wall']);
+    assert.deepEqual(names, ['National decal', 'National flag', 'National glass', 'National loggia', 'National roof', 'National trim', 'National wall']);
     let tris = 0;
     for (const m of group.children) {
       const p = m.geometry.attributes.position;
@@ -186,7 +186,7 @@ test('the hotel in Node: every vertex finite, six meshes, the phone\'s materials
       for (let i = 0; i < p.array.length; i += 3) assert.ok(Math.hypot(p.array[i] + 797, p.array[i + 2] - 148) < 45, `${m.name}: a vertex at ${p.array[i]}, ${p.array[i + 2]}`);
       if (simple) {
         const mat = m.material;
-        assert.ok(!mat.roughnessNode && !mat.normalNode && !mat.positionNode, `${m.name}: a short shader`);
+        assert.ok(/ (flag|cloth)$/.test(m.name) || (!mat.roughnessNode && !mat.normalNode && !mat.positionNode), `${m.name}: a short shader`);
       }
     }
     assert.ok(tris < 20000, `${tris} triangles`);

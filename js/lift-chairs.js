@@ -51,12 +51,14 @@ export function chairKit(id, near = true) {
     return k;
   }
   // The grip on the rope: its jaw, the spring packs, the guide rollers
-  k.box(0.13, 0.17, 0.52, -0.09, 0.03, 0, STEEL.dark);
-  k.box(0.1, 0.22, 0.2, 0, 0.02, 0, STEEL.galv);
-  for (const z of [-0.19, 0.19]) {
-    k.tube([[-0.18, 0.12, z], [-0.02, 0.12, z]], 0.055, STEEL.galv, { sides, caps: FINE });
-    if (!two) k.wheel([-0.3, 0.06, z], 0.03, 0.075, STEEL.black, { seg: FINE ? 9 : 6 });
-  }
+  k.as(PART.GRIP, () => {
+    k.box(0.13, 0.17, 0.52, -0.09, 0.03, 0, STEEL.dark);
+    k.box(0.1, 0.22, 0.2, 0, 0.02, 0, STEEL.galv);
+    for (const z of [-0.19, 0.19]) {
+      k.tube([[-0.18, 0.12, z], [-0.02, 0.12, z]], 0.055, STEEL.galv, { sides, caps: FINE });
+      if (!two) k.wheel([-0.3, 0.06, z], 0.03, 0.075, STEEL.black, { seg: FINE ? 9 : 6 });
+    }
+  });
   // The hanger: down on the outside past the rollers, then in to the frame's middle
   k.tube([[-0.14, 0.05, 0], [-0.24, -0.12, 0], [-0.25, -0.7, 0], [-0.25, -1.2, 0], [-0.17, -1.56, 0], [0, top + 0.03, 0]], two ? 0.036 : 0.052, s.tube, { sides: sides + 1, smooth: soft });
   // The frame: the cross beam with its number, the tubes round to the bench

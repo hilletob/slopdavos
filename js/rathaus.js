@@ -244,11 +244,11 @@ function cellUV(key, mirror = false) {
   return { u0, u1, v0: 1 - (ay + ah) / H, v1: 1 - ay / H };
 }
 /** A flag hanging from its top edge t0 → t1 ([x, y, z]), `h` down, drawn on both sides */
-function flag(B, t0, t1, h, key) {
+function flag(B, t0, t1, h, key, hang = true) {
   const { u0, u1, v0, v1 } = cellUV(key);
   const b0 = [t0[0], t0[1] - h, t0[2]], b1 = [t1[0], t1[1] - h, t1[2]];
-  B.quad('decal', b0, b1, t1, t0, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
-  B.quad('decal', b1, b0, t0, t1, [[u1, v0], [u0, v0], [u0, v1], [u1, v1]]);
+  B.fly(b0, b1, t1, t0, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], { pole: 1, hang });
+  B.fly(b1, b0, t0, t1, [[u1, v0], [u0, v0], [u0, v1], [u1, v1]], { pole: -1, hang });
 }
 
 let cellNo = 0;
@@ -421,7 +421,7 @@ function buildMasts(B) {
   B.box('trim', wallFrame([px - 0.2, pz], [px + 0.2, pz]), 0, 0.4, -0.2, 0.2, y, y + 0.3, C.mast);
   const front = wallFrame(RATHAUS.fronts.tower.a, RATHAUS.fronts.tower.b), [fw, fh] = P.flag;
   const top = y + P.height - 0.15, t0 = [px, top, pz], t1 = [px + front.u[0] * fw, top, pz + front.u[1] * fw];
-  flag(B, t0, t1, fh, 'flagDavos');
+  flag(B, t0, t1, fh, 'flagDavos', false); // (on the pole: it flies)
   const A = RATHAUS.antenna, [ax, az] = onRoofCorner(A.corner, 'tower', A.inset);
   rod(B, [ax, y - 0.2, az], [ax, y + A.height, az], 0.05, C.mast);
   for (let k = 1; k <= 4; k++) {

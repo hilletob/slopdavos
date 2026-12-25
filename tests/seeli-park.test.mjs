@@ -140,12 +140,13 @@ for (const simple of [false, true]) {
       assert.equal(group.userData.terrain, 'absolute');
       const meshes = [];
       group.traverse((o) => { if (o.isMesh) meshes.push(o); });
-      assert.deepEqual(meshes.map((m) => m.name).sort(), ['SeeliPark glow', 'SeeliPark path', 'SeeliPark trim', 'SeeliPark winter bank', 'SeeliPark winter wtrim']);
+      assert.deepEqual(meshes.map((m) => m.name).sort(), ['SeeliPark glow', 'SeeliPark path', 'SeeliPark trim', 'SeeliPark winter bank', 'SeeliPark winter cloth', 'SeeliPark winter wtrim']);
       for (const m of meshes) {
         const p = m.geometry.attributes.position.array;
         assert.ok(p.length > 0 && p.every(Number.isFinite), `${m.name}: finite`);
         if (m.geometry.attributes.color) assert.equal(m.geometry.attributes.color.count, m.geometry.attributes.position.count, `${m.name}: a colour per vertex`);
         // the phone: a SIMPLE_SKIN or a plain vertex-coloured material, nothing procedural
+        if (m.name.endsWith(' cloth')) continue; // (the flags wave: js/flag-wave.js)
         const mat = m.material, procedural = mat.colorNode || mat.emissiveNode || mat.roughnessNode || mat.normalNode || mat.positionNode;
         if (simple) assert.ok(mat.userData.simpleSkin || (!procedural && mat.vertexColors), `${m.name}: a full shader on the phone`);
       }

@@ -467,8 +467,8 @@ function buildRoof(B) {
   B.box('trim', Fp, -0.05, 0.05, -0.05, 0.05, top - 0.4, y1, C.pole);
   const p = [G.at[0] + u[0] * 0.06, G.at[1] + u[1] * 0.06];
   const front = { a: p, u, n, len: G.w }, back = { a: [p[0] + u[0] * G.w, p[1] + u[1] * G.w], u: [-u[0], -u[1]], n: [-n[0], -n[1]], len: G.w };
-  B.decal(front, 0, G.w, 0.01, y1 - G.w - 0.1, y1 - 0.1, 'flag');
-  B.decal(back, 0, G.w, 0.01, y1 - G.w - 0.1, y1 - 0.1, 'flag');
+  B.decal(front, 0, G.w, 0.01, y1 - G.w - 0.1, y1 - 0.1, 'flag', { fly: 1 });
+  B.decal(back, 0, G.w, 0.01, y1 - G.w - 0.1, y1 - 0.1, 'flag', { fly: -1 });
 }
 
 // The annexes on the north side: their walls, a coping, gravel roofs

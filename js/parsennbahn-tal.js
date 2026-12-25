@@ -526,9 +526,9 @@ function banner(B, F, s, o, foot, head, flag = true) {
   if (!flag) return;
   B.box('trim', F, s, s + w + 0.08, o - 0.025, o + 0.025, head - 0.08, head - 0.03, C.pole);
   const y1 = head - 0.1, y0 = y1 - h, s0 = s + 0.07, s1 = s0 + w;
-  B.decal(F, s0, s1, o, y0, y1, 'flag');
+  B.decal(F, s0, s1, o, y0, y1, 'flag', { fly: 1, hang: true });
   const back = { a: onWall(F, s1, o), u: [-F.u[0], -F.u[1]], n: [-F.n[0], -F.n[1]], len: w };
-  B.decal(back, 0, w, 0, y0, y1, 'flag');
+  B.decal(back, 0, w, 0, y0, y1, 'flag', { fly: -1, hang: true });
 }
 function buildFlags(B) {
   const F = wallFrame(P.shop.a, P.shop.b), E = wallFrame(P.end.a, P.end.b), fl = P.flags;

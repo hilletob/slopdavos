@@ -6,7 +6,7 @@ import { CHAIR_STYLES, SEAT, chairKit, chairStyle, chairWidth, riderKit, tbarKit
 import { CABINS, cabinId, cabinKit } from '../js/lift-cabins.js';
 import { PYLONS, pylonKit, pylonType, trainKit } from '../js/lift-pylons.js';
 import { STATIONS, STATION_H, chairStation, stationStyle } from '../js/lift-stations.js';
-import { LETTERS } from '../js/lift-parts.js';
+import { LETTERS, PART, numberAndTilt } from '../js/lift-parts.js';
 import { carKit } from '../js/funicular-cars.js';
 import { jakobshornValley } from '../js/jakobshornbahn.js';
 
@@ -67,6 +67,19 @@ test('the cabins and the pylons', () => {
     assert.ok(near.triangles + rollers <= 1500 && far.triangles <= 60, `${id}: ${near.triangles} + ${rollers} / ${far.triangles}`);
     assert.ok(box(near).lo[1] < -p.h - 0.5, `${id}: its foot in the ground`);
     sound(near, id); sound(far, id); outward(near, id);
+  }
+});
+
+test('what runs on the rope tilts with it, the hanger under it does not', () => {
+  const parts = (k, part) => { const y = []; for (let i = 0; i < k.count; i++) if (k.look[i * 4 + 3] === part) y.push(k.pos[i * 3 + 1]); return y; };
+  for (const [id, k] of [...Object.keys(CABINS).map((c) => [c, cabinKit(c)]), ...Object.keys(CHAIR_STYLES).map((c) => [c, chairKit(c)])]) {
+    const grip = parts(k, PART.GRIP), hung = parts(k, PART.BODY);
+    assert.ok(grip.length > 50 && Math.min(...grip) > -0.5 && Math.max(...grip) < 0.7, `${id}: the grip on the rope`);
+    assert.ok(Math.min(...hung) < -3, `${id}: the rest hangs`);
+  }
+  for (const [n, a] of [[1, 0], [4, 0.7], [97, -0.9], [312, 1.3]]) {
+    const w = Math.fround(numberAndTilt(n, a));
+    assert.equal(Math.floor(w + 0.01), n); assert.ok(Math.abs((w - Math.floor(w) - 0.5) * 4 - a) < 0.001);
   }
 });
 

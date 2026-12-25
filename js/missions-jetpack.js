@@ -22,6 +22,7 @@ import { drapeRing, RING_DEPTH } from './missions-props.js';
 import { JP, GATES, PAD, START, TOWN_GATES, stepJet, gatePoint, coursePoints, jetWorld } from './missions-data-jetpack.js';
 import { hudSay, missionPanel } from './hud-kit.js';
 import { msg } from './messages.js';
+import { waving } from './flag-wave.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
@@ -116,7 +117,8 @@ function buildPit(x, z, heading) {
   }
   g.add(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.16).translate(1.5, 0.23, 0.5), red)); // a jerrycan
   g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 3.2, 6).translate(-0.7, 1.6, 0.2), new THREE.MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.5, metalness: 0.4 })));
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.02).translate(-0.24, 2.9, 0.2), new THREE.MeshStandardMaterial({ color: 0xff6a1f, roughness: 0.7, side: THREE.DoubleSide })));
+  const cloth = new THREE.MeshStandardNodeMaterial({ color: 0xff6a1f, roughness: 0.7, side: THREE.DoubleSide });
+  g.add(new THREE.Mesh(waving(new THREE.PlaneGeometry(0.9, 0.5, 7, 1).translate(-0.24, 2.9, 0.2), cloth, -0.69), cloth));
   g.position.set(x, groundHeight(x, z), z);
   g.rotation.y = heading;
   return g;

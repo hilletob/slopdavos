@@ -193,7 +193,7 @@ test('the building in Node: every vertex finite, five meshes, no colliders of it
   const { group, colliders } = buildParsennbahnTal(scene);
   assert.equal(colliders.length, 0);
   assert.equal(group.userData.terrain, 'absolute');
-  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Parsennbahn decal', 'Parsennbahn glass', 'Parsennbahn plaster', 'Parsennbahn roof', 'Parsennbahn trim']);
+  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Parsennbahn decal', 'Parsennbahn flag', 'Parsennbahn glass', 'Parsennbahn plaster', 'Parsennbahn roof', 'Parsennbahn trim']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);
@@ -215,7 +215,7 @@ test('the phone\'s profile: plain skins, the decals\' atlas', async () => {
       const mat = m.material, decal = m.name.endsWith('decal');
       // (SIMPLE_SKINS' windowed and glow carry a colour node or an emissive node; the trim none; the decal its texture)
       if (decal) assert.ok(mat.opacityNode && !mat.roughnessNode && !mat.emissiveNode);
-      else assert.ok(!mat.roughnessNode && !mat.normalNode && !mat.positionNode, `${m.name}: a plain skin`);
+      else assert.ok(/ (flag|cloth)$/.test(m.name) || (!mat.roughnessNode && !mat.normalNode && !mat.positionNode), `${m.name}: a plain skin`);
     }
   } finally { QUALITY.simpleMaterials = was; }
 });

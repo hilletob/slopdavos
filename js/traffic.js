@@ -3,6 +3,7 @@ import { buildRoadNetwork } from './road-network.js';
 import { createPedestrianSystem } from './pedestrian-system.js';
 import { HAIRSTYLE, PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
+import { blowOver } from './vehicle-dynamics.js';
 import { createObstacleGrid } from './obstacle-grid.js';
 import { signalPhase, walkSignal } from './city-config.js';
 import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './tsl-materials.js';
@@ -123,6 +124,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   let collisionListener = null;
   const collisionEvent = { a: null, b: null, kind: 'vehicle', x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, speed: 0 };
 
+  let blowListener = null; // (e, push): the player's car struck by the traffic, js/vehicle-dynamics.js blowOver
+  const setBlowListener = (listener) => { blowListener = listener; };
   function setCollisionListener(listener) {
     collisionListener = typeof listener === 'function' ? listener : null;
   }
@@ -325,7 +328,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       sp.y = y + (Math.random() - 0.5) * 0.18;
       sp.z = z + (Math.random() - 0.5) * 0.35;
       sp.vx = nx * outBoost + tx * tanBoost;
-      sp.vy = 2.4 + Math.random() * 5.4;
+      sp.vy = 0.6 + Math.random() * 3.4; // (up to 0.35 m: they fly off the sheet metal, not over the roof)
       sp.vz = nz * outBoost + tz * tanBoost;
       sp.maxLife = 0.28 + Math.random() * 0.24;
       sp.life = sp.maxLife;
@@ -1533,10 +1536,11 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       pe.pitchVel += (hit.nx * a.sin + hit.nz * a.cos) * kick * 0.16;
       pe.rollVel -= (hit.nx * a.cos - hit.nz * a.sin) * kick * 0.2;
       pe.heaveVel += Math.min(0.7, kick * 0.06);
+      blowListener?.(pe, blowOver(a, hit, kick)); // (js/controllers.js tipKick)
     }
     impactSuspension(v, -hit.nx, -hit.nz, hit.impulse / b.mass);
-    if (pe.type !== 'person') reportCollision(pe, v, hit.x, 0.58, hit.z, hit.nx, hit.nz, speed, b.mass);
-    if (speed > 2.2) spawnCollisionSparks(hit.x, 0.58, hit.z, hit.nx, hit.nz, speed);
+    if (pe.type !== 'person') reportCollision(pe, v, hit.x, pe.position.y + 0.58, hit.z, hit.nx, hit.nz, speed, b.mass);
+    if (speed > 2.2) spawnCollisionSparks(hit.x, pe.position.y + 0.58, hit.z, hit.nx, hit.nz, speed);
   }
 
   // Vehicles touching a tram section are pushed clear of it (a tram does not give way)
@@ -1554,7 +1558,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         if (speed <= 0) continue;
         writeTrafficVelocity(v, contactA);
         impactSuspension(v, hit.nx, hit.nz, hit.impulse / contactA.mass);
-        reportCollision(v, b, hit.x, 0.56, hit.z, hit.nx, hit.nz, speed);
+        reportCollision(v, b, hit.x, v.y + 0.56, hit.z, hit.nx, hit.nz, speed);
       }
     }
   }
@@ -1592,7 +1596,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         impactSuspension(v, hit.nx, hit.nz, hit.impulse / contactA.mass);
         impactSuspension(o, -hit.nx, -hit.nz, hit.impulse / contactB.mass);
         reportCollision(v, o, hit.x, 0.56, hit.z, hit.nx, hit.nz, speed);
-        if (speed > 2.2) spawnCollisionSparks(hit.x, 0.56, hit.z, hit.nx, hit.nz, speed);
+        if (speed > 2.2) spawnCollisionSparks(hit.x, v.y + 0.56, hit.z, hit.nx, hit.nz, speed);
         if (o.contactStep !== collisionStep) {
           o.contactStep = collisionStep;
           impacted.push(o);
@@ -2470,6 +2474,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     setClosures,
     setFleet,
     setCollisionListener,
+    setBlowListener,
     setImpactListener(listener) { impactListener = listener; },
     knockOver,
     setSolid(fn) { pedestrianSystem.setSolid(fn); }, // (where nobody can leap to: js/gta-damage.js)

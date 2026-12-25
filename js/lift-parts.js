@@ -13,7 +13,10 @@ import { QUALITY } from './quality.js';
 export const DEG = Math.PI / 180;
 export const KIND = { PLAIN: 0, NIGHT: 1, LAMP: 2, SHEET: 3, SIGN: 4, GROUND: 5, PANES: 6, SNOWED: 7, PLATE: 8, COUNT: 9, CLOTH: 10, STONE: 11, TILES: 12, LIT: 13, LITSHEET: 14 };
 // (what turns on a chair: the bubble and the safety bar about HINGE, by the instance's `pose`)
-export const PART = { BODY: 0, BUBBLE: 1, BAR: 2 };
+// (GRIP: what runs on the rope, a cabin's carriage or a chair's clamp, about the rope itself: it lies along it, the rest hangs plumb)
+export const PART = { BODY: 0, BUBBLE: 1, BAR: 2, GRIP: 3 };
+/** `pose.w`: a vehicle's number and, in its fraction, the grip's tilt (rad, nose up) against the hanger */
+export const numberAndTilt = (number, tilt) => number + 0.5 + Math.max(-1.4, Math.min(1.4, tilt)) / 4;
 
 const _c = new THREE.Color();
 /** A paint: hex colour, roughness, metalness, kind, opacity */
@@ -54,6 +57,9 @@ export class Kit {
     this.uv.push(u, v);
     return this.count - 1;
   }
+
+  /** What `build` adds belongs to `part` (PART) */
+  as(part, build) { const was = this.part; this.part = part; build(); this.part = was; return this; }
 
   /** A flat face through its corners, counter-clockwise from the outside; `at` the corners' [u, v] */
   face(points, m, at = null) {
@@ -344,7 +350,7 @@ const materials = new Map();
 /**
  * The near shapes' material. `glass`: see-through panes (blended, one skin over the other in the order of the index:
  * the panes come last); `poses`: a chair's or cabin's instance with `pose` (cos and sin of its yaw, how far its bubble is
- * up, a number): js/lift-lines.js; `plates`: the pylons, `pose.w` the number on the plate; `stone`: the masonry and the
+ * up, numberAndTilt()): js/lift-lines.js; `plates`: the pylons, `pose.w` the number on the plate; `stone`: the masonry and the
  * big sheets too (the buildings); `sheet` { key, map() }: another canvas for the lettering
  */
 export function liftMaterial({ glass = false, poses = false, plates = false, stone = false, sheet = null } = {}) {
@@ -376,13 +382,14 @@ export function liftMaterial({ glass = false, poses = false, plates = false, sto
   base = mix(base, SNOW, is(KIND.GROUND).mul(winter));
   base = mix(base, SNOW, is(KIND.SNOWED).mul(winter).mul(0.92));
   // lettering over the face's own colour
+  const number = poses ? attribute('pose', 'vec4').w.add(0.01).floor() : null;
   const plateUv = plates ? at.add(vec4(attribute('pose', 'vec4').w.mod(8).mul(51 / SIZE), attribute('pose', 'vec4').w.div(8).floor().mul(-48 / SIZE), 0, 0).xy) : at;
-  const countUv = poses ? at.add(vec4(attribute('pose', 'vec4').w.sub(1).mul(48 / SIZE), 0, 0, 0).xy) : at;
+  const countUv = poses ? at.add(vec4(number.sub(1).mul(48 / SIZE), 0, 0, 0).xy) : at;
   const ink = texture(sheet ? sheet.map() : lettering(), plates ? mix(at, plateUv, is(KIND.PLATE)) : poses ? mix(at, countUv, is(KIND.COUNT)) : at), sign = is(KIND.SIGN).max(plates ? is(KIND.PLATE) : 0).max(poses ? is(KIND.COUNT) : 0);
   base = mix(base, ink.rgb.div(ink.a.max(0.02)), sign.mul(ink.a));
   // the riders' jackets, trousers and helmets, by their number (the paint's red: which of the three)
   if (poses) {
-    const n = attribute('pose', 'vec4').w, h = fract(n.mul(0.618).add(t.x.mul(t.x).mul(2.7))), v = fract(n.mul(0.377).add(t.x.mul(3.1)));
+    const n = number, h = fract(n.mul(0.618).add(t.x.mul(t.x).mul(2.7))), v = fract(n.mul(0.377).add(t.x.mul(3.1)));
     const hue = h.add(vec3(0, 0.33, 0.67)).mul(6.283).cos().mul(0.5).add(0.5).pow(1.6);
     base = mix(base, mix(vec3(0.03, 0.034, 0.042), mix(hue, vec3(hue.dot(vec3(0.33))), 0.38).mul(0.42).add(0.02), step(0.45, v)), is(KIND.CLOTH));
   }
@@ -398,8 +405,9 @@ export function liftMaterial({ glass = false, poses = false, plates = false, sto
   if (poses) {
     // (the group stands at the origin, so the instances' yaw is all it takes to turn the parts' own shift into the world)
     const pose = attribute('pose', 'vec4'), part = look.w.mul(255), p = attribute('position', 'vec3');
-    const moves = smoothstep(0.5, 0.6, part), a = pose.z.mul(mix(HINGE.open, HINGE.bar, step(1.5, part))).mul(moves);
-    const c = a.cos(), s = a.sin(), y = p.y.sub(HINGE.y), z = p.z.sub(HINGE.z);
+    const grip = step(2.5, part), swings = pose.z.mul(mix(HINGE.open, HINGE.bar, step(1.5, part))), tilt = fract(pose.w).sub(0.5).mul(4);
+    const a = mix(swings, tilt, grip).mul(smoothstep(0.5, 0.6, part));
+    const c = a.cos(), s = a.sin(), y = p.y.sub(mix(HINGE.y, 0, grip)), z = p.z.sub(mix(HINGE.z, 0, grip));
     const dy = y.mul(c).add(z.mul(s)).sub(y), dz = z.mul(c).sub(y.mul(s)).sub(z);
     m.positionNode = positionLocal.add(vec3(pose.y.mul(dz), dy, pose.x.mul(dz)));
   }

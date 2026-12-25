@@ -593,8 +593,8 @@ function buildFlag(B) {
   B.box('trim', F, -0.07, 0.07, -0.07, 0.07, y - 0.3, top, C.pole);
   B.box('trim', F, 0, Fl.w + 0.1, -0.03, 0.03, top - 0.35, top - 0.29, C.pole);
   const front = { a: [Fl.x, Fl.z + 0.08], u: [0, 1], n: [-1, 0] }, back = { a: [Fl.x, Fl.z + 0.08 + Fl.w], u: [0, -1], n: [1, 0] };
-  B.decal(front, 0, Fl.w, 0.02, top - 0.35 - Fl.h, top - 0.35, 'flag');
-  B.decal(back, 0, Fl.w, 0.02, top - 0.35 - Fl.h, top - 0.35, 'flag', { mirror: true });
+  B.decal(front, 0, Fl.w, 0.02, top - 0.35 - Fl.h, top - 0.35, 'flag', { fly: 1, hang: true });
+  B.decal(back, 0, Fl.w, 0.02, top - 0.35 - Fl.h, top - 0.35, 'flag', { mirror: true, fly: -1, hang: true });
 }
 
 // The low front: its glazed door in the middle of its road front

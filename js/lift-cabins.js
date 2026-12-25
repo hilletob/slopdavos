@@ -1,4 +1,4 @@
-import { KIND, Kit, STEEL, paint } from './lift-parts.js';
+import { KIND, Kit, PART, STEEL, paint } from './lift-parts.js';
 import { QUALITY } from './quality.js';
 
 // js/lift-cabins.js
@@ -57,11 +57,13 @@ function gondola(s, near) {
     return k;
   }
   // The grip, the hanger outside past the rollers and in over the roof, its post
-  k.box(0.15, 0.2, 0.6, -0.1, 0.03, 0, STEEL.dark);
-  for (const z of [-0.22, 0.22]) {
-    k.tube([[-0.24, 0.14, z], [-0.02, 0.14, z]], 0.06, STEEL.galv, { sides: 6, caps: FINE });
-    k.wheel([-0.34, 0.08, z], 0.03, 0.085, STEEL.black, { seg: FINE ? 9 : 6 });
-  }
+  k.as(PART.GRIP, () => {
+    k.box(0.15, 0.2, 0.6, -0.1, 0.03, 0, STEEL.dark);
+    for (const z of [-0.22, 0.22]) {
+      k.tube([[-0.24, 0.14, z], [-0.02, 0.14, z]], 0.06, STEEL.galv, { sides: 6, caps: FINE });
+      k.wheel([-0.34, 0.08, z], 0.03, 0.085, STEEL.black, { seg: FINE ? 9 : 6 });
+    }
+  });
   k.tube([[-0.16, 0.05, 0], [-0.34, -0.2, 0], [-0.36, -0.9, 0], [-0.33, -1.3, 0], [-0.16, -1.62, 0], [0.16, -1.74, 0]], 0.055, STEEL.galv, { sides: 6, smooth: FINE ? 2 : 1, caps: true });
   k.bar([0.05, -1.66, 0], [0.05, roof + 0.02, 0], 0.1, 0.13, STEEL.galv);
   k.box(0.7, 0.07, 0.24, 0, roof + 0.05, 0, STEEL.dark);
@@ -141,15 +143,18 @@ function tram(s, near) {
     const P = [q(0.82, 0.04), q(0.995, 0.04), q(0.995, 0.97), q(0.88, 0.97)], o = Math.sign(a[0]) * 0.012;
     k.face(P.map((p) => [p[0] + o, p[1], p[2]]), s.end);
   }
-  // The carriage on the two track ropes: its beam, the running wheels, the grip of the haul rope; the hanger
+  // The carriage on the two track ropes, tilted along them (PART.GRIP): its beam, the running wheels, the grip of the haul rope;
+  // the axle and the hanger, which hangs plumb from it
   const len = big ? 3.6 : 1.8, steel = STEEL.galv;
-  for (const x of [-0.35, 0.35]) {
-    k.box(0.1, 0.3, len, x * 0.62, -0.02, 0, s.carriage);
-    const n = big ? 8 : 4;
-    for (let i = 0; i < n; i++) k.wheel([x, 0.16, ((i + 0.5) / n - 0.5) * len], 0.05, 0.16, STEEL.dark, { seg: FINE ? 9 : 6 });
-  }
+  k.as(PART.GRIP, () => {
+    for (const x of [-0.35, 0.35]) {
+      k.box(0.1, 0.3, len, x * 0.62, -0.02, 0, s.carriage);
+      const n = big ? 8 : 4;
+      for (let i = 0; i < n; i++) k.wheel([x, 0.16, ((i + 0.5) / n - 0.5) * len], 0.05, 0.16, STEEL.dark, { seg: FINE ? 9 : 6 });
+    }
+    k.box(0.55, 0.32, 0.7, 0, 0.35, len * 0.36, steel);
+  });
   k.box(0.9, 0.24, 0.5, 0, -0.06, 0, steel);
-  k.box(0.55, 0.32, 0.7, 0, 0.35, len * 0.36, steel);
   if (s.arms === 'lattice') {
     // the pyramid of tubes: four legs from the carriage to the roof, braced
     const X = w * 0.32, Z = l * 0.22, legs = [[-1, 1], [1, 1], [1, -1], [-1, -1]], p = (i, t) => { const [a, b] = legs[i % 4]; return [a * (0.14 + (X - 0.14) * t), -0.2 + (roof + 0.2) * t, b * (0.32 + (Z - 0.32) * t)]; };
@@ -198,7 +203,7 @@ function jakobshorn(s, near) {
     box([floor, X - 0.1, Z - 0.2], [band, X, Z], redBand); box([band, X, Z], [roof - 0.15, X - 0.1, Z - rake], paint(0x1d242b, 0.12, 0.3));
     k.face([[-X + 0.1, roof - 0.15, Z - rake], [X - 0.1, roof - 0.15, Z - rake], [X - 0.1, roof - 0.15, -Z + rake], [-X + 0.1, roof - 0.15, -Z + rake]], gloss);
     k.bar([off, 0, 0], [off, -hang * 0.42, 0], 0.4, 0.55, STEEL.white); k.bar([off, -hang * 0.42, 0], [0, roof, 0], 0.4, 0.6, STEEL.black);
-    k.box(0.7, 0.4, l * 0.5, 0, -0.1, 0, STEEL.dark, { skip: 'fk' });
+    k.box(0.7, 0.4, 1.2, 0, -0.1, 0, STEEL.dark, { skip: 'fk' }); // (short: the far shape is all one piece, its carriage does not tilt)
     return k;
   }
   const L = [[roof, X - 0.45, Z - rake - 0.42, 0.3], [roof - 0.09, X - 0.2, Z - rake - 0.12, 0.36], [roof - 0.32, X - 0.05, Z - rake + 0.05, 0.36], [band, X, Z - 0.02, 0.34], [floor + 0.2, X - 0.02, Z, 0.34], [floor, X - 0.2, Z - 0.24, 0.3]], R = L.map(ring), panes = [];
@@ -234,11 +239,13 @@ function jakobshorn(s, near) {
   // The carriage: eight pairs of wheels on the two track ropes under a grey hood, the arm's head at its side
   const len = l * 0.55;
   k.box(Math.abs(off) + 0.2, 0.42, 0.8, off / 2, 0.25, 0, STEEL.white);
-  for (const x of [-0.35, 0.35]) {
-    k.box(0.12, 0.24, len, x * 0.6, 0.12, 0, STEEL.dark); k.box(0.34, 0.1, len + 0.3, x, 0.42, 0, STEEL.galv);
-    for (let i = 0; i < 8; i++) k.wheel([x, 0.17, ((i + 0.5) / 8 - 0.5) * len], 0.055, 0.17, STEEL.black, { seg: FINE ? 9 : 6, side: STEEL.grate });
-  }
-  k.box(0.3, 0.3, len * 0.8, 0, -0.18, 0, STEEL.dark);
+  k.as(PART.GRIP, () => { // (tilted along the ropes, the arm plumb)
+    for (const x of [-0.35, 0.35]) {
+      k.box(0.12, 0.24, len, x * 0.6, 0.12, 0, STEEL.dark); k.box(0.34, 0.1, len + 0.3, x, 0.42, 0, STEEL.galv);
+      for (let i = 0; i < 8; i++) k.wheel([x, 0.17, ((i + 0.5) / 8 - 0.5) * len], 0.055, 0.17, STEEL.black, { seg: FINE ? 9 : 6, side: STEEL.grate });
+    }
+    k.box(0.3, 0.3, len * 0.8, 0, -0.18, 0, STEEL.dark);
+  });
   for (const q of panes) k.face(q, { ...glass(0x1a2128, 0.6), k: KIND.PANES }, LIT); // (lit from inside at night)
   // The red rising along the sides, the name on all four, the number on the ends
   const on = (j, a, b, y0, y1, low = 4) => { const A = R[low][j], B = R[low][(j + 1) % 12], C = R[2][j], D = R[2][(j + 1) % 12], P = (u, v) => lerp(lerp(A, B, u), lerp(C, D, u), v); return [P(a, y0), P(b, y0), P(b, y1), P(a, y1)]; };

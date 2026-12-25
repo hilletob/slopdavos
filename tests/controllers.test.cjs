@@ -294,6 +294,25 @@ function carVelocity(car) {
   return [Math.sin(car.heading) * car.speed + car.vx, Math.cos(car.heading) * car.speed + car.vz];
 }
 
+// The open world's forces (freePhysics): the T3 from 80 km/h, the ground under it `ground(t)`
+function slide(ground, { handbrake = false } = {}) {
+  const { groundOf } = require('../js/vehicle-dynamics.js');
+  const h = carDynamicsHarness({ speed: 22, dynamics: 't3' });
+  let t = 0, over = 0;
+  h.controller.freePhysics = () => true;
+  h.controller.slopeHeight = () => 0;
+  h.controller.groundUnder = (x, z, out) => groundOf(ground(t), {}, out);
+  h.controller.onRollover = () => { over++; };
+  h.controller.keys.left = true;
+  for (; t < 4; t += 1 / 60) { h.controller.handbrakeOn = handbrake && t > 0.3 && t < 2; h.controller.updateCar(1 / 60); }
+  return over;
+}
+test('a van stays on its wheels in a bend and in a slide on the road, thrown sideways into the meadow it goes over', () => {
+  assert.equal(slide(() => 'road'), 0);
+  assert.equal(slide(() => 'road', { handbrake: true }), 0);
+  assert.equal(slide((t) => (t > 1 ? 'grass' : 'road'), { handbrake: true }), 1);
+});
+
 test('car accelerates gradually to full speed and preserves coasting and braking', () => {
   const acceleration = carDynamicsHarness();
   acceleration.controller.keys.forward = true;

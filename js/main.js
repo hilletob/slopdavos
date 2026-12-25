@@ -5,7 +5,7 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { createPostProcessing } from './post-processing.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { getLocationLabel, isTypingInField, ROADS, TOWN_LANDMARKS, TELEPORT_LOCATIONS } from './city-config.js';
-import { buildCityGrid } from './city-grid.js';
+import { buildCityGrid, parkTreeSites } from './city-grid.js';
 import { buildLandmarks } from './landmarks.js';
 import { buildCityBlocks } from './buildings.js';
 import { streamSwissBuildings } from './swissbuildings3d.js';
@@ -314,6 +314,7 @@ import { buildWefPursuit } from './wef-pursuit-world.js';
 import { EVENT_SETS } from './event-sets.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { missionClockTime } from './mission-windows.js';
+import { stepFlags } from './flag-wave.js';
 import { buildFastForward } from './fast-forward.js';
 import { presetMinute, createSample, sampleDay, skiersOut, wearHoursAt } from './day-cycle.js';
 import { groomMap } from './groom-map.js';
@@ -890,6 +891,7 @@ async function initApp() {
   const rhb = skipped('rhb') ? noVehicles() : buildRhB(scene);
   buildTunnels(scene);
   const bergbahnen = skipped('bergbahnen') ? { update: NOOP } : buildBergbahnen(scene); // Parsennbahn, Schatzalpbahn, Jakobshornbahn and the ski lifts
+  if (parkTreeSites) console.info('[lifts] trees cleared from their lanes', JSON.stringify(bergbahnen.clearTrees?.(parkTreeSites) || {}));
   if (!skipped('details')) buildAirObstacles(scene); // the power lines, material cables and masts of the BAZL's obstacle register
   const vbd = skipped('traffic') ? noVehicles() : buildVBD(scene); // the Verkehrsbetrieb Davos buses on their lines
   const levelCrossings = skipped('rhb') ? noVehicles() : buildLevelCrossings(scene, rhb); // booms and flashing lights where roads cross the RhB
@@ -1854,6 +1856,7 @@ async function initApp() {
     if (streetDetails.update) streetDetails.update(cameraSystem.camera);
     lightingSystem.update(cameraSystem.currentPos);
     snowfall.update(cameraSystem.camera);
+    stepFlags(dt, weatherNow.wind); // the flags wave (js/flag-wave.js)
     rainfall.update(cameraSystem.camera);
     lightning.update(realDt, cameraSystem.camera);
     skiBodies.update(dt); // whom the skiers give way to: the player, the vehicles standing about

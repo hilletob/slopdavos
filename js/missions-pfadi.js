@@ -8,6 +8,7 @@ import { msg } from './messages.js';
 import {
   PFADI, PFADI_PLACES, PFADI_STEPS, trailMarks, stepCamp, stepPhase, needle
 } from './missions-data-pfadi.js';
+import { waving } from './flag-wave.js';
 
 // js/missions-pfadi.js
 // (hud-kit)
@@ -403,7 +404,8 @@ function buildFlag(run) {
   const img = new Image();
   img.onload = () => { x.drawImage(img, 68, 36, 120, 120); tex.needsUpdate = true; };
   img.src = run.def.logo;
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46, 8, 1).translate(0.33, 1.8, 0), new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.9, side: THREE.DoubleSide }));
+  const cloth = new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.9, side: THREE.DoubleSide });
+  const flag = new THREE.Mesh(waving(new THREE.PlaneGeometry(0.62, 0.46, 8, 1).translate(0.33, 1.8, 0), cloth, 0.02), cloth);
   flag.castShadow = true;
   g.add(pole, flag);
   run.group.add(g);

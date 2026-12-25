@@ -15,6 +15,7 @@ import { DRIFT } from './missions-data-sledge.js';
 import { styleOnce } from './missions-blaulicht.js';
 import { dockPanel, hudSay } from './hud-kit.js';
 import { msg } from './messages.js';
+import { waving } from './flag-wave.js';
 
 // js/missions-fondue.js
 // (hud-kit)
@@ -119,7 +120,7 @@ function buildKongress(run) {
     const fy = surfaceHeight(x, z);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 3.6, 6).translate(0, 1.8, 0), poleMat);
     pole.position.set(x, fy, z);
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 2.6).translate(0.42, 2.2, 0), clothMat);
+    const cloth = new THREE.Mesh(waving(new THREE.PlaneGeometry(0.8, 2.6, 6, 1).translate(0.42, 2.2, 0), clothMat, 0.02), clothMat);
     cloth.position.set(x, fy, z);
     cloth.rotation.y = yaw;
     g.add(pole, cloth);
@@ -307,7 +308,7 @@ function buildSnow(run, course, height) {
   run.group.add(run1);
   const flagMat = new THREE.MeshBasicNodeMaterial({ color: 0xff7a1a, side: THREE.DoubleSide });
   const poleMat = new THREE.MeshStandardNodeMaterial({ color: 0x2a2d33, roughness: 0.6 });
-  const pole = new THREE.CylinderGeometry(0.03, 0.03, 1.8, 5).translate(0, 0.9, 0), cloth = new THREE.PlaneGeometry(0.5, 0.34).translate(0.27, 1.6, 0);
+  const pole = new THREE.CylinderGeometry(0.03, 0.03, 1.8, 5).translate(0, 0.9, 0), cloth = waving(new THREE.PlaneGeometry(0.5, 0.34, 5, 1).translate(0.27, 1.6, 0), flagMat, 0.02);
   const trunkGeo = new THREE.CylinderGeometry(0.1, 0.16, 1.2, 6).translate(0, 0.6, 0), coneGeo = new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0);
   const barkMat = new THREE.MeshStandardNodeMaterial({ color: 0x4a3222, roughness: 0.9 });
   const needleMat = new THREE.MeshStandardNodeMaterial({ color: 0x1f3d26, roughness: 0.85 }), needleMat2 = new THREE.MeshStandardNodeMaterial({ color: 0x24462b, roughness: 0.85 });

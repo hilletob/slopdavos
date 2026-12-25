@@ -240,8 +240,8 @@ function flag(B, D, x, z, y0, y1, key) {
   B.box('trim', F, 0.96, 1.04, -0.04, 0.04, y0, y1, C.pole);
   B.box('trim', F, 0.93, 1.07, -0.07, 0.07, y1, y1 + 0.12, C.pole);
   const fw = 1.3, fh = key === 'flag' ? 1.3 : 0.87;
-  D.push([wallFrame([x, z], [x + 1, z]), 0.05, 0.05 + fw, 0.01, y1 - fh - 0.05, y1 - 0.05, key]);
-  D.push([wallFrame([x, z], [x - 1, z]), -0.05 - fw, -0.05, 0.01, y1 - fh - 0.05, y1 - 0.05, key]);
+  D.push([wallFrame([x, z], [x + 1, z]), 0.05, 0.05 + fw, 0.01, y1 - fh - 0.05, y1 - 0.05, key, { fly: 1 }]);
+  D.push([wallFrame([x, z], [x - 1, z]), -0.05 - fw, -0.05, 0.01, y1 - fh - 0.05, y1 - 0.05, key, { fly: -1 }]);
 }
 
 // The tower: its wall round from the base to its top (uv: metres round it, metres up from its floor), the cornice, the
@@ -335,7 +335,7 @@ export function buildTurmhotelVictoria(scene) {
   const O = TURMHOTEL_VICTORIA.oval, half = (O.w / 2 / T.r) * (180 / Math.PI);
   towerDecal(B, O.bearing + half, O.bearing - half, O.y0, O.y1, 'oval');
   towerDecal(B, TURMHOTEL_VICTORIA.stuebli.to, TURMHOTEL_VICTORIA.stuebli.from, TURMHOTEL_VICTORIA.stuebli.y0, TURMHOTEL_VICTORIA.stuebli.y1, 'stuebli');
-  for (const [F, s0, s1, o, y0, y1, key] of D) B.decal(F, s0, s1, o, y0, y1, key);
+  for (const [F, s0, s1, o, y0, y1, key, how] of D) B.decal(F, s0, s1, o, y0, y1, key, how);
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);

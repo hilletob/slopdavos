@@ -170,8 +170,8 @@ function buildTower(B) {
   // the flag out from the pole towards the valley's wind (along the west face), both its sides
   const [px, pz] = onWall(W, F.s + 0.06, -1.0);
   const front = { a: [px, pz], u: W.u, n: W.n }, back = { a: [px + W.u[0] * F.w, pz + W.u[1] * F.w], u: [-W.u[0], -W.u[1]], n: [-W.n[0], -W.n[1]] };
-  B.decal(front, 0, F.w, 0.01, y1 - F.w - 0.1, y1 - 0.1, 'flag');
-  B.decal(back, 0, F.w, 0.01, y1 - F.w - 0.1, y1 - 0.1, 'flag');
+  B.decal(front, 0, F.w, 0.01, y1 - F.w - 0.1, y1 - 0.1, 'flag', { fly: 1 });
+  B.decal(back, 0, F.w, 0.01, y1 - F.w - 0.1, y1 - 0.1, 'flag', { fly: -1 });
 }
 
 // The north wing's closed wall on the yard: the name, two windows under the roof

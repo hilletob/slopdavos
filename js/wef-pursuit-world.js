@@ -129,7 +129,7 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
       if (h.speed < 1.2 || quiet > 0) continue;
       quiet = 0.35; // (one thud and one dent a push; their bumpers are soft: no wreck out of a chase)
       controllers.reportCollision(e, h.cop, 'traffic', h.x, e.position.y + 0.56, h.z, h.nx, 0, h.nz, h.speed * 0.6, h.cop.mass);
-      if (h.speed > 2.5) e.lastCollisionSpark = { x: h.x, y: 0.56, z: h.z, nx: h.nx, nz: h.nz, speed: h.speed };
+      if (h.speed > 2.5) e.lastCollisionSpark = { x: h.x, y: e.position.y + 0.56, z: h.z, nx: h.nx, nz: h.nz, speed: h.speed };
     }
   }
 

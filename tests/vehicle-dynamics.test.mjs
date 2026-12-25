@@ -1,7 +1,7 @@
 // The forces on the open world's vehicles (js/vehicle-dynamics.js): the slope, the ground, the engine
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { stepSpeed, groundOf, gripFor, crossPull, DRY_ROAD, takeOff, HOP, stepTip, tipHeight, TIP } from '../js/vehicle-dynamics.js';
+import { stepSpeed, groundOf, gripFor, crossPull, DRY_ROAD, takeOff, HOP, stepTip, tipHeight, TIP, tipKickOf, blowOver, digIn, swayed } from '../js/vehicle-dynamics.js';
 import { DYNAMICS, TRAFFIC_MASS, dynamicsKind } from '../js/vehicle-specs.js';
 
 const T3 = { speed: 36, reverseSpeed: 10.5, brake: 9, coast: 0.6, grip: 9.5 };
@@ -139,4 +139,34 @@ test('on its side it lies a moment and stands up again', () => {
   assert.deepEqual(said, ['over', 'up']);
   assert.equal(tip.a, 0);
   assert.ok(TIP.side > 1.4);
+});
+
+test('tipping: sliding sideways the wheels dig into a meadow, not into a road or ice, less into snow', () => {
+  const on = (surface, how) => digIn(10, groundOf(surface, how));
+  assert.equal(on('road'), 0);
+  assert.equal(on('ice'), 0);
+  assert.equal(digIn(3, groundOf('grass')), 0, 'a slow slide');
+  assert.ok(on('grass') > 12 && on('gravel') < on('grass') && on('grass', { winter: true }) < on('grass'));
+  assert.equal(digIn(-10, groundOf('grass')), on('grass'), 'to either side');
+});
+test('tipping: the steering thrown over swings the body on top of the pull, a steady bend does not', () => {
+  const tip = {};
+  let steady = 0;
+  for (let i = 0; i < 120; i++) steady = swayed(tip, 8, 1 / 120, 0.84, 0.74);
+  assert.equal(steady, 8);
+  assert.ok(swayed(tip, -8, 1 / 120, 0.84, 0.74) < -12);
+  for (let i = 0; i < 240; i++) steady = swayed(tip, -8, 1 / 120, 0.84, 0.74);
+  assert.equal(steady, -8, 'over once it leans the other way');
+});
+test('tipping: a hard blow in the flank throws the van over, away from the blow; a bump does not, nor one from behind', () => {
+  const van = { x: 0, z: 0, sin: 0, cos: 1, halfW: 0.93 }, kick = tipKickOf(tipHeight(DYNAMICS.t3, 2.46));
+  // (struck on its right side, pushed to the left: +x)
+  const flank = (dv) => blowOver(van, { x: -0.93, z: 0, nx: 1, nz: 0 }, dv);
+  assert.ok(flank(10) < 0, 'its right side comes up');
+  assert.ok(tipping('t3', 2.46, 0.93, 0, { kick: Math.abs(flank(10)) * kick }).over);
+  assert.ok(!tipping('t3', 2.46, 0.93, 0, { kick: Math.abs(flank(5)) * kick }).over);
+  assert.equal(Math.abs(blowOver(van, { x: 0.5, z: -2.3, nx: 0, nz: 1 }, 12)), 0, 'from behind');
+  assert.equal(Math.abs(blowOver(van, { x: 0, z: 2.3, nx: 0, nz: -1 }, 12)), 0, 'square on');
+  assert.ok(blowOver(van, { x: 0.8, z: 2.3, nx: 0, nz: -1 }, 12) > 4, 'the left front corner: the left side climbs up');
+  assert.ok(tipKickOf(0.45) < kick, 'a low car less');
 });

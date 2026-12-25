@@ -12,6 +12,7 @@ import {
   createRider, stepRider, riderSpeed, travelHeading, SKI_PARAMS, BOARD_PARAMS, SNOW_GRAVITY, deepSnowAt,
   bigAirProfile, bigAirU, recordBigAirJump, BIG_AIR_JUMPS, MTB_CRASH_MS, MTB_SKID, SNOW_TEXT
 } from './missions-data-snow.js';
+import { waving } from './flag-wave.js';
 
 // js/missions-snow.js
 // (hud-kit)
@@ -225,8 +226,9 @@ function buildSlalomCourse(run, state) {
   // the poles: 1.8 m, a little flag on each
   const poleGeo = new THREE.CylinderGeometry(0.03, 0.034, 1.9, 6).translate(0, 0.95, 0);
   const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshStandardNodeMaterial({ roughness: 0.45 }), n);
-  const flagGeo = new THREE.PlaneGeometry(0.8, 0.55).translate(0.42, 1.55, 0);
-  const flags = new THREE.InstancedMesh(flagGeo, new THREE.MeshStandardNodeMaterial({ roughness: 0.7, side: THREE.DoubleSide }), n);
+  const cloth = new THREE.MeshStandardNodeMaterial({ roughness: 0.7, side: THREE.DoubleSide });
+  const flagGeo = waving(new THREE.PlaneGeometry(0.8, 0.55, 6, 1).translate(0.42, 1.55, 0), cloth, 0.02);
+  const flags = new THREE.InstancedMesh(flagGeo, cloth, n);
   let k = 0;
   for (const g of gates) {
     for (const side of [1, -1]) {

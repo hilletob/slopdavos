@@ -477,5 +477,5 @@ export function buildBergbahnen(scene) {
   group.userData.colliders = ropeways.colliders;
   group.userData.stats = { funiculars: BERGBAHNEN.funiculars.length, ropeways: BERGBAHNEN.ropeways.length };
   group.userData.funiculars = updateFuniculars.lines.map((l) => ({ label: l.f.label, run: l.run, length: l.paths[0].len - l.trainLength - 0.6 }));
-  return { group, colliders: ropeways.colliders, setSkiers: ropeways.setSkiers, onLeave: ropeways.onLeave, update(dt, focus = null) { dt = Math.min(dt, 0.1); updateFuniculars(dt, focus); ropeways.update(dt, focus); } };
+  return { group, colliders: ropeways.colliders, setSkiers: ropeways.setSkiers, onLeave: ropeways.onLeave, clearTrees: ropeways.clearTrees, update(dt, focus = null) { dt = Math.min(dt, 0.1); updateFuniculars(dt, focus); ropeways.update(dt, focus); } };
 }

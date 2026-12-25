@@ -131,7 +131,7 @@ export function takeOff(speed, behind, here, ahead) {
 
 // Tipping: the share of the still sum's hold a body on springs has, how steep a cross slope counts at most (left standing on one it
 // does not fall over), the angle at which it lies on its side, how long it lies there and how long it takes back onto its wheels (s)
-export const TIP = { firm: 0.85, bank: 0.55, side: 1.5, lies: 1.3, up: 0.9 };
+export const TIP = { firm: 0.85, bank: 0.55, moving: 0.7, side: 1.5, lies: 1.3, up: 0.9 };
 /** The height of `dyn`'s centre of gravity (m) over a wheelbase; a quad's rider leans into the bend */
 export const tipHeight = (dyn, wheelbase) => Math.max(0.3, (dyn.lean ?? dyn.cg) * wheelbase);
 /**
@@ -149,7 +149,7 @@ export function stepTip(tip, dt, pull, bank, half, height, still) {
     tip.a = tip.v = tip.down = tip.t = 0;
     return 'up';
   }
-  const slope = Math.atan(clamp(bank, -TIP.bank, TIP.bank)), out = pull * Math.cos(slope) + G * Math.sin(slope);
+  const most = still ? TIP.bank : TIP.moving, slope = Math.atan(clamp(bank, -most, most)), out = pull * Math.cos(slope) + G * Math.sin(slope);
   const s = tip.a ? Math.sign(tip.a) : tip.v ? Math.sign(tip.v) : Math.sign(out);
   if (!s) return null;
   const r = Math.hypot(half, height), at = Math.atan2(height, half) + Math.abs(tip.a);
@@ -162,6 +162,36 @@ export function stepTip(tip, dt, pull, bank, half, height, still) {
   if (Math.abs(a) < TIP.side) return null;
   tip.a = s * TIP.side; tip.v = 0; tip.down = s; tip.t = 0;
   return 'over';
+}
+
+// What throws a vehicle over in earnest is seldom the bend alone, on a dry road its tyres slide first. It is:
+/**
+ * - the meadow beside the road, into which its wheels dig when it slides sideways: what they brake its slide (`slip`, m/s) with
+ *   on top of the tyres (m/s²). Nothing on a road and on ice, less in snow and on gravel than in a meadow.
+ */
+export function digIn(slip, ground) {
+  if (ground.paved || ground.roll < 0.05) return 0;
+  return Math.min(16, Math.max(0, Math.abs(slip) - 3.5) * 2.4) * Math.min(1, ground.roll * 2) * (ground.mu < 0.45 ? 0.6 : 1);
+}
+/**
+ * - the swing from one side to the other, the steering thrown over: the body on its springs comes over from the one side while the
+ *   tyres already push to the other. `pull` with it, `tip.was` the pull it still leans to; the taller, the more.
+ */
+export function swayed(tip, pull, dt, half, height) {
+  tip.was = (tip.was || 0) + (pull - (tip.was || 0)) * (1 - Math.exp(-dt / 0.4));
+  return pull * tip.was < 0 ? pull - tip.was * 1.1 * Math.min(1, height / half) : pull;
+}
+/** - a blow: how fast (rad/s) one of 1 m/s across tips it, by the height of its centre of gravity */
+export const tipKickOf = (height) => 0.26 * clamp(height / 0.74, 0.8, 1.2);
+/**
+ * The blow of a collision as js/controllers.js tipKick takes it (m/s, + lifts the left side): struck in the flank by `kick` m/s it
+ * goes over away from the blow; with one front wheel onto the other vehicle, that side climbs up it. `a` the vehicle (x, z, sin, cos,
+ * halfW), `hit` the contact (js/vehicle-physics.js: the point x, z, the normal nx, nz towards the vehicle)
+ */
+export function blowOver(a, hit, kick) {
+  const across = hit.nx * a.cos - hit.nz * a.sin, along = -(hit.nx * a.sin + hit.nz * a.cos);
+  const off = clamp(((hit.x - a.x) * a.cos - (hit.z - a.z) * a.sin) / a.halfW, -1, 1), corner = Math.max(0, Math.abs(off) - 0.35) / 0.65;
+  return -across * kick + Math.max(0, along) * Math.sign(off) * corner * Math.max(0, kick - 4) * 1.3;
 }
 
 /**

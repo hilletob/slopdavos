@@ -195,7 +195,7 @@ test('the building in Node: every vertex finite, six meshes, simple skins on the
     const { group, colliders } = built;
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name).sort();
-    assert.deepEqual(names, ['Hotel Seebüel decal', 'Hotel Seebüel glass', 'Hotel Seebüel plaster', 'Hotel Seebüel roof', 'Hotel Seebüel timber', 'Hotel Seebüel trim']);
+    assert.deepEqual(names, ['Hotel Seebüel decal', 'Hotel Seebüel flag', 'Hotel Seebüel glass', 'Hotel Seebüel plaster', 'Hotel Seebüel roof', 'Hotel Seebüel timber', 'Hotel Seebüel trim']);
     let tris = 0;
     for (const m of group.children) {
       const p = m.geometry.attributes.position;
@@ -205,7 +205,7 @@ test('the building in Node: every vertex finite, six meshes, simple skins on the
       for (let i = 1; i < p.array.length; i += 3) assert.ok(p.array[i] > 7.5 && p.array[i] < 34, `${m.name}: a height of ${p.array[i]}`);
       if (/plaster|timber|trim/.test(m.name)) assert.equal(m.geometry.attributes.color.count, p.count, `${m.name}: a colour per vertex`);
       // the phone: every material one of SIMPLE_SKINS' but the trim's vertex colours and the decal
-      if (simple && !/trim|decal/.test(m.name)) assert.ok(made.has(m.material), `${m.name}: a simple skin on the phone`);
+      if (simple && !/trim|decal|flag/.test(m.name)) assert.ok(made.has(m.material), `${m.name}: a simple skin on the phone`);
     }
     assert.ok(tris < 11000, `${tris} triangles`);
     if (simple) continue;

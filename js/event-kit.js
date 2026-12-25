@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, float, mix, positionLocal, sin, texture, time, uv, vec3 } from 'three/tsl';
+import { attribute, float, mix, positionLocal, texture, uv, vec2, vec3 } from 'three/tsl';
 import { nightGlow } from './building-kit.js';
+import { flagOffset, flagShade } from './flag-wave.js';
 import { crowdMeshes, somebody } from './event-crowd.js';
 import { LivePeople } from './event-people.js';
 import { QUALITY } from './quality.js';
@@ -31,8 +32,8 @@ function vertexMaterial(cloth) {
   m.colorNode = colour;
   m.emissiveNode = colour.mul(mix(vec3(1, 0.82, 0.6), vec3(1), always.clamp(0, 1))).mul(night.mul(1.5).add(always.mul(1.2)));
   if (cloth) {
-    const t = time.mul(4.2).add(positionLocal.x.mul(1.7)).add(positionLocal.z.mul(1.3));
-    m.positionNode = positionLocal.add(vec3(sin(t).mul(0.16), sin(t.mul(0.7)).mul(0.05), sin(t.add(1.1)).mul(0.16)).mul(fx.y));
+    const fly = vec2(fx.y, fx.y.mul(fx.y));
+    m.positionNode = positionLocal.add(flagOffset(fly)); m.colorNode = colour.mul(flagShade(fly));
   }
   return m;
 }
@@ -178,6 +179,9 @@ export class EventSet {
     m.colorNode = t.rgb;
     m.emissiveNode = t.rgb.mul(fx.x.clamp(0, 1).mul(nightGlow()).mul(1.2).add(fx.x.sub(1).clamp(0, 8).mul(1.1)).add(float(0.02)));
     m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1;
+    // (the flags among them wave, js/flag-wave.js: aFx.y m from the pole; a sign's is 0)
+    const out = attribute('aFx', 'vec2').y, fly = vec2(out, out.mul(out));
+    m.positionNode = positionLocal.add(flagOffset(fly)); m.colorNode = m.colorNode.mul(flagShade(fly));
     // (a picture out of a file, `art.when()`: drawn again once it has come)
     let gone = false;
     const late = A.draws.filter((d) => d.art.when);
@@ -392,8 +396,8 @@ export function walk(line, step, fn) {
 export function flag(f, art, { pole = 6, w = 1.8, h = 1.2, banner = false } = {}) {
   f.cyl(0.05, 0.03, pole, 0, 0, 0, 0xdfe3e5, { seg: 8 });
   f.ball(0.06, 0, pole, 0, 0xd8b13c, { seg: 6, rings: 4 });
-  if (typeof art === 'number') f.put(new THREE.PlaneGeometry(w, h, 6, 2).translate(w / 2, 0, 0), art, 0.04, pole - h / 2 - 0.1, 0, { bucket: 'cloth', wave: (x) => x / w });
-  else { const cell = f.set.art(art, w, h); for (const s of [0, Math.PI]) { const g = new THREE.PlaneGeometry(w, h); g.userData.cell = cell; f.put(g, 0xffffff, 0.04 + w / 2, pole - h / 2 - 0.1, s ? -0.01 : 0.01, { yaw: s, bucket: 'sign', glow: 0.1 }); } if (banner) f.rod([0, pole - 0.08, 0], [w, pole - 0.08, 0], 0.02, ALU); }
+  if (typeof art === 'number') f.put(new THREE.PlaneGeometry(w, h, 6, 2).translate(w / 2, 0, 0), art, 0.04, pole - h / 2 - 0.1, 0, { bucket: 'cloth', wave: (x) => x });
+  else { const cell = f.set.art(art, w, h); for (const s of [0, Math.PI]) { const g = new THREE.PlaneGeometry(w, h, 6, 1); g.userData.cell = cell; f.put(g, 0xffffff, 0.04 + w / 2, pole - h / 2 - 0.1, s ? -0.01 : 0.01, { yaw: s, bucket: 'sign', glow: 0.1, wave: (x) => (s ? x - w / 2 : x + w / 2) }); } if (banner) f.rod([0, pole - 0.08, 0], [w, pole - 0.08, 0], 0.02, ALU); }
   return f;
 }
 

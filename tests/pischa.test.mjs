@@ -128,7 +128,7 @@ test('the kiosk in Node: five meshes, every vertex finite, js/buildings.js leave
   assert.ok(LANDMARK_SOURCE_EXCLUSIONS.has(PISCHA.osm));
   assert.ok(!LANDMARK_SOURCE_EXCLUSIONS.has(PISCHA.neighbour) && !SURVEYED_FOOTPRINTS.has(PISCHA.osm));
   assert.equal(group.userData.terrain, 'absolute');
-  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Pischa decal', 'Pischa glass', 'Pischa roof', 'Pischa timber', 'Pischa trim']);
+  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Pischa decal', 'Pischa flag', 'Pischa glass', 'Pischa roof', 'Pischa timber', 'Pischa trim']);
   const { floor } = floorOf(groundHeight);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
@@ -159,7 +159,7 @@ test('the phone\'s profile: only SIMPLE_SKINS\' materials, the vertex-coloured t
     const mat = m.material;
     const decal = mat.opacityNode && mat.transparent && !mat.emissiveNode && !mat.roughnessNode;
     const plainish = !mat.roughnessNode && !mat.normalNode && !mat.positionNode;
-    assert.ok(decal || plainish, `${m.name}: a full shader on the phone`);
+    assert.ok(decal || plainish || m.name.endsWith(' flag'), `${m.name}: a full shader on the phone`);
     // (SIMPLE_SKINS' colour nodes read the material's colour; no procedural walls)
     if (m.name === 'Pischa timber') assert.ok(!mat.colorNode, 'plain timber');
   }

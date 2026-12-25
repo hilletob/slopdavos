@@ -183,7 +183,7 @@ function trafficHarness(vehicles) {
   const context = { ...physics, ...require('../js/vehicle-specs.js'), vehicles, contactA: {}, contactB: {}, vehicleHit: {}, impacted: [], collisionStep: 0,
     clamp: (value, lo, hi) => Math.max(lo, Math.min(hi, value)),
     shove(v, dx, dz) { v.x += dx; v.z += dz; },
-    reportCollision() {}, spawnCollisionSparks() {}, changeLanes() {},
+    reportCollision() {}, spawnCollisionSparks() {}, blowListener: null, ...require('../js/vehicle-dynamics.js'), changeLanes() {},
     accelerate(v) { v.acc = -3; }, enter() {}, leave() {} };
   for (const name of ['readTrafficBody', 'writeTrafficVelocity', 'impactSuspension', 'collideWithPlayer', 'collideTraffic', 'drive']) {
     const source = trafficSource.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))?.[0];
@@ -297,4 +297,17 @@ test('knocked traffic closes a gap before transferring longitudinal momentum', (
       assert.ok(cars[1].speed > 3, `${gap} m gap at ${hz} Hz transferred momentum`);
     }
   }
+});
+
+test('the sparks of a collision fly at the car, whatever its height over the sea; a blow in the flank is handed on', () => {
+  const traffic = trafficCar(4.2), h = trafficHarness([traffic]), seen = [], blows = [];
+  Object.assign(h, { spawnCollisionSparks: (x, y) => seen.push(y), blowListener: (e, push) => blows.push(push) });
+  const car = { type: 'car', position: { x: 0, y: -3.4, z: 0 }, heading: Math.PI / 2, speed: 0,
+    prevX: 0, prevZ: 0, vx: 0, vz: 14, angularVel: 0, pitchVel: 0, rollVel: 0, heaveVel: 0 };
+  h.player = { entity: car, halfW: 2.06, halfL: 2.18 };
+  h.collideWithPlayer(traffic);
+  assert.equal(seen.length, 1);
+  close(seen[0], -3.4 + 0.58);
+  assert.equal(blows.length, 1);
+  assert.ok(Math.abs(blows[0]) > 5);
 });

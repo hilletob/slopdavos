@@ -62,7 +62,7 @@ export async function* buildLandmarks() {
     group.traverse((o) => {
       if (!o.isMesh) return;
       count += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
-      if (!o.material.transparent) meshes.push(o);
+      if (!o.material.transparent && !(o.geometry.attributes.aFly && !o.material.vertexColors)) meshes.push(o); // (no flags with a picture either)
     });
     yield { key, colliders, box, meshes, count };
   }

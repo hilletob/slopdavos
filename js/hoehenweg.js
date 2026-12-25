@@ -364,8 +364,8 @@ function buildDeck(B) {
     B.box('trim', { a: [px, pz], u: Fe.u, n: Fe.n, len: 1 }, -0.05, 0.05, -0.05, 0.05, DECK - 0.4, y1, C.pole);
     const front = { a: [px + Fe.u[0] * 0.06, pz + Fe.u[1] * 0.06], u: Fe.u, n: Fe.n };
     const back = { a: [px + Fe.u[0] * (0.06 + Fl.w), pz + Fe.u[1] * (0.06 + Fl.w)], u: [-Fe.u[0], -Fe.u[1]], n: [-Fe.n[0], -Fe.n[1]] };
-    B.decal(front, 0, Fl.w, 0.01, y1 - Fl.h - 0.1, y1 - 0.1, Fl.kinds[k]);
-    B.decal(back, 0, Fl.w, 0.01, y1 - Fl.h - 0.1, y1 - 0.1, Fl.kinds[k]);
+    B.decal(front, 0, Fl.w, 0.01, y1 - Fl.h - 0.1, y1 - 0.1, Fl.kinds[k], { fly: 1 });
+    B.decal(back, 0, Fl.w, 0.01, y1 - Fl.h - 0.1, y1 - 0.1, Fl.kinds[k], { fly: -1 });
   });
   // the beer tables: the top, two trestles, a bench each side (a fleece on some)
   tablePlaces().forEach((t, k) => {

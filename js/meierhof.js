@@ -389,8 +389,8 @@ function buildFlag(B) {
   // the flag out from the pole along the front, both its sides
   const [px, pz] = onWall(F, Fl.s + 0.06, Fl.o);
   const fr = { a: [px, pz], u: F.u, n: F.n }, bk = { a: [px + F.u[0] * Fl.w, pz + F.u[1] * Fl.w], u: [-F.u[0], -F.u[1]], n: [-F.n[0], -F.n[1]] };
-  B.decal(fr, 0, Fl.w, 0.01, y1 - Fl.w - 0.1, y1 - 0.1, 'flag');
-  B.decal(bk, 0, Fl.w, 0.01, y1 - Fl.w - 0.1, y1 - 0.1, 'flag');
+  B.decal(fr, 0, Fl.w, 0.01, y1 - Fl.w - 0.1, y1 - 0.1, 'flag', { fly: 1 });
+  B.decal(bk, 0, Fl.w, 0.01, y1 - Fl.w - 0.1, y1 - 0.1, 'flag', { fly: -1 });
 }
 
 /**

@@ -315,8 +315,8 @@ function buildFront(B) {
     B.box('trim', F, s, s + G.w + 0.1, G.out - 0.03, G.out + 0.03, top - 0.2, top - 0.14, C.pole);
     const [x0, z0] = onWall(F, s + 0.08, G.out), [x1, z1] = onWall(F, s + 0.08 + G.w, G.out);
     const front = wallFrame([x0, z0], [x1, z1]), back = wallFrame([x1, z1], [x0, z0]);
-    B.decal(front, 0, G.w, 0.01, top - 0.2 - G.len, top - 0.2, G.keys[i]);
-    B.decal(back, 0, G.w, 0.01, top - 0.2 - G.len, top - 0.2, G.keys[i]);
+    B.decal(front, 0, G.w, 0.01, top - 0.2 - G.len, top - 0.2, G.keys[i], { fly: 1, hang: true });
+    B.decal(back, 0, G.w, 0.01, top - 0.2 - G.len, top - 0.2, G.keys[i], { fly: -1, hang: true });
   });
 }
 

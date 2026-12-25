@@ -155,7 +155,7 @@ test('the building in Node: every vertex finite, five meshes, the café\'s posts
   const { group, colliders } = buildEuropeBlock(scene);
   assert.equal(group.userData.terrain, 'absolute');
   const names = group.children.map((m) => m.name).sort();
-  assert.deepEqual(names, ['Europe block decal', 'Europe block glass', 'Europe block roof', 'Europe block trim', 'Europe block walls']);
+  assert.deepEqual(names, ['Europe block decal', 'Europe block flag', 'Europe block glass', 'Europe block roof', 'Europe block trim', 'Europe block walls']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);
@@ -188,6 +188,7 @@ test('the phone\'s profile: SIMPLE_SKINS only, the walls\' colours from the vert
       const mat = m.material;
       const decal = mat.opacityNode && mat.transparent && !mat.emissiveNode && !mat.roughnessNode;
       const trim = !mat.colorNode && !mat.emissiveNode && !mat.roughnessNode && mat.vertexColors;
+      if (m.name.endsWith(' flag')) continue; // (it waves: js/flag-wave.js)
       assert.ok(decal || trim || m.name.endsWith('roof') || m.name.endsWith('glass') || m.name.endsWith('walls'), m.name);
       assert.ok(!mat.roughnessNode && !mat.normalNode && !mat.positionNode, `${m.name}: no full shader`);
     }

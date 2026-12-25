@@ -493,9 +493,9 @@ function buildTerrace(B) {
     B.box('trim', F, s - 0.04, s + 0.04, Bn.o - 0.04, Bn.o + 0.04, g - 0.3, top, C.pole);
     B.box('trim', F, s, s + Bn.w + 0.06, Bn.o - 0.02, Bn.o + 0.02, top - 0.12, top - 0.06, C.pole);
     const y1 = top - 0.12, y0 = y1 - Bn.h;
-    B.decal(F, s + 0.06, s + 0.06 + Bn.w, Bn.o + 0.012, y0, y1, 'banner');
+    B.decal(F, s + 0.06, s + 0.06 + Bn.w, Bn.o + 0.012, y0, y1, 'banner', { fly: 1, hang: true });
     const back = { a: onWall(F, s + 0.06 + Bn.w, Bn.o - 0.012), u: [-F.u[0], -F.u[1]], n: [-F.n[0], -F.n[1]] };
-    B.decal(back, 0, Bn.w, 0, y0, y1, 'banner');
+    B.decal(back, 0, Bn.w, 0, y0, y1, 'banner', { fly: -1, hang: true });
     colliders.push(collider(F, s - 0.08, s + 0.08, Bn.o - 0.08, Bn.o + 0.08, g - 0.3, top));
   }
   return colliders;

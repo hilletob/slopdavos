@@ -7,10 +7,11 @@ import { inFlatRing } from './ring.js';
 import { groundHeight } from './terrain.js';
 import { nightGlow } from './building-kit.js';
 import { isWinter, onSeasonChange } from './season.js';
-import { Kit, STEEL, liftMaterial } from './lift-parts.js';
-import { CHAIR_STYLES, SEAT, chairKit, chairStyle, riderKit, tbarBarKit, tbarCordKit, tbarKit } from './lift-chairs.js';
+import { Kit, STEEL, liftMaterial, numberAndTilt } from './lift-parts.js';
+import { clearLanes } from './lift-clearance.js';
+import { CHAIR_STYLES, SEAT, chairKit, chairStyle, chairWidth, riderKit, tbarBarKit, tbarCordKit, tbarKit } from './lift-chairs.js';
 import { APART, LEAD, barMatrices, towLine, towParty, towRide, towedKit } from './lift-tows.js';
-import { GONDOLA_DROP, cabinDropOf, cabinId, cabinKit } from './lift-cabins.js';
+import { CABINS, GONDOLA_DROP, cabinDropOf, cabinId, cabinKit } from './lift-cabins.js';
 import { PYLONS, pylonKit, pylonType, trainKit } from './lift-pylons.js';
 import { STATION_H, chairStation, stationBoxes, stationStyle } from './lift-stations.js';
 import { terminalKit } from './lift-terminals.js';
@@ -220,7 +221,7 @@ function letGo(r, line, s, on) {
 
 export function buildRopeways(group, { supportsOf, gauges, sags, terminals, ropes: more = [], covers: liftCovers = [] }) {
   const ropes = [...more], pylons = [], movers = [], stations = [], colliders = [];
-  const farOf = new Map(), pools = new Map();
+  const farOf = new Map(), pools = new Map(), lanes = []; // (`lanes`: where the vehicles pass, js/lift-clearance.js)
   const pool = (id, near) => { if (!pools.has(id)) pools.set(id, makePool(group, `Lifts near ${id}`, near().geometry(), liftMaterial({ glass: true, poses: true }), NEAR_MAX, true)); return pools.get(id); };
   const far = (id, build) => { if (!farOf.has(id)) farOf.set(id, build().plain()); return farOf.get(id); };
   const sets = [];
@@ -253,6 +254,10 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
     if (!PHONE && (r.kind === 'chair_lift' || r.kind === 'gondola')) {
       const over = nodes.filter((s) => s.kind === 'pylon').map((s) => ({ ...s, y: s.y + 1.45 }));
       if (over.length > 1) for (const e of [-1, 1]) ropes.push({ line: ropeLine(over, e * half * 0.92, sag * 0.8), radius: 0.009 });
+    }
+    {
+      const chair = r.kind === 'chair_lift' ? CHAIR_STYLES[chairStyle(r)] : null, cabin = chair || isTbar(r) ? null : CABINS[cabinId(r)];
+      lanes.push({ id: r.name || r.id, ropes: [right.pts, left.pts], half: chair ? chairWidth(chair.seats) / 2 : cabin ? (cabin.w || 2.1) / 2 : 1.3, drop: chair ? 4.4 : cabin ? cabinDropOf(cabinId(r)) : Infinity, feet: nodes.filter((s) => s.kind === 'pylon') });
     }
     // The pylons, their rollers along the rope as it comes in and goes out
     nodes.forEach((s, i) => {
@@ -287,7 +292,7 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
       if (allYear(r)) movers.push({ update: step });
       else movers.push({ update(dt) { if (isWinter()) return step(dt); run.s = 0; run.v = run.a = 0; run.dir = 1; } });
       // (the arm on the outside of both lanes: the second cabin hangs the other way round)
-      for (const [l, s, sgn] of [[right, () => run.s, 1], [left, () => left.len - run.s, -1]]) entries.push({ place: (out) => { at(l, s(), out); out.end = 99; if (sgn < 0) { out.dx = -out.dx; out.dz = -out.dz; } return out; }, sway: () => run.a, phase: movers.length * 2 + entries.length, number: entries.length + (/Sektion 2/.test(r.name) ? 3 : 1) });
+      for (const [l, s, sgn] of [[right, () => run.s, 1], [left, () => left.len - run.s, -1]]) entries.push({ place: (out) => { at(l, s(), out); out.end = 99; if (sgn < 0) { out.dx = -out.dx; out.dz = -out.dz; } return out; }, grade: () => sgn * chordGrade(l, s()), sway: () => run.a, phase: movers.length * 2 + entries.length, number: entries.length + (/Sektion 2/.test(r.name) ? 3 : 1) });
       const id = cabinId(r);
       Object.assign(run, { entry: (k) => entries[k], drop: cabinDropOf(id), running: () => allYear(r) || isWinter() });
       sets.push(farSet(group, far(id, () => cabinKit(id, false)), vehicleMaterial(), entries, sphere, pool(id, () => cabinKit(id))));
@@ -340,7 +345,9 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
   /** `fn(lift id, { number, side (m to the right of the seat's middle), speed })` as somebody gets off at the top within LEAVE_WITHIN of
    *  the camera (js/winter-sports.js: the skier who rides on down the run); it gives back whether it has taken them */
   const onLeave = (fn) => { crowd.leave = fn; };
-  return { update, colliders, setSkiers, onLeave };
+  /** Takes the trees out of `sites` that stand in a lift's way; how many by lift */
+  const clearTrees = (sites) => clearLanes(sites, lanes, (x, z) => { const g = groundHeight(x, z); return Number.isFinite(g) ? g : -1e4; });
+  return { update, colliders, setSkiers, onLeave, clearTrees };
 }
 
 function farSet(group, geometry, material, entries, sphere, near, zone = 0) {
@@ -359,6 +366,21 @@ const firstOf = new Map();
 // moved every frame. Those within NEAR_UPDATE of `focus` (the camera) do; the others every fourth frame, a quarter of them
 // at a time: a chair a kilometre off moves well under half a metre in between.
 const NEAR_UPDATE = 900, LEAVE_WITHIN = 500;
+// The ropes' slope (rad) under a tramway's carriage of eight pairs of wheels: between its two ends, so that it tips over a
+// pylon's saddle little by little
+const CARRIAGE = 1.8, _back = {}, _ahead = {};
+function chordGrade(line, s) {
+  at(line, s - CARRIAGE, _back); at(line, s + CARRIAGE, _ahead);
+  return Math.atan2(_ahead.y - _back.y, Math.hypot(_ahead.x - _back.x, _ahead.z - _back.z) || 1e-6);
+}
+/** ... and under the short grip of a chair or a cabin on the loop, which follows the rope with a little delay */
+function gripGrade(en, dt, tick) {
+  if (en.grade) return en.grade();
+  const fresh = en.gripAt === undefined || tick - en.gripAt > 4;
+  en.grip = fresh ? en.climb : en.grip + (en.climb - en.grip) * (1 - Math.exp(-dt / 0.12));
+  en.gripAt = tick;
+  return en.grip;
+}
 function updateVehicles(sets, pools, riders, probe, crowd, tows) {
   const barAt = new THREE.Matrix4(), cordAt = new THREE.Matrix4(), towed = { bars: 0, sides: [0, 0] };
   const m = new THREE.Matrix4(), chair = new THREE.Matrix4(), seat = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -408,7 +430,7 @@ function updateVehicles(sets, pools, riders, probe, crowd, tows) {
         e.set(en.pitch, en.yaw, 0);
         mesh.setMatrixAt(k, chair.compose(pos.set(en.px, en.py, en.pz), q.setFromEuler(e), one));
         if (en.bar) hang(en, chair); else if (en.riders && en.set.seats && !en.taken) aboard = seatRiders(en, chair, aboard);
-        pose.setXYZW(k, Math.cos(en.yaw), Math.sin(en.yaw), en.open * en.open * (3 - 2 * en.open), en.number);
+        pose.setXYZW(k, Math.cos(en.yaw), Math.sin(en.yaw), en.open * en.open * (3 - 2 * en.open), numberAndTilt(en.number, gripGrade(en, dt, tick) + en.pitch)); // (en.pitch: nose down)
         en.set.mesh.setMatrixAt(en.i, HIDDEN);
       }
       showPool(p, n);

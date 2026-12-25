@@ -161,7 +161,7 @@ test('the building in Node: every vertex finite, five meshes, no colliders of it
   const { group, colliders, canvases } = await build(false);
   assert.equal(colliders.length, 0);
   assert.equal(group.userData.terrain, 'absolute');
-  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Rathaus decal', 'Rathaus glass', 'Rathaus roof', 'Rathaus trim', 'Rathaus wall']);
+  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Rathaus decal', 'Rathaus flag', 'Rathaus glass', 'Rathaus roof', 'Rathaus trim', 'Rathaus wall']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);
@@ -189,7 +189,7 @@ test('on the phone: only SIMPLE_SKINS\' materials, the vertex-coloured trim and 
     const decal = mat.opacityNode && mat.transparent && !mat.emissiveNode && !mat.roughnessNode;
     const plainTrim = mat.vertexColors && !mat.colorNode && !mat.emissiveNode && !mat.roughnessNode;
     const simple = !mat.roughnessNode && !mat.normalNode && !mat.positionNode && (!mat.colorNode || m.name === 'Rathaus roof');
-    assert.ok(decal || plainTrim || simple, `${m.name}: a full shader on the phone`);
+    assert.ok(decal || plainTrim || simple || m.name.endsWith(' flag'), `${m.name}: a full shader on the phone`);
   }
   assert.ok(group.children.find((m) => m.name === 'Rathaus wall').material.vertexColors);
 });

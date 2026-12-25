@@ -241,10 +241,10 @@ function buildFlag(B, floorY, foot) {
   B.box('trim', F, G.s - 0.045, G.s + 0.045, G.out - 0.045, G.out + 0.045, foot - 0.3, top, C.pole);
   B.box('trim', F, G.s, G.s + G.w + 0.05, G.out - 0.02, G.out + 0.02, top - 0.32, top - 0.28, C.pole);
   const y1 = top - 0.32, y0 = y1 - G.h;
-  B.decal(F, G.s + 0.05, G.s + 0.05 + G.w, G.out + 0.005, y0, y1, 'banner');
+  B.decal(F, G.s + 0.05, G.s + 0.05 + G.w, G.out + 0.005, y0, y1, 'banner', { fly: 1, hang: true });
   const [bx, bz] = onWall(F, G.s + 0.05 + G.w, G.out - 0.005);
   const back = { a: [bx, bz], u: [-F.u[0], -F.u[1]], n: [-F.n[0], -F.n[1]] };
-  B.decal(back, 0, G.w, 0, y0, y1, 'banner');
+  B.decal(back, 0, G.w, 0, y0, y1, 'banner', { fly: -1, hang: true });
 }
 
 /** An oriented collider box along a wall a → b (thin, centred on it), from `baseY` up to `top` */

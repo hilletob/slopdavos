@@ -203,7 +203,7 @@ async function build(simple) {
 test('the building in Node: every vertex finite, six meshes, its heights within the survey\'s', async () => {
   const { group, colliders } = await build(false);
   assert.equal(group.userData.terrain, 'absolute');
-  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Kulm decal', 'Kulm glass', 'Kulm plaster', 'Kulm roof', 'Kulm timber', 'Kulm trim']);
+  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Kulm decal', 'Kulm flag', 'Kulm glass', 'Kulm plaster', 'Kulm roof', 'Kulm timber', 'Kulm trim']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);
@@ -224,7 +224,7 @@ test('on the phone: only SIMPLE_SKINS, the trim\'s vertex colours and the decals
       const mat = m.material;
       const decal = mat.opacityNode && mat.transparent && !mat.emissiveNode && !mat.roughnessNode;
       const plain = !mat.colorNode && !mat.emissiveNode && !mat.roughnessNode && !mat.normalNode && !mat.positionNode;
-      assert.ok(mat.userData.simpleSkin || (m.name === 'Kulm decal' && decal) || (m.name === 'Kulm trim' && plain && mat.vertexColors), `${m.name}: a phone's material`);
+      assert.ok(mat.userData.simpleSkin || (m.name === 'Kulm decal' && decal) || m.name === 'Kulm flag' || (m.name === 'Kulm trim' && plain && mat.vertexColors), `${m.name}: a phone's material`);
     }
   } finally { Object.assign(SIMPLE_SKINS, saved); }
 });

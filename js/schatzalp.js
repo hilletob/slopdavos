@@ -255,8 +255,8 @@ function buildFront(B) {
     B.box('trim', F, s - 0.05, s + 0.05, -Fl.back - 0.05, -Fl.back + 0.05, roof - 0.1, y1, C.pole);
     const [px, pz] = onWall(F, s + 0.06, -Fl.back);
     const front = { a: [px, pz], u: F.u, n: F.n }, back = { a: [px + F.u[0] * Fl.side, pz + F.u[1] * Fl.side], u: [-F.u[0], -F.u[1]], n: [-F.n[0], -F.n[1]] };
-    B.decal(front, 0, Fl.side, 0.01, y1 - Fl.side - 0.1, y1 - 0.1, 'flag');
-    B.decal(back, 0, Fl.side, 0.01, y1 - Fl.side - 0.1, y1 - 0.1, 'flag');
+    B.decal(front, 0, Fl.side, 0.01, y1 - Fl.side - 0.1, y1 - 0.1, 'flag', { fly: 1 });
+    B.decal(back, 0, Fl.side, 0.01, y1 - Fl.side - 0.1, y1 - 0.1, 'flag', { fly: -1 });
   }
 }
 

@@ -127,7 +127,7 @@ test('the building in Node: every vertex finite, seven meshes, the colliders at 
     const { group, colliders } = buildEdelweiss(scene);
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name.replace('Hotel Edelweiss ', '')).sort();
-    assert.deepEqual(names, ['decal', 'glass', 'plaster', 'roof', 'stone', 'timber', 'trim']);
+    assert.deepEqual(names, ['decal', 'flag', 'glass', 'plaster', 'roof', 'stone', 'timber', 'trim']);
     let tris = 0;
     for (const m of group.children) {
       const p = m.geometry.attributes.position;

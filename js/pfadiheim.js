@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { abs, float, fract, fwidth, mix, mx_noise_float, positionLocal, positionWorld, sin, smoothstep, texture, time, uv, vec3 } from 'three/tsl';
+import { abs, float, fract, fwidth, mix, mx_noise_float, positionLocal, positionWorld, sin, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
+import { flagOffset, flagShade } from './flag-wave.js';
 import { groundHeight } from './terrain.js';
 import { snowyRoof } from './season.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -93,9 +94,9 @@ function materials() {
 function flagMaterial(map) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
   m.colorNode = texture(map, uv()).rgb;
-  const x = positionLocal.x;
-  const wave = sin(x.mul(3.2).sub(time.mul(4.3))).mul(0.09).add(sin(x.mul(5.1).sub(time.mul(6.7)).add(positionLocal.y.mul(2))).mul(0.04)).mul(x.div(1.5));
-  m.positionNode = positionLocal.add(vec3(0, wave.mul(-0.3), wave));
+  const x = positionLocal.x, fly = vec2(x, x.mul(x)); // (m from the pole)
+  m.colorNode = m.colorNode.mul(flagShade(fly));
+  m.positionNode = positionLocal.add(flagOffset(fly));
   return m;
 }
 

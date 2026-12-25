@@ -184,7 +184,7 @@ test('the building in Node: every vertex finite, six meshes, the cabins\' lanes 
   const { group, colliders } = buildJakobshornBerg(scene);
   assert.equal(group.userData.terrain, 'absolute');
   const names = group.children.map((m) => m.name.replace('Jakobshorn summit ', '')).sort();
-  assert.deepEqual(names, ['decal', 'glass', 'metal', 'plaster', 'roof', 'trim']);
+  assert.deepEqual(names, ['decal', 'flag', 'glass', 'metal', 'plaster', 'roof', 'trim']);
   for (const m of group.children) {
     const g = m.geometry, p = g.attributes.position;
     assert.ok(p.count > 0);

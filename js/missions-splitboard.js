@@ -22,6 +22,7 @@ import {
   lineOffset, stepRisk, burialSpot, searchView, createRescue, stepRescue, gateMissedText,
   lapseDue, startLapse, stepLapse
 } from './missions-data-splitboard.js';
+import { waving } from './flag-wave.js';
 
 // js/missions-splitboard.js
 // (hud-kit)
@@ -100,7 +101,8 @@ function buildGates(run, gates) {
   flag.setAttribute('position', new THREE.Float32BufferAttribute([0, 2.35, 0, 0, 1.7, 0, 0.85, 2.05, 0], 3));
   flag.computeVertexNormals();
   const poles = new THREE.InstancedMesh(pole, mat(0x2a2d32), n);
-  const flags = new THREE.InstancedMesh(flag, new THREE.MeshStandardNodeMaterial({ roughness: 0.7, side: THREE.DoubleSide }), n);
+  const cloth = new THREE.MeshStandardNodeMaterial({ roughness: 0.7, side: THREE.DoubleSide });
+  const flags = new THREE.InstancedMesh(waving(flag, cloth), cloth, n);
   let k = 0;
   for (const g of gates) for (const side of [1, -1]) {
     const x = g.x + g.nx * g.half * side, z = g.z + g.nz * g.half * side;

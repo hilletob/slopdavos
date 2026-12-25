@@ -136,7 +136,7 @@ test('the building in Node: every vertex finite, six meshes, colliders for what 
   const { group, colliders, ATLAS } = await build(false);
   assert.equal(group.userData.terrain, 'absolute');
   const names = group.children.map((m) => m.name).sort();
-  assert.deepEqual(names, ['SLF decal', 'SLF glass', 'SLF pv', 'SLF roof', 'SLF sheet', 'SLF trim']);
+  assert.deepEqual(names, ['SLF decal', 'SLF flag', 'SLF glass', 'SLF pv', 'SLF roof', 'SLF sheet', 'SLF trim']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);
@@ -164,6 +164,6 @@ test('the phone\'s build: only the plain skins and the decal', async () => {
     const mat = m.material;
     if (m.name === 'SLF decal') { assert.ok(mat.transparent && mat.opacityNode && !mat.emissiveNode); continue; }
     if (m.name === 'SLF trim') { assert.ok(mat.vertexColors && !mat.colorNode && !mat.emissiveNode); continue; }
-    assert.ok(!mat.roughnessNode && !mat.normalNode && !mat.positionNode, `${m.name}: no procedural shader`);
+    assert.ok(m.name === 'SLF flag' || (!mat.roughnessNode && !mat.normalNode && !mat.positionNode), `${m.name}: no procedural shader`);
   }
 });
