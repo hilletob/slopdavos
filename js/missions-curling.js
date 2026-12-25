@@ -5,20 +5,21 @@ import { painted } from './missions-props.js';
 import { poseSkater, rinkSound } from './missions-ice.js';
 import { SlideSound } from './missions-fx.js';
 import { Cast, OUTFITS, beanie, neckRing } from './mission-people.js';
-import { live, num, rescueHud, styleOnce, walkerBack } from './missions-blaulicht.js';
+import { live, num, styleOnce, walkerBack } from './missions-blaulicht.js';
+import { missionPanel } from './hud-kit.js';
 import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
-import { t } from './i18n.js';
 import { el } from './dom.js';
 import { sponsorBoards } from './sponsor-boards.js';
 import { CURL, CURL_TEXT, FOE, ME, SHEET, call, createMatch, inHouse, lineNow, rest, sheetHeading, sheetWorld, stepCurling, throwFor, turnOf } from './missions-data-curling.js';
 
 // js/missions-curling.js
+// (hud-kit)
 // The runtime of the curling match (js/missions-data-curling.js has the rules, the stones and the visitors' skip): one feature,
 // `curling`. Three sheets of clean ice on the Eisbahn's hard court behind low boards, the stones in two colours, both pairs as
 // the game's figures in their clubs' jackets: the player slides out of the hack in the lunge, then sweeps beside his stone, his
 // partner holds the broom where the stone is to go. The display: the house from above with the stones, the broom and the way the
-// stone will take, the weight's bar with its mark, the arms. All of it goes with the run.
+// stone will take, the weight's bar with its mark, the arms, all in one panel. All of it goes with the run.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -28,16 +29,11 @@ const LANES = [0, -5.4, -10.8], EDGE = { left: -14.2, right: 3.4, end: 25.2 }; /
 OUTFITS.curlHome = { top: 0xc9201b, top2: 0x23262d, split: 1.14, hem: 0.88, puff: 0.012, legs: 0x1a1c21, hands: 0x1b1d22, shoes: 0x15171b, band: 0xf2f3f4, bands: [1.13, 1.15, 9, 9], gear: (h) => [neckRing(h, 0x23262d), ...beanie(h, 0xc9201b, 0xf2f3f4)] };
 OUTFITS.curlAway = { top: 0xe9b412, top2: 0x20304d, split: 1.14, hem: 0.88, puff: 0.012, legs: 0x20242e, hands: 0x1b1d22, shoes: 0x15171b, band: 0xf2f3f4, bands: [1.13, 1.15, 9, 9], gear: (h) => [neckRing(h, 0x20304d), ...beanie(h, 0x20304d, 0xe9b412)] };
 
+// (the house stands in the mission's panel: under the values on a desktop, small beside them on a phone)
 const CSS = `
-.crl-house { position: fixed; right: 24px; top: 96px; z-index: 11; padding: 8px; pointer-events: none; } .crl-house[hidden] { display: none; } .crl-house canvas { display: block; width: 190px; height: 247px; border-radius: 8px; }
-.crl { position: fixed; left: 50%; bottom: max(56px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12; width: 380px; padding: 9px 14px 11px; pointer-events: none; font: 600 12px/1.2 system-ui, sans-serif; }
-.crl[hidden] { display: none; } .crl-row { display: flex; align-items: center; gap: 10px; } .crl-row + .crl-row { margin-top: 7px; } .crl-row[hidden] { display: none; } .crl-row > b { width: 58px; font-weight: 600; opacity: 0.75; }
-.crl-row > strong { font: 800 14px/1.2 system-ui, sans-serif; } .crl-row > span:last-child { margin-left: auto; opacity: 0.85; }
-.crl-bar { position: relative; flex: 1; height: 16px; border-radius: 8px; overflow: hidden; background: rgba(255, 255, 255, 0.13); } .crl-bar > i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #3fd6ff, #fff); }
-.crl-bar > u { position: absolute; top: 0; bottom: 0; width: 5.2%; margin-left: -2.6%; background: rgba(74, 222, 128, 0.85); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
-.crl-arms { height: 9px; } .crl-arms > i { background: #ffc83d; }
-body.touch-enabled .crl { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 150px); width: 280px; padding: 6px 10px 8px; } body.touch-enabled .crl-house { top: calc(max(12px, env(safe-area-inset-top)) + 60px); right: 12px; padding: 5px; } body.touch-enabled .crl-house canvas { width: 118px; height: 153px; }
-@media (max-height: 480px) { body.touch-enabled .crl { top: calc(max(20px, env(safe-area-inset-top)) + 104px); left: 53%; width: 236px; } body.touch-enabled .crl-house { right: calc(max(12px, env(safe-area-inset-right)) + 64px); } }
+.crl-house { display: block; width: 172px; margin: 2px auto 0; border-radius: 9px; }
+.is-compact .crl { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; } .is-compact .crl-house { grid-area: 1 / 2 / span 3; width: 74px; margin: 0; border-radius: 6px; } .is-compact .crl > :not(.crl-house) { grid-column: 1; }
+.is-compact .crl:not(:has(.hud-row:not([hidden]), .hud-next:not([hidden]))) { align-self: flex-start; }
 `;
 
 function sheetTexture() {
@@ -141,9 +137,9 @@ const curling = {
     run.button('up', null);
     const aiming = () => G(run)?.phase === 'aim';
     run.actions([
-      { id: 'crl-throw', kind: 'hold', primary: true, label: () => (G(run)?.phase === 'slide' ? 'hold: sweep' : 'hold: weight, let go: throw'), touchLabel: () => (G(run)?.phase === 'slide' ? 'Sweep' : 'Throw'), icon: 'i-press', keys: ['Space'], kbd: ['Space'], keyboard: false, pad: 'a', run: (on) => { w.btn = !!on; } },
-      { id: 'crl-turn', primary: true, label: 'the other turn', touchLabel: 'Turn', icon: 'i-swap', keys: ['KeyQ'], kbd: ['Q'], keyboard: false, pad: 'x', when: aiming, run: () => { w.press.turn = true; } },
-      { id: 'crl-hit', primary: true, label: 'draw or take-out', touchLabel: 'Take-out', icon: 'i-fire', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'y', when: aiming, run: () => { w.press.hit = true; } },
+      { id: 'crl-throw', role: 'act', kind: 'hold', label: () => (G(run)?.phase === 'slide' ? 'hold: sweep' : 'hold: weight, let go: throw'), touchLabel: () => (G(run)?.phase === 'slide' ? 'Sweep' : 'Throw'), icon: 'i-press', keyboard: false, run: (on) => { w.btn = !!on; } },
+      { id: 'crl-turn', primary: true, label: 'the other turn', touchLabel: 'Turn', icon: 'i-swap', keys: ['KeyQ'], keyboard: false, pad: 'x', when: aiming, run: () => { w.press.turn = true; } },
+      { id: 'crl-hit', role: 'second', label: 'draw or take-out', touchLabel: 'Take-out', icon: 'i-fire', keyboard: false, when: aiming, run: () => { w.press.hit = true; } },
       { kind: 'hint', kbd: ['W', 'A', 'S', 'D'], label: 'move the broom' }
     ], { replace: true });
     run.listen(window, 'keyup', (e) => { w.key[e.code] = false; }, { capture: true });
@@ -152,19 +148,10 @@ const curling = {
     run.cleanups.push(() => walkerBack(run));
   },
   display(run) {
-    const w = run.curl;
-    w.hud = rescueHud(run, []);
-    const box = el('div', 'panel crl-house'), cv = el('canvas');
-    cv.width = 380; cv.height = 494; box.append(cv); box.hidden = true;
-    const hud = el('div', 'panel crl'), row = (...n) => { const r = el('div', 'crl-row'); r.append(...n); hud.append(r); return r; };
-    const kind = el('strong', null, ''), turn = el('span', null, ''), bar = el('div', 'crl-bar'), fill = el('i'), mark = el('u'), armBar = el('div', 'crl-bar crl-arms'), arm = el('i');
-    bar.append(fill, mark); armBar.append(arm);
-    row(kind, turn);
-    const weight = row(el('b', null, t('Weight')), bar), arms = row(el('b', null, t('Arms')), armBar);
-    hud.hidden = true;
-    document.body.append(box, hud);
-    w.ui = { box, cv, hud, kind, turn, fill, mark, arm, weight, arms };
-    run.cleanups.push(() => { box.remove(); hud.remove(); });
+    const w = run.curl, cv = w.house = el('canvas', 'hud-own crl-house');
+    w.hud = missionPanel(run, { hidden: true, road: 1, rows: [{ id: 'weight', label: 'Weight', tone: 'info' }, { id: 'arms', label: 'Arms', tone: 'gold' }] });
+    cv.width = 380; cv.height = 494;
+    w.hud.root.classList.add('crl'); w.hud.root.append(cv);
   },
   reset(run) {
     const w = run.curl, cm = run.hooks.controllerManager;
@@ -340,36 +327,20 @@ const curling = {
     C.x += (E.x - C.x) * m; C.y += (w.y + e[2] - C.y) * m; C.z += (E.z - C.z) * m; C.lx += (T.x - C.lx) * m; C.ly += (w.y + l[2] - C.ly) * m; C.lz += (T.z - C.lz) * m;
     cam.position.set(C.x, C.y, C.z); cam.lookAt(C.lx, C.ly, C.lz); cam.updateMatrixWorld();
   },
-  /** A phone: the weight's panel and the house beside the mission's card (on its side) or under it (upright), whatever its height */
-  clear(run) {
-    const { hud, box } = run.curl.ui, W = globalThis.innerWidth, H = globalThis.innerHeight, card = run.ui?.panel?.getBoundingClientRect?.();
-    if (!document.body.classList.contains('touch-enabled') || !card?.width || Math.min(W, H) > 520) { hud.style.left = hud.style.top = box.style.top = ''; return; }
-    if (H > W) {
-      const top = Math.max(card.bottom, run.curl.hud.root.getBoundingClientRect().bottom) + 8;
-      hud.style.left = ''; hud.style.top = `${top}px`; box.style.top = `${top + (hud.hidden ? 0 : hud.offsetHeight + 8)}px`;
-    } else { hud.style.top = box.style.top = ''; hud.style.left = `${Math.max(W * 0.48, card.right + 10 + hud.offsetWidth / 2)}px`; }
-  },
   draw(run, g, dt) {
-    const w = run.curl, U = w.ui, on = run.phase !== 'intro';
-    if (on) { w.hud.update(dt, { points: g.points, mult: g.mult }); if ((w.placeT = (w.placeT ?? 0) - dt) <= 0) { w.placeT = 0.25; curling.clear(run); } }
-    U.box.hidden = !on;
-    const aim = g.phase === 'aim' && live(run), slide = g.phase === 'slide' && g.cur.team === ME && live(run);
-    U.hud.hidden = !(aim || slide);
-    U.weight.hidden = !aim; U.arms.hidden = !slide;
-    if (aim) {
-      const pct = `${(g.charge * 100).toFixed(1)}%`, mk = `${(lineNow(g).power * 100).toFixed(1)}%`;
-      if (U.fill.style.width !== pct) U.fill.style.width = pct;
-      if (U.mark.style.left !== mk) U.mark.style.left = mk;
-    }
-    if (slide) U.arm.style.width = `${(g.arms * 100).toFixed(1)}%`;
-    const kind = t(g.hit ? 'Take-out: knock it away' : 'Draw: stop on the spot'), turn = t(g.turn > 0 ? 'Curl ↻ right' : 'Curl ↺ left');
-    if (U.kind.textContent !== kind) U.kind.textContent = kind;
-    if (U.turn.textContent !== turn) U.turn.textContent = turn;
-    if (on) curling.house(run, g);
+    if (run.phase === 'intro') return;
+    const aim = g.phase === 'aim' && live(run), slide = g.phase === 'slide' && g.cur.team === ME && live(run), mark = lineNow(g)?.power ?? 0;
+    run.curl.hud.update(dt, {
+      points: g.points, mult: g.mult,
+      // (the mark: where to let go of the weight)
+      rows: { weight: aim ? { f: g.charge, band: [mark - 0.026, mark + 0.026] } : { hidden: true }, arms: slide ? { f: g.arms, low: g.arms < 0.2 } : { hidden: true } },
+      road: aim || slide ? [{ sign: g.turn > 0 ? '↻' : '↺', text: g.hit ? 'Take-out: knock it away' : 'Draw: stop on the spot' }] : null
+    });
+    curling.house(run, g);
   },
   /** The house from above, the way we throw going up: the stones, the broom, the way */
   house(run, g) {
-    const w = run.curl, cv = w.ui.cv, x = cv.getContext('2d'), W = cv.width, H = cv.height, M = W / (2 * SHEET.halfW), top = SHEET.back + 0.5, X = (u) => W / 2 + u * M, Y = (s) => (top - s) * M;
+    const w = run.curl, cv = w.house, x = cv.getContext('2d'), W = cv.width, H = cv.height, M = W / (2 * SHEET.halfW), top = SHEET.back + 0.5, X = (u) => W / 2 + u * M, Y = (s) => (top - s) * M;
     const key = `${g.stones.map((s) => (s.inPlay ? `${s.s.toFixed(2)},${s.t.toFixed(2)}` : '')).join('|')}|${g.phase}|${w.way0}|${g.charging}|${g.sway.toFixed(3)}`;
     if (key === w.shown) return;
     w.shown = key;

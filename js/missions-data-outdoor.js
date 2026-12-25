@@ -212,16 +212,16 @@ export function ropePose(g, decks, landY, groundY) {
 function deckText(g) {
   if (g.block > 0) return 'Clip both carabiners first!';
   if (g.clips < 2) return msg('Clip your carabiners: Space ({n}/2)', 'Karabiner einhängen: Space ({n}/2)', { n: g.clips });
-  return ROPE_LEGS[g.st].kind === 'zip' ? 'Clipped: W, step off the deck' : 'Clipped: W, out onto the crossing';
+  return ROPE_LEGS[g.st].kind === 'zip' ? msg('Clipped: step off the deck (W)', 'Eingehängt: von der Plattform abstossen (W)') : msg('Clipped: out onto the crossing (W)', 'Eingehängt: hinaus auf die Querung (W)');
 }
 const crossingObjective = (leg, i) => ({
   id: `crossing${i + 1}`,
   title: leg.title,
   check(ctx, g) {
     const done = g.cleared > 2 + i;
-    if (g.stage === 'deck') return { done, progress: g.clips / 2, text: deckText(g), target: null, hint: 'Space: clip · W: walk' };
+    if (g.stage === 'deck') return { done, progress: g.clips / 2, text: deckText(g), target: null, hint: msg('Space: clip, then walk (W)', 'Space: einhängen, dann gehen (W)') };
     if (g.stage === 'dangle') return { done, progress: null, text: 'Dangling in your harness: the guide winches you back', target: null, hint: null };
-    return { done, progress: leg.len ? clamp(g.s / leg.len, 0, 1) : null, text: msg('{m} m to the next deck', '{m} m bis zur nächsten Plattform', { m: Math.max(0, Math.ceil(leg.len - g.s)) }), target: null, hint: 'A/D: lean against the sway · W: walk on' };
+    return { done, progress: leg.len ? clamp(g.s / leg.len, 0, 1) : null, text: msg('{m} m to the next deck', '{m} m bis zur nächsten Plattform', { m: Math.max(0, Math.ceil(leg.len - g.s)) }), target: null, hint: msg('A/D: lean against the sway, walk on (W)', 'A/D: gegen das Schwanken lehnen, weitergehen (W)') };
   }
 });
 const zipLeg = ROPE_LEGS[ROPE_LEGS.length - 1];
@@ -229,7 +229,10 @@ const zipLeg = ROPE_LEGS[ROPE_LEGS.length - 1];
 export const SEILPARK_MISSION = {
   id: 'seilpark-faerich',
   title: 'Rope park in the Färich',
-  intro: `The Adventure Park Färich, in the trees at the mouth of the Flüela valley. Up the ladder, then from deck to deck: a wobbly bridge, a balance beam, a tyre traverse, a wilder bridge and the zipline. On every deck clip BOTH carabiners with Space (the Clip button) before you step off: forget it and the guide whistles you back, +${ROPE.scoldMs / 1000} s. On a crossing W walks and A/D lean against the sway. Fall and you only dangle in your harness, comically and unharmed, for +${ROPE.fallMs / 1000} s. On the zipline brake with S before the mattress. A clean run earns the gold.`,
+  get intro() {
+    return msg('The Adventure Park Färich, in the trees at the mouth of the Flüela valley. Up the ladder, then from deck to deck: a wobbly bridge, a balance beam, a tyre traverse, a wilder bridge and the zipline. On every deck clip BOTH carabiners with Space before you step off: forget it and the guide whistles you back, +{a} s. On a crossing W walks and A/D lean against the sway. Fall and you only dangle in your harness, comically and unharmed, for +{b} s. On the zipline brake with S before the mattress. A clean run earns the gold.',
+      'Der Adventure Park Färich, in den Bäumen am Eingang des Flüelatals. Die Leiter hinauf, dann von Plattform zu Plattform: Wackelbrücke, Balancierbalken, Pneu-Traverse, eine wildere Brücke und die Zipline. Auf jeder Plattform hängst du mit Space BEIDE Karabiner ein, bevor du losgehst: Vergisst du es, pfeift dich der Guide zurück, +{a} s. Auf einer Querung gehst du mit W und lehnst dich mit A/D gegen das Schwanken. Fällst du, baumelst du nur komisch und unverletzt im Gurt, +{b} s. Auf der Zipline bremst du mit S vor der Matte. Ein sauberer Lauf holt Gold.', { a: ROPE.scoldMs / 1000, b: ROPE.fallMs / 1000 });
+  },
   mode: 'person',
   season: 'summer',
   time: 'midday', // (in the wood it is too dark for the ropes by the evening)
@@ -269,7 +272,7 @@ export const SEILPARK_MISSION = {
       title: zipLeg.title,
       check(ctx, g) {
         const done = g.stage === 'done';
-        if (g.stage === 'deck') return { done, progress: g.clips / 2, text: deckText(g), target: null, hint: 'Space: clip · W: walk' };
+        if (g.stage === 'deck') return { done, progress: g.clips / 2, text: deckText(g), target: null, hint: msg('Space: clip, then walk (W)', 'Space: einhängen, dann gehen (W)') };
         const left = zipLeg.len - g.s;
         const braking = left < ROPE.zip.brakeZone;
         return { done, progress: clamp(g.s / zipLeg.len, 0, 1), text: `${Math.round(g.zipV * 3.6)} km/h · ${Math.max(0, Math.ceil(left))} m`, target: null, hint: braking ? 'S: brake now!' : 'S: brake before the mattress' };
