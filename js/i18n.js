@@ -213,7 +213,7 @@ const pairs = [
   ['Horn', 'Hupe'], ['Indicators', 'Blinker'], ['High beam', 'Fernlicht'],
   ['Radio off', 'Radio aus'],
   ['Pedal', 'Treten'], ['Lean', 'Neigen'],
-  ['Throttle', 'Gas geben'], ['Brake', 'Bremsen'], ['Handbrake', 'Handbremse'], ['Pitch', 'Nicken'], ['Yaw', 'Gieren'],
+  ['Throttle', 'Gas geben'], ['Brake', 'Bremsen'], ['Handbrake', 'Hand\u00adbremse'], ['Pitch', 'Nicken'], ['Yaw', 'Gieren'],
   ['Ascend', 'Steigen'], ['Searchlight', 'Suchscheinwerfer'],
   ['Spotlight', 'Suchlicht'],
   ['Beacon', 'Drehlicht'], ['Tiller', 'Fräse'], ['Track setter', 'Spurgerät'], ['Lower the track setter', 'Spurgerät senken'], ['Raise the track setter', 'Spurgerät heben'], ['Drag', 'Ziehen'],

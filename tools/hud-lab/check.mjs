@@ -72,6 +72,13 @@ export function report({ touch = document.body.classList.contains('touch-enabled
   const small = new Set(texts.filter((t) => t.px < LIMITS.text - 0.3).map((t) => `${nameOf(t.e)} ${t.px.toFixed(1)}px «${t.text.slice(0, 24)}»`));
   const tapsSmall = new Set(taps.filter((t) => Math.min(t.w, t.h) < LIMITS.tap - 0.5).map((t) => `${nameOf(t.e)} ${Math.round(t.w)}×${Math.round(t.h)}`));
   const keys = touch ? new Set(texts.filter((t) => t.e.tagName !== 'KBD' && KEY_WORDS.test(t.text)).map((t) => `${nameOf(t.e)} «${t.text.slice(0, 70)}»`)) : new Set();
+  // (a round button's label within its circle, at the height it stands)
+  for (const l of document.querySelectorAll('.touch-action:not([hidden]) .touch-label')) {
+    const b = l.closest('.touch-action').getBoundingClientRect(), range = document.createRange();
+    range.selectNodeContents(l);
+    const lines = [...range.getClientRects()], widest = lines.reduce((a, r) => (r.width > a.width ? r : a), lines[0]), t = lines.length ? { width: widest.width, top: widest.top, bottom: widest.bottom } : { width: 0, top: b.top + b.height / 2, bottom: b.top + b.height / 2 }, radius = b.width / 2, y = Math.max(Math.abs(t.top - b.top - radius), Math.abs(t.bottom - 1.5 - b.top - radius)), chord = 2 * Math.sqrt(Math.max(0, radius * radius - y * y));
+    if (t.width > chord + 1) clipped.add(`button «${l.textContent}» ${Math.round(t.width)} > ${Math.round(chord)}`);
+  }
   // (down to where the displays at the top reach, one under the other)
   let topEnd = top;
   for (const u of solid.filter((v) => !v.e.closest('#touch-controls')).sort((a, b) => a.y0 - b.y0)) if (u.y0 < H * 0.42 && u.y0 <= topEnd + 60) topEnd = Math.max(topEnd, u.y1);

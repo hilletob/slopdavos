@@ -1229,6 +1229,7 @@ body[data-mode='helicopter'] .gauge-alt {
 /* (in a cockpit with its own navigation and radio: js/cockpit-screens.js) */
 body.cockpit-navi .radar, body.cockpit-radio :is(.gauge-radio, .gauge) { display: none; }
 body.cockpit-radio .camera-switch { border-top: 0; }
+.is-compact.cockpit-navi .hud-bottom-left { display: none; } /* (the street stands in the navigation, the signs would lie on the dials) */
 
 /* Speed as a share of the mode's top speed */
 #hud-speed-meter {
@@ -1712,6 +1713,12 @@ body.cockpit-radio .camera-switch { border-top: 0; }
 
 #touch-stick.is-pressed #touch-stick-knob { background: var(--taxi); border-color: var(--taxi); }
 
+/* (the narrowest phones: three big buttons and the stick beside each other) */
+@media (max-width: 380px) {
+  .touch-actions { --touch-big: 68px; }
+  #touch-stick { --stick-rest-x: calc(max(var(--edge), env(safe-area-inset-left)) + 60px); }
+}
+
 /* The two hints (what the left thumb does, what the rest of the picture does): until the stick was first used */
 .touch-caption,
 .touch-look-hint {
@@ -1754,18 +1761,19 @@ body.cockpit-radio .camera-switch { border-top: 0; }
   flex-direction: row-reverse;
   flex-wrap: wrap-reverse;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
 }
 .touch-extra {
   gap: 8px;
-  max-width: 172px; /* (three in a row) */
+  max-width: 196px; /* (three in a row) */
 }
 .touch-extra[hidden], .touch-pinned[hidden] { display: none; }
 /* (the small row over the big one: the "more" button in the corner, a mission's own small buttons beside it) */
 .touch-pinned { gap: 8px; max-width: 232px; align-items: center; }
+.touch-actions { --touch-big: 72px; --touch-small: 60px; } /* (two sizes and no third: what the hands do, and the extras) */
 .touch-action {
-  width: 64px;
-  height: 64px;
+  width: var(--touch-big);
+  height: var(--touch-big);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1782,19 +1790,19 @@ body.cockpit-radio .camera-switch { border-top: 0; }
 }
 /* (the order from the corner: the gas and the brake, the fixed jump / ascend / descend, a mission's own, getting in
    and out; the two pedals fill a line with one more button, getting out goes on the line above) */
-.touch-action.touch-gas { order: -6; width: 72px; height: 72px; }
-.touch-action.touch-brake { order: -5; width: 72px; height: 72px; }
-.touch-action.touch-handbrake { order: -4; width: 58px; height: 58px; }
+.touch-action.touch-gas { order: -6; }
+.touch-action.touch-brake { order: -5; }
+.touch-action.touch-handbrake { order: -4; }
 .touch-action[data-touch-action] { order: -3; }
 .touch-action.touch-use { order: 3; }
 .touch-face { display: inline-flex; align-items: center; justify-content: center; font-size: 23px; line-height: 1; }
 .touch-face .icon { width: 24px; height: 24px; }
-.touch-label { font-size: 11px; white-space: nowrap; max-width: 70px; overflow: hidden; text-overflow: ellipsis; }
-.touch-action.is-extra { width: 56px; height: 56px; gap: 0; }
+.touch-label { max-width: 58px; font-size: 11px; font-weight: 600; line-height: 1.05; letter-spacing: -0.2px; text-align: center; hyphens: manual; } /* (a long word breaks at its soft hyphen, "Hand-bremse") */
+.touch-action.is-extra { width: var(--touch-small); height: var(--touch-small); gap: 0; }
 .touch-action.is-extra .touch-face { font-size: 17px; }
 .touch-action.is-extra .touch-face .icon { width: 20px; height: 20px; }
-.touch-action.is-extra .touch-label { max-width: 74px; margin-top: 1px; overflow: visible; letter-spacing: -0.15px; }
-.touch-action.touch-more { order: -5; width: 44px; height: 44px; color: var(--text-2); }
+.touch-action.is-extra .touch-label { max-width: 52px; margin-top: 1px; letter-spacing: -0.35px; }
+.touch-action.touch-more { order: -5; color: var(--text-2); }
 .touch-action.touch-more.is-open { color: var(--taxi-ink); background: var(--taxi); border-color: var(--taxi); }
 /* A picture as the face (the radio's station logo): it takes the button, the label is left out */
 .touch-action.has-image .touch-label { display: none; }
@@ -2668,7 +2676,7 @@ dialog.story-dialog::backdrop { background: rgba(6, 7, 9, 0.5); }
 .gta-prompt-body { display: flex; flex-direction: column; min-width: 0; margin-left: 4px; text-align: left; }
 .gta-prompt-text { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gta-prompt-sub { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.touch-action.touch-use { width: 76px; height: 76px; border-color: var(--taxi); }
+.touch-action.touch-use { border-color: var(--taxi); }
 .touch-action.touch-use.is-waiting { opacity: 0.55; border-color: rgba(255, 255, 255, 0.22); }
 
 

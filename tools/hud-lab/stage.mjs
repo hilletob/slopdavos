@@ -74,6 +74,7 @@ const deaf = (own = {}) => new Proxy(own, { get: (o, k) => (k in o ? o[k] : type
 let missions = null; // (the manager, built below)
 const scene = new THREE.Scene();
 const cm = new ThirdPersonControllerManager(scene, []);
+cm.freePhysics = () => cm.activeMode === 'car'; // (js/gta.js: the handbrake is there)
 const surface = document.getElementById('canvas-container');
 const cameraSystem = new CameraSystem(surface, cm);
 bindHudSize();
