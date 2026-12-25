@@ -7,6 +7,22 @@ export const CHANGELOG = [
     date: '2026-12-25',
     models: [
       {
+        id: 'davoser-jahr', fresh: 'news',
+        title: { de: 'Neu: Das Davoser Jahr', en: 'New: The Davos year' },
+        text: {
+          de: 'Die Stadt wechselt jetzt durch das ganze Jahr: 16 Spieltage, acht im Sommer und acht im Winter, mit sieben Anlässen. Auf die Tour de Suisse folgen die X-Trails, das Sertig-Schwinget, der 1. August, der Spengler Cup, das WEF und der Saisonschluss am Bolgen. An ihren Tagen stehen Zelte, Bühnen und Tribünen, Strassen sind gesperrt, der Verkehr fährt anders, und manche Missionen gibt es nur dann. Mit «Zum nächsten Anlass» beim Vorspulen bist du sofort dort.',
+          en: 'The town now changes all through the year: 16 game days, eight of summer and eight of winter, with seven events. The Tour de Suisse is followed by the X-Trails, the Sertig Schwinget, 1 August, the Spengler Cup, the WEF and the season\'s end at the Bolgen. On their days there are tents, stages and stands, streets are closed, the traffic runs differently, and some missions exist only then. "To the next event" in the fast-forward menu takes you straight there.'
+        }
+      },
+      {
+        id: 'wef-checkpoints', shots: ['wef-checkpoint-dorf'], fresh: 'news',
+        title: { de: 'WEF: zwei Checkpoints und eine wache Polizei', en: 'WEF: two checkpoints and police on the alert' },
+        text: {
+          de: 'In Davos Dorf und an der Scalettastrasse stehen Checkpoints nach Pressebildern: Schranke, Anzeigetafel, Kontrollposten, Polizei und Armee. Die Eskorte fährst du im richtigen Streifenwagen durch beide hindurch zum Kongresszentrum. Wer die Sperre durchbricht, wird abgedrängt und erst gestellt, wenn das Auto steht. Das ganze Jahr gilt: Sieht eine Streife, dass du jemanden gefährdest, fährt sie dir nach.',
+          en: 'In Davos Dorf and at the Scalettastrasse stand checkpoints built after press pictures: a boom, a message board, control posts, police and army. You drive the escort in a real patrol car through both of them to the Congress Centre. Whoever breaks through is pushed aside, and only caught once the car stands still. All year round: if a patrol sees you endanger somebody, it comes after you.'
+        }
+      },
+      {
         id: 'silberberg-abenteuer',
         shots: ['silberberg-ader', 'silberberg-wasserrad'],
         title: { de: 'Silberberg: das Bergwerk als Abenteuer', en: 'Silberberg: the mine as an adventure' },
