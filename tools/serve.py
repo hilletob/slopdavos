@@ -7,6 +7,7 @@
 #   play.html                       comes with a <script> for tools/dev-hot.mjs; the file itself and the live game know nothing of it
 #   /__hot/changes?since=<ms>       what was edited since then
 #   /__hot/plan?page=<id>&files=…   which modules have to be loaded again for that, under which version
+#   play.html?hudlab…               the page without the 3D game: tools/hud-lab/stage.mjs in place of js/start.js (/tools/hud-lab/ shows them all)
 #   /js/<name>.js?hot=<version>     such a module, its imports pointing at the versions that belong with it
 # play.html?fast starts sooner: the streets only 500 m round the player (more come as one moves, as on a phone), and only the
 # shaders of the first view compiled beforehand, so the first look round stutters. Not for judging frame times.
@@ -44,6 +45,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header('Location', '/play.html?' + '&'.join(rest + ['qset=' + qset]))
             self.send_header('Content-Length', '0')
             return self.end_headers()
+        if url.path == '/play.html' and 'hudlab' in parse_qs(url.query, keep_blank_values=True):
+            with open('play.html', encoding='utf-8') as f:
+                page = re.sub(r'\s*<link rel="modulepreload"[^>]*>', '', f.read())
+            return self.answer(page.replace('./js/start.js', './tools/hud-lab/stage.mjs').encode(), 'text/html; charset=utf-8')
         if url.path == '/play.html':
             with open('play.html', 'rb') as f:
                 return self.answer(f.read().replace(b'</body>', SCRIPT + b'</body>'), 'text/html; charset=utf-8')

@@ -79,9 +79,9 @@ test('the missions\' list has the story and the leaderboards as its further tabs
 
 test('one register of actions (js/actions.js): the keys, the key bar, the touch rows and the gamepad read it', () => {
   const read = (f) => readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8');
-  const main = read('main.js'), controllers = read('controllers.js'), gta = read('gta.js'), touch = read('touch-controls.js'), pad = read('gamepad-controls.js');
+  const main = read('main.js') + read('game-actions.js'), controllers = read('controllers.js'), gta = read('gta.js'), touch = read('touch-controls.js'), pad = read('gamepad-controls.js');
   assert.match(main, /import \{ actions, bindKeyboard \} from '\.\/actions\.js'/);
-  assert.match(main, /actions\.layer\('vehicle'/);
+  assert.match(main, /actions\.layer\('vehicle', vehicleActions\(/);
   for (const id of ['horn', 'indicatorLeft', 'indicatorRight', 'hazard', 'highBeam', 'beacon', 'tiller', 'setter']) assert.match(main, new RegExp(`id: '${id}'`), `${id} is an action`);
   assert.doesNotMatch(main, /'Shift'\], 'Boost'|'Shift'\], 'Sprint'|is-boosting/, 'no key without a function');
   assert.doesNotMatch(controllers, /'KeyL'|'KeyK'|'KeyX'|toggleIndicator\(side\)\s*;?\s*\}\s*\n\s*\/\/ L/, 'the controller keeps the movement only');
