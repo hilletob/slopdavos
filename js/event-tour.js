@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { wayPoint } from './missions-data-tourdesuisse.js';
+import { craftBeerStand } from './event-craft-beer.js';
 import { EventSet, PAINT, barTable, barriers, beerTable, container, flag, pagoda, screen, standing, walk } from './event-kit.js';
 import { KRAFTWERK_BOARD, KRAFTWERK_FLAG, KRAFTWERK_LONG, NETNODE_BOARD, NETNODE_FLAG, NETNODE_LONG, withSponsors } from './sponsor-boards.js';
 
@@ -209,6 +210,7 @@ function finish(set, on) {
   flag(s.at(25, 14), swiss, { pole: 7, w: 2, h: 2 });
   for (let i = 0; i < 8; i++) beerTable(s.at(20.5 + (i % 2) * 4.2, -6 + (i >> 1) * 3.2, (set.rand() - 0.5) * 0.1), { n: on ? 2 + Math.floor(set.rand() * 5) : 0 });
   for (const [x, z] of [[16.4, 10], [16.8, 15], [28.4, 3]]) barTable(s.at(x, z), { n: on ? 3 : 0 });
+  craftBeerStand(s.at(22.4, 10.4, Math.PI), { on });
   podium(s.at(25, 47, Math.PI), on);
   barriers(set, [at(30.6, 38.6), at(19.4, 38.6)], { banner: [NETNODE_BOARD, KRAFTWERK_BOARD], both: true });
   // the coaches and the caravan on the car park across the street, the direction's red cars behind the line

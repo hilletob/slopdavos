@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { craftBeerStand } from './event-craft-beer.js';
 import { EventSet, beerTable, during, fence, flag, lampString, stage, stall, standing, streetSignals, tent } from './event-kit.js';
 import { shoreRing } from './seeli-park-data.js';
 import { QUALITY } from './quality.js';
@@ -132,6 +133,7 @@ function tents(set) {
 function lawn(set) {
   const f = set.at(730, -1465.5, -0.12);
   for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) { const x = -10 + i * 4.2; if (r === 2 && (i === 3 || i === 4)) continue; beerTable(f.at(x, 4.4 - r * 3.4), { n: 2 + Math.floor(set.rand() * 4), glow: 0.1 }); }
+  craftBeerStand(f.at(5.2, -4.4, 0));
   // the bark square with its heavy tables
   const b = set.at(700.5, -1444.5, Math.atan2(-20, 29));
   b.carpet(8.5, 27, (i, k) => BARK[(i * 5 + k * 3) % 3], { step: 0.75, lift: 0.035 });
@@ -158,12 +160,13 @@ function onStreet(set, s, off, turn = 0) {
     s -= L;
   }
 }
-const STALLS = [['RACLETTE SCHMELZPUNKT', '#7a2f1a'], ['CERVELAT-AMT', '#a81c24'], ['RÖTELI & REUE', '#5b1f3a'], ['NUSSTORTE', '#6b4a2e'], ['GLETSCHERGLACE (REST)', '#1f7f9c'], ['LAMPIONS', '#c4571d'], ['PARKBUSSEN-TOMBOLA', '#133a80'], ['MAGENBROT', '#8a3f1d'], ['CAPUNS', '#2f6b3a'], ['ALPKÄSE', '#9a7a1c'], ['1.-AUGUST-WEGGEN', '#a81c24'], ['LANGOS', '#6b4a2e'], ['KAFI LUTZ', '#3a2a20'], ['VERKÄSTES', '#9a7a1c']];
+const CRAFT = 'CRAFT BEER', STALLS = [['RACLETTE SCHMELZPUNKT', '#7a2f1a'], ['CERVELAT-AMT', '#a81c24'], ['RÖTELI & REUE', '#5b1f3a'], ['NUSSTORTE', '#6b4a2e'], ['GLETSCHERGLACE (REST)', '#1f7f9c'], ['LAMPIONS', '#c4571d'], ['PARKBUSSEN-TOMBOLA', '#133a80'], ['MAGENBROT', '#8a3f1d'], ['CAPUNS', '#2f6b3a'], ['ALPKÄSE', '#9a7a1c'], ['1.-AUGUST-WEGGEN', '#a81c24'], [CRAFT, '#14295c'], ['KAFI LUTZ', '#3a2a20'], ['VERKÄSTES', '#9a7a1c']];
 function promenade(set) {
   // (off: + is the side of the Hotel Parsenn; every stall looks across the street)
   STALLS.forEach(([text, bg], i) => {
     const side = i % 2 ? 1 : -1, s = 10 + Math.floor(i / 2) * 13.6 + (i % 2) * 6, f = onStreet(set, s, side * 3.55, side > 0 ? -Math.PI / 2 : Math.PI / 2);
     if (s > LENGTH - 8) return;
+    if (text === CRAFT) { craftBeerStand(f, { barrels: [[-2.5, 1.6]], board: null }); return; }
     if (i % 3 === 1) stall(f, { w: 3.2, d: 2, roof: i % 2 ? 0xb3262c : 0x6b4c31, sign: { text, bg, fg: '#fff' } });
     else {
       const hex = [BLUE, 0x2f7a46, RED][(i >> 1) % 3]; // (under the street's lamps: little light of their own, and no white one, which would burn out)

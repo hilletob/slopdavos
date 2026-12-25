@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { loft23 } from './event-loft.js';
+import { CRAFT_BEER_LOGO, craftBeerStand } from './event-craft-beer.js';
 import { EventSet, barTable, barriers, beerTable, container, flag, heater, lampString, stage, stall, standing, tent, truss } from './event-kit.js';
 import { HALL_BARS, HALL_TABLES, STATIONS, tableNo } from './missions-data-spengler.js';
 import { KRAFTWERK_FLAG, NETNODE_FLAG, withSponsors } from './sponsor-boards.js';
@@ -9,7 +10,7 @@ import { KRAFTWERK_FLAG, NETNODE_FLAG, withSponsors } from './sponsor-boards.js'
 // of December 2025 and the site plan of 2024: the big white frame tent on the car park between the arena and the training hall, its long side to
 // the arena, along the Kurgartenstrasse the village of stalls, the flags of the six teams and the
 // media's containers; across the street, before the Loft 23, a square of plywood with the cup as tall as a house and a
-// goalkeeper's mask. The teams but the HCD, the papers and the beer are made up.
+// goalkeeper's mask. The teams but the HCD and the papers are made up, the beer is Davos' own (js/event-craft-beer.js).
 
 const NAVY = '#0c2340', TEAL = '#18b8c4';
 /** The six teams: name, letters, colours of the crest */
@@ -92,7 +93,7 @@ function festTent(set, on) {
   const L = BAR.z1 - BAR.z0, m = (BAR.z0 + BAR.z1) / 2;
   for (let i = 0; i < 11; i++) f.put(new THREE.CylinderGeometry(0.14, 0.14, L + 2, 7).rotateX(Math.PI / 2), [0x7a3b26, 0x6d3421, 0x83432b][i % 3], -a + 0.35, 0.16 + i * 0.27, m, { glow: 0.3 });
   f.box(0.7, 1.02, L, BAR.x, 0, m, 0xf1f1ee, { glow: 0.25 }); f.box(0.9, 0.06, L + 0.1, BAR.x, 1.02, m, 0xb9bec2, { glow: 0.25 }); f.box(0.02, 0.4, L - 0.2, BAR.x + 0.36, 0.42, m, 0xf3d21f, { glow: 0.2 });
-  for (let i = 0; i < 6; i++) f.sign(1.8, 0.36, BAR.x + 0.38, 0.62, BAR.z0 + 2 + i * 4, { text: 'Steinbock Bräu', bg: '#f3d21f', fg: '#1d3f86', weight: 900 }, { yaw: Math.PI / 2, glow: 0.3 });
+  for (let i = 0; i < 6; i++) f.sign(1.6, 0.4, BAR.x + 0.38, 0.62, BAR.z0 + 2 + i * 4, CRAFT_BEER_LOGO, { yaw: Math.PI / 2, glow: 0.3 });
   f.solid(0.9, 1.1, L, BAR.x, m);
   truss(f, [BAR.x + 0.2, 3.1, BAR.z0], [BAR.x + 0.2, 3.1, BAR.z1]);
   const food = STATIONS.filter((s) => s.id === 'food'), byFood = (z, far) => food.some((s) => Math.abs(s.z - z) < far);
@@ -181,6 +182,7 @@ function village(set) {
   const s = set.at(STREET.x, STREET.z, STREET.yaw), t = set.at(TENT.x, TENT.z, TENT.yaw);
   const signs = [['Glühwein & Punsch', '#7a1f2b'], ['Raclette', '#c9862a'], ['Hot Dog Hattrick', '#b3271f'], ['Fanshop', '#16357f'], ['Marroni', '#5a3a22'], ['Capuns', '#3f6b3a']];
   signs.forEach(([text, bg], i) => { const f = s.at(-10.2, 27.5 + i * 5.3, -Math.PI / 2); stall(f, { w: 3.6, sign: { text, bg, fg: '#fff' } }); if (i % 2) heater(f.at(2.65, 2.4, 0)); f.person(-0.6, 2, Math.PI, { kind: 'fan', pose: 'stand' }); f.person(0.7, 2.3, Math.PI + 0.3, { pose: 'drink' }); });
+  craftBeerStand(s.at(-10.6, 60.3, -Math.PI / 2), { kind: 'fan' });
   for (const [x, z] of [[-17, 30], [-18.5, 38], [-16.5, 46], [-21, 44], [-17.5, 54], [-20, 22], [-18, 12]]) barTable(s.at(x, z), { n: 3, kind: set.rand() < 0.5 ? 'fan' : undefined });
   for (let i = 0; i < 5; i++) { const [x0, z0] = s.world(-11, 28 + i * 6.6), [x1, z1] = s.world(-25, 28 + i * 6.6); lampString(set, [x0, set.ground(x0, z0) + 3, z0], [x1, set.ground(x1, z1) + 4.2, z1], { sag: 0.55, step: 0.9 }); }
   standing(s.at(-18, 38, 0), 26, 8, 40, { kind: 'fan', poses: ['drink', 'stand', 'stand', 'cheer'], turn: 3 });

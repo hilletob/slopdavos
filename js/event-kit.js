@@ -166,18 +166,23 @@ export class EventSet {
     const g = canvas.getContext('2d');
     g.scale(scale, scale);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const { cell, art } of A.draws) {
+    const paint = ({ cell, art }) => {
       g.save(); g.beginPath(); g.rect(cell.x, cell.y, cell.w, cell.h); g.clip(); g.translate(cell.x, cell.y);
       if (art.draw) art.draw(g, cell.w, cell.h); else lettering(g, cell.w, cell.h, art);
       g.restore();
-    }
+    };
+    A.draws.forEach(paint);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0 }), t = texture(map, uv()), fx = attribute('aFx', 'vec2');
     m.colorNode = t.rgb;
     m.emissiveNode = t.rgb.mul(fx.x.clamp(0, 1).mul(nightGlow()).mul(1.2).add(fx.x.sub(1).clamp(0, 8).mul(1.1)).add(float(0.02)));
     m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1;
-    this.disposals.push(() => { map.dispose(); m.dispose(); });
+    // (a picture out of a file, `art.when()`: drawn again once it has come)
+    let gone = false;
+    const late = A.draws.filter((d) => d.art.when);
+    if (late.length) Promise.all(late.map((d) => d.art.when())).then(() => { if (!gone) { late.forEach(paint); map.needsUpdate = true; } }).catch(() => {});
+    this.disposals.push(() => { gone = true; map.dispose(); m.dispose(); });
     return m;
   }
 

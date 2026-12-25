@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-25',
     models: [
       {
+        id: 'craft-beer-stand', shots: ['craft-beer-stand-winter'], fresh: 'news',
+        title: { de: 'Davoser Craft Beer an allen Anlässen', en: 'Davoser Craft Beer at every event' },
+        text: {
+          de: 'Von der Tour de Suisse bis zum Saisonschluss steht jetzt der Stand von Davoser Craft Beer: dunkelblaues Dach mit dem gelben Logo, Zapfanlage, Bierfässer, Harassen und Eichenfässer zum Anstehen. Auf der Tafel stehen die Biere der Brauerei: Blonde, Mountain Pale Ale, IPA und Sunset Amber, im Sommer dazu das Bündner Arvenbier, im Winter das Bündner Winterbier.',
+          en: 'From the Tour de Suisse to the season\'s end there is now the stand of Davoser Craft Beer: a navy canopy with the yellow logo, taps, kegs, crates and oak barrels to stand at. The board lists the brewery\'s beers: Blonde, Mountain Pale Ale, IPA and Sunset Amber, with the Bündner Arvenbier in summer and the Bündner Winterbier in winter.'
+        }
+      },
+      {
         id: 'davoser-jahr', fresh: 'news',
         title: { de: 'Neu: Das Davoser Jahr', en: 'New: The Davos year' },
         text: {

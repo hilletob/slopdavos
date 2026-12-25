@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { craftBeerStand } from './event-craft-beer.js';
 import { EventSet, PAINT, barTable, barriers, beerTable, flag, pagoda, screen, seeded, standing, tent, truss } from './event-kit.js';
 import { linePoint, makeLine } from './missions-data-sport.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
@@ -233,6 +234,7 @@ function ground(set, on) {
   // the festival: black tents beside the track, parasols and tables on the grass, the kids' corner across the lane
   for (let i = 0; i < 3; i++) { const f = s.at(15.5, -26 + i * 6.5, -Math.PI / 2); pagoda(f, { s: 5, hex: 0x1b1d20, wall: i === 1 ? 0x24272b : null, solid: i === 1, glow: 0.05 }); f.sign(4.4, 0.4, 0, 2.2, 2.53, DARK, { glow: 0.3 }); f.box(3.4, 0.9, 0.7, 0, 0, 0.9, 0x2a2d31); f.solid(3.4, 0.95, 0.7, 0, 0.9); for (let k = 0; k < 6; k++) f.box(0.12, 0.1, 0.28, -1.3 + k * 0.52, 0.9, 0.9, SHIRTS[k]); if (on) f.person(0, 0, 0, { jacket: 0x17181b, keep: true }); }
   for (let i = 0; i < 9; i++) { const x = 9.2 + (i % 2) * 3.6, z = -13.5 + (i >> 1) * 4.6; parasol(s.at(x, z), [0xf4f5f3, 0xbcdcec, 0xf39a3e][i % 3]); if (i % 3 === 2) barTable(s.at(x + 0.9, z + 0.6), { n: on ? 3 : 0 }); else beerTable(s.at(x, z + 0.75, 0.1), { n: on ? 2 + Math.floor(set.rand() * 4) : 0 }); }
+  craftBeerStand(s.at(15.5, 7.5, -Math.PI / 2), { on });
   castle(s.at(-24, 10, Math.PI + 0.2)); slide(s.at(-34, 6, Math.PI)); pirates(s.at(-26, -9, 0.3)); giraffe(s.at(-15.5, 14, 0.6)); ibex(s.at(-15, -3, 0.9));
   barriers(set, [at(-12, -16), at(-41, -16)], { banner: withSponsors(), both: true, gap: (k) => k === 3 || k === 4 });
   flag(s.at(-42, 14), LOGO, { pole: 7, w: 2.4, h: 1.5 });

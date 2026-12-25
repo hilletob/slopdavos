@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, color, dFdx, dFdy, float, mix, mx_noise_float, normalView, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { ACCENT, BONES, DressedCrowd, OUTFITS, Poser, boxOf, neckRing, part, rings } from './mission-people.js';
 import { ringPair } from './schwinger-figures.js';
+import { CRAFT_BEER_BAND, craftBeerStand } from './event-craft-beer.js';
 import { EventSet, barriers, beerTable, fence, flag, pagoda, stage, standing, tent, truck } from './event-kit.js';
 import { KRAFTWERK_BOARD, KRAFTWERK_FLAG, KRAFTWERK_LONG, NETNODE_BOARD, NETNODE_FLAG, NETNODE_LONG, SCHLUSSGANG_BOARD, SCHLUSSGANG_FLAG, SCHLUSSGANG_LONG } from './sponsor-boards.js';
 import { addLevelArea, trodHeight } from './terrain.js';
@@ -11,7 +12,7 @@ import { addLevelArea, trodHeight } from './terrain.js';
 // between the stream and the gravel road, south of the Walserhuus, laid out after a picture taken straight down on the feast of
 // 2026 and the club's own pictures of 2017–2026: benches of raw planks on three sides, the timber stand along the road, the
 // judges' tables with their clocks, the log fountain, the clubs' gazebos, the lorries the speaker sits in, the rows of beer tables,
-// the flags and the letters DAVOS at the entrance, the marquee with the table of prizes on the car park. The clubs, the beer and
+// the flags and the letters DAVOS at the entrance, the marquee with the table of prizes on the car park. The clubs and
 // the lorry's owner are made up; so is the bull among the prizes: the feast has none, a cantonal one held here had a heifer.
 // The advertising is real, at the user's wish: NETNODE, Kraftwerk AI, schlussgang.ch (js/sponsor-boards.js); none at the sawdust.
 // The mission wrestles in ring 0 (js/missions-schwinget.js); in the others pairs wrestle by themselves.
@@ -61,11 +62,8 @@ OUTFITS.schwYodel ??= { top: 0x2f4f93, hem: 0.84, puff: 0.02, legs: 0x17181b, sh
 OUTFITS.schwHorn ??= { top: 0x1b1c1f, hem: 0.86, puff: 0.014, legs: 0x2f3d57, shoes: 0x2a2c30, gear: (h) => [crown(h, ACCENT), brim(h, 0.07, ACCENT)] };
 
 // --- What is drawn ------------------------------------------------------------------------------------------------------------------
-const H = 'Helvetica, Arial, sans-serif', NAVY = '#1f3fa8';
-const beer = (key, sub) => ({ key: `beer-${key}`, ppm: 70, draw(g, w, h) {
-  g.fillStyle = NAVY; g.fillRect(0, 0, w, h); g.fillStyle = '#c8202b'; g.beginPath(); g.moveTo(h * 0.25, h * 0.75); g.quadraticCurveTo(h * 0.1, h * 0.1, h * 0.6, h * 0.12); g.quadraticCurveTo(h * 0.35, h * 0.35, h * 0.6, h * 0.8); g.fill();
-  g.fillStyle = '#fff'; g.font = `800 ${h * 0.5}px ${H}`; g.fillText(sub, w / 2 + h * 0.3, h * 0.54, w - h * 1.1);
-} });
+const H = 'Helvetica, Arial, sans-serif';
+
 const swiss = { key: 'swiss', ppm: 60, draw(g, w, h) { g.fillStyle = '#d8232a'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; const s = h; g.fillRect(w / 2 - s * 0.1, h / 2 - s * 0.32, s * 0.2, s * 0.64); g.fillRect(w / 2 - s * 0.32, h / 2 - s * 0.1, s * 0.64, s * 0.2); } };
 const davos = { key: 'davos', ppm: 60, draw(g, w, h) { for (const [x, y, c] of [[0, 0, '#1c3f94'], [1, 0, '#f2c200'], [0, 1, '#f2c200'], [1, 1, '#1c3f94']]) { g.fillStyle = c; g.fillRect(x * w / 2, y * h / 2, w / 2, h / 2); } g.fillStyle = '#f2c200'; g.fillRect(w * 0.44, 0, w * 0.06, h / 2); g.fillRect(0, h * 0.44, w / 2, h * 0.06); g.fillStyle = '#1c3f94'; g.fillRect(w * 0.5, h / 2, w * 0.06, h / 2); g.fillRect(w / 2, h * 0.5, w / 2, h * 0.06); } };
 const gr = { key: 'graubuenden', ppm: 60, draw(g, w, h) {
@@ -238,7 +236,7 @@ function arena(set, f, on) {
   [NETNODE_LONG, SCHLUSSGANG_LONG, KRAFTWERK_LONG, NETNODE_LONG, SCHLUSSGANG_LONG].forEach((art, i) => { const x = -13.4 + i * 6.7; for (const q of [-3.2, 3.2]) s.box(0.08, 4.65, 0.08, x + q, 0, -4.45, LOG); s.sign(6.3, 0.9, x, 4.15, -4.36, art, { glow: 0.12, both: true }); });
   s.solid(34, 2.6, 5, 0, -2.1);
   // the clubs' gazebos behind the benches, the boxes of the loudspeakers
-  [[-9, 0x9da3a6, 'SK Hinderem Mond'], [-3, 0xf1f0ea, 'SK Obenabe'], [3, 0xf1f0ea, null], [9, BLUE, null]].forEach(([x, hex, t]) => gazebo(f.at(x, 22.4), hex, { art: t ? { text: t, bg: '#f1f0ea', fg: '#24457f' } : beer('a', 'Steinbock Bräu') }));
+  [[-9, 0x9da3a6, 'SK Hinderem Mond'], [-3, 0xf1f0ea, 'SK Obenabe'], [3, 0xf1f0ea, null], [9, BLUE, null]].forEach(([x, hex, t]) => gazebo(f.at(x, 22.4), hex, { art: t ? { text: t, bg: '#f1f0ea', fg: '#24457f' } : CRAFT_BEER_BAND }));
   [[-9, 0x22304f, 'SK Sagmähl'], [-3, 0x2f6b4a, 'SK Chrüz und Quer'], [3, 0x22304f, null], [9, 0x2f6b4a, 'SK Usem Stand']].forEach(([x, hex, t]) => gazebo(f.at(x, -21.9), hex, { art: t ? { text: t, bg: '#f1f0ea', fg: '#22304f' } : null }));
   for (const [x, z, a] of [[-15.4, -15.2, 0.8], [15, -15, -0.8], [14.8, 15.4, -2.3], [-15.4, 15.6, 2.3]]) { const b = f.at(x, z, a); for (let i = 0; i < 3; i++) b.rod([0, 1.5, 0], [Math.sin(i * 2.1) * 0.5, 0, Math.cos(i * 2.1) * 0.5], 0.02, 0x17181a); b.box(0.42, 0.7, 0.36, 0, 1.6, 0, 0x202327).solid(0.5, 2.2, 0.5, 0, 0); }
   // the lorries: the speaker's and the reckoning office on the blue one's open bed
@@ -276,9 +274,9 @@ function economy(set, f, on) {
   // the rows of beer tables, the blue gazebos of the brewery, the grills under one of them
   for (const z of [32.5, 35.1, 37.7]) for (const x of [-1.2, -4.2]) beerTable(f.at(x, z), { n: on ? 2 + Math.floor(set.rand() * 4) : 0, kind: KIND(set) });
   for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) beerTable(f.at(-3.9 - i * 2.6, 43 + k * 3, Math.PI / 2), { n: on && set.rand() < 0.8 ? 1 + Math.floor(set.rand() * 5) : 0, kind: KIND(set) });
-  const brew = beer('b', 'Steinbock Bräu'), blue = (x, z) => { const g = f.at(x, z, 0); gazebo(g, BLUE, { art: brew }); return g; };
+  const blue = (x, z) => { const g = f.at(x, z, 0); gazebo(g, BLUE, { art: CRAFT_BEER_BAND }); return g; };
   const counter = (g, yaw, t, bg) => { const c = g.at(0, 0, yaw); c.box(2.6, 0.95, 0.6, 0, 0, 1.0, BLUE).box(2.7, 0.05, 0.7, 0, 0.95, 1.0, 0xd8dadb).sign(2.4, 0.42, 0, 0.5, 1.32, { text: t, bg, fg: '#fff' }).solid(2.7, 1, 0.7, 0, 1.0); if (on) { c.person(-0.5, 0.2, 0, { kind: 'evCap', pose: 'stand', jacket: 0x24457f, accent: 0xc8202b, keep: true }); c.person(0.6, 0.1, 0.2, { kind: 'summer', pose: 'drink', jacket: 0x24457f }); c.person(0.2 + set.rand(), 2.2, Math.PI, { kind: KIND(set) }); c.person(-0.9, 2.6, Math.PI, { kind: KIND(set) }); } return c; };
-  counter(blue(1.6, 40), -Math.PI / 2, 'Bier & Most', '#1f3fa8'); blue(-8.6, 36.4);
+  craftBeerStand(f.at(1.9, 40, -Math.PI / 2), { on, kind: 'evCap', barrels: [[-1.4, 3.3], [1.5, 3.3]], board: null }); blue(-8.6, 36.4);
   const grill = blue(0.2, 49); counter(grill, -Math.PI / 2, 'Schwingerwurst 8.–', '#b3271f');
   { const g = grill.at(0, 3.2, -Math.PI / 2); g.box(1.8, 0.35, 0.8, 0, 0.6, 0, 0x8d9296).box(1.7, 0.03, 0.7, 0, 0.95, 0, 0x2a2a2a); for (const x of [-0.8, 0.8]) for (const z of [-0.3, 0.3]) g.box(0.05, 0.6, 0.05, x, 0, z, 0x8d9296); for (let i = 0; i < 11; i++) g.put(new THREE.CapsuleGeometry(0.024, 0.15, 3, 6).rotateX(Math.PI / 2), i % 3 ? 0xb5652f : 0xe3cfae, -0.75 + i * 0.15, 1.0, (i % 2) * 0.22 - 0.1); g.solid(1.8, 1, 0.8, 0, 0); if (on) g.person(0.2, -0.85, 0, { kind: 'evSunHat', pose: 'drink', jacket: 0x4f78a8, accent: 0x5a3a2a, keep: true }); }
   counter(blue(-19.6, 41.5), Math.PI / 2, 'Raclette', '#c9862a'); counter(blue(-19.6, 47.3), Math.PI / 2, 'Kafi Luz', '#5a3a22'); counter(blue(-19.6, 54), Math.PI / 2, 'Chäschüechli', '#c9862a'); blue(-15.6, 64);

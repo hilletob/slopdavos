@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { normalLocal, positionWorld, sin, time, transformNormalToView, vec3 } from 'three/tsl';
+import { craftBeerStand } from './event-craft-beer.js';
 import { EventSet, barTable, beerTable, flag, pagoda, stall, standing, truss } from './event-kit.js';
 import { LANE, laneY } from './missions-data-waterslide.js';
 import { KRAFTWERK_BOARD, KRAFTWERK_FLAG, NETNODE_BOARD, NETNODE_FLAG } from './sponsor-boards.js';
@@ -147,6 +148,7 @@ function party(set, on) {
     for (const [s, u] of [[LANE.l + 1, 17.5], [LANE.l + 5, 18], [LANE.l + 9, 17.5], [LANE.l + 13, 18]]) { const p = lane(s, u), T = set.at(p.x, p.z, Math.PI / 2); beerTable(T, { n: 6 }); const q = set.at(p.x + 1.4, p.z, 0); q.cyl(0.03, 0.03, 2.5, 0, 0, 0, TIMBER, { seg: 6 }).cyl(1.5, 0.05, 0.5, 0, 2.2, 0, 0xf4ecd6, { seg: 8, open: true, bucket: 'cloth', glow: 0.2 }); }
     for (const [s, u] of [[LANE.l - 4, 18], [LANE.l + 19, 14], [LANE.l + 20, -9]]) { const p = lane(s, u); barTable(set.at(p.x, p.z, 0), { n: 3 }); }
   }
+  const cb = lane(LANE.l - 1.2, 13.2); craftBeerStand(set.at(cb.x, cb.z, 0), { on });
   const r = lane(1, 7.4), Rl = set.at(r.x, r.z, Math.PI / 2 - 0.3); for (const e of [-0.75, 0.75]) Rl.cyl(0.04, 0.04, 2.1, e, 0, 0, TIMBER, { seg: 6 }); Rl.sign(1.7, 1.5, 0, 1.45, 0.05, rules);
   // the yellow snow gun at the crest, retired till next winter; the flags of the place
   const c = lane(0, -8), C = set.at(c.x, c.z, -0.8);

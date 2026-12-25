@@ -1,3 +1,4 @@
+import { craftBeerStand } from './event-craft-beer.js';
 import { EventSet, PAINT, barriers, container, fence, flag, heater, pagoda, standing, streetSignals, walk } from './event-kit.js';
 import { loft23 } from './event-loft.js';
 import { STREET } from './event-spengler.js';
@@ -97,6 +98,8 @@ export const wef = {
     // (Gegenverkehr on the Talstrasse: at both its ends, and where one turns into it)
     streetSignals(set, [[777.7, -1454, 0.34], [645.9, -1185.8, 3.03], [642.8, -1157, -0.11], [289.1, -500.2, 2.01], [262.3, -486.6, -1.07], [-95.4, -272, 2.44], [-115.6, -249.9, -0.78], [-414.6, 108.1, 2.6], [-429.9, 133.9, -0.41], [-615.2, 403.8, 2.22]]);
     if (on) {
+      // (on the square before the Loft 23; into the draws of the block beside it, as the signals: the set is full)
+      set.oneCell = '-3|-7'; craftBeerStand(set.at(STREET.x, STREET.z, STREET.yaw).at(13.5, 26, -Math.PI / 2), { kind: 'delegate', keeper: 'winter' }); set.oneCell = null;
       wefGates(set, [...GATES, ...CHECKPOINTS]);
       googolBoard(set.at(495, -832, -1.4)); protest(set);
       container(set.at(445.5, -758, 0.85), { l: 6, hex: 0xf2f3f4, windows: 2 });
