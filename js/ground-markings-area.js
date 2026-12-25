@@ -8,8 +8,15 @@ import { GROUND_MARKINGS } from './ground-markings-data.js';
 // (`fill` cells hold only the asphalt strips round a car park outside the traced town: no paint, the game's own stays)
 const BOXES = (GROUND_MARKINGS.cells || []).filter((c) => !c.fill).map((c) => c.box);
 
+const CELLS = new Map(); // (the boxes by 120 m cell: asked for each piece of the town's paint)
+for (const b of BOXES) for (let i = Math.floor(b[0] / 120); i <= Math.floor(b[2] / 120); i++) for (let j = Math.floor(b[1] / 120); j <= Math.floor(b[3] / 120); j++) {
+  const key = i * 100000 + j;
+  if (!CELLS.has(key)) CELLS.set(key, []);
+  CELLS.get(key).push(b);
+}
+
 /** Whether the paint at (x, z) is traced */
-export const tracedMarkings = (x, z) => BOXES.some((b) => x >= b[0] && x < b[2] && z >= b[1] && z < b[3]);
+export const tracedMarkings = (x, z) => !!CELLS.get(Math.floor(x / 120) * 100000 + Math.floor(z / 120))?.some((b) => x >= b[0] && x < b[2] && z >= b[1] && z < b[3]);
 
 /**
  * `geometry` (flat, any index) without the triangles whose centre lies where the paint is traced: the same object when

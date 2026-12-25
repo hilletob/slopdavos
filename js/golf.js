@@ -181,11 +181,13 @@ function* surfaceParts() {
     const p = g.attributes.position, n = p.count;
     const kind = new Float32Array(n).fill(KIND[s.kind]), edge = new Float32Array(n), mow = new Float32Array(n * 2), mask = new Float32Array(n).fill(1);
     const [dx, dz] = mowDirection(s.ring);
+    const known = new Map(); // (a corner is shared by ~6 triangles)
     for (let i = 0; i < n; i++) {
-      const x = p.getX(i), z = p.getZ(i);
-      edge[i] = ringDist(s.ring, x, z, 30);
+      const x = p.getX(i), z = p.getZ(i), key = x * 1e6 + z;
+      let at = known.get(key);
+      if (!at || at.x !== x || at.z !== z) known.set(key, at = { x, z, edge: ringDist(s.ring, x, z, 30), mask: s.kind === 'rough' ? Math.min(1, clearance(x, z) / 2.5) : 1 });
+      edge[i] = at.edge; mask[i] = at.mask;
       mow[2 * i] = dx; mow[2 * i + 1] = dz;
-      if (s.kind === 'rough') mask[i] = Math.min(1, clearance(x, z) / 2.5);
     }
     g.setAttribute('golfKind', new THREE.BufferAttribute(kind, 1));
     g.setAttribute('golfEdge', new THREE.BufferAttribute(edge, 1));

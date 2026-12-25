@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute } from 'three/tsl';
 import {
   blockAt,
+  solidBlockNear,
   TOWN_DATA,
   nearestRoads,
   roadCloserThan,
@@ -97,8 +98,16 @@ function benchGeometries(r, owned, skip) {
   const P = PATH_BENCHES.profile(r);
   if (!P) return { paved: null, trail: null };
   const sf = r.sf || 'p0', sealed = sf[0] === 'p';
-  const surface = TRAIL_SURFACE[sf[0]] ?? 0, grown = +sf[1] || 0, half = P.half;
-  const make = () => ({ pos: [], nor: [], uv: [], trail: [] });
+  const surface = TRAIL_SURFACE[sf[0]] ?? 0, overgrown = +sf[1] || 0, half = P.half;
+  // (corners of 11 numbers: position, normal, uv, trail; straight into a typed array, 2.8 million of them)
+  const make = () => ({ data: new Float32Array(11 * 192), n: 0 });
+  const corner = (o, v, nx, ny, nz) => {
+    if (o.n + 11 > o.data.length) { const grown = new Float32Array(o.data.length * 2); grown.set(o.data); o.data = grown; }
+    const D = o.data;
+    let n = o.n;
+    D[n++] = v[0]; D[n++] = v[1]; D[n++] = v[2]; D[n++] = nx; D[n++] = ny; D[n++] = nz; D[n++] = v[3]; D[n++] = v[4]; D[n++] = half; D[n++] = surface; D[n++] = overgrown;
+    o.n = n;
+  };
   const top = make(), side = sealed ? make() : top;
   const _a = [0, 0, 0], _b = [0, 0, 0];
   // A triangle facing up, its corners [x, y, z, u, v]
@@ -108,12 +117,12 @@ function benchGeometries(r, owned, skip) {
     const l = Math.hypot(nx, ny, nz);
     if (l < 1e-9) return;
     if (ny < 0) { const t = q; q = w; w = t; nx = -nx; ny = -ny; nz = -nz; }
-    for (const v of [p, q, w]) {
-      o.pos.push(v[0], v[1], v[2]); o.nor.push(nx / l, ny / l, nz / l); o.uv.push(v[3], v[4]); o.trail.push(half, surface, grown);
-    }
+    nx /= l; ny /= l; nz /= l;
+    corner(o, p, nx, ny, nz); corner(o, q, nx, ny, nz); corner(o, w, nx, ny, nz);
   };
   const junctions = PATH_BENCHES.widerAt(r, skip);
   const quad = (o, a, b, c, d) => {
+    if (!junctions.length) { tri(o, a, b, c); tri(o, a, c, d); return; }
     for (const t of [[a, b, c], [a, c, d]]) {
       const wide = junctions.filter((j) => t.some((p) => Math.hypot(p[0] - j.x, p[2] - j.z) < 14)).flatMap((j) => j.quads);
       if (!wide.length) { tri(o, ...t); continue; }
@@ -143,12 +152,14 @@ function benchGeometries(r, owned, skip) {
     prev = here;
   }
   const geometry = (o, withTrail) => {
-    if (!o.pos.length) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(o.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2));
-    if (withTrail) g.setAttribute('trail', new THREE.Float32BufferAttribute(o.trail, 3));
+    if (!o.n) return null;
+    const g = new THREE.BufferGeometry(), corners = o.n / 11;
+    for (const [name, size, at] of [['position', 3, 0], ['normal', 3, 3], ['uv', 2, 6], ['trail', 3, 8]]) {
+      if (name === 'trail' && !withTrail) continue;
+      const out = new Float32Array(corners * size);
+      for (let v = 0, k = 0, from = at; v < corners; v++, from += 11) for (let c = 0; c < size; c++) out[k++] = o.data[from + c];
+      g.setAttribute(name, new THREE.BufferAttribute(out, size));
+    }
     g.computeBoundingBox(); g.computeBoundingSphere();
     return g;
   };
@@ -172,14 +183,43 @@ function makeCollector() {
   return c;
 }
 const firstMeshOf = new Map(); // material -> the first merged mesh drawn with it (userData.sharesPipelineWith)
-// A stone of a kerb without the faces nobody sees: its underside, and its ends where the next stone joins
-function kerbStone(box, first, last) {
-  const from = box.index.array, keep = [];
-  // (a box's faces, six indices each: +x, -x, +y, -y, +z, -z; it lies along x)
-  for (const [face, seen] of [[0, last], [1, first], [2, true], [4, true], [5, true]]) if (seen) keep.push(...from.slice(face * 6, face * 6 + 6));
-  box.setIndex(keep); box.clearGroups();
-  const g = box.toNonIndexed();
+// A kerb stone (0.18 m high, 0.16 m wide) from (x0, z0) to (x1, z1) without the faces nobody sees: its underside, and its
+// ends where the next stone joins. Written corner by corner: there are ~100,000 of them, and a BoxGeometry turned, moved
+// and unindexed for each took a second of the start.
+const STONE = (() => {
+  const box = new THREE.BoxGeometry(1, 0.18, 0.16), { position, normal, uv } = box.attributes, faces = [];
+  for (let f = 0; f < 6; f++) {
+    const at = [...box.index.array.slice(f * 6, f * 6 + 6)];
+    faces.push({ pos: at.map((v) => [Math.sign(position.getX(v)), position.getY(v), position.getZ(v)]), uv: at.flatMap((v) => [uv.getX(v), uv.getY(v)]), n: new THREE.Vector3().fromBufferAttribute(normal, at[0]) });
+  }
   box.dispose();
+  return { sides: [2, 4, 5].map((f) => faces[f]), last: faces[0], first: faces[1], turn: new THREE.Matrix4(), normal: new THREE.Matrix3(), n: new THREE.Vector3() };
+})();
+function kerbStone(x0, z0, x1, z1, first, last) {
+  const faces = STONE.sides.slice();
+  if (first) faces.unshift(STONE.first);
+  if (last) faces.unshift(STONE.last);
+  const pos = new Float32Array(faces.length * 18), nor = new Float32Array(pos.length), uv = new Float32Array(faces.length * 12);
+  const f = Math.fround, half = f(Math.hypot(x1 - x0, z1 - z0) / 2), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  const { turn, normal, n } = STONE, e = turn.makeRotationY(-Math.atan2(z1 - z0, x1 - x0)).elements;
+  normal.getNormalMatrix(turn);
+  let o = 0, u = 0;
+  for (const face of faces) {
+    n.copy(face.n).applyNormalMatrix(normal);
+    n.set(f(n.x), f(n.y), f(n.z)).normalize();
+    const nx = n.x, ny = n.y, nz = n.z;
+    for (const [sx, y, z] of face.pos) {
+      const x = sx * half;
+      pos[o] = f(e[0] * x + e[8] * z) + mx; pos[o + 1] = y + 0.08; pos[o + 2] = f(e[2] * x + e[10] * z) + mz;
+      nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz;
+      o += 3;
+    }
+    uv.set(face.uv, u); u += 12;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
 // Lays the collected flat layers on the terrain and merges them per material and `mergeCell` m tile: the meshes.
@@ -735,10 +775,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         const cut = deckContext ? [a.x + (b.x - a.x) * start, a.z + (b.z - a.z) * start, a.x + (b.x - a.x) * end, a.z + (b.z - a.z) * end]
           : fitEdge([a.x + (b.x - a.x) * start, a.z + (b.z - a.z) * start, a.x + (b.x - a.x) * end, a.z + (b.z - a.z) * end]);
         for (let k = 2; k < cut.length; k += 2) {
-          const geometry = new THREE.BoxGeometry(Math.hypot(cut[k] - cut[k - 2], cut[k + 1] - cut[k - 1]), 0.18, 0.16);
-          geometry.rotateY(-Math.atan2(cut[k + 1] - cut[k - 1], cut[k] - cut[k - 2]));
-          geometry.translate((cut[k] + cut[k - 2]) / 2, 0.08, (cut[k + 1] + cut[k - 1]) / 2);
-          collect(kerbStone(geometry, k === 2, k === cut.length - 2), curbMat);
+          collect(kerbStone(cut[k - 2], cut[k - 1], cut[k], cut[k + 1], k === 2, k === cut.length - 2), curbMat);
         }
         curbRuns++;
       }
@@ -1177,7 +1214,19 @@ async function buildMappedCityGrid(scene) {
     return { ring: a.ring, x0, x1, z0, z1 };
   });
   // (even-odd over a flat [x, z, x, z, …] ring)
-  const onPlayArea = (x, z) => playAreas.some(({ ring, x0, x1, z0, z1 }) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && inRing(ring, x, z));
+  // (by 64 m cell, as the houses below: asked for each of the 500,000 sites)
+  const SITE_CELL = 64, playCells = new Map();
+  for (const a of playAreas) {
+    for (let gx = Math.floor(a.x0 / SITE_CELL); gx <= Math.floor(a.x1 / SITE_CELL); gx++) for (let gz = Math.floor(a.z0 / SITE_CELL); gz <= Math.floor(a.z1 / SITE_CELL); gz++) {
+      const key = gx * 100000 + gz;
+      if (!playCells.has(key)) playCells.set(key, []);
+      playCells.get(key).push(a);
+    }
+  }
+  const onPlayArea = (x, z) => {
+    const list = playCells.get(Math.floor(x / SITE_CELL) * 100000 + Math.floor(z / SITE_CELL));
+    return !!list && list.some(({ ring, x0, x1, z0, z1 }) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && inRing(ring, x, z));
+  };
   // The funiculars' (js/bergbahnen-data.js) cuttings through the forest: nothing within FUNICULAR_CLEAR of the track
   // (the cars are ~3 m wide, and the passing loop is two tracks side by side)
   const FUNICULAR_CLEAR = 5, funicularCells = new Map();
@@ -1191,8 +1240,11 @@ async function buildMappedCityGrid(scene) {
       }
     }
   }
+  const nearFunicular = new Set();
+  for (const key of funicularCells.keys()) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) nearFunicular.add(key + dx * 100000 + dz);
   const onFunicular = (x, z) => {
     const gx = Math.floor(x / 20), gz = Math.floor(z / 20);
+    if (!nearFunicular.has(gx * 100000 + gz)) return false;
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       const list = funicularCells.get((gx + dx) * 100000 + gz + dz);
       if (list) for (const [ax, az, bx, bz] of list) {
@@ -1255,6 +1307,8 @@ async function buildMappedCityGrid(scene) {
     if (waterAt(x, z) || inBed(x, z) || onPlayArea(x, z) || onMinigolf(x, z) || onFunicular(x, z) || onPiste(x, z) || onSledAisle(x, z)) return false;
     // (nearestRoads allocates its answer: asked only where some road comes that close at all)
     if (roadCloserThan(x, z, 12, margin) && nearestRoads(x, z, 12).some(q => q.dist < q.road.w / 2 + margin)) return false;
+    // (a park or a sidewalk is no obstacle: which block it is matters only where another one may lie)
+    if (!solidBlockNear(x, z)) return true;
     const block = blockAt(x, z);
     return !block || block.park || block.sidewalk;
   };
@@ -1319,9 +1373,11 @@ async function buildMappedCityGrid(scene) {
   };
   parkTreeSites.forEach(indexTree);
   const nearbyTree = (x, z, radius = 7) => {
-    const ix = Math.floor(x / 8), iz = Math.floor(z / 8);
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-      const list = treeCells.get((ix + dx) * 100000 + iz + dz);
+    // (only the cells `radius` reaches into, the next ones at most)
+    const cx = Math.floor(x / 8), cz = Math.floor(z / 8), reach = radius;
+    const ix1 = Math.min(cx + 1, Math.floor((x + reach) / 8)), iz0 = Math.max(cz - 1, Math.floor((z - reach) / 8)), iz1 = Math.min(cz + 1, Math.floor((z + reach) / 8));
+    for (let ix = Math.max(cx - 1, Math.floor((x - reach) / 8)); ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+      const list = treeCells.get(ix * 100000 + iz);
       if (list) for (const t of list) if (Math.hypot(t.x - x, t.z - z) < radius) return true;
     }
     return false;
@@ -1344,13 +1400,17 @@ async function buildMappedCityGrid(scene) {
     const rings = area.rings;
     let z0 = Infinity, z1 = -Infinity;
     for (let i = 1; i < rings[0].length; i += 2) { z0 = Math.min(z0, rings[0][i]); z1 = Math.max(z1, rings[0][i]); }
-    for (let gz = Math.ceil(z0 / spec.step); gz <= Math.floor(z1 / spec.step); gz++) {
-      const zc = gz * spec.step, xs = [];
-      for (const ring of rings) for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
-        const ax = ring[j], az = ring[j + 1], bx = ring[i], bz = ring[i + 1];
-        if ((az > zc) !== (bz > zc)) xs.push(ax + ((zc - az) * (bx - ax)) / (bz - az));
+    // (each edge put down in the lines it crosses, not each line held against every edge: a wood has thousands of both)
+    const g0 = Math.ceil(z0 / spec.step), g1 = Math.floor(z1 / spec.step), crossed = Array.from({ length: Math.max(0, g1 - g0 + 1) }, () => []);
+    for (const ring of rings) for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const ax = ring[j], az = ring[j + 1], bx = ring[i], bz = ring[i + 1];
+      for (let gz = Math.max(g0, Math.floor(Math.min(az, bz) / spec.step)), end = Math.min(g1, Math.ceil(Math.max(az, bz) / spec.step)); gz <= end; gz++) {
+        const zc = gz * spec.step;
+        if ((az > zc) !== (bz > zc)) crossed[gz - g0].push(ax + ((zc - az) * (bx - ax)) / (bz - az));
       }
-      xs.sort((p, q) => p - q);
+    }
+    for (let gz = g0; gz <= g1; gz++) {
+      const zc = gz * spec.step, xs = crossed[gz - g0].sort((p, q) => p - q);
       for (let k = 0; k + 1 < xs.length; k += 2) for (let gx = Math.ceil(xs[k] / spec.step); gx * spec.step <= xs[k + 1]; gx++) {
         const x = gx * spec.step + (hash(gx, gz, 1) - 0.5) * spec.step * 0.7, z = zc + (hash(gx, gz, 2) - 0.5) * spec.step * 0.7;
         if (!plantedAt(x, z) || nearbyTree(x, z, spec.step * 0.45) || !clearSite(x, z, 2) || inSurveyed(x, z) || inCleared(x, z)) continue;

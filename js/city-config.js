@@ -187,14 +187,22 @@ function raisedSidewalkAt(x, z) {
 }
 /** The block (curb island) under (x, z), or null on the roadway / in the water */
 function blockAt(x, z) {
-  const raised = raisedSidewalkAt(x, z);
-  if (raised) return raised;
+  return raisedSidewalkAt(x, z) || builtBlockAt(x, z) || sidewalkAt(x, z);
+}
+/** Whether a mapped block that is no park may lie under (x, z): without one there blockAt gives back a park, a sidewalk or null */
+function solidBlockNear(x, z) {
+  const list = BLOCK_GRID.get(Math.floor(x / BLOCK_CELL) * 100000 + Math.floor(z / BLOCK_CELL));
+  if (list) for (const b of list) if (!b.park && !b.sidewalk && x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) return true;
+  return false;
+}
+/** The mapped block under (x, z), or null: neither the raised sidewalks nor the strips beside the streets */
+function builtBlockAt(x, z) {
   const list = BLOCK_GRID.get(Math.floor(x / BLOCK_CELL) * 100000 + Math.floor(z / BLOCK_CELL));
   for (const b of list || []) {
     if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
     if ((b.rect || pointInPoly(b.poly, x, z)) && !b.holes.some(h=>pointInPoly(h,x,z))) return b;
   }
-  return sidewalkAt(x,z);
+  return null;
 }
 const PEDESTRIAN_KINDS=new Set(['footway','pedestrian','path','cycleway','steps']);
 function sidewalkAt(x,z){
@@ -347,7 +355,7 @@ export {
   BLOCKS,
   SIGNAL_TIMING,
   districtAt,
-  blockAt,
+  blockAt, solidBlockNear,
   nearestRoads,
   getLocationLabel,
   isTypingInField,

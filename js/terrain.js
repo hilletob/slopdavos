@@ -976,12 +976,12 @@ const chunkByKey = new Map(); // "i0/j0" -> its record in terrainChunks
 const _n = { x: 0, y: 1, z: 0 };
 // One chunk's geometry: every node (`steps` null) or only those the given coarse levels use, renumbered
 function chunkGeometry(i0, j0, nc, nr, steps = null) {
+  if (steps) return coarseGeometry(i0, j0, nc, nr, steps);
   const { cols, rows, cell, minX, minZ, heights } = TERRAIN;
   const n = _n;
-  // (normals as normalized bytes: a third of the memory, shading only; a coarse chunk's full grid only passes through,
-  // in scratch buffers kept between chunks)
-  const positions = steps ? scratch('positions', Float32Array, nc * nr * 3) : new Float32Array(nc * nr * 3);
-  const normals = steps ? scratch('normals', Int8Array, nc * nr * 3) : new Int8Array(nc * nr * 3);
+  // (normals as normalized bytes: a third of the memory, shading only)
+  const positions = new Float32Array(nc * nr * 3);
+  const normals = new Int8Array(nc * nr * 3);
   for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
     const i = i0 + c, j = j0 + r, v = (r * nc + c) * 3;
     positions[v] = minX + i * cell; positions[v + 2] = minZ + j * cell;
@@ -993,56 +993,29 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
     const len = Math.hypot(n.x, n.y, n.z);
     normals[v] = Math.round(n.x / len * 127); normals[v + 1] = Math.round(n.y / len * 127); normals[v + 2] = Math.round(n.z / len * 127);
   }
-  if (steps && TERRAIN.channels) sinkChannels(i0, j0, nc, nr, positions, steps[0]);
   // Levels of detail (terrain-grid.js gridLevels): every node near by, every 2nd, 4th or 8th further off as long as
   // the surface stays within a pixel of the full grid (the carved road and river beds count, so they stay in detail
   // wherever they show); the chunk's border keeps every node, so neighbours at any levels meet without cracks.
   const ys = scratch('ys', Float32Array, nc * nr);
   for (let v = 0; v < ys.length; v++) ys[v] = positions[v * 3 + 1];
-  let { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, SINGLE_LEVEL ? steps || [1] : steps || LOD_STEPS, { view: !!steps });
+  let { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, SINGLE_LEVEL ? [1] : LOD_STEPS);
   let pos = positions, nor = normals;
   // The fine level's cells (terrain-grid.js grid.fine: the house fronts in town) drawn finer at full detail
-  if (!steps && (TERRAIN.fine || TERRAIN.channels)) ({ positions: pos, normals: nor, index, levels } = refineChunk(i0, j0, nc, nr, positions, normals, index, levels));
+  if (TERRAIN.fine || TERRAIN.channels) ({ positions: pos, normals: nor, index, levels } = refineChunk(i0, j0, nc, nr, positions, normals, index, levels));
   const g = new THREE.BufferGeometry();
   const box = new THREE.Box3().setFromArray(pos), sphere = box.getBoundingSphere(new THREE.Sphere());
-  if (!steps) {
-    // A tunnel's mouth in this chunk: the surface is cut open there, in full detail at every distance (only the coarse
-    // geometry, beyond TERRAIN_FULL, stays closed)
-    const x0 = minX + i0 * cell, z0 = minZ + j0 * cell, x1 = x0 + (nc - 1) * cell, z1 = z0 + (nr - 1) * cell;
-    const cuts = [...tunnelCuts(), ...storeyCuts(x0, z0, x1, z1)].filter((r) => Math.max(r.ax, r.bx) + r.half >= x0 && Math.min(r.ax, r.bx) - r.half <= x1 && Math.max(r.az, r.bz) + r.half >= z0 && Math.min(r.az, r.bz) - r.half <= z1);
-    if (cuts.length) {
-      const cut = cutTriangles(pos, nor, index, levels[0].start, levels[0].count, cuts);
-      pos = cut.positions; nor = cut.normals; index = cut.index;
-      levels = [{ ...levels[0], start: 0, count: index.length }];
-    }
+  // A tunnel's mouth in this chunk: the surface is cut open there, in full detail at every distance (only the coarse
+  // geometry, beyond TERRAIN_FULL, stays closed)
+  const x0 = minX + i0 * cell, z0 = minZ + j0 * cell, x1 = x0 + (nc - 1) * cell, z1 = z0 + (nr - 1) * cell;
+  const cuts = [...tunnelCuts(), ...storeyCuts(x0, z0, x1, z1)].filter((r) => Math.max(r.ax, r.bx) + r.half >= x0 && Math.min(r.ax, r.bx) - r.half <= x1 && Math.max(r.az, r.bz) + r.half >= z0 && Math.min(r.az, r.bz) - r.half <= z1);
+  if (cuts.length) {
+    const cut = cutTriangles(pos, nor, index, levels[0].start, levels[0].count, cuts);
+    pos = cut.positions; nor = cut.normals; index = cut.index;
+    levels = [{ ...levels[0], start: 0, count: index.length }];
   }
-  if (steps) {
-    // The coarse levels' triangles only, their nodes renumbered
-    const keep = levels.filter((l) => steps.includes(l.step));
-    // (typed buffers: the ~570 chunks' coarse geometry is built at the start)
-    const map = scratch('map', Int32Array, nc * nr).fill(-1);
-    let total = 0;
-    for (const l of keep) total += l.count;
-    const out = scratch('out', Uint32Array, total), used = scratch('used', Uint32Array, nc * nr);
-    let no = 0, nu = 0;
-    const kept = keep.map((l) => {
-      const start = no;
-      for (let t = l.start; t < l.start + l.count; t++) {
-        const a = index[t];
-        if (map[a] < 0) { map[a] = nu; used[nu++] = a; }
-        out[no++] = map[a];
-      }
-      return { ...l, start, count: no - start };
-    });
-    pos = new Float32Array(nu * 3); nor = new Int8Array(nu * 3);
-    for (let k = 0; k < nu; k++) {
-      const a = used[k] * 3;
-      pos[k * 3] = positions[a]; pos[k * 3 + 1] = positions[a + 1]; pos[k * 3 + 2] = positions[a + 2];
-      nor[k * 3] = normals[a]; nor[k * 3 + 1] = normals[a + 1]; nor[k * 3 + 2] = normals[a + 2];
-    }
-    index = nu > 65535 ? out.slice(0, no) : Uint16Array.from(out.subarray(0, no));
-    levels = kept;
-  }
+  return finishChunk(g, pos, nor, index, levels, box, sphere);
+}
+function finishChunk(g, pos, nor, index, levels, box, sphere) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
   g.setIndex(new THREE.BufferAttribute(index, 1));
@@ -1054,16 +1027,67 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
   // the indexed chunk is a third of the size in JavaScript)
   return g;
 }
+// A coarse chunk or block: the levels' triangles are chosen by the heights alone, and only the nodes they use get a corner
+// and a normal (a quarter of them and the border's; ~1.4 million nodes are looked at while the game starts)
+function coarseGeometry(i0, j0, nc, nr, steps) {
+  const { cols, rows, cell, minX, minZ, heights } = TERRAIN;
+  // (scratch buffers kept between the chunks)
+  const ys = scratch('ys', Float32Array, nc * nr);
+  for (let r = 0; r < nr; r++) for (let c = 0, k = (j0 + r) * cols + i0, v = r * nc; c < nc; c++, k++, v++) ys[v] = heights[k] - cutAt(k) / 1000;
+  if (TERRAIN.channels) sinkChannels(i0, j0, nc, nr, ys, steps[0]);
+  const { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, steps, { view: true });
+  const box = new THREE.Box3();
+  chunkBounds(box, i0, j0, nc, nr, ys);
+  // The nodes renumbered in the order the triangles ask for them (typed buffers: many chunks one after the other)
+  let total = 0;
+  for (const l of levels) total += l.count;
+  const map = scratch('map', Int32Array, nc * nr).fill(-1), out = scratch('out', Uint32Array, total), used = scratch('used', Uint32Array, nc * nr);
+  let nu = 0;
+  for (let t = 0; t < total; t++) {
+    const a = index[t];
+    if (map[a] < 0) { map[a] = nu; used[nu++] = a; }
+    out[t] = map[a];
+  }
+  const pos = new Float32Array(nu * 3), nor = new Int8Array(nu * 3);
+  for (let k = 0; k < nu; k++) {
+    const a = used[k], c = a % nc, i = i0 + c, j = j0 + (a - c) / nc, v = k * 3;
+    pos[v] = minX + i * cell; pos[v + 1] = ys[a]; pos[v + 2] = minZ + j * cell;
+    const x = (heights[j * cols + Math.max(0, i - 1)] - heights[j * cols + Math.min(cols - 1, i + 1)]) / (2 * cell);
+    const z = (heights[Math.max(0, j - 1) * cols + i] - heights[Math.min(rows - 1, j + 1) * cols + i]) / (2 * cell), len = Math.sqrt(x * x + 1 + z * z);
+    nor[v] = Math.round(x / len * 127); nor[v + 1] = Math.round(1 / len * 127); nor[v + 2] = Math.round(z / len * 127);
+  }
+  return finishChunk(new THREE.BufferGeometry(), pos, nor, nu > 65535 ? out.slice(0, total) : Uint16Array.from(out.subarray(0, total)), levels, box, box.getBoundingSphere(new THREE.Sphere()));
+}
+/** `box` round the chunk's nodes at the heights `ys` */
+function chunkBounds(box, i0, j0, nc, nr, ys) {
+  const { cell, minX, minZ } = TERRAIN, f = Math.fround;
+  let lo = Infinity, hi = -Infinity;
+  for (let v = 0; v < nc * nr; v++) { const y = ys[v]; if (y < lo) lo = y; if (y > hi) hi = y; }
+  box.min.set(f(minX + i0 * cell), lo, f(minZ + j0 * cell)); box.max.set(f(minX + (i0 + nc - 1) * cell), hi, f(minZ + (j0 + nr - 1) * cell));
+}
+/** What a chunk behind its block has until it is wanted: its bounds, and nothing to draw */
+let nothing = null;
+function unbuiltGeometry(i0, j0, nc, nr) {
+  const { cols, heights } = TERRAIN, ys = scratch('ys', Float32Array, nc * nr), g = new THREE.BufferGeometry();
+  for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) ys[r * nc + c] = heights[(j0 + r) * cols + i0 + c] - cutAt((j0 + r) * cols + i0 + c) / 1000;
+  nothing ??= [new THREE.BufferAttribute(new Float32Array(9), 3), new THREE.BufferAttribute(new Int8Array(9), 3, true), new THREE.BufferAttribute(new Uint16Array(3), 1)];
+  g.setAttribute('position', nothing[0]); g.setAttribute('normal', nothing[1]); g.setIndex(nothing[2]); g.setDrawRange(0, 0);
+  chunkBounds(g.boundingBox = new THREE.Box3(), i0, j0, nc, nr, ys);
+  if (TERRAIN.channels) g.boundingBox.min.y -= SINK_MOST; // (a stream's bed may lie that much lower)
+  g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+  g.userData.lodLevels = [{ step: STEPS_FAR[0], start: 0, count: 0, error: 0 }];
+  return g;
+}
 // In a coarse chunk a channel is not cut out: the nodes of the triangles over its bed sink to it, so that its water
 // (js/streams.js) shows; the block's border only where the channel crosses it, as the neighbour in full has it
 const SINK_MOST = 5;
-function sinkChannels(i0, j0, nc, nr, positions, step) {
+function sinkChannels(i0, j0, nc, nr, ys, step) {
   const { cols, cell, minX, minZ, channels: C } = TERRAIN;
   const sink = (c, r, y) => {
     if (c < 0 || r < 0 || c >= nc || r >= nr) return;
-    const v = (r * nc + c) * 3;
-    if ((c === 0 || r === 0 || c === nc - 1 || r === nr - 1) && !channelAt(TERRAIN, positions[v], positions[v + 2])) return;
-    if (positions[v + 1] > y) positions[v + 1] = Math.max(y, positions[v + 1] - SINK_MOST);
+    const v = r * nc + c;
+    if ((c === 0 || r === 0 || c === nc - 1 || r === nr - 1) && !channelAt(TERRAIN, Math.fround(minX + (i0 + c) * cell), Math.fround(minZ + (j0 + r) * cell))) return;
+    if (ys[v] > y) ys[v] = Math.max(y, ys[v] - SINK_MOST);
   };
   for (let r = 0; r < nr - 1; r++) for (let c = 0; c < nc - 1; c++) {
     const k = (j0 + r) * cols + i0 + c;
@@ -1286,6 +1310,9 @@ export const fineTerrainCells = () => TERRAIN.fine?.slot.size || 0;
 /** Drops the fine level in a box (a module that reshapes the 8 m nodes there at load, before the meshes: js/level-lots.js) */
 export const clearFineGround = (x0, x1, z0, z1) => clearFine(TERRAIN, x0, x1, z0, z1);
 
+// The chunks behind a block are built once the camera comes near (not on the phone: there it stood still for a second
+// on a long flight)
+const LATE_CHUNKS = QUALITY.terrainBlock > 1 && !QUALITY.mobile;
 export function buildTerrainMeshes(material, { chunk = CHUNK, carve = null, depths = null } = {}) {
   const { cols, rows, cell, minX, minZ } = TERRAIN;
   baseCut = new Uint16Array(cols * rows);
@@ -1296,7 +1323,8 @@ export function buildTerrainMeshes(material, { chunk = CHUNK, carve = null, dept
   const meshes = [];
   for (let j0 = 0; j0 < rows - 1; j0 += chunk) for (let i0 = 0; i0 < cols - 1; i0 += chunk) {
     const nc = Math.min(chunk, cols - 1 - i0) + 1, nr = Math.min(chunk, rows - 1 - j0) + 1;
-    const coarse = chunkGeometry(i0, j0, nc, nr, STEPS_FAR);
+    // (behind a block, far off: built when the camera comes near, streamTerrain)
+    const coarse = LATE_CHUNKS ? unbuiltGeometry(i0, j0, nc, nr) : chunkGeometry(i0, j0, nc, nr, STEPS_FAR);
     const mesh = new THREE.Mesh(coarse, material);
     mesh.userData.lodLevels = coarse.userData.lodLevels;
     mesh.onBeforeRender = drawLevel;
@@ -1305,7 +1333,7 @@ export function buildTerrainMeshes(material, { chunk = CHUNK, carve = null, dept
     mesh.userData.chunk = { i0, j0, n: chunk }; // its orthophoto(s) (swissimage.js: tiles of 64 nodes)
     const c = coarse.boundingSphere.center;
     const record = {
-      mesh, level: 'far', x: c.x, z: c.z,
+      mesh, level: LATE_CHUNKS ? 'none' : 'far', x: c.x, z: c.z,
       build: (level) => chunkGeometry(i0, j0, nc, nr, level === 'full' ? null : level === 'mid' ? STEPS_MID : STEPS_FAR)
     };
     terrainChunks.push(record);
@@ -1313,7 +1341,11 @@ export function buildTerrainMeshes(material, { chunk = CHUNK, carve = null, dept
     meshes.push(mesh);
   }
   dirtyChunks.clear(); // (whatever was carved before the meshes existed is in them)
-  if (QUALITY.terrainBlock > 1) meshes.push(...buildTerrainBlocks(material, chunk));
+  if (QUALITY.terrainBlock > 1) {
+    meshes.push(...buildTerrainBlocks(material, chunk));
+    const behind = new Set(terrainBlocks.flatMap((b) => b.chunks));
+    for (const t of terrainChunks) if (!behind.has(t) && t.level === 'none') setChunkGeometry(t, 'far');
+  }
   return meshes;
 }
 
@@ -1353,7 +1385,7 @@ export function placeTerrainBlocks(position) {
     const ready = b.chunks.every((c) => c.mesh.userData.orthoMap || !c.mesh.userData.orthoRect);
     const shown = blockShown(d, b.mesh.visible, ready);
     b.mesh.visible = shown;
-    for (const c of b.chunks) { c.mesh.visible = !shown; c.mesh.userData.hidden = shown && d > BLOCK_SOON; } // (hidden: its photograph may go, js/swissimage.js)
+    for (const c of b.chunks) { if (!shown && c.level === 'none') setChunkGeometry(c, 'far'); c.mesh.visible = !shown; c.mesh.userData.hidden = shown && d > BLOCK_SOON; } // (hidden: its photograph may go, js/swissimage.js)
   }
 }
 
@@ -1373,7 +1405,7 @@ export function refreshTerrainChunks({ all = false, until = Infinity, position =
     if (!all && performance.now() >= until) break;
     dirtyChunks.delete(key);
     const t = chunkByKey.get(key);
-    if (!t) continue;
+    if (!t || t.level === 'none') continue;
     setChunkGeometry(t, t.level);
     n++;
   }
@@ -1404,6 +1436,7 @@ export function streamTerrain(position, { all = false } = {}) {
     placeTerrainBlocks(position);
     pending = [];
     for (const t of terrainChunks) {
+      if (t.level === 'none' && t.mesh.userData.hidden) continue; // (its block is what is seen; built from BLOCK_SOON on, before it shows)
       const d = Math.hypot(t.x - position.x, t.z - position.z);
       const level = terrainDetail(d, t.level);
       if (level !== t.level) pending.push({ t, d, level });
@@ -1528,6 +1561,7 @@ export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEd
   return out;
 }
 
+const _px = new Float64Array(4), _pz = new Float64Array(4), _ph = new Float64Array(4);
 /** Lifts every vertex by the surface height under it (small solids: curbs, walls; `deck` follows bridge decks) */
 export function displaceGeometry(geometry, { deck = false } = {}) {
   const p = geometry.attributes.position;
@@ -1536,9 +1570,18 @@ export function displaceGeometry(geometry, { deck = false } = {}) {
   // be pulled up the wall's face by its full height)
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   const cx = (geometry.boundingBox.min.x + geometry.boundingBox.max.x) / 2, cz = (geometry.boundingBox.min.z + geometry.boundingBox.max.z) / 2;
+  // (a box's corners stand over four places: a height just read is not read again)
+  let seen = 0;
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i), d = Math.hypot(cx - x, cz - z), f = d > 2 ? 2 / d : 1;
-    p.setY(i, p.getY(i) + (deck ? surfaceHeight(x, z) : gridHeightOn(TERRAIN, x, z, x + (cx - x) * f, z + (cz - z) * f)));
+    const x = p.getX(i), z = p.getZ(i);
+    let k = 0;
+    while (k < 4 && k < seen && (_px[k] !== x || _pz[k] !== z)) k++;
+    if (k === 4 || k === seen) {
+      const d = Math.hypot(cx - x, cz - z), f = d > 2 ? 2 / d : 1;
+      k = seen++ & 3;
+      _px[k] = x; _pz[k] = z; _ph[k] = deck ? surfaceHeight(x, z) : gridHeightOn(TERRAIN, x, z, x + (cx - x) * f, z + (cz - z) * f);
+    }
+    p.setY(i, p.getY(i) + _ph[k]);
   }
   p.needsUpdate = true;
   geometry.computeBoundingSphere(); geometry.computeBoundingBox();

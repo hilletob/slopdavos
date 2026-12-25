@@ -368,18 +368,19 @@ export function subdivideTriangles(positions, maxEdge, finer = null) {
  * comes through between two vertices, no hollow is bridged (subdivideTriangles, which only keeps the edges short, left
  * the streets' edges on a slope nibbled by the meadow). The same output as subdivideTriangles.
  */
+// (its buffers are kept between the calls: the town's start cuts ~90,000 pieces)
+const S = 6, stages = Array.from({ length: 7 }, () => new Float64Array(S * 12)), counts = new Int32Array(7);
+let cutCap = 3 << 12, outPos = new Float32Array(cutCap), outW = new Float32Array(cutCap), outSrc = new Uint32Array(cutCap / 3);
+function growCut() {
+  cutCap *= 2;
+  const p = new Float32Array(cutCap), w = new Float32Array(cutCap), q = new Uint32Array(cutCap / 3);
+  p.set(outPos); w.set(outW); q.set(outSrc);
+  outPos = p; outW = w; outSrc = q;
+}
 export function cutToGrid(grid, positions) {
   const { cols, rows, cell, minX, minZ, fine } = grid;
-  let cap = Math.max(64, positions.length * 3), n = 0;
-  let outPos = new Float32Array(cap), outW = new Float32Array(cap), outSrc = new Uint32Array(cap / 3);
-  const grow = () => {
-    cap *= 2;
-    const p = new Float32Array(cap), w = new Float32Array(cap), q = new Uint32Array(cap / 3);
-    p.set(outPos); w.set(outW); q.set(outSrc);
-    outPos = p; outW = w; outSrc = q;
-  };
+  let n = 0;
   // polygons of up to 12 corners of 6 values (x, y, z and the weights on the source's corners), one buffer a stage
-  const S = 6, stages = Array.from({ length: 7 }, () => new Float64Array(S * 12)), counts = new Int32Array(7);
   // `from` cut to where a·x + b·z + c >= 0, into the next stage; gives back whether anything is left
   const clip = (from, a, b, c) => {
     const P = stages[from], Q = stages[from + 1], m = counts[from];
@@ -397,8 +398,9 @@ export function cutToGrid(grid, positions) {
     for (let i = 2; i < m; i++) {
       const b = (i - 1) * S, c = i * S;
       if (Math.abs((P[b] - P[0]) * (P[c + 2] - P[2]) - (P[b + 2] - P[2]) * (P[c] - P[0])) < 2e-6) continue; // (a sliver of nothing)
-      if (n + 9 > cap) grow();
-      for (const o of [0, b, c]) {
+      if (n + 9 > cutCap) growCut();
+      for (let e = 0; e < 3; e++) {
+        const o = e === 0 ? 0 : e === 1 ? b : c;
         outPos[n] = P[o]; outPos[n + 1] = P[o + 1]; outPos[n + 2] = P[o + 2];
         outW[n] = P[o + 3]; outW[n + 1] = P[o + 4]; outW[n + 2] = P[o + 5];
         outSrc[n / 3] = tri;
@@ -444,6 +446,15 @@ export function splitAtCuts(grid, positions, weights, sources) {
   const f = grid.fine;
   if (!f || !f.cuts || !f.cuts.size) return null;
   const { cols, rows, cell, minX, minZ } = grid;
+  // (nearly every list lies clear of the walls: that is seen without taking it apart)
+  let any = false;
+  for (let t = 0; t < positions.length && !any; t += 9) {
+    const ax = positions[t], bx = positions[t + 3], cx = positions[t + 6], az = positions[t + 2], bz = positions[t + 5], cz = positions[t + 8];
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - minX) / cell)), i1 = Math.min(cols - 2, Math.floor((Math.max(ax, bx, cx) - minX) / cell));
+    const j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - minZ) / cell)), j1 = Math.min(rows - 2, Math.floor((Math.max(az, bz, cz) - minZ) / cell));
+    for (let j = j0; j <= j1 && !any; j++) for (let i = i0; i <= i1; i++) if (cutOf(grid, j * cols + i)) { any = true; break; }
+  }
+  if (!any) return null;
   const P = [], Wt = [], S = [], N = [];
   let split = 0;
   const emit = (v, src) => { P.push(v[0], v[1], v[2]); Wt.push(v[3], v[4], v[5]); S.push(src); N.push(v[6], v[7]); };
