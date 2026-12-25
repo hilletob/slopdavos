@@ -122,7 +122,7 @@ test('the missions\' places near the row stay outside it', async () => {
     if (typeof v.x === 'number' && typeof v.z === 'number') points.push([v.x, v.z]);
     for (const k of Object.keys(v)) walk(v[k], depth + 1);
   };
-  for (const f of readdirSync(dir).filter((n) => /^missions-data-.*\.js$/.test(n))) {
+  for (const f of readdirSync(dir).filter((n) => /^missions-data-(?!mine).*\.js$/.test(n))) { // (the mine's places are in the cave's own frame)
     let mod;
     try { mod = await import(new URL(f, dir)); } catch { continue; }
     for (const k of Object.keys(mod)) if (typeof mod[k] === 'object') walk(mod[k], 0);
