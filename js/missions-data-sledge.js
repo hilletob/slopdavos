@@ -677,7 +677,7 @@ export function tiltLean(gamma, beta, angle = 0) {
 }
 
 const TOBOGGAN_SECTIONS = [
-  { id: 'top', title: 'The first hairpins', toS: 180, tip: 'Hold S before a hairpin, let go out of it; lean in with A/D' },
+  { id: 'top', title: 'The first hairpins', toS: 180, get tip() { return msg('Brake (S) before a hairpin, let go out of it; lean in with A/D', 'Vor der Kehre bremsen (S), aus ihr heraus loslassen; mit A/D hineinlehnen'); } },
   { id: 'tunnel', title: 'Through the tunnel', toS: 345, tip: 'Let it run on the straight, brake before the next bend' },
   { id: 'foot', title: 'Down to the foot of the lift', toS: Infinity, tip: 'Keep your distance to the family: brake (S) when you close in' }
 ];

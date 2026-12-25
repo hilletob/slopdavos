@@ -18,6 +18,7 @@
 //   { eye: { x, z } (the laser), aim (rad, the world heading the laser points at), laserOn (looking through it),
 //     player: { x, z, mode }, cars: [{ id, x, z, tx, tz, speed }] (the traffic's cars on the stretch; id: the vehicle),
 //     input: { measure (pressed this frame), stop (the stop sign raised), fine (null | 0 let go | 1-4 the fine) } }
+import { msg } from './messages.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -402,7 +403,7 @@ const RADAR_PARK_S = 1.5, RADAR_SETUP_S = 3;
 export const RADAR_MISSION = {
   id: 'radar-talstrasse',
   title: 'Police: speed check on the Talstrasse',
-  intro: 'The Kantonspolizei Graubünden is checking speeds on the Talstrasse between Davos Platz and Davos Dorf: 50 km/h. Drive the patrol car to the verge, get out (F) and set up the laser on its tripod. Looking through it (Q), aim at an oncoming car (drag or A/D) and measure with Space: 30 to 300 m away, the laser needs a moment on the car. Over 53 km/h (the tolerance is 3 km/h) is an offence: raise the stop sign (E) while the car is still coming, walk to it and hand out the right fine (1-4): 1-5 km/h over CHF 40, 6-10 CHF 120, 11-15 CHF 250, 16 and more a report. Let a driver within the tolerance go (0). Four minutes.',
+  get intro() { return msg('The Kantonspolizei Graubünden is checking speeds on the Talstrasse between Davos Platz and Davos Dorf: 50 km/h. Drive the patrol car to the verge, get out (F) and set up the laser on its tripod. Looking through it (C), aim at an oncoming car (drag or A/D) and measure with Space: 30 to 300 m away, the laser needs a moment on the car. Over 53 km/h (the tolerance is 3 km/h) is an offence: raise the stop sign (E) while the car is still coming, walk to it and hand out the right fine (1-4): 1-5 km/h over CHF 40, 6-10 CHF 120, 11-15 CHF 250, 16 and more a report. Let a driver within the tolerance go (0). Four minutes.', 'Die Kantonspolizei Graubünden kontrolliert die Geschwindigkeit an der Talstrasse zwischen Davos Platz und Davos Dorf: 50 km/h. Fahr den Streifenwagen an den Strassenrand, steig aus (F) und stell den Laser auf das Stativ. Schau hindurch (C), ziel auf ein entgegenkommendes Auto (ziehen oder A/D) und miss mit der Leertaste: 30 bis 300 m entfernt, der Laser braucht einen Moment auf dem Auto. Über 53 km/h (die Toleranz beträgt 3 km/h) ist eine Übertretung: Heb die Kelle (E), solange das Auto noch kommt, geh hin und verteil die richtige Busse (1-4): 1-5 km/h zu schnell CHF 40, 6-10 CHF 120, 11-15 CHF 250, ab 16 eine Anzeige. Wer innerhalb der Toleranz fährt, darf weiter (0). Vier Minuten.'); },
   mode: 'car',
   season: null, // (all year: the laser works in the snow too)
   time: 'midday',
@@ -460,7 +461,7 @@ export const RADAR_MISSION = {
           : st?.phase === 'stopped' ? 'Walk to the stopped car'
           : st ? 'The car is pulling over …'
           : c.t >= RADAR.length ? 'Time is up'
-          : 'Measure with the laser (Q), stop speeders with the stop sign (E)';
+          : msg('Measure with the laser (C), stop speeders with the stop sign (E)', 'Mit dem Laser messen (C), Raser mit der Kelle anhalten (E)');
         const target = st?.phase === 'stopped' && !st.atCar ? { x: STOP_POINT.x, z: STOP_POINT.z, r: 4, style: 'hazard' } : null;
         return { done: c.over, progress: Math.min(1, c.t / RADAR.length), text, target, hint: null };
       }
