@@ -344,18 +344,32 @@ export function scoreJump({ time = 0, spin = 0, flip = 0, grab = 0, quality = 'c
 }
 
 // --- Gates and checkpoints -------------------------------------------------------------------------------------------
-/** The point and the unit tangent at arc length `s` along a flat polyline [x0, z0, x1, z1, ...] */
+const LENGTHS = new WeakMap(); // a polyline -> the arc length at each of its points
+function lengthsOf(pts) {
+  let cum = LENGTHS.get(pts);
+  if (cum?.length === pts.length / 2) return cum;
+  cum = new Float64Array(pts.length / 2);
+  for (let i = 1; i < cum.length; i++) {
+    const L = Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+    cum[i] = cum[i - 1] + (L < 1e-9 ? 0 : L);
+  }
+  LENGTHS.set(pts, cum);
+  return cum;
+}
+/**
+ * The point and the unit tangent at arc length `s` along a flat polyline [x0, z0, x1, z1, ...]. Asked several times a step
+ * by whoever rides along one: the lengths are kept with the polyline, whose points must not be moved afterwards
+ */
 export function pointAt(pts, s) {
-  let acc = 0;
-  for (let i = 2; i < pts.length; i += 2) {
-    const ax = pts[i - 2], az = pts[i - 1], bx = pts[i], bz = pts[i + 1];
+  const cum = lengthsOf(pts), last = cum.length - 1;
+  let lo = 1, hi = last; // (the first point at or beyond s, else the last)
+  while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] >= s) hi = m; else lo = m + 1; }
+  for (let k = lo; k <= last; k++) {
+    const ax = pts[k * 2 - 2], az = pts[k * 2 - 1], bx = pts[k * 2], bz = pts[k * 2 + 1];
     const L = Math.hypot(bx - ax, bz - az);
-    if (L < 1e-9) continue;
-    if (acc + L >= s || i === pts.length - 2) {
-      const t = Math.max(0, Math.min(1, (s - acc) / L));
-      return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, tx: (bx - ax) / L, tz: (bz - az) * 1 / L, s };
-    }
-    acc += L;
+    if (L < 1e-9) continue; // (two points in one place)
+    const t = Math.max(0, Math.min(1, (s - cum[k - 1]) / L));
+    return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, tx: (bx - ax) / L, tz: (bz - az) * 1 / L, s };
   }
   return { x: pts[0], z: pts[1], tx: 0, tz: 1, s: 0 };
 }
