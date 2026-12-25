@@ -7,6 +7,26 @@ export const CHANGELOG = [
     date: '2026-12-24',
     models: [
       {
+        id: 'tour-de-suisse',
+        shots: ['tour-ziel', 'tour-fans'],
+        fresh: 'news',
+        title: { de: 'Neu: Die Tour de Suisse kommt nach Davos', en: 'New: The Tour de Suisse comes to Davos' },
+        text: {
+          de: 'Am zweiten Tag des Jahres endet die Etappe auf der Talstrasse: Zielportal mit Uhr, Videowand, Banden voller Leute, Podium, Teambusse und die Werbekarawane. An der Flüelastrasse stehen die Fans. Neue Mission: im gelben Trikot als Ausreisser vom Flüela herunter, Windschatten nutzen, die Kraft einteilen und im Sprint vor dem Feld im Ziel sein.',
+          en: 'On the second day of the year the stage ends on the Talstrasse: the finish gantry with its clock, a video wall, barriers full of people, the podium, the team buses and the publicity caravan. The fans stand along the Flüela road. New mission: in the yellow jersey, in the breakaway down from the Flüela, sit in the slipstream, spare your strength and win the sprint before the bunch is back.'
+        }
+      },
+      {
+        id: 'x-trails',
+        shots: ['x-trails-platz', 'x-trails-podium'],
+        fresh: 'news',
+        title: { de: 'Neu: Die Davos X-Trails', en: 'New: The Davos X-Trails' },
+        text: {
+          de: 'Am vierten Tag laufen 420 Leute vom Stadion hinauf nach Clavadel und zurück. Start und Ziel stehen beim Sportzentrum, dazu Bühne, Festgelände, Hüpfburgen und unterwegs ein Verpflegungsposten. Die Talstrasse ist gesperrt, der Verkehr nimmt die Promenade.',
+          en: 'On the fourth day 420 people run from the stadium up to Clavadel and back. Start and finish stand at the sports centre, with a stage, a festival ground, bouncy castles and an aid station on the way. The Talstrasse is closed, the traffic takes the Promenade.'
+        }
+      },
+      {
         id: 'saisonschluss', shots: ['saisonschluss-anlauf'], fresh: 'news',
         title: { de: 'Saisonschluss am Bolgen', en: 'The season\'s end at the Bolgen' },
         text: {

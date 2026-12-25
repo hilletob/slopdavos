@@ -242,6 +242,7 @@ export function trainHolds(c, t, keep = false) {
   const ahead = c[t.dir] - t.s;
   if (ahead <= -(TRAIN_LENGTH + 6)) return false;
   if (ahead < 1.5) return true;
+  if (t.held && ahead > 40) return false; // (waiting before it for a race, js/rhb.js keepFree)
   if (t.speed < 0.3) {
     if (t.manual) return ahead < 45 && (t.idle || 0) < 20;
     if (t.block === -1 || t.dwell > 15) return false;

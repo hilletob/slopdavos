@@ -95,6 +95,7 @@ export const PAY = {
   'ski-slalom': prize(250),
   'big-air': prize(250),
   'mtb-race': prize(250),
+  'tour-de-suisse': prize(420),
   'davos-nordic': prize(300),
   'speed-skating': prize(200),
   'horn-sledge-rinerhorn': prize(200),

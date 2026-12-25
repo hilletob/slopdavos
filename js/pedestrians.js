@@ -915,7 +915,8 @@ const qrot = (q, v) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2
  * crowd (js/missions-fun.js: the venues' metalheads and skiers): the palettes coat, coatF, shirt, legs, legsF and hair
  * (hex lists, each optional), casual: true for no tailored jackets. `dress.riders` (js/bike-riders.js riderShape: a crowd
  * on bikes, helmets on): what they wear goes by the rig's kit, 0 the city's clothes, 1 a trail rider's (shorts, knee
- * pads, gloves), 2 a racer's (a tight jersey, black shorts, white socks, dark glasses).
+ * pads, gloves), 2 a racer's (a tight jersey, black shorts, white socks, dark glasses), 3 and more a racer's in the jersey
+ * dress.team[kit - 3] (hex list; js/missions-tourdesuisse.js).
  */
 function createPersonMaterial(pose, dress = {}) {
   if (dress.model) return createModelPersonMaterial(pose, dress.model);
@@ -981,8 +982,9 @@ function createPersonMaterial(pose, dress = {}) {
     const trail = dress.riders ? step(0.5, kitOf(vInfo.z)).mul(step(kitOf(vInfo.z), 1.5)) : float(0.0);
     const race = dress.riders ? step(1.5, kitOf(vInfo.z)) : float(0.0);
     const sporty = trail.add(race);
+    const teamCol = () => pickColorFromPalette(dress.team, clamp(kitOf(vInfo.z).sub(2.5).div(dress.team.length), 0.0, 0.999)); // (a team's jersey: kit 3 + its number)
     const coatCol = mix(pickColorFromPalette(dress.coat || COAT_COLORS, lane(29.0)), pickColorFromPalette(dress.coatF || COAT_COLORS_F, lane(29.0)), female).toVar();
-    if (dress.riders) coatCol.assign(mix(mix(coatCol, pickColorFromPalette(TRAIL_COLORS, lane(29.0)), trail), pickColorFromPalette(RACE_COLORS, lane(29.0)), race));
+    if (dress.riders) coatCol.assign(mix(mix(coatCol, pickColorFromPalette(TRAIL_COLORS, lane(29.0)), trail), dress.team ? mix(pickColorFromPalette(RACE_COLORS, lane(29.0)), teamCol(), step(2.5, kitOf(vInfo.z))) : pickColorFromPalette(RACE_COLORS, lane(29.0)), race));
     const shirtCol = pickColorFromPalette(dress.shirt || SHIRT_COLORS, lane(71.0)).toVar();
     const legsCol = mix(pickColorFromPalette(dress.legs || LEG_COLORS, lane(47.0)), pickColorFromPalette(dress.legsF || LEG_COLORS_F, lane(47.0)), female).toVar();
     if (dress.riders) legsCol.assign(mix(mix(legsCol, pickColorFromPalette(TRAIL_SHORTS, lane(47.0)), trail), vec3(0.012, 0.012, 0.014), race));

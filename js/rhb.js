@@ -394,6 +394,10 @@ export function buildRhB(scene) {
 
   let clock = 0; // the game's time (js/game-clock.js total)
   const open = (name) => stationOpen(name, clock);
+  // A level crossing kept free (a cycle race, js/missions-tourdesuisse.js): its place on either line, { south, north }, or null.
+  // A train that can still stop waits before it (`held`: the booms stay up); one too near goes through first.
+  let kept = null;
+  const keepFree = (c) => { kept = c; if (!c) for (const t of trains) t.held = false; };
   function step(dt, player) {
     for (const t of trains) {
       if (t === manual) { stepManual(t, dt); continue; }
@@ -418,6 +422,7 @@ export function buildRhB(scene) {
       let limitS = route.len + TRAIN_LENGTH + 20;
       t.nextStop = next ? next.s : Infinity; // (the level crossings beyond it stay open meanwhile, js/level-crossings.js)
       if (next) limitS = next.s;
+      if (kept) { const at = kept[t.dir] - 55; t.held = at > t.s && (t.held || at - t.s > (t.speed * t.speed) / (2 * BRAKE) + 20); if (t.held) limitS = Math.min(limitS, at); }
       if (!next && t.s >= route.len + TRAIN_LENGTH) {
         // Gone beyond the map: free the last block and turn back
         if (blocks[t.block]?.owner === t) blocks[t.block].owner = null;
@@ -530,5 +535,5 @@ export function buildRhB(scene) {
   }
 
   group.userData.stats = { trains: TRAINS, length: Math.round(line.south.len), stations: line.stations.map((s) => s.name), loops: loops.map((s) => s.name) };
-  return { group, update, collidePlayer, bodies, trains, line, blocks, takeOver, setControls, cab, board, seat, boardable, alightSpots, stationOf, isTerminus };
+  return { group, update, collidePlayer, bodies, trains, line, blocks, takeOver, setControls, cab, board, seat, boardable, alightSpots, stationOf, isTerminus, keepFree };
 }

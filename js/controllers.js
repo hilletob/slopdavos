@@ -1993,7 +1993,7 @@ class ThirdPersonControllerManager {
       bike.riderRig.ride(bike.leanPivot, bike.pedalPhase, { ...bike.bikeFrame, footDown, footSide: 1, look, stand: bike.onPedals, lift: -bike.leanPivot.position.y });
       // (the GTA mode: a parked bike has no rider)
       // (nor while the 'pov' camera sits in the rider's head with the bars before it: js/cockpit.js)
-      const ridden = !bike.hidden && !(this.gtaParkedLook && this.activeMode !== mode) && !bike.cockpitShown;
+      const ridden = !bike.hidden && !(this.gtaParkedLook && this.activeMode !== mode) && !bike.ownRider && !bike.cockpitShown; // (ownRider: a mission draws it, js/missions-tourdesuisse.js)
       bike.helmet.visible = ridden;
       bike.riderCrowd.begin();
       if (ridden) bike.riderCrowd.add(bike.riderRig, 0);
@@ -2601,6 +2601,7 @@ class ThirdPersonControllerManager {
     if (!bike || typeof bike !== 'object') bike = this.entities.cyclist;
     mode ||= bike.type === 'cargobike' ? 'cargobike' : 'cyclist';
     const b = bike;
+    if (b.driver) { b.driver(dt, this); return; } // (a mission moves it: js/missions-tourdesuisse.js)
 
     let throttle = 0;
     if (this.keys.forward) throttle = this.keys.forward;
