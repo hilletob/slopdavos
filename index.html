@@ -15,7 +15,8 @@
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>GTA Davos – Grand Theft Alps | Gratis-Browsergame</title>
-  <meta name="description" content="GTA Davos – Grand Theft Alps: Du kommst mit einem Rucksack und null Franken am Bahnhof Davos Platz an. Ganz Davos als offene Welt im Massstab 1:1, gratis im Browser: Nimm, was fährt, arbeite dich hoch, kauf dir das Tal. Über 90 Missionen in Sommer und Winter." />
+  <meta name="description" content="GTA Davos: Ganz Davos als offene Welt, jede Strasse, jedes Haus, über 90 Missionen in Sommer und Winter. Gratis im Browser, auf Computer und Handy." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <link rel="canonical" href="https://davos.tschopp.cloud/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="GTA Davos" />
@@ -49,124 +50,105 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "VideoGame",
-    "name": "GTA Davos",
-    "alternateName": ["GTA Davos – Grand Theft Alps", "Slop Davos"],
-    "url": "https://davos.tschopp.cloud/",
-    "description": "Das Open-World-Spiel in ganz Davos, im Massstab 1:1 und gratis im Browser: das echte Relief von swisstopo, Häuser aus swissBUILDINGS3D, Strassen aus OpenStreetMap. Zu Fuss, im Auto, mit der RhB, im Pistenfahrzeug, im Rega-Helikopter oder am Gleitschirm, mit über 90 Missionen in Sommer und Winter.",
-    "image": "https://davos.tschopp.cloud/assets/welcome/og-image.jpg",
-    "screenshot": [
-      "https://davos.tschopp.cloud/assets/welcome/c-ankunft-w-1600.webp",
-      "https://davos.tschopp.cloud/assets/welcome/c-tal-w-1600.webp",
-      "https://davos.tschopp.cloud/assets/welcome/c-tal-s-1600.webp"
-    ],
-    "trailer": {
-      "@type": "VideoObject",
-      "name": "GTA Davos – Grand Theft Alps: der Trailer",
-      "description": "Der Trailer zu GTA Davos – Grand Theft Alps, aufgenommen im Spiel: Davos als offene Welt im Browser.",
-      "thumbnailUrl": "https://davos.tschopp.cloud/assets/welcome/trailer-winter-poster.jpg",
-      "contentUrl": "https://davos.tschopp.cloud/assets/welcome/trailer-winter-en.mp4",
-      "uploadDate": "2026-12-25",
-      "duration": "PT54S"
-    },
-    "genre": ["Open World", "Simulation"],
-    "gamePlatform": "Web browser",
-    "applicationCategory": "Game",
-    "operatingSystem": "Any",
-    "inLanguage": ["de", "en"],
-    "isAccessibleForFree": true,
-    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CHF" },
-    "contentLocation": { "@type": "Place", "name": "Davos", "address": { "@type": "PostalAddress", "addressLocality": "Davos", "addressRegion": "GR", "addressCountry": "CH" } }
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://davos.tschopp.cloud/#website",
+        "url": "https://davos.tschopp.cloud/",
+        "name": "GTA Davos",
+        "alternateName": [
+          "GTA Davos – Grand Theft Alps",
+          "Slop Davos"
+        ],
+        "inLanguage": [
+          "de",
+          "en"
+        ]
+      },
+      {
+        "@type": [
+          "VideoGame",
+          "WebApplication"
+        ],
+        "@id": "https://davos.tschopp.cloud/#game",
+        "name": "GTA Davos",
+        "alternateName": [
+          "GTA Davos – Grand Theft Alps",
+          "Slop Davos"
+        ],
+        "url": "https://davos.tschopp.cloud/",
+        "description": "Das Open-World-Spiel in ganz Davos, im Massstab 1:1 und gratis im Browser: das echte Relief von swisstopo, Häuser aus swissBUILDINGS3D, Strassen aus OpenStreetMap. Zu Fuss, im Auto, mit der RhB, im Pistenfahrzeug, im Rega-Helikopter oder am Gleitschirm, mit über 90 Missionen in Sommer und Winter.",
+        "genre": [
+          "Open World",
+          "Simulation"
+        ],
+        "gamePlatform": "Web browser",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "inLanguage": [
+          "de",
+          "en"
+        ],
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "CHF"
+        },
+        "contentLocation": {
+          "@type": "Place",
+          "name": "Davos",
+          "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Davos",
+            "addressRegion": "GR",
+            "addressCountry": "CH"
+          }
+        },
+        "image": "https://davos.tschopp.cloud/assets/welcome/og-image.jpg",
+        "screenshot": [
+          "https://davos.tschopp.cloud/assets/welcome/c-ankunft-w-1600.webp",
+          "https://davos.tschopp.cloud/assets/welcome/c-tal-w-1600.webp",
+          "https://davos.tschopp.cloud/assets/welcome/c-tal-s-1600.webp",
+          "https://davos.tschopp.cloud/assets/welcome/c-berg-a-s-1600.webp",
+          "https://davos.tschopp.cloud/assets/welcome/c-gt-w-1600.webp",
+          "https://davos.tschopp.cloud/assets/welcome/e-tour-1600.webp"
+        ],
+        "trailer": {
+          "@id": "https://davos.tschopp.cloud/#trailer-winter"
+        },
+        "browserRequirements": "JavaScript, WebGL 2 oder WebGPU"
+      },
+      {
+        "@type": "VideoObject",
+        "@id": "https://davos.tschopp.cloud/#trailer-winter",
+        "name": "GTA Davos: der Trailer im Winter",
+        "description": "Vom Wiesener Viadukt bis zum WEF: ein Winter in GTA Davos, aufgenommen im Spiel.",
+        "thumbnailUrl": "https://davos.tschopp.cloud/assets/welcome/trailer-winter-poster.jpg",
+        "contentUrl": "https://davos.tschopp.cloud/assets/welcome/trailer-winter-de.mp4",
+        "uploadDate": "2026-12-25T19:00:00+01:00",
+        "duration": "PT54S",
+        "inLanguage": "de",
+        "isFamilyFriendly": true
+      },
+      {
+        "@type": "VideoObject",
+        "@id": "https://davos.tschopp.cloud/#trailer-summer",
+        "name": "GTA Davos: der Trailer im Sommer",
+        "description": "Tour de Suisse, Gleitschirm, Schwinget und 1. August: ein Sommer in GTA Davos, aufgenommen im Spiel.",
+        "thumbnailUrl": "https://davos.tschopp.cloud/assets/welcome/trailer-summer-poster.jpg",
+        "contentUrl": "https://davos.tschopp.cloud/assets/welcome/trailer-summer-de.mp4",
+        "uploadDate": "2026-12-25T19:00:00+01:00",
+        "duration": "PT54S",
+        "inLanguage": "de",
+        "isFamilyFriendly": true
+      }
+    ]
   }
   </script>
+  <link rel="stylesheet" href="./css/site.css" />
   <style>
-    @font-face { font-family: 'Anton'; font-style: normal; font-weight: 400; font-display: swap; src: url(./assets/welcome/fonts/anton-latin.woff2) format('woff2'); }
-    @font-face { font-family: 'Signika'; font-style: normal; font-weight: 300 700; font-display: swap; src: url(./assets/welcome/fonts/signika-latin.woff2) format('woff2'); }
-    /* The page is one cover: pictures and flat fields of colour, cut on the slant, black between them. The colours are the
-       town's own: the buses' yellow, the RhB's red, the blue of the street signs, the snow. */
-    :root {
-      --yellow: #f5c542;
-      --red: #b81624;
-      --blue: #1d4a98;
-      --snow: #eaf0f6;
-      --ink: #0c1c36;
-      --franc: #7be495;      /* the money, as in the game */
-      --gut: clamp(6px, 0.7vw, 10px);   /* the black between the fields */
-      --cut: clamp(22px, 3.4vw, 54px);  /* how far a cut leans */
-      --bar: 58px;
-      --side: clamp(18px, 3.2vw, 56px);
-      --display: 'Anton', Impact, 'Haettenschweiler', 'Arial Narrow Bold', sans-serif;
-      --body: 'Signika', system-ui, -apple-system, 'Segoe UI', sans-serif;
-    }
-    *, *::before, *::after { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--bar) + var(--gut)); background: #000; }
-    body { margin: 0; background: #000; color: #fff; font: 400 18px/1.5 var(--body); font-feature-settings: 'kern', 'lnum'; overflow-x: hidden; }
-    img, video { display: block; max-width: 100%; }
-    h1, h2, h3, p, figure, dl, dd, ul, ol { margin: 0; }
-    ul, ol { padding: 0; list-style: none; }
-    a { color: inherit; text-underline-offset: 3px; }
-    a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
-    h1, h2, h3 { font-family: var(--display); font-weight: 400; text-transform: uppercase; letter-spacing: 0.005em; line-height: 1.14; text-wrap: balance; }
-    h2 { font-size: clamp(44px, 6.2vw, 104px); }
-
-    /* --- The bar: the name, the ways, the account ------------------------------------------------------------------- */
-    .top { position: fixed; z-index: 20; inset: 0 0 auto; height: var(--bar); background: #000; display: flex; align-items: center; gap: clamp(10px, 1.6vw, 26px); padding: 0 var(--side); }
-    .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font: 400 23px/1 var(--display); text-transform: uppercase; white-space: nowrap; }
-    .brand b { font-weight: 400; color: var(--yellow); }
-    .brand img { width: 30px; height: 30px; border-radius: 6px; }
-    .top nav { display: none; gap: clamp(12px, 1.4vw, 22px); font-weight: 500; font-size: 17px; }
-    .top nav a { text-decoration: none; color: #d5dde7; padding: 8px 0; }
-    .top nav a:hover { color: #fff; text-decoration: underline; text-decoration-color: var(--yellow); text-decoration-thickness: 3px; }
-    .direct { display: contents; }
-    .menu-end { display: none; }
-    .menu-button { display: none; }
-    @media (min-width: 1120px) { .top nav { display: flex; } }
-    /* on the phone and the tablet: a menu under the bar, the three pages of figures one tap away */
-    @media (max-width: 1119px) {
-      .menu-button { display: flex; align-items: center; gap: 9px; border: 0; background: none; color: #fff; font: 400 21px/1 var(--display); text-transform: uppercase; padding: 14px 0 12px 6px; cursor: pointer; }
-      .menu-button i { width: 20px; height: 14px; background: linear-gradient(var(--yellow) 0 0) 0 0 / 100% 3px no-repeat, linear-gradient(var(--yellow) 0 0) 0 50% / 100% 3px no-repeat, linear-gradient(var(--yellow) 0 0) 0 100% / 100% 3px no-repeat; }
-      .menu-button[aria-expanded='true'] i { height: 20px; background: linear-gradient(45deg, transparent 45%, var(--yellow) 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, var(--yellow) 45% 55%, transparent 55%); }
-      .menu-open .top nav { display: block; position: fixed; inset: var(--bar) 0 0; overflow: auto; overscroll-behavior: contain; background: #000; padding: 14px 0 40px; font: 400 clamp(36px, 11vw, 60px)/1.12 var(--display); text-transform: uppercase; }
-      .top nav > a { display: block; padding: 12px var(--side) 9px; color: #fff; }
-      .top nav .direct { display: flex; gap: 0; margin: 18px 0 30px; }
-      .top nav .direct a { --lean: 18px; flex: 1 1 0; min-width: 0; padding: 42px 8px 13px; text-align: center; font-size: clamp(19px, 5.4vw, 30px); line-height: 1.1; color: #fff; background: var(--blue); clip-path: polygon(var(--lean) 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%); margin-left: calc(var(--gut) - var(--lean)); }
-      .top nav .direct a:first-child, .top nav .direct a[hidden] + a { margin-left: 0; clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%); }
-      .top nav .direct a:last-child { clip-path: polygon(var(--lean) 0, 100% 0, 100% 100%, 0 100%); }
-      .top nav .direct a:nth-child(1) { background: var(--yellow); color: #0b0d12; }
-      .top nav .direct a:nth-child(3) { background: var(--red); }
-      .menu-end { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--side); }
-      .top .menu-end .btn { display: inline-block; font-size: 27px; padding: 0.62em 1.35em 0.55em; color: #0b0d12; }
-      .menu-end .langs button { font-size: 19px; padding: 14px 12px; }
-      .menu-open { overflow: hidden; }
-    }
-    @media (max-width: 639px) { .top > .langs { display: none; } }
-    @media (min-width: 640px) { .menu-end .langs { display: none; } }
-    .account { margin-left: auto; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
-    .account b { font: 400 24px/1 var(--display); color: var(--franc); font-variant-numeric: tabular-nums; min-width: 4.2em; text-align: right; }
-    .ring { display: none; gap: 3px; }
-    .ring svg { width: 13px; height: 24px; fill: #37414f; }
-    .ring svg.on { fill: var(--yellow); }
-    @media (min-width: 640px) { .ring { display: flex; } }
-    .langs { display: flex; }
-    .langs button { font: 600 15px/1 var(--body); color: #aeb9c6; background: none; border: 0; padding: 10px 6px; cursor: pointer; }
-    .langs button[aria-pressed='true'] { color: #fff; box-shadow: inset 0 -3px var(--yellow); }
-
-    /* --- The button: a slab leaning forward ------------------------------------------------------------------------- */
-    .btn { display: inline-block; position: relative; isolation: isolate; border: 0; background: none; cursor: pointer; padding: 0.62em 1.35em 0.55em; color: #0b0d12; font: 400 clamp(22px, 2vw, 30px)/1.05 var(--display); text-transform: uppercase; text-decoration: none; white-space: nowrap; }
-    .btn::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--yellow); clip-path: polygon(0.55em 0, 100% 0, calc(100% - 0.55em) 100%, 0 100%); transition: background-color 120ms; }
-    .btn:hover::before { background: #fff; }
-    .btn.plain { color: #fff; }
-    .btn.plain::before { background: rgba(0, 0, 0, 0.62); }
-    .btn.plain:hover { color: #0b0d12; }
-    .btn.plain:hover::before { background: #fff; }
-    .btn.dark { color: #fff; }
-    .btn.dark::before { background: #000; }
-    .btn.dark:hover { color: #0b0d12; }
-    .btn.small { font-size: 18px; }
-    .btn .tri { display: inline-block; margin-right: 0.4em; border-left: 0.58em solid currentColor; border-block: 0.37em solid transparent; }
-    .top .btn { font-size: 18px; }
-
+    /* The page is one cover: pictures and flat fields of colour, cut on the slant (the colours and the bar: css/site.css) */
     /* --- The film -------------------------------------------------------------------------------------------------- */
     .hero { position: relative; isolation: isolate; min-height: max(560px, 100svh); padding: calc(var(--bar) + 24px) var(--side) clamp(54px, 8vw, 116px); display: flex; flex-direction: column; justify-content: flex-end; background: #000 url(./assets/welcome/hero-summer-poster.jpg) center / cover no-repeat; clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), 0 100%); }
     html[data-season='winter'] .hero { background-image: url(./assets/welcome/hero-winter-poster.jpg); }
@@ -285,6 +267,7 @@
     .bars .bar span { display: block; height: 100%; background: var(--yellow); }
     .bars .km { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     @media (max-width: 560px) { .bars li { grid-template-columns: 1fr auto; } .bars .bar { grid-column: 1 / -1; grid-row: 2; height: 12px; } }
+    .more { margin-top: 26px; }
     .when-line { margin-top: 20px; font-size: 15px; color: #9fabb9; }
     .heat-panel { position: relative; margin-top: clamp(26px, 3vw, 44px); aspect-ratio: 21 / 9; min-height: 440px; width: 100%; background: #12161b; }
     @media (max-width: 700px) { .heat-panel { aspect-ratio: 4 / 5; min-height: 0; } }
@@ -310,8 +293,6 @@
     .last .over { position: relative; z-index: 1; padding: clamp(34px, 5vw, 84px) calc(var(--cut) + clamp(22px, 4vw, 70px)) clamp(34px, 5vw, 80px) var(--side); width: min(100%, 860px); background: var(--yellow); color: #14120a; clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
     .last .over p { margin: 16px 0 24px; max-width: 30em; font-size: clamp(18px, 1.4vw, 21px); }
     .last > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    footer { padding: 34px var(--side) 54px; font-size: 15.5px; color: #aeb9c6; display: flex; flex-wrap: wrap; gap: 8px 28px; }
-    footer a:hover { color: #fff; }
 
     /* --- The trailer ---------------------------------------------------------------------------------------------------------- */
     .cinema { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; }
@@ -323,10 +304,7 @@
     .screen.is-on .play { display: none; }
     .close { position: absolute; top: 14px; right: var(--side); padding: 10px 4px; border: 0; background: none; color: #fff; font: 500 18px/1 var(--body); cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
 
-    html[lang='de'] [data-l='en'], html[lang='en'] [data-l='de'] { display: none; }
     html[data-season='winter'] [data-s='summer'], html[data-season='summer'] [data-s='winter'] { display: none !important; }
-    @media (max-width: 899px) { .account b { min-width: 0; font-size: 21px; } .top { gap: 12px; } .top .btn { display: none; } }
-    @media (max-width: 400px) { .brand img { display: none; } }
   </style>
 </head>
 <body>
@@ -337,7 +315,7 @@
       <a href="#jahr"><span data-l="de">Das Jahr</span><span data-l="en">The year</span></a>
       <a href="#missionen"><span data-l="de">Missionen</span><span data-l="en">Missions</span></a>
       <span class="direct">
-        <a href="#statistik" data-needs="stats" hidden><span data-l="de">Statistik</span><span data-l="en">Stats</span></a>
+        <a href="./statistik.html"><span data-l="de">Statistik</span><span data-l="en">Stats</span></a>
         <a href="./heatmap.html">Heatmap</a>
         <a href="./changelog.html">Changelog</a>
       </span>
@@ -725,6 +703,7 @@
         <ul class="bars"></ul>
       </div>
       <p class="when-line when"></p>
+      <p class="more"><a class="btn" href="./statistik.html"><span data-l="de">Alle Zahlen und Rekorde</span><span data-l="en">All the numbers and records</span></a></p>
     </section>
 
     <section class="sect" id="heatmap">
@@ -778,6 +757,7 @@
   <footer>
     <span><span data-l="de">Karten und Gelände © swisstopo, Strassen © OpenStreetMap-Mitwirkende</span><span data-l="en">Maps and terrain © swisstopo, roads © OpenStreetMap contributors</span></span>
     <span><span data-l="de">Musik im Trailer: «Neon Laser Horizon» von Kevin MacLeod (incompetech.com), lizenziert unter Creative Commons: By Attribution 4.0</span><span data-l="en">Trailer music: “Neon Laser Horizon” by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0</span></span>
+    <a href="./statistik.html"><span data-l="de">Statistik und Rekorde</span><span data-l="en">Stats and records</span></a>
     <a href="./heatmap.html"><span data-l="de">Heatmap und Live-Karte</span><span data-l="en">Heat map and live map</span></a>
     <a href="./changelog.html"><span data-l="de">Changelog: Modelle vorher und nachher</span><span data-l="en">Changelog: models before and after</span></a>
     <a href="./privacy.html"><span data-l="de">Datenschutz</span><span data-l="en">Privacy</span></a>
@@ -854,46 +834,21 @@
       measure();
     })();
   </script>
-  <script>
-    // The menu of the phone and the tablet
-    (() => {
-      const root = document.documentElement, button = document.querySelector('.menu-button'), menu = document.getElementById('menu');
-      const show = (on) => { root.classList.toggle('menu-open', on); button.setAttribute('aria-expanded', String(on)); };
-      button.addEventListener('click', () => show(button.getAttribute('aria-expanded') !== 'true'));
-      menu.addEventListener('click', (e) => { if (e.target.closest('a')) show(false); });
-      addEventListener('keydown', (e) => { if (e.key === 'Escape' && root.classList.contains('menu-open')) { show(false); button.focus(); } });
-      matchMedia('(min-width: 1120px)').addEventListener('change', () => show(false));
-    })();
-  </script>
+  <script src="./js/site-menu.js" defer></script>
   <script type="module">
     import { SUPABASE_URL, SUPABASE_KEY } from './js/account-config.js';
+    import { TRAVEL } from './js/stats-data.js';
 
     // The language: the game's own choice (js/i18n.js keeps it under the same key on this site), else the browser's
     const KEY = 'slopdavos-language';
     const META = {
       de: {
         title: 'GTA Davos – Grand Theft Alps | Gratis-Browsergame',
-        description: "GTA Davos – Grand Theft Alps: Du kommst mit einem Rucksack und null Franken am Bahnhof Davos Platz an. Ganz Davos als offene Welt im Massstab 1:1, gratis im Browser: Nimm, was fährt, arbeite dich hoch, kauf dir das Tal. Über 90 Missionen in Sommer und Winter."
+        description: "GTA Davos: Ganz Davos als offene Welt, jede Strasse, jedes Haus, über 90 Missionen in Sommer und Winter. Gratis im Browser, auf Computer und Handy."
       },
       en: {
         title: 'GTA Davos – Grand Theft Alps | Free browser game',
-        description: "GTA Davos – Grand Theft Alps: you arrive at Davos Platz station with a rucksack and zero francs. All of Davos as an open world at 1:1, free in your browser: take what moves, work your way up, buy the valley. Over 90 missions in summer and winter."
-      }
-    };
-    const TRAVEL = {
-      de: {
-        walk: 'Zu Fuss', car: 'Auto', bus: 'Bus', bike: 'Velo', cargobike: 'Cargovelo', helicopter: 'Helikopter',
-        snowcat: 'Pistenfahrzeug', 'train-driver': 'Lokführer', 'train-passenger': 'Im Zug', ski: 'Ski', snowboard: 'Snowboard',
-        'xc-ski': 'Langlauf', sledge: 'Schlitten', toboggan: 'Rodelbahn', skates: 'Schlittschuhe', skateboard: 'Skateboard',
-        snowshoe: 'Schneeschuhe', paraglider: 'Gleitschirm', waterslide: 'Rutschbahn', climbing: 'Seilpark', crane: 'Kran',
-        quad: 'Quad', 'snow-blower': 'Schneefräse', mower: 'Rasenmäher', 'garbage-truck': 'Kehrichtwagen', truck: 'Lastwagen'
-      },
-      en: {
-        walk: 'On foot', car: 'Car', bus: 'Bus', bike: 'Bike', cargobike: 'Cargo bike', helicopter: 'Helicopter',
-        snowcat: 'Snowcat', 'train-driver': 'Train driver', 'train-passenger': 'By train', ski: 'Skis', snowboard: 'Snowboard',
-        'xc-ski': 'Cross-country', sledge: 'Sledge', toboggan: 'Toboggan', skates: 'Skates', skateboard: 'Skateboard',
-        snowshoe: 'Snowshoes', paraglider: 'Paraglider', waterslide: 'Water slide', climbing: 'Rope park', crane: 'Crane',
-        quad: 'Quad', 'snow-blower': 'Snow blower', mower: 'Ride-on mower', 'garbage-truck': 'Garbage truck', truck: 'Truck'
+        description: "GTA Davos: all of Davos as an open world, every street, every house, over 90 missions in summer and winter. Free in your browser, on computer and phone."
       }
     };
     const LOCALE = { de: 'de-CH', en: 'en-GB' };
@@ -1006,7 +961,6 @@
       renderStats();
       section.dataset.state = 'ready';
       section.hidden = false; // (shown only with numbers: supabase/migrations/*_global_stats.sql applied)
-      for (const a of document.querySelectorAll('[data-needs="stats"]')) a.hidden = false;
     }).catch(() => { /* (no numbers: the section stays hidden, the page works without it) */ });
 
     // The heat map's panel: its module and the map's data (some megabytes) only once the panel comes near the screen,

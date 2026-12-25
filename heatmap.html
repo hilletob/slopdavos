@@ -3,47 +3,101 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Heatmap – GTA Davos</title>
-  <meta name="description" content="Wo in GTA Davos gespielt wird: die Karte von Davos mit den Spuren aller Spielerinnen und Spieler als Heatmap, und wer gerade unterwegs ist, live." />
+  <title>Heatmap und Live-Karte: wo GTA Davos gespielt wird</title>
+  <meta name="description" content="Wo in Davos gespielt wird: die Spuren aller Spielerinnen und Spieler als Heatmap, und live, wer gerade in GTA Davos unterwegs ist." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <link rel="canonical" href="https://davos.tschopp.cloud/heatmap.html" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="GTA Davos" />
   <meta property="og:url" content="https://davos.tschopp.cloud/heatmap.html" />
-  <meta property="og:title" content="Heatmap – GTA Davos" />
+  <meta property="og:title" content="GTA Davos: Heatmap und Live-Karte" />
   <meta property="og:description" content="Die Spuren aller Spielerinnen und Spieler auf der Karte von Davos, und wer gerade unterwegs ist." />
-  <meta property="og:image" content="https://davos.tschopp.cloud/assets/welcome/og-image.jpg" />
-  <meta name="theme-color" content="#12161b" />
+  <meta property="og:locale" content="de_CH" />
+  <meta property="og:locale:alternate" content="en_GB" />
+  <meta property="og:image" content="https://davos.tschopp.cloud/assets/welcome/og-heatmap.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Die Karte von Davos mit leuchtenden Spuren, davor der Schriftzug «Heatmap»" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="GTA Davos: Heatmap und Live-Karte" />
+  <meta name="twitter:description" content="Die Spuren aller Spielerinnen und Spieler auf der Karte von Davos, und wer gerade unterwegs ist." />
+  <meta name="twitter:image" content="https://davos.tschopp.cloud/assets/welcome/og-heatmap.jpg" />
+  <meta name="twitter:image:alt" content="Die Karte von Davos mit leuchtenden Spuren, davor der Schriftzug «Heatmap»" />
+  <meta name="theme-color" content="#000000" />
   <meta name="color-scheme" content="dark" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
+  <link rel="preload" href="./assets/welcome/fonts/anton-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="./assets/welcome/fonts/signika-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://davos.tschopp.cloud/heatmap.html#page",
+        "url": "https://davos.tschopp.cloud/heatmap.html",
+        "name": "Heatmap und Live-Karte: wo GTA Davos gespielt wird",
+        "description": "Wo in Davos gespielt wird: die Spuren aller Spielerinnen und Spieler als Heatmap, und live, wer gerade in GTA Davos unterwegs ist.",
+        "inLanguage": [
+          "de",
+          "en"
+        ],
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://davos.tschopp.cloud/#website",
+          "name": "GTA Davos",
+          "url": "https://davos.tschopp.cloud/"
+        },
+        "about": {
+          "@type": "VideoGame",
+          "@id": "https://davos.tschopp.cloud/#game",
+          "name": "GTA Davos",
+          "url": "https://davos.tschopp.cloud/"
+        },
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "https://davos.tschopp.cloud/assets/welcome/og-heatmap.jpg",
+          "width": 1200,
+          "height": 630
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "GTA Davos",
+            "item": "https://davos.tschopp.cloud/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Heatmap",
+            "item": "https://davos.tschopp.cloud/heatmap.html"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <link rel="stylesheet" href="./css/site.css" />
   <style>
-    /* The public heat map (js/heatmap-page.js): the map fills the page, what is said about it lies on top in panels */
-    @font-face {
-      font-family: 'Signika'; font-style: normal; font-weight: 300 700; font-display: swap;
-      src: url('./assets/welcome/fonts/signika-latin.woff2') format('woff2');
-    }
-    @font-face {
-      font-family: 'Anton'; font-style: normal; font-weight: 400; font-display: swap;
-      src: url('./assets/welcome/fonts/anton-latin.woff2') format('woff2');
-    }
-    :root { --ground: #12161b; --panel: rgba(8, 9, 10, 0.88); --edge: rgba(255, 255, 255, 0.14); --text: #e8edf2; --soft: #9aa6b3; --gelb: #f5c542; --radius: 10px; }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; margin: 0; }
+    /* The public heat map (js/heatmap-page.js; css/site.css has the bar and the letters): the map fills the page, what is said about it lies on top in panels */
+    :root { --ground: #12161b; --panel: rgba(8, 9, 10, 0.88); --edge: rgba(255, 255, 255, 0.14); --text: #e8edf2; --soft: #9aa6b3; --radius: 10px; }
+    html, body { height: 100%; }
     body { background: var(--ground); color: var(--text); font: 400 15px/1.4 'Signika', system-ui, -apple-system, 'Segoe UI', sans-serif; overflow: hidden; }
-    html[lang='de'] [data-l='en'], html[lang='en'] [data-l='de'] { display: none; }
-    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    canvas { position: fixed; inset: var(--bar) 0 0; width: 100%; height: calc(100% - var(--bar)); display: block; }
     #dots { touch-action: none; cursor: grab; outline: none; }
     #dots:active { cursor: grabbing; }
-    #dots:focus-visible { box-shadow: inset 0 0 0 3px var(--gelb); }
+    #dots:focus-visible { box-shadow: inset 0 0 0 3px var(--yellow); }
 
     .panel { position: fixed; z-index: 2; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-    .head { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); width: min(330px, calc(100vw - 24px)); padding: 14px 16px 12px; }
-    .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font: 400 16px/1 'Anton', Impact, 'Arial Narrow Bold', sans-serif; text-transform: uppercase; letter-spacing: 0.05em; }
-    .brand b { font-weight: 400; color: var(--gelb); }
-    .brand:hover { color: #fff; }
-    .brand img { border-radius: 6px; }
-    h1 { margin: 10px 0 4px; font: 400 27px/1.08 'Anton', Impact, 'Arial Narrow Bold', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; }
+    .head { top: calc(var(--bar) + 12px); left: max(12px, env(safe-area-inset-left)); width: min(330px, calc(100vw - 24px)); padding: 14px 16px 12px; }
+    h1 { margin: 0 0 4px; font: 400 27px/1.08 'Anton', Impact, 'Arial Narrow Bold', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; }
     .lede { margin: 0 0 12px; color: var(--soft); font-size: 14px; }
     #live { display: flex; align-items: center; gap: 8px; font-weight: 600; }
     #live i { width: 10px; height: 10px; border-radius: 50%; background: var(--soft); flex: none; }
@@ -60,18 +114,14 @@
     .groups button::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--dot); }
     .groups button[aria-pressed='false'] { color: var(--soft); background: transparent; }
     .groups button[aria-pressed='false']::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--soft); }
-    button:focus-visible, a:focus-visible { outline: 3px solid var(--gelb); outline-offset: 2px; }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 
     #legend { margin-top: 12px; }
     #legend .bar { height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgb(62, 20, 110), rgb(140, 30, 130), rgb(214, 55, 90), rgb(248, 120, 40), rgb(252, 195, 70), rgb(255, 248, 200)); }
     #legend .ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12.5px; color: var(--soft); }
     #heat-note { margin: 8px 0 0; font-size: 12.5px; color: var(--soft); min-height: 1.4em; }
-    .play { display: inline-block; margin-top: 10px; padding: 9px 14px; border-radius: 8px; background: var(--gelb); color: #1b1d1f; font-weight: 700; text-decoration: none; }
 
-    .langs { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 2px; padding: 3px; }
-    .langs button, .zoom button { font: 600 14px/1 'Signika', system-ui, sans-serif; color: var(--text); background: transparent; border: 0; border-radius: 7px; cursor: pointer; }
-    .langs button { padding: 7px 10px; }
-    .langs button[aria-pressed='true'] { background: var(--gelb); color: #1b1d1f; }
+    .zoom button { font: 600 14px/1 'Signika', system-ui, sans-serif; color: var(--text); background: transparent; border: 0; border-radius: 7px; cursor: pointer; }
     .zoom { right: max(12px, env(safe-area-inset-right)); bottom: max(44px, calc(env(safe-area-inset-bottom) + 44px)); display: grid; padding: 3px; }
     .zoom button { width: 38px; height: 38px; font-size: 22px; }
     .zoom button:hover { background: rgba(255, 255, 255, 0.1); }
@@ -85,20 +135,45 @@
     @media (max-width: 560px) {
       .head { padding: 10px 12px; }
       h1 { font-size: 21px; margin: 0 0 6px; }
-      .lede, .brand, .play, #heat-note { display: none; }
+      .lede, #heat-note { display: none; }
       .groups { margin-top: 8px; gap: 5px; }
       .groups button { padding: 5px 8px; font-size: 12.5px; }
       #legend { margin-top: 9px; }
-      .langs { top: auto; bottom: max(136px, calc(env(safe-area-inset-bottom) + 136px)); display: grid; }
     }
   </style>
 </head>
 <body>
+  <header class="top">
+    <a class="brand" href="./"><img src="./assets/icons/icon-192.png" alt="" width="30" height="30" /><span><b>GTA</b> Davos</span></a>
+    <nav id="menu" data-label-de="Abschnitte" data-label-en="Sections" aria-label="Abschnitte">
+      <a href="./#story"><span data-l="de">Geschichte</span><span data-l="en">Story</span></a>
+      <a href="./#jahr"><span data-l="de">Das Jahr</span><span data-l="en">The year</span></a>
+      <a href="./#missionen"><span data-l="de">Missionen</span><span data-l="en">Missions</span></a>
+      <span class="direct">
+        <a href="./statistik.html"><span data-l="de">Statistik</span><span data-l="en">Stats</span></a>
+        <a href="./heatmap.html" aria-current="page">Heatmap</a>
+        <a href="./changelog.html">Changelog</a>
+      </span>
+      <span class="menu-end">
+        <a class="btn" href="./play.html"><span data-l="de">Jetzt spielen</span><span data-l="en">Play now</span></a>
+        <span class="langs" role="group" aria-label="Sprache / Language">
+          <button type="button" data-set-lang="de" lang="de" aria-label="Deutsch">DE</button>
+          <button type="button" data-set-lang="en" lang="en" aria-label="English">EN</button>
+        </span>
+      </span>
+    </nav>
+    <div class="langs" role="group" aria-label="Sprache / Language">
+      <button type="button" data-set-lang="de" lang="de" aria-label="Deutsch">DE</button>
+      <button type="button" data-set-lang="en" lang="en" aria-label="English">EN</button>
+    </div>
+    <a class="btn" href="./play.html"><span data-l="de">Spielen</span><span data-l="en">Play</span></a>
+    <button class="menu-button" type="button" aria-expanded="false" aria-controls="menu"><i aria-hidden="true"></i><span data-l="de">Menü</span><span data-l="en">Menu</span></button>
+  </header>
+  <main>
   <canvas id="map" aria-hidden="true"></canvas>
   <canvas id="dots" tabindex="0" role="img" data-label-de="Karte von Davos mit den Spuren der Spieler als Heatmap und den Spielern, die gerade unterwegs sind. Ziehen verschiebt, das Mausrad oder Plus und Minus zoomen." data-label-en="Map of Davos with the players' trails as a heat map and the players out there right now. Drag to move, the wheel or plus and minus to zoom."></canvas>
 
   <section class="panel head">
-    <a class="brand" href="./"><img src="./assets/icons/icon-192.png" alt="" width="22" height="22" /><span><b>GTA</b> Davos</span></a>
     <h1><span data-l="de">Wo Davos gespielt wird</span><span data-l="en">Where Davos is played</span></h1>
     <p class="lede"><span data-l="de">Die Spuren aller angemeldeten Spielerinnen und Spieler, und wer gerade unterwegs ist.</span><span data-l="en">The trails of all signed-in players, and who is out there right now.</span></p>
     <div id="live" data-state="connecting" role="status"><i aria-hidden="true"></i><span></span></div>
@@ -114,13 +189,8 @@
       <div class="ends"><span id="legend-min"></span><span id="legend-max"></span></div>
     </div>
     <p id="heat-note" role="status"></p>
-    <a class="play" href="./play.html"><span data-l="de">Davos spielen</span><span data-l="en">Play Davos</span></a>
   </section>
 
-  <div class="panel langs" role="group" aria-label="Sprache / Language">
-    <button type="button" data-set-lang="de" lang="de">DE</button>
-    <button type="button" data-set-lang="en" lang="en">EN</button>
-  </div>
   <div class="panel zoom">
     <button id="zoom-in" type="button" data-label-de="Hineinzoomen" data-label-en="Zoom in">+</button>
     <button id="zoom-out" type="button" data-label-de="Herauszoomen" data-label-en="Zoom out">−</button>
@@ -129,7 +199,9 @@
     <div class="scale"><span id="scale-label"></span><div id="scale"></div></div>
     <div class="credit">© OpenStreetMap · © swisstopo · <a href="./privacy.html"><span data-l="de">Datenschutz</span><span data-l="en">Privacy</span></a></div>
   </div>
+  </main>
 
+  <script src="./js/site-menu.js" defer></script>
   <script type="module" src="./js/heatmap-page.js"></script>
 </body>
 </html>

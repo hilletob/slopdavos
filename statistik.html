@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Statistik, Rekorde und Ranglisten – GTA Davos</title>
+  <meta name="description" content="Stunden, Kilometer, Rekorde und Ranglisten aus GTA Davos: was alle Spielerinnen und Spieler zusammen geschafft haben, laufend aktuell." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <link rel="canonical" href="https://davos.tschopp.cloud/statistik.html" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GTA Davos" />
+  <meta property="og:url" content="https://davos.tschopp.cloud/statistik.html" />
+  <meta property="og:title" content="GTA Davos in Zahlen" />
+  <meta property="og:description" content="Stunden, Kilometer, Rekorde: was alle Spielerinnen und Spieler zusammen in Davos angestellt haben." />
+  <meta property="og:locale" content="de_CH" />
+  <meta property="og:locale:alternate" content="en_GB" />
+  <meta property="og:image" content="https://davos.tschopp.cloud/assets/welcome/og-statistik.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Der rote Gran Turismo in GTA Davos, davor der Schriftzug «In Zahlen»" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="GTA Davos in Zahlen" />
+  <meta name="twitter:description" content="Stunden, Kilometer, Rekorde: was alle Spielerinnen und Spieler zusammen in Davos angestellt haben." />
+  <meta name="twitter:image" content="https://davos.tschopp.cloud/assets/welcome/og-statistik.jpg" />
+  <meta name="twitter:image:alt" content="Der rote Gran Turismo in GTA Davos, davor der Schriftzug «In Zahlen»" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
+  <link rel="preload" href="./assets/welcome/fonts/anton-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./assets/welcome/fonts/signika-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="modulepreload" href="./js/stats-page.js" />
+  <link rel="modulepreload" href="./js/stats-data.js" />
+  <link rel="modulepreload" href="./js/mission-names.js" />
+  <link rel="modulepreload" href="./js/account-config.js" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        "@id": "https://davos.tschopp.cloud/statistik.html#page",
+        "url": "https://davos.tschopp.cloud/statistik.html",
+        "name": "Statistik, Rekorde und Ranglisten – GTA Davos",
+        "description": "Stunden, Kilometer, Rekorde und Ranglisten aus GTA Davos: was alle Spielerinnen und Spieler zusammen geschafft haben, laufend aktuell.",
+        "inLanguage": [
+          "de",
+          "en"
+        ],
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://davos.tschopp.cloud/#website",
+          "name": "GTA Davos",
+          "url": "https://davos.tschopp.cloud/"
+        },
+        "about": {
+          "@type": "VideoGame",
+          "@id": "https://davos.tschopp.cloud/#game",
+          "name": "GTA Davos",
+          "url": "https://davos.tschopp.cloud/"
+        },
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "https://davos.tschopp.cloud/assets/welcome/og-statistik.jpg",
+          "width": 1200,
+          "height": 630
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "GTA Davos",
+            "item": "https://davos.tschopp.cloud/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Statistik",
+            "item": "https://davos.tschopp.cloud/statistik.html"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <link rel="stylesheet" href="./css/site.css" />
+  <style>
+    /* The numbers stand on the same slanted fields as the front page's story (css/site.css has the colours and the bar) */
+    main { padding-top: var(--bar); }
+    .open { padding: clamp(40px, 6vw, 96px) var(--side) clamp(26px, 3.6vw, 56px); display: grid; gap: 18px clamp(28px, 5vw, 90px); align-items: end; }
+    .open h1 { font-size: clamp(60px, 10.6vw, 196px); line-height: 1.08; }
+    .open p { max-width: 31em; font-size: clamp(19px, 1.6vw, 25px); line-height: 1.42; color: #dbe3ec; }
+    @media (min-width: 1000px) { .open { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); } }
+    .big { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gut); }
+    .big div { display: flex; flex-direction: column-reverse; justify-content: center; min-width: 0; padding: clamp(24px, 3vw, 48px) var(--side) clamp(22px, 2.8vw, 44px); }
+    .big dt { font-size: clamp(17px, 1.35vw, 21px); line-height: 1.25; }
+    .big dd { font: 400 clamp(46px, 7.6vw, 132px)/1.08 var(--display); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .yellow { background: var(--yellow); color: #14120a; } .red { background: var(--red); } .blue { background: var(--blue); } .snow { background: var(--snow); color: var(--ink); }
+    @media (min-width: 900px) {
+      .big { display: flex; min-height: clamp(210px, 21vw, 380px); }
+      .big div { flex: 1 1 0; padding-inline: calc(var(--cut) + 1.4vw) var(--cut); clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
+      .big div + div { margin-left: calc(-1 * var(--cut)); }
+      .big div:first-child { padding-left: var(--side); clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
+      .big div:last-child { clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); }
+    }
+    .asof { padding: 14px var(--side) 0; font-size: 15px; color: #9fabb9; }
+    .fail { padding: 30px var(--side); font-size: 20px; }
+
+    .sect { padding: clamp(46px, 6.4vw, 104px) var(--side) 0; }
+    .sect h2 { font-size: clamp(38px, 5vw, 84px); }
+    .sect h2 + p { max-width: 40em; margin-top: 14px; color: #cfd8e2; font-size: clamp(18px, 1.4vw, 21px); }
+    .sect.last-one { padding-bottom: clamp(46px, 6.4vw, 104px); }
+
+    /* The way: how far all of it reaches, from Davos as the crow flies */
+    .way { position: relative; margin-top: clamp(64px, 7vw, 96px); height: 82px; }
+    .way .road { position: absolute; inset: 0 0 auto; height: 22px; background: #1b2430; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+    .way .road i { display: block; height: 100%; background: var(--yellow); }
+    .way .mark { position: absolute; top: 0; height: 22px; width: 2px; background: #000; }
+    .way .mark span { position: absolute; top: 30px; right: 0; text-align: right; white-space: nowrap; font-size: 16px; line-height: 1.25; color: #cfd8e2; }
+    .way .mark b { display: block; font-weight: 500; color: #fff; }
+    .way .mark.next { background: #56616f; }
+    .way .now { position: absolute; bottom: calc(100% + 8px); transform: translateX(-100%); white-space: nowrap; font: 400 clamp(26px, 2.6vw, 38px)/1 var(--display); }
+
+    /* What is asked of a chart: the buttons stand over it */
+    .ask { display: flex; flex-wrap: wrap; margin-top: 26px; }
+    .ask button { position: relative; isolation: isolate; border: 0; background: none; cursor: pointer; padding: 11px 24px 9px; color: #fff; font: 400 19px/1 var(--display); text-transform: uppercase; }
+    .ask button::before { content: ''; position: absolute; z-index: -1; inset: 0; background: #1b2430; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+    .ask button + button { margin-left: -6px; }
+    .ask button:hover::before { background: #2c3949; }
+    .ask button[aria-pressed='true'] { color: #0b0d12; }
+    .ask button[aria-pressed='true']::before { background: var(--yellow); }
+    .bars { margin-top: 20px; }
+    .bars li { display: grid; grid-template-columns: minmax(9em, 17em) 1fr 7em; gap: 16px; align-items: center; padding: 6px 0; font-size: 18px; line-height: 1.25; }
+    .bars .bar { height: 18px; }
+    .bars .bar i { display: block; height: 100%; min-width: 3px; background: var(--yellow); border-radius: 0 4px 4px 0; }
+    .bars li:hover .bar i { background: #fff; }
+    .bars .val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    @media (max-width: 640px) { .bars li { grid-template-columns: 1fr auto; gap: 4px 12px; } .bars .bar { grid-column: 1 / -1; grid-row: 2; height: 12px; } }
+    details { margin-top: 18px; }
+    summary { cursor: pointer; width: fit-content; color: #cfd8e2; }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 18px; line-height: 1.3; }
+    th, td { padding: 11px 16px 10px 0; text-align: left; vertical-align: baseline; border-top: 1px solid #2b3644; }
+    thead th { border-top: 0; font-weight: 500; font-size: 16px; color: #9fabb9; }
+    td.num, th.num { text-align: right; padding-right: 0; padding-left: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    tbody th { font-weight: 500; }
+    .records .wide:not(.num) { padding-left: 40px; }
+
+    /* The lists */
+    .lists { display: grid; gap: clamp(36px, 5vw, 80px); margin-top: clamp(24px, 3vw, 40px); }
+    @media (min-width: 1000px) { .lists { grid-template-columns: 1fr 1fr; } }
+    .lists h3 { font-size: clamp(26px, 2.5vw, 38px); }
+    .lists .hint { margin: 6px 0 0; min-height: 1.5em; font-size: 16px; color: #9fabb9; }
+    .places { margin-top: 14px; }
+    .places li { display: grid; grid-template-columns: 2.1em 1fr auto; gap: 12px; align-items: baseline; padding: 10px 0 8px; border-top: 1px solid #2b3644; font-size: 19px; }
+    .places .rank { font: 400 22px/1 var(--display); color: #9fabb9; }
+    .places li:first-child .rank { color: var(--yellow); }
+    .places .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .places .got { font: 400 22px/1 var(--display); font-variant-numeric: tabular-nums; }
+    .places .me .who::after { content: attr(data-you); margin-left: 0.6em; padding: 1px 8px; background: var(--yellow); color: #14120a; font-size: 15px; }
+    select, input[type='search'] { width: 100%; margin-top: 12px; padding: 12px 14px 11px; border: 2px solid #3a4656; border-radius: 0; background: #0d131b; color: #fff; font: 500 18px/1.2 var(--body); }
+    select:focus-visible, input:focus-visible { outline: 3px solid var(--yellow); outline-offset: 0; }
+    input[type='search'] { max-width: 26em; margin: 24px 0 14px; }
+    .more { margin-top: 22px; }
+    .phone-only { display: none; }
+    @media (max-width: 640px) { .records .wide { display: none; } .phone-only { display: block; font-size: 16px; color: #9fabb9; font-weight: 400; } }
+
+    /* The homes, by how many own them */
+    .homes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: var(--gut); margin-top: 28px; }
+    .homes li { position: relative; aspect-ratio: 3 / 2; overflow: hidden; background: #141b25; }
+    .homes img { width: 100%; height: 100%; object-fit: cover; }
+    .homes span { position: absolute; inset: auto 0 0; padding: 38px 16px 11px; background: linear-gradient(0deg, rgba(0, 0, 0, 0.88), transparent); font-weight: 500; line-height: 1.25; }
+    .homes b { position: absolute; top: 0; left: 0; padding: 8px 20px 6px 14px; background: var(--yellow); color: #14120a; font: 400 30px/1 var(--display); clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+
+    /* The days */
+    .days { display: flex; align-items: flex-end; gap: 2px; height: 210px; margin-top: 46px; border-bottom: 2px solid #56616f; }
+    .days button { position: relative; flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; background: none; cursor: default; }
+    .days i { position: absolute; inset: auto 0 0; background: var(--yellow); border-radius: 4px 4px 0 0; }
+    .days button:hover i, .days button:focus-visible i { background: #fff; }
+    .days em { position: absolute; left: 50%; transform: translate(-50%, -100%); padding-bottom: 5px; font: 500 16px/1 var(--body); color: #fff; }
+    .ends { display: flex; justify-content: space-between; margin-top: 8px; font-size: 16px; color: #9fabb9; }
+    .tip { position: fixed; z-index: 30; pointer-events: none; padding: 9px 13px 8px; background: #fff; color: #0b0d12; font-size: 16px; line-height: 1.35; max-width: 260px; }
+    .tip b { display: block; font-weight: 600; }
+
+    .seen { position: relative; margin-top: clamp(46px, 6.4vw, 104px); min-height: clamp(400px, 44vw, 740px); display: flex; align-items: flex-end; overflow: hidden; }
+    .seen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .seen .over { position: relative; width: min(100%, 760px); padding: clamp(26px, 3.2vw, 52px) calc(var(--cut) + 24px) clamp(26px, 3vw, 46px) var(--side); background: #000; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% 100%, 0 100%); }
+    .seen h2 { font-size: clamp(38px, 5vw, 84px); }
+    .seen p { margin: 14px 0 22px; color: #dbe3ec; font-size: clamp(18px, 1.4vw, 21px); }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px 6px; }
+  </style>
+</head>
+<body data-state="loading">
+  <header class="top">
+    <a class="brand" href="./"><img src="./assets/icons/icon-192.png" alt="" width="30" height="30" /><span><b>GTA</b> Davos</span></a>
+    <nav id="menu" data-label-de="Abschnitte" data-label-en="Sections" aria-label="Abschnitte">
+      <a href="./#story"><span data-l="de">Geschichte</span><span data-l="en">Story</span></a>
+      <a href="./#jahr"><span data-l="de">Das Jahr</span><span data-l="en">The year</span></a>
+      <a href="./#missionen"><span data-l="de">Missionen</span><span data-l="en">Missions</span></a>
+      <span class="direct">
+        <a href="./statistik.html" aria-current="page"><span data-l="de">Statistik</span><span data-l="en">Stats</span></a>
+        <a href="./heatmap.html">Heatmap</a>
+        <a href="./changelog.html">Changelog</a>
+      </span>
+      <span class="menu-end">
+        <a class="btn" href="./play.html"><span data-l="de">Jetzt spielen</span><span data-l="en">Play now</span></a>
+        <span class="langs" role="group" aria-label="Sprache / Language">
+          <button type="button" data-set-lang="de" lang="de" aria-label="Deutsch">DE</button>
+          <button type="button" data-set-lang="en" lang="en" aria-label="English">EN</button>
+        </span>
+      </span>
+    </nav>
+    <div class="langs" role="group" aria-label="Sprache / Language">
+      <button type="button" data-set-lang="de" lang="de" aria-label="Deutsch">DE</button>
+      <button type="button" data-set-lang="en" lang="en" aria-label="English">EN</button>
+    </div>
+    <a class="btn" href="./play.html"><span data-l="de">Spielen</span><span data-l="en">Play</span></a>
+    <button class="menu-button" type="button" aria-expanded="false" aria-controls="menu"><i aria-hidden="true"></i><span data-l="de">Menü</span><span data-l="en">Menu</span></button>
+  </header>
+
+  <main>
+    <div class="open">
+      <h1><span data-l="de">Davos in Zahlen</span><span data-l="en">Davos in numbers</span></h1>
+      <p><span data-l="de">Was alle zusammen in GTA Davos angestellt haben: gefahren, geflogen, gearbeitet und gewonnen. Gezählt wird, wer mit einem Konto spielt.</span><span data-l="en">What everybody together has been up to in GTA Davos: driving, flying, working and winning. Counted are those who play with an account.</span></p>
+    </div>
+    <dl class="big">
+      <div class="yellow"><dt><span data-l="de">Stunden gespielt</span><span data-l="en">Hours played</span></dt><dd data-stat="playHours">–</dd></div>
+      <div class="blue"><dt><span data-l="de">Kilometer unterwegs</span><span data-l="en">Kilometres travelled</span></dt><dd data-stat="km">–</dd></div>
+      <div class="red"><dt><span data-l="de">Missionen geschafft</span><span data-l="en">Missions completed</span></dt><dd data-stat="missionsDone">–</dd></div>
+      <div class="snow"><dt><span data-l="de">Mal losgelegt</span><span data-l="en">Times somebody set out</span></dt><dd data-stat="sessions">–</dd></div>
+    </dl>
+    <p class="asof" role="status"></p>
+    <p class="fail" hidden><span data-l="de">Die Zahlen sind gerade nicht erreichbar. Lade die Seite in ein paar Minuten neu.</span><span data-l="en">The numbers cannot be reached right now. Reload the page in a few minutes.</span></p>
+
+    <section class="sect" id="strecke" data-part="way" hidden>
+      <h2></h2>
+      <p><span data-l="de">Alle Kilometer aneinandergelegt, von Davos aus als Luftlinie gemessen.</span><span data-l="en">All the kilometres laid end to end, measured from Davos as the crow flies.</span></p>
+      <div class="way" role="img"></div>
+    </section>
+
+    <section class="sect" id="unterwegs" data-part="travel" hidden>
+      <h2><span data-l="de">So sind alle unterwegs</span><span data-l="en">How everybody gets about</span></h2>
+      <div class="ask" role="group" data-label-de="Was gezeigt wird" data-label-en="What is shown">
+        <button type="button" data-by="km" aria-pressed="true"><span data-l="de">Kilometer</span><span data-l="en">Kilometres</span></button>
+        <button type="button" data-by="hours" aria-pressed="false"><span data-l="de">Stunden</span><span data-l="en">Hours</span></button>
+        <button type="button" data-by="speed" aria-pressed="false"><span data-l="de">Tempo</span><span data-l="en">Speed</span></button>
+      </div>
+      <ul class="bars" id="travel-bars"></ul>
+      <details>
+        <summary><span data-l="de">Alles als Tabelle</span><span data-l="en">All of it as a table</span></summary>
+        <div class="scroll"><table id="travel-table"><thead><tr><th><span data-l="de">Unterwegs mit</span><span data-l="en">Travelling</span></th><th class="num"><span data-l="de">Kilometer</span><span data-l="en">Kilometres</span></th><th class="num"><span data-l="de">Stunden</span><span data-l="en">Hours</span></th><th class="num">km/h</th></tr></thead><tbody></tbody></table></div>
+      </details>
+    </section>
+
+    <section class="sect" id="ranglisten">
+      <h2><span data-l="de">Die Ranglisten</span><span data-l="en">The leaderboards</span></h2>
+      <p><span data-l="de">Wer ein Konto hat, kommt mit jeder geschafften Mission auf die Liste. Die Namen sind Pseudonyme.</span><span data-l="en">With an account every completed mission puts you on its list. The names are pseudonyms.</span></p>
+      <div class="lists">
+        <div>
+          <h3><span data-l="de">Verdientes Geld</span><span data-l="en">Money earned</span></h3>
+          <p class="hint" id="earned-hint"></p>
+          <ol class="places" id="earned"></ol>
+        </div>
+        <div>
+          <h3><label for="mission"><span data-l="de">Pro Mission</span><span data-l="en">By mission</span></label></h3>
+          <p class="hint" id="board-hint"></p>
+          <select id="mission"></select>
+          <ol class="places" id="board"></ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="sect records" id="rekorde" data-part="records" hidden>
+      <h2><span data-l="de">Alle Rekorde</span><span data-l="en">Every record</span></h2>
+      <p><span data-l="de">Die beste Leistung jeder Mission und wie viele dafür angetreten sind.</span><span data-l="en">The best result of every mission and how many went for it.</span></p>
+      <input type="search" id="find" data-label-de="Mission oder Name suchen" data-label-en="Find a mission or a name" placeholder="Mission oder Name suchen" autocomplete="off" />
+      <table id="records"><thead><tr><th><span data-l="de">Mission</span><span data-l="en">Mission</span></th><th class="num"><span data-l="de">Rekord</span><span data-l="en">Record</span></th><th class="wide"><span data-l="de">Gehalten von</span><span data-l="en">Held by</span></th><th class="num wide"><span data-l="de">Am Start</span><span data-l="en">Took part</span></th></tr></thead><tbody></tbody></table>
+      <button type="button" class="btn small more" id="all-records" hidden></button>
+    </section>
+
+    <section class="sect" id="beliebt" data-part="missions" hidden>
+      <h2><span data-l="de">Am häufigsten geschafft</span><span data-l="en">Completed most often</span></h2>
+      <p><span data-l="de">Wie viele die Mission mindestens einmal zu Ende gebracht haben.</span><span data-l="en">How many have finished the mission at least once.</span></p>
+      <ul class="bars" id="mission-bars"></ul>
+    </section>
+
+    <section class="sect" id="objekte" data-part="homes" hidden>
+      <h2><span data-l="de">So oft verkauft</span><span data-l="en">Sold this often</span></h2>
+      <p></p>
+      <ul class="homes"></ul>
+    </section>
+
+    <section class="sect" id="tage" data-part="days" hidden>
+      <h2><span data-l="de">Die letzten 30 Tage</span><span data-l="en">The last 30 days</span></h2>
+      <p><span data-l="de">An welchem Tag die Ergebnisse entstanden sind, die heute in den Ranglisten stehen.</span><span data-l="en">The days on which the results now on the leaderboards were made.</span></p>
+      <div class="days"></div>
+      <div class="ends" aria-hidden="true"><span></span><span></span></div>
+    </section>
+
+    <section class="seen" id="entdeckt">
+      <img src="./assets/welcome/c-tal-w-1600.webp" srcset="./assets/welcome/c-tal-w-800.webp 800w, ./assets/welcome/c-tal-w-1600.webp 1600w" sizes="100vw" width="1600" height="900" loading="lazy" data-alt-de="Luftbild über Davos im Winter, aufgenommen im Spiel" data-alt-en="Aerial view over Davos in winter, recorded in the game" alt="Luftbild über Davos im Winter, aufgenommen im Spiel" />
+      <div class="over">
+        <h2 data-seen><span data-l="de">Wo alle unterwegs sind</span><span data-l="en">Where everybody goes</span></h2>
+        <p data-seen-text><span data-l="de">Die Heatmap zeigt jede Spur im Tal und wer gerade spielt.</span><span data-l="en">The heat map shows every trail in the valley and who is playing right now.</span></p>
+        <div class="cta">
+          <a class="btn" href="./heatmap.html"><span data-l="de">Heatmap öffnen</span><span data-l="en">Open the heat map</span></a>
+          <a class="btn plain" href="./play.html"><span data-l="de">Selber spielen</span><span data-l="en">Play yourself</span></a>
+        </div>
+      </div>
+    </section>
+    <noscript><p class="fail">Diese Seite braucht JavaScript. · This page needs JavaScript.</p></noscript>
+  </main>
+
+  <footer>
+    <a href="./"><span data-l="de">Startseite</span><span data-l="en">Front page</span></a>
+    <a href="./statistik.html"><span data-l="de">Statistik</span><span data-l="en">Stats</span></a>
+    <a href="./heatmap.html"><span data-l="de">Heatmap und Live-Karte</span><span data-l="en">Heat map and live map</span></a>
+    <a href="./changelog.html"><span data-l="de">Changelog: Modelle vorher und nachher</span><span data-l="en">Changelog: models before and after</span></a>
+    <a href="./privacy.html"><span data-l="de">Datenschutz</span><span data-l="en">Privacy</span></a>
+    <a href="https://github.com/hilletob/slopdavos"><span data-l="de">Quellcode</span><span data-l="en">Source code</span></a>
+  </footer>
+
+  <script src="./js/site-menu.js" defer></script>
+  <script type="module" src="./js/stats-page.js"></script>
+</body>
+</html>
