@@ -402,6 +402,7 @@ const parsennCab = {
     for (const c of pb.ctrls) if (c) { c.hold(false); c.hideClimbing(false); c.portalHoles(true); }
     if (pb.walker) pb.walker.visible = true;
     pb.active = false;
+    run.audio.audio?.setCabin?.(0);
     document.body.classList.remove('pb-cab');
     run.hooks.cameraSystem?.resetForTeleport?.();
   },
@@ -457,6 +458,9 @@ const parsennCab = {
     if (pb.hidden !== d.k) { pb.hidden = d.k; pb.ctrls.forEach((x, i) => x.hideClimbing(i === d.k)); } // (the car the camera rides in)
     if (c) { c.run.s = clamp(d.s, 0, c.runLen + PB.buffer); c.place(); }
     if (pb.lastK !== d.k) { pb.lastK = d.k; pb.fadeOut = 1; }
+    // the town stays outside: dull behind the cab's glass, gone in the tunnels and the stations underground
+    const eye = d.s + (c?.trainLength || 0) - EYE.back;
+    run.audio.audio?.setCabin?.(live(run) ? (driveLine(d).tunnels.some(([a, b]) => eye >= a && eye <= b) ? 1 : 0.7) : 0);
     hum(run, d.v, driveLine(d).vmax, live(run) && (d.v > 0.02 || d.phase === 'run' || d.phase === 'ready'));
   },
 

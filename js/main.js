@@ -1848,7 +1848,6 @@ async function initApp() {
     { const at = cameraSystem.camera.position; winterHikers.update(dt, cameraSystem.camera, roadBodies(skiBodies.bodies, trafficBodies, trafficSystem.cars || [], at.x, at.z, 420, hikersMind), onTrails); }
     mapSystem.update();
     summitLabels?.update(cameraSystem.camera, dt, !mapSystem.isFullMapOpen);
-    audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
     radio.sync();
     if (warmedUp || drawBudget) updateSceneCulling(cameraSystem.camera.position);
     if (QUALITY.golfReach > 0) { const golf = (golfCourse ||= scene.getObjectByName('Golf Club Davos')); if (golf) golf.visible = golf.userData.reach(cameraSystem.camera.position); }
@@ -1873,6 +1872,8 @@ async function initApp() {
     // the terrain chunks' full geometry near the camera, coarse farther (after the missions: a mission's own camera — the
     // Parsennbahn's cab far from the waiting player — has been placed by now)
     streamTerrain(cameraSystem.camera.position);
+    // (and the ear, for the same reason: it is where the picture is taken, not with the player waiting at the roadside)
+    audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
     skiTheft.update(dt, cameraSystem.camera); // on somebody's skis: the snow off them, and off they come when a mission starts
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD

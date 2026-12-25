@@ -85,6 +85,9 @@ class SpatialEmitter {
   }
 }
 
+/** What a closed cabin leaves of the world outside: { gain, cutoff (Hz) }, for `share` 0 (outdoors) .. 1 (in a tunnel) */
+export const cabinSound = (share) => ({ gain: (1 - clamp(share, 0, 1)) ** 1.5, cutoff: 20000 * 0.02 ** clamp(share, 0, 1) });
+
 class CityAudioSystem {
   constructor(simulation, { onStateChange = () => {} } = {}) {
     this.sources = new CityAudioSources(simulation);
@@ -125,6 +128,7 @@ class CityAudioSystem {
     this.motorParams = { speed: 0, load: 0, verticalSpeed: 0, doppler: 1, seed: 0 };
     this.windParams = { speed: 0, altitude: 0, night: 0, traffic: 0, enclosure: 0, rain: 0, weatherWind: 0 };
     this.weather = { rain: 0, wind: 0 };
+    this.cabin = 0;
     this.footPosition = { x: 0, y: 0, z: 0, seed: 0 };
     this.onGesture = (event) => {
       if (event.type === 'keydown' && (event.repeat || event.metaKey || event.ctrlKey || /INPUT|TEXTAREA|SELECT/.test(event.target?.tagName))) return;
@@ -176,6 +180,14 @@ class CityAudioSystem {
     this.compressor.ratio.value = 6;
     this.compressor.attack.value = 0.005;
     this.compressor.release.value = 0.22;
+    // the world outside (engines, sirens, voices, wind and rain) on its own way to the mix: dull and quiet behind the
+    // windows of a closed cabin (setCabin); what a mission plays itself goes straight to the mix
+    this.world = context.createGain();
+    this.worldFilter = context.createBiquadFilter();
+    this.worldFilter.type = 'lowpass';
+    this.worldFilter.Q.value = 0.5;
+    this.world.connect(this.worldFilter).connect(this.mix);
+    { const { gain, cutoff } = cabinSound(this.cabin); this.world.gain.value = gain; this.worldFilter.frequency.value = cutoff; }
     this.master = context.createGain();
     this.master.gain.value = 0;
     this.mix.connect(this.compressor).connect(this.master).connect(context.destination);
@@ -189,8 +201,8 @@ class CityAudioSystem {
     this.reflectionFilter.type = 'lowpass';
     this.reflectionFilter.frequency.value = 2400;
     this.reflectionFilter.Q.value = 0.5;
-    this.reflections.connect(this.reverb).connect(this.reflectionFilter).connect(this.mix);
-    this.wind = createWindVoice(context, this.resources, this.mix);
+    this.reflections.connect(this.reverb).connect(this.reflectionFilter).connect(this.world);
+    this.wind = createWindVoice(context, this.resources, this.world);
     context.onstatechange = () => this.onStateChange();
   }
 
@@ -280,7 +292,7 @@ class CityAudioSystem {
       if (!slot) {
         // Retiring voices count against the budget, so rapid source changes cannot temporarily double the graph.
         if (pool.size >= limit) continue;
-        const emitter = new SpatialEmitter(this.context, this.mix, this.reflections, this.acoustics,
+        const emitter = new SpatialEmitter(this.context, this.world, this.reflections, this.acoustics,
           siren ? 9 : source.kind === 'helicopter' ? 12 : 4, siren ? 0.9 : 0, siren, this.panning);
         slot = { emitter, voice: createMotorVoice(this.context, this.resources, siren ? 'siren' : source.kind, emitter.input),
           distance: 0, x: source.x, y: source.y, z: source.z, fresh: true };
@@ -354,7 +366,7 @@ class CityAudioSystem {
       }
     }
     if (this.events.length >= this.limits.events) return false;
-    const emitter = new SpatialEmitter(this.context, this.mix, this.reflections, this.acoustics,
+    const emitter = new SpatialEmitter(this.context, this.world, this.reflections, this.acoustics,
       ref, kind === 'talk' ? 1.5 : 0, kind === 'horn', this.panning);
     // Do not fade away the first few milliseconds of a crash: its spatial gain and filtering are ready at onset.
     emitter.update(source, this.listener, now, range, true, crash);
@@ -536,10 +548,24 @@ class CityAudioSystem {
     this.weather.wind = wind;
   }
 
+  /** How closed the listener sits: 0 outdoors, 0.7 in a cabin behind glass, 1 in a cabin in a tunnel (nothing of the town
+   *  gets in there). Whoever sets it takes it back to 0 (js/missions-parsenn.js) */
+  setCabin(share) {
+    if (share === this.cabin) return;
+    this.cabin = share;
+    if (this.world) this.applyCabin(0.35);
+  }
+
+  applyCabin(time) {
+    const { gain, cutoff } = cabinSound(this.cabin), now = this.context.currentTime;
+    this.world.gain.setTargetAtTime(gain, now, time);
+    this.worldFilter.frequency.setTargetAtTime(cutoff, now, time);
+  }
+
   /** A lightning's thunder (js/lightning.js): late by the sound's way, duller from afar */
   thunder({ distance, pan, strength }) {
     if (!this.ready || !this.enabled || this.context?.state !== 'running' || document.hidden) return;
-    playThunder(this.context, this.resources, this.mix, { distance, pan, strength });
+    playThunder(this.context, this.resources, this.world, { distance, pan, strength });
   }
 
   dispose() {
@@ -550,7 +576,7 @@ class CityAudioSystem {
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.reset();
     this.wind?.dispose(true);
-    for (const node of [this.mix, this.compressor, this.master, this.reflections, this.reverb, this.reflectionFilter]) node?.disconnect();
+    for (const node of [this.world, this.worldFilter, this.mix, this.compressor, this.master, this.reflections, this.reverb, this.reflectionFilter]) node?.disconnect();
     if (this.context) {
       this.context.onstatechange = null;
       this.context.close().catch(() => {});
