@@ -6,6 +6,7 @@ import { QUALITY } from './quality.js';
 import { addLevelArea, trodHeight } from './terrain.js';
 import { DroneSky, SKY, bonfires, fountains, launchField, skyPoint, sky } from './drone-show.js';
 import { DESK } from './drone-show-data.js';
+import { PaperFlags } from './paper-flags.js';
 
 // js/event-august.js
 // 1 August at the Seehofseeli in Davos Dorf (js/event-world.js puts it up), after the pictures of the celebrations of 2021
@@ -227,9 +228,9 @@ function byDay(day) {
   standing(day.at(733, -1457, -2.7 + Math.PI * 2), 12, 9, 2.6, { poses: ['stand', 'clap', 'stand', 'wave'], turn: 0.4 });
   standing(day.at(694.2, -1423, STAGE.yaw + Math.PI), 10, 8, 1.6, { poses: ['stand', 'clap'], turn: 0.3 });
 }
-/** A paper flag in the raised hand of a 'wave' */
-const paperFlag = (f, x, z, yaw, art) => { const p = f.at(x, z, yaw); p.rod([-0.34, 1.76, 0.14], [-0.4, 2.2, 0.2], 0.008, 0xe9dcc0, { seg: 4 }); p.sign(0.26, 0.2, -0.53, 2.1, 0.2, art, { both: true, glow: 0.35 }); };
+/** The evening; returns who holds which paper flag */
 function inTheEvening(eve) {
+  const held = [];
   const f = eve.at(STAGE.x, STAGE.z, STAGE.yaw, trodHeight(STAGE.x, STAGE.z) + 0.9), on = { y: 0, lit: true, keep: true, hours: [19.5, 22.2] };
   // the band: a singer, two guitars, keys, drums
   f.person(0, 2, 0, { ...on, kind: 'summer', pose: 'drink', jacket: 0xf2f0ea, sway: 0.12, beat: 7.2 }); f.rod([0, 0, 2.35], [-0.05, 1.42, 2.32], 0.012, BLACK, { seg: 4 }); f.ball(0.04, -0.05, 1.46, 2.31, 0x2a2d31, { seg: 6, rings: 4 });
@@ -247,11 +248,12 @@ function inTheEvening(eve) {
       spots.push([px, pz]);
       const turn = (eve.rand() - 0.5) * 0.7, i = spots.length, pose = i % 2 ? 'wave' : ['stand', 'clap', 'stand', 'cheer'][(i >> 1) % 4];
       g.person(px, pz, turn, { pose, keep: true, scale: i % 9 === 4 ? 0.68 : 0.93 + eve.rand() * 0.13, sway: 0.05, beat: 2.2, hours: [20.2, 0.5] });
-      if (pose === 'wave' && i % 9 !== 4) paperFlag(g, px, pz, turn, [swiss, davos, canton][i % 3 ? 0 : 1 + (i >> 2) % 2]);
+      if (pose === 'wave' && i % 9 !== 4) held.push({ p: eve.crowd[eve.crowd.length - 1], art: [swiss, davos, canton][i % 3 ? 0 : 1 + (i >> 2) % 2] });
     }
   };
   const POND = pond().ring;
   crowd(726, -1452.5, 34, 20, 6); crowd(701, -1440, 22, 8, 12); crowd(742, -1443, 12, 9, 5); crowd(694.8, -1424, 18, 9, 2.4, STAGE.yaw + Math.PI); crowd(706, -1455, 10, 7, 6);
+  return held;
 }
 
 /** Where the fires burn: as near to their real places as they are seen from the town */
@@ -290,12 +292,13 @@ export const august = {
     const set = new EventSet('1 August', { seed: 81, ground, atlas: 2048 }), day = new EventSet('1 August by day', { seed: 82, ground, atlas: 512 }), eve = new EventSet('1 August in the evening', { seed: 83, ground, atlas: 512 }), laidOut = new EventSet('1 August drones', { seed: 84, ground });
     deck(set); water(set); stageSide(set); tents(set); lawn(set); promenade(set); field(set); drones(laidOut);
     for (const q of FIRES) fireSite(set, q);
-    byDay(day); inTheEvening(eve);
+    byDay(day); const held = inTheEvening(eve);
     // What moves and what comes and goes hangs on one mesh of nothing, out of reach of the set's own look round (js/event-kit.js)
     const host = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)), new THREE.MeshBasicNodeMaterial());
     host.name = '1 August moving'; host.frustumCulled = false; host.userData.keepCpu = true;
     host.geometry.computeBoundingSphere = () => {}; host.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(DECK.x, 0, DECK.z), Infinity); // (the fires are seen from everywhere)
     for (const s of [day, eve, laidOut]) { s.build(); host.add(s.group); }
+    const papers = new PaperFlags(held, '1 August paper flags'); host.add(papers.group);
     set.colliders.push(...day.colliders);
     const jet = (x, z, h, o = {}) => ({ x, y: WATER, z, h, ...o });
     const quiet = fountains([jet(742, -1413, 6.5, { drops: 44 }), jet(737.5, -1402, 2.8), jet(751, -1417, 3), jet(706.5, -1420, 2.6), jet(735, -1435, 2.4)].map((j) => ({ drops: 24, ...j })));
@@ -309,7 +312,7 @@ export const august = {
     set.updates.push((dt, ctx) => {
       const m = ctx.minute ?? 720, h = m / 60, dark = Math.max(0, Math.min(1, (m - 20.6 * 60) / 45));
       day.group.visible = during([10.5, 18], h); eve.group.visible = during([19.3, 0.5], h);
-      if (day.group.visible) day.update(dt, ctx); if (eve.group.visible) eve.update(dt, ctx);
+      if (day.group.visible) day.update(dt, ctx); if (eve.group.visible) eve.update(dt, ctx); papers.update(eve.group.visible);
       const c = ctx.camera, near = !c || Math.hypot(c.x - DECK.x, c.z - DECK.z) < (QUALITY.mobile ? 260 : 600), p = sky.taken ? 0 : playing(m);
       quiet.mesh.visible = near && p < 0.2; quiet.night.value = show.night.value = dark; quiet.power.value = 1 + 0.06 * Math.sin(m * 0.7);
       show.mesh.visible = near && p > 0; show.power.value = Math.max(0.05, p * (0.72 + 0.28 * Math.sin(m * 1.7))); show.colour.value = Math.min(1, dark * 0.75 + 0.35); show.turn.value = m * 0.06;
@@ -322,9 +325,9 @@ export const august = {
     set.disposals.push(() => {
       for (const s of [day, eve, laidOut]) { s.dispose(); }
       for (const o of [quiet.mesh, show.mesh, fires.mesh]) { o.geometry.dispose(); o.material.dispose(); }
-      air.dispose(); host.material.dispose(); deckCarries(false);
+      papers.dispose(); air.dispose(); host.material.dispose(); deckCarries(false);
     });
-    return set.part({ shown: (on) => deckCarries(on), show: air });
+    return set.part({ release: () => { for (const s of [set, day, eve]) s.live?.release(); }, shown: (on) => deckCarries(on), show: air });
   },
   closures: (phase) => (phase === 'on' ? [{ street: 'Promenade', from: [690, -1459], to: [619, -1348], buses: false }] : []),
   // (round it: the Bahnhofstrasse and the Talstrasse carry cars both ways, as far as the Dischmastrasse)

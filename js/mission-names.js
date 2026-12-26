@@ -2,7 +2,8 @@
 // leaderboards and the units of their scores, for the statistics page.
 export const MISSION_NAMES = [
   {"id":"dischma-loipe","board":"dischma-loipe-2","de":"Nachtschicht auf der Dischma-Loipe","en":"Night shift on the Dischma trail","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
-  {"id":"drohnenshow","board":"drohnenshow-2","de":"Die Drohnenshow am 1. August","en":"The drone show on 1 August","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
+  {"id":"drohnenshow","board":"drohnenshow-3","de":"Die Drohnenshow am 1. August","en":"The drone show on 1 August","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
+  {"id":"wake-weeks","board":"wake-weeks-1","de":"Contest an den Wake Weeks","en":"Contest at the Wake Weeks","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"sertig-schwinget","board":"sertig-schwinget-1","de":"Das Sertig-Schwinget","en":"The Sertig Schwinget","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"rega-rettung","board":"rega-rettung-2","de":"Rega: eine Kufe am Hang","en":"Rega: one skid on the slope","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"rega-lawine","board":"rega-lawine-1","de":"Rega: Lawine am Hanengretji","en":"Rega: avalanche at the Hanengretji","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
@@ -86,7 +87,6 @@ export const MISSION_NAMES = [
   {"id":"wef-heliport","board":"wef-heliport-1","de":"Einweiser auf dem Heliport Lago","en":"Marshaller at the Lago heliport","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"wef-shuttle","board":"wef-shuttle-1","de":"VIP-Shuttle am WEF","en":"VIP shuttle at the WEF","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"drohnenabwehr","board":"drohnenabwehr-1","de":"Drohnenwache in Frauenkirch","en":"Drone watch at Frauenkirch","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
-  {"id":"wake-weeks","board":"wake-weeks-1","de":"Contest an den Wake Weeks","en":"Contest at the Wake Weeks","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"waterslide-contest","board":"waterslide-contest-1","de":"Waterslide-Contest am Bolgen","en":"Waterslide contest at the Bolgen","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"tour-de-suisse","board":"tour-de-suisse-1","de":"Ausreisser an der Tour de Suisse","en":"Breakaway at the Tour de Suisse","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"samd-dach","board":"samd-dach-1","de":"Vom Dach der SAMD","en":"From the roof of the SAMD","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},

@@ -72,7 +72,7 @@ test('the figures come by themselves, every fourth bar one, none twice before al
   run(g, barTime(0) + 0.1); assert.equal(g.fig, g.programme[0].id);
   run(g, barTime(SHOW.every) + 0.1); assert.equal(g.fig, g.programme[1].id);
   const ids = createShow(() => 0.7).programme.map((p) => p.id);
-  assert.equal(ids.length, (SHOW.bars - SHOW.last) / SHOW.every); assert.equal(new Set(ids.slice(0, 12)).size, 12);
+  assert.equal(ids.length, (SHOW.bars - SHOW.last) / SHOW.every); assert.equal(new Set(ids.slice(0, 12)).size, Math.min(12, ids.length));
   assert.ok(ids.every((id, i) => FIGURES[id] && id !== ids[i - 1]));
 });
 
@@ -101,15 +101,15 @@ test('the finale and its flashes come by themselves', () => {
 
 test('good players win gold, middling ones silver, weak ones bronze; only the wind, hammering the key and doing nothing win nothing', () => {
   const all = Object.fromEntries(Object.entries(BOTS).map(([k, b]) => [k, SEEDS.map((s) => play(b, s))])), points = (k) => all[k].map((r) => r.points);
-  assert.ok(all.good.every((r) => r.done && r.points < 24000) && Math.min(...points('good')) > gold, `good ${points('good')}`);
+  assert.ok(all.good.every((r) => r.done && r.points < 12000) && Math.min(...points('good')) > gold, `good ${points('good')}`);
   assert.ok(median(points('keys')) > gold, `with the keyboard ${points('keys')}`);
   assert.ok(median(points('middling')) > silver && Math.max(...points('middling')) < gold, `middling ${points('middling')}`);
   assert.ok(median(points('weak')) > bronze && Math.max(...points('weak')) < silver, `weak ${points('weak')}`);
   for (const k of ['windOnly', 'masher', 'idle']) assert.ok(Math.max(...points(k)) < bronze, `${k} ${points(k)}`);
 });
 
-test('the song is three to five minutes long, the mission belongs to 1 August and starts after dark', () => {
-  assert.ok(END > 180 && END < 300 && MISSIONS.includes(DRONES_MISSION));
+test('the song is about a minute and a half long, the mission belongs to 1 August and starts after dark', () => {
+  assert.ok(END > 85 && END < 105 && MISSIONS.includes(DRONES_MISSION));
   assert.ok(DRONES_MISSION.event === 'august' && DRONES_MISSION.season === 'summer' && DRONES_MISSION.minute >= 22 * 60 && DRONES_MISSION.minute < PROGRAMME.from);
 });
 

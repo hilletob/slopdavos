@@ -36,9 +36,10 @@ export const HYDRANT = { x: -1115, z: 1735.5 };
 export const CLOSED = { x: -1114, z: 1757, near: 46, far: 66, cones: [{ x: -1125.3, z: 1716.5, a: 0.37 }, { x: -1103.6, z: 1798.6, a: 0.26 }] };
 
 // The barn: its four corners (north-west, south-west, south-east, north-east), the ground, the boards' foot, eaves, ridge
+// (as it stands with its roof taken down to the measured height, js/house-heights.js; the test holds the two together)
 export const BARN = {
   nw: [-1108.23, 1744.16], sw: [-1109.06, 1752.93], se: [-1093.74, 1754.38], ne: [-1092.91, 1745.61],
-  ground: -31.6, boards: -28.95, eaves: -23.1, ridge: -20.8, over: 0.75
+  ground: -31.6, boards: -28.95, eaves: -26.7, ridge: -24.4, over: 0.75
 };
 const along = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); return { o: a, L, ux: dx / L, uz: dz / L }; };
 /** The burning faces: the gable on the road (W, from the north), the long side (S, from the gable), the roof over it (R) */
@@ -61,15 +62,15 @@ export const SAFE = { x: -1105.5, z: 1777 };
 export const FIRE = {
   // the places it burns at: face, m along, m up; `door`: one of those over and at the farmer's door
   cells: [
-    ['W', 4.4, 1.6], ['W', 1.7, 4.2], ['W', 4.4, 4.7], ['W', 7.1, 4.2], ['W', 2.6, 7.0], ['W', 6.2, 7.0], ['W', 4.4, 9.1],
-    ['S', 7.69, 1.6, 1], ['S', 2.2, 4.4], ['S', 5.3, 4.3, 1], ['S', 10.0, 4.3, 1], ['S', 13.2, 4.4], ['S', 3.8, 7.1], ['S', 7.7, 7.1], ['S', 11.6, 7.1],
+    ['W', 4.4, 1.2], ['W', 1.4, 2.8], ['W', 4.4, 3.1], ['W', 7.4, 2.8], ['W', 2.5, 4.6], ['W', 6.3, 4.6], ['W', 4.4, 6.0],
+    ['S', 7.69, 1.2, 1], ['S', 1.9, 2.8], ['S', 5.0, 2.7, 1], ['S', 10.3, 2.7, 1], ['S', 13.5, 2.8], ['S', 3.5, 4.3], ['S', 7.7, 4.3], ['S', 11.9, 4.3],
     ['R', 3.0, 2.3], ['R', 7.7, 2.3], ['R', 12.4, 2.3]
   ],
   first: { 9: 0.9, 13: 0.8, 10: 0.75, 7: 0.6, 12: 0.45, 14: 0.35, 8: 0.3 }, // burning when the engine arrives (heat 0..1)
   // the hay inside settles and the fire breaks out somewhere else: `warnS` s of smoke before; a place wet enough holds
   waves: [{ cells: [1, 2, 3, 5], by: 38 }, { cells: [15, 16, 17, 6], by: 72 }], warnS: 5.5, holds: 0.5, flare: 0.55,
   grow: 0.05, // a second: how fast a fire rises to its full heat
-  reach: 4.4, spread: 0.04, up: 1.7, // m to what may catch, how fast it does at full heat, upwards that much faster
+  reach: 4.4, spread: 0.04, up: 1.7, storey: 1.4, // m to what may catch, how fast it does at full heat, upwards that much faster; what a metre of height counts (the walls are low)
   dry: 0.022, // a second: what was wet dries
   harm: 0.075, // of the barn's hundred, a second at full heat of one place
   late: { from: 125, rate: 0.14, most: 12 }, // s of driving from which it burns on meanwhile, how much of it, at most
@@ -91,7 +92,7 @@ export const POINTS = {
 };
 const CELLS = FIRE.cells.map(([face, u, v, door], i) => ({ i, face, u, v, door: !!door, ...onFace(face, u, v, 0.05) }));
 /** Who lights whom: [index, how readily] */
-const NEAR = CELLS.map((a) => CELLS.filter((b) => b !== a).map((b) => { const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); return [b.i, d < FIRE.reach ? (1 - (d / FIRE.reach) ** 2) * (b.y > a.y + 1 ? FIRE.up : b.y < a.y - 1 ? 0.45 : 1) + 0.12 : 0]; }).filter(([, w]) => w > 0));
+const NEAR = CELLS.map((a) => CELLS.filter((b) => b !== a).map((b) => { const d = Math.hypot(a.x - b.x, (a.y - b.y) * FIRE.storey, a.z - b.z); return [b.i, d < FIRE.reach ? (1 - (d / FIRE.reach) ** 2) * (b.y > a.y + 1 ? FIRE.up : b.y < a.y - 1 ? 0.45 : 1) + 0.12 : 0]; }).filter(([, w]) => w > 0));
 export const fireCells = () => CELLS;
 
 export function createScene() {
@@ -193,7 +194,7 @@ export function stepScene(g, dt, input, F = FIRE) {
   // out: the embers behind the boards; one left alone breaks out again
   if (!burning(g) && !g.nests && g.wave >= F.waves.length) {
     g.out = true;
-    g.nests = CELLS.map((c) => c).sort((a, b) => g.burnt[b.i] - g.burnt[a.i]).slice(0, F.nests).map((c, n) => ({ i: c.i, ...onFace(c.face, c.u + [0.9, -1.0, 0.6][n], c.v + (c.v < 2 ? 1.0 : [-0.7, 0.8, 0.5][n]), 0.05), left: F.nestS }));
+    g.nests = CELLS.map((c) => c).sort((a, b) => g.burnt[b.i] - g.burnt[a.i]).slice(0, F.nests).map((c, n) => ({ i: c.i, ...onFace(c.face, c.u + [0.9, -1.0, 0.6][n], c.v + (c.v < 2 ? 1.0 : [-0.7, 0.5, 0.3][n]), 0.05), left: F.nestS }));
     g.nestT = 0; ev('flamesOut');
   }
   if (g.nests) {

@@ -6,7 +6,7 @@ export function fireBot(g, skill = 1, { rnd = Math.random, hydrant = 0.55, rescu
   let aim = null, target = null, think = 0;
   const go = (inp, x, z, stop) => { const dx = x - g.x, dz = z - g.z, d = Math.hypot(dx, dz); if (d > stop) { inp.x = dx / d; inp.z = dz / d; } return d; };
   // (round the barn's south-west corner)
-  const via = (x, z) => (g.x < -1110.5 !== x < -1110.5 && Math.min(g.z, z) < 1757 ? { x: -1111.5, z: 1757.5 } : { x, z });
+  const via = (x, z) => (g.x < -1110.5 !== x < -1110.5 && Math.min(g.z, z) < 1757 ? { x: -1112.6, z: 1758 } : { x, z });
   return () => {
     const inp = { x: 0, z: 0, spray: false, hold: false, hit: aim };
     const door = CELLS.filter((c) => c.door && g.heat[c.i] > 0);
@@ -15,7 +15,7 @@ export function fireBot(g, skill = 1, { rnd = Math.random, hydrant = 0.55, rescu
     if ((think -= DT) <= 0) {
       think = 0.25 + (1 - skill) * 1.1;
       const nests = (g.nests || []).filter((n) => n.left > 0), hot = CELLS.filter((c) => g.heat[c.i] > 0);
-      const score = (c) => g.heat[c.i] + (c.door && g.person === 'inside' && rescue ? 1.2 * skill : 0) + (target?.i === c.i ? 0.5 : 0) - (c.y > -25 ? 0.15 : 0);
+      const score = (c) => g.heat[c.i] + (c.door && g.person === 'inside' && rescue ? 1.2 * skill : 0) + (target?.i === c.i ? 0.5 : 0) - (c.y > -27.6 ? 0.15 : 0);
       target = hot.length ? hot.sort((a, b) => score(b) - score(a))[0] : nests[0] || null;
       // (a good one wets what is about to break out)
       const wave = g.waveT >= 0 && skill > 0.7 ? FIRE.waves[g.wave].cells.filter((i) => g.wet[i] < FIRE.holds + 0.08 && g.heat[i] <= 0) : [];

@@ -23,8 +23,10 @@ const FREE = new Set(['stand', 'drink', 'phone', 'clap', 'wave', 'cheer']); // t
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), NOTHING = new THREE.Matrix4().makeScale(0, 0, 0);
 const wrap = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
-// The figures' draws, kept for the whole game: the next event's people wear many of the same clothes
-const draws = new Map(), models = new Map();
+// The figures' draws, kept for the whole game: the next event's people wear many of the same clothes. Each belongs to one set at a
+// time: an event of several sets (1 August: the place, the day, the evening) would take them out of each other's groups, and
+// whoever came to life there would not be seen.
+const pool = new Map(), models = new Map();
 let clips = null, asked = false;
 function ask() {
   if (asked) return;
@@ -37,6 +39,8 @@ function ask() {
 export class Actor extends Poser {
   constructor(i) { super({ seed: 0.17 + i * 0.137 }); this.lookYaw = this.lookPitch = this.lookW = 0; this.p = null; }
   look(dt, target, w = 1) { Figure.prototype.look.call(this, dt, target, w); }
+  /** Where a palm is (world): js/paper-flags.js */
+  palm(i, out) { return Figure.prototype.palm.call(this, i, out); }
 
   take(p, model, ground) {
     this.p = p; this.model = model; p.actor = this;
@@ -132,11 +136,10 @@ export class LivePeople {
   constructor(set) {
     this.set = set; this.group = new THREE.Group(); this.group.name = `${set.name} live people`;
     this.actors = Array.from({ length: MOST }, (_, i) => new Actor(i)); this.pickIn = 0; this.gone = false;
-    this.grid = new Map();
+    this.grid = new Map(); this.draws = new Map(); // (clothes|women: { model, crowd, set })
     for (const p of set.crowd) if (p.mesh) { const k = `${Math.floor(p.x / 16)}|${Math.floor(p.z / 16)}`; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(p); }
     this.outfits = [...new Set(set.crowd.filter((p) => p.mesh).map((p) => p.outfit))];
     ask();
-    this.dress();
   }
 
   // (one after the other, a moment apart: dressing a figure is a few milliseconds' work, its first draw a pipeline's)
@@ -146,13 +149,15 @@ export class LivePeople {
       const model = await loadPersonModel(id).catch(() => null);
       if (this.gone) return;
       if (!model) continue;
-      if (!draws.has(key)) draws.set(key, { model, crowd: new DressedCrowd(this.group, MOST, { model, outfit, print: true }) });
-      else this.group.add(draws.get(key).crowd.mesh);
+      if (!pool.has(key)) pool.set(key, []);
+      let d = pool.get(key).find((q) => !q.set);
+      if (d) this.group.add(d.crowd.mesh); else pool.get(key).push(d = { model, crowd: new DressedCrowd(this.group, MOST, { model, outfit, print: true }) });
+      d.set = this; this.draws.set(key, d);
       await new Promise((r) => { setTimeout(r, 120); });
       if (this.gone) return;
     }
   }
-  drawOf(p) { return draws.get(`${p.outfit}|${MEN.has(p.outfit) || p.phase % 1 < 0.55 ? 0 : 1}`); }
+  drawOf(p) { return this.draws.get(`${p.outfit}|${MEN.has(p.outfit) || p.phase % 1 < 0.55 ? 0 : 1}`); }
 
   /** Who is to be alive: the nearest, whoever stands in a car's way first */
   pick(me, cars, shown) {
@@ -195,7 +200,8 @@ export class LivePeople {
 
   update(dt, ctx, shown) {
     const e = ctx.player;
-    if (!e || !draws.size) return;
+    if (!this.dressing) { this.dressing = true; this.dress(); } // (a set that is not shown yet, the evening's by day, takes no draws)
+    if (!e || !this.draws.size) return;
     const cars = ctx.cars?.() || [], me = ctx.mode === 'person' ? { x: e.position.x, y: e.position.y, z: e.position.z, speed: Math.abs(e.speed || 0) } : null;
     if ((this.pickIn -= dt) <= 0) { this.pickIn = 0.15; this.pick(e.position, cars, shown); }
     for (const c of this.crowds()) c.begin();
@@ -208,13 +214,14 @@ export class LivePeople {
     }
     for (const c of this.crowds()) c.end();
   }
-  crowds() { return this.outfits.flatMap((o) => [0, 1].map((w) => draws.get(`${o}|${w}`)?.crowd)).filter(Boolean); }
+  crowds() { return [...this.draws.values()].map((d) => d.crowd); }
 
   /** Before the set is thrown away: the figures' draws out of its group */
   release() {
     this.gone = true;
     for (const a of this.actors) if (a.p) a.drop();
     for (const c of this.crowds()) { c.begin(); c.end(); c.mesh.visible = false; c.mesh.material.userData.lit.value = 0; }
-    this.group.clear(); this.group.removeFromParent();
+    for (const d of this.draws.values()) d.set = null;
+    this.draws.clear(); this.group.clear(); this.group.removeFromParent();
   }
 }

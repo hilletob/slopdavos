@@ -52,13 +52,25 @@ test('from the depot in Platz over real streets to the barn that stands at the C
   for (const p of [STOP, HYDRANT, DOOR]) assert.ok(!inRing([...BARN.nw, ...BARN.sw, ...BARN.se, ...BARN.ne], p.x, p.z));
 });
 
+test('the barn burns where it stands: the ground, the eaves and the ridge of the house the game builds, no flame above it', async () => {
+  const houses = Object.values(await import('../js/crestannes-data.js')).flatMap((v) => (Array.isArray(v) ? v : v?.houses || []));
+  const ys = houses.find((h) => h.id === 'w127946986').roofs[0].tris.flatMap((t) => [t[1], t[4], t[7]]), { groundHeight } = await import('../js/terrain.js');
+  assert.ok(Math.abs(Math.min(...ys) - BARN.eaves) < 0.1 && Math.abs(Math.max(...ys) - BARN.ridge) < 0.1, `eaves ${Math.min(...ys)}, ridge ${Math.max(...ys)}`);
+  for (const [x, z] of [BARN.nw, BARN.sw, BARN.se, BARN.ne]) assert.ok(Math.abs(groundHeight(x, z) - BARN.ground) < 0.3);
+  const rise = (BARN.ridge - BARN.eaves) / (FACES.W.L / 2 + BARN.over);
+  for (const c of fireCells()) {
+    const top = c.face === 'R' ? BARN.ridge + 0.2 : c.face === 'S' ? BARN.eaves + BARN.over * rise : BARN.ridge - Math.abs(c.u - FACES.W.L / 2) * rise;
+    assert.ok(c.y < top - (c.face === 'R' ? 0 : 0.4) && c.y > BARN.ground + 0.8, `${c.face} ${c.u}: ${c.y}, the wall ends at ${top}`);
+  }
+});
+
 test('the walls: places on them, rays onto them, nobody walks into them', () => {
   assert.equal(fireCells().length, FIRE.cells.length);
   assert.ok(FACES.W.n.x < -0.9 && FACES.S.n.z > 0.9, 'outwards: to the road, to the south');
   const at = onFace('S', 7.7, 4), eye = { x: at.x, y: at.y, z: at.z + 12 }, h = rayHit(eye, { x: 0, y: 0, z: -1 });
   assert.ok(h.face === 'S' && Math.abs(h.y - at.y) < 1e-6 && Math.abs(h.z - at.z) < 0.4);
   assert.equal(rayHit({ x: -1120, y: -27, z: 1748.5 }, { x: 1, y: 0, z: 0 }).face, 'W');
-  const roof = rayHit({ x: -1101, y: -12, z: 1764 }, { x: 0, y: -0.6, z: -0.8 });
+  const roof = rayHit({ x: -1101, y: -16, z: 1764 }, { x: 0, y: -0.6, z: -0.8 });
   assert.equal(roof.face, 'R');
   assert.equal(rayHit({ x: -1101, y: -29, z: 1770 }, { x: 0, y: -0.8, z: 0.6 }).face, null, 'the meadow');
   const p = keepOut(-1101, 1749.5);

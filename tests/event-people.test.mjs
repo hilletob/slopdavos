@@ -37,3 +37,13 @@ test('somebody on foot who walks into them is let past', () => {
   const a = live(p); run(a, 1, [], { x: 0, y: 0, z: -0.4, speed: 1.4 });
   assert.ok(Math.hypot(a.x, a.z) > 0.4);
 });
+
+test('two sets at once: each has figures of its own to show, and gives them back when it goes', async () => {
+  const { LivePeople } = await import('../js/event-people.js');
+  const set = () => { const crowd = people([{ pose: 'stand' }]); crowdMeshes(crowd); return new LivePeople({ name: 'x', crowd, ground: () => 0 }); };
+  const a = set(), b = set(), crowd = () => ({ mesh: new THREE.Mesh(new THREE.BufferGeometry(), { userData: { lit: { value: 0 } } }), begin() {}, end() {} });
+  // (the figures themselves come over the network: their draws stand in here)
+  for (const l of [a, b]) { const d = { crowd: crowd(), set: l }; l.group.add(d.crowd.mesh); l.draws.set('evWinter|0', d); }
+  assert.notEqual(a.crowds()[0], b.crowds()[0]); assert.equal(a.crowds()[0].mesh.parent, a.group);
+  const d = a.draws.get('evWinter|0'); a.release(); assert.equal(d.set, null); assert.equal(a.draws.size, 0); assert.equal(b.crowds().length, 1);
+});

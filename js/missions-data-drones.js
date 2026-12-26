@@ -18,13 +18,13 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const DRONES_ID = 'drohnenshow';
 /** The song: the names are those js/missions-fun.js HouseBand knows */
 export const SHOW_SONG = [
-  { name: 'Intro', bars: 8, beats: [0] }, { name: 'Off-beats', bars: 16, beats: [0] }, { name: 'Drop', bars: 8, beats: [0] }, { name: 'Breakdown', bars: 8, beats: [0] }, { name: 'Build-up', bars: 4, beats: [0] },
-  { name: 'Drop', bars: 16, beats: [0] }, { name: 'Off-beats', bars: 8, beats: [0] }, { name: 'Breakdown', bars: 8, beats: [0] }, { name: 'Build-up', bars: 4, beats: [0] }, { name: 'Drop', bars: 12, beats: [0] }
+  { name: 'Intro', bars: 4, beats: [0] }, { name: 'Off-beats', bars: 12, beats: [0] }, { name: 'Drop', bars: 8, beats: [0] }, { name: 'Breakdown', bars: 8, beats: [0] }, { name: 'Build-up', bars: 4, beats: [0] },
+  { name: 'Drop', bars: 8, beats: [0] }
 ];
 export const RHYTHM = createRhythm(SHOW_SONG, { bpm: 116, countIn: 8, tail: 3 });
 const BAR = RHYTHM.beat * 4, BARS = SHOW_SONG.reduce((s, p) => s + p.bars, 0);
 export const SHOW = {
-  bar: BAR, beat: RHYTHM.beat, from: RHYTHM.countIn * RHYTHM.beat, bars: BARS, last: 12, every: 4, // (bars a figure)
+  bar: BAR, beat: RHYTHM.beat, from: RHYTHM.countIn * RHYTHM.beat, bars: BARS, last: 8, every: 4, // (bars a figure)
   rate: 100, flight: 2.4, // points a second of a figure that stands as it should; s to it
   ring: 0.24, drift: 1.05, push: 1.35, back: 0.35, lose: 0.96, inner: 0.25, // (inner: what a dot at the ring's edge is worth less than one in its middle)
   drain: 1 / 78, harder: 0.6, steerCost: 0.004, low: 0.24, // (a full battery lasts 78 s, at the end of the song less and less)
@@ -34,13 +34,13 @@ export const SHOW = {
 export const barTime = (i) => SHOW.from + i * BAR;
 export const FINALE = barTime(BARS - SHOW.last), END = barTime(BARS);
 /** The finale's accents: the times of its flashes */
-export const ACCENTS = [2, 3, 4, 5, 6, 6.5, 7, 7.5, 8, 9, 10, 10.5, 11, 11.25, 11.5, 11.75].map((b) => FINALE + b * BAR);
+export const ACCENTS = [2, 3, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.25, 7.5, 7.75].map((b) => FINALE + b * BAR);
 const POOL = ['kreuz', 'berg', 'steinbock', 'ski', 'alphorn', 'busse', 'verkaest', 'fondue', 'edelweiss', 'netnode', 'kraftwerk', 'davos'];
 
 /** The gusts of the evening: { at, s, x, y } by the song's clock, growing stronger towards the end */
 function forecast(rand) {
   const out = [];
-  for (let t = barTime(5); t < FINALE + 12;) {
+  for (let t = barTime(3); t < FINALE + 9;) {
     const k = clamp((t - SHOW.from) / (FINALE - SHOW.from), 0, 1), a = rand() * Math.PI * 2, p = 0.45 + 0.4 * k + rand() * 0.2;
     out.push({ at: t, s: 3 + rand() * 2.5, x: Math.cos(a) * p, y: Math.sin(a) * p * 0.75 });
     t += 8.5 - 3 * k + rand() * 4;
@@ -145,8 +145,8 @@ const step = (id, title, hint, until) => ({
 });
 export const DRONES_MISSION = {
   id: DRONES_ID,
-  rules: 2, // (points of another kind than the first game's: js/missions-progress.js)
-  board: 'drohnenshow-2', // (supabase/migrations/20261226200100_drone_show_2.sql)
+  rules: 3, // (a show half as long gives other points than the last one's: js/missions-progress.js)
+  board: 'drohnenshow-3', // (supabase/migrations/20261227170000_drone_show_3.sql)
   title: 'The drone show on 1 August',
   intro: msg(
     'No fireworks in Davos, but 300 drones over the Seehofseeli. The one who should fly them has had too much raclette, so the desk is yours. The figures come by themselves, in time with the music. You look after two things: hold against the wind with the stick, so that the dot stays in its ring, and tap every group that blinks red, so that it gets a fresh battery. The sharper the figures, the more points.',
@@ -160,7 +160,7 @@ export const DRONES_MISSION = {
   scoreMode: true,
   scoreUnit: 'pts',
   score: (state) => Math.round(state.game.points),
-  medals: { gold: 14500, silver: 12000, bronze: 6500 },
+  medals: { gold: 6900, silver: 5500, bronze: 3600 },
   colour: '#ff4d5a',
   icon: 'drone',
   finish: 'The wheel of light goes out, and for a breath it is quite still over the pond. Then all of Davos Dorf claps. The dogs under the tables have not barked once.',
@@ -174,7 +174,7 @@ export const DRONES_MISSION = {
       { q: Math.round(average(g) * 100), e: g.exchanged, l: g.lost, w: g.wasted })];
   },
   objectives: [
-    step('first', 'Up they go: the first figures', 'Hold the dot in its ring', barTime(24)), step('middle', 'Wind and batteries', 'Hold the dot in its ring, tap what blinks red', FINALE), step('finale', 'The finale', 'Hold on until the last flash', Infinity)
+    step('first', 'Up they go: the first figures', 'Hold the dot in its ring', barTime(12)), step('middle', 'Wind and batteries', 'Hold the dot in its ring, tap what blinks red', FINALE), step('finale', 'The finale', 'Hold on until the last flash', Infinity)
   ]
 };
 export const DRONES_MISSIONS = [DRONES_MISSION];
