@@ -3,7 +3,6 @@ import { groundHeight } from './terrain.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { pointAt, riderSpeed, travelHeading } from './missions-data-snow.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 import { t } from './i18n.js';
 import { dockPanel, hudHush, hudSay, missionPanel, toneOf } from './hud-kit.js';
 import { isCompact } from './hud-size.js';
@@ -14,8 +13,8 @@ import {
 
 // js/missions-sledge.js
 // (hud-kit)
-// The horn sledge race's runtime (js/missions-data-sledge.js has its definition and the pure logic; js/missions.js takes
-// SLEDGE_FEATURES into its FEATURES):
+// The horn sledge for a mission that has a ride on it (sledgeSetup and the rest: the Fondue Night) and the Sommerrodelbahn
+// (js/missions-data-sledge.js has the pure logic; js/missions.js takes SLEDGE_FEATURES into its FEATURES):
 //   hornSledge — the pedestrian on a horn sledge: js/controllers.js personDriver steps the sledge (stepSledge) instead
 //                of walking, its personPoser sits the skinned person on the front of the sledge, hands on the horns,
 //                heels forward (PersonRig.ride, the cyclist's seat-and-grips pose with the sledge as its frame); the
@@ -25,7 +24,6 @@ import {
 // Everything is built for the run and goes with its group (js/missions.js disposes it): nothing stays after.
 
 const SUBSTEP = 1 / 120;
-const UP = new THREE.Vector3(0, 1, 0);
 const _bars = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3(), _c = new THREE.Color();
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -39,7 +37,7 @@ export const SLEDGE_POSE = {
   partner: { seat: new THREE.Vector3(0, SEAT_Y, -0.52), bars: new THREE.Vector3(0, 0.62, 0.02), gripHalf: 0.16, bracket: new THREE.Vector3(0, 0.3, 0.1), crankLength: 0, pedalHalf: 0.36, lean: 0.12 }
 };
 
-function buildSledge() {
+export function buildSledge() {
   const g = new THREE.Group();
   g.name = 'HornSledge';
   const wood = new THREE.MeshStandardNodeMaterial({ color: 0x9a6534, roughness: 0.75 });
@@ -227,8 +225,6 @@ function runnerScrape(run, pitch = 1) {
 const showToast = (_hud, text, colour = '#ff8f80', seconds = 2, cost = 0) => hudSay(cost ? `${t(text)} +${cost / 1000} s` : text, toneOf(colour), seconds);
 
 // --- The feature ---------------------------------------------------------------------------------------------------------
-const HORN_ARCHES = [[3, 'START · HORNSCHLITTENRENNEN RINERHORN', 0xb5652b], [-2, 'ZIEL · FINISH · GLARIS', 0xd42a20]];
-
 /**
  * A horn sledge and its run for a mission: the sledge, the partner, the stakes, nets and arches along `course`, the HUD.
  * `arches`: [[s (from the end when negative), text, colour]]. `mounted: false` builds it all and leaves the player on
@@ -238,14 +234,12 @@ const HORN_ARCHES = [[3, 'START · HORNSCHLITTENRENNEN RINERHORN', 0xb5652b], [-
  * slope passes the ground with its bench). `track`: the run's width and nets (SLEDGE_TRACK's shape): the stakes and the
  * nets are built by it and stand on `height`, and it is the track of the ride where `params` names none.
  */
-export function sledgeSetup(run, { course = createCourse(), arches = HORN_ARCHES, mounted = true, height = groundHeight, track = SLEDGE_TRACK } = {}) {
+export function sledgeSetup(run, { course = createCourse(), arches = [], mounted = true, height = groundHeight, track = SLEDGE_TRACK } = {}) {
   const cm = run.hooks.controllerManager;
   const person = cm.entities.person;
   const sledge = buildSledge();
   run.group.add(sledge);
   buildRun(run, course, arches, track, height);
-  // (the race's advertising at its start and its finish, facing the riders)
-  if (arches === HORN_ARCHES) run.group.add(sponsorBoards([22, course.length - 24, course.length - 4].flatMap((s, i) => { const p = pointAt(course.pts, s), h = runHeading(course, s), o = track.half + 3.4; return [1, -1].map((side) => boardPlace(height, p.x + Math.cos(h) * o * side, p.z - Math.sin(h) * o * side, h + Math.PI, { who: (i + (side > 0 ? 1 : 0)) % 2 })); })));
   // the partner on the back seat: one more of the city's figures
   const crowd = new PersonCrowd(1, { farDistance: 1e9 });
   for (const m of crowd.meshes) run.group.add(m);
@@ -328,13 +322,6 @@ export function sledgeUnmount(run) {
 const hudShown = (run, hud) => hud.show(run.phase === 'loading' || run.phase === 'ready' || run.phase === 'running');
 
 const hornSledge = {
-  setup(run) { sledgeSetup(run); },
-  reset(run) { sledgeMount(run); },
-  teardown(run) {
-    const cm = run.hooks.controllerManager;
-    cm.personDriver = null;
-    cm.personPoser = null;
-  },
   /** The frame's input (once a frame: the steering is the controllers' eased stick, js/controllers.js turnInput — a
    *  tapped key pulls the horns a little, a held one fully after a moment, instead of full lock at once) */
   input(run, cm, dt) {
@@ -412,7 +399,7 @@ const hornSledge = {
     // the sledge's frame: along its heading, on the slope (the snow's height under the front and back of the runners,
     // and across them), rolled a little into the turn — and over on its side when it tipped
     const crashed = sl.crashT > 0;
-    const targetRoll = crashed ? 1.45 * (sl.tipSide || S.steerSide) : -clamp(sl.latG, -1, 1) * 0.12 + Math.sign(sl.latG) * Math.min(0.5, sl.tip * 0.5);
+    const targetRoll = crashed ? 1.45 * (sl.tipSide || S.steerSide) : -clamp(sl.latG, -1, 1) * 0.26 + Math.sign(sl.latG) * Math.min(0.5, sl.tip * 0.5);
     S.roll += (targetRoll - S.roll) * Math.min(1, dt * (crashed ? 6 : 10));
     const yaw = r.heading;
     const fx = Math.sin(yaw), fz = Math.cos(yaw), lx = Math.cos(yaw), lz = -Math.sin(yaw);
@@ -421,7 +408,7 @@ const hornSledge = {
     _Z.set(fx * 1.8, r.airborne ? 0 : hF - hB, fz * 1.8).normalize();
     _X.set(lx * 0.6, r.airborne ? 0 : hL - hR, lz * 0.6).normalize();
     _Y.crossVectors(_Z, _X).normalize();
-    // (the roll about the sledge's length: positive leans it to the left... into a left turn the riders lean left)
+    // (the roll about the sledge's length: positive leans it to the right; the riders lean into the turn a good deal further than the sledge)
     _Y.applyAxisAngle(_Z, S.roll); _X.applyAxisAngle(_Z, S.roll);
     _X.crossVectors(_Y, _Z).normalize();
     _m.makeBasis(_X, _Y, _Z).setPosition(r.x, r.y + 0.01 + (crashed ? 0.25 * Math.abs(Math.sin(S.roll)) : 0), r.z);
@@ -429,12 +416,13 @@ const hornSledge = {
     g.matrix.copy(_m);
     g.matrixWorldNeedsUpdate = true;
     g.updateMatrixWorld(true);
+    S.bend = (S.bend || 0) + ((crashed ? 0 : clamp(sl.latG, -1.2, 1.2) * 0.34) - (S.bend || 0)) * Math.min(1, dt * 6);
     // the driver in front (the player's own figure), the partner behind
     const D = SLEDGE_POSE.driver, Pp = SLEDGE_POSE.partner;
-    p.rig.ride(g, 0, { ...D, lean: D.lean + r.tuck * 0.55 - r.brake * 0.12 });
+    p.rig.ride(g, 0, { ...D, lean: D.lean + r.tuck * 0.55 - r.brake * 0.12, bend: S.bend });
     p.rig.placed = true;
     p.rig.x = r.x; p.rig.z = r.z; p.rig.yaw = yaw;
-    S.partner.ride(g, 0, { ...Pp, lean: Pp.lean + r.tuck * 0.5 + r.brake * 0.1 });
+    S.partner.ride(g, 0, { ...Pp, lean: Pp.lean + r.tuck * 0.5 + r.brake * 0.1, bend: S.bend * 1.2 });
     S.crowd.begin();
     S.crowd.add(S.partner, 0);
     S.crowd.end();
@@ -747,7 +735,7 @@ const tobogganRun = {
   after(run) { if (run.to.sl) hudShown(run, run.to.hud); }
 };
 
-export const SLEDGE_FEATURES = { hornSledge, tobogganRun };
+export const SLEDGE_FEATURES = { tobogganRun };
 /** The sledge's HUD for the frame (the speed, the tilt): for a mission that mounts the sledge itself */
 export const sledgeUpdate = (run, ctx, dt) => hornSledge.update(run, ctx, dt);
 /** … and its HUD hidden under the briefing and the end's panels: from the mission's `after`, every frame */

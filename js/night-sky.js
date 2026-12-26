@@ -75,6 +75,7 @@ export function createNightSky(scene, { reversed = false } = {}) {
   const moon = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), moonMaterial);
   moon.name = 'Moon';
 
+  const turned = [];
   const drawn = new Set(); // (visible until the loading screen's frame has compiled them)
   for (const m of [stars, moon]) {
     m.frustumCulled = false;
@@ -86,13 +87,16 @@ export function createNightSky(scene, { reversed = false } = {}) {
 
   return {
     stars, moon,
+    /** The stars and the moon to where they stand at `s.minute`: every frame, so that they wander and do not hop (js/lighting.js turnSky) */
+    turn(s, w) {
+      uMoon.value.set(-s.trueSunX, -s.trueSunY, -s.trueSunZ);
+      if (uStars.value > 0) uTurn.value.fromArray(skyMatrix(siderealTime(s.minute, w), turned));
+    },
     /** A moment of the day (js/day-cycle.js sampleDay), the season's blend, and how much of the sky the weather hides */
     apply(s, w, hidden = 0) {
       const clear = (1 - hidden) ** 2;
       uStars.value = smooth(-5, -12, s.height) * clear;
       uMoonlight.value = smooth(1, -6, s.height) * clear;
-      uMoon.value.set(-s.trueSunX, -s.trueSunY, -s.trueSunZ);
-      if (uStars.value > 0) uTurn.value.fromArray(skyMatrix(siderealTime(s.minute, w)));
       stars.visible = !drawn.has(stars) || uStars.value > 0.003;
       moon.visible = !drawn.has(moon) || uMoonlight.value > 0.003;
     }

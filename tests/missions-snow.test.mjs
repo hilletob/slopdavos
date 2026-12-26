@@ -144,6 +144,20 @@ test('the big air is judged by points (scoreMode): more is better, the best scor
   assert.equal(progress.missions[m.id].bestScore, m.medals.silver);
 });
 
+test('the big air stands clear of every lift and piste, the in-run steep enough and level across', async () => {
+  const { BERGBAHNEN } = await import('../js/bergbahnen-data.js'), { SKI_PISTES } = await import('../js/ski-pistes-data.js'), { groundHeight } = await import('../js/terrain.js');
+  const k = BIG_AIR.kicker, ax = Math.sin(k.heading), az = Math.cos(k.heading), S = BIG_AIR.start;
+  const off = (x, z, a, b, c, d) => { const dx = c - a, dz = d - b, t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a - dx * t, z - b - dz * t); };
+  const long = (S.x - k.x) * -ax + (S.z - k.z) * -az;
+  assert.ok(long > 70 && Math.abs((S.x - k.x) * az - (S.z - k.z) * ax) < 1, 'the start on the axis');
+  for (let u = -long; u < 75; u += 5) {
+    const x = k.x + ax * u, z = k.z + az * u;
+    for (const r of BERGBAHNEN.ropeways) for (let i = 1; i < r.supports.length; i++) { const a = r.supports[i - 1], b = r.supports[i]; assert.ok(off(x, z, a.x, a.z, b.x, b.z) > 30, `${r.name} at ${u} m`); }
+    for (const r of SKI_PISTES.runs) for (let i = 2; i < r.pts.length; i += 2) assert.ok(off(x, z, ...r.pts.slice(i - 2, i + 2)) > 20, `${r.id} at ${u} m`);
+    assert.ok(Math.abs(groundHeight(x + az * 5, z - ax * 5) - groundHeight(x - az * 5, z + ax * 5)) < 1.4, `level across at ${u} m`);
+  }
+  assert.ok((groundHeight(S.x, S.z) - groundHeight(k.x, k.z)) / long > 0.15);
+});
 test('the kicker: a ramp up to its lip, a table and a landing falling away, nothing beside or before it', () => {
   const k = BIG_AIR.kicker, ax = Math.sin(k.heading), az = Math.cos(k.heading);
   const at = (u, v = 0) => bigAirProfile(k.x + ax * u + az * v, k.z + az * u - ax * v);

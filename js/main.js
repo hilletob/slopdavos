@@ -1857,6 +1857,7 @@ async function initApp() {
     lightStepIn -= realDt;
     if (gameClock.takeJump()) applyClock(true);
     else if (lightStepIn <= 0) applyClock();
+    lightingSystem.turnSky(gameClock.minute, gameClock.winterBlend, realDt); // (the sun, the moon and the stars wander every frame)
 
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
     if (xr?.presenting) { xr.update(dt); xrPadControls.update(dt); } // (the headset's controllers, js/xr.js)
@@ -1882,7 +1883,7 @@ async function initApp() {
     }
     cameraSystem.update(dt, elapsed);
     streetDetails.signalClock.value = elapsed;
-    parkingTraffic?.update(dt, controllerManager.getActiveEntity().position);
+    parkingTraffic?.update(dt, controllerManager.getActiveEntity().position, !!missions.run?.def.quietParking);
     trafficSystem.update(
       dt,
       elapsed,

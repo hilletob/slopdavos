@@ -845,12 +845,12 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
   };
   for (const [en, de] of Object.entries(cases)) assert.equal(t(en), de, en);
   // the moving texts are made with msg(), js/messages.js: by the missions (and the helpers their runtimes call), then translated
-  const { HORN_SLEDGE_MISSION, TOBOGGAN_MISSION } = await import('../js/missions-data-sledge.js');
+  const { TOBOGGAN_MISSION, sledgeSection } = await import('../js/missions-data-sledge.js'), { schlittelCheckpoints } = await import('../js/missions-data-fondue.js'), { HORN_SLEDGE_MISSION } = await import('../js/missions-data-rinerhorn.js');
   const { SLALOM_MISSION, SNOW_TEXT } = await import('../js/missions-data-snow.js');
   const { HOCKEY_PENALTY_MISSION } = await import('../js/missions-data-ice.js');
   const on = (mode, p, d = 0) => ({ mode, x: p.x + d, y: 0, z: p.z, heading: 0, speed: 0, dt: 0.1, t: 1000 });
-  const horn = HORN_SLEDGE_MISSION.createState(), cps = horn.cps.length;
-  const sledge = (over, d = 0) => HORN_SLEDGE_MISSION.objectives[0].check(on('sledge', horn.cps[over.next ?? 0], d), { ...horn, ...over });
+  const horn = { cps: schlittelCheckpoints(), next: 0, skipped: null, crashes: 0, crashT: 0, tip: 0, off: false }, cps = horn.cps.length, part = sledgeSection({ id: 'x', title: 'x', toS: Infinity, tip: null });
+  const sledge = (over, d = 0) => part.check(on('sledge', horn.cps[over.next ?? 0], d), { ...horn, ...over });
   says(sledge({ crashT: 1, why: 'tip' }).hint, 'Tipped over! +5 s', 'Umgekippt! +5 s');
   says(sledge({ crashT: 1, why: 'net' }).hint, 'Into the net! +5 s', 'Ins Netz! +5 s');
   says(sledge({ crashT: 1, why: 'lost' }).hint, 'Off the run! +5 s', 'Von der Bahn abgekommen! +5 s');

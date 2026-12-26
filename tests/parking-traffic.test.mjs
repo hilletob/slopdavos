@@ -37,7 +37,10 @@ test('a parked car pulls out onto the street, another one comes along and parks,
     }
     return Infinity;
   };
-  assert.ok(run(() => pt.moves.length) < 20, 'one sets off');
+  // (while a mission has the car parks nobody pulls out)
+  for (let t = 0; t < 60; t += 1 / 30) pt.update(1 / 30, player, true);
+  assert.equal(pt.moves.length, 0, 'quiet');
+  assert.ok(run(() => pt.moves.length) < 40, 'one sets off');
   const out = pt.moves[0];
   assert.ok(out.leaving && car.taken && lotCars.isTaken(car.key) && bodies.length === 1, 'its bay is empty');
   assert.deepEqual(out.v.paint, own, 'in its own paint');

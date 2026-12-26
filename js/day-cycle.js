@@ -162,6 +162,15 @@ export function presetAt(height) {
   return 'midday';
 }
 
+/** Only where the sun stands at `minute`: trueSun*, and skyDir* as the sky takes it (the frames between two steps of the light, js/lighting.js turnSky) */
+export function sampleSun(minute, w, out) {
+  sunVector(minute, w, _sun);
+  out.trueSunX = _sun.x; out.trueSunY = _sun.y; out.trueSunZ = _sun.z;
+  lift(_sun, SKY_MIN_SIN);
+  out.skyDirX = _sun.x; out.skyDirY = _sun.y; out.skyDirZ = _sun.z;
+  out.minute = minute;
+  return out;
+}
 /** The light at `minute` (0..1440) of a season's blend `w` into `out` */
 export function sampleDay(minute, w = 0, out = createSample()) {
   const h = sunHeight(minute, w);
@@ -183,11 +192,8 @@ export function sampleDay(minute, w = 0, out = createSample()) {
   out.envIntensity = table(ENV_LIGHT, h);
   out.twilightBlue = table(TWILIGHT_BLUE, h);
 
-  sunVector(minute, w, _sun);
-  const sx = _sun.x, sy = _sun.y, sz = _sun.z;
-  out.trueSunX = sx; out.trueSunY = sy; out.trueSunZ = sz; // (not lifted: the moon in js/night-sky.js stands opposite)
-  lift(_sun, SKY_MIN_SIN);
-  out.skyDirX = _sun.x; out.skyDirY = _sun.y; out.skyDirZ = _sun.z;
+  sampleSun(minute, w, out);
+  const sx = out.trueSunX, sy = out.trueSunY, sz = out.trueSunZ; // (not lifted: the moon in js/night-sky.js stands opposite)
   // One light: the sun, or from where they are both out the (full) moon, opposite it
   if (h > -0.5) {
     _sun.x = sx; _sun.y = sy; _sun.z = sz;

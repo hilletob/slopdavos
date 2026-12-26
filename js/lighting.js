@@ -31,7 +31,7 @@ import { SharedSunLightNode } from './sun-shadow.js';
 import { cityUniforms } from './tsl-materials.js';
 import { winter } from './season.js';
 import { QUALITY } from './quality.js';
-import { TIME_PRESETS, createSample, sampleDay, presetMinute } from './day-cycle.js';
+import { TIME_PRESETS, createSample, sampleDay, sampleSun, presetMinute } from './day-cycle.js';
 import { createNightSky } from './night-sky.js';
 import { STORM_CLOUD_BASE, STORM_CLOUD_DENSITY, STORM_CLOUD_RAMP, STORM_SHADE_DOWN, STORM_SHADE_SKY, stormFogHeight } from './storm-air.js';
 
@@ -344,7 +344,6 @@ class LightingSystem {
     sky.cloudCoverage.value = wx ? Math.min(1, Math.max(0.04, cover + wx.cloud - 0.4)) : cover;
     sky.mieDirectionalG.value = s.mieDirectionalG;
     sky.cloudDensity.value = s.cloudDensity + (0.9 - s.cloudDensity) * o;
-    sky.sunPosition.value.set(s.skyDirX, s.skyDirY, s.skyDirZ);
     const veiled = Math.min(1, Math.max(0, (o - 0.4) / 0.5));
     this.sunDisc = s.sunDisc * (1 - veiled * veiled * (3 - 2 * veiled));
     sky.showSunDisc.value = this.sunDisc;
@@ -353,6 +352,7 @@ class LightingSystem {
     this.uNightFactor.value = s.nightFactor;
     this.uTwilightBlue.value = s.twilightBlue;
     this.nightSky.apply(s, w, Math.min(1, o + f * 0.9 + st));
+    this.turnSky(s.minute, w, 0);
 
     // (the glints on glass and paint: as strong as the light they mirror, none in the gap between sun and moon)
     cityUniforms.uSunColor.value.setRGB(s.lightColorR, s.lightColorG, s.lightColorB, THREE.SRGBColorSpace).multiplyScalar(Math.min(1, s.sunIntensity / GLINT_FULL) * (1 - o));
@@ -381,6 +381,23 @@ class LightingSystem {
       b.overcast = o; b.fog = f; b.storm = st;
       this.bakes++;
     }
+  }
+
+  /**
+   * The sun, the moon and the stars in the sky at `minute`, every frame: the light itself goes in steps (applySample), but what stands
+   * in the sky is seen to move. It follows the clock within half a second and more quickly the further it is behind, so that a time
+   * lapse in steps of two minutes runs smoothly too; a jump of more than a quarter of an hour is one.
+   */
+  turnSky(minute, w, dt) {
+    const S = this.skySample ??= { minute: NaN };
+    let d = minute - S.minute;
+    d -= Math.round(d / 1440) * 1440;
+    const at = !(Math.abs(d) < 15) ? minute : S.minute + d * (1 - Math.exp(-dt * 4));
+    if (at === S.minute && w === S.w) return;
+    sampleSun((at + 1440) % 1440, w, S);
+    S.w = w;
+    this.sky.sunPosition.value.set(S.skyDirX, S.skyDirY, S.skyDirZ);
+    this.nightSky.turn(S, w);
   }
 
   /** The direct light, the fill and the environment, by the day's values and how far the camera is into a bore */

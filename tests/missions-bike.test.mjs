@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import {
-  MTB_MISSION, MTB_TRAIL, MTB_CRASH_MS, TRAIL, ROLLER, RIDE, flowCourse, trailSurface, createRide, stepRide, rideBot, planSpeeds, holds, along, placeOn, featureHeight, mtbCheckpoints, nearFlowTrail, rideHint
-} from '../js/missions-data-bike.js';
+import { MTB_MISSION, MTB_TRAIL, MTB_CRASH_MS, TRAIL, ROLLER, flowCourse, mtbCheckpoints, nearFlowTrail, rideHint } from '../js/missions-data-bike.js';
+import { RIDE, along, createRide, featureHeight, holds, placeOn, planSpeeds, rideBot, stepRide, trailSurface } from '../js/flow-line.js';
 import { getMission } from '../js/missions-data.js';
 import { medalFor } from '../js/missions-progress.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
@@ -15,7 +14,7 @@ import { frameWith } from './helpers/frames.mjs';
 // The race down the Chüggelibahn (js/missions-data-bike.js is three.js-free): the trail on the real slope, its walls, rollers and
 // jumps, riders of every skill down all of it, what the pumps, the lips, the walls and a mistake do.
 
-const c = flowCourse(), S = trailSurface((x, z) => trodHeight(x, z, 1.2) + 0.04), frame = frameWith();
+const c = flowCourse(), S = trailSurface((x, z) => trodHeight(x, z, 1.2) + 0.04, c), frame = frameWith();
 const ride = (drive, { dt = 1 / 120, limit = 900, from = 0, v = 0, until = () => false } = {}) => {
   const r = createRide(S, from), seen = {};
   r.v = v;

@@ -503,7 +503,8 @@ export function createParkingTraffic({ traffic, cm, trafficBodies }) {
     }
   }
 
-  function update(dt, player) {
+  /** `quiet`: nobody pulls out and nobody is led to a bay (a mission has the car park, js/missions-data-resort.js); who is on the way drives on */
+  function update(dt, player, quiet = false) {
     if (!player) return;
     clock += dt;
     // (how the player moves; a teleport is no speed)
@@ -514,6 +515,7 @@ export function createParkingTraffic({ traffic, cm, trafficBodies }) {
     if (search) stepSearch();
     for (const move of [...moves]) step(move, dt, player);
     leaveIn -= dt;
+    if (quiet) { leaveIn = Math.max(leaveIn, PAUSE); return; }
     if ((scanIn -= dt) > 0) return;
     scanIn = 0.25;
     fillBays(player);

@@ -15,6 +15,38 @@ export const CHANGELOG = [
         }
       },
       {
+        id: 'eichhoernchen', shots: ['eichhoernchen-winter'],
+        title: { de: 'Die Eichhörnchen vom Davosersee', en: 'The squirrels by the Davosersee' },
+        text: {
+          de: 'Die sechs vom Eichhörnliplatz sind jetzt richtige europäische Eichhörnchen: schmal, mit weissem Bauch und buschigem Schwanz, von fuchsrot bis fast schwarz. Im Winter tragen sie lange Ohrpinsel. Sie rennen in Sprüngen und klettern kopfüber den Stamm hinunter.',
+          en: 'The six of the Eichhörnliplatz are proper European red squirrels now: slight, with a white belly and a bushy tail, from fox red to nearly black. In winter they have long ear tufts. They run in bounds and climb down the trunk head first.'
+        }
+      },
+      {
+        id: 'rinerhorn-run', shots: [],
+        title: { de: 'Der Schlittelweg am Rinerhorn', en: 'The sled run at the Rinerhorn' },
+        text: {
+          de: 'Das Hornschlittenrennen hat eine richtige Bahn bekommen: Schneewände in jeder Kurve, Wellen und Sprünge, dazu Stangen und Leute am Rand. Einem Masten der Rinerhornbahn weicht sie jetzt aus.',
+          en: 'The horn sledge race has a proper run now: snow walls in every bend, waves and jumps, stakes and people beside it. It also swings out round a pylon of the Rinerhornbahn.'
+        }
+      },
+      {
+        id: 'schatzalpbahn-top', shots: [],
+        title: { de: 'Schatzalpbahn: die Einfahrt in die Bergstation', en: 'Schatzalpbahn: into the top station' },
+        text: {
+          de: 'Vor der Bergstation lagen bis zu drei Meter Schnee und Boden über dem Gleis. Jetzt fährt die Bahn in einem Einschnitt mit Betonmauern ein, unter dem Steg hindurch.',
+          en: 'Up to three metres of snow and ground lay over the track before the top station. Now the cars run in through a cutting with concrete walls, under the footbridge.'
+        }
+      },
+      {
+        id: 'jakobshornbahn-valley', shots: [],
+        title: { de: 'Jakobshornbahn: die Ausfahrt aus der Talstation', en: 'Jakobshornbahn: out of the valley station' },
+        text: {
+          de: 'Drei Fahnen standen mitten in der Fahrspur, und die Kabinen streiften den roten Rahmen. Die Fahnen stehen jetzt neben dem Eingang, und die Öffnung passt.',
+          en: 'Three flags stood right in the lane, and the cabins brushed the red frame. The flags are beside the entrance now, and the mouth fits.'
+        }
+      },
+      {
         id: 'chueggelibahn', shots: ['chueggelibahn-jump'],
         title: { de: 'Die Chüggelibahn am Jakobshorn', en: 'The Chüggelibahn on the Jakobshorn' },
         text: {

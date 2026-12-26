@@ -4,7 +4,7 @@ import {
   MINUTES_PER_DAY, REAL_SECONDS_PER_DAY, YEAR_DAYS, DAY_PROFILES, advance, realSecondsBetween, seasonAt, winterBlendAt, snowfallAt, formatClock,
   nextTimeOfDay, nextSeasonDay, nextSeasonMorning, createGameClock, applyClockSwitches, dayOfYear, minuteOfDay, fromYearOf8
 } from '../js/game-clock.js';
-import { TIME_PRESETS, presetMinute, createSample, sampleDay, presetAt, wearHoursAt } from '../js/day-cycle.js';
+import { TIME_PRESETS, presetMinute, createSample, sampleDay, sampleSun, presetAt, wearHoursAt } from '../js/day-cycle.js';
 import { sunHeight, sunVector, solarNoon, minuteAtHeight, SUNRISE_HEIGHT, CIVIL_HEIGHT } from '../js/solar.js';
 
 const DAY = MINUTES_PER_DAY;
@@ -327,4 +327,11 @@ test('the pistes\' wear goes through the old presets\' values', () => {
   near(wearHoursAt(19.25 * 60), 8);
   near(wearHoursAt(23 * 60), 0);
   near(wearHoursAt(5 * 60), 0);
+});
+
+test('what stands in the sky between two steps of the light: the same sun as the light\'s own, moving evenly', () => {
+  const full = createSample(), sun = {};
+  for (const m of [30, 400, 800, 1300]) { sampleDay(m, 1, full); sampleSun(m, 1, sun); for (const k of ['trueSunX', 'trueSunY', 'trueSunZ', 'skyDirX', 'skyDirY', 'skyDirZ']) near(sun[k], full[k]); }
+  let last = null;
+  for (let m = 60; m < 62; m += 1 / 60) { sampleSun(m, 1, sun); if (last) assert.ok(Math.hypot(sun.trueSunX - last[0], sun.trueSunY - last[1], sun.trueSunZ - last[2]) < 1e-4, 'no hop from frame to frame'); last = [sun.trueSunX, sun.trueSunY, sun.trueSunZ]; }
 });

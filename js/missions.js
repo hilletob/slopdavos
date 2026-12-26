@@ -24,6 +24,7 @@ import { CURLING_FEATURES } from './missions-curling.js';
 import { FUN_FEATURES } from './missions-fun.js';
 import { GOLF_FEATURES } from './missions-golf.js';
 import { SLEDGE_FEATURES } from './missions-sledge.js';
+import { RINERHORN_FEATURES } from './missions-rinerhorn.js';
 import { MINE_FEATURES } from './missions-mine.js';
 import { APRES_FEATURES } from './missions-apres.js';
 import { EXBAR_FEATURES } from './missions-exbar.js';
@@ -1260,7 +1261,7 @@ Object.assign(FEATURES, FUN_FEATURES);
 // golf at the Golf Club Davos (js/missions-golf.js)
 Object.assign(FEATURES, GOLF_FEATURES);
 // the horn sledge (js/missions-sledge.js)
-Object.assign(FEATURES, SLEDGE_FEATURES);
+Object.assign(FEATURES, SLEDGE_FEATURES, RINERHORN_FEATURES);
 // the Silberberg mine (js/missions-mine.js)
 Object.assign(FEATURES, MINE_FEATURES);
 // the eight missions at real places: beer run, Gipfeli, raclette, ibex, squirrels, tennis, slide, Kirchner (js/missions-local.js)

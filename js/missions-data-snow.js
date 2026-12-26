@@ -492,12 +492,12 @@ export const SLALOM_GATES = 24;
 export const SLALOM_MISS_MS = 3000;
 export const SLALOM_MAX_MISSES = 3;
 
-// The JatzPark's big air (beside the Jatz Junior T-bar, below the Jatzhütte): the in-run from the top of the park
-// down the fall line (~18° there) to the kicker; the kicker 3.6 m high, its lip 35° up from the slope; a table and the
+// The JatzPark's big air, on the open slope between the Jatz Junior T-bar and the Jakobshorn's piste, 35 m and more from both (it
+// used to jump over the T-bar): the in-run from the top of the park down to the kicker; the kicker 3.6 m high, its lip 35° up from the slope; a table and the
 // landing hill beyond it (js/missions-snow.js builds them and adds them to the snow's height: bigAirProfile)
 export const BIG_AIR = {
-  start: { x: 1646, z: 3107 },
-  kicker: { x: 1572, z: 3118, heading: -1.42 }, // the foot of the kicker, its axis down the in-run
+  start: { x: 1672.9, z: 3113.2 },
+  kicker: { x: 1595.3, z: 3082.2, heading: -1.95 }, // the foot of the kicker, its axis down the in-run
   kickerLength: 11.5, kickerHeight: 3.6, kickerWidth: 7,
   table: 9, landingDrop: 0.14, landingWidth: 22 // m of table past the lip; extra height lost per m past it; width
 };

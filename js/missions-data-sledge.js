@@ -1,16 +1,15 @@
 import { msg } from './messages.js';
 import {
-  createRider, stepRider, riderSpeed, travelHeading, pointAt, lineLength, buildCheckpoints, updateCheckpoints,
+  createRider, stepRider, riderSpeed, travelHeading, pointAt, lineLength,
   SKI_PARAMS, SNOW_GRAVITY
 } from './missions-data-snow.js';
 
 // js/missions-data-sledge.js
-// The horn sledge race at the Rinerhorn (js/missions-data.js lists it; js/missions-sledge.js has its runtime: the
-// sledge, the riders, the stakes and nets of the run, the start arch and the finish): its definition and the pure logic
-// behind it, three.js-free like js/missions-data-snow.js (tests/missions-sledge.test.mjs drives it, a bot down the run
+// The horn sledge as it is ridden in the Fondue Night (js/missions-data-fondue.js; js/missions-sledge.js has the runtime: the sledge, the
+// riders, the stakes and nets of the run) and the Sommerrodelbahn on the Schatzalp: the pure logic behind them, three.js-free like js/missions-data-snow.js (tests/missions-sledge.test.mjs drives it, a bot down the run
 // on the real terrain included).
 //
-// The run: the Rinerhorn sled run (OSM w265318293, relation 3565542 "Davos Rinerhorn", piste:type=sled) from the
+// The run it was made on, today the race's of js/missions-data-rinerhorn.js: the Rinerhorn sled run (OSM w265318293, relation 3565542 "Davos Rinerhorn", piste:type=sled) from the
 // Jatzmeder (the gondola's top station, 2052 m in swissALTI3D) through the hairpins of the forest road down towards
 // Davos Glaris, 3.3 km in all. This race uses the original 2.04 km course, 350 m of drop (17 % on average),
 // finishing at its last hairpin above the Glaris meadows (~1700 m); the landscape now continues past that point.
@@ -420,14 +419,6 @@ export function botInput(sl, course, { margin = 0.82, ahead = 2.4, tipG = SLEDGE
 
 // --- The mission -------------------------------------------------------------------------------------------------------
 export const HORN_SLEDGE_ID = 'horn-sledge-rinerhorn';
-export const hornCheckpoints = (course = createCourse()) => buildCheckpoints(course.pts, 160, 90);
-// (the race's three parts: the Jatzmeder's first bends, the hairpins in the forest, the last steep stretch to Glaris)
-// (each with the tip of the stretch while nothing else needs saying)
-const SECTIONS = [
-  { id: 'jatzmeder', title: 'Down from the Jatzmeder', toS: 640, tip: 'Brake (S) before a bend, then steer through it with A/D' },
-  { id: 'hairpins', title: 'The hairpins in the forest', toS: 1460, tip: 'Hairpins: brake early; S with A/D drags a heel round the tight ones' },
-  { id: 'finish', title: 'Down to the finish', toS: Infinity, tip: 'Duck low (W) on the straights, brake for the last bends' }
-];
 
 /** A part of a sled run as an objective: its checkpoints up to arc length `toS` (the Fondue Night's run uses it too) */
 export const sledgeSection = ({ id, title, toS, tip }) => ({
@@ -450,42 +441,6 @@ export const sledgeSection = ({ id, title, toS, tip }) => ({
     return { done: state.next > last, progress: state.next / n, text, target: cp ? { x: cp.x, z: cp.z, r: 6, style: skipped ? 'hazard' : 'plain' } : null, hint };
   }
 });
-
-export const HORN_SLEDGE_MISSION = {
-  id: HORN_SLEDGE_ID,
-  title: 'Horn sledge race at the Rinerhorn',
-  intro: 'The horn sledge race of the winter: two on an old Grisons horn sledge, down the Rinerhorn sled run from the Jatzmeder through the hairpins of the forest towards Glaris, 2 km and 350 m of drop. You sit in front and steer: A/D pull the horns and lean, S digs in the heels and the brake chain (with A/D: a heel dragged, the tight turn), W ducks low or pushes off. Brake before the bends, not in them: too fast into a tight bend and a runner lifts (the tilt meter turns red); ease off the horns and brake, or the sledge tips over. The nets on the outside of the bends catch you. Each crash costs 5 s.',
-  mode: 'person',
-  season: 'winter',
-  time: 'midday',
-  features: ['hornSledge'],
-  // (calibrated with botInput down the run: js/missions-data-sledge.js, tests/missions-sledge.test.mjs)
-  // (a careful clean bot run 2:20, a bold one ~1:55 clean since the tip builds up slower; a bot on the keys, full lock
-  // or nothing ten times a second, 2:25-2:40 with a tip-over or two)
-  bonusMs: 140 * 1000,
-  medals: { gold: 140000, silver: 170000, bronze: 215000 },
-  colour: '#b5652b',
-  icon: 'sledge',
-  finish: 'Glaris in sight: the sledge glides out, the partner behind lets go of the brake chain. A hot Bündner Nusstorte at the Rinerhorn hut is earned.',
-  pin: { x: -1872, z: 5752 },
-  get start() {
-    return { x: HORN_RUN[0], z: HORN_RUN[1], heading: runHeading(createCourse(), 4, 4) };
-  },
-  props: [],
-  createState() {
-    return { cps: hornCheckpoints(), next: 0, skipped: null, crashes: 0, nets: 0, penaltyMs: 0, crashT: 0, why: null, tip: 0, off: false, topSpeed: 0 };
-  },
-  update(ctx, state) {
-    if (ctx.mode === 'person') updateCheckpoints(state, ctx.x, ctx.z, 9);
-  },
-  summary(state) {
-    return [
-      msg('{n} {crashes}{pen} · {k} {nets} touched · top speed {v} km/h', (q) => `${q.n} ${q.n === 1 ? 'Sturz' : 'Stürze'}${q.pen} · ${q.k} ${q.k === 1 ? 'Netz' : 'Netze'} berührt · Höchsttempo ${q.v} km/h`,
-        { n: state.crashes, crashes: state.crashes === 1 ? 'crash' : 'crashes', pen: state.crashes ? ` (+${(state.crashes * SLEDGE_CRASH_MS) / 1000} s)` : '', k: state.nets, nets: state.nets === 1 ? 'net' : 'nets', v: Math.round(state.topSpeed * 3.6) })
-    ];
-  },
-  objectives: SECTIONS.map(sledgeSection)
-};
 
 // === The Sommerrodelbahn on the Schatzalp =================================================================================
 // (js/missions-sledge.js tobogganRun has its runtime: the trough, the posts, the gallery, the sledges, the family)
@@ -744,5 +699,5 @@ export const TOBOGGAN_MISSION = {
   objectives: TOBOGGAN_SECTIONS.map(tobogganSection)
 };
 
-export const SLEDGE_MISSIONS = [HORN_SLEDGE_MISSION, TOBOGGAN_MISSION];
+export const SLEDGE_MISSIONS = [TOBOGGAN_MISSION];
 export { lineLength };

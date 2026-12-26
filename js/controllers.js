@@ -1190,7 +1190,7 @@ class ThirdPersonControllerManager {
     // (how far its wheels and cranks have turned and its bars are over: updateCyclist writes it, poseBike shows it)
     const turning = () => ({ rotation: { x: 0, y: 0, z: 0 } });
     return {
-      mesh: root, leanPivot, model, bikeFrame: model.frame, riderCrowd, riderRig, ridesBike: true, helmet, headLight,
+      mesh: root, leanPivot, contactShadow: bikeShadow, model, bikeFrame: model.frame, riderCrowd, riderRig, ridesBike: true, helmet, headLight,
       frontWheel: turning(), rearWheel: turning(), frontWheelRadius: spec.front.r, rearWheelRadius: spec.rear.r, crankPivot: turning(), pedals: [],
       frontSteerPivot: turning(), handlebarPivot: new THREE.Object3D(),
       speed: 0, leanAngle: 0, pedalPhase: 1.1, suspension: {}, standing: 0, onPedals: 0
@@ -2037,6 +2037,7 @@ class ThirdPersonControllerManager {
     } else if (heli.strobes) for (const m of heli.strobes) m.visible = false;
     // Anti-collision strobes: a double flash every 1.2 s
     if (heli.strobes && heliRunning) { const t = (elapsed ?? performance.now() / 1000) % 1.2; const on = t < 0.05 || (t > 0.12 && t < 0.17); for (const m of heli.strobes) m.visible = on; }
+    this.heliWorn?.(heli, dt, heliRunning); // (one of the player's own, js/own-heli.js turnHeli)
 
     if (this.activeMode === 'person') {
       if (this.personDriver) this.personDriver(dt, this);

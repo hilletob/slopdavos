@@ -19,7 +19,7 @@ export const MISSION_NAMES = [
   {"id":"speed-skating","board":"speed-skating-2","de":"Eisschnelllauf: 1000 m im Paar","en":"Speed skating: 1000 m in a pair"},
   {"id":"hockey-penalty","board":"hockey-penalty-3","de":"HC Davos gegen die ZSC Lions","en":"HC Davos against the ZSC Lions","unit":{"de":["Tor Vorsprung","Tore Vorsprung"],"en":["goals ahead","goals ahead"]}},
   {"id":"curling","board":"curling-2","de":"Curling: Mixed Doubles gegen die Gäste","en":"Curling: mixed doubles against the visitors","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
-  {"id":"horn-sledge-rinerhorn","board":"horn-sledge-rinerhorn-1","de":"Hornschlittenrennen am Rinerhorn","en":"Horn sledge race at the Rinerhorn"},
+  {"id":"horn-sledge-rinerhorn","board":"horn-sledge-rinerhorn-2","de":"Hornschlittenrennen am Rinerhorn","en":"Horn sledge race at the Rinerhorn"},
   {"id":"sommerrodelbahn-schatzalp","board":"sommerrodelbahn-schatzalp-1","de":"Sommerrodelbahn auf der Schatzalp","en":"Sommerrodelbahn on the Schatzalp"},
   {"id":"golf","board":"golf-1","de":"Golf im Golf Club Davos","en":"Golf at the Golf Club Davos","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"beer-delivery","board":"beer-delivery-2","de":"Bierlieferung für Davoser Craft Beer","en":"Beer run for the Davoser Craft Beer"},

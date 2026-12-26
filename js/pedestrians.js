@@ -1265,7 +1265,7 @@ const _bz = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _rootPos = new THREE.Vector3();
 const _qYaw = new THREE.Quaternion();
-const _qBody = new THREE.Quaternion();
+const _qBody = new THREE.Quaternion(), _qBend = new THREE.Quaternion(), _fwdLocal = new THREE.Vector3(0, 0, 1);
 const _groundFoot = new THREE.Vector3();
 const _gripAlong = new THREE.Vector3();
 const _gripBack = new THREE.Vector3();
@@ -2048,7 +2048,7 @@ class PersonRig {
     return out.copy(_ankle);
   }
 
-  ride(root, crank, { seat, bars, gripHalf = 0.22, bracket, crankLength = 0.17, pedalHalf = 0.1, steerPivot, steerAngle = 0, lean = 0.42, footDown = 0, footSide = 1, look = 0, stand = 0, grips = null, lift = 0 }) {
+  ride(root, crank, { seat, bars, gripHalf = 0.22, bracket, crankLength = 0.17, pedalHalf = 0.1, steerPivot, steerAngle = 0, lean = 0.42, footDown = 0, footSide = 1, look = 0, stand = 0, grips = null, lift = 0, bend = 0 }) {
     const s = this.s;
     const j = this.bind;
     this.gait = 0;
@@ -2065,7 +2065,9 @@ class PersonRig {
     // sits up over the tipped bike (turning with its heading only) and slides forward & down off the saddle
     qY(_qYaw, this.yaw);
     _qBody.copy(_qRoot).slerp(_qYaw, 0.85 * fd);
-    qX(_qPelvis, lean * (1 - 0.55 * fd) + 0.3 * stand).premultiply(_qBody);
+    qX(_qPelvis, lean * (1 - 0.55 * fd) + 0.3 * stand);
+    if (bend) _qPelvis.premultiply(_qBend.setFromAxisAngle(_fwdLocal, -bend)); // (the body into a bend, + to the left; the hands stay where they hold)
+    _qPelvis.premultiply(_qBody);
     _pelvis.set(0, seat.y + 0.055 * s + 0.1 * stand, seat.z + 0.03 + 0.07 * fd - 0.06 * stand);
     toWorld(_pelvis);
     if (down >= 0) {

@@ -42,6 +42,7 @@ import { FRAME } from './davos-frame.js';
 import { offTheRails, onCrossingRails } from './level-crossing-sites.js';
 import { isBenched, outsideQuads } from './path-bench.js';
 import { nearFlowTrail } from './missions-data-bike.js';
+import { nearHornRun } from './missions-data-rinerhorn.js';
 import { PATH_BENCHES } from './terrain.js';
 import { TERRAIN, bankHeight, streamAt, BANK, stillWater, naturalBank, inWaterBody, bedCut, apronTriangles, bankStones } from './terrain.js';
 import { buildTerrainMeshes, carveRoads, drapeOverlay, fitEdge, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
@@ -1318,7 +1319,7 @@ async function buildMappedCityGrid(scene) {
   // (in a stream's channel: nothing in the water or among its stones, only on the upper half of the bank)
   const inBed = (x, z) => { const s = streamAt(x, z); return !!s && s.bank < 0.55; };
   const clearSite = (x, z, margin) => {
-    if (waterAt(x, z) || inBed(x, z) || onPlayArea(x, z) || onMinigolf(x, z) || onFunicular(x, z) || onPiste(x, z) || onSledAisle(x, z) || nearFlowTrail(x, z)) return false;
+    if (waterAt(x, z) || inBed(x, z) || onPlayArea(x, z) || onMinigolf(x, z) || onFunicular(x, z) || onPiste(x, z) || onSledAisle(x, z) || nearFlowTrail(x, z) || nearHornRun(x, z)) return false;
     // (nearestRoads allocates its answer: asked only where some road comes that close at all)
     if (roadCloserThan(x, z, 12, margin) && nearestRoads(x, z, 12).some(q => q.dist < q.road.w / 2 + margin)) return false;
     // (a park or a sidewalk is no obstacle: which block it is matters only where another one may lie)

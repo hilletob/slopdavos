@@ -468,6 +468,7 @@ export const MARSHAL_MISSION = {
   season: 'winter',
   time: 'golden',
   features: ['parkingMarshal'],
+  quietParking: true, // (nobody but the marshal's own cars moves: js/parking-traffic.js)
   scoreMode: true,
   medals: MARSHAL.medals,
   colour: '#f07c1e',

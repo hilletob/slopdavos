@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  HORN_SLEDGE_MISSION, SLEDGE_MISSIONS, HORN_RUN, SLEDGE_TRACK, SLEDGE_CRASH_MS, createCourse, findBends, projectOnRun,
-  runCurvature, createSledge, stepSledge, resetSledge, botInput, hornCheckpoints,
-  TOBOGGAN, TOBOGGAN_MISSION, TROUGH_RUN, createTrough, createToboggan, stepToboggan, createFamily, stepFamily, tobogganBot, tiltLean, troughY, troughCurve
+  SLEDGE_MISSIONS, sledgeSection, HORN_RUN, SLEDGE_TRACK, SLEDGE_CRASH_MS, createCourse, findBends, projectOnRun,
+  runCurvature, createSledge, stepSledge, resetSledge, botInput,
+  TOBOGGAN, TOBOGGAN_MISSION, TROUGH_RUN, createTrough, createToboggan, stepToboggan, createFamily, stepFamily, tobogganBot, tiltLean, troughCurve
 } from '../js/missions-data-sledge.js';
-import { riderSpeed, pointAt } from '../js/missions-data-snow.js';
+import { buildCheckpoints, riderSpeed, pointAt } from '../js/missions-data-snow.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor } from '../js/missions-progress.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
@@ -16,24 +16,6 @@ import { frameWith } from './helpers/frames.mjs';
 const frame = frameWith();
 const slope = (grade) => (x, z) => -grade * z; // downhill along +z
 const DT = 1 / 120;
-
-test('the horn sledge race is listed, in winter, on foot, and its run lies within the map', () => {
-  assert.equal(getMission('horn-sledge-rinerhorn'), HORN_SLEDGE_MISSION);
-  assert.ok(MISSIONS.includes(HORN_SLEDGE_MISSION));
-  assert.ok(SLEDGE_MISSIONS.includes(HORN_SLEDGE_MISSION));
-  const m = HORN_SLEDGE_MISSION;
-  assert.equal(m.mode, 'person'); assert.equal(m.season, 'winter'); assert.deepEqual(m.features, ['hornSledge']);
-  assert.ok(m.medals.gold < m.medals.silver && m.medals.silver < m.medals.bronze);
-  const [x0, z0, x1, z1] = DAVOS_DATA.meta.bounds;
-  for (let i = 0; i < HORN_RUN.length; i += 2) {
-    assert.ok(HORN_RUN[i] > x0 && HORN_RUN[i] < x1 && HORN_RUN[i + 1] > z0 && HORN_RUN[i + 1] < z1, `node ${i / 2} inside`);
-  }
-  const s = m.start;
-  assert.ok(Math.hypot(s.x - HORN_RUN[0], s.z - HORN_RUN[1]) < 1 && Number.isFinite(s.heading));
-  assert.ok(Math.hypot(m.pin.x - s.x, m.pin.z - s.z) < 15, 'the pin at the start');
-  const course = createCourse();
-  assert.ok(course.length > 1950 && course.length < 2100, `the run ${course.length} m`);
-});
 
 test('the run is projected: arc length and the side, also in the hairpins', () => {
   const course = createCourse([0, 0, 0, 100, 50, 100]); // down +z, then a right angle to +x
@@ -113,9 +95,8 @@ test('the tip builds up over a moment: a runner lifts (the warning), easing off 
   assert.equal(sl.tip, 0);
   assert.equal(sl.crashes, 0);
   // the warning shows as the hint
-  const m = HORN_SLEDGE_MISSION, st = m.createState();
-  st.tip = SLEDGE_TRACK.tipWarn + 0.1;
-  assert.match(m.objectives[0].check(frame({ x: st.cps[0].x, z: st.cps[0].z - 50 }), st).hint, /Ease off A\/D and brake \(S\)/);
+  const st = { cps: buildCheckpoints(HORN_RUN, 160, 90), next: 0, skipped: null, crashes: 0, crashT: 0, off: false, tip: SLEDGE_TRACK.tipWarn + 0.1 };
+  assert.match(sledgeSection({ id: 'a', title: 'a', toS: 640, tip: null }).check(frame({ x: st.cps[0].x, z: st.cps[0].z - 50 }), st).hint, /Ease off A\/D and brake \(S\)/);
 });
 
 test('the net on the outside of a bend stops a slow sledge and throws a fast one', () => {
@@ -142,29 +123,7 @@ test('the net on the outside of a bend stops a slow sledge and throws a fast one
   assert.equal(fast.sl.last, 'net');
 });
 
-test('the checkpoints, the sections and the penalties', () => {
-  const m = HORN_SLEDGE_MISSION;
-  const state = m.createState();
-  assert.deepEqual(state.cps, hornCheckpoints());
-  assert.ok(state.cps.length >= 10);
-  // through every checkpoint in order: the three sections are done
-  let done = 0;
-  for (const cp of state.cps) {
-    m.update(frame({ x: cp.x, z: cp.z }), state);
-    while (done < m.objectives.length && m.objectives[done].check(frame({ x: cp.x, z: cp.z }), state).done) done++;
-  }
-  assert.equal(done, m.objectives.length);
-  // a crash in the state shows as the hint and in the summary
-  const s2 = m.createState();
-  Object.assign(s2, { crashT: 1, why: 'tip', crashes: 2 });
-  const v = m.objectives[0].check(frame({ x: s2.cps[0].x, z: s2.cps[0].z - 50 }), s2);
-  assert.match(v.hint, /Tipped over/);
-  assert.match(v.text, /2 crashes \(\+10 s\)/);
-  assert.match(m.summary(s2)[0], /2 crashes \(\+10 s\)/);
-  assert.equal(SLEDGE_CRASH_MS, 5000);
-});
-
-test('a bot down the Rinerhorn run on the real terrain: finished, inside the medals', async () => {
+test('a bot down the Rinerhorn run on the real terrain: finished', async () => {
   const { groundHeight } = await import('../js/terrain.js');
   const course = createCourse();
   const sl = createSledge(course, groundHeight, 0);
@@ -176,7 +135,6 @@ test('a bot down the Rinerhorn run on the real terrain: finished, inside the med
   const total = t * 1000 + sl.crashes * SLEDGE_CRASH_MS;
   assert.ok(sl.proj.s >= course.length - 3, 'at the finish');
   assert.ok(total > 100000, `not implausibly fast: ${total}`);
-  assert.ok(medalFor(total, HORN_SLEDGE_MISSION.medals), `a careful bot earns a medal: ${(total / 1000).toFixed(1)} s`);
 });
 
 // --- The Sommerrodelbahn on the Schatzalp --------------------------------------------------------------------------------
