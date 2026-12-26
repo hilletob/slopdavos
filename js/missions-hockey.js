@@ -12,12 +12,14 @@ import { BONES as B, Cast, DressedCrowd, OUTFITS, Poser, boxOf, neckRing, part, 
 import { loadPersonModel } from './person-models.js';
 import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
-import { t } from './i18n.js';
+import { getLanguage, t } from './i18n.js';
 import { msg } from './messages.js';
 import { el } from './dom.js';
 import { hudHush, hudPanel, hudSay, hudTag, setText, speech, toneOf } from './hud-kit.js';
 import { styleOnce } from './missions-blaulicht.js';
 import { rinkPlaces, sponsorBoards } from './sponsor-boards.js';
+import { RinkAtmosphere } from './rink-atmosphere.js';
+import { RinkAudio } from './rink-audio.js';
 
 // js/missions-hockey.js
 // (hud-kit)
@@ -28,6 +30,7 @@ import { rinkPlaces, sponsorBoards } from './sponsor-boards.js';
 // team), on skates and with both hands on their sticks; the goalies the same figures in pads. The camera hangs high behind the
 // play and always looks the way the player's team attacks (followPlay, js/missions-data-hockey.js); after a goal of his the
 // last seconds run once more from beside the goal (Tape). What is drawn is `H.look`: the match, or the tape's view of it.
+// What is heard, the ice, the crowd and the hall's speaker, is js/rink-atmosphere.js.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
@@ -393,6 +396,7 @@ const hockeyMatch = {
     const S = H.site = HOCKEY_SITES[run.def.hockey.site](run);
     H.yaw0 = Math.atan2(S.ux, S.uz);
     H.ui = buildHud(run);
+    H.sound = new RinkAtmosphere(run, { arena: S.arena, mobile: QUALITY.mobile, RinkAudio, horn: (kind, k, out) => rinkSound(run, kind, k, out), man: (i) => nameOf(H.g, run.def.hockey.squads, i), lang: getLanguage, translate: t });
     // the people: a crowd a team in its kit, the player himself in his own figure
     const n = run.def.hockey.skaters, camera = run.hooks.cameraSystem.camera, fov = camera.fov;
     H.bodies = Array.from({ length: 2 * n }, (_, i) => new Body({ seed: (i * 0.37 + 0.2) % 1, scale: 0.98 + 0.05 * ((i * 0.618) % 1) }));
@@ -484,6 +488,7 @@ const hockeyMatch = {
     run.hooks.cameraSystem.orbitYawOffset = 0;
     for (const l of H.lamps) l.on = 0;
     hudHush();
+    H.sound.reset();
     hockeyMatch.place(run);
     run.lastPos.copy(run.hooks.controllerManager.entities.person.position);
     run.hooks.cameraSystem.resetForTeleport?.();
@@ -553,32 +558,26 @@ const hockeyMatch = {
   flash(run, text, kind = '') { hudSay(text, toneOf(kind), 1.6); },
   shout(run, text, colour = '', s = 1.7) { hudSay(text, toneOf(colour), s, { big: true }); },
   event(run, e) {
-    const H = run.hky, g = H.g, me = g.me, arena = H.site.arena, us = (i) => i >= 0 && i < g.n, near = arena ? 1 : 0.8;
+    const H = run.hky, g = H.g, me = g.me, arena = H.site.arena, us = (i) => i >= 0 && i < g.n;
+    H.sound.event(e, g);
     switch (e.kind) {
       case 'faceoff': H.party = -1; H.tape.clear(); if (H.cam && Math.hypot(H.cam.fx - g.spot[0], H.cam.fy - g.spot[1]) > 14) H.cam = null; for (const l of H.lamps) l.on = 0; if (g.phase === 'faceoff') hockeyMatch.shout(run, 'FACE-OFF', '#ffffff', 1.2); break;
-      case 'drop': rinkSound(run, 'pass', 1); hudHush(); break;
-      case 'draw': hockeyMatch.flash(run, e.team ? (e.early ? 'Too early' : 'Face-off lost') : 'Face-off won', e.team ? 'is-bad' : 'is-good'); rinkSound(run, 'pass', 0.8); break;
-      case 'shot': rinkSound(run, 'shot', e.power * near); if (e.by === me && e.power > 0.7) H.shake = 0.12; if (e.one && us(e.by)) hockeyMatch.flash(run, 'One-timer!', 'is-good'); break;
-      case 'pass': rinkSound(run, 'pass', 0.7); break;
-      case 'received': rinkSound(run, 'pass', 0.4); break;
-      case 'deke': rinkSound(run, 'pass', 0.35); break;
-      case 'switch': if (e.why === 'hand') rinkSound(run, 'pass', 0.2); break;
-      case 'boards': rinkSound(run, 'boards', (e.body ? 0.7 : 0.6) * e.k * (arena ? 1 : 0.3)); break;
-      case 'post': rinkSound(run, arena ? 'post' : 'save'); hockeyMatch.flash(run, arena ? 'Off the post!' : 'Off the boots!', ''); if (arena) rinkSound(run, 'ooh'); H.fanT = Math.max(H.fanT, 0.8); break;
-      case 'net': rinkSound(run, 'net'); break;
-      case 'bulge': { rinkSound(run, 'net'); const n = H.nets[e.s > 0 ? 0 : 1]; if (n && (n.t < 0 || n.t > 0.3)) { n.t = 0; n.y = e.y; n.z = Math.max(0.12, e.z); n.amp = e.k; } break; }
+      case 'drop': hudHush(); break;
+      case 'draw': hockeyMatch.flash(run, e.team ? (e.early ? 'Too early' : 'Face-off lost') : 'Face-off won', e.team ? 'is-bad' : 'is-good'); break;
+      case 'shot': if (e.by === me && e.power > 0.7) H.shake = 0.12; if (e.one && us(e.by)) hockeyMatch.flash(run, 'One-timer!', 'is-good'); break;
+      case 'post': hockeyMatch.flash(run, arena ? 'Off the post!' : 'Off the boots!', ''); H.fanT = Math.max(H.fanT, 0.8); break;
+      case 'bulge': { const n = H.nets[e.s > 0 ? 0 : 1]; if (n && (n.t < 0 || n.t > 0.3)) { n.t = 0; n.y = e.y; n.z = Math.max(0.12, e.z); n.amp = e.k; } break; }
       case 'save':
-        rinkSound(run, e.glove ? 'glove' : 'save');
-        if (e.k > 0.55) { rinkSound(run, 'ooh'); H.fanT = Math.max(H.fanT, 0.8); }
+        if (e.k > 0.55) H.fanT = Math.max(H.fanT, 0.8);
         hockeyMatch.flash(run, e.team ? (e.glove ? 'Glove save' : 'Saved! The rebound …') : 'Saved by your goalie', e.team ? '' : 'is-good');
         break;
-      case 'goaliePoke': rinkSound(run, 'pass', 1); if (us(e.on)) hockeyMatch.flash(run, 'The goalie pokes it away', 'is-bad'); break;
-      case 'block': rinkSound(run, 'save'); if (us(e.by)) hockeyMatch.flash(run, 'Blocked by your team', 'is-good'); break;
-      case 'poke': rinkSound(run, 'pass', 0.9); if (e.on === me) hockeyMatch.flash(run, 'Poked off your stick', 'is-bad'); else if (e.by === me && e.hit) hockeyMatch.flash(run, 'Puck stolen!', 'is-good'); break;
+      case 'goaliePoke': if (us(e.on)) hockeyMatch.flash(run, 'The goalie pokes it away', 'is-bad'); break;
+      case 'block': if (us(e.by)) hockeyMatch.flash(run, 'Blocked by your team', 'is-good'); break;
+      case 'poke': if (e.on === me) hockeyMatch.flash(run, 'Poked off your stick', 'is-bad'); else if (e.by === me && e.hit) hockeyMatch.flash(run, 'Puck stolen!', 'is-good'); break;
       case 'turnover': if (e.by === me && e.pass) hockeyMatch.flash(run, 'Intercepted!', 'is-good'); else if (e.from === me && e.pass) hockeyMatch.flash(run, 'Intercepted', 'is-bad'); break;
-      case 'check': rinkSound(run, 'boards', 1); rinkSound(run, 'save', 0.8); if (e.by === me || e.on === me) { H.shake = 0.3; H.freeze = 0.09; } hockeyMatch.flash(run, e.on === me ? 'Checked!' : us(e.by) ? 'Body check!' : 'Your mate goes down', us(e.by) ? 'is-good' : 'is-bad'); if (arena && us(e.by)) rinkSound(run, 'ooh'); break;
-      case 'whistle': rinkSound(run, 'whistle'); hockeyMatch.flash(run, e.why === 'stuck' ? 'Whistle: the puck is stuck' : 'Whistle: the goalie has it', ''); break;
-      case 'periodEnd': rinkSound(run, 'buzzer'); if (arena) hockeyMatch.shout(run, e.period < 3 ? ['End of the 1st period', 'End of the 2nd period'][e.period - 1] : 'Final horn', '#ffffff', 2.2); break;
+      case 'check': if (e.by === me || e.on === me) { H.shake = 0.3; H.freeze = 0.09; } hockeyMatch.flash(run, e.on === me ? 'Checked!' : us(e.by) ? 'Body check!' : 'Your mate goes down', us(e.by) ? 'is-good' : 'is-bad'); break;
+      case 'whistle': hockeyMatch.flash(run, e.why === 'stuck' ? 'Whistle: the puck is stuck' : 'Whistle: the goalie has it', ''); break;
+      case 'periodEnd': if (arena) hockeyMatch.shout(run, e.period < 3 ? ['End of the 1st period', 'End of the 2nd period'][e.period - 1] : 'Final horn', '#ffffff', 2.2); break;
       case 'sudden': hockeyMatch.shout(run, 'Next goal wins', '#ffc83d', 2); break;
       case 'shootout': hockeyMatch.shout(run, 'PENALTIES', '#ffc83d', 2); break;
       case 'next': H.party = -1; for (const l of H.lamps) l.on = 0; hockeyMatch.flash(run, e.side ? 'Their penalty' : 'Your penalty', ''); break;
@@ -586,7 +585,7 @@ const hockeyMatch = {
       case 'goal': {
         const ours = !e.team;
         H.party = e.team; H.goalT = 0;
-        if (arena) { const l = H.lamps[ours ? 0 : 1]; if (l) l.on = 2.6; if (ours) { rinkSound(run, 'horn'); rinkSound(run, 'cheer'); H.fanT = 3.2; } else rinkSound(run, 'ooh'); } else { rinkSound(run, 'cheer', 0.4); }
+        if (arena) { const l = H.lamps[ours ? 0 : 1]; if (l) l.on = 2.6; if (ours) H.fanT = 3.2; }
         H.shake = ours ? 0.2 : 0;
         hockeyMatch.shout(run, ours ? 'GOAL!' : arena ? 'Goal for the ZSC' : 'Locals score', ours ? '#ffc83d' : '#ff9484', 2.1);
         // (once the big word has been read: the goal again, with the scorer's name)
@@ -729,21 +728,15 @@ const hockeyMatch = {
       H.fans.tick(dt);
     }
     // the snow: a hard stop throws it, a hard carve a little
-    const me = g.players[g.me];
     for (const p of g.players) {
       if (p.off || (p.stop < 0.3 && !(Math.abs(p.lean) > 0.42 && p.i === g.me))) continue;
       const sp = Math.hypot(p.vx, p.vy);
       if (sp < 1.2) continue;
-      if (p.i === g.me && p.stop > 0.3 && !H.stopping) { H.stopping = true; rinkSound(run, 'stop', clamp(sp / 8, 0.3, 1)); }
       const pb = particles(run), n = QUALITY.mobile ? 1 : p.stop > 0.3 ? 3 : 1;
       world(S, p.x, p.y, _w);
       const a = H.yaw0 - Math.atan2(p.vy, p.vx), ax = Math.sin(a), az = Math.cos(a);
       for (let i = 0; i < n; i++) pb.spawn({ x: _w.x + ax * 0.25, y: S.y + 0.05, z: _w.z + az * 0.25, vx: ax * sp * (0.5 + 0.4 * Math.random()) + (Math.random() - 0.5) * 1.6, vy: 0.8 + Math.random() * 1.5 * p.stop, vz: az * sp * (0.5 + 0.4 * Math.random()) + (Math.random() - 0.5) * 1.6, gravity: 7, drag: 1.4, life: 0.4 + 0.25 * Math.random(), size0: 0.1, size1: 0.42, alpha: 0.5, r: 0.95, g: 0.97, b: 1, kind: 'lump' });
     }
-    if (me.stop < 0.1) H.stopping = false;
-    // his strokes on the ice
-    const beat = Math.floor((me.gait * 1.55) / Math.PI);
-    if (beat !== H.beat) { H.beat = beat; if (me.push > 0.45 && run.phase === 'running') rinkSound(run, 'skate', clamp(Math.hypot(me.vx, me.vy) / 9, 0.2, 1)); }
     run.workParticles?.update(dt, run.hooks.cameraSystem.camera);
   },
 
@@ -782,6 +775,7 @@ const hockeyMatch = {
     if (run.disposed || !run.hky.g) return;
     hockeyMatch.camera(run, ctx, dt);
     hockeyMatch.draw(run, dt);
+    run.hky.sound.frame(dt, run.hky.g, { way: run.hky.camA, replay: !!run.hky.replay, phase: run.phase });
   }
 };
 function hideStick(H, i) { _m.makeScale(0, 0, 0); H.sticks.setMatrixAt(i, _m); H.sticks.instanceMatrix.needsUpdate = true; }

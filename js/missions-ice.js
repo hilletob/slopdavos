@@ -198,11 +198,12 @@ function noiseBuf(ctx) {
   return b;
 }
 /** One of the rink's sounds: 'shot' (k: the power), 'pass' (the puck on a blade), 'save', 'glove', 'post', 'boards', 'net',
- *  'skate' (a stroke), 'stop' (the blades across), 'whistle', 'buzzer', 'horn', 'cheer', 'ooh' */
-export function rinkSound(run, kind, k = 1) {
+ *  'skate' (a stroke), 'stop' (the blades across), 'whistle', 'buzzer', 'horn', 'cheer', 'ooh'. `to`: the node it goes to
+ *  (the hockey hall's, with its echo: js/rink-atmosphere.js), else straight to the mix */
+export function rinkSound(run, kind, k = 1, to = null) {
   const A = run.audio;
   if (!A?.live) return;
-  const ctx = A.audio.context, out = A.audio.mix, now = ctx.currentTime;
+  const ctx = A.audio.context, out = to || A.audio.mix, now = ctx.currentTime;
   const noise = (dur, type, freq, q, gain, attack = 0.002, at = now, rate = 1) => {
     const src = ctx.createBufferSource(); src.buffer = noiseBuf(ctx); src.playbackRate.value = rate;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
