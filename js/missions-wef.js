@@ -1,10 +1,11 @@
+import { Voices } from './voices.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial, setLightbar, buildSteerableWheelGeo } from './actor-models.js';
 import { createPoliceCar } from './missions-props.js';
 import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
 import { releaseVehicle } from './hijack.js';
-import { t } from './i18n.js';
+import { getLanguage, t } from './i18n.js';
 import {
   ESCORT, ESCORT_ROUTE, escortDelay, escortScore, trailAt,
   MARCH, MARCH_ROUTE, MARCH_RHYTHM, MARCH_SLOGANS, RALLY, marchCall, marchChoose, chantQuality, marchScore
@@ -416,7 +417,8 @@ const wefMarch = {
   setup(run) {
     styleOnce('wf-css', CSS);
     const cm = run.hooks.controllerManager;
-    const wf = run.wf = { people: [], placards: [], bodies: [], lastBar: -1, lastBeat: -1 };
+    const wf = run.wf = { people: [], placards: [], bodies: [], lastBar: -1, lastBeat: -1, called: -1, voices: new Voices(run.hooks.audio, getLanguage) };
+    wf.voices.load('demo-');
     // the crowd
     const crowd = wf.crowd = new PersonCrowd(MARCH.maxCount, { farDistance: 45, castShadow: false });
     for (const m of crowd.meshes) run.group.add(m);
@@ -493,7 +495,14 @@ const wefMarch = {
     if (run.phase !== 'running' && run.phase !== 'ready') return;
     const since = run.wf.frameAt ? Math.min(0.05, (performance.now() - run.wf.frameAt) / 1000) : 0;
     const r = marchCall(run.state.march, { t: run.elapsed }, since);
-    if (r?.grade === 'perfect' || r?.grade === 'good') run.wf.drum.megaphone();
+    if (r?.grade === 'perfect' || r?.grade === 'good') wefMarch.shout(run);
+  },
+  /** The slogan through the megaphone, on the first beat of the call that sits; its other beats and a slogan nobody has recorded: a short blare */
+  shout(run) {
+    const wf = run.wf, bar = Math.floor((Math.floor(run.state.march.songT / MARCH_RHYTHM.beat + 0.5) - MARCH_RHYTHM.countIn) / 4), pair = Math.floor(bar / 2);
+    if (bar >= 0 && bar % 2 === 0 && wf.called === pair) return;
+    if (bar >= 0 && bar % 2 === 0 && wf.voices.say(`demo-${pair % MARCH_SLOGANS.length}-call`, 'megaphone', { gain: 0.9 })) { wf.called = pair; return; }
+    wf.drum.megaphone();
   },
   choose(run, choice) {
     if (marchChoose(run.state.march, choice, { t: run.elapsed })) run.wf.drum.roar(0.14, 0.7);
@@ -513,7 +522,7 @@ const wefMarch = {
     releaseTraffic(run);
     wf.camH = null;
     for (const p of wf.people) { p.rig.placed = false; p.yAt = -1; }
-    wf.lastBar = -1; wf.lastBeat = -1; wf.said = null;
+    wf.lastBar = -1; wf.lastBeat = -1; wf.said = null; wf.called = -1;
     wefMarch.pose(run, 0, run.hooks.controllerManager);
   },
   teardown(run) { releaseTraffic(run); },
@@ -543,7 +552,8 @@ const wefMarch = {
     wf.drum.beat(inBar === 0 ? 0.3 : 0.18);
     if (bar % 2 === 1 && inBar === 0) {
       // (the louder the better the chant went)
-      wf.drum.roar(0.08 + 0.2 * (st.morale / 100), 1.3);
+      const spoken = wf.voices.say(`demo-${Math.floor(bar / 2) % MARCH_SLOGANS.length}-answer`, 'crowd', { gain: 0.35 + 0.65 * (st.morale / 100) });
+      wf.drum.roar((0.08 + 0.2 * (st.morale / 100)) * (spoken ? 0.4 : 1), 1.3);
     }
   },
   pose(run, dt, cm) {

@@ -21,6 +21,7 @@ import { buildCrossCountry } from './cross-country.js';
 import { createSkiBodies, roadBodies } from './ski-avoid.js';
 import { buildSkiTheft } from './ski-theft.js';
 import { buildWinterHikes } from './winter-hikes.js';
+import { createAnnouncements } from './announcements.js';
 import { buildFlowTrail } from './flow-trail-world.js';
 import { buildWinterHikers } from './winter-hikers.js';
 import { buildGolf } from './golf.js';
@@ -1668,6 +1669,7 @@ async function initApp() {
   // The free flight (js/paraglide-free.js): with the paragliding licence, P on a slope takes the wing off the back
   const freeFlight = buildFreeFlight({ scene, controllerManager, cameraSystem, touchControls, actions, missions, progress: globalThis.__slopdavosProgress, audio: audioSystem, mapSystem, weather: () => weatherNow });
   // Skiers, snowboarders and cross-country skiers robbed of what they stand on (js/ski-theft.js): F, then away on it
+  const announcements = createAnnouncements({ audio: audioSystem, rhb, lifts, eventWorld, clock: gameClock, lang: getLanguage, missions });
   const flowTrail = buildFlowTrail({ scene, controllerManager, cameraSystem, missions, gta, actions, audio: audioSystem, setVehiclePanel });
   winterSports.builtOver?.(flowTrail.run.over);
   const skiTheft = buildSkiTheft({ scene, controllerManager, actions, missions, gta, audio: audioSystem, winterSports, crossCountry, setVehiclePanel });
@@ -1949,6 +1951,7 @@ async function initApp() {
     streamTerrain(cameraSystem.camera.position);
     // (and the ear, for the same reason: it is where the picture is taken, not with the player waiting at the roadside)
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
+    { const e = controllerManager.getActiveEntity(); announcements.update(dt, e.position, controllerManager.activeMode); } // the loudspeakers on the platforms, in the cabins, at the Postplatz
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
     flowTrail.update(dt, cameraSystem.camera); // the Chüggelibahn's walls and jumps in summer, the Rinerhorn's sled run in winter, and the ride down them
     skiTheft.update(dt, cameraSystem.camera); // on somebody's skis: the snow off them, and off they come when a mission starts

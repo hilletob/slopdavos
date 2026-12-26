@@ -39,6 +39,7 @@
     "build:sitemap": "node tools/build-sitemap.mjs",
     "bake:landmarks": "node tools/bake-landmarks.mjs",
     "build:speaker": "node tools/build-rink-speaker.mjs",
+    "build:voices": "node tools/build-voices.mjs",
     "bake:trees": "node tools/bake-ez-trees.mjs"
   },
   "devDependencies": {
