@@ -1395,7 +1395,7 @@ async function initApp() {
   });
 
   // The game's clock (js/game-clock.js) drives the light and the season: a tick every frame costs nothing, what it says
-  // is applied every few seconds (the sun moves in steps of well under a degree; uniforms only, nothing recompiles) and
+  // is applied every few seconds (uniforms only, nothing recompiles; where the light comes from follows every frame, turnSky) and
   // at once when the time jumps. `force`: the environment map too.
   const LIGHT_STEP = 3; // real seconds
   const daySample = createSample();
@@ -1881,7 +1881,7 @@ async function initApp() {
     lightStepIn -= realDt;
     if (gameClock.takeJump()) applyClock(true);
     else if (lightStepIn <= 0) applyClock();
-    lightingSystem.turnSky(gameClock.minute, gameClock.winterBlend, realDt); // (the sun, the moon and the stars wander every frame)
+    lightingSystem.turnSky(gameClock.minute, gameClock.winterBlend, realDt); // (the sun, the moon, the stars and the shadows wander every frame)
 
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
     if (xr?.presenting) { xr.update(dt); xrPadControls.update(dt); } // (the headset's controllers, js/xr.js)

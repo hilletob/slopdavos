@@ -1,4 +1,5 @@
 import { If, float, mix, normalWorld, positionView, reference, renderGroup, shadowPositionWorld, smoothstep, uniform, vec4 } from 'three/tsl';
+import { Vector3 } from 'three/webgpu';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
 
@@ -53,4 +54,32 @@ class SharedSunShadowNode extends SunShadowNode {
 export class SharedSunLightNode extends SunLightNode {
   static get type() { return 'SharedSunLightNode'; }
   setupShadowNode() { return new SharedSunShadowNode(this.light); }
+}
+
+const _to = new Vector3(), _x = new Vector3(), _y = new Vector3(), _z = new Vector3();
+/**
+ * Holds the shadow maps' texels still on the ground while the light turns. three.js counts them from the world's origin, which is
+ * enough for a light that stands: kilometres away from it, a turn of a few thousandths of a degree a frame shifts them by an
+ * arbitrary part of a texel each time, and every shadow's edge flickers. Counted from where each cascade lay the frame before, they
+ * turn about the view instead. (Up to a texel past three.js' own fit: the cascades are wider than what they show by as much.)
+ */
+export function steadyShadow(shadow) {
+  const fit = shadow.updateMatrices, last = [];
+  shadow.updateMatrices = function (light, viewCamera) {
+    fit.call(this, light, viewCamera);
+    if (viewCamera === undefined) return;
+    for (let i = 0; i < this.getViewportCount(); i++) {
+      const camera = this.getCamera(i), view = this._viewports[i], at = camera.position;
+      const was = last[i] ??= at.clone();
+      const across = (camera.right - camera.left) / (this.mapSize.x * view.z), up = (camera.top - camera.bottom) / (this.mapSize.y * view.w);
+      _x.setFromMatrixColumn(camera.matrixWorld, 0); _y.setFromMatrixColumn(camera.matrixWorld, 1); _z.setFromMatrixColumn(camera.matrixWorld, 2);
+      _to.subVectors(was, at);
+      const dx = _to.dot(_x), dy = _to.dot(_y);
+      at.addScaledVector(_x, dx - Math.round(dx / across) * across).addScaledVector(_y, dy - Math.round(dy / up) * up);
+      camera.updateMatrixWorld();
+      this._updateMatrix(camera, this._matrices[i], this._frustums[i], view);
+      // (at the viewer's depth: the camera itself stands hundreds of metres towards the sun, and a turn about it swings the ground)
+      was.copy(at).addScaledVector(_z, _to.setFromMatrixPosition(viewCamera.matrixWorld).sub(at).dot(_z));
+    }
+  };
 }

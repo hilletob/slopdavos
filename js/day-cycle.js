@@ -171,6 +171,16 @@ export function sampleSun(minute, w, out) {
   out.minute = minute;
   return out;
 }
+/** Where the one light comes from, sunDir*, by the sun in `out` (trueSun*): the sun, or with `moon` the full moon opposite it */
+export function aimLight(out, moon) {
+  const k = moon ? -1 : 1;
+  _sun.x = k * out.trueSunX; _sun.y = k * out.trueSunY; _sun.z = k * out.trueSunZ;
+  lift(_sun, moon ? MIN_MOON_SIN : MIN_LIGHT_SIN);
+  out.sunDirX = _sun.x; out.sunDirY = _sun.y; out.sunDirZ = _sun.z;
+  return out;
+}
+/** From where on the moon is the light: the sun's height, where they are both out */
+export const MOON_BELOW = -0.5;
 /** The light at `minute` (0..1440) of a season's blend `w` into `out` */
 export function sampleDay(minute, w = 0, out = createSample()) {
   const h = sunHeight(minute, w);
@@ -192,21 +202,14 @@ export function sampleDay(minute, w = 0, out = createSample()) {
   out.envIntensity = table(ENV_LIGHT, h);
   out.twilightBlue = table(TWILIGHT_BLUE, h);
 
-  sampleSun(minute, w, out);
-  const sx = out.trueSunX, sy = out.trueSunY, sz = out.trueSunZ; // (not lifted: the moon in js/night-sky.js stands opposite)
-  // One light: the sun, or from where they are both out the (full) moon, opposite it
-  if (h > -0.5) {
-    _sun.x = sx; _sun.y = sy; _sun.z = sz;
-    lift(_sun, MIN_LIGHT_SIN);
+  aimLight(sampleSun(minute, w, out), !(h > MOON_BELOW)); // (trueSun* is not lifted: the moon in js/night-sky.js stands opposite)
+  if (h > MOON_BELOW) {
     out.sunIntensity = table(SUN_LIGHT, h);
     out.lightColorR = out.sunColorR; out.lightColorG = out.sunColorG; out.lightColorB = out.sunColorB;
   } else {
-    _sun.x = -sx; _sun.y = -sy; _sun.z = -sz;
-    lift(_sun, MIN_MOON_SIN);
     out.sunIntensity = table(MOON_LIGHT, h);
     out.lightColorR = MOON_R; out.lightColorG = MOON_G; out.lightColorB = MOON_B;
   }
-  out.sunDirX = _sun.x; out.sunDirY = _sun.y; out.sunDirZ = _sun.z;
 
   // (the disc goes as it reaches the horizon, and sits there at the sky model's lowest sun)
   const disc = Math.max(0, Math.min(1, h / 2));

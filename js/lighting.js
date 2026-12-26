@@ -27,11 +27,11 @@ import {
 } from 'three/tsl';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { SharedSunLightNode } from './sun-shadow.js';
+import { SharedSunLightNode, steadyShadow } from './sun-shadow.js';
 import { cityUniforms } from './tsl-materials.js';
 import { winter } from './season.js';
 import { QUALITY } from './quality.js';
-import { TIME_PRESETS, createSample, sampleDay, sampleSun, presetMinute } from './day-cycle.js';
+import { TIME_PRESETS, createSample, sampleDay, sampleSun, aimLight, MOON_BELOW, presetMinute } from './day-cycle.js';
 import { createNightSky } from './night-sky.js';
 import { STORM_CLOUD_BASE, STORM_CLOUD_DENSITY, STORM_CLOUD_RAMP, STORM_SHADE_DOWN, STORM_SHADE_SKY, stormFogHeight } from './storm-air.js';
 
@@ -213,6 +213,7 @@ class LightingSystem {
     // Suppress shadow acne along the surface normal in world units
     // so short casters like cars, curbs, tree trunks, and pedestrians keep crisp contact shadows
     this.sunLight.shadow.normalBias = 0.05;
+    steadyShadow(this.sunLight.shadow);
     this.scene.add(this.sunLight);
     stabiliseShadowPassMaterial(this.scene);
 
@@ -319,8 +320,6 @@ class LightingSystem {
 
     this.sunLight.color.setRGB(s.lightColorR, s.lightColorG, s.lightColorB, THREE.SRGBColorSpace);
     this.direct = s.sunIntensity * (1 - OVERCAST_DIRECT * o) * (1 - 0.5 * st);
-    this.sunLight.position.set(s.sunDirX, s.sunDirY, s.sunDirZ);
-    this.sunLight.updateMatrixWorld();
 
     this.hemiSky.setRGB(s.hemiSkyR, s.hemiSkyG, s.hemiSkyB, THREE.SRGBColorSpace).lerp(OVERCAST_SKY, 0.75 * o);
     this.hemiGround.setRGB(s.hemiGroundR, s.hemiGroundG, s.hemiGroundB, THREE.SRGBColorSpace);
@@ -352,13 +351,13 @@ class LightingSystem {
     this.uNightFactor.value = s.nightFactor;
     this.uTwilightBlue.value = s.twilightBlue;
     this.nightSky.apply(s, w, Math.min(1, o + f * 0.9 + st));
+    this.moonlit = !(s.height > MOON_BELOW); // (with its strength and colour, above)
     this.turnSky(s.minute, w, 0);
 
     // (the glints on glass and paint: as strong as the light they mirror, none in the gap between sun and moon)
     cityUniforms.uSunColor.value.setRGB(s.lightColorR, s.lightColorG, s.lightColorB, THREE.SRGBColorSpace).multiplyScalar(Math.min(1, s.sunIntensity / GLINT_FULL) * (1 - o));
     cityUniforms.uSkyTopColor.value.setRGB(s.skyTopR, s.skyTopG, s.skyTopB, THREE.SRGBColorSpace);
     cityUniforms.uSkyHorizonColor.value.setRGB(s.skyHorizonR, s.skyHorizonG, s.skyHorizonB, THREE.SRGBColorSpace);
-    cityUniforms.uSkySunDir.value.set(s.sunDirX, s.sunDirY, s.sunDirZ); // (glints on glass and paint: the light that is there)
     cityUniforms.uInteriorGlow.value = s.interiorGlow;
     cityUniforms.uRoadWetness.value = wx ? Math.max(s.roadWetness, wx.wet) : s.roadWetness;
     if (cityUniforms.uCanyonBounce) cityUniforms.uCanyonBounce.value = s.canyonBounce;
@@ -384,18 +383,23 @@ class LightingSystem {
   }
 
   /**
-   * The sun, the moon and the stars in the sky at `minute`, every frame: the light itself goes in steps (applySample), but what stands
-   * in the sky is seen to move. It follows the clock within half a second and more quickly the further it is behind, so that a time
-   * lapse in steps of two minutes runs smoothly too; a jump of more than a quarter of an hour is one.
+   * The sun, the moon and the stars in the sky at `minute`, and where the light with its shadows comes from, every frame: its strength
+   * and its colours go in steps (applySample), but what stands in the sky and a shadow's edge are seen to move. It follows the clock
+   * within half a second and more quickly the further it is behind, so that a time lapse in steps of two minutes runs smoothly too; a
+   * jump of more than a quarter of an hour is one.
    */
   turnSky(minute, w, dt) {
     const S = this.skySample ??= { minute: NaN };
     let d = minute - S.minute;
     d -= Math.round(d / 1440) * 1440;
     const at = !(Math.abs(d) < 15) ? minute : S.minute + d * (1 - Math.exp(-dt * 4));
-    if (at === S.minute && w === S.w) return;
+    if (at === S.minute && w === S.w && this.moonlit === S.moonlit) return;
     sampleSun((at + 1440) % 1440, w, S);
-    S.w = w;
+    aimLight(S, this.moonlit);
+    S.w = w; S.moonlit = this.moonlit;
+    this.sunLight.position.set(S.sunDirX, S.sunDirY, S.sunDirZ);
+    this.sunLight.updateMatrixWorld();
+    cityUniforms.uSkySunDir.value.set(S.sunDirX, S.sunDirY, S.sunDirZ); // (glints on glass and paint: the light that is there)
     this.sky.sunPosition.value.set(S.skyDirX, S.skyDirY, S.skyDirZ);
     this.nightSky.turn(S, w);
   }
