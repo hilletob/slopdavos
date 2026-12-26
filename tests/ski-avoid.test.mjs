@@ -10,7 +10,7 @@ import { setSeason, setWinterBlend } from '../js/season.js';
 // js/ski-avoid.js: the cross-country skiers and the skiers on the runs give way to the player, to vehicles, to each other
 
 const LAYOUT = {
-  classic: { width: 3.0, skate: null, tracks: [-0.65, 0.65] },
+  classic: { width: 3.4, skate: null, tracks: [-0.75, 0.75] },
   skating: { width: 4.0, skate: [-2.0, 2.0], tracks: [] },
   'classic+skating': { width: 6.5, skate: [-1.9, 1.9], tracks: [-2.6, 2.6] }
 };

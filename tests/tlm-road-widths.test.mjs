@@ -27,20 +27,27 @@ test('a path beside a road is not the road, nor is one that crosses it', () => {
   assert.equal(T.match(3).cls, 0);
 });
 
-test('a street in the settlement keeps its width, all pieces of it', () => {
+test('a street in the settlement is as wide as its paving measures, within its class, all pieces of it one street', () => {
   const houses = Array.from({ length: 40 }, (_, i) => [i * 5, 15]);
-  const T = tlmRoadWidths([line(11, [0, 0], [240, 0])], [way(1, [[0, 0], [200, 0]], 'Gasse', [1, 2]), way(2, [[200, 0], [240, 0]], 'Gasse', [2, 3])], houses);
-  assert.equal(T.widthOf(1, 'residential', 6, false), null);
-  assert.equal(T.widthOf(2, 'residential', 6, false), null);
-  assert.equal(T.widthOf(1, 'track', 2.6, false), 3.5, 'a track is a farm road wherever it runs');
+  const ways = [way(1, [[0, 0], [200, 0]], 'Gasse', [1, 2]), way(2, [[200, 0], [240, 0]], 'Gasse', [2, 3]), way(3, [[0, 40], [200, 40]])];
+  const T = (measured) => tlmRoadWidths([line(11, [0, 0], [240, 0]), line(16, [0, 40], [200, 40])], ways, houses, measured);
+  assert.equal(T().widthOf(1, 'residential', 6, false), 3.5, 'not measured');
+  assert.equal(T({ 1: 3.9 }).widthOf(1, 'residential', 6, false), 3.9);
+  assert.equal(T({ 1: 7.5 }).widthOf(1, 'residential', 6, false), 4.2, 'a forecourt beside it');
+  assert.equal(T().match(1).street, T().match(2).street);
+  assert.equal(T().widthOf(3, 'service', 3.5, false), null, 'a drive of the 1m class');
+  assert.equal(T().widthOf(1, 'track', 2.6, false), 3.5, 'a track is a farm road wherever it runs');
 });
 
-test('the geodata has the forest and alp roads as wide as surveyed', () => {
+test('the geodata has the roads as wide as surveyed', () => {
   const width = (id) => DAVOS_DATA.roads.find((r) => r.id === id).width;
   assert.equal(width('w532042373'), 3.5, 'Zügenstrasse');
   assert.equal(width('w231976414'), 3.5, 'Sapünerstrasse');
   assert.equal(width('w231976415'), 2.8, 'Hautweg');
   assert.equal(width('w41952830'), 3.5, 'Bahnhofstrasse, Wiesen');
+  assert.equal(width('w26127865'), 4.2, 'Mattawaldstrasse');
+  assert.equal(width('w213211117'), 3.1, 'Hitzenbodenstrasse');
+  assert.equal(width('w26149612'), 6.5, 'Hertistrasse: as tagged');
 });
 
 test('the traffic still reaches Jenisberg, its lanes nearer the middle of the narrow roads', () => {

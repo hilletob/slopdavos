@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-26',
     models: [
       {
+        id: 'loipe-dischma', shots: ['loipe-dischma-huette'],
+        title: { de: 'Die Loipen', en: 'The cross-country trails' },
+        text: {
+          de: 'Die Loipen sehen jetzt aus wie auf einer gefilmten Abfahrt im Dischma: Schneewälle am Rand, Rillen vom Pistenfahrzeug, runde Kurven und schlanke Pfosten. Auch fünf Häuser und Ställe am Weg sind dem Film nachgebaut, etwa die dunkle Blockhütte gleich neben der Spur.',
+          en: 'The trails now look as they do in a film of a run down the Dischma: banks of snow at the edges, the groomer\'s corduroy, round bends and slim posts. Five houses and barns on the way were rebuilt after the film too, such as the dark log cabin right beside the track.'
+        }
+      },
+      {
         id: 'slopestyle', shots: ['slopestyle-rail', 'slopestyle-kicker'], fresh: true,
         title: { de: 'Slopestyle im JatzPark', en: 'Slopestyle in the JatzPark' },
         text: {
@@ -50,8 +58,8 @@ export const CHANGELOG = [
         id: 'road-widths', shots: ['road-widths-track'],
         title: { de: 'Strassen und Waldwege so breit wie in Wirklichkeit', en: 'Roads and forest tracks as wide as they really are' },
         text: {
-          de: 'Bei 322 Strassen und Wegen ausserhalb der Stadt stimmt jetzt die Breite. Sie richtet sich nach den Klassen von swisstopo. Viele Alpstrassen waren mit sechs Metern viel zu breit, einige Waldstrassen zu schmal.',
-          en: 'The width is now right on 322 roads and tracks outside the town. It follows the classes of swisstopo. Many alpine roads were far too wide at six metres, some forest roads too narrow.'
+          de: 'Bei fast 700 Strassen und Wegen stimmt jetzt die Breite, draussen im Tal und in der Stadt. Sie richtet sich nach den Klassen von swisstopo, in den Quartieren zusätzlich nach dem Luftbild. Viele Quartier- und Alpstrassen waren mit sechs Metern viel zu breit, einige Waldstrassen zu schmal.',
+          en: 'The width is now right on almost 700 roads and tracks, out in the valley and in the town. It follows the classes of swisstopo, and in the residential quarters the aerial photo too. Many side streets and alpine roads were far too wide at six metres, some forest roads too narrow.'
         }
       },
       {

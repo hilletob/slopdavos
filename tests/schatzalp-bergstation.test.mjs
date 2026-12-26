@@ -33,6 +33,17 @@ test('the station frame runs both ways, its walls face out', () => {
   }
 });
 
+test('no house of the tiles is left standing in the station', async () => {
+  const fs = await import('node:fs'), { parseB3dm } = await import('../js/swissbuildings3d.js'), { lonLatToWorld } = await import('../js/davos-frame.js');
+  const { BURIED } = await import('../js/clavadeleralp-data.js');
+  const out = [...K.exclude, ...BURIED.flatMap((b) => b.exclude)];
+  const b = fs.readFileSync(new URL('../data/swissbuildings3d/tiles/11/1742/1015.b3dm', import.meta.url));
+  const t = parseB3dm(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)).batchTable;
+  const left = t.Latitude.map((lat, i) => ({ i, ...lonLatToWorld(t.Longitude[i], lat) })).filter((w) => { const [s, d] = toStation(w.x, w.z); return s > -7 && s < 36 && d > -3 && d < 46; })
+    .filter((w) => !out.some((e) => Math.hypot(w.x - e.x, w.z - e.z) <= e.r));
+  assert.deepEqual(left.map((w) => w.i), []);
+});
+
 test('the cars run through the arch and under the roof', () => {
   const A = K.arch, r = (A.to - A.from) / 2, mid = (A.from + A.to) / 2;
   let seen = 0;
@@ -87,13 +98,13 @@ test('the entrances lie on the ground, the way has headroom', () => {
 
 test('the building in Node: finite, few meshes, under its measured height', async () => {
   const { group, colliders } = await build();
-  assert.deepEqual(group.children.map((m) => m.name.replace('Bergstation Schatzalp ', '')).sort(), ['decal', 'glass', 'log', 'roof', 'trim', 'wall']);
+  assert.deepEqual(group.children.map((m) => m.name.replace('Bergstation Schatzalp ', '')).sort(), ['decal', 'felt', 'glass', 'log', 'moss', 'roof', 'trim', 'wall']);
   let high = -Infinity, tris = 0;
   for (const m of group.children) {
     const p = m.geometry.attributes.position, n = m.geometry.attributes.normal;
     tris += p.count / 3;
     for (let i = 0; i < p.array.length; i++) assert.ok(Number.isFinite(p.array[i]) && Number.isFinite(n.array[i]));
-    if (m.name.endsWith('roof')) for (let i = 0; i < p.count; i++) { high = Math.max(high, p.getY(i)); assert.ok(n.getY(i) > 0.9, 'a roof faces up'); }
+    if (/ (roof|felt|moss)$/.test(m.name)) for (let i = 0; i < p.count; i++) { high = Math.max(high, p.getY(i)); assert.ok(n.getY(i) > 0.9, 'a roof faces up'); }
   }
   assert.ok(tris < 9000, `${tris} triangles`);
   assert.ok(Math.abs(high - 312.1) < 0.05, `the block's roof at ${high}`);

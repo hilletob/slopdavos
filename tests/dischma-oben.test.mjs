@@ -239,7 +239,7 @@ test('the floors add up: the storeys between the ground and the eaves, the balco
         assert.ok(groundHeight(...onWall(F, s, Bl.depth / 2)) < y - 0.5, `${h.name}: a balcony at ${y} in the ground`);
       }
     }
-    if (h.timber) assert.ok(h.timber.from > h.floor + st - 0.01, `${h.name}: boards from the first storey at the lowest`);
+    if (h.timber && !h.timber.down) assert.ok(h.timber.from > h.floor + st - 0.01, `${h.name}: boards from the first storey at the lowest`);
   }
 });
 

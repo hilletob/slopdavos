@@ -10,6 +10,7 @@ import { liftMaterial } from './lift-parts.js';
 import { CAR_SHEET, carKit } from './funicular-cars.js';
 import { buildFunicularWay } from './funicular-way.js';
 import { LIFT_CONTROLS, buildRopeways } from './lift-lines.js';
+import { liftOpen } from './lift-hours.js';
 import { QUALITY } from './quality.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { STRELABERG } from './lift-sites.js';
@@ -347,7 +348,11 @@ function buildFuniculars(group) {
   let eye = null;
   const update = (dt, focus = null) => {
     if (focus) { eye = focus; way.update(focus); }
-    for (const l of lines) { for (let n = l.run.boost || 1; n > 0; n--) l.run.update(dt); placeLine(l); }
+    for (const l of lines) {
+      const r = l.run, rests = r.v === 0 && !r.ridden && !r.held && (r.s === 0 || r.s === r.len) && !liftOpen(l.f.id); // (after the last way down: js/lift-hours.js)
+      if (!rests) for (let n = r.boost || 1; n > 0; n--) r.update(dt);
+      placeLine(l);
+    }
   };
   // A mission may take a line over (js/missions-parsenn.js, the machinist's cab): hold(true) stops its own shuttle,
   // the mission sets run.s (train 0's valley end from the bottom of its run) and place() puts the cars there at once;

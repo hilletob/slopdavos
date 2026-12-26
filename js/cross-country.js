@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, float, int, vec2, vec3, color, attribute, instanceIndex, varying, sin, abs, fract, mix, clamp, step, smoothstep, max, normalize } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PERSON_BONES as BONE, buildPersonGeometry, createPersonMaterial, PersonRig, poseBuffer } from './pedestrians.js';
-import { DAVOS_DATA } from './davos-geodata.js';
+import { LOIPEN } from './loipe-paths.js';
 import { LAYOUT } from './loipen.js';
 import { surfaceHeight, groundHeight } from './terrain.js';
 import { winter } from './season.js';
@@ -673,7 +673,7 @@ export function buildCrossCountry(scene) {
   const group = new THREE.Group();
   group.name = 'CrossCountrySkiers';
   group.userData.terrain = 'absolute'; // placed in world heights
-  const net = createSkiNetwork(DAVOS_DATA.loipen || [], LAYOUT);
+  const net = createSkiNetwork(LOIPEN, LAYOUT);
   let seed = 4711;
   const rand = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 1) >>> 0) / 4294967296;
 

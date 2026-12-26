@@ -45,7 +45,7 @@ export const SHUTTERS = { none: 0, green: 1, white: 2, brown: 3, red: 4, dark: 5
  * batches' centres, r 3), `floor` (its storeys' grid: the ground floor's foot), `storey` (its storeys' height, the window
  * grid scaled to it), `base` (how far down its walls reach), `colour` (its render), `bands` ([yTop, colour]: a colour
  * under yTop), `shutters`, `bay` (its bays' spacing as a share of BAY), `plinth` (the grey render along its foot, m over
- * the ground), `timber` ({ from, colour }: boards over `from`), `parts` ({ ring, top } flat-roofed; { ring, roof: i }
+ * the ground), `timber` ({ from, colour }: boards over `from`; `down`: seen to reach the ground, not only the first storey), `parts` ({ ring, top } flat-roofed; { ring, roof: i }
  * under its pitched roof `roofs[i]`; `stack`: a stack of balconies on the storeys' feet up to `top`, no walls; `deck`: a
  * terrace at the ground, its slab only; `railing` round a flat roof), `roofs` ({ tris: [x, y, z] × 3 each, the survey's
  * own, skin: 'roof' (dark) or 'brown' }), `steps` (walls standing between roofs, as surveyed), `outline` (the
@@ -301,14 +301,12 @@ export const HOUSES = [
   },
   {
     // A house of 1981–85 at Dischmastrasse 80 at the Teufi (two storeys in the Swiss building register) under a saddle
-    // roof (ridge 146.2; batch 2 of 11/1771/986, 103 m²). No photograph shows it (Mapillary has no views here; no web
-    // search could be made this round): white render under a storey of larch boards, green shutters and timber balconies
-    // to the valley are guessed after the farms and chalets of the Teufi in the Dischma (whitewashed ground floors under
-    // dark logs or larch boards, green or brown shutters, timber balconies to the valley).
+    // roof (ridge 146.2; batch 2 of 11/1771/986, 103 m²). After the user's film from the Loipe (26 December 2026): dark logs
+    // over a low white foot, brown shutters. The side to the road and the balconies are guessed.
     id: 'w1525791677', name: 'the house at Dischmastrasse 80',
     exclude: [{ x: 4011.2, z: 2393, r: 3 }],
-    floor: 135.5, storey: 2.65, base: 134.45, colour: C.white, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
-    timber: { from: 140.8, colour: C.larch },
+    floor: 135.5, storey: 2.65, base: 134.45, colour: C.white, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
+    timber: { down: true, from: 137.2, colour: C.logs },
     parts: [
       { ring: [[4010.2, 2400.44], [4004.82, 2392.35], [4011.73, 2387.74], [4011.13, 2386.84], [4012.82, 2385.71], [4018.81, 2394.7]], roof: 0 }
     ],

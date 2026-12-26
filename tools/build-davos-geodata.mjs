@@ -2,7 +2,8 @@
 // Sources (see package.json "data" scripts):
 //   tools/data/cache/osm_davos.json        OpenStreetMap, query tools/data/q_davos.overpassql
 //   tools/data/cache/osm_davos_areas.json  OpenStreetMap quarters (Quartiere), query tools/data/q_davos_areas.overpassql
-//   tools/data/cache/geoadmin_tlm_strassen.json  swissTLM3D's roads, for the widths out of town (tools/fetch-tlm-roads.mjs)
+//   tools/data/cache/geoadmin_tlm_strassen.json  swissTLM3D's roads, for the widths (tools/fetch-tlm-roads.mjs)
+//   tools/data/street-widths.json          the settlements' streets on the orthophoto (tools/measure-street-widths.mjs)
 //   tools/data/cache/davos_trees.json      Stadt Zürich tree cadastre (tools/fetch-davos-trees.mjs)
 // Frame: js/davos-frame.js (LV95 offset: x = east, z = south, metres). Buildings are drawn from swisstopo's
 // swissBUILDINGS3D at runtime (js/swissbuildings3d.js); the OSM footprints below drive colliders, sidewalks & the
@@ -268,10 +269,11 @@ function roundBends(pts, ids, kind) {
   }
   return out;
 }
-// The forest, alp and farm roads as wide as swissTLM3D has them (the terrain's beds keep STREET_WIDTH: a verge)
+// The minor roads and streets as wide as swissTLM3D has them (the terrain's beds keep STREET_WIDTH: a verge)
 const TLM_WIDTHS = tlmRoadWidths(readJson('geoadmin_tlm_strassen.json').results,
   osm.elements.filter((e) => e.type === 'way' && e.tags?.highway && e.geometry).map((e) => ({ id: e.id, name: e.tags.name, nodes: e.nodes, pts: geomPts(e.geometry) })),
-  buildings.map((b) => { let x = 0, z = 0; for (let i = 0; i < b.ring.length; i += 2) { x += b.ring[i]; z += b.ring[i + 1]; } return [(2 * x) / b.ring.length, (2 * z) / b.ring.length]; }));
+  buildings.map((b) => { let x = 0, z = 0; for (let i = 0; i < b.ring.length; i += 2) { x += b.ring[i]; z += b.ring[i + 1]; } return [(2 * x) / b.ring.length, (2 * z) / b.ring.length]; }),
+  JSON.parse(fs.readFileSync(path.join(DIR, 'data', 'street-widths.json'), 'utf8')));
 const drivable = [];
 const deckWays = []; // every rendered bridge way: { record, nodes, pts (full), kept (indices of the simplified points), minor }
 // Nodes of rendered ways at ground level. Paths & steps often hang off a bridge's side (stairs down to the street or the

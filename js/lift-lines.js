@@ -7,6 +7,7 @@ import { inFlatRing } from './ring.js';
 import { groundHeight } from './terrain.js';
 import { nightGlow } from './building-kit.js';
 import { isWinter, onSeasonChange } from './season.js';
+import { liftOpen } from './lift-hours.js';
 import { Kit, STEEL, liftMaterial, numberAndTilt } from './lift-parts.js';
 import { clearLanes } from './lift-clearance.js';
 import { CHAIR_STYLES, SEAT, chairKit, chairStyle, chairWidth, riderKit, tbarBarKit, tbarCordKit, tbarKit } from './lift-chairs.js';
@@ -288,7 +289,8 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
     if (tram) {
       const v = r.duration ? Math.min(12, r.length / (r.duration * 60)) : 8, run = shuttle(right.len, v, 0.5, 40);
       TRAM_CONTROLS.set(r.id, run);
-      const step = (dt) => { for (let n = run.boost || 1; n > 0; n--) run.update(dt); };
+      // (after the last way down they stay in the stations: js/lift-hours.js)
+      const step = (dt) => { if (run.v === 0 && !run.ridden && (run.s === 0 || run.s === run.len) && !liftOpen(r.id)) return; for (let n = run.boost || 1; n > 0; n--) run.update(dt); };
       if (allYear(r)) movers.push({ update: step });
       else movers.push({ update(dt) { if (isWinter()) return step(dt); run.s = 0; run.v = run.a = 0; run.dir = 1; } });
       // (the arm on the outside of both lanes: the second cabin hangs the other way round)
@@ -305,7 +307,8 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
     const count = Math.min(400, Math.floor(loop.len / spacing));
     if (!isTbar(r)) spacing = loop.len / count; // (no gap where the loop closes; the T-bars' is what js/missions-data-resort.js reckons with)
     const clock = { t: Math.random() * loop.len, speed, kick: null };
-    movers.push({ update: (dt) => { clock.t = (clock.t + clock.speed * dt * (clock.boost || 1)) % loop.len; } });
+    // (outside its hours it stands, once the last ones are off: js/lift-hours.js)
+    movers.push({ update: (dt) => { if (!liftOpen(r.id) && !entries.some((en) => en.taken || en.riders > 0)) return; clock.t = (clock.t + clock.speed * dt * (clock.boost || 1)) % loop.len; } });
     LIFT_CONTROLS.set(r.id, {
       clock, count, spacing, loopLen: loop.len, place: (s, out) => at(right, s, out), where: (t, out) => loop.place(loop.warp(t % loop.len), out),
       parts: loop.parts, ends: line.ends, gauge, seats: r.kind === 'chair_lift' ? CHAIR_STYLES[chairStyle(r)].seats : 0, drop: r.kind === 'chair_lift' ? -SEAT.y : GONDOLA_DROP,
@@ -442,7 +445,7 @@ function updateVehicles(sets, pools, riders, probe, crowd, tows) {
   function ride(set, en, i, d, anew) {
     const { tow } = set;
     const u = (tow.clock.t + i * tow.spacing) % tow.len;
-    if (anew || (u > tow.up + 20 && u < tow.len - 5 * tow.spacing)) en.riders = isWinter() ? towParty(en, crowd.share, tow.quiet) : 0;
+    if (anew || (u > tow.up + 20 && u < tow.len - 5 * tow.spacing)) en.riders = isWinter() && liftOpen(set.id, 'valley') ? towParty(en, crowd.share, tow.quiet) : 0;
     if (en.taken) en.riders = -1; else if (en.riders < 0 && u < tow.off) en.riders = 0; // (the player's bar, wound in once they have let go of it)
     if (u < tow.off || u > tow.off + 24) en.away = false;
     else if (en.riders > 0 && !en.off && !anew && d < LEAVE_WITHIN) for (let k = 0; k < en.riders; k++) en.away = !!crowd.leave?.(set.id, { number: riderNumber(en, k), side: k ? APART : -APART, speed: tow.clock.speed }) || en.away;
@@ -464,7 +467,7 @@ function updateVehicles(sets, pools, riders, probe, crowd, tows) {
   // How many get on as a chair leaves the valley: a chair in two empty, the others with one to all their seats taken; early
   // and late in the day fewer chairs, at night and in summer nobody
   function boarding(en, set) {
-    if (en.taken || !isWinter() || (en.number * 0.7548777) % 1 >= crowd.share) return 0;
+    if (en.taken || !isWinter() || !liftOpen(set.id, 'valley') || (en.number * 0.7548777) % 1 >= crowd.share) return 0;
     const luck = luckOf(en, set);
     return luck < 0.42 ? 0 : 1 + Math.floor(((luck - 0.42) / 0.58) * set.seats);
   }

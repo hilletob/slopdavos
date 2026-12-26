@@ -148,7 +148,8 @@ test('the Parsennbahn\'s ends in the tunnels: on where it comes out, off where i
 
 test('fewer chairs are taken late in the day, none at night, never the player\'s', async () => {
   const src = readFileSync(new URL('../js/lift-lines.js', import.meta.url), 'utf8'), code = src.slice(src.indexOf('  function boarding('), src.indexOf('  function seatRiders('));
-  const crowd = { share: 1 }, make = (winter) => new Function('crowd', 'isWinter', `${code}; return boarding;`)(crowd, () => winter), set = { seats: 4, entries: { length: 120 } };
+  let open = true;
+  const crowd = { share: 1 }, make = (winter) => new Function('crowd', 'isWinter', 'liftOpen', `${code}; return boarding;`)(crowd, () => winter, () => open), set = { seats: 4, entries: { length: 120 } };
   const chairs = Array.from({ length: 120 }, (_, i) => ({ number: i + 1 })), taken = (b) => chairs.filter((en) => b(en, set) > 0).length;
   const noon = taken(make(true));
   assert.ok(noon > 60 && noon < 80, `${noon}`);
@@ -156,6 +157,7 @@ test('fewer chairs are taken late in the day, none at night, never the player\'s
   const late = taken(make(true));
   assert.ok(late > 10 && late < noon / 2 + 5, `${late}`);
   assert.equal(taken(make(false)), 0, 'summer');
+  open = false; assert.equal(taken(make(true)), 0, 'after the last way up'); open = true;
   crowd.share = 0;
   assert.equal(taken(make(true)), 0);
   crowd.share = 1;

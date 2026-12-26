@@ -39,7 +39,9 @@ export const wingRoof = (t) => (t <= wingRidge ? 305.55 + 0.266 * t : 307.6 - 0.
 
 export const BERGSTATION = {
   osm: 'w117012176',
-  exclude: [{ x: -1091.6, z: -577.4, r: 2 }],
+  // (the tile 11/1742/1015: 2 the hipped block; 1 and 6 the storeys above it, 5 a house with a gable where the flat northern
+  // block stands: all four stood in the new walls and roofs)
+  exclude: [{ x: -1091.6, z: -577.4, r: 2 }, { x: -1085.2, z: -592.2, r: 1 }, { x: -1085.2, z: -587.7, r: 1 }, { x: -1091.4, z: -614.7, r: 1 }],
   foot: 288, // the walls' foot, in the slope
   track: 9, // the cars' s
   // the arch in the front: from–to in s, where its curve springs, a half circle over it

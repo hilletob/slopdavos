@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { SHUTTLE, LEGS } from '../js/missions-data-shuttle.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { cleanName, nameFits, NAME_MAX } from '../js/leaderboard.js';
@@ -22,6 +23,7 @@ for (const text of [allSql, ...later]) {
   }
   for (const [, id] of text.matchAll(/update public\.boards set ranked = false where id = '([\w-]+)'/g)) closed.add(id);
 }
+const P = SHUTTLE.points;
 // (the lists of missions taken out of the game, the table football at La Onda: the database keeps them as they are)
 const gone = new Set(['foosball-la-onda-1']);
 
@@ -37,7 +39,8 @@ test('every list in the migrations belongs to a mission, with limits its medals 
     assert.equal(b.mission, m.id);
     assert.equal(b.kind, m.scoreMode ? 'score' : 'time', `${m.id}: judged the same way`);
     assert.ok(b.min < b.max, m.id);
-    if (m.scoreMode) assert.ok(b.cap >= medals.gold * 2, `${m.id}: a cap of ${b.cap} leaves room above gold ${medals.gold}`);
+    if (m.id === 'wef-shuttle') assert.equal(b.cap, LEGS.length * (P.comfort + P.soft + P.spot + P.time) + P.rules, 'the most its points can come to, no more');
+    else if (m.scoreMode) assert.ok(b.cap >= medals.gold * 2, `${m.id}: a cap of ${b.cap} leaves room above gold ${medals.gold}`);
     else assert.ok(b.min < medals.gold && medals.bronze < b.max, `${m.id}: ${b.min} < ${medals.gold}, ${medals.bronze} < ${b.max}`);
     if (m.timeLimitMs) assert.ok(m.timeLimitMs <= b.max, `${m.id}: the time limit fits`);
   }

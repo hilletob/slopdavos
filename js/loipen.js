@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, distance, float, fract, max, mix, mx_noise_float, positionGeometry, positionLocal, positionWorld, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DAVOS_DATA } from './davos-geodata.js';
+import { LOIPEN } from './loipe-paths.js';
 import { drapeOverlay, groundHeight } from './terrain.js';
 import { winter, packedSnow } from './season.js';
 import { QUALITY, segmentInWorld } from './quality.js';
@@ -9,6 +9,8 @@ import { chunkedMeshes } from './scene-culling.js';
 import { bumpedNormal, FULL_DAY, groomSample, loipeBase, trackMarks, wearSince } from './groom-map.js';
 import { SETTER } from './track-setter.js';
 import { worldReady } from './world-ready.js';
+import { buildLoipeWalls } from './loipe-walls.js';
+import { atlasCanvas, canvasTexture } from './building-kit.js';
 
 // The cross-country ski trails of Davos (OSM piste:type=nordic in js/davos-geodata.js: the Landwasser and Flüela
 // trails, the Sertig and Dischma, the Nachtloipe...), groomed into the snow in winter and gone in summer (they fade
@@ -17,11 +19,13 @@ import { worldReady } from './world-ready.js';
 // Worn down through the day (js/groom-map.js's snow clock: the grooves blur and break, the skating lane loses its
 // cord to the skaters' strokes), freshly groomed again where the player's groomer passes: its tiller combs the old classic
 // tracks away, its track setter (js/track-setter.js) presses new ones where it drives.
-// Wooden marker posts with turquoise tops stand along them every 25-50 m.
+// Slim larch posts with turquoise tops stand along them every 25-50 m, walls of broken snow along both edges
+// (js/loipe-walls.js). The classic trail's measures, its corduroy, the posts and the warning boards: the user's film of the
+// Dischma trail (26 December 2026).
 
 // Widths in metres; `skate`: the skating lane [from, to] across the centre line, `tracks`: the classic tracks' centres
 export const LAYOUT = { // (also the skiers' lanes, js/cross-country-routes.js)
-  classic: { width: 3.0, skate: null, tracks: [-0.65, 0.65] },
+  classic: { width: 3.4, skate: null, tracks: [-0.75, 0.75] },
   skating: { width: 4.0, skate: [-2.0, 2.0], tracks: [] },
   'classic+skating': { width: 6.5, skate: [-1.9, 1.9], tracks: [-2.6, 2.6] }
 };
@@ -32,15 +36,21 @@ const PAIR = SETTER.spacing / 2; // a classic track's grooves either side of its
 function strips(trails, width) {
   const geometries = [];
   for (const r of trails) {
-    const positions = [], uvs = [];
+    const positions = [], uvs = [], n = r.pts.length / 2;
     let along = 0;
-    for (let i = 2; i < r.pts.length; i += 2) {
-      const ax = r.pts[i - 2], az = r.pts[i - 1], bx = r.pts[i], bz = r.pts[i + 1];
+    // (the edges mitred at every corner, so that the grooves run on through the bends)
+    const edge = Array.from({ length: n }, (_, i) => {
+      const way = (k) => { const dx = r.pts[k * 2 + 2] - r.pts[k * 2], dz = r.pts[k * 2 + 3] - r.pts[k * 2 + 1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
+      const a = way(Math.max(0, i - 1)), b = way(Math.min(n - 2, i)), l = Math.hypot(a[0] + b[0], a[1] + b[1]) || 1, x = (a[0] + b[0]) / l, z = (a[1] + b[1]) / l;
+      const wide = Math.min(1.6, 1 / Math.max(0.1, x * a[0] + z * a[1]));
+      return [x * wide, z * wide];
+    });
+    for (let i = 1; i < n; i++) {
+      const ax = r.pts[i * 2 - 2], az = r.pts[i * 2 - 1], bx = r.pts[i * 2], bz = r.pts[i * 2 + 1];
       const L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
       if (!segmentInWorld(ax, az, bx, bz, 20)) { along += L; continue; } // (the mobile profile: near the start only)
-      const nx = -(bz - az) / L, nz = (bx - ax) / L;
-      const p = (s, side) => [(s ? bx : ax) + nx * side * width / 2, 0, (s ? bz : az) + nz * side * width / 2];
+      const p = (s, side) => { const [nx, nz] = edge[s ? i : i - 1]; return [(s ? bx : ax) + nx * side * width / 2, 0, (s ? bz : az) + nz * side * width / 2]; };
       const t = (s, side) => [(side + 1) / 2, along + (s ? L : 0)];
       // (counter-clockwise seen from above, so that the strips face up)
       positions.push(...p(0, -1), ...p(1, 1), ...p(1, -1), ...p(0, -1), ...p(0, 1), ...p(1, 1));
@@ -67,6 +77,8 @@ function createLoipeMaterial({ width, skate, tracks }) {
     const groove = (c) => smoothstep(0.07, 0.035, across.sub(c).abs());
     let shade = float(0);
     for (const track of tracks) shade = shade.max(groove(track - PAIR).max(groove(track + PAIR)).mul(0.6));
+    // (the corduroy close by, no more)
+    shade = shade.max(smoothstep(0.28, 0.5, fract(across.div(0.09)).sub(0.5).abs()).mul(0.16).mul(smoothstep(26, 8, distance(positionWorld, cameraPosition))));
     const g = groomSample(), marks = trackMarks(g.d);
     shade = mix(shade, marks.shade, g.inside.max(marks.plate));
     m.colorNode = mix(vec3(0.7, 0.75, 0.84), vec3(0.3, 0.38, 0.55), shade);
@@ -106,12 +118,21 @@ function createLoipeMaterial({ width, skate, tracks }) {
     // Uneven: lumps and churned snow
     height = height.add(mx_noise_float(vec2(along.mul(0.5), across.mul(0.9))).mul(0.05).add(mx_noise_float(positionWorld.xz.mul(2.5)).mul(0.012)).mul(smoothstep(0.15, 1.0, wear)).mul(lane));
   }
+  {
+    // The tiller's corduroy between and beside the tracks (the skating lane has its own), crumbs of snow strewn over it
+    const beside = skate ? smoothstep(skate[1] - 0.1, skate[1] + 0.05, across.abs()) : float(1);
+    const ridge = smoothstep(0.28, 0.5, fract(across.div(0.075)).sub(0.5).abs());
+    shade = shade.max(ridge.mul(0.26).mul(fresh.mul(0.75).add(0.25)).mul(near).mul(beside).mul(float(1).sub(combed)));
+    const crumb = smoothstep(0.5, 0.62, mx_noise_float(positionWorld.xz.mul(7))).mul(near);
+    shade = shade.mul(float(1).sub(crumb.mul(0.8)));
+    snow = mix(snow, vec3(0.86, 0.89, 0.95), crumb.mul(0.7));
+  }
   for (const track of tracks) {
     // Two grooves 0.23 m apart (centre to centre), set deep in shadow; with the day they wander, widen, fill with
     // loose snow and break up
     const wobble = mx_noise_float(vec2(along.mul(0.35), track)).mul(0.05).mul(wear);
     const soft = wear.mul(0.06);
-    const groove = (c) => smoothstep(soft.add(0.07), float(0.035).sub(soft.mul(0.4)), across.sub(c).sub(wobble).abs());
+    const groove = (c) => smoothstep(soft.add(0.055), float(0.028).sub(soft.mul(0.4)), across.sub(c).sub(wobble).abs());
     const breaks = mix(float(1), smoothstep(0.3, 0.65, mx_noise_float(vec2(along.mul(0.6), track * 3)).mul(0.5).add(0.5)), smoothstep(0.15, 0.9, wear));
     shade = shade.max(groove(track - PAIR).max(groove(track + PAIR)).mul(mix(float(0.7), float(0.3), smoothstep(0.0, 1.0, wear))).mul(breaks).mul(float(1).sub(combed)));
   }
@@ -137,14 +158,14 @@ function createLoipeMaterial({ width, skate, tracks }) {
   return m;
 }
 
-// Trail marker posts: a larch post every 25-50 m along the trails, its top 30 cm painted turquoise; only in winter
+// Trail marker posts: a slim larch post every 25-50 m along the trails, its top 28 cm painted turquoise, few of them upright; only in winter
 // (they come out with the snow: scaled to nothing in summer by `winter`)
 function createPostMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
-  const top = smoothstep(1.19, 1.21, positionGeometry.y); // the post is 1.5 m tall: the top 0.3 m
+  const top = smoothstep(1.51, 1.53, positionGeometry.y); // the post is 1.8 m tall: the top 0.28 m
   const grain = mx_noise_float(positionGeometry.mul(vec3(30, 2, 30))).mul(0.5).add(0.5);
-  const wood = mix(vec3(0.24, 0.15, 0.08), vec3(0.36, 0.24, 0.13), grain);
-  m.colorNode = mix(wood, vec3(0.0, 0.62, 0.6), top);
+  const wood = mix(vec3(0.34, 0.24, 0.16), vec3(0.5, 0.39, 0.28), grain);
+  m.colorNode = mix(wood, vec3(0.0, 0.42, 0.33), top);
   m.positionNode = positionLocal.mul(winter);
   return m;
 }
@@ -162,7 +183,7 @@ function buildPosts(trails) {
       while (L > 0 && next <= along + L) {
         const t = (next - along) / L, nx = -(bz - az) / L, nz = (bx - ax) / L;
         // Alternating sides, a little off the berm
-        const side = sites.length % 2 ? 1 : -1, off = width / 2 + 0.6;
+        const side = sites.length % 2 ? 1 : -1, off = width / 2 + 0.85;
         const x = ax + (bx - ax) * t + nx * off * side, z = az + (bz - az) * t + nz * off * side;
         sites.push({ x, z, y: groundHeight(x, z), yaw: rand() * Math.PI });
         next += 25 + rand() * 25;
@@ -171,21 +192,48 @@ function buildPosts(trails) {
     }
   }
   if (!sites.length) return null;
-  const geometry = new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6);
-  geometry.translate(0, 0.75, 0);
+  const geometry = new THREE.CylinderGeometry(0.026, 0.03, 1.8, 6);
+  geometry.translate(0, 0.9, 0);
   const mesh = new THREE.InstancedMesh(geometry, createPostMaterial(), sites.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
-  sites.forEach((p, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y - 0.25, p.z), q.setFromAxisAngle(up, p.yaw), one))); // 0.25 m in the snow
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), lean = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  sites.forEach((p, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y - 0.25, p.z), q.setFromAxisAngle(lean.set(Math.cos(p.yaw * 2), 0, Math.sin(p.yaw * 2)), 0.1 * (p.yaw / Math.PI) ** 2), one))); // 0.25 m in the snow
   mesh.name = 'Loipen posts';
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
+}
+
+// Before the blind crest above the houses at 1695 m, for those who come down the valley: two yellow boards on a post
+const WARNING = { x: 3837.4, z: 2168.2, yaw: 0.98 };
+function buildWarning() {
+  const { canvas, g, cell } = atlasCanvas([512, 1200], { board: [0, 0, 512, 1200] });
+  cell('board', (w) => {
+    for (const [y, lines] of [[0, ['Gegenverkehr']], [605, ['Achtung', 'Attenzione', 'Attention']]]) {
+      g.fillStyle = '#f7e21b'; g.fillRect(0, y, w, 595);
+      const tri = (r, c) => { g.fillStyle = c; g.beginPath(); for (let k = 0; k < 3; k++) { const a = -Math.PI / 2 + k * Math.PI * 2 / 3; g.lineTo(w / 2 + Math.cos(a) * r, y + 215 + Math.sin(a) * r); } g.fill(); };
+      tri(175, '#c4161c'); tri(120, '#f5f3ee');
+      g.fillStyle = '#1b1b1b'; g.textAlign = 'center';
+      if (!y) { for (const [x, d] of [[-24, 1], [24, -1]]) { g.fillRect(w / 2 + x - 5, 175, 10, 80); g.beginPath(); g.moveTo(w / 2 + x - 17, 215 + d * 30); g.lineTo(w / 2 + x + 17, 215 + d * 30); g.lineTo(w / 2 + x, 215 + d * 60); g.fill(); } }
+      else { g.fillRect(w / 2 - 50, y + 235, 78, 16); g.fillRect(w / 2 - 42, y + 200, 38, 36); g.fillRect(w / 2 + 34, y + 226, 14, 28); } // (the groomer)
+      g.font = `${lines.length > 1 ? 56 : 66}px Helvetica, Arial, sans-serif`;
+      lines.forEach((t, i) => g.fillText(t, w / 2, y + (lines.length > 1 ? 405 + i * 66 : 455)));
+    }
+  });
+  const y = groundHeight(WARNING.x, WARNING.z), group = new THREE.Group(), wood = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 }), face = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, map: canvasTexture(canvas) }), back = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0.4 });
+  wood.colorNode = vec3(0.42, 0.29, 0.18); back.colorNode = vec3(0.45, 0.46, 0.47);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.9, 0.05), wood), board = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.17), face), rear = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.17, 0.012), back);
+  post.position.y = 0.95; board.position.set(0, 1.35, 0.045); rear.position.set(0, 1.35, 0.036);
+  group.add(post, rear, board);
+  group.position.set(WARNING.x, y - 0.2, WARNING.z);
+  group.rotation.set(0, WARNING.yaw, 0.06);
+  group.name = 'Loipen warning';
+  return group;
 }
 
 export function buildLoipen(scene) {
   const group = new THREE.Group();
   group.name = 'Loipen';
   group.userData.terrain = 'absolute'; // draped above
-  const trails = DAVOS_DATA.loipen || [];
+  const trails = LOIPEN;
   for (const [kind, layout] of Object.entries(LAYOUT)) {
     const list = trails.filter((t) => (LAYOUT[t.grooming] ? t.grooming : 'classic+skating') === kind);
     const geometry = list.length ? strips(list, layout.width) : null;
@@ -198,6 +246,9 @@ export function buildLoipen(scene) {
   }
   const posts = buildPosts(trails);
   if (posts) group.add(posts);
+  const walls = buildLoipeWalls(trails.filter((t) => segmentInWorld(t.pts[0], t.pts[1], t.pts.at(-2), t.pts.at(-1), 400)).map((t) => ({ pts: t.pts, half: (LAYOUT[t.grooming] || LAYOUT['classic+skating']).width / 2 })));
+  group.add(walls.group, buildWarning());
+  group.userData.update = walls.update;
   group.userData.stats = { trails: trails.length, posts: posts ? posts.count : 0 };
   // Not drawn at all in summer (the trails and posts are faded out then); drawn while the loading screen compiles the
   // shaders (js/world-ready.js), so that switching to winter doesn't stall on them

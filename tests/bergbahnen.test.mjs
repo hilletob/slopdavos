@@ -17,7 +17,7 @@ const { LIFT_TERMINALS, LIFT_PORTALS } = loadModule(readFileSync(new URL('../js/
     ...Object.fromEntries(['three/webgpu', 'three/tsl', 'three/addons/utils/BufferGeometryUtils.js', 'three/addons/geometries/RoundedBoxGeometry.js', './tsl-materials.js', './building-kit.js', './quality.js', './lift-track.js', './lift-lines.js', './lift-parts.js', './funicular-cars.js', './funicular-way.js', './landmarks.js'].map((k) => [k, stub])),
     './terrain.js': { groundHeight: () => 0, addStorey() {}, deckHeight: () => NaN, funicularEnclosedAt: () => false, getFunicularTunnels: () => [], funicularTunnelParts: () => null, TUNNEL_ROOF: { road: 5.8, rail: 5.5 } },
     './bergbahnen-data.js': { BERGBAHNEN }, './davos-geodata.js': { DAVOS_DATA }, './swissbuildings3d.js': { excludeBuildings() {}, carveBuildings() {} },
-    './funicular-track.js': { funicularTrack }, './ring.js': ring, './lift-sites.js': liftSites
+    './funicular-track.js': { funicularTrack }, './ring.js': ring, './lift-sites.js': liftSites, './lift-hours.js': { liftOpen: () => true }
   },
   globals: { Math, Number, Map, Infinity },
   filename: 'bergbahnen.js'

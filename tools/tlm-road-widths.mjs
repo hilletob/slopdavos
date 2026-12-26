@@ -1,10 +1,12 @@
-// tools/tlm-road-widths.mjs — how wide the forest, alp and farm roads are, from swissTLM3D (tools/fetch-tlm-roads.mjs).
+// tools/tlm-road-widths.mjs — how wide the minor roads and streets are, from swissTLM3D (tools/fetch-tlm-roads.mjs).
 //
 // OpenStreetMap seldom has a width out there: a track got its tracktype's guess (2.2 to 3 m), an `unclassified` alp road
 // the 6 m of a street in town. swissTLM3D has every road's width as a class, its `objektart` (Objektkatalog swissTLM3D 2.4,
 // TLM_STRASSE): a range in metres, not a measurement. So a width that lies in its class stays, and one that does not
 // becomes the class's usual width here, checked on the aerial image: a "3m Strasse" is 3.5 m of gravel (a track's
 // guessed 3 m too), a street of the "2m Weg" class lies at the class's upper end.
+// In a settlement a "3m Strasse" has the width its paving measures on the orthophoto (tools/measure-street-widths.mjs),
+// within its class.
 //
 // Ways are matched along their whole length: every STEP m the nearest TLM line within REACH m that runs the same way,
 // and only where no other way of OpenStreetMap lies nearer that line (a path beside a road is not the road).
@@ -23,8 +25,9 @@ const COVERED = 0.6; // of a way's length with a TLM line, and of that length in
 const STREET = /^(residential|unclassified|living_street|service)$/;
 const SETTLED = 60, SETTLED_HOUSES = 2; // more houses than this within 60 m, on average along a street: it runs in a settlement
 const NEAR = 0.25; // m over its class at which a width is left as it is (nobody sees it, and the class is no measurement)
-// Where the class is wrong on the aerial image: the Dammweg, "1m Weg", is 3 m of asphalt along the Landwasser
-const NOT_AS_SURVEYED = new Set([434716771]);
+// Where the class is wrong on the aerial image: the Dammweg, "1m Weg", is 3 m of asphalt along the
+// river; the Hertistrasse and the Horlaubenstrasse, "4m Strasse", measure 6.2 to 6.6 m, as their width=6.5 has it
+const NOT_AS_SURVEYED = new Set([434716771, 26149612, 219004064]);
 
 function segmentIndex(margin) {
   const cells = new Map();
@@ -58,11 +61,11 @@ function segmentIndex(margin) {
 
 /**
  * features: swissTLM3D's roads (GeoJSON, LV95); ways: [{ id, name, nodes, pts: [[x, z], …] }] every way of OpenStreetMap with a highway;
- * houses: [[x, z], …]. Returns match(id): { cls (the class along most of the way, or 0), share (of its length), d (mean
+ * houses: [[x, z], …]; measured: { id: metres } the settlements' streets on the orthophoto. Returns match(id): { cls (the class along most of the way, or 0), share (of its length), d (mean
  * distance, m), settled } and widthOf(id, kind, width, tagged): the way's width, or null where it keeps `width`, the
  * one it has (`tagged`: from a width=*).
  */
-export function tlmRoadWidths(features, ways, houses) {
+export function tlmRoadWidths(features, ways, houses, measured = {}) {
   const tlm = segmentIndex(REACH), osm = segmentIndex(REACH), byId = new Map();
   for (const f of features) {
     const art = f.properties.objektart, cls = FRAGMENT[art] ?? art;
@@ -137,7 +140,7 @@ export function tlmRoadWidths(features, ways, houses) {
     }
     const [cls, most] = Object.entries(along).sort((a, b) => b[1] - a[1])[0] || [0, 0];
     const sure = length > 0 && found >= COVERED * length && most >= COVERED * found;
-    const out = { cls: sure ? Number(cls) : 0, share: length ? most / length : 0, d: found ? off / found : NaN, length, along, settled: byId.has(id) && settledAt(id) };
+    const out = { cls: sure ? Number(cls) : 0, share: length ? most / length : 0, d: found ? off / found : NaN, length, along, settled: byId.has(id) && settledAt(id), street: byId.has(id) ? find(id) : id };
     matches.set(id, out);
     return out;
   };
@@ -146,9 +149,10 @@ export function tlmRoadWidths(features, ways, houses) {
     const track = kind === 'track', street = STREET.test(kind);
     if ((!track && !street && kind !== 'path') || NOT_AS_SURVEYED.has(id)) return null;
     const { cls, settled } = match(id);
-    // (the streets and paths of a settlement keep theirs; a track is a farm road wherever it runs)
-    if (!cls || (settled && !track)) return null;
+    // (a settlement's paths keep theirs, and its few drives of the "1m Weg" class: a car drives there)
+    if (!cls || (settled && !track && (!street || cls === M1))) return null;
     const [from, to] = TLM_CLASS[cls];
+    if (settled && street && cls === M3 && measured[id]) return Math.min(4.2, Math.max(3, measured[id]));
     // A path a car can drive on is a road in the forest; the others keep the width they are trodden
     if (kind === 'path' && cls !== M2 && cls !== M3) return null;
     if (cls === M3 && !tagged && track) return 3.5; // (a tracktype's guess, 3 m at most)

@@ -1,3 +1,4 @@
+import { liftOpen } from './lift-hours.js';
 import { LIFT_NAMES, LIFT_STOPS } from './lift-stops-data.js';
 import { LIFT_EXITS } from './lift-exits-data.js';
 import { onWay, waysOf } from './lift-exits.js';
@@ -20,7 +21,7 @@ import { msg } from './messages.js';
 
 export const STOP_REACH = 9; // m from the spot to the prompt
 const WHEEL_REACH = 6; // m from where the chairs take one on
-const GEAR_REACH = 15, GEAR_WHEEL = 11; // the same two on skis: one glides up to a lift, and does not step about in front of it
+const GEAR_REACH = 22, GEAR_WHEEL = 14; // the same two on skis: one glides up to a lift, and does not step about in front of it
 export const TOW = { load: 10.5, lead: 3.2, side: 0.33 }; // m from the wheel to where one gets on; behind the hanger; left of the bar's stem (js/lift-tows.js LOAD, LEAD, APART)
 export const PATIENCE = 9; // s: a longer wait is faded over
 export const HURRY = 6; // times as fast while the key is held
@@ -113,9 +114,10 @@ function shuttleLine(id, name, stops, run, { kind, car, running = () => true, bo
     take(end) {
       const k = at(end);
       run.wait = Math.min(run.wait, DWELL);
+      run.ridden = true; // (it goes on past its hours with the player in it)
       return k;
     },
-    free() { run.boost = 1; },
+    free() { run.boost = 1; run.ridden = false; },
     boost(on) { run.boost = timesOf(on); },
     bring(k, end, s) {
       const top = end === 'top', bore = bores[end] ? (bores[end] + CLEAR) / len : 0; // (the camera behind it in the open too)
@@ -140,7 +142,7 @@ function shuttleLine(id, name, stops, run, { kind, car, running = () => true, bo
 
 /** The lines one can ride, from the lifts' handles (js/lift-lines.js LIFT_CONTROLS, TRAM_CONTROLS, js/bergbahnen.js
  *  FUNICULAR_CONTROLS), the T-bars with them; `nameOf(id)` the map's name. A lift that is not built (or not on the map) is left out. */
-export function liftLines({ loops, trams, funiculars, nameOf, stops = LIFT_STOPS }) {
+export function liftLines({ loops, trams, funiculars, nameOf, stops = LIFT_STOPS, open = liftOpen }) {
   const out = [];
   for (const [id, ends] of Object.entries(stops)) {
     const name = LIFT_NAMES[id] || nameOf(id) || id, loop = loops.get(id), tram = trams.get(id), f = funiculars.get(id);
@@ -161,6 +163,7 @@ export function liftLines({ loops, trams, funiculars, nameOf, stops = LIFT_STOPS
     }
   }
   for (const [id, c] of loops) if (c.tow && LIFT_EXITS[id]) out.push(towLift(id, nameOf(id) || id, c));
+  for (const line of out) line.open = (end) => open(line.id, end); // (its hours: js/lift-hours.js)
   return out;
 }
 
@@ -175,13 +178,14 @@ export function createLiftRides({ lines, ground }) {
 
   /** What one could board at (x, y, z): { line, end, to, distance } the nearest, or null. `gear`: on skis or a board, which
    *  go up only (down there is the piste, and off the skis one can ride down); without, no T-bar (`gearless`: it is named all
-   *  the same, for the prompt to say so) */
-  function boardable(x, y, z, { gear = false, gearless = false } = {}) {
+   *  the same, for the prompt to say so). `closed`: only what does not run at this hour, for the same reason */
+  function boardable(x, y, z, { gear = false, gearless = false, closed = false } = {}) {
     let best = null;
     for (const line of lines) {
       if (line.gearOnly && !gear && !gearless) continue;
       for (const end of ['valley', 'top']) {
         if ((gear || line.gearOnly) && end === 'top') continue;
+        if ((line.open?.(end) ?? true) === closed) continue;
         const stop = line.stops[end];
         let distance = Math.hypot(x - stop.x, z - stop.z), near = distance <= Math.max(stop.r ?? STOP_REACH, gear ? GEAR_REACH : 0);
         if (!near && line.circulates && distance < 40) { const p = (at[line.id + end] ??= line.spot(end)), d = Math.hypot(x - p.x, z - p.z); if (d < (gear ? GEAR_WHEEL : WHEEL_REACH)) { near = true; distance = Math.min(distance, d); } }

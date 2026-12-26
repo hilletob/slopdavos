@@ -12,7 +12,7 @@ import { BERGSTATION as K, WAY, face, mainRoof, onWall, solidWalls, toWorld, wal
 // The Schatzalpbahn's top station (js/schatzalp-bergstation-data.js): the white front with the round arch the cars run
 // into, the restaurant's timber storey with its wide windows standing out over it, the big roof with the block rising
 // from it, the kiosk of round logs by the entrance, and the white covered way to the hotel. The hall behind the arch
-// (its walls, the stepped platform) is drawn by js/bergbahnen.js. Meshes: plaster, logs, roofs, glass, trim, decals.
+// (its walls, the stepped platform) is drawn by js/bergbahnen.js. Meshes: plaster, logs, three roofs, glass, trim, decals.
 
 excludeBuildings(K.exclude);
 SURVEYED_FOOTPRINTS.set(K.osm, []); // (all its colliders are here: OSM's outline would close the hall)
@@ -28,7 +28,10 @@ const C = {
 
 function materials() {
   const M = {};
-  M.roof = SIMPLE_SKINS.snowRoof([0.17, 0.155, 0.14], 0.95);
+  // (the big roof slate-dark, the flat ones of felt, the northern block's overgrown: the orthophoto)
+  M.roof = SIMPLE_SKINS.snowRoof([0.07, 0.078, 0.092], 0.85);
+  M.felt = SIMPLE_SKINS.snowRoof([0.3, 0.29, 0.27], 0.95);
+  M.moss = SIMPLE_SKINS.snowRoof([0.12, 0.125, 0.055], 0.98);
   M.trim = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
   if (QUALITY.simpleMaterials) {
     M.wall = SIMPLE_SKINS.plain(C.white, 0.93);
@@ -104,19 +107,19 @@ function windows(B, kind, plane, from, to, count, half, y0, y1, o = 0, frame = C
   }
 }
 /** A roof's sheet over points [s, t, y] (one plane): the top, its underside, its edges */
-function sheet(B, pts, thick = 0.24) {
+function sheet(B, pts, thick = 0.24, bucket = 'roof') {
   let P = pts.map(([s, t, y]) => { const [x, z] = toWorld(s, t); return [x, y, z]; });
   let area = 0;
   P.forEach((p, i) => { const q = P[(i + 1) % P.length]; area += p[0] * q[2] - q[0] * p[2]; });
   if (area > 0) P = P.reverse(); // (the top faces up)
   const low = ([x, y, z]) => [x, y - thick, z], n = P.length;
   for (let i = 1; i < n - 1; i++) {
-    B.tri('roof', P[0], P[i], P[i + 1]);
+    B.tri(bucket, P[0], P[i], P[i + 1]);
     B.tri('trim', low(P[0]), low(P[i + 1]), low(P[i]), undefined, { colour: C.soffit });
   }
   for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; B.quad('trim', low(a), low(b), b, a, undefined, { colour: C.frame }); }
 }
-const flat = (B, r, y, over = 0) => sheet(B, [[r.s0 - over, r.t0 - over, y], [r.s1 + over, r.t0 - over, y], [r.s1 + over, r.t1 + over, y], [r.s0 - over, r.t1 + over, y]], 0.3);
+const flat = (B, r, y, over = 0, bucket = 'felt') => sheet(B, [[r.s0 - over, r.t0 - over, y], [r.s1 + over, r.t0 - over, y], [r.s1 + over, r.t1 + over, y], [r.s0 - over, r.t1 + over, y]], 0.3, bucket);
 
 // The front to the valley: the white wall with the arch, the restaurant's storey over it, the ledge with door and niche
 function buildFront(B) {
@@ -241,7 +244,7 @@ function buildRoofs(B) {
   flat(B, { s0: S.s0 - 0.2, s1: S.s1, t0: -0.9, t1: S.t1 }, S.top);
   flat(B, H, H.top);
   flat(B, Q, Q.top, 0.35);
-  flat(B, N, N.top, 0.25);
+  flat(B, N, N.top, 0.25, 'moss');
   flat(B, E, E.top, 0.15);
   // two chimneys and the big roof's ridge
   for (const [s, t] of [[15.5, 26], [10.5, 22]]) { box(B, 'front', t, s - 0.4, s + 0.4, -0.7, 0, Q.top - 0.2, Q.top + 1, C.soffit); }

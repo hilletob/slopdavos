@@ -40,6 +40,7 @@ import { buildShops } from './shops.js';
 import { buildBergbahnen, FUNICULAR_CONTROLS } from './bergbahnen.js';
 import { LIFT_CONTROLS, TRAM_CONTROLS } from './lift-lines.js';
 import { createLiftRides, liftLines } from './lift-rides.js';
+import { liftOpen } from './lift-hours.js';
 import { createLiftFigure } from './lift-figure.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { buildAirObstacles } from './air-obstacles.js';
@@ -597,11 +598,11 @@ async function initApp() {
   // it is ~4 MB of vertex data, and building it again would allocate ~50 MB of arrays and about as much again of objects
   // each time, on a phone whose trouble is such peaks
   let winterSceneryBuilt = false;
-  let winterHikePosts = [];
+  let winterHikePosts = [], loipen = null;
   const buildWinterScenery = () => {
     if (winterSceneryBuilt) return;
     winterSceneryBuilt = true;
-    buildLoipen(scene); // cross-country ski trails, shown in winter
+    loipen = buildLoipen(scene); // cross-country ski trails, shown in winter
     buildSkiPistes(scene); // the groomed downhill runs with their edge poles, shown in winter
     const { posts } = buildWinterHikes(scene).userData; // the signposted winter hiking trails with their pink markers, shown in winter
     if (worldHooks.controllers) worldHooks.controllers.addKnockablePosts(posts); else winterHikePosts = posts; // (their signposts are solid)
@@ -1022,7 +1023,7 @@ async function initApp() {
   controllerManager.setLifts(lifts, createLiftFigure(lifts));
   // (whoever gets off a chair or a T-bar rides on down the run)
   bergbahnen.onLeave?.((id, who) => winterSports.fromLift?.(id, who));
-  winterSports.setLiftTops?.([...LIFT_CONTROLS].filter(([, c]) => c.letGo && !c.tow?.quiet).map(([id, c]) => ({ id, x: c.letGo.x, z: c.letGo.z, open: c.running })));
+  winterSports.setLiftTops?.([...LIFT_CONTROLS].filter(([, c]) => c.letGo && !c.tow?.quiet).map(([id, c]) => ({ id, x: c.letGo.x, z: c.letGo.z, open: () => c.running() && liftOpen(id) })));
   trafficBodies.push(controllerManager.snowcatTrafficBody); // the parked snow groomer is solid for the traffic
   // The cars that pull out of the bays along the streets and park in them (off: ?qset=skip:parkingTraffic)
   const parkingTraffic = skipped('parkingTraffic') ? null : createParkingTraffic({ traffic: trafficSystem, cm: controllerManager, trafficBodies });
@@ -1972,6 +1973,7 @@ async function initApp() {
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
     snowPark.update(dt, cameraSystem.camera);
     flowTrail.update(dt, cameraSystem.camera); // the Chüggelibahn's walls and jumps in summer, the Rinerhorn's sled run in winter, and the ride down them
+    loipen?.userData.update(cameraSystem.camera.position); // the walls of snow along the Loipen, round the camera
     skiTheft.update(dt, cameraSystem.camera); // on somebody's skis: the snow off them, and off they come when a mission starts
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD
     skyGliders?.update(dt, cameraSystem.camera);

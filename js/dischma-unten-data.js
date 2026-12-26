@@ -46,7 +46,7 @@ export const SHUTTERS = { none: 0, green: 1, white: 2, brown: 3, red: 4, dark: 5
  * batches' centres, r 3), `floor` (its storeys' grid: the ground floor's foot), `storey` (its storeys' height, the window
  * grid scaled to it), `base` (how far down its walls reach), `colour` (its render), `bands` ([yTop, colour]: a colour
  * under yTop), `shutters`, `bay` (its bays' spacing as a share of BAY), `plinth` (the grey render along its foot, m over
- * the ground), `timber` ({ from, colour }: boards over `from`), `parts` ({ ring, top } flat-roofed; { ring, roof: i }
+ * the ground), `timber` ({ from, colour }: boards over `from`; `down`: seen to reach the ground, not only the first storey), `parts` ({ ring, top } flat-roofed; { ring, roof: i }
  * under its pitched roof `roofs[i]`; `stack`: a stack of balconies on the storeys' feet up to `top`, no walls; `deck`: a
  * terrace at the ground, its slab only; `railing` round a flat roof), `roofs` ({ tris: [x, y, z] × 3 each, the survey's
  * own, skin: 'roof' (dark) or 'brown' }), `steps` (walls standing between roofs, as surveyed), `outline` (the
@@ -194,13 +194,12 @@ export const HOUSES = [
   },
   {
     // A barn of 1919–45 at Dischmaweg 9.1 (ridge 43.2; batch 2 of 11/1764/1003, 98 m²) on a slope falling 2.4 m across it.
-    // No photograph shows it (Mapillary has no views up the Dischma; no web search could be run this round): dark boards
-    // over a rubble foot and a hay door are guessed after the barns and stables of the Dischma (dark boards over a rubble
-    // foot, a hay door up the slope).
+    // After the user's film from the Loipe at Chaiseren (26 December 2026): dark brown upright boards down to a low foot of
+    // concrete, a light gate in the gable.
     id: 'w314876865', name: 'the barn at Dischmaweg 9.1',
     exclude: [{ x: 2647.6, z: 578.2, r: 3 }],
     floor: 33.21, storey: 3.3, base: 32.16, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 36.51, colour: C.barn },
+    timber: { down: true, from: 34.1, colour: C.barn },
     winUpTo: 36.51,
     parts: [
       { ring: [[2647.16, 585.26], [2654.6, 578.56], [2648.03, 571.26], [2640.59, 577.95]], roof: 0 }
@@ -220,7 +219,7 @@ export const HOUSES = [
     }],
     outline: [[2647.16, 585.26], [2654.6, 578.56], [2648.03, 571.26], [2640.59, 577.95]],
     doors: [
-      { on: [[2640.59, 577.95], [2647.16, 585.26]], s: 4.91, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true },
+      { on: [[2640.59, 577.95], [2647.16, 585.26]], s: 4.91, w: 3, colour: [0.3, 0.2, 0.11], garage: true, barn: true },
       { on: [[2647.16, 585.26], [2654.6, 578.56]], s: 5.01, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
     ]
   },
@@ -771,13 +770,12 @@ export const HOUSES = [
   },
   {
     // A barn from before 1919 at Dischmastrasse 70.2 (ridge 85.2; batch 0 of 11/1768/995, 71 m²) on a slope falling 2.8 m
-    // across it. No photograph shows it (Mapillary has no views up the Dischma; no web search could be run this round):
-    // dark boards over a rubble foot and a hay door are guessed after the barns and stables of the Dischma (dark boards
-    // over a rubble foot, a hay door up the slope).
+    // across it. After the user's film from the Loipe (26 December 2026): weathered grey-brown logs down to the ground, boards
+    // in the gable. The hay door is guessed.
     id: 'w965239519', name: 'the barn at Dischmastrasse 70.2',
     exclude: [{ x: 3337.9, z: 1456.5, r: 3 }],
     floor: 76.18, storey: 3.3, base: 75.13, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 79.48, colour: C.barn },
+    timber: { down: true, from: 75.2, colour: C.greyLogs },
     winUpTo: 79.48,
     parts: [
       { ring: [[3342.52, 1460.38], [3340.32, 1450.96], [3333.15, 1452.64], [3335.36, 1462.06]], roof: 0 }
@@ -897,12 +895,12 @@ export const HOUSES = [
   },
   {
     // The holiday log cabin at Dischmastrasse 72 (Ferienblockhaus im Hof in the register, before 1919; ridge 104.9; batch
-    // 0 of 11/1768/992, 65 m²). No photograph shows it (Mapillary has no views up the Dischma; no web search could be run
-    // this round): honey-coloured logs over a rubble ground floor and brown shutters are guessed.
+    // 0 of 11/1768/992, 65 m²), right beside the Loipe. After the user's film (26 December 2026): dark red-brown logs down
+    // to the ground, the light door in the gable up the valley, a small window with light shutters left of it, no chimney.
     id: 'w314876891', name: 'the log cabin at Dischmastrasse 72',
     exclude: [{ x: 3438.2, z: 1708.4, r: 3 }],
     floor: 96.91, storey: 3.03, base: 95.86, colour: C.stone, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
-    timber: { from: 99.94, colour: C.honeyLogs },
+    timber: { down: true, from: 97.2, colour: C.logs },
     parts: [
       { ring: [[3441.52, 1703.72], [3434.58, 1703.84], [3434.74, 1713.17], [3441.68, 1713.06]], roof: 0 }
     ],
@@ -921,9 +919,8 @@ export const HOUSES = [
     }],
     outline: [[3441.52, 1703.72], [3434.58, 1703.84], [3434.74, 1713.17], [3441.68, 1713.06]],
     doors: [
-      { on: [[3434.58, 1703.84], [3434.74, 1713.17]], s: 4.67, w: 1.1, colour: [0.22, 0.11, 0.05] }
-    ],
-    chimneys: [[3436.82, 1706.77, 105.81]]
+      { on: [[3434.74, 1713.17], [3441.68, 1713.06]], s: 4.1, w: 1.1, colour: [0.46, 0.22, 0.07] }
+    ]
   },
   {
     // A barn from before 1919 at Bärgalpweg 6.1 (ridge 159.7; batch 1 of 11/1768/996, 66 m²) on a slope falling 4 m across
@@ -1781,14 +1778,12 @@ export const HOUSES = [
   },
   {
     // The farmhouse at Dischmastrasse 101 (Einfamilienhaus in the register, before 1919, two storeys; ridge 146.8; batch 1
-    // of 11/1770/988, 113 m²). No photograph shows it (Mapillary has no views up the Dischma; no web search could be run
-    // this round): a whitewashed ground floor under dark logs, brown shutters and a carved balcony are guessed after the
-    // Walser farmhouses of the Dischma (dark weathered logs over a whitewashed stone ground floor, small windows with
-    // green or brown shutters, shallow roofs of grey slabs).
+    // of 11/1770/988, 113 m²). After the user's film from the Loipe (26 December 2026): red-brown logs over a low foot, brown
+    // shutters. The balconies and the sides away from the Loipe are guessed.
     id: 'w314876894', name: 'the farmhouse at Dischmastrasse 101',
     exclude: [{ x: 3821.4, z: 2115.4, r: 3 }],
     floor: 135.84, storey: 3.22, base: 134.79, colour: C.white, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
-    timber: { from: 139.06, colour: C.logs },
+    timber: { down: true, from: 137.0, colour: C.logs },
     parts: [
       { ring: [[3814.7, 2114.71], [3824.99, 2107.16], [3827.69, 2110.84], [3824.35, 2113.29], [3828.11, 2118.42], [3821.17, 2123.51]], roof: 0 }
     ],

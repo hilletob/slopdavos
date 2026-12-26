@@ -1,3 +1,4 @@
+import { hoursText } from './lift-hours.js';
 import { heliModel, regOf, turnHeli, wearHeli } from './own-heli.js';
 import * as THREE from 'three/webgpu';
 import { surfaceHeight } from './terrain.js';
@@ -423,7 +424,10 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     // (the lifts: not during a mission, whose own way it is; on skis while they are slow enough)
     const lift = mode === 'person' && !missionRun() && (!cm.snowGear || cm.snowGear.calm) ? lifts?.boardable(p.x, p.y, p.z, { gear: !!cm.snowGear }) : null;
     const ascent = lift && { kind: 'lift', lift, distance: lift.distance, label: lift.line.kind === 'tow' ? msg('Take the T-bar: {line}', 'Anbügeln: {line}', { line: lift.line.name }) : msg('Get on: {line}', 'Einsteigen: {line}', { line: lift.line.name }), tap: lift.line.kind === 'tow' ? msg('T-bar', 'Anbügeln') : null, sub: liftWay(lift.line, lift.to) };
-    if (mode === 'person' && cm.snowGear) return ascent || cm.snowGear.action(); // (on somebody's skis, js/ski-theft.js: off with them first)
+    if (mode === 'person' && cm.snowGear) { // (on somebody's skis, js/ski-theft.js: off with them first)
+      const shut = ascent ? null : closedLift(p, true), own = cm.snowGear.action();
+      return ascent || (shut && own ? { ...own, sub: `${shut.label}: ${shut.sub}` } : own);
+    }
     if (mode === 'person') {
       const vehicle = findEnterable({ x: p.x, y: p.y, z: p.z }, enterCandidates().filter((c) => missionAllows(c.type)));
       // (a door at hand, nearer than any vehicle; not during a mission. A lift stands back behind whatever is right here)
@@ -442,7 +446,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       // (a mission's work vehicle on the player's car, js/missions-work.js workVehicle: by its own name)
       const name = (vehicle?.kind === 'entity' && vehicle.type === 'car' && (missionRun()?.vehicle?.label || (missionRun()?.features?.policeCar && 'patrol car'))) || (ownName(vehicle) || VEHICLE_LABELS[vehicle?.type]);
       if (vehicle) return { kind: 'enter', target: vehicle, label: msg('Get in the {v}', 'Einsteigen: {v|t}', { v: name }), sub: vehicle.kind === 'parked' ? vehicle.ref.label || null : null };
-      return offer || towHint(p);
+      return offer || closedLift(p) || towHint(p);
     }
     if (mode === 'lift') {
       const out = lifts.exit();
@@ -556,6 +560,13 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
 
   // --- The lifts ----------------------------------------------------------------------------------------------------
   const liftWay = (line, end) => msg('To: {place}', 'Nach: {place|t}', { place: lifts.placeName(line, end) });
+  /** By a lift that does not run at this hour (js/lift-hours.js): when it does */
+  function closedLift(p, gear = false) {
+    const at = missionRun() ? null : lifts?.boardable(p.x, p.y, p.z, { gear, gearless: true, closed: true });
+    if (!at) return null;
+    const hours = hoursText(at.line.id, at.end), why = msg('Closed, runs {hours}', 'Geschlossen, fährt {hours}', { hours });
+    return { kind: 'offer', distance: at.distance, label: at.line.name, sub: why, tap: msg('Closed', 'Geschlossen'), run: () => flash(msg('{lift} runs {hours}', '{lift} fährt {hours} Uhr', { lift: at.line.name, hours }), 3200) };
+  }
   /** On foot by a T-bar: what it takes to ride it */
   function towHint(p) {
     const at = missionRun() ? null : lifts?.boardable(p.x, p.y, p.z, { gearless: true });
