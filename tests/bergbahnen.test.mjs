@@ -15,7 +15,7 @@ const stub = new Proxy({}, { get: () => undefined });
 const { LIFT_TERMINALS, LIFT_PORTALS } = loadModule(readFileSync(new URL('../js/bergbahnen.js', import.meta.url), 'utf8'), {
   imports: {
     ...Object.fromEntries(['three/webgpu', 'three/tsl', 'three/addons/utils/BufferGeometryUtils.js', 'three/addons/geometries/RoundedBoxGeometry.js', './tsl-materials.js', './building-kit.js', './quality.js', './lift-track.js', './lift-lines.js', './lift-parts.js', './funicular-cars.js', './funicular-way.js', './landmarks.js'].map((k) => [k, stub])),
-    './terrain.js': { groundHeight: () => 0, funicularEnclosedAt: () => false, getFunicularTunnels: () => [], funicularTunnelParts: () => null, TUNNEL_ROOF: { road: 5.8, rail: 5.5 } },
+    './terrain.js': { groundHeight: () => 0, addStorey() {}, deckHeight: () => NaN, funicularEnclosedAt: () => false, getFunicularTunnels: () => [], funicularTunnelParts: () => null, TUNNEL_ROOF: { road: 5.8, rail: 5.5 } },
     './bergbahnen-data.js': { BERGBAHNEN }, './davos-geodata.js': { DAVOS_DATA }, './swissbuildings3d.js': { excludeBuildings() {}, carveBuildings() {} },
     './funicular-track.js': { funicularTrack }, './ring.js': ring, './lift-sites.js': liftSites
   },
@@ -88,7 +88,8 @@ test('the funiculars\' track: a smooth grade line, never under the ground in the
     if (cut) assert.ok(Math.hypot(p[0].x + 630.6, p[0].z + 163.8) < 1.5, 'the Schatzalpbahn starts at swisstopo\'s end');
     let s = 0, worst = Infinity, kink = 0;
     for (let i = 1; i < p.length - 1; i++) {
-      if (!p[i].tunnel) worst = Math.min(worst, p[i].y - p[i].ground);
+      // (the Schatzalpbahn's last metres run in a cutting, under the footbridge before its station)
+      if (!p[i].tunnel && !(/Schatzalp/.test(f.name) && Math.hypot(p[i].x + 1070, p[i].z + 577.8) < 20)) worst = Math.min(worst, p[i].y - p[i].ground);
       const a = Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z), b = Math.hypot(p[i + 1].x - p[i].x, p[i + 1].z - p[i].z);
       kink = Math.max(kink, Math.abs((p[i + 1].y - p[i].y) / b - (p[i].y - p[i - 1].y) / a) / ((a + b) / 2));
       s += a;
@@ -104,4 +105,20 @@ test('the funiculars\' track: a smooth grade line, never under the ground in the
   const t = funicularTunnels();
   assert.equal(t.filter((x) => /Parsenn/.test(x.name)).length, 3);
   assert.equal(t.filter((x) => /Schatzalp/.test(x.name)).length, 0);
+});
+
+test('the Schatzalpbahn runs in under the footbridge, clear of it; the Jakobshornbahn\'s cabins leave their station clear of the red frame', async () => {
+  const f = BERGBAHNEN.funiculars.find((q) => /Schatzalp/.test(q.name)), p = funicularTrack(f)[0];
+  const { DAVOS_DATA } = await import('../js/davos-geodata.js'), way = DAVOS_DATA.roads.find((r) => r.id === 'w122078493');
+  let clear = Infinity;
+  for (let i = 2; i < way.pts.length; i += 2) for (let t = 0; t <= 1; t += 0.02) {
+    const x = way.pts[i - 2] + (way.pts[i] - way.pts[i - 2]) * t, z = way.pts[i - 1] + (way.pts[i + 1] - way.pts[i - 1]) * t, deck = way.ys[i / 2 - 1] + (way.ys[i / 2] - way.ys[i / 2 - 1]) * t;
+    for (const q of p) if (Math.hypot(q.x - x, q.z - z) < 1.6) clear = Math.min(clear, deck - q.y);
+  }
+  assert.ok(clear > 3.85 && clear < 8, `${clear.toFixed(2)} m from the rails to the deck (a car: 3.6 m)`);
+  const { jakobshornValley } = await import('../js/jakobshornbahn.js'), { cabinDropOf } = await import('../js/lift-cabins.js');
+  const s = BERGBAHNEN.ropeways.find((r) => r.name === 'Jakobshornbahn Sektion 1').supports[0], H = s.y + 0.8 - s.ground, floor = H - cabinDropOf('jakob1');
+  const g = jakobshornValley({ lift: 'x', valley: true }, { H, R: 5, ground: () => 0, near: true }).geometry().attributes.position;
+  // a cabin 3.4 m wide in either lane, from its floor up to its roof: nothing of the station's front, nor anything before it, stands in it
+  for (let i = 0; i < g.count; i++) { const x = Math.abs(g.getX(i)), y = g.getY(i), z = g.getZ(i); if (z > 2.6 && z < 20) assert.ok(!(x > 3.35 && x < 6.65 && y > floor + 0.3 && y < floor + 2.6), `${x.toFixed(2)} ${y.toFixed(2)} ${z.toFixed(2)}`); }
 });

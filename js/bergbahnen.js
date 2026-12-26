@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { excludeBuildings, carveBuildings } from './swissbuildings3d.js';
-import { groundHeight, funicularEnclosedAt, getFunicularTunnels, funicularTunnelParts, TUNNEL_ROOF } from './terrain.js';
+import { addStorey, deckHeight, groundHeight, funicularEnclosedAt, getFunicularTunnels, funicularTunnelParts, TUNNEL_ROOF } from './terrain.js';
 import { funicularTrack } from './funicular-track.js';
 import { at, linesSphere, polyline, shuttle, vehicleMaterial } from './lift-track.js';
 import { liftMaterial } from './lift-parts.js';
@@ -151,6 +151,56 @@ carveBuildings([...STATION_HALLS, ...undergroundEnds()].flatMap(({ pts, height =
   const A = pts[k], L = Math.hypot(B.x - A.x, B.z - A.z) || 1, ux = (B.x - A.x) / L, uz = (B.z - A.z) / L, o = (HALL.right - HALL.left) / 2;
   return { x: (A.x + B.x) / 2 - uz * o, z: (A.z + B.z) / 2 + ux * o, ux, uz, hl: L / 2 + 0.05, hw: (HALL.left + HALL.right) / 2 + 0.05, y0: Math.min(A.y, B.y) - 1, y1: Math.max(A.y, B.y) + height + 0.05 };
 })));
+// The cutting before a hall: where the ground still lies over the track (the Schatzalp's last 15 m: up to 3 m of meadow, or snow, that
+// the cars ran through), it is cut away, in the hall too, and held back by a concrete wall on either side
+const CUTTING = { half: 2.35, wall: 0.3, over: 0.35, bed: 0.32 };
+const CUTTINGS = STATION_HALLS.map((h) => {
+  const f = BERGBAHNEN.funiculars.find((q) => q.id === h.line), p = funicularTrack(f)[0], top = !h.open1;
+  const list = top ? p : [...p].reverse(), first = h.pts[top ? 0 : h.pts.length - 1], end = list.findIndex((q) => Math.hypot(q.x - first.x, q.z - first.z) < 0.01);
+  const over = (i) => { const q = list[i], d = hallDir(list, i); return Math.max(...[-CUTTING.half, 0, CUTTING.half].map((o) => groundHeight(q.x - d.dz * o, q.z + d.dx * o))) - q.y; };
+  let from = end;
+  while (from > 0 && end - from < 24 && over(from - 1) > -0.15) from--;
+  const pts = list.slice(from, end + 1).map(({ x, y, z }) => ({ x, y, z }));
+  // (cut out of the ground: the open piece as wide as its walls, the hall as wide as it is)
+  const piece = (P, half, off) => P.slice(1).map((B, k) => { const A = P[k], L = Math.hypot(B.x - A.x, B.z - A.z) || 1, ux = (B.x - A.x) / L, uz = (B.z - A.z) / L; return { ax: A.x - uz * off - ux * 0.2, az: A.z + ux * off - uz * 0.2, bx: B.x - uz * off + ux * 0.2, bz: B.z + ux * off + uz * 0.2, half }; });
+  const cuts = [...(pts.length > 2 ? piece(pts, CUTTING.half, 0) : []), ...piece(h.pts, (HALL.left + HALL.right) / 2, (HALL.right - HALL.left) / 2)];
+  const xs = [...pts, ...h.pts].map((q) => q.x), zs = [...pts, ...h.pts].map((q) => q.z);
+  const line = pts.length > 2;
+  // (whoever steps into the cutting stands on its bed; on the footbridge over it they stay up there)
+  const floor = (x, z) => {
+    if (!line) return NaN;
+    for (let i = 1; i < pts.length; i++) {
+      const A = pts[i - 1], B = pts[i], dx = B.x - A.x, dz = B.z - A.z, t = ((x - A.x) * dx + (z - A.z) * dz) / (dx * dx + dz * dz || 1);
+      if (t >= 0 && t <= 1 && Math.hypot(A.x + dx * t - x, A.z + dz * t - z) < CUTTING.half - 0.1) { const y = A.y + (B.y - A.y) * t - CUTTING.bed + 0.1; return y < groundHeight(x, z) ? y : NaN; }
+    }
+    return NaN;
+  };
+  addStorey({ minX: Math.min(...xs) - 6, maxX: Math.max(...xs) + 6, minZ: Math.min(...zs) - 6, maxZ: Math.max(...zs) + 6, deck: (x, z) => deckHeight(x, z), floor, cuts });
+  return { line: h.line, pts: line ? pts : [] };
+});
+function cuttingGeometry({ pts }) {
+  const pos = [], col = [], WALL = [0.56, 0.55, 0.52], CAP = [0.64, 0.63, 0.6], BED = [0.3, 0.29, 0.27], { half, wall, over, bed } = CUTTING;
+  const quad = (c, a, b, d, e) => { pos.push(...a, ...b, ...d, ...a, ...d, ...e); for (let k = 0; k < 6; k++) col.push(...c); };
+  const P = (i, side, y) => { const q = pts[i], d = hallDir(pts, i); return [q.x - d.dz * side, y, q.z + d.dx * side]; };
+  // (a wall's crown: a little over the ground behind it, never under the rails)
+  const crown = (i, s) => { const [x, , z] = P(i, s * (half + 0.5), 0); return Math.max(pts[i].y - bed, groundHeight(x, z) + over); };
+  for (let i = 1; i < pts.length; i++) {
+    const a = i - 1, ya = pts[a].y - bed, yb = pts[i].y - bed;
+    quad(BED, P(a, -half, ya), P(a, half, ya), P(i, half, yb), P(i, -half, yb));
+    for (const s of [-1, 1]) {
+      const ha = crown(a, s), hb = crown(i, s), I = s * half, O = s * (half + wall);
+      quad(WALL, P(a, I, ya - 0.3), P(i, I, yb - 0.3), P(i, I, hb), P(a, I, ha));
+      quad(CAP, P(a, I, ha), P(i, I, hb), P(i, O, hb), P(a, O, ha));
+      quad(WALL, P(a, O, ha - 1.4), P(i, O, hb - 1.4), P(i, O, hb), P(a, O, ha));
+      if (i === 1) quad(WALL, P(a, I, ya - 0.3), P(a, O, ya - 0.3), P(a, O, ha), P(a, I, ha));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
 function hallGeometry({ pts, open0, open1 }) {
   const pos = [], col = [];
   const WALL = [0.5, 0.49, 0.47], CEIL = [0.42, 0.42, 0.41], FLOOR = [0.33, 0.32, 0.31], PLAT = [0.6, 0.59, 0.56], EDGE = [0.85, 0.66, 0.05], FRAME = [0.66, 0.65, 0.62];
@@ -247,7 +297,7 @@ function buildFuniculars(group) {
   const way = buildFunicularWay(group, lines.map(({ f, paths }) => ({ f, paths, steel: /Schatzalp/.test(f.name) })), (x, z) => STATION_HALLS.some((h) => h.pts.some((q) => Math.hypot(q.x - x, q.z - z) < 2.5)));
   // The station halls through the buildings (one draw, both sides lit)
   if (STATION_HALLS.length) {
-    const mesh = new THREE.Mesh(mergeGeometries(STATION_HALLS.map(hallGeometry), false), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }));
+    const mesh = new THREE.Mesh(mergeGeometries([...STATION_HALLS.map(hallGeometry), ...CUTTINGS.filter((c) => c.pts.length > 2).map(cuttingGeometry)], false), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }));
     mesh.name = 'Funicular station halls';
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -342,7 +392,9 @@ const BUENDA_TOWERS = [
   { x: 1251.5, z: -1300.6, ground: 35.45, y: 42.45, kind: 'pylon' }
 ];
 // A ropeway's supports as built: the data's, the Bünda T-bar's valley end and first towers replaced
+// (the Jakobshornbahn's valley end 0.8 m higher than mapped: its cabins' floors passed half a metre under the sill of the red mouth)
 function ropeSupports(r) {
+  if (r.name === 'Jakobshornbahn Sektion 1') return r.supports.map((s, i) => (i ? s : { ...s, y: s.y + 0.8 }));
   if (r.id !== BUENDA_ID) return r.supports;
   return [{ ...r.supports[0], ...BUENDA_WHEEL, kind: 'station' }, ...BUENDA_TOWERS, ...r.supports.slice(1)];
 }

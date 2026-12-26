@@ -117,6 +117,11 @@ const heightAt = (line, u) => {
   return line.y[k] + (line.y[k + 1] - line.y[k]) * a;
 };
 
+// Where a way crosses close over the track (the Thomas-Mann-Weg's footbridge before the Schatzalp's station, too low for the cars by
+// 0.7 m): the track runs that much deeper there, in its cutting (js/bergbahnen.js). [x, z, m deeper, m either way]
+const DIPS = { 'Schatzalp-Bahn': [-1070, -577.8, 1.0, 19] };
+const dipAt = (f, x, z) => { const d = DIPS[f.name]; if (!d) return 0; const u = Math.hypot(x - d[0], z - d[1]) / d[3]; return u >= 1 ? 0 : d[2] * (0.5 + 0.5 * Math.cos(u * Math.PI)); };
+
 const cache = new Map();
 /**
  * A funicular's two paths (f: a line of BERGBAHNEN.funiculars), the track's centreline from the valley station to the
@@ -146,7 +151,7 @@ export function funicularTrack(f) {
   });
   const p0 = paths[0], line = gradeLine(p0), s0 = horizontal(p0);
   const out = paths.map((p, k) => {
-    if (k === 0) return p.map((q, i) => ({ x: q.x, y: heightAt(line, s0[i]), z: q.z, ground: q.g, tunnel: q.tunnel, bridge: q.bridge }));
+    if (k === 0) return p.map((q, i) => ({ x: q.x, y: heightAt(line, s0[i]) - dipAt(f, q.x, q.z), z: q.z, ground: q.g, tunnel: q.tunnel, bridge: q.bridge }));
     // the other path: the height of path 0's nearest point (searched onward from the last one)
     let j = 0;
     return p.map((q, i) => {
@@ -158,7 +163,7 @@ export function funicularTrack(f) {
         if (d < best) { best = d; u = s0[a - 1] + (s0[a] - s0[a - 1]) * t; j = a; }
       }
       if (i === 0) u = 0; else if (i === p.length - 1) u = line.L;
-      return { x: q.x, y: heightAt(line, u), z: q.z, ground: q.g, tunnel: q.tunnel, bridge: q.bridge };
+      return { x: q.x, y: heightAt(line, u) - dipAt(f, q.x, q.z), z: q.z, ground: q.g, tunnel: q.tunnel, bridge: q.bridge };
     });
   });
   cache.set(f.id, out);

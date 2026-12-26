@@ -44,7 +44,7 @@ function rail(k, a, b, y, m = STEEL.galv) {
  * (`slope`), with their rows of rollers at the end, the red wheel at the back, the columns and cross beams, the lamps; the
  * lanes' guides and the platform's rails. `zb` the back, `zf` the mouth, `floor` the cabins' floor, `top` the ceiling
  */
-function machinery(k, { R, H, zb, zf, floor, top, slope = 0, half = R + 1.5, wheel = true, lane = 1.95 }) {
+function machinery(k, { R, H, zb, zf, floor, top, slope = 0, half = R + 1.5, wheel = true, lane = 1.95, horn = true }) {
   const y = (z) => H + Math.max(0, z) * slope;
   for (const e of [-1, 1]) {
     const x = e * R;
@@ -66,7 +66,7 @@ function machinery(k, { R, H, zb, zf, floor, top, slope = 0, half = R + 1.5, whe
     // the lane's guides, bent outwards at the mouth
     for (const s of [-1, 1]) {
       const g = x + s * lane;
-      k.tube([[g + s * 0.75, floor - 0.35, zf + 2.4], [g + s * 0.3, floor + 0.7, zf + 1.4], [g, floor + 1.15, zf - 0.6], [g, floor + 1.15, zb + 4]], 0.065, STEEL.white, { sides: 6, smooth: FINE ? 2 : 0 });
+      k.tube([...(horn ? [[g + s * 0.75, floor - 0.35, zf + 2.4], [g + s * 0.3, floor + 0.7, zf + 1.4]] : []), [g, floor + 1.15, zf - 0.6], [g, floor + 1.15, zb + 4]], 0.065, STEEL.white, { sides: 6, smooth: FINE ? 2 : 0 });
       for (const z of [zf - 0.8, (zf + zb) / 2, zb + 4.4]) k.bar([g, floor - 0.2, z], [g, floor + 1.15, z], 0.08, 0.08, STEEL.white);
     }
   }
@@ -84,8 +84,8 @@ function machinery(k, { R, H, zb, zf, floor, top, slope = 0, half = R + 1.5, whe
 /** The valley station */
 export function jakobshornValley(t, { H, R, ground, near }) {
   const k = new Kit(), c = near ? 0 : 0.14, seg = near ? (FINE ? 6 : 3) : 2, low = Math.min(ground(-7, 3), ground(7, 3), ground(-7, -16), ground(7, -16), 0) - 0.8;
-  const zf = 4.4, zb = -17.2, y0 = 1.7, top = H + 6.2, hw = 8.1, floor = H - 8.85;
-  const outer = rounded(-hw + c, y0 + c, hw - c, top - c, 2.7, seg), hole = rounded(-hw + 1.45, y0 + 1.15, hw - 1.45, top - 1.5, 1.9, seg), inner = rounded(-hw + 1.7, y0 + 1.4, hw - 1.7, top - 1.75, 1.75, seg);
+  const zf = 4.4, zb = -17.2, y0 = 1.7, top = H + 6.2, hw = 8.6, floor = H - 8.85; // (the cabins are 3.4 m wide at 5 m from the middle: 7.35 m of mouth either side)
+  const outer = rounded(-hw + c, y0 + c, hw - c, top - c, 2.7, seg), hole = rounded(-hw + 1.25, y0 + 1.15, hw - 1.25, top - 1.5, 1.3, seg), inner = rounded(-hw + 1.4, y0 + 1.3, hw - 1.4, top - 1.75, 1.15, seg);
   const rear = rounded(-hw + 0.4 + c, y0 + c, hw - 0.4 - c, 9.6 - c, 2.2, seg), mid = outer.map(([x, y], i) => [x + (rear[i][0] - x) * 0.42, y + (rear[i][1] - y) * 0.34]);
   const m = near ? sage : plain(sage);
   // The shell: its edge at the frame, swelling back; the back wall
@@ -105,13 +105,13 @@ export function jakobshornValley(t, { H, R, ground, near }) {
   band(k, at(outer, zf), at(outer, zf - 0.9), red);
   for (let i = 0; i < outer.length; i++) { const j = (i + 1) % outer.length; k.face([[...outer[i], zf], [...outer[j], zf], [...hole[j], zf], [...hole[i], zf]], red); }
   band(k, at(hole, zf), at(inner, zf - 1.5), red, true);
-  const deep = rounded(-hw + 1.95, y0 + 1.4, hw - 1.95, 12.8, 1.75, seg); // (the ceiling falls with the shell)
+  const deep = rounded(-hw + 1.55, y0 + 1.3, hw - 1.55, 12.8, 1.25, seg); // (the ceiling falls with the shell)
   band(k, at(inner, zf - 1.5), at(deep, -8.2), ribbed, true, 1);
   k.face(at(deep, -8.2), dark);
   // The floor: the platform between and beside the lanes, red to the front; the stairs' flight at the back
-  for (const [a, b] of [[-hw + 1.7, -R - 1.95], [-R + 1.95, R - 1.95], [R + 1.95, hw - 1.7]]) if (b - a > 0.2) { k.box(b - a, 0.25, 11, (a + b) / 2, floor - 0.12, -2.6, grey); }
+  for (const [a, b] of [[-hw + 1.4, -R - 1.95], [-R + 1.95, R - 1.95], [R + 1.95, hw - 1.4]]) if (b - a > 0.2) { k.box(b - a, 0.25, 11, (a + b) / 2, floor - 0.12, -2.6, grey); }
   k.box(2 * hw - 3.4, 0.9, 0.25, 0, floor - 0.75, zf - 1.6, redMatt);
-  machinery(k, { R, H, zb: -7.9, zf: zf - 0.6, floor, top: 13, slope: 0.18, half: hw - 1.8 });
+  machinery(k, { R, H, zb: -7.9, zf: zf - 0.6, floor, top: 13, slope: 0.18, half: hw - 1.6, horn: false });
   // the name on the frame's sill, the doors in the foot
   k.sign([[-2.6, y0 + 0.2, zf], [2.6, y0 + 0.2, zf], [2.6, y0 + 1.05, zf], [-2.6, y0 + 1.05, zf]], 'jakobshornSolid', red, { lift: 0.02 });
   const zd = zf - 1.68;
@@ -134,10 +134,10 @@ function wings(k, H, ground, near) {
   k.sign([[-13, 4.2, z + 0.1], [-9, 4.2, z + 0.1], [-9, 5.3, z + 0.1], [-13, 5.3, z + 0.1]], 'jakobshornSolid', paint(0x9f141b, 0.5), { lift: 0.02 });
   for (const x of [-13.9, -8.1]) k.box(0.5, 0.12, 0.2, x, y + 2.7, z + 0.1, lamp);
   // the framed window on the shell's flank (photograph 074)
-  const bx = -8.12;
+  const bx = -8.62;
   k.box(0.3, 3.4, 2.6, bx, 7.6, -1.4, red); k.box(0.34, 2.6, 1.8, bx - 0.02, 7.6, -1.4, paint(0x35536f, 0.3, 0.1));
-  // three flags
-  for (const [x, m] of [[-9.6, paint(0x27437a, 0.8)], [-7.4, paint(0xd8627c, 0.8)], [-5.2, paint(0x27437a, 0.8)]]) {
+  // three flags, beside the entrance (not before the mouth: the cabins of the left lane came out through them)
+  for (const [x, m] of [[-17.2, paint(0x27437a, 0.8)], [-15.2, paint(0xd8627c, 0.8)], [-13.2, paint(0x27437a, 0.8)]]) {
     const gz = 9, g = ground(x, gz);
     k.tube([[x, g - 0.3, gz], [x, g + 7.2, gz]], [0.06, 0.045], STEEL.white, { sides: 6 });
     k.box(1.25, 4.2, 0.03, x + 0.72, g + 4.9, gz, m);
