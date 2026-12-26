@@ -1,3 +1,4 @@
+import { tally } from './play-stats.js';
 import * as THREE from 'three/webgpu';
 import { Interior } from './missions-fun.js';
 import { BONES, Cast, OUTFITS, boxOf, fewer, part } from './mission-people.js';
@@ -287,6 +288,7 @@ export function openCasino({ scene, hooks, actions, touch, clock, bank, evening,
   function settle(r) {
     pending = 0;
     evening.record(r.staked, r.paid);
+    tally('casino');
     const won = r.paid > r.staked;
     if (won) sounds.win();
     panel.say(roundText(r), { win: won, seconds: won ? 3.4 : 2.6 });

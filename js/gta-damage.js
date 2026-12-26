@@ -1,3 +1,4 @@
+import { tally } from './play-stats.js';
 import { heliSeverity, heliEffects, heliDent, HELI_OUTLINE, newDamage, addImpact, blow, effectsOf, isDamaged, isWreck, createImpactMerger, ownDeltaV, packDamage, unpackDamage, LAMP } from './vehicle-damage.js';
 import { showDamage, undent } from './vehicle-damage-view.js';
 import { dynamicsKind, playerMass } from './vehicle-specs.js';
@@ -178,11 +179,13 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     if (clock - copter.at > 0.7) { copter.worst = 0; copter.blow = null; }
     const s = heliSeverity(kind, speed);
     if (!s) return;
+    if (clock - copter.at > 1.5) tally('crash');
     copter.at = clock; // (the frames of one blow: the hardest of them counts)
     if (s <= copter.worst) return;
     const was = copter.total;
     copter.total = Math.min(1, was + s - copter.worst);
     if (copter.total > 0.985) copter.total = 1;
+    if (copter.total === 1 && was < 1) tally('wreck');
     copter.worst = s;
     heli.damage = heliEffects(copter.total);
     dentCopter(kind, nx, nz, s);
@@ -209,9 +212,11 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     if (!(look > 0)) return;
     debris(x, car.position.y, z, nx, nz, look, car.speed);
     const d = worn.holder.damage ||= newDamage(), was = d.total;
+    if (clock - (d.hot ?? -9) > 1.5) tally('crash'); // (a scrape along a wall is one)
     const sin = Math.sin(car.heading), cos = Math.cos(car.heading), dx = x - car.position.x, dz = z - car.position.z;
     addImpact(d, { x: dx * cos - dz * sin, z: dx * sin + dz * cos, nx: nx * cos - nz * sin, nz: nx * sin + nz * cos, amount, look, wall: mass === Infinity && kind !== 'post' }, worn.outline);
     d.hot = clock;
+    if (isWreck(d) && was < 1) tally('wreck');
     showAt = clock + SHOW_DELAY;
     refresh(false);
     if (worn.run) { if (d.total > 0.55 && d.total < 1 && !warned) { warned = true; say?.(msg('The vehicle is badly damaged', 'Das Fahrzeug ist stark beschädigt'), msg('A wreck ends the mission', 'Ein Totalschaden beendet die Mission'), 4200); } }
@@ -299,6 +304,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     d.hot = clock;
     showAt = clock + SHOW_DELAY;
     refresh(false);
+    tally('rollover');
     if (!isWreck(d) || !missionRun()) say?.(msg('Over on its side!', 'Umgekippt!'), !e.tip?.stays ? null : missionRun() ? msg('Call the tow truck', 'Ruf den Abschleppdienst') : msg('Call the tow truck, or get out and find another car', 'Ruf den Abschleppdienst, oder steig aus und such dir ein anderes Auto'), 4200);
     actions?.notify();
   };

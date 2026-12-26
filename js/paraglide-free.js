@@ -6,6 +6,7 @@
 // `run.free`): the wing, the pilot in the harness, the vario, the wind, the thermals of the whole valley at the time of day
 // (none at night). No points. After the landing the wing is folded and the pilot walks on; P on the ground packs it up again.
 // A mission starting (js/missions-manager.js beforeStart), a teleport or another mode packs it up at once.
+import { tally } from './play-stats.js';
 import { groundHeight } from './terrain.js';
 import { gameClock } from './game-clock.js';
 import { OWN_CONTROLS_CLASS } from './missions-manager.js';
@@ -224,6 +225,7 @@ export function buildFreeFlight({ scene, controllerManager: cm, cameraSystem = n
       // the leaderboard: a ranked run from the take-off (signed in), the flight sent on a soft landing
       if (f.phase === 'air' && !r.airborneAt) {
         r.airborneAt = performance.now();
+        tally('flight');
         r.ranked = signedIn() ? import('./leaderboard.js').then((l) => l.startRun(FREE_FLIGHT_BOARD, 'score')).catch(() => null) : null;
       }
       if (f.landing && !r.judged) { r.judged = true; judge(r, f); }

@@ -9,6 +9,9 @@ const DOT_LIMIT = 500;
 /** The dots' colours by heat group (js/heat-trail.js HEAT_GROUPS) */
 export const GROUP_COLOURS = ['#f2efe6', '#ffc21a', '#5fd0ff', '#ff7ad9', '#7be08a'];
 
+/** The marks' (HEAT_MARKS) on their switches: no dot has them */
+export const MARK_COLOURS = ['#ff5a4a', '#a99bff'];
+
 const RAMP = [[62, 20, 110], [140, 30, 130], [214, 55, 90], [248, 120, 40], [252, 195, 70], [255, 248, 200]];
 const ramp = (t) => {
   const f = Math.min(0.9999, Math.max(0, t)) * (RAMP.length - 1), i = Math.floor(f), u = f - i;

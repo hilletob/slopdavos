@@ -234,3 +234,35 @@ test('the hall and the bank are made a voice at a time, at their loudness, and t
   const e = (a, b) => ir.slice(a * RATE, b * RATE).reduce((s, v) => s + v * v, 0);
   assert.ok(e(0, 0.2) > 8 * e(0.45, 0.65), 'the echo dies away');
 });
+
+// --- The recordings (js/rink-lines.js) ----------------------------------------------------------------------------------------------
+test('every line of the speaker is made of clips that say the same', async () => {
+  const { TOP_SCORE, clipsFor, speakerClips } = await import('../js/rink-lines.js');
+  const { readFileSync, existsSync } = await import('node:fs');
+  const list = speakerClips(), by = new Map(list.map((c) => [c.id, c]));
+  assert.equal(by.size, list.length, 'no id twice');
+  const g = createArenaMatch(1), man = (i) => nameOf(g, ['hcd', 'zsc'], i), plain = (s) => s.toLowerCase().replace(/[^a-zäöü0-9]+/g, ' ').trim();
+  g.so = { by: 7 }; g.period = 3;
+  const events = [{ kind: 'welcome' }, { kind: 'faceoff' }, { kind: 'shootout' }, { kind: 'next', side: 1 }, { kind: 'periodEnd', period: 1 }, { kind: 'periodEnd', period: 2 }, { kind: 'over' }];
+  for (let i = 0; i < 10; i++) for (const assist of [-1, i < 5 ? (i + 1) % 5 : 5 + ((i + 1) % 5)]) events.push({ kind: 'goal', team: i < 5 ? 0 : 1, scorer: i, assist }, { kind: 'goal', so: true, team: i < 5 ? 0 : 1, scorer: i, assist: -1 });
+  for (const [us, them] of [[2, 1], [0, TOP_SCORE]]) for (const e of events) {
+    Object.assign(g, { us, them, clock: 0 });
+    const line = speakerLine(e, g, man), clips = clipsFor(e, g, (i) => man(i)[0]);
+    assert.ok(line && clips.every((id) => by.has(id)), `${JSON.stringify(e)}: ${clips}`);
+    assert.equal(plain(clips.map((id) => by.get(id).de).join(' ')), plain(germanOf(line.text, same)));
+  }
+  // what has been recorded says what the game says today
+  const home = new URL('../assets/sounds/speaker/', import.meta.url), manifest = JSON.parse(readFileSync(new URL('clips.json', home), 'utf8'));
+  for (const [lang, ids] of Object.entries(manifest)) for (const [id, text] of Object.entries(ids)) {
+    assert.equal(text, by.get(id)?.[lang], `${lang}/${id}: npm run build:speaker`);
+    assert.ok(existsSync(new URL(`${lang}/${id}.mp3`, home)), `${lang}/${id}`);
+  }
+});
+
+test('a clip loses the silence at its ends and comes out as loud as the others', async () => {
+  const { trim } = await import('../js/rink-clips.js');
+  const d = Float32Array.from({ length: 32000 }, (_, i) => (i > 8000 && i < 20000 ? 0.05 * Math.sin(i / 9) : 0.001)), t = trim(d, 32000);
+  assert.ok(Math.abs(t.from - 0.24) < 0.01 && Math.abs(t.to - 0.665) < 0.01, JSON.stringify(t));
+  assert.ok(t.gain > 2 && t.gain * 0.05 <= 0.9);
+  assert.ok(Number.isFinite(trim(new Float32Array(100), 32000).gain));
+});

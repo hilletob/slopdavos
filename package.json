@@ -38,6 +38,7 @@
     "data:mission-names": "node tools/build-mission-names.mjs",
     "build:sitemap": "node tools/build-sitemap.mjs",
     "bake:landmarks": "node tools/bake-landmarks.mjs",
+    "build:speaker": "node tools/build-rink-speaker.mjs",
     "bake:trees": "node tools/bake-ez-trees.mjs"
   },
   "devDependencies": {

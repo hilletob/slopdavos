@@ -146,3 +146,21 @@ test('it says what to do, in German too', async () => {
     for (const [, text] of src.matchAll(/label: '([^']+)'/gi)) assert.ok(text === 'Flow' || t(text) !== text, text);
   } finally { setLanguage('en'); }
 });
+
+test('a place of the world finds its place on the trail, and the ground beside it lies under the wall', async () => {
+  const { headingOf, locate, placeOn, surfaceHeightAt } = await import('../js/flow-line.js');
+  const ground = (x, z) => trodHeight(x, z, 1.2), c = flowCourse(), S = trailSurface(ground, c);
+  for (let s = 5; s < c.length - 5; s += 7.3) for (const d of [-1, 0, 1.2]) {
+    const p = placeOn(c, s, d, {}), q = locate(c, p.x, p.z);
+    assert.ok(q, `${s}`);
+    // (in a hairpin's inside two legs may share a place: then its height is what counts)
+    const back = placeOn(c, q.s, q.d, {});
+    assert.ok(Math.hypot(back.x - p.x, back.z - p.z) < 0.25, `${s} ${d}: ${Math.hypot(back.x - p.x, back.z - p.z)}`);
+    assert.ok(Math.abs(Math.sin(headingOf(c, q.s) - p.h)) < 0.6 || Math.abs(q.s - s) > 3);
+    const y = surfaceHeightAt(S, p.x, p.z, ground);
+    if (Math.abs(q.s - s) < 1) assert.ok(Math.abs(y - S.at(s, d)) < 0.3, `${s} ${d}: ${y - S.at(s, d)}`);
+  }
+  const far = placeOn(c, 100, 7, {});
+  assert.ok(Number.isNaN(surfaceHeightAt(S, far.x, far.z, () => 0)) || locate(c, far.x, far.z).d < 5);
+  assert.equal(locate(c, 5000, 5000), null);
+});

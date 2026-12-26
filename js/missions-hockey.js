@@ -1,3 +1,4 @@
+import { tally } from './play-stats.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
@@ -19,6 +20,7 @@ import { hudHush, hudPanel, hudSay, hudTag, setText, speech, toneOf } from './hu
 import { styleOnce } from './missions-blaulicht.js';
 import { rinkPlaces, sponsorBoards } from './sponsor-boards.js';
 import { RinkAtmosphere } from './rink-atmosphere.js';
+import { ClipVoice } from './rink-clips.js';
 import { RinkAudio } from './rink-audio.js';
 
 // js/missions-hockey.js
@@ -396,7 +398,7 @@ const hockeyMatch = {
     const S = H.site = HOCKEY_SITES[run.def.hockey.site](run);
     H.yaw0 = Math.atan2(S.ux, S.uz);
     H.ui = buildHud(run);
-    H.sound = new RinkAtmosphere(run, { arena: S.arena, mobile: QUALITY.mobile, RinkAudio, horn: (kind, k, out) => rinkSound(run, kind, k, out), man: (i) => nameOf(H.g, run.def.hockey.squads, i), lang: getLanguage, translate: t });
+    H.sound = new RinkAtmosphere(run, { arena: S.arena, mobile: QUALITY.mobile, RinkAudio, ClipVoice, horn: (kind, k, out) => rinkSound(run, kind, k, out), man: (i) => nameOf(H.g, run.def.hockey.squads, i), lang: getLanguage, translate: t });
     // the people: a crowd a team in its kit, the player himself in his own figure
     const n = run.def.hockey.skaters, camera = run.hooks.cameraSystem.camera, fov = camera.fov;
     H.bodies = Array.from({ length: 2 * n }, (_, i) => new Body({ seed: (i * 0.37 + 0.2) % 1, scale: 0.98 + 0.05 * ((i * 0.618) % 1) }));
@@ -584,6 +586,7 @@ const hockeyMatch = {
       case 'penalty': if (!e.side) hockeyMatch.flash(run, { save: 'Saved!', poke: 'The goalie pokes it away', post: 'Off the post!', wide: 'Wide of the goal', back: 'The puck went backwards: no goal', time: 'Too slow: time is up' }[e.result] || 'Saved!', 'is-bad'); else hockeyMatch.flash(run, 'Your goalie holds!', 'is-good'); break;
       case 'goal': {
         const ours = !e.team;
+        if (ours) tally('goal');
         H.party = e.team; H.goalT = 0;
         if (arena) { const l = H.lamps[ours ? 0 : 1]; if (l) l.on = 2.6; if (ours) H.fanT = 3.2; }
         H.shake = ours ? 0.2 : 0;

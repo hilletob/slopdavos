@@ -9,16 +9,49 @@ export const TRAVEL = {
     snowcat: 'Pistenfahrzeug', 'train-driver': 'Lokführer', 'train-passenger': 'Im Zug', ski: 'Ski', snowboard: 'Snowboard',
     'xc-ski': 'Langlauf', sledge: 'Schlitten', toboggan: 'Rodelbahn', skates: 'Schlittschuhe', skateboard: 'Skateboard',
     snowshoe: 'Schneeschuhe', paraglider: 'Gleitschirm', waterslide: 'Rutschbahn', climbing: 'Seilpark', crane: 'Kran',
-    quad: 'Quad', 'snow-blower': 'Schneefräse', mower: 'Rasenmäher', 'garbage-truck': 'Kehrichtwagen', truck: 'Lastwagen'
+    quad: 'Quad', 'snow-blower': 'Schneefräse', mower: 'Rasenmäher', 'garbage-truck': 'Kehrichtwagen', truck: 'Lastwagen',
+    'fire-engine': 'Tanklöscher', lift: 'Seilbahnen und Lifte'
   },
   en: {
     walk: 'On foot', car: 'Car', bus: 'Bus', bike: 'Bike', cargobike: 'Cargo bike', helicopter: 'Helicopter',
     snowcat: 'Snowcat', 'train-driver': 'Train driver', 'train-passenger': 'By train', ski: 'Skis', snowboard: 'Snowboard',
     'xc-ski': 'Cross-country', sledge: 'Sledge', toboggan: 'Toboggan', skates: 'Skates', skateboard: 'Skateboard',
     snowshoe: 'Snowshoes', paraglider: 'Paraglider', waterslide: 'Water slide', climbing: 'Rope park', crane: 'Crane',
-    quad: 'Quad', 'snow-blower': 'Snow blower', mower: 'Ride-on mower', 'garbage-truck': 'Garbage truck', truck: 'Truck'
+    quad: 'Quad', 'snow-blower': 'Snow blower', mower: 'Ride-on mower', 'garbage-truck': 'Garbage truck', truck: 'Truck',
+    'fire-engine': 'Fire engine', lift: 'Cable cars and lifts'
   }
 };
+
+/** What else happened (js/play-stats.js COUNTS), and the two sums of the ways of travel people ask for; `many` / `one` */
+const DEEDS = {
+  descent: { de: ['Höhenmeter hinunter auf Ski und Brett'], en: ['metres of height skied and boarded down'] },
+  ascent: { de: ['Höhenmeter hinauf zu Fuss'], en: ['metres of height climbed on foot'] },
+  camping: { de: ['Nächte im Camper', 'Nacht im Camper'], en: ['nights in the camper', 'night in the camper'] },
+  'camping-fined': { de: ['Mal im Camper von der Polizei geweckt'], en: ['times woken by the police in the camper', 'time woken by the police in the camper'] },
+  flight: { de: ['Flüge mit dem Gleitschirm', 'Flug mit dem Gleitschirm'], en: ['flights with the paraglider', 'flight with the paraglider'] },
+  crash: { de: ['Unfälle', 'Unfall'], en: ['crashes', 'crash'] },
+  rollover: { de: ['Fahrzeuge umgekippt', 'Fahrzeug umgekippt'], en: ['vehicles rolled over', 'vehicle rolled over'] },
+  wreck: { de: ['Totalschäden', 'Totalschaden'], en: ['vehicles written off', 'vehicle written off'] },
+  repairs: { de: ['Franken für Reparaturen und Abschleppen'], en: ['francs for repairs and towing'] },
+  taken: { de: ['Fahrzeuge von der Strasse übernommen', 'Fahrzeug von der Strasse übernommen'], en: ['vehicles taken off the road', 'vehicle taken off the road'] },
+  arrest: { de: ['Mal von der Polizei gestellt'], en: ['times stopped by the police', 'time stopped by the police'] },
+  taxi: { de: ['Fahrgäste im Taxi', 'Fahrgast im Taxi'], en: ['taxi passengers', 'taxi passenger'] },
+  crystal: { de: ['Kristalle gefunden', 'Kristall gefunden'], en: ['crystals found', 'crystal found'] },
+  goal: { de: ['Tore beim Hockey', 'Tor beim Hockey'], en: ['goals at hockey', 'goal at hockey'] },
+  drink: { de: ['Getränke an der Bar', 'Getränk an der Bar'], en: ['drinks at the bar', 'drink at the bar'] },
+  casino: { de: ['Runden im Casino', 'Runde im Casino'], en: ['rounds at the casino', 'round at the casino'] }
+};
+export const DEED_KEYS = Object.keys(DEEDS);
+/** The list of the statistics page: [{ key, value, text }], what has not happened yet left out */
+export function deeds(s, lang) {
+  const km = (...kinds) => (s.travel || []).filter((t) => kinds.includes(t.kind)).reduce((a, t) => a + t.km, 0);
+  const rows = [
+    { key: 'snow-km', value: Math.round(km('ski', 'snowboard')), text: { de: 'Kilometer auf Ski und Brett', en: 'kilometres on skis and boards' }[lang] },
+    { key: 'lift-km', value: Math.round(km('lift')), text: { de: 'Kilometer mit Seilbahnen und Liften', en: 'kilometres on cable cars and lifts' }[lang] }
+  ];
+  for (const [key, words] of Object.entries(DEEDS)) { const value = Number(s.counts?.[key]) || 0, [many, one = many] = words[lang]; rows.push({ key, value, text: value === 1 ? one : many }); }
+  return rows.filter((r) => r.value > 0);
+}
 
 /** The homes and houses one can own (js/homebase.js), as the front page names them */
 export const HOMES = {

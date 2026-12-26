@@ -2662,6 +2662,8 @@ dialog.story-dialog::backdrop { background: rgba(6, 7, 9, 0.5); }
 .play-stats-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 13px; }
 .play-stats-facts dt { color: var(--text-3); }
 .play-stats-facts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* (what else happened: two columns of it where there is room) */
+.play-stats-counts dd { text-align: right; }
 .play-stats-travel { margin: 0; padding: 0; list-style: none; font-size: 12.5px; display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
 .play-stats-travel li { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 12px; align-items: baseline; }
 .play-stats-kind { min-width: 0; overflow-wrap: anywhere; }

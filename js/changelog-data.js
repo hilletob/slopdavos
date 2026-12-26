@@ -23,6 +23,14 @@ export const CHANGELOG = [
         }
       },
       {
+        id: 'chueggelibahn-trail', shots: [],
+        title: { de: 'Die Chüggelibahn', en: 'The Chüggelibahn' },
+        text: {
+          de: 'Der Flowtrail von der Ischalp hinunter zum Bolgen steht jetzt den ganzen Sommer da, nicht nur im Rennen: mit Steilwänden, Wellen und Sprüngen. Roll mit dem Velo hinein und fahr ihn, wann du willst.',
+          en: 'The flow trail from the Ischalp down to Bolgen is there all summer now, not just in the race: with its banked walls, rollers and jumps. Roll onto it on a bike and ride it whenever you like.'
+        }
+      },
+      {
         id: 'rinerhorn-run', shots: [],
         title: { de: 'Der Schlittelweg am Rinerhorn', en: 'The sled run at the Rinerhorn' },
         text: {

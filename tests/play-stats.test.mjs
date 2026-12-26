@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
-import { travelKind, mergeDevices, totals, createPlayStats, readStats, TRAVEL_KINDS, STATS_KEY, MAX_DEVICES } from '../js/play-stats.js';
-import { durationText, distanceText, travelLines } from '../js/play-stats-ui.js';
+import { COUNTS, setOnTally, tally, travelKind, mergeDevices, totals, createPlayStats, readStats, TRAVEL_KINDS, STATS_KEY, MAX_DEVICES } from '../js/play-stats.js';
+import { countLines, durationText, distanceText, travelLines } from '../js/play-stats-ui.js';
 import { clearLocalSave } from '../js/account-merge.js';
 import { MISSIONS } from '../js/missions-data.js';
 
@@ -107,7 +107,7 @@ test('device lines merge: per device the fuller one, junk left out, at most MAX_
   );
   assert.deepEqual(Object.keys(merged).sort(), ['aaaaaaaa1', 'bbbbbbbb2']);
   assert.equal(merged.aaaaaaaa1.sessions, 1);
-  assert.deepEqual(merged.bbbbbbbb2, { at: 3, playMs: 0, sessions: 0, modes: { car: { ms: 1e15, m: 0 } } });
+  assert.deepEqual(merged.bbbbbbbb2, { at: 3, playMs: 0, sessions: 0, modes: { car: { ms: 1e15, m: 0 } }, counts: {} });
   assert.equal(mergeDevices({ aaaaaaaa1: { at: 1762430000000, playMs: 1 } }, null).aaaaaaaa1.at, 1762430000000, 'a date fits');
   const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`device${String(i).padStart(4, '0')}`, { at: i, playMs: 1 }]));
   const kept = mergeDevices(many, null);
@@ -135,4 +135,34 @@ test('the server keeps the statistics closed: only merge_stats, for a signed-in 
   assert.match(sql, /revoke all on public\.player_stats, public\.player_travel, public\.travel_totals from public, anon, authenticated;/);
   assert.equal([...sql.matchAll(/security definer set search_path = ''/g)].length, [...sql.matchAll(/create function/g)].length);
   assert.ok(sql.includes(`limit ${MAX_DEVICES}`), 'as many devices as the browser keeps');
+});
+
+test('what else happens is counted, per device and together, and told with its place', () => {
+  const storage = memory(), told = [];
+  const stats = createPlayStats({ storage, now: () => 1000, target: events() });
+  setOnTally((key, at) => told.push([key, at.x, at.z]));
+  stats.tick(0.1, 'car', { x: 10, y: 0, z: 20 });
+  tally('crash'); tally('crash'); tally('repairs', 240); tally('no such thing'); tally('camping', 0);
+  setOnTally(null);
+  assert.deepEqual(told.slice(0, 2), [['crash', 10, 20], ['crash', 10, 20]]);
+  const s = readStats(storage);
+  stats.save();
+  const all = { ...readStats(storage) };
+  all.devices.otherdevice1 = { at: 5, playMs: 60, sessions: 1, modes: {}, counts: { crash: 3, 'Not ok': 4, camping: -1 } };
+  storage.setItem(STATS_KEY, JSON.stringify(all));
+  assert.ok(s);
+  assert.deepEqual(totals(readStats(storage)).counts, { crash: 5, repairs: 240 });
+  assert.deepEqual(countLines(totals(readStats(storage))).map((l) => [l.key, l.value]), [['crash', '5'], ['repairs', 'CHF 240']]);
+  assert.ok(Object.keys(COUNTS).every((k) => /^[a-z-]{1,24}$/.test(k)) && Object.keys(COUNTS).length <= 40, 'as the server takes them');
+});
+
+test('height counts up on foot and down on skis, a wobble does not', () => {
+  const storage = memory(), stats = createPlayStats({ storage, now: () => 0, target: events() });
+  for (let i = 0; i < 100; i++) stats.tick(0.1, 'walk', { x: i, y: i * 0.5, z: 0 });
+  for (let i = 0; i < 100; i++) stats.tick(0.1, 'walk', { x: i, y: 49.5 + (i % 2) * 0.4, z: 0 });
+  for (let i = 0; i < 100; i++) stats.tick(0.1, 'ski', { x: i, y: 300 - i, z: 0 });
+  stats.tick(0.1, 'ski', { x: 5000, y: 20, z: 0 }); // (put somewhere else)
+  for (let i = 0; i < 10; i++) stats.tick(0.1, 'lift', { x: 5000 + i, y: 20 + i * 5, z: 0 });
+  const { ascent, descent } = totals(stats.current()).counts;
+  assert.ok(Math.abs(ascent - 49) < 2 && Math.abs(descent - 99) < 2, `${ascent} ${descent}`);
 });

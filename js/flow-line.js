@@ -143,6 +143,28 @@ export function nearLine(c, x, z, reach, not = NaN) {
   return !!near && near.some((i) => !(Math.abs(i * c.step - not) < 12) && (c.x[i] - x) ** 2 + (c.z[i] - z) ** 2 < reach * reach);
 }
 
+/** Where on the line the place (x, z) is, within some 8 m of it: { s, d }, or null; the nearer leg of two */
+export function locate(c, x, z) {
+  if (!c.cells) nearLine(c, x, z, 1);
+  const near = c.cells.get(Math.floor(x / 8) * 65536 + Math.floor(z / 8) + 32768);
+  if (!near) return null;
+  let best = -1, least = Infinity;
+  for (const i of near) { const q = (c.x[i] - x) ** 2 + (c.z[i] - z) ** 2; if (q < least) { least = q; best = i; } }
+  // (between two rows: along the line's way there)
+  const h = c.heading[best], dx = x - c.x[best], dz = z - c.z[best], f = clamp(dx * Math.sin(h) + dz * Math.cos(h), -c.step * 2, c.step * 2), s = clamp(best * c.step + f, 0, c.length);
+  const at = headingOf(c, s), d = (x - along(c, c.x, s)) * Math.cos(at) - (z - along(c, c.z, s)) * Math.sin(at);
+  return Math.abs(d) > 8 || Math.hypot(dx, dz) > 9 ? null : { s, d };
+}
+/** The height of the surface `S` at a place of the world, let down beside it to `ground(x, z)`; NaN farther off, and before and behind the line */
+export function surfaceHeightAt(S, x, z, ground) {
+  const { c } = S, q = locate(c, x, z);
+  if (!q || q.s <= 0 || q.s >= c.length) return NaN;
+  const edge = q.d < 0 ? along(c, c.right, q.s) : along(c, c.left, q.s), over = Math.abs(q.d) - edge;
+  if (over <= 0) return S.at(q.s, q.d);
+  const low = ground(x, z), high = S.at(q.s, Math.sign(q.d) * edge), foot = 0.3 + clamp((high - low) * 1.3, 0.5, 2.6);
+  return over < foot && high > low ? high + (low - high) * (over / foot) : NaN;
+}
+
 // --- Its surface -------------------------------------------------------------------------------------------------------------
 /** Arches along the line: every ~`every` m, each on level, straight trail nearby, the last at the finish: [{ i, x, z, tx, tz, s }] */
 export function archesOn(c, every, first = 60) {

@@ -1,3 +1,4 @@
+import { clipsFor } from './rink-lines.js';
 import { msg } from './messages.js';
 
 // js/rink-atmosphere.js
@@ -292,14 +293,18 @@ class HallVoice {
  *  gone with the run. horn(kind, k, out): the whistle, the buzzer and the goal horn (rinkSound). Silent while the sound is off */
 export class RinkAtmosphere {
   /** @param RinkAudio the class (js/rink-audio.js): handed in, so that the decisions above need no Web Audio */
-  constructor(run, { arena, mobile = false, horn, man, lang, translate, RinkAudio }) {
+  constructor(run, { arena, mobile = false, horn, man, lang, translate, RinkAudio, ClipVoice = null }) {
     Object.assign(this, { run, arena, horn, man, welcomed: false, beat: 0, beatAt: 0, singing: null, stingT: 0 });
     this.sound = new RinkAudio(run.audio, { hall: arena, mobile, blades: mobile ? 2 : arena ? 5 : 4 });
     this.ice = new IceMix(this.sound.blades);
     this.mood = new CrowdMood({ hall: arena });
     if (!arena) return void run.cleanups.push(() => this.dispose());
     this.voice = new HallVoice({ gong: () => this.sound.gong(), lang, translate, volume: () => 0.95 * (run.audio.audio?.master?.gain.value ?? 0), done: () => this.speaker.ended() });
-    this.speaker = new Announcer(this.voice);
+    // (recordings where there are any, js/rink-lines.js; the browser's voice for the rest)
+    this.clips = ClipVoice ? new ClipVoice({ sound: this.sound, lang, done: () => this.speaker.ended() }) : null;
+    this.speaker = new Announcer({
+      gong: () => this.sound.gong(), speak: (line) => !!this.clips?.speak(line) || this.voice.speak(line), stop: () => { this.clips?.stop(); this.voice.stop(); }
+    });
     // (the sound switched off, the page left, the game paused: all of them stop the context, and no frame may come any more)
     this.hold = () => { if (!run.audio?.live) this.speaker.clear(); };
     this.gone = () => { if (document.hidden) this.speaker.clear(); };
@@ -321,10 +326,11 @@ export class RinkAtmosphere {
       if (kind[0] === '!') this.horn(kind.slice(1), k, S.ice); else S.hit(kind, k, this.pan(e, g));
     }
     if (!this.arena) return;
-    this.speaker.say(speakerLine(e, g, this.man));
+    this.announce(e, g);
     // the organ, into a stoppage nobody speaks in
     if ((e.kind === 'whistle' || e.kind === 'faceoff') && this.stingT <= 0 && !this.speaker.busy && Math.random() < 0.6) { this.stingT = 16; S.organ(STINGS[Math.floor(Math.random() * STINGS.length)]); }
   }
+  announce(e, g) { const line = speakerLine(e, g, this.man); if (line) this.speaker.say({ ...line, clips: clipsFor(e, g, (i) => this.man(i)[0]) }); }
   /** The side it comes from: whose it is, or where the puck is */
   pan(e, g) { const p = g.players[e.on ?? e.by] || g.puck, w = this.way || 0; return panOf((p.x - g.puck.x * 0.7) * -Math.sin(w) + (p.y - g.puck.y * 0.7) * Math.cos(w)); }
 
@@ -334,13 +340,14 @@ export class RinkAtmosphere {
     this.way = way; this.stingT -= dt;
     const M = this.mood.step(dt, g), S = this.sound;
     if (!this.live) { M.fetch(); M.hush(); this.singing = null; if (this.heard) { this.heard = false; this.speaker?.clear(); } return; }
+    this.clips?.load();
     if (!this.heard) { this.heard = true; if (this.arena && !this.watched) { this.watched = true; S.ctx.addEventListener?.('statechange', this.hold); } }
     const ice = !replay && (phase === 'running' || phase === 'ready') ? this.ice.step(g, way) : null;
     S.frame(ice, M, !!this.speaker?.talking);
     for (const [name, k] of M.fetch()) S.play(name, k, { rate: 0.95 + 0.1 * Math.random(), pan: this.arena ? 0 : Math.random() * 1.2 - 0.6 });
     this.sing(S);
     if (!this.arena) return;
-    if (!this.welcomed && (phase === 'ready' || phase === 'running') && g.period === 1 && g.clock < 1) { this.welcomed = true; this.speaker.say(speakerLine({ kind: 'welcome' }, g, this.man)); }
+    if (!this.welcomed && (phase === 'ready' || phase === 'running') && g.period === 1 && g.clock < 1) { this.welcomed = true; this.announce({ kind: 'welcome' }, g); }
     this.speaker.tick(dt);
   }
   /** The chant's next eighths on the context's own clock, a quarter of a second ahead */
@@ -362,6 +369,7 @@ export class RinkAtmosphere {
   reset() { this.mood.reset(); this.speaker?.clear(); this.singing = null; this.welcomed = false; this.stingT = 6; }
   dispose() {
     this.speaker?.clear();
+    this.clips?.dispose();
     if (this.watched) this.run.audio.audio?.context?.removeEventListener?.('statechange', this.hold);
     this.sound.dispose();
   }

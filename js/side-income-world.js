@@ -1,3 +1,4 @@
+import { tally } from './play-stats.js';
 import * as THREE from 'three/webgpu';
 import { sin, time, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -138,6 +139,7 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
         if (Math.hypot(site.x - p.x, site.z - p.z) > reach || Math.abs((site.y ?? p.y) - p.y) > 2.5) continue;
         finds.take(site, gameClock.day);
         wallet?.earn(site.francs);
+        tally('crystal');
         flashFrancs?.(site.francs);
         say(crystalText(site.name, site.francs), null, 2600);
         return true;
@@ -397,6 +399,7 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
         if (event.type === 'paid' || event.type === 'left') people.leave(taxiCar);
         if (event.type === 'paid') {
           wallet?.earn(event.total);
+          tally('taxi');
           flashFrancs?.(event.total);
           say(paidText(event.total, event.tip));
         } else if (event.type === 'left') say(fareLostText());

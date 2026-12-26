@@ -1,3 +1,4 @@
+import { tally } from './play-stats.js';
 import * as THREE from 'three/webgpu';
 import { CarPool } from './mission-cars.js';
 import { CHASE, CITY, awayText, beforeGate, calmText, caughtSubText, caughtText, chaseText, createPursuit, fineFor, fineSubText, footText, holdText, lostSubText, lostText, runText, seenSubText, seenText, startSubText, startText } from './wef-pursuit.js';
@@ -134,6 +135,7 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
   }
 
   function caught({ gate, fine: most }) {
+    tally('arrest');
     const fine = fineFor(wallet.francs, { fine: most }), q = gate && beforeGate(gate), e = controllers.getActiveEntity();
     if (!gate) { e.speed = 0; e.vx = e.vz = 0; }
     busy = true;

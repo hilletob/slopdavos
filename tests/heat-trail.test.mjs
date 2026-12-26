@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createHeatTrail, heatGroup, heatCell, HEAT_CELL, HEAT_ORIGIN, HEAT_SIZE, HEAT_GROUPS, SEND_CELLS } from '../js/heat-trail.js';
+import { HEAT_MARKS, createHeatTrail, heatGroup, heatCell, HEAT_CELL, HEAT_ORIGIN, HEAT_SIZE, HEAT_GROUPS, SEND_CELLS } from '../js/heat-trail.js';
 import { createLiveBeacon, LIVE_KEY, LIVE_TOPIC } from '../js/live-beacon.js';
 import { TRAVEL_KINDS } from '../js/play-stats.js';
 
@@ -125,4 +125,13 @@ test('the live dot: under way every two seconds, standing every six, never when 
   target.document.hidden = true;
   beacon.tick('walk', { x: 500, z: 1 });
   assert.equal(sent.length, 2);
+});
+
+test('crashes and nights in the camper leave a mark in groups of their own', () => {
+  const trail = createHeatTrail(), [ix, iz] = heatCell(100, 200);
+  trail.mark('crash', { x: 100, z: 200 }); // (not signed in: nothing)
+  trail.start();
+  trail.mark('crash', { x: 100, z: 200 }); trail.mark('rollover', { x: 101, z: 200 }); trail.mark('camping', { x: 100, z: 200 }); trail.mark('drink', { x: 100, z: 200 });
+  assert.deepEqual(trail.take(), [HEAT_GROUPS.length, ix, iz, 2, HEAT_GROUPS.length + 1, ix, iz, 1]);
+  assert.equal(HEAT_GROUPS.length + HEAT_MARKS.length, 7, 'as the table takes them');
 });

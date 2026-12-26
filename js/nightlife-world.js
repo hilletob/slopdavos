@@ -1,3 +1,4 @@
+import { tally } from './play-stats.js';
 import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -109,6 +110,7 @@ export function buildNightlife({ scene, controllerManager: cm, cameraSystem, mis
   let sip = null, glasses = null, said = 0;
   function serve(place, item) {
     const was = tipsy.strength, o = order(item, wallet, tipsy), p = person();
+    if (!o.water) tally('drink');
     said++;
     say(o.water ? enoughText() : place.lines[said % place.lines.length](), o.water ? null : servedText(o), 5200);
     const dx = p.position.x - place.door.x, dz = p.position.z - place.door.z;

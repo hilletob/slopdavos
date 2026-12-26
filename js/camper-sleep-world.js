@@ -1,3 +1,4 @@
+import { tally } from './play-stats.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted } from './missions-props.js';
@@ -97,6 +98,7 @@ export function buildCamperSleep({ scene, controllerManager: cm, missions, mapSy
     cm.lightsOut = false;
     if (s) applyClock(true);
     want = 0;
+    if (type === 'morning') tally('camping');
     if (type === 'morning') say(morningText(), morningSubText(s.site, s.paid), 3600);
     actions.notify();
   }
@@ -104,6 +106,7 @@ export function buildCamperSleep({ scene, controllerManager: cm, missions, mapSy
     const fine = campingFine(wallet.francs), time = formatClock(clock.total);
     paidUntil = fastForwardTarget('morning', clock.total);
     wake('found');
+    tally('camping-fined');
     want = 1; // (the roof stays up until they have had their say)
     if (fine) wallet.spend(fine);
     found = { t: 0, car: pursuit.visit(by), fine, time };

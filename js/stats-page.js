@@ -1,7 +1,7 @@
 import { SUPABASE_KEY, SUPABASE_URL } from './account-config.js';
 import { MISSION_NAMES } from './mission-names.js';
 import { KEYS } from './storage-keys.js';
-import { HOMES, TRAVEL, byTravel, dayLine, fold, reach, resultText } from './stats-data.js';
+import { HOMES, TRAVEL, byTravel, dayLine, deeds, fold, reach, resultText } from './stats-data.js';
 
 // js/stats-page.js — statistik.html: the numbers of all the players together (supabase/migrations/*_stats_page.sql; before
 // that is applied the fewer of *_global_stats.sql, the parts that lack theirs stay away) and the leaderboards. What a
@@ -77,6 +77,11 @@ const PARTS = {
     bars($('#travel-bars'), rows.map((r) => ({ name: name(r.kind), value: r.value, text: unit(r.value) })));
     $('#travel-table tbody').replaceChildren(...all.map((t) => el('tr', '', el('th', '', name(t.kind)), el('td', 'num', fmt(t.km, 1)), el('td', 'num', fmt(t.hours, 1)), el('td', 'num', t.hours >= 0.05 ? fmt(t.km / t.hours) : '–'))));
     return true;
+  },
+  deeds(part, s) {
+    const rows = deeds(s, lang);
+    $('.deeds', part).replaceChildren(...rows.map((r) => el('li', '', el('b', '', fmt(r.value)), el('span', '', r.text))));
+    return rows.length > 0;
   },
   records(part, s) {
     const rows = (s.records || []).map((r) => ({ ...r, m: byBoard.get(r.board) })).filter((r) => r.m);

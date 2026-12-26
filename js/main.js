@@ -21,6 +21,7 @@ import { buildCrossCountry } from './cross-country.js';
 import { createSkiBodies, roadBodies } from './ski-avoid.js';
 import { buildSkiTheft } from './ski-theft.js';
 import { buildWinterHikes } from './winter-hikes.js';
+import { buildFlowTrail } from './flow-trail-world.js';
 import { buildWinterHikers } from './winter-hikers.js';
 import { buildGolf } from './golf.js';
 import { buildHelipad } from './helipad.js';
@@ -330,7 +331,7 @@ import { buildCamperSleep } from './camper-sleep-world.js';
 import { buildNightlife } from './nightlife-world.js';
 import { buildCasino } from './casino-world.js';
 import { buildStory } from './story-world.js';
-import { createPlayStats, travelKind } from './play-stats.js';
+import { createPlayStats, setOnTally, travelKind } from './play-stats.js';
 import { createHeatTrail } from './heat-trail.js';
 import { createLiveBeacon, liveEnabled, setLiveEnabled } from './live-beacon.js';
 import { buildFreeFlight } from './paraglide-free.js';
@@ -1667,6 +1668,7 @@ async function initApp() {
   // The free flight (js/paraglide-free.js): with the paragliding licence, P on a slope takes the wing off the back
   const freeFlight = buildFreeFlight({ scene, controllerManager, cameraSystem, touchControls, actions, missions, progress: globalThis.__slopdavosProgress, audio: audioSystem, mapSystem, weather: () => weatherNow });
   // Skiers, snowboarders and cross-country skiers robbed of what they stand on (js/ski-theft.js): F, then away on it
+  const flowTrail = buildFlowTrail({ scene, controllerManager, cameraSystem, missions, actions, audio: audioSystem });
   const skiTheft = buildSkiTheft({ scene, controllerManager, actions, missions, gta, audio: audioSystem, winterSports, crossCountry, setVehiclePanel });
   // The other paragliders over the valley, by day in fair weather (not on phones: a draw and two shader modules for a few pixels)
   const skyGliders = QUALITY.mobile ? null : buildSkyGliders(scene, { weather: () => weatherNow });
@@ -1728,6 +1730,7 @@ async function initApp() {
   // (not from the development server, where it is no player's game: ?live switches it on there for a check)
   const publicTrail = !/^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(location.hostname) || /[?&]live\b/.test(location.search);
   const heatTrail = createHeatTrail();
+  setOnTally((key, at) => heatTrail.mark(key, at));
   const liveBeacon = createLiveBeacon();
   const liveButton = document.getElementById('btn-live'), liveState = document.getElementById('live-state');
   const updateLiveButton = () => {
@@ -1775,8 +1778,8 @@ async function initApp() {
     drawLess(change);
   }
   const travelNow = () => travelKind({
-    mode: controllerManager.activeMode === 'lift' ? 'rhb' : controllerManager.activeMode, // (the statistics count a lift as riding along)
-    passenger: !!controllerManager.rhbPassenger || controllerManager.activeMode === 'lift',
+    mode: controllerManager.activeMode,
+    passenger: !!controllerManager.rhbPassenger,
     body: gta?.takeover?.body,
     mission: missions.run?.def,
     // (a horn sledge mounted in a mission's middle, js/missions-sledge.js: the Fondue Night is on foot until its ride)
@@ -1946,6 +1949,7 @@ async function initApp() {
     // (and the ear, for the same reason: it is where the picture is taken, not with the player waiting at the roadside)
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
+    flowTrail.update(dt, cameraSystem.camera); // the Chüggelibahn's walls and jumps, and the ride down them
     skiTheft.update(dt, cameraSystem.camera); // on somebody's skis: the snow off them, and off they come when a mission starts
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD
     skyGliders?.update(dt, cameraSystem.camera);

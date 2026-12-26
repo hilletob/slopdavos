@@ -49,7 +49,9 @@ function snowTexture() {
 export const EARTH = { texture: earthTexture, on: [0.5, 0.37, 0.25], rim: [0.42, 0.33, 0.21], bank: [0.2, 0.25, 0.1], rough: 0.96, dust: [0.62, 0.5, 0.36] };
 export const SNOW = { texture: snowTexture, on: [0.9, 0.93, 0.97], rim: [0.7, 0.78, 0.9], bank: [0.86, 0.9, 0.96], rough: 0.9, dust: [0.95, 0.97, 1] };
 /** The line's meshes: the grid's columns, and on either side the bank down into the slope */
-export function buildSurface(run, S, look = EARTH) {
+export function buildSurface(run, S, look = EARTH) { for (const m of surfacePieces(S, look)) run.group.add(m); }
+/** One after the other */
+export function* surfacePieces(S, look = EARTH) {
   const { c, y, cols } = S, W = cols + 4, ON = look.on, RIM = look.rim, GRASS = look.bank;
   const mat = new THREE.MeshStandardNodeMaterial({ map: look.texture(), vertexColors: true, roughness: look.rough, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   for (let from = 0; from < c.n - 1; from += PIECE) {
@@ -77,7 +79,7 @@ export function buildSurface(run, S, look = EARTH) {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.name = 'FlowLine'; m.receiveShadow = true;
-    run.group.add(m);
+    yield m;
   }
 }
 /** The lips: planks up to the edge, their two sides, a flag at each corner */

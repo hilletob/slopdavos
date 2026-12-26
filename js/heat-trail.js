@@ -12,6 +12,9 @@ export const HEAT_ORIGIN = [WORLD_BOUNDS[0], WORLD_BOUNDS[1]];
 export const HEAT_SIZE = [Math.ceil((WORLD_BOUNDS[2] - WORLD_BOUNDS[0]) / HEAT_CELL), Math.ceil((WORLD_BOUNDS[3] - WORLD_BOUNDS[1]) / HEAT_CELL)];
 /** The groups, by their index on the wire and in the table */
 export const HEAT_GROUPS = ['foot', 'wheels', 'snow', 'air', 'rail'];
+/** Beside the trails, single places: where it crashed, where a night was spent in the camper (the groups after HEAT_GROUPS', shown only when asked for) */
+export const HEAT_MARKS = ['crash', 'night'];
+const MARK_OF = { crash: 'crash', rollover: 'crash', camping: 'night', 'camping-fined': 'night' }; // (js/play-stats.js COUNTS)
 export const SEND_CELLS = 2000; // (cells a call: heat_add takes no more)
 const JUMP = 150; // m in one frame: a teleport, not travel (as js/play-stats.js)
 const MAX_CELLS = 6000; // (kept while the network is away; the trail beyond is dropped)
@@ -22,7 +25,7 @@ const GROUP_OF = {
   skateboard: 1, toboggan: 1,
   ski: 2, snowboard: 2, 'xc-ski': 2, sledge: 2, snowshoe: 2, snowcat: 2, skates: 2,
   helicopter: 3, paraglider: 3,
-  'train-driver': 4, 'train-passenger': 4
+  'train-driver': 4, 'train-passenger': 4, lift: 4
 };
 
 /** The group (index into HEAT_GROUPS) of a way of travel (js/play-stats.js TRAVEL_KINDS) */
@@ -58,6 +61,11 @@ export function createHeatTrail({ max = MAX_CELLS } = {}) {
       const moved = last && key !== last.key && Math.hypot(position.x - last.x, position.z - last.z) < JUMP;
       if (moved) add(key, 1);
       last = { key, x: position.x, z: position.z };
+    },
+    /** Something of js/play-stats.js COUNTS happened at { x, z }: those of HEAT_MARKS leave a mark */
+    mark(what, position) {
+      const g = HEAT_MARKS.indexOf(MARK_OF[what]), cell = on && g >= 0 && position ? heatCell(position.x, position.z) : null;
+      if (cell) add(keyOf(HEAT_GROUPS.length + g, cell[0], cell[1]), 1);
     },
     /** Up to `limit` cells off the trail, as heat_add takes them: [g, ix, iz, n, …] */
     take(limit = SEND_CELLS) {

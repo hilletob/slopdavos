@@ -1,3 +1,4 @@
+import { tally } from './play-stats.js';
 import * as THREE from 'three/webgpu';
 import {
   BODY_SPECS, LAMPS_OUT, OWN_PLATE, buildCarGeometry, createLoftedCarMaterial, buildLightbarGeometry, createLightbarMaterial, setLightbar, buildSteerableWheelGeo
@@ -444,6 +445,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     if (a.hailing) { dropHail(); return; }
     if (hail && hail.bus !== a.ref) dropHail();
     hail = null;
+    if (a.source !== 'garage') tally('taken');
     if (a.source === 'bike') {
       const v = a.ref, yaw = (v.yaw || 0) + (v.yawOffset || 0);
       releaseVehicle(v); // (back to the pool: it rides on elsewhere, out of sight)

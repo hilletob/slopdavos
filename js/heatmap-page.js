@@ -1,8 +1,8 @@
 import { SUPABASE_URL, SUPABASE_KEY, SUPABASE_SDK } from './account-config.js';
-import { HEAT_CELL, HEAT_ORIGIN, HEAT_SIZE, HEAT_GROUPS } from './heat-trail.js';
+import { HEAT_CELL, HEAT_ORIGIN, HEAT_SIZE, HEAT_GROUPS, HEAT_MARKS } from './heat-trail.js';
 import { LIVE_TOPIC, LIVE_EVENT } from './live-beacon.js';
 import { createView, drawGround, drawLabels, scaleBar } from './heatmap-map.js';
-import { GROUP_COLOURS, paintHeat as paintCells, fetchHeat, receiveDot, expireDots, drawDots as paintDots } from './heat-view.js';
+import { GROUP_COLOURS, MARK_COLOURS, paintHeat as paintCells, fetchHeat, receiveDot, expireDots, drawDots as paintDots } from './heat-view.js';
 import { KEYS } from './storage-keys.js';
 
 // js/heatmap-page.js
@@ -36,8 +36,8 @@ try { lang = (localStorage.getItem(LANG_KEY) || navigator.language || 'de').toLo
 
 // ---- the heat -------------------------------------------------------------------------------------------------------
 const [W, H] = HEAT_SIZE;
-const counts = HEAT_GROUPS.map(() => new Float64Array(W * H));
-const shown = new Set(HEAT_GROUPS.map((_, g) => g)); // (the groups switched on)
+const counts = [...HEAT_GROUPS, ...HEAT_MARKS].map(() => new Float64Array(W * H));
+const shown = new Set(HEAT_GROUPS.map((_, g) => g)); // (the groups switched on; the marks one asks for)
 const heatCanvas = document.createElement('canvas');
 heatCanvas.width = W;
 heatCanvas.height = H;
@@ -169,7 +169,7 @@ for (const b of document.querySelectorAll('[data-set-lang]')) b.addEventListener
 // (the groups: each a switch, in its dots' colour)
 for (const b of document.querySelectorAll('[data-group]')) {
   const g = Number(b.dataset.group);
-  b.style.setProperty('--dot', GROUP_COLOURS[g]);
+  b.style.setProperty('--dot', GROUP_COLOURS[g] || MARK_COLOURS[g - HEAT_GROUPS.length]);
   b.addEventListener('click', () => {
     if (shown.has(g)) shown.delete(g); else shown.add(g);
     b.setAttribute('aria-pressed', String(shown.has(g)));

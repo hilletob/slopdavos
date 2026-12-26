@@ -40,10 +40,8 @@ const mtb = {
     cm.groundPatch = plane;
     run.cleanups.push(() => {
       if (cm.groundPatch === plane) cm.groundPatch = null;
-      Object.assign(bike, { driver: null, coasting: false, leanAngle: 0, speed: 0 });
-      bike.leanPivot.rotation.z = 0;
-      if (bike.contactShadow) { bike.contactShadow.visible = true; bike.contactShadow.rotation.z = 0; }
-      if (bike.bikeFrame && w.lean0 !== undefined) bike.bikeFrame.lean = w.lean0;
+      Object.assign(bike, { driver: null, speed: 0 });
+      seatBike(bike, w.lean0);
       bike.position.y = groundHeight(bike.position.x, bike.position.z);
       cm.setBikeKind?.('ebike'); // (back on one's own)
     });
@@ -123,7 +121,7 @@ const mtb = {
       else if (e.quality === 'hard') hudSay('Hard landing', 'warn', 1.1);
       else if (e.time > 0.7) hudSay(msg('{t} s in the air', '{t} s in der Luft', text), 'ok', 1);
     } else if (e.kind === 'grass') { hudSay('Over the edge!', 'warn', 1); rasp(run); dust(run, flowCourse(), r, 8); }
-    else if (e.kind === 'crash') { hudSay(msg('Crash! +{s} s', 'Sturz! +{s} s', { s: MTB_CRASH_MS / 1000 }), 'bad', 2); run.audio?.thump?.(0.8); rasp(run, 0.6); dust(run, flowCourse(), r, 26); }
+    else if (e.kind === 'crash') { hudSay(run.free ? 'Crash!' : msg('Crash! +{s} s', 'Sturz! +{s} s', { s: MTB_CRASH_MS / 1000 }), 'bad', 2); run.audio?.thump?.(0.8); rasp(run, 0.6); dust(run, flowCourse(), r, 26); }
     else if (e.kind === 'rail' && e.g > 1.2 && r.flow > 0.4) blip(run, 'good');
   },
   update(run, ctx, dt) {
@@ -147,3 +145,14 @@ const mtb = {
   }
 };
 export const BIKE_FEATURES = { mtb };
+
+// --- The same trail in the open world (js/flow-trail-world.js) --------------------------------------------------------------------
+export const rideTrail = mtb.drive;
+export const followTrail = (run, camera, dt) => followLine(run.mtb, run.state.ride, camera, dt);
+/** The bike as it was before the trail had it */
+export function seatBike(bike, lean) {
+  Object.assign(bike, { coasting: false, leanAngle: 0, gaze: 0 });
+  bike.leanPivot.rotation.z = 0;
+  if (bike.contactShadow) { bike.contactShadow.visible = true; bike.contactShadow.rotation.z = 0; }
+  if (bike.bikeFrame && lean !== undefined) bike.bikeFrame.lean = lean;
+}

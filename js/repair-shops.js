@@ -1,3 +1,4 @@
+import { tally } from './play-stats.js';
 import { SHOPS_DATA } from './shops-data.js';
 import { msg } from './messages.js';
 import { francsText } from './economy.js';
@@ -47,7 +48,9 @@ export function shopAt(shops, x, z, reach = REPAIR_REACH) {
 /** Pays for a repair out of `wallet` (js/economy.js): 'free' | 'paid' | 'poor' */
 export function payRepair(wallet, price) {
   if (!(price > 0)) return 'free';
-  return wallet?.spend?.(price) ? 'paid' : 'poor';
+  if (!wallet?.spend?.(price)) return 'poor';
+  tally('repairs', price);
+  return 'paid';
 }
 
 export const repairText = (price) => (price > 0 ? msg('Repair · {fr}', 'Reparieren · {fr}', { fr: francsText(price) }) : msg('Repair · free', 'Reparieren · gratis'));

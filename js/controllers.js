@@ -302,6 +302,7 @@ class ThirdPersonControllerManager {
     // A mission's floor over water (js/missions-rink.js: the Seehof Seeli frozen): (x, z) => its height, or NaN where there
     // is none. Where it answers, the water does not stop anyone and the ground is that height; null: none
     this.groundPatch = null;
+    this.trailGround = null; // (the same for the built bike trail in the open world, js/flow-trail-world.js: NaN beside it)
     this._modeListeners = new Set();
 
     this.keys = {
@@ -1562,6 +1563,7 @@ class ThirdPersonControllerManager {
   // The surface under a wheel (the slope a vehicle leans by): a mission's floor over the water, else the terrain's
   slopeHeight(x, z, y) {
     if (this.groundPatch) { const g = this.groundPatch(x, z); if (Number.isFinite(g)) return g; }
+    if (this.trailGround) { const g = this.trailGround(x, z); if (Number.isFinite(g)) return g; }
     return surfaceHeight(x, z, y);
   }
 
@@ -1578,6 +1580,7 @@ class ThirdPersonControllerManager {
   // height, so that streets under the Hardbrücke stay under it), on the sidewalk or on the roadway laid over it.
   getGroundHeight(x, z, mode = 'person', nearY) {
     if (this.groundPatch) { const y = this.groundPatch(x, z); if (Number.isFinite(y)) return y; }
+    if (this.trailGround && mode !== 'helicopter') { const y = this.trailGround(x, z); if (Number.isFinite(y)) return y; }
     // (up on the raised sidewalks along the streets, js/city-grid.js)
     return surfaceHeight(x, z, nearY) + Math.max(this.isPointOnSidewalk(x, z) ? SIDEWALK_TOP : ROAD_TOP, sidewalkRise(x, z));
   }

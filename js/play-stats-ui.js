@@ -1,4 +1,4 @@
-import { currentStats, totals, TRAVEL_KINDS } from './play-stats.js';
+import { COUNTS, currentStats, totals, TRAVEL_KINDS } from './play-stats.js';
 import { el } from './dom.js';
 
 // js/play-stats-ui.js
@@ -31,6 +31,14 @@ export function travelLines(sum) {
   }));
 }
 
+/** What else happened (COUNTS), those that did: [{ key, label, value }] */
+export function countLines(sum) {
+  const n = (v) => Math.round(v).toLocaleString('de-CH');
+  return Object.entries(COUNTS).filter(([key]) => sum.counts?.[key] > 0).map(([key, { label, unit }]) => ({
+    key, label, value: unit === 'chf' ? `CHF ${n(sum.counts[key])}` : unit === 'm' ? `${n(sum.counts[key])} m` : n(sum.counts[key])
+  }));
+}
+
 export const closePlayStats = () => document.getElementById(OVERLAY_ID)?.remove();
 
 export function openPlayStats({ signedIn = false } = {}) {
@@ -59,6 +67,9 @@ export function openPlayStats({ signedIn = false } = {}) {
     list.append(li);
   }
 
+  const deeds = countLines(sum), others = el('dl', 'play-stats-facts play-stats-counts');
+  for (const d of deeds) others.append(el('dt', null, d.label), el('dd', null, d.value));
+
   const close = el('button', 'mission-btn mission-btn-secondary', 'Close');
   close.type = 'button';
   const onKey = (e) => {
@@ -76,6 +87,7 @@ export function openPlayStats({ signedIn = false } = {}) {
     facts,
     el('h3', 'mission-board-title', 'How you get about'),
     lines.length ? list : el('p', 'mission-dialog-note', 'Nothing yet: get going.'),
+    ...(deeds.length ? [el('h3', 'mission-board-title', 'What else happened'), others] : []),
     el('p', 'mission-board-note', signedIn ? 'All your devices together. Only time with you at the game counts.' : 'This device only. Sign in to keep it with your account. Only time with you at the game counts.'),
     close
   );

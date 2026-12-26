@@ -4,7 +4,7 @@ import test from 'node:test';
 import { existsSync } from 'node:fs';
 import { missionNames, source } from '../tools/build-mission-names.mjs';
 import { MISSION_NAMES } from '../js/mission-names.js';
-import { HOMES, PLACES, TRAVEL, byTravel, clock, dayLine, fold, reach, resultText } from '../js/stats-data.js';
+import { DEED_KEYS, deeds, HOMES, PLACES, TRAVEL, byTravel, clock, dayLine, fold, reach, resultText } from '../js/stats-data.js';
 
 // tests/stats-page.test.mjs
 // The statistics page (statistik.html, js/stats-page.js): what it knows without the network.
@@ -70,4 +70,13 @@ test('the database hands out counts and pseudonyms, to everybody, and nothing el
   assert.doesNotMatch(sql.replace(/^--.*$/gm, ''), /email|auth\.users|'user_id'/);
   const page = read('js/stats-page.js');
   for (const key of ['missions', 'records', 'homes', 'days', 'earned', 'exploredKm2']) { assert.match(sql, new RegExp(`'${key}'`)); assert.match(page, new RegExp(`\\.${key}\\b`)); }
+});
+
+test('what else happened: every count of the game has its words, one is one', async () => {
+  const { COUNTS, TRAVEL_KINDS } = await import('../js/play-stats.js');
+  assert.deepEqual([...DEED_KEYS].sort(), Object.keys(COUNTS).sort());
+  assert.deepEqual(Object.keys(TRAVEL.de).sort(), Object.keys(TRAVEL_KINDS).sort());
+  const rows = deeds({ travel: [{ kind: 'ski', km: 12.4 }, { kind: 'snowboard', km: 3 }, { kind: 'lift', km: 0.2 }], counts: { camping: 1, crash: 7 } }, 'de');
+  assert.deepEqual(rows.map((r) => [r.value, r.text]), [[15, 'Kilometer auf Ski und Brett'], [1, 'Nacht im Camper'], [7, 'Unfälle']]);
+  assert.deepEqual(deeds({}, 'en'), []);
 });
