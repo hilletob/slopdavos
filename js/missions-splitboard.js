@@ -636,7 +636,7 @@ function checkTransceivers(run, c, hold, dt) {
   const x = me.x + dx / L * far, z = me.z + dz / L * far, v = Math.hypot(x - P.x, z - P.z) / Math.max(dt, 1e-3);
   Object.assign(P, { x, z, speed: Math.min(6, v) });
   const d = reading(c);
-  if (c.mode === 'off') s.lvs.hide();
+  if (c.mode === 'off') s.lvs.show(c.going ? msg('Self-test', 'Selbsttest') : msg('Transceiver off', 'LVS aus'), null, null);
   else s.lvs.show(c.mode === 'send' ? msg('Send', 'Senden') : msg('Search', 'Suchen'), d, d === null ? null : Math.atan2(x - s.person.position.x, z - s.person.position.z) - s.person.heading, c.battery);
   // (his on search hears yours, then yours hears his: the beeps quicker the nearer, as a real one)
   s.beepT -= dt;
@@ -668,7 +668,7 @@ function nameTag(name) {
 
 /** The transceiver's display, a line at the top (beside the two of them, not over them): the arrow, the mode, the distance */
 const CSS = `
-.lvs { display: flex; align-items: center; gap: 12px; }
+.lvs { display: flex; align-items: center; gap: 12px; pointer-events: auto; cursor: pointer; }
 .lvs > i { flex: none; width: 34px; font-size: 27px; font-style: normal; line-height: 34px; text-align: center; color: var(--taxi); }
 .lvs > span { font-size: var(--t-3); font-weight: 650; }
 .lvs > b { font-size: var(--t-1); font-weight: 600; color: var(--text-2); }
@@ -678,6 +678,7 @@ function buildTransceiver(run) {
   styleOnce('lvs-css', CSS);
   const root = hudPanel(run, 'top', 'panel', 'lvs'), arrow = el('i', null, '·'), mode = el('span'), dist = el('strong'), battery = el('b');
   root.append(arrow, mode, battery, dist);
+  root.addEventListener('pointerdown', (e) => { if (run.split?.stage !== 'check') return; e.preventDefault(); e.stopPropagation(); run.split.pressed = 3; });
   root.hidden = true;
   return {
     /** `m` the mode, `d` the distance (null: no signal), `angle` where to, `charge` the battery in % (null: not shown) */
@@ -780,6 +781,8 @@ const splitboard = {
   key(run, e) {
     const s = run.split;
     if (s.stage === 'check' && e.code === 'KeyE' && live(run)) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) s.ask = true; return; }
+    if (s.stage === 'check' && e.code === 'Space' && live(run) && !e.repeat) s.pressed = 3; // (however short: between two frames `keys.up` never shows it)
+    if (s.stage === 'check' && e.code === 'Enter' && live(run)) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) s.pressed = 3; return; }
     if (s.stage !== 'skin' || !live(run) || run.state?.lapse) return;
     if (e.key === 'Shift') s.pushKey = true;
     else if (e.code === 'KeyE') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) changeOver(run); }
@@ -796,7 +799,7 @@ const splitboard = {
     Object.assign(s.partner, { x: spot.x, z: spot.z, heading: st.heading });
     s.retoYaw = Math.atan2(s.skinner.x - spot.x, s.skinner.z - spot.z);
     s.mate = null; s.said = { up: 0, down: 0, at: {} }; s.push = s.pushKey = s.pushTouch = false; s.kickYaw = null; s.t = 0;
-    s.speech.clear(); s.ask = false; s.checkWord = null;
+    s.speech.clear(); s.ask = false; s.pressed = 0; s.checkWord = null;
     s.lapse = null; s.clock.reset();
     for (const k of ['crown', 'debris']) if (s[k]) { s[k].removeFromParent(); s[k].geometry.dispose(); s[k] = null; }
     s.lvs.hide();
@@ -847,7 +850,8 @@ const splitboard = {
     if (now !== s.stage) enterStage(run, now, cm);
     s.bar.show(now === 'skin' && live(run));
     if (!st || !live(run)) return;
-    const hold = !!cm.keys.up;
+    const hold = !!cm.keys.up || s.pressed > 0; // (or a click on the device, or Enter)
+    if (s.pressed > 0) s.pressed--;
     const P = s.partner;
     if (now === 'check' && !st.check.done) {
       checkTransceivers(run, st.check, hold, dt);

@@ -11,7 +11,7 @@ import { msg } from './messages.js';
 // device is not right (still on searching, or its battery flat): then he stands before you and the display stays empty.
 
 export const LVS = {
-  on: 1.1, stow: 0.8, // s held: the switch with the self-test; away under the jacket
+  on: 1.1, stow: 0.6, // s it takes once pressed: the self-test; away under the jacket
   from: 14, quickFrom: 6, near: 0.7, ok: 1, // m: where he starts, where he stops, under what the reading counts
   pace: 2.6, back: 4.5, // m/s
   faults: 0.45, // how often something is wrong with his
@@ -23,7 +23,7 @@ const FULL = ['on', 'phone', 'send', 'switch', 'receive', 'stow'], QUICK = ['on'
 export function createCheck({ quick = false, rand = Math.random } = {}) {
   const wrong = rand() < LVS.faults ? (rand() < 0.5 ? 'mode' : 'battery') : null;
   return {
-    steps: quick ? QUICK : FULL, step: 0, t: 0, done: false, quick, held: false, mode: 'off', battery: 72 + Math.floor(rand() * 27),
+    steps: quick ? QUICK : FULL, step: 0, t: 0, done: false, quick, held: false, going: false, mode: 'off', battery: 72 + Math.floor(rand() * 27),
     mate: { d: quick ? LVS.quickFrom : LVS.from, fault: wrong, battery: wrong === 'battery' ? 6 + Math.floor(rand() * 9) : 55 + Math.floor(rand() * 40) }, mistakes: 0, empty: 0, events: []
   };
 }
@@ -31,24 +31,25 @@ export const stepOf = (c) => (c.done ? null : c.steps[c.step]);
 /** What the device in the hand reads (m), or null: nothing to hear */
 export const reading = (c) => (c.mode === 'search' && !c.mate.fault ? c.mate.d : null);
 /** How far through it all, 0-1 */
-export const checkShare = (c) => (c.done ? 1 : c.step / c.steps.length);
+export const checkShare = (c) => (c.done ? 1 : (c.step + (c.going ? Math.min(1, c.t / LVS[stepOf(c)]) : 0)) / c.steps.length);
 
 const say = (c, kind, more) => c.events.push({ kind, ...more });
 function next(c) {
-  c.step++; c.t = 0;
+  c.step++; c.t = 0; c.going = false;
   if (c.step >= c.steps.length) { c.done = true; say(c, 'done'); return; }
   const id = stepOf(c);
   if (id === 'send') c.mate.d = LVS.from;
   if (id === 'receive') { c.mode = 'search'; c.away = !c.quick; c.far = c.quick ? LVS.quickFrom : LVS.from; if (c.quick) c.mate.d = c.far; }
 }
-/** One step. `hold`: Space, `ask`: E pressed just now (have a look at his device) */
+/** One step. `hold`: Space (a short press does), `ask`: E pressed just now (have a look at his device) */
 export function stepCheck(c, { hold = false, ask = false } = {}, dt) {
   if (c.done) return c;
   const tap = hold && !c.held, M = c.mate, id = stepOf(c);
   c.held = hold;
   const comes = () => { M.d = Math.max(LVS.near, M.d - LVS.pace * dt); };
   if (id === 'on' || id === 'stow') {
-    c.t = hold ? c.t + dt : Math.max(0, c.t - 2 * dt);
+    if (tap) c.going = true; // (from here it runs by itself)
+    if (c.going) c.t += dt;
     if (id === 'stow') { c.mode = 'send'; M.d = Math.min(3.5, M.d + LVS.back * dt); }
     if (c.t >= LVS[id]) { if (id === 'on') { c.mode = 'send'; say(c, 'on', { battery: c.battery }); } next(c); }
   } else if (id === 'phone') {
@@ -81,7 +82,7 @@ const n1 = (d) => d.toFixed(1);
 /** What to do now: { text, hint, button (the big touch button's word, null: only watch) } */
 export function checkWords(c, who) {
   switch (stepOf(c)) {
-    case 'on': return { text: msg('Switch on your transceiver', 'Schalte dein LVS ein'), hint: msg('Hold Space: self-test and battery', 'Leertaste halten: Selbsttest und Akku'), button: msg('Switch on', 'Einschalten') };
+    case 'on': return { text: c.going ? msg('Self-test running …', 'Selbsttest läuft …') : msg('Switch on your transceiver', 'Schalte dein LVS ein'), hint: c.going ? null : msg('Space: self-test and battery', 'Leertaste: Selbsttest und Akku'), button: msg('Switch on', 'Einschalten') };
     case 'phone': return { text: msg('Phone away from the device: 20 cm at least', 'Handy weg vom Gerät: mindestens 20 cm'), hint: msg('Space: into the trouser pocket', 'Leertaste: in die Hosentasche'), button: msg('Phone away', 'Handy weg') };
     case 'send': return { text: msg('You send, {who} searches and comes towards you', 'Du sendest, {who} sucht und kommt auf dich zu', { who }), hint: null, button: null };
     case 'switch': return { text: msg('Now the other way round: switch to search', 'Jetzt umgekehrt: Schalte auf Suchen'), hint: msg('Space: search', 'Leertaste: Suchen'), button: msg('Search', 'Suchen') };
@@ -89,7 +90,7 @@ export function checkWords(c, who) {
       text: c.empty > 1.2 ? msg('{who} stands before you, and you hear nothing', '{who} steht vor dir, und du hörst nichts', { who }) : msg('{who} sends and comes: confirm under 1 m', '{who} sendet und kommt: Bestätige unter 1 m', { who }),
       hint: c.empty > 1.2 ? msg('E: have a look at his device', 'E: Schau dir das Gerät an') : msg('Space: heard · E: look at the other device', 'Leertaste: gehört · E: anderes Gerät ansehen'), button: msg('Heard', 'Gehört')
     };
-    case 'stow': return { text: msg('Back to sending, and under the jacket', 'Zurück auf Senden und unter die Jacke'), hint: msg('Hold Space', 'Leertaste halten'), button: msg('Stow', 'Verstauen') };
+    case 'stow': return { text: msg('Back to sending, and under the jacket', 'Zurück auf Senden und unter die Jacke'), hint: msg('Space: done', 'Leertaste: fertig'), button: msg('Stow', 'Verstauen') };
     default: return { text: msg('Both are sending', 'Beide senden'), hint: null, button: null };
   }
 }

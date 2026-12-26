@@ -9,7 +9,7 @@ export function careful(c, dt = DT, most = 90) {
   let t = 0;
   for (; !c.done && t < most; t += dt) {
     const id = stepOf(c), d = reading(c), press = Math.floor(t * 4) % 2 === 0;
-    stepCheck(c, { hold: id === 'on' || id === 'stow' ? true : id === 'receive' ? d !== null && d < LVS.ok && press : press, ask: id === 'receive' && c.empty > 1 && press }, dt);
+    stepCheck(c, { hold: id === 'receive' ? d !== null && d < LVS.ok && press : press, ask: id === 'receive' && c.empty > 1 && press }, dt);
   }
   return t;
 }
@@ -37,11 +37,27 @@ test('a fault of his is found by looking, not by pressing on', () => {
 });
 test('too far away it does not count', () => {
   const c = createCheck({ quick: true, rand: rolls(0.9) });
-  for (let i = 0; i < 80; i++) stepCheck(c, { hold: true }, DT);
+  for (let i = 0; i < 80; i++) stepCheck(c, { hold: i < 4 }, DT);
   assert.equal(stepOf(c), 'receive');
   stepCheck(c, {}, DT); c.events.length = 0; stepCheck(c, { hold: true }, DT);
   assert.equal(c.events[0].kind, 'early'); assert.equal(stepOf(c), 'receive');
   assert.match(String(checkSaid(c.events[0], 'Reto').text), /m: wait/);
+});
+test('a short press is enough to switch it on and to put it away, and one sees that it runs', () => {
+  const c = createCheck({ quick: true, rand: rolls(0.9) }), press = () => { stepCheck(c, { hold: true }, DT); stepCheck(c, {}, DT); };
+  for (let i = 0; i < 300; i++) stepCheck(c, {}, DT);
+  assert.equal(stepOf(c), 'on', 'not by itself');
+  const before = checkShare(c); press();
+  for (let i = 0; i < 30; i++) stepCheck(c, {}, DT);
+  assert.ok(checkShare(c) > before + 0.1); assert.match(String(checkWords(c, 'Reto').text), /running/); assert.equal(stepOf(c), 'on');
+  for (let i = 0; i < 60; i++) stepCheck(c, {}, DT);
+  assert.equal(stepOf(c), 'receive');
+  c.step = c.steps.indexOf('stow'); c.held = true; // (Space still down from the reading confirmed)
+  for (let i = 0; i < 90; i++) stepCheck(c, { hold: true }, DT);
+  assert.ok(!c.done, 'the same press does not put it away');
+  stepCheck(c, {}, DT); press();
+  for (let i = 0; i < 60; i++) stepCheck(c, {}, DT);
+  assert.ok(c.done && c.mode === 'send');
 });
 test('every step says what to do', () => {
   const c = createCheck({ rand: rolls(0.9) });
