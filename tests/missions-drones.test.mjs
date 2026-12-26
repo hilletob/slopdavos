@@ -4,7 +4,7 @@ import './helpers/dom-stub.mjs';
 import { BOTS, play } from './helpers/drone-bots.mjs';
 import { FIGURES, Fleet, PROGRAMME, assign, fieldPlaces, figurePoints, onProgramme } from '../js/drone-show-data.js';
 import { inK, onEdge } from '../js/kraftwerk-signal.js';
-import { ACCENTS, DRONES_MISSION, END, FINALE, SHOW, barTime, bend, createShow, flash, freshness, gradeOf, launch, mark, onTheOne, sharpness, stepShow } from '../js/missions-data-drones.js';
+import { ACCENTS, DRONES_MISSION, END, FINALE, SHOW, barTime, bend, calls, createShow, exchange, flies, sharpness, stepShow } from '../js/missions-data-drones.js';
 const { DAVOS_DATA } = await import('../js/davos-geodata.js');
 const { VBD_DATA } = await import('../js/vbd-data.js');
 const { detourOf, layClosures, streetGraph } = await import('../js/road-closures.js');
@@ -67,51 +67,45 @@ test('NETNODE and the K of Kraftwerk AI: readable with the phone\'s drones too, 
   }
 });
 
-test('a figure sent on the first beat comes together cleanly, one beside it does not', () => {
-  assert.equal(gradeOf(0.05), 'perfect'); assert.equal(gradeOf(-0.12), 'good'); assert.equal(gradeOf(0.2), 'ok'); assert.equal(gradeOf(0.6), 'off');
-  assert.deepEqual([onTheOne(barTime(8)).phrase, onTheOne(barTime(9)).phrase], [true, false]);
-  const at = (off) => { const g = run(calm(createShow(() => 0.4)), barTime(4) + off); return launch(g, 0); };
-  const a = at(0), b = at(0.12), c = at(SHOW.bar / 2);
-  assert.ok(a.points > b.points && b.points > 0 && c.points === 0 && c.grade === 'off');
-  const g = run(calm(createShow(() => 0.4)), barTime(1)); launch(g, 0); assert.equal(launch(g, 1), null, 'still on their way');
+test('the figures come by themselves, every fourth bar one, none twice before all have been', () => {
+  const g = run(calm(createShow(() => 0.4)), barTime(0) - 0.1); assert.equal(g.fig, null);
+  run(g, barTime(0) + 0.1); assert.equal(g.fig, g.programme[0].id);
+  run(g, barTime(SHOW.every) + 0.1); assert.equal(g.fig, g.programme[1].id);
+  const ids = createShow(() => 0.7).programme.map((p) => p.id);
+  assert.equal(ids.length, (SHOW.bars - SHOW.last) / SHOW.every); assert.equal(new Set(ids.slice(0, 12)).size, 12);
+  assert.ok(ids.every((id, i) => FIGURES[id] && id !== ids[i - 1]));
 });
 
 test('the wind bends the figure until somebody holds against it, the wide ones more', () => {
-  const g = createShow(() => 0.4); g.gusts = [{ at: barTime(3), s: 8, x: 0.9, y: 0 }]; run(g, barTime(1)); launch(g, 0); run(g, barTime(3) + 3);
+  const g = createShow(() => 0.4); g.gusts = [{ at: barTime(3), s: 8, x: 0.9, y: 0 }]; run(g, barTime(3) + 3);
   assert.ok(bend(g) > 0.4 && g.off.x > 0.7);
-  const before = sharpness(g); run(g, g.t + 0.9, { x: -1, y: 0 }); assert.ok(sharpness(g) > before + 0.15, `${before} → ${sharpness(g)}`);
+  const before = sharpness(g); run(g, g.t + 0.9, { x: -1, y: 0 }); assert.ok(sharpness(g) > before + 0.1, `${before} → ${sharpness(g)}`);
   g.off = { x: 0.6, y: 0 }; g.fig = 'kreuz'; const k = bend(g); g.fig = 'davos'; assert.ok(bend(g) > k);
 });
 
-test('the batteries: a marked group is exchanged at the next figure, which takes longer; spares run out and come back', () => {
-  const g = run(calm(createShow(() => 0.4)), barTime(1));
-  assert.equal(mark(g), 1); assert.equal(mark(g), 2); assert.equal(mark(g), 0); mark(g); const k = g.marked[0];
-  assert.equal(k, 5); const e = launch(g, 0); assert.ok(e.swapped === 1 && g.packs[5] > 0.95 && g.spares === SHOW.spares - 1 && g.took > SHOW.flight);
-  run(g, g.t + SHOW.chargeS); assert.equal(g.spares, SHOW.spares);
-  run(g, 130); assert.ok(g.lost > 0 && g.packs.some((c) => c === 0));
+test('the batteries: a group that blinks is saved by a tap, one left alone drops out, one tapped too early lands for nothing', () => {
+  const g = run(calm(createShow(() => 0.4)), barTime(1)), weak = 3;
+  assert.equal(exchange(g, 0), 'early'); assert.ok(!flies(g, 0)); run(g, g.t + SHOW.wasteS + 0.1); assert.ok(flies(g, 0));
+  while (!calls(g, weak)) run(g, g.t + 0.1);
+  const p = g.points; assert.equal(exchange(g), 'saved', 'E: the weakest'); assert.ok(g.points > p && g.packs[weak] === 1 && !calls(g, weak));
+  assert.equal(exchange(g, weak), null, 'on its way');
+  while (!g.lost) run(g, g.t + 0.1);
+  const k = g.packs.findIndex((c) => c === 0), gap = sharpness(g); assert.ok(calls(g, k)); assert.equal(exchange(g, k), 'back'); run(g, g.t + SHOW.backS + 0.1); assert.ok(flies(g, k) && sharpness(g) > gap);
 });
 
-test('the same again is worth less, a figure that stands too long bores', () => {
-  const g = run(calm(createShow(() => 0.4)), barTime(2)), id = g.cards[0]; launch(g, 0); const w = g.worth; run(g, barTime(6)); assert.equal(freshness(g) < 1 || g.since < 10, true); g.cards[0] = id; g.wish = null; launch(g, 0); assert.ok(g.worth < w);
-  run(g, g.t + 18); assert.equal(freshness(g), SHOW.fresh[2]);
-  assert.equal(new Set(g.cards).size, 3); assert.ok(g.cards.some((c) => FIGURES[c].sail < 0.85), 'one the wind leaves alone');
+test('the finale and its flashes come by themselves', () => {
+  const g = run(calm(createShow(() => 0.4)), ACCENTS[0] + 0.02);
+  assert.ok(g.finale && g.fig === 'finale' && ACCENTS[0] > FINALE && g.flash > 0.8 && g.flashed === 1);
+  run(g, END + 0.1); assert.ok(g.done && g.flashed === ACCENTS.length);
 });
 
-test('the finale comes by itself, its flashes count on the accents only', () => {
-  const g = run(calm(createShow(() => 0.4)), barTime(4)); launch(g, 0); run(g, ACCENTS[0]);
-  assert.ok(g.finale && g.fig === 'finale' && ACCENTS[0] > FINALE);
-  const p = g.points; assert.equal(flash(g), 'perfect'); assert.ok(g.points > p); assert.equal(flash(g, ACCENTS[0] + 0.5), 'off');
-  run(g, END + 0.1); assert.ok(g.done);
-});
-
-test('good players win gold, middling ones silver, weak ones bronze; hammering the keys and doing nothing win nothing', () => {
+test('good players win gold, middling ones silver, weak ones bronze; only the wind, hammering the key and doing nothing win nothing', () => {
   const all = Object.fromEntries(Object.entries(BOTS).map(([k, b]) => [k, SEEDS.map((s) => play(b, s))])), points = (k) => all[k].map((r) => r.points);
-  assert.ok(all.good.every((r) => r.done) && Math.min(...points('good')) > gold, `good ${points('good')}`);
+  assert.ok(all.good.every((r) => r.done && r.points < 24000) && Math.min(...points('good')) > gold, `good ${points('good')}`);
   assert.ok(median(points('keys')) > gold, `with the keyboard ${points('keys')}`);
   assert.ok(median(points('middling')) > silver && Math.max(...points('middling')) < gold, `middling ${points('middling')}`);
   assert.ok(median(points('weak')) > bronze && Math.max(...points('weak')) < silver, `weak ${points('weak')}`);
-  assert.ok(Math.max(...points('masher')) < bronze, `masher ${points('masher')}`);
-  assert.ok(Math.max(...points('idle')) === 0, `idle ${points('idle')}`);
+  for (const k of ['windOnly', 'masher', 'idle']) assert.ok(Math.max(...points(k)) < bronze, `${k} ${points(k)}`);
 });
 
 test('the song is three to five minutes long, the mission belongs to 1 August and starts after dark', () => {

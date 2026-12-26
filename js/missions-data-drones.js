@@ -4,18 +4,15 @@ import { DESK, FIGURES } from './drone-show-data.js';
 
 // js/missions-data-drones.js
 // The player runs the drone show on the evening of 1 August (js/event-august.js; the runtime: js/missions-drones.js). The rules,
-// without three.js. All of it goes by the song's clock (g.t, s; js/missions-data-fun.js createRhythm):
+// without three.js. The figures follow each other by themselves, on the first beat of every fourth bar of the song (g.t, s;
+// js/missions-data-fun.js createRhythm), and so do the finale and its flashes. The player has two things to look after:
 //
-//   the right hand   three figures lie ready; one sends the fleet there at once. The nearer to the first beat of a bar, the
-//                    cleaner it comes together and the louder the people; on the first beat of a phrase (every four bars) more.
-//   the left hand    the wind: a dot drifts out of its ring, the stick holds against it. What it is off, the figure is bent.
-//                    Wide figures (DAVOS, the ibex) catch more of it than the cross, and are worth more.
-//   the batteries    six groups of drones. A low one blinks red, an empty one leaves gaps. Two can be marked for an exchange, which
-//                    takes place at the next figure and makes its flight longer; there are only three charged spares, and
-//                    what comes back needs its time: the earlier, the less is lost, the more often it has to be done.
-//   what to show     the same figure again is worth less, one that stands too long bores; what the people call for counts double.
+//   the wind         a dot drifts out of its ring, the stick holds against it. What it is off, the figure is bent. Wide figures
+//                    (DAVOS, the ibex) catch more of it than the cross.
+//   the batteries    six groups of drones. A group whose battery runs low blinks red: tapped, it gets a fresh one in flight. Left
+//                    alone it drops out and leaves a gap until it is sent up again. One tapped too early lands for nothing.
 //
-// The song's end is the finale: the fleet goes to the wheel by itself, and the flashes on the accents are the player's.
+// The points run while a figure stands, by how well one can read it: so it is the wind and the batteries, and nothing else.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const DRONES_ID = 'drohnenshow';
@@ -27,13 +24,11 @@ export const SHOW_SONG = [
 export const RHYTHM = createRhythm(SHOW_SONG, { bpm: 116, countIn: 8, tail: 3 });
 const BAR = RHYTHM.beat * 4, BARS = SHOW_SONG.reduce((s, p) => s + p.bars, 0);
 export const SHOW = {
-  bar: BAR, beat: RHYTHM.beat, from: RHYTHM.countIn * RHYTHM.beat, bars: BARS, last: 12, phrase: 4,
-  grade: { perfect: 0.07, good: 0.15, ok: 0.28 }, quality: { perfect: 1, good: 0.82, ok: 0.55, off: 0.28 }, launch: { perfect: 200, good: 90, ok: 20, off: 0 },
-  rate: 26, worth: [0, 1, 1.5, 2.1], again: [1, 0.6, 0.35, 0.2], fresh: [6.5, 13, 0.2], wish: 2, wishS: 19, phraseBonus: 1.5,
-  flight: 2.9, slower: 0.65, // s to a figure; what each exchanged group adds
-  ring: 0.24, drift: 0.62, push: 1.15, back: 0.35, lose: 0.96,
-  drain: 1 / 105, launchCost: 0.022, steerCost: 0.005, low: 0.25, spares: 3, chargeS: 36, marks: 2,
-  multMax: 4, clean: 2, accent: { perfect: 260, good: 150 }
+  bar: BAR, beat: RHYTHM.beat, from: RHYTHM.countIn * RHYTHM.beat, bars: BARS, last: 12, every: 4, // (bars a figure)
+  rate: 100, flight: 2.4, // points a second of a figure that stands as it should; s to it
+  ring: 0.24, drift: 1.05, push: 1.35, back: 0.35, lose: 0.96, inner: 0.25, // (inner: what a dot at the ring's edge is worth less than one in its middle)
+  drain: 1 / 78, harder: 0.6, steerCost: 0.004, low: 0.24, // (a full battery lasts 78 s, at the end of the song less and less)
+  swapS: 0.5, wasteS: 5, backS: 2.5, saved: 150 // s a group is away: a fresh battery in flight, down too early, up again after it was empty; points for a battery in time
 };
 /** The song's time of a bar's first beat (0: the first bar after the count-in) */
 export const barTime = (i) => SHOW.from + i * BAR;
@@ -45,94 +40,56 @@ const POOL = ['kreuz', 'berg', 'steinbock', 'ski', 'alphorn', 'busse', 'verkaest
 /** The gusts of the evening: { at, s, x, y } by the song's clock, growing stronger towards the end */
 function forecast(rand) {
   const out = [];
-  for (let t = barTime(5); t < FINALE - 3;) {
+  for (let t = barTime(5); t < FINALE + 12;) {
     const k = clamp((t - SHOW.from) / (FINALE - SHOW.from), 0, 1), a = rand() * Math.PI * 2, p = 0.45 + 0.4 * k + rand() * 0.2;
     out.push({ at: t, s: 3 + rand() * 2.5, x: Math.cos(a) * p, y: Math.sin(a) * p * 0.75 });
     t += 8.5 - 3 * k + rand() * 4;
   }
   return out;
 }
+/** The evening's figures, each once before one comes again: { at (the song's time), id } */
+function programme(rand) {
+  const out = [];
+  let bag = [], last = null;
+  for (let bar = 0; bar < BARS - SHOW.last; bar += SHOW.every) {
+    if (!bag.length) bag = POOL.filter((id) => id !== last);
+    const id = bag.splice(Math.floor(rand() * bag.length), 1)[0];
+    out.push({ at: barTime(bar), id }); last = id;
+  }
+  return out;
+}
 
 export function createShow(rand = Math.random) {
-  const g = {
-    rand, t: 0, points: 0, mult: 1, best: 1, clean: 0, fig: null, since: 0, took: 0, quality: 0, worth: 0, wished: false, shown: {}, launches: 0, perfect: 0, wishes: 0, exchanged: 0, lost: 0, flashes: 0,
-    cards: [], wish: null, wishIn: barTime(9), wind: { x: 0, y: 0 }, gusts: forecast(rand), off: { x: 0, y: 0 }, outS: 0,
-    packs: [1, 0.94, 0.88, 0.82, 0.76, 0.7], marked: [], spares: SHOW.spares, charging: [], accents: new Uint8Array(ACCENTS.length), flash: 0, joy: 0, finale: false, events: [], done: false
+  return {
+    rand, t: 0, points: 0, programme: programme(rand), next: 0, fig: null, since: 0, took: SHOW.flight, figures: 0, wind: { x: 0, y: 0 }, gusts: forecast(rand), off: { x: 0, y: 0 }, outS: 0,
+    packs: [0.95, 0.52, 0.8, 0.38, 0.66, 0.45], away: [0, 0, 0, 0, 0, 0], exchanged: 0, wasted: 0, lost: 0, flash: 0, flashed: 0, joy: 0, held: 0, stood: 0, finale: false, events: [], done: false
   };
-  for (let i = 0; i < 3; i++) g.cards.push(deal(g));
-  return g;
 }
 const say = (g, e) => g.events.push(e);
-/** A figure for a free card: not one that lies there or stands in the sky; the seldom shown first, and always one that the wind leaves alone */
-function deal(g) {
-  const free = POOL.filter((id) => !g.cards.includes(id) && id !== g.fig), least = Math.min(...free.map((id) => g.shown[id] || 0)), fresh = free.filter((id) => (g.shown[id] || 0) === least);
-  const calm = (id) => FIGURES[id].sail < 0.85;
-  const list = g.cards.length >= 2 && !g.cards.some(calm) ? (fresh.some(calm) ? fresh.filter(calm) : free.filter(calm)) : fresh;
-  return list[Math.floor(g.rand() * list.length)];
-}
-
-/** How far (s, signed) `t` is off the nearest first beat of a bar, and whether it is a phrase's: { off, phrase, bar } */
-export function onTheOne(t) { const b = Math.round((t - SHOW.from) / BAR); return { off: t - barTime(b), phrase: b % SHOW.phrase === 0, bar: b }; }
-export const gradeOf = (off) => { const a = Math.abs(off); return a <= SHOW.grade.perfect ? 'perfect' : a <= SHOW.grade.good ? 'good' : a <= SHOW.grade.ok ? 'ok' : 'off'; };
+/** Does group `k` fly (its battery not empty, not down for another)? */
+export const flies = (g, k) => g.packs[k] > 0 && !(g.away[k] > 0);
 /** The share of the drones that fly */
-export const flying = (g) => g.packs.filter((c) => c > 0).length / g.packs.length;
-/** How much of the figure one can read, 0–1: how it came together, the wind, the gaps */
-export const sharpness = (g) => clamp(g.quality * (1 - bend(g)) * (0.35 + 0.65 * flying(g)), 0, 1);
+export const flying = (g) => g.packs.filter((_c, k) => flies(g, k)).length / g.packs.length;
 /** How far the wind has bent the figure, 0–1 */
 export const bend = (g) => { const d = Math.hypot(g.off.x, g.off.y); return clamp(clamp((d - SHOW.ring) / (1 - SHOW.ring), 0, 1) * (0.55 + 0.45 * (g.fig ? FIGURES[g.fig].sail : 1)), 0, 1); };
-/** What is left of a figure's charm after it has stood so long */
-export const freshness = (g) => { const s = g.since - g.took, [a, b, low] = SHOW.fresh; return s <= a ? 1 : Math.max(low, 1 - (1 - low) * (s - a) / (b - a)); };
+/** How much of the figure one can read, 0–1: the wind, the gaps */
+export const sharpness = (g) => clamp((1 - bend(g)) * (0.25 + 0.75 * flying(g)), 0, 1);
 export const standing = (g) => !!g.fig && g.since >= g.took;
-const slip = (g) => { g.clean = 0; if (g.mult > 1) { g.mult--; say(g, { kind: 'slip' }); } };
+/** Does group `k` call for a battery: it blinks, or it has dropped out? */
+export const calls = (g, k) => !(g.away[k] > 0) && g.packs[k] < SHOW.low;
 
-/** The player sends the fleet to card `i` at the song's time `t` (its latency already taken off). Returns the event, or null */
-export function launch(g, i, t = g.t) {
-  const id = g.cards[i];
-  if (!id || g.done || g.finale || t < SHOW.from - SHOW.grade.ok || (g.fig && g.since < g.took * 0.75)) return null;
-  const { off, phrase } = onTheOne(t), grade = gradeOf(off), times = g.shown[id] || 0, swapped = exchange(g);
-  g.shown[id] = times + 1; g.launches++;
-  Object.assign(g, { fig: id, since: 0, took: SHOW.flight + swapped * SHOW.slower, quality: SHOW.quality[grade], wished: g.wish?.id === id });
-  g.worth = SHOW.worth[FIGURES[id].value] * SHOW.again[Math.min(times, SHOW.again.length - 1)] * (g.wished ? SHOW.wish : 1);
-  if (g.wished) { g.wish = null; g.wishIn = g.t + 9; g.wishes++; }
-  for (let k = 0; k < g.packs.length; k++) if (g.packs[k] > 0) g.packs[k] = Math.max(0.0001, g.packs[k] - SHOW.launchCost);
-  let points = SHOW.launch[grade] * g.mult * (g.wished ? SHOW.wish : 1);
-  if (phrase && grade !== 'off' && grade !== 'ok') points *= SHOW.phraseBonus;
-  points = Math.round(points); g.points += points;
-  if (grade === 'perfect') g.perfect++;
-  if (grade === 'perfect' || grade === 'good') { if (++g.clean % SHOW.clean === 0 && g.mult < SHOW.multMax) { g.mult++; g.best = Math.max(g.best, g.mult); say(g, { kind: 'mult', mult: g.mult }); } } else if (grade === 'off') slip(g);
-  g.joy = { perfect: 1, good: 0.7, ok: 0.3, off: 0 }[grade];
-  g.cards[i] = null; g.cards[i] = deal({ ...g, cards: g.cards.filter(Boolean) });
-  const e = { kind: 'launch', id, grade, off, phrase, points, wished: g.wished, times, swapped, card: i };
-  say(g, e);
-  return e;
-}
-/** The marked groups change places with charged spares: how many did */
-function exchange(g) {
-  let n = 0;
-  for (const k of g.marked) { if (!g.spares) break; g.spares--; g.charging.push(SHOW.chargeS * (1 - g.packs[k])); g.packs[k] = 1; g.exchanged++; n++; }
-  g.marked.length = 0;
-  return n;
-}
-/** Marks the weakest group for the next exchange (once more: the next one too; again: none) */
-export function mark(g) {
-  if (g.done || g.finale) return null;
-  const order = g.packs.map((c, k) => k).filter((k) => !g.marked.includes(k)).sort((a, b) => g.packs[a] - g.packs[b]), most = Math.min(SHOW.marks, g.spares);
-  if (!most) { say(g, { kind: 'nospare' }); return null; }
-  if (g.marked.length >= most) { g.marked.length = 0; say(g, { kind: 'unmark' }); return 0; }
-  g.marked.push(order[0]); say(g, { kind: 'mark', pack: order[0], n: g.marked.length });
-  return g.marked.length;
-}
-/** The finale: a flash at the song's time `t` */
-export function flash(g, t = g.t) {
-  if (!g.finale || g.done) return null;
-  let best = -1, d = Infinity;
-  ACCENTS.forEach((a, i) => { if (!g.accents[i] && Math.abs(a - t) < d) { d = Math.abs(a - t); best = i; } });
-  const grade = best < 0 ? 'off' : gradeOf(d);
-  if (grade !== 'perfect' && grade !== 'good') { say(g, { kind: 'flash', grade: 'off', points: 0 }); if (g.mult > 1) g.mult--; return 'off'; }
-  g.accents[best] = 1; g.flashes++; g.flash = 1; g.joy = 1;
-  const points = Math.round(SHOW.accent[grade] * g.mult * sharpness(g)); g.points += points;
-  say(g, { kind: 'flash', grade, points });
-  return grade;
+/** The player sends group `k` for a fresh battery (none given: the weakest). Returns what came of it: 'saved', 'back', 'early' or null */
+export function exchange(g, k = null) {
+  if (g.done || g.t < SHOW.from) return null;
+  if (k === null) { let c = Infinity; g.packs.forEach((v, i) => { if (!(g.away[i] > 0) && v < c) { c = v; k = i; } }); }
+  if (k === null || !(k in g.packs) || g.away[k] > 0) return null;
+  const c = g.packs[k], how = c <= 0 ? 'back' : c < SHOW.low ? 'saved' : 'early';
+  g.packs[k] = 1; g.away[k] = { saved: SHOW.swapS, back: SHOW.backS, early: SHOW.wasteS }[how];
+  if (how === 'early') g.wasted++; else g.exchanged++;
+  const points = how === 'saved' ? Math.round(SHOW.saved * (0.4 + 0.6 * c / SHOW.low)) : 0; // (the sooner, the more)
+  if (how === 'saved') { g.points += points; g.joy = Math.max(g.joy, 0.4); }
+  say(g, { kind: how, pack: k, points });
+  return how;
 }
 /** The gust that blows at `t`, or the next one within `ahead` s: { x, y, in } */
 export function nextGust(g, ahead = 3) { const q = g.gusts.find((u) => u.at + u.s > g.t); return q && q.at - g.t < ahead ? { x: q.x, y: q.y, in: Math.max(0, q.at - g.t) } : null; }
@@ -145,32 +102,34 @@ export function stepShow(g, t, stick = { x: 0, y: 0 }) {
   let wx = 0.13 * Math.sin(t * 0.31 + 1), wy = 0.08 * Math.sin(t * 0.43);
   for (const q of g.gusts) if (t >= q.at && t < q.at + q.s) { const k = Math.min(1, (t - q.at) / 0.5, (q.at + q.s - t) / 0.5); wx += q.x * k; wy += q.y * k; }
   g.wind.x = wx; g.wind.y = wy;
-  const calm = !g.fig || g.done, sx = clamp(stick.x || 0, -1, 1), sy = clamp(stick.y || 0, -1, 1), o = g.off;
-  if (calm) { o.x *= 1 - dt * 3; o.y *= 1 - dt * 3; }
+  const sx = clamp(stick.x || 0, -1, 1), sy = clamp(stick.y || 0, -1, 1), o = g.off;
+  if (!g.fig) { o.x *= 1 - dt * 3; o.y *= 1 - dt * 3; }
   else { o.x += (wx * SHOW.drift + sx * SHOW.push - o.x * SHOW.back) * dt; o.y += (wy * SHOW.drift + sy * SHOW.push - o.y * SHOW.back) * dt; const d = Math.hypot(o.x, o.y); if (d > 1) { o.x /= d; o.y /= d; } }
-  if (Math.hypot(o.x, o.y) > SHOW.lose) { if ((g.outS += dt) > 0.9) { g.outS = 0; slip(g); say(g, { kind: 'blown' }); } } else g.outS = 0;
+  if (Math.hypot(o.x, o.y) > SHOW.lose) { if ((g.outS += dt) > 0.9) { g.outS = -2.5; say(g, { kind: 'blown' }); } } else g.outS = 0;
   g.flash = Math.max(0, g.flash - dt * 3.2); g.joy = Math.max(0, g.joy - dt * 0.35);
-  // the finale begins by itself
-  if (!g.finale && t >= FINALE) { exchange(g); Object.assign(g, { finale: true, fig: 'finale', since: 0, took: SHOW.flight, quality: 1, worth: 1.2 * Math.min(1, g.launches / 8), wish: null, cards: [] }); say(g, { kind: 'finale' }); }
+  // the next figure of the programme, the finale, its flashes: all by themselves
+  const p = g.programme[g.next];
+  if (!g.finale && t >= FINALE) { Object.assign(g, { finale: true, fig: 'finale', since: 0, took: SHOW.flight }); say(g, { kind: 'finale' }); }
+  else if (p && t >= p.at) { g.next++; g.figures++; Object.assign(g, { fig: p.id, since: 0, took: SHOW.flight }); g.joy = Math.max(g.joy, 0.6 * sharpness(g)); say(g, { kind: 'figure', id: p.id }); }
+  while (g.flashed < ACCENTS.length && t >= ACCENTS[g.flashed]) { g.flashed++; g.flash = 1; g.joy = Math.max(g.joy, 0.8); say(g, { kind: 'flash' }); }
   if (g.fig) {
     g.since += dt;
-    if (standing(g)) { g.quality = Math.min(1, g.quality + dt * 0.035); g.points += SHOW.rate * g.worth * g.mult * sharpness(g) * (g.finale ? 1 : freshness(g)) * dt; }
-    // the batteries: flying, and fighting the wind on top
-    const use = (SHOW.drain + SHOW.steerCost * Math.hypot(sx, sy)) * dt;
+    if (standing(g)) { const q = sharpness(g); g.stood += dt; g.held += q * dt; g.points += SHOW.rate * q * (1 - SHOW.inner * Math.min(1, Math.hypot(o.x, o.y) / SHOW.ring)) * dt; }
+    // the batteries: flying, and fighting the wind on top; the colder and windier it gets, the more
+    const late = clamp((t - SHOW.from) / (END - SHOW.from), 0, 1), use = (SHOW.drain * (1 + SHOW.harder * late) + SHOW.steerCost * Math.hypot(sx, sy)) * dt;
     g.packs.forEach((c, k) => {
+      if (g.away[k] > 0) { g.away[k] = Math.max(0, g.away[k] - dt); return; }
       if (c <= 0) return;
       const n = c - use; g.packs[k] = Math.max(0, n);
       if (c >= SHOW.low && n < SHOW.low) say(g, { kind: 'low', pack: k });
-      if (n <= 0) { g.lost++; say(g, { kind: 'empty', pack: k }); slip(g); }
+      if (n <= 0) { g.lost++; say(g, { kind: 'empty', pack: k }); }
     });
   }
-  for (let i = g.charging.length - 1; i >= 0; i--) if ((g.charging[i] -= dt) <= 0) { g.charging.splice(i, 1); g.spares++; say(g, { kind: 'charged' }); }
-  // what the people call for: one of the cards
-  if (g.wish && t > g.wish.until) { g.wish = null; g.wishIn = t + 8; }
-  if (!g.wish && !g.finale && t >= g.wishIn && t < FINALE - 8) { const id = g.cards[Math.floor(g.rand() * 3)]; g.wish = { id, until: t + SHOW.wishS }; say(g, { kind: 'wish', id }); }
   if (t >= END) { g.done = true; say(g, { kind: 'done' }); }
   return g;
 }
+/** How well the figures stood in all, 0–1 */
+export const average = (g) => (g.stood > 0 ? g.held / g.stood : 0);
 
 // --- Words and the mission ------------------------------------------------------------------------------------------------------------
 const side = (d, s) => ({ x: DESK.x - Math.sin(DESK.yaw) * d + Math.cos(DESK.yaw) * s, z: DESK.z - Math.cos(DESK.yaw) * d - Math.sin(DESK.yaw) * s });
@@ -180,16 +139,18 @@ const step = (id, title, hint, until) => ({
   id, title,
   check(_ctx, state) {
     const g = state.game;
-    return { done: g.done || g.t >= until, progress: clamp(g.t / END, 0, 1), target: null, hint: g.wish && !g.finale ? msg('They call for: {f}', 'Die Leute rufen: {f|t}', { f: msg(FIGURES[g.wish.id].name, FIGURES[g.wish.id].de) }) : hint,
-      text: msg('{n} figures · {p} on the dot · {s} s', '{n} Figuren · {p} auf den Punkt · {s} s', { n: g.launches, p: g.perfect, s: Math.max(0, Math.ceil(END - g.t)) }) };
+    return { done: g.done || g.t >= until, progress: clamp(g.t / END, 0, 1), target: null, hint: g.packs.some((_c, k) => calls(g, k)) ? 'A group blinks red: tap it' : hint,
+      text: msg('{q} % sharp · {s} s', '{q} % scharf · {s} s', { q: Math.round(average(g) * 100), s: Math.max(0, Math.ceil(END - g.t)) }) };
   }
 });
 export const DRONES_MISSION = {
   id: DRONES_ID,
-  rules: 1,
-  board: 'drohnenshow-1',
+  rules: 2, // (points of another kind than the first game's: js/missions-progress.js)
+  board: 'drohnenshow-2', // (supabase/migrations/20261226200100_drone_show_2.sql)
   title: 'The drone show on 1 August',
-  intro: 'No fireworks in Davos, but 300 drones over the Seehofseeli. The one who should fly them has had too much raclette, so the desk is yours. Three figures lie ready: send one off exactly on the first beat of a bar. Hold against the wind with the stick, or the ibex becomes a poodle. Groups that blink red need a fresh battery: mark them, they are exchanged at the next figure. And give the people what they call for.',
+  intro: msg(
+    'No fireworks in Davos, but 300 drones over the Seehofseeli. The one who should fly them has had too much raclette, so the desk is yours. The figures come by themselves, in time with the music. You look after two things: hold against the wind with the stick, so that the dot stays in its ring, and tap every group that blinks red, so that it gets a fresh battery. The sharper the figures, the more points.',
+    'Kein Feuerwerk in Davos, dafür 300 Drohnen über dem Seehofseeli. Wer sie fliegen sollte, hatte zu viel Raclette, also gehört das Pult dir. Die Figuren kommen von selbst, im Takt der Musik. Du achtest auf zwei Dinge: Halte mit dem Stick gegen den Wind, damit der Punkt im Ring bleibt, und tippe jede Gruppe an, die rot blinkt, damit sie einen frischen Akku bekommt. Je schärfer die Figuren, desto mehr Punkte.'),
   mode: 'person',
   season: 'summer',
   event: 'august',
@@ -199,7 +160,7 @@ export const DRONES_MISSION = {
   scoreMode: true,
   scoreUnit: 'pts',
   score: (state) => Math.round(state.game.points),
-  medals: { gold: 38000, silver: 17000, bronze: 5000 },
+  medals: { gold: 14500, silver: 12000, bronze: 6500 },
   colour: '#ff4d5a',
   icon: 'drone',
   finish: 'The wheel of light goes out, and for a breath it is quite still over the pond. Then all of Davos Dorf claps. The dogs under the tables have not barked once.',
@@ -209,11 +170,11 @@ export const DRONES_MISSION = {
   update() { /* (the song's clock runs in js/missions-drones.js, which steps the show) */ },
   summary(state) {
     const g = state.game;
-    return [msg('{n} figures, {p} of them on the dot · {w} wishes granted · {f} of {a} flashes · {e} groups exchanged, {l} fell out · best multiplier ×{x}', '{n} Figuren, {p} davon auf den Punkt · {w} Wünsche erfüllt · {f} von {a} Blitzen · {e} Gruppen getauscht, {l} ausgefallen · bester Faktor ×{x}',
-      { n: g.launches, p: g.perfect, w: g.wishes, f: g.flashes, a: ACCENTS.length, e: g.exchanged, l: g.lost, x: g.best })];
+    return [msg('The figures were {q} % sharp · {e} batteries exchanged, {l} groups dropped out, {w} landed too early', 'Die Figuren waren zu {q} % scharf · {e} Akkus getauscht, {l} Gruppen ausgefallen, {w} zu früh gelandet',
+      { q: Math.round(average(g) * 100), e: g.exchanged, l: g.lost, w: g.wasted })];
   },
   objectives: [
-    step('first', 'Up they go: the first figures', 'Send a figure off on the first beat of a bar', barTime(24)), step('middle', 'Wind and batteries', 'Hold the dot in its ring, exchange what blinks red', FINALE), step('finale', 'The finale', 'Flash exactly on the accents', Infinity)
+    step('first', 'Up they go: the first figures', 'Hold the dot in its ring', barTime(24)), step('middle', 'Wind and batteries', 'Hold the dot in its ring, tap what blinks red', FINALE), step('finale', 'The finale', 'Hold on until the last flash', Infinity)
   ]
 };
 export const DRONES_MISSIONS = [DRONES_MISSION];

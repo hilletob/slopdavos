@@ -15,6 +15,7 @@ import { stepBreath } from './missions-data-tour.js';
 import { FX_SHARE, snowSpray, snowPuff, edgeSound } from './missions-fx.js';
 import { createRider, stepRider, riderSpeed, travelHeading, lineLength, pointAt, TOUR_BOARD_PARAMS } from './missions-data-snow.js';
 import { addTrack, buildTrack, clearTrack } from './snow-track.js';
+import { checkSaid, checkWords, createCheck, reading, stepCheck, stepOf } from './lvs-check.js';
 import { LapseClock, ease as eased, flyBeside } from './time-lapse.js';
 import {
   SPLIT, SPLIT_PLACES, ASCENT_ROUTE, DESCENT_ROUTE, TALK, says, createSkinner, stepSkinner, stepTransition, slopeAt, slopeAlong,
@@ -622,6 +623,33 @@ function placeWorker(b, pose, hands, look) {
 
 // --- Reto, the transceiver, the avalanche --------------------------------------------------------------------------------
 /** Where Reto stands for the group check: in front of you, a little to the right, facing you (where the camera sees him) */
+/** The group check (js/lvs-check.js): Reto comes up and goes off again on the line he stands on, the device's display and beeps */
+function checkTransceivers(run, c, hold, dt) {
+  const s = run.split, P = s.partner, name = SPLIT.partner.name, id = stepOf(c);
+  if (run.phase === 'running' || hold || s.ask) {
+    stepCheck(c, { hold, ask: !!s.ask }, dt);
+    if (run.phase === 'running') run.startedAt = (run.gameClock || 0) - SPLIT.checkMs; // (it takes the time it takes)
+  }
+  s.ask = false;
+  // where he stands: the bodies a little further apart than the devices
+  const spot = checkSpot(s.skinner), me = s.skinner, dx = spot.x - me.x, dz = spot.z - me.z, L = Math.hypot(dx, dz), far = c.steps[0] === id && !c.done || c.done ? L : c.mate.d + 1.2;
+  const x = me.x + dx / L * far, z = me.z + dz / L * far, v = Math.hypot(x - P.x, z - P.z) / Math.max(dt, 1e-3);
+  Object.assign(P, { x, z, speed: Math.min(6, v) });
+  const d = reading(c);
+  if (c.mode === 'off') s.lvs.hide();
+  else s.lvs.show(c.mode === 'send' ? msg('Send', 'Senden') : msg('Search', 'Suchen'), d, d === null ? null : Math.atan2(x - s.person.position.x, z - s.person.position.z) - s.person.heading, c.battery);
+  // (his on search hears yours, then yours hears his: the beeps quicker the nearer, as a real one)
+  s.beepT -= dt;
+  const heard = id === 'send' ? c.mate.d : d;
+  if (heard !== null && s.beepT <= 0) { s.beepT = Math.min(1, 0.14 + heard * 0.06); beep(run, id === 'send' ? 1180 : 1440, 0.06, 0.08); }
+  for (const e of c.events.splice(0)) {
+    const said = checkSaid(e, name);
+    if (said) { s.toast.show(said.text, said.good ? '#9ff0b0' : '#ffd9a8', 2.2); beep(run, said.good ? 2100 : 320, 0.16, 0.09); }
+  }
+  if (c.done) { s.lvs.hide(); P.speed = 0; touchLabel(run, 'Kick turn'); return; }
+  const word = checkWords(c, name).button, key = stepOf(c);
+  if (s.checkWord !== key) { s.checkWord = key; run.button('up', word); }
+}
 const checkSpot = (sk) => ({ x: sk.x + Math.sin(sk.heading) * 3.2 - Math.cos(sk.heading) * 1.4, z: sk.z + Math.cos(sk.heading) * 3.2 + Math.sin(sk.heading) * 1.4 });
 function nameTag(name) {
   const c = document.createElement('canvas');
@@ -643,15 +671,18 @@ const CSS = `
 .lvs { display: flex; align-items: center; gap: 12px; }
 .lvs > i { flex: none; width: 34px; font-size: 27px; font-style: normal; line-height: 34px; text-align: center; color: var(--taxi); }
 .lvs > span { font-size: var(--t-3); font-weight: 650; }
+.lvs > b { font-size: var(--t-1); font-weight: 600; color: var(--text-2); }
 .lvs > strong { margin-left: auto; font-size: var(--t-5); font-weight: 750; line-height: 1; color: var(--ok); }
 `;
 function buildTransceiver(run) {
   styleOnce('lvs-css', CSS);
-  const root = hudPanel(run, 'top', 'panel', 'lvs'), arrow = el('i', null, '·'), mode = el('span'), dist = el('strong');
-  root.append(arrow, mode, dist);
+  const root = hudPanel(run, 'top', 'panel', 'lvs'), arrow = el('i', null, '·'), mode = el('span'), dist = el('strong'), battery = el('b');
+  root.append(arrow, mode, battery, dist);
   root.hidden = true;
   return {
-    show(m, d, angle) {
+    /** `m` the mode, `d` the distance (null: no signal), `angle` where to, `charge` the battery in % (null: not shown) */
+    show(m, d, angle, charge = null) {
+      setText(battery, charge === null ? '' : `▮ ${charge} %`);
       if (root.hidden) root.hidden = false;
       setText(mode, t(m));
       setText(dist, d == null ? '– – –' : `${d.toFixed(1)} m`);
@@ -748,12 +779,14 @@ const splitboard = {
   },
   key(run, e) {
     const s = run.split;
+    if (s.stage === 'check' && e.code === 'KeyE' && live(run)) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) s.ask = true; return; }
     if (s.stage !== 'skin' || !live(run) || run.state?.lapse) return;
     if (e.key === 'Shift') s.pushKey = true;
     else if (e.code === 'KeyE') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) changeOver(run); }
   },
   reset(run) {
     const cm = run.hooks.controllerManager, s = run.split;
+    if (run.state) run.state.check = createCheck({ quick: !!run.hooks.progress?.entry?.(run.def.id) });
     const st = run.resolveStart();
     s.skinner = createSkinner(st.x, st.z, st.heading, groundHeight);
     s.trail = createTrail(st.x, st.z, st.heading);
@@ -763,7 +796,7 @@ const splitboard = {
     Object.assign(s.partner, { x: spot.x, z: spot.z, heading: st.heading });
     s.retoYaw = Math.atan2(s.skinner.x - spot.x, s.skinner.z - spot.z);
     s.mate = null; s.said = { up: 0, down: 0, at: {} }; s.push = s.pushKey = s.pushTouch = false; s.kickYaw = null; s.t = 0;
-    s.speech.clear();
+    s.speech.clear(); s.ask = false; s.checkWord = null;
     s.lapse = null; s.clock.reset();
     for (const k of ['crown', 'debris']) if (s[k]) { s[k].removeFromParent(); s[k].geometry.dispose(); s[k] = null; }
     s.lvs.hide();
@@ -815,20 +848,9 @@ const splitboard = {
     s.bar.show(now === 'skin' && live(run));
     if (!st || !live(run)) return;
     const hold = !!cm.keys.up;
-    const me = s.person.position, P = s.partner;
+    const P = s.partner;
     if (now === 'check' && !st.check.done) {
-      const done = stepTransition(st.check, hold, dt, SPLIT.groupCheck);
-      // (his transceiver on search hears yours, then yours hears his: the beeps quicker the nearer, as a real one)
-      const at = checkSpot(s.skinner), d = Math.hypot(at.x - me.x, at.z - me.z);
-      s.beepT -= dt;
-      if (hold && s.beepT <= 0) { s.beepT = 0.22; beep(run, st.check.step === 0 ? 1180 : 1440, 0.06, 0.08); }
-      if (st.check.step === 0) s.lvs.show(msg('{name}: searching', '{name}: sucht', { name: SPLIT.partner.name }), hold ? d : null, null);
-      else s.lvs.show(msg('You: searching', 'Du: suchst'), hold ? d : null, hold ? Math.atan2(at.x - me.x, at.z - me.z) - s.person.heading : null);
-      if (done) {
-        beep(run, 2100, 0.2, 0.1);
-        s.toast.show(done.id === 'send' ? `${SPLIT.partner.name} hears you: sending ✓` : `You hear ${SPLIT.partner.name}: receiving ✓`, '#9ff0b0', 1.6);
-      }
-      if (st.check.done) { s.lvs.hide(); touchLabel(run, 'Kick turn'); }
+      checkTransceivers(run, st.check, hold, dt);
     }
     if (now === 'rescue') updateRescue(run, hold, dt);
     else if (now === 'skin' || now === 'board') {
@@ -898,10 +920,10 @@ function placePerson(run, x, y, z, heading) {
 
 // the key bar of each stage (js/missions.js hints: the game's own hints step aside meanwhile)
 const STAGE_HINTS = {
-  check: [[['Space'], 'hold: transceiver check']],
+  check: [[['Space'], msg('the transceiver', 'das LVS')]], // (E: the action's own hint, once there is something to look at)
   skin: [[['W'], 'walk'], [['A', 'D'], 'turn'], [['Space'], 'kick turn']],
   trans: [[['Space'], 'hold: next step']],
-  board: [[['A', 'D'], 'carve · in the air: spin'], [['W'], 'tuck'], [['S'], 'brake'], [['Space'], 'hold and let go: jump · in the air: grab']],
+  board: [[['A', 'D'], msg('carve', 'carven')], [['W'], 'tuck'], [['S'], 'brake'], [['Space'], msg('hold and let go: jump · held in the air, with W A S D: tricks', 'halten und loslassen: springen · in der Luft gehalten, mit W A S D: Tricks')]],
   rescue: [[['W'], 'walk'], [['A', 'D'], 'turn'], [['Space'], 'hold: probe · dig']]
 };
 
@@ -911,7 +933,7 @@ function enterStage(run, now, cm) {
   s.hintsOff?.();
   s.hintsOff = STAGE_HINTS[now] ? jumpHints(run, STAGE_HINTS[now]) : null;
   s.upOff?.();
-  s.upOff = now === 'skin' ? s.upActions() : null;
+  s.upOff = now === 'skin' ? s.upActions() : now === 'check' ? run.actions([{ id: 'split-ask', role: 'second', label: 'Look at the other device', touchLabel: () => msg('His device', 'Sein Gerät'), icon: 'i-search', keyboard: false, when: () => live(run) && stepOf(run.state?.check || { done: true }) === 'receive', run: () => { s.ask = true; } }]) : null;
   run.hooks.actions?.notify();
   const sk = s.skinner, b = s.board;
   setRide(s, now === 'board');
@@ -975,7 +997,7 @@ function enterStage(run, now, cm) {
     wearFor(s.me, 'skin');
     liftOff(b); layOn(b);
     b.group.visible = true;
-    touchLabel(run, now === 'skin' ? 'Kick turn' : 'Hold');
+    touchLabel(run, now === 'skin' ? 'Kick turn' : msg('Switch on', 'Einschalten'));
   }
   if (now === 'trans') touchLabel(run, 'Hold');
 }

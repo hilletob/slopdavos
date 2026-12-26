@@ -135,8 +135,8 @@ test('the mission\'s steps: the transceiver, the poles, the transition, the gate
   const m = SPLITBOARD_MISSION, st = m.createState();
   const step = (id) => m.objectives.find((o) => o.id === id);
   assert.equal(step('transceiver').check(frame(), st).done, false);
-  assert.match(step('transceiver').check(frame(), st).text, /^Send check: Reto searches/);
-  while (!st.check.done) stepTransition(st.check, true, DT, SPLIT.groupCheck);
+  assert.match(String(step('transceiver').check(frame(), st).text), /^Switch on your transceiver/);
+  st.check.done = true;
   assert.equal(step('transceiver').check(frame(), st).done, true);
   // the poles: taken in order (only after the transceiver), a later one skipped is reported
   const poles = st.up.cps;
@@ -171,7 +171,7 @@ test('bots on the real terrain: up on skins zig-zagging the steep steps, the tra
   const { groundHeight: g } = await import('../js/terrain.js');
   const m = SPLITBOARD_MISSION, st = m.createState();
   let t = 0;
-  while (!st.check.done) { stepTransition(st.check, true, DT, SPLIT.groupCheck); t += DT; }
+  st.check.done = true; t = SPLIT.checkMs / 1000; // (tests/lvs-check.test.mjs does the check)
   const s0 = m.start, sk = createSkinner(s0.x, s0.z, s0.heading, g);
   const trail = createTrail(s0.x, s0.z, s0.heading), P = createPartner(), risk = createRisk();
   let maxSteep = 0, maxLoad = 0, spaced = 0, maxBehind = 0;
@@ -257,7 +257,7 @@ test('German: the names, the intro, the steps and the running texts', async () =
   const tour = (over) => m.summary({ ...m.createState(), kicks: 2, slipT: 5, ...over });
   says(tour({})[0], '2 kick turns · 5 s slipping', '2 Spitzkehren · 5 s gerutscht');
   says(tour({ rescues: 1 })[0], '2 kick turns · 5 s slipping · Reto dug out of an avalanche (+30 s)', '2 Spitzkehren · 5 s gerutscht · Reto aus einer Lawine ausgegraben (+30 s)');
-  says(view('transceiver', SPLIT_PLACES.start, {}).text, 'Send check: Reto searches, you send (1/2)', 'Sendecheck: Reto sucht, du sendest (1/2)');
+  says(view('transceiver', SPLIT_PLACES.start, {}).text, 'Switch on your transceiver', 'Schalte dein LVS ein');
   const slab = { stage: 'search', x: pole.x, z: pole.z, t: 0 };
   says(view('traverse', { x: pole.x + 23.4, z: pole.z }, { rescue: slab }).text, 'Reto is buried! Signal: 23.4 m', 'Reto ist verschüttet! Signal: 23.4 m');
   says(view('traverse', pole, { retoBehind: 85 }).hint, 'Wait for Reto: 85 m behind', 'Auf Reto warten: 85 m zurück');
@@ -354,10 +354,13 @@ test('the long even stretches of the ascent go by in a time lapse, once each, cl
   for (const l of UP_LAPSES) for (const g of SPLIT.gusts.at) assert.ok(g + SPLIT.gusts.s * SPLIT.skin.flat < l.from || g > l.to, `gust at ${g}`);
   const st = SPLITBOARD_MISSION.createState();
   st.upT = 100;
-  assert.equal(lapseDue(st, 300, 0), null);
+  assert.equal(lapseDue(st, 60, 0), null);
+  assert.equal(lapseDue(st, 300, 0), UP_LAPSES[0]);
+  assert.equal(lapseDue(st, 1080, 0), null, 'the steep bit one walks');
+  for (let i = 1; i < UP_LAPSES.length; i++) assert.ok(UP_LAPSES[i].from > UP_LAPSES[i - 1].to);
   assert.equal(lapseDue(st, 565, 60), null, 'only on the line');
   const l = lapseDue(st, 565, 3);
-  assert.equal(l, UP_LAPSES[0]);
+  assert.equal(l, UP_LAPSES[1]);
   startLapse(st, l, 565);
   let t = 0; do t += 0.05; while (!stepLapse(st, 0.05) && t < 30);
   assert.ok(Math.abs(t - l.s) < 0.1);
@@ -365,4 +368,5 @@ test('the long even stretches of the ascent go by in a time lapse, once each, cl
   assert.ok(st.up.cps[st.up.next].s > l.to && st.up.cps[st.up.next - 1].s <= l.to + 5, 'the poles on the way are taken');
   assert.equal(st.penaltyMs, 0);
   assert.equal(lapseDue(st, 600, 0), null, 'not twice');
+  assert.equal(lapseDue(st, 1200, 0), UP_LAPSES[2]);
 });

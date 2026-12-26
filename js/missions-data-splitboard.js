@@ -22,7 +22,8 @@
 //      transition, ahead of you on the way down, 14 m off, 26 m where it is steep; too far back (80 m) and you wait for him. He is not counted at
 //      the gates. What he says on the way is TALK. The breath: js/missions-data-tour.js, a quicker pace while Shift is held.
 //      On the ridge it gusts (GUSTS): whoever goes ahead stands in the wind.
-//   1. the group check of the transceivers: hold Space while his, on search, finds yours sending; then the other way round.
+//   1. the group check of the transceivers (js/lvs-check.js): on, the phone away, his on search finds yours sending, then the other way
+//      round, and now and then something is wrong with his.
 //   2. the ascent on skins, the board split into two skis: from marker pole to marker pole (any line between them). The skins
 //      hold up to a slope (`grip`) at full pace, less and less above it, not at all past `slip` (you slide back). On the
 //      gentle ground you walk at `flat` m/s; the steeper it gets, the more the pace is the climb (`climb` m of height a
@@ -43,6 +44,7 @@
 import { msg } from './messages.js';
 import { lineLength, pointAt, buildCheckpoints, updateCheckpoints, crossGate } from './missions-data-snow.js';
 import { createBreath } from './missions-data-tour.js';
+import { checkShare, checkWords, createCheck } from './lvs-check.js';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -99,11 +101,7 @@ export const SPLIT = {
   },
   up: { spacing: 120, first: 70, radius: 22, top: 6 }, // the marker poles (the last: the summit itself, or the ride down would begin uphill)
   down: { spacing: 135, first: 90, half: 22, reach: 90, missMs: 8000 }, // the gates of flags
-  // the group check at the start: first Reto's transceiver on search finds yours sending, then the other way round
-  groupCheck: [
-    { id: 'send', label: 'Send check: Reto searches, you send', de: 'Sendecheck: Reto sucht, du sendest', hold: 1.3 },
-    { id: 'receive', label: 'Receive check: you search, Reto sends', de: 'Empfangscheck: du suchst, Reto sendet', hold: 1.3 }
-  ],
+  checkMs: 2600, // what the group check at the start (js/lvs-check.js) counts on the clock, however long one takes over it: nobody shall hurry it
   // the touring partner: in your track behind you, the whole tour
   partner: {
     name: 'Reto',
@@ -395,7 +393,7 @@ export function stepGust(g, s, dt, G = SPLIT.gusts) {
 // --- The time lapses on the way up --------------------------------------------------------------------------------------------
 /** The long even stretches between what happens (the steep bit at 1040 m, the Hauptertälli, the gusts on the ridge): walked in a
  *  time lapse, once each: from, to (m of ASCENT_ROUTE); `minutes` the sun moves on */
-export const UP_LAPSES = [{ from: 560, to: 1000, s: 7.5, minutes: 20 }, { from: 1180, to: 1960, s: 9.5, minutes: 34 }, { from: 2540, to: 2840, s: 6.5, minutes: 16 }];
+export const UP_LAPSES = [{ from: 130, to: 540, s: 6.5, minutes: 18 }, { from: 560, to: 1000, s: 7.5, minutes: 20 }, { from: 1180, to: 1960, s: 9.5, minutes: 34 }, { from: 2110, to: 2400, s: 5.5, minutes: 13 }, { from: 2540, to: 2840, s: 6.5, minutes: 16 }, { from: 2960, to: 3220, s: 5, minutes: 13 }];
 const LAPSE_PACE = [5.5, 7.3]; // m/s: what it counts as, your own pace so far within these (js/missions.js penaltyMs: lapseMs)
 /** The lapse that begins at `s` m of the line, `off` m beside it, or null */
 export function lapseDue(state, s, off) {
@@ -690,7 +688,7 @@ export const SPLITBOARD_MISSION = {
   },
   createState() {
     return {
-      check: createTransition(),
+      check: createCheck(),
       risk: createRisk(), rescue: null, rescues: 0, extraMs: 0, failed: null, retoBehind: 0, retoSpaced: false,
       up: { cps: ascentPoles(), next: 0, skipped: null },
       trans: createTransition(),
@@ -731,8 +729,8 @@ export const SPLITBOARD_MISSION = {
       title: 'Group check: transceivers',
       allowModes: ['person'],
       check(ctx, state) {
-        const c = state.check, st = SPLIT.groupCheck[Math.min(c.step, SPLIT.groupCheck.length - 1)];
-        return { done: c.done, progress: transitionShare(c, SPLIT.groupCheck), text: stepText(st, c.step + 1, SPLIT.groupCheck.length), target: null, hint: 'Hold Space' };
+        const c = state.check, w = checkWords(c, RETO);
+        return { done: c.done, progress: checkShare(c), text: w.text, target: null, hint: w.hint };
       }
     },
     ...UP_PARTS.map(upObjective),
