@@ -3,14 +3,12 @@ import { msg } from './messages.js';
 
 // js/missions-data-snow.js
 // The mountain missions (js/missions-data.js lists them; js/missions-snow.js has their runtime: the skis, the board, the
-// mountain bike, the gates, the kicker and the checkpoints in the world): their definitions and the pure logic behind
+// gates and the kicker in the world): their definitions and the pure logic behind
 // them, three.js-free like js/missions-data.js (tests/missions-snow.test.mjs drives it with synthetic frames).
 //   - ski-slalom: down the Davos Vertical (Jakobshorn, OSM w1202616660) on skis through 24 red and blue gates; a missed
 //     gate costs 3 s, the fourth one disqualifies.
 //   - big-air: three jumps over the kicker in the JatzPark (beside the Jatz Junior T-bar) on a snowboard, judged by the
 //     points of the tricks (rotation, flip, grab, amplitude, landing): a scoreMode mission (js/missions-progress.js).
-//   - mtb-race: down the Chüggelibahn and the Bolgen Trail from the Ischalp to Bolgen Plaza on the bike, through the
-//     checkpoints in order (a shortcut misses one: back to it); a crash costs 5 s.
 //
 // The rider (stepRider): a point on the snow with a velocity and the direction of the skis or the board (`heading`, the
 // controllers' convention: 0 along +z, π/2 along +x; turning left raises it). On the snow the velocity stays in the
@@ -537,35 +535,6 @@ export function bigAirU(x, z, park = BIG_AIR) {
   return (x - k.x) * Math.sin(k.heading) + (z - k.z) * Math.cos(k.heading);
 }
 
-// The trail: the Chüggelibahn (OSM w1424744532, w1427914213, w424165931) from the Ischalp middle station's meadow and
-// the Bolgen Trail (w973018088) down to Bolgen Plaza, 2.75 km, ~390 m of drop, simplified to 1.2 m
-// (tools/data/cache/osm_davos.json; the Ischalptrail above the Ischalp would be its upper part)
-export const MTB_TRAIL = [
-  270.2,924.2,278.3,917.2,278.8,912.9,268.6,909.4,256.4,910.8,251.7,908.5,252.9,903.4,261.7,899.7,262.9,896.6,253.7,
-  894.4,250.1,895.9,245.5,901.4,242.8,901.8,240,899.5,243,887,249.4,882,258.1,881,259.5,879.2,258.3,876.3,247.7,874,
-  236.1,880.8,228.2,882.5,227.3,880.4,229.6,876.6,235.4,871.5,241.4,869.7,243,866,239.2,865,223.1,869.3,219.9,867.3,
-  219.7,862.4,231.1,855.6,237.2,855.3,237.5,852.9,232.4,849.9,208.4,845.8,220.7,836.9,230.5,834,229.7,831.5,225.5,
-  830.2,211.3,832,208.1,829.9,207.8,821.6,212.8,816.7,207.2,812.1,207.6,809.7,215.8,806.8,229.7,809.6,233,808.3,228.8,
-  803.6,216.5,798,215.2,793.5,219.6,792.8,234.3,800.7,240.2,799.9,239.4,796.8,232,790.6,224.7,780.2,198,772.2,182.3,
-  775.4,172.7,781.5,142.1,792,139.9,797,142.9,809.2,140.3,815.4,135.3,820.3,128.9,823,123.9,822.7,123.1,819.7,126.9,
-  812.8,126,810.8,122.8,810.8,112.4,824.1,101.8,829.2,94.2,835.7,85.6,836.7,78.7,840.2,73.9,839.2,44,851.1,46.4,838.3,
-  53,826.5,76.1,808.8,71.9,805.5,57.7,810.6,41.2,812.7,4.7,833.1,2.7,844.7,-6.7,868.3,-25.6,888,-38.3,907.8,-52.2,923,
-  -68.7,949.9,-75.3,964.9,-78,992.7,-77.5,1003.7,-68,1027.5,-68.9,1033.7,-71.4,1034,-80.9,1026.3,-95.3,999.9,-101.1,
-  971.9,-95.1,942.8,-95.9,939.7,-99.6,939.3,-102.7,944.6,-109.6,963.4,-113.2,987.2,-121.8,993.2,-128.9,982.8,-133.4,
-  966.8,-131.4,919.7,-127,908.2,-125.9,893.6,-119.1,879.9,-118.7,874.2,-121.8,867.5,-122.4,859.6,-111,835.4,-113.2,
-  824.2,-109.9,811.1,-104.1,805.6,-100.5,797.7,-100.2,787.3,-92.3,762.9,-87.4,752.6,-73.1,739.8,-63.7,725.9,-51.8,
-  714.3,-48.8,677.5,-43.3,659.5,-31.2,640.8,-20.6,617.9,-18.4,609.1,-11.1,598.9,-12.6,596.8,-15.6,597.6,-46.2,628.3,
-  -61.5,637.4,-77.3,656.1,-96,686.1,-108.3,694,-117.8,705.7,-130.4,715.2,-153.8,746,-156.7,747.4,-159,746.5,-159.1,
-  743.1,-139.7,700.6,-133.1,675.9,-124.1,652.6,-123.8,625.7,-116.6,598.4,-119.2,597.4,-143.5,622.1,-149.1,632.5,-150.4,
-  648.5,-181,695.1,-190.2,704.2,-193.6,703.6,-194.2,701.6,-192.6,696.4,-194.2,690.8,-202.6,690.4,-208.7,686.1,-211.5,
-  674.7,-207.5,662.5,-209.6,658.7,-215.1,660.5,-223.3,670.5,-227.9,671.1,-230.1,667.6,-227.2,653.8,-230.6,650.7,-237.3,
-  657.2,-248.1,660.7,-254.4,669.2,-257.5,668.4,-251.9,650.7,-246,642.6,-247.1,640,-258.7,644.3,-264.9,644.5,-282.9,
-  659.4,-287.6,670.9,-289.4,668.7,-284.5,656.3,-287.6,655.3,-296.4,666.3,-329.1,689.3,-342.1,701.8,-344.1,697.3,-341,
-  685,-342.8,681.6,-361.3,691.8,-363.7,691.6,-364.8,689.3,-360.3,677.5,-361.4,674.6,-370.6,677.6,-378.4,682.5,-382.8,
-  682.8,-382.5,676.1,-374.6,664.1,-376.3,659.7,-379.8,659.5,-401.7,672.4,-403.4,668.9,-395.9,657.7,-397.2,655.3,-413.6,
-  659.7,-423.1,660.4,-458.7,642.2,-476.3,644,-489.4,640.9,-498.5,629.4
-];
-
 // --- The missions ----------------------------------------------------------------------------------------------------
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
 const headingAlong = (pts, s = 0, ahead = 12) => { const a = pointAt(pts, s), b = pointAt(pts, s + ahead); return Math.atan2(b.x - a.x, b.z - a.z); };
@@ -704,76 +673,10 @@ export const BIG_AIR_MISSION = {
   }))
 };
 
-// The race: start on the Ischalp's meadow, checkpoints every ~110 m, the finish on Bolgen Plaza
-export const MTB_CRASH_MS = 5000;
-// The crash (js/missions-snow.js mtb): a turn tighter than the tyres hold at this speed, the lateral acceleration over
-// `g`, held for `holdS` (the skid builds up, `recover` per s back as it stays under), warned at `warnS` of it. Steering
-// now goes through the eased, curved stick (js/controllers.js turnInput: a held key at full lock after 0.35 s): with
-// 0.4 s and 2/s back, a keyboard rider braking for the bends to ~1.2 g (decisions at 10 Hz) still went down ten times a
-// run, a hairpin taken at full lock above ~8 m/s right away; at 0.6 s and 4/s it goes down only when it really is too
-// fast (no braking for the hairpins: still ~40), and there is half a second after the warning to ease off and brake
-export const MTB_SKID = { g: 1.7, holdS: 0.6, recover: 4, warnS: 0.15 };
-const MTB_BOLGEN_TRAIL_S = lineLength(MTB_TRAIL) - 580; // (where the Chüggelibahn ends and the Bolgen Trail begins)
-export const mtbCheckpoints = () => buildCheckpoints(MTB_TRAIL, 110, 60);
-
-/** A section of the race: done with the checkpoints up to (not past) arc length `toS` */
-const mtbSection = (id, title, toS) => ({
-  id,
-  title,
-  check(ctx, state) {
-    const last = state.cps.reduce((k, c, i) => (c.s <= toS + 1 ? i : k), 0);
-    const cp = state.cps[state.next];
-    const n = state.cps.length;
-    const skipped = state.skipped != null ? state.cps[state.skipped] : null;
-    const c = state.crashes, s = (c * MTB_CRASH_MS) / 1000;
-    const text = skipped ? msg('Checkpoint {n} missed: ride back to it', 'Checkpoint {n} verpasst: zurück dorthin', { n: skipped.i + 1 })
-      : msg('Checkpoint {n}/{of} · {d}{pen}', (p) => `Checkpoint ${p.n}/${p.of} · ${p.d}${p.c ? ` · ${p.c} ${p.c === 1 ? 'Sturz' : 'Stürze'} (+${p.s} s)` : ''}`,
-        { n: Math.min(n, state.next + 1), of: n, d: cp ? fmtDist(Math.hypot(cp.x - ctx.x, cp.z - ctx.z)) : '', pen: c ? ` · ${c} ${c === 1 ? 'crash' : 'crashes'} (+${s} s)` : '', c, s });
-    const hint = skipped ? 'Shortcut: a checkpoint was missed' : state.crashT > 0 ? msg('Crash! +{s} s', 'Sturz! +{s} s', { s: MTB_CRASH_MS / 1000 }) : state.wobble > 0 ? 'Skidding! Ease off A/D and brake (S)' : ctx.mode !== 'cyclist' ? 'Back on the bike' : null;
-    return { done: state.next > last, progress: state.next / n, text, target: cp ? { x: cp.x, z: cp.z, r: 6, style: skipped ? 'hazard' : 'plain' } : null, hint };
-  }
-});
-
-export const MTB_MISSION = {
-  id: 'mtb-race',
-  board: 'mtb-race-1',
-  title: 'Downhill race: Ischalp to Bolgen',
-  intro: 'The bike race of the summer: from the Ischalp down the Chüggelibahn flow trail and the Bolgen Trail to Bolgen Plaza, 2.7 km and almost 400 m of drop. Ride through every checkpoint in order (a shortcut misses one: ride back to it). Too tight a turn at speed throws you off: +5 s.',
-  mode: 'cyclist',
-  season: 'summer',
-  time: 'golden',
-  features: ['mtb'],
-  // (a clean, careful run ~7:30 in a simulation with the bike's physics; the hairpins of the Chüggelibahn set the pace)
-  // (the pull of real legs out of the hairpins, js/vehicle-dynamics.js: ~40 s more on the same ride)
-  bonusMs: 460000,
-  medals: { gold: 460000, silver: 580000, bronze: 760000 },
-  colour: '#2fb344',
-  icon: 'bike',
-  finish: 'Bolgen Plaza: dusty, muddy, done. The bike gets a wash.',
-  pin: { x: -486, z: 618 },
-  get start() {
-    return { x: MTB_TRAIL[0], z: MTB_TRAIL[1], heading: headingAlong(MTB_TRAIL, 0, 10) };
-  },
-  props: [],
-  createState() { return { cps: mtbCheckpoints(), next: 0, skipped: null, crashes: 0, penaltyMs: 0, crashT: 0 }; },
-  update(ctx, state) {
-    if (ctx.mode === 'cyclist') updateCheckpoints(state, ctx.x, ctx.z, 8);
-  },
-  summary(state) {
-    return [msg('{n} {crashes}{pen}', (q) => `${q.n} ${q.n === 1 ? 'Sturz' : 'Stürze'}${q.pen}`, { n: state.crashes, crashes: state.crashes === 1 ? 'crash' : 'crashes', pen: state.crashes ? ` (+${(state.crashes * MTB_CRASH_MS) / 1000} s)` : '' })];
-  },
-  objectives: [
-    mtbSection('chueggelibahn', 'Down the Chüggelibahn', MTB_BOLGEN_TRAIL_S),
-    mtbSection('bolgen', 'Bolgen Trail to the finish', Infinity)
-  ]
-};
-
-export const SNOW_MISSIONS = [SLALOM_MISSION, BIG_AIR_MISSION, MTB_MISSION];
+export const SNOW_MISSIONS = [SLALOM_MISSION, BIG_AIR_MISSION];
 
 // The runtime's moving texts (js/missions-snow.js), with their German beside them (js/messages.js)
 export const SNOW_TEXT = {
   /** The slalom's toast for a gate gone by */
-  gateMissed: (n) => msg('Gate {n} missed', 'Tor {n} verpasst', { n }),
-  /** The bike race's toast under "Crash!" */
-  tooFast: () => msg('Too fast for that turn: +{s} s', 'Zu schnell für diese Kurve: +{s} s', { s: MTB_CRASH_MS / 1000 })
+  gateMissed: (n) => msg('Gate {n} missed', 'Tor {n} verpasst', { n })
 };

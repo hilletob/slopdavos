@@ -643,8 +643,6 @@ test('the end panels: failed and aborted, the score units and the summaries come
     says(correction(12, -3), '12 m too far right', '12 m zu weit rechts');
     says(AVA_TEXT.miss({ slope: { id: 5 }, across: -20.2, down: 31 }), 'Slope 5: 20 m too far left, 31 m too low', 'Hang 5: 20 m zu weit links, 31 m zu tief');
   }
-  const { MTB_MISSION } = await import('../js/missions-data-snow.js');
-  says(MTB_MISSION.summary({ crashes: 1 })[0], '1 crash (+5 s)', '1 Sturz (+5 s)');
   const { overLimitText } = await import('../js/missions-data-fun.js');
   says(overLimitText({ overspeed: 4.2, maxOver: 6.8, overspeedPenalty: 20 }), 'Over the limit 4 s (up to +7 km/h): −20 pts', 'Über dem Limit 4 s (bis +7 km/h): −20 Pkt.');
   assert.equal(t('Down the Chüggelibahn'), 'Die Chüggelibahn hinunter');
@@ -848,7 +846,7 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
   for (const [en, de] of Object.entries(cases)) assert.equal(t(en), de, en);
   // the moving texts are made with msg(), js/messages.js: by the missions (and the helpers their runtimes call), then translated
   const { HORN_SLEDGE_MISSION, TOBOGGAN_MISSION } = await import('../js/missions-data-sledge.js');
-  const { SLALOM_MISSION, MTB_MISSION, SNOW_TEXT } = await import('../js/missions-data-snow.js');
+  const { SLALOM_MISSION, SNOW_TEXT } = await import('../js/missions-data-snow.js');
   const { HOCKEY_PENALTY_MISSION } = await import('../js/missions-data-ice.js');
   const on = (mode, p, d = 0) => ({ mode, x: p.x + d, y: 0, z: p.z, heading: 0, speed: 0, dt: 0.1, t: 1000 });
   const horn = HORN_SLEDGE_MISSION.createState(), cps = horn.cps.length;
@@ -867,10 +865,6 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
   says(SLALOM_MISSION.objectives[0].check(on('person', slalom.gates[9]), { ...slalom, next: 9, missed: 8 }).fail, 'Disqualified: 8 gates missed.', 'Disqualifiziert: 8 Tore verpasst.');
   says(SLALOM_MISSION.objectives[1].check(on('person', slalom.finishLine, 150), slalom).text, '150 m to the finish', '150 m bis zum Ziel');
   says(SNOW_TEXT.gateMissed(7), 'Gate 7 missed', 'Tor 7 verpasst');
-  const bike = MTB_MISSION.createState();
-  says(MTB_MISSION.objectives[0].check(on('cyclist', bike.cps[0]), { ...bike, crashT: 1 }).hint, 'Crash! +5 s', 'Sturz! +5 s');
-  says(MTB_MISSION.objectives[0].check(on('cyclist', bike.cps[0]), { ...bike, next: 3, skipped: 1 }).text, 'Checkpoint 2 missed: ride back to it', 'Checkpoint 2 verpasst: zurück dorthin');
-  says(SNOW_TEXT.tooFast(), 'Too fast for that turn: +5 s', 'Zu schnell für diese Kurve: +5 s');
   {
     const { CURL_TEXT } = await import('../js/missions-data-curling.js'), { SK_TEXT } = await import('../js/missions-data-skating.js');
     says(CURL_TEXT.end({ n: 1, team: 0, points: 2 }), 'End 1: 2 for Davos', 'End 1: 2 für Davos');

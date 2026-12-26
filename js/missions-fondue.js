@@ -9,20 +9,23 @@ import { sledgeSetup, sledgeMount, sledgeUnmount, sledgeUpdate, sledgeAfter } fr
 import { el, live, swallow, blip, makeCrowd, poseCrowd } from './missions-gastro.js';
 import {
   STIR, stirPoint, stirLift, stirGauge, fondueStir, flaemmliParams, createTipsy, tipsyInput, tipsyRoll, driftInput, assistInput, effectWord, passShortcut,
-  schlittelCourse, schlittelHeight, SCHLITTEL_START_S, SCHLITTEL_TRACK, SCHLITTEL_SNOW, LANE, KONGRESS_DOOR, SCHATZALP_ARRIVAL, FONDUE_TABLE
+  schlittelCourse, schlittelHeight, SCHLITTEL_START_S, SCHLITTEL_TRACK, SCHLITTEL_SNOW, LANE, UP_LINE, KONGRESS_DOOR, SCHATZALP_ARRIVAL, FONDUE_TABLE
 } from './missions-data-fondue.js';
 import { DRIFT } from './missions-data-sledge.js';
 import { styleOnce } from './missions-blaulicht.js';
 import { dockPanel, hudSay } from './hud-kit.js';
 import { msg } from './messages.js';
 import { waving } from './flag-wave.js';
+import { createUpRide } from './schatzalp-ride.js';
+import { worldCellsReady } from './missions-manager.js';
+import { LIFT_STOPS } from './lift-stops-data.js';
 
 // js/missions-fondue.js
 // (hud-kit)
 // The runtime of the Drupal Mountain Camp's Fondue Night (js/missions-data-fondue.js has its definition and the pure
 // logic; js/missions.js takes FONDUE_FEATURES into its FEATURES):
 //   fondueNight — the camp's banner on the Kongresszentrum's south front and two flags at its entrance, a few of the
-//                 camp waiting there; the cut up to the Schatzalp; the table on the terrace with the caquelon; the pot
+//                 camp waiting there; the ride up to the Schatzalp (js/schatzalp-ride.js); the table on the terrace with the caquelon; the pot
 //                 from above on a canvas, the fork drawn through it with the mouse or a finger (pointer events, the
 //                 stroke handed to stirPoint); the cut to the top of the sled run and the ride on the horn sledge of
 //                 js/missions-sledge.js (sledgeSetup / sledgeMount): the run's packed snow drawn as one smooth ribbon on
@@ -424,7 +427,7 @@ function rideCamera(run, camera, dt) {
 // --- The feature -----------------------------------------------------------------------------------------------------------
 const fondueNight = {
   // (js/missions.js hides the game's own controls while this is true: at the pot; the Flämmli has its own, js/missions-gastro.js)
-  ownControls: (run) => !!run.fd?.potOpen,
+  ownControls: (run) => !!run.fd?.potOpen || !!run.fd?.up.on,
   setup(run) {
     styleOnce('fondue-css', STYLE);
     run.cleanups.push(() => { document.body.classList.remove('fd-hold'); });
@@ -451,8 +454,10 @@ const fondueNight = {
       cut: null, tipsy: null, rideT: 0, rolled: 0,
       trail3: [], camOn: false, camPos: new THREE.Vector3(), camWant: new THREE.Vector3(), camLook: new THREE.Vector3(),
       bubbles: Array.from({ length: 22 }, (_, i) => { const a = i * 2.399, r = Math.sqrt((i + 0.5) / 22); return [Math.cos(a) * r, Math.sin(a) * r, (i * 0.37) % 1]; }),
-      kongress: buildKongress(run), table: buildTable(run)
+      kongress: buildKongress(run), table: buildTable(run), up: createUpRide(run)
     };
+    run.cleanups.push(() => fd.up.tidy());
+    run.actions([{ id: 'fd-skip', role: 'act', label: 'Straight to the top', touchLabel: 'Skip', icon: 'i-forward', keyboard: false, when: () => fd.up.on && !fd.cut, run: () => fondueNight.arrive(run) }]);
     // the fork: the pointer on the pot, in pot radii from its middle, kept inside the rim
     const at = (e) => {
       const r = canvas.getBoundingClientRect();
@@ -520,6 +525,8 @@ const fondueNight = {
     fd.veil.hidden = true; fd.veil.classList.remove('on');
     fd.trail.length = 0; fd.fork = null; fd.pop = null; fd.seq = 0; fd.cut = null; fd.tipsy = null; fd.rideT = 0; fd.rolled = 0;
     fd.trail3.length = 0; fd.camOn = false;
+    if (fd.up.on) fd.up.leave();
+    fd.up.dusk();
   },
   teardown(run) {
     fondueNight.hold(run, false);
@@ -543,15 +550,32 @@ const fondueNight = {
     if (what === 'burnt') run.audio?.thump?.();
   },
   key(run, e) {
+    if (run.fd.up.on && e.code === 'Space') { swallow(e); if (!e.repeat) fondueNight.arrive(run); return; }
     if (run.fd.potOpen && (e.code === 'Space' || e.code === 'Enter' || e.code.startsWith('Key') || e.code.startsWith('Arrow'))) swallow(e);
   },
-  /** A cut: the veil closes, `jump` moves the player behind it, the veil opens again */
-  startCut(run, text, jump) {
+  /** A cut: the veil closes, `jump` moves the player behind it, the veil opens again (once `ready()`, or after 8 s) */
+  startCut(run, text, jump, ready = null) {
     const fd = run.fd;
-    fd.cut = { t: 0, jumped: false, jump };
+    fd.cut = { t: 0, jumped: false, jump, ready };
     fd.veil.textContent = tr(text);
     fd.veil.hidden = false;
     requestAnimationFrame(() => fd.veil.classList.add('on'));
+  },
+  /** Out of the car and onto the terrace, behind the veil; from here it is the evening */
+  arrive(run) {
+    const fd = run.fd, st = run.state;
+    if (fd.cut && !fd.cut.jumped || st.arrived) return;
+    fondueNight.startCut(run, 'On the Schatzalp', () => {
+      const { x, z, heading } = SCHATZALP_ARRIVAL, hooks = run.hooks;
+      if (hooks.world) setWorldCenter(x, z);
+      if (fd.up.on) fd.up.leave();
+      fd.up.night();
+      hooks.teleportXZ(x, z, heading);
+      hooks.cameraSystem?.resetForTeleport?.();
+      run.lastMode = 'person';
+      run.lastPos.copy(hooks.controllerManager.getActiveEntity().position); // (the ride is no teleport)
+      st.arrived = true;
+    }, () => worldCellsReady(run.hooks.world, SCHATZALP_ARRIVAL.x, SCHATZALP_ARRIVAL.z, 200));
   },
   update(run, ctx, dt) {
     const fd = run.fd, st = run.state, id = stage(run);
@@ -563,18 +587,27 @@ const fondueNight = {
       const c = fd.cut;
       c.t += dt;
       if (!c.jumped && c.t > 0.7) { c.jumped = true; c.jump(); }
-      if (c.t > 1.7) { fd.veil.classList.remove('on'); fd.cut = null; setTimeout(() => { if (!run.fd.cut) fd.veil.hidden = true; }, 650); }
+      if (c.t > 1.7 && (!c.ready || c.t > 8 || c.ready())) { fd.veil.classList.remove('on'); fd.cut = null; setTimeout(() => { if (!run.fd.cut) fd.veil.hidden = true; }, 650); }
     }
     if (!live(run)) return;
-    // up to the Schatzalp: the Schatzalpbahn's ride as a cut, the player set down on the terrace's east end
-    if (id === 'up' && !st.arrived && !fd.cut) {
-      fondueNight.startCut(run, 'With the Schatzalpbahn up to the Schatzalp …', () => {
-        const { x, z, heading } = SCHATZALP_ARRIVAL, hooks = run.hooks;
-        if (hooks.world) setWorldCenter(x, z);
-        hooks.teleportXZ(x, z, heading);
-        run.lastPos.copy(hooks.controllerManager.getActiveEntity().position); // (the ride is no teleport)
-        st.arrived = true;
-      });
+    // up to the Schatzalp in the Schatzalpbahn (js/schatzalp-ride.js), the player set down on the terrace's east end; the stopwatch waits
+    if (id === 'up' && !st.arrived) {
+      if (run.phase === 'running') run.startedAt += dt * 1000;
+      if (!st.up) {
+        st.up = { share: 0 };
+        if (!fd.up.ready) fondueNight.arrive(run);
+        else fondueNight.startCut(run, 'To the Schatzalpbahn, up to the Schatzalp …', () => {
+          const stop = LIFT_STOPS[UP_LINE].valley, hooks = run.hooks;
+          if (hooks.world) setWorldCenter(stop.x, stop.z);
+          hooks.teleportXZ(stop.x, stop.z, stop.heading);
+          fd.up.board();
+          run.lastPos.copy(hooks.controllerManager.getActiveEntity().position); // (the way there is no teleport)
+        }, () => worldCellsReady(run.hooks.world, LIFT_STOPS[UP_LINE].valley.x, LIFT_STOPS[UP_LINE].valley.z, 250));
+      } else if (fd.up.on) {
+        const u = fd.up.update(dt);
+        run.lastPos.copy(run.hooks.controllerManager.getActiveEntity().position);
+        if (u === null) { if (!fd.cut) fondueNight.arrive(run); } else st.up.share = u;
+      }
     }
     // the pot
     const stirring = id === 'stir';
@@ -618,6 +651,7 @@ const fondueNight = {
     if (over && fd.potOpen) { fd.potOpen = false; fd.game.hidden = true; fondueNight.hold(run, false); }
     if (over && fd.cut) { fd.cut = null; fd.veil.classList.remove('on'); fd.veil.hidden = true; }
     sledgeAfter(run);
+    if (fd.up.on && !run.disposed && ctx.camera && run.hooks.cameraSystem?.activePresetId !== 'pov') fd.up.look(ctx.camera);
     // the people at the door and at the table (whichever is near)
     const near = (g) => Math.hypot(ctx.x - g.x, ctx.z - g.z) < 120;
     if (near(KONGRESS_DOOR)) poseCrowd(fd.kongress, dt);

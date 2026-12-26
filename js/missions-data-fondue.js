@@ -11,7 +11,7 @@ import { flaemmliScore } from './missions-data-gastro.js';
 // free like the other data packages (tests/missions-fondue.test.mjs drives it, a bot down the run on the real terrain
 // included).
 //
-// The evening: meet the camp at the Kongresszentrum; up to the Schatzalp (a cut: the Schatzalpbahn's cars are scenery);
+// The evening: meet the camp at the Kongresszentrum; up to the Schatzalp in the Schatzalpbahn;
 // stir the fondue in a figure of eight, drawn through the pot with the mouse or a finger; a Flämmli, with or without
 // effect, the player's choice; then down the sled run to Davos Platz on a horn sledge, against the clock.
 //
@@ -471,6 +471,27 @@ export function laneBot(sl, c, opts = {}) {
   return { steer: clamp(err * 2.4, -1, 1), tuck: brake ? 0 : 1, brake, drift: false };
 }
 
+// --- The way up ---------------------------------------------------------------------------------------------------------------
+// The Schatzalpbahn itself (js/lift-rides.js, js/schatzalp-ride.js): 700 m in some half a minute, slowly out of the station, past the
+// other car at the loop and into the top; the dusk of an hour goes by meanwhile. The mission's clock stands still on it.
+export const UP_LINE = 'Schatzalp-Bahn|750';
+export const UP_DUSK = 84; // minutes of the evening the ride takes along: the mission begins that much earlier
+/** How many times as fast as the car runs by itself: `u` its share of the way, `left` s to go at its own pace, `t` s since it left */
+export function upPace(u, left, t) {
+  const start = 2 + 9 * clamp((t - 2) / 6, 0, 1), loop = 2.5 + 8.5 * clamp((Math.abs(u - 0.5) - 0.035) / 0.07, 0, 1);
+  return Math.max(1, Math.min(start, loop, Math.sqrt(2.2 * Math.max(0, left))));
+}
+/** The pictures of the ride by the share of the way: [until, id] */
+export const UP_SHOTS = [[0.1, 'leave'], [0.45, 'behind'], [0.585, 'loop'], [0.85, 'valley'], [1.01, 'arrive']];
+export const upShot = (u) => UP_SHOTS.find(([to]) => u < to)?.[1] ?? 'arrive';
+/** What is said on the way: [from, text] */
+export const UP_WORDS = [
+  [0.02, msg('Since 1899 the car has climbed these 300 metres to the Schatzalp', 'Seit 1899 fährt die Bahn die 300 Höhenmeter auf die Schatzalp')],
+  [0.4, msg('Halfway: here comes the other car', 'Halber Weg: Da kommt der andere Wagen')],
+  [0.62, msg('Down in Davos the lights are coming on', 'Unten in Davos gehen die Lichter an')],
+  [0.88, msg('The Schatzalp, 1861 m: the caquelon is waiting', 'Die Schatzalp, 1861 m: Das Caquelon wartet')]
+];
+
 // --- The mission -----------------------------------------------------------------------------------------------------------
 const near = (ctx, p, r = p.r) => Math.hypot(ctx.x - p.x, ctx.z - p.z) <= r;
 // (the run's two parts: the hairpins below the Schatzalp, the forest road down to the village)
@@ -534,7 +555,7 @@ export const FONDUE_MISSION = {
   pin: { x: FONDUE_START.x, z: FONDUE_START.z },
   createState() {
     return {
-      arrived: false, stir: createStir(), game: null, inside: false, effect: null, riding: false, onLane: false, laneAhead: false, shortcuts: 0, boosts: 0, trees: 0,
+      arrived: false, up: null, stir: createStir(), game: null, inside: false, effect: null, riding: false, onLane: false, laneAhead: false, shortcuts: 0, boosts: 0, trees: 0,
       cps: schlittelCheckpoints(), next: 0, skipped: null, crashes: 0, nets: 0, penaltyMs: 0, crashT: 0, why: null, tip: 0, off: false, topSpeed: 0
     };
   },
@@ -568,10 +589,11 @@ export const FONDUE_MISSION = {
     {
       id: 'up',
       title: 'Up to the Schatzalp',
+      allowModes: ['person', 'lift'],
       check(ctx, state) {
         const d = Math.hypot(ctx.x - FONDUE_TABLE.x, ctx.z - FONDUE_TABLE.z);
         // (still down in the town: the Schatzalpbahn is on its way, js/missions-fondue.js cuts)
-        if (d > 400 && !state.arrived) return { done: false, progress: null, text: 'With the Schatzalpbahn up to the Schatzalp …', target: null, hint: null };
+        if (!state.arrived && (state.up || d > 400)) return { done: false, progress: state.up?.share ?? null, text: state.up?.share > 0.01 ? msg('In the Schatzalpbahn · {m} m above sea level', 'In der Schatzalpbahn · {m} m ü. M.', { m: Math.round(ctx.y + 1558) }) : 'With the Schatzalpbahn up to the Schatzalp …', target: null, hint: null };
         return { done: near(ctx, FONDUE_TABLE), progress: null, text: msg('The fondue table on the terrace · {d}', 'Der Fonduetisch auf der Terrasse · {d}', { d: fmtDist(d) }), target: { ...FONDUE_TABLE, style: 'plain' }, hint: 'The caquelon is on the flame: to the table' };
       }
     },

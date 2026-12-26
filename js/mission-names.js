@@ -15,7 +15,7 @@ export const MISSION_NAMES = [
   {"id":"apres-bolgenschanze","board":"apres-bolgenschanze-2","de":"Après-Ski in der Bolgenschanze","en":"Après-ski at the Bolgenschanze","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"ski-slalom","board":"ski-slalom-2","de":"Slalom auf der Davos Vertical","en":"Slalom on the Davos Vertical"},
   {"id":"big-air","board":"big-air-1","de":"Snowboard-Big-Air im JatzPark","en":"Snowboard Big Air in the JatzPark","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
-  {"id":"mtb-race","board":"mtb-race-1","de":"Abfahrtsrennen: Ischalp bis Bolgen","en":"Downhill race: Ischalp to Bolgen"},
+  {"id":"mtb-race","board":"mtb-race-2","de":"Abfahrtsrennen: Ischalp bis Bolgen","en":"Downhill race: Ischalp to Bolgen"},
   {"id":"speed-skating","board":"speed-skating-2","de":"Eisschnelllauf: 1000 m im Paar","en":"Speed skating: 1000 m in a pair"},
   {"id":"hockey-penalty","board":"hockey-penalty-3","de":"HC Davos gegen die ZSC Lions","en":"HC Davos against the ZSC Lions","unit":{"de":["Tor Vorsprung","Tore Vorsprung"],"en":["goals ahead","goals ahead"]}},
   {"id":"curling","board":"curling-2","de":"Curling: Mixed Doubles gegen die Gäste","en":"Curling: mixed doubles against the visitors","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},

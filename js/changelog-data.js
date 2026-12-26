@@ -15,6 +15,14 @@ export const CHANGELOG = [
         }
       },
       {
+        id: 'chueggelibahn', shots: ['chueggelibahn-jump'],
+        title: { de: 'Die Chüggelibahn am Jakobshorn', en: 'The Chüggelibahn on the Jakobshorn' },
+        text: {
+          de: 'Im Bikerennen ist aus dem flachen Weg ein Flowtrail geworden: 47 Steilwandkurven, 87 Wellen und 17 Sprünge auf Holzrampen, von der Ischalp bis zur Bolgen Plaza.',
+          en: 'In the bike race the flat path has become a flow trail: 47 banked bends, 87 waves and 17 jumps off wooden lips, from the Ischalp down to Bolgen Plaza.'
+        }
+      },
+      {
         id: 'wef-helis', shots: ['wef-helis-army'],
         title: { de: 'Die Helikopter am WEF', en: 'The helicopters at the WEF' },
         text: {

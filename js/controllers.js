@@ -1245,7 +1245,7 @@ class ThirdPersonControllerManager {
     const S = b.suspension, sprung = spec.travel[0] > 0;
     if (sprung) stepSuspension(S, dt, b.position.y, driven ? b.speed : 0, b.slowing, spec.travel);
     // up on the pedals over the trail, the cranks level (the mountain bike, rolling)
-    const pedalling = this.keys?.forward > 0;
+    const pedalling = this.keys?.forward > 0 && !b.coasting; // (coasting: a mission's, js/missions-bike.js)
     b.onPedals = ease(b.onPedals, spec.stand && driven && !pedalling && Math.abs(b.speed) > 3 ? 1 : 0, 0.22);
     if (b.onPedals > 0.05 && !pedalling) {
       const level = Math.PI * (Math.round(b.pedalPhase / Math.PI - 0.5) + 0.5);

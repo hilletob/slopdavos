@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SLALOM_MISSION, BIG_AIR_MISSION, MTB_MISSION, SNOW_MISSIONS, BIG_AIR, MTB_TRAIL, SLALOM_GATES, SLALOM_MISS_MS, buildSlalomGates, crossGate, updateSlalom, buildCheckpoints, updateCheckpoints, scoreJump, judgeLanding, yawError, recordBigAirJump, bigAirTotal, offTheKicker, bigAirProfile, createRider, stepRider, riderSpeed, lineLength, SKI_PARAMS, BOARD_PARAMS, MTB_SKID, MTB_CRASH_MS, deepSnowAt, slalomRun, FREE_BOARD_PARAMS } from '../js/missions-data-snow.js';
+import { SLALOM_MISSION, BIG_AIR_MISSION, SNOW_MISSIONS, BIG_AIR, SLALOM_GATES, SLALOM_MISS_MS, buildSlalomGates, crossGate, updateSlalom, buildCheckpoints, updateCheckpoints, scoreJump, judgeLanding, yawError, recordBigAirJump, bigAirTotal, offTheKicker, bigAirProfile, createRider, stepRider, riderSpeed, SKI_PARAMS, BOARD_PARAMS, deepSnowAt, slalomRun, FREE_BOARD_PARAMS } from '../js/missions-data-snow.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor, recordCompletion, emptyProgress } from '../js/missions-progress.js';
 import { frameWith } from './helpers/frames.mjs';
@@ -9,7 +9,7 @@ import { frameWith } from './helpers/frames.mjs';
 
 const frame = frameWith();
 
-test('the three mountain missions are listed, complete and in their seasons', () => {
+test('the slalom and the big air are listed, complete and in their seasons', () => {
   for (const m of SNOW_MISSIONS) {
     assert.equal(getMission(m.id), m);
     assert.ok(MISSIONS.includes(m));
@@ -18,7 +18,7 @@ test('the three mountain missions are listed, complete and in their seasons', ()
     assert.ok(m.objectives.length >= 2);
   }
   assert.deepEqual(SNOW_MISSIONS.map((m) => [m.id, m.mode, m.season, m.features[0]]), [
-    ['ski-slalom', 'person', 'winter', 'skis'], ['big-air', 'person', 'winter', 'board'], ['mtb-race', 'cyclist', 'summer', 'mtb']
+    ['ski-slalom', 'person', 'winter', 'skis'], ['big-air', 'person', 'winter', 'board']
   ]);
   assert.ok(BIG_AIR_MISSION.scoreMode && BIG_AIR_MISSION.medals.gold > BIG_AIR_MISSION.medals.bronze);
 });
@@ -219,14 +219,10 @@ test('deep snow beside the piste slows down; a jump with Space; onto the flat fr
 });
 
 // --- Checkpoints ----------------------------------------------------------------------------------------------------
-test('checkpoints along the trail, every ~110 m, the last at the finish', () => {
+test('checkpoints along a line, evenly, the last at its end', () => {
   const cps = buildCheckpoints([0, 0, 0, 1000], 100, 50);
   assert.equal(cps.length, 11);
   assert.equal(cps[0].z, 50); assert.equal(cps.at(-1).z, 1000);
-  const trail = MTB_MISSION.createState().cps;
-  assert.ok(trail.length >= 20 && trail.length <= 30, `${trail.length} checkpoints`);
-  assert.ok(Math.abs(trail.at(-1).s - lineLength(MTB_TRAIL)) < 1e-6);
-  assert.ok(lineLength(MTB_TRAIL) > 2500);
 });
 
 test('the checkpoints count in order only: a shortcut to a later one takes nothing and says which was missed', () => {
@@ -241,56 +237,6 @@ test('the checkpoints count in order only: a shortcut to a later one takes nothi
   assert.equal(updateCheckpoints(state, 0, 400), 'next');
   assert.equal(state.next, 4);
   assert.equal(updateCheckpoints(state, 0, 400), null); // all done
-});
-
-test('the bike skids before it throws the rider: a warning with time to ease off, a short overshoot forgiven', () => {
-  const K = MTB_SKID;
-  assert.ok(K.g >= 1.5 && K.g <= 2, 'the tyres hold 1.5-2 g');
-  assert.ok(K.warnS > 0 && K.holdS - K.warnS >= 0.4, 'the warning leaves 0.4 s to ease off');
-  // the keys through the eased stick (js/controllers.js turnInput: full lock after 0.35 s, centred within 0.1 s, the
-  // curve 1.5) at 10 m/s (2.15 rad/s at full lock: 2.2 g): a key held `hold` s, then let go
-  const ride = (hold) => {
-    let stick = 0, wob = 0, peak = 0, warned = false;
-    for (let t = 0; t < 2; t += 1 / 60) {
-      const want = t < hold ? 1 : 0, rate = (1 / 60) / (want > stick ? 0.35 : 0.1);
-      stick += Math.max(-rate, Math.min(rate, want - stick));
-      const latG = (10 * stick ** 1.5 * 2.15) / 9.81;
-      wob = latG > K.g ? wob + 1 / 60 : Math.max(0, wob - K.recover / 60);
-      peak = Math.max(peak, wob);
-      warned ||= wob > K.warnS;
-      if (wob > K.holdS) return { crash: true, warned };
-    }
-    return { crash: false, warned, peak };
-  };
-  assert.equal(ride(0.6).crash, false, 'a bend held a moment too long: no crash');
-  assert.deepEqual(ride(5), { crash: true, warned: true }, 'full lock held on: down, warned first');
-  const m = MTB_MISSION, state = m.createState();
-  state.wobble = 0.1;
-  assert.match(m.objectives[0].check(frame({ mode: 'cyclist' }), state).hint, /Skidding! Ease off A\/D and brake \(S\)/);
-  assert.equal(MTB_CRASH_MS, 5000);
-});
-
-test('the race: two sections, the hint on a shortcut, crashes cost time', () => {
-  const m = MTB_MISSION, state = m.createState();
-  const [upper, lower] = m.objectives;
-  const ride = (cp, st = state) => m.update(frame({ mode: 'cyclist', x: cp.x, z: cp.z }), st);
-  // a shortcut from the start straight to checkpoint 3
-  ride(state.cps[2]);
-  const v = upper.check(frame({ mode: 'cyclist', x: state.cps[2].x, z: state.cps[2].z }), state);
-  assert.equal(v.done, false);
-  assert.match(v.text, /Checkpoint 1 missed/);
-  assert.equal(v.target.style, 'hazard');
-  for (const cp of state.cps) ride(cp);
-  assert.equal(state.next, state.cps.length);
-  assert.equal(upper.check(frame({ mode: 'cyclist' }), state).done, true);
-  assert.equal(lower.check(frame({ mode: 'cyclist' }), state).done, true);
-  // the upper section ends where the Bolgen Trail begins (some checkpoints left for the lower one)
-  const s2 = m.createState();
-  let k = 0;
-  while (!upper.check(frame({ mode: 'cyclist' }), s2).done) ride(s2.cps[k++], s2);
-  assert.ok(k > 10 && k < s2.cps.length - 2, `the Chüggelibahn ends after ${k} checkpoints`);
-  s2.crashes = 2; s2.penaltyMs = 10000;
-  assert.match(lower.check(frame({ mode: 'cyclist' }), s2).text, /2 crashes \(\+10 s\)/);
 });
 
 test('the free board over a crest with the riding keys held lands on its feet; Space held in the air is what does the tricks', () => {

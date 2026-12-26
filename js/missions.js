@@ -19,6 +19,7 @@ import { dayLine } from './calendar.js';
 import { missionOpen, closedText, nextOpening, listGroups, searchMatches } from './mission-windows.js';
 import { t as translateUI, setLocalizedText } from './i18n.js';
 import { SNOW_FEATURES } from './missions-snow.js';
+import { BIKE_FEATURES } from './missions-bike.js';
 import { CURLING_FEATURES } from './missions-curling.js';
 import { FUN_FEATURES } from './missions-fun.js';
 import { GOLF_FEATURES } from './missions-golf.js';
@@ -1250,8 +1251,8 @@ const FEATURES = {
     }
   }
 };
-// skis, board, mtb (js/missions-snow.js)
-Object.assign(FEATURES, SNOW_FEATURES);
+// skis, board (js/missions-snow.js), the bike down the flow trail (js/missions-bike.js)
+Object.assign(FEATURES, SNOW_FEATURES, BIKE_FEATURES);
 Object.assign(FEATURES, CURLING_FEATURES); // the curling match on the Eisbahn (js/missions-curling.js)
 Object.assign(FEATURES, SKATING_FEATURES); // the 1000 m in a pair on the Natureisbahn (js/missions-skating.js)
 // the BOX's headbang contest, the Carjöl lift, the RhB driver (js/missions-fun.js)

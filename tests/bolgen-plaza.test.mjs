@@ -5,7 +5,7 @@ import {
   BOLGEN_PLAZA, FRONT, STOREY, WIN, deckRings, fromFront, groundOutlines, hutRing, lineOf, onDeck, onWall, outwardRing, part, partAt,
   pointInRing, railingRuns, ringArea2, shedRing, topAt, wallFrame
 } from '../js/bolgen-plaza-data.js';
-import { MTB_MISSION, MTB_TRAIL } from '../js/missions-data-snow.js';
+import { MTB_MISSION, MTB_TRAIL } from '../js/missions-data-bike.js';
 import { QUIZ } from '../js/missions-data-quiz.js';
 
 const K = BOLGEN_PLAZA;

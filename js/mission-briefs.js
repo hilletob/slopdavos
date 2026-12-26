@@ -25,7 +25,7 @@ export const BRIEFS = {
   'apres-bolgenschanze': ['Dance at the front and take the whole hut along: left, right and jump on the beat.', 'Tanz vorne und nimm die ganze Hütte mit: links, rechts und springen auf den Beat.'],
   'ski-slalom': ['24 gates on the Jakobshorn. Go through every one: a miss costs 3 s, the fourth ends the race.', '24 Tore am Jakobshorn. Fahr durch jedes: Ein Fehler kostet 3 s, der vierte beendet das Rennen.'],
   'big-air': ['Three jumps in the JatzPark. Spin, flip, grab, and land upright.', 'Drei Sprünge im JatzPark. Drehen, überschlagen, greifen und aufrecht landen.'],
-  'mtb-race': ['Race from the Ischalp down to Bolgen Plaza, 2.7 km, through every checkpoint.', 'Fahr das Rennen von der Ischalp zur Bolgen Plaza, 2.7 km, durch jeden Checkpoint.'],
+  'mtb-race': ['Down the Chüggelibahn to Bolgen Plaza: ride the walls, pump the waves, let go on the lip.', 'Die Chüggelibahn hinunter zur Bolgen Plaza: Fahr die Steilwände, pump die Wellen, lass an der Kante los.'],
   'speed-skating': ['1000 m against a rival. Wait for the gun, push in rhythm and save your legs for the end.', '1000 m gegen einen Gegner. Wart auf den Schuss, stoss im Rhythmus ab und spar Kraft für den Schluss.'],
   'hockey-penalty': ['Five against five for the HCD. You are always the man with the puck: make the goalie move with a deke or a pass, then shoot.', 'Fünf gegen fünf für den HCD. Du bist immer der Mann mit dem Puck: Bring den Goalie mit einer Täuschung oder einem Pass in Bewegung, dann schiess.'],
   curling: ['Two ends of mixed doubles. Place the stone, weigh the push and sweep it home.', 'Zwei Ends im Mixed Doubles. Wähl das Ziel, dosier den Stoss und wisch den Stein ins Haus.'],

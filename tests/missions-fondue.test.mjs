@@ -11,7 +11,7 @@ import {
   FONDUE_MISSION, FONDUE_MISSIONS, FONDUE_START, KONGRESS_DOOR, SCHATZALP_ARRIVAL, FONDUE_TABLE, SCHLITTEL_RUN, schlittelCourse, smoothRun,
   STIR, createStir, stirPoint, stirLift, stirStep, stirGauge, fondueStir, lemniscate, circleStroke, SHORTCUTS, LANE,
   flaemmliEffect, effectWord, settleFlaemmli, flaemmliParams, createTipsy, tipsyInput, tipsyRoll, driftInput, assistInput, laneBot, driftBot, passShortcut, TIPSY,
-  schlittelHeight, SCHLITTEL_START_S, SCHLITTEL_TRACK
+  schlittelHeight, SCHLITTEL_START_S, SCHLITTEL_TRACK, UP_SHOTS, UP_WORDS, UP_LINE, upPace, upShot
 } from '../js/missions-data-fondue.js';
 import { loadI18n } from './helpers/dom-stub.mjs';
 import { frameWith } from './helpers/frames.mjs';
@@ -282,6 +282,25 @@ test('bots down the Schatzalp run: there with and without the shortcuts and the 
   assert.equal(medalFor(cut.ms + 70000, m), 'gold', `a clean ride with the shortcuts: gold (${cut.ms})`);
   assert.equal(medalFor(plain.ms + 70000, m), 'silver', 'a clean careful ride on the run alone: silver');
   assert.ok(medalFor(300000, m), 'a slow evening still earns a medal');
+});
+
+test('the ride up in the Schatzalpbahn: half a minute, slowly past the other car and into the top, a picture for every part of it', async () => {
+  const { LIFT_STOPS } = await import('../js/lift-stops-data.js');
+  assert.ok(LIFT_STOPS[UP_LINE]?.valley && LIFT_STOPS[UP_LINE].top);
+  const len = 700, v = 2.8; // (js/bergbahnen-data.js: the line's length and speed)
+  let u = 0, t = 0, loop = 0, pace = 1;
+  while (u < 0.985 && t < 120) { const p = upPace(u, (len * (1 - u)) / v, t); assert.ok(p >= 1 && p <= 11); pace = p; if (Math.abs(u - 0.5) < 0.02) loop = Math.max(loop, p); u += (v * p * 0.02) / len; t += 0.02; }
+  assert.ok(t > 24 && t < 42, `${t.toFixed(1)} s`);
+  assert.ok(loop < 3 && pace < 4, 'slow at the loop and at the top');
+  assert.deepEqual([0, 0.2, 0.5, 0.7, 0.9, 1].map(upShot), ['leave', 'behind', 'loop', 'valley', 'arrive', 'arrive']);
+  assert.ok(UP_SHOTS.every(([to], i) => !i || to > UP_SHOTS[i - 1][0]) && UP_WORDS.every(([from], i) => !i || from > UP_WORDS[i - 1][0]));
+  const step = FONDUE_MISSION.objectives[1], st = FONDUE_MISSION.createState();
+  assert.deepEqual(step.allowModes, ['person', 'lift']);
+  st.up = { share: 0.5 };
+  const mid = step.check(frame({ x: -900, y: 150, z: -400 }), st);
+  assert.ok(!mid.done && mid.progress === 0.5); assert.equal(mid.text, 'In the Schatzalpbahn · 1708 m above sea level');
+  st.up.share = 0.98;
+  assert.ok(!step.check(frame({ x: FONDUE_TABLE.x + 90, z: FONDUE_TABLE.z }), st).done, 'near the top one is still in the car');
 });
 
 test('the whole evening with synthetic frames, and what the panel says on the way', () => {

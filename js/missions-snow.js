@@ -9,8 +9,8 @@ import { snowSpray, snowPuff, edgeSound } from './missions-fx.js';
 import { addTrack, buildTrack, clearTrack, comeRound, flushTrack, followHeading } from './snow-track.js';
 import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 import {
-  createRider, stepRider, riderSpeed, travelHeading, SKI_PARAMS, BOARD_PARAMS, SNOW_GRAVITY, deepSnowAt,
-  bigAirProfile, bigAirU, recordBigAirJump, BIG_AIR_JUMPS, MTB_CRASH_MS, MTB_SKID, SNOW_TEXT
+  createRider, stepRider, riderSpeed, travelHeading, SKI_PARAMS, BOARD_PARAMS, deepSnowAt,
+  bigAirProfile, bigAirU, recordBigAirJump, BIG_AIR_JUMPS, SNOW_TEXT
 } from './missions-data-snow.js';
 import { waving } from './flag-wave.js';
 
@@ -25,9 +25,6 @@ import { waving } from './flag-wave.js';
 //   board — the same on a snowboard (big-air): the kicker, its table and the landing hill (a mesh draped over the
 //           terrain, the same profile added to the snow the rider rides on), tricks in the air, the score of a jump
 //           shown as it lands, back up to the top of the in-run after each jump. A touch button grabs.
-//   mtb   — the bike on the trail (mtb-race): gravity along the slope and the dirt's drag on top of the bike's own
-//           physics (js/controllers.js updateCyclist knows no slope), a crash when a turn is too tight for the speed
-//           (+5 s), the checkpoints as arches (instanced: the next one orange, the ones passed green).
 // Everything is built for the run and goes with its group (js/missions.js disposes it): nothing stays in memory after.
 
 const SUBSTEP = 1 / 120;
@@ -419,133 +416,4 @@ function updateBigAir(run, ctx, dt) {
   }
 }
 
-// --- The mountain bike -------------------------------------------------------------------------------------------------
-const BIKE_TURN_RATE = 2.15; // rad/s at full lock (js/controllers.js updateCyclist)
-const ARCH_COLOURS = { next: 0xff7a1a, ahead: 0xf2f2f0, done: 0x3fd66b };
-
-/** The tyres sliding over the dirt as the bike starts to wash out: a short rasp of filtered noise, lower than the horn
- *  sledge's runner (on the city's audio system, js/missions-fx.js MissionAudio's context and mix; silent while the
- *  sound is off) */
-function tyreSkid(run) {
-  const A = run.audio;
-  if (!A?.live) return;
-  const ctx = A.audio.context, now = ctx.currentTime, n = Math.floor(ctx.sampleRate * 0.5);
-  const buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-  const src = ctx.createBufferSource(); src.buffer = buf;
-  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.8;
-  bp.frequency.setValueAtTime(1500, now); bp.frequency.exponentialRampToValueAtTime(650, now + 0.45);
-  const g = ctx.createGain(); g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(0.4, now + 0.04); g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-  src.connect(bp).connect(g).connect(A.audio.mix);
-  src.start(now);
-}
-
-function buildCheckpointArches(run, cps) {
-  // two posts and a banner, 5 m wide, one instanced mesh
-  const parts = [
-    new THREE.BoxGeometry(0.16, 3, 0.16).translate(2.5, 1.5, 0),
-    new THREE.BoxGeometry(0.16, 3, 0.16).translate(-2.5, 1.5, 0),
-    new THREE.BoxGeometry(5.3, 0.6, 0.08).translate(0, 2.85, 0)
-  ];
-  const geo = mergeBoxes(parts);
-  const arches = new THREE.InstancedMesh(geo, new THREE.MeshStandardNodeMaterial({ roughness: 0.6 }), cps.length);
-  cps.forEach((c, i) => {
-    _m.makeRotationY(Math.atan2(c.tx, c.tz)).setPosition(c.x, groundHeight(c.x, c.z) - 0.05, c.z);
-    arches.setMatrixAt(i, _m);
-    arches.setColorAt(i, _c.set(ARCH_COLOURS.ahead));
-  });
-  arches.castShadow = true;
-  arches.frustumCulled = false;
-  arches.name = 'MtbCheckpoints';
-  run.group.add(run.storage(arches));
-  // the advertising beside the last arches, facing the rider
-  run.group.add(sponsorBoards(cps.slice(-4).flatMap((c, i) => { const h = Math.atan2(c.tx, c.tz); return [1, -1].map((side) => boardPlace(groundHeight, c.x + Math.cos(h) * 4.3 * side, c.z - Math.sin(h) * 4.3 * side, h + Math.PI, { w: 2.8, h: 0.8, who: (i + (side > 0 ? 1 : 0)) % 2 })); })));
-  return { arches, shown: -1 };
-}
-
-function mergeBoxes(parts) {
-  const pos = [], nor = [], idx = [];
-  for (const g of parts) {
-    const base = pos.length / 3;
-    pos.push(...g.attributes.position.array);
-    nor.push(...g.attributes.normal.array);
-    for (const i of g.index.array) idx.push(base + i);
-    g.dispose();
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geo.setIndex(idx);
-  return geo;
-}
-
-const mtbFeature = {
-  setup(run) {
-    run.mtb = { ...buildCheckpointArches(run, run.def.createState().cps), wobble: 0, warned: false, toast: createToast(run) };
-    run.hooks.controllerManager.setBikeKind?.('mtb'); // (js/bicycles.js)
-    run.hooks.controllerManager.entities.cyclist.dynamics = 'mtb';
-    run.vehiclePanel({ label: 'Mountain bike' }); // (the cluster at the bottom right, js/main.js: the cyclist's speed)
-  },
-  reset(run) {
-    Object.assign(run.mtb, { shown: -1, wobble: 0, crashT: 0, warned: false });
-  },
-  teardown(run) {
-    const bike = run.hooks.controllerManager.entities.cyclist;
-    if (bike?.leanPivot) bike.leanPivot.rotation.z = bike.leanAngle = 0;
-    run.hooks.controllerManager.setBikeKind?.('ebike'); // (back on one's own)
-    if (bike) bike.dynamics = null;
-  },
-  update(run, ctx, dt, cm) {
-    const m = run.mtb, st = run.state;
-    m.toast.update(dt);
-    // the arches' colours: the next one orange, the passed ones green
-    if (st && m.shown !== st.next) {
-      for (let i = 0; i < st.cps.length; i++) m.arches.setColorAt(i, _c.set(i < st.next ? ARCH_COLOURS.done : i === st.next ? ARCH_COLOURS.next : ARCH_COLOURS.ahead));
-      m.arches.instanceColor.needsUpdate = true;
-      m.shown = st.next;
-    }
-    const bike = cm.entities.cyclist;
-    if (ctx.mode !== 'cyclist' || !bike || !st) return;
-    if (run.phase !== 'running') return;
-    const v = bike.speed || 0; // (the slope and the dirt: js/vehicle-dynamics.js, as for every bike)
-    // the crash: a turn tighter than the tyres hold at this speed, held for a moment (js/missions-data-snow.js MTB_SKID:
-    // the lateral acceleration over 1.7 g for 0.6 s: full lock above ~8 m/s; the bike's own steering turns as fast at
-    // any speed)
-    // (from the steering input: js/controllers.js turns the bike at 2.15 rad/s at full lock, whatever the speed; the
-    // input, unlike the heading's change per frame, does not jitter with the frame rate)
-    const num = (k) => (k === true ? 1 : Number(k) || 0);
-    const turn = cm.steer ?? num(cm.keys.left) - num(cm.keys.right);
-    const latG = Math.abs(v * turn * BIKE_TURN_RATE) / SNOW_GRAVITY;
-    if (m.crashT > 0) {
-      m.crashT -= dt;
-      st.crashT = m.crashT;
-      bike.speed = 0;
-      bike.leanAngle = 1.25 * Math.sign(bike.leanAngle || 1);
-      bike.leanPivot.rotation.z = bike.leanAngle;
-      return;
-    }
-    st.crashT = 0;
-    const K = MTB_SKID;
-    m.wobble = latG > K.g ? m.wobble + dt : Math.max(0, m.wobble - dt * K.recover);
-    st.wobble = m.wobble;
-    // the warning, once a skid: the tyres start to slide (the toast, their rasp on the dirt) — still time to ease off
-    // the turn and brake before it throws the rider off (as the horn sledge's lifting runner)
-    if (m.wobble > K.warnS && !m.warned) {
-      m.warned = true;
-      m.toast.show('Skidding: ease off, brake!', '#ffd27a', 1.2);
-      tyreSkid(run);
-    } else if (m.wobble <= 0) m.warned = false;
-    if (m.wobble > K.holdS) {
-      m.wobble = 0;
-      m.warned = false;
-      m.crashT = 1.6;
-      st.crashes++;
-      st.penaltyMs += MTB_CRASH_MS;
-      bike.speed = 0;
-      say(m.toast, 'Crash!', SNOW_TEXT.tooFast(), '#ff8f80', 2);
-      run.audio?.thump?.();
-    }
-  }
-};
-
-export const SNOW_FEATURES = { skis: riderFeature('ski'), board: riderFeature('board'), mtb: mtbFeature };
+export const SNOW_FEATURES = { skis: riderFeature('ski'), board: riderFeature('board') };
