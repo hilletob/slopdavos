@@ -56,7 +56,7 @@ test('a one-off pays more than any day of a job, and all of them together about 
   const full = (sort) => Object.values(PAY).filter((p) => p?.sort === sort).map((p) => p.full);
   assert.ok(Math.min(...full('once')) > Math.max(...full('job')));
   const sum = full('once').reduce((a, b) => a + b, 0), first = BASES.find((b) => b.price).price;
-  assert.ok(sum > first && sum < first * 2.2, `${sum} against ${first}`);
+  assert.ok(sum > first && sum < first * 2.3, `${sum} against ${first}`);
 });
 
 test('a job: the first run pays the day and brings it every day, a better one the difference, a worse one nothing', () => {

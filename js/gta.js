@@ -779,7 +779,8 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     const flashing = flashText && now < flashUntil;
     const a = action;
     // (a mission start in reach shows its own prompt above this one: Enter for it, F here)
-    const show = !!a && !mapSystem?.isFullMapOpen && (a.kind !== 'exit' || a.ok || flashing);
+    const show = !!a && !a.quiet && !mapSystem?.isFullMapOpen && // (`quiet`: the key bar alone names it)
+      (a.kind !== 'exit' || a.ok || flashing);
     const hidden = !show || document.body.classList.contains('touch-enabled');
     if (prompt.hidden !== hidden) prompt.hidden = hidden; // (every frame: written only when it changes)
     if (show) {

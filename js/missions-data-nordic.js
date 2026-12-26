@@ -7,9 +7,9 @@ import { msg } from './messages.js';
 //
 // The course is the official one: the organisers' site plan "Sprint, Stadion Start - Ziel" 1:1000 (November 2026, davosnordic.ch), laid
 // over the houses of the game by eight of theirs (about a metre off): the finals' start on the Bünda, along the meadow, round the hut in
-// the east, back along the foot of the slope and round the valley station of the drag lift; two laps, then the finishing straight. The
-// widths are the plan's. FIS gives 2 laps of 592 m, 15 m between the lowest and the highest point, a climb of 12 m; the best time of the
-// qualification on 13 December 2025 was 2:19.8.
+// the east, back along the foot of the slope and round the valley station of the drag lift, then the finishing straight. In reality it is
+// skied twice (FIS: 2 laps of 592 m); the game skis it once, so that a heat stays short. The widths are the plan's. 15 m between the lowest and the highest point, a climb of 12 m; the
+// best time of the qualification on 13 December 2025, over both laps, was 2:19.8.
 //   the start    whoever pushes off with the gun gets away first; too early is a false start, the second one costs a second and a half
 //   the wind     behind another skier it takes less strength
 //   the strength one bar. A sprint (held) empties it within some twenty seconds; behind somebody or rolling it comes back
@@ -29,25 +29,21 @@ const LAP = [
   [1170.1, -1422.9, 11.2], [1161.1, -1404.9, 10.2], [1154.5, -1389.2, 8.9], [1148.7, -1373.9, 8.9], [1137, -1367.3, 8.7], [1125.5, -1367.8, 8.7], [1117.3, -1373.3, 9.1],
   [1112, -1381.9, 10.9], [1111.2, -1391.6, 12.9], [1114.4, -1400.2, 14.5]
 ];
-const THROUGH = [[1122.6, -1411.5, 15.7], [1139.7, -1431.6, 15.7], [1153.3, -1444, 15.7], [1170.3, -1455.9, 14.8], [1195.5, -1471.9, 14.8]];
 const FINISH = [[1122.4, -1411.7, 14.8], [1143.3, -1439.3, 14.5], [1174.1, -1479.6, 14.5], [1192.3, -1503.4, 14.5]];
 export const GATE = { x: 1143.8, z: -1413.4 }, FINISH_LINE = { x: 1174.1, z: -1479.6 };
 /** What stands round it (the plan): the grandstand's two ends, the video wall */
 export const STADIUM = { stand: [1126, -1437, 1158.5, -1479.5], wall: [1211.9, -1504.2] };
 const HEIGHTS = [
-  -1.4, -1.2, -0.9, -0.8, -0.5, -0.3, 0, 0.3, 0.7, 1, 1.1, 1.4, 1.7, 2.1, 2.4, 2.8, 3, 3.2, 3.3, 3.9, 4.3, 4.5, 4.7, 4.9, 
-  5.4, 5.9, 7, 8.8, 10.6, 11.9, 12.7, 13, 12.6, 11.5, 9.9, 8.3, 6.7, 5, 3.8, 2.9, 2.1, 1.2, 0.7, 0.3, 0.1, -0.1, -0.3, -0.4, 
-  -0.4, -0.5, -0.5, -0.9, -1.5, -1.8, -1.8, -2, -1.9, -1.8, -1.6, -1.4, -1.2, -1, -0.8, -0.6, -0.4, -0.1, 0.2, 0.6, 0.9, 1.1, 1.3, 1.7, 
-  2, 2.4, 2.8, 3, 3.2, 3.3, 3.8, 4.2, 4.5, 4.7, 4.8, 5.3, 5.8, 6.8, 8.7, 10.4, 11.9, 12.7, 13, 12.6, 11.6, 10.1, 8.4, 6.9, 
-  5.1, 3.9, 3, 2.2, 1.3, 0.7, 0.4, 0.1, -0.1, -0.2, -0.4, -0.4, -0.5, -0.5, -0.8, -1.4, -1.8, -1.8, -2, -1.9, -1.8, -1.6, -1.4, -1.2, 
-  -1.1, -0.8, -0.7, -0.5, -0.2, 0.2, 0.4, 0.6, 1, 1.3, 1.3
-]; // every 10 m, the game's ground // every 10 m, the game's ground
+  -1.5, -1.3, -1, -0.8, -0.6, -0.3, 0, 0.3, 0.7, 1.1, 1.1, 1.3, 1.6, 2, 2.3, 2.8, 2.9, 3.2, 3.2, 3.8, 4.2, 4.5, 4.6, 4.8,
+  5.3, 5.8, 7, 8.9, 10.5, 11.6, 12.6, 13.1, 12.6, 11.4, 9.9, 8.2, 6.7, 4.9, 3.8, 2.9, 2, 1, 0.5, 0.2, 0, -0.1, -0.3, -0.5,
+  -0.5, -0.6, -0.6, -0.9, -1.5, -1.8, -1.9, -2.1, -1.9, -1.9, -1.7, -1.4, -1.3, -1.1, -0.9, -0.7, -0.5, -0.3, 0.2, 0.3, 0.5, 1, 1.3
+]; // every 10 m, the game's ground
 
 const STEP = 2;
 /** The whole race, a point every STEP metres: x, z, the direction, the bend (1/m, + to the left), half the width there is to ski on, the
  *  grade (rise over run), where the best line lies (m to the left of the middle) */
 export const WAY = (() => {
-  const nodes = [...START, ...LAP, ...THROUGH, ...LAP, ...FINISH], raw = makeLine(nodes.flatMap(([x, z]) => [x, z])), n = Math.floor(raw.length / STEP) + 1;
+  const nodes = [...START, ...LAP, ...FINISH], raw = makeLine(nodes.flatMap(([x, z]) => [x, z])), n = Math.floor(raw.length / STEP) + 1;
   const wide = (s) => { let i = 1; while (i < raw.cum.length - 1 && raw.cum[i] < s) i++; return lerp(nodes[i - 1][2], nodes[i][2], clamp((s - raw.cum[i - 1]) / (raw.cum[i] - raw.cum[i - 1] || 1), 0, 1)); };
   const p = Array.from({ length: n }, (_, i) => { const q = linePoint(raw, i * STEP); return [q.x, q.z]; });
   for (let k = 0; k < 14; k++) { const o = p.map((q) => q.slice()); for (let i = 1; i < n - 1; i++) for (const a of [0, 1]) p[i][a] = (o[i - 1][a] + 2 * o[i][a] + o[i + 1][a]) / 4; }
@@ -81,8 +77,8 @@ export const outside = (() => {
 })();
 function nearest(q, from, to) { let best = 0, d = Infinity; for (let s = from; s < to; s += 0.5) { const p = linePoint(WAY.line, s), e = Math.hypot(p.x - q.x, p.z - q.z); if (e < d) { d = e; best = s; } } return best; }
 export const START_S = nearest(GATE, 0, 60), LINE_S = nearest(FINISH_LINE, WAY.length - 120, WAY.length);
-/** Where the second lap begins (the same place of the course again) */
-export const LAP_S = (() => { const q = { x: LAP[0][0], z: LAP[0][1] }, a = nearest(q, 0, 300); return { first: a, second: nearest(q, a + 300, WAY.length - 200) }; })();
+/** Where the start's straight runs into the lap, and where the lap is over and the finishing straight begins */
+export const LAP_S = (() => { const at = (q, from, to) => nearest({ x: q[0], z: q[1] }, from, to), first = at(LAP[0], 0, 300); return { first, last: at(LAP.at(-1), first + 300, WAY.length) }; })();
 
 export const XC = {
   m: 76, roll: 23, drag: 0.36, tuck: 0.62, shelter: 0.46, // kg; N; N per (m/s)²; in the tuck; the share of the wind somebody ahead takes away
@@ -90,10 +86,11 @@ export const XC = {
   tempo: 560, follow: 760, attack: 1040, spin: 12.5, // W skating alone; at most behind somebody; sprinting; m/s from which the legs no longer keep up
   empty: 0.45, again: 0.12,
   grip: 4.1, line: 1.5, low: 1, // m/s² the edges hold; more of it on the best line; less in the tuck
-  gap: 2.9, wheel: 9, wide: 1.1, across: [2.7, 1.5], // m from skier to skier; how far back and to the side one shelters; m/s to the side
+  gap: 2.9, wheel: 9, wide: 1.1, // m from skier to skier; how far back and to the side one shelters
+  turn: 1.35, help: 0.4, settle: 1.6, // rad/s the skis turn at most; the share of a bend they find by themselves; 1/s: with nothing steered they come round to the course's direction
   verge: 2.2, crash: 2.8, lanes: 1.85, corridor: 45, // m between the lanes of the start; m one stays in them
-  rounds: [0.885, 0.935, 0.965], // the others hold back while they can
-  wait: [2.2, 2], held: 1.5, limitS: 330, // s until the gun: at least, and up to this much more; s the second false start costs
+  rounds: [0.82, 0.88, 0.925], // the others hold back while they can
+  wait: [2.2, 2], held: 1.5, limitS: 180, // s until the gun: at least, and up to this much more; s the second false start costs
   points: { final: [6000, 5000, 4300, 3700, 3200, 2700], semi: 2000, quarter: 900, bend: 40, quick: 100 }
 };
 export const ROUNDS = ['quarter', 'semi', 'final'];
@@ -136,7 +133,7 @@ const skier = (i, off, extra) => ({ i, s: START_S, off, v: 0, u: 0, w: 1, blown:
 export function createHeat(c) {
   const { rand } = c, lanes = [0, 1, 2, 3, 4, 5].sort(() => rand() - 0.5), at = (k) => (2.5 - k) * XC.lanes;
   const others = c.rivals.map((a, i) => { const q = a.level, f = XC.rounds[c.round]; return skier(i, at(lanes[i]), { ...a, lane: at(lanes[i]), steady: (408 + 66 * q + rand() * 14) * f, sprint: (830 + 160 * q + rand() * 40) * f, nerve: 0.8 + 0.2 * q + rand() * 0.3, bends: 0.92 + 0.06 * q + rand() * 0.02, react: 0.17 + rand() * 0.2 + (1 - q) * 0.08, bold: rand() }); });
-  const me = skier('me', at(lanes[5]), { lane: at(lanes[5]), steady: XC.steady, down: 0, away: 0, react: null });
+  const me = skier('me', at(lanes[5]), { lane: at(lanes[5]), steady: XC.steady, down: 0, away: 0, react: null, yaw: 0, turn: 0 });
   return { t: 0, clock: -(XC.wait[0] + rand() * XC.wait[1]), me, others, all: [me, ...others], falses: 0, freed: 0, bends: BENDS.map(() => ({ over: 0, line: 0, n: 0, done: false, good: false })), clean: 0, events: [], place: null, after: 0, done: false, rand };
 }
 const say = (h, e) => h.events.push(e);
@@ -166,6 +163,12 @@ function glide(r, P, dt) {
 export const asked = (s, v) => v * v * Math.abs(bendAt(s));
 export const onLine = (s, off) => 1 - clamp((Math.abs(off - bestAt(s)) - 0.6) / 2.4, 0, 1);
 export const held = (s, off, tuck) => XC.grip + XC.line * onLine(s, off) - (tuck ? XC.low : 0);
+/** The inside of a bend is the shorter way round it */
+const shorter = (r) => 1 / clamp(1 - bendAt(r.s) * r.off, 0.72, 1.3);
+/** rad/s the skis turn at most: what the edges hold at that speed */
+export const turnMost = (r) => Math.min(XC.turn, held(r.s, r.off, r.tuck) / Math.max(r.v, 2.5));
+/** How to steer to come to `off` m from the middle and stay there (bots) */
+export const steerFor = (r, off) => { const s = r.s + r.v * 0.18, yaw = clamp((off - r.off) * 0.16, -0.32, 0.32); return clamp((bendAt(s) * r.v * (1 - XC.help) + (yaw - r.yaw) * 3.2) / turnMost(r), -1, 1); };
 /** Away with the gun: the quicker the reaction, the harder the first push */
 const away = (r, react) => { r.react = react; r.v = lerp(3.6, 1.4, clamp((react - 0.14) / 0.5, 0, 1)); };
 
@@ -192,14 +195,14 @@ function other(h, r, dt) {
     r.stuck = r.w > 0.35 && front.v < limit - 0.8 && d < 1.5 ? (r.stuck || 0) + dt : Math.max(0, (r.stuck || 0) - dt);
     if (r.stuck > 2.4 - r.bold) { r.past = front.off > 0 ? -1 : 1; r.passT = 3.4; r.stuck = 0; }
     if (!(r.passT > 0)) want = lerp(want, front.off, 0.7);
-  } else P = r.steady * (r.s < LAP_S.second ? 1.07 : 1.13) + 18;
+  } else P = r.steady * (r.s < (START_S + LINE_S) / 2 ? 1.07 : 1.13) + 18;
   if (r.passT > 0) { r.passT -= dt; want = clamp((front ? front.off : r.off) + r.past * 1.7, -hw, hw); P = Math.max(P, 780); r.up = !r.blown; }
   if (!r.final && run > 60 && r.w < 0.3) P = Math.min(P, r.steady * 0.97); // (nobody runs dry before the end)
   if (gradeAt(r.s) < -0.05 && r.v > 8) { r.tuck = !r.up; if (!r.up) P = Math.min(P, 120); }
   if (r.v > limit) { r.brake = Math.max(r.brake, clamp((r.v - limit) * 0.7, 0, 0.85)); P = 0; }
   for (const o of h.all) if (o !== r && o.fin === null && !(o.down > 0)) { const d = o.s - r.s, x = o.off - r.off; if (d > 0 && d < 2.1 && Math.abs(x) < 0.7 && r.v > o.v) { r.brake = Math.max(r.brake, 0.5); P = Math.min(P, 150); want = clamp(r.off - (Math.sign(x) || 1) * 1.2, -hw, hw); } }
   glide(r, P, dt);
-  r.u += (clamp((clamp(want, -hw, hw) - r.off) * 1.4, -1.5, 1.5) - r.u) * Math.min(1, dt * 4); r.off += r.u * dt; r.s += r.v * dt;
+  r.u += (clamp((clamp(want, -hw, hw) - r.off) * 1.4, -1.5, 1.5) - r.u) * Math.min(1, dt * 4); r.off += r.u * dt; r.s += r.v * shorter(r) * dt;
 }
 
 // --- The player -----------------------------------------------------------------------------------------------------------------------------
@@ -214,7 +217,7 @@ function player(h, input, dt) {
     else if (h.clock > 0.9 && (input.go > 0.2 || input.attack)) { away(r, 0.9); say(h, { kind: 'react', t: 0.9 }); }
     return;
   }
-  if (r.down > 0) { r.down -= dt; r.v = 0; r.slip = 0; if (r.down <= 0) { r.down = 0; r.v = 2.5; r.off = clamp(r.off, -halfAt(r.s) + 0.8, halfAt(r.s) - 0.8); say(h, { kind: 'up' }); } return; }
+  if (r.down > 0) { r.down -= dt; r.v = 0; r.slip = 0; if (r.down <= 0) { r.down = 0; r.v = 2.5; r.yaw = r.turn = 0; r.off = clamp(r.off, -halfAt(r.s) + 0.8, halfAt(r.s) - 0.8); say(h, { kind: 'up' }); } return; }
   r.shelter = shelterOf(h, r); r.brake = input.brake || 0; r.up = !!input.attack && !r.blown && !r.brake; r.tuck = !!input.tuck && !r.up;
   const front = h.all.filter((o) => o !== r && o.s > r.s + 1 && o.s - r.s < 7.5 && Math.abs(o.off - r.off) < 0.9).sort((a, b) => a.s - b.s)[0];
   let P = 0;
@@ -226,22 +229,24 @@ function player(h, input, dt) {
     if (front) { const a = clamp((front.s - r.s - XC.gap) * 0.8 + (front.v - r.v) * 1.6, -2.4, 1.4); P = clamp(powerFor(r, r.v, a), 0, XC.follow * input.go); if (P <= 0 && a < -0.5) r.brake = clamp(-a / XC.brake, 0, 0.5); }
   }
   glide(r, P, dt);
-  const k = bendAt(r.s), hw = halfAt(r.s), need = asked(r.s, r.v), grip = held(r.s, r.off, r.tuck), out = -Math.sign(k), over = need - grip, steer = clamp(input.steer || 0, -1, 1);
-  let u = steer * XC.across[r.tuck ? 1 : 0] * clamp(r.v / 4, 0.2, 1);
-  if (Math.abs(steer) < 0.15 && front && front.s - r.s < 5.5) u += clamp((front.off - r.off) * 1.1, -0.6, 0.6);
-  if (need > 1.2) u += out * Math.min(0.7, need * 0.12);
-  r.slip = clamp((need / grip - 0.82) / 0.35, 0, 1);
-  if (Math.abs(r.off) > hw && Math.abs(steer) < 0.15) u -= Math.sign(r.off) * 1.5;
-  if (over > 0) { u += out * Math.min(4, over * 1.4); r.v = Math.max(2.5, r.v - over * 0.6 * dt); }
-  r.u += (u - r.u) * Math.min(1, dt * 7); r.off += r.u * dt;
+  // the skis point where one steers them (r.yaw: off the course's own direction, + to the left) and glide that way; a bend has to be
+  // steered, of itself the course turns them only a little. More than the edges hold they do not turn: too fast, and one is carried out
+  const k = bendAt(r.s), hw = halfAt(r.s), most = turnMost(r), steer = clamp(input.steer || 0, -1, 1), free = Math.abs(steer) < 0.12;
+  const want = steer * most + k * r.v * XC.help - (free ? r.yaw * XC.settle : 0);
+  r.turn += (clamp(want, -most, most) - r.turn) * Math.min(1, dt * 9);
+  r.yaw = clamp(r.yaw + (r.turn - k * r.v) * dt, -0.8, 0.8);
+  const need = asked(r.s, r.v), over = need - held(r.s, r.off, r.tuck);
+  r.slip = clamp((r.v * Math.abs(r.turn) / held(r.s, r.off, r.tuck) - 0.82) / 0.35, 0, 1);
+  if (over > 0) r.v = Math.max(2.5, r.v - over * 0.6 * dt);
+  r.u = r.v * Math.sin(r.yaw); r.off += r.u * dt;
   // beside the course: soft snow and the fence; too fast into it, and down one goes
   const beyond = Math.abs(r.off) - hw;
   if (beyond > 0) {
     r.v = Math.max(2, r.v - (2 + beyond * 6) * dt); r.away += dt;
     if (!r.rough) { r.rough = true; say(h, { kind: 'edge' }); }
-    if (beyond > 0.5 && (over > 2 || Math.abs(r.u) > 3.6) || r.away > XC.verge && beyond > 0.55) { r.down = XC.crash; r.v = 0; r.away = 0; r.w = Math.max(0, r.w - 0.1); h.crashes = (h.crashes || 0) + 1; say(h, { kind: 'crash' }); }
+    if (beyond > 0.5 && (over > 2 || Math.abs(r.u) > 4.2) || r.away > XC.verge && beyond > 0.55) { r.down = XC.crash; r.v = 0; r.away = 0; r.w = Math.max(0, r.w - 0.1); h.crashes = (h.crashes || 0) + 1; say(h, { kind: 'crash' }); }
     r.off = Math.sign(r.off) * (hw + Math.min(beyond, 0.7));
-    if (steer * Math.sign(r.off) >= 0) r.u *= 1 - Math.min(1, dt * 3);
+    if (r.yaw * Math.sign(r.off) > -0.06) r.yaw += (-0.06 * Math.sign(r.off) - r.yaw) * Math.min(1, dt * 5); // (the fence turns the skis along)
   } else { r.away = Math.max(0, r.away - dt); r.rough = false; }
   // skis and shoulders
   for (const o of h.others) {
@@ -249,7 +254,7 @@ function player(h, input, dt) {
     if (d > 0 && d < 2.1 && Math.abs(x) < 0.55 && r.v > o.v) { const hit = r.v - o.v; r.v = Math.max(0, o.v - 0.2); if (hit > 1.2) { r.w = Math.max(0, r.w - 0.03); say(h, { kind: 'touch' }); } }
     else if (Math.abs(d) < 1.8 && Math.abs(x) < 0.85) { const p = (0.85 - Math.abs(x)) * (Math.sign(x) || 1); r.off += p * 0.5 * Math.min(1, dt * 10); o.off -= p * 0.5 * Math.min(1, dt * 10); }
   }
-  r.s += r.v * dt;
+  r.s += r.v * Math.cos(r.yaw) * shorter(r) * dt;
 }
 function judge(h) {
   const r = h.me;
@@ -279,7 +284,6 @@ export function stepHeat(h, input, dt) {
   player(h, input, dt);
   for (const r of h.others) other(h, r, dt);
   judge(h);
-  if (!h.lap2 && h.me.s >= LAP_S.second) { h.lap2 = true; say(h, { kind: 'lap', place: placeNow(h) }); }
   for (const r of h.all) if (r.fin === null && r.s >= LINE_S) { r.fin = h.t - (r.s - LINE_S) / Math.max(1, r.v); if (r === h.me) say(h, { kind: 'home' }); }
   if (h.me.fin === null && h.t > XC.limitS) { h.me.fin = h.t; h.swept = true; }
   if (h.me.fin !== null && h.place === null) {
@@ -344,7 +348,6 @@ export const NORDIC_TEXT = {
   react: (e) => msg('Reaction {s} s', 'Reaktion {s} s', { s: e.t.toFixed(2) }),
   bend: (e) => msg('Clean line  +{p}', 'Saubere Linie  +{p}', { p: e.points }),
   sprint: (e, c) => msg('{who} opens the sprint!', '{who} eröffnet den Sprint!', { who: family(e, c) }),
-  lap: (e) => msg('Last lap · place {n}', 'Letzte Runde · Rang {n}', { n: e.place }),
   finish: (e) => msg('Place {n} · {t}', 'Rang {n} · {t}', { n: e.place, t: clock(e.t) }),
   far: (m) => `${Math.max(0, Math.round(m / 10) * 10)} m`,
   verdict: (r) => (r.round === 'final' ? (r.place === 1 ? msg('You have won the Davos sprint!', 'Du gewinnst den Sprint von Davos!') : r.place <= 3 ? msg('On the podium: place {n}', 'Auf dem Podest: Rang {n}', { n: r.place }) : msg('Place {n} in the final', 'Rang {n} im Final', { n: r.place }))
@@ -381,9 +384,9 @@ const step = (id, title, round) => ({
 });
 export const NORDIC_MISSION = {
   id: NORDIC_ID,
-  rules: 2, board: 'davos-nordic-2',
+  rules: 3, board: 'davos-nordic-3',
   title: 'Davos Nordic: skating sprint',
-  intro: 'The World Cup sprint on the Bünda, on the official course: two laps, six skiers a heat, quarter-final, semi-final, final. The first two go through, and the two quickest losers. Push off with the gun, tuck in behind somebody to save strength, take the bends from the outside to the inside, and keep something for the finishing straight.',
+  intro: 'The World Cup sprint on the Bünda, on the official course: one lap, six skiers a heat, quarter-final, semi-final, final. The first two go through, and the two quickest losers. Push off with the gun, tuck in behind somebody to save strength, take the bends from the outside to the inside, and keep something for the finishing straight.',
   mode: 'person',
   season: 'winter',
   time: 'midday',

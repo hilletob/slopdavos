@@ -5,7 +5,8 @@
 // (W or Space, as in the mission), runs and flies: the mission's flight on a run of its own (js/missions-paraglide.js,
 // `run.free`): the wing, the pilot in the harness, the vario, the wind, the thermals of the whole valley at the time of day
 // (none at night). No points. After the landing the wing is folded and the pilot walks on; P on the ground packs it up again.
-// A mission starting (js/missions-manager.js beforeStart), a teleport or another mode packs it up at once.
+// A mission starting (js/missions-manager.js beforeStart), a teleport or another mode packs it up at once. Over the WEF's closed
+// airspace the air force may take the pilot out (js/wef-airspace-world.js: hold(), then tow()).
 import { tally } from './play-stats.js';
 import { groundHeight } from './terrain.js';
 import { gameClock } from './game-clock.js';
@@ -119,13 +120,22 @@ export function buildFreeFlight({ scene, controllerManager: cm, cameraSystem = n
     const r = run;
     cm.personDriver = (dt, m) => {
       const q = person().position;
-      if (Math.hypot(q.x - r.lastX, q.z - r.lastZ) > JUMP) { r.jumped = true; return; }
-      drive(dt, m);
+      if (Math.hypot(q.x - r.lastX, q.z - r.lastZ) > JUMP && !r.moved) { r.jumped = true; return; }
+      r.moved = false;
+      if (r.tow) towed(r); else drive(dt, m);
       r.lastX = q.x; r.lastZ = q.z;
     };
     cm.paragliding = true; // (js/gta.js: no getting into vehicles meanwhile)
     render();
     return true;
+  }
+
+  /** On somebody's rope: the pilot sits in the harness where `r.tow` says, the wing drawn in (`fold` 0-1) */
+  function towed(r) {
+    const { x, y, z, heading, sway = 0, fold = 0 } = r.tow, f = r.state.flight, p = person(), G = r.pg.glider, k = Math.max(0.03, 1 - fold);
+    Object.assign(f, { phase: 'air', landing: null, x, y, z, heading, bank: sway, spiral: 0, steer: 0, brake: 0, accel: 0, v: 0, gs: 0, vario: 0, agl: y - groundHeight(x, z) });
+    p.position.set(x, y, z); p.heading = heading; p.speed = 0; p.verticalVel = 0;
+    for (const m of [G.canopy, G.lines]) { m.scale.setScalar(k); m.visible = fold < 0.96; }
   }
 
   /** The wing packed up (or folded after the landing): walking again where the pilot stands */
@@ -214,7 +224,11 @@ export function buildFreeFlight({ scene, controllerManager: cm, cameraSystem = n
     if (run) {
       if (!onFoot() || missions?.active || run.jumped) pack();
     }
-    if (run) {
+    if (run?.tow) {
+      run.pg.ui.panel.root.hidden = true;
+      run.group.updateMatrixWorld(true);
+      ownControls(true);
+    } else if (run) {
       const r = run, f = r.state.flight;
       r.thermalsT -= dt;
       if (r.thermalsT <= 0) { r.thermalsT = 2; r.thermals = airNow(f); }
@@ -229,7 +243,7 @@ export function buildFreeFlight({ scene, controllerManager: cm, cameraSystem = n
         r.ranked = signedIn() ? import('./leaderboard.js').then((l) => l.startRun(FREE_FLIGHT_BOARD, 'score')).catch(() => null) : null;
       }
       if (f.landing && !r.judged) { r.judged = true; judge(r, f); }
-      if (onGround(f)) {
+      if (onGround(f) && !r.held) {
         r.landedT += dt;
         if (r.landedT > PACK_AFTER) { pack(); render(); return; }
       }
@@ -261,6 +275,10 @@ export function buildFreeFlight({ scene, controllerManager: cm, cameraSystem = n
 
   const api = {
     update, unpack, pack, toggle,
+    /** Hands off (js/wef-airspace-world.js): the wing flies straight on by itself, and the flight counts for no record; false if nobody flies */
+    hold() { if (run?.state.flight.phase !== 'air') return false; run.held = true; run.judged = true; return true; },
+    /** The pilot on a rope at { x, y, z, heading, sway, fold } from the next frame on; `jump`: however far that is */
+    tow(place, jump = false) { if (!run) return false; run.tow = place; run.judged = true; if (jump) run.moved = true; return true; },
     /** The wing out (laid out, pulled up, flying or folding after the landing) */
     get active() { return !!run; },
     /** Under the wing: the run and the flight (js/play-stats.js counts it as the paraglider) */

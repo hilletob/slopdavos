@@ -71,6 +71,8 @@ import { LOIPE_FEATURES } from './missions-loipe.js';
 import { WATERSLIDE_FEATURES } from './missions-waterslide.js';
 import { HELIPORT_FEATURES } from './missions-heliport.js';
 import { SHUTTLE_FEATURES } from './missions-shuttle.js';
+import { AIRGUARD_FEATURES } from './missions-airguard.js';
+import { WAKE_FEATURES } from './missions-wake.js';
 import { SPENGLER_FEATURES } from './missions-spengler.js';
 import { DRONES_FEATURES } from './missions-drones.js';
 import { SCHWINGET_FEATURES } from './missions-schwinget.js';
@@ -1309,6 +1311,8 @@ Object.assign(FEATURES, VICTORIA_FEATURES); // a shift at the Turmhotel Victoria
 Object.assign(FEATURES, LOIPE_FEATURES); // the night shift on the Dischma trail (js/missions-loipe.js)
 Object.assign(FEATURES, WATERSLIDE_FEATURES); // the waterslide contest at the season's end (js/missions-waterslide.js)
 Object.assign(FEATURES, SHUTTLE_FEATURES); // the VIP shuttle in one's own helicopter during the WEF (js/missions-shuttle.js)
+Object.assign(FEATURES, WAKE_FEATURES); // the contest at the Wake Weeks (js/missions-wake.js)
+Object.assign(FEATURES, AIRGUARD_FEATURES); // the drone watch over Frauenkirch during the WEF (js/missions-airguard.js)
 Object.assign(FEATURES, HELIPORT_FEATURES); // the marshaller on the Lago heliport during the WEF (js/missions-heliport.js)
 Object.assign(FEATURES, SPENGLER_FEATURES); // the shift in the Spengler Cup's tent (js/missions-spengler.js)
 Object.assign(FEATURES, DRONES_FEATURES); // the drone show over the Seehofseeli on 1 August (js/missions-drones.js)

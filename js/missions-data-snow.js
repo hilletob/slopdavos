@@ -1,5 +1,6 @@
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { msg } from './messages.js';
+import { inGroomedArea } from './snow-surface.js';
 import { BIG_AIR, bigAirProfile, bigAirU, offPark } from './snow-park-data.js';
 
 // js/missions-data-snow.js
@@ -89,7 +90,7 @@ export function deepSnowAt(x, z) {
     for (let i = 0; i < r.pts.length; i += 2) { x0 = Math.min(x0, r.pts[i]); x1 = Math.max(x1, r.pts[i]); z0 = Math.min(z0, r.pts[i + 1]); z1 = Math.max(z1, r.pts[i + 1]); }
     return { pts: r.pts, half: r.w / 2, x0: x0 - m, x1: x1 + m, z0: z0 - m, z1: z1 + m };
   });
-  let deep = Math.min(1, offPark(x, z) / 4); // (the parks are groomed too)
+  let deep = inGroomedArea(x, z) ? 0 : Math.min(1, offPark(x, z) / 4); // (the practice slopes and the parks are groomed too)
   if (!deep) return 0;
   for (const r of groomed) {
     if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;

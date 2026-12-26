@@ -1,5 +1,6 @@
 import { msg } from './messages.js';
 import { NOSE, RINGS, lagoAt } from './missions-data-heliport.js';
+import { ZONE } from './wef-airspace.js';
 
 // js/missions-data-shuttle.js
 // wef-shuttle: flying the summit's guests about in one's own helicopter (js/homebase.js: three homes come with one; whoever has none is
@@ -21,8 +22,8 @@ export const SHUTTLE_PADS = {
   // (beside the owner's own pads, js/homebase.js: their helicopter may stand there)
   schatzalp: { x: -1152, z: -514, heading: 2.2, r: 6.2 }, lydia: { x: -1381, z: 1423, heading: 0.6, r: 6.2 }
 };
-/** The closed airspace over the Kongresszentrum, all the way up */
-export const ZONE = { x: 185, z: -650, r: 480, out: 12, again: 5 }; // (out: s in it altogether, and the air force comes; a warning every so many s)
+/** The closed airspace over the Kongresszentrum: js/wef-airspace.js, whoever flies there */
+export { ZONE };
 /** Where one waits, over the lake */
 export const HOLD = { ...lagoAt(120, -230), r: 85, s: 6, from: 1000, slow: 9, low: 20 };
 export const LEGS = [

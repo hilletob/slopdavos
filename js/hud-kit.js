@@ -285,6 +285,8 @@ export function hudTag(run, { tap = null, className = '' } = {}) {
   return {
     node,
     at(x, y) { setHidden(node, false); node.style.left = `${x.toFixed(1)}px`; node.style.top = `${y.toFixed(1)}px`; },
+    /** At the picture's edge, 'left' or 'right', inside the notch: something to turn to */
+    edge(side, y) { setHidden(node, false); node.style.left = side === 'left' ? 'calc(34px + env(safe-area-inset-left))' : 'calc(100% - 34px - env(safe-area-inset-right))'; node.style.top = `${y.toFixed(1)}px`; },
     set(o) {
       setText(text, o.text ? t(o.text) : ''); setHidden(text, !o.text);
       setText(big, String(o.big ?? '')); setHidden(big, o.big == null || o.big === '');

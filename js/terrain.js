@@ -1,12 +1,13 @@
 import { lakeFloor } from './davos-lake.js';
 import * as THREE from 'three/webgpu';
-import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, plainHeight, plainHeightOn } from './terrain-grid.js';
+import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, lowerGround, plainHeight, plainHeightOn } from './terrain-grid.js';
 import { cutAtGrid } from './ground-geometry.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
 import { tunnelProfile, openRuns, runRects, sideRects, isDrivableTunnel, isGallery, GALLERY_FOOT } from './tunnel-profile.js';
 import { funicularTunnels } from './funicular-track.js';
 import { createBenches } from './path-bench.js';
+import { deckLimit, fitBridgeEnds } from './bridge-ends.js';
 import { channelAt, channelGround, stretchCorners, subtractQuads } from './channels.js';
 import { inFlatRing } from './ring.js';
 import { ringBounds, ringDistance } from './ground-geometry.js';
@@ -199,7 +200,7 @@ export const PATH_BENCHES = createBenches(DAVOS_DATA.roads, { ...TERRAIN, channe
 export const benchHeight = (x, z, pad = 0) => PATH_BENCHES.heightAt(x, z, pad);
 export const trodHeight = (x, z, pad = 0) => { const g = gridHeight(TERRAIN, x, z), b = PATH_BENCHES.heightAt(x, z, pad); return b > g ? b : g; };
 // (what is laid along a trail: over a stream's channel level from bank to bank, on its footbridge)
-const trodWide = (x, z) => {
+export const trodWide = (x, z) => {
   const g = plainHeight(TERRAIN, x, z), b = PATH_BENCHES.heightAt(x, z, 1.5), h = b > g ? b : g;
   if (FOOTBRIDGES.length) { const f = footbridgeAt(x, z); if (f > h) return f; }
   return h;
@@ -403,6 +404,14 @@ let deckSegments = 0;
       if (Math.abs(bed - r.ys[i]) < 0.3) r.ys[i] = bed;
     }
   }
+}
+// (the road bridges' ends: out of the channels and level with their roads, in the data itself too)
+export const BRIDGE_ENDS = fitBridgeEnds(DAVOS_DATA.roads, groundHeight, streamAt, deckHalfWidth);
+// (and nothing of the banks through the carriageway: the survey's bumps beside a stream, the ramps once raised to a deck that lies lower)
+for (const r of DAVOS_DATA.roads) {
+  if (!r.bridge || r.tunnel || !r.ys || r.width < 5) continue;
+  const { box, limit } = deckLimit(r, deckHalfWidth(r));
+  lowerGround(TERRAIN, ...box, (x, z) => { const top = limit(x, z); return groundHeight(x, z) - top < 1.2 ? top : Infinity; });
 }
 for (const list of [DAVOS_DATA.roads, DAVOS_DATA.railways]) {
   for (const r of list) {
@@ -1561,6 +1570,15 @@ export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEd
   }
   out.computeBoundingSphere(); out.computeBoundingBox();
   if (g !== geometry) g.dispose();
+  return out;
+}
+
+/** A groomed trail's snow: along the terrain's own triangles first, then fine enough for the paths' benches under it */
+export function drapeTrail(geometry, { lift, maxEdge = 4 }) {
+  const cut = drapeOverlay(geometry, { fit: true, lift: 0, surface: 'trod' }), p = cut.attributes.position.array;
+  for (let i = 1; i < p.length; i += 3) p[i] = 0;
+  const out = drapeOverlay(cut, { maxEdge, lift, surface: 'trod' });
+  cut.dispose();
   return out;
 }
 

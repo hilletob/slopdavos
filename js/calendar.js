@@ -3,7 +3,8 @@ import { msg } from './messages.js';
 
 // js/calendar.js
 // What happens in Davos in the course of the game's year (js/game-clock.js: 16 days, 0-7 summer, 8-15 winter), in the
-// order of the real one: the Tour de Suisse in June, the X-Trails and the Sertig Schwinget at the end of July, 1 August,
+// order of the real one: the Tour de Suisse in June, the X-Trails and the Sertig Schwinget at the end of July, 1 August, the
+// Wake Weeks on the Davosersee (the cable itself runs all summer: js/wake-world.js),
 // the Spengler Cup between Christmas and New Year, the World Economic Forum in January, the season's end at the Bolgen on
 // the day of the thaw. No three.js and no DOM in here (tests/calendar.test.mjs).
 //
@@ -19,6 +20,7 @@ export const EVENTS = [
   event('xtrails', 3, 1, 'Davos X-Trails', 'Davos X-Trails', 'At the Davos X-Trails', 'An den Davos X-Trails'),
   event('schwinget', 4, 1, 'Sertig Schwinget', 'Sertig-Schwinget', 'At the Sertig Schwinget', 'Am Sertig-Schwinget'),
   event('august', 5, 1, '1 August', '1. August', 'On 1 August', 'Am 1. August'),
+  event('wakeweeks', 6, 1, 'Wake Weeks', 'Wake Weeks', 'At the Wake Weeks', 'An den Wake Weeks'),
   event('spengler', 9, 2, 'Spengler Cup', 'Spengler Cup', 'At the Spengler Cup', 'Am Spengler Cup', { before: 1 }),
   event('wef', 12, 2, 'WEF', 'WEF', 'At the WEF', 'Am WEF', { before: 1, after: 1 }),
   event('closing', 15, 1, 'Season\'s end', 'Saisonschluss', 'At the season\'s end', 'Zum Saisonschluss')

@@ -7,11 +7,67 @@ export const CHANGELOG = [
     date: '2026-12-26',
     models: [
       {
+        id: 'davosersee-segeln', shots: ['davosersee-surfen', 'davosersee-strandbad'], fresh: true,
+        title: { de: 'Surfen und Segeln auf dem Davosersee', en: 'Windsurfing and sailing on the Davosersee' },
+        text: {
+          de: 'Im Sommer liegen beim Strandbad Windsurfbretter und Jollen bereit. Gegen Mittag kommt der Talwind auf, dann gehts hart am Wind, halb am Wind oder im Gleiten über den See. Du steuerst, holst dicht oder fierst, hältst mit dem Körper dagegen und richtest nach dem Kentern wieder auf. Die Stege, das Floss und die Bootsplätze sind nach dem Luftbild gebaut.',
+          en: 'In summer windsurf boards and dinghies lie ready at the Strandbad. Towards noon the valley wind gets up, and off you go close-hauled, on a beam reach or planing across the lake. You steer, haul in or let fly, hold against it with your weight and right her after a capsize. The jetties, the raft and the moorings follow the aerial picture.'
+        }
+      },
+      {
+        id: 'wake-weeks', shots: ['wake-weeks-anlage', 'wake-weeks-tube'], fresh: true,
+        title: { de: 'Die Wake Weeks in der Salezerbucht', en: 'The Wake Weeks in the Salezerbucht' },
+        text: {
+          de: 'Den ganzen Sommer läuft das Wakeboard-Seil mit Kicker, Box, Rooftop und Tube, vermessen auf dem Luftbild, daneben die Lounge aus zwei Containern. Am Startsteg fährst du jederzeit mit. Am siebten Tag ist Contest mit Publikum: zwei Läufe, Tricks in Ketten, die erst an der Wende gesichert sind.',
+          en: 'All summer the wakeboard cable runs with its kicker, box, rooftop and tube, measured on the aerial picture, and the lounge of two containers beside it. At the start dock you can ride at any time. On the seventh day there is a contest with a crowd: two runs, tricks in chains that are banked only at the turn.'
+        }
+      },
+      {
+        id: 'drohnenwache', shots: ['drohnenwache-netz', 'drohnenwache-traeger'], fresh: true,
+        title: { de: 'Drohnenwache in Frauenkirch', en: 'Drone watch at Frauenkirch' },
+        text: {
+          de: 'Während des WEF ist der Himmel über Davos gesperrt. Vom Posten über Frauenkirch aus wehrst du fünf Wellen Drohnen ab: mit dem Störsender, dessen Akku rasch leer ist, und mit dem Netz, das Vorhalt braucht. Fernsehen, Rega und Steinadler dürfen fliegen. Wer mit dem Gleitschirm selbst in die Sperrzone fliegt, wird von der Luftwaffe herausgeholt.',
+          en: 'During the WEF the sky over Davos is closed. From the post over Frauenkirch you hold off five waves of drones: with the jammer, whose battery soon runs dry, and with the net, which has to be aimed ahead. The television, the Rega and the golden eagle are allowed to fly. Whoever flies into the closed airspace on a paraglider is taken out of it by the air force.'
+        }
+      },
+      {
+        id: 'oberhoefji',
+        title: { de: 'Oberhöfji', en: 'Oberhöfji' },
+        text: {
+          de: 'Die Häuser am Eingang zum Flüelatal nach Fotos von der Loipe: das Blockhaus mit dem verglasten Giebel und den zwei Gauben, das weisse Haus mit dem dunklen Giebel und die drei Häuser dahinter mit ihren Balkonen und Läden. Auf der Terrasse des Blockhauses liegt im Winter ein kleines Eisfeld.',
+          en: 'The houses at the mouth of the Flüela valley after photographs from the cross-country trail: the log chalet with its glazed gable and two dormers, the white house with the dark gable, and the three houses behind with their balconies and shutters. In winter there is a small ice rink on the log chalet\'s terrace.'
+        }
+      },
+      {
+        id: 'stall-flueelastrasse',
+        title: { de: 'Der Stall vor dem Oberhöfji', en: 'The cowshed before Oberhöfji' },
+        text: {
+          de: 'Der Stall an der Flüelastrasse ist ganz aus rotbraunen Brettern, mit weissen Türen und blauen Vorhängen zum Laufhof, in dem die Kühe stehen. Am Giebel liegt das Brennholz.',
+          en: 'The cowshed on the Flüelastrasse is all red-brown boards, with white doors and blue curtains to the yard where the cows stand. The firewood is stacked along its gable.'
+        }
+      },
+      {
+        id: 'schlepplifte',
+        title: { de: 'Die Masten der Schlepplifte', en: 'The T-bars\' towers' },
+        text: {
+          de: 'Die Masten von zehn Schleppliften stehen jetzt dort, wo sie auf dem Luftbild von swisstopo stehen, und in der richtigen Höhe auf dem Boden. Die Bügel schleifen nicht mehr durch den Schnee. Auch die Ski liegen nun überall auf der Piste auf, am Bünda steckten sie darin.',
+          en: 'The towers of ten T-bar lines now stand where swisstopo\'s aerial picture shows them, and at the right height on the ground. The bars no longer drag through the snow. Skis now lie on the run everywhere too; at the Bünda they were buried in it.'
+        }
+      },
+      {
+        id: 'bruecke-dischmastrasse',
+        title: { de: 'Die Brücke an der Dischmastrasse', en: 'The bridge on Dischmastrasse' },
+        text: {
+          de: 'Strasse und Trottoir laufen jetzt ohne Absatz auf die Brücke und wieder hinunter. Vorher ragte die Platte schräg aus der Fahrbahn, und daneben lag Schnee auf dem Asphalt.',
+          en: 'The road and the pavement now run onto the bridge and off it again without a step. Before, the slab stuck out of the carriageway at an angle, with snow lying on the asphalt beside it.'
+        }
+      },
+      {
         id: 'davos-nordic', shots: ['davos-nordic-start', 'davos-nordic-ziel'], fresh: true,
         title: { de: 'Davos Nordic: der Skating-Sprint', en: 'Davos Nordic: the skating sprint' },
         text: {
-          de: 'Statt des langen Rennens gibt es jetzt den Sprint auf der offiziellen Strecke in der Bünda: zwei Runden, je sechs am Start, Viertelfinal, Halbfinal und Final. Es zählen die Reaktion beim Startschuss, der Windschatten, die Linie in den Kurven und die Kraft für die Zielgerade.',
-          en: 'The long race has given way to the sprint on the official course at the Bünda: two laps, six at the start, quarter-final, semi-final and final. What counts is the reaction to the gun, the slipstream, the line through the bends and the strength left for the finishing straight.'
+          de: 'Statt des langen Rennens gibt es jetzt den Sprint auf der offiziellen Strecke in der Bünda: eine Runde, je sechs am Start, Viertelfinal, Halbfinal und Final. Es zählen die Reaktion beim Startschuss, der Windschatten, die Linie in den Kurven und die Kraft für die Zielgerade.',
+          en: 'The long race has given way to the sprint on the official course at the Bünda: one lap, six at the start, quarter-final, semi-final and final. What counts is the reaction to the gun, the slipstream, the line through the bends and the strength left for the finishing straight.'
         }
       },
       {

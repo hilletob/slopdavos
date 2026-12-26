@@ -5,9 +5,9 @@ import { BODY_SPECS, LAMPS_OUT, buildCarGeometry, createLoftedCarMaterial } from
 import { CHUTE } from './snow-blower-model.js';
 import { BLOWER, BLOWER_CARS, MASK_TARGET, blowerHitsCar, projectRoute, routePoint, createBlowerRoute } from './missions-data-work.js';
 import {
-  BLOWER_GAME, BLOWER_ZONES, SHOVEL_GAME, blowerAhead, chargeOf, createBlowerField, hitParkedCar, multiplier, stepBlowerGame, stepShovelGame, throwLanding
+  BLOWER_GAME, BLOWER_ZONES, SHOVEL_GAME, blowerAhead, createBlowerField, hitParkedCar, multiplier, stepBlowerGame, stepShovelGame
 } from './missions-data-snowwork.js';
-import { GridMesh, lump, particles } from './missions-kit.js';
+import { GridMesh, VEHICLES, lump, particles } from './missions-kit.js';
 import { CameraShake, FX_SHARE, SlideSound } from './missions-fx.js';
 import { Cast, Poser } from './mission-people.js';
 import { painted } from './missions-props.js';
@@ -19,8 +19,8 @@ import { msg } from './messages.js';
 // (hud-kit)
 // The runtime of the snow shovel and the rotary snow blower (js/missions-data-snowwork.js has the rules):
 //   shovel      the path's snow as a mesh (js/missions-kit.js GridMesh); the player in his own figure, both hands on the
-//               scoop, walked by the game's own rules and seen from the garden side; the ring where the throw will land, the
-//               snowman growing, the neighbour's child, the roof's snow coming down.
+//               scoop, walked by the game's own rules and seen from the garden side; the municipal plough on the street, its
+//               ridge in the gate.
 //   snowBlower  the Bündastrasse with its drifts; the chute's stream and where it lands, the stretches beside the road
 //               that must stay clean, people and parked cars there; the snow holding the machine back.
 
@@ -35,7 +35,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vect
 const SNOW = new THREE.Color(0.93, 0.94, 0.97), GRAVEL = new THREE.Color(0.27, 0.26, 0.25), ASPHALT = new THREE.Color(0.13, 0.135, 0.145);
 const flat = (geo, color, opacity) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide })); m.renderOrder = 3; m.frustumCulled = false; return m; };
 const ring = (r0, r1, color, opacity = 0.9) => flat(new THREE.RingGeometry(r0, r1, 40).rotateX(-Math.PI / 2), color, opacity);
-const OK = 0x4ade80, BAD = 0xff4a3a, GOLD = 0xffc83d;
+const OK = 0x4ade80, BAD = 0xff4a3a;
 /** A strip over the ground along points { x, y, z } left and right */
 function ribbon(rows) {
   const pos = [], idx = [];
@@ -70,26 +70,13 @@ function buildScoop() {
   for (const m of [shell, shaft, heap]) m.castShadow = true;
   return { group, blade, shaft, grip, heap };
 }
-function buildSnowman() {
-  const g = new THREE.Group(), white = mat(0xf4f7fb, { roughness: 0.95 }), balls = [[0.46, 0.4], [0.33, 1.02], [0.23, 1.48]].map(([r, y]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), white); m.position.y = y; m.castShadow = true; g.add(m); return m; });
-  const bits = new THREE.Mesh(mergeGeometries([
-    painted(new THREE.CylinderGeometry(0.15, 0.17, 0.2, 14), 0x1b1d22).translate(0, 1.8, 0), painted(new THREE.CylinderGeometry(0.25, 0.25, 0.025, 16), 0x1b1d22).translate(0, 1.7, 0),
-    painted(new THREE.ConeGeometry(0.035, 0.22, 8), 0xf07d1a).rotateX(Math.PI / 2).translate(0, 1.48, 0.3),
-    ...[-0.08, 0.08].map((x) => painted(new THREE.SphereGeometry(0.024, 8, 6), 0x15171b).translate(x, 1.54, 0.205)),
-    ...[0.9, 1.05, 1.2].map((y) => painted(new THREE.SphereGeometry(0.024, 8, 6), 0x15171b).translate(0, y, 0.32 - Math.abs(y - 1.02) * 0.2)),
-    painted(new THREE.TorusGeometry(0.2, 0.05, 6, 16), 0xc8202a).rotateX(Math.PI / 2).translate(0, 1.29, 0)
-  ]), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8 }));
-  g.add(bits);
-  g.name = 'Snowman';
-  return { group: g, balls, bits };
-}
-
+const STREET = { u: -5.4 }; // (the lane of the Dischmastrasse beside the gate, in the map's metres)
 const VIEW = { a: -0.8, back: 5.3, up: 6.6, ahead: 1.2 }; // (the camera: over the garden, looking along the path and at the house; a as the game's h)
 const shovel = {
   setup(run) {
     const cm = run.hooks.controllerManager, S = SHOVEL_GAME, F = S.frame, at = (u, v) => { const p = F.toWorld(u, v); return { x: p.x, y: surfaceHeight(p.x, p.z), z: p.z }; };
     const grid = run.state?.game?.grid || run.def.createState().game.grid;
-    const w = run.work = { grid, at, cam: null, key: false, btn: false, shake: new CameraShake(), sound: new SlideSound(run.audio?.audio, 'scoop'), poser: new Poser(), swing: 0, wind: 0, lie: 0, acc: 0, happy: 0, manT: 0 };
+    const w = run.work = { grid, at, cam: null, key: false, btn: false, shake: new CameraShake(), sound: new SlideSound(run.audio?.audio, 'scoop'), poser: new Poser(), swing: 0, lie: 0 };
     w.mesh = new GridMesh(grid, {
       toWorld: (u, v) => F.toWorld(u, v), base: (x, z) => surfaceHeight(x, z), name: 'ShovelSnow',
       // (out to the map's rim it eases down to the snow of the garden round it)
@@ -99,17 +86,10 @@ const shovel = {
     run.group.add(w.mesh.mesh);
     w.scoop = buildScoop();
     run.group.add(w.scoop.group);
-    // where a throw comes down, the snowman's mark, the strips under the roof
-    w.ring = ring(0.62, 0.78, OK); w.dot = ring(0, 0.16, OK, 0.9);
-    const man = at(S.snowman.u, S.snowman.v);
-    w.mark = ring(S.snowman.r - 0.12, S.snowman.r, GOLD, 0.95); w.mark.position.set(man.x, man.y + S.depth + 0.06, man.z);
-    w.man = buildSnowman(); w.man.group.position.set(man.x, man.y + S.depth * 0.6, man.z);
-    w.danger = S.slides.map(({ box: b }) => {
-      const rows = [];
-      for (let u = b.u0; u <= b.u1 + 0.01; u += 0.5) { const p = at(u, b.v0), q = at(u, b.v1); p.y += S.depth + 0.1; q.y += S.depth + 0.1; rows.push([p, q]); }
-      const m = flat(ribbon(rows), BAD, 0.4); m.visible = false; run.group.add(m); return m;
-    });
-    run.group.add(w.ring, w.dot, w.mark, w.man.group);
+    // the gate, where the plough's ridge will lie
+    const b = S.plough.box, rows = [];
+    for (let u = b.u0; u <= b.u1 + 0.01; u += 0.45) { const p = at(u, b.v0), q = at(u, b.v1); p.y += 0.12; q.y += 0.12; rows.push([p, q]); }
+    w.danger = flat(ribbon(rows), BAD, 0.4); w.danger.visible = false; run.group.add(w.danger);
     // the path's edges: snow poles with a cord along the garden side
     const P = S.path, stakes = [], along = [];
     for (let u = P.u0; u <= P.u1 + 0.01; u += (P.u1 - P.u0) / 5) along.push(at(u, P.v1 + 0.12));
@@ -117,15 +97,8 @@ const shovel = {
     along.forEach((q, i) => { if (!i) return; const o = along[i - 1], L = Math.hypot(q.x - o.x, q.z - o.z); stakes.push(painted(new THREE.BoxGeometry(0.012, 0.012, L), 0xc8202a).rotateY(Math.atan2(q.x - o.x, q.z - o.z)).translate((q.x + o.x) / 2, (q.y + o.y) / 2 + 0.78, (q.z + o.z) / 2)); });
     const fence = new THREE.Mesh(mergeGeometries(stakes), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6 }));
     fence.castShadow = true; fence.name = 'PathStakes'; run.group.add(fence);
-    // the neighbour's child, waiting for his snowman
-    w.cast = new Cast(run, 1);
-    w.child = w.cast.add({ model: QUALITY.mobile ? null : 'm02', seed: 0.62, tall: 0.7 });
-    w.childAt = at(S.snowman.u + 1.7, S.snowman.v + 0.6);
-    w.ground = (_o, x, z) => surfaceHeight(x, z) + (Math.hypot(x - w.childAt.x, z - w.childAt.z) < 3 ? S.depth * 0.55 : 0);
-    w.childYaw = Math.atan2(man.x - w.childAt.x, man.z - w.childAt.z);
-    w.child.place(w.childAt.x, w.childAt.z, w.childYaw, w.ground);
     w.hud = snowHud(run, { gauge: { label: 'Scoop', green: [S.full, 1.001], max: 1.0 } });
-    run.hints([[['W', 'A', 'S', 'D'], 'walk: the scoop fills'], [['Space'], 'throw (hold: further)']]);
+    run.hints([[['W', 'A', 'S', 'D'], 'walk: the scoop fills'], [['Space'], 'throw into the garden']]);
     run.button('up', null);
     run.actions([{ id: 'work-hold', kind: 'hold', primary: true, label: 'Throw', icon: 'i-shovel', keys: ['Space', 'KeyE'], kbd: ['Space'], keyboard: false, hint: false, pad: 'a', run: (on) => { w.btn = on; } }], { replace: false });
     const up = (e) => { if (!e.code || e.code === 'Space' || e.code === 'KeyE') w.key = false; };
@@ -145,8 +118,8 @@ const shovel = {
     // (the map of the new state shown by the same mesh)
     w.grid.h.set(g.grid.h); g.grid = w.grid;
     w.mesh.refresh();
-    w.cam = null; w.key = w.btn = false; w.swing = w.wind = w.lie = w.happy = w.manT = 0;
-    for (const m of w.danger) m.visible = false;
+    w.cam = null; w.key = w.btn = false; w.swing = w.lie = 0;
+    w.danger.visible = false; w.lorryT = -1; if (w.lorry) w.lorry.group.visible = false;
     run.workParticles?.clear();
     shovel.place(run);
     run.lastPos.copy(run.hooks.controllerManager.entities.person.position);
@@ -200,18 +173,39 @@ const shovel = {
     } else if (e.kind === 'land') {
       shovel.puff(run, w.at(e.u, e.v), 8);
       if (e.full) w.hud.flash(msg('Full scoop +{n}', 'Volle Schaufel +{n}', { n: e.got }), e.mult >= 4 ? 'is-gold' : 'is-good', 0.9);
-    } else if (e.kind === 'back') { shovel.puff(run, w.at(e.u, e.v), 8); w.hud.flash('Back on the path!', 'is-bad'); }
-    else if (e.kind === 'man') { w.manT = 0.4; w.happy = 1.2; w.hud.flash('For the snowman!', 'is-gold', 1.1); }
-    else if (e.kind === 'manDone') { w.happy = 6; w.manT = 0.5; w.hud.flash(msg('The snowman stands! +{n}', 'Der Schneemann steht! +{n}', { n: e.got }), 'is-gold', 2.6); }
-    else if (e.kind === 'creak') { w.hud.flash('The roof creaks …', 'is-bad', SHOVEL_GAME.slideWarnS); w.danger[e.i].visible = true; run.audio?.rumble?.(20, { seconds: 1.4, severity: 0.25 }); }
-    else if (e.kind === 'slide') {
-      w.danger[e.i].visible = false;
-      const b = S.slides[e.i].box, n = Math.round(90 * FX_SHARE);
-      for (let i = 0; i < n; i++) { const p = w.at(b.u0 + Math.random() * (b.u1 - b.u0), b.v0 + 0.2 + Math.random() * (b.v1 - b.v0)); pb.spawn({ x: p.x, y: p.y + 0.3 + Math.random() * 0.8, z: p.z, vx: (Math.random() - 0.5) * 5, vy: 1 + Math.random() * 3.2, vz: (Math.random() - 0.5) * 5, gravity: 6, drag: 1.2, life: 0.8 + Math.random() * 0.8, size0: 0.4, size1: 2.2, alpha: 0.7, r: 0.94, g: 0.96, b: 1, kind: 'lump' }); }
-      run.audio?.thump?.(0.8); run.audio?.rumble?.(30, { seconds: 1.6, severity: 0.5 });
-      w.shake.kick(e.hit ? 0.05 : 0.02, { seconds: 0.7 });
-      w.hud.flash(e.hit ? 'Under the snow from the roof!' : e.dodged ? msg('Got away! +{n}', 'Ausgewichen! +{n}', { n: e.got }) : 'The snow is off the roof', e.hit ? 'is-bad' : 'is-good', 1.8);
+    } else if (e.kind === 'coming') {
+      w.hud.flash('The snow plough is coming!', 'is-bad', S.plough.warnS); w.danger.visible = true; run.audio?.rumble?.(20, { seconds: S.plough.warnS, severity: 0.3 });
+      shovel.plough(run);
+    } else if (e.kind === 'ridge') {
+      w.danger.visible = false;
+      const b = S.plough.box, n = Math.round(60 * FX_SHARE);
+      for (let i = 0; i < n; i++) shovel.puff(run, w.at(b.u0 + Math.random() * (b.u1 - b.u0), b.v0 + Math.random() * (b.v1 - b.v0)), 1);
+      run.audio?.thump?.(0.6);
+      w.shake.kick(e.hit ? 0.05 : 0.02, { seconds: 0.6 });
+      w.hud.flash(e.hit ? 'Buried by the plough!' : 'The gate is blocked again!', 'is-bad', 1.8);
     }
+  },
+  /** The municipal plough along the Dischmastrasse, there and gone: built when it first comes */
+  plough(run) {
+    const w = run.work;
+    w.lorry ??= VEHICLES.plough?.() || null;
+    if (!w.lorry) return;
+    if (!w.lorry.group.parent) { run.group.add(run.storage ? run.storage(w.lorry.group) : w.lorry.group); w.lorry.group.name = 'ShovelPlough'; }
+    w.lorryT = 0;
+  },
+  drive(run, dt) {
+    const w = run.work, L = w.lorry, d = SHOVEL_GAME.plough;
+    if (!L || !(w.lorryT >= 0)) return;
+    w.lorryT += dt;
+    // (past the gate as the ridge falls)
+    const V = 9.5, v = 2.7 + (w.lorryT - d.warnS) * V, p = w.at(STREET.u, v), q = w.at(STREET.u, v + 2.5);
+    L.group.visible = w.lorryT < d.warnS + 6;
+    if (!L.group.visible) { w.lorryT = -1; return; }
+    L.group.position.set(p.x, p.y + 0.11, p.z);
+    L.group.rotation.set(-Math.atan2(q.y - p.y, 2.5), Math.atan2(q.x - p.x, q.z - p.z), 0, 'YXZ');
+    for (const o of L.wheels || []) (o.spin || o).rotation && ((o.spin || o).rotation.x += (V * dt) / 0.5);
+    L.pose?.(run, { carState: { value: { x: 0, y: 0, z: w.lorryT, w: 0 } }, lampState: { value: { x: 1, y: 0 } } });
+    if (Math.random() < dt * 40 * FX_SHARE) { const s = w.at(STREET.u + 1.6, v + 3.4); particles(run).spawn({ x: s.x, y: s.y + 0.3, z: s.z, vx: (w.at(1, 0).x - w.at(0, 0).x) * 4, vy: 1.6, vz: (w.at(1, 0).z - w.at(0, 0).z) * 4, life: 0.9, size: 0.5, grow: 1.2, r: 0.95, g: 0.97, b: 1, a: 0.7 }); }
   },
   puff(run, p, n) { const pb = particles(run); for (let i = 0; i < n * FX_SHARE; i++) { const a = Math.random() * 6.3, v = 0.6 + Math.random() * 1.4; pb.spawn({ x: p.x, y: p.y + 0.45, z: p.z, vx: Math.cos(a) * v, vy: 0.8 + Math.random() * 1.2, vz: Math.sin(a) * v, gravity: 4, drag: 1, life: 0.6, size0: 0.25, size1: 0.9, alpha: 0.5, r: 0.95, g: 0.97, b: 1, kind: 'lump' }); } },
   /** Walking as ever, both hands on the scoop: its blade on the ground ahead, lifted and swung in a throw */
@@ -223,12 +217,11 @@ const shovel = {
     w.scoop.group.visible = on;
     if (!g || !on) return;
     w.swing = Math.max(0, w.swing - dt / 0.42);
-    w.wind += ((g.charge >= 0 ? 0.35 + 0.65 * chargeOf(g) : 0) - w.wind) * Math.min(1, dt * 14);
     w.lie += ((g.stun > 0.25 ? 1 : 0) - w.lie) * Math.min(1, dt * 9);
     const fx = Math.sin(p.heading), fz = Math.cos(p.heading), lx = fz, lz = -fx, t = 1 - w.swing, arc = w.swing > 0 ? Math.sin(Math.min(1, t * 1.15) * Math.PI) : 0, bob = Math.sin((w.clock = (w.clock || 0) + dt * (2 + 4 * Math.min(1, p.speed / 3))) * 2) * 0.012;
     // the blade: ahead on the ground; drawn back while the throw is wound up, up and out in it
-    const ahead = 0.72 - 0.32 * w.wind + 0.45 * arc, high = 0.03 + 0.2 * w.wind + 1.05 * arc, B = _a.set(p.position.x + fx * ahead, y - (w.sink || 0) * 0.8 + high, p.position.z + fz * ahead);
-    const T = _b.set(p.position.x + fx * (0.16 - 0.12 * w.wind + 0.2 * arc) + lx * -0.12, y + 1.02 + bob - 0.1 * w.wind + 0.12 * arc, p.position.z + fz * (0.16 - 0.12 * w.wind + 0.2 * arc) + lz * -0.12);
+    const ahead = 0.72 + 0.45 * arc, high = 0.03 + 1.05 * arc, B = _a.set(p.position.x + fx * ahead, y - (w.sink || 0) * 0.8 + high, p.position.z + fz * ahead);
+    const T = _b.set(p.position.x + fx * (0.16 + 0.2 * arc) + lx * -0.12, y + 1.02 + bob + 0.12 * arc, p.position.z + fz * (0.16 + 0.2 * arc) + lz * -0.12);
     const P = w.scoop;
     P.group.position.copy(B); P.group.rotation.set(0, p.heading, 0); P.group.updateMatrixWorld(true);
     P.group.worldToLocal(_p.copy(T));
@@ -236,7 +229,7 @@ const shovel = {
     P.shaft.position.copy(foot); P.shaft.scale.set(1, len, 1);
     P.shaft.quaternion.setFromUnitVectors(UP, _s.subVectors(_p, foot).normalize()); _s.set(1, 1, 1);
     P.grip.position.copy(_p);
-    P.blade.rotation.x = -0.12 - 0.35 * w.wind - 0.9 * arc + 0.6 * (arc > 0 && t > 0.5 ? arc : 0);
+    P.blade.rotation.x = -0.12 - 0.9 * arc + 0.6 * (arc > 0 && t > 0.5 ? arc : 0);
     const f = w.swing > 0.55 ? 1 : g.load / S.capacity;
     P.heap.visible = f > 0.03;
     P.heap.scale.set(S.scoopHalfW * 0.92, 0.08 + 0.24 * f, 0.1 + 0.16 * f);
@@ -249,39 +242,9 @@ const shovel = {
   },
   after(run, ctx, dt) {
     if (run.disposed || run.phase === 'intro' || !run.state?.game) return;
-    const w = run.work, g = run.state.game, S = SHOVEL_GAME, on = live(run) && g.stun <= 0, show = on && g.load > S.worth * 0.5;
-    // the landing of the throw as it would go now
-    w.ring.visible = w.dot.visible = show;
-    if (show) {
-      const l = throwLanding(g, chargeOf(g)), P = S.path, back = l.u >= P.u0 && l.u <= P.u1 && l.v >= P.v0 && l.v <= P.v1, man = !g.manDone && Math.hypot(l.u - S.snowman.u, l.v - S.snowman.v) <= S.snowman.r, q = w.at(l.u, l.v);
-      const h = g.grid.h[Math.floor(l.v / S.cell) * g.grid.cols + Math.floor(l.u / S.cell)] || 0;
-      for (const m of [w.ring, w.dot]) { m.position.set(q.x, q.y + h + 0.1, q.z); m.material.color.setHex(man ? GOLD : back ? BAD : OK); }
-      w.ring.scale.setScalar(1 + 0.06 * Math.sin(performance.now() * 0.012)); w.ring.material.opacity = g.charge >= 0 ? 1 : 0.6;
-    }
-    // the snowman as far as he has come
-    const f = clamp(g.man / S.snowman.loads, 0, 1) * 3;
-    w.manT = Math.max(0, w.manT - dt);
-    w.man.balls.forEach((b, i) => { const k = clamp(f - i, 0, 1); b.visible = k > 0.02; b.scale.setScalar(k * (1 + 0.12 * Math.sin(w.manT * 22) * (w.manT > 0 ? 1 : 0))); });
-    w.man.bits.visible = g.manDone; w.mark.visible = live(run) && !g.manDone;
-    w.man.group.rotation.y = shovel.yaw(Math.PI / 2 - 0.5);
-    // the child: looks on, both arms up for a load
-    w.happy = Math.max(0, w.happy - dt);
-    const c = w.child, me = run.hooks.controllerManager.entities.person.position;
-    c.shown = true;
-    c.step(dt, w.childAt.x, w.childAt.z, w.childYaw, w.ground);
-    c.look(dt, { x: me.x, y: me.y + 1.6, z: me.z });
-    if (w.happy > 0) {
-      const y = w.ground(null, c.x, c.z), k = Math.min(1, w.happy * 4), sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), wave = Math.sin(performance.now() * 0.013) * 0.12;
-      for (let i = 0; i < 2; i++) { const sd = i ? -1 : 1; c.reach(i, _a.set(c.x + cs * sd * (0.22 + wave) + sn * 0.05, y + 1.32, c.z - sn * sd * (0.22 + wave) + cs * 0.05), _b.set(cs * sd, 0, -sn * sd), k); }
-    }
-    w.cast.flush();
-    // the roof: dust from the eave, the strip under it blinking
-    S.slides.forEach((d, i) => {
-      const s = g.slides[i];
-      if (s.t < 0 || s.done) return;
-      w.danger[i].material.opacity = 0.28 + 0.24 * Math.abs(Math.sin(s.t * 7));
-      if ((w.acc += dt * 34 * FX_SHARE) > 1) { w.acc = 0; const p = w.at(d.box.u0 + Math.random() * (d.box.u1 - d.box.u0), d.box.v0 + 0.15); particles(run).spawn({ x: p.x, y: p.y + (i ? 5.9 : 4.4), z: p.z, vy: -0.5, gravity: 7, life: 0.95, size0: 0.14, size1: 0.45, alpha: 0.7, r: 0.94, g: 0.96, b: 1, kind: 'lump' }); }
-    });
+    const w = run.work, g = run.state.game, P = SHOVEL_GAME.plough;
+    shovel.drive(run, dt);
+    if (w.danger.visible) w.danger.material.opacity = 0.28 + 0.24 * Math.abs(Math.sin(g.plough.t * 7)) * (g.plough.t < P.warnS ? 1 : 0);
     // the camera over the garden, always the same way round: the keys mean the same all the time
     const cam = ctx.camera, V = VIEW, C = w.cam || (w.cam = { x: g.x, y: g.y }), k = 1 - Math.exp(-6 * dt);
     C.x += (clamp(g.x, 2.6, 13) - C.x) * k; C.y += (clamp(g.y, 1.6, 6) - C.y) * k;

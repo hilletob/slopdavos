@@ -1465,7 +1465,7 @@
    "id": "snow-shovel",
    "status": "bestehend",
    "name": "Schneeschaufeln Dischmastrasse 19",
-   "kurz": "Zu Fuss mit dem Schneeschieber den Hauszugang (13.4 × 3.2 m, 30 cm Neuschnee) vor dem Chalet Dischmastrasse 19 freischaufeln; Wurf auf Haufen im Garten; ≥ 95 % frei.",
+   "kurz": "Zu Fuss mit dem Schneeschieber den Hauszugang (10.4 × 2.6 m, 30 cm Neuschnee) vor dem Chalet Dischmastrasse 19 freischaufeln; Wurf in den Garten; einmal schiebt der Schneepflug die Einfahrt wieder zu; ≥ 93 % frei.",
    "saison": "winter",
    "fahrzeug": "Zu Fuss (Schneeschieber)",
    "anreise": "Start direkt auf dem Zugang (Davos Dorf)",
@@ -3254,6 +3254,72 @@
    "unsicherheit": "mittel",
    "unsicherheitNotiz": "Die Räume (Zimmer, Küche, Lingerie) sind frei erfundene Innenräume, die über dem Eingang schweben wie bei den Bar-Missionen; der Personaleingang ist geschätzt.",
    "nr": 70
+  },
+  {
+   "id": "drohnenabwehr",
+   "status": "neu",
+   "name": "Drohnenwache in Frauenkirch",
+   "kurz": "Während des WEF: vom Posten auf der Wiese über Frauenkirch aus fünf Wellen Drohnen abwehren. Störsender halten (Akku beachten), Netz mit Vorhalt werfen und im grünen Moment nachladen, zuletzt die Trägerdrohne betäuben und dreimal ins Netz nehmen. Fernsehdrohne, Rega und Steinadler dürfen fliegen. Wertung nach Punkten.",
+   "saison": "winter",
+   "fahrzeug": "zu Fuss",
+   "anreise": "Bahnhof Davos Frauenkirch, dann die Wiese über dem Dorf hinauf",
+   "ort": {
+    "name": "Wiese über Davos Frauenkirch",
+    "x": -2650,
+    "z": 3185,
+    "lv95": {
+     "E": 2779850,
+     "N": 1182315
+    }
+   },
+   "punkte": [
+    {
+     "name": "Drohnenposten"
+    }
+   ],
+   "quelle": "Idee des Users 2026-12-26 · js/missions-data-airguard.js (POST)",
+   "unsicherheit": "mittel",
+   "unsicherheitNotiz": "Der Posten, seine Geräte und die Leute sind erfunden; die Wiese ist nach dem Gelände gewählt (freie Sicht talabwärts, kein Haus näher als rund 50 m).",
+   "nr": 71
+  },
+  {
+   "id": "wake-weeks",
+   "status": "neu",
+   "name": "Contest an den Wake Weeks",
+   "kurz": "Am Tag der Wake Weeks: zwei Läufe zu vier Längen am Wakeboard-Seil in der Salezerbucht, der bessere zählt. Seil an der Kante laden, springen, drehen, rollen, grabben, über Kicker, Box, Rooftop und Tube; jede Kette zählt erst an der Wende. Fünf Gegner aus dem Club. Wertung nach Punkten.",
+   "saison": "sommer",
+   "fahrzeug": "Wakeboard",
+   "anreise": "Bahnhof Davos Dorf, dann der Seepromenade entlang zum Seeparkplatz",
+   "ort": {
+    "name": "Salezerbucht, Davosersee",
+    "x": 1211,
+    "z": -2368,
+    "lv95": {
+     "E": 2783711,
+     "N": 1187868
+    }
+   },
+   "punkte": [
+    {
+     "name": "Startsteg"
+    },
+    {
+     "name": "Kicker"
+    },
+    {
+     "name": "Rooftop"
+    },
+    {
+     "name": "Tube"
+    },
+    {
+     "name": "Flache Box"
+    }
+   ],
+   "quelle": "Idee des Users 2026-12-26 · wakeweeks.ch, Davoser Zeitung 12.9.2024, swissimage · js/lake-sport-data.js (CABLE, OBSTACLES)",
+   "unsicherheit": "niedrig",
+   "unsicherheitNotiz": "Seil, Hindernisse, Steg und Lounge sind auf dem Luftbild vermessen; der Contest selbst ist erfunden.",
+   "nr": 72
   }
  ]
 }

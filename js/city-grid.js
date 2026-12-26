@@ -417,7 +417,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     close();
     // A street mapped in several ways bends where one ends and the next begins too: there the two meet at a miter like
     // two segments of one, where nothing else joins them (else their sidewalks and kerbs ended square, a notch or a loose
-    // corner between them)
+    // corner between them); a bridge and its road too, whose ends js/bridge-ends.js has fitted (`ends`)
     const drivable = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|service)(_link)?$/;
     const meeting = new Map();
     for (const s of nearSegments) {
@@ -427,7 +427,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     for (const at of meeting.values()) {
       if (at.length !== 2) continue;
       const [p, q] = at, jp = joints.get(p.s), jq = joints.get(q.s);
-      if (p.s === q.s || p.s.road === q.s.road || jp[p.end] || jq[q.end] || p.s.bridge !== q.s.bridge || p.s.road.kind !== q.s.road.kind || Math.abs(p.s.width - q.s.width) > 0.05) continue;
+      if (p.s === q.s || p.s.road === q.s.road || jp[p.end] || jq[q.end] || (p.s.bridge !== q.s.bridge && !(p.s.road.ends || q.s.road.ends)) || p.s.road.kind !== q.s.road.kind || Math.abs(p.s.width - q.s.width) > 0.05) continue;
       // (through the point, in along the one and out along the other)
       const into = p.end === 'b' ? 1 : -1, out = q.end === 'a' ? 1 : -1;
       const m = miter({ ux: p.s.ux * into, uz: p.s.uz * into }, { ux: q.s.ux * out, uz: q.s.uz * out });
@@ -784,7 +784,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         curbRuns++;
       }
     }
-    if (streetSites && s.len >= 12 && s.road.kind !== 'service' && !s.road.bay) {
+    if (streetSites && s.len >= (deckContext ? 24 : 12) && s.road.kind !== 'service' && !s.road.bay) {
       const count = Math.max(1, Math.floor(s.len / 34));
       for (let k = 0; k < count; k++) for (const side of [-1, 1]) {
         const t = (k + 0.5) / count, x = s.a.x + s.ux * s.len * t + nx * side * (width / 2 + 1.3),

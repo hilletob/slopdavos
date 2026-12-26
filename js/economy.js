@@ -90,6 +90,7 @@ export const PAY = {
   'wef-escort': fee(4000),
   'wef-heliport': fee(3000),
   'wef-shuttle': fee(4200),
+  drohnenabwehr: fee(2600),
   'spengler-festzelt': fee(2000),
   'snowfarm-loipe': fee(2600),
   // --- one-off: prize money
@@ -98,6 +99,7 @@ export const PAY = {
   'ski-slalom': prize(2500),
   'big-air': prize(2500),
   slopestyle: prize(2800),
+  'wake-weeks': prize(1500),
   'mtb-race': prize(2500),
   'speed-skating': prize(2000),
   'horn-sledge-rinerhorn': prize(1800),

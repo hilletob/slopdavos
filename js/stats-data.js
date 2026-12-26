@@ -10,7 +10,8 @@ export const TRAVEL = {
     'xc-ski': 'Langlauf', sledge: 'Schlitten', toboggan: 'Rodelbahn', skates: 'Schlittschuhe', skateboard: 'Skateboard',
     snowshoe: 'Schneeschuhe', paraglider: 'Gleitschirm', waterslide: 'Rutschbahn', climbing: 'Seilpark', crane: 'Kran',
     quad: 'Quad', 'snow-blower': 'Schneefräse', mower: 'Rasenmäher', 'garbage-truck': 'Kehrichtwagen', truck: 'Lastwagen',
-    'fire-engine': 'Tanklöscher', lift: 'Seilbahnen und Lifte'
+    'fire-engine': 'Tanklöscher', lift: 'Seilbahnen und Lifte',
+    windsurf: 'Windsurfbrett', sailboat: 'Segelboot', wakeboard: 'Wakeboard'
   },
   en: {
     walk: 'On foot', car: 'Car', bus: 'Bus', bike: 'Bike', cargobike: 'Cargo bike', helicopter: 'Helicopter',
@@ -18,7 +19,8 @@ export const TRAVEL = {
     'xc-ski': 'Cross-country', sledge: 'Sledge', toboggan: 'Toboggan', skates: 'Skates', skateboard: 'Skateboard',
     snowshoe: 'Snowshoes', paraglider: 'Paraglider', waterslide: 'Water slide', climbing: 'Rope park', crane: 'Crane',
     quad: 'Quad', 'snow-blower': 'Snow blower', mower: 'Ride-on mower', 'garbage-truck': 'Garbage truck', truck: 'Truck',
-    'fire-engine': 'Fire engine', lift: 'Cable cars and lifts'
+    'fire-engine': 'Fire engine', lift: 'Cable cars and lifts',
+    windsurf: 'Windsurf board', sailboat: 'Sailing boat', wakeboard: 'Wakeboard'
   }
 };
 

@@ -1,5 +1,7 @@
 import * as D from './mattawaldstrasse-data.js';
 import { houseGroup } from './house-group.js';
+import { buildPhoto, shedColliders } from './oberhoefji-photo.js';
+import { groundHeight } from './terrain.js';
 
 export { HOUSES, BURIED } from './mattawaldstrasse-data.js';
 /** The camera spots for a look at the houses */
@@ -25,7 +27,11 @@ export { VIEWS } from './mattawaldstrasse-data.js';
 // on the same storeys drawn as one piece, the plinth one quad where the ground runs straight, the trim's boxes only with the
 // faces that are seen; on the phone every material is one of SIMPLE_SKINS'.
 
-const QUARTER = houseGroup(D, { name: 'Mattawaldstrasse' });
+const QUARTER = houseGroup(D, {
+  name: 'Mattawaldstrasse',
+  hand: { photo: (B, house, skin) => buildPhoto(B, house, skin, D.wallOut) }, // (the cowshed before Oberhöfji)
+  barriers: () => shedColliders(groundHeight)
+});
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

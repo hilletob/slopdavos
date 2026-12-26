@@ -4,7 +4,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PERSON_BONES as BONE, buildPersonGeometry, createPersonMaterial, PersonRig, poseBuffer } from './pedestrians.js';
 import { LOIPEN } from './loipe-paths.js';
 import { LAYOUT } from './loipen.js';
-import { surfaceHeight, groundHeight } from './terrain.js';
+import { layOnSnow } from './snow-surface.js';
+import { trailHeight } from './drawn-ground.js';
 import { winter } from './season.js';
 import { QUALITY, LIVE } from './quality.js';
 import {
@@ -547,6 +548,7 @@ const _footYaw = [0, 0];
 const qX = (o, a) => o.setFromAxisAngle(AX, a), qY = (o, a) => o.setFromAxisAngle(AY, a), qZ = (o, a) => o.setFromAxisAngle(AZ, a);
 const UP = new THREE.Vector3(0, 1, 0);
 
+const _lay = {};
 class SkierRig extends PersonRig {
   constructor(o) {
     super(o);
@@ -575,9 +577,11 @@ class SkierRig extends PersonRig {
     for (let i = 0; i < 2; i++) {
       const o = FOOT(i);
       const fx = x + (_fwd.x * P[o] + _left.x * P[o + 1]) * s, fz = z + (_fwd.z * P[o] + _left.z * P[o + 1]) * s;
-      const gy = ground(fx, fz) + P[o + 2] * s;
       const footYaw = _footYaw[i] = yaw + P[o + 3];
-      const pitch = -Math.atan(grade * Math.cos(P[o + 3])) + P[o + 6];
+      // (a ski is two metres long: it lies on the snow under its tip and its tail, not on the slope between the feet)
+      layOnSnow(ground, fx, fz, Math.sin(footYaw), Math.cos(footYaw), skiLength * 0.42, _lay);
+      const gy = _lay.y + P[o + 2] * s;
+      const pitch = -Math.atan(_lay.pitch) + P[o + 6];
       qY(_qSki[i], footYaw).multiply(qX(_qa, pitch)).multiply(qZ(_qb, P[o + 4]));
       this.skis[i].compose(_v.set(fx, gy, fz), _qSki[i], _w.set(1, 1, skiLength));
       // the ball of the foot on the ski, the heel lifting off it
@@ -737,7 +741,7 @@ export function buildCrossCountry(scene) {
   const stats = { active: 0, drawn: 0, near: 0, classic: 0, skate: 0, techniques: {} };
   const api = { group, skiers, stats, net, timeScale: 1, enabled: true };
   let lift = LIFT; // (less beside the trail, where the skier being posed has stepped off it)
-  const groundAt = (x, z) => surfaceHeight(x, z, groundHeight(x, z)) + lift;
+  const groundAt = (x, z) => trailHeight(x, z) + lift;
   const liftOf = (sk) => LIFT - 0.11 * smooth((Math.abs(sk.offset + (sk.dodge + sk.aside) * sk.dir) - (sk.trail.half ?? 99)) / 0.5);
   api.position = (sk) => { const p = skierPosition(sk, {}); p.y = groundAt(p.x, p.z); return p; }; // (probes, screenshots)
 
@@ -828,7 +832,7 @@ export function buildCrossCountry(scene) {
           if (!sk.active) return null;
           const got = { kind: 'xc', style: sk.style === CLASSIC ? 'classic' : 'skate', colour: sk.skiColor.clone(), x: p.x, z: p.z, heading: sk.rig.yaw };
           sk.active = false; sk.halt = null;
-          const w = sk.victim = new Victim(p.x, p.z, from, (gx, gz) => surfaceHeight(gx, gz, groundHeight(gx, gz)) + (sk.victim?.lift ?? LIFT), { rig: sk.rig });
+          const w = sk.victim = new Victim(p.x, p.z, from, (gx, gz) => trailHeight(gx, gz) + (sk.victim?.lift ?? LIFT), { rig: sk.rig });
           w.lift = LIFT;
           robbed.push(sk);
           return got;

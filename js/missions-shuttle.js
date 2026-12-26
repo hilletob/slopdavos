@@ -8,6 +8,7 @@ import { blip } from './missions-gastro.js';
 import { getLanguage } from './i18n.js';
 import { Radio } from './radio.js';
 import { radioText } from './voice-lines.js';
+import { wallOpacity, zoneLayer, zoneWall } from './wef-airspace-view.js';
 import { HOLD, LEGS, SHUTTLE, SHUTTLE_PADS, ZONE } from './missions-data-shuttle.js';
 
 // js/missions-shuttle.js
@@ -17,7 +18,7 @@ import { HOLD, LEGS, SHUTTLE, SHUTTLE_PADS, ZONE } from './missions-data-shuttle
 // one sees from afar and on the map, the ring over the lake; the tower on the radio, its words on the page too.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, k) => a + (b - a) * k;
-const LENT = 'black', WALL = 700, GUESTS = 2;
+const LENT = 'black', GUESTS = 2;
 const floor = (_o, x, z) => surfaceHeight(x, z);
 /** What the tower says to an event of the rules */
 const TOWER = {
@@ -25,18 +26,6 @@ const TOWER = {
   hold: () => 'tower-hold', land: () => 'tower-land', uncleared: () => 'tower-uncleared', next: (e) => `tower-next-${e.leg.id}`, end: () => 'tower-end'
 };
 const URGENT = new Set(['early', 'zone', 'zone-last', 'uncleared']);
-
-/** The wall of the closed airspace: stripes going up, both sides */
-function wall() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = 'rgba(255,60,50,.16)'; g.fillRect(0, 0, 64, 128); g.fillStyle = 'rgba(255,70,55,.5)';
-  for (let i = -2; i < 4; i++) { g.beginPath(); g.moveTo(0, i * 64 + 64); g.lineTo(64, i * 64); g.lineTo(64, i * 64 + 14); g.lineTo(0, i * 64 + 78); g.fill(); }
-  const map = new THREE.CanvasTexture(c); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(96, 22); map.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(ZONE.r, ZONE.r, WALL, 96, 1, true), new THREE.MeshBasicNodeMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-  m.position.set(ZONE.x, groundHeight(ZONE.x, ZONE.z) + WALL / 2 - 60, ZONE.z); m.renderOrder = 5; m.name = 'ClosedAirspace';
-  return m;
-}
 
 const shuttle = {
   setup(run) {
@@ -47,7 +36,7 @@ const shuttle = {
     const pads = ['schatzalp', 'lydia'].map((id) => buildPad(SHUTTLE_PADS[id]));
     for (const p of pads) { run.group.add(p); p.updateMatrixWorld(true); }
     const w = run.shuttle = {
-      wall: wall(), ring: new THREE.Mesh(new THREE.TorusGeometry(HOLD.r, 1.1, 8, 72).rotateX(Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: 0xffc83d, transparent: true, opacity: 0.85 })),
+      wall: zoneWall(), ring: new THREE.Mesh(new THREE.TorusGeometry(HOLD.r, 1.1, 8, 72).rotateX(Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: 0xffc83d, transparent: true, opacity: 0.85 })),
       cast: new Cast(run, GUESTS), radio: new Radio(run.hooks.audio, getLanguage), size: heliSize(PAINTS[look][0]), guests: [], stage: '', doorAt: null,
       hud: dockPanel(run, { rows: [{ id: 'comfort', label: 'Comfort of the guests' }, { id: 'hold', label: 'Waiting over the lake' }], hidden: true })
     };
@@ -59,10 +48,7 @@ const shuttle = {
     run.cleanups.push(() => w.radio.clear());
     const map = run.hooks.mapSystem;
     if (map) {
-      const layer = { draw(ctx, v) {
-        const r = Math.abs(v.toX(ZONE.x + ZONE.r) - v.toX(ZONE.x));
-        ctx.beginPath(); ctx.arc(v.toX(ZONE.x), v.toY(ZONE.z), r, 0, 7); ctx.fillStyle = 'rgba(255,60,50,.18)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ff4a3c'; ctx.stroke();
-      } };
+      const layer = zoneLayer();
       (map.overlays ||= []).push(layer);
       run.cleanups.push(() => { map.overlays = map.overlays.filter((o) => o !== layer); });
     }
@@ -94,7 +80,7 @@ const shuttle = {
     w.radio.update(dt);
     if (!g) return;
     const leg = LEGS[g.leg], d = Math.hypot(ctx.x - ZONE.x, ctx.z - ZONE.z);
-    w.wall.material.opacity = clamp(1.05 - Math.abs(d - ZONE.r) / 2600, 0.25, 0.9);
+    w.wall.material.opacity = wallOpacity(d - ZONE.r);
     w.ring.visible = on && !!leg.hold && g.stage === 'fly' && g.asked && !g.held;
     w.hud.show(on && g.stage === 'fly');
     w.hud.update({ rows: {

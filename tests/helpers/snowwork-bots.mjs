@@ -1,4 +1,4 @@
-import { BLOWER_GAME, BLOWER_ZONES, SHOVEL_GAME, blowerHome, chargeOf, createBlowerGame, createShovelGame, driftAt, stepBlowerGame, stepShovelGame } from '../../js/missions-data-snowwork.js';
+import { BLOWER_GAME, BLOWER_ZONES, SHOVEL_GAME, blowerHome, createBlowerGame, createShovelGame, driftAt, stepBlowerGame, stepShovelGame } from '../../js/missions-data-snowwork.js';
 
 // Players for the two snow missions, to try the rules and set the medals: `skill` 0..1
 
@@ -8,7 +8,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Clears the path in strips away from the house, throws each full scoop into the garden */
 export function shovelBot(g, skill = 1, rnd = Math.random) {
   const S = SHOVEL_GAME, P = S.path;
-  let wait = 0, aim = null, away = 0, side = 1;
+  let wait = 0, away = 0, side = 1;
   const deepest = () => { // (the strip that has the most snow left, nearest first)
     let best = null, at = 1e9;
     for (let j = 0; j < g.grid.rows; j++) for (let i = 0; i < g.grid.cols; i++) {
@@ -22,26 +22,16 @@ export function shovelBot(g, skill = 1, rnd = Math.random) {
   let goal = null;
   return () => {
     const inp = { x: 0, y: 0, throw: false };
-    const slide = S.slides.findIndex((d, i) => g.slides[i].t >= 0 && !g.slides[i].done);
+    const box = S.plough.box;
     if (wait > 0) wait -= DT;
-    else if (slide >= 0 && g.slides[slide].t > 0.3 + (1 - skill) * 2 && g.y < 4.2 && g.x > S.slides[slide].box.u0 - 1 && g.x < S.slides[slide].box.u1 + 1) inp.y = 1;
-    else if (g.load >= S.capacity * (0.9 - 0.35 * (1 - skill)) || (g.load > S.worth && !deepest())) {
-      // turn to the garden (or the snowman when he is within reach) and let fly
-      const man = skill > 0.4 && !g.manDone && Math.abs(g.x - S.snowman.u) < 2.6 ? S.snowman : null;
-      const to = man || { u: g.x, v: P.v1 + 1.1 + (1 - skill) * (rnd() - 0.6) * 2 };
-      const a = Math.atan2(to.v - g.y, to.u - g.x), d = Math.hypot(to.u - g.x, to.v - g.y);
-      if (d > S.far - 0.1) { inp.x = Math.cos(a); inp.y = Math.sin(a); } else {
-        const off = Math.abs(Math.atan2(Math.sin(a - g.h), Math.cos(a - g.h)));
-        aim ??= clamp((d - S.near) / (S.far - S.near) + (1 - skill) * (rnd() - 0.5) * 0.5, 0, 1);
-        if (off > 0.12) { inp.x = Math.cos(a) * 0.3; inp.y = Math.sin(a) * 0.3; }
-        if (off < 0.4) inp.throw = g.charge < 0 || chargeOf(g) < aim;
-        if (g.charge >= 0 && !inp.throw) { aim = null; wait = 0.1 + 0.5 * (1 - skill); goal = null; }
-      }
+    else if (g.plough.t > 0.3 + (1 - skill) * 3 && !g.plough.done && g.x < box.u1 + 0.6) inp.x = 1;
+    else if (g.load >= S.capacity * (0.95 - 0.5 * (1 - skill) * rnd()) || (g.load > S.worth && !deepest())) {
+      inp.throw = true; wait = 0.1 + 0.7 * (1 - skill); goal = null;
     } else {
       if (!goal || g.grid.h[Math.floor(goal.v / S.cell) * g.grid.cols + Math.floor(goal.u / S.cell)] <= S.clearAt) goal = deepest();
       if (goal) {
         const dx = goal.u - g.x, dy = goal.v - g.y, d = Math.hypot(dx, dy) || 0.01;
-        if (d < 0.5 && away <= 0) { away = 0.42; side = g.x < 7 ? 0.5 : -0.5; } // (too close to have it before the scoop: a step on, into the open, and back at it)
+        if (d < 0.5 && away <= 0) { away = 0.42; side = g.x < 4.5 ? 0.5 : -0.5; } // (too close to have it before the scoop: a step on, into the open, and back at it)
         if ((away -= DT) > 0) { inp.x = side; inp.y = g.y > 2.7 ? -1 : 1; } else { inp.x = dx / d; inp.y = dy / d; }
       }
     }
@@ -50,9 +40,9 @@ export function shovelBot(g, skill = 1, rnd = Math.random) {
 }
 export function playShovel(skill = 1, { limit = 300, rnd = Math.random } = {}) {
   const S = SHOVEL_GAME, g = createShovelGame(), log = {}, bot = shovelBot(g, skill, rnd);
-  while (g.t < limit && !(g.cleared >= S.goal && !g.thrown)) {
+  while (g.t < limit && !(g.cleared >= S.goal && g.plough.done && !g.thrown)) {
     stepShovelGame(g, DT, bot());
-    for (const e of g.events) { const n = e.kind === 'slide' ? (e.hit ? 'slideHit' : e.dodged ? 'slideDodged' : 'slide') : e.kind; log[n] = (log[n] || 0) + 1; }
+    for (const e of g.events) { const n = e.kind === 'ridge' && e.hit ? 'buried' : e.kind; log[n] = (log[n] || 0) + 1; }
     g.events.length = 0;
   }
   return { g, log };

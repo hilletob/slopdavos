@@ -320,6 +320,9 @@ import { isWinter, onSeasonChange, setSeason, setWinterBlend } from './season.js
 import { gameClock } from './game-clock.js';
 import { dayLine, eventAt, eventName } from './calendar.js';
 import { createEventWorld, eventOverlay } from './event-world.js';
+import { buildLakeSport } from './lake-sport.js';
+import { buildWakeWorld } from './wake-world.js';
+import { buildWefAirspace } from './wef-airspace-world.js';
 import { buildWefPursuit } from './wef-pursuit-world.js';
 import { EVENT_SETS } from './event-sets.js';
 import { DAVOS_DATA } from './davos-geodata.js';
@@ -1066,7 +1069,9 @@ async function initApp() {
   function savePlayerState() {
     try {
       // (on a lift: on foot at the station where the player got on, js/gta.js boardLift)
-      const entities = Object.fromEntries(Object.entries(controllerManager.entities).filter(([mode]) => mode !== 'lift').map(([mode, entity]) => [mode, {
+      // (out on the lake: on the jetty next to it, js/lake-sport.js)
+      const ashore = controllerManager.snowGear?.ashore;
+      const entities = Object.fromEntries(Object.entries(controllerManager.entities).filter(([mode]) => mode !== 'lift').map(([mode, entity]) => [mode, mode === 'person' && ashore ? { ...ashore, heading: entity.heading } : {
         x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading
       }]));
       localStorage.setItem(KEYS.playerState, JSON.stringify({ version: SAVE_VERSION, activeMode: controllerManager.activeMode === 'lift' ? 'person' : controllerManager.activeMode, entities }));
@@ -1691,6 +1696,9 @@ async function initApp() {
   winterSports.builtOver?.(flowTrail.run.over);
   const snowPark = buildSnowPark({ scene, controllerManager, missions }); // the big air at the Bolgen and the JatzPark's line, all winter (js/snow-park.js)
   const skiTheft = buildSkiTheft({ scene, controllerManager, actions, missions, gta, audio: audioSystem, winterSports, crossCountry, setVehiclePanel });
+  // The Davosersee in summer: windsurf boards and dinghies at the Strandbad (js/lake-sport.js), the wakeboard cable in the Salezerbucht (js/wake-world.js)
+  const lakeParts = { scene, controllerManager, actions, missions, gta, audio: audioSystem, setVehiclePanel, weather: () => weatherNow, clock: gameClock };
+  const lakeSport = buildLakeSport(lakeParts), wakeWorld = buildWakeWorld(lakeParts);
   // The other paragliders over the valley, by day in fair weather (not on phones: a draw and two shader modules for a few pixels)
   const skyGliders = QUALITY.mobile ? null : buildSkyGliders(scene, { weather: () => weatherNow });
   glidingNow = () => freeFlight.gliding; // (only now: building it lists the actions, and they ask)
@@ -1723,6 +1731,8 @@ async function initApp() {
     scene, controllers: controllerManager, eventWorld, traffic: trafficSystem, camera: () => cameraSystem.camera, solid: solidThere, trafficBodies, missions, takeover: () => gta?.takeover, taxi: () => sideIncome.taxi, wallet: missions.wallet,
     say: sideIncome.say, veil: fastForward.behindVeil, teleport: userTeleport, mapSystem, setText: setLocalizedText, audio: audioSystem.sources, voiceAudio: audioSystem, finish: finishLateScenery
   });
+  // The closed airspace over the Kongresszentrum during the WEF, for whoever flies about freely (js/wef-airspace-world.js)
+  const wefAirspace = buildWefAirspace({ scene, controllers: controllerManager, cameraSystem, eventWorld, missions, freeFlight, wallet: missions.wallet, veil: fastForward.behindVeil, teleport: userTeleport, mapSystem, audio: audioSystem, chase: () => { if (cameraSystem.activePresetId !== 'chase') selectCamera('chase', true); } });
   // A night in the van with the pop-up roof (js/camper-sleep-world.js)
   const camperSleep = buildCamperSleep({
     scene, controllerManager, missions, mapSystem, gta, actions, clock: gameClock, applyClock, fastForward, pursuit: wefPursuit, clear: wefPursuit.clear, wallet: missions.wallet, say: sideIncome.say,
@@ -1806,7 +1816,7 @@ async function initApp() {
     // (a horn sledge mounted in a mission's middle, js/missions-sledge.js: the Fondue Night is on foot until its ride)
     rider: missions.run?.snow ? (missions.run.snow.board ? 'board' : 'ski') : missions.run?.sl?.mounted ? 'sledge' : null,
     gliding: freeFlight.gliding,
-    gear: skiTheft.kind || (flowTrail.sledging ? 'sledge' : null)
+    gear: skiTheft.kind || (flowTrail.sledging ? 'sledge' : null) || lakeSport.kind || wakeWorld.kind
   });
   markInit('ui');
 
@@ -1936,6 +1946,7 @@ async function initApp() {
     const onTrails = skiersOut(gameClock.minute, gameClock.winterBlend, true); // (at night nobody is on skis)
     eventWorld.update(dt, { camera: cameraSystem.camera.position, total: gameClock.total, minute: gameClock.minute, player: controllerManager.getActiveEntity(), mode: controllerManager.activeMode, cars: eventCars, buses: vbd.bodies, traffic: trafficSystem, onLeap: (c, x, z) => { if (c === eventCarMe) wefPursuit.note('people', x, z); }, solid: solidThere, knocked: looseKnock });
     wefPursuit.update(dt);
+    wefAirspace.update(dt);
     crossCountry.update(dt, cameraSystem.camera, skiBodies.bodies, onTrails);
     { const at = cameraSystem.camera.position; winterHikers.update(dt, cameraSystem.camera, roadBodies(skiBodies.bodies, trafficBodies, trafficSystem.cars || [], at.x, at.z, 420, hikersMind), onTrails); }
     if (frameCount % 15 === 3) actions.poll();
@@ -1975,6 +1986,8 @@ async function initApp() {
     flowTrail.update(dt, cameraSystem.camera); // the Chüggelibahn's walls and jumps in summer, the Rinerhorn's sled run in winter, and the ride down them
     loipen?.userData.update(cameraSystem.camera.position); // the walls of snow along the Loipen, round the camera
     skiTheft.update(dt, cameraSystem.camera); // on somebody's skis: the snow off them, and off they come when a mission starts
+    lakeSport.update(dt, cameraSystem.camera); // the sails on the lake, one's own among them
+    wakeWorld.update(dt, cameraSystem.camera); // the wakeboard cable, and whoever rides it
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD
     skyGliders?.update(dt, cameraSystem.camera);
     sideIncome.update(dt); // the taxi's passengers, the line bus, the snow plough, the crystals lying about

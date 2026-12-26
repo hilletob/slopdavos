@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, distance, float, fract, max, mix, mx_noise_float, positionGeometry, positionLocal, positionWorld, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOIPEN } from './loipe-paths.js';
-import { drapeOverlay, groundHeight } from './terrain.js';
+import { drapeTrail, groundHeight } from './terrain.js';
+import { LOIPE_LIFT } from './snow-surface.js';
 import { winter, packedSnow } from './season.js';
 import { QUALITY, segmentInWorld } from './quality.js';
 import { chunkedMeshes } from './scene-culling.js';
@@ -63,7 +64,7 @@ function strips(trails, width) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(positions.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geometries.push(drapeOverlay(g, { maxEdge: 4, lift: 0.16, surface: 'trod' }));
+    geometries.push(drapeTrail(g, { lift: LOIPE_LIFT }));
     g.dispose();
   }
   return geometries.length ? mergeGeometries(geometries, false) : null;

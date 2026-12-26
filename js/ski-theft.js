@@ -22,6 +22,8 @@ import { FIGURES, chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { FREE_BOARD_PARAMS, FREE_SKI_PARAMS, createRider, deepSnowAt, riderSpeed, scoreJump } from './missions-data-snow.js';
 import { parkSnow } from './snow-park-data.js';
+import { layOnSnow } from './snow-surface.js';
+import { drawnLift, snowOver } from './drawn-ground.js';
 import { parkTrick, stepParkRider } from './snow-park-ride.js';
 import { BALANCE, balanceRow, parkGround, railSound } from './snow-park.js';
 import { dockPanel, hudSay } from './hud-kit.js';
@@ -31,6 +33,11 @@ import { particles } from './missions-kit.js';
 
 /** The snow one rides on: the terrain or a bridge, and what is built up in the snow parks (js/snow-park-data.js) */
 const snowHeight = (x, z, y) => surfaceHeight(x, z, y) + parkSnow(x, z);
+
+/** The same as it is drawn, the prepared snow, the cleared streets and all: what the skis lie on to the eye */
+const SEAT = 0.012; // m: (the ribbons of the runs are drawn a little towards the camera)
+const liftAt = (x, z, y) => snowOver(x, z, surfaceHeight(x, z, y)) || drawnLift(x, z);
+const drawnSnow = (x, z, y) => snowHeight(x, z, y) + liftAt(x, z, y) + SEAT;
 
 export const REACH = 3.2; // m: near enough to take them
 export const STOP_REACH = 20; // m: a skier coming this way hears the shout
@@ -221,7 +228,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     ride = {
       gear, xc, cleanups, scene, group: scene, storage: (m) => m, audio: sound, // (what js/missions-fx.js and js/missions-kit.js take for a run)
       P: xc ? null : gear.kind === 'board' ? FREE_BOARD_PARAMS : FREE_SKI_PARAMS,
-      rider: null, skier: null, lift: 0.1, held: true, side: 1, spray: { acc: 0 }, t: 0, phase: 0, grade: 0, trail: null, trailT: 0,
+      rider: null, skier: null, lift: liftAt(p.x, p.z, p.y) + SEAT, held: true, side: 1, spray: { acc: 0 }, t: 0, phase: 0, grade: 0, trail: null, trailT: 0,
       poser: { rig: null }, lastX: p.x, lastZ: p.z, saved: { chaseDistance: e.chaseDistance, chaseHeight: e.chaseHeight }
     };
     const y = snowHeight(p.x, p.z, p.y) + ride.lift;
@@ -339,7 +346,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
 
   /** Lying side by side on the snow, across the slope if it can be (they would slide off) */
   function lay(g, x, z, heading) {
-    const y = snowHeight(x, z, person().position.y) + (g.kind === 'xc' ? 0.1 : 0.04 + 0.2 * (1 - deepSnowAt(x, z)));
+    const y = snowHeight(x, z, person().position.y) + liftAt(x, z, person().position.y) + SEAT;
     const gx = (groundHeight(x + 0.8, z) - groundHeight(x - 0.8, z)) / 1.6, gz = (groundHeight(x, z + 0.8) - groundHeight(x, z - 0.8)) / 1.6;
     if (Math.hypot(gx, gz) > 0.08) heading = Math.atan2(gz, -gx);
     _Y.set(-gx, 1, -gz).normalize();
@@ -391,8 +398,9 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     const speed = riderSpeed(s);
     if (!s.airborne && speed < 0.5 && back) r.held = true;
     if (r.held && (fwd || (k.up && !back))) r.held = false;
-    // (the snow of a run lies over the terrain, js/ski-pistes.js; beside it the skis sink in)
-    r.lift += clamp(0.04 + 0.2 * (1 - s.deep) - r.lift, -0.6 * dt, 0.6 * dt);
+    // (the snow of a run lies over the terrain, js/snow-surface.js: up onto it and off it within a ski's length, the rider with it)
+    const step = Math.max(0.6, speed * 0.3) * dt, by = s.airborne || s.rail ? 0 : clamp(liftAt(s.x, s.z, s.y) + SEAT - r.lift, -step, step);
+    r.lift += by; s.y += by;
     const lift = r.lift, height = r.height = (x, z) => snowHeight(x, z, s.y) + lift;
     const lit = 1 - 0.8 * Math.min(1, cm.beamScale || 0);
     if (r.held) {
@@ -451,6 +459,29 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     if (r.poser.rig !== rig) r.poser = Object.assign(Object.create(Poser.prototype), { rig, saved: new Float32Array(rig.pose.length) });
     return r.poser;
   }
+  /** The skis (or the board) of the frame _qf on the snow as it is drawn, each by itself: neither its tip nor its tail in it, on a slope across
+   *  tilted with it and with the rider's lean. `foot` its place in the frame (m); into g.feet[i]; returns how far it moved up (m) */
+  const _lay = {}, _fx = new THREE.Vector3(), _fy = new THREE.Vector3(), _fz = new THREE.Vector3(), _fq = new THREE.Quaternion(), _fp = new THREE.Vector3();
+  function layFoot(r, i, foot, half, width, bite) {
+    const s = r.rider, snow = (x, z) => drawnSnow(x, z, s.y);
+    _fp.copy(foot).applyQuaternion(_qf).add(_P);
+    const was = _fp.y;
+    _fz.set(0, 0, 1).applyQuaternion(_qf); _fy.set(0, 1, 0).applyQuaternion(_qf);
+    const flat = Math.hypot(_fz.x, _fz.z) || 1, sx = _fz.x / flat, cx = _fz.z / flat;
+    layOnSnow(snow, _fp.x, _fp.z, sx, cx, half * flat, _lay);
+    // (cx, -sx): to its left. The slope across, the edge: how far over it stands on it
+    const across = (snow(_fp.x + cx * 0.15, _fp.z - sx * 0.15) - snow(_fp.x - cx * 0.15, _fp.z + sx * 0.15)) / 0.3;
+    const leant = Math.atan2(_fy.x * cx - _fy.z * sx, _fy.y), lie = -Math.atan(across), edge = clamp((leant - lie) * bite, -0.7, 0.7);
+    _fz.set(sx, _lay.pitch, cx).normalize();
+    _fx.crossVectors(UP, _fz).normalize(); _fy.crossVectors(_fz, _fx).normalize();
+    _fy.addScaledVector(_fx, Math.tan(lie + edge)).normalize();
+    _fx.crossVectors(_fy, _fz).normalize(); _fz.crossVectors(_fx, _fy).normalize();
+    _fp.y = _lay.y + Math.sin(Math.abs(edge)) * width * 0.4; // (most of the edge in the snow)
+    setMatrix(r.gear.feet[i], _fp, _fq.setFromRotationMatrix(_m.makeBasis(_fx, _fy, _fz)));
+    return _fp.y - was;
+  }
+  const _foot = new THREE.Vector3();
+
   const stance = { style: 'carve', skill: 1, lean: 0, plant: 0, phase: 0 };
   function pose(r, dt, who) {
     const s = r.rider, rig = who.rig, g = r.gear, height = r.height || ((x, z) => snowHeight(x, z, s.y) + r.lift);
@@ -465,21 +496,31 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     stance.phase = r.t * 1.5;
     stance.plant = s.airborne || r.held ? 0 : clamp(s.omega * 0.6, -1, 1) * (Math.abs(s.lean) < 0.25 ? 1 : 0);
     r.grab = clamp((r.grab || 0) + (s.airborne && num(cm.keys.up) ? 7 : -7) * dt, 0, 1);
+    const onSnow = !s.airborne && !s.rail && !(s.crashT > 0);
     const poser = poserOf(r, rig), k = rig.s, tuck = clamp(Math.max(s.tuck * 0.9, s.spring || 0), 0, 1);
     Object.assign(rig, { x: s.x, z: s.z, yaw: s.heading, speed: 0, gait: 0, run: 0, placed: true });
     if (g.kind === 'board') {
       _q.setFromRotationMatrix(_m.makeBasis(_Z, _Y, _d.copy(_X).negate()));
-      poser.strike(grabbing(boarderPose(stance, -stance.lean, 1), GRAB.board, r.grab), s.x, s.y, s.z, _q);
-      setMatrix(g.feet[0], _P, _qf);
+      const up = onSnow ? layFoot(r, 0, _foot.set(0, 0, 0), 0.6, 0.145, 0.75) : 0;
+      poser.strike(grabbing(boarderPose(stance, -stance.lean, 1), GRAB.board, r.grab), s.x, s.y + up, s.z, _q);
+      if (!onSnow) setMatrix(g.feet[0], _P, _qf);
       return;
     }
     let shape = skierPose(stance);
     if (tuck > 0.03) shape = between(shape, POSES.tuck, tuck);
     shape = grabbing(shape, GRAB.ski, r.grab);
-    poser.strike(shape, s.x, s.y, s.z, _qf);
+    // (each ski where the snow is under it, and the boot in its binding with it; the body between the two)
+    let up = 0;
+    if (onSnow) {
+      const rise = [0, 1].map((i) => layFoot(r, i, _foot.set(shape.feet[i][0] * k, 0, shape.feet[i][2] * k), 0.7, 0.045, 0.8));
+      up = (rise[0] + rise[1]) / 2;
+      shape = { ...shape, feet: shape.feet.map((f, i) => [f[0], f[1] + clamp((rise[i] - up) / k, -0.2, 0.2), f[2]]) };
+    }
+    poser.strike(shape, s.x, s.y + up, s.z, _qf);
+    _P.y += up;
     for (let i = 0; i < 2; i++) {
       const side = i ? -1 : 1, plant = Math.max(0, side * stance.plant);
-      setMatrix(g.feet[i], _v.set(shape.feet[i][0] * k, 0, shape.feet[i][2] * k).applyQuaternion(_qf).add(_P), _qf);
+      if (!onSnow) setMatrix(g.feet[i], _v.set(shape.feet[i][0] * k, 0, shape.feet[i][2] * k).applyQuaternion(_qf).add(_P), _qf);
       const hand = _X.set(shape.hands[i][0], shape.hands[i][1], shape.hands[i][2]).multiplyScalar(k).applyQuaternion(_qf).add(_P);
       _Y.set(side * 0.1, -0.8 + 0.5 * tuck, -0.6 + 0.75 * plant).normalize().applyQuaternion(_qf);
       setPole(g.poles[i], hand, _Y, g.length * k);
@@ -505,6 +546,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     r.trail = best;
   }
   const snowUnder = (r) => { const y = person().position.y, lift = r.lift; return (x, z) => snowHeight(x, z, y) + lift; };
+  const snowSeen = () => { const y = person().position.y; return (x, z) => drawnSnow(x, z, y) - SEAT; }; // (just in the tracks)
   function driveXc(r, dt) {
     const e = person(), p = e.position, sk = r.skier, k = cm.keys;
     if (Math.hypot(p.x - r.lastX, p.z - r.lastZ) > JUMP) { r.jumped = true; return; }
@@ -528,7 +570,8 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     if (r.held && fwd) r.held = false;
     glideXc(sk, { forward: fwd, back: r.held ? 1 : back, steer }, dt, r.gear.style, { grade: r.held ? 0 : r.grade, offTrack: !on });
     if (r.held) sk.speed = Math.max(0, sk.speed - 4 * dt);
-    r.lift += clamp((on ? 0.15 : 0.05) - r.lift, -0.5 * dt, 0.5 * dt);
+    const over = Math.max(0.5, sk.speed * 0.3) * dt;
+    r.lift += clamp(liftAt(p.x, p.z, p.y) - r.lift, -over, over);
     const x = p.x + Math.sin(sk.heading) * sk.speed * dt, z = p.z + Math.cos(sk.heading) * sk.speed * dt, to = pushOut(e, x, p.y, z);
     const shoved = Math.hypot(to.x - x, to.z - z);
     if (shoved > 0.01) { if (sk.speed > 3) sound.thump?.(clamp(sk.speed / 14, 0.2, 1)); sk.speed *= Math.max(0, 1 - 0.5 * Math.min(1, shoved / 0.1)); }
@@ -544,7 +587,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     const tech = still ? T.STAND : sk.tuck ? T.TUCK : sk.poling ? T.DOUBLE_POLE : classic ? T.DIAGONAL : T.V2_ALT;
     r.phase = (r.phase + skierCadence(tech, Math.max(sk.speed, 0.8), r.grade) * dt * (still ? 1 : Math.min(1, sk.speed / 1.5))) % 1;
     Object.assign(rig, { x: p.x, z: p.z, yaw: who.heading, speed: 0, gait: 0, run: 0, placed: true });
-    poseSkierRig(rig, tech, r.phase % 1, sk.speed, r.grade, classic ? 'classic' : 'skate', p.x, p.z, snowUnder(r));
+    poseSkierRig(rig, tech, r.phase % 1, sk.speed, r.grade, classic ? 'classic' : 'skate', p.x, p.z, snowSeen());
     for (let i = 0; i < 2; i++) { g.feet[i].matrix.copy(rig.skis[i]); g.feet[i].matrixWorldNeedsUpdate = true; }
     _Z.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw)); _X.set(Math.cos(rig.yaw), 0, -Math.sin(rig.yaw));
     const length = g.length * rig.s;

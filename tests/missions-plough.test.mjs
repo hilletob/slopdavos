@@ -48,14 +48,16 @@ test('the plough: one mission, in winter before dawn, its features, its vehicle 
   assert.equal(PLOUGH_MISSION.summary(state).length, 3);
 });
 
+const toSegment = (x, z, P, k) => { const dx = P[k + 2] - P[k], dz = P[k + 3] - P[k + 1], t = Math.max(0, Math.min(1, ((x - P[k]) * dx + (z - P[k + 1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - P[k] - dx * t, z - P[k + 1] - dz * t); };
+
 test('the road is the Prättigauerstrasse from the Seegalerie to the Wolfgang Passhöhe', () => {
   const route = createPloughRoute();
   assert.ok(Math.abs(route.length - 2139) < 2, `${route.length}`);
-  // every vertex is a vertex of OSM's Prättigauerstrasse (primary)
+  // every vertex lies on OSM's Prättigauerstrasse (primary); its nodes at a bridge are moved along the road (js/bridge-ends.js)
   const osm = DAVOS_DATA.roads.filter((r) => r.name === 'Prättigauerstrasse' && r.kind === 'primary');
   for (let i = 0; i < WOLFGANG_ROAD.length; i += 2) {
     const x = WOLFGANG_ROAD[i], z = WOLFGANG_ROAD[i + 1];
-    assert.ok(osm.some((r) => { for (let k = 0; k < r.pts.length; k += 2) if (Math.hypot(r.pts[k] - x, r.pts[k + 1] - z) < 0.2) return true; return false; }), `${x}, ${z}`);
+    assert.ok(osm.some((r) => { for (let k = 0; k + 3 < r.pts.length; k += 2) if (toSegment(x, z, r.pts, k) < 0.2) return true; return false; }), `${x}, ${z}`);
   }
   // the gallery's north portal at the start (the end of OSM's tunnel along the lake), the Stützalpstrasse at the end
   const tunnel = DAVOS_DATA.roads.find((r) => r.id === 'w30419867');

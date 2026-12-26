@@ -88,7 +88,7 @@ test('the riders on the runs: on the snow, leaning into their turns, the near an
   assert.equal(s.near + s.far + s.dressed <= on.length, true);
   assert.ok(leanL > 0.3 && leanR < -0.3, `leaning ${leanL.toFixed(2)}, ${leanR.toFixed(2)}`);
   for (const a of on) {
-    assert.ok(Math.abs(a.y - groundHeight(a.x, a.z) - 0.27) < 0.02, 'on the piste');
+    assert.ok(Math.abs(a.y - groundHeight(a.x, a.z) - 0.24) < 0.06, 'on the piste');
     // (the basis: right-handed, the lean's sign that of the frame's tilt to the rider's left)
     const left = new THREE.Vector3(a.fz, 0, -a.fx);
     if (Math.abs(a.lean) > 0.05) assert.ok(Math.sign(a.basis[1].dot(left)) === Math.sign(a.lean), 'tilted into the turn');

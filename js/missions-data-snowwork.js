@@ -9,10 +9,9 @@ import {
 // Clearing snow by hand and with the rotary blower: the rules of both missions, three.js-free (js/missions-snowwork.js is
 // their runtime, tests/missions-snowwork.test.mjs plays them with bots).
 //
-//   snow-shovel   Winter, on foot at Dischmastrasse 19. The scoop is always on the ground: walking fills it, a full one is
-//                 heavy. Space throws the way one faces, held it throws further. Snow in the garden scores, more for a full
-//                 scoop, and every good throw in time raises the multiplier; back on the path it is lost. Five good loads
-//                 on the mark make the neighbour's child a snowman. Twice the roof lets go: it creaks first.
+//   snow-shovel   Winter, on foot at Dischmastrasse 19, a minute's work. The scoop is always on the ground: walking fills it, a
+//                 full one is heavy. Space throws it into the garden. Full scoops one after the other raise the multiplier, a
+//                 half empty one does not. Once the plough comes by and pushes its ridge into the gate one had cleared.
 //   snow-blower   Winter, the Bündastrasse, out on one side and back on the other. The auger wants to be fed: at full load
 //                 the multiplier climbs, too much (a drift at speed) jams it until one has backed off. V turns the chute
 //                 away from what stands beside the road: windows, people, a parked car.
@@ -42,29 +41,27 @@ const WEST = -7.0, NORTH = 5.2; // (local x and z of the map's corner)
 export const SHOVEL_GAME = {
   depth: 0.3, cell: 0.25,
   size: { u: 18, v: 10 }, // m of the map: along the house, away from it
-  path: { u0: 0.6, u1: 14, v0: 1.1, v1: 4.3 }, // the path in it: 13.4 x 3.2 m
+  path: { u0: 0.6, u1: 11, v0: 1.4, v1: 4.0 }, // the path in it: 10.4 x 2.6 m
   frame: null,
   scoopHalfW: 0.42, scoopAhead: 0.72, scoopHalfL: 0.2,
   capacity: 0.36, // m³ on the scoop
   speed: 3.6, loaded: 1.9, garden: 2.2, // m/s: empty, full, through the deep snow beside the path
   accel: 16, turn: 11,
-  throwS: 0.42, chargeS: 0.55, near: 1.5, far: 4.8, // s a throw takes, s to the longest; m it carries
+  throwS: 0.42, reach: 3.3, // s a throw takes, m it carries
   worth: 0.12, full: 0.8, // m³ below which a throw is nothing, the share that counts as a full scoop
   clearAt: 0.045, goal: 0.93,
   perFull: 0.5, // of a step on the multiplier a full scoop brings
-  perLoad: 14, // points of a full scoop, before the multiplier
-  snowman: { u: 10.6, v: 7.6, r: 1.15, loads: 5, points: 260 },
-  // the roof: over the lean-to first, then the main eave; `at` the cleared share that sets it off
-  slides: [{ at: 0.32, box: { u0: 2.4, u1: 7.5, v0: 1.1, v1: 3.1 } }, { at: 0.66, box: { u0: 7.6, u1: 12.6, v0: 1.1, v1: 3.1 } }],
-  slideWarnS: 2.4, slideDepth: 0.34, stunS: 1.7, dodge: 60, nearDodge: 1.6,
-  timePoints: 500, fastS: 110, slowS: 270, limitS: 330,
-  streakS: 6.5
+  perLoad: 20, // points of a full scoop, before the multiplier
+  // the plough on the street, its ridge into the gate: the cleared share that brings it, the s one has, how deep it lies
+  plough: { at: 0.6, warnS: 3.6, depth: 0.4, box: { u0: 0.4, u1: 2.2, v0: 1.4, v1: 4.0 } }, stunS: 1.2,
+  timePoints: 500, fastS: 45, slowS: 130, limitS: 240,
+  streakS: 5.5
 };
 {
   const o = houseToWorld(WEST, NORTH);
   SHOVEL_GAME.frame = makeFrame(o.x, o.z, HF.u[0], HF.u[1], 0);
 }
-export const SHOVEL_SPAWN = { u: 1.6, v: 2.7 };
+export const SHOVEL_SPAWN = { u: 1.4, v: 2.7 };
 export const SHOVEL_START = (() => { const p = SHOVEL_GAME.frame.toWorld(SHOVEL_SPAWN.u, SHOVEL_SPAWN.v); return { x: +p.x.toFixed(2), z: +p.z.toFixed(2), heading: Math.atan2(HF.u[0], HF.u[1]) }; })();
 
 export function createShovelGrid(S = SHOVEL_GAME) {
@@ -81,36 +78,35 @@ export const shovelCleared = (g, S = SHOVEL_GAME) => gridFraction(g, (h) => h <=
 export function createShovelGame() {
   return {
     grid: createShovelGrid(), x: SHOVEL_SPAWN.u, y: SHOVEL_SPAWN.v, vx: 0, vy: 0, h: 0, // (the map's metres; h: 0 along the house, a quarter turn: into the garden)
-    load: 0, charge: -1, throwT: 0, thrown: null, stun: 0, streak: createStreak(5, SHOVEL_GAME.streakS),
-    cleared: 0, points: 0, throws: 0, good: 0, onPath: 0, man: 0, manDone: false,
-    slides: SHOVEL_GAME.slides.map(() => ({ t: -1, done: false })), dodged: 0, buried: 0, t: 0, scrape: 0, events: []
+    load: 0, throwT: 0, thrown: null, stun: 0, streak: createStreak(5, SHOVEL_GAME.streakS),
+    cleared: 0, points: 0, throws: 0, full: 0, plough: { t: -1, done: false, hit: false }, t: 0, scrape: 0, events: []
   };
 }
-/** Where a throw of `power` 0..1 lands from where the player stands */
-export function throwLanding(g, power, S = SHOVEL_GAME) {
-  const d = S.near + (S.far - S.near) * clamp(power, 0, 1);
-  return { u: clamp(g.x + Math.cos(g.h) * d, 0.3, S.size.u - 0.3), v: clamp(g.y + Math.sin(g.h) * d, 0.3, S.size.v - 0.3) };
+/** Where a throw lands: into the garden, as far along the path as one faces that way */
+export function throwLanding(g, S = SHOVEL_GAME) {
+  const a = clamp(wrap(g.h - Math.PI / 2), -0.6, 0.6) + Math.PI / 2;
+  return { u: clamp(g.x + Math.cos(a) * S.reach, 0.3, S.size.u - 0.3), v: clamp(g.y + Math.sin(a) * S.reach, S.path.v1 + 0.95, S.size.v - 0.3), a };
 }
-export const chargeOf = (g, S = SHOVEL_GAME) => clamp(g.charge / S.chargeS, 0, 1);
 const wrap = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
-/** One step. `input`: { x, y (the way to walk in the map, length 0..1), throw (held) }. What happened is in g.events */
+/** One step. `input`: { x, y (the way to walk in the map, length 0..1), throw (pressed) }. What happened is in g.events */
 export function stepShovelGame(g, dt, input, S = SHOVEL_GAME) {
   g.t += dt;
   stepStreak(g.streak, dt);
   const ev = (kind, o = {}) => g.events.push({ kind, ...o });
   // the snow in the air comes down
   if (g.thrown && (g.thrown.left -= dt) <= 0) { const th = g.thrown; g.thrown = null; land(g, th, ev, S); }
-  stepSlides(g, dt, ev, S);
+  stepPloughBy(g, dt, ev, S);
   g.scrape = 0;
-  if (g.stun > 0) { g.stun -= dt; g.vx = g.vy = 0; g.charge = -1; return; }
-  // walking: heavier with the load, slower through the garden; while the throw is wound up one plants the feet
+  if (g.stun > 0) { g.stun -= dt; g.vx = g.vy = 0; return; }
+  // walking: heavier with the load, slower through the garden; one plants the feet for the throw
   const want = Math.min(1, Math.hypot(input.x, input.y)), onPath = inBox(S.path, g.x, g.y);
   let top = onPath ? S.speed + (S.loaded - S.speed) * (g.load / S.capacity) : Math.min(S.garden, S.speed);
-  if (g.charge >= 0 || g.throwT > 0) top *= 0.35;
+  if (g.throwT > 0) top *= 0.35;
   const L = Math.hypot(input.x, input.y) || 1, tx = (input.x / L) * want * top, ty = (input.y / L) * want * top, k = Math.min(1, S.accel * dt / Math.max(0.5, top));
   g.vx += (tx - g.vx) * k; g.vy += (ty - g.vy) * k;
-  if (want > 0.15) g.h = wrap(g.h + clamp(wrap(Math.atan2(input.y, input.x) - g.h), -S.turn * dt, S.turn * dt));
+  if (g.throwT > 0) g.h = wrap(g.h + clamp(wrap(g.aim - g.h), -S.turn * 1.6 * dt, S.turn * 1.6 * dt));
+  else if (want > 0.15) g.h = wrap(g.h + clamp(wrap(Math.atan2(input.y, input.x) - g.h), -S.turn * dt, S.turn * dt));
   g.x = clamp(g.x + g.vx * dt, 0.35, S.size.u - 0.4); g.y = clamp(g.y + g.vy * dt, S.path.v0 + 0.1, S.size.v - 0.4);
   const v = Math.hypot(g.vx, g.vy), fu = Math.cos(g.h), fv = Math.sin(g.h);
   // the scoop takes the path's snow in front of the feet
@@ -130,75 +126,56 @@ export function stepShovelGame(g, dt, input, S = SHOVEL_GAME) {
     if (before < S.capacity * S.full && g.load >= S.capacity * S.full) ev('full');
     g.cleared = shovelCleared(g.grid);
   }
-  // the throw: wound up while the key is held, off when it is let go
-  if (input.throw && g.throwT <= 0 && g.load > S.worth * 0.25) { if (g.charge < 0) g.charge = 0; g.charge += dt; } else if (g.charge >= 0) {
-    const power = chargeOf(g), at = throwLanding(g, power);
-    g.charge = -1;
-    g.thrown = { ...at, volume: g.load, left: S.throwS * 0.45 + 0.28 + 0.25 * power, power };
+  // the throw, always over the garden's edge
+  if (input.throw && g.throwT <= 0 && g.load > S.worth * 0.5) {
+    const at = throwLanding(g);
+    g.aim = at.a;
+    g.thrown = { u: at.u, v: at.v, volume: g.load, left: S.throwS * 0.45 + 0.42 };
     g.throwT = S.throwS; g.load = 0; g.throws++;
-    ev('throw', { ...at, from: { u: g.x + fu * 0.7, v: g.y + fv * 0.7 }, power, flight: g.thrown.left });
+    ev('throw', { u: at.u, v: at.v, from: { u: g.x + Math.cos(at.a) * 0.7, v: g.y + Math.sin(at.a) * 0.7 }, flight: g.thrown.left });
   }
 }
 
 function land(g, th, ev, S) {
-  const back = inBox(S.path, th.u, th.v), k = g.streak, full = th.volume >= S.capacity * S.full, small = th.volume < S.worth;
-  const man = !g.manDone && Math.hypot(th.u - S.snowman.u, th.v - S.snowman.v) <= S.snowman.r;
-  // (the snowman takes his; a heap grows broader rather than ever higher)
+  const k = g.streak, full = th.volume >= S.capacity * S.full;
+  // (a heap grows broader rather than ever higher)
   const high = g.grid.h[Math.floor(th.v / S.cell) * g.grid.cols + Math.floor(th.u / S.cell)] || 0;
-  if (!man) depositHeap(g.grid, th.u, back ? th.v : Math.max(th.v, S.path.v1 + 0.95), th.volume, back ? 0.8 : clamp(0.9 + Math.max(0, high - S.depth) * 1.6, 0.9, 1.9));
-  if (back) { g.onPath++; g.cleared = shovelCleared(g.grid); return ev('back', { ...th, lost: lose(k) }); }
-  if (small) return ev('small', th);
-  g.good++;
-  if (full) raise(k, S.perFull); else k.left = k.holdS;
-  const got = Math.round(S.perLoad * Math.min(1, th.volume / S.capacity) * multiplier(k));
+  depositHeap(g.grid, th.u, th.v, th.volume, clamp(0.9 + Math.max(0, high - S.depth) * 1.6, 0.9, 1.9));
+  if (full) { g.full++; raise(k, S.perFull); }
+  const got = Math.round(S.perLoad * Math.min(1, th.volume / S.capacity) * (full ? multiplier(k) : 1));
   g.points += got;
   ev('land', { ...th, got, full, mult: multiplier(k) });
-  if (!man) return;
-  g.man += Math.min(1, th.volume / (S.capacity * S.full));
-  if (g.man < S.snowman.loads - 1e-6) return ev('man', { stage: g.man / S.snowman.loads });
-  g.manDone = true; g.points += S.snowman.points;
-  ev('manDone', { got: S.snowman.points });
 }
 
-/** The roof lets go: a creak and dust from the eave, then the slab on the path under it */
-function stepSlides(g, dt, ev, S) {
-  S.slides.forEach((d, i) => {
-    const s = g.slides[i];
-    if (s.done) return;
-    if (s.t < 0) { if (g.cleared >= d.at && (i === 0 || g.slides[i - 1].done)) { s.t = 0; s.in = 0; ev('creak', { i }); } return; }
-    if (inBox({ u0: d.box.u0 - S.nearDodge, u1: d.box.u1 + S.nearDodge, v0: d.box.v0, v1: d.box.v1 + S.nearDodge }, g.x, g.y)) s.in = 1;
-    s.t += dt;
-    if (s.t < S.slideWarnS) return;
-    s.done = true;
-    const c = g.grid;
-    for (let j = 0; j < c.rows; j++) for (let k = 0; k < c.cols; k++) {
-      const u = (k + 0.5) * S.cell, v = (j + 0.5) * S.cell;
-      if (!inBox(d.box, u, v)) continue;
-      // (deepest under the eave, ragged at its rim)
-      const e = Math.min(u - d.box.u0, d.box.u1 - u, d.box.v1 - v) / 0.7;
-      c.h[j * c.cols + k] += S.slideDepth * clamp(e, 0, 1) * (0.85 + 0.3 * Math.abs(Math.sin(u * 5.1 + v * 3.7)));
-      touch(c, k, j);
-    }
-    g.cleared = shovelCleared(c);
-    if (inBox({ u0: d.box.u0 - 0.2, u1: d.box.u1 + 0.2, v0: d.box.v0, v1: d.box.v1 + 0.2 }, g.x, g.y)) {
-      g.stun = S.stunS; g.load = 0; g.buried++; ev('slide', { i, hit: true, lost: lose(g.streak) });
-    } else {
-      if (s.in) { g.dodged++; g.points += S.dodge; }
-      ev('slide', { i, hit: false, dodged: !!s.in, got: s.in ? S.dodge : 0 });
-    }
-  });
+/** The municipal plough on the street: one hears it, then its ridge lies in the gate, over whoever stands there */
+function stepPloughBy(g, dt, ev, S) {
+  const p = g.plough, P = S.plough, b = P.box, c = g.grid;
+  if (p.done || (p.t < 0 && g.cleared < P.at)) return;
+  if (p.t < 0) { p.t = 0; ev('coming'); }
+  if ((p.t += dt) < P.warnS) return;
+  p.done = true;
+  for (let j = 0; j < c.rows; j++) for (let i = 0; i < c.cols; i++) {
+    const u = (i + 0.5) * S.cell, v = (j + 0.5) * S.cell, k = j * c.cols + i;
+    if (c.mask[k] !== MASK_TARGET || !inBox(b, u, v)) continue;
+    c.h[k] += P.depth * clamp((b.u1 - u) / 0.7, 0, 1) * (0.85 + 0.3 * Math.abs(Math.sin(u * 5.1 + v * 3.7)));
+    touch(c, i, j);
+  }
+  g.cleared = shovelCleared(c);
+  p.hit = inBox({ u0: 0, u1: b.u1 + 0.2, v0: b.v0 - 0.4, v1: b.v1 + 0.2 }, g.x, g.y);
+  if (p.hit) { g.stun = S.stunS; g.load = 0; lose(g.streak); }
+  ev('ridge', { hit: p.hit });
 }
 export const shovelTimePoints = (s, S = SHOVEL_GAME) => Math.round(S.timePoints * clamp((S.slowS - s) / (S.slowS - S.fastS), 0, 1));
 /** (the time counts once the path is clear) */
 export const shovelScore = (g, S = SHOVEL_GAME) => g.points + (g.cleared >= S.goal ? shovelTimePoints(g.t) : 0);
 
-const slideNow = (g) => g.slides.some((s) => s.t >= 0 && !s.done);
+const ploughNow = (g) => g.plough.t >= 0 && !g.plough.done;
 export const SNOW_SHOVEL_MISSION = {
   id: 'snow-shovel',
-  board: 'snow-shovel-2', // (another game, a new list: supabase/migrations/20261224130000_snow_work_2.sql)
-  rules: 2,
+  board: 'snow-shovel-3', // (another game, a new list: supabase/migrations/20261227130000_snow_shovel_3.sql)
+  rules: 3,
   title: 'Snow shovelling at Dischmastrasse',
-  intro: 'Thirty centimetres of fresh snow overnight in Davos Dorf. Clear the path of the larch chalet at Dischmastrasse 19. Walk, and the scoop fills by itself; Space throws the snow the way you face, held it flies further. Full scoops into the garden, one after the other, raise the multiplier, snow back on the path loses it. Five good loads on the mark make the neighbour\'s child a snowman. And when the roof creaks, get away from the wall.',
+  intro: 'Thirty centimetres of fresh snow overnight in Davos Dorf. Clear the path at Dischmastrasse 19: walk, and the scoop fills by itself; Space throws the snow into the garden. Full scoops one after the other raise the multiplier. And mind the snow plough: it pushes its ridge right into the gate.',
   mode: 'person',
   season: 'winter',
   time: 'midday',
@@ -208,7 +185,7 @@ export const SNOW_SHOVEL_MISSION = {
   icon: 'shovel',
   scoreMode: true,
   scoreUnit: 'pts',
-  medals: { gold: 2700, silver: 1800, bronze: 900 },
+  medals: { gold: 1900, silver: 1400, bronze: 800 },
   finish: 'The path is clear down to the gravel, the heaps stand in the garden. A coffee in the Stube is earned.',
   start: SHOVEL_START,
   createState() { return { game: createShovelGame() }; },
@@ -219,15 +196,15 @@ export const SNOW_SHOVEL_MISSION = {
     check(ctx, state) {
       const g = state.game, S = SHOVEL_GAME;
       if (g.t > S.limitS) return { done: false, fail: 'Too slow: the postman has already slipped on the path.', text: '', progress: g.cleared, target: null, hint: null };
-      const hint = ctx.mode !== 'person' ? 'On foot!' : slideNow(g) ? 'The roof is coming down: away from the wall!' : g.load >= S.capacity * S.full ? 'The scoop is full: face the garden, Space throws' : g.throws === 0 ? 'Walk: the scoop fills by itself' : null;
-      return { done: g.cleared >= goal && (!k || !g.thrown), progress: g.cleared / S.goal, text: msg('Path cleared {a} of {b}', 'Weg geräumt: {a} von {b}', { a: pct(g.cleared), b: pct(S.goal) }), target: null, hint };
+      const hint = ctx.mode !== 'person' ? 'On foot!' : ploughNow(g) ? 'The snow plough is coming: out of the gate!' : g.load >= S.capacity * S.full ? 'The scoop is full: Space throws it into the garden' : g.throws === 0 ? 'Walk: the scoop fills by itself' : null;
+      return { done: g.cleared >= goal && (!k || (g.plough.done && !g.thrown)), progress: g.cleared / S.goal, text: msg('Path cleared {a} of {b}', 'Weg geräumt: {a} von {b}', { a: pct(g.cleared), b: pct(S.goal) }), target: null, hint };
     }
   })),
   summary(state) {
     const g = state.game, S = SHOVEL_GAME;
     return [
-      msg('{n} good throws · best multiplier ×{m} · {b} back on the path', '{n} gute Würfe · bester Multiplikator ×{m} · {b} zurück auf den Weg', { n: g.good, m: g.streak.best, b: g.onPath }),
-      msg('Snowman {man} · {t} points for the time', (p) => `Schneemann ${p.done ? 'gebaut' : 'nicht fertig'} · ${p.t} Punkte für die Zeit`, { man: g.manDone ? 'built' : 'not finished', done: g.manDone, t: shovelTimePoints(g.t, S) })
+      msg('{n} full scoops of {t} · best multiplier ×{m}', '{n} volle Schaufeln von {t} · bester Multiplikator ×{m}', { n: g.full, t: g.throws, m: g.streak.best }),
+      msg('{t} points for the time', '{t} Punkte für die Zeit', { t: shovelTimePoints(g.t, S) })
     ];
   }
 };

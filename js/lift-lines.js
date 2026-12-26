@@ -10,7 +10,7 @@ import { isWinter, onSeasonChange } from './season.js';
 import { liftOpen } from './lift-hours.js';
 import { Kit, STEEL, liftMaterial, numberAndTilt } from './lift-parts.js';
 import { clearLanes } from './lift-clearance.js';
-import { CHAIR_STYLES, SEAT, chairKit, chairStyle, chairWidth, riderKit, tbarBarKit, tbarCordKit, tbarKit } from './lift-chairs.js';
+import { CHAIR_STYLES, SEAT, TBAR_REST, chairKit, chairStyle, chairWidth, riderKit, tbarBarKit, tbarCordKit, tbarKit } from './lift-chairs.js';
 import { APART, LEAD, barMatrices, towLine, towParty, towRide, towedKit } from './lift-tows.js';
 import { CABINS, GONDOLA_DROP, cabinDropOf, cabinId, cabinKit } from './lift-cabins.js';
 import { PYLONS, pylonKit, pylonType, trainKit } from './lift-pylons.js';
@@ -45,6 +45,36 @@ const isTbar = (r) => !/chair_lift|gondola|mixed_lift|cable_car/.test(r.kind);
 
 // --- The lines as built ---------------------------------------------------------------------------------------------------------
 const heightAt = (x, z, near) => { const g = groundHeight(x, z); return Number.isFinite(g) && Math.abs(g - near) < 12 ? g : near; }; // (beyond the terrain grid the relief is coarser)
+/** A T-bar's mast reaches from the rope down to its place's ground */
+const tall = (kind, s) => { if (PYLONS[kind].gauge > 3 && kind !== 'portal') return kind; const h = Math.ceil((s.y - Math.min(groundHeight(s.x, s.z), s.twin ? groundHeight(s.twin.x, s.twin.z) : Infinity)) * 2 - 0.05) / 2; return h > 3 && h !== PYLONS[kind].h ? `${kind}@${h}` : kind; };
+/** A T-bar's rope runs clear of the snow with its bars wound up: another tower on every hump it would come too near to, or the
+ *  tower beside it taller where the hump is right next to one */
+const CLEAR = TBAR_REST + 0.7, TOWER_APART = 14; // m
+function keepClear(nodes, { sag, beside }, gauge) {
+  // (the ropes' places across the line; a twin's, under the same portals, too)
+  const A = nodes[0], Z = nodes.at(-1), L = Math.hypot(Z.x - A.x, Z.z - A.z), off = beside ? ((Z.x - A.x) * (beside.z - A.z) - (Z.z - A.z) * (beside.x - A.x)) / L : 0;
+  const across = [-gauge / 2, gauge / 2, ...(beside ? [off - gauge / 2, off + gauge / 2] : [])];
+  for (let i = 1, tries = 0; i < nodes.length && tries < 400; i++) {
+    const a = nodes[i - 1], b = nodes[i], dx = b.x - a.x, dz = b.z - a.z, span = Math.hypot(dx, dz), n = Math.ceil(span / 2);
+    let worst = CLEAR, at = null;
+    for (let k = 1; k < n; k++) {
+      const t = k / n, d = t * span;
+      if ((a.kind === 'station' && d < TOWER_APART) || (b.kind === 'station' && span - d < TOWER_APART)) continue; // (the ropes come down to the wheel)
+      const x = a.x + dx * t, z = a.z + dz * t, y = a.y + (b.y - a.y) * t - 4 * sag * span * t * (1 - t);
+      const g = Math.max(...across.map((o) => groundHeight(x - (dz / span) * o, z + (dx / span) * o)));
+      if (Number.isFinite(g) && Math.abs(g - y) < 40 && y - g < worst) { worst = y - g; at = { x, z, d }; }
+    }
+    if (!at) continue;
+    tries++;
+    // (where the towers are known to stand, none is added: the nearer one is taller)
+    const known = a.known || b.known, reach = known ? Infinity : TOWER_APART, aNear = at.d < reach && a.kind === 'pylon', bNear = span - at.d < reach && b.kind === 'pylon';
+    const near = aNear && (!bNear || at.d < span / 2) ? a : bNear ? b : null;
+    if (near) { near.y += known ? 0.25 : CLEAR - worst + 0.1; i = Math.max(0, i - 2); continue; }
+    const g = groundHeight(at.x, at.z);
+    nodes.splice(i, 0, { x: at.x, z: at.z, ground: g, y: g + PYLONS.tbar.h, kind: 'pylon' });
+    i--;
+  }
+}
 /** { gauge, nodes: [{ x, z, y, ground, kind }], ends: the chair lifts' two stations } */
 function buildLine(r, supports, defaults, shared) {
   const nodes = supports.map((s) => ({ ...s })), type = pylonType(r), gauge = r.kind === 'chair_lift' ? PYLONS[type].gauge : defaults.gauge, ends = [];
@@ -52,13 +82,14 @@ function buildLine(r, supports, defaults, shared) {
     // a pylon every hundred metres or so where the map shows a long span with none
     const out = [nodes[0]];
     for (let i = 1; i < nodes.length; i++) {
-      const a = nodes[i - 1], b = nodes[i], span = Math.hypot(b.x - a.x, b.z - a.z), n = span > 150 && r.kind === 't-bar' ? Math.ceil(span / 105) : 1;
+      const a = nodes[i - 1], b = nodes[i], span = Math.hypot(b.x - a.x, b.z - a.z), n = span > 150 && !nodes[1].known && r.kind === 't-bar' ? Math.ceil(span / 105) : 1;
       for (let k = 1; k < n; k++) {
         const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, g = groundHeight(x, z);
         if (Number.isFinite(g) && g > a.ground - 30 && g < b.ground + 30) out.push({ x, z, ground: g, y: g + PYLONS.tbar.h, kind: 'pylon' });
       }
       out.push(b);
     }
+    keepClear(out, defaults, gauge);
     return { gauge, type, nodes: out, ends };
   }
   // (the Güggel's short line: no tower where one is mapped on the station itself)
@@ -156,7 +187,7 @@ export const TRAM_CONTROLS = new Map();
 // --- The ropes ------------------------------------------------------------------------------------------------------------------
 // Ribbons that face the camera, as wide as the rope but never narrower than a pixel: what a pixel is too wide for goes
 // into the opacity, so that they neither flicker nor stand as hard black strokes far off.
-function buildRopes(group, ropes) {
+export function buildRopes(group, ropes) {
   let n = 0, segs = 0;
   for (const { line } of ropes) { n += line.pts.length; segs += line.pts.length - 1; }
   const pos = new Float32Array(n * 6), along = new Int16Array(n * 8), index = n * 2 > 65535 ? new Uint32Array(segs * 6) : new Uint16Array(segs * 6);
@@ -234,14 +265,14 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
   for (const [b, a] of Object.entries(TWIN)) {
     const first = named(a), second = named(b);
     if (!first || !second) continue;
-    const lines = [first, second].map((r) => buildLine(r, supportsOf(r), { gauge: gauges[r.kind] || 4 }, () => false));
+    const lines = [first, second].map((r) => buildLine(r, supportsOf(r), { gauge: gauges[r.kind] || 4, sag: sags[r.kind] || 0.02, beside: r === first ? supportsOf(second)[0] : null }, () => false));
     lines[1].nodes = pairUp(lines[0].nodes, lines[1].nodes);
     built.set(first, lines[0]); built.set(second, lines[1]);
   }
   for (const r of BERGBAHNEN.ropeways) {
     const sag = sags[r.kind] || 0.02, meets = (a) => junctions.some((o) => o.r !== r && Math.hypot(o.s.x - a.x, o.s.z - a.z) < 3);
     // (the first of twins needs the second's pylons before its rope is drawn: both lines are built by then)
-    const line = built.get(r) || buildLine(r, supportsOf(r), { gauge: gauges[r.kind] || 4 }, meets), { nodes, gauge, type } = line, half = gauge / 2;
+    const line = built.get(r) || buildLine(r, supportsOf(r), { gauge: gauges[r.kind] || 4, sag }, meets), { nodes, gauge, type } = line, half = gauge / 2;
     const right = ropeLine(nodes, half, sag), left = ropeLine(nodes, -half, sag), tram = r.kind === 'cable_car';
     const sphere = linesSphere([right, left], 12); // (the cabins hang up to ~10 m below the rope)
     for (const e of [-1, 1]) {
@@ -267,7 +298,7 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
       const up = q(b, 1), down = q(a, 1); // (the slopes the ropes leave with, up and down the line)
       // (`bare`: only the rollers, under the twin line's portal)
       const t = s.twin, yaw = Math.atan2(b.x - a.x, b.z - a.z);
-      pylons.push({ x: s.x, y: s.y, z: s.z, yaw, mx: t ? (s.x + t.x) / 2 : s.x, mz: t ? (s.z + t.z) / 2 : s.z, wide: t ? Math.hypot(s.x - t.x, s.z - t.z) / PYLONS.portal.gauge : 1, type: t ? 'portal' : s.bare ? null : type, half, number: pylons.filter((p) => p.r === r).length + 1, r, slopes: [up, down], hold: up + down > 0, small: gauge < 3, tram });
+      pylons.push({ x: s.x, y: s.y, z: s.z, yaw, mx: t ? (s.x + t.x) / 2 : s.x, mz: t ? (s.z + t.z) / 2 : s.z, wide: t ? Math.hypot(s.x - t.x, s.z - t.z) / PYLONS.portal.gauge : 1, type: s.bare ? null : tall(t ? 'portal' : type, s), half, number: pylons.filter((p) => p.r === r).length + 1, r, slopes: [up, down], hold: up + down > 0, small: gauge < 3, tram });
     });
     // The chair lifts' stations
     for (const e of line.ends) {
@@ -310,7 +341,7 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
     // (outside its hours it stands, once the last ones are off: js/lift-hours.js)
     movers.push({ update: (dt) => { if (!liftOpen(r.id) && !entries.some((en) => en.taken || en.riders > 0)) return; clock.t = (clock.t + clock.speed * dt * (clock.boost || 1)) % loop.len; } });
     LIFT_CONTROLS.set(r.id, {
-      clock, count, spacing, loopLen: loop.len, place: (s, out) => at(right, s, out), where: (t, out) => loop.place(loop.warp(t % loop.len), out),
+      clock, count, spacing, nodes, loopLen: loop.len, place: (s, out) => at(right, s, out), where: (t, out) => loop.place(loop.warp(t % loop.len), out),
       parts: loop.parts, ends: line.ends, gauge, seats: r.kind === 'chair_lift' ? CHAIR_STYLES[chairStyle(r)].seats : 0, drop: r.kind === 'chair_lift' ? -SEAT.y : GONDOLA_DROP,
       clockAt(s) { let a = 0, b = loop.len; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (loop.warp(m) < s) a = m; else b = m; } return b; },
       entry: (k) => entries[k], running: () => allYear(r) || isWinter()

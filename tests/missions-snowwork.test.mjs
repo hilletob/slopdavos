@@ -23,7 +23,8 @@ test('both are registered, scored by points on new lists', () => {
   assert.deepEqual(SNOWWORK_MISSIONS.map((m) => m.id), ['snow-shovel', 'snow-blower']);
   for (const m of SNOWWORK_MISSIONS) {
     assert.ok(MISSIONS.includes(m) && getMission(m.id) === m && m.season === 'winter' && m.scoreMode);
-    assert.deepEqual([m.board, m.rules], [`${m.id}-2`, 2]);
+    const n = m.id === 'snow-shovel' ? 3 : 2;
+    assert.deepEqual([m.board, m.rules], [`${m.id}-${n}`, n]);
     assert.ok(m.medals.gold > m.medals.silver && m.medals.silver > m.medals.bronze);
     const s = m.start, state = m.createState();
     assert.ok(Number.isFinite(s.heading) && !inBuilding(s.x, s.z));
@@ -42,48 +43,42 @@ test('the multiplier: up with good work, gone when nothing comes for a while', (
   assert.equal(k.best, 5);
 });
 
-test('shovel: the path lies south of the house, the snowman and the slides where they belong', () => {
-  const P = S.path, mid = S.frame.toWorld((P.u0 + P.u1) / 2, (P.v0 + P.v1) / 2);
+test('shovel: the path lies south of the house, the gate at its near end', () => {
+  const P = S.path, mid = S.frame.toWorld((P.u0 + P.u1) / 2, (P.v0 + P.v1) / 2), b = S.plough.box;
   assert.ok(mid.z > -1050 && !inBuilding(mid.x, mid.z) && Math.hypot(SHOVEL_START.x - mid.x, SHOVEL_START.z - mid.z) < 9);
-  assert.ok(S.snowman.v - S.snowman.r > P.v1 && S.snowman.v - P.v1 < S.far, 'in reach from the path');
-  for (const { box: b } of S.slides) assert.ok(b.u0 >= P.u0 && b.u1 <= P.u1 && b.v0 >= P.v0 && b.v1 < P.v1);
+  assert.ok(b.u0 <= P.u0 && b.u1 < P.u0 + 2.5 && b.v0 === P.v0 && b.v1 === P.v1);
 });
 
-test('shovel: walking fills the scoop, a full one is thrown into the garden or back on the path', () => {
+test('shovel: walking fills the scoop, Space throws it into the garden whichever way one faces', () => {
   const g = createShovelGame(), walk = (x, y, n, hold = false) => { for (let i = 0; i < n; i++) stepShovelGame(g, DT, { x, y, throw: hold }); };
   walk(1, 0, 70);
   assert.ok(g.load >= S.capacity * 0.99 && g.events.some((e) => e.kind === 'full'));
   const snow = () => g.grid.h.reduce((a, h) => a + h, 0) * S.cell ** 2 + g.load + (g.thrown?.volume || 0), all = snow();
-  // a tap: short, onto the path: nothing gained
-  walk(0, 0, 3, true); walk(0, 0, 60);
-  assert.ok(g.events.some((e) => e.kind === 'back') && g.points === 0 && g.onPath === 1);
-  assert.ok(Math.abs(snow() - all) < 0.05, 'the snow is moved, not lost');
-  // filled again, turned to the garden, held for the long throw
-  walk(1, 0, 90); walk(0, 1, 12); walk(0, 0, 40, true);
-  assert.ok(throwLanding(g, 1).v > S.path.v1);
-  walk(0, 0, 60);
+  for (const h of [0, 1.6, 3.1, -1.6]) { g.h = h; assert.ok(throwLanding(g).v > S.path.v1 + 0.5); }
+  g.h = 0; walk(0, 0, 2, true); walk(0, 0, 70);
   const land = g.events.find((e) => e.kind === 'land');
-  assert.ok(land.full && g.points === land.got && g.good === 1);
+  assert.ok(land.full && g.points === land.got && g.full === 1 && g.load === 0);
+  assert.ok(Math.abs(snow() - all) < 0.05, 'the snow is moved, not lost');
   // a loaded scoop is heavy
   const a = createShovelGame(); a.load = S.capacity; for (let i = 0; i < 30; i++) stepShovelGame(a, DT, { x: 1, y: 0, throw: false });
   assert.ok(a.vx < S.loaded + 0.05);
 });
 
-test('shovel: the roof creaks before it lets go; under it one is buried, away from it it pays', () => {
-  const at = (u, v) => { const g = createShovelGame(); g.cleared = S.slides[0].at; g.x = u; g.y = v; for (let i = 0; i < S.slideWarnS / DT + 5; i++) stepShovelGame(g, DT, { x: 0, y: 0, throw: false }); return g; };
-  const under = at(5, 2), beside = at(5, 4.3), far = at(13, 4);
-  assert.ok(under.events[0].kind === 'creak' && under.buried === 1 && under.stun > 0 && under.load === 0);
-  assert.ok(beside.dodged === 1 && beside.points === S.dodge && beside.stun <= 0);
-  assert.ok(far.dodged === 0 && far.buried === 0);
+test('shovel: the plough comes once, its ridge in the gate and over whoever stands there', () => {
+  const at = (u) => { const g = createShovelGame(); g.grid.h.fill(0); g.cleared = S.plough.at; g.x = u; g.y = 2.7; for (let k = 0; k < (S.plough.warnS + 0.1) / DT; k++) stepShovelGame(g, DT, { x: 0, y: 0, throw: false }); return g; };
+  const under = at(1.2), off = at(6);
+  assert.deepEqual(under.events.map((e) => e.kind), ['coming', 'ridge']);
+  assert.ok(under.plough.hit && under.stun > 0 && !off.plough.hit && off.stun <= 0);
+  assert.ok(off.cleared < 0.95 && off.plough.done);
 });
 
-test('shovel: a good player makes gold, a clumsy one less, and all of them get done', () => {
-  const run = (skill, seed) => { const { g } = playShovel(skill, { rnd: mulberry32(seed) }); assert.ok(g.cleared >= S.goal, `skill ${skill}: ${g.cleared}`); return shovelScore(g); };
+test('shovel: over in a minute or two; whoever fills the scoop makes gold, a hasty one less', () => {
+  const run = (skill, seed) => { const { g } = playShovel(skill, { rnd: mulberry32(seed) }); assert.ok(g.cleared >= S.goal && g.t < 90, `skill ${skill}: ${g.cleared} ${g.t}`); return shovelScore(g); };
   const best = run(0.9, 1), poor = [2, 3, 4].map((s) => run(0.1, s)).reduce((a, b) => a + b) / 3, M = SNOW_SHOVEL_MISSION.medals;
   assert.equal(medalFor(best, M, true), 'gold', `${best}`);
-  assert.ok(poor < best * 0.75, `${poor} ${best}`);
-  // (an unhurried person, half the multiplier and twice the time, still has a medal)
-  const slow = createShovelGame(); Object.assign(slow, { points: 50 * S.perLoad * 2, cleared: S.goal, t: 210 });
+  assert.ok(poor < best * 0.6, `${poor} ${best}`);
+  // (an unhurried person still has a medal)
+  const slow = createShovelGame(); Object.assign(slow, { points: 25 * S.perLoad * 2, cleared: S.goal, t: 110 });
   assert.ok(medalFor(shovelScore(slow), M, true));
 });
 
@@ -146,11 +141,11 @@ test('clearing snow speaks German', async () => {
   setLanguage('de');
   for (const m of SNOWWORK_MISSIONS) for (const s of [m.title, m.intro, m.finish, ...m.objectives.map((o) => o.title)]) { assert.notEqual(t(s), s, s); assert.doesNotMatch(t(s), /ß/); }
   const { ROAD_TEXTS } = await import('../js/missions-snowhud.js');
-  for (const s of [...ROAD_TEXTS, 'Scoop', 'Auger', 'Jammed!', 'Turn the chute', 'The roof creaks …', 'Snow drift: slow down', 'Snow shovel']) assert.notEqual(t(s), s, s);
+  for (const s of [...ROAD_TEXTS, 'Scoop', 'Auger', 'Jammed!', 'Turn the chute', 'The snow plough is coming!', 'Snow drift: slow down', 'Snow shovel']) assert.notEqual(t(s), s, s);
   const says = (made, en, de) => { assert.equal(made, en); assert.equal(t(made), de); };
-  const g = createShovelGame(); Object.assign(g, { good: 12, onPath: 2, manDone: true, t: 1000 }); g.streak.best = 4;
-  says(SNOW_SHOVEL_MISSION.summary({ game: g })[0], '12 good throws · best multiplier ×4 · 2 back on the path', '12 gute Würfe · bester Multiplikator ×4 · 2 zurück auf den Weg');
-  says(SNOW_SHOVEL_MISSION.summary({ game: g })[1], 'Snowman built · 0 points for the time', 'Schneemann gebaut · 0 Punkte für die Zeit');
+  const g = createShovelGame(); Object.assign(g, { full: 12, throws: 15, t: 1000 }); g.streak.best = 4;
+  says(SNOW_SHOVEL_MISSION.summary({ game: g })[0], '12 full scoops of 15 · best multiplier ×4', '12 volle Schaufeln von 15 · bester Multiplikator ×4');
+  says(SNOW_SHOVEL_MISSION.summary({ game: g })[1], '0 points for the time', '0 Punkte für die Zeit');
   const b = createBlowerGame(); Object.assign(b, { clean: 18, spoilt: 2, jams: 1, hits: 1 });
   says(SNOW_BLOWER_MISSION.summary({ game: b })[1], '18 stretches kept clean, 2 spoilt · jammed 1 × · 1 cars hit', '18 Abschnitte sauber, 2 getroffen · 1 × verstopft · 1 Auto angefahren');
   setLanguage('en');

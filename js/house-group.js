@@ -6,6 +6,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { LIFT_COVERS } from './lift-sites.js';
+import { isBare } from './oberhoefji-photo.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
 
 // The engine of the quarters rebuilt by hand house by house from swissBUILDINGS3D (js/bedraweg.js and the thirty-five
@@ -223,7 +224,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
   // ground) and into slices at the levels where its look changes (the windows' band, the boards, the render's bands, the
   // door's storey); the gables' windows as trim over the band
   function wall(B, hi, house, pi, F) {
-    const part = house.parts[pi], scale = house.bay || 1, st = storeyOf(house), W = winOf(house);
+    const part = house.parts[pi], scale = house.bay || 1, st = storeyOf(house), W = winOf(house), closed = part.closed || isBare(house, F.a, onWall(F, F.len, 0));
     const n = Math.max(1, Math.ceil(F.len / 0.25));
     const sK = [], top = [], bot = [];
     for (let k = 0; k <= n; k++) {
@@ -254,7 +255,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     };
     const snaps = new Map();
     for (const s of sK) if (!snaps.has(bayOf(s))) snaps.set(bayOf(s), snapOf(bayOf(s)));
-    const bandAt = (s) => (part.closed ? -Infinity : snaps.get(bayOf(s)) + W.hi + 0.2);
+    const bandAt = (s) => (closed ? -Infinity : snaps.get(bayOf(s)) + W.hi + 0.2);
     const snap = Math.max(...snaps.values());
     const bands = (house.bands || []).map(([y]) => y);
     // runs where top and foot are straight
@@ -276,7 +277,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     const levelsOf = (sa, sb, ba, bb) => {
       // the windows from: over the highest ground along the piece where it stands free, over the part before it elsewhere
       const from = covered(ba, bb) ? Math.max(ba, bb) + 0.3 : groundAlong(F, sa, sb) + clear;
-      const win0 = part.closed ? Infinity : storeyFrom(house, from);
+      const win0 = closed ? Infinity : storeyFrom(house, from);
       // (a barn's windows: one row, in the lowest storey clear of the ground along the piece)
       const bandTop = house.winUpTo !== undefined ? Math.min(bandAt((sa + sb) / 2), win0 + W.hi + 0.2) : bandAt((sa + sb) / 2);
       return { win0, bandTop };
@@ -347,7 +348,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       }
     }
     // the gable's windows: a storey or two over the band where the gable is wide enough
-    if (part.roof !== undefined && !part.closed && house.winUpTo === undefined && part.timber !== 'all') {
+    if (part.roof !== undefined && !closed && house.winUpTo === undefined && part.timber !== 'all') {
       for (let y = snap + st; y + W.hi + 0.3 < Math.max(...top); y += st) {
         const need = y + W.hi + 0.3;
         let g0 = null, g1 = null;
@@ -682,6 +683,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
   const skin = {
     render: ([a, b], y) => y.map((h, i) => [i === 0 || i === 3 ? a : b, h - CLOSED]),
     logs: ([a, b], y) => y.map((h, i) => [i === 0 || i === 3 ? a : b, h - CLOSED - TIMBER]),
+    ground: groundHeight,
     decals: () => !!atlas && (atlas.onPhone || !QUALITY.simpleMaterials)
   };
 

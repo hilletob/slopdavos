@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LIFT_TOWERS, TOWER_FIXES } from './lift-towers-data.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { excludeBuildings, carveBuildings } from './swissbuildings3d.js';
@@ -388,23 +389,22 @@ function buildFuniculars(group) {
 // --- Ropeways ---------------------------------------------------------------------------------------------------------------
 // The Bünda T-bar in Davos Dorf (OSM w213404322), after the user's photographs of December 2026: its bullwheel and drive
 // hang in the open bay of the valley station's east gable (js/bedraweg-data.js BUENDA_BAY: keep the two together), the
-// rope 3.1 m over the ground there, not 4.5 m over a node on the wall; the line's first tower 18 m out, its foot padded
-// with an orange mattress, and two more towers up the slope where OpenStreetMap maps none for 215 m (the rope stays 4–7 m
-// over the ground: a T-bar's bars hang 3 m under it). Heights absolute (y = m a.s.l. − 1558), the ground under each from
-// the terrain model. The other lifts keep their supports as the data has them.
+// rope 3.1 m over the ground there, not 4.5 m over a node on the wall. Heights absolute (y = m a.s.l. − 1558).
 const BUENDA_ID = 'w213404322';
 export const BUENDA_WHEEL = { x: 1120.98, z: -1354.92, ground: -2.01, y: 1.1 };
-const BUENDA_TOWERS = [
-  { x: 1138.4, z: -1346.2, ground: -1.49, y: 4.21, kind: 'pylon', padded: true },
-  { x: 1191.3, z: -1324.9, ground: 13.47, y: 20.47, kind: 'pylon' },
-  { x: 1251.5, z: -1300.6, ground: 35.45, y: 42.45, kind: 'pylon' }
-];
-// A ropeway's supports as built: the data's, the Bünda T-bar's valley end and first towers replaced
+// A ropeway's supports as built: the towers where the aerial picture has them (js/lift-towers-data.js), the Bünda T-bar's valley end replaced
 // (the Jakobshornbahn's valley end 0.8 m higher than mapped: its cabins' floors passed half a metre under the sill of the red mouth)
 function ropeSupports(r) {
   if (r.name === 'Jakobshornbahn Sektion 1') return r.supports.map((s, i) => (i ? s : { ...s, y: s.y + 0.8 }));
-  if (r.id !== BUENDA_ID) return r.supports;
-  return [{ ...r.supports[0], ...BUENDA_WHEEL, kind: 'station' }, ...BUENDA_TOWERS, ...r.supports.slice(1)];
+  const S = r.id === BUENDA_ID ? [{ ...r.supports[0], ...BUENDA_WHEEL, kind: 'station' }, ...r.supports.slice(1)] : r.supports;
+  const list = LIFT_TOWERS[r.id], fix = TOWER_FIXES[r.id];
+  if (!list && !fix) return S;
+  const a = S[0], z = S.at(-1), L = Math.hypot(z.x - a.x, z.z - a.z), far = (s) => Math.hypot(s.x - a.x, s.z - a.z);
+  const tower = (d, h) => { const x = a.x + ((z.x - a.x) * d) / L, q = a.z + ((z.z - a.z) * d) / L, ground = groundHeight(x, q); return { x, z: q, ground, y: ground + h, kind: 'pylon', d }; };
+  // (a T-bar's right after the wheel are low: the rope comes up from it)
+  if (list) return [a, ...list.map((d) => ({ ...tower(d, d < 25 ? 5.5 : 7.5), known: true })), z];
+  const h = S[1].y - S[1].ground;
+  return [a, ...[...S.slice(1, -1).filter((s) => far(s) < fix.from || far(s) > fix.to), ...fix.at.map((d) => tower(d, h))].sort((p, q) => far(p) - far(q)), z];
 }
 // The terminals' own buildings: where OSM maps a small building round a chair lift's end (the terminal's canopy), its
 // swissBUILDINGS3D volume is left out (js/swissbuildings3d.js) and the terminal below stands in its place (as at the

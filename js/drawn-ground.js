@@ -1,4 +1,5 @@
-import { surfaceHeight, sidewalkRise, ROAD_TOP } from './terrain.js';
+import { surfaceHeight, groundHeight, trodWide, sidewalkRise, ROAD_TOP } from './terrain.js';
+import { snowLifts } from './snow-surface.js';
 import { mappedRoadAt, onSegment } from './mapped-geometry.js';
 import { inCornerCut, streetCorners, isCarriageway } from './street-corners.js';
 import { busBaySegments, streetBaySegments } from './bus-bays.js';
@@ -89,3 +90,19 @@ export function springs(warp) {
   const w = Math.abs(warp), up = Math.min(w, TRAVEL_UP), lift = w - up;
   return { up, down: Math.min(w + lift, TRAVEL_DOWN), lift };
 }
+
+const _s = {};
+/**
+ * The height of the winter's prepared snow as it is drawn at (x, z), over `base` (the ground one stands on there): a run's band lies on
+ * the bare terrain, whatever path's bench crosses under it; a Loipe's on its trail, level over the bench's edges, wider than the bench
+ * (js/terrain.js drapeOverlay, surface 'trod'). m over `base`.
+ */
+export function snowOver(x, z, base) {
+  snowLifts(x, z, _s);
+  let up = 0;
+  if (_s.run > 0) up = Math.max(up, Math.min(_s.run, groundHeight(x, z) + _s.run - base));
+  if (_s.loipe > 0) up = Math.max(up, trodWide(x, z) - base + _s.loipe);
+  return up;
+}
+/** A groomed trail's ground at (x, z): level over the path's bench and past its edges, a bridge's deck on one */
+export const trailHeight = (x, z) => { const g = surfaceHeight(x, z, groundHeight(x, z)), t = trodWide(x, z); return t > g ? t : g; };

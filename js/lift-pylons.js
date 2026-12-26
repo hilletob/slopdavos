@@ -31,8 +31,13 @@ export const pylonType = (r) => (r.kind === 'cable_car' ? 'tower' : r.kind === '
   : /Schatzalp/.test(r.name) ? 'schatz' : (r.occupancy || 2) >= 6 ? 'tube6' : (r.occupancy || 2) >= 4 ? 'tube4' : 'tube2');
 
 const DEEP = 2.5;
+/** A kind of pylon by its name, or as tall as the place needs it: 'tbar@9' is a tbar's of 9 m */
+export function pylonSpec(id) {
+  const [kind, h] = id.split('@'), p = PYLONS[kind];
+  return h ? { ...p, h: +h, ...(p.panels ? { panels: Math.max(4, Math.round(p.panels * h / p.h)) } : null) } : p;
+}
 export function pylonKit(id, near = true) {
-  const p = PYLONS[id], k = new Kit();
+  const p = pylonSpec(id), k = new Kit();
   if (p.mast === 'tower') return tower(p, k, near);
   if (p.mast === 'portal') return portal(p, k, near);
   const G = p.gauge / 2, small = p.gauge < 3, arm = small ? -0.42 : -0.62, y0 = -p.h, hi = small ? 0.75 : 1.2, S = p.steel, A = p.arm;

@@ -404,12 +404,10 @@ test('snow haul: the start and the truck on the Bündastrasse are clear of build
 
 test('snow haul: the route to the lake runs over mapped drivable roads, the end by the shore', () => {
   const pts = SNOW_ROUTE;
-  const edges = new Set();
-  for (const r of DAVOS_DATA.roads) {
-    if (r.tunnel || ['footway', 'path', 'steps', 'cycleway', 'pedestrian'].includes(r.kind)) continue;
-    for (let i = 0; i + 3 < r.pts.length; i += 2) { const a = `${r.pts[i]},${r.pts[i + 1]}`, b = `${r.pts[i + 2]},${r.pts[i + 3]}`; edges.add(`${a}|${b}`); edges.add(`${b}|${a}`); }
-  }
-  for (let i = 0; i + 3 < pts.length; i += 2) assert.ok(edges.has(`${pts[i]},${pts[i + 1]}|${pts[i + 2]},${pts[i + 3]}`), `the leg from (${pts[i]}, ${pts[i + 1]}) is a road`);
+  // (each leg lies on a road all along; the nodes at a bridge may be moved along it: js/bridge-ends.js)
+  const roads = DAVOS_DATA.roads.filter((r) => !r.tunnel && !['footway', 'path', 'steps', 'cycleway', 'pedestrian'].includes(r.kind));
+  const off = (x, z) => { let best = Infinity; for (const { pts: P } of roads) for (let k = 0; k + 3 < P.length; k += 2) { const dx = P[k + 2] - P[k], dz = P[k + 3] - P[k + 1], t = Math.max(0, Math.min(1, ((x - P[k]) * dx + (z - P[k + 1]) * dz) / (dx * dx + dz * dz || 1))); best = Math.min(best, Math.hypot(x - P[k] - dx * t, z - P[k + 1] - dz * t)); } return best; };
+  for (let i = 0; i + 3 < pts.length; i += 2) for (const t of [0, 0.25, 0.5, 0.75, 1]) assert.ok(off(pts[i] + (pts[i + 2] - pts[i]) * t, pts[i + 1] + (pts[i + 3] - pts[i + 1]) * t) < 0.3, `the leg from (${pts[i]}, ${pts[i + 1]}) is a road`);
   // it picks the truck up wherever it stopped: from the earliest a clean run can fill the bed to the end of the stretch
   const road = createLoaderRoute(), way = makeRoute(pts);
   const earliest = 8 + LOADER.capacity / (LOADER.packing * BLOWER.workHalf * 2 * BLOWER.depth);

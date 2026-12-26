@@ -348,7 +348,9 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most sev
     assert.ok(tris <= 18000, `${tris} triangles`);
     // (the walls stand on the registered outlines: colliders only for what OpenStreetMap does not have, one along each of
     // its outline's walls)
-    const own = HOUSES.filter((h) => !h.id);
+    // (and the cowshed's fence and its three stacks of firewood: js/oberhoefji-photo.js)
+    const own = HOUSES.filter((h) => !h.id), yard = colliders.splice(-6);
+    assert.ok(yard.every((c) => c.obb.cx > 1665 && c.obb.cx < 1690 && c.maxY > c.minY + 1.2));
     assert.equal(colliders.length, own.reduce((n, h) => n + outlineRings(h).reduce((k, r) => k + outwardRing(r).filter((a, i, R) => Math.hypot(R[(i + 1) % R.length][0] - a[0], R[(i + 1) % R.length][1] - a[1]) >= 0.2).length, 0), 0));
     for (const c of colliders) {
       assert.ok(Number.isFinite(c.minY) && c.maxY > c.minY + 2 && c.obb, 'a collider of some height');

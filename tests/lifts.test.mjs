@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { BERGBAHNEN } from '../js/bergbahnen-data.js';
-import { CHAIR_STYLES, SEAT, chairKit, chairStyle, chairWidth, riderKit, tbarKit } from '../js/lift-chairs.js';
+import { CHAIR_STYLES, SEAT, TBAR_REST, chairKit, chairStyle, chairWidth, riderKit, tbarKit } from '../js/lift-chairs.js';
 import { CABINS, cabinId, cabinKit } from '../js/lift-cabins.js';
 import { PYLONS, pylonKit, pylonType, trainKit } from '../js/lift-pylons.js';
 import { STATIONS, STATION_H, chairStation, stationStyle } from '../js/lift-stations.js';
@@ -49,7 +49,7 @@ test('the chairs: each lift its own, at real sizes, near and far within the budg
   }
   assert.ok(STATION_H + SEAT.y > 0.45 && STATION_H + SEAT.y < 0.75, 'the seats at sitting height in the stations');
   sound(riderKit(), 'rider'); sound(tbarKit(), 'T-bar'); outward(riderKit(), 'rider'); outward(tbarKit(), 'T-bar');
-  assert.ok(Math.abs(box(tbarKit()).lo[1] + 3) < 0.1, 'the T hangs 3 m under the rope (js/missions-resort.js)');
+  assert.ok(Math.abs(box(tbarKit()).lo[1] + TBAR_REST) < 0.1, 'the T hangs TBAR_REST under the rope');
 });
 
 test('the cabins and the pylons', () => {

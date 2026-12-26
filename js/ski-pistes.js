@@ -3,6 +3,7 @@ import { abs, attribute, cameraPosition, distance, dot, float, fract, max, min, 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { PARK_BANDS } from './snow-park-data.js';
+import { PISTE_LIFT } from './snow-surface.js';
 import { drapeOverlay, surfaceHeight } from './terrain.js';
 import { winter, packedSnow } from './season.js';
 import { QUALITY, boxInWorld } from './quality.js';
@@ -295,13 +296,18 @@ function buildBoards(runs) {
   return mesh;
 }
 
+/** The runs' and areas' bands, flat (y = 0), and one of them laid on the terrain */
+const flatPistes = (runs, areas) => [...runBands(runs), ...areaGeometries(areas)];
+export const groomedPistes = () => flatPistes([...SKI_PISTES.runs.filter((r) => r.groomed), ...PARK_BANDS], SKI_PISTES.areas.filter((a) => a.groomed));
+export const PISTE_DRAPE = { fit: true, lift: PISTE_LIFT }; // (cut along the terrain's own triangles: chords of 8 m lay up to half a metre over a hollow, and the skis under them)
+
 export function buildSkiPistes(scene) {
   const group = new THREE.Group();
   group.name = 'Ski pistes';
   group.userData.terrain = 'absolute'; // draped above
   const runs = SKI_PISTES.runs || [], areas = SKI_PISTES.areas || [];
   const groomed = [...runs.filter((r) => r.groomed), ...PARK_BANDS]; // (and the snow parks' lines, js/snow-park.js)
-  const flatGeometries = [...runBands(groomed), ...areaGeometries(areas.filter((a) => a.groomed))];
+  const flatGeometries = flatPistes(groomed, areas.filter((a) => a.groomed));
   // (the mobile profile, js/quality.js worldRadius: only the runs near the start)
   const near = flatGeometries.filter((g) => {
     g.computeBoundingBox();
@@ -310,7 +316,7 @@ export function buildSkiPistes(scene) {
     g.dispose();
     return false;
   });
-  const draped = near.map((g) => { const d = drapeOverlay(g, { maxEdge: 8, lift: 0.22 }); g.dispose(); return d; });
+  const draped = near.map((g) => { const d = drapeOverlay(g, PISTE_DRAPE); g.dispose(); return d; });
   let triangles = 0;
   if (draped.length) {
     const merged = mergeGeometries(draped, false);

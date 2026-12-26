@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { drapeOverlay, groundHeight, surfaceHeight } from './terrain.js';
+import { trailHeight } from './drawn-ground.js';
+import { drapeTrail, groundHeight } from './terrain.js';
 import { poseSkierRig, skierCadence, SKIER_TECH } from './cross-country.js';
 import { createLoipeMaterial } from './loipen.js';
 import { setCleared } from './course-clear.js';
@@ -11,7 +12,7 @@ import { sponsorBoards } from './sponsor-boards.js';
 import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
 import { t } from './i18n.js';
-import { BENDS, LAP_S, LINE_S, NORDIC_TEXT, ROUNDS, STADIUM, START_S, WAY, XC, bendAt, bestAt, createCup, gradeAt, halfAt, nextBend, outside, placeNow, pointsNow, stepCup, toGo, wayPoint } from './missions-data-nordic.js';
+import { BENDS, LAP_S, LINE_S, NORDIC_TEXT, ROUNDS, STADIUM, START_S, WAY, XC, bestAt, createCup, gradeAt, halfAt, nextBend, outside, placeNow, pointsNow, stepCup, toGo, wayPoint } from './missions-data-nordic.js';
 
 // js/missions-nordic.js
 // (hud-kit)
@@ -24,7 +25,7 @@ import { BENDS, LAP_S, LINE_S, NORDIC_TEXT, ROUNDS, STADIUM, START_S, WAY, XC, b
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (r, dt) => 1 - Math.exp(-r * dt);
 const LIFT = 0.15; // (js/cross-country.js LIFT: the skis on the groomed snow)
-const snowY = (x, z) => surfaceHeight(x, z, groundHeight(x, z)) + LIFT;
+const snowY = (x, z) => trailHeight(x, z) + LIFT;
 const _p = {}, _q = {}, _c = new THREE.Color();
 const C = (run) => run.state?.game;
 
@@ -39,7 +40,7 @@ function snowStrip(s0, s1) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  const out = drapeOverlay(g, { maxEdge: 4, lift: LIFT + 0.02, surface: 'trod' });
+  const out = drapeTrail(g, { lift: LIFT + 0.02 });
   g.dispose();
   return out;
 }
@@ -95,7 +96,7 @@ function grandstand(spots) {
 }
 /** The camera's bridge over the course (the plan has it by the start) */
 function bridge() {
-  const s = LAP_S.second - 105, p = wayPoint(s, 0, {}), w = halfAt(s) * 2 + 3, g = new THREE.Group(), y = 4.6, b = [[w, 0.18, 1.5, 0, y, 0, 0x8a6a42]];
+  const s = LAP_S.last + 17, p = wayPoint(s, 0, {}), w = halfAt(s) * 2 + 3, g = new THREE.Group(), y = 4.6, b = [[w, 0.18, 1.5, 0, y, 0, 0x8a6a42]];
   for (const z of [-0.72, 0.72]) b.push([w, 0.06, 0.06, 0, y + 1.05, z, 0xf2b81c], [w, 0.5, 0.05, 0, y + 0.3, z, 0xf2b81c]);
   for (const x of [-w / 2, w / 2]) for (const z of [-0.65, 0.65]) b.push([0.16, y + 1.05, 0.16, x, (y + 1.05) / 2 - 0.2, z, 0x6b7078]);
   g.add(mesh(shadedBoxes(b), litMat(), true));
@@ -112,7 +113,7 @@ function videoWall() {
 }
 /** The fences on both edges, open where two parts of the course meet; every third board a sponsor's */
 function fences(ads, spots) {
-  const red = [], seen = [], from = [[START_S - 10, LAP_S.first], [LAP_S.first, LAP_S.second], [LAP_S.second + 470, WAY.length - 4]];
+  const red = [], seen = [], from = [[START_S - 10, LAP_S.first], [LAP_S.first, LAP_S.last], [LAP_S.last - 3, WAY.length - 4]];
   let k = 0;
   for (const [a, b] of from) for (const side of [-1, 1]) for (let s = a; s < b; s += 2.5) {
     const h = halfAt(s) + 1.25, p = wayPoint(s, side * h, _p);
@@ -130,7 +131,7 @@ function buildStadium(run) {
   const g = new THREE.Group(), ads = [], fans = [], seats = [];
   g.name = 'DavosNordic';
   const snow = createLoipeMaterial({ width: WIDE, skate: [-WIDE / 2, WIDE / 2], tracks: [] });
-  for (const [a, b] of [[0, LAP_S.first + 6], [LAP_S.first, LAP_S.second], [LAP_S.second + 470, WAY.length]]) { const m = new THREE.Mesh(snowStrip(a, b), snow); m.receiveShadow = true; m.renderOrder = 2.5; g.add(m); } // (over the City-Trail's own tracks)
+  for (const [a, b] of [[0, LAP_S.first + 6], [LAP_S.first, LAP_S.last], [LAP_S.last - 3, WAY.length]]) { const m = new THREE.Mesh(snowStrip(a, b), snow); m.receiveShadow = true; m.renderOrder = 2.5; g.add(m); } // (over the City-Trail's own tracks)
   const stand = grandstand(seats);
   g.add(mesh(shadedBoxes(fences(ads, fans)), litMat(), false), stand, sponsorBoards([...ads, ...stand.userData.ads], { stand: false }), bridge(), videoWall());
   g.add(gantry(LINE_S, ['ZIEL · FINISH', 'DAVOS NORDIC']), gantry(START_S - 6, ['START', 'DAVOS NORDIC'], { h: 4.2, bg: '#1d5bc4' }));
@@ -172,7 +173,7 @@ const skiSprint = {
   ownControls: () => !document.body.classList.contains('touch-enabled'), // (a touch screen keeps its stick)
   setup(run) {
     const cm = run.hooks.controllerManager, person = cm.entities.person;
-    const w = run.xcs = { attack: false, tuck: false, back: false, push: false, fwd: false, next: false, phase: 0, bank: 0, cheer: 0, t: 0, gear: skiGear(), blips: new Blips(run.hooks.audio), at: null };
+    const w = run.xcs = { attack: false, tuck: false, back: false, brake: false, push: false, fwd: false, next: false, phase: 0, bank: 0, cheer: 0, t: 0, gear: skiGear(), blips: new Blips(run.hooks.audio), at: null };
     Object.assign(w, buildStadium(run));
     run.group.add(w.gear.group);
     w.lines = BENDS.map((b) => { const m = ribbon(b); run.group.add(m); return m; });
@@ -189,7 +190,7 @@ const skiSprint = {
     run.cleanups.push(() => traffic?.setClosures?.(others));
     // (the pistes of the Bünda end before the fences)
     const ring = [];
-    for (let s = LAP_S.first; s < LAP_S.second; s += 6) { const p = wayPoint(s, halfAt(s) + 5, {}); ring.push([p.x, p.z]); }
+    for (let s = LAP_S.first; s < LAP_S.last; s += 6) { const p = wayPoint(s, halfAt(s) + 5, {}); ring.push([p.x, p.z]); }
     run.slopes = [ring];
     // --- the skier
     cm.personDriver = () => skiSprint.drive(run, person);
@@ -206,9 +207,11 @@ const skiSprint = {
     run.button('up', null); run.button('down', null);
     run.actions([
       { id: 'xcs-attack', role: 'act', kind: 'hold', label: 'Push off, sprint', touchLabel: 'Sprint', icon: 'i-press', glyph: '»', keyboard: false, run: (on) => { if (on && !w.attack) w.push = true; w.attack = !!on; } },
-      { id: 'xcs-low', role: 'low', primary: true, kind: 'hold', label: 'Tuck', touchLabel: () => msg('Tuck', 'Hocke'), icon: 'i-chevron-down', keyboard: false, run: (on) => { w.tuck = !!on; } },
+      { id: 'xcs-low', role: 'low', kind: 'hold', label: 'Tuck', touchLabel: () => msg('Tuck', 'Hocke'), icon: 'i-chevron-down', keyboard: false, run: (on) => { w.tuck = !!on; } },
+      // (a thumb steers and nothing else: on a touch screen one skates by oneself, and the brake is a button)
+      { id: 'xcs-brake', role: 'second', primary: true, kind: 'hold', label: 'brake', touchLabel: () => msg('Brake', 'Bremsen'), icon: 'i-brake', hint: false, keyboard: false, when: () => document.body.classList.contains('touch-enabled'), run: (on) => { w.brake = !!on; } },
       { id: 'xcs-back', role: 'look', kind: 'hold', label: 'Look back', touchLabel: 'Back', icon: 'i-eye', keyboard: false, run: (on) => { w.back = !!on; } },
-      { kind: 'hint', kbd: ['W'], label: 'skate' }, { kind: 'hint', kbd: ['S'], label: 'brake' }, { kind: 'hint', kbd: ['A', 'D'], label: 'your line on the course' }
+      { kind: 'hint', kbd: ['W'], label: 'skate' }, { kind: 'hint', kbd: ['S'], label: 'brake' }, { kind: 'hint', kbd: ['A', 'D'], label: msg('steer the skis', 'Ski lenken') }
     ], { replace: true });
     const keys = { Space: 'attack', KeyQ: 'tuck', ShiftLeft: 'tuck', ShiftRight: 'tuck', KeyC: 'back' };
     const on = (e) => {
@@ -220,7 +223,7 @@ const skiSprint = {
       if (k === 'attack' && !e.repeat) w.push = true;
       w[k] = true;
     };
-    const off = () => { w.attack = w.tuck = w.back = false; };
+    const off = () => { w.attack = w.tuck = w.back = w.brake = false; };
     addEventListener('keydown', on); addEventListener('keyup', on); addEventListener('blur', off);
     run.cleanups.push(() => { removeEventListener('keydown', on); removeEventListener('keyup', on); removeEventListener('blur', off); });
     run.vehiclePanel({ label: 'Cross-country skis', speed: () => C(run)?.heat.me.v || 0, topSpeedKmh: 60 });
@@ -228,7 +231,7 @@ const skiSprint = {
   reset(run) {
     const w = run.xcs;
     run.state.game = createCup(1 + Math.floor(Math.random() * 1e6));
-    Object.assign(w, { attack: false, tuck: false, back: false, push: false, next: false, cheer: 0, fall: 0, at: null, heat: null });
+    Object.assign(w, { attack: false, tuck: false, back: false, brake: false, push: false, next: false, cheer: 0, fall: 0, at: null, heat: null });
     w.hud.clear(); w.list.hide();
     if (w.cc) w.cc.race = null;
     skiSprint.drive(run, run.hooks.controllerManager.entities.person);
@@ -242,13 +245,13 @@ const skiSprint = {
     const w = run.xcs, c = C(run), k = cm.keys;
     if (!c || !live(run)) return;
     if (run.phase === 'ready') { run.phase = 'running'; run.startedAt = run.gameClock || 0; run.ui.panel.dataset.phase = 'running'; }
-    const go = num(k.forward), heat = c.heat, steer = clamp(cm.turnInput(dt), -1, 1);
+    const touch = document.body.classList.contains('touch-enabled'), fwd = num(k.forward), go = touch ? (w.brake ? 0 : 1) : fwd, heat = c.heat, steer = clamp(cm.turnInput(dt), -1, 1);
     // (skating off counts as pushing off, once the gun has gone)
-    if (go > 0.3 && !w.fwd && heat.clock >= 0) w.push = true;
-    w.fwd = go > 0.3;
+    if (!touch && fwd > 0.3 && !w.fwd && heat.clock >= 0) w.push = true;
+    w.fwd = fwd > 0.3;
     if (w.heat !== heat) { w.heat = heat; w.marks = false; w.list.hide(); }
     if (c.stage === 'heat' && !w.marks) { w.marks = true; w.hud.flash(msg('{round|t}: on your marks!', '{round|t}: Auf die Plätze!', { round: NORDIC_TEXT.round(ROUNDS[c.round]) }), '', 1.9); w.blips.beep(false); }
-    const input = { go, brake: num(k.backward), attack: w.attack, tuck: w.tuck, steer, push: w.push, next: w.next || c.stage === 'result' && w.push };
+    const input = { go, brake: w.brake ? 1 : touch ? 0 : num(k.backward), attack: w.attack, tuck: w.tuck, steer, push: w.push, next: w.next || c.stage === 'result' && w.push };
     w.push = w.next = false;
     let left = Math.min(dt, 0.1);
     while (left > 1e-6) { const s = Math.min(left, 1 / 60), stage = c.stage; stepCup(c, input, s); input.push = input.next = false; left -= s; if (stage !== c.stage && c.stage === 'result') skiSprint.result(run, c); }
@@ -271,7 +274,6 @@ const skiSprint = {
     else if (e.kind === 'false') { S(e.n === 1 ? 'False start! Everybody back' : 'Second false start: you are held', 'is-bad', 2.2); rinkSound(run, 'whistle', 0.6); }
     else if (e.kind === 'react') S(NORDIC_TEXT.react(e), e.quick ? 'is-gold' : e.t < 0.5 ? 'is-good' : '', 1.4);
     else if (e.kind === 'bend') S(NORDIC_TEXT.bend(e), 'is-good', 1.2);
-    else if (e.kind === 'lap') { S(NORDIC_TEXT.lap(e), '', 2); w.blips.bell(); w.cheer = 2; }
     else if (e.kind === 'sprint') { if (!c.heat.called) { c.heat.called = true; S(NORDIC_TEXT.sprint(e, c), 'is-bad', 1.8); w.cheer = 4; rinkSound(run, 'cheer'); } }
     else if (e.kind === 'edge') S('Into the soft snow!', 'is-bad', 0.9);
     else if (e.kind === 'touch') { S('Onto the skis ahead', 'is-bad', 0.9); boom(0.2); }
@@ -285,7 +287,7 @@ const skiSprint = {
     const r = c.heat.me, q = wayPoint(r.s, r.off, _p);
     p.position.x = q.x; p.position.z = q.z; p.position.y = snowY(q.x, q.z);
     (w.at ||= { x: 0, z: 0 }).x = q.x; w.at.z = q.z; run.lastPos?.copy(p.position);
-    p.heading = q.yaw + (r.v > 1 ? Math.atan2(r.u, Math.max(5, r.v)) * 0.8 : 0);
+    p.heading = q.yaw + r.yaw;
     p.speed = r.v; p.verticalVel = 0;
   },
   pose(run, dt, p) {
@@ -296,7 +298,7 @@ const skiSprint = {
     rig.yaw = p.heading; rig.x = p.position.x; rig.z = p.position.z; rig.placed = true; rig.speed = 0; rig.gait = 0; rig.run = 0;
     poseSkierRig(rig, tech, w.phase, r.v, grade, 'skate', p.position.x, p.position.z, snowY);
     // the lean into the bend, or flat on the side: the whole body round the point where the skis are
-    w.bank += ((down ? 1.25 * (Math.sign(r.off) || 1) : clamp(-Math.atan(r.v * r.v * bendAt(r.s) / 9.81) * 0.8, -0.45, 0.45)) - w.bank) * ease(down ? 9 : 7, dt);
+    w.bank += ((down ? 1.25 * (Math.sign(r.off) || 1) : clamp(-Math.atan(r.v * r.turn / 9.81) * 0.9, -0.45, 0.45)) - w.bank) * ease(down ? 9 : 7, dt);
     skiSprint.lean(rig, p, w.bank);
     for (let i = 0; i < 2; i++) { w.gear.skis[i].matrix.copy(rig.skis[i]); w.gear.skis[i].matrixWorldNeedsUpdate = true; }
     _fwd.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw)); _left.set(Math.cos(rig.yaw), 0, -Math.sin(rig.yaw));

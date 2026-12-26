@@ -383,3 +383,36 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most sev
     }
   }
 });
+
+test('what the user\'s photographs show stands on its walls: within their length, under their roofs', async () => {
+  const { PHOTOS } = await import('../js/oberhoefji-photo.js'), M = await import('../js/mattawaldstrasse-data.js');
+  for (const [id, P] of Object.entries(PHOTOS)) {
+    const h = [...HOUSES, ...M.HOUSES].find((q) => q.id === id);
+    assert.ok(h && h.hand === 'photo', id);
+    for (const f of P.fronts) {
+      const F = wallOut(h, ...f.on), top = (s) => Math.max(...h.parts.filter(solid).map((p) => (pointInRing(p.ring, ...onWall(F, s, -0.2)) ? partTop(h, p, ...onWall(F, s, -0.05)) : -Infinity)));
+      assert.ok(h.parts.some((p) => outwardRing(p.ring).some((a) => Math.hypot(a[0] - F.a[0], a[1] - F.a[1]) < 0.02)), `${h.name}: no wall at ${f.on}`);
+      for (const it of f.items.filter((q) => ['win', 'shut', 'board'].includes(q.k))) {
+        const [s0, s1] = it.s, [y0, yl, yr = yl] = it.y;
+        assert.ok(s0 >= 0 && s1 <= F.len && s1 > s0 && Math.min(yl, yr) > y0, `${h.name}: ${JSON.stringify(it)}`);
+        assert.ok(yl < top(s0 + 0.05) + 0.02 && yr < top(s1 - 0.05) + 0.02, `${h.name}: over the roof ${JSON.stringify(it)} ${top(s0 + 0.05).toFixed(2)} ${top(s1 - 0.05).toFixed(2)}`);
+      }
+    }
+  }
+});
+
+test('the log chalet\'s terrace: level over the meadow, the rink and the pool on it, winter and summer by turns', async () => {
+  const THREE = await import('three/webgpu'), { GARDEN, buildOberhoefjiGarden, inRing, rinkCorners } = await import('../js/oberhoefji-garden.js'), { surfaceHeight } = await import('../js/terrain.js'), { setSeason } = await import('../js/season.js');
+  for (const [x, z] of [...rinkCorners(), [GARDEN.pool.x, GARDEN.pool.z]]) {
+    assert.ok(inRing(GARDEN.ring, x, z) && !inRing(GARDEN.deck.ring, x, z), `${x}, ${z} off the terrace`);
+    assert.ok(groundHeight(x, z) < GARDEN.y, 'the meadow through the ice');
+    assert.equal(surfaceHeight(x, z), GARDEN.y);
+  }
+  const scene = new THREE.Scene(), { group, colliders } = buildOberhoefjiGarden(scene), [winter, summer] = group.children.slice(-2);
+  setSeason(true); assert.deepEqual([winter.visible, summer.visible], [true, false]);
+  setSeason(false); assert.deepEqual([winter.visible, summer.visible], [false, true]);
+  assert.equal(colliders.length, 3);
+  let n = 0;
+  group.traverse((o) => { if (o.isMesh) { n += o.geometry.attributes.position.count / 3; assert.ok(o.geometry.attributes.position.array.every(Number.isFinite) && o.geometry.attributes.normal.array.every(Number.isFinite)); } });
+  assert.ok(n < 5000, `${n} triangles`);
+});

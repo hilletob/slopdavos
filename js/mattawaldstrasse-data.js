@@ -20,6 +20,7 @@
 // boards on rubble feet. The buildings no photograph shows are built in that style, and each one's note says what is
 // guessed.
 import { lowerHouses } from './house-heights.js';
+import { withPhotos } from './oberhoefji-photo.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1784,6 +1785,7 @@ export const HOUSES = [
   }
 ];
 lowerHouses('mattawaldstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
+withPhotos(HOUSES); // (what the user's photographs show of them)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

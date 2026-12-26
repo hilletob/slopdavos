@@ -800,7 +800,6 @@ test('the fun, bar, sport and golf missions translate their HUDs, key bars and r
   says(FUN_TEXT.now('3:12'), 'now 3:12', 'jetzt 3:12');
   const { SPORT_TEXT } = sport, { NORDIC_TEXT } = await import('../js/missions-data-nordic.js');
   says(NORDIC_TEXT.finish({ place: 2, t: 142.34 }), 'Place 2 · 2:22.3', 'Rang 2 · 2:22.3');
-  says(NORDIC_TEXT.lap({ place: 3 }), 'Last lap · place 3', 'Letzte Runde · Rang 3');
   says(NORDIC_TEXT.verdict({ round: 'semi', place: 3, through: true, lucky: true }), 'Through as a lucky loser', 'Weiter als Lucky Loser');
   says(SPORT_TEXT.strokes(4), '4 strokes', '4 Schläge');
   says(sport.strokeName(9, 2), '9 strokes', '9 Schläge');

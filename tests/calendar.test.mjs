@@ -9,7 +9,7 @@ import { germanOf } from '../js/messages.js';
 const at = (day, h = 12, m = 0) => day * MINUTES_PER_DAY + h * 60 + m;
 
 test('the year in Davos: its events in the real order, each in its season, none two at once', () => {
-  assert.deepEqual(EVENTS.map((e) => e.id), ['tour', 'xtrails', 'schwinget', 'august', 'spengler', 'wef', 'closing']);
+  assert.deepEqual(EVENTS.map((e) => e.id), ['tour', 'xtrails', 'schwinget', 'august', 'wakeweeks', 'spengler', 'wef', 'closing']);
   let end = -1;
   for (const e of EVENTS) {
     assert.ok(e.day > end && e.day + e.days <= YEAR_DAYS, e.id);
@@ -31,7 +31,7 @@ test('the year in Davos: its events in the real order, each in its season, none 
 
 test('what stands in the town: put up the day before, taken down the day after, never instead of an event that is on', () => {
   assert.deepEqual(Array.from({ length: YEAR_DAYS }, (_, d) => { const p = eventPhase(at(d)); return p ? `${p.event.id} ${p.phase}` : ''; }),
-    ['', 'tour on', '', 'xtrails on', 'schwinget on', 'august on', '', '', 'spengler before', 'spengler on', 'spengler on', 'wef before', 'wef on', 'wef on', 'wef after', 'closing on']);
+    ['', 'tour on', '', 'xtrails on', 'schwinget on', 'august on', 'wakeweeks on', '', 'spengler before', 'spengler on', 'spengler on', 'wef before', 'wef on', 'wef on', 'wef after', 'closing on']);
   assert.equal(eventPhase(at(12)), eventPhase(at(12, 20)), 'one object: to be compared every frame');
 });
 
@@ -44,7 +44,7 @@ test('how long until an event, and which comes next', () => {
   assert.throws(() => nextEventDay('nothing', 0));
   let total = at(0, 9);
   const seen = [];
-  for (let i = 0; i < 8; i++) { const n = nextEvent(total); seen.push(n.event.id); assert.ok(n.total > total && eventOn(n.event.id, n.total) && dayOfYear(n.total) === n.event.day); total = n.total; }
+  for (let i = 0; i <= EVENTS.length; i++) { const n = nextEvent(total); seen.push(n.event.id); assert.ok(n.total > total && eventOn(n.event.id, n.total) && dayOfYear(n.total) === n.event.day); total = n.total; }
   assert.deepEqual(seen, [...EVENTS.map((e) => e.id), 'tour'], 'round the year, an event of two days once');
 });
 

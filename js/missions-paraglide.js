@@ -26,6 +26,7 @@ import { styleOnce } from './missions-blaulicht.js';
 import { ParagliderModel, seatPilot, hairTucked, RING } from './paraglider-model.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
+const HANDS_OFF = Object.freeze({});
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const touch = () => !!globalThis.document?.body?.classList.contains('touch-enabled');
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m))} m`);
@@ -345,10 +346,10 @@ const paraglider = {
   drive(run, dt, cm) {
     const p = cm.entities.person, f = run.state?.flight;
     if (!f || !live(run)) { p.speed = 0; return; }
-    const k = cm.keys;
+    const k = run.held ? HANDS_OFF : cm.keys; // (js/wef-airspace-world.js: somebody else is about to take the pilot)
     const flare = k.up ? 1 : 0;
     // (the brake lines: the controllers' eased stick, once a frame — a tap a gentle pull, held the full turn)
-    const steer = cm.turnInput ? cm.turnInput(dt) : (+k.left || 0) - (+k.right || 0);
+    const steer = run.held ? 0 : cm.turnInput ? cm.turnInput(dt) : (+k.left || 0) - (+k.right || 0);
     const input = { steer, accel: flare ? 0 : +k.forward || 0, brake: Math.max(+k.backward || 0, flare), go: !!(k.forward || k.up) };
     const before = f.phase;
     stepFlight(f, input, dt, groundHeight, flightThermals(run));

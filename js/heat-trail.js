@@ -22,7 +22,7 @@ const MAX_CELLS = 6000; // (kept while the network is away; the trail beyond is 
 const GROUP_OF = {
   walk: 0, climbing: 0, waterslide: 0,
   car: 1, bus: 1, bike: 1, cargobike: 1, quad: 1, 'snow-blower': 1, mower: 1, 'garbage-truck': 1, truck: 1, crane: 1,
-  skateboard: 1, toboggan: 1,
+  skateboard: 1, toboggan: 1, windsurf: 1, sailboat: 1, wakeboard: 1,
   ski: 2, snowboard: 2, 'xc-ski': 2, sledge: 2, snowshoe: 2, snowcat: 2, skates: 2,
   helicopter: 3, paraglider: 3,
   'train-driver': 4, 'train-passenger': 4, lift: 4

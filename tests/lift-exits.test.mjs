@@ -65,7 +65,7 @@ test('every T-bar takes whoever is on skis, pulls them up over the snow and lets
     }
     assert.ok(n.t > 60 && n.t < 900, `${line.name}: ${n.t.toFixed(0)} s`);
     assert.ok(far < 0.6, `${line.name}: a jump of ${far.toFixed(1)} m`);
-    assert.ok(Math.hypot(last.x - top.x, last.z - top.z) < 9, `${line.name}: set down where the bar lets go`);
+    assert.ok(Math.hypot(last.x - top.x, last.z - top.z) < 9, `${line.name}: set down where the bar lets go, ${Math.hypot(last.x - top.x, last.z - top.z).toFixed(1)}`);
     for (const s of [foot, top]) assert.ok(free(s.x, s.z, 0.5), `${line.name}: something stands at ${s.x.toFixed(0)}, ${s.z.toFixed(0)}`);
   }
 });

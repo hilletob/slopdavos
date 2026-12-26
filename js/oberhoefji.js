@@ -1,5 +1,7 @@
 import * as D from './oberhoefji-data.js';
 import { houseGroup } from './house-group.js';
+import { buildPhoto } from './oberhoefji-photo.js';
+import { buildOberhoefjiGarden } from './oberhoefji-garden.js';
 import { buildStore, paintStoreBoards, snowWallColliders } from './flueela-stores.js';
 
 export { HOUSES, BURIED } from './oberhoefji-data.js';
@@ -29,7 +31,7 @@ export { VIEWS } from './oberhoefji-data.js';
 
 const QUARTER = houseGroup(D, {
   name: 'Oberhoefji',
-  hand: { store: (B, house, skin) => { B.decals = skin.decals(); buildStore(B, house, D.wallOut); } },
+  hand: { store: (B, house, skin) => { B.decals = skin.decals(); buildStore(B, house, D.wallOut); }, photo: (B, house, skin) => buildPhoto(B, house, skin, D.wallOut) },
   atlas: { cells: D.ATLAS, size: D.ATLAS_SIZE, paint: paintStoreBoards, lazy: true },
   barriers: snowWallColliders
 });
@@ -41,5 +43,6 @@ export const { doorSill, outlineColliders } = QUARTER;
  * within 0.4 m of the walls); the house OpenStreetMap does not have returns its outline's walls.
  */
 export function buildOberhoefji(scene, options) {
-  return QUARTER.build(scene, options);
+  const quarter = QUARTER.build(scene, options);
+  return options?.streamer ? { ...quarter, colliders: [...quarter.colliders, ...buildOberhoefjiGarden(scene).colliders] } : quarter; // (the chalet's terrace: once, never streamed)
 }

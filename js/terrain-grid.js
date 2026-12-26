@@ -150,6 +150,44 @@ export function clearFine(grid, x0, x1, z0, z1) {
   return cleared;
 }
 
+/**
+ * Lowers the ground in the box to `limit(x, z)` where it lies higher (Infinity: as it is): the 8 m nodes and the fine level's
+ * vertices, each to its own limit. A vertex on the edge of a plain cell stays on that edge, so nothing cracks; the cells a wall
+ * cuts keep their shapes. Returns the number of points lowered.
+ */
+export function lowerGround(grid, x0, x1, z0, z1, limit) {
+  const { cols, rows, cell, minX, minZ, heights } = grid, f = grid.fine;
+  const i0 = Math.max(1, Math.ceil((x0 - minX) / cell)), i1 = Math.min(cols - 2, Math.floor((x1 - minX) / cell));
+  const j0 = Math.max(1, Math.ceil((z0 - minZ) / cell)), j1 = Math.min(rows - 2, Math.floor((z1 - minZ) / cell));
+  const R = f?.R || 1, V = R + 1, kept = [];
+  // (what the fine cells round the box's nodes stand at now)
+  if (f) for (let j = Math.max(0, j0 - 2); j <= Math.min(rows - 2, j1 + 1); j++) for (let i = Math.max(0, i0 - 2); i <= Math.min(cols - 2, i1 + 1); i++) {
+    const k = j * cols + i, o = fineSlot(grid, k);
+    if (o < 0 || cutOf(grid, k)) continue;
+    for (let b = 0; b <= R; b++) for (let a = 0; a <= R; a++) kept.push({ i, j, a, b, at: o + b * V + a, h: coarseAt(grid, i, j, a / R, b / R) + f.res[o + b * V + a] });
+  }
+  let n = 0;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const k = j * cols + i, top = limit(minX + i * cell, minZ + j * cell);
+    // (a node's own residual, where every cell round it is fine, goes with it)
+    const o = f ? fineSlot(grid, k) : -1, own = o >= 0 ? f.res[o] : 0;
+    if (heights[k] + own > top) { heights[k] = top - own; n++; }
+  }
+  const plain = (i, j) => i < 0 || j < 0 || fineSlot(grid, j * cols + i) < 0;
+  for (const q of kept) {
+    const { i, j, a, b } = q, di = a === 0 ? -1 : a === R ? 1 : 0, dj = b === 0 ? -1 : b === R ? 1 : 0;
+    if ((di && plain(i + di, j)) || (dj && plain(i, j + dj)) || (di && dj && plain(i + di, j + dj))) continue;
+    const top = limit(minX + (i + a / R) * cell, minZ + (j + b / R) * cell);
+    if (q.h > top) n++;
+    f.res[q.at] = Math.min(q.h, top) - coarseAt(grid, i, j, a / R, b / R);
+  }
+  return n;
+}
+function coarseAt({ cols, heights }, i, j, fu, fv) {
+  const k = j * cols + i, h00 = heights[k], h10 = heights[k + 1], h01 = heights[k + cols], h11 = heights[k + cols + 1];
+  return fu >= fv ? h00 + fu * (h10 - h00) + fv * (h11 - h10) : h00 + fv * (h01 - h00) + fu * (h11 - h01);
+}
+
 /** The fine level's residual at (fu, fv) in cell k (offset o), and its slopes per cell along u and v (into `out`) */
 function fineResidual(f, o, fu, fv, out, res = f.res) {
   const R = f.R, V = R + 1;

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
+import { snowLift } from './snow-surface.js';
 import { createRiderFigure, placeRiderFigure } from './winter-sports.js';
 import { parkFrame, parkSnow } from './snow-park-data.js';
 import { stepParkRider } from './snow-park-ride.js';
@@ -56,7 +57,7 @@ function riderFeature(kind) {
       s.track = buildTrack(run);
       // (in a snow park, js/snow-park-data.js: on its snow and over its rails)
       const park = s.park = run.def.park?.place || run.def.snowPark || null;
-      s.height = park ? (x, z) => parkGround(x, z) + parkSnow(x, z, park) : groundHeight;
+      s.height = park ? (x, z) => parkGround(x, z) + parkSnow(x, z, park) : (x, z) => groundHeight(x, z) + snowLift(x, z);
       if (run.def.course === 'slalom') buildSlalomCourse(run, run.def.createState());
       if (run.def.snowPark) s.balance = dockPanel(run, { rows: [BALANCE], hidden: true });
       if (run.def.snowPark) s.panel = missionPanel(run, { mult: false, stats: [{ id: 'best', label: msg('Best run', 'Bester Lauf') }] });

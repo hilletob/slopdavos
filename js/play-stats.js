@@ -23,7 +23,8 @@ export const TRAVEL_KINDS = {
   ski: 'Skis', snowboard: 'Snowboard', 'xc-ski': 'Cross-country skis', sledge: 'Sledge', toboggan: 'Summer toboggan',
   skates: 'Skates', skateboard: 'Skateboard', snowshoe: 'Snowshoes', paraglider: 'Paraglider', waterslide: 'Water slide',
   climbing: 'Rope park', crane: 'Crane', quad: 'Quad', 'snow-blower': 'Snow blower', mower: 'Ride-on mower',
-  'garbage-truck': 'Garbage truck', truck: 'Truck', 'fire-engine': 'Fire engine'
+  'garbage-truck': 'Garbage truck', truck: 'Truck', 'fire-engine': 'Fire engine',
+  windsurf: 'Windsurf board', sailboat: 'Sailing boat', wakeboard: 'Wakeboard'
 };
 
 /** What is counted beside the ways of travel (tally below), in the order it is listed: its label, and its `unit` ('m' metres of
@@ -46,7 +47,7 @@ const MISSION_TRAVEL = {
   'ski-slalom': 'ski', 'big-air': 'ski', slopestyle: 'ski', 'davos-nordic': 'xc-ski', 'horn-sledge-rinerhorn': 'sledge',
   'sommerrodelbahn-schatzalp': 'toboggan', 'speed-skating': 'skates', 'hockey-penalty': 'skates', 'seehofseeli-hockey': 'skates',
   'skate-bowl': 'skateboard', 'snowshoe-junkerboden': 'snowshoe', 'paraglider-rinerhorn': 'paraglider',
-  'waterslide-race': 'waterslide', 'seilpark-faerich': 'climbing', 'derby-crane': 'crane'
+  'waterslide-race': 'waterslide', 'seilpark-faerich': 'climbing', 'derby-crane': 'crane', 'wake-weeks': 'wakeboard'
 };
 const MODES = { person: 'walk', car: 'car', cyclist: 'bike', cargobike: 'cargobike', helicopter: 'helicopter', snowcat: 'snowcat' };
 
@@ -58,7 +59,7 @@ export function travelKind({ mode, passenger = false, body = null, mission = nul
   if (mode === 'lift') return 'lift';
   if (mode === 'rhb') return passenger ? 'train-passenger' : 'train-driver';
   if (mode === 'person' && gliding && !mission) return 'paraglider';
-  if (mode === 'person' && !mission && gear) return { ski: 'ski', board: 'snowboard', xc: 'xc-ski', sledge: 'sledge' }[gear] || 'walk';
+  if (mode === 'person' && !mission && gear) return { ski: 'ski', board: 'snowboard', xc: 'xc-ski', sledge: 'sledge', windsurf: 'windsurf', dinghy: 'sailboat', wakeboard: 'wakeboard' }[gear] || 'walk';
   if (mission?.vehicle && mode === 'car') return MISSION_VEHICLES[mission.vehicle] || 'car';
   if (mode === 'person' && mission) {
     if (rider === 'board') return 'snowboard';

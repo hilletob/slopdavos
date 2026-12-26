@@ -8,7 +8,7 @@ import { QUALITY, LIVE } from './quality.js';
 import { DressedCrowd, POSES, Poser, bakeFigure, between } from './mission-people.js';
 import { loadPersonModel } from './person-models.js';
 import { bodyOnPath, HALT_FOR, planAside, PLAN_EVERY, pathFrame } from './ski-avoid.js';
-import { deepSnowAt } from './missions-data-snow.js';
+import { layOnSnow, snowLift } from './snow-surface.js';
 import { Victim } from './ski-victim.js';
 import { onWay, riderClothes, waysOf } from './lift-exits.js';
 
@@ -40,7 +40,7 @@ const FAR = 1100; // none drawn beyond
 const SAMPLE = 25; // spawn points along the runs every SAMPLE m
 const CELL = 250;
 const G = 9.81;
-const ON_PISTE = 0.27; // m over the terrain: the piste is a ribbon 0.22 m over it, drawn a little towards the camera (js/ski-pistes.js)
+const ON_PISTE = 0.24; // m over the terrain: the piste is a ribbon 0.22 m over it, drawn a little towards the camera (js/ski-pistes.js)
 
 // --- Figures ----------------------------------------------------------------------------------------------------------
 // Local frame: +z forward (the direction of travel), +y up, +x left; the feet at y = 0.
@@ -346,7 +346,9 @@ class DressedRiders {
       poser.strike(boarderPose(a, -a.lean * g, g), a.x, a.y, a.z, _q);
     } else {
       _q.setFromRotationMatrix(_m.makeBasis(bx, by, bz));
-      poser.strike(a.rise > 0 ? between(skierPose(a), POSES.tuck, a.rise) : skierPose(a), a.x, a.y, a.z, _q); // (up from the chair)
+      const pose = skierPose(a);
+      if (a.skew) for (const f of pose.feet) f[1] += f[0] * a.skew;
+      poser.strike(a.rise > 0 ? between(pose, POSES.tuck, a.rise) : pose, a.x, a.y, a.z, _q); // (up from the chair)
     }
     return crowd.add(poser.rig, this.clothes(a));
   }
@@ -371,6 +373,8 @@ export const clockJumped = (was, out, dt) => Math.abs(out - was) > Math.max(0.00
 export function buildWinterSports(scene) {
   let built = null;
   const snowFloor = (x, z) => { const g = groundHeight(x, z), b = built ? built(x, z) : NaN; return b > g ? b : g; };
+  // (the snow as it is drawn, js/snow-surface.js; the run's ribbon a little towards the camera)
+  const SEAT = ON_PISTE - 0.22, onSnow = (x, z) => snowFloor(x, z) + snowLift(x, z) + SEAT, lay = {};
   const group = new THREE.Group();
   group.name = 'Skiers & snowboarders';
   group.userData.terrain = 'absolute';
@@ -427,7 +431,7 @@ export function buildWinterSports(scene) {
       way: null, d: 0, side: 0, lot: 0, stay: 0, ease: 1, rise: 0, // from the lift to the run: the way, m along it, m beside it off the chair, where they gather; the swing's share as they set off
       aside: 0, asideTo: 0, asideV: 0, asideA: 0, v: 0, pace: 1, planT: i * 0.017, // giving way: m right of its line, the speed now
       ...lookOf(i), lean: 0, dressed: false,
-      x: 0, y: 0, z: 0, basis: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], crouch: 1, plant: 0, fx: 0, fy: 0, fz: 1
+      x: 0, y: 0, z: 0, basis: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], crouch: 1, skew: 0, plant: 0, fx: 0, fy: 0, fz: 1
     });
   }
 
@@ -472,7 +476,7 @@ export function buildWinterSports(scene) {
     a.speed = Math.min(9, Math.max(2.5, (a.wave / (Math.PI * 2)) * Math.sqrt(accel / amp)));
   };
   const tmp = {}, m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3();
-  const UP = new THREE.Vector3(0, 1, 0), Yc = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0), Yc = new THREE.Vector3(), Xc = new THREE.Vector3();
   let lastCam = null, populated = 0, dressed = null, wasOut = 1;
   const stats = { active: 0, dressed: 0, near: 0, far: 0, runs: runs.length };
 
@@ -601,6 +605,7 @@ export function buildWinterSports(scene) {
     X.crossVectors(UP, Z).normalize();
     Y.crossVectors(Z, X).addScaledVector(X, a.lean).normalize();
     X.crossVectors(Y, Z).normalize();
+    a.skew = 0;
     a.basis[0].copy(X); a.basis[1].copy(Y); a.basis[2].copy(Z);
     a.crouch = a.board ? 0.97 : 0.95; a.plant = 0;
     a.fx = hx; a.fz = hz; a.fy = grade;
@@ -643,7 +648,7 @@ export function buildWinterSports(scene) {
       pace(a);
       if (!step(a, 0, depth + 1)) return false;
       // (gliding over from where the rider was: the offset fades out over the next seconds)
-      a.ox += fromX - a.x; a.oz += fromZ - a.z; a.x = fromX; a.z = fromZ; a.y = snowFloor(fromX, fromZ) + ON_PISTE;
+      a.ox += fromX - a.x; a.oz += fromZ - a.z; a.x = fromX; a.z = fromZ; a.y = onSnow(fromX, fromZ);
       return true;
     }
     const decay = Math.exp(-dt * 0.7);
@@ -667,9 +672,11 @@ export function buildWinterSports(scene) {
     let hx = tmp.tx + rx * du, hz = tmp.tz + rz * du;
     const hl = Math.hypot(hx, hz) || 1;
     hx /= hl; hz /= hl;
-    a.y = snowFloor(a.x, a.z) + ON_PISTE - 0.21 * Math.max(0, Math.min(1, Math.abs(u) - a.p.half));
     // Pitched with the slope along the heading, leaning into the turn (the lateral acceleration against gravity)
-    const grade = snowFloor(a.x + hx, a.z + hz) - snowFloor(a.x, a.z);
+    // (the skis on the snow under their tips and tails, not on the slope of the metre ahead of them)
+    layOnSnow(onSnow, a.x, a.z, hx, hz, 0.7, lay);
+    const grade = lay.pitch;
+    a.y = lay.y;
     Z.set(hx, grade, hz).normalize();
     X.crossVectors(UP, Z).normalize(); // left
     Y.crossVectors(Z, X);
@@ -678,6 +685,10 @@ export function buildWinterSports(scene) {
     Y.addScaledVector(P.set(rx, 0, rz), lean).normalize();
     X.crossVectors(Y, Z).normalize();
     Z.crossVectors(X, Y);
+    // (across the slope the lower ski stands lower: the figure's feet along the snow, upright all the same (`skew`: up per metre to its left); of its
+    // lean the edges keep a part)
+    const across = (onSnow(a.x + hz * 0.3, a.z - hx * 0.3) - onSnow(a.x - hz * 0.3, a.z + hx * 0.3)) / 0.6, side = X.x * hz - X.z * hx;
+    a.skew = (across * side - X.y) * 0.75;
     a.basis[0].copy(X); a.basis[1].copy(Y); a.basis[2].copy(Z);
     a.lean = lean * (rx * hz - rz * hx); // (+ to the rider's left, which is (hz, -hx))
     a.crouch = 1 - Math.min(0.14, Math.abs(lean) * 0.2) - (a.board ? 0.03 : 0.05);
@@ -691,7 +702,7 @@ export function buildWinterSports(scene) {
 
   function write(mesh, slot, a, kind = a.board ? 1 : 0) {
     const [bx, by, bz] = a.basis;
-    m4.makeBasis(bx, Yc.copy(by).multiplyScalar(a.crouch), bz).setPosition(P.set(a.x, a.y, a.z));
+    m4.makeBasis(a.skew ? Xc.copy(bx).setY(bx.y + a.skew) : bx, Yc.copy(by).multiplyScalar(a.crouch), bz).setPosition(P.set(a.x, a.y, a.z));
     mesh.setMatrixAt(slot, m4);
     const g = mesh.geometry.attributes;
     g.aLook.array.set([a.jacket, a.pants, a.accent, kind], slot * 4);
@@ -700,7 +711,7 @@ export function buildWinterSports(scene) {
 
   // --- Robbed of their skis or board (js/ski-theft.js) ---------------------------------------------------------------------
   const onFoot = []; // { look (the rider's), victim }
-  const snowAt = (x, z) => groundHeight(x, z) + 0.04 + (ON_PISTE - 0.04) * (1 - deepSnowAt(x, z));
+  const snowAt = (x, z) => groundHeight(x, z) + snowLift(x, z) + SEAT;
   function walkers(dt, cam, bodies) {
     for (let i = onFoot.length - 1; i >= 0; i--) {
       const { victim: w } = onFoot[i];
