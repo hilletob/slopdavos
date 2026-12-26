@@ -266,3 +266,13 @@ test('a clip loses the silence at its ends and comes out as loud as the others',
   assert.ok(t.gain > 2 && t.gain * 0.05 <= 0.9);
   assert.ok(Number.isFinite(trim(new Float32Array(100), 32000).gain));
 });
+
+test('a recorded line is heard to its end, the browser\'s voice is given up on when it never reports back', () => {
+  for (const [how, heard] of [['recorded', true], [true, false]]) {
+    let stopped = false;
+    const a = new Announcer({ gong() {}, speak: () => how, stop: () => { stopped = true; } });
+    a.say({ text: 'Goal, assist', rank: 3, after: 0, stale: 3 });
+    for (let t = 0; t < 15; t += 0.02) a.tick(0.02);
+    assert.equal(stopped, !heard); assert.equal(a.talking, heard);
+  }
+});

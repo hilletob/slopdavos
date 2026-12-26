@@ -224,9 +224,9 @@ export function speakerLine(e, g, man) {
   }
 }
 
-const GONG_S = 0.95, PAUSE_S = 0.5;
+const GONG_S = 0.95, PAUSE_S = 0.5, RECORDED_S = 30; // (s: no line is longer)
 /** One line after the other: a gong, then the voice. What ranks higher cuts the line that runs; an equal one waits its turn,
- *  one lower waits too, until it is `stale`. port: { gong(), speak(line) → does he?, stop() }; ended() when the voice is through */
+ *  one lower waits too, until it is `stale`. port: { gong(), speak(line) → does he? ('recorded': he takes his time), stop() }; ended() when the voice is through */
 export class Announcer {
   constructor(port) { this.port = port; this.clear(); }
   /** From the gong to the last word */
@@ -247,9 +247,9 @@ export class Announcer {
     }
     this.t += dt;
     if (this.stage === 'wait' && this.t >= this.line.after) { this.stage = 'gong'; this.t = 0; this.port.gong(); }
-    else if (this.stage === 'gong' && this.t >= GONG_S) { this.stage = 'voice'; this.t = 0; if (!this.port.speak(this.line)) this.ended(); }
+    else if (this.stage === 'gong' && this.t >= GONG_S) { this.stage = 'voice'; this.t = 0; const how = this.port.speak(this.line); this.limit = how === 'recorded' ? RECORDED_S : 3 + this.line.text.length / 9; if (!how) this.ended(); }
     // (a browser that never says that it is through)
-    else if (this.stage === 'voice' && this.t > 3 + this.line.text.length / 9) { this.port.stop(); this.ended(); }
+    else if (this.stage === 'voice' && this.t > this.limit) { this.port.stop(); this.ended(); }
   }
   ended() { if (this.stage !== 'voice') return; this.line = null; this.stage = ''; this.t = 0; }
   clear() { if (this.stage === 'voice') this.port.stop(); this.line = this.next = null; this.stage = ''; this.t = this.waited = 0; }
@@ -303,7 +303,7 @@ export class RinkAtmosphere {
     // (recordings where there are any, js/rink-lines.js; the browser's voice for the rest)
     this.clips = ClipVoice ? new ClipVoice({ sound: this.sound, lang, done: () => this.speaker.ended() }) : null;
     this.speaker = new Announcer({
-      gong: () => this.sound.gong(), speak: (line) => !!this.clips?.speak(line) || this.voice.speak(line), stop: () => { this.clips?.stop(); this.voice.stop(); }
+      gong: () => this.sound.gong(), speak: (line) => (this.clips?.speak(line) ? 'recorded' : this.voice.speak(line)), stop: () => { this.clips?.stop(); this.voice.stop(); }
     });
     // (the sound switched off, the page left, the game paused: all of them stop the context, and no frame may come any more)
     this.hold = () => { if (!run.audio?.live) this.speaker.clear(); };

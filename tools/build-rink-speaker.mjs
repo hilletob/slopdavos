@@ -5,7 +5,7 @@
 //   node tools/build-rink-speaker.mjs --dry            what would be spoken, and about what it costs
 //   node tools/build-rink-speaker.mjs --try            three lines by three voices into the system's temporary folder, to listen to
 //   node tools/build-rink-speaker.mjs                  what is missing or whose text has changed (German)
-//   options: --lang de,en   --voice reto   --dialect graubuenden | zurich | hochdeutsch …   --only goal-19,welcome   --all (everything anew)
+//   options: --lang de,en   --voice felix   --dialect graubuenden | zurich | hochdeutsch …   --only goal-19,welcome   --all (everything anew)
 //
 // The key is read from .env.local (SUISSE_SPEECH_KEY=sv_…, never committed) or the environment and only sent to
 // api.suisse-speech.ch. A sandbox key (sv_test_…) gives test tones: with --try only.
@@ -20,7 +20,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), A
 const args = process.argv.slice(2), has = (k) => args.includes(`--${k}`), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 const trying = has('try'), langs = opt('lang', 'de').split(','), only = opt('only', trying ? 'welcome,goal-19,hcd-3' : '').split(',').filter(Boolean);
 const HOME = path.join(ROOT, 'assets/sounds/speaker'), OUT = trying ? path.join(os.tmpdir(), 'davos-speaker') : HOME;
-const voices = opt('voice', trying ? 'reto,felix,lukas' : 'reto').split(','), voice = trying ? null : voices[0], dialect = opt('dialect', 'graubuenden');
+const voices = opt('voice', trying ? 'reto,felix,lukas' : 'felix').split(','), voice = trying ? null : voices[0], dialect = opt('dialect', 'graubuenden');
 const STYLE = {
   '': 'Stadionspeaker an einem Eishockeymatch: klar, laut und deutlich, sachlich, zügig',
   glad: 'Stadionspeaker an einem Eishockeymatch nach einem Tor der eigenen Mannschaft: begeistert, laut, mitreissend, der Name langgezogen gerufen',
