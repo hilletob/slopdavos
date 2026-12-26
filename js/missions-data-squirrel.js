@@ -39,11 +39,11 @@ export const SQ = {
   dog: { first: 48, every: 62, from: 34, speed: 1.35, scare: 9.5, ask: [11, 32], waitS: 13 },
   points: { near: 35, far: 10, friend: 260, again: 90, asked: 40, all: 400 }
 };
-/** The six: the coat, how brave, the tree it lives in */
+/** The six: the coat (js/squirrel.js COATS: from fox red to near black, no two alike), how brave, the tree it lives in */
 export const SQUIRRELS = [
   { name: 'Füchsli', coat: 'red', brave: 1.25, tree: { x: 1948.6, z: -2539 } }, { name: 'Kohle', coat: 'black', brave: 1.0, tree: { x: 1964.4, z: -2538.4 } },
   { name: 'Haselmus', coat: 'brown', brave: 1.1, tree: { x: 1967.6, z: -2549.6 } }, { name: 'Zapfen', coat: 'dark', brave: 0.9, tree: { x: 1952.2, z: -2561.4 } },
-  { name: 'Rüebli', coat: 'red', brave: 0.85, tree: { x: 1946.8, z: -2551.6 } }, { name: 'Schatten', coat: 'black', brave: 0.78, tree: { x: 1968.8, z: -2561 } }
+  { name: 'Rüebli', coat: 'carrot', brave: 0.85, tree: { x: 1946.8, z: -2551.6 } }, { name: 'Schatten', coat: 'umber', brave: 0.78, tree: { x: 1968.8, z: -2561 } }
 ];
 
 export function createSquirrels(seed = Math.floor(Math.random() * 1e9)) {

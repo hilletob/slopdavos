@@ -21,6 +21,7 @@ import { msg } from './messages.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (k) => k * k * (3 - 2 * k), hash = (n) => { const v = Math.sin(n * 91.7) * 43758.5453; return v - Math.floor(v); };
 // (the ground as it is drawn and walked on: a hand's breadth over the survey, js/controllers.js getGroundHeight)
 const surfaceHeight = (x, z) => survey(x, z) + 0.09;
+const grass = (x, z) => survey(x, z) + 0.01; // (what is a hand high itself stands on the grass, not on that hand's breadth)
 const UP = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _a = new THREE.Vector3();
 const BIGGER = 1.75; // (than life: they are seen from ten metres off)
 const OFFER = { ...between(POSES.kneel, POSES.tend, 0.15), hands: [[0.17, 0.44, 0.27], [-0.1, 0.27, 0.62]] };
@@ -38,6 +39,8 @@ function buildLarches(run) {
   mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'Larches'; run.group.add(mesh);
   return mesh;
 }
+/** Where a claw finds the bark of a dead larch, h m up (buildLarches' trunk, a little lower than drawn there) */
+const larchAt = (h) => { const k = Math.min(1, (h + 0.3) / 7.8); return 0.12 + 0.12 * (1 - k) + 0.09 * Math.exp(-k * 22); };
 /** The arc on the ground between two distances, in a sector of the look, and the spot where the nut would fall */
 function buildArc(run) {
   const N = 22, pos = new Float32Array((N + 1) * 6), idx = []; for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
@@ -53,7 +56,7 @@ function homes(list) {
   return list.filter((s) => {
     const q = near.filter((o) => !taken.has(o) && Math.hypot(o.x - s.tree.x, o.z - s.tree.z) < 7).sort((a, b) => Math.hypot(a.x - s.tree.x, a.z - s.tree.z) - Math.hypot(b.x - s.tree.x, b.z - s.tree.z))[0];
     if (!q) return true;
-    taken.add(q); s.tree = { x: q.x, z: q.z }; s.x = q.x; s.z = q.z; return false;
+    taken.add(q); s.tree = { x: q.x, z: q.z, girth: 0.12 + 0.18 * Math.min(1.2, q.scale) }; s.x = q.x; s.z = q.z; return false;
   });
 }
 const offPath = (q) => { let d = 1e9; for (let s = 0; s < 125; s += 1) { const p = alongPath(s, _path); d = Math.min(d, Math.hypot(p.x - q.x, p.z - q.z)); } return d; };
@@ -86,7 +89,7 @@ const squirrels = {
     const w = run.work, g = run.state.game = createSquirrels(run.state.game.seed);
     squirrels.hold(run, false);
     for (const o of w.list) { o.model.group.removeFromParent(); o.model.group.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); }
-    w.list = g.list.map((s) => { const model = createSquirrel(s.coat); model.group.scale.setScalar(BIGGER); model.group.rotation.order = 'YXZ'; model.group.visible = false; run.group.add(model.group); return { s, model, face: 0 }; });
+    w.list = g.list.map((s) => { const model = createSquirrel(s.coat); model.group.scale.setScalar(BIGGER); model.group.rotation.order = 'YXZ'; model.group.visible = false; run.group.add(model.group); return { s, model, face: 0, near: 0, tilt: 0 }; });
     const bare = homes(g.list); w.larches.count = bare.length;
     bare.forEach((s, i) => w.larches.setMatrixAt(i, _m.compose(_p.set(s.tree.x, surfaceHeight(s.tree.x, s.tree.z), s.tree.z), _q.setFromAxisAngle(UP, i * 1.3), _a.set(1, 0.82 + 0.06 * i, 1)))); w.larches.instanceMatrix.needsUpdate = true;
     w.view = w.kneel = w.fling = 0; w.badges.hide(); w.bar.hide(); w.hud.clear(); w.hud.root.hidden = false; w.walker.shown = false; w.dog.group.visible = w.leash.visible = false; w.placed = false;
@@ -117,7 +120,9 @@ const squirrels = {
     _q.setFromAxisAngle(UP, p.heading); const s = Math.sin(p.heading), c = Math.cos(p.heading);
     if (w.kneel > 0) {
       const o = g.hand ? clamp(g.hand.x, -1, 1) : 0; w.off = (w.off || 0) + (o - (w.off || 0)) * Math.min(1, dt * 14);
-      const side = w.off * 0.13, hy = y + 0.27 + 0.02 * Math.abs(w.off); w.palm.set(x + s * (0.64 - side) - c * 0.06, hy, z + c * (0.64 - side) + s * 0.06); // (to the right on the picture is back towards oneself)
+      const eats = g.hand?.who?.state === 'take' ? g.hand.who : null; w.low = (w.low || 0) + ((eats ? clamp(y + 0.27 - grass(eats.x, eats.z) - 0.35, 0, 0.32) : 0) - (w.low || 0)) * Math.min(1, dt * 7); // (down to the one that stretches up for the nut)
+      const side = w.off * 0.13, hy = y + 0.27 + 0.02 * Math.abs(w.off) - w.low;
+      w.palm.set(x + s * (0.64 - side) - c * 0.06, hy, z + c * (0.64 - side) + s * 0.06); // (to the right on the picture is back towards oneself)
       P.strike(OFFER, x, y, z, _q, { k: ease(w.kneel) }); P.reach(1, w.palm, _a.set(-c * 0.5, -0.5, s * 0.5), ease(w.kneel)); Figure.prototype.palm.call(P, 1, w.palm);
     } else if (g.charge >= 0 || w.fling > 0) {
       const f = g.charge >= 0 ? 0 : 1 - w.fling, k = g.charge >= 0 ? 1 : ease(w.fling), up = g.charge >= 0 ? 1.15 + 0.2 * g.charge : 1.35, ahead = -0.12 + 0.72 * f;
@@ -158,14 +163,16 @@ const squirrels = {
     for (const o of w.list) {
       const s = o.s, G = o.model.group, trunk = s.h > 0.02 && ['down', 'climb', 'tree'].includes(s.state);
       G.visible = s.state !== 'tree';
-      if (trunk) { const a = Math.atan2(px - s.tree.x, pz - s.tree.z) + 0.5 * Math.sin(s.i * 2 + s.h * 1.4), r = 0.3; G.position.set(s.tree.x + Math.sin(a) * r, surfaceHeight(s.tree.x, s.tree.z) + s.h, s.tree.z + Math.cos(a) * r); const up = s.state === 'climb'; G.rotation.set(up ? -Math.PI / 2 : Math.PI / 2, up ? a + Math.PI : a, 0); if (G.visible) o.model.pose(dt, { run: 1.6, far: true }); continue; }
+      if (trunk) { const a = Math.atan2(px - s.tree.x, pz - s.tree.z) + 0.5 * Math.sin(s.i * 2 + s.h * 1.4), r = s.tree.girth ?? larchAt(s.h); G.position.set(s.tree.x + Math.sin(a) * r, grass(s.tree.x, s.tree.z) + s.h, s.tree.z + Math.cos(a) * r); const up = s.state === 'climb'; G.rotation.set(up ? -Math.PI / 2 : Math.PI / 2, up ? a + Math.PI : a, 0); if (G.visible) o.model.pose(dt, { run: 1.6, climb: up ? 1 : -1, far: G.position.distanceTo(cam.position) > 9 }); continue; }
       o.face += wrapPi(s.heading - o.face) * Math.min(1, dt * 12);
-      const dx = Math.sin(o.face), dz = Math.cos(o.face), pitch = Math.atan2(surfaceHeight(s.x - dx * 0.2, s.z - dz * 0.2) - surfaceHeight(s.x + dx * 0.2, s.z + dz * 0.2), 0.4), still = s.state === 'come' && s.look;
-      G.position.set(s.x, surfaceHeight(s.x, s.z), s.z); G.rotation.set(clamp(pitch, -0.7, 0.7), o.face, 0);
-      o.model.pose(dt, { run: s.speed, sit: s.state === 'eat' || s.state === 'take' ? 1 : still ? 0.7 : s.speed < 0.1 ? (Math.sin(w.t * 0.8 + s.i) > 0.2 ? 0.95 : 0.15) : 0, nut: s.state === 'eat', flick: still || (s.state === 'about' && Math.sin(w.t * 1.1 + s.i * 2) > 0.75), still, far: G.position.distanceTo(cam.position) > 9 });
+      const dx = Math.sin(o.face), dz = Math.cos(o.face), pitch = Math.atan2(surfaceHeight(s.x - dx * 0.2, s.z - dz * 0.2) - surfaceHeight(s.x + dx * 0.2, s.z + dz * 0.2), 0.4), still = s.state === 'come' && s.look, takes = s.state === 'take', sit = s.state === 'eat' || takes ? 1 : still ? 0.7 : s.speed < 0.1 ? (Math.sin(w.t * 0.8 + s.i) > 0.2 ? 0.95 : 0.15) : 0, has = s.state === 'eat' || (takes && s.t < SQ.hand.takeS * 0.45);
+      o.tilt += (clamp(pitch, -0.7, 0.7) * (1 - 0.7 * sit) - o.tilt) * Math.min(1, dt * 9); // (hunched up it holds itself straight on a slope)
+      o.near += ((takes ? 0.1 : 0) - o.near) * Math.min(1, dt * 9); // (right up to the hand)
+      const x = s.x + dx * o.near, z = s.z + dz * o.near; G.position.set(x, grass(x, z), z); G.rotation.set(o.tilt, o.face, 0);
+      o.model.pose(dt, { run: takes || s.state === 'eat' ? 0 : s.speed, sit, nut: has, reach: takes && !has, flick: still || (s.state === 'about' && Math.sin(w.t * 1.1 + s.i * 2) > 0.75), still, far: G.position.distanceTo(cam.position) > 9 });
     }
     // the nuts in the air and on the ground
-    w.nuts.forEach((m, i) => { const n = g.lying[i]; m.visible = !!n; if (!n) return; const f = clamp(1 - n.fly / SQ.flyS, 0, 1), x = n.fromX + (n.x - n.fromX) * f, z = n.fromZ + (n.z - n.fromZ) * f, y0 = surfaceHeight(n.fromX, n.fromZ) + 1.35, y1 = surfaceHeight(n.x, n.z) + 0.035; m.position.set(x, y0 + (y1 - y0) * f + Math.sin(f * Math.PI) * (0.5 + n.d * 0.09), z); m.rotation.x = f * 9; });
+    w.nuts.forEach((m, i) => { const n = g.lying[i]; m.visible = !!n; if (!n) return; const f = clamp(1 - n.fly / SQ.flyS, 0, 1), x = n.fromX + (n.x - n.fromX) * f, z = n.fromZ + (n.z - n.fromZ) * f, y0 = surfaceHeight(n.fromX, n.fromZ) + 1.35, y1 = grass(n.x, n.z) + 0.035; m.position.set(x, y0 + (y1 - y0) * f + Math.sin(f * Math.PI) * (0.5 + n.d * 0.09), z); m.rotation.x = f * 9; });
     w.inHand.visible = w.kneel > 0.4 && !g.list.some((s) => s.state === 'take' && s.t < SQ.hand.takeS * 0.45); w.inHand.position.copy(w.palm).add(_p.set(Math.sin(p.heading) * 0.045, -0.012, Math.cos(p.heading) * 0.045)); // (between the fingertips)
     // the arc and the falling spot
     const s = w.pick, me = { x: px, z: pz }, showing = live(run) && !g.hand && s && s.state === 'about', yaw = s ? Math.atan2(s.x - px, s.z - pz) : p.heading;
