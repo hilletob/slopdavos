@@ -453,7 +453,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     // (two lanes from ~9 m), two-way ones a lane each way (two each way from 17 m). Wide or named avenues are major.
     const MAJOR = /\bAVE\b|AVENUE|BROADWAY|BOWERY|BLVD|PARK ROW/;
     function lanesOf(l) {
-      const w = l.w > 3 ? l.w : MAJOR.test(l.name) ? 18 : 9.1;
+      const w = l.w > 0 ? l.w : MAJOR.test(l.name) ? 18 : 9.1;
       const half = w / 2;
       const axis = w >= 14.5 || l.lanes >= 3 || MAJOR.test(l.name) ? 'ave' : 'st';
       // A one-way street the buses also drive against (the Promenade, the Talstrasse): the cars keep to their lane right of
@@ -466,7 +466,10 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
         const lanes = laneOffsets(half) || [0];
         return { half, axis, fwd: l.dir > 0 ? lanes : [], back: l.dir < 0 ? lanes : [] };
       }
-      const each = half >= 8.5 ? [1.8, 5.4] : [1.8];
+      // (on a road under 5.5 m the lanes move in with its edges, to 1.3 m: on the 3.5 m of an alp road the outer wheels
+      // run on its verge. Nearer the middle, cars meeting would brush, and the lane from Wiesen station stands in the
+      // Landwasserstrasse's way at their junction: the road there and all of Jenisberg would lose their traffic)
+      const each = half >= 8.5 ? [1.8, 5.4] : [Math.min(1.8, Math.max(1.3, half - 0.95))];
       return { half, axis, fwd: each, back: each };
     }
     for (const l of links) {

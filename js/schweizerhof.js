@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -343,5 +344,5 @@ export function buildSchweizerhof(scene) {
     if (!p.collide) continue;
     p.ring.forEach((a, i) => { const b = p.ring[(i + 1) % p.ring.length]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.05) wall(a, b, S.base, p.top); });
   }
-  return { group: root, colliders };
+  return settled('schweizerhof', { group: root, colliders });
 }

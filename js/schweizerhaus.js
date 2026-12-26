@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, fract, mix, smoothstep, step, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -578,7 +579,7 @@ export function buildSchweizerhaus(scene) {
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders: postColliders() };
+  return settled('schweizerhaus', { group: root, colliders: postColliders() });
 }
 
 /** The arcade's posts for the player: thin boxes from under the ground up to the balcony */

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { MEIERHOF, columns, entranceAt, frontFrame, gableHalf, gableSpan, groundOutlines, onWall, outwardRing, part, partAt, pointInRing, ridge, ringArea2, wallFrame } from '../js/meierhof-data.js';
 import { KITCHENS } from '../js/missions-data-bio.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const onGrid = (y) => Math.abs((y - MEIERHOF.foot) / MEIERHOF.storey - Math.round((y - MEIERHOF.foot) / MEIERHOF.storey)) < 1e-9;
 /** The distance from a point to a ring's walls */
 function toWalls(ring, x, z) {

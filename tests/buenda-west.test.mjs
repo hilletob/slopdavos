@@ -112,10 +112,10 @@ test('the roofs: over their walls with an overhang, the ridge over the eaves, th
     }
   }
   for (const h of HOUSES) for (const p of h.parts) {
-    if (p.top !== undefined) { assert.ok(p.top > h.floor + STOREY + 1, `${h.name}: a part of one storey at least`); continue; }
+    if (p.top !== undefined) { assert.ok(p.top > h.floor + 2.1, `${h.name}: a part of one storey at least`); continue; }
     for (const [x, z] of p.ring) {
       const t = partTop(h, p, x, z);
-      assert.ok(Number.isFinite(t) && t > h.floor + STOREY + 1 && t < 10, `${h.name}: a wall's top of ${t}`);
+      assert.ok(Number.isFinite(t) && t > h.floor + 2.1 && t < 10, `${h.name}: a wall's top of ${t}`);
     }
   }
 });

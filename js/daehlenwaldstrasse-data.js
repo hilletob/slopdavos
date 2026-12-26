@@ -16,6 +16,7 @@
 // sure). The quarter: Walser farmhouses (a whitewashed stone ground floor under dark weathered logs), chalets of white or
 // greige render under timber top storeys, houses of flats of the 1950s–2000s, garages, and on the Drusatscha silver-grey log
 // huts and barns on rubble feet. Every building is built in that style, and each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1744,6 +1745,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('daehlenwaldstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, attribute, float, floor, fract, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { addLevelArea, funicularEnclosedAt, groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -488,7 +489,7 @@ export function buildHoehenweg(scene) {
   scene.add(root);
   scene.add(buildSnowFences()); // (the three snow fences west of the track below the station: js/snow-fences.js)
   addLevelArea(deckRing().flat(), DECK);
-  return { group: root, colliders: ownColliders() };
+  return settled('hoehenweg', { group: root, colliders: ownColliders() });
 }
 
 export { inBox };

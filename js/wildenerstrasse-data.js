@@ -19,6 +19,7 @@
 // attics and green shutters on the Färbistrasse and the Untere Albertistrasse, blocks of flats of the 1960s–2010s under
 // flat roofs with balcony bands along the Wildenerstrasse and the Ducanstrasse (two of them clad anew in boards), the
 // hospital's staff houses on the Spitalweg, chalets on the Obere Hofstrasse and the Maienstrasse, a farm up the Bolgenstrasse.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1323,6 +1324,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('wildenerstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

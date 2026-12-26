@@ -17,6 +17,7 @@
 // The quarter: chalets of white render under dark gabled roofs with logs or boards on their top storeys up the steep
 // Edenstrasse and Oberwiesstrasse, small flat-roofed blocks of the 1950s–90s in pale render stepping down the slope, the
 // white new houses of 2006–2014 with dark frames, the old houses of about 1900 on the Obere Strasse under slate roofs.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1302,6 +1303,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('anemonenweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

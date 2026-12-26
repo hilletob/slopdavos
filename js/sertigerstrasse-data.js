@@ -18,6 +18,7 @@
 // their notes name the pictures, authors, licences and years, and their roofs' heights are swissSURFACE3D's (swissBUILDINGS3D
 // counts the cellars). No photograph found shows the others (Mapillary has none out here): their looks are guessed after the
 // valley's farms, barns and alp huts, as each house's note says.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1681,6 +1682,7 @@ export const HOUSES = [
     chimneys: [[1647.46, 7735.91, 308.32]]
   }
 ];
+lowerHouses('sertigerstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

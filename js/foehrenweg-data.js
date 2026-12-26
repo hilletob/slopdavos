@@ -17,6 +17,7 @@
 // quarter: double houses of the 1940s in pale render with green shutters under dark roofs, chalets of the 1970s with larch on
 // their upper storeys, older flat-roofed houses of the Casannastrasse, stables in the meadows by the Mattastrasse. Most
 // buildings are built in that style, and each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1512,6 +1513,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('foehrenweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

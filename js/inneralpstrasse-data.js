@@ -13,6 +13,7 @@
 // in the world frame (y = m a.s.l. − 1558, js/davos-frame.js; x east, z south). Names, years and storeys from the Swiss
 // building register.
 
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1497,6 +1498,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('inneralpstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

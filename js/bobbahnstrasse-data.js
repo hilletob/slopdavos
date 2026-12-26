@@ -19,6 +19,7 @@
 // 1950s–80s along the Bobbahnstrasse and the Richtstattweg with dark timber top storeys, small blocks of flats with
 // balconies to the valley, garages. Left out: the shed over the Schatzalpbahn's track below its valley station
 // (w1529973407, Obere Strasse 49a), whose volume js/bergbahnen.js carves for the funicular's hall: it stays streamed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1040,6 +1041,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('bobbahnstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

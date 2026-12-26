@@ -26,8 +26,8 @@ import { orthophotoIndex, orthophotoAt, orthophotoCovers, orthophotoTexture, set
 // Each tile gets an exact local affine map (the Jacobian of the rigorous ECEF -> LV95 transformation at its centre: a
 // tile spans ~100 m, so the residual is far below a millimetre). Heights come out above the Bessel ellipsoid; the batch
 // table's surveyed roof tops (DACH_MAX, metres a.s.l.) calibrate each tile to orthometric heights without a geoid model.
-// Older captures (all of Davos, 2014) carry neither DACH_MAX nor GELAENDEPUNKT: there each building's floor (drawn at
-// the lowest ground around it) is set onto the lowest point of our terrain under it instead (median over the tile), and
+// Older captures (all of Davos, 2014) carry neither DACH_MAX nor GELAENDEPUNKT: there each building's floor (drawn 3 m
+// under the lowest ground around it) is set by the lowest point of our terrain under it instead (median over the tile), and
 // every building is then put onto its own base, its floor reaching under the ground (on a slope: the downhill walls).
 
 const INDEX_URL = new URL('../data/swissbuildings3d/index.json', import.meta.url);
@@ -38,7 +38,11 @@ const MAX_PAGES = 4;
 // Geoid height over the valley (the bakes' heights above the ellipsoid minus those a.s.l.): the calibration's reference
 // until enough tiles are in (measured over all 1041 tiles' buildings, floor against base: 50.64 m, ±0.03 m whatever
 // the slope)
-const GEOID_OFFSET = 50.64;
+// The bodies do not end at the ground but some 3 m under it, whatever the house (4121 roofs of Davos against swissSURFACE3D
+// 2020, tools/measure-house-heights.mjs: with their floors on the ground they stood 2.9 m too high; swisstopo's own geoid
+// gives 47.5 m here, not the 50.6 m the floors would ask for)
+const UNDER_GROUND = 3.1;
+const GEOID_OFFSET = 47.54;
 
 // --- b3dm container ----------------------------------------------------------------------------------------------------
 export function parseB3dm(buffer) {
@@ -346,8 +350,8 @@ export function bakeTile(gltf, tile, stats) {
   const roofTop = batchTable.DACH_MAX || [];
   const maxY = new Map();
   for (let i = 0; i < total; i++) maxY.set(batchOf[i], Math.max(maxY.get(batchOf[i]) ?? -Infinity, positions[i * 3 + 1]));
-  // Each building's floor (swissBUILDINGS3D draws every building down to a flat floor at the lowest point of the
-  // terrain around it) and that lowest point on our terrain: the least ground height under the floor's corners and the
+  // Each building's floor (swissBUILDINGS3D draws every building down to a flat floor UNDER_GROUND the lowest
+  // point of the terrain around it) and that lowest point on our terrain: the least ground height under the floor's corners and the
   // midpoints of its edges (the base, "Gebäudesockel")
   // (Roofs on posts — carports, canopies, a covered footbridge — have no walls down to their floor: left as they are)
   const standing = (b) => !/^(Offenes Gebaeude|Flugdach|Verbindungsbr|Unterirdisch)/.test(batchTable.OBJEKTART?.[b] || '');
@@ -366,11 +370,11 @@ export function bakeTile(gltf, tile, stats) {
   const diffs = [];
   for (const [b, y] of maxY) if (Number.isFinite(roofTop[b])) diffs.push(roofTop[b] - FRAME.H0 - y);
   if (!diffs.length) {
-    // No surveyed roofs (all of Davos): each building's floor onto its base. (Not the ground under its lowest vertex:
+    // No surveyed roofs (all of Davos): each building's floor UNDER_GROUND its base. (Not the ground under its lowest vertex:
     // a flat floor's lowest vertex is any of its corners, half of them uphill — on a slope the tile came out metres
     // too high, its buildings floating.) The offset is the geoid's, the same to a few decimetres over the valley
-    // (50.6 m on our terrain): a tile of a few buildings, or one far off the tiles loaded so far, takes the reference
-    for (const [b, y] of floor) if (standing(b)) diffs.push(sockel.get(b) - y);
+    // (47.5 m on our terrain): a tile of a few buildings, or one far off the tiles loaded so far, takes the reference
+    for (const [b, y] of floor) if (standing(b)) diffs.push(sockel.get(b) - UNDER_GROUND - y);
     const global = median(stats.offsets), guess = median(diffs);
     const reference = stats.offsets.length >= 8 ? global : GEOID_OFFSET;
     if (diffs.length < 3 || Math.abs(guess - reference) > 1.5) diffs.length = 0;
@@ -385,7 +389,7 @@ export function bakeTile(gltf, tile, stats) {
   const lift = new Map(), sink = new Map();
   for (const [b, y] of floor) {
     if (!standing(b)) { lift.set(b, 0); continue; }
-    const gap = y + dy - sockel.get(b);
+    const gap = y + dy + UNDER_GROUND - sockel.get(b);
     const up = gap < -0.3 ? Math.min(-gap - 0.3, 3) : 0;
     lift.set(b, up);
     if (gap + up <= 6) sink.set(b, Math.min(y + dy + up, sockel.get(b) - 0.5));
@@ -405,13 +409,14 @@ export function bakeTile(gltf, tile, stats) {
     const f = FACADES.buildings[`${lat.toFixed(6)},${batchTable.Longitude[b].toFixed(6)}`];
     if (f && f[4] >= 25) measured.set(b, f);
   });
-  // Each building's foot (its floor, or its surveyed ground point) and height: storeys count from the foot
+  // Each building's foot (the ground over its floor, or its surveyed ground point) and height: storeys count from the foot
   const foot = new Map(), top = new Map();
   for (let i = 0; i < total; i++) {
     const b = batchOf[i], y = positions[i * 3 + 1] + dy + lift.get(b);
     if (!(foot.get(b) <= y)) foot.set(b, y);
     if (!(top.get(b) >= y)) top.set(b, y);
   }
+  for (const [b, y] of foot) if (standing(b) && top.get(b) - y > UNDER_GROUND + 1.5) foot.set(b, y + UNDER_GROUND);
   // Each building's facade (js/gwr.js): its random number r, its kind from the building register (GWR: use, storeys,
   // year; the entry nearest its surveyed centre) and storey height (0: the kind's default). The street-level images
   // come first: a mostly timber facade is a chalet (forced: r = -1), a plastered one never (its style number kept clear

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, mix, smoothstep, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -226,5 +227,5 @@ export function buildEttingerPlatz(scene) {
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders: [post] };
+  return settled('ettinger-platz', { group: root, colliders: [post] });
 }

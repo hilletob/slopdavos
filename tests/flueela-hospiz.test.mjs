@@ -6,6 +6,9 @@ import {
 } from '../js/flueela-hospiz-data.js';
 import { groundHeight } from '../js/terrain.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const segDist = (x, z, a, b) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
   return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { SCHWEIZERHOF, arcadePieces, outOfFront, onWall, outwardRing, part, partAt, pointInRing, ringArea2, selfCrosses, wallFrame } from '../js/schweizerhof-data.js';
 import { SAMD } from '../js/samd-data.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const S = SCHWEIZERHOF;
 const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06;
 /** Is a → b (or b → a) a wall of the part? */

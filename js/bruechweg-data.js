@@ -20,6 +20,7 @@
 // hamlet: Walser farmhouses (a whitewashed stone ground floor under dark logs), chalets of white or cream render under a
 // timber top storey, stables and barns of dark boards on rubble feet, the farm buildings of today in larch boards on concrete,
 // alp huts of logs on stone feet; each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1996,6 +1997,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('bruechweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

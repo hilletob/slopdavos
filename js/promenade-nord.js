@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -463,5 +464,5 @@ export function buildPromenadeNord(scene) {
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders };
+  return settled('promenade-nord', { group: root, colliders });
 }

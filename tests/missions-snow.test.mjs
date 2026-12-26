@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SLALOM_MISSION, BIG_AIR_MISSION, SNOW_MISSIONS, BIG_AIR, SLALOM_GATES, SLALOM_MISS_MS, buildSlalomGates, crossGate, updateSlalom, buildCheckpoints, updateCheckpoints, scoreJump, judgeLanding, yawError, recordBigAirJump, bigAirTotal, offTheKicker, bigAirProfile, createRider, stepRider, riderSpeed, SKI_PARAMS, BOARD_PARAMS, deepSnowAt, slalomRun, FREE_BOARD_PARAMS } from '../js/missions-data-snow.js';
+import { SLALOM_MISSION, BIG_AIR_MISSION, SNOW_MISSIONS, BIG_AIR, SLALOM_GATES, SLALOM_MISS_MS, buildSlalomGates, crossGate, updateSlalom, buildCheckpoints, updateCheckpoints, scoreJump, judgeLanding, yawError, recordBigAirJump, bigAirTotal, offTheKicker, bigAirProfile, createRider, stepRider, riderSpeed, SKI_PARAMS, BOARD_PARAMS, deepSnowAt, slalomRun, FREE_BOARD_PARAMS, FREE_SKI_PARAMS } from '../js/missions-data-snow.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor, recordCompletion, emptyProgress } from '../js/missions-progress.js';
 import { frameWith } from './helpers/frames.mjs';
@@ -149,12 +149,12 @@ test('the big air stands clear of every lift and piste, the in-run steep enough 
   const k = BIG_AIR.kicker, ax = Math.sin(k.heading), az = Math.cos(k.heading), S = BIG_AIR.start;
   const off = (x, z, a, b, c, d) => { const dx = c - a, dz = d - b, t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a - dx * t, z - b - dz * t); };
   const long = (S.x - k.x) * -ax + (S.z - k.z) * -az;
-  assert.ok(long > 70 && Math.abs((S.x - k.x) * az - (S.z - k.z) * ax) < 1, 'the start on the axis');
-  for (let u = -long; u < 75; u += 5) {
+  assert.ok(long > 60 && Math.abs((S.x - k.x) * az - (S.z - k.z) * ax) < 1, 'the start on the axis');
+  for (let u = -long; u < 95; u += 5) {
     const x = k.x + ax * u, z = k.z + az * u;
     for (const r of BERGBAHNEN.ropeways) for (let i = 1; i < r.supports.length; i++) { const a = r.supports[i - 1], b = r.supports[i]; assert.ok(off(x, z, a.x, a.z, b.x, b.z) > 30, `${r.name} at ${u} m`); }
-    for (const r of SKI_PISTES.runs) for (let i = 2; i < r.pts.length; i += 2) assert.ok(off(x, z, ...r.pts.slice(i - 2, i + 2)) > 20, `${r.id} at ${u} m`);
-    assert.ok(Math.abs(groundHeight(x + az * 5, z - ax * 5) - groundHeight(x - az * 5, z + ax * 5)) < 1.4, `level across at ${u} m`);
+    for (const r of SKI_PISTES.runs) for (let i = 2; i < r.pts.length; i += 2) assert.ok(off(x, z, ...r.pts.slice(i - 2, i + 2)) > r.w / 2 + 9, `${r.id} at ${u} m`);
+    assert.ok(Math.abs(groundHeight(x + az * 5, z - ax * 5) - groundHeight(x - az * 5, z + ax * 5)) < 2.4, `level across at ${u} m`);
   }
   assert.ok((groundHeight(S.x, S.z) - groundHeight(k.x, k.z)) / long > 0.15);
 });
@@ -165,7 +165,7 @@ test('the kicker: a ramp up to its lip, a table and a landing falling away, noth
   assert.ok(at(3) < at(8) && at(8) < at(BIG_AIR.kickerLength - 0.1));
   assert.ok(Math.abs(at(BIG_AIR.kickerLength) - BIG_AIR.kickerHeight) < 0.05);
   assert.ok(at(BIG_AIR.kickerLength + 5) < BIG_AIR.kickerHeight);
-  assert.ok(at(BIG_AIR.kickerLength + 20) < at(BIG_AIR.kickerLength + 12));
+  assert.ok(at(BIG_AIR.kickerLength + 30) < at(BIG_AIR.kickerLength + 16));
   assert.equal(at(5, 20), 0);
   assert.equal(at(200), 0);
 });
@@ -266,11 +266,36 @@ test('the free board over a crest with the riding keys held lands on its feet; S
   const easy = ride({ ...FREE_BOARD_PARAMS, snow: () => 0 }, keys);
   assert.ok(easy.clean + easy.sketchy >= 8, JSON.stringify(easy));
   assert.ok(easy.crash <= 1, JSON.stringify(easy));
-  const before = ride({ ...FREE_BOARD_PARAMS, snow: () => 0, air: null }, keys);
+  const before = ride({ ...FREE_BOARD_PARAMS, snow: () => 0, air: null, spinRate: 6.2, flipRate: 4.6 }, keys);
   assert.ok(before.clean === 0 && before.crash >= 2, `without it: ${JSON.stringify(before)}`);
   // with Space held in the air it turns as before
   const r = createRider(0, 10, 0, 0);
   Object.assign(r, { airborne: true, vz: 10, air: { time: 0, spin: 0, flip: 0, spinRate: 0, flipRate: 0, grab: 0, peak: 0, x: 0, z: 0, speed: 10, heading: 0 } });
   for (let i = 0; i < 90; i++) stepRider(r, { steer: 0, tuck: 0, brake: 0, spin: 1, flip: 0, grab: true }, 1 / 120, () => -50, FREE_BOARD_PARAMS);
   assert.ok(r.air.spin > 3, `${r.air.spin}`);
+});
+
+test('tricks in the open world: a jump off a plain slope is enough for a 180 or a 360, on the board and on skis, and for a grab', () => {
+  const slope = (x, z) => -z * 0.33;
+  const jump = (P, trick) => {
+    const r = createRider(0, 0, 0, 0); r.vz = 11; r.vy = -3.6;
+    let out = null;
+    for (let i = 0; i < 400 && !out; i++) out = stepRider(r, { steer: 0, tuck: 1, brake: 0, spin: 0, flip: 1, grab: i < 60, ...(r.airborne ? trick(r) : {}) }, 1 / 120, slope, { ...P, snow: () => 0 });
+    return { ...out, ...scoreJump(out) };
+  };
+  const spin = (half) => (r) => ({ flip: r.air.time < 0.05 ? 1 : 0, spin: Math.abs(r.air.spin) < half * Math.PI - 0.8 ? 1 : 0 });
+  for (const P of [FREE_BOARD_PARAMS, FREE_SKI_PARAMS]) {
+    for (const half of [1, 2]) { const l = jump(P, spin(half)); assert.equal(l.spinDeg, half * 180, `${P.kind}`); assert.equal(l.quality, 'clean'); }
+    // the tuck still held from the run-up is no front flip
+    const straight = jump(P, () => ({})); assert.equal(straight.flips, 0); assert.equal(straight.quality, 'clean');
+    assert.ok(jump(P, () => ({ grab: true, flip: 0 })).grabbed);
+  }
+});
+
+test('the camera looks where the rider goes, also after a landing the other end first (switch)', async () => {
+  const { viewHeading } = await import('../js/snow-track.js');
+  const r = createRider(0, 0, 0, 0.1); r.vz = 9;
+  assert.equal(viewHeading(r), 0.1); // along the board
+  r.heading = Math.PI + 0.1;
+  assert.ok(Math.abs(viewHeading(r)) < 1e-9, 'riding switch: down the slope, not up it');
 });

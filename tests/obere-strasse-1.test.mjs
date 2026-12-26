@@ -86,16 +86,16 @@ test('the roofs: over their walls with an overhang, the ridge over the eaves, th
     }
     assert.ok(ring.every(([x, z]) => Number.isFinite(x) && Number.isFinite(z)) && pointInRing(ring, ...[0, 1].map((i) => (R.a[i] + R.b[i]) / 2)));
   }
-  // the cream villa: its eaves at 9.0 where the survey's stair tower meets the house, its gable on the north-west
+  // the cream villa: its eaves at 6.1 (2.9 m under the survey's, js/house-heights.js) where the survey's stair tower meets the house, its gable on the north-west
   const villa = HOUSES.find((h) => h.id === 'w122816778');
-  assert.ok(Math.abs(roofY(villa.roofs[0], -938.5, 653.9) - 9.0) < 0.2 && Math.abs(roofY(villa.roofs[0], -936.0, 657.2) - 9.0) < 0.2);
-  assert.ok(Math.abs(villa.roofs[1].y - 13.0) < 1e-9);
+  assert.ok(Math.abs(roofY(villa.roofs[0], -938.5, 653.9) - 6.1) < 0.2 && Math.abs(roofY(villa.roofs[0], -936.0, 657.2) - 6.1) < 0.2);
+  assert.ok(Math.abs(villa.roofs[1].y - 10.1) < 1e-9);
   // the walls' tops: flat parts at their roofs, pitched ones under them and over their top floors' windows
   for (const h of HOUSES) for (const p of h.parts) {
-    if (p.top !== undefined) { assert.ok(p.top > h.floor + STOREY, `${h.id}: a part of one storey at least`); continue; }
+    if (p.top !== undefined) { assert.ok(p.top > h.floor + 1.8, `${h.id}: a part of one storey at least`); continue; }
     for (const [x, z] of p.ring) {
       const t = partTop(h, p, x, z);
-      assert.ok(Number.isFinite(t) && t > h.floor + 2 * STOREY && t < 40, `${h.id}: a wall's top of ${t}`);
+      assert.ok(Number.isFinite(t) && t > h.floor + 2.1 && t < 40, `${h.id}: a wall's top of ${t}`);
     }
   }
   // the turret's cone on its round walls

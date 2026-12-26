@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, attribute, float, floor, fract, hash, mix, mx_noise_float, positionView, positionWorld, smoothstep, step, time, uv, vec3 } from 'three/tsl';
 import { TERRAIN, groundHeight } from './terrain.js';
 import { DAVOS_DATA } from './davos-geodata.js';
@@ -484,5 +485,5 @@ export function buildPostCoop(scene) {
   wall(onWall(F, 0, -0.5), onWall(F, F.len, -0.5), BASE, SQUARE + 1.05, 1.0);
   const T = POST_COOP.tower, r = T.drum * 0.8;
   wall([T.x - r, T.z], [T.x + r, T.z], BASE, T.tip, 2 * r);
-  return { group: root, colliders };
+  return settled('post-coop', { group: root, colliders });
 }

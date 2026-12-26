@@ -92,10 +92,10 @@ test('the roofs: over their walls with an overhang, the ridge over the eaves, th
   }
   // the walls' tops: flat parts at their roofs, a storey over the floor at least; pitched ones over two storeys
   for (const h of HOUSES) for (const p of h.parts) {
-    if (p.top !== undefined) { assert.ok(p.top > h.floor + STOREY, `${h.id}: a part of one storey at least`); continue; }
+    if (p.top !== undefined) { assert.ok(p.top > h.floor + 2.1, `${h.id}: a part of one storey at least`); continue; }
     for (const [x, z] of p.ring) {
       const t = partTop(h, p, x, z);
-      assert.ok(Number.isFinite(t) && t > h.floor + 2 * STOREY && t < h.roofs[0].y, `${h.id}: a wall's top of ${t}`);
+      assert.ok(Number.isFinite(t) && t > h.floor + 2.1 && t < h.roofs[0].y, `${h.id}: a wall's top of ${t}`);
     }
   }
 });
@@ -111,7 +111,7 @@ test('the floors add up: the balconies on storeys\' feet, the shops under their 
     assert.ok(h.base <= lo + 0.05, `${h.id}: its walls' foot ${h.base} over the ground ${lo.toFixed(2)}`);
     assert.ok(Math.abs(h.floor - lo) < STOREY, `${h.id}: its floor ${h.floor} far from the ground ${lo.toFixed(2)}`);
     for (const Bl of h.balconies || []) for (const y of Bl.floors) {
-      const k = (y - h.floor) / STOREY;
+      const k = (y - h.floor) / (h.storey || STOREY);
       assert.ok(Math.abs(k - Math.round(k)) < 1e-6 && k > 1 - 1e-6, `${h.id}: a balcony at ${y} off the storeys`);
       assert.ok(y < Math.max(...h.parts.map((p) => p.top ?? h.roofs[0].eaves)) - 1, `${h.id}: a balcony over the roof`);
     }

@@ -9,6 +9,7 @@
 // The street runs from the Promenade (577/−1206) east-south-east to the Talstrasse (644/−1171), east along z ≈ −1163,
 // then south-east past the Gemsli (744/−1122). The look after Mapillary's street views (CC BY-SA, 2013–2025), each
 // house's note saying which photographs show it and what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const STOREY = 2.9;
@@ -305,6 +306,7 @@ export const HOUSES = [
     roofs: [{ a: [721.6, -1110.1], b: [725.5, -1119.6], y: 1.0, eaves: -1.4, cL: 6.05, cR: 6.28, skin: 'roof' }]
   }
 ];
+lowerHouses('dischma-row-a', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // The egg block's top floor: its outline set back from the block's
 {

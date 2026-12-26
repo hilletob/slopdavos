@@ -20,6 +20,7 @@
 // the Gretahaus, the house Fanez, the Zügeblick and the Im Gada otherwise photographs of the village and other houses only: its
 // look (dark log houses on whitewashed ground floors, red and green shutters, grey slab roofs) is taken for the rest, which is
 // built in its hamlet's style; each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -139,7 +140,7 @@ export const HOUSES = [
     id: 'w285750420', name: 'the old church of Monstein',
     exclude: [{ x: -4193.2, z: 9427.9, r: 3 }, { x: -4188.6, z: 9424.8, r: 3 }],
     floor: 63.22, storey: 2.81, base: 62.17, colour: C.offWhite, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
-    bands: [[64.4, C.plinthGrey]],
+    bands: [[63.9, C.plinthGrey]],
     parts: [
       { ring: [[-4191.29, 9422.57], [-4198.89, 9427.77], [-4195.15, 9433.23], [-4187.55, 9428.02]], roof: 0, closed: true },
       { ring: [[-4187.04, 9422.72], [-4185.97, 9425.15], [-4187.55, 9427.29], [-4190.19, 9427], [-4191.26, 9424.57], [-4189.69, 9422.42]], roof: 1, closed: true, colour: C.towerGrey }
@@ -1936,6 +1937,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('guferstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their
@@ -2050,14 +2052,14 @@ export const CHURCH = {
   south: [[-4195.15, 9433.23], [-4187.55, 9428.02]],
   north: [[-4191.29, 9422.57], [-4198.89, 9427.77]],
   west: [[-4198.89, 9427.77], [-4195.15, 9433.23]],
-  windows: { south: [2.2, 6.8], north: [3.0, 6.4], half: 0.3, sill: 65.6, spring: 66.8 },
-  oculus: { y: 70.2, r: 0.45 },
+  windows: { south: [2.2, 6.8], north: [3.0, 6.4], half: 0.3, sill: 64.7, spring: 65.5 },
+  oculus: { y: 67.3, r: 0.45 },
   tower: [
     [[-4187.55, 9427.29], [-4185.97, 9425.15]], [[-4185.97, 9425.15], [-4187.04, 9422.72]], [[-4187.04, 9422.72], [-4189.69, 9422.42]],
     [[-4189.69, 9422.42], [-4191.26, 9424.57]], [[-4191.26, 9424.57], [-4190.19, 9427]], [[-4190.19, 9427], [-4187.55, 9427.29]]
   ],
-  belfry: { y0: 77.3, y1: 79.3, open0: 77.7, open1: 79.05, half: 0.85 },
-  plinth: 64.4
+  belfry: { y0: 74.4, y1: 76.4, open0: 74.8, open1: 76.15, half: 0.85 },
+  plinth: 63.9
 };
 /**
  * A round-arched window's outline in a wall's plane: [s, y] round from its foot, `half` its half width, its sides straight

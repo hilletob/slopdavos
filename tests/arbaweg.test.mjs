@@ -307,7 +307,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, six meshes,
     QUALITY.simpleMaterials = was;
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name.replace('Arbaweg ', '')).sort();
-    assert.deepEqual(names, ['brown', 'glass', 'roof', 'slate', 'trim', 'walls']);
+    assert.deepEqual(names.filter((n) => n !== 'glass'), ['brown', 'roof', 'slate', 'trim', 'walls']); // (glass only where a gable is high enough for a window of its own)
     let tris = 0;
     for (const m of group.children) {
       const M = m.material;
@@ -343,7 +343,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, six meshes,
     const open = [];
     for (let t = 0; t < P.length / 9; t++) if (half[t * 3] > 0.5) open.push([(P[t * 9] + P[t * 9 + 3] + P[t * 9 + 6]) / 3, (P[t * 9 + 2] + P[t * 9 + 5] + P[t * 9 + 8]) / 3]);
     // (and the gables' windows: panes of the glass)
-    const G = group.children.find((m) => m.name.endsWith('glass')).geometry.attributes.position.array;
+    const G = (group.children.find((m) => m.name.endsWith('glass'))?.geometry.attributes.position.array || []);
     for (let t = 0; t < G.length / 9; t++) open.push([(G[t * 9] + G[t * 9 + 3] + G[t * 9 + 6]) / 3, (G[t * 9 + 2] + G[t * 9 + 5] + G[t * 9 + 8]) / 3]);
     for (const h of HOUSES) for (const F of outerWalls(h)) {
       if (F.len <= 6) continue;

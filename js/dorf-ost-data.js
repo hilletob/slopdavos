@@ -17,6 +17,7 @@
 // survey and is left out.
 // The quarter: cream and white flats of today with dark frames and glass balconies, white blocks of the 1960s with balcony
 // bands, flat-roofed houses of the sanatorium years, chalets with red-brown boards, logs and barns up the Bedraweg.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1679,6 +1680,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('dorf-ost', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

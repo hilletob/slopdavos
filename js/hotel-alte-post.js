@@ -17,8 +17,8 @@ export { HOTEL_ALTE_POST };
 // wall's material from its uv: metres along the wall from its middle, metres up the floors' grid), white curtains behind
 // the panes, white pilasters at the corners, a white band round it, a pediment over a window of the narrow front; the
 // wing at its south end in dark timber boards with wide white-framed windows; the dark eaves round the flat roofs, two
-// chimneys, the gilt letters ALTE POST on their steel frame over the wing, the entrance on the lane with its canopy and
-// the name over the door. The windows begin over the highest ground along each wall, a closed plinth under them. Five
+// chimneys, the gilt letters ALTE POST on their steel frame over the wing, the entrance on the lane under its painted
+// arch with lanterns and flags, HOTEL down the corner on the Berglistutz and the shop window beside it. The windows begin over the highest ground along each wall, a closed plinth under them. Five
 // meshes: the two walls, the roofs, the trim (one vertex-coloured mesh) and the lettering (one canvas atlas). The hotel's
 // hanging sign (js/shops.js) gives way to its own.
 
@@ -34,7 +34,7 @@ const UP = 40 * STOREY;
 const CLOSED = 300 * STOREY;
 
 // --- Materials (linear colours) ----------------------------------------------------------------------------------------
-const PINK = [0.55, 0.3, 0.27], WHITE = [0.6, 0.6, 0.575], TIMBER = [0.11, 0.065, 0.038];
+const PINK = [0.5, 0.235, 0.2], WHITE = [0.6, 0.6, 0.575], TIMBER = [0.11, 0.065, 0.038];
 function materials() {
   const M = {};
   M.roof = SIMPLE_SKINS.snowRoof([0.28, 0.27, 0.26], 0.92);
@@ -42,7 +42,7 @@ function materials() {
   if (QUALITY.simpleMaterials) {
     // (the mobile profile: the mean colours, a lit band per floor at night, js/landmark-buildings.js SIMPLE_SKINS)
     const w = (rgb, W, bay) => SIMPLE_SKINS.windowed(rgb, STOREY, W.lo / STOREY, W.hi / STOREY, 0.9, 0.35, { bay, half: W.half });
-    M.pink = w([0.5, 0.29, 0.26], H.win.pink, H.bay.pink);
+    M.pink = w([0.46, 0.235, 0.2], H.win.pink, H.bay.pink);
     M.timber = w([0.13, 0.08, 0.05], H.win.timber, H.bay.timber);
     return M;
   }
@@ -52,18 +52,20 @@ function materials() {
   const curtainC = vec3(0.5, 0.5, 0.48);
   // A window in its bay: the white frame round it, a sash with a post in the middle, the curtains drawn to its sides;
   // the rooms lit here and there in the evening, fewer towards midnight (the curtains glow a little)
-  const windowOf = (W, bay, seed) => {
+  const windowOf = (W, bay, seed, trim = 0.1) => {
     const { half, bay: b, bu, storey, fv, open, rect } = windowGrid({ bay, storey: STOREY, closed: CLOSED, winHalf: W.half });
-    const frame = rect(W.half + 0.1, W.lo - 0.1, W.hi + 0.1).mul(open);
-    const sill = rect(W.half + 0.16, W.lo - 0.16, W.lo - 0.06).mul(open).mul(near);
+    const frame = rect(W.half + trim, W.lo - trim, W.hi + trim).mul(open);
+    const sash = rect(W.half, W.lo, W.hi).mul(open);
+    const sill = rect(W.half + trim + 0.06, W.lo - trim - 0.06, W.lo - trim + 0.04).mul(open).mul(near);
     const post = smoothstep(0.04, 0.025, abs(bu)).mul(near);
     const pane = rect(W.half - 0.06, W.lo + 0.06, W.hi - 0.06).mul(float(1).sub(post)).mul(open);
     const curtain = smoothstep(W.half - 0.36, W.half - 0.33, abs(bu)).mul(pane).mul(near.mul(0.8).add(0.2));
     const lit = litWindow(b, storey.add(half.mul(3.3)), seed, { share: 0.42, late: 0.1, tone: twoTones([1.0, 0.72, 0.42], [1.0, 0.86, 0.64], 0.6) });
-    return { frame, sill, pane, curtain, fv, emissive: lit.mul(pane).mul(mix(float(1), float(0.55), curtain)).mul(glow.mul(1.1)) };
+    return { frame, sash, sill, pane, curtain, fv, emissive: lit.mul(pane).mul(mix(float(1), float(0.55), curtain)).mul(glow.mul(1.1)) };
   };
-  const paint = (m, wall, w) => {
+  const paint = (m, wall, w, sashC = null) => {
     let c = mix(wall, vec3(...WHITE), w.frame.max(w.sill));
+    if (sashC) c = mix(c, vec3(...sashC), w.sash);
     c = mix(c, glassC, w.pane);
     c = mix(c, curtainC, w.curtain);
     m.colorNode = c;
@@ -75,9 +77,9 @@ function materials() {
   // The pink plaster: a little weathering, a shade darker at the foot of a floor
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
-    const w = windowOf(H.win.pink, H.bay.pink, 71);
+    const w = windowOf(H.win.pink, H.bay.pink, 71, 0.17);
     const wall = mix(vec3(...PINK).mul(0.92), vec3(...PINK).mul(1.05), worldNoise(0.3)).mul(float(1).sub(smoothstep(0.03, 0.012, w.fv).mul(fine).mul(0.05)));
-    paint(m, wall, w);
+    paint(m, wall, w, [0.09, 0.05, 0.03]);
     M.pink = m;
   }
   // The timber wing: dark boards laid across, their joints fading out by 28 m
@@ -93,10 +95,15 @@ function materials() {
 }
 
 // --- The lettering: one canvas atlas -------------------------------------------------------------------------------------
-const ATLAS_SIZE = [1024, 256];
+const ATLAS_SIZE = [1024, 512];
 export const ATLAS = {
   sign: [0, 0, 1024, 128], // the gilt letters on the roof (9.4 × 1.1 m)
-  board: [0, 132, 512, 100] // the name over the door (2.6 × 0.5 m)
+  board: [0, 132, 512, 82], // the name over the door (2.4 × 0.38 m)
+  name: [0, 236, 1024, 94], // along the front on the Berglistutz (8.4 × 0.77 m)
+  shop: [516, 132, 508, 76], // over the shop window (3.4 × 0.5 m)
+  hotel: [0, 334, 36, 178], // down the corner's sign (0.7 × 3.6 m)
+  arch: [40, 334, 160, 178], // the painted arch over the door
+  swiss: [204, 334, 128, 128], gr: [336, 334, 128, 128]
 };
 const GILT = '#f2c230';
 
@@ -118,6 +125,37 @@ function atlasTexture() {
     g.font = `600 ${Math.round(h * 0.46)}px Georgia, 'Times New Roman', serif`;
     g.fillText('Hotel Alte Post', w / 2, h / 2 + 2, w - 40);
   });
+  cell('name', (w, h) => {
+    g.fillStyle = '#3a1712'; g.font = `600 ${Math.round(h * 0.8)}px Georgia, 'Times New Roman', serif`;
+    g.fillText('ZUR  ALTEN  POST', w / 2, h * 0.54, w - 20);
+  });
+  cell('shop', (w, h) => {
+    g.fillStyle = '#f1ede2'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#8c1f1a'; g.font = `bold ${Math.round(h * 0.6)}px Helvetica, Arial, sans-serif`;
+    g.fillText('HOTEL · RESTAURANT', w / 2, h * 0.54, w - 30);
+  });
+  cell('hotel', (w, h) => {
+    g.fillStyle = '#f1ede2'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#8c1f1a'; g.font = `bold ${Math.round(w * 0.86)}px Helvetica, Arial, sans-serif`;
+    [...'HOTEL'].forEach((l, i) => g.fillText(l, w / 2, h * (0.12 + i * 0.19)));
+  });
+  // (the door's arch: the painted frame round a dark timber leaf with a light in its head)
+  cell('arch', (w, h) => {
+    const arch = (r, y) => { g.beginPath(); g.moveTo(w / 2 - r, h); g.lineTo(w / 2 - r, y); g.arc(w / 2, y, r, Math.PI, 0); g.lineTo(w / 2 + r, h); g.closePath(); };
+    arch(w * 0.5 - 1, w * 0.5); g.fillStyle = '#ddd8ca'; g.fill();
+    arch(w * 0.38, w * 0.5); g.fillStyle = '#3d2415'; g.fill();
+    g.fillStyle = '#d9b25a'; g.beginPath(); g.arc(w / 2, w * 0.5, w * 0.3, Math.PI, 0); g.closePath(); g.fill();
+    g.fillStyle = '#241309'; g.fillRect(w / 2 - 1.5, w * 0.2, 3, h);
+    g.strokeStyle = '#241309'; g.lineWidth = 2;
+    for (const x of [0.17, 0.55]) g.strokeRect(w * x, h * 0.55, w * 0.28, h * 0.38);
+  });
+  cell('swiss', (w, h) => { g.fillStyle = '#d5111b'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(w * 0.4, h * 0.19, w * 0.2, h * 0.62); g.fillRect(w * 0.19, h * 0.4, w * 0.62, h * 0.2); });
+  // (Graubünden's, simplified: black and white over the blue and gold)
+  cell('gr', (w, h) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.fillRect(0, 0, w / 4, h / 2);
+    g.fillStyle = '#1c4fa0'; g.fillRect(w / 2, 0, w / 2, h / 2); g.fillStyle = '#e8b81c'; g.fillRect(w * 0.71, 0, w * 0.08, h / 2); g.fillRect(w / 2, h * 0.21, w / 2, h * 0.08);
+    g.strokeStyle = '#111'; g.lineWidth = 7; g.beginPath(); g.moveTo(w * 0.32, h * 0.92); g.lineTo(w * 0.4, h * 0.6); g.lineTo(w * 0.66, h * 0.66); g.lineTo(w * 0.7, h * 0.92); g.stroke();
+  });
   return canvasTexture(c);
 }
 
@@ -125,7 +163,7 @@ function atlasTexture() {
 // The colours of the trim (linear)
 const C = {
   white: WHITE, eaves: [0.1, 0.06, 0.035], soffit: [0.16, 0.1, 0.06], steel: [0.16, 0.17, 0.18], door: [0.13, 0.07, 0.035],
-  canopy: [0.09, 0.06, 0.04], plinth: [0.3, 0.29, 0.27], step: [0.33, 0.33, 0.32], chimney: [0.42, 0.4, 0.37], cap: [0.2, 0.2, 0.2]
+  canopy: [0.09, 0.06, 0.04], plinth: [0.3, 0.29, 0.27], step: [0.33, 0.33, 0.32], pink: PINK, lantern: [0.8, 0.6, 0.25], glass: [0.03, 0.035, 0.04], sign: [0.7, 0.67, 0.6], chimney: [0.42, 0.4, 0.37], cap: [0.2, 0.2, 0.2]
 };
 
 /** The highest ground along a wall, half a metre before it */
@@ -181,18 +219,48 @@ function buildFront(B) {
   B.tri('trim', P(m - W.half - 0.2, 0.1, y + 0.1), P(m + W.half + 0.2, 0.1, y + 0.1), P(m, 0.1, y + 0.55), undefined, { colour: C.white });
 }
 
-// The entrance on the lane: the door in its frame, a step, the canopy, the name over it
+// A flag on a pole off the wall, its cloth in the pole's plane (both sides)
+function wallFlag(B, F, s, y, key) {
+  const pole = 1.5, w = 1.05;
+  B.box('trim', F, s - 0.02, s + 0.02, 0, pole, y + 1.18, y + 1.22, C.steel);
+  const n = [-F.n[1], F.n[0]];
+  B.decal({ a: onWall(F, s, pole - w - 0.05), u: F.n, n }, 0, w, 0.012, y + 1.18 - w, y + 1.18, key);
+  B.decal({ a: onWall(F, s, pole - 0.05), u: [-F.n[0], -F.n[1]], n: [-n[0], -n[1]] }, 0, w, 0.012, y + 1.18 - w, y + 1.18, key, { mirror: true });
+}
+
+// The entrance on the lane: the door under its painted arch, a step, the name over it, lanterns and flags beside it
 function buildDoor(B) {
-  const D = H.door, F = wallFrame(D.a, D.b);
-  const g = groundHeight(...onWall(F, D.s, 0.8)), y0 = g + 0.12, s0 = D.s - D.w / 2, s1 = D.s + D.w / 2;
-  B.box('trim', F, s0 - 0.14, s1 + 0.14, 0, 0.08, y0, y0 + D.h + 0.14, C.white);
-  B.box('trim', F, s0, s1, 0.08, 0.1, y0, y0 + D.h, C.door);
-  B.box('trim', F, D.s - 0.02, D.s + 0.02, 0.1, 0.12, y0 + 0.1, y0 + D.h - 0.1, C.eaves);
-  B.box('trim', F, s0 - 0.5, s1 + 0.5, 0, 0.6, g - 0.6, y0, C.step);
-  const K = D.canopy;
-  B.box('trim', F, s0 - 0.6, s1 + 0.6, 0, K.out, y0 + K.y, y0 + K.y + 0.14, C.canopy, { top: 'roof' });
+  const D = H.door, F = wallFrame(D.a, D.b), half = D.w / 2;
+  const g = groundHeight(...onWall(F, D.s, 0.8)), y0 = g + 0.12;
+  B.box('trim', F, D.s - half - 0.34, D.s + half + 0.34, 0, 0.06, y0, y0 + D.h + 0.14, C.pink);
+  B.decal(F, D.s - half - 0.2, D.s + half + 0.2, 0.065, y0, y0 + D.h, 'arch');
+  B.box('trim', F, D.s - half - 0.5, D.s + half + 0.5, 0, 0.6, g - 0.6, y0, C.step);
   const Bd = D.board;
-  B.decal(F, D.s - Bd.w / 2, D.s + Bd.w / 2, 0.05, y0 + Bd.y0, y0 + Bd.y1, 'board');
+  B.decal(F, D.s - Bd.w / 2, D.s + Bd.w / 2, 0.07, y0 + Bd.y0, y0 + Bd.y1, 'board');
+  for (const k of [-1, 1]) {
+    const s = D.s + k * D.lantern;
+    B.box('trim', F, s - 0.03, s + 0.03, 0, 0.2, y0 + 2.12, y0 + 2.17, C.steel);
+    B.box('trim', F, s - 0.09, s + 0.09, 0.12, 0.3, y0 + 1.78, y0 + 2.1, C.lantern);
+    B.box('trim', F, s - 0.12, s + 0.12, 0.09, 0.33, y0 + 2.1, y0 + 2.15, C.steel);
+    wallFlag(B, F, D.s + k * D.flag, y0 + 1.9, k < 0 ? 'swiss' : 'gr');
+  }
+}
+
+// The corner on the Berglistutz: the shop window with its sign on the lane, HOTEL down the corner, ZUR ALTEN POST along
+// the front
+function buildCorner(B) {
+  const K = H.corner, L = wallFrame(...K.lane), S = wallFrame(...K.stutz);
+  const g = groundHeight(...onWall(L, (K.shop.s0 + K.shop.s1) / 2, 0.6)), y0 = Math.max(g + 0.35, -6.35), y1 = y0 + K.shop.h;
+  B.box('trim', L, K.shop.s0 - 0.12, K.shop.s1 + 0.12, 0, 0.07, y0 - 0.12, y1 + 0.1, C.white);
+  B.box('trim', L, K.shop.s0, K.shop.s1, 0.07, 0.09, y0, y1, C.glass);
+  for (let k = 0; k <= 3; k++) { const s = K.shop.s0 + ((K.shop.s1 - K.shop.s0) * k) / 3; B.box('trim', L, s - 0.04, s + 0.04, 0.09, 0.12, y0, y1, C.door); }
+  B.decal(L, K.shop.s0, K.shop.s1, 0.1, y1 + 0.14, y1 + 0.14 + K.shop.sign, 'shop');
+  const T = K.hotel, s = T.s, n = [-L.n[1], L.n[0]];
+  B.box('trim', L, s - 0.06, s + 0.06, 0.12, 0.12 + T.out, T.y0, T.y1, C.sign);
+  for (const y of [T.y0 + 0.3, T.y1 - 0.3]) B.box('trim', L, s - 0.03, s + 0.03, 0, 0.13, y - 0.03, y + 0.03, C.steel);
+  B.decal({ a: onWall(L, s, 0.12), u: L.n, n }, 0, T.out, 0.07, T.y0, T.y1, 'hotel');
+  B.decal({ a: onWall(L, s, 0.12 + T.out), u: [-L.n[0], -L.n[1]], n: [-n[0], -n[1]] }, 0, T.out, 0.07, T.y0, T.y1, 'hotel');
+  B.decal(S, K.name.s0, K.name.s1, 0.05, K.name.y0, K.name.y1, 'name');
 }
 
 // The letters on their steel frame over the timber wing, along its south-west front: posts and two rails, the letters
@@ -233,6 +301,7 @@ export function buildHotelAltePost(scene) {
   for (const p of H.parts) buildPart(B, p);
   buildFront(B);
   buildDoor(B);
+  buildCorner(B);
   buildSign(B);
   buildChimneys(B);
   M.decal = decalMaterial(atlasTexture());

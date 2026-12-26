@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { groundHeight } from './terrain.js';
@@ -346,5 +347,5 @@ export function buildGrischa(scene) {
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders: [] };
+  return settled('grischa', { group: root, colliders: [] });
 }

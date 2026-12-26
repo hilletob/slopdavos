@@ -7,6 +7,9 @@ import {
 } from '../js/mattastrasse-2-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const IDS = ['w124794988', 'w124795019', 'w124795035', 'w124795040', 'w124794957', 'w124794958', 'w124794989', 'w124874513', 'w124874472',
   'w1159013586', 'w124874489', 'w124874497', 'w124874503', 'w124874495', 'w124874482', 'w124874483', 'w124874466', 'w37390893', 'w111019897',
   'w124874502', 'w126895312'];

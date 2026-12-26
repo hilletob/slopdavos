@@ -10,6 +10,7 @@
 // −180/219) and north-east to (−103/183). The look after Mapillary's street views (CC BY-SA, 2013–2026), each house's
 // note saying which photographs show it and what is guessed. Several houses were rebuilt after the photographs of
 // 2015 (the survey is newer): those are drawn after the survey's volumes in a plain modern look, and say so.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const STOREY = 2.9;
@@ -342,6 +343,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('mattastrasse-1', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Rings ----------------------------------------------------------------------------------------------------------------
 /** The roof's frame (a→b), its length */

@@ -19,6 +19,7 @@
 // (a whitewashed ground floor under dark logs), chalets of the 1950s–80s (render under larch, timber balconies), village houses
 // of about 1900 (render, shutters), barns and stables of dark or grey boards on rubble feet; each one's note says what is
 // guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2047,6 +2048,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('aussergasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

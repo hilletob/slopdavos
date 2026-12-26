@@ -25,6 +25,7 @@
 // The quarter: flat-roofed houses of the 1920s–1970s in ochre, cream and pale render on the slope above the Bolgenstrasse,
 // chalets of white render under dark or brown gabled roofs with logs or larch on their top storeys, a few new houses of
 // 2012–2020 with larch boards and glass balconies, garages and a stable of about 1900 up the Bolgenstrasse's bends.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1541,6 +1542,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('talstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // The buildings the survey has under today's ground: their batches out, no walls on their footprints, nothing drawn (`roof`:
 // the survey's roof slab, level with the ground)

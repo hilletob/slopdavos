@@ -17,11 +17,11 @@ test('the volumes: outlines of some size, the floors adding up to the surveyed h
     for (const [x, z] of p.ring) assert.ok(groundHeight(x, z) > H.base + 0.5, `${p.id}: the base under the ground at ${x} ${z}`);
   }
   assert.ok(part('east').top > part('west').top);
-  // six floors from the survey's lowest floor (−12.88) up, the fourth from the top on the lane's level (−6.3 to −6.6)
+  // five floors, the third from the top on the lane's level (−6.3 to −6.6)
   const feet = floorFeet();
-  assert.equal(feet.length, 6);
-  assert.ok(Math.abs(feet[0] - -12.88) < 0.3, `the lowest floor at ${feet[0]}`);
-  assert.ok(Math.abs(feet[2] - -6.45) < 0.2, `the lane's floor at ${feet[2]}`);
+  assert.equal(feet.length, 5);
+  assert.ok(Math.abs(feet[0] - -12.05) < 0.3, `the lowest floor at ${feet[0]}`);
+  assert.ok(Math.abs(feet[2] - -6.55) < 0.2, `the lane's floor at ${feet[2]}`);
   assert.ok(Math.abs(feet.at(-1) + H.storey - H.line) < 1e-9);
   // the windows' floor over the ground: a wall standing on the lane starts on the lane's floor
   assert.equal(firstWindowFloor(-6.05, H.win.pink.lo), feet[2]);
@@ -76,9 +76,14 @@ test('the narrow front faces south-west, the door the lane (north-west), the let
   const g = groundHeight(...onWall(F, D.s, 0.8));
   assert.ok(Math.abs(g - floorFeet()[2]) < 0.6, `the lane at the door at ${g}`);
   assert.equal(partAt(...onWall(F, D.s, 1.5)), null, 'the way to the door free');
-  // the canopy under the board, the board under the next floor's sills
-  assert.ok(D.canopy.y + 0.14 < D.board.y0 && D.h < D.canopy.y);
-  assert.ok(g + 0.12 + D.board.y1 < floorFeet()[3] + H.win.pink.lo - 0.16);
+  // the arch under the board, the board under the next floor's sills
+  assert.ok(D.h < D.board.y0);
+  assert.ok(g + 0.12 + D.board.y1 < floorFeet()[3] + H.win.pink.lo - 0.1);
+  // the corner on the Berglistutz: both its walls face out, its signs within them
+  for (const [w, s0, s1] of [[H.corner.lane, H.corner.shop.s0, H.corner.shop.s1], [H.corner.stutz, H.corner.name.s0, H.corner.name.s1]]) {
+    const K = wallFrame(...w);
+    assert.ok(isEdge(part('east').ring, ...w) && partAt(...onWall(K, K.len / 2, 0.3)) === null && s0 > 0 && s1 < K.len);
+  }
   // the letters: along the timber wing's south-west front, on its roof
   const S = H.sign, Sf = wallFrame(S.a, S.b);
   assert.ok(isTimber(S.a, S.b) && Sf.n[0] < -0.6 && Sf.n[1] > 0.5);
@@ -112,7 +117,7 @@ test('the building in Node: every vertex finite, five meshes, no colliders of it
   assert.ok(SHOP_EXCLUSIONS.has(H.osm));
   // the atlas' cells within it, not overlapping
   const cells = Object.values(ATLAS);
-  for (const [x, y, w, h] of cells) assert.ok(x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 256);
+  for (const [x, y, w, h] of cells) assert.ok(x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512);
   for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
     const [a, b] = [cells[i], cells[j]];
     assert.ok(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1], 'cells overlap');

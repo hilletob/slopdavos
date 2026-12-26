@@ -11,6 +11,7 @@
 // of the 1960s–80s with white, cream or pale render under dark timber top storeys and balconies, old farmhouses and their
 // barns (a rendered stable floor under dark boards), the blocks of flats of 2005–06 in broken white render with larch
 // boards and deep balconies, a new house of 2023 under a flat roof.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1048,6 +1049,7 @@ export const HOUSES = [
     chimneys: [[2296.02, -3264.92, 40.47]]
   }
 ];
+lowerHouses('hoehwaldstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

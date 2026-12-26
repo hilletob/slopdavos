@@ -19,6 +19,7 @@
 // houses had no photograph that fits and are built in the quarter's style; each house's note says which and what is
 // guessed. The quarter: chalets and new houses with larch on the slope of the Börtjistrasse, blocks of flats of the
 // 1960s–2000s under flat roofs with balcony bands, Belle-Époque houses on the Dorfstrasse, new blocks by the station.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1187,6 +1188,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('jenatschstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

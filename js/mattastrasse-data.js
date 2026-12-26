@@ -22,6 +22,7 @@
 // rendered houses and a few flat-roofed blocks of flats with garage blocks and sheds between them; up the Lärchenring the
 // chalets of flats of the 1950s–2000s, rendered storeys under broad roofs, boards or logs on the top storey, timber
 // balconies to the south; old stables of dark boards on rendered feet.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1405,6 +1406,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('mattastrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

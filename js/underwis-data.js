@@ -14,6 +14,7 @@
 // Photographs: Mapillary has no views of any of them, and the web image search could not be run this round (its helper was
 // gone), so every look here is guessed after the village's style (said at each house); the shapes and heights are the
 // survey's.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1774,6 +1775,7 @@ export const HOUSES = [
     chimneys: [[-7547.38, -1264.61, 398.96]]
   }
 ];
+lowerHouses('underwis', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -304,5 +305,5 @@ export function buildTalstrasseBlock(scene) {
   buildRamp(B);
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders: rampColliders() };
+  return settled('talstrasse-block', { group: root, colliders: rampColliders() });
 }

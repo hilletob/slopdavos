@@ -24,6 +24,7 @@
 // The quarter: farms of about 1900 along the Dischmastrasse with their white rendered houses, dark log gables and stables of
 // dark boards, garages and annexes of the 1970s–2010s beside them, houses of about 1900 in yellow, cream and ochre render on
 // the bank below the Promenade, and the white flat-roofed rows of the Solaria quarter of the 1960s.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1063,6 +1064,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('schwarzhornweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // The buildings the survey has under today's ground: their batches out, no walls on their footprints, nothing drawn (`roof`:
 // the survey's roof slab at its lowest, level with the ground there)

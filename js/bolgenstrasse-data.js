@@ -15,6 +15,7 @@
 // green render with balcony bands to the south, the three new houses of 2019 on the Bolgenstrasse, the vocational school
 // and the old engine shed by the station, and up the Bolgenstrasse farmhouses of 1790–1900 with their barns and chalets
 // under dark roofs.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -372,29 +373,7 @@ export const HOUSES = [
       { on: [[-730.44, 700.44], [-711.5, 670.75]], s: 17.61, w: 1.4, colour: [0.2, 0.2, 0.21] }
     ]
   },
-  {
-    // The vocational school (Bahnhofstrasse 5, 1990, three storeys over the slope) behind the Hotel Grischa: a tall block
-    // (8.44) and lower wings stepping down to the Talstrasse (−14.4 to 0.27; batches 1, 2, 4 and 13 of 11/1744/1005).
-    // Mapillary's views of 2014–2015 from the Talstrasse show its plain grey wall at the street and a grey block behind:
-    // light grey render, windows in dark frames and a grey eaves are guessed for the sides they do not show.
-    id: 'w99094513', name: 'the vocational school',
-    exclude: [{ x: -717.8, z: 471.5, r: 3 }, { x: -714.3, z: 458, r: 3 }, { x: -724.5, z: 453.7, r: 3 }, { x: -708.7, z: 458.5, r: 3 }],
-    floor: -17.26, storey: 2.82, base: -18.31, colour: C.lightGrey, shutters: SHUTTERS.dark, bay: 1.2, plinth: 0.35,
-    parts: [
-      { ring: [[-715.98, 467.15], [-716.99, 468.72], [-720.66, 466.37], [-721.5, 467.68], [-723.22, 466.58], [-725.64, 470.2], [-715.95, 476.69], [-713.62, 473.2], [-713.19, 473.49], [-710.16, 468.96], [-712.09, 467.73], [-712.96, 469.09]], top: -4.99 },
-      { ring: [[-704.25, 458.19], [-702.32, 455.17], [-715.55, 446.7], [-718.45, 451.22], [-717.8, 451.63], [-726.16, 464.7], [-721.5, 467.68], [-720.66, 466.37], [-716.99, 468.72], [-715.98, 467.15], [-712.96, 469.09], [-712.09, 467.73], [-709.79, 469.2], [-709.47, 468.69], [-710.54, 468.01], [-707.25, 462.88], [-712.27, 459.52], [-712.9, 460.47], [-713.18, 460.28], [-715.3, 463.45], [-722.24, 458.81], [-716.81, 450.69], [-713.55, 452.88], [-713.37, 452.62], [-712, 453.54], [-711.75, 453.17]], top: -1.37 },
-      { ring: [[-716.81, 450.69], [-722.24, 458.81], [-715.3, 463.45], [-713.18, 460.28], [-716.85, 457.82], [-713.55, 452.88]], top: -0.52 },
-      { ring: [[-713.37, 452.62], [-716.85, 457.82], [-712.9, 460.47], [-709.42, 455.27]], top: 0.27 },
-      { ring: [[-717.8, 451.63], [-718.45, 451.22], [-714.17, 444.54], [-720.66, 440.38], [-734.86, 462.56], [-727.72, 467.13]], top: 8.44 },
-      { ring: [[-705.62, 463.97], [-702.53, 459.34], [-711.75, 453.17], [-714.85, 457.8]], top: -14.4 }
-    ],
-    roofs: [],
-    outline: [[-715.55, 446.7], [-714.17, 444.54], [-720.66, 440.38], [-734.86, 462.56], [-727.72, 467.13], [-726.16, 464.7], [-723.22, 466.58], [-725.64, 470.2], [-715.95, 476.69], [-713.62, 473.2], [-713.19, 473.49], [-710.16, 468.96], [-709.79, 469.2], [-709.47, 468.69], [-710.54, 468.01], [-707.25, 462.88], [-705.62, 463.97], [-702.53, 459.34], [-704.25, 458.19], [-702.32, 455.17]],
-    cornice: { out: 0.4, thick: 0.35, colour: [0.2, 0.2, 0.21] },
-    doors: [
-      { on: [[-714.17, 444.54], [-720.66, 440.38]], s: 3.85, w: 1.4, colour: [0.2, 0.2, 0.21] }
-    ]
-  },
+  // (the Berufsfachschule, w99094513: js/berufsfachschule.js)
   {
     // The house Mathilda (Haus B at Bolgenstrasse 8, 2019; three storeys over the ground) under a flat roof (−16.34; batch
     // 5 of 11/1744/1002). No photograph found: built like its two neighbours, guessed.
@@ -1330,6 +1309,7 @@ export const HOUSES = [
     cornice: { out: 0.5, thick: 0.25, colour: [0.11, 0.06, 0.032] }
   }
 ];
+lowerHouses('bolgenstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

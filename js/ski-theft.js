@@ -11,18 +11,26 @@ import * as THREE from 'three/webgpu';
 import { groundHeight, surfaceHeight } from './terrain.js';
 import { isWinter } from './season.js';
 import { msg } from './messages.js';
+import { t } from './i18n.js';
 import { boarderPose, skierPose } from './winter-sports.js';
 import { poseSkierRig, skierCadence, SKIER_TECH } from './cross-country.js';
 import { trailPoint } from './cross-country-routes.js';
 import { pathFrame } from './ski-avoid.js';
 import { BONES, between, POSES, Poser, skiHelmetGeometry } from './mission-people.js';
-import { addTrack, buildTrack, comeRound, flushTrack, followHeading } from './snow-track.js';
+import { addTrack, buildTrack, comeRound, flushTrack, followHeading, viewHeading } from './snow-track.js';
 import { FIGURES, chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
-import { FREE_BOARD_PARAMS, FREE_SKI_PARAMS, createRider, deepSnowAt, riderSpeed, stepRider, travelHeading } from './missions-data-snow.js';
+import { FREE_BOARD_PARAMS, FREE_SKI_PARAMS, createRider, deepSnowAt, riderSpeed, scoreJump } from './missions-data-snow.js';
+import { parkSnow } from './snow-park-data.js';
+import { parkTrick, stepParkRider } from './snow-park-ride.js';
+import { BALANCE, balanceRow, parkGround, railSound } from './snow-park.js';
+import { dockPanel, hudSay } from './hud-kit.js';
 import { createXcSkier } from './missions-data-sport.js';
 import { edgeSound, MissionAudio, snowPuff, snowSpray } from './missions-fx.js';
 import { particles } from './missions-kit.js';
+
+/** The snow one rides on: the terrain or a bridge, and what is built up in the snow parks (js/snow-park-data.js) */
+const snowHeight = (x, z, y) => surfaceHeight(x, z, y) + parkSnow(x, z);
 
 export const REACH = 3.2; // m: near enough to take them
 export const STOP_REACH = 20; // m: a skier coming this way hears the shout
@@ -38,6 +46,7 @@ const TEXT = {
   board: { name: () => msg('Snowboard', 'Snowboard'), stop: () => msg('Stop the snowboarder', 'Snowboarder anhalten'), take: () => msg('Steal the snowboard', 'Snowboard klauen'), on: () => msg('Strap on the snowboard', 'Snowboard anschnallen'), off: () => msg('Take off the snowboard', 'Snowboard abschnallen'), top: 90 },
   xc: { name: () => msg('Cross-country skis', 'Langlaufski'), stop: () => msg('Stop the cross-country skier', 'Langläufer anhalten'), take: () => msg('Steal the cross-country skis', 'Langlaufski klauen'), on: () => msg('Put on the cross-country skis', 'Langlaufski anschnallen'), off: () => msg('Take off the cross-country skis', 'Langlaufski abschnallen'), top: 54 }
 };
+const JUMPS = () => msg('hold and let go: jump · in the air A D spin, W S flip, Space grab', 'halten und loslassen: springen · in der Luft A D drehen, W S Salto, Space Grab');
 const TAP = { stop: () => msg('Stop!', 'Halt!'), take: () => msg('Steal', 'Klauen'), on: () => msg('Put on', 'Anschnallen'), off: () => msg('Take off', 'Abschnallen') };
 
 /**
@@ -149,6 +158,12 @@ const _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _qf = new THREE.Quaternion(), _qp = new THREE.Quaternion();
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrapPi = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
+/** Down to the edge with one hand, the other out for the balance */
+const GRAB = {
+  board: { hip: [0, 0.52, -0.2], hipR: [0.75, 0.2, 0], spine: [0.45, 0.1, 0], head: [-0.7, 0.5, 0], hands: [[0.62, 0.95, -0.12], [0, 0.17, 0.19]] },
+  ski: { hip: [0, 0.5, -0.24], hipR: [0.8, 0, 0], spine: [0.45, -0.15, 0], head: [-0.95, 0, 0], hands: [[0.25, 0.2, -0.04], [-0.66, 0.95, 0.1]] }
+};
+const grabbing = (shape, to, k) => (k > 0.02 ? between(shape, { ...shape, ...to }, k) : shape);
 const num = (v) => (v === true ? 1 : Number(v) || 0);
 
 function setMatrix(mesh, position, quaternion, scale = _one) {
@@ -209,7 +224,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
       rider: null, skier: null, lift: 0.1, held: true, side: 1, spray: { acc: 0 }, t: 0, phase: 0, grade: 0, trail: null, trailT: 0,
       poser: { rig: null }, lastX: p.x, lastZ: p.z, saved: { chaseDistance: e.chaseDistance, chaseHeight: e.chaseHeight }
     };
-    const y = surfaceHeight(p.x, p.z, p.y) + ride.lift;
+    const y = snowHeight(p.x, p.z, p.y) + ride.lift;
     if (xc) ride.skier = createXcSkier(heading); else ride.rider = createRider(p.x, y, p.z, heading);
     e.heading = heading; e.speed = 0; e.verticalVel = 0;
     p.y = y;
@@ -226,6 +241,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     // (js/gta.js: no vehicles, no doors meanwhile, F takes them off; js/paraglide-free.js: no wing)
     cm.snowGear = {
       kind: gear.kind,
+      get rider() { return r.rider; }, // (js/missions-data-snow.js; null on cross-country skis)
       /** Slow enough to get on a lift */
       get calm() { return e.speed < OFF_SPEED && !r.rider?.airborne && !(r.rider?.crashT > 0); },
       suspend: () => suspend(r), resume: () => resume(r), carry: (how, feet, hands, q) => carry(r.gear, how, feet, hands, q),
@@ -235,8 +251,8 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     const riding = () => ride === r && !r.suspended, hint = (kbd, label) => ({ kind: 'hint', kbd, label, when: riding });
     const off = actions?.layer('ski gear', [
       ...(xc ? [hint(['W'], 'hold: stride · let go downhill: tuck'), hint(['A', 'D'], 'steer'), hint(['S'], 'brake')]
-        : gear.kind === 'board' ? [hint(['A', 'D'], msg('carve', 'carven')), hint(['W', 'S'], msg('tuck, brake', 'ducken, bremsen')), hint(['Space'], msg('hold and let go: jump · held in the air, with W A S D: tricks', 'halten und loslassen: springen · in der Luft gehalten, mit W A S D: Tricks'))]
-          : [hint(['A', 'D'], 'steer'), hint(['W'], 'tuck'), hint(['S'], 'brake'), hint(['Space'], 'hold and let go: jump')]),
+        : gear.kind === 'board' ? [hint(['A', 'D'], msg('carve', 'carven')), hint(['W', 'S'], msg('tuck, brake', 'ducken, bremsen')), hint(['Space'], JUMPS())]
+          : [hint(['A', 'D'], 'steer'), hint(['W', 'S'], msg('tuck, brake', 'ducken, bremsen')), hint(['Space'], JUMPS())]),
       ...(xc ? [] : [{ id: 'up', kind: 'hold', input: 'up', label: 'Jump', keys: ['Space'], keyboard: false, hint: false, when: riding }]),
       { id: 'ski-off', keys: ['KeyF', 'KeyG'], kbd: ['F'], pad: 'x', primary: true, leave: true, glyph: '↙', touchLabel: () => (gta?.action?.kind === 'lift' ? gta.action.tap || 'Get in' : TAP.off()), label: () => (gta?.action?.kind === 'lift' ? gta.action.tap || 'Get in' : TEXT[gear.kind].off()), // (at a lift's station F gets on)
         when: riding, run: () => gta?.use() }
@@ -260,7 +276,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     r.suspended = false;
     r.gear.group.visible = true;
     r.gear.feet.forEach((f) => { f.visible = true; });
-    p.y = surfaceHeight(p.x, p.z, p.y) + r.lift;
+    p.y = snowHeight(p.x, p.z, p.y) + r.lift;
     if (r.xc) { r.skier = createXcSkier(e.heading); r.trail = null; } else r.rider = createRider(p.x, p.y, p.z, e.heading);
     r.held = true;
     r.lastX = p.x; r.lastZ = p.z;
@@ -323,7 +339,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
 
   /** Lying side by side on the snow, across the slope if it can be (they would slide off) */
   function lay(g, x, z, heading) {
-    const y = surfaceHeight(x, z, person().position.y) + (g.kind === 'xc' ? 0.1 : 0.04 + 0.2 * (1 - deepSnowAt(x, z)));
+    const y = snowHeight(x, z, person().position.y) + (g.kind === 'xc' ? 0.1 : 0.04 + 0.2 * (1 - deepSnowAt(x, z)));
     const gx = (groundHeight(x + 0.8, z) - groundHeight(x - 0.8, z)) / 1.6, gz = (groundHeight(x, z + 0.8) - groundHeight(x, z - 0.8)) / 1.6;
     if (Math.hypot(gx, gz) > 0.08) heading = Math.atan2(gz, -gx);
     _Y.set(-gx, 1, -gz).normalize();
@@ -356,6 +372,14 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     return _pos;
   }
 
+  /** A trick called out, in a snow park (js/snow-park-ride.js) and anywhere else: for the fun of it, nothing to win */
+  function showOff(landing) {
+    const jump = !landing.rail && landing.time > 0.35 ? scoreJump(landing) : null;
+    const trick = parkTrick(landing) || (jump && (jump.spinDeg || jump.flips || jump.grabbed) ? jump : null);
+    if (!trick) return;
+    hudSay(trick.points > 0 ? `${trick.name} · ${trick.points}` : t(trick.fell ? 'Off the rail' : 'Crash!'), trick.points > 0 ? (trick.quality === 'clean' ? 'ok' : 'gold') : 'bad', 2);
+  }
+
   // --- Skis and board ---------------------------------------------------------------------------------------------------------
   function drive(r, dt) {
     const e = person(), p = e.position, s = r.rider, k = cm.keys;
@@ -369,7 +393,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     if (r.held && (fwd || (k.up && !back))) r.held = false;
     // (the snow of a run lies over the terrain, js/ski-pistes.js; beside it the skis sink in)
     r.lift += clamp(0.04 + 0.2 * (1 - s.deep) - r.lift, -0.6 * dt, 0.6 * dt);
-    const lift = r.lift, height = r.height = (x, z) => surfaceHeight(x, z, s.y) + lift;
+    const lift = r.lift, height = r.height = (x, z) => snowHeight(x, z, s.y) + lift;
     const lit = 1 - 0.8 * Math.min(1, cm.beamScale || 0);
     if (r.held) {
       s.vx = s.vy = s.vz = 0; s.y = height(s.x, s.z); s.lean *= Math.exp(-dt * 8); s.brake = s.tuck = 0;
@@ -378,12 +402,14 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     } else {
       let time = Math.min(dt, 0.1), since = 0;
       while (time > 1e-6) {
-        const h = Math.min(SUBSTEP, time), landing = stepRider(s, input, h, height, r.P);
+        const h = Math.min(SUBSTEP, time), landing = stepParkRider(s, input, h, height, r.P, parkGround);
         time -= h;
+        if (landing) showOff(landing);
         if (landing?.time > 0.25) snowPuff(particles(r), s.x, s.y, s.z, landing.quality === 'crash' ? 26 : 3 + landing.impact, s.vx, s.vz, lit);
         since += riderSpeed(s) * h;
         if (since < 0.4 && time > 1e-6) continue;
         since = 0;
+        if (s.rail) continue;
         const to = pushOut(e, s.x, s.y, s.z), dx = to.x - s.x, dz = to.z - s.z;
         if (Math.abs(dx) + Math.abs(dz) < 1e-4) continue;
         const hit = bumpRider(s, dx, dz);
@@ -391,17 +417,22 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
         if (!s.airborne) s.y = height(s.x, s.z);
         if (hit > 2.5) { sound.thump?.(clamp(hit / 14, 0.2, 1)); snowPuff(particles(r), s.x, s.y, s.z, hit, 0, 0, lit); }
       }
-      snowSpray(particles(r), s, dt, r.spray, r.side, lit);
+      if (!s.rail) snowSpray(particles(r), s, dt, r.spray, r.side, lit);
     }
     edgeSound(r, s);
+    railSound(r, s);
+    if (s.rail || r.balance) {
+      r.balance ??= dockPanel(r, { rows: [BALANCE], hidden: true });
+      r.balance.show(!!s.rail);
+      if (s.rail) r.balance.update({ rows: { balance: balanceRow(s) } });
+    }
     p.set(s.x, s.y, s.z);
     r.lastX = s.x; r.lastZ = s.z;
-    const travel = travelHeading(s, s.heading);
     // (the camera follows softly the way the rider goes: through a spin it stays behind, down the slope one sees where it goes)
-    const slid = !r.held && comeRound(s, dt), backwards = e.speed > 1 && Math.abs(wrapPi(travel - s.heading)) > Math.PI / 2; // (riding switch: not up the hill)
-    e.heading = r.held ? s.heading : followHeading(e.heading, s.airborne || s.crashT > 0 || slid || backwards ? travel : s.heading, dt);
+    const slid = !r.held && comeRound(s, dt);
+    e.heading = r.held ? s.heading : followHeading(e.heading, viewHeading(s, slid), dt);
     const board = r.gear.kind === 'board';
-    if (s.airborne || r.held) r.track.me.last = null; else addTrack(r.track, r.track.me, s.x, s.z, height, board ? 0.3 : 0.12, board ? [0] : [0.12, -0.12]);
+    if (s.airborne || s.rail || r.held) r.track.me.last = null; else addTrack(r.track, r.track.me, s.x, s.z, height, board ? 0.3 : 0.12, board ? [0] : [0.12, -0.12]);
     flushTrack(r.track);
     s.heading = e.heading + wrapPi(s.heading - e.heading);
     e.speed = riderSpeed(s);
@@ -422,27 +453,29 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
   }
   const stance = { style: 'carve', skill: 1, lean: 0, plant: 0, phase: 0 };
   function pose(r, dt, who) {
-    const s = r.rider, rig = who.rig, g = r.gear, height = r.height || ((x, z) => surfaceHeight(x, z, s.y) + r.lift);
+    const s = r.rider, rig = who.rig, g = r.gear, height = r.height || ((x, z) => snowHeight(x, z, s.y) + r.lift);
     r.t += dt;
     const across = r.held ? 0 : s.airborne ? 0 : s.brake * 1.15 * r.side;
     const lean = s.crashT > 0 ? 1.3 * r.side : s.airborne ? 0 : clamp(s.lean * 0.8, -0.85, 0.85);
-    frame(s.heading + across, lean, height, s.x, s.z, s.airborne);
+    frame(s.heading + across, lean, height, s.x, s.z, s.airborne || !!s.rail);
     if (s.air?.flip) { _q.setFromAxisAngle(_X, -s.air.flip); _Y.applyQuaternion(_q); _Z.applyQuaternion(_q); }
     _P.set(s.x, s.y, s.z);
     _qf.setFromRotationMatrix(_m.makeBasis(_X, _Y, _Z)); // the skis' frame
     stance.lean = Math.tan(clamp(lean, -0.8, 0.8));
     stance.phase = r.t * 1.5;
     stance.plant = s.airborne || r.held ? 0 : clamp(s.omega * 0.6, -1, 1) * (Math.abs(s.lean) < 0.25 ? 1 : 0);
+    r.grab = clamp((r.grab || 0) + (s.airborne && num(cm.keys.up) ? 7 : -7) * dt, 0, 1);
     const poser = poserOf(r, rig), k = rig.s, tuck = clamp(Math.max(s.tuck * 0.9, s.spring || 0), 0, 1);
     Object.assign(rig, { x: s.x, z: s.z, yaw: s.heading, speed: 0, gait: 0, run: 0, placed: true });
     if (g.kind === 'board') {
       _q.setFromRotationMatrix(_m.makeBasis(_Z, _Y, _d.copy(_X).negate()));
-      poser.strike(boarderPose(stance, -stance.lean, 1), s.x, s.y, s.z, _q);
+      poser.strike(grabbing(boarderPose(stance, -stance.lean, 1), GRAB.board, r.grab), s.x, s.y, s.z, _q);
       setMatrix(g.feet[0], _P, _qf);
       return;
     }
     let shape = skierPose(stance);
     if (tuck > 0.03) shape = between(shape, POSES.tuck, tuck);
+    shape = grabbing(shape, GRAB.ski, r.grab);
     poser.strike(shape, s.x, s.y, s.z, _qf);
     for (let i = 0; i < 2; i++) {
       const side = i ? -1 : 1, plant = Math.max(0, side * stance.plant);
@@ -471,7 +504,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     }
     r.trail = best;
   }
-  const snowUnder = (r) => { const y = person().position.y, lift = r.lift; return (x, z) => surfaceHeight(x, z, y) + lift; };
+  const snowUnder = (r) => { const y = person().position.y, lift = r.lift; return (x, z) => snowHeight(x, z, y) + lift; };
   function driveXc(r, dt) {
     const e = person(), p = e.position, sk = r.skier, k = cm.keys;
     if (Math.hypot(p.x - r.lastX, p.z - r.lastZ) > JUMP) { r.jumped = true; return; }

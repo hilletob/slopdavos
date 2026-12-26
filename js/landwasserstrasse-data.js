@@ -17,6 +17,7 @@
 // or cream render with dark logs in their gables on the slope over the Landwasser and along the road to Frauenkirch,
 // stables and barns of dark boards on rendered feet in Islen, a few blocks of flats of the sixties to today, the KMA's and
 // the Dammweg's flat-roofed halls on the valley floor.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1824,6 +1825,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('landwasserstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

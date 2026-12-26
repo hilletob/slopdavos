@@ -21,6 +21,7 @@
 // in the Sertig), Hus am Bord, the apartment houses at Unterdorf 4 and Hauptstrasse 2, Büel, Muntanella, the Weisses Haus,
 // the parsonage and the Gemeindestube other houses of Monstein and elsewhere only. The rest is built in its quarter's style
 // and each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2211,6 +2212,9 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('kirchenstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
+// (the church's belfry hangs by its tower's top, not on a floor)
+if (!globalThis.HOUSES_AS_SURVEYED) HOUSES.find((h) => h.id === 'w285750425').timber.from = 85.9;
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

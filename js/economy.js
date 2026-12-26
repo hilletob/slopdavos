@@ -97,6 +97,7 @@ export const PAY = {
   'davos-nordic': prize(3000),
   'ski-slalom': prize(2500),
   'big-air': prize(2500),
+  slopestyle: prize(2800),
   'mtb-race': prize(2500),
   'speed-skating': prize(2000),
   'horn-sledge-rinerhorn': prize(1800),

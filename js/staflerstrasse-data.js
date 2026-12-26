@@ -16,6 +16,7 @@
 // whitewashed stone feet under grey slab roofs, Walser farmhouses (a whitewashed ground floor under dark logs), stables and
 // barns of dark boards on rubble feet, the newer chalets white under larch boards, all built in that style; each building's
 // note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2431,6 +2432,7 @@ export const HOUSES = [
     chimneys: [[-2740.66, 3660.2, 22.43]]
   }
 ];
+lowerHouses('staflerstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

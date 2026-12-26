@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -338,5 +339,5 @@ export function buildTinzenblick(scene) {
     const y0 = groundHeight(cx, cz), y1 = TOP - 0.3, hx = 0.08, hz = 0.08, cs = 1, sn = 0;
     colliders.push({ minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz, baseY: y0, minY: y0, maxY: y1, obb: { cx, cz, hx, hz, cs, sn } });
   }
-  return { group: root, colliders };
+  return settled('tinzenblick', { group: root, colliders });
 }

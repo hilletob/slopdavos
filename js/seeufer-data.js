@@ -14,6 +14,7 @@
 // old farmhouses with log upper storeys and their barns (a rendered stable floor under dark boards), chalets of the
 // 1960s–80s with white or cream render under dark timber top storeys and balconies, blocks of the 1960s with balcony
 // bands, new houses in larch and grey stone.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2808,6 +2809,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('seeufer', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------

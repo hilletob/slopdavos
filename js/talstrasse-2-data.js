@@ -9,9 +9,12 @@
 // Platz (−628/414), the Rathaus (−535/334), the Spar (−462/227) and the Ochsen (−437/150) to the Kurpark (−396/77). The look after Mapillary's street views (CC BY-SA, 2013–2026), each house's note saying which
 // photographs show it and what is guessed. Three batches hold neighbours as well (the H&M's, the Pizzeria Padrino's,
 // the house south of the Ochsen's): they are rebuilt whole, the neighbours as houses of their own here.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const STOREY = 2.9;
+/** A house's own storey height (js/house-heights.js fits it under its roof) */
+export const storeyOf = (house) => house.storey || STOREY;
 // a window (m over its storey's foot), its half width; the bays' spacing along a wall (scaled by a house's `bay`)
 export const WIN = { lo: 0.9, hi: 2.2, half: 0.58 };
 export const BAY = 2.7;
@@ -495,6 +498,7 @@ export const HOUSES = [
     doors: [{ on: [[-391, 105.1], [-392.8, 109]], s: 2.15, w: 2.4, colour: [0.32, 0.3, 0.27] }]
   }
 ];
+lowerHouses('talstrasse-2', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Roofs ----------------------------------------------------------------------------------------------------------------
 /** The roof's frame (a→b), its length */

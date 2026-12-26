@@ -12,6 +12,7 @@
 // or glass balconies, flat roofs as the survey has them), each house's note saying so. The houses with no batch of
 // their own (w97292364, w97292348, w97292337, the Evangelische Kirchgemeinde w123385309, the Kurpark w127671917) stay
 // with js/buildings.js and the streamed tiles.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const STOREY = 2.9;
@@ -400,6 +401,7 @@ export const HOUSES = [
     cornice: { out: 0.4, thick: 0.25, colour: DARK }
   }
 ];
+lowerHouses('obere-strasse-1', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // The rings cleaned of the survey's slivers; Haus Freia's top floor set back from its main block
 for (const h of HOUSES) for (const p of h.parts) if (p.ring) p.ring = dedupe(p.ring);

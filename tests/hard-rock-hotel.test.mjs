@@ -5,6 +5,9 @@ import { HARD_ROCK_HOTEL, alongRun, cafeRuns, groundOutlines, isCafeFront, onWal
 import { ARKADEN } from '../js/landmark-buildings-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const H = HARD_ROCK_HOTEL;
 const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06;
 /** Is a → b (or b → a) a wall of the part? */

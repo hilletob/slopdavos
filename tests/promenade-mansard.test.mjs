@@ -8,6 +8,9 @@ import {
 import { selfCrosses } from '../js/seehof-data.js';
 import { BRISTOL } from '../js/bristol-data.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const near = (p, q, e = 0.06) => Math.hypot(p[0] - q[0], p[1] - q[1]) < e;
 const onFloor = (y) => Math.abs((y - P.floor1) / P.storey - Math.round((y - P.floor1) / P.storey)) < 1e-9;
 

@@ -21,6 +21,7 @@
 // (fairly sure), taken for that hut; for the pass a photograph of the house Passhöhe across the road from the Hospiz (fairly
 // sure), taken; for the Ferienhaus Flüela Bergmad other houses only. The rest is built in its hamlet's style and each one's note
 // says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1147,7 +1148,7 @@ export const HOUSES = [
     id: 'w129090481', name: 'the chapel Maria zum Schnee',
     exclude: [{ x: 7001.4, z: 719.9, r: 3 }],
     floor: 380.88, storey: 2.65, base: 379.83, colour: C.offWhite, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
-    bands: [[382.2, C.rubble], [384.6, C.plinthGrey]],
+    bands: [[382.2, C.rubble], [382.9, C.plinthGrey]],
     parts: [
       { ring: [[6997.51, 723.63], [7005.46, 720.91], [7007, 718.91], [7006.18, 716.89], [7003.42, 716.1], [6995.82, 718.69]], roof: 0, closed: true }
     ],
@@ -1384,6 +1385,7 @@ export const HOUSES = [
     chimneys: [[9167.26, 4747.11, 835.67]]
   }
 ];
+lowerHouses('tschuggen', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their
@@ -1497,11 +1499,11 @@ export const CHAPEL = {
   front: [[6995.82, 718.69], [6997.51, 723.63]],
   south: [[6997.51, 723.63], [7005.46, 720.91]],
   north: [[7003.42, 716.1], [6995.82, 718.69]],
-  terrace: 382.2, plinth: 384.6,
-  windows: { at: [0.3, 0.7], half: 0.45, sill: 384.65, spring: 386.55 },
+  terrace: 382.2, plinth: 382.9,
+  windows: { at: [0.3, 0.7], half: 0.45, sill: 383.0, spring: 384.6 },
   door: { half: 0.6, spring: 383.8 },
-  oculus: { y: 389.0, r: 0.38 },
-  turret: { x: 7005.08, z: 718.1, u: [0.945, -0.326], half: 0.95, foot: 388.7, base: 391.6, belfry: 394.0, gable: 394.95, spire: 398.6, cross: 399.9 },
+  oculus: { y: 386.4, r: 0.38 },
+  turret: { x: 7005.08, z: 718.1, u: [0.945, -0.326], half: 0.95, foot: 386.1, base: 389.0, belfry: 391.4, gable: 392.35, spire: 396.0, cross: 397.3 },
   steps: { half: 0.85, landing: 1.0, tread: 0.28, rise: 0.2 }
 };
 /**

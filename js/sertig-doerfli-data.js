@@ -18,6 +18,7 @@
 // swissSURFACE3D's then (0.5 m raster of 2020): swissBUILDINGS3D's volumes stand on the lowest ground with their cellars and
 // came out 2 to 3 m too tall. The houses no photograph shows clearly (up the valley from Sertigerstrasse 59 on, on the Egga and
 // the Fuggslücher, the two high alps) are as they were, looks guessed and heights the survey's, as their notes say.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2038,6 +2039,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('sertig-doerfli', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

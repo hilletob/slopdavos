@@ -19,6 +19,7 @@
 // Hauptstrasse 6 (fairly sure); for the Landgasthof Cavja the Hotel Sonnenhalde and other houses of Wiesen (the village's
 // style only: white render under dark logs, brown-red tiled roofs). The rest is built in the style of its street; each
 // one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2089,6 +2090,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('wiesen-hauptstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

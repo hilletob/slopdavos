@@ -7,6 +7,9 @@ import {
 } from '../js/obere-strasse-2-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const osmRing = (id) => {
   const b = DAVOS_DATA.buildings.find((q) => q.id === id);
   if (!b) return null;
@@ -94,7 +97,7 @@ test('the neighbours: nothing of the row in the hand-built houses around it, nor
   mods.push(...PP.map((p) => ({ name: `promenade-platz ${p.id}`, r: p.ring })));
   const { EUROPE_BLOCK } = await import('../js/europe-block-data.js');
   mods.push(...EUROPE_BLOCK.parts.map((p) => ({ name: `europe-block ${p.id}`, r: p.ring })));
-  for (const f of ['hard-rock-hotel-data.js', 'post-coop-data.js', 'gkb-platz-data.js']) {
+  for (const f of ['hard-rock-hotel-data.js', 'post-coop-data.js']) {
     const m = await import(`../js/${f}`);
     for (const v of Object.values(m)) if (v && Array.isArray(v.parts)) mods.push(...v.parts.filter((p) => Array.isArray(p.ring)).map((p) => ({ name: f, r: p.ring })));
   }

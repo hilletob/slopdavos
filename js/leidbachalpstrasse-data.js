@@ -19,6 +19,7 @@
 // houses round Davos. The rest is built in the style of its hamlet: Walser farmhouses (a whitewashed ground floor under dark
 // logs), alp huts of weathered grey or dark logs on rubble feet, barns and stables of dark or grey boards on rubble feet;
 // each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1787,6 +1788,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('leidbachalpstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, length, max, mix, smoothstep, step, vec2, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -430,7 +431,7 @@ export function buildFegDavos(scene) {
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders: piers.map(({ F, s }) => pierCollider(F, s)) };
+  return settled('feg-davos', { group: root, colliders: piers.map(({ F, s }) => pierCollider(F, s)) });
 }
 
 /** A buttress for the player: a box from under the ground up to its cap, before the wall */

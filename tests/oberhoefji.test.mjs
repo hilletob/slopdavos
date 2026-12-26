@@ -160,8 +160,8 @@ test('the doors: each under its wall\'s top, a garage\'s and a barn\'s over the 
     const F = wallOut(h, Dr.on[0], Dr.on[1]);
     let ground = -Infinity;
     for (let s = Dr.s - Dr.w / 2; s <= Dr.s + Dr.w / 2 + 1e-6; s += 0.25) ground = Math.max(ground, groundHeight(...onWall(F, s, 0.5)));
-    // (a house's door on its floor or the ground, whichever is higher; its canopy 0.5 m over its 2.25 m)
-    const top = (Dr.garage ? ground + 0.02 : Math.max(ground + 0.12, h.floor)) + (Dr.barn ? 2.9 : Dr.garage ? 2.4 : 2.75);
+    // (a house's door on its floor or the ground, whichever is higher; js/house-group.js makes a door lower under a low eave, 1.7 m at the least)
+    const top = (Dr.garage ? ground + 0.02 : Math.max(ground + 0.12, h.floor)) + 1.85;
     for (const s of [Dr.s - Dr.w / 2, Dr.s, Dr.s + Dr.w / 2]) {
       const [x, z] = onWall(F, s, -0.05);
       const wallTop = Math.max(...h.parts.filter(solid).map((p) => (pointInRing(p.ring, ...onWall(F, s, -0.2)) ? partTop(h, p, x, z) : -Infinity)));

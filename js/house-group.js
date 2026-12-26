@@ -597,12 +597,21 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
   function doorSill(house, F, Dr) {
     return Math.max(groundAlong(F, Dr.s - Dr.w / 2, Dr.s + Dr.w / 2) + 0.12, house.floor);
   }
+  /** How high a door may be over its sill `g`: `most`, or less under a low eave (a hut's uphill wall), 1.7 m at the least */
+  function doorHeight(house, F, Dr, g, most) {
+    let top = Infinity;
+    for (const s of [Dr.s - Dr.w / 2, Dr.s, Dr.s + Dr.w / 2]) {
+      const [x, z] = onWall(F, s, -0.05), over = house.parts.filter((p) => solid(p) && pointInRing(p.ring, ...onWall(F, s, -0.2))).map((p) => partTop(house, p, x, z));
+      if (over.length) top = Math.min(top, Math.max(...over));
+    }
+    return Math.max(1.7, Math.min(most, top - g - 0.15));
+  }
   // A door: a box in its colour in a frame, a step before it, a canopy over it; a garage's: a panelled up-and-over door
   function door(B, house, Dr) {
     const F = wallOut(house, Dr.on[0], Dr.on[1]), h = Dr.w / 2;
     if (Dr.barn) {
       // a barn's double door of dark planks: its frame, two leaves, a ledge across them at a third and two thirds
-      const g = groundAlong(F, Dr.s - h, Dr.s + h) + 0.02, top = g + 2.8;
+      const g = groundAlong(F, Dr.s - h, Dr.s + h) + 0.02, top = g + doorHeight(house, F, Dr, g, 2.8);
       pbox(B, F, Dr.s - h - 0.12, Dr.s + h + 0.12, 0, 0.05, g, top + 0.12, TRIM.fascia, 'f');
       pbox(B, F, Dr.s - h, Dr.s - 0.02, 0.05, 0.09, g, top, Dr.colour, 'f');
       pbox(B, F, Dr.s + 0.02, Dr.s + h, 0.05, 0.09, g, top, Dr.colour, 'f');
@@ -610,17 +619,17 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       return;
     }
     if (Dr.garage) {
-      const g = groundAlong(F, Dr.s - h, Dr.s + h) + 0.02, top = g + (Dr.h || 2.3);
+      const g = groundAlong(F, Dr.s - h, Dr.s + h) + 0.02, top = g + doorHeight(house, F, Dr, g, Dr.h || 2.3);
       pbox(B, F, Dr.s - h - 0.08, Dr.s + h + 0.08, 0, 0.04, g, top + 0.08, TRIM.sill, 'f');
       pbox(B, F, Dr.s - h, Dr.s + h, 0.04, 0.07, g, top, Dr.colour, 'f');
       for (let y = g + 0.45; y < top - 0.1; y += 0.45) pbox(B, F, Dr.s - h + 0.05, Dr.s + h - 0.05, 0.07, 0.085, y - 0.03, y, TRIM.metal, 'f');
       return;
     }
-    const g = doorSill(house, F, Dr), dh = 2.25;
+    const g = doorSill(house, F, Dr), dh = doorHeight(house, F, Dr, g, 2.25), roomy = doorHeight(house, F, Dr, g, 2.75) >= 2.75;
     pbox(B, F, Dr.s - h - 0.08, Dr.s + h + 0.08, 0, 0.05, g, g + dh + 0.1, TRIM.sill, 'f');
     pbox(B, F, Dr.s - h, Dr.s + h, 0.05, 0.08, g, g + dh, Dr.colour, 'f');
     pbox(B, F, Dr.s - h - 0.2, Dr.s + h + 0.2, 0, 0.4, house.base, g, TRIM.concrete, 'fet');
-    pbox(B, F, Dr.s - h - 0.45, Dr.s + h + 0.45, 0, 1.0, g + dh + 0.35, g + dh + 0.5, TRIM.timber, 'ftu');
+    if (roomy) pbox(B, F, Dr.s - h - 0.45, Dr.s + h + 0.45, 0, 1.0, g + dh + 0.35, g + dh + 0.5, TRIM.timber, 'ftu');
   }
 
   // A railing round a flat roof (a terrace): a parapet of boards in the railing's colour along its free edges

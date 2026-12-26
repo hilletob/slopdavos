@@ -17,6 +17,7 @@
 // Each building's note says what is taken and what is guessed: the farms' and alp huts' Walser look (a white rendered or
 // rubble ground floor under dark weathered logs), stables and hay barns of dark boards on a rubble foot, the chalets of
 // the Meierhof and the Mattawald.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1727,6 +1728,7 @@ export const HOUSES = [
     chimneys: [[1333.31, -929.63, 48.88]]
   }
 ];
+lowerHouses('strelaalpstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

@@ -17,6 +17,7 @@
 // Photographs: Mapillary has no street view of any of these buildings, and no web image search could be run this round. All
 // of them are built in their hamlet's style (the Walser farmhouses, the barns, the holiday chalets and the alp huts of the
 // Dischma) and each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -32,7 +33,7 @@ export const COLOURS = {
   honeyLogs: [0.3, 0.15, 0.06], freshLarch: [0.44, 0.3, 0.16], barn: [0.12, 0.075, 0.045], stone: [0.42, 0.41, 0.38],
   paleYellow: [0.6, 0.52, 0.27], greige: [0.47, 0.45, 0.4], stoneGrey: [0.4, 0.4, 0.38],
   anthracite: [0.075, 0.08, 0.09], sage: [0.4, 0.43, 0.36],
-  concrete: [0.3, 0.29, 0.27],
+  concrete: [0.3, 0.29, 0.27], falunRed: [0.42, 0.07, 0.03],
   // (the weathered silver-grey logs and boards of the alps' huts and barns)
   greyLogs: [0.15, 0.135, 0.12]
 };
@@ -651,14 +652,13 @@ export const HOUSES = [
   },
   {
     // The old schoolhouse of the Dischma at Dischmastrasse 83 (Schulhaus in the register, before 1919; ridge 67.6; batch 4
-    // of 11/1766/999, 124 m²) on a slope falling 3.6 m across it. No photograph shows it (Mapillary has no views up the
-    // Dischma; no web search could be run this round): a whitewashed ground floor under dark logs and green shutters are
-    // guessed after the Walser farmhouses of the Dischma (dark weathered logs over a whitewashed stone ground floor, small
-    // windows with green or brown shutters, shallow roofs of grey slabs).
+    // of 11/1766/999, 124 m²) on a slope falling 3.6 m across it, the artist Ruth Senn's studio since. After the pictures
+    // on ruthsenn-art.ch (named by the user, December 2026): orange-red boards all over, a pale concrete foot where the
+    // slope falls, a row of tall white-sashed windows, a dark shallow roof.
     id: 'w314876913', name: 'the old schoolhouse at Dischmastrasse 83',
     exclude: [{ x: 3152.6, z: 999.1, r: 3 }],
-    floor: 58.59, storey: 2.68, base: 57.54, colour: C.white, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
-    timber: { from: 61.27, colour: C.logs },
+    floor: 58.59, storey: 2.68, base: 57.54, colour: C.concrete, shutters: SHUTTERS.none, bay: 0.8, plinth: 0.35,
+    timber: { from: 61.28, colour: C.falunRed },
     parts: [
       { ring: [[3160.39, 1003.3], [3153.64, 991.31], [3144.72, 996.34], [3148.46, 1002.98], [3150.87, 1001.63], [3153.88, 1006.97]], roof: 0 }
     ],
@@ -1856,6 +1856,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('dischma-unten', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

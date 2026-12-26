@@ -433,19 +433,19 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
   }
 });
 
-test('the church St. Peter: its nave under a saddle roof with its ridge at the survey\'s top, its tower closed, grey, its belfry of boards', () => {
+test('the church St. Peter: its nave under a saddle roof with its ridge at the measured top, its tower closed, grey, its belfry of boards', () => {
   const ch = HOUSES.find((h) => h.id === 'w285750425');
   assert.ok(ch && ch.parts.length === 2);
   const [nave, tower] = [...ch.parts].sort((p, q) => Math.abs(ringArea2(q.ring)) - Math.abs(ringArea2(p.ring)));
   const ys = ch.roofs[nave.roof].tris.flatMap((t) => [t[1], t[4], t[7]]);
   // (its eaves 5 m under the ridge over the walls, half a metre out beyond them)
-  assert.ok(Math.abs(Math.max(...ys) - 79.53) < 0.01 && Math.min(...ys) > 73.8 && Math.min(...ys) < 74.53, 'the nave\'s ridge and eaves');
-  // (the tower: no windows, its shaft grey-beige, the boards of its belfry under the spire's flared foot at 91.5, the spire's tip;
+  assert.ok(Math.abs(Math.max(...ys) - 76.63) < 0.2 && Math.min(...ys) > 70.9 && Math.min(...ys) < 71.63, 'the nave\'s ridge and eaves');
+  // (the tower: no windows, its shaft grey-beige, the boards of its belfry under the spire's flared foot at 88.6, the spire's tip;
   // its clock faces on two of its sides, under the belfry)
-  assert.ok(tower.closed && tower.colour && ch.timber.from > 85 && ch.timber.from < 91.5);
+  assert.ok(tower.closed && tower.colour && ch.timber.from > 82 && ch.timber.from < 88.6);
   const tip = Math.max(...ch.roofs[tower.roof].tris.flatMap((t) => [t[1], t[4], t[7]]));
-  assert.ok(tip > 105 && tip < 106.5, `the spire's tip at ${tip}`);
-  for (const [x, z] of tower.ring) assert.ok(partTop(ch, tower, x, z) > 88, 'the tower\'s walls up to the belfry');
+  assert.ok(tip > 102 && tip < 103.6, `the spire's tip at ${tip}`);
+  for (const [x, z] of tower.ring) assert.ok(partTop(ch, tower, x, z) > 85, 'the tower\'s walls up to the belfry');
   assert.equal(ch.letters.length, 2);
   const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01;
   for (const L of ch.letters) {

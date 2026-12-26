@@ -17,6 +17,7 @@
 // left out. The rest is built in the style of the Obergasse: Walser farmhouses (a whitewashed ground floor under dark logs),
 // chalets and houses of flats with a timber top storey, houses of today in white render and larch, barns and stables of dark
 // boards on rubble feet, stables and sheds of today of larch on concrete; each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2081,6 +2082,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('obergasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

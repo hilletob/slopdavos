@@ -11,6 +11,7 @@
 // and show the quarter's style: chalets of the 1960s–80s in white render under dark log or board top storeys and gables,
 // dark timber balconies, brown or dark shutters, garages in the uphill gable; blocks of flats with timber balcony bands
 // under broad dark eaves; the farmhouses of 1900.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1015,6 +1016,7 @@ export const HOUSES = [
     chimneys: [[2201.32, -4067.64, 109.59]]
   }
 ];
+lowerHouses('wolfgang', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

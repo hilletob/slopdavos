@@ -41,8 +41,8 @@ export function restore() {
 
 export const view = (...a) => { g().setCamera(...a); return 'ok'; };
 
-/** The swissBUILDINGS3D batches whose centre lies within `radius` of each job's centre, their floors on the lowest ground
- * under them, and the ground on a 6 m grid round them: POSTed as <slug>.json and <slug>.ground.json */
+/** The swissBUILDINGS3D batches whose centre lies within `radius` of each job's centre, their floors 3.1 m under the
+ * lowest ground beneath them (as the bodies are made: with the floor on the ground every roof is 3 m too high), and the ground on a 6 m grid round them: POSTed as <slug>.json and <slug>.ground.json */
 export async function extract(jobs) {
   const THREE = await import('three/webgpu');
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
@@ -83,7 +83,7 @@ export async function extract(jobs) {
         const pts = tris.flat(), minY = Math.min(...pts.map((p) => p[1]));
         const base = Math.min(...pts.filter((p) => p[1] < minY + 0.05).map((p) => groundHeight(p[0], p[2])));
         out.push({ u: t.u, b, cx: +w.x.toFixed(1), cz: +w.z.toFixed(1), h: bt.Height?.[b], n: tris.length, base: +base.toFixed(2),
-          tris: tris.map((tr) => tr.flat().map((v, i) => Math.round((i % 3 === 1 ? v - minY + base : v) * 100) / 100)) });
+          tris: tris.map((tr) => tr.flat().map((v, i) => Math.round((i % 3 === 1 ? v - minY + base - 3.1 : v) * 100) / 100)) });
       }
     }
     const ground = [];

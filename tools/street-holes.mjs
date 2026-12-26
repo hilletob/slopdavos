@@ -101,7 +101,7 @@ export function fillStreetHoles(file, roads = DAVOS_DATA.roads, rounds = 5) {
 const ROUND = 45, BETTER = 0.6, LONGEST = 80;
 // (In den Büelen: a retaining wall ends at the bad spot, and would stand free of the bank laid level)
 const LEFT_ALONE = new Set(['w606814606']);
-const drivable = (roads) => roads.filter((r) => !LEFT_ALONE.has(r.id) && KINDS.test(r.kind) && !r.bridge && !r.tunnel && r.width >= 3);
+const drivable = (roads) => roads.filter((r) => !LEFT_ALONE.has(r.id) && KINDS.test(r.kind) && !r.bridge && !r.tunnel && r.width >= 2.8);
 /** How broken the streets within ROUND m of `spot` are: the drops across, summed and the worst */
 function broken(buffer, ways, spot) {
   const g = parseTerrain(buffer);

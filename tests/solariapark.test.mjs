@@ -6,7 +6,7 @@ import { UNSURVEYED_BUILDINGS } from '../js/unsurveyed-buildings-data.js';
 import { groundHeight } from '../js/terrain.js';
 
 test('the houses: OpenStreetMap\'s footprints of buildings swisstopo lacks, the walls facing out, two fronts each', () => {
-  assert.equal(S.houses.length, 12);
+  assert.equal(S.houses.length, 19);
   for (const h of S.houses) {
     const b = DAVOS_DATA.buildings.find((q) => q.id === h.id);
     const ring = [];
@@ -54,7 +54,7 @@ test('the houses in Node: every vertex finite, every normal a unit, five meshes,
       for (const name of Object.keys(g.attributes)) for (const v of g.attributes[name].array) assert.ok(Number.isFinite(v), `${m.name}: ${name}`);
       for (let i = 0; i < nr.length; i += 3) assert.ok(Math.abs(Math.hypot(nr[i], nr[i + 1], nr[i + 2]) - 1) < 1e-3, m.name);
     }
-    assert.ok(tris > 1000 && tris < 12000, `${tris}`);
+    assert.ok(tris > 1000 && tris < 18000, `${tris}`);
     assert.equal(colliders.length, 0);
   }
 });

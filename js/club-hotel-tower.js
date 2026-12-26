@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, hash, mix, smoothstep, step, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -305,5 +306,5 @@ export function buildClubHotelTower(scene) {
   buildSign(B);
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders: colliders() };
+  return settled('club-hotel-tower', { group: root, colliders: colliders() });
 }

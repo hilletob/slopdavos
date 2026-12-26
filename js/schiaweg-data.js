@@ -11,6 +11,7 @@
 // note says which and what is guessed. Where nothing shows a house, the quarter's style: blocks of the 1950s–80s in white,
 // cream, pale pink or yellow render with balcony bands, chalets with dark timber top storeys, the new houses of the 2000s
 // in broken white with dark frames and glass balconies.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1521,6 +1522,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('schiaweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

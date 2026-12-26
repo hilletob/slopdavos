@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -372,5 +373,5 @@ export function buildSchulenPlatz(scene) {
     ...posts.map(({ F, s, o, y0, y1 }) => collider({ F, s0: s - SCHULEN.portico.post / 2, s1: s + SCHULEN.portico.post / 2, o0: o - SCHULEN.portico.post / 2, o1: o + SCHULEN.portico.post / 2, y0, y1 })),
     ...shelter.map(collider)
   ];
-  return { group: root, colliders };
+  return settled('schulen-platz', { group: root, colliders });
 }

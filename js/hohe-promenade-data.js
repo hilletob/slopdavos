@@ -12,6 +12,7 @@
 // note saying which and what is guessed; the quarter's style where none does: chalets of the 1960s–
 // 80s with white render under dark timber top storeys and balconies, flat-roofed blocks with balcony bands, an old house
 // with a hipped roof, a stepped block of today.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -900,6 +901,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('hohe-promenade', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

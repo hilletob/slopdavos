@@ -147,7 +147,7 @@ function simpleMaterials() {
   {
     const st = step(1500, V), v = V.sub(st.mul(2000)), open = step(-500, v);
     const fv = fract(v.sub(3.9).div(2.875));
-    const block = lane(v, 0.5, 3.1).add(step(3.9, v).mul(step(v, 15.2)).mul(lane(fv, 0.3, 0.76)));
+    const block = lane(v, 0.5, 3.1).add(step(3.9, v).mul(step(v, 12.5)).mul(lane(fv, 0.3, 0.76)));
     // (the station building's grey panels without windows: its glass is geometry)
     M.dorf = banded(mix(vec3(0.7, 0.69, 0.67), vec3(0.22, 0.225, 0.23), st), block.mul(float(1).sub(st)).mul(open), 0.6, 0.45);
   }
@@ -366,7 +366,7 @@ function materials() {
     const joint = step(fract(v.div(0.31)), 0.045).max(step(tu, 0.025)).mul(fine);
     const tiles = mix(vec3(0.72, 0.72, 0.7), vec3(0.79, 0.79, 0.77), hash(row.mul(17.3).add(floor(U.div(0.62).add(row.mul(0.5))))).mul(fine).mul(0.6).add(weather.mul(0.4))).mul(float(1).sub(joint.mul(0.18)));
     const bay = floor(U.div(3.0)), bu = fract(U.div(3.0)).mul(3.0), kind = hash(bay.mul(7.13).add(3.1));
-    const gf = step(v, 3.9).mul(open), upper = step(3.9, v).mul(step(v, 15.2)).mul(open);
+    const gf = step(v, 3.9).mul(open), upper = step(3.9, v).mul(step(v, 12.5)).mul(open);
     const fl = floor(v.sub(3.9).div(2.875)), fv = fract(v.sub(3.9).div(2.875)).mul(2.875);
     const shutterK = step(kind, 0.32), smallK = step(0.32, kind).mul(step(kind, 0.6)), loggiaK = step(0.72, kind);
     const shutter = box(bu, fv, 0.75, 2.25, 0.75, 2.2).mul(shutterK).mul(upper);
@@ -879,7 +879,12 @@ function buildKongress(B, colliders) {
 
   for (const part of parts) {
     const { pts, kind } = part, top = baseY + part.h;
-    const roofMat = kind === 'eau' || kind === 'hotel' || kind === 'canopy' ? 'roofGravel' : 'roofSolar';
+    const roofMat = kind === 'eau' || kind === 'canopy' ? 'roofGravel' : 'roofSolar';
+    // (the hotel is js/kongress-hotel.js: only its walls' colliders here)
+    if (kind === 'hotel') {
+      pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; wallCollider(colliders, a, b, Math.min(groundHeight(a[0], a[1]), groundHeight(b[0], b[1])) - 1, top + 0.35); });
+      continue;
+    }
     if (kind === 'canopy') {
       B.cap('roofGravel', pts, top);
       B.cap('darkwood', pts, top - 0.6, -1);
@@ -894,7 +899,6 @@ function buildKongress(B, colliders) {
         if (kind === 'canopy') { B.wall('darkwood', p[0], p[1], q[0], q[1], top - 0.6, top - 0.6, top, top, n, U0, gEdge, false); continue; }
         const parapet = top + 0.35;
         if (kind === 'gisel') B.wall('concrete', p[0], p[1], q[0], q[1], bot, bot, parapet, parapet, n, U0, gEdge);
-        else if (kind === 'hotel') B.wall('plaster', p[0], p[1], q[0], q[1], bot, bot, parapet, parapet, n, U0, gEdge);
         else if (kind === 'north') {
           const split = gEdge + 4.2;
           B.wall('concrete', p[0], p[1], q[0], q[1], bot, bot, split, split, n, U0, gEdge, false);

@@ -15,6 +15,7 @@
 // The quarter: chalets of the 1950s–80s with white or cream render under dark log top storeys and balconies, old barns in
 // logs over stone, the Château Bruxelles' grey stone villa with its tower, blocks of the 1960s with balcony bands, the white
 // cubes of the Parsenn Resort, flats of the 2000s and 2010s with larch on their top storeys.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2463,6 +2464,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('dorf-nord', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

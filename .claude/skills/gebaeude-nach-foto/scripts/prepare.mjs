@@ -19,7 +19,7 @@ for (const arg of process.argv.slice(2)) {
   execFileSync('node', [here + '/mapillary-photos.mjs', slug, id, '12'], { stdio: 'ignore' });
   const count = fs.readdirSync(`buildings/${slug}/photos`).length;
   if (count) execFileSync('python3', ['-I', here + '/contact-sheet.py', `buildings/${slug}`], { stdio: 'ignore' });
-  const named = fs.readdirSync(root + 'js').filter((f) => f.endsWith('.js') && !/davos-geodata|names-data|shops-data/.test(f))
+  const named = fs.readdirSync(root + 'js').filter((f) => f.endsWith('.js') && !/davos-geodata|names-data|shops-data|house-heights-data|house-settle-data/.test(f))
     .filter((f) => fs.readFileSync(root + 'js/' + f, 'utf8').includes(id));
   console.log(`${slug} ${id} ${b.name || ''}: centre ${cx.toFixed(0)} ${cz.toFixed(0)}, radius ${rad.toFixed(0)} m, ${count} photos` +
     (count ? ` → buildings/${slug}/sheet.jpg` : '') + (named.length ? `; named in ${named.join(', ')} (built already, or a mission's door?)` : ''));

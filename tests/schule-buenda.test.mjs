@@ -4,6 +4,9 @@ import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { OSM_IDS, SCHULE_BUENDA, canopyRing, coverRuns, groundOutlines, groundParts, newOpenings, onWall, outwardRing, pointInRing, ringArea2, wallFrame, windowsFrom } from '../js/schule-buenda-data.js';
 import { groundHeight } from '../js/terrain.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const osm = (id) => DAVOS_DATA.buildings.find((b) => b.id === id);
 const pairs = (flat) => { const out = []; for (let i = 0; i < flat.length; i += 2) out.push([flat[i], flat[i + 1]]); return out; };
 const walls = (ring) => { const r = outwardRing(ring); return r.map((a, i) => wallFrame(a, r[(i + 1) % r.length])); };

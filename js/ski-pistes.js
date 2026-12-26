@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { abs, attribute, cameraPosition, distance, dot, float, fract, max, min, mix, mx_noise_float, normalize, normalWorldGeometry, positionGeometry, positionLocal, positionWorld, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
+import { PARK_BANDS } from './snow-park-data.js';
 import { drapeOverlay, surfaceHeight } from './terrain.js';
 import { winter, packedSnow } from './season.js';
 import { QUALITY, boxInWorld } from './quality.js';
@@ -299,7 +300,7 @@ export function buildSkiPistes(scene) {
   group.name = 'Ski pistes';
   group.userData.terrain = 'absolute'; // draped above
   const runs = SKI_PISTES.runs || [], areas = SKI_PISTES.areas || [];
-  const groomed = runs.filter((r) => r.groomed);
+  const groomed = [...runs.filter((r) => r.groomed), ...PARK_BANDS]; // (and the snow parks' lines, js/snow-park.js)
   const flatGeometries = [...runBands(groomed), ...areaGeometries(areas.filter((a) => a.groomed))];
   // (the mobile profile, js/quality.js worldRadius: only the runs near the start)
   const near = flatGeometries.filter((g) => {

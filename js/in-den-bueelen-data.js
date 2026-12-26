@@ -19,6 +19,7 @@
 // on In den Büelen 12, brown on Duchliweg 13, In den Büelen 32 and the stable at Duchliweg 17). Every building is built in
 // that style, and each one's note says what is guessed. (The big stable with its roof of solar panels at the Duchliweg's
 // end has a module of its own after the user's photographs: js/duchli-stall.js.)
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1775,6 +1776,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('in-den-bueelen', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

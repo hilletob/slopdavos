@@ -1,3 +1,4 @@
+import { settledY } from '../js/house-settle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SAMD, onWall, outwardRing, partAt, pointInRing, ringArea2, wallFrame, wallStretches } from '../js/samd-data.js';
@@ -89,7 +90,7 @@ test('the mission\'s roof is the block\'s west half: the eye lies on it at the e
   assert.equal(partAt(eye.x, eye.z), null, 'the head out over the yard');
   assert.ok(ROOF.eyeBack < 0 && ROOF.eyeBack > -0.5);
   { const p = yardToWorld(0, -0.5); assert.ok(partAt(p.x, p.z) === roof, 'the body on the roof'); }
-  assert.ok(Math.abs(eye.y - (SAMD.roof.top + ROOF.eyeUp)) < 0.05, `the eye at ${eye.y}`);
+  assert.ok(Math.abs(eye.y - (settledY('samd', ROOF.x + ROOF.V.x * -2, ROOF.z + ROOF.V.z * -2, SAMD.roof.top) + ROOF.eyeUp)) < 0.05, `the eye at ${eye.y}`);
   // a metre out over the edge there is nothing of the building, nor further out where the gobs land
   for (const v of [1, 4, 12, 30]) { const p = yardToWorld(0, v); assert.equal(partAt(p.x, p.z), null, `v ${v}`); }
   // no roof stands in the view over the yard's range: the tower's head is to the east, behind the eye's line

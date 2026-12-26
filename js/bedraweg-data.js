@@ -15,6 +15,7 @@
 // Bünda ski lift, Haus 1B, Bündastrasse 8a) found other houses, the flats inside or a logo only. The quarter: chalets of
 // white render under dark timber upper storeys and low roofs, row houses of the 1980s, houses of flats of today, garages and
 // stables. Most buildings are built in that style, and each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1464,6 +1465,7 @@ export const HOUSES = [
     chimneys: [[1577.67, -2047.68, 16.53]]
   }
 ];
+lowerHouses('bedraweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

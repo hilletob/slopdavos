@@ -261,7 +261,7 @@ const turntableLadder = {
             const bad = q.air < 45, wave = waveTarget(_a, f, y, w.t * (bad ? 1.35 : 0.9) + hash(i * 7 + k) * 9), near = g.near?.i === i && g.near.gap < 4;
             if (!near) f.reach(1, wave, waveElbow(_b, f), 1);
             else f.reach(1, _a.set(o.home.x + F.n.x * 0.42 + F.u.x * 0.2, y + RAIL, o.home.z + F.n.z * 0.42 + F.u.z * 0.2), _b.set(0, -1, 0), 1);
-            if (bad || (g.surge && q.floor >= 3)) f.reach(0, _a.set(f.x + F.n.x * 0.16, y + 1.52 * f.rig.s, f.z + F.n.z * 0.16), _b.set(F.u.x, -0.5, F.u.z), 1);
+            if (bad || (g.surge && q.floor >= 2)) f.reach(0, _a.set(f.x + F.n.x * 0.16, y + 1.52 * f.rig.s, f.z + F.n.z * 0.16), _b.set(F.u.x, -0.5, F.u.z), 1);
             else f.reach(0, _a.set(o.home.x + F.n.x * 0.42 - F.u.x * 0.2, y + Math.min(RAIL, 1.25 * f.rig.s), o.home.z + F.n.z * 0.42 - F.u.z * 0.2), _b.set(0, -1, 0), 0.9);
             f.look(dt, base ? _d.set(base.x, base.y + 1.4, base.z) : _d.set(cam.position.x, cam.position.y, cam.position.z), 0.85);
           }

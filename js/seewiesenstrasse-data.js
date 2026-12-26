@@ -22,6 +22,7 @@
 // with stacks of dark timber balconies, the new flats of 2013–2026 with dark frames and glass, the holiday houses of the
 // Seewiesen under broad dark roofs, the white chalets at Flüelastrasse 19, and on the Stillistrasse, above Dorf, dark log
 // houses and a stable.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1568,6 +1569,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('seewiesenstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

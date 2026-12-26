@@ -7,6 +7,9 @@ import {
 } from '../js/seebuel-data.js';
 import { groundHeight } from '../js/terrain.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const inAny = (x, z) => SEEBUEL.parts.some((p) => pointInRing(p.ring, x, z));
 const walls = (p) => p.ring.map((a, i) => ({ i, a, b: p.ring[(i + 1) % p.ring.length], F: wallOf(p.id, i) }));
 // OpenStreetMap's footprints (w75576246 the hotel, w1528049839 the low house; js/davos-geodata.js)

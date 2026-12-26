@@ -18,6 +18,7 @@
 // shutters, dark eaves and broad roofs; newer houses with larch on their upper storeys; old stables and barns of dark boards
 // in the meadows by the Clavadelerstrasse and the Maienstrasse. Most buildings are built in that style, and each one's note
 // says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1549,6 +1550,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('obere-hofstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

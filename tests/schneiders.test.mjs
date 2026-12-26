@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { P, SCHNEIDERS, SIDES, corners, dormer, floorFoot, groundOutlines, houseRing, onWall, outwardRing, pointInRing, reach, ridgeEnds, ringArea2, roofY, side, uw, wallFrame, windowsFrom } from '../js/schneiders-data.js';
 import { POST_ROUTE } from '../js/missions-data-post.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const S = SCHNEIDERS;
 const near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1]) < d;
 /** The distance from a point to a ring's walls */

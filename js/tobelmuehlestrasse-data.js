@@ -14,6 +14,7 @@
 // had no photograph that fits: they are built in their street's style and say so in their notes. Sides no photo shows
 // are guessed. The arcaded wings on the Arkadenplatz (js/landmark-buildings-data.js ARKADEN) and the ice rink's outer hall
 // are not part of this module.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -284,31 +285,6 @@ export const HOUSES = [
     cornice: { out: 0.4, thick: 0.3, colour: [0.2, 0.2, 0.21] },
     doors: [
       { on: [[-587.98, -305.07], [-592.54, -300.58]], s: 3.2, w: 1.4, colour: [0.2, 0.2, 0.21] }
-    ]
-  },
-  {
-    // The bank's new regional seat (Promenade 56b, 2021) between its old block and the Arkadenplatz under a flat roof
-    // (21.94; batch 9 of 11/1745/1010), the Arkaden's south wing against its south wall. The architects' and the bank's
-    // photographs (a web search for the name: the block on the Arkadenplatz's corner with the bank's name by the door,
-    // sure) show white render, tall windows in light frames bay by bay, glazed balconies stacked on the yard's side and a
-    // thin grey eaves: built so; the street views of 2013 show the house that stood here before.
-    id: 'w1529620016', name: 'the regional seat of the Graubündner Kantonalbank',
-    exclude: [{ x: -568, z: -38.2, r: 3 }],
-    floor: -7.75, storey: 2.94, base: -8.8, colour: C.white, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
-    modern: true,
-    parts: [
-      { ring: [[-565.8, -29.01], [-577.12, -32.29], [-576.36, -32.92], [-572.96, -44.64], [-582.35, -47.36], [-581.94, -48.78], [-556.87, -41.5], [-557.47, -39.44], [-553.93, -38.41], [-555.64, -32.54], [-554.37, -32.17], [-555.71, -27.58], [-565.4, -30.39]], top: 21.94 }
-    ],
-    roofs: [],
-    outline: [[-565.8, -29.01], [-577.12, -32.29], [-576.36, -32.92], [-572.96, -44.64], [-582.35, -47.36], [-581.94, -48.78], [-556.87, -41.5], [-557.47, -39.44], [-553.93, -38.41], [-555.64, -32.54], [-554.37, -32.17], [-555.71, -27.58], [-565.4, -30.39]],
-    cornice: { out: 0.6, thick: 0.35, colour: [0.2, 0.2, 0.21] },
-    balconies: [
-      { on: [[-556.87, -41.5], [-581.94, -48.78]], s0: 0.5, s1: 3.5, floors: [-1.87], depth: 1.4, rail: 'glass' },
-      { on: [[-556.87, -41.5], [-581.94, -48.78]], s0: 0.5, s1: 25.5, floors: [1.07, 4.01, 6.95, 9.89, 12.83, 15.77, 18.71], depth: 1.4, rail: 'glass' },
-      { on: [[-555.64, -32.54], [-553.93, -38.41]], s0: 0.5, s1: 5.5, floors: [-4.81, -1.87, 1.07, 4.01, 6.95, 9.89, 12.83, 15.77, 18.71], depth: 1.4, rail: 'glass' }
-    ],
-    doors: [
-      { on: [[-582.35, -47.36], [-572.96, -44.64]], s: 4.89, w: 1.4, colour: [0.08, 0.085, 0.09] }
     ]
   },
   {
@@ -1080,6 +1056,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('tobelmuehlestrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

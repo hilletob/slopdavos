@@ -62,6 +62,19 @@ export function litWindow(cx, cy, seed, { share, late, tone, vary = true }) {
   return vary ? lit.mul(hash(h.mul(41)).mul(0.5).add(0.75)) : lit;
 }
 
+/** The uv of a whole pane belonging to the room at (x, y, z): the same for every pane of a window, for roomGlass */
+export const roomUV = (x, y, z) => {
+  const U = ((Math.round(x * 1.7 + z * 2.3) % 499) + 499) % 499 + 0.5, V = ((Math.round(y * 1.3) % 97) + 97) % 97 + 0.5;
+  return [[U, V], [U, V], [U, V], [U, V]];
+};
+/** Glass lit room by room (its panes' uv: roomUV); `share`, `late`: see litWindow. For the desktop, the phone keeps SIMPLE_SKINS.glow */
+export function roomGlass(colour, { share = 0.4, late = 0.1, seed = 29, roughness = 0.12 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness, metalness: 0.5 });
+  m.colorNode = vec3(...colour);
+  m.emissiveNode = litWindow(floor(uv().x), floor(uv().y), seed, { share, late, tone: twoTones([1.0, 0.72, 0.42], [1.0, 0.86, 0.66], 0.6) }).mul(nightGlow());
+  return m;
+}
+
 // --- The canvas atlas and its decals -----------------------------------------------------------------------------------
 /**
  * A canvas of `size` px ([w, h], or the side of a square) to draw an atlas into: { canvas, g, cell }, cell(key, draw)

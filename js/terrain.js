@@ -136,7 +136,7 @@ export const OVERPASSES = [];
     ...DAVOS_DATA.railways.filter((r) => r.bridge && !r.tunnel && r.ys && /^(rail|narrow_gauge)$/.test(r.kind))];
   // (the street of a road underpass, tools/underpass.mjs, has its lid and walls already)
   const underpassIds = new Set((DAVOS_DATA.underpasses || []).map((u) => u.id));
-  const streets = DAVOS_DATA.roads.filter((r) => !r.bridge && !r.tunnel && DRIVE.test(r.kind) && r.width >= 3 && !underpassIds.has(r.id));
+  const streets = DAVOS_DATA.roads.filter((r) => !r.bridge && !r.tunnel && DRIVE.test(r.kind) && r.width >= 2.8 && !underpassIds.has(r.id));
   for (const d of decks) for (let i = 0; i + 3 < d.pts.length; i += 2) {
     const ax = d.pts[i], az = d.pts[i + 1], bx = d.pts[i + 2], bz = d.pts[i + 3];
     for (const r of streets) for (let k = 0; k + 3 < r.pts.length; k += 2) {

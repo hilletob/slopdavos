@@ -5,6 +5,9 @@ import {
   roofAt, roofTriangles, roofWalls, wallFrame
 } from '../js/josephs-house-data.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06;
 /** Is a → b (or b → a) a wall of the ring? */
 const isWall = (ring, a, b) => ring.some((q, i) => { const r = ring[(i + 1) % ring.length]; return (near(q, a) && near(r, b)) || (near(q, b) && near(r, a)); });

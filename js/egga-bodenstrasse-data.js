@@ -19,6 +19,7 @@
 // Dörfli and interiors. Everything else is built in the style of its street: Walser houses (a whitewashed stone ground
 // floor under dark logs, a carved balcony), chalets of white or cream render under a timber top storey, barns of dark
 // boards on rubble feet, stables of today in larch over concrete; each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2209,6 +2210,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('egga-bodenstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

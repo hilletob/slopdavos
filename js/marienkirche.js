@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial } from './building-kit.js';
@@ -315,5 +316,5 @@ export function buildMarienkirche(scene) {
     const ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
     colliders.push({ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, baseY: K.base, minY: K.base, maxY: K.sacristy.top, obb: { cx, cz, hx, hz, cs, sn } });
   }
-  return { group: root, colliders };
+  return settled('marienkirche', { group: root, colliders });
 }

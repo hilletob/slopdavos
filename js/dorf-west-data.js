@@ -12,6 +12,7 @@
 // wood that may be the Palüdawald (each house's note says how sure); the rest came up for the street only and show the
 // quarter's style: chalets of the 1960s–80s in white render under dark board top storeys and gables, dark timber
 // balconies, brown or dark shutters, garages in the downhill gable; blocks of flats with balcony bands under broad eaves.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2879,6 +2880,7 @@ export const HOUSES = [
     chimneys: [[726.49, -1721.7, 37.33]]
   }
 ];
+lowerHouses('dorf-west', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

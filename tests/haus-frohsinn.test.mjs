@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import { HAUS_FROHSINN as H, bayCentres, floorY, groundOutlines, inAnnex, onWall, outwardRing, pointInRing, ringArea2, roofRing, soffitY, wallFrame, walls } from '../js/haus-frohsinn-data.js';
 import { groundHeight } from '../js/terrain.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 /** The highest ground along a wall, half a metre out of it */
 const groundAlong = (F) => { let hi = -Infinity; for (let s = 0; s <= F.len; s += 0.5) hi = Math.max(hi, groundHeight(...onWall(F, s, 0.5))); return hi; };
 

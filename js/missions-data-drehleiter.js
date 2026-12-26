@@ -14,7 +14,7 @@ import { clamp, driveLine, driveObjective, driveOf, driveState, share } from './
 //                          swings when it is stopped hard, and in the gusts. Who climbs in needs it still, close to the
 //                          railing and at its height. Each balcony's air runs out at its own rate, the top ones first.
 //
-// The block stands there (js/hertistrasse-data.js has its survey: the walls, the six rows of balconies on the street's
+// The block stands there (js/hertistrasse-data.js has its survey: the walls, the five rows of balconies on the street's
 // side); that it burns in its cellar is made up. The ladder's numbers are those of its kind (30 m long, about 18 m out,
 // less with more people in the basket), not of the one Davos has.
 
@@ -33,8 +33,8 @@ export const CLOSED = { x: 401, z: -302, near: 34, far: 56, cones: [{ x: 399.6, 
  *  it), n (outwards), L }, as js/hertistrasse-data.js has them; a balcony stands DEPTH m out, its railing RAIL m high */
 const front = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L; return { o: { x: a[0], z: a[1] }, u: { x: ux, z: uz }, n: { x: -uz, z: ux }, L }; };
 export const STACKS = { A: front([421.83, -309.5], [418.16, -298.98]), B: front([420.05, -298.33], [418.04, -292.56]), C: front([419.22, -292.15], [417.85, -288.23]) };
-export const FLOORS = [-12.43, -9.44, -6.45, -3.46, -0.47, 2.52];
-export const DEPTH = 1.4, RAIL = 1.0, ROOF = 5.78, GROUND = -15.7;
+export const FLOORS = [-12.79, -9.86, -6.93, -4, -1.07];
+export const DEPTH = 1.4, RAIL = 1.0, ROOF = 1.38, GROUND = -15.7;
 /** A point on a balcony: `s` m along its stack, `out` m from the wall */
 export function balcony(stack, floor, s, out = 0.75) {
   const F = STACKS[stack];
@@ -60,11 +60,11 @@ export const LADDER = {
   cool: 2.6, hard: 0.75 // s before the next knock counts
 };
 export const GROUPS = [
-  { id: 'couple', stack: 'A', floor: 2, s: 7.9, n: 2, rate: 0.3 },
-  { id: 'family', stack: 'B', floor: 4, s: 3.0, n: 2, rate: 0.62 },
-  { id: 'elder', stack: 'A', floor: 5, s: 3.0, n: 1, rate: 0.86, slow: 1.9 },
-  { id: 'cat', stack: 'C', floor: 3, s: 2.0, n: 1, rate: 0.4, cat: true },
-  { id: 'late', stack: 'A', floor: 4, s: 6.6, n: 1, rate: 0.8, from: 42 }
+  { id: 'couple', stack: 'A', floor: 1, s: 7.9, n: 2, rate: 0.3 },
+  { id: 'family', stack: 'B', floor: 3, s: 3.0, n: 2, rate: 0.62 },
+  { id: 'elder', stack: 'A', floor: 4, s: 3.0, n: 1, rate: 0.86, slow: 1.9 },
+  { id: 'cat', stack: 'C', floor: 2, s: 2.0, n: 1, rate: 0.4, cat: true },
+  { id: 'late', stack: 'A', floor: 3, s: 6.6, n: 1, rate: 0.8, from: 42 }
 ];
 // Where it burns: `stack`, `s` m along it, `y` the flames' foot, `wide` m, `h` how high they stand (1: about 3 m), `out` m
 // from the wall, `from`: s after the ladder has come. In the entrance and the cellar's windows at first, then in the flats
@@ -180,7 +180,7 @@ function people(g, dt, ev, L) {
   for (const q of g.groups) {
     if (!q.here && q.from && g.t > q.from) { q.here = true; ev('late', { id: q.id }); }
     if (!q.here || !q.left || q.crew) continue;
-    q.air = Math.max(0, q.air - q.rate * (g.surge && q.floor >= 3 ? SURGE.k : 1) * dt);
+    q.air = Math.max(0, q.air - q.rate * (g.surge && q.floor >= 2 ? SURGE.k : 1) * dt);
     if (q.air <= 0) { q.crew = true; ev('crew', { id: q.id, n: q.left }); q.gone = q.left; q.left = 0; }
   }
   const still = calm(g, L);

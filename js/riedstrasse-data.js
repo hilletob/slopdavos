@@ -16,6 +16,7 @@
 // render, balcony bands to the south), shops on the ground floors of the Mittelstrasse and the Talstrasse, a few older
 // houses of about 1900, and up the Lärchenring's slope houses and small flats under saddle roofs with dark boards in their
 // top storeys, the new ones in larch.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1537,6 +1538,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('riedstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

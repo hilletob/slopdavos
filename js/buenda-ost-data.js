@@ -10,6 +10,7 @@
 // south of it the rest, round the Spinnelenweg. The look after Mapillary's street views (CC BY-SA, 2014 and 2025),
 // each house's note saying which photographs show it and what is guessed. The quarter's style where none does: Davos
 // houses of the 1900s–1970s, render in white, cream, ochre, grey or pink, timber balconies and gables, flat or low roofs.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const STOREY = 2.9;
@@ -295,6 +296,7 @@ export const HOUSES = [
     doors: [{ on: [[1054.9, -1096.2], [1055.7, -1100.7]], s: 2.3, w: 1.1, colour: [0.2, 0.1, 0.05] }]
   }
 ];
+lowerHouses('buenda-ost', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Roofs -----------------------------------------------------------------------------------------------------------------
 /** The roof's frame (a→b), its length */

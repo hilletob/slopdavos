@@ -298,7 +298,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, six meshes,
     QUALITY.simpleMaterials = was;
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name.replace('Edenstrasse ', '')).sort();
-    assert.deepEqual(names, ['brown', 'glass', 'roof', 'slate', 'trim', 'walls']);
+    assert.deepEqual(names.filter((n) => n !== 'glass'), ['brown', 'roof', 'slate', 'trim', 'walls']); // (glass only where a gable is high enough for a window of its own)
     let tris = 0;
     for (const m of group.children) {
       const M = m.material;

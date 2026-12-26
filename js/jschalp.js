@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, vec3, vertexColor } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -496,5 +497,5 @@ export function buildJschalp(scene) {
   for (const m of meshes) if (m.name.endsWith('lamp')) m.castShadow = false;
   root.add(...meshes);
   scene.add(root);
-  return { group: root, colliders: [] };
+  return settled('jschalp', { group: root, colliders: [] });
 }

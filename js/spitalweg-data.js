@@ -19,6 +19,7 @@
 // gables or plain white fronts under broad roofs; older houses of two and three storeys in pale render with green or brown
 // shutters and dark logs on their top storeys; a few flat-roofed blocks of flats; old stables of dark boards on rubble feet;
 // garages of render with a row of small windows.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1472,6 +1473,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('spitalweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

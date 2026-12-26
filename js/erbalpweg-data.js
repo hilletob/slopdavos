@@ -18,6 +18,7 @@
 // quarter: stables and barns of dark boards on rubble feet and old farmhouses of white or cream render with dark logs in
 // their gables on the Erbalp and the Grüeni, garages of grey render and a few new houses on the Grüenistrasse and the
 // Obere Albertistrasse, chalets and old blocks above the Promenade.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1139,6 +1140,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('erbalpweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

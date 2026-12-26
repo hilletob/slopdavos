@@ -8,6 +8,7 @@
 // ridge's ends and a point on each eave); heights in the world frame (y = m a.s.l. − 1558, js/davos-frame.js; x east,
 // z south). The look after Mapillary's street views (CC BY-SA, 2014–2026), each house's note saying which photographs
 // show it and what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const STOREY = 2.9;
@@ -349,6 +350,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('promenade-west', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Roofs ----------------------------------------------------------------------------------------------------------------
 // Each pitched roof prepared: the ridge carried `over` m past its verges, cL / cR how far its eaves lie left and right

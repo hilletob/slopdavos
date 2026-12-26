@@ -23,6 +23,7 @@
 // quarter: blocks of flats of the 1960s–1990s under low saddle roofs with balcony bands on the Dischmastrasse and the
 // Bündastrasse, white flat-roofed blocks of the 2010s on the Dischmastrasse and the Spinnelenweg, chalets and a barn with
 // its pigsty from the old farms, and small houses on the Büelweg and the Mattawaldstrasse.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1387,6 +1388,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('spinnelenweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

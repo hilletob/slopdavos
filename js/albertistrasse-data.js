@@ -17,6 +17,7 @@
 // The quarter: blocks of flats of the 1960s–80s under flat roofs with balcony bands and broad eaves, cure houses of
 // 1900–1916 with carved balconies, chalets in white or cream render under dark boards, the 2006–09 flats of Grüenistrasse
 // 15 and 17 with larch on their top storeys, new flat-roofed houses on the Grüenibachweg, a farm's stable with its silos.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1337,6 +1338,7 @@ export const HOUSES = [
     more: [{ id: null, ring: [[-1489.33, 946.13], [-1489.6, 945.24], [-1490.36, 944.69], [-1491.3, 944.69], [-1492.06, 945.24], [-1492.35, 946.13], [-1492.06, 947.03], [-1491.3, 947.58], [-1490.36, 947.58], [-1489.6, 947.03]] }]
   }
 ];
+lowerHouses('albertistrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

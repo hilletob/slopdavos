@@ -16,6 +16,7 @@
 // The quarter: cure houses and pensions of 1900–1912 under flat roofs with broad dark eaves or under steep hipped roofs,
 // blocks of flats of the 1960s–80s with balcony bands, the new houses of 2004–2023 along the Scalettastrasse in white or
 // orange render with glass balconies, chalets on the Buolstrasse and up the Börtjistrasse.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1412,6 +1413,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('rossweidstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

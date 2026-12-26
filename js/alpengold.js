@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, length, max, min, mix, positionView, smoothstep, step, uv, vec2, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -368,5 +369,5 @@ export function buildAlpengold(scene) {
     ...feet.map((f) => collider(f.x, f.z, f.t, 0.45, 0.35, f.y - 0.3, f.y + 2.4)),
     ...posts.map((p) => collider(p.x, p.z, p.t, 0.1, 0.1, p.y - 0.3, p.y + 2.8))
   ];
-  return { group: root, colliders };
+  return settled('alpengold', { group: root, colliders });
 }

@@ -861,3 +861,20 @@ export function createRiderFigure({ board = false, jacket = 0xd7261e, pants = 0x
   mesh.name = board ? 'Player snowboarder' : 'Player skier';
   return mesh;
 }
+const _fX = new THREE.Vector3(), _fY = new THREE.Vector3(), _fZ = new THREE.Vector3(), _fP = new THREE.Vector3(), _fQ = new THREE.Quaternion(), _fM = new THREE.Matrix4(), _fUp = new THREE.Vector3(0, 1, 0);
+/** A rider's figure where it is: `yaw` the way its skis or board point, `grade` the snow's rise per metre that way, `lean` to its left
+ *  (rad), `flip` (rad, + forwards), `crouch` its height 0..1, `plant` the pole's plant -1..1 */
+export function placeRiderFigure(fig, { x, y, z, yaw, grade = 0, lean = 0, flip = 0, crouch = 1, plant = 0 }) {
+  _fZ.set(Math.sin(yaw), grade, Math.cos(yaw)).normalize();
+  _fX.crossVectors(_fUp, _fZ).normalize(); // left
+  _fY.crossVectors(_fZ, _fX).normalize();
+  _fY.addScaledVector(_fX, Math.tan(lean)).normalize();
+  _fX.crossVectors(_fY, _fZ).normalize();
+  _fZ.crossVectors(_fX, _fY).normalize();
+  if (flip) { _fQ.setFromAxisAngle(_fX, -flip); _fY.applyQuaternion(_fQ); _fZ.applyQuaternion(_fQ); }
+  fig.setMatrixAt(0, _fM.makeBasis(_fX, _fY.multiplyScalar(crouch), _fZ).setPosition(_fP.set(x, y, z)));
+  fig.instanceMatrix.needsUpdate = true;
+  const pose = fig.geometry.attributes.aPose;
+  pose.array[0] = Math.sin(yaw); pose.array[1] = 0; pose.array[2] = Math.cos(yaw); pose.array[3] = plant;
+  pose.needsUpdate = true;
+}

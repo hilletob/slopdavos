@@ -68,7 +68,7 @@ test('the Kongresszentrum: surveyed parts with a kind each, the hall, the hotel 
   const tallest = K.parts.reduce((a, b) => (b.h > a.h ? b : a));
   assert.equal(tallest.kind, 'hotel');
   // the Kongress Hotel's address point (Promenade 94, OSM w117012158's centre) inside the hotel's main part
-  const hotel = ringPoints(K.parts.find((p) => p.kind === 'hotel' && p.h === 32.5).ring);
+  const hotel = ringPoints(K.parts.find((p) => p.kind === 'hotel' && p.h === 29.05).ring);
   assert.ok(pointInRing(hotel, 182, -615));
   // the pool and the slide stand outside every part
   const all = K.parts.map((p) => ringPoints(p.ring));
@@ -129,16 +129,16 @@ test('the Parsennbahn valley station: surveyed parts round the funicular station
 
 test('the stations of Davos Dorf and Davos Platz: surveyed parts by their OSM station nodes, canopies over the platforms', () => {
   const near = (rings, e, d) => rings.some((r) => pointInRing(r, e.x, e.z) || r.some(([x, z]) => Math.hypot(x - e.x, z - e.z) < d));
-  // Davos Dorf (station node n623883948 at 909.3/-1587.6): the block 15.4 m over a station building half as high
+  // Davos Dorf (station node n623883948 at 909.3/-1587.6): the block 12.5 m over a station building half as high
   const dorf = [DORF.block, DORF.station, DORF.link].map((p) => ringPoints(p.ring));
   assert.ok(dorf.every((r) => Math.abs(ringArea(r)) > 50));
   assert.ok(dorf.some((r) => r.some(([x, z]) => Math.hypot(x - 909.3, z + 1587.6) < 25)));
-  assert.ok(DORF.block.h > 2 * DORF.station.h - 1 && DORF.station.h > 6);
+  assert.ok(DORF.block.h > 2 * DORF.station.h - 1 && DORF.station.h > 4);
   for (const e of DORF.exclude) assert.ok(near(dorf, e, 6), `(${e.x}, ${e.z})`);
-  // the canopies: whole triangles, between 5 and 9 m over the platforms' ground (the engine height there ~1.4 / ~-17.9)
+  // the canopies: whole triangles, between 4 and 7 m over the platforms' ground (the engine height there ~1.4 / ~-17.9)
   for (const [C, g] of [[DORF.canopy, 1.4], [PLATZ.canopy, -17.9]]) {
     assert.equal(C.length % 9, 0);
-    for (let i = 1; i < C.length; i += 3) assert.ok(C[i] - g > 5 && C[i] - g < 9, `canopy at ${C[i]}`);
+    for (let i = 1; i < C.length; i += 3) assert.ok(C[i] - g > 3.8 && C[i] - g < 7, `canopy at ${C[i]}`);
   }
   // Davos Platz (station node n3815047735 at -628/449.9): the hall the highest, the blocks on the base, the base along
   // the street front

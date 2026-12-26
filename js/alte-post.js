@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, fract, mix, mx_noise_float, positionWorld, smoothstep, step, vec3 } from 'three/tsl';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
@@ -384,5 +385,5 @@ export function buildAltePost(scene) {
   const cs = F.u[0], sn = -F.u[1]; // (the box's long axis in the world: (cs, −sn), js/buildings.js)
   const ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
   const colliders = [{ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, baseY: ALTE_POST.base, minY: ALTE_POST.base, maxY: front.top, obb: { cx, cz, hx, hz, cs, sn } }];
-  return { group: root, colliders };
+  return settled('alte-post', { group: root, colliders });
 }

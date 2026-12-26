@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { FLUEELA, coverAlong, doorAt, entranceFrame, firstStorey, groundRings, lineOf, onWall, outwardRing, part, partAt, pointInRing, ringArea2, wallFrame } from '../js/flueela-data.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06;
 /** Is a → b a wall of the (outward) ring? */
 const isWall = (ring, a, b) => ring.some((q, i) => near(q, a) && near(ring[(i + 1) % ring.length], b));

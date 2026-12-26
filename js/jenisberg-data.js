@@ -19,6 +19,7 @@
 // the holiday house the hamlet from afar (the style only: dark weathered logs over whitewashed stone ground floors, grey
 // roofs); for the school and the sawmill of Wiesen the schools of Davos Platz and the station Davos Wiesen (none of them).
 // The rest is built in the style of its hamlet; each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2271,6 +2272,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('jenisberg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

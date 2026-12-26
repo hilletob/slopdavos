@@ -10,6 +10,7 @@
 // runs from the bend south-south-east. The look after Mapillary's street views (CC BY-SA, 2013–2025), each house's note
 // saying which photographs show it and what is guessed. The 2013 views along the Dischmastrasse stand some 30 m off the
 // places they are filed at (their left and right do not fit the outlines there): only their look is used.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const STOREY = 2.9;
@@ -337,6 +338,7 @@ export const HOUSES = [
     balconies: [{ on: [at(LN, 1.0, -6.51), at(LN, 1.0, 7.09)], s0: 2.0, s1: 11.6, floors: [-3.3], depth: 1.3, rail: 'timber' }]
   }
 ];
+lowerHouses('buenda-west', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Roofs ------------------------------------------------------------------------------------------------------------------
 /** The roof's frame (a→b), its length */

@@ -7,6 +7,118 @@ export const CHANGELOG = [
     date: '2026-12-26',
     models: [
       {
+        id: 'slopestyle', shots: ['slopestyle-rail', 'slopestyle-kicker'], fresh: true,
+        title: { de: 'Slopestyle im JatzPark', en: 'Slopestyle in the JatzPark' },
+        text: {
+          de: 'Im JatzPark stehen den ganzen Winter Rails, Boxen und drei Kicker. In der Mission zählt der bessere von zwei Läufen: auf dem Rail das Gleichgewicht halten, über den Kickern drehen und jeden Trick nur einmal zeigen. Mit einem Brett oder Ski fährt man den Park auch einfach so, und Tricks gehen jetzt auf jeder Piste.',
+          en: 'Rails, boxes and three kickers stand in the JatzPark all winter. In the mission the better of two runs counts: keep your balance on the rail, spin over the kickers and show every trick only once. With a board or skis the park can be ridden just like that too, and tricks now work on every piste.'
+        }
+      },
+      {
+        id: 'big-air-bolgen', shots: [], fresh: true,
+        title: { de: 'Big Air am Bolgen', en: 'Big air at the Bolgen' },
+        text: {
+          de: 'Der grosse Kicker steht nicht mehr oben im JatzPark, sondern am Hang über der Bolgen Plaza, mit Blick auf die ganze Stadt. Drei Sprünge zählen, die Jury sitzt daneben auf dem Gerüst.',
+          en: 'The big kicker no longer stands up in the JatzPark but on the slope above the Bolgen Plaza, with the whole town below. Three jumps count, and the judges sit beside it on their scaffold.'
+        }
+      },
+      {
+        id: 'schatzalp-station', shots: [],
+        title: { de: 'Die Bergstation der Schatzalpbahn', en: 'The top station of the Schatzalpbahn' },
+        text: {
+          de: 'Oben an der Schatzalpbahn stand ein beliebiger weisser Block. Jetzt fährt die Bahn durch den Rundbogen in die Station, davor sind Kiosk und Panorama-Restaurant aus Holz, und der weisse gedeckte Gang führt zum Hotel.',
+          en: 'An ordinary white block stood at the top of the Schatzalpbahn. Now the car runs through the round arch into the station, the kiosk and the Panorama restaurant in timber stand before it, and the white covered way leads to the hotel.'
+        }
+      },
+      {
+        id: 'schatzalp-solarien', shots: ['schatzalp-solarien-ost'],
+        title: { de: 'Die Pavillons der Schatzalp', en: 'The pavilions of the Schatzalp' },
+        text: {
+          de: 'Neben dem Hotel schwebten vier Pyramiden in der Luft. Es waren die Dächer der beiden Solarien. Jetzt stehen die Häuser darunter: weisse Bretter, rot gerahmte Fenster und rote Turmdächer.',
+          en: 'Four pyramids floated in the air beside the hotel. They were the roofs of the two solaria. Now the houses stand beneath them: white boards, windows framed in red and red roofs on the towers.'
+        }
+      },
+      {
+        id: 'snow-blower-rolba', shots: ['snow-blower-rolba-front'],
+        title: { de: 'Die Schneeschleuder der Gemeinde', en: 'The municipality’s snow blower' },
+        text: {
+          de: 'Die Schneeschleuder ist nach Fotos des Werkbetriebs Davos neu gebaut: rote Kabine, Schneeketten, die Trommel mit ihren Scheiben und der hohe Kamin aus Stahl.',
+          en: 'The snow blower is rebuilt after photographs of the Davos works department’s machine: red cab, snow chains, the drum with its discs and the tall steel chute.'
+        }
+      },
+      {
+        id: 'road-widths', shots: ['road-widths-track'],
+        title: { de: 'Strassen und Waldwege so breit wie in Wirklichkeit', en: 'Roads and forest tracks as wide as they really are' },
+        text: {
+          de: 'Bei 322 Strassen und Wegen ausserhalb der Stadt stimmt jetzt die Breite. Sie richtet sich nach den Klassen von swisstopo. Viele Alpstrassen waren mit sechs Metern viel zu breit, einige Waldstrassen zu schmal.',
+          en: 'The width is now right on 322 roads and tracks outside the town. It follows the classes of swisstopo. Many alpine roads were far too wide at six metres, some forest roads too narrow.'
+        }
+      },
+      {
+        id: 'house-heights', shots: ['house-heights-station'],
+        title: { de: 'Die Häuser sind nicht mehr zu hoch', en: 'The houses are no longer too tall' },
+        text: {
+          de: 'Fast alle Häuser in Davos standen rund drei Meter zu hoch, ein ganzes Stockwerk. Jetzt sind ihre Dächer so hoch, wie swisstopo sie aus der Luft gemessen hat, auch bei den Bahnhöfen Dorf und Platz. Man sieht wieder die Kirchtürme und die Berge darüber.',
+          en: 'Almost every house in Davos stood about three metres too tall, a whole storey. Their roofs are now as high as swisstopo measured them from the air, at the stations of Dorf and Platz too. The church towers and the mountains show above them again.'
+        }
+      },
+      {
+        id: 'kongress-hotel', shots: [],
+        title: { de: 'Das Kongress Hotel', en: 'The Kongress Hotel' },
+        text: {
+          de: 'Das Kongress Hotel ist nach Fotos neu gebaut: mit Balkonen, dem Holz unter dem Dach, dem flachen Vorbau und dem blauen Zeichen an der Wand.',
+          en: 'The Kongress Hotel is rebuilt after photographs: with its balconies, the timber under the roof, the low front building and the blue sign on the wall.'
+        }
+      },
+      {
+        id: 'berufsfachschule', shots: [],
+        title: { de: 'Die Berufsfachschule neben dem Grischa', en: 'The vocational school beside the Grischa' },
+        text: {
+          de: 'Neben dem Hotel Grischa stand ein beliebiger weisser Block. Jetzt ist es die Berufsfachschule: Beton, dunkelgrünes Glas, Holz und der gefaltete Turm an der Strasse.',
+          en: 'An ordinary white block stood beside the Hotel Grischa. Now it is the vocational school: concrete, dark green glass, timber and the folded tower on the street.'
+        }
+      },
+      {
+        id: 'davoserhof', shots: [],
+        title: { de: 'Der Davoserhof am Berglistutz', en: 'The Davoserhof on the Berglistutz' },
+        text: {
+          de: 'Der Davoserhof hat seine gelbe Fassade mit den weissen Bändern, den Vorbau des Restaurants und die Schrift auf dem Dach bekommen. Daneben steht neu das Davoser Hüsli.',
+          en: 'The Davoserhof has its yellow front with the white bands, the restaurant built out before it and the lettering on the roof. The Davoser Hüsli now stands beside it.'
+        }
+      },
+      {
+        id: 'hoehenklinik', shots: [],
+        title: { de: 'Die Höhenklinik', en: 'The Höhenklinik' },
+        text: {
+          de: 'Die ehemalige Höhenklinik war ein flacher Klotz. Jetzt steht der lange, geknickte Bau mit seinen Liegebalkonen am Hang.',
+          en: 'The former Höhenklinik was a low lump. Now the long, bent building stands on the slope with its balconies for the rest cure.'
+        }
+      },
+      {
+        id: 'valbella', shots: [],
+        title: { de: 'Die Valbella', en: 'The Valbella' },
+        text: {
+          de: 'Das alte Sanatorium Valbella hat seine Balkonreihen nach Süden und den Treppenturm mit den roten Feldern.',
+          en: 'The old Valbella sanatorium has its rows of balconies to the south and the stair tower with the red panels.'
+        }
+      },
+      {
+        id: 'gkb-davos', shots: [],
+        title: { de: 'Der neue Sitz der Kantonalbank', en: 'The new seat of the cantonal bank' },
+        text: {
+          de: 'Am Platz stand noch das alte Hochhaus der Graubündner Kantonalbank. Jetzt steht dort der Neubau von 2021.',
+          en: 'The old tower of the Graubündner Kantonalbank still stood in Platz. Now the new building of 2021 is there.'
+        }
+      },
+      {
+        id: 'studio-dischma', shots: [],
+        title: { de: 'Das rote Atelier im Dischma', en: 'The red studio in the Dischma' },
+        text: {
+          de: 'Das Atelier von Ruth Senn an der Dischmastrasse ist jetzt aus roten Brettern, wie in Wirklichkeit.',
+          en: 'Ruth Senn\'s studio on the Dischmastrasse is of red boards now, as it really is.'
+        }
+      },
+      {
         id: 'casino-davos', shots: ['casino-davos-night'],
         title: { de: 'Das Casino am Arkadenplatz', en: 'The casino on the Arkadenplatz' },
         text: {

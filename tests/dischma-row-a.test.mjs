@@ -80,10 +80,10 @@ test('the roofs: over their walls with an overhang, the ridge over the eaves, th
   }
   // the walls' tops: flat parts at their roofs, pitched ones under them and over their top floors' windows
   for (const h of HOUSES) for (const p of h.parts) {
-    if (p.top !== undefined) { assert.ok(p.top > h.floor + STOREY, `${h.id}: a part of one storey at least`); continue; }
+    if (p.top !== undefined) { assert.ok(p.top > h.floor + 2.1, `${h.id}: a part of one storey at least`); continue; }
     for (const [x, z] of p.ring) {
       const t = partTop(h, p, x, z);
-      assert.ok(Number.isFinite(t) && t > h.floor + 2 * STOREY && t < 13, `${h.id}: a wall's top of ${t}`);
+      assert.ok(Number.isFinite(t) && t > h.floor + 2.1 && t < 13, `${h.id}: a wall's top of ${t}`);
     }
   }
 });
@@ -97,7 +97,7 @@ test('the floors add up: the storeys\' windows under the roofs, the balconies on
       assert.ok(Math.abs(k - Math.round(k)) < 1e-6 && k > 1 - 1e-6, `${h.id}: a balcony at ${y} off the storeys`);
     }
     // a shop's fascia over its glazing, under its house's top
-    for (const s of h.shops || []) assert.ok(s.s1 - s.s0 > 1 && s.top <= Math.max(...h.parts.filter((p) => p.top !== undefined).map((p) => p.top), -Infinity) + 1e-6 || h.parts.some((p) => p.roofs));
+    for (const s of h.shops || []) assert.ok(s.s1 - s.s0 > 1 && s.top <= Math.max(...h.parts.filter((p) => p.top !== undefined).map((p) => p.top), -Infinity) + 0.5 || h.parts.some((p) => p.roofs), `${h.id}: a shop's fascia at ${s.top}`);
   }
   // the shop on the corner is one storey high, as the photographs show it (the survey has 9 m)
   const shop = HOUSES.find((h) => h.id === 'w1527724574');

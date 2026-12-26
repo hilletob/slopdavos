@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, attribute, float, floor, fract, hash, mix, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -565,5 +566,5 @@ export function buildEdelweiss(scene) {
   }
   root.add(...meshes);
   scene.add(root);
-  return { group: root, colliders: edelweissColliders() };
+  return settled('edelweiss', { group: root, colliders: edelweissColliders() });
 }

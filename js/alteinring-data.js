@@ -21,6 +21,7 @@
 // cream, pale yellow, light grey or greige render with balcony bands to the south and west, a few older houses of about
 // 1900 under pitched roofs (the parsonage of Dorf, the Villa Davosia, the house at Alteinstrasse 10), and the new houses of
 // 2004–2016 with dark frames.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1134,6 +1135,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('alteinring', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

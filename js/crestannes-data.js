@@ -18,6 +18,7 @@
 // guessed. The quarter: two-storey chalets of the late 1960s on the slope of the Crestannes in white, cream or pale render
 // with brown or green shutters, timber balconies to the south-east and broad brown, dark or grey roofs; old stables and
 // barns of dark boards on rubble feet along the valley floor; garages of render with a row of small windows.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1574,6 +1575,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('crestannes', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

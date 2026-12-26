@@ -105,7 +105,8 @@ node .claude/skills/gebaeude-nach-foto/scripts/analyse-building.mjs <scratchpad>
 
 It prints each batch's centre (that is the `exclude` entry), flat roofs as `ring: [[x, z], …]` with their heights,
 sloped roof triangles, and the points at every height (eaves, gable tops, a spire's tip). Heights are already in the
-world frame, each building's floor on the lowest ground under it, as the streamed tiles draw it.
+world frame, each building's floor 3.1 m under the lowest ground beneath it, as the streamed tiles draw it (the ground floor starts
+at the ground, not at the body's foot; check the roof with `surfaceAt` of `tools/surface.mjs`, swissSURFACE3D 2020).
 
 - One real building is often several batches (front block, rear, wings) and a neighbour may sit 4 m away: choose
   `exclude.r` so that only the batches you rebuild fall inside it, and check the list.

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight, surfaceHeight } from './terrain.js';
 import { BODY_SPECS, LAMPS_OUT, buildCarGeometry, createLoftedCarMaterial } from './actor-models.js';
+import { CHUTE } from './snow-blower-model.js';
 import { BLOWER, BLOWER_CARS, MASK_TARGET, blowerHitsCar, projectRoute, routePoint, createBlowerRoute } from './missions-data-work.js';
 import {
   BLOWER_GAME, BLOWER_ZONES, SHOVEL_GAME, blowerAhead, chargeOf, createBlowerField, hitParkedCar, multiplier, stepBlowerGame, stepShovelGame, throwLanding
@@ -423,7 +424,7 @@ const snowBlower = {
     L.lerp(_p.set(tgt.x, gy, tgt.z), 1 - Math.exp(-12 * dt)); // (the chute takes a moment to come round)
     w.ring.position.set(L.x, L.y + 0.5, L.z); w.ring.material.color.setHex(g.bad ? BAD : OK);
     if (g.load < 0.05 || g.jam > 0) return;
-    const pb = particles(run), h = car.heading, fx = Math.sin(h), fz = Math.cos(h), o = { x: car.position.x + fx * (BLOWER.ahead - 0.62), y: car.position.y + 2.95, z: car.position.z + fz * (BLOWER.ahead - 0.62) };
+    const pb = particles(run), h = car.heading, fx = Math.sin(h), fz = Math.cos(h), out = CHUTE.out * g.side, o = { x: car.position.x + fx * (BLOWER.ahead - CHUTE.back) + fz * out, y: car.position.y + CHUTE.y, z: car.position.z + fz * (BLOWER.ahead - CHUTE.back) - fx * out };
     w.acc += (30 + 95 * Math.min(1.2, g.load)) * dt * FX_SHARE;
     const vx = car.vx || fx * car.speed, vz = car.vz || fz * car.speed;
     while (w.acc >= 1) {

@@ -43,7 +43,7 @@ const UP = new Set(['walk', 'snowshoe']), DOWN = new Set(['ski', 'snowboard']);
 const MISSION_VEHICLES = { blower: 'snow-blower', mower: 'mower', garbage: 'garbage-truck', quad: 'quad', bioTruck: 'truck', fireEngine: 'fire-engine', ladderEngine: 'fire-engine' };
 const MISSION_TRAVEL = {
   'pischahorn-skitour': 'ski',
-  'ski-slalom': 'ski', 'big-air': 'ski', 'davos-nordic': 'xc-ski', 'horn-sledge-rinerhorn': 'sledge',
+  'ski-slalom': 'ski', 'big-air': 'ski', slopestyle: 'ski', 'davos-nordic': 'xc-ski', 'horn-sledge-rinerhorn': 'sledge',
   'sommerrodelbahn-schatzalp': 'toboggan', 'speed-skating': 'skates', 'hockey-penalty': 'skates', 'seehofseeli-hockey': 'skates',
   'skate-bowl': 'skateboard', 'snowshoe-junkerboden': 'snowshoe', 'paraglider-rinerhorn': 'paraglider',
   'waterslide-race': 'waterslide', 'seilpark-faerich': 'climbing', 'derby-crane': 'crane'

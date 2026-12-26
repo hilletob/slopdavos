@@ -10,6 +10,7 @@
 // and from a window north-west of the quarter); the Bolgenschanze's and the Süesswichel's own photographs on the web; each
 // house's note says which and what is guessed. Where nothing shows a house, the quarter's style: blocks of flats of the
 // 1970s with balcony bands, white, cream, ochre or pale pink render under dark or grey eaves.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -456,6 +457,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('skistrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

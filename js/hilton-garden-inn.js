@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -376,7 +377,7 @@ export function buildHiltonGardenInn(scene) {
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders: colliders() };
+  return settled('hilton-garden-inn', { group: root, colliders: colliders() });
 }
 
 /** The colliders: thin boxes along the walls, 0.4 m thick behind their line (the street front's along its ground floor) */

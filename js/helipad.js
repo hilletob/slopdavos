@@ -9,20 +9,20 @@ import { boxInWorld } from './quality.js';
 // low western wing (OSM w93469657, building=hospital, emergency=yes; no aeroway tag). Position and size from the
 // SWISSIMAGE orthophoto (tools/data/cache/swissimage/192-640-0.25-m32.jpg: the light ~13 m square with the red cross
 // over the wing, LV95 ~2781361 / 1184575) and from swissBUILDINGS3D (tile 11/1741/1001: the platform's top at
-// 1562.7 m a.s.l., 2 m over the wing's roof at 1560.7 m, 14.5 m over the ground at 1548.2 m).
+// 1562.7 m a.s.l., 2 m over the wing's roof at 1560.7 m, 11 m over the ground; both 3.6 m lower since js/house-settle.js: swissSURFACE3D).
 // Built small — the pad slab with its marking (one canvas texture) and one merged mesh for the perimeter lights and the
 // windsock: two draw calls — and registered as a platform with the terrain (addPlatform), so the helicopter lands on
 // it as on the ground (js/controllers.js updateHelicopter: the floor is surfaceHeight).
 export const HELIPAD = {
   x: -1139, z: 924.5, // world frame (js/davos-frame.js)
-  y: 4.75, // the pad's surface (1562.75 m a.s.l.), a hand over the surveyed platform
+  y: 1.05, // the pad's surface (1559.05 m a.s.l.): swissSURFACE3D has the deck at 1559.0 m
   size: 12.6, // m, square
   rotation: 0.17, // rad about y: the square turned with the wing (its east edge runs ~10° off north)
   radius: 7.5, // the platform disc the helicopter can set down on (reaches the corners)
-  // The wing's roof round the pad (js/spital-data.js 'west-wing', its western part; the rest, over the plaster room's
-  // door, is left out), 2 m under the deck: whoever comes in a little beside the pad comes down on it and slides or
-  // lifts over onto the deck, instead of sinking through the roof to the ground 14 m below
-  roof: { y: 2.7, ring: [-1125, 914.8, -1133.3, 915.1, -1143.4, 916.8, -1152.4, 910.0, -1161.7, 923.5, -1145.5, 934.1, -1125, 929.9] }
+  // The wing's roof round the pad (js/spital-data.js 'west-wing' as js/house-settle.js brings it down, its western part; the rest, over the plaster room's
+  // door, is left out), 1.4 m under the deck: whoever comes in a little beside the pad comes down on it and slides or
+  // lifts over onto the deck, instead of sinking through the roof to the ground 10 m below
+  roof: { y: -0.35, ring: [-1125, 914.8, -1133.3, 915.1, -1143.4, 916.8, -1152.4, 910.0, -1161.7, 923.5, -1145.5, 934.1, -1125, 929.9] }
 };
 
 // The marking: a light grey deck, the hospital heliport's white cross (ICAO Annex 14 vol. II) with a red H in the middle,
@@ -79,8 +79,8 @@ function furnitureGeometry() {
   }
   // Windsock: a mast just off the north-east corner, 3.4 m over the deck, the sock in orange and white bands streaming
   // down the valley (the wind along the Landwassertal, towards Davos Dorf). The mast stands beside the deck, on the
-  // wing's roof 2.05 m under it (js/spital-data.js: the west wing's roof at 2.7): it ended at the deck's level, in the air
-  const mx = half + 1.4, mz = -half - 1.0, foot = -2.05;
+  // wing's roof 1.4 m under it: it ended at the deck's level, in the air
+  const mx = half + 1.4, mz = -half - 1.0, foot = HELIPAD.roof.y - HELIPAD.y;
   const mast = new THREE.CylinderGeometry(0.035, 0.05, 3.4 - foot, 8);
   mast.translate(mx, (3.4 + foot) / 2, mz);
   parts.push(colored(mast, 0.75, 0.76, 0.78));
@@ -117,11 +117,11 @@ export function buildHelipad(scene, { force = false } = {}) {
   slab.position.y = -0.07;
   slab.receiveShadow = true;
   group.add(slab);
-  // The deck's plinth down to the wing's roof (2 m, the surveyed platform; it also carries the deck over the lower
+  // The deck's plinth down to the wing's roof (1.4 m; it also carries the deck over the lower
   // OSM-extruded stand-in drawn until the swissBUILDINGS3D tile is in)
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(size - 0.8, 2.0, size - 0.8), new THREE.MeshStandardNodeMaterial({ color: 0x5a5e62, roughness: 0.7, metalness: 0.2 }));
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(size - 0.8, 1.4, size - 0.8), new THREE.MeshStandardNodeMaterial({ color: 0x5a5e62, roughness: 0.7, metalness: 0.2 }));
   plinth.name = 'Landing pad plinth';
-  plinth.position.y = -1.14;
+  plinth.position.y = -0.84;
   group.add(plinth);
 
   const furnitureMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 });

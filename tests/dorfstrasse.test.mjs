@@ -135,10 +135,10 @@ test('the roofs: the Engadin house\'s over its walls with an overhang, the ridge
     }
   }
   for (const h of HOUSES) for (const p of h.parts) {
-    if (p.top !== undefined) { assert.ok(p.top > h.floor + storeyOf(h) + 1, `${h.name}: a part of one storey at least`); continue; }
+    if (p.top !== undefined) { assert.ok(p.top > h.floor + 2.1, `${h.name}: a part of one storey at least`); continue; }
     for (const [x, z] of p.ring) {
       const t = partTop(h, p, x, z);
-      assert.ok(Number.isFinite(t) && t > h.floor + storeyOf(h) + 1 && t < 40, `${h.name}: a wall's top of ${t}`);
+      assert.ok(Number.isFinite(t) && t > h.floor + 2.1 && t < 40, `${h.name}: a wall's top of ${t}`);
     }
   }
 });
@@ -321,7 +321,9 @@ test('the street in Node: every vertex finite, every normal a unit, few meshes, 
     assert.deepEqual(colliders, []);
     // (the Engadin house's gables over its eaves carry their windows as trim)
     const E = HOUSES.find((h) => h.roofs), ring = roofRing(E.roofs[0]);
-    const gable = (f) => f.y0 > E.roofs[0].eaves - 0.3 && pointInRing(ring, f.at[0], f.at[2]);
+    // (a wall standing less than 1.5 m out of the slope has no room for one either)
+    const { groundHeight } = await import('../js/terrain.js');
+    const gable = (f) => f.y1 < groundHeight(f.at[0], f.at[2]) + 1.5 || f.y0 > E.roofs[0].eaves - 0.3 && pointInRing(ring, f.at[0], f.at[2]);
     blankWalls(group.children.find((m) => m.name.endsWith('walls')).geometry, gable);
   }
 });

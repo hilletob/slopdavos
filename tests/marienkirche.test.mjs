@@ -4,6 +4,9 @@ import { MARIENKIRCHE as K, decals, halfWidths, rectRing, rectWalls, roofHeight,
 import { onWall, pointInRing } from '../js/spital-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const PARTS = { tower: towerRect(), nave: K.nave.rect, transept: K.transept.rect, choir: K.choir.rect, sacristy: K.sacristy.rect };
 
 test('the Marienkirche: its parts stand on the church\'s footprint, their walls facing out', () => {

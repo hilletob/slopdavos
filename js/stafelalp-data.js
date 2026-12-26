@@ -19,6 +19,7 @@
 // Photographs: Mapillary has no street view of any of these buildings, and the web search tool was not available this round
 // (not even for the Restaurant Güggel or the shepherd's hut at Chüpfen): every building here is built in its hamlet's style
 // from the survey's shape and the register's use, year and storeys, and each one's note says so.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1747,6 +1748,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('stafelalp', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

@@ -17,6 +17,7 @@
 // colours are read from the SWISSIMAGE aerial photograph: flat roofs on the Tschuggenstrasse's houses of the 1960s (one with
 // solar panels), brown and dark saddle roofs on the slope, a grey-blue metal one on the Casa Claere. Most buildings are built
 // in the quarter's style, and each one's note says which and what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1205,6 +1206,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('arbaweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

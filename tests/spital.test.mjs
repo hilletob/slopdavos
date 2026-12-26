@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SPITAL, SPITAL_ENTRANCE, hallFrame, onWall, outwardRing, pointInRing, ringArea2, wallFrame, wallStretches } from '../js/spital-data.js';
 import { HELIPAD } from '../js/helipad.js';
+import { settledY } from '../js/house-settle.js';
 import { SPITAL as CAST } from '../js/missions-data-care.js';
 
 const part = (id) => SPITAL.parts.find((p) => p.id === id);
@@ -16,9 +17,10 @@ test('the Spital\'s volumes: simple outlines, the floors\' grid, the Rega pad on
   assert.equal(part('ward-block').top, top);
   assert.ok(Math.abs(part('west-wing').top - (top - 3 * storey)) < 0.01);
   assert.ok(Math.abs(part('rim').top - (top - storey)) < 0.01);
-  // the pad (js/helipad.js) stands on the wing, 2 m over its roof
+  // the pad (js/helipad.js) stands on the wing, 1.4 m over its roof
   assert.ok(pointInRing(part('west-wing').ring, HELIPAD.x, HELIPAD.z));
-  assert.ok(Math.abs(HELIPAD.y - part('west-wing').top - 2.05) < 0.1);
+  const roof = settledY('spital', HELIPAD.x, HELIPAD.z, part('west-wing').top);
+  assert.ok(Math.abs(HELIPAD.roof.y - roof) < 0.1 && Math.abs(HELIPAD.y - roof - 1.4) < 0.1, `${roof}`);
 });
 
 test('the walls face outwards: a step out of a wall leaves the outline', () => {

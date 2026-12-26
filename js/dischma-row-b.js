@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, attribute, float, fract, hash, mix, smoothstep, step, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -522,5 +523,5 @@ export function buildDischmaRowB(scene) {
   }
   root.add(...meshes);
   scene.add(root);
-  return { group: root, colliders: [] };
+  return settled('dischma-row-b', { group: root, colliders: [] });
 }

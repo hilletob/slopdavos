@@ -18,6 +18,7 @@
 // farmhouses (a whitewashed ground floor under dark logs) and chalets, stables and barns of dark boards on rubble feet (grey
 // weathered boards in the forest's clearings), the houses of today in white render under a top storey of larch boards with
 // glass balconies; each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1707,6 +1708,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('chummastrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

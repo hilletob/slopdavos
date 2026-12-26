@@ -1,5 +1,6 @@
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { msg } from './messages.js';
+import { BIG_AIR, bigAirProfile, bigAirU, offPark } from './snow-park-data.js';
 
 // js/missions-data-snow.js
 // The mountain missions (js/missions-data.js lists them; js/missions-snow.js has their runtime: the skis, the board, the
@@ -7,7 +8,7 @@ import { msg } from './messages.js';
 // them, three.js-free like js/missions-data.js (tests/missions-snow.test.mjs drives it with synthetic frames).
 //   - ski-slalom: down the Davos Vertical (Jakobshorn, OSM w1202616660) on skis through 24 red and blue gates; a missed
 //     gate costs 3 s, the fourth one disqualifies.
-//   - big-air: three jumps over the kicker in the JatzPark (beside the Jatz Junior T-bar) on a snowboard, judged by the
+//   - big-air: three jumps over the kicker on the slope above the Bolgen on a snowboard, judged by the
 //     points of the tricks (rotation, flip, grab, amplitude, landing): a scoreMode mission (js/missions-progress.js).
 //
 // The rider (stepRider): a point on the snow with a velocity and the direction of the skis or the board (`heading`, the
@@ -63,7 +64,9 @@ export const BOARD_PARAMS = {
   edges: { roll: 4, grip: 21, over: 1.25, pop: 2.6, hard: 11.5, fall: 15.5, deep: { mu: 0.03, drag: 0.0015, hold: 0.85, soft: 1.5 } }
 };
 
-/** Off a crest without meaning to (`P.air`): the keys one rides with do no tricks in the air, unless Space is held there. Left alone, skis
+/** Off a crest without meaning to (`P.air`): the keys one rides with do no tricks in the air, unless Space is held there. After a jump
+ *  one meant (Space let go, a park's kicker or rail: `air.meant`) they do, once pressed anew: what was held for the turn or the tuck at the
+ *  take-off counts from the next press on. Left alone, skis
  *  and board level out and turn to where they go (`settle`, 1/s), the edge is kept and takes the steering along, so that the turn goes on
  *  where it lands; and a trick that comes round not quite is forgiven a little (`forgive`). (Not in the slalom and the Big Air: their
  *  lists were ridden without it.) */
@@ -73,9 +76,10 @@ export const EASY_AIR = { settle: 6, forgive: 1.35 };
 export const TOUR_BOARD_PARAMS = { ...BOARD_PARAMS, snow: () => 0.4, air: EASY_AIR, edges: { ...BOARD_PARAMS.edges, roll: 5.2 } };
 
 /** The player's own skis and board in the open world (js/ski-theft.js): the runs as in the races, but beside them the deep snow
- *  carries and glides, as on the Pischahorn (js/missions-data-pischahorn.js); the races keep their numbers, and their times */
-export const FREE_SKI_PARAMS = { ...SKI_PARAMS, mu: 0.03, turnRate: 2.3, snow: (x, z) => deepSnowAt(x, z), air: EASY_AIR, edges: { ...SKI_PARAMS.edges, roll: 5, over: 1.2, deep: { mu: 0.012, drag: 0.0015, hold: 0.88, soft: 1.8 } } };
-export const FREE_BOARD_PARAMS = { ...BOARD_PARAMS, snow: (x, z) => deepSnowAt(x, z), air: EASY_AIR, edges: { ...BOARD_PARAMS.edges, roll: 5.2, deep: { mu: 0.012, drag: 0.0012, hold: 0.9, soft: 1.8 } } };
+ *  carries and glides, as on the Pischahorn (js/missions-data-pischahorn.js), and they are made for tricks: a stronger jump, a quicker
+ *  spin, skis turned up at both ends (`switch`: landed and ridden backwards). The races keep their numbers, and their times */
+export const FREE_SKI_PARAMS = { ...SKI_PARAMS, mu: 0.03, turnRate: 2.3, snow: (x, z) => deepSnowAt(x, z), air: EASY_AIR, switch: true, spinRate: 9.6, flipRate: 8, edges: { ...SKI_PARAMS.edges, pop: 3.7, roll: 5, over: 1.2, deep: { mu: 0.012, drag: 0.0015, hold: 0.88, soft: 1.8 } } };
+export const FREE_BOARD_PARAMS = { ...BOARD_PARAMS, snow: (x, z) => deepSnowAt(x, z), air: EASY_AIR, spinRate: 9.6, flipRate: 8, edges: { ...BOARD_PARAMS.edges, pop: 3.7, roll: 5.2, deep: { mu: 0.012, drag: 0.0012, hold: 0.9, soft: 1.8 } } };
 
 let groomed = null;
 /** How deep the snow is at (x, z): 0 on a groomed run, 1 a few metres beside it (the `snow` of a rider's numbers) */
@@ -85,7 +89,8 @@ export function deepSnowAt(x, z) {
     for (let i = 0; i < r.pts.length; i += 2) { x0 = Math.min(x0, r.pts[i]); x1 = Math.max(x1, r.pts[i]); z0 = Math.min(z0, r.pts[i + 1]); z1 = Math.max(z1, r.pts[i + 1]); }
     return { pts: r.pts, half: r.w / 2, x0: x0 - m, x1: x1 + m, z0: z0 - m, z1: z1 + m };
   });
-  let deep = 1;
+  let deep = Math.min(1, offPark(x, z) / 4); // (the parks are groomed too)
+  if (!deep) return 0;
   for (const r of groomed) {
     if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
     for (let i = 2; i < r.pts.length; i += 2) {
@@ -159,7 +164,7 @@ export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
     r.vx *= k; r.vy *= k; r.vz *= k;
     r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt;
     a.time += dt;
-    const trick = !P.air || input.grab, spinIn = trick ? Math.max(-1, Math.min(1, input.spin || 0)) : 0, flipIn = trick ? Math.max(-1, Math.min(1, input.flip || 0)) : 0;
+    const trick = !P.air || input.grab || (a.meant && pressedAnew(a, input)), held = !input.grab && a.held, spinIn = trick && !held?.spin ? Math.max(-1, Math.min(1, input.spin || 0)) : 0, flipIn = trick && !held?.flip ? Math.max(-1, Math.min(1, input.flip || 0)) : 0;
     // (the rotation builds up quickly and runs on a little after the key is let go: ~40° more at full spin)
     a.spinRate += (spinIn * P.spinRate - a.spinRate) * Math.min(1, dt * (spinIn ? 7 : 9));
     a.flipRate += (flipIn * P.flipRate - a.flipRate) * Math.min(1, dt * (flipIn ? 7 : 9));
@@ -167,7 +172,7 @@ export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
     a.flip += a.flipRate * dt;
     r.heading += a.spinRate * dt;
     if (P.air && !trick) {
-      const k = 1 - Math.exp(-P.air.settle * dt), turn = -yawError(r.heading, travelHeading(r), P.kind === 'board') * k;
+      const k = 1 - Math.exp(-P.air.settle * dt), turn = -yawError(r.heading, travelHeading(r), eitherEnd(P)) * k;
       r.heading += turn; a.spin += turn; a.flip -= wrapPi(a.flip) * k;
       r.edge += Math.max(-E.roll * dt, Math.min(E.roll * dt, Math.max(-1, Math.min(1, input.steer || 0)) - r.edge));
     }
@@ -260,26 +265,38 @@ export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
   if (up > 0.6) {
     r.vy += up;
     r.y = Math.max(ground, y0 + r.vy * dt);
-    leave(r, speed, P);
+    leave(r, speed, P, true, input);
   } else if (free > ground + P.airLift && Math.hypot(pvx, pvy, pvz) > 2) {
     // the snow falls away faster than the rider: off the lip with the velocity it came with
     const k = speed / Math.max(1e-6, Math.hypot(pvx, pvy, pvz));
     r.vx = pvx * k; r.vy = pvy * k; r.vz = pvz * k;
     r.y = free;
-    if (r.spring > 0) { r.vy += E.pop * r.spring; r.spring = 0; }
-    leave(r, speed, P);
+    const meant = r.spring > 0;
+    if (meant) { r.vy += E.pop * r.spring; r.spring = 0; }
+    leave(r, speed, P, meant, input);
   } else {
     r.y = ground;
   }
   return null;
 }
 
-function leave(r, speed, P) {
+const eitherEnd = (P) => P.kind === 'board' || !!P.switch;
+const heldKeys = ({ spin = 0, flip = 0 }) => ({ spin: Math.abs(spin) > 0.35 ? Math.sign(spin) : 0, flip: Math.abs(flip) > 0.35 ? Math.sign(flip) : 0 });
+/** The trick keys pressed since the take-off: what was held there is let go first (`a.held`) */
+function pressedAnew(a, input) {
+  const { spin, flip } = heldKeys(input);
+  a.held ??= { spin, flip };
+  if (spin !== a.held.spin) a.held.spin = 0;
+  if (flip !== a.held.flip) a.held.flip = 0;
+  return (spin && !a.held.spin) || (flip && !a.held.flip);
+}
+
+function leave(r, speed, P, meant, input) {
   r.airborne = true;
   r.skid = 0;
   if (!P.air) r.edge = 0;
   r.load = 1;
-  r.air = { time: 0, spin: 0, flip: 0, spinRate: 0, flipRate: 0, grab: 0, peak: 0, x: r.x, z: r.z, speed, heading: travelHeading(r) };
+  r.air = { time: 0, spin: 0, flip: 0, spinRate: 0, flipRate: 0, grab: 0, peak: 0, x: r.x, z: r.z, speed, heading: travelHeading(r), meant, held: P.air ? heldKeys(input) : null };
 }
 
 /** The landing's verdict: the board's yaw off the direction of travel (rad; `switchOk`: either end first) and how far
@@ -306,7 +323,7 @@ function land(r, ground, height, P) {
   r.y = ground;
   r.airborne = false;
   const travel = travelHeading(r);
-  const switchOk = P.kind === 'board';
+  const switchOk = eitherEnd(P);
   const yawErr = yawError(r.heading, travel, switchOk);
   const flipErr = wrapPi(a.flip);
   const forgive = P.air?.forgive || 1;
@@ -492,48 +509,9 @@ export const SLALOM_GATES = 24;
 export const SLALOM_MISS_MS = 3000;
 export const SLALOM_MAX_MISSES = 3;
 
-// The JatzPark's big air, on the open slope between the Jatz Junior T-bar and the Jakobshorn's piste, 35 m and more from both (it
-// used to jump over the T-bar): the in-run from the top of the park down to the kicker; the kicker 3.6 m high, its lip 35° up from the slope; a table and the
-// landing hill beyond it (js/missions-snow.js builds them and adds them to the snow's height: bigAirProfile)
-export const BIG_AIR = {
-  start: { x: 1672.9, z: 3113.2 },
-  kicker: { x: 1595.3, z: 3082.2, heading: -1.95 }, // the foot of the kicker, its axis down the in-run
-  kickerLength: 11.5, kickerHeight: 3.6, kickerWidth: 7,
-  table: 9, landingDrop: 0.14, landingWidth: 22 // m of table past the lip; extra height lost per m past it; width
-};
+// The big air at the Bolgen: its kicker, table and landing stand there all winter (js/snow-park-data.js)
+export { BIG_AIR, bigAirProfile, bigAirU };
 export const BIG_AIR_JUMPS = 3;
-
-/**
- * The extra snow of the kicker, its table and the landing hill over the terrain at (x, z) (m, 0 elsewhere):
- * along the axis u (from the kicker's foot), across it v
- */
-export function bigAirProfile(x, z, park = BIG_AIR) {
-  const k = park.kicker;
-  const ax = Math.sin(k.heading), az = Math.cos(k.heading);
-  const dx = x - k.x, dz = z - k.z;
-  const u = dx * ax + dz * az, v = dx * az - dz * ax;
-  const L = park.kickerLength, H = park.kickerHeight;
-  if (u < -2 || u > L + park.table + H / park.landingDrop + 4) return 0;
-  const R = (L * L + H * H) / (2 * H); // the transition's radius through the foot and the lip
-  const side = (half, edge) => { const a = Math.abs(v); return a <= half ? 1 : a >= half + edge ? 0 : 0.5 + 0.5 * Math.cos(((a - half) / edge) * Math.PI); };
-  if (u <= L) {
-    if (u < 0) return 0;
-    const h = R - Math.sqrt(Math.max(0, R * R - u * u));
-    return h * side(park.kickerWidth / 2, 1.5);
-  }
-  // the gap down to the table, then the table, then the landing falling away
-  const tableH = H * 0.75;
-  const w = side(park.landingWidth / 2, 4);
-  if (u <= L + 1.5) return Math.max(tableH, H - (u - L) * 0.5) * Math.max(w, side(park.kickerWidth / 2, 1.5));
-  if (u <= L + park.table) return tableH * w;
-  return Math.max(0, tableH - (u - L - park.table) * park.landingDrop) * w;
-}
-
-/** Along the big air's axis: u of (x, z) from the kicker's foot (the lip at kickerLength) */
-export function bigAirU(x, z, park = BIG_AIR) {
-  const k = park.kicker;
-  return (x - k.x) * Math.sin(k.heading) + (z - k.z) * Math.cos(k.heading);
-}
 
 // --- The missions ----------------------------------------------------------------------------------------------------
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
@@ -636,20 +614,21 @@ export const bigAirTotal = (state) => state.jumps.reduce((a, j) => a + j.points,
 
 export const BIG_AIR_MISSION = {
   id: 'big-air',
-  title: 'Snowboard Big Air in the JatzPark',
-  intro: 'The JatzPark has built its big air kicker. Three jumps, judged by the tricks: ride down the in-run onto the kicker, then in the air spin with A/D, flip with W/S and hold Space to grab. Land with the board along the way you are going (switch counts) and upright. The points of all three jumps count.',
+  board: 'big-air-2', // (the kicker moved down from the JatzPark: new lists)
+  title: 'Snowboard Big Air at the Bolgen',
+  intro: 'The big kicker stands on the slope above the Bolgen, and the Bolgen Plaza watches. Three jumps, judged by the tricks: ride down the steep in-run onto the kicker, then in the air spin with A/D, flip with W/S and hold Space to grab. Land with the board along the way you are going (switch counts) and upright. The points of all three jumps count.',
   mode: 'person',
   season: 'winter',
   time: 'midday',
   features: ['board'],
-  park: BIG_AIR, // (js/missions-snow.js builds the kicker and adds it to the snow)
+  park: BIG_AIR, // (js/snow-park.js draws it; the rider rides on its snow)
   scoreMode: true,
   score: (state) => bigAirTotal(state),
   bonusMs: 3 * 60 * 1000,
-  medals: { gold: 200, silver: 120, bronze: 50 },
+  medals: { gold: 210, silver: 125, bronze: 50 },
   colour: '#8a4dff',
   icon: 'snowboard',
-  finish: 'Three jumps in the JatzPark: the judges have their scores.',
+  finish: 'Three jumps at the Bolgen: the judges have their scores.',
   get start() {
     const s = BIG_AIR.start, k = BIG_AIR.kicker;
     return { x: s.x, z: s.z, heading: Math.atan2(k.x - s.x, k.z - s.z) };

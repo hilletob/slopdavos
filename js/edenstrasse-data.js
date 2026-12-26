@@ -13,6 +13,7 @@
 // Strasse 43a and (not sure) the house Eden and the Villa Stephan; street views of 2013 (Mapillary) show the Raiffeisen
 // bank's front and Promenade 54's north and east walls. The others had no photograph that fits: they are built in their
 // street's style and say so in their notes. Sides no photo shows are guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1537,6 +1538,7 @@ export const HOUSES = [
     chimneys: [[-729.54, 140.78, 25.84]]
   }
 ];
+lowerHouses('edenstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

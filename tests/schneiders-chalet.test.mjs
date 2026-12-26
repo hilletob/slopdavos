@@ -5,6 +5,9 @@ import { SCHNEIDERS, houseRing } from '../js/schneiders-data.js';
 import { POST_ROUTE } from '../js/missions-data-post.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const S = CHALET;
 /** The distance from a point to a ring's walls */
 function toWalls(ring, x, z) {

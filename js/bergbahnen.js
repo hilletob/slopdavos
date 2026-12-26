@@ -78,11 +78,13 @@ function carPath(f, side) {
 // swissBUILDINGS3D tiles (js/swissbuildings3d.js carveBuildings) and lined: the walls (2.7 m left of the track, 5.4 m right,
 // over the platform), the ceiling parallel to the track, the floor, the platform, a wall behind the track's end, and at
 // the open end a concrete portal frame. The hall reaches HALL.out samples (~6 m) out of the footprint (swissBUILDINGS3D's
-// facade may stand off it) and HALL.beyond m past the track's end.
+// facade may stand off it) and HALL.beyond m past the track's end. The Schatzalp's station is built by hand
+// (js/schatzalp-bergstation.js): its hall begins at that front, higher and whitewashed, the arch there is its portal.
 const HALL = { left: 2.7, right: 5.4, height: 6.2, out: 3, beyond: 6 };
 function stationHalls() {
   const halls = [];
   for (const f of BERGBAHNEN.funiculars || []) {
+    const byHand = /Schatzalp/.test(f.name), out = byHand ? 0 : HALL.out;
     const p = funicularTrack(f)[0], n = p.length, cum = [0];
     for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z));
     const near = (DAVOS_DATA.buildings || []).filter((b) => b.ring && [p[0], p[n - 1]].some((e) => Math.hypot(b.ring[0] - e.x, b.ring[1] - e.z) < 250));
@@ -91,7 +93,7 @@ function stationHalls() {
       if (!inside[a] || (a > 0 && inside[a - 1])) continue;
       let b = a;
       while (b + 1 < n && inside[b + 1]) b++;
-      const i0 = a === 0 ? 0 : Math.max(0, a - HALL.out), i1 = b === n - 1 ? n - 1 : Math.min(n - 1, b + HALL.out);
+      const i0 = a === 0 ? 0 : Math.max(0, a - out), i1 = b === n - 1 ? n - 1 : Math.min(n - 1, b + out);
       const pts = p.slice(i0, i1 + 1).map((q) => ({ x: q.x, y: q.y, z: q.z }));
       // past the track's end(s): on in its direction and grade
       const extend = (A, B, list, push) => {
@@ -100,7 +102,7 @@ function stationHalls() {
       };
       if (b === n - 1) extend(pts[pts.length - 2], pts[pts.length - 1], pts, pts.push);
       if (a === 0) { const pre = []; extend(pts[1], pts[0], pre, pre.push); pts.unshift(...pre.reverse()); }
-      halls.push({ line: f.id, pts, open0: a !== 0, open1: b !== n - 1 });
+      halls.push({ line: f.id, pts, open0: a !== 0, open1: b !== n - 1, ...(byHand && { height: 8.4, white: true }) });
     }
   }
   return halls;
@@ -201,12 +203,12 @@ function cuttingGeometry({ pts }) {
   g.computeVertexNormals();
   return g;
 }
-function hallGeometry({ pts, open0, open1 }) {
+function hallGeometry({ pts, open0, open1, height = HALL.height, white = false }) {
   const pos = [], col = [];
-  const WALL = [0.5, 0.49, 0.47], CEIL = [0.42, 0.42, 0.41], FLOOR = [0.33, 0.32, 0.31], PLAT = [0.6, 0.59, 0.56], EDGE = [0.85, 0.66, 0.05], FRAME = [0.66, 0.65, 0.62];
+  const WALL = white ? [0.62, 0.61, 0.57] : [0.5, 0.49, 0.47], CEIL = white ? [0.3, 0.17, 0.085] : [0.42, 0.42, 0.41], FLOOR = [0.33, 0.32, 0.31], PLAT = [0.6, 0.59, 0.56], EDGE = [0.85, 0.66, 0.05], FRAME = [0.66, 0.65, 0.62];
   const P = (i, side, up) => { const q = pts[i], d = hallDir(pts, i); return [q.x - d.dz * side, q.y + up, q.z + d.dx * side]; };
   const quad = (c, a, b, d, e) => { pos.push(...a, ...b, ...d, ...a, ...d, ...e); for (let k = 0; k < 6; k++) col.push(...c); };
-  const L = -HALL.left, R = HALL.right, H = HALL.height;
+  const L = -HALL.left, R = HALL.right, H = height;
   for (let i = 1; i < pts.length; i++) {
     const a = i - 1, b = i;
     quad(WALL, P(a, L, -0.3), P(b, L, -0.3), P(b, L, H), P(a, L, H));
@@ -226,6 +228,7 @@ function hallGeometry({ pts, open0, open1 }) {
   const n = pts.length - 1;
   for (const [i, open] of [[0, open0], [n, open1]]) {
     if (!open) { quad(WALL, P(i, L, -0.3), P(i, R, -0.3), P(i, R, H), P(i, L, H)); continue; }
+    if (white) continue; // (its arch: js/schatzalp-bergstation.js)
     // the portal frame: posts beside the walls, the lintel over the opening (plumb, 0.8 m deep, out from the hall's end)
     const d = hallDir(pts, i), sgn = i === 0 ? -1 : 1, q = pts[i];
     const at = (side, up, along) => [q.x - d.dz * side + d.dx * along * sgn, q.y + up, q.z + d.dx * side + d.dz * along * sgn];

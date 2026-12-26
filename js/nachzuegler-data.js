@@ -16,6 +16,7 @@
 // walls glowing at night; the Mapillary views of 2013 still showed the open roof that stood there before. Its north-east
 // and north-west walls (their doors) and the rooftop units' places are guessed. The Börtjistrasse and the
 // Mattawaldstrasse have no photograph of these houses: their looks are guessed in their streets' style.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -197,6 +198,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('nachzuegler', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- The HCD training hall ------------------------------------------------------------------------------------------------
 // The Hockey Club Davos' training hall by the Eisstadion (2018, timber, Fanzun / Künzli Holz; over the former outdoor rink;

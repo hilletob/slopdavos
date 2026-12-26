@@ -7,7 +7,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
 import {
-  BAY, HOUSES, STOREY, VIEWS, WIN, at, groundOutlines, hips, onWall, outwardRing, partTop, pointInRing, roofFrame, roofY, wallFrame, wallOut
+  BAY, HOUSES, STOREY, VIEWS, WIN, at, groundOutlines, hips, onWall, outwardRing, partTop, pointInRing, roofFrame, roofY, storeyOf, wallFrame, wallOut
 } from './talstrasse-2-data.js';
 
 export { HOUSES, VIEWS };
@@ -32,7 +32,7 @@ const S = STOREY;
 // v − CLOSED, logs ± LOGS, upright boards ± BOARDS (all multiples of a storey: the window grid's place in its storey
 // stays)
 const UP = 40 * S, CLOSED = 300 * S, LOGS = 1000 * S, BOARDS = 3000 * S;
-const vOf = (house, y) => y - house.floor + UP;
+const vOf = (house, y) => ((y - house.floor) * S) / storeyOf(house) + UP;
 // aHalf: the half length the bays are laid out on (in the house's scaled metres), + 1000 × the windows' kind +
 // 10000 × the house's index (its lit windows of its own)
 const halfCode = (hi, house, half) => half + 1000 * house.shutters + 10000 * hi;
@@ -145,8 +145,8 @@ function groundAlong(F, s0 = 0, s1 = F.len) {
 }
 /** The foot of the lowest storey of a house whose windows stand `y` or higher */
 function storeyFrom(house, y) {
-  const k = Math.ceil((y - WIN.lo - house.floor) / S - 1e-9);
-  return house.floor + k * S;
+  const st = storeyOf(house), k = Math.ceil((y - (WIN.lo * st) / S - house.floor) / st - 1e-9);
+  return house.floor + k * st;
 }
 const timberOn = (house, pi) => {
   const T = house.timber;
@@ -186,10 +186,10 @@ function wall(B, hi, house, pi, F) {
   const mid = F.len / 2, half = mid / scale;
   const tBand = part.colour ? Infinity : timberOn(house, pi), shop = shopOn(house, F);
   // the band of windows' top: the last storey whose windows fit under the wall's lowest top
-  const minTop = Math.min(...top);
+  const minTop = Math.min(...top), st = storeyOf(house), hiM = (WIN.hi * st) / S;
   let snap = storeyFrom(house, -100);
-  while (snap + S + WIN.hi + 0.2 <= minTop) snap += S;
-  const bandTop = part.closed ? -Infinity : snap + WIN.hi + 0.2;
+  while (snap + st + hiM + 0.2 <= minTop) snap += st;
+  const bandTop = part.closed ? -Infinity : snap + hiM + 0.2;
   const bands = part.colour ? [] : (house.bands || []).map(([y]) => y);
   const runs = [];
   let k0 = 0;
@@ -246,7 +246,7 @@ function wall(B, hi, house, pi, F) {
   }
   // the gable's windows: a storey or two over the band where the gable is wide enough
   if (part.roofs && !part.closed) {
-    for (let y = snap + S; y + WIN.hi + 0.3 < Math.max(...top); y += S) {
+    for (let y = snap + st; y + WIN.hi + 0.3 < Math.max(...top); y += st) {
       const need = y + WIN.hi + 0.3;
       let g0 = null, g1 = null;
       for (let k = 0; k <= n; k++) if (top[k] >= need && bot[k] < y + WIN.lo - 0.1) { if (g0 === null) g0 = sK[k]; g1 = sK[k]; }
@@ -336,7 +336,7 @@ function balcony(B, house, Bl) {
     for (const { G, a, b, o } of sides) B.box('trim', G, a, b, o - 0.07, o, y, y + rh, K.panel);
     if (Bl.awning) {
       const P = (s, yy, oo) => { const [x, z] = onWall(F, s, oo); return [x, yy, z]; };
-      const ya = y + S - 0.35, yb = y + S - 1.0;
+      const ya = y + storeyOf(house) - 0.35, yb = ya - 0.65;
       quadUp(B, 'trim', [P(s0, ya, 0.05), P(s1, ya, 0.05), P(s1, yb, d), P(s0, yb, d)], true, { colour: Bl.awning });
       quadUp(B, 'trim', [P(s0, ya - 0.04, 0.05), P(s1, ya - 0.04, 0.05), P(s1, yb - 0.04, d), P(s0, yb - 0.04, d)], false, { colour: Bl.awning });
     }

@@ -21,6 +21,7 @@
 // The quarter: chalets of white render under dark gabled roofs with logs on their top storeys up the steep Börtjistrasse
 // and Horlaubenstrasse, the white new houses of 1995–2017 with larch boards and dark frames, small flat-roofed blocks of
 // the 1960s in pale render along the Eggastrasse and Salzgäbastrasse, a stable of about 1900 on the Tschuggenstrasse.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1406,6 +1407,7 @@ export const HOUSES = [
     chimneys: [[785.16, -1695.87, 31.67]]
   }
 ];
+lowerHouses('eggastrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // The buildings the survey has under today's ground: their batches out, no walls on their footprints, nothing drawn (`roof`:
 // the survey's roof slab, level with the ground)

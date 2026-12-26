@@ -13,6 +13,7 @@
 // houses): each house's note says which photographs show it and what is guessed. Where none does, the quarter's
 // style: Davos blocks of the 1970s in white, cream, sand or salmon render with timber balcony bands, the newer ones
 // light grey or white with glass balconies and dark frames.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const STOREY = 2.9;
@@ -362,6 +363,7 @@ export const HOUSES = [
     doors: [{ on: [[1227.8, -1696.9], [1226.3, -1689.8]], s: 3.6, w: 1.6, colour: [0.08, 0.08, 0.085], canopy: [0.1, 0.1, 0.105] }]
   }
 ];
+lowerHouses('museumstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Roofs ------------------------------------------------------------------------------------------------------------------
 /** The roof's frame (a→b), its length */

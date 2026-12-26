@@ -14,7 +14,7 @@ const osmRing = (id) => {
   for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
   return r;
 };
-const IDS = ['w127653833', 'w127653814', 'w127653860', 'w127653852', 'w127653790', 'w1529620016', 'w127653785', 'w123382386',
+const IDS = ['w127653833', 'w127653814', 'w127653860', 'w127653852', 'w127653790', 'w127653785', 'w123382386',
   'w123380410', 'w123384626', 'w127653835', 'w123382368', 'w123384624', 'w116881284', 'w123382363', 'w126271019',
   'w126271048', 'w127653803', 'w124794977', 'w116881196', 'w126271032', 'w126271002', 'w116881249', 'w225910170',
   'w126271013', 'w225902142', 'w225910173', 'w126271031', 'w116881164', 'w126271005',
@@ -201,8 +201,7 @@ test('the streets, the lanes, the neighbours: nothing of the street on them', ()
   for (const h of HOUSES) {
     const [x0, x1, z0, z1] = box(h);
     // (OpenStreetMap's other buildings near: a step 1.5 m into the outline is in none of them)
-    // (but the bank's old block, w123380404: OpenStreetMap's footprint reaches over the Arkaden's west wing and the new
-    // seat's south-west corner; js/gkb-platz-data.js stands on the surveyed one, which the new seat's wall meets)
+    // (but the bank, w123380404: OpenStreetMap's footprint reaches over the Arkaden's west wing; js/photo-blocks.js)
     const others = DAVOS_DATA.buildings.filter((b) => !mine.has(b.id) && b.id !== 'w123380404').map((b) => osmRing(b.id))
       .filter((r) => r.some(([x, z]) => x > x0 && x < x1 && z > z0 && z < z1));
     for (const ring of outlineRings(h)) {

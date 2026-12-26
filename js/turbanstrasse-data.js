@@ -16,6 +16,7 @@
 // The quarter: flat-roofed blocks of the 1950s–80s on the slope (the Davos way since the sanatoria), in white, cream,
 // pale pink, salmon or pale yellow render with balcony bands on the south, towers of flats of the 1960s, a few chalets
 // under pitched roofs on the Edenstrasse and the Oberwiesstrasse, the new cubic houses of the Parkstrasse in larch.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1195,7 +1196,7 @@ export const HOUSES = [
     // balconies); the survey's flat box may be a newer house, not sure
     id: 'w965237019', name: 'the block on the Promenade by the Pauluskirche',
     exclude: [{ x: -763.6, z: 455.9, r: 3 }, { x: -768.8, z: 472.1, r: 3 }],
-    floor: -8.58, storey: 2.96, base: -10.25, colour: C.greige, shutters: SHUTTERS.none, bay: 1.1, plinth: 0.35,
+    floor: -8.58, storey: 2.96, base: -10.25, colour: [0.38, 0.345, 0.285], shutters: SHUTTERS.none, bay: 1.1, plinth: 0.35,
     parts: [
       { ring: [[-747.74, 453.85], [-768.41, 440.61], [-779.61, 458.09], [-758.93, 471.33]], top: 12.47 },
       { ring: [[-777.02, 465.48], [-780.93, 462.85], [-777.98, 458.25], [-759.16, 470.29], [-756.66, 466.38], [-756.02, 466.79], [-768.54, 486.33], [-777.7, 480.47], [-781.58, 475.77], [-778.66, 471.33]], top: -9.34, deck: true }
@@ -1312,6 +1313,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('turbanstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

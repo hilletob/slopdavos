@@ -8,6 +8,9 @@ import {
 import { EISSTADION } from '../js/landmark-buildings-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
+// (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
+globalThis.HOUSES_AS_SURVEYED = true;
+
 const osmRing = (id) => {
   const b = DAVOS_DATA.buildings.find((q) => q.id === id);
   if (!b) return null;

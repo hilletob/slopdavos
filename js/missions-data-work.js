@@ -156,11 +156,11 @@ export const BLOWER = {
   clearHalf: 2.4, // m: the band that has to be cleared (the kerbs stay)
   depth: 0.4,
   workHalf: 1.4, // the auger: 2.8 m wide
-  ahead: 2.0, halfL: 0.35, // the auger 2 m in front of the blower's centre
+  ahead: 2.4, halfL: 0.35, // the auger 2.4 m in front of the blower's centre
   chokeSpeed: 3.6, // m/s: faster, the auger chokes and leaves snow behind
   clearAt: 0.05,
   throwSide: 9, throwAhead: 3, // m: where the chute's snow lands (to the side, a little ahead)
-  body: { halfW: 1.25, halfL: 2.6 } // the blower with its auger, for the collisions with the parked cars
+  body: { halfW: 1.25, halfL: 2.85 } // the blower with its auger, for the collisions with the parked cars
 };
 // (three cars parked half on the kerb: on the right going out, on the left, on the right again)
 export const BLOWER_CARS = [

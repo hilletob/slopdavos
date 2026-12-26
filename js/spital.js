@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, mix, mx_noise_float, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -331,5 +332,5 @@ export function buildSpital(scene) {
   box(H.from, H.to, 0, H.depth, hall.low - 1.2, hall.y0 + H.top);
   box(hall.stele[0] - 0.55, hall.stele[0] + 0.55, hall.stele[1] - 0.14, hall.stele[1] + 0.14, hall.stele[2] - 0.5, hall.stele[2] + 3.2);
   box(hall.sign[0] - 0.08, hall.sign[0] + 0.08, hall.sign[1] - 0.08, hall.sign[1] + 0.08, hall.sign[2] - 0.5, hall.sign[2] + 4.3);
-  return { group: root, colliders };
+  return settled('spital', { group: root, colliders });
 }

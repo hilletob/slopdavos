@@ -1,0 +1,5 @@
+{
+  "weissfluhjoch": { "skip": true }, "hotel-alte-post": { "skip": true }, "hoehenweg": { "skip": true }, "jakobshorn-berg": { "skip": true }, "jschalp": { "skip": true },
+  "solariapark": { "skip": true },
+  "herz-jesu": { "whole": true }, "marienkirche": { "whole": true }, "pauluskirche": { "whole": true }, "st-theodul": { "whole": true }
+}

@@ -35,12 +35,12 @@ test('over real streets to balconies that are there', () => {
   for (let i = 4; i < ROUTE_PTS.length; i += 2) assert.ok(near(ROUTE_PTS[i], ROUTE_PTS[i + 1]) < 1.6, `${ROUTE_PTS[i]}, ${ROUTE_PTS[i + 1]}`);
   // the stacks and floors as the house's survey has them
   const house = HOUSES.find((h) => h.id === 'w124874504');
-  Object.values(STACKS).forEach((F, i) => { const b = house.balconies[i]; assert.ok(Math.hypot(F.o.x - b.on[0][0], F.o.z - b.on[0][1]) < 0.01); assert.deepEqual(b.floors, FLOORS); assert.ok(F.n.x < -0.9, 'to the street'); });
+  Object.values(STACKS).forEach((F, i) => { const b = house.balconies[i]; assert.ok(Math.hypot(F.o.x - b.on[0][0], F.o.z - b.on[0][1]) < 0.01); assert.ok(b.floors.length === FLOORS.length && b.floors.every((y, k) => Math.abs(y - FLOORS[k]) < 0.01)); assert.ok(F.n.x < -0.9, 'to the street'); });
 });
 
 test('the ladder: the levers and the basket agree, the safety holds, people need it still', () => {
   const g = parked();
-  for (const [s, f] of [['A', 5], ['B', 3], ['C', 1]]) { const p = balcony(s, f, 2.5, 2.2), l = leversFor(g, p), b = basketAt(g, l.yaw, l.up, l.len); assert.ok(Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z) < 0.02, `${s}${f}`); }
+  for (const [s, f] of [['A', 4], ['B', 3], ['C', 1]]) { const p = balcony(s, f, 2.5, 2.2), l = leversFor(g, p), b = basketAt(g, l.yaw, l.up, l.len); assert.ok(Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z) < 0.02, `${s}${f}`); }
   // run out flat: stopped where the load allows, sooner with three in the basket
   const reach = (n) => { const q = parked(); q.yaw = 1.57 * 2; q.load = Array.from({ length: n }, () => ({ i: 0, k: 0, air: 50 })); q.yaw = -1.57; for (let t = 0; t < 30; t += 1 / 60) stepLadder(q, 1 / 60, { run: 1 }); return q.base.out; };
   assert.ok(Math.abs(reach(0) - LADDER.reach[0]) < 0.3 && Math.abs(reach(3) - LADDER.reach[3]) < 0.3);

@@ -20,6 +20,7 @@
 // The quarter: flat-roofed blocks of flats of four or five storeys on the valley floor, in white, light grey, cream,
 // pale yellow, salmon or apricot render, balcony bands or stacks on the south and west with timber, metal or glass
 // rails, dark frames on the new houses; a few houses under pitched roofs on the Mattastrasse and the Heimstrasse.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1326,6 +1327,7 @@ export const HOUSES = [
     cornice: { out: 0.3, thick: 0.25, colour: [0.2, 0.2, 0.21] }
   }
 ];
+lowerHouses('hertistrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

@@ -21,6 +21,7 @@
 // shutters), chalets of white, cream or pale yellow render under a timber top storey, houses of today with larch boards and
 // glass balconies, barns of dark or weathered grey boards on rubble feet, stables of today of larch boards on concrete; each
 // one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1900,6 +1901,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('riedweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

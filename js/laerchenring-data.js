@@ -21,6 +21,7 @@
 // of flats of the 1960s–90s under flat roofs with balcony bands on the flat ground by the river and the station, a
 // garage and a showroom on the Talstrasse, an old log house on the Dammstrasse, the larch-clad Pfarrhaus below the
 // church, and up the slope of the Lärchenring chalets and houses of today under saddle roofs.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1395,6 +1396,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('laerchenring', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

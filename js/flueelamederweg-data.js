@@ -19,6 +19,7 @@
 // floor under dark logs), barns and stables of dark or grey boards on rubble feet, alp huts of grey logs, chalets with a timber
 // top storey, houses of today in white render and larch, sheds and garages of larch on concrete; each one's note says what is
 // guessed. The Pischabahn's valley station at Dörfji (OpenStreetMap's w255807595, the rope's end inside it) stays as streamed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1656,6 +1657,7 @@ export const HOUSES = [
     chimneys: [[5112.84, -1452.28, 428.65]]
   }
 ];
+lowerHouses('flueelamederweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

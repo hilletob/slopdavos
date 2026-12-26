@@ -11,7 +11,7 @@ const P = imgs.map((i) => { const g = (i.computed_geometry || i.geometry).coordi
 // hand-built modules: collect coordinates mentioned in their excludes
 const done = [];
 for (const f of fs.readdirSync(root + 'js')) { if (!/-data\.js$|landmark|detail-houses|pfadiheim|bergbahnen|unsurveyed/.test(f)) continue; const s = fs.readFileSync(root + 'js/' + f, 'utf8'); for (const m of s.matchAll(/\{\s*x:\s*(-?[\d.]+),\s*z:\s*(-?[\d.]+),\s*r:\s*([\d.]+)/g)) done.push([+m[1], +m[2], f]); }
-const mentions = fs.readdirSync(root + 'js').filter((f) => f.endsWith('.js') && !/davos-geodata|names-data|shops-data/.test(f)).map((f) => [f, fs.readFileSync(root + 'js/' + f, 'utf8')]);
+const mentions = fs.readdirSync(root + 'js').filter((f) => f.endsWith('.js') && !/davos-geodata|names-data|shops-data|house-heights-data|house-settle-data/.test(f)).map((f) => [f, fs.readFileSync(root + 'js/' + f, 'utf8')]);
 const out = [];
 for (const b of DAVOS_DATA.buildings) {
   if (!b.name) continue;

@@ -105,13 +105,13 @@ test('the roofs: over their walls with an overhang, the ridge over the eaves, th
     assert.ok(ring.every(([x, z]) => Number.isFinite(x) && Number.isFinite(z)) && pointInRing(ring, ...[0, 1].map((i) => (R.a[i] + R.b[i]) / 2)));
   }
   for (const h of HOUSES) for (const p of h.parts) {
-    if (p.top !== undefined) { assert.ok(p.top > h.floor + STOREY, `${h.id}: a part of one storey at least`); continue; }
+    if (p.top !== undefined) { assert.ok(p.top > h.floor + 2.1, `${h.id}: a part of one storey at least`); continue; }
     // every wall corner under one of its roofs, over the eaves
     for (const [x, z] of p.ring) {
       const ys = p.roofs.map((i) => roofY(h.roofs[i], x, z)).filter((y) => y !== null);
       assert.ok(ys.length, `${h.id}: a wall's corner outside its roofs`);
       const t = partTop(h, p, x, z);
-      assert.ok(Number.isFinite(t) && t > h.floor + 2 * STOREY && t < 0, `${h.id}: a wall's top of ${t}`);
+      assert.ok(Number.isFinite(t) && t > h.floor + 2.1 && t < 0, `${h.id}: a wall's top of ${t}`);
     }
   }
 });

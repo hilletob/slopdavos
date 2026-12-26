@@ -10,6 +10,7 @@
 // note says which and what is guessed. Where nothing shows a house, the quarter's style: chalets of the 1960s–80s with
 // white or cream render under dark timber top storeys and balconies, old farmhouses and their barns (a rendered stable
 // floor under dark boards), flat-roofed blocks with balcony bands, new houses in larch and grey stone.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -1164,6 +1165,7 @@ export const HOUSES = [
     chimneys: [[-770.56, 772.05, -13.5]]
   }
 ];
+lowerHouses('hofstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

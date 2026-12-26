@@ -10,6 +10,7 @@
 // houses north of it; the Rössli's its west neighbour; the depot's its annex): every house an exclusion removes is
 // rebuilt here, the annexes OpenStreetMap does not have as parts of the house they stand against. The look after
 // Mapillary's street views (CC BY-SA, 2013–2021), each house's note saying which photographs show it and what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -439,6 +440,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('dorfstrasse', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

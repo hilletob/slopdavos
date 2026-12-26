@@ -12,6 +12,12 @@ const wrapPi = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 /** The heading of the chase camera behind a rider: it swings with the turns only a little, so that one sees down the slope */
 export const followHeading = (heading, target, dt, rate = 3.2) => heading + wrapPi(target - heading) * (1 - Math.exp(-dt * rate));
 /** Slid off backwards and slow: the skis come round to where they go */
+/** The way the chase camera looks: along the skis, but the way the rider goes in the air, on a rail, in a crash and riding backwards
+ *  (after a 180, landed the other end first: not up the hill). `slid`: just coming round (comeRound) */
+export function viewHeading(r, slid = false) {
+  const travel = travelHeading(r, r.heading), backwards = Math.hypot(r.vx, r.vz) > 1 && Math.abs(wrapPi(travel - r.heading)) > Math.PI / 2;
+  return r.airborne || r.rail || r.crashT > 0 || slid || backwards ? travel : r.heading;
+}
 export function comeRound(r, dt) {
   const turned = wrapPi(travelHeading(r, r.heading) - r.heading);
   if (r.airborne || r.crashT > 0 || r.brake >= 0.3 || Math.abs(turned) <= 1.75 || riderSpeed(r) >= 6 || riderSpeed(r) < 0.3) return false;

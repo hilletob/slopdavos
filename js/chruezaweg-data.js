@@ -19,6 +19,7 @@
 // Haus Al Bosco only other houses. The rest is built in the style of its street: Walser farmhouses (a whitewashed ground floor
 // under dark logs), village houses of about 1900–1950 (render, shutters), chalets of the 1960s–90s (render under larch, timber
 // balconies), barns and stables of dark or grey boards on rubble feet; each one's note says what is guessed.
+import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -2086,6 +2087,7 @@ export const HOUSES = [
     ]
   }
 ];
+lowerHouses('chruezaweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

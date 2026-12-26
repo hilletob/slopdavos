@@ -1,0 +1,44 @@
+{
+  "hohe-promenade": {
+    "118240332": [
+      2.6,
+      0,
+      {
+        "f": 0.7
+      }
+    ]
+  },
+  "strelaalpstrasse": {
+    "127034498": [
+      2.5,
+      0,
+      {
+        "f": 0.6
+      }
+    ]
+  },
+  "mattawaldstrasse": {
+    "1528087605": 1.7,
+    "the shed south of the house at Stillistrasse 7 (OpenStreetMap lacks it)": 2.2
+  },
+  "guferstrasse": {
+    "314192789": [
+      2.7,
+      0,
+      {
+        "f": -0.3
+      }
+    ],
+    "285750425": 2.9
+  },
+  "kirchenstrasse": {
+    "285750425": [
+      2.9,
+      0,
+      {
+        "s": 2.93,
+        "f": -1.3
+      }
+    ]
+  }
+}
