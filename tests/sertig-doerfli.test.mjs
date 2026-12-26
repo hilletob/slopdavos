@@ -35,17 +35,17 @@ const BURIED_LISTED = 0;
 // (the hut of the round's list OpenStreetMap draws apart, which the alp building's batch holds: Sertigerstrasse 43)
 const ALSO_LISTED = ['w328673791'];
 // (and the small footprints in no list that the houses' batches hold: the east wing of Sertigerstrasse 41, the lean-to of the
-// barn at Sertigerstrasse 24.2 and the lean-to on the north of Sertigerstrasse 63)
-const ALSO = [...ALSO_LISTED, 'w1530555714', 'w1530555716', 'w1530555722'];
+// barn at Sertigerstrasse 24.2 and the lean-to on the north of Sertigerstrasse 63; the log hut in the Walserhuus's garden)
+const ALSO = [...ALSO_LISTED, 'w1530555714', 'w1530555716', 'w1530555722', 'w328507061'];
 // (the round's forty-seven, yg-a … yg-zu)
 const BRIEF = 47;
 // (the streamed batches round the houses without an OpenStreetMap building of their own that the houses take: the lean-to by
 // the barn at Sertigerstrasse 30.1 and the low shed by the barn at Sertigerstrasse 32.1, both in Sand)
 const LEFTOVERS = [[1714.2, 8246.7], [1727.9, 8278.5]];
 // (the batches beside the houses that stay streamed or that another module takes: the small sheds under 50 m² in no list of
-// the round (w328673792 in Sertig Dörfli; w328507061, w328507070, w1530555719 and w328507067 in Sand; w328506519 by the
+// the round (w328673792 in Sertig Dörfli; w328507070, w1530555719 and w328507067 in Sand; w328506519 by the
 // Sutzi); the houses at Sertigerstrasse 22 to 24 and the church of Sertig Dörfli (js/sertigerstrasse-data.js))
-const NEIGHBOUR_BATCHES = [[1691, 7720.6], [1809.4, 8306.9], [1804.8, 8247.8], [1813.7, 8262.2], [1874.9, 8252], [1878, 8252.3],
+const NEIGHBOUR_BATCHES = [[1691, 7720.6], [1804.8, 8247.8], [1813.7, 8262.2], [1874.9, 8252], [1878, 8252.3],
   [1895.3, 8756], [1631.3, 7653], [1632.7, 7692.4], [1648.7, 7733.9], [1635.6, 7764.2], [1638.2, 7761]];
 const SHARED = [];
 // (the lanes as swissTLM3D has them where OpenStreetMap's run over a house: the Sertigerstrasse (the Alpeliweg in swissTLM3D)
@@ -222,7 +222,8 @@ test('the roofs: the survey\'s triangles facing up, over their parts\' walls; th
 test('the floors add up: the storeys between the ground and the eaves, the balconies on storeys\' feet, under the walls\' tops', () => {
   for (const h of HOUSES) {
     const st = storeyOf(h);
-    assert.ok(st >= 2.6 && st <= 3.35 && h.base < h.floor && Number.isFinite(h.floor), `${h.name}: its storeys`);
+    // (the low storeys of the old houses, whose heights are swissSURFACE3D's)
+    assert.ok(st >= 1.95 && st <= 3.35 && h.base < h.floor && Number.isFinite(h.floor), `${h.name}: its storeys`);
     // (the ground floor's foot on the lowest ground along its walls)
     const R = outwardRing(h.outline);
     const g = Math.min(...R.flatMap((a, i) => { const F = wallFrame(a, R[(i + 1) % R.length]); return [0, 0.25, 0.5, 0.75, 1].map((f) => groundHeight(...onWall(F, F.len * f, 0.3))); }));
@@ -355,7 +356,7 @@ test('the camera spots are finite and look at the houses', () => {
   }
 });
 
-test('the quarter in Node: every vertex finite, every normal a unit, at most eight meshes, at most 18,000 triangles, the phone\'s materials plain, no long blind wall, the outlines registered', async () => {
+test('the quarter in Node: every vertex finite, every normal a unit, at most eight meshes, at most 26,000 triangles, the phone\'s materials plain, no long blind wall, the outlines registered', async () => {
   const noop = () => {};
   const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
   globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) };
@@ -377,7 +378,8 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name.replace('Sertig Dörfli ', '')).sort();
     assert.ok(names.length <= 8 && ['roof', 'trim', 'walls'].every((n) => names.includes(n)) && names.every((n) => ['brown', 'decal', 'glass', 'roof', 'slate', 'tiles', 'trim', 'walls'].includes(n)), names.join());
-    assert.ok(!names.includes('decal'), 'no names\' decal');
+    // (the Walserhuus's lettering: on the desktop only)
+    assert.equal(names.includes('decal'), !simple, 'the names\' decal');
     let tris = 0;
     for (const m of group.children) {
       const M = m.material;
@@ -397,7 +399,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
       for (let i = 0; i < nr.length; i += 3) assert.ok(Math.abs(Math.hypot(nr[i], nr[i + 1], nr[i + 2]) - 1) < 1e-3, `${m.name}: a normal not a unit at vertex ${i / 3}`);
       for (let i = 1; i < p.array.length; i += 3) assert.ok(p.array[i] > -400 && p.array[i] < 1000, `${m.name}: a height of ${p.array[i]}`);
     }
-    assert.ok(tris <= 18000, `${tris} triangles`);
+    assert.ok(tris <= 26000, `${tris} triangles`); // (the Walserhuus's and the Bergführer's joinery with it)
     // (the walls stand on the registered outlines: colliders only for what OpenStreetMap does not have, one along each of
     // its outline's walls)
     const own = HOUSES.filter((h) => !h.id);
@@ -424,7 +426,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
         exposed = Math.max(exposed, partTop(h, F.part, x, z) - groundHeight(...onWall(F, s, 0.5)));
       }
       if (exposed <= 4) continue;
-      const on = (x, z) => { const dx = x - F.a[0], dz = z - F.a[1], s = dx * F.u[0] + dz * F.u[1]; return Math.abs(dx * F.n[0] + dz * F.n[1]) < 0.1 && s > 0 && s < F.len; };
+      const on = (x, z) => { const dx = x - F.a[0], dz = z - F.a[1], s = dx * F.u[0] + dz * F.u[1]; return Math.abs(dx * F.n[0] + dz * F.n[1]) < (h.hand ? 0.25 : 0.1) && s > 0 && s < F.len; };
       assert.ok(open.some(([x, z]) => on(x, z)), `${h.name}: a blind wall at ${onWall(F, F.len / 2, 0).map((v) => v.toFixed(1))} (${F.len.toFixed(1)} m, ${exposed.toFixed(1)} m high)`);
     }
   }

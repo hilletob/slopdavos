@@ -19,7 +19,10 @@ export const CLEARED_SITES = [
   // estate a building site (bare earth, stacked material, the garage's ramp, cranes) and its depot by the meadow; from
   // the Solariapark's lane to the meadow, round the older house at its south-west corner
   [[1015, -735], [1180, -735], [1180, -638], [1122, -638], [1122, -662], [1060, -660], [1050, -668], [1042, -690],
-    [1015, -700]]
+    [1015, -700]],
+  // number 2 at the start of the Dischmastrasse (js/dischma-crossing.js): its garden and the strip to the drive, drawn there;
+  // the map's shrubs grew over its landing and its windows
+  [[609.5, -1184.5], [618.8, -1180.2], [623.9, -1177], [622.6, -1167.5], [619.5, -1167.8], [622.0, -1176.6], [611, -1178.7], [609.9, -1178.7]]
 ];
 const BOXES = CLEARED_SITES.map((r) => ({ r, minX: Math.min(...r.map((p) => p[0])), maxX: Math.max(...r.map((p) => p[0])), minZ: Math.min(...r.map((p) => p[1])), maxZ: Math.max(...r.map((p) => p[1])) }));
 

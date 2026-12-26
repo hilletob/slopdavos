@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
+import { abs, attribute, float, floor, fract, hash, mix, smoothstep, sqrt, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -9,6 +9,7 @@ import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, lit
 import {
   BAY, HOUSES, STOREY, WIN, at, groundOutlines, hips, onWall, outwardRing, partTop, pointInRing, roofFrame, roofY, wallFrame, wallOut
 } from './dischma-row-a-data.js';
+import { buildChalet, buildNumberTwo, crossingColliders } from './dischma-crossing.js';
 
 export { HOUSES };
 
@@ -17,9 +18,10 @@ export { HOUSES };
 // blocks with the town houses' windows: each house's surveyed volumes, its saddle, hipped or pyramid roofs on their
 // eaves, its render's colour, logs or planks over the ground floor on the chalets, windows drawn by the walls' material
 // from their uv (metres along the wall from its middle, metres up the house's floors' grid) with the shutters of their
-// house, shop fronts, balconies, dormers, eaves slabs. One merged mesh per material for the whole row: the walls (their
-// colours as vertex colours), the dark roofs, the tiled roof, the trim (vertex colours), the shop windows' glass and the
-// garage's lettering.
+// house, shop fronts, balconies, dormers, eaves slabs; the two houses by the level crossing piece by piece
+// (js/dischma-crossing.js). One merged mesh per material for the whole row: the walls (their colours as vertex colours),
+// the dark roofs, the tiled and the brown one, the two gardens' lawn, the trim (vertex colours), the shop windows' glass and
+// the lettering.
 
 for (const h of HOUSES) excludeBuildings(h.exclude);
 // (the player's walls on the surveyed walls at the ground, not on OSM's outlines: js/landmarks.js; a house's small
@@ -38,12 +40,24 @@ const vOf = (house, y) => y - house.floor + UP;
 // 10000 × the house's index (its lit windows of its own)
 const halfCode = (hi, house, half) => half + 1000 * house.shutters + 10000 * hi;
 
+// The walls' uv for the houses modelled by hand (js/dischma-crossing.js), all closed: render, logs, and shingles, whose u
+// carries SHINGLES + the metres round the house. `s` the two ends along the wall, `y` the four corners' heights
+const SHINGLES = 5000;
+const hand = {
+  render: ([a, b], y) => y.map((h, i) => [i === 0 || i === 3 ? a : b, h - CLOSED]),
+  logs: ([a, b], y) => y.map((h, i) => [i === 0 || i === 3 ? a : b, h - CLOSED - TIMBER]),
+  shingles: ([a, b], [y0, y1]) => [[SHINGLES + a, y0 - CLOSED], [SHINGLES + b, y0 - CLOSED], [SHINGLES + b, y1 - CLOSED], [SHINGLES + a, y1 - CLOSED]]
+};
+const HAND = { two: buildNumberTwo, chalet: buildChalet };
+
 // --- Materials (linear colours) ----------------------------------------------------------------------------------------
-const ROOF = [0.1, 0.096, 0.092], TILES = [0.4, 0.14, 0.065], FRAME_C = [0.6, 0.6, 0.57];
+const ROOF = [0.1, 0.096, 0.092], TILES = [0.4, 0.14, 0.065], BROWN = [0.2, 0.125, 0.085], LAWN = [0.085, 0.13, 0.04], FRAME_C = [0.6, 0.6, 0.57];
 function materials() {
   const M = {};
   M.roof = SIMPLE_SKINS.snowRoof(ROOF, 0.85);
   M.tiles = SIMPLE_SKINS.snowRoof(TILES, 0.8);
+  M.brown = SIMPLE_SKINS.snowRoof(BROWN, 0.85);
+  M.lawn = SIMPLE_SKINS.snowRoof(LAWN, 0.95);
   M.trim = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.02 });
   M.glass = SIMPLE_SKINS.glow([0.03, 0.036, 0.042], 0.1, 0.5, [1.0, 0.8, 0.56], 0.3);
   if (QUALITY.simpleMaterials) {
@@ -68,7 +82,14 @@ function materials() {
   const course = V.div(0.2).floor(), fc = fract(V.div(0.2));
   const joint = smoothstep(0.12, 0.0, fc).max(smoothstep(0.88, 1.0, fc)).mul(fine).mul(0.45);
   const wood = base.mul(hash(course.mul(17.3)).mul(0.3).add(0.85)).mul(float(1).sub(joint));
-  const wall = mix(render, wood, logs);
+  // round-cut shingles: rows every 11 cm, each half a shingle on from the one under it; every shingle a tone of its own,
+  // the shadow under its rounded foot and in the gaps beside it
+  const shingled = step(4000, U), row = floor(V.div(0.11)), across = U.sub(SHINGLES).div(0.085).add(row.mul(0.5)), up = fract(V.div(0.11));
+  const sx = fract(across).sub(0.5).mul(2), edge = float(1).sub(sqrt(float(1).sub(sx.mul(sx)).max(0))).mul(0.5);
+  const cut = smoothstep(edge, edge.add(0.16), up).mul(smoothstep(1.0, 0.86, abs(sx)));
+  const tone = hash(floor(across).mul(17.1).add(row.mul(39.7))).mul(0.9).add(0.65).mul(mix(float(1.35), float(0.8), up));
+  const shingle = base.mul(mix(float(0.92), tone.mul(mix(float(0.3), float(1.15), cut)), fade(9, 34)));
+  const wall = mix(mix(render, wood, logs), shingle, shingled);
   // the shutters beside each window: grey-green, white or brown by the house
   const sh = rect(WIN.half + 0.5, WIN.lo, WIN.hi).sub(rect(WIN.half + 0.06, WIN.lo - 0.02, WIN.hi + 0.02)).max(0)
     .mul(open).mul(step(0.5, kind));
@@ -101,9 +122,9 @@ function materials() {
   return M;
 }
 
-// --- The garage's lettering: one canvas atlas ----------------------------------------------------------------------------
-const ATLAS_SIZE = [512, 64];
-export const ATLAS = { garage: [0, 0, 512, 64] };
+// --- The garage's lettering, number 2's sign, the chalet's inscription: one canvas atlas -------------------------------------
+const ATLAS_SIZE = [512, 256];
+export const ATLAS = { garage: [0, 0, 512, 64], two: [0, 72, 64, 53], verse: [80, 72, 320, 180] };
 function atlasTexture() {
   const { canvas, g, cell } = atlasCanvas(ATLAS_SIZE, ATLAS);
   cell('garage', (w, h) => {
@@ -112,6 +133,31 @@ function atlasTexture() {
     g.font = `700 ${Math.round(h * 0.62)}px sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('FLÜELA GARAGE', w / 2 + 20, h / 2 + 2);
+  });
+  cell('two', (w, h) => {
+    g.fillStyle = '#b9b9b2'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4a4a48'; g.lineWidth = 3; g.strokeRect(3, 3, w - 6, h - 6);
+    g.fillStyle = '#202022'; g.font = `600 ${Math.round(h * 0.72)}px sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('2', w / 2, h / 2 + 2);
+  });
+  // (four lines of black letter carved into the logs, worn beyond reading: upright strokes in words, their lit edges)
+  cell('verse', (w, h) => {
+    let n = 7;
+    const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    for (const [i, end] of [0.8, 0.98, 0.76, 0.9].entries()) {
+      const y = h * (0.05 + i * 0.245), H = h * 0.15;
+      for (let x = w * (0.04 + 0.02 * i); x < w * end;) {
+        const strokes = 5 + Math.floor(rnd() * 9);
+        for (let k = 0; k < strokes; k++, x += 6.5) {
+          const tall = k === 0 || rnd() < 0.2 ? H * 0.4 : 0;
+          g.strokeStyle = 'rgba(12, 6, 3, 0.85)'; g.lineWidth = k ? 3 : 4.5;
+          g.beginPath(); g.moveTo(x - 2, y + H * 0.4 - tall + 3); g.lineTo(x, y + H * 0.4 - tall); g.lineTo(x, y + H); g.lineTo(x + 3, y + H - 3); g.stroke();
+          g.strokeStyle = 'rgba(150, 95, 55, 0.35)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + 2.6, y + H * 0.42 - tall); g.lineTo(x + 2.6, y + H); g.stroke();
+        }
+        x += 13;
+      }
+    }
   });
   return canvasTexture(canvas);
 }
@@ -314,7 +360,7 @@ function panels(B, house, part, F, bandTop, bot, sK) {
 function roof(B, R) {
   const F = roofFrame(R), L = F.L, [h0, h1] = hips(R);
   const P = (t, c, dy = 0) => { const [x, z] = at(F, t, c); return [x, roofY(R, x, z) + dy, z]; };
-  const bucket = R.skin === 'tiles' ? 'tiles' : R.skin === 'copper' ? 'trim' : 'roof';
+  const bucket = R.skin === 'tiles' ? 'tiles' : R.skin === 'brown' ? 'brown' : R.skin === 'copper' ? 'trim' : 'roof';
   const opt = R.skin === 'copper' ? { colour: TRIM.copper } : {};
   const faces = [
     [[0, R.cR], [L, R.cR], [L - h1, 0], [h0, 0]],
@@ -481,9 +527,10 @@ function terrace(B, part) {
 export { VIEWS } from './dischma-row-a-data.js';
 
 /**
- * Builds the row into `scene`. Returns { group, colliders }: no colliders of its own (the player's walls stand on the
- * surveyed outlines, js/landmarks.js; the balconies and awnings hang over the ground, the shop fronts' sills and the
- * doors' steps stand within 0.4 m of the walls).
+ * Builds the row into `scene`. Returns { group, colliders }: the player's walls stand on the surveyed outlines
+ * (js/landmarks.js), the balconies and awnings hang over the ground, the shop fronts' sills and the doors' steps stand
+ * within 0.4 m of the walls; colliders of its own only for the garden walls, the fences and the stairs before the two houses
+ * by the level crossing.
  */
 export function buildDischmaRowA(scene) {
   const root = new THREE.Group();
@@ -491,6 +538,11 @@ export function buildDischmaRowA(scene) {
   root.userData.terrain = 'absolute'; // its heights are surveyed (main.js placeOnTerrain leaves it be)
   const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls: 'walls', name: 'Dischmastrasse row A' }), M = materials();
   HOUSES.forEach((house, hi) => {
+    if (house.hand) {
+      HAND[house.hand](B, house, hand);
+      for (const R of house.roofs || []) roof(B, R);
+      return;
+    }
     house.parts.forEach((part, pi) => {
       const R = outwardRing(part.ring);
       for (let i = 0; i < R.length; i++) {
@@ -512,5 +564,5 @@ export function buildDischmaRowA(scene) {
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders: [] };
+  return { group: root, colliders: crossingColliders() };
 }

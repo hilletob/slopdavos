@@ -144,7 +144,7 @@ test('the missions\' doors and starts near the row stay outside it', async () =>
   for (const [x, z] of [[574, -1190], [577, -1205.8], [644.3, -1170.9], [661, -1164.5], [702.8, -1157.2], [722.1, -1146]]) assert.ok(!insideRow(x, z), `${x}, ${z}`);
 });
 
-test('the row in Node: every vertex finite, six meshes, the phone\'s materials plain, the outlines registered', async () => {
+test('the row in Node: every vertex finite, eight meshes, the phone\'s materials plain, the outlines registered', async () => {
   const noop = () => {};
   const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
   globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) };
@@ -155,7 +155,7 @@ test('the row in Node: every vertex finite, six meshes, the phone\'s materials p
   const { buildDischmaRowA, ATLAS } = await import('../js/dischma-row-a.js');
   for (const h of HOUSES) assert.equal(SURVEYED_FOOTPRINTS.get(h.id).length, groundOutlines(h).length);
   assert.deepEqual(SURVEYED_FOOTPRINTS.get('w1527724577'), []);
-  for (const [x, y, w, h] of Object.values(ATLAS)) assert.ok(x >= 0 && y >= 0 && x + w <= 512 && y + h <= 64);
+  for (const [x, y, w, h] of Object.values(ATLAS)) assert.ok(x >= 0 && y >= 0 && x + w <= 512 && y + h <= 256);
   for (const simple of [false, true]) {
     const { QUALITY } = await import('../js/quality.js');
     const was = QUALITY.simpleMaterials;
@@ -163,10 +163,11 @@ test('the row in Node: every vertex finite, six meshes, the phone\'s materials p
     const scene = new THREE.Scene();
     const { group, colliders } = buildDischmaRowA(scene);
     QUALITY.simpleMaterials = was;
-    assert.equal(colliders.length, 0);
+    // (only before the two houses by the level crossing: tests/dischma-crossing.test.mjs)
+    assert.ok(colliders.length > 8 && colliders.every((c) => c.minX > 609 && c.maxX < 637.5 && c.minZ > -1184.5 && c.maxZ < -1165));
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name.replace('Dischmastrasse row A ', '')).sort();
-    assert.deepEqual(names, ['decal', 'glass', 'roof', 'tiles', 'trim', 'walls']);
+    assert.deepEqual(names, ['brown', 'decal', 'glass', 'lawn', 'roof', 'tiles', 'trim', 'walls']);
     let tris = 0;
     for (const m of group.children) {
       const M = m.material;

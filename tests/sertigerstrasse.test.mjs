@@ -219,7 +219,8 @@ test('the roofs: the survey\'s triangles facing up, over their parts\' walls; th
 test('the floors add up: the storeys between the ground and the eaves, the balconies on storeys\' feet, under the walls\' tops', () => {
   for (const h of HOUSES) {
     const st = storeyOf(h);
-    assert.ok(st >= 2.6 && st <= 3.35 && h.base < h.floor && Number.isFinite(h.floor), `${h.name}: its storeys`);
+    // (the low storeys of the old houses, whose heights are swissSURFACE3D's)
+    assert.ok(st >= 1.95 && st <= 3.35 && h.base < h.floor && Number.isFinite(h.floor), `${h.name}: its storeys`);
     // (the ground floor's foot on the lowest ground along its walls)
     const R = outwardRing(h.outline);
     const g = Math.min(...R.flatMap((a, i) => { const F = wallFrame(a, R[(i + 1) % R.length]); return [0, 0.25, 0.5, 0.75, 1].map((f) => groundHeight(...onWall(F, F.len * f, 0.3))); }));
@@ -232,8 +233,8 @@ test('the floors add up: the storeys between the ground and the eaves, the balco
         const [x, z] = onWall(F, s, -0.05);
         const top = Math.max(...h.parts.filter(solid).map((p) => (pointInRing(p.ring, ...onWall(F, s, -0.2)) ? partTop(h, p, x, z) : -Infinity)));
         assert.ok(y + 1.0 < top, `${h.name}: a balcony at ${y} over its wall's top ${top}`);
-        // (not buried in the slope)
-        assert.ok(groundHeight(...onWall(F, s, Bl.depth / 2)) < y - 0.5, `${h.name}: a balcony at ${y} in the ground`);
+        // (not buried in the slope: the one along the gable of Sertigerstrasse 24 stands knee-high, as its photograph shows it)
+        assert.ok(groundHeight(...onWall(F, s, Bl.depth / 2)) < y - 0.4, `${h.name}: a balcony at ${y} in the ground`);
       }
     }
     if (h.timber) assert.ok(h.timber.from > h.floor + st - 0.01, `${h.name}: boards from the first storey at the lowest`);
@@ -398,6 +399,9 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
     // (the walls stand on the registered outlines: colliders only for what OpenStreetMap does not have, one along each of
     // its outline's walls)
     const own = HOUSES.filter((h) => !h.id);
+    // (and the churchyard's wall round the pine: three stretches)
+    const yard = colliders.splice(-3);
+    for (const c of yard) assert.ok(c.obb && c.maxY - c.minY > 1 && c.maxY - c.minY < 4 && Math.hypot(c.obb.cx - 1643, c.obb.cz - 7769) < 8, 'the churchyard\'s wall');
     assert.equal(colliders.length, own.reduce((n, h) => n + outlineRings(h).reduce((k, r) => k + outwardRing(r).filter((a, i, R) => Math.hypot(R[(i + 1) % R.length][0] - a[0], R[(i + 1) % R.length][1] - a[1]) >= 0.2).length, 0), 0));
     for (const c of colliders) {
       assert.ok(Number.isFinite(c.minY) && c.maxY > c.minY + 2 && c.obb, 'a collider of some height');

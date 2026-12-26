@@ -1,5 +1,6 @@
 import * as D from './sertig-doerfli-data.js';
 import { houseGroup } from './house-group.js';
+import { WALSER_ATLAS, buildBergfuehrer, buildWalserhuus } from './sertig-details.js';
 
 export { HOUSES, BURIED } from './sertig-doerfli-data.js';
 /** The camera spots for a look at the houses */
@@ -19,10 +20,10 @@ export { VIEWS } from './sertig-doerfli-data.js';
 // high enough over the slope (one panel each, no rods), doors, stable and hay doors, chimneys (js/house-group.js). One
 // merged mesh per material for all of them; the streamer of js/residential-buildings.js builds them house by house as the
 // player nears. The quarter keeps under 18,000 triangles; on the phone every material is one of SIMPLE_SKINS'. The inns'
-// signs stay js/shops.js's. No street photograph shows any of them: every look is guessed after the valley's own (each
-// house's note).
+// signs stay js/shops.js's. Sertig Dörfli and Sand are built after photographs, the Walserhuus and the Bergführer's dining room
+// piece by piece (js/sertig-details.js); the houses further up the valley are guessed (each house's note).
 
-const QUARTER = houseGroup(D, { name: 'Sertig Dörfli' });
+const QUARTER = houseGroup(D, { name: 'Sertig Dörfli', atlas: WALSER_ATLAS, hand: { walserhuus: buildWalserhuus, bergfuehrer: buildBergfuehrer } });
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

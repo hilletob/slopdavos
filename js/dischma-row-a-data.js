@@ -1,5 +1,6 @@
 // The houses along the Dischmastrasse in Davos Dorf from the Promenade (the Seehof's end) to the bend past the Talstrasse
-// (js/dischma-row-a.js): fourteen houses by hand in one module, each its surveyed volumes, its roofs and its look.
+// (js/dischma-row-a.js): fourteen houses by hand in one module, each its surveyed volumes, its roofs and its look; the two
+// by the level crossing piece by piece after the user's photographs (js/dischma-crossing.js).
 // Pure data and frame maths, shared by the browser module and the tests.
 //
 // Sources: swissBUILDINGS3D (tiles 11/1752/1019, 11/1752/1020, 11/1753/1019; the batches named at each house): the
@@ -33,7 +34,9 @@ const rect = (F, t0, t1, c0, c1) => [at(F, t0, c0), at(F, t1, c0), at(F, t1, c1)
 export const COLOURS = {
   white: [0.6, 0.6, 0.575], cream: [0.58, 0.53, 0.42], yellow: [0.6, 0.45, 0.16], ochre: [0.6, 0.5, 0.27],
   blue: [0.3, 0.44, 0.58], salmon: [0.42, 0.25, 0.155], red: [0.5, 0.085, 0.06], grey: [0.24, 0.24, 0.235],
-  beige: [0.52, 0.47, 0.37], larch: [0.27, 0.13, 0.06], logs: [0.15, 0.078, 0.04], planks: [0.2, 0.105, 0.055]
+  beige: [0.52, 0.47, 0.37], larch: [0.27, 0.13, 0.06], logs: [0.15, 0.078, 0.04], planks: [0.2, 0.105, 0.055],
+  // (the two houses by the level crossing: black shingles over cream render on a grey foot, old brown logs)
+  peach: [0.55, 0.42, 0.28], foot: [0.25, 0.26, 0.27], shingle: [0.026, 0.026, 0.028], oldLogs: [0.165, 0.084, 0.043], beigeFoot: [0.36, 0.32, 0.28]
 };
 const C = COLOURS;
 // The shutters' kinds (the walls' material draws them beside every window): none, grey-green, white, brown
@@ -44,6 +47,8 @@ export const SHUTTERS = { none: 0, grey: 1, white: 2, brown: 3 };
 const PF = frame([590.6, -1228.7], [604.4, -1225.1]);
 // Flüela Garage's house: along its ridge (east)
 const FG = frame([624.1, -1163.0], [636.0, -1161.9]);
+// Number 2's flat roof (its walls stand 0.95 m inside it)
+const TWO = [[622.1, -1170.1], [623.3, -1177.4], [610.3, -1179.8], [608.7, -1171.9]];
 // The blue house east of the Talstrasse: along its ridge (north), c east
 const BH = frame([662.4, -1143.6], [664.0, -1157.7]);
 
@@ -56,6 +61,8 @@ const BH = frame([662.4, -1143.6], [664.0, -1157.7]);
  * under the house's pitched roofs), `roofs` ({ a, b: the ridge's ends at the verges, y: the ridge, eaves, cL, cR: how
  * far the eaves lie left and right of a→b, hip: [h0, h1] the ridge's ends inside the eaves' outline, skin }),
  * `cornice` (an eaves slab round flat roofs: { out, thick, colour, y? }), `shops`, `balconies`, `dormers`, `panels`.
+ * `hand`: the house is modelled piece by piece in js/dischma-crossing.js (its walls, windows and doors; its outline, its
+ * batches and its roofs stand here as every house's).
  */
 export const HOUSES = [
   {
@@ -147,33 +154,48 @@ export const HOUSES = [
     ]
   },
   {
-    // The low house south of the street (batch 5 of 11/1752/1020): flat roof at 2.9, two storeys over a garage floor.
-    // No photograph shows it clearly (the Promenade's views, 3875079359237003, show the egg block; 2504454573271590
-    // the Flüela Garage): plain white with grey shutters, guessed.
-    id: 'w117012251', name: 'the low house',
+    // Number 2, the black house by the level crossing (batch 5 of 11/1752/1020), after the user's own photographs of 24
+    // December 2026 from the car (5290 from the north-west, 5291 from the street before its garage) and Mapillary's of 2013
+    // from the yellow house across the street (1095837360908578, 301294498061404; CC BY-SA), which settle which house it is:
+    // south of the street, the drive and the chalet between it and the crossing. Black round-cut shingles with rounded
+    // corners over a cream rendered ground floor on a grey foot, a panelled garage door, a wooden landing with a stair to the
+    // door in the long side, small white windows. The roof is flat: no ridge in the photographs (both edges run level), none
+    // on SWISSIMAGE's aerial view, and swissSURFACE3D has it level at y 0.6. swissBUILDINGS3D's volume stood 2.3 m higher (its
+    // cellar counted). Its south side is guessed (the aerial view shows a terrace there).
+    id: 'w117012251', name: 'number 2, the black house', hand: 'two',
     exclude: [{ x: 616.1, z: -1175.0, r: 3 }],
-    floor: -5.3, base: -5.9, colour: C.white, bands: [[-2.5, [0.3, 0.31, 0.32]]], shutters: SHUTTERS.grey, bay: 1.0, plinth: 0.35,
-    parts: [{ ring: [[622.0, -1170.1], [623.3, -1177.4], [610.3, -1179.8], [608.8, -1171.4], [614.4, -1170.4], [614.6, -1171.5]], top: 2.92 }],
-    cornice: { out: 0.4, thick: 0.25, colour: [0.25, 0.25, 0.25] }
+    floor: -5.55, base: -6.4, colour: C.peach, shutters: SHUTTERS.none,
+    parts: [{ ring: insetRing(TWO, 0.95), top: 0.38 }],
+    flat: { ring: TWO, y: 0.62 },
+    // the shingles' foot, the landing's floor before the door
+    levels: { shingles: -2.62, landing: -2.75, bed: -4.2 }
   },
   {
-    // The Flüela Garage (batches 25 and 22 of 11/1752/1020; batch 22 also holds the small w1527724577): the house, its
-    // saddle roof (ridge 7.6, eaves 4.9) running east, and the garage's flat-roofed showroom south of it (1.2) whose
-    // roof is the house's terrace. 2015 from the Talstrasse (499181591437625): the white showroom with its timber-framed
-    // glass doors and "FLÜELA GARAGE", the house's dark logs over a white ground floor; 2025 from the east
-    // (1960580528096611, 1822755605326898, 2504454573271590): the east gable with its balcony and the garage doors.
-    // The west side is guessed.
-    id: 'w117012240', name: 'Flüela Garage', also: ['w1527724577'],
+    // The old chalet by the level crossing with the Flüela Garage in its ground floor (batches 25 and 22 of 11/1752/1020;
+    // batch 22 also holds the small w1527724577): its saddle roof running east, the garage's flat-roofed showroom south of it
+    // with a terrace and a small house on it, a shed against its west side. The user's photographs of 24 December 2026 show
+    // the street side and the west gable (5292, 5291): brown logs with a carved inscription over a white ground floor with a
+    // grey-beige foot, scrolled brackets, a glazed porch under a gable of its own, an outside stair with an iron railing,
+    // wrought grilles. Mapillary (CC BY-SA) has the east gable with its balcony over the garage's gates (2025:
+    // 793165139788668, 1822755605326898) and the showroom's front with the lettering (2015: 499181591437625). The heights are
+    // swissSURFACE3D's (ridge 4.85, showroom -1.5): swissBUILDINGS3D stood 2.7 m higher. The south gable end over the terrace
+    // is half hidden in every photograph.
+    id: 'w117012240', name: 'the chalet of the Flüela Garage', also: ['w1527724577'], hand: 'chalet',
     exclude: [{ x: 630.1, z: -1162.6, r: 3 }, { x: 629.1, z: -1153.4, r: 3 }],
-    floor: -6.4, base: -7.1, colour: C.white, shutters: SHUTTERS.none, bay: 1.0, plinth: 0.35,
-    timber: { from: -2.9, colour: C.logs, parts: [0] },
+    floor: -6.4, base: -7.1, colour: C.white, shutters: SHUTTERS.none,
     parts: [
       { ring: rect(FG, 1.5, 10.6, -6.67, 6.59), roofs: [0] },
-      { ring: [[623.7, -1146.4], [633.1, -1145.5], [634.5, -1160.4], [625.4, -1161.2]], top: 1.21, railing: [0.06, 0.06, 0.06] }
+      { ring: [[623.7, -1146.4], [633.1, -1145.5], [634.5, -1160.4], [625.4, -1161.2]], top: -1.5 },
+      { ring: rect(FG, -0.6, 1.5, 2.9, 7.8), top: -2.1 }
     ],
-    roofs: [{ a: FG.o, b: at(FG, FG.L, 0), y: 7.6, eaves: 4.9, cL: 8.23, cR: 8.03, skin: 'roof' }],
-    shops: [{ on: [[633.1, -1145.5], [634.5, -1160.4]], s0: 0.5, s1: 10.0, top: -1.9, piers: [0.3, 0.17, 0.08], fascia: C.white, sign: 'garage' }],
-    balconies: [{ on: [at(FG, 10.6, 6.59), at(FG, 10.6, -6.67)], floors: [-0.6], depth: 1.1, rail: 'timber' }]
+    roofs: [
+      { a: FG.o, b: at(FG, FG.L, 0), y: 4.85, eaves: 2.4, cL: 8.23, cR: 8.03, skin: 'brown' },
+      // the small house on the terrace
+      { a: [627.0, -1155.0], b: [627.4, -1150.2], y: 1.25, eaves: -0.05, cL: 3.4, cR: 3.4, skin: 'brown' }
+    ],
+    terraceHouse: [[624.4, -1154.9], [630.0, -1155.4], [630.4, -1150.9], [624.8, -1150.4]],
+    // the logs' foot, the porch's floor, the bed before the street side (at the wall, and how much it falls a metre out)
+    levels: { logs: -1.75, porch: -1.7, bed: -3.95, fall: 0.11 }
   },
   {
     // The white block north of the street past the Talstrasse (batch 21 of 11/1752/1020): flat roof at 6.9, five
@@ -304,6 +326,41 @@ export function insetRing(ring, d) {
   }
   return out;
 }
+
+/** A house by its `hand` */
+export const handHouse = (hand) => HOUSES.find((h) => h.hand === hand);
+/** The wall of a ring that faces (x, z) most: its frame */
+export function wallFacing(ring, x, z) {
+  const R = outwardRing(ring);
+  return R.map((a, i) => wallFrame(a, R[(i + 1) % R.length])).sort((p, q) => (q.n[0] * x + q.n[1] * z) - (p.n[0] * x + p.n[1] * z))[0];
+}
+// The Dischmastrasse past the two houses (OpenStreetMap w4304039, 7 m wide): how far out of a wall's frame at `s` its south
+// kerb lies, less `clear` m
+const KERB = frame([577, -1205.8], [644.3, -1170.9]);
+export function toKerb(F, s, clear = 0.65) {
+  const [, c0] = local(KERB, ...onWall(F, s, 0)), [, c1] = local(KERB, ...onWall(F, s, 1));
+  return (c0 - 3.5 - clear) / (c0 - c1);
+}
+/**
+ * The raised garden beds before the two houses behind their dry stone walls, and the ways up to their doors: `ring` (convex,
+ * in the wall's frame: [s, o]), its level y(s, o); the walk's surfaces for js/terrain.js (addLevelArea)
+ */
+export const BEDS = (() => {
+  const two = handHouse('two'), N = wallFacing(two.parts[0].ring, 0, -1), L2 = two.levels, s0 = 4.4, s1 = N.len + 0.9;
+  const ch = handHouse('chalet'), S = wallFacing(ch.parts[0].ring, 0, -1), LC = ch.levels, e = -0.35, w = S.len - 0.35;
+  const o1 = Math.min(toKerb(N, s0), toKerb(N, s0) + 1), g = (o) => LC.bed - LC.fall * o;
+  return {
+    two: {
+      F: N, ring: [[s0, 0], [s0, o1], [s1, toKerb(N, s1)], [s1, 0]], y: () => L2.bed,
+      // the stair along the wall from the landing down to the bed, the landing, the steps up from the street
+      stair: { s0: 4.75, s1: 6.55, o0: 0.12, o1: 1.15 }, landing: { s0: 3.12, s1: 4.75, o: 1.15 }, gate: { s0: 6.9, s1: 8.0 }
+    },
+    chalet: {
+      F: S, ring: [[e, 0], [e, toKerb(S, e)], [w, toKerb(S, w)], [w, 0]], y: (s, o) => g(o),
+      stair: { s0: 5.9, s1: 2.9, o0: 0.45, o1: 1.45 }, porch: { s0: 5.9, s1: 8.75, o: 1.5 }
+    }
+  };
+})();
 
 /** The roof's frame (a→b), its length */
 export const roofFrame = (R) => frame(R.a, R.b);

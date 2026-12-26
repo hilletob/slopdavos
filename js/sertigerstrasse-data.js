@@ -13,8 +13,11 @@
 // Sources: swissBUILDINGS3D (the tiles and batches named at each house): the outlines below are its walls at the ground
 // (or its flat roofs' outlines, the walls under them), the pitched roofs its own triangles as the survey has them, heights
 // in the world frame (y = m a.s.l. − 1558, js/davos-frame.js; x east, z south). Names, years and storeys from the Swiss
-// building register; places from swissNAMES3D. No street photograph shows any of them (Mapillary has none out here) and no
-// web search could be made: every look is guessed after the valley's farms, barns and alp huts, as each house's note says.
+// building register; places from swissNAMES3D. The look: the three houses and the church in Sertig Dörfli stand in photographs
+// on Wikimedia Commons (Category:Sertig and Category:Reformierte Kirche Davos Sertig, looked through on 26 December 2026);
+// their notes name the pictures, authors, licences and years, and their roofs' heights are swissSURFACE3D's (swissBUILDINGS3D
+// counts the cellars). No photograph found shows the others (Mapillary has none out here): their looks are guessed after the
+// valley's farms, barns and alp huts, as each house's note says.
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // the nominal storey the walls' material draws its window grid on (a house's own storey scales it)
@@ -27,7 +30,7 @@ export const COLOURS = {
   white: [0.6, 0.6, 0.575], offWhite: [0.57, 0.55, 0.5], cream: [0.57, 0.51, 0.37], ochre: [0.55, 0.42, 0.22],
   palePink: [0.58, 0.45, 0.41], lightGrey: [0.45, 0.45, 0.43], beige: [0.52, 0.46, 0.35], oxblood: [0.3, 0.075, 0.06],
   logs: [0.13, 0.068, 0.036], larch: [0.27, 0.13, 0.06],
-  honeyLogs: [0.3, 0.15, 0.06], freshLarch: [0.44, 0.3, 0.16], barn: [0.12, 0.075, 0.045], stone: [0.42, 0.41, 0.38],
+  honeyLogs: [0.3, 0.15, 0.06], oldLarch: [0.2, 0.105, 0.055], planks: [0.17, 0.095, 0.055], freshLarch: [0.44, 0.3, 0.16], barn: [0.12, 0.075, 0.045], stone: [0.42, 0.41, 0.38],
   paleYellow: [0.6, 0.52, 0.27], greige: [0.47, 0.45, 0.4], stoneGrey: [0.4, 0.4, 0.38],
   anthracite: [0.075, 0.08, 0.09], sage: [0.4, 0.43, 0.36],
   concrete: [0.3, 0.29, 0.27],
@@ -52,12 +55,32 @@ export const SHUTTERS = { none: 0, green: 1, white: 2, brown: 3, red: 4, dark: 5
  * garage? }), `chimneys` ([x, z, y top]).
  */
 const C = COLOURS;
+/** The church in its own frame: `t` along the nave from the tower to the north-east, `w` across it from the side with the door */
+function church() {
+  const o = [1636.71, 7767.86], u = [0.696, -0.718], v = [-0.718, -0.696], R2 = (n) => Math.round(n * 100) / 100;
+  const at = (t, w) => [R2(o[0] + u[0] * t + v[0] * w), R2(o[1] + u[1] * t + v[1] * w)], rect = (a, b, c, d) => [at(a, c), at(b, c), at(b, d), at(a, d)];
+  const wide = 7.35, m = wide / 2, eaves = 302.2, ridge = 306.6, h = (w) => ridge - ((ridge - eaves) * Math.abs(w - m)) / m;
+  const P = (t, w) => { const [x, z] = at(t, w); return [x, R2(h(w)), z]; }, quad = (p, q, r, s) => [[...p, ...q, ...r], [...p, ...r, ...s]];
+  return {
+    parts: [{ ring: rect(-0.35, 3.95, 1.2, 5.5), top: 307.5 }, { ring: rect(2.6, 11.65, 0.3, 7.05), roof: 0 }],
+    roofs: [{ skin: 'slate', tris: [...quad(P(2.3, 0), P(11.95, 0), P(11.95, m), P(2.3, m)), ...quad(P(2.3, m), P(11.95, m), P(11.95, wide), P(2.3, wide))] }],
+    outline: [[2.6, 0.3], [11.65, 0.3], [11.65, 7.05], [2.6, 7.05], [2.6, 5.5], [-0.35, 5.5], [-0.35, 1.2], [2.6, 1.2]].map(([t, w]) => at(t, w)),
+    doors: [{ on: [at(2.6, 0.3), at(11.65, 0.3)], s: 3.1, w: 1.1, colour: [0.22, 0.11, 0.05] }],
+    // (for js/sertig-details.js: the levels of the belfry, its sound holes and the spire's eaves, the spire's half width at each
+    // height, where the gable, the door and the tower's front look, the churchyard's wall)
+    church: {
+      centre: at(1.8, 3.35), belfry: 305.3, sound: 306.9, eave: 307.5, ridge, spire: [[3.2, 307.55], [2.3, 308.35], [1.62, 309.45], [1.06, 310.95], [0.55, 312.6], [0.08, 314.3]],
+      gable: u, door: [-v[0], -v[1]], front: [-u[0], -u[1]], roofAt: (x, z) => h((x - o[0]) * v[0] + (z - o[1]) * v[1]),
+      yard: [at(-0.2, 1.0), [1645.0, 7771.4], [1647.1, 7768.9], [1644.3, 7767.0]]
+    }
+  };
+}
 export const HOUSES = [
   {
     // A barn of before 1919 at Sertigerstrasse 16.2 in Litzi on the steep slope (ridge 165.7; batch 0 of 11/1750/957, 92
-    // m²). No photograph shows it (Mapillary has no views here; no web search could be made this round, the search helper
-    // is gone): dark boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark
-    // boards over a rubble foot, a hay door).
+    // m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a
+    // rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a
+    // hay door).
     id: 'w328504829', name: 'the barn at Sertigerstrasse 16.2',
     exclude: [{ x: 559.2, z: 5587.1, r: 3 }],
     floor: 154.51, storey: 2.92, base: 153.46, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -87,10 +110,10 @@ export const HOUSES = [
   },
   {
     // A farmhouse of before 1919 at Sertigerstrasse 16 in Litzi (Mehrfamilienhaus in the register, two storeys) under a
-    // saddle roof (ridge 164.6; batch 1 of 11/1750/957, 167 m²). No photograph shows it (Mapillary has no views here; no
-    // web search could be made this round, the search helper is gone): a whitewashed stone ground floor under dark logs,
-    // green shutters and a carved balcony to the valley are guessed after the farms and chalets of the lower Sertig valley
-    // (whitewashed ground floors under dark logs or larch boards, shutters, timber balconies to the valley).
+    // saddle roof (ridge 164.6; batch 1 of 11/1750/957, 167 m²). No photograph shows it (Mapillary has no views here,
+    // Wikimedia Commons none that does): a whitewashed stone ground floor under dark logs, green shutters and a carved
+    // balcony to the valley are guessed after the farms and chalets of the lower Sertig valley (whitewashed ground floors
+    // under dark logs or larch boards, shutters, timber balconies to the valley).
     id: 'w328504830', name: 'the farmhouse at Sertigerstrasse 16',
     exclude: [{ x: 565.4, z: 5573.6, r: 3 }],
     floor: 154.2, storey: 2.67, base: 153.15, colour: C.white, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
@@ -122,9 +145,8 @@ export const HOUSES = [
   },
   {
     // A barn of before 1919 at Sertigerstrasse 16.1 in Litzi (ridge 162.5; batch 2 of 11/1750/957, 74 m²). No photograph
-    // shows it (Mapillary has no views here; no web search could be made this round, the search helper is gone): dark
-    // boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a
-    // rubble foot, a hay door).
+    // shows it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot and a hay
+    // door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504831', name: 'the barn at Sertigerstrasse 16.1',
     exclude: [{ x: 582.8, z: 5568, r: 3 }],
     floor: 151.29, storey: 3.11, base: 150.24, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -155,9 +177,8 @@ export const HOUSES = [
   {
     // The big stable of 1971–80 at Wytiweg 4.1 in Wyti with its wing to the north-west, which OpenStreetMap draws apart
     // (w1530560901, the same address) (ridge 159.4; batch 2 of 11/1751/961, 348 m²). No photograph shows it (Mapillary has
-    // no views here; no web search could be made this round, the search helper is gone): a concrete foot under larch
-    // boards, a row of small windows and wide doors are guessed after the barns of the lower Sertig valley (dark boards
-    // over a rubble foot, a hay door).
+    // no views here, Wikimedia Commons none that does): a concrete foot under larch boards, a row of small windows and wide
+    // doors are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504791', name: 'the stable at Wytiweg 4.1',
     exclude: [{ x: 602.8, z: 5191.9, r: 3 }],
     floor: 145.56, storey: 2.68, base: 144.51, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -199,9 +220,9 @@ export const HOUSES = [
   {
     // A farmhouse of before 1919 at Wytiweg 4 in Wyti (two storeys in the register) with a flat-roofed annex on its east
     // (ridge 156.5; batches 1 of 11/1751/960, 1 of 11/1751/961, 180 m²). No photograph shows it (Mapillary has no views
-    // here; no web search could be made this round, the search helper is gone): a whitewashed stone ground floor under
-    // dark logs, brown shutters and a carved balcony to the valley are guessed after the farms and chalets of the lower
-    // Sertig valley (whitewashed ground floors under dark logs or larch boards, shutters, timber balconies to the valley).
+    // here, Wikimedia Commons none that does): a whitewashed stone ground floor under dark logs, brown shutters and a
+    // carved balcony to the valley are guessed after the farms and chalets of the lower Sertig valley (whitewashed ground
+    // floors under dark logs or larch boards, shutters, timber balconies to the valley).
     id: 'w328504790', name: 'the farmhouse at Wytiweg 4',
     exclude: [{ x: 609.6, z: 5212.6, r: 3 }, { x: 616.1, z: 5209.3, r: 3 }],
     floor: 144.56, storey: 2.65, base: 143.51, colour: C.white, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
@@ -244,9 +265,8 @@ export const HOUSES = [
   },
   {
     // A barn of before 1919 at Witialpweg 2.1 above Wyti (ridge 186.9; batch 0 of 11/1751/963, 53 m²). No photograph shows
-    // it (Mapillary has no views here; no web search could be made this round, the search helper is gone): dark boards
-    // over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a rubble
-    // foot, a hay door).
+    // it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot and a hay door are
+    // guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504818', name: 'the barn at Witialpweg 2.1',
     exclude: [{ x: 623.2, z: 4940.2, r: 3 }],
     floor: 178.58, storey: 3.09, base: 177.53, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -276,9 +296,8 @@ export const HOUSES = [
   },
   {
     // A small barn of before 1919 at Sertigerstrasse 15.2 below Wyti (ridge 154.4; batch 0 of 11/1751/960, 43 m²). No
-    // photograph shows it (Mapillary has no views here; no web search could be made this round, the search helper is
-    // gone): dark boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark
-    // boards over a rubble foot, a hay door).
+    // photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot
+    // and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504786', name: 'the barn at Sertigerstrasse 15.2',
     exclude: [{ x: 668, z: 5312.7, r: 3 }],
     floor: 145.5, storey: 2.65, base: 144.45, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -307,9 +326,8 @@ export const HOUSES = [
   },
   {
     // A barn of before 1919 at Wytiweg 4.2 above Wyti (ridge 180.4; batch 0 of 11/1751/961, 69 m²). No photograph shows it
-    // (Mapillary has no views here; no web search could be made this round, the search helper is gone): dark boards over a
-    // rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a
-    // hay door).
+    // (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot and a hay door are
+    // guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504792', name: 'the barn at Wytiweg 4.2',
     exclude: [{ x: 679.3, z: 5161.3, r: 3 }],
     floor: 170.19, storey: 2.7, base: 169.14, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -338,12 +356,11 @@ export const HOUSES = [
     ]
   },
   {
-    // A house of 1996–2000 at Sertigerstrasse 17 in Rüti (three storeys in the register) under a saddle roof, standing
-    // high over the slope on its valley side (ridge 151.8; batch 1 of 11/1751/958, 100 m²). No photograph shows it
-    // (Mapillary has no views here; no web search could be made this round, the search helper is gone): white render under
-    // a storey of fresh larch boards, dark frames and timber balconies to the valley are guessed after the farms and
-    // chalets of the lower Sertig valley (whitewashed ground floors under dark logs or larch boards, shutters, timber
-    // balconies to the valley).
+    // A house of 1996–2000 at Sertigerstrasse 17 in Rüti (three storeys in the register) under a saddle roof, standing high
+    // over the slope on its valley side (ridge 151.8; batch 1 of 11/1751/958, 100 m²). No photograph shows it (Mapillary
+    // has no views here, Wikimedia Commons none that does): white render under a storey of fresh larch boards, dark frames
+    // and timber balconies to the valley are guessed after the farms and chalets of the lower Sertig valley (whitewashed
+    // ground floors under dark logs or larch boards, shutters, timber balconies to the valley).
     id: 'w328504783', name: 'the house at Sertigerstrasse 17',
     exclude: [{ x: 692.2, z: 5467, r: 3 }],
     floor: 138.41, storey: 2.75, base: 137.36, colour: C.white, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35,
@@ -376,11 +393,11 @@ export const HOUSES = [
     chimneys: [[693.84, 5465.95, 152.73]]
   },
   {
-    // A small house of 1961–70 at Sertigerstrasse 19 in Rüti (one storey and its attic in the register) (ridge 164.4;
-    // batch 2 of 11/1751/958, 52 m²). No photograph shows it (Mapillary has no views here; no web search could be made
-    // this round, the search helper is gone): cream render under larch boards, brown shutters and a timber balcony to the
-    // valley are guessed after the farms and chalets of the lower Sertig valley (whitewashed ground floors under dark logs
-    // or larch boards, shutters, timber balconies to the valley).
+    // A small house of 1961–70 at Sertigerstrasse 19 in Rüti (one storey and its attic in the register) (ridge 164.4; batch
+    // 2 of 11/1751/958, 52 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that does):
+    // cream render under larch boards, brown shutters and a timber balcony to the valley are guessed after the farms and
+    // chalets of the lower Sertig valley (whitewashed ground floors under dark logs or larch boards, shutters, timber
+    // balconies to the valley).
     id: 'w328504784', name: 'the house at Sertigerstrasse 19',
     exclude: [{ x: 726.1, z: 5462.2, r: 3 }],
     floor: 157.05, storey: 2.65, base: 156, colour: C.cream, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
@@ -418,9 +435,8 @@ export const HOUSES = [
   },
   {
     // A small barn of before 1919 at Sertigerstrasse 19.1 in Rüti (ridge 162.6; batch 0 of 11/1751/958, 35 m²). No
-    // photograph shows it (Mapillary has no views here; no web search could be made this round, the search helper is
-    // gone): dark boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark
-    // boards over a rubble foot, a hay door).
+    // photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot
+    // and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504785', name: 'the barn at Sertigerstrasse 19.1',
     exclude: [{ x: 728.4, z: 5484.9, r: 3 }],
     floor: 153.73, storey: 2.65, base: 152.68, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -450,10 +466,10 @@ export const HOUSES = [
   },
   {
     // A farmhouse of before 1919 at Sertigerstrasse 21 in Büel (two storeys in the register) under a saddle roof (ridge
-    // 167.4; batch 0 of 11/1751/956, 127 m²). No photograph shows it (Mapillary has no views here; no web search could be
-    // made this round, the search helper is gone): a whitewashed stone ground floor under dark logs, green shutters and a
-    // carved balcony to the valley are guessed after the farms and chalets of the lower Sertig valley (whitewashed ground
-    // floors under dark logs or larch boards, shutters, timber balconies to the valley).
+    // 167.4; batch 0 of 11/1751/956, 127 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none
+    // that does): a whitewashed stone ground floor under dark logs, green shutters and a carved balcony to the valley are
+    // guessed after the farms and chalets of the lower Sertig valley (whitewashed ground floors under dark logs or larch
+    // boards, shutters, timber balconies to the valley).
     id: 'w328504777', name: 'the farmhouse at Sertigerstrasse 21',
     exclude: [{ x: 739.6, z: 5672, r: 3 }],
     floor: 155.99, storey: 2.98, base: 154.94, colour: C.white, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
@@ -485,9 +501,8 @@ export const HOUSES = [
   },
   {
     // The big barn of before 1919 at Sertigerstrasse 21.3 in Büel (ridge 171.7; batch 1 of 11/1751/956, 182 m²). No
-    // photograph shows it (Mapillary has no views here; no web search could be made this round, the search helper is
-    // gone): dark boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark
-    // boards over a rubble foot, a hay door).
+    // photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot
+    // and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504778', name: 'the barn at Sertigerstrasse 21.3',
     exclude: [{ x: 751.8, z: 5682.5, r: 3 }],
     floor: 157.83, storey: 3.3, base: 156.78, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -519,9 +534,9 @@ export const HOUSES = [
   },
   {
     // A stable of 1996–2000 at Sertigerstrasse 21.1 in Büel under a shallow roof (ridge 163.8; batch 0 of 11/1752/955, 119
-    // m²). No photograph shows it (Mapillary has no views here; no web search could be made this round, the search helper
-    // is gone): a concrete foot under larch boards, a row of small windows and a wide door are guessed after the barns of
-    // the lower Sertig valley (dark boards over a rubble foot, a hay door).
+    // m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): a concrete foot under
+    // larch boards, a row of small windows and a wide door are guessed after the barns of the lower Sertig valley (dark
+    // boards over a rubble foot, a hay door).
     id: 'w328504779', name: 'the stable at Sertigerstrasse 21.1',
     exclude: [{ x: 780.2, z: 5746.8, r: 3 }],
     floor: 154.77, storey: 2.65, base: 153.72, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -550,8 +565,8 @@ export const HOUSES = [
   },
   {
     // A long, low shed of 2006–10 at Gaschurnaweg 1.1 in Gaschurna under a roof of one gentle pitch (ridge 247.4; batch 0
-    // of 11/1753/955, 100 m²). No photograph shows it (Mapillary has no views here; no web search could be made this
-    // round, the search helper is gone): a concrete foot under larch boards and wide doors are guessed.
+    // of 11/1753/955, 100 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): a
+    // concrete foot under larch boards and wide doors are guessed.
     id: 'w328499972', name: 'the shed at Gaschurnaweg 1.1',
     exclude: [{ x: 942.4, z: 5821.7, r: 3 }],
     floor: 240.75, storey: 2.66, base: 239.7, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -575,10 +590,10 @@ export const HOUSES = [
   },
   {
     // A house of 1986–90 at Gaschurnaweg 3 in Gaschurna (two storeys in the register) under a saddle roof (ridge 252.9;
-    // batch 1 of 11/1753/956, 205 m²). No photograph shows it (Mapillary has no views here; no web search could be made
-    // this round, the search helper is gone): white render under a storey of larch boards, green shutters and timber
-    // balconies to the valley are guessed after the farms and chalets of the lower Sertig valley (whitewashed ground
-    // floors under dark logs or larch boards, shutters, timber balconies to the valley).
+    // batch 1 of 11/1753/956, 205 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that
+    // does): white render under a storey of larch boards, green shutters and timber balconies to the valley are guessed
+    // after the farms and chalets of the lower Sertig valley (whitewashed ground floors under dark logs or larch boards,
+    // shutters, timber balconies to the valley).
     id: 'w328504776', name: 'the house at Gaschurnaweg 3',
     exclude: [{ x: 942.5, z: 5726.3, r: 3 }],
     floor: 240.95, storey: 2.65, base: 239.9, colour: C.white, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
@@ -613,10 +628,10 @@ export const HOUSES = [
   },
   {
     // A house of 1981–85 at Gaschurnaweg 1 in Gaschurna (two storeys in the register) under a saddle roof (ridge 252.7;
-    // batch 3 of 11/1753/955, 111 m²). No photograph shows it (Mapillary has no views here; no web search could be made
-    // this round, the search helper is gone): cream render under a storey of larch boards, brown shutters and timber
-    // balconies to the valley are guessed after the farms and chalets of the lower Sertig valley (whitewashed ground
-    // floors under dark logs or larch boards, shutters, timber balconies to the valley).
+    // batch 3 of 11/1753/955, 111 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that
+    // does): cream render under a storey of larch boards, brown shutters and timber balconies to the valley are guessed
+    // after the farms and chalets of the lower Sertig valley (whitewashed ground floors under dark logs or larch boards,
+    // shutters, timber balconies to the valley).
     id: 'w328499973', name: 'the house at Gaschurnaweg 1',
     exclude: [{ x: 949.8, z: 5799.5, r: 3 }],
     floor: 241.52, storey: 2.85, base: 240.47, colour: C.cream, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
@@ -652,9 +667,8 @@ export const HOUSES = [
   },
   {
     // A barn of before 1919 at Gaschurnaweg 2.1 in Gaschurna (ridge 248.2; batch 0 of 11/1753/954, 62 m²). No photograph
-    // shows it (Mapillary has no views here; no web search could be made this round, the search helper is gone): dark
-    // boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a
-    // rubble foot, a hay door).
+    // shows it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot and a hay
+    // door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328499970', name: 'the barn at Gaschurnaweg 2.1',
     exclude: [{ x: 962.8, z: 5897.1, r: 3 }],
     floor: 237.97, storey: 2.67, base: 236.92, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -685,9 +699,9 @@ export const HOUSES = [
     // The farm buildings of 1991–95 at Gaschurnaweg 4.3 in Gaschurna: the long stable down the slope and the higher barn
     // and its wing above it, the wing OpenStreetMap's w1530560914 (the same address); its w1530560912 lies under the barn,
     // the survey has nothing of its own there (ridge 259.4; batches 4 and 2 and 1 of 11/1753/955, 595 m²). No photograph
-    // shows it (Mapillary has no views here; no web search could be made this round, the search helper is gone): a
-    // concrete foot under larch boards, a row of small windows and wide doors are guessed after the barns of the lower
-    // Sertig valley (dark boards over a rubble foot, a hay door).
+    // shows it (Mapillary has no views here, Wikimedia Commons none that does): a concrete foot under larch boards, a row
+    // of small windows and wide doors are guessed after the barns of the lower Sertig valley (dark boards over a rubble
+    // foot, a hay door).
     id: 'w328499971', name: 'the farm at Gaschurnaweg 4.3',
     exclude: [{ x: 973.1, z: 5818.2, r: 3 }, { x: 978.1, z: 5804.8, r: 3 }, { x: 983, z: 5802.9, r: 3 }],
     floor: 242.07, storey: 3.01, base: 241.02, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -772,10 +786,9 @@ export const HOUSES = [
     ]
   },
   {
-    // A barn of before 1919 at Gaschurnaweg 6.1 above Gaschurna (ridge 272.6; batch 0 of 11/1753/956, 72 m²). No
-    // photograph shows it (Mapillary has no views here; no web search could be made this round, the search helper is
-    // gone): dark boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark
-    // boards over a rubble foot, a hay door).
+    // A barn of before 1919 at Gaschurnaweg 6.1 above Gaschurna (ridge 272.6; batch 0 of 11/1753/956, 72 m²). No photograph
+    // shows it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot and a hay
+    // door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w965237034', name: 'the barn at Gaschurnaweg 6.1',
     exclude: [{ x: 986.5, z: 5645.5, r: 3 }],
     floor: 263.26, storey: 2.65, base: 262.21, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -803,10 +816,9 @@ export const HOUSES = [
     ]
   },
   {
-    // A small barn of before 1919 at Sertigerstrasse 20.1 (ridge 244.2; batch 0 of 11/1753/948, 34 m²). No photograph
-    // shows it (Mapillary has no views here; no web search could be made this round, the search helper is gone): dark
-    // boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a
-    // rubble foot, a hay door).
+    // A small barn of before 1919 at Sertigerstrasse 20.1 (ridge 244.2; batch 0 of 11/1753/948, 34 m²). No photograph shows
+    // it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot and a hay door are
+    // guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504834', name: 'the barn at Sertigerstrasse 20.1',
     exclude: [{ x: 994, z: 6547.1, r: 3 }],
     floor: 236.09, storey: 3.3, base: 235.04, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -835,10 +847,10 @@ export const HOUSES = [
   },
   {
     // A small house of 1946–60 at Sertigerstrasse 18 (two storeys in the register) under a saddle roof (ridge 234.4; batch
-    // 0 of 11/1753/950, 58 m²). No photograph shows it (Mapillary has no views here; no web search could be made this
-    // round, the search helper is gone): cream render under a storey of dark logs, green shutters and a timber balcony to
-    // the valley are guessed after the farms and chalets of the lower Sertig valley (whitewashed ground floors under dark
-    // logs or larch boards, shutters, timber balconies to the valley).
+    // 0 of 11/1753/950, 58 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that does):
+    // cream render under a storey of dark logs, green shutters and a timber balcony to the valley are guessed after the
+    // farms and chalets of the lower Sertig valley (whitewashed ground floors under dark logs or larch boards, shutters,
+    // timber balconies to the valley).
     id: 'w328504832', name: 'the house at Sertigerstrasse 18',
     exclude: [{ x: 994.4, z: 6366.7, r: 3 }],
     floor: 225.64, storey: 3.3, base: 224.59, colour: C.cream, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
@@ -869,10 +881,9 @@ export const HOUSES = [
   },
   {
     // The stable with a flat of 1991–95 at Sertigerstrasse 20 (Stall mit Wohnung in the register, two storeys) (ridge
-    // 226.8; batch 0 of 11/1753/949, 125 m²). No photograph shows it (Mapillary has no views here; no web search could be
-    // made this round, the search helper is gone): a whitewashed ground floor (the flat) with a row of windows with brown
-    // shutters under larch boards, a stable door are guessed after the barns of the lower Sertig valley (dark boards over
-    // a rubble foot, a hay door).
+    // 226.8; batch 0 of 11/1753/949, 125 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none
+    // that does): a whitewashed ground floor (the flat) with a row of windows with brown shutters under larch boards, a
+    // stable door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504833', name: 'the stable at Sertigerstrasse 20',
     exclude: [{ x: 1028.8, z: 6474.4, r: 3 }],
     floor: 215.46, storey: 2.98, base: 214.41, colour: C.white, shutters: SHUTTERS.brown, bay: 1.6, plinth: 0.35,
@@ -901,9 +912,8 @@ export const HOUSES = [
   },
   {
     // The big barn of before 1919 at Sertigerstrasse 23.1 in Gspan (ridge 236.0; batch 1 of 11/1753/951, 219 m²). No
-    // photograph shows it (Mapillary has no views here; no web search could be made this round, the search helper is
-    // gone): dark boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark
-    // boards over a rubble foot, a hay door).
+    // photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot
+    // and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504770', name: 'the barn at Sertigerstrasse 23.1',
     exclude: [{ x: 1045.8, z: 6249, r: 3 }],
     floor: 223.39, storey: 2.68, base: 222.34, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -935,10 +945,10 @@ export const HOUSES = [
   },
   {
     // A house of before 1919 at Sertigerstrasse 23 in Gspan (Wohnhaus in the register, two storeys) under a saddle roof
-    // (ridge 242.1; batch 0 of 11/1753/951, 106 m²). No photograph shows it (Mapillary has no views here; no web search
-    // could be made this round, the search helper is gone): a whitewashed stone ground floor under dark logs, green
-    // shutters and a carved balcony to the valley are guessed after the farms and chalets of the lower Sertig valley
-    // (whitewashed ground floors under dark logs or larch boards, shutters, timber balconies to the valley).
+    // (ridge 242.1; batch 0 of 11/1753/951, 106 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons
+    // none that does): a whitewashed stone ground floor under dark logs, green shutters and a carved balcony to the valley
+    // are guessed after the farms and chalets of the lower Sertig valley (whitewashed ground floors under dark logs or
+    // larch boards, shutters, timber balconies to the valley).
     id: 'w328504771', name: 'the house at Sertigerstrasse 23',
     exclude: [{ x: 1054.3, z: 6221.8, r: 3 }],
     floor: 231.12, storey: 2.72, base: 230.07, colour: C.white, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
@@ -971,9 +981,9 @@ export const HOUSES = [
   },
   {
     // A small barn of before 1919 at Sertigerstrasse 25.1 above Gspan (ridge 280.6; batch 1 of 11/1754/951, 38 m²). No
-    // photograph shows it (Mapillary has no views here; no web search could be made this round, the search helper is
-    // gone): grey weathered boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig
-    // valley (dark boards over a rubble foot, a hay door).
+    // photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): grey weathered boards over a
+    // rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a
+    // hay door).
     id: 'w328504773', name: 'the barn at Sertigerstrasse 25.1',
     exclude: [{ x: 1161.5, z: 6242.4, r: 3 }],
     floor: 274.45, storey: 2.65, base: 273.4, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -1005,10 +1015,9 @@ export const HOUSES = [
   },
   {
     // A hunting lodge of 1961–70 at Sertigerstrasse 25 above Gspan (Jagdhütte in the register, one storey) (ridge 288.2;
-    // batch 0 of 11/1754/951, 54 m²). No photograph shows it (Mapillary has no views here; no web search could be made
-    // this round, the search helper is gone): grey weathered logs over a rubble foot, a row of small windows with green
-    // shutters are guessed after the alp huts and stables round Davos (grey weathered logs and boards on rubble feet,
-    // small windows, roofs of grey slabs).
+    // batch 0 of 11/1754/951, 54 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that
+    // does): grey weathered logs over a rubble foot, a row of small windows with green shutters are guessed after the alp
+    // huts and stables round Davos (grey weathered logs and boards on rubble feet, small windows, roofs of grey slabs).
     id: 'w328504774', name: 'the hunting lodge at Sertigerstrasse 25',
     exclude: [{ x: 1171.6, z: 6193, r: 3 }],
     floor: 281.68, storey: 2.65, base: 280.63, colour: C.stone, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
@@ -1038,10 +1047,9 @@ export const HOUSES = [
   },
   {
     // An alp hut of before 1919 at Witialpweg 4 on the Witialp (one storey in the register) (ridge 443.9; batch 0 of
-    // 11/1754/963, 70 m²). No photograph shows it (Mapillary has no views here; no web search could be made this round,
-    // the search helper is gone): grey weathered logs over a rubble foot and a row of small windows are guessed after the
-    // alp huts and stables round Davos (grey weathered logs and boards on rubble feet, small windows, roofs of grey
-    // slabs).
+    // 11/1754/963, 70 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): grey
+    // weathered logs over a rubble foot and a row of small windows are guessed after the alp huts and stables round Davos
+    // (grey weathered logs and boards on rubble feet, small windows, roofs of grey slabs).
     id: 'w328493059', name: 'the alp hut at Witialpweg 4',
     exclude: [{ x: 1195, z: 4977.1, r: 3 }],
     floor: 433.98, storey: 2.74, base: 432.93, colour: C.stone, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
@@ -1071,10 +1079,10 @@ export const HOUSES = [
   },
   {
     // An alp hut of before 1919 at Witialpweg 6 on the Witialp (one storey in the register) with a flat-roofed lean-to on
-    // its east (ridge 442.2; batches 3 and 2 of 11/1754/962, 78 m²). No photograph shows it (Mapillary has no views here;
-    // no web search could be made this round, the search helper is gone): grey weathered logs over a rubble foot and a row
-    // of small windows are guessed after the alp huts and stables round Davos (grey weathered logs and boards on rubble
-    // feet, small windows, roofs of grey slabs).
+    // its east (ridge 442.2; batches 3 and 2 of 11/1754/962, 78 m²). No photograph shows it (Mapillary has no views here,
+    // Wikimedia Commons none that does): grey weathered logs over a rubble foot and a row of small windows are guessed
+    // after the alp huts and stables round Davos (grey weathered logs and boards on rubble feet, small windows, roofs of
+    // grey slabs).
     id: 'w328493058', name: 'the alp hut at Witialpweg 6',
     exclude: [{ x: 1218.8, z: 5011.7, r: 3 }, { x: 1213.6, z: 5010.1, r: 3 }],
     floor: 433.2, storey: 2.65, base: 432.15, colour: C.stone, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
@@ -1105,10 +1113,9 @@ export const HOUSES = [
   },
   {
     // The long alp stable of before 1919 at Witialpweg 7 on the Witialp (one storey in the register) (ridge 474.8; batch 0
-    // of 11/1755/962, 103 m²). No photograph shows it (Mapillary has no views here; no web search could be made this
-    // round, the search helper is gone): grey weathered boards over a rubble foot, a row of small windows and a stable
-    // door are guessed after the alp huts and stables round Davos (grey weathered logs and boards on rubble feet, small
-    // windows, roofs of grey slabs).
+    // of 11/1755/962, 103 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): grey
+    // weathered boards over a rubble foot, a row of small windows and a stable door are guessed after the alp huts and
+    // stables round Davos (grey weathered logs and boards on rubble feet, small windows, roofs of grey slabs).
     id: 'w328493060', name: 'the stable at Witialpweg 7',
     exclude: [{ x: 1297.8, z: 5042.4, r: 3 }],
     floor: 466.68, storey: 2.93, base: 465.63, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -1139,9 +1146,8 @@ export const HOUSES = [
   },
   {
     // A barn of before 1919 at Sertigerstrasse 27.1 in Bäbi (ridge 237.2; batch 1 of 11/1755/947, 127 m²). No photograph
-    // shows it (Mapillary has no views here; no web search could be made this round, the search helper is gone): dark
-    // boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a
-    // rubble foot, a hay door).
+    // shows it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot and a hay
+    // door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504757', name: 'the barn at Sertigerstrasse 27.1',
     exclude: [{ x: 1310.7, z: 6638.9, r: 3 }],
     floor: 226.47, storey: 2.69, base: 225.42, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -1170,11 +1176,11 @@ export const HOUSES = [
     ]
   },
   {
-    // An alp hut of before 1919 at Sertigerstrasse 27 in Bäbi (Alphütte in the register, two storeys) (ridge 238.2; batch
-    // 0 of 11/1755/947, 98 m²). No photograph shows it (Mapillary has no views here; no web search could be made this
-    // round, the search helper is gone): grey weathered logs over a whitewashed rubble ground floor, two rows of small
-    // windows with brown shutters are guessed after the alp huts and stables round Davos (grey weathered logs and boards
-    // on rubble feet, small windows, roofs of grey slabs).
+    // An alp hut of before 1919 at Sertigerstrasse 27 in Bäbi (Alphütte in the register, two storeys) (ridge 238.2; batch 0
+    // of 11/1755/947, 98 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): grey
+    // weathered logs over a whitewashed rubble ground floor, two rows of small windows with brown shutters are guessed
+    // after the alp huts and stables round Davos (grey weathered logs and boards on rubble feet, small windows, roofs of
+    // grey slabs).
     id: 'w328504758', name: 'the alp hut at Sertigerstrasse 27',
     exclude: [{ x: 1328.2, z: 6629.1, r: 3 }],
     floor: 229.33, storey: 2.65, base: 228.28, colour: C.offWhite, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
@@ -1201,9 +1207,8 @@ export const HOUSES = [
   },
   {
     // A barn of before 1919 at Sertigerstrasse 29.1 in Bäbi (ridge 242.0; batch 1 of 11/1755/946, 122 m²). No photograph
-    // shows it (Mapillary has no views here; no web search could be made this round, the search helper is gone): dark
-    // boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a
-    // rubble foot, a hay door).
+    // shows it (Mapillary has no views here, Wikimedia Commons none that does): dark boards over a rubble foot and a hay
+    // door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504755', name: 'the barn at Sertigerstrasse 29.1',
     exclude: [{ x: 1349.8, z: 6713.9, r: 3 }],
     floor: 230.15, storey: 3.08, base: 229.1, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -1232,11 +1237,11 @@ export const HOUSES = [
     ]
   },
   {
-    // An alp hut of before 1919 at Gaschurnaweg 11 high above Gaschurna (Alphütte in the register, one storey) with a
-    // lower lean-to (ridge 491.3; batches 1 and 0 of 11/1755/960, 96 m²). No photograph shows it (Mapillary has no views
-    // here; no web search could be made this round, the search helper is gone): grey weathered logs over a rubble foot and
-    // a row of small windows are guessed after the alp huts and stables round Davos (grey weathered logs and boards on
-    // rubble feet, small windows, roofs of grey slabs).
+    // An alp hut of before 1919 at Gaschurnaweg 11 high above Gaschurna (Alphütte in the register, one storey) with a lower
+    // lean-to (ridge 491.3; batches 1 and 0 of 11/1755/960, 96 m²). No photograph shows it (Mapillary has no views here,
+    // Wikimedia Commons none that does): grey weathered logs over a rubble foot and a row of small windows are guessed
+    // after the alp huts and stables round Davos (grey weathered logs and boards on rubble feet, small windows, roofs of
+    // grey slabs).
     id: 'w328493065', name: 'the alp hut at Gaschurnaweg 11',
     exclude: [{ x: 1352.6, z: 5255.3, r: 3 }, { x: 1359.3, z: 5257.1, r: 3 }],
     floor: 481.55, storey: 3.3, base: 480.5, colour: C.stone, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
@@ -1280,11 +1285,11 @@ export const HOUSES = [
     chimneys: [[1359.95, 5256.79, 492.2]]
   },
   {
-    // An old house of before 1919 at Sertigerstrasse 29 in Bäbi (Einfamilienhaus in the register, one storey and its
-    // attic) (ridge 243.5; batch 0 of 11/1755/946, 81 m²). No photograph shows it (Mapillary has no views here; no web
-    // search could be made this round, the search helper is gone): a whitewashed stone ground floor under dark logs and
-    // green shutters are guessed after the farms and chalets of the lower Sertig valley (whitewashed ground floors under
-    // dark logs or larch boards, shutters, timber balconies to the valley).
+    // An old house of before 1919 at Sertigerstrasse 29 in Bäbi (Einfamilienhaus in the register, one storey and its attic)
+    // (ridge 243.5; batch 0 of 11/1755/946, 81 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons
+    // none that does): a whitewashed stone ground floor under dark logs and green shutters are guessed after the farms and
+    // chalets of the lower Sertig valley (whitewashed ground floors under dark logs or larch boards, shutters, timber
+    // balconies to the valley).
     id: 'w328504756', name: 'the house at Sertigerstrasse 29',
     exclude: [{ x: 1366.8, z: 6718.1, r: 3 }],
     floor: 233.36, storey: 2.91, base: 232.31, colour: C.white, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
@@ -1315,9 +1320,8 @@ export const HOUSES = [
   },
   {
     // A barn of before 1919 at Sertigerstrasse 31.2 above Bäbi (ridge 262.2; batch 1 of 11/1755/944, 81 m²). No photograph
-    // shows it (Mapillary has no views here; no web search could be made this round, the search helper is gone): grey
-    // weathered boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark
-    // boards over a rubble foot, a hay door).
+    // shows it (Mapillary has no views here, Wikimedia Commons none that does): grey weathered boards over a rubble foot
+    // and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a hay door).
     id: 'w328504752', name: 'the barn at Sertigerstrasse 31.2',
     exclude: [{ x: 1390.8, z: 6933.5, r: 3 }],
     floor: 252.16, storey: 2.77, base: 251.11, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -1346,11 +1350,10 @@ export const HOUSES = [
     ]
   },
   {
-    // An alp hut of before 1919 at Sertigerstrasse 31 above Bäbi (Alphütte in the register, one storey) (ridge 264.0;
-    // batch 0 of 11/1755/944, 71 m²). No photograph shows it (Mapillary has no views here; no web search could be made
-    // this round, the search helper is gone): grey weathered logs over a rubble foot and a row of small windows with brown
-    // shutters are guessed after the alp huts and stables round Davos (grey weathered logs and boards on rubble feet,
-    // small windows, roofs of grey slabs).
+    // An alp hut of before 1919 at Sertigerstrasse 31 above Bäbi (Alphütte in the register, one storey) (ridge 264.0; batch
+    // 0 of 11/1755/944, 71 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that does):
+    // grey weathered logs over a rubble foot and a row of small windows with brown shutters are guessed after the alp huts
+    // and stables round Davos (grey weathered logs and boards on rubble feet, small windows, roofs of grey slabs).
     id: 'w328504753', name: 'the alp hut at Sertigerstrasse 31',
     exclude: [{ x: 1403.4, z: 6942.6, r: 3 }],
     floor: 254.55, storey: 2.65, base: 253.5, colour: C.stone, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
@@ -1380,10 +1383,9 @@ export const HOUSES = [
   },
   {
     // An alp hut of before 1919 at Sertigerstrasse 33 (Alphütte in the register, one storey) (ridge 276.4; batch 1 of
-    // 11/1755/943, 58 m²). No photograph shows it (Mapillary has no views here; no web search could be made this round,
-    // the search helper is gone): grey weathered logs over a rubble foot and a row of small windows are guessed after the
-    // alp huts and stables round Davos (grey weathered logs and boards on rubble feet, small windows, roofs of grey
-    // slabs).
+    // 11/1755/943, 58 m²). No photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): grey
+    // weathered logs over a rubble foot and a row of small windows are guessed after the alp huts and stables round Davos
+    // (grey weathered logs and boards on rubble feet, small windows, roofs of grey slabs).
     id: 'w328504749', name: 'the alp hut at Sertigerstrasse 33',
     exclude: [{ x: 1423.5, z: 7077.6, r: 3 }],
     floor: 267.63, storey: 2.65, base: 266.58, colour: C.stone, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
@@ -1413,9 +1415,9 @@ export const HOUSES = [
   },
   {
     // A barn of before 1919 at Sertigerstrasse 33.1 beside the alp hut (ridge 277.5; batch 0 of 11/1755/943, 88 m²). No
-    // photograph shows it (Mapillary has no views here; no web search could be made this round, the search helper is
-    // gone): grey weathered boards over a rubble foot and a hay door are guessed after the barns of the lower Sertig
-    // valley (dark boards over a rubble foot, a hay door).
+    // photograph shows it (Mapillary has no views here, Wikimedia Commons none that does): grey weathered boards over a
+    // rubble foot and a hay door are guessed after the barns of the lower Sertig valley (dark boards over a rubble foot, a
+    // hay door).
     id: 'w328504750', name: 'the barn at Sertigerstrasse 33.1',
     exclude: [{ x: 1426.6, z: 7065.8, r: 3 }],
     floor: 267.22, storey: 2.84, base: 266.17, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -1444,9 +1446,9 @@ export const HOUSES = [
   },
   {
     // A small alp stable of before 1919 at Gaschurnaweg 10.1 (ridge 476.0; batch 0 of 11/1755/957, 46 m²). No photograph
-    // shows it (Mapillary has no views here; no web search could be made this round, the search helper is gone): grey
-    // weathered boards over a rubble foot and a hay door are guessed after the alp huts and stables round Davos (grey
-    // weathered logs and boards on rubble feet, small windows, roofs of grey slabs).
+    // shows it (Mapillary has no views here, Wikimedia Commons none that does): grey weathered boards over a rubble foot
+    // and a hay door are guessed after the alp huts and stables round Davos (grey weathered logs and boards on rubble feet,
+    // small windows, roofs of grey slabs).
     id: 'w328493067', name: 'the stable at Gaschurnaweg 10.1',
     exclude: [{ x: 1430.6, z: 5587.8, r: 3 }],
     floor: 468.88, storey: 2.77, base: 467.83, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
@@ -1476,10 +1478,10 @@ export const HOUSES = [
   },
   {
     // An alp hut of before 1919 at Gaschurnaweg 12, the highest of the round (Alphütte in the register, one storey; about
-    // 2060 m) (ridge 507.0; batch 0 of 11/1756/958, 114 m²). No photograph shows it (Mapillary has no views here; no web
-    // search could be made this round, the search helper is gone): grey weathered logs over a rubble foot and a row of
-    // small windows with brown shutters are guessed after the alp huts and stables round Davos (grey weathered logs and
-    // boards on rubble feet, small windows, roofs of grey slabs).
+    // 2060 m) (ridge 507.0; batch 0 of 11/1756/958, 114 m²). No photograph shows it (Mapillary has no views here, Wikimedia
+    // Commons none that does): grey weathered logs over a rubble foot and a row of small windows with brown shutters are
+    // guessed after the alp huts and stables round Davos (grey weathered logs and boards on rubble feet, small windows,
+    // roofs of grey slabs).
     id: 'w328493066', name: 'the alp hut at Gaschurnaweg 12',
     exclude: [{ x: 1505.5, z: 5500.2, r: 3 }],
     floor: 497.83, storey: 3.3, base: 496.78, colour: C.stone, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
@@ -1508,293 +1510,175 @@ export const HOUSES = [
     chimneys: [[1504.21, 5501.91, 507.93]]
   },
   {
-    // A house of 1961–70 at Sertigerstrasse 22 in Sertig Dörfli (Einfamilienhaus in the register, one storey and its
-    // attic) of two volumes under their own roofs (ridge 312.1; batches 3 and 2 of 11/1756/938, 178 m²). No photograph
-    // shows it (Mapillary has no views here; no web search could be made this round, the search helper is gone): cream
-    // render under larch boards, brown shutters and timber balconies to the valley are guessed after the old houses of
-    // Sertig Dörfli (whitewashed ground floors under dark logs, shutters, roofs of grey slabs).
+    // A house of 1961–70 at Sertigerstrasse 22 in Sertig Dörfli (Einfamilienhaus in the register, one storey and its attic)
+    // of two volumes under their own roofs (ridge 309.1; batches 3 and 2 of 11/1756/938, 178 m²). Wikimedia Commons,
+    // "Sertig Dörfli as seen from Schrätten.jpg" (Capricorn4049, CC BY-SA 4.0, 2015) and "Sertig Dörfli 2020.jpg" (Orlando
+    // Mugwyler, CC BY-SA 4.0, 2020): the low west part of cream render and dark logs with its chimney, the higher barn of
+    // dark logs behind it, roofs of grey slabs; no balcony. Its door is guessed. Its roof as swissSURFACE3D has it: 3.0 and
+    // 2.4 m under swissBUILDINGS3D's, which counts the cellar.
     id: 'w328673801', name: 'the house at Sertigerstrasse 22',
     exclude: [{ x: 1621, z: 7649.8, r: 3 }, { x: 1631.3, z: 7653, r: 3 }],
-    floor: 302.45, storey: 2.65, base: 301.4, colour: C.cream, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
-    timber: { from: 305.1, colour: C.larch },
+    floor: 302.45, storey: 2.35, base: 301.4, colour: C.cream, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
+    timber: { from: 304.8, colour: C.logs },
     parts: [
       { ring: [[1626.27, 7651.09], [1617.39, 7656.68], [1613.32, 7650.6], [1625.74, 7642.95], [1627.33, 7645.95], [1627.87, 7646.82]], roof: 0 },
       { ring: [[1631.81, 7647.29], [1629.43, 7648.89], [1627.92, 7646.79], [1624.85, 7648.72], [1631.21, 7659.31], [1637.59, 7655.3]], roof: 1 }
     ],
     roofs: [{
-      skin: 'roof',
+      skin: 'slate',
       tris: [
-        [1629.43, 308.14, 7648.89, 1630.08, 308.15, 7648.45, 1628.96, 308.37, 7648.23],
-        [1627.92, 308.87, 7646.79, 1627.34, 309.14, 7645.97, 1627.87, 308.87, 7646.82],
-        [1627.87, 308.87, 7646.82, 1627.34, 309.14, 7645.97, 1624.85, 308.87, 7648.72],
-        [1627.34, 309.14, 7645.97, 1623.49, 309.14, 7648.4, 1624.85, 308.87, 7648.72],
-        [1624.85, 308.87, 7648.72, 1623.49, 309.14, 7648.4, 1626.27, 308.1, 7651.09],
-        [1623.49, 309.14, 7648.4, 1615.3, 309.14, 7653.56, 1626.27, 308.1, 7651.09],
-        [1626.79, 307.82, 7651.94, 1626.27, 308.1, 7651.09, 1617.09, 307.82, 7658.05],
-        [1626.27, 308.1, 7651.09, 1615.3, 309.14, 7653.56, 1617.09, 307.82, 7658.05],
-        [1617.09, 307.82, 7658.05, 1615.3, 309.14, 7653.56, 1614.45, 309.14, 7654.09],
-        [1614.45, 309.14, 7654.09, 1615.3, 309.14, 7653.56, 1611.92, 307.86, 7650.29],
-        [1615.3, 309.14, 7653.56, 1623.49, 309.14, 7648.4, 1611.92, 307.86, 7650.29],
-        [1623.49, 309.14, 7648.4, 1627.34, 309.14, 7645.97, 1611.92, 307.86, 7650.29],
-        [1626.13, 307.97, 7641.54, 1611.92, 307.86, 7650.29, 1628.19, 309.14, 7645.44],
-        [1611.92, 307.86, 7650.29, 1627.34, 309.14, 7645.97, 1628.19, 309.14, 7645.44],
-        [1627.34, 309.14, 7645.97, 1627.92, 308.87, 7646.79, 1628.19, 309.14, 7645.44],
-        [1627.92, 308.87, 7646.79, 1628.96, 308.37, 7648.23, 1628.19, 309.14, 7645.44],
-        [1628.96, 308.37, 7648.23, 1630.08, 308.15, 7648.45, 1628.19, 309.14, 7645.44]
+        [1629.43, 305.74, 7648.89, 1630.08, 305.75, 7648.45, 1628.96, 305.97, 7648.23],
+        [1627.92, 306.47, 7646.79, 1627.34, 306.74, 7645.97, 1627.87, 306.47, 7646.82],
+        [1627.87, 306.47, 7646.82, 1627.34, 306.74, 7645.97, 1624.85, 306.47, 7648.72],
+        [1627.34, 306.74, 7645.97, 1623.49, 306.74, 7648.4, 1624.85, 306.47, 7648.72],
+        [1624.85, 306.47, 7648.72, 1623.49, 306.74, 7648.4, 1626.27, 305.7, 7651.09],
+        [1623.49, 306.74, 7648.4, 1615.3, 306.74, 7653.56, 1626.27, 305.7, 7651.09],
+        [1626.79, 305.42, 7651.94, 1626.27, 305.7, 7651.09, 1617.09, 305.42, 7658.05],
+        [1626.27, 305.7, 7651.09, 1615.3, 306.74, 7653.56, 1617.09, 305.42, 7658.05],
+        [1617.09, 305.42, 7658.05, 1615.3, 306.74, 7653.56, 1614.45, 306.74, 7654.09],
+        [1614.45, 306.74, 7654.09, 1615.3, 306.74, 7653.56, 1611.92, 305.46, 7650.29],
+        [1615.3, 306.74, 7653.56, 1623.49, 306.74, 7648.4, 1611.92, 305.46, 7650.29],
+        [1623.49, 306.74, 7648.4, 1627.34, 306.74, 7645.97, 1611.92, 305.46, 7650.29],
+        [1626.13, 305.57, 7641.54, 1611.92, 305.46, 7650.29, 1628.19, 306.74, 7645.44],
+        [1611.92, 305.46, 7650.29, 1627.34, 306.74, 7645.97, 1628.19, 306.74, 7645.44],
+        [1627.34, 306.74, 7645.97, 1627.92, 306.47, 7646.79, 1628.19, 306.74, 7645.44],
+        [1627.92, 306.47, 7646.79, 1628.96, 305.97, 7648.23, 1628.19, 306.74, 7645.44],
+        [1628.96, 305.97, 7648.23, 1630.08, 305.75, 7648.45, 1628.19, 306.74, 7645.44]
       ]
     }, {
-      skin: 'roof',
+      skin: 'slate',
       tris: [
-        [1632.05, 310.29, 7645.93, 1634.76, 312.1, 7651.38, 1635.61, 312.1, 7650.85],
-        [1635.61, 312.1, 7650.85, 1634.76, 312.1, 7651.38, 1639.03, 310.23, 7655.57],
-        [1639.03, 310.23, 7655.57, 1634.76, 312.1, 7651.38, 1630.88, 310.23, 7660.71],
-        [1634.76, 312.1, 7651.38, 1628.73, 312.1, 7655.19, 1630.88, 310.23, 7660.71],
-        [1630.88, 310.23, 7660.71, 1628.73, 312.1, 7655.19, 1627.88, 312.1, 7655.72],
-        [1627.88, 312.1, 7655.72, 1628.73, 312.1, 7655.19, 1623.49, 309.55, 7648.4],
-        [1628.19, 309.55, 7645.44, 1627.34, 309.55, 7645.97, 1629.68, 310.31, 7647.52],
-        [1627.34, 309.55, 7645.97, 1623.49, 309.55, 7648.4, 1629.68, 310.31, 7647.52],
-        [1623.49, 309.55, 7648.4, 1628.73, 312.1, 7655.19, 1629.68, 310.31, 7647.52],
-        [1628.73, 312.1, 7655.19, 1634.76, 312.1, 7651.38, 1629.68, 310.31, 7647.52],
-        [1634.76, 312.1, 7651.38, 1632.05, 310.29, 7645.93, 1629.68, 310.31, 7647.52]
+        [1632.05, 307.29, 7645.93, 1634.76, 309.1, 7651.38, 1635.61, 309.1, 7650.85],
+        [1635.61, 309.1, 7650.85, 1634.76, 309.1, 7651.38, 1639.03, 307.23, 7655.57],
+        [1639.03, 307.23, 7655.57, 1634.76, 309.1, 7651.38, 1630.88, 307.23, 7660.71],
+        [1634.76, 309.1, 7651.38, 1628.73, 309.1, 7655.19, 1630.88, 307.23, 7660.71],
+        [1630.88, 307.23, 7660.71, 1628.73, 309.1, 7655.19, 1627.88, 309.1, 7655.72],
+        [1627.88, 309.1, 7655.72, 1628.73, 309.1, 7655.19, 1623.49, 306.55, 7648.4],
+        [1628.19, 306.55, 7645.44, 1627.34, 306.55, 7645.97, 1629.68, 307.31, 7647.52],
+        [1627.34, 306.55, 7645.97, 1623.49, 306.55, 7648.4, 1629.68, 307.31, 7647.52],
+        [1623.49, 306.55, 7648.4, 1628.73, 309.1, 7655.19, 1629.68, 307.31, 7647.52],
+        [1628.73, 309.1, 7655.19, 1634.76, 309.1, 7651.38, 1629.68, 307.31, 7647.52],
+        [1634.76, 309.1, 7651.38, 1632.05, 307.29, 7645.93, 1629.68, 307.31, 7647.52]
       ]
     }],
     outline: [[1627.87, 7646.82], [1627.33, 7645.95], [1625.74, 7642.95], [1613.32, 7650.6], [1617.39, 7656.68], [1626.27, 7651.09], [1631.21, 7659.31], [1637.59, 7655.3], [1631.81, 7647.29], [1629.43, 7648.89], [1627.92, 7646.79]],
-    balconies: [
-      { on: [[1613.32, 7650.6], [1617.39, 7656.68]], s0: 0.5, s1: 6.75, floors: [305.1], depth: 1.3, rail: 'timber' },
-      { on: [[1624.85, 7648.72], [1631.21, 7659.31]], s0: 3, s1: 11.75, floors: [305.1, 307.75], depth: 1.3, rail: 'timber' }
-    ],
     doors: [
       { on: [[1627.33, 7645.95], [1625.74, 7642.95]], s: 1.7, w: 1.1, colour: [0.22, 0.11, 0.05] }
     ],
-    chimneys: [[1619.74, 7651.82, 310.04]]
+    chimneys: [[1619.74, 7651.82, 307.04]]
   },
   {
-    // A house of 1919–45 at Sertigerstrasse 22a in Sertig Dörfli (one storey and its attic in the register) (ridge 310.7;
-    // batch 4 of 11/1756/937, 144 m²). No photograph shows it (Mapillary has no views here; no web search could be made
-    // this round, the search helper is gone): a whitewashed ground floor under dark logs, green shutters and a timber
-    // balcony to the valley are guessed after the old houses of Sertig Dörfli (whitewashed ground floors under dark logs,
-    // shutters, roofs of grey slabs).
+    // A house of 1919–45 at Sertigerstrasse 22a in Sertig Dörfli (one storey and its attic in the register) (ridge 308.0;
+    // batch 4 of 11/1756/937, 144 m²). Wikimedia Commons, "Sertig Dörfli as seen from Schrätten.jpg" (Capricorn4049, CC
+    // BY-SA 4.0, 2015) and "Sertig Dörfli 2020.jpg" (Orlando Mugwyler, CC BY-SA 4.0, 2020): red-brown larch boards over a
+    // glazed ground floor behind a parapet, a balcony at its south end, a roof of dark grey sheet. Its other sides are
+    // guessed. Its roof as swissSURFACE3D has it: 2.7 m under swissBUILDINGS3D's, which counts the cellar.
     id: 'w328673803', name: 'the house at Sertigerstrasse 22a',
     exclude: [{ x: 1632.7, z: 7692.4, r: 3 }],
-    floor: 300.76, storey: 3.3, base: 299.71, colour: C.white, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
-    timber: { from: 304.06, colour: C.logs },
+    floor: 300.76, storey: 2.2, base: 299.71, colour: C.stone, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
+    timber: { from: 302.96, colour: C.larch },
     parts: [
-      { ring: [[1639.5, 7690.49], [1635.64, 7684.3], [1633.63, 7685.66], [1632.99, 7684.64], [1626.45, 7688.72], [1627.61, 7690.86], [1625.56, 7692.14], [1630.34, 7699.8], [1632.63, 7698.37], [1633.64, 7700.36], [1639.85, 7696.49], [1637.15, 7692.39]], roof: 0 }
+      { ring: [[1639.5, 7690.49], [1635.64, 7684.3], [1633.63, 7685.66], [1632.99, 7684.64], [1626.45, 7688.72], [1627.61, 7690.86], [1625.56, 7692.14], [1630.34, 7699.8], [1632.63, 7698.37], [1633.64, 7700.36], [1639.85, 7696.49], [1637.15, 7692.39]], roof: 0, timber: 'all', colour: C.larch }
     ],
     roofs: [{
-      skin: 'slate',
+      skin: 'roof',
       tris: [
-        [1637.46, 310.67, 7699.16, 1636.94, 310.67, 7698.31, 1633.25, 308.84, 7701.79],
-        [1633.25, 308.84, 7701.79, 1636.94, 310.67, 7698.31, 1632.24, 308.91, 7699.8],
-        [1624.19, 307.95, 7691.82, 1630.02, 307.95, 7701.18, 1626.28, 308.86, 7690.51],
-        [1630.02, 307.95, 7701.18, 1632.24, 308.91, 7699.8, 1626.28, 308.86, 7690.51],
-        [1632.24, 308.91, 7699.8, 1636.94, 310.67, 7698.31, 1626.28, 308.86, 7690.51],
-        [1636.94, 310.67, 7698.31, 1629.69, 310.67, 7686.7, 1626.28, 308.86, 7690.51],
-        [1626.28, 308.86, 7690.51, 1629.69, 310.67, 7686.7, 1625.13, 308.92, 7688.37],
-        [1625.13, 308.92, 7688.37, 1629.69, 310.67, 7686.7, 1629.16, 310.67, 7685.85],
-        [1629.16, 310.67, 7685.85, 1629.69, 310.67, 7686.7, 1633.31, 308.75, 7683.26],
-        [1633.31, 308.75, 7683.26, 1629.69, 310.67, 7686.7, 1633.93, 308.75, 7684.25],
-        [1635.94, 307.8, 7682.89, 1633.93, 308.75, 7684.25, 1640.81, 307.8, 7690.71],
-        [1640.81, 307.8, 7690.71, 1633.93, 308.75, 7684.25, 1638.48, 308.97, 7692.6],
-        [1633.93, 308.75, 7684.25, 1629.69, 310.67, 7686.7, 1638.48, 308.97, 7692.6],
-        [1629.69, 310.67, 7686.7, 1636.94, 310.67, 7698.31, 1638.48, 308.97, 7692.6],
-        [1638.48, 308.97, 7692.6, 1636.94, 310.67, 7698.31, 1641.25, 308.92, 7696.8],
-        [1636.94, 310.67, 7698.31, 1637.46, 310.67, 7699.16, 1641.25, 308.92, 7696.8]
+        [1637.46, 307.97, 7699.16, 1636.94, 307.97, 7698.31, 1633.25, 306.14, 7701.79],
+        [1633.25, 306.14, 7701.79, 1636.94, 307.97, 7698.31, 1632.24, 306.21, 7699.8],
+        [1624.19, 305.25, 7691.82, 1630.02, 305.25, 7701.18, 1626.28, 306.16, 7690.51],
+        [1630.02, 305.25, 7701.18, 1632.24, 306.21, 7699.8, 1626.28, 306.16, 7690.51],
+        [1632.24, 306.21, 7699.8, 1636.94, 307.97, 7698.31, 1626.28, 306.16, 7690.51],
+        [1636.94, 307.97, 7698.31, 1629.69, 307.97, 7686.7, 1626.28, 306.16, 7690.51],
+        [1626.28, 306.16, 7690.51, 1629.69, 307.97, 7686.7, 1625.13, 306.22, 7688.37],
+        [1625.13, 306.22, 7688.37, 1629.69, 307.97, 7686.7, 1629.16, 307.97, 7685.85],
+        [1629.16, 307.97, 7685.85, 1629.69, 307.97, 7686.7, 1633.31, 306.05, 7683.26],
+        [1633.31, 306.05, 7683.26, 1629.69, 307.97, 7686.7, 1633.93, 306.05, 7684.25],
+        [1635.94, 305.1, 7682.89, 1633.93, 306.05, 7684.25, 1640.81, 305.1, 7690.71],
+        [1640.81, 305.1, 7690.71, 1633.93, 306.05, 7684.25, 1638.48, 306.27, 7692.6],
+        [1633.93, 306.05, 7684.25, 1629.69, 307.97, 7686.7, 1638.48, 306.27, 7692.6],
+        [1629.69, 307.97, 7686.7, 1636.94, 307.97, 7698.31, 1638.48, 306.27, 7692.6],
+        [1638.48, 306.27, 7692.6, 1636.94, 307.97, 7698.31, 1641.25, 306.22, 7696.8],
+        [1636.94, 307.97, 7698.31, 1637.46, 307.97, 7699.16, 1641.25, 306.22, 7696.8]
       ]
     }],
     outline: [[1639.5, 7690.49], [1635.64, 7684.3], [1633.63, 7685.66], [1632.99, 7684.64], [1626.45, 7688.72], [1627.61, 7690.86], [1625.56, 7692.14], [1630.34, 7699.8], [1632.63, 7698.37], [1633.64, 7700.36], [1639.85, 7696.49], [1637.15, 7692.39]],
     balconies: [
-      { on: [[1625.56, 7692.14], [1630.34, 7699.8]], s0: 0.5, s1: 8.5, floors: [304.06], depth: 1.3, rail: 'timber' }
+      { on: [[1625.56, 7692.14], [1630.34, 7699.8]], s0: 0.5, s1: 8.5, floors: [302.96], depth: 1.3, rail: 'timber' }
     ],
     doors: [
       { on: [[1639.5, 7690.49], [1635.64, 7684.3]], s: 3.65, w: 1.1, colour: [0.22, 0.11, 0.05] }
     ],
-    chimneys: [[1635.32, 7694.03, 311.57]]
+    chimneys: [[1635.32, 7694.03, 308.87]]
   },
   {
-    // The small reformed church of Sertig Dörfli at Sertigerstrasse 24a (before 1919 in the register): its nave and the
-    // round tower at its south-west end under a pointed cone, as the survey has them (ridge 315.3; batches 3 and 1 of
-    // 11/1756/937, 117 m²). Mapillary has no views here and the web search could not be made this round (the search helper
-    // is gone): white render, a row of windows, a roof of grey slabs and the door to the lane are guessed after the old
-    // churches of the Davos valleys.
-    id: 'w328673784', name: 'the church of Sertig',
+    // The small reformed church of Sertig Dörfli at Sertigerstrasse 24a (before 1919 in the register; batches 3 and 1 of
+    // 11/1756/937, 117 m²), piece by piece in js/sertig-details.js after "Dorfkirche im Sertigtal.jpg" (Lantus, CC BY-SA 3.0,
+    // 2016: the blank north-east gable), "Sertig Dörfli 2020.jpg" (Orlando Mugwyler, CC BY-SA 4.0, 2020: the tower, the
+    // churchyard's wall) on Wikimedia Commons and the Walserhuus's gallery ("ruhigestal-schweiz.jpg": the side with the door,
+    // "IMG_5519 (002).JPG": the outline from the north). The tower is square, white, with a brown shingled belfry under a
+    // flared spire of eight sides, not the round one swissBUILDINGS3D has; the nave begins behind it. Heights from
+    // swissSURFACE3D (the ridge 306.6, the spire's eaves 307.6) and that outline (its tip 314.3). The north-west side is
+    // hidden or blank in every picture: blank here.
+    id: 'w328673784', name: 'the church of Sertig', hand: 'church',
     exclude: [{ x: 1635.6, z: 7764.2, r: 3 }, { x: 1638.2, z: 7761, r: 3 }],
     floor: 298.09, storey: 3.15, base: 297.04, colour: C.white, shutters: SHUTTERS.none, bay: 1.5, plinth: 0.35,
     winUpTo: 301.24,
-    parts: [
-      { ring: [[1635.64, 7767.38], [1634.86, 7767.3], [1634.11, 7767.04], [1633.46, 7766.59], [1632.94, 7766], [1632.58, 7765.3], [1632.4, 7764.53], [1632.43, 7763.74], [1632.65, 7762.98], [1633.05, 7762.3], [1633.61, 7761.74], [1634.29, 7761.33], [1635.04, 7761.11], [1635.83, 7761.09], [1636.6, 7761.26], [1637.36, 7761.66], [1637.9, 7762.14], [1638.35, 7762.79], [1638.61, 7763.53], [1638.69, 7764.32], [1638.57, 7765.1], [1638.25, 7765.83], [1637.77, 7766.45], [1637.15, 7766.94]], roof: 0 },
-      { ring: [[1636.71, 7767.86], [1644.89, 7759.42], [1639.61, 7754.3], [1631.43, 7762.74]], roof: 1 }
-    ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [1637.9, 310.39, 7762.14, 1635.54, 315.32, 7764.23, 1638.35, 310.39, 7762.79],
-        [1638.35, 310.39, 7762.79, 1635.54, 315.32, 7764.23, 1638.61, 310.39, 7763.53],
-        [1638.61, 310.39, 7763.53, 1635.54, 315.32, 7764.23, 1638.69, 310.39, 7764.32],
-        [1638.69, 310.39, 7764.32, 1635.54, 315.32, 7764.23, 1638.57, 310.39, 7765.1],
-        [1638.57, 310.39, 7765.1, 1635.54, 315.32, 7764.23, 1638.25, 310.39, 7765.83],
-        [1638.25, 310.39, 7765.83, 1635.54, 315.32, 7764.23, 1637.77, 310.39, 7766.45],
-        [1637.77, 310.39, 7766.45, 1635.54, 315.32, 7764.23, 1637.15, 310.39, 7766.94],
-        [1637.15, 310.39, 7766.94, 1635.54, 315.32, 7764.23, 1636.42, 310.41, 7767.25],
-        [1636.42, 310.41, 7767.25, 1635.54, 315.32, 7764.23, 1635.64, 310.39, 7767.38],
-        [1635.64, 310.39, 7767.38, 1635.54, 315.32, 7764.23, 1634.86, 310.39, 7767.3],
-        [1634.86, 310.39, 7767.3, 1635.54, 315.32, 7764.23, 1634.11, 310.39, 7767.04],
-        [1634.11, 310.39, 7767.04, 1635.54, 315.32, 7764.23, 1633.46, 310.39, 7766.59],
-        [1633.46, 310.39, 7766.59, 1635.54, 315.32, 7764.23, 1632.94, 310.39, 7766],
-        [1632.94, 310.39, 7766, 1635.54, 315.32, 7764.23, 1632.58, 310.39, 7765.3],
-        [1632.58, 310.39, 7765.3, 1635.54, 315.32, 7764.23, 1632.4, 310.39, 7764.53],
-        [1632.4, 310.39, 7764.53, 1635.54, 315.32, 7764.23, 1632.43, 310.39, 7763.74],
-        [1632.43, 310.39, 7763.74, 1635.54, 315.32, 7764.23, 1632.65, 310.39, 7762.98],
-        [1632.65, 310.39, 7762.98, 1635.54, 315.32, 7764.23, 1633.05, 310.39, 7762.3],
-        [1633.05, 310.39, 7762.3, 1635.54, 315.32, 7764.23, 1633.61, 310.39, 7761.74],
-        [1633.61, 310.39, 7761.74, 1635.54, 315.32, 7764.23, 1634.29, 310.39, 7761.33],
-        [1634.29, 310.39, 7761.33, 1635.54, 315.32, 7764.23, 1635.04, 310.39, 7761.11],
-        [1635.04, 310.39, 7761.11, 1635.54, 315.32, 7764.23, 1635.83, 310.39, 7761.09],
-        [1635.83, 310.39, 7761.09, 1635.54, 315.32, 7764.23, 1636.6, 310.39, 7761.26],
-        [1636.6, 310.39, 7761.26, 1635.54, 315.32, 7764.23, 1637.31, 310.39, 7761.62],
-        [1635.54, 315.32, 7764.23, 1637.9, 310.39, 7762.14, 1637.31, 310.39, 7761.62],
-        [1637.45, 310, 7761.41, 1637.31, 310.39, 7761.62, 1638.09, 310, 7761.97],
-        [1637.31, 310.39, 7761.62, 1637.9, 310.39, 7762.14, 1638.09, 310, 7761.97],
-        [1638.09, 310, 7761.97, 1637.9, 310.39, 7762.14, 1638.57, 310, 7762.68],
-        [1637.9, 310.39, 7762.14, 1638.35, 310.39, 7762.79, 1638.57, 310, 7762.68],
-        [1638.35, 310.39, 7762.79, 1638.61, 310.39, 7763.53, 1638.57, 310, 7762.68],
-        [1638.57, 310, 7762.68, 1638.61, 310.39, 7763.53, 1638.86, 310, 7763.48],
-        [1638.61, 310.39, 7763.53, 1638.69, 310.39, 7764.32, 1638.86, 310, 7763.48],
-        [1638.86, 310, 7763.48, 1638.69, 310.39, 7764.32, 1638.94, 310, 7764.33],
-        [1638.94, 310, 7764.33, 1638.69, 310.39, 7764.32, 1638.81, 310, 7765.17],
-        [1638.69, 310.39, 7764.32, 1638.57, 310.39, 7765.1, 1638.81, 310, 7765.17],
-        [1638.57, 310.39, 7765.1, 1638.25, 310.39, 7765.83, 1638.81, 310, 7765.17],
-        [1638.81, 310, 7765.17, 1638.25, 310.39, 7765.83, 1638.47, 310, 7765.96],
-        [1638.25, 310.39, 7765.83, 1637.77, 310.39, 7766.45, 1638.47, 310, 7765.96],
-        [1638.47, 310, 7765.96, 1637.77, 310.39, 7766.45, 1637.95, 310, 7766.63],
-        [1637.95, 310, 7766.63, 1637.77, 310.39, 7766.45, 1637.28, 310, 7767.15],
-        [1637.77, 310.39, 7766.45, 1637.15, 310.39, 7766.94, 1637.28, 310, 7767.15],
-        [1637.28, 310, 7767.15, 1637.15, 310.39, 7766.94, 1636.49, 310, 7767.49],
-        [1637.15, 310.39, 7766.94, 1636.42, 310.41, 7767.25, 1636.49, 310, 7767.49],
-        [1636.42, 310.41, 7767.25, 1635.64, 310.39, 7767.38, 1636.49, 310, 7767.49],
-        [1636.49, 310, 7767.49, 1635.64, 310.39, 7767.38, 1635.65, 310, 7767.63],
-        [1635.65, 310, 7767.63, 1635.64, 310.39, 7767.38, 1634.8, 310, 7767.55],
-        [1635.64, 310.39, 7767.38, 1634.86, 310.39, 7767.3, 1634.8, 310, 7767.55],
-        [1634.8, 310, 7767.55, 1634.86, 310.39, 7767.3, 1634, 310, 7767.26],
-        [1634.86, 310.39, 7767.3, 1634.11, 310.39, 7767.04, 1634, 310, 7767.26],
-        [1634, 310, 7767.26, 1634.11, 310.39, 7767.04, 1633.29, 310, 7766.78],
-        [1634.11, 310.39, 7767.04, 1633.46, 310.39, 7766.59, 1633.29, 310, 7766.78],
-        [1633.29, 310, 7766.78, 1633.46, 310.39, 7766.59, 1632.73, 310, 7766.14],
-        [1633.46, 310.39, 7766.59, 1632.94, 310.39, 7766, 1632.73, 310, 7766.14],
-        [1632.94, 310.39, 7766, 1632.58, 310.39, 7765.3, 1632.73, 310, 7766.14],
-        [1632.73, 310, 7766.14, 1632.58, 310.39, 7765.3, 1632.34, 310, 7765.38],
-        [1632.58, 310.39, 7765.3, 1632.4, 310.39, 7764.53, 1632.34, 310, 7765.38],
-        [1632.34, 310, 7765.38, 1632.4, 310.39, 7764.53, 1632.15, 310, 7764.55],
-        [1632.15, 310, 7764.55, 1632.4, 310.39, 7764.53, 1632.18, 310, 7763.7],
-        [1632.4, 310.39, 7764.53, 1632.43, 310.39, 7763.74, 1632.18, 310, 7763.7],
-        [1632.43, 310.39, 7763.74, 1632.65, 310.39, 7762.98, 1632.18, 310, 7763.7],
-        [1632.18, 310, 7763.7, 1632.65, 310.39, 7762.98, 1632.41, 310, 7762.88],
-        [1632.41, 310, 7762.88, 1632.65, 310.39, 7762.98, 1632.85, 310, 7762.14],
-        [1632.65, 310.39, 7762.98, 1633.05, 310.39, 7762.3, 1632.85, 310, 7762.14],
-        [1632.85, 310, 7762.14, 1633.05, 310.39, 7762.3, 1633.45, 310, 7761.54],
-        [1633.05, 310.39, 7762.3, 1633.61, 310.39, 7761.74, 1633.45, 310, 7761.54],
-        [1633.45, 310, 7761.54, 1633.61, 310.39, 7761.74, 1634.18, 310, 7761.1],
-        [1633.61, 310.39, 7761.74, 1634.29, 310.39, 7761.33, 1634.18, 310, 7761.1],
-        [1634.18, 310, 7761.1, 1634.29, 310.39, 7761.33, 1635, 310, 7760.86],
-        [1634.29, 310.39, 7761.33, 1635.04, 310.39, 7761.11, 1635, 310, 7760.86],
-        [1635, 310, 7760.86, 1635.04, 310.39, 7761.11, 1635.86, 310, 7760.84],
-        [1635.04, 310.39, 7761.11, 1635.83, 310.39, 7761.09, 1635.86, 310, 7760.84],
-        [1635.86, 310, 7760.84, 1635.83, 310.39, 7761.09, 1636.69, 310, 7761.02],
-        [1635.83, 310.39, 7761.09, 1636.6, 310.39, 7761.26, 1636.69, 310, 7761.02],
-        [1636.6, 310.39, 7761.26, 1637.31, 310.39, 7761.62, 1636.69, 310, 7761.02],
-        [1637.31, 310.39, 7761.62, 1637.45, 310, 7761.41, 1636.69, 310, 7761.02]
-      ]
-    }, {
-      skin: 'slate',
-      tris: [
-        [1635.48, 306.27, 7767.36, 1636.72, 304.14, 7768.56, 1635.64, 306.12, 7767.38],
-        [1635.64, 306.12, 7767.38, 1636.72, 304.14, 7768.56, 1636.14, 305.75, 7767.3],
-        [1636.14, 305.75, 7767.3, 1636.72, 304.14, 7768.56, 1636.38, 305.56, 7767.26],
-        [1636.38, 305.56, 7767.26, 1636.72, 304.14, 7768.56, 1637.15, 305.16, 7766.94],
-        [1637.15, 305.16, 7766.94, 1636.72, 304.14, 7768.56, 1637.77, 305.02, 7766.45],
-        [1637.77, 305.02, 7766.45, 1636.72, 304.14, 7768.56, 1638.25, 305.13, 7765.83],
-        [1638.35, 307.66, 7762.79, 1642.13, 309.5, 7756.75, 1637.9, 308.61, 7762.14],
-        [1637.9, 308.61, 7762.14, 1642.13, 309.5, 7756.75, 1637.36, 309.5, 7761.66],
-        [1637.36, 309.5, 7761.66, 1642.13, 309.5, 7756.75, 1637.31, 309.4, 7761.62],
-        [1637.31, 309.4, 7761.62, 1642.13, 309.5, 7756.75, 1636.6, 308.39, 7761.26],
-        [1636.6, 308.39, 7761.26, 1642.13, 309.5, 7756.75, 1635.83, 307.5, 7761.09],
-        [1632.41, 307.27, 7764.38, 1632.43, 306.69, 7763.74, 1630.73, 304.14, 7762.75],
-        [1632.43, 306.69, 7763.74, 1632.43, 306.67, 7763.71, 1630.73, 304.14, 7762.75],
-        [1632.43, 306.67, 7763.71, 1632.65, 306.19, 7762.98, 1630.73, 304.14, 7762.75],
-        [1632.65, 306.19, 7762.98, 1633.05, 305.94, 7762.3, 1630.73, 304.14, 7762.75],
-        [1633.05, 305.94, 7762.3, 1633.6, 305.96, 7761.74, 1630.73, 304.14, 7762.75],
-        [1630.73, 304.14, 7762.75, 1633.6, 305.96, 7761.74, 1639.6, 304.14, 7753.6],
-        [1633.6, 305.96, 7761.74, 1634.29, 306.24, 7761.33, 1639.6, 304.14, 7753.6],
-        [1634.29, 306.24, 7761.33, 1635.04, 306.76, 7761.11, 1639.6, 304.14, 7753.6],
-        [1635.04, 306.76, 7761.11, 1635.83, 307.5, 7761.09, 1639.6, 304.14, 7753.6],
-        [1635.83, 307.5, 7761.09, 1642.13, 309.5, 7756.75, 1639.6, 304.14, 7753.6],
-        [1639.6, 304.14, 7753.6, 1642.13, 309.5, 7756.75, 1642.48, 309.5, 7756.39],
-        [1642.48, 309.5, 7756.39, 1642.13, 309.5, 7756.75, 1645.6, 304.14, 7759.41],
-        [1642.13, 309.5, 7756.75, 1638.35, 307.66, 7762.79, 1645.6, 304.14, 7759.41],
-        [1638.35, 307.66, 7762.79, 1638.61, 306.78, 7763.53, 1645.6, 304.14, 7759.41],
-        [1638.61, 306.78, 7763.53, 1638.69, 306.04, 7764.32, 1645.6, 304.14, 7759.41],
-        [1638.69, 306.04, 7764.32, 1638.57, 305.48, 7765.1, 1645.6, 304.14, 7759.41],
-        [1638.57, 305.48, 7765.1, 1638.25, 305.13, 7765.83, 1645.6, 304.14, 7759.41],
-        [1638.25, 305.13, 7765.83, 1636.72, 304.14, 7768.56, 1645.6, 304.14, 7759.41]
-      ]
-    }],
-    outline: [[1636.71, 7767.86], [1644.89, 7759.42], [1639.61, 7754.3], [1631.43, 7762.74], [1632.44, 7763.72], [1632.4, 7764.53], [1632.58, 7765.3], [1632.94, 7766], [1633.46, 7766.59], [1634.11, 7767.04], [1634.86, 7767.3], [1635.64, 7767.38], [1636.08, 7767.25]],
-    doors: [
-      { on: [[1644.89, 7759.42], [1639.61, 7754.3]], s: 3.68, w: 1.1, colour: [0.22, 0.11, 0.05] }
-    ]
+    ...church()
   },
   {
     // An old house of before 1919 at Sertigerstrasse 24 in Sertig Dörfli (Einfamilienhaus in the register, two storeys)
-    // (ridge 310.1; batch 5 of 11/1756/937, 140 m²). No photograph shows it (Mapillary has no views here; no web search
-    // could be made this round, the search helper is gone): a whitewashed stone ground floor under dark logs, green
-    // shutters and a carved balcony to the valley are guessed after the old houses of Sertig Dörfli (whitewashed ground
-    // floors under dark logs, shutters, roofs of grey slabs).
+    // (ridge 307.4; batch 5 of 11/1756/937, 140 m²). Wikimedia Commons, "Sertig Dörfli in Davos.jpg" (Tiia Monto, CC BY-SA
+    // 3.0, 2020) and "Sertig Dörfli as seen from Schrätten.jpg" (Capricorn4049, CC BY-SA 4.0, 2015) and "Sertig Dörfli
+    // 2020.jpg" (Orlando Mugwyler, CC BY-SA 4.0, 2020): round logs over a whitewashed ground floor, light green shutters,
+    // the balcony along the north-east gable with its door, a small one on the west gable, a small gable in the south
+    // slope, a roof of dark grey sheet. (The first of them shows the church behind it, which settles which house it is.)
+    // Its roof as swissSURFACE3D has it: 2.7 m under swissBUILDINGS3D's, which counts the cellar.
     id: 'w328673786', name: 'the house at Sertigerstrasse 24',
     exclude: [{ x: 1648.7, z: 7733.9, r: 3 }],
-    floor: 300.7, storey: 3.3, base: 299.65, colour: C.white, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
-    timber: { from: 304, colour: C.logs },
+    floor: 300.7, storey: 2.45, base: 299.65, colour: C.white, shutters: SHUTTERS.green, bay: 1, plinth: 0.35,
+    timber: { from: 303.15, colour: C.logs },
     parts: [
       { ring: [[1650.3, 7740.32], [1654.14, 7737.97], [1653.11, 7736.29], [1657.51, 7733.59], [1653.16, 7726.49], [1644.46, 7731.59], [1643.74, 7730.42], [1639.8, 7732.83], [1644.98, 7741.28], [1649.27, 7738.65]], roof: 0 }
     ],
     roofs: [{
-      skin: 'slate',
+      skin: 'roof',
       tris: [
-        [1655.33, 310.12, 7730.02, 1642.79, 310.12, 7737.71, 1650.18, 309.43, 7735.89],
-        [1652.19, 309.43, 7739.16, 1650.18, 309.43, 7735.89, 1649.32, 308.85, 7738.72],
-        [1650.18, 309.43, 7735.89, 1642.79, 310.12, 7737.71, 1649.32, 308.85, 7738.72],
-        [1649.66, 308.65, 7739.28, 1649.32, 308.85, 7738.72, 1644.73, 308.65, 7742.31],
-        [1649.32, 308.85, 7738.72, 1642.79, 310.12, 7737.71, 1644.73, 308.65, 7742.31],
-        [1644.73, 308.65, 7742.31, 1642.79, 310.12, 7737.71, 1642.15, 310.12, 7738.11],
-        [1642.15, 310.12, 7738.11, 1642.79, 310.12, 7737.71, 1638.77, 307.96, 7732.58],
-        [1643.99, 307.96, 7729.39, 1638.77, 307.96, 7732.58, 1644.72, 308.43, 7730.58],
-        [1638.77, 307.96, 7732.58, 1642.79, 310.12, 7737.71, 1644.72, 308.43, 7730.58],
-        [1642.79, 310.12, 7737.71, 1655.33, 310.12, 7730.02, 1644.72, 308.43, 7730.58],
-        [1644.72, 308.43, 7730.58, 1655.33, 310.12, 7730.02, 1653.42, 308.49, 7725.48],
-        [1653.42, 308.49, 7725.48, 1655.33, 310.12, 7730.02, 1655.97, 310.12, 7729.64],
-        [1655.97, 310.12, 7729.64, 1655.33, 310.12, 7730.02, 1658.54, 308.65, 7733.84],
-        [1653.5, 308.65, 7736.93, 1658.54, 308.65, 7733.84, 1653.16, 308.84, 7736.38],
-        [1658.54, 308.65, 7733.84, 1655.33, 310.12, 7730.02, 1653.16, 308.84, 7736.38],
-        [1655.33, 310.12, 7730.02, 1650.18, 309.43, 7735.89, 1653.16, 308.84, 7736.38],
-        [1650.18, 309.43, 7735.89, 1652.19, 309.43, 7739.16, 1653.16, 308.84, 7736.38],
-        [1653.11, 308.84, 7736.29, 1653.16, 308.84, 7736.38, 1653.75, 308.65, 7735.9],
-        [1653.75, 308.65, 7735.9, 1653.16, 308.84, 7736.38, 1655.17, 308.65, 7738.22],
-        [1653.16, 308.84, 7736.38, 1652.19, 309.43, 7739.16, 1655.17, 308.65, 7738.22],
-        [1655.17, 308.65, 7738.22, 1652.19, 309.43, 7739.16, 1652.58, 309.43, 7739.8],
-        [1652.58, 309.43, 7739.8, 1652.19, 309.43, 7739.16, 1650.05, 308.65, 7741.35],
-        [1652.19, 309.43, 7739.16, 1649.32, 308.85, 7738.72, 1650.05, 308.65, 7741.35],
-        [1650.05, 308.65, 7741.35, 1649.32, 308.85, 7738.72, 1648.63, 308.65, 7739.04],
-        [1649.32, 308.85, 7738.72, 1649.27, 308.85, 7738.65, 1648.63, 308.65, 7739.04]
+        [1655.33, 307.42, 7730.02, 1642.79, 307.42, 7737.71, 1650.18, 306.73, 7735.89],
+        [1652.19, 306.73, 7739.16, 1650.18, 306.73, 7735.89, 1649.32, 306.15, 7738.72],
+        [1650.18, 306.73, 7735.89, 1642.79, 307.42, 7737.71, 1649.32, 306.15, 7738.72],
+        [1649.66, 305.95, 7739.28, 1649.32, 306.15, 7738.72, 1644.73, 305.95, 7742.31],
+        [1649.32, 306.15, 7738.72, 1642.79, 307.42, 7737.71, 1644.73, 305.95, 7742.31],
+        [1644.73, 305.95, 7742.31, 1642.79, 307.42, 7737.71, 1642.15, 307.42, 7738.11],
+        [1642.15, 307.42, 7738.11, 1642.79, 307.42, 7737.71, 1638.77, 305.26, 7732.58],
+        [1643.99, 305.26, 7729.39, 1638.77, 305.26, 7732.58, 1644.72, 305.73, 7730.58],
+        [1638.77, 305.26, 7732.58, 1642.79, 307.42, 7737.71, 1644.72, 305.73, 7730.58],
+        [1642.79, 307.42, 7737.71, 1655.33, 307.42, 7730.02, 1644.72, 305.73, 7730.58],
+        [1644.72, 305.73, 7730.58, 1655.33, 307.42, 7730.02, 1653.42, 305.79, 7725.48],
+        [1653.42, 305.79, 7725.48, 1655.33, 307.42, 7730.02, 1655.97, 307.42, 7729.64],
+        [1655.97, 307.42, 7729.64, 1655.33, 307.42, 7730.02, 1658.54, 305.95, 7733.84],
+        [1653.5, 305.95, 7736.93, 1658.54, 305.95, 7733.84, 1653.16, 306.14, 7736.38],
+        [1658.54, 305.95, 7733.84, 1655.33, 307.42, 7730.02, 1653.16, 306.14, 7736.38],
+        [1655.33, 307.42, 7730.02, 1650.18, 306.73, 7735.89, 1653.16, 306.14, 7736.38],
+        [1650.18, 306.73, 7735.89, 1652.19, 306.73, 7739.16, 1653.16, 306.14, 7736.38],
+        [1653.11, 306.14, 7736.29, 1653.16, 306.14, 7736.38, 1653.75, 305.95, 7735.9],
+        [1653.75, 305.95, 7735.9, 1653.16, 306.14, 7736.38, 1655.17, 305.95, 7738.22],
+        [1653.16, 306.14, 7736.38, 1652.19, 306.73, 7739.16, 1655.17, 305.95, 7738.22],
+        [1655.17, 305.95, 7738.22, 1652.19, 306.73, 7739.16, 1652.58, 306.73, 7739.8],
+        [1652.58, 306.73, 7739.8, 1652.19, 306.73, 7739.16, 1650.05, 305.95, 7741.35],
+        [1652.19, 306.73, 7739.16, 1649.32, 306.15, 7738.72, 1650.05, 305.95, 7741.35],
+        [1650.05, 305.95, 7741.35, 1649.32, 306.15, 7738.72, 1648.63, 305.95, 7739.04],
+        [1649.32, 306.15, 7738.72, 1649.27, 306.15, 7738.65, 1648.63, 305.95, 7739.04]
       ]
     }],
     outline: [[1650.3, 7740.32], [1654.14, 7737.97], [1653.11, 7736.29], [1657.51, 7733.59], [1653.16, 7726.49], [1644.46, 7731.59], [1643.74, 7730.42], [1639.8, 7732.83], [1644.98, 7741.28], [1649.27, 7738.65]],
     balconies: [
-      { on: [[1639.8, 7732.83], [1644.98, 7741.28]], s0: 0.5, s1: 9.25, floors: [304], depth: 1.1, rail: 'carved' },
-      { on: [[1639.8, 7732.83], [1644.98, 7741.28]], s0: 4.75, s1: 6.75, floors: [307.3], depth: 1.1, rail: 'carved' }
+      { on: [[1657.51, 7733.59], [1653.16, 7726.49]], s0: 0.9, s1: 6.6, floors: [303.15], depth: 1.2, rail: 'carved' },
+      { on: [[1639.8, 7732.83], [1644.98, 7741.28]], s0: 4.1, s1: 6.4, floors: [303.15], depth: 1.0, rail: 'timber' }
     ],
     doors: [
       { on: [[1653.11, 7736.29], [1657.51, 7733.59]], s: 2.58, w: 1.1, colour: [0.22, 0.11, 0.05] }
     ],
-    chimneys: [[1647.46, 7735.91, 311.02]]
+    chimneys: [[1647.46, 7735.91, 308.32]]
   }
 ];
 

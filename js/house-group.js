@@ -43,10 +43,13 @@ const shared = (key, make) => {
  * `D` the quarter's data module (js/<quarter>-data.js: HOUSES, BURIED, STOREY, BAY, WIN and its geometry helpers);
  * `name` the group's and its meshes' name; `nodeTrim` the trim a stock MeshStandardNodeMaterial instead of
  * SIMPLE_SKINS.plain (the quarters built so before); `atlas` the names' canvas atlas: { cells, size, paint({ g, cell }),
- * onPhone } (its decal and the houses' `letters` on the desktop only, on the phone too with onPhone).
+ * onPhone, lazy } (its decal and the houses' `letters` on the desktop only, on the phone too with onPhone; `lazy`: the
+ * canvas drawn only for a build that has one of its names on it); `hand` the houses modelled piece by piece after a photograph,
+ * by their `hand`: fn(B, house, skin) draws one's walls, windows and doors itself (the engine only its roofs), or with the
+ * house's `extra` what the engine's house wants besides; `barriers`: fn() → the colliders of what stands round such a house.
  * Returns { build(scene, { streamer, indices }), doorSill, outlineColliders }.
  */
-export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
+export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = null, barriers = null } = {}) {
   const {
     BAY, STOREY, WIN, groundOutlines, onWall, outlineRings, outwardRing, partTop, pointInRing, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut, winOf
   } = D;
@@ -73,7 +76,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
   function materials() {
     const M = { ...shared([S, BAY, WIN.lo, WIN.hi, WIN.half, nodeTrim, QUALITY.simpleMaterials].join(), sharedSet) };
     // (the names on the walls: a decal of the quarter's atlas, on the desktop only unless the atlas says otherwise)
-    if (atlas && (atlas.onPhone || !QUALITY.simpleMaterials)) M.decal = decalMaterial(atlasTexture());
+    if (atlas && !atlas.lazy && (atlas.onPhone || !QUALITY.simpleMaterials)) M.decal = decalMaterial(atlasTexture());
     return M;
   }
   function sharedSet() {
@@ -207,11 +210,11 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
   }
   const timberColour = (house, part) => (part?.timber === 'all' ? part.colour : house.timber?.colour) || [0.2, 0.105, 0.055];
   // Where a part's boards start: the house's timber storeys, from its foot for a part all in logs, nowhere for a part of
-  // render or concrete only (timber: 'none', the silos)
-  const timberFrom = (house, part) => (part.timber === 'all' ? -Infinity : part.timber === 'none' || !house.timber ? Infinity : house.timber.from);
+  // render or concrete only (timber: 'none', the silos); a part all in logs on a rendered foot from its `from`
+  const timberFrom = (house, part) => (part.timber === 'all' ? part.from ?? -Infinity : part.timber === 'none' || !house.timber ? Infinity : house.timber.from);
   function bandColour(house, part, y) {
     for (const [top, colour] of house.bands || []) if (y < top) return colour;
-    return part.colour || house.colour;
+    return (part.from === undefined && part.colour) || house.colour; // (the foot under a part's logs is the house's render)
   }
 
   // --- The walls ---------------------------------------------------------------------------------------------------------------
@@ -665,6 +668,14 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
     pbox(B, F, -0.08, 0.78, -0.38, 0.38, top, top + 0.1, TRIM.cap, 'fket');
   }
 
+  // How a house modelled by hand wants the walls' material (all closed): render and logs, `s` the two ends along a wall, `y` the
+  // heights of its piece's four corners (its foot from left to right, its top from right to left); whether there are decals
+  const skin = {
+    render: ([a, b], y) => y.map((h, i) => [i === 0 || i === 3 ? a : b, h - CLOSED]),
+    logs: ([a, b], y) => y.map((h, i) => [i === 0 || i === 3 ? a : b, h - CLOSED - TIMBER]),
+    decals: () => !!atlas && (atlas.onPhone || !QUALITY.simpleMaterials)
+  };
+
   /** A thin oriented box collider at world heights (js/buildings.js): its middle, half sizes, the long axis (cs, −sn) */
   function obb(cx, cz, hx, hz, cs, sn, y0, y1) {
     const ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
@@ -696,7 +707,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
   function build(scene, { streamer, indices } = {}) {
     if (streamer) {
       streamer.add(HOUSES, { outwardRing, partTop, build: (target, selection) => build(target, { indices: selection }).group });
-      return { colliders: HOUSES.flatMap((house) => house.id ? [] : outlineColliders(house)) };
+      return { colliders: [...HOUSES.flatMap((house) => house.id ? [] : outlineColliders(house)), ...(barriers?.() || [])] };
     }
     const root = new THREE.Group();
     root.name = name;
@@ -705,6 +716,10 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
     const colliders = [];
     for (const hi of indices ?? HOUSES.keys()) {
       const house = HOUSES[hi];
+      if (house.hand) {
+        hand[house.hand](B, house, skin);
+        if (!house.extra) { for (const R of house.roofs) roof(B, R); continue; }
+      }
       house.parts.forEach((part, pi) => {
         if (part.stack) { stack(B, house, part); return; }
         if (part.deck) { deck(B, part); return; }
@@ -732,6 +747,8 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null } = {}) {
       }
       if (!indices && !house.id) colliders.push(...outlineColliders(house));
     }
+    if (atlas?.lazy && B.buckets.has('decal')) M.decal = decalMaterial(atlasTexture());
+    if (!indices && barriers) colliders.push(...barriers());
     root.add(...B.meshes(M));
     scene.add(root);
     return { group: root, colliders };
