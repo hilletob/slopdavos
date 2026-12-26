@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FRAME, WORLD_BOUNDS, lonLatToWorld, lv95ToWorld, worldToLonLat } from '../js/davos-frame.js';
 import { parseTerrain, gridHeight } from '../js/terrain-grid.js';
-import { findUnderpasses } from './underpass.mjs';
+import { findUnderpasses, openCorner } from './underpass.mjs';
 import { isDrivableTunnel } from '../js/tunnel-profile.js';
 import { STREET_WIDTH, STREET_LANES } from './road-widths.mjs';
 import { toWorld, flat, geomPts, inFrame, ringArea, bbox, bboxInFrame, rdp, cleanRing, polygons, clipToFrame } from './osm-geometry.mjs';
@@ -637,6 +637,7 @@ if (fs.existsSync(TREES)) {
   log(`using ${trees.length} municipal trees`);
 }
 
+openCorner(underpasses, roads);
 const data = {
   meta: {
     name: FRAME.name, city: 'Davos',

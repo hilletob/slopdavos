@@ -247,10 +247,10 @@ export class EventSet {
       }
       const geometry = mergeGeometries(list.map((g) => { g.morphAttributes = {}; return g; }));
       for (const g of list) g.dispose();
-      const mesh = new THREE.Mesh(geometry, bucket === 'sign' ? (signs ??= this._atlasMaterial()) : vertexMaterial(bucket === 'cloth'));
+      const mesh = new THREE.Mesh(geometry, bucket === 'sign' ? (signs ??= this._atlasMaterial()) : this.panes?.[bucket] || vertexMaterial(bucket === 'cloth')); // (panes: a set's own materials by the bucket's name, heliGlass)
       geometry.computeBoundingSphere();
       mesh.name = `${this.name} ${key}`;
-      mesh.castShadow = bucket !== 'sign'; mesh.receiveShadow = true;
+      mesh.castShadow = bucket !== 'sign' && !this.panes?.[bucket]; mesh.receiveShadow = true;
       this.group.add(mesh);
     }
     this.cells.clear();

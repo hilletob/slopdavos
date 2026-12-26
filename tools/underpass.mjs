@@ -62,6 +62,26 @@ export function approachFrom(osm, underpass, id, reach) {
   return out;
 }
 
+// The lid's corner beside the carriageway (more than `v` m to its side, beyond `s` m along it) is left open: there a way goes down from
+// the yard to the street outside, which would otherwise sink through the lid into the underpass (the Grischunaweg at the
+// Hofstrasse, checked by hand)
+const CORNER = { v: 4, s: 24 };
+/** Marks the corner on each of the geodata's underpasses and bends the ways that go down through it: level on the lid, falling from its edge on */
+export function openCorner(underpasses, roads) {
+  const r1 = (v) => Math.round(v * 10) / 10;
+  for (const u of underpasses) {
+    const local = (x, z) => [(x - u.ax) * u.ux + (z - u.az) * u.uz, -(x - u.ax) * u.uz + (z - u.az) * u.ux];
+    for (const r of roads) {
+      if (!r.bridge || r.pts.length !== 4 || !r.ys || r.ys[0] !== u.y || r.ys[1] > u.y - 1) continue;
+      const [, v0] = local(r.pts[0], r.pts[1]), [s1, v1] = local(r.pts[2], r.pts[3]), f = (CORNER.v - v0) / (v1 - v0);
+      if (!(v0 < 0 && v1 > CORNER.v && s1 > CORNER.s)) continue;
+      const [ax, az, bx, bz] = r.pts;
+      r.pts = [ax, az, r1(ax + (bx - ax) * f), r1(az + (bz - az) * f), bx, bz]; r.ys = [r.ys[0], u.y, r.ys[1]];
+      u.corner = CORNER;
+    }
+  }
+}
+
 // --- The streets under a rail bridge ------------------------------------------------------------------------------------
 // The other way round from the above: OSM maps the track as the bridge (the RhB over the Mattastrasse in Davos Platz)
 // and the street on the ground beneath it, untagged. The terrain tool laid the tracks' bed over the street (a level

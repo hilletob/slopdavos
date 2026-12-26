@@ -426,14 +426,17 @@ for (const list of [DAVOS_DATA.roads, DAVOS_DATA.railways]) {
 // The lids of the road underpasses (tools/underpass.mjs), rectangles one can stand and drive on: the segment runs across
 // the road, half way through the underpass, and `half` is half its length along the road
 for (const u of DAVOS_DATA.underpasses || []) {
-  const mx = u.ax + u.ux * u.len / 2, mz = u.az + u.uz * u.len / 2;
-  const s = { ax: mx + u.uz * u.left, az: mz - u.ux * u.left, bx: mx - u.uz * u.right, bz: mz + u.ux * u.right, ya: u.y, yb: u.y, half: u.len / 2, road: null, lid: true };
-  const ix0 = Math.floor((Math.min(s.ax, s.bx) - s.half) / DECK_CELL), ix1 = Math.floor((Math.max(s.ax, s.bx) + s.half) / DECK_CELL);
-  const iz0 = Math.floor((Math.min(s.az, s.bz) - s.half) / DECK_CELL), iz1 = Math.floor((Math.max(s.az, s.bz) + s.half) / DECK_CELL);
-  for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-    const k = ix * 65536 + iz;
-    if (!deckCells.has(k)) deckCells.set(k, []);
-    deckCells.get(k).push(s);
+  // (two of them where a corner beside the carriageway is open: js/underpass-parts.js)
+  for (const [v0, v1, s1] of u.corner ? [[-u.left, u.corner.v, u.len], [u.corner.v, u.right, u.corner.s]] : [[-u.left, u.right, u.len]]) {
+    const mx = u.ax + u.ux * s1 / 2, mz = u.az + u.uz * s1 / 2;
+    const s = { ax: mx - u.uz * v0, az: mz + u.ux * v0, bx: mx - u.uz * v1, bz: mz + u.ux * v1, ya: u.y, yb: u.y, half: s1 / 2, road: null, lid: true };
+    const ix0 = Math.floor((Math.min(s.ax, s.bx) - s.half) / DECK_CELL), ix1 = Math.floor((Math.max(s.ax, s.bx) + s.half) / DECK_CELL);
+    const iz0 = Math.floor((Math.min(s.az, s.bz) - s.half) / DECK_CELL), iz1 = Math.floor((Math.max(s.az, s.bz) + s.half) / DECK_CELL);
+    for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+      const k = ix * 65536 + iz;
+      if (!deckCells.has(k)) deckCells.set(k, []);
+      deckCells.get(k).push(s);
+    }
   }
 }
 

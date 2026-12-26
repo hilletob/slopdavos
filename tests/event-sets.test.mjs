@@ -25,7 +25,8 @@ test('every set belongs to an event of the calendar and has its places on the ma
 
 test('the sets: sound geometry, solids of a sensible size, not too many draws and corners', () => {
   for (const [key, part] of parts) {
-    assert.ok(part.group.children.length > 0 && part.group.children.length < 160, `${key}: ${part.group.children.length} meshes`);
+    assert.ok(part.group.children.length > 0 && part.group.children.length < 168, // (the WEF's helicopters: their panes are meshes of their own)
+      `${key}: ${part.group.children.length} meshes`);
     let corners = 0;
     for (const m of part.group.children) {
       if (!m.geometry) continue; // (a group of something that moves)

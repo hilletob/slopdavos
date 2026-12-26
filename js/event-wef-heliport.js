@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { PAINT, barriers, container, fence, flag, standing, truck, walk } from './event-kit.js';
-import { PAINTS, heliParts } from './heli-shapes.js';
+import { PAINTS, heliGlass, heliParts, letterColour } from './heli-shapes.js';
+import { QUALITY } from './quality.js';
 import { DUTY, FACING, FIELD, MINE, NOSE, RINGS, lagoAt, toField } from './missions-data-heliport.js';
 
 // js/event-wef-heliport.js
@@ -29,13 +30,37 @@ function paint(set, pts, w, hex, lift = 0.07, glow = 0) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
   f.put(g, hex, 0, 0, 0, { bucket: 'cloth', glow });
 }
-export function standHelicopter(f, name) {
-  const [kind, look] = PAINTS[name], P = heliParts(kind, look);
+/** One standing on its place: its rotor at rest, chocks and covers on; `ready`: the crew in it, nothing covered */
+export function standHelicopter(f, name, { ready = false } = {}) {
+  const [kind, look] = PAINTS[name], P = heliParts(kind, look, { still: true, crew: ready });
+  (f.set.panes ||= {}).glass = heliGlass();
+  for (const geometry of P.glass) f.put(geometry, 0x22323d, 0, 0, 0, { bucket: 'glass' });
+  if (P.reg) for (const q of P.reg.spots) f.sign(q.w, q.h, q.x, q.y, q.z, { text: P.reg.text, bg: `#${look.hull.toString(16).padStart(6, '0')}`, fg: letterColour(look.hull), weight: 700 }, { yaw: q.yaw, glow: 0 });
+  if (!ready && !QUALITY.mobile) covered(f, P);
   for (const { geometry, hex, glow } of P.body) f.put(geometry, hex, 0, 0, 0, { glow });
   for (const { geometry, hex } of P.blades) f.put(geometry, hex, ...P.hub);
   for (const { geometry, hex } of P.tail) f.put(geometry, hex, ...P.tailHub);
   const { w, front, back } = P.size;
   f.solid(w, 3, front + 1, 0, (front - 1) / 2).solid(0.9, 4.5, -back - 1, 0, (back - 1) / 2);
+}
+/** What the ground crew puts on it: chocks before and behind the wheels, red covers with their streamers on the pitot tubes and the intakes */
+function covered(f, P) {
+  const { w } = P.size, red = 0xc8262b;
+  for (const s of [-1, 1]) {
+    for (const z of [-0.42, 0.42]) f.box(0.34, 0.16, 0.14, s * (w / 2 - 0.05), 0, -0.8 + z, 0xe9c21a);
+    f.box(0.07, 0.07, 0.34, s * P.pitot[0], P.pitot[1] - 0.035, P.pitot[2], red).box(0.05, 0.42, 0.01, s * P.pitot[0], P.pitot[1] - 0.45, P.pitot[2] - 0.1, red);
+    f.rod([s * (w / 2 + 0.3), 0.05, -1.8], [s * (w / 2 - 0.1), 0.95, -1.4], 0.012, 0xe8e6df);
+  }
+  f.box(0.05, 0.9, 0.01, 0.3, P.hub[1] - 1.6, P.hub[2] + 1.9, red);
+}
+/** The fuel bowser beside the way: a tank on a lorry, its reel and hose, the extinguisher */
+function bowser(f) {
+  f.box(1.9, 2, 2.3, 3.4, 0.6, 0, 0xf2f3f1).box(0.08, 0.85, 1.9, 4.36, 1.5, 0, 0x20262c).box(7.6, 0.28, 1.1, 0, 0.55, 0, 0x2a2d30).box(1.1, 0.7, 2.34, 3.6, 1.55, 0, 0x20262c).box(0.5, 0.2, 2.2, 4.3, 0.55, 0, 0x2a2d30);
+  f.put(new THREE.CylinderGeometry(1.05, 1.05, 5.2, 20).rotateZ(Math.PI / 2).scale(1, 0.92, 1.05), 0xe9ebea, -0.6, 1.85, 0); for (const x of [-3.2, -0.6, 2]) f.put(new THREE.TorusGeometry(1.06, 0.035, 6, 24).rotateY(Math.PI / 2).scale(1, 0.92, 1.05), 0x9aa0a4, x, 1.85, 0);
+  for (const x of [-2.6, -1.4, 3.2]) for (const s of [-1, 1]) f.put(new THREE.CylinderGeometry(0.46, 0.46, 0.3, 14).rotateX(Math.PI / 2), 0x17181a, x, 0.46, s * 0.98);
+  f.put(new THREE.TorusGeometry(0.34, 0.09, 8, 18), 0x1d1f21, -2.9, 0.95, 1.2).cyl(0.09, 0.09, 0.5, -3.7, 0.1, 1.05, 0xc8161d);
+  f.sign(2.4, 0.5, -0.6, 1.95, 1.14, { text: 'JET A-1', bg: '#e9ebea', fg: '#15181c', weight: 800 }, { glow: 0.2 });
+  f.solid(8.6, 3, 2.4, 0.2, 0);
 }
 const socks = (f, h) => { f.cyl(0.05, 0.04, h, 0, 0, 0, 0xe9ebec, { seg: 8 }); for (let i = 0; i < 5; i++) f.put(new THREE.CylinderGeometry(0.2 - i * 0.022, 0.222 - i * 0.022, 0.42, 10, 1, true).rotateX(Math.PI / 2).rotateY(0.7).translate(Math.sin(0.7) * (0.25 + i * 0.4), -0.03 * i, Math.cos(0.7) * (0.25 + i * 0.4)), i % 2 ? 0xf4f4f2 : 0xe02c22, 0, h - 0.15, 0, { bucket: 'cloth' }); };
 const lamp = (f, h = 8) => { f.cyl(0.09, 0.06, h, 0, 0, 0, 0x9aa0a4, { seg: 8 }).box(1.7, 0.08, 0.08, 0, h - 0.1, 0, 0x9aa0a4); for (const x of [-0.65, -0.2, 0.25, 0.7]) f.box(0.34, 0.26, 0.16, x, h, 0.05, BLACK).box(0.28, 0.2, 0.02, x, h + 0.03, 0.14, 0xfff2d6, { glow: 2.2 }); };
@@ -118,7 +143,8 @@ export function lago(set, on, phase) {
   { const q = [lagoAt(204, 62), lagoAt(193, 56), lagoAt(193, 68), lagoAt(204, 62)].map((p) => [p.x, p.z]); paint(set, q, 0.3, RED); }
   // who is there: the air force on the first two pads, the guests' helicopters waiting in the second row; the other pads stay
   // free (for the player's own, and for the marshaller of js/missions-heliport.js)
-  for (const i of [0, 1]) standHelicopter(set.at(PADS[i].x, PADS[i].z, NOSE), 'army');
+  for (const i of [0, 1]) standHelicopter(set.at(PADS[i].x, PADS[i].z, NOSE), 'army', { ready: i === 1 });
+  bowser(set.at(...Object.values(lagoAt(44, 47)), NOSE + Math.PI / 2));
   [['silver', 10], ['green', 34], ['night', 56], ['red', 78]].forEach(([name, t]) => { const p = lagoAt(t, 60); standHelicopter(set.at(p.x, p.z, NOSE), name); });
   const carpet = set.at(...Object.values(lagoAt(52, 11)), NOSE); carpet.carpet(1.3, 13, 0xb3202c, { step: 1.3, lift: 0.08 });
   for (const s of [-1, 1]) carpet.person(s * 1.4, 0, -s * Math.PI / 2, { kind: 'agent', keep: true });

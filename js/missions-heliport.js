@@ -8,7 +8,7 @@ import { Cast, OUTFITS, Poser } from './mission-people.js';
 import { live, rescueHud } from './missions-blaulicht.js';
 import { chime, num, tone, whistle, wrapPi } from './police-kit.js';
 import { CarPool } from './mission-cars.js';
-import { PAINTS, heliParts, heliSize } from './heli-shapes.js';
+import { PAINTS, heliGlass, heliParts, heliSize, letterColour } from './heli-shapes.js';
 import { msg } from './messages.js';
 import { DUTY, FACING, NOSE, holding, lagoAt, offer, press, spotOf } from './missions-data-heliport.js';
 
@@ -26,21 +26,32 @@ const LAKE = lagoAt(120, -230), MODELS = ['m02', 'f01', 'm04', 'f02'];
 /** A list of coloured pieces as one geometry with vertex colours */
 const merged = (list) => mergeGeometries(list.map(({ geometry, hex }) => { const g = painted(geometry.index ? geometry.toNonIndexed() : geometry, hex); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); return g; }));
 
+/** The registration on either side of the boom, as one mesh */
+function letters({ text, spots }, hull) {
+  const c = document.createElement('canvas'); c.width = 336; c.height = 80;
+  const x = c.getContext('2d'); x.fillStyle = letterColour(hull); x.font = '700 72px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 168, 43, 330);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const geometry = mergeGeometries(spots.map((q) => new THREE.PlaneGeometry(q.w, q.h).rotateY(q.yaw).translate(q.x, q.y, q.z)));
+  return { geometry, material: new THREE.MeshStandardNodeMaterial({ map, transparent: true, alphaTest: 0.3, roughness: 0.6 }) };
+}
+
 const lago = {
   setup(run) {
     const cm = run.hooks.controllerManager, w = run.lago = { t: 0, looks: {}, helis: [], down: false, arms: [0, 0, 0], blow: 0 }, rig = cm.entities.person.rig;
     const body = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.15, side: THREE.DoubleSide }), rotor = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide });
-    for (const who of new Set(DUTY.flights.map((f) => f[1]))) { const [kind, look] = PAINTS[who], P = heliParts(kind, look); w.looks[who] = { hull: merged(P.body), blades: merged(P.blades), tail: merged(P.tail), hub: P.hub, tailHub: P.tailHub, size: heliSize(kind) }; }
+    for (const who of new Set(DUTY.flights.map((f) => f[1]))) { const [kind, look] = PAINTS[who], P = heliParts(kind, look); w.looks[who] = { hull: merged(P.body), blades: merged(P.blades), tail: merged(P.tail), glass: P.glass.length ? mergeGeometries(P.glass.map((g) => (g.index ? g.toNonIndexed() : g))) : null, letters: P.reg ? letters(P.reg, look.hull) : null, hub: P.hub, tailHub: P.tailHub, size: heliSize(kind) }; }
     w.helis = DUTY.flights.map(([, who], i) => {
       const L = w.looks[who], g = new THREE.Group(), hull = new THREE.Mesh(L.hull, body), blades = new THREE.Mesh(L.blades, rotor), tail = new THREE.Mesh(L.tail, rotor);
       blades.position.set(...L.hub); tail.position.set(...L.tailHub); g.rotation.order = 'YXZ'; g.add(hull, blades, tail);
+      if (L.glass) g.add(new THREE.Mesh(L.glass, heliGlass()));
+      if (L.letters) g.add(new THREE.Mesh(L.letters.geometry, L.letters.material));
       for (const m of [hull, blades]) { m.castShadow = true; m.receiveShadow = m === hull; }
       run.group.add(g);
       const solid = { x: 0, z: -1e6, prevX: 0, prevZ: -1e6, y: 0, sin: Math.sin(NOSE), cos: Math.cos(NOSE), halfW: 1.2, halfL: (L.size.front - L.size.back) / 2 - 0.6, mass: 6000, vx: 0, vz: 0, angularVel: 0, parked: 'mission' };
       run.hooks.trafficBodies?.push(solid); run.trafficBodies.push(solid);
       return { g, blades, tail, L, solid, spin: 1, x: 0, y: 0, z: 0, yaw: NOSE, pitch: 0, roll: 0, sound: { on: false, x: 0, y: 0, z: 0, speed: 0, load: 0.5, heading: 0 }, i };
     });
-    run.cleanups.push(() => { for (const L of Object.values(w.looks)) { L.hull.dispose(); L.blades.dispose(); L.tail.dispose(); } });
+    run.cleanups.push(() => { for (const L of Object.values(w.looks)) { L.hull.dispose(); L.blades.dispose(); L.tail.dispose(); L.glass?.dispose(); L.letters?.geometry.dispose(); L.letters?.material.map.dispose(); L.letters?.material.dispose(); } });
     const sources = run.hooks.audio?.sources;
     if (sources) { sources.helicopters = w.helis.map((h) => h.sound); run.cleanups.push(() => { sources.helicopters = null; }); }
     // where it would touch down: a disc on the snow, green on the ring's middle

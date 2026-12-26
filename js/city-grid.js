@@ -45,6 +45,7 @@ import { PATH_BENCHES } from './terrain.js';
 import { TERRAIN, bankHeight, streamAt, BANK, stillWater, naturalBank, inWaterBody, bedCut, apronTriangles, bankStones } from './terrain.js';
 import { buildTerrainMeshes, carveRoads, drapeOverlay, fitEdge, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
 import { inFlatRing as inRing, inPairRing } from './ring.js';
+import { onLid, underpassParts } from './underpass-parts.js';
 import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
 import { arch, bridgeLook, bridgeMaterials, girder, pieceBuilder, railBridgeLook, railing, span } from './bridges.js';
 
@@ -914,6 +915,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     for (let k = 0; k < pieces; k++) {
       const at = (t) => { const x = s.a.x + (s.b.x - s.a.x) * t, z = s.a.z + (s.b.z - s.a.z) * t; return { x, z, y: deckAt(x, z) }; };
       const t0 = k / pieces, t1 = (k + 1) / pieces, a = at(t0), b = at(t1), piece = pieceBuilder(a, b, n, emit, s.len * t0), len = piece.L;
+      if (overLid(mid(a, b))) continue; // (it lies on the yard over an underpass, nothing hangs into that)
       const clear = Math.max(over(a), over(b), over(mid(a, b)));
       span(piece, BM, look, half, clear, concreteMat);
       // The abutments at the way's two ends: masonry from under the deck into the bank
@@ -964,6 +966,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       const n = { x: -(P[i].z - P[i - 1].z) / L, z: (P[i].x - P[i - 1].x) / L }, bays = Math.max(1, Math.round(L / (style === 'arches' ? Math.min(14, Math.max(8, high * 0.55)) : 6)));
       for (let k = 0; k < bays; k++) {
         const a = along(P[i - 1], P[i], k / bays), b = along(P[i - 1], P[i], (k + 1) / bays), piece = pieceBuilder(a, b, n, emit, (L * k) / bays);
+        if (overLid({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 })) continue;
         if (style === 'arches') { arch(piece, BM, (d) => over(along(a, b, d / piece.L)), emit, a, b, n); continue; }
         girder(piece, BM, Math.max(1.4, Math.min(high, Math.max(over(a), over(b)))), concreteMat, total);
         if (i === 1 && !k) piece.part(BM.stone, 4.6, -0.2, -Math.max(0.3, over(a)) - 1.3, 0, 0, 1);
@@ -973,31 +976,22 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       }
     }
   }
-  // The road underpasses (tools/underpass.mjs): the lid over the trench, flush with the yard, the walls along the road
-  // inside (and a few metres out along the ramps, hiding the sides of the cut), a railing over each mouth.
+  // The road underpasses (tools/underpass.mjs): the lid over the trench, flush with the yard, the walls, the faces and the railings
+  // round it (js/underpass-parts.js)
   collector.deckContext = false;
+  const partMats = { wall: concreteMat, kerb: curbMat, steel: UNDERPASS_MATS.steel, lamp: UNDERPASS_MATS.lamp };
   for (const u of TOWN_DATA.underpasses || []) {
     if (!region.owns(u.ax + u.ux * u.len / 2, u.az + u.uz * u.len / 2)) continue;
-    const nx = -u.uz, nz = u.ux, angle = -Math.atan2(u.uz, u.ux), floor = Math.min(groundHeight(u.ax, u.az), groundHeight(u.ax + u.ux * u.len, u.az + u.uz * u.len));
-    // A box from s0 to s1 along the road, from v0 to v1 across it, from y0 to y1
-    const box = (s0, s1, v0, v1, y0, y1, solid = false) => {
-      const g = new THREE.BoxGeometry(s1 - s0, y1 - y0, v1 - v0);
-      const s = (s0 + s1) / 2, v = (v0 + v1) / 2, cx = u.ax + u.ux * s + nx * v, cz = u.az + u.uz * s + nz * v;
-      g.rotateY(angle);
-      g.translate(cx, (y0 + y1) / 2, cz);
-      collect(g, curbMat, { world: true });
-      if (!solid) return;
-      const hx = (s1 - s0) / 2, hz = (v1 - v0) / 2, cs = u.ux, sn = -u.uz;
+    for (const b of underpassParts(u, TOWN_DATA.roads, groundHeight, crossesLid)) {
+      const g = new THREE.BoxGeometry(b.L, b.y1 - b.y0, b.W), hx = b.L / 2, hz = b.W / 2, cs = b.ux, sn = -b.uz;
+      if (b.y2 !== undefined) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, (p.getX(i) > 0 ? b.y2 : b.y1) - (b.y0 + b.y1) / 2); g.computeVertexNormals(); }
+      g.rotateY(-Math.atan2(b.uz, b.ux));
+      g.translate(b.x, (b.y0 + b.y1) / 2, b.z);
+      collect(g, partMats[b.mat], { world: true });
+      if (!b.solid) continue;
       const ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
-      colliders.push({ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, baseY: y0, minY: y0, maxY: y1, obb: { cx, cz, hx, hz, cs, sn } });
-    };
-    box(0, u.len, -u.left, u.right, u.y - 0.5, u.y - 0.02);
-    const wall = u.half + 0.6, WING = 6, THICK = 0.4;
-    for (const side of [-1, 1]) {
-      const v0 = side < 0 ? -wall - THICK : wall, v1 = v0 + THICK;
-      box(-WING, u.len + WING, v0, v1, floor - 0.5, u.y - 0.4, true);
+      colliders.push({ minX: b.x - ex, maxX: b.x + ex, minZ: b.z - ez, maxZ: b.z + ez, baseY: b.y0, minY: b.y0, maxY: Math.max(b.y1, b.y2 ?? b.y1), obb: { cx: b.x, cz: b.z, hx, hz, cs, sn } });
     }
-    for (const s of [0, u.len]) box(s - 0.15, s + 0.15, -wall - THICK, wall + THICK, u.y - 0.02, u.y + 1.05, true);
   }
   // The abutments of the road and rail bridges over a street (js/terrain.js OVERPASSES, which lays the street's corridor
   // under a road's deck at its level): a concrete block each side, from the verge out over the grid cell the terrain was lowered in,
@@ -1050,6 +1044,25 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   const meshes = await mergeCollections(collector, { mergeCell });
   return { meshes, colliders, carveStrips, raised, stats: { roads: roadSegments.length, bridgeSegments: bridgeSlabs.length, bridgePiers, bridgeParapets,
     clippedPedestrianPieces, clippedSidewalkPieces, curbRuns, sidewalkSlabs, busMarkings, crosswalkBars, roundedCorners } };
+}
+
+// The underpass's steel and lamps (lit day and night: it is dark in there)
+const UNDERPASS_MATS = {
+  steel: new THREE.MeshStandardNodeMaterial({ color: 0x5b6166, roughness: 0.5, metalness: 0.55 }),
+  lamp: new THREE.MeshStandardNodeMaterial({ color: 0xfff3dc, emissive: 0xffe2b0, emissiveIntensity: 2.2, roughness: 0.6 })
+};
+/** On the lid of an underpass? */
+const overLid = (p) => (TOWN_DATA.underpasses || []).some((u) => onLid(u, p.x, p.z));
+/** Does a way or the track pass over the edge of the lid at (x, z)? No railing there */
+function crossesLid(x, z) {
+  const near = (pts, reach) => {
+    for (let i = 2; i < pts.length; i += 2) {
+      const ax = pts[i - 2], az = pts[i - 1], dx = pts[i] - ax, dz = pts[i + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < reach) return true;
+    }
+    return false;
+  };
+  return TOWN_DATA.roads.some((r) => r.bridge && near(r.pts, r.width / 2 + 0.6)) || (TOWN_DATA.railways || []).some((r) => near(r.pts, 2.2));
 }
 
 // The boxes along the given closed rings, pieces of <= 4 m, tops on the bank and feet under the water line
@@ -1349,7 +1362,7 @@ async function buildMappedCityGrid(scene) {
     tlmSingle++;
   }
   for (const [x, z, height, evergreen] of TLM_TREES?.shrubs || []) {
-    if (!clearSite(x, z, 0.4)) continue;
+    if (!clearSite(x, z, 0.4) || inCleared(x, z)) continue;
     // (evergreen scrub: a young conifer; else the multi-stemmed shrub)
     const species = evergreen ? conifer(x, z, tlmHash(x, z, 23), 0) : TREE.shrub, r = tlmHash(x, z, 14);
     const scale = evergreen ? Math.max(0.08, Math.min(0.35, (height || 2.5) / TREE_HEIGHT[species])) : Math.max(0.5, Math.min(1.4, (height || 2.5) / TREE_HEIGHT[species]));
