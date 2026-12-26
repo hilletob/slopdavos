@@ -11,6 +11,7 @@ import { DAVOS_DATA } from './davos-geodata.js';
 import { bayRoads } from './bus-bays.js';
 import { signpostObstacles, signpostSpot } from './signpost-sites.js';
 import { TLM_TREES } from './tlm-trees-data.js';
+import { clearable } from './course-clear.js';
 import { worldReady } from './world-ready.js';
 
 // The signposted winter hiking trails of Davos (Winterwanderwege: the Landwasser Winterwanderweg over the meadows of
@@ -227,7 +228,7 @@ function markerMesh(geometry, material, sites, name, sink) {
   sites.forEach((s, i) => mesh.setMatrixAt(i, m.compose(p.set(s.x, groundHeight(s.x, s.z) - sink, s.z), q.setFromAxisAngle(up, s.yaw), one)));
   mesh.name = name;
   mesh.castShadow = mesh.receiveShadow = true;
-  return mesh;
+  return clearable(mesh, sites);
 }
 
 export function buildWinterHikes(scene) {

@@ -286,6 +286,10 @@ const signals = [];
 const fountains = [];
 const tramStops = [];
 const stations = []; // railway stations and halts (the RhB's, and the funiculars')
+// (points of a line put where the groomer has room: past the timber wall of the snow store in the Flüela valley,
+// js/flueela-stores.js, the map's line runs 2 m from it, swisstopo's aerial has the lane further south)
+const LOIPE_MOVED = { 1353768515: [[2861.2, -1425.9, -1423.6], [2877.5, -1426.8, -1423.8], [2922.1, -1425.2, -1423.2]] };
+const loipeAt = (id, pts) => { for (const [x, z, to] of LOIPE_MOVED[id] || []) for (let i = 0; i < pts.length; i += 2) if (Math.hypot(pts[i] - x, pts[i + 1] - z) < 0.3) pts[i + 1] = to; return pts; };
 const loipen = []; // cross-country ski trails, drawn in winter (js/loipen.js)
 let trees = [];
 // Sidewalks mapped as bridge ways of their own (footway=sidewalk) beside a street that is not one: a brook culverted
@@ -348,7 +352,7 @@ for (const e of osm.elements) {
   const layer = culvert ? 0 : num(t.layer) ?? (bridge ? 1 : tunnel ? -1 : 0);
   // Cross-country ski trails (OSM piste:type=nordic; often on a track or path that is also a road record below)
   if (t['piste:type'] === 'nordic') {
-    loipen.push({ id: `w${e.id}`, pts: flat(rdp(pts, 1)), grooming: t['piste:grooming'] || 'classic+skating', difficulty: t['piste:difficulty'] || '', name: t['piste:name'] || t.name || '' });
+    loipen.push({ id: `w${e.id}`, pts: loipeAt(e.id, flat(rdp(pts, 1))), grooming: t['piste:grooming'] || 'classic+skating', difficulty: t['piste:difficulty'] || '', name: t['piste:name'] || t.name || '' });
     if (!t.highway) continue;
   }
   if (t.railway && RAIL.test(t.railway)) {

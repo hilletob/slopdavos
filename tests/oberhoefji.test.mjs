@@ -326,7 +326,9 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most sev
     QUALITY.simpleMaterials = was;
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name.replace('Oberhoefji ', '')).sort();
-    assert.ok(names.length <= 7 && ['roof', 'trim', 'walls'].every((n) => names.includes(n)) && names.every((n) => ['brown', 'glass', 'roof', 'slate', 'tiles', 'trim', 'walls'].includes(n)), names.join());
+    // (the five stores' boards: a decal on the desktop only, js/flueela-stores.js)
+    assert.ok(names.length <= 7 && ['roof', 'trim', 'walls'].every((n) => names.includes(n)) && names.every((n) => ['brown', 'decal', 'glass', 'roof', 'slate', 'tiles', 'trim', 'walls'].includes(n)), names.join());
+    assert.equal(names.includes('decal'), !simple);
     let tris = 0;
     for (const m of group.children) {
       const M = m.material;
@@ -349,7 +351,9 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most sev
     assert.ok(tris <= 18000, `${tris} triangles`);
     // (the walls stand on the registered outlines: colliders only for what OpenStreetMap does not have, one along each of
     // its outline's walls)
-    const own = HOUSES.filter((h) => !h.id);
+    // (and the two stretches of the snow store's timber wall: js/flueela-stores.js)
+    const own = HOUSES.filter((h) => !h.id), wall = colliders.splice(-2);
+    assert.ok(wall.every((c) => c.obb.cz < -1428 && c.obb.cz > -1440 && c.maxY > c.minY + 2.5));
     assert.equal(colliders.length, own.reduce((n, h) => n + outlineRings(h).reduce((k, r) => k + outwardRing(r).filter((a, i, R) => Math.hypot(R[(i + 1) % R.length][0] - a[0], R[(i + 1) % R.length][1] - a[1]) >= 0.2).length, 0), 0));
     for (const c of colliders) {
       assert.ok(Number.isFinite(c.minY) && c.maxY > c.minY + 2 && c.obb, 'a collider of some height');

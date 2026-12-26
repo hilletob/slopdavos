@@ -41,7 +41,7 @@ export const MISSION_NAMES = [
   {"id":"mushroom-hunt","board":"mushroom-hunt-2","de":"Pilze im Dischmawald","en":"Mushrooms in the Dischma forest","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"derby-crane","board":"derby-crane-1","de":"Kranführer beim Hotel Derby","en":"Crane driver at the Hotel Derby","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"snow-haul","board":"snow-haul-1","de":"Schnee abführen an den Davosersee","en":"Carting the snow to the Davosersee","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
-  {"id":"davos-nordic","board":"davos-nordic-1","de":"Davos Nordic: 4,3-km-Rennen","en":"Davos Nordic: 4.3 km race","unit":{"de":["Weltcup-Punkte","Weltcup-Punkte"],"en":["WC pts","WC pts"]}},
+  {"id":"davos-nordic","board":"davos-nordic-2","de":"Davos Nordic: Skating-Sprint","en":"Davos Nordic: skating sprint","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"minigolf-waldhaus","board":"minigolf-waldhaus-1","de":"Minigolf beim Hotel Waldhuus","en":"Minigolf at the Hotel Waldhuus","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"ice-minigolf","board":"ice-minigolf-1","de":"Eis-Minigolf auf dem Arkadenplatz","en":"Ice minigolf on the Arkadenplatz","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"darts-bar","board":"darts-bar-1","de":"Darts im The Green Wildman","en":"Darts at The Green Wildman","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},

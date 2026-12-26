@@ -62,7 +62,7 @@ test('the steps\' titles made as their modules load say themselves in both langu
   says(step('pizza-heaven', 'deliver-seehof'), 'Deliver to Hotel Seehof', 'Lieferung an Hotel Seehof');
   // (a title without a number made at load is a pair)
   assert.equal(t(steps.find(([id, o]) => id === 'raclette-kaech' && o.id === 'serve')[1].title), 'Ein Abend an der Theke');
-  says(step('davos-nordic', 'split1'), 'Split 1 at 1.1 km', 'Zwischenzeit 1 bei 1.1 km');
+  assert.equal(t(steps.find(([id, o]) => id === 'davos-nordic' && o.id === 'semi')[1].title), 'Halbfinal');
   says(step('rhb-driver', 'stop1'), 'Stop at Davos Dorf', 'Bei Davos Dorf anhalten');
   says(step('golf', 'hole-14'), 'Hole 14 · Par 3', 'Loch 14 · Par 3');
   says(step('minigolf-waldhaus', 'hole1'), 'Hole 1: The hill (par 2)', 'Loch 1: Der Hügel (Par 2)');
@@ -73,9 +73,6 @@ test('the steps\' titles made as their modules load say themselves in both langu
   says(step('hockey-penalty', 'period3'), 'Period 3 of 3', '3. Drittel von 3');
   says(step('ski-slalom', 'gates'), 'Through the 24 gates', 'Durch alle 24 Tore');
   says(step('big-air', 'jump2'), 'Jump 2 of 3', 'Sprung 2 von 3');
-  // the bib beside the cross-country race's clock
-  const { SPORT_TEXT, XC_PLAYER_BIB } = await import('../js/missions-data-sport.js');
-  says(SPORT_TEXT.bib(), `Bib ${XC_PLAYER_BIB}`, `Startnummer ${XC_PLAYER_BIB}`);
 });
 
 test('language switch updates document language, controls and saved preference', () => {
@@ -499,11 +496,9 @@ test('the end panels: failed and aborted, the score units and the summaries come
   {
     const { scoreText } = await import('../js/missions-data.js');
     const { HOCKEY_PENALTY_MISSION: match } = await import('../js/missions-data-ice.js');
-    const { DAVOS_NORDIC_MISSION: nordic } = await import('../js/missions-data-sport.js');
     const { POND_MISSION: pond } = await import('../js/missions-data-outdoor.js');
     says(scoreText(match, 3), '3 goals ahead', '3 Tore Vorsprung');
     says(scoreText(match, 1), '1 goals ahead', '1 Tor Vorsprung');
-    says(scoreText(nordic, 80), '80 WC pts', '80 Weltcup-Punkte');
     says(scoreText({}, 450.4), '450 pts', '450 Pkt.');
     const { fullLimitText, bestText } = await import('../js/missions-progress.js');
     says(bestText('score', scoreText(pond, 4)), 'Best score 4 goals ahead', 'Bestwert 4 Tore Vorsprung');
@@ -803,17 +798,10 @@ test('the fun, bar, sport and golf missions translate their HUDs, key bars and r
   says(FUN_TEXT.cab([FUN_TEXT.doorsOpen(12), FUN_TEXT.score(90)]), 'Doors open · 12 s · Score 90', 'Türen offen · 12 s · Punkte 90');
   says(FUN_TEXT.cab(['Doors closed: depart', FUN_TEXT.score(-15)]), 'Doors closed: depart · Score -15', 'Türen zu: abfahren · Punkte -15');
   says(FUN_TEXT.now('3:12'), 'now 3:12', 'jetzt 3:12');
-  const { DAVOS_NORDIC_MISSION: xc, SPORT_TEXT } = sport, nordic = (id) => xc.objectives.find((o) => o.id === id);
-  const race = (over) => ({ race: { ...xc.createState().race, ...over } });
-  says(nordic('split1').check({ speed: 12 / 3.6 }, race({ s: 0 })).text, '0 m of 4.3 km · Split 1 in 1.1 km · 12 km/h', '0 m von 4.3 km · Zwischenzeit 1 in 1.1 km · 12 km/h');
-  says(nordic('finish').check({ speed: 22 / 3.6 }, race({ s: 1200, splits: [{ s: 1100, t: 300, place: 3, gap: 4.2 }] })).text, '1.2 km of 4.3 km · Finish in 3.1 km · 22 km/h · last split 3rd +4.2 s', '1.2 km von 4.3 km · Ziel in 3.1 km · 22 km/h · letzte Zwischenzeit 3. +4.2 s');
-  says(nordic('gun').check({}, race({ started: false, countdown: 2.4 })).text, 'Start in 3 …', 'Los in 3 …');
-  says(SPORT_TEXT.startIn(3), 'Start in 3', 'Los in 3');
-  says(SPORT_TEXT.placeOf(3, 8), '3rd of 8', '3. von 8');
-  says(SPORT_TEXT.finished(2), '2nd place', '2. Platz');
-  says(SPORT_TEXT.place(11), '11th', '11.');
-  says(SPORT_TEXT.split(2, '6:12.4 · +3.1 s'), 'Split 2 · 6:12.4 · +3.1 s', 'Zwischenzeit 2 · 6:12.4 · +3.1 s');
-  says(SPORT_TEXT.splitArch(3), 'SPLIT 3', 'ZWISCHENZEIT 3');
+  const { SPORT_TEXT } = sport, { NORDIC_TEXT } = await import('../js/missions-data-nordic.js');
+  says(NORDIC_TEXT.finish({ place: 2, t: 142.34 }), 'Place 2 · 2:22.3', 'Rang 2 · 2:22.3');
+  says(NORDIC_TEXT.lap({ place: 3 }), 'Last lap · place 3', 'Letzte Runde · Rang 3');
+  says(NORDIC_TEXT.verdict({ round: 'semi', place: 3, through: true, lucky: true }), 'Through as a lucky loser', 'Weiter als Lucky Loser');
   says(SPORT_TEXT.strokes(4), '4 strokes', '4 Schläge');
   says(sport.strokeName(9, 2), '9 strokes', '9 Schläge');
   const field = (num, mult) => { const c = sport.fieldCentre(num, mult); return sport.scoreDart(c.x, c.y); };

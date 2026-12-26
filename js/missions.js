@@ -74,6 +74,7 @@ import { SHUTTLE_FEATURES } from './missions-shuttle.js';
 import { SPENGLER_FEATURES } from './missions-spengler.js';
 import { DRONES_FEATURES } from './missions-drones.js';
 import { SCHWINGET_FEATURES } from './missions-schwinget.js';
+import { NORDIC_FEATURES } from './missions-nordic.js';
 import { TDS_FEATURES } from './missions-tourdesuisse.js';
 import { AVALANCHEUR_FEATURES } from './missions-avalancheur.js';
 import { HELIBLAST_FEATURES } from './missions-heliblast.js';
@@ -1273,7 +1274,7 @@ Object.assign(FEATURES, WORK_FEATURES);
 Object.assign(FEATURES, ALPENROSEN_FEATURES); // the Alpenrosen below the Strelaberg (js/missions-alpenrosen.js)
 Object.assign(FEATURES, SNOWWORK_FEATURES); // the snow shovel and the rotary blower (js/missions-snowwork.js)
 Object.assign(FEATURES, MOWING_FEATURES, REFUSE_FEATURES); // the lawn in the Kurpark (js/missions-mowing.js), the refuse round (js/missions-refuse.js)
-// Davos Nordic's skis and race, minigolf, darts, the skate bowl (js/missions-sport.js)
+// minigolf, darts, the skate bowl (js/missions-sport.js)
 Object.assign(FEATURES, SPORT_FEATURES);
 // the waxing bench at Hofmänner, the marshal on the Jakobshorn car park (js/missions-resort.js)
 Object.assign(FEATURES, RESORT_FEATURES);
@@ -1312,6 +1313,7 @@ Object.assign(FEATURES, HELIPORT_FEATURES); // the marshaller on the Lago helipo
 Object.assign(FEATURES, SPENGLER_FEATURES); // the shift in the Spengler Cup's tent (js/missions-spengler.js)
 Object.assign(FEATURES, DRONES_FEATURES); // the drone show over the Seehofseeli on 1 August (js/missions-drones.js)
 Object.assign(FEATURES, SCHWINGET_FEATURES); // the Sertig Schwinget: two men in breeches of drill (js/missions-schwinget.js)
+Object.assign(FEATURES, NORDIC_FEATURES); // the skating sprint at Davos Nordic (js/missions-nordic.js)
 Object.assign(FEATURES, TDS_FEATURES); // the breakaway at the Tour de Suisse (js/missions-tourdesuisse.js)
 Object.assign(FEATURES, AVALANCHEUR_FEATURES); // the Avalancheur below the Salezer Horn (js/missions-avalancheur.js)
 Object.assign(FEATURES, HELIBLAST_FEATURES); // hand charges thrown from the helicopter onto the avalanche slopes (js/missions-heliblast.js)

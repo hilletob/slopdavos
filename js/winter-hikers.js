@@ -5,6 +5,7 @@ import { PERSON_BONES as BONE, buildPersonGeometry, createPersonMaterial, Person
 import { surfaceHeight, groundHeight } from './terrain.js';
 import { winter } from './season.js';
 import { winterTrails, TRAIL_LIFT } from './winter-hikes.js';
+import { CLEARED } from './course-clear.js';
 import { worldReady } from './world-ready.js';
 import { walkersAside } from './ski-avoid.js';
 import { clockJumped } from './winter-sports.js';
@@ -362,7 +363,7 @@ export function buildWinterHikers(scene) {
       const s = st.s0 + rand() * (st.s1 - st.s0);
       const p = trailPoint(st.t, s, tp);
       const d = Math.hypot(p.x - cam.x, p.z - cam.z);
-      if (d < minDistance) continue;
+      if (d < minDistance || CLEARED.test?.(p.x, p.z)) continue;
       // (out of sight: far enough, or behind the camera)
       if (minDistance > 0 && d < 160) {
         sphere.center.set(p.x, groundAt(p.x, p.z) + 1, p.z);
@@ -463,7 +464,7 @@ export function buildWinterHikers(scene) {
       for (const g of groups) {
         if (!g.active) continue;
         const p = trailPoint(g.trail, g.s, tp, g.hint);
-        if (Math.hypot(p.x - cam.x, p.z - cam.z) > RADIUS * 1.15) g.active = false;
+        if (Math.hypot(p.x - cam.x, p.z - cam.z) > RADIUS * 1.15 || CLEARED.test?.(p.x, p.z)) g.active = false; // (or a race is on: js/course-clear.js)
       }
       const want = Math.min(MAX, Math.floor(near.total * PER_METRE * out));
       let count = activeWalkers();

@@ -780,7 +780,7 @@ export function buildCrossCountry(scene) {
     }
   }
 
-  // A race (js/missions-sport.js, Davos Nordic): api.race = { trail (a createSkiNetwork trail), racers: [{ s, v, style,
+  // A race (js/missions-nordic.js, Davos Nordic): api.race = { trail (a createSkiNetwork trail), racers: [{ s, v, style,
   // offset, grade }] } drives the first skiers along the race trail where the mission puts them (their fixed pace is
   // the mission's); the trail traffic is off meanwhile. null: the traffic as ever
   api.race = null;

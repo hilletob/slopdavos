@@ -7,6 +7,22 @@ export const CHANGELOG = [
     date: '2026-12-26',
     models: [
       {
+        id: 'davos-nordic', shots: ['davos-nordic-start', 'davos-nordic-ziel'], fresh: true,
+        title: { de: 'Davos Nordic: der Skating-Sprint', en: 'Davos Nordic: the skating sprint' },
+        text: {
+          de: 'Statt des langen Rennens gibt es jetzt den Sprint auf der offiziellen Strecke in der Bünda: zwei Runden, je sechs am Start, Viertelfinal, Halbfinal und Final. Es zählen die Reaktion beim Startschuss, der Windschatten, die Linie in den Kurven und die Kraft für die Zielgerade.',
+          en: 'The long race has given way to the sprint on the official course at the Bünda: two laps, six at the start, quarter-final, semi-final and final. What counts is the reaction to the gun, the slipstream, the line through the bends and the strength left for the finishing straight.'
+        }
+      },
+      {
+        id: 'flueela-lager', shots: ['flueela-lager-haus'],
+        title: { de: 'Die Betonlager und der Weiler am Flüela', en: 'The concrete stores and the hamlet in the Flüela valley' },
+        text: {
+          de: 'An der Loipe ins Flüelatal standen fünf erfundene Ställe. Nach einem Film sind es jetzt die langen Lager aus rohem Beton mit Flachdach, Toren und Rampe, davor die Holzwand des Schneelagers. Auch das Wohnhaus, der Stall und die Scheune weiter oben sind dem Film angepasst.',
+          en: 'Five invented barns stood beside the trail into the Flüela valley. After a film they are now the long stores of raw concrete with their flat roofs, gates and ledge, and the timber wall of the snow store before them. The house, the stable and the barn further up follow the film too.'
+        }
+      },
+      {
         id: 'loipe-dischma', shots: ['loipe-dischma-huette'],
         title: { de: 'Die Loipen', en: 'The cross-country trails' },
         text: {

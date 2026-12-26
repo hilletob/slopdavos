@@ -1,5 +1,6 @@
 import * as D from './oberhoefji-data.js';
 import { houseGroup } from './house-group.js';
+import { buildStore, paintStoreBoards, snowWallColliders } from './flueela-stores.js';
 
 export { HOUSES, BURIED } from './oberhoefji-data.js';
 /** The camera spots for a look at the houses */
@@ -26,7 +27,12 @@ export { VIEWS } from './oberhoefji-data.js';
 // where the ground runs straight, the trim's boxes only with the faces that are seen; on the phone every material is one
 // of SIMPLE_SKINS'.
 
-const QUARTER = houseGroup(D, { name: 'Oberhoefji' });
+const QUARTER = houseGroup(D, {
+  name: 'Oberhoefji',
+  hand: { store: (B, house, skin) => { B.decals = skin.decals(); buildStore(B, house, D.wallOut); } },
+  atlas: { cells: D.ATLAS, size: D.ATLAS_SIZE, paint: paintStoreBoards, lazy: true },
+  barriers: snowWallColliders
+});
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

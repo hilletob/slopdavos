@@ -1,20 +1,12 @@
 // js/missions-data-sport.js
-// The sport missions (js/missions-data.js lists them in MISSIONS; js/missions-sport.js has their runtime): the Davos
-// Nordic cross-country race on the World Cup trails from the Bünda into the Flüelatal, minigolf at the Hotel Waldhuus,
-// darts in the Irish pub The Green Wildman and a 60 s run in the Schüssla, the skate bowl in the Färich. Their
-// definitions and all the pure game logic — the cross-country skier's strokes on the slope, the race field's fixed
-// pace, the minigolf ball on its felt between the boards, the dartboard's fields and 301 double-out, the skateboarder in
+// The sport missions (js/missions-data.js lists them in MISSIONS; js/missions-sport.js has their runtime): minigolf at the
+// Hotel Waldhuus, darts in the Irish pub The Green Wildman and a 60 s run in the Schüssla, the skate bowl in the Färich. Their
+// definitions and all the pure game logic — the minigolf ball on its felt between the boards, the dartboard's fields and 301 double-out, the skateboarder in
 // the bowl (transitions, airs over the coping, grinds) and the tricks' points. No three.js and no DOM in here
 // (tests/missions-sport.test.mjs plays them on plain objects).
 // (no import from js/missions-data.js: it imports this module, the cycle would hand us its consts uninitialised)
 //
 // The places (docs/missions-locations.json):
-//  - Davos Nordic: the Coop FIS Cross-Country World Cup (mid December, Ski Club Davos) has its stadium on the Bünda in
-//    Davos Dorf and races on the "Flüelaloipen" into the Flüelatal (~5 km course, the steep "Cologna-Stutz"). The race
-//    here: 4.3 km on the OSM Loipen (DAVOS_DATA.loipen) from the Bünda along the City-Trail into the Flüelatal, out on
-//    the south side to its far loop, back on the north side and down the City-Trail to the finish — baked below with
-//    its height profile (tools: the Loipen joined into a graph, the loop found by shortest paths; the terrain sampled
-//    every 20 m), so that the race field's times are fixed and testable.
 //  - Minigolf Hotel Waldhuus (OSM n12164199579, Mattastrasse 58, leisure=miniature_golf): six procedural lanes.
 //  - The Green Wildman (OSM n12919367405, amenity=pub, Irish, Promenade 119): no source says it has a dartboard; an
 //    Irish pub is the plausible place for one (noted in docs/missions-locations.json).
@@ -28,12 +20,6 @@ const G = 9.81;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrapPi = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU; return a; };
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} km` : `${Math.round(m)} m`);
-const fmtTime = (ms) => {
-  const t = Math.max(0, ms || 0);
-  const m = Math.floor(t / 60000), s = Math.floor((t % 60000) / 1000), d = Math.floor((t % 1000) / 100);
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
-};
-const fmtGap = (s) => `${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(1)} s`;
 /** A small seeded random generator (mulberry32) */
 export function seededRandom(seed = 1) {
   let a = seed >>> 0;
@@ -45,7 +31,6 @@ export function seededRandom(seed = 1) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const ordinal = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
 function walkTo(spot, title, label, to) {
   return {
     id: 'enter',
@@ -58,21 +43,8 @@ function walkTo(spot, title, label, to) {
 }
 
 // =====================================================================================================================
-// 1. Davos Nordic: the race course
+// 1. Lines, and a skier on cross-country skis (js/ski-theft.js; the sprint at Davos Nordic: js/missions-data-nordic.js)
 // =====================================================================================================================
-// The course (world frame, x = E − 2782500, z = 1185500 − N): start and finish on the City-Trail beside the Bünda
-// (Fussballfeld Bünda, the World Cup stadium's meadow), out along the City-Trail (w854855704, w1353008599, w1353008601)
-// to the Färich, the Flüela trails' south side (w1191840997, w760027654, w760027653, w611657310, w1191841002,
-// w1254994222/-223) to the far loop at the Tschuggen, back on their north side (w712976783, w606814563, w960705454,
-// w1254994216, w1532751292, w712976160) to the junction above the Färich, down w1254088836 onto the City-Trail and back
-// to the stadium.
-export const XC_ROUTE = [1056.5, -1276.7, 1055.5, -1312, 1133.6, -1411.7, 1171.7, -1447.4, 1199, -1469.8, 1246.6, -1498.3, 1275.8, -1526.1, 1308.9, -1552.5, 1364.1, -1584.8, 1451.9, -1618.4, 1485.5, -1628.9, 1624.7, -1659.1, 1680.4, -1659.6, 1715.8, -1665.6, 1728.5, -1710.3, 1740.9, -1725, 1766.2, -1732.3, 1821.8, -1716.5, 1891.6, -1704, 1984.6, -1692.3, 2019.1, -1700.7, 2030.2, -1728.5, 2072.4, -1717.9, 2140, -1705.4, 2164.7, -1697.7, 2229.5, -1657.9, 2240.1, -1646.8, 2257.7, -1613.6, 2274.1, -1608.6, 2269.9, -1627.4, 2268.3, -1657.1, 2311.6, -1654.9, 2341, -1656.1, 2375.2, -1649.8, 2410.4, -1636.3, 2444.1, -1616.8, 2502.9, -1572, 2523.4, -1560.6, 2588.1, -1538.8, 2602.2, -1529.6, 2624.6, -1505, 2658.3, -1489.2, 2663.9, -1476, 2680.3, -1450.1, 2702, -1448.7, 2720.8, -1443.8, 2745.4, -1429.3, 2772.3, -1406.1, 2786.6, -1398.9, 2801.7, -1397.7, 2821.4, -1408.6, 2839.5, -1421.4, 2853.9, -1415.6, 2856.9, -1393, 2837.7, -1383.1, 2816.1, -1366.9, 2794.7, -1359.3, 2781.4, -1357.3, 2722.8, -1364.3, 2704.8, -1362.5, 2685.1, -1363.6, 2636.8, -1386.8, 2568.9, -1400.3, 2535.8, -1400.8, 2507.2, -1407.2, 2481, -1438.2, 2419.6, -1474.6, 2393.6, -1487.5, 2360.6, -1494.2, 2337.9, -1505.8, 2293.6, -1517.1, 2263.4, -1519.6, 2216.5, -1540, 2157.5, -1558.7, 2141.7, -1560.3, 2074.1, -1587.9, 2033.1, -1615.2, 1971, -1624.1, 1933.6, -1652.9, 1913, -1651.9, 1885.2, -1630.8, 1855.3, -1615.4, 1821.8, -1611.6, 1699.9, -1633.1, 1661.5, -1622.5, 1612.5, -1614, 1575.4, -1630.8, 1555.8, -1637.3, 1535.6, -1640.2, 1485.5, -1628.9, 1451.9, -1618.4, 1364.1, -1584.8, 1308.9, -1552.5, 1275.8, -1526.1, 1246.6, -1498.3, 1199, -1469.8, 1171.7, -1447.4, 1133.6, -1411.7, 1055.5, -1312, 1056.5, -1276.7];
-// The terrain's height (m over the frame's datum, js/terrain.js groundHeight) every XC_PROFILE_STEP m along the course
-// (the climb to the Flüelatal's loop is the steep bit: ~30 % for 40 m, our "Cologna-Stutz")
-export const XC_PROFILE_STEP = 20;
-export const XC_PROFILE = [-4.7, -4.2, -3, -2.4, -2.3, -2.3, -2, -1.7, -1.5, -0.9, -0.4, 0.2, 0.8, 1.4, 2.4, 2.9, 3.3, 4, 4.7, 4.8, 5.7, 6, 6.4, 6.7, 7.1, 7.5, 7.3, 7.9, 8.2, 8.1, 8.5, 8.7, 9.4, 9.8, 10.2, 10.8, 11.6, 12.5, 13, 14.4, 15.7, 16.9, 16.9, 16.2, 15.4, 15.3, 16.6, 16.6, 16.9, 17.9, 17.8, 18.5, 19.1, 19.7, 20.5, 21.6, 21.5, 22.2, 22.5, 21.5, 22.4, 22.9, 23.4, 24.1, 24.3, 26.1, 27.4, 27.5, 27.9, 28.5, 29.3, 29.8, 33.2, 33.9, 35.5, 41.2, 47.2, 50.1, 52.2, 53.5, 54.7, 55.9, 56.3, 57.6, 58.7, 58.4, 59, 59.8, 60.1, 61, 62.3, 63.2, 64.8, 67.8, 70.9, 70.4, 70.9, 72.1, 72.3, 72.4, 69.4, 69.5, 70, 70.3, 70.2, 68.6, 68.2, 67, 68.3, 70.2, 70.5, 70.1, 70.5, 69.8, 72.8, 75.1, 75.9, 76, 75.5, 74.3, 73.6, 73.2, 70.5, 66.8, 65.7, 67.4, 65.8, 66.8, 66.9, 66.5, 66.4, 67.3, 66.7, 66.1, 66, 66.3, 67.1, 68.5, 69.4, 69.2, 69.1, 68.8, 67.8, 67.2, 66.1, 64.1, 62.8, 62, 61.4, 60.6, 60.3, 58.1, 54.8, 52.2, 48.6, 45.5, 43, 40.3, 38.9, 38.1, 36.6, 35.3, 33.6, 32.2, 31.2, 30.7, 30.1, 28.9, 28.6, 26.8, 26.3, 24.1, 20.6, 18.8, 17.3, 16.6, 19.8, 20.9, 20, 17.5, 13.2, 10.1, 9.4, 8.9, 8.5, 8.2, 8, 7.7, 7.5, 7.5, 7.1, 6.9, 6.3, 6.1, 5.9, 4.8, 4.7, 4, 3.4, 3.5, 2.5, 1.4, 1, 0.3, -0.3, -0.9, -1.4, -1.7, -2, -2.3, -2.3, -2.2, -3, -3.4, -4.7, -4.7];
-export const XC_ROUTE_IDS = ['w854855704', 'w1353008599', 'w1353008601', 'w959828050', 'w1191840997', 'w760027654', 'w760027653', 'w611657310', 'w1254994225', 'w1191841002', 'w1254994222', 'w1254994223', 'w712976783', 'w606814563', 'w960705454', 'w1254994216', 'w1532751292', 'w712976160', 'w1254088836'];
-
 /** A polyline [x0, z0, x1, z1, ...] with its cumulative lengths: { pts, cum, length } */
 export function makeLine(pts) {
   const n = pts.length / 2;
@@ -80,8 +52,6 @@ export function makeLine(pts) {
   for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
   return { pts, cum, length: cum[n - 1] };
 }
-export const XC_LINE = makeLine(XC_ROUTE);
-export const XC_LENGTH = XC_LINE.length;
 
 /** The point at arc length s (clamped) with the unit direction there: { x, z, dx, dz, i (the segment) } */
 export function linePoint(line, s, out = {}) {
@@ -96,8 +66,7 @@ export function linePoint(line, s, out = {}) {
   return out;
 }
 
-/** The nearest point of the line to (x, z) among the segments that overlap [s0, s1] (the course runs out and back on
- *  the same trail near the stadium: only a window round the skier's last position counts): { s, d } */
+/** The nearest point of the line to (x, z) among the segments that overlap [s0, s1]: { s, d } */
 export function projectOnLine(line, x, z, s0 = 0, s1 = Infinity) {
   const c = line.cum, p = line.pts;
   let best = { s: clamp(s0, 0, line.length), d: Infinity };
@@ -112,276 +81,8 @@ export function projectOnLine(line, x, z, s0 = 0, s1 = Infinity) {
   return best;
 }
 
-/** The course's height (terrain) at s, from the baked profile */
-export function xcHeight(s, profile = XC_PROFILE, step = XC_PROFILE_STEP) {
-  const f = clamp(s / step, 0, profile.length - 1);
-  const i = Math.min(profile.length - 2, Math.floor(f));
-  return profile[i] + (profile[i + 1] - profile[i]) * (f - i);
-}
-/** The grade (rise per metre in the race's direction) at s, averaged over ±20 m, at most ±0.32 */
-export const xcGrade = (s, profile = XC_PROFILE, step = XC_PROFILE_STEP) => clamp((xcHeight(s + 20, profile, step) - xcHeight(s - 20, profile, step)) / 40, -0.32, 0.32);
-
-// --- The skier -------------------------------------------------------------------------------------------------------
-// Strokes in a rhythm as on the speed-skating track (js/missions-data-ice.js stepSkater): while forward is held a stroke
-// comes by itself every `period` s (diagonal stride or a V2 skate push); the kick key (Space / "Kick") late in the rhythm
-// — the needle past `window` — makes it a power stroke at once, too early a stumble (no stroke, the rhythm starts over).
-// A stroke adds less the faster the skier goes (1 − v/vRef). Double poling (Q held / "Double pole"): stronger strokes on
-// the flat, weak ones uphill. The slope pulls (g · grade) both ways; snow friction and air drag (a tuck downhill when
-// forward is let go: less drag); a crawl uphill (herringbone) never stops a skier who keeps going. Off the groomed trail
-// the deep snow brakes.
-export const XC_PARAMS = {
-  classic: { label: 'Classic', period: 0.85, push: 0.6, power: 1.0, window: 0.8, vRef: 10, mu: 0.034, drag: 0.0045, tuckDrag: 0.0026, pole: { flat: 1.22, hill: 0.55 }, turn: 1.7, maxSpeed: 15, crawl: 1.3, brake: 4, offTrack: 3.2 },
-  skate: { label: 'Skating', period: 0.8, push: 0.65, power: 0.97, window: 0.8, vRef: 11.5, mu: 0.034, drag: 0.0045, tuckDrag: 0.0026, pole: { flat: 1.06, hill: 0.55 }, turn: 1.9, maxSpeed: 15, crawl: 1.4, brake: 4, offTrack: 3.2 }
-};
-export const XC_FLAT = 0.03; // |grade| under this counts as flat (double poling's best)
-
 export function createXcSkier(heading = 0) {
   return { speed: 0, heading, t: 0, side: 1, strokes: 0, power: 0, stumbles: 0, last: null, lastAge: 99, omega: 0, tech: 'stride', tuck: false, poling: false };
-}
-const xcPeriod = (sk, P) => P.period * (0.6 + 0.4 * Math.min(1, sk.speed / 5));
-/** The rhythm needle 0..1 (1: the next stroke is due) */
-export const xcNeedle = (sk, P) => clamp(sk.t / xcPeriod(sk, P), 0, 1);
-
-/** The gain factor of double poling on this grade */
-export const poleFactor = (P, grade) => (Math.abs(grade) < XC_FLAT ? P.pole.flat : grade > XC_FLAT ? P.pole.hill : 1);
-
-/**
- * One step of the skier. `input`: { forward 0-1, back 0-1, steer -1..1 (positive: left), push (the key went down this
- * frame), pole (double poling held) }; `grade` the slope ahead (rise per metre). Returns the stroke ('normal' |
- * 'power') or null; sk.last says 'early' after a stumble.
- */
-export function stepXc(sk, input, dt, P, { grade = 0, offTrack = false } = {}) {
-  sk.t += dt;
-  sk.lastAge += dt;
-  const period = xcPeriod(sk, P);
-  const fwd = input.forward || 0;
-  let stroke = null;
-  if (input.push) {
-    if (sk.t / period >= P.window) stroke = 'power';
-    else { sk.stumbles++; sk.t = 0; sk.last = 'early'; sk.lastAge = 0; }
-  }
-  if (!stroke && fwd > 0.2 && sk.t >= period) stroke = 'normal';
-  sk.poling = !!input.pole;
-  if (stroke) {
-    let k = stroke === 'power' ? P.power : P.push * Math.min(1, 0.4 + fwd * 0.6);
-    if (sk.poling) k *= poleFactor(P, grade);
-    sk.speed += k * Math.max(0.1, 1 - sk.speed / P.vRef);
-    sk.t = 0;
-    sk.side = -sk.side;
-    sk.strokes++;
-    if (stroke === 'power') sk.power++;
-    sk.last = stroke;
-    sk.lastAge = 0;
-  }
-  sk.tuck = fwd < 0.2 && !sk.poling && grade < -0.02 && sk.speed > 3;
-  const drag = (sk.tuck ? P.tuckDrag : P.drag) * sk.speed * sk.speed;
-  const resist = (sk.speed > 0.05 ? P.mu * G : 0) + drag + (input.back || 0) * P.brake + (offTrack ? P.offTrack : 0);
-  const before = sk.speed;
-  sk.speed += (-G * grade - resist) * dt;
-  // (the herringbone: a skier who keeps going never stalls on the climb, it walks up at a crawl)
-  if (fwd > 0.2 && grade > 0 && sk.speed < P.crawl) sk.speed = Math.max(sk.speed, Math.min(P.crawl, before + 1.5 * dt));
-  sk.speed = clamp(sk.speed, 0, P.maxSpeed);
-  const steer = clamp(input.steer || 0, -1, 1);
-  const omega = sk.speed < 1 ? steer * 1.5 : steer * Math.min(P.turn, 4.5 / sk.speed);
-  sk.omega = omega;
-  sk.heading = wrapPi(sk.heading + omega * dt);
-  sk.tech = sk.tuck ? 'tuck' : sk.poling ? 'double-pole' : P === XC_PARAMS.classic ? 'diagonal' : 'v2';
-  return stroke;
-}
-
-// --- The race field --------------------------------------------------------------------------------------------------
-// Seven rivals with a fixed pace each (m/s on the flat, per technique), slower uphill and faster downhill the same way
-// for all (aiSpeed); their times along the course are worked out up front. Fictional names: the field of a regional
-// FIS race on the World Cup trails.
-export const XC_FIELD = [
-  { bib: 1, name: 'L. Brunner', nation: 'SUI', skate: 6.56, classic: 6.16 },
-  { bib: 2, name: 'E. Halvorsen', nation: 'NOR', skate: 6.42, classic: 6.02 },
-  { bib: 3, name: 'M. Rinaldi', nation: 'ITA', skate: 6.23, classic: 5.83 },
-  { bib: 4, name: 'K. Lindqvist', nation: 'SWE', skate: 5.98, classic: 5.61 },
-  { bib: 5, name: 'J. Moreau', nation: 'FRA', skate: 5.75, classic: 5.37 },
-  { bib: 6, name: 'T. Huber', nation: 'AUT', skate: 5.39, classic: 5.07 },
-  { bib: 7, name: 'S. Caflisch', nation: 'SUI', skate: 4.92, classic: 4.64 }
-];
-export const XC_PLAYER_BIB = 8;
-export const WC_POINTS = [100, 80, 60, 50, 45, 40, 36, 32];
-
-/** A racer's speed on a grade, from its pace on the flat */
-export const aiSpeed = (base, grade) => (grade >= 0 ? Math.max(1.3, base * (1 - 4.2 * grade)) : Math.min(13, base * (1 + 5 * -grade)));
-
-/** A racer's time (s) at every `step` m of the course: Float64Array, [0] = 0 */
-export function racerTimes(base, length = XC_LENGTH, grade = xcGrade, step = 10) {
-  const n = Math.ceil(length / step) + 1;
-  const t = new Float64Array(n);
-  for (let i = 1; i < n; i++) {
-    const s = Math.min(length, i * step), ds = s - Math.min(length, (i - 1) * step);
-    t[i] = t[i - 1] + ds / aiSpeed(base, grade(s - ds / 2));
-  }
-  return { t, step, length, total: t[n - 1] };
-}
-/** Where the racer is at race time `t` (s): metres along the course */
-export function racerAt(tab, t) {
-  const a = tab.t;
-  if (t <= 0) return 0;
-  if (t >= tab.total) return tab.length;
-  let lo = 0, hi = a.length - 1;
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m] <= t) lo = m; else hi = m; }
-  return Math.min(tab.length, (lo + (t - a[lo]) / (a[hi] - a[lo] || 1)) * tab.step);
-}
-/** The racer's time at `s` m */
-export function racerTimeAt(tab, s) {
-  const f = clamp(s / tab.step, 0, tab.t.length - 1);
-  const i = Math.min(tab.t.length - 2, Math.floor(f));
-  return tab.t[i] + (tab.t[i + 1] - tab.t[i]) * (f - i);
-}
-
-/** The field for a technique: [{ ...racer, tab, speed (m/s at the flat) }] */
-const FIELD_LANES = [-1.4, -0.4, 0.6, 1.6, -0.9, 0.1, 1.1]; // m right of the course's line (the start grid's places)
-const FIELD_ROWS = [0, 0, 0, 0, 2.4, 2.4, 2.4]; // m behind the line
-export function createField(style = 'skate') {
-  return XC_FIELD.map((r, i) => ({ ...r, base: r[style], style, offset: FIELD_LANES[i % FIELD_LANES.length], back: FIELD_ROWS[i % FIELD_ROWS.length], tab: racerTimes(r[style]) }));
-}
-
-/** The player's place (1-based) with a time `t` (s) at `s` m, among the field's times there */
-export function placeAt(field, s, t) {
-  let place = 1;
-  for (const r of field) if (racerTimeAt(r.tab, s) < t) place++;
-  return place;
-}
-
-/** The leader's time at `s` among the field and the player (null: the player's not there yet) */
-export const leaderTime = (field, s) => Math.min(...field.map((r) => racerTimeAt(r.tab, s)));
-
-export const XC_SPLITS = [1100, 2200, 3300]; // m: the timing points ("Messpunkte")
-export const XC_COUNTDOWN = 3; // s from the technique's choice to the gun
-const XC_OFF_COURSE = 35; // m off the course: no progress counts
-
-export function createXcState() {
-  return { style: null, field: null, countdown: XC_COUNTDOWN, raceT: 0, started: false, s: 0, prevS: 0, off: 0, splits: [], finishT: null, place: null, results: null, maxSpeed: 0, skier: null };
-}
-
-/** The race's progress from the player at (x, z) after `dt` s: the countdown, the clock, the distance along the course */
-export function updateXcRace(st, x, z, dt) {
-  if (!st.style) return st;
-  if (!st.started) {
-    st.countdown -= dt;
-    if (st.countdown <= 0) { st.started = true; st.raceT = -st.countdown; st.countdown = 0; }
-    return st;
-  }
-  if (st.finishT !== null) return st;
-  st.raceT += dt;
-  const p = projectOnLine(XC_LINE, x, z, st.s - 25, st.s + 60);
-  st.off = p.d;
-  if (p.d < XC_OFF_COURSE && p.s > st.s) {
-    // (the time a split / the finish was crossed, interpolated inside the frame)
-    const from = st.s, to = p.s;
-    for (const mark of XC_SPLITS) {
-      if (from < mark && to >= mark && !st.splits.some((sp) => sp.s === mark)) {
-        const t = st.raceT - dt * (to - mark) / (to - from || 1);
-        st.splits.push({ s: mark, t, place: placeAt(st.field, mark, t), gap: t - leaderTime(st.field, mark) });
-      }
-    }
-    if (to >= XC_LENGTH - 0.5) {
-      st.finishT = st.raceT - dt * (to - XC_LENGTH) / (to - from || 1);
-      st.results = xcResults(st.field, st.finishT);
-      st.place = st.results.findIndex((r) => r.player) + 1;
-    }
-    st.s = Math.min(XC_LENGTH, to);
-  }
-  return st;
-}
-
-/** The final standings: the field and the player by time */
-export function xcResults(field, playerT) {
-  const list = field.map((r) => ({ bib: r.bib, name: r.name, nation: r.nation, t: r.tab.total, player: false }));
-  list.push({ bib: XC_PLAYER_BIB, name: 'You', nation: 'DAV', t: playerT, player: true });
-  return list.sort((a, b) => a.t - b.t);
-}
-export const xcPoints = (place) => (place >= 1 && place <= WC_POINTS.length ? WC_POINTS[place - 1] : 0);
-
-// (the player's place on the grid: the front row, on the right; the race's distance counts from the line all the same)
-const XC_START = (() => { const p = linePoint(XC_LINE, 0.5); return { x: p.x - p.dz * 2.5, z: p.z + p.dx * 2.5, heading: Math.atan2(p.dx, p.dz) }; })();
-// The stadium: the start / finish line at the course's start (the City-Trail beside the Bünda meadow)
-export const XC_STADIUM = (() => { const p = linePoint(XC_LINE, 0); return { x: p.x, z: p.z, heading: Math.atan2(p.dx, p.dz) }; })();
-
-export const DAVOS_NORDIC_MISSION = {
-  id: 'davos-nordic',
-  title: 'Davos Nordic: 4.3 km race',
-  intro: 'Davos Nordic, the World Cup weekend on the Flüela trails: start number 8 on the start line at the Bünda. Choose classic (1) or skating (2), then 4.3 km out to the Flüelatal and back against seven racers at their fixed pace. Hold W and the skis stroke by themselves; press Space (Kick) just as the rhythm bar fills for a power stroke. Hold Q (Double pole) on the flat, let go of W downhill to tuck. A/D steer, S brakes. Split times at 1.1, 2.2 and 3.3 km; World Cup points by your place: a podium earns a medal.',
-  mode: 'person',
-  season: 'winter',
-  time: 'golden',
-  features: ['xcSkis', 'xcRace'],
-  scoreMode: true,
-  scoreUnit: 'WC pts',
-  medals: { gold: 100, silver: 80, bronze: 60 },
-  colour: '#e3262f',
-  icon: 'xcski',
-  finish: 'Across the line in the Bünda stadium: the crowd rings its cowbells.',
-  start: { x: XC_START.x, z: XC_START.z, heading: XC_START.heading },
-  props: [],
-  createState() { return { race: createXcState() }; },
-  update(ctx, state) {
-    if (ctx.mode !== 'person') return;
-    updateXcRace(state.race, ctx.x, ctx.z, ctx.dt || 0);
-    if (state.race.started) state.race.maxSpeed = Math.max(state.race.maxSpeed, ctx.speed || 0);
-  },
-  score: (state) => (state.race.place ? xcPoints(state.race.place) : 0),
-  summary(state) {
-    const r = state.race;
-    const lines = [];
-    if (r.results) lines.push(r.results.map((e, i) => `${i + 1}. ${e.name}${e.player ? '' : ` (${e.nation})`} ${fmtTime(e.t * 1000)}`).join(' · '));
-    if (r.splits.length) {
-      const parts = r.splits.map((sp) => msg('{d}: {t} ({place}, {gap})', '{d}: {t} ({k}., {gap})', { d: fmtDist(sp.s), t: fmtTime(sp.t * 1000), place: ordinal(sp.place), k: sp.place, gap: fmtGap(sp.gap) }));
-      lines.push(msg('{text}', (p, tr) => p.parts.map(tr).join(' · '), { text: parts.join(' · '), parts }));
-    }
-    const sk = r.skier;
-    if (sk) lines.push(msg('{label} · top speed {v} km/h · {a} power strokes of {b}{stumbles}', (q) => `${q.label ? `${q.label} · ` : ''}Höchsttempo ${q.v} km/h · ${q.a} Kraftschritte von ${q.b}${q.n ? ` · ${q.n} Stolperer` : ''}`,
-      { label: XC_PARAMS[r.style]?.label || '', v: ((r.maxSpeed || 0) * 3.6).toFixed(1), a: sk.power, b: sk.strokes, stumbles: sk.stumbles ? ` · ${sk.stumbles} stumbles` : '', n: sk.stumbles }));
-    return lines;
-  },
-  objectives: [
-    {
-      id: 'technique',
-      title: 'Choose your technique',
-      check(ctx, state) {
-        return { done: !!state.race.style, progress: null, text: '1: Classic (diagonal stride in the tracks) · 2: Skating (V2 skate)', target: null, hint: null };
-      }
-    },
-    {
-      id: 'gun',
-      title: 'On the start line',
-      check(ctx, state) {
-        const r = state.race;
-        return { done: r.started, progress: 1 - r.countdown / XC_COUNTDOWN, text: r.started ? 'Go!' : msg('Start in {n} …', 'Los in {n} …', { n: Math.ceil(r.countdown) }), target: null, hint: null };
-      }
-    },
-    ...XC_SPLITS.map((mark, i) => ({
-      id: `split${i + 1}`,
-      title: `Split ${i + 1} at ${fmtDist(mark)}`,
-      titleText: () => msg('Split {n} at {d}', 'Zwischenzeit {n} bei {d}', { n: i + 1, d: fmtDist(mark) }),
-      check(ctx, state) { return xcView(ctx, state, mark, msg('Split {n}', 'Zwischenzeit {n}', { n: i + 1 })); }
-    })),
-    {
-      id: 'finish',
-      title: 'To the finish in the Bünda',
-      check(ctx, state) { return xcView(ctx, state, XC_LENGTH, 'Finish'); }
-    }
-  ]
-};
-
-function xcView(ctx, state, mark, label) {
-  const r = state.race;
-  const done = r.s >= mark - 0.5;
-  const prevMark = [0, ...XC_SPLITS].filter((m) => m < mark).pop() || 0;
-  const target = linePoint(XC_LINE, Math.min(XC_LENGTH, r.s + 40));
-  const ahead = mark - r.s;
-  const last = r.splits[r.splits.length - 1];
-  const text = msg('{s} of {len} · {label} in {ahead} · {v} km/h{last}',
-    (p, tr) => `${p.s} von ${p.len} · ${tr(p.label)} in ${p.ahead} · ${p.v} km/h${p.k ? ` · letzte Zwischenzeit ${p.k}. ${p.gap}` : ''}`,
-    { s: fmtDist(r.s), len: fmtDist(XC_LENGTH), label, ahead: fmtDist(Math.max(0, ahead)), v: ((ctx.speed || 0) * 3.6).toFixed(0),
-      last: last ? ` · last split ${ordinal(last.place)} ${fmtGap(last.gap)}` : '', k: last?.place, gap: last ? fmtGap(last.gap) : '' });
-  const hint = r.off > XC_OFF_COURSE ? 'Off the course: back onto the trail' : r.off > 4 ? 'Deep snow: back into the tracks' : null;
-  return { done, progress: clamp((r.s - prevMark) / (mark - prevMark || 1), 0, 1), text, target: { x: target.x, z: target.z }, hint };
 }
 
 // =====================================================================================================================
@@ -1428,19 +1129,10 @@ export const SKATE_BOWL_MISSION = {
   ]
 };
 
-export const SPORT_MISSIONS = [DAVOS_NORDIC_MISSION, MINIGOLF_MISSION, ICE_MINIGOLF_MISSION, DARTS_MISSION, SKATE_BOWL_MISSION];
+export const SPORT_MISSIONS = [MINIGOLF_MISSION, ICE_MINIGOLF_MISSION, DARTS_MISSION, SKATE_BOWL_MISSION];
 
 // The runtime's moving texts (js/missions-sport.js), with their German beside them (js/messages.js)
 export const SPORT_TEXT = {
-  // Davos Nordic: the countdown, the place in the field, the split gantries, the splits and the finish as they come
-  // the player's bib beside the clock
-  bib: () => msg('Bib {n}', 'Startnummer {n}', { n: XC_PLAYER_BIB }),
-  startIn: (n) => msg('Start in {n}', 'Los in {n}', { n }),
-  placeOf: (place, n) => msg('{place} of {n}', '{k}. von {n}', { place: ordinal(place), k: place, n }),
-  splitArch: (n) => msg('SPLIT {n}', 'ZWISCHENZEIT {n}', { n }),
-  place: (place) => msg('{place}', '{k}.', { place: ordinal(place), k: place }),
-  split: (n, rest) => msg('Split {n} · {rest}', 'Zwischenzeit {n} · {rest}', { n, rest }),
-  finished: (place) => msg('{place} place', '{k}. Platz', { place: ordinal(place), k: place }),
   // the minigolf: the strokes a hole took
   strokes: (n) => msg('{n} {w}', (p) => `${p.n} ${p.n === 1 ? 'Schlag' : 'Schläge'}`, { n, w: n === 1 ? 'stroke' : 'strokes' }),
   // the minigolf and the ice golf: the step's line (`moving` 'rolling' | 'sliding' | null), the HUD's title and line, the card

@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SPORT_MISSIONS, DAVOS_NORDIC_MISSION, MINIGOLF_MISSION, ICE_MINIGOLF_MISSION, ICE_HOLES, ICE_MINIGOLF, ARKADENPLATZ_COURSE, ICE_PAR, DARTS_MISSION, SKATE_BOWL_MISSION,
-  XC_ROUTE, XC_LINE, XC_LENGTH, XC_PROFILE, XC_PROFILE_STEP, XC_SPLITS, XC_PARAMS, XC_FLAT, XC_FIELD, WC_POINTS, xcGrade, linePoint, projectOnLine,
-  createXcSkier, stepXc, xcNeedle, createField, racerAt, racerTimeAt, placeAt, createXcState, updateXcRace, xcPoints, aiSpeed,
+  SPORT_MISSIONS, MINIGOLF_MISSION, ICE_MINIGOLF_MISSION, ICE_HOLES, ICE_MINIGOLF, ARKADENPLATZ_COURSE, ICE_PAR, DARTS_MISSION, SKATE_BOWL_MISSION,
   MINIGOLF, MINIGOLF_HOLES, MINIGOLF_PAR, MINIGOLF_PATH, holeFrame, holeToWorld, onLane, holeHeight, createBall, puttBall, stepBall, simulatePutt,
   createMinigolfGame, minigolfPutt, minigolfStep, minigolfNext, minigolfScore, minigolfTotal,
   BOARD, SECTORS, scoreDart, fieldCentre, throwDart, swayAt, DART, createX01, x01Dart, dartsScore, checkoutHint,
@@ -11,16 +9,14 @@ import {
 } from '../js/missions-data-sport.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
-import { recordCompletion, emptyProgress } from '../js/missions-progress.js';
 import { frameWith, near } from './helpers/frames.mjs';
 
-// tests/missions-sport.test.mjs — the sport missions' pure logic (js/missions-data-sport.js): the Davos Nordic course
-// and race, the cross-country skier, the minigolf lanes and ball, the dartboard and 301, the skate bowl. No three.js.
+// tests/missions-sport.test.mjs — the sport missions' pure logic (js/missions-data-sport.js): the minigolf lanes and ball, the dartboard and 301, the skate bowl. No three.js.
 
 const frame = frameWith({ verticalSpeed: 0, agl: 0, dt: 1 / 60, night: false });
 
 test('the sport missions are listed, complete and score by points', () => {
-  assert.deepEqual(SPORT_MISSIONS.map((m) => m.id), ['davos-nordic', 'minigolf-waldhaus', 'ice-minigolf', 'darts-bar', 'skate-bowl']);
+  assert.deepEqual(SPORT_MISSIONS.map((m) => m.id), ['minigolf-waldhaus', 'ice-minigolf', 'darts-bar', 'skate-bowl']);
   for (const m of SPORT_MISSIONS) {
     assert.ok(MISSIONS.includes(m), `${m.id} is in MISSIONS`);
     assert.equal(getMission(m.id), m);
@@ -33,109 +29,9 @@ test('the sport missions are listed, complete and score by points', () => {
     const v = m.objectives[0].check(frame({ x: m.start.x, z: m.start.z }), state);
     assert.equal(v.done, false, `${m.id}: nothing done before anything happened`);
   }
-  assert.equal(DAVOS_NORDIC_MISSION.season, 'winter');
   assert.equal(MINIGOLF_MISSION.season, 'summer');
   assert.equal(SKATE_BOWL_MISSION.season, 'summer');
   assert.equal(DARTS_MISSION.season, null);
-  // the podium's places are worth 100, 70 and 45 % of the pay: World Cup points 100 / 80 / 60
-  const award = recordCompletion(emptyProgress(), DAVOS_NORDIC_MISSION, 700000, 0, xcPoints(2)).award;
-  assert.equal(award.share, 0.7);
-  assert.ok(recordCompletion(emptyProgress(), DAVOS_NORDIC_MISSION, 700000, 0, xcPoints(4)).award.share < 0.45);
-});
-
-test('Davos Nordic: the course is a real loop on the Loipen, from the Bünda and back', () => {
-  near(XC_LENGTH, 4284, 5);
-  // start and finish on the same spot (the stadium beside the Bünda meadow)
-  near(XC_ROUTE[0], XC_ROUTE[XC_ROUTE.length - 2], 0.01); near(XC_ROUTE[1], XC_ROUTE[XC_ROUTE.length - 1], 0.01);
-  assert.ok(Math.hypot(XC_ROUTE[0] - 1020, XC_ROUTE[1] + 1248) < 60, 'by the Fussballfeld Bünda');
-  // every point of the course lies on a Loipe of the game's data
-  const segs = [];
-  for (const l of DAVOS_DATA.loipen) for (let i = 2; i < l.pts.length; i += 2) segs.push([l.pts[i - 2], l.pts[i - 1], l.pts[i], l.pts[i + 1]]);
-  const dist = (x, z) => { let m = Infinity; for (const [ax, az, bx, bz] of segs) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); m = Math.min(m, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return m; };
-  for (let s = 0; s <= XC_LENGTH; s += 25) { const p = linePoint(XC_LINE, s); assert.ok(dist(p.x, p.z) < 12, `on a Loipe at ${s} m (${dist(p.x, p.z).toFixed(1)} m off)`); }
-  // the profile covers the course; the steep climb into the Flüelatal's loop is there
-  assert.ok((XC_PROFILE.length - 1) * XC_PROFILE_STEP >= XC_LENGTH - XC_PROFILE_STEP);
-  assert.ok(Math.max(...Array.from({ length: 200 }, (_, i) => xcGrade(i * 20))) > 0.2);
-  // the splits in order on the course
-  assert.ok(XC_SPLITS.every((m, i) => m > 0 && m < XC_LENGTH && (!i || m > XC_SPLITS[i - 1])));
-  // the projection keeps to the window round the skier (the course runs out and back on the City-Trail)
-  const out = linePoint(XC_LINE, 100), back = projectOnLine(XC_LINE, out.x, out.z, 0, 200);
-  near(back.s, 100, 1);
-  const late = projectOnLine(XC_LINE, out.x, out.z, XC_LENGTH - 400, XC_LENGTH);
-  assert.ok(late.s > XC_LENGTH - 400 && late.d < 8, 'the same place on the way back');
-});
-
-test('Davos Nordic: the skier strokes in the rhythm, climbs slowly, double poles on the flat', () => {
-  const P = XC_PARAMS.skate;
-  // the auto rhythm: a stroke every period while forward is held
-  const sk = createXcSkier(0);
-  let strokes = 0;
-  for (let i = 0; i < 600; i++) if (stepXc(sk, { forward: 1 }, 1 / 60, P)) strokes++;
-  assert.ok(strokes >= 8 && sk.speed > 3, `strokes ${strokes}, ${sk.speed.toFixed(2)} m/s`);
-  // a power stroke late in the rhythm beats waiting; too early is a stumble
-  const a = createXcSkier(0); a.speed = 5; a.t = P.period * 0.95;
-  const b = { ...a };
-  assert.equal(stepXc(a, { forward: 1, push: true }, 1 / 60, P), 'power');
-  const early = createXcSkier(0); early.speed = 5; early.t = 0.05;
-  assert.equal(stepXc(early, { forward: 1, push: true }, 1 / 60, P), null);
-  assert.equal(early.last, 'early');
-  void b;
-  // uphill slower than on the flat, downhill faster; never stalls on the climb while going
-  const steady = (grade, pole = false) => { const s = createXcSkier(0); for (let i = 0; i < 60 * 40; i++) stepXc(s, { forward: grade < -0.03 ? 0 : 1, pole, push: xcNeedle(s, P) > P.window + 0.05 }, 1 / 60, P, { grade }); return s.speed; };
-  const flat = steady(0), up = steady(0.1), down = steady(-0.08), steep = steady(0.3);
-  assert.ok(up < flat * 0.7 && down > flat, `flat ${flat.toFixed(2)} up ${up.toFixed(2)} down ${down.toFixed(2)}`);
-  assert.ok(steep >= P.crawl - 1e-6, 'the herringbone keeps the skier going');
-  const C = XC_PARAMS.classic;
-  const classicFlat = (pole) => { const s = createXcSkier(0); for (let i = 0; i < 60 * 40; i++) stepXc(s, { forward: 1, pole, push: xcNeedle(s, C) > C.window + 0.05 }, 1 / 60, C, { grade: 0 }); return s.speed; };
-  assert.ok(classicFlat(true) > classicFlat(false), 'double poling pays on the flat');
-  assert.ok(XC_FLAT > 0);
-});
-
-test('Davos Nordic: the field has a fixed pace, the places and points follow the times', () => {
-  for (const style of ['skate', 'classic']) {
-    const field = createField(style);
-    assert.equal(field.length, XC_FIELD.length);
-    const totals = field.map((r) => r.tab.total);
-    assert.deepEqual([...totals].sort((x, y) => x - y), totals, 'bib 1 the fastest');
-    for (const r of field) {
-      assert.equal(racerAt(r.tab, 0), 0);
-      near(racerAt(r.tab, r.tab.total), XC_LENGTH, 1e-6);
-      near(racerTimeAt(r.tab, racerAt(r.tab, 300)), 300, 0.5, 'time and place agree');
-    }
-    // a time between the 2nd and the 3rd: 3rd place
-    const t = (totals[1] + totals[2]) / 2;
-    assert.equal(placeAt(field, XC_LENGTH, t), 3);
-  }
-  assert.ok(aiSpeed(6, 0.1) < 6 && aiSpeed(6, -0.05) > 6);
-  assert.deepEqual([1, 2, 3, 4, 9].map(xcPoints), [WC_POINTS[0], 80, 60, 50, 0]);
-});
-
-test('Davos Nordic: the race runs from the gun over the splits to the finish', () => {
-  const st = createXcState();
-  st.style = 'skate'; st.field = createField('skate');
-  updateXcRace(st, 0, 0, 1); assert.equal(st.started, false);
-  updateXcRace(st, 0, 0, 2.5); assert.equal(st.started, true);
-  // ski the course at 7 m/s
-  let s = 0;
-  while (st.finishT === null && s < XC_LENGTH + 50) {
-    s += 7 / 10;
-    const p = linePoint(XC_LINE, Math.min(XC_LENGTH, s));
-    updateXcRace(st, p.x + 0.8, p.z, 0.1);
-  }
-  assert.ok(st.finishT !== null, 'finished');
-  near(st.finishT, XC_LENGTH / 7, 2);
-  assert.equal(st.splits.length, 3);
-  assert.equal(st.place, 1, 'at 7 m/s nobody is faster');
-  assert.equal(st.results[0].player, true);
-  // the objectives see it
-  const state = { race: st };
-  for (const o of DAVOS_NORDIC_MISSION.objectives) assert.equal(o.check(frame(), state).done, true, o.id);
-  assert.equal(DAVOS_NORDIC_MISSION.score(state), 100);
-  // a cut across (a jump far off the course) does not count
-  const st2 = createXcState(); st2.style = 'skate'; st2.field = createField('skate'); updateXcRace(st2, 0, 0, 4);
-  const far = linePoint(XC_LINE, 2000);
-  updateXcRace(st2, far.x, far.z, 0.1);
-  assert.ok(st2.s < 100, 'no progress from a jump');
 });
 
 test('minigolf: the nine Eternit lanes lie on the paved path as the orthophoto shows them', () => {

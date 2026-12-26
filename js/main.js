@@ -1958,7 +1958,7 @@ async function initApp() {
       const p = controllerManager.getActiveEntity().position;
       world.update(p.x, p.z, cameraSystem.camera.position);
     }
-    winterSports.keepOut?.(eventWorld.slopes);
+    winterSports.keepOut?.(missions?.run?.slopes || eventWorld.slopes); // (a mission's course at the foot of a run: js/missions-nordic.js)
     winterSports.update(dt, cameraSystem.camera, skiBodies.bodies, skiersOut(gameClock.minute, gameClock.winterBlend)); // skiers and snowboarders near the camera (winter only)
     if (!skipped('winter')) groomMap.update(dt, cameraSystem.camera.position, controllerManager); // the snow's wear, the groomer's tracks
     missions.update(dt, controllerManager, cameraSystem); // the mission's clock, progress and markers; else the pins in the world

@@ -10,6 +10,7 @@ import { bumpedNormal, FULL_DAY, groomSample, loipeBase, trackMarks, wearSince }
 import { SETTER } from './track-setter.js';
 import { worldReady } from './world-ready.js';
 import { buildLoipeWalls } from './loipe-walls.js';
+import { clearable } from './course-clear.js';
 import { atlasCanvas, canvasTexture } from './building-kit.js';
 
 // The cross-country ski trails of Davos (OSM piste:type=nordic in js/davos-geodata.js: the Landwasser and Flüela
@@ -68,7 +69,7 @@ function strips(trails, width) {
   return geometries.length ? mergeGeometries(geometries, false) : null;
 }
 
-function createLoipeMaterial({ width, skate, tracks }) {
+export function createLoipeMaterial({ width, skate, tracks }) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, metalness: 0, transparent: true, depthWrite: false });
   const across = uv().x.sub(0.5).mul(width); // metres from the centre line
   const along = uv().y;
@@ -199,7 +200,7 @@ function buildPosts(trails) {
   sites.forEach((p, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y - 0.25, p.z), q.setFromAxisAngle(lean.set(Math.cos(p.yaw * 2), 0, Math.sin(p.yaw * 2)), 0.1 * (p.yaw / Math.PI) ** 2), one))); // 0.25 m in the snow
   mesh.name = 'Loipen posts';
   mesh.castShadow = mesh.receiveShadow = true;
-  return mesh;
+  return clearable(mesh, sites);
 }
 
 // Before the blind crest above the houses at 1695 m, for those who come down the valley: two yellow boards on a post

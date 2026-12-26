@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const { loadModule } = require('./helpers/module.cjs');
 const stub = new Proxy({}, { get: () => undefined });
 const { LAYOUT } = loadModule(readFileSync(new URL('../js/loipen.js', import.meta.url), 'utf8'), {
-  imports: Object.fromEntries(['three/webgpu', 'three/tsl', 'three/addons/utils/BufferGeometryUtils.js', './loipe-paths.js', './terrain.js', './season.js', './scene-culling.js', './groom-map.js', './quality.js', './world-ready.js', './loipe-walls.js', './building-kit.js'].map((k) => [k, stub]).concat([['./track-setter.js', trackSetter]])),
+  imports: Object.fromEntries(['three/webgpu', 'three/tsl', 'three/addons/utils/BufferGeometryUtils.js', './loipe-paths.js', './terrain.js', './season.js', './scene-culling.js', './groom-map.js', './quality.js', './world-ready.js', './loipe-walls.js', './course-clear.js', './building-kit.js'].map((k) => [k, stub]).concat([['./track-setter.js', trackSetter]])),
   filename: 'loipen.js'
 });
 

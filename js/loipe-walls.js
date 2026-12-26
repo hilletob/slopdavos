@@ -4,6 +4,7 @@ import { groundHeight } from './terrain.js';
 import { mappedRoadAt } from './mapped-geometry.js';
 import { winter } from './season.js';
 import { QUALITY } from './quality.js';
+import { CLEARED } from './course-clear.js';
 import { WALL, trailGrid, wallSites } from './loipe-walls-data.js';
 
 // js/loipe-walls.js
@@ -60,14 +61,14 @@ export function buildLoipeWalls(trails) {
     return mesh;
   });
   const m = new THREE.Matrix4(), out = new THREE.Vector3(), up = new THREE.Vector3(), way = new THREE.Vector3();
-  let x0 = Infinity, z0 = Infinity;
+  let x0 = Infinity, z0 = Infinity, version = 0;
   const update = (eye) => {
-    if (!(winter.value > 0) || Math.hypot(eye.x - x0, eye.z - z0) < STEP) return;
-    x0 = eye.x; z0 = eye.z;
+    if (!(winter.value > 0) || version === CLEARED.version && Math.hypot(eye.x - x0, eye.z - z0) < STEP) return;
+    version = CLEARED.version; x0 = eye.x; z0 = eye.z;
     const n = Array(SHAPES).fill(0);
     for (const p of wallSites(grid, x0, z0, FAR)) {
       const k = p.shape % SHAPES;
-      if (n[k] >= MAX) continue;
+      if (n[k] >= MAX || CLEARED.test?.(p.x, p.z)) continue;
       const y = groundHeight(p.x, p.z), a = groundHeight(p.x - p.ux * 1.2, p.z - p.uz * 1.2), b = groundHeight(p.x + p.ux * 1.2, p.z + p.uz * 1.2);
       // (none over a brook, on a bridge, across a street)
       if (!(Math.abs(y - groundHeight(p.cx, p.cz)) < 0.8) || Math.abs(b - a) > 1.2 || mappedRoadAt(p.x, p.z, DRIVEN)) continue;

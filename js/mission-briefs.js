@@ -51,7 +51,7 @@ export const BRIEFS = {
   'mushroom-hunt': ['Two kilos in five minutes. Check each mushroom twice: nearly every good one has a double.', 'Zwei Kilo in fünf Minuten. Prüf jeden Pilz genau: Fast jeder gute hat einen Doppelgänger.'],
   'derby-crane': ['Set three loads gently on their marks with the tower crane. Meet every swing with a small move the same way.', 'Setz drei Lasten mit dem Kran sanft auf ihre Plätze. Fang jedes Pendeln mit einem kleinen Zug in dieselbe Richtung auf.'],
   'snow-haul': ['Blow the snow onto the tipper, drive it to the lake and tip it at the mark.', 'Fräs den Schnee auf den Kipper, fahr ihn zum See und kipp ihn an der Marke ab.'],
-  'davos-nordic': ['4.3 km against seven racers. Kick in rhythm, and tuck downhill.', '4.3 km gegen sieben Läufer. Stoss im Rhythmus ab und geh bergab in die Hocke.'],
+  'davos-nordic': ['Knock-out sprint, two laps. React to the gun, ski in the slipstream, and sprint last.', 'K.-o.-Sprint über zwei Runden. Reagier auf den Schuss, lauf im Windschatten und sprinte zuletzt.'],
   'minigolf-waldhaus': ['Nine lanes with a loop and a bridge. Aim, hold for power, let go.', 'Neun Bahnen mit Looping und Brücke. Ziel, halt für die Kraft, lass los.'],
   'ice-minigolf': ['Eighteen lanes of ice with stick and puck. The puck slides far: a light touch wins.', 'Achtzehn Eisbahnen mit Stock und Puck. Der Puck rutscht weit: Wenig Kraft reicht.'],
   'darts-bar': ['301 double out in as few darts as you can. Hold to wind up, let go in the green.', '301 Double Out mit möglichst wenig Darts. Halt zum Ausholen, lass im Grünen los.'],

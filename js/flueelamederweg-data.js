@@ -34,7 +34,7 @@ export const ATLAS = { maederbeiz: [0, 0, 512, 128] };
 export const COLOURS = {
   white: [0.6, 0.6, 0.575], offWhite: [0.57, 0.55, 0.5], cream: [0.57, 0.51, 0.37], ochre: [0.55, 0.42, 0.22],
   palePink: [0.58, 0.45, 0.41], lightGrey: [0.45, 0.45, 0.43], beige: [0.52, 0.46, 0.35], oxblood: [0.3, 0.075, 0.06],
-  logs: [0.13, 0.068, 0.036], larch: [0.27, 0.13, 0.06],
+  logs: [0.13, 0.068, 0.036], redLogs: [0.16, 0.062, 0.036], larch: [0.27, 0.13, 0.06],
   honeyLogs: [0.3, 0.15, 0.06], freshLarch: [0.44, 0.3, 0.16], barn: [0.12, 0.075, 0.045], stone: [0.42, 0.41, 0.38],
   paleYellow: [0.6, 0.52, 0.27], greige: [0.47, 0.45, 0.4], stoneGrey: [0.4, 0.4, 0.38],
   anthracite: [0.075, 0.08, 0.09], sage: [0.4, 0.43, 0.36],
@@ -65,15 +65,12 @@ const C = COLOURS;
 export const HOUSES = [
   {
     // A house of 2004 at Flüelapassstrasse 2 (two storeys in the register, three over the ground on its lower side) under
-    // a saddle roof (ridge 111.2; batch 1 of 11/1769/1021, 119 m²). No photograph shows it (Mapillary has no views here;
-    // no web search for an unnamed building): white render under a storey of larch, dark frames and timber balconies to
-    // the valley are guessed after the farms of Waldji at the foot of the Flüela valley above Davos Dorf (about 1655–1700
-    // m: Walser log houses on whitewashed ground floors, barns of dark boards on rubble feet).
+    // a saddle roof (ridge 111.2; batch 1 of 11/1769/1021, 119 m²). After the user's film from the Loipe (26 December 2026):
+    // dark red-brown timber over a low foot, light window frames, a chimney. The balconies are guessed.
     id: 'w611657321', name: 'the house at Flüelapassstrasse 2',
     exclude: [{ x: 3488.9, z: -1381.4, r: 3 }],
-    floor: 98.83, storey: 3.08, base: 97.78, colour: C.white, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35,
-    timber: { from: 104.99, colour: C.freshLarch },
-    modern: true,
+    floor: 98.83, storey: 3.08, base: 97.78, colour: C.white, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
+    timber: { down: true, from: 100.1, colour: C.redLogs },
     parts: [
       { ring: [[3496.19, -1385.14], [3482.97, -1386.96], [3481.62, -1377.09], [3492.2, -1375.64], [3492.99, -1381.04], [3495.6, -1380.69]], roof: 0 }
     ],
@@ -104,14 +101,12 @@ export const HOUSES = [
   },
   {
     // A barn of about 1800 at Flüelapassstrasse 2.7 under a saddle roof (ridge 110.6; batch 0 of 11/1769/1021, 134 m²)
-    // with a higher stable wing on its north (batch 2, 43 m²) and a flat-roofed lean-to on its west (batch 3, 29 m²). No
-    // photograph shows it (Mapillary has no views here; no web search for an unnamed building): dark boards over a rubble
-    // foot and a hay door are guessed after the farms of Waldji at the foot of the Flüela valley above Davos Dorf (about
-    // 1655–1700 m: Walser log houses on whitewashed ground floors, barns of dark boards on rubble feet).
+    // with a higher stable wing on its north (batch 2, 43 m²) and a flat-roofed lean-to on its west (batch 3, 29 m²). After the user's film from the Loipe (26 December 2026):
+    // dark logs down to a low foot of stone. The hay doors are guessed.
     id: 'w611657319', name: 'the barn at Flüelapassstrasse 2.7',
     exclude: [{ x: 3492.1, z: -1356.3, r: 3 }, { x: 3496.3, z: -1353.8, r: 3 }, { x: 3497.7, z: -1363.1, r: 3 }],
     floor: 99.01, storey: 2.75, base: 97.96, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 101.76, colour: C.barn },
+    timber: { down: true, from: 99.6, colour: C.logs },
     winUpTo: 101.76,
     parts: [
       { ring: [[3491.4, -1362.43], [3491.56, -1362.38], [3490.55, -1359.07], [3493.96, -1358.03], [3492.17, -1352.15], [3496.01, -1350.98], [3495.8, -1350.26], [3488.39, -1352.51]], top: 104.69 },
@@ -151,13 +146,12 @@ export const HOUSES = [
   },
   {
     // A small stable of about 1800 at Flüelapassstrasse 2.8 under a saddle roof (ridge 108.2; batch 0 of 11/1769/1020, 33
-    // m²). No photograph shows it (Mapillary has no views here; no web search for an unnamed building): dark boards over a
-    // rubble foot and a hay door are guessed after the farms of Waldji at the foot of the Flüela valley above Davos Dorf
-    // (about 1655–1700 m: Walser log houses on whitewashed ground floors, barns of dark boards on rubble feet).
+    // m²). After the user's film from the Loipe (26 December 2026): dark weathered logs
+    // down to the ground. The hay doors are guessed.
     id: 'w611657318', name: 'the stable at Flüelapassstrasse 2.8',
     exclude: [{ x: 3520.5, z: -1340.3, r: 3 }],
     floor: 99.7, storey: 2.65, base: 98.65, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 102.35, colour: C.barn },
+    timber: { down: true, from: 100.1, colour: C.logs },
     winUpTo: 102.35,
     parts: [
       { ring: [[3523.56, -1342.88], [3519.14, -1344.71], [3517.49, -1340.75], [3518.65, -1340.27], [3517.34, -1337.1], [3520.6, -1335.75]], roof: 0 }

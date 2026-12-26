@@ -4,32 +4,22 @@ import { uniform } from 'three/tsl';
 import { surfaceHeight, groundHeight, sidewalkRise } from './terrain.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { excludeBuildings } from './swissbuildings3d.js';
-import { poseSkierRig, skierCadence, SKIER_TECH } from './cross-country.js';
 import { poseSkater } from './missions-ice.js';
 import { t } from './i18n.js';
 import {
-  XC_PARAMS, XC_LINE, XC_LENGTH, XC_SPLITS, createXcSkier, stepXc, xcNeedle, xcGrade, linePoint, createField,
-  racerAt, aiSpeed,
   MINIGOLF, MINIGOLF_SITE, MINIGOLF_EXCLUDE, WALDHUUS_COURSE, ICE_MINIGOLF, ARKADENPLATZ_COURSE, onLane, holeFrame, holeToWorld, holeHeight, windmillAngle, minigolfPutt, minigolfStep, minigolfNext, minigolfTotal, strokeName,
   BOARD, SECTORS, DART, scoreDart, swayAt, throwDart, createX01, x01Dart,
   BOWL, BOWL_SIGMA, SKATE, bowlSurface, floorEdge, createBoarder, stepBoarder, boarderSpeed, addTrick, comboMultiplier, skateTotal, bowlToWorld, bowlHeadingToWorld, SCHUESSLA, SPORT_TEXT
 } from './missions-data-sport.js';
 import { el } from './dom.js';
 import { styleOnce } from './missions-blaulicht.js';
-import { choiceCards, hudSay, missionPanel } from './hud-kit.js';
+import { hudSay, missionPanel } from './hud-kit.js';
 import { msg } from './messages.js';
-import { boardPlace, sponsorBoards } from './sponsor-boards.js';
+import { sponsorBoards } from './sponsor-boards.js';
 
 // js/missions-sport.js
 // The sport missions' runtime (js/missions-data-sport.js has their definitions and the pure game logic), as features of
 // js/missions.js (SPORT_FEATURES, merged into its FEATURES):
-//   xcSkis    — the pedestrian on cross-country skis: the controllers' personDriver strokes, poles and tucks by stepXc
-//               (on the course's baked grade), steering with a light trail assist; the personPoser poses the skinned
-//               person with the skiers' own technique poses (js/cross-country.js poseSkierRig), its skis and poles; the
-//               rhythm bar, the technique's choice (1 / 2, buttons), the touch buttons "Kick" and "Double pole"
-//   xcRace    — Davos Nordic's stadium on the Bünda (the start/finish arch, the fences and boards, the crowd), the split
-//               gantries, the race field (js/cross-country.js api.race drives seven of its skiers at their fixed pace),
-//               the countdown, the live place and the split flashes
 //   iceMinigolf — the same game on 18 lanes of ice on the Arkadenplatz, with a stick and a puck
 //   minigolf  — six lanes beside the Hotel Waldhuus (felt, boards, ramp, loop, posts, windmill, bend, bridge over the
 //               water), the ball, the putter; aim and power (keys, hold-and-release, a slingshot drag), its camera
@@ -42,7 +32,6 @@ import { boardPlace, sponsorBoards } from './sponsor-boards.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
-const fmtSec = (s) => { const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${r.toFixed(1).padStart(4, '0')}`; };
 const INTERIOR_LIFT = 400; // m: the bar room floats this high above its door (out of sight of the town)
 
 // (what the kit has not: the scorecard, a desktop's only, and the darts' sight)
@@ -143,13 +132,15 @@ function makeCrowd(spots, { selfLit = false, tintRGB = [1, 1, 1] } = {}) {
   });
   return { crowd, people };
 }
+/** One of them (between the crowd's begin() and end()), `d` m from the camera */
+function poseFan(crowd, p, dt, ground, cheer = 0, d = 0) {
+  p.rig.update(dt, p.x, p.z, p.yaw, ground);
+  if (cheer) cheerArms(p.rig, p.phase += dt * 6, cheer);
+  crowd.add(p.rig, d);
+}
 function poseCrowd(c, dt, ground, cheer = 0) {
   c.crowd.begin();
-  for (const p of c.people) {
-    p.rig.update(dt, p.x, p.z, p.yaw, ground);
-    if (cheer) cheerArms(p.rig, p.phase += dt * 6, cheer);
-    c.crowd.add(p.rig, 0);
-  }
+  for (const p of c.people) poseFan(c.crowd, p, dt, ground, cheer);
   c.crowd.end();
 }
 // (arms up and waving: the upper arms' bones lifted round their shoulder)
@@ -200,274 +191,6 @@ class Blips {
   bell() { for (let i = 0; i < 3; i++) this.tone(520 + i * 7, 0.35, { type: 'square', vol: 0.05, delay: i * 0.13 }); }
   beep(high = false) { this.tone(high ? 1320 : 880, high ? 0.5 : 0.18, { type: 'square', vol: 0.07 }); }
 }
-
-// =====================================================================================================================
-// 1. Davos Nordic: the skis
-// =====================================================================================================================
-const SKI_LIFT = 0.15; // (js/cross-country.js LIFT: the skis sit in the groomed trail, 0.16 m over the terrain)
-const trailY = (x, z) => surfaceHeight(x, z, groundHeight(x, z)) + SKI_LIFT;
-
-function createSkiGear() {
-  const g = new THREE.Group();
-  const ski = new THREE.BoxGeometry(0.045, 0.025, 1).translate(0, 0.0125, -0.04);
-  const skiMat = new THREE.MeshStandardMaterial({ color: 0xd3202a, roughness: 0.45 });
-  const pole = new THREE.CylinderGeometry(0.009, 0.006, 1, 6).translate(0, -0.5, 0);
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.5, metalness: 0.4 });
-  const skis = [0, 1].map(() => { const m = new THREE.Mesh(ski, skiMat); m.matrixAutoUpdate = false; m.castShadow = true; g.add(m); return m; });
-  const poles = [0, 1].map(() => { const m = new THREE.Mesh(pole, poleMat); m.castShadow = true; g.add(m); return m; });
-  // the start number on the chest: a white bib, drawn as a plane following the chest
-  return { group: g, skis, poles };
-}
-
-const _fwd = new THREE.Vector3(), _left = new THREE.Vector3(), _tip = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0), _qPole = new THREE.Quaternion();
-const xcSkis = {
-  // (js/missions.js hides the game's own controls while this is true: choosing the technique; the race itself is skiing)
-  ownControls: (run) => !!run.state?.race && !run.state.race.style,
-  setup(run) {
-    const cm = run.hooks.controllerManager;
-    const xc = run.xc = { skier: createXcSkier(0), P: XC_PARAMS.skate, phase: 0, gear: createSkiGear(), frozen: true, assist: true };
-    run.group.add(xc.gear.group);
-    xc.ui = missionPanel(run, { points: false, stats: [{ id: 'clock', label: 'Time' }, { id: 'place', label: msg('Place', 'Rang') }, { id: 'speed', label: msg('Speed', 'Tempo'), unit: 'km/h' }],
-      rows: [{ id: 'rhythm', label: 'Rhythm', needle: true, band: [XC_PARAMS.skate.window, 1] }], hidden: true });
-    xc.choice = choiceCards(run, { onPick: (style) => xcSkis.choose(run, style) });
-    // the key bar; before the start the technique's choice (1 / 2, the buttons, the gamepad's d-pad left / right)
-    const choosing = () => !!run.state?.race && !run.state.race.style;
-    run.actions([
-      { id: 'xc-classic', label: 'Classic', keys: ['Digit1'], keyboard: false, pad: 'left', touch: false, when: choosing, run: () => xcSkis.choose(run, 'classic') },
-      { id: 'xc-skate', label: 'Skating', keys: ['Digit2'], keyboard: false, pad: 'right', touch: false, when: choosing, run: () => xcSkis.choose(run, 'skate') },
-      ...[[['W'], 'hold: stride · let go downhill: tuck'], [['Space'], 'in the green: power stroke'], [['Q'], 'hold: double pole (flat)'], [['A', 'D'], 'steer']].map(([kbd, label]) => ({ kind: 'hint', kbd, label, when: () => !choosing() }))
-    ], { replace: true });
-    run.vehiclePanel({ label: 'Cross-country skis', topSpeedKmh: 54 }); // (the cluster at the bottom right, js/main.js: the person's speed)
-    cm.personDriver = (dt) => xcSkis.drive(run, dt, cm);
-    cm.personPoser = (dt, p) => xcSkis.pose(run, dt, p);
-    run.cleanups.push(() => {
-      if (cm.personDriver) cm.personDriver = null;
-      cm.personPoser = null;
-      const p = cm.entities.person;
-      p.rig.placed = false;
-      p.position.y = cm.getGroundHeight(p.position.x, p.position.z, 'person');
-      p.speed = 0;
-    });
-  },
-  reset(run) {
-    const xc = run.xc;
-    const p = run.hooks.controllerManager.entities.person;
-    xc.skier = createXcSkier(p.heading);
-    run._sportEdge_up = true;
-    touchButton(run, 'up', null); // (the buttons come with the technique)
-    touchButton(run, 'down', null);
-  },
-  choose(run, style) {
-    const st = run.state?.race;
-    if (!st || st.style || !live(run)) return;
-    st.style = style;
-    st.field = createField(style);
-    st.skier = run.xc.skier;
-    run.xc.P = XC_PARAMS[style];
-    touchButton(run, 'up', 'Kick');
-    touchButton(run, 'down', msg('Double-pole', 'Doppelstock'));
-    // the player's lane: the right-hand classic track, or the right half of the skating lane
-    const cm = run.hooks.controllerManager, p = cm.entities.person;
-    const q = linePoint(XC_LINE, 0.5);
-    const off = style === 'classic' ? 2.6 : 1.2;
-    p.position.x = q.x - q.dz * off; p.position.z = q.z + q.dx * off;
-    run.lastPos?.copy(p.position);
-    run.audio.thump?.();
-  },
-  key(run, e) {
-    if (!live(run)) return;
-    if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Numpad1' || e.code === 'Numpad2') {
-      // (the digits switch the vehicle otherwise: never during the race)
-      e.preventDefault(); e.stopImmediatePropagation();
-      if (!e.repeat) xcSkis.choose(run, e.code.endsWith('1') ? 'classic' : 'skate');
-    }
-  },
-  drive(run, dt, cm) {
-    const p = cm.entities.person, xc = run.xc, sk = xc.skier, k = cm.keys, st = run.state?.race;
-    const go = live(run) && st?.started && st.finishT === null;
-    const s = st ? st.s : 0;
-    const grade = st && st.off < 35 ? xcGrade(s) : 0;
-    let steer = cm.turnInput?.(dt) ?? (+k.left || 0) - (+k.right || 0); // (eased like a stick, js/controllers.js)
-    // the trail assist: with no steering input, the skis follow the course gently (a point 14 m ahead)
-    if (go && !steer && xc.assist && st.off < 12) {
-      const a = linePoint(XC_LINE, Math.min(XC_LENGTH, s + 14));
-      const want = Math.atan2(a.x - p.position.x, a.z - p.position.z);
-      let d = want - sk.heading; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2;
-      steer = clamp(d * 2.2, -0.75, 0.75);
-    }
-    const input = go ? { forward: +k.forward || 0, back: +k.backward || 0, steer, push: edge(run, cm, 'up'), pole: !!k.down } : { forward: 0, back: 1, steer: 0, push: false, pole: false };
-    if (!go) edge(run, cm, 'up');
-    sk.heading = p.heading;
-    const stroke = stepXc(sk, input, dt, xc.P, { grade, offTrack: !!st && st.off > 4 });
-    if (go && (stroke === 'power' || (sk.last === 'early' && sk.lastAge === 0))) hudSay(...(stroke === 'power' ? [msg('Power stroke!', 'Kraftschub!'), 'ok'] : [msg('Too early: stumble', 'Zu früh: gestolpert'), 'bad']), 0.9);
-    p.heading = sk.heading;
-    p.speed = sk.speed;
-    p.position.x += Math.sin(sk.heading) * sk.speed * dt;
-    p.position.z += Math.cos(sk.heading) * sk.speed * dt;
-    cm.resolveHorizontalCollision(p.position, 0.48, null, p);
-    p.position.y = trailY(p.position.x, p.position.z);
-    p.verticalVel = 0;
-  },
-  pose(run, dt, p) {
-    const xc = run.xc, sk = xc.skier, rig = p.rig;
-    const style = run.state?.race?.style || 'skate';
-    const st = run.state?.race;
-    const grade = st ? xcGrade(st.s) : 0;
-    const T = SKIER_TECH;
-    const tech = sk.tuck ? T.TUCK : sk.poling ? T.DOUBLE_POLE : style === 'classic' ? T.DIAGONAL : T.V2_ALT;
-    // the gait follows the strokes: half a cycle a stroke (the rhythm's needle), standing still at rest
-    const needle = xcNeedle(sk, xc.P);
-    if (sk.speed > 0.2 && tech !== T.TUCK) xc.phase = (sk.side > 0 ? 0 : 0.5) + 0.5 * clamp(needle, 0, 1);
-    else xc.phase = (xc.phase + skierCadence(tech, Math.max(sk.speed, 0.8), grade) * dt * Math.min(1, sk.speed / 1.5)) % 1;
-    rig.yaw = p.heading; rig.x = p.position.x; rig.z = p.position.z; rig.placed = true; rig.speed = 0; rig.gait = 0; rig.run = 0;
-    poseSkierRig(rig, tech, xc.phase % 1, sk.speed, grade, style === 'classic' ? 'classic' : 'skate', p.position.x, p.position.z, trailY);
-    // skis and poles
-    const gear = xc.gear;
-    for (let i = 0; i < 2; i++) { gear.skis[i].matrix.copy(rig.skis[i]); gear.skis[i].matrixWorldNeedsUpdate = true; }
-    _fwd.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw)); _left.set(Math.cos(rig.yaw), 0, -Math.sin(rig.yaw));
-    const poleLen = (style === 'classic' ? 1.45 : 1.58) * rig.s;
-    for (let i = 0; i < 2; i++) {
-      const hand = rig.hands[i];
-      const pushing = tech === T.TUCK ? 0 : Math.max(0, Math.sin((xc.phase + (i && tech === T.DIAGONAL ? 0.5 : 0)) * Math.PI * 2));
-      const back = tech === T.TUCK ? 1.2 : 0.35 + 0.55 * pushing;
-      _tip.copy(hand).addScaledVector(_fwd, -back * poleLen * 0.7).addScaledVector(_left, (i ? -1 : 1) * 0.12);
-      _tip.y = hand.y - poleLen * (tech === T.TUCK ? 0.25 : 0.85);
-      const dir = _tip.sub(hand).normalize();
-      _qPole.setFromUnitVectors(_down, dir);
-      gear.poles[i].position.copy(hand);
-      gear.poles[i].quaternion.copy(_qPole);
-      gear.poles[i].scale.set(1, poleLen, 1);
-    }
-  },
-  after(run, ctx, dt) {
-    const xc = run.xc, st = run.state?.race, choosing = !!st && !st.style && live(run);
-    xc.ui.root.hidden = !(live(run) && st?.style);
-    if (choosing) xc.choice.show({ title: SPORT_TEXT.bib(), items: [{ id: 'classic', label: 'Classic', key: '1' }, { id: 'skate', label: 'Skating', key: '2' }] }); else xc.choice.hide();
-    if (!st?.style) return;
-    const clock = st.started ? fmtSec(st.finishT ?? st.raceT) : SPORT_TEXT.startIn(Math.ceil(st.countdown)), n = xcNeedle(xc.skier, xc.P);
-    const place = st.started && st.field ? SPORT_TEXT.placeOf(st.finishT !== null ? st.place : livePlace(st), st.field.length + 1) : null;
-    xc.ui.update(dt, { stats: { clock: t(clock), place: place && t(place), speed: (xc.skier.speed * 3.6).toFixed(0) }, rows: { rhythm: { f: n, band: [xc.P.window, 1] } } });
-  }
-};
-/** The player's place on the course now: the racers further along */
-function livePlace(st) {
-  let place = 1;
-  for (const r of st.field) if (racerAt(r.tab, st.raceT) > st.s) place++;
-  return place;
-}
-
-// =====================================================================================================================
-// 1b. Davos Nordic: the stadium, the field, the countdown and the splits
-// =====================================================================================================================
-const at = (s, off = 0) => { const p = linePoint(XC_LINE, s); return { x: p.x - p.dz * off, z: p.z + p.dx * off, h: Math.atan2(p.dx, p.dz), dx: p.dx, dz: p.dz }; };
-
-function buildArch(lines, s, width, { bg = '#e3262f', fg = '#fff', h = 4.2 } = {}) {
-  const g = new THREE.Group();
-  const p = at(s);
-  const y = trailY(p.x, p.z);
-  g.position.set(p.x, y, p.z);
-  g.rotation.y = p.h; // (the banner across the trail, facing the skiers)
-  const posts = shadedBoxes([[0.3, h, 0.3, -width / 2, h / 2, 0, 0x2b2d33], [0.3, h, 0.3, width / 2, h / 2, 0, 0x2b2d33], [width + 0.4, 0.25, 0.32, 0, h, 0, 0x2b2d33]]);
-  g.add(mesh(posts, litMat(), true));
-  const banner = textPlane(lines, width, 1.0, { bg, fg });
-  banner.position.set(0, h - 0.62, 0.17);
-  const back = banner.clone(); back.position.z = -0.17; back.rotation.y = Math.PI;
-  g.add(banner, back);
-  return g;
-}
-
-const xcRace = {
-  setup(run) {
-    const cc = run.scene.getObjectByName('CrossCountrySkiers')?.userData?.crossCountry || null;
-    const R = run.xcRace = { cc, trail: { pts: XC_LINE.pts, cum: XC_LINE.cum, length: XC_LINE.length, lanes: [], ends: [[], []] }, racers: [], announced: 0, cheer: 0, blips: new Blips(run.hooks.audio), lastCount: null };
-    const g = R.group = new THREE.Group();
-    g.name = 'DavosNordic';
-    run.group.add(g);
-    // the start / finish arch, a timing clock beside it, the split gantries
-    g.add(buildArch(['DAVOS NORDIC', t('START · FINISH')], 0.0, 8.5));
-    XC_SPLITS.forEach((m, i) => g.add(buildArch([t(SPORT_TEXT.splitArch(i + 1)), t(`${(m / 1000).toFixed(1)} km`)], m, 7.5, { bg: '#1d5bc4', h: 3.6 })));
-    // the stadium: fences either side of the first and last 70 m (red boards), the grandstand crowd behind them
-    const boards = [], ads = [], spots = [];
-    const fence = (s0, s1, side) => {
-      for (let s = s0; s < s1; s += 2.5) {
-        const p = at(s, side * 4.4);
-        const y = groundHeight(p.x, p.z);
-        if (Math.floor(s / 2.5) % 3) boards.push([2.4, 0.9, 0.06, p.x, y + 0.45, p.z, 0xe3262f, p.h + Math.PI / 2]);
-        else ads.push({ x: p.x, y, z: p.z, yaw: p.h - side * Math.PI / 2, w: 2.4, h: 0.9, both: true });
-      }
-    };
-    for (const side of [-1, 1]) { fence(2, 70, side); fence(XC_LENGTH - 70, XC_LENGTH - 2, side); }
-    // (the out- and the in-bound legs share the City-Trail here: one set of fences on its outer sides does both)
-    g.add(mesh(shadedBoxes(boards), litMat(), false), sponsorBoards(ads, { stand: false }));
-    let k = 0;
-    for (const side of [-1, 1]) for (let s = 6; s < 66; s += 2.2) {
-      const p = at(s, side * (5.3 + (k % 3) * 0.7));
-      spots.push({ x: p.x + (Math.random() - 0.5) * 0.4, z: p.z + (Math.random() - 0.5) * 0.4, yaw: p.h - side * Math.PI / 2 });
-      k++;
-    }
-    R.crowd = makeCrowd(spots.slice(0, 44));
-    for (const m of R.crowd.crowd.meshes) g.add(m);
-    R.ground = (x, z) => groundHeight(x, z);
-    for (const p of R.crowd.people) p.rig.reset(p.x, p.z, p.yaw, R.ground);
-    g.updateMatrixWorld(true);
-  },
-  reset(run) {
-    const R = run.xcRace;
-    R.announced = 0; R.lastCount = null; R.finished = false;
-    if (R.cc) R.cc.race = null;
-  },
-  teardown(run) {
-    const R = run.xcRace;
-    if (R.cc) R.cc.race = null;
-    // (the crowd's meshes go with the group)
-  },
-  update(run, ctx, dt) {
-    const R = run.xcRace, st = run.state?.race;
-    if (!st) return;
-    // the field: on the grid before the gun, then at their pace
-    if (st.field && R.cc) {
-      if (!R.cc.race) R.cc.race = { trail: R.trail, racers: st.field.map(() => ({ s: 0, v: 0, style: st.style === 'classic' ? 'classic' : 'skate', offset: 0, grade: 0 })) };
-      const t = st.started ? st.raceT : 0;
-      st.field.forEach((r, i) => {
-        const o = R.cc.race.racers[i];
-        const s = racerAt(r.tab, t);
-        const fade = clamp(1 - s / 60, 0, 1);
-        o.s = Math.max(0.2, s + 0.5 - r.back * fade);
-        o.offset = (st.style === 'classic' ? r.offset * 1.6 : r.offset) * fade + (1 - fade) * (st.style === 'classic' ? 2.6 : 1.0) * (i % 2 ? 1 : 0.6);
-        o.grade = xcGrade(s);
-        o.v = st.started && s < XC_LENGTH ? aiSpeed(r.base, o.grade) : 0;
-        o.style = st.style === 'classic' ? 'classic' : 'skate';
-      });
-    }
-    // the countdown and the gun
-    const ui = run.xc?.ui;
-    if (st.style && !st.started) {
-      const n = Math.ceil(st.countdown);
-      if (n !== R.lastCount) { R.lastCount = n; if (ui) bigText(String(n)); R.blips.beep(false); }
-    } else if (st.started && R.lastCount !== 0) {
-      R.lastCount = 0;
-      if (ui) bigText('GO!', '', 900, 'ok');
-      R.blips.beep(true);
-    }
-    // the splits as they come
-    if (st.splits.length > R.announced) {
-      const sp = st.splits[R.announced++];
-      if (ui) bigText(SPORT_TEXT.place(sp.place),
-        SPORT_TEXT.split(R.announced, `${fmtSec(sp.t)} · ${sp.gap >= 0 ? '+' : '−'}${Math.abs(sp.gap).toFixed(1)} s`), 2200);
-      R.blips.bell();
-    }
-    if (st.finishT !== null && !R.finished) {
-      R.finished = true;
-      if (ui) bigText(SPORT_TEXT.finished(st.place), fmtSec(st.finishT), 3000);
-      R.blips.bell();
-      R.cheer = 4;
-    }
-    // the crowd: cheering when the player is near the stadium
-    const near = Math.hypot(ctx.x - XC_LINE.pts[0], ctx.z - XC_LINE.pts[1]) < 90;
-    R.cheer = Math.max(0, R.cheer - dt);
-    poseCrowd(R.crowd, dt, R.ground, near && (st.started || R.cheer > 0) ? 1 : 0);
-  }
-};
 
 // =====================================================================================================================
 // 2. Minigolf at the Hotel Waldhuus
@@ -1687,6 +1410,7 @@ const skateBowl = {
   }
 };
 
-export const SPORT_FEATURES = { xcSkis, xcRace, minigolf, iceMinigolf, darts, skateBowl };
+export const SPORT_FEATURES = { minigolf, iceMinigolf, darts, skateBowl };
 // (test hooks: the probe scripts read the bowl's surface, the board's fields)
 export const __sportInternals = { bowlSurface, floorEdge, BOWL_SIGMA, MINIGOLF_SITE };
+export { Blips, litMat, makeCrowd, mesh, poseFan, shadedBoxes, textPlane }; // (js/missions-nordic.js)

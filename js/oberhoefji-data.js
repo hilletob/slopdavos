@@ -27,6 +27,9 @@ export const STOREY = 2.9;
 // a window (nominal m over its storey's foot), its half width; the bays' spacing along a wall (scaled by a house's `bay`)
 export const WIN = { lo: 0.9, hi: 2.2, half: 0.58 };
 export const BAY = 2.7;
+// the boards of the five concrete stores in the Flüela valley (js/flueela-stores.js)
+export const ATLAS_SIZE = [512, 256];
+export const ATLAS = { lager1: [0, 0, 102, 128], lager2: [102, 0, 102, 128], lager3: [204, 0, 102, 128], lager4: [306, 0, 102, 128], lager5: [408, 0, 102, 128], wall1: [0, 128, 256, 128], wall2: [256, 128, 256, 128] };
 
 // --- Colours (linear) ----------------------------------------------------------------------------------------------------
 export const COLOURS = {
@@ -1440,32 +1443,23 @@ export const HOUSES = [
     chimneys: [[2291.58, -3474.68, 40.76]]
   },
   {
-    // A large barn of 2006 in the meadows of the Flüela valley east of Davos Dorf (22 × 10 m, batch 2 of 11/1764/1022);
-    // the survey has it as a block 10 m high, the roof built as a low saddle along its length with its ridge at the
-    // block's top. No photograph shows it (Mapillary has no views off the Flüelapassstrasse's farm tracks; the web search
-    // for the address found the Flüela pass's hospice and new chalets elsewhere): dark boards over a rendered stable
-    // floor, a row of small windows and its hay doors are guessed, as the valley's barns.
-    id: 'w177950809', name: 'the barn at Flüelapassstrasse 2.2',
+    // One of the five long stores of raw concrete in the lower Flüela valley (22 × 10 m, batch 2 of 11/1764/1022). After the user's film
+    // from the Loipe (26 December 2026, js/flueela-stores.js): a flat roof (as the user says), the upper storey standing out
+    // over beam heads, gates and doors along a ledge on the side to the Loipe, a white board with its number. The numbers
+    // from west to east (the film shows «Lager 4»), the gables and the far side are guessed.
+    id: 'w177950809', name: 'the store at Flüelapassstrasse 2.2', hand: 'store', extra: true, lager: 1,
     exclude: [{ x: 2625.1, z: -1453.2, r: 3 }],
-    floor: 66.74, storey: 2.65, base: 65.69, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 69.39, colour: C.barn },
-    winUpTo: 69.39,
+    floor: 66.74, storey: 2.65, base: 65.69, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
+    winUpTo: 66.74,
     parts: [
-      { ring: [[2614.98, -1445.86], [2637.3, -1450.85], [2635.13, -1460.55], [2612.81, -1455.56]], roof: 0 }
+      { ring: [[2614.98, -1445.86], [2637.3, -1450.85], [2635.13, -1460.55], [2612.81, -1455.56]], top: 77.04, closed: true }
     ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [2612.09, 74.13, -1456.01, 2635.59, 74.13, -1461.27, 2636.8, 77.04, -1455.83],
-        [2612.09, 74.13, -1456.01, 2636.8, 77.04, -1455.83, 2613.31, 77.04, -1450.58],
-        [2638.02, 74.13, -1450.4, 2614.52, 74.13, -1445.14, 2613.31, 77.04, -1450.58],
-        [2638.02, 74.13, -1450.4, 2613.31, 77.04, -1450.58, 2636.8, 77.04, -1455.83]
-      ]
-    }],
+    roofs: [],
+    cornice: { out: 0.6, thick: 0.24, colour: [0.3, 0.29, 0.27] },
+    front: [[2614.98, -1445.86], [2637.3, -1450.85]],
     outline: [[2614.98, -1445.86], [2637.3, -1450.85], [2635.13, -1460.55], [2612.81, -1455.56]],
     doors: [
-      { on: [[2635.13, -1460.55], [2612.81, -1455.56]], s: 11.44, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true },
-      { on: [[2614.98, -1445.86], [2637.3, -1450.85]], s: 11.44, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
+      { on: [[2612.81, -1455.56], [2614.98, -1445.86]], s: 5, w: 1.1, h: 2.1, colour: [0.17, 0.18, 0.19], garage: true }
     ]
   },
   {
@@ -1498,117 +1492,83 @@ export const HOUSES = [
     ]
   },
   {
-    // A large barn of 1960 in the meadows of the Flüela valley east of Davos Dorf (22 × 10 m, batch 0 of 11/1764/1022);
-    // the survey has it as a block 10 m high, the roof built as a low saddle along its length with its ridge at the
-    // block's top. No photograph shows it (Mapillary has no views off the Flüelapassstrasse's farm tracks; the web search
-    // for the address found the Flüela pass's hospice and new chalets elsewhere): dark boards over a rendered stable
-    // floor, a row of small windows and its hay doors are guessed, as the valley's barns.
-    id: 'w611657327', name: 'the barn at Flüelapassstrasse 2.3',
+    // One of the five long stores of raw concrete in the lower Flüela valley (22 × 10 m, batch 0 of 11/1764/1022). After the user's film
+    // from the Loipe (26 December 2026, js/flueela-stores.js): a flat roof (as the user says), the upper storey standing out
+    // over beam heads, gates and doors along a ledge on the side to the Loipe, a white board with its number. The numbers
+    // from west to east (the film shows «Lager 4»), the gables and the far side are guessed.
+    id: 'w611657327', name: 'the store at Flüelapassstrasse 2.3', hand: 'store', extra: true, lager: 2,
     exclude: [{ x: 2714, z: -1455.2, r: 3 }],
-    floor: 70.48, storey: 2.65, base: 69.43, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 73.13, colour: C.barn },
-    winUpTo: 73.13,
+    floor: 70.48, storey: 2.65, base: 69.43, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
+    winUpTo: 70.48,
     parts: [
-      { ring: [[2701.91, -1453.07], [2723.86, -1448.04], [2725.96, -1457.21], [2704.02, -1462.25]], roof: 0 }
+      { ring: [[2701.91, -1453.07], [2723.86, -1448.04], [2725.96, -1457.21], [2704.02, -1462.25]], top: 80.82, closed: true }
     ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [2703.56, 77.89, -1462.96, 2726.68, 77.89, -1457.66, 2725.5, 80.82, -1452.49],
-        [2703.56, 77.89, -1462.96, 2725.5, 80.82, -1452.49, 2702.38, 80.82, -1457.79],
-        [2724.31, 77.89, -1447.32, 2701.19, 77.89, -1452.62, 2702.38, 80.82, -1457.79],
-        [2724.31, 77.89, -1447.32, 2702.38, 80.82, -1457.79, 2725.5, 80.82, -1452.49]
-      ]
-    }],
+    roofs: [],
+    cornice: { out: 0.6, thick: 0.24, colour: [0.3, 0.29, 0.27] },
+    front: [[2701.91, -1453.07], [2723.86, -1448.04]],
     outline: [[2701.91, -1453.07], [2723.86, -1448.04], [2725.96, -1457.21], [2704.02, -1462.25]],
     doors: [
-      { on: [[2701.91, -1453.07], [2723.86, -1448.04]], s: 11.26, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
+      { on: [[2704.02, -1462.25], [2701.91, -1453.07]], s: 5, w: 1.1, h: 2.1, colour: [0.17, 0.18, 0.19], garage: true }
     ]
   },
   {
-    // A large barn of 1960 in the meadows of the Flüela valley east of Davos Dorf (22 × 10 m, batch 0 of 11/1765/1022);
-    // the survey has it as a block 10 m high, the roof built as a low saddle along its length with its ridge at the
-    // block's top. No photograph shows it (Mapillary has no views off the Flüelapassstrasse's farm tracks; the web search
-    // for the address found the Flüela pass's hospice and new chalets elsewhere): dark boards over a rendered stable
-    // floor, a row of small windows and its hay doors are guessed, as the valley's barns.
-    id: 'w611657325', name: 'the barn at Flüelapassstrasse 2.4',
+    // One of the five long stores of raw concrete in the lower Flüela valley (22 × 10 m, batch 0 of 11/1765/1022). After the user's film
+    // from the Loipe (26 December 2026, js/flueela-stores.js): a flat roof (as the user says), the upper storey standing out
+    // over beam heads, gates and doors along a ledge on the side to the Loipe, a white board with its number. The numbers
+    // from west to east (the film shows «Lager 4»), the gables and the far side are guessed.
+    id: 'w611657325', name: 'the store at Flüelapassstrasse 2.4', hand: 'store', extra: true, lager: 3,
     exclude: [{ x: 2866.8, z: -1457.7, r: 3 }],
-    floor: 72.64, storey: 2.65, base: 71.59, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 75.29, colour: C.barn },
-    winUpTo: 75.29,
+    floor: 72.64, storey: 2.65, base: 71.59, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
+    winUpTo: 72.64,
     parts: [
-      { ring: [[2855.41, -1452.63], [2878.22, -1452.59], [2878.23, -1462.6], [2855.42, -1462.64]], roof: 0 }
+      { ring: [[2855.41, -1452.63], [2878.22, -1452.59], [2878.23, -1462.6], [2855.42, -1462.64]], top: 83.07, closed: true }
     ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [2854.82, 80.16, -1463.24, 2878.83, 80.16, -1463.2, 2878.82, 83.07, -1457.59],
-        [2854.82, 80.16, -1463.24, 2878.82, 83.07, -1457.59, 2854.82, 83.07, -1457.64],
-        [2878.82, 80.16, -1451.99, 2854.81, 80.16, -1452.03, 2854.82, 83.07, -1457.64],
-        [2878.82, 80.16, -1451.99, 2854.82, 83.07, -1457.64, 2878.82, 83.07, -1457.59]
-      ]
-    }],
+    roofs: [],
+    cornice: { out: 0.6, thick: 0.24, colour: [0.3, 0.29, 0.27] },
+    front: [[2855.41, -1452.63], [2878.22, -1452.59]],
     outline: [[2855.41, -1452.63], [2878.22, -1452.59], [2878.23, -1462.6], [2855.42, -1462.64]],
     doors: [
-      { on: [[2855.41, -1452.63], [2878.22, -1452.59]], s: 11.41, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
+      { on: [[2855.42, -1462.64], [2855.41, -1452.63]], s: 5, w: 1.1, h: 2.1, colour: [0.17, 0.18, 0.19], garage: true }
     ]
   },
   {
-    // A large barn of 1960 in the meadows of the Flüela valley east of Davos Dorf (22 × 10 m, batch 0 of 11/1766/1022);
-    // the survey has it as a block 10 m high, the roof built as a low saddle along its length with its ridge at the
-    // block's top. No photograph shows it (Mapillary has no views off the Flüelapassstrasse's farm tracks; the web search
-    // for the address found the Flüela pass's hospice and new chalets elsewhere): dark boards over a rendered stable
-    // floor, a row of small windows and its hay doors are guessed, as the valley's barns.
-    id: 'w1191841006', name: 'the barn at Flüelapassstrasse 2.5',
+    // One of the five long stores of raw concrete in the lower Flüela valley (22 × 10 m, batch 0 of 11/1766/1022). After the user's film
+    // from the Loipe (26 December 2026, js/flueela-stores.js): a flat roof (as the user says), the upper storey standing out
+    // over beam heads, gates and doors along a ledge on the side to the Loipe, a white board with its number. The numbers
+    // from west to east (the film shows «Lager 4»), the gables and the far side are guessed.
+    id: 'w1191841006', name: 'the store at Flüelapassstrasse 2.5', hand: 'store', extra: true, lager: 4,
     exclude: [{ x: 2962.3, z: -1456.7, r: 3 }],
-    floor: 76.33, storey: 2.65, base: 75.28, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 78.98, colour: C.barn },
-    winUpTo: 78.98,
+    floor: 76.33, storey: 2.65, base: 75.28, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
+    winUpTo: 76.33,
     parts: [
-      { ring: [[2950.75, -1451.84], [2973.77, -1451.8], [2973.78, -1461.57], [2950.77, -1461.6]], roof: 0 }
+      { ring: [[2950.75, -1451.84], [2973.77, -1451.8], [2973.78, -1461.57], [2950.77, -1461.6]], top: 86.76, closed: true }
     ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [2950.17, 83.84, -1462.21, 2974.39, 83.84, -1462.17, 2974.38, 86.76, -1456.68],
-        [2950.17, 83.84, -1462.21, 2974.38, 86.76, -1456.68, 2950.16, 86.76, -1456.72],
-        [2974.37, 83.84, -1451.2, 2950.15, 83.84, -1451.24, 2950.16, 86.76, -1456.72],
-        [2974.37, 83.84, -1451.2, 2950.16, 86.76, -1456.72, 2974.38, 86.76, -1456.68]
-      ]
-    }],
+    roofs: [],
+    cornice: { out: 0.6, thick: 0.24, colour: [0.3, 0.29, 0.27] },
+    front: [[2950.75, -1451.84], [2973.77, -1451.8]],
     outline: [[2950.75, -1451.84], [2973.77, -1451.8], [2973.78, -1461.57], [2950.77, -1461.6]],
     doors: [
-      { on: [[2973.78, -1461.57], [2950.77, -1461.6]], s: 11.51, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true },
-      { on: [[2950.75, -1451.84], [2973.77, -1451.8]], s: 11.51, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
+      { on: [[2950.77, -1461.6], [2950.75, -1451.84]], s: 5, w: 1.1, h: 2.1, colour: [0.17, 0.18, 0.19], garage: true }
     ]
   },
   {
-    // A large barn of 1960 in the meadows of the Flüela valley east of Davos Dorf (22 × 10 m, batch 1 of 11/1766/1022);
-    // the survey has it as a block 10 m high, the roof built as a low saddle along its length with its ridge at the
-    // block's top. No photograph shows it (Mapillary has no views off the Flüelapassstrasse's farm tracks; the web search
-    // for the address found the Flüela pass's hospice and new chalets elsewhere): dark boards over a rendered stable
-    // floor, a row of small windows and its hay doors are guessed, as the valley's barns.
-    id: 'w611657323', name: 'the barn at Flüelapassstrasse 2.6',
+    // One of the five long stores of raw concrete in the lower Flüela valley (22 × 10 m, batch 1 of 11/1766/1022). After the user's film
+    // from the Loipe (26 December 2026, js/flueela-stores.js): a flat roof (as the user says), the upper storey standing out
+    // over beam heads, gates and doors along a ledge on the side to the Loipe, a white board with its number. The numbers
+    // from west to east (the film shows «Lager 4»), the gables and the far side are guessed.
+    id: 'w611657323', name: 'the store at Flüelapassstrasse 2.6', hand: 'store', extra: true, lager: 5,
     exclude: [{ x: 3057.1, z: -1436.2, r: 3 }],
-    floor: 80.02, storey: 3.3, base: 78.97, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 83.32, colour: C.barn },
-    winUpTo: 83.32,
+    floor: 80.02, storey: 3.3, base: 78.97, colour: C.concrete, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
+    winUpTo: 80.02,
     parts: [
-      { ring: [[3044.7, -1435.4], [3066.01, -1427.66], [3069.4, -1436.98], [3048.09, -1444.72]], roof: 0 }
+      { ring: [[3044.7, -1435.4], [3066.01, -1427.66], [3069.4, -1436.98], [3048.09, -1444.72]], top: 90.17, closed: true }
     ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [3047.73, 87.26, -1445.49, 3070.17, 87.26, -1437.34, 3068.27, 90.17, -1432.12],
-        [3047.73, 87.26, -1445.49, 3068.27, 90.17, -1432.12, 3045.83, 90.17, -1440.26],
-        [3066.37, 87.26, -1426.89, 3043.93, 87.26, -1435.04, 3045.83, 90.17, -1440.26],
-        [3066.37, 87.26, -1426.89, 3045.83, 90.17, -1440.26, 3068.27, 90.17, -1432.12]
-      ]
-    }],
+    roofs: [],
+    cornice: { out: 0.6, thick: 0.24, colour: [0.3, 0.29, 0.27] },
+    front: [[3044.7, -1435.4], [3066.01, -1427.66]],
     outline: [[3044.7, -1435.4], [3066.01, -1427.66], [3069.4, -1436.98], [3048.09, -1444.72]],
     doors: [
-      { on: [[3069.4, -1436.98], [3048.09, -1444.72]], s: 11.34, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true },
-      { on: [[3044.7, -1435.4], [3066.01, -1427.66]], s: 11.34, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
+      { on: [[3048.09, -1444.72], [3044.7, -1435.4]], s: 5, w: 1.1, h: 2.1, colour: [0.17, 0.18, 0.19], garage: true }
     ]
   },
   {
