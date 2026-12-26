@@ -74,7 +74,7 @@ export function trackPoint(s, off = 0, t = TRACK, R = TRACK_LANES.line) {
 }
 
 // =====================================================================================================================
-// The HC Davos' match in the Eisstadion: three periods of a minute against the ZSC Lions, three against three; the game
+// The HC Davos' match in the Eisstadion: three periods of a minute against the ZSC Lions, five against five; the game
 // itself is js/missions-data-hockey.js, the rink's place is here
 // The rink (60 × 30 m, corners 8.5 m) inside the arena under its roof, the long axis along the main ridge (WNW-ESE,
 // js/landmark-buildings-data.js EISSTADION.kinks), centred under the apex; the goal at the ESE end. Local frame: x
@@ -126,21 +126,22 @@ const HOCKEY_PIN = rinkWorld(RINK.halfL + 26, 0); // outside the ESE gable, on t
 const HOCKEY_START = rinkWorld(-1.5, 0);
 
 export const ARENA_RINK = roundedRink({ halfL: RINK.halfL, halfW: RINK.halfW, corner: RINK.corner, goalX: HOCKEY.goalX, postY: HOCKEY.postY, barZ: HOCKEY.barZ, netDepth: HOCKEY.netDepth });
-export const createArenaMatch = (seed) => createMatch({ rink: ARENA_RINK, rand: seededRandom(seed) });
+const ARENA_SKATERS = 5;
+export const createArenaMatch = (seed) => createMatch({ rink: ARENA_RINK, rand: seededRandom(seed), rules: { skaters: ARENA_SKATERS } });
 const arenaLine = (g) => matchLine(g, ['HCD', 'ZSC']);
 
 // (the id is the old penalty shoot-out's: the progress and the pay go by it)
 export const HOCKEY_PENALTY_MISSION = {
   id: 'hockey-penalty',
-  rules: 2, // (points of another kind than the old game's: js/missions-progress.js)
-  board: 'hockey-penalty-2', // (another game, a new list: supabase/migrations/20261224100000_hockey_2.sql)
+  rules: 3, // (points of another kind than the old games': js/missions-progress.js)
+  board: 'hockey-penalty-3', // (another game, a new list: supabase/migrations/20261226200000_hockey_3.sql)
   title: 'HC Davos against the ZSC Lions',
-  intro: 'A full house in the Eisstadion Davos, and you wear the HCD\'s jersey: three against three, three periods of a minute, and the Lions get quicker in each. The goalie stands in the way of any plain shot, so make him move: a deke, a pass across, a shot straight off the pass, or the rebound. A draw goes to a penalty shoot-out. The bigger your lead at the end, the better the medal.',
+  get intro() { return msg('The Eisstadion Davos is sold out, and you wear the HCD\'s jersey: five against five, three periods of a minute, and the Lions get quicker in each. You always steer the man with the puck, and a pass takes you along to the one who gets it. The goalie stands in the way of any plain shot, so make him move: a deke, a pass across, a shot straight off the pass, or the rebound. Without the puck you change to the marked man, poke, or sprint into the carrier. A draw goes to a penalty shoot-out. The bigger your lead at the end, the more it pays.', 'Das Eisstadion Davos ist ausverkauft, und du trägst das Trikot des HCD: fünf gegen fünf, drei Drittel zu einer Minute, und die Lions werden in jedem Drittel schneller. Du steuerst immer den Mann mit dem Puck, und ein Pass nimmt dich mit zu dem, der ihn bekommt. Einen gewöhnlichen Schuss hält der Goalie, also bring ihn in Bewegung: mit einer Finte, einem Querpass, einem Direktschuss oder dem Abpraller. Ohne Puck wechselst du zum markierten Mann, stocherst oder sprintest in den Gegner hinein. Bei Gleichstand entscheidet das Penaltyschiessen. Je grösser dein Vorsprung am Schluss, desto mehr gibt es dafür.'); },
   mode: 'person',
   season: null,
   time: 'golden',
   features: ['hockeyMatch'],
-  hockey: { site: 'arena' },
+  hockey: { site: 'arena', skaters: ARENA_SKATERS, squads: ['hcd', 'zsc'] },
   scoreMode: true,
   score: (state) => matchLead(state.game),
   scoreUnit: 'goals ahead',

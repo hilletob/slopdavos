@@ -10,6 +10,9 @@ const wrap = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 const inp = () => ({ x: 0, y: 0, shoot: false, pass: false, sprint: false });
 const towards = (o, p, x, y) => { const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy) || 1; o.x = dx / d; o.y = dy / d; return d; };
 
+/** How near an opponent stands to the line from p to m: what one sees of a pass's way */
+const gap = (g, p, m) => { let w = 9; const dx = m.x - p.x, dy = m.y - p.y, L2 = dx * dx + dy * dy || 1; for (const f of g.players) { if (!f.team || f.off) continue; const t = ((f.x - p.x) * dx + (f.y - p.y) * dy) / L2; if (t > 0 && t < 1.05) w = Math.min(w, Math.hypot(p.x + dx * t - f.x, p.y + dy * t - f.y)); } return w; };
+
 /** Runs after the puck, at the goal with it, and hammers the buttons */
 export function masher(seed) {
   const rnd = seededRandom(seed * 7 + 1), o = inp();
@@ -26,10 +29,10 @@ export function masher(seed) {
 }
 
 /** Somebody who has understood it: reactions of ~0.25 s, passes when hurried, shoots at the open side, pokes at the puck,
- *  switches to the better placed man, comes back. `aim`: how often he picks the open corner */
-export function decent(seed, { react = 0.26, aim = 0.7 } = {}) {
+ *  changes to the better placed man, comes back. `aim`: how often he picks the open corner */
+export function decent(seed, { react = 0.26, aim = 0.7, wise = false } = {}) {
   const rnd = seededRandom(seed * 13 + 5), o = inp();
-  let t = 0, think = 0, hold = 0, side = 0, tx = 0, ty = 0, drop = -1, seen = null, had = -1;
+  let t = 0, think = 0, hold = 0, side = 0, tx = 0, ty = 0, drop = -1, seen = null, had = -1, since = 0;
   return (g, dt) => {
     t += dt; think -= dt;
     const p = g.players[g.me], pk = g.puck, R = g.rink, role = situation(g), gl = g.goalies[1];
@@ -43,7 +46,7 @@ export function decent(seed, { react = 0.26, aim = 0.7 } = {}) {
     seen = role;
     if (role === 'watch') { o.x = o.y = 0; o.shoot = o.sprint = false; hold = 0; return o; }
     if (role === 'puck' || role === 'penalty') {
-      if (had !== g.me) { had = g.me; think = react * 0.7; hold = 0; o.shoot = false; }
+      if (had !== g.me) { had = g.me; think = react * 0.7; hold = 0; since = t; o.shoot = false; }
       if (hold > 0) { hold -= dt; o.shoot = hold > 0; o.x = 0.4; o.y = side; return o; }
       o.shoot = false;
       const foe = g.players.filter((q) => q.team && !q.off).reduce((a, q) => { const d = Math.hypot(q.x - p.x, q.y - p.y); return d < a.d ? { q, d } : a; }, { d: 99 });
@@ -51,22 +54,23 @@ export function decent(seed, { react = 0.26, aim = 0.7 } = {}) {
         think = react * (0.8 + 0.6 * rnd());
         const c = chance(g, 0, p.x, p.y), left = R.goalX - p.x;
         side = 0;
-        if (c > 0.5 || (left < 9 && c > 0.32) || (role === 'penalty' && left < 6.5)) {
+        const yes = !wise || !!gl || foe.d < 1.7 || (left < 5.5 && gap(g, p, { x: R.goalX, y: 0 }) > 0.8);
+        if (yes && (c > (wise ? 0.4 : 0.5) || (left < 9 && c > 0.32) || (role === 'penalty' && left < 6.5))) {
           const open = gl ? -Math.sign(gl.y - p.y * 0.3) || 1 : rnd() < 0.5 ? -1 : 1;
           side = rnd() < aim ? open : -open;
-          hold = rnd() < 0.5 ? 0.05 : 0.2 + rnd() * 0.45;
+          hold = rnd() < 0.5 ? 0.05 : (foe.d < 2 && wise ? 0.1 : 0.2) + rnd() * 0.45;
           o.shoot = true; o.x = 0.4; o.y = side;
           return o;
         }
         if (role === 'puck') {
-          // a mate better placed, or somebody on his heels
+          // a mate better placed, or somebody on his heels (not at once again: he looks up first)
           let best = null, bv = 0;
           for (const m of g.players) {
             if (m.team || m === p) continue;
-            const v = chance(g, 0, m.x, m.y) - c + (foe.d < 2.6 ? 0.3 : 0) + 0.015 * (m.x - p.x);
-            if (v > bv && Math.hypot(m.x - p.x, m.y - p.y) > 3) { bv = v; best = m; }
+            const v = 1.2 * (chance(g, 0, m.x, m.y) - c) + (foe.d < 2.2 ? 0.22 : 0) + 0.018 * (m.x - p.x);
+            if (v > bv && gap(g, p, m) > 1.1 && Math.hypot(m.x - p.x, m.y - p.y) > 3) { bv = v; best = m; }
           }
-          if (best && bv > 0.22) { towards(o, p, best.x, best.y); o.pass = true; return o; }
+          if (best && bv > (t - since < 0.7 ? 0.4 : 0.22)) { towards(o, p, best.x, best.y); o.pass = true; return o; }
         }
         // round the man in the way
         tx = R.goalX - 3; ty = p.y * 0.4;
@@ -75,40 +79,33 @@ export function decent(seed, { react = 0.26, aim = 0.7 } = {}) {
         ty = Math.max(3 - R.halfW, Math.min(R.halfW - 3, ty));
       }
       towards(o, p, tx, ty);
-      o.sprint = foe.d < 6 && p.stamina > 0.3 && foe.q.x < p.x + 6;
+      o.sprint = wise ? p.stamina > 0.25 : foe.d < 6 && p.stamina > 0.3 && foe.q.x < p.x + 6;
       return o;
     }
     had = -1;
-    if (role === 'mate') {
-      const h = pk.holder >= 0 ? g.players[pk.holder] : null;
-      if (pk.to === g.me) {
-        // the pass is mine: to meet it, wound up when I stand well
-        const T = Math.min(1, Math.hypot(pk.x - p.x, pk.y - p.y) / 12);
-        const d = towards(o, p, pk.x + pk.vx * T, pk.y + pk.vy * T);
-        if (d < 0.7) { o.x *= 0.1; o.y *= 0.1; }
-        o.shoot = chance(g, 0, p.x, p.y) > 0.4 && T < 0.6;
-        o.sprint = false;
-        return o;
-      }
-      o.shoot = false;
-      const sx = Math.min(R.goalX - 5, (h?.x ?? pk.x) + 7), sy = -Math.sign((h?.y ?? pk.y) || 1) * 4;
-      if (towards(o, p, sx, sy) < 1.5) { o.x *= 0.2; o.y *= 0.2; }
-      o.sprint = false;
-      if (think <= 0) { think = 0.6 + rnd(); if (chance(g, 0, p.x, p.y) > 0.35 || rnd() < 0.2) o.pass = true; }
+    if (role === 'receive') {
+      // the pass is mine: he goes to meet it by himself; wound up when he stands well
+      const T = Math.hypot(pk.x - p.x, pk.y - p.y) / 13;
+      o.x = o.y = 0; o.sprint = false;
+      o.shoot = chance(g, 0, p.x, p.y) > 0.4 && T < 0.6;
+      if (o.shoot) { o.x = 0.2; o.y = (gl && gl.y > 0 ? -1 : 1) * (rnd() < 0.02 ? -1 : 1); }
       return o;
     }
     // theirs or loose
     const c = pk.holder >= 0 ? g.players[pk.holder] : null;
     o.shoot = false;
     const d = Math.hypot(pk.x - p.x, pk.y - p.y), T = Math.min(0.8, d / 10);
-    if (c) { const L = Math.hypot(-R.goalX - c.x, c.y) || 1, k = Math.min(1.2, d * 0.25); towards(o, p, c.x + c.vx * T + ((-R.goalX - c.x) / L) * k, c.y + c.vy * T - (c.y / L) * k); } else towards(o, p, pk.x + pk.vx * T, pk.y + pk.vy * T);
+    if (c) { const L = Math.hypot(-R.goalX - c.x, c.y) || 1, k = Math.min(wise ? 2 : 1.2, d * (wise ? 0.4 : 0.25)); towards(o, p, c.x + c.vx * T + ((-R.goalX - c.x) / L) * k, c.y + c.vy * T - (c.y / L) * k); } else towards(o, p, pk.x + pk.vx * T, pk.y + pk.vy * T);
     o.sprint = d > 4 && p.stamina > 0.15;
     if (think <= 0) {
-      if (c && d < 1.6 && Math.abs(wrap(Math.atan2(pk.y - p.y, pk.x - p.x) - p.h)) < 0.9) { think = react + rnd() * 0.3; o.shoot = true; } else if (d > 9 && g.players.some((m) => !m.team && m !== p && Math.hypot(m.x - pk.x, m.y - pk.y) < d - 4)) { think = 1.2; o.pass = true; } else think = 0.08;
+      if (c && d < 1.6 && Math.abs(wrap(Math.atan2(pk.y - p.y, pk.x - p.x) - p.h)) < 0.9) { think = react + rnd() * 0.3; o.shoot = true; } else if (d > 9 && g.players.some((m) => !m.team && m !== p && Math.hypot(m.x - pk.x, m.y - pk.y) < d - 4)) { think = 1.2; o.pass = true; o.x = o.y = 0; } else think = 0.08;
     }
     return o;
   };
 }
+
+/** The same, awake and practised: he shoots sooner, and where nobody guards the goal he goes nearer and round the man first */
+export const good = (seed) => decent(seed, { react: 0.16, aim: 0.95, wise: true });
 
 /** Carries it to one spot and shoots at one corner with one power, every time */
 export function oneTrick({ x = 20, y = 0, side = 1, charge = 0.05, sprint = false }) {

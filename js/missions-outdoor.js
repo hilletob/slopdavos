@@ -536,7 +536,7 @@ function pondSite(run) {
   });
   const bank = (_o, x, z) => Math.max(groundHeight(x, z), y);
   return {
-    y, ox: POND.centre.x, oz: POND.centre.z, ux: 1, uz: 0, lit: 0.12, reach: { x: 31, y: 24 }, kits: ['pondHome', 'pondAway'], arena: false,
+    y, ox: POND.centre.x, oz: POND.centre.z, ux: 1, uz: 0, lit: 0.12, view: { back: 33, side: 17, top: 15 }, kits: ['pondHome', 'pondAway'], arena: false,
     /** The watchers, their arms up for `party` (somebody scored) */
     tick(dt, party) {
       crowd.begin();

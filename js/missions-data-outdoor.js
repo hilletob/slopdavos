@@ -368,7 +368,7 @@ export const POND_RINK = {
     return _way;
   }
 };
-const POND_RULES = { periods: 1, periodS: POND.clockS, firstTo: POND.firstTo, foes: ['locals'], mate: 'friends', shootout: false, sudden: true, capS: POND.capS };
+const POND_RULES = { skaters: 3, periods: 1, periodS: POND.clockS, firstTo: POND.firstTo, foes: ['locals'], mate: 'friends', shootout: false, sudden: true, capS: POND.capS };
 export const createPondMatch = (seed) => createMatch({ rink: POND_RINK, rand: seededRandom(seed), rules: POND_RULES });
 
 /** The rope park's HUD: the carabiners clipped on the deck */
@@ -377,15 +377,15 @@ export const pondLine = (g) => matchLine(g, ['You', 'Locals'], ['Du', 'Einheimis
 
 export const POND_MISSION = {
   id: 'seehofseeli-hockey',
-  rules: 2, // (points of another kind than the old game's: js/missions-progress.js)
-  board: 'seehofseeli-hockey-2', // (a new game, a new list: supabase/migrations/20261224100000_hockey_2.sql)
+  rules: 3, // (points of another kind than the old games': js/missions-progress.js)
+  board: 'seehofseeli-hockey-3', // (a new game, a new list: supabase/migrations/20261226200000_hockey_3.sql)
   title: 'Hockey on the Seehofseeli',
-  intro: `Dusk on the Seehof Seeli, the little pond by the Hotel Seehof in Davos Dorf. The locals are short of a player: three on three, boots and jackets for goal posts and no goalies, so keep the puck low. First to ${POND.firstTo}, or whoever leads after ${POND.clockS / 60} minutes. You attack the east goal. The bigger your lead, the better the medal.`,
+  get intro() { return msg('Evening on the Seehof Seeli, the little pond by the Hotel Seehof in Davos Dorf. The locals are short of a team: three on three, boots and jackets for goal posts and no goalies, so keep the puck low. You always steer the man with the puck, and a pass takes you along. First to {n}, or whoever leads after {m} minutes. The bigger your lead, the more it pays.', 'Abend auf dem Seehof Seeli, dem kleinen Teich beim Hotel Seehof in Davos Dorf. Den Einheimischen fehlt ein Gegner: drei gegen drei, Schuhe und Jacken als Torpfosten und keine Goalies, also halte den Puck flach. Du steuerst immer den Mann mit dem Puck, und ein Pass nimmt dich mit. Wer zuerst {n} Tore hat oder nach {m} Minuten führt, gewinnt. Je grösser dein Vorsprung, desto mehr gibt es dafür.', { n: POND.firstTo, m: POND.clockS / 60 }); },
   mode: 'person',
   season: 'winter',
   time: 'twilight',
   features: ['hockeyMatch'],
-  hockey: { site: 'pond' },
+  hockey: { site: 'pond', skaters: POND_RULES.skaters, squads: ['friends', 'locals'] },
   scoreMode: true,
   score: (state) => matchLead(state.game),
   scoreUnit: 'goals ahead',
