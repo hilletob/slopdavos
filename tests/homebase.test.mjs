@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import {
+import { ownHelis,
   WEF, WEF_HOURS, NOTICE_HOURS, HOME_KEY, BASES, GARAGE_MODELS, DOOR_REACH, isWefDay, wefAt, daysToWef, wefHoursLeft, baseOf, wefRent, topSpeedKmh,
   WORKDAY_HOURS, cleanHome, createHomeStore, garageCars, isBusiness, paydayText, paydaySubText
 } from '../js/homebase.js';
@@ -301,4 +301,22 @@ test('the homes go with the world in the cloud save, and their modules are prelo
   assert.equal(WORLD_KEYS.home, HOME_KEY);
   const html = readFileSync(new URL('../play.html', import.meta.url), 'utf8');
   for (const f of ['homebase.js', 'homebase-world.js', 'gta-garage.js']) assert.ok(html.includes(`<link rel="modulepreload" href="./js/${f}" />`), f);
+});
+
+test('the helicopters: with the three dearest homes, each on level, open ground near its door, gone while the tenants are in', async () => {
+  const { groundHeight } = await import('../js/terrain.js'), { PAINTS } = await import('../js/heli-shapes.js'), { DEPOTS } = await import('../js/vehicle-depots.js'), { DAVOS_DATA } = await import('../js/davos-geodata.js');
+  const with_ = BASES.filter((b) => b.heli);
+  assert.deepEqual(with_.map((b) => b.id), ['lydia', 'kongress', 'schatzalp']);
+  assert.equal(new Set(with_.map((b) => b.heli.look)).size, 3);
+  for (const { id, door, heli: h } of with_) {
+    assert.ok(PAINTS[h.look], h.look);
+    assert.ok(Math.hypot(h.x - door.x, h.z - door.z) < 75, `${id}: near the door`);
+    const g = Array.from({ length: 12 }, (_, i) => groundHeight(h.x + Math.cos(i * 0.5236) * 6, h.z + Math.sin(i * 0.5236) * 6));
+    assert.ok(Math.max(...g) - Math.min(...g) < 1.3, `${id}: ${(Math.max(...g) - Math.min(...g)).toFixed(2)} m across the pad`);
+    for (const d of DEPOTS) if (d.type === 'helicopter') assert.ok(Math.hypot(d.x - h.x, d.z - h.z) > 20, `${id}: clear of the Rega's`);
+    for (const b of DAVOS_DATA.buildings) for (let i = 0; i < b.ring.length; i += 2) assert.ok(Math.hypot(b.ring[i] - h.x, b.ring[i + 1] - h.z) > 9, `${id}: a house at the pad`);
+  }
+  const home = { homes: () => BASES.filter((b) => ['lydia', 'talstrasse'].includes(b.id)), occupied: (id, total) => id === 'lydia' && total > 100 };
+  assert.deepEqual(ownHelis(home, 0).map((o) => [o.id, o.look]), [['lydia', 'green']]);
+  assert.deepEqual(ownHelis(home, 200), []);
 });

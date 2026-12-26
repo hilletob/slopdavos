@@ -1,3 +1,4 @@
+import { heliModel, regOf, turnHeli, wearHeli } from './own-heli.js';
 import * as THREE from 'three/webgpu';
 import { surfaceHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
@@ -116,7 +117,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   const takeover = createTakeover({ scene, cm, traffic, vbd, trafficBodies, audio, damage });
   damage.attach(takeover);
   damage.onChange = () => { dirty = true; };
-  let savedTakeover = null;
+  let savedTakeover = null, savedFlown = null;
 
   // --- The parked vehicles ------------------------------------------------------------------------------------------
   // { id, type, x, z, heading, season, label, depot, since, position: { x, y, z }, visual }
@@ -130,9 +131,9 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   scene.add(group);
 
   const restY = (type, x, z) => (type === 'helicopter' ? surfaceHeight(x, z) + 0.25 : cm.getGroundHeight(x, z, type));
-  function addParked({ type, x, z, heading, label = null, depot = null, season = seasonOf(type), since = depot ? null : Date.now(), bike = null }) {
+  function addParked({ type, x, z, heading, label = null, depot = null, season = seasonOf(type), since = depot ? null : Date.now(), bike = null, own = null }) {
     if (!STAND_INS.includes(type) || ![x, z, heading].every(Number.isFinite)) return null;
-    const p = { id: nextId++, type, x, z, heading, label, depot, season, since, bike, position: { x, y: restY(type, x, z), z }, visual: null };
+    const p = { id: nextId++, type, x, z, heading, label, depot, season, since, bike, own, position: { x, y: restY(type, x, z), z }, visual: null };
     parked.push(p);
     dirty = true;
     return p;
@@ -198,7 +199,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     near.forEach(([, p], i) => {
       const show = i < MAX_SHOWN;
       if (show && !p.visual) {
-        p.visual = templates[p.type].clone(true);
+        p.visual = p.own ? ownVisual(p.own) : templates[p.type].clone(true);
         if (p.bike) cm.entities.cyclist.model?.park?.(p.visual, p.bike);
         // (the instanced parts: storage attributes again, see cloneModel)
         p.visual.traverse((o) => { if (o.isInstancedMesh && !o.instanceMatrix.isStorageInstancedBufferAttribute && cm.entities[p.type]?.mesh) fixInstanced(o, p.type); });
@@ -211,6 +212,8 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       }
     });
   }
+  /** One of the player's own helicopters at rest (its origin where the Rega's is: js/own-heli.js) */
+  function ownVisual(own) { const g = new THREE.Group(), m = heliModel(own.look).group; m.position.y = -0.25; g.add(m); return g; }
   const storageTypes = {};
   function fixInstanced(o, type) {
     if (storageTypes[type] === undefined) {
@@ -234,8 +237,8 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     try {
       localStorage.setItem(STATE_KEY, JSON.stringify({
         version: STATE_VERSION,
-        parked: parked.map(({ type, x, z, heading, label, depot, since }) => ({ type, x: +x.toFixed(2), z: +z.toFixed(2), heading: +heading.toFixed(4), label, depot, since })),
-        leftAt,
+        parked: parked.filter((p) => !p.own).map(({ type, x, z, heading, label, depot, since }) => ({ type, x: +x.toFixed(2), z: +z.toFixed(2), heading: +heading.toFixed(4), label, depot, since })),
+        leftAt, flown: cm.entities.helicopter.own?.id ?? null, // (one's own: the others stand on their pads again)
         takeover: takeover.state()
       }));
       dirty = false;
@@ -252,6 +255,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       for (const p of s.parked) if (!ROAD_TYPES.includes(p.type) && (!p.depot || DEPOTS.some((d) => d.id === p.depot))) addParked(p);
       Object.assign(leftAt, s.leftAt || {});
       savedTakeover = s.takeover || null;
+      savedFlown = s.flown || null;
       return true;
     } catch { return false; }
   }
@@ -436,7 +440,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       if (taking && (!vehicle || taking.distance < vehicle.distance) && (!train || taking.distance < train.distance) && !nearer(taking)) return taking;
       if (offer && (!vehicle || offer.distance < vehicle.distance)) return offer;
       // (a mission's work vehicle on the player's car, js/missions-work.js workVehicle: by its own name)
-      const name = (vehicle?.kind === 'entity' && vehicle.type === 'car' && (missionRun()?.vehicle?.label || (missionRun()?.features?.policeCar && 'patrol car'))) || VEHICLE_LABELS[vehicle?.type];
+      const name = (vehicle?.kind === 'entity' && vehicle.type === 'car' && (missionRun()?.vehicle?.label || (missionRun()?.features?.policeCar && 'patrol car'))) || (ownName(vehicle) || VEHICLE_LABELS[vehicle?.type]);
       if (vehicle) return { kind: 'enter', target: vehicle, label: msg('Get in the {v}', 'Einsteigen: {v|t}', { v: name }), sub: vehicle.kind === 'parked' ? vehicle.ref.label || null : null };
       return offer || towHint(p);
     }
@@ -459,9 +463,32 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     return { kind: 'exit', ok: check.ok, reason: check.reason, label: 'Get out', sub: check.ok ? null : check.reason };
   }
 
+  // --- The player's own helicopters (js/homebase.js ownHelis, js/own-heli.js) ------------------------------------------
+  cm.heliWorn = (ent, dt, running) => turnHeli(ent, dt, running, !!ent.cockpitShown);
+  const ownName = (v) => { const own = v?.type === 'helicopter' && (v.kind === 'parked' ? v.ref.own : cm.entities.helicopter.own); return own ? msg('{reg}, your helicopter', '{reg}, dein Helikopter', { reg: regOf(own.look) }) : null; };
+  /** Which there are now: new ones stand on their pads, sold or let ones go */
+  function setOwnHelis(list) {
+    const ent = cm.entities.helicopter;
+    if (savedFlown) { const own = list.find((q) => q.id === savedFlown); if (own) wearHeli(ent, own); savedFlown = null; }
+    for (const p of parked.filter((q) => q.own && !list.some((o) => o.id === q.own.id))) removeParked(p);
+    for (const own of list) if (ent.own?.id !== own.id && !parked.some((p) => p.own?.id === own.id)) addParked({ type: 'helicopter', x: own.x, z: own.z, heading: own.heading, label: null, since: null, own });
+    refreshColliders();
+  }
+  // (a mission flies the Rega's, or another of its own: the player's stays where it stands, or goes back to its pad from the air)
+  missions?.beforeStart?.add(() => {
+    const ent = cm.entities.helicopter, own = ent.own;
+    if (!own) return;
+    const low = ent.position.y - surfaceHeight(ent.position.x, ent.position.z) < 1.5, at = low ? { x: ent.position.x, z: ent.position.z, heading: ent.heading } : own;
+    addParked({ type: 'helicopter', x: at.x, z: at.z, heading: at.heading, label: null, own });
+    wearHeli(ent, null);
+    if (cm.activeMode !== 'helicopter') stow('helicopter');
+    refreshColliders();
+  });
+
   // --- Getting in ---------------------------------------------------------------------------------------------------
   // (a bike left standing looks as the one that was ridden: { kind, paint }, js/controllers.js setBikeKind)
   const bikeLook = (type) => (type === 'cyclist' ? cm.entities.cyclist.bikeLook || null : null);
+  const ownOf = (type) => (type === 'helicopter' ? cm.entities.helicopter.own || null : null);
   function enter(target) {
     const type = target.type;
     const ent = cm.entities[type];
@@ -471,9 +498,10 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
         const stand = target.ref;
         // the real one (where it was left) becomes a stand-in; it takes the stand-in's place
         if (!ent.hidden && ent.mesh.visible !== false) {
-          addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: null, bike: bikeLook(type) });
+          addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: ownOf(type) ? regOf(ownOf(type).look) : null, bike: bikeLook(type), own: ownOf(type) });
         }
         if (type === 'cyclist') cm.setBikeKind?.(stand.bike?.kind, stand.bike?.paint);
+        if (type === 'helicopter') wearHeli(ent, stand.own);
         removeParked(stand);
         cm.setEntityHidden(type, false);
         cm.placeEntity(type, stand.x, stand.z, stand.heading);
@@ -496,7 +524,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
           const ent = cm.entities[type];
           if (!ent.hidden && ent.mesh.visible !== false) {
             if (type === 'car') takeover.leaveCar(); // (a mission's van got out of: one of the traffic's from here on)
-            else addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: null, bike: bikeLook(type) });
+            else addParked({ type, x: ent.position.x, z: ent.position.z, heading: ent.heading, label: ownOf(type) ? regOf(ownOf(type).look) : null, bike: bikeLook(type), own: ownOf(type) });
           }
           cm.setEntityHidden(type, false);
           wear?.();
@@ -628,8 +656,9 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       if (e && !e.hidden && e.mesh.visible !== false) all.push({ x: e.position.x, z: e.position.z, ref: e, entity: true });
       for (const v of all) {
         const since = v.entity ? leftAt[type] : v.ref.since;
-        if (!shouldReturn(DEPOTS, type, v.x, v.z, since, me, now)) continue;
-        const home = returnDepot(DEPOTS, type, v.x, v.z, all.filter((o) => o !== v));
+        const own = type === 'helicopter' && v.ref.own, places = own ? [{ id: `own-${own.id}`, type, x: own.x, z: own.z, heading: own.heading, season: 'all', label: regOf(own.look) }] : DEPOTS;
+        if (!shouldReturn(places, type, v.x, v.z, since, me, now)) continue;
+        const home = returnDepot(places, type, v.x, v.z, all.filter((o) => o !== v));
         if (!home) continue;
         if (v.entity) {
           cm.placeEntity(type, home.x, home.z, home.heading);
@@ -853,7 +882,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     update, use, save,
     get parked() { return parked; },
     get action() { return action; },
-    addParked, removeParked, takeover, damage, offers,
+    addParked, removeParked, setOwnHelis, takeover, damage, offers,
     setPlayerCarBody: takeover.setPlayerCarBody
   };
 }

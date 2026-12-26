@@ -8,12 +8,13 @@ import { msg } from './messages.js';
 import { QUALITY } from './quality.js';
 import { el } from './dom.js';
 import {
-  BASES, DOOR_REACH, baseOf, createHomeStore, garageCars, wefAt, baseName, modelLine, doorText, doorSubText, wefWhenText, priceText,
+  BASES, DOOR_REACH, baseOf, createHomeStore, garageCars, heliLine, ownHelis, wefAt, baseName, modelLine, doorText, doorSubText, wefWhenText, priceText,
   rentText, missingText, boughtText, rentPaidText, rentPaidSubText, wefBeginsText, wefBeginsSubText, wefOverText,
   wefOverSubText, letNoteText, sleepText, letOnText, letOffText, buyText, homeTeleportText, roomRentText, moveInText,
   noticeText, movedInText, movedOutText, roomNoteText, rentOwedText, rentOwedSubText, evictedText, evictedSubText,
   incomeText, mapLabelText, paydayText, paydaySubText, isBusiness, takingsText, businessPitchText, businessNoteText
 } from './homebase.js';
+import { buildPad, regOf } from './own-heli.js';
 
 // js/homebase-world.js
 // The player's homes in the valley (js/homebase.js has the rules): a sign at each door (red: for sale or to let,
@@ -43,7 +44,16 @@ export function buildHomebase({ scene, controllerManager: cm, missions = null, m
   const groundAt = (x, z, y) => cm.getGroundHeight(x, z, 'person', y);
 
   // --- The cars in the bays ---------------------------------------------------------------------------------------------
-  const syncCars = () => garage?.setCars(garageCars(store, gameClock.total));
+  const pads = new Map(); // (the helicopters' pads, there as long as the home is the player's)
+  const syncCars = () => {
+    garage?.setCars(garageCars(store, gameClock.total));
+    gta?.setOwnHelis?.(ownHelis(store, gameClock.total));
+    for (const b of BASES) {
+      const want = !!b.heli && store.has(b.id);
+      if (want && !pads.has(b.id)) { const p = buildPad(b.heli); pads.set(b.id, p); scene.add(p); p.updateMatrixWorld(true); }
+      else if (!want && pads.has(b.id)) { scene.remove(pads.get(b.id)); pads.delete(b.id); }
+    }
+  };
   syncCars();
   gta?.takeover?.wearOwn?.(); // (saved at the wheel of one of them: worn again now that the garage has its cars)
 
@@ -112,7 +122,7 @@ export function buildHomebase({ scene, controllerManager: cm, missions = null, m
     status.dataset.state = stateOf(base);
     facts.replaceChildren(
       ...(mine ? [] : [fact(base.rent ? roomRentText(base) : priceText(base), 'home-price')]),
-      ...base.cars.map((c) => fact(modelLine(c.model), 'home-car')),
+      ...base.cars.map((c) => fact(modelLine(c.model), 'home-car')), ...(base.heli ? [fact(heliLine(regOf(base.heli.look)), 'home-car')] : []),
       ...(base.rent ? (mine ? [fact(roomRentText(base))] : []) : isBusiness(base) ? [fact(takingsText(base))] : [fact(rentText(base)), fact(wefWhenText(total))]),
       fact(incomeText(income().francs))
     );

@@ -90,7 +90,7 @@ export const NOTICE_HOURS = 24;
 
 /**
  * The homes, the cheapest first: { id, name, de, place (street · part of town), door: { x, z, yaw (facing the house) },
- * cars: [{ model, paint: [r, g, b], x, z, heading }] } and either rent: { perHour (francs a game hour), moveIn (the
+ * cars: [{ model, paint: [r, g, b], x, z, heading }], heli: a helicopter on a pad near by { look (js/heli-shapes.js PAINTS), x, z, heading } } and either rent: { perHour (francs a game hour), moveIn (the
  * first rent, paid on moving in) } for the one to rent, or price (francs) and perHour (the WEF's rent a game hour) for
  * the homes for sale, price and perDay (the takings a game day) for the businesses.
  * The cars stand in real bays of the houses' own yards (the paint traced from the aerial photo, js/parking.js: bays
@@ -135,16 +135,19 @@ export const BASES = [
   {
     id: 'lydia', name: 'Villa Lydia', de: 'Villa Lydia', place: 'Landwasserstrasse · Davos Platz',
     price: 620000, perHour: 1550, door: { x: -1403.9, z: 1402.2, yaw: 2.307 },
-    cars: [car('sport', [0.35, 0.36, 0.38], -1397.46, 1421.3, -1.892), car('allroad', [0.04, 0.09, 0.07], -1398.33, 1423.91, -1.892)]
+    cars: [car('sport', [0.35, 0.36, 0.38], -1397.46, 1421.3, -1.892), car('allroad', [0.04, 0.09, 0.07], -1398.33, 1423.91, -1.892)],
+    heli: { look: 'green', x: -1355, z: 1438, heading: 0.6 }
   },
   {
     id: 'kongress', name: 'Penthouse by the Kongresszentrum', de: 'Penthouse beim Kongresszentrum', place: 'Scalettastrasse · Davos Platz',
     price: 900000, perHour: 2250, door: { x: 183.8, z: -784.1, yaw: 3.229 },
-    cars: [car('gt', [0.55, 0.02, 0.03], 185.86, -760.84, 0.071), car('sport', [0.02, 0.02, 0.02], 183.37, -760.66, 0.071), car('allroad', [0.85, 0.85, 0.82], 180.88, -760.49, 0.071)]
+    cars: [car('gt', [0.55, 0.02, 0.03], 185.86, -760.84, 0.071), car('sport', [0.02, 0.02, 0.02], 183.37, -760.66, 0.071), car('allroad', [0.85, 0.85, 0.82], 180.88, -760.49, 0.071)],
+    heli: { look: 'black', x: 158, z: -753, heading: 1.6 }
   },
   {
     id: 'schatzalp', name: 'Berghotel Schatzalp', de: 'Berghotel Schatzalp', place: 'Schatzalp · 1861 m',
-    price: 2400000, perDay: 15000, door: { x: -1176.7, z: -570.5, yaw: 3.116 }, cars: []
+    price: 2400000, perDay: 15000, door: { x: -1176.7, z: -570.5, yaw: 3.116 }, cars: [],
+    heli: { look: 'silver', x: -1176, z: -514, heading: 2.2 }
   }
 ];
 /** Open to guests all year, with takings by the day: never let */
@@ -342,6 +345,10 @@ export function garageCars(store, total) {
   }
   return list;
 }
+
+/** The helicopters standing ready at `total`: [{ id, base, look, x, z, heading }] (the tenants of the WEF fly them themselves) */
+export const ownHelis = (store, total) => store.homes().filter((b) => b.heli && !store.occupied(b.id, total)).map((b) => ({ id: b.id, base: b.id, ...b.heli }));
+export const heliLine = (reg) => msg('Helicopter {reg} on its pad', 'Helikopter {reg} auf eigenem Landeplatz', { reg });
 
 // --- The words (with their German, js/messages.js) ------------------------------------------------------------------------
 export const baseName = (base) => msg(base.name, base.de);
