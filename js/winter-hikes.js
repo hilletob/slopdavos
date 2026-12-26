@@ -9,7 +9,7 @@ import { chunkedMeshes } from './scene-culling.js';
 import { boxInWorld } from './quality.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { bayRoads } from './bus-bays.js';
-import { signpostObstacles, signpostSpot } from './signpost-sites.js';
+import { signpostObstacles, signpostSpot, stakeObstacles, stakeSpot } from './signpost-sites.js';
 import { TLM_TREES } from './tlm-trees-data.js';
 import { clearable } from './course-clear.js';
 import { worldReady } from './world-ready.js';
@@ -131,8 +131,10 @@ function createTrailMaterial() {
 
 // Stakes (1.6 m above the snow, pink with a white reflector band) and signposts (a galvanised post with two pink arrow
 // signs pointing along the trail, a white location plate): sites along the trails
-function markerSites(trails) {
+export function markerSites(trails) {
   const stakes = [], signs = [], obstacles = signpostObstacles({ ...DAVOS_DATA, roads: [...DAVOS_DATA.roads, ...bayRoads()], trees: [...TLM_TREES.trees, ...(TLM_TREES.shrubs || [])] });
+  // (the stakes: off the streets with their sidewalks, where a trail crosses one, off the railway, the houses and the water)
+  const streets = stakeObstacles(DAVOS_DATA, [...DAVOS_DATA.roads, ...bayRoads()]);
   let seed = 7;
   const rand = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 1) >>> 0) / 4294967296;
   const at = (t, s) => {
@@ -148,8 +150,10 @@ function markerSites(trails) {
       if (s1 - s0 < 25) continue;
       let side = rand() < 0.5 ? 1 : -1;
       for (let s = s0 + 8 + rand() * 15; s < s1 - 5; s += STAKE_SPACING[0] + rand() * (STAKE_SPACING[1] - STAKE_SPACING[0])) {
-        const p = at(t, s), off = TRAIL_WIDTH / 2 + 0.35;
-        stakes.push({ x: p.x - p.hz * off * side, z: p.z + p.hx * off * side, yaw: rand() * Math.PI });
+        const off = TRAIL_WIDTH / 2 + 0.35, yaw = rand() * Math.PI;
+        // (on its side of the trail, else on the other, else a little further along; none where there is no room)
+        const spot = stakeSpot(streets, (d, sd) => { const p = at(t, Math.max(s0, Math.min(s1, s + d))); return { x: p.x - p.hz * off * sd, z: p.z + p.hx * off * sd, yaw }; }, side);
+        if (spot) stakes.push(spot);
         side = -side;
       }
       // a signpost where the stretch begins and ends (a trail's end, or where it leaves a street) and every ~700 m

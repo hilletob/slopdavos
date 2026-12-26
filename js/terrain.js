@@ -200,9 +200,15 @@ export const PATH_BENCHES = createBenches(DAVOS_DATA.roads, { ...TERRAIN, channe
 export const benchHeight = (x, z, pad = 0) => PATH_BENCHES.heightAt(x, z, pad);
 export const trodHeight = (x, z, pad = 0) => { const g = gridHeight(TERRAIN, x, z), b = PATH_BENCHES.heightAt(x, z, pad); return b > g ? b : g; };
 // (what is laid along a trail: over a stream's channel level from bank to bank, on its footbridge)
+const DECK_SNOW = 0.12, DECK_ROUND = [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]; // m
+const TRAIL_ON_DECK = 1.2; // m between a deck and the banks' level over the water: a trail there runs over the bridge, not under it
 export const trodWide = (x, z) => {
   const g = plainHeight(TERRAIN, x, z), b = PATH_BENCHES.heightAt(x, z, 1.5), h = b > g ? b : g;
   if (FOOTBRIDGES.length) { const f = footbridgeAt(x, z); if (f > h) return f; }
+  const d = deckHeight(x, z, false); // (on a bridge of the map on its deck, not over it)
+  if (Math.abs(h - d) < TRAIL_ON_DECK) return d + DECK_SNOW;
+  // (and up to its ends and edges, so that the snow between two points does not dip under the planks)
+  for (const [a, b] of DECK_ROUND) { const e = deckHeight(x + a, z + b, false); if (Math.abs(h - e) < 0.6 && e + DECK_SNOW > h) return e + DECK_SNOW; }
   return h;
 };
 export const groundNormal = (x, z, out) => gridNormal(TERRAIN, x, z, out);

@@ -290,6 +290,7 @@ const stations = []; // railway stations and halts (the RhB's, and the funicular
 // js/flueela-stores.js, the map's line runs 2 m from it, swisstopo's aerial has the lane further south)
 const LOIPE_MOVED = { 1353768515: [[2861.2, -1425.9, -1423.6], [2877.5, -1426.8, -1423.8], [2922.1, -1425.2, -1423.2]] };
 const loipeAt = (id, pts) => { for (const [x, z, to] of LOIPE_MOVED[id] || []) for (let i = 0; i < pts.length; i += 2) if (Math.hypot(pts[i] - x, pts[i + 1] - z) < 0.3) pts[i + 1] = to; return pts; };
+const loipeBridges = []; // the Loipen's own bridges, mapped on no road or path
 const loipen = []; // cross-country ski trails, drawn in winter (js/loipen.js)
 let trees = [];
 // Sidewalks mapped as bridge ways of their own (footway=sidewalk) beside a street that is not one: a brook culverted
@@ -353,7 +354,7 @@ for (const e of osm.elements) {
   // Cross-country ski trails (OSM piste:type=nordic; often on a track or path that is also a road record below)
   if (t['piste:type'] === 'nordic') {
     loipen.push({ id: `w${e.id}`, pts: loipeAt(e.id, flat(rdp(pts, 1))), grooming: t['piste:grooming'] || 'classic+skating', difficulty: t['piste:difficulty'] || '', name: t['piste:name'] || t.name || '' });
-    if (!t.highway) continue;
+    if (!t.highway) { if (bridge) loipeBridges.push({ e, pts }); continue; }
   }
   if (t.railway && RAIL.test(t.railway)) {
     if (t.service === 'yard' || t.service === 'siding' || t.service === 'spur') {
@@ -398,6 +399,24 @@ for (const e of osm.elements) {
     drivable.push({ name: t.name || '', width: r1(width), lanes, dir: !oneway ? 0 : t.oneway === '-1' ? -1 : 1,
       nodes: rounded ? rounded.map((q) => q.id) : e.nodes, pts: rounded ? kept : pts, bridge, bus: busBack ? (busLane ? 2 : 1) : 0, sidewalk });
   }
+}
+
+// A Loipe's own bridge over a brook (the City-Trail's at the Talstrasse, 758955999): a timber deck as wide as the groomed trail.
+// Not where a road's or a path's bridge lies beside it already; nor a long one, whose tag means the trail and not a bridge
+const LOIPE_BRIDGE = 5.4, LOIPE_BRIDGE_MOST = 25; // m: its deck is 0.6 m wider on either side (js/terrain.js deckHalfWidth)
+for (const { e, pts } of loipeBridges) {
+  const kept = rdp(pts, 0.5), [ax, az] = kept[0], [bx, bz] = kept[kept.length - 1], x = (ax + bx) / 2, z = (az + bz) / 2;
+  if (Math.hypot(bx - ax, bz - az) > LOIPE_BRIDGE_MOST) continue;
+  const beside = roads.some((r) => r.bridge && r.pts.some((_, i) => {
+    if (i % 2 || i + 3 >= r.pts.length) return false;
+    const dx = r.pts[i + 2] - r.pts[i], dz = r.pts[i + 3] - r.pts[i + 1], f = Math.max(0, Math.min(1, ((x - r.pts[i]) * dx + (z - r.pts[i + 1]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(r.pts[i] + f * dx - x, r.pts[i + 1] + f * dz - z) < (r.width + LOIPE_BRIDGE) / 2 + 0.6;
+  }));
+  if (beside) continue;
+  const record = { id: `w${e.id}`, pts: flat(kept), bridge: true, tunnel: false, layer: 1, name: '', width: LOIPE_BRIDGE, lanes: 1, oneway: false, reverse: false, kind: 'track', nodeIds: e.nodes || [] };
+  roads.push(record);
+  noteLevel(e, pts, kept, record, true, false);
+  log(`a Loipe's bridge: ${record.id}, ${Math.hypot(bx - ax, bz - az).toFixed(1)} m`);
 }
 
 // --- Street centreline graph: ways cut at every node shared by two ways (and at their ends) ----------------------------

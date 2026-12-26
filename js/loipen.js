@@ -13,6 +13,8 @@ import { worldReady } from './world-ready.js';
 import { buildLoipeWalls } from './loipe-walls.js';
 import { clearable } from './course-clear.js';
 import { atlasCanvas, canvasTexture } from './building-kit.js';
+import { DAVOS_DATA } from './davos-geodata.js';
+import { stakeObstacles, stakeSpot } from './signpost-sites.js';
 
 // The cross-country ski trails of Davos (OSM piste:type=nordic in js/davos-geodata.js: the Landwasser and Flüela
 // trails, the Sertig and Dischma, the Nachtloipe...), groomed into the snow in winter and gone in summer (they fade
@@ -172,8 +174,10 @@ function createPostMaterial() {
   return m;
 }
 
-function buildPosts(trails) {
-  const sites = [];
+/** Where the trail marker posts stand: beside the trails, and off the streets they cross */
+export function postSites(trails) {
+  const sites = [], streets = stakeObstacles(DAVOS_DATA);
+  let n = 0;
   let seed = 1;
   const rand = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 1) >>> 0) / 4294967296;
   for (const r of trails) {
@@ -185,14 +189,18 @@ function buildPosts(trails) {
       while (L > 0 && next <= along + L) {
         const t = (next - along) / L, nx = -(bz - az) / L, nz = (bx - ax) / L;
         // Alternating sides, a little off the berm
-        const side = sites.length % 2 ? 1 : -1, off = width / 2 + 0.85;
-        const x = ax + (bx - ax) * t + nx * off * side, z = az + (bz - az) * t + nz * off * side;
-        sites.push({ x, z, y: groundHeight(x, z), yaw: rand() * Math.PI });
+        const side = n++ % 2 ? 1 : -1, off = width / 2 + 0.85, yaw = rand() * Math.PI;
+        const spot = stakeSpot(streets, (d, s) => { const f = t + d / L; return f < 0 || f > 1 ? null : { x: ax + (bx - ax) * f + nx * off * s, z: az + (bz - az) * f + nz * off * s }; }, side);
+        if (spot) sites.push({ ...spot, y: groundHeight(spot.x, spot.z), yaw });
         next += 25 + rand() * 25;
       }
       along += L;
     }
   }
+  return sites;
+}
+function buildPosts(trails) {
+  const sites = postSites(trails);
   if (!sites.length) return null;
   const geometry = new THREE.CylinderGeometry(0.026, 0.03, 1.8, 6);
   geometry.translate(0, 0.9, 0);

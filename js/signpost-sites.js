@@ -92,6 +92,16 @@ function towardsWay(obstacles, x, z, step = 0.25) {
   return { x: x + ux * s, z: z + uz * s };
 }
 
+const SIDEWALK = 2, SHIFTS = [0, 3, -3, 6, -6, 9, -9, 12, -12]; // m; m along the trail
+/** The obstacles for the stakes along a winter trail or a Loipe: the streets with their sidewalks, not the paths they go along */
+export const stakeObstacles = (data, roads = data.roads) => signpostObstacles({ ...data, roads: roads.filter((r) => DRIVE.test(r.kind)).map((r) => ({ ...r, width: (r.width || 6) + 2 * SIDEWALK })) });
+/** A stake's spot: `at(d, side)` its { x, z } on a side (1, -1), d m further along the trail: on `side`, else on the other, else
+ *  a little along; null where there is no room */
+export function stakeSpot(obstacles, at, side) {
+  for (const d of SHIFTS) for (const s of [side, -side]) { const p = at(d, s); if (p && !obstacles.blocked(p.x, p.z)) return p; }
+  return null;
+}
+
 /**
  * The spot for a post of the site (x, z): `start` m from it towards `a` (atan2(dx, dz)) if that is clear, else the
  * nearest clear spot further out, towards `a` rather than aside. { x, z, moved } (moved: metres beyond `start`); the
