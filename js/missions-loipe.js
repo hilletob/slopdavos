@@ -8,6 +8,7 @@ import { FX_SHARE } from './missions-fx.js';
 import { Cast, waveElbow, waveTarget } from './mission-people.js';
 import { live } from './missions-blaulicht.js';
 import { missionPanel } from './hud-kit.js';
+import { groomerTools } from './game-actions.js';
 import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
 import { AHEAD_TEXT, BEND, CROSSINGS, LOIPE, LOIPE_TEXT, SKIERS, SNOW, TRAIL, ahead, snowAt, tillerOf } from './missions-data-loipe.js';
@@ -68,6 +69,7 @@ const loipeShift = {
     w.lamps = SKIERS.map(() => { const g = new THREE.Group(), core = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })), halo = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), new THREE.MeshBasicMaterial({ color: 0xcfe4ff, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })); core.material.color.multiplyScalar(3); g.add(core, halo); run.group.add(g); return g; });
     w.ground = (_o, x, z) => groundHeight(x, z);
     loipeShift.display(run);
+    run.actions(groomerTools(run.hooks.controllerManager), { replace: false });
   },
   display(run) {
     const half = LOIPE.line.good / 6; // (the line's scale: 3 m to either side)

@@ -476,7 +476,7 @@ class ThirdPersonControllerManager {
   // lets go), and every frame turns it into the turn & drive inputs of that source (applyStickSteering).
   setDirectionalSteering(on) {
     on = !!on;
-    if (this.directionalSteering === on) return;
+    if (!!this._northUp === on) return;
     this.directionalSteering = on;
     for (const source of ['touch', 'gamepad']) if (this._stickDirections[source]) this._dropStick(source);
   }
@@ -487,6 +487,11 @@ class ThirdPersonControllerManager {
   // camera as `cameraFrame`: { active() (the chase camera is on), yaw() (the heading the camera looks along), turn(d)
   // (turns the camera's view by d against the figure) }. Not where a mission moves the figure itself (personDriver:
   // skis, a board) or under the bird's-eye camera (directionalSteering: north up).
+  /** Is the stick a direction on the map (the bird's-eye camera)? Not where a mission moves the figure itself: there it stays left and
+   *  right, ahead and back, under that camera too */
+  get directionalSteering() { return !!this._northUp && !(this.activeMode === 'person' && !!this.personDriver); }
+  set directionalSteering(on) { this._northUp = !!on; }
+
   _cameraSteered() {
     const frame = this.cameraFrame;
     return !this.directionalSteering && this.activeMode === 'person' && !this.personDriver && !!frame && !!frame.active();
@@ -2081,7 +2086,7 @@ class ThirdPersonControllerManager {
           e.slopeRoll = (e.slopeRoll ?? roll) + (roll - (e.slopeRoll ?? roll)) * Math.min(1, dt * 12);
           e.mesh.rotation.z = e.slopeRoll;
           if (e.type === 'car' && e.tip?.a) { // (about the outer wheels, which stay where they are)
-            const a = e.tip.a, w = (e.dims?.halfW ?? PARKED_T3.halfW) * 0.96, over = Math.sign(a) * w * (1 - Math.cos(a));
+            const a = e.tip.a, w = (e.dims?.halfW ?? PARKED_T3.halfW) * 0.96, over = Math.sign(a) * w * (1 - Math.cos(a)); // (as lyingPose)
             e.mesh.rotation.z += a;
             e.mesh.position.x -= fz * over;
             e.mesh.position.z += fx * over;
@@ -2356,7 +2361,8 @@ class ThirdPersonControllerManager {
     // Off the ground: over a crest (hop), or where a mission has it fly (the quad over its mounds): no drive, no brakes, no steering
     const flying = !!real && (!!c.hop || !!c.airborne);
     // Over its outer wheels, or on its side (js/vehicle-dynamics.js stepTip): there it only slides. (Not the buses: js/vbd.js poses them)
-    const tip = real && c.dynamics !== 'bus' ? c.tip ??= { a: 0, v: 0, down: 0, t: 0, kick: 0, was: 0 } : c.tip = null;
+    const tip = real && c.dynamics !== 'bus' ? c.tip ??= { a: 0, v: 0, down: 0, t: 0, kick: 0, was: 0, stays: false, rising: false } : c.tip = null;
+    if (tip) tip.stays = c.dynamics !== 'quad' && c.dynamics !== 'plough'; // (js/gta-damage.js: the tow truck, or another car)
     const tipHalf = (c.dims?.halfW ?? PARKED_T3.halfW) * 0.9, tipTop = tip ? tipHeight(real.dyn, CAR.wheelbase) : 0;
     if (tip) tip.kick = tipKickOf(tipTop);
 

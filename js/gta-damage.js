@@ -1,7 +1,7 @@
 import { heliSeverity, heliEffects, heliDent, HELI_OUTLINE, newDamage, addImpact, blow, effectsOf, isDamaged, isWreck, createImpactMerger, ownDeltaV, packDamage, unpackDamage, LAMP } from './vehicle-damage.js';
 import { showDamage, undent } from './vehicle-damage-view.js';
 import { dynamicsKind, playerMass } from './vehicle-specs.js';
-import { groundOf } from './vehicle-dynamics.js';
+import { groundOf, rightTip } from './vehicle-dynamics.js';
 import { surfaceAt } from './ground-grip.js';
 import { surfaceHeight } from './terrain.js';
 import { DEPOTS } from './vehicle-depots.js';
@@ -19,8 +19,8 @@ import { PV5_KINDS } from './kia-pv5-shape.js';
 import { LORRY } from './lorry-shape.js';
 import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT } from './vehicle-specs.js';
 import {
-  repairShops, shopAt, repairPrice, payRepair, repairText, towText, poorText, repairedText, wreckText, yardText,
-  REPAIR_SPEED, TOW_PRICE, YARD_REACH
+  repairShops, shopAt, repairPrice, payRepair, repairText, towText, rightText, poorText, repairedText, wreckText, yardText,
+  REPAIR_SPEED, TOW_PRICE, TOW_S, YARD_REACH
 } from './repair-shops.js';
 
 // js/gta-damage.js
@@ -289,7 +289,8 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   }
 
   cm.onImpact = impact;
-  // Fallen on its side (`side` 1: onto the right one): the sheet metal pays for it, a quarter of the vehicle. It gets up again by itself.
+  // Fallen on its side (`side` 1: onto the right one): the sheet metal pays for it, a quarter of the vehicle. A quad gets up again by
+  // itself; anything else stays there: the tow truck (below), or out of it and on in another car.
   cm.onRollover = (e, side) => {
     if (e !== car || !worn?.holder || cm.activeMode !== 'car') return;
     if (worn.run && worn.run.phase !== 'running' && worn.run.phase !== 'ready') return;
@@ -298,8 +299,23 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     d.hot = clock;
     showAt = clock + SHOW_DELAY;
     refresh(false);
-    if (!isWreck(d)) say?.(msg('Over on its side!', 'Umgekippt!'), msg('It is being put back on its wheels', 'Es wird wieder auf die Räder gestellt'), 2600);
+    if (!isWreck(d) || !missionRun()) say?.(msg('Over on its side!', 'Umgekippt!'), !e.tip?.stays ? null : missionRun() ? msg('Call the tow truck', 'Ruf den Abschleppdienst') : msg('Call the tow truck, or get out and find another car', 'Ruf den Abschleppdienst, oder steig aus und such dir ein anderes Auto'), 4200);
+    actions?.notify();
   };
+  // The tow truck, called from the seat: in the open world for money, in a mission for time (js/missions.js penaltyMs), since a run
+  // could not be brought to its end otherwise
+  const lies = () => cm.activeMode === 'car' && !!car.tip?.down && car.tip.stays && !car.tip.rising && Math.hypot(car.speed, car.vx, car.vz) < 1;
+  const rightPrice = () => (missionRun() ? 0 : TOW_PRICE);
+  let lay = false; // (the button comes and goes with it)
+  function callTow() {
+    if (!lies()) return false;
+    const price = rightPrice(), run = missionRun();
+    if (payRepair(missions?.wallet, price) === 'poor') { say?.(poorText(price), msg('Get out and find another car', 'Steig aus und such dir ein anderes Auto'), 3600); return true; }
+    if (run && run.phase === 'running') run.towMs = (run.towMs || 0) + TOW_S * 1000;
+    rightTip(car.tip);
+    actions?.notify();
+    return true;
+  }
   traffic?.setImpactListener?.(impact);
   traffic?.setBlowListener?.((e, push) => cm.tipKick?.(e, push));
   const touch = { nx: 0, nz: 0, depth: 0 };
@@ -423,6 +439,19 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   /** For the pedestrian by a wrecked car of their own (js/gta.js offers) */
   function towOffer(p) {
     if (!takeover) return null;
+    // (on its side: a car of one's own goes home repaired as a wreck does, any other is put back on its wheels)
+    const down = takeover.lyingAt(p);
+    if (down) {
+      const home = !!down.own, cost = home ? TOW_PRICE + repairPrice(down.own.damage?.total || 0, dynamicsKind(down.own.bodyType)) : TOW_PRICE;
+      return {
+        distance: down.distance - 0.01, label: home ? towText(cost) : rightText(cost), sub: down.label, tap: msg('Tow', 'Abschleppen'),
+        run() {
+          if (payRepair(missions?.wallet, cost) === 'poor') { say?.(poorText(cost), down.label, 3000); return; }
+          if (home) { takeover.garage.mend(down.own); say?.(repairedText(), msg('It is back in its bay', 'Es steht wieder auf seinem Parkfeld'), 3600); } else { down.right(); say?.(msg('Back on its wheels', 'Wieder auf den Rädern'), down.label, 2600); }
+          api.onChange?.();
+        }
+      };
+    }
     const near = takeover.garage.find(p);
     if (!near || !isWreck(near.car.damage)) return null;
     const q = near.car, price = repairPrice(1, dynamicsKind(q.bodyType)) + TOW_PRICE;
@@ -447,9 +476,11 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   document.body.append(prompt);
   let offer = null;
   actions?.layer('repair', [
-    { id: 'repair', label: 'Repair', keys: ['KeyR'], icon: 'i-wrench', when: () => !!offer, run: () => repair() }
+    { id: 'repair', label: 'Repair', keys: ['KeyR'], icon: 'i-wrench', when: () => !!offer, run: () => repair() },
+    { id: 'tow', label: () => rightText(rightPrice()), touchLabel: () => msg('Tow truck', 'Abschleppen'), keys: ['KeyT'], kbd: ['T'], pad: 'y', icon: 'i-wrench', primary: true, when: lies, run: callTow }
   ]);
   function renderPrompt() {
+    if (lies() !== lay) { lay = !lay; actions?.notify(); }
     const had = !!offer;
     offer = repairHere();
     if (!!offer !== had) actions?.notify();

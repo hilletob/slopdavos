@@ -128,6 +128,18 @@ export class ActionRegistry {
     return out;
   }
 
+  /** Looks again whether what is on offer has changed without anybody saying so (a `when` that goes by where the player stands): then
+   *  the buttons follow, as the keyboard does anyway. js/main.js calls it a few times a second */
+  poll() {
+    let now = '';
+    for (const a of this.list()) if (a.kind !== 'hint') now += `${a.id} `;
+    if (now === this._polled) return false;
+    const first = this._polled === undefined;
+    this._polled = now;
+    if (!first) this.notify();
+    return !first;
+  }
+
   subscribe(fn) { this._listeners.add(fn); return () => this._listeners.delete(fn); }
   notify() { for (const fn of [...this._listeners]) fn(this); }
 

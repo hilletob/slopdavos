@@ -4,6 +4,67 @@
 // one picture each instead of the pair (assets/changelog/<id>.webp). Every text German and English.
 export const CHANGELOG = [
   {
+    date: '2026-12-26',
+    models: [
+      {
+        id: 'casino-davos', shots: ['casino-davos-night'],
+        title: { de: 'Das Casino am Arkadenplatz', en: 'The casino on the Arkadenplatz' },
+        text: {
+          de: 'Das Casino Davos steht jetzt dort, wo es seit Dezember 2025 ist: im Nordflügel am Arkadenplatz, mit schwarzer Front, Glastür und Licht unter den Arkaden. Drinnen gibt es Roulette, Black Jack und Automaten, gespielt wird mit dem Geld aus dem Spiel. Vom Hotel Europe ist der alte Schriftzug verschwunden.',
+          en: 'The Casino Davos now stands where it has been since December 2025: in the north wing on the Arkadenplatz, with its black front, the glass door and light under the arcade. Inside there are roulette, blackjack and slot machines, played with the money from the game. The old lettering is gone from the Hotel Europe.'
+        }
+      },
+      {
+        id: 'wef-helis', shots: ['wef-helis-army'],
+        title: { de: 'Die Helikopter am WEF', en: 'The helicopters at the WEF' },
+        text: {
+          de: 'Durch die Scheiben sieht man jetzt ins Cockpit. Dazu kommen Türen mit Griffen, Rotorköpfe mit hängenden Blättern, Antennen, Scheibenwischer und Kennzeichen. Auf dem Feld liegen Bremsklötze und rote Schutzhüllen, und ein Tankwagen steht bereit.',
+          en: 'One can now look through the panes into the cockpit. There are doors with handles, rotor heads with blades that hang, aerials, wipers and registrations. On the field lie chocks and red covers, and a fuel lorry stands ready.'
+        }
+      },
+      {
+        id: 'hofstrasse-underpass', shots: ['hofstrasse-underpass-inside'],
+        title: { de: 'Hofstrasse: die Unterführung unter der Bahn', en: 'Hofstrasse: the underpass beneath the railway' },
+        text: {
+          de: 'In der Fahrbahn stand ein Pfeiler, und quer durch den Tunnel hing ein Geländer. Jetzt ist die Strasse frei: Mauern, die der Kurve folgen, Betonbalken unter den Gleisen, Lampen und ein Geländer oben am Bahnhofplatz.',
+          en: 'A pier stood in the carriageway and a railing hung across the tunnel. Now the street is clear: walls that follow the bend, concrete beams under the tracks, lamps, and a railing up on the station yard.'
+        }
+      },
+      {
+        id: 'dischma-nr2', shots: ['dischma-nr2-winter'],
+        title: { de: 'Dischmastrasse: das schwarze Haus Nummer 2', en: 'Dischmastrasse: the black house, number 2' },
+        text: {
+          de: 'Nach Fotos vom Dezember 2026 neu gebaut: schwarze Rundschindeln über dem verputzten Erdgeschoss, das braune Garagentor, die Holztreppe zur Haustür, Lattenzaun und Trockenmauer. Vorher stand hier ein weisser Block, gut zwei Meter zu hoch.',
+          en: 'Rebuilt after photographs of December 2026: black round-cut shingles over the rendered ground floor, the brown garage door, the wooden stair to the front door, picket fence and dry stone wall. A white block stood here before, a good two metres too tall.'
+        }
+      },
+      {
+        id: 'dischma-chalet',
+        title: { de: 'Das alte Chalet am Bahnübergang', en: 'The old chalet by the level crossing' },
+        text: {
+          de: 'Braune Balken mit geschnitzter Inschrift, die verglaste Laube unter ihrem eigenen Giebel, die Aussentreppe und die geschmiedeten Fenstergitter, nach Fotos vom Dezember 2026.',
+          en: 'Brown logs with a carved inscription, the glazed porch under its own gable, the outside stair and the wrought window grilles, after photographs of December 2026.'
+        }
+      },
+      {
+        id: 'walserhuus', shots: ['walserhuus-north'],
+        title: { de: 'Walserhuus Sertig', en: 'Walserhuus Sertig' },
+        text: {
+          de: 'Das Hotel zuhinterst im Tal sieht jetzt aus wie auf den Fotos: eine weisse und eine Hälfte aus Holz, der Eingang mit dem Bogen, Terrassen und Balkone gegen Süden.',
+          en: 'The hotel at the head of the valley now looks as it does in photographs: one white half and one of logs, the arched entrance, terraces and balconies to the south.'
+        }
+      },
+      {
+        id: 'sertig-doerfli', shots: ['sertig-church', 'sertig-bergfuehrer'],
+        title: { de: 'Sertig Dörfli', en: 'Sertig Dörfli' },
+        text: {
+          de: 'Das Kirchlein hat seinen viereckigen Turm mit dem geschweiften Spitzhelm bekommen, der Bergführer seinen verglasten Speisesaal. Die Häuser haben Farben nach Fotos und sind zwei bis drei Meter niedriger, wie vermessen.',
+          en: 'The little church has its square tower with the flared spire, the Bergführer its glazed dining room. The houses have their colours from photographs and stand two to three metres lower, as surveyed.'
+        }
+      }
+    ]
+  },
+  {
     date: '2026-12-25',
     models: [
       {

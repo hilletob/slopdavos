@@ -3,7 +3,7 @@ import { surfaceHeight, ROAD_TOP, SIDEWALK_TOP, sidewalkRise } from './terrain.j
 import { createPedestrianRoutes, swayAt } from './pedestrian-routes.js';
 import { PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION, rollHairstyle } from './pedestrians.js';
 import { loadPersonClips } from './person-clips.js';
-import { QUALITY } from './quality.js';
+import { QUALITY, LIVE } from './quality.js';
 import { gwrCount } from './gwr.js';
 
 // Local pedestrian population: connected walks, curb queues, conversations and player avoidance.
@@ -767,9 +767,15 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     countTracks();
     const bunched = outOfBunch();
     for (let scanned = 0; scanned < NUM_PEDS && pedBudget > 0; scanned++) {
-      const p = peds[pedCursor];
+      const p = peds[pedCursor], spare = pedCursor >= NUM_PEDS * LIVE.people; // (more than this device is to draw, js/quality.js LEVELS)
       pedCursor = (pedCursor + 1) % NUM_PEDS;
       const d = p.placed ? Math.hypot(p.x - focusX, p.z - focusZ) : Infinity;
+      if (spare) {
+        if (!p.placed || (d < 90 && !jump)) continue;
+        if (p.conversation) endConversation(p.conversation);
+        p.placed = false; p.node = null; p.route = p.nextRoute = null;
+        continue;
+      }
       if (d <= (jump ? NEAR_RADIUS : PED_RADIUS) && p !== bunched && !stuck(p)) continue;
       pedBudget--;
       if (spawnPed(p, jump ? 0 : 60, jump ? NEAR_RADIUS : 280, !jump) || !p.placed || (d <= PED_RADIUS && p !== bunched)) {

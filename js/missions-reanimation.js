@@ -169,10 +169,11 @@ const heartAlarm = {
     run.button('use', null); run.button('up', null);
     w.offs = [run.actions([
       { id: 'h-press', role: 'act', kind: 'hold', label: () => (g.phase === 'breath' ? 'Breathe' : 'Press'), icon: 'i-hand', keyboard: false, when: () => g.phase === 'set' || g.phase === 'breath', run: (on) => { if (on) w.press = true; w.btn.pump = on; } },
-      { id: 'h-act', role: 'second', label: () => (g.phase === 'clear' ? 'Shock' : 'Ask for help'), icon: 'i-beam', keyboard: false, when: () => g.phase === 'clear' || (g.crowd.asked && !g.crowd.helper), run: () => { w.act = true; } },
       // (the touch buttons stand from the right to the left: the left one last)
       { id: 'h-right', primary: true, label: 'Back, right', touchLabel: 'Right side', glyph: '▶', keys: ['KeyD'], kbd: ['D'], keyboard: false, pad: 'right', run: () => { w.right = true; } },
-      { id: 'h-left', primary: true, label: 'Back, left', touchLabel: 'Left side', glyph: '◀', keys: ['KeyA'], kbd: ['A'], keyboard: false, pad: 'left', run: () => { w.left = true; } }
+      { id: 'h-left', primary: true, label: 'Back, left', touchLabel: 'Left side', glyph: '◀', keys: ['KeyA'], kbd: ['A'], keyboard: false, pad: 'left', run: () => { w.left = true; } },
+      // (last: when it comes, it goes to the small row, and the two sides stay where the thumb has them)
+      { id: 'h-act', role: 'second', label: () => (g.phase === 'clear' ? 'Shock' : 'Ask for help'), icon: 'i-beam', keyboard: false, when: () => g.phase === 'clear' || (g.crowd.asked && !g.crowd.helper), run: () => { w.act = true; } }
     ], { replace: true })];
     run.vehiclePanel({ mode: 'person', label: 'By the patient', speed: false, camera: false });
     cm.setEntityHidden?.('person', true);

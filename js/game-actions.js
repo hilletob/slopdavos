@@ -56,6 +56,16 @@ export function vehicleActions({ controllerManager, actions, radio, honk }) {
   ];
 }
 
+/** The groomer's tiller and track setter for a mission that needs them again and again: the game's own, but on the screen instead of
+ *  folded away behind "more" (`run.actions`; the keys and the gamepad stay with the game's layer) */
+export function groomerTools(controllerManager, when = () => true) {
+  const cat = () => controllerManager.entities.snowcat, on = () => controllerManager.activeMode === 'snowcat' && !!when(), own = { kind: 'toggle', keyboard: false, hint: false, when: on };
+  return [
+    { ...own, id: 'tiller', label: 'Tiller', icon: 'i-tiller', state: () => !!cat() && !cat().tillerRaised, run: () => controllerManager.toggleTiller() },
+    { ...own, id: 'setter', label: 'Track setter', touchLabel: 'Track setter', icon: 'i-setter', state: () => !!cat()?.setterDown, run: () => controllerManager.toggleSetter() }
+  ];
+}
+
 /** On a touch screen the texts name the buttons, not the keys (js/i18n.js setTextDress) */
 export function dressTexts({ actions, controllerManager, setTextDress, getLanguage, translate }) {
   const PEDALS = new Set(['car', 'cyclist', 'cargobike', 'snowcat']);

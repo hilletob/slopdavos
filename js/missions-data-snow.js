@@ -65,13 +65,19 @@ export const BOARD_PARAMS = {
   edges: { roll: 4, grip: 21, over: 1.25, pop: 2.6, hard: 11.5, fall: 15.5, deep: { mu: 0.03, drag: 0.0015, hold: 0.85, soft: 1.5 } }
 };
 
+/** Off a crest without meaning to (`P.air`): the keys one rides with do no tricks in the air, unless Space is held there. Left alone, skis
+ *  and board level out and turn to where they go (`settle`, 1/s), the edge is kept and takes the steering along, so that the turn goes on
+ *  where it lands; and a trick that comes round not quite is forgiven a little (`forgive`). (Not in the slalom and the Big Air: their
+ *  lists were ridden without it.) */
+export const EASY_AIR = { settle: 6, forgive: 1.35 };
+
 /** The board off the runs altogether (the splitboard tour): tracked spring snow over a soft base */
-export const TOUR_BOARD_PARAMS = { ...BOARD_PARAMS, snow: () => 0.4 };
+export const TOUR_BOARD_PARAMS = { ...BOARD_PARAMS, snow: () => 0.4, air: EASY_AIR, edges: { ...BOARD_PARAMS.edges, roll: 5.2 } };
 
 /** The player's own skis and board in the open world (js/ski-theft.js): the runs as in the races, but beside them the deep snow
  *  carries and glides, as on the Pischahorn (js/missions-data-pischahorn.js); the races keep their numbers, and their times */
-export const FREE_SKI_PARAMS = { ...SKI_PARAMS, mu: 0.03, turnRate: 2.3, snow: (x, z) => deepSnowAt(x, z), edges: { ...SKI_PARAMS.edges, roll: 5, over: 1.2, deep: { mu: 0.012, drag: 0.0015, hold: 0.88, soft: 1.8 } } };
-export const FREE_BOARD_PARAMS = { ...BOARD_PARAMS, snow: (x, z) => deepSnowAt(x, z), edges: { ...BOARD_PARAMS.edges, deep: { mu: 0.012, drag: 0.0012, hold: 0.9, soft: 1.8 } } };
+export const FREE_SKI_PARAMS = { ...SKI_PARAMS, mu: 0.03, turnRate: 2.3, snow: (x, z) => deepSnowAt(x, z), air: EASY_AIR, edges: { ...SKI_PARAMS.edges, roll: 5, over: 1.2, deep: { mu: 0.012, drag: 0.0015, hold: 0.88, soft: 1.8 } } };
+export const FREE_BOARD_PARAMS = { ...BOARD_PARAMS, snow: (x, z) => deepSnowAt(x, z), air: EASY_AIR, edges: { ...BOARD_PARAMS.edges, roll: 5.2, deep: { mu: 0.012, drag: 0.0012, hold: 0.9, soft: 1.8 } } };
 
 let groomed = null;
 /** How deep the snow is at (x, z): 0 on a groomed run, 1 a few metres beside it (the `snow` of a rider's numbers) */
@@ -155,13 +161,18 @@ export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
     r.vx *= k; r.vy *= k; r.vz *= k;
     r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt;
     a.time += dt;
-    const spinIn = Math.max(-1, Math.min(1, input.spin || 0)), flipIn = Math.max(-1, Math.min(1, input.flip || 0));
+    const trick = !P.air || input.grab, spinIn = trick ? Math.max(-1, Math.min(1, input.spin || 0)) : 0, flipIn = trick ? Math.max(-1, Math.min(1, input.flip || 0)) : 0;
     // (the rotation builds up quickly and runs on a little after the key is let go: ~40° more at full spin)
     a.spinRate += (spinIn * P.spinRate - a.spinRate) * Math.min(1, dt * (spinIn ? 7 : 9));
     a.flipRate += (flipIn * P.flipRate - a.flipRate) * Math.min(1, dt * (flipIn ? 7 : 9));
     a.spin += a.spinRate * dt;
     a.flip += a.flipRate * dt;
     r.heading += a.spinRate * dt;
+    if (P.air && !trick) {
+      const k = 1 - Math.exp(-P.air.settle * dt), turn = -yawError(r.heading, travelHeading(r), P.kind === 'board') * k;
+      r.heading += turn; a.spin += turn; a.flip -= wrapPi(a.flip) * k;
+      r.edge += Math.max(-E.roll * dt, Math.min(E.roll * dt, Math.max(-1, Math.min(1, input.steer || 0)) - r.edge));
+    }
     if (input.grab) a.grab += dt;
     const ground = height(r.x, r.z);
     a.peak = Math.max(a.peak, r.y - ground);
@@ -251,23 +262,24 @@ export function stepRider(r, input, dt, height, P = SKI_PARAMS) {
   if (up > 0.6) {
     r.vy += up;
     r.y = Math.max(ground, y0 + r.vy * dt);
-    leave(r, speed);
+    leave(r, speed, P);
   } else if (free > ground + P.airLift && Math.hypot(pvx, pvy, pvz) > 2) {
     // the snow falls away faster than the rider: off the lip with the velocity it came with
     const k = speed / Math.max(1e-6, Math.hypot(pvx, pvy, pvz));
     r.vx = pvx * k; r.vy = pvy * k; r.vz = pvz * k;
     r.y = free;
     if (r.spring > 0) { r.vy += E.pop * r.spring; r.spring = 0; }
-    leave(r, speed);
+    leave(r, speed, P);
   } else {
     r.y = ground;
   }
   return null;
 }
 
-function leave(r, speed) {
+function leave(r, speed, P) {
   r.airborne = true;
-  r.edge = r.skid = 0;
+  r.skid = 0;
+  if (!P.air) r.edge = 0;
   r.load = 1;
   r.air = { time: 0, spin: 0, flip: 0, spinRate: 0, flipRate: 0, grab: 0, peak: 0, x: r.x, z: r.z, speed, heading: travelHeading(r) };
 }
@@ -299,7 +311,8 @@ function land(r, ground, height, P) {
   const switchOk = P.kind === 'board';
   const yawErr = yawError(r.heading, travel, switchOk);
   const flipErr = wrapPi(a.flip);
-  let quality = a.time < 0.25 ? 'clean' : judgeLanding(yawErr, flipErr);
+  const forgive = P.air?.forgive || 1;
+  let quality = a.time < 0.25 ? 'clean' : judgeLanding(yawErr / forgive, flipErr / forgive);
   const E = P.edges;
   if (E && a.time >= 0.25) { // (how hard: onto the flat from high up the legs give way; the deep snow is softer)
     const impact = -vn / (1 + (E.deep.soft - 1) * r.deep);

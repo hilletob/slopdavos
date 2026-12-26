@@ -42,7 +42,7 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
       const lights = document.createElement('div'); lights.className = 'wefp-lights'; lights.append(document.createElement('i'), document.createElement('i'));
       text = document.createElement('span'); meter = bar({ tone: 'bad' });
       panel.append(lights, text, meter.root);
-      for (let i = 0; i < 2; i++) sirens.push({ edge: null, isPolice: true, bodyType: 'sedan', x: 0, z: 0, yaw: 0, yawOffset: 0, speed: 0, acc: 0, wait: 0, gap: 99, leaderSpeed: 9, conn: null, yielding: false, driver: { a: 1.6 } });
+      for (let i = 0; i < 2; i++) sirens.push({ edge: null, isPolice: true, blue: true, bodyType: 'sedan', x: 0, z: 0, yaw: 0, yawOffset: 0, speed: 0, acc: 0, wait: 0, gap: 99, leaderSpeed: 9, conn: null, yielding: false, driver: { a: 1.6 } });
     }
     group.visible = true; panel.hidden = !shown;
     if (audio && !audio.extra?.includes(sirens[0])) audio.extra = [...(audio.extra || []), ...sirens];

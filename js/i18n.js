@@ -24,7 +24,7 @@ const pairs = [
   ['3D Interactive GTA Davos Viewport', 'Interaktive 3D-Ansicht von GTA Davos'],
   ['Game time: fast-forward', 'Spielzeit: vorspulen'],
   ['Menu', 'Menü'], ['Help', 'Hilfe'], ['Language', 'Sprache'], ['Sound', 'Ton'], ['On', 'An'], ['Off', 'Aus'], ['Unavailable', 'Nicht verfügbar'],
-  ['Clean view', 'Freie Sicht'], ['About', 'Über'], ['Live map', 'Live-Karte'], ['Heat map', 'Heatmap'],
+  ['Clean view', 'Freie Sicht'], ['Graphics', 'Grafik'], ['How much of the town is drawn. Automatic: as much as this device manages', 'Wie viel von der Stadt gezeichnet wird. Automatisch: so viel, wie dieses Gerät schafft'], ['About', 'Über'], ['Live map', 'Live-Karte'], ['Heat map', 'Heatmap'],
   ['Show me as a dot on the public live map', 'Mich als Punkt auf der öffentlichen Live-Karte zeigen'],
   ['Missions and your francs', 'Missionen und deine Franken'],
   ['Golden Hour', 'Goldene Stunde'], ['Sunny Midday', 'Sonniger Mittag'], ['Midday', 'Mittag'],
@@ -1198,7 +1198,7 @@ const pairs = [
   ['hold: quicker', 'halten: schneller'], ['Quicker', 'Schneller'], ['change over', 'Spur wechseln'], ['Change over', 'Wechseln'], ['Sun up', 'Sonne'],
   // fresh ice on the Seehofseeli, the splitboard tour: the key bar (js/missions-rink.js, js/missions-splitboard.js)
   ['hold: spray', 'halten: spritzen'], ['walk backwards', 'rückwärts gehen'], ['Drive slowly over the grey ice, lane beside lane', 'Langsam über das graue Eis fahren, Bahn neben Bahn'],
-  ['hold: transceiver check', 'halten: LVS-Check'], ['kick turn', 'Spitzkehre'], ['back', 'zurück'], ['hold: next step', 'halten: nächster Schritt'], ['hold: probe · dig', 'halten: sondieren · schaufeln'],
+  ['kick turn', 'Spitzkehre'], ['back', 'zurück'], ['hold: next step', 'halten: nächster Schritt'], ['hold: probe · dig', 'halten: sondieren · schaufeln'],
   ['Too fast for this bend: brake (S) and lean!', 'Zu schnell für diese Kurve: bremse (S) und lehne dich hinein!'],
   ['A family ahead: do not ram them, brake (S)!', 'Vor dir fährt eine Familie: nicht auffahren, bremse (S)!'],
   ['Back on the sledge', 'Zurück auf den Schlitten'],
@@ -1311,7 +1311,7 @@ const pairs = [
   ['turn, left and right in one rhythm', 'schwingen, links und rechts im gleichen Rhythmus'],
   // the splitboard tour on the Chörbschhorn (js/missions-data-splitboard.js, js/missions-splitboard.js)
   ['Splitboard tour on the Chörbschhorn', 'Splitboardtour aufs Chörbschhorn'],
-  ['Group check: transceivers', 'Gruppencheck: LVS'], ['Send check: Reto searches, you send', 'Sendecheck: Reto sucht, du sendest'], ['Receive check: you search, Reto sends', 'Empfangscheck: du suchst, Reto sendet'],
+  ['Group check: transceivers', 'Gruppencheck: LVS'], ['Look at the other device', 'Anderes Gerät ansehen'],
   ['Reto hears you: sending ✓', 'Reto empfängt dich: Senden ✓'], ['You hear Reto: receiving ✓', 'Du empfängst Reto: Empfang ✓'],
   ['RETO · SEARCH', 'RETO · SUCHEN'], ['YOU · SEARCH', 'DU · SUCHEN'], ['SEARCH', 'SUCHEN'], ['PROBE', 'SONDIEREN'], ['DIG', 'SCHAUFELN'], ['Probe/Dig', 'Sondieren/Schaufeln'],
   ['Over 30°: Reto keeps 10 m spacing behind you', 'Über 30°: Reto hält 10 m Entlastungsabstand hinter dir'], ['Wait for Reto', 'Auf Reto warten'],
@@ -1441,12 +1441,10 @@ const pairs = [
   ['Over the finish line', 'Über die Ziellinie'],
   // the drone show on 1 August (js/missions-data-drones.js)
   ['The drone show on 1 August', 'Die Drohnenshow am 1. August'],
-  ['No fireworks in Davos, but 300 drones over the Seehofseeli. The one who should fly them has had too much raclette, so the desk is yours. Three figures lie ready: send one off exactly on the first beat of a bar. Hold against the wind with the stick, or the ibex becomes a poodle. Groups that blink red need a fresh battery: mark them, they are exchanged at the next figure. And give the people what they call for.',
-    'In Davos gibt es kein Feuerwerk, dafür 300 Drohnen über dem Seehofseeli. Wer sie fliegen sollte, hatte zu viel Raclette, also gehört das Pult dir. Drei Figuren liegen bereit: Schick eine genau auf den ersten Schlag eines Takts los. Halte mit dem Stick gegen den Wind, sonst wird aus dem Steinbock ein Pudel. Gruppen, die rot blinken, brauchen frische Akkus: Merke sie vor, getauscht wird bei der nächsten Figur. Und gib den Leuten, was sie rufen.'],
   ['The wheel of light goes out, and for a breath it is quite still over the pond. Then all of Davos Dorf claps. The dogs under the tables have not barked once.', 'Das Lichtrad erlischt, und einen Atemzug lang ist es ganz still über dem Seeli. Dann klatscht ganz Davos Dorf. Die Hunde unter den Tischen haben kein einziges Mal gebellt.'],
-  ['Up they go: the first figures', 'Sie steigen: Die ersten Figuren'], ['Wind and batteries', 'Wind und Akkus'], ['The finale', 'Das Finale'], ['Send a figure off on the first beat of a bar', 'Schick eine Figur auf den ersten Schlag eines Takts los'], ['Hold the dot in its ring, exchange what blinks red', 'Halte den Punkt im Ring, tausche, was rot blinkt'], ['Flash exactly on the accents', 'Blitze genau auf die Akzente'],
-  ['At the desk', 'Am Pult'], ['The figure', 'Die Figur'], ['FLASH', 'BLITZ'], ['Flash', 'Blitz'], ['Batteries', 'Akkus'], ['Spares', 'Reserven'], ['Exchange (E)', 'Tauschen (E)'], ['Exchange', 'Tauschen'], ['Exchange batteries', 'Akkus tauschen'], ['Send off a figure', 'Figur losschicken'], ['The second figure', 'Die zweite Figur'], ['The third figure', 'Die dritte Figur'], ['hold against the wind', 'gegen den Wind halten'], ['stale', 'fad'], ['A gust is coming', 'Eine Böe kommt'],
-  ['They are still on their way', 'Sie sind noch unterwegs'], ['A little late', 'Etwas spät'], ['A little early', 'Etwas früh'], ['Too late: they come together badly', 'Zu spät: Die Figur wird unsauber'], ['Too early: they come together badly', 'Zu früh: Die Figur wird unsauber'], ['A group is running low', 'Eine Gruppe hat kaum noch Strom'], ['Empty: a gap in the figure', 'Leer: eine Lücke in der Figur'], ['The wind has torn it apart', 'Der Wind hat sie zerrissen'], ['Will be exchanged at the next figure', 'Wird bei der nächsten Figur getauscht'], ['No exchange', 'Kein Tausch'], ['No charged spares left', 'Keine geladenen Reserven'], ['The finale: flash on the red marks!', 'Finale: Blitze auf die roten Marken!'], ['Beside the beat', 'Neben dem Takt'],
+  ['Up they go: the first figures', 'Sie steigen: Die ersten Figuren'], ['Wind and batteries', 'Wind und Akkus'], ['The finale', 'Das Finale'], ['Hold the dot in its ring', 'Halte den Punkt im Ring'], ['Hold the dot in its ring, tap what blinks red', 'Halte den Punkt im Ring, tippe an, was rot blinkt'], ['Hold on until the last flash', 'Halte durch bis zum letzten Blitz'], ['A group blinks red: tap it', 'Eine Gruppe blinkt rot: Tippe sie an'],
+  ['At the desk', 'Am Pult'], ['The figure', 'Die Figur'], ['Fresh battery for the weakest group', 'Frischer Akku für die schwächste Gruppe'], ['hold against the wind', 'gegen den Wind halten'], ['A gust is coming', 'Eine Böe kommt'], ['A gust!', 'Eine Böe!'], ['Wind', 'Wind'],
+  ['Up again with a fresh battery', 'Wieder oben mit frischem Akku'], ['Too early: the group lands for nothing', 'Zu früh: Die Gruppe landet umsonst'], ['Empty: a gap in the figure', 'Leer: eine Lücke in der Figur'], ['The wind has torn it apart', 'Der Wind hat sie zerrissen'],
   // the breakaway at the Tour de Suisse (js/missions-data-tourdesuisse.js)
   ['Breakaway at the Tour de Suisse', 'Ausreisser an der Tour de Suisse'],
   ['Five riders are away on the Flüela, and you are one of them. The finish is on the Talstrasse in Davos, the field half a minute behind and faster than you. Sit on a wheel: it saves half your strength. Take your turn in front, or the group slows down. Brake before the bends and cut them from the outside to the inside. Save your bar for the last 300 metres, after the last bend, then hold Attack to the line.',

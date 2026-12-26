@@ -3,6 +3,7 @@ import { attribute, mix, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceHeight } from './terrain.js';
 import { VEHICLES, createToast, particles, lump } from './missions-kit.js';
+import { groomerTools } from './game-actions.js';
 import {
   SNOWFARM, createSnowfarmRoute, createSnowfarmGrid, resetSnowfarmGrid, loopPose, onPad, bedCentre, stepLoading, stepSpread,
   stepTiller, coveredShare, groomedShare, nearestGap, nearestUngroomed
@@ -380,7 +381,7 @@ const snowfarm = {
     };
     // the hold: the bed up (the big touch button, the gamepad's A, the key bar's Space); the jump button goes meanwhile
     run.button('up', null);
-    run.actions([{ id: 'work-hold', role: 'act', kind: 'hold', label: 'Spread', icon: 'i-chute', keys: ['Space', 'KeyE'], kbd: ['Space'], keyboard: false, when: () => canSpread(run, cm), run: (on) => { run.work.touchHold = on; } }]);
+    run.actions([{ id: 'work-hold', role: 'act', kind: 'hold', label: 'Spread', icon: 'i-chute', keys: ['Space', 'KeyE'], kbd: ['Space'], keyboard: false, when: () => canSpread(run, cm), run: (on) => { run.work.touchHold = on; } }, ...groomerTools(cm)]);
     run.listen(window, 'keyup', (e) => { if (e.code === 'Space' || e.code === 'KeyE') run.work.keyHold = false; }, { capture: true });
     run.listen(window, 'blur', () => { run.work.keyHold = false; run.work.touchHold = false; });
     // the car and the snowcat as they were (the snowcat stays in its shed in summer): given back at the end

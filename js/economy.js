@@ -243,6 +243,15 @@ export function createWalletStore(storage) {
       changed();
       return n;
     },
+    /** `amount` francs come back from a table in the casino (js/casino.js createBank): into the wallet, but into `earned`, a
+     *  public leaderboard, only what goes beyond everything ever earned: a stake going round and round is no income */
+    cashIn(amount) {
+      const n = whole(amount);
+      if (!n) return 0;
+      wallet = { ...wallet, francs: wallet.francs + n, earned: Math.max(wallet.earned, wallet.francs + n) };
+      changed();
+      return n;
+    },
     /** Pays `amount` out of the wallet; false when it does not hold that much */
     spend(amount) {
       const { wallet: next, ok } = spend(wallet, amount);

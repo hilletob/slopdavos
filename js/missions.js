@@ -541,6 +541,7 @@ class MissionRun {
     if (def.mode === 'snowcat' && cm.entities.snowcat) cm.entities.snowcat.tillerRaised = cm.entities.snowcat.setterDown = false;
     this.startXZ = { x: start.x, z: start.z };
     this.state = def.createState();
+    this.towMs = 0;
     this.index = 0;
     this.splits = [];
     this.startedAt = 0;
@@ -668,7 +669,8 @@ class MissionRun {
 
   /** The time penalties the mission has handed out so far (state.penaltyMs: a missed gate, a crash), in ms */
   // (and what a time lapse left out: the way counts as if it had been made, js/missions-data-heliblast.js LAPSE)
-  penaltyMs() { return (this.state?.penaltyMs || 0) + (this.state?.lapseMs || 0); }
+  // (and the tow truck's, js/gta-damage.js callTow)
+  penaltyMs() { return (this.state?.penaltyMs || 0) + (this.state?.lapseMs || 0) + (this.towMs || 0); }
 
   /** The leaderboard of this run (js/leaderboard.js), or null: the day's run of a mission with `board` is ranked */
   get board() { return (!this.night && this.def.board) || null; }

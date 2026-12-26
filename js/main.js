@@ -303,7 +303,8 @@ import { createLocationSign } from './hud-location.js';
 import { bindRadioBadge } from './hud-radio.js';
 import { bindKeyBar } from './hud-keybar.js';
 import { dressTexts, movementActions, vehicleActions } from './game-actions.js';
-import { QUALITY, setBackend, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
+import { GRAPHICS, LIVE, QUALITY, setBackend, setLevel, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
+import { MODES, createGovernor, readSaved, save as saveGraphics } from './quality-governor.js';
 import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats } from './gpu-memory.js';
 import { isWinter, onSeasonChange, setSeason, setWinterBlend } from './season.js';
@@ -327,6 +328,7 @@ import { buildHomebase } from './homebase-world.js';
 import { BASES } from './homebase.js';
 import { buildCamperSleep } from './camper-sleep-world.js';
 import { buildNightlife } from './nightlife-world.js';
+import { buildCasino } from './casino-world.js';
 import { buildStory } from './story-world.js';
 import { createPlayStats, travelKind } from './play-stats.js';
 import { createHeatTrail } from './heat-trail.js';
@@ -462,7 +464,12 @@ async function initApp() {
   // just did, a message with a reload button
   const whenGone = {
     storage: localStorage,
-    save: () => { try { savePlayerState(); gameClock.save(); } catch { /* (lost during the start: nothing to save yet) */ } },
+    save: () => {
+      // (a GPU that gave up under this much of the town gets less of it next time)
+      const was = readSaved(localStorage, KEYS.quality, QUALITY.name);
+      if (was.mode === 'auto' && LIVE.level > 0) saveGraphics(localStorage, KEYS.quality, { profile: QUALITY.name, mode: 'auto', level: LIVE.level - 1, ceiling: LIVE.level - 1 });
+      try { savePlayerState(); gameClock.save(); } catch { /* (lost during the start: nothing to save yet) */ }
+    },
     reload: reloadAfterGone,
     notify: (text) => showFault(`Grafikfehler: ${text}`, reloadAfterGone)
   };
@@ -1702,6 +1709,10 @@ async function initApp() {
   const nightlife = buildNightlife({
     scene, controllerManager, cameraSystem, missions, mapSystem, gta, actions, clock: gameClock, wallet: missions.wallet, say: sideIncome.say, pursuit: wefPursuit, audio: audioSystem, touch: touchControls
   });
+  // The Casino Davos on the Arkadenplatz (js/casino-world.js): roulette, blackjack and the machines, with the player's own francs
+  const casino = buildCasino({
+    scene, controllerManager, cameraSystem, missions, mapSystem, gta, actions, clock: gameClock, wallet: missions.wallet, say: sideIncome.say, audio: audioSystem, touch: touchControls
+  });
   audioSystem.sources.worn = () => gta?.takeover?.body ?? null; // (which engine and which horn the player's car has: js/audio-engines.js)
   // «Hochsaison» (js/story-world.js): the story's chapters over the money, the missions and the homes; a thread, no mode
   const story = buildStory({ missions, wallet: missions.wallet, homebase, say: sideIncome.say, teleport: userTeleport });
@@ -1726,6 +1737,38 @@ async function initApp() {
   };
   liveButton?.addEventListener('click', () => { setLiveEnabled(!liveEnabled()); updateLiveButton(); });
   updateLiveButton();
+  // How much of the town is drawn (js/quality.js LEVELS): measured while one plays (js/quality-governor.js), or set in the menu
+  const graphicsButton = document.getElementById('btn-quality'), graphicsState = document.getElementById('quality-state');
+  let graphicsMode = GRAPHICS.mode, governor = GRAPHICS.fixed ? null : createGovernor(GRAPHICS), lastFrameAt = 0;
+  const keepGraphics = () => saveGraphics(localStorage, KEYS.quality, { profile: QUALITY.name, mode: graphicsMode, level: LIVE.level, ceiling: governor?.ceiling ?? 3 });
+  function drawLess({ level, pixels = false }) {
+    setLevel(level);
+    residential?.reach(LIVE.detail);
+    renderer.setPixelRatio(QUALITY.pixelRatio * (pixels ? 0.8 : 1));
+    keepGraphics();
+  }
+  if (LIVE.level < 3) residential?.reach(LIVE.detail);
+  const showGraphics = () => { if (graphicsState) setLocalizedText(graphicsState, { auto: msg('Automatic', 'Automatisch'), high: msg('High', 'Hoch'), medium: msg('Medium', 'Mittel'), low: msg('Low', 'Niedrig') }[graphicsMode]); };
+  graphicsButton?.addEventListener('click', () => {
+    graphicsMode = MODES[(MODES.indexOf(graphicsMode) + 1) % MODES.length];
+    saveGraphics(localStorage, KEYS.quality, { profile: QUALITY.name, mode: graphicsMode, level: LIVE.level });
+    const want = readSaved(localStorage, KEYS.quality, QUALITY.name);
+    governor = graphicsMode === 'auto' ? createGovernor({ level: want.level ?? LIVE.level }) : null;
+    drawLess({ level: want.level ?? LIVE.level });
+    showGraphics();
+  });
+  showGraphics();
+  /** A frame took `js` ms of JavaScript, from `now` on (the frame's clock) */
+  function paced(now, js) {
+    const gap = now - lastFrameAt;
+    lastFrameAt = now;
+    if (!governor || !boot.finished || !(gap > 0)) return;
+    const quiet = !document.hidden && !mapSystem.isFullMapOpen && !xr?.presenting && !fastForward.running && missions.run?.phase !== 'intro' && !missions.run?.hooks?.race;
+    const change = governor.frame(gap, js, quiet);
+    if (!change) return;
+    console.info(`[graphics] level ${change.level}${change.pixels ? ', fewer pixels' : ''}: ${governor.last.pace.toFixed(1)} ms a frame, ${governor.last.busy.toFixed(1)} ms of it JavaScript`);
+    drawLess(change);
+  }
   const travelNow = () => travelKind({
     mode: controllerManager.activeMode === 'lift' ? 'rhb' : controllerManager.activeMode, // (the statistics count a lift as riding along)
     passenger: !!controllerManager.rhbPassenger || controllerManager.activeMode === 'lift',
@@ -1865,6 +1908,7 @@ async function initApp() {
     wefPursuit.update(dt);
     crossCountry.update(dt, cameraSystem.camera, skiBodies.bodies, onTrails);
     { const at = cameraSystem.camera.position; winterHikers.update(dt, cameraSystem.camera, roadBodies(skiBodies.bodies, trafficBodies, trafficSystem.cars || [], at.x, at.z, 420, hikersMind), onTrails); }
+    if (frameCount % 15 === 3) actions.poll();
     mapSystem.update();
     summitLabels?.update(cameraSystem.camera, dt, !mapSystem.isFullMapOpen);
     radio.sync();
@@ -1889,6 +1933,7 @@ async function initApp() {
     if (!skipped('winter')) groomMap.update(dt, cameraSystem.camera.position, controllerManager); // the snow's wear, the groomer's tracks
     missions.update(dt, controllerManager, cameraSystem); // the mission's clock, progress and markers; else the pins in the world
     nightlife.update(dt); // a drink, its after-effects, the club (whose camera is placed here like a mission's)
+    casino.update(dt); // the evening at the tables, its camera the same way
     // the terrain chunks' full geometry near the camera, coarse farther (after the missions: a mission's own camera — the
     // Parsennbahn's cab far from the waiting player — has been placed by now)
     streamTerrain(cameraSystem.camera.position);
@@ -1997,7 +2042,7 @@ async function initApp() {
           },
           info() { return renderer.info ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles } : null; },
           quality: QUALITY, world, residential, landmarks, xr, // (xr: the VR headset's rig, js/xr.js; null off the 'quest' profile)
-          get gta() { return gta; }, skyGliders, sideIncome, homebase, camperSleep, nightlife, story, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
+          get gta() { return gta; }, skyGliders, sideIncome, homebase, camperSleep, nightlife, casino, story, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
           cockpits,
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
@@ -2078,10 +2123,12 @@ async function initApp() {
       return;
     }
     drewView = false;
+    const began = performance.now();
     frameGuard.run(gameFrame, () => {
       if (xr?.presenting) xr.render();
       else if (!drawBudget || !drewView) drawView();
     }, now);
+    paced(now, performance.now() - began);
   };
   const queue = renderer.backend.device?.queue;
   if (QUALITY.framesInFlight && queue?.onSubmittedWorkDone) {

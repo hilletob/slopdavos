@@ -137,7 +137,7 @@ const curling = {
     run.button('up', null);
     const aiming = () => G(run)?.phase === 'aim';
     run.actions([
-      { id: 'crl-throw', role: 'act', kind: 'hold', label: () => (G(run)?.phase === 'slide' ? 'hold: sweep' : 'hold: weight, let go: throw'), touchLabel: () => (G(run)?.phase === 'slide' ? 'Sweep' : 'Throw'), icon: 'i-press', keyboard: false, run: (on) => { w.btn = !!on; } },
+      { id: 'crl-throw', role: 'act', kind: 'hold', label: () => (G(run)?.phase === 'slide' ? 'hold: sweep' : 'hold: weight, let go: throw'), touchLabel: () => (G(run)?.phase === 'slide' ? 'Sweep' : 'Throw'), icon: 'i-press', keyboard: false, run: (on) => { w.btn = !!on; if (on) curling.begin(run); } },
       { id: 'crl-turn', primary: true, label: 'the other turn', touchLabel: 'Turn', icon: 'i-swap', keys: ['KeyQ'], keyboard: false, pad: 'x', when: aiming, run: () => { w.press.turn = true; } },
       { id: 'crl-hit', role: 'second', label: 'draw or take-out', touchLabel: 'Take-out', icon: 'i-fire', keyboard: false, when: aiming, run: () => { w.press.hit = true; } },
       { kind: 'hint', kbd: ['W', 'A', 'S', 'D'], label: 'move the broom' }
@@ -174,8 +174,10 @@ const curling = {
     e.preventDefault?.(); e.stopImmediatePropagation?.();
     w.key[e.code] = true;
     if (!e.repeat) { if (e.code === 'KeyQ') w.press.turn = true; if (e.code === 'KeyE') w.press.hit = true; }
-    if (run.phase === 'ready') { run.phase = 'running'; run.startedAt = run.gameClock || 0; run.ui.panel.dataset.phase = 'running'; }
+    curling.begin(run);
   },
+  /** The first key or button starts the clock */
+  begin(run) { if (run.phase === 'ready') { run.phase = 'running'; run.startedAt = run.gameClock || 0; run.ui.panel.dataset.phase = 'running'; } },
   update(run, _ctx, dt, cm) {
     const w = run.curl, g = G(run), k = cm.keys;
     if (!g || !live(run)) return;

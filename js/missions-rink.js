@@ -361,7 +361,7 @@ const rinkIce = {
     cm.placeEntity('car', M.x, M.z, M.heading);
     car.speed = 0; car.vx = 0; car.vz = 0; car.angularVel = 0;
     if (run.state) run.state.machineAt = { x: M.x, z: M.z };
-    touchLabel(run, 'Spray');
+    run.button('up', null);
   },
   update(run, ctx, dt, cm) {
     const w = run.work, st = run.state, p = cm.entities.person, car = cm.entities.car;
@@ -370,8 +370,8 @@ const rinkIce = {
     // the walk with the hose (and Space for the jet) only while flooding; the key bar says so meanwhile
     if (hoseOn && live(run)) cm.personDriver = hoseWalk;
     else if (cm.personDriver === hoseWalk) cm.personDriver = null;
-    if (hoseOn && !w.hintsOff) w.hintsOff = jumpHints(run, [[['Space'], 'hold: spray'], [['S'], 'walk backwards'], [['W'], 'walk'], [['A', 'D'], 'turn']]);
-    else if (!hoseOn && w.hintsOff) { w.hintsOff(); w.hintsOff = null; }
+    if (hoseOn && !w.hintsOff) { touchLabel(run, 'Spray'); w.hintsOff = jumpHints(run, [[['Space'], 'hold: spray'], [['S'], 'walk backwards'], [['W'], 'walk'], [['A', 'D'], 'turn']]); }
+    else if (!hoseOn && w.hintsOff) { w.hintsOff(); w.hintsOff = null; run.button('up', null); }
     st.spraying = false;
     if (hoseOn && live(run)) {
       const g = RINK.frame.toGrid(p.position.x, p.position.z, w.g), f = RINK.frame.dirToGrid(Math.sin(p.heading), Math.cos(p.heading), w.f);

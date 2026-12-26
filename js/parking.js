@@ -8,7 +8,7 @@ import { PV5_KINDS, isPv5 } from './kia-pv5-shape.js';
 import { createRoadSurfaceMaterial, createRoadPaintMaterial } from './tsl-materials.js';
 import { snowyStreet } from './season.js';
 import { mappedPolygonGeometry } from './mapped-geometry.js';
-import { QUALITY, worldRegion } from './quality.js';
+import { QUALITY, worldRegion, LIVE } from './quality.js';
 import { bayKey, createLotRegistry } from './hijack.js';
 import { lotPaint, lotRowsOf, rowBays } from './ground-markings-area.js';
 import { GROUND_MARKINGS } from './ground-markings-data.js';
@@ -55,7 +55,7 @@ const LINE = 0.12;
 // carriageway before the bays beside a street, js/bus-bays.js streetBaySegments)
 const SURFACE_LIFT = 0.09, LINE_LIFT = 0.13;
 const LINE_COLOURS = { white: [0.9, 0.89, 0.86], yellow: [0.91, 0.68, 0.13], blue: [0.16, 0.38, 0.78] };
-const CELL = 200, NEAR = 100, FAR = QUALITY.parkedFar;
+const CELL = 200, NEAR = 100, farNow = () => QUALITY.parkedFar * LIVE.parked;
 const KINDS = ['sedan', 'suv'];
 // (a few Kia PV5s among them, js/kia-pv5.js, not on the mobile profile; and the campers of the hand-laid lots: the PV5 light
 // camper, or a coachbuilt motorhome with its windows, BODY_SPECS.camper)
@@ -448,7 +448,7 @@ export function buildParking(scene, region = worldRegion()) {
     let refill = false;
     for (const c of parkedCells) {
       const d = Math.hypot(c.x - camera.x, c.z - camera.z);
-      if (c.shown !== d < FAR) { c.shown = d < FAR; refill = true; }
+      if (c.shown !== d < farNow()) { c.shown = d < farNow(); refill = true; }
       if (d > reach && !c.anyNear) continue;
       let any = false;
       for (const car of c.cars) {

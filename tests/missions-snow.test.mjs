@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  SLALOM_MISSION, BIG_AIR_MISSION, MTB_MISSION, SNOW_MISSIONS, BIG_AIR, MTB_TRAIL, SLALOM_GATES, SLALOM_MISS_MS,
-  buildSlalomGates, crossGate, updateSlalom, buildCheckpoints, updateCheckpoints, scoreJump, judgeLanding, yawError,
-  recordBigAirJump, bigAirTotal, offTheKicker, bigAirProfile, createRider, stepRider, riderSpeed, lineLength, SKI_PARAMS,
-  BOARD_PARAMS, MTB_SKID, MTB_CRASH_MS, deepSnowAt, slalomRun
-} from '../js/missions-data-snow.js';
+import { SLALOM_MISSION, BIG_AIR_MISSION, MTB_MISSION, SNOW_MISSIONS, BIG_AIR, MTB_TRAIL, SLALOM_GATES, SLALOM_MISS_MS, buildSlalomGates, crossGate, updateSlalom, buildCheckpoints, updateCheckpoints, scoreJump, judgeLanding, yawError, recordBigAirJump, bigAirTotal, offTheKicker, bigAirProfile, createRider, stepRider, riderSpeed, lineLength, SKI_PARAMS, BOARD_PARAMS, MTB_SKID, MTB_CRASH_MS, deepSnowAt, slalomRun, FREE_BOARD_PARAMS } from '../js/missions-data-snow.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor, recordCompletion, emptyProgress } from '../js/missions-progress.js';
 import { frameWith } from './helpers/frames.mjs';
@@ -296,4 +291,26 @@ test('the race: two sections, the hint on a shortcut, crashes cost time', () => 
   assert.ok(k > 10 && k < s2.cps.length - 2, `the Chüggelibahn ends after ${k} checkpoints`);
   s2.crashes = 2; s2.penaltyMs = 10000;
   assert.match(lower.check(frame({ mode: 'cyclist' }), s2).text, /2 crashes \(\+10 s\)/);
+});
+
+test('the free board over a crest with the riding keys held lands on its feet; Space held in the air is what does the tricks', () => {
+  // a run of 16° with a sharp crest every 40 m, down along +z
+  const height = (x, z) => -z * 0.29 + 0.9 * Math.max(0, 1 - Math.abs((((z % 40) + 40) % 40) - 20) / 8);
+  const ride = (P, input) => {
+    const r = createRider(0, height(0, 0), 0, 0), seen = { clean: 0, sketchy: 0, crash: 0 };
+    r.vz = 8; r.vy = -2.3;
+    for (let i = 0; i < 120 * 40; i++) { const l = stepRider(r, input(r, i / 120), 1 / 120, height, P); if (l?.time > 0.25) seen[l.quality]++; }
+    return seen;
+  };
+  const keys = (r, t) => { const a = Math.sin(t * 1.3) > 0 ? 1 : -1; return { steer: a * 0.4, tuck: 1, brake: 0, spin: a, flip: 1, grab: false }; };
+  const easy = ride({ ...FREE_BOARD_PARAMS, snow: () => 0 }, keys);
+  assert.ok(easy.clean + easy.sketchy >= 8, JSON.stringify(easy));
+  assert.ok(easy.crash <= 1, JSON.stringify(easy));
+  const before = ride({ ...FREE_BOARD_PARAMS, snow: () => 0, air: null }, keys);
+  assert.ok(before.clean === 0 && before.crash >= 2, `without it: ${JSON.stringify(before)}`);
+  // with Space held in the air it turns as before
+  const r = createRider(0, 10, 0, 0);
+  Object.assign(r, { airborne: true, vz: 10, air: { time: 0, spin: 0, flip: 0, spinRate: 0, flipRate: 0, grab: 0, peak: 0, x: 0, z: 0, speed: 10, heading: 0 } });
+  for (let i = 0; i < 90; i++) stepRider(r, { steer: 0, tuck: 0, brake: 0, spin: 1, flip: 0, grab: true }, 1 / 120, () => -50, FREE_BOARD_PARAMS);
+  assert.ok(r.air.spin > 3, `${r.air.spin}`);
 });

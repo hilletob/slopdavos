@@ -17,6 +17,9 @@
 // navigator.deviceMemory <= 4 GB); `?quality=mobile` or `?quality=desktop` in the URL overrides it. The WebGL 2
 // fallback (no WebGPU) is slower and keeps more copies in memory: setBackend() makes the mobile profile sparer still.
 
+import { KEYS } from './storage-keys.js';
+import { chore, guessLevel, readSaved } from './quality-governor.js';
+
 const PROFILES = {
   desktop: {
     name: 'desktop',
@@ -252,6 +255,41 @@ if (globalThis.location) {
   }
 }
 if (QUALITY.softCanvases) softCanvases(globalThis);
+
+// --- The level: how much of the profile this device manages (js/quality-governor.js measures it, js/main.js) -----------------------
+/** The shares of a level, 3 (all of the profile) down to 0: the people, the traffic; how far parked cars, trees, houses in detail and the
+ *  sun's shadows reach */
+export const LEVELS = [
+  { people: 0.35, traffic: 0.5, parked: 0.45, trees: 0.6, detail: 0.5, shadow: 0.45 },
+  { people: 0.6, traffic: 0.7, parked: 0.65, trees: 0.8, detail: 0.7, shadow: 0.65 },
+  { people: 0.8, traffic: 0.85, parked: 0.8, trees: 0.9, detail: 0.85, shadow: 0.8 },
+  { people: 1, traffic: 1, parked: 1, trees: 1, detail: 1, shadow: 1 }
+];
+const SHADOW_FAR = QUALITY.shadowFarMax;
+/** The shares in force now: read each time they are needed (one shared object), they change while one plays */
+export const LIVE = { ...LEVELS[3], level: 3 };
+export function setLevel(level) {
+  Object.assign(LIVE, LEVELS[level], { level });
+  QUALITY.shadowFarMax = SHADOW_FAR * LIVE.shadow; // (js/lighting.js reads it every frame)
+}
+/** What only a start can change, for the levels below the middle: the reflections, the smoothed edges. The desktop's only: the phone
+ *  has none of it */
+function buildFor(level) {
+  if (QUALITY.mobile || QUALITY.xr) return;
+  if (level <= 1) QUALITY.ssr = false;
+  if (level <= 0) { QUALITY.antialias = false; QUALITY.bloomScale = Math.min(QUALITY.bloomScale, 0.25); }
+}
+/** How the graphics are set: { mode, level, ceiling, fixed }. A link's ?quality or ?qset has the say: nothing is measured then */
+export const GRAPHICS = (() => {
+  let storage = null; try { storage = globalThis.localStorage ?? null; } catch { /* storage off */ }
+  const search = new URLSearchParams(globalThis.location?.search || '');
+  if (!globalThis.location || search.has('quality') || search.has('qset') || QUALITY.xr) return { mode: 'auto', level: 3, ceiling: 3, fixed: true };
+  const saved = readSaved(storage, KEYS.quality, QUALITY.name), nav = globalThis.navigator || {};
+  const level = saved.level ?? guessLevel({ mobile: QUALITY.mobile, cores: nav.hardwareConcurrency, memory: nav.deviceMemory, chore: QUALITY.mobile ? 0 : chore() });
+  return { ...saved, level, fixed: saved.mode !== 'auto' };
+})();
+setLevel(GRAPHICS.level);
+if (!GRAPHICS.fixed || GRAPHICS.mode !== 'auto') buildFor(GRAPHICS.level);
 
 /**
  * Every 2D context made from now on is asked for with `willReadFrequently`, unless its maker says otherwise: the

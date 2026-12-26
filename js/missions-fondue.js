@@ -579,7 +579,7 @@ const fondueNight = {
     // the pot
     const stirring = id === 'stir';
     if (stirring && !fd.potOpen) { fd.potOpen = true; fd.game.hidden = false; fondueNight.hold(run, true); }
-    if (!stirring && fd.potOpen) { fd.potOpen = false; fd.down = false; fd.game.hidden = true; }
+    if (!stirring && fd.potOpen) { fd.potOpen = false; fd.down = false; fd.game.hidden = true; document.body.classList.remove('fd-hold'); } // (the Flämmli has its button on the screen)
     if (stirring && run.phase === 'running') { const ev = fondueStir(st, dt); if (ev) fondueNight.made(run, ev); }
     if (fd.pop) fd.pop.t -= dt;
     // to the sledges: a cut to the top of the run, onto the horn sledge (the Flämmli's effect with it)

@@ -12,7 +12,7 @@ export const BRIEF_MAX = 210; // characters
 /** { [mission id]: [English, German] } */
 export const BRIEFS = {
   'dischma-loipe': ['Groom 1.9 km of trail in the Dischma with the snowcat. Tiller down on the snow, up over the farm tracks.', 'Präpariere 1.9 km Loipe im Dischma mit dem Pistenfahrzeug. Fräse runter auf dem Schnee, hoch über den Feldwegen.'],
-  drohnenshow: ['Fly 300 drones over the Seehofseeli. Send each figure off on the beat and hold it against the wind.', 'Lass 300 Drohnen über dem Seehofseeli fliegen. Schick jede Figur auf den Takt los und halte sie gegen den Wind.'],
+  drohnenshow: ['Fly 300 drones over the Seehofseeli. Hold the figures against the wind and tap the groups that blink red.', 'Lass 300 Drohnen über dem Seehofseeli fliegen. Halte die Figuren gegen den Wind und tippe die Gruppen an, die rot blinken.'],
   'sertig-schwinget': ['Six bouts in the sawdust. Read your opponent’s stance and answer with the right throw.', 'Sechs Gänge im Sägemehl. Lies die Haltung des Gegners und antworte mit dem richtigen Schwung.'],
   'rega-rettung': ['Find the injured snowboarder on the steep flank, hold one skid against the slope and fly the patient home calmly.', 'Finde den verletzten Snowboarder in der steilen Flanke, halte eine Kufe an den Hang und flieg den Patienten ruhig heim.'],
   'rega-lawine': ['Four people are under the snow. Drop the dog team, search, and winch two of them out. Every minute counts.', 'Vier Leute liegen unter dem Schnee. Setz das Hundeteam ab, such, und hol zwei mit der Winde heraus. Jede Minute zählt.'],
@@ -27,7 +27,7 @@ export const BRIEFS = {
   'big-air': ['Three jumps in the JatzPark. Spin, flip, grab, and land upright.', 'Drei Sprünge im JatzPark. Drehen, überschlagen, greifen und aufrecht landen.'],
   'mtb-race': ['Race from the Ischalp down to Bolgen Plaza, 2.7 km, through every checkpoint.', 'Fahr das Rennen von der Ischalp zur Bolgen Plaza, 2.7 km, durch jeden Checkpoint.'],
   'speed-skating': ['1000 m against a rival. Wait for the gun, push in rhythm and save your legs for the end.', '1000 m gegen einen Gegner. Wart auf den Schuss, stoss im Rhythmus ab und spar Kraft für den Schluss.'],
-  'hockey-penalty': ['Three against three for the HCD. Make the goalie move with a deke or a pass, then shoot.', 'Drei gegen drei für den HCD. Bring den Goalie mit einer Täuschung oder einem Pass in Bewegung, dann schiess.'],
+  'hockey-penalty': ['Five against five for the HCD. You are always the man with the puck: make the goalie move with a deke or a pass, then shoot.', 'Fünf gegen fünf für den HCD. Du bist immer der Mann mit dem Puck: Bring den Goalie mit einer Täuschung oder einem Pass in Bewegung, dann schiess.'],
   curling: ['Two ends of mixed doubles. Place the stone, weigh the push and sweep it home.', 'Zwei Ends im Mixed Doubles. Wähl das Ziel, dosier den Stoss und wisch den Stein ins Haus.'],
   'horn-sledge-rinerhorn': ['Down the Rinerhorn on a horn sledge. Brake before the bends, not in them.', 'Mit dem Hornschlitten das Rinerhorn hinunter. Brems vor den Kurven, nicht darin.'],
   'sommerrodelbahn-schatzalp': ['Eight bends and a tunnel on the Schatzalp. Brake as little as you dare, and spare the family ahead.', 'Acht Kehren und ein Tunnel auf der Schatzalp. Brems so wenig, wie du dich traust, und fahr nicht in die Familie.'],

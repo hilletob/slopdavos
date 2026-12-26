@@ -139,14 +139,17 @@ export const tipHeight = (dyn, wheelbase) => Math.max(0.3, (dyn.lean ?? dyn.cg) 
  * `pull`: what the tyres push it sideways with (m/s², + to the left), `bank` the ground's rise to the left, `half` half the
  * track, `height` of its centre of gravity, `still`: it has stopped. Returns 'over' when it falls on its side, 'up' when it
  * stands again, else null. On two wheels it comes back by itself once the steering lets go, up to the point of balance.
+ * `tip.stays`: on its side it stays there, until somebody puts it back up (rightTip: the tow truck). Else (a quad, which its
+ * rider pushes over by hand) it gets up by itself after a moment.
  */
 export function stepTip(tip, dt, pull, bank, half, height, still) {
   if (tip.down) {
+    if (tip.stays && !tip.rising) { tip.a = tip.down * TIP.side; return null; }
     if (still || tip.t > 0) tip.t += dt;
     const k = clamp((tip.t - TIP.lies) / TIP.up, 0, 1);
     tip.a = tip.down * TIP.side * (1 - k * k * (3 - 2 * k));
     if (k < 1) return null;
-    tip.a = tip.v = tip.down = tip.t = 0;
+    tip.a = tip.v = tip.down = tip.t = 0; tip.rising = false;
     return 'up';
   }
   const most = still ? TIP.bank : TIP.moving, slope = Math.atan(clamp(bank, -most, most)), out = pull * Math.cos(slope) + G * Math.sin(slope);
@@ -162,6 +165,22 @@ export function stepTip(tip, dt, pull, bank, half, height, still) {
   if (Math.abs(a) < TIP.side) return null;
   tip.a = s * TIP.side; tip.v = 0; tip.down = s; tip.t = 0;
   return 'over';
+}
+
+/** Puts a vehicle that lies on its side back on its wheels (stepTip eases it up). False: it does not lie */
+export function rightTip(tip) {
+  if (!tip?.down) return false;
+  if (!tip.rising) { tip.rising = true; tip.t = TIP.lies; }
+  return true;
+}
+/**
+ * How a vehicle on its side lies: `down` ±1 (+: fallen onto its right), `halfW` and `top` (m) of its box, `heading`. It turned about its
+ * outer wheels: { a (the angle, rad), dx, dy, dz (how far its origin moved), box: { dx, dz, halfW, top } (the box it now fills) }
+ */
+export function lyingPose(down, halfW, top, heading) {
+  const a = down * TIP.side, w = halfW * 0.96, over = Math.sign(a) * w * (1 - Math.cos(a)), lx = Math.cos(heading), lz = -Math.sin(heading);
+  const out = over + Math.sign(a) * (top / 2);
+  return { a, dx: -lx * over, dy: w * Math.abs(Math.sin(a)), dz: -lz * over, box: { dx: -lx * out, dz: -lz * out, halfW: top / 2, top: 2 * halfW } };
 }
 
 // What throws a vehicle over in earnest is seldom the bend alone, on a dry road its tyres slide first. It is:

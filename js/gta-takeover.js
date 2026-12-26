@@ -6,8 +6,9 @@ import { createHelper } from './missions-props.js';
 import { MissionAudio } from './missions-fx.js';
 import {
   findTakeableCar, findTakeableBike, findTakeableBus, findStoppableBus, hailStep, trafficLabel, driveFor, holdVehicle, parkVehicle, releaseVehicle,
-  shouldRelease, MAX_LEFT, pickPoolCar, borrowVehicle, endBorrow, bayIsClear, clearSpotBeside
+  shouldRelease, MAX_LEFT, pickPoolCar, borrowVehicle, endBorrow, bayIsClear, clearSpotBeside, distanceToBox, TAKE_RADIUS
 } from './hijack.js';
+import { lyingPose } from './vehicle-dynamics.js';
 import { lotCars, takeLotBay, returnLotBay } from './parking.js';
 import { createQuads } from './gta-quads.js';
 import { createPloughs } from './gta-plough.js';
@@ -330,6 +331,27 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     return opts[0] ? { kind: 'take', ...opts[0] } : null;
   }
 
+  // --- On its side ----------------------------------------------------------------------------------------------------------
+  /** The box of a car left standing (`rec`: collider, trafficBody, dims at x, z, heading) as it lies (`lie` ±1), or on its wheels (0) */
+  function layBox(rec, lie) {
+    const { x, z, heading, dims, collider, trafficBody } = rec, b = lie ? lyingPose(lie, dims.halfW, dims.top, heading).box : { dx: 0, dz: 0, halfW: dims.halfW, top: dims.top };
+    collider.position.x = x + b.dx; collider.position.z = z + b.dz;
+    Object.assign(collider.dims, { halfW: b.halfW, top: b.top });
+    Object.assign(trafficBody, { x: x + b.dx, z: z + b.dz, prevX: x + b.dx, prevZ: z + b.dz, halfW: b.halfW });
+  }
+  /** The car on its side next to the pedestrian at `p`: { distance, label, own (a car of the player's garage, or null), right() } or null */
+  function lyingAt(p) {
+    let best = null;
+    const near = (pos, heading, d, make) => {
+      if (Number.isFinite(p.y) && Number.isFinite(pos.y) && Math.abs(p.y - pos.y) > 3) return;
+      const distance = distanceToBox(d.halfW, d.halfL, pos.x, pos.z, heading, p.x, p.z);
+      if (distance <= TAKE_RADIUS.car && (!best || distance < best.distance)) best = { distance, ...make() };
+    };
+    for (const r of left) if (r.ref.lie) near(r.collider.position, r.heading, r.collider.dims, () => ({ label: trafficLabel(r.ref), own: null, right() { r.ref.lie = 0; layBox(r, 0); moved = true; } }));
+    for (const q of garage.cars) if (q.lie && q.collider && !q.held) near(q.collider.position, q.heading, q.collider.dims, () => ({ label: q.label, own: q, right() { garage.right(q); } }));
+    return best;
+  }
+
   // --- Left standing ----------------------------------------------------------------------------------------------------
   function addLeft(rec) {
     left.push(rec);
@@ -387,20 +409,22 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   /** The car entity's vehicle stays where it stands; the entity is put away */
   function leaveBody() {
     if (!body) return;
-    const x = car.position.x, z = car.position.z, heading = car.heading;
+    const x = car.position.x, z = car.position.z, heading = car.heading, lie = car.tip?.down || 0; // (on its side it stays so)
     if (body.own) {
-      garage.leave(body.own, { x, z, heading });
+      garage.leave(body.own, { x, z, heading, lie });
     } else if (body.kind === 'traffic' || body.kind === 'quad') {
       // (a car of the traffic, or one of its quads: it stands in the traffic's own draw)
       const v = body.kind === 'quad' ? body.quad.v : body.v;
       if (body.kind === 'quad') quads.unwear();
-      parkVehicle(v, { x, z, yaw: heading, y: body.kind === 'quad' ? car.position.y : undefined });
+      parkVehicle(v, { x, z, yaw: heading, y: body.kind === 'quad' ? car.position.y : undefined, lie: body.kind === 'quad' ? 0 : lie });
       const d = car.dims || VEHICLE_SPECS.car.box; // (the T3 wears none)
       const collider = { type: 'takenCar', position: { x, y: car.position.y, z }, heading, dims: { halfW: d.halfW, halfL: d.halfL, top: d.top } };
       const tb = { x, z, prevX: x, prevZ: z, y: car.position.y, sin: Math.sin(heading), cos: Math.cos(heading), halfW: d.halfW, halfL: d.halfL, mass: d.mass, vx: 0, vz: 0, angularVel: 0, parked: 'taken' };
       trafficBodies?.push(tb);
       if (body.kind === 'traffic') standIn(v);
-      addLeft({ kind: 'traffic', ref: v, x, z, heading, collider, trafficBody: tb });
+      const rec = { kind: 'traffic', ref: v, x, z, heading, collider, trafficBody: tb, dims: { halfW: d.halfW, halfL: d.halfL, top: d.top } };
+      if (v.lie) layBox(rec, v.lie);
+      addLeft(rec);
     } else if (body.kind === 'plough') {
       ploughs.unwear({ x, z, heading });
     } else {
@@ -649,7 +673,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     colliders() { return left.filter((r) => r.collider).map((r) => r.collider).concat(ploughs.colliders(), garage.colliders()); },
     /** Did a plough or a car of the player's go back to its place since the last call? (js/gta.js: the colliders anew) */
     standsMoved() { const m = moved; moved = false; return m; },
-    ploughs, garage, standIn, dropStandIn,
+    ploughs, garage, standIn, dropStandIn, lyingAt,
     /** Who plays the driver walking off (js/side-income-world.js) */
     set driverOut(fn) { driverOut = fn; },
     /** Where the pedestrian gets out of the worn body: its footprint and door (js/vehicle-depots.js exitSpots) */

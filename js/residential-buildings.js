@@ -136,7 +136,7 @@ export function createResidentialBuildings(scene, compact, { radius = 150, windo
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 });
   material.colorNode = snowyRoof(attribute('color', 'vec3'), 1);
   if (windows) material.emissiveNode = shellWindows();
-  let repick = false;
+  let repick = false, share = 1;
 
   function shell(builder) {
     const group = new THREE.Group();
@@ -271,11 +271,13 @@ export function createResidentialBuildings(scene, compact, { radius = 150, windo
       try {
         while (this.update(x, z)) await (streamer.busy || new Promise((resolve) => setTimeout(resolve, 0)));
       } finally {
-        streamer.radius = radius;
+        streamer.radius = radius * share;
         repick = true;
       }
     },
     get pending() { return !!streamer.busy || streamer.queue.length > 0; },
+    /** Fewer houses in detail: this share of the radius (js/quality.js LEVELS) */
+    reach(part) { share = part; streamer.radius = radius * share; repick = true; },
     info() { return { ...streamer.info(), shells: cells.size }; }
   };
 }

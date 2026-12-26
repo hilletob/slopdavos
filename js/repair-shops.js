@@ -51,6 +51,10 @@ export function payRepair(wallet, price) {
 }
 
 export const repairText = (price) => (price > 0 ? msg('Repair · {fr}', 'Reparieren · {fr}', { fr: francsText(price) }) : msg('Repair · free', 'Reparieren · gratis'));
+/** The tow truck for a car on its side: only back onto its wheels */
+export const rightText = (price) => (price > 0 ? msg('Tow truck: back on its wheels · {fr}', 'Abschleppdienst: aufstellen · {fr}', { fr: francsText(price) }) : msg('Tow truck: +{s} s', 'Abschleppdienst: +{s} s', { s: TOW_S }));
+/** What the tow truck costs in a mission: time (s), no money */
+export const TOW_S = 20;
 export const towText = (price) => msg('Tow and repair · {fr}', 'Abschleppen und reparieren · {fr}', { fr: francsText(price) });
 export const poorText = (price) => msg('That costs {fr}: not enough money', 'Das kostet {fr}: nicht genug Geld', { fr: francsText(price) });
 export const repairedText = () => msg('As good as new', 'Wie neu');

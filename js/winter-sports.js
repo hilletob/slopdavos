@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { groundHeight } from './terrain.js';
 import { winter, isWinter } from './season.js';
-import { QUALITY } from './quality.js';
+import { QUALITY, LIVE } from './quality.js';
 import { DressedCrowd, POSES, Poser, bakeFigure, between } from './mission-people.js';
 import { loadPersonModel } from './person-models.js';
 import { bodyOnPath, HALT_FOR, planAside, PLAN_EVERY, pathFrame } from './ski-avoid.js';
@@ -757,7 +757,7 @@ export function buildWinterSports(scene) {
     let nearbySamples = 0;
     const r = Math.ceil(RADIUS / CELL), cx = Math.floor(cam.x / CELL), cz = Math.floor(cam.z / CELL);
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) nearbySamples += cells.get(`${cx + i},${cz + j}`)?.length || 0;
-    const want = Math.min(MAX, Math.round(nearbySamples * 0.45 * out));
+    const want = Math.min(MAX, Math.round(nearbySamples * 0.45 * out * LIVE.people));
     const anew = clockJumped(wasOut, out, dt);
     wasOut = out; wanted = want;
     if (anew) populated = 0;

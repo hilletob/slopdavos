@@ -59,6 +59,7 @@
   <link rel="modulepreload" href="./js/swiss-projection.js" />
   <link rel="modulepreload" href="./js/davos-frame.js" />
   <link rel="modulepreload" href="./js/quality.js" />
+  <link rel="modulepreload" href="./js/quality-governor.js" />
   <link rel="modulepreload" href="./js/gpu-memory.js" />
   <link rel="modulepreload" href="./js/terrain-grid.js" />
   <link rel="modulepreload" href="./js/channels.js" />
@@ -111,6 +112,7 @@
   <link rel="modulepreload" href="./js/star-chart.js" />
   <link rel="modulepreload" href="./js/storm-air.js" />
   <link rel="modulepreload" href="./js/city-grid.js" />
+  <link rel="modulepreload" href="./js/underpass-parts.js" />
   <link rel="modulepreload" href="./js/buildings.js" />
   <link rel="modulepreload" href="./js/unsurveyed-buildings-data.js" />
   <link rel="modulepreload" href="./js/landmarks.js" />
@@ -374,6 +376,9 @@
   <link rel="modulepreload" href="./js/gkb-platz-data.js" />
   <link rel="modulepreload" href="./js/dischma-row-a.js" />
   <link rel="modulepreload" href="./js/dischma-row-a-data.js" />
+  <link rel="modulepreload" href="./js/dischma-crossing.js" />
+  <link rel="modulepreload" href="./js/house-details.js" />
+  <link rel="modulepreload" href="./js/sertig-details.js" />
   <link rel="modulepreload" href="./js/dischma-row-b.js" />
   <link rel="modulepreload" href="./js/dischma-row-b-data.js" />
   <link rel="modulepreload" href="./js/schulen-platz.js" />
@@ -783,6 +788,8 @@
   <link rel="modulepreload" href="./js/camper-sleep-world.js" />
   <link rel="modulepreload" href="./js/nightlife.js" />
   <link rel="modulepreload" href="./js/nightlife-world.js" />
+  <link rel="modulepreload" href="./js/casino.js" />
+  <link rel="modulepreload" href="./js/casino-world.js" />
   <link rel="modulepreload" href="./js/story.js" />
   <link rel="modulepreload" href="./js/story-world.js" />
   <link rel="modulepreload" href="./js/missions-world.js" />
@@ -879,6 +886,7 @@
   <link rel="modulepreload" href="./js/missions-data-rink.js" />
   <link rel="modulepreload" href="./js/missions-rink.js" />
   <link rel="modulepreload" href="./js/missions-data-splitboard.js" />
+  <link rel="modulepreload" href="./js/lvs-check.js" />
   <link rel="modulepreload" href="./js/missions-splitboard.js" />
   <link rel="modulepreload" href="./js/missions-data-pischahorn.js" />
   <link rel="modulepreload" href="./js/missions-pischahorn.js" />
@@ -1127,6 +1135,9 @@
     </button>
     <button id="btn-hud-menu" class="pop-item" type="button" title="Clean view: hide the HUD [H]">
       <span class="pop-name"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Clean view</span><span class="pop-state"><kbd>H</kbd></span>
+    </button>
+    <button id="btn-quality" class="pop-item" type="button" title="How much of the town is drawn. Automatic: as much as this device manages">
+      <span class="pop-name">Graphics</span><span class="pop-state"><span id="quality-state">Automatic</span></span>
     </button>
     <button id="btn-live" class="pop-item" type="button" title="Show me as a dot on the public live map" aria-pressed="true">
       <span class="pop-name">Live map</span><span class="pop-state"><span id="live-state">On</span></span>

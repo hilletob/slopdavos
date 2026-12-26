@@ -893,7 +893,7 @@ test('the sledges, the snow, the ice, the Seehofseeli and the splitboard say the
     'tuck', 'carve · in the air: spin', 'tuck, brake · in the air: flip', 'hold and let go: jump · in the air: grab', 'Down to the kicker: tuck (W) for speed',
     'Missed the kicker', 'Try again: this one does not count', 'Back up for the next jump …', 'Push', 'Curl ↺ left',
     'Hogged: short of the hog line, removed', 'Two false starts: disqualified.', 'hold: sweep',
-    'hold: spray', 'walk backwards', 'hold: transceiver check', 'kick turn', 'hold: next step', 'hold: probe · dig'
+    'hold: spray', 'walk backwards', 'kick turn', 'hold: next step', 'hold: probe · dig'
   ];
   for (const w of words) assert.notEqual(t(w), w, `"${w}" has its German`);
   // (everything the hockey's runtime calls out, js/missions-hockey.js: the flashes, the big words, the hints)

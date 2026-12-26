@@ -3,7 +3,7 @@ import { attribute, cameraPosition, clamp, dot, float, floor, fract, frontFacing
 import { createTreeMaterial } from './tsl-materials.js';
 import { snowyRoof, winter } from './season.js';
 import { surfaceHeight } from './terrain.js';
-import { QUALITY, skipped } from './quality.js';
+import { QUALITY, skipped, LIVE } from './quality.js';
 import { releaseImageAfterUpload } from './gpu-memory.js';
 import { impostorAtlas, impostorGeometry, impostorMaterial, packTiles, pickImpostor } from './tree-impostors.js';
 
@@ -1443,14 +1443,14 @@ function createTreeField(scene, sites) {
     cam.copy(position);
     if (cam.distanceToSquared(last) < 16) return false;
     last.copy(cam);
-    const low = cam.y < 40;
+    const low = cam.y < 40, reach = LIVE.trees; // (js/quality.js LEVELS)
     let changed = false;
     for (let i = 0; i < N; i++) {
       const dx = px[i] - cam.x;
       const dy = py[i] - cam.y;
       const dz = pz[i] - cam.z;
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      const maxD = low ? Math.min(maxDist[tier[i]], lowCutoff) : maxDist[tier[i]];
+      const maxD = (low ? Math.min(maxDist[tier[i]], lowCutoff) : maxDist[tier[i]]) * reach;
       // levels 0 and 1, 2 = hidden; next to a boundary a tree keeps the level it has
       const curL = lod[i] === 255 ? LEVELS : lod[i];
       let nextL = d < LOD_NEAR ? 0 : d < maxD ? FAR : LEVELS;

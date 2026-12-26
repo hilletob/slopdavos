@@ -99,7 +99,7 @@ function intersectionHarness() {
   const exit = { lanes: [0], outSide: 1 };
   const edge = { to: n, axisIndex: 0, occ: [[]], opposite: null, inSide: 0, len: 100 };
   const car = { edge, move: { to: exit, out: [0], turn: 'S' }, lane: 0, s: 80, speed: 4,
-    driver: { b: 3 }, half: 2.25, wait: 0, commit: null, isPolice: false };
+    driver: { b: 3 }, half: 2.25, wait: 0, commit: null, blue: false };
   const state = { phase: 'red', occupied: false, pedestrians: false, space: true, conflict: false, tram: false };
   const context = {
     LOOKAHEAD: 70,
@@ -185,10 +185,10 @@ test('police pass red and amber signals while ordinary cars stop', () => {
   const { car, state, mayEnter, signalAhead } = intersectionHarness();
   for (const phase of ['red', 'amber']) {
     state.phase = phase;
-    car.isPolice = false;
+    car.blue = false;
     assert.equal(mayEnter(car, 18), false);
     assert.equal(signalAhead(car, car.edge, 18), -3);
-    car.isPolice = true;
+    car.blue = true;
     assert.equal(mayEnter(car, 18), true);
     assert.equal(signalAhead(car, car.edge, 18), 0);
   }
@@ -227,7 +227,7 @@ test('a bus crossing ahead, or oncoming while turning, counts as approaching; on
 
 test('police still wait for crossing traffic, pedestrians and a blocked exit', () => {
   const { car, state, mayEnter } = intersectionHarness();
-  car.isPolice = true;
+  car.blue = true;
   for (const [key, blocked] of [['occupied', true], ['pedestrians', true], ['space', false], ['conflict', true]]) {
     const initial = state[key];
     state[key] = blocked;
@@ -259,13 +259,13 @@ test('police running a red yield to fast cross traffic regardless of how long th
 
 test('left turns account for oncoming police even when their signal is red', () => {
   const edge = { to: { signal: true }, through: 0, len: 100, occ: [] };
-  const car = { edge, move: { turn: 'S', out: [0] }, lane: 0, speed: 10, half: 2.25, isPolice: false };
+  const car = { edge, move: { turn: 'S', out: [0] }, lane: 0, speed: 10, half: 2.25, blue: false };
   edge.occ.push([{ v: car, s: 85 }]);
   const context = { phaseOf: () => 'red', leadOf: (list) => list.at(-1) };
   context.canStop = trafficFunction('canStop', context);
   const yieldOncoming = trafficFunction('yieldOncoming', context);
   assert.equal(yieldOncoming(edge, false), false);
-  car.isPolice = true;
+  car.blue = true;
   assert.equal(yieldOncoming(edge, false), true);
   car.speed = 0;
   assert.equal(yieldOncoming(edge, false), false);
@@ -281,7 +281,7 @@ function populationContext() {
     clock: 0,
     VEHICLE_SPAWN_DISTANCE: 250, PED_SPAWN_DISTANCE: 150, NEAR_RADIUS: 350, VEHICLE_SPACING: 30, PED_AVOID_INTERVAL: 0.12,
     BUILT_UP: 60, RURAL_SPACING_MAX: 4, buildingsNear: () => 60,
-    CAR_SPACING: [36, 85, 190], BIKE_SPACING: [500, 200, 40], carCap: [0, 0, 0], bikeCap: [0, 0, 0], nearClass: [[], [], []],
+    CAR_SPACING: [36, 85, 190], BIKE_SPACING: [500, 200, 40], WINTER_BIKES: 0.15, LIVE: { traffic: 1 }, shareWas: 1, isWinter: () => false, carCap: [0, 0, 0], bikeCap: [0, 0, 0], nearClass: [[], [], []],
     nearEdges: [], nearSignals: [], track: {}, KERB: 1.6, QUEUE_GAP: 0.62,
     atCurb: () => {}, laneClear: () => true, nearTramBody: () => false, trackFull: () => false, trackLoad: new Map(), STUCK_TIME: 45,
     pedRoutes: { piece: () => context.piece }, piece: { metres: 100, load: 0 }, pieceFull: (piece) => piece.load >= 7, loaded: new Set(), crowded: () => false,
@@ -359,6 +359,13 @@ test('long roads are available near their ends and spawn only in the local secti
     assert.equal(context.nearClass[cls][0], edge);
     assert.deepEqual([context.carCap[cls], context.bikeCap[cls]], [cars, bikes]);
   }
+  // In winter a handful of cyclists instead of a stream, and the cars as ever
+  Object.assign(context, { isWinter: () => true, nearX: Infinity });
+  edge.cls = 2;
+  refreshNear();
+  assert.deepEqual([context.carCap[2], context.bikeCap[2]], [Math.floor(700 / 190), 2]);
+  Object.assign(context, { isWinter: () => false });
+  edge.cls = 1;
   // Out of town, with fewer buildings around, fewer cyclists; the valley road's cars drive on through
   Object.assign(context, { buildingsNear: () => 30, nearX: Infinity });
   refreshNear();

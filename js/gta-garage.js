@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { BODY_SPECS, LAMPS_OUT, OWN_PLATE, buildCarGeometry, createLoftedCarMaterial, buildSteerableWheelGeo } from './actor-models.js';
 import { distanceToBox, TAKE_RADIUS } from './hijack.js';
 import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT } from './vehicle-specs.js';
+import { lyingPose } from './vehicle-dynamics.js';
 import { QUALITY } from './quality.js';
 import { drawnHeight, loadYards, springs, wheelPlane } from './drawn-ground.js';
 import { ownPlate } from './plates.js';
@@ -33,7 +34,7 @@ export function carOutline(bodyType) {
 export function findGarageCar(player, cars, radius = TAKE_RADIUS.car) {
   let best = null, bestD = Infinity;
   for (const q of cars || []) {
-    if (q.held || q.gone) continue;
+    if (q.held || q.gone || q.lie) continue; // (on its side: the tow truck, js/gta-damage.js towOffer)
     if (Number.isFinite(player.y) && Number.isFinite(q.y) && Math.abs(player.y - q.y) > 3) continue;
     const d = distanceToBox(q.dims.halfW, q.dims.halfL, q.x, q.z, q.heading, player.x, player.z);
     if (d <= radius && d < bestD) { best = q; bestD = d; }
@@ -73,10 +74,12 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     if (q.held) return;
     q.y = undefined;
     settle(q);
-    const y = q.y, d = q.dims;
-    q.collider = { type: 'takenCar', position: { x: q.x, y, z: q.z }, heading: q.heading, dims: { halfW: d.halfW, halfL: d.halfL, top: d.top } };
+    // (on its side, where it was left so: the box it fills there)
+    const y = q.y, l = q.lie ? lyingPose(q.lie, q.dims.halfW, q.dims.top, q.heading).box : null, d = l ? { ...q.dims, halfW: l.halfW, top: l.top } : q.dims;
+    const x = q.x + (l ? l.dx : 0), z = q.z + (l ? l.dz : 0);
+    q.collider = { type: 'takenCar', position: { x, y, z }, heading: q.heading, dims: { halfW: d.halfW, halfL: d.halfL, top: d.top } };
     if (trafficBodies) {
-      q.body = { x: q.x, z: q.z, prevX: q.x, prevZ: q.z, y, sin: Math.sin(q.heading), cos: Math.cos(q.heading), halfW: d.halfW, halfL: d.halfL, mass: d.mass, vx: 0, vz: 0, angularVel: 0, parked: 'taken' };
+      q.body = { x, z, prevX: x, prevZ: z, y, sin: Math.sin(q.heading), cos: Math.cos(q.heading), halfW: d.halfW, halfL: d.halfL, mass: d.mass, vx: 0, vz: 0, angularVel: 0, parked: 'taken' };
       trafficBodies.push(q.body);
     }
     if (q.visual) place(q);
@@ -128,7 +131,18 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     v.rotation.order = 'YXZ';
     v.rotation.set(pitch, q.heading, roll);
     for (const tire of v.children) if (tire.userData.warp) tire.position.y = tire.userData.rest + (tire.userData.warp * warp > 0 ? up : -down);
+    if (q.lie) {
+      const L = lyingPose(q.lie, q.dims.halfW, q.dims.top, q.heading);
+      v.position.x += L.dx; v.position.y += L.dy; v.position.z += L.dz;
+      v.rotation.z = roll + L.a;
+    }
     v.updateMatrixWorld(true);
+  }
+  /** Back on its wheels, where it is */
+  function right(q) {
+    q.lie = 0;
+    stand(q);
+    changed = true;
   }
   let looks = 0;
   function showNear(p) {
@@ -190,7 +204,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     if (!q.held) return;
     q.held = false;
     const at = pose || q.home;
-    q.x = at.x; q.z = at.z; q.heading = at.heading;
+    q.x = at.x; q.z = at.z; q.heading = at.heading; q.lie = at.lie || 0;
     if (!cars.includes(q)) return;
     dress(q);
     stand(q);
@@ -198,7 +212,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
   }
   /** Repaired and back in its bay (js/gta-damage.js) */
   function mend(q) {
-    q.damage = null;
+    q.damage = null; q.lie = 0;
     dress(q);
     if (q.held) return;
     q.x = q.home.x; q.z = q.home.z; q.heading = q.home.heading;
@@ -218,7 +232,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
           if (q.gone) { if (away > 120) { remove(q); changed = true; } continue; }
           const offBay = Math.hypot(q.x - q.home.x, q.z - q.home.z) > 0.5;
           if (offBay && away > GARAGE_RETURN_M && Math.hypot(p.x - q.home.x, p.z - q.home.z) > GARAGE_RETURN_M / 4) {
-            q.x = q.home.x; q.z = q.home.z; q.heading = q.home.heading;
+            q.x = q.home.x; q.z = q.home.z; q.heading = q.home.heading; q.lie = 0;
             stand(q);
             changed = true;
           }
@@ -233,7 +247,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
 
   return {
     get cars() { return cars; },
-    setCars, take, leave, mend, dress, update,
+    setCars, take, leave, mend, right, dress, update,
     find: (p) => findGarageCar(p, cars),
     colliders: () => cars.filter((q) => q.collider).map((q) => q.collider),
     /** The cars standing away from their bays, and the damaged ones: [{ id, x, z, heading, damage }] */

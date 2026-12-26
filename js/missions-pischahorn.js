@@ -211,6 +211,7 @@ const pischahorn = {
       ...[0, 1, 2].map((k) => ({ id: `pi-slope-${k}`, label: () => msg('slope {n}', 'Hang {n}', { n: k + 1 }), keys: [`Digit${k + 1}`], kbd: [String(k + 1)], keyboard: false, touch: false, pad: ['x', 'y', 'b'][k], when: () => at('ride') && !g().plan.done, run: () => mark(run, k) })),
       { id: 'pi-settle', role: 'act', label: 'settle the plan', keyboard: false, touch: false, when: () => at('ride') && !g().plan.done, run: () => settle(run) },
       { id: 'pi-act', role: 'act', kind: 'hold', label: () => ACT[actOf(g())][0], touchLabel: () => ACT[actOf(g())][1], icon: 'i-swap', keyboard: false, when: () => at('skins', 'skin', 'pack', 'foot', 'summit'), run: (on) => { s.btn = on; if (on) s.tap = true; } },
+      { id: 'pi-jump', role: 'act', kind: 'hold', label: 'hold and let go: jump', touchLabel: 'Jump', icon: 'i-press', keyboard: false, when: () => at('ski'), run: (on) => { s.btn = on; } },
       { id: 'pi-push', role: 'fast', kind: 'hold', label: 'hold: quicker', touchLabel: 'Quicker', icon: 'i-forward', keyboard: false, when: () => at('skin', 'foot'), run: (on) => { s.pushBtn = on; } },
       { id: 'pi-map', role: 'look', label: 'slope map', touchLabel: 'Slopes', icon: 'i-map', keyboard: false, when: () => at('skin', 'ski'), run: () => { s.showMap = !s.showMap; } }
     ], { replace: true });

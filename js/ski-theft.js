@@ -235,10 +235,10 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     const riding = () => ride === r && !r.suspended, hint = (kbd, label) => ({ kind: 'hint', kbd, label, when: riding });
     const off = actions?.layer('ski gear', [
       ...(xc ? [hint(['W'], 'hold: stride · let go downhill: tuck'), hint(['A', 'D'], 'steer'), hint(['S'], 'brake')]
-        : gear.kind === 'board' ? [hint(['A', 'D'], 'carve · in the air: spin'), hint(['W', 'S'], 'tuck, brake · in the air: flip'), hint(['Space'], 'hold and let go: jump · in the air: grab')]
+        : gear.kind === 'board' ? [hint(['A', 'D'], msg('carve', 'carven')), hint(['W', 'S'], msg('tuck, brake', 'ducken, bremsen')), hint(['Space'], msg('hold and let go: jump · held in the air, with W A S D: tricks', 'halten und loslassen: springen · in der Luft gehalten, mit W A S D: Tricks'))]
           : [hint(['A', 'D'], 'steer'), hint(['W'], 'tuck'), hint(['S'], 'brake'), hint(['Space'], 'hold and let go: jump')]),
       ...(xc ? [] : [{ id: 'up', kind: 'hold', input: 'up', label: 'Jump', keys: ['Space'], keyboard: false, hint: false, when: riding }]),
-      { id: 'ski-off', keys: ['KeyF', 'KeyG'], kbd: ['F'], pad: 'x', touch: false, label: () => (gta?.action?.kind === 'lift' ? gta.action.tap || 'Get in' : TEXT[gear.kind].off()), // (at a lift's station F gets on)
+      { id: 'ski-off', keys: ['KeyF', 'KeyG'], kbd: ['F'], pad: 'x', primary: true, leave: true, glyph: '↙', touchLabel: () => (gta?.action?.kind === 'lift' ? gta.action.tap || 'Get in' : TAP.off()), label: () => (gta?.action?.kind === 'lift' ? gta.action.tap || 'Get in' : TEXT[gear.kind].off()), // (at a lift's station F gets on)
         when: riding, run: () => gta?.use() }
     ], { replace: riding, rank: 5 });
     if (off) cleanups.push(off);
@@ -398,8 +398,8 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     r.lastX = s.x; r.lastZ = s.z;
     const travel = travelHeading(s, s.heading);
     // (the camera follows softly the way the rider goes: through a spin it stays behind, down the slope one sees where it goes)
-    const slid = !r.held && comeRound(s, dt);
-    e.heading = r.held ? s.heading : followHeading(e.heading, s.airborne || s.crashT > 0 || slid ? travel : s.heading, dt);
+    const slid = !r.held && comeRound(s, dt), backwards = e.speed > 1 && Math.abs(wrapPi(travel - s.heading)) > Math.PI / 2; // (riding switch: not up the hill)
+    e.heading = r.held ? s.heading : followHeading(e.heading, s.airborne || s.crashT > 0 || slid || backwards ? travel : s.heading, dt);
     const board = r.gear.kind === 'board';
     if (s.airborne || r.held) r.track.me.last = null; else addTrack(r.track, r.track.me, s.x, s.z, height, board ? 0.3 : 0.12, board ? [0] : [0.12, -0.12]);
     flushTrack(r.track);

@@ -64,14 +64,16 @@ export const inService = (v) => !v.held && !v.parked;
 export function holdVehicle(v) {
   v.held = true;
   v.parked = false;
+  v.lie = 0; v.blue = false;
   v.edge = null; v.conn = null; v.trail = null; v.commit = null; v.move = null;
   v.speed = 0; v.acc = 0; v.blink = 0;
   return v;
 }
 /** The player left v at { x, z, yaw, y? }: it stands there */
-export function parkVehicle(v, { x, z, yaw, y }) {
+export function parkVehicle(v, { x, z, yaw, y, lie = 0 }) {
   v.held = false;
   v.parked = true;
+  v.lie = lie; // (on its side: ±1 as js/vehicle-dynamics.js lyingPose, 0 on its wheels)
   v.edge = null;
   v.x = v.prevX = x; v.z = v.prevZ = z;
   v.yaw = yaw; v.tx = Math.sin(yaw); v.tz = Math.cos(yaw);
@@ -84,6 +86,7 @@ export function parkVehicle(v, { x, z, yaw, y }) {
 export function releaseVehicle(v) {
   v.held = false;
   v.parked = false;
+  v.lie = 0;
   v.edge = null;
   return v;
 }
@@ -96,7 +99,7 @@ export function releaseVehicle(v) {
 export function findTakeableCar(player, cars, { radius = TAKE_RADIUS.car, maxSpeed = TAKE_MAX_SPEED.car, parked = false } = {}) {
   let best = null, bestD = Infinity;
   for (const v of cars || []) {
-    if (v.bus || v.bike || v.held) continue;
+    if (v.bus || v.bike || v.held || v.lie) continue; // (one on its side drives nowhere: js/gta-damage.js towOffer)
     if (parked ? !v.parked : (!v.edge || v.parked)) continue;
     if (!(Math.abs(v.speed || 0) < maxSpeed)) continue;
     if (Number.isFinite(player.y) && Number.isFinite(v.y) && Math.abs(player.y - v.y) > 3) continue;

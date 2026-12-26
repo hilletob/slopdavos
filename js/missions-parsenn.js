@@ -236,7 +236,7 @@ const parsennCab = {
       { id: 'pb-brake', role: 'act', kind: 'hold', label: 'Brake', glyph: '■', keyboard: false, pad: 'b', run: (on) => { pb.input.brake = on; if (on) parsennCab.begin(run); } },
       { id: 'pb-doors', primary: true, label: 'Doors', glyph: '⇆', keys: ['KeyF'], keyboard: false, pad: 'a', run: act((v) => toggleDoors(v)) },
       { id: 'pb-horn', label: 'Horn', icon: 'i-horn', keys: ['KeyB'], keyboard: false, pad: 'y', run: act((v) => soundHorn(v)) },
-      { id: 'pb-emergency', label: 'Emergency brake', touchLabel: 'Emergency', glyph: '!', keys: ['KeyX'], keyboard: false, pad: 'l3', run: act((v) => emergencyBrake(v)) },
+      { id: 'pb-emergency', leave: true, label: 'Emergency brake', touchLabel: 'Emergency', glyph: '!', keys: ['KeyX'], keyboard: false, pad: 'l3', run: act((v) => emergencyBrake(v)) },
       { id: 'pb-timelapse', kind: 'toggle', label: 'Time-lapse ×4', touchLabel: '×4', glyph: '»', keys: ['KeyT'], keyboard: false, pad: 'x', state: () => !!d()?.timelapse, run: act((v) => setTimelapse(v, !v.timelapse)) }
     ]);
     // the keys' holds: up as well as down (js/missions.js hands features the keydown only)

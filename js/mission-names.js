@@ -2,7 +2,7 @@
 // leaderboards and the units of their scores, for the statistics page.
 export const MISSION_NAMES = [
   {"id":"dischma-loipe","board":"dischma-loipe-2","de":"Nachtschicht auf der Dischma-Loipe","en":"Night shift on the Dischma trail","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
-  {"id":"drohnenshow","board":"drohnenshow-1","de":"Die Drohnenshow am 1. August","en":"The drone show on 1 August","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
+  {"id":"drohnenshow","board":"drohnenshow-2","de":"Die Drohnenshow am 1. August","en":"The drone show on 1 August","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"sertig-schwinget","board":"sertig-schwinget-1","de":"Das Sertig-Schwinget","en":"The Sertig Schwinget","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"rega-rettung","board":"rega-rettung-2","de":"Rega: eine Kufe am Hang","en":"Rega: one skid on the slope","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"rega-lawine","board":"rega-lawine-1","de":"Rega: Lawine am Hanengretji","en":"Rega: avalanche at the Hanengretji","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
@@ -17,7 +17,7 @@ export const MISSION_NAMES = [
   {"id":"big-air","board":"big-air-1","de":"Snowboard-Big-Air im JatzPark","en":"Snowboard Big Air in the JatzPark","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"mtb-race","board":"mtb-race-1","de":"Abfahrtsrennen: Ischalp bis Bolgen","en":"Downhill race: Ischalp to Bolgen"},
   {"id":"speed-skating","board":"speed-skating-2","de":"Eisschnelllauf: 1000 m im Paar","en":"Speed skating: 1000 m in a pair"},
-  {"id":"hockey-penalty","board":"hockey-penalty-2","de":"HC Davos gegen die ZSC Lions","en":"HC Davos against the ZSC Lions","unit":{"de":["Tor Vorsprung","Tore Vorsprung"],"en":["goals ahead","goals ahead"]}},
+  {"id":"hockey-penalty","board":"hockey-penalty-3","de":"HC Davos gegen die ZSC Lions","en":"HC Davos against the ZSC Lions","unit":{"de":["Tor Vorsprung","Tore Vorsprung"],"en":["goals ahead","goals ahead"]}},
   {"id":"curling","board":"curling-2","de":"Curling: Mixed Doubles gegen die Gäste","en":"Curling: mixed doubles against the visitors","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"horn-sledge-rinerhorn","board":"horn-sledge-rinerhorn-1","de":"Hornschlittenrennen am Rinerhorn","en":"Horn sledge race at the Rinerhorn"},
   {"id":"sommerrodelbahn-schatzalp","board":"sommerrodelbahn-schatzalp-1","de":"Sommerrodelbahn auf der Schatzalp","en":"Sommerrodelbahn on the Schatzalp"},
@@ -52,7 +52,7 @@ export const MISSION_NAMES = [
   {"id":"flaemmli-rot-liechtli","board":"flaemmli-rot-liechtli-1","de":"Flämmli im Rot Liechtli","en":"Flämmli in the Rot Liechtli","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"pizza-heaven","board":"pizza-heaven-2","de":"Der Ansturm im Pizza Heaven","en":"The Pizza Heaven rush","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"seilpark-faerich","board":"seilpark-faerich-1","de":"Seilpark im Färich","en":"Rope park in the Färich"},
-  {"id":"seehofseeli-hockey","board":"seehofseeli-hockey-2","de":"Hockey auf dem Seehofseeli","en":"Hockey on the Seehofseeli","unit":{"de":["Tor Vorsprung","Tore Vorsprung"],"en":["goals ahead","goals ahead"]}},
+  {"id":"seehofseeli-hockey","board":"seehofseeli-hockey-3","de":"Hockey auf dem Seehofseeli","en":"Hockey on the Seehofseeli","unit":{"de":["Tor Vorsprung","Tore Vorsprung"],"en":["goals ahead","goals ahead"]}},
   {"id":"schwarzhorn-sunrise","board":"schwarzhorn-sunrise-1","de":"Sonnenaufgang auf dem Flüela Schwarzhorn","en":"Sunrise on the Flüela Schwarzhorn","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"joeriseen","board":"joeriseen-1","de":"Wanderung zu den Jöriseen","en":"The hike to the Jöriseen","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"nageln-tijuana","board":"nageln-tijuana-1","de":"Nageln in der Tijuana Bar","en":"Nageln in the Tijuana Bar","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},

@@ -6,7 +6,7 @@ import { DAVOS_DATA } from './davos-geodata.js';
 import { LAYOUT } from './loipen.js';
 import { surfaceHeight, groundHeight } from './terrain.js';
 import { winter } from './season.js';
-import { QUALITY } from './quality.js';
+import { QUALITY, LIVE } from './quality.js';
 import {
   CLASSIC, TECH, createSkiNetwork, createSkier, skierPosition, advanceSkier, giveWay, keepApart, nearbyStretches, spawnSkier,
   chooseTechnique, paceOnGrade
@@ -862,7 +862,7 @@ export function buildCrossCountry(scene) {
       const fill = moved > 400 || !wasActive || anew; // (after a jump the skiers are placed anywhere around)
       nearAt = { x: cam.x, z: cam.z };
       refresh = 1;
-      const want = Math.min(MAX, Math.floor(near.total * PER_METRE * share));
+      const want = Math.min(MAX, Math.floor(near.total * PER_METRE * share * LIVE.people));
       let count = 0;
       for (const sk of skiers) {
         if (!sk.active) continue;

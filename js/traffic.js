@@ -3,14 +3,15 @@ import { buildRoadNetwork } from './road-network.js';
 import { createPedestrianSystem } from './pedestrian-system.js';
 import { HAIRSTYLE, PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
-import { blowOver } from './vehicle-dynamics.js';
+import { blowOver, lyingPose } from './vehicle-dynamics.js';
 import { createObstacleGrid } from './obstacle-grid.js';
 import { signalPhase, walkSignal } from './city-config.js';
 import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './tsl-materials.js';
 import { HEADLIGHTS, beamOnSnow, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
 import { addTrafficBeam, beginTrafficBeams, endTrafficBeams } from './ground-beams.js';
 import { surfaceHeight, deckHeight, groundHeight, roadTunnelAt, getLandwasserTunnel, ROAD_TOP } from './terrain.js';
-import { QUALITY, skipped } from './quality.js';
+import { LIVE, QUALITY, skipped } from './quality.js';
+import { isWinter, onSeasonChange } from './season.js';
 import {
   BODY_SPECS,
   OWN_PLATE,
@@ -22,6 +23,7 @@ import {
   createLoftedCarMaterial,
   buildLightbarGeometry,
   createLightbarMaterial,
+  setLightbar,
   buildLoftedBusBodyGeometry,
   buildBusSignGeometry,
   buildBusWheelGeo,
@@ -59,6 +61,10 @@ const NUM_BUSES = 0; // Davos: the VBD buses run their real lines (js/vbd.js) in
 const NUM_BIKES = QUALITY.bikes; // 225 (60 on the mobile profile)
 const NUM_QUADS = Math.max(2, Math.round(NUM_CARS * 0.07)); // 7 quads among the 100 cars (3 on the mobile profile)
 
+// A patrol car mostly just drives its rounds, dark and quiet, and stops at the red like anybody. Now and then one is called
+// out: for a while its blue lights flash and its siren sounds, it goes quicker and over the red with care. One at a time.
+const CALLS = { gap: [180, 360], lasts: [20, 35], pace: 1.35 };
+
 // Intelligent Driver Model: max acceleration, comfortable braking, time headway, standstill gap; and the sideways
 // acceleration drivers accept in bends, which sets how fast they take each turn or lane shift
 const CAR_DRIVER = { a: 2.0, b: 3.0, T: 1.2, s0: 2.0, aLat: 3.5 };
@@ -82,6 +88,8 @@ const VEHICLE_SPACING = 30;
 // lane to a car and to a cyclist. The main axes carry the cars and few cyclists, the quarters few cars and the cyclists.
 const CAR_SPACING = [VEHICLE_SPACING + 6, 85, 190];
 const BIKE_SPACING = [500, 200, 40];
+// In winter hardly anybody cycles at 1560 m: this share of the cyclists, all of them on e-bikes (kind 0)
+const WINTER_BIKES = 0.15;
 // At a junction a driver takes a road of a class this many times as readily (chooseMove): cars keep to the main roads
 // and leave the quarters for them, cyclists turn off into the quarters
 const CAR_ROAD_PULL = [5, 2, 1];
@@ -211,6 +219,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       // (a mission's wish, js/missions-ambulance.js: `aside` m right of the lane's centre the driver holds the car
       // instead of the centre, pulled over to the kerb; `slow` m/s the driver goes at most, braking down to it gently)
       aside: 0, slow: Infinity,
+      blue: false, // (a patrol car on a call: stepCalls)
       x: 0, z: 0, prevX: 0, prevZ: 0, tx: 0, tz: 1, nose: 0, yaw: 0, yawRate: 0, steer: 0,
       pitch: 0, roll: 0, pitchVel: 0, rollVel: 0, vx: 0, vz: 0, yawOffset: 0, yawVel: 0, impactTime: 0,
       pAhead: Infinity, pRight: 0, pSpeed: 0, wheelSpin: Math.random() * Math.PI * 2
@@ -337,7 +346,12 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   // The patrol cars' blue roof light bars (the Kantonspolizei Graubünden livery is painted by the estate material from the
   // instance's carState, see js/car-material.js)
-  const policeLightbarInst = new THREE.InstancedMesh(buildLightbarGeometry(BODY_SPECS.sedan), createLightbarMaterial(), Math.max(1, policeCount));
+  // (two meshes, since `lit` holds for a mesh as a whole: the dark bars of those on patrol, the flashing ones of a call)
+  const lightbars = [false, true].map((lit) => {
+    const m = new THREE.InstancedMesh(buildLightbarGeometry(BODY_SPECS.sedan), createLightbarMaterial(), Math.max(1, policeCount));
+    setLightbar(m, lit);
+    return m;
+  });
   const carShadowInst = new THREE.InstancedMesh(unitPlane, contactShadowMat, NUM_CARS);
   carShadowInst.renderOrder = 998;
 
@@ -346,7 +360,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     bodies[kind].near.castShadow = true;
     for (const m of [bodies[kind].near, bodies[kind].far]) m.receiveShadow = true;
   }
-  policeLightbarInst.castShadow = true;
+  for (const m of lightbars) m.castShadow = true;
   for (const m of [t3s.wheelLeft, t3s.wheelRight, pv5WheelLeft, pv5WheelRight, lorryWheelFront, lorryWheelRear, ...carWheelInsts]) m.castShadow = m.receiveShadow = true;
 
   group.add(
@@ -360,7 +374,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     lorryWheelRear,
     pv5Sign,
     sparkInst,
-    policeLightbarInst
+    ...lightbars
   );
 
   // =========================================================================
@@ -516,7 +530,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   }
 
   // Nothing shows until it has been placed
-  const carInstances = [...bodyMeshes, ...carWheelInsts, t3s.wheelLeft, t3s.wheelRight, pv5WheelLeft, pv5WheelRight, lorryWheelFront, lorryWheelRear, pv5Sign, policeLightbarInst, carShadowInst];
+  const carInstances = [...bodyMeshes, ...carWheelInsts, t3s.wheelLeft, t3s.wheelRight, pv5WheelLeft, pv5WheelRight, lorryWheelFront, lorryWheelRear, pv5Sign, ...lightbars, carShadowInst];
   const busInstances = [busBodyInst, busHeaderInst, busWheelLeftInst, busWheelRightInst, busShadowInst];
   for (const inst of [...carInstances, ...busInstances, sparkInst]) {
     inst.frustumCulled = false;
@@ -696,11 +710,14 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   let nearZ = Infinity;
   // The cars and the cyclists the lanes around the focus take, by the class of their street (CAR_SPACING, BIKE_SPACING),
   // those driving there now (update), and the streets of each class
+  let shareWas = LIVE.traffic;
   const carCap = [0, 0, 0], bikeCap = [0, 0, 0];
+  onSeasonChange(() => { nearX = Infinity; }); // (the caps anew with the next frame)
   const carsOn = [0, 0, 0], bikesOn = [0, 0, 0];
   const nearClass = [[], [], []];
   function refreshNear() {
-    if (Math.hypot(focusX - nearX, focusZ - nearZ) < 40) return;
+    if (Math.hypot(focusX - nearX, focusZ - nearZ) < 40 && shareWas === LIVE.traffic) return;
+    shareWas = LIVE.traffic;
     nearX = focusX;
     nearZ = focusZ;
     nearEdges.length = 0;
@@ -726,8 +743,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const rural = clamp(BUILT_UP / Math.max(1, buildingsNear(focusX, focusZ, NEAR_RADIUS)), 1, RURAL_SPACING_MAX);
     for (let c = 0; c < 3; c++) {
       // (never a road with nobody on it: two cars at least where there are 200 m of it)
-      carCap[c] = Math.max(metres[c] > 200 ? 2 : 0, Math.floor(metres[c] / (CAR_SPACING[c] * (c === 2 ? Math.min(rural, 2) : 1))));
-      bikeCap[c] = Math.floor(bikeMetres[c] / (BIKE_SPACING[c] * rural));
+      carCap[c] = Math.max(metres[c] > 200 ? 2 : 0, Math.floor(metres[c] / (CAR_SPACING[c] * (c === 2 ? Math.min(rural, 2) : 1)) * LIVE.traffic));
+      bikeCap[c] = Math.floor((bikeMetres[c] / (BIKE_SPACING[c] * rural)) * (isWinter() ? WINTER_BIKES : 1) * LIVE.traffic);
     }
     for (const n of nodes) {
       const dx = n.x - focusX, dz = n.z - focusZ;
@@ -842,7 +859,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   // Braking for a red (or an amber with room to stop) at the end of edge f, `d` metres ahead
   function signalAhead(v, f, d) {
-    if (v.isPolice || !f.to.signal || d > LOOKAHEAD) return 0;
+    if (v.blue || !f.to.signal || d > LOOKAHEAD) return 0;
     const phase = phaseOf(f);
     if (phase === 'green' || (phase === 'amber' && !canStopBefore(v, d))) return 0;
     return stopAt(v, d);
@@ -902,7 +919,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     for (const list of o.occ) {
       const lead = leadOf(list);
       if (!lead || (lead.v.edge === o && lead.v.move.turn === 'L')) continue;
-      if (red && !lead.v.isPolice) continue;
+      if (red && !lead.v.blue) continue;
       if (!canStop(lead, o, impatient)) return true;
       const u = lead.v;
       const j = u.edge === o ? u.move.out[u.lane] : -1;
@@ -1091,7 +1108,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     for (const m of f.moves) if (m.out[j] >= 0 && (!m2 || (m.turn === 'S' && m2.turn !== 'S'))) m2 = m;
     if (!m2) return false;
     const j2 = m2.out[j];
-    if (n.signal && !v.isPolice && phaseOf(f) !== 'green') return false;
+    if (n.signal && !v.blue && phaseOf(f) !== 'green') return false;
     if (boxBusy(n, f.axisIndex)) return false;
     if (!n.signal && f.axisIndex !== 0 && yieldToCrossTraffic(v, n, f.axisIndex)) return false;
     if (tramBodies.length && tramApproaching(v, n, m2.turn)) return false;
@@ -1129,7 +1146,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       }
       return false;
     }
-    if (!v.isPolice && (phase === 'red' || (phase === 'amber' && stoppable))) return false;
+    if (!v.blue && (phase === 'red' || (phase === 'amber' && stoppable))) return false;
     if (boxBusy(n, e.axisIndex)) return false; // crossing traffic inside
     if (tramBodies.length && tramApproaching(v, n, v.move.turn)) return false; // a bus or tram about to cross
     const lead = ahead(e.occ[v.lane], v.s, v);
@@ -1139,11 +1156,11 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     // road it turns into (they walk on the same green): short of their crosswalk or, turning left across oncoming
     // traffic, short of the oncoming lanes until there is a gap. The light changing stops both for it at the latest.
     const c = connector(e, v.lane, f, j);
-    const first = n.signal && (!v.isPolice || phase === 'green') && m.turn !== 'S' && !lead;
+    const first = n.signal && (!v.blue || phase === 'green') && m.turn !== 'S' && !lead;
     const across = m.turn === 'L' && !!e.opposite;
     const wait = first ? (across ? yieldPoint(v, c, e) : c.len - 3 - v.half) : -1; // < 0: no room inside to wait
     if (m.turn === 'L' ? across && wait < 0 && yieldOncoming(e.opposite, v.wait > 8, v) : e.opposite && e.opposite.lefts > 0) return false;
-    if ((n.signal ? v.isPolice && phase !== 'green' : e.axisIndex !== 0) && yieldToCrossTraffic(v, n)) return false;
+    if ((n.signal ? v.blue && phase !== 'green' : e.axisIndex !== 0) && yieldToCrossTraffic(v, n)) return false;
     // nobody on the crosswalks while it passes over them, on the way in and on the way out, and a free place to
     // clear the intersection to, taking turns with lanes merging into it
     if (pedestrianOn(n, e.inSide, laneCoord(e, v.lane), 0, timeTo(v, d + 2.5 + 2 * v.half))) return false;
@@ -1262,7 +1279,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         if (o) worst = Math.min(worst, Math.max(-v.driver.b, brake(v, o.s - o.v.half - vs - v.half, o.v.speed)));
         let vt = c ? bendSpeed(v, c) : Infinity;
         // (not at a bend of the road itself, a shape node: nothing crosses there)
-        const cautious = e.to.signal ? v.isPolice && phaseOf(e) !== 'green' : e.axisIndex !== 0 && !e.to.shape;
+        const cautious = e.to.signal ? v.blue && phaseOf(e) !== 'green' : e.axisIndex !== 0 && !e.to.shape;
         if (cautious) vt = Math.min(vt, 5);
         cap = Math.sqrt(vt * vt + 5 * Math.max(0, d));
       }
@@ -1802,7 +1819,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   let litVehicleCount = 0;
   let wheelT3s = 0, wheelPv5s = 0, wheelLorries = 0, pv5Signs = 0;
   let visibleCars = 0;
-  let policeDrawn = 0;
+  const policeDrawn = [0, 0]; // (dark, flashing)
   let visibleBuses = 0;
   let updates = 0;
 
@@ -1811,6 +1828,18 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     attr.addUpdateRange(0, n * attr.itemSize);
     attr.needsUpdate = true;
   }
+
+  // A car left lying on its side (js/hijack.js `lie`): body and wheels alike turned about its outer wheels, by one matrix over theirs
+  const lay = new THREE.Matrix4(), layTurn = new THREE.Matrix4(), layAxis = new THREE.Vector3();
+  let laid = false;
+  function layDown(c) {
+    laid = !!c.lie;
+    if (!laid) return;
+    const yaw = c.yaw + c.yawOffset, L = lyingPose(c.lie, c.halfWidth, SPECS[c.bodyType].top ?? VEHICLE_SPECS.car.box.top, yaw), slope = c.slope || 0;
+    layAxis.set(Math.sin(yaw) * Math.cos(slope), -Math.sin(slope), Math.cos(yaw) * Math.cos(slope));
+    lay.makeTranslation(c.x + L.dx, c.y + L.dy, c.z + L.dz).multiply(layTurn.makeRotationAxis(layAxis, L.a)).multiply(layTurn.makeTranslation(-c.x, -c.y, -c.z));
+  }
+  const stamp = () => { dummy.updateMatrix(); if (laid) dummy.matrix.premultiply(lay); };
 
   // 3D spinning alloy wheels & tires (left & right, front & rear), exact 1:1 ground rolling, steering front wheels.
   // The wheel geometry is modelled at baseRadius (the sedan's 0.35 m car wheel), scaled to the vehicle's radius
@@ -1825,11 +1854,11 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       dummy.rotation.set(v.wheelSpin + w * 0.55, rotY + (w === 0 ? v.steer : 0), roll, 'YXZ');
       const wy = v.y + radius - wz * Math.sin(v.slope);
       dummy.position.set(v.x - halfTrack * cosY + wz * sinY, wy, v.z + halfTrack * sinY + wz * cosY);
-      dummy.updateMatrix();
+      stamp();
       leftInst.setMatrixAt(i * 2 + w, dummy.matrix);
 
       dummy.position.set(v.x + halfTrack * cosY + wz * sinY, wy, v.z - halfTrack * sinY + wz * cosY);
-      dummy.updateMatrix();
+      stamp();
       rightInst.setMatrixAt(i * 2 + w, dummy.matrix);
     }
   }
@@ -1845,7 +1874,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         const s = k ? -1 : 1;
         dummy.rotation.set(s * spin, rotY + (w ? 0 : v.steer) + (k ? Math.PI : 0), s * roll, 'YXZ');
         dummy.position.set(v.x + s * wx * cosY + wz * sinY, v.y + R - wz * Math.sin(v.slope), v.z - s * wx * sinY + wz * cosY);
-        dummy.updateMatrix();
+        stamp();
         inst.setMatrixAt(i * 2 + k, dummy.matrix);
       }
     }
@@ -1861,7 +1890,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       for (const side of [1, -1]) {
         dummy.position.set(v.x + side * spec.wheelX * cosY + wz * sinY, v.y + spec.wheelRadius - wz * Math.sin(v.slope), v.z - side * spec.wheelX * sinY + wz * cosY);
         dummy.rotation.set(side * spin, side > 0 ? yaw : yaw + Math.PI, side * v.roll, 'YXZ');
-        dummy.updateMatrix();
+        stamp();
         w.mesh.setMatrixAt(w.n++, dummy.matrix);
       }
     }
@@ -1889,6 +1918,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     if (c.ownBody) c.ownBody.visible = seen; // (else it would stay behind where it was last seen)
     if (!seen) return;
 
+    layDown(c);
     const near = Math.hypot(c.x - focusX, c.z - focusZ) < CAR_PROXY_DISTANCE;
     // (a dented one is drawn on its own, js/gta-takeover.js: its body only)
     const own = c.ownBody || null, bodyInst = own || (near ? bodies[c.bodyType].near : bodies[c.bodyType].far);
@@ -1897,9 +1927,9 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     dummy.position.set(c.x, c.y, c.z);
     dummy.rotation.set(c.pitch + c.slope, rotY, c.roll, 'YXZ');
     dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
+    stamp();
     if (own) { own.matrix.copy(dummy.matrix); own.updateMatrixWorld(true); } else bodyInst.setMatrixAt(slot, dummy.matrix);
-    if (c.isPolice) policeLightbarInst.setMatrixAt(policeDrawn++, dummy.matrix);
+    if (c.isPolice) { const k = c.blue ? 1 : 0; lightbars[k].setMatrixAt(policeDrawn[k]++, dummy.matrix); }
 
     const attrs = bodyInst.geometry.attributes;
     const paint = attrs.paintColor.array;
@@ -2104,6 +2134,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       }
     }
 
+    laid = false;
     placeWheels(b, i, rotY, 0, BUS_SPEC.wheelRadius, BUS_SPEC.wheelX, BUS_SPEC.wheelZ, busWheelLeftInst, busWheelRightInst, BUS_SPEC.wheelRadius);
   }
 
@@ -2207,7 +2238,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     let policeLightsUsed = 0;
     for (let i = 0; i < litVehicleCount && policeLightsUsed < POLICE_LIGHT_POOL_SIZE; i++) {
       const v = litVehicles[i];
-      if (!v.isPolice || v._effDist >= 88) continue;
+      if (!v.blue || v._effDist >= 88) continue;
       const fade = smoothDistFade(v._effDist, 52, 88);
       if (fade <= 0.001) continue;
       const wave = Math.sin((clock + v.blinkPhase) * Math.PI * 6.0);
@@ -2267,6 +2298,24 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   let lastFocusZ = Infinity;
   let vehicleCursor = 0;
 
+  const between = ([a, b]) => a + (b - a) * Math.random();
+  let call = null, nextCall = between(CALLS.gap) * 0.5; // (call: { v, left, v0 })
+  function stepCalls(dt) {
+    if (call) {
+      const { v } = call;
+      if ((call.left -= dt) > 0 && v.edge && inService(v)) return;
+      v.blue = false; v.v0 = call.v0;
+      call = null; nextCall = between(CALLS.gap);
+      return;
+    }
+    if ((nextCall -= dt) > 0) return;
+    const free = cars.filter((v) => v.isPolice && v.edge && inService(v) && Math.hypot(v.x - focusX, v.z - focusZ) < VEHICLE_RADIUS);
+    if (!free.length) { nextCall = 10; return; } // (none about just now)
+    const v = free[Math.floor(Math.random() * free.length)];
+    call = { v, left: between(CALLS.lasts), v0: v.v0 };
+    v.blue = true; v.v0 *= CALLS.pace;
+  }
+
   function update(dt, elapsed, focusPos = null, playerEntity = null, activeMode = 'car', camera = null) {
     clock = elapsed;
     avePhase = signalPhase(elapsed, true);
@@ -2280,6 +2329,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     lastFocusX = focusX;
     lastFocusZ = focusZ;
     refreshNear();
+    stepCalls(dt);
     updateView(camera);
 
     // (on the ground: Davos' streets lie at all heights, so the test is against the relief, not y = 0)
@@ -2321,9 +2371,12 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         // One too many on its class of street (they turn where they like: the cars that drifted into a quarter, the
         // cyclists that gathered on the Promenade) leaves it unseen, for a street that has room
         const c = v.edge.cls ?? 2;
-        if (on[c] <= cap[c] * 1.25 + 2 || nearView(v.x, v.z, v.half + 4, VEHICLE_SPAWN_DISTANCE, v.y)) continue;
+        // (in winter none too many, and no racing or mountain bikes)
+        const spare = v.bike && isWinter() ? 0 : 2, stays = !(v.bike && v.kind !== 0 && isWinter());
+        if ((stays && on[c] <= cap[c] * 1.25 + spare) || nearView(v.x, v.z, v.half + 4, VEHICLE_SPAWN_DISTANCE, v.y)) continue;
         on[c]--;
       }
+      if (v.bike && v.kind !== 0 && isWinter()) { v.edge = null; continue; }
       budget--;
       // The class of street that lacks most of its share takes it. No room on the lanes around here: off the road until
       // others leave (it is far away, or everything is being placed afresh after a jump)
@@ -2341,7 +2394,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     for (const w of Object.values(carWheels)) w.n = 0;
     wheelT3s = wheelPv5s = wheelLorries = pv5Signs = 0;
     visibleCars = 0;
-    policeDrawn = 0;
+    policeDrawn.fill(0);
     visibleBuses = 0;
     bikeSet.begin();
     riderCrowd.begin();
@@ -2418,7 +2471,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     syncInst(lorryWheelFront, wheelLorries * 2);
     syncInst(lorryWheelRear, wheelLorries * 2);
     syncInst(pv5Sign, pv5Signs);
-    syncInst(policeLightbarInst, policeDrawn);
+    lightbars.forEach((m, k) => syncInst(m, policeDrawn[k]));
     syncInst(carShadowInst, visibleCars);
     syncInst(busBodyInst, visibleBuses);
     syncInst(busHeaderInst, visibleBuses);

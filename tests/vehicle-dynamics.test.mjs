@@ -1,7 +1,7 @@
 // The forces on the open world's vehicles (js/vehicle-dynamics.js): the slope, the ground, the engine
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { stepSpeed, groundOf, gripFor, crossPull, DRY_ROAD, takeOff, HOP, stepTip, tipHeight, TIP, tipKickOf, blowOver, digIn, swayed } from '../js/vehicle-dynamics.js';
+import { stepSpeed, groundOf, gripFor, crossPull, DRY_ROAD, takeOff, HOP, stepTip, tipHeight, TIP, tipKickOf, blowOver, digIn, swayed, rightTip, lyingPose } from '../js/vehicle-dynamics.js';
 import { DYNAMICS, TRAFFIC_MASS, dynamicsKind } from '../js/vehicle-specs.js';
 
 const T3 = { speed: 36, reverseSpeed: 10.5, brake: 9, coast: 0.6, grip: 9.5 };
@@ -133,12 +133,33 @@ test('tipping: on two wheels it comes back once the steering lets go, a hard blo
   assert.ok(!tipping('t3', 2.46, 0.93, 0, { kick: 1.2 }).over);
   assert.ok(tipping('t3', 2.46, 0.93, 0, { kick: 2.6 }).over);
 });
-test('on its side it lies a moment and stands up again', () => {
+test('on its side a quad lies a moment and stands up again', () => {
   const tip = { a: 0, v: 3, down: 0, t: 0 }, said = [];
   for (let i = 0; i < 6 * 120; i++) { const s = stepTip(tip, 1 / 120, 0, 0, 0.84, 0.74, true); if (s) said.push(s); }
   assert.deepEqual(said, ['over', 'up']);
   assert.equal(tip.a, 0);
   assert.ok(TIP.side > 1.4);
+});
+
+test('on its side a car stays there until the tow truck puts it back up', () => {
+  const tip = { a: 0, v: 3, down: 0, t: 0, stays: true }, said = [], run = (n) => { for (let i = 0; i < n * 120; i++) { const s = stepTip(tip, 1 / 120, 0, 0, 0.84, 0.74, true); if (s) said.push(s); } };
+  run(60);
+  assert.deepEqual(said, ['over']);
+  assert.equal(Math.abs(tip.a), TIP.side);
+  assert.equal(rightTip(tip), true);
+  run(2);
+  assert.deepEqual(said, ['over', 'up']);
+  assert.ok(tip.a === 0 && !tip.down && !tip.rising);
+  assert.equal(rightTip(tip), false, 'it stands');
+});
+test('a car on its side fills the box beside where it stood, on the side it fell to', () => {
+  // heading 0 looks along +z, its left is +x: fallen onto the right (down 1) it lies towards -x, as wide as it was high
+  const right = lyingPose(1, 0.9, 1.5, 0), left = lyingPose(-1, 0.9, 1.5, 0);
+  assert.ok(right.box.dx < -1.2 && right.box.dx > -1.9, `${right.box.dx}`);
+  assert.ok(Math.abs(right.box.dx + left.box.dx) < 1e-9);
+  assert.equal(right.box.halfW, 0.75);
+  assert.equal(right.box.top, 1.8);
+  assert.ok(right.dy > 0.8);
 });
 
 test('tipping: sliding sideways the wheels dig into a meadow, not into a road or ice, less into snow', () => {

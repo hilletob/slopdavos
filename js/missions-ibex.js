@@ -89,8 +89,8 @@ const ibexHunt = {
       { id: 'ibex-scope', role: 'look', kind: 'toggle', label: 'Spotting scope', touchLabel: 'Scope', icon: 'i-search', keyboard: false, when: free, state: () => w.lens.kind === 'scope', run: () => ibexHunt.raise(run, 'scope') },
       { id: 'ibex-rifle', kind: 'toggle', label: 'Rifle', icon: 'i-fire', keys: ['KeyF'], kbd: ['F'], keyboard: false, pad: 'x', when: free, state: () => w.lens.kind === 'rifle', run: () => ibexHunt.raise(run, 'rifle') },
       { id: 'ibex-zoom', label: 'Zoom', icon: 'i-plus', keys: ['KeyE'], kbd: ['E'], keyboard: false, pad: 'up', when: lens, run: () => { w.lens.want = w.lens.want > 0.5 ? 0 : 1; } },
-      { id: 'ibex-breath', kind: 'hold', label: 'Hold your breath', touchLabel: 'Breath', icon: 'i-press', keys: ['ShiftLeft'], kbd: ['Shift'], keyboard: false, pad: 'b', when: () => lens() && w.lens.kind === 'rifle', run: (on) => { w.breathBtn = on; } },
-      { id: 'ibex-sneak', role: 'low', kind: 'hold', label: 'Low and quiet', touchLabel: 'Low', icon: 'i-walk', keyboard: false, when: () => free() && !w.lens.on, run: (on) => { w.sneakBtn = on; } }
+      { id: 'ibex-breath', kind: 'hold', primary: true, label: 'Hold your breath', touchLabel: 'Breath', icon: 'i-press', keys: ['ShiftLeft'], kbd: ['Shift'], keyboard: false, pad: 'b', when: () => lens() && w.lens.kind === 'rifle', run: (on) => { w.breathBtn = on; } },
+      { id: 'ibex-sneak', role: 'low', kind: 'hold', label: 'Low and quiet', touchLabel: () => msg('Low', 'Geduckt'), icon: 'i-walk', keyboard: false, when: () => free() && !w.lens.on, run: (on) => { w.sneakBtn = on; } }
     ], { replace: false });
     run.listen(window, 'keyup', (e) => { if (e.code === 'KeyQ') w.sneakKey = false; if (e.code.startsWith('Shift')) w.breathKey = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.sneakKey = w.sneakBtn = w.breathKey = w.breathBtn = false; });
