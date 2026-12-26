@@ -35,6 +35,20 @@ export const RACK = { x: 1675.2, z: -2254.6, yaw: 0.66 };
 export const LAUNCH = { x: 1661, z: -2283, heading: -2.3 };
 export const DINGHY_RACK = { x: 1684.4, z: -2263, yaw: 0.2 };
 
+/** The buoys one can race round, in this order: out before the jetties, clear of the shore and the cable; r: how near counts */
+export const BUOYS = { r: 9, at: [[1640, -2360], [1560, -2330], [1600, -2440]] };
+/** Round the buoys: `c` { next, from (s, when the first was passed), last, best }, moved on in place at the time t; → 'start' | 'mark' | 'lap' | null */
+export function rounding(c, x, z, t) {
+  const [bx, bz] = BUOYS.at[c.next];
+  if (Math.hypot(bx - x, bz - z) > BUOYS.r) return null;
+  const first = c.next === 0; c.next = (c.next + 1) % BUOYS.at.length;
+  if (!first) return 'mark';
+  const lap = c.from === null ? null : t - c.from; c.from = t;
+  if (lap === null) return 'start';
+  c.last = lap; c.record = c.best === null || lap < c.best; if (c.record) c.best = lap;
+  return 'lap';
+}
+
 // --- The cable ------------------------------------------------------------------------------------------------------------------
 const N = [1210.4, -2366], S = [1277.2, -2176.4], LEN = Math.hypot(S[0] - N[0], S[1] - N[1]), DX = (S[0] - N[0]) / LEN, DZ = (S[1] - N[1]) / LEN;
 /** The line from the start dock (s 0) south across the bay; u: metres beside it, + to the east (the open lake) */

@@ -14,7 +14,7 @@ import { QUALITY } from './quality.js';
 // tiles drew as blocks of flats): the Rinerhornbahn's valley station (a broad timber house over a concrete foot, its orange
 // name and the mountain's line on the gable, green machinery in the mouth) and top station on Jatzmeder (the low timber
 // restaurant with the gondolas' shed), the Pischabahn's raked concrete hall by the Flüela road and its brown one at the
-// top, the Parsennhüttenbahn's top on the Weissfluhjoch, the Gipfelbahn's on the Weissfluhgipfel; and the drive hall of the
+// top (with the Bergrestaurant Pischa and its terrace), the Parsennhüttenbahn's top on the Weissfluhjoch, the Gipfelbahn's on the Weissfluhgipfel; and the drive hall of the
 // T-bar to the Strelapass below the Strelaberg with its ticket house.
 // Each on its mapped footprint, in the terminal's frame (js/lift-terminals.js): the origin on the ground under the rope's
 // end, z along the rope outwards, x across; `H` the rope.
@@ -264,12 +264,34 @@ function pischaTop(t, { H, R, ground, near }) {
   tramHall(k, { rise: riseOf(t), x0, x1, z0, z1, over: 2.2, yf: 15.8, yb: 13.6, floor, f, side: brown, edge: paint(0x54302a, 0.7), inner: paint(0x5d6b6a, 0.8), beam: paint(0x2f7d84, 0.5, 0.2), roof: snowed(0x4e4a48), R, H, near });
   // the hall's concrete foot and the long restaurant wing on both sides, rubble under a band of windows
   const stone = paint(0x918d86, 0.95), wood = near ? umber : paint(0x5a3626, 0.85);
-  for (const [a, b, zb, zf, h] of [[-19.8, x0, -26, 3.8, 5.4], [x1, 60.5, -20.4, 4.6, 6.6]]) {
+  for (const [a, b, zb, zf, h] of [[-19.8, x0, -26, 3.8, 5.4], [x1, 25, -20.4, 4.6, 4.9], [25, 60.5, -26.4, 4.6, 4.9]]) {
     const wf = Math.max(-12, lowest(ground, a, b, zb, zf) - 0.8), y = h - 2.8;
     for (const [p, q] of [[[b, zb + C], [a + C, zb + C]], [[a + C, zb + C], [a + C, zf - C]], [[a + C, zf - C], [b - C, zf - C]], [[b - C, zf - C], [b - C, zb + C]]]) { wall(k, p, q, wf, y, stone); wall(k, p, q, y, h, wood); if (near) windows(k, p, q, 0.03, 0.97, Math.max(2, Math.round(Math.hypot(p[0] - q[0], p[1] - q[1]) / 3)), 2.2, 1.5, y + 0.7); }
     k.box(b - a + 1 - C, 0.4, zf - zb + 1 - C, (a + b) / 2, h + 0.2 - C, (zf + zb) / 2, near ? snowed(0x5c5a56) : paint(0x9b9a98, 0.8));
   }
   if (near) { const foot = Math.max(f + 0.2, floor - laneDepth(riseOf(t), z1) - 0.05); k.box(x1 - x0 + 0.1, foot - f, 0.2, (x0 + x1) / 2, (foot + f) / 2, z1 + 0.05, stone); windows(k, [x1 + 0.05, z1], [x1 + 0.05, z0], 0.2, 0.9, 2, 1.1, 1.4, 9.4); windows(k, [x0 - 0.05, z0], [x0 - 0.05, z1], 0.1, 0.8, 2, 1.1, 1.4, 9.4); }
+  // the restaurant's wide hipped roof with its tin cap and masonry chimney, the rendered shaft by the hall, the lounge terrace on
+  // the far end behind its plank rail (after two pictures of the house from the slope and one of the terrace: Davos Klosters
+  // Mountains, Destination Davos Klosters; the walls to the valley are guessed)
+  {
+    const e = 5.1, yc = 8.9, cx = 36.5, cz = -10.6, r = 2.3, P = [[60.5, -26.4], [25, -26.4], [25, 4.6], [60.5, 4.6]], roof = near ? snowed(0x4e4a48) : paint(0x9b9a98, 0.8), cap = near ? boards(0x3b3a38) : paint(0x3b3a38, 0.7);
+    const O = ([x, z], y = e) => [x < cx ? x - 0.9 + C : x + 0.9 - C, y, z < cz ? z - 0.9 + C : z + 0.9 - C], I = ([x, z]) => [x < cx ? cx - r : cx + r, yc, z < cz ? cz - r : cz + r];
+    P.forEach((p, i) => { const q = P[(i + 1) % 4]; k.face([O(p), O(q), I(q), I(p)], roof); k.face([I(p), I(q), [cx, yc + 1, cz]], cap); k.face([O(p, e - 0.45), O(q, e - 0.45), O(q), O(p)], timber); });
+    k.box(1.7, 3.2, 1.7, cx, yc + 1.7, cz, stone); k.box(2.3, 11 - f, 2.3, 10.2, (11 + f) / 2, -13.5, paint(0xc9c6bf, 0.9));
+    const y = 2.3, d = [60.5, 67.4, -24.6, -10.2], g = Math.max(-12, lowest(ground, ...d) - 0.6), rough = near ? boards(0x6b4a33) : paint(0x6b4a33, 0.85);
+    k.box(d[1] - d[0], y - g, d[3] - d[2], (d[0] + d[1]) / 2, (y + g) / 2, (d[2] + d[3]) / 2, rough);
+  }
+  if (near) {
+    const rail = paint(0x4a3a2e, 0.9), wicker = paint(0x2c2522, 0.9), red = paint(0xa32a26, 0.8), y = 2.3;
+    for (const h of [0.3, 0.62, 0.94]) { k.box(0.07, 0.2, 14.4, 67.3, y + h, -17.4, rail); for (const z of [-24.5, -10.3]) k.box(6.9, 0.2, 0.07, 63.95, y + h, z, rail); }
+    for (let i = 0; i < 7; i++) k.box(0.12, 1.15, 0.12, 67.2, y + 0.55, -24.4 + i * 2.33, rail);
+    // (wicker sofas with their red cushions along the rail, armchairs round low tables)
+    for (const z of [-22.4, -17.8, -13]) {
+      k.box(0.95, 0.4, 2.6, 66.5, y + 0.22, z, wicker); k.box(0.2, 0.85, 2.6, 66.95, y + 0.43, z, wicker); k.box(0.7, 0.12, 2.4, 66.4, y + 0.48, z, red); k.box(0.75, 0.42, 1.2, 65, y + 0.21, z, wicker);
+      for (const e of [-0.75, 0.75]) { k.box(0.75, 0.42, 0.75, 63.5, y + 0.22, z + e, wicker); k.box(0.12, 0.9, 0.75, 63.1, y + 0.45, z + e, wicker); }
+    }
+    for (const [x, z] of [[24, -20], [9.4, -19.8]]) { k.tube([[x, 5.2, z], [x, 11.4, z]], 0.05, STEEL.galv); k.box(0.05, 3.4, 0.8, x, 9.4, z - 0.45, paint(0x1d3557, 0.8)); }
+  }
   return k;
 }
 function huetteTop(t, { H, R, ground, near }) {

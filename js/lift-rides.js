@@ -100,17 +100,18 @@ function towLift(id, name, c) {
 
 /** A line with two cars on one rope. `run` its shuttle (js/lift-track.js), `car(k, out, up)` where one stands in car k (0: the
  *  one that climbs as run.s grows) on the way up or down: { x, y, z, heading (uphill), climb, hidden }; `bores` { valley, top }: m of tunnel at the ends */
-function shuttleLine(id, name, stops, run, { kind, car, running = () => true, bores = {} }) {
+function shuttleLine(id, name, stops, run, { kind, car, cars = 2, running = () => true, bores = {} }) {
   const len = run.len, place = {};
   const share = (k) => (k ? 1 - run.s / len : run.s / len); // (of the way up)
   const stands = () => run.v === 0 && (run.s < 0.5 || run.s > len - 0.5);
-  const at = (end) => { const low = run.s < len / 2; return (end === 'valley') === low ? 0 : 1; }; // the car nearer to that end
+  const at = (end) => { const low = run.s < len / 2; return cars < 2 || (end === 'valley') === low ? 0 : 1; };
+  const here = (end) => cars > 1 || (end === 'valley') === (run.s < len / 2); // (a single car stands at one end only) // the car nearer to that end
   const inBore = (k, end) => { const m = (bores[end] || 0) / len; return m > 0 && (end === 'valley' ? share(k) < m : share(k) > 1 - m); };
   const put = (k, up) => { run.s = Math.max(0, Math.min(1, k ? 1 - up : up)) * len; run.v = run.a = run.wait = 0; };
   return {
     id, name, stops, kind, circulates: false, drop: 0, seats: 0,
     running: () => running() && !run.held,
-    wait(end) { return stands() && run.wait > 1.5 && !bores[end] ? 0 : Infinity; },
+    wait(end) { return stands() && here(end) && run.wait > 1.5 && !bores[end] ? 0 : Infinity; },
     take(end) {
       const k = at(end);
       run.wait = Math.min(run.wait, DWELL);
@@ -129,7 +130,7 @@ function shuttleLine(id, name, stops, run, { kind, car, running = () => true, bo
     left(k, to) { return ((to === 'top' ? 1 - share(k) : share(k)) * len) / run.vmax; },
     share(k, from, to) { return to === 'top' ? share(k) : 1 - share(k); },
     /** Whether car `k` stands in the station at `end`; whether it runs into the tunnel before it */
-    there(k, end) { return stands() && run.wait > 0 && at(end) === k; },
+    there(k, end) { return stands() && here(end) && run.wait > 0 && at(end) === k; },
     bored: (k, to) => inBore(k, to),
     skip(k, to) { put(k, to === 'top' ? 1 : 0); run.dir = run.s > len / 2 ? -1 : 1; run.wait = run.dwell; },
     seat(k, to, out) {
@@ -149,7 +150,7 @@ export function liftLines({ loops, trams, funiculars, nameOf, stops = LIFT_STOPS
     if (loop) out.push(loopLine(id, name, ends, loop, loop.seats ? 'chair' : 'gondola'));
     else if (tram) {
       out.push(shuttleLine(id, name, ends, tram, {
-        kind: 'tram', running: tram.running,
+        kind: 'tram', cars: tram.cars, running: tram.running,
         car(k, o) { const en = tram.entry(k); Object.assign(o, { x: en.px, y: en.py - tram.drop, z: en.pz, heading: en.yaw + (k ? Math.PI : 0), climb: en.climb || 0, hidden: false }); }
       }));
     } else if (f) {

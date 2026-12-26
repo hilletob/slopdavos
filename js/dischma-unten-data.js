@@ -88,15 +88,14 @@ export const HOUSES = [
     ]
   },
   {
-    // The mountain restaurant Jatzhütte at Jakobshorn 5 (2011–15 in the GWR, Swiss building register, two storeys; ridge
-    // 954.0; batches 6 and 5 and 4 and 3 and 2 of 11/1758/979, 557 m²), on the Jatz below the Jakobshorn's top, five
-    // volumes under shallow roofs on a slope falling 3 m across it. No photograph shows it (Mapillary has no views up the
-    // Dischma; no web search could be run this round): a concrete ground floor under larch boards, dark frames, wide
-    // windows and a glass balustrade on the terrace to the valley are guessed after the mountain restaurants of today.
+    // The mountain restaurant Jatzhütte at Jakobshorn 5 (2011–15 in the register, two storeys; batches 6 and 5 and 4 and 3
+    // and 2 of 11/1758/979, 557 m²), on the Jatz below the Jakobshorn's top: round logs under shallow saddle roofs, a gable of
+    // red-brown boards in the corner. What stands on its walls and its terrace: js/bergbeizen.js, after pictures from the air.
     id: 'w633724391', name: 'the Bergrestaurant Jatzhütte',
     exclude: [{ x: 1793.1, z: 3198.2, r: 3 }, { x: 1789.1, z: 3190.5, r: 3 }, { x: 1803.1, z: 3193.3, r: 3 }, { x: 1787, z: 3181, r: 3 }, { x: 1799, z: 3181.7, r: 3 }],
-    floor: 939.13, storey: 3.26, base: 938.08, colour: C.concrete, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35,
-    timber: { from: 942.39, colour: C.freshLarch },
+    floor: 939.13, storey: 3.26, base: 938.08, colour: C.concrete, shutters: SHUTTERS.dark, bay: 1, plinth: 0, hand: 'jatz', extra: true,
+    bare: [[[1778.6, 3177.1], [1795.2, 3177]], [[1795.2, 3177], [1795.5, 3184.9]], [[1795.5, 3184.9], [1811.5, 3184.2]], [[1811.5, 3184.2], [1812.1, 3198.5]], [[1812.1, 3198.5], [1808, 3198.7]], [[1808, 3198.7], [1808.1, 3202]], [[1808.1, 3202], [1794.4, 3202.5]], [[1794.4, 3202.5], [1794.4, 3201.6]], [[1794.4, 3201.6], [1786.8, 3201.9]], [[1786.8, 3201.9], [1786.6, 3194.6]], [[1786.6, 3194.6], [1779.4, 3194.8]], [[1779.4, 3194.8], [1778.6, 3177.1]]],
+    timber: { from: 936, colour: [0.27, 0.15, 0.075] },
     parts: [
       { ring: [[1778.6, 3177.1], [1795.2, 3177], [1795.5, 3184.9], [1811.5, 3184.2], [1812.1, 3198.5], [1808, 3198.7], [1808.1, 3202], [1794.4, 3202.5], [1794.4, 3201.6], [1786.8, 3201.9], [1786.6, 3194.6], [1779.4, 3194.8]], roof: 0 },
       { ring: [[1795.81, 3178.56], [1796.13, 3185.23], [1802.16, 3184.95], [1801.84, 3178.27]], top: 947.04 }
@@ -146,20 +145,7 @@ export const HOUSES = [
         [1793.23, 948.85, 3185.76, 1777.99, 951.25, 3180.21, 1778.28, 948.85, 3186.46]
       ]
     }],
-    outline: [[1779.4, 3194.8], [1786.6, 3194.6], [1786.8, 3201.9], [1794.4, 3201.6], [1794.4, 3202.5], [1808.1, 3202], [1808, 3198.7], [1812.1, 3198.5], [1811.5, 3184.2], [1802.14, 3184.61], [1801.84, 3178.27], [1795.81, 3178.56], [1796.11, 3184.87], [1795.5, 3184.9], [1795.2, 3177], [1778.6, 3177.1]],
-    balconies: [
-      { on: [[1786.6, 3194.6], [1786.8, 3201.9]], s0: 0.5, s1: 6.75, floors: [945.65, 948.91], depth: 1.8, rail: 'glass' },
-      { on: [[1811.5, 3184.2], [1795.5, 3184.9]], s0: 0.5, s1: 3.75, floors: [942.39], depth: 1.8, rail: 'glass' },
-      { on: [[1811.5, 3184.2], [1795.5, 3184.9]], s0: 0.5, s1: 9.25, floors: [945.65], depth: 1.8, rail: 'glass' },
-      { on: [[1811.5, 3184.2], [1795.5, 3184.9]], s0: 4.75, s1: 15.5, floors: [948.91], depth: 1.8, rail: 'glass' },
-      { on: [[1795.2, 3177], [1778.6, 3177.1]], s0: 0.5, s1: 16, floors: [942.39, 945.65], depth: 1.8, rail: 'glass' },
-      { on: [[1778.6, 3177.1], [1779.4, 3194.8]], s0: 0.5, s1: 17, floors: [942.39, 945.65], depth: 1.8, rail: 'glass' },
-      { on: [[1778.6, 3177.1], [1779.4, 3194.8]], s0: 12, s1: 15.5, floors: [948.91], depth: 1.8, rail: 'glass' },
-      { on: [[1801.84, 3178.27], [1795.81, 3178.56]], s0: 0.5, s1: 5.5, floors: [942.39], depth: 1.8, rail: 'glass' }
-    ],
-    doors: [
-      { on: [[1795.2, 3177], [1778.6, 3177.1]], s: 8.3, w: 1.1, colour: [0.22, 0.11, 0.05] }
-    ]
+    outline: [[1779.4, 3194.8], [1786.6, 3194.6], [1786.8, 3201.9], [1794.4, 3201.6], [1794.4, 3202.5], [1808.1, 3202], [1808, 3198.7], [1812.1, 3198.5], [1811.5, 3184.2], [1802.14, 3184.61], [1801.84, 3178.27], [1795.81, 3178.56], [1796.11, 3184.87], [1795.5, 3184.9], [1795.2, 3177], [1778.6, 3177.1]]
   },
   {
     // A barn from before 1919 at Dischmaweg 10.1 (ridge 44.7; batch 0 of 11/1763/1003, 33 m²). No photograph shows it

@@ -181,7 +181,7 @@ function makeLoop(right, left, nodes, gauge, speed, slow, zone) {
 // and clock.boost: so many times as fast for whoever holds the key (clock.speed stays: `stored` below compares it).
 export const LIFT_CONTROLS = new Map();
 // The tramways' shuttles (r.id -> run: `s` along the right rope from the valley, `held`: tools/changelog-shots.mjs; `entry(0 | 1)`
-// the cabin on the right rope, on the left one, `drop` its floor under the rope, `running()`, `boost` as above)
+// the cabin on the right rope, on the left one (`cars` 1: there is none), `drop` its floor under the rope, `running()`, `boost` as above)
 export const TRAM_CONTROLS = new Map();
 
 // --- The ropes ------------------------------------------------------------------------------------------------------------------
@@ -251,7 +251,7 @@ function letGo(r, line, s, on) {
   LIFT_CONTROLS.get(r.id).letGo = { x: p.x, z: p.z, dx: p.dx / l, dz: p.dz / l, on };
 }
 
-export function buildRopeways(group, { supportsOf, gauges, sags, terminals, ropes: more = [], covers: liftCovers = [] }) {
+export function buildRopeways(group, { supportsOf, gaugeOf, sags, terminals, ropes: more = [], covers: liftCovers = [] }) {
   const ropes = [...more], pylons = [], movers = [], stations = [], colliders = [];
   const farOf = new Map(), pools = new Map(), lanes = []; // (`lanes`: where the vehicles pass, js/lift-clearance.js)
   const pool = (id, near) => { if (!pools.has(id)) pools.set(id, makePool(group, `Lifts near ${id}`, near().geometry(), liftMaterial({ glass: true, poses: true }), NEAR_MAX, true)); return pools.get(id); };
@@ -265,17 +265,17 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
   for (const [b, a] of Object.entries(TWIN)) {
     const first = named(a), second = named(b);
     if (!first || !second) continue;
-    const lines = [first, second].map((r) => buildLine(r, supportsOf(r), { gauge: gauges[r.kind] || 4, sag: sags[r.kind] || 0.02, beside: r === first ? supportsOf(second)[0] : null }, () => false));
+    const lines = [first, second].map((r) => buildLine(r, supportsOf(r), { gauge: gaugeOf(r), sag: sags[r.kind] || 0.02, beside: r === first ? supportsOf(second)[0] : null }, () => false));
     lines[1].nodes = pairUp(lines[0].nodes, lines[1].nodes);
     built.set(first, lines[0]); built.set(second, lines[1]);
   }
   for (const r of BERGBAHNEN.ropeways) {
     const sag = sags[r.kind] || 0.02, meets = (a) => junctions.some((o) => o.r !== r && Math.hypot(o.s.x - a.x, o.s.z - a.z) < 3);
     // (the first of twins needs the second's pylons before its rope is drawn: both lines are built by then)
-    const line = built.get(r) || buildLine(r, supportsOf(r), { gauge: gauges[r.kind] || 4, sag }, meets), { nodes, gauge, type } = line, half = gauge / 2;
-    const right = ropeLine(nodes, half, sag), left = ropeLine(nodes, -half, sag), tram = r.kind === 'cable_car';
+    const line = built.get(r) || buildLine(r, supportsOf(r), { gauge: gaugeOf(r), sag }, meets), { nodes, gauge, type } = line, half = gauge / 2;
+    const right = ropeLine(nodes, half, sag), left = ropeLine(nodes, -half, sag), tram = r.kind === 'cable_car', solo = tram && !gauge; // (solo: one cabin to and fro on its own ropes)
     const sphere = linesSphere([right, left], 12); // (the cabins hang up to ~10 m below the rope)
-    for (const e of [-1, 1]) {
+    for (const e of solo ? [1] : [-1, 1]) {
       const l = e < 0 ? left : right;
       if (!tram) { ropes.push({ line: l, radius: isTbar(r) ? 0.011 : 0.023 }); continue; }
       // (two track ropes a cabin, the haul rope under them)
@@ -325,9 +325,9 @@ export function buildRopeways(group, { supportsOf, gauges, sags, terminals, rope
       if (allYear(r)) movers.push({ update: step });
       else movers.push({ update(dt) { if (isWinter()) return step(dt); run.s = 0; run.v = run.a = 0; run.dir = 1; } });
       // (the arm on the outside of both lanes: the second cabin hangs the other way round)
-      for (const [l, s, sgn] of [[right, () => run.s, 1], [left, () => left.len - run.s, -1]]) entries.push({ place: (out) => { at(l, s(), out); out.end = 99; if (sgn < 0) { out.dx = -out.dx; out.dz = -out.dz; } return out; }, grade: () => sgn * chordGrade(l, s()), sway: () => run.a, phase: movers.length * 2 + entries.length, number: entries.length + (/Sektion 2/.test(r.name) ? 3 : 1) });
+      for (const [l, s, sgn] of [[right, () => run.s, 1], [left, () => left.len - run.s, -1]].slice(0, solo ? 1 : 2)) entries.push({ place: (out) => { at(l, s(), out); out.end = 99; if (sgn < 0) { out.dx = -out.dx; out.dz = -out.dz; } return out; }, grade: () => sgn * chordGrade(l, s()), sway: () => run.a, phase: movers.length * 2 + entries.length, number: entries.length + (/Sektion 2/.test(r.name) ? 3 : 1) });
       const id = cabinId(r);
-      Object.assign(run, { entry: (k) => entries[k], drop: cabinDropOf(id), running: () => allYear(r) || isWinter() });
+      Object.assign(run, { cars: entries.length, entry: (k) => entries[k], drop: cabinDropOf(id), running: () => allYear(r) || isWinter() });
       sets.push(farSet(group, far(id, () => cabinKit(id, false)), vehicleMaterial(), entries, sphere, pool(id, () => cabinKit(id))));
       continue;
     }

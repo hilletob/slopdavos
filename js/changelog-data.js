@@ -7,6 +7,46 @@ export const CHANGELOG = [
     date: '2026-12-26',
     models: [
       {
+        id: 'waldstrassen', shots: ['waldstrassen-wanderweg'],
+        title: { de: 'Waldstrassen und Wanderwege', en: 'Forest roads and hiking paths' },
+        text: {
+          de: 'Waldstrassen lagen als grüne Dämme auf dem Hang. Jetzt haben sie ihr Bett im Gelände, nach dem 2-Meter-Höhenmodell von swisstopo, mit Stützmauern und Felsanschnitten, wo das Modell eine Stufe zeigt. Wanderwege folgen dem Hang, ihre Böschung ist noch eine Hand hoch.',
+          en: 'Forest roads lay on the slopes as green dykes. Now they have their bed in the ground, after the 2 metre elevation model by swisstopo, with retaining walls and rock cuttings where the model has a step. Hiking paths follow the slope, their bank is only a hand high.'
+        }
+      },
+      {
+        id: 'bergbeizen-jatz', shots: ['bergbeizen-jatzmeder', 'bergbeizen-strelapass', 'bergbeizen-gipfel', 'bergbeizen-clavadel', 'bergbeizen-pischa'],
+        title: { de: 'Bergbeizen in den Skigebieten', en: 'Mountain restaurants in the ski areas' },
+        text: {
+          de: 'Neun Bergrestaurants nach Fotos und Luftbild: die Jatzhütte als Blockhaus mit grosser Terrasse, Bar und Palmen, Jatzmeder und Wunder-Bar am Rinerhorn, das Berghaus Strelapass mit seinem Schriftzug, die rote Glasgalerie auf dem Weissfluhgipfel, die Clavadeleralp, das Bergrestaurant Pischa mit seinem Walmdach, dazu die Terrassen von Hubelhütte und Fuxägufer. Auf die Terrassen kannst du hinauf, ausser bei der Pischa. Die Seiten zum Hang sind geschätzt.',
+          en: 'Nine mountain restaurants after photographs and the aerial picture: the Jatzhütte as a log house with a large terrace, a bar and palms, Jatzmeder and the Wunder-Bar on the Rinerhorn, the Berghaus Strelapass with its lettering, the red glass gallery on the Weissfluhgipfel, the Clavadeleralp, the Pischa restaurant with its hipped roof, and the terraces of the Hubelhütte and the Fuxägufer. You can walk on the terraces, except at the Pischa. The sides towards the slope are guessed.'
+        }
+      },
+      {
+        id: 'chalet-gueggel', shots: ['chalet-gueggel-bahn'],
+        title: { de: 'Châlet Güggel und Güggelbahn', en: 'Châlet Güggel and the Güggelbahn' },
+        text: {
+          de: 'Das Berghaus unter dem Jakobshorn nach Luftbildern des Restaurants: Blockbau über weissem Sockel, Lukarne, niedrige Quergiebel und die Sonnenterrassen auf drei Ebenen mit Bar, Tischen und roten Schirmen. Die Talstation der Bahn ist das weisse Haus mit dem steilen Pultdach und dem Bruchsteinsockel. Die Bahn hat jetzt nur noch eine Kabine, und diese hält am Podest statt in der Hauswand.',
+          en: 'The mountain restaurant below the Jakobshorn after the restaurant\'s pictures from the air: logs over a white foot, a dormer, low cross gables and the sun terraces on three levels with their bar, tables and red parasols. The lift\'s valley station is the white house with the steep lean-to roof and the foot of field stones. The lift now has a single cabin, and it stops at the landing instead of inside the wall.'
+        }
+      },
+      {
+        id: 'garage-unold', shots: ['garage-unold-strasse'],
+        title: { de: 'Die Garage Nino Unold in Davos Dorf', en: 'The Nino Unold garage in Davos Dorf' },
+        text: {
+          de: 'Die Garage beim Bahnübergang nach Strassenbildern, Drohnenfotos und dem Luftbild: zwei Wohnblöcke in Lachsrosa mit roten Glaserkern und Blechgiebeln, dazwischen der Ausstellungsraum unter dem langen weissen Vordach, dazu die Terrasse, die Werkstatt, die Ladeplätze und die Stele an der Flüelastrasse. Die Wände zum Bach sind geschätzt.',
+          en: 'The garage by the level crossing after street views, drone pictures and the aerial picture: two salmon blocks of flats with red glazed bays and sheet-metal gables, the showroom between them under its long white canopy, the terrace, the workshop, the charging bays and the pylon on Flüelastrasse. The walls towards the stream are guessed.'
+        }
+      },
+      {
+        id: 'zonen-und-schilder', shots: ['zonen-boje', 'zonen-surfbrett'], fresh: 'news',
+        title: { de: 'Schilder und Zonen für Bahnen, Surfen und Segeln', en: 'Signs and zones for lifts, windsurfing and sailing' },
+        text: {
+          de: 'Wo du in eine Bahn einsteigst oder Surfbrett, Jolle und Wakeboard nimmst, steht jetzt ein blaues Schild über einer Zone am Boden. Stehst du richtig, leuchtet sie grün; ist geschlossen, ist sie grau. Auf der Karte findest du dieselben Schilder. Am Strandbad gibt es Tafeln, einen Windsack und Schwimmwesten, die Segel haben Latten und Nähte, und um drei Bojen segelst du auf Zeit.',
+          en: 'Where you get on a lift or take a windsurf board, a dinghy or a wakeboard, a blue sign now stands over a zone on the ground. Stand in the right place and it lights up green; when closed it is grey. The map shows the same signs. The Strandbad has boards, a windsock and life vests, the sails have battens and seams, and you can race the clock round three buoys.'
+        }
+      },
+      {
         id: 'davosersee-segeln', shots: ['davosersee-surfen', 'davosersee-strandbad'], fresh: true,
         title: { de: 'Surfen und Segeln auf dem Davosersee', en: 'Windsurfing and sailing on the Davosersee' },
         text: {

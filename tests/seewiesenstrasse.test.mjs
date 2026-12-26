@@ -350,7 +350,8 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
     const P = walls.attributes.position.array, half = walls.attributes.aHalf.array;
     const open = [];
     for (let t = 0; t < P.length / 9; t++) if (half[t * 3] > 0.5) open.push([(P[t * 9] + P[t * 9 + 3] + P[t * 9 + 6]) / 3, (P[t * 9 + 2] + P[t * 9 + 5] + P[t * 9 + 8]) / 3]);
-    for (const h of HOUSES) for (const F of outerWalls(h)) {
+    // (the Unold garage is drawn by js/unold.js)
+    for (const h of HOUSES.filter((q) => !q.hand)) for (const F of outerWalls(h)) {
       if (F.len <= 6) continue;
       let exposed = -Infinity;
       for (let s = 0.5; s < F.len; s += 0.5) {

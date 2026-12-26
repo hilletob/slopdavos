@@ -1642,10 +1642,11 @@ export const HOUSES = [
     // east); OpenStreetMap's footprint (w337414024) stands 10 m off the survey's. Web photographs of the alp restaurant on
     // the Clavadeleralp's ski run (fairly sure: a pavilion on many sides with big windows all round and a tent roof, a
     // deck before it, sheds of weathered boards beside it) show walls of larch boards, big windows, a grey roof; taken
-    // from them (the deck is left out).
+    // from them; its windows, terrace and log bar: js/bergbeizen.js.
     id: 'w337414024', name: 'the Clavadeleralp\'s restaurant (Clavadeleralpstrasse 20)',
     exclude: [{ x: -173.8, z: 2595.9, r: 3 }, { x: -172.3, z: 2588.5, r: 3 }, { x: -164.3, z: 2626.4, r: 3 }],
-    floor: 452.78, storey: 2.65, base: 451.73, colour: C.freshLarch, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35,
+    floor: 452.78, storey: 2.65, base: 451.73, colour: C.freshLarch, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35, hand: 'clavadel', extra: true,
+    bare: [[[-168.48, 2591.29], [-166.87, 2594.57]], [[-166.87, 2594.57], [-168.6, 2599.67]], [[-168.6, 2599.67], [-173.43, 2602.05]], [[-173.43, 2602.05], [-178.53, 2600.32]], [[-178.53, 2600.32], [-180.91, 2595.49]], [[-180.91, 2595.49], [-179.18, 2590.39]], [[-179.18, 2590.39], [-177.42, 2589.52]], [[-177.42, 2589.52], [-168.48, 2591.29]], [[-167.72, 2592.83], [-165.26, 2592.16]], [[-165.26, 2592.16], [-168.15, 2582.54]], [[-168.15, 2582.54], [-179.31, 2586.09]]],
     parts: [
       { ring: [[-168.48, 2591.29], [-166.87, 2594.57], [-168.6, 2599.67], [-173.43, 2602.05], [-178.53, 2600.32], [-180.91, 2595.49], [-179.18, 2590.39], [-177.42, 2589.52]], roof: 0 },
       { ring: [[-167.72, 2592.83], [-165.26, 2592.16], [-168.15, 2582.54], [-179.31, 2586.09], [-178.42, 2588.2], [-173.95, 2594.12]], roof: 1 },
@@ -1702,9 +1703,6 @@ export const HOUSES = [
         [-178.44, 463.71, 2588.14, -179.99, 463.12, 2585.78, -178.89, 463.73, 2588.4]
       ]
     }],
-    steps: [
-      [-173.29, 465.51, 2594.35, -173.61, 465.61, 2594.44, -173.69, 465.57, 2594.46]
-    ],
     outline: [[-177.42, 2589.52], [-179.18, 2590.39], [-180.91, 2595.49], [-178.53, 2600.32], [-173.43, 2602.05], [-168.6, 2599.67], [-166.87, 2594.57], [-167.72, 2592.83], [-165.26, 2592.16], [-168.15, 2582.54], [-179.31, 2586.09], [-178.42, 2588.2]],
     more: [{ id: 'w337414024', ring: [[-160.34, 2628.49], [-162.08, 2622.54], [-168.29, 2624.36], [-166.56, 2630.31]] }],
     doors: [

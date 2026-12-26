@@ -152,8 +152,9 @@ test('the roofs: the survey\'s triangles facing up, over their parts\' walls; th
     }
     assert.ok(roofEdges(R).length >= 3, `${h.name}: a roof without an edge`);
   }
-  // (the survey's walls kept apart stand between roofs, none from the ground: it would stand blind before a windowed wall)
-  for (const h of HOUSES) for (const t of h.steps || []) assert.ok(Math.min(t[1], t[4], t[7]) > h.floor + 1, `${h.name}: a wall from the ground kept apart`);
+  // (the survey's walls kept apart stand between roofs, none from the ground: it would stand blind before a windowed wall;
+  // they come down with their house: js/house-heights.js, while the lowest floor goes into the ground)
+  for (const h of HOUSES) for (const t of h.steps || []) assert.ok(Math.min(t[1], t[4], t[7]) > h.floor - 2, `${h.name}: a wall from the ground kept apart`);
   for (const h of HOUSES) for (const F of outerWalls(h)) {
     const p = F.part;
     {

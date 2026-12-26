@@ -1,3 +1,4 @@
+import { beizColliders, beizHand } from './bergbeizen.js';
 import * as D from './dischma-unten-data.js';
 import { houseGroup } from './house-group.js';
 
@@ -23,7 +24,7 @@ export { VIEWS } from './dischma-unten-data.js';
 // south of the Jatzhütte, Jakobshorn 5.5, holds the Jatz Quattro's top rope end and is left streamed; no rope end and no
 // terminal lies in any outline here.)
 
-const QUARTER = houseGroup(D, { name: 'Dischma unten' });
+const QUARTER = houseGroup(D, { hand: beizHand('jatz'), barriers: () => beizColliders('jatz'), name: 'Dischma unten' });
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

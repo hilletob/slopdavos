@@ -137,9 +137,9 @@ function benchGeometries(r, owned, skip) {
   const footing = (x, z) => (streamAt(x, z) ? bankHeight(x, z) : groundHeight(x, z));
   // Per sample: the two edges on the bench, their drop to the ground, and the feet of the fill slopes
   const edge = (m, sgn) => {
-    const x = P.x[m] + sgn * P.nx[m] * half, z = P.z[m] + sgn * P.nz[m] * half, y = P.h[m] + BENCH_LIFT;
+    const x = P.x[m] + sgn * P.nx[m] * half, z = P.z[m] + sgn * P.nz[m] * half, y = P.h[m] + sgn * P.lean[m] * half + BENCH_LIFT;
     const drop = y - footing(x, z);
-    const out = Math.min(2.5, 0.12 + Math.max(0, drop) * 0.55), nl = Math.hypot(P.nx[m], P.nz[m]) || 1;
+    const out = Math.min(2.5, 0.12 + Math.max(0, drop) * 0.9), nl = Math.hypot(P.nx[m], P.nz[m]) || 1;
     const fx = x + (sgn * P.nx[m] / nl) * out, fz = z + (sgn * P.nz[m] / nl) * out;
     return { p: [x, y, z, sealed ? (r.kind === 'cycleway' ? 0 : r.kind === 'track' ? 3 : 2) : -sgn, sealed ? 0 : P.s[m]], drop, foot: [fx, Math.min(y, footing(fx, fz)) - 0.15, fz, -sgn * 2, P.s[m]], rim: [x, y, z, -sgn, P.s[m]] };
   };

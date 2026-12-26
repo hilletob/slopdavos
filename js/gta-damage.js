@@ -66,6 +66,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   const missionRun = () => missions?.run || null;
   const shops = repairShops(nearestDrivingPoint);
   const merger = createImpactMerger();
+  const van = { damage: null }; // (the blue T3 no traffic car stands for: what is left of a mission's, until it is got out of)
   let takeover = null, worn = null; // { body, holder, mesh, outline, kind }
   let clock = 0, showAt = 0, weather = null, homes = () => [], say = null, warned = false;
 
@@ -85,7 +86,8 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   }
   /** The car wears `body` from here on (js/gta-takeover.js setPlayerCarBody), drawn by `mesh` (null: no dents on it) */
   function wear(body, mesh, spec) {
-    worn = { body, holder: holderOf(body), mesh, outline: body?.kind === 'bus' ? busOutline(car.dims.halfL) : outlineOf(spec || (mesh ? T3 : null), car.dims), kind: kindOf(body) };
+    if (!body) van.damage = null;
+    worn = { body, holder: body ? holderOf(body) : van, mesh, outline: body?.kind === 'bus' ? busOutline(car.dims.halfL) : outlineOf(spec || (mesh ? T3 : null), car.dims), kind: kindOf(body) };
     car.dynamics = worn.kind;
     merger.reset();
     showAt = 0;
@@ -109,7 +111,11 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   }
   function followMission() {
     const run = missionRun();
-    if (!run) { if (worn?.run) leaveMission(worn.run); return; }
+    if (!run) {
+      if (worn?.run) leaveMission(worn.run);
+      if (!worn && takeover && !takeover.body && cm.activeMode === 'car') wear(null, takeover.t3Mesh, T3); // (driven on after a mission: a car like any other)
+      return;
+    }
     if (takeover?.body || run.disposed || !run.state || !takeover) return; // (a vehicle of the road's taken meanwhile: its own record)
     const b = missionBody(run), fresh = worn?.run !== run || worn.state !== run.state; // (a new state: a start, or one more)
     if (!fresh && worn.mesh === b.mesh) return;
@@ -220,7 +226,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     showAt = clock + SHOW_DELAY;
     refresh(false);
     if (worn.run) { if (d.total > 0.55 && d.total < 1 && !warned) { warned = true; say?.(msg('The vehicle is badly damaged', 'Das Fahrzeug ist stark beschädigt'), msg('A wreck ends the mission', 'Ein Totalschaden beendet die Mission'), 4200); } }
-    else if (isWreck(d) && was < 1) say?.(wreckText(), worn.body.own ? msg('Get out and have it towed', 'Steig aus und lass es abschleppen') : msg('Get out and take another one', 'Steig aus und nimm ein anderes'), 5200);
+    else if (isWreck(d) && was < 1) say?.(wreckText(), worn.body?.own ? msg('Get out and have it towed', 'Steig aus und lass es abschleppen') : msg('Get out and take another one', 'Steig aus und nimm ein anderes'), 5200);
     else if (d.total > 0.35 && !warned) { warned = true; say?.(msg('The car is badly damaged', 'Das Fahrzeug ist stark beschädigt'), msg('Garages are marked on the map', 'Die Garagen sind auf der Karte markiert'), 4600); }
   }
   // --- What the player runs into ---------------------------------------------------------------------------------------------
@@ -532,6 +538,8 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
 
   const api = {
     wear, unwear, repair, towOffer, shops, rammed,
+    /** What the blue T3 without a traffic car has taken (js/gta-takeover.js adoptT3) */
+    get vanDamage() { return worn?.holder === van ? van.damage : null; },
     /** A line bus goes back on its line whole */
     healBus(b) { for (const [v, m] of [[b, b.mesh], [b.back, b.rear]]) if (v?.damage) { rammed.delete(v); v.damage = null; undent(m.children[0]); } },
     attach(t) { takeover = t; },

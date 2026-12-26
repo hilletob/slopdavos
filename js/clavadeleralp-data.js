@@ -1265,9 +1265,10 @@ export const HOUSES = [
     // them, the terrace block's roof a deck with a timber parapet.
     id: 'w328492019', name: 'Restaurant Fuxägufer (Ischmäder, Jakobshorn 14)',
     exclude: [{ x: 523.5, z: 2192.3, r: 3 }, { x: 533, z: 2179.4, r: 3 }],
-    floor: 582.61, storey: 2.8, base: 581.56, colour: C.honeyLogs, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
+    floor: 582.61, storey: 2.8, base: 581.56, colour: C.honeyLogs, shutters: SHUTTERS.none, bay: 1, plinth: 0.35, hand: 'fux', extra: true,
+    bare: [[[518.75, 2182.96], [542.06, 2189.89]]],
     parts: [
-      { ring: [[519.55, 2185.86], [520.88, 2186.25], [517.13, 2198.89], [525.28, 2201.31], [529.76, 2186.24], [520.27, 2183.42]], top: 591.07, railing: [0.13, 0.068, 0.036], colour: C.honeyLogs, timber: 'all' },
+      { ring: [[519.55, 2185.86], [520.88, 2186.25], [517.13, 2198.89], [525.28, 2201.31], [529.76, 2186.24], [520.27, 2183.42]], top: 591.07, colour: C.honeyLogs, timber: 'all' },
       { ring: [[521.68, 2173.08], [518.75, 2182.96], [542.06, 2189.89], [547.04, 2173.12], [533.08, 2168.97], [532.37, 2171.37], [524.62, 2169.07], [523.29, 2173.56]], roof: 0, colour: C.honeyLogs, timber: 'all' }
     ],
     roofs: [{

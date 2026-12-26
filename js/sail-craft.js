@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, uniform, vec4 } from 'three/tsl';
+import { attribute, fract, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { POSES, bakeFigure, between } from './mission-people.js';
 import { painted } from './missions-props.js';
 
@@ -33,15 +33,21 @@ function loft(stations, hex, deckHex) {
   return [[side, hex], [deck, deckHex]].map(([pos, colour]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return clean(painted(g, colour)); });
 }
 
+/** An arch across the deck (a foot strap, a grip): `half` its width, `h` how high */
+const arch = (half, h, r, hex, x, y, z, ry = 0) => clean(painted(new THREE.TorusGeometry(half, r, 5, 8, Math.PI).scale(1, h / half, 1).rotateY(ry).translate(x, y, z), hex));
 const ALU = 0xc9ced2, CARBON = 0x1b1d21, WHITE = 0xf4f5f2, DARK = 0x24282d;
 const HULLS = {
   windsurf(colour) {
     const st = [[-1.3, 0.22, 0.1, 0.02], [-1, 0.3, 0.1, 0.01], [-0.4, 0.36, 0.11, 0], [0.3, 0.35, 0.11, 0], [0.9, 0.26, 0.13, 0.03], [1.2, 0.14, 0.17, 0.09], [1.33, 0.03, 0.2, 0.17]].map(([z, half, deck, keel]) => ({ z, half, deck, keel }));
-    return [...loft(st, WHITE, colour), box(0.42, 0.006, 1.25, 0xd9dcd8, 0, 0.114, -0.45), box(0.016, 0.34, 0.16, DARK, 0, -0.17, -1.12), box(0.05, 0.05, 0.05, DARK, 0.17, 0.13, -0.72), box(0.05, 0.05, 0.05, DARK, -0.17, 0.13, -0.72)];
+    return [...loft(st, WHITE, colour), box(0.42, 0.006, 1.25, 0xd9dcd8, 0, 0.114, -0.45), box(0.016, 0.34, 0.16, DARK, 0, -0.17, -1.12), box(0.05, 0.05, 0.05, DARK, 0.17, 0.13, -0.72), box(0.05, 0.05, 0.05, DARK, -0.17, 0.13, -0.72),
+      // (the foot straps, the mast's rail and foot, the slot of the daggerboard, a stripe on the nose)
+      arch(0.085, 0.075, 0.017, DARK, 0.17, 0.115, -0.74, 0.5), arch(0.085, 0.075, 0.017, DARK, -0.17, 0.115, -0.74, -0.5), arch(0.085, 0.075, 0.017, DARK, 0, 0.115, -1.04), box(0.05, 0.012, 0.5, DARK, 0, 0.117, 0.12), rod([0, 0.11, 0.12], [0, 0.2, 0.12], 0.035, DARK, 8), box(0.02, 0.01, 0.4, DARK, 0, 0.118, -0.28), box(0.36, 0.006, 0.07, WHITE, 0, 0.137, 0.86)];
   },
   dinghy(colour) {
     const st = [[-2.1, 0.52, 0.34, 0.02], [-1.4, 0.64, 0.33, -0.04], [-0.4, 0.69, 0.33, -0.08], [0.5, 0.62, 0.35, -0.08], [1.3, 0.42, 0.38, -0.03], [1.85, 0.18, 0.42, 0.08], [2.1, 0.02, 0.45, 0.3]].map(([z, half, deck, keel]) => ({ z, half, deck, keel }));
     return [...loft(st, WHITE, colour), box(0.62, 0.012, 1.5, 0x8d9499, 0, 0.345, -0.85), box(0.05, 0.07, 1.6, WHITE, 0.33, 0.36, -0.85), box(0.05, 0.07, 1.6, WHITE, -0.33, 0.36, -0.85), box(0.05, 0.4, 0.34, 0xe8e6da, 0, 0.42, 0.15), box(0.03, 0.8, 0.3, 0xe8e6da, 0, -0.42, 0.15),
+      // (the traveller across the stern, the coaming, a cleat, the grips on the side decks, the bow's eye)
+      rod([-0.42, 0.42, -1.86], [0.42, 0.42, -1.86], 0.012, DARK), box(0.7, 0.06, 0.04, WHITE, 0, 0.37, -0.09), box(0.08, 0.05, 0.05, DARK, 0, 0.38, -0.2), box(0.16, 0.008, 1.3, 0xc9cfcf, 0.49, 0.345, -0.8), box(0.16, 0.008, 1.3, 0xc9cfcf, -0.49, 0.345, -0.8), arch(0.04, 0.04, 0.01, ALU, 0, 0.43, 1.9),
       box(0.03, 0.85, 0.24, 0xe8e6da, 0, -0.05, -2.2), rod([0, 0.5, -2.15], [0, 0.55, -1.15], 0.017, ALU)];
   },
   keel(colour) { // (a small day boat, only ever at the wall)
@@ -51,8 +57,8 @@ const HULLS = {
 };
 /** What stands on the hull and turns with the sail: the mast at the pivot, the boom aft */
 const RIGS = {
-  windsurf: { z: 0.12, y: 0.13, foot: 0.32, head: 4.35, chord: 1.95, top: 0.3, round: 0.32, clew: 1.32, rake: 0.1, parts: () => [rod([0, 0, 0], [0, 4.4, 0.02], 0.022, CARBON, 8), rod([0, 1.36, 0.05], [0.24, 1.36, -0.75], 0.016, DARK), rod([0.24, 1.36, -0.75], [0, 1.34, -2.02], 0.016, DARK), rod([0, 1.36, 0.05], [-0.24, 1.36, -0.75], 0.016, DARK), rod([-0.24, 1.36, -0.75], [0, 1.34, -2.02], 0.016, DARK)] },
-  dinghy: { z: 1.1, y: 0.42, foot: 0.62, head: 5.9, chord: 2.62, top: 0.16, round: 0.3, clew: 0.66, rake: 0.05, parts: () => [rod([0, -0.1, 0], [0, 6, 0], 0.03, ALU, 8), rod([0, 0.58, 0], [0, 0.62, -2.72], 0.027, ALU, 8), rod([0, 0.12, 0], [0, 0.58, -0.7], 0.012, ALU)] }
+  windsurf: { z: 0.12, y: 0.13, foot: 0.32, head: 4.35, chord: 1.95, top: 0.3, round: 0.32, clew: 1.32, rake: 0.1, parts: () => [rod([0, 0, 0], [0, 4.4, 0.02], 0.022, CARBON, 8), rod([0, 1.36, 0.05], [0.24, 1.36, -0.75], 0.016, DARK), rod([0.24, 1.36, -0.75], [0, 1.34, -2.02], 0.016, DARK), rod([0, 1.36, 0.05], [-0.24, 1.36, -0.75], 0.016, DARK), rod([-0.24, 1.36, -0.75], [0, 1.34, -2.02], 0.016, DARK), rod([0, 1.32, 0.06], [0, 0.06, 0.1], 0.012, 0xe8641e, 5), arch(0.13, -0.2, 0.007, 0xe2c02c, 0.25, 1.35, -0.8, Math.PI / 2), arch(0.13, -0.2, 0.007, 0xe2c02c, -0.25, 1.35, -0.8, Math.PI / 2)] },
+  dinghy: { z: 1.1, y: 0.42, foot: 0.62, head: 5.9, chord: 2.62, top: 0.16, round: 0.3, clew: 0.66, rake: 0.05, parts: () => [rod([0, -0.1, 0], [0, 6, 0], 0.03, ALU, 8), rod([0, 0.58, 0], [0, 0.62, -2.72], 0.027, ALU, 8), rod([0, 0.12, 0], [0, 0.58, -0.7], 0.012, ALU), rod([0, 6, 0], [0, 6.35, 0], 0.006, DARK, 4), box(0.008, 0.09, 0.26, 0xd8342c, 0, 6.29, -0.13), box(0.05, 0.09, 0.07, DARK, 0, 0.55, -2.5)] }
 };
 const NU = 7, NV = 9; // (the sail's points: along the chord, up the mast)
 
@@ -70,6 +76,7 @@ export function buildSail(kind, look, material) {
   for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { _c.setHex(LOOKS[look](i / (NU - 1), j / (NV - 1))); colour.set([_c.r, _c.g, _c.b], (j * NU + i) * 3); }
   for (let j = 0; j + 1 < NV; j++) for (let i = 0; i + 1 < NU; i++) { const a = j * NU + i; index.push(a, a + 1, a + NU, a + 1, a + NU + 1, a + NU); }
   g.setIndex(index); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(colour, 3));
+  g.setAttribute('aSail', new THREE.Float32BufferAttribute(Array.from({ length: n * 2 }, (_, i) => (i % 2 ? Math.floor((i >> 1) / NU) / (NV - 1) : ((i >> 1) % NU) / (NU - 1))), 2));
   const mesh = new THREE.Mesh(g, material);
   mesh.name = `Sail ${kind}`; mesh.castShadow = true; mesh.frustumCulled = false;
   const set = ({ belly = 0, luff = 0, t = 0 }) => {
@@ -117,7 +124,11 @@ export function bakedBody(pose, { suit = 0x1c1f24, vest = 0xd8342c, skin = 0xd9a
 let paint = null, cloth = null;
 export function craftMaterials() {
   paint ??= new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.03, side: THREE.DoubleSide });
-  if (!cloth) { cloth = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0, side: THREE.DoubleSide }); cloth.shadowSide = THREE.DoubleSide; }
+  if (!cloth) { cloth = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0, side: THREE.DoubleSide }); cloth.shadowSide = THREE.DoubleSide;
+    // (the battens across it, the sleeve round the mast, the seams between them and the hem at the leech)
+    const s = attribute('aSail', 'vec2'), row = s.y.mul(5.5).add(s.x.mul(0.35)), off = fract(row).sub(0.5).abs(), batten = smoothstep(0.045, 0.02, off), seam = smoothstep(0.012, 0.004, fract(row.add(0.5)).sub(0.5).abs());
+    const edge = smoothstep(0.075, 0.055, s.x).add(smoothstep(0.975, 0.985, s.x)).min(1);
+    cloth.colorNode = vec3(batten.mul(0.45).add(seam.mul(0.25)).add(edge.mul(0.55)).min(0.7).oneMinus()); } // (times the sail's own colours)
   return { paint, cloth };
 }
 const merged = (parts) => { const g = mergeGeometries(parts); for (const p of parts) p.dispose(); return g; };
@@ -129,6 +140,10 @@ export function buildCraft(kind, { colour = 0x2f77b8, look = 'white', bodies = n
   const rig = new THREE.Group(), spars = new THREE.Mesh(merged(R.parts()), M.paint), sail = buildSail(kind, look, M.cloth);
   spars.castShadow = true; rig.rotation.order = 'ZXY'; rig.position.set(0, R.y, R.z); rig.add(spars, sail.mesh);
   hull.rotation.order = 'YXZ'; hull.add(shell, rig); root.add(hull);
+  // (the dinghy's sheet, from the boom's end to the traveller: it goes over with the sail)
+  const sheet = kind === 'dinghy' ? new THREE.Mesh(clean(painted(new THREE.CylinderGeometry(0.009, 0.009, 1, 4, 1).translate(0, 0.5, 0), 0xe8641e)), M.paint) : null;
+  if (sheet) hull.add(sheet);
+  const _s = new THREE.Vector3(), _t = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   // (the others' bodies: one for each side, to be shown by the wind's)
   const figures = bodies?.map((g) => { const m = new THREE.Mesh(g, M.paint); m.castShadow = true; m.visible = false; hull.add(m); return m; }) || null;
   const _v = new THREE.Vector3();
@@ -145,6 +160,7 @@ export function buildCraft(kind, { colour = 0x2f77b8, look = 'white', bodies = n
       const tilt = board ? (s.over ? Math.sign(s.heel || 1) * (1.52 - 1.3 * s.right) : s.heel * 0.75 - lee * (0.08 + 0.3 * s.crew)) : 0;
       rig.rotation.set(board ? -R.rake - 0.12 * s.plane : -R.rake * 0.4, -s.boom, -tilt);
       sail.set({ belly: Math.max(-1, Math.min(1, s.boom * 6)) * (1 - s.luff) * Math.min(1, 0.45 + s.aw / 12), luff: s.over ? 0 : Math.min(1, s.luff * s.aw / 5), t });
+      if (sheet) { rig.updateMatrix(); _t.set(0, 0.5, -2.5).applyMatrix4(rig.matrix); _s.set(Math.max(-0.4, Math.min(0.4, _t.x)), 0.43, -1.86); sheet.position.copy(_s); _t.sub(_s); sheet.scale.y = _t.length() || 1e-3; sheet.quaternion.setFromUnitVectors(UP, _t.normalize()); }
       if (figures) { figures[0].visible = !s.over && lee > 0; figures[1].visible = !s.over && lee < 0; }
       root.updateMatrixWorld(true);
     },

@@ -88,7 +88,10 @@ test('the riders on the runs: on the snow, leaning into their turns, the near an
   assert.equal(s.near + s.far + s.dressed <= on.length, true);
   assert.ok(leanL > 0.3 && leanR < -0.3, `leaning ${leanL.toFixed(2)}, ${leanR.toFixed(2)}`);
   for (const a of on) {
-    assert.ok(Math.abs(a.y - groundHeight(a.x, a.z) - 0.24) < 0.06, 'on the piste');
+    // (never in the snow; over a dip, such as a road bed's edge, the stiff ski rests on its ends, js/snow-surface.js layOnSnow)
+    const over = a.y - 0.24, l = Math.hypot(a.fx, a.fz) || 1, end = (d) => groundHeight(a.x + (a.fx / l) * d, a.z + (a.fz / l) * d);
+    const mid = groundHeight(a.x, a.z), chord = Math.max(...[0.6, 0.75, 0.9].map((d) => (end(d) + end(-d)) / 2));
+    assert.ok(over > mid - 0.06 && over < Math.max(mid, chord) + 0.06, `on the piste: ${(over - mid).toFixed(2)} m over it, its ends ${(chord - mid).toFixed(2)}`);
     // (the basis: right-handed, the lean's sign that of the frame's tilt to the rider's left)
     const left = new THREE.Vector3(a.fz, 0, -a.fx);
     if (Math.abs(a.lean) > 0.05) assert.ok(Math.sign(a.basis[1].dot(left)) === Math.sign(a.lean), 'tilted into the turn');

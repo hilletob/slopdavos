@@ -1409,7 +1409,8 @@ function createTrailMaterial() {
     const ground = mix(mix(mix(gravel, earth, step(0.5, kind)), rock, step(1.5, kind)), wood, step(2.5, kind))
       .mul(broad.mul(0.2).add(0.9));
     // The turf of the shoulders and of the fill slope, with earth showing through down the slope
-    const turf = mix(color(0x34432a), color(0x586a3c), mid.mul(0.5).add(broad.mul(0.5))).mul(grain.mul(0.3).add(0.85));
+    // (the tones of the aerial picture round it: darker, every slope stood out as a dyke along its path)
+    const turf = mix(color(0x5b6146), color(0x838865), mid.mul(0.5).add(broad.mul(0.5))).mul(grain.mul(0.3).add(0.85));
     const slope = smoothstep(1.0, 1.4, abs(uv().x));
     const scar = smoothstep(0.5, 0.8, noise2D(wb.mul(0.37)).mul(0.65).add(mid.mul(0.35))).mul(slope);
     const verge = mix(turf, mix(color(0x3f3428), color(0x5e4f3d), grain), scar.mul(0.55));
@@ -1417,6 +1418,11 @@ function createTrailMaterial() {
     const bare = mix(wear(), float(1.0).sub(step(1.001, abs(uv().x))), step(2.5, kind));
     return mix(verge, ground, bare);
   })();
+
+  // The slope frays out into the ground it lies on: tufts of it, fewer towards its foot
+  const tufts = noise2D(positionWorld.xz.mul(11.3)).mul(0.6).add(noise2D(positionWorld.xz.mul(3.7)).mul(0.4));
+  mat.opacityNode = step(smoothstep(1.15, 2.0, abs(uv().x)).mul(0.85), tufts.add(0.12));
+  mat.alphaTest = 0.5;
 
   mat.roughnessNode = mix(float(0.97), float(0.9), wear());
 

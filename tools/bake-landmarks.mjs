@@ -22,6 +22,9 @@ function simplify({ points, colours }, step) {
   for (let i = 0; i < remap.length; i += 3) {
     const a = remap[i], b = remap[i + 1], c = remap[i + 2];
     if (a === b || b === c || c === a) continue;
+    // (nor three points in one line of the grid: a face without an area, never seen)
+    const u = [0, 1, 2].map((k) => grid[b * 3 + k] - grid[a * 3 + k]), v = [0, 1, 2].map((k) => grid[c * 3 + k] - grid[a * 3 + k]);
+    if (u[1] * v[2] === u[2] * v[1] && u[2] * v[0] === u[0] * v[2] && u[0] * v[1] === u[1] * v[0]) continue;
     const key = [a, b, c].sort((x, y) => x - y).join('/');
     if (seen.has(key)) continue;
     seen.add(key);

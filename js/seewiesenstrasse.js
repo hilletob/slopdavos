@@ -23,7 +23,7 @@ export { VIEWS } from './seewiesenstrasse-data.js';
 // storeys drawn as one piece, the plinth one quad where the ground runs straight, the trim's boxes only with the faces
 // that are seen.
 
-const QUARTER = houseGroup(D, { name: 'Seewiesenstrasse', nodeTrim: true });
+const QUARTER = houseGroup(D, { name: 'Seewiesenstrasse', nodeTrim: true, hand: { elsewhere() {} } });
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

@@ -21,8 +21,12 @@ import { polygons, bbox as ringBox } from './osm-geometry.mjs';
 import { lv95ToWgs84 } from '../js/swiss-projection.js';
 import { buildLine, routePoint } from '../js/rhb-route.js';
 import { findUnderpasses, approachFrom, findRailOverpasses, overpassFrame, RAIL_OVERPASS } from './underpass.mjs';
-import { STREET_KINDS, streetWidth } from './road-widths.mjs';
-import { detectStreetWalls, WALLS } from './street-walls.mjs';
+import { STREET_KINDS, isBedded, isForestRoad, streetWidth } from './road-widths.mjs';
+import { detectStreetWalls, segIndex, WALLS } from './street-walls.mjs';
+import { SKI_PISTES } from '../js/ski-pistes-data.js';
+import { schlittelCourse } from '../js/missions-data-fondue.js';
+import { flowCourse } from '../js/missions-data-bike.js';
+import { hornLine } from '../js/missions-data-rinerhorn.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.argv[2] || path.join(DIR, '..', 'data', 'davos-terrain.bin');
@@ -588,7 +592,6 @@ const BED_SEGS = new Map();
 {
   const STEP = 2, SIGMA = 6, BANK = 1.5, EASE = 4, MAX_MOVE = 8, MAX_CONFLICT = 2.5, CONFLICT = 1.5, MAX_BUILDING = 2.5, MAX_BUILDING_CUT = 3;
   const ROUNDS = 16, MAX_GIVE = 3, MAX_ROAD_FILL = 4;
-  const KINDS = STREET_KINDS;
   const isOn = (v) => !!v && v !== 'no';
   const groundAt = (x, z) => { const { E, N } = worldToLv95(x, z); return heightAt(E, N); };
   const n = cols * rows;
@@ -638,9 +641,13 @@ const BED_SEGS = new Map();
     };
     for (const e of osm.elements) {
       const t = e.tags || {};
-      if (e.type !== 'way' || !e.geometry || !KINDS.test(t.highway || '') || t.area === 'yes') continue;
+      if (e.type !== 'way' || !e.geometry || !isBedded(t) || t.area === 'yes') continue;
       if (isOn(t.bridge) || (isOn(t.tunnel) && t.tunnel !== 'building_passage') || t.covered === 'yes' || (parseFloat(t.layer) || 0) < 0) continue;
       const base = t.highway.replace(/_link$/, '');
+      // (a forest road's bed is the fine level's alone: on a hillside the 8 m nodes laid level for it took the slope beside
+      // it metres off the survey)
+      const forest = isForestRoad(t);
+      if (forest && round < ROUNDS - 1) continue;
       const width = streetWidth(t, base);
       const half = width / 2, rank = rankOf(base);
       const pts = e.geometry.map((p) => lonLatToWorld(p.lon, p.lat)), S = [];
@@ -663,7 +670,7 @@ const BED_SEGS = new Map();
       }
       // After the first round, the ground the street actually got, so that the profile gives way where a node is held
       for (let k = 0; k < S.length; k++) {
-        const got = round ? laid(S[k].x, S[k].z) : NaN;
+        const got = round && !forest ? laid(S[k].x, S[k].z) : NaN;
         // (but not under a rail bridge: the street keeps its surveyed level beneath the deck, eased into)
         const w = underRailWeight(S[k].x, S[k].z, e.id);
         S[k].h = Number.isFinite(got) && w < 1 ? Math.max(model[k] - MAX_GIVE, Math.min(model[k] + MAX_GIVE, got)) * (1 - w) + model[k] * w : model[k];
@@ -687,9 +694,10 @@ const BED_SEGS = new Map();
         for (let k = 1; k < S.length; k++) {
           const c = Math.floor(((S[k - 1].z + S[k].z) / 2 - minZ) / cell) * cols + Math.floor(((S[k - 1].x + S[k].x) / 2 - minX) / cell);
           if (!BED_SEGS.has(c)) BED_SEGS.set(c, []);
-          BED_SEGS.get(c).push([S[k - 1].x, S[k - 1].z, S[k].x, S[k].z, prof[k - 1], prof[k], half, e.id]);
+          BED_SEGS.get(c).push([S[k - 1].x, S[k - 1].z, S[k].x, S[k].z, prof[k - 1], prof[k], half, e.id, forest]);
         }
       }
+      if (forest) continue;
       // Nodes of the triangles under the carriageway (the strip's points every metre, triangulated as terrain-grid.js)
       const core = new Set();
       const mark = (x, z) => {
@@ -923,6 +931,7 @@ function fineLevel() {
   const CONFLICT_NEAREST = process.env.TERRAIN_FINE_CONFLICT !== 'keep';
   const RAILS = process.env.TERRAIN_FINE_RAILS !== '0', CORNERS = process.env.TERRAIN_FINE_CORNERS !== '0';
   const PAYS = +(process.env.TERRAIN_FINE_PAYS || 0.2), SIDE = +(process.env.TERRAIN_FINE_SIDE || 12), FADE = 4, FALL = +(process.env.TERRAIN_FINE_FALL || 0.04), FILL_REACH = 14, QUANTUM = 0.03, CHUNK_LINE = 64;
+  const FOREST_BED = +(process.env.TERRAIN_FOREST_BED || 1.2), FOREST_BANK = +(process.env.TERRAIN_FOREST_BANK || 2), FOREST_HOUSE = 10, FOREST_RAIL = 11;
   const n = cols * rows;
   const Q = new Float64Array(n);
   for (let k = 0; k < n; k++) Q[k] = FRAME.H0 + Math.round((H[k] - FRAME.H0) / scale) * scale;
@@ -1012,8 +1021,23 @@ function fineLevel() {
       }
     }
   }
-  if (STREETS) for (const c of BED_SEGS.keys()) {
+  // (no forest road's cell with a house in it)
+  const noForest = new Uint8Array(n);
+  const bar = (i0, i1, j0, j1) => { for (let j = Math.max(0, j0); j <= Math.min(rows - 2, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(cols - 2, i1); i++) noForest[j * cols + i] = 1; };
+  for (const { b } of rings) bar(Math.floor((b.x0 - minX) / cell), Math.floor((b.x1 - minX) / cell), Math.floor((b.z0 - minZ) / cell), Math.floor((b.z1 - minZ) / cell));
+  if (STREETS) for (const [c, list] of BED_SEGS) {
     const ci = c % cols, cj = (c - ci) / cols;
+    if (list.every((sg) => sg[8])) {
+      // (a forest road: the cells its bed and the banks beside it reach into)
+      for (const [ax, az, bx, bz, , , half] of list) {
+        const r = half + FOREST_BED + FOREST_BANK;
+        for (let j = Math.floor((Math.min(az, bz) - r - minZ) / cell); j <= Math.floor((Math.max(az, bz) + r - minZ) / cell); j++) for (let i = Math.floor((Math.min(ax, bx) - r - minX) / cell); i <= Math.floor((Math.max(ax, bx) + r - minX) / cell); i++) {
+          const k = j * cols + i;
+          if (i >= 0 && j >= 0 && i < cols - 1 && j < rows - 1 && !kept[k] && !byRail[k] && !noForest[k]) candidate[k] = 1;
+        }
+      }
+      continue;
+    }
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       const i = ci + di, j = cj + dj, k = j * cols + i;
       if (i >= 0 && j >= 0 && i < cols - 1 && j < rows - 1 && !kept[k]) candidate[k] = 1;
@@ -1044,7 +1068,36 @@ function fineLevel() {
   // it. A vertex must lie clearly on one side of a wall's chord (a chord passing within centimetres of one slides a
   // little along its cell's edge) and on the same side in every cell of that wall. TERRAIN_WALLS=0: none.
   const WALLS_ON = process.env.TERRAIN_WALLS !== '0', WALL_PUSH = 2, WALL_NEAR = 5, WALL_FADE = 10, WALL_RING = 2, WALL_VERGE = 3, WALL_HOUSE = 8, WALL_LEVEL = process.env.TERRAIN_WALL_LEVEL !== '0', WALL_FOOT = 4, WALL_FOOT_MIN = 1.5, WALL_VERGE_TOP = 8, WALL_TOP_OFF = 7, WALL_HOUSE_GAP = 3, WALL_HOUSE_TOP = 3, WALL_HOUSE_CELLS = process.env.TERRAIN_WALL_HOUSE_CELLS === '1';
-  const found = WALLS_ON ? detectStreetWalls({ osm, model, inHouse, inWater, debugAt: DEBUG_AT, openAt: underRailBridge }) : [];
+  // (the ski runs, the sled runs with their shortcuts and the flow trail: no forest road's wall stands across them. And
+  // `acrossRun`: a road that crosses a ski run has no bed there, one the run follows has; nor has any on the Schatzalp's
+  // sled run with its shortcuts, whose ride is tuned to its ground)
+  const runs = segIndex(), sledRun = segIndex(), pistes = new Map(), PC = 64;
+  const line = (p, r, to) => { for (let i = 0; i + 3 < p.length; i += 2) to({ x: p[i], z: p[i + 1] }, { x: p[i + 2], z: p[i + 3] }, r); };
+  const toRuns = (a, b, r) => runs.add(a, b, r), toSled = (a, b, r) => { runs.add(a, b, r); sledRun.add(a, b, r); };
+  const toPistes = (a, b, r) => {
+    runs.add(a, b, r);
+    const R0 = r + 4, L = Math.hypot(b.x - a.x, b.z - a.z) || 1, seg = [a.x, a.z, b.x - a.x, b.z - a.z, r, L];
+    for (let i = Math.floor((Math.min(a.x, b.x) - R0) / PC); i <= Math.floor((Math.max(a.x, b.x) + R0) / PC); i++) for (let j = Math.floor((Math.min(a.z, b.z) - R0) / PC); j <= Math.floor((Math.max(a.z, b.z) + R0) / PC); j++) {
+      const k = i * 65536 + j;
+      if (!pistes.has(k)) pistes.set(k, []);
+      pistes.get(k).push(seg);
+    }
+  };
+  for (const r of SKI_PISTES.runs) line(r.pts, (r.w || 20) / 2 + 3, toPistes);
+  for (const c of [schlittelCourse(), flowCourse(), hornLine()]) { line(c.pts, 8, c.lanes ? toSled : toRuns); for (const l of c.lanes || []) line([l.ax, l.az, l.bx, l.bz], 6, toSled); }
+  const ALONG = Math.cos((40 * Math.PI) / 180);
+  const offRuns = (x, z, ux, uz) => {
+    if (sledRun.near(x, z)) return 0;
+    let free = sledRun.near(x, z, -1, 3) ? 0.5 : 1;
+    for (const [ax, az, dx, dz, r, L] of pistes.get(Math.floor(x / PC) * 65536 + Math.floor(z / PC)) || []) {
+      if (Math.abs(dx * ux + dz * uz) / L > ALONG) continue;
+      const f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), over = Math.hypot(ax + f * dx - x, az + f * dz - z) - r;
+      if (over < 4) free = Math.min(free, Math.max(0, over / 4));
+    }
+    return free;
+  };
+  const DOWNHILL = (x, z) => runs.near(x, z);
+  const found = WALLS_ON ? detectStreetWalls({ osm, model, inHouse, inWater, debugAt: DEBUG_AT, openAt: underRailBridge, downhill: DOWNHILL }) : [];
   // (but none the 2 m model shows round a rail bridge's abutments, whose own walls follow: the embankment's slope there,
   // read as a step, would stand a second wall beside them, a fin over the street — the found walls end at their reach)
   const byAbutments = (x, z) => RAIL_OVERPASSES.some((o) => {
@@ -1239,7 +1292,8 @@ function fineLevel() {
       });
       // the runs of usable cells, each a wall of its own (a cell's sides checked against the wall's cells so far)
       let run = [], runSide = new Map();
-      const kind = w.concrete ? 0 : w.kind === 'cut' && height(w) >= 4 && !visits.some((v) => v.k >= 0 && nearHouse[v.k]) ? 2 : height(w) < 2.5 ? 1 : 0;
+      // (a forest road's: rubble stone, and the rock itself where it is cut in deep)
+      const kind = w.concrete ? 0 : w.forest ? (w.kind === 'cut' && height(w) >= 3 ? 2 : 1) : w.kind === 'cut' && height(w) >= 4 && !visits.some((v) => v.k >= 0 && nearHouse[v.k]) ? 2 : height(w) < 2.5 ? 1 : 0;
       const flush = () => {
         if (run.length >= 2 || (run.length === 1 && Math.hypot(run[0].b.x - run[0].a.x, run[0].b.z - run[0].a.z) >= 6)) {
           const id = chains.length;
@@ -1304,13 +1358,33 @@ function fineLevel() {
     }
     return best;
   };
+  // (the nearest forest road within its bank's reach: { over (m beyond its edge), bed })
+  const forestBed = (x, z) => {
+    const ci = Math.floor((x - minX) / cell), cj = Math.floor((z - minZ) / cell);
+    let best = null;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) for (const [ax, az, bx, bz, ha, hb, half, , forest] of BED_SEGS.get((cj + dj) * cols + ci + di) || []) {
+      if (!forest) continue;
+      const dx = bx - ax, dz = bz - az, f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1e-9)));
+      const over = Math.hypot(ax + f * dx - x, az + f * dz - z) - half;
+      if (over <= FOREST_BED + FOREST_BANK && (!best || over < best.over)) best = { over, bed: ha + (hb - ha) * f, ux: dx / (Math.hypot(dx, dz) || 1), uz: dz / (Math.hypot(dx, dz) || 1) };
+    }
+    return best;
+  };
+  // (0 within FOREST_HOUSE m of a house, 1 from twice that on)
+  const freeOfHouses = (x, z) => {
+    for (const r of [FOREST_HOUSE / 3, (FOREST_HOUSE * 2) / 3, FOREST_HOUSE, FOREST_HOUSE * 1.33, FOREST_HOUSE * 1.67, FOREST_HOUSE * 2]) for (let q = 0; q < 12; q++) {
+      if (inHouse(x + Math.cos((q * Math.PI) / 6) * r, z + Math.sin((q * Math.PI) / 6) * r)) return Math.max(0, (r - FOREST_HOUSE) / FOREST_HOUSE);
+    }
+    return 1;
+  };
   const nearestBed = (x, z) => {
     const ci = Math.floor((x - minX) / cell), cj = Math.floor((z - minZ) / cell);
     let best = null;
     const under = [];
     for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
       for (const sg of BED_SEGS.get((cj + dj) * cols + ci + di) || []) {
-        const [ax, az, bx, bz, ha, hb, half, id] = sg, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+        const [ax, az, bx, bz, ha, hb, half, id, forest] = sg, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+        if (forest) continue;
         const f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
         const fx = ax + f * dx, fz = az + f * dz, d = Math.hypot(fx - x, fz - z), bed = ha + (hb - ha) * f;
         if (d <= half + 1) under.push([bed, id]);
@@ -1340,6 +1414,15 @@ function fineLevel() {
         const detail = model(x, z) - surf(MODEL, x, z);
         if (Number.isFinite(detail) && nearHouse[k]) v.target = coarse + detail;
         const s = nearestBed(x, z);
+        // A forest road: its bed, FOREST_BED m beyond its edges (the triangles under the carriageway reach that far), and
+        // over FOREST_BANK m the bank to the ground as surveyed. The streets it meets are laid over it below.
+        // (within FOREST_HOUSE m of a house the ground it was built on, eased into; the same by the railway)
+        const lane = nearHouse[k] || !Number.isFinite(detail) ? null : forestBed(x, z);
+        if (lane) {
+          const w = Math.max(0, Math.min(1, 1 - (lane.over - FOREST_BED) / FOREST_BANK)), rail = nearSeg(TRACK_SEGS, x, z), free = freeOfHouses(x, z) * offRuns(x, z, lane.ux, lane.uz) * (rail ? Math.max(0, Math.min(1, (rail.d - FOREST_RAIL) / 4)) : 1);
+          v.target = coarse + (detail + (lane.bed - coarse - detail) * w) * free;
+          if (w * free === 1) v.street = true;
+        }
         // The street's level there: its bed (the smoothed profile the rounds above wanted, which the 8 m nodes held by
         // a house, a hairpin or their limit could not take), at most BED_OFF m off the 8 m surface; where carriageways
         // at different levels overlap, the 8 m surface

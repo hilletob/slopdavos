@@ -9,7 +9,7 @@ const heights = new Float32Array(cols * rows);
 for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) heights[j * cols + i] = 200 - i * cell * 0.5 - 6 * Math.exp(-((i - 20) ** 2 + (j - 20) ** 2) / 30);
 const grid = { cols, rows, cell, minX: 0, minZ: 0, maxX: (cols - 1) * cell, maxZ: (rows - 1) * cell, heights };
 const way = (kind, pts, more = {}) => ({ id: kind, kind, pts, width: 1.2, bridge: false, tunnel: false, ...more });
-const path = way('path', [100, 40, 104, 120, 96, 200, 120, 260]); // along the slope, across its fall
+const path = way('footway', [100, 40, 104, 120, 96, 200, 120, 260]); // along the slope, across its fall
 const spur = way('track', [140, 118, 104, 120], { width: 2.6 }); // down the slope, ending on the path
 const roads = [path, spur, way('residential', [10, 10, 300, 10], { width: 6 }), way('footway', [10, 20, 300, 20], { bridge: true }), way('footway', [10, 30, 300, 30], { sidewalkWay: 1 })];
 
@@ -35,6 +35,25 @@ test('a bench lies level across, on the highest ground under it', () => {
     const x = P.x[m - 1] + (P.x[m] - P.x[m - 1]) * f, z = P.z[m - 1] + (P.z[m] - P.z[m - 1]) * f;
     assert.ok(gridHeight(grid, x, z) <= P.h[m - 1] + (P.h[m] - P.h[m - 1]) * f + 0.045);
     assert.ok(P.s[m] - P.s[m - 1] <= 8.01);
+  }
+});
+
+test('a hiking path is trodden into the slope: it leans with it, its uphill edge on the ground, a hand of fill below', () => {
+  const trail = way('path', [100, 40, 104, 120, 96, 200, 120, 260], { width: 1.1 }), B = createBenches([trail], grid), P = B.profile(trail);
+  for (let m = 1; m + 1 < P.n; m++) for (const s of [1, -1]) {
+    const over = P.h[m] + s * P.lean[m] * P.half - gridHeight(grid, P.x[m] + s * P.nx[m] * P.half, P.z[m] + s * P.nz[m] * P.half);
+    assert.ok(over > -0.08 && over < 0.26, `sample ${m}: ${over} over the ground`);
+  }
+  // whoever walks at its edge stands on it, not on the level of its middle
+  const [west, mid, east] = [101.6, 102, 102.4].map((x) => B.heightAt(x, 80));
+  assert.ok(west > mid + 0.1 && mid > east + 0.1, `${west} ${mid} ${east}`);
+});
+
+test('a forest track takes the cross fall its bed leaves with a small fill, not as a wall on its downhill side', () => {
+  const road = way('track', [100, 40, 104, 120, 96, 200, 120, 260], { width: 2.8 }), B = createBenches([road], grid), P = B.profile(road);
+  for (let m = 1; m + 1 < P.n; m++) for (const s of [1, -1]) {
+    const over = P.h[m] + s * P.lean[m] * P.half - gridHeight(grid, P.x[m] + s * P.nx[m] * P.half, P.z[m] + s * P.nz[m] * P.half);
+    assert.ok(over > -0.12 && over < 0.45, `sample ${m}: ${over} over the ground`);
   }
 });
 

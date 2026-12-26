@@ -57,7 +57,7 @@ const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(
 export const SPLIT_PLACES = {
   summit: { x: -4720, z: 708, ele: 2650 },
   hut: { x: -4685, z: 955 }, // the Chörbschhornhütte
-  strelapass: { x: -2565, z: -1875 }, // the restaurant on the pass
+  strelapass: { x: -2567.5, z: -1870.8 }, // the terrace of the restaurant on the pass
   hauptertaelli: { x: -4004, z: -497 },
   stafelalp: { x: -3350, z: 2997 }, // the Berghaus Stafelalp
   start: { x: -2575, z: -1905 }

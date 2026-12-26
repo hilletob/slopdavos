@@ -1896,14 +1896,13 @@ export const HOUSES = [
     ]
   },
   {
-    // The Restaurant Weissfluhgipfel (Weissfluh 5) of 1946–60 (one storey in the register; today the restaurant Der
-    // Gipfel, whose sign js/shops.js hangs on it) under two flat roofs stepping down the ridge (ridge 1275.7; batches 5
-    // and 3 of 11/1733/1049, 330 m²). No photograph was searched (the web search tool of this round was not there;
-    // Mapillary has no views here): grey rendered walls with two rows of windows to the valley and a dark eaves slab are
-    // guessed.
+    // The Restaurant Weissfluhgipfel (Weissfluh 5) of 1946–60 (one storey in the register; today Der Gipfel) under two flat roofs
+    // (batches 5 and 3 of 11/1733/1049, 330 m²): the glazed gallery with its red frames on the two sides over the valley, the small
+    // terrace (js/bergbeizen.js, after two pictures of the gallery and the aerial picture); the grey walls behind are guessed.
     id: 'w326999830', name: 'the restaurant Der Gipfel',
     exclude: [{ x: -2751, z: -4239.8, r: 3 }, { x: -2751.7, z: -4232.8, r: 3 }],
-    floor: 1263.92, storey: 2.87, base: 1262.87, colour: C.stoneGrey, shutters: SHUTTERS.dark, bay: 1.6, plinth: 0.35,
+    floor: 1263.92, storey: 2.87, base: 1262.87, colour: C.stoneGrey, shutters: SHUTTERS.dark, bay: 1.6, plinth: 0.35, hand: 'gipfel', extra: true,
+    bare: [[[-2762.46, -4238.29], [-2751.49, -4225.65]], [[-2751.49, -4225.65], [-2741.21, -4234.56]], [[-2762.81, -4243.59], [-2760.56, -4241]]],
     winUpTo: 1269.66,
     parts: [
       { ring: [[-2756.28, -4249.26], [-2762.81, -4243.59], [-2760.56, -4241], [-2761.61, -4240.08], [-2751.75, -4228.72], [-2743.45, -4235.92], [-2741.91, -4234.14], [-2739.23, -4236.47], [-2747.24, -4245.71], [-2746.59, -4246.27], [-2750.5, -4250.78], [-2754.55, -4247.27]], top: 1275.72 },
@@ -1911,10 +1910,40 @@ export const HOUSES = [
     ],
     roofs: [],
     outline: [[-2756.28, -4249.26], [-2762.81, -4243.59], [-2760.56, -4241], [-2761.61, -4240.08], [-2761.09, -4239.48], [-2762.46, -4238.29], [-2751.49, -4225.65], [-2741.21, -4234.56], [-2741.31, -4234.67], [-2739.23, -4236.47], [-2747.24, -4245.71], [-2746.59, -4246.27], [-2750.5, -4250.78], [-2754.55, -4247.27]],
-    cornice: { out: 0.4, thick: 0.35, colour: [0.2, 0.2, 0.21] },
-    doors: [
-      { on: [[-2751.49, -4225.65], [-2741.21, -4234.56]], s: 6.8, w: 1.1, colour: [0.22, 0.11, 0.05] }
-    ]
+    cornice: { out: 0.4, thick: 0.35, colour: [0.2, 0.2, 0.21] }
+  },
+  {
+    // The Berghaus Strelapass at Strelapassweg 14 on the pass: a gabled house at its west end, a long low roof, a gable over
+    // the east end (batches 0, 3 and 4 of 11/1733/1027 for the outlines; the heights off the surface model, 1.3 m and more
+    // under the survey's bodies), the terrace on posts along all of it (js/bergbeizen.js, after a picture from below).
+    id: 'w25771453', name: 'the Berghaus Strelapass',
+    exclude: [{ x: -2557.9, z: -1876.3, r: 3 }, { x: -2548.4, z: -1873.4, r: 3 }, { x: -2573.1, z: -1874.3, r: 3 }, { x: -2560.1, z: -1868.6, r: 3 }],
+    floor: 790.6, storey: 2.75, base: 789, colour: C.white, shutters: SHUTTERS.none, bay: 1, plinth: 0.35, hand: 'strelapass', extra: true,
+    timber: { from: 790.9, colour: [0.13, 0.085, 0.055] },
+    bare: [[[-2577.2, -1868.7], [-2568.4, -1869]], [[-2568.4, -1872], [-2553.4, -1872]], [[-2553.4, -1869.6], [-2542.7, -1869.8]], [[-2542.7, -1869.8], [-2542.8, -1880.6]]],
+    parts: [
+      { ring: [[-2577.6, -1879.4], [-2568.6, -1879.7], [-2568.4, -1869], [-2577.2, -1868.7]], roof: 0 },
+      { ring: [[-2568.6, -1879.7], [-2553.6, -1880.2], [-2553.4, -1872], [-2568.4, -1872]], roof: 1 },
+      { ring: [[-2553.6, -1880.2], [-2542.8, -1880.6], [-2542.7, -1869.8], [-2553.4, -1869.6]], roof: 2 }
+    ],
+    roofs: [{
+      skin: 'roof',
+      tris: [
+        [-2578.2, 793.25, -1879.9, -2577.8, 793.25, -1867.9, -2573, 795, -1868], [-2578.2, 793.25, -1879.9, -2573, 795, -1868, -2573.4, 795, -1880],
+        [-2573.4, 795, -1880, -2573, 795, -1868, -2568, 793.3, -1868.1], [-2573.4, 795, -1880, -2568, 793.3, -1868.1, -2568.2, 793.3, -1880.2]
+      ]
+    }, {
+      skin: 'roof',
+      tris: [[-2569, 794.95, -1880.2, -2568.8, 793.35, -1869.7, -2553.2, 793.35, -1869.7], [-2569, 794.95, -1880.2, -2553.2, 793.35, -1869.7, -2553.4, 794.95, -1880.7]]
+    }, {
+      skin: 'roof',
+      tris: [
+        [-2554.4, 793.6, -1880.7, -2554.2, 793.6, -1868.9, -2550.6, 795.05, -1868.9], [-2554.4, 793.6, -1880.7, -2550.6, 795.05, -1868.9, -2550.8, 795.05, -1880.8],
+        [-2550.8, 795.05, -1880.8, -2550.6, 795.05, -1868.9, -2542.1, 794.65, -1869.1], [-2550.8, 795.05, -1880.8, -2542.1, 794.65, -1869.1, -2542.3, 794.65, -1881.1]
+      ]
+    }],
+    outline: [[-2577.6, -1879.4], [-2542.8, -1880.6], [-2542.7, -1869.8], [-2553.4, -1869.6], [-2553.4, -1872], [-2568.4, -1872], [-2568.4, -1869], [-2577.2, -1868.7]],
+    chimneys: [[-2564.6, -1876.2, 795.9], [-2559.8, -1878.4, 795.7]]
   },
   {
     // A flat-roofed hut west of the Hauptertäli lift's valley station with no entry in the register (ridge 898.3; batch 0

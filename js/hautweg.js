@@ -1,3 +1,4 @@
+import { beizColliders, beizHand } from './bergbeizen.js';
 import * as D from './hautweg-data.js';
 import { houseGroup } from './house-group.js';
 
@@ -22,7 +23,7 @@ export { VIEWS } from './hautweg-data.js';
 // stations among the round's buildings stay streamed (js/bergbahnen.js draws the ropes into them): the Gipfelbahn's top
 // station on the Weissfluhgipfel, the Parsennhüttenbahn's at Totalpweg 19 and the Totalp lift's hut at Totalpweg 19.1.
 
-const QUARTER = houseGroup(D, { name: 'Hautweg' });
+const QUARTER = houseGroup(D, { hand: beizHand('gipfel', 'strelapass'), barriers: () => beizColliders('gipfel', 'strelapass'), name: 'Hautweg' });
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

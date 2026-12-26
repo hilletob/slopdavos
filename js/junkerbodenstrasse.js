@@ -1,3 +1,4 @@
+import { beizColliders, beizHand } from './bergbeizen.js';
 import * as D from './junkerbodenstrasse-data.js';
 import { houseGroup } from './house-group.js';
 
@@ -27,7 +28,7 @@ export { VIEWS } from './junkerbodenstrasse-data.js';
 // (the buildings the survey has at the ground without walls: their batches out, no walls on their footprints, nothing drawn:
 // a slab south-west of the Matteliweg)
 
-const QUARTER = houseGroup(D, { name: 'Junkerbodenstrasse' });
+const QUARTER = houseGroup(D, { hand: beizHand('hubel'), barriers: () => beizColliders('hubel'), name: 'Junkerbodenstrasse' });
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

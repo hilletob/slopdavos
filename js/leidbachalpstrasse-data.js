@@ -1473,16 +1473,13 @@ export const HOUSES = [
     chimneys: [[-2189.87, 5901.76, 381.14]]
   },
   {
-    // The Bergrestaurant Jatzmeder by the Rinerhorn's top station (no address in the register; OpenStreetMap's w116881147)
-    // under its long roofs of a gentle pitch (ridges 504.8 and 503.3; batches 0 and 2 of 11/1736/957, 954 m²). Web
-    // photographs of the restaurant (fairly sure: the long low building on the Jatzmeder, the station's ropes beside it, a
-    // sun terrace along its valley side) show brown timber walls (a foot of brown render under larch boards here), a
-    // shallow grey roof and a long terrace with a timber parapet: built after them, the terrace as a balcony on the valley
-    // side at the storey of the uphill door.
+    // The Bergrestaurant Jatzmeder by the Rinerhorn's top station: a long house of dark boards under one low saddle roof, the glazed
+    // gable to its terrace, a gallery along its west side (js/bergbeizen.js, after pictures from the air and the terrace).
     id: 'w116881147', name: 'the Bergrestaurant Jatzmeder',
     exclude: [{ x: -1881.6, z: 5686.5, r: 3 }, { x: -1870.2, z: 5707, r: 3 }],
-    floor: 490.14, storey: 3.02, base: 489.09, colour: C.larch, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35,
-    timber: { from: 493.16, colour: C.larch },
+    floor: 490.14, storey: 3.02, base: 489.09, colour: C.larch, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35, hand: 'jatzmeder', extra: true,
+    bare: [[[-1860.92, 5730.88], [-1878.83, 5729.27]], [[-1878.83, 5729.27], [-1876.29, 5698.59]], [[-1857.9, 5694.5], [-1860.92, 5730.88]]],
+    timber: { from: 494.5, colour: [0.13, 0.085, 0.055] },
     parts: [
       { ring: [[-1883.1, 5693.88], [-1889.94, 5689.15], [-1882.14, 5677.88], [-1875.48, 5682.48]], roof: 0 },
       { ring: [[-1871.08, 5685.68], [-1869.35, 5682.66], [-1860.74, 5688.47], [-1862.65, 5691.24], [-1857.9, 5694.5], [-1860.92, 5730.88], [-1878.83, 5729.27], [-1876.29, 5698.59], [-1883.1, 5693.87], [-1875.45, 5682.44]], roof: 1 }
@@ -1555,32 +1552,16 @@ export const HOUSES = [
         [-1876.38, 502.68, 5699.74, -1877.33, 502.51, 5699.08, -1879.9, 502.51, 5730.05]
       ]
     }],
-    steps: [
-      [-1878.83, 491.49, 5729.27, -1866.55, 491.49, 5732.09, -1878.83, 502.68, 5729.27],
-      [-1866.55, 491.49, 5732.09, -1866.55, 503.84, 5732.09, -1878.83, 502.68, 5729.27],
-      [-1878.83, 502.68, 5729.27, -1866.55, 503.84, 5732.09, -1866.55, 504.82, 5732.09],
-      [-1866.55, 504.82, 5732.09, -1866.55, 503.84, 5732.09, -1866.47, 504.84, 5732.07],
-      [-1866.47, 504.84, 5732.07, -1866.55, 503.84, 5732.09, -1860.92, 503.41, 5730.88],
-      [-1866.55, 503.84, 5732.09, -1866.55, 491.49, 5732.09, -1860.92, 503.41, 5730.88],
-      [-1866.55, 491.49, 5732.09, -1860.92, 491.49, 5730.88, -1860.92, 503.41, 5730.88]
-    ],
-    outline: [[-1875.45, 5682.44], [-1875.48, 5682.48], [-1882.14, 5677.88], [-1889.94, 5689.15], [-1876.29, 5698.59], [-1878.83, 5729.27], [-1860.92, 5730.88], [-1857.9, 5694.5], [-1862.65, 5691.24], [-1860.74, 5688.47], [-1869.35, 5682.66], [-1871.08, 5685.68]],
-    balconies: [
-      { on: [[-1882.14, 5677.88], [-1889.94, 5689.15]], s0: 0.5, s1: 13, floors: [496.18], depth: 2.4, rail: 'timber' },
-      { on: [[-1876.29, 5698.59], [-1878.83, 5729.27]], s0: 0.5, s1: 30.25, floors: [496.18], depth: 2.4, rail: 'timber' }
-    ],
-    doors: [
-      { on: [[-1860.92, 5730.88], [-1857.9, 5694.5]], s: 18.25, w: 1.1, colour: [0.22, 0.11, 0.05] }
-    ]
+    outline: [[-1875.45, 5682.44], [-1875.48, 5682.48], [-1882.14, 5677.88], [-1889.94, 5689.15], [-1876.29, 5698.59], [-1878.83, 5729.27], [-1860.92, 5730.88], [-1857.9, 5694.5], [-1862.65, 5691.24], [-1860.74, 5688.47], [-1869.35, 5682.66], [-1871.08, 5685.68]]
   },
   {
-    // A house of 1969 at Rinerhornstrasse 20a by the Rinerhorn's top station under a saddle roof (ridge 502.9; batch 0 of
-    // 11/1736/956, 52 m²). No photograph shows it (Mapillary has no views here; no web search for an unnamed building):
-    // white render under larch boards and brown shutters are guessed.
-    id: 'w116881174', name: 'the house at Rinerhornstrasse 20a',
+    // The Wunder-Bar of 1969 beside the Jatzmeder under a saddle roof (ridge 502.9; batch 0 of 11/1736/956, 52 m²): boards, a
+    // counter open to its small terrace (js/bergbeizen.js, after a picture).
+    id: 'w116881174', name: 'the Wunder-Bar (Rinerhornstrasse 20a)',
     exclude: [{ x: -1852.1, z: 5742.1, r: 3 }],
-    floor: 495.93, storey: 2.76, base: 494.88, colour: C.white, shutters: SHUTTERS.brown, bay: 1, plinth: 0.35,
-    timber: { from: 498.69, colour: C.larch },
+    floor: 495.93, storey: 2.76, base: 494.88, colour: C.white, shutters: SHUTTERS.brown, bay: 1, plinth: 0, hand: 'wunderbar', extra: true,
+    bare: [[[-1854.95, 5747.15], [-1849.9, 5747.41]], [[-1849.9, 5747.41], [-1849.36, 5737.1]], [[-1849.36, 5737.1], [-1854.4, 5736.83]], [[-1854.4, 5736.83], [-1854.95, 5747.15]]],
+    timber: { from: 494, colour: [0.2, 0.108, 0.055] },
     parts: [
       { ring: [[-1854.95, 5747.15], [-1849.9, 5747.41], [-1849.36, 5737.1], [-1854.4, 5736.83]], roof: 0 }
     ],
@@ -1615,9 +1596,6 @@ export const HOUSES = [
       ]
     }],
     outline: [[-1854.95, 5747.15], [-1849.9, 5747.41], [-1849.36, 5737.1], [-1854.4, 5736.83]],
-    doors: [
-      { on: [[-1854.4, 5736.83], [-1854.95, 5747.15]], s: 5.17, w: 1.1, colour: [0.22, 0.11, 0.05] }
-    ],
     chimneys: [[-1853.14, 5740.77, 503.82]]
   },
   {

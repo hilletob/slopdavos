@@ -1,3 +1,4 @@
+import { beizColliders, beizHand } from './bergbeizen.js';
 import * as D from './leidbachalpstrasse-data.js';
 import { houseGroup } from './house-group.js';
 
@@ -21,7 +22,7 @@ export { VIEWS } from './leidbachalpstrasse-data.js';
 // (the top station of the Rinerhorn gondola and the valley station of the Nüllisch drag lifts at Rieberalpstrasse 16 are
 // left to the streamed tiles: js/bergbahnen.js measured the ropes' exits against those volumes)
 
-const QUARTER = houseGroup(D, { name: 'Leidbachalpstrasse' });
+const QUARTER = houseGroup(D, { hand: beizHand('jatzmeder', 'wunderbar'), barriers: () => beizColliders('jatzmeder', 'wunderbar'), name: 'Leidbachalpstrasse' });
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

@@ -33,6 +33,8 @@ import { inFlatRing as inRing } from './ring.js';
 
 const SAG = { cable_car: 0.035, gondola: 0.022, mixed_lift: 0.022, chair_lift: 0.02, 't-bar': 0.012, drag_lift: 0.012, platter: 0.012 };
 const GAUGE = { cable_car: 10, gondola: 5.6, mixed_lift: 5.6, chair_lift: 5, 't-bar': 2.6, drag_lift: 2.6, platter: 2.6 }; // rope spacing
+// (the Güggelbahn has a single cabin on one pair of ropes: no spacing; it stops at the landing before its station, js/gueggel.js)
+const GUEGGEL = 'w31065221', gaugeOf = (r) => (r.id === GUEGGEL ? 0 : GAUGE[r.kind] || 4);
 
 // --- Funiculars -------------------------------------------------------------------------------------------------------------
 // The passing loop: half-way up, the two cars swing apart (±1.7 m from the centre line over ~60 m)
@@ -395,6 +397,8 @@ export const BUENDA_WHEEL = { x: 1120.98, z: -1354.92, ground: -2.01, y: 1.1 };
 // A ropeway's supports as built: the towers where the aerial picture has them (js/lift-towers-data.js), the Bünda T-bar's valley end replaced
 // (the Jakobshornbahn's valley end 0.8 m higher than mapped: its cabins' floors passed half a metre under the sill of the red mouth)
 function ropeSupports(r) {
+  // (the Güggelbahn's rope ends before its valley station's north wall, its cabin at the landing's level: js/gueggel.js)
+  if (r.id === GUEGGEL) return r.supports.map((s, i) => (i ? s : { ...s, x: 1595.2, z: 2826.2, ground: 911.6, y: 920.2 }));
   if (r.name === 'Jakobshornbahn Sektion 1') return r.supports.map((s, i) => (i ? s : { ...s, y: s.y + 0.8 }));
   const S = r.id === BUENDA_ID ? [{ ...r.supports[0], ...BUENDA_WHEEL, kind: 'station' }, ...r.supports.slice(1)] : r.supports;
   const list = LIFT_TOWERS[r.id], fix = TOWER_FIXES[r.id];
@@ -441,7 +445,7 @@ excludeBuildings([[-6, 9], [-1, 10], [4, 10]].map(([d, o]) => { const S = BERGBA
 //    leave through; six of these stations stand as whole buildings in js/lift-houses.js;
 //  - 'station' (a gondola or tramway end with no building mapped): a hall of its own;
 //  - 'shared' (where one drag lift ends the next begins: one terminal) and 'custom' (the Jakobshornbahn's valley
-//    station, js/jakobshornbahn.js, and Jschalp's halls, js/jschalp.js): nothing more.
+//    station, js/jakobshornbahn.js, the Güggelbahn's, js/gueggel.js, and Jschalp's halls, js/jschalp.js): nothing more.
 // (js/lift-terminals.js builds them.)
 // (The data maps no middle stations on these lifts: only their two ends are stations.)
 // Where the housed ends' ropes really leave their station building (the OSM footprint's wall lies up to a few metres off
@@ -458,7 +462,6 @@ export const LIFT_PORTALS = {
   'Schiferbahn 2|top': { d: 15.89, left: 5, right: 4.75, top: 12, foot0: -6.25, footL: -6.25, footR: -6.25, osm: 13.25 },
   'Parsennhüttenbahn|top': { d: 14.71, left: 6.75, right: 3.5, top: 13, foot0: -6, footL: -6, footR: -6, osm: 12.5 },
   'Jakobshornbahn Sektion 2|top': { d: 7.09, left: 5.75, right: 6.5, top: 16.75, foot0: -3.75, footL: -3.75, footR: -3.75, osm: 5.5 },
-  'Güggel|valley': { d: 8.72, left: 1.75, right: 3.75, top: 13, foot0: -1, footL: -1, footR: -1, osm: 10.5 },
   'Bolgen|valley': { d: 5.31, left: 3, right: 4.25, top: 8, foot0: -0.75, footL: -0.75, footR: -0.75, osm: 7.25 },
   'Pischabahn|valley': { d: 6.27, left: 7.75, right: 5.5, top: 17.25, foot0: -0.5, footL: -0.5, footR: -0.5, osm: 6.25 },
   'Pischabahn|top': { d: 7.27, left: 6.25, right: 7, top: 16.5, foot0: -4.5, footL: -4.5, footR: -4.5, osm: 7.5 },
@@ -491,11 +494,11 @@ export const LIFT_TERMINALS = (() => {
     const type = LIFT_TYPE[r.kind], supports = ropeSupports(r), n = supports.length;
     if (!type) continue;
     for (const [node, next, valley] of [[supports[0], supports[1], true], [supports[n - 1], supports[n - 2], false]]) {
-      const t = { r, lift: r.name || r.id, kind: r.kind, type, node, next, valley, gauge: GAUGE[r.kind] || 4, sag: SAG[r.kind] || 0.02, occupancy: r.occupancy || 0 };
+      const t = { r, lift: r.name || r.id, kind: r.kind, type, node, next, valley, gauge: gaugeOf(r), sag: SAG[r.kind] || 0.02, occupancy: r.occupancy || 0 };
       out.push(t);
       if (seen.some((o) => Math.hypot(o.x - node.x, o.z - node.z) < 3)) { t.mode = 'shared'; continue; }
       seen.push(node);
-      if (valley && /^Jakobshornbahn Sektion 1/.test(r.name)) { t.mode = 'custom'; continue; }
+      if (valley && (r.id === GUEGGEL || /^Jakobshornbahn Sektion 1/.test(r.name))) { t.mode = 'custom'; continue; }
       // (Jschalp's two halls are js/jschalp.js's: the red portal of Sektion 1's top, Sektion 2's valley station)
       if ((!valley && /^Jakobshornbahn Sektion 1/.test(r.name)) || (valley && /^Jakobshornbahn Sektion 2/.test(r.name))) { t.mode = 'custom'; continue; }
       const home = buildings.find((b) => inRing(b.ring, node.x, node.z));
@@ -523,7 +526,7 @@ export function buildBergbahnen(scene) {
   group.name = 'Bergbahnen';
   group.userData.terrain = 'absolute';
   const updateFuniculars = buildFuniculars(group);
-  const ropeways = buildRopeways(group, { supportsOf: ropeSupports, gauges: GAUGE, sags: SAG, terminals: LIFT_TERMINALS, ropes: updateFuniculars.ropes, covers: CHAIRLIFT_TERMINAL_BUILDINGS.map((b) => b.id) });
+  const ropeways = buildRopeways(group, { supportsOf: ropeSupports, gaugeOf, sags: SAG, terminals: LIFT_TERMINALS, ropes: updateFuniculars.ropes, covers: CHAIRLIFT_TERMINAL_BUILDINGS.map((b) => b.id) });
   // (under a station's cover one walks: the player's walls stand on its column, js/buildings.js, not on the footprint)
   for (const { id, node } of CHAIRLIFT_TERMINAL_BUILDINGS) SURVEYED_FOOTPRINTS.set(id, [[[node.x - 0.6, node.z - 0.6], [node.x + 0.6, node.z - 0.6], [node.x + 0.6, node.z + 0.6], [node.x - 0.6, node.z + 0.6]]]);
   // (and on the T-bar's drive hall and ticket house below the Strelaberg, js/lift-houses.js)

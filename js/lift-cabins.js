@@ -9,7 +9,7 @@ import { QUALITY } from './quality.js';
 //  - Gipfelbahn: blue and yellow, eight-sided, on two grey arms with a platform and a ladder between them, red carriage;
 //    Parsennhüttenbahn: white with a red field, on one light grey arm;
 //  - Pischabahn: red with the big white name, hung on a lattice pyramid;
-//  - Güggel: the small red cabin on its two rods.
+//  - Güggel: the small light grey cabin on its two rods.
 //  - Jakobshornbahn, both sections: black and glazed all round, the red band along the floor, the hollow white name on all
 //    four sides and the cabin's number, on one heavy black arm that kinks out round the pylons' saddles.
 // cabinKit(id, near): the far shape has
@@ -25,7 +25,7 @@ export const CABINS = {
   pischa: { kind: 'tram', w: 3.2, l: 5.8, h: 2.7, hang: 5.9, arms: 'lattice', roof: STEEL.white, body: paint(0xc4281f, 0.35, 0.05), frame: paint(0xc4281f, 0.4, 0.05), end: paint(0xc4281f, 0.35, 0.05), sill: STEEL.white, glass: glass(0x26313a, 0.62), name: 'pischa', endName: 'pischa', carriage: STEEL.galv },
   jakob1: { kind: 'jakob', w: 3.4, l: 7.2, h: 2.7, hang: 6.0 },
   jakob2: { kind: 'jakob', w: 3.0, l: 5.6, h: 2.6, hang: 4.6 },
-  gueggel: { kind: 'tram', w: 2.0, l: 2.9, h: 2.3, hang: 3.6, arms: 'twin', roof: STEEL.white, body: paint(0xb01f2b, 0.4, 0.05), frame: paint(0xb01f2b, 0.4, 0.05), end: paint(0xb01f2b, 0.4, 0.05), sill: STEEL.galv, glass: glass(0x26313a, 0.62), carriage: STEEL.galv }
+  gueggel: { kind: 'tram', w: 2.0, l: 2.9, h: 2.3, hang: 3.6, arms: 'twin', roof: STEEL.white, body: paint(0xc4c8c8, 0.4, 0.05), frame: paint(0xc4c8c8, 0.4, 0.05), end: paint(0xc4c8c8, 0.4, 0.05), sill: STEEL.galv, glass: glass(0x26313a, 0.62), carriage: STEEL.galv }
 };
 export const cabinId = (r) => (r.kind === 'gondola' || r.kind === 'mixed_lift' ? (/Schifer/.test(r.name) ? 'schifer' : 'rinerhorn')
   : /Jakobshorn/.test(r.name) ? (/Sektion 1/.test(r.name) ? 'jakob1' : 'jakob2') : /Gipfel/.test(r.name) ? 'gipfel' : /hütte/.test(r.name) ? 'huette' : /Pischa/.test(r.name) ? 'pischa' : (r.occupancy || 20) < 50 ? 'gueggel' : 'huette');

@@ -1,3 +1,4 @@
+import { beizColliders, beizHand } from './bergbeizen.js';
 import * as D from './clavadeleralp-data.js';
 import { houseGroup } from './house-group.js';
 
@@ -26,7 +27,7 @@ export { VIEWS } from './clavadeleralp-data.js';
 // faces that are seen; on the phone every material is one of SIMPLE_SKINS'.
 // (the buildings the survey has under today's ground: their batches out, no walls on their footprints, nothing drawn)
 
-const QUARTER = houseGroup(D, { name: 'Clavadeleralp' });
+const QUARTER = houseGroup(D, { hand: beizHand('fux'), barriers: () => beizColliders('fux'), name: 'Clavadeleralp' });
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

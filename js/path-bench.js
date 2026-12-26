@@ -30,14 +30,19 @@ const STEEP = 0.3, MOUTH = 0.4; // m of cross fall from which the narrow way ope
 const OVERLAP = 0.04; // m the narrower way still reaches in over the wider one's edge
 const REACH = 2; // m beyond a bench's edge that heightAt's `pad` may ask for
 // On the steepest slopes the fill would stand as a wall (a metre-wide path across a 40° face: 0.85 m, a track 2 m and
-// more): the bench's downhill edge stands no higher than this over its ground — [a base, per metre of width]: 0.65 m
-// for a hiking path, 1.1 m for a track — and the slope takes the bench's uphill edge back instead (the way narrows)
-const MAX_FILL = [0.3, 0.32];
+// more): the bench's downhill edge stands no higher than this over its ground — [a base, per metre of width]: 1.1 m for
+// a track — and the slope takes the bench's uphill edge back instead (the way narrows). A path up to NARROW m wide is
+// trodden into the slope rather than built on it: it leans with the hillside, its uphill edge on the ground and its
+// downhill one TRODDEN_FILL m over it. A farm or forest track up to WIDE m wide has its bed in the terrain (tools/
+// build-davos-terrain.mjs, 4 m cells): what cross fall those leave it takes the same way over TRACK_FILL m
+// (not the LEVEL ones: the Schatzalp's sled run goes down it, its times are tuned to the level benches)
+const MAX_FILL = [0.3, 0.32], NARROW = 1.6, TRODDEN_FILL = 0.16, WIDE = 4, TRACK_FILL = 0.3, LEVEL = new Set(['Schatzalpstrasse']);
 
 /**
  * The benches of `roads` on `grid` (a parsed terrain). Profiles are made when first asked for.
  *  - profile(r): the bench of way `r`, or null: { n, x, z, h (the bench's height), nx, nz (the vector from the centre
- *    line to the left edge per metre of half width, mitered at the bends), s (metres along), seg (the index of the
+ *    line to the left edge per metre of half width, mitered at the bends), lean (its rise per metre to the left: 0 but
+ *    on a trodden path or a track), s (metres along), seg (the index of the
  *    way's segment that the stretch from this sample to the next lies on), half }
  *  - heightAt(x, z, pad = 0): the height of the bench under (x, z), or within `pad` m (2 at most) of its edge: what is
  *    laid along a path wider than its bench (a groomed winter trail) lies level with it; NaN off the benches
@@ -65,9 +70,17 @@ export function createBenches(roads, grid) {
     let out = raws.get(r);
     if (out) return out;
     const p = r.pts, half = benchHalf(r), X = [], Z = [], H = [], S = [], SEG = [], first = [];
-    const maxFill = MAX_FILL[0] + MAX_FILL[1] * half * 2;
+    const fill = r.kind === 'path' && half * 2 <= NARROW ? TRODDEN_FILL : r.kind === 'track' && half * 2 <= WIDE && !LEVEL.has(r.name) ? TRACK_FILL : 0, maxFill = MAX_FILL[0] + MAX_FILL[1] * half * 2, T = [];
+    let lean = 0; // (of the cross section last read: its rise per metre to the left)
     const across = half > 1 ? [-1, -0.5, 0, 0.5, 1] : [-1, 0, 1];
     const top = (x, z, ux, uz) => {
+      if (fill) {
+        const l = gridHeight(grid, x - uz * half, z + ux * half), q = gridHeight(grid, x + uz * half, z - ux * half);
+        lean = (Math.sign(l - q) * Math.max(0, Math.abs(l - q) - fill)) / (2 * half);
+        let h = -Infinity;
+        for (const o of across) h = Math.max(h, gridHeight(grid, x - uz * o * half, z + ux * o * half) - o * lean * half);
+        return h;
+      }
       let h = -Infinity, low = Infinity;
       for (const o of across) { const g = gridHeight(grid, x - uz * o * half, z + ux * o * half); if (g > h) h = g; if (g < low) low = g; }
       return Math.min(h, low + maxFill);
@@ -79,17 +92,17 @@ export function createBenches(roads, grid) {
       if (L < 1e-3) continue;
       const ux = (bx - ax) / L, uz = (bz - az) / L, n = Math.max(1, Math.ceil(L / DENSE));
       // (the vertex shared with the segment before: the higher of the two cross sections)
-      if (X.length) H[X.length - 1] = Math.max(H[X.length - 1], top(ax, az, ux, uz));
-      else { X.push(ax); Z.push(az); H.push(top(ax, az, ux, uz)); S.push(0); SEG.push(i >> 1); }
+      if (X.length) { H[X.length - 1] = Math.max(H[X.length - 1], top(ax, az, ux, uz)); T[X.length - 1] = (T[X.length - 1] + lean) / 2; }
+      else { X.push(ax); Z.push(az); H.push(top(ax, az, ux, uz)); T.push(lean); S.push(0); SEG.push(i >> 1); }
       first[first.length - 1] = X.length - 1;
       SEG[X.length - 1] = i >> 1;
       for (let m = 1; m <= n; m++) {
         const x = ax + ((bx - ax) * m) / n, z = az + ((bz - az) * m) / n;
-        X.push(x); Z.push(z); H.push(top(x, z, ux, uz)); S.push(s + (L * m) / n); SEG.push(i >> 1);
+        X.push(x); Z.push(z); H.push(top(x, z, ux, uz)); T.push(lean); S.push(s + (L * m) / n); SEG.push(i >> 1);
       }
       s += L; lastU = [ux, uz];
     }
-    out = { X, Z, H, S, SEG, first, half, length: s, ok: !!lastU };
+    out = { X, Z, H, T, S, SEG, first, half, length: s, ok: !!lastU };
     raws.set(r, out);
     return out;
   };
@@ -105,7 +118,10 @@ export function createBenches(roads, grid) {
     const k0 = R.first[seg], k1 = seg + 1 < R.first.length ? R.first[seg + 1] : R.X.length - 1;
     const f = t * (k1 - k0), m = Math.min(k1 - k0 - 1, Math.floor(f)), k = k0 + m;
     rawAt.d = d;
-    return k1 > k0 ? H[k] + (H[k + 1] - H[k]) * (f - m) : H[k0];
+    if (k1 <= k0) return H[k0];
+    const lean = R.T[k] + (R.T[k + 1] - R.T[k]) * (f - m);
+    const left = lean ? Math.max(-R.half, Math.min(R.half, ((z - az) * dx - (x - ax) * dz) / Math.sqrt(L2))) : 0;
+    return H[k] + (H[k + 1] - H[k]) * (f - m) + lean * left;
   };
   const near = (x, z, visit) => {
     const list = index.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
@@ -154,7 +170,8 @@ export function createBenches(roads, grid) {
       if (b - a < 2) return;
       let worst = 0, at = -1;
       for (let k = a + 1; k < b; k++) {
-        const e = Math.abs(H[k] - (H[a] + ((H[b] - H[a]) * (R.S[k] - R.S[a])) / (R.S[b] - R.S[a])));
+        const f = (R.S[k] - R.S[a]) / (R.S[b] - R.S[a]);
+        const e = Math.abs(H[k] - (H[a] + (H[b] - H[a]) * f)) + Math.abs(R.T[k] - (R.T[a] + (R.T[b] - R.T[a]) * f)) * R.half;
         if (e > worst) { worst = e; at = k; }
       }
       if (worst <= TOLERANCE) {
@@ -169,10 +186,10 @@ export function createBenches(roads, grid) {
     const idx = [];
     for (let k = 0; k < N; k++) if (keep[k]) idx.push(k);
     const n = idx.length;
-    P = { n, half: R.half, x: new Float32Array(n), z: new Float32Array(n), h: new Float32Array(n), nx: new Float32Array(n), nz: new Float32Array(n), s: new Float32Array(n), seg: new Uint16Array(n) };
+    P = { n, half: R.half, x: new Float32Array(n), z: new Float32Array(n), h: new Float32Array(n), lean: new Float32Array(n), nx: new Float32Array(n), nz: new Float32Array(n), s: new Float32Array(n), seg: new Uint16Array(n) };
     for (let m = 0; m < n; m++) {
       const k = idx[m];
-      P.x[m] = R.X[k]; P.z[m] = R.Z[k]; P.h[m] = H[k]; P.s[m] = R.S[k]; P.seg[m] = R.SEG[k];
+      P.x[m] = R.X[k]; P.z[m] = R.Z[k]; P.h[m] = H[k]; P.lean[m] = R.T[k]; P.s[m] = R.S[k]; P.seg[m] = R.SEG[k];
     }
     // The edges: square to the way, mitered where it bends
     const dir = (a, b) => { const dx = P.x[b] - P.x[a], dz = P.z[b] - P.z[a], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
@@ -222,8 +239,8 @@ export function createBenches(roads, grid) {
             const f = i / n, mix = (v) => v[m - 1] + (v[m] - v[m - 1]) * f, cx = mix(P.x), cz = mix(P.z), h = mix(P.h) + SHOWS, ox = sgn * mix(P.nx), oz = sgn * mix(P.nz);
             const ground = (o) => gridHeight(grid, cx + ox * o, cz + oz * o);
             let out = half;
-            while (out > 0 && ground(out) > h) out -= 0.1;
-            if (ground(half) - ground(-half) > STEEP) out -= MOUTH;
+            while (out > 0 && ground(out) > h + sgn * mix(P.lean) * out) out -= 0.1;
+            if (ground(half) - ground(-half) - 2 * sgn * mix(P.lean) * half > STEEP) out -= MOUTH;
             return [cx + ox * Math.max(0, out), cz + oz * Math.max(0, out)];
           };
           for (let i = 1; i <= n; i++) quads.push([at(i - 1, 1), at(i, 1), at(i, -1), at(i - 1, -1)]);

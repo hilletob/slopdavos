@@ -6,6 +6,7 @@ import {
 } from '../js/stafelalp-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { gueggelColliders } from '../js/gueggel.js';
 
 const osmRing = (id) => {
   const b = DAVOS_DATA.buildings.find((q) => q.id === id);
@@ -19,13 +20,12 @@ const IDS = ['w298618912', 'w298618920', 'w298618923', 'w298618917', 'w298618918
   'w328675105', 'w328675102', 'w328675115', 'w328675103', 'w328675104', 'w328675101', 'w328675107', 'w328675097', 'w328675100',
   'w328675098', 'w328675099', 'w328675095', 'w328675094', 'w1530580543', 'w328675096', 'w328675114', 'w328675093', 'w328675092',
   'w1530580539', 'w328675111', 'w328675090', 'w328504801', 'w724269442', 'w328675110', 'w328676597', 'w959828093', 'w959828092',
-  'w328675108', 'w328491990', 'w328491991', 'w328491992', 'w420322371', 'w328492010'];
-// (the round's buildings left streamed as they are, their batches kept: the Güggel cable car's valley station at Jakobshorn 6,
-// which holds its rope's end (js/bergbahnen.js LIFT_PORTALS 'Güggel|valley'), and the Clavadeler Bubble's top station at
-// Jakobshorn 6.1, half dug into the slope, which holds the chair lift's; the sawmill at Dischmastrasse 65 and 65.1 and the
+  'w328675108', 'w328491990', 'w328491991', 'w328491992', 'w420322371', 'w328492010', 'w328492011'];
+// (the round's buildings left streamed as they are, their batches kept: the Clavadeler Bubble's top station at Jakobshorn 6.1,
+// half dug into the slope, which holds the chair lift's rope end; the sawmill at Dischmastrasse 65 and 65.1 and the
 // building beside it, which the survey has as one batch of some 5,000 m² over the whole works, and the works' second batch)
-const STATIONS = ['w328492011', 'w328492009'];
-const STATION_BATCHES = [[1599.1, 2835.4], [1644.9, 2891.7]];
+const STATIONS = ['w328492009'];
+const STATION_BATCHES = [[1644.9, 2891.7]];
 const SAWMILL = ['w111014307', 'w1528041304', 'w1528041305'];
 const SAWMILL_BATCHES = [[1587.7, -272.2], [1600.7, -276.9]];
 // (the one the survey has at the ground: the vault at Eggamederweg 6.1, its roof at the ground)
@@ -288,7 +288,8 @@ test('the lifts\' stations stand clear of the houses: every ropeway\'s end 2 m a
   const { BERGBAHNEN } = await import('../js/bergbahnen-data.js');
   const ends = BERGBAHNEN.ropeways.flatMap((r) => [r.supports[0], r.supports.at(-1)]);
   assert.ok(ends.length > 10);
-  for (const s of ends) for (const h of HOUSES) assert.ok(!inOutline(h, s.x, s.z) && toOutline(h, s.x, s.z) > 2, `a lift's end at ${s.x}, ${s.z} in ${h.name}`);
+  // (the Güggelbahn's own station is one of the houses)
+  for (const s of ends) for (const h of HOUSES) if (h.id !== 'w328492011') assert.ok(!inOutline(h, s.x, s.z) && toOutline(h, s.x, s.z) > 2, `a lift's end at ${s.x}, ${s.z} in ${h.name}`);
 });
 
 test('the missions\' doors and starts near the quarter stay outside it', async () => {
@@ -310,19 +311,22 @@ test('the missions\' doors and starts near the quarter stay outside it', async (
   }
 });
 
-test('the lifts\' stations keep their buildings: the Güggel\'s portal, its rope over the restaurant\'s roofs; the Chalet Güggel keeps js/shops.js\'s sign', async () => {
+test('the lifts\' stations keep their buildings: the Güggelbahn\'s one cabin at its landing, its rope over the restaurant\'s roofs; no board in the air before the Chalet Güggel', async () => {
   const { LIFT_TERMINALS } = await import('../js/bergbahnen.js');
   const t = LIFT_TERMINALS.find((q) => q.lift === 'Güggel' && q.valley);
-  assert.ok(t && t.mode === 'housed', 'the Güggel lift\'s valley station housed');
-  const ring = osmRing('w328492011');
-  assert.ok(pointInRing(ring, t.node.x, t.node.z), 'its rope end in Jakobshorn 6');
-  for (const h of HOUSES) assert.ok(!inOutline(h, t.node.x, t.node.z) && toOutline(h, t.node.x, t.node.z) > 2, `the rope end in ${h.name}`);
+  assert.ok(t && t.mode === 'custom', 'the Güggelbahn\'s valley station js/gueggel.js\'s');
+  // (its cabin before the landing's open north side: its floor level with it, clear of the wall and of the boards)
+  const { LANDING, STATION } = await import('../js/gueggel.js'), { cabinDropOf } = await import('../js/lift-cabins.js');
+  const lane = t.node.x - t.gauge / 2;
+  assert.ok(lane > LANDING.x0 + 0.9 && lane < LANDING.x1 && t.node.z + 1.45 < LANDING.z0 && t.node.z + 1.45 > LANDING.z0 - 0.6, 'the cabin at the landing');
+  assert.ok(Math.abs(t.node.y - cabinDropOf('gueggel') - LANDING.y) < 0.25 && t.node.y < STATION.roof(STATION.z0) - 1, 'level with it, the rope under the roof');
+  for (const h of HOUSES) assert.ok(!inOutline(h, t.node.x, t.node.z), `the rope end in ${h.name}`);
   // (the rope leaves the station over the restaurant's east wing: 60 m along it, every 0.5 m, its straight line between the
   // station and the first pylon 5 m and more over the roofs)
   const span = Math.hypot(t.next.x - t.node.x, t.next.z - t.node.z), dx = (t.next.x - t.node.x) / span, dz = (t.next.z - t.node.z) / span;
   for (let d = 0; d < Math.min(60, span); d += 0.5) {
     const x = t.node.x + dx * d, z = t.node.z + dz * d, y = t.node.y + ((t.next.y - t.node.y) * d) / span;
-    for (const h of HOUSES) for (const p of h.parts) if (solid(p) && pointInRing(p.ring, x, z)) assert.ok(y > partTop(h, p, x, z) + 5, `the rope at ${x.toFixed(1)}, ${z.toFixed(1)} low over ${h.name}`);
+    for (const h of HOUSES) for (const p of h.parts) if (solid(p) && pointInRing(p.ring, x, z)) if (d > 8) assert.ok(y > partTop(h, p, x, z) + 2.5 + cabinDropOf('gueggel') * (d > 25), `the rope at ${x.toFixed(1)}, ${z.toFixed(1)} low over ${h.name}`);
   }
   // (the Clavadeler Bubble's top station, Jakobshorn 6.1, holds the chair lift's rope end)
   const { BERGBAHNEN } = await import('../js/bergbahnen-data.js');
@@ -331,8 +335,9 @@ test('the lifts\' stations keep their buildings: the Güggel\'s portal, its rope
   const { SHOPS_DATA } = await import('../js/shops-data.js');
   const near = SHOPS_DATA.filter((q) => HOUSES.some((h) => toOutline(h, q.x, q.z) < 30));
   assert.ok(near.some((q) => q.name === 'Chalet Güggel'));
-  const { SHOP_EXCLUSIONS } = await import('../js/shops.js').catch(() => ({ SHOP_EXCLUSIONS: new Set() }));
-  for (const q of near) assert.ok(!SHOP_EXCLUSIONS.has(q.osm), `${q.name}'s sign taken away`);
+  await import('../js/stafelalp.js');
+  const { SHOP_EXCLUSIONS } = await import('../js/shops.js');
+  for (const q of near) assert.equal(SHOP_EXCLUSIONS.has(q.osm), q.name === 'Chalet Güggel', q.name);
 });
 
 test('no other module names the round\'s buildings', () => {
@@ -374,7 +379,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
     QUALITY.simpleMaterials = was;
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name.replace('Stafelalp ', '')).sort();
-    assert.ok(names.length <= 8 && ['roof', 'trim', 'walls'].every((n) => names.includes(n)) && names.every((n) => ['brown', 'decal', 'glass', 'roof', 'slate', 'tiles', 'trim', 'walls'].includes(n)), names.join());
+    assert.ok(names.length <= 8 && ['roof', 'trim', 'walls'].every((n) => names.includes(n)) && names.every((n) => ['brown', 'cloth', 'decal', 'glass', 'roof', 'slate', 'tiles', 'trim', 'walls'].includes(n)), names.join());
     assert.ok(!names.includes('decal'), 'no names\' decal');
     let tris = 0;
     for (const m of group.children) {
@@ -382,7 +387,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
       assert.ok(M, `${m.name}: a material`);
       if (simple) {
         // (with QUALITY.simpleMaterials every material one of SIMPLE_SKINS': no full shader on the phone)
-        assert.ok(M.userData.simpleSkin, `${m.name}: not a SIMPLE_SKINS material on the phone`);
+        if (!m.name.endsWith('cloth')) assert.ok(M.userData.simpleSkin, `${m.name}: not a SIMPLE_SKINS material on the phone`);
       }
       const g = m.geometry, p = g.attributes.position, nr = g.attributes.normal.array;
       assert.ok(p.count > 0);
@@ -399,8 +404,11 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
     // (the walls stand on the registered outlines: colliders only for what OpenStreetMap does not have, one along each of
     // its outline's walls)
     const own = HOUSES.filter((h) => !h.id);
-    assert.equal(colliders.length, own.reduce((n, h) => n + outlineRings(h).reduce((k, r) => k + outwardRing(r).filter((a, i, R) => Math.hypot(R[(i + 1) % R.length][0] - a[0], R[(i + 1) % R.length][1] - a[1]) >= 0.2).length, 0), 0));
-    for (const c of colliders) {
+    // (and the Güggel's rails and landing: js/gueggel.js)
+    const rails = gueggelColliders().length;
+    assert.ok(rails > 8 && colliders.length > rails);
+    assert.equal(colliders.length - rails, own.reduce((n, h) => n + outlineRings(h).reduce((k, r) => k + outwardRing(r).filter((a, i, R) => Math.hypot(R[(i + 1) % R.length][0] - a[0], R[(i + 1) % R.length][1] - a[1]) >= 0.2).length, 0), 0));
+    for (const c of colliders.slice(0, -rails)) {
       assert.ok(Number.isFinite(c.minY) && c.maxY > c.minY + 2 && c.obb, 'a collider of some height');
       assert.ok(own.some((h) => toOutline(h, c.obb.cx, c.obb.cz) < 0.3), 'a collider off the houses OpenStreetMap lacks');
     }

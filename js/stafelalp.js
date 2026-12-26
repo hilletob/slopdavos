@@ -1,5 +1,9 @@
 import * as D from './stafelalp-data.js';
 import { houseGroup } from './house-group.js';
+import { drawGueggel, drawStation, gueggelColliders } from './gueggel.js';
+import { SHOP_EXCLUSIONS } from './shops.js';
+
+SHOP_EXCLUSIONS.add('n321799738'); // (the Châlet Güggel has no board on its walls: in the pictures it stands on none)
 
 export { HOUSES, BURIED } from './stafelalp-data.js';
 /** The camera spots for a look at the houses */
@@ -18,12 +22,16 @@ export { VIEWS } from './stafelalp-data.js';
 // their house (a single row on the barns, the sheds and the huts), carved or timber balconies storey by storey on the
 // valley side where the wall stands high enough over the slope (one panel each, no rods), doors, garage and hay doors,
 // chimneys (js/house-group.js). One merged mesh per material for all of them. The group keeps under 18,000 triangles; on the
-// phone every material is one of SIMPLE_SKINS'. Left as they are: the Güggel cable car's valley station (Jakobshorn 6,
-// OpenStreetMap w328492011) and the Clavadeler Bubble's top station (Jakobshorn 6.1, w328492009), which hold the lifts' rope
-// ends (js/bergbahnen.js), and the sawmill at Dischmastrasse 65 (the Dunkle Säge, with 65.1 and its neighbours), which the
+// phone every material is one of SIMPLE_SKINS'. The Châlet Güggel and the Güggelbahn's valley station are drawn
+// piece by piece (js/gueggel.js). Left as they are: the Clavadeler Bubble's top station (Jakobshorn 6.1, w328492009), which
+// holds the lift's rope end (js/bergbahnen.js), and the sawmill at Dischmastrasse 65 (the Dunkle Säge, with 65.1 and its neighbours), which the
 // survey has as one batch of some 5,000 m² over the whole works. The vault at Eggamederweg 6.1 lies under the ground (BURIED).
 
-const QUARTER = houseGroup(D, { name: 'Stafelalp' });
+const QUARTER = houseGroup(D, {
+  name: 'Stafelalp',
+  hand: { gueggel: (B, house, skin) => drawGueggel(B, house, skin, D.wallOut), station: (B, house, skin) => drawStation(B, house, skin, D.wallOut) },
+  barriers: gueggelColliders
+});
 export const { doorSill, outlineColliders } = QUARTER;
 
 /**

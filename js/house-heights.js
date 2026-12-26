@@ -95,6 +95,28 @@ export function lowerHouse(h, drop, parts, storey, fit = {}) {
     storey = st;
   }
   const partDrop = (p, i) => parts?.[i] ?? drop;
+  // The walls between two roofs (`steps`, triangles; `cliffs`, a line with its heights): each corner goes with the roof it touched, a foot on neither with its
+  // house (looked up before the roofs themselves come down)
+  if ((h.steps || h.cliffs) && (drop || parts)) {
+    const solid = h.parts.map((p, i) => [p, i]).filter(([p]) => !p.deck && !p.stack && Array.isArray(p.ring?.[0]));
+    const near = (x, y, z) => {
+      let best = 0.45, d = null;
+      for (const [p, i] of solid) for (const [dx, dz] of [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]]) {
+        const t = typeof p.top === 'number' ? (inRing(p.ring, x + dx, z + dz) ? p.top : null) : roofOf(h, p)?.tris ? trisAt(roofOf(h, p).tris, x + dx, z + dz) : null;
+        if (t !== null && Math.abs(t - y) < best) { best = Math.abs(t - y); d = partDrop(p, i); }
+      }
+      return d;
+    };
+    if (h.steps) h.steps = h.steps.map((t) => {
+      const ds = [0, 3, 6].map((k) => near(t[k], t[k + 1], t[k + 2])), any = ds.find((d) => d !== null) ?? drop;
+      return t.map((v, k) => (k % 3 === 1 ? r2(v - (ds[(k - 1) / 3] ?? any)) : v));
+    });
+    // (a cliff: [ax, az, bx, bz, the upper edge at a and b, the lower roof there])
+    if (h.cliffs) h.cliffs = h.cliffs.map(([ax, az, bx, bz, ta, tb, ba, bb]) => {
+      const up = near(ax, ta, az) ?? near(bx, tb, bz) ?? drop, low = near(ax, ba, az) ?? near(bx, bb, bz) ?? drop;
+      return [ax, az, bx, bz, r2(ta - up), r2(tb - up), r2(ba - low), r2(bb - low)];
+    });
+  }
   const roofDrop = new Map();
   h.parts.forEach((p, i) => {
     const d = partDrop(p, i);

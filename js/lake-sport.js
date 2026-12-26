@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { smoothstep, uniform, uv, vec4 } from 'three/tsl';
+import { smoothstep, texture, uniform, uv, vec4 } from 'three/tsl';
 import { addLevelArea, groundHeight } from './terrain.js';
 import { FULL, inLake, lakeLevel } from './davos-lake.js';
 import { isWinter } from './season.js';
@@ -8,13 +8,15 @@ import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
 import { t as tr } from './i18n.js';
 import { el } from './dom.js';
+import { KEYS, readJson, writeJson } from './storage-keys.js';
 import { painted } from './missions-props.js';
+import { canvasTexture } from './building-kit.js';
 import { Poser } from './mission-people.js';
 import { FX_SHARE, MissionAudio, SlideSound } from './missions-fx.js';
 import { particles } from './missions-kit.js';
 import { styleOnce } from './missions-blaulicht.js';
 import { hudSay, missionPanel } from './hud-kit.js';
-import { DECK_Y, DINGHY_RACK, JETTIES, LAUNCH, MOORED, RACK, RAFT, WATER_Y, WIND, beaufort, gustPatch, keepAfloat, lakeWind, nearestShore, stormWarning, windHere } from './lake-sport-data.js';
+import { BUOYS, DECK_Y, DINGHY_RACK, JETTIES, LAUNCH, MOORED, RACK, RAFT, WATER_Y, WIND, beaufort, gustPatch, keepAfloat, lakeWind, nearestShore, rounding, stormWarning, windHere } from './lake-sport-data.js';
 import { bumpSailor, createSailor, helmTo, pointOfSail, stepSailor, trueAngle } from './sail-physics.js';
 import { FoamTrail, buildCraft, craftMaterials, crewBodies, foamLight, lyingHull, sailorPose, standingSail, surferPose, swimmerPose } from './sail-craft.js';
 
@@ -28,7 +30,7 @@ import { FoamTrail, buildCraft, craftMaterials, crewBodies, foamLight, lyingHull
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), num = (v) => (v === true ? 1 : Number(v) || 0), wrapPi = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 const SHOW = QUALITY.mobile ? 900 : 1800, OPEN = [8 * 60, 20 * 60], REACH = 4.5, OFF_REACH = 6.5, OFF_SPEED = 1.8, JUMP = 30, SUBSTEP = 1 / 90;
-const PLANK = [0x9b9184, 0x8f867a, 0xa59b8c], POST = 0x6d5c49, ALU = 0xb9bec2;
+const DARK_STRAP = 0x23272c, PLANK = [0x9b9184, 0x8f867a, 0xa59b8c], POST = 0x6d5c49, ALU = 0xb9bec2;
 const NAMES = { windsurf: () => msg('Windsurf board', 'Windsurfbrett'), dinghy: () => msg('Dinghy', 'Jolle') };
 const COURSES = {
   nogo: () => msg('Into the wind: no drive', 'Im Wind: kein Vortrieb'), close: () => msg('Close-hauled', 'Hart am Wind'), fetch: () => msg('Close reach', 'Am Wind'),
@@ -45,6 +47,9 @@ const CSS = `
 .lake-wind em { position: absolute; left: 50%; top: 50%; width: 12px; height: 30px; margin: -17px -6px; border-radius: 50% 50% 30% 30% / 70% 70% 20% 20%; background: currentColor; opacity: 0.35; }`;
 
 const flatStrip = (a, b, half) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / L * half, nz = (b[0] - a[0]) / L * half; return [a[0] + nx, a[1] + nz, b[0] + nx, b[1] + nz, b[0] - nx, b[1] - nz, a[0] - nx, a[1] - nz]; };
+
+// (in the lee of the long jetty, where one steps off onto it)
+const OFF_AT = { x: 1656.1, z: -2282.5 };
 
 /** The jetties' planks and posts and the raft: { year: stands all the year, summer: taken in for the winter } */
 function shoreGeometry() {
@@ -79,6 +84,17 @@ function shoreGeometry() {
   [0x2f77b8, 0xe0672a, 0x46a08c, 0xd9b52c, 0x7a5fa6, 0x2f77b8].forEach((c, i) => summer.push(rack(lyingHull('windsurf', c).rotateZ(Math.PI / 2 - 0.12).translate(-1.35 + i * 0.52, gy + 0.55, 0))));
   ['yellow', 'blue', 'orange'].forEach((look, i) => summer.push(rack(standingSail(look).rotateX(-1.36).translate(2.7 + i * 0.9, gy + 0.12, -1.9))));
   summer.push(place(lyingHull('windsurf', 0x2f77b8), 1669, groundHeight(1669, -2256) + 0.06, -2256, 0.7));
+  // the boards' posts, the windsock's pole, the life vests on their rail, the buoys one races round
+  for (const b of BOARDS) { const y = groundHeight(b.x, b.z), c = Math.cos(b.yaw), s = Math.sin(b.yaw); put(summer, new THREE.BoxGeometry(2.2, 1.675, 0.05).rotateY(b.yaw).translate(b.x, y + 1.75, b.z), 0x39424a); for (const e of [-0.95, 0.95]) put(summer, new THREE.CylinderGeometry(0.045, 0.045, 2.9, 8).translate(b.x + e * c, y + 1.1, b.z - e * s), ALU); }
+  { const y = groundHeight(SOCK.x, SOCK.z); put(summer, new THREE.CylinderGeometry(0.04, 0.06, SOCK.h + 0.3, 8).translate(SOCK.x, y + SOCK.h / 2, SOCK.z), 0xe8eaea); }
+  { const x0 = 1680.4, z0 = -2255.4, yaw = 0.66, f = new THREE.Matrix4().makeRotationY(yaw).setPosition(x0, groundHeight(x0, z0), z0), add = (g, hex) => put(summer, g.applyMatrix4(f), hex);
+    for (const e of [-1.3, 1.3]) add(new THREE.CylinderGeometry(0.035, 0.035, 1.6, 6).translate(e, 0.8, 0), 0xb5894f);
+    add(new THREE.CylinderGeometry(0.03, 0.03, 2.7, 6).rotateZ(Math.PI / 2).translate(0, 1.55, 0), 0xb5894f);
+    [0xd8342c, 0xe2c02c, 0x1f5f9a, 0xd8342c, 0xe2c02c, 0x1f5f9a].forEach((hex, i) => { const x = -1.05 + i * 0.42; add(new THREE.BoxGeometry(0.34, 0.5, 0.13).translate(x, 1.17, 0), hex); add(new THREE.BoxGeometry(0.35, 0.035, 0.14).translate(x, 1.08, 0), DARK_STRAP); for (const e of [-0.1, 0.1]) add(new THREE.BoxGeometry(0.07, 0.14, 0.12).translate(x + e, 1.48, 0), hex); }); }
+  BUOYS.at.forEach(([x, z], i) => {
+    put(summer, new THREE.CylinderGeometry(0.34, 0.62, 1.5, 12).translate(x, WATER_Y + 0.62, z), i ? 0xf0c419 : 0xe8641e); put(summer, new THREE.CylinderGeometry(0.47, 0.51, 0.24, 12).translate(x, WATER_Y + 0.68, z), 0xf4f4ef);
+    put(summer, new THREE.CylinderGeometry(0.02, 0.02, 1.1, 5).translate(x, WATER_Y + 1.85, z), ALU); put(summer, new THREE.BoxGeometry(0.5, 0.32, 0.015).translate(x + 0.26, WATER_Y + 2.2, z), i ? 0xf0c419 : 0xe8641e);
+  });
   // the sailing school's dinghies on their trolleys
   for (const [i, c] of [[0, 0xc8432f], [1, 0x2f77b8]]) {
     const x = DINGHY_RACK.x + i * 2.1, z = DINGHY_RACK.z - i * 0.6, y = groundHeight(x, z);
@@ -87,6 +103,37 @@ function shoreGeometry() {
   }
   const join = (list) => { const g = mergeGeometries(list.map((q) => (q.index ? q.toNonIndexed() : q))); list.forEach((q) => q.dispose()); return g; };
   return { year: join(year), summer: join(summer) };
+}
+
+// --- What shows from afar where one goes: the two boards, the windsock ---------------------------------------------------------------
+const BOARDS = [{ x: 1680.6, z: -2249.6, yaw: 0.6 }, { x: 1688.6, z: -2257.6, yaw: 0.35 }], SOCK = { x: 1671.4, z: -2249, h: 6.2 };
+function boards() {
+  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 384;
+  const g = canvas.getContext('2d'), F = 'Helvetica, Arial, sans-serif';
+  [['Surfcenter', 'Windsurfen', 'Brett und Segel bereit', '#0f6fa8'], ['Segelschule', 'Jollen segeln', 'Boote auf den Wagen', '#b8322a']].forEach(([title, what, line, hue], i) => {
+    const x = i * 512;
+    g.fillStyle = '#f4f5f1'; g.fillRect(x, 0, 512, 384); g.fillStyle = hue; g.fillRect(x, 0, 512, 128); g.fillRect(x, 366, 512, 18);
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = `bold 70px ${F}`; g.fillText(title, x + 30, 68, 452);
+    g.fillStyle = '#1b2228'; g.font = `bold 48px ${F}`; g.fillText(what, x + 30, 186, 452); g.font = `34px ${F}`; g.fillText(line, x + 30, 250, 452); g.fillText('Täglich 8 bis 20 Uhr', x + 30, 304, 452);
+  });
+  const map = canvasTexture(canvas), m = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, metalness: 0 }); m.colorNode = texture(map, uv());
+  const faces = BOARDS.flatMap((b, i) => [1, -1].map((side) => {
+    const q = new THREE.PlaneGeometry(2.1, 1.575), a = q.attributes.uv; for (let v = 0; v < a.count; v++) a.setX(v, (a.getX(v) + i) / 2);
+    return q.rotateY(side > 0 ? 0 : Math.PI).translate(0, 1.75, side * 0.035).rotateY(b.yaw).translate(b.x, groundHeight(b.x, b.z), b.z);
+  }));
+  const mesh = new THREE.Mesh(mergeGeometries(faces), m); mesh.name = 'Strandbad boards'; mesh.receiveShadow = true;
+  return mesh;
+}
+/** The sock: its mouth at the pole, five bands, red and white; turned and filled by the wind (set) */
+function windsock(paint) {
+  const group = new THREE.Group(), y = groundHeight(SOCK.x, SOCK.z), parts = [], N = 5, joints = [];
+  group.name = 'Windsock'; group.position.set(SOCK.x, y + SOCK.h, SOCK.z); group.rotation.order = 'YXZ';
+  let at = group;
+  for (let i = 0; i < N; i++) {
+    const g = new THREE.CylinderGeometry(0.26 - i * 0.03, 0.26 - (i + 1) * 0.03, 0.44, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 0.22), m = new THREE.Mesh(painted(g, i % 2 ? 0xf2f2ee : 0xe0392b), paint);
+    const j = new THREE.Group(); j.position.z = i ? 0.44 : 0.08; j.add(m); at.add(j); at = j; joints.push(j); parts.push(m); m.castShadow = true;
+  }
+  return { group, set(wind, t) { const k = clamp(wind.speed / 7, 0, 1), hang = (1.35 * (1 - k)) / N; group.rotation.y = Math.atan2(wind.x, wind.z) + 0.12 * Math.sin(t * 1.1); joints.forEach((j, i) => { j.rotation.x = (i ? hang : hang * 1.6) + 0.05 * k * Math.sin(t * 7 - i * 1.3); }); } };
 }
 
 /** Where the others sail to: out on the lake, clear of the shore and the cable */
@@ -100,11 +147,14 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
   const group = new THREE.Group(); group.name = 'Lake sport'; scene.add(group);
   const M = craftMaterials(), sound = new MissionAudio(audio), wind = {}, here = {}, G = {}, wx = () => weather() || {};
   for (const j of JETTIES) addLevelArea(flatStrip(j.a, j.b, j.half), DECK_Y);
-  let shore = null, others = null, ride = null, left = null, t = 0, near = false;
+  let sock = null, shore = null, others = null, ride = null, left = null, t = 0, near = false;
   const minute = () => clock.minute, summer = () => !isWinter() && lakeLevel() > FULL - 0.15;
   const open = () => summer() && minute() > OPEN[0] && minute() < OPEN[1];
   const person = () => cm.entities.person, onFoot = () => cm.activeMode === 'person' && !cm.rhbPassenger && !cm.paragliding && !cm.snowGear && !cm.personDriver;
   const hulls = [];
+  // The race round the buoys, whenever one likes: the first one starts the clock
+  const course = { next: 0, from: null, last: null, best: null };
+  const records = readJson(KEYS.lakeRound, {}); // (the best time by craft)
 
   // --- The dark patches where a gust runs over the water ---------------------------------------------------------------------------
   const gustK = uniform(0), gm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
@@ -166,6 +216,7 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     drop();
     const s = from?.s || createSailor(kind, kind === 'windsurf' ? LAUNCH.x : LAUNCH.x + 3, kind === 'windsurf' ? LAUNCH.z : LAUNCH.z - 7, LAUNCH.heading), craft = from?.craft || buildCraft(kind, { colour: kind === 'windsurf' ? 0x2f77b8 : 0xc8432f, look: kind === 'windsurf' ? 'yellow' : 'white' });
     group.add(craft.root);
+    Object.assign(course, { next: 0, from: null, last: null, best: records[kind] ?? null });
     // (the bow where the sail draws at once: across the wind, away from the shore)
     if (from) { const n = nearestShore(s.x, s.z), out = Math.atan2(s.x - n.x, s.z - n.z); s.heading = out; }
     { const a = trueAngle(s, wind); if (Math.abs(a) < 1) s.heading = wrapPi(s.heading - (Math.sign(a) || 1) * (1.1 - Math.abs(a))); }
@@ -198,6 +249,26 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     hudSay(wind.speed < 2 ? msg('Hardly any wind. The thermal wind gets up towards noon', 'Kaum Wind. Der thermische Wind kommt gegen Mittag auf') : msg('Keep the bow out of the red sector', 'Bug aus dem roten Sektor halten'), 'ok', 3.4);
     actions?.notify();
   }
+  /** The zones and signs of the lake (js/spot-markers.js): the two racks, what was left at the shore; afloat, the next buoy and the jetty */
+  const ashore = (kind, at, name) => ({ id: `lake-${kind}`, icon: kind === 'windsurf' ? 'surf' : 'sail', x: at.x, z: at.z, r: REACH, name, state: () => (ride || !summer() ? null : open() && !stormWarning(wx()) ? 'open' : 'closed'), active: (d) => d < REACH && onFoot() });
+  const spots = [
+    ashore('windsurf', RACK, () => msg('Surf centre: windsurf boards', 'Surfcenter: Windsurfbretter')), ashore('dinghy', DINGHY_RACK, () => msg('Sailing school: dinghies', 'Segelschule: Jollen')),
+    { id: 'lake-left', get icon() { return left?.s.kind === 'dinghy' ? 'sail' : 'surf'; }, get x() { return left?.s.x ?? 0; }, get z() { return left?.s.z ?? 0; }, r: 3, y: WATER_Y + 0.06, name: () => NAMES[left.s.kind](), state: () => (left && !ride && summer() ? 'open' : null), active: (d) => d < OFF_REACH && onFoot() },
+    { id: 'lake-buoy', icon: 'buoy', get x() { return BUOYS.at[course.next][0]; }, get z() { return BUOYS.at[course.next][1]; }, r: BUOYS.r, y: WATER_Y + 0.06, far: 420, name: () => msg('Next buoy', 'Nächste Boje'), state: () => (ride ? 'open' : null) },
+    { id: 'lake-off', icon: 'off', ...OFF_AT, r: 3.2, y: WATER_Y + 0.06, name: () => msg('Get off here', 'Hier absteigen'), state: () => (ride ? 'open' : null), active: () => !!ride && ride.shoreD < OFF_REACH && ride.s.v < OFF_SPEED && !ride.s.over }
+  ];
+  const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s * 10) % 10)}`;
+  function race(r) {
+    const what = rounding(course, r.s.x, r.s.z, t);
+    if (!what) return;
+    if (what === 'start') hudSay(msg('Round the buoys: the clock runs', 'Bojenrunde: Die Zeit läuft'), 'ok', 2.4);
+    else if (what === 'mark') { if (course.from !== null) hudSay(msg('Buoy {n} of {m}', 'Boje {n} von {m}', { n: course.next || BUOYS.at.length, m: BUOYS.at.length }), 'ok', 1.4); }
+    else {
+      hudSay(course.record ? msg('Lap {t}: your best', 'Runde {t}: deine Bestzeit', { t: clockText(course.last) }) : msg('Lap {t}, best {b}', 'Runde {t}, Bestzeit {b}', { t: clockText(course.last), b: clockText(course.best) }), course.record ? 'gold' : 'ok', 3.4);
+      if (course.record) { records[r.kind] = +course.best.toFixed(2); writeJson(KEYS.lakeRound, records); }
+    }
+  }
+
   function drop() { if (left) { left.craft.dispose(); left = null; } }
   /** A dry place beside (x, z): on a jetty or the shore: { x, z, d } */
   function landing(x, z) {
@@ -258,6 +329,7 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     p.set(s.x, WATER_Y, s.z); r.x = s.x; r.z = s.z;
     e.heading += wrapPi(s.heading - e.heading) * Math.min(1, dt * 3.2); e.speed = Math.max(0, s.v); e.verticalVel = 0; e.slopePitch = 0;
     r.shoreD = landing(s.x, s.z).d;
+    race(r);
     r.water.set(clamp((s.v - 0.8) / 10, 0, 0.8) + (s.over ? 0.15 : 0), 0.42 + s.v * 0.03);
   }
   function say(r, id, text, tone, seconds, rest = 6) { if (t - (r.told[id] ?? -99) < rest) return; r.told[id] = t; hudSay(text, tone, seconds); }
@@ -336,10 +408,12 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     if (!shore) {
       const g = shoreGeometry();
       shore = ['year', 'summer'].map((k) => { const m = new THREE.Mesh(g[k], M.paint); m.name = `Strandbad ${k}`; m.castShadow = m.receiveShadow = true; group.add(m); return m; });
+      sock = windsock(M.paint); shore.push(boards()); group.add(shore[2], sock.group);
       group.updateMatrixWorld(true);
     }
-    shore[1].visible = warm;
+    shore[1].visible = shore[2].visible = sock.group.visible = warm;
     lakeWind(clock.total, wx(), wind);
+    if (warm) { sock.set(wind, t); sock.group.updateMatrixWorld(true); }
     foamLight.value = 1 - 0.8 * Math.min(1, cm.beamScale || 0);
     gusts.visible = warm && foamLight.value > 0.4;
     if (gusts.visible) placeGusts();
@@ -358,7 +432,7 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     show(r, dt, camera);
     if (stormWarning(wx())) say(r, 'storm', msg('Storm warning: head for the shore', 'Sturmwarnung: ans Ufer'), 'bad', 3, 20);
   }
-  const api = { update, start, stop, group, wind, get riding() { return ride?.s || null; }, get kind() { return ride?.kind || null; }, get others() { return others; } };
+  const api = { update, start, stop, spots, course, group, wind, get riding() { return ride?.s || null; }, get kind() { return ride?.kind || null; }, get others() { return others; } };
   if (typeof window !== 'undefined') window.__lakeSport = api; // (probe hook)
   return api;
 }

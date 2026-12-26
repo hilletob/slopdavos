@@ -227,6 +227,9 @@ export function buildWakeWorld({ scene, controllerManager: cm, actions = null, m
     return { distance, label, sub: msg('System 2.0, 180 m, four obstacles', 'System 2.0, 180 m, vier Hindernisse'), tap: msg('Ride', 'Fahren'), run: start };
   });
 
+  /** For js/spot-markers.js */
+  const spots = [{ id: 'wake', icon: 'wake', x: DOCK.x, z: DOCK.z, r: REACH, y: DOCK.y + 0.03, name: () => msg('Wakeboard cable', 'Wakeboard-Seil'), state: () => (ride || !summer() ? null : open() ? 'open' : 'closed'), active: (d) => d < REACH && onFoot() }];
+
   function start() {
     const e = person(), cleanups = [], rider = createWakeRider();
     endBot();
@@ -303,7 +306,7 @@ export function buildWakeWorld({ scene, controllerManager: cm, actions = null, m
     r.view.wash(r, r.rider, dt); r.workParticles?.update(dt, camera);
     r.hud.update(dt, { points: r.rider.total + chainWorth(r.rider), mult: r.rider.chain?.mult || 1, rows: wakeRows(r.rider) });
   }
-  const api = { update, start, stop, get riding() { return ride?.rider || null; }, get kind() { return ride ? 'wakeboard' : null; }, get bot() { return bot; }, get part() { return part; } };
+  const api = { update, start, stop, spots, get riding() { return ride?.rider || null; }, get kind() { return ride ? 'wakeboard' : null; }, get bot() { return bot; }, get part() { return part; } };
   if (typeof window !== 'undefined') window.__wakeWorld = api; // (probe hook)
   return api;
 }

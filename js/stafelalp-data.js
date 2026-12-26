@@ -5,9 +5,9 @@
 // and 3 and their barns; at Eggali and Wyti the houses and chalets of the Eggaliweg, the stable at 2.1 and the farmhouse at
 // Wytiweg 3; at Boden the old farmhouse at Egga-Bodenstrasse 10, the new farm at 10a and the shed at 9.1; up the
 // Stadleralpaweg the barns at 2.1 and 4.1, the alp huts at 5, 6 and 7 and the hunting hut at 12; on the Eggameder the hall at
-// Eggamederweg 6, the alp hut at 10, the hut and the stable at 7; on the Jakobshorn the Restaurant Güggel: the round's
-// buildings (yb-a … yb-zu) by hand in one module, but the Güggel cable car's valley station and the Clavadeler Bubble's top
-// station (they hold the lifts' rope ends), the sawmill at Dischmastrasse 65 (left streamed) and the vault at Eggamederweg 6.1
+// Eggamederweg 6, the alp hut at 10, the hut and the stable at 7; on the Jakobshorn the Châlet Güggel and
+// the Güggelbahn's valley station (js/gueggel.js): the round's buildings (yb-a … yb-zu) by hand in one module, but the
+// Clavadeler Bubble's top station (it holds the lift's rope end), the sawmill at Dischmastrasse 65 (left streamed) and the vault at Eggamederweg 6.1
 // (under the ground). Each its surveyed volumes, its roofs and its look.
 // Pure data and frame maths, shared by the browser module and the tests.
 //
@@ -17,7 +17,7 @@
 // building register.
 //
 // Photographs: Mapillary has no street view of any of these buildings, and the web search tool was not available this round
-// (not even for the Restaurant Güggel or the shepherd's hut at Chüpfen): every building here is built in its hamlet's style
+// (the Châlet Güggel's came later, 26 December 2026): every other building here is built in its hamlet's style
 // from the survey's shape and the register's use, year and storeys, and each one's note says so.
 import { lowerHouses } from './house-heights.js';
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
@@ -1481,16 +1481,14 @@ export const HOUSES = [
     chimneys: [[1255.01, 4437.88, 477.08]]
   },
   {
-    // The mountain restaurant Güggel at Jakobshorn 8 (1946–60 in the register) below the Jakobshorn's top, a cluster of
-    // wings under saddle and flat roofs (ridge 926.6; batches 6 and 5 and 7 and 4 and 1 of 11/1757/982, 1 and 0 of
-    // 11/1757/983, 451 m²), beside the Güggel cable car's valley station (Jakobshorn 6, OpenStreetMap w328492011, left as
-    // it is: it holds the rope's end; the rope leaves it over the restaurant's east wing, 7 m and more over its roof). No
-    // photograph shows it (Mapillary has no views here; the web search tool was not available this round): white rendered
-    // walls under dark timber, no shutters and timber balconies are guessed.
+    // The Châlet Güggel at Jakobshorn 8 (1946–60 in the register) below the Jakobshorn's top, a cluster of wings under
+    // saddle and flat roofs (batches 6 and 5 and 7 and 4 and 1 of 11/1757/982, 1 and 0 of 11/1757/983, 451 m²). What
+    // stands on its walls and its terraces: js/gueggel.js, after the restaurant's own pictures from the air.
     id: 'w328492010', name: 'the Restaurant Güggel',
     exclude: [{ x: 1578.9, z: 2820.6, r: 3 }, { x: 1575.5, z: 2813.5, r: 3 }, { x: 1566.8, z: 2813.4, r: 3 }, { x: 1585.8, z: 2814.8, r: 3 }, { x: 1594.4, z: 2818.6, r: 3 }, { x: 1584.2, z: 2810.8, r: 3 }, { x: 1592.7, z: 2811.1, r: 3 }],
-    floor: 907.97, storey: 2.65, base: 906.92, colour: C.white, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
-    timber: { from: 913.27, colour: C.logs },
+    floor: 907.97, storey: 2.65, base: 906.92, colour: C.white, shutters: SHUTTERS.none, bay: 1, plinth: 0.35, hand: 'gueggel', extra: true,
+    timber: { from: 911.15, colour: [0.2, 0.108, 0.055] },
+    bare: [[[1559.52, 2807.93], [1560.78, 2820.39]], [[1560.78, 2820.39], [1573.11, 2819.14]], [[1572.24, 2820.53], [1578.95, 2821]], [[1576.9, 2822.73], [1580.88, 2822.85]], [[1581, 2819.14], [1590.97, 2819.44]], [[1590.8, 2822.39], [1593.37, 2822.55]], [[1593.55, 2819.59], [1597.66, 2818.28]], [[1578.56, 2813.92], [1589.31, 2814.54]], [[1578.95, 2807.21], [1578.56, 2813.92]]],
     parts: [
       { ring: [[1576.98, 2819.86], [1576.9, 2822.73], [1580.88, 2822.85], [1581, 2819.14]], roof: 0 },
       { ring: [[1578.68, 2811.9], [1578.95, 2807.21], [1579.92, 2807.27], [1579.96, 2806.68], [1571.15, 2806.06], [1570.77, 2811.39], [1573.29, 2811.12], [1573.62, 2814.42], [1571.7, 2814.61], [1572.24, 2820.53], [1578.95, 2821], [1579.29, 2816.25], [1577.62, 2816.2], [1577.75, 2811.88]], roof: 1 },
@@ -1663,28 +1661,31 @@ export const HOUSES = [
         [1593.7, 924.41, 2812.62, 1589.37, 924.23, 2813.41, 1593.82, 924.24, 2813.57]
       ]
     }],
-    steps: [
-      [1573.44, 919.89, 2812.58, 1573.62, 918.93, 2814.43, 1573.29, 918.87, 2811.12],
-      [1593.82, 923.25, 2813.57, 1593.8, 923.64, 2814.22, 1593.79, 923.08, 2814.53],
-      [1593.79, 921.69, 2814.53, 1593.79, 923.08, 2814.53, 1593.66, 921.58, 2819.03],
-      [1593.79, 923.08, 2814.53, 1593.8, 923.64, 2814.22, 1593.66, 921.58, 2819.03],
-      [1577.7, 923.64, 2813.73, 1577.75, 922.51, 2811.88, 1577.62, 922.59, 2816.2],
-      [1594.1, 921.53, 2814.54, 1593.81, 921.53, 2819.36, 1594.1, 921.04, 2814.54],
-      [1594.1, 921.04, 2814.54, 1593.81, 921.53, 2819.36, 1593.81, 921.04, 2819.51],
-      [1593.81, 921.53, 2819.36, 1593.81, 921.46, 2819.51, 1593.81, 921.04, 2819.51],
-      [1591.01, 921.73, 2818.81, 1590.98, 921.49, 2819.37, 1590.8, 921.73, 2822.39]
-    ],
     outline: [[1571.1, 2806.76], [1559.52, 2807.93], [1560.78, 2820.39], [1572.12, 2819.24], [1572.24, 2820.53], [1576.95, 2820.86], [1576.9, 2822.73], [1580.88, 2822.85], [1581, 2819.14], [1590.97, 2819.44], [1584.08, 2814.24], [1589.31, 2814.54], [1589.68, 2807.99], [1593.79, 2814.53], [1598.41, 2814.62], [1598.67, 2808.49], [1589.68, 2807.99], [1589.69, 2807.83], [1579.92, 2807.27], [1579.96, 2806.68], [1571.15, 2806.06]],
     more: [{ id: 'w328492010', ring: [[1590.97, 2819.44], [1590.8, 2822.39], [1593.37, 2822.55], [1593.55, 2819.59], [1597.66, 2818.28], [1597.88, 2814.61]] }],
-    balconies: [
-      { on: [[1559.52, 2807.93], [1560.78, 2820.39]], s0: 0.5, s1: 12, floors: [910.62, 913.27], depth: 1.6, rail: 'timber' },
-      { on: [[1559.52, 2807.93], [1560.78, 2820.39]], s0: 4, s1: 8.75, floors: [915.92], depth: 1.6, rail: 'timber' },
-      { on: [[1578.71, 2810.19], [1581, 2819.14]], s0: 4, s1: 8.5, floors: [913.27, 915.92, 918.57], depth: 1.6, rail: 'timber' },
-      { on: [[1589.68, 2807.99], [1593.79, 2814.53]], s0: 0.75, s1: 7, floors: [915.92, 918.57], depth: 1.6, rail: 'timber' },
-      { on: [[1589.68, 2807.99], [1593.79, 2814.53]], s0: 3.25, s1: 7, floors: [921.22], depth: 1.6, rail: 'timber' }
-    ],
     doors: [
       { on: [[1572.83, 2806.59], [1559.52, 2807.93]], s: 6.69, w: 1.1, colour: [0.22, 0.11, 0.05] }
+    ]
+  },
+  {
+    // The Güggelbahn's valley station at Jakobshorn 6 (js/gueggel.js, after the same pictures): a white house under a steep
+    // lean-to roof, its heights off the surface model (922.2 at its north end, 916.7 at its south). Its rope
+    // ends before the north wall (js/bergbahnen.js ropeSupports).
+    id: 'w328492011', name: 'the valley station of the Güggelbahn',
+    exclude: [{ x: 1599.1, z: 2835.4, r: 3 }],
+    floor: 911.6, storey: 2.65, base: 909.8, colour: C.white, shutters: SHUTTERS.none, bay: 1, plinth: 0, hand: 'station', extra: true,
+    bare: [[[1596.2, 2828.9], [1602.3, 2828.9]], [[1602.3, 2828.9], [1602.3, 2842.1]], [[1602.3, 2842.1], [1596.2, 2842.1]], [[1596.2, 2842.1], [1596.2, 2828.9]]],
+    parts: [{ ring: [[1596.2, 2828.9], [1602.3, 2828.9], [1602.3, 2842.1], [1596.2, 2842.1]], roof: 0 }],
+    roofs: [{
+      skin: 'roof',
+      tris: [
+        [1595.7, 922.69, 2828.2, 1595.7, 916.48, 2842.9, 1602.8, 916.48, 2842.9],
+        [1595.7, 922.69, 2828.2, 1602.8, 916.48, 2842.9, 1602.8, 922.69, 2828.2]
+      ]
+    }],
+    outline: [[1596.2, 2828.9], [1602.3, 2828.9], [1602.3, 2842.1], [1596.2, 2842.1]],
+    doors: [
+      { on: [[1602.3, 2828.9], [1602.3, 2842.1]], s: 9.4, w: 1.1, colour: [0.22, 0.11, 0.05] }
     ]
   },
   {
@@ -1849,7 +1850,7 @@ export const VIEWS = {
   boden: [500, 225, 4475, 450, 202, 4432],
   stadleralpa: [1110, 520, 4255, 1140, 505, 4215],
   eggameder: [705, 605, 3105, 668, 585, 3145],
-  gueggel: [1535, 930, 2780, 1585, 914, 2820]
+  gueggel: [1562, 924, 2862, 1586, 912, 2828]
 };
 
 export { outwardRing, ringArea2, wallFrame, onWall, pointInRing };

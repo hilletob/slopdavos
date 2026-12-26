@@ -46,6 +46,7 @@ export const STORAGE = {
   gallery: { key: 'slopdavos-kirchner-gallery', cloud: null, what: 'the Kirchner mission\'s last paintings (js/missions-local.js; too big for the cloud)' },
   quizSeen: { key: 'slopdavos-quiz-seen', cloud: null, what: 'the quiz questions this device has had (js/missions-data-quiz.js)' },
   freeFlightBest: { key: 'slopdavos-free-flight-best', cloud: null, what: 'the longest free paraglider flight, m (js/paraglide-free.js)' },
+  lakeRound: { key: 'slopdavos-lake-round', cloud: null, what: 'the best lap round the lake\'s buoys by craft, s (js/lake-sport.js)' },
   leaderboardLast: { key: 'slopdavos-leaderboard-last', cloud: null, what: 'the leaderboard picked last (js/leaderboard-overview.js)' },
   raceName: { key: 'slopdavos-race-name', cloud: null, what: 'a guest\'s name in a race (js/race-ui.js)' },
   raceGuest: { key: 'slopdavos-race-guest', cloud: null, session: true, what: 'a guest\'s id in a race, for the tab (js/race-protocol.js)' },

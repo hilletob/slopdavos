@@ -14,8 +14,9 @@
 // basement more often than a wall), the railways, the rivers and lakes, the bridges and tunnels, nor in or within OTHER_CLEAR m of
 // another street's carriageway on its own street's side (one beyond it, up on its top, only kept off its line); where two streets see the same wall (the ramp from below, the street from above) the longer run keeps it.
 import { lonLatToWorld } from '../js/davos-frame.js';
-import { STREET_KINDS, streetWidth } from './road-widths.mjs';
+import { isBedded, isForestRoad, streetWidth } from './road-widths.mjs';
 
+const FOREST_HOUSE = 12; // m
 export const WALLS = { STEP: 2, REACH: 9, WINDOW: 2.5, MIN_HEIGHT: 1.5, LOCAL: 0.45, MIN_LENGTH: 8, JUMP: 1.5, INTRUDE: 2, KERB: 0.4, HOUSE_CLEAR: 2.5, OTHER_CLEAR: 1.5 };
 const isOn = (v) => !!v && v !== 'no';
 
@@ -25,7 +26,7 @@ const isOn = (v) => !!v && v !== 'no';
  * only its stretch within OWN_SPAN m along it of `at` (a hairpin's other leg counts)
  */
 const OWN_SPAN = 25, KEEP_OFF = 0.3;
-function segIndex() {
+export function segIndex() {
   const H = 32, hash = new Map(), M = 3;
   const add = (a, b, r, id = 0, s0 = 0, s1 = 0) => {
     const s = { ax: a.x, az: a.z, bx: b.x, bz: b.z, r, id, s0, s1 };
@@ -60,12 +61,12 @@ function segIndex() {
  */
 // (`openAt(x, z)`: where the tracks and bridges do not bar a wall — the street under a rail bridge, whose abutments
 // are walls along it)
-export function detectStreetWalls({ osm, model, inHouse, inWater = () => false, bounds = null, debugAt = null, openAt = () => false }) {
+export function detectStreetWalls({ osm, model, inHouse, inWater = () => false, bounds = null, debugAt = null, openAt = () => false, downhill = () => false }) {
   const debug = (x, z, ...a) => { if (debugAt && Math.hypot(x - debugAt[0], z - debugAt[1]) < debugAt[2]) console.log('[walls]', x.toFixed(1), z.toFixed(1), ...a); };
   const { STEP, REACH, WINDOW, MIN_HEIGHT, LOCAL, MIN_LENGTH, JUMP, INTRUDE, KERB, HOUSE_CLEAR, OTHER_CLEAR } = WALLS;
   // What a wall may not stand in or by
   const barred = segIndex(), carriageways = segIndex();
-  const streets = [];
+  const streets = [], forest = new Set(), crossing = segIndex();
   for (const e of osm.elements) {
     const t = e.tags || {};
     if (e.type !== 'way' || !e.geometry) continue;
@@ -77,13 +78,15 @@ export function detectStreetWalls({ osm, model, inHouse, inWater = () => false, 
     else if (t.railway && !/^(abandoned|razed|proposed|platform|construction)$/.test(t.railway)) r = 7;
     else if (/^(river|stream|canal)$/.test(t.waterway || '')) r = t.waterway === 'stream' ? 4 : 8;
     if (r) for (let k = 1; k < pts.length; k++) barred.add(pts[k - 1], pts[k], r);
-    if (STREET_KINDS.test(t.highway || '') && t.area !== 'yes') {
+    if (/^(path|footway|steps|bridleway|cycleway|track)$/.test(t.highway || '')) for (let k = 1; k < pts.length; k++) crossing.add(pts[k - 1], pts[k], 2.5, e.id);
+    if (isBedded(t) && t.area !== 'yes') {
       const half = streetWidth(t, t.highway.replace(/_link$/, '')) / 2;
       for (let k = 1, s = 0; k < pts.length; k++) {
         const L = Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z);
         carriageways.add(pts[k - 1], pts[k], half, e.id, s, s + L);
         s += L;
       }
+      if (isForestRoad(t)) forest.add(e.id);
       if (!carried && !below) streets.push({ e, pts, half });
     }
   }
@@ -156,6 +159,8 @@ export function detectStreetWalls({ osm, model, inHouse, inWater = () => false, 
       const probe = [[0, 0], [-1, 0], [1, 0], [-HOUSE_CLEAR, 0], [HOUSE_CLEAR, 0], [0, 2], [0, -2], [-HOUSE_CLEAR, 2], [HOUSE_CLEAR, 2], [-HOUSE_CLEAR, -2], [HOUSE_CLEAR, -2]];
       const bad = probe.some(([a, b]) => inHouse(x + p.nx * a + p.ux * b, z + p.nz * a + p.uz * b)) || inWater(x, z) || (barred.near(x, z) && !openAt(x, z)) ||
         carriageways.near(x, z, r.way, OTHER_CLEAR, p.s, [p.nx, p.nz], r.also);
+      // (a forest road's: none across a path, a ski run or a sled run, `downhill`, nor within FOREST_HOUSE m of a house)
+      if (!bad && forest.has(r.way) && (downhill(x, z) || crossing.near(x, z, r.way) || [4, 8, FOREST_HOUSE].some((d) => [0, 1, 2, 3, 4, 5, 6, 7].some((q) => inHouse(x + Math.cos((q * Math.PI) / 4) * d, z + Math.sin((q * Math.PI) / 4) * d))))) { flush(); return; }
       if (bad) { debug(x, z, r.way, 'barred', inWater(x, z), barred.near(x, z), carriageways.near(x, z, r.way, OTHER_CLEAR, p.s, [p.nx, p.nz], r.also)); flush(); return; }
       cur.push({ x, z, foot: p.foot, top: p.top, nx: p.nx, nz: p.nz });
     });
@@ -170,7 +175,7 @@ export function detectStreetWalls({ osm, model, inHouse, inWater = () => false, 
     const flush = () => {
       const L = len(cur);
       if (L >= MIN_LENGTH) {
-        walls.push({ way: l.way, kind: l.kind, pts: cur, length: L });
+        walls.push({ way: l.way, kind: l.kind, forest: forest.has(l.way), pts: cur, length: L });
         for (let k = 1; k < cur.length; k++) taken.add(cur[k - 1], cur[k], 3);
       }
       cur = [];

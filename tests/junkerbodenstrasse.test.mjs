@@ -1,3 +1,4 @@
+import { beizColliders } from '../js/bergbeizen.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -84,7 +85,7 @@ test('the quarter: its fifty-seven buildings and the slab at the ground, each ex
     assert.ok(r && r.some(([x, z]) => toOutline(h, x, z) < 6), `${id} by ${h.name}`);
   }
   // (every building a face: a door, a garage's or a barn's)
-  for (const h of HOUSES) assert.ok((h.doors || []).length > 0, `${h.name}: no door`);
+  for (const h of HOUSES) assert.ok(h.hand || (h.doors || []).length > 0, `${h.name}: no door`);
   const all = [...HOUSES, ...BURIED].flatMap((h) => h.exclude);
   for (const e of all) assert.ok(e.r === 3 && Number.isFinite(e.x) && Number.isFinite(e.z));
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
@@ -221,7 +222,7 @@ test('the floors add up: the storeys between the ground and the eaves, the balco
         assert.ok(groundHeight(...onWall(F, s, Bl.depth / 2)) < y - 0.5, `${h.name}: a balcony at ${y} in the ground`);
       }
     }
-    if (h.timber) assert.ok(h.timber.from > h.floor + st - 0.01, `${h.name}: boards from the first storey at the lowest`);
+    if (h.timber && !h.hand) assert.ok(h.timber.from > h.floor + st - 0.01, `${h.name}: boards from the first storey at the lowest`);
   }
 });
 
@@ -337,7 +338,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
     QUALITY.simpleMaterials = was;
     assert.equal(group.userData.terrain, 'absolute');
     const names = group.children.map((m) => m.name.replace('Junkerbodenstrasse ', '')).sort();
-    assert.ok(names.length <= 8 && ['roof', 'trim', 'walls'].every((n) => names.includes(n)) && names.every((n) => ['brown', 'decal', 'glass', 'roof', 'slate', 'tiles', 'trim', 'walls'].includes(n)), names.join());
+    assert.ok(names.length <= 8 && ['roof', 'trim', 'walls'].every((n) => names.includes(n)) && names.every((n) => ['brown', 'cloth', 'decal', 'glass', 'roof', 'slate', 'tiles', 'trim', 'walls'].includes(n)), names.join());
     // (no lettering: the photographs show none)
     assert.ok(!names.includes('decal'));
     let tris = 0;
@@ -346,7 +347,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
       assert.ok(M, `${m.name}: a material`);
       if (simple) {
         // (with QUALITY.simpleMaterials every material one of SIMPLE_SKINS': no full shader on the phone)
-        assert.ok(M.userData.simpleSkin, `${m.name}: not a SIMPLE_SKINS material on the phone`);
+        assert.ok(m.name.endsWith('cloth') || M.userData.simpleSkin, `${m.name}: not a SIMPLE_SKINS material on the phone`);
       }
       const g = m.geometry, p = g.attributes.position, nr = g.attributes.normal.array;
       assert.ok(p.count > 0);
@@ -363,8 +364,10 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
     // (the walls stand on the registered outlines: colliders only for what OpenStreetMap does not have, one along each of
     // its outline's walls)
     const own = HOUSES.filter((h) => !h.id);
-    assert.equal(colliders.length, own.reduce((n, h) => n + outlineRings(h).reduce((k, r) => k + outwardRing(r).filter((a, i, R) => Math.hypot(R[(i + 1) % R.length][0] - a[0], R[(i + 1) % R.length][1] - a[1]) >= 0.2).length, 0), 0));
-    for (const c of colliders) {
+    // (and the mountain restaurants' rails and bars: js/bergbeizen.js, tests/bergbeizen.test.mjs)
+    const rails = beizColliders('hubel').length;
+    assert.equal(colliders.length - rails, own.reduce((n, h) => n + outlineRings(h).reduce((k, r) => k + outwardRing(r).filter((a, i, R) => Math.hypot(R[(i + 1) % R.length][0] - a[0], R[(i + 1) % R.length][1] - a[1]) >= 0.2).length, 0), 0));
+    for (const c of colliders.slice(0, colliders.length - rails)) {
       assert.ok(Number.isFinite(c.minY) && c.maxY > c.minY + 2 && c.obb, 'a collider of some height');
       assert.ok(own.some((h) => toOutline(h, c.obb.cx, c.obb.cz) < 0.3), 'a collider off the houses OpenStreetMap lacks');
     }

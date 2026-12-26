@@ -396,7 +396,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     }
     if (!v) return false;
     v.paint = [...T3_BLUE];
-    v.damage = null;
+    v.damage = damage?.vanDamage || null; // (its dents stay with it)
     dropStandIn(v);
     holdVehicle(v);
     setPlayerCarBody({ kind: 'traffic', v, bodyType: 't3', paint: [...T3_BLUE], police: false });

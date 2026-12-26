@@ -1,3 +1,4 @@
+import { beizColliders, beizHand } from './bergbeizen.js';
 import * as D from './bruechweg-data.js';
 import { houseGroup } from './house-group.js';
 
@@ -29,7 +30,7 @@ export { VIEWS } from './bruechweg-data.js';
 // a slab south of the stables at Brüchweg 7)
 
 // Chalet Waldruh in pale broken letters on the chalet's dark logs, under its first storey's windows
-const QUARTER = houseGroup(D, {
+const QUARTER = houseGroup(D, { hand: beizHand('clavadel'), barriers: () => beizColliders('clavadel'),
   name: 'Bruechweg',
   atlas: {
     cells: D.ATLAS, size: D.ATLAS_SIZE,

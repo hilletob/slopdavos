@@ -1689,10 +1689,10 @@ export const HOUSES = [
     // roof (ridge 730.2, eaves 728.7; batch 5 of 11/1741/959, 129 m², built as one saddle along its length); the low roofs
     // before its south side (batches 0, 1, 2, 4, 6, 7, at the ground) are its terraces, taken out. Web photographs of the
     // hut (sure: its name on the gable) show weathered grey timber all round, a low roof and a terrace on posts before it;
-    // built after them: grey logs from the foot, no balcony. The lettering and the terrace's deck are left out.
+    // built after them: grey logs from the foot; the front rooms and the terrace: js/bergbeizen.js.
     id: 'w328675087', name: 'the Hubelhütte at Rinerhoraweg 4',
     exclude: [{ x: -997.2, z: 5401.5, r: 3 }, { x: -992.1, z: 5406.8, r: 3 }, { x: -996, z: 5405.9, r: 3 }, { x: -999, z: 5406, r: 3 }, { x: -992, z: 5408.2, r: 3 }, { x: -999, z: 5406.9, r: 3 }, { x: -996.4, z: 5406.8, r: 3 }],
-    floor: 717.94, storey: 2.65, base: 716.89, colour: C.greyLogs, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
+    floor: 717.94, storey: 2.65, base: 716.89, colour: C.greyLogs, shutters: SHUTTERS.none, bay: 1, plinth: 0.35, hand: 'hubel', extra: true,
     timber: { from: 725.89, colour: C.greyLogs },
     parts: [
       { ring: [[-1007.75, 5402.5], [-1006.33, 5396.25], [-986.71, 5400.7], [-988.13, 5406.96]], roof: 0, colour: C.greyLogs, timber: 'all' }
