@@ -183,7 +183,7 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
       const q = {
         id: c.id, base: c.base, bodyType: c.bodyType, label: c.label, tune: c.tune, paint: c.paint, plate: ownPlate(c.slot || 0),
         home: { x: c.x, z: c.z, heading: c.heading }, x: at.x, z: at.z, heading: at.heading, y: 0,
-        dims: { ...outline, mass: TRAFFIC_MASS[c.bodyType] || TRAFFIC_MASS_DEFAULT }, held: false, gone: false, visual: null, collider: null, body: null, damage: at.damage || null
+        dims: { ...outline, mass: TRAFFIC_MASS[c.bodyType] || TRAFFIC_MASS_DEFAULT }, held: false, gone: false, lie: at.lie || 0, visual: null, collider: null, body: null, damage: at.damage || null
       };
       saved.delete(c.id);
       cars.push(q);
@@ -250,16 +250,16 @@ export function createGarage({ scene, cm, trafficBodies = null }) {
     setCars, take, leave, mend, right, dress, update,
     find: (p) => findGarageCar(p, cars),
     colliders: () => cars.filter((q) => q.collider).map((q) => q.collider),
-    /** The cars standing away from their bays, and the damaged ones: [{ id, x, z, heading, damage }] */
-    state: () => cars.filter((q) => !q.held && !q.gone && (Math.hypot(q.x - q.home.x, q.z - q.home.z) > 0.5 || packDamage(q.damage))).map((q) => ({ id: q.id, x: +q.x.toFixed(2), z: +q.z.toFixed(2), heading: +q.heading.toFixed(4), damage: packDamage(q.damage) })),
+    /** The cars standing away from their bays, those on their side and the damaged ones: [{ id, x, z, heading, lie, damage }] */
+    state: () => cars.filter((q) => !q.held && !q.gone && (Math.hypot(q.x - q.home.x, q.z - q.home.z) > 0.5 || q.lie || packDamage(q.damage))).map((q) => ({ id: q.id, x: +q.x.toFixed(2), z: +q.z.toFixed(2), heading: +q.heading.toFixed(4), lie: q.lie || 0, damage: packDamage(q.damage) })),
     restore(list) {
       for (const s of Array.isArray(list) ? list : []) {
         if (typeof s?.id !== 'string' || ![s.x, s.z, s.heading].every(Number.isFinite)) continue;
         const q = cars.find((c) => c.id === s.id);
-        const damage = unpackDamage(s.damage);
-        if (!q) { saved.set(s.id, { x: s.x, z: s.z, heading: s.heading, damage }); continue; }
+        const damage = unpackDamage(s.damage), lie = Math.sign(Number(s.lie) || 0);
+        if (!q) { saved.set(s.id, { x: s.x, z: s.z, heading: s.heading, lie, damage }); continue; }
         if (q.held) continue;
-        q.x = s.x; q.z = s.z; q.heading = s.heading;
+        q.x = s.x; q.z = s.z; q.heading = s.heading; q.lie = lie;
         q.damage = damage;
         dress(q);
         stand(q);

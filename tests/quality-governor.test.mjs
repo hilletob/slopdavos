@@ -1,7 +1,7 @@
 // How much of the town a device draws (js/quality-governor.js): guessed at the first start, measured while one plays
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GOVERNOR, createGovernor, guessLevel, readSaved, save } from '../js/quality-governor.js';
+import { FIXED, GOVERNOR, createGovernor, guessLevel, readSaved, save } from '../js/quality-governor.js';
 import { LEVELS } from '../js/quality.js';
 
 /** Plays `s` seconds on a device: ms(level, pixels) from frame to frame, js(level) of it JavaScript */
@@ -39,11 +39,32 @@ test('fewer pixels only at the bottom, and only when the JavaScript is not what 
   const gpu = createGovernor({ level: 0 }); assert.deepEqual(play(gpu, 120, (_l, p) => (p ? 18 : 40)).map((s) => s.slice(1)), [[0, true]]);
   const cpu = createGovernor({ level: 0 }); assert.deepEqual(play(cpu, 120, () => 40, () => 32), []);
 });
+test('a browser that shows 30 pictures a second whatever is drawn: everything is drawn again, and stays so until the pace changes', () => {
+  for (const level of [3, 1, 0]) {
+    const g = createGovernor({ level }), steps = play(g, 900, () => 33.4, () => 6);
+    assert.ok(steps.length <= level + 2, JSON.stringify(steps));
+    assert.deepEqual([g.level, g.pixels, g.ceiling, g.keep], [level, false, 3, level]);
+    assert.deepEqual(play(g, 400, () => 8.4).filter((s) => s[1] < level), [], 'and quick again: nothing taken away');
+  }
+  // on the way down the level to keep is still the one before; once a step has helped it is the new one
+  const g = createGovernor({ level: 3 }); play(g, GOVERNOR.settle + 3 * GOVERNOR.window, () => 33.4);
+  assert.ok(g.level < 3 && g.keep === 3);
+  const slow = createGovernor({ level: 3 }); play(slow, 400, (l) => [15, 20, 26, 33][l]); assert.equal(slow.keep, 1);
+  // too slow by itself at 30 and slower still later: the hold lets go
+  const h = createGovernor({ level: 3 }); play(h, 200, () => 33.4); play(h, 100, (l) => [20, 28, 36, 45][l]); assert.equal(h.level, 0);
+});
+test('once through the menu and back to Automatic: the measured level and its ceiling are still there', () => {
+  const box = new Map(), storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+  for (const mode of ['high', 'medium', 'low']) {
+    save(storage, 'q', { profile: 'desktop', mode, level: 2, ceiling: 2 });
+    const s = readSaved(storage, 'q', 'desktop'); assert.deepEqual([s.level, s.measured, s.ceiling], [FIXED[mode], 2, 2]);
+  }
+});
 test('what is kept: per profile, a fixed choice before the measured level; rubbish is none', () => {
   const box = new Map(), storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
   assert.equal(readSaved(storage, 'q', 'desktop').level, null);
   save(storage, 'q', { profile: 'desktop', mode: 'auto', level: 1, ceiling: 2 });
-  assert.deepEqual(readSaved(storage, 'q', 'desktop'), { mode: 'auto', level: 1, ceiling: 2 });
+  assert.deepEqual(readSaved(storage, 'q', 'desktop'), { mode: 'auto', level: 1, measured: 1, ceiling: 2 });
   assert.equal(readSaved(storage, 'q', 'mobile').level, null, 'measured with another profile');
   save(storage, 'q', { profile: 'desktop', mode: 'low', level: 0 }); assert.deepEqual([readSaved(storage, 'q', 'mobile').mode, readSaved(storage, 'q', 'mobile').level], ['low', 0]);
   box.set('q', '{"v":1,"mode":"x"'); assert.equal(readSaved(storage, 'q', 'desktop').mode, 'auto');

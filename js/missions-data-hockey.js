@@ -1371,7 +1371,7 @@ export class Tape {
   constructor(g, seconds = 4.5, rate = 30) {
     this.size = g.players.length * MAN.length + g.goalies.length * KEEPER.length + DISC.length + 2; // (+ the time, who is steered)
     this.max = Math.ceil(seconds * rate); this.step = 1 / rate;
-    this.data = new Float32Array(this.max * this.size);
+    this.data = new Float32Array(this.max * this.size); this.times = new Float64Array(this.max);
     this.n = 0; this.head = 0; this.t = 0; this.due = 0;
     this.view = { ...g, phase: 'replay', players: g.players.map((p) => ({ ...p })), goalies: g.goalies.map((k) => ({ ...k })), puck: { ...g.puck }, charge: -1, events: [] };
   }
@@ -1379,7 +1379,8 @@ export class Tape {
   record(g, dt) {
     this.t += dt; this.due -= dt;
     if (this.due > 0) return;
-    this.due = this.step;
+    this.due = Math.max(this.due + this.step, 0); // (what was late is made up, but never by more than a picture)
+    this.times[this.head] = this.t;
     let o = this.head * this.size;
     const D = this.data;
     D[o++] = this.t % 1000; D[o++] = g.me;
@@ -1389,10 +1390,15 @@ export class Tape {
     this.head = (this.head + 1) % this.max; this.n = Math.min(this.max, this.n + 1);
   }
   /** s on the tape */
-  get length() { return Math.max(0, this.n - 1) * this.step; }
+  get length() { return this.n > 1 ? this.time(this.n - 1) - this.time(0) : 0; }
+  /** When picture `j` was taken (the pictures lie as far apart as the frames allowed) */
+  time(j) { return this.times[(this.head - this.n + j + 2 * this.max) % this.max]; }
   /** The view as it was `s` seconds after the tape's beginning */
   show(s) {
-    const V = this.view, D = this.data, f = clamp(s / this.step, 0, Math.max(0, this.n - 1)), i = Math.floor(f), k = f - i;
+    const V = this.view, D = this.data, t = this.n ? this.time(0) + s : 0;
+    let i = 0, hi = this.n - 1; // (the last picture at or before then)
+    while (i < hi) { const m = (i + hi + 1) >> 1; if (this.time(m) <= t) i = m; else hi = m - 1; }
+    const next = i < this.n - 1 ? this.time(i + 1) - this.time(i) : 0, k = next > 0 ? clamp((t - this.time(i)) / next, 0, 1) : 0;
     const at = (j) => ((this.head - this.n + Math.min(j, this.n - 1) + 2 * this.max) % this.max) * this.size;
     let a = at(i) + 1, b = at(i + 1) + 1;
     V.me = D[a++]; b++;

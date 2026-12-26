@@ -298,7 +298,7 @@ export function openCasino({ scene, hooks, actions, touch, clock, bank, evening,
       if (show.t >= SPIN && !show.done) { show.done = true; rest = show.seat; sounds.quiet(); sounds.tick(); panel.say(numberText(show.r.n), { seconds: 1.7 }); layChips(); }
       if (show.t >= SPIN + 1.8) { const r = show.r; after = r; lastHit = r.n; show = null; panel.away(false); settle(r); refresh(); panel.focus(panel.views.roulette.querySelector("[data-act='repeat']:not(:disabled)"), true); if (goingAt) go('room'); }
     } else if (show.kind === 'cards') {
-      if (now >= show.until) { const r = show.r; show = null; if (r) settle(r); refresh(); if (goingAt && r) goingAt = now + 1.6; }
+      if (now >= show.until) { const r = show.r; show = null; if (r) settle(r); refresh(); if (goingAt && r) goingAt = now + 1.6; else if (goingAt && jack.state.phase === 'play') back(); } // (on the way out: the hand just dealt stands, and its end is shown)
     } else if (show.t >= STOPS[2] + 0.25) {
       const r = show.r, line = r.stops.map((s) => REEL[s]);
       show = null;

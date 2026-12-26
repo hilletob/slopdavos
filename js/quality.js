@@ -279,14 +279,15 @@ function buildFor(level) {
   if (level <= 1) QUALITY.ssr = false;
   if (level <= 0) { QUALITY.antialias = false; QUALITY.bloomScale = Math.min(QUALITY.bloomScale, 0.25); }
 }
+/** The level to begin with where nothing has been measured yet */
+export const likelyLevel = () => { const nav = globalThis.navigator || {}; return guessLevel({ mobile: QUALITY.mobile, cores: nav.hardwareConcurrency, memory: nav.deviceMemory, chore: QUALITY.mobile ? 0 : chore() }); };
 /** How the graphics are set: { mode, level, ceiling, fixed }. A link's ?quality or ?qset has the say: nothing is measured then */
 export const GRAPHICS = (() => {
   let storage = null; try { storage = globalThis.localStorage ?? null; } catch { /* storage off */ }
   const search = new URLSearchParams(globalThis.location?.search || '');
-  if (!globalThis.location || search.has('quality') || search.has('qset') || QUALITY.xr) return { mode: 'auto', level: 3, ceiling: 3, fixed: true };
-  const saved = readSaved(storage, KEYS.quality, QUALITY.name), nav = globalThis.navigator || {};
-  const level = saved.level ?? guessLevel({ mobile: QUALITY.mobile, cores: nav.hardwareConcurrency, memory: nav.deviceMemory, chore: QUALITY.mobile ? 0 : chore() });
-  return { ...saved, level, fixed: saved.mode !== 'auto' };
+  if (!globalThis.location || search.has('quality') || search.has('qset') || QUALITY.xr) return { mode: 'auto', level: 3, measured: null, ceiling: 3, fixed: true };
+  const saved = readSaved(storage, KEYS.quality, QUALITY.name);
+  return { ...saved, level: saved.level ?? likelyLevel(), fixed: saved.mode !== 'auto' };
 })();
 setLevel(GRAPHICS.level);
 if (!GRAPHICS.fixed || GRAPHICS.mode !== 'auto') buildFor(GRAPHICS.level);

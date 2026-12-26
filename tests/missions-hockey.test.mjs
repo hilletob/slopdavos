@@ -461,6 +461,16 @@ test('the replay: the last seconds of the match as they were, and nothing of the
   assert.equal(tape.length, 0);
 });
 
+test('the replay runs at the pace of the match, whatever the frame rate', () => {
+  for (const fps of [24, 35, 45, 60, 100]) {
+    const g = createArenaMatch(5), tape = new Tape(g, 4.5), dt = 1 / fps;
+    for (let t = 0; t < 9; t += dt) { g.puck.x = tape.t + dt; tape.record(g, dt); } // (the puck tells the time)
+    assert.ok(tape.length >= 4.3, `${fps}: ${tape.length}`);
+    const end = tape.show(tape.length).puck.x;
+    for (const back of [0.5, 1.5, 3.4]) assert.ok(Math.abs(end - tape.show(tape.length - back).puck.x - back) < 0.01, `${fps} pictures a second, ${back} s before the end`);
+  }
+});
+
 test('the names: everybody has one, no number twice in a team, the scorer is said in both languages', () => {
   for (const m of [HOCKEY_PENALTY_MISSION, POND_MISSION]) {
     const g = m.createState().game, h = m.hockey;

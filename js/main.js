@@ -303,8 +303,8 @@ import { createLocationSign } from './hud-location.js';
 import { bindRadioBadge } from './hud-radio.js';
 import { bindKeyBar } from './hud-keybar.js';
 import { dressTexts, movementActions, vehicleActions } from './game-actions.js';
-import { GRAPHICS, LIVE, QUALITY, setBackend, setLevel, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
-import { MODES, createGovernor, readSaved, save as saveGraphics } from './quality-governor.js';
+import { GRAPHICS, LIVE, QUALITY, likelyLevel, setBackend, setLevel, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
+import { FIXED, MODES, createGovernor, readSaved, save as saveGraphics } from './quality-governor.js';
 import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats } from './gpu-memory.js';
 import { isWinter, onSeasonChange, setSeason, setWinterBlend } from './season.js';
@@ -1740,7 +1740,12 @@ async function initApp() {
   // How much of the town is drawn (js/quality.js LEVELS): measured while one plays (js/quality-governor.js), or set in the menu
   const graphicsButton = document.getElementById('btn-quality'), graphicsState = document.getElementById('quality-state');
   let graphicsMode = GRAPHICS.mode, governor = GRAPHICS.fixed ? null : createGovernor(GRAPHICS), lastFrameAt = 0;
-  const keepGraphics = () => saveGraphics(localStorage, KEYS.quality, { profile: QUALITY.name, mode: graphicsMode, level: LIVE.level, ceiling: governor?.ceiling ?? 3 });
+  // (what was measured stays beside a level set by hand, for when it is Automatic's turn again)
+  let measured = { level: governor ? governor.level : GRAPHICS.measured, ceiling: GRAPHICS.ceiling };
+  const keepGraphics = () => {
+    if (governor) measured = { level: governor.keep, ceiling: governor.ceiling };
+    saveGraphics(localStorage, KEYS.quality, { profile: QUALITY.name, mode: graphicsMode, ...measured });
+  };
   function drawLess({ level, pixels = false }) {
     setLevel(level);
     residential?.reach(LIVE.detail);
@@ -1751,10 +1756,10 @@ async function initApp() {
   const showGraphics = () => { if (graphicsState) setLocalizedText(graphicsState, { auto: msg('Automatic', 'Automatisch'), high: msg('High', 'Hoch'), medium: msg('Medium', 'Mittel'), low: msg('Low', 'Niedrig') }[graphicsMode]); };
   graphicsButton?.addEventListener('click', () => {
     graphicsMode = MODES[(MODES.indexOf(graphicsMode) + 1) % MODES.length];
-    saveGraphics(localStorage, KEYS.quality, { profile: QUALITY.name, mode: graphicsMode, level: LIVE.level });
-    const want = readSaved(localStorage, KEYS.quality, QUALITY.name);
-    governor = graphicsMode === 'auto' ? createGovernor({ level: want.level ?? LIVE.level }) : null;
-    drawLess({ level: want.level ?? LIVE.level });
+    if (governor) measured = { level: governor.keep, ceiling: governor.ceiling };
+    if (graphicsMode === 'auto') measured.level ??= likelyLevel();
+    governor = graphicsMode === 'auto' ? createGovernor(measured) : null;
+    drawLess({ level: governor ? governor.level : FIXED[graphicsMode] });
     showGraphics();
   });
   showGraphics();

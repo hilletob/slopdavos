@@ -409,7 +409,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   /** The car entity's vehicle stays where it stands; the entity is put away */
   function leaveBody() {
     if (!body) return;
-    const x = car.position.x, z = car.position.z, heading = car.heading, lie = car.tip?.down || 0; // (on its side it stays so)
+    const x = car.position.x, z = car.position.z, heading = car.heading, lie = car.tip?.rising ? 0 : car.tip?.down || 0; // (on its side it stays so, unless the tow truck has it halfway up)
     if (body.own) {
       garage.leave(body.own, { x, z, heading, lie });
     } else if (body.kind === 'traffic' || body.kind === 'quad') {

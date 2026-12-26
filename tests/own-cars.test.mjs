@@ -103,4 +103,17 @@ test('the garage: a car stands on the drawn ground in its bay, where it was left
   garage.leave(q, { x: -690, z: 310, heading: 2 });
   assert.deepEqual([q.x, q.z, q.heading], [-690, 310, 2]);
   assert.ok(Math.abs(q.y - drawnHeight(-690, 310)) < 0.4);
+  // on its side it is still that after a reload, whether the garage has the car already or only later; the tow truck's work is kept too
+  garage.take(q); garage.leave(q, { x: -690, z: 310, heading: 2, lie: -1 });
+  const kept = JSON.parse(JSON.stringify(garage.state()));
+  assert.equal(kept.find((c) => c.id === q.id).lie, -1);
+  for (const early of [true, false]) {
+    const next = createGarage({ scene: new THREE.Scene(), cm });
+    if (early) next.restore(kept);
+    next.setCars(all());
+    if (!early) next.restore(kept);
+    assert.equal(next.cars.find((c) => c.id === q.id).lie, -1, `restored ${early ? 'before' : 'after'} the cars`);
+  }
+  garage.right(q);
+  assert.equal(garage.state().find((c) => c.id === q.id).lie, 0);
 });
