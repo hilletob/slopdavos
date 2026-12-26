@@ -5,10 +5,11 @@ import { snowyRoof, snowLies, winter } from './season.js';
 import { cityUniforms } from './tsl-materials.js';
 import { fade, litWindow, nightGlow, worldNoise } from './building-kit.js';
 import { excludeBuildings } from './swissbuildings3d.js';
+import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { QUALITY } from './quality.js';
 import {
   EISSTADION, KONGRESS, EISBAHN, DORF, PLATZ, ARKADEN, PLATFORMS, PLATFORM_RISE, LANDMARK_EXCLUSIONS, stadiumVerge, stadiumFacets, stadiumRoofHeight, trackOutline,
-  ringPoints, pointInRing
+  arcadeLine, casinoGround, ringPoints, pointInRing
 } from './landmark-buildings-data.js';
 
 // Landmarks of Davos Platz rebuilt by hand from the survey (js/landmark-buildings-data.js), standing in for their
@@ -32,6 +33,8 @@ import {
 // (cityUniforms.uInteriorGlow).
 
 excludeBuildings(LANDMARK_EXCLUSIONS);
+// (the casino's arcade can be walked: the player's walls stand behind it, js/landmarks.js)
+{ const [osm, ring] = casinoGround(); SURVEYED_FOOTPRINTS.set(osm, [ring]); }
 
 // --- Materials (linear colours) ----------------------------------------------------------------------------------------------
 // The mobile profile (js/quality.js simpleMaterials): every skin in its mean colour, the windowed ones with a plain dark
@@ -80,6 +83,19 @@ export const SIMPLE_SKINS = {
     return m;
   }
 };
+/** The light of the casino's globes and front on `colour` at night: under the north wing's arcade and a few steps out of it
+ *  (it throws no light of its own: js/town-lamps.js has only the streets' lamps) */
+function arcadeLight(colour) {
+  const wing = ARKADEN.wings.find((w) => w.casino), pts = ringPoints(wing.ring), [i0, i1] = wing.arcade, a = pts[i0], b = pts[i0 + 1], c = pts[i1 - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], rx = positionWorld.x.sub(a[0]), rz = positionWorld.z.sub(a[1]);
+  const s = rx.mul(u[0]).add(rz.mul(u[1])), o = rz.mul(u[0]).sub(rx.mul(u[1])); // (along the arcade from the Promenade; out of it, 0 at the piers)
+  const along = smoothstep(-2.5, 1, s).mul(smoothstep(L + 2, L - 2, s)).mul(smoothstep(4.5, -0.6, o));
+  const dx = positionWorld.x.sub(c[0]), dz = positionWorld.z.sub(c[1]), corner = smoothstep(7.5, 2.5, dx.mul(dx).add(dz.mul(dz)).sqrt());
+  const under = smoothstep(ARKADEN.level + ARKADEN.arcadeHigh + 0.45, ARKADEN.level + ARKADEN.arcadeHigh + 0.3, positionWorld.y);
+  // (what faces the square turns its back to the lamps)
+  const back = normalWorld.z.mul(u[0]).sub(normalWorld.x.mul(u[1])).clamp(0, 1).mul(smoothstep(-0.6, -0.1, o)).mul(0.75);
+  return colour.mul(vec3(1.0, 0.78, 0.54)).mul(along.max(corner)).mul(under).mul(float(1).sub(back)).mul(nightGlow()).mul(0.46);
+}
 function simpleMaterials() {
   const V = uv().y;
   const iGlow = cityUniforms.uInteriorGlow;
@@ -110,6 +126,7 @@ function simpleMaterials() {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0, side: THREE.DoubleSide });
     const map = parsennAtlas();
     m.colorNode = texture(map, uv()).rgb;
+    m.emissiveNode = texture(map, uv()).rgb.mul(glow.mul(0.6)); // (the casino's front and the stations' names at night)
     M.parsennSigns = m;
   }
   M.slide = plain([0.4, 0.42, 0.43], 0.3, 0.05);
@@ -144,6 +161,7 @@ function simpleMaterials() {
   {
     const sh = step(1500, V), v = V.sub(sh.mul(2000)), open = step(-500, v);
     M.arcade = banded(vec3(0.74, 0.72, 0.69), lane(v, 0.15, 3.35).add(lane(v, 4.0, 6.3)).mul(sh).mul(open), 0.88, 0.35);
+    M.arcade.emissiveNode = M.arcade.emissiveNode.add(arcadeLight(M.arcade.colorNode)); // (the paving stays without: it shares its shader)
   }
   M.brick = plain([0.36, 0.11, 0.065], 0.9);
   M.redSquare = plain([0.46, 0.15, 0.1], 0.8);
@@ -453,7 +471,7 @@ function materials() {
     const glass = glassS.mul(sh);
     m.roughnessNode = mix(float(0.88), float(0.1), glass);
     m.metalnessNode = glass.mul(0.5);
-    m.emissiveNode = lit(sb, step(3.8, v), 41, 0.75).mul(glass).mul(glow.mul(1.3)).add(vec3(1.0, 0.8, 0.55).mul(shopIn.sub(bars).max(0)).mul(sh).mul(smoothstep(0.45, 1.1, iGlow).mul(0.35)));
+    m.emissiveNode = lit(sb, step(3.8, v), 41, 0.75).mul(glass).mul(glow.mul(1.3)).add(vec3(1.0, 0.8, 0.55).mul(shopIn.sub(bars).max(0)).mul(sh).mul(smoothstep(0.45, 1.1, iGlow).mul(0.35))).add(arcadeLight(m.colorNode));
     M.arcade = m;
   }
   // The Kulturplatz: brick (0.25 × 0.075 m, staggered) between concrete pilasters every 5.8 m, a light frieze over it
@@ -482,6 +500,7 @@ function materials() {
     const slab = hash(floor(px.div(1.6)).mul(7.7).add(floor(pz.div(1.6)).mul(3.1)));
     const c = mix(vec3(0.42, 0.13, 0.08), vec3(0.5, 0.18, 0.11), slab.mul(fine).mul(0.5).add(weather.mul(0.5))).mul(float(1).sub(joint.mul(0.35)));
     m.colorNode = c; // (cleared of snow in winter, like the streets)
+    m.emissiveNode = arcadeLight(c);
     M.redSquare = m;
   }
   // The stations' platforms: asphalt on top, concrete at their edges (the walls: normal not up); v ≥ 4000: the light edge
@@ -506,16 +525,84 @@ function materials() {
   return M;
 }
 
-// The stations' and the arena's signs, in one small canvas (logical 512 × 256 px; half that on the mobile profile): the
+// The stations', the arena's and the casino's signs, in one small canvas (logical 512 × 512 px; half that on the mobile profile): the
 // RhB's name plates (white on blue), the red "Rhätische Bahn" plate, the kiosk's, a platform clock, the arena's
 // lettering over its doors. (It held the Parsennbahn station's lettering too, which js/parsennbahn-tal.js draws now.)
 const PARSENN_ATLAS = {
-  W: 512, H: 256,
+  W: 512, H: 512,
   dorfName: [0, 0, 256, 48], platzName: [256, 0, 256, 48], rhb: [0, 48, 256, 48], kiosk: [256, 48, 256, 48],
   clock: [0, 96, 96, 96], arena: [96, 96, 416, 40],
   // Davos Dorf's station building: the migrolino's lettering, the tourist board, the WC sign, the blue blade sign
-  migrolino: [96, 136, 208, 60], posters: [304, 136, 208, 74], wc: [96, 200, 52, 52], stationSign: [152, 200, 28, 56]
+  migrolino: [96, 136, 208, 60], posters: [304, 136, 208, 74], wc: [96, 200, 52, 52], stationSign: [152, 200, 28, 56],
+  // the casino on the Arkadenplatz: the name on the fascia, the panel and the screen on the Promenade, a pair of panes with the
+  // star, the door, the bar's window, the bar's and the door's signs; plain colours for its frames, panes, lit glass, lamps
+  casinoName: [0, 258, 512, 66], casinoPanel: [0, 328, 208, 84], casinoScreen: [212, 328, 208, 104], casinoStar: [0, 416, 132, 94],
+  casinoDoor: [212, 436, 110, 74], casinoBar: [326, 436, 110, 74], casinoSports: [136, 416, 72, 44], casinoSmall: [136, 464, 72, 44],
+  black: [440, 330, 24, 24], frosted: [472, 330, 24, 24], lit: [440, 362, 24, 24], white: [472, 362, 24, 24], brass: [440, 394, 24, 24]
 };
+// The casino's star, our own: a snow star of twelve rays round an open middle
+function snowStar(g, x, y, r, colour) {
+  g.save(); g.translate(x, y); g.strokeStyle = colour; g.lineCap = 'butt'; g.lineWidth = r * 0.13;
+  for (let i = 0; i < 12; i++) {
+    g.rotate(Math.PI / 6);
+    g.beginPath(); g.moveTo(0, -r * 0.36); g.lineTo(0, -r * (i % 2 ? 0.78 : 1)); g.stroke();
+    if (i % 2) continue;
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, -r * 0.6); g.lineTo(s * r * 0.24, -r * 0.84); g.stroke(); }
+  }
+  g.beginPath(); g.arc(0, 0, r * 0.36, 0, Math.PI * 2); g.stroke();
+  g.restore();
+}
+function drawCasino(g, A, box, text) {
+  const BLACK = '#121417', WHITE = '#f4f1ea', RED = '#d8232a', FROST = '#b4acb0';
+  const cell = (r, bg, draw) => { g.save(); g.beginPath(); g.rect(...r); g.clip(); box(r, bg); g.translate(r[0], r[1]); draw?.(r[2], r[3]); g.restore(); };
+  for (const [r, c] of [[A.black, BLACK], [A.frosted, FROST], [A.lit, '#d6ecf4'], [A.white, '#fff6e4'], [A.brass, '#b08a4a']]) box(r, c);
+  cell(A.casinoName, BLACK, () => {
+    snowStar(g, 62, 33, 27, WHITE);
+    text('CASINO', 208, 35, '400 46px "Avenir Next", Avenir, Futura, Inter, Arial, sans-serif', WHITE);
+    text('DAVOS', 394, 35, '800 46px "Avenir Next", Avenir, Futura, Inter, Arial, sans-serif', WHITE);
+  });
+  cell(A.casinoPanel, BLACK, (w) => {
+    const s = g.createLinearGradient(0, 0, 0, 40); s?.addColorStop?.(0, 'rgba(150, 205, 225, 0.55)'); s?.addColorStop?.(1, 'rgba(150, 205, 225, 0)');
+    g.fillStyle = s || BLACK; g.fillRect(30, 0, w - 60, 40);
+    snowStar(g, 50, 46, 26, WHITE);
+    text('CASINO', 134, 32, '400 25px "Avenir Next", Avenir, Futura, Inter, Arial, sans-serif', WHITE);
+    text('DAVOS', 134, 60, '800 31px "Avenir Next", Avenir, Futura, Inter, Arial, sans-serif', WHITE);
+  });
+  // the screen: a wheel between a hand of cards and a stack of chips
+  cell(A.casinoScreen, '#1c0608', (w, h) => {
+    const cx = w / 2, cy = h * 0.52;
+    for (let i = 0; i < 24; i++) { g.fillStyle = i % 2 ? RED : '#1a1a1d'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, 42, (i / 24) * Math.PI * 2, ((i + 1) / 24) * Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#e2b34e'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, 43, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#6a3a1c'; g.beginPath(); g.arc(cx, cy, 25, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#e2b34e'; g.beginPath(); g.arc(cx, cy, 6, 0, Math.PI * 2); g.fill();
+    for (const [a, c, t] of [[-0.24, '#1a1a1d', 'A'], [0.12, RED, 'K']]) {
+      g.save(); g.translate(34 + a * 26, 60); g.rotate(a); g.fillStyle = '#f8f5ee'; g.fillRect(-15, -26, 30, 46);
+      text(t, 0, -4, '800 26px Georgia, serif', c); g.restore();
+    }
+    for (const [x, n, c] of [[164, 4, RED], [186, 6, '#2f7f5f'], [175, 3, '#e2b34e']]) for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? '#f4efe4' : c; g.fillRect(x - 11, 86 - i * 7, 22, 6); }
+  });
+  cell(A.casinoStar, FROST, (w, h) => { snowStar(g, w / 2, h * 0.56, 42, '#e6dcc0'); g.fillStyle = BLACK; g.fillRect(w / 2 - 3, 0, 6, h); });
+  // the door: two glass leaves, warm light and the brass of the room behind them
+  const inside = (w, h) => {
+    const l = g.createLinearGradient(0, 0, 0, h); l?.addColorStop?.(0, '#f3c98a'); l?.addColorStop?.(0.55, '#a5622f'); l?.addColorStop?.(1, '#4a2a18');
+    g.fillStyle = l || '#a5622f'; g.fillRect(0, 0, w, h);
+  };
+  cell(A.casinoDoor, BLACK, (w, h) => {
+    inside(w, h);
+    g.fillStyle = '#5d3218'; g.fillRect(8, 14, 15, 50); g.fillRect(w - 24, 14, 15, 50); g.fillStyle = '#ffe6b8'; for (const x of [34, 55, 76]) g.fillRect(x - 4, 10, 8, 3);
+    g.fillStyle = BLACK; for (const x of [0, w / 2 - 3, w - 5]) g.fillRect(x, 0, 6, h); g.fillRect(0, 0, w, 5); g.fillRect(0, h - 4, w, 4);
+    g.fillStyle = '#d9b36a'; g.fillRect(w / 2 - 9, 28, 3, 24); g.fillRect(w / 2 + 6, 28, 3, 24);
+    snowStar(g, w * 0.26, h * 0.52, 11, 'rgba(255, 250, 240, 0.85)'); snowStar(g, w * 0.74, h * 0.52, 11, 'rgba(255, 250, 240, 0.85)');
+  });
+  cell(A.casinoBar, BLACK, (w, h) => {
+    inside(w, h);
+    g.fillStyle = '#123a63'; g.fillRect(26, 14, 58, 28); g.fillStyle = '#e9f3f8'; g.fillRect(28, 26, 54, 14); g.fillStyle = RED; g.fillRect(53, 26, 2, 14); g.fillStyle = '#1a1a1d'; g.fillRect(40, 31, 3, 5); g.fillRect(66, 30, 3, 5);
+    for (let i = 0; i < 12; i++) { g.fillStyle = ['#3f8f5a', '#c98a2e', '#8f2f2a', '#dcd0b0'][i % 4]; g.fillRect(8 + i * 8, 48, 4, 11); }
+    g.fillStyle = '#3a1f12'; g.fillRect(0, 59, w, 15); g.fillStyle = BLACK; for (const x of [0, w - 5]) g.fillRect(x, 0, 5, h); g.fillRect(0, 0, w, 4);
+  });
+  cell(A.casinoSports, BLACK, (w, h) => { text('SPORTS', w / 2, h / 2 - 8, '800 16px "Avenir Next", Avenir, Inter, Arial, sans-serif', WHITE); text('BAR', w / 2, h / 2 + 10, '800 16px "Avenir Next", Avenir, Inter, Arial, sans-serif', RED); });
+  cell(A.casinoSmall, BLACK, (w, h) => { snowStar(g, 15, h / 2, 11, WHITE); text('CASINO', 47, h / 2 + 1, '700 11px "Avenir Next", Avenir, Inter, Arial, sans-serif', WHITE); });
+}
 function parsennAtlas() {
   const A = PARSENN_ATLAS, s = Math.max(0.5, QUALITY.atlasScale ?? 1);
   if (typeof document === 'undefined') return new THREE.Texture();
@@ -566,6 +653,7 @@ function parsennAtlas() {
   g.fillStyle = '#ffffff'; g.fillRect(156, 218, 20, 14); g.fillRect(158, 234, 4, 4); g.fillRect(170, 234, 4, 4);
   box(A.arena, '#1a1817');
   text('FANSHOP      KRISTALL CLUB      SEKTOR N      VIP NORD', 304, 116, '700 17px Arial, Helvetica, sans-serif', '#e9e6df');
+  drawCasino(g, A, box, text);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -1221,6 +1309,81 @@ function drapeOnTerrain(B, mat, pts, lift) {
   }
 }
 
+// --- The Casino Davos in the Arkadenplatz's north wing ------------------------------------------------------------------------
+// All of it in the signs' mesh and atlas (no draw call of its own): along the arcade's back wall `back`, round its corner
+// with the door and the bar, on the Promenade beside the arcade's opening, the globes under its ceiling
+function buildCasinoFront(B, pts, back, wing, Y) {
+  const C = ARKADEN.casino, A = PARSENN_ATLAS, [f0, f1] = C.fascia;
+  const facing = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; return { a, u, n: [-u[1], u[0]], L }; };
+  const at = (F, s, o, y) => [F.a[0] + F.u[0] * s + F.n[0] * o, y, F.a[1] + F.u[1] * s + F.n[1] * o];
+  // a face from (s0, o0, y0) up to (s1, o1, y1) with an atlas picture, or a plain colour of it
+  const face = (F, s0, s1, o0, y0, o1, y1, rect, plain = true) => {
+    let [u0, u1, vb, vt] = atlasUV(rect);
+    if (plain) { u0 = u1 = (u0 + u1) / 2; vb = vt = (vb + vt) / 2; }
+    B.quad('parsennSigns', at(F, s0, o0, y0), at(F, s1, o0, y0), at(F, s1, o1, y1), at(F, s0, o1, y1), [u0, vb], [u1, vb], [u1, vt], [u0, vt], [F.n[0], 0.001, F.n[1]]);
+  };
+  const side = (F, s, dir, o0, o1, y0, y1, rect) => {
+    const [u0, u1, vb, vt] = atlasUV(rect), uv = [(u0 + u1) / 2, (vb + vt) / 2];
+    B.quad('parsennSigns', at(F, s, o0, y0), at(F, s, o1, y0), at(F, s, o1, y1), at(F, s, o0, y1), uv, uv, uv, uv, [F.u[0] * dir, 0, F.u[1] * dir]);
+  };
+  const floor = (F, s, o) => { const [x, , z] = at(F, s, o, 0); return groundHeight(x, z) + ARKADEN.paving; };
+  // The fronts: frames, panes, the lit strip and the fascia; `special(i)`: what stands in a bay instead of a frosted pane
+  const front = (F, s0, s1, special) => {
+    const n = Math.max(1, Math.round((s1 - s0) / C.bay)), w = (s1 - s0) / n, o = C.out;
+    for (let i = 0; i < n; i++) {
+      const a = s0 + i * w, foot = Math.min(floor(F, a, o), floor(F, a + w, o)) - 0.1;
+      face(F, a, a + w, o, foot, o, Y + 0.22, A.black);
+      const s = special?.(i, n);
+      if (s) { if (s.rect) face(F, a, a + w * s.bays, o + 0.01, Y + 0.22, o + 0.01, Y + C.pane, s.rect, false); }
+      else face(F, a, a + w, o, Y + 0.22, o, Y + C.pane, A.frosted);
+      face(F, a, a + w, o, Y + C.pane, 0.15, Y + f0, A.lit);
+    }
+    for (let i = 0; i <= n; i++) {
+      const s = Math.min(s1 - 0.05, Math.max(s0 + 0.05, s0 + i * w)), foot = floor(F, s, o) - 0.1;
+      if (i > 0 && i < n && special?.(i, n)?.inside) continue;
+      face(F, s - 0.05, s + 0.05, o + 0.06, foot, o + 0.06, Y + C.pane + 0.05, A.black);
+      face(F, s - 0.05, s + 0.05, o + 0.06, Y + C.pane + 0.05, 0.21, Y + f0, A.black);
+      for (const d of [-1, 1]) side(F, s + d * 0.05, d, o, o + 0.06, foot, Y + C.pane + 0.05, A.black);
+    }
+    face(F, s0, s1, o + 0.05, Y + C.pane - 0.05, o + 0.05, Y + C.pane + 0.05, A.black);
+    face(F, s0, s1, 0.18, Y + f0, 0.18, Y + f1, A.black);
+  };
+  // Along the arcade: the star on some pairs of panes, the name over the first half, as one comes from the Promenade
+  const long = facing(back[0], back[1]), stars = new Set([1, 6, 12, 17]);
+  front(long, 0.02, long.L - 0.35, (i) => (stars.has(i) ? { rect: A.casinoStar, bays: 2 } : stars.has(i - 1) ? { inside: true } : null));
+  side(long, 0.02, -1, 0, C.out + 0.05, Y - 0.4, Y + f0 - 0.1, A.black);
+  const fascia = (F, s0, w, h, rect, mid = (f0 + f1) / 2) => face(F, s0, s0 + w, 0.2, Y + mid - h / 2, 0.2, Y + mid + h / 2, rect, false);
+  fascia(long, 3.2, C.name, (C.name * 66) / 512, A.casinoName);
+  fascia(long, long.L - 6.2, 1.9, 1.16, A.casinoSmall);
+  // The corner: the glass door, the bar's window, a last pane
+  const door = facing(back[1], back[2]), bar = facing(back[2], back[3]), rest = facing(back[3], back[4]);
+  const whole = (rect) => (i, n) => (i === 0 ? { rect, bays: n } : { inside: true });
+  front(door, 0, door.L, whole(A.casinoDoor));
+  front(bar, 0, bar.L, whole(A.casinoBar));
+  front(rest, 0, rest.L);
+  fascia(door, door.L / 2 - 0.95, 1.9, 1.16, A.casinoSmall);
+  fascia(bar, bar.L / 2 - 0.95, 1.9, 1.16, A.casinoSports);
+  // On the Promenade, left of the opening: the name over the screen, in a black surround
+  const P = C.panel, street = facing(pts[wing.street[0]], back[0]), s1 = street.L - P.s0, s0 = street.L - P.s1, foot = floor(street, s0, 0.3);
+  face(street, s0, s1, 0.1, foot - 0.6, 0.1, Y + P.top, A.black);
+  for (const [s, d] of [[s0, -1], [s1, 1]]) side(street, s, d, 0, 0.1, foot - 0.6, Y + P.top, A.black);
+  face(street, s0 + 0.3, s1 - 0.3, 0.12, foot + P.foot - 0.12, 0.12, foot + P.foot, A.brass);
+  face(street, s0 + 0.35, s1 - 0.35, 0.13, foot + P.foot, 0.13, Y + P.screen, A.casinoScreen, false);
+  face(street, s0 + 0.35, s1 - 0.35, 0.13, Y + P.screen + 0.15, 0.13, Y + P.top - 0.12, A.casinoPanel, false);
+  // The globes: under the ceiling before the piers, along the arcade's outer edge
+  const [i0] = wing.arcade, edge = facing(pts[i0], pts[i0 + 1]), k = Math.round(edge.L / (ARKADEN.pierStep * 1.5)), [u0, u1, vb, vt] = atlasUV(A.white);
+  const globe = new THREE.SphereGeometry(C.globe.r, 10, 7).toNonIndexed(), p = globe.attributes.position, uvC = [(u0 + u1) / 2, (vb + vt) / 2], g3 = (i) => [p.getX(i), p.getY(i), p.getZ(i)];
+  for (let j = 0; j < k; j++) {
+    const c = at(edge, ((j + 0.5) / k) * edge.L, -1.35, Y + C.globe.y);
+    for (let i = 0; i < p.count; i += 3) {
+      const t = [i, i + 1, i + 2].map(g3), m = [0, 1, 2].map((q) => (t[0][q] + t[1][q] + t[2][q]) / 3);
+      if (Math.hypot(...m) > 0) B.tri('parsennSigns', ...t.map((v) => v.map((x, q) => x + c[q])), uvC, uvC, uvC, m);
+    }
+    const [bu0, bu1, bvb, bvt] = atlasUV(A.black), ub = [(bu0 + bu1) / 2, (bvb + bvt) / 2], rod = facing([c[0] - 0.02, c[2]], [c[0] + 0.02, c[2]]);
+    B.quad('parsennSigns', at(rod, 0, 0, c[1] + C.globe.r), at(rod, 0.04, 0, c[1] + C.globe.r), at(rod, 0.04, 0, Y + ARKADEN.arcadeHigh), at(rod, 0, 0, Y + ARKADEN.arcadeHigh), ub, ub, ub, ub, [0, 0, 1]);
+  }
+}
+
 // --- Arkadenplatz, Kulturplatz Davos ---------------------------------------------------------------------------------------
 function buildArkaden(B, colliders) {
   const A = ARKADEN, sq = ringPoints(A.square);
@@ -1242,7 +1405,7 @@ function buildArkaden(B, colliders) {
     B.wall('concrete', a[0], a[1], b[0], b[1], pave(a[0], a[1]) - 0.3, pave(b[0], b[1]) - 0.3, pave(a[0], a[1]), pave(b[0], b[1]), outward(grid, a, b), i, 0, false);
   }
   addRaisedSidewalk(sq.map(([x, z]) => ({ x, z })), 'arkadenplatz', A.paving);
-  const D = A.arcadeDepth, H = Y + A.arcadeHigh;
+  const H = Y + A.arcadeHigh;
   for (const wing of A.wings) {
     const pts = ringPoints(wing.ring), top = Y + wing.h, parapet = top + 0.4;
     B.cap('roofGravel', pts, top);
@@ -1251,14 +1414,10 @@ function buildArkaden(B, colliders) {
     if (wing.arcade) {
       const [i0, i1] = wing.arcade, chain = [];
       for (let i = i0; i <= i1; i++) chain.push(pts[i % pts.length]);
-      const nOf = (k) => outward(pts, pts[(i0 + k) % pts.length], pts[(i0 + k + 1) % pts.length]);
-      back = chain.map((p, k) => {
-        const n0 = nOf(Math.max(0, k - 1)), n1 = nOf(Math.min(chain.length - 2, k));
-        const bx = n0[0] + n1[0], bz = n0[1] + n1[1], bl = Math.hypot(bx, bz) || 1, cos = Math.max(0.5, (bx / bl) * n1[0] + (bz / bl) * n1[1]);
-        return [p[0] - (bx / bl) * D / cos, p[1] - (bz / bl) * D / cos];
-      });
+      back = arcadeLine(wing);
       // its two ends closed (a wall from the outline to the back line, facing into the arcade)
       for (const [k, kIn] of [[0, 1], [chain.length - 1, chain.length - 2]]) {
+        if (wing.open && k === 0) continue; // (the north wing's arcade is open to the Promenade)
         const p = chain[k], q = back[k], into = [chain[kIn][0] - p[0], chain[kIn][1] - p[1]], l = Math.hypot(into[0], into[1]) || 1;
         const g = Math.min(groundHeight(p[0], p[1]), groundHeight(q[0], q[1]), Y) - 1;
         B.wall('arcade', p[0], p[1], q[0], q[1], g, g, H + 0.05, H + 0.05, [into[0] / l, into[1] / l], 0, Y - 2000);
@@ -1294,11 +1453,13 @@ function buildArkaden(B, colliders) {
         B.cap('arcade', [a, b, ib, ia], H, -1);
         drapeOnTerrain(B, 'redSquare', [a, b, ib, ia], A.paving);
       } else if (wing.street && i === wing.street[0]) {
-        B.wall('arcade', a[0], a[1], b[0], b[1], bot, bot, H, H, n, u, Y - 2000);
+        const e = wing.open ? back[0] : b; // (as far as the arcade's opening)
+        B.wall('arcade', a[0], a[1], e[0], e[1], bot, bot, H, H, n, u, Y - 2000);
         B.wall('arcade', a[0], a[1], b[0], b[1], H, H, parapet, parapet, n, u, Y);
       } else B.wall('arcade', a[0], a[1], b[0], b[1], bot, bot, parapet, parapet, n, u, Y - 2000);
       u += L;
     }
+    if (wing.casino) buildCasinoFront(B, pts, back, wing, Y);
     // the arcade's piers along the outline, one every pierStep and one at either end
     if (wing.arcade) {
       const seg = [];

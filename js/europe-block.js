@@ -18,7 +18,7 @@ export { EUROPE_BLOCK };
 // material from its uv: metres along the wall from its middle, metres up the floors' grid, each part's storey
 // stretched to the grid's), the windows and a closed plinth starting over the highest ground along each wall; the
 // shops' glazing under a dark fascia and a glass canopy along the Promenade, the loggias of the hotel's front, the
-// Casino's glass box with its name on the corner, the café's green canopy on its posts, the white wings' balconies
+// glass box on the corner (the Casino's until 2025), the café's green canopy on its posts, the white wings' balconies
 // wherever a floor stands in the open air, HOTEL EUROPE over the door and on the south wing's roof under the flags, the
 // car park's gate. Five meshes: the walls, the roofs, the glass, the trim (one vertex-coloured mesh) and the lettering
 // (one canvas atlas). The hotel's hanging sign (js/shops.js) gives way to its own lettering; the other shops keep theirs.
@@ -107,7 +107,6 @@ const ATLAS_SIZE = [1024, 512];
 export const ATLAS = {
   roof: [0, 0, 1024, 128],
   door: [0, 132, 620, 92],
-  casino: [0, 230, 560, 176],
   flag: [624, 132, 128, 128]
 };
 
@@ -125,13 +124,6 @@ function atlasTexture() {
   cell('door', (w, h) => {
     g.fillStyle = '#f4f1ea'; g.font = '600 62px Georgia, "Times New Roman", serif';
     g.fillText('HOTEL EUROPE', w / 2, h / 2 + 3, w - 24);
-  });
-  // the Casino's name: yellow letters inside a thin ring
-  cell('casino', (w, h) => {
-    g.strokeStyle = '#f2d21b'; g.lineWidth = 7;
-    g.beginPath(); g.ellipse(w / 2, h / 2, w / 2 - 8, h / 2 - 8, 0, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#f5d520'; g.font = 'italic bold 112px Georgia, "Times New Roman", serif';
-    g.fillText('CASINO', w / 2, h / 2 + 6, w - 70);
   });
   cell('flag', (w, h) => {
     g.fillStyle = '#d5171c'; g.fillRect(0, 0, w, h);
@@ -285,7 +277,7 @@ function buildLoggias(B) {
 }
 
 // The lettering: HOTEL EUROPE on a board behind the south wing's parapet (both faces) and the flags behind it, over the
-// hotel's door on the fascia; the Casino's name on brackets before its rounded corner
+// hotel's door on the fascia
 function buildLettering(B) {
   {
     const R = EUROPE_BLOCK.roofName, p = part(R.part), F = outwardFrame(p.ring, R.a, R.b);
@@ -309,21 +301,6 @@ function buildLettering(B) {
     const D = EUROPE_BLOCK.doorName, p = part(D.part), F = outwardFrame(p.ring, D.a, D.b);
     const m = (D.door[0] + D.door[1]) / 2;
     B.decal(F, m - D.w / 2, m + D.w / 2, 0.14, SHOP.glass + 0.06, SHOP.top - 0.06, 'door');
-  }
-  {
-    const N = EUROPE_BLOCK.casinoName, p = part(N.part), F = outwardFrame(p.ring, N.a, N.b);
-    // (out beyond the curve's bulge over the chord)
-    let bulge = 0;
-    for (const [x, z] of p.ring) {
-      const dx = x - F.a[0], dz = z - F.a[1], s = dx * F.u[0] + dz * F.u[1];
-      if (s > 0 && s < F.len) bulge = Math.max(bulge, dx * F.n[0] + dz * F.n[1]);
-    }
-    const o = bulge + 0.35, s0 = (F.len - N.w) / 2, s1 = s0 + N.w;
-    B.decal(F, s0, s1, o, N.y0, N.y1, 'casino');
-    const back = { a: onWall(F, s1, o - 0.02), u: [-F.u[0], -F.u[1]], n: [-F.n[0], -F.n[1]] };
-    B.decal(back, 0, N.w, 0, N.y0, N.y1, 'casino');
-    const ym = (N.y0 + N.y1) / 2;
-    for (const s of [s0 + 0.8, s1 - 0.8]) B.box('trim', F, s - 0.04, s + 0.04, 0, o - 0.03, ym - 0.04, ym + 0.04, C.pole);
   }
 }
 

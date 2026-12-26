@@ -1,6 +1,6 @@
 // The block of The Hotel Europe on the Promenade, Davos Platz (Promenade 63–65; js/europe-block.js): the hotel's long
 // block on the Promenade with its attic, the block with the shops (Coop Pronto, Meerkämper, the hairdresser) and its
-// stair towers, the hotel's older front and its white south wing over the Casino's glass box, the white wings up the
+// stair towers, the hotel's older front and its white south wing over the glass box on the corner, the white wings up the
 // slope behind, the courtyard's low parts and the annex by the Schatzalpbahn. Pure data and frame maths, shared by the
 // browser module and the tests.
 //
@@ -18,12 +18,13 @@
 // The look after Mapillary's street views (2013–2016, CC BY-SA): the Promenade from the north-east (the hotel's long
 // front in warm khaki plaster with its loggias, the Ex Bar on the corner, the shops' glazing under a glass canopy),
 // from the south (the hotel's older front in salmon plaster with HOTEL EUROPE over its door, the shops' block in pale
-// grey beyond), from the south-west across the Kulturplatz (the Casino's glass box with its name, the white south wing
+// grey beyond), from the south-west across the Kulturplatz (the former Casino's glass box, the white south wing
 // with its balconies and HOTEL EUROPE on its roof, the flags), up the lane from the south (the café's glazing under its
 // green glass canopy, the white wings' balconies over a brown band), and from the Schatzalpbahn's track on the north-west
 // (the hotel's back over the low annex). The arcade with the red shop fronts, the coffered ceiling and "Thöny" in the
 // photographs is the Arkaden's across the Promenade (js/landmark-buildings.js). The courtyard, the back block's and the
-// west wings' far sides are guessed.
+// west wings' far sides are guessed. The Casino left the glass box in 2025 for the Arkadenplatz across the street
+// (js/landmark-buildings-data.js ARKADEN), and its name with it; the part keeps its id.
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const EUROPE_BLOCK = {
@@ -66,7 +67,7 @@ export const EUROPE_BLOCK = {
     // the hotel's older front on the Promenade (salmon) with its white south wing over the Casino
     { id: 'hotel', osm: 'w1529973404', top: 22.46, line: 21.2, storey: 3.1, skin: 'white', east: 'salmon', shop: true, balconies: ['south'],
       ring: [[-619.5, -73.8], [-619.7, -73.0], [-621.9, -73.7], [-625.7, -60.6], [-606.5, -55.1], [-602.5, -68.8]] },
-    // the Casino's glass box on the corner of the Promenade, the café under its canopy on the south
+    // the former Casino's glass box on the corner of the Promenade, the café under its canopy on the south
     { id: 'casino', osm: 'w1529973404', top: 9.67, line: 8.4, storey: 3.1, skin: 'grey', glass: 8.4,
       ring: [[-624.6, -60.3], [-625.1, -58.6], [-628.8, -59.7], [-629.3, -60.5], [-635.4, -62.2], [-641.8, -41.5], [-633.2, -38.8], [-634.0, -36.2],
         [-620.3, -31.9], [-618.3, -31.9], [-616.3, -32.4], [-613.8, -33.9], [-612.7, -35.3], [-606.5, -55.1]] },
@@ -111,8 +112,6 @@ export const EUROPE_BLOCK = {
   // hotel's door on the older front (its wall on the Promenade)
   roofName: { part: 'hotel', a: [-625.7, -60.6], b: [-606.5, -55.1], w: 11.5, h: 1.35, back: 0.55, lift: 0.35, flags: [4.5, 9.6, 14.7], pole: 6.5 },
   doorName: { part: 'hotel', a: [-606.5, -55.1], b: [-602.5, -68.8], w: 5.6, door: [5.0, 8.6] },
-  // The Casino's name on its rounded corner (the chord over the curve, a → b), standing out of the glass on brackets
-  casinoName: { part: 'casino', a: [-612.7, -35.3], b: [-620.3, -31.9], w: 6.4, y0: 5.9, y1: 7.9 },
   // The car park's gate in the salmon house's south wall
   gate: { part: 'gate-house', a: [-643.9, -36.2], b: [-634.9, -33.4], w: 5.2, h: 2.8 },
   // The café's green glass canopy along the Casino's south front (its wall a → b)

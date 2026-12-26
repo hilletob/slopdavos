@@ -309,6 +309,11 @@ export const PLATZ = {
 // painted panels over the arcades, red shop fronts behind them; the Kulturplatz a long brick hall between concrete
 // pilasters, glazed in its middle bays, under a light frieze; the square paved red, open to the Promenade, parasols over
 // the café tables.
+// The Casino Davos stands in the north wing (Promenade 58b, js/casino.js has the sources): the shop fronts behind its arcade
+// are the casino's, after the pictures on its own contact page (www.casinodavos.ch/kontakt, seen on 25 December 2026): black
+// frames with frosted panes, a slanted strip of lit glass over them, the name on a black fascia, the glass door and the
+// sports bar in the corner at the arcade's end, a screen under the name on the Promenade, white globes along the arcade,
+// which is open to the street. The lettering, the star and the pictures on the screen are our own.
 export const ARKADEN = {
   // the square (its paving) and the level of the square over the engine's zero
   square: [-572.9, -112.2, -541.3, -103.2, -539.2, -101.8, -538.5, -100.4, -538.2, -98.6, -538.1, -96.9, -549.9, -55.5, -551.3, -54.5, -553.3, -54.4, -556.5, -54.9, -586.7, -63.3],
@@ -318,7 +323,7 @@ export const ARKADEN = {
   paving: 0.18,
   wings: [
     // the north wing (Promenade 58): its arcade along the square from the Promenade round the curved corner
-    { kind: 'arcade', h: 9.9, ring: [-573.5, -113.0, -539.9, -103.3, -538.6, -102.2, -537.5, -100.4, -537.0, -98.5, -522.4, -94.2, -519.5, -104.0, -525.7, -114.7, -569.4, -127.4], arcade: [0, 4], street: [8, 0] },
+    { kind: 'arcade', h: 9.9, ring: [-573.5, -113.0, -539.9, -103.3, -538.6, -102.2, -537.5, -100.4, -537.0, -98.5, -522.4, -94.2, -519.5, -104.0, -525.7, -114.7, -569.4, -127.4], arcade: [0, 4], street: [8, 0], open: true, casino: true, osm: 'w123380402' },
     // the south wing, along the square to the Kulturplatz
     { kind: 'arcade', h: 9.65, ring: [-587.1, -62.5, -581.9, -48.8, -556.9, -41.5, -553.9, -38.4, -550.6, -36.8, -537.1, -43.4, -549.7, -54.8, -550.9, -53.7, -552.9, -53.1, -554.9, -53.2], arcade: [6, 10] },
     { kind: 'arcade', h: 9.4, ring: [-582.4, -47.4, -581.9, -48.8, -587.1, -62.5, -590.8, -49.8] },
@@ -326,10 +331,34 @@ export const ARKADEN = {
     { kind: 'brick', h: 9.4, ring: [-549.7, -54.8, -536.7, -99.5, -536.4, -98.8, -522.7, -94.8, -521.4, -99.3, -520.9, -99.2, -537.1, -43.4], front: 0 }
   ],
   arcadeDepth: 3.4, arcadeHigh: 7.2, pier: 0.9, pierStep: 3.4,
+  // the casino's front (m over the square's level, m out of the wall): the frosted panes to `pane`, the lit strip leaning
+  // back from there to the fascia, `fascia` its foot and top; `out` how far the panes stand before the wall, `bay` their
+  // width; the name `name` m wide; on the Promenade the panel from s0 to s1 (m from the arcade's corner), its screen
+  casino: { pane: 2.6, fascia: [3.3, 4.55], out: 0.55, bay: 1.7, name: 9.6, panel: { s0: 1.3, s1: 6.5, foot: 0.75, screen: 3.1, top: 5.2 }, globe: { r: 0.2, y: 4.7 } },
   // the parasols (SWISSIMAGE)
   parasols: [[-571.2, -93.4], [-574.8, -79.0], [-553.8, -80.8], [-561.4, -74.8]],
   exclude: [{ x: -546.6, z: -110.8, r: 1.5 }, { x: -555.7, z: -67.8, r: 1.5 }]
 };
+
+/** The line `depth` m behind a wing's arcade (its outer edges moved in, mitred at the corners): the walls under the arcade */
+export function arcadeLine(wing, depth = ARKADEN.arcadeDepth) {
+  const pts = ringPoints(wing.ring), [i0, i1] = wing.arcade, n = pts.length, normals = [];
+  for (let i = i0; i < i1; i++) {
+    const a = pts[i % n], b = pts[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = dz / L, nz = -dx / L;
+    normals.push(pointInRing(pts, (a[0] + b[0]) / 2 + nx * 0.05, (a[1] + b[1]) / 2 + nz * 0.05) ? [-nx, -nz] : [nx, nz]);
+  }
+  return Array.from({ length: i1 - i0 + 1 }, (_, k) => {
+    const p = pts[(i0 + k) % n], n0 = normals[Math.max(0, k - 1)], n1 = normals[Math.min(normals.length - 1, k)];
+    const bx = n0[0] + n1[0], bz = n0[1] + n1[1], bl = Math.hypot(bx, bz) || 1, cos = Math.max(0.5, (bx / bl) * n1[0] + (bz / bl) * n1[1]);
+    return [p[0] - (bx / bl) * depth / cos, p[1] - (bz / bl) * depth / cos];
+  });
+}
+/** The casino's wing as the player meets it at the ground: the house behind the arcade, its front's frames included, not
+ *  OpenStreetMap's footprint over the arcade as well (one could not walk in under it): [OSM id, outline] */
+export function casinoGround() {
+  const wing = ARKADEN.wings.find((w) => w.casino), pts = ringPoints(wing.ring), [i0, i1] = wing.arcade;
+  return [wing.osm, [...arcadeLine(wing, ARKADEN.arcadeDepth - ARKADEN.casino.out - 0.05), ...pts.slice(i1), ...pts.slice(0, i0)]];
+}
 
 // --- The stations' platforms ------------------------------------------------------------------------------------------------
 // Raised 0.35 m over the ground and walked on (js/terrain.js addRaisedSidewalk). Davos Dorf: the OSM platforms (w758933265,

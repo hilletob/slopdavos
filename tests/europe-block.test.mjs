@@ -77,10 +77,8 @@ test('the fronts the details hang on are walls of their parts, facing their side
   assert.equal(side(E), 'east');
   assert.ok(D.door[0] > 0 && D.door[1] < E.len && D.w <= E.len - 1);
   assert.equal(part(D.part).east, 'salmon', 'the older front in salmon');
-  // the Casino's chord spans its rounded corner; the gate and the café on the south
-  const N = EUROPE_BLOCK.casinoName, cas = part(N.part);
-  assert.ok(cas.ring.some((q) => near(q, N.a)) && cas.ring.some((q) => near(q, N.b)));
-  assert.ok(N.w < wallFrame(N.a, N.b).len + 0.5);
+  // the Casino has moved to the Arkadenplatz and its name with it; the gate and the café on the south
+  assert.ok(part('casino') && !('casinoName' in EUROPE_BLOCK));
   for (const key of ['gate', 'cafe']) {
     const G = EUROPE_BLOCK[key];
     assert.ok(isWall(part(G.part), G.a, G.b), key);
