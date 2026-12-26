@@ -24,7 +24,7 @@ const _m = new THREE.Matrix4(), _X = new THREE.Vector3(), _Y = new THREE.Vector3
 const PRESS_KEYS = ['Space'];
 
 /** The stakes: along both edges every 12 m, along a wall's rim every 4 m */
-function buildStakes(run, S) {
+export function buildStakes(run, S) {
   const { c } = S, marks = [];
   for (const side of [-1, 1]) {
     for (let s = 5; s < c.length; ) {
@@ -136,6 +136,7 @@ const rinerhorn = {
     const D = SLEDGE_POSE.driver, P = SLEDGE_POSE.partner, low = 0.45 * w.duck + 0.3 * w.crouch - (r.air ? 0.15 : 0);
     person.rig.ride(g, 0, { ...D, lean: D.lean + low, bend: 0.3 * w.into });
     Object.assign(person.rig, { placed: true, x: person.position.x, z: person.position.z, yaw: h });
+    if (!w.partner) return; // (alone, in the open world: js/flow-trail-world.js)
     w.partner.ride(g, 0, { ...P, lean: P.lean + low * 0.9, bend: 0.38 * w.into });
     w.crowd.begin(); w.crowd.add(w.partner, 0); w.crowd.end();
   },
@@ -152,7 +153,7 @@ const rinerhorn = {
       else if (e.quality === 'hard') hudSay('Hard landing', 'warn', 1.1);
       else if (e.time > 0.8) hudSay(msg('{t} s in the air', '{t} s in der Luft', text), 'ok', 1);
     } else if (e.kind === 'grass') { hudSay('Over the edge!', 'warn', 1); rasp(run); dust(run, c, r, 14, 0, SNOW); }
-    else if (e.kind === 'crash') { hudSay(msg('Tipped over! +{s} s', 'Umgekippt! +{s} s', { s: HORN_CRASH_MS / 1000 }), 'bad', 2); run.audio?.thump?.(0.8); rasp(run, 0.6); dust(run, c, r, 40, 0, SNOW); }
+    else if (e.kind === 'crash') { hudSay(run.free ? 'Tipped over!' : msg('Tipped over! +{s} s', 'Umgekippt! +{s} s', { s: HORN_CRASH_MS / 1000 }), 'bad', 2); run.audio?.thump?.(0.8); rasp(run, 0.6); dust(run, c, r, 40, 0, SNOW); }
     else if (e.kind === 'rail' && e.g > 1.2 && r.flow > 0.4) blip(run, 'good');
   },
   update(run, ctx, dt) {
@@ -176,3 +177,7 @@ const rinerhorn = {
 };
 
 export const RINERHORN_FEATURES = { rinerhorn };
+
+// --- The same run in the open world (js/flow-trail-world.js) ----------------------------------------------------------------------
+export const rideHorn = rinerhorn.drive, poseHorn = rinerhorn.pose;
+export const followHorn = (run, camera, dt) => followLine(run.horn, run.state.ride, camera, dt);

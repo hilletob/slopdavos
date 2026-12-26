@@ -34,8 +34,8 @@ export const CHANGELOG = [
         id: 'rinerhorn-run', shots: [],
         title: { de: 'Der Schlittelweg am Rinerhorn', en: 'The sled run at the Rinerhorn' },
         text: {
-          de: 'Das Hornschlittenrennen hat eine richtige Bahn bekommen: Schneewände in jeder Kurve, Wellen und Sprünge, dazu Stangen und Leute am Rand. Einem Masten der Rinerhornbahn weicht sie jetzt aus.',
-          en: 'The horn sledge race has a proper run now: snow walls in every bend, waves and jumps, stakes and people beside it. It also swings out round a pylon of the Rinerhornbahn.'
+          de: 'Das Hornschlittenrennen hat eine richtige Bahn bekommen: Schneewände in jeder Kurve, Wellen und Sprünge, dazu Stangen und Leute am Rand. Einem Masten der Rinerhornbahn weicht sie jetzt aus. Sie steht den ganzen Winter da: Oben wartet ein Schlitten, mit dem du auch ohne Rennen hinunterfährst.',
+          en: 'The horn sledge race has a proper run now: snow walls in every bend, waves and jumps, stakes and people beside it. It also swings out round a pylon of the Rinerhornbahn. It is there all winter: a sledge waits at the top, to ride down without a race too.'
         }
       },
       {

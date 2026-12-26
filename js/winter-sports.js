@@ -369,6 +369,8 @@ const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _x = new THREE.Vect
 export const clockJumped = (was, out, dt) => Math.abs(out - was) > Math.max(0.004, 0.1 * dt);
 
 export function buildWinterSports(scene) {
+  let built = null;
+  const snowFloor = (x, z) => { const g = groundHeight(x, z), b = built ? built(x, z) : NaN; return b > g ? b : g; };
   const group = new THREE.Group();
   group.name = 'Skiers & snowboarders';
   group.userData.terrain = 'absolute';
@@ -641,7 +643,7 @@ export function buildWinterSports(scene) {
       pace(a);
       if (!step(a, 0, depth + 1)) return false;
       // (gliding over from where the rider was: the offset fades out over the next seconds)
-      a.ox += fromX - a.x; a.oz += fromZ - a.z; a.x = fromX; a.z = fromZ; a.y = groundHeight(fromX, fromZ) + ON_PISTE;
+      a.ox += fromX - a.x; a.oz += fromZ - a.z; a.x = fromX; a.z = fromZ; a.y = snowFloor(fromX, fromZ) + ON_PISTE;
       return true;
     }
     const decay = Math.exp(-dt * 0.7);
@@ -665,9 +667,9 @@ export function buildWinterSports(scene) {
     let hx = tmp.tx + rx * du, hz = tmp.tz + rz * du;
     const hl = Math.hypot(hx, hz) || 1;
     hx /= hl; hz /= hl;
-    a.y = groundHeight(a.x, a.z) + ON_PISTE - 0.21 * Math.max(0, Math.min(1, Math.abs(u) - a.p.half));
+    a.y = snowFloor(a.x, a.z) + ON_PISTE - 0.21 * Math.max(0, Math.min(1, Math.abs(u) - a.p.half));
     // Pitched with the slope along the heading, leaning into the turn (the lateral acceleration against gravity)
-    const grade = groundHeight(a.x + hx, a.z + hz) - groundHeight(a.x, a.z);
+    const grade = snowFloor(a.x + hx, a.z + hz) - snowFloor(a.x, a.z);
     Z.set(hx, grade, hz).normalize();
     X.crossVectors(UP, Z).normalize(); // left
     Y.crossVectors(Z, X);
@@ -833,7 +835,9 @@ export function buildWinterSports(scene) {
     const at = {};
     for (const p of runs) { p.stop = p.length - 2; if (rings.length) for (let s = 0; s < p.length; s += 4) { sampleRun(p, s, at); if (inside(at.x, at.z)) { p.stop = Math.max(4, s - 14); break; } } }
   };
-  const api = { group, update, keepOut, victims, onFoot, fromLift, setLiftTops, stats: () => ({ ...stats, triangles }) };
+  // (what somebody has built of snow across a piste: the Rinerhorn's sled run, js/flow-trail-world.js)
+  const builtOver = (at) => { built = at; };
+  const api = { group, update, keepOut, builtOver, victims, onFoot, fromLift, setLiftTops, stats: () => ({ ...stats, triangles }) };
   if (typeof window !== 'undefined') window.__winterSports = api; // (probe hook)
   return api;
 }

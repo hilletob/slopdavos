@@ -58,7 +58,7 @@ export function travelKind({ mode, passenger = false, body = null, mission = nul
   if (mode === 'lift') return 'lift';
   if (mode === 'rhb') return passenger ? 'train-passenger' : 'train-driver';
   if (mode === 'person' && gliding && !mission) return 'paraglider';
-  if (mode === 'person' && !mission && gear) return { ski: 'ski', board: 'snowboard', xc: 'xc-ski' }[gear] || 'walk';
+  if (mode === 'person' && !mission && gear) return { ski: 'ski', board: 'snowboard', xc: 'xc-ski', sledge: 'sledge' }[gear] || 'walk';
   if (mission?.vehicle && mode === 'car') return MISSION_VEHICLES[mission.vehicle] || 'car';
   if (mode === 'person' && mission) {
     if (rider === 'board') return 'snowboard';

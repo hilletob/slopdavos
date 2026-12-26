@@ -1668,7 +1668,8 @@ async function initApp() {
   // The free flight (js/paraglide-free.js): with the paragliding licence, P on a slope takes the wing off the back
   const freeFlight = buildFreeFlight({ scene, controllerManager, cameraSystem, touchControls, actions, missions, progress: globalThis.__slopdavosProgress, audio: audioSystem, mapSystem, weather: () => weatherNow });
   // Skiers, snowboarders and cross-country skiers robbed of what they stand on (js/ski-theft.js): F, then away on it
-  const flowTrail = buildFlowTrail({ scene, controllerManager, cameraSystem, missions, actions, audio: audioSystem });
+  const flowTrail = buildFlowTrail({ scene, controllerManager, cameraSystem, missions, gta, actions, audio: audioSystem, setVehiclePanel });
+  winterSports.builtOver?.(flowTrail.run.over);
   const skiTheft = buildSkiTheft({ scene, controllerManager, actions, missions, gta, audio: audioSystem, winterSports, crossCountry, setVehiclePanel });
   // The other paragliders over the valley, by day in fair weather (not on phones: a draw and two shader modules for a few pixels)
   const skyGliders = QUALITY.mobile ? null : buildSkyGliders(scene, { weather: () => weatherNow });
@@ -1785,7 +1786,7 @@ async function initApp() {
     // (a horn sledge mounted in a mission's middle, js/missions-sledge.js: the Fondue Night is on foot until its ride)
     rider: missions.run?.snow ? (missions.run.snow.board ? 'board' : 'ski') : missions.run?.sl?.mounted ? 'sledge' : null,
     gliding: freeFlight.gliding,
-    gear: skiTheft.kind
+    gear: skiTheft.kind || (flowTrail.sledging ? 'sledge' : null)
   });
   markInit('ui');
 
@@ -1949,7 +1950,7 @@ async function initApp() {
     // (and the ear, for the same reason: it is where the picture is taken, not with the player waiting at the roadside)
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
-    flowTrail.update(dt, cameraSystem.camera); // the Chüggelibahn's walls and jumps, and the ride down them
+    flowTrail.update(dt, cameraSystem.camera); // the Chüggelibahn's walls and jumps in summer, the Rinerhorn's sled run in winter, and the ride down them
     skiTheft.update(dt, cameraSystem.camera); // on somebody's skis: the snow off them, and off they come when a mission starts
     freeFlight.update(dt); // the wing off the back with the licence: its flight's clouds, vario and HUD
     skyGliders?.update(dt, cameraSystem.camera);

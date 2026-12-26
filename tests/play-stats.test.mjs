@@ -22,6 +22,8 @@ test('the way of travel follows the mode, the vehicle and the mission', () => {
   assert.equal(travelKind({ mode: 'car', body: { kind: 'traffic' } }), 'car');
   assert.equal(travelKind({ mode: 'cyclist' }), 'bike');
   assert.equal(travelKind({ mode: 'rhb' }), 'train-driver');
+  assert.equal(travelKind({ mode: 'lift' }), 'lift');
+  assert.equal(travelKind({ mode: 'person', gear: 'sledge' }), 'sledge');
   assert.equal(travelKind({ mode: 'rhb', passenger: true }), 'train-passenger');
   const def = (id) => MISSIONS.find((m) => m.id === id);
   assert.equal(travelKind({ mode: 'person', mission: def('ski-slalom'), rider: 'ski' }), 'ski');

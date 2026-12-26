@@ -167,6 +167,7 @@ const pairs = [
   ['Summer toboggan', 'Sommerrodelbahn'], ['Skates', 'Schlittschuhe'], ['Snowshoes', 'Schneeschuhe'], ['Water slide', 'Wasserrutsche'],
   ['Rope park', 'Seilpark'], ['Crane', 'Kran'], ['Snow blower', 'Schneefräse'], ['Ride-on mower', 'Aufsitzmäher'], ['Garbage truck', 'Kehrichtwagen'],
   ['Truck', 'Lastwagen'],
+  ['Sit on the sledge', 'Auf den Schlitten sitzen'], ['Down the sled run to Glaris', 'Den Schlittelweg hinunter nach Glaris'], ['Sit down', 'Aufsitzen'], ['Get off the sledge', 'Vom Schlitten absteigen'],
   ['Cable cars and lifts', 'Seilbahnen und Lifte'], ['What else happened', 'Was sonst noch war'],
   ['Height skied and boarded down', 'Höhenmeter auf Ski und Brett'], ['Height climbed on foot', 'Höhenmeter zu Fuss hinauf'],
   ['Flights with the paraglider', 'Flüge mit dem Gleitschirm'], ['Nights in the camper', 'Nächte im Camper'],
