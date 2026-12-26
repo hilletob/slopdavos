@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
-import { cabinLine, loudness, platformDistance, trainComing } from '../js/announcements.js';
-import { LIFT_PLACES, voiceClips } from '../js/voice-lines.js';
+import { cabinLine, loudness, platformDistance, stationAhead, trainComing } from '../js/announcements.js';
+import { LIFT_PLACES, TRAIN_STOPS, busClip, busStops, voiceClips } from '../js/voice-lines.js';
 import { LIFT_STOPS } from '../js/lift-stops-data.js';
 import { MARCH_SLOGANS } from '../js/missions-data-wef.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
@@ -44,7 +44,21 @@ test('every line has its recording, and says what the game says', async () => {
   for (const name of Object.keys(LIFT_PLACES)) assert.ok(Object.values(LIFT_STOPS).some((s) => s.valley.name === name || s.top.name === name), name);
   const manifest = JSON.parse(readFileSync(new URL('clips.json', home), 'utf8'));
   for (const lang of ['de', 'en']) for (const c of list) {
+    if (c[lang] === null) { assert.equal(manifest[lang][c.id], undefined); continue; }
     assert.equal(manifest[lang]?.[c.id], c[lang], `${lang}/${c.id}: npm run build:voices`);
     assert.ok(existsSync(new URL(`${lang}/${c.id}.mp3`, home)), `${lang}/${c.id}`);
   }
+});
+
+test('in the train the next station once, some way before it; every bus stop has its clip', () => {
+  const t = (left, more = {}) => ({ s: 1000 - left, speed: 14, off: 0, dwell: 0, leg: { stop: { name: 'Davos Glaris', s: 1000 } }, ...more });
+  assert.equal(stationAhead(t(500), null, 20), 'train-next-glaris');
+  assert.equal(stationAhead(t(500), 1000, 20), null, 'once');
+  assert.equal(stationAhead(t(900), null, 20), null, 'too early'); assert.equal(stationAhead(t(30), null, 20), null, 'too late');
+  assert.equal(stationAhead(t(500), null, 2), null, 'just off'); assert.equal(stationAhead(t(500, { dwell: 5 }), null, 20), null);
+  assert.equal(stationAhead(null, null, 9), null); assert.equal(stationAhead(t(500, { leg: { stop: null } }), null, 9), null);
+  assert.deepEqual(line.stations.map((s) => s.name).filter((n) => !TRAIN_STOPS[n]), []);
+  const ids = new Set(voiceClips().map((c) => c.id));
+  for (const name of busStops()) assert.ok(ids.has(busClip(name)), name);
+  assert.equal(busClip('Davos Platz, Tobelmühlestrasse'), 'bus-tobelmuehlestrasse');
 });

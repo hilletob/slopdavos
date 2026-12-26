@@ -469,6 +469,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
   /** Which there are now: new ones stand on their pads, sold or let ones go */
   function setOwnHelis(list) {
     const ent = cm.entities.helicopter;
+    cm.ownHelis = list; // (js/missions-shuttle.js flies the first of them)
     if (savedFlown) { const own = list.find((q) => q.id === savedFlown); if (own) wearHeli(ent, own); savedFlown = null; }
     for (const p of parked.filter((q) => q.own && !list.some((o) => o.id === q.own.id))) removeParked(p);
     for (const own of list) if (ent.own?.id !== own.id && !parked.some((p) => p.own?.id === own.id)) addParked({ type: 'helicopter', x: own.x, z: own.z, heading: own.heading, label: null, since: null, own });

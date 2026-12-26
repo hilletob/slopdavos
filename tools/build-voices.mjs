@@ -18,6 +18,11 @@ import { RATE, ROOT, apiKey, compress, each, estimate, speak } from './suisse-sp
 const CASTS = {
   train: { voices: ['nora'], dialect: 'hochdeutsch', style: 'Bahnhofsdurchsage einer Schweizer Bahn: ruhig, klar, freundlich, deutlich artikuliert' },
   lift: { voices: ['anna'], dialect: 'graubuenden', style: 'Durchsage in einer Bergbahn: herzlich, gut gelaunt, gemütlich, mit einem Lächeln' },
+  bus: { voices: ['vera'], dialect: 'hochdeutsch', style: 'Haltestellenansage im Bus: freundlich, klar, kurz' },
+  tower: { voices: ['stefan'], dialect: 'hochdeutsch', style: 'Fluglotse am Funk: ruhig, knapp, professionell, zügig; bei Ausrufezeichen scharf und dringend' },
+  rega: { voices: ['elin'], dialect: 'standard', style: 'Einsatzleiterin der Luftrettung am Funk: ruhig, konzentriert, zügig, sehr klar' },
+  kapo: { voices: ['jonas'], dialect: 'graubuenden', style: 'Einsatzzentrale der Polizei am Funk: ruhig, knapp, bestimmt, zügig' },
+  police: { voices: ['jonas'], dialect: 'graubuenden', style: 'Polizist am Lautsprecher des Streifenwagens bei einer Verfolgung: laut, streng, dringend' },
   call: { voices: ['lukas'], dialect: 'hochdeutsch', style: 'Ruft an einer friedlichen Demonstration einen Slogan ins Megafon: laut, rhythmisch, mitreissend, zügig', most: 2.3 },
   crowd: { voices: ['felix', 'vera', 'reto', 'mia'], dialect: 'hochdeutsch', style: 'Ruft in einer Menschenmenge an einer Demonstration im Chor einen Slogan: laut, rhythmisch, fröhlich, zügig', most: 2.3 }
 };
@@ -26,7 +31,7 @@ const HOME = path.join(ROOT, 'assets/sounds/voices'), only = opt('only', '').spl
 const manifest = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : {};
 const jobs = [];
 for (const lang of opt('lang', 'de,en').split(',')) for (const c of voiceClips()) {
-  if (only.length && !only.includes(c.id)) continue;
+  if (!c[lang] || (only.length && !only.includes(c.id))) continue;
   if (has('all') || manifest[lang]?.[c.id] !== c[lang] || !fs.existsSync(path.join(HOME, lang, `${c.id}.mp3`))) jobs.push({ lang, id: c.id, text: c[lang], cast: CASTS[c.cast] });
 }
 const cost = estimate(jobs.flatMap((j) => j.cast.voices.map(() => j.text)));

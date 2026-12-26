@@ -1,4 +1,6 @@
 import { tally } from './play-stats.js';
+import { createPatrolVoice } from './radio.js';
+import { getLanguage } from './i18n.js';
 import * as THREE from 'three/webgpu';
 import { CarPool } from './mission-cars.js';
 import { CHASE, CITY, awayText, beforeGate, calmText, caughtSubText, caughtText, chaseText, createPursuit, fineFor, fineSubText, footText, holdText, lostSubText, lostText, runText, seenSubText, seenText, startSubText, startText } from './wef-pursuit.js';
@@ -24,7 +26,7 @@ const CSS = `
 .wefp > .hud-row { grid-column: 1 / -1; display: block; } @keyframes wefp { 50% { background: var(--sign-blue); } }
 `;
 
-export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camera, solid, trafficBodies, missions, takeover, taxi, wallet, say, veil, teleport, mapSystem, setText, audio, finish = () => {} }) {
+export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camera, solid, trafficBodies, missions, takeover, taxi, wallet, say, veil, teleport, mapSystem, setText, audio, voiceAudio = null, finish = () => {} }) {
   // (a wall where a patrol car wants to go: as for the player's own car)
   const p = createPursuit(CHASE, { free: (x, z, yaw) => controllers.isSpotClear('car', x, z, yaw) }), group = new THREE.Group(), list = [], sirens = [];
   group.name = 'WefPursuit';
@@ -53,6 +55,8 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
     pool.draw([]); group.visible = resting.length > 0; panel.hidden = true;
     for (const s of sirens) s.edge = null;
   }
+  // (their loudspeaker: js/radio.js)
+  const shout = createPatrolVoice({ audio: voiceAudio, lang: getLanguage });
   const permit = (body) => body?.kind === 'bus' || body?.kind === 'plough' || taxi()?.state === 'fare';
   // Whoever could see it: the traffic's patrol cars, and those that stand at an event (their set's `patrols`)
   const seers = [];
@@ -156,6 +160,8 @@ export function buildWefPursuit({ scene, controllers, eventWorld, traffic, camer
     update(dt) {
       const now = eventWorld.now, zone = now?.event.id === 'wef' && now.phase === 'on' && !missions.run;
       if (busy) return;
+      const at = controllers.getActiveEntity().position;
+      shout.update(dt, { on: p.on, cause: p.cause, driving: me.driving, held: p.hold > 0.3 }, p.cops, at.x, at.z);
       const e = controllers.getActiveEntity(), body = takeover()?.body, driving = controllers.activeMode === 'car';
       const seen = driving && !p.on ? watch.step(dt, patrols, clear) : null;
       ownSpeed = driving ? Math.hypot(e.speed || 0, e.vx || 0, e.vz || 0) : 0;

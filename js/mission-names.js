@@ -83,6 +83,7 @@ export const MISSION_NAMES = [
   {"id":"eisstadion-zamboni","board":"eisstadion-zamboni-1","de":"Die Eismaschine in der Drittelpause","en":"The ice resurfacer in the intermission","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"spengler-festzelt","board":"spengler-festzelt-1","de":"Eine Schicht im Festzelt","en":"A shift in the festival tent","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"wef-heliport","board":"wef-heliport-1","de":"Einweiser auf dem Heliport Lago","en":"Marshaller at the Lago heliport","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
+  {"id":"wef-shuttle","board":"wef-shuttle-1","de":"VIP shuttle at the WEF","en":"VIP shuttle at the WEF","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"waterslide-contest","board":"waterslide-contest-1","de":"Waterslide-Contest am Bolgen","en":"Waterslide contest at the Bolgen","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"tour-de-suisse","board":"tour-de-suisse-1","de":"Ausreisser an der Tour de Suisse","en":"Breakaway at the Tour de Suisse","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"samd-dach","board":"samd-dach-1","de":"Vom Dach der SAMD","en":"From the roof of the SAMD","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},

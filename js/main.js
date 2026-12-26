@@ -22,6 +22,7 @@ import { createSkiBodies, roadBodies } from './ski-avoid.js';
 import { buildSkiTheft } from './ski-theft.js';
 import { buildWinterHikes } from './winter-hikes.js';
 import { createAnnouncements } from './announcements.js';
+import { createDispatch } from './radio.js';
 import { buildFlowTrail } from './flow-trail-world.js';
 import { buildWinterHikers } from './winter-hikers.js';
 import { buildGolf } from './golf.js';
@@ -1669,7 +1670,8 @@ async function initApp() {
   // The free flight (js/paraglide-free.js): with the paragliding licence, P on a slope takes the wing off the back
   const freeFlight = buildFreeFlight({ scene, controllerManager, cameraSystem, touchControls, actions, missions, progress: globalThis.__slopdavosProgress, audio: audioSystem, mapSystem, weather: () => weatherNow });
   // Skiers, snowboarders and cross-country skiers robbed of what they stand on (js/ski-theft.js): F, then away on it
-  const announcements = createAnnouncements({ audio: audioSystem, rhb, lifts, eventWorld, clock: gameClock, lang: getLanguage, missions });
+  const announcements = createAnnouncements({ audio: audioSystem, rhb, lifts, eventWorld, clock: gameClock, lang: getLanguage, missions, passenger: () => controllerManager.rhbPassenger, bus: () => sideIncome.bus });
+  const dispatch = createDispatch({ audio: audioSystem, lang: getLanguage, missions }); // the radio in the missions of the Rega and the police
   const flowTrail = buildFlowTrail({ scene, controllerManager, cameraSystem, missions, gta, actions, audio: audioSystem, setVehiclePanel });
   winterSports.builtOver?.(flowTrail.run.over);
   const skiTheft = buildSkiTheft({ scene, controllerManager, actions, missions, gta, audio: audioSystem, winterSports, crossCountry, setVehiclePanel });
@@ -1703,7 +1705,7 @@ async function initApp() {
   // The police behind whoever puts others in danger, or drives into the WEF's closed streets (js/wef-pursuit-world.js)
   const wefPursuit = buildWefPursuit({
     scene, controllers: controllerManager, eventWorld, traffic: trafficSystem, camera: () => cameraSystem.camera, solid: solidThere, trafficBodies, missions, takeover: () => gta?.takeover, taxi: () => sideIncome.taxi, wallet: missions.wallet,
-    say: sideIncome.say, veil: fastForward.behindVeil, teleport: userTeleport, mapSystem, setText: setLocalizedText, audio: audioSystem.sources, finish: finishLateScenery
+    say: sideIncome.say, veil: fastForward.behindVeil, teleport: userTeleport, mapSystem, setText: setLocalizedText, audio: audioSystem.sources, voiceAudio: audioSystem, finish: finishLateScenery
   });
   // A night in the van with the pop-up roof (js/camper-sleep-world.js)
   const camperSleep = buildCamperSleep({
@@ -1951,7 +1953,7 @@ async function initApp() {
     streamTerrain(cameraSystem.camera.position);
     // (and the ear, for the same reason: it is where the picture is taken, not with the player waiting at the roadside)
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
-    { const e = controllerManager.getActiveEntity(); announcements.update(dt, e.position, controllerManager.activeMode); } // the loudspeakers on the platforms, in the cabins, at the Postplatz
+    { const e = controllerManager.getActiveEntity(); announcements.update(dt, e.position, controllerManager.activeMode, e.speed); dispatch.update(dt); } // the loudspeakers on the platforms, in the cabins, at the Postplatz
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
     flowTrail.update(dt, cameraSystem.camera); // the Chüggelibahn's walls and jumps in summer, the Rinerhorn's sled run in winter, and the ride down them
     skiTheft.update(dt, cameraSystem.camera); // on somebody's skis: the snow off them, and off they come when a mission starts

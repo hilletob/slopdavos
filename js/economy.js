@@ -89,6 +89,7 @@ export const PAY = {
   'jetpack-schatzalp': fee(4500),
   'wef-escort': fee(4000),
   'wef-heliport': fee(3000),
+  'wef-shuttle': fee(4200),
   'spengler-festzelt': fee(2000),
   'snowfarm-loipe': fee(2600),
   // --- one-off: prize money
