@@ -7,6 +7,30 @@ export const CHANGELOG = [
     date: '2026-12-27',
     models: [
       {
+        id: 'ski-carving', shots: ['ski-carving-b'],
+        title: { de: 'Ski, Skihaltung und Skibrillen', en: 'Skis, stance and goggles' },
+        text: {
+          de: 'In der Kurve bleiben beide Ski auf dem Schnee: Das innere Bein ist gebeugt, das äussere gestreckt, der Oberkörper bleibt über dem Aussenski. Die Ski sind tailliert, mit aufgebogener Schaufel und Bindung. Die Brille hat eine gewölbte, spiegelnde Scheibe im Rahmen.',
+          en: 'In a turn both skis stay on the snow: the inside leg bent, the outside leg stretched, the trunk over the outside ski. The skis have a waist, a shovel turned up and a binding. The goggles have a curved, mirrored pane in a frame.'
+        }
+      },
+      {
+        id: 'hockey-visier', shots: ['hockey-visier-gast'],
+        title: { de: 'Hockeyhelme mit klarem Visier', en: 'Hockey helmets with a clear visor' },
+        text: {
+          de: 'Statt eines grauen Balkens tragen die Spieler ein gewölbtes, durchsichtiges Visier. Man sieht ihre Augen, und das Licht der Halle spiegelt sich darin.',
+          en: 'Instead of a grey bar the players wear a curved, clear visor. You can see their eyes, and the lights of the hall are reflected in it.'
+        }
+      },
+      {
+        id: 'snowboard-winter',
+        title: { de: 'Snowboards', en: 'Snowboards' },
+        text: {
+          de: 'Die Bretter sind tailliert und an beiden Enden rund und aufgebogen, mit einer Zeichnung auf der Oberseite. Die Bindungen haben Riemen und eine Rückenstütze.',
+          en: 'The boards have a waist and round ends turned up, with a drawing on the top. The bindings have straps and a highback.'
+        }
+      },
+      {
         id: 'islen-bruecken', shots: ['islen-bruecken-loipe'],
         title: { de: 'Die Brücken über das Landwasser bei Islen', en: 'The bridges over the Landwasser at Islen' },
         text: {

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, max, positionGeometry, positionLocal, select, vec3 } from 'three/tsl';
+import { attribute, float, max, mix, normalWorld, positionGeometry, positionLocal, select, smoothstep, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { groundHeight } from './terrain.js';
@@ -196,24 +196,32 @@ function createFigureMaterial() {
   const look = attribute('aLook', 'vec4'), pose = attribute('aPose', 'vec4');
   const unpack = (c) => vec3(c.div(65536).floor(), c.div(256).floor().mod(256), c.mod(256)).div(255).pow(vec3(2.2));
   const pick = (k) => part.sub(k).abs().lessThan(0.5);
+  // (the goggles' pane: the snow in its lower half, the sky along its top)
+  const up = normalWorld.y, mirrored = mix(mix(vec3(1.0, 0.6, 0.16), vec3(0.72, 0.2, 0.03), smoothstep(-0.35, 0.12, up)), vec3(0.45, 0.66, 0.95), smoothstep(0.12, 0.5, up).mul(0.75));
   m.colorNode = select(pick(0), unpack(look.x),
     select(pick(1), unpack(look.y),
       select(pick(2), unpack(look.z),
         select(pick(3), vec3(0.78, 0.55, 0.42),
           select(pick(4), vec3(0.045, 0.045, 0.05),
-            select(pick(5), vec3(0.55, 0.57, 0.6), vec3(0.95, 0.45, 0.08)))))));
-  m.roughnessNode = select(pick(6), float(0.2), select(pick(5), float(0.35), float(0.62)));
+            select(pick(5), vec3(0.55, 0.57, 0.6), mirrored))))));
+  m.roughnessNode = select(pick(6), float(0.14), select(pick(5), float(0.35), float(0.62)));
   m.metalnessNode = select(pick(6).or(pick(5)), float(0.6), float(0));
   // (applied after the instance transform: world-space offsets) The planting pole's tip swings forward;
   // the other kind's triangles collapse to a point
   const plant = max(figure.z.mul(pose.w), 0);
-  const moved = positionLocal.add(pose.xyz.mul(plant.mul(0.62))).add(vec3(0, plant.mul(0.12), 0));
+  // (`feet`, in the fraction of the kind: how much higher per metre to the rider's left the snow is than their frame, which
+  // leans about the middle between the skis: each leg stands on it by itself, the inside one bent, the outside one long)
+  const feet = look.w.sub(look.w.add(0.5).floor()).mul(4), leg = select(figure.z.abs().lessThan(1e-4).and(figure.y.lessThan(0.5)), smoothstep(0.86, 0.2, positionGeometry.y), float(0));
+  const inner = positionGeometry.x.div(0.08).clamp(-1, 1).mul(leg).mul(feet), stance = inner.mul(0.13);
+  // (the inside ski a little ahead; the trunk back over the outside ski, away from the slope's side or the turn's)
+  const height = select(figure.z.abs().lessThan(1e-4), positionGeometry.y, float(0.92)), over = max(height.sub(0.8), 0).mul(select(figure.y.lessThan(0.5), feet, float(0))).mul(-0.42);
+  const moved = positionLocal.add(pose.xyz.mul(plant.mul(0.62).add(inner.mul(0.09)))).add(vec3(pose.z.mul(over), plant.mul(0.12).add(stance), pose.x.mul(over).negate()));
   // (kind 2: the skier without the skis and the poles, standing in the boots: js/missions-splitboard.js at the transition;
   // kind 3: the snowboarder without the board, on the splitboard's own model there)
   const bare = look.w.greaterThan(1.5);
   const boardless = look.w.greaterThan(2.5);
   const kind = select(boardless, float(1), select(bare, float(0), look.w));
-  const gear = part.sub(PART.accent).abs().lessThan(0.5).and(positionGeometry.y.lessThan(0.5)).or(figure.z.abs().greaterThan(1e-4));
+  const gear = part.sub(PART.accent).abs().lessThan(0.5).and(positionGeometry.y.lessThan(0.5)).or(pick(5).and(positionGeometry.y.lessThan(select(figure.y.lessThan(0.5), float(0.16), float(0.3))))).or(figure.z.abs().greaterThan(1e-4)); // (the skis, their bindings, the poles)
   const shown = figure.y.sub(kind).abs().lessThan(0.5).and(bare.and(gear).not());
   m.positionNode = select(shown, moved, vec3(0, -1e4, 0).mul(winter.add(1)));
   return m;
@@ -347,7 +355,7 @@ class DressedRiders {
     } else {
       _q.setFromRotationMatrix(_m.makeBasis(bx, by, bz));
       const pose = skierPose(a);
-      if (a.skew) for (const f of pose.feet) f[1] += f[0] * a.skew;
+      if (a.skew) for (const f of pose.feet) f[1] += (f[0] * a.skew) / Math.max(0.5, by.y);
       poser.strike(a.rise > 0 ? between(pose, POSES.tuck, a.rise) : pose, a.x, a.y, a.z, _q); // (up from the chair)
     }
     return crowd.add(poser.rig, this.clothes(a));
@@ -605,7 +613,7 @@ export function buildWinterSports(scene) {
     X.crossVectors(UP, Z).normalize();
     Y.crossVectors(Z, X).addScaledVector(X, a.lean).normalize();
     X.crossVectors(Y, Z).normalize();
-    a.skew = 0;
+    a.skew = ((groundHeight(a.x + hz * 0.3, a.z - hx * 0.3) - groundHeight(a.x - hz * 0.3, a.z + hx * 0.3)) / 0.6) * (X.x * hz - X.z * hx) - X.y; // (each ski on the snow, leaning or not)
     a.basis[0].copy(X); a.basis[1].copy(Y); a.basis[2].copy(Z);
     a.crouch = a.board ? 0.97 : 0.95; a.plant = 0;
     a.fx = hx; a.fz = hz; a.fy = grade;
@@ -685,10 +693,9 @@ export function buildWinterSports(scene) {
     Y.addScaledVector(P.set(rx, 0, rz), lean).normalize();
     X.crossVectors(Y, Z).normalize();
     Z.crossVectors(X, Y);
-    // (across the slope the lower ski stands lower: the figure's feet along the snow, upright all the same (`skew`: up per metre to its left); of its
-    // lean the edges keep a part)
+    // (across the slope the lower ski stands lower: the figure's feet along the snow, upright all the same (`skew`: up per metre to its left))
     const across = (onSnow(a.x + hz * 0.3, a.z - hx * 0.3) - onSnow(a.x - hz * 0.3, a.z + hx * 0.3)) / 0.6, side = X.x * hz - X.z * hx;
-    a.skew = (across * side - X.y) * 0.75;
+    a.skew = across * side - X.y;
     a.basis[0].copy(X); a.basis[1].copy(Y); a.basis[2].copy(Z);
     a.lean = lean * (rx * hz - rz * hx); // (+ to the rider's left, which is (hz, -hx))
     a.crouch = 1 - Math.min(0.14, Math.abs(lean) * 0.2) - (a.board ? 0.03 : 0.05);
@@ -862,7 +869,7 @@ export function buildWinterSports(scene) {
  */
 export function createRiderFigure({ board = false, jacket = 0xd7261e, pants = 0x15161a, accent = 0xf2f2f0 } = {}) {
   const geo = buildFigureGeometry(true);
-  geo.setAttribute('aLook', new THREE.InstancedBufferAttribute(new Float32Array([jacket, pants, accent, board ? 1 : 0]), 4));
+  geo.setAttribute('aLook', new THREE.InstancedBufferAttribute(new Float32Array([jacket, pants, accent, board ? 1 : 0]), 4).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('aPose', new THREE.InstancedBufferAttribute(new Float32Array([0, 0, 1, 0]), 4).setUsage(THREE.DynamicDrawUsage));
   const mesh = new THREE.InstancedMesh(geo, createFigureMaterial(), 1);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -874,8 +881,9 @@ export function createRiderFigure({ board = false, jacket = 0xd7261e, pants = 0x
 }
 const _fX = new THREE.Vector3(), _fY = new THREE.Vector3(), _fZ = new THREE.Vector3(), _fP = new THREE.Vector3(), _fQ = new THREE.Quaternion(), _fM = new THREE.Matrix4(), _fUp = new THREE.Vector3(0, 1, 0);
 /** A rider's figure where it is: `yaw` the way its skis or board point, `grade` the snow's rise per metre that way, `lean` to its left
- *  (rad), `flip` (rad, + forwards), `crouch` its height 0..1, `plant` the pole's plant -1..1 */
-export function placeRiderFigure(fig, { x, y, z, yaw, grade = 0, lean = 0, flip = 0, crouch = 1, plant = 0 }) {
+ *  (rad), `flip` (rad, + forwards), `crouch` its height 0..1, `plant` the pole's plant -1..1, `across` the snow's rise per metre to its
+ *  left (null: in the air, fallen: the skis stay as the figure holds them) */
+export function placeRiderFigure(fig, { x, y, z, yaw, grade = 0, lean = 0, flip = 0, crouch = 1, plant = 0, across = null }) {
   _fZ.set(Math.sin(yaw), grade, Math.cos(yaw)).normalize();
   _fX.crossVectors(_fUp, _fZ).normalize(); // left
   _fY.crossVectors(_fZ, _fX).normalize();
@@ -885,6 +893,9 @@ export function placeRiderFigure(fig, { x, y, z, yaw, grade = 0, lean = 0, flip 
   if (flip) { _fQ.setFromAxisAngle(_fX, -flip); _fY.applyQuaternion(_fQ); _fZ.applyQuaternion(_fQ); }
   fig.setMatrixAt(0, _fM.makeBasis(_fX, _fY.multiplyScalar(crouch), _fZ).setPosition(_fP.set(x, y, z)));
   fig.instanceMatrix.needsUpdate = true;
+  // (the frame's left is level until it leans: what it dips is the lean's)
+  const look = fig.geometry.attributes.aLook, kind = Math.round(look.array[3]), feet = across === null || flip ? 0 : Math.max(-1.4, Math.min(1.4, across * Math.hypot(_fX.x, _fX.z) - _fX.y));
+  if (kind === 0 && look.array[3] !== feet / 4) { look.array[3] = feet / 4; look.needsUpdate = true; }
   const pose = fig.geometry.attributes.aPose;
   pose.array[0] = Math.sin(yaw); pose.array[1] = 0; pose.array[2] = Math.cos(yaw); pose.array[3] = plant;
   pose.needsUpdate = true;

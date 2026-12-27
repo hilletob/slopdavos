@@ -118,6 +118,52 @@ function headBand(h, off, phi0, phi1, from, to, seg) {
   g.computeVertexNormals();
   return g;
 }
+/** A curved pane before the face: `u` -1 … 1 across (over ± `half` rad), `v` 0 at its top … 1 at its foot; `edge(u)`: [top, foot]
+ *  (rad from the crown), `off(u, v)` m off the head. Its uv are (u, v), the first from 0 to 1 */
+export function facePane(h, half, edge, off, nu, nv) {
+  const pos = [], uvs = [], idx = [];
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+    const u = (i / nu) * 2 - 1, v = j / nv, [top, foot] = edge(u), phi = top + (foot - top) * v, a = Math.PI / 2 + half * u, s = Math.sin(phi), o = off(u, v);
+    pos.push(h.x + Math.cos(a) * s * (h.rx + o), h.y + Math.cos(phi) * (h.ry + o), h.z + Math.sin(a) * s * (h.rz + o));
+    uvs.push((u + 1) / 2, v);
+    if (i && j) { const p = (i - 1) * (nv + 1) + j - 1, q = p + nv + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+/** Ski goggles on the eyes: one bulging pane, rounded at its ends and cut out over the nose, in a padded frame; the pane
+ *  mirrors the sky along its top and the snow at its foot, a streak of light across it */
+function goggleParts(h, frame, lens) {
+  const mid = h.eyes - 0.01, tall = 0.29, half = 0.98, nu = h.low ? 6 : 20, nv = h.low ? 1 : 5;
+  const edge = (k) => (u) => { const r = tall * Math.max(0.42, (1 - Math.abs(u) ** 5) ** 0.45) * k, nose = 0.15 * Math.exp(-((u / 0.17) ** 2)); return [mid - r, mid + r - nose * k]; };
+  const pane = part(facePane(h, half, edge(1), (u, v) => 0.04 + 0.013 * (1 - u * u) * (0.35 + 2.6 * v * (1 - v)), nu, nv), lens, B.HEAD);
+  const c = pane.geometry.attributes.color, t = c.array, sky = [0.5, 0.72, 1];
+  if (!h.low) for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+    const o = (i * (nv + 1) + j) * 3, u = (i / nu) * 2 - 1, v = j / nv, up = 0.5 * Math.exp(-((v / 0.3) ** 2)), streak = 0.6 * Math.exp(-(((u + 0.42 - 0.35 * (v - 0.5)) / 0.1) ** 2));
+    for (let k = 0; k < 3; k++) { const x = t[o + k] * (0.5 + 0.7 * v); t[o + k] = Math.min(1, x + (sky[k] - x) * up + (1 - x) * streak); }
+  }
+  // the frame: round the pane's edge, from the face out over it
+  const ring = [], pos = [], idx = [], rows = [[1.17, 0.016], [1.15, 0.046], [0.97, 0.047]], n = h.low ? 6 : 20;
+  for (let i = 0; i <= n; i++) ring.push([(i / n) * 2 - 1, 0]);
+  for (let i = n; i >= 0; i--) ring.push([(i / n) * 2 - 1, 1]);
+  ring.push(ring[0]);
+  ring.forEach(([u, low], i) => {
+    rows.forEach(([k, o]) => {
+      const phi = edge(k)(u)[low], a = Math.PI / 2 + half * u * (1 + (k - 1) * 0.5), s = Math.sin(phi), out = o + (o > 0.03 ? 0.004 * (1 - u * u) : 0);
+      pos.push(h.x + Math.cos(a) * s * (h.rx + out), h.y + Math.cos(phi) * (h.ry + out), h.z + Math.sin(a) * s * (h.rz + out));
+    });
+    if (i) for (let k = 0; k < 2; k++) { const p = (i - 1) * 3 + k, q = p + 3; idx.push(p, q, p + 1, p + 1, q, q + 1); }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return [part(g, frame, B.HEAD), pane];
+}
 const helmetRim = (a) => 1.62 - 0.32 * Math.max(0, Math.sin(a)) ** 1.5 + 0.5 * Math.max(0, -Math.sin(a) + 0.35) ** 0.8;
 const beanieRim = (a) => 1.55 - 0.2 * Math.max(0, Math.sin(a)) + 0.18 * Math.max(0, -Math.sin(a));
 const helmet = (h, hex, { goggles = null, lens = 0xd8742a, stripe = null, worn = false } = {}) => {
@@ -126,8 +172,7 @@ const helmet = (h, hex, { goggles = null, lens = 0xd8742a, stripe = null, worn =
   // (the goggles pushed up on the shell, their strap round it; or worn, over the eyes)
   if (goggles !== null && worn) {
     p.push(part(headBand(h, 0.031, 1.2, 1.38, Math.PI * 0.86, Math.PI * 2.14, h.low ? 8 : 20), goggles, B.HEAD));
-    if (!h.low) p.push(part(headBand(h, 0.03, h.eyes - 0.36, h.eyes + 0.33, Math.PI / 2 - 1.05, Math.PI / 2 + 1.05, 12), goggles, B.HEAD));
-    p.push(part(headBand(h, h.low ? 0.042 : 0.036, h.eyes - 0.28, h.eyes + 0.25, Math.PI / 2 - 0.92, Math.PI / 2 + 0.92, h.low ? 5 : 12), lens, B.HEAD));
+    p.push(...goggleParts(h, goggles, lens));
   } else if (goggles !== null) {
     p.push(part(headBand(h, 0.031, 0.95, 1.1, 0, Math.PI * 2, 26), goggles, B.HEAD));
     p.push(part(headBand(h, 0.05, 0.78, 1.24, Math.PI / 2 - 0.95, Math.PI / 2 + 0.95, 12), goggles, B.HEAD), part(headBand(h, 0.055, 0.84, 1.18, Math.PI / 2 - 0.85, Math.PI / 2 + 0.85, 12), lens, B.HEAD));
@@ -158,32 +203,75 @@ const skiBoots = (hex, buckle = 0xb8bec4, kind = ALWAYS, seg = 14) => SIDES.flat
     part(boxOf(0.1, 0.016, 0.012, x + 0.01 * s, 0.16, 0.094), buckle, foot, kind), part(boxOf(0.1, 0.016, 0.012, x + 0.01 * s, 0.27, 0.092), buckle, shin, kind)
   ];
 });
-const skis = (hex, tip = hex) => SIDES.flatMap((s, i) => {
-  const foot = LEG[i][2], x = 0.1 * s;
-  return [
-    part(boxOf(0.075, 0.018, 1.5, x, -0.034, 0.06), hex, foot, SKIS), part(boxOf(0.09, 0.016, 0.2, x, -0.013, 0.895, -0.24), tip, foot, SKIS),
-    part(boxOf(0.06, 0.03, 0.09, x, -0.015, 0.2), STRAP, foot, SKIS), part(boxOf(0.06, 0.05, 0.1, x, -0.005, -0.13), STRAP, foot, SKIS)
+/** A surface along z through a row of points at each of the stations `from` … `to` of `at(i)` */
+function along(at, from, to, row) {
+  const pos = [], idx = [], m = row(at(from)).length;
+  for (let i = from; i <= to; i++) { for (const p of row(at(i))) pos.push(...p); if (i > from) for (let k = 0; k < m - 1; k++) { const a = (i - from - 1) * m + k; idx.push(a, a + m, a + 1, a + 1, a + m, a + m + 1); } }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const flat = g.toNonIndexed(); g.dispose(); flat.computeVertexNormals();
+  return flat;
+}
+const plainOf = (g) => { const f = g.index ? g.toNonIndexed() : g; f.deleteAttribute('uv'); if (f !== g) g.dispose(); return f; };
+// (their top with its bevel; the walls and the base)
+const sheetRow = ({ z, half, up, thick }) => [[half * 0.98, up + thick * 0.6, z], [half * 0.8, up + thick, z], [-half * 0.8, up + thick, z], [-half * 0.98, up + thick * 0.6, z]];
+const wallRow = ({ z, half, up, thick }) => [[half * 0.98, up + thick * 0.6, z], [half, up, z], [-half, up, z], [-half * 0.98, up + thick * 0.6, z]].reverse();
+/**
+ * A carving ski along z, its base at y = 0, the boot's middle at z = 0: a wide shovel turned up, a slim waist, thickest under
+ * the boot, its top bevelled. { top: the sheet up to the shovel, shovel, side: walls and base, stripe: a line on the top, binding }
+ */
+export function carvingSki({ low = false } = {}) {
+  const Z0 = -0.76, Z1 = 0.92, N = low ? 9 : 26, near = (z, a, b) => clamp01((z - a) / (b - a));
+  const at = (i) => {
+    const u = i / N, z = Z0 + (Z1 - Z0) * u, front = near(z, 0, 0.72), back = near(-z, 0, 0.7);
+    const round = Math.sqrt(Math.max(0, 1 - near(z, 0.79, Z1) ** 2.4)) * Math.sqrt(1 - 0.45 * near(-z, 0.73, 0.76) ** 2);
+    const half = (0.035 + 0.027 * front ** 1.7 + 0.018 * back ** 1.7) * round, up = 0.1 * near(z, 0.62, Z1) ** 2 + 0.014 * near(-z, 0.66, 0.76) ** 2;
+    return { z, half: Math.max(0.003, half), up, thick: 0.009 + 0.012 * (1 - near(Math.abs(z), 0.12, 0.72)) };
+  };
+  const cut = Math.round(N * 0.74), top = 0.021;
+  const boxes = low ? [boxOf(0.06, 0.04, 0.34, 0, top + 0.012, 0.03)] : [
+    boxOf(0.056, 0.01, 0.46, 0, top + 0.004, 0.02), boxOf(0.06, 0.034, 0.085, 0, top + 0.022, 0.215, -0.12), boxOf(0.074, 0.014, 0.03, 0, top + 0.03, 0.17), // the plate, the toe piece and its jaws
+    boxOf(0.056, 0.05, 0.1, 0, top + 0.03, -0.16, 0.16), boxOf(0.034, 0.014, 0.085, 0, top + 0.06, -0.205, -0.35) // the heel piece and its lever
   ];
+  return { top: along(at, 0, cut, sheetRow), shovel: along(at, cut, N, sheetRow), side: along(at, 0, N, wallRow), binding: mergeGeometries(boxes.map(plainOf)), stripe: low ? null : plainOf(boxOf(0.018, 0.002, 0.3, 0, 0.0185, 0.45, 0.012)) };
+}
+const skis = (hex, tip = hex, low = false) => SIDES.flatMap((s, i) => {
+  const foot = LEG[i][2], g = carvingSki({ low }), to = (geometry, colour) => part(geometry.translate(0.1 * s, -0.045, 0), colour, foot, SKIS);
+  return [to(g.top, hex), to(g.shovel, tip), to(g.side, STRAP), to(g.binding, METAL), ...(g.stripe ? [to(g.stripe, METAL)] : [])];
 });
 /** Poles in the hands: with the forearms held forward they point down and back */
 const poles = (hex) => SIDES.flatMap((s, i) => {
   const arm = ARM[i][1], x = 0.265 * s, y = 0.81;
   return [part(rod([x, y, 0.09], [x + 0.03 * s, y + 0.34, -1.02], 0.0085, 5), hex, arm, POLES), part(rod([x, y, 0.1], [x, y + 0.03, -0.02], 0.016, 6), 0x16181c, arm, POLES), part(new THREE.CylinderGeometry(0.045, 0.03, 0.012, 8).rotateX(-1.25).translate(x + 0.028 * s, y + 0.32, -0.95), 0x16181c, arm, POLES)];
 });
+/**
+ * A snowboard along z, its base at y = 0, its middle at z = 0: waisted, round at both ends and turned up there. { top, side: walls
+ * and base, graphic: the drawing on its top, binding: the base plates under the feet (STANCE either side) }
+ */
+export function carvingBoard({ low = false } = {}) {
+  const N = low ? 10 : 32, E = 0.78, near = (z, a, b) => clamp01((z - a) / (b - a));
+  const at = (i, wide = 1, over = 0) => {
+    const z = -E + (2 * E * i) / N, d = Math.abs(z), round = Math.sqrt(Math.max(0, 1 - near(d, 0.6, E) ** 2.3));
+    return { z, half: Math.max(0.004, (0.124 + 0.024 * near(d, 0, 0.58) ** 2) * round * wide), up: 0.085 * near(d, 0.55, E) ** 1.9 + over, thick: 0.012 };
+  };
+  const flat = ({ z, half, up, thick }) => [[half, up + thick, z], [-half, up + thick, z]], g = [], n = (k) => Math.round(N * k);
+  // (two bars across each end, a line from foot to foot)
+  if (!low) for (const [a, b, w] of [[0.05, 0.1, 0.72], [0.13, 0.16, 0.72], [0.84, 0.87, 0.72], [0.9, 0.95, 0.72], [0.41, 0.59, 0.22]]) g.push(along((i) => at(i, w, 0.0012), n(a), Math.max(n(a) + 1, n(b)), flat));
+  const plates = [STANCE, -STANCE].map((z) => boxOf(0.23, 0.014, 0.12, 0, 0.018, z)).map(plainOf);
+  return { top: along(at, 0, N, sheetRow), side: along(at, 0, N, wallRow), graphic: g.length ? mergeGeometries(g) : null, binding: mergeGeometries(plates) };
+}
 /** A snowboard under both feet, tied to the left one (their pose: STANCE m either side of its middle, square to it), the
  *  soft boots on it */
 export const STANCE = 0.26;
 const snowboard = (hex, boots, seg) => {
-  const x0 = 0.09 - STANCE, foot = B.FOOT_L, p = [
-    part(boxOf(1.24, 0.016, 0.27, x0, -0.034, 0.03), hex, foot, BOARD),
-    ...SIDES.map((s) => part(boxOf(0.2, 0.015, 0.25, x0 + 0.7 * s, -0.012, 0.03, 0, 0, 0.24 * s), hex, foot, BOARD))
-  ];
+  const x0 = 0.09 - STANCE, foot = B.FOOT_L, g = carvingBoard({ low: seg < 8 }), to = (geometry, colour) => part(geometry.rotateY(Math.PI / 2).translate(x0, -0.044, 0.03), colour, foot, BOARD);
+  const p = [to(g.top, hex), to(g.side, 0x202328), to(g.binding, METAL), ...(g.graphic ? [to(g.graphic, METAL)] : [])];
   SIDES.forEach((s, i) => {
     const [, shin, own] = LEG[i], x = 0.09 * s;
     const sole = (y, w, zb, zf) => (a) => { const c = Math.cos(a), n = Math.sin(a), e = (v) => Math.sign(v) * Math.abs(v) ** 0.6; return [x + 0.01 * s + e(c) * w, y, (n >= 0 ? e(n) * zf : e(n) * zb) + 0.03]; };
     p.push(part(rings([sole(-0.026, 0.066, 0.12, 0.16), sole(0.05, 0.066, 0.12, 0.16), sole(0.1, 0.06, 0.115, 0.11), sole(0.16, 0.055, 0.105, 0.05)], seg), boots, own, BOARD));
     p.push(part(rings([sole(0.12, 0.06, 0.11, 0.055), sole(0.3, 0.068, 0.11, 0.055), sole(0.305, 0.055, 0.1, 0.045)], seg), boots, shin, BOARD));
-    p.push(part(boxOf(0.15, 0.03, 0.05, x, 0.075, 0.1, 0.5), STRAP, own, BOARD), part(boxOf(0.15, 0.2, 0.02, x, 0.1, -0.1, -0.12), STRAP, own, BOARD)); // (the binding's strap and its highback)
+    p.push(part(boxOf(0.15, 0.03, 0.05, x, 0.075, 0.1, 0.5), METAL, own, BOARD), part(boxOf(0.13, 0.022, 0.05, x, 0.03, 0.155, 0.35), METAL, own, BOARD), part(new THREE.CylinderGeometry(0.085, 0.07, 0.22, 7, 1, true, Math.PI * 0.62, Math.PI * 0.76).rotateX(-0.12).translate(x, 0.12, -0.035), METAL, own, BOARD)); // (the binding's straps and its highback)
   });
   return p;
 };
@@ -372,7 +460,7 @@ export const OUTFITS = {
   // `low`: fewer corners (bakeFigure for the small screen)
   rider: {
     top: 0xffffff, hem: 0.885, puff: 0.02, legs: 0xffffff, hands: 0x1b1d22, shoes: 0x202329,
-    gear: (h) => [neckRing(h, JACKET), ...helmet(h, ACCENT, { goggles: 0x15171b, lens: LENS, worn: true }), ...skiBoots(0x2a2d33, METAL, SKIS, h.low ? 6 : 12), ...skis(ACCENT), ...poles(METAL), ...snowboard(ACCENT, 0x3a332c, h.low ? 6 : 12)]
+    gear: (h) => [neckRing(h, JACKET), ...helmet(h, ACCENT, { goggles: 0x15171b, lens: LENS, worn: true }), ...skiBoots(0x2a2d33, METAL, SKIS, h.low ? 6 : 12), ...skis(ACCENT, JACKET, h.low), ...poles(METAL), ...snowboard(ACCENT, 0x3a332c, h.low ? 6 : 12)]
   },
   skier2: { top: 0xe8862a, top2: 0x2b2f38, split: 1.12, hem: 0.88, puff: 0.018, legs: 0x23303f, hands: 0x23262c, shoes: 0x202329, gear: (h) => [neckRing(h, 0xe8862a), ...beanie(h, 0xe9e4d6, 0xe8862a, 0xe9e4d6), ...skiBoots(0x24272d)] },
   // the tours on foot (js/missions-tour.js): the hiker before dawn with her headlamp, by day without a cap; the
@@ -480,10 +568,10 @@ function dressArrays(source, outfit, lofted, female, low = false) {
     v += m;
     g.geometry.dispose();
   }
-  return { total, corners, pos, nor, uvs, skin, zone, tint, index, gear, own: n };
+  return { total, corners, pos, nor, uvs, skin, zone, tint, index, gear, own: n, head };
 }
 function dressGeometry(source, outfit, lofted, female, low) {
-  const { total, pos, nor, uvs, skin, zone, tint, index } = dressArrays(source, outfit, lofted, female, low);
+  const { total, pos, nor, uvs, skin, zone, tint, index, head } = dressArrays(source, outfit, lofted, female, low);
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   // (a byte a number where that is enough: a phone draws without an index, js/gpu-memory.js, 26 000 corners a figure)
@@ -496,6 +584,7 @@ function dressGeometry(source, outfit, lofted, female, low) {
   out.setAttribute('gear', bytes(tint, 1));
   out.setIndex(new THREE.BufferAttribute(index, 1));
   out.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2);
+  out.userData.head = head; // (for what goes with the head as a mesh of its own: the visors of js/missions-hockey.js)
   return out;
 }
 

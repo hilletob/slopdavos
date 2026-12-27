@@ -191,7 +191,9 @@ function poseFigure(run) {
   const crouch = grab ? 0.72 : r.airborne ? 0.9 : 1 - Math.min(0.14, Math.abs(r.lean) * 0.15) - r.tuck * 0.16 - (s.board ? 0.03 : 0.05);
   // the pole plant: the inside pole as the turn begins (skis only)
   const plant = s.board || r.airborne ? 0 : clamp(r.omega * 0.6, -1, 1) * (Math.abs(r.lean) < 0.25 ? 1 : 0);
-  placeRiderFigure(fig, { x: r.x, y: r.y + 0.03, z: r.z, yaw, grade, lean, flip: air?.flip || 0, crouch, plant });
+  // (the snow's rise to the left: both skis stay on it in the turn)
+  const lx = Math.cos(yaw) * 0.3, lz = -Math.sin(yaw) * 0.3, across = r.airborne || r.rail || r.crashT > 0 ? null : (s.height(r.x + lx, r.z + lz) - s.height(r.x - lx, r.z - lz)) / 0.6;
+  placeRiderFigure(fig, { x: r.x, y: r.y + 0.03, z: r.z, yaw, grade, lean, flip: air?.flip || 0, crouch, plant, across });
   fig.visible = true;
 }
 

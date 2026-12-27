@@ -595,10 +595,15 @@ function skier(s, i, r, side, dt) {
   let pose = skierPose(s.shape);
   const tuck = clamp(r.tuck * 0.85 + (r.air ? 0.4 : 0), 0, 1), k = fig.rig.s, y = r.y - 0.06; // (sunk into the powder)
   if (tuck > 0.03) pose = between(pose, POSES.tuck, tuck);
+  // (each ski on the snow, the inside leg bent: the frame leans about the middle between them)
+  if (!r.air && !r.fallen) {
+    const lx = Math.cos(yaw) * 0.3, lz = -Math.sin(yaw) * 0.3, across = (groundHeight(r.x + lx, r.z + lz) - groundHeight(r.x - lx, r.z - lz)) / 0.6, up = (across * Math.hypot(_X.x, _X.z) - _X.y) / Math.max(0.5, _Y.y);
+    pose = { ...pose, feet: pose.feet.map((f) => [f[0], f[1] + clamp(f[0] * up, -0.2, 0.2), f[2]]) };
+  }
   Object.assign(fig.rig, { placed: true });
   fig.strike(pose, r.x, y, r.z, _q3);
   fig.x = r.x; fig.z = r.z; fig.yaw = fig.rig.yaw = r.heading;
-  for (let j = 0; j < 2; j++) placeSki(s.skis[i][j], _w.set(pose.feet[j][0] * k, 0.02, pose.feet[j][2] * k).applyQuaternion(_q3).add(_p.set(r.x, y, r.z)), _q3);
+  for (let j = 0; j < 2; j++) placeSki(s.skis[i][j], _w.set(pose.feet[j][0] * k, 0.02 + (pose.feet[j][1] - 0.13) * k, pose.feet[j][2] * k).applyQuaternion(_q3).add(_p.set(r.x, y, r.z)), _q3);
   for (let j = 0; j < 2; j++) {
     const sd = SIDES[j], plant = Math.max(0, sd * s.shape.plant), n = Math.sin(r.heading), c = Math.cos(r.heading), tx = r.x + n * 0.75 + c * sd * 0.55, tz = r.z + c * 0.75 - n * sd * 0.55;
     fig.palm(j, _w);

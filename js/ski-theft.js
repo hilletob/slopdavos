@@ -8,6 +8,7 @@
 // A mission, a teleport, getting anywhere else than on foot and the thaw end it; on a lift (js/lift-rides.js) one keeps them:
 // suspend() hands the figure over and the gear to js/lift-figure.js, resume() takes both back where one gets off.
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight, surfaceHeight } from './terrain.js';
 import { isWinter } from './season.js';
 import { msg } from './messages.js';
@@ -16,7 +17,7 @@ import { boarderPose, skierPose } from './winter-sports.js';
 import { poseSkierRig, skierCadence, SKIER_TECH } from './cross-country.js';
 import { trailPoint } from './cross-country-routes.js';
 import { pathFrame } from './ski-avoid.js';
-import { BONES, between, POSES, Poser, skiHelmetGeometry } from './mission-people.js';
+import { BONES, between, carvingBoard, carvingSki, POSES, Poser, skiHelmetGeometry } from './mission-people.js';
 import { addTrack, buildTrack, comeRound, flushTrack, followHeading, viewHeading } from './snow-track.js';
 import { FIGURES, chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
@@ -140,13 +141,15 @@ function buildGear(kind, style, colour) {
   };
   const feet = [], poles = [];
   if (kind === 'board') {
-    const b = add(plank(1.55, 0.29, 0.014, 0.09, 0.09), paint);
-    for (const z of [0.26, -0.26]) add(new THREE.BoxGeometry(0.24, 0.05, 0.13).translate(0, 0.038, z), dark, b);
+    const c = carvingBoard(), light = new THREE.MeshStandardNodeMaterial({ color: 0xdfe3e8, roughness: 0.45, side: THREE.DoubleSide }), b = add(c.top, paint);
+    add(mergeGeometries([c.side, c.binding]), dark, b); add(c.graphic, light, b);
+    for (const z of [0.26, -0.26]) add(mergeGeometries([new THREE.BoxGeometry(0.05, 0.03, 0.15).translate(-0.07, 0.1, z), new THREE.BoxGeometry(0.022, 0.2, 0.14).rotateZ(-0.12).translate(0.105, 0.12, z)]), dark, b); // (the strap, the highback)
     feet.push(b);
   } else {
     // (cross-country: narrow, a metre long, stretched by the pose's own matrix)
-    const xc = kind === 'xc', g = xc ? plank(1, 0.046, 0.022, 0.07, 0.01, 0.54) : plank(1.66, 0.095, 0.02, 0.1, 0.02);
-    const binding = xc ? new THREE.BoxGeometry(0.05, 0.02, 0.05).translate(0, 0.03, 0.02) : new THREE.BoxGeometry(0.075, 0.045, 0.34).translate(0, 0.04, 0);
+    const xc = kind === 'xc', c = xc ? null : carvingSki();
+    const g = xc ? plank(1, 0.046, 0.022, 0.07, 0.01, 0.54) : mergeGeometries([c.top, c.shovel]);
+    const binding = xc ? new THREE.BoxGeometry(0.05, 0.02, 0.05).translate(0, 0.03, 0.02) : mergeGeometries([c.side, c.binding, c.stripe]);
     for (let i = 0; i < 2; i++) { const s = add(g, paint); add(binding, dark, s); feet.push(s); }
     const shaft = new THREE.CylinderGeometry(0.009, 0.007, 1, 6).translate(0, -0.5, 0);
     const basket = new THREE.CylinderGeometry(0.035, 0.035, 0.008, 8).translate(0, -0.94, 0);

@@ -1,5 +1,6 @@
 import { tally } from './play-stats.js';
 import * as THREE from 'three/webgpu';
+import { float, normalView, positionViewDirection, smoothstep, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
 import { EISSTADION } from './landmark-buildings-data.js';
@@ -9,7 +10,7 @@ import { buildStands, poseSkater, rinkIceY, rinkShape, rinkSound, rinkTexture } 
 import { buildCeiling, buildCrowd, buildCube } from './missions-zamboni.js';
 import { cheerArms } from './missions-sport.js';
 import { particles } from './missions-kit.js';
-import { BONES as B, Cast, DressedCrowd, OUTFITS, Poser, boxOf, neckRing, part, beanie, rings, shell } from './mission-people.js';
+import { BONES as B, Cast, DressedCrowd, OUTFITS, Poser, boxOf, facePane, neckRing, part, beanie, rings, shell } from './mission-people.js';
 import { loadPersonModel } from './person-models.js';
 import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
@@ -65,12 +66,12 @@ const breezers = (hex, stripe, low) => SIDES.flatMap((s, i) => [
 ]).concat(part(rings([oval(0, 0.9, 0, 0.15, 0.115), oval(0, 0.82, 0, 0.195, 0.145), oval(0, 0.76, 0, 0.19, 0.14)], low ? 8 : 14), hex, B.PELVIS));
 const shoulders = (hex, low) => [part(new THREE.CapsuleGeometry(0.1, 0.25, 3, low ? 6 : 10).rotateZ(Math.PI / 2).scale(1, 0.78, 1.12).translate(0, 1.415, -0.012), hex, B.CHEST)]
   .concat(SIDES.map((s, i) => part(new THREE.SphereGeometry(0.088, low ? 6 : 10, low ? 5 : 7).translate(0.2 * s, 1.405, -0.01), hex, UPPER[i])));
-/** The player's helmet with its visor (a band of clear plastic before the eyes, the sky-blue of its reflections) */
+/** The player's helmet: the shell, the strip its visor is screwed to (the visor itself is clear: Visors) */
 const helmetRim = (a) => 1.66 - 0.4 * Math.max(0, Math.sin(a)) ** 1.5 + 0.42 * Math.max(0, -Math.sin(a) + 0.3) ** 0.8;
-function visor(h, off, phi0, phi1, half, seg) {
+function visor(h, off, phi0, phi1, half, seg, middle = Math.PI / 2) {
   const pos = [], idx = [];
   for (let i = 0; i <= seg; i++) {
-    const a = Math.PI / 2 - half + (2 * half * i) / seg;
+    const a = middle - half + (2 * half * i) / seg;
     for (const phi of [phi0, phi1]) { const s = Math.sin(phi); pos.push(h.x + Math.cos(a) * s * (h.rx + off), h.y + Math.cos(phi) * (h.ry + off), h.z + Math.sin(a) * s * (h.rz + off)); }
     if (i) { const p = (i - 1) * 2; idx.push(p, p + 1, p + 2, p + 2, p + 1, p + 3); }
   }
@@ -80,7 +81,38 @@ function visor(h, off, phi0, phi1, half, seg) {
   g.computeVertexNormals();
   return g;
 }
-const helmet = (h, hex) => [part(shell(h, 0.031, helmetRim), hex, B.HEAD), part(visor(h, 0.042, h.eyes - 0.34, h.eyes + 0.12, 1.0, h.low ? 5 : 12), 0x8fa6ba, B.HEAD), part(visor(h, 0.036, 1.75, 2.0, Math.PI, h.low ? 8 : 16), hex, B.HEAD)];
+const helmet = (h, hex) => [part(shell(h, 0.031, helmetRim), hex, B.HEAD), part(visor(h, 0.043, h.eyes - 0.42, h.eyes - 0.33, 1.12, h.low ? 5 : 14), 0x1b1d22, B.HEAD), part(visor(h, 0.036, 1.7, 2.0, Math.PI / 2 + 0.22, h.low ? 6 : 14, -Math.PI / 2), hex, B.HEAD)];
+/** The visors: a curved pane of clear plastic from the brow to the nose, open below, with the hall's lights on it; it goes where
+ *  the head's bone is. A mesh for each make of head, begin(), add() a man, end() once a frame */
+let visorMat = null;
+function visorMaterial() {
+  if (visorMat) return visorMat;
+  const m = visorMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.08, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const at = uv(), rim = float(1).sub(normalView.dot(positionViewDirection).abs()).pow(2.2), line = (d, w) => smoothstep(w, 0, d.abs());
+  const streak = line(at.x.sub(0.3).add(at.y.mul(0.1)), 0.05).add(line(at.x.sub(0.4).add(at.y.mul(0.1)), 0.018).mul(0.7)), edge = smoothstep(0.93, 0.98, at.y);
+  m.colorNode = vec3(0.62, 0.76, 0.88);
+  m.emissiveNode = vec3(0.75, 0.88, 1).mul(streak.mul(0.4).add(rim.mul(0.18)).add(edge.mul(0.25)));
+  m.opacityNode = float(0.13).add(rim.mul(0.42)).add(streak.mul(0.3)).add(edge.mul(0.4)).min(0.85);
+  return m;
+}
+const visorPane = (h) => facePane(h, 1.1, (u) => [h.eyes - 0.35, h.eyes + 0.34 - 0.3 * Math.abs(u) ** 4], (u, v) => 0.044 + 0.012 * v, h.low ? 6 : 18, h.low ? 1 : 4);
+class Visors {
+  constructor(group, max) { this.group = group; this.max = max; this.panes = new Map(); }
+  begin() { for (const m of this.panes.values()) m.count = 0; }
+  add(geometry, rig) {
+    const h = geometry.userData.head;
+    if (!h) return;
+    let m = this.panes.get(geometry);
+    if (!m) {
+      m = new THREE.InstancedMesh(visorPane(h), visorMaterial(), this.max);
+      m.name = 'Visors'; m.frustumCulled = false; m.renderOrder = 3; m.count = 0;
+      this.panes.set(geometry, m); this.group.add(m);
+    }
+    const a = rig.pose, o = B.HEAD * 8;
+    if (m.count < this.max) m.setMatrixAt(m.count++, _m.compose(_a.set(a[o + 4], a[o + 5], a[o + 6]), _q.set(a[o], a[o + 1], a[o + 2], a[o + 3]), _s.setScalar(a[o + 7])));
+  }
+  end() { _s.setScalar(1); for (const m of this.panes.values()) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; } }
+}
 /** A team's outfit: jersey and stripes, helmet, breezers, socks, gloves */
 const teamKit = ({ top, band, shell: head, pants, socks, glove = pants }) => ({
   top, hem: 0.8, puff: 0.03, legs: socks, hands: glove, shoes: BOOT, band, bands: [0.9, 0.945, 0.835, 0.865], neck: 1.52,
@@ -404,6 +436,7 @@ const hockeyMatch = {
     H.bodies = Array.from({ length: 2 * n }, (_, i) => new Body({ seed: (i * 0.37 + 0.2) % 1, scale: 0.98 + 0.05 * ((i * 0.618) % 1) }));
     H.keepers = S.arena ? [new Body({ seed: 0.4, scale: 1.02 }), new Body({ seed: 0.8, scale: 1.02 })] : [];
     H.cast = new Cast(run, 1);
+    H.visors = S.arena ? new Visors(run.group, 2 * n) : null; // (the pond plays in woollen hats)
     H.self = H.cast.add({ model: chosenFigure(), outfit: S.kits[0], seed: 0.3 });
     H.self.shown = false;
     H.self.mesh.material.userData.lit.value = S.lit;
@@ -641,6 +674,7 @@ const hockeyMatch = {
     // the players
     const C = H.crowds;
     if (C) for (const c of C) c.begin();
+    H.visors?.begin();
     for (const p of g.players) {
       const f = p.i === 0 ? H.self : H.bodies[p.i];
       const shown = !p.off && !!C;
@@ -648,9 +682,11 @@ const hockeyMatch = {
       if (!shown) { hideStick(H, p.i); continue; }
       poseHockey(run, f, p, dt);
       if (p.i) C[p.team].add(f.rig, C[p.team].wears);
+      H.visors?.add(p.i ? C[p.team].mesh.geometry : H.self.mesh.geometry, f.rig);
     }
     H.keepers.forEach((f, i) => { const gk = g.goalies[i]; if (!C) return; poseKeeper(run, f, gk, dt); C[2 + i].add(f.rig, C[2 + i].wears); });
     if (C) for (const c of C) c.end();
+    H.visors?.end();
     H.self.mesh.material.userData.lit.value = S.lit;
     if (H.blobs) {
       [...g.players, ...g.goalies].forEach((p, i) => { world(S, p.x, p.y, _w); const k = p.off ? 0 : 1; _m.makeScale(k, 1, k); _m.setPosition(_w.x, S.y + 0.008, _w.z); H.blobs.setMatrixAt(i, _m); });
