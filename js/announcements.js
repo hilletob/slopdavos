@@ -4,7 +4,7 @@ import { LIFT_PLACES, TRAIN_STOPS, busClip } from './voice-lines.js';
 import { Voices } from './voices.js';
 
 // js/announcements.js
-// When the valley's loudspeakers speak: on a platform before a train comes in that stops there, in the train before the next station,
+// When the valley's loudspeakers speak: on a platform before a train comes in that stops there, in the train, ridden or driven, as it sets off for the next station and again before it,
 // in the line bus the player drives after each stop, in the cabins and funiculars at the
 // start, half way and before the station, and the slogans at the Postplatz during the WEF. What is said: js/voice-lines.js.
 
@@ -46,17 +46,17 @@ export function cabinLine(ride, said, { t, left, share, winter }) {
   return null;
 }
 
-const NEXT_AT = 620, OFF = [3, 8]; // m before the station, or as soon as it rolls on a shorter leg; m/s it has got going, s after that at the soonest
-/** In the train the player rides in: the clip of the station it is coming to, or null. `said`: the stop it was said for */
+const NEXT_AT = 620, LONG = 1500, OFF = [3, 2]; // m before the station it is said again, after a leg longer than that; m/s it has got going, s after that at the soonest
+/** In the train the player rides in or drives: the clip of the station it is on its way to (as the bus's), or null. `said`: the stop it was said for */
 export function stationAhead(t, said, rolling) {
   const stop = t?.leg?.stop, left = stop ? stop.s - t.s : Infinity;
-  if (!stop || t.off > 0 || t.dwell > 0 || stop.s === said || left > NEXT_AT || left < 60 || t.speed < OFF[0] || rolling < OFF[1]) return null;
+  if (!stop || t.off > 0 || t.dwell > 0 || stop.s === said || left < 60 || t.speed < OFF[0] || rolling < OFF[1]) return null;
   return TRAIN_STOPS[stop.name] ? `train-next-${TRAIN_STOPS[stop.name].id}` : null;
 }
 
 export function createAnnouncements({ audio, rhb, lifts, eventWorld, clock, lang, missions = null, passenger = () => null, bus = () => null }) {
   const voices = new Voices(audio, lang), told = new Map(); // (train -> the stop it was announced at)
-  let check = 0, platform = null, turn = 0, ride = null, cabin = null, inside = null, saidStop = null, rolling = 0, busJob = null, busSaid = null, busWait = 0, demo = null, nextCall = 2, slogan = 0;
+  let check = 0, platform = null, turn = 0, ride = null, cabin = null, inside = null, saidStop = null, again = null, rolling = 0, busJob = null, busSaid = null, busWait = 0, demo = null, nextCall = 2, slogan = 0;
 
   function trains(p, mode) {
     if (platform) {
@@ -94,14 +94,15 @@ export function createAnnouncements({ audio, rhb, lifts, eventWorld, clock, lang
 
   function train(dt) {
     const t = passenger();
-    if (!t) { if (inside && saidStop !== null) inside.stop(); saidStop = null; rolling = 0; return; }
+    if (!t) { if (inside && saidStop !== null) inside.stop(); saidStop = again = null; rolling = 0; return; }
     voices.load('train-');
     rolling = t.speed > OFF[0] ? rolling + dt : 0;
     if (inside && !inside.over) return;
-    const id = stationAhead(t, saidStop, rolling);
+    const near = again !== null && again === t.leg?.stop?.s && again - t.s < NEXT_AT;
+    const id = stationAhead(t, near ? null : saidStop, rolling);
     if (!id || !voices.has(id)) return;
     inside = voices.say(id, 'vehicle', { gain: 0.9 });
-    if (inside) saidStop = t.leg.stop.s;
+    if (inside) { saidStop = t.leg.stop.s; again = !near && saidStop - t.s > LONG ? saidStop : null; }
   }
   /** The bus one drives on its line: each stop as one sets off for it */
   function stops(dt, p) {

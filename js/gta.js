@@ -459,6 +459,9 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       const station = train ? seat?.station : 'cab';
       const check = canExit('rhb', { speed: ent.speed, station });
       if (!train && !check.ok) check.reason = 'Brake to a stop first (S)';
+      // (single track: the signal at the passing loop holds the driver until the other train is through)
+      const wait = !train && !missionRun() ? rhb?.waiting?.() : null;
+      if (wait) return { kind: 'exit', ok: check.ok, reason: check.reason, label: 'Leave the cab', sub: msg(`Signal at stop in ${wait.name}: another train on the single track, it is on its way`, `Signal auf Halt in ${wait.name}: Auf der Einspurstrecke fährt noch ein Zug, er kommt gleich`) };
       return { kind: 'exit', ok: check.ok, reason: check.reason, label: train ? 'Get off' : 'Leave the cab', sub: train && seat?.station ? seat.station.name : check.reason };
     }
     if (!VEHICLES.includes(mode)) return null;
@@ -769,6 +772,8 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     { id: 'drive', keys: ['KeyT'], hint: false, touch: false, when: () => cm.activeMode === 'person', run: () => { const a = currentAction(); if (a?.kind !== 'board' || !a.drive) return false; use({ drive: true }); } },
     // (on a touch screen a button of its own: the big one rides along)
     { id: 'drive-touch', primary: true, label: msg('Drive it', 'Selber fahren'), glyph: '⇢', keyboard: false, hint: false, when: () => cm.activeMode === 'person' && action?.kind === 'board' && !!action.drive, run: () => use({ drive: true }) },
+    // (the RhB, ridden or driven: between the stations several times as fast, js/rhb-pace.js)
+    { id: 'rhb-lapse', kind: 'toggle', primary: true, label: 'Time lapse', touchLabel: 'Time lapse', glyph: '»', keys: ['KeyT'], pad: 'right', when: () => cm.activeMode === 'rhb' && !!rhb?.lapse, state: () => rhb.lapse.on, run: () => { rhb.lapse.on = !rhb.lapse.on; } },
     { id: 'lift-fast', kind: 'hold', primary: true, label: () => msg('Hold: faster', 'Halten: schneller'), touchLabel: () => msg('Faster', 'Schneller'), glyph: '»', keys: ['Space'], pad: 'a', when: () => cm.activeMode === 'lift' && !!lifts?.moving, run: (on) => lifts.hurry(on) },
     { id: 'lift-skip', primary: true, label: () => msg('Straight to: {place}', 'Direkt ans Ziel: {place|t}', { place: lifts.placeName(lifts.ride.line, lifts.ride.to) }), touchLabel: () => msg('Skip', 'Ans Ziel'), glyph: '⇥', keys: ['KeyT'], pad: 'right', when: () => cm.activeMode === 'lift' && !!lifts?.skippable, run: () => skipLift() },
     { id: 'blue', kind: 'toggle', label: 'Blue light', keys: ['KeyK'], icon: 'i-beacon', pad: 'right', when: () => !missionRun() && takeover.inPatrolCar(), state: () => takeover.blueOn(), run: () => takeover.toggleBlue() }

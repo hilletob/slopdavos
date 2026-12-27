@@ -22,6 +22,8 @@ const LIGHT = /^(path|track|footway|cycleway|steps|pedestrian)$/;
 /** How bridge way `road` is built, `length` m long: { type, slab (how thick, m), rail: 'timber' | 'bars' | 'guard' | null } */
 export function bridgeLook(road, length = 10, clearance = 2) {
   const paved = /^p/.test(road.sf || '');
+  // (a ramp between walls: masonry down to the ground, tools/ways-under-bridges.mjs)
+  if (road.solid) return { type: 'slab', slab: 0.3, rail: 'bars' };
   if (WOODEN.has(road.id)) return { type: 'timber', slab: 0.55, rail: 'timber', heavy: true };
   if (LIGHT.test(road.kind) && !paved) {
     // (a couple of planks over a brook in the mountains has no railing)

@@ -20,6 +20,9 @@ const CAMERA_PRESETS = [
 // player speeds up and leading the view ahead in the direction of travel. Base height by entity type, in metres:
 // js/vehicle-specs.js `topdown`, as the presets' other per-mode numbers there (`camera`, else CAMERA_DEFAULTS)
 const cameraSpec = (type) => VEHICLE_SPECS[type]?.camera ?? CAMERA_DEFAULTS;
+// The chase camera with a train through a tunnel, metres: behind the driver's place, over the rails, how far ahead and how high it looks; the
+// action camera's side in there
+const TUBE = { back: 0.6, up: 4.5, ahead: 26, look: 2.2, side: 2.2 };
 const UP_WORLD = new THREE.Vector3(0, 1, 0);
 const UP_NORTH = new THREE.Vector3(0, 0, -1); // world z = 1185500 − N: north is −z
 // Where `object` stands in the world right now, from its own and its parents' positions and rotations: the scene's
@@ -113,6 +116,8 @@ class CameraSystem {
     this.smoothedSpeed = 0;
     this._desiredPos = new THREE.Vector3();
     this._desiredLook = new THREE.Vector3();
+    this._tubePos = new THREE.Vector3();
+    this._tubeLook = new THREE.Vector3();
     // The 'pov' camera in a vehicle's seat (entity.pov.seat): riding in the vehicle's frame this frame, its up the
     // vehicle's; js/cockpit.js shows the interior while `seated`
     this.seated = false;
@@ -353,8 +358,12 @@ class CameraSystem {
           entity.position.y + height + slope * horizDist,
           entity.position.z - Math.cos(chaseYaw) * horizDist
         );
+        // (a train in a tunnel: over the cab's roof, before the pantograph, under the bore's crown; the view turns with a drag, the
+        // camera stays between the walls)
+        const tube = entity.enclosed || 0, eased = tube * tube * (3 - 2 * tube), rails = entity.position.y - (entity.railUp || 0);
+        if (eased) desiredPos.lerp(this._tubePos.set(entity.position.x - Math.sin(entity.heading) * TUBE.back, rails + TUBE.up, entity.position.z - Math.cos(entity.heading) * TUBE.back), eased);
         // (never under the ground behind: Davos' streets lie well below the flat world's y = 0)
-        desiredPos.y = Math.max(cameraGround(desiredPos.x, desiredPos.z, entity.position.y) + 0.65, desiredPos.y);
+        if (eased < 1) desiredPos.y = Math.max(cameraGround(desiredPos.x, desiredPos.z, entity.position.y) + 0.65, desiredPos.y);
 
         const cam = cameraSpec(entity.type);
         const lookUpBias = cam.lookUpBias ?? CAMERA_DEFAULTS.lookUpBias;
@@ -369,12 +378,13 @@ class CameraSystem {
           entity.position.y + entity.cameraTargetOffset.y + lookUpBias - slope * lookAhead,
           entity.position.z + Math.cos(lookYaw) * lookAhead
         );
+        if (eased) desiredLook.lerp(this._tubeLook.set(entity.position.x + Math.sin(totalYaw) * TUBE.ahead, rails + TUBE.look, entity.position.z + Math.cos(totalYaw) * TUBE.ahead), eased);
         break;
       }
 
       case 'action': {
         const action = cameraSpec(entity.type).action ?? CAMERA_DEFAULTS.action;
-        const sideOffset = action.side;
+        const sideOffset = entity.enclosed ? Math.min(action.side, TUBE.side) : action.side; // (between the train and the bore's wall)
         const backDist = action.back + speedLag;
         const lowY = entity.type === 'helicopter' ? entity.position.y + 1.2 : entity.position.y + 0.92;
 
@@ -472,7 +482,7 @@ class CameraSystem {
       this.followLookOffset.lerp(desiredLook.sub(entity.position), k);
       this.currentPos.set(entity.position.x, this.followBaseY, entity.position.z).add(this.followOffset);
       this.currentLookAt.set(entity.position.x, this.followBaseY, entity.position.z).add(this.followLookOffset);
-      this.currentPos.y = Math.max(cameraGround(this.currentPos.x, this.currentPos.z, entity.position.y) + 0.55, this.currentPos.y);
+      if (!entity.enclosed) this.currentPos.y = Math.max(cameraGround(this.currentPos.x, this.currentPos.z, entity.position.y) + 0.55, this.currentPos.y);
     } else {
       this.followEntity = null;
       const k = 1 - Math.exp(-dt * 8.5);

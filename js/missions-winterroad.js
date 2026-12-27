@@ -37,7 +37,7 @@ const winterDrive = {
   },
   /** Fresh copies of the tyres' tables (the frames change acceleration and grip in them) */
   tables(run) {
-    for (const [k, T] of Object.entries(TYRES)) run.winter.tables[k] = { ...T.drive };
+    for (const [k, T] of Object.entries(TYRES)) run.winter.tables[k] = { ...T.drive, axles: true }; // (on two axles, with the handbrake: js/controllers.js updateCar)
   },
   reset(run) {
     const car = run.hooks.controllerManager.entities.car;
@@ -64,8 +64,10 @@ const winterDrive = {
     }
     if (ctx.mode !== 'car' || !live(run) || !st.traction) { if (st.traction) { st.traction.foot = 0; st.traction.spin = 0; } return; }
     const k = cm.keys;
-    const throttle = k.forward ? k.forward : k.backward ? -k.backward : 0;
+    const asked = k.forward ? k.forward : k.backward ? -k.backward : 0;
     const speed = car.speed || 0;
+    // (the handbrake locks the wheels the engine drives: they neither push nor spin, only the foot brake still works)
+    const throttle = cm.handbrakeOn && asked * speed >= 0 ? 0 : asked;
     const braking = speed * throttle < 0 && Math.abs(speed) > 0.05;
     // the grade under the van, along its heading (rise over run, + uphill ahead)
     const fx = Math.sin(car.heading), fz = Math.cos(car.heading), y = car.position.y;

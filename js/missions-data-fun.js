@@ -701,7 +701,7 @@ export const RHB_MISSION = {
   finish: 'Davos Platz, end of the run. Nicely driven!',
   start: { x: WOLFGANG.x, z: WOLFGANG.z, heading: Math.PI },
   props: [],
-  createState() { return { drive: null }; },
+  createState() { return { drive: null, lapseMs: 0 }; },
   score: (state) => (state.drive ? rhbDriveScore(state.drive) : 0),
   summary(state) {
     const d = state.drive;

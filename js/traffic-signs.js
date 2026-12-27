@@ -14,7 +14,8 @@ const CARRIAGEWAY_KINDS = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_
 
 // js/traffic-signs.js
 // Swiss road signs after the Signalisationsverordnung (SSV) (js/traffic-signs-data.js, tools/fetch-traffic-signs.mjs:
-// OSM and rules on the mapped streets): Stop (3.01), Kein Vortritt (3.02), Einfahrt verboten (2.02) with the plate
+// OSM and rules on the mapped streets): Stop (3.01), Kein Vortritt (3.02), Einfahrt verboten (2.02), Verbot für Motorwagen und
+// Motorräder (2.13 with 2.14 in one disc) with the plate
 // "ausgenommen" + bus, Schranken and Bahnübergang ohne Schranken (1.15, 1.16) with the distance beacons (1.17) before the
 // level crossings (js/level-crossing-sites.js), Einbahnstrasse (4.08), Fussgängerstreifen (4.11), Parkieren gestattet (4.17), Zone 30 (2.59.1,
 // "Ende" 2.59.2 on its back), 50 generell (2.30.1, "Ende" 2.53.1 on its back) above the Ortstafel (4.27 blue on a
@@ -43,7 +44,7 @@ const TILE = 192, PAD = 4, ATLAS_W = 1024; // atlas layout in px at QUALITY.atla
 
 // Plate sizes in metres (SSV, inside built-up areas)
 const SIZES = {
-  stop: [0.6, 0.6], giveway: [0.9, 0.78], noentry: [0.6, 0.6], oneway: [0.6, 0.6], crosswalk: [0.6, 0.6],
+  stop: [0.6, 0.6], giveway: [0.9, 0.78], noentry: [0.6, 0.6], nomotor: [0.6, 0.6], oneway: [0.6, 0.6], crosswalk: [0.6, 0.6],
   parking: [0.6, 0.6], exceptbus: [0.6, 0.32], zone30: [0.6, 0.9], zone30end: [0.6, 0.9], gen50: [0.6, 0.8],
   gen50end: [0.6, 0.8], city: [1.3, 0.45], cityend: [1.3, 0.45], citylocal: [1.3, 0.45], citylocalend: [1.3, 0.45],
   railbarrier: [0.9, 0.79], railopen: [0.9, 0.79], beacon1: [0.3, 1], beacon2: [0.3, 1], beacon3: [0.3, 1]
@@ -224,6 +225,25 @@ function drawSign(ctx, kind, x, y, w, h, args) {
       ctx.fillStyle = WHITE; ctx.beginPath(); ctx.arc(cx, cy, w / 2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(cx, cy, w / 2 * 0.95, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = WHITE; ctx.fillRect(x + w * 0.2, cy - h * 0.1, w * 0.6, h * 0.2);
+      break;
+    }
+    case 'nomotor': {
+      ctx.fillStyle = WHITE; ctx.beginPath(); ctx.arc(cx, cy, w / 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(cx, cy, w / 2 * 0.97, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = WHITE; ctx.beginPath(); ctx.arc(cx, cy, w / 2 * 0.76, 0, Math.PI * 2); ctx.fill();
+      const X = (u) => cx + w * u, Y = (v) => y + h * v, shape = (...p) => { ctx.beginPath(); p.forEach(([u, v], i) => (i ? ctx.lineTo(X(u), Y(v)) : ctx.moveTo(X(u), Y(v)))); ctx.closePath(); ctx.fill(); };
+      ctx.fillStyle = ctx.strokeStyle = BLACK;
+      // the motorcycle with its rider above, from the side
+      ctx.lineWidth = w * 0.022;
+      for (const u of [-0.12, 0.12]) { ctx.beginPath(); ctx.arc(X(u), Y(0.4), w * 0.05, 0, Math.PI * 2); ctx.stroke(); }
+      shape([-0.13, 0.33], [0.06, 0.33], [0.1, 0.29], [0.13, 0.4], [0.09, 0.4], [0.05, 0.4], [-0.07, 0.4]);
+      shape([-0.07, 0.33], [-0.03, 0.22], [0.02, 0.22], [0.09, 0.29], [0.07, 0.31], [0.0, 0.27], [0.03, 0.34]);
+      ctx.beginPath(); ctx.arc(X(0.005), Y(0.185), w * 0.03, 0, Math.PI * 2); ctx.fill();
+      // the car below, from the front
+      shape([-0.1, 0.56], [0.1, 0.56], [0.145, 0.66], [0.16, 0.69], [0.16, 0.79], [-0.16, 0.79], [-0.16, 0.69], [-0.145, 0.66]);
+      for (const u of [-0.15, 0.09]) ctx.fillRect(X(u), Y(0.78), w * 0.06, h * 0.045);
+      ctx.fillStyle = WHITE; shape([-0.08, 0.585], [0.08, 0.585], [0.11, 0.655], [-0.11, 0.655]);
+      for (const u of [-0.115, 0.115]) { ctx.beginPath(); ctx.arc(X(u), Y(0.725), w * 0.021, 0, Math.PI * 2); ctx.fill(); }
       break;
     }
     case 'oneway': case 'parking': case 'crosswalk': {

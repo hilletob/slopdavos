@@ -143,6 +143,13 @@ const night = (px, pz, x, y, z, over = false) => `const d = __slopdavos; d.mode(
   for (const n of ['MissionWorld', 'SideIncome', 'PlayerPerson']) { const o = d.scene.getObjectByName(n); if (o) Object.defineProperty(o, 'visible', { get: () => false, set() {} }); }
   return { x: ${x}, y: ${y}${over ? '' : ` + d.controllerManager.getGroundHeight(${x}, ${z}, 'person')`}, z: ${z}, yaw: 0 };`;
 const SUBJECTS = {
+  'rhb-scheinwerfer': { query: 'winter', time: '21:30', pov: true, stage: `const d = __slopdavos, R = d.rhb; d.controllerManager.setMode('rhb', { train: R.trains.find((t) => t.off <= 0) });
+    const t = R.trains.find((t) => t.manual), L = R.line[t.dir]; let b = [1e9, 0]; L.pts.forEach((p, i) => { const q = Math.hypot(p.x + 1036, p.z - 1215); if (q < b[0]) b = [q, L.cum[i]]; });
+    Object.assign(t, { s: b[1], y: undefined, speed: 1 }); d.controllerManager.highBeam = true; d.cameraSystem.setCameraPreset('chase'); await new Promise((r) => setTimeout(r, 9000)); return { x: 0, y: 0, z: 0, yaw: 0 };` },
+  'islen-bruecken': { stage: `const d = __slopdavos; d.teleportXZ(-955, 1000, 0); await new Promise((r) => setTimeout(r, 10000)); return { x: 0.001, y: 0, z: 0, yaw: 0 };`, eye: [-936, -17, 985], at: [-903, -27, 964], fov: 50 },
+  'islen-bruecken-loipe': { stage: `const d = __slopdavos; d.teleportXZ(-945, 1010, 0); await new Promise((r) => setTimeout(r, 10000)); return { x: 0.001, y: 0, z: 0, yaw: 0 };`, eye: [-914, -26, 989], at: [-890, -28, 974], fov: 50 },
+  'seehorn-galerie': { stage: `const d = __slopdavos; d.teleportXZ(2345, -2950, 0); await new Promise((r) => setTimeout(r, 10000)); return { x: 0.001, y: 0, z: 0, yaw: 0 };`, eye: [2370, 72, -2938], at: [2387, 33, -2886], fov: 55 },
+  'seehorn-galerie-portal': { stage: `const d = __slopdavos; d.teleportXZ(2475, -2985, 0); await new Promise((r) => setTimeout(r, 10000)); return { x: 0.001, y: 0, z: 0, yaw: 0 };`, eye: [2446.4, 45.2, -2964.4], at: [2429.6, 39.7, -2940.2], fov: 50 },
   nacht: { query: 'winter', time: '18:10', stage: night(-150, -300, -700, 330, -650, true), eye: [0, 0, 0], at: [1200, -262, -290], fov: 52 },
   'nacht-strasse': { query: 'winter', time: '21:00', stage: night(575, -1100, 562, 3.2, -1122), eye: [0, 0, 0], at: [-6, -0.3, -40], fov: 55 },
   // (the brewery's gate in its house's west end: js/bolgenstrasse-data.js BREWERY_GATE)

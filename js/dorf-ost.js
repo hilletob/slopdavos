@@ -558,6 +558,12 @@ function glazing(B, house, Gz) {
   for (let k = 0; k <= n; k++) { const s = Gz.s0 + ((Gz.s1 - Gz.s0) * k) / n; bar(B, F, s - 0.05, s + 0.05, 0.02, 0.1, Gz.y0, Gz.y1, c); }
   bar(B, F, Gz.s0, Gz.s1, 0.02, 0.12, Gz.y0 - 0.08, Gz.y0, c);
   bar(B, F, Gz.s0, Gz.s1, 0.02, 0.1, Gz.y1, Gz.y1 + 0.08, c);
+  // (a glazed gable: a pane rising by its `peak` to the stretch's middle, a post in it)
+  if (Gz.peak) {
+    const m = (Gz.s0 + Gz.s1) / 2;
+    B.tri('glass', P(Gz.s0, Gz.y1), P(Gz.s1, Gz.y1), P(m, Gz.y1 + Gz.peak));
+    bar(B, F, m - 0.05, m + 0.05, 0.02, 0.1, Gz.y1, Gz.y1 + Gz.peak - 0.05, c);
+  }
 }
 
 // Bands of larch boards between the windows (Mühlestrasse 5a and 5b): on every wall of 4 m or more that stands free, a

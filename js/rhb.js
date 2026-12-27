@@ -4,10 +4,12 @@ import { createCapricorns, CONSIST, CAR_GAP as GAP, HALF_WIDTH, SEAT_LIFT, UNIT_
 import { DAVOS_DATA } from './davos-geodata.js';
 import { LEVEL_CROSSINGS } from './level-crossings-data.js';
 import { railSurfaceHeight, groundHeight, deckHeight, railTunnelHeight } from './terrain.js';
+import { SEEHORN_GALLERY } from './tunnel-profile.js';
 import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
 import { buildLine, carOnRoute, nextStop, routePoint, project } from './rhb-route.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
 import { stationOpen } from './homebase.js';
+import { lapsePace, stepPace, hurry } from './rhb-pace.js';
 import { RAIL_CAR_CONTACT, playerContact, playerMass } from './vehicle-specs.js';
 
 // The Rhaetian Railway through Davos (js/rhb-route.js): red four-car RhB multiple units, the ABe 4/16 "Capricorn"
@@ -26,7 +28,7 @@ import { RAIL_CAR_CONTACT, playerContact, playerMass } from './vehicle-specs.js'
 const CAB = 2.4; // the driver's place behind the leading coupler, m
 const NEAR = 190; // m from the camera: the cars with everything on them, beyond it the plain ones
 const MASS = 4e4;
-const MAX_SPEED = 16.7, ACCEL = 0.55, BRAKE = 0.7, DWELL = [35, 55], TURN = [60, 120]; // 60 km/h; seconds
+const MAX_SPEED = 22.2, ACCEL = 0.55, BRAKE = 0.7, DWELL = [35, 55], TURN = [60, 120]; // 80 km/h; seconds
 const UNIT = CONSIST.south;
 const TRAINS = 2;
 // Destinations on the displays (js/rhb-model.js aTrain.x): southbound towards Filisur, northbound towards Landquart
@@ -50,6 +52,7 @@ export function overheadLinePlan() {
     return d === d && Math.abs(d - y) <= Math.abs(g - y) ? d : g;
   };
   const [minX, minZ, maxX, maxZ] = DAVOS_DATA.meta.bounds;
+  const inside = DAVOS_DATA.railways.find((r) => r.id === SEEHORN_GALLERY)?.pts, portals = inside ? [inside.slice(0, 2), inside.slice(-2)] : [];
   const masts = [], cells = new Map(), wires = [];
   const near = (x, z) => {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
@@ -137,6 +140,8 @@ export function overheadLinePlan() {
       prev = wire;
       if (bare) continue;
       // (on the Wiesener Viadukt the masts stand by the north railing: the walkway runs along the south side)
+      // (nor in the Seehorn gallery's portals: the wire hangs from its slab)
+      if (portals.some(([gx, gz]) => Math.hypot(p.x - gx, p.z - gz) < 3)) continue;
       const side = VIADUCT_WAYS.has(r.id) ? -1 : 1;
       const mx = p.x + side * nx * MAST_OFFSET, mz = p.z + side * nz * MAST_OFFSET;
       if (near(mx, mz) || near(p.x - side * nx * MAST_OFFSET, p.z - side * nz * MAST_OFFSET)) continue;
@@ -284,6 +289,10 @@ export function buildRhB(scene) {
     else t.speed = Math.max(0, t.speed - MANUAL.coast * dt);
     t.speed = Math.min(t.speed, Math.sqrt(2 * MANUAL.protect * Math.max(0, limitS - t.s - 1)));
     t.s += t.speed * dt;
+    // The stop the driver is on the way to (t.leg, for the announcements): the next one, once they have halted at one or run through it
+    const passed = stops[t.dir].find((q) => (t.speed < 0.3 ? Math.abs(q.s - t.s) < 6 : t.s > q.s + 3 && t.s < q.s + 12));
+    if (passed) t.served = passed.s;
+    nextStop(t, stops[t.dir], open);
     // Stopped at the edge of the map: the driver changes ends (the rear car leads back the other way)
     if (t.s >= exitS[t.dir] - 2 && t.speed < 0.2 && controls.throttle) {
       const rear = routePoint(route, t.s - TRAIN_LENGTH, {});
@@ -321,6 +330,25 @@ export function buildRhB(scene) {
     return { x: p.x + Math.sin(p.yaw) * along, y: p.y + Math.tan(p.climb) * along, z: p.z + Math.cos(p.yaw) * along, heading: p.yaw, speed: manual.speed, visible: manual.off <= 0 };
   }
 
+  // The front of the player's train, driven or ridden: the middle of its nose at the rails, for its headlamps
+  // (js/controllers.js), and whether the camera behind the cab, or behind the passenger's car, has a tunnel round it: from
+  // shortly before the portal until the camera's place on the open line is out of it too
+  const nose = {}, tube = {};
+  function front() {
+    const t = manual || riding;
+    if (!t || t.off > 0) return null;
+    const r = routes[t.dir], p = carPose(t, 0, CONSIST[t.dir][0], nose), at = t.s - (t === riding ? CONSIST[t.dir][0].len * 1.5 : 0);
+    let enclosed = false;
+    for (let d = 14; d >= -42 && !enclosed; d -= 7) enclosed = at + d > 0 && !!routePoint(r, at + d, tube).tunnel;
+    const along = p.length / 2;
+    return { x: p.x + Math.sin(p.yaw) * along, y: p.ya, z: p.z + Math.cos(p.yaw) * along, heading: p.yaw, climb: p.climb, tunnel: !!p.a.tunnel, enclosed };
+  }
+  /** Where the driver has to wait for another train on the single track ahead: { name, left }, or null (js/gta.js) */
+  function waiting() {
+    const w = manual && manual.off <= 0 ? waitingFor(manual) : null;
+    return w && w.left < 260 ? w : null;
+  }
+
   // --- Riding along (js/gta.js): the player as a passenger ------------------------------------------------------------
   let riding = null;
   const CAR_COUNT = UNIT.length;
@@ -346,7 +374,7 @@ export function buildRhB(scene) {
     const b = bodies[i * CAR_COUNT + 1];
     const visible = t.off <= 0 && b.y > -1e3;
     const car = CONSIST[t.dir][1];
-    return { x: b.x, y: b.y + SEAT_LIFT, z: b.z, heading: Math.atan2(b.sin, b.cos), climb: b.climb || 0, tunnel: !!b.tunnel, speed: t.speed, visible, station: stationOf(t), car: car.type, turned: car.flip };
+    return { x: b.x, y: b.y + SEAT_LIFT, up: SEAT_LIFT, z: b.z, heading: Math.atan2(b.sin, b.cos), climb: b.climb || 0, tunnel: !!b.tunnel, speed: t.speed, visible, station: stationOf(t), car: car.type, turned: car.flip };
   }
   // A train standing at an open station's platform with a door within `reach` metres of (x, z) (a car's side): { train, station,
   // distance } or null. The driven train is not boarded (its driver is the player).
@@ -398,60 +426,95 @@ export function buildRhB(scene) {
   // A train that can still stop waits before it (`held`: the booms stay up); one too near goes through first.
   let kept = null;
   const keepFree = (c) => { kept = c; if (!c) for (const t of trains) t.held = false; };
+  // While the player drives, a train that holds the block beyond the next passing loop hurries through it out of the player's
+  // sight (js/rhb-pace.js hurry): a crossing takes half a minute, not the ten the single track to Wiesen would cost
   function step(dt, player) {
+    const wait = manual && manual.off <= 0 ? waitingFor(manual) : null;
     for (const t of trains) {
-      if (t === manual) { stepManual(t, dt); continue; }
-      const route = routes[t.dir];
-      // Off the map (beyond its edge, turning back): wait, then enter again as soon as the first block is free
-      if (t.off > 0) {
-        t.off -= dt;
-        if (t.off <= 0) {
-          const first = t.dir === 'south' ? 0 : loops.length;
-          if (blocks[first].owner && blocks[first].owner !== t) { t.off = 1; continue; }
-          blocks[first].owner = t; t.block = first;
-          Object.assign(t, { s: 0, speed: MAX_SPEED * 0.6, served: -Infinity });
-        }
-        continue;
-      }
-      if (t.dwell > 0) {
-        t.dwell -= dt;
-        if (t.dwell > 0) continue;
-      }
-      // Authority: up to the next stop; at a loop, on into the next block only once it is ours
-      const next = nextStop(t, stops[t.dir], open);
-      let limitS = route.len + TRAIN_LENGTH + 20;
-      t.nextStop = next ? next.s : Infinity; // (the level crossings beyond it stay open meanwhile, js/level-crossings.js)
-      if (next) limitS = next.s;
-      if (kept) { const at = kept[t.dir] - 55; t.held = at > t.s && (t.held || at - t.s > (t.speed * t.speed) / (2 * BRAKE) + 20); if (t.held) limitS = Math.min(limitS, at); }
-      if (!next && t.s >= route.len + TRAIN_LENGTH) {
-        // Gone beyond the map: free the last block and turn back
-        if (blocks[t.block]?.owner === t) blocks[t.block].owner = null;
-        t.dir = t.dir === 'south' ? 'north' : 'south';
-        t.off = TURN[0] + rand() * (TURN[1] - TURN[0]); t.block = -1;
-        continue;
-      }
-      let limit = Math.min(MAX_SPEED, Math.sqrt(2 * BRAKE * Math.max(0, limitS - t.s)));
-      const blocked = playerAhead(t, player);
-      if (blocked < Infinity) limit = Math.min(limit, Math.sqrt(2 * BRAKE * Math.max(0, blocked - 6)));
-      t.speed = t.speed < limit ? Math.min(limit, t.speed + ACCEL * dt) : Math.max(limit, t.speed - BRAKE * 2 * dt);
-      t.s += t.speed * dt;
-      // At the platform: stop, release the block behind (at a loop), and dwell until the block ahead is ours
-      if (next && t.s >= next.s - 0.6 && t.speed < 0.4) {
-        t.speed = 0;
-        if (next.loop) {
-          const behind = t.block, ahead = blockAhead({ dir: t.dir, s: next.s + 2 });
-          if (blocks[behind]?.owner === t) blocks[behind].owner = null;
-          if (blocks[ahead].owner && blocks[ahead].owner !== t) { t.block = -1; t.dwell = 1; t.served = next.s - 2; continue; }
-          blocks[ahead].owner = t; t.block = ahead;
-        }
-        t.served = next.s;
-        t.dwell = DWELL[0] + rand() * (DWELL[1] - DWELL[0]);
-      }
+      const n = t !== manual && t === wait?.other ? hurry(wait.left, apart(t, manual)) : 1;
+      t.haste = n;
+      for (let i = 0; i < n; i++) stepTrain(t, dt, player);
     }
+  }
+  const apartA = {}, apartB = {};
+  function apart(t, o) {
+    if (t.off > 0) return Infinity;
+    const a = routePoint(routes[t.dir], t.s, apartA), b = routePoint(routes[o.dir], o.s, apartB);
+    return Math.hypot(a.x - b.x, a.z - b.z);
+  }
+  // The passing loop ahead of the driven train whose next block another train holds: { name, left (m to it), other }, or null
+  function waitingFor(t) {
+    const stop = stops[t.dir].find((q) => q.loop && q.s > t.s - 0.5);
+    if (!stop) return null;
+    const other = blocks[blockAhead({ dir: t.dir, s: stop.s + 2 })]?.owner;
+    return other && other !== t ? { name: stop.name, left: stop.s - t.s, other } : null;
+  }
+  function stepTrain(t, dt, player) {
+    if (t === manual) { stepManual(t, dt); return; }
+    const route = routes[t.dir];
+    // Off the map (beyond its edge, turning back): wait, then enter again as soon as the first block is free
+    if (t.off > 0) {
+      t.off -= dt;
+      if (t.off <= 0) {
+        const first = t.dir === 'south' ? 0 : loops.length;
+        if (blocks[first].owner && blocks[first].owner !== t) { t.off = 1; return; }
+        blocks[first].owner = t; t.block = first;
+        Object.assign(t, { s: 0, speed: MAX_SPEED * 0.6, served: -Infinity });
+      }
+      return;
+    }
+    if (t.dwell > 0) {
+      t.dwell -= dt;
+      if (t.dwell > 0) return;
+    }
+    // Authority: up to the next stop; at a loop, on into the next block only once it is ours
+    const next = nextStop(t, stops[t.dir], open);
+    let limitS = route.len + TRAIN_LENGTH + 20;
+    t.nextStop = next ? next.s : Infinity; // (the level crossings beyond it stay open meanwhile, js/level-crossings.js)
+    if (next) limitS = next.s;
+    if (kept) { const at = kept[t.dir] - 55; t.held = at > t.s && (t.held || at - t.s > (t.speed * t.speed) / (2 * BRAKE) + 20); if (t.held) limitS = Math.min(limitS, at); }
+    if (!next && t.s >= route.len + TRAIN_LENGTH) {
+      // Gone beyond the map: free the last block and turn back
+      if (blocks[t.block]?.owner === t) blocks[t.block].owner = null;
+      t.dir = t.dir === 'south' ? 'north' : 'south';
+      t.off = TURN[0] + rand() * (TURN[1] - TURN[0]); t.block = -1;
+      return;
+    }
+    let limit = Math.min(MAX_SPEED, Math.sqrt(2 * BRAKE * Math.max(0, limitS - t.s)));
+    const blocked = playerAhead(t, player);
+    if (blocked < Infinity) limit = Math.min(limit, Math.sqrt(2 * BRAKE * Math.max(0, blocked - 6)));
+    t.speed = t.speed < limit ? Math.min(limit, t.speed + ACCEL * dt) : Math.max(limit, t.speed - BRAKE * 2 * dt);
+    t.s += t.speed * dt;
+    // At the platform: stop, release the block behind (at a loop), and dwell until the block ahead is ours
+    if (next && t.s >= next.s - 0.6 && t.speed < 0.4) {
+      t.speed = 0;
+      if (next.loop) {
+        const behind = t.block, ahead = blockAhead({ dir: t.dir, s: next.s + 2 });
+        if (blocks[behind]?.owner === t) blocks[behind].owner = null;
+        if (blocks[ahead].owner && blocks[ahead].owner !== t) { t.block = -1; t.dwell = 1; t.served = next.s - 2; return; }
+        blocks[ahead].owner = t; t.block = ahead;
+      }
+      t.served = next.s;
+      t.dwell = DWELL[0] + rand() * (DWELL[1] - DWELL[0]);
+    }
+  }
+  // The time lapse (js/rhb-pace.js): all trains together, so that they still cross on the loops as ever. `pace` × the time now;
+  // `until`: the s of a lower limit ahead of the driver, before which it eases off as before a stop (js/missions-fun.js)
+  const lapse = { on: false, pace: 1, until: Infinity };
+  function stepLapse(dt) {
+    const t = manual || riding;
+    if (!t || t.off > 0) lapse.on = false;
+    const stop = t && (t === manual ? stops[t.dir].find((q) => q.s > t.s - 1 && open(q.name))?.s ?? exitS[t.dir] : t.nextStop);
+    lapse.pace = stepPace(lapse.pace, t ? lapsePace({ on: lapse.on, speed: t.speed, left: Math.min(stop ?? Infinity, t === manual ? lapse.until : Infinity) - t.s, driving: t === manual }) : 1, dt);
+    if (!t) lapse.pace = 1;
+    for (const o of trains) o.pace = lapse.pace * (o.haste || 1); // (the level crossings close in time, js/level-crossings.js)
   }
   function update(dt, { player = null, total = clock } = {}) {
     clock = total;
-    step(Math.min(dt, 0.1), player);
+    const real = Math.min(dt, 0.1);
+    stepLapse(real);
+    const n = Math.ceil(lapse.pace);
+    for (let i = 0; i < n; i++) step((real * lapse.pace) / n, player);
     place(player);
   }
 
@@ -535,5 +598,5 @@ export function buildRhB(scene) {
   }
 
   group.userData.stats = { trains: TRAINS, length: Math.round(line.south.len), stations: line.stations.map((s) => s.name), loops: loops.map((s) => s.name) };
-  return { group, update, collidePlayer, bodies, trains, line, blocks, takeOver, setControls, cab, board, seat, boardable, alightSpots, stationOf, isTerminus, keepFree };
+  return { group, update, collidePlayer, bodies, trains, line, blocks, takeOver, setControls, cab, board, seat, boardable, alightSpots, stationOf, isTerminus, keepFree, lapse, front, waiting };
 }

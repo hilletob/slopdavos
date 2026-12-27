@@ -8,6 +8,8 @@ const DRIVABLE_TUNNELS = new Set(['Landwassertunnel', 'Landwasserstrasse', 'Haup
 export const isDrivableTunnel = (name) => DRIVABLE_TUNNELS.has(name);
 // The galleries among them: open on the valley side under a roof (js/tunnels.js)
 export const isGallery = (name) => name === 'Seegalerie';
+// The RhB's avalanche gallery above the Davosersee, open on the valley side too (js/seehorn-gallery.js)
+export const SEEHORN_GALLERY = 'w957218559';
 // How far out of a gallery's valley wall the terrain is cut too (js/terrain.js), for the foot js/tunnels.js lays there
 export const GALLERY_FOOT = 5.5;
 

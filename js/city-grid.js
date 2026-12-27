@@ -27,6 +27,7 @@ import { CROSSWALKS } from './crosswalks-data.js';
 import { streetCorners, cornersIn, convexPlanes, inCornerCut } from './street-corners.js';
 import { freezeWater, snowyStreet } from './season.js';
 import { TLM_TREES } from './tlm-trees-data.js';
+import { railClearance } from './rail-clearance.js';
 import { inCleared } from './cleared-sites.js';
 import { GOLF } from './golf-data.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
@@ -734,9 +735,10 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     }
     // Sidewalks: the ground between the streets is the terrain itself, in the sidewalk material, except on bridges
     if (curbedKinds.has(s.road.kind) && deckContext) {
-      const neighbors = nearbyCarriageways(s.a, s.b, width / 2 + 2.8);
+      // (no further than a narrow deck's edge, `verge`: beyond it they would hang down to the ground)
+      const walk = Math.min(2.8, (s.road.verge ?? 3.2) - 0.05), neighbors = nearbyCarriageways(s.a, s.b, width / 2 + walk);
       for (const side of [-1, 1]) {
-        const shoulder = stripPoints(s, 1.4, side * (width / 2 + 1.4));
+        const shoulder = stripPoints(s, walk / 2, side * (width / 2 + walk / 2));
         for (const piece of outsideRoads(shoulder, neighbors, s)) {
           collect(mappedPolygonGeometry(piece, [], 0.025), sidewalkMat);
           clippedSidewalkPieces++;
@@ -784,7 +786,8 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         curbRuns++;
       }
     }
-    if (streetSites && s.len >= (deckContext ? 24 : 12) && s.road.kind !== 'service' && !s.road.bay) {
+    // (a narrow deck without pavements, `verge`, has no room for a mast: it would stand beside it in the river)
+    if (streetSites && s.len >= (deckContext ? 24 : 12) && s.road.verge === undefined && s.road.kind !== 'service' && !s.road.bay) {
       const count = Math.max(1, Math.floor(s.len / 34));
       for (let k = 0; k < count; k++) for (const side of [-1, 1]) {
         const t = (k + 0.5) / count, x = s.a.x + s.ux * s.len * t + nx * side * (width / 2 + 1.3),
@@ -922,8 +925,11 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       const clear = Math.max(over(a), over(b), over(mid(a, b)));
       span(piece, BM, look, half, clear, concreteMat);
       // The abutments at the way's two ends: masonry from under the deck into the bank
-      const ends = [[Math.hypot(s.a.x - pts[0], s.a.z - pts[1]) < 0.05 && !k, 0, Math.min(0.9, len / 3), a], [Math.hypot(s.b.x - pts.at(-2), s.b.z - pts.at(-1)) < 0.05 && k === pieces - 1, len - Math.min(0.9, len / 3), len, b]];
-      for (const [is, from, to, p] of ends) if (is) piece.part(BM.stone, half * 2 + (look.type === 'timber' ? 0.3 : 0.1), look.type === 'timber' ? -0.02 : -0.04, -Math.max(0.3, over(p)) - 1.1, 0, from, to);
+      // (`abut`: as long as from the end to its face, where a way passes under the bridge there, tools/ways-under-bridges.mjs)
+      const [abutA, abutB] = s.road.abut || [0, 0];
+      const ends = [[Math.hypot(s.a.x - pts[0], s.a.z - pts[1]) < 0.05 && !k, 0, abutA || Math.min(0.9, len / 3), a, abutA], [Math.hypot(s.b.x - pts.at(-2), s.b.z - pts.at(-1)) < 0.05 && k === pieces - 1, len - (abutB || Math.min(0.9, len / 3)), len, b, abutB]];
+      for (const [is, from, to, p, abut] of ends) if (is) piece.part(BM.stone, half * 2 + (look.type === 'timber' ? 0.3 : 0.1), look.type === 'timber' ? -0.02 : -0.04, -Math.max(0.3, over(p)) - (abut ? 5 : 1.1), 0, from, to);
+      if (s.road.solid) piece.part(BM.stone, half * 2 + 0.1, -0.04, -Math.max(0.3, over(a), over(b)) - 3, 0, 0, len);
       // The railings: along the stretches where no other deck continues the bridge beyond this one's edge
       const steps = Math.max(1, Math.round(len / PARAPET_STEP));
       if (look.rail) for (const side of [-1, 1]) {
@@ -950,7 +956,8 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       }
       // A pier every ~24 m along spans that clear 3 m, off the streets passing underneath
       const m = mid(a, b), under = groundHeight(m.x, m.z), top = m.y - look.slab;
-      if (Math.min(over(a), over(b)) > 0.8 && top - under > 3 && Math.floor(s.len * t0 / 24) !== Math.floor(s.len * t1 / 24) && pierClear(m.x, m.z, s.ux, s.uz, half)) {
+      // (none under a bridge with ways through at its abutments, `abut`: it would stand on one of them)
+      if (!s.road.abut && Math.min(over(a), over(b)) > 0.8 && top - under > 3 && Math.floor(s.len * t0 / 24) !== Math.floor(s.len * t1 / 24) && pierClear(m.x, m.z, s.ux, s.uz, half)) {
         piece.part(BM.stone, half * 1.5, -look.slab, under - m.y - 0.6, 0, len / 2 - 0.6, len / 2 + 0.6);
         bridgePiers++;
       }
@@ -971,9 +978,11 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         const a = along(P[i - 1], P[i], k / bays), b = along(P[i - 1], P[i], (k + 1) / bays), piece = pieceBuilder(a, b, n, emit, (L * k) / bays);
         if (overLid({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 })) continue;
         if (style === 'arches') { arch(piece, BM, (d) => over(along(a, b, d / piece.L)), emit, a, b, n); continue; }
-        girder(piece, BM, Math.max(1.4, Math.min(high, Math.max(over(a), over(b)))), concreteMat, total);
-        if (i === 1 && !k) piece.part(BM.stone, 4.6, -0.2, -Math.max(0.3, over(a)) - 1.3, 0, 0, 1);
-        if (i === P.length - 1 && k === bays - 1) piece.part(BM.stone, 4.6, -0.2, -Math.max(0.3, over(b)) - 1.3, 0, piece.L - 1, piece.L);
+        girder(piece, BM, Math.max(1.4, Math.min(high, Math.max(over(a), over(b)))), concreteMat, r.deep ? 0 : total);
+        // (the abutments; `abut`: as long as from the end to its face, where a way passes under the bridge there)
+        const [abutA, abutB] = r.abut || [0, 0];
+        if (i === 1 && !k) piece.part(BM.stone, 4.6, -0.2, -Math.max(0.3, over(a)) - (abutA ? 6 : 1.3), 0, 0, abutA || 1);
+        if (i === P.length - 1 && k === bays - 1) piece.part(BM.stone, 4.6, -0.2, -Math.max(0.3, over(b)) - (abutB ? 6 : 1.3), 0, piece.L - (abutB || 1), piece.L);
         // (a pier in the river where the span is long)
         if (total > 30 && k && !(k % 3) && over(a) > 2) { piece.part(BM.stone, 3.4, -1.6, -over(a) - 1, 0, 0, 1.2); bridgePiers++; }
       }
@@ -1319,8 +1328,9 @@ async function buildMappedCityGrid(scene) {
   });
   // (in a stream's channel: nothing in the water or among its stones, only on the upper half of the bank)
   const inBed = (x, z) => { const s = streamAt(x, z); return !!s && s.bank < 0.55; };
+  const onRailway = railClearance(TOWN_DATA.railways || []);
   const clearSite = (x, z, margin) => {
-    if (waterAt(x, z) || inBed(x, z) || onPlayArea(x, z) || onMinigolf(x, z) || onFunicular(x, z) || onPiste(x, z) || onSledAisle(x, z) || nearFlowTrail(x, z) || nearHornRun(x, z) || nearSnowPark(x, z)) return false;
+    if (onRailway(x, z, margin) || waterAt(x, z) || inBed(x, z) || onPlayArea(x, z) || onMinigolf(x, z) || onFunicular(x, z) || onPiste(x, z) || onSledAisle(x, z) || nearFlowTrail(x, z) || nearHornRun(x, z) || nearSnowPark(x, z)) return false;
     // (nearestRoads allocates its answer: asked only where some road comes that close at all)
     if (roadCloserThan(x, z, 12, margin) && nearestRoads(x, z, 12).some(q => q.dist < q.road.w / 2 + margin)) return false;
     // (a park or a sidewalk is no obstacle: which block it is matters only where another one may lie)
@@ -1373,7 +1383,7 @@ async function buildMappedCityGrid(scene) {
     tlmShrubs++;
   }
   for (const tree of TOWN_DATA.trees || []) {
-    if (onMinigolf(tree.x, tree.z) || inBed(tree.x, tree.z)) continue;
+    if (onMinigolf(tree.x, tree.z) || onRailway(tree.x, tree.z, 0.8) || inBed(tree.x, tree.z)) continue;
     const h = Math.abs(Math.sin(tree.x * 1.9 + tree.z * 8.1));
     parkTreeSites.push({ x: tree.x, z: tree.z, y: 0.09, scale: tree.h ? Math.max(0.45, Math.min(1.8, tree.h / 13)) : 0.66 + h * 0.62,
       species: inTown(tree.x, tree.z) && h < 0.22 ? broadleaf(tree.x, tree.z) : conifer(tree.x, tree.z, h, 0.25), yaw: h * Math.PI * 2 });

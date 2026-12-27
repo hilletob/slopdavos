@@ -63,7 +63,7 @@ export const VEHICLE_SPECS = {
     camera: { action: { side: 3.6, back: 5.4 }, pov: { forward: 1.1, eye: 2.26 } } // (pov: the driver's seat, high in the cab)
   },
   rhb: {
-    topSpeedKmh: 60,
+    topSpeedKmh: 80,
     topdown: 65,
     camera: { action: { side: 3.4, back: 9 }, pov: { forward: 0.6, eye: 2.75 } } // (pov: behind the raked windscreen)
   }

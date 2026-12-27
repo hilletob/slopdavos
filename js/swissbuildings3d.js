@@ -230,6 +230,24 @@ function carveTriangles(total, attrs) {
   return { total: n, arrays };
 }
 
+/** Buildings with the same floor (within 0.1 m) whose outlines' boxes overlap get the lowest base among them (`sockel`, in place) */
+export function sharedBase(floor, sockel, positions, batchOf, total, standing = () => true) {
+  const box = new Map();
+  for (let i = 0; i < total; i++) {
+    const b = batchOf[i], x = positions[i * 3], z = positions[i * 3 + 2], e = box.get(b);
+    if (!e) box.set(b, [x, x, z, z]);
+    else { e[0] = Math.min(e[0], x); e[1] = Math.max(e[1], x); e[2] = Math.min(e[2], z); e[3] = Math.max(e[3], z); }
+  }
+  const all = [...floor.keys()].filter((b) => standing(b) && sockel.has(b)), own = new Map(sockel);
+  for (const b of all) for (const c of all) {
+    if (b === c || Math.abs(floor.get(b) - floor.get(c)) > 0.1 || !(own.get(c) < sockel.get(b))) continue;
+    const p = box.get(b), q = box.get(c);
+    const w = Math.min(p[1], q[1]) - Math.max(p[0], q[0]), d = Math.min(p[3], q[3]) - Math.max(p[2], q[2]);
+    // (mostly within the other's box: a neighbour in a row on a slope keeps its own)
+    if (w > 0 && d > 0 && w * d > 0.6 * (p[1] - p[0]) * (p[3] - p[2])) sockel.set(b, own.get(c));
+  }
+}
+
 export function bakeTile(gltf, tile, stats) {
   const { featureTable, batchTable } = tile;
   const rtc = featureTable.RTC_CENTER || [0, 0, 0];
@@ -367,6 +385,9 @@ export function bakeTile(gltf, tile, stats) {
       if (atFloor(n)) sample(batchOf[i], (positions[i * 3] + positions[n * 3]) / 2, (positions[i * 3 + 2] + positions[n * 3 + 2]) / 2);
     }
   }
+  // (Parts of one complex are drawn down to the same floor. One that touches the ground only on the uphill side, the rest
+  // of it standing on its neighbour's roof, takes the neighbour's base: put onto its own it rose 3 m off that roof.)
+  sharedBase(floor, sockel, positions, batchOf, total, standing);
   const diffs = [];
   for (const [b, y] of maxY) if (Number.isFinite(roofTop[b])) diffs.push(roofTop[b] - FRAME.H0 - y);
   if (!diffs.length) {

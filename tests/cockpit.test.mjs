@@ -435,8 +435,8 @@ test('the other modes: the helicopter, the groomer, the train, the bikes', () =>
   assert.equal(RHB_COCKPIT.wheel, null);
   assert.ok(RHB_COCKPIT.extras.includes('lever') && RHB_COCKPIT.seat[0] === 0);
   assert.equal(RHB_COCKPIT.topKmh, VEHICLE_SPECS.rhb.topSpeedKmh);
-  assert.equal(dialMax(RHB_COCKPIT.topKmh), 80);
-  assert.match(read('js/rhb.js'), /const MAX_SPEED = 16\.7,/);
+  assert.equal(dialMax(RHB_COCKPIT.topKmh), 100);
+  assert.match(read('js/rhb.js'), /const MAX_SPEED = 22\.2,/);
   // the bikes: the eye over the saddle, the instrument on the bars ahead and below; looking down a little
   for (const c of [BIKE_COCKPIT, CARGOBIKE_COCKPIT]) assert.ok(c.kind === 'gauge' && c.pitch > 0.1 && c.seat[1] > 1.5, c.key);
   assert.ok(BIKE_COCKPIT.at[2] > BIKE_COCKPIT.seat[2] + 0.5 && BIKE_COCKPIT.at[1] < BIKE_COCKPIT.seat[1] - 0.4);

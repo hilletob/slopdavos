@@ -2316,3 +2316,13 @@ export {
   createContactShadowMaterial,
   createCarFlareMaterial
 };
+
+// The headlamps of the player's train in a bore, whose lining and floor take no real light (js/tunnels.js works all of it out
+// by itself): where the lamps are, the way they shine, how bright (0: off)
+export const boreBeam = { at: uniform(new THREE.Vector3()), way: uniform(new THREE.Vector3(0, 0, 1)), power: uniform(0) };
+/** The light of `boreBeam` on a point of the bore (a node) */
+export const boreBeamLight = () => {
+  const to = positionWorld.sub(boreBeam.at), d = to.length().max(0.5), ahead = to.dot(boreBeam.way).div(d);
+  const cone = smoothstep(0.9, 0.995, ahead).mul(0.75).add(smoothstep(0.6, 0.97, ahead).mul(0.25));
+  return vec3(1, 0.95, 0.84).mul(cone.mul(boreBeam.power).div(d.div(26).pow(2).add(1)));
+};

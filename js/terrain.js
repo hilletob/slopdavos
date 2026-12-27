@@ -4,7 +4,7 @@ import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles,
 import { cutAtGrid } from './ground-geometry.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
-import { tunnelProfile, openRuns, runRects, sideRects, isDrivableTunnel, isGallery, GALLERY_FOOT } from './tunnel-profile.js';
+import { tunnelProfile, openRuns, runRects, sideRects, isDrivableTunnel, isGallery, GALLERY_FOOT, SEEHORN_GALLERY } from './tunnel-profile.js';
 import { funicularTunnels } from './funicular-track.js';
 import { createBenches } from './path-bench.js';
 import { deckLimit, fitBridgeEnds } from './bridge-ends.js';
@@ -236,7 +236,7 @@ export const getFunicularTunnels = () => funicularTunnels();
 const allTunnels = () => [...getRoadTunnels(), ...getRhBTunnels()]; // (the ones to walk and drive through)
 const roofOf = (profile) => getRoadTunnels().includes(profile) ? TUNNEL_ROOF.road : TUNNEL_ROOF.rail;
 /** The stretches of a tunnel open to the sky (tunnel-profile.js openRuns) */
-export const tunnelOpenRuns = (profile) => profile.openRuns || (profile.openRuns = profile.funicular ? [...(funicularTunnelParts(profile)?.galleries || []), ...(funicularTunnelParts(profile)?.approaches || [])] : openRuns(profile, groundHeight, roofOf(profile)));
+export const tunnelOpenRuns = (profile) => profile.openRuns || (profile.openRuns = profile.id === SEEHORN_GALLERY ? [{ from: 0, to: profile.length }] : profile.funicular ? [...(funicularTunnelParts(profile)?.galleries || []), ...(funicularTunnelParts(profile)?.approaches || [])] : openRuns(profile, groundHeight, roofOf(profile)));
 /**
  * A funicular tunnel's parts: the enclosed stretch { from, to } (the portals: where the ground first rises over
  * the track, or the station underground at the path's end) and in it the `galleries`, where the mountain is too thin
@@ -314,7 +314,7 @@ export const storeyCuts = (x0, z0, x1, z1) => STOREYS.filter((s) => s.minX <= x1
 const tunnelCuts = () => cutRects || (cutRects = [...allTunnels(), ...getFunicularTunnels()].flatMap((t) => [
   ...runRects(t, tunnelOpenRuns(t), t.width / 2 + 0.1),
   // (a gallery: GALLERY_FOOT m more on its valley side, where js/tunnels.js lays the foot of its wall)
-  ...(isGallery(t.name) ? sideRects(t, tunnelOpenRuns(t), t.width / 2, t.width / 2 + 0.1 + GALLERY_FOOT, galleryValley(t)) : [])
+  ...(isGallery(t.name) || t.id === SEEHORN_GALLERY ? sideRects(t, tunnelOpenRuns(t), t.width / 2, t.width / 2 + 0.1 + GALLERY_FOOT, galleryValley(t)) : [])
 ]));
 /** The side of a gallery the valley lies on: +1 right of its centreline, -1 left (where the ground a few metres out is lower, mostly) */
 export function galleryValley(t) {
@@ -343,6 +343,8 @@ const inTunnel = (x, z, nearY, margin) => {
     if (x < t.minX - margin || x > t.maxX + margin || z < t.minZ - margin || z > t.maxZ + margin) continue;
     const p = t.project(x, z, t.width / 2 + margin, true);
     if (!p) continue;
+    // (outside the Seehorn gallery's valley wall, on the path along its foot: not in it)
+    if (t.id === SEEHORN_GALLERY && p.distance > t.width / 2) { const c = t.at(p.s); if ((z - c.z) * c.dx < (x - c.x) * c.dz) continue; }
     const g = groundHeight(x, z);
     // Entering at a mouth, or already down at the tunnel's level (not on the mountain above it)
     if ((g - p.y < 2 && nearY < g + 1.4) || Math.abs(nearY - p.y) < 2.5) return { p, t, g };
@@ -381,7 +383,7 @@ export function constrainToTunnel(position, radius = 1.2) {
 const DECK_CELL = 32;
 /** Half width of a bridge's deck: a street's carriageway plus the sidewalks city-grid.js lays along it (width / 2 + 2.8 m; a lane
  *  or a track has none), a path, or a track bed. The deck slab and its parapets are drawn to this edge. */
-export function deckHalfWidth(r) { return r.width ? r.width / 2 + (/^(footway|path|steps|cycleway|pedestrian|track|service|living_street)$/.test(r.kind) ? 0.6 : 3.2) : 3; }
+export function deckHalfWidth(r) { return r.width ? r.width / 2 + (r.verge ?? (/^(footway|path|steps|cycleway|pedestrian|track|service|living_street)$/.test(r.kind) ? 0.6 : 3.2)) : 3; }
 const deckCells = new Map();
 let deckSegments = 0;
 // The rail bridges' ends. A rail bridge between two tunnels (the RhB's short spans over the gullies below Wiesen) meets their tracks where they

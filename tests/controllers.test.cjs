@@ -1324,3 +1324,31 @@ test('the slide is the same at any frame rate, and the handbrake stops a car goi
   const snow = thrown('t3', (t) => ({ left: 1, gas: 1 }), { speed: 10, winter: true });
   assert.ok(snow.most > 12, 'on snow the pedal alone brings the T3 round');
 });
+
+test('on the winter roads\' own tyres the T3 turns on two axles too: the handbrake brings its tail round and stops it', async () => {
+  const { TYRES } = await import('../js/missions-data-winterroad.js');
+  const drive = (kind, plan, { speed = 9, seconds = 3, axles = true } = {}) => {
+    const { controller, car } = carDynamicsHarness({ speed, dynamics: 't3', drive: { ...TYRES[kind].drive, axles } });
+    controller.freePhysics = () => false; // (js/gta-damage.js: the mission reckons slope and tyres itself)
+    assert.equal(controller.hasHandbrake(), axles);
+    let most = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      const p = plan(i / 60);
+      controller.keys.left = p.left || 0; controller.keys.forward = p.gas || 0;
+      controller.setHandbrake(!!p.pull);
+      controller.updateCar(1 / 60);
+      const [x, z] = carVelocity(car), v = Math.hypot(x, z);
+      if (v > 2.5) most = Math.max(most, Math.acos(Math.max(-1, Math.min(1, (x * Math.sin(car.heading) + z * Math.cos(car.heading)) / v))) * 57.3);
+    }
+    return { most, car };
+  };
+  const bend = (pull) => (t) => ({ left: 1, pull: pull && t > 0.3 && t < 1.6 });
+  for (const kind of ['ploughed', 'summer', 'chains']) {
+    const calm = drive(kind, bend(false)).most, pulled = drive(kind, bend(true)).most;
+    assert.ok(calm < 15, `${kind}: ${calm.toFixed(0)}° without it`);
+    assert.ok(pulled > calm + 12, `${kind}: ${pulled.toFixed(0)}° with it`);
+  }
+  const stopped = drive('ploughed', () => ({ pull: 1, gas: 1 }), { seconds: 9 });
+  assert.ok(Math.abs(stopped.car.speed) < 0.3, 'it stops, the engine does not push against the locked wheels');
+  assert.ok(drive('ploughed', bend(true), { axles: false }).most < 15, 'the plain handling has none');
+});

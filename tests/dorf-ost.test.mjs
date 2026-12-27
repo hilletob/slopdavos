@@ -315,7 +315,9 @@ test('the quarter in Node: every vertex finite, every normal a unit, six meshes,
       }
       if (exposed <= 4) continue;
       const on = (x, z) => { const dx = x - F.a[0], dz = z - F.a[1], s = dx * F.u[0] + dz * F.u[1]; return Math.abs(dx * F.n[0] + dz * F.n[1]) < 0.05 && s > 0 && s < F.len; };
-      assert.ok(open.some(([x, z]) => on(x, z)), `${h.name}: a blind wall at ${onWall(F, F.len / 2, 0).map((v) => v.toFixed(1))} (${F.len.toFixed(1)} m, ${exposed.toFixed(1)} m high)`);
+      // (or a glazed front before it)
+      const glazed = (h.glazing || []).some((G) => on((G.on[0][0] + G.on[1][0]) / 2, (G.on[0][1] + G.on[1][1]) / 2));
+      assert.ok(glazed || open.some(([x, z]) => on(x, z)), `${h.name}: a blind wall at ${onWall(F, F.len / 2, 0).map((v) => v.toFixed(1))} (${F.len.toFixed(1)} m, ${exposed.toFixed(1)} m high)`);
     }
   }
 });

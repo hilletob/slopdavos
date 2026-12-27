@@ -360,12 +360,12 @@ export const SNOWCAT_COCKPIT = cabin({
 /**
  * The RhB railcar's cab (js/rhb-model.js: the Capricorn's nose; the entity is the cab's point on the track, js/rhb.js
  * CAB behind the leading coupler, 17 cm under the car's own zero): the driver in the middle behind the raked windscreen
- * where the nose has it, the desk with the speedometer (to the line's 60 km/h), the radio and a display, the power and brake lever
+ * where the nose has it, the desk with the speedometer (to 80 km/h), the radio and a display, the power and brake lever
  * at the right hand, the side windows of the flanks. The train's own shell is not seen from within (its faces look
  * outwards); its wiper and mirrors are.
  */
 export const RHB_COCKPIT = cabin({
-  key: 'rhb', look: 'rail', trim: 'rail', wheel: null, single: true, topKmh: 60,
+  key: 'rhb', look: 'rail', trim: 'rail', wheel: null, single: true, topKmh: 80,
   seat: [0, 2.6, 0.45],
   screen: { z0: 1.8, y0: 2.05, z1: 1.23, y1: 3.12 },
   halfW: 1.15, roofHalfW: 1.03, floor: 1.13, belt: 1.95, roof: 3.2,

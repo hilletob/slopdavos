@@ -54,8 +54,8 @@ test('in the train the next station once, some way before it; every bus stop has
   const t = (left, more = {}) => ({ s: 1000 - left, speed: 14, off: 0, dwell: 0, leg: { stop: { name: 'Davos Glaris', s: 1000 } }, ...more });
   assert.equal(stationAhead(t(500), null, 20), 'train-next-glaris');
   assert.equal(stationAhead(t(500), 1000, 20), null, 'once');
-  assert.equal(stationAhead(t(900), null, 20), null, 'too early'); assert.equal(stationAhead(t(30), null, 20), null, 'too late');
-  assert.equal(stationAhead(t(500), null, 2), null, 'just off'); assert.equal(stationAhead(t(500, { dwell: 5 }), null, 20), null);
+  assert.equal(stationAhead(t(3000), null, 3), 'train-next-glaris', 'as it sets off, like the bus'); assert.equal(stationAhead(t(30), null, 20), null, 'too late');
+  assert.equal(stationAhead(t(500), null, 1), null, 'just off'); assert.equal(stationAhead(t(500, { dwell: 5 }), null, 20), null);
   assert.equal(stationAhead(null, null, 9), null); assert.equal(stationAhead(t(500, { leg: { stop: null } }), null, 9), null);
   assert.deepEqual(line.stations.map((s) => s.name).filter((n) => !TRAIN_STOPS[n]), []);
   const ids = new Set(voiceClips().map((c) => c.id));

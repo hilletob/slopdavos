@@ -1188,15 +1188,23 @@ const RHB_FEATURE = {
     rd.train = train;
     rd.line = line;
     run.state.drive = createRhbDrive(stops);
+    run.state.lapseMs = 0;
+    if (rail.lapse) Object.assign(rail.lapse, { on: false, pace: 1, until: Infinity });
     rd.results = 0;
     rd.panel.root.hidden = false;
   },
-  teardown(run) { run.rd.board.visible = false; },
+  teardown(run) { run.rd.board.visible = false; const lapse = run.hooks.controllerManager.railway?.lapse; if (lapse) Object.assign(lapse, { on: false, until: Infinity }); },
   update(run, ctx, dt) {
     const rd = run.rd, d = run.state.drive;
     if (!d || !rd.train) return;
     const t = rd.train;
-    rhbDriveStep(d, { t: run.phase === 'running' ? ctx.t / 1000 : 0, s: t.dir === 'south' ? t.s : d.s, speed: t.speed, dt });
+    // (the time lapse, js/rhb-pace.js: the timetable runs along with it; it eases off before a lower limit)
+    const lapse = run.hooks.controllerManager.railway?.lapse, limit = rhbLimitAt(d.sections, t.s);
+    if (lapse) {
+      lapse.until = Math.min(Infinity, ...d.sections.filter((q) => q.from > t.s && q.kmh < limit).map((q) => q.from));
+      if (run.phase === 'running') run.state.lapseMs = (run.state.lapseMs || 0) + (lapse.pace - 1) * dt * 1000;
+    }
+    rhbDriveStep(d, { t: run.phase === 'running' ? (ctx.t + (run.state.lapseMs || 0)) / 1000 : 0, s: t.dir === 'south' ? t.s : d.s, speed: t.speed, dt: dt * (lapse?.pace || 1) });
     const stop = d.timetable[d.index];
     if (stop) {
       const p = routePoint(rd.line.south, stop.s, {});

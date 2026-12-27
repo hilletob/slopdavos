@@ -249,7 +249,7 @@ export function trainHolds(c, t, keep = false) {
     if (t.dwell > 0) return ahead < 420;
   }
   if (!t.manual && t.nextStop < c[t.dir] - 2) return false;
-  return ahead < Math.max(t.manual ? 130 : 250, t.speed * 25) * (keep ? 1.35 : 1);
+  return ahead < Math.max(t.manual ? 130 : 250, t.speed * (t.pace || 1) * 25) * (keep ? 1.35 : 1);
 }
 
 export function buildLevelCrossings(scene, rhb) {

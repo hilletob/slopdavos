@@ -5,7 +5,7 @@ import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { WORLD_BOUNDS } from '../js/davos-frame.js';
 
 const signs = TRAFFIC_SIGNS.signs;
-const KINDS = new Set(['stop', 'giveway', 'noentry', 'exceptbus', 'oneway', 'crosswalk', 'parking', 'busstop', 'zone30', 'gen50', 'city', 'citylocal']);
+const KINDS = new Set(['stop', 'giveway', 'noentry', 'nomotor', 'exceptbus', 'oneway', 'crosswalk', 'parking', 'busstop', 'zone30', 'gen50', 'city', 'citylocal']);
 const DRIVABLE = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$/;
 
 // Distance from (x, z) to the nearest centreline segment of `roads`, with that segment's unit direction
@@ -73,6 +73,13 @@ test('one-way Promenade and Talstrasse: Einbahnstrasse where they begin, Einfahr
   }
   // Streets the buses don't drive against carry no bus plate
   assert.ok(signs.some((s) => s.t === 'noentry' && s.plates.length === 1));
+});
+
+test('the Hofstrasse from the bridge over the Landwasser to the Höf is closed to motor vehicles: a sign at either end, no traffic', () => {
+  const bans = signs.filter((s) => s.t === 'nomotor');
+  assert.deepEqual(bans.map((s) => s.road), ['Hofstrasse', 'Hofstrasse']);
+  const { nodes, links } = DAVOS_DATA.roadGraph, at = (n) => [nodes[n * 2], nodes[n * 2 + 1]];
+  for (const l of links) for (const [x, z] of [at(l[0]), at(l[1])]) assert.ok(Math.hypot(x + 894.4, z - 988.6) > 5, 'a link still ends at the bridge');
 });
 
 test('every VBD stop in the valley floor has its yellow plate, each zone 30 entry its sign', async () => {

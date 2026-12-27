@@ -30,11 +30,11 @@ function make({ mode = 'car', stored } = {}) {
 }
 const rest = (radio) => { radio.holdUntil = 0; clearTimeout(radio.timer); radio.sync(); };
 
-test('the stations are https streams with unique ids; the car, the groomer, the helicopter and the bike have a radio, the paraglider by `also`', () => {
+test('the stations are https streams with unique ids; the car, the groomer, the helicopter, the bike and the train have a radio, the paraglider by `also`', () => {
   assert.equal(new Set(RADIO_STATIONS.map((s) => s.id)).size, RADIO_STATIONS.length);
   for (const s of RADIO_STATIONS) assert.match(s.url, /^https:\/\//, s.id);
-  for (const m of ['car', 'snowcat', 'helicopter', 'cyclist']) assert.ok(RADIO_MODES.has(m), m);
-  assert.ok(!RADIO_MODES.has('person') && !RADIO_MODES.has('rhb'));
+  for (const m of ['car', 'snowcat', 'helicopter', 'cyclist', 'rhb']) assert.ok(RADIO_MODES.has(m), m);
+  assert.ok(!RADIO_MODES.has('person'));
   let gliding = false;
   const radio = new CarRadio({ mode: () => 'person', also: () => gliding, storage: fakeStorage(), createElement: fakeElement, direct: true });
   assert.equal(radio.available(), false);

@@ -232,8 +232,9 @@ export const HOUSES = [
   },
   {
     // Museumstrasse 2, the Plonta Chesa (1968): flats and shops, white render under brown roofs, the top storey in logs, a
-    // low flat-roofed shop wing to the east, a roof terrace in the notch between its two roofs (street photographs from
-    // the west of 2013–14 show it with its shops' awnings under the timber storeys, fairly sure); the gastro mission's
+    // low flat-roofed shop wing to the east. In the notch the survey leaves between its two roofs stands a cross gable
+    // with a glazed front under a wide roof, the main eaves running on before it (street photographs from the west of
+    // 2013–14, SWISSIMAGE; its ridge and slopes from swissSURFACE3D, sure); the gastro mission's
     // door before its south-west wall stays free
     id: 'w127034529', name: 'the Plonta Chesa',
     exclude: [{ x: 1025.9, z: -1362.6, r: 3 }, { x: 1020.2, z: -1353.7, r: 3 }, { x: 1015.6, z: -1356.1, r: 3 }, { x: 1023.7, z: -1350.3, r: 3 }, { x: 1012.9, z: -1350.2, r: 3 }],
@@ -244,7 +245,7 @@ export const HOUSES = [
       { ring: [[1016.07, -1354.2], [1021.7, -1361.55], [1025.6, -1358.57], [1015.69, -1345.65], [1013.47, -1347.35]], roof: 1 },
       { ring: [[1013.47, -1347.35], [1007.77, -1351.73], [1017.72, -1364.7], [1023.42, -1360.33]], roof: 2 },
       { ring: [[1023.79, -1359.95], [1025.6, -1358.57], [1015.69, -1345.65], [1013.89, -1347.03], [1013.19, -1346.12], [1015.31, -1344.5], [1022.28, -1340.24], [1023.84, -1340.32], [1034.13, -1353.75], [1028.93, -1357.74], [1028.29, -1356.92], [1023.99, -1360.21]], top: 2.94, colour: C.offWhite },
-      { ring: [[1013.6, -1347.2], [1010, -1351.9], [1015, -1354.6], [1019.2, -1354], [1016.8, -1346.6]], top: 6.3, railing: [0.14, 0.072, 0.038] }
+      { ring: [[1010.07, -1350.16], [1014.99, -1346.38], [1016.97, -1348.96], [1016.61, -1353.58], [1011.96, -1352.62]], roof: 3, closed: true }
     ],
     roofs: [{
       skin: 'brown',
@@ -313,7 +314,20 @@ export const HOUSES = [
         [1013.47, 6.77, -1347.35, 1013.66, 6.37, -1345.95, 1014.27, 6.77, -1346.74],
         [1017.74, 9.56, -1352.92, 1017.02, 9.56, -1353.48, 1017, 9.08, -1351.96]
       ]
+    }, {
+      // (the cross gable's; its back edges run in under the main roofs)
+      skin: 'brown',
+      tris: [
+        [1011.86, 9.6, -1347.4, 1008.41, 7.9, -1350.05, 1010.88, 7.9, -1353.26],
+        [1011.86, 9.6, -1347.4, 1010.88, 7.9, -1353.26, 1016.73, 9.6, -1353.74],
+        [1011.86, 9.6, -1347.4, 1015.31, 7.9, -1344.75, 1017.78, 7.9, -1347.96],
+        [1011.86, 9.6, -1347.4, 1017.78, 7.9, -1347.96, 1017.56, 9.21, -1353.17],
+        [1011.86, 9.6, -1347.4, 1017.56, 9.21, -1353.17, 1016.73, 9.6, -1353.74]
+      ]
     }],
+    glazing: [
+      { on: [[1010.07, -1350.16], [1014.99, -1346.38]], s0: 0.35, s1: 5.85, y0: 7.2, y1: 8.2, peak: 0.95 }
+    ],
     cliffs: [
       [1016.11, -1355.9, 1015.28, -1354.81, 10.2, 9.66, 9.06, 9.56],
       [1021.52, -1362.95, 1016.11, -1355.9, 6.7, 10.2, 5.8, 9.06],

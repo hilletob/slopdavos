@@ -17,6 +17,7 @@
 //     - the VBD stops (js/vbd-data.js): the VBD's stop plate (the lines stopping there with their destinations, the
 //       stop's name on a blue band) on a mast with a bow, one per stop and direction, a bench where there is room
 //       and the yellow zigzag kerb marking;
+//     - "Verbot für Motorwagen und Motorräder" (2.13, 2.14) at the ends of the closed part of the Hofstrasse;
 //     - "Parkieren gestattet" (4.17) at the larger open-air car parks (js/parking-data.js), by the street they open on.
 // No sign stands on a carriageway or in a (mapped) building; js/traffic-signs.js moves the ones that would stand in a
 // painted crosswalk out of it, and sets them on the terrain and the raised sidewalks.
@@ -436,6 +437,14 @@ for (const lot of PARKING_DATA) {
   if ((-tz) * (cx - best.x) + tx * (cz - best.z) < 0) { tx = -tx; tz = -tz; }
   if (addSign(['parking'], best.x, best.z, tx, tz, (best.road.width || 6) / 2, { road: best.road.name, text: lot.name || undefined, minGap: 60 })) parkingSigns++;
 }
+
+// 2e. "Verbot für Motorwagen und Motorräder" (2.13, 2.14): the Hofstrasse from the timber bridge over the Landwasser to the
+// Maienstrasse in the Höf, at both ends (its links are out of the road graph, tools/ways-under-bridges.mjs)
+const BANS = [
+  { t: 'nomotor', x: -907.5, z: 953, yaw: -2.996, plates: ['nomotor'], src: 'rule', road: 'Hofstrasse' },
+  { t: 'nomotor', x: -1001.7, z: 1248.7, yaw: 0.934, plates: ['nomotor'], src: 'rule', road: 'Hofstrasse' }
+];
+signs.push(...BANS);
 
 signs.sort((a, b) => a.x - b.x || a.z - b.z);
 signs.forEach((s, i) => { s.id = i; });

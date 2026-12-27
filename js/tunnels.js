@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cameraPosition, clamp, exp, float, fract, fwidth, max, mix, mx_noise_float, normalize, positionWorld, smoothstep, vec3 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, clamp, exp, float, fract, fwidth, max, mix, mx_noise_float, normalWorld, normalize, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import { getRoadTunnels, getRhBTunnels, getFunicularTunnels, funicularTunnelParts, tunnelOpenRuns, groundHeight, TUNNEL_ROOF, ROAD_TOP, TERRAIN, PATH_BENCHES, clearFineGround, galleryValley } from './terrain.js';
-import { isGallery, GALLERY_FOOT } from './tunnel-profile.js';
-import { cityUniforms } from './tsl-materials.js';
+import { isGallery, GALLERY_FOOT, SEEHORN_GALLERY } from './tunnel-profile.js';
+import { addSeehornGallery, layLid, lowerSeehornFoot } from './seehorn-gallery.js';
+import { boreBeamLight, cityUniforms } from './tsl-materials.js';
 import { drapeLikeTerrain } from './swissimage.js';
 import { snowyGround } from './season.js';
 
@@ -128,6 +129,7 @@ function boreLiningMaterial(b) {
       const wall = smoothstep(b.half - 0.2, b.half - 0.05, side).mul(smoothstep(3.7, 2.7, up));
       light = light.add(tone([1, 0.86, 0.66]).mul(exp(toNiche.mul(toNiche).negate()).mul(wall).mul(0.55)));
     }
+    if (!b.sos) light = light.add(boreBeamLight()); // (the train's headlamps)
     const surface = light.mul(jointed).mul(float(1).sub(rim.mul(0.75)));
     // The lamp: its glass, seen from any distance (a far lamp shrinks below a pixel, so it is made up in brightness)
     const glass = stripes(s, footprint, b.period, 0, b.lampLength).mul(pulse(across, float(b.lampWidth), sideFootprint)).mul(inCrown);
@@ -158,7 +160,8 @@ function boreFloorMaterial(b, road) {
     // Asphalt turns glossy at a grazing angle: the road ahead shines with the lamps
     const grazing = float(1).sub(normalize(positionWorld.sub(cameraPosition)).y.abs());
     const g2 = grazing.mul(grazing);
-    return boreLight(b, 0.62).mul(albedo.add(g2.mul(g2).mul(0.07)));
+    const light = road ? boreLight(b, 0.62) : boreLight(b, 0.62).add(boreBeamLight());
+    return light.mul(albedo.add(g2.mul(g2).mul(0.07)));
   })();
   return material;
 }
@@ -175,12 +178,16 @@ const MATERIALS = {
   railLining: boreLiningMaterial(RAIL_BORE),
   signs: new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), // (the SOS niches, by their vertex `tone`)
   galleryWall: new THREE.MeshStandardNodeMaterial({ color: 0xc9c7bf, roughness: 0.9, side: THREE.DoubleSide }), // (the Seegalerie's white concrete)
+  seehorn: new THREE.MeshStandardNodeMaterial({ roughness: 0.92, side: THREE.DoubleSide }), // (the Seehorn gallery's bare concrete)
   galleryGlass: new THREE.MeshStandardNodeMaterial({ color: 0x1b2226, roughness: 0.12, metalness: 0.35, side: THREE.DoubleSide }),
   galleryFoot: new THREE.MeshStandardNodeMaterial({ roughness: 1, side: THREE.DoubleSide }) // (the grass at the Seegalerie's foot)
 };
 // (mown grass and darker clumps of shrub in the meadow's green; snowed over in winter, as the terrain)
 MATERIALS.galleryFoot.colorNode = snowyGround(mix(vec3(0.075, 0.12, 0.04), vec3(0.15, 0.21, 0.075),
   smoothstep(-0.4, 0.5, mx_noise_float(positionWorld.xz.mul(0.35))).mul(0.7).add(mx_noise_float(positionWorld.xz.mul(3.1)).mul(0.15).add(0.15))));
+// (weathered a little: cloudy patches, and streaks down the faces)
+MATERIALS.seehorn.colorNode = vec3(0.47, 0.465, 0.44).mul(mx_noise_float(positionWorld.mul(0.6)).mul(0.1).add(mx_noise_float(positionWorld.mul(vec3(2.6, 0.25, 2.6))).mul(0.09)).add(0.97))
+  .mul(mix(vec3(1), vec3(0.42, 0.5, 0.6), smoothstep(0.6, 0.95, normalWorld.y.negate()))); // (the slab's underside: no light comes up to it from a bright meadow)
 MATERIALS.signs.colorNode = attribute('tone', 'vec3');
 // (seen from outside a bore lies in the haze like its portal; within there is none)
 for (const name of ['roadFloor', 'roadLining', 'railFloor', 'railLining', 'signs']) MATERIALS[name].hazeNode = cityUniforms.uOpenAir;
@@ -543,7 +550,7 @@ export function buildTunnels(scene) {
   }
   parts.cover = {}; // (the galleries' and the boxes' meadow, by piece: drawn as the terrain, below)
   for (const profile of getRoadTunnels()) addTunnel(parts, profile, false);
-  for (const profile of getRhBTunnels()) addTunnel(parts, profile, true);
+  for (const profile of getRhBTunnels()) { if (profile.id === SEEHORN_GALLERY) addSeehornGallery(parts); else addTunnel(parts, profile, true); }
   for (const profile of getFunicularTunnels()) addFunicularTunnel(parts, profile);
   for (const [key, vertices] of Object.entries(parts.cover)) {
     const geometry = new THREE.BufferGeometry();
@@ -566,6 +573,7 @@ export function buildTunnels(scene) {
     if (!part.position) geometry.computeVertexNormals(); // (the bore's unlit materials read no normals)
     const mesh = new THREE.Mesh(geometry, MATERIALS[name]);
     mesh.name = `tunnels ${name}`;
+    mesh.castShadow = name === 'seehorn'; // (its columns' shadows on the track)
     mesh.receiveShadow = MATERIALS[name].isMeshStandardNodeMaterial === true;
     group.add(mesh);
   }
@@ -575,3 +583,5 @@ export function buildTunnels(scene) {
 
 // (on import, before the terrain's meshes are built, as js/post-coop.js does: the ground at the galleries' feet)
 lowerGalleryFeet();
+lowerSeehornFoot();
+layLid();

@@ -9,7 +9,7 @@ import {
   defaultSpawn,
   waterAt
 } from './city-config.js';
-import { cityUniforms, createContactShadowMaterial } from './tsl-materials.js';
+import { boreBeam, cityUniforms, createContactShadowMaterial } from './tsl-materials.js';
 import {
   buildHelicopterBodyGeometry,
   buildHelicopterMainRotorGeometry,
@@ -118,6 +118,13 @@ const SETTER_PLATE_Z = ARM.joint[1]; // m: where its plates lie on the snow
 const CAR_BEAMS = {
   low: { intensity: 310, distance: 75, angle: 0.27, penumbra: 1, pitch: 0.088, toeOut: 0.055, decay: 1.2 },
   high: { intensity: 2600, distance: 150, angle: 0.15, penumbra: 0.6, pitch: 0.012, toeOut: 0.018, decay: 1.6 }
+};
+// The RhB Capricorn: a lamp either side of the nose, wide and steady; full beam reaches down the line. In front of the nose,
+// so that the train's own front does not take the light
+const TRAIN_BEAMS = {
+  pos: [0.8, 1.45, 0.4],
+  low: { intensity: 900, distance: 130, angle: 0.24, penumbra: 1, pitch: 0.05, toeOut: 0.02, decay: 1.25 },
+  high: { intensity: 5200, distance: 260, angle: 0.14, penumbra: 0.7, pitch: 0.008, toeOut: 0.008, decay: 1.55 }
 };
 // Snow groomer: a wide flood from the roof LED bar onto the piste ahead plus the headlamps (one spot centred between
 // the two lamps in the nose, as bright as both); full beam lifts and narrows the headlamps into long-range driving
@@ -661,6 +668,8 @@ class ThirdPersonControllerManager {
 
   /** The handbrake pulled or let go (js/main.js's action: Space, the pad's B, the touch button) */
   setHandbrake(on) { this.handbrakeOn = !!on; }
+  /** Does the car have one now: with the open world's forces, or on a mission's own tyres that turn on two axles */
+  hasHandbrake() { return !!this.freePhysics?.() || !!this.entities.car.drive?.axles; }
 
   // The RhB trains (js/rhb.js buildRhB): in the rhb mode the player drives one of them
   setRailway(railway) {
@@ -1475,7 +1484,14 @@ class ThirdPersonControllerManager {
     const root = new THREE.Group();
     root.name = 'RhBDriver';
     this.scene.add(root);
+    // (they stand at the train's nose, not at the player's place in it: a frame of their own)
+    const lamps = new THREE.Group();
+    lamps.name = 'RhBHeadlamps';
+    lamps.rotation.order = 'YXZ';
+    const headLights = [-1, 1].map(() => { const spot = createVehicleHeadlight(); lamps.add(spot, spot.target); return spot; });
+    this.scene.add(lamps);
     return {
+      lamps, headLights,
       type: 'rhb',
       label: 'RhB',
       mesh: root,
@@ -1492,11 +1508,15 @@ class ThirdPersonControllerManager {
   // The entity follows the driven train's cab.
   updateRhB(dt) {
     const e = this.entities.rhb;
+    // (in a tunnel the chase camera comes in under the crown, just over the train's roof: js/cameras.js)
+    const tube = this.railway?.front?.()?.enclosed ? 1 : 0;
+    e.enclosed = dt > 0 ? Math.max(0, Math.min(1, (e.enclosed || 0) + Math.sign(tube - (e.enclosed || 0)) * dt * (tube ? 2.5 : 1))) : tube;
     if (this.rhbPassenger) {
       // Riding along: the seat in the second car, no controls (the timetable drives)
       const seat = this.railway?.seat?.(this.rhbPassenger);
       if (seat?.visible) {
         e.position.set(seat.x, seat.y, seat.z);
+        e.railUp = seat.up || 0;
         e.heading = seat.heading;
         e.speed = seat.speed;
       }
@@ -1506,6 +1526,7 @@ class ThirdPersonControllerManager {
     const cab = this.railway?.cab();
     if (!cab) return;
     e.position.set(cab.x, cab.y, cab.z);
+    e.railUp = 0;
     e.heading = cab.heading;
     e.speed = cab.speed;
   }
@@ -2143,6 +2164,29 @@ class ThirdPersonControllerManager {
       car.van?.sync();
     }
 
+    // The RhB: the headlamps of the train driven or ridden in, in a tunnel by day too
+    const train = this.entities.rhb;
+    if (train?.headLights) {
+      const nose = this.activeMode === 'rhb' ? this.railway?.front?.() : null, beam = high ? TRAIN_BEAMS.high : TRAIN_BEAMS.low;
+      const power = nose ? Math.max(beamScale, nose.tunnel ? 0.9 : 0) : 0;
+      if (nose) {
+        train.lamps.position.set(nose.x, nose.y, nose.z);
+        train.lamps.rotation.set(-nose.climb, nose.heading, 0);
+      }
+      train.headLights.forEach((spot, i) => {
+        const side = i ? 1 : -1, [x, y, z] = TRAIN_BEAMS.pos;
+        if (nose && train._highBeam !== high) aimBeam(spot, side * x, y, z, side, beam);
+        spot.visible = power > 0.01;
+        spot.intensity = spot.visible ? beam.intensity * power * beamOnSnow(0.3) : 0;
+      });
+      if (nose) train._highBeam = high;
+      boreBeam.power.value = nose ? power * (high ? 3.4 : 1.8) : 0;
+      if (nose) {
+        boreBeam.at.value.set(nose.x, nose.y + 1.5, nose.z);
+        boreBeam.way.value.set(Math.sin(nose.heading), Math.tan(nose.climb) - 0.02, Math.cos(nose.heading)).normalize();
+      }
+    }
+
     // Snow groomer: the roof bar's flood and the cab headlights
     const cat = this.entities.snowcat;
     if (cat?.workLights) {
@@ -2213,6 +2257,11 @@ class ThirdPersonControllerManager {
       } else if (mode === 'cyclist' || mode === 'cargobike') {
         z0 = mode === 'cargobike' ? 1.4 : 0.7;
         beam = { lampX: 0, s0: 0.3, spread: 0.12, d0: 0.2, hot: 6, reach: 20, strength: 0.3 * fade };
+      } else if (mode === 'rhb' && !this.rhbPassenger) {
+        z0 = 2.4;
+        beam = high
+          ? { lampX: 0.8, s0: 0.8, spread: 0.12, d0: 0.4, hot: 26, reach: 95, strength: 0.5 * fade }
+          : { lampX: 0.8, s0: 0.8, spread: 0.16, d0: 0.4, hot: 12, reach: 46, strength: 0.4 * fade };
       } else if (mode === 'snowcat') {
         z0 = SNOWCAT_MODEL.head[2];
         beam = high
@@ -2361,6 +2410,8 @@ class ThirdPersonControllerManager {
     const real = this.roadForces(c, dt, c.dynamics || 't3', CAR, playerMass('car', c.dims), CAR.wheelbase / 2, 0.8);
     const cosGrade = real ? 1 / Math.sqrt(1 + real.grade * real.grade) : 1, down = real ? 9.81 * real.grade * cosGrade : 0;
     const tyres = real ? gripFor(CAR.grip, real.dyn, real.ground, cosGrade) : CAR.grip, hold = tyres / CAR.grip;
+    // (a mission that reckons slope and tyres itself can still have it turn on its two axles, with the handbrake: `axles` in its table)
+    const dyn = real ? real.dyn : CAR.axles ? DYNAMICS[c.dynamics || 't3'] : null;
     const hurt = c.damage || null;
     // Off the ground: over a crest (hop), or where a mission has it fly (the quad over its mounds): no drive, no brakes, no steering
     const flying = !!real && (!!c.hop || !!c.airborne);
@@ -2376,9 +2427,9 @@ class ThirdPersonControllerManager {
 
     const braking = c.speed * throttle < 0;
     // The handbrake (setHandbrake): it locks the rear wheels, and with them what drives them
-    const axles = real && real.dyn.front ? this._axles ??= {} : null, handbrake = axles && this.handbrakeOn && !flying ? 1 : 0;
+    const axles = dyn?.front ? this._axles ??= {} : null, handbrake = axles && this.handbrakeOn && !flying ? 1 : 0;
     c.handbrake = handbrake;
-    if (handbrake && !braking) throttle *= real.dyn.layout === 'fwd' ? 1 : real.dyn.layout === 'awd' ? 0.4 : 0;
+    if (handbrake && !braking) throttle *= dyn.layout === 'fwd' ? 1 : dyn.layout === 'awd' ? 0.4 : 0;
 
     const steerInput = this.turnInput(dt);
 
@@ -2403,7 +2454,7 @@ class ThirdPersonControllerManager {
       // Braking and cornering share tire grip; air resistance does not use it.
       const tireAcceleration = acceleration + CAR.drag * forward * Math.abs(forward) + down;
       // (in the open world some of it is always left to steer with: an ABS)
-      const grip = lying ? 5 : flying ? 0.35 : Math.sqrt(Math.max(real ? (0.45 * tyres) ** 2 : 0, tyres ** 2 - tireAcceleration ** 2));
+      const grip = lying ? 5 : flying ? 0.35 : Math.sqrt(Math.max(dyn ? (0.45 * tyres) ** 2 : 0, tyres ** 2 - tireAcceleration ** 2));
 
       // Full lock at parking speeds, progressively less steering at road speeds.
       const turn = CAR.wheelbase * CAR.cornering * hold;
@@ -2412,7 +2463,7 @@ class ThirdPersonControllerManager {
       const astray = hurt ? hurt.pull * Math.min(1, Math.abs(speed) / 6) * maxSteer : 0;
       // (on two axles, js/vehicle-dynamics.js stepAxles: how much of that counts; slowly it rolls where the wheels point)
       const two = !axles || lying || flying ? 0 : Math.max(0, Math.min(1, (Math.abs(speed) - AXLES.slow) / (AXLES.fast - AXLES.slow)));
-      const into = two && !handbrake ? casterAngle(speed, sideways + CAR.wheelbase * (1 - real.dyn.front) * c.angularVel) * two : 0;
+      const into = two && !handbrake ? casterAngle(speed, sideways + CAR.wheelbase * (1 - dyn.front) * c.angularVel) * two : 0;
       // (a driver who steers against the slide gets the lock for it)
       const lock = into * steerInput > 0 ? maxSteer + Math.min(0.3, Math.abs(into)) : maxSteer;
       c.steerAngle += (Math.max(-0.6, Math.min(0.6, steerInput * lock + into)) + astray - c.steerAngle) * steerResponse;
@@ -2423,7 +2474,7 @@ class ThirdPersonControllerManager {
       let spin = Math.max(-yawStep, Math.min(yawStep, (targetYaw - c.angularVel) * yawResponse)), pushed = null;
       if (two) {
         const f = this._axleIn ??= {};
-        f.u = speed; f.v = sideways; f.w = c.angularVel; f.steer = c.steerAngle; f.ax = acceleration + down; f.grip = tyres; f.base = CAR.wheelbase; f.dyn = real.dyn; f.brake = handbrake; f.target = targetYaw;
+        f.u = speed; f.v = sideways; f.w = c.angularVel; f.steer = c.steerAngle; f.ax = acceleration + down; f.grip = tyres; f.base = CAR.wheelbase; f.dyn = dyn; f.brake = handbrake; f.target = targetYaw;
         pushed = stepAxles(f, axles);
         spin += (pushed.aw * step - spin) * two;
         speed -= Math.sign(speed) * Math.min(Math.abs(speed), pushed.drag * two * step);
@@ -2467,8 +2518,8 @@ class ThirdPersonControllerManager {
       c.heaveY = Math.max(-0.08, Math.min(0.14, c.heaveY + c.heaveVel * step));
     }
     // (how fast the rear tyres slide over the ground, m/s, for what is heard and seen of it: js/tyre-marks.js)
-    const across = c.vx * Math.cos(c.heading) - c.vz * Math.sin(c.heading) - (axles ? CAR.wheelbase * real.dyn.front * c.angularVel : 0);
-    c.skid = !real || flying ? 0 : handbrake ? Math.hypot(c.speed, across) : !axles || axles.slip > 1.15 ? Math.abs(across) : 0;
+    const across = c.vx * Math.cos(c.heading) - c.vz * Math.sin(c.heading) - (axles ? CAR.wheelbase * dyn.front * c.angularVel : 0);
+    c.skid = !dyn || flying ? 0 : handbrake ? Math.hypot(c.speed, across) : !axles || axles.slip > 1.15 ? Math.abs(across) : 0;
     // (in a slide the chase camera follows the way it goes, not its nose: one sees it stand across the road)
     const drift = axles && !flying && c.speed > 0 && Math.hypot(c.speed, c.vx, c.vz) > 3 ? Math.atan2(c.vx * Math.cos(c.heading) - c.vz * Math.sin(c.heading), c.speed) : 0;
     c.chaseYaw = (c.chaseYaw || 0) + ((Math.abs(drift) > 0.08 ? Math.max(-1.2, Math.min(1.2, drift)) * 0.8 : 0) - (c.chaseYaw || 0)) * (1 - Math.exp(-5 * dt));

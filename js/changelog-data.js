@@ -4,6 +4,43 @@
 // one picture each instead of the pair (assets/changelog/<id>.webp). Every text German and English.
 export const CHANGELOG = [
   {
+    date: '2026-12-27',
+    models: [
+      {
+        id: 'islen-bruecken', shots: ['islen-bruecken-loipe'],
+        title: { de: 'Die Brücken über das Landwasser bei Islen', en: 'The bridges over the Landwasser at Islen' },
+        text: {
+          de: 'Loipe und Feldweg gehen am Südufer unter der Bahnbrücke und der Holzbrücke der Hofstrasse durch, der Dammweg am Nordufer, mit einer gemauerten Rampe zur Strasse. Die Strassenbrücke ist so schmal wie auf dem Luftbild, und ab hier gilt bis in den Höf das Fahrverbot für Motorfahrzeuge.',
+          en: 'The Loipe and the track pass under the railway bridge and the Hofstrasse\'s timber bridge on the south bank, the Dammweg on the north bank, with a ramp of masonry up to the street. The road bridge is as narrow as on the aerial picture, and from here to the Höf the street is closed to motor vehicles.'
+        }
+      },
+      {
+        id: 'seehorn-galerie', shots: ['seehorn-galerie-portal'],
+        title: { de: 'Lawinengalerie Seehorn', en: 'The Seehorn avalanche gallery' },
+        text: {
+          de: 'Am Drussetschaweg fährt die RhB durch die Lawinengalerie Seehorn, nach Fotos der Baufirmen: Beton mit offenen Feldern zum Tal hin und überschüttetem Dach.',
+          en: 'By the Drussetschaweg the RhB runs through the Seehorn avalanche gallery, after photographs by its builders: concrete, with open bays towards the valley and earth over its roof.'
+        }
+      },
+      {
+        id: 'rhb-scheinwerfer', fresh: 'news',
+        title: { de: 'Die RhB fährt schneller, mit Licht und Radio', en: 'The RhB runs faster, with headlamps and radio' },
+        text: {
+          de: 'Im Führerstand: bis 80 km/h, Scheinwerfer mit Fernlicht, Radio und die Ansagen der nächsten Halte. Mit T läuft die Fahrt im Zeitraffer, bis kurz vor dem nächsten Halt. Muss ein Gegenzug die Einspurstrecke räumen, beeilt er sich.',
+          en: 'In the cab: up to 80 km/h, headlamps with high beam, the radio and the announcements of the next stops. T runs the journey in time lapse until just before the next stop. A train coming the other way hurries to clear the single track.'
+        }
+      },
+      {
+        id: 'plonta-chesa',
+        title: { de: 'Der Giebel der Plonta Chesa', en: 'The gable of the Plonta Chesa' },
+        text: {
+          de: 'Im Dach des Hauses an der Ecke Mühlestrasse und Museumstrasse klaffte ein Loch. Dort steht jetzt der verglaste Quergiebel unter seinem weiten Vordach, nach Strassenbildern, dem Luftbild und dem Oberflächenmodell von swisstopo.',
+          en: 'There was a hole in the roof of the house on the corner of Mühlestrasse and Museumstrasse. Now the glazed cross gable stands there under its wide roof, after street views, the aerial picture and the surface model by swisstopo.'
+        }
+      }
+    ]
+  },
+  {
     date: '2026-12-26',
     models: [
       {

@@ -30,9 +30,9 @@ export const RADIO_STATIONS = [
   { id: 'pop', name: 'Radio Swiss Pop', short: 'Swiss Pop', url: srg('rsp'), logo: 'swiss-pop.svg' }
 ];
 
-/** The travel modes with a radio: the car's and the groomer's own, the Rega helicopter's headset, and on the bike
+/** The travel modes with a radio: the car's and the groomer's own, the Rega helicopter's headset, the train's cab and saloon, and on the bike
  *  an earphone (the paraglider, no mode of its own, comes in by `also`) */
-export const RADIO_MODES = new Set(['car', 'snowcat', 'helicopter', 'cyclist']);
+export const RADIO_MODES = new Set(['car', 'snowcat', 'helicopter', 'cyclist', 'rhb']);
 
 export class CarRadio {
   /** audio: the game's CityAudioSystem (its context and its mute); mode(): the travel mode now; also(): the radio is
