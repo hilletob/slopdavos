@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, texture, uv, vec4 } from 'three/tsl';
+import { EffectLoop, STRIDES } from './audio-effects.js';
 import { groundHeight, groundNormal } from './terrain.js';
 import { QUALITY } from './quality.js';
 
@@ -275,13 +276,21 @@ export class CameraShake {
 }
 
 // --- Sounds --------------------------------------------------------------------------------------------------------
+const SIRENS = { police: { name: 'police-siren', level: 0.18 }, fire: { name: 'fire-engine-siren', level: 0.16 }, ambulance: { name: 'ambulance-siren', level: 0.17 } };
+
 /** The missions' own sounds on the city's audio system (js/audio-system.js: its context and mix bus); silent while the
  *  sound is off or the context has not been unlocked by a gesture yet */
 export class MissionAudio {
   constructor(audioSystem) {
     this.audio = audioSystem;
-    this.sirenNodes = null;
+    this.sirenNodes = this.sirenClip = null;
   }
+
+  /** Loads what will be needed in a moment; to be called again and again until the sound is on */
+  prepare(...names) { for (const name of names) this.audio?.effects?.get(name); }
+
+  /** The snowpack settling under the skis */
+  whump() { if (!this.audio?.effects?.play('snow-whump', 0.85)) this.boom(170, 0.55); }
 
   get live() {
     const a = this.audio;
@@ -375,8 +384,26 @@ export class MissionAudio {
     setTimeout(() => { try { g.disconnect(); } catch { /* gone */ } }, (delay + distance / 340 + seconds + 1) * 1000);
   }
 
-  /** The patrol car's two-tone siren (Swiss "Wechselklang"), on or off */
-  siren(on) {
+  /** An avalanche `distance` m away, `delay` s from now (and late by the speed of sound): the recording, else rumble() */
+  avalanche(distance = 400, { seconds = 6, delay = 0, severity = 1 } = {}) {
+    const loud = Math.min(1, 300 / Math.max(80, distance)) * severity;
+    if (!this.audio?.effects?.play('avalanche-roar', 0.6 * loud, undefined, { after: delay + distance / 340, rate: Math.max(0.85, Math.min(1.1, 8 / seconds)) })) this.rumble(distance, { seconds, delay, severity });
+  }
+
+  /** The siren, on or off; on: said every frame. 'police', 'fire' and 'ambulance' each have their recording; while its file is
+   *  missing, the computed two-tone horn (Swiss "Wechselklang") */
+  siren(on, kind = 'police') {
+    const clip = on && this.live ? SIRENS[kind] : null;
+    if (this.sirenClip && (!clip || this.sirenClip.over || this.sirenClip.kind !== kind)) { this.sirenClip.stop(0.15); this.sirenClip = null; }
+    if (clip) {
+      if (this.sirenClip) return;
+      const v = this.audio.effects.loop(clip.name);
+      if (v) {
+        v.gain.gain.setTargetAtTime(clip.level, this.audio.context.currentTime, 0.08);
+        this.sirenClip = Object.assign(v, { kind });
+        on = false; // (the computed one, if it was on)
+      } else if (this.audio.effects.loading(clip.name)) return;
+    }
     if (!on) {
       if (this.sirenNodes) { const { g, osc, lfo } = this.sirenNodes; const now = this.audio.context.currentTime; g.gain.setTargetAtTime(0.0001, now, 0.08); setTimeout(() => { try { osc.stop(); lfo.stop(); g.disconnect(); } catch { /* gone */ } }, 400); this.sirenNodes = null; }
       return;
@@ -394,7 +421,25 @@ export class MissionAudio {
     this.sirenNodes = { g, osc, lfo };
   }
 
-  dispose() { this.siren(false); }
+  // Only events with spectators need this recording. A restart can cut a celebration short.
+  prepareApplause() {
+    this.applause?.stop();
+    this.letGo ??= this.audio?.effects.hold?.('applause-big', 'applause-small', 'crowd-cheer', 'stadium-ooh', 'goal-horn', 'referee-whistle');
+  }
+
+  /** A take of a recording (`among`: PICK of js/audio-effects.js), or null while it is not there */
+  take(name, level, { among = null, rate = 0.96 + 0.08 * Math.random(), out } = {}) {
+    const fx = this.audio?.effects;
+    return fx?.get(name) ? fx.play(name, level, out, { cue: fx.take(name, among), rate }) : null;
+  }
+
+  /** The people along the course, every frame: `clap` and `bells` 0..1 */
+  roadside(clap, bells = 0) {
+    (this.claps ??= new EffectLoop(this.audio, 'applause-loop')).set(0.6 * clap);
+    (this.cowbells ??= new EffectLoop(this.audio, 'crowd-cowbells')).set(0.24 * bells);
+  }
+
+  dispose() { this.applause?.stop(); this.claps?.stop(); this.cowbells?.stop(); this.letGo?.(); this.letGo = null; this.siren(false); }
 }
 
 // --- Something sliding: metal, rubber, ski edges --------------------------------------------------------------------------------------
@@ -410,9 +455,11 @@ const SLIDES = { //        band 1, its Q, band 2, its Q, share, loudness, flutte
 };
 let slideNoise = null;
 export class SlideSound {
-  constructor(audio, kind) { this.audio = audio; this.kind = SLIDES[kind]; this.voice = null; this.level = 0; }
+  /** `clip` { name, level }: the recording that sounds instead once it is there */
+  constructor(audio, kind, clip = null) { this.audio = audio; this.kind = SLIDES[kind]; this.voice = null; this.level = 0; this.clip = clip && Object.assign(new EffectLoop(audio, clip.name), { loud: clip.level }); }
   set(level, pitch = 1) {
     const a = this.audio, ctx = a?.context;
+    if (this.clip?.set(this.clip.loud * Math.min(1, level), 0.7 + 0.3 * pitch)) level = 0;
     if (!a?.enabled || !a.mix || ctx?.state !== 'running') return;
     this.level = level = Math.max(0, Math.min(1, level));
     const now = ctx.currentTime, K = this.kind;
@@ -454,7 +501,26 @@ export class SlideSound {
 export function edgeSound(run, r) {
   const v = Math.hypot(r.vx, r.vy, r.vz);
   const hard = r.airborne || r.crashT > 0 || v < 3 ? 0 : Math.min(1, (r.skid || 0) / 6) + (r.brake || 0) * 0.7 + Math.max(0, Math.abs(r.lean || 0) - 0.35) * 0.8;
-  (run.edgeVoice ??= new SlideSound(run.audio?.audio, 'edge')).set(hard * Math.min(1, v / 12) * (1 - 0.7 * (r.deep || 0)), 0.8 + 0.35 * Math.min(1, v / 25));
+  const level = hard * Math.min(1, v / 12) * (1 - 0.7 * (r.deep || 0)), fx = run.audio?.audio?.effects, c = (run.carve ??= { set: false, until: 0 });
+  // (a turn driven hard, or braking: the spray of it once, and the edge under it quieter meanwhile)
+  if (level < 0.2) c.set = false;
+  else if (fx?.live) {
+    const now = run.audio.audio.context.currentTime;
+    fx.get('ski-carve');
+    if (level > 0.45 && !c.set && now > c.until && fx.play('ski-carve', 0.48 * Math.min(1, 0.4 + 0.6 * level), undefined, { rate: 0.92 + 0.16 * Math.random() })) { c.set = true; c.until = now + 1.3; }
+  }
+  // (and the base gliding over the snow, straight on more of it than in a turn)
+  const glide = r.airborne || r.rail || r.crashT > 0 ? 0 : 0.26 * Math.max(0, Math.min(1, (v - 2) / 16)) * (1 - 0.6 * Math.min(1, level)) * (1 - 0.6 * (r.deep || 0));
+  (run.glide ??= new EffectLoop(run.audio?.audio, 'ski-glide')).set(glide, 0.85 + 0.3 * Math.min(1, v / 25));
+  const under = fx?.live && run.audio.audio.context.currentTime < c.until ? 0.6 : 1;
+  (run.edgeVoice ??= new SlideSound(run.audio?.audio, 'edge')).set(level * under, 0.8 + 0.35 * Math.min(1, v / 25));
+}
+
+/** Cross-country skis: called at the start of every stride, `hz` of them a second; a take of the recording has two */
+export function strideSound(run, hz) {
+  const fx = run.audio?.audio?.effects;
+  if (!fx?.live || (run.strides = (run.strides || 0) + 1) % 2 === 0) return;
+  if (fx.get('cross-country-ski')) fx.play('cross-country-ski', 0.5, undefined, { cue: fx.take('cross-country-ski'), rate: Math.max(0.8, Math.min(1.35, STRIDES * hz / 2)) });
 }
 
 // --- Snow off skis and boards (js/missions-data-snow.js riders) ------------------------------------------------------------------

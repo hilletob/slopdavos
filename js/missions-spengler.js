@@ -202,6 +202,7 @@ const festzelt = {
     run.actions([{ id: 'fzt-shout', role: 'act', label: 'Mind your backs!', touchLabel: msg('Mind out!', 'Obacht!'), icon: 'i-horn', keyboard: false, hint: false, run: () => festzelt.shout(run) }], { replace: false });
   },
   reset(run) {
+    run.audio.prepareApplause();
     const w = run.fzt, g = run.state.game;
     w.hud.root.hidden = false; w.hud.clear(); run.workParticles?.clear();
     w.last = 0; w.cheer = 0; w.say = 0;
@@ -327,7 +328,7 @@ const festzelt = {
     else if (e.kind === 'left') S(msg('A table has given up  {p}', 'Ein Tisch hat aufgegeben  {p}', { p: e.points }), 'is-bad', 1.5);
     else if (e.kind === 'rush') { S('Intermission: here they come!', 'is-gold', 3); rinkSound(run, 'horn'); }
     else if (e.kind === 'third') S('The third period begins', 'is-good', 2.4);
-    else if (e.kind === 'goal') { S('GOAL for the HCD! One table wants a round', 'is-gold', 3.6); w.cheer = SHIFT.cheerS; rinkSound(run, 'horn'); rinkSound(run, 'cheer'); festzelt.confetti(run); }
+    else if (e.kind === 'goal') { S('GOAL for the HCD! One table wants a round', 'is-gold', 3.6); w.cheer = SHIFT.cheerS; rinkSound(run, 'horn'); rinkSound(run, 'applause'); festzelt.confetti(run); }
     else if (e.kind === 'done') { S('Last orders!', 'is-gold', 3); rinkSound(run, 'cheer', 0.5); }
   },
   confetti(run) {

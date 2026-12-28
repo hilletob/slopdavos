@@ -200,7 +200,7 @@ export const spengler = {
     const set = new EventSet('Spengler Cup', { winter, seed: 26, atlas: 2048 }), on = phase === 'on';
     festTent(set, on);
     streetSide(set, on);
-    if (on) village(set);
+    if (on) { village(set); set.at(TENT.x, TENT.z, TENT.yaw).sound('festival-tent', 0, 2, 0, { level: 0.22, ref: 12, range: 80, hours: [10, 1] }); }
     else {
       // being put up: pallets, a few hands
       const f = set.at(TENT.x, TENT.z, TENT.yaw);

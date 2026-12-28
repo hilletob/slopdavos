@@ -652,6 +652,7 @@ export function buildVBD(scene) {
       for (const o of b.lod.shadow) o.castShadow = shadow;
       // the doors open at a stop, for the player it has stopped for, and for the line driven by the player
       const open = !b.lod.far && !!(b.open || (!b.held && !b.parked && (b.speed || 0) < 0.05 && (b.hailed || b.dwell > 1)));
+      b.doorsOpen = open; // (heard: js/audio-system.js busDoors)
       for (const o of b.lod.doors) if (o.visible !== open) o.visible = open;
     });
   }

@@ -278,6 +278,7 @@ function economy(set, f, on) {
   const blue = (x, z) => { const g = f.at(x, z, 0); gazebo(g, BLUE, { art: CRAFT_BEER_BAND }); return g; };
   const counter = (g, yaw, t, bg) => { const c = g.at(0, 0, yaw); c.box(2.6, 0.95, 0.6, 0, 0, 1.0, BLUE).box(2.7, 0.05, 0.7, 0, 0.95, 1.0, 0xd8dadb).sign(2.4, 0.42, 0, 0.5, 1.32, { text: t, bg, fg: '#fff' }).solid(2.7, 1, 0.7, 0, 1.0); if (on) { c.person(-0.5, 0.2, 0, { kind: 'evCap', pose: 'stand', jacket: 0x24457f, accent: 0xc8202b, keep: true }); c.person(0.6, 0.1, 0.2, { kind: 'summer', pose: 'drink', jacket: 0x24457f }); c.person(0.2 + set.rand(), 2.2, Math.PI, { kind: KIND(set) }); c.person(-0.9, 2.6, Math.PI, { kind: KIND(set) }); } return c; };
   craftBeerStand(f.at(1.9, 40, -Math.PI / 2), { on, kind: 'evCap', barrels: [[-1.4, 3.3], [1.5, 3.3]], board: null }); blue(-8.6, 36.4);
+  if (on) f.at(0.2, 49).sound('festival-grill', 0, 1, 3.2, { level: 0.9, ref: 2.5, range: 25, hours: [9, 19.5] });
   const grill = blue(0.2, 49); counter(grill, -Math.PI / 2, 'Schwingerwurst 8.–', '#b3271f');
   { const g = grill.at(0, 3.2, -Math.PI / 2); g.box(1.8, 0.35, 0.8, 0, 0.6, 0, 0x8d9296).box(1.7, 0.03, 0.7, 0, 0.95, 0, 0x2a2a2a); for (const x of [-0.8, 0.8]) for (const z of [-0.3, 0.3]) g.box(0.05, 0.6, 0.05, x, 0, z, 0x8d9296); for (let i = 0; i < 11; i++) g.put(new THREE.CapsuleGeometry(0.024, 0.15, 3, 6).rotateX(Math.PI / 2), i % 3 ? 0xb5652f : 0xe3cfae, -0.75 + i * 0.15, 1.0, (i % 2) * 0.22 - 0.1); g.solid(1.8, 1, 0.8, 0, 0); if (on) g.person(0.2, -0.85, 0, { kind: 'evSunHat', pose: 'drink', jacket: 0x4f78a8, accent: 0x5a3a2a, keep: true }); }
   counter(blue(-19.6, 41.5), Math.PI / 2, 'Raclette', '#c9862a'); counter(blue(-19.6, 47.3), Math.PI / 2, 'Kafi Luz', '#5a3a22'); counter(blue(-19.6, 54), Math.PI / 2, 'Chäschüechli', '#c9862a'); blue(-15.6, 64);
@@ -337,6 +338,7 @@ function marquee(set, on) {
   const from = set.crowd.length;
   for (let i = 0; i < 5; i++) for (const x of [-0.6, 3]) beerTable(f.at(x, -8 + i * 3.3 + (x > 0 ? 1 : 0), x > 0 ? 0 : 0), { n: on ? 1 + Math.floor(set.rand() * 4) : 0, kind: KIND(set), glow: 0.2 });
   if (on) {
+    st.sound('festival-accordion', 0, 2, 0.5, { level: 0.26, ref: 9, range: 120, hours: [10, 23] }); f.sound('festival-tent', 0, 2, 0, { level: 0.2, ref: 9, range: 60, hours: [10, 23] });
     // the ländler band: two accordions, a clarinet, a double bass
     for (let i = 0; i < 4; i++) st.person(-2.4 + i * 1.5, 0.2, 0, { kind: 'schwYodel', accent: 0xc8202b, jacket: i % 2 ? 0x7a1f2b : 0x2f4f93, pose: i < 3 ? 'clap' : 'drink', y: 0.6, sway: 0.09, beat: 5.4, keep: true });
     for (const x of [-2.4, -0.9]) st.box(0.4, 0.36, 0.22, x, 1.6, 0.52, 0x8c1f24).box(0.12, 0.34, 0.24, x, 1.61, 0.52, 0xf4f4f0);
@@ -389,7 +391,7 @@ export const schwinget = {
   places: [{ x: PLACE.x, z: PLACE.z }, { x: 1836, z: 8306 }],
   build({ phase, winter = false }) {
     const set = new EventSet('Schwinget', { winter, seed: 41, atlas: 2048 }), on = phase === 'on', f = set.at(PLACE.x, PLACE.z, PLACE.yaw);
-    set.hours = [8.5, 19.5];
+    set.hours = [8.5, 19.5]; set.murmur = 'festival-crowd';
     layRings();
     arena(set, f, on);
     economy(set, f, on);

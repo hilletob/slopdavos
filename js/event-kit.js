@@ -111,6 +111,8 @@ class Frame {
     this.set.colliders.push(c);
     return this;
   }
+  /** A recording that sounds there (js/soundscape.js): o: { level, ref: m at which it is that loud, range, hours } */
+  sound(name, x, y, z, o) { const [wx, wz] = this.world(x, z); this.set.sounds.push({ id: `${name}@${this.set.sounds.length}`, name, x: wx, y: this.y + y, z: wz, ...o }); return this; }
   /** Somebody standing there (js/event-crowd.js): o: { kind, pose, jump, sway, beat, y, hours: [from, to], lit: under lamps, ...colours } */
   person(x, z, yaw = 0, o = {}) {
     const [wx, wz] = this.world(x, z), who = somebody(this.set.rand, o.kind || this.set.people);
@@ -144,8 +146,9 @@ export class EventSet {
   constructor(name, { winter = false, seed = 7, ground = trodHeight, atlas = 1024, crowdCell = CELL } = {}) {
     this.name = name; this.crowdCell = crowdCell; this.winter = winter; this.ground = ground; this.people = winter ? 'winter' : 'summer';
     this.rand = seeded(seed);
+    this.murmur = null; // (which recording its people are: js/soundscape.js)
     this.hours = [7, 0.5]; // when its people are about (a person's own: o.hours)
-    this.cells = new Map(); this.crowd = []; this.colliders = []; this.arts = new Map(); this.clocks = []; this.updates = []; this.disposals = [];
+    this.cells = new Map(); this.crowd = []; this.colliders = []; this.arts = new Map(); this.clocks = []; this.updates = []; this.sounds = []; this.disposals = [];
     this.atlas = { size: atlas, x: 4, y: 4, row: 0, draws: [] };
     this.group = new THREE.Group();
     this.group.name = name;

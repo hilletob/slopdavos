@@ -12,6 +12,7 @@ import { KEYS, readJson, writeJson } from './storage-keys.js';
 import { painted } from './missions-props.js';
 import { canvasTexture } from './building-kit.js';
 import { Poser } from './mission-people.js';
+import { EffectLoop } from './audio-effects.js';
 import { FISTS, onBar, onPoles } from './character/hands.js';
 import { PlayerCrowd } from './character/in-game.js';
 import { FX_SHARE, MissionAudio, SlideSound } from './missions-fx.js';
@@ -225,9 +226,9 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     Object.assign(s, { v: 0.6, side: 0, omega: 0, heel: 0, heelV: 0, over: false, right: 0, trim: 0.4, best: 0, dist: 0, crew: 0 }); s.events.length = 0;
     const r = ride = {
       kind, s, craft, cleanups, scene, group: scene, storage: (m) => m, audio: sound, foam: new FoamTrail(group, { points: QUALITY.mobile ? 50 : 90, step: 0.6, life: 6 }),
-      saved: { chaseDistance: e.chaseDistance, chaseHeight: e.chaseHeight }, poser: { rig: null }, x: s.x, z: s.z, tapT: 9, held: false, course: '', out: 0, spray: 0, water: new SlideSound(audio, 'edge'), told: {}, shoreD: 0
+      saved: { chaseDistance: e.chaseDistance, chaseHeight: e.chaseHeight }, poser: { rig: null }, x: s.x, z: s.z, tapT: 9, held: false, course: '', out: 0, spray: 0, water: new SlideSound(audio, 'edge', { name: 'wake-water', level: 0.32 }), flap: new EffectLoop(audio, 'sail-flap'), told: {}, shoreD: 0
     };
-    cleanups.push(() => r.foam.dispose(), () => r.water.set(0));
+    cleanups.push(() => r.foam.dispose(), () => { r.water.set(0); r.flap.stop(); });
     p.set(s.x, WATER_Y, s.z); e.heading = s.heading; e.speed = 0; e.verticalVel = 0;
     e.chaseDistance = kind === 'windsurf' ? 8.6 : 11; e.chaseHeight = kind === 'windsurf' ? 3 : 3.8;
     r.driver = (dt) => drive(r, dt); r.pose = (dt, who) => pose(r, dt, who);
@@ -333,11 +334,13 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     e.heading += wrapPi(s.heading - e.heading) * Math.min(1, dt * 3.2); e.speed = Math.max(0, s.v); e.verticalVel = 0; e.slopePitch = 0;
     r.shoreD = landing(s.x, s.z).d;
     race(r);
+    sound.prepare?.('water-splash');
+    r.flap.set(s.over ? 0 : 0.45 * clamp((s.luff - 0.45) / 0.5, 0, 1) * clamp(s.aw / 7, 0.15, 1), 0.85 + 0.03 * Math.min(10, s.aw));
     r.water.set(clamp((s.v - 0.8) / 10, 0, 0.8) + (s.over ? 0.15 : 0), 0.42 + s.v * 0.03);
   }
   function say(r, id, text, tone, seconds, rest = 6) { if (t - (r.told[id] ?? -99) < rest) return; r.told[id] = t; hudSay(text, tone, seconds); }
   function happened(r, ev) {
-    if (ev.kind === 'capsize') { splash(r, 34, 1); sound.thump?.(0.4); hudSay(r.kind === 'windsurf' ? msg('In the water! Hold Space and pull the sail up', 'Im Wasser! Leertaste halten und das Segel aufholen') : msg('Capsized! Hold Space to right her', 'Gekentert! Leertaste halten zum Aufrichten'), 'bad', 3); actions?.notify(); }
+    if (ev.kind === 'capsize') { splash(r, 34, 1); if (!sound.take?.('water-splash', 0.5, { among: [2] })) sound.thump?.(0.4); hudSay(r.kind === 'windsurf' ? msg('In the water! Hold Space and pull the sail up', 'Im Wasser! Leertaste halten und das Segel aufholen') : msg('Capsized! Hold Space to right her', 'Gekentert! Leertaste halten zum Aufrichten'), 'bad', 3); actions?.notify(); }
     else if (ev.kind === 'righted') { splash(r, 10, 0.5); hudSay(msg('Up again', 'Wieder oben'), 'ok', 1.2); actions?.notify(); }
     else if (ev.kind === 'tack') say(r, 'tack', msg('Tacked', 'Gewendet'), 'ok', 1, 2);
     else if (ev.kind === 'gybe') { sound.thump?.(clamp(ev.slam * 0.4, 0.08, 0.6)); say(r, 'gybe', ev.slam > 0.8 ? msg('Gybed, and hard: haul in first next time', 'Gehalst, und wie: nächstes Mal zuerst dichtholen') : msg('Gybed', 'Gehalst'), ev.slam > 0.8 ? 'bad' : 'ok', 1.6, 2); }

@@ -17,6 +17,7 @@
 // `run.thermals` (those that work now, the time of day's: [] at night).
 import { holding } from './character/hands.js';
 import * as THREE from 'three/webgpu';
+import { CUES, EffectLoop } from './audio-effects.js';
 import { groundHeight } from './terrain.js';
 import { t } from './i18n.js';
 import { jumpHints, touchLabel } from './missions-ice.js';
@@ -173,8 +174,9 @@ function buildCross(y) {
 }
 
 // --- The vario's sound ----------------------------------------------------------------------------------------------------
-class Vario {
-  constructor(audio) { this.audio = audio; this.next = 0; this.tone = null; this.beepAt = -1; this.nextBuzz = 0; }
+const BEEPS = [700, 1000, 1400]; // Hz: the three of vario-climb.mp3
+export class Vario {
+  constructor(audio) { this.audio = audio; this.sink = new EffectLoop(audio, 'vario-sink'); this.next = 0; this.tone = null; this.beepAt = -1; this.nextBuzz = 0; }
   /** When the last beep began (performance.now() ms): the instrument's LED blinks with it, sound or not */
   blink(climb, on) {
     const now = performance.now();
@@ -189,9 +191,11 @@ class Vario {
   }
   update(climb, on) {
     if (!this.ok()) return;
-    const ctx = this.audio.context, now = ctx.currentTime;
+    const ctx = this.audio.context, now = ctx.currentTime, fx = this.audio.effects;
+    if (on) { fx?.get('vario-climb'); fx?.get('vario-near'); if (climb < 0) fx?.get('vario-sink'); }
     // sinking hard: a low steady tone
-    const sinkTone = on && climb < -2.6;
+    let sinkTone = on && climb < -2.6;
+    if (this.sink.set(sinkTone ? 0.05 : 0, Math.max(0.5, (240 + climb * 12) / 220))) sinkTone = false;
     if (sinkTone && !this.tone) {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'sawtooth'; o.frequency.value = 220; g.gain.value = 0;
@@ -202,6 +206,8 @@ class Vario {
     if (this.tone) this.tone.o.frequency.setTargetAtTime(240 + climb * 12, now, 0.1);
     // the edge of a thermal (the air sinking less than the wing): a soft crackle, short low blips (the pilots' 'buzzer')
     if (on && climb > -0.6 && climb < 0.15 && now >= this.nextBuzz) {
+      this.nextBuzz = now + 0.11 + Math.random() * 0.09;
+      if (fx?.play('vario-near', 0.04, undefined, { rate: (380 + climb * 120) / 380 })) return;
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'triangle'; o.frequency.value = 380 + climb * 120;
       g.gain.setValueAtTime(0.0001, now);
@@ -209,11 +215,13 @@ class Vario {
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
       o.connect(g).connect(this.audio.mix);
       o.start(now); o.stop(now + 0.08);
-      this.nextBuzz = now + 0.11 + Math.random() * 0.09;
     }
     // climbing: beeps, higher and quicker the stronger the lift
     if (!on || climb < 0.15 || now < this.next) return;
     const period = 0.62 / (1 + climb * 0.9), f = 620 + climb * 170;
+    // (the recorded beep nearest in pitch, as long as the beat allows)
+    const i = f < 840 ? 0 : f < 1180 ? 1 : 2, rate = f / BEEPS[i], at = CUES['vario-climb'][i][0];
+    if (fx?.play('vario-climb', 0.11, undefined, { rate, cue: [at, at + Math.min(0.15, period * 0.55 * rate)] })) { this.next = now + period; return; }
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'square'; o.frequency.value = f;
     g.gain.setValueAtTime(0.0001, now);
@@ -231,7 +239,7 @@ class Vario {
     o.stop(ctx.currentTime + 0.3);
     this.tone = null;
   }
-  dispose() { try { this.stopTone(); } catch { /* (the context gone) */ } }
+  dispose() { this.sink.stop(); try { this.stopTone(); } catch { /* (the context gone) */ } }
 }
 
 // --- The feature ------------------------------------------------------------------------------------------------------------
@@ -457,6 +465,8 @@ const paraglider = {
   update(run, ctx, dt) {
     const pg = run.pg, f = run.state?.flight;
     pg.time += dt;
+    // (the cloth on the ground, and as it comes up)
+    (pg.flap ??= new EffectLoop(run.hooks.audio, 'sail-flap')).set(!live(run) || !f ? 0 : f.phase === 'inflate' ? 0.5 : f.phase === 'ready' ? 0.12 : 0);
     // the clouds and birds follow the thermals' wander (the flight's own clock)
     const ft = f ? f.t : 0, py = f?.y ?? ctx.y;
     const working = !run.thermals || run.thermals.length > 0; // (the free flight at night: no thermals, no clouds over them)

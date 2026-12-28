@@ -9,6 +9,7 @@ import {
   BLOWER_GAME, BLOWER_ZONES, SHOVEL_GAME, blowerAhead, createBlowerField, hitParkedCar, multiplier, stepBlowerGame, stepShovelGame
 } from './missions-data-snowwork.js';
 import { GridMesh, VEHICLES, lump, particles } from './missions-kit.js';
+import { PICK } from './audio-effects.js';
 import { CameraShake, FX_SHARE, SlideSound } from './missions-fx.js';
 import { Cast, Poser } from './mission-people.js';
 import { painted } from './missions-props.js';
@@ -159,7 +160,11 @@ const shovel = {
       shovel.place(run);
       run.lastPos.copy(cm.entities.person.position);
     }
-    w.sound.set(clamp(g.scrape / 3, 0, 1) * (0.5 + 0.5 * (g.load / SHOVEL_GAME.capacity)), 0.85 + 0.12 * g.scrape);
+    // (each push into the snow once, the scraping under it goes on)
+    run.audio?.prepare?.('snow-shovel');
+    w.push = Math.max(0, (w.push || 0) - dt);
+    if (g.scrape > 0.8 && !w.push && run.audio?.take?.('snow-shovel', 0.5, { among: PICK.shove })) w.push = 1.1;
+    w.sound.set((w.push > 0 ? 0.5 : 1) * clamp(g.scrape / 3, 0, 1) * (0.5 + 0.5 * (g.load / SHOVEL_GAME.capacity)), 0.85 + 0.12 * g.scrape);
     w.mesh.update(dt);
     const K = g.streak;
     w.hud.update(dt, { points: g.points, mult: multiplier(K), left: K.left / K.holdS, load: g.load / SHOVEL_GAME.capacity });
@@ -170,7 +175,7 @@ const shovel = {
       const a = w.at(e.from.u, e.from.v), b = w.at(e.u, e.v), n = Math.round((QUALITY.mobile ? 10 : 20) * 1);
       a.y += 0.75; w.swing = 1;
       for (let i = 0; i < n; i++) { const r = Math.random(), q = { x: b.x + (Math.random() - 0.5) * 1.1, y: b.y + 0.35, z: b.z + (Math.random() - 0.5) * 1.1 }; lump(pb, { x: a.x + (Math.random() - 0.5) * 0.5, y: a.y + Math.random() * 0.25, z: a.z + (Math.random() - 0.5) * 0.5 }, q, e.flight * (0.86 + 0.24 * r), { size: 0.16 + 0.3 * r, grow: 0.22, alpha: 0.95 }); }
-      run.audio?.thump?.(0.07);
+      if (!run.audio?.take?.('snow-shovel', 0.55, { among: PICK.toss })) run.audio?.thump?.(0.07);
     } else if (e.kind === 'land') {
       shovel.puff(run, w.at(e.u, e.v), 8);
       if (e.full) w.hud.flash(msg('Full scoop +{n}', 'Volle Schaufel +{n}', { n: e.got }), e.mult >= 4 ? 'is-gold' : 'is-good', 0.9);
@@ -290,7 +295,7 @@ const snowBlower = {
     });
     run.group.add(mesh.mesh);
     buildParkedCars(run, route);
-    const w = run.work = { route, grid, mesh, ground, prev: new THREE.Vector3(), touched: null, proj: {}, projPrev: {}, acc: 0, shake: new CameraShake(), sound: new SlideSound(run.audio?.audio, 'auger'), turn: 0, landing: null, hurt: 0 };
+    const w = run.work = { route, grid, mesh, ground, prev: new THREE.Vector3(), touched: null, proj: {}, projPrev: {}, acc: 0, shake: new CameraShake(), sound: new SlideSound(run.audio?.audio, 'auger', { name: 'snow-blower', level: 0.34 }), turn: 0, landing: null, hurt: 0 };
     // what must stay clean: a red band beside the road, green once it was passed clean
     w.bands = BLOWER_ZONES.map((z) => {
       const rows = [];

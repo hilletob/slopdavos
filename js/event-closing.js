@@ -143,6 +143,7 @@ function party(set, on) {
   I.box(1, 1.5, 0.08, 0, 0, 2.72, 0x7a5230).solid(5.4, 2.6, 5.4, 0, 0); I.sign(3.4, 0.7, 0, 2.2, 2.75, { text: 'IGLU-BAR', bg: '#54708a', fg: '#fff', weight: 900 }, { glow: 0.5, pitch: -0.3 });
   // stalls, tables, parasols between the basin and the terrace; the board with the rules at the top
   const s1 = lane(LANE.l + LANE.pool + 6, 12.5), s2 = lane(LANE.l - 7, 13), s3 = lane(LANE.l - 12.5, 13);
+  if (on) set.at(s1.x, s1.z, 0.35).sound('festival-grill', 0, 1.1, 0, { level: 0.9, ref: 2.5, range: 25, hours: [9.5, 18.5] });
   stall(set.at(s1.x, s1.z, 0.35), { w: 3.6, sign: { text: 'Bratwurst', bg: '#a02a20', fg: '#fff' }, keeper: on }); stall(set.at(s2.x, s2.z, 0), { w: 3.4, sign: { text: 'Kafi Luz', bg: '#5a3a22', fg: '#fff' }, keeper: on }); stall(set.at(s3.x, s3.z, 0), { w: 3.4, sign: { text: 'Anmeldung', bg: '#0a4fae', fg: '#fff' }, keeper: on });
   if (on) {
     for (const [s, u] of [[LANE.l + 1, 17.5], [LANE.l + 5, 18], [LANE.l + 9, 17.5], [LANE.l + 13, 18]]) { const p = lane(s, u), T = set.at(p.x, p.z, Math.PI / 2); beerTable(T, { n: 6 }); const q = set.at(p.x + 1.4, p.z, 0); q.cyl(0.03, 0.03, 2.5, 0, 0, 0, TIMBER, { seg: 6 }).cyl(1.5, 0.05, 0.5, 0, 2.2, 0, 0xf4ecd6, { seg: 8, open: true, bucket: 'cloth', glow: 0.2 }); }

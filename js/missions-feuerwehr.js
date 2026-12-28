@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
 import { painted } from './missions-props.js';
 import { VEHICLES, createToast, lump, particles } from './missions-kit.js';
+import { EffectLoop } from './audio-effects.js';
 import { CameraShake, FX_SHARE, ParticleBatch, SlideSound } from './missions-fx.js';
 import { BONES as B, Cast, OUTFITS, boxOf, fewer, neckRing, part, shell, tagged, waveElbow, waveTarget } from './mission-people.js';
 import { AMBULANCE_FEATURES } from './missions-ambulance.js';
@@ -162,12 +163,14 @@ function buildHud(run) {
 }
 
 // =====================================================================================================================
+const BLAZE = onFace('S', 0, 3); // (where it crackles)
 const fireBrigade = {
   setup(run) {
     const cm = run.hooks.controllerManager, ground = (_o, x, z) => groundHeight(x, z) + (roadside(x) ? 0.06 : 0);
     const w = run.fw = {
       ground, on: false, mouse: false, btn: { spray: false }, key: { spray: false }, grab: false, seek: null, lock: null, ndc: { x: 0, y: 0.2 }, pointer: false, hit: new THREE.Vector3(...Object.values(onFace('S', 7.7, 3))), want: new THREE.Vector3(), cam: null, view: new THREE.PerspectiveCamera(), shake: new CameraShake(),
-      water: new SlideSound(run.audio?.audio, 'edge'), roar: new SlideSound(run.audio?.audio, 'auger'), trail: [], smokeT: 0, splash: 0, flick: 0, t: 0, warn: 0, exit: null
+      water: new SlideSound(run.audio?.audio, 'edge'), roar: new SlideSound(run.audio?.audio, 'auger'), hiss: 0, lit: 0,
+      crackle: new EffectLoop(run.audio?.audio, 'fire-crackle', { ref: 9, range: 220 }), stream: new EffectLoop(run.audio?.audio, 'fire-hose'), trail: [], smokeT: 0, splash: 0, flick: 0, t: 0, warn: 0, exit: null
     };
     run.blueLight = true;
     w.flames = new Flames(run, QUALITY.mobile ? 76 : 150);
@@ -252,7 +255,7 @@ const fireBrigade = {
     const w = run.fw, st = run.state, g = st.game, v = run.vehicle, car = cm.entities.car;
     const driving = live(run) && ctx.mode === 'car' && run.index === 0;
     st.blue = !!run.blueLight; v.blue = st.blue; v.work = !driving;
-    run.audio.siren(driving && st.blue);
+    run.audio.siren(driving && st.blue, 'fire');
     if (driving) {
       const h = car.heading, sp = car.speed || 0;
       if (run.phase === 'running' && stepKnock(st, Math.sin(h) * sp + (car.vx || 0), Math.cos(h) * sp + (car.vz || 0), dt)) { w.toast.show(msg('Collision! −{n}', 'Kollision! −{n}', { n: 30 }), '#ff8f80', 1.8); run.audio?.thump?.(0.6); }
@@ -357,10 +360,17 @@ const fireBrigade = {
     else if (e.kind === 'flare') { w.warn = 0; const held = e.held === e.cells.length; H.flash(held ? 'The wet boards hold!' : 'It breaks out!', held ? 'is-gold' : 'is-bad', 1.8); if (!held) { run.audio?.thump?.(0.9); w.shake.kick(0.02, { seconds: 0.6 }); for (const i of e.cells) if (g.heat[i] > 0) fireBrigade.burst(run, CELLS[i]); } }
     else if (e.kind === 'hot') H.flash('Too hot! Step back', 'is-bad', 1);
     else if (e.kind === 'flamesOut') H.flash('Flames out! Now the embers', 'is-gold', 2.4);
-    else if (e.kind === 'nest') H.flash(e.left ? 'Embers out' : 'All embers out!', 'is-good', 1.2);
+    else if (e.kind === 'nest') { fireBrigade.hiss(run); H.flash(e.left ? 'Embers out' : 'All embers out!', 'is-good', 1.2); }
     else if (e.kind === 'again') H.flash('The embers have caught again!', 'is-bad', 2);
     else if (e.kind === 'done') { H.flash('Fire out!', 'is-gold', 3); w.party = true; }
     else if (e.kind === 'lost') { run.audio?.rumble?.(20, { seconds: 3, severity: 1 }); w.shake.kick(0.05, { seconds: 1.2 }); for (const c of CELLS) fireBrigade.burst(run, c); }
+  },
+  /** Water on the embers */
+  hiss(run) {
+    const w = run.fw;
+    if (w.hiss > 0) return;
+    w.hiss = 2;
+    run.audio?.audio?.effects?.play('fire-extinguish', 0.52);
   },
   /** A place breaking out: a ball of fire and sparks */
   burst(run, c) {
@@ -457,7 +467,8 @@ const fireBrigade = {
       }
       if (total > 1 && Math.random() < dt * 9 * FX_SHARE) { const l = CELLS.filter((c) => heat[c.i] > 0.3), c = l[Math.floor(Math.random() * l.length)]; if (c) particles(run).spawn({ x: c.x, y: c.y + 1, z: c.z, vx: 0.8 + Math.random(), vy: 2.5 + Math.random() * 2.5, vz: (Math.random() - 0.4) * 1.5, gravity: 0.4, drag: 0.3, life: 1.4 + Math.random() * 1.4, size0: 0.07, size1: 0.03, alpha: 1, r: 2.8, g: 1.3, b: 0.4, kind: 'flash' }); }
     }
-    w.roar.set(g.started && live(run) ? clamp(heatSum(g) / 9, 0, 0.55) : 0, 0.7 + 0.1 * Math.sin(w.t * 3));
+    const burns = g.started && live(run), sum = heatSum(g), crackles = w.crackle.set(burns ? 0.65 * Math.sqrt(clamp(sum / 6, 0, 1)) : 0, 1, BLAZE);
+    w.roar.set(burns ? clamp(sum / 9, 0, 0.55) * (crackles ? 0.6 : 1) : 0, 0.7 + 0.1 * Math.sin(w.t * 3));
     // the jet
     const spray = g.spraying && live(run);
     if (w.on) {
@@ -465,7 +476,14 @@ const fireBrigade = {
       if (D > R) end.set(g.x + (dx / D) * R, BARN.ground + 0.2, g.z + (dz / D) * R);
       const E = (w.end ||= new THREE.Vector3()).copy(end), M = (w.mouth ||= new THREE.Vector3()).copy(N);
       w.jet.draw(dt, spray, M, E, cam.position, g.hydrant ? 1.35 : 1);
-      w.water.set(spray ? 0.75 : 0, 0.62);
+      const stream = w.stream.set(spray ? 0.36 : 0);
+      w.water.set(spray && !stream ? 0.75 : 0, 0.62);
+      // a place put out: it hisses, at most every two seconds
+      const lit = CELLS.reduce((n, c) => n + (g.heat[c.i] > 0), 0);
+      if (g.started) run.audio?.prepare?.('fire-extinguish');
+      w.hiss -= dt;
+      if (spray && lit < w.lit) fireBrigade.hiss(run);
+      w.lit = lit;
       if (spray) {
         const pb = particles(run), hot = CELLS.some((c) => g.heat[c.i] > 0 && Math.hypot(c.x - E.x, c.y - E.y, c.z - E.z) < 1.8);
         w.splash += (g.hydrant ? 62 : 44) * FX_SHARE * dt;

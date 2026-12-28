@@ -253,7 +253,7 @@ export const tour = {
   places: [{ x: FINISH.x, z: FINISH.z }, { x: -180, z: -196 }, { x: 2379, z: -1660 }],
   build({ phase, winter = false }) {
     const set = new EventSet('Tour de Suisse', { winter, seed: 9, atlas: 2816 }), on = phase === 'on';
-    set.hours = [8, 20];
+    set.hours = [8, 20]; set.murmur = 'crowd-cowbells';
     finish(set, on); fans(set, on);
     return set.part();
   },

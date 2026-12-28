@@ -9,7 +9,7 @@ import { stepKnock } from './missions-data-feuerwehr.js';
 import { projectRoute, trailAt, trailLength } from './missions-data-wef.js';
 import { CarPool } from './mission-cars.js';
 import { createDog } from './police-dog.js';
-import { Badges, Dressed, blueAction, blueKey, boxAt, chime, handBar, live, makeRoom, patrolCockpit, releaseRoom, tone, vertexMat, wrapPi } from './police-kit.js';
+import { Badges, Dressed, barkAt, blueAction, blueKey, boxAt, chime, handBar, live, makeRoom, patrolCockpit, releaseRoom, tone, vertexMat, wrapPi } from './police-kit.js';
 import { snowHud } from './missions-snowhud.js';
 import { styleOnce } from './missions-blaulicht.js';
 import { place, speech } from './hud-kit.js';
@@ -49,7 +49,7 @@ const pursuit = {
     patrolCockpit(run);
     const cm = run.hooks.controllerManager, few = fewer(), ground = (_o, x, z) => cm.getGroundHeight(x, z, 'person'), cast = new Cast(run, 4);
     const w = run.pu = {
-      ground, cast, t: 0, few, shake: new CameraShake(), sound: new SlideSound(run.audio?.audio, 'tyre'), metal: new SlideSound(run.audio?.audio, 'metal'), draw: { yaw: 0, roll: 0, x: 0, z: 0 }, helper: null, cam: null,
+      ground, cast, t: 0, few, shake: new CameraShake(), sound: new SlideSound(run.audio?.audio, 'tyre'), metal: new SlideSound(run.audio?.audio, 'metal', { name: 'metal-scrape', level: 0.24 }), draw: { yaw: 0, roll: 0, x: 0, z: 0 }, helper: null, cam: null,
       me: cast.add({ model: chosenFigure(), me: true, outfit: 'kapo', seed: 0.3 }), mate: cast.add({ model: 'm02', outfit: 'kapo', seed: 0.62, tall: 1.02 }), driver: cast.add({ model: 'm04', outfit: 'own', seed: 0.45 }), guard: cast.add({ model: few ? 'm02' : 'f04', outfit: 'kapoVis', seed: 0.7, female: !few })
     };
     w.pool = new CarPool(run, { kinds: { hatch: 1, police: 2 }, bodies: 3 });
@@ -299,7 +299,7 @@ const trackingDog = {
     if (g.askAt !== w.askWas) { w.askWas = g.askAt; run.hooks.actions?.notify(); }
   },
   event(run, e) {
-    const w = run.td, H = w.hud, bark = (n = 1) => { for (let i = 0; i < n; i++) tone(run, [[330 + 60 * hash(i), i * 0.24, 0.09, 190]], { type: 'sawtooth', level: 0.09 }); };
+    const w = run.td, H = w.hud, bark = (n = 1) => { if (barkAt(run, w.dog.group.position, n)) return; for (let i = 0; i < n; i++) tone(run, [[330 + 60 * hash(i), i * 0.24, 0.09, 190]], { type: 'sawtooth', level: 0.09 }); };
     if (e.kind === 'lead') { H.flash(msg('A fine leash x{n}', 'Schön an der Leine x{n}', { n: e.mult }), 'is-good', 1.2); chime(run); }
     else if (e.kind === 'chain') H.flash('The leash: neither taut nor slack', 'is-bad', 1.2);
     else if (e.kind === 'fork') H.flash('A fork: she casts about', '', 1.8);

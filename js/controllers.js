@@ -1771,6 +1771,7 @@ class ThirdPersonControllerManager {
       }
 
       if (carEntity) {
+        carEntity.rub = 0.15; // (s: how long one still hears it along the wall, js/gta-damage.js)
         const totalVx = sinH * carEntity.speed + (carEntity.vx || 0);
         const totalVz = cosH * carEntity.speed + (carEntity.vz || 0);
         const vn = -(totalVx * nx + totalVz * nz);

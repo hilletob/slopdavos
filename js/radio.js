@@ -28,13 +28,26 @@ export class Radio {
   load(prefix) { return this.voices.load(prefix); }
   call(id, { now = false, after = 0 } = {}) {
     if (now) { this.queue.length = 0; this.now?.stop(); this.now = null; }
+    if (id === 'kapo-chase' && this.voices.lang() === 'de') this.voices.audio?.effects?.get('police-radio');
     this.queue.push(id); this.wait = Math.max(this.wait, after);
   }
   update(dt) {
     if (this.now && !this.now.over) return;
-    if (this.now) { this.now = null; this.voices.squelch(0.05); this.wait = Math.max(this.wait, 0.5); }
+    if (this.now) {
+      if (!this.premixed) this.voices.squelch(0.05);
+      this.now = null; this.wait = Math.max(this.wait, 0.5);
+    }
     if ((this.wait -= dt) > 0 || !this.queue.length) return;
-    const id = this.queue.shift();
+    const id = this.queue[0];
+    // The Swiss German chase dispatch already includes both clicks and the radio filter.
+    if (id === 'kapo-chase' && this.voices.lang() === 'de' && this.voices.live) {
+      const effects = this.voices.audio.effects;
+      this.now = effects.play('police-radio', 0.72);
+      if (this.now) { this.premixed = true; this.queue.shift(); return; }
+      if (effects.loading('police-radio') && this.wait > -1) return;
+    }
+    this.premixed = false;
+    this.queue.shift();
     if (!this.voices.has(id) || !this.voices.live) return;
     this.voices.squelch(0.07);
     this.now = this.voices.say(id, 'radio', { gain: 0.85, after: 0.14 });

@@ -1,3 +1,4 @@
+import { fadeCue } from './audio-effects.js';
 import { hornOf, hornVoice } from './audio-horns.js';
 import { setControlRate } from './audio-synthesis.js';
 
@@ -297,7 +298,7 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
   const random = randomSource(options.seed);
   const start = Math.max(ctx.currentTime, finite(options.when, ctx.currentTime));
   const intensity = clamp(finite(options.intensity, 1));
-  const levels = { footstep: 0.22, talk: 0.065, horn: 0.23, signal: 0.13, bell: 0.16, crash: 0.35 };
+  const levels = { footstep: 0.22, talk: 0.065, horn: 0.23, signal: 0.13, bell: 0.16, crash: 0.35, clip: 1 };
   if (!Object.hasOwn(levels, kind) || intensity === 0) return { endTime: start, dispose() {} };
   const gain = ctx.createGain();
   gain.gain.value = intensity * levels[kind];
@@ -331,7 +332,7 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
       if (!fade) for (const source of sources.keys()) release(source);
     }
   };
-  const play = (buffer, when, rate = 1, volume = 1) => {
+  const play = (buffer, when, rate = 1, volume = 1, cue = null) => {
     const source = ctx.createBufferSource();
     const envelope = ctx.createGain();
     source.buffer = buffer;
@@ -340,14 +341,19 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
     source.connect(envelope).connect(gain);
     sources.set(source, envelope);
     source.onended = () => release(source);
-    const end = when + buffer.duration / rate;
+    const seconds = (cue ? cue[1] - cue[0] : buffer.duration) / rate, end = when + seconds;
     event.endTime = Math.max(event.endTime, end);
-    source.start(when);
+    if (cue) { fadeCue(envelope.gain, volume, when, seconds); source.start(when, cue[0]); } else source.start(when);
     source.stop(end);
     return end;
   };
+  // (a recording, { buffer, cue, level, rate }: instead of the computed sound, or with it: js/audio-effects.js)
+  const clip = options.clip;
 
-  if (kind === 'footstep') {
+  if (kind === 'clip') play(clip.buffer, start, clip.rate, clip.level, clip.cue);
+  else if (kind === 'footstep' && clip) play(clip.buffer, start, 0.95 + random() * 0.1, clip.level / levels.footstep, clip.cue);
+  else if (kind === 'horn' && clip) play(clip.buffer, start, 0.95 + random() * 0.1, clip.level / levels.horn, clip.cue);
+  else if (kind === 'footstep') {
     const speed = clamp(Math.abs(finite(options.speed)) / 8);
     play(resources.footsteps[Math.floor(random() * resources.footsteps.length)], start, 0.9 + random() * 0.17 + speed * 0.13);
   } else if (kind === 'talk') {
@@ -374,10 +380,11 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
   } else if (kind === 'crash') {
     const severity = clamp(finite(options.severity, intensity));
     const variant = Math.floor(random() * resources.crashes.body.length);
-    const rate = (1.16 - severity * 0.24) * (0.96 + random() * 0.08);
-    play(resources.crashes.body[variant], start, rate, 0.9 + severity * 0.1);
-    play(resources.crashes.metal[variant], start + 0.003, rate, 0.04 + severity ** 1.4 * 0.56);
-    if (severity > 0.6) {
+    const rate = (1.16 - severity * 0.24) * (0.96 + random() * 0.08), share = clip ? 0.4 : 1;
+    if (clip) play(clip.buffer, start, 0.95 + random() * 0.1, clip.level / levels.crash, clip.cue);
+    play(resources.crashes.body[variant], start, rate, (0.9 + severity * 0.1) * share);
+    play(resources.crashes.metal[variant], start + 0.003, rate, (0.04 + severity ** 1.4 * 0.56) * share);
+    if (severity > 0.6 && !clip) {
       play(resources.crashes.debris[variant], start + 0.012, rate, (severity - 0.6) / 0.4 * 0.24);
     }
   } else if (kind === 'bell') {
@@ -415,31 +422,32 @@ function thunderBuffer(ctx, seed, near) {
   }, 0.7);
 }
 
-/** Thunder (js/lightning.js through js/audio-system.js): `distance` metres (the delay and how dull it sounds), `pan` -1..1 */
-export function playThunder(ctx, resources, output, { distance = 2000, pan = 0, strength = 1, when = ctx.currentTime } = {}) {
-  if (!resources.thunder) {
+/** Thunder (js/lightning.js through js/audio-system.js): `distance` metres (the delay and how dull it sounds), `pan` -1..1;
+ *  `clip` { buffer, cue }: the recording there is for it */
+export function playThunder(ctx, resources, output, { distance = 2000, pan = 0, strength = 1, when = ctx.currentTime, clip = null } = {}) {
+  if (!clip && !resources.thunder) {
     resources.thunder = {
       near: [11, 12].map((seed) => thunderBuffer(ctx, seed, true)),
       far: [21, 22].map((seed) => thunderBuffer(ctx, seed, false))
     };
   }
   const near = distance < 1800;
-  const list = near ? resources.thunder.near : resources.thunder.far;
+  const list = clip ? [clip.buffer] : near ? resources.thunder.near : resources.thunder.far;
   const source = ctx.createBufferSource();
   source.buffer = list[Math.floor(Math.random() * list.length)];
   source.playbackRate.value = 0.9 + Math.random() * 0.2;
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = Math.max(260, 5200 * Math.exp(-distance / 1400));
+  filter.frequency.value = clip ? Math.max(700, 12000 * Math.exp(-distance / 1600)) : Math.max(260, 5200 * Math.exp(-distance / 1400));
   filter.Q.value = 0.5;
   const gain = ctx.createGain();
-  gain.gain.value = clamp(strength) * (near ? 0.55 : 0.12 + 0.3 * smoothstep(1 - distance / 8000));
+  gain.gain.value = clamp(strength) * (near ? 0.55 : 0.12 + 0.3 * smoothstep(1 - distance / 8000)) * (clip ? 1.5 : 1);
   const panner = ctx.createStereoPanner();
   panner.pan.value = clamp(pan, -1, 1) * 0.7;
   source.connect(filter).connect(gain).connect(panner).connect(output);
   const start = Math.max(ctx.currentTime, finite(when, ctx.currentTime)) + distance / 343;
   source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect(); };
-  source.start(start);
+  if (clip) source.start(start, clip.cue[0], clip.cue[1] - clip.cue[0]); else source.start(start);
   return source;
 }
 
@@ -527,8 +535,8 @@ export function createWindVoice(ctx, resources, output) {
   rainNoise.onended = () => { if (--remaining === 0) disconnect(); };
   rainNoise.start(ctx.currentTime, resources.noise.duration * 0.71);
   return {
-    // `rain` 0..1 and `weatherWind` 0..1: the weather's (js/weather.js)
-    update({ speed = 0, altitude = 0, night = 0, traffic = 0, enclosure = 0, rain = 0, weatherWind = 0 } = {}, now = ctx.currentTime) {
+    // `rain` 0..1 and `weatherWind` 0..1: the weather's (js/weather.js); `ridge` 0..1: how much of the recorded wind there is
+    update({ speed = 0, altitude = 0, night = 0, traffic = 0, enclosure = 0, rain = 0, weatherWind = 0, ridge = 0 } = {}, now = ctx.currentTime) {
       if (disposed) return;
       now = Math.max(ctx.currentTime, finite(now, ctx.currentTime));
       const motion = clamp(Math.abs(finite(speed)) / 55);
@@ -538,7 +546,7 @@ export function createWindVoice(ctx, resources, output) {
       const blow = clamp(weatherWind);
       for (const channel of channels) {
         // Walls shelter ambient wind; the rush from riding or flying still follows the player's motion.
-        channel.air((0.010 * shelter * (1 + blow * 2.2) + motion * 0.012 + exposure * 0.015) * quiet, now);
+        channel.air((0.010 * shelter * (1 + blow * 2.2) + motion * 0.012 + exposure * 0.015) * quiet * (1 - clamp(ridge) * 0.55), now);
         channel.cutoff(1550 + motion * 700 + exposure * 850 + blow * 500, now);
         channel.rumble((0.003 + clamp(traffic) * 0.020) * quiet * (1 - exposure * 0.5), now);
       }

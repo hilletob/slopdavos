@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight, groundNormal } from './terrain.js';
+import { EffectLoop } from './audio-effects.js';
 import { ParticleBatch } from './missions-fx.js';
 import { createToast, particles } from './missions-kit.js';
 import { dockPanel, timingBar } from './hud-kit.js';
@@ -552,6 +553,7 @@ const pfadi = {
     fp.ember.scale.setScalar(0.6 + ember * 0.8);
     fp.charMat.emissiveIntensity = fire * 0.5 * fl;
     fp.glow.material.opacity = clamp((fire * 0.55 + ember * 0.1) * fl, 0, 1);
+    (pf.crackle ??= new EffectLoop(run.audio?.audio, 'campfire', { ref: 5, range: 60 })).set(0.32 * Math.sqrt(fire), 1, { x: F.x, y: fp.y + 0.3, z: F.z });
     pf.tent.cloth.material.emissiveIntensity = fire * 0.035 * fl; // (a warm touch on the brown cotton, not an orange tent)
     const y = fp.y + 0.08;
     // the flames: a column of additive puffs, yellow at the core, orange to red as they rise and shrink

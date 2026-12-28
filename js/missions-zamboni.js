@@ -400,7 +400,9 @@ const zamboni = {
     });
   },
   reset(run) {
+    run.audio.prepareApplause();
     const z = run.zam, cm = run.hooks.controllerManager, p = cm.entities.person;
+    z.done = false;
     resetZamboniIce(z.grid);
     paintIce(z, { i0: 0, i1: z.grid.cols - 1, j0: 0, j1: z.grid.rows - 1 });
     z.grid.dirty = null;
@@ -533,7 +535,7 @@ const zamboni = {
     const z = run.zam, v = z.v;
     if (run.disposed) return;
     // (the ice is done: they go on under the end panel)
-    if (run.state?.finished && !z.done) { z.fans.cheer(9); z.fans.wave(); rinkSound(run, 'cheer'); rinkSound(run, 'horn'); }
+    if (run.state?.finished && !z.done) { z.fans.cheer(9); z.fans.wave(); rinkSound(run, 'applause'); rinkSound(run, 'horn'); }
     z.done = !!run.state?.finished;
     z.fans.tick(dt);
     if (v.beacon) v.beacon.material.emissiveIntensity = live(run) ? 0.6 + 0.6 * Math.max(0, Math.sin(performance.now() / 120)) : 0.3;

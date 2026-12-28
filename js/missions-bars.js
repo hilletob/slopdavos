@@ -4,6 +4,7 @@ import { t } from './i18n.js';
 import { msg } from './messages.js';
 import { choiceCards, hudTag, missionPanel } from './hud-kit.js';
 import { styleOnce } from './missions-blaulicht.js';
+import { CUES, PICK } from './audio-effects.js';
 import { raiseArm } from './missions-fun.js';
 import { el, clamp, live, swallow, gameKey, addStyle, paint, box, cyl, solid, meshOf, textPlane, glow, makeCrowd, poseCrowd, figureOf, Room, blip, flashPop, gaugePanel } from './missions-gastro.js';
 import {
@@ -226,12 +227,14 @@ const nageln = {
     const g = run.state?.game;
     if (!ng.room || !g) return;
     nagelnStep(g, dt);
+    run.audio?.prepare?.('bar-nail');
     ng.swingAge += dt;
     ng.cheerT = Math.max(0, ng.cheerT - dt);
     if (g.swing && g.swing.seq !== ng.swingSeq) {
       ng.swingSeq = g.swing.seq;
       ng.swingAge = 0;
-      blip(run, g.swing.kind === 'bent' || g.swing.kind === 'miss' ? 'bad' : 'pock');
+      const past = g.swing.kind === 'bent' || g.swing.kind === 'miss';
+      if (!run.audio?.take?.('bar-nail', 0.6, { among: past ? PICK.beside : PICK.nail })) blip(run, past ? 'bad' : 'pock');
     }
     if (g.cheer !== ng.cheer) { ng.cheer = g.cheer; ng.cheerT = 1.5; }
     if (g.last && g.last.seq !== ng.seq) { ng.seq = g.last.seq; flashPop(null, g.last); if (g.last.good) blip(run, 'good'); }
@@ -482,15 +485,25 @@ const barista = {
     const g = run.state?.game;
     if (!br.room || !g) return;
     baristaStep(g, dt);
+    barista.machine(run, g);
     if (g.last && g.last.seq !== br.seq) { br.seq = g.last.seq; flashPop(null, g.last); if (g.last.good) blip(run, 'good'); else blip(run, 'bad'); }
     drainChat(g, br, (c) => {
       const person = br.people[c.who];
       if (person) br.bubbles.say(person, person.name, c.text, 3.8);
     });
   },
+  /** The mill, the shot and the steam, for as long as that station works */
+  machine(run, g) {
+    const br = run.br, fx = run.audio?.audio?.effects, i = ['grind', 'pull', 'steam'].indexOf(g.step), on = i >= 0 && g.work && g.stepT > BARISTA.lead;
+    fx?.get('coffee-machine');
+    const job = on ? `${g.step}|${g.work.guest.id ?? g.work.guest.regular}` : '';
+    if (job === br.job) return;
+    br.job = job; br.noise?.stop(0.12); br.noise = null;
+    if (on) br.noise = fx?.play('coffee-machine', 0.4, undefined, { cue: CUES['coffee-machine'][i] }) || null;
+  },
   after(run, ctx, dt) {
     const br = run.br;
-    if (!live(run)) br.ui.show(false);
+    if (!live(run)) { br.ui.show(false); br.noise?.stop(0.12); br.noise = null; }
     if (!br.room || run.phase === 'aborted') { br.bubbles.clear(); return; }
     const g = run.state.game;
     if (!g) return;

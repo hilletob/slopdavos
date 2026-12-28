@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { VEHICLES } from './missions-kit.js';
+import { EffectLoop } from './audio-effects.js';
 import { CameraShake, FX_SHARE, ParticleBatch, SlideSound } from './missions-fx.js';
 import { Cast, OUTFITS, POSES, between, ease, fewer, neckRing, waveElbow, waveTarget } from './mission-people.js';
 import { BlueDrive, closeRoad, coneRows, getOut, live, num, onScreen, rescueHud, styleOnce, walkerBack } from './missions-blaulicht.js';
@@ -25,6 +26,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const UP = new THREE.Vector3(0, 1, 0), TONGUES = QUALITY.mobile ? 5 : 9; // (flames in one place)
 const FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+const BLAZE = { x: 419, y: GROUND + 5, z: -298 }; // (where it crackles: the middle of the front)
 const _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 
 VEHICLES.ladderEngine = buildLadderEngine;
@@ -56,13 +58,14 @@ const CSS = `
 const turntableLadder = {
   setup(run) {
     const w = run.dl = { on: false, t: 0, btn: { up: false, down: false }, key: {}, cam: null, shake: new CameraShake(), smokeT: 0, jack: 0, walkers: [], hum: new SlideSound(run.audio?.audio, 'auger') };
-    w.blue = new BlueDrive(run, { crash: POINTS.crash, driving: () => !w.on && run.index === 0 });
+    w.blue = new BlueDrive(run, { siren: 'fire', crash: POINTS.crash, driving: () => !w.on && run.index === 0 });
     w.cones = coneRows(run, CLOSED.cones);
     w.smoke = new ParticleBatch(run.scene, { max: QUALITY.mobile ? 90 : 220 });
     run.cleanups.push(() => w.smoke.dispose());
     w.flames = new Flames(run, FIRES.length * TONGUES);
     w.scorch = spots(run, 0x050404, false, FIRES.length); w.glow = spots(run, 0xff6a1c, true, FIRES.length * 2);
     w.roar = new SlideSound(run.audio?.audio, 'auger');
+    w.crackle = new EffectLoop(run.audio?.audio, 'fire-crackle', { ref: 12, range: 200 });
     const cast = w.cast = new Cast(run, PEOPLE + 2), few = fewer();
     const model = (o) => ({ ...o, model: few && o.model === 'f02' ? 'f04' : few && o.model === 'm04' ? 'm02' : o.model });
     w.me = cast.add({ model: chosenFigure(), me: true, outfit: 'firefighter', seed: 0.3 });
@@ -376,7 +379,8 @@ const turntableLadder = {
       if (Math.random() < dt * 2.2 * H * FX_SHARE) w.smoke.spawn({ x: x + N.x * 0.6, y: f.y + 1, z: z + N.z * 0.6, vx: N.x * 0.5 + (Math.random() - 0.5), vy: 2.4 + Math.random() * 2.4, vz: N.z * 0.5 + (Math.random() - 0.5), gravity: 0.4, drag: 0.3, life: 1.2 + Math.random() * 1.3, size0: 0.07, size1: 0.03, alpha: 1, r: 2.8, g: 1.3, b: 0.4, kind: 'flash' });
     });
     w.flames.end(); w.scorch.done(); w.glow.done();
-    w.roar.set(g.started && !run.disposed ? clamp(all / 11, 0, 0.4) : 0, 0.75 + 0.1 * Math.sin(w.t * 3));
+    const burns = g.started && !run.disposed, crackles = w.crackle.set(burns ? 0.65 * Math.sqrt(clamp(all / 8, 0, 1)) : 0, 1, BLAZE);
+    w.roar.set(burns ? clamp(all / 11, 0, 0.4) * (crackles ? 0.6 : 1) : 0, 0.75 + 0.1 * Math.sin(w.t * 3));
   },
   /** The smoke: out of the front door, up the house, out of the doors of the upper floors */
   haze(run, cam, dt) {

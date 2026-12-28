@@ -8,6 +8,7 @@ import { createLoipeMaterial } from './loipen.js';
 import { setCleared } from './course-clear.js';
 import { Blips, litMat, makeCrowd, mesh, poseFan, shadedBoxes, textPlane } from './missions-sport.js';
 import { rinkSound } from './missions-ice.js';
+import { strideSound } from './missions-fx.js';
 import { live, num } from './missions-blaulicht.js';
 import { choiceCards, missionPanel } from './hud-kit.js';
 import { sponsorBoards } from './sponsor-boards.js';
@@ -233,6 +234,7 @@ const skiSprint = {
     run.vehiclePanel({ label: 'Cross-country skis', speed: () => C(run)?.heat.me.v || 0, topSpeedKmh: 60 });
   },
   reset(run) {
+    run.audio.prepareApplause();
     const w = run.xcs;
     run.state.game = createCup(1 + Math.floor(Math.random() * 1e6));
     Object.assign(w, { attack: false, tuck: false, back: false, brake: false, push: false, next: false, cheer: 0, fall: 0, at: null, heat: null });
@@ -270,7 +272,7 @@ const skiSprint = {
   result(run, c) {
     const w = run.xcs, r = c.result, best = r.list[0].t;
     w.list.show({ title: NORDIC_TEXT.verdict(r), items: r.list.map((q, i) => ({ id: String(i), key: String(i + 1), label: q.me ? 'You' : `${q.name} ${q.nation}`, sub: i ? `+${(q.t - best).toFixed(1)} s` : NORDIC_TEXT.clock(q.t), state: q.me ? (r.through || r.round === 'final' && i < 3 ? 'right' : 'wrong') : i < 2 && r.round !== 'final' ? 'on' : '' })) });
-    rinkSound(run, r.through || r.place <= 3 ? 'cheer' : 'whistle', 0.6);
+    rinkSound(run, r.through || r.place <= 3 ? 'clap' : 'whistle', r.through || r.place <= 3 ? 1 : 0.6);
   },
   event(run, c, e) {
     const w = run.xcs, S = (x, tone = '', s = 1.6) => w.hud.flash(x, tone, s), boom = (v) => run.audio?.thump?.(v);
@@ -282,7 +284,7 @@ const skiSprint = {
     else if (e.kind === 'edge') S('Into the soft snow!', 'is-bad', 0.9);
     else if (e.kind === 'touch') { S('Onto the skis ahead', 'is-bad', 0.9); boom(0.2); }
     else if (e.kind === 'crash') { S('Down!', 'is-bad', 2.2); boom(0.8); }
-    else if (e.kind === 'finish') { S(NORDIC_TEXT.finish(e), e.place === 1 ? 'is-gold' : e.place <= 2 ? 'is-good' : '', 3.5); w.cheer = 5; rinkSound(run, 'cheer'); rinkSound(run, 'horn'); }
+    else if (e.kind === 'finish') { S(NORDIC_TEXT.finish(e), e.place === 1 ? 'is-gold' : e.place <= 2 ? 'is-good' : '', 3.5); w.cheer = 5; rinkSound(run, 'applause'); rinkSound(run, 'horn'); }
   },
   /** The player to where the race has them (js/controllers.js calls it in place of its own walking) */
   drive(run, p) {
@@ -298,7 +300,11 @@ const skiSprint = {
     const w = run.xcs, r = C(run)?.heat.me, rig = p.rig, T = SKIER_TECH;
     if (!r) return;
     const grade = gradeAt(r.s), down = r.down > 0, low = r.tuck || down || r.brake > 0.3 || r.P < 30 && r.v > 5, tech = r.v < 0.3 && !down ? T.STAND ?? T.V2_ALT : low ? T.TUCK : r.up ? T.V2 : T.V2_ALT;
-    if (!low) w.phase = (w.phase + skierCadence(tech, Math.max(r.v, 2.5), grade) * (r.up ? 1.25 : 1) * dt * Math.min(1, r.v / 1.5)) % 1;
+    if (!low) {
+      const hz = skierCadence(tech, Math.max(r.v, 2.5), grade) * (r.up ? 1.25 : 1) * Math.min(1, r.v / 1.5), next = w.phase + hz * dt;
+      if (next >= 1 && r.v > 0.5) strideSound(run, hz);
+      w.phase = next % 1;
+    }
     p.crowd?.wear?.(null, 'nordicBoots'); // (js/character/in-game.js: in the race suit)
     rig.yaw = p.heading; rig.x = p.position.x; rig.z = p.position.z; rig.placed = true; rig.speed = 0; rig.gait = 0; rig.run = 0;
     const { poles } = poseSkierRig(rig, tech, w.phase, r.v, grade, 'skate', p.position.x, p.position.z, snowY, dt);
@@ -328,8 +334,10 @@ const skiSprint = {
     // the people: arms up when the race comes by
     const K = w.crowd.crowd, cheer = racing && h.clock > 0;
     K.begin();
-    for (const p of w.crowd.people) { const d = Math.hypot(p.x - cam.x, p.z - cam.z); if (d > 130) continue; const near = Math.hypot(p.x - ctx.x, p.z - ctx.z); poseFan(K, p, dt, p.ground, w.cheer > 0 || cheer && near < 26 ? 1 : 0, d); }
+    let by = 0; // (how many the skier has round them)
+    for (const p of w.crowd.people) { const d = Math.hypot(p.x - cam.x, p.z - cam.z); if (d > 130) continue; const near = Math.hypot(p.x - ctx.x, p.z - ctx.z); if (near < 40) by += 1 - near / 40; poseFan(K, p, dt, p.ground, w.cheer > 0 || cheer && near < 26 ? 1 : 0, d); }
     K.end();
+    if (live(run)) run.audio.roadside(w.cheer > 0 ? 1 : 0, cheer ? clamp(by / 6, 0, 1) : 0);
     // the line through the next bend, by the speed
     const b = nextBend(h, 48), show = racing && b && r.fin === null ? BENDS.findIndex((q) => q.s1 > r.s) : -1;
     w.lines.forEach((m, i) => { m.visible = i === show; });

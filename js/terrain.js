@@ -554,6 +554,19 @@ export function deckHeight(x, z, platforms = true) {
   return h === h ? h : roof;
 }
 
+/** The way whose bridge has its deck at (x, z), or null: 'planks' on a trail's footbridge */
+export function deckWay(x, z) {
+  if (FOOTBRIDGES.length && footbridgeAt(x, z) > -1e4) return 'planks';
+  let way = null, best = Infinity;
+  for (const s of deckCells.get(Math.floor(x / DECK_CELL) * 65536 + Math.floor(z / DECK_CELL)) || []) {
+    if (!s.road || s.rail || s.poly) continue;
+    const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1e-9)));
+    const d = Math.hypot(s.ax + t * dx - x, s.az + t * dz - z);
+    if (d <= s.half && d < best) { best = d; way = s.road; }
+  }
+  return way;
+}
+
 // The deck of a road bridge at (x, z), or NaN
 function roadDeckHeight(x, z) {
   const list = deckCells.get(Math.floor(x / DECK_CELL) * 65536 + Math.floor(z / DECK_CELL));

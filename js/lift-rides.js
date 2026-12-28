@@ -43,6 +43,7 @@ function loopLine(id, name, stops, c, kind) {
   const time = (k) => mod(clock.t + k * spacing, len), p = {};
   return {
     id, name, stops, kind, circulates: true, drop: c.drop, seats: c.seats,
+    pylons: (c.nodes || []).filter((q) => q.kind === 'pylon'), beside: (c.gauge || 0) / 2, // (where it rumbles over the rollers: js/announcements.js)
     running: () => c.running() && clock.speed > 0,
     /** Seconds until the next vehicle takes one on at `end` */
     wait(end) { const gap = mod(load[end] - clock.t, spacing) / clock.speed; return gap < LEAD ? gap + spacing / clock.speed : gap; },

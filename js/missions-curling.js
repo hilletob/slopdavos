@@ -155,6 +155,7 @@ const curling = {
     w.hud.root.classList.add('crl'); w.hud.root.append(cv);
   },
   reset(run) {
+    run.audio.prepareApplause();
     const w = run.curl, cm = run.hooks.controllerManager;
     run.state.game = createMatch(1 + Math.floor(Math.random() * 1e6));
     if (QUALITY.mobile) G(run).brain = 1;
@@ -200,9 +201,9 @@ const curling = {
     else if (e.kind === 'putBack') S(CURL_TEXT.putBack(e), 'is-bad', 3);
     else if (e.kind === 'hog') { if (e.team === ME) S('Hogged: short of the hog line, removed', 'is-bad', 2.4); }
     else if (e.kind === 'lost') S('Out of play', 'is-bad', 1.8);
-    else if (e.kind === 'shot') { if (e.what) { S(CURL_TEXT.shot(e), e.what === 'button' || e.what === 'knock' ? 'is-gold' : 'is-good', 2.2); if (e.what === 'button') rinkSound(run, 'cheer'); } else S('Beside the house', '', 1.6); }
-    else if (e.kind === 'end') { S(CURL_TEXT.end(e), e.team === ME ? 'is-gold' : e.team === FOE ? 'is-bad' : '', 3.4); if (e.team === ME) rinkSound(run, 'cheer'); }
-    else if (e.kind === 'over') { const [a, b] = g.score; S(a > b ? 'Won! Davos takes the match' : a === b ? 'The match is tied' : 'The visitors take the match', a > b ? 'is-gold' : '', 5); rinkSound(run, 'horn'); }
+    else if (e.kind === 'shot') { if (e.what) { S(CURL_TEXT.shot(e), e.what === 'button' || e.what === 'knock' ? 'is-gold' : 'is-good', 2.2); if (e.what === 'button') rinkSound(run, 'clap'); } else S('Beside the house', '', 1.6); }
+    else if (e.kind === 'end') { S(CURL_TEXT.end(e), e.team === ME ? 'is-gold' : e.team === FOE ? 'is-bad' : '', 3.4); if (e.team === ME) rinkSound(run, 'clap'); }
+    else if (e.kind === 'over') { const [a, b] = g.score; S(a > b ? 'Won! Davos takes the match' : a === b ? 'The match is tied' : 'The visitors take the match', a > b ? 'is-gold' : '', 5); rinkSound(run, 'horn'); if (a > b) rinkSound(run, 'applause'); }
   },
   after(run, ctx, dt) {
     const w = run.curl, g = G(run);

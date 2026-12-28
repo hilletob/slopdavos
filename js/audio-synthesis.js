@@ -275,7 +275,7 @@ export function createMotorVoice(context, resources, kind, output) {
   const nodes = [];
   const sources = [];
   const serial = resources.voiceSerial = (resources.voiceSerial || 0) + 1;
-  let disposed = false;
+  let disposed = false, revs = 0, left = 1;
   let lastSeed = NaN;
   let variation = 0.5;
   const own = (node) => { nodes.push(node); return node; };
@@ -358,6 +358,7 @@ export function createMotorVoice(context, resources, kind, output) {
       wobble += dt;
       const calm = idle / rpm, hunt = 1 + (0.013 * Math.sin(wobble * 2.3) + 0.009 * Math.sin(wobble * 5.9 + 1)) * calm;
       const turning = rpm * hunt * (0.98 + variation * 0.04) * doppler, effort = Math.min(1, throttle + speed * 0.004), rolling = Math.min(1.35, speed / 28), high = clamp((rpm - idle) / (most - idle), 0, 1);
+      revs = high;
       bankLevels(sound.speeds, rpm, mixOf);
       banks.forEach((b, i) => { b.rate(turning / sound.speeds[i], now); b.level(mixOf[i], now); });
       worksRate(turning / sound.speeds[0], now);
@@ -546,5 +547,14 @@ export function createMotorVoice(context, resources, kind, output) {
     for (const node of nodes) node.disconnect();
   }
 
-  return { update, dispose };
+  /** How much of it is left beside a recording (js/audio-effects.js recordingOf) */
+  function duck(share, now = context.currentTime) {
+    if (disposed || Math.abs(share - left) < 0.01) return;
+    left = share;
+    mix.gain.cancelScheduledValues(now);
+    mix.gain.setTargetAtTime(share, now, 0.12);
+  }
+
+  /** `high`: how fast the engine turns, 0 idling .. 1 at the top */
+  return { update, dispose, duck, get high() { return revs; } };
 }
