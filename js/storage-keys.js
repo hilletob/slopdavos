@@ -17,7 +17,7 @@ export const STORAGE = {
   playerState: { key: 'slopdavos-player-state', cloud: 'world.player', what: 'every player entity\'s place and heading and the mode played (js/main.js SAVE_VERSION)' },
   gta: { key: 'slopdavos-gta', cloud: 'world.gta', what: 'the parked vehicles, when each was left, the taken car or bus (js/gta.js); none: a first visit' },
   clock: { key: 'slopdavos-clock', cloud: 'world.clock', what: 'the game clock\'s minutes since the first day (js/game-clock.js)' },
-  figure: { key: 'slopdavos-figure', cloud: 'world.figure', what: 'the chosen figure\'s id, as JSON (js/player-figure.js)' },
+  figure: { key: 'slopdavos-figure', cloud: 'world.figure', what: 'the chosen figure\'s id (js/player-figure.js), or the player\'s own person (js/character/own.js), as JSON' },
   character: { key: 'slopdavos-character', cloud: 'world.character', what: 'what the player says about themselves, as JSON (js/player-character.js)' },
   wallet: { key: 'slopdavos-wallet', cloud: 'world.wallet', what: 'the player\'s francs (js/economy.js)' },
   finds: { key: 'slopdavos-finds', cloud: 'world.finds', what: 'the crystals picked up, and on which game day (js/side-income.js)' },

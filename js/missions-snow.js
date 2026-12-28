@@ -1,7 +1,17 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
-import { snowLift } from './snow-surface.js';
-import { createRiderFigure, placeRiderFigure } from './winter-sports.js';
+import { layOnSnow, snowLift } from './snow-surface.js';
+import { boarderPose, createRiderFigure, placeRiderFigure, skierPose } from './winter-sports.js';
+import { POSES, Poser, between } from './mission-people.js';
+import { GRAB, buildGear, disposeGear, drawnSnow, setMatrix, setPole } from './ski-theft.js';
+import { chosenFigure } from './player-figure.js';
+import { poseBuffer } from './pedestrians.js';
+import { QUALITY } from './quality.js';
+import { bodies } from './character/baked.js';
+import { CharacterFigure } from './character/figure.js';
+import { FISTS } from './character/hands.js';
+import { playerSpec } from './character/in-game.js';
+import { life, moodOf } from './character/life.js';
 import { parkFrame, parkSnow } from './snow-park-data.js';
 import { stepParkRider } from './snow-park-ride.js';
 import { BALANCE, balanceRow, parkGround, railSound } from './snow-park.js';
@@ -25,8 +35,8 @@ import { waving } from './flag-wave.js';
 // The mountain missions' runtime (js/missions-data-snow.js has their definitions and the pure logic; js/missions.js
 // takes these features into its FEATURES):
 //   skis  — the pedestrian on skis (ski-slalom): js/controllers.js personDriver steps the rider (stepRider) instead of
-//           walking, a skier of js/winter-sports.js stands in for the walker, posed by the turn (lean, crouch, the
-//           skis across when braking); the slalom's gates (red and blue poles, instanced), the start house with its
+//           walking, the player's own figure in their ski clothes (ownRider; before the people are there a skier of
+//           js/winter-sports.js) stands in for the walker, posed by the turn (lean, crouch, the skis across when braking); the slalom's gates (red and blue poles, instanced), the start house with its
 //           light barrier and the finish banner.
 //   board — the same on a snowboard, in the snow parks that stand there all winter (js/snow-park.js): the big air at the
 //           Bolgen (the score of a jump shown as it lands, back up to the top after each) and the slopestyle in the
@@ -52,7 +62,7 @@ function riderFeature(kind) {
         P, board, rider: null, figure: null, touchGrab: false, steerSide: 1, toast: createToast(run), height: null,
         landings: [], person: cm.entities.person, saved: { chaseDistance: cm.entities.person.chaseDistance, chaseHeight: cm.entities.person.chaseHeight }
       };
-      s.figure = run.storage(createRiderFigure(board ? { board: true, jacket: 0x6b3fb5, pants: 0x18191c, accent: 0xf0c419 } : { jacket: 0xd7261e, pants: 0x15161a, accent: 0xf2f2f0 }));
+      s.figure = bodies() ? ownRider(run, board) : run.storage(createRiderFigure(board ? { board: true, jacket: 0x6b3fb5, pants: 0x18191c, accent: 0xf0c419 } : { jacket: 0xd7261e, pants: 0x15161a, accent: 0xf2f2f0 }));
       run.group.add(s.figure);
       s.track = buildTrack(run);
       // (in a snow park, js/snow-park-data.js: on its snow and over its rails)
@@ -177,6 +187,64 @@ function drive(run, dt, cm) {
 // (keeps an unbounded angle near another: the heading wraps with the turns, the figure's basis doesn't mind)
 const wrapNear = (a, ref) => a - Math.round((a - ref) / (Math.PI * 2)) * Math.PI * 2;
 
+// --- The player's own figure on skis or a board ------------------------------------------------------------------------
+/** Whoever the player is (js/character/in-game.js playerSpec), dressed for it, the skis and poles or the board with them; pose(): as js/ski-theft.js poses the free skier */
+function ownRider(run, board) {
+  const group = new THREE.Group(), gear = buildGear(board ? 'board' : 'ski', null, board ? 0xf0c419 : 0xd7261e);
+  const figure = new CharacterFigure(bodies(), playerSpec(chosenFigure(), 'ski', { board }), { level: 0, lean: !!QUALITY.mobile, poseBuffer, seed: 0.3 });
+  const poser = new Poser({ scale: figure.scale, female: figure.female }), stance = { style: 'carve', skill: 1, lean: 0, plant: 0, phase: 0 };
+  group.name = board ? 'Player snowboarder' : 'Player skier';
+  group.add(figure.mesh, gear.group);
+  run.cleanups.push(() => { figure.dispose(); disposeGear(gear); });
+  const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3(), H = new THREE.Vector3(), D = new THREE.Vector3(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), M = new THREE.Matrix4();
+  let last = 0, grabbed = 0, time = 0;
+  /** How far the snow as it is drawn lies over what is in the frame at (fx, 0, fz) m, a ski or the board of `half` its length */
+  const lay = {}, over = (fx, fz, half, y0) => { H.set(fx, 0, fz).applyQuaternion(Q).add(P); const l = Math.hypot(Z.x, Z.z) || 1; return clamp(layOnSnow((a, b) => drawnSnow(a, b, y0), H.x, H.z, Z.x / l, Z.z / l, half, lay).y - H.y, -0.3, 0.6); };
+  /** `tuck` 0 … 1, `grab`: held; the rest as placeRiderFigure() */
+  group.pose = ({ x, y, z, yaw, grade, lean, flip, tuck, grab, plant, across, r }) => {
+    if (run.sos) return; // (js/missions-sos.js: a patroller of its own skis instead)
+    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), k = poser.rig.s;
+    last = now; time += dt; grabbed = clamp(grabbed + (grab ? 7 : -7) * dt, 0, 1);
+    Z.set(Math.sin(yaw), grade, Math.cos(yaw)).normalize();
+    X.set(Math.cos(yaw), 0, -Math.sin(yaw)); Y.crossVectors(Z, X).normalize().addScaledVector(X, Math.tan(lean)).normalize();
+    X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y).normalize();
+    if (flip) { T.setFromAxisAngle(X, -flip); Y.applyQuaternion(T); Z.applyQuaternion(T); }
+    P.set(x, y, z); Q.setFromRotationMatrix(M.makeBasis(X, Y, Z));
+    const onSnow = across !== null && !flip;
+    stance.lean = Math.tan(clamp(lean, -0.8, 0.8)); stance.phase = time * 1.5; stance.plant = plant;
+    const held = (shape, to) => (grabbed > 0.02 ? between(shape, { ...shape, ...to }, grabbed) : shape);
+    if (board) {
+      if (onSnow) P.y += over(0, 0, 0.6, y);
+      T.setFromRotationMatrix(M.makeBasis(Z, Y, D.copy(X).negate()));
+      const shape = boarderPose(stance, -stance.lean, 1);
+      poser.strike(held(tuck > 0.03 ? between(shape, { ...shape, hip: [shape.hip[0], shape.hip[1] - 0.16, shape.hip[2] - 0.05], hipR: [shape.hipR[0] + 0.3, shape.hipR[1], shape.hipR[2]] }, tuck) : shape, GRAB.board), x, P.y, z, T);
+      setMatrix(gear.feet[0], P, Q);
+    } else {
+      let shape = skierPose(stance);
+      if (tuck > 0.03) shape = between(shape, POSES.tuck, tuck);
+      shape = held(shape, GRAB.ski);
+      // (each ski where the snow is under it, the boot with it)
+      const rise = shape.feet.map((f) => (onSnow ? over(f[0] * k, f[2] * k, 0.7, y) : 0)), up = (rise[0] + rise[1]) / 2;
+      P.y += up;
+      for (let i = 0; i < 2; i++) rise[i] = clamp((rise[i] - up) / k, -0.2, 0.2);
+      shape = { ...shape, feet: shape.feet.map((f, i) => [f[0], f[1] + rise[i], f[2]]) };
+      poser.strike(shape, x, P.y, z, Q);
+      for (let i = 0; i < 2; i++) {
+        const side = i ? -1 : 1;
+        setMatrix(gear.feet[i], H.set(shape.feet[i][0] * k, rise[i] * k, shape.feet[i][2] * k).applyQuaternion(Q).add(P), Q);
+        H.set(...shape.hands[i]).multiplyScalar(k).applyQuaternion(Q).add(P);
+        D.set(side * 0.1, -0.8 + 0.5 * tuck, -0.6 + 0.75 * Math.max(0, side * plant)).normalize().applyQuaternion(Q);
+        setPole(gear.poles[i], H, D, gear.length * k);
+      }
+    }
+    // (what is in the face: a fall, the air under them; else what js/character/life.js says)
+    if (figure.face) figure.face.feel(...(r.crashT > 0 ? ['pain', 1] : r.airborne && r.air?.time > 0.35 ? ['happy', 1] : moodOf(poser.rig, { me: true, speed: Math.hypot(r.vx, r.vz), light: false })));
+    figure.pose(poser.rig, board ? null : FISTS, dt);
+    life.me = figure.eyes();
+  };
+  return group;
+}
+
 function poseFigure(run) {
   const s = run.snow, r = s.rider, fig = s.figure;
   if (!r || !fig) return;
@@ -193,7 +261,8 @@ function poseFigure(run) {
   const plant = s.board || r.airborne ? 0 : clamp(r.omega * 0.6, -1, 1) * (Math.abs(r.lean) < 0.25 ? 1 : 0);
   // (the snow's rise to the left: both skis stay on it in the turn)
   const lx = Math.cos(yaw) * 0.3, lz = -Math.sin(yaw) * 0.3, across = r.airborne || r.rail || r.crashT > 0 ? null : (s.height(r.x + lx, r.z + lz) - s.height(r.x - lx, r.z - lz)) / 0.6;
-  placeRiderFigure(fig, { x: r.x, y: r.y + 0.03, z: r.z, yaw, grade, lean, flip: air?.flip || 0, crouch, plant, across });
+  if (fig.pose) fig.pose({ x: r.x, y: r.y + 0.03, z: r.z, yaw, grade, lean, flip: air?.flip || 0, plant, across, r, grab, tuck: r.airborne ? 0.35 : clamp(Math.max(r.tuck * 0.9, r.spring || 0), 0, 1) });
+  else placeRiderFigure(fig, { x: r.x, y: r.y + 0.03, z: r.z, yaw, grade, lean, flip: air?.flip || 0, crouch, plant, across });
   fig.visible = true;
 }
 

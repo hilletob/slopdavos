@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { PersonRig } from './pedestrians.js';
+import { newFigures } from './character/in-game.js';
+import { peopleCrowd } from './character/street.js';
+import { RIDER_GRIP } from './bike-riders.js';
 import { groundHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
 import { t as tr } from './i18n.js';
@@ -67,6 +70,7 @@ function dogGeometry() {
 }
 /** The cyclist's e-bike (js/bicycles.js) and helmet, along +z; the rider is one of the yard's crowd, sitting on it */
 function cyclistGeometry() {
+  if (newFigures()) return plainBikeGeometry('ebike', 0xc22d2d); // (these wear their own)
   const helmet = new THREE.SphereGeometry(0.125, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
   helmet.scale(0.9, 1, 1.12).translate(0, 1.675, -0.05);
   return mergeGeometries([plainBikeGeometry('ebike', 0xc22d2d), paint(helmet, '#f2f2f2')]);
@@ -106,7 +110,7 @@ const samdRoof = {
     styleOnce('samd-css', STYLE);
     const S = run.samd = { up: false, aim: yardToWorld(0, 20), keys: { up: 0, down: 0, left: 0, right: 0 }, rigs: new Map(), tags: new Map(), bubbles: [], pops: [], free: [], duckK: 0, fov: null, held: null, t: 0 };
     // the yard's people
-    S.crowd = new PersonCrowd(MAX_PEOPLE, { farDistance: 40, castShadow: !QUALITY.mobile });
+    S.crowd = peopleCrowd(MAX_PEOPLE, { role: 'yard', farDistance: 40, castShadow: !QUALITY.mobile });
     for (const m of S.crowd.meshes) run.group.add(m);
     // the dog and the cyclist, the gobs, the splats, the reticle (shared geometries and materials)
     const vmat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8 });
@@ -317,7 +321,8 @@ const samdRoof = {
         m.visible = true; m.position.set(w.x, groundHeight(w.x, w.z) + trot, w.z); m.rotation.set(0, w.heading, w.state === 'react' && w.role === 'cyclist' ? 0.15 * Math.sin(S.t * 20) : 0);
         if (w.role === 'cyclist') {
           let rider = S.rigs.get(w.id);
-          if (!rider) S.rigs.set(w.id, rider = new PersonRig({ seed: w.seed, female: w.seed < 0.45, hair: 0.1 }));
+          if (!rider) S.rigs.set(w.id, rider = new PersonRig({ seed: w.seed, female: w.seed < 0.45, hair: 0.1, grip: newFigures() ? RIDER_GRIP : null }));
+          rider.holds = 'bars';
           rider.ride(m, S.t * 4, { ...TRAFFIC_FRAMES[0], footDown: 0, look: 0 });
           S.crowd.add(rider, Math.hypot(w.x - ctx.camera.position.x, w.z - ctx.camera.position.z));
         }
@@ -327,6 +332,7 @@ const samdRoof = {
       if (!rig) {
         const female = w.role === 'hausmutter' || (w.role !== 'rektor' && w.seed < 0.45);
         rig = new PersonRig({ seed: w.seed, female, hair: w.role === 'rektor' ? 0 : w.seed, girth: w.role === 'rektor' || w.role === 'hausmutter' ? 1.14 : 0.92 + w.seed * 0.15, scale: w.role === 'toddler' ? 0.55 : w.role === 'pupil' ? 0.94 + w.seed * 0.06 : 0.98 + w.seed * 0.05 });
+        rig.child = w.role === 'toddler';
         S.rigs.set(w.id, rig);
       }
       rig.update(dt, w.x, w.z, w.heading, rigGround);

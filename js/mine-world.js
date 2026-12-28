@@ -324,9 +324,14 @@ export class MineWorld {
   relight(f) {
     const was = f.mesh.material;
     if (was === f.mine) return;
-    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5, fog: false });
-    m.positionNode = was.positionNode; m.colorNode = was.colorNode.mul(lightOn(this.L, f.lit)).add(was.colorNode.mul(0.05)); m.opacityNode = was.opacityNode; m.userData = was.userData;
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: was.alphaTestNode ? 0 : 0.5, fog: false }), skin = was.emissiveNode ? was.colorNode.add(was.emissiveNode) : was.colorNode; // (teeth and eyes: js/character/material.js has their brightness in the emissive part)
+    m.positionNode = was.positionNode; m.colorNode = skin.mul(lightOn(this.L, f.lit)).add(skin.mul(0.05)); m.opacityNode = was.opacityNode; m.alphaTestNode = was.alphaTestNode; m.userData = was.userData;
     f.mine = f.mesh.material = m; f.warm = Math.max(f.warm, 3);
+    if (f.gear) { // (what they carry: js/mission-people.js)
+      const g = f.gear.material, n = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
+      n.positionNode = g.positionNode; n.colorNode = g.colorNode.mul(lightOn(this.L, f.lit)).add(g.colorNode.mul(0.05)); n.userData = g.userData;
+      f.gear.material = n;
+    }
   }
   /** The ground for a figure's feet, in the world (as PersonRig asks for it: owner, x, z) */
   get ground() { return this._ground ??= (_, x, z) => this.origin.y + (this.level?.cave ? this.level.cave.floor(x - this.origin.x, z - this.origin.z) : 0); }

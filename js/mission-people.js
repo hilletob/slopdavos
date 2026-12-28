@@ -5,6 +5,10 @@ import { PERSON_BONES as B, PersonRig, buildPersonGeometry, poseBuffer } from '.
 import { loadPersonModel } from './person-models.js';
 import { loadPersonClips } from './person-clips.js';
 import { painted } from './missions-props.js';
+import { FISTS } from './character/hands.js';
+import { dressCast, newFigures, people, peopleReady, handsOf } from './character/in-game.js';
+import { bodies, crowdBody, crowdMaterial, frozenBody, whenPeople } from './character/baked.js';
+import { life, moodOf, speakerOf } from './character/life.js';
 import { QUALITY } from './quality.js';
 
 // js/mission-people.js
@@ -52,6 +56,8 @@ function rod(a, b, r, seg = 6, r2 = r) {
   const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), L = D.length();
   return new THREE.CylinderGeometry(r2, r, L, seg).translate(0, L / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, D.divideScalar(L))).translate(A.x, A.y, A.z);
 }
+/** Parts that are clothes: `what` they are, for the bodies that have a wardrobe of their own (js/character/in-game.js) */
+const tagged = (what, parts, more) => { for (const p of parts) Object.assign(p, { what }, more); return parts; };
 /** A closed surface through rings of points (each a function of the angle, 0 at the left, a quarter turn to the front) */
 function rings(rows, seg, capEnd = false) {
   const pos = [], idx = [];
@@ -177,24 +183,24 @@ const helmet = (h, hex, { goggles = null, lens = 0xd8742a, stripe = null, worn =
     p.push(part(headBand(h, 0.031, 0.95, 1.1, 0, Math.PI * 2, 26), goggles, B.HEAD));
     p.push(part(headBand(h, 0.05, 0.78, 1.24, Math.PI / 2 - 0.95, Math.PI / 2 + 0.95, 12), goggles, B.HEAD), part(headBand(h, 0.055, 0.84, 1.18, Math.PI / 2 - 0.85, Math.PI / 2 + 0.85, 12), lens, B.HEAD));
   }
-  return p;
+  return tagged('helmet', p, { goggles: goggles === null ? undefined : lens, worn });
 };
 const beanie = (h, hex, cuff = hex, pompom = null) => {
   const p = [part(shell({ ...h, ry: h.ry + 0.012 }, 0.014, beanieRim), hex, B.HEAD)];
   const seg = 24, at = (dphi, o) => (a) => { const phi = beanieRim(a) + dphi, s = Math.sin(phi); return [Math.cos(a) * s * (h.rx + o), h.y + Math.cos(phi) * (h.ry + 0.012 + o), h.z + Math.sin(a) * s * (h.rz + o)]; };
   p.push(part(rings([at(-0.42, 0.013), at(-0.38, 0.022), at(-0.02, 0.023), at(0.03, 0.01)], seg), cuff, B.HEAD));
   if (pompom !== null) p.push(part(new THREE.IcosahedronGeometry(0.035, 1).translate(0, h.y + h.ry + 0.05, h.z - 0.01), pompom, B.HEAD));
-  return p;
+  return tagged('beanie', p);
 };
 /** A jacket's standing collar, a scarf: a ring round the neck (the women of js/person-models.js hold theirs further back
  *  and it is thinner). `wide`: how far it stands off */
 const neckRing = (h, hex, { y0 = 1.445, y1 = 1.545, wide = 0, bone = B.CHEST, drop = 0.035 } = {}) => {
   const z = h.female ? -0.058 : -0.014, r1 = (h.female ? 0.074 : 0.086) + wide, r0 = r1 + 0.026;
   const at = (y, r, d = drop) => (a) => [Math.cos(a) * r, y - d * Math.max(0, Math.sin(a)) + 0.012 * Math.max(0, -Math.sin(a)), z + Math.sin(a) * r * 1.02];
-  return part(rings([at(y0, r0 + 0.02), at((y0 + y1) / 2, (r0 + r1) / 2 + 0.012), at(y1, r1 + 0.006), at(y1 + 0.004, r1 - 0.004), at(y1 - 0.03, r1 - 0.01)], h.low ? 9 : 20), hex, bone);
+  return tagged(wide > 0 ? 'scarf' : 'collar', [part(rings([at(y0, r0 + 0.02), at((y0 + y1) / 2, (r0 + r1) / 2 + 0.012), at(y1, r1 + 0.006), at(y1 + 0.004, r1 - 0.004), at(y1 - 0.03, r1 - 0.01)], h.low ? 9 : 20), hex, bone)])[0];
 };
 /** Ski boots over the shoes: the shell on the foot, the cuff on the shin, two buckles */
-const skiBoots = (hex, buckle = 0xb8bec4, kind = ALWAYS, seg = 14) => SIDES.flatMap((s, i) => {
+const skiBoots = (hex, buckle = 0xb8bec4, kind = ALWAYS, seg = 14) => tagged('skiBoots', SIDES.flatMap((s, i) => {
   const [, shin, foot] = LEG[i], x = 0.09 * s;
   const sole = (y, w, zb, zf) => (a) => { const c = Math.cos(a), n = Math.sin(a), e = (v) => Math.sign(v) * Math.abs(v) ** 0.6; return [x + 0.012 * s + e(c) * w, y, n >= 0 ? e(n) * zf + 0.03 : e(n) * zb + 0.03]; };
   return [
@@ -202,7 +208,7 @@ const skiBoots = (hex, buckle = 0xb8bec4, kind = ALWAYS, seg = 14) => SIDES.flat
     part(rings([sole(0.12, 0.062, 0.12, 0.055), sole(0.22, 0.066, 0.12, 0.05), sole(0.33, 0.074, 0.125, 0.056), sole(0.335, 0.06, 0.11, 0.045)], seg), hex, shin, kind),
     part(boxOf(0.1, 0.016, 0.012, x + 0.01 * s, 0.16, 0.094), buckle, foot, kind), part(boxOf(0.1, 0.016, 0.012, x + 0.01 * s, 0.27, 0.092), buckle, shin, kind)
   ];
-});
+}));
 /** A surface along z through a row of points at each of the stations `from` … `to` of `at(i)` */
 function along(at, from, to, row) {
   const pos = [], idx = [], m = row(at(from)).length;
@@ -329,14 +335,14 @@ export function skiHelmetGeometry(source, lofted, hex = 0xf2f3f1, lens = 0xf07a1
 /** The poles pushed together and strapped to the rucksack's side (kind 3) */
 const foldedPoles = () => [0, 1].flatMap((i) => [part(rod([0.165 + 0.02 * i, 0.98, -0.2 - 0.03 * i], [0.15 + 0.02 * i, 1.62, -0.21 - 0.03 * i], 0.009, 5), METAL, B.CHEST, POLES), part(rod([0.15 + 0.02 * i, 1.6, -0.21 - 0.03 * i], [0.147 + 0.02 * i, 1.72, -0.21 - 0.03 * i], 0.016, 6), 0x17181b, B.CHEST, POLES)]);
 /** Soft snowboard boots over the shoes */
-const softBoots = (hex, seg = 12) => SIDES.flatMap((s, i) => {
+const softBoots = (hex, seg = 12) => tagged('softBoots', SIDES.flatMap((s, i) => {
   const [, shin, own] = LEG[i], x = 0.09 * s;
   const sole = (y, w, zb, zf) => (a) => { const c = Math.cos(a), n = Math.sin(a), e = (v) => Math.sign(v) * Math.abs(v) ** 0.6; return [x + 0.01 * s + e(c) * w, y, (n >= 0 ? e(n) * zf : e(n) * zb) + 0.03]; };
   return [
     part(rings([sole(-0.012, 0.06, 0.12, 0.16), sole(0.05, 0.062, 0.12, 0.16), sole(0.1, 0.058, 0.115, 0.11), sole(0.16, 0.055, 0.105, 0.05)], seg), hex, own),
     part(rings([sole(0.12, 0.06, 0.11, 0.055), sole(0.3, 0.068, 0.11, 0.055), sole(0.305, 0.055, 0.1, 0.045)], seg), hex, shin), part(boxOf(0.03, 0.12, 0.012, x + 0.01 * s, 0.2, 0.09, -0.1), STRAP, shin)
   ];
-});
+}));
 /** The two halves of a splitboard as skis (kind 2), tied to the toes: the heel comes up off them (js/missions-tour.js) */
 const splitSkis = (hex, tip) => SIDES.flatMap((s, i) => {
   const toe = LEG[i][3], x = 0.1 * s, y = -0.034;
@@ -503,9 +509,9 @@ export const OUTFITS = {
  * gear's. Attributes: position, normal, uv, skin; zone (cloth, hand, shoe, the gear's kind or 0),
  * gear (its colour, w: a sleeve; of a crowd's gear 0.3 the jacket's colour, 0.6 the accent); all but the first and the uv in bytes
  */
-function dressArrays(source, outfit, lofted, female, low = false) {
+function dressArrays(source, outfit, lofted, female, low = false, given = null) { // (given: { head, gear }, the gear alone)
   const src = source.attributes, n = src.position.count;
-  const head = { ...headOf(source, lofted), female, low }, gear = outfit.gear ? outfit.gear(head) : [];
+  const head = given?.head || { ...headOf(source, lofted), female, low }, gear = given?.gear || (outfit.gear ? outfit.gear(head) : []);
   const capped = gear.some((g) => g.bone === B.HEAD);
   let total = n, corners = source.index ? source.index.count : n;
   for (const g of gear) { total += g.geometry.attributes.position.count; corners += g.geometry.attributes.position.count; }
@@ -570,8 +576,8 @@ function dressArrays(source, outfit, lofted, female, low = false) {
   }
   return { total, corners, pos, nor, uvs, skin, zone, tint, index, gear, own: n, head };
 }
-function dressGeometry(source, outfit, lofted, female, low) {
-  const { total, pos, nor, uvs, skin, zone, tint, index, head } = dressArrays(source, outfit, lofted, female, low);
+function dressGeometry(source, outfit, lofted, female, low, given) {
+  const { total, pos, nor, uvs, skin, zone, tint, index, head } = dressArrays(source, outfit, lofted, female, low, given);
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   // (a byte a number where that is enough: a phone draws without an index, js/gpu-memory.js, 26 000 corners a figure)
@@ -823,17 +829,44 @@ export function firstSteps(rig, v, dt) {
   rig.stride += ((off ? 0.6 : 1) - rig.stride) * (1 - Math.exp(-dt / 0.12));
 }
 
-/** One of the cast */
+const NOTHING = { attributes: Object.fromEntries([['position', 3], ['normal', 3], ['uv', 2], ['skin', 4]].map(([k, n]) => [k, new THREE.BufferAttribute(new Float32Array(0), n)])), index: null };
+
+// (m from the camera to where a face lives; what goes on in the mouth of somebody who is just talking)
+const FACE_FAR = 16;
+const SMALL_TALK = ['Heute ist es wieder schön oben.', 'Ja, und morgen soll es schneien.', 'Hast du das gesehen?', 'Also ich nehme noch einen Kaffee.', 'Wir müssen dann langsam los.'];
+
+/** One of the cast. With the people of js/character/ (js/character/in-game.js) `body` is their figure and `gear` what they carry */
 class Figure extends Poser {
-  constructor(cast, slot, { model, outfit = 'own', seed = 0.3, tall = 1, female = false }) {
+  constructor(cast, slot, { model, outfit = 'own', seed = 0.3, tall = 1, female = false, me = false }) {
     super({ seed, scale: tall * (female ? 0.975 : 1), female });
     this.cast = cast; this.slot = slot; this.id = model; this.outfit = OUTFITS[outfit]; this.tall = tall;
+    this.wears = outfit; this.seed = seed; this.me = me; this.of = female; // (me: the player)
+    this.feeling = null; // (a mood of js/character/face.js by the mission, over what js/character/life.js makes of the pose)
+    this.body = this.gear = null; this.hands = null; // (hands: FullPose.expand()'s extra, js/character/skeleton.js)
     this.x = this.z = this.yaw = 0; this.speed = 0;
     this.shown = false;
     this.lookYaw = this.lookPitch = this.lookW = 0;
     this.warm = 3; // (drawn as a point for the first frames, so that its pipeline is made before it is seen)
     this.show = new THREE.Vector4(0, 0, 0, 0);
+    if (newFigures() && cast.group) {
+      this.waiting = true; // (for the library: js/stop-people.js)
+      if (people()) this.clothe(); else this.dress(buildPersonGeometry(1), cast.blank, true);
+      Promise.all([peopleReady(), loadPersonClips().catch(() => null)]).then(([, clips]) => {
+        this.waiting = false;
+        if (cast.gone) return;
+        if (!this.body) this.clothe();
+        this.clips = clips;
+        if (clips) this.rig.setClips(clips.idle(!!this.rig.female));
+      }).catch((e) => { console.warn('[mission-people] the figure before instead:', e); this.waiting = false; if (!cast.gone) this.before(model); });
+      return;
+    }
     this.dress(buildPersonGeometry(1), cast.blank, true);
+    this.before(model);
+  }
+
+  /** The figures before js/character/: `model` once it is there */
+  before(model) {
+    const { cast, tall } = this;
     if (model) {
       Promise.all([loadPersonModel(model), loadPersonClips().catch(() => null)]).then(([m, clips]) => {
         if (cast.gone) return;
@@ -846,18 +879,57 @@ class Figure extends Poser {
     }
   }
 
+  /** On a body of js/character/, in this.outfit (named this.wears) */
+  clothe() {
+    const { cast, outfit: o } = this;
+    if (!this.mesh) this.hang(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()));
+    if (this.gear) { this.gear.removeFromParent(); this.gear.geometry.dispose(); this.gear.material.dispose(); this.gear = null; }
+    const { figure, rest, head } = dressCast({ model: this.id, name: this.wears, outfit: o, seed: this.seed, tall: this.tall, female: this.of, me: this.me, print: cast.print(o.print), mesh: this.mesh, was: this.body });
+    this.body = figure; this.mesh.userData.who = this; // (for the tests)
+    this.rig.setBuild({ scale: figure.scale, female: figure.female });
+    if (rest.length) {
+      const gear = this.gear = new THREE.Mesh(dressGeometry(NOTHING, {}, false, figure.female, false, { head, gear: rest }), outfitMaterial(cast.pose, this.slot, cast.blank, cast.blank, {}));
+      gear.name = 'MissionGear'; gear.frustumCulled = false; gear.material.userData.show.value = this.show;
+      this.mesh.add(gear);
+      const { geometry, material } = gear;
+      this.mesh.geometry.addEventListener('dispose', () => { geometry.dispose(); material.dispose(); }); // (whoever puts the figure away)
+    }
+    this.warm = Math.max(this.warm, 3);
+  }
+
+  hang(mesh) {
+    this.mesh = mesh;
+    mesh.name = 'MissionPerson';
+    mesh.frustumCulled = false; // (its bones are in the world: the mesh stands at the origin)
+    mesh.castShadow = mesh.receiveShadow = true;
+    this.cast.group.add(mesh);
+  }
+
+  /** For Cast.flush(): the body posed as the rig is */
+  flesh(dt) {
+    const { mesh, gear, body } = this;
+    if (gear) { gear.castShadow = mesh.castShadow; gear.receiveShadow = mesh.receiveShadow; const lit = gear.material.userData.lit, to = mesh.material.userData.lit; if (lit && to) lit.value = to.value; }
+    if (this.shown) {
+      const a = this.rig.pose, off = Math.hypot(a[4] - life.eye[0], a[6] - life.eye[2]), face = body.face;
+      if (face && off < FACE_FAR) {
+        const [mood, k] = moodOf(this.rig, { me: this.me, feeling: this.feeling, seed: this.seed }); face.feel(mood, k);
+        // (whoever says the line on the screen; those who talk among themselves: some words)
+        const line = life.line, mine = line && line.speaker === this;
+        if (mine) { if (this.said !== line.n) { this.said = line.n; face.say(line.text); } } else if (this.said) { this.said = 0; face.say(null); } else if (this.moodNow === 'talk' && !face.speaking) face.say(SMALL_TALK[Math.floor(Math.random() * SMALL_TALK.length)]);
+        const to = this.me ? line?.speaker?.body?.eyes() : life.me;
+        body.watch(to && Math.hypot(to[0] - a[4], to[2] - a[6]) < 7 ? to : null);
+      }
+      body.pose(this.rig, this.hands || (this.rig.held && handsOf(this.rig)) || (this.show.y ? FISTS : null), off < FACE_FAR ? dt : -1);
+      if (this.me) life.me = body.eyes();
+    } else { body.bones.value.array.fill(0); body.bones.value.needsUpdate = true; }
+  }
+
   dress(geometry, map, lofted, female = false) {
+    if (this.body) { this.clothe(); return; }
     const { cast } = this, o = this.outfit;
     const geo = dressGeometry(geometry, o, lofted, female), mat = outfitMaterial(cast.pose, this.slot, map, cast.print(o.print), o);
     mat.userData.show.value = this.show;
-    if (!this.mesh) {
-      this.mesh = new THREE.Mesh(geo, mat);
-      this.mesh.name = 'MissionPerson';
-      this.mesh.frustumCulled = false; // (its bones are in the world: the mesh stands at the origin)
-      this.mesh.castShadow = this.mesh.receiveShadow = true;
-      cast.group.add(this.mesh);
-      return;
-    }
+    if (!this.mesh) { this.hang(new THREE.Mesh(geo, mat)); return; }
     this.mesh.geometry.dispose(); this.mesh.material.dispose();
     this.mesh.geometry = geo; this.mesh.material = mat;
   }
@@ -933,6 +1005,7 @@ class Figure extends Poser {
 export class Cast {
   constructor(run, max) {
     this.group = run.group;
+    this.passersBy = false; // (true: they are about anyway, a mission's lines are not theirs)
     this.pose = poseBuffer(max * STRIDE);
     this.people = [];
     this.prints = new Map();
@@ -951,10 +1024,13 @@ export class Cast {
   add(o) { const f = new Figure(this, this.people.length, o); this.people.push(f); return f; }
 
   flush() {
-    const array = this.pose.value.array;
+    speakerOf(this.people, { named: this.passersBy });
+    const array = this.pose.value.array, now = performance.now(), dt = Math.min(0.1, (now - (this.last ?? now)) / 1000);
+    this.last = now;
     let any = false;
     for (const f of this.people) {
       f.mesh.visible = f.shown || f.warm > 0;
+      if (f.body && f.mesh.visible) f.flesh(dt);
       if (f.warm > 0) f.warm--;
       if (!f.shown) { if (f.warm > 0) array.fill(0, f.slot * STRIDE * 4, (f.slot + 1) * STRIDE * 4); continue; }
       array.set(f.rig.pose, f.slot * STRIDE * 4);
@@ -969,7 +1045,8 @@ export class Cast {
 
 /**
  * Many in one outfit, each in their own colours: one instanced draw. `model`: a converted figure (js/person-models.js),
- * null the lofted body. begin(), add() each, end() once a frame. The caller disposes nothing: it lives as long as the game.
+ * null the lofted body; with the new people (js/character/baked.js) one of theirs of the same sex and size, in the wardrobe's
+ * clothes. begin(), add() each, end() once a frame. The caller disposes nothing: it lives as long as the game.
  */
 export class DressedCrowd {
   constructor(group, max, { model = null, outfit, print = false }) {
@@ -978,7 +1055,14 @@ export class DressedCrowd {
     this.max = max; this.count = 0;
     this.pose = poseBuffer(max * CROWD_STRIDE);
     this.scale = model?.scale || 1; this.female = !!model?.female;
-    this.mesh = new THREE.Mesh(dressGeometry(model ? model.geometry : buildPersonGeometry(1), o, !model, this.female), outfitMaterial(this.pose, 0, model ? model.map : blank, print && o.print ? printTexture(o.print) : blank, o, true));
+    const picture = print && o.print ? printTexture(o.print) : null, lib = bodies();
+    const anew = (l) => { const body = crowdBody(l, outfit, o, { female: this.female }); return [body.geometry, crowdMaterial(l, body, o, this.pose, CROWD_STRIDE, picture)]; };
+    this.mesh = new THREE.Mesh(...(lib ? anew(lib) : [dressGeometry(model ? model.geometry : buildPersonGeometry(1), o, !model, this.female), outfitMaterial(this.pose, 0, model ? model.map : blank, picture || blank, o, true)]));
+    if (!lib) whenPeople(() => {
+      const was = this.mesh, [geometry, material] = anew(bodies());
+      material.userData.lit.value = was.material.userData.lit.value;
+      was.geometry.dispose(); was.material.dispose(); was.geometry = geometry; was.material = material;
+    });
     this.mesh.name = `Dressed ${outfit}s`;
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -1015,11 +1099,14 @@ export class DressedCrowd {
  * whose figures do not move by themselves (js/winter-sports.js). `kinds`: which of the gear that comes and goes is on:
  * 'skis', 'poles', 'board'. Returns the corners (no index) { count, position, normal, role: one a corner, side: of a
  * pole +1 left, -1 right, along: 0 at the hand, 1 at its tip }; the roles: 0 the jacket, 1 the trousers, 2 the accent,
- * 3 skin, 4 dark, 5 metal, 6 the goggles' lens
+ * 3 skin, 4 dark, 5 metal, 6 the goggles' lens. With the new people (js/character/baked.js) the body is one of theirs, a
+ * `woman`'s or a man's, `far`: the coarsest of them; whoever builds before they are there asks whenPeople() to build again
  */
-export function bakeFigure(outfit, pose, { yaw = 0, kinds = [], detail = 1, low = false } = {}) {
-  const o = OUTFITS[outfit], d = dressArrays(buildPersonGeometry(detail), o, true, false, low), poser = new Poser(), rig = poser.rig;
+export function bakeFigure(outfit, pose, { yaw = 0, kinds = [], detail = 1, low = false, woman = false, far = false, lib = bodies() } = {}) {
+  const o = OUTFITS[outfit], poser = new Poser({ female: !!lib && woman }), rig = poser.rig;
   poser.strike(pose, 0, 0, 0, new THREE.Quaternion().setFromAxisAngle(UP, yaw));
+  const body = lib ? frozenBody(lib, outfit, o, rig.pose, { female: woman, low, level: far ? 3 : 2, board: kinds.includes('board') }) : null;
+  const d = body ? dressArrays(NOTHING, {}, false, woman, low, { head: body.head, gear: body.rest }) : dressArrays(buildPersonGeometry(detail), o, true, false, low);
   const on = new Set([0, ALWAYS]);
   if (kinds.includes('skis')) on.add(SKIS);
   if (kinds.includes('poles')) on.add(POLES);
@@ -1040,6 +1127,7 @@ export function bakeFigure(outfit, pose, { yaw = 0, kinds = [], detail = 1, low 
     v += m;
   }
   const out = { position: [], normal: [], role: [], side: [], along: [], count: 0 }, a = rig.pose;
+  if (body) Object.assign(out, { position: body.position, normal: body.normal, role: body.role, side: body.role.map(() => 0), along: body.role.map(() => 0), count: body.count });
   const at = (q, b) => q.set(a[b * 8], a[b * 8 + 1], a[b * 8 + 2], a[b * 8 + 3]), off = (t, b) => t.set(a[b * 8 + 4], a[b * 8 + 5], a[b * 8 + 6]);
   for (let c = 0; c < d.corners; c += 3) {
     const tri = [d.index[c], d.index[c + 1], d.index[c + 2]];
@@ -1130,4 +1218,4 @@ export const turnTowards = (a, b, most) => wrap(a + Math.max(-most, Math.min(mos
 /** Fewer different figures on a phone: each is a texture of its own */
 export const fewer = () => !!QUALITY.mobile;
 // (what js/stop-people.js makes its travellers' clothes and its people of)
-export { ACCENT, Figure, JACKET, B as BONES, part, boxOf, rod, rings, shell, neckRing, beanie, skiBoots, pack };
+export { ACCENT, Figure, JACKET, B as BONES, part, boxOf, rod, rings, shell, neckRing, beanie, skiBoots, pack, tagged };

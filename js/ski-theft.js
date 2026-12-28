@@ -31,6 +31,7 @@ import { dockPanel, hudSay } from './hud-kit.js';
 import { createXcSkier } from './missions-data-sport.js';
 import { edgeSound, MissionAudio, snowPuff, snowSpray } from './missions-fx.js';
 import { particles } from './missions-kit.js';
+import { holding } from './character/hands.js';
 
 /** The snow one rides on: the terrain or a bridge, and what is built up in the snow parks (js/snow-park-data.js) */
 const snowHeight = (x, z, y) => surfaceHeight(x, z, y) + parkSnow(x, z);
@@ -38,7 +39,7 @@ const snowHeight = (x, z, y) => surfaceHeight(x, z, y) + parkSnow(x, z);
 /** The same as it is drawn, the prepared snow, the cleared streets and all: what the skis lie on to the eye */
 const SEAT = 0.012; // m: (the ribbons of the runs are drawn a little towards the camera)
 const liftAt = (x, z, y) => snowOver(x, z, surfaceHeight(x, z, y)) || drawnLift(x, z);
-const drawnSnow = (x, z, y) => snowHeight(x, z, y) + liftAt(x, z, y) + SEAT;
+export const drawnSnow = (x, z, y) => snowHeight(x, z, y) + liftAt(x, z, y) + SEAT;
 
 export const REACH = 3.2; // m: near enough to take them
 export const STOP_REACH = 20; // m: a skier coming this way hears the shout
@@ -125,8 +126,8 @@ export function plank(length, width, thick, tip, tail, back = 0.5) {
   return flat;
 }
 
-/** The gear as meshes placed one by one: { group, feet: [the skis, or the board], poles: [2] | [] } */
-function buildGear(kind, style, colour) {
+/** The gear as meshes placed one by one: { group, feet: [the skis, or the board], poles: [2] | [] } (js/missions-snow.js has it too) */
+export function buildGear(kind, style, colour) {
   const group = new THREE.Group();
   group.name = `Taken ${kind}`;
   const paint = new THREE.MeshStandardNodeMaterial({ color: colour, roughness: 0.4, side: THREE.DoubleSide });
@@ -157,7 +158,7 @@ function buildGear(kind, style, colour) {
   }
   return { kind, style, colour, group, feet, poles, length: style === 'classic' ? 1.45 : kind === 'xc' ? 1.58 : 1.18 };
 }
-function disposeGear(g) {
+export function disposeGear(g) {
   g.group.removeFromParent();
   const done = new Set();
   g.group.traverse((o) => { for (const d of [o.geometry, o.material]) if (d && !done.has(d)) { done.add(d); d.dispose(); } });
@@ -169,19 +170,19 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _qf = new THREE.Qua
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrapPi = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 /** Down to the edge with one hand, the other out for the balance */
-const GRAB = {
+export const GRAB = {
   board: { hip: [0, 0.52, -0.2], hipR: [0.75, 0.2, 0], spine: [0.45, 0.1, 0], head: [-0.7, 0.5, 0], hands: [[0.62, 0.95, -0.12], [0, 0.17, 0.19]] },
   ski: { hip: [0, 0.5, -0.24], hipR: [0.8, 0, 0], spine: [0.45, -0.15, 0], head: [-0.95, 0, 0], hands: [[0.25, 0.2, -0.04], [-0.66, 0.95, 0.1]] }
 };
 const grabbing = (shape, to, k) => (k > 0.02 ? between(shape, { ...shape, ...to }, k) : shape);
 const num = (v) => (v === true ? 1 : Number(v) || 0);
 
-function setMatrix(mesh, position, quaternion, scale = _one) {
+export function setMatrix(mesh, position, quaternion, scale = _one) {
   mesh.matrix.compose(position, quaternion, scale);
   mesh.matrixWorldNeedsUpdate = true;
 }
 /** A pole from the hand at `hand` along `dir` (unit, world) */
-function setPole(mesh, hand, dir, length) {
+export function setPole(mesh, hand, dir, length) {
   setMatrix(mesh, _v.copy(hand).addScaledVector(dir, -0.06), _qp.setFromUnitVectors(DOWN, dir), _d.set(1, length, 1));
 }
 
@@ -247,7 +248,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     r.driver = (dt) => (xc ? driveXc(r, dt) : drive(r, dt));
     r.pose = (dt, who) => (xc ? poseXc(r, dt, who) : pose(r, dt, who));
     cm.personDriver = r.driver;
-    cm.personPoser = r.pose;
+    cm.personPoser = r.gear.kind === 'board' ? r.pose : holding(r.pose);
     // (js/gta.js: no vehicles, no doors meanwhile, F takes them off; js/paraglide-free.js: no wing)
     cm.snowGear = {
       kind: gear.kind,
@@ -292,7 +293,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     r.lastX = p.x; r.lastZ = p.z;
     e.speed = 0; e.verticalVel = 0;
     cm.personDriver = r.driver;
-    cm.personPoser = r.pose;
+    cm.personPoser = r.gear.kind === 'board' ? r.pose : holding(r.pose);
     actions?.notify();
   }
   /** The gear while the figure rides a lift: 'lap' on the feet, the poles over the knees; 'stand' on the feet, waiting; 'tow' too, behind a
@@ -605,10 +606,17 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
   // --- Every frame (js/main.js, after the controllers) ---------------------------------------------------------------------------
   // The helmet, on skis and a snowboard (whoever wears a cap of their own keeps it, js/player-figure.js FIGURES): it goes
   // where the head's bone is, whoever posed it (here, js/lift-figure.js)
-  let helmet = null;
+  let helmet = null, fitted = false; // (fitted: the player's figure wears the gear's boots, js/character/in-game.js)
   const hairOut = () => { if (helmet && helmet.on.geometry === helmet.body) helmet.on.geometry = helmet.was; };
   function wearHelmet(on) {
     const e = person(), crowd = e.crowd, body = crowd?.meshes?.[0];
+    if (crowd?.character) { // (js/character/in-game.js: the helmet and the boots are the figure's own)
+      const kind = ride?.gear.kind;
+      if (helmet) { helmet.mesh.removeFromParent(); helmet.mesh.geometry.dispose(); helmet.mesh.material.dispose(); helmet.body.dispose(); helmet = null; } // (put on before the new people came)
+      fitted = !!kind;
+      crowd.wear(on ? 'skiHelmet' : null, kind ? { ski: 'skiBoots', board: 'snowboardBoots', xc: 'nordicBoots' }[kind] : null);
+      return;
+    }
     if (on && helmet?.crowd !== crowd && body) {
       if (helmet) { hairOut(); helmet.mesh.removeFromParent(); helmet.mesh.geometry.dispose(); helmet.body.dispose(); }
       const worn = skiHelmetGeometry(body.geometry, !crowd.model);
@@ -631,7 +639,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
   let check = 0;
   function update(dt, camera) {
     const r = ride;
-    if (r || helmet) wearHelmet(!!r && !r.xc);
+    if (r || helmet || fitted) wearHelmet(!!r && !r.xc);
     if (r) {
       r.workParticles?.update(dt, camera);
       r.gear.group.updateMatrixWorld(true); // (the scene's matrices are not kept by themselves)

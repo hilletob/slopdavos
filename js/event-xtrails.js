@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { craftBeerStand } from './event-craft-beer.js';
 import { EventSet, PAINT, barTable, barriers, beerTable, flag, pagoda, screen, seeded, standing, tent, truss } from './event-kit.js';
 import { linePoint, makeLine } from './missions-data-sport.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { PersonRig } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
 import { KIT } from './bike-riders.js';
 import { trodHeight } from './terrain.js';
 import { KRAFTWERK_BOARD, KRAFTWERK_FLAG, NETNODE_BOARD, NETNODE_FLAG, withSponsors } from './sponsor-boards.js';
@@ -61,7 +62,7 @@ const SHIRTS = [0xe4362f, 0x2f7fd6, 0xf2c21c, 0x35a35a, 0xf0f1ee, 0xf07a22, 0x23
 /** The field: everybody at his own pace round the course, drawn while the camera is near, giving way to the player */
 function runners(set) {
   const n = QUALITY.mobile ? 220 : 420, most = QUALITY.mobile ? 16 : 40, far = QUALITY.mobile ? 95 : 170, rand = seeded(77);
-  const crowd = new PersonCrowd(most, { farDistance: 34, dress: { riders: true, team: SHIRTS } }), group = new THREE.Group(), p = {};
+  const crowd = peopleCrowd(most, { role: 'runners', tint: (r) => [SHIRTS[r.kit - KIT.RACE - 1], -1, SHIRTS[r.kit - KIT.RACE - 1], -1], farDistance: 34, dress: { riders: true, team: SHIRTS } }), group = new THREE.Group(), p = {};
   for (const m of crowd.meshes) group.add(m);
   group.name = 'Runners'; set.group.add(group);
   const list = Array.from({ length: n }, (_, i) => {
@@ -107,7 +108,7 @@ function runners(set) {
     crowd.end();
   };
   set.updates.push(step);
-  set.disposals.push(() => { for (const m of crowd.meshes) m.material.dispose(); });
+  set.disposals.push(() => crowd.dispose());
 }
 
 // --- What is drawn ---------------------------------------------------------------------------------------------------------------

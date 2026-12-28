@@ -187,7 +187,7 @@ const pischahorn = {
   setup(run) {
     const cm = run.hooks.controllerManager, person = cm.entities.person;
     const cast = new Cast(run, 2), model = playerModel(), female = model[0] === 'f';
-    const me = cast.add({ model, outfit: 'skitourer', seed: 0.31, female }), mate = cast.add({ model: model === 'f04' ? 'f01' : 'f04', outfit: 'skitourerF', seed: 0.66, female: true });
+    const me = cast.add({ model, me: true, outfit: 'skitourer', seed: 0.31, female }), mate = cast.add({ model: model === 'f04' ? 'f01' : 'f04', outfit: 'skitourerF', seed: 0.66, female: true });
     for (const f of [me, mate]) f.wear({ pack: true, poles: false });
     const s = run.tour = {
       cast, me, mate, person, poles: new PoleSet(run, 2), skis: [buildSkis(run, 0x1c2a44, 0xf2a21a), buildSkis(run, 0xf4f5f3, 0x18a2a6)], gaits: [createSkinGait(), createSkinGait()],

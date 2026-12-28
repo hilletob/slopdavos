@@ -59,7 +59,7 @@ export class Counter {
     this.ground = () => this.o.y;
     const few = fewer(), light = gameClock.season === 'summer' ? { fan: 'townBlue', greenJacket: 'townSand' } : {}; // (no scarves and caps in summer)
     const thin = (o) => ({ ...o, outfit: light[o.outfit] || o.outfit, model: few ? (o.female ? 'f04' : 'm02') : o.model });
-    this.body = this.cast.add({ model: chosenFigure(), outfit, seed: 0.3 });
+    this.body = this.cast.add({ model: chosenFigure(), me: true, outfit, seed: 0.3 });
     this.body.place(this.o.x + me.x, this.o.z + me.z, Math.PI, this.ground);
     this.pool = Array.from({ length: n }, (_, i) => ({ i, f: this.cast.add(thin(FOLK[i % FOLK.length])), q: null, off: 0 }));
     for (const f of this.cast.people) f.mesh.castShadow = false;

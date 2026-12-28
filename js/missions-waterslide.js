@@ -9,6 +9,7 @@ import { blip } from './missions-local.js';
 import { live, rescueHud, styleOnce } from './missions-blaulicht.js';
 import { chime, num, tone, whistle } from './police-kit.js';
 import { msg } from './messages.js';
+import { chosenFigure } from './player-figure.js';
 import { hudPanel, setText } from './hud-kit.js';
 import { COSTUMES, CONTEST, DEVICES, LANE, RIDE, act, doing, enough, laneAt, laneY, pick, rideOver, ridersLeft } from './missions-data-waterslide.js';
 
@@ -48,8 +49,9 @@ const basin = {
     const geos = Object.fromEntries(DEVICES.map((d) => [d.id, deviceGeometry(d.id)])), mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.4 });
     w.cast = new Cast(run, 8);
     // (the player in each costume, so that a change shows at once; the rivals in theirs)
-    const make = (dress, model, seed, female) => ({ f: w.cast.add({ model, outfit: dress, seed, female }), dev: Object.fromEntries(DEVICES.map((d) => { const m = new THREE.Mesh(geos[d.id], mat); m.castShadow = true; m.visible = false; run.group.add(m); return [d.id, m]; })), spray: { acc: 0 }, sink: 0 });
-    w.me = DRESS.map((d, i) => make(d, 'm02', 0.31 + i * 0.01, false));
+    const mine = chosenFigure();
+    const make = (dress, model, seed, female, me = false) => ({ f: w.cast.add({ model, outfit: dress, seed, female, me }), dev: Object.fromEntries(DEVICES.map((d) => { const m = new THREE.Mesh(geos[d.id], mat); m.castShadow = true; m.visible = false; run.group.add(m); return [d.id, m]; })), spray: { acc: 0 }, sink: 0 });
+    w.me = DRESS.map((d, i) => make(d, mine, 0.31 + i * 0.01, mine[0] === 'f', true));
     w.rivals = [0, 1, 2, 3, 4].map((i) => make(DRESS[[0, 0, 1, 0, 2][i]], MODELS[i], 0.12 + i * 0.17, i === 1 || i === 3));
     run.cleanups.push(() => { for (const g of Object.values(geos)) g.dispose(); mat.dispose(); });
     w.line = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, LANE.half * 2), new THREE.MeshBasicNodeMaterial({ color: '#e0261d' })); run.group.add(w.line);

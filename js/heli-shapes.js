@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { QUALITY } from './quality.js';
+import { POSES, bakeFigure } from './mission-people.js';
+import { bodies } from './character/baked.js';
 
 // js/heli-shapes.js
 // The helicopters of the WEF's week, as coloured pieces round their own origin (on the ground, the nose along +z): the
@@ -129,6 +131,24 @@ export function heliParts(kind, { hull: paint = 0x4b5239, belly = paint, stripe 
 }
 
 /** What one sees from near by */
+const PILOT = { head: [0, 1.17, -0.06] };
+let flying = null;
+/** Whoever sits at the stick, the floor at 0 and the seat round z = 0, by colour: the scalp and the brow are under the helmet */
+function pilot() {
+  if (flying) return flying;
+  const pose = { ...POSES.stand, hip: [0, 0.5, -0.1], hipR: [-0.1, 0, 0], spine: [0.08, 0, 0], head: [0.04, 0, 0], hands: [[0.05, 0.52, 0.32], [-0.06, 0.55, 0.32]], elbows: [[0.8, -0.6, -0.3], [-0.8, -0.6, -0.3]], feet: [[0.13, 0.1, 0.42], [-0.13, 0.1, 0.42]], feetR: [[-0.15, 0.1, 0], [-0.15, -0.1, 0]], knees: [[0.2, 1, 0.5], [-0.2, 1, 0.5]] };
+  const f = bakeFigure('own', pose, { low: true }), by = new Map(), hex = [SUIT, SUIT, HELMET, 0xd3a184, 0x1a1c20, 0x9a9da3, 0x15181c];
+  let top = 0; for (let i = 0; i < f.count; i++) if (f.role[i] === 3 || f.role[i] === 4) top = Math.max(top, f.position[i * 3 + 1]);
+  let z = 0, n = 0; for (let i = 0; i < f.count; i++) if (f.position[i * 3 + 1] > top - 0.18) { z += f.position[i * 3 + 2]; n++; }
+  PILOT.head = [0, top - 0.115, z / n];
+  for (let i = 0; i < f.count; i += 3) {
+    const c = hex[f.role[i]], y = Math.min(f.position[i * 3 + 1], f.position[i * 3 + 4], f.position[i * 3 + 7]);
+    if (y > PILOT.head[1] + 0.03) continue;
+    if (!by.has(c)) by.set(c, [[], []]);
+    by.get(c)[0].push(...f.position.slice(i * 3, i * 3 + 9)); by.get(c)[1].push(...f.normal.slice(i * 3, i * 3 + 9));
+  }
+  return flying = [...by].map(([c, [pos, nor]]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return [c, g]; });
+}
 function small({ T, H, E, add, both, split, paint, belly, z1, w, gearZ, crew }) {
   const line = 0.022, seam = (z, t0, t1) => add(H.patch(z - line / 2, z + line / 2, t0, t1, { off: 0.007, n: 1, m: 8 }), DARK), rail = (a, b, t, hex = DARK, thick = 0.016) => add(H.patch(a, b, t - thick, t + thick, { off: 0.008, n: 10, m: 1 }), hex);
   // the frames round the panes: a dark rubber
@@ -153,6 +173,13 @@ function small({ T, H, E, add, both, split, paint, belly, z1, w, gearZ, crew }) 
     add(box(0.46, 0.12, 0.46, x, y + 0.34, zs), SEAT); add(box(0.46, 0.66, 0.1, x, y + 0.7, zs - 0.26, { rx: -0.14 }), SEAT); add(box(0.24, 0.18, 0.09, x, y + 1.1, zs - 0.34), SEAT);
     add(rod([x, y + 0.02, zs + 0.42], [x, y + 0.5, zs + 0.36], 0.018), DARK); // (the stick between the knees)
     if (!crew) return;
+    // (the harness over them, the helmet with its visor: as before; the body is one of js/character/)
+    if (bodies()) {
+      pilot().forEach(([hex, g]) => add(g.clone().translate(x, y - 0.01, zs), hex));
+      add(new THREE.SphereGeometry(0.145, 12, 9).scale(0.95, 0.95, 1.05).translate(x, y + PILOT.head[1] + 0.03, zs + PILOT.head[2] - 0.01), HELMET); add(box(0.2, 0.075, 0.05, x, y + PILOT.head[1] + 0.03, zs + PILOT.head[2] + 0.12), 0x15181c);
+      for (const a of [-0.075, 0.075]) add(box(0.035, 0.4, 0.012, x + a, y + 0.76, zs + 0.05, { rx: 0.05 }), BELT);
+      return;
+    }
     add(new THREE.CapsuleGeometry(0.17, 0.3, 4, 10).scale(1.15, 1, 0.8).translate(x, y + 0.72, zs - 0.1), SUIT);
     add(new THREE.SphereGeometry(0.145, 12, 9).translate(x, y + 1.17, zs - 0.06), HELMET); add(box(0.2, 0.08, 0.05, x, y + 1.18, zs + 0.075), 0x15181c);
     both((a) => { add(rod([x + a * 0.2, y + 0.88, zs - 0.08], [x + a * 0.23, y + 0.56, zs + 0.1], 0.055), SUIT); add(rod([x + a * 0.23, y + 0.56, zs + 0.1], [x + a * 0.05, y + 0.5, zs + 0.34], 0.045), SUIT); add(rod([x + a * 0.1, y + 0.44, zs], [x + a * 0.13, y + 0.42, zs + 0.42], 0.08), SUIT); });

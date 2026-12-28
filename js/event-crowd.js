@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, float, normalLocal, positionGeometry, positionLocal, select, sin, time, vec3 } from 'three/tsl';
 import { ACCENT, BONES, JACKET, OUTFITS, POSES, bakeFigure, between, boxOf, neckRing, beanie, pack, part, rod } from './mission-people.js';
+import { bodies, swapGeometry, whenPeople } from './character/baked.js';
 import { nightGlow } from './building-kit.js';
 import { QUALITY } from './quality.js';
 
@@ -57,10 +58,19 @@ function crowdMaterial() {
 }
 
 const shapes = new Map();
+// (men and women among them without a draw more: some poses of a kind of clothing are hers; the police and the like: men, js/event-people.js MEN)
+const HERS = new Set(['evWinter|drink', 'evWinter|cheer', 'evCoat|stand', 'evCoat|phone', 'evBadge|drink', 'evBadge|clap', 'evBadgePack|stand', 'evSummer|stand', 'evSummer|bench', 'evSummer|clap', 'fan|wave', 'fan|clap', 'fanScarf|stand', 'fanScarf|cheer']);
 function shapeOf(outfit, pose) {
-  const key = `${outfit}|${pose}`;
-  if (!shapes.has(key)) shapes.set(key, bakeFigure(outfit, CROWD_POSES[pose], { detail: 0, low: true }));
+  const key = `${outfit}|${pose}${bodies() ? '' : '|before'}`;
+  if (!shapes.has(key)) shapes.set(key, bakeFigure(outfit, CROWD_POSES[pose], { detail: 0, low: true, woman: HERS.has(`${outfit}|${pose}`) }));
   return shapes.get(key);
+}
+function geometryOf(outfit, pose) {
+  const f = shapeOf(outfit, pose), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(f.position, 3));
+  g.setAttribute('normal', new THREE.Int8BufferAttribute(f.normal.map((v) => Math.round(v * 127)), 3, true));
+  g.setAttribute('aRole', new THREE.Float32BufferAttribute(f.role, 1));
+  return g;
 }
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), s = new THREE.Vector3();
@@ -87,10 +97,7 @@ export function crowdMeshes(people, name = 'Crowd') {
   }
   const out = [];
   for (const [k, list] of groups) {
-    const [outfit, pose] = k.split('|'), f = shapeOf(outfit, pose), g = new THREE.BufferGeometry(), n = list.length;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(f.position, 3));
-    g.setAttribute('normal', new THREE.Int8BufferAttribute(f.normal.map((v) => Math.round(v * 127)), 3, true));
-    g.setAttribute('aRole', new THREE.Float32BufferAttribute(f.role, 1));
+    const [outfit, pose] = k.split('|'), g = geometryOf(outfit, pose), n = list.length;
     const look = new Float32Array(n * 4), move = new Float32Array(n * 4);
     const mesh = new THREE.InstancedMesh(g, crowdMaterial(), n);
     list.forEach((p, i) => {
@@ -105,6 +112,7 @@ export function crowdMeshes(people, name = 'Crowd') {
     mesh.castShadow = !QUALITY.mobile;
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
+    whenPeople(() => { if (mesh.parent) swapGeometry(mesh, geometryOf(outfit, pose)); });
     out.push(mesh);
   }
   return out;

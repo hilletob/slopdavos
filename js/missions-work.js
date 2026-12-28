@@ -10,10 +10,15 @@ import {
   LOADER, TIP_SPOT, createLoaderRoute, createLoaderGrid, createLoaderTruck, stepLoaderTruck, stepChute, shedInBend, tipPose, stepTip, blowerHitsTruck, depositHeap, inRingXZ
 } from './missions-data-work.js';
 import { VEHICLES, holdButton, bindHold, holdKey, holding, createToast, particles, lump, GridMesh } from './missions-kit.js';
-import { workSeat } from './cockpit-specs.js';
+import { TIPPER_COCKPIT, TIPPER_SHELL, upright, workSeat } from './cockpit-specs.js';
+import { PlayerCrowd, newFigures, people, seenFromInside } from './character/in-game.js';
+import { atWheel } from './cockpit-body.js';
+import { peopleCrowd } from './character/street.js';
+import { chosenFigure } from './player-figure.js';
 import { CHUTE, buildSnowBlower } from './snow-blower-model.js';
 import { paintPlate, onPlateArms } from './plates.js';
 import { msg } from './messages.js';
+import { PLAYER, ROW, drivenBy, glaze } from './driver-glass.js';
 
 // js/missions-work.js
 // (hud-kit)
@@ -56,6 +61,7 @@ const workVehicle = {
     const cm = run.hooks.controllerManager, car = cm.entities.car;
     const v = run.vehicle = VEHICLES[run.def.vehicle]();
     run.group.add(v.group);
+    drivenBy(v.group, PLAYER); // (behind its panes)
     const saved = { visible: car.mesh.visible, drive: car.drive, dims: car.dims, chaseDistance: car.chaseDistance, chaseHeight: car.chaseHeight, label: car.label, pov: car.pov, cockpit: car.cockpit, povHide: car.povHide };
     // (the 'pov' camera, js/cameras.js and js/cockpit.js: the driver's seat in this model, with its cab's interior or a
     // small instrument where it has one, else a camera over its nose — js/cockpit-specs.js workSeat; the seat of the
@@ -83,9 +89,11 @@ const workVehicle = {
     }
     if (v.seat && !v.ownDriver) { // (ownDriver: the mission seats somebody itself, js/missions-mowing.js)
       // the driver on the open seat (the mower)
-      const crowd = new PersonCrowd(1, { farDistance: 1e9 });
+      const own = newFigures() && people() ? new PlayerCrowd(chosenFigure()) : null, crowd = own || new PersonCrowd(1, { farDistance: 1e9 });
       for (const m of crowd.meshes) run.group.add(m);
-      v.driver = { crowd, rig: new PersonRig({ seed: 0.2718, girth: 1.05, hair: 0.3 }) };
+      if (own) run.cleanups.push(() => own.dispose());
+      v.driver = { crowd, rig: own ? new PersonRig({ seed: 0.3, scale: own.model.scale, female: own.model.female }) : new PersonRig({ seed: 0.2718, girth: 1.05, hair: 0.3 }) };
+      if (own) v.seat = atWheel(v.driver.rig, v.seat);
     }
   },
   reset(run) {
@@ -112,9 +120,9 @@ const workVehicle = {
     v.pose?.(g, car, dt); // (a vehicle's own body motion over the physics: the quad of js/missions-rural.js)
     g.updateMatrixWorld(true);
     if (v.driver) {
-      v.driver.rig.ride(g, 0, v.seat);
+      v.driver.rig.ride(g, 0, upright(v.seat, car.cockpitShown, car.cockpit?.back));
       v.driver.crowd.begin();
-      if (!car.cockpitShown) v.driver.crowd.add(v.driver.rig, 0); // (not round the 'pov' camera's eye: js/cockpit.js)
+      if (seenFromInside(v.driver.crowd, !!car.cockpitShown)) v.driver.crowd.add(v.driver.rig, 0); // (no head round the 'pov' camera's eye: js/cockpit.js)
       v.driver.crowd.end();
     }
   }
@@ -329,7 +337,7 @@ const towerCrane = {
     plumb.renderOrder = 6;
     run.group.add(pad, plumb);
     // the crew, all sorts of hair (js/pedestrians.js rollHairstyle)
-    const crowd = new PersonCrowd(6, { farDistance: 1e9 });
+    const crowd = peopleCrowd(6, { role: 'crew', farDistance: 1e9 });
     for (const m of crowd.meshes) run.group.add(m);
     const spots = [[570, -1261, 1.4], [566, -1272, -0.8], [558, -1278, -2.2], [549, -1247, -1.2], [541, -1255, 1.6], [576, -1248, 0.5]];
     const crew = spots.map(([x, z, yaw], i) => {
@@ -626,6 +634,7 @@ export function buildTipperModel(opts = {}) {
     for (const name of ['wheel_front_left', 'wheel_front_right', 'wheel_back_axis1_left', 'wheel_back_axis1_right', 'wheel_back_axis2_left', 'wheel_back_axis2_right']) {
       wheels.push({ mesh: parts[name], r: TIPPER.wheelR * S, front: name.startsWith('wheel_front') });
     }
+    if (parts[TIPPER_SHELL[1]]) glaze(parts[TIPPER_SHELL[1]], g, { eye: TIPPER_COCKPIT.seat, row: ROW.arbeit, board: 0.62 }); // (whoever drives it, behind its panes)
     model.tilt(-bed.rotation.x);
     return parts;
   });

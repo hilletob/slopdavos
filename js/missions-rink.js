@@ -3,7 +3,8 @@ import { attribute, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceHeight } from './terrain.js';
 import { isWinter, onSeasonChange } from './season.js';
-import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
+import { PersonRig, rollHairstyle } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
 import { jumpHints, touchLabel } from './missions-ice.js';
 import { el } from './dom.js';
 import { hudPanel } from './hud-kit.js';
@@ -183,7 +184,7 @@ export function buildZamboniModel({ decal } = {}) {
     group: g, wheels, beacon,
     drive: { speed: 6.5, reverseSpeed: 2.2, acceleration: 2.2, powerSpeed: 0, rolling: 0.35, drag: 0, coast: 1.5, brake: 4.2, wheelbase: RES.axleF - RES.axleR, grip: 3.6, cornering: 3.6, rearSteer: RES.axleF }, // (steered at the rear axle, like the real machines: the tail swings out)
     dims: { halfW: 1.2, halfL: 2.3, top: 3.1, mass: 3400 }, chase: [9, 3.8], label: 'Ice resurfacer',
-    seat: { seat: new THREE.Vector3(0, 1.37, 0.92), bars: new THREE.Vector3(0, 1.92, 1.6), gripHalf: 0.17, bracket: new THREE.Vector3(0, 1.1, 1.75), crankLength: 0, pedalHalf: 0.16, lean: 0.05 }
+    seat: { seat: new THREE.Vector3(0, 1.37, 0.92), bars: new THREE.Vector3(0, 1.92, 1.6), wheel: { at: [0, 1.92, 1.6], rake: Math.PI / 2 - 0.6, radius: 0.19 }, gripHalf: 0.17, bracket: new THREE.Vector3(0, 1.1, 1.75), crankLength: 0, pedalHalf: 0.16, lean: 0.05 }
   };
 }
 VEHICLES.zamboni = () => buildZamboniModel();
@@ -334,7 +335,7 @@ const rinkIce = {
     run.group.add(ring);
     // a few skaters waiting on the bank with their skates over the shoulder
     const watchers = pondBankPoints(3.6, 5).filter((q) => q.z > -1440).slice(0, 5).map((q, i) => ({ ...q, y: Math.max(surfaceHeight(q.x, q.z), iceY), ph: i * 1.7 }));
-    const crowd = new PersonCrowd(watchers.length, { farDistance: 70, castShadow: false });
+    const crowd = peopleCrowd(watchers.length, { role: 'winter', farDistance: 70, castShadow: false });
     for (const m of crowd.meshes) run.group.add(m);
     watchers.forEach((w, i) => { const female = i % 2 === 1; w.rig = new PersonRig({ seed: (i * 0.37 + 0.2) % 1, female, girth: 0.95 + (i % 3) * 0.05, ...rollHairstyle(((i + 3) * 0.618) % 1, female) }); });
     run.work = { grid, mesh, iceY, hose, nozzle, ring, hydrantY: hy, crumbs: [], toast: createToast(run), g: {}, f: {}, jetAcc: 0, printT: 0, shareT: 0, crowd, watchers, saved: null };

@@ -176,7 +176,7 @@ export function createStopPeople({ group, groundAt, fit, guests = null, winter =
       clips ??= loadPersonClips().catch(() => null);
       clips.then((lib) => { f.clips = lib; });
     } else {
-      cast ??= new Cast({ group, cleanups: [] }, PEOPLE);
+      cast ??= Object.assign(new Cast({ group, cleanups: [] }, PEOPLE), { passersBy: true });
       const season = winter() ? 'winter' : 'summer';
       f = cast.add({ model: who.model, outfit: `stop${i}${season}`, seed: 0.13 + 0.17 * i, tall: who.tall, female: who.model[0] === 'f' });
       f.mesh.name = `SideIncome waiting ${i}`;
@@ -192,7 +192,9 @@ export function createStopPeople({ group, groundAt, fit, guests = null, winter =
     const season = winter() ? 'winter' : 'summer', { f } = p, who = TRAVELLERS[p.i];
     if (crowd || f.season === season) return;
     f.season = season;
-    f.outfit = OUTFITS[`stop${p.i}${season}`];
+    f.wears = `stop${p.i}${season}`; f.outfit = OUTFITS[f.wears];
+    if (f.body) { f.dress(); return; }
+    if (f.waiting) return; // (they put it on with their body, js/mission-people.js clothe())
     loadPersonModel(who.model).then((m) => { if (f.season === season) f.dress(m.geometry, m.map, false, m.female); }).catch(() => {});
   }
   /** Who is there at `key` (a stop's name, a hail): the colours of their clothes, what they have with them */

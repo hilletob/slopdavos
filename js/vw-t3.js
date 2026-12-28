@@ -8,6 +8,8 @@ import { QUALITY } from './quality.js';
 import { winter } from './season.js';
 import { cov, line, rect, path } from './vehicle-kit.js';
 import { T3, T3_LOOKS, PART, GROOVE, t3Body, t3Far, t3Wheel, t3Panes } from './vw-t3-body.js';
+import { T3_COCKPIT } from './cockpit-specs.js';
+import { behindGlass, byPaint, driverSeen } from './driver-glass.js';
 
 // js/vw-t3.js
 // The VW T3 (Transporter / Caravelle bus, 1979-92), the shape of js/vw-t3-body.js: a few of them drive in the street
@@ -248,11 +250,12 @@ function createVwT3Material() {
   c = mix(c, color(0x0c0d0f).mul(bars5.mul(2.2).add(0.7)), low);
   // the windows: rubber, the bright frames, painted panes with the seats' outlines where there is nothing behind them
   const seat = (at, foot) => cov(rect(z.sub(at), y.sub(foot), 0.055, 0.1, 0.03)), silhouettes = max(max(seat(0.8, 1.45), max(seat(-0.66, 1.43), seat(-1.43, 1.43))).mul(is.SIDE), cov(rect(ax.sub(0.42), y.sub(1.46), 0.13, 0.12, 0.05)).mul(is.FRONT));
-  const driver = max(cov(length(vec2(z.sub(1.09), y.sub(1.5).mul(0.8))).sub(0.085)).max(cov(rect(z.sub(1.05), y.sub(1.3), 0.13, 0.1, 0.05))).mul(is.SIDE), cov(length(vec2(x.sub(0.42), y.sub(1.5).mul(0.8))).sub(0.085)).max(cov(rect(x.sub(0.42), y.sub(1.33), 0.2, 0.06, 0.05))).mul(is.FRONT)).mul(lampsOn);
+  // (who drives: behind painted panes and, in the vans near by, on a box round the seat, which is cut out along them)
+  const driver = driverSeen({ at: p, eye: T3_COCKPIT.seat, row: byPaint(paint.add(0.11)) }).toVar();
   const drapes = max(cov(rect(abs(z.add(0.01)).sub(0.44), y.sub(1.52), 0.09, 0.3, 0.01)), cov(rect(abs(z.add(1.2)).sub(0.38), y.sub(1.52), 0.1, 0.3, 0.01))).mul(is.SIDE).max(cov(ax.sub(0.56).negate()).mul(is.BACK)).mul(camper);
   let painting = mix(color(0x0b1015), color(0x263440), smoothstep(1.25, 1.8, y));
   painting = mix(painting, color(0x050607), silhouettes.mul(0.8));
-  painting = mix(painting, color(0x2a211b), driver.mul(0.75));
+  painting = behindGlass(painting, driver, lampsOn);
   painting = mix(painting, color(0x8c805f), drapes.mul(0.7));
   c = mix(c, color(0x101214), seal);
   c = mix(c, painting, glass);
@@ -270,6 +273,7 @@ function createVwT3Material() {
   c = mix(c, color(0xc8691a), amberTail);
   c = mix(c, color(0xb9c0c3), whiteTail);
   c = mix(c, plateColour, plates);
+  c = mix(c, driver.rgb.div(max(driver.a, 0.01)).mul(0.8), is.GUY);
   // (what is inside, under its roof: the street lamps would light it as if there were none)
   c = mix(c, c.mul(mix(float(1), float(0.22), smoothstep(0.6, 1.15, cityUniforms.uInteriorGlow))), max(max(is.INSIDE, is.LINING), max(is.GUY, is.CURTAIN)));
   c = mix(c, mix(upper, color(0xe9e7dc), 0.5).mul(off(cov(y.sub(1.849)).mul(0.85))), is.POPTOP);
@@ -303,7 +307,7 @@ function createVwT3Material() {
   mat.name = 'VW T3';
   mat.positionNode = positionLocal.mul(gone.min(1).oneMinus());
   const open = max(lining, max(is.FRONT, max(is.SIDE, is.BACK)).mul(step(0.5, raw.x)));
-  mat.colorNode = QUALITY.mobile ? c : Fn(() => { Discard(glass.mul(open).greaterThan(0.5)); return c; })();
+  mat.colorNode = QUALITY.mobile ? c : Fn(() => { Discard(max(glass.mul(open), is.GUY.mul(step(driver.a, 0.4))).greaterThan(0.5)); return c; })();
   mat.roughnessNode = rough;
   mat.metalnessNode = metal;
   // (it is dim in there, and in the seams)

@@ -6,7 +6,7 @@ import { groundHeight } from './terrain.js';
 import { winter, isWinter } from './season.js';
 import { QUALITY, LIVE } from './quality.js';
 import { DressedCrowd, POSES, Poser, bakeFigure, between } from './mission-people.js';
-import { loadPersonModel } from './person-models.js';
+import { bodies, coarse, crowdModel, swapGeometry, whenPeople } from './character/baked.js';
 import { bodyOnPath, HALT_FOR, planAside, PLAN_EVERY, pathFrame } from './ski-avoid.js';
 import { layOnSnow, snowLift } from './snow-surface.js';
 import { Victim } from './ski-victim.js';
@@ -28,8 +28,8 @@ import { onWay, riderClothes, waysOf } from './lift-exits.js';
 //   their board, crouched over the toe or the heel edge. Their models are fetched once somebody skis near the camera.
 // - The others are cheap rigid figures in the same clothes, helmet and goggles, on skis with poles or on a board: one
 //   merged geometry for both kinds (the other kind's triangles collapse per instance), instanced: a near level of
-//   detail (the lofted body of js/pedestrians.js frozen in its stance, casting shadows) and a far one of a few boxes and
-//   tubes, so two draw calls.
+//   detail (the new people's body frozen in its stance, js/character/baked.js, casting shadows) and a far one with a
+//   tenth of its triangles, so two draw calls. Until the people's library is there the lofted body, boxes and tubes.
 
 const MAX = QUALITY.skiers; // figures at most (72; 24 on the mobile profile, js/quality.js)
 const RADIUS = 750; // around the camera (m)
@@ -154,12 +154,26 @@ function addBoarder(f, near) {
   }
 }
 
-/** The near figure: the lofted body in the riders' outfit, on skis and across a board */
-let nearFigure = null;
+/** The near figure: a body in the riders' outfit, on skis (a man) and across a board (a woman) */
+let nearFigure = null, nearOf = null; // (nearOf: the library it was made from)
+/** The far one of the new people: next to no triangles, the skis and the board as plain as before */
+function buildFarGeometry() {
+  const kinds = [bakeFigure('rider', POSES.ski, { far: true, low: true }), bakeFigure('rider', POSES.board, { far: true, low: true, woman: true, yaw: -Math.PI / 2 })].map((k) => coarse(k, 0.12)), f = new FigureBuilder(0);
+  for (const s of [1, -1]) f.box([0.13 * s, 0.025, 0.02], [0.085, 0.028, 1.62], PART.accent, 0);
+  f.box([0, 0.022, 0], [0.27, 0.022, 1.36], PART.accent, 1);
+  kinds.forEach((k, kind) => {
+    const g = new THREE.BufferGeometry(), figure = new Float32Array(k.count * 3);
+    for (let i = 0; i < k.count; i++) { figure[i * 3] = k.role[i]; figure[i * 3 + 1] = kind; }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(k.position, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(k.normal, 3)); g.setAttribute('figure', new THREE.BufferAttribute(figure, 3));
+    f.parts.push(g);
+  });
+  return f.build();
+}
 function buildNearGeometry() {
-  if (!nearFigure) {
+  if (!nearFigure || nearOf !== bodies()) {
+    nearOf = bodies();
     const o = { detail: QUALITY.mobile ? 0 : 1, low: QUALITY.mobile };
-    const kinds = [bakeFigure('rider', POSES.ski, { ...o, kinds: ['skis', 'poles'] }), bakeFigure('rider', POSES.board, { ...o, kinds: ['board'], yaw: -Math.PI / 2 })];
+    const kinds = [bakeFigure('rider', POSES.ski, { ...o, kinds: ['skis', 'poles'] }), bakeFigure('rider', POSES.board, { ...o, kinds: ['board'], woman: true, yaw: -Math.PI / 2 })];
     const n = kinds[0].count + kinds[1].count, position = new Float32Array(n * 3), normal = new Int8Array(n * 3), figure = new Float32Array(n * 3);
     let i = 0;
     kinds.forEach((k, kind) => {
@@ -181,6 +195,7 @@ function buildNearGeometry() {
 
 function buildFigureGeometry(near) {
   if (near) return buildNearGeometry();
+  if (bodies()) return buildFarGeometry();
   const f = new FigureBuilder(0);
   addSkier(f, false);
   addBoarder(f, false);
@@ -326,7 +341,7 @@ class DressedRiders {
     const dress = async () => {
       const crowds = [], posers = [];
       for (const id of ['m02', 'f04']) {
-        const model = await loadPersonModel(id);
+        const model = await crowdModel(id);
         crowds.push(new DressedCrowd(group, MAX_DRESSED, { model, outfit: 'rider' }));
         posers.push(new Poser({ scale: model.scale, female: model.female }));
         await later();
@@ -417,7 +432,9 @@ export function buildWinterSports(scene) {
   };
   const material = createFigureMaterial();
   const nearMesh = makeMesh(true), farMesh = makeMesh(false);
-  const triangles = { near: nearMesh.geometry.attributes.position.count / 6, far: farMesh.geometry.attributes.position.count / 6 };
+  const triangles = { near: 0, far: 0 }, count = () => { triangles.near = nearMesh.geometry.attributes.position.count / 6; triangles.far = farMesh.geometry.attributes.position.count / 6; };
+  count();
+  whenPeople(() => { swapGeometry(nearMesh, buildFigureGeometry(true)); swapGeometry(farMesh, buildFigureGeometry(false)); count(); });
 
   // The population
   let seed = 12345;
@@ -877,6 +894,7 @@ export function createRiderFigure({ board = false, jacket = 0xd7261e, pants = 0x
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.name = board ? 'Player snowboarder' : 'Player skier';
+  whenPeople(() => swapGeometry(mesh, buildFigureGeometry(true)));
   return mesh;
 }
 const _fX = new THREE.Vector3(), _fY = new THREE.Vector3(), _fZ = new THREE.Vector3(), _fP = new THREE.Vector3(), _fQ = new THREE.Quaternion(), _fM = new THREE.Matrix4(), _fUp = new THREE.Vector3(0, 1, 0);

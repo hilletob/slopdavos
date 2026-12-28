@@ -143,7 +143,7 @@ const regaCrash = {
     const cm = run.hooks.controllerManager, few = fewer(), scene = buildScene(run), cast = new Cast(run, 9);
     const w = run.tf = {
       scene, cast, few, key: { hold: false }, btn: { hold: false }, t: 0, shake: new CameraShake(), blow: 0,
-      me: cast.add({ model: chosenFigure(), outfit: 'regaCrew', seed: 0.3 }), doctor: cast.add({ model: few ? 'm02' : 'f04', outfit: 'regaCrew', seed: 0.7, female: !few }),
+      me: cast.add({ model: chosenFigure(), me: true, outfit: 'regaCrew', seed: 0.3 }), doctor: cast.add({ model: few ? 'm02' : 'f04', outfit: 'regaCrew', seed: 0.7, female: !few }),
       patient: cast.add({ model: 'm04', outfit: 'biker', seed: 0.4 }), friend: cast.add({ model: few ? 'm04' : 'f02', outfit: 'biker2', seed: 0.55, female: !few }),
       officer: cast.add({ model: 'm02', outfit: 'kapoVis', seed: 0.62, tall: 1.02 }), looker: cast.add({ model: few ? 'm04' : 'f01', outfit: 'own', seed: 0.9, female: !few }), looker2: cast.add({ model: 'm02', outfit: 'own', seed: 0.15 }),
       nurse: cast.add({ model: few ? 'm02' : 'f01', outfit: 'nurse', seed: 0.11, female: !few }),
@@ -383,7 +383,7 @@ const kapoCrash = {
     patrolCockpit(run);
     const w = run.kc = {
       scene, cast, few, t: 0, press: { up: false, down: false, whistle: false }, cam: null, shake: new CameraShake(),
-      me: cast.add({ model: chosenFigure(), outfit: 'kapoVis', seed: 0.3 }), patient: cast.add({ model: 'm04', outfit: 'biker', seed: 0.4 }), friend: cast.add({ model: few ? 'm04' : 'f02', outfit: 'biker2', seed: 0.55, female: !few }),
+      me: cast.add({ model: chosenFigure(), me: true, outfit: 'kapoVis', seed: 0.3 }), patient: cast.add({ model: 'm04', outfit: 'biker', seed: 0.4 }), friend: cast.add({ model: few ? 'm04' : 'f02', outfit: 'biker2', seed: 0.55, female: !few }),
       doctor: cast.add({ model: few ? 'm02' : 'f04', outfit: 'medic', seed: 0.7, female: !few }), medic: cast.add({ model: 'm02', outfit: 'medic', seed: 0.21, tall: 1.02 }),
       looker: cast.add({ model: few ? 'm04' : 'f01', outfit: 'own', seed: 0.9, female: !few }), stretcher: buildStretcher()
     };

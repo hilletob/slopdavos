@@ -222,7 +222,7 @@ const regaLawine = {
     Object.assign(PAD, { x: SPITAL_PAD.x, z: SPITAL_PAD.z, r: SPITAL_PAD.r });
     const few = fewer(), cast = new Cast(run, 7), w = run.rg = {
       few, cast, t: 0, shake: new CameraShake(), scene: buildAvalanche(run), air: snowAir(run), haze: snowAir(run, true), dog: createDog(), key: { send: false, work: false }, btn: { send: false, work: false }, holes: 0, cam: null,
-      me: cast.add({ model: chosenFigure(), outfit: 'regaCrew', seed: 0.3 }), medic: cast.add({ model: few ? 'm02' : 'f04', outfit: 'regaCrew', seed: 0.7, female: !few }), friend: cast.add({ model: 'm02', outfit: 'skitourer', seed: 0.45 }),
+      me: cast.add({ model: chosenFigure(), me: true, outfit: 'regaCrew', seed: 0.3 }), medic: cast.add({ model: few ? 'm02' : 'f04', outfit: 'regaCrew', seed: 0.7, female: !few }), friend: cast.add({ model: 'm02', outfit: 'skitourer', seed: 0.45 }),
       lost: ['skitourerF', 'tourer', 'skier2', 'hikerDay'].map((outfit, i) => cast.add({ model: few ? 'm04' : ['f02', 'm04', 'f01', 'm02'][i], outfit, seed: 0.2 + i * 0.2, female: !few && i % 2 === 0 }))
     };
     for (const f of [w.friend, ...w.lost]) f.wear({ skis: false, poles: false });

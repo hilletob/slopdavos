@@ -7,6 +7,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { VEHICLE_SPECS } from './vehicle-specs.js';
 import { bakeFigure } from './mission-people.js';
+import { refilled } from './character/baked.js';
 import { SETTER, createSetter } from './track-setter.js';
 import { QUALITY } from './quality.js';
 
@@ -717,6 +718,7 @@ function buildSnowcatModel() {
   const values = newParts(), partsNode = uniformArray(values, 'vec4');
 
   const geometry = buildBody();
+  refilled(geometry.body, () => { const g = buildBody(); g.glass.dispose(); return g.body; }); // (the driver)
   const lamps = { lampGlow, beaconOn, beamDir };
   const body = new THREE.Mesh(geometry.body, createBodyMaterial(lamps, partsNode));
   body.name = 'SnowcatBody';

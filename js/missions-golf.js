@@ -1,3 +1,4 @@
+import { holding } from './character/hands.js';
 import * as THREE from 'three/webgpu';
 import { surfaceHeight } from './terrain.js';
 import {
@@ -388,7 +389,7 @@ const golf = {
     run.state.walkTo = null;
     run.state.inFlight = false;
     cm.personDriver = (dt) => golf.drive(run, dt, cm);
-    cm.personPoser = (dt, person) => golf.pose(run, dt, person);
+    cm.personPoser = holding((dt, person) => golf.pose(run, dt, person));
     golf.placeGolfer(run);
     if (snap) G.cam = null;
     run.lastPos.copy(p.position);

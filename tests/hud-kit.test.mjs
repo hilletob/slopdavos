@@ -9,7 +9,7 @@ const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const kit = read('js/hud-kit.js'), css = read('css/hud.css'), base = read('css/style.css'), html = read('play.html');
 
 test('the kit builds without the 3D engine, and the page has its styles', () => {
-  assert.deepEqual([...kit.matchAll(/^import .* from '(.*)';/gm)].map((m) => m[1]), ['./dom.js', './i18n.js']);
+  assert.deepEqual([...kit.matchAll(/^import .* from '(.*)';/gm)].map((m) => m[1]), ['./character/life.js', './dom.js', './i18n.js']);
   assert.match(html, /href="\.\/css\/hud\.css/);
 });
 

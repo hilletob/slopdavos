@@ -1,0 +1,91 @@
+# Die Figuren (js/character/)
+
+Alle Personen im Spiel sind **eine** Basisfigur: die Spielfigur, die Leute in den Missionen, Passanten, Zuschauer,
+Skifahrer. Sie unterscheiden sich nur durch ihre Beschreibung. Lizenz: CC0, MIT oder Eigenbau, siehe
+`assets/models/character/SOURCES.md`.
+
+## Vom Bauplan zum Bild
+
+| Datei | Aufgabe |
+|---|---|
+| `spec.js` | Beschreibung einer Person: `person({ body, height, age, build, face, skin, hair, outfit, … })` ergänzt alles Fehlende, `randomPerson(seed)` würfelt |
+| `wardrobe.js` | Katalog: Oberteile, Beine, Schuhe, Kopfbedeckungen, Haare, fertige `OUTFITS`, Farben |
+| `body.js` | `buildPerson(lib, spec, level)`: Körper, Haare, Kleider als **ein** Netz; verdeckte Haut fällt weg |
+| `headwear.js`, `footwear.js`, `gear.js` | Helme, Mützen, Ski- und Langlaufschuhe, Ausrüstung aus Code |
+| `skeleton.js` | 57 Knochen; `FullPose.expand()` leitet sie aus den 15 Steuerknochen von `PersonRig` ab |
+| `material.js` | das eine Material; Farben als Palette, Stoffrelief aus neutralen Bildern |
+| `face.js` | Mimik: Stimmungen (`MOODS`), Blinzeln, Blick, Mundbewegung zum Text |
+| `life.js` | wer im Spiel gerade was fühlt, sagt und anschaut |
+| `moves.js`, `hands.js` | Bewegungen der Sportarten, Griffe |
+| `crowd.js`, `street.js`, `baked.js` | viele Leute auf einmal: bewegte Mengen, Rollen, eingefrorene Körper |
+| `in-game.js` | Verbindung zum Spiel: `PlayerCrowd`, `playerSpec()`, `dressCast()`, `newFigures()` |
+| `own.js`, `editor.js` | die eigene Person: gespeichert, angezogen, zusammengestellt |
+
+Das Netz entsteht mit `npm run build:character` aus den Quellen in `tools/data/cache/makehuman/`.
+
+## Detailstufen
+
+| Stufe | Für | Dreiecke | Gesicht |
+|---|---|---|---|
+| 0 | Spielfigur (Handy: `lean`, ~10 000, Kopf so fein wie am Desktop) | ~15 000 | alles |
+| 1 | Missionsleute | ~5 300 | alles, gröber |
+| 2 | Leute in der Nähe | ~1 400 | aufgemalt |
+| 3 | Ferne | ~430 | aufgemalt |
+
+## Wie man sie braucht
+
+- **Eine Person in einer Mission:** wie bisher `new Cast(run, n)` und `cast.add({ model, outfit, seed })`
+  (`js/mission-people.js`). `outfit` ist ein Name aus `OUTFITS`.
+- **Die Spielfigur in einer Mission:** `cast.add({ model: chosenFigure(), outfit, me: true })`. Nur `me: true` macht sie
+  zur eigenen Figur; ohne diese Angabe ist es jemand anderes, auch wenn `chosenFigure()` als Modell steht. Gesicht, Haare
+  und Statur bleiben, nur die Kleidung wechselt.
+- **Eine Mission zeichnet die Spielfigur selbst** (etwa beim Skirennen): vor `figure.pose()` ruft sie
+  `playerFace(figure, rig, tempo)` auf, sonst bleibt das Gesicht starr.
+- **Viele Leute, die sich bewegen:** `peopleCrowd(anzahl, { role })` aus `street.js`, gebraucht wie früher `PersonCrowd`
+  (`begin()`, `add(rig)`, `end()`, `meshes`). Die Rollen und ihre Kleider stehen in `ROLES`. Wenige vorbereitete Körper
+  teilen sich viele Leute, jede Person mit eigenen Farben.
+- **Leute, die sich nicht bewegen** (Lift, Ränge, Fahrerkabine): `bakeFigure(outfit, pose, …)`; die Körper kommen aus
+  `baked.js`. Wer baut, bevor die Bibliothek geladen ist, meldet sich mit `whenPeople()` für den Tausch an.
+- **Die laufende Figur umziehen:** `person.crowd.wear?.(helm, schuhe)`, z. B. `wear(null, 'nordicBoots')`; `wear(null, null)`
+  zieht wieder die Alltagskleider an. Für die Dauer einer Mission: `PlayerCrowd.dress(run, person, 'skiHelmet')`.
+- **Wer ist die Spielfigur?** `chosenFigure()` gibt immer eine der sechs alten Kennungen zurück. Wer sie wirklich ist, sagt
+  `playerSpec(id, anlass)` in `in-game.js`.
+
+## Mimik
+
+Läuft ohne Zutun der Mission:
+
+- Jede Zeile über `speech()` (`js/hud-kit.js`) spricht die genannte Person, sonst wer gerade redet, sonst die nächste.
+- Leute im Umkreis von 7 m schauen einander an, ab 16 m Abstand zur Kamera ruht das Gesicht.
+- Stimmung aus der Lage: Rennen, Tempo, Sturz, Verletzung, Ende der Mission, Winter ohne Jacke.
+- Eine Mission kann mehr sagen: `figur.feeling = 'angry'`, für die Spielfigur `feel('shock', 2)` aus `life.js`.
+
+## Prüfen
+
+- Studio ohne Stadt: `tools/character-studio/` über den Dev-Server, Ansichten `?view=person|faces|moods|clothes|sports|levels|film`.
+- Tests: `node --test tests/character*.test.mjs tests/drivers.test.mjs`.
+- `?qset=newFigures:false` zeigt die alten Figuren, `?qset=playerModel:<id>` eine bestimmte.
+
+Regel: Eine Figur trägt immer Oberteil, Beinkleid und Schuhe; das Netz enthält unter den Kleidern keinen Körper.
+
+## Handy: Gesichter und flache Kopien
+
+`js/gpu-memory.js` ersetzt auf dem Handy jede Geometrie beim ersten Zeichnen durch eine flache Kopie ohne Index. Zwei Fälle sind ausgenommen:
+
+- **Gesichter, die sich bewegen** (Stufe 0 und 1): Position und Normale haben `StreamDrawUsage`. Nicht `DynamicDrawUsage`: das lädt three.js in jedem Bild ganz hoch.
+- **Geometrie, die noch einmal gefüllt wird** (`refilled()` in `js/character/baked.js`, z. B. Liftfahrer): `userData.unfinished`, bis die Bibliothek da ist.
+
+## Wer am Steuer sitzt
+
+- **Von innen** (`js/cockpit-body.js`): die Spielfigur ohne Kopf sitzt im Cockpit, die Hände am Lenkrad. `wheelHolds(wheel)` führt sie mit dem Kranz; ein Cockpit mit Hebeln gibt eigene `holds` zurück (Zug, Helikopter, Pistenfahrzeug). Reicht ein Arm nicht, lehnt sich der Körper vor und dreht die Schulter mit. Arbeitskleider: `wear` in `js/cockpit-specs.js`.
+- **Velo, Quad, offene Maschinen**: dort sieht man die ganze Figur; Kopf und Kragen verschwinden, solange die Kamera in ihr sitzt (`seenFromInside`, `headless`). `upright(sitz, innen, zurück)` setzt sie aufrechter hin. Hat die Maschine ein Lenkrad, steht es als `seat.wheel` (`at`, `rake`, `radius`) beim Modell, und `atWheel(rig, seat)` schliesst beide Hände darum.
+- **Von aussen** (`js/drivers.js`, `js/driver-glass.js`): die neuen Figuren werden beim Start am Steuer fotografiert, aus zwölf Richtungen, eine Zeile je Bild. Die Scheiben der Fahrzeuge zeigen das passende Bild. Zeile 0 ist die Spielfigur, dann je Beruf eine (`TRADES`), dann Leute im Verkehr. `drivenBy(root, ROW.x + 1)` bestimmt, wer fährt. Parkierte Autos sind leer.
+- Nicht dabei: Führerstand der RhB von aussen, Begleitfahrzeuge der Tour de Suisse, Körper in VR.
+
+## Wer eine Zeile spricht
+
+`speakerOf()` in `js/character/life.js` gibt die Zeile der genannten, der angesprochenen oder der nächsten Person. Ein `Cast` mit `passersBy = true` (Bushaltestelle, ausgeraubter Fahrer) spricht nur, wenn er mit Namen genannt ist.
+
+## Kleider in der Sonne
+
+Keine Stofffarbe ist heller als 0.82 (`js/character/material.js`), sonst überstrahlen Leuchtwesten am Mittag.

@@ -166,9 +166,9 @@ test('the bus, the plough, the quad, and a vehicle without a cockpit', () => {
   assert.ok(quad.includes(`steerPivot: new THREE.Vector3(${QUAD_COCKPIT.pivot.join(', ')})`), 'the bars\' pivot');
   assert.deepEqual(seatOf(bus), { seat: bus.seat });
   assert.deepEqual(seatOf(QUAD_COCKPIT), { seat: QUAD_COCKPIT.seat, pitch: QUAD_COCKPIT.pitch }, 'the rider looks down onto the bars');
-  assert.ok(QUAD_COCKPIT.pitch > 0.05 && QUAD_COCKPIT.pitch < 0.3);
+  assert.ok(QUAD_COCKPIT.pitch > 0.05 && QUAD_COCKPIT.pitch < 0.35);
   assert.match(read('js/cameras.js'), /seatPitch\(this\.orbitPitchOffset\) - \(pov\.pitch \|\| 0\)/);
-  assert.match(read('js/gta-quads.js'), /riding && !car\.cockpitShown/, 'the rider is not drawn round the eye');
+  assert.match(read('js/gta-quads.js'), /riding && seenFromInside\(d\.rider\.riderCrowd, !!car\.cockpitShown\)/, 'the rider without the head round the eye');
   const roof = roofSeat({ halfW: 1.27, halfL: 4.35, top: 3.55 });
   assert.ok(roof.seat[0] === 0 && roof.seat[1] > 3.55 && roof.seat[2] > 0 && roof.seat[2] < 4.35, 'over the roof, ahead of the middle');
   assert.ok(roofSeat(null).seat.every(Number.isFinite));
@@ -559,8 +559,8 @@ test('wired in: the car\'s bodies give their seat, the camera rides in it, the m
   assert.match(cameras, /pov\.seat && entity\.mesh/);
   assert.match(read('js/main.js'), /cockpits\.update\(dt\);[^\n]*\n[^\n]*\n\s*for \(const root of dynamicRoots\) root\.updateMatrixWorld\(\);/, 'before the moving roots\' matrices');
   assert.match(read('js/missions-work.js'), /workSeat\(run\.def\.vehicle, v\)/, 'a mission\'s vehicle: its own seat');
-  assert.match(read('js/missions-work.js'), /if \(!car\.cockpitShown\) v\.driver\.crowd\.add/, 'an open seat\'s driver is not drawn round the eye');
-  assert.match(read('js/controllers.js'), /&& !bike\.cockpitShown;/, 'nor a bike\'s rider');
+  assert.match(read('js/missions-work.js'), /if \(seenFromInside\(v\.driver\.crowd, !!car\.cockpitShown\)\) v\.driver\.crowd\.add/, 'an open seat\'s driver without the head round the eye');
+  assert.match(read('js/controllers.js'), /&& seenFromInside\(bike\.riderCrowd, !!bike\.cockpitShown\);/, 'and a bike\'s rider');
   // in a closed cab nothing falls round the eye
   assert.match(read('js/main.js'), /const closedCab = cockpits\.shown\?\.kind === 'cabin' \|\| cockpits\.shown\?\.kind === 'heli';\n\s+snowfall\.setCabin\?\.\(closedCab\);\n\s+rainfall\.setCabin\?\.\(closedCab\);/);
   for (const file of ['js/snowfall.js', 'js/rainfall.js']) assert.match(read(file), /setCabin\(on\) \{ cabin\.value = on \? 1 : 0; \}/, file);

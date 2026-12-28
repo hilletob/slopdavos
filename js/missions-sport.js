@@ -2,7 +2,9 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { uniform } from 'three/tsl';
 import { surfaceHeight, groundHeight, sidewalkRise } from './terrain.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { PersonRig } from './pedestrians.js';
+import { PlayerCrowd } from './character/in-game.js';
+import { peopleCrowd } from './character/street.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { poseSkater } from './missions-ice.js';
 import { t } from './i18n.js';
@@ -118,13 +120,9 @@ function textPlane(lines, w, h, { fg = '#ffffff', bg = '#e3262f', font = '900 12
   return mesh(new THREE.PlaneGeometry(w, h), mat);
 }
 
-/** A crowd of the city's figures (js/pedestrians.js), standing at given spots; `selfLit` for the indoor scenes */
+/** A crowd of the city's figures (js/character/street.js), standing at given spots; `selfLit` for the indoor scenes */
 function makeCrowd(spots, { selfLit = false, tintRGB = [1, 1, 1] } = {}) {
-  const crowd = new PersonCrowd(spots.length, { farDistance: 60, castShadow: false });
-  if (selfLit) {
-    const t = uniform(new THREE.Color(...tintRGB));
-    for (const m of crowd.meshes) { m.receiveShadow = false; m.material.emissiveNode = m.material.colorNode.mul(t); }
-  }
+  const t = uniform(new THREE.Color(...tintRGB)), crowd = peopleCrowd(spots.length, { ...(selfLit ? { role: 'guests', glow: (c) => c.mul(t), receiveShadow: false } : {}), farDistance: 60, castShadow: false });
   let n = 7;
   const people = spots.map((s) => {
     const rig = new PersonRig({ seed: (n++ * 0.6180339) % 1, female: Math.random() < 0.45, hair: Math.random(), girth: 0.92 + Math.random() * 0.2, scale: 0.94 + Math.random() * 0.1 });
@@ -1213,6 +1211,7 @@ const skateBowl = {
     run.vehiclePanel({ label: 'Skateboard', topSpeedKmh: 30, camera: false }); // (the cluster at the bottom right, js/main.js: the person's speed)
     cm.personDriver = (dt) => skateBowl.drive(run, dt, cm);
     cm.personPoser = (dt, p) => skateBowl.pose(run, dt, p);
+    PlayerCrowd.dress(run, cm.entities.person, 'bikeHelmet');
     run.cleanups.push(() => {
       if (cm.personDriver) cm.personDriver = null;
       cm.personPoser = null;

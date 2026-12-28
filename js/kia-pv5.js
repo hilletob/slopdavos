@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { float, vec2, color, attribute, abs, atan, cos, sin, sign, floor, fract, min, max, clamp, mix, step, smoothstep, length, fwidth, texture } from 'three/tsl';
+import { float, vec2, vec3, color, attribute, abs, atan, cos, sin, sign, floor, fract, min, max, clamp, mix, step, smoothstep, length, fwidth, texture } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cityUniforms } from './tsl-materials.js';
 import { plateAtlasTexture, PLATE_ATLAS, PLATE_COUNT, POLICE_PLATE } from './plates.js';
 import { buildSteerableWheelGeo, taxiLettering } from './actor-models.js';
 import { buildDoorMirrors, lampCode as lamps } from './vw-t3.js';
 import { PV5, PV5_KINDS, PV5_MIRROR, CAB_SHIFT, FLARES, FLARE_POWER } from './kia-pv5-shape.js';
+import { behindGlass, byPaint, driverSeen } from './driver-glass.js';
 
 // js/kia-pv5.js
 // The Kia PV5, the electric van of the street traffic (js/traffic.js), the car parks (js/parking.js) and the Post
@@ -332,7 +333,9 @@ export function createPv5Material() {
   col = mix(col, color(0x0d0f12), plateField);
   col = mix(col, color(0x9a9ea2), max(lip, skid));
   col = mix(col, color(0x0d0f12), max(dark, tailHousing));
-  col = mix(col, mix(color(0x0c1219), color(0x2a3a4d), smoothstep(1.2, 1.85, y)), glass);
+  const driver = driverSeen({ at: vec3(p.x, y, z), eye: [0.41, 1.5, 0.62], row: byPaint(paint) }); // (js/cockpit-specs.js pv5Cockpit)
+  const driven = step(0.5, fract(state.w.add(0.01).div(8)).mul(8)); // (its lamps are on)
+  col = mix(col, behindGlass(mix(color(0x0c1219), color(0x2a3a4d), smoothstep(1.2, 1.85, y)), driver, driven), glass);
   col = mix(col, color(0x050607), max(wipers, cowl));
   col = mix(col, color(0x15171a), max(slot, wingEdge));
   col = mix(col, lensCol, max(wingLine, lens));

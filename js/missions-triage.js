@@ -137,7 +137,7 @@ const triage = {
     w.laneLength = trailLength(w.lane);
     run.group.add(w.sleigh, w.rugs, ...w.horses, w.tracks, w.litter, w.other.group);
     const cast = w.cast = new Cast(run, PATIENTS.length + 4), few = fewer(), model = (o) => ({ ...o, model: few && o.model === 'f02' ? 'f04' : few && o.model === 'f01' ? 'f04' : few && o.model === 'm04' ? 'm02' : o.model });
-    w.me = cast.add({ model: chosenFigure(), outfit: 'medic', seed: 0.3 });
+    w.me = cast.add({ model: chosenFigure(), me: true, outfit: 'medic', seed: 0.3 });
     w.crew = [cast.add({ model: 'm02', outfit: 'medic', seed: 0.21, tall: 1.02 }), cast.add({ model: 'f04', outfit: 'medic', seed: 0.67, female: true })];
     w.holder = cast.add({ model: few ? 'f04' : 'f01', outfit: 'sleighBlue', seed: 0.5, female: true });
     w.folk = PATIENTS.map((p) => cast.add(model(WHO[p.id])));

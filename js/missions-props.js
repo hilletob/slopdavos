@@ -34,7 +34,6 @@ export function painted(geometry, hex) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   return g;
 }
-const capsule = (r, len, hex) => painted(new THREE.CapsuleGeometry(r, len, 3, 8), hex);
 const box = (w, h, d, hex) => painted(new THREE.BoxGeometry(w, h, d), hex);
 const place = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g.rotateX(rx); g.rotateY(ry); g.rotateZ(rz); g.translate(x, y, z); return g; };
 
@@ -126,50 +125,6 @@ export function createAimMarker() {
   mesh.renderOrder = 995;
   mesh.visible = false;
   return mesh;
-}
-
-// --- Figures -----------------------------------------------------------------------------------------------------------
-// The injured skier, lying on the back, one leg drawn up, in a red jacket with a white helmet; the Rega's rescue bag
-// colours in the dark trousers. The origin on the ground under the chest, lying along +z (head at +z).
-export function createPatient() {
-  const parts = [
-    place(capsule(0.19, 0.5, 0xd2232a), 0, 0.22, 0.05, Math.PI / 2), // torso
-    painted(new THREE.SphereGeometry(0.135, 12, 9), 0xf2f2f0).translate(0.02, 0.21, 0.55), // helmet
-    place(capsule(0.09, 0.3, 0xd2232a), -0.3, 0.14, 0.1, Math.PI / 2, 0, -0.5), // left arm out
-    place(capsule(0.09, 0.3, 0xd2232a), 0.28, 0.16, 0.2, Math.PI / 2, 0, 0.5), // right arm
-    place(capsule(0.1, 0.42, 0x1c2230), -0.12, 0.16, -0.48, Math.PI / 2), // left leg flat
-    place(capsule(0.1, 0.4, 0x1c2230), 0.14, 0.34, -0.3, Math.PI / 2 + 0.9), // right leg drawn up
-    place(box(0.1, 0.06, 0.32, 0x222222), -0.12, 0.08, -0.78), place(box(0.1, 0.06, 0.32, 0x222222), 0.19, 0.3, -0.58, 0.9), // boots
-    place(box(0.08, 0.04, 1.65, 0xe8e8e0), 0.55, 0.03, -0.1, 0, 0.3), place(box(0.08, 0.04, 1.65, 0xe8e8e0), -0.7, 0.03, 0.3, 0, -0.9) // skis off, lying about
-  ];
-  const mesh = new THREE.Mesh(mergeGeometries(parts.map((g) => g.index ? g.toNonIndexed() : g)), figureMaterial());
-  mesh.castShadow = true;
-  mesh.name = 'MissionPatient';
-  return mesh;
-}
-
-// The helper: standing, in a blue jacket, one arm waving over the head (the arm is its own mesh, swung per frame)
-export function createHelper() {
-  const body = [
-    place(capsule(0.11, 0.45, 0x1c2230), -0.13, 0.42, 0), place(capsule(0.11, 0.45, 0x1c2230), 0.13, 0.42, 0), // legs
-    place(capsule(0.2, 0.42, 0x1f5ec9), 0, 1.08, 0), // torso
-    place(capsule(0.08, 0.5, 0x1f5ec9), -0.3, 1.0, 0.05, 0, 0, 0.25), // left arm down
-    painted(new THREE.SphereGeometry(0.13, 12, 9), 0xe9c3a3).translate(0, 1.55, 0), // head
-    painted(new THREE.SphereGeometry(0.14, 12, 9, 0, Math.PI * 2, 0, Math.PI / 2), 0xd2232a).translate(0, 1.56, 0) // red cap
-  ];
-  const root = new THREE.Group();
-  root.name = 'MissionHelper';
-  const torso = new THREE.Mesh(mergeGeometries(body.map((g) => g.index ? g.toNonIndexed() : g)), figureMaterial());
-  torso.castShadow = true;
-  root.add(torso);
-  // the waving arm: pivot at the shoulder, the arm geometry hanging "up" from it
-  const arm = new THREE.Mesh(capsule(0.08, 0.5, 0x1f5ec9).translate(0, 0.3, 0), figureMaterial());
-  arm.position.set(0.28, 1.28, 0);
-  arm.rotation.z = -0.5;
-  arm.castShadow = true;
-  root.add(arm);
-  root.userData.wave = arm;
-  return root;
 }
 
 // The crashed motorbike, lying on its left side: two wheels, a frame, the tank and the seat; origin on the ground at the
@@ -283,8 +238,6 @@ export function slopeQuaternion(n, out = new THREE.Quaternion()) {
 }
 
 export const PROP_BUILDERS = {
-  patient: createPatient,
-  helper: createHelper,
   motorbike: createMotorbike,
   cone: createCone,
   policeCar: createPoliceCar

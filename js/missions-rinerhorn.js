@@ -1,6 +1,9 @@
+import { holding } from './character/hands.js';
 import * as THREE from 'three/webgpu';
 import { groundHeight, trodHeight } from './terrain.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { PlayerCrowd, newFigures } from './character/in-game.js';
+import { peopleCrowd } from './character/street.js';
 import { loadPersonModel } from './person-models.js';
 import { particles } from './missions-kit.js';
 import { poseCrowd, blip } from './missions-gastro.js';
@@ -44,7 +47,7 @@ const rinerhorn = {
     const cm = run.hooks.controllerManager, person = cm.entities.person, S = trailSurface((x, z) => trodHeight(x, z, 1.2) + 0.04, hornLine()), cps = run.def.createState().cps;
     buildSurface(run, S, SNOW); buildLips(run, S); buildStakes(run, S);
     particles(run);
-    const sledge = buildSledge(), crowd = new PersonCrowd(1, { farDistance: 1e9 });
+    const sledge = buildSledge(), crowd = peopleCrowd(1, { role: 'sledge', farDistance: 1e9 });
     sledge.matrixAutoUpdate = false;
     run.group.add(sledge);
     for (const m of crowd.meshes) run.group.add(m);
@@ -53,8 +56,8 @@ const rinerhorn = {
       press: false, crouch: 0, duck: 0, roll: 0, into: 0, tip: 0, sprayT: 0, eye: new THREE.Vector3(), look: new THREE.Vector3(), camOn: false,
       hud: dockPanel(run, { rows: [{ id: 'flow', label: 'Flow' }], hidden: true }), saved: { chaseDistance: person.chaseDistance, chaseHeight: person.chaseHeight }
     };
-    // (the partner is one of the figures the player chooses from, once it is loaded; until then the lofted one)
-    loadPersonModel('m04').then((model) => {
+    // (without the people of js/character/: the partner is one of the figures the player chooses from, once it is loaded; until then the lofted one)
+    if (!newFigures()) loadPersonModel('m04').then((model) => {
       const w = run.horn;
       if (run.disposed || !w) return;
       const own = new PersonCrowd(1, { farDistance: Infinity, dress: { model: { ...model, geometry: model.geometry.clone() } } });
@@ -63,6 +66,7 @@ const rinerhorn = {
       w.partner.setBuild({ scale: model.scale, female: model.female });
       w.crowd = own;
     }).catch((e) => console.warn('[missions-rinerhorn] the partner', e));
+    PlayerCrowd.dress(run, person, 'skiHelmet');
     run.cleanups.push(() => {
       cm.personDriver = cm.personPoser = null;
       person.rig.placed = false; // (the walk starts afresh where the sledge stopped)
@@ -87,7 +91,7 @@ const rinerhorn = {
     run.state.ride = createRide(w.S);
     Object.assign(w, { shown: -1, press: false, crouch: 0, duck: 0, roll: 0, into: 0, tip: 0, camOn: false });
     cm.personDriver = (dt) => rinerhorn.drive(run, dt, cm);
-    cm.personPoser = (dt, person) => rinerhorn.pose(run, person);
+    cm.personPoser = holding((dt, person) => rinerhorn.pose(run, person));
     cm.setEntityHidden?.('person', false);
     rinerhorn.drive(run, 0, cm);
   },

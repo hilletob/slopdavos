@@ -108,6 +108,6 @@ export function buildFrontMower() {
     },
     drive: { speed: MOW.up.speed, reverseSpeed: 1.9, acceleration: 2.6, powerSpeed: 0, rolling: 0.6, drag: 0, coast: 2.6, brake: 5.5, wheelbase: MOW.up.wheelbase, grip: 10, cornering: MOW.up.cornering, rearSteer: 0.3 },
     dims: { halfW: 0.72, halfL: 1.3, top: 2.2, mass: 780 }, chase: [6.6, 4.7], label: 'Ride-on mower',
-    seat: { seat: new THREE.Vector3(0, 0.97, -0.1), bars: new THREE.Vector3(0, 1.235, 0.6), gripHalf: 0.15, bracket: new THREE.Vector3(0, 0.63, 0.66), crankLength: 0, pedalHalf: 0.2, lean: 0.05 }
+    seat: { seat: new THREE.Vector3(0, 0.97, -0.1), bars: new THREE.Vector3(0, 1.235, 0.6), wheel: { at: [0, 1.235, 0.6], rake: 0.98, radius: 0.165 }, gripHalf: 0.15, bracket: new THREE.Vector3(0, 0.63, 0.66), crankLength: 0, pedalHalf: 0.2, lean: 0.05 }
   };
 }

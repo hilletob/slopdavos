@@ -354,34 +354,10 @@ function under(K, lod) {
 
 // ---- Inside -------------------------------------------------------------------------------------------------------------------
 const CLOTH = 0x6d6253, PANEL = 0x83786a, LINER = 0xc9c1ae, DASH = 0x33343a;
-/** Round rings [x, y, z, half width, half depth] up from one to the next: a trunk, a head */
-function body(K, rings, seg = 10, tilt = 0) {
-  const at = (k) => { const i = Math.min(rings.length - 2, Math.floor(k)), t = k - i; return rings[i].map((v, c) => v + (rings[i + 1][c] - v) * t); };
-  K.surface((u, v) => { const [x, y, z, w, d] = at(v), a = u * 2 * Math.PI; return [x + w * Math.cos(a), y - tilt * d * Math.sin(a), z + d * Math.sin(a)]; }, Array.from({ length: seg + 1 }, (_, i) => i / seg), rings.map((_, i) => i), { out: (p) => { const m = rings.reduce((s, r) => (Math.abs(r[1] - p[1]) < Math.abs(s[1] - p[1]) ? r : s)); return [p[0] - m[0], p[1] - rings[0][1] - (rings.at(-1)[1] - rings[0][1]) * 0.45, p[2] - m[2]]; } });
-}
-/** Where the driver sits, the wheel's middle and its rake */
-const SEAT = [0.42, 0.86, 1.06], WHEEL = { at: [0.42, 1.205, 1.6], r: 0.2, rake: 0.9 };
-/** The driver: a jacket, both hands on the wheel, looking ahead */
-function driver(K) {
-  const [x, y, z] = SEAT, JACKET = 0x2f4254, SKIN = 0xc98f6d, HAIR = 0x35261b, JEANS = 0x27303f;
-  K.as(PART.GUY, JACKET);
-  body(K, [[x, y - 0.02, z, 0.02, 0.02], [x, y, z, 0.165, 0.125], [x, y + 0.2, z - 0.02, 0.165, 0.12], [x, y + 0.36, z - 0.02, 0.2, 0.125], [x, y + 0.45, z - 0.015, 0.175, 0.095], [x, y + 0.5, z, 0.07, 0.065], [x, y + 0.505, z, 0.02, 0.02]], 12);
-  const up = [Math.cos(WHEEL.rake), Math.sin(WHEEL.rake)];
-  both((s) => {
-    const hand = [x + s * WHEEL.r * 0.96, WHEEL.at[1] + 0.06 * up[0] + 0.012, WHEEL.at[2] + 0.06 * up[1] - 0.012];
-    K.as(PART.GUY, JACKET).tube([[x + s * 0.175, y + 0.42, z - 0.01], [x + s * 0.25, y + 0.28, z + 0.08], [x + s * 0.27, y + 0.2, z + 0.24], [hand[0] + s * 0.01, hand[1] - 0.02, hand[2] - 0.1]], 0.052, { round: 7, along: 8 });
-    K.as(PART.GUY, SKIN).soft(0.06, 0.055, 0.1, 0.02, ...hand, -0.5, 0, s * 0.3, 1);
-    K.as(PART.GUY, JEANS).tube([[x + s * 0.09, y + 0.02, z + 0.02], [x + s * 0.12, y + 0.05, z + 0.42], [x + s * 0.11, y - 0.22, z + 0.62]], 0.072, { round: 7, along: 5 });
-  });
-  const h = y + 0.65, f = z + 0.03;
-  K.as(PART.GUY, SKIN);
-  body(K, [[x, y + 0.47, z + 0.005, 0.052, 0.055], [x, h - 0.1, f - 0.005, 0.05, 0.055], [x, h - 0.095, f + 0.02, 0.045, 0.062], [x, h - 0.04, f + 0.01, 0.066, 0.088], [x, h + 0.03, f, 0.074, 0.095], [x, h + 0.09, f - 0.005, 0.062, 0.082], [x, h + 0.12, f - 0.01, 0.02, 0.03]], 12);
-  K.soft(0.026, 0.04, 0.03, 0.01, x, h - 0.01, f + 0.1);
-  both((s) => K.as(PART.GUY, 0x1a1512).box(0.02, 0.009, 0.01, x + s * 0.03, h + 0.022, f + 0.083, 0, s * 0.5).box(0.028, 0.006, 0.01, x + s * 0.032, h + 0.042, f + 0.079, 0, s * 0.5));
-  K.as(PART.GUY, 0x8d5142).box(0.04, 0.007, 0.01, x, h - 0.045, f + 0.093);
-  K.as(PART.GUY, HAIR);
-  body(K, [[x, h - 0.05, f - 0.055, 0.05, 0.045], [x, h + 0.02, f - 0.03, 0.082, 0.082], [x, h + 0.06, f - 0.018, 0.08, 0.094], [x, h + 0.105, f - 0.012, 0.062, 0.078], [x, h + 0.133, f - 0.015, 0.015, 0.02]], 12);
-}
+/** Where the driver sits: a box round them; js/vw-t3.js draws them on it (js/driver-glass.js) */
+const driver = (K) => K.as(PART.GUY, 0xffffff).box(0.68, 0.94, 0.76, 0.42, 1.23, 1.2);
+/** Where the wheel's middle is and its rake */
+const WHEEL = { at: [0.42, 1.205, 1.6], r: 0.2, rake: 0.9 };
 function interior(K, S) {
   const { P, ends } = S, box = (hex, w, h, l, r, ...at) => K.as(PART.INSIDE, hex).soft(w, h, l, r, ...at);
   // the inner skin with the windows' openings, ceiling, floor, the engine's cover behind

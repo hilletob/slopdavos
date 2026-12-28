@@ -50,7 +50,7 @@ const pursuit = {
     const cm = run.hooks.controllerManager, few = fewer(), ground = (_o, x, z) => cm.getGroundHeight(x, z, 'person'), cast = new Cast(run, 4);
     const w = run.pu = {
       ground, cast, t: 0, few, shake: new CameraShake(), sound: new SlideSound(run.audio?.audio, 'tyre'), metal: new SlideSound(run.audio?.audio, 'metal'), draw: { yaw: 0, roll: 0, x: 0, z: 0 }, helper: null, cam: null,
-      me: cast.add({ model: chosenFigure(), outfit: 'kapo', seed: 0.3 }), mate: cast.add({ model: 'm02', outfit: 'kapo', seed: 0.62, tall: 1.02 }), driver: cast.add({ model: 'm04', outfit: 'own', seed: 0.45 }), guard: cast.add({ model: few ? 'm02' : 'f04', outfit: 'kapoVis', seed: 0.7, female: !few })
+      me: cast.add({ model: chosenFigure(), me: true, outfit: 'kapo', seed: 0.3 }), mate: cast.add({ model: 'm02', outfit: 'kapo', seed: 0.62, tall: 1.02 }), driver: cast.add({ model: 'm04', outfit: 'own', seed: 0.45 }), guard: cast.add({ model: few ? 'm02' : 'f04', outfit: 'kapoVis', seed: 0.7, female: !few })
     };
     w.pool = new CarPool(run, { kinds: { hatch: 1, police: 2 }, bodies: 3 });
     // the spikes: a folding lattice of steel with its points, half a carriageway wide, and its bag
@@ -229,7 +229,7 @@ const trackingDog = {
     const cm = run.hooks.controllerManager, few = fewer(), ground = (_o, x, z) => cm.getGroundHeight(x, z, 'person'), cast = new Cast(run, 4);
     const w = run.td = {
       ground, cast, few, t: 0, press: false, btn: false, key: false, say: 0, shake: new CameraShake(), dog: createDog(),
-      me: cast.add({ model: chosenFigure(), outfit: 'kapoWinter', seed: 0.3 }), toni: cast.add({ model: 'm02', outfit: 'toni', seed: 0.8, tall: 0.97 }), a: cast.add({ model: few ? 'm02' : 'f01', outfit: 'greenJacket', seed: 0.4, female: !few }), b: cast.add({ model: few ? 'm02' : 'f04', outfit: 'fanScarf', seed: 0.9, female: !few })
+      me: cast.add({ model: chosenFigure(), me: true, outfit: 'kapoWinter', seed: 0.3 }), toni: cast.add({ model: 'm02', outfit: 'toni', seed: 0.8, tall: 0.97 }), a: cast.add({ model: few ? 'm02' : 'f01', outfit: 'greenJacket', seed: 0.4, female: !few }), b: cast.add({ model: few ? 'm02' : 'f04', outfit: 'fanScarf', seed: 0.9, female: !few })
     };
     w.dressed = new Dressed(run, w.me, ground);
     run.group.add(w.dog.group);

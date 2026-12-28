@@ -752,7 +752,7 @@ const splitboard = {
     buildCairn(run);
     const person = cm.entities.person, model = playerModel();
     // the two of them: the player's own figure, and Reto (nobody with the player's face), each with a pair of poles
-    const cast = new Cast(run, 2), me = cast.add({ model, outfit: 'tourer', seed: 0.31, female: model[0] === 'f' });
+    const cast = new Cast(run, 2), me = cast.add({ model, me: true, outfit: 'tourer', seed: 0.31, female: model[0] === 'f' });
     const reto = cast.add({ model: model === 'm02' ? 'm04' : 'm02', outfit: 'tourerReto', seed: 0.72, tall: 1.02 });
     const tag = nameTag(SPLIT.partner.name);
     run.group.add(tag);

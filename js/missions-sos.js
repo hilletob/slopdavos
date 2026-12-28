@@ -4,6 +4,7 @@ import { groundHeight } from './terrain.js';
 import { painted } from './missions-props.js';
 import { Cast, POSES, bedding, between, ease, fewer, groundFrame, headingTo, waveElbow, waveTarget } from './mission-people.js';
 import { chosenFigure } from './player-figure.js';
+import { QUALITY } from './quality.js';
 import { createToast, particles } from './missions-kit.js';
 import { riderSpeed } from './missions-data-snow.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
@@ -330,12 +331,12 @@ const snowGround = (run) => (_, x, z) => run.snow.height(x, z) + snowLift(x, z);
 
 function castPeople(run) {
   const few = fewer(), cast = new Cast(run, 6);
-  const chosen = chosenFigure(), me = { f02: 'f04', 'police-m01': 'm02' }[chosen] || (['f01', 'f04', 'm02', 'm04'].includes(chosen) ? chosen : 'm02');
+  const chosen = chosenFigure(), me = QUALITY.newFigures ? chosen : { f02: 'f04', 'police-m01': 'm02' }[chosen] || (['f01', 'f04', 'm02', 'm04'].includes(chosen) ? chosen : 'm02');
   // (who else: nobody with the player's face if it can be helped, and three figures in all on a phone)
   const mate = me === 'm02' ? 'm04' : 'm02', patient = me === 'f01' ? 'f04' : 'f01', other = few ? mate : me === 'm04' || mate === 'm04' ? 'f04' : 'm04';
-  const as = (model, outfit, seed, tall = 1) => cast.add({ model, outfit, seed, tall, female: model[0] === 'f' });
+  const as = (model, outfit, seed, tall = 1, mine = false) => cast.add({ model, me: mine, outfit, seed, tall, female: model[0] === 'f' });
   const p = {
-    cast, me: as(me, 'patrol', 0.31), mate: as(mate, 'patrol', 0.72, 1.02), patient: as(patient, 'skier', 0.15),
+    cast, me: as(me, 'patrol', 0.31, 1, true), mate: as(mate, 'patrol', 0.72, 1.02), patient: as(patient, 'skier', 0.15),
     friend: as(other === me ? mate : other, 'skier2', 0.58, 0.98), crew: [as(mate, 'liftman', 0.44, 0.99), as(patient, 'liftman', 0.93)],
     skis: [buildSkisOff(), buildSkisOff()], ground: snowGround(run)
   };

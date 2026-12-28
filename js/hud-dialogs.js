@@ -1,5 +1,8 @@
 import { setLocalizedText } from './i18n.js';
+import { QUALITY } from './quality.js';
 import { FIGURES, applyFigure, chosenFigure, rememberFigure } from './player-figure.js';
+import { msg } from './messages.js';
+import { readOwn, rememberOwn } from './character/own.js';
 
 // js/hud-dialogs.js
 // The menus and dialogs of the toolbar that need nothing of the game but the player (js/main.js sets them up once):
@@ -78,40 +81,53 @@ export function setupCompactMenu({ closePopovers }) {
   menu?.querySelectorAll('[data-menu]').forEach((item) => item.addEventListener('click', () => { closePopovers(); open[item.dataset.menu]?.(); }));
 }
 
-/** The figure dialog (a choice of six, kept in this browser) and the character in the player's own words */
-export function setupFigureMenu({ controllerManager, closePopovers }) {
-  // The player's figure (js/player-figure.js): a choice of six in the menu, kept in this browser
+/** The figure dialog (the player's figure put together, js/character/editor.js, kept in this browser) and the character in
+ *  the player's own words */
+export function setupFigureMenu({ controllerManager, renderer, closePopovers }) {
   const figureDialog = document.getElementById('figure-dialog');
   const figureGrid = document.getElementById('figure-grid');
   const figureState = document.getElementById('figure-state');
-  const showFigure = (id) => {
-    const figure = FIGURES.find((f) => f.id === id);
-    if (figureState) setLocalizedText(figureState, figure?.label || '');
+  const src = (id) => `./assets/figures/${QUALITY.newFigures ? 'neu-' : ''}${id}.webp`;
+  const showFigure = () => {
+    const id = chosenFigure(), own = QUALITY.newFigures && readOwn();
+    if (figureState) setLocalizedText(figureState, own ? msg('Your own', 'Eigene') : FIGURES.find((f) => f.id === id)?.label || '');
     figureGrid?.querySelectorAll('.figure-option').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.figure === id)));
   };
-  for (const figure of FIGURES) {
+  // (an id of one of the six, or a person of the player's own, js/character/own.js)
+  const use = (what) => {
+    if (typeof what === 'string') rememberFigure(what); else rememberOwn(what);
+    showFigure();
+    window.dispatchEvent(new CustomEvent('slopdavos:save-now')); // (signed in: into the cloud save now, js/account-ui.js)
+    controllerManager.figure = applyFigure(controllerManager, chosenFigure()).catch((e) => console.warn('[player-figure]', e));
+    figureDialog.close();
+  };
+  let editor = null;
+  const openEditor = async () => {
+    if (!QUALITY.newFigures || !renderer) return;
+    const { createFigureEditor } = await import('./character/editor.js');
+    editor ||= createFigureEditor({ box: figureGrid, renderer, made: FIGURES.map((f) => ({ ...f, src: src(f.id) })), chosen: chosenFigure, use });
+    if (figureDialog.open) editor.open();
+  };
+  figureDialog?.addEventListener('close', () => editor?.close());
+  figureDialog?.classList.toggle('is-editor', !!QUALITY.newFigures);
+  // the figures before (?qset=newFigures:false): a choice of six
+  for (const figure of QUALITY.newFigures ? [] : FIGURES) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'figure-option';
     button.dataset.figure = figure.id;
     button.setAttribute('role', 'radio');
     const img = document.createElement('img');
-    img.src = `./assets/figures/${figure.id}.webp`;
+    img.src = src(figure.id);
     img.alt = '';
     img.loading = 'lazy';
     const label = document.createElement('span');
     setLocalizedText(label, figure.label);
     button.append(img, label);
-    button.addEventListener('click', () => {
-      rememberFigure(figure.id);
-      showFigure(figure.id);
-      window.dispatchEvent(new CustomEvent('slopdavos:save-now')); // (signed in: into the cloud save now, js/account-ui.js)
-      controllerManager.figure = applyFigure(controllerManager, figure.id).catch((e) => console.warn('[player-figure]', e));
-      figureDialog.close();
-    });
+    button.addEventListener('click', () => use(figure.id));
     figureGrid?.append(button);
   }
-  showFigure(chosenFigure());
+  showFigure();
   // The player's character in their own words (js/player-character.js, loaded with the dialog): kept as it is typed
   const characterField = document.getElementById('figure-character');
   const characterState = document.getElementById('figure-character-state');
@@ -124,7 +140,7 @@ export function setupFigureMenu({ controllerManager, closePopovers }) {
     window.dispatchEvent(new CustomEvent('slopdavos:save-now')); // (signed in: into the cloud save now)
   }).catch(() => {}));
   characterField?.addEventListener('keydown', (e) => e.stopPropagation()); // (typing here drives nothing in the game)
-  document.getElementById('btn-figure-menu')?.addEventListener('click', () => { closePopovers(); if (characterField) loadCharacter().catch(() => {}); figureDialog.showModal(); });
+  document.getElementById('btn-figure-menu')?.addEventListener('click', () => { closePopovers(); if (characterField) loadCharacter().catch(() => {}); figureDialog.showModal(); openEditor().catch((e) => console.warn('[figure editor]', e)); });
   closeOnBackdrop(figureDialog);
 }
 

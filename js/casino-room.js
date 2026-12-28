@@ -92,7 +92,7 @@ export function openCasino({ scene, hooks, actions, touch, clock, bank, evening,
   const cast = new Cast(run, 8), people = [], ground = () => o.y;
   const person = (x, z, yaw, look) => { const f = cast.add({ outfit: 'own', ...look }); f.place(o.x + x, o.z + z, yaw, ground); f.mesh.castShadow = false; f.shown = true; const p = { f, x, z, yaw }; people.push(p); return p; };
   const mine = chosenFigure(), other = (id, or) => (id === mine ? or : id); // (nobody meets their own double)
-  const me = person(1.05, 1.9, Math.PI + 0.12, { model: mine, seed: 0.29 });
+  const me = person(1.05, 1.9, Math.PI + 0.12, { model: mine, me: true, seed: 0.29 });
   const croupier = person(-4.35, -1.78, 0.25, { model: other('m02', 'm04'), outfit: 'croupier', seed: 0.4 });
   const dealer = person(BLACKJACK.x, BLACKJACK.z - 0.42, 0, { model: other('f01', 'f04'), outfit: 'croupier', female: true, seed: 0.6 });
   person(6.75, -2.7, Math.PI / 2, { model: other('m04', 'm02'), seed: 0.8 });
@@ -400,7 +400,7 @@ export function openCasino({ scene, hooks, actions, touch, clock, bank, evening,
   function stir(dt) {
     for (const p of people) {
       p.f.step(dt, o.x + p.x, o.z + p.z, p.yaw, ground);
-      if (!p.f.mesh.material.userData.relit) materials.relight(p.f.mesh.material); // (also the figure's own once its model has come)
+      for (const m of [p.f.mesh, p.f.gear]) if (m && !m.material.userData.relit) materials.relight(m.material); // (also the figure's own once its model has come)
       p.f.mesh.castShadow = p.f.mesh.receiveShadow = false;
     }
     if (show?.kind === 'spin' && show.t < 1.3) {

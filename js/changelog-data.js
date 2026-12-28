@@ -4,6 +4,43 @@
 // one picture each instead of the pair (assets/changelog/<id>.webp). Every text German and English.
 export const CHANGELOG = [
   {
+    date: '2026-12-28',
+    models: [
+      {
+        id: 'figuren', shots: ['figuren-spielfigur', 'figuren-velo', 'figuren-ski', 'figuren-langlauf'],
+        title: { de: 'Eine Figur für alle Menschen im Spiel', en: 'One figure for everybody in the game' },
+        text: {
+          de: 'Spielfigur, Passanten, Sportler und die Leute der Missionen sind jetzt nach demselben Grundmodell gebaut: Frauen, Männer und Kinder mit eigenen Gesichtern, Frisuren und Kleidern. Hände, Schultern und Füsse bewegen sich mit, vom Gehen bis zum Skaten. Für jeden Sport gibt es die passenden Schuhe und Helme.',
+          en: 'The player, passers-by, athletes and the people of the missions are now built on the same base model: women, men and children with faces, hair and clothes of their own. Hands, shoulders and feet move along, from walking to skating. Every sport has its own boots and helmets.'
+        }
+      },
+      {
+        id: 'figuren-editor', fresh: 'news', shots: ['figuren-editor-kleider', 'figuren-editor-mimik'],
+        title: { de: 'Stell deine eigene Figur zusammen', en: 'Put together your own figure' },
+        text: {
+          de: 'Gesicht, Haut, Augen, Haare und Kleider wählst du selbst, für den Alltag, die Piste, die Loipe und das Velo. Deine Figur ist auch in den Missionen dabei. Sie blinzelt, spricht mit bewegtem Mund, strengt sich an und freut sich über einen Sieg.',
+          en: 'You choose the face, skin, eyes, hair and clothes, for every day, the piste, the Loipe and the bicycle. Your figure takes part in the missions too. It blinks, moves its mouth when it speaks, strains and is glad about a win.'
+        }
+      },
+      {
+        id: 'fahrer', shots: ['cockpit-haende'],
+        title: { de: 'Fahrer hinter den Scheiben, Hände am Lenkrad', en: 'Drivers behind the panes, hands on the wheel' },
+        text: {
+          de: 'In den fahrenden Autos, Bussen und Lastwagen sitzt jetzt jemand am Steuer, in deinem Fahrzeug deine eigene Figur. In der Sicht aus dem Cockpit siehst du deine Hände: Sie halten Lenkrad, Lenker oder Hebel und gehen beim Lenken mit. Parkierte Autos bleiben leer.',
+          en: 'Somebody now sits at the wheel of the cars, buses and lorries in the traffic, and your own figure in your vehicle. In the view from the cockpit you see your hands: they hold the wheel, the bars or the levers and go along as you steer. Parked cars stay empty.'
+        }
+      },
+      {
+        id: 'feuerwehrhelm',
+        title: { de: 'Feuerwehrhelme', en: 'Fire helmets' },
+        text: {
+          de: 'Die Helme der Feuerwehr haben jetzt eine geschlossene Schale mit Kante, reflektierende Streifen, Gehörschutz, Lampe und Kinnriemen. Der Nackenschutz liegt über dem Kragen.',
+          en: 'The fire brigade\'s helmets now have a closed shell with a rim, reflecting stripes, ear protection, a lamp and a chin strap. The neck guard lies over the collar.'
+        }
+      }
+    ]
+  },
+  {
     date: '2026-12-27',
     models: [
       {

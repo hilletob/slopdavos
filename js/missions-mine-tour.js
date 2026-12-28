@@ -67,7 +67,7 @@ export class TourView {
     { const e = wayAt(ESCAPE, ESCAPE.length), day = dayMesh(9, 7); day.position.set(e.x + e.tx * 0.6, low.floor(e.x, e.z) + 2, e.z + e.tz * 0.6); day.rotation.y = Math.atan2(e.tx, e.tz); this.low.group.add(day); }
     this.stones = new Things(W, stoneGeometry(3, 1), 120); this.planks = new Things(W, thingGeometry((b) => { b.box(1.75, 0.08, 1.02, 0, 0, 0, 0xffffff); }), 40); this.rope = new Things(W, thingGeometry((b) => { b.beam([0, 0, 0], [0, 1, 0], 0.05, 0.05, 0xffffff, { round: true }); }), 44);
     this.lamps = new Things(W, thingGeometry((b) => lantern(b, 0, 0, 0)), 1); this.gem = new Things(W, stoneGeometry(9, 0, 0.45), 10, { sparkle: 1 }); this.arrow = new Things(W, thingGeometry((q) => { q.cyl(0.34, 0, 0.6, 0, 0.3, 0, 0xffffff, 4); }), 1);
-    this.me = W.person({ model: chosenFigure(), outfit: 'mineVisitor', seed: 0.3 }); this.jo = W.person({ model: 'm02', outfit: 'mineGuide', seed: 0.7, tall: 1.02 });
+    this.me = W.person({ model: chosenFigure(), me: true, outfit: 'mineVisitor', seed: 0.3 }); this.jo = W.person({ model: 'm02', outfit: 'mineGuide', seed: 0.7, tall: 1.02 });
     for (const f of [this.me, this.jo]) f.wear({ skis: false, poles: false, pack: false });
     W.show(this.up); const g = this.game, o = W.origin; this.me.place(o.x + g.w.x, o.z + g.w.z, 0, W.ground); this.jo.place(o.x, o.z + 6, Math.PI, W.ground);
     this.hud = rescueHud(run, [{ id: 'water', label: 'Water', colour: '#4fb4e8' }, { id: 'near', label: 'Knocking', colour: '#ffd45e' }], { mult: false }); this.hud.root.hidden = false;

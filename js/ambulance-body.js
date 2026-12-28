@@ -3,6 +3,8 @@ import { float, vec2, vec3, color, attribute, texture, uniform, abs, atan, cos, 
 import { cityUniforms } from './tsl-materials.js';
 import { QUALITY } from './quality.js';
 import { paintPlate, onPlateArms } from './plates.js';
+import { AMBULANCE_COCKPIT } from './cockpit-specs.js';
+import { ROW, behindGlass, driverSeen } from './driver-glass.js';
 import { Hull, both, smooth, through, cov, line, rect, path, convex, curve } from './vehicle-kit.js';
 
 // js/ambulance-body.js
@@ -338,7 +340,8 @@ function ambulancePaint() {
   c = mix(c, color(0x3d3a10), max(max(lines, seam), max(seams.mul(0.85), lip)));
   c = mix(c, color(0x1b1d20), max(max(foot, rubber), max(doorway, max(grip, trim))));
   c = mix(c, black, max(max(screen, cowl), max(max(frame, vents), max(grille, max(intake, corner)))));
-  c = mix(c, glass, max(pane, side.mul(one.sub(post))));
+  const driver = driverSeen({ at: p, eye: AMBULANCE_COCKPIT.seat, row: ROW.rettung });
+  c = mix(c, behindGlass(glass, driver, step(0.5, lamps.w)), max(pane, side.mul(one.sub(post))));
   c = mix(c, color(0x3a4046), slat.mul(grille)); c = mix(c, color(0x6d757b), grilleRim);
   c = mix(c, color(0x40484e), lamp); c = mix(c, color(0xa9b1b6), ring); c = mix(c, color(0xe8edf0), max(max(lens, guide), fog)); c = mix(c, black, lampEdge);
   c = mix(c, color(0x0f3c9a), flasher);

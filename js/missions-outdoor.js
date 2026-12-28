@@ -1,6 +1,10 @@
+import { PlayerCrowd } from './character/in-game.js';
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
-import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
+import { PersonRig, rollHairstyle } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
+import { FISTS } from './character/hands.js';
+import { Poser } from './mission-people.js';
 import { edge, jumpHints, poseSkater, touchLabel } from './missions-ice.js';
 import { hudHush, hudSay, timingBar } from './hud-kit.js';
 import { cheerArms } from './missions-sport.js';
@@ -83,6 +87,7 @@ function bonePoint(rig, bone, out, up = 0) {
   return out.applyQuaternion(_boneQ).add({ x: a[o + 4], y: a[o + 5], z: a[o + 6] });
 }
 const HEAD_BONE = 2, CHEST_BONE = 1;
+const LADDER_OFF = 0.4, _turn = new THREE.Quaternion(); // (m: the climber in front of the ladder)
 const _up = new THREE.Vector3(0, 1, 0), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
 /** A unit bar (0..1 along +z), stretched between two points every frame */
@@ -112,10 +117,25 @@ function buildDeck(m, s, y, ground) {
   }
 }
 
+const RUNG = 0.32, RUNG0 = 0.3; // (m: from one rung to the next, the first over the ground)
+/**
+ * Climbing the ladder, `h` m up it: hands round the rungs, feet on them, a hand and the other foot going up together, two
+ * rungs at a time. A pose for js/mission-people.js Poser.strike(), the ladder `reach` m in front; `s`: the figure's scale
+ */
+export function climbPose(h, s = 1, reach = 0.4) {
+  const at = (phase, first) => { // (where a hand or a foot is: over the feet's height h, and how far off the rung on its way)
+    const t = (h / RUNG + phase) / 2, n = Math.floor(t), f = Math.min(1, (t - n) * 2), k = f * f * (3 - 2 * f);
+    return [(RUNG0 + RUNG * (2 * (n + k - t) + first)) / s, Math.sin(k * Math.PI) * 0.07 / s];
+  };
+  const [hl, dl] = at(0, 3), [hr, dr] = at(1, 3), [fl, el] = at(1, -1), [fr, er] = at(0, -1), r = reach / s, sway = Math.sin(h / RUNG * Math.PI) * 0.025;
+  return { hip: [sway, 0.98, r - 0.36], hipR: [0.12, 0, sway], spine: [0.04, sway * 3, 0], head: [-0.28, 0, 0],
+    hands: [[0.17, hl, r - 0.03 - dl], [-0.17, hr, r - 0.03 - dr]], elbows: [[0.7, -0.8, -0.3], [-0.7, -0.8, -0.3]],
+    feet: [[0.1, fl + 0.1, r - 0.1 - el], [-0.1, fr + 0.1, r - 0.1 - er]], feetR: [[0.1, 0.1, 0], [0.1, -0.1, 0]], knees: [[0.45, 0, 1], [-0.45, 0, 1]] };
+}
 function buildLadder(m, ground, top) {
   const L = ROPE_LADDER, sx = Math.cos(L.heading) * 0.24, sz = -Math.sin(L.heading) * 0.24;
   for (const k of [-1, 1]) m.tube([L.x + sx * k, ground - 0.2, L.z + sz * k], [L.x + sx * k, top + 1, L.z + sz * k], 0.035, WOOD2, 4);
-  for (let y = ground + 0.3; y < top + 0.8; y += 0.32) m.tube([L.x - sx, y, L.z - sz], [L.x + sx, y, L.z + sz], 0.024, WOOD, 4);
+  for (let y = ground + RUNG0; y < top + 0.8; y += RUNG) m.tube([L.x - sx, y, L.z - sz], [L.x + sx, y, L.z + sz], 0.024, WOOD, 4);
 }
 
 /** One crossing as its own mesh, with its origin on the cable: the bridge and the tyres swing from there */
@@ -213,7 +233,7 @@ function ropeGuide(run, rp) {
     { x: ROPE_LEGS[2].x - 3, z: ROPE_LEGS[2].z - 5, face: ROPE_LEGS[2] },
     { x: ROPE_LEGS[3].x + 2.5, z: ROPE_LEGS[3].z - 5, face: ROPE_LEGS[3] }
   ];
-  const crowd = new PersonCrowd(spots.length, { farDistance: 60, castShadow: false });
+  const crowd = peopleCrowd(spots.length, { farDistance: 60, castShadow: false });
   for (const mesh of crowd.meshes) run.group.add(mesh);
   rp.crowd = crowd;
   rp.watchers = spots.map((s, i) => {
@@ -227,6 +247,7 @@ const ropePark = {
     const cm = run.hooks.controllerManager;
     const material = vertexMaterial();
     const rp = run.rope = {
+      climber: new Poser(), // (its rig: the player's)
       decks: ROPE_STATIONS.map((s) => groundHeight(s.x, s.z) + s.h),
       groundY: groundHeight(ROPE_LADDER.x, ROPE_LADDER.z),
       landY: groundHeight(ROPE.landing.x, ROPE.landing.z),
@@ -246,6 +267,7 @@ const ropePark = {
     const lanyardMat = new THREE.MeshStandardMaterial({ color: 0xe8862a, roughness: 0.7 });
     rp.lanyards = [new THREE.Mesh(line, lanyardMat), new THREE.Mesh(line, lanyardMat)];
     for (const l of rp.lanyards) { l.frustumCulled = false; l.visible = false; run.group.add(l); }
+    // (the new figure puts on one of its own, js/character/in-game.js)
     rp.helmet = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: 0xd8302a, roughness: 0.5 }));
     rp.helmet.visible = false;
     run.group.add(rp.helmet);
@@ -255,6 +277,7 @@ const ropePark = {
     jumpHints(run, [[['W'], 'walk'], [['A', 'D'], 'balance'], [['Space'], 'clip'], [['S'], 'brake']]);
     cm.personDriver = (dt) => ropePark.drive(run, dt, cm);
     cm.personPoser = (dt, p) => ropePark.pose(run, dt, p, cm);
+    PlayerCrowd.dress(run, cm.entities.person, 'bikeHelmet');
     run.cleanups.push(() => {
       ropePark.clearNear(run);
       cm.personDriver = null;
@@ -326,8 +349,14 @@ const ropePark = {
       opts.push = 1;
       opts.phase = g.dangle * 11;
       opts.arms = 'swing';
-    } else if (g.stage === 'zip') { opts.crouch = 0.9; opts.push = 0; opts.lean = 0; opts.lunge = 0.25; } else if (g.stage === 'climb') { opts.crouch = 0.15; opts.push = 0.5; opts.phase = g.h * 5; }
-    poseSkater(p.rig, p.position.x, p.position.y - 0.09, p.position.z, yaw, opts);
+    } else if (g.stage === 'zip') { opts.crouch = 0.9; opts.push = 0; opts.lean = 0; opts.lunge = 0.25; }
+    if (g.stage === 'climb') { // (on the ladder's near side)
+      const { rig } = p, x = p.position.x - Math.sin(yaw) * LADDER_OFF, z = p.position.z - Math.cos(yaw) * LADDER_OFF;
+      rp.climber.rig = rig;
+      Object.assign(rig, { x, z, yaw, placed: true, gait: 0, run: 0, speed: 0 });
+      rp.climber.strike(climbPose(g.h, rig.s, LADDER_OFF), x, p.position.y, z, _turn.setFromAxisAngle(_up, yaw));
+    } else poseSkater(p.rig, p.position.x, p.position.y - 0.09, p.position.z, yaw, opts);
+    p.rig.extra = g.stage === 'climb' ? FISTS : null;
     // the helmet on the head, the lanyards from the chest to the cable
     bonePoint(p.rig, HEAD_BONE, _a, 0);
     rp.helmet.visible = !p.crowd?.model; // (made for the lofted head: a Rocketbox figure goes without, js/player-figure.js)
@@ -528,7 +557,7 @@ function buildPond(run, iceY, material) {
 function pondSite(run) {
   const y = pondIceY();
   buildPond(run, y, vertexMaterial());
-  const crowd = new PersonCrowd(8, { farDistance: 70, castShadow: false });
+  const crowd = peopleCrowd(8, { role: 'winter', farDistance: 70, castShadow: false });
   for (const mesh of crowd.meshes) run.group.add(mesh);
   const watchers = pondBankPoints(2.8, 4).slice(0, 8).map((w, i) => {
     const roll = ((i + 6) * 0.6180339) % 1, female = i % 3 === 1;

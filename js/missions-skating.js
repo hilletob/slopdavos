@@ -3,7 +3,8 @@ import { groundHeight } from './terrain.js';
 import { LAP_LENGTH, TRACK_LANES, trackPoint } from './missions-data-ice.js';
 import { createBlades, placeBlades, poseSkater, rinkSound, trackIceY } from './missions-ice.js';
 import { cheerArms } from './missions-sport.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { PersonRig } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
 import { particles } from './missions-kit.js';
 import { FX_SHARE } from './missions-fx.js';
 import { Cast, OUTFITS, BONES as B, beanie, neckRing, part, rod } from './mission-people.js';
@@ -77,10 +78,10 @@ const speedDuel = {
     run.group.add(w.boards);
     // the skaters
     const cast = w.cast = new Cast(run, 2);
-    w.people = [cast.add({ model: chosenFigure(), outfit: 'skateInner', seed: 0.3 }), cast.add({ model: 'm02', outfit: 'skateOuter', seed: 0.8, tall: 1.03 })];
+    w.people = [cast.add({ model: chosenFigure(), me: true, outfit: 'skateInner', seed: 0.3 }), cast.add({ model: 'm02', outfit: 'skateOuter', seed: 0.8, tall: 1.03 })];
     w.blades = w.people.map(() => { const b = createBlades(); run.group.add(b); return b; });
     // the spectators along the home straight, behind the ice's edge
-    const people = [], n = QUALITY.mobile ? 10 : 26, crowd = w.crowd = new PersonCrowd(n, { farDistance: 60, castShadow: false });
+    const people = [], n = QUALITY.mobile ? 10 : 26, crowd = w.crowd = peopleCrowd(n, { role: 'winter', farDistance: 60, castShadow: false });
     for (let i = 0; i < n; i++) {
       const s = LAP_LENGTH - 16 + i * (QUALITY.mobile ? 3.4 : 1.6) + Math.sin(i * 7.1) * 0.5, p = trackPoint(s, TRACK_LANES.ice - TRACK_LANES.line + 1.5 + (i % 3) * 0.8), rig = new PersonRig({ seed: (i * 0.618034) % 1, female: i % 2 === 1, hair: (i * 0.37) % 1, scale: 0.94 + ((i * 0.23) % 0.12) });
       people.push({ rig, x: p.x, z: p.z, yaw: p.heading + Math.PI / 2, ph: i * 1.7 });

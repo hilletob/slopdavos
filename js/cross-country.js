@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, float, int, vec2, vec3, color, attribute, instanceIndex, varying, sin, abs, fract, mix, clamp, step, smoothstep, max, normalize } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PERSON_BONES as BONE, buildPersonGeometry, createPersonMaterial, PersonRig, poseBuffer } from './pedestrians.js';
+import { ownCrowd, peopleCrowd } from './character/street.js';
 import { LOIPEN } from './loipe-paths.js';
 import { LAYOUT } from './loipen.js';
 import { layOnSnow } from './snow-surface.js';
@@ -681,10 +682,9 @@ export function buildCrossCountry(scene) {
   let seed = 4711;
   const rand = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 1) >>> 0) / 4294967296;
 
-  // Bodies: one instanced, skinned draw per level of detail (pose buffers as in PersonCrowd)
+  // Bodies: js/character/street.js; before them, one instanced, skinned draw per level of detail (as PersonCrowd)
   const probe = new SkierRig({});
-  const stride = probe.pose.length / 4;
-  const lods = [1, 0].map((detail) => {
+  const people = peopleCrowd(MAX, { role: 'nordic', before: () => ownCrowd(MAX, NEAR_LOD, (detail, stride) => {
     const pose = poseBuffer(MAX * stride); // (js/pedestrians.js: a texture on the WebGL 2 fallback)
     const mesh = new THREE.Mesh(detail ? withKit(withFists(buildPersonGeometry(detail), probe.bind)) : withFists(buildPersonGeometry(detail), probe.bind), createSkierMaterial(pose, stride));
     mesh.name = detail ? 'CrossCountrySkiersNear' : 'CrossCountrySkiersFar';
@@ -692,9 +692,9 @@ export function buildCrossCountry(scene) {
     mesh.frustumCulled = false;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    group.add(mesh);
     return { pose, mesh, count: 0 };
-  });
+  }) });
+  group.add(...people.meshes);
   const gear = (geometry, count, name) => {
     const mesh = new THREE.InstancedMesh(geometry, createGearMaterial(), count);
     mesh.name = name;
@@ -747,7 +747,7 @@ export function buildCrossCountry(scene) {
 
   function deactivate() {
     for (const sk of skiers) { sk.active = false; sk.victim = null; }
-    for (const l of lods) l.mesh.count = 0;
+    people.begin(); people.end();
     skiMesh.count = poleMesh.count = 0;
     stats.active = stats.drawn = 0;
   }
@@ -814,8 +814,7 @@ export function buildCrossCountry(scene) {
       sphere.center.set(w.x, w.y + 1, w.z); sphere.radius = 2.5;
       const d = cam.distanceTo(sphere.center), seen = frustum.intersectsSphere(sphere);
       if (d > 300 || (w.gone && (d > 90 || !seen))) { sk.victim = null; robbed.splice(i, 1); continue; }
-      const lod = lods[d > NEAR_LOD ? 1 : 0];
-      if (seen && lod.count < MAX) lod.pose.value.array.set(sk.rig.pose, lod.count++ * stride * 4);
+      if (seen) people.add(sk.rig, d);
     }
   }
   /** Who is within r m of (x, z), for js/ski-theft.js: { kind, x, y, z, hx, hz, v, halted, halt(), rob() } */
@@ -921,7 +920,7 @@ export function buildCrossCountry(scene) {
     }
 
     // Poses for the skiers in view
-    for (const l of lods) l.count = 0;
+    people.begin();
     if (robbed.length) walkers(dt, cam, bodies);
     let skis = 0, poles = 0, active = 0, classic = 0;
     const techniques = {};
@@ -970,8 +969,7 @@ export function buildCrossCountry(scene) {
       rig.look = (rig.look || 0) + (glance - (rig.look || 0)) * Math.min(1, dt * 4);
       const classicStyle = sk.style === CLASSIC;
       rig.skiPose(sk.P, p.x, p.z, groundAt, sk.grade, (classicStyle ? 2.0 : 1.8) * rig.s);
-      const lod = lods[distance > NEAR_LOD ? 1 : 0];
-      if (lod.count < MAX) lod.pose.value.array.set(rig.pose, lod.count++ * stride * 4);
+      people.add(rig, distance);
       if (distance < SKI_DRAW) {
         for (let i = 0; i < 2; i++) {
           skiMesh.setMatrixAt(skis, rig.skis[i]);
@@ -992,14 +990,7 @@ export function buildCrossCountry(scene) {
       }
     }
     lift = LIFT;
-    for (const l of lods) {
-      l.mesh.count = l.count;
-      if (!l.count) continue;
-      const attr = l.pose.value;
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(0, l.count * stride * 4);
-      attr.needsUpdate = true;
-    }
+    people.end();
     skiMesh.count = skis;
     poleMesh.count = poles;
     for (const mesh of [skiMesh, poleMesh]) {
@@ -1007,7 +998,7 @@ export function buildCrossCountry(scene) {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     stats.active = active;
-    stats.drawn = lods[0].count + lods[1].count;
+    stats.drawn = people.drawn;
     stats.classic = classic;
     stats.skate = active - classic;
     stats.techniques = techniques;

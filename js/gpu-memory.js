@@ -316,6 +316,7 @@ export function flattenDraws(renderer) {
   renderer.renderObject = function (object, scene, camera, geometry, material, group, ...rest) {
     if (geometry?.index) {
       let flat = flatOf.get(geometry);
+      if (flat === undefined && geometry.userData.unfinished) return draw.call(this, object, scene, camera, geometry, material, group, ...rest); // (filled once more soon: js/character/baked.js refilled())
       if (flat === undefined) {
         flat = flattenable(geometry) ? flatGeometry(geometry, sharedAttributes) : null;
         if (flat) { flatStats.geometries++; flatStats.bytes += bytesOfGeometry(flat); } else flatStats.kept++;
@@ -374,7 +375,7 @@ export function compactStaticGeometry(roots, { skip = () => false, flat = false,
     if (done.has(g)) { mesh.geometry = done.get(g); continue; }
     if (blocked.has(g)) continue;
     const attrs = Object.values(g.attributes);
-    if (attrs.some((a) => a.usage !== THREE.StaticDrawUsage || !a.array?.length)) continue;
+    if (g.userData.unfinished || attrs.some((a) => a.usage !== THREE.StaticDrawUsage || !a.array?.length)) continue;
     const before = bytesOf(g);
     let out = g;
     if (flat) { if (g.index) out = flatGeometry(g); } // (disposes g, which nothing has uploaded yet)

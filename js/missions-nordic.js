@@ -1,3 +1,4 @@
+import { holding } from './character/hands.js';
 import * as THREE from 'three/webgpu';
 import { trailHeight } from './drawn-ground.js';
 import { drapeTrail, groundHeight } from './terrain.js';
@@ -194,9 +195,10 @@ const skiSprint = {
     run.slopes = [ring];
     // --- the skier
     cm.personDriver = () => skiSprint.drive(run, person);
-    cm.personPoser = (dt, p) => skiSprint.pose(run, dt, p);
+    cm.personPoser = holding((dt, p) => skiSprint.pose(run, dt, p));
     run.cleanups.push(() => {
       cm.personDriver = null; cm.personPoser = null;
+      person.crowd?.wear?.(null, null);
       person.rig.placed = false; person.speed = 0;
       person.position.y = cm.getGroundHeight(person.position.x, person.position.z, 'person');
       const cam = run.hooks.cameraSystem; if (cam) { cam.lookShare = 0; cam.orbitYawOffset = 0; }
@@ -295,6 +297,7 @@ const skiSprint = {
     if (!r) return;
     const grade = gradeAt(r.s), down = r.down > 0, low = r.tuck || down || r.brake > 0.3 || r.P < 30 && r.v > 5, tech = r.v < 0.3 && !down ? T.STAND ?? T.V2_ALT : low ? T.TUCK : r.up ? T.V2 : T.V2_ALT;
     if (!low) w.phase = (w.phase + skierCadence(tech, Math.max(r.v, 2.5), grade) * (r.up ? 1.25 : 1) * dt * Math.min(1, r.v / 1.5)) % 1;
+    p.crowd?.wear?.(null, 'nordicBoots'); // (js/character/in-game.js: in the race suit)
     rig.yaw = p.heading; rig.x = p.position.x; rig.z = p.position.z; rig.placed = true; rig.speed = 0; rig.gait = 0; rig.run = 0;
     poseSkierRig(rig, tech, w.phase, r.v, grade, 'skate', p.position.x, p.position.z, snowY);
     // the lean into the bend, or flat on the side: the whole body round the point where the skis are

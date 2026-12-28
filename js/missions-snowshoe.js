@@ -1,3 +1,4 @@
+import { holding } from './character/hands.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
@@ -177,7 +178,7 @@ const hareTrack = {
     run.listen(window, 'keyup', (e) => { if (e.code === 'KeyQ') w.sneakKey = false; }, { capture: true });
     run.listen(window, 'blur', () => { w.sneakKey = w.sneakBtn = false; });
     cm.personDriver = (dt) => hareTrack.drive(run, dt, cm);
-    cm.personPoser = (dt, p) => hareTrack.pose(run, dt, p, cm);
+    cm.personPoser = holding((dt, p) => hareTrack.pose(run, dt, p, cm));
     run.cleanups.push(() => { hareTrack.toggle(run, false); cm.personDriver = null; cm.personPoser = null; const p = cm.entities.person; p.rig.placed = false; p.speed = 0; p.position.y = cm.getGroundHeight(p.position.x, p.position.z, 'person'); });
   },
   reset(run) {

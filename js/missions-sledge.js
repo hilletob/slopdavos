@@ -1,6 +1,8 @@
+import { holding } from './character/hands.js';
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { PersonRig } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
 import { pointAt, riderSpeed, travelHeading } from './missions-data-snow.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { t } from './i18n.js';
@@ -18,7 +20,7 @@ import {
 //   hornSledge — the pedestrian on a horn sledge: js/controllers.js personDriver steps the sledge (stepSledge) instead
 //                of walking, its personPoser sits the skinned person on the front of the sledge, hands on the horns,
 //                heels forward (PersonRig.ride, the cyclist's seat-and-grips pose with the sledge as its frame); the
-//                partner behind is one more figure (a PersonCrowd of one), holding on, leaning with the bends.
+//                partner behind is one more figure (a crowd of one, js/character/street.js), holding on, leaning with the bends.
 //                The run: orange stakes along both edges (one instanced mesh), the nets on the outside of the bends
 //                (one ribbon, a net texture drawn on a canvas), the start arch at the Jatzmeder, the finish banner.
 // Everything is built for the run and goes with its group (js/missions.js disposes it): nothing stays after.
@@ -241,7 +243,7 @@ export function sledgeSetup(run, { course = createCourse(), arches = [], mounted
   run.group.add(sledge);
   buildRun(run, course, arches, track, height);
   // the partner on the back seat: one more of the city's figures
-  const crowd = new PersonCrowd(1, { farDistance: 1e9 });
+  const crowd = peopleCrowd(1, { role: 'sledge', farDistance: 1e9 });
   for (const m of crowd.meshes) run.group.add(m);
   const partner = new PersonRig({ seed: 0.4142, female: true, hair: 0.8, girth: 0.98, scale: 0.96 });
   run.sl = {
@@ -278,7 +280,7 @@ export function sledgeMount(run, s = 0, { wait = false, hints = null } = {}) {
   p.chaseHeight = 2.4;
   run.lastPos?.copy(p.position);
   cm.personDriver = (dt) => hornSledge.drive(run, dt, cm);
-  cm.personPoser = (dt, pp) => hornSledge.pose(run, dt, pp);
+  cm.personPoser = holding((dt, pp) => hornSledge.pose(run, dt, pp));
   cm.setEntityHidden?.('person', false);
   S.sledge.visible = true;
   for (const m of S.crowd.meshes) m.visible = true;
@@ -582,15 +584,16 @@ const tobogganRun = {
       return g;
     };
     const mine = sledgeOf(0xd8342a);
-    // the family's three sledges: a parent, the child, the other parent (one more PersonCrowd, like the horn sledge's partner)
+    // the family's three sledges: a parent, the child, the other parent (a crowd like the horn sledge's partner)
     const F = TOBOGGAN.family;
-    const crowd = new PersonCrowd(F.sledges, { farDistance: 1e9 });
+    const crowd = peopleCrowd(F.sledges, { role: 'sledge', farDistance: 1e9 });
     for (const m of crowd.meshes) run.group.add(m);
     const family = [
       { rig: new PersonRig({ seed: 0.2718, female: true, hair: 0.7, girth: 1, scale: 1 }), sledge: sledgeOf(0x2f7fd1) },
       { rig: new PersonRig({ seed: 0.5772, female: false, hair: 0.5, girth: 0.9, scale: 0.68 }), sledge: sledgeOf(0xf0b429) },
       { rig: new PersonRig({ seed: 0.1618, female: false, hair: 0.3, girth: 1.05, scale: 1.02 }), sledge: sledgeOf(0x2f9e5b) }
     ];
+    family[1].rig.child = true;
     const S = run.to = {
       tr, person, mine, family, crowd, sl: null, fam: null, hud: buildHud(run, 'Wall'), tilt: 0, shakeT: 0, warned: false,
       saved: { chaseDistance: person.chaseDistance, chaseHeight: person.chaseHeight }
@@ -598,7 +601,7 @@ const tobogganRun = {
     run.hints([[['W'], 'push off'], [['S'], 'hold: brake'], [['A', 'D'], 'lean into the bend']]);
     run.vehiclePanel({ label: 'Toboggan', topSpeedKmh: 40 }); // (the cluster at the bottom right, js/main.js: the person's speed)
     cm.personDriver = (dt) => tobogganRun.drive(run, dt, cm);
-    cm.personPoser = (dt, p) => tobogganRun.pose(run, dt, p);
+    cm.personPoser = holding((dt, p) => tobogganRun.pose(run, dt, p));
     // the phone's tilt leans too (iOS asks once, on the first touch; a desktop has none and nothing changes)
     const onTilt = (e) => { S.tilt = tiltLean(e.gamma, e.beta, screen.orientation?.angle ?? window.orientation ?? 0); };
     const ask = () => { try { globalThis.DeviceOrientationEvent?.requestPermission?.()?.catch?.(() => {}); } catch { /* (no prompt: the stick still leans) */ } };
@@ -634,7 +637,7 @@ const tobogganRun = {
     p.chaseHeight = 2.3;
     run.lastPos?.copy(p.position);
     cm.personDriver = (dt) => tobogganRun.drive(run, dt, cm);
-    cm.personPoser = (dt, pp) => tobogganRun.pose(run, dt, pp);
+    cm.personPoser = holding((dt, pp) => tobogganRun.pose(run, dt, pp));
     cm.setEntityHidden?.('person', false);
     hudHush();
   },

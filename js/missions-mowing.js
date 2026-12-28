@@ -11,6 +11,9 @@ import { rescueHud } from './missions-blaulicht.js';
 import { chime, live, tone, wrapPi } from './police-kit.js';
 import { painted } from './missions-props.js';
 import { chosenFigure } from './player-figure.js';
+import { seenFromInside } from './character/in-game.js';
+import { upright } from './cockpit-specs.js';
+import { atWheel } from './cockpit-body.js';
 import { KIT, buildFrontMower, kitMaterial } from './lawn-mower.js';
 import { Hull, both } from './vehicle-kit.js';
 import { QUALITY } from './quality.js';
@@ -171,7 +174,7 @@ const mowing = {
     w.hog = buildHedgehog(); w.blanket = buildBlanket(); run.group.add(w.hog.group, w.blanket);
     w.ground = (_o, x, z) => surfaceHeight(x, z) + 0.02;
     w.cast = new Cast(run, 6);
-    w.me = w.cast.add({ model: chosenFigure(), outfit: 'gardener', seed: 0.3 });
+    w.me = w.cast.add({ model: chosenFigure(), me: true, outfit: 'gardener', seed: 0.3 });
     w.pair = [w.cast.add({ model: phone ? null : 'f01', seed: 0.4, female: true }), w.cast.add({ model: phone ? null : 'm02', seed: 0.6 })];
     w.horns = HORNS.map((h, i) => { const q = at(h.u, h.v), yaw = Math.atan2(-1, (MOW.size.v / 2 - h.v) / 26), m = new THREE.Mesh(alphornGeometry(1.42), mat(0xd6b27a, { roughness: 0.42 })), f = w.cast.add({ model: phone ? 'm02' : ['m04', 'f04', 'm02'][i], outfit: 'alphorn', seed: 0.2 + i * 0.3, female: !phone && i === 1 }); m.castShadow = true; m.rotation.set(0, yaw, 0); run.group.add(m); return { ...q, yaw, m, f }; });
     // where the deck will go
@@ -292,9 +295,9 @@ const mowing = {
     v.tipBox(clamp(k, 0, 1), dx * c - dz * s, dx * s + dz * c);
     w.wheel = (w.wheel || 0) + ((car.steerAngle || 0) - (w.wheel || 0)) * Math.min(1, dt * 12);
     const me = w.me;
-    me.shown = !car.cockpitShown;
+    me.shown = seenFromInside(me, !!car.cockpitShown);
     v.group.updateMatrixWorld(true);
-    me.rig.ride(v.group, 0, { ...v.seat, look: -w.wheel * 0.6 });
+    me.rig.ride(v.group, 0, { ...upright(w.seat ??= atWheel(me.rig, v.seat), car.cockpitShown, car.cockpit?.back), look: -w.wheel * 0.6 });
   },
   others(run, dt, ctx) {
     const w = run.work, g = run.state.game, h = g.hog, me = run.hooks.controllerManager.entities.car.position;

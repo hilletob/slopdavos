@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { Fn, float, int, vec2, vec3, vec4, attribute, uniform, uniformArray, varying, instanceIndex, positionGeometry, normalGeometry, normalView, positionViewDirection, cameraPosition, cameraProjectionMatrix, modelWorldMatrix, screenSize, transformNormalToView, abs, clamp, cos, cross, dot, exp, floor, fract, length, max, min, mix, normalize, pow, sin, smoothstep, step } from 'three/tsl';
 import { QUALITY } from './quality.js';
+import { POSES, bakeFigure } from './mission-people.js';
+import { bodies, coarse, refilled } from './character/baked.js';
 import { Hull, both, smooth, through, cov, line } from './vehicle-kit.js';
 
 // js/paraglider-model.js
@@ -342,8 +344,14 @@ export function farGliderGeometry() {
     }
   });
   loft([[-0.75, -0.12, 0.05, 0.1], [-0.45, -0.18, 0.24, 0.3], [0.05, -0.36, 0.25, 0.27], [0.75, -0.36, 0.18, 0.17], [1.25, -0.3, 0.04, 0.05]], 45);
-  loft([[-0.32, 0.26, 0.02, 0.02], [-0.25, 0.26, 0.12, 0.13], [-0.1, 0.26, 0.12, 0.13], [-0.03, 0.26, 0.02, 0.02]], 230);
-  loft([[-0.28, 0.02, 0.02, 0.02], [-0.22, 0.08, 0.25, 0.26], [-0.12, 0.08, 0.25, 0.26], [-0.06, 0.02, 0.02, 0.02]], 110);
+  if (bodies()) { // (whoever sits in it, from the harness up: js/character/baked.js)
+    const f = coarse(bakeFigure('marshal', { ...POSES.stand, hip: [0, 0.2, 0], hipR: [-0.35, 0, 0], spine: [0.12, 0, 0], head: [0.2, 0, 0], hands: [[0.27, 1.02, 0.12], [-0.27, 1.02, 0.12]], elbows: [[1, -0.5, 0.1], [-1, -0.5, 0.1]] }, { low: true, far: true }), 0.1), grey = [110, 45, 230, 175, 60, 60, 60];
+    for (let i = 0; i < f.count; i += 3) {
+      if (f.role[i] === 1 || Math.max(f.position[i * 3 + 1], f.position[i * 3 + 4], f.position[i * 3 + 7]) < 0.25) continue;
+      for (let v = i; v < i + 3; v++) { index.push(pos.length / 3); pos.push(f.position[v * 3], f.position[v * 3 + 1] - 0.56, f.position[v * 3 + 2] - 0.12); nrm.push(...f.normal.slice(v * 3, v * 3 + 3).map((x) => Math.round(clamp1(x, -1, 1) * 127))); cell.push(0, 0, 128, grey[f.role[v]]); }
+    }
+  } else loft([[-0.32, 0.26, 0.02, 0.02], [-0.25, 0.26, 0.12, 0.13], [-0.1, 0.26, 0.12, 0.13], [-0.03, 0.26, 0.02, 0.02]], 230);
+  if (!bodies()) loft([[-0.28, 0.02, 0.02, 0.02], [-0.22, 0.08, 0.25, 0.26], [-0.12, 0.08, 0.25, 0.26], [-0.06, 0.02, 0.02, 0.02]], 110);
   g.dispose();
   const G = new THREE.BufferGeometry();
   G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(nrm), 3, true)); G.setAttribute('cell', new THREE.BufferAttribute(new Uint8Array(cell), 4, true)); G.setIndex(index);
@@ -357,7 +365,7 @@ export function farGliders(count) {
   const m = new ClothMaterial({ roughness: 0.6, metalness: 0 });
   m.colorNode = mix(mix(mix(vec3(0.8, 0.8, 0.79), top, 0.95), top, upper), vec3(cell.w.mul(cell.w)), pilot);
   m.throughNode = top.mul(pilot.oneMinus());
-  const mesh = new THREE.InstancedMesh(farGliderGeometry(), m, count);
+  const mesh = new THREE.InstancedMesh(refilled(farGliderGeometry(), farGliderGeometry), m, count);
   mesh.name = 'Paragliders over the valley';
   return mesh;
 }

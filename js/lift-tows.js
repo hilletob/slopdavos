@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { KIND, Kit, STEEL, paint } from './lift-parts.js';
-import { TBAR_BOX, TBAR_REST, TBAR_STEM } from './lift-chairs.js';
+import { TBAR_BOX, TBAR_REST, TBAR_STEM, skierInto } from './lift-chairs.js';
+import { POSES } from './mission-people.js';
+import { bodies, twice } from './character/baked.js';
 import { groundHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
 
@@ -48,7 +50,12 @@ export function atRest(out, x, y, z, yaw, swing = 0) {
 /** Someone on skis with the bar behind the thighs, on the left of its stem (side 1) or the right (-1), the inner hand on it, both
  *  poles in the outer: the origin on the snow between the boots; clothes by the instance's number (js/lift-chairs.js riderKit) */
 export function towedKit(side) {
-  const fine = !QUALITY.mobile, k = new Kit(), jacket = paint(0xff0000, 0.8, 0, KIND.CLOTH), trousers = { ...jacket, rgb: [0.45, 0, 0] }, helmet = { ...jacket, r: 0.35, rgb: [0.12, 0, 0] }, skin = paint(0xc98f6d, 0.7), boot = paint(0x24262a, 0.5), sides = fine ? 6 : 5;
+  if (bodies()) { // (the inner hand on the stem, both poles in the outer)
+    const inner = [0.31 * -side, 1.2, 0.18], outer = [0.27 * side, 1.02, 0.2], left = side < 0; // (+x is the rider's left)
+    const pose = { ...POSES.ski, hip: [0, 0.88, -0.1], hipR: [0.02, 0, 0], spine: [-0.02, 0, 0], head: [0.02, 0, 0], hands: left ? [inner, outer] : [outer, inner], feet: [[0.12, 0.13, 0.03], [-0.12, 0.13, 0.03]] };
+    return skierInto(new Kit(), pose, [0, 0, 0], { woman: left }).bar([outer[0], 1.06, 0.24], [0.36 * side, 0.12, -0.62], 0.02, 0.03, STEEL.galv);
+  }
+  const fine = !QUALITY.mobile, k = twice(new Kit(), () => towedKit(side)), jacket = paint(0xff0000, 0.8, 0, KIND.CLOTH), trousers = { ...jacket, rgb: [0.45, 0, 0] }, helmet = { ...jacket, r: 0.35, rgb: [0.12, 0, 0] }, skin = paint(0xc98f6d, 0.7), boot = paint(0x24262a, 0.5), sides = fine ? 6 : 5;
   k.tube([[0, 0.84, -0.13], [0, 1.08, -0.16], [0, 1.3, -0.15], [0, 1.41, -0.13]], [0.17, 0.15], jacket, { sides, caps: true });
   k.tube([[0, 1.39, -0.12], [0, 1.49, -0.1]], 0.06, skin, { sides: 5 });
   k.box(0.15, 0.13, 0.1, 0, 1.53, -0.05, skin); k.box(0.17, 0.05, 0.03, 0, 1.565, 0.01, STEEL.black);

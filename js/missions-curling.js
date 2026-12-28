@@ -126,7 +126,8 @@ const curling = {
     run.group.add(w.way, w.mark);
     // the people: the player, his partner in the house; the visitors' thrower and their skip
     const cast = w.cast = new Cast(run, 4);
-    w.me = cast.add({ model: chosenFigure(), outfit: 'curlHome', seed: 0.3 });
+    w.me = cast.add({ model: chosenFigure(), me: true, outfit: 'curlHome', seed: 0.3 });
+    w.me.feeling = 'focus'; // (down on the ice on purpose: js/character/life.js would take it for a fall)
     w.mate = cast.add({ model: 'f04', outfit: 'curlHome', seed: 0.6, female: true });
     w.foe = cast.add({ model: 'm04', outfit: 'curlAway', seed: 0.2 });
     w.foeSkip = cast.add({ model: 'f01', outfit: 'curlAway', seed: 0.9, female: true });

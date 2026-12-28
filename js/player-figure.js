@@ -11,6 +11,8 @@ import { loadPersonClips } from './person-clips.js';
 import { QUALITY } from './quality.js';
 import { KEYS } from './storage-keys.js';
 import { ridingModel } from './bike-riders.js';
+import { readOwn } from './character/own.js';
+import { GRIP, PlayerCrowd, newFigures, peopleReady } from './character/in-game.js';
 
 /**
  * The figures to choose from (assets/models/rocketbox-<id>.glb, assets/figures/<id>.webp); the first is the default.
@@ -27,7 +29,10 @@ export const FIGURES = [
 const KEY = KEYS.figure;
 const known = (id) => FIGURES.some((f) => f.id === id);
 
-/** The chosen figure's id (?qset=playerModel first, then this browser's choice, else the default) */
+/**
+ * The chosen figure's id (?qset=playerModel first, then this browser's choice, else the default). A person of the player's
+ * own (js/character/own.js) goes by the id of a ready-made one of their sex: who they are, js/character/in-game.js playerSpec() says
+ */
 export function chosenFigure() {
   if (QUALITY.playerModel) return QUALITY.playerModel;
   try {
@@ -35,6 +40,8 @@ export function chosenFigure() {
     let id = raw;
     try { id = JSON.parse(raw); } catch { /* (a bare id) */ }
     if (known(id)) return id;
+    const own = readOwn();
+    if (own) return own.body === 'man' ? 'm02' : 'f04';
   } catch { /* storage is optional */ }
   return FIGURES[0].id;
 }
@@ -97,8 +104,51 @@ export function dressRider(cm, rider) {
   dressNow?.(rider);
 }
 
+/** A crowd in the old one's place in the scene */
+function replace(old, crowd, scene) {
+  old.meshes.forEach((m, i) => {
+    const to = crowd.meshes[i];
+    if (to) { to.castShadow = m.castShadow; to.visible = m.visible; (m.parent || scene).add(to); }
+    m.parent?.remove(m);
+    if (!old.character) m.material.dispose(); // (the lofted body's geometry is shared, a model's stays cached)
+  });
+  old.dispose?.();
+}
+
+/** applyFigure() with the people of js/character/ (js/character/in-game.js): the same ids, so a save keeps its figure */
+async function applyPerson(cm, id, mine) {
+  const [, clips] = await Promise.all([peopleReady(), loadPersonClips().catch(() => null)]);
+  if (mine !== request) return null;
+  let model = null;
+  const dress = (ent, crowdKey, rigKey) => {
+    if (!ent?.[crowdKey] || !ent[rigKey]) return;
+    const crowd = new PlayerCrowd(id, { occasion: ent.ridesBike ? 'bike' : 'everyday', how: { trail: ent === cm.entities.cyclist } }), rig = ent[rigKey];
+    replace(ent[crowdKey], crowd, cm.scene);
+    ent[crowdKey] = crowd; model ??= crowd.model;
+    if (crowdKey === 'crowd' && ent.dressedFor) crowd.wear(...ent.dressedFor); // (in the middle of a mission)
+    rig.setBuild({ scale: crowd.model.scale, female: crowd.model.female });
+    if (ent.ridesBike) rig.grip = GRIP;
+    if (rigKey === 'rig' && clips) rig.setClips(clips.idle(crowd.model.female));
+    if (ent.helmet) { // (the helmet is the figure's own)
+      if (ent.helmet.isMesh) ent.helmet.material.visible = false;
+      for (const c of ent.helmet.children) c.visible = false;
+      ent.helmetFit = crowd.model.helmetFit;
+    }
+  };
+  dress(cm.entities.person, 'crowd', 'rig');
+  dress(cm.entities.cyclist, 'riderCrowd', 'riderRig');
+  dress(cm.entities.cargobike, 'riderCrowd', 'riderRig');
+  dressNow = (rider) => dress(rider, 'riderCrowd', 'riderRig');
+  for (const rider of riders) dressNow(rider);
+  return model;
+}
+
 export async function applyFigure(cm, id) {
   const mine = ++request;
+  if (newFigures()) {
+    try { return await applyPerson(cm, id, mine); } catch (e) { console.warn('[player-figure] the figure before instead:', e); }
+    if (mine !== request) return null;
+  }
   const model = await loadPersonModel(id);
   const clips = await loadPersonClips().catch(() => null);
   const helmet = await loadHelmet().catch((e) => { console.warn('[player-figure] helmet', e); return null; });

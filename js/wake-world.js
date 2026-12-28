@@ -177,7 +177,7 @@ export function createWakeView(parent, { look = BOARD_LOOKS.night } = {}) {
 
 /** The player's figure in a wetsuit, vest and helmet: { pose(view, r, t, dt), dispose }; their own clothes stay on the dock meanwhile */
 export function dressPlayer(group, entity) {
-  const d = dressRider(group, { model: chosenFigure() }), was = !!entity.hidden;
+  const d = dressRider(group, { model: chosenFigure(), me: true }), was = !!entity.hidden;
   entity.hidden = true;
   return {
     pose(view, r, t, dt) { entity.hidden = true; view.pose(d.figure, r, t, dt); Object.assign(entity.rig, { x: view.pos.x, z: view.pos.z, yaw: d.figure.rig.yaw, speed: 0, placed: true }); d.flush(); },

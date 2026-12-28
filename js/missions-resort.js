@@ -5,6 +5,7 @@ import { lotBays } from './parking.js';
 import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial } from './actor-models.js';
 import { Cast, POSES, bakeFigure } from './mission-people.js';
 import { QUALITY } from './quality.js';
+import { chosenFigure } from './player-figure.js';
 import { t } from './i18n.js';
 import {
   WAX, WAXES, createWaxBench, waxPick, waxStep, ironHeat, ironBand, waxFor, skiMelted,
@@ -69,7 +70,7 @@ export function textPlane(text, w, h, fg, bg) {
 /** The player's figure on the job: one of the game's people in working clothes (js/mission-people.js), whose hands
  *  gesture; the walker is hidden meanwhile */
 export function buildWorker(run, outfit, model) {
-  const cast = new Cast(run, 1), figure = cast.add({ model, outfit, seed: 0.4, female: model[0] === 'f' });
+  const cast = new Cast(run, 1), figure = cast.add({ model, outfit, seed: 0.4, female: model[0] === 'f', me: true });
   figure.shown = false;
   return { cast, figure, gest: null, gestT: 0, at: { x: 0, z: 0, yaw: 0 }, eye: null, arms: [0, 1].map(() => ({ hand: new THREE.Vector3(), w: 0 })) };
 }
@@ -459,7 +460,7 @@ const MARSHAL_FEATURE = {
     const suitMesh = new THREE.InstancedMesh(suit, guestMat(), 6), gearMesh = new THREE.InstancedMesh(gear, guestMat(), 6);
     for (let i = 0; i < 6; i++) suitMesh.setColorAt(i, c.set(SUITS[(i * 3 + 1) % SUITS.length]));
     for (const m of [suitMesh, gearMesh]) { m.count = 0; m.frustumCulled = false; m.castShadow = true; run.group.add(run.storage(m)); }
-    const worker = buildWorker(run, 'marshal', 'f02');
+    const worker = buildWorker(run, 'marshal', QUALITY.newFigures ? chosenFigure() : 'f02');
     run.pm = { hud, signs, arrows, tag, suitMesh, gearMesh, worker, open: false, zones: null, sedan: null, suv: null, colours: new Map(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ'), p: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1), pose: {} };
   },
   reset(run) {

@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import {
   BODY_SPECS, LAMPS_OUT, OWN_PLATE, buildCarGeometry, createLoftedCarMaterial, buildLightbarGeometry, createLightbarMaterial, setLightbar, buildSteerableWheelGeo
 } from './actor-models.js';
-import { createHelper } from './missions-props.js';
+import { Cast, waveElbow, waveTarget } from './mission-people.js';
 import { MissionAudio } from './missions-fx.js';
 import {
   findTakeableCar, findTakeableBike, findTakeableBus, findStoppableBus, hailStep, trafficLabel, driveFor, holdVehicle, parkVehicle, releaseVehicle,
@@ -15,6 +15,7 @@ import { createQuads } from './gta-quads.js';
 import { createPloughs } from './gta-plough.js';
 import { createGarage } from './gta-garage.js';
 import { TRAFFIC_MASS, TRAFFIC_MASS_DEFAULT, VEHICLE_SPECS } from './vehicle-specs.js';
+import { wrapAngle } from './bus-joint.js';
 import { T3, T3_PAINTS, createVwT3Van } from './vw-t3.js';
 import { showDamage, undent } from './vehicle-damage-view.js';
 import { isDamaged } from './vehicle-damage.js';
@@ -26,6 +27,7 @@ import { LORRY, LORRY_WHEEL, lorryLamps } from './lorry-shape.js';
 import { BIKE_KINDS } from './bicycles.js';
 import { msg } from './messages.js';
 import { carCockpit, pv5Cockpit, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat } from './cockpit-specs.js';
+import { PLAYER, drivenBy } from './driver-glass.js';
 
 // js/gta-takeover.js
 // The GTA mode (js/gta.js): taking over the vehicles on the road (the rules: js/hijack.js). The player's car (the
@@ -65,6 +67,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     shadow: car.mesh.children.find((o) => o.isMesh && o.renderOrder === 998) || null
   };
 
+  for (const m of t3.meshes) drivenBy(m, PLAYER);
   const quads = createQuads({ scene, cm });
   const ploughs = createPloughs({ scene, cm, trafficBodies }); // (the snow ploughs of the winter, worn like a quad: { kind: 'plough', plough })
   const garage = createGarage({ scene, cm, trafficBodies }); // (the cars of the player's homes: worn as { kind: 'traffic', own })
@@ -233,6 +236,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     if (body?.own?.held && desc?.own !== body.own) garage.leave(body.own); // (not left standing: back in its bay)
     siren?.siren(false);
     blue = false;
+    if (body?.kind === 'bus' && body.bus !== desc?.bus) drivenBy(body.bus.mesh, 0);
     body = desc || null;
     Object.assign(car, seatFor(body));
     const on = wearsT3(body);
@@ -248,6 +252,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     }
     if (body.kind === 'traffic') {
       const m = body.model = trafficModel(body.bodyType, body.police);
+      drivenBy(m.root, PLAYER);
       const spec = m.spec;
       m.paint.array.set(body.paint || [0.5, 0.5, 0.5]);
       m.paint.needsUpdate = true;
@@ -279,6 +284,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       if (t3.shadow) t3.shadow.scale.set((2 * d.halfW + 0.2) / 2.1, 1, (2 * d.halfL + 0.2) / 4.95);
     } else {
       const b = body.bus;
+      drivenBy(b.mesh, PLAYER); // (until they get out: below)
       const fl = b.art && b.rear ? b.frontLen : 12;
       if (t3.shadow) t3.shadow.visible = false;
       Object.assign(car, {
@@ -522,10 +528,13 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
   }
 
   // --- The driver walking off ---------------------------------------------------------------------------------------------
+  const walkerGround = (_owner, x, z) => cm.getGroundHeight(x, z, 'person'), _fist = new THREE.Vector3(), _elbow = new THREE.Vector3();
   let walker = null, driverOut = null; // (driverOut: js/stop-people.js flee, a real figure for the driver; else the simple one)
   function flee(x, z, yaw, out, horn, along = 0.9) {
-    walker ??= { mesh: createHelper(), t: 0 };
-    if (!walker.mesh.parent) scene.add(walker.mesh);
+    if (!walker) {
+      const cast = Object.assign(new Cast({ group: scene, cleanups: [] }, 1), { passersBy: true });
+      walker = { cast, f: cast.add({ model: 'm02', seed: 0.58 }), t: 0 };
+    }
     const lx = Math.cos(yaw), lz = -Math.sin(yaw); // the left: the driver's door
     walker.x = x + lx * out + Math.sin(yaw) * along;
     walker.z = z + lz * out + Math.cos(yaw) * along;
@@ -533,25 +542,29 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     const dx = lx * 0.8 - Math.sin(yaw) * 0.6, dz = lz * 0.8 - Math.cos(yaw) * 0.6, l = Math.hypot(dx, dz);
     walker.dx = dx / l; walker.dz = dz / l;
     walker.t = 0;
-    walker.mesh.visible = !driverOut?.(walker.x, walker.z, walker.dx, walker.dz);
+    walker.f.shown = !driverOut?.(walker.x, walker.z, walker.dx, walker.dz);
+    walker.f.place(walker.x, walker.z, Math.atan2(-walker.dx, -walker.dz), walkerGround);
+    if (!walker.f.shown) walker.cast.flush();
     if (horn && audio?.ready && audio.enabled) {
       try { audio.emit('horn', { id: walker, x, y: car.position.y, z, heading: yaw, seed: 9 }, { intensity: 0.85, priority: true }); } catch { /* (no sound) */ }
     }
   }
   function updateWalker(dt) {
-    if (!walker?.mesh.visible) return;
+    if (!walker?.f.shown) return;
     const w = walker;
     w.t += dt;
     // a moment shouting by the car, then away, turning back now and then
     const go = w.t > 1.2 ? 2.1 : 0;
     w.x += w.dx * go * dt; w.z += w.dz * go * dt;
-    const y = cm.getGroundHeight(w.x, w.z, 'person');
-    w.mesh.position.set(w.x, y + (go ? Math.abs(Math.sin(w.t * 9)) * 0.05 : 0), w.z);
-    const facing = w.t < 1.2 || (w.t % 2.6) > 2.1 ? Math.atan2(-w.dx, -w.dz) : Math.atan2(w.dx, w.dz);
-    w.mesh.rotation.set(0, facing, 0);
-    const arm = w.mesh.userData.wave;
-    if (arm) arm.rotation.z = -2.4 + Math.sin(w.t * 11) * 0.45; // (a fist in the air)
-    if (w.t > 9) w.mesh.visible = false;
+    const { f } = w, turn = wrapAngle((go ? Math.atan2(w.dx, w.dz) : Math.atan2(-w.dx, -w.dz)) - f.yaw), yaw = f.yaw + Math.max(-5 * dt, Math.min(5 * dt, turn));
+    f.feeling = 'angry';
+    f.mood(go ? 'idle' : 'talk');
+    f.step(dt, w.x, w.z, yaw, walkerGround);
+    if (!go) { // (a fist in the air)
+      f.reach(1, waveTarget(_fist, f, walkerGround(null, w.x, w.z), w.t * 1.6), waveElbow(_elbow, f));
+    }
+    if (w.t > 9) f.shown = false;
+    w.cast.flush();
   }
 
   // --- Every frame -------------------------------------------------------------------------------------------------------

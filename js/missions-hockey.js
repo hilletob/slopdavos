@@ -11,7 +11,7 @@ import { buildCeiling, buildCrowd, buildCube } from './missions-zamboni.js';
 import { cheerArms } from './missions-sport.js';
 import { particles } from './missions-kit.js';
 import { BONES as B, Cast, DressedCrowd, OUTFITS, Poser, boxOf, facePane, neckRing, part, beanie, rings, shell } from './mission-people.js';
-import { loadPersonModel } from './person-models.js';
+import { crowdModel } from './character/baked.js';
 import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { getLanguage, t } from './i18n.js';
@@ -437,7 +437,7 @@ const hockeyMatch = {
     H.keepers = S.arena ? [new Body({ seed: 0.4, scale: 1.02 }), new Body({ seed: 0.8, scale: 1.02 })] : [];
     H.cast = new Cast(run, 1);
     H.visors = S.arena ? new Visors(run.group, 2 * n) : null; // (the pond plays in woollen hats)
-    H.self = H.cast.add({ model: chosenFigure(), outfit: S.kits[0], seed: 0.3 });
+    H.self = H.cast.add({ model: chosenFigure(), me: true, outfit: S.kits[0], seed: 0.3 });
     H.self.shown = false;
     H.self.mesh.material.userData.lit.value = S.lit;
     Object.assign(H.self, { wind: 0, turn: 0, party: 0, blade: new THREE.Vector3(1e6, 0, 0) });
@@ -449,7 +449,7 @@ const hockeyMatch = {
       if (model) for (const b of [...H.bodies, ...H.keepers]) b.rig.setBuild({ scale: model.scale * b.rig.s, female: model.female });
     };
     // (a phone: the lofted bodies, a third of the corners; from the camera's height nobody tells them apart, and no figure to load)
-    if (QUALITY.mobile) dress(null); else loadPersonModel('m02').then(dress, () => dress(null));
+    if (QUALITY.mobile) dress(null); else crowdModel('m02').then(dress, () => dress(null));
     // the sticks (one instanced draw), the puck with its halo and its streak, the rings under the player, the mark in the goal
     H.sticks = new THREE.InstancedMesh(stickGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, emissive: 0x3a3226, emissiveIntensity: 0.5 }), 2 * n + (S.arena ? 2 : 0));
     H.sticks.frustumCulled = false; H.sticks.castShadow = true;

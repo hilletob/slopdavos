@@ -185,8 +185,8 @@ Object.assign(OUTFITS, {
   wakeClub: { top: 0x1c2a3c, hem: 0.9, puff: 0.004, legs: SUIT, shoes: SUIT, gear: riderKit({ vest: 0x1f5f9a, trim: 0xf2c81e, helmet: 0x1b1d21 }) }
 });
 /** Somebody dressed for it, posed like any Poser: { figure, flush, dispose } */
-export function dressRider(group, { model, outfit = 'wakeRider', seed = 0.3 }) {
-  const cleanups = [], cast = new Cast({ group, cleanups }, 1), figure = cast.add({ model, outfit, seed, female: model?.[0] === 'f' });
+export function dressRider(group, { model, outfit = 'wakeRider', seed = 0.3, me = false }) {
+  const cleanups = [], cast = new Cast({ group, cleanups }, 1), figure = cast.add({ model, me, outfit, seed, female: model?.[0] === 'f' });
   figure.shown = true;
   return { figure, flush: () => cast.flush(), dispose() { for (const f of cleanups) f(); figure.mesh.removeFromParent(); figure.mesh.geometry.dispose(); figure.mesh.material.dispose(); } };
 }

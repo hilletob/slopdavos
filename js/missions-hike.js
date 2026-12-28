@@ -172,7 +172,7 @@ const hiker = {
   setup(run) {
     const cm = run.hooks.controllerManager, cast = new Cast(run, 1), model = playerModel(), race = run.def.features.includes('sunriseClock');
     run.work ||= {};
-    run.hiker = { cast, me: cast.add({ model, outfit: run.def.outfit, seed: 0.31, female: model[0] === 'f' }), poles: new PoleSet(run, 1), bar: new BreathBar(run, { race }), toast: createToast(run), clock: new LapseClock(), carry: { x: 0, z: 0 }, ground: walkGround(cm), fall: 0, seat: 0, breathT: 0 };
+    run.hiker = { cast, me: cast.add({ model, me: true, outfit: run.def.outfit, seed: 0.31, female: model[0] === 'f' }), poles: new PoleSet(run, 1), bar: new BreathBar(run, { race }), toast: createToast(run), clock: new LapseClock(), carry: { x: 0, z: 0 }, ground: walkGround(cm), fall: 0, seat: 0, breathT: 0 };
     run.hiker.me.rig.trackHead = true;
     run.hints(HIKE_HINTS);
     bindHold(run);

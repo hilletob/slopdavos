@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Figuren-Studio · GTA Davos</title>
+<!-- The game's new people (js/character/) without the 3D town: tools/serve.py, then http://127.0.0.1:8791/tools/character-studio/
+     ?view=person|faces|moods|sports|levels|group|before  &move=<id>  &outfit=<id>  &body=woman|man|girl|boy  &seed=<n>  &mood=<id>
+     &t=<s> (stand still at that moment)  &bare (no panel, for pictures)  &webgl  &phone (half-size pictures) -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" />
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html { background: #101114; color: #f6f5f2; font: 14px/1.45 Inter, -apple-system, sans-serif; }
+  body { display: grid; grid-template-columns: 320px minmax(0, 1fr); height: 100dvh; overflow: hidden; }
+  aside { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid #26282d; }
+  h1 { padding: 16px 18px 10px; font-size: 16px; font-weight: 700; } h1 small { display: block; font-size: 12px; font-weight: 500; color: #a3a4a8; }
+  .form { flex: 1; overflow: auto; padding: 0 18px 24px; } fieldset { border: 0; padding: 14px 0 4px; border-top: 1px solid #26282d; } legend { float: left; width: 100%; margin-bottom: 8px; font-weight: 650; } legend + * { clear: both; }
+  .row { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; min-height: 32px; color: #c9c9cb; font-size: 13px; }
+  select, input[type=text] { width: 100%; padding: 6px 8px; border: 1px solid #34363c; border-radius: 8px; background: #191a1e; color: #f6f5f2; font: inherit; } input[type=range] { width: 100%; accent-color: #ffc21a; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 6px; } .swatches button { width: 24px; height: 24px; border: 2px solid transparent; border-radius: 50%; cursor: pointer; } .swatches button[aria-pressed=true] { border-color: #ffc21a; } .colours { display: flex; gap: 6px; } input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid #34363c; border-radius: 6px; background: none; }
+  .btn { padding: 8px 12px; border: 0; border-radius: 8px; background: #26282d; color: inherit; font: inherit; font-weight: 600; cursor: pointer; } .btn.main { width: 100%; background: #ffc21a; color: #17140a; }
+  main { position: relative; min-width: 0; } canvas { display: block; touch-action: none; }
+  .tabs { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; flex-wrap: wrap; gap: 6px; } .tabs button, .chips button { padding: 7px 12px; border: 0; border-radius: 9px; background: rgb(16 17 20 / .78); color: #f6f5f2; font: inherit; font-weight: 600; cursor: pointer; } .tabs button[aria-current=true], .chips button[aria-current=true] { background: #ffc21a; color: #17140a; }
+  .chips { position: absolute; bottom: 14px; left: 14px; right: 14px; display: flex; flex-wrap: wrap; gap: 6px; } .chips button { font-size: 13px; padding: 6px 10px; } .chips span { align-self: center; padding: 0 4px; color: #26282d; font-weight: 700; font-size: 12px; }
+  .labels span { position: absolute; transform: translate(-50%, 0); padding: 3px 9px; border-radius: 7px; background: rgb(16 17 20 / .74); font-size: 12.5px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+  .info { position: absolute; top: 60px; left: 16px; color: #26282d; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bare aside, .bare .tabs, .bare .chips, .bare .info { display: none; } 
+  @media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: 58dvh 1fr; } main { grid-row: 1; } aside { border-right: 0; border-top: 1px solid #26282d; } h1 { padding-bottom: 4px; } .chips, .tabs { flex-wrap: nowrap; overflow-x: auto; } .chips button, .tabs button { flex: none; } }
+  body.bare { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+</style>
+</head>
+<body>
+<aside><h1>Figuren-Studio <small>Eine Figur für alle in GTA Davos</small></h1><div class="form" id="form"></div></aside>
+<main><canvas id="view"></canvas><div class="labels" id="labels"></div><nav class="tabs" id="tabs" aria-label="Ansicht"></nav><p class="info" id="info"></p><div class="chips" id="chips"></div></main>
+<script>
+  { globalThis.__log = []; for (const k of ['error', 'warn']) { const f = console[k]; console[k] = (...a) => { if (__log.length < 30) __log.push(a.map(String).join(' ').slice(0, 1500)); f.apply(console, a); }; } }
+  addEventListener('error', (e) => { globalThis.__err = String(e.error?.stack || e.message); }); addEventListener('unhandledrejection', (e) => { globalThis.__err = String(e.reason?.stack || e.reason); });
+  if (new URLSearchParams(location.search).has('bare')) document.documentElement.className = document.body.className = 'bare';
+  { const r = new XMLHttpRequest(); r.open('GET', '/play.html', false); r.send(); document.write(/<script type="importmap">[^]*?<\/script>/.exec(r.responseText)[0]); }
+</script>
+<script type="module">import("./studio.mjs").catch((e) => { globalThis.__err = String(e.stack || e); console.error(e); });</script>
+</body>
+</html>

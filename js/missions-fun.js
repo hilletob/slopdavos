@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { float, positionGeometry, smoothstep, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HAIRSTYLE, PersonCrowd, PersonRig, PERSON_BONES } from './pedestrians.js';
+import { HAIRSTYLE, PersonRig, PERSON_BONES } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
+import { chosenFigure } from './player-figure.js';
 import { surfaceHeight } from './terrain.js';
 import { routePoint } from './rhb-route.js';
 import {
@@ -21,7 +23,7 @@ import { hudPanel, hudSay, missionPanel, setText } from './hud-kit.js';
 //    the player walks through the door, as a small group of its own high above the door (nothing of the city in view),
 //    the camera inside it; disposed again with the run (the phone keeps no interior it does not need). Unlit
 //    materials with the shading baked into vertex colours (no extra lights: they would recompile the city's shaders).
-//    The people are the city's skinned figures (js/pedestrians.js PersonCrowd / PersonRig), self-lit.
+//    The people are the city's skinned figures (js/character/street.js, js/pedestrians.js PersonRig), self-lit.
 //  - gondola: the Jakobshornbahn's valley station and its big cabin, the floor a grid the passengers (and their skis,
 //    boards, prams, luggage, a dog) are packed into like Tetris; a packed cabin leaves, the next comes in.
 //  - rhbDriver: the train the rhb mode drives (js/rhb.js takeOver), set at Davos Wolfgang; the HUD's speed, limit and
@@ -104,14 +106,10 @@ function signPlane(text, w, h, { fg = '#ff4fd8', bg = 'rgba(0,0,0,0)', font = '9
   return mesh(new THREE.PlaneGeometry(w, h), mat);
 }
 
-/** A crowd of the city's figures, self-lit (the interiors have no lights of their own): `tint` colours the glow */
-function makeCrowd(max, dress) {
-  const crowd = new PersonCrowd(max, { farDistance: 1e9, castShadow: false, dress });
-  const tint = uniform(new THREE.Color(1, 1, 1));
-  for (const m of crowd.meshes) {
-    m.receiveShadow = false;
-    m.material.emissiveNode = m.material.colorNode.mul(tint);
-  }
+/** A crowd of the city's figures, self-lit (the interiors have no lights of their own): `tint` colours the glow.
+ *  role, me: js/character/street.js peopleCrowd() */
+function makeCrowd(max, { role = 'apres', dress, me = null } = {}) {
+  const tint = uniform(new THREE.Color(1, 1, 1)), crowd = peopleCrowd(max, { role, me, dress, glow: (c) => c.mul(tint), farDistance: 1e9, castShadow: false, receiveShadow: false });
   return { crowd, tint };
 }
 let seedN = 1;
@@ -566,6 +564,7 @@ const VENUES = {
     haze: 0x7a3cff,
     band: (audio, rhythm) => new MetalBand(audio, rhythm),
     // the band's black shirts and jeans, long hair (the people glow magenta under the lights)
+    role: 'metal',
     dress: { coat: [0x141416, 0x1c1c20, 0x101012, 0x26262a, 0x35161a], coatF: [0x141416, 0x1c1c20, 0x2a1020, 0x101012], legs: [0x18181c, 0x22252c, 0x2f3540], legsF: [0x18181c, 0x22252c, 0x2f3540], hair: [0x120f0d, 0x1a1512, 0x2a1f16, 0x3a2a1a, 0x584022], casual: true },
     hue: (now) => (0.83 + Math.sin(now / 2400) * 0.12 + 1) % 1,
     glow: 0.42,
@@ -619,6 +618,7 @@ const VENUES = {
     haze: 0xff8a1f,
     band: (audio, rhythm) => new HouseBand(audio, rhythm),
     // bright ski jackets, salopettes, white and black ski trousers; fair to dark hair, no tailored coats on the slopes
+    role: 'apres',
     dress: { coat: [0xe02a2a, 0x1f6fe0, 0xffb400, 0x13a06a, 0xff5a1f, 0x0d2e6e, 0xf2f2f6, 0x8a2be2], coatF: [0xff3f8f, 0x24c7d8, 0xfff14a, 0xe02a2a, 0x7c4dff, 0xf2f2f6, 0xff7a1a, 0x18b78a], legs: [0x12141a, 0x1b2c52, 0x323640, 0xc8ccd4, 0x7a1f1f], legsF: [0xf0f0f4, 0x12141a, 0x2a2f55, 0xe86aa6, 0x1aa0a8], hair: [0x1a1512, 0x584022, 0x8f6d43, 0xc9a35e, 0x5e3020, 0xe0c88a], casual: true },
     hue: (now) => { const k = Math.sin(now / 1500) * 0.5 + 0.5; return 0.07 + k * 0.03; }, // (warm: the amber lights of a hut, the jackets keep their colours)
     glow: 0.3,
@@ -747,7 +747,7 @@ const HEADBANG_FEATURE = {
   enter(run) {
     const hb = run.hb, venue = hb.venue;
     const fx = hb.fx = {};
-    const { crowd, tint } = makeCrowd(46, venue.dress);
+    const me = venue.playerRig(), { crowd, tint } = makeCrowd(46, { ...venue, me: { rig: me, id: chosenFigure(), occasion: 'everyday' } });
     hb.crowd = crowd; hb.tint = tint;
     hb.interior = new Interior(run, run.def.interior.door, (g) => { buildVenue(g, fx, venue); for (const m of crowd.meshes) g.add(m); });
     // the people: the act on the stage, the crowd, the player front and centre
@@ -760,7 +760,7 @@ const HEADBANG_FEATURE = {
       if (x > 0.4 && x < 2.9 && z > sz + 2.4) continue; // (the camera looks over the player's shoulder from there)
       add(venue.punter(), x + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.4, Math.PI + (Math.random() - 0.5) * 0.4, 0, 'crowd');
     }
-    hb.player = add(venue.playerRig(), 0, sz + 1.9, Math.PI, 0, 'player');
+    hb.player = add(me, 0, sz + 1.9, Math.PI, 0, 'player');
     for (const r of hb.rigs) r.rig.reset(r.x, r.z, r.yaw, ground(r.y));
     hb.ground = ground;
     hb.hud.hidden = hb.panel.root.hidden = false;
@@ -1008,8 +1008,8 @@ const GONDOLA_FEATURE = {
       buildStation(g, parts);
       for (const m of crowd.meshes) parts.cabin.add(m); // (the passengers ride with the cabin)
       // the queue behind the door (they wait on the platform)
-      const queue = new PersonCrowd(10, { farDistance: 1e9, castShadow: false });
-      for (const m of queue.meshes) { m.material.emissiveNode = m.material.colorNode.mul(0.5); g.add(m); }
+      const queue = peopleCrowd(10, { role: 'apres', glow: (c) => c.mul(0.5), farDistance: 1e9, castShadow: false });
+      g.add(...queue.meshes);
       gp.queue = { crowd: queue, rigs: Array.from({ length: 8 }, (_, i) => ({ rig: guest(), x: -1.6 + (i % 4) * 1.05 + (Math.random() - 0.5) * 0.3, z: -3.4 - Math.floor(i / 4) * 0.9 - Math.random() * 0.3 })) };
       for (const q of gp.queue.rigs) q.rig.reset(q.x, q.z, 0, () => -0.35);
     });
@@ -1108,6 +1108,7 @@ const GONDOLA_FEATURE = {
         let rig = gp.rigs.get(key);
         if (!rig) {
           rig = def.kids?.includes(ci) ? new PersonRig({ seed: (seedN++ * 0.618) % 1, scale: 0.62, hair: Math.random() }) : guest();
+          rig.child = !!def.kids?.includes(ci);
           rig.reset(x, -GONDOLA.rows * CELL / 2 - 0.6, 0, () => 0);
           gp.rigs.set(key, rig);
         }
