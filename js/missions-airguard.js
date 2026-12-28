@@ -187,7 +187,7 @@ const airguard = {
     w.waves = Array.from({ length: RINGS }, () => { const o = new THREE.Mesh(wave, new THREE.MeshBasicNodeMaterial({ color: 0x6fd3ff, transparent: true, opacity: 0.6, depthWrite: false, fog: false })); o.visible = false; o.frustumCulled = false; run.group.add(o); return o; });
     // the people: the player at the mount, one with the field glasses, one at the screens
     const cast = w.cast = new Cast(run, 3);
-    w.me = cast.add({ model: chosenFigure(), outfit: 'airGuard', seed: 0.3 });
+    w.me = cast.add({ model: chosenFigure(), me: true, outfit: 'airGuard', seed: 0.3 });
     w.mates = [cast.add({ model: 'm02', outfit: 'airGuard', seed: 0.7, tall: 1.02 }), cast.add({ model: 'f04', outfit: 'airGuard', seed: 0.4, female: true })];
     // the display
     w.hud = rescueHud(run, [{ id: 'power', label: 'Battery', tone: 'info' }, { id: 'sky', label: 'Airspace', tone: 'ok' }]);

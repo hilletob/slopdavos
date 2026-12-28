@@ -15,6 +15,7 @@
 // The free flight (js/paraglide-free.js, with the licence) runs the same feature on a run of its own: `run.free` (no
 // landing field, no windsocks, no points), `run.thermalList` (the thermals the clouds and birds stand over) and
 // `run.thermals` (those that work now, the time of day's: [] at night).
+import { holding } from './character/hands.js';
 import * as THREE from 'three/webgpu';
 import { EffectLoop } from './audio-effects.js';
 import { groundHeight } from './terrain.js';
@@ -325,7 +326,7 @@ const paraglider = {
     panel.root.classList.toggle('pg-free', !!run.free);
     // the walker is the pilot: driven and posed by the flight
     cm.personDriver = (dt) => paraglider.drive(run, dt, cm);
-    cm.personPoser = (dt, p) => paraglider.pose(run, dt, p, cm);
+    cm.personPoser = holding((dt, p) => paraglider.pose(run, dt, p, cm));
     run.cleanups.push(() => {
       pg.vario.dispose();
       paraglider.tuck(pg, null);
@@ -428,7 +429,9 @@ const paraglider = {
       rig.reachArm(i, _h, _pole, _p);
     }
     // (a figure in a cap keeps it: js/player-figure.js FIGURES)
-    const worn = cm.entities.cyclist, bare = pov || worn?.helmetFitted?.visible === false;
+    // (js/character/in-game.js: the helmet is the figure's own)
+    const worn = cm.entities.cyclist, bare = pov || !!p.crowd?.character || worn?.helmetFitted?.visible === false;
+    if (p.crowd?.character) { p.crowd.wear('bikeHelmet', 'gliding'); pg.dressed = p.crowd; }
     const cap = p.crowd?.model && worn?.helmetFit ? worn.helmetFit : LOFTED_HEAD;
     G.dress(rig, _C, bare ? null : cap);
     for (let i = 0; i < 2; i++) G.grip(i, _hand[i]);
@@ -446,6 +449,7 @@ const paraglider = {
   },
   /** The player's hair under the helmet while the flight lasts (`crowd` null: as it was) */
   tuck(pg, crowd, cap) {
+    if (!crowd && pg.dressed) { pg.dressed.wear(null); pg.dressed = null; }
     if (pg.tuck?.mine) { if (pg.tuck.mesh.geometry === pg.tuck.mine) pg.tuck.mesh.geometry = pg.tuck.was; pg.tuck.mine.dispose(); }
     const mesh = crowd?.model ? crowd.meshes[0] : null, mine = mesh && hairTucked(mesh.geometry, cap);
     pg.tuck = { crowd, mesh, was: mesh?.geometry, mine };

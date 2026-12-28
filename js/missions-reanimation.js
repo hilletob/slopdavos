@@ -93,7 +93,7 @@ const heartAlarm = {
     w.device = buildDevice(); w.bag = buildBag(); w.mask = buildMask();
     run.group.add(w.device, w.bag, w.mask);
     const cast = w.cast = new Cast(run, CROWD.length + 3), few = fewer(), model = (o) => ({ ...o, model: few && o.model === 'f02' ? 'f04' : few && o.model === 'f01' ? 'f04' : few && o.model === 'm04' ? 'm02' : o.model });
-    w.me = cast.add({ model: chosenFigure(), outfit: 'medic', seed: 0.3 });
+    w.me = cast.add({ model: chosenFigure(), me: true, outfit: 'medic', seed: 0.3 });
     w.partner = cast.add({ model: 'f04', outfit: 'medic', seed: 0.67, female: true });
     w.patient = cast.add({ model: 'm02', outfit: 'hikerBlue', seed: 0.4 });
     w.crowd = CROWD.map((o) => ({ ...o, f: cast.add(model(o.who)), k: 0 }));

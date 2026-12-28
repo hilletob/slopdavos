@@ -143,7 +143,7 @@ const regaCrash = {
     const cm = run.hooks.controllerManager, few = fewer(), scene = buildScene(run), cast = new Cast(run, 9);
     const w = run.tf = {
       scene, cast, few, key: { hold: false }, btn: { hold: false }, t: 0, shake: new CameraShake(), blow: 0,
-      me: cast.add({ model: chosenFigure(), outfit: 'regaCrew', seed: 0.3 }), doctor: cast.add({ model: few ? 'm02' : 'f04', outfit: 'regaCrew', seed: 0.7, female: !few }),
+      me: cast.add({ model: chosenFigure(), me: true, outfit: 'regaCrew', seed: 0.3 }), doctor: cast.add({ model: few ? 'm02' : 'f04', outfit: 'regaCrew', seed: 0.7, female: !few }),
       patient: cast.add({ model: 'm04', outfit: 'biker', seed: 0.4 }), friend: cast.add({ model: few ? 'm04' : 'f02', outfit: 'biker2', seed: 0.55, female: !few }),
       officer: cast.add({ model: 'm02', outfit: 'kapoVis', seed: 0.62, tall: 1.02 }), looker: cast.add({ model: few ? 'm04' : 'f01', outfit: 'own', seed: 0.9, female: !few }), looker2: cast.add({ model: 'm02', outfit: 'own', seed: 0.15 }),
       nurse: cast.add({ model: few ? 'm02' : 'f01', outfit: 'nurse', seed: 0.11, female: !few }),
@@ -337,7 +337,7 @@ const regaCrash = {
       doctor.step(dt, doctor.x + (dx - doctor.x) * Math.min(1, dt * 8), doctor.z + (dz - doctor.z) * Math.min(1, dt * 8), C.h, gr);
       const grip = (e, s, out) => out.set(0.21 * s, 0.95, 1.1 * e).applyQuaternion(S.quaternion).add(S.position);
       p.reach(0, grip(-1, 1, _a), _b.set(-sx, -0.5, -cz), 1); p.reach(1, grip(-1, -1, _a), _b.set(-sx, -0.5, -cz), 1);
-      doctor.reach(0, grip(1, 1, _a), _b.set(-sx, -0.5, -cz), 1); doctor.reach(1, grip(1, -1, _a), _b.set(-sx, -0.5, -cz), 1);
+      doctor.reach(0, grip(1, 1, _a), _b.set(-sx, -0.5, -cz), 1); doctor.reach(1, grip(1, -1, _a), _b.set(-sx, -0.5, -cz), 1); p.grips = doctor.grips = true;
       p.look(dt, _v.copy(S.position).setY(S.position.y + 1), 0.5);
     } else if (!carry) S.visible = false;
     if (id === 'land' || id === 'fly') me.shown = false;
@@ -383,7 +383,7 @@ const kapoCrash = {
     patrolCockpit(run);
     const w = run.kc = {
       scene, cast, few, t: 0, press: { up: false, down: false, whistle: false }, cam: null, shake: new CameraShake(),
-      me: cast.add({ model: chosenFigure(), outfit: 'kapoVis', seed: 0.3 }), patient: cast.add({ model: 'm04', outfit: 'biker', seed: 0.4 }), friend: cast.add({ model: few ? 'm04' : 'f02', outfit: 'biker2', seed: 0.55, female: !few }),
+      me: cast.add({ model: chosenFigure(), me: true, outfit: 'kapoVis', seed: 0.3 }), patient: cast.add({ model: 'm04', outfit: 'biker', seed: 0.4 }), friend: cast.add({ model: few ? 'm04' : 'f02', outfit: 'biker2', seed: 0.55, female: !few }),
       doctor: cast.add({ model: few ? 'm02' : 'f04', outfit: 'medic', seed: 0.7, female: !few }), medic: cast.add({ model: 'm02', outfit: 'medic', seed: 0.21, tall: 1.02 }),
       looker: cast.add({ model: few ? 'm04' : 'f01', outfit: 'own', seed: 0.9, female: !few }), stretcher: buildStretcher()
     };
@@ -581,7 +581,7 @@ const kapoCrash = {
       const sx = Math.sin(w.sYaw || 0), cz = Math.cos(w.sYaw || 0), grip = (e, s, o) => o.set(0.21 * s, 0.95, 1.1 * e).applyQuaternion(S.quaternion).add(S.position);
       if (lift >= 1 && !w.away && !gone) {
         medic.step(dt, medic.x + (at.x - sx * 1.55 - medic.x) * Math.min(1, dt * 7), medic.z + (at.z - cz * 1.55 - medic.z) * Math.min(1, dt * 7), w.sYaw, gr); doctor.step(dt, doctor.x + (at.x + sx * 1.5 - doctor.x) * Math.min(1, dt * 7), doctor.z + (at.z + cz * 1.5 - doctor.z) * Math.min(1, dt * 7), w.sYaw, gr);
-        medic.reach(0, grip(-1, 1, _a), _b.set(-sx, -0.5, -cz), 1); medic.reach(1, grip(-1, -1, _a), _b.set(-sx, -0.5, -cz), 1); doctor.reach(0, grip(1, 1, _a), _b.set(-sx, -0.5, -cz), 1); doctor.reach(1, grip(1, -1, _a), _b.set(-sx, -0.5, -cz), 1);
+        medic.grips = doctor.grips = true; medic.reach(0, grip(-1, 1, _a), _b.set(-sx, -0.5, -cz), 1); medic.reach(1, grip(-1, -1, _a), _b.set(-sx, -0.5, -cz), 1); doctor.reach(0, grip(1, 1, _a), _b.set(-sx, -0.5, -cz), 1); doctor.reach(1, grip(1, -1, _a), _b.set(-sx, -0.5, -cz), 1);
       } else if (w.away || gone) { const d1 = { x: LZ.x - 6, z: LZ.z - 5.5 }, d2 = { x: LZ.x - 7.4, z: LZ.z - 5 }; doctor.walk(dt, d1.x, d1.z, 2.4, facing(d1, LZ), gr); medic.walk(dt, d2.x, d2.z, 2.4, facing(d2, LZ), gr); }
       else {
         const h1 = by(-0.1, -0.35), h2 = by(-0.2, -0.05), h3 = by(-0.05, 0.4), h4 = by(-0.2, 0.62), j = Math.sin(w.t * 4) * 0.025;

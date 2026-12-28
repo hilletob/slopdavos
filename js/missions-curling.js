@@ -126,7 +126,8 @@ const curling = {
     run.group.add(w.way, w.mark);
     // the people: the player, his partner in the house; the visitors' thrower and their skip
     const cast = w.cast = new Cast(run, 4);
-    w.me = cast.add({ model: chosenFigure(), outfit: 'curlHome', seed: 0.3 });
+    w.me = cast.add({ model: chosenFigure(), me: true, outfit: 'curlHome', seed: 0.3 });
+    w.me.feeling = 'focus'; // (down on the ice on purpose: js/character/life.js would take it for a fall)
     w.mate = cast.add({ model: 'f04', outfit: 'curlHome', seed: 0.6, female: true });
     w.foe = cast.add({ model: 'm04', outfit: 'curlAway', seed: 0.2 });
     w.foeSkip = cast.add({ model: 'f01', outfit: 'curlAway', seed: 0.9, female: true });
@@ -249,7 +250,7 @@ const curling = {
         if (g.sweeping) w.sweepT += dt * 17;
         tip = sheetWorld(st.s + 0.42, st.t + (g.sweeping ? Math.sin(w.sweepT) * 0.16 : side * 0.3)); tip.y = w.y + (g.sweeping ? 0 : 0.12);
       } else { s = CURL.release + 0.9; u = 0; }
-    } else if (mine && (g.phase === 'aim' || g.phase === 'think')) { s = -SHEET.hack + 0.1; u = 0; lunge = g.phase === 'aim' ? (g.charging ? 0.62 : 0.45) : 0; crouch = g.phase === 'aim' ? 0.85 : 0.35; arms = 'swing'; } else { s = -SHEET.hack - 0.2; u = team === ME ? 1.9 : -1.9; }
+    } else if (mine && (g.phase === 'aim' || g.phase === 'think')) { s = -SHEET.hack + (g.phase === 'aim' ? 0.16 : 0.1); u = 0; lunge = g.phase === 'aim' ? (g.charging ? 0.85 : 0.72) : 0; crouch = g.phase === 'aim' ? 1 : 0.35; arms = 'swing'; } else { s = -SHEET.hack - 0.2; u = team === ME ? 1.9 : -1.9; }
     const jump = Math.abs(s - O.s) > 14;
     O.s = jump ? s : O.s + (s - O.s) * e(st && st.moving ? 16 : 3.5); O.t = jump ? u : O.t + (u - O.t) * e(5);
     O.lunge += (lunge - O.lunge) * e(6); O.crouch += (crouch - O.crouch) * e(6); O.turn = (O.turn || 0) + (turn - (O.turn || 0)) * e(6);

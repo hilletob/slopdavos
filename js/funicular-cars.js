@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { KIND, Kit, STEEL, paint } from './lift-parts.js';
 import { QUALITY } from './quality.js';
+import { POSES, bakeFigure } from './mission-people.js';
+import { bodies, coarse, intoKit, twice } from './character/baked.js';
 
 // js/funicular-cars.js
 // The funiculars' cars after photographs (bergbahnen.org, Garaventa / Gangloff, 2010 to 2023):
@@ -39,9 +41,15 @@ function flankSign(k, half, z0, z1, y0, y1, id, m, lift = 0.02) {
   k.sign([[half, y0, z1], [half, y0, z0], [half, y1, z0], [half, y1, z1]], cell(id), m, { lift });
   k.sign([[-half, y0, z0], [-half, y0, z1], [-half, y1, z1], [-half, y1, z0]], cell(id), m, { lift });
 }
+let standing = null; // (a man and a woman in caps, a woman without one)
 /** Someone standing in the car: a low shape, dressed by the instance's number and `n` */
 function passenger(k, x, y, z, n) {
   const j = cloth(0.2 + ((n * 0.37) % 0.75)), t = cloth(0.1 + ((n * 0.61) % 0.6)), s = FINE ? 5 : 4;
+  if (bodies()) {
+    standing ??= [['greenJacket', false], ['greenJacket', true], ['own', true]].map(([o, woman]) => coarse(bakeFigure(o, { ...POSES.stand, hands: [[0.24, 0.9, 0.1], [-0.2, 1.12, 0.22]] }, { low: true, far: true, woman }), FINE ? 0.08 : 0.12));
+    intoKit(k, standing[n % 3], [j, t, j, skin, dark, dark, dark], [x, y, z]);
+    return;
+  }
   k.tube([[x, y, z], [x, y + 0.82, z]], [0.12, 0.17], t, { sides: s }); k.tube([[x, y + 0.8, z], [x, y + 1.42, z]], [0.2, 0.17], j, { sides: s, caps: true });
   k.tube([[x, y + 1.42, z], [x, y + 1.72, z]], [0.09, 0.1], skin, { sides: s }); k.tube([[x, y + 1.62, z], [x, y + 1.78, z]], [0.115, 0.07], t, { sides: s, caps: true });
 }
@@ -203,7 +211,8 @@ function schatzalp(near, { length: L, grade = 0.45 }) {
 // (the name out of the ends' picture: its lower half)
 const boxName = () => { const [u0, v0, u1, v1] = cell('front'); return [u0 + (u1 - u0) * 0.04, v0 + (v1 - v0) * 0.03, u1 - (u1 - u0) * 0.04, v0 + (v1 - v0) * 0.44]; };
 
-export const carKit = (id, near = true, opt = {}) => (id === 'schatzalp' ? schatzalp(near, { length: 10.5, ...opt }) : parsenn(near, { length: id === 'parsennUpper' ? 19 : 12.5, width: id === 'parsennUpper' ? 2.45 : 2.7, cabs: id === 'parsennUpper' ? [true, true] : [false, true], winter: id === 'parsennUpper', ...opt }));
+export const carKit = (id, near = true, opt = {}) => (near && !bodies() ? twice(makeCar(id, near, opt), () => makeCar(id, near, opt)) : makeCar(id, near, opt));
+const makeCar = (id, near, opt) => (id === 'schatzalp' ? schatzalp(near, { length: 10.5, ...opt }) : parsenn(near, { length: id === 'parsennUpper' ? 19 : 12.5, width: id === 'parsennUpper' ? 2.45 : 2.7, cabs: id === 'parsennUpper' ? [true, true] : [false, true], winter: id === 'parsennUpper', ...opt }));
 
 // --- The canvas -------------------------------------------------------------------------------------------------------------------------
 function draw(g) {

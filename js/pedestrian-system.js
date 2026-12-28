@@ -1,7 +1,8 @@
 import { blockAt } from './city-config.js';
 import { surfaceHeight, ROAD_TOP, SIDEWALK_TOP, sidewalkRise } from './terrain.js';
 import { createPedestrianRoutes, swayAt } from './pedestrian-routes.js';
-import { PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION, rollHairstyle } from './pedestrians.js';
+import { PersonRig, PEDESTRIAN_DIVE_DURATION, rollHairstyle } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
 import { loadPersonClips } from './person-clips.js';
 import { QUALITY, LIVE } from './quality.js';
 import { gwrCount } from './gwr.js';
@@ -42,7 +43,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
 
   // One instanced draw per level of detail; every pedestrian has a PersonRig that plants its footsteps on the
   // sidewalk (no sliding), with their own build, height, sex, hair, clothes and gait
-  const pedCrowd = new PersonCrowd(NUM_PEDS);
+  const pedCrowd = peopleCrowd(NUM_PEDS, { role: 'street' });
   // Others drawn with them, posed by whoever put them in: { rig, x, z, shown } (js/stop-people.js on phones)
   const guests = new Set();
   // Motion-captured stances (js/person-clips.js) for whoever stands: idling at a curb or a stop, talking & listening
@@ -109,6 +110,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
         stride: 0.94 + hash(i, 7) * 0.12
       })
     });
+    peds[i].rig.passerBy = true; // (some are children)
   }
 
   const KERB = 1.6; // how far along a crosswalk track pedestrians wait to cross (the curb is 2 m along)

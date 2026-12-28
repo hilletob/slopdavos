@@ -18,6 +18,8 @@ import {
   H145
 } from './actor-models.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { seenFromInside } from './character/in-game.js';
+import { upright } from './cockpit-specs.js';
 import { BIKES, STAND_LEAN, bikeLamp, createBicycle, seatFor, stepSuspension } from './bicycles.js';
 import { RIDER_GRIP, riderShape } from './bike-riders.js';
 import { applyFigure, chosenFigure } from './player-figure.js';
@@ -1997,6 +1999,7 @@ class ThirdPersonControllerManager {
   poseCharacters(dt) {
     const p = this.entities.person, aboard = this.activeMode === 'lift' && !!this.liftPoser;
     // (a mission's own pose, js/missions-ice.js: the skater's crouch; (dt, person, manager) => void instead of the walk)
+    p.rig.extra = (!aboard && this.activeMode === 'person' && this.personPoser?.hands) || null; // (what the fingers hold: js/character/hands.js)
     if (aboard) this.liftPoser(dt, p, this);
     else if (this.personPoser && this.activeMode === 'person') this.personPoser(dt, p, this);
     else {
@@ -2021,11 +2024,11 @@ class ThirdPersonControllerManager {
       const footDown = this.activeMode === mode ? bike.footDown || 0 : 0;
       // (stopped, the rider looks about; riding, into the bend)
       const look = Math.sin((bike.lookTime || 0) * 0.45) * 0.55 * Math.min(1, (bike.lookTime || 0) / 2) * footDown + (bike.gaze || 0) * (1 - footDown);
-      bike.riderRig.ride(bike.leanPivot, bike.pedalPhase, { ...bike.bikeFrame, footDown, footSide: 1, look, stand: bike.onPedals, lift: -bike.leanPivot.position.y });
+      bike.riderRig.ride(bike.leanPivot, bike.pedalPhase, { ...upright(bike.bikeFrame, bike.cockpitShown), footDown, footSide: 1, look, stand: bike.onPedals, lift: -bike.leanPivot.position.y });
       // (the GTA mode: a parked bike has no rider)
-      // (nor while the 'pov' camera sits in the rider's head with the bars before it: js/cockpit.js)
-      const ridden = !bike.hidden && !(this.gtaParkedLook && this.activeMode !== mode) && !bike.ownRider && !bike.cockpitShown; // (ownRider: a mission draws it, js/missions-tourdesuisse.js)
-      bike.helmet.visible = ridden;
+      // (without a head while the 'pov' camera sits in it with the bars before it: js/cockpit.js)
+      const ridden = !bike.hidden && !(this.gtaParkedLook && this.activeMode !== mode) && !bike.ownRider && seenFromInside(bike.riderCrowd, !!bike.cockpitShown); // (ownRider: a mission draws it, js/missions-tourdesuisse.js)
+      bike.helmet.visible = ridden && !bike.cockpitShown;
       bike.riderCrowd.begin();
       if (ridden) bike.riderCrowd.add(bike.riderRig, 0);
       bike.riderCrowd.end();

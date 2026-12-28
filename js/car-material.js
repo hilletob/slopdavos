@@ -5,6 +5,8 @@ import {
 import { cityUniforms } from './tsl-materials.js';
 import { plateAtlasTexture, liveryAtlasTexture, PLATE_COUNT, PLATE_ATLAS, POLICE_PLATE, LIVERY_ATLAS, POLICE_ORANGE } from './plates.js';
 import { CAR_PART, carShape, signPlace } from './car-bodies.js';
+import { carCockpit } from './cockpit-specs.js';
+import { ROW, behindGlass, byPaint, driverSeen } from './driver-glass.js';
 
 // js/car-material.js
 // The paint of the passenger cars (js/car-bodies.js): one TSL material draws everything a body does not have as a shape,
@@ -271,7 +273,10 @@ export function createCarMaterial(spec) {
   // the glasshouse: roof and front pillars in the paint, everything round the panes black
   const roofCol = mix(paint, color(0x0c0d0f), max(dark, 0));
   const tint = mix(color(0x0a0e12), color(0x263541), smoothstep(U(footY - 0.05), U(headY), y));
-  let glassCol = mix(roofCol, mix(tint, color(0x050607), max(seats.mul(0.75), wipers)), pane);
+  // (and who drives it, unless it is parked)
+  const driver = driverSeen({ at: p, eye: carCockpit(spec.name, spec).seat.map((v) => U(v)), row: mix(byPaint(paint), float(ROW.polizei), police) });
+  const cabinCol = behindGlass(mix(tint, color(0x050607), seats.mul(0.75)), driver, step(-0.5, state.x));
+  let glassCol = mix(roofCol, mix(cabinCol, color(0x050607), wipers), pane);
   glassCol = mix(glassCol, color(0xc3c8cc), chrome);
   col = mix(col, glassCol, isGlass);
   col = mix(col, mix(paint, color(0x0c0d0f), max(step(0.35, n.z.negate()), step(n.y, 0.1))), isLip);

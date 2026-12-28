@@ -6,12 +6,13 @@ import { groundHeight } from './terrain.js';
 import { EISSTADION } from './landmark-buildings-data.js';
 import { HOCKEY, RINK } from './missions-data-ice.js';
 import { CHARGE, Tape, aimOf, followPlay, goalText, nameOf, passTo, situation, startMatch, stepMatch } from './missions-data-hockey.js';
-import { buildStands, poseSkater, rinkIceY, rinkShape, rinkSound, rinkTexture } from './missions-ice.js';
+import { poseHockeyPlayer } from './character/hockey.js';
+import { GOALIE_LIE, bladeWay, goalieStickGeometry, layStick, stickGeometry, stickMaterial } from './character/hockey-stick.js';
+import { buildStands, rinkIceY, rinkShape, rinkSound, rinkTexture } from './missions-ice.js';
 import { buildCeiling, buildCrowd, buildCube } from './missions-zamboni.js';
-import { cheerArms } from './missions-sport.js';
 import { particles } from './missions-kit.js';
 import { BONES as B, Cast, DressedCrowd, OUTFITS, Poser, boxOf, facePane, neckRing, part, beanie, rings, shell } from './mission-people.js';
-import { loadPersonModel } from './person-models.js';
+import { crowdModel } from './character/baked.js';
 import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { getLanguage, t } from './i18n.js';
@@ -38,9 +39,8 @@ import { RinkAudio } from './rink-audio.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const num = (v) => (v === true ? 1 : +v || 0);
-const smooth = (f) => f * f * (3 - 2 * f);
 const UP = new THREE.Vector3(0, 1, 0);
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _x = new THREE.Vector3(), _z = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const _w = { x: 0, z: 0 };
 
@@ -296,62 +296,26 @@ function buildHud(run) {
 
 // =====================================================================================================================
 // The figures
-/** A skater's pose: the ice skater's body and legs (js/missions-ice.js poseSkater), both hands on the stick */
+/** A skater on the ice: js/character/hockey.js has the body and both hands on the stick, here is what the match makes of it */
 function poseHockey(run, f, p, dt) {
-  const H = run.hky, G = H.look, S = H.site, { rig } = f, yaw = H.yaw0 - p.h, v = Math.hypot(p.vx, p.vy);
+  const H = run.hky, G = H.look, S = H.site, yaw = H.yaw0 - p.h, v = Math.hypot(p.vx, p.vy), has = G.puck.holder === p.i;
   world(S, p.x, p.y, _w);
-  const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx; // (ahead, to the right)
-  const windup = p.i === G.me && G.charge >= 0 ? clamp((G.charge - 0.05) / CHARGE.full, 0, 1) * (G.puck.holder === p.i || G.puck.to === p.i ? 1 : 0.5) : p.wind >= 0 ? clamp(p.wind / 0.3, 0, 1) : 0;
+  const windup = p.i === G.me && G.charge >= 0 ? clamp((G.charge - 0.05) / CHARGE.full, 0, 1) * (has || G.puck.to === p.i ? 1 : 0.5) : p.wind >= 0 ? clamp(p.wind / 0.3, 0, 1) : 0;
   f.wind += (windup - f.wind) * Math.min(1, dt * 14);
-  const fall = smooth(clamp(p.fall / 0.45, 0, 1)), party = H.party === p.team && G.phase === 'goal';
+  f.clock = (f.clock ?? p.i * 1.3) + dt;
+  const party = H.party === p.team && G.phase === 'goal'; f.party = party ? f.party + dt * 6 : 0;
   // the hard stop: hips and skates across
   f.turn += ((p.stop > 0.25 ? p.stopSide * -1.15 * Math.min(1, p.stop) : 0) - f.turn) * Math.min(1, dt * 12);
-  const crouch = party ? 0.2 : 0.5 + 0.14 * clamp(v / 7, 0, 1) + 0.18 * f.wind + 0.35 * fall;
-  const r = poseSkater(rig, _w.x, S.y, _w.z, yaw + f.turn, {
-    crouch, phase: p.gait * 1.55, push: party ? 0.1 : p.push * (1 - Math.abs(f.turn) * 0.8), lean: -p.lean * 0.9 + f.turn * -0.22 + fall * 0.5 * Math.sin(p.fall * 15), lunge: 0, arms: 'stick'
-  });
-  // the stick: its blade on the puck, back and up in the wind-up, through and up after the shot, out in the poke
-  const has = G.puck.holder === p.i, y = S.y + 0.03, side = has ? p.side : 0.34, hand = side >= -0.12 ? 1 : -1;
-  if (party) {
-    // (up over the head with both arms)
-    cheerArms(rig, (f.party += dt * 6), 1);
-    _a.set(_w.x + rx * 0.35, S.y + 2.0, _w.z + rz * 0.35); _b.set(_w.x - rx * 0.75, S.y + 2.35 + 0.08 * Math.sin(f.party * 2), _w.z - rz * 0.75);
-    stick(H, p.i, _a, _b, fx, fz, 1);
-    return r;
-  }
-  let ahead = 1.08, lat = 0.34, up = 0;
-  if (f.wind > 0.02) { const e = f.wind; ahead = 0.95 - 1.5 * e; lat = 0.34 + 0.5 * Math.sin(e * Math.PI) + 0.12; up = 1.0 * e * e; }
-  if (p.swing > 0 && f.wind < 0.1) { const e = 1 - p.swing, k = p.swingK; ahead = 0.7 + 0.7 * Math.sin(Math.min(1, e * 1.6) * Math.PI * 0.5); lat = 0.4 - 0.85 * e * (0.4 + k); up = (0.2 + 0.9 * k) * Math.sin(Math.min(1, e * 1.2) * Math.PI); }
-  if (p.poke >= 0) { const e = Math.sin(clamp(p.poke / (p.pokeWind + 0.16), 0, 1) * Math.PI); ahead = 0.85 + 1.0 * e; lat = 0.34 - 0.1 * e; }
-  if (has && f.wind < 0.05) _b.set(H.vis.x, y, H.vis.z); else _b.set(_w.x + fx * ahead + rx * lat * hand, y + up, _w.z + fz * ahead + rz * lat * hand);
-  f.blade.lerp(_b, f.blade.distanceToSquared(_b) > 9 ? 1 : Math.min(1, dt * 26));
-  // the top hand before the far hip, the lower one a good way down the shaft
-  const chest = rig.pelvisY + 0.07 * rig.s;
-  _a.set(_w.x + fx * (0.34 - 0.2 * f.wind) - rx * 0.2 * hand, chest + 0.12 * f.wind + 0.1 * up, _w.z + fz * (0.34 - 0.2 * f.wind) - rz * 0.2 * hand);
-  _c.subVectors(_a, f.blade);
-  const L = Math.min(1.36, _c.length()); _c.normalize();
-  _a.copy(f.blade).addScaledVector(_c, L);
-  _d.copy(f.blade).addScaledVector(_c, L * 0.56);
-  const top = hand > 0 ? 0 : 1; // (0: the left hand)
-  _x.set(fx * -0.5 + rx * (top ? 0.8 : -0.8), -0.5, fz * -0.5 + rz * (top ? 0.8 : -0.8));
-  _z.set(fx * -0.5 - rx * (top ? 0.8 : -0.8), -0.4, fz * -0.5 - rz * (top ? 0.8 : -0.8));
-  f.reach(top, _a, _x, 1);
-  f.reach(1 - top, _d, _z, p.poke >= 0 ? 0.25 : 1);
-  stick(H, p.i, f.blade, _a, fx, fz, 1);
-  return r;
+  const fall = clamp(p.fall / 0.45, 0, 1), poke = p.poke >= 0 ? Math.sin(clamp(p.poke / (p.pokeWind + 0.16), 0, 1) * Math.PI) : 0;
+  const stick0 = poseHockeyPlayer(f, _w.x, S.y, _w.z, yaw, {
+    phase: p.gait * 1.55, push: p.push, speed: clamp(v / 7, 0, 1), lean: -p.lean * 0.9 + f.turn * -0.22, turn: f.turn, wind: f.wind, swing: f.wind < 0.1 ? p.swing : 0, power: p.swingK, poke, fall, party: party ? f.party : null, t: f.clock
+  }, has && !party && !(p.swing > 0) ? _b.set(H.vis.x, S.y + 0.03, H.vis.z) : null, dt);
+  stick(H, H.sticks, p.i, stick0.blade, stick0.top, Math.sin(yaw), Math.cos(yaw));
 }
-/** Puts stick `i` with its blade at `at`, the shaft towards `to` (world), the blade's toe the way (fx, fz) */
-function stick(H, i, at, to, fx, fz, thick, long = 1) {
-  _z.subVectors(to, at).normalize();
-  _x.crossVectors(UP, _z);
-  if (_x.lengthSq() < 1e-6) _x.set(1, 0, 0);
-  _x.normalize();
-  if (_x.x * fx + _x.z * fz < 0) _x.negate();
-  _d.crossVectors(_z, _x);
-  _m.makeBasis(_x, _d, _z);
-  _m.scale(_s.set(thick, thick, long)); _m.setPosition(at);
-  H.sticks.setMatrixAt(i, _m);
-  H.sticks.instanceMatrix.needsUpdate = true;
+/** Puts stick `i` of `mesh` with its heel at `at`, the shaft through `to` (world), whoever holds it looking the way (fx, fz) */
+function stick(H, mesh, i, at, to, fx, fz, lie) {
+  mesh.setMatrixAt(i, layStick(_m, at, to, fx, fz, H.site.y, lie));
+  mesh.instanceMatrix.needsUpdate = true;
 }
 const world = (S, x, y, out) => { out.x = S.ox + S.ux * x - S.uz * y; out.z = S.oz + S.uz * x + S.ux * y; return out; };
 
@@ -388,7 +352,8 @@ function poseKeeper(run, f, k, dt) {
   const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx, out = 0.62 + 1.35 * pk;
   const pa = pk ? k.pokeA : 0, py = pk ? Math.sin(wrapTo(pa - (s > 0 ? Math.PI : 0))) * out : 0.12;
   _b.set(_w.x + fx * out + rx * py, S.y + 0.03, _w.z + fz * out + rz * py);
-  stick(H, 2 * H.look.n + k.team, _b, _a, -rx, -rz, 1.5, 0.82);
+  bladeWay(_b, _a, -rx, -rz, _d); _b.addScaledVector(_d, -0.18); // (the heel; the middle of the blade is what covers the ice)
+  stick(H, H.paddles, k.team, _b, _a, -rx, -rz, GOALIE_LIE);
 }
 const wrapTo = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
@@ -400,18 +365,6 @@ const ARM_BIND = 0.14, _pv = new THREE.Vector3();
 function palmOf(rig, i, out) {
   const a = rig.pose, o = FORE[i] * 8, j = rig.bind[FORE[i]], L = 0.325;
   return out.set(j.x + SIDES[i] * Math.sin(ARM_BIND) * L, j.y - Math.cos(ARM_BIND) * L, j.z).applyQuaternion(_q.set(a[o], a[o + 1], a[o + 2], a[o + 3])).multiplyScalar(rig.s).add(_pv.set(a[o + 4], a[o + 5], a[o + 6]));
-}
-
-function stickGeometry() {
-  const list = [
-    boxOf(0.026, 0.032, 1.42, 0, 0, 0.71), boxOf(0.03, 0.036, 0.2, 0, 0, 1.33), // the shaft, the taped grip
-    boxOf(0.27, 0.012, 0.075, 0.115, 0.012, 0.02, 0, 0.12)
-  ];
-  const cols = [0xd9c08a, 0x17191d, 0x17191d], c = new THREE.Color();
-  list.forEach((g, i) => { c.setHex(cols[i]); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++) a.set([c.r, c.g, c.b], k * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); });
-  const out = mergeGeometries(list);
-  for (const g of list) g.dispose();
-  return out;
 }
 
 // =====================================================================================================================
@@ -437,7 +390,7 @@ const hockeyMatch = {
     H.keepers = S.arena ? [new Body({ seed: 0.4, scale: 1.02 }), new Body({ seed: 0.8, scale: 1.02 })] : [];
     H.cast = new Cast(run, 1);
     H.visors = S.arena ? new Visors(run.group, 2 * n) : null; // (the pond plays in woollen hats)
-    H.self = H.cast.add({ model: chosenFigure(), outfit: S.kits[0], seed: 0.3 });
+    H.self = H.cast.add({ model: chosenFigure(), me: true, outfit: S.kits[0], seed: 0.3 });
     H.self.shown = false;
     H.self.mesh.material.userData.lit.value = S.lit;
     Object.assign(H.self, { wind: 0, turn: 0, party: 0, blade: new THREE.Vector3(1e6, 0, 0) });
@@ -449,11 +402,12 @@ const hockeyMatch = {
       if (model) for (const b of [...H.bodies, ...H.keepers]) b.rig.setBuild({ scale: model.scale * b.rig.s, female: model.female });
     };
     // (a phone: the lofted bodies, a third of the corners; from the camera's height nobody tells them apart, and no figure to load)
-    if (QUALITY.mobile) dress(null); else loadPersonModel('m02').then(dress, () => dress(null));
+    if (QUALITY.mobile) dress(null); else crowdModel('m02').then(dress, () => dress(null));
     // the sticks (one instanced draw), the puck with its halo and its streak, the rings under the player, the mark in the goal
-    H.sticks = new THREE.InstancedMesh(stickGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, emissive: 0x3a3226, emissiveIntensity: 0.5 }), 2 * n + (S.arena ? 2 : 0));
-    H.sticks.frustumCulled = false; H.sticks.castShadow = true;
-    run.group.add(run.storage(H.sticks));
+    const wood = stickMaterial();
+    H.sticks = new THREE.InstancedMesh(stickGeometry(), wood, 2 * n);
+    H.paddles = S.arena ? new THREE.InstancedMesh(goalieStickGeometry(), wood, 2) : null;
+    for (const m of [H.sticks, H.paddles]) if (m) { m.frustumCulled = false; m.castShadow = true; run.group.add(run.storage(m)); }
     // (a phone draws no shadows: a soft dark patch under each man, one draw for all, so that they stand on the ice)
     H.blobs = null;
     if (!QUALITY.shadows) {

@@ -6,7 +6,11 @@ import { msg } from './messages.js';
 import { BIKE_KINDS, TRAFFIC_FRAMES, createBikeTraffic } from './bicycles.js';
 import { crossingSites } from './level-crossing-sites.js';
 import { KIT, RIDER_GRIP, riderShape } from './bike-riders.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { PersonRig } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
+import { seenFromInside } from './character/in-game.js';
+import { upright } from './cockpit-specs.js';
+import { chosenFigure } from './player-figure.js';
 import { QUALITY } from './quality.js';
 import { t } from './i18n.js';
 import { BENDS, LINE_S, RIDERS, TDS, TDS_TEXT, WAY, bendAt, bestAt, createRace, gradeAt, nextBend, placeNow, pointsNow, raceClock, RACE_BEFORE, stepRace, toGo, wayPoint } from './missions-data-tourdesuisse.js';
@@ -49,14 +53,18 @@ const breakaway = {
     const w = run.tds = { height, attack: false, tuck: false, back: false, t: 0, stand: 0, low: 0, pose: [], field: [], cheer: 0, shut: 0, bank: 0, fall: 0 };
     // --- the others and the field
     w.bikes = createBikeTraffic(4 + FIELD);
-    w.crowd = new PersonCrowd(5 + FIELD, { farDistance: 34, dress: { riders: true, team: JERSEYS }, shape: riderShape });
-    for (const m of [...w.bikes.meshes, ...w.crowd.meshes]) run.group.add(m);
     const make = (i, team, paint) => {
       const h = (k) => { const v = Math.sin(i * 91.3 + k * 47.9) * 23421.6; return v - Math.floor(v); };
       return { rig: new PersonRig({ seed: i * 2.414 + 0.37, scale: 0.98 + h(1) * 0.06, girth: 0.78 + h(2) * 0.1, hair: h(3) * 0.3, grip: RIDER_GRIP, kit: KIT.RACE + 1 + team }), tint: new THREE.Color(paint), crank: h(4) * 6, spin: 0, stand: 0, low: h(5) * 0.3, bank: 0, y: null, rate: 9 + h(6) * 1.4 };
     };
     w.pose = RIDERS.map((r, i) => make(i, i, r.bike));
     w.me = make(5, JERSEYS.length - 1, 0); // (the player's rider, in the leader's yellow; the bike is the game's)
+    w.crowd = peopleCrowd(5 + FIELD, {
+      role: 'racers', tint: (r) => [JERSEYS[r.kit - KIT.RACE - 1], -1, r.seed % 1 < 0.5 ? 0xf1f1ee : JERSEYS[r.kit - KIT.RACE - 1], -1],
+      me: { rig: w.me.rig, id: chosenFigure(), occasion: 'bike', wear: { top: 'jersey', topColours: [JERSEYS[JERSEYS.length - 1], 0x17191c, 0xffffff], bottom: 'shorts', bottomColours: [0x17181b, 0x17181b], shoes: 'sneakers', shoeColours: [0xf0f0ee, 0xf0f0ee], hat: 'bikeHelmet' } },
+      farDistance: 34, dress: { riders: true, team: JERSEYS }, shape: riderShape
+    });
+    for (const m of [...w.bikes.meshes, ...w.crowd.meshes]) run.group.add(m);
     // (the field: four abreast, a little untidy, a pointed head)
     for (let i = 0; i < FIELD; i++) {
       const q = make(i + 9, 4 + (i * 7) % 6, [0x17181a, 0xd6d8da, 0x1f4f8f, 0xa81e22][i % 4]), row = Math.floor((i + 2) / 4), k = (i + 2) % 4;
@@ -183,7 +191,7 @@ const breakaway = {
     const cam = ctx.camera.position, moving = run.phase === 'running';
     w.bikes.begin(); w.crowd.begin();
     const bike = run.hooks.controllerManager.entities.cyclist;
-    if (!bike.hidden && !bike.cockpitShown && bike.posture) { w.me.rig.ride(bike.leanPivot, bike.pedalPhase, bike.posture); w.crowd.add(w.me.rig, 0); }
+    if (!bike.hidden && bike.posture && seenFromInside(w.crowd, !!bike.cockpitShown)) { w.me.rig.ride(bike.leanPivot, bike.pedalPhase, upright(bike.posture, bike.cockpitShown)); w.crowd.add(w.me.rig, 0); }
     g.others.forEach((r, i) => breakaway.rider(w, w.pose[i], r.s, r.off, moving ? r.v : 0, r.u, r.up, r.tuck, r.P > 40, cam, dt));
     // the field, once it is near: round the player and the others, not through them; behind the line it rolls out
     const at = (s) => (s > LINE_S ? LINE_S + 42 * (1 - Math.exp((LINE_S - s) / 60)) : s);

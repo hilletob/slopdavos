@@ -55,7 +55,7 @@ export function roomMaterials(origin) {
       return m;
     },
     /** somebody's own material (js/mission-people.js) under the room's light instead of the town's sun, moon and sky */
-    relight(m) { m.lights = false; m.fog = false; m.emissiveNode = null; m.colorNode = roomLight(at, m.colorNode, float(0.015)); m.userData.relit = true; },
+    relight(m) { m.lights = false; m.fog = false; const c = m.emissiveNode ? m.colorNode.add(m.emissiveNode) : m.colorNode; m.emissiveNode = null; m.colorNode = roomLight(at, c, float(0.015)); m.userData.relit = true; },
     /** the chips: an instance's `dye` where the piece has no colour of its own (kind.x 0) */
     chips: () => make(roomLight(at, mix(attribute('dye', 'vec3'), attribute('color', 'vec3'), attribute('kind', 'vec2').x), float(0.12)))
   };

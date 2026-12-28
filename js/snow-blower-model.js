@@ -330,6 +330,6 @@ export function buildSnowBlower() {
     group, wheels, auger, impeller, chute,
     drive: { speed: 6.5, reverseSpeed: 2.6, acceleration: 1.7, powerSpeed: 0, rolling: 0.45, drag: 0, coast: 1.4, brake: 5, wheelbase: 1.9, grip: 6.5, cornering: 5.5 },
     dims: { halfW: 1.25, halfL: 2.85, top: 3.5, mass: 7200 }, chase: [10.5, 4.2], label: 'Snow blower',
-    seat: { seat: new THREE.Vector3(0, 2.02, 0.05), bars: new THREE.Vector3(0, 2.32, 0.67), gripHalf: 0.17, bracket: new THREE.Vector3(0, 1.72, 0.8), crankLength: 0, pedalHalf: 0.14, lean: 0.08 }
+    seat: { seat: new THREE.Vector3(0, 2.02, 0.05), bars: new THREE.Vector3(0, 2.32, 0.67), wheel: { at: [0, 2.32, 0.67], rake: Math.PI / 2 - 0.35, radius: 0.18 }, gripHalf: 0.17, bracket: new THREE.Vector3(0, 1.72, 0.8), crankLength: 0, pedalHalf: 0.14, lean: 0.08 }
   };
 }

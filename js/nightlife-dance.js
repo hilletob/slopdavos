@@ -27,7 +27,7 @@ export function openClub({ scene, place, hooks, actions, touch, say, onLeave }) 
   group.name = 'NightlifeClub';
   scene.add(group);
   const run = { group, scene, hooks, cleanups: [] };
-  const fx = {}, { crowd, tint } = makeCrowd(few ? 26 : 46, venue.dress);
+  const fx = {}, { crowd, tint } = makeCrowd(few ? 26 : 46, venue);
   hooks.cameraSystem.resetOrbit?.();
   const room = new Interior(run, place.door, (g) => { buildVenue(g, fx, venue); for (const m of crowd.meshes) g.add(m); });
   document.body.classList.add('nl-dancing');
@@ -54,7 +54,7 @@ export function openClub({ scene, place, hooks, actions, touch, say, onLeave }) 
   const cast = new Cast(run, 7);
   const person = (p, look) => { p.f = cast.add({ outfit: 'own', ...look }); p.f.place(o.x + p.x, o.z + p.z, p.yaw, () => o.y + p.y); p.f.mesh.castShadow = false; return p; };
   const mine = chosenFigure();
-  person(me, { model: mine, seed: 0.29 });
+  person(me, { model: mine, me: true, seed: 0.29 });
   const RING = [[-1.35, -0.55, 'm04', 0.4], [1.45, -0.75, 'f01', 0.7], [-0.2, -1.75, 'm02', 0.55], [1.95, 0.85, 'f02', 0.15], [-2.1, 0.75, 'f04', 0.85]];
   // (nobody dances beside their own double)
   const friends = RING.filter((r) => r[2] !== mine).slice(0, few ? 2 : 5).map(([dx, dz, model, seed], i) => person({ x: me.x + dx, z: me.z + dz, yaw: Math.atan2(-dx, -dz) + (i % 2 ? 0.25 : -0.25), y: 0, need: 0.16 + 0.11 * i, lag: 0.06 + 0.03 * i }, { model, seed, female: model[0] === 'f' }));

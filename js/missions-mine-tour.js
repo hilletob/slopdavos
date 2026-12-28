@@ -67,7 +67,7 @@ export class TourView {
     { const e = wayAt(ESCAPE, ESCAPE.length), day = dayMesh(9, 7); day.position.set(e.x + e.tx * 0.6, low.floor(e.x, e.z) + 2, e.z + e.tz * 0.6); day.rotation.y = Math.atan2(e.tx, e.tz); this.low.group.add(day); }
     this.stones = new Things(W, stoneGeometry(3, 1), 120); this.planks = new Things(W, thingGeometry((b) => { b.box(1.75, 0.08, 1.02, 0, 0, 0, 0xffffff); }), 40); this.rope = new Things(W, thingGeometry((b) => { b.beam([0, 0, 0], [0, 1, 0], 0.05, 0.05, 0xffffff, { round: true }); }), 44);
     this.lamps = new Things(W, thingGeometry((b) => lantern(b, 0, 0, 0)), 1); this.gem = new Things(W, stoneGeometry(9, 0, 0.45), 10, { sparkle: 1 }); this.arrow = new Things(W, thingGeometry((q) => { q.cyl(0.34, 0, 0.6, 0, 0.3, 0, 0xffffff, 4); }), 1);
-    this.me = W.person({ model: chosenFigure(), outfit: 'mineVisitor', seed: 0.3 }); this.jo = W.person({ model: 'm02', outfit: 'mineGuide', seed: 0.7, tall: 1.02 });
+    this.me = W.person({ model: chosenFigure(), me: true, outfit: 'mineVisitor', seed: 0.3 }); this.jo = W.person({ model: 'm02', outfit: 'mineGuide', seed: 0.7, tall: 1.02 });
     for (const f of [this.me, this.jo]) f.wear({ skis: false, poles: false, pack: false });
     W.show(this.up); const g = this.game, o = W.origin; this.me.place(o.x + g.w.x, o.z + g.w.z, 0, W.ground); this.jo.place(o.x, o.z + 6, Math.PI, W.ground);
     this.hud = rescueHud(run, [{ id: 'water', label: 'Water', colour: '#4fb4e8' }, { id: 'near', label: 'Knocking', colour: '#ffd45e' }], { mult: false }); this.hud.root.hidden = false;
@@ -173,13 +173,14 @@ export class TourView {
     if (g.phase === 'fall') { f.strike(POSES.stand, o.x + x, o.y + y - 0.9, o.z + z, Q, { hold: [V.set(o.x + x - 0.3, o.y + y + 1.25, o.z + z + 0.4).clone(), V.set(o.x + x + 0.3, o.y + y + 1.25, o.z + z + 0.4).clone()] }); } else if (this.down > 0) f.strike(POSES.kneel, o.x + x, o.y + y, o.z + z, Q, { k: this.down });
     else if (g.pulling) f.strike(POSES.stoop, o.x + x, o.y + y, o.z + z, Q, { k: 1 });
     else if (g.cranking) { const a = T * 6; V.set(o.x + x + Math.sin(w.heading) * 0.5, o.y + y + 1.15 + Math.sin(a) * 0.25, o.z + z + Math.cos(w.heading) * 0.5); f.reach(1, V, V.clone().setY(o.y), 1); f.reach(0, V, V.clone().setY(o.y), 1); } else if (g.striking || this.blow > 0) { this.blow = Math.max(0, (this.blow || 0) - dt * 2.6); V.set(o.x + x + Math.sin(w.heading) * (0.35 + this.blow * 0.3), o.y + y + 1.9 - this.blow * 0.7, o.z + z + Math.cos(w.heading) * (0.35 + this.blow * 0.3)); f.reach(1, V, V.clone().setY(o.y), 0.95); }
+    if (g.phase === 'fall' || g.cranking || g.striking || this.blow > 0) f.grips = true;
     W.lightPerson(f, x, y, z);
     // --- Jöri and his lantern
     const J = g.guide, j = this.jo, jy = up ? J.y : J.y; j.shown = Math.hypot(J.x - x, J.z - z) < 45;
     this.move(j, dt, J.x, J.z, J.heading, W.ground); W.lightPerson(j, J.x, jy, J.z);
     let lx = J.x + Math.sin(J.heading) * 0.35 - Math.cos(J.heading) * 0.38, lz = J.z + Math.cos(J.heading) * 0.35 + Math.sin(J.heading) * 0.38, ly = jy + 1.05;
     const buried = !up && (g.phase === 'search' || g.phase === 'free');
-    if (buried) { Q.setFromAxisAngle(UP, Math.PI); j.strike(LYING, o.x + J.x, o.y + jy, o.z + J.z, Q); j.look(dt, V.set(o.x + x, o.y + y + 1.6, o.z + z)); lx = J.x + 1.5; lz = J.z - 1.1; ly = jy + 0.3; } else { j.reach(1, V.set(o.x + lx, o.y + ly + 0.36, o.z + lz), V.clone().setY(o.y), 1); if (up && J.speed < 0.5) { j.mood(g.line ? 'talk' : 'idle'); j.look(dt, V.set(o.x + x, o.y + y + 1.6, o.z + z)); } }
+    if (buried) { Q.setFromAxisAngle(UP, Math.PI); j.strike(LYING, o.x + J.x, o.y + jy, o.z + J.z, Q); j.look(dt, V.set(o.x + x, o.y + y + 1.6, o.z + z)); lx = J.x + 1.5; lz = J.z - 1.1; ly = jy + 0.3; } else { j.reach(1, V.set(o.x + lx, o.y + ly + 0.32, o.z + lz), V.clone().setY(o.y), 1); j.grips = true; if (up && J.speed < 0.5) { j.mood(g.line ? 'talk' : 'idle'); j.look(dt, V.set(o.x + x, o.y + y + 1.6, o.z + z)); } }
     if (j.shown) { this.lamps.add(lx, ly, lz, { glow: 0.5 }); G.add(lx, ly, lz, 1.5, 0.75, 0.46, 0.18); G.add(lx, ly, lz, 0.3, 2.4, 1.7, 0.8); }
     const fl = 0.92 + 0.08 * Math.sin(T * 9); W.lamp(2, lx, ly + 0.2, lz, 2.6 * fl, 1.65 * fl, 0.8 * fl);
     // the helmet's lamp: a bright cone upstairs, out below, a flicker of it again on the way out

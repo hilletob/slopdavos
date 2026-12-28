@@ -53,16 +53,18 @@ export function poseSkater(rig, x, y, z, yaw, o = {}) {
   rig.x = x; rig.z = z; rig.yaw = yaw; rig.placed = true; rig.gait = 0; rig.run = 0; rig.speed = 0;
   const lx = Math.cos(yaw), lz = -Math.sin(yaw); // the skater's left
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
-  // the pelvis: low and tipped forward, swaying over the pushing leg, leaning into the turn
-  const sway = Math.sin(phase) * 0.07 * push;
+  // the pelvis: low and tipped forward, swaying over the gliding leg, leaning into the turn
+  // (the weight over the foot that glides, away from the one that pushes; the shoulders a little after the hips: js/character/moves.js skating())
+  const w = Math.sin(phase) * push * (1 - lunge), late = Math.sin(phase - 0.35) * push * (1 - lunge), held = o.arms === 'stick' || o.arms === 'broom' ? 0.3 : o.arms === 'back' ? 0.4 : 1;
+  const sway = -0.12 * w, bob = 0.03 * Math.cos(2 * phase) * push * (1 - lunge);
   const tilt = 0.06 + 0.62 * crouch + 0.25 * lunge;
-  const h = (0.955 - 0.25 * crouch - 0.28 * lunge) * s + BLADE_H;
-  qY(_qP, yaw).multiply(qZ(_q, -lean)).multiply(qX(_q, tilt));
+  const h = (0.955 - 0.25 * crouch - 0.28 * lunge + bob) * s + BLADE_H;
+  qY(_qP, yaw).multiply(qZ(_q, -lean)).multiply(qX(_q, tilt)).multiply(qY(_q, 0.14 * w)).multiply(qZ(_q, 0.1 * w));
   _pel.set(x + lx * (sway + Math.sin(lean) * h * 0.85) - fx * 0.05 * crouch, y + h * Math.cos(lean), z + lz * (sway + Math.sin(lean) * h * 0.85) - fz * 0.05 * crouch);
   rig.pelvisY = _pel.y;
   rig.writeBone(BONE.PELVIS, _qP, _pel);
   // the chest flat over the knees, the head up looking ahead
-  _qC.copy(_qP).multiply(qX(_q, 0.12 + 0.42 * crouch + 0.2 * lunge)).multiply(qY(_q, -Math.sin(phase) * 0.12 * push));
+  _qC.copy(_qP).multiply(qX(_q, 0.12 + 0.42 * crouch + 0.2 * lunge)).multiply(qY(_q, -0.5 * late * held)).multiply(qZ(_q, -0.18 * late * held));
   _ch.copy(j[BONE.CHEST]).sub(j[BONE.PELVIS]).multiplyScalar(s).applyQuaternion(_qP).add(_pel);
   rig.writeBone(BONE.CHEST, _qC, _ch);
   qY(_qa, yaw).multiply(qZ(_q, -lean * 0.5)).multiply(qX(_q, 0.1 - 0.15 * crouch));
@@ -74,7 +76,7 @@ export function poseSkater(rig, x, y, z, yaw, o = {}) {
     let flex, elbow, abd;
     if (o.arms === 'back') { flex = -0.35; elbow = 1.1; abd = 0.02; }
     else if (o.arms === 'stick' || o.arms === 'broom') { flex = (o.arms === 'broom' ? 0.45 + 0.6 * crouch : 1.05) + (i ? 0.2 : 0); elbow = 0.65; abd = side * 0.05 + 0.08; }
-    else { const sw = Math.sin(phase + (i ? Math.PI : 0)) * push; flex = 0.15 + sw * 0.95; elbow = 0.35 + Math.max(0, sw) * 0.4; abd = 0.12 + Math.max(0, -sw) * 0.25; }
+    else { const sw = side * late, on = Math.max(0, sw), off = Math.max(0, -sw); flex = 0.3 + 0.4 * crouch + on * 0.75 - off * 1.35; elbow = 0.5 + on * 0.75 - off * 0.15; abd = 0.14 - on * 0.3 + off * 0.3; } // (ahead across the chest, behind out to the side)
     _sh.copy(j[LIMB.upperArm[i]]).sub(j[BONE.CHEST]).multiplyScalar(s).applyQuaternion(_qC).add(_ch);
     _qU.copy(_qC).multiply(qZ(_q, side * (abd - ARM_BIND_ABDUCTION))).multiply(qX(_q, -flex));
     rig.writeBone(LIMB.upperArm[i], _qU, _sh);
@@ -87,23 +89,24 @@ export function poseSkater(rig, x, y, z, yaw, o = {}) {
   for (let i = 0; i < 2; i++) {
     const side = SIDES[i];
     const p = phase + (i ? Math.PI : 0);
-    const out = Math.max(0, Math.sin(p)) * push, lift = Math.max(0, -Math.sin(p)) * push;
-    let lat = side * (0.13 + 0.42 * out), back = -0.28 * out + 0.12 * lift * Math.cos(p) + 0.08 * crouch, up = 0.13 * lift;
-    if (lunge) { // (the left foot slides in front under the body, the right trails behind)
+    // (pushed out over its inner edge, off the ice only on its way back in; the other stands under the body meanwhile)
+    const sn = Math.sin(p), out = Math.max(0, sn) ** 1.3 * push, glides = Math.max(0, -sn) * push, lift = sn > 0 && Math.cos(p) < 0 ? Math.max(0, -Math.sin(2 * p)) * push : 0;
+    let lat = side * (0.12 + 0.42 * out - 0.05 * glides), back = -0.3 * out + 0.08 * glides + 0.08 * crouch, up = 0.08 * lift, roll = side * 0.34 * out;
+    if (lunge) { roll = 0; // (the left foot slides in front under the body, the right trails behind)
       if (i === 0) { lat = 0.05; back = 0.35 * lunge; up = 0; } else { lat = -0.18; back = -1.05 * lunge; up = 0; }
     }
-    const footYaw = yaw + side * (0.08 + 0.35 * out);
+    const footYaw = yaw + side * (0.08 + 0.42 * out);
     _t.set(x + lx * (lat + Math.sin(lean) * 0.25) + fx * back, y + BLADE_H + ANKLE_H * s + up, z + lz * (lat + Math.sin(lean) * 0.25) + fz * back);
     _hip.copy(j[LIMB.thigh[i]]).sub(j[BONE.PELVIS]).multiplyScalar(s).applyQuaternion(_qP).add(_pel);
     rig.feet[i].contact = 1;
     _an.copy(rig.solveLeg(i, _hip, _t, footYaw));
-    const pitch = lunge && i === 1 ? 0.9 * lunge : 0;
-    qY(_qa, footYaw).multiply(qX(_q, pitch));
+    const pitch = lunge && i === 1 ? 0.9 * lunge : 2.2 * up;
+    qY(_qa, footYaw).multiply(qX(_q, pitch)).multiply(qZ(_q, roll));
     rig.writeBone(LIMB.foot[i], _qa, _an);
     _v.copy(j[LIMB.toe[i]]).sub(j[LIMB.foot[i]]).multiplyScalar(s).applyQuaternion(_qa).add(_an);
     rig.writeBone(LIMB.toe[i], _qa, _v);
     const f = own.feet[i];
-    f.x = _an.x; f.y = _an.y; f.z = _an.z; f.yaw = footYaw; f.pitch = pitch;
+    f.x = _an.x; f.y = _an.y; f.z = _an.z; f.yaw = footYaw; f.pitch = pitch; f.roll = roll;
   }
   return own;
 }
@@ -125,7 +128,7 @@ export function placeBlades(blades, feet) {
   feet.forEach((f, i) => {
     const b = blades.children[i];
     b.position.set(f.x, f.y, f.z);
-    b.rotation.set(f.pitch || 0, f.yaw, 0, 'YXZ');
+    b.rotation.set(f.pitch || 0, f.yaw, f.roll || 0, 'YXZ');
   });
 }
 

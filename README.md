@@ -85,6 +85,7 @@ The displays can be worked on without the town: `/tools/hud-lab/` on the same se
 picture, on a phone held upright and across and on the desktop, played by the real mission code in a second or two, with what it
 covers, overlaps and cuts off. `/tools/hud-lab/cockpit.html` does the same for the dashboards. `npm run hud:check` goes through all of
 them (in the Ardia browser). The rules for the displays and the keys: `docs/hud-styleguide.md`.
+The people (one base figure for the player and everybody else) and their studio: `docs/figuren.md`.
 
 ## Data
 

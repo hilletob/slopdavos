@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { buildRoadNetwork } from './road-network.js';
 import { createPedestrianSystem } from './pedestrian-system.js';
-import { HAIRSTYLE, PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
+import { HAIRSTYLE, PersonRig, rollHairstyle } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
 import { blowOver, lyingPose } from './vehicle-dynamics.js';
 import { createObstacleGrid } from './obstacle-grid.js';
@@ -421,8 +422,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   const BIKE_NEAR = QUALITY.mobile ? 35 : 60;
   const bikeSet = createBikeTraffic(NUM_BIKES);
   group.add(...bikeSet.meshes);
-  // The riders: one instanced, skinned draw per level of detail (PersonCrowd), posed on their bikes by PersonRig.ride
-  const riderCrowd = new PersonCrowd(NUM_BIKES + NUM_QUADS, { farDistance: 40, dress: { riders: true }, shape: riderShape });
+  // The riders: a few bodies for each kind of bike (js/character/street.js), posed on their bikes by PersonRig.ride
+  const riderCrowd = peopleCrowd(NUM_BIKES + NUM_QUADS, { role: 'riders', farDistance: 40, dress: { riders: true }, shape: riderShape });
   for (const m of riderCrowd.meshes) group.add(m);
   const bikeLook = { tint: null, kind: 0, spin: 0, crank: 0, steer: 0 };
   const riderHash = (i, salt) => {

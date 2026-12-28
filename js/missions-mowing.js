@@ -6,11 +6,14 @@ import { multiplier } from './missions-data-snowwork.js';
 import { MOW, gardenersEye, laneQuality, lawnEdge, offAxis, rainOf, stepMow, toggleDeck } from './missions-data-mowing.js';
 import { GridMesh, VEHICLES, lump, particles } from './missions-kit.js';
 import { CameraShake, FX_SHARE, SlideSound } from './missions-fx.js';
-import { BONES as B, Cast, OUTFITS, POSES, boxOf, neckRing, part } from './mission-people.js';
+import { BONES as B, Cast, OUTFITS, POSES, belt, boxOf, neckRing, part } from './mission-people.js';
 import { rescueHud } from './missions-blaulicht.js';
 import { chime, live, tone, wrapPi } from './police-kit.js';
 import { painted } from './missions-props.js';
 import { chosenFigure } from './player-figure.js';
+import { seenFromInside } from './character/in-game.js';
+import { upright } from './cockpit-specs.js';
+import { atWheel } from './cockpit-body.js';
 import { KIT, buildFrontMower, kitMaterial } from './lawn-mower.js';
 import { Hull, both } from './vehicle-kit.js';
 import { QUALITY } from './quality.js';
@@ -33,7 +36,7 @@ const F = MOW.frame, at = (u, v) => { const p = F.toWorld(u, v); return { x: p.x
 const GOOD = 0x4ade80, BAD = 0xff5a48, OPEN = 0xffc83d;
 
 OUTFITS.gardener = { top: 0x3f7d3a, hem: 0.86, puff: 0.012, legs: 0x2e4a35, hands: 0x8a6a3c, shoes: 0x3a2c1f, band: 0xe3e8ec, bands: [9, 9, 9, 9], gear: (h) => [neckRing(h, 0x33682f), part(boxOf(0.09, 0.06, 0.012, 0.1, 1.32, 0.145, -0.1), 0xf1efe6, B.CHEST)] };
-OUTFITS.alphorn = { top: 0xb3271f, hem: 0.95, puff: 0.012, legs: 0x23262c, shoes: 0x17181b, gear: (h) => [neckRing(h, 0xf0eee6, { y0: 1.44, y1: 1.5, wide: 0.012 }), part(boxOf(0.05, 0.42, 0.012, 0, 1.18, 0.15, -0.05), 0xf0eee6, B.CHEST), part(boxOf(0.34, 0.05, 0.26, 0, 0.99, 0), 0x17181b, B.PELVIS)] };
+OUTFITS.alphorn = { top: 0xb3271f, hem: 0.95, puff: 0.012, legs: 0x23262c, shoes: 0x17181b, gear: (h) => [neckRing(h, 0xf0eee6, { y0: 1.44, y1: 1.5, wide: 0.012 }), part(boxOf(0.05, 0.42, 0.012, 0, 1.18, 0.15, -0.05), 0xf0eee6, B.CHEST), ...belt(0x17181b, { y: 1 })] };
 
 // --- The grass -----------------------------------------------------------------------------------------------------------------
 const TALL = new THREE.Color(0.075, 0.15, 0.03), WET = new THREE.Color(0.03, 0.095, 0.03), LIGHT = new THREE.Color(0.19, 0.345, 0.07), DARK = new THREE.Color(0.075, 0.185, 0.038), HAY = new THREE.Color(0.3, 0.3, 0.12), RIM = new THREE.Color(0.17, 0.3, 0.07), SOIL = new THREE.Color(0.16, 0.1, 0.06);
@@ -171,7 +174,7 @@ const mowing = {
     w.hog = buildHedgehog(); w.blanket = buildBlanket(); run.group.add(w.hog.group, w.blanket);
     w.ground = (_o, x, z) => surfaceHeight(x, z) + 0.02;
     w.cast = new Cast(run, 6);
-    w.me = w.cast.add({ model: chosenFigure(), outfit: 'gardener', seed: 0.3 });
+    w.me = w.cast.add({ model: chosenFigure(), me: true, outfit: 'gardener', seed: 0.3 });
     w.pair = [w.cast.add({ model: phone ? null : 'f01', seed: 0.4, female: true }), w.cast.add({ model: phone ? null : 'm02', seed: 0.6 })];
     w.horns = HORNS.map((h, i) => { const q = at(h.u, h.v), yaw = Math.atan2(-1, (MOW.size.v / 2 - h.v) / 26), m = new THREE.Mesh(alphornGeometry(1.42), mat(0xd6b27a, { roughness: 0.42 })), f = w.cast.add({ model: phone ? 'm02' : ['m04', 'f04', 'm02'][i], outfit: 'alphorn', seed: 0.2 + i * 0.3, female: !phone && i === 1 }); m.castShadow = true; m.rotation.set(0, yaw, 0); run.group.add(m); return { ...q, yaw, m, f }; });
     // where the deck will go
@@ -292,9 +295,9 @@ const mowing = {
     v.tipBox(clamp(k, 0, 1), dx * c - dz * s, dx * s + dz * c);
     w.wheel = (w.wheel || 0) + ((car.steerAngle || 0) - (w.wheel || 0)) * Math.min(1, dt * 12);
     const me = w.me;
-    me.shown = !car.cockpitShown;
+    me.shown = seenFromInside(me, !!car.cockpitShown);
     v.group.updateMatrixWorld(true);
-    me.rig.ride(v.group, 0, { ...v.seat, look: -w.wheel * 0.6 });
+    me.rig.ride(v.group, 0, { ...upright(w.seat ??= atWheel(me.rig, v.seat), car.cockpitShown, car.cockpit?.back), look: -w.wheel * 0.6 });
   },
   others(run, dt, ctx) {
     const w = run.work, g = run.state.game, h = g.hog, me = run.hooks.controllerManager.entities.car.position;

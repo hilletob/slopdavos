@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { PersonRig } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
+import { chosenFigure } from './player-figure.js';
 import { surfaceHeight } from './terrain.js';
 import { logoIndex, logoFor, logoImage, drawLogo } from './logos.js';
 import { t as tr } from './i18n.js'; // (tr: the games below keep their `t` for times and the tennis state)
@@ -616,13 +618,14 @@ function buildHall(group, tn) {
   };
   tn.rP = racket(); tn.rA = racket();
   group.add(tn.rP, tn.rA);
-  // the two players in tennis whites: the city's figures, self-lit
-  tn.crowd = new PersonCrowd(2, { farDistance: 1e9, castShadow: false, dress: {
-    coat: [0xe4e6e2, 0xdfe5ec, 0x1d3f6e], coatF: [0xe4e6e2, 0xdfe5ec], shirt: [0xe4e6e2], legs: [0xdedfdb, 0x1c2230], legsF: [0xdedfdb], casual: true } });
-  tn.tint = uniform(new THREE.Color(0.48, 0.48, 0.5)); // (whites self-lit at 1 bloom into a blur)
-  for (const m of tn.crowd.meshes) { m.receiveShadow = false; m.material.emissiveNode = m.material.colorNode.mul(tn.tint); group.add(m); }
+  // the player (as they are) and the coach in tennis whites, self-lit
   tn.rigP = new PersonRig({ seed: 0.23, female: false, hair: 0.3, girth: 1 });
   tn.rigA = new PersonRig({ seed: 0.71, female: false, hair: 0.1, girth: 1.08 });
+  tn.rigP.extra = { curl: [0.3, 0.9], thumb: [0.25, 0.8] }; // (the right hand round the racket's grip)
+  tn.tint = uniform(new THREE.Color(0.48, 0.48, 0.5)); // (whites self-lit at 1 bloom into a blur)
+  tn.crowd = peopleCrowd(2, { role: 'tennis', me: { rig: tn.rigP, id: chosenFigure(), occasion: 'everyday' }, close: true, glow: (c) => c.mul(tn.tint), farDistance: 1e9, castShadow: false, receiveShadow: false, dress: {
+    coat: [0xe4e6e2, 0xdfe5ec, 0x1d3f6e], coatF: [0xe4e6e2, 0xdfe5ec], shirt: [0xe4e6e2], legs: [0xdedfdb, 0x1c2230], legsF: [0xdedfdb], casual: true } });
+  group.add(...tn.crowd.meshes);
 }
 const TN_TMP = { hand: new THREE.Vector3(), pole: new THREE.Vector3(), dir: new THREE.Vector3(), basis: new THREE.Matrix4(), shaft: new THREE.Vector3(), face: new THREE.Vector3(), side: new THREE.Vector3() };
 const TENNIS_FEATURE = {

@@ -4,11 +4,12 @@ import { t as tr } from './i18n.js';
 import { painted } from './missions-props.js';
 import { particles } from './missions-kit.js';
 import { FX_SHARE, edgeSound, snowPuff, snowSpray } from './missions-fx.js';
-import { Cast, POSES, between } from './mission-people.js';
+import { Cast, POSES, between, carvingBoard, carvingSki } from './mission-people.js';
 import { blip } from './missions-local.js';
 import { live, rescueHud, styleOnce } from './missions-blaulicht.js';
 import { chime, num, tone, whistle } from './police-kit.js';
 import { msg } from './messages.js';
+import { chosenFigure } from './player-figure.js';
 import { hudPanel, setText } from './hud-kit.js';
 import { COSTUMES, CONTEST, DEVICES, LANE, RIDE, act, doing, enough, laneAt, laneY, pick, rideOver, ridersLeft } from './missions-data-waterslide.js';
 
@@ -18,6 +19,7 @@ import { COSTUMES, CONTEST, DEVICES, LANE, RIDE, act, doing, enough, laneAt, lan
 // game's camera behind; on the water a little level shows how the body stands. A and D pick and steer, Space pushes off and waves.
 // (hud-kit)
 
+const BOARDER = { ...POSES.board, feet: [[0.26, 0.13, 0], [-0.26, 0.13, 0]] }; // (barefoot on the lilo)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, k) => a + (b - a) * k;
 const UP = new THREE.Vector3(0, 1, 0), WEST = -Math.PI / 2;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _a = new THREE.Vector3(), _b = new THREE.Vector3();
@@ -33,10 +35,9 @@ const el = (tag, cls, parent) => { const e = document.createElement(tag); if (cl
 
 /** What is ridden, lying along +z, its top at y 0 */
 function deviceGeometry(id) {
-  const box = (w, h, d, x, y, z, hex, rx = 0) => painted(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), hex);
   let list;
-  if (id === 'board') list = [box(0.28, 0.018, 1.16, 0, 0.09, 0, 0x7a3fc2), box(0.27, 0.017, 0.24, 0, 0.118, 0.68, 0xf0c419, -0.26), box(0.27, 0.017, 0.24, 0, 0.118, -0.68, 0xf0c419, 0.26), box(0.24, 0.05, 0.13, 0, 0.12, 0.26, 0x17181b), box(0.24, 0.05, 0.13, 0, 0.12, -0.26, 0x17181b)];
-  else if (id === 'ski') list = [-0.13, 0.13].flatMap((x) => [box(0.08, 0.016, 1.5, x, 0.09, 0.05, 0x1f9be0), box(0.09, 0.015, 0.22, x, 0.117, 0.89, 0xffffff, -0.26), box(0.07, 0.04, 0.3, x, 0.11, 0, 0x17181b)]);
+  if (id === 'board') { const b = carvingBoard({ fine: true }), colours = { top: 0x7a3fc2, side: 0x202328, graphic: 0xf0c419, binding: 0xb9bec3 }; b.straps.dispose(); list = Object.entries(colours).map(([k, hex]) => painted(b[k].translate(0, 0.085, 0), hex)); } // (their boots are bathing shoes: no straps)
+  else if (id === 'ski') list = [-0.13, 0.13].flatMap((x) => { const k = carvingSki({ fine: true }), colours = { top: 0x1f9be0, shovel: 0xf4f6f7, side: 0x202328, stripe: 0xf4f6f7 }; k.binding.dispose(); return Object.entries(colours).map(([n, hex]) => painted(k[n].translate(x, 0.082, 0), hex)); });
   else list = Array.from({ length: 5 }, (_, i) => painted(new THREE.CapsuleGeometry(0.085, 1.62, 4, 10).rotateX(Math.PI / 2).translate((i - 2) * 0.155, 0.09, 0.1), i % 2 ? 0xffffff : 0xe8452f)).concat(painted(new THREE.CapsuleGeometry(0.11, 0.6, 4, 10).rotateZ(Math.PI / 2).translate(0, 0.17, -0.72), 0xffd23a));
   return mergeGeometries(list.map((g) => { const o = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(o.attributes)) if (!['position', 'normal', 'color'].includes(k)) o.deleteAttribute(k); return o; }));
 }
@@ -48,8 +49,9 @@ const basin = {
     const geos = Object.fromEntries(DEVICES.map((d) => [d.id, deviceGeometry(d.id)])), mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.4 });
     w.cast = new Cast(run, 8);
     // (the player in each costume, so that a change shows at once; the rivals in theirs)
-    const make = (dress, model, seed, female) => ({ f: w.cast.add({ model, outfit: dress, seed, female }), dev: Object.fromEntries(DEVICES.map((d) => { const m = new THREE.Mesh(geos[d.id], mat); m.castShadow = true; m.visible = false; run.group.add(m); return [d.id, m]; })), spray: { acc: 0 }, sink: 0 });
-    w.me = DRESS.map((d, i) => make(d, 'm02', 0.31 + i * 0.01, false));
+    const mine = chosenFigure();
+    const make = (dress, model, seed, female, me = false) => ({ f: w.cast.add({ model, outfit: dress, seed, female, me }), dev: Object.fromEntries(DEVICES.map((d) => { const m = new THREE.Mesh(geos[d.id], mat); m.castShadow = true; m.visible = false; run.group.add(m); return [d.id, m]; })), spray: { acc: 0 }, sink: 0 });
+    w.me = DRESS.map((d, i) => make(d, mine, 0.31 + i * 0.01, mine[0] === 'f', true));
     w.rivals = [0, 1, 2, 3, 4].map((i) => make(DRESS[[0, 0, 1, 0, 2][i]], MODELS[i], 0.12 + i * 0.17, i === 1 || i === 3));
     run.cleanups.push(() => { for (const g of Object.values(geos)) g.dispose(); mat.dispose(); });
     w.line = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, LANE.half * 2), new THREE.MeshBasicNodeMaterial({ color: '#e0261d' })); run.group.add(w.line);
@@ -163,7 +165,7 @@ const basin = {
     const fall = wet ? Math.min(1, after * 4) : 0, lean = _q.setFromEuler(_e.set(slope * 0.4 - p * 0.55 * (1 - fall), yaw, (q * 0.7 + side) * (1 - fall))), tuck = r.state === 'run' && at.s < LANE.l ? clamp(o === w.me[run.state.game.costume] ? run.state.input.y : 1, 0, 1) : 0;
     let pose = POSES.ski, ground = _q2.copy(D.quaternion);
     if (wet) { pose = POSES.stand; ground = lean; }
-    else if (id === 'board') { pose = tuck > 0 ? between(POSES.board, { ...POSES.board, hip: [0, 0.6, -0.12], hipR: [0.5, 0.3, 0] }, tuck) : POSES.board; const turn = new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2); ground = ground.multiply(turn); lean.multiply(turn); }
+    else if (id === 'board') { pose = tuck > 0 ? between(BOARDER, { ...BOARDER, hip: [0, 0.6, -0.12], hipR: [0.5, 0.3, 0] }, tuck) : BOARDER; const turn = new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2); ground = ground.multiply(turn); lean.multiply(turn); }
     else if (id === 'mat') pose = POSES.sit;
     else if (tuck > 0) pose = between(POSES.ski, POSES.tuck, tuck);
     // the hands: out for the balance on the water, one up to wave; both up for joy or for help

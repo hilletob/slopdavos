@@ -9,10 +9,12 @@ import { createToast, particles } from './missions-kit.js';
 import { missionPanel } from './hud-kit.js';
 import { msg } from './messages.js';
 import { t } from './i18n.js';
-import { Cast } from './mission-people.js';
+import { Cast, OUTFITS, POSES, bakeFigure } from './mission-people.js';
+import { bodies, coarse } from './character/baked.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted } from './missions-props.js';
 import { QUALITY } from './quality.js';
+import { atWheel } from './cockpit-body.js';
 import {
   ZAMBONI, createZamboniIce, resetZamboniIce, createMachine, stepMachine, stepConditioner, stepFilm, iceShare, bandShare,
   puddleArea, machineWorld, inTunnel, knockText
@@ -170,9 +172,31 @@ function buildFloodlights() {
 
 const HALL_LIGHT = 0.35; // (how much of their own colour the hall's lamps give back from the driver's clothes)
 
+OUTFITS.seatFan ??= { top: 0xffffff, hem: 0.86, puff: 0.018, legs: 0x23262e, shoes: 0x121316 };
+const WATCHING = { ...POSES.stand, hip: [0, 0.5, -0.02], hipR: [0.08, 0, 0], spine: [0.1, 0, 0], hands: [[0.09, 0.64, 0.33], [-0.09, 0.64, 0.33]], elbows: [[0.8, -0.5, -0.3], [-0.8, -0.5, -0.3]], feet: [[0.11, 0.08, 0.4], [-0.11, 0.08, 0.4]], knees: [[0.1, 0.5, 1], [-0.1, 0.5, 1]] };
+/** The same of the new people (js/character/baked.js): a man in his cap or a woman without one, as few triangles */
+function newSpectator(hat) {
+  const f = coarse(bakeFigure(hat ? 'marshal' : 'seatFan', WATCHING, { low: true, far: true, woman: !hat }), QUALITY.mobile ? 0.13 : 0.12, (y) => (y > 1.08 ? 0.6 : 1)), colours = [0xffffff, 0x23262e, hat || 0x3a2820, 0xd7a684, hat ? 0x1d2026 : 0x3a2820].map((c) => new THREE.Color(c));
+  return [[0], [1, 2, 3, 4, 5, 6]].map((roles) => {
+    const pos = [], nor = [], col = [], up = [];
+    for (let i = 0; i < f.count; i += 3) {
+      const role = f.role[i];
+      if (!roles.includes(role) || (QUALITY.mobile && role && f.position[i * 3 + 1] < 0.6)) continue; // (the row in front hides the legs)
+      for (let v = i; v < i + 3; v++) {
+        const x = f.position[v * 3], y = f.position[v * 3 + 1] - 0.5, z = f.position[v * 3 + 2], arm = role !== 1 && y > 0.02 && y < 0.47 && (Math.abs(x) > 0.19 || z > 0.17), c = role === 4 && y < 0 ? _c.set(0x121316) : colours[Math.min(role, 4)];
+        pos.push(x, y, z); nor.push(f.normal[v * 3], f.normal[v * 3 + 1], f.normal[v * 3 + 2]); col.push(c.r, c.g, c.b);
+        up.push(!arm ? 0 : z > 0.12 ? 0.5 + 0.45 * clamp((z - 0.12) / 0.2, 0, 1) : 0.5 * clamp((0.43 - y) / 0.26, 0, 1));
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['aUp', up, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
+    return g;
+  });
+}
 /** A spectator on a seat, the hips at the origin, facing +z: [the jacket (white, in the colour of the instance), the
  *  rest: head, hair or hat, trousers, shoes, hands]; ~150 triangles, for some thousands of them across the rink */
-function spectatorGeometry(hat) {
+export function spectatorGeometry(hat) {
+  if (bodies()) return newSpectator(hat);
   const limb = (a, b, r0, r1, hex, seg = 5) => {
     const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length();
     const g = new THREE.CylinderGeometry(r1, r0, l, seg, 1, true).applyQuaternion(_q.setFromUnitVectors(UP, d.divideScalar(l)));
@@ -440,7 +464,7 @@ const zamboni = {
     // (the wheel turns with the steering, the hands with it; the hall's floodlights on him)
     const { driver } = run.zam;
     driver.shown = true;
-    driver.rig.ride(v.group, 0, { ...v.seat, look: -run.zam.m.steer * 0.5 });
+    driver.rig.ride(v.group, 0, { ...(run.zam.seat ??= atWheel(driver.rig, v.seat)), look: -run.zam.m.steer * 0.5 });
     driver.mesh.material.userData.lit.value = HALL_LIGHT;
     run.zam.cast.flush();
     // (where the figure is, for the figure's own placing: as the sledges do, js/missions-sledge.js)

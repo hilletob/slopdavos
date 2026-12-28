@@ -1,3 +1,4 @@
+import { holding } from './character/hands.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight, surfaceHeight } from './terrain.js';
@@ -107,7 +108,7 @@ const shovel = {
     run.listen(window, 'blur', () => { w.key = w.btn = false; });
     run.vehiclePanel({ label: 'Snow shovel', topSpeedKmh: 14, speed: () => { const g = run.state?.game; return g ? Math.hypot(g.vx, g.vy) : 0; }, camera: false });
     cm.personDriver = () => shovel.place(run);
-    cm.personPoser = (dt, p) => shovel.pose(run, dt, p);
+    cm.personPoser = holding((dt, p) => shovel.pose(run, dt, p));
     run.cleanups.push(() => {
       cm.personDriver = null; cm.personPoser = null;
       const p = cm.entities.person;

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Hull, both } from './vehicle-kit.js';
+import { ROW, drivenBy } from './driver-glass.js';
 import { LORRY_KIT } from './lorry.js';
 import { CAB, FIRE_LORRY, lorryLamps } from './lorry-shape.js';
 import { BlueLamps, Lettering } from './fire-engine.js';
@@ -93,6 +94,7 @@ function basketParts() {
 /** The ladder as js/missions-work.js workVehicle wears it (js/missions-kit.js VEHICLES) */
 export function buildLadderEngine() {
   const { cab, rest } = LORRY_KIT.once('ladder', build), { group, wheels, light } = LORRY_KIT.assemble(L, RED, [cab, rest], 'LadderEngine', ownPlate(24));
+  drivenBy(group, ROW.feuerwehr + 1); // (js/driver-glass.js; the player's by js/missions-work.js)
   const text = new Lettering();
   both((s) => {
     const D = s * (CAB.halfW + 0.014), zs = [L.cabZ - 1.42, L.cabZ - 0.5], g = s > 0 ? [zs[1], zs[0]] : zs, X = s * (BODY.half - 0.034), b = s > 0 ? [1.75, -0.75] : [-0.75, 1.75];

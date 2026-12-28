@@ -136,7 +136,7 @@ const avalancheur = {
     run.group.add(w.gun.root, w.arrow, w.glow, w.next, w.sock.group);
     // the people: the player at the wheel, the observer, the two on skis under slope 3
     const cast = w.cast = new Cast(run, 4);
-    w.me = cast.add({ model: chosenFigure(), outfit: 'blaster', seed: 0.3 });
+    w.me = cast.add({ model: chosenFigure(), me: true, outfit: 'blaster', seed: 0.3 });
     w.mate = cast.add({ model: 'm02', outfit: 'blaster', seed: 0.7, tall: 1.02 });
     w.tour = [cast.add({ model: 'm04', outfit: 'skitourer', seed: 0.5 }), cast.add({ model: 'f04', outfit: 'skitourerF', seed: 0.2, female: true })];
     // the display

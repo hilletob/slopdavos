@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { DressedCrowd, Figure, OUTFITS, Poser, firstSteps, waveElbow } from './mission-people.js';
-import { loadPersonModel } from './person-models.js';
+import { crowdModel } from './character/baked.js';
 import { loadPersonClips } from './person-clips.js';
 import { CROWD_POSES, inMatrix } from './event-crowd.js';
 import { aside, gone } from './step-aside.js';
@@ -26,13 +26,13 @@ const wrap = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 // The figures' draws, kept for the whole game: the next event's people wear many of the same clothes. Each belongs to one set at a
 // time: an event of several sets (1 August: the place, the day, the evening) would take them out of each other's groups, and
 // whoever came to life there would not be seen.
-const pool = new Map(), models = new Map();
+const pool = new Map();
 let clips = null, asked = false;
 function ask() {
   if (asked) return;
   asked = true;
   loadPersonClips().then((c) => { clips = c; }, () => {});
-  for (const id of MODELS.flat()) loadPersonModel(id).then((m) => models.set(id, m), () => {});
+  for (const id of MODELS.flat()) crowdModel(id).catch(() => {}); // (there by the time they are wanted)
 }
 
 /** One of them: a rig that walks, looks and leaps */
@@ -146,7 +146,7 @@ export class LivePeople {
   async dress() {
     for (const outfit of this.outfits) for (const women of MEN.has(outfit) ? [0] : [0, 1]) {
       const id = MODELS[women][(outfit.length + women) % MODELS[women].length], key = `${outfit}|${women}`;
-      const model = await loadPersonModel(id).catch(() => null);
+      const model = await crowdModel(id).catch(() => null);
       if (this.gone) return;
       if (!model) continue;
       if (!pool.has(key)) pool.set(key, []);

@@ -556,7 +556,6 @@ export const ANTI_WEF_MISSION = {
   finish: 'The speeches are short, the tea is hot, and the liaison asks for a placard for the station wall. Nobody was hurt, nothing was broken, and the snow stayed white.',
   start: { ...MARCH_START },
   props: [
-    { id: 'liaison', type: 'helper', x: LIAISON.standX, z: LIAISON.standZ, face: { x: LIAISON.x, z: LIAISON.z } },
     { id: 'liaison-car', type: 'policeCar', x: LIAISON.standX + 3.5, z: LIAISON.standZ - 7, heading: 2.85, blueLight: true }
   ],
   createState() { return { march: createMarch() }; },

@@ -103,7 +103,7 @@ const apres = {
   enter(run) {
     const w = run.apr, venue = VENUES.bolgen, few = fewer();
     w.fx = {}; w.trail = []; w.move = null; w.moveAt = -9; w.cheer = -9;
-    const { crowd, tint } = makeCrowd(44, venue.dress);
+    const { crowd, tint } = makeCrowd(44, venue);
     w.crowd = crowd; w.tint = tint;
     w.room = new Interior(run, run.def.interior.door, (g) => { buildVenue(g, w.fx, venue); for (const m of crowd.meshes) g.add(m); });
     w.band = venue.band(run.hooks.audio, APRES_RHYTHM);
@@ -117,8 +117,8 @@ const apres = {
     // the DJ, the two dancers, the player
     w.cast = new Cast(run, 4);
     const add = (o2) => w.cast.add(few && o2.model === 'f01' ? { ...o2, model: 'f04' } : o2);
-    w.me = { f: add({ model: chosenFigure(), outfit: 'skier2', seed: 0.29 }), x: 0, z: sz + 1.75, yaw: Math.PI, y: 0 };
-    w.stage = [{ f: add({ model: 'f01', outfit: 'patrol', seed: 0.7, female: true }), x: -2.9, z: sz - 0.85, yaw: 0, y: stageH }, { f: add({ model: 'm04', outfit: 'liftman', seed: 0.4 }), x: 2.9, z: sz - 0.85, yaw: 0, y: stageH }];
+    w.me = { f: add({ model: chosenFigure(), me: true, outfit: 'skier2', seed: 0.29 }), x: 0, z: sz + 1.75, yaw: Math.PI, y: 0 };
+    w.stage = [{ f: add({ model: 'f01', outfit: 'patrolCap', seed: 0.7, female: true }), x: -2.9, z: sz - 0.85, yaw: 0, y: stageH }, { f: add({ model: 'm04', outfit: 'liftman', seed: 0.4 }), x: 2.9, z: sz - 0.85, yaw: 0, y: stageH }];
     w.dj = { f: add({ model: 'm02', outfit: 'fan', seed: 0.55 }), x: 0, z: sz - 2.0, yaw: 0, y: stageH };
     for (const p of [w.me, ...w.stage, w.dj]) { p.f.wear({ skis: false, poles: false, pack: false }); p.f.place(o.x + p.x, o.z + p.z, p.yaw, () => o.y + p.y); p.f.mesh.castShadow = false; }
     w.sz = sz;

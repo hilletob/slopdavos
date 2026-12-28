@@ -1,3 +1,5 @@
+import { holding } from './character/hands.js';
+import { nordicBinding } from './character/nordic.js';
 import * as THREE from 'three/webgpu';
 import { trailHeight } from './drawn-ground.js';
 import { drapeTrail, groundHeight } from './terrain.js';
@@ -163,12 +165,13 @@ function ribbon(b) {
 
 // --- The player's skis and poles --------------------------------------------------------------------------------------------------------------
 function skiGear() {
-  const g = new THREE.Group(), ski = new THREE.BoxGeometry(0.045, 0.025, 1).translate(0, 0.0125, -0.04), pole = new THREE.CylinderGeometry(0.009, 0.006, 1, 6).translate(0, -0.5, 0);
+  const g = new THREE.Group(), ski = new THREE.BoxGeometry(0.045, 0.025, 1).translate(0, 0.0125, -0.04), binding = nordicBinding(), pole = new THREE.CylinderGeometry(0.009, 0.006, 1, 6).translate(0, -0.5, 0);
   const skiMat = new THREE.MeshStandardMaterial({ color: 0xd3202a, roughness: 0.45 }), poleMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.5, metalness: 0.4 });
   const make = (geo, mat, fixed) => [0, 1].map(() => { const m = new THREE.Mesh(geo, mat); m.matrixAutoUpdate = !fixed; m.castShadow = true; g.add(m); return m; });
-  return { group: g, skis: make(ski, skiMat, true), poles: make(pole, poleMat, false) };
+  const skis = make(ski, skiMat, true); for (const s of skis) s.add(new THREE.Mesh(binding, poleMat));
+  return { group: g, skis, poles: make(pole, poleMat, false) };
 }
-const _fwd = new THREE.Vector3(), _left = new THREE.Vector3(), _tip = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
+const _fwd = new THREE.Vector3(), _tip = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
 
 const skiSprint = {
   ownControls: () => !document.body.classList.contains('touch-enabled'), // (a touch screen keeps its stick)
@@ -195,9 +198,10 @@ const skiSprint = {
     run.slopes = [ring];
     // --- the skier
     cm.personDriver = () => skiSprint.drive(run, person);
-    cm.personPoser = (dt, p) => skiSprint.pose(run, dt, p);
+    cm.personPoser = holding((dt, p) => skiSprint.pose(run, dt, p));
     run.cleanups.push(() => {
       cm.personDriver = null; cm.personPoser = null;
+      person.crowd?.wear?.(null, null);
       person.rig.placed = false; person.speed = 0;
       person.position.y = cm.getGroundHeight(person.position.x, person.position.z, 'person');
       const cam = run.hooks.cameraSystem; if (cam) { cam.lookShare = 0; cam.orbitYawOffset = 0; }
@@ -301,19 +305,15 @@ const skiSprint = {
       if (next >= 1 && r.v > 0.5) strideSound(run, hz);
       w.phase = next % 1;
     }
+    p.crowd?.wear?.(null, 'nordicBoots'); // (js/character/in-game.js: in the race suit)
     rig.yaw = p.heading; rig.x = p.position.x; rig.z = p.position.z; rig.placed = true; rig.speed = 0; rig.gait = 0; rig.run = 0;
-    poseSkierRig(rig, tech, w.phase, r.v, grade, 'skate', p.position.x, p.position.z, snowY);
+    const { poles } = poseSkierRig(rig, tech, w.phase, r.v, grade, 'skate', p.position.x, p.position.z, snowY, dt);
     // the lean into the bend, or flat on the side: the whole body round the point where the skis are
     w.bank += ((down ? 1.25 * (Math.sign(r.off) || 1) : clamp(-Math.atan(r.v * r.turn / 9.81) * 0.9, -0.45, 0.45)) - w.bank) * ease(down ? 9 : 7, dt);
     skiSprint.lean(rig, p, w.bank);
     for (let i = 0; i < 2; i++) { w.gear.skis[i].matrix.copy(rig.skis[i]); w.gear.skis[i].matrixWorldNeedsUpdate = true; }
-    _fwd.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw)); _left.set(Math.cos(rig.yaw), 0, -Math.sin(rig.yaw));
-    const len = 1.58 * rig.s;
-    for (let i = 0; i < 2; i++) {
-      const hand = rig.hands[i], pushing = low ? 0 : Math.max(0, Math.sin(w.phase * Math.PI * 2)), back = low ? 1.2 : 0.35 + 0.55 * pushing;
-      _tip.copy(hand).addScaledVector(_fwd, -back * len * 0.7).addScaledVector(_left, (i ? -1 : 1) * 0.12); _tip.y = hand.y - len * (low ? 0.25 : 0.85);
-      w.gear.poles[i].position.copy(hand); w.gear.poles[i].quaternion.setFromUnitVectors(DOWN, _tip.sub(hand).normalize()); w.gear.poles[i].scale.set(1, len, 1);
-    }
+    LQ.setFromAxisAngle(_fwd.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw)), w.bank);
+    for (let i = 0; i < 2; i++) { w.gear.poles[i].position.copy(rig.hands[i]); w.gear.poles[i].quaternion.setFromUnitVectors(DOWN, _tip.copy(poles[i].dir).applyQuaternion(LQ)); w.gear.poles[i].scale.set(1, poles[i].length, 1); }
   },
   /** The posed body (js/pedestrians.js: a quaternion and a translation a bone), the skis and hands tilted by `a` about the way */
   lean(rig, p, a) {

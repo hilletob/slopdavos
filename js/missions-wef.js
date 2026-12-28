@@ -3,12 +3,16 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial, setLightbar, buildSteerableWheelGeo } from './actor-models.js';
 import { createPoliceCar } from './missions-props.js';
-import { PersonCrowd, PersonRig, rollHairstyle } from './pedestrians.js';
+import { PersonRig, rollHairstyle } from './pedestrians.js';
+import { peopleCrowd } from './character/street.js';
+import { Cast } from './mission-people.js';
+import { wrapAngle } from './bus-joint.js';
+import { drawnHeight } from './drawn-ground.js';
 import { releaseVehicle } from './hijack.js';
 import { getLanguage, t } from './i18n.js';
 import {
   ESCORT, ESCORT_ROUTE, escortDelay, escortScore, trailAt,
-  MARCH, MARCH_ROUTE, MARCH_RHYTHM, MARCH_SLOGANS, RALLY, marchCall, marchChoose, chantQuality, marchScore
+  LIAISON, MARCH, MARCH_ROUTE, MARCH_RHYTHM, MARCH_SLOGANS, RALLY, marchCall, marchChoose, chantQuality, marchScore
 } from './missions-data-wef.js';
 import { pullRoom } from './missions-data-ambulance.js';
 import { VEHICLES } from './missions-kit.js';
@@ -26,7 +30,7 @@ import { msg } from './messages.js';
 //    handling and damage; K for the blue light and the siren): the three black limousines (one instanced draw of the
 //    traffic's estate, with its shared material), a second patrol car behind them, the people who receive
 //    them (js/missions-wef-posts.js) at the two checkpoints of the town's own set (js/event-wef-gates.js) and at the door.
-//  - wefMarch: the crowd (js/pedestrians.js PersonCrowd, mixed hairstyles by rollHairstyle) in ranks behind the player on
+//  - wefMarch: the crowd (js/character/street.js, mixed hairstyles by rollHairstyle) in ranks behind the player on
 //    the recorded trail, the banner and the placards (an atlas drawn with t(), so in the player's language), the liaison's
 //    car at the tail, the beat lane, the chant, the three calm answers.
 // The traffic: js/traffic.js has no notion of a siren and the patrol car is not its player's business, so holdTraffic
@@ -419,8 +423,14 @@ const wefMarch = {
     const cm = run.hooks.controllerManager;
     const wf = run.wf = { people: [], placards: [], bodies: [], lastBar: -1, lastBeat: -1, called: -1, voices: new Voices(run.hooks.audio, getLanguage) };
     wf.voices.load('demo-');
+    // the police liaison beside the street, who has a word with you (js/missions-data-wef.js LIAISON)
+    wf.cast = new Cast(run, 1);
+    wf.officer = wf.cast.add({ model: 'f04', female: true, outfit: 'kapoWinter', seed: 0.62 });
+    wf.officer.shown = true;
+    wf.officerY = drawnHeight(LIAISON.standX, LIAISON.standZ); // (on the drawn snow; asked once, she keeps her place)
+    wf.officer.place(LIAISON.standX, LIAISON.standZ, Math.atan2(LIAISON.x - LIAISON.standX, LIAISON.z - LIAISON.standZ), () => wf.officerY);
     // the crowd
-    const crowd = wf.crowd = new PersonCrowd(MARCH.maxCount, { farDistance: 45, castShadow: false });
+    const crowd = wf.crowd = peopleCrowd(MARCH.maxCount, { role: 'winter', farDistance: 45, castShadow: false });
     for (const m of crowd.meshes) run.group.add(m);
     for (let i = 0; i < MARCH.maxCount; i++) {
       const seed = ((i + 11) * 0.6180339) % 1, female = i % 2 === 0;
@@ -606,10 +616,19 @@ const wefMarch = {
     wf.megaphone.position.set(ent.position.x + Math.sin(h) * 0.32 + Math.cos(h) * -0.18, ent.position.y + up, ent.position.z + Math.cos(h) * 0.32 - Math.sin(h) * -0.18);
     wf.megaphone.rotation.set(0, h, 0);
   },
+  /** The liaison: turned to you while you are near, talking while the question stands */
+  officer(wf, st, ctx, dt) {
+    const f = wf.officer, near = Math.hypot(ctx.x - f.x, ctx.z - f.z) < 14;
+    f.mood(st.dialog ? 'talk' : 'idle');
+    f.step(dt, f.x, f.z, near ? f.yaw + clamp(wrapAngle(Math.atan2(ctx.x - f.x, ctx.z - f.z) - f.yaw), -2.4 * dt, 2.4 * dt) : f.yaw, () => wf.officerY);
+    if (near) f.look(dt, _pos.set(ctx.x, ctx.y + 1.6, ctx.z), 0.9);
+    wf.cast.flush();
+  },
   after(run, ctx, dt, cm) {
     const st = run.state.march, wf = run.wf, ui = wf.ui;
     if (run.phase === 'done' || run.phase === 'failed' || run.phase === 'aborted') run.hooks.vbd?.setClosure?.(null); // (the street opens again)
     wefMarch.pose(run, dt, cm);
+    wefMarch.officer(wf, st, ctx, dt);
     followCamera(run, ctx, dt, 26, 13, 2);
     const on = run.phase === 'ready' || run.phase === 'running', talk = on && !!st.dialog;
     wf.hud.root.hidden = !on; ui.beat.hidden = !on || talk;

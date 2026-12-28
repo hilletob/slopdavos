@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
 import { MINE_LIFT } from './missions-data-mine.js';
 import { bakeLight, clamp, lerp, mineRandom, probeLight, wrapPi } from './mine-cave.js';
-import { BONES as B, Cast, OUTFITS, boxOf, neckRing, part, shell } from './mission-people.js';
+import { BONES as B, Cast, OUTFITS, belt, boxOf, neckRing, part, rod, shell } from './mission-people.js';
 import { ParticleBatch } from './missions-fx.js';
 import { QUALITY } from './quality.js';
 import { el } from './dom.js';
@@ -265,12 +265,13 @@ const lampHat = (h, hex) => [part(shell(h, 0.03, (a) => 1.5 - 0.22 * Math.max(0,
 const basket = () => [ // (on the back: kind 5, Figure.wear({ pack }))
   part(new THREE.CylinderGeometry(0.2, 0.15, 0.44, 10, 1, true).scale(1, 1, 0.8).translate(0, 1.22, -0.27), 0xa8783f, B.CHEST, 5), part(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 10).scale(1, 1, 0.8).translate(0, 1.01, -0.27), 0x6d4a26, B.CHEST, 5),
   ...[1.1, 1.26, 1.42].map((y) => part(new THREE.TorusGeometry(0.168 + (y - 1.1) * 0.12, 0.012, 5, 14).rotateX(Math.PI / 2).scale(1, 1, 0.8).translate(0, y, -0.27), 0x5d3d1e, B.CHEST, 5)),
-  ...[-1, 1].map((s) => part(boxOf(0.045, 0.4, 0.02, s * 0.11, 1.28, 0.135), 0x4a2f1a, B.CHEST, 5))
+  // (its straps over the shoulders, down the chest and back under the arms)
+  ...[-1, 1].flatMap((s) => [[[0.1, 1.44, -0.14], [0.105, 1.535, -0.035], 0.019], [[0.105, 1.535, -0.035], [0.107, 1.515, 0.045], 0.019], [[0.107, 1.515, 0.045], [0.115, 1.4, 0.112], 0.018], [[0.115, 1.4, 0.112], [0.13, 1.2, 0.132], 0.016], [[0.13, 1.2, 0.132], [0.165, 1.08, -0.08], 0.013]].map(([a, b, r]) => part(rod([a[0] * s, a[1], a[2]], [b[0] * s, b[1], b[2]], r, 6), 0x4a2f1a, B.CHEST, 5)))
 ];
-OUTFITS.mineVisitor ||= { top: 0xc9742a, hem: 0.88, puff: 0.014, legs: 0x3b4658, shoes: 0x1c1a19, gear: (h) => [neckRing(h, 0x8a4a18), ...lampHat(h, 0xe7bd3c), part(boxOf(0.35, 0.05, 0.27, 0, 0.98, 0), 0x3a2817, B.PELVIS), ...basket()] };
+OUTFITS.mineVisitor ||= { top: 0xc9742a, hem: 0.88, puff: 0.014, legs: 0x3b4658, shoes: 0x1c1a19, gear: (h) => [neckRing(h, 0x8a4a18), ...lampHat(h, 0xe7bd3c), ...belt(0x3a2817), ...basket()] };
 OUTFITS.mineGuide ||= { top: 0x2f3440, hem: 0.84, puff: 0.02, legs: 0x4a3c30, shoes: 0x1a1512, gear: (h) => [
   neckRing(h, 0xb33a2a), part(new THREE.CylinderGeometry(0.155, 0.165, 0.018, 18).translate(0, h.y + 0.055, h.z), 0x2a1f17, B.HEAD), part(new THREE.CylinderGeometry(0.085, 0.108, 0.13, 16).translate(0, h.y + 0.12, h.z), 0x32251b, B.HEAD), part(new THREE.CylinderGeometry(0.11, 0.111, 0.025, 16).translate(0, h.y + 0.07, h.z), 0xb33a2a, B.HEAD),
-  part(boxOf(0.35, 0.05, 0.27, 0, 0.98, 0), 0x6b4a2c, B.PELVIS), part(boxOf(0.3, 0.34, 0.02, 0, 0.8, -0.15, 0.05), 0x7a5230, B.PELVIS), ...[1.18, 1.28, 1.38].map((y) => part(boxOf(0.022, 0.022, 0.012, 0, y, 0.14), 0xd8b45a, B.CHEST))] };
+  ...belt(0x6b4a2c, { buckle: 0xd8b45a }), part(boxOf(0.3, 0.34, 0.02, 0, 0.8, -0.15, 0.05), 0x7a5230, B.PELVIS), ...[1.18, 1.28, 1.38].map((y) => part(boxOf(0.022, 0.022, 0.012, 0, y, 0.14), 0xd8b45a, B.CHEST))] };
 
 // --- The mine --------------------------------------------------------------------------------------------------------------------------
 export class MineWorld {
@@ -324,9 +325,14 @@ export class MineWorld {
   relight(f) {
     const was = f.mesh.material;
     if (was === f.mine) return;
-    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5, fog: false });
-    m.positionNode = was.positionNode; m.colorNode = was.colorNode.mul(lightOn(this.L, f.lit)).add(was.colorNode.mul(0.05)); m.opacityNode = was.opacityNode; m.userData = was.userData;
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: was.alphaTestNode ? 0 : 0.5, fog: false }), skin = was.emissiveNode ? was.colorNode.add(was.emissiveNode) : was.colorNode; // (teeth and eyes: js/character/material.js has their brightness in the emissive part)
+    m.positionNode = was.positionNode; m.colorNode = skin.mul(lightOn(this.L, f.lit)).add(skin.mul(0.05)); m.opacityNode = was.opacityNode; m.alphaTestNode = was.alphaTestNode; m.userData = was.userData;
     f.mine = f.mesh.material = m; f.warm = Math.max(f.warm, 3);
+    if (f.gear) { // (what they carry: js/mission-people.js)
+      const g = f.gear.material, n = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
+      n.positionNode = g.positionNode; n.colorNode = g.colorNode.mul(lightOn(this.L, f.lit)).add(g.colorNode.mul(0.05)); n.userData = g.userData;
+      f.gear.material = n;
+    }
   }
   /** The ground for a figure's feet, in the world (as PersonRig asks for it: owner, x, z) */
   get ground() { return this._ground ??= (_, x, z) => this.origin.y + (this.level?.cave ? this.level.cave.floor(x - this.origin.x, z - this.origin.z) : 0); }

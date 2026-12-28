@@ -1,5 +1,7 @@
 import { HINGE, KIND, Kit, PART, STEEL, paint } from './lift-parts.js';
 import { QUALITY } from './quality.js';
+import { POSES, bakeFigure } from './mission-people.js';
+import { bodies, coarse, intoKit, twice } from './character/baked.js';
 
 // js/lift-chairs.js
 // The chairs of Davos's chair lifts and the T-bars, after photographs of each lift (bergbahnen.org and the like, winter
@@ -145,9 +147,17 @@ export function tbarKit(near = true, out = false) {
 }
 
 // --- The riders ------------------------------------------------------------------------------------------------------------------
+/** The new people's skier for a kit: their clothes by the instance's number (js/lift-parts.js KIND.CLOTH: the red says whose) */
+export function skierInto(k, pose, at, how = {}) {
+  const cloth = paint(0xff0000, 0.8, 0, KIND.CLOTH), of = (r, more) => ({ ...cloth, rgb: [r, 0, 0], ...more }), f = bakeFigure('rider', pose, { kinds: ['skis'], low: true, far: !FINE, ...how }), body = coarse(f, FINE ? 0.05 : 0.08, (y) => (y < 0.13 ? 0.1 : y > 1 ? 0.7 : 1)); // (the skis whole)
+  body.role = body.role.map((r, i) => (r === 2 && body.position[i * 3 + 1] < 0.4 ? 7 : r)); // (the skis: brighter than the helmet)
+  return intoKit(k, body, [cloth, of(0.45), of(0.12, { r: 0.35 }), paint(0xc98f6d, 0.7), paint(0x24262a, 0.5), STEEL.galv, paint(0xb4541a, 0.15, 0.3), of(0.8, { r: 0.35 })], at);
+}
+const SEATED = { ...POSES.ski, hip: [0, 0.55, 0], hipR: [-0.06, 0, 0], spine: [0.05, 0, 0], head: [0.04, 0, 0], hands: [[0.14, 0.7, 0.32], [-0.14, 0.7, 0.32]], elbows: [[0.7, -0.6, -0.4], [-0.7, -0.6, -0.4]], feet: [[0.1, 0.17, 0.47], [-0.1, 0.17, 0.47]], feetR: [[0.05, 0, 0], [0.05, 0, 0]], knees: [[0.05, 0.6, 1], [-0.05, 0.6, 1]] };
 /** Someone on skis sitting on a chair: the origin where the hips are on the cushion; clothes by the instance's number */
 export function riderKit() {
-  const k = new Kit(), jacket = paint(0xff0000, 0.8, 0, KIND.CLOTH), trousers = { ...jacket, rgb: [0.45, 0, 0] }, helmet = { ...jacket, r: 0.35, rgb: [0.12, 0, 0] }, skin = paint(0xc98f6d, 0.7), boot = paint(0x24262a, 0.5), sides = FINE ? 6 : 4;
+  if (bodies()) return skierInto(new Kit(), SEATED, [0, -0.46, 0]);
+  const k = twice(new Kit(), riderKit), jacket = paint(0xff0000, 0.8, 0, KIND.CLOTH), trousers = { ...jacket, rgb: [0.45, 0, 0] }, helmet = { ...jacket, r: 0.35, rgb: [0.12, 0, 0] }, skin = paint(0xc98f6d, 0.7), boot = paint(0x24262a, 0.5), sides = FINE ? 6 : 4;
   k.tube([[0, 0.04, -0.02], [0, 0.3, -0.04], [0, 0.5, -0.02], [0, 0.58, 0]], [0.17, 0.15], jacket, { sides, caps: true });
   k.tube([[0, 0.56, 0.01], [0, 0.66, 0.03]], 0.06, skin, { sides: 5 });
   k.box(0.15, 0.13, 0.1, 0, 0.7, 0.07, skin); k.box(0.17, 0.05, 0.03, 0, 0.735, 0.13, STEEL.black);

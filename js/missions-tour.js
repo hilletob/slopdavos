@@ -30,6 +30,7 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 /** The player's own figure (js/player-figure.js) in the working clothes, and someone else for the partner */
 export function playerModel() {
   const c = chosenFigure();
+  if (QUALITY.newFigures) return c; // (the player as they are, js/character/in-game.js)
   return { f02: 'f04', 'police-m01': 'm02' }[c] || (['f01', 'f04', 'm02', 'm04'].includes(c) ? c : 'm02');
 }
 

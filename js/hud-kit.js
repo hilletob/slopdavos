@@ -1,3 +1,4 @@
+import { hushed, spoken } from './character/life.js';
 import { el } from './dom.js';
 import { t } from './i18n.js';
 
@@ -245,10 +246,11 @@ export function speech(run, who = '', { tone = 'gold' } = {}) {
     root,
     say(text, { who: by = who, seconds = clamp(1.6 + String(text).length * 0.055, 2.4, 8) } = {}) {
       setText(name, by); setHidden(name, !by); setText(line, t(text)); setHidden(root, false);
+      spoken(line.textContent, name.textContent, seconds); // (in somebody's face, js/character/life.js)
       clearTimeout(timer);
       if (seconds) timer = setTimeout(() => { root.hidden = true; }, seconds * 1000);
     },
-    hush() { clearTimeout(timer); setHidden(root, true); }
+    hush() { clearTimeout(timer); setHidden(root, true); hushed(); }
   };
 }
 

@@ -14,6 +14,7 @@ import { addTrack, buildTrack } from './snow-track.js';
 import { addToTrail, createPartner, createTrail, slopeAt, stepPartner, trailEnd } from './missions-data-splitboard.js';
 import { lineLength, pointAt, riderSpeed, travelHeading } from './missions-data-snow.js';
 import { skierPose } from './winter-sports.js';
+import { tucking } from './character/freeride.js';
 import { bumpRider, plank } from './ski-theft.js';
 import { createSummitLabels } from './names.js';
 import { QUALITY } from './quality.js';
@@ -187,7 +188,7 @@ const pischahorn = {
   setup(run) {
     const cm = run.hooks.controllerManager, person = cm.entities.person;
     const cast = new Cast(run, 2), model = playerModel(), female = model[0] === 'f';
-    const me = cast.add({ model, outfit: 'skitourer', seed: 0.31, female }), mate = cast.add({ model: model === 'f04' ? 'f01' : 'f04', outfit: 'skitourerF', seed: 0.66, female: true });
+    const me = cast.add({ model, me: true, outfit: 'skitourer', seed: 0.31, female }), mate = cast.add({ model: model === 'f04' ? 'f01' : 'f04', outfit: 'skitourerF', seed: 0.66, female: true });
     for (const f of [me, mate]) f.wear({ pack: true, poles: false });
     const s = run.tour = {
       cast, me, mate, person, poles: new PoleSet(run, 2), skis: [buildSkis(run, 0x1c2a44, 0xf2a21a), buildSkis(run, 0xf4f5f3, 0x18a2a6)], gaits: [createSkinGait(), createSkinGait()],
@@ -595,7 +596,7 @@ function skier(s, i, r, side, dt) {
   Object.assign(s.shape, { lean: Math.tan(clamp(lean, -0.8, 0.8)), phase: s.t * 1.5, plant: r.air ? 0 : clamp(r.omega * 0.8, -1, 1) * (Math.abs(r.lean) < 0.3 ? 1 : 0) });
   let pose = skierPose(s.shape);
   const tuck = clamp(r.tuck * 0.85 + (r.air ? 0.4 : 0), 0, 1), k = fig.rig.s, y = r.y - 0.06; // (sunk into the powder)
-  if (tuck > 0.03) pose = between(pose, POSES.tuck, tuck);
+  if (tuck > 0.03) pose = between(pose, tucking(s.shape.lean, s.t), tuck);
   // (each ski on the snow, the inside leg bent: the frame leans about the middle between them)
   if (!r.air && !r.fallen) {
     const lx = Math.cos(yaw) * 0.3, lz = -Math.sin(yaw) * 0.3, across = (groundHeight(r.x + lx, r.z + lz) - groundHeight(r.x - lx, r.z - lz)) / 0.6, up = (across * Math.hypot(_X.x, _X.z) - _X.y) / Math.max(0.5, _Y.y);

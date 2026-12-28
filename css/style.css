@@ -2220,6 +2220,50 @@ body.touch-enabled .mission-list li.mission-row .mission-row-actions .mission-ro
 @keyframes personal-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .mission-dialog-personal { animation: none; } }
 
+/* The figure put together (js/character/editor.js): its picture on the left, what there is to choose on the right */
+dialog.figure-dialog.is-editor { width: min(860px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); overflow: auto; }
+.is-editor .figure-grid { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: 14px; }
+.figure-stage { position: relative; min-height: 0; border: 1px solid var(--glass-border); border-radius: var(--r-ctl); overflow: hidden; background: radial-gradient(120% 70% at 50% 30%, #8fa3b5 0%, #5c6d7d 55%, #35404a 100%); }
+.figure-mirror { display: block; width: 100%; height: min(456px, 56dvh); touch-action: none; cursor: grab; }
+.figure-mirror:active { cursor: grabbing; }
+.figure-dice { position: absolute; left: 10px; bottom: 10px; }
+.figure-dice, .figure-chip, .figure-tab, .figure-use { border: 1px solid var(--glass-border); border-radius: 999px; background: var(--hover); color: var(--text); font: 600 12.5px/1 var(--font-sans); padding: 9px 12px; cursor: pointer; }
+.figure-dice { background: rgba(12, 14, 17, 0.72); }
+.figure-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-height: min(456px, 56dvh); }
+.figure-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.figure-tab[aria-selected="true"], .figure-chip[aria-checked="true"] { border-color: var(--taxi); box-shadow: inset 0 0 0 1px var(--taxi); }
+.figure-chip:hover, .figure-tab:hover { background: rgba(255, 255, 255, 0.14); }
+.figure-panel { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 2px; }
+.figure-made { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.figure-made .figure-option { padding: 4px 2px 6px; font-size: 11px; }
+.figure-made .figure-option img { height: 66px; }
+.figure-row { display: flex; flex-direction: column; gap: 6px; }
+.figure-row-name { color: var(--text-2); font-size: 12.5px; }
+.figure-row input[type="range"] { width: 100%; accent-color: var(--taxi); }
+.figure-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.figure-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.figure-swatch { width: 28px; height: 28px; padding: 0; border: 2px solid rgba(255, 255, 255, 0.28); border-radius: 50%; cursor: pointer; appearance: none; }
+.figure-swatch[aria-checked="true"] { border-color: #fff; outline: 2px solid var(--taxi); }
+input.figure-swatch { background: conic-gradient(#d33, #dd3, #3b3, #3bd, #33d, #d3d, #d33); }
+input.figure-swatch::-webkit-color-swatch-wrapper { padding: 6px; }
+input.figure-swatch::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.figure-use { flex: none; align-self: flex-end; border-color: var(--taxi); background: var(--taxi); color: #16130a; padding: 11px 18px; }
+:is(.figure-dice, .figure-chip, .figure-tab, .figure-use, .figure-swatch, .figure-option):focus-visible { outline: 2px solid var(--taxi); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .is-editor .figure-grid { grid-template-columns: minmax(0, 1fr); }
+  .figure-stage { position: sticky; top: 0; z-index: 1; } /* (seen while what they wear is chosen) */
+  .figure-mirror { height: 34dvh; }
+  .figure-side { max-height: none; }
+  .figure-panel { overflow: visible; }
+  .figure-made { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .figure-use { position: sticky; bottom: 0; align-self: stretch; z-index: 1; box-shadow: 0 14px 0 14px #14171a, 0 -6px 14px 10px #14171a; } /* (the list passes behind it) */
+}
+@media (max-height: 480px) and (min-width: 641px) { /* a phone held sideways */
+  .figure-mirror { height: 62dvh; }
+  .figure-side { max-height: 62dvh; }
+}
+@media (pointer: coarse) { .figure-swatch { width: 36px; height: 36px; } .figure-chip, .figure-tab { padding: 12px 14px; } }
+
 /* What the player says about themselves (js/player-character.js), under the figures */
 .figure-character { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; font-size: 12.5px; color: var(--text-2); }
 .figure-character textarea {

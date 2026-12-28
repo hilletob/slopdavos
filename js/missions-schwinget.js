@@ -66,7 +66,7 @@ const schwinget = {
     styleOnce('schwinget-css', CSS);
     const r = RINGS[RING], top = ringTop(RING), w = run.swg = { centre: { x: r.x, y: top, z: r.z }, ground: () => top, queue: [], cam: null, t: 0, shake: 0, landed: false };
     const cast = w.cast = new Cast(run, 10), me = chosenFigure();
-    w.me = cast.add({ model: me, outfit: me === 'm04' ? 'schwSennB' : 'schwSenn', seed: 0.3, female: /^f/.test(me || '') });
+    w.me = cast.add({ model: me, me: true, outfit: me === 'm04' ? 'schwSennB' : 'schwSenn', seed: 0.3, female: /^f/.test(me || '') });
     w.foes = LOOKS.map((o, i) => (QUALITY.mobile && FEWER[i] !== undefined ? null : cast.add(o)));
     w.judge = cast.add({ model: 'm02', outfit: 'schwJudge', seed: 0.6, tall: 0.97 });
     particles(run);

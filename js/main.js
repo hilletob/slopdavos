@@ -313,6 +313,7 @@ import { createFrameGuard, createGpuFrameLoop, framesAllowed, createSceneryQueue
 import { markWorldReady } from './world-ready.js';
 import { createWorldDrawBudget, precompileShaders, renderEmptyFrame } from './shader-warmup.js';
 import { bindHudSize } from './hud-size.js';
+import { life } from './character/life.js';
 import { setupCompactMenu, setupPopovers, setupFigureMenu, setupCredits, blurClickedButtons } from './hud-dialogs.js';
 import { createLoadingScreen } from './loading-screen.js';
 import { createLocationSign } from './hud-location.js';
@@ -341,6 +342,7 @@ import { groomMap } from './groom-map.js';
 import { buildMissions } from './missions.js';
 import { buildGta, hasGtaState } from './gta.js';
 import { createCockpits } from './cockpit.js';
+import { createDrivers } from './drivers.js';
 import { bindCockpitTaps, createCockpitScreens } from './cockpit-screens.js';
 import { buildSideIncome } from './side-income-world.js';
 import { buildHomebase } from './homebase-world.js';
@@ -1482,7 +1484,7 @@ async function initApp() {
   // The toolbar's popovers and dialogs (js/hud-dialogs.js)
   const closePopovers = setupPopovers();
   setupCompactMenu({ closePopovers });
-  setupFigureMenu({ controllerManager, closePopovers });
+  setupFigureMenu({ controllerManager, renderer, closePopovers });
   setupCredits({ closePopovers });
   blurClickedButtons();
 
@@ -1718,6 +1720,7 @@ async function initApp() {
   // the vehicles' interiors for the 'pov' camera (js/cockpit.js; lit by the sun and the sky alone, not by the lamps round the car)
   // (the navigation leads to where the mission wants one, else to the waypoint: js/cockpit-screens.js)
   const cockpitScreens = createCockpitScreens({ mapSystem, radio, t, target: () => (missions.run?.marker?.visible ? missions.run.marker.position : null) });
+  const drivers = createDrivers({ renderer }); // (who sits behind the panes)
   const cockpits = createCockpits({ controllerManager, cameraSystem, lights: [lightingSystem.sunLight, lightingSystem.hemiLight], clock: gameClock, screens: cockpitScreens });
   bindCockpitTaps({ surface: renderer.domElement, cameraSystem, screens: cockpitScreens, onRadio: () => radio.cycle(), onMap: () => mapSystem.toggleFullMap(true) });
   // The free flight (js/paraglide-free.js): with the paragliding licence, P on a slope takes the wing off the back
@@ -1956,6 +1959,8 @@ async function initApp() {
       }
     }
     cameraSystem.update(dt, elapsed);
+    cameraSystem.camera.position.toArray(life.eye); // (whose faces live: js/character/life.js)
+    life.cold = gameClock.isWinter && !missions.run ? Math.min(1, 0.4 + (gameClock.minute < 420 || gameClock.minute > 1080 ? 0.4 : 0) + (weatherNow.id === 'snow' ? 0.4 : 0)) : 0;
     streetDetails.signalClock.value = elapsed;
     parkingTraffic?.update(dt, controllerManager.getActiveEntity().position, !!missions.run?.def.quietParking);
     trafficSystem.update(
@@ -2040,6 +2045,7 @@ async function initApp() {
     const closedCab = cockpits.shown?.kind === 'cabin' || cockpits.shown?.kind === 'heli';
     snowfall.setCabin?.(closedCab);
     rainfall.setCabin?.(closedCab);
+    drivers.update(controllerManager.activeMode === 'car' ? controllerManager.entities.car.cockpit?.wear : null);
     cockpits.update(dt); // the interior round the 'pov' camera, its needles and wheel (hung on the vehicle: before its matrices)
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
@@ -2131,7 +2137,7 @@ async function initApp() {
           info() { return renderer.info ? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles } : null; },
           quality: QUALITY, world, residential, landmarks, xr, // (xr: the VR headset's rig, js/xr.js; null off the 'quest' profile)
           get gta() { return gta; }, skyGliders, sideIncome, homebase, camperSleep, nightlife, casino, story, parkingTraffic, // (the GTA mode: its stand-ins, the taken vehicles, js/gta.js)
-          cockpits,
+          cockpits, drivers,
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
           shaderModules() { return shaderModuleStats(); },

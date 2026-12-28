@@ -137,7 +137,7 @@ const oilBoom = {
     w.engine.group.position.set(E.x, groundHeight(E.x, E.z) + 0.06, E.z); w.engine.group.rotation.y = E.a; w.engine.blue = true;
     run.group.add(w.boat.group, w.skimmer, w.boom, w.buoy, w.ring, w.ducks, w.engine.group);
     const cast = w.cast = new Cast(run, 2);
-    w.me = cast.add({ model: chosenFigure(), outfit: 'boatCrew', seed: 0.3 });
+    w.me = cast.add({ model: chosenFigure(), me: true, outfit: 'boatCrew', seed: 0.3 });
     w.mate = cast.add({ model: 'm02', outfit: 'boatCrew', seed: 0.7, tall: 1.02 });
     w.hud = rescueHud(run, [{ id: 'boom', label: 'Boom', colour: '#f5963c' }, { id: 'film', label: 'Film', colour: '#c9a26b' }, { id: 'tank', label: 'Tank', colour: '#5fb4ff' }, { id: 'shore', label: 'Ashore', colour: '#ff7a6b' }], { mult: false });
     const G = () => run.state?.game;

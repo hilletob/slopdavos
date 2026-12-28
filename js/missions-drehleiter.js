@@ -68,7 +68,7 @@ const turntableLadder = {
     w.crackle = new EffectLoop(run.audio?.audio, 'fire-crackle', { ref: 12, range: 200 });
     const cast = w.cast = new Cast(run, PEOPLE + 2), few = fewer();
     const model = (o) => ({ ...o, model: few && o.model === 'f02' ? 'f04' : few && o.model === 'm04' ? 'm02' : o.model });
-    w.me = cast.add({ model: chosenFigure(), outfit: 'firefighter', seed: 0.3 });
+    w.me = cast.add({ model: chosenFigure(), me: true, outfit: 'firefighter', seed: 0.3 });
     w.mate = cast.add({ model: 'm02', outfit: 'fireOfficer', seed: 0.7, tall: 1.02 });
     w.folk = Object.entries(WHO).map(([id, list]) => list.map((o) => ({ f: cast.add(model(o)), id, where: 'up' })));
     w.crate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.44), new THREE.MeshStandardMaterial({ color: 0x3f7fb5, roughness: 0.7 }));

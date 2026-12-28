@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Hull, both } from './vehicle-kit.js';
+import { ROW, drivenBy } from './driver-glass.js';
 import { LORRY_KIT } from './lorry.js';
 import { CAB, FIRE_LORRY, lorryLamps } from './lorry-shape.js';
 import { ownPlate } from './plates.js';
@@ -150,6 +151,7 @@ export class BlueLamps {
 /** The engine as js/missions-work.js workVehicle wears it (js/missions-kit.js VEHICLES) */
 export function buildFireEngine() {
   const { cab, rest } = LORRY_KIT.once('fire', build), { group, wheels, light } = LORRY_KIT.assemble(L, RED, [cab, rest], 'FireEngine', ownPlate(23));
+  drivenBy(group, ROW.feuerwehr + 1); // (js/driver-glass.js; the player's by js/missions-work.js)
   // the lettering along both sides and over the shutter behind; '118' on the cab's doors
   const text = new Lettering(), label = (...o) => text.label(...o);
   both((s) => {

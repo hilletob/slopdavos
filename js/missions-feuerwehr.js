@@ -6,7 +6,7 @@ import { painted } from './missions-props.js';
 import { VEHICLES, createToast, lump, particles } from './missions-kit.js';
 import { EffectLoop } from './audio-effects.js';
 import { CameraShake, FX_SHARE, ParticleBatch, SlideSound } from './missions-fx.js';
-import { BONES as B, Cast, OUTFITS, boxOf, fewer, neckRing, part, shell, waveElbow, waveTarget } from './mission-people.js';
+import { BONES as B, Cast, OUTFITS, boxOf, fewer, neckRing, part, shell, tagged, waveElbow, waveTarget } from './mission-people.js';
 import { AMBULANCE_FEATURES } from './missions-ambulance.js';
 import { buildFireEngine } from './fire-engine.js';
 import { chosenFigure } from './player-figure.js';
@@ -44,7 +44,7 @@ VEHICLES.fireEngine = buildFireEngine;
 const rim = (a) => 1.72 - 0.3 * Math.max(0, Math.sin(a)) ** 1.5 + 0.45 * Math.max(0, -Math.sin(a) + 0.35) ** 0.8;
 const turnout = (shellHex) => ({
   top: 0x20242e, hem: 0.8, puff: 0.03, legs: 0x20242e, hands: 0x2b2d31, shoes: 0x14151a, glow: 0.05, band: 0xe6f03a, bands: [1.19, 1.25, 0.88, 0.94], legBands: true,
-  gear: (h) => [neckRing(h, 0x20242e, { y0: 1.45, y1: 1.56, wide: 0.02 }), part(shell(h, 0.045, rim), shellHex, B.HEAD), part(boxOf(0.03, 0.05, 0.25, 0, h.y + 0.13, h.z), 0xc8ccd0, B.HEAD), part(boxOf(0.2, 0.09, 0.02, 0, h.y + 0.06, h.z + 0.135, -0.35), 0x15181c, B.HEAD),
+  gear: (h) => [neckRing(h, 0x20242e, { y0: 1.45, y1: 1.56, wide: 0.02 }), ...tagged('fireHelmet', [part(shell(h, 0.045, rim), shellHex, B.HEAD), part(boxOf(0.03, 0.05, 0.25, 0, h.y + 0.13, h.z), 0xc8ccd0, B.HEAD), part(boxOf(0.2, 0.09, 0.02, 0, h.y + 0.06, h.z + 0.135, -0.35), 0x15181c, B.HEAD)]),
     part(boxOf(0.07, 0.12, 0.04, -0.12, 1.3, 0.16, -0.1), 0x15171b, B.CHEST), part(boxOf(0.34, 0.05, 0.3, 0, 0.99, 0), 0x15171b, B.PELVIS)]
 });
 OUTFITS.firefighter = turnout(0xe9ee3a);
@@ -193,7 +193,7 @@ const fireBrigade = {
     run.group.add(w.doorRing, w.hydrant, w.nozzle, w.door, w.ring, w.calf.group);
     // the crew: the player, the man at the pump, the one with the farmer
     const few = fewer(), cast = w.cast = new Cast(run, 4);
-    w.me = cast.add({ model: chosenFigure(), outfit: 'firefighter', seed: 0.3 });
+    w.me = cast.add({ model: chosenFigure(), me: true, outfit: 'firefighter', seed: 0.3 });
     w.pump = cast.add({ model: 'm02', outfit: 'fireOfficer', seed: 0.7, tall: 1.02 });
     w.mate = cast.add({ model: few ? 'm02' : 'm04', outfit: 'firefighter', seed: 0.45 });
     w.farmer = cast.add({ model: few ? 'm02' : 'f04', outfit: 'farmer', seed: 0.2, female: !few });

@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu';
 import { EffectLoop } from './audio-effects.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { newFigures } from './character/in-game.js';
+import { likeness, peopleCrowd } from './character/street.js';
 import { loadPersonModel } from './person-models.js';
 import { loadPersonClips } from './person-clips.js';
 import { surfaceHeight } from './terrain.js';
@@ -160,16 +162,22 @@ function drawWood(c, w, h, { base, dark, light, boards = 4, along = true, shine 
 
 /** People standing about: the instanced crowd the pubs of js/missions-sport.js use, self-lit by its colour. A spot with
  *  `figure` (an id of js/player-figure.js FIGURES: the people the player chooses from) is one of those once its model
- *  is loaded, standing as they do (the mocap idle); until then, and without one, the lofted figure. */
+ *  is loaded, standing as they do (the mocap idle); until then, and without one, the lofted figure. With the people of
+ *  js/character/ everybody is somebody of their own, in that figure's clothes. */
 function makeCrowd(spots, group) {
-  const crowd = new PersonCrowd(spots.length, { farDistance: 40, castShadow: false });
-  for (const m of crowd.meshes) { m.receiveShadow = false; m.material.emissiveNode = m.material.colorNode; group.add(m); }
   const people = spots.map((s, i) => {
     const rig = new PersonRig({ seed: ((i + 3) * 0.6180339) % 1, female: !!s.female, hair: (i * 0.37) % 1, girth: 1 + (i % 3) * 0.08, scale: 1, ...s.look });
     rig.reset(s.x, s.z, s.yaw, () => 0);
     return { rig, own: null, ...s };
   });
+  const idOf = (p) => p.figure || (p.female ? 'f04' : 'm02');
+  const crowd = peopleCrowd(spots.length, {
+    cast: people.map((p, i) => ({ rig: p.rig, tall: p.tall, spec: likeness(idOf(p), i + 1, people.findIndex((q) => idOf(q) === idOf(p)) < i) })),
+    close: true, glow: (c) => (newFigures() ? c.mul(0.45) : c), farDistance: 40, castShadow: false, receiveShadow: false
+  });
+  group.add(...crowd.meshes);
   const c = { crowd, people, figures: [] };
+  if (newFigures()) { loadPersonClips().then((clips) => { for (const p of people) p.rig.setClips(clips.idle(p.rig.female)); }).catch(() => {}); return c; }
   for (const id of new Set(spots.map((s) => s.figure).filter(Boolean))) {
     Promise.all([loadPersonModel(id), loadPersonClips().catch(() => null)]).then(([model, clips]) => {
       let top = group;

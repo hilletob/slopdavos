@@ -1,3 +1,4 @@
+import { ended, hushed } from './character/life.js';
 import * as THREE from 'three/webgpu';
 import { MISSIONS, getMission, SPITAL_PAD, formatTime, formatDistance, relativeBearing, bestTimeKey, bestVariant, readBestTimes, recordBestTime, scoreText } from './missions-data.js';
 import { createTargetMarker, createZoneRing, drapeRing, createPoliceCar, PROP_BUILDERS, slopeQuaternion } from './missions-props.js';
@@ -572,10 +573,10 @@ class MissionRun {
       const build = PROP_BUILDERS[p.type];
       if (!build) continue;
       const obj = this.storage(build());
-      const y = p.type === 'patient' || p.type === 'helper' ? surfaceHeight(p.x, p.z) : cm.getGroundHeight(p.x, p.z, 'car');
+      const y = cm.getGroundHeight(p.x, p.z, 'car');
       obj.position.set(p.x, y, p.z);
       const heading = p.face ? Math.atan2(p.face.x - p.x, p.face.z - p.z) : (p.heading ?? 0);
-      if (p.type === 'patient' || p.type === 'motorbike') {
+      if (p.type === 'motorbike') {
         groundNormal(p.x, p.z, n);
         obj.quaternion.copy(slopeQuaternion(n)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading));
       } else obj.rotation.y = heading;
@@ -963,6 +964,7 @@ class MissionRun {
     this.disposed = true;
     this.active = false;
     this.phase = 'disposed';
+    hushed(); // (nobody says anything any more)
     this.syncOwnControls(false);
     clearTimeout(this.freshTimer);
     for (const f of Object.values(this.features)) {
@@ -1040,6 +1042,7 @@ class MissionRun {
         this.phase = 'failed';
         this.ui.panel.dataset.phase = 'failed';
         this.noteEnd('failed');
+        ended(false);
         this.showStopped('Mission failed', view.fail);
         race?.reportAbort(this, view.fail);
       } else if (view.done) {
@@ -1106,6 +1109,7 @@ class MissionRun {
 
   finish(now) {
     this.phase = 'done';
+    ended(true); // (in the people's faces, js/character/life.js)
     this.ui.panel.dataset.phase = 'done';
     const total = now - this.startedAt + this.penaltyMs();
     this.elapsed = total;

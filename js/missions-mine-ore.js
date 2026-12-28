@@ -65,7 +65,7 @@ export class OreView {
     this.shut = SHUT.map((q) => heap(q.x, q.z, q.r + 0.4, PHONE ? 26 : 40, 4));
     this.rubble = CHAMBERS.map((c) => heap(c.c[0] + Math.sin(c.face) * (c.r - 1.2), c.c[1] + Math.cos(c.face) * (c.r - 1.2), 2.3, 14, 0.9));
     this.cartAt = [...CHAMBERS[0].cart]; this.cartYaw = 0; this.load = 0; this.flown = new Map();
-    this.me = W.person({ model: chosenFigure(), outfit: 'mineVisitor', seed: 0.3 }); this.me.wear({ skis: false, poles: false, pack: true });
+    this.me = W.person({ model: chosenFigure(), me: true, outfit: 'mineVisitor', seed: 0.3 }); this.me.wear({ skis: false, poles: false, pack: true });
     W.show(this.level);
     this.me.place(W.origin.x + this.game.w.x, W.origin.z + this.game.w.z, 0, W.ground);
     for (const c of CHAMBERS) { const s = signMesh(W, 'Cover', 1.5, 0.46, { bg: '#1c6b3a', fg: '#ffffff' }); s.position.set(c.cover[0] - 0.1, cave.floor(...c.cover) + 2.05, c.cover[1] + 1.78); s.rotation.y = Math.PI; s.material.color.set(0xffffff); this.level.group.add(s); }

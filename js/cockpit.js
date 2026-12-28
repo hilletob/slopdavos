@@ -5,6 +5,7 @@ import { FRAME } from './davos-frame.js';
 import { driverScreenMesh } from './bus-signs.js';
 import { buildSaloon, saloon } from './rhb-model.js';
 import { ambulanceCab } from './ambulance-interior.js';
+import { createCockpitBody, wheelHolds } from './cockpit-body.js';
 import { DASHES, livingScreen, suckerNavi, uprightNavi, patrol, heliPanel, tftPod, bikeDisplay, steeringWheel, t3Binnacle } from './cockpit-dashes.js';
 
 // js/cockpit.js
@@ -38,8 +39,10 @@ import { DASHES, livingScreen, suckerNavi, uprightNavi, patrol, heliPanel, tftPo
 //      changes its body). A cockpit's own `anchor` is what its interior hangs on, if not the camera's.
 //   3. what to hide:  entity.povHide = [Object3D, ...] or a function giving them: the vehicle's own outside, hidden
 //      while the interior shows (its back faces are culled from within, but its mirrors, handles and decks are not).
-//      entity.cockpitShown is true meanwhile (a rider's figure is not drawn round the eye: js/gta-quads.js, the bikes
+//      entity.cockpitShown is true meanwhile (a rider's head is not drawn round the eye: js/gta-quads.js, the bikes
 //      of js/controllers.js, the open seats of js/missions-work.js).
+// The hands: a builder that gives `holds` (js/cockpit-body.js: what each hand has hold of) gets the player's arms and lap in the seat;
+// on the bikes and the open machines the rider's own figure is drawn without its head (js/character/in-game.js seenFromInside).
 // The modes: the car and all it wears (the cabins and the quad, js/gta-takeover.js), the helicopter ('heli'), the snow
 // groomer and the train's cab (cabins), the train's saloon for a passenger ('saloon', js/rhb-model.js), the bikes and the open work machines ('gauge'); a mission's work vehicle gets
 // its cockpit from js/cockpit-specs.js workSeat().
@@ -439,6 +442,7 @@ function buildCabin(c, kit) {
 
   // the steering column and its stalks (the wheel itself turns: a part); a train's desk has none
   const Wh = c.wheel;
+  let holds = null;
   if (Wh) {
     S.frame(faceFrame(Wh.at[0], Wh.at[1], Wh.at[2], Wh.rake));
     S.add(new THREE.CylinderGeometry(0.03, 0.036, 0.42, 10).rotateX(Math.PI / 2).translate(0, 0, -0.23), t.dash);
@@ -446,6 +450,9 @@ function buildCabin(c, kit) {
     S.box(0.19, 0.012, 0.018, -0.13, 0.012, -0.075, BLACK, { rz: 0.12 });
     S.frame();
     parts.push({ geometry: wheel(Wh), position: Wh.at, tilt: Wh.rake, angle: (st) => st.steer * Wh.ratio });
+    holds = wheelHolds(Wh);
+    // (the groomer's right hand lies on the joystick of the armrest)
+    if (c.look === 'groomer') { const rim = holds, stick = { p: [ex - 0.34, ey - 0.38, ez + 0.36], along: [0, -0.93, -0.36], palm: [1, 0, 0.1], curl: 0.75, thumb: 0.5 }; holds = (st) => [rim(st)[0], stick]; }
   }
 
   // the seats: the driver's (low: one looks over it), the passenger's with its headrest, the rows behind
@@ -463,7 +470,10 @@ function buildCabin(c, kit) {
     S.box(0.09, 0.012, 0.2, at[0], at[1], at[2], BLACK);
     const L = new Sculpt();
     L.tube([0, 0, 0], [0, 0.11, 0], 0.011, 0x8e9297, 6).add(new THREE.SphereGeometry(0.027, 10, 8).translate(0, 0.125, 0), RED);
-    parts.push({ geometry: L.geometry(), position: at, axis: 'x', angle: (st) => ((st.cm.keys?.forward ? 1 : 0) - (st.cm.keys?.backward ? 1 : 0)) * 0.5 });
+    const lean = (st) => ((st.cm.keys?.forward ? 1 : 0) - (st.cm.keys?.backward ? 1 : 0)) * 0.5;
+    parts.push({ geometry: L.geometry(), position: at, axis: 'x', angle: lean });
+    // (a hand on it, the other on the lever at the left)
+    holds = (st) => { const a = lean(st), on = (x, y, z, side) => ({ p: [x, y, z], along: [-0.96 * side, 0, -0.28], palm: [0, -1, 0.12], curl: 0.6, thumb: 0.5 }); return [on(2 * ex - at[0], at[1] + 0.128, at[2] - 0.017, -1), on(at[0], at[1] + Math.cos(a) * 0.14, at[2] + Math.sin(a) * 0.14, 1)]; };
   }
   if (c.extras.includes('nose')) {
     // the train's nose from within: the broad light pillars beside the windscreen, the blind rolled up over it
@@ -568,7 +578,7 @@ function buildCabin(c, kit) {
     }
   }
   parts.unshift({ geometry: S.geometry() }); // (first: the parts' `parent` counts with it)
-  return { parts, paint };
+  return { parts, paint, holds };
 }
 /** The VW T3's dash: one block from the windscreen's foot back to the binnacle, down to the floor; the binnacle on it, its two dials */
 function t3Board(d) {
@@ -730,7 +740,10 @@ function buildHeli(c, kit) {
   stick.tube([0, 0, 0], [0, 0.52, -0.04], 0.012, DARK, 6).box(0.042, 0.12, 0.048, 0, 0.58, -0.05, BLACK, { rx: -0.2 });
   parts.push({ geometry: stick.geometry(), position: [ex, c.floor, ez + 0.47], angle: (st) => (st.entity.rollAngle || 0) * 1.2 });
   parts.unshift({ geometry: S.geometry() });
-  return { parts };
+  // (the right hand on the stick, the left one on the collective)
+  const grip = { p: [ex + 0.3, c.floor + 0.435, ez + 0.24], along: [0, -0.3, -0.95], palm: [-0.45, -0.9, 0.2], curl: 0.8, thumb: 0.6 };
+  const holds = (st) => { const a = (st.entity.rollAngle || 0) * 1.2; return [grip, { p: [ex - Math.sin(a) * 0.58, c.floor + Math.cos(a) * 0.58, ez + 0.42], along: [Math.sin(a), -0.96, 0.2], palm: [1, 0, 0.15], curl: 0.75, thumb: 0.55 }]; };
+  return { parts, holds };
 }
 registerCockpit('heli', buildHeli);
 
@@ -804,7 +817,9 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
   // (`clock`: js/game-clock.js, for the clocks on the dashboards; `screens`: js/cockpit-screens.js, the navigation and the radio)
   // (`lights`: the sun and the sky. A cabin takes its light from them alone: the street lamps and headlamps round the
   // car, real lights on the desktop, would shine on the dash as if the car had no roof)
-  if (lights) cockpitMaterial().lightsNode = new THREE.LightsNode().setLights(lights);
+  const sky = lights ? new THREE.LightsNode().setLights(lights) : null;
+  if (sky) cockpitMaterial().lightsNode = sky;
+  let driver = null; // whoever drives: their arms and lap (js/cockpit-body.js), once the figures are there
   const views = new Map(); // key -> { root, moving: [{ object, axis, angle, last }], numbers: [{ text, write, last }], paint, tint }
   const state = { kmh: 0, speed: 0, top: 36, rev: 0.13, steer: 0, alt: 0, climb: 0, minute: 610, entity: null, cm, dt: 0 };
   let shown = null; // { view, spec, entity, hidden: [Object3D], near }
@@ -832,7 +847,7 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
     }
     const paint = made.paint ? { ...made.paint, attribute: objects[made.paint.part].geometry.attributes.color } : null;
     if (paint) paint.attribute.setUsage(THREE.DynamicDrawUsage);
-    return { root, moving, numbers, placed, aspect: 0, paint, tint: null, screens: objects.filter((o) => o.userData.screen) };
+    return { root, moving, numbers, placed, holds: made.holds || null, aspect: 0, paint, tint: null, screens: objects.filter((o) => o.userData.screen) };
   }
   // the bonnet and the mirrors in the body's paint (linear [r, g, b]): the shading of each vertex is kept
   function tint(view, rgb) {
@@ -843,8 +858,19 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
     view.tint = [rgb[0], rgb[1], rgb[2]];
   }
 
+  /** The player in the seat of a cabin, their hands on its wheel or levers */
+  function seat(view, spec) {
+    if (!view.holds) return false;
+    driver ??= createCockpitBody({ onMaterial: (m) => { if (sky) m.lightsNode = sky; m.emissiveNode = m.emissiveNode.add(m.colorNode.mul(cabinLight)); } });
+    if (!driver) return false;
+    driver.sit(spec, view.holds);
+    view.root.add(driver.mesh);
+    return true;
+  }
+
   function release() {
     if (!shown) return;
+    if (shown.driven) driver.mesh.removeFromParent();
     shown.view.root.removeFromParent();
     shown.entity.cockpitShown = false;
     for (const o of shown.hidden) o.visible = true;
@@ -859,7 +885,7 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
     if (!view) views.set(key, view = build(spec, speedMax));
     tint(view, spec.paint);
     (spec.anchor || entity.pov?.anchor || entity.chassisPivot || entity.mesh).add(view.root);
-    entity.cockpitShown = true; // (a rider's own figure is not drawn round the eye meanwhile)
+    entity.cockpitShown = true; // (a rider's own head is not drawn round the eye meanwhile)
     // (nothing said: the meshes of the body itself, as the T3's before js/gta-takeover.js has named them)
     const list = typeof entity.povHide === 'function' ? entity.povHide(entity) : entity.povHide === undefined ? (entity.chassisPivot || entity.mesh).children.filter((o) => o.isMesh) : entity.povHide;
     const hidden = (list || []).filter((o) => o && o.visible && o !== view.root);
@@ -867,7 +893,7 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
     const camera = cameraSystem.camera, near = camera.near;
     if (near > NEAR) { camera.near = NEAR; camera.updateProjectionMatrix(); }
     for (const p of view.moving) p.last = NaN;
-    shown = { view, spec, entity, hidden, near };
+    shown = { view, spec, entity, hidden, near, driven: seat(view, spec) };
   }
 
   /** The cockpit to show now: the active vehicle's, while the 'pov' camera sits in its seat */
@@ -915,6 +941,7 @@ export function createCockpits({ controllerManager: cm, cameraSystem, lights = n
       const a = p.angle(state);
       if (a !== p.last) { p.object.rotation[p.axis] = a; p.last = a; }
     }
+    if (shown.driven) driver.pose(state);
     for (const n of shown.view.numbers) { const v = n.text(state); if (v !== n.last) { n.write(v); n.last = v; } }
     // the lamps: the dials lit from dusk on, the tell-tales
     const night = Math.min(1, cm.beamScale || 0), s = entity.carState?.value;

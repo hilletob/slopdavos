@@ -179,7 +179,7 @@ export class RideView {
     const f = V.me, o = W.origin, lean = r.lean * 0.72 - this.roll * 0.4, foot = local(r.lean * -0.12, 0.47, -0.05);
     f.shown = true; f.wear({ pack: false }); _q2.copy(_q).multiply(_ql.setFromAxisAngle(_z, lean));
     f.step(dt, o.x + c.x, o.z + c.z, yaw, () => o.y + c.y);
-    f.strike(between(IN, LOW, clamp(r.duck, 0, 1)), o.x + foot.x, o.y + foot.y, o.z + foot.z, _q, { lean: _q2 }); W.lightPerson(f, c.x, c.y, c.z);
+    f.strike(between(IN, LOW, clamp(r.duck, 0, 1)), o.x + foot.x, o.y + foot.y, o.z + foot.z, _q, { lean: _q2 }); f.grips = true; W.lightPerson(f, c.x, c.y, c.z);
     // the lamp at the cart's front, the sparks of brake and rail
     const fx = Math.sin(yaw), fz = Math.cos(yaw), G = W.glows; G.begin(cam.quaternion);
     W.lamp(0, c.x + fx * 1.2, c.y + 1.5 - r.duck * 0.4, c.z + fz * 1.2, 5.5, 4.6, 3.3); W.L.dir.value.set(fx, -0.12, fz).normalize(); W.L.cone.value = 0.85; W.lamp(2, 0, -99, 0, 0, 0, 0);

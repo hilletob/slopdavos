@@ -4,6 +4,8 @@ import { cityUniforms } from './tsl-materials.js';
 import { plateAtlasTexture, PLATE_ATLAS, PLATE_COUNT, POLICE_PLATE, ownPlate } from './plates.js';
 import { Hull, both, smooth, cov, line, rect, path, convex, curve } from './vehicle-kit.js';
 import { CAB, LORRY, LORRY_WHEEL, PLOUGH_LORRY, BIO_LORRY } from './lorry-shape.js';
+import { LORRY_COCKPIT } from './cockpit-specs.js';
+import { ROW, behindGlass, driverSeen } from './driver-glass.js';
 
 // js/lorry.js
 // The lorries with a cab of their own, built in code after photographs of a modern 12-tonne distribution lorry (no
@@ -607,7 +609,8 @@ export function createLorryMaterial() {
   c = mix(c, color(0x2f9a3c), band);
   c = mix(c, color(0x101316), max(max(seam, flap).mul(0.8), crease.mul(0.25)));
   c = mix(c, color(0x0b0d0f), max(max(screen, windowEdge), max(mask, max(rim, slit))));
-  c = mix(c, glassCol, max(pane, window));
+  const [ex, ey, ez] = LORRY_COCKPIT.seat, driver = driverSeen({ at: vec3(x, y, z), eye: [ex, ey, ez - LORRY.cabZ], row: ROW.arbeit, board: 0.62 });
+  c = mix(c, behindGlass(glassCol, driver, step(0.25, fract(state.w.add(0.01).mul(0.5)))), max(pane, window));
   c = mix(c, mix(color(0x08090a), color(0x33383d), slat), mesh);
   c = mix(c, color(0xb5bcc1), bright);
   c = mix(c, color(0x1a1d20), grip);

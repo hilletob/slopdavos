@@ -4,6 +4,83 @@
 // one picture each instead of the pair (assets/changelog/<id>.webp). Every text German and English.
 export const CHANGELOG = [
   {
+    date: '2026-12-28',
+    models: [
+      {
+        id: 'schneeschuhe',
+        title: { de: 'Schneeschuhe', en: 'Snowshoes' },
+        text: {
+          de: 'Die Schneeschuhe sind nach Fotos eines Modells von MSR neu gebaut: gezackter Rahmen, rote Bindung mit Netz und Fersenriemen, Krallen unter dem Fussballen. Beim Gehen hängt das Heck nach und schleift im Schnee. Die Figur geht damit breiter und trägt Wanderschuhe.',
+          en: 'The snowshoes are rebuilt after photographs of a model by MSR: a toothed frame, a red binding with a net and a heel strap, claws under the ball of the foot. In walking the tail hangs behind and drags in the snow. The figure walks with its feet further apart and wears hiking boots.'
+        }
+      },
+      {
+        id: 'rettungsschlitten', shots: ['rettungsschlitten-kleider', 'rettungsschlitten-ruecken', 'rettungsschlitten-wand'],
+        title: { de: 'Rettungsschlitten und Kleidung des SOS-Teams', en: 'Rescue sledge and clothes of the SOS team' },
+        text: {
+          de: 'Der Schlitten der Mission «SOS Jakobshorn» ist nach Fotos der Schlitten an der Gipfelstation neu gebaut: genietete rote Schale, Holzleisten, lange Holme mit Seilknoten, Ketten und Gurte. Weitere lehnen jetzt an der Wand der Station. Das Team trägt die rote Jacke mit «SOS» auf dem Rücken, dazu Helm, Funkgerät und weisse Tourenschuhe.',
+          en: 'The sledge of the mission “SOS Jakobshorn” is rebuilt after photographs of those at the summit station: a riveted red shell, wooden strips, long shafts tied with rope, chains and straps. More of them now lean against the station\'s wall. The team wears the red jacket with “SOS” on its back, a helmet, a radio and white touring boots.'
+        }
+      },
+      {
+        id: 'eishockey', shots: ['eishockey-ausholen'],
+        title: { de: 'Eishockey: Bewegungen und Stöcke', en: 'Ice hockey: movements and sticks' },
+        text: {
+          de: 'Beim Eishockey holen die Spieler mit dem ganzen Körper aus und schwingen nach dem Schuss durch. Sie übersetzen in den Kurven, stoppen mit quer gestellten Kufen und führen den Puck auf Vor- und Rückhand. Die Stöcke haben jetzt Griffband, Aufdruck und eine gebogene, getapte Kelle, die Torhüter einen eigenen breiten Stock.',
+          en: 'In ice hockey the players wind up with the whole body and follow through after the shot. They cross over in the turns, stop with the skates across and lead the puck on the forehand and the backhand. The sticks now have a taped grip, a print and a curved, taped blade, the goalkeepers a broad stick of their own.'
+        }
+      },
+      {
+        id: 'ski-salto', shots: ['ski-hocke'],
+        title: { de: 'Sprünge und Kurven auf Ski und Snowboard', en: 'Jumps and turns on skis and snowboard' },
+        text: {
+          de: 'In der Luft zieht sich die Figur zusammen und dreht sich um die Körpermitte statt um die Füsse. Vor der Landung streckt sie die Beine. In der Hocke legt sie sich jetzt in die Kurve.',
+          en: 'In the air the figure pulls itself together and turns about the middle of its body instead of its feet. Before landing it stretches its legs. In the tuck it now leans into the turn.'
+        }
+      },
+      {
+        id: 'jackenkragen', shots: ['jackenkragen-helm'],
+        title: { de: 'Jacken und Skihelme', en: 'Jackets and ski helmets' },
+        text: {
+          de: 'Die Kragen aller Jacken stehen jetzt rundum gleichmässig, im Nacken etwas höher als vorne. Unten fallen die Jacken frei über die Beine, statt wie eine Hose anzuliegen. Die Skihelme haben eine kürzere Schale mit Lüftung, weiche Ohrpolster und einen Kinnriemen. Die Brille lässt sich auch hochgeschoben tragen.',
+          en: 'The collars of all jackets now stand evenly all round, a little higher at the nape than in front. At the bottom the jackets hang freely over the legs instead of clinging to them like trousers. The ski helmets have a shorter shell with vents, soft ear pads and a chin strap. The goggles can also be worn pushed up.'
+        }
+      },
+      {
+        id: 'figuren', shots: ['figuren-spielfigur', 'figuren-velo', 'figuren-ski', 'figuren-langlauf'],
+        title: { de: 'Eine Figur für alle Menschen im Spiel', en: 'One figure for everybody in the game' },
+        text: {
+          de: 'Spielfigur, Passanten, Sportler und die Leute der Missionen sind jetzt nach demselben Grundmodell gebaut: Frauen, Männer und Kinder mit eigenen Gesichtern, Frisuren und Kleidern. Hände, Schultern und Füsse bewegen sich mit, vom Gehen bis zum Skaten. Für jeden Sport gibt es die passenden Schuhe und Helme.',
+          en: 'The player, passers-by, athletes and the people of the missions are now built on the same base model: women, men and children with faces, hair and clothes of their own. Hands, shoulders and feet move along, from walking to skating. Every sport has its own boots and helmets.'
+        }
+      },
+      {
+        id: 'figuren-editor', fresh: 'news', shots: ['figuren-editor-kleider', 'figuren-editor-mimik'],
+        title: { de: 'Stell deine eigene Figur zusammen', en: 'Put together your own figure' },
+        text: {
+          de: 'Gesicht, Haut, Augen, Haare und Kleider wählst du selbst, für den Alltag, die Piste, die Loipe und das Velo. Deine Figur ist auch in den Missionen dabei. Sie blinzelt, spricht mit bewegtem Mund, strengt sich an und freut sich über einen Sieg.',
+          en: 'You choose the face, skin, eyes, hair and clothes, for every day, the piste, the Loipe and the bicycle. Your figure takes part in the missions too. It blinks, moves its mouth when it speaks, strains and is glad about a win.'
+        }
+      },
+      {
+        id: 'fahrer', shots: ['cockpit-haende'],
+        title: { de: 'Fahrer hinter den Scheiben, Hände am Lenkrad', en: 'Drivers behind the panes, hands on the wheel' },
+        text: {
+          de: 'In den fahrenden Autos, Bussen und Lastwagen sitzt jetzt jemand am Steuer, in deinem Fahrzeug deine eigene Figur. In der Sicht aus dem Cockpit siehst du deine Hände: Sie halten Lenkrad, Lenker oder Hebel und gehen beim Lenken mit. Parkierte Autos bleiben leer.',
+          en: 'Somebody now sits at the wheel of the cars, buses and lorries in the traffic, and your own figure in your vehicle. In the view from the cockpit you see your hands: they hold the wheel, the bars or the levers and go along as you steer. Parked cars stay empty.'
+        }
+      },
+      {
+        id: 'feuerwehrhelm',
+        title: { de: 'Feuerwehrhelme', en: 'Fire helmets' },
+        text: {
+          de: 'Die Helme der Feuerwehr haben jetzt eine geschlossene Schale mit Kante, reflektierende Streifen, Gehörschutz, Lampe und Kinnriemen. Der Nackenschutz liegt über dem Kragen.',
+          en: 'The fire brigade\'s helmets now have a closed shell with a rim, reflecting stripes, ear protection, a lamp and a chin strap. The neck guard lies over the collar.'
+        }
+      }
+    ]
+  },
+  {
     date: '2026-12-27',
     models: [
       {

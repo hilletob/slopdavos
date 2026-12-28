@@ -396,27 +396,30 @@ export const HELI_COCKPIT = {
 export const gauge = (o) => ({ kind: 'gauge', tilt: 40 * DEG, r: 0.055, pitch: 0.16, ...o });
 /** The bicycle (js/bicycles.js; `at` in the bike's frame, turned with the bars) and the cargo bike (its bars turn:
  *  the instrument hangs on them, `at` from the bars' pivot) */
-export const BIKE_COCKPIT = gauge({ key: 'bike', look: 'bike', seat: [0, 1.62, -0.45], pitch: 0.14, r: 0.06, at: [0, 1.075, 0.43], topKmh: 69 });
-export const CARGOBIKE_COCKPIT = gauge({ key: 'cargobike', look: 'bike', seat: [0, 1.62, -0.8], pitch: 0.14, r: 0.06, at: [0, 0.345, 0.085], topKmh: 69 });
+export const BIKE_COCKPIT = gauge({ key: 'bike', look: 'bike', seat: [0, 1.62, -0.15], pitch: 0.24, r: 0.06, at: [0, 1.1, 0.47], topKmh: 69 });
+export const CARGOBIKE_COCKPIT = gauge({ key: 'cargobike', look: 'bike', seat: [0, 1.62, -0.63], pitch: 0.24, r: 0.06, at: [0, 0.37, 0.125], topKmh: 69 });
+/** How far a rider leans forward while one looks out of their eyes (js/pedestrians.js PersonRig.ride `lean`): upright, so that the
+ *  bars and the hands on them are in the picture; the eye of the seats above and below is just behind theirs then. back: how far they sit back for it (m) */
+export const upright = (seat, inside, back = 0) => (inside ? { ...seat, seat: seat.seat.clone().setZ(seat.seat.z - back), lean: Math.min(seat.lean ?? 0.42, back ? 0 : 0.1) } : seat);
 /** A work vehicle driven from an open seat (js/missions-work.js: `seat` of its model, js/pedestrians.js PersonRig.ride's
  *  frame: the saddle and the bars or wheel the hands hold) */
 export function openSeat(key, seat, topKmh, top = Infinity) {
   const r = (v) => +v.toFixed(3);
   return gauge({
-    key: `seat|${key}`, topKmh, pitch: 0.06,
+    key: `seat|${key}`, topKmh, pitch: 0.2, back: 0.15,
     // (a seated driver's eyes over the saddle; under a roof, `top`, clear of it)
-    seat: [0, r(Math.min(seat.seat.y + 0.74, top - 0.72)), r(seat.seat.z)],
+    seat: [0, r(Math.min(seat.seat.y + 0.75, top - 0.72)), r(seat.seat.z + 0.1)],
     at: [0, r(seat.bars.y + 0.01), r(seat.bars.z + 0.15)]
   });
 }
 
 /** The quad (js/quad.js): the rider's eyes over the saddle, sitting upright, the look a little down onto the bars
  *  and the track (`pitch`, rad below a car driver's); the instrument stands on the bars' clamp and turns with them
- *  (`pivot`: js/quad.js QUAD_MODEL.steerPivot; `at`: from it). The rider's own figure is hidden meanwhile
- *  (js/gta-quads.js: the eye sits in its head). */
+ *  (`pivot`: js/quad.js QUAD_MODEL.steerPivot; `at`: from it). The rider's own figure has no head meanwhile
+ *  (js/gta-quads.js: the eye sits in it). */
 export const QUAD_COCKPIT = {
   kind: 'quad', key: 'quad',
-  seat: [0, 1.42, -0.22], pitch: 0.14,
+  seat: [0, 1.55, -0.24], back: 0.17, pitch: 0.3,
   pivot: [0, 0.93, 0.27], at: [0, 0.15, 0.08], tilt: 38 * DEG, r: 0.062
 };
 
@@ -430,7 +433,7 @@ export const seatOf = (cockpit) => (cockpit.pitch ? { seat: cockpit.seat, pitch:
  *    body mesh (the model's first) hidden meanwhile; the fittings on it stay
  *  - the tipper: its cab's interior, the loaded model's cab shell and panes hidden (`ready`: not before it is loaded)
  *  - a machine with an open seat (`v.seat`: the ice resurfacer, the snow blower, the mower, the quad): the driver's
- *    eyes and a small speedometer; the driver's figure is not drawn meanwhile
+ *    eyes and a small speedometer; the driver's figure is drawn without its head meanwhile
  *  - anything else: the camera over the nose (roofSeat)
  * The interior hangs on the model (`anchor`), which follows the hidden car.
  */
@@ -443,17 +446,19 @@ const WORK_CABS = {
   ladderEngine: () => FIRE_COCKPIT,
   postVan: () => pv5Cockpit('pv5cargo')
 };
+// (what one wears at work in them: js/character/wardrobe.js OUTFITS)
+const WORK_CLOTHES = { fireEngine: 'feuerwehr', ladderEngine: 'feuerwehr', ambulance: 'rettung', postVan: 'pullover' };
 export function workSeat(key, v) {
   if (key === 'snowfarmTipper' || key === 'tipper') {
     let shell = null;
     const parts = () => (shell?.length ? shell : (shell = TIPPER_SHELL.map((name) => v.group.getObjectByName(name)).filter(Boolean)));
-    const cockpit = { ...TIPPER_COCKPIT, anchor: v.group, beacon: () => true, ready: () => parts().length === TIPPER_SHELL.length };
+    const cockpit = { ...TIPPER_COCKPIT, wear: 'arbeit', anchor: v.group, beacon: () => true, ready: () => parts().length === TIPPER_SHELL.length };
     return { pov: seatOf(cockpit), cockpit, povHide: parts };
   }
   const cab = WORK_CABS[key]?.();
   if (cab) {
     // (the works vehicles' beacon turns all the time; the ambulance's blue lamps as its mission switches them: `blue`)
-    const cockpit = { ...cab, anchor: v.group, beacon: key === 'ambulance' || key === 'fireEngine' || key === 'ladderEngine' ? () => !!v.blue : () => true };
+    const cockpit = { ...cab, wear: WORK_CLOTHES[key] || 'arbeit', anchor: v.group, beacon: key === 'ambulance' || key === 'fireEngine' || key === 'ladderEngine' ? () => !!v.blue : () => true };
     return { pov: seatOf(cockpit), cockpit, povHide: [v.group.children.find((o) => o.isMesh)] };
   }
   if (key === 'quad') { const cockpit = { ...QUAD_COCKPIT, anchor: v.group }; return { pov: seatOf(cockpit), cockpit, povHide: null }; }

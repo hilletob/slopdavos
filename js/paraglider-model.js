@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { Fn, float, int, vec2, vec3, vec4, attribute, uniform, uniformArray, varying, instanceIndex, positionGeometry, normalGeometry, normalView, positionViewDirection, cameraPosition, cameraProjectionMatrix, modelWorldMatrix, screenSize, transformNormalToView, abs, clamp, cos, cross, dot, exp, floor, fract, length, max, min, mix, normalize, pow, sin, smoothstep, step } from 'three/tsl';
 import { QUALITY } from './quality.js';
+import { POSES, bakeFigure } from './mission-people.js';
+import { bodies, coarse, refilled } from './character/baked.js';
+import { newFigures } from './character/in-game.js';
 import { Hull, both, smooth, through, cov, line } from './vehicle-kit.js';
 
 // js/paraglider-model.js
@@ -277,15 +280,18 @@ function helmet(K, phone) {
   both((s) => K.bar([s * 0.1, -0.07, 0.02], [s * 0.066, -0.15, 0.04], 0.018, 0.005).bar([s * 0.066, -0.15, 0.04], [s * 0.03, -0.195, 0.06], 0.018, 0.005));
   K.bar([-0.031, -0.195, 0.06], [0.031, -0.195, 0.06], 0.018, 0.005);
 }
+// The brake's handle across the palm; the figures of js/character have gloves of their own on (their fists are nearer to the forearm's line)
+const HANDLE = () => (newFigures() ? { x: 0.03, y: -0.082 } : { x: 0.086, y: -0.11 });
 function glove(K, side, phone) {
+  const bone = side > 0 ? BONES.left : BONES.right, at = HANDLE();
+  K.as(bone * 16, 0xd8261c).bar([-side * at.x, at.y, -0.055], [-side * at.x, at.y, 0.055], 0.016, 0.014);
+  if (newFigures()) return;
   // round the figures' hands (js/person-models.js: the palm to the body, half closed), the cuff over the sleeve:
   // [y, half across, half along z, towards the body, ahead]
   const rings = [[0.055, 0.054, 0.063, 0, 0.002], [0, 0.052, 0.062, 0.006, 0.004], [-0.05, 0.049, 0.064, 0.018, 0.003], [-0.085, 0.05, 0.072, 0.033, 0.002], [-0.125, 0.048, 0.071, 0.04, 0], [-0.158, 0.034, 0.05, 0.036, -0.014], [-0.192, 0.029, 0.037, 0.043, -0.013], [-0.228, 0.01, 0.016, 0.05, -0.01]], seg = phone ? 6 : 10;
   const S = (u, v) => { const i = Math.min(rings.length - 2, Math.floor(v)), f = v - i, r = rings[i].map((x, k) => lerp(x, rings[i + 1][k], f)), a = u * 2 * Math.PI; return [r[1] * Math.sin(a) - side * r[3], r[0], r[2] * Math.cos(a) + r[4]]; };
-  const bone = side > 0 ? BONES.left : BONES.right;
   K.surface(S, Array.from({ length: seg + 1 }, (_, i) => i / seg), rings.map((_, i) => i), { out: (p) => [p[0] + side * 0.02, (p[1] + 0.08) * 0.15, p[2]], part: () => bone * 16, hex: 0x1d2023 });
   K.as(bone * 16, 0x1d2023).soft(0.034, 0.08, 0.034, 0.013, -side * 0.05, -0.085, 0.05, 0.4, 0, side * 0.3, 1).as(bone * 16, 0x3a4046).cyl(0.061, 0.018, 'y', 0, 0.036, 0, seg);
-  K.as(bone * 16, 0xd8261c).bar([-side * 0.086, -0.11, -0.055], [-side * 0.086, -0.11, 0.055], 0.016, 0.014); // (the brake's handle across the palm)
 }
 function gearGeometry(phone) { const K = new Hull(); harness(K); helmet(K, phone); both((s) => glove(K, s, phone)); return K.geometry(); }
 const spin = (q, v) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
@@ -342,8 +348,14 @@ export function farGliderGeometry() {
     }
   });
   loft([[-0.75, -0.12, 0.05, 0.1], [-0.45, -0.18, 0.24, 0.3], [0.05, -0.36, 0.25, 0.27], [0.75, -0.36, 0.18, 0.17], [1.25, -0.3, 0.04, 0.05]], 45);
-  loft([[-0.32, 0.26, 0.02, 0.02], [-0.25, 0.26, 0.12, 0.13], [-0.1, 0.26, 0.12, 0.13], [-0.03, 0.26, 0.02, 0.02]], 230);
-  loft([[-0.28, 0.02, 0.02, 0.02], [-0.22, 0.08, 0.25, 0.26], [-0.12, 0.08, 0.25, 0.26], [-0.06, 0.02, 0.02, 0.02]], 110);
+  if (bodies()) { // (whoever sits in it, from the harness up: js/character/baked.js)
+    const f = coarse(bakeFigure('marshal', { ...POSES.stand, hip: [0, 0.2, 0], hipR: [-0.35, 0, 0], spine: [0.12, 0, 0], head: [0.2, 0, 0], hands: [[0.27, 1.02, 0.12], [-0.27, 1.02, 0.12]], elbows: [[1, -0.5, 0.1], [-1, -0.5, 0.1]] }, { low: true, far: true }), 0.1), grey = [110, 45, 230, 175, 60, 60, 60];
+    for (let i = 0; i < f.count; i += 3) {
+      if (f.role[i] === 1 || Math.max(f.position[i * 3 + 1], f.position[i * 3 + 4], f.position[i * 3 + 7]) < 0.25) continue;
+      for (let v = i; v < i + 3; v++) { index.push(pos.length / 3); pos.push(f.position[v * 3], f.position[v * 3 + 1] - 0.56, f.position[v * 3 + 2] - 0.12); nrm.push(...f.normal.slice(v * 3, v * 3 + 3).map((x) => Math.round(clamp1(x, -1, 1) * 127))); cell.push(0, 0, 128, grey[f.role[v]]); }
+    }
+  } else loft([[-0.32, 0.26, 0.02, 0.02], [-0.25, 0.26, 0.12, 0.13], [-0.1, 0.26, 0.12, 0.13], [-0.03, 0.26, 0.02, 0.02]], 230);
+  if (!bodies()) loft([[-0.28, 0.02, 0.02, 0.02], [-0.22, 0.08, 0.25, 0.26], [-0.12, 0.08, 0.25, 0.26], [-0.06, 0.02, 0.02, 0.02]], 110);
   g.dispose();
   const G = new THREE.BufferGeometry();
   G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(nrm), 3, true)); G.setAttribute('cell', new THREE.BufferAttribute(new Uint8Array(cell), 4, true)); G.setIndex(index);
@@ -357,7 +369,7 @@ export function farGliders(count) {
   const m = new ClothMaterial({ roughness: 0.6, metalness: 0 });
   m.colorNode = mix(mix(mix(vec3(0.8, 0.8, 0.79), top, 0.95), top, upper), vec3(cell.w.mul(cell.w)), pilot);
   m.throughNode = top.mul(pilot.oneMinus());
-  const mesh = new THREE.InstancedMesh(farGliderGeometry(), m, count);
+  const mesh = new THREE.InstancedMesh(refilled(farGliderGeometry(), farGliderGeometry), m, count);
   mesh.name = 'Paragliders over the valley';
   return mesh;
 }
@@ -577,7 +589,7 @@ export class ParagliderModel {
   /** Where the brake's handle is held (0 left, 1 right; once dressed), relative to C */
   grip(i, out) {
     const k = (i ? BONES.right : BONES.left) * 2, q = this.bones[k], p = this.bones[k + 1];
-    return out.set(i ? 0.086 : -0.086, -0.1, 0.05).multiplyScalar(p.w).applyQuaternion(_qt.set(q.x, q.y, q.z, q.w)).add(p);
+    const h = HANDLE(); return out.set(i ? h.x : -h.x, h.y + 0.01, 0.05).multiplyScalar(p.w).applyQuaternion(_qt.set(q.x, q.y, q.z, q.w)).add(p);
   }
 
   /** A bone's place relative to C (js/pedestrians.js): its quaternion, its joint, the scale */

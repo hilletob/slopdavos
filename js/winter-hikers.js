@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, float, int, vec2, vec3, color, attribute, instanceIndex, varying, sin, cos, abs, fract, mix, step, smoothstep, max, normalize, positionLocal } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PERSON_BONES as BONE, buildPersonGeometry, createPersonMaterial, PersonRig, poseBuffer } from './pedestrians.js';
+import { ownCrowd, peopleCrowd } from './character/street.js';
 import { surfaceHeight, groundHeight } from './terrain.js';
 import { winter } from './season.js';
 import { winterTrails, TRAIL_LIFT } from './winter-hikes.js';
@@ -276,10 +277,8 @@ export function buildWinterHikers(scene) {
   const rand = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 1) >>> 0) / 4294967296;
   const pick = (list) => list[Math.floor(rand() * list.length)];
 
-  // Bodies: one instanced, skinned draw per level of detail (as PersonCrowd)
-  const probe = new PersonRig({});
-  const stride = probe.pose.length / 4;
-  const lods = [1, 0].map((detail) => {
+  // Bodies: js/character/street.js; before them, one instanced, skinned draw per level of detail (as PersonCrowd)
+  const people = peopleCrowd(MAX, { role: 'hikers', before: () => ownCrowd(MAX, NEAR_LOD, (detail, stride) => {
     const pose = poseBuffer(MAX * stride); // (js/pedestrians.js: a texture on the WebGL 2 fallback)
     const mesh = new THREE.Mesh(buildPersonGeometry(detail), createHikerMaterial(pose, stride));
     mesh.name = detail ? 'WinterHikersNear' : 'WinterHikersFar';
@@ -287,9 +286,9 @@ export function buildWinterHikers(scene) {
     mesh.frustumCulled = false;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    group.add(mesh);
     return { pose, mesh, count: 0 };
-  });
+  }) });
+  group.add(...people.meshes);
   const instanced = (geometry, material, count, name) => {
     const mesh = new THREE.InstancedMesh(geometry, material, count);
     mesh.name = name;
@@ -331,8 +330,10 @@ export function buildWinterHikers(scene) {
       lateral: 0
     };
   });
+  // (whose hands are closed)
+  const holding = (list) => { for (const w of list) if (w.poles) w.rig.holds = 'poles'; else w.rig.holds = 'open'; return list; };
   const groups = Array.from({ length: GROUPS }, (_, id) => ({
-    id, active: false, size: 1, trail: null, s: 0, dir: 1, v: 1.25, base: 1.25, hint: 1, members: walkersOf(3),
+    id, active: false, size: 1, trail: null, s: 0, dir: 1, v: 1.25, base: 1.25, hint: 1, members: holding(walkersOf(3)),
     dog: null, offset: 0, onRoad: false, dogPhase: 0, dogColor: new THREE.Color(), leadColor: new THREE.Color(), dogScale: 1, inView: false
   }));
 
@@ -350,7 +351,7 @@ export function buildWinterHikers(scene) {
 
   function deactivate() {
     for (const g of groups) g.active = false;
-    for (const l of lods) l.mesh.count = 0;
+    people.begin(); people.end();
     poleMesh.count = dogMesh.count = 0;
     stats.active = stats.groups = stats.drawn = stats.dogs = stats.poles = 0;
   }
@@ -504,7 +505,7 @@ export function buildWinterHikers(scene) {
       g.v += (v * g.pace - g.v) * Math.min(1, dt * (g.pace < 1 ? 5 : 1.5));
     }
 
-    for (const l of lods) l.count = 0;
+    people.begin();
     let poles = 0, dogs = 0, active = 0, groupsActive = 0;
     for (const g of groups) {
       if (!g.active) continue;
@@ -540,8 +541,7 @@ export function buildWinterHikers(scene) {
         rig.update(dt, p.x, p.z, Math.atan2(p.hx, p.hz) - w.over, rigGround, g, 0, inView);
         active++;
         if (!inView) continue;
-        const lod = lods[distance > NEAR_LOD ? 1 : 0];
-        if (lod.count < MAX) lod.pose.value.array.set(rig.pose, lod.count++ * stride * 4);
+        people.add(rig, distance);
         // Trekking poles: from the fist down to the snow beside the feet, the tip trailing the hand's swing
         if (w.poles && distance < POLE_DRAW) {
           const fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw);
@@ -579,14 +579,7 @@ export function buildWinterHikers(scene) {
         }
       }
     }
-    for (const l of lods) {
-      l.mesh.count = l.count;
-      if (!l.count) continue;
-      const attr = l.pose.value;
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(0, l.count * stride * 4);
-      attr.needsUpdate = true;
-    }
+    people.end();
     poleMesh.count = poles;
     dogMesh.count = dogs;
     for (const mesh of [poleMesh, dogMesh]) {
@@ -596,7 +589,7 @@ export function buildWinterHikers(scene) {
     if (dogs) gaitAttr.needsUpdate = true;
     stats.active = active;
     stats.groups = groupsActive;
-    stats.drawn = lods[0].count + lods[1].count;
+    stats.drawn = people.drawn;
     stats.dogs = dogs;
     stats.poles = poles;
   };
