@@ -74,6 +74,30 @@ export function beardAt(x, y, z) {
   return Math.max(jaw * lips * ramp(z, -0.085, -0.055), side);
 }
 
+/** Long hair laid on what is worn on the trunk: whatever of it hangs below `from` and lies in the cloth comes out of it, to the front or to the back of `middle` (z) */
+const CELL = 0.012, LIFT = 0.007; // m
+function overClothes(parts, middle, from) {
+  const hair = parts.filter((q) => q.w.hair && q.pos.some((c, i) => i % 3 === 1 && c < from - 0.1)); if (!hair.length) return;
+  const out = new Map(), near = (x, y) => { // (the furthest out close by: the strands have fewer corners than a collar)
+    let r = null; const gx = Math.round(x / CELL), gy = Math.round(y / CELL);
+    for (let i = -1; i <= 1; i++) for (let j = -3; j <= 3; j++) { const o = out.get((gx + i) * 4096 + gy + j); if (o) r = r ? [Math.min(r[0], o[0]), Math.max(r[1], o[1])] : o; }
+    return r;
+  };
+  for (const { w, pos, tri } of parts) if (w.slot >= SLOT.TOP && w.slot < SLOT.BOTTOM) for (let i = 0; i < tri.length; i += 3) {
+    const [a, b, c] = [tri[i] * 3, tri[i + 1] * 3, tri[i + 2] * 3], ax = pos[a], ay = pos[a + 1], bx = pos[b] - ax, by = pos[b + 1] - ay, cx = pos[c] - ax, cy = pos[c + 1] - ay, area = bx * cy - by * cx;
+    if (Math.abs(area) < 1e-9 || Math.min(ay, ay + by, ay + cy) > from) continue;
+    for (let gx = Math.floor(Math.min(0, bx, cx) / CELL + ax / CELL); gx <= Math.ceil((ax + Math.max(0, bx, cx)) / CELL); gx++) for (let gy = Math.floor((ay + Math.min(0, by, cy)) / CELL); gy <= Math.ceil((ay + Math.max(0, by, cy)) / CELL); gy++) {
+      const x = gx * CELL - ax, y = gy * CELL - ay, v = (x * cy - y * cx) / area, u = (bx * y - by * x) / area;
+      if (v < -0.02 || u < -0.02 || v + u > 1.02) continue;
+      const z = pos[a + 2] + v * (pos[b + 2] - pos[a + 2]) + u * (pos[c + 2] - pos[a + 2]), k = gx * 4096 + gy, o = out.get(k) || out.set(k, [middle, middle]).get(k);
+      o[0] = Math.min(o[0], z); o[1] = Math.max(o[1], z);
+    }
+  }
+  for (const { pos } of hair) for (let i = 0; i < pos.length; i += 3) {
+    const low = ramp(from - pos[i + 1], 0, 0.035) * ramp(Math.abs(pos[i + 2] - middle), 0.01, 0.045), o = low && near(pos[i], pos[i + 1]); if (!o) continue;
+    if (pos[i + 2] < middle) pos[i + 2] += Math.min(0, o[0] - LIFT - pos[i + 2]) * low; else pos[i + 2] += Math.max(0, o[1] + LIFT - pos[i + 2]) * low;
+  }
+}
 /** Where the scalp is under the hair, so that the skin does not shine through at the parting and the hairline */
 export function scalpAt(x, y, z) {
   const ax = Math.abs(x), line = 0.066 - 0.022 * ramp(ax, 0.014, 0.058) - 0.07 * ramp(-z, 0.008, 0.058) - 0.05 * ramp(-z, 0.09, 0.13);
@@ -138,6 +162,13 @@ export function buildPerson(lib, spec, level = 0, { lean = false } = {}) {
     }
     parts.push({ w, p, pos, tri, n });
   }
+  if (spec.hair === 'long' && spec.outfit.top === 'hoodie') { // (worn inside the hood: it ends in there)
+    const rim = eye[1] - 0.085 * headScale, end = rim - 0.07 * headScale, middle = joints[B.neck * 3 + 2];
+    for (const q of parts) if (q.w.hair) {
+      q.tri = q.tri.filter((_, i) => { const k = i - (i % 3); return [0, 1, 2].some((c) => q.pos[q.tri[k + c] * 3 + 1] > end); });
+      for (let o = 0; o < q.pos.length; o += 3) { const t = ramp(rim - q.pos[o + 1], 0, 0.06); if (t) { q.pos[o] *= 1 - 0.5 * t; q.pos[o + 1] = Math.max(q.pos[o + 1], end); q.pos[o + 2] += (middle - 0.04 - q.pos[o + 2]) * 0.6 * t; } }
+    }
+  } else overClothes(parts, joints[B.neck * 3 + 2], eye[1] - 0.02 * headScale);
   if (on) for (const g of on.parts) {
     parts.push({ gear: g, pos: Float32Array.from(g.pos), tri: g.idx, n: g.pos.length / 3 });
   }

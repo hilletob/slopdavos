@@ -60,6 +60,10 @@ Das Netz entsteht mit `npm run build:character` aus den Quellen in `tools/data/c
 - **Hände, die etwas halten:** `holding(poser)` für Fäuste, `onPoles()` für Stöcke, `onBar()` für eine Stange in beiden Händen; für Missionsleute `figur.rig.extra`. Die Posen `carry` und `stoop` schliessen die Hände von selbst, sobald `strike()` ein `hold` bekommt; nach `reach()` setzt man `figur.grips = true`.
 - **Zeit:** eine Uhr, die `NaN` wird, macht die ganze Figur unsichtbar.
 
+## Lange Haare
+
+`overClothes()` in `js/character/body.js` legt Haar, das unter das Kinn reicht, beim Bauen der Figur auf die Oberfläche der Kleider. Offenes langes Haar steckt beim Kapuzenpulli in der Kapuze. Ansehen: Studio mit `?view=collars&hair=long&yaw=2.3&t=1`.
+
 ## Schneeschuhe, Boot und Gürtel
 
 - `rig.stand(footing)` ändert, wie breit und wie weit ausgedreht jemand geht (`SNOWSHOE_FOOTING` in `js/snowshoe.js`); ohne Angabe gilt wieder `GAIT`. Wer es setzt, stellt es beim Aufräumen zurück.

@@ -206,3 +206,13 @@ test('helmets sit outside the skull, with openings one sees through', async () =
     for (const g of shell) for (let v = 0; v < g.pos.length; v += 3) { const d = Math.hypot((g.pos[v] - H.x) / H.rx, (g.pos[v + 1] - H.y) / H.ry, (g.pos[v + 2] - H.z) / H.rz); assert.ok(d > 1.02 && d < 2, `${kind} ${level}: ${d.toFixed(2)} of the skull`); }
   }
 });
+
+test('long hair and braids lie on the clothes, not in them', () => {
+  for (const hair of ['long', 'braid', 'ponytail']) for (const top of ['shirt', 'fieldJacket', 'downJacket', 'hoodie']) {
+    const g = buildPerson(lib, person({ body: 'woman', hair, outfit: { ...OUTFITS.herbst, top, hat: 'none' } }), 0).geometry, p = g.attributes.position, tag = g.attributes.tag, used = new Set(g.index.array), cloth = new Map(), cell = (x, y) => `${Math.round(x / 0.015)},${Math.round(y / 0.015)}`;
+    for (const i of used) if (tag.getZ(i) >= 2 && tag.getZ(i) < 5 && p.getZ(i) < -0.05) { const k = cell(p.getX(i), p.getY(i)); cloth.set(k, Math.min(cloth.get(k) ?? 0, p.getZ(i))); }
+    let inside = 0;
+    for (const i of used) if (tag.getZ(i) === 1 && p.getY(i) < 1.45 && p.getZ(i) < -0.06) { const z = cloth.get(cell(p.getX(i), p.getY(i))); if (z !== undefined && p.getZ(i) > z + 0.004) inside++; }
+    if (hair !== 'long' || top !== 'hoodie') assert.equal(inside, 0, `${hair} in the ${top}`); // (open hair is worn inside the hood)
+  }
+});
