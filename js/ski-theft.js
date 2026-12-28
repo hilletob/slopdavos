@@ -29,7 +29,7 @@ import { parkTrick, stepParkRider } from './snow-park-ride.js';
 import { BALANCE, balanceRow, parkGround, railSound } from './snow-park.js';
 import { dockPanel, hudSay } from './hud-kit.js';
 import { createXcSkier } from './missions-data-sport.js';
-import { edgeSound, MissionAudio, snowPuff, snowSpray } from './missions-fx.js';
+import { edgeSound, MissionAudio, snowPuff, snowSpray, strideSound } from './missions-fx.js';
 import { particles } from './missions-kit.js';
 
 /** The snow one rides on: the terrain or a bridge, and what is built up in the snow parks (js/snow-park-data.js) */
@@ -588,7 +588,9 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     const sk = r.skier, rig = who.rig, g = r.gear, p = who.position, T = SKIER_TECH, classic = g.style === 'classic';
     const still = sk.speed < 0.3;
     const tech = still ? T.STAND : sk.tuck ? T.TUCK : sk.poling ? T.DOUBLE_POLE : classic ? T.DIAGONAL : T.V2_ALT;
-    r.phase = (r.phase + skierCadence(tech, Math.max(sk.speed, 0.8), r.grade) * dt * (still ? 1 : Math.min(1, sk.speed / 1.5))) % 1;
+    const hz = skierCadence(tech, Math.max(sk.speed, 0.8), r.grade) * (still ? 1 : Math.min(1, sk.speed / 1.5));
+    if (r.phase + hz * dt >= 1 && !still && tech !== T.TUCK) strideSound(r, hz);
+    r.phase = (r.phase + hz * dt) % 1;
     Object.assign(rig, { x: p.x, z: p.z, yaw: who.heading, speed: 0, gait: 0, run: 0, placed: true });
     poseSkierRig(rig, tech, r.phase % 1, sk.speed, r.grade, classic ? 'classic' : 'skate', p.x, p.z, snowSeen());
     for (let i = 0; i < 2; i++) { g.feet[i].matrix.copy(rig.skis[i]); g.feet[i].matrixWorldNeedsUpdate = true; }

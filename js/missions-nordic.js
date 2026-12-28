@@ -6,6 +6,7 @@ import { createLoipeMaterial } from './loipen.js';
 import { setCleared } from './course-clear.js';
 import { Blips, litMat, makeCrowd, mesh, poseFan, shadedBoxes, textPlane } from './missions-sport.js';
 import { rinkSound } from './missions-ice.js';
+import { strideSound } from './missions-fx.js';
 import { live, num } from './missions-blaulicht.js';
 import { choiceCards, missionPanel } from './hud-kit.js';
 import { sponsorBoards } from './sponsor-boards.js';
@@ -229,6 +230,7 @@ const skiSprint = {
     run.vehiclePanel({ label: 'Cross-country skis', speed: () => C(run)?.heat.me.v || 0, topSpeedKmh: 60 });
   },
   reset(run) {
+    run.audio.prepareApplause();
     const w = run.xcs;
     run.state.game = createCup(1 + Math.floor(Math.random() * 1e6));
     Object.assign(w, { attack: false, tuck: false, back: false, brake: false, push: false, next: false, cheer: 0, fall: 0, at: null, heat: null });
@@ -278,7 +280,7 @@ const skiSprint = {
     else if (e.kind === 'edge') S('Into the soft snow!', 'is-bad', 0.9);
     else if (e.kind === 'touch') { S('Onto the skis ahead', 'is-bad', 0.9); boom(0.2); }
     else if (e.kind === 'crash') { S('Down!', 'is-bad', 2.2); boom(0.8); }
-    else if (e.kind === 'finish') { S(NORDIC_TEXT.finish(e), e.place === 1 ? 'is-gold' : e.place <= 2 ? 'is-good' : '', 3.5); w.cheer = 5; rinkSound(run, 'cheer'); rinkSound(run, 'horn'); }
+    else if (e.kind === 'finish') { S(NORDIC_TEXT.finish(e), e.place === 1 ? 'is-gold' : e.place <= 2 ? 'is-good' : '', 3.5); w.cheer = 5; rinkSound(run, 'applause'); rinkSound(run, 'horn'); }
   },
   /** The player to where the race has them (js/controllers.js calls it in place of its own walking) */
   drive(run, p) {
@@ -294,7 +296,11 @@ const skiSprint = {
     const w = run.xcs, r = C(run)?.heat.me, rig = p.rig, T = SKIER_TECH;
     if (!r) return;
     const grade = gradeAt(r.s), down = r.down > 0, low = r.tuck || down || r.brake > 0.3 || r.P < 30 && r.v > 5, tech = r.v < 0.3 && !down ? T.STAND ?? T.V2_ALT : low ? T.TUCK : r.up ? T.V2 : T.V2_ALT;
-    if (!low) w.phase = (w.phase + skierCadence(tech, Math.max(r.v, 2.5), grade) * (r.up ? 1.25 : 1) * dt * Math.min(1, r.v / 1.5)) % 1;
+    if (!low) {
+      const hz = skierCadence(tech, Math.max(r.v, 2.5), grade) * (r.up ? 1.25 : 1) * Math.min(1, r.v / 1.5), next = w.phase + hz * dt;
+      if (next >= 1 && r.v > 0.5) strideSound(run, hz);
+      w.phase = next % 1;
+    }
     rig.yaw = p.heading; rig.x = p.position.x; rig.z = p.position.z; rig.placed = true; rig.speed = 0; rig.gait = 0; rig.run = 0;
     poseSkierRig(rig, tech, w.phase, r.v, grade, 'skate', p.position.x, p.position.z, snowY);
     // the lean into the bend, or flat on the side: the whole body round the point where the skis are

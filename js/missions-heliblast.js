@@ -85,6 +85,7 @@ const heliBlast = {
     return requestDrop(run.state, heliOf(run.hb.ctx));
   },
   update(run, ctx, dt) {
+    run.audio?.prepare?.('avalanche-roar');
     const hb = run.hb, st = run.state;
     hb.ctx = ctx;
     if (ctx.mode !== 'helicopter') return;
@@ -143,7 +144,7 @@ const heliBlast = {
       run.group.add(scar.mesh, scar.lumps, blocks.mesh);
       hb.slabs.push({ scar, blocks });
       hb.gaze = { t: 0, slab };
-      run.audio.rumble(e.d, { seconds: 8, delay: 0.5 });
+      run.audio.avalanche(e.d, { seconds: 8, delay: 0.5 });
       hb.shake.kick(CameraShake.strengthAt(e.d, 0.35), { delay: e.d / 340 + 0.8, seconds: 5 });
     }
   },

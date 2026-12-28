@@ -12,7 +12,7 @@ import { POST_GAME, ROUND_WAY, TRAYS, createPost, letterS, nextBox, roundClock, 
 import { BONES as B, Cast, OUTFITS, boxOf, neckRing, part, shell, waveElbow, waveTarget } from './mission-people.js';
 import { rescueHud, styleOnce } from './missions-blaulicht.js';
 import { place as dockAt } from './hud-kit.js';
-import { Badges, chime, handBar, live, tone } from './police-kit.js';
+import { Badges, barkAt, chime, handBar, live, tone } from './police-kit.js';
 import { createDog } from './police-dog.js';
 import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
@@ -321,7 +321,7 @@ const postRound = {
     const dx = want.x - A.x, dz = want.z - A.z, far = Math.hypot(dx, dz), v = Math.min(far * 4, S ? 6.5 : 3); A.v += (v - A.v) * Math.min(1, dt * 8); if (far > 0.08) { const go = Math.min(far, A.v * dt); A.x += (dx / far) * go; A.z += (dz / far) * go; }
     const yaw = far > 0.3 ? Math.atan2(dx, dz) : S ? A.yaw : face; A.yaw += (yaw - A.yaw - Math.round((yaw - A.yaw) / 6.28318) * 6.28318) * Math.min(1, dt * 9);
     const guard = d.state === 'guards' && !S && g.at === b; w.bark -= dt;
-    if (guard && w.bark <= 0) { w.bark = 0.45 + 0.9 * Math.random(); w.barked = 0.16; tone(run, [[430, 0, 0.07, 270], [360, 0.09, 0.08, 210]], { type: 'sawtooth', level: 0.06 }); }
+    if (guard && w.bark <= 0) { w.bark = 0.45 + 0.9 * Math.random(); w.barked = 0.16; if (barkAt(run, { x: A.x, y: groundHeight(A.x, A.z), z: A.z })) w.bark += 0.5; else tone(run, [[430, 0, 0.07, 270], [360, 0.09, 0.08, 210]], { type: 'sawtooth', level: 0.06 }); }
     w.barked = Math.max(0, (w.barked || 0) - dt);
     w.dog.pose(dt, { x: A.x, y: groundHeight(A.x, A.z) + 0.02 + (w.barked > 0 ? 0.035 : 0), z: A.z, yaw: A.yaw, v: far > 0.1 ? A.v : 0, nose: S && far < 0.7 ? 1 : 0, tail, pull: 0, ears: guard ? 1 : 0.5, down, look: 0 });
   },

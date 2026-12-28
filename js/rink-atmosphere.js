@@ -366,7 +366,7 @@ export class RinkAtmosphere {
       if (b.shout) S.play(b.shout, 0.5 * k, { at, rate: lerp(0.98, 1.02, Math.random()) });
     }
   }
-  reset() { this.mood.reset(); this.speaker?.clear(); this.singing = null; this.welcomed = false; this.stingT = 6; }
+  reset() { this.sound.reset?.(); this.mood.reset(); this.speaker?.clear(); this.singing = null; this.welcomed = false; this.stingT = 6; }
   dispose() {
     this.speaker?.clear();
     this.clips?.dispose();

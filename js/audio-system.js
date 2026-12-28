@@ -1,3 +1,4 @@
+import { AudioEffects, BLINK, BUS_DOORS, EffectLoop, nearbyCar, recordingOf } from './audio-effects.js';
 import { createSynthResources, createMotorVoice, engineSound, setControlRate } from './audio-synthesis.js';
 import { hornOf, hornVoice, loadHorns } from './audio-horns.js';
 import { ENGINES } from './audio-engines.js';
@@ -90,12 +91,14 @@ class SpatialEmitter {
 /** What a closed cabin leaves of the world outside: { gain, cutoff (Hz) }, for `share` 0 (outdoors) .. 1 (in a tunnel) */
 export const cabinSound = (share) => ({ gain: (1 - clamp(share, 0, 1)) ** 1.5, cutoff: 20000 * 0.02 ** clamp(share, 0, 1) });
 
+const STEPS = { snow: 'snow-steps', gravel: 'steps-gravel', grass: 'steps-grass', wood: 'steps-wood' };
 class CityAudioSystem {
   constructor(simulation, { onStateChange = () => {} } = {}) {
     this.sources = new CityAudioSources(simulation);
     this.acoustics = new CityAcoustics(simulation.controllerManager);
     this.onStateChange = onStateChange;
     this.context = null;
+    this.effects = new AudioEffects(this);
     this.ready = false;
     this.disposed = false;
     this.supported = !!(globalThis.AudioContext || globalThis.webkitAudioContext);
@@ -131,6 +134,13 @@ class CityAudioSystem {
     this.windParams = { speed: 0, altitude: 0, night: 0, traffic: 0, enclosure: 0, rain: 0, weatherWind: 0 };
     this.weather = { rain: 0, wind: 0 };
     this.cabin = 0;
+    this.groundAt = null; // (x, z, y) → 'asphalt', 'gravel', 'grass', 'wood', 'snow' or null (js/main.js): which steps one hears
+    this.surroundings = null; // (x, y, z) → what sounds round there, [{ id, name, level, place, ref, range }] (js/soundscape.js)
+    this.around = { next: 0, list: [], loops: new Map() };
+    this.doors = new WeakMap();
+    this.pastures = null; // () → where cows graze now, [{ x, y, z }] (js/main.js)
+    this.herd = null;
+    this.blink = false;
     this.footPosition = { x: 0, y: 0, z: 0, seed: 0 };
     this.onGesture = (event) => {
       if (event.type === 'keydown' && (event.repeat || event.metaKey || event.ctrlKey || /INPUT|TEXTAREA|SELECT/.test(event.target?.tagName))) return;
@@ -231,9 +241,101 @@ class CityAudioSystem {
     }).catch(() => {});
   }
 
+  /** A place for a sound of one's own out there: { input, update(place, listener, now, range, snap), dispose() } */
+  spatial(ref) { return new SpatialEmitter(this.context, this.world, this.reflections, this.acoustics, ref, 0, false, this.panning); }
+
+  /** Ready to be heard: started, unlocked, on */
+  get hearing() { return this.ready && this.enabled && this.haveListener && this.context?.state === 'running' && !document.hidden; }
+
+  /** A recording once, out there at `source` { x, y, z }; false while it is not loaded (or too far off). `after`: s from now */
+  placed(name, source, { level = 0.4, cue = null, rate = 1, ref = 4, range = 80, after = 0 } = {}) {
+    if (!this.hearing) return false;
+    const buffer = this.effects.get(name);
+    return !!buffer && this.emit('clip', source, { ref, range, clip: { buffer, cue, level, rate }, when: this.context.currentTime + after });
+  }
+
+  /** The recorded step for the ground there, or null: then the computed one */
+  stepClip(position, speed) {
+    const ground = this.groundAt?.(position.x, position.z, position.y);
+    if (!ground) return null;
+    const running = speed > 3, name = ground === 'asphalt' ? (running ? 'run-asphalt' : 'walk-asphalt') : STEPS[ground], buffer = name && this.effects.get(name);
+    return buffer ? { buffer, cue: this.effects.take(name), level: ground === 'snow' ? 0.36 : running ? 0.42 : 0.3 } : null;
+  }
+
+  /** Now and then a driver with the recorded horn */
+  hornClip(kind, seed) {
+    if (!['hatch', 'sedan', 'suv', 'electric'].includes(kind) || Math.abs(Math.sin(seed * 91.7)) > 0.4) return null;
+    const buffer = this.effects.get('car-horn');
+    return buffer && { buffer, cue: this.effects.take('car-horn'), level: 0.27 };
+  }
+
+  /** The recordings under a vehicle's voice (js/audio-effects.js recordingOf), through the same place in the world */
+  record(slot, source, params, now) {
+    const { player } = source, loops = (slot.recordings ??= new Map());
+    let left = 1;
+    const want = recordingOf(slot.kind, { player, speed: params.speed, load: params.load, high: slot.voice.high, doppler: params.doppler, full: player || this.limits.motors > 6 });
+    for (const [name, loop] of loops) if (!want.some((q) => q.name === name)) loop.set(0);
+    for (const q of want) {
+      if (!loops.has(q.name)) loops.set(q.name, new EffectLoop(this, q.name, { output: slot.emitter.input }));
+      if (loops.get(q.name).set(Math.max(0.005, q.level), q.rate)) left -= q.share;
+    }
+    slot.voice.duck(Math.max(0, left), now);
+  }
+
+  dropSlot(slot) { for (const loop of slot.recordings?.values() || []) loop.stop(0); slot.voice.dispose(); slot.emitter.dispose(); }
+
+  /** The doors of the line buses close by, as they open and close (js/vbd.js says so) */
+  busDoors(now) {
+    for (const b of this.sources.lines || []) {
+      if (!(Math.hypot(b.cx - this.listener.x, b.cz - this.listener.z) < 60)) continue;
+      this.effects.get('bus-doors');
+      const open = !!b.doorsOpen, was = this.doors.get(b);
+      if (was && was.open !== open && now - was.at < 1) this.placed('bus-doors', { x: b.cx, y: b.cy + 1.2, z: b.cz }, { level: 0.43, cue: open ? BUS_DOORS.open : BUS_DOORS.close, ref: 5, range: 60 });
+      this.doors.set(b, { open, at: now });
+    }
+  }
+
+  /** The relay of the indicators, each click with the lamp: loud at the wheel, hardly there outside */
+  blinker(position) {
+    const { activeMode, entities } = this.sources.controllers, car = activeMode === 'car' ? entities?.car : null;
+    const on = !!car?.indicator && (car.indicatorPhase || 0) % 0.75 < 0.4;
+    if (on === this.blink) return;
+    this.blink = on;
+    if (!car) return;
+    const p = car.position, inside = Math.hypot(p.x - position.x, p.y - position.y, p.z - position.z) < 4;
+    this.effects.play('turn-signal', inside ? 0.23 : 0.06, this.mix, { cue: on ? BLINK.on : BLINK.off });
+  }
+
+  /** The wind over the ridges and the bells on the alps; returns how much of the recorded wind there is (0..1) */
+  ambience(position, enclosure) {
+    // (y: m over the lake, 1558 m; from 2100 m on, all of it from 2500 m)
+    const high = clamp((position.y - 540) / 400, 0, 1), share = high * high * (3 - 2 * high) * (1 - enclosure * 0.65);
+    const wind = (this.ridge ??= new EffectLoop(this, 'ridge-wind', { output: this.world })).set(share * 0.19 * (0.7 + 0.5 * clamp(this.weather.wind, 0, 1)));
+    let near = null, best = 380;
+    for (const q of this.pastures?.() || []) { const d = Math.hypot(q.x - position.x, q.z - position.z); if (d < best) { best = d; near = q; } }
+    this.bells ??= new EffectLoop(this, 'alpine-cowbells', { ref: 30, range: 380 });
+    if (near !== this.herd) { this.bells.stop(0.5); this.herd = near; }
+    if (near) this.bells.set(0.4, 1, near);
+    // What js/soundscape.js knows of: streams, birds, bells, crowds; looked for twice a second
+    const A = this.around, now = this.context.currentTime;
+    if (now >= A.next || now < A.next - 1) { A.next = now + 0.5; A.list = this.surroundings?.(position.x, position.y, position.z) || []; }
+    for (const [id, loop] of A.loops) if (!A.list.some((q) => q.id === id)) { loop.stop(0.8); A.loops.delete(id); }
+    for (const q of A.list) {
+      if (!A.loops.has(q.id)) A.loops.set(q.id, new EffectLoop(this, q.name, { ref: q.ref, range: q.range, output: this.world }));
+      A.loops.get(q.id).set(q.level * (q.place ? 1 : 1 - enclosure * 0.65), 1, q.place || null);
+    }
+    // The rain on the roof of the car: at the wheel, less of it from outside
+    const { activeMode, entities } = this.sources.controllers, car = activeMode === 'car' && this.sources.worn?.()?.kind !== 'quad' ? entities?.car?.position : null;
+    const inside = car && Math.hypot(car.x - position.x, car.y - position.y, car.z - position.z) < 4;
+    (this.roof ??= new EffectLoop(this, 'rain-roof')).set(car ? 0.21 * Math.sqrt(clamp(this.weather.rain, 0, 1)) * (inside ? 1 : 0.35) * (1 - enclosure) : 0);
+    return wind ? share : 0;
+  }
+
   reset() {
+    this.effects.stop();
+    this.stopRail(true);
     for (const pool of [this.motors, this.sirens]) {
-      for (const slot of pool.values()) { slot.voice.dispose(); slot.emitter.dispose(); }
+      for (const slot of pool.values()) this.dropSlot(slot);
       pool.clear();
     }
     for (const event of this.events) { event.voice.dispose(true); event.emitter.dispose(); }
@@ -295,7 +397,7 @@ class CityAudioSystem {
       if (siren && !source.police) continue;
       if (++count > limit) break;
       let slot = pool.get(source.id);
-      if (slot && slot.kind !== source.kind && !siren) { slot.voice.dispose(); slot.emitter.dispose(); pool.delete(source.id); slot = null; } // (another car under the same driver)
+      if (slot && slot.kind !== source.kind && !siren) { this.dropSlot(slot); pool.delete(source.id); slot = null; } // (another car under the same driver)
       if (!slot) {
         // Retiring voices count against the budget, so rapid source changes cannot temporarily double the graph.
         if (pool.size >= limit) continue;
@@ -318,6 +420,7 @@ class CityAudioSystem {
       params.seed = source.seed;
       params.doppler = clamp(343 / (343 + radial), 0.85, 1.18);
       slot.voice.update(params, now);
+      this.record(slot, source, params, now);
       slot.distance = distance;
       slot.x = source.x; slot.y = source.y; slot.z = source.z;
       slot.fresh = false;
@@ -328,7 +431,7 @@ class CityAudioSystem {
         smooth(slot.emitter.input.gain, 0, now, 0.025);
         slot.retire = now + 0.12;
       } else if (now >= slot.retire) {
-        slot.voice.dispose(); slot.emitter.dispose(); pool.delete(id);
+        this.dropSlot(slot); pool.delete(id);
       }
     }
   }
@@ -344,8 +447,8 @@ class CityAudioSystem {
     const now = this.context.currentTime;
     const crash = kind === 'crash';
     const severity = clamp(options.severity ?? options.intensity ?? 1, 0, 1);
-    const ref = crash ? 4 + severity * 8 : kind === 'horn' ? 8 : kind === 'bell' ? 7 : kind === 'talk' ? 2 : 1.8;
-    const range = crash ? 50 + severity * 110 : kind === 'horn' ? 140 : kind === 'bell' ? 130 : kind === 'talk' ? 30 : kind === 'footstep' ? 22 : 35;
+    const ref = options.ref ?? (crash ? 4 + severity * 8 : kind === 'horn' ? 8 : kind === 'bell' ? 7 : kind === 'talk' ? 2 : 1.8);
+    const range = options.range ?? (crash ? 50 + severity * 110 : kind === 'horn' ? 140 : kind === 'bell' ? 130 : kind === 'talk' ? 30 : kind === 'footstep' ? 22 : 35);
     if (Math.hypot(source.x - this.listener.x, source.y - this.listener.y, source.z - this.listener.z) > range) return false;
     if (crash || options.priority) {
       // Impacts are immediate, between the 10 Hz ambience updates. Reclaim finished events first, then let
@@ -376,7 +479,7 @@ class CityAudioSystem {
     const emitter = new SpatialEmitter(this.context, this.world, this.reflections, this.acoustics,
       ref, kind === 'talk' ? 1.5 : 0, kind === 'horn', this.panning);
     // Do not fade away the first few milliseconds of a crash: its spatial gain and filtering are ready at onset.
-    emitter.update(source, this.listener, now, range, true, crash);
+    emitter.update(source, this.listener, now, range, true, crash || !!options.clip);
     const voice = playEvent(this.context, this.resources, kind, emitter.input, { seed: source.seed, ...options });
     this.events.push({ kind, voice, emitter, id: source.id, range, severity, position: { ...source }, follow: kind === 'talk' || kind === 'horn' });
     return true;
@@ -418,10 +521,17 @@ class CityAudioSystem {
     const severity = clamp((speed - 0.8) / 22, 0, 1) * (light ? 0.65 : 1);
     const intensity = (0.12 + 0.88 * Math.sqrt(severity)) * (light ? 0.7 : 1);
     // The physics record is reused. emit() copies this position so the crash remains at the contact point.
-    if (!this.emit('crash', { id: a, x, y, z, seed: ++this.collisionSequence }, { severity, intensity })) return honked;
+    if (!this.emit('crash', { id: a, x, y, z, seed: ++this.collisionSequence }, { severity, intensity, clip: this.crashClip(impact, light, severity) })) return honked;
     contact.played = now;
     contact.speed = speed;
     return true;
+  }
+
+  /** Sheet metal and glass, where a car is hit hard */
+  crashClip({ kind }, light, severity) {
+    if (light || severity < (kind === 'vehicle' ? 0.25 : 0.4)) return null;
+    const buffer = this.effects.get('car-impact');
+    return buffer && { buffer, level: 0.66 * (0.6 + 0.4 * severity) };
   }
 
   /** A stroke of a level crossing's bell (js/level-crossings.js): { id, x, y, z, seed } */
@@ -444,6 +554,48 @@ class CityAudioSystem {
     this.lastHorn = now;
   }
   endHorn() { if (this.horn) { this.horn.voice.dispose(); this.horn.emitter.dispose(); this.horn = null; } }
+  // In the RhB the wheels are under the listener, outside they pass through the same walls and air as traffic.
+  updateRail(train, bodies, talking, braking = false) {
+    if (!this.haveListener || !this.effects.live) return;
+    const inside = !!train, range = 105;
+    const car = inside ? null : nearbyCar(bodies, this.listener, range);
+    const speed = inside ? (train.off > 0 ? 0 : train.speed) : car ? Math.hypot(car.vx, car.vz) : 0;
+    if (this.rail && (inside !== this.rail.inside || speed < 0.2)) this.stopRail();
+    if (!inside && !car) return;
+    const buffer = this.effects.get('train-ride');
+    if (!buffer || speed < 0.2) return;
+    const c = this.context, now = c.currentTime;
+    const starting = !this.rail;
+    if (starting) {
+      const src = c.createBufferSource(), gain = c.createGain();
+      const emitter = inside ? null : new SpatialEmitter(c, this.world, this.reflections, this.acoustics, 10, 0.6, false, this.panning);
+      src.buffer = buffer; src.loop = true;
+      gain.gain.value = 0;
+      src.connect(gain).connect(emitter ? emitter.input : this.mix);
+      src.onended = () => { src.disconnect(); gain.disconnect(); emitter?.dispose(); };
+      src.start(now, Math.random() * buffer.duration);
+      this.rail = { src, gain, emitter, inside };
+    }
+    const { src, gain, emitter } = this.rail;
+    if (emitter) {
+      // Project the ear onto the carriage. At a platform the sound then travels along
+      // the coach instead of jumping from one centre to the next at every coupling.
+      const along = clamp((this.listener.x - car.x) * car.sin + (this.listener.z - car.z) * car.cos, -car.halfL, car.halfL);
+      emitter.update({ x: car.x + along * car.sin, y: car.y, z: car.z + along * car.cos }, this.listener, now, range, starting);
+    }
+    const k = clamp(speed / 22.2, 0, 1);
+    smooth(src.playbackRate, 0.56 + 0.72 * k, now, 0.18, starting);
+    smooth(gain.gain, Math.sqrt(k) * (inside ? 0.9 : 1.3) * (talking ? 0.42 : braking ? 0.6 : 1), now, 0.1);
+  }
+
+  stopRail(immediate = false) {
+    if (!this.rail) return;
+    const { src, gain } = this.rail, now = this.context.currentTime;
+    smooth(gain.gain, 0, now, 0.035, immediate);
+    src.stop(now + (immediate ? 0 : 0.18));
+    this.rail = null;
+  }
+
   /** It goes along with the car; let go of (or forgotten: 6 s), it ends */
   stepHorn(now) {
     const h = this.horn;
@@ -455,6 +607,7 @@ class CityAudioSystem {
 
   update(dt, elapsed, camera, night = false) {
     if (!this.ready || !this.enabled || this.context?.state !== 'running' || document.hidden) return;
+    this.blinker(camera.position); // (every frame: with the lamp)
     this.accumulator += dt;
     if (this.accumulator < 0.1) return;
     dt = Math.min(this.accumulator, 0.25);
@@ -524,7 +677,7 @@ class CityAudioSystem {
             position.z = foot ? source.rightZ : source.leftZ;
             position.seed = source.seed;
             this.emit('footstep', position, { intensity: source.speed > 3 ? 0.65 : 0.4,
-              seed: source.seed + state.stepSequence++, speed: source.speed });
+              seed: source.seed + state.stepSequence++, speed: source.speed, clip: this.stepClip(position, source.speed) });
           }
         }
       }
@@ -551,18 +704,27 @@ class CityAudioSystem {
         state.signal = when + (source.walk ? 0.5 : 1);
       }
     }
+    if (this.sources.controllers.activeMode === 'car') { this.effects.get('car-impact'); this.effects.get('turn-signal'); } // (there when it is needed)
+    this.effects.trim();
+    this.busDoors(now);
     for (const source of sources.motors) {
+      if (source.kind === 'bus') { // (it lets the air out of its brakes as it sets off from a stop)
+        const state = this.state(source, now);
+        if (source.speed < 0.2) { state.still = (state.still || 0) + dt; if (state.still > 1) this.effects.get('bus-air-brake'); }
+        else if (source.speed > 0.4) { if (state.still > 1.5) this.placed('bus-air-brake', source, { level: 0.39, ref: 6, range: 90 }); state.still = 0; }
+      }
       if (source.player || source.kind === 'helicopter' || source.kind === 'cyclist') continue;
       const state = this.state(source, now);
       state.stopped = source.blocked ? state.stopped + dt : 0;
       if (state.stopped > 4 && now > state.horn && now - this.lastHorn > 3) {
-        if (this.emit('horn', source, { intensity: 0.55, horn: source.kind })) {
+        if (this.emit('horn', source, { intensity: 0.55, horn: source.kind, clip: this.hornClip(source.kind, source.seed) })) {
           state.horn = now + 18 + state.variation * 15;
           this.lastHorn = now;
         }
       }
     }
-    Object.assign(this.windParams, { speed: Math.min(sources.motion, 50), altitude: position.y, traffic: sources.traffic, night: night ? 1 : 0, enclosure, rain: this.weather.rain, weatherWind: this.weather.wind });
+    const ridge = this.ambience(position, enclosure);
+    Object.assign(this.windParams, { ridge, speed: Math.min(sources.motion, 50), altitude: position.y, traffic: sources.traffic, night: night ? 1 : 0, enclosure, rain: this.weather.rain, weatherWind: this.weather.wind });
     this.wind.update(this.windParams, now);
   }
 
@@ -594,6 +756,7 @@ class CityAudioSystem {
 
   dispose() {
     this.disposed = true;
+    this.effects.dispose();
     for (const system of this.collisionSystems) system.setCollisionListener?.(null);
     document.removeEventListener('pointerdown', this.onGesture);
     document.removeEventListener('keydown', this.onGesture);

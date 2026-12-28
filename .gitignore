@@ -7,3 +7,5 @@ data/hires/
 kraftwerk-data/output/
 kraftwerk-data/repos/
 .env
+# The recordings' masters: the game and the preview take the mp3 beside them
+assets/sounds/effects/*.wav

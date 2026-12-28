@@ -1,3 +1,4 @@
+import { EffectLoop } from './audio-effects.js';
 import { routePoint } from './rhb-route.js';
 import { isWinter } from './season.js';
 import { LIFT_PLACES, TRAIN_STOPS, busClip } from './voice-lines.js';
@@ -77,14 +78,80 @@ export function createAnnouncements({ audio, rhb, lifts, eventWorld, clock, lang
     if (!platform.voice) platform = null;
   }
 
+  /** The rollers of a pylon as the player's chair or cabin goes by it: once each */
+  const ROLLERS = { chair: ['chairlift-tower', 0.4], gondola: ['gondola-tower', 0.39] };
+  function rollers(r) {
+    const { pylons, beside } = r.line, [name, level] = ROLLERS[r.line.kind] || [];
+    if (!name || !pylons?.length) return;
+    audio.effects.get(name);
+    const at = lifts.seat(), i = at ? pylons.findIndex((q) => Math.hypot(q.x - at.x, q.z - at.z) < beside + 1.5) : -1;
+    if (i < 0 || i === ride.pylon) return;
+    ride.pylon = i;
+    if (!ride.rattle || ride.rattle.over || (lifts.pace || 1) === 1) ride.rattle = audio.effects.play(name, level, undefined, { rate: 0.94 + 0.12 * Math.random() });
+  }
+  // The rope's hum in the cable car, on its way
+  const hum = new EffectLoop(audio, 'cablecar-hum');
+
+  // The trains' brakes, as one comes to a stand: from the speed it loses, BRAKING s before it stands
+  const BRAKING = 4.2, paces = new Map();
+  let brakes = 0; // s the brakes are still heard
+  function braking(dt, p) {
+    const trains = rhb?.trains || [], n = trains.length ? rhb.bodies.length / trains.length : 0;
+    brakes = Math.max(0, brakes - dt);
+    trains.forEach((t, i) => {
+      const was = paces.get(t) || { v: 0, done: true }, v = t.off > 0 ? 0 : t.speed, slows = (was.v - v) / dt;
+      const now = { v, done: was.done && !(v > 6 && slows < 0.1) };
+      paces.set(t, now);
+      if (now.done || !(slows > 0.35) || v < 1) return;
+      if (v / slows < 12) audio.effects.get('rhb-brakes');
+      if (v / slows > BRAKING) return;
+      if (t === passenger()) { now.done = !!audio.effects.play('rhb-brakes', 0.32); if (now.done) brakes = BRAKING; return; }
+      let near = null, best = 90;
+      for (const b of rhb.bodies.slice(i * n, (i + 1) * n)) { const d = Math.hypot(b.x - p.x, b.z - p.z); if (d < best) { best = d; near = b; } }
+      now.done = true;
+      if (near && audio.placed('rhb-brakes', { x: near.x, y: near.y + 0.6, z: near.z }, { level: 0.32, ref: 9, range: 110 })) brakes = BRAKING;
+    });
+  }
+
+  // The doors of the trains, closing before they set off: their leaves meet DOORS s after the recording's start
+  const DOORS = 1.74, stood = new Map();
+  function doors(p) {
+    const trains = rhb?.trains || [], n = trains.length ? rhb.bodies.length / trains.length : 0;
+    trains.forEach((t, i) => {
+      const was = stood.get(t) || 0, at = DOORS + 0.6;
+      stood.set(t, t.dwell);
+      if (t.off > 0 || t.manual || !(t.dwell > 0) || was <= at) return;
+      if (t.dwell < 8) audio.effects.get('train-doors');
+      if (t.dwell > at) return;
+      if (t === passenger()) { audio.effects.play('train-doors', 0.42); return; }
+      let near = null, best = 60;
+      for (const b of rhb.bodies.slice(i * n, (i + 1) * n)) { const d = Math.hypot(b.x - p.x, b.z - p.z); if (d < best) { best = d; near = b; } }
+      if (near) audio.placed('train-doors', { x: near.x, y: near.y + 1, z: near.z }, { level: 0.42, ref: 7, range: 70 });
+    });
+  }
+
   function cabins(dt) {
     const r = lifts?.ride;
     if (!r || r !== ride?.r || r.to !== ride.to) { // (off it, another one, or back down in the same car)
+      ride?.horn?.stop();
       if (ride && !r) cabin?.stop();
       ride = r ? { r, to: r.to, t: 0, said: new Set() } : null;
       if (r && r.line.kind !== 'chair' && r.line.kind !== 'tow') voices.load('lift-');
     }
+    if (ride && r.line.kind === 'tow') audio.effects.get('tbar-pull');
+    hum.set(ride && r.line.kind === 'tram' && r.state === 'ride' && !r.line.there(r.k, r.from) ? 0.21 : 0);
     if (!ride || r.state !== 'ride') return;
+    if (r.line.kind === 'tow' && !ride.pulled) ride.pulled = audio.effects.play('tbar-pull', 0.4) || ride.t > 1;
+    rollers(r);
+    // One signal as the car leaves the platform, including the return trip. A ride that
+    // begins inside a tunnel can already be moving when the player takes their seat.
+    if (r.line.kind === 'funicular' && !ride.departed) {
+      const signal = audio.effects.get('funicular-horn');
+      if (!r.line.there(r.k, r.from) && (signal || ride.t >= 0.5 || !audio.effects.live)) {
+        ride.departed = true;
+        if (signal) ride.horn = audio.effects.play('funicular-horn', cabin && !cabin.over ? 0.23 : 0.43);
+      }
+    }
     ride.t += dt;
     if (cabin && !cabin.over) return;
     if (!voices.has('lift-welcome')) return;
@@ -94,6 +161,7 @@ export function createAnnouncements({ audio, rhb, lifts, eventWorld, clock, lang
 
   function train(dt) {
     const t = passenger();
+    audio.updateRail(t, rhb?.bodies || [], t ? inside && !inside.over : !!platform, brakes > 0);
     if (!t) { if (inside && saidStop !== null) inside.stop(); saidStop = again = null; rolling = 0; return; }
     voices.load('train-');
     rolling = t.speed > OFF[0] ? rolling + dt : 0;
@@ -147,7 +215,7 @@ export function createAnnouncements({ audio, rhb, lifts, eventWorld, clock, lang
       cabins(dt);
       if ((check += dt) < 0.2) return;
       const step = check; check = 0;
-      trains(p, mode); train(step); stops(step, at); square(step, p);
+      trains(p, mode); doors(p); braking(step, p); train(step); stops(step, at); square(step, p);
     }
   };
 }

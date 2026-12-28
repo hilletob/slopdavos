@@ -28,9 +28,9 @@ export const live = (run) => run.phase === 'ready' || run.phase === 'running';
 export const num = (v) => (v === true ? 1 : +v || 0);
 
 export class BlueDrive {
-  /** `crash`: the points a knock costs; `driving`: () => whether the player is on the way still */
-  constructor(run, { crash, driving }) {
-    Object.assign(this, { run, crash, driving });
+  /** `siren`: 'fire' or 'ambulance' (js/missions-fx.js); `crash`: the points a knock costs; `driving`: () => whether the player is on the way still */
+  constructor(run, { crash, driving, siren = 'ambulance' }) {
+    Object.assign(this, { run, crash, driving, horn: siren });
     this.toast = createToast(run);
     run.blueLight = true;
     run.actions([
@@ -46,7 +46,7 @@ export class BlueDrive {
   update(ctx, dt, cm) {
     const { run } = this, st = run.state, v = run.vehicle, car = cm.entities.car, on = live(run) && ctx.mode === 'car' && this.driving();
     st.blue = !!run.blueLight; v.blue = st.blue; v.work = !on;
-    run.audio.siren(on && st.blue);
+    run.audio.siren(on && st.blue, this.horn);
     if (on && run.phase === 'running') {
       const h = car.heading, sp = car.speed || 0;
       if (stepKnock(st, Math.sin(h) * sp + (car.vx || 0), Math.cos(h) * sp + (car.vz || 0), dt)) { this.toast.show(msg('Collision! −{n}', 'Kollision! −{n}', { n: this.crash }), '#ff8f80', 1.8); run.audio?.thump?.(0.6); }

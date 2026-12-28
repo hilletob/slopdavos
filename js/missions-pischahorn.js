@@ -269,6 +269,7 @@ const pischahorn = {
     s.wind.set(0, 1);
   },
   update(run, ctx, dt, cm) {
+    run.audio?.prepare?.('snow-whump', 'avalanche-roar');
     const s = run.tour, g = run.state?.game;
     if (!g) return;
     s.t += dt;
@@ -466,7 +467,7 @@ function heard(run, g, e) {
     if (e.clean) { if (e.got) H.flash(msg('Clean kick turn{p}', 'Saubere Spitzkehre{p}', { p: plus(e.got) }), 'is-good', 1.1); beep(run, 1180, 0.05, 0.05); } else { H.flash('The tip caught: heel too late or too early', 'is-bad', 1.5); beep(run, 260, 0.12, 0.07); }
     snowPuff(pb(), g.sk.x, g.sk.y, g.sk.z, 6, 0, 0);
   } else if (e.kind === 'red') { H.flash('Pulse too high', 'is-bad'); once(run, 'red', SAY.red, 40); } else if (e.kind === 'slip') { H.flash('The skins slip!', 'is-bad', 1.2); snowPuff(pb(), g.sk.x, g.sk.y, g.sk.z, 8, 0, 0); } else if (e.kind === 'whumpf') {
-    H.flash(msg('WHUMPF! The snowpack is cracking', 'WUMM! Die Schneedecke bricht'), 'is-bad', 2); run.audio?.boom?.(170, 0.55); s.shake.kick(0.02, { seconds: 0.7 }); s.speech.now(says(SAY.whumpf)); snowPuff(pb(), who.x, who.y, who.z, 14, 0, 0);
+    H.flash(msg('WHUMPF! The snowpack is cracking', 'WUMM! Die Schneedecke bricht'), 'is-bad', 2); run.audio?.whump?.(); s.shake.kick(0.02, { seconds: 0.7 }); s.speech.now(says(SAY.whumpf)); snowPuff(pb(), who.x, who.y, who.z, 14, 0, 0);
   } else if (e.kind === 'slab') slab(run, e); else if (e.kind === 'free') { s.speech.now(says(SAY.free)); recentre(run); s.track.me.last = null; s.replay.length = 0; if (s.trail) { s.trail = createTrail(g.sk.x, g.sk.z, g.sk.heading); Object.assign(s.partner, createPartner()); } } else if (e.kind === 'chosen') {
     const line = { direct: ['Straight up a sound slope{p}', 'Direkt durch den sicheren Hang{p}'], safe: ['The right way round{p}', 'Richtig umgangen{p}'], lucky: ['That slope was critical. Lucky!', 'Dieser Hang war kritisch. Glück gehabt!'], careful: ['Careful: the direct line would have held', 'Vorsichtig: Direkt hätte es auch gehalten'] }[e.how];
     H.flash(msg(...line, { p: plus(e.got) }), e.got ? 'is-gold' : '', 2.2); if (e.got) beep(run, 1480, 0.12, 0.07);
@@ -488,7 +489,7 @@ function slab(run, e) {
   s.crown = buildCrown(e.x, e.z, e.up, 13); run.group.add(s.crown);
   s.debris = buildDebris(run, e.x, e.z, e.x - ux * 48, e.z - uz * 48);
   particles(run).avalanche(e.x + ux * 9, e.z + uz * 9, { count: Math.round(210 * FX_SHARE), seconds: 2.6, spread: 20, run: 75, width: 40, crack: true });
-  run.audio?.boom?.(110, 0.9); run.audio?.rumble?.(120, { seconds: 5 }); s.shake.kick(0.03, { seconds: 1.6 });
+  run.audio?.boom?.(110, 0.9); run.audio?.avalanche?.(120, { seconds: 7, severity: 0.8 }); s.shake.kick(0.03, { seconds: 1.6 });
 }
 /** What Flurina says, once, where it belongs */
 function talk(run, g) {

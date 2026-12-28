@@ -108,6 +108,7 @@ const breakaway = {
     run.cleanups.push(() => { traffic?.setClosures?.(others); vbd?.setClosure?.(null); wideBerth(run, { x: 0, z: 0, near: 0, far: 0 }, false); });
   },
   reset(run) {
+    run.audio.prepareApplause();
     const w = run.tds;
     run.state.game = createRace(1 + Math.floor(Math.random() * 1e6));
     Object.assign(w, { attack: false, tuck: false, back: false, stand: 0, low: 0, fall: 0, bank: 0, cheer: 0, at: null });
@@ -148,7 +149,7 @@ const breakaway = {
     else if (e.kind === 'up') w.fall = 0;
     else if (e.kind === 'caught') { S('The field has caught you', 'is-bad', 3); }
     else if (e.kind === 'sprint') { S(TDS_TEXT.sprint(e), 'is-bad', 2); w.cheer = 1; rinkSound(run, 'cheer'); }
-    else if (e.kind === 'finish') { S(TDS_TEXT.finish(e), e.place === 1 ? 'is-gold' : e.place <= 5 ? 'is-good' : '', 6); rinkSound(run, 'cheer'); rinkSound(run, 'horn'); }
+    else if (e.kind === 'finish') { S(TDS_TEXT.finish(e), e.place === 1 ? 'is-gold' : e.place <= 5 ? 'is-good' : '', 6); rinkSound(run, 'applause'); rinkSound(run, 'horn'); }
   },
   /** The player's bike to where the race has it (js/controllers.js calls it in place of its own driving) */
   drive(run, b, dt) {

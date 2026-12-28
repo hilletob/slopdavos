@@ -254,7 +254,7 @@ const ambulance = {
   key(run, e) {
     if (e.code === 'KeyK' && !e.repeat && run.phase !== 'intro') {
       run.blueLight = !run.blueLight;
-      run.audio.siren(run.blueLight);
+      run.audio.siren(run.blueLight, 'ambulance');
     }
   },
   update(run, ctx, dt, cm) {
@@ -263,7 +263,7 @@ const ambulance = {
     st.blue = !!run.blueLight;
     v.blue = st.blue;
     if (!driving) run.audio.siren(false);
-    else if (run.blueLight) run.audio.siren(true);
+    else if (run.blueLight) run.audio.siren(true, 'ambulance');
     // the ride: what the patient feels, the collisions
     if (driving && run.phase === 'running') {
       const h = car.heading, sp = car.speed || 0;

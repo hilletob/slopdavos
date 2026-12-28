@@ -97,6 +97,7 @@ const schwinget = {
     w.ui = U;
   },
   reset(run) {
+    run.audio.prepareApplause();
     const w = run.swg, cm = run.hooks.controllerManager;
     run.state.game = createSchwinget(1 + Math.floor(Math.random() * 1e6));
     Object.assign(w, { queue: [], cam: null, foe: null, leaving: null, carry: 0, cue: null, landed: false, helped: 0, side: 1, slow: 1 });
@@ -202,7 +203,7 @@ const schwinget = {
     if (won) rinkSound(run, 'cheer', e.kind === 'flat' ? 1 : 0.6); else if (e.kind === 'loss') rinkSound(run, 'ooh');
   },
   /** The feast is won: up on two pairs of shoulders */
-  carry(run, g) { const w = run.swg; w.leaving = null; if (g.champion) { w.carry = 1e-3; w.carriers = [w.foes[0], w.foes[1]]; for (const f of w.cast.people) if (f !== w.judge) f.shown = f === w.me || w.carriers.includes(f); rinkSound(run, 'cheer'); rinkSound(run, 'horn', 0.5); w.hud.flash(msg('Festival winner!', 'Festsieger!'), 'is-gold', 4); } else w.motion.pose('stand', { fade: 0.5 }); },
+  carry(run, g) { const w = run.swg; w.leaving = null; if (g.champion) { w.carry = 1e-3; w.carriers = [w.foes[0], w.foes[1]]; for (const f of w.cast.people) if (f !== w.judge) f.shown = f === w.me || w.carriers.includes(f); rinkSound(run, 'applause'); rinkSound(run, 'horn', 0.5); w.hud.flash(msg('Festival winner!', 'Festsieger!'), 'is-gold', 4); } else w.motion.pose('stand', { fade: 0.5 }); },
   after(run, ctx, dt) {
     const w = run.swg, g = G(run);
     if (run.disposed || !g) return;

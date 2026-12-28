@@ -284,7 +284,7 @@ import { buildUnderwis } from './underwis.js';
 import { buildMedergerstrasse } from './medergerstrasse.js';
 import { buildSapuen } from './sapuen.js';
 import { buildSapuenerstrasse } from './sapuenerstrasse.js';
-import { placeOnTerrain, liftColliders, streamTerrain, placeTerrainBlocks, groundHeight, TERRAIN, releaseWaterLevel, refreshTerrainChunks, constrainToTunnel } from './terrain.js';
+import { placeOnTerrain, liftColliders, streamTerrain, placeTerrainBlocks, groundHeight, surfaceHeight, deckWay, TERRAIN, releaseWaterLevel, refreshTerrainChunks, constrainToTunnel } from './terrain.js';
 import { WorldStreamer, groundBuilder, paintBuilder, trackBuilder, parkingBuilder, vectorGroundBuilder } from './world-stream.js';
 import { createLandmarkStream, loadLandmarkData } from './landmark-stream.js';
 import { createResidentialBuildings } from './residential-buildings.js';
@@ -304,6 +304,10 @@ import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
 import { leanWalk, recordStaticDraws } from './static-draws.js';
 import { createHorizon, hideBehindRelief } from './horizon.js';
 import { CityAudioSystem } from './audio-system.js';
+import { surfaceAt } from './ground-grip.js';
+import { grazing } from './cow-pastures.js';
+import { createSoundscape } from './soundscape.js';
+import { bridgeLook } from './bridges.js';
 import { CarRadio } from './car-radio.js';
 import { createFrameGuard, createGpuFrameLoop, framesAllowed, createSceneryQueue, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
 import { markWorldReady } from './world-ready.js';
@@ -1104,6 +1108,19 @@ async function initApp() {
     onStateChange: updateSoundButton
   });
   thunder = (strike) => audioSystem.thunder(strike);
+  // (which steps one hears: by what is mapped there, in winter snow beside the roads; indoors, on ice and below ground the computed ones)
+  audioSystem.groundAt = (x, z, y) => {
+    if (Math.abs(y - surfaceHeight(x, z, y)) > 1.2 || controllerManager.insideBuilding(x, z, y)) return null;
+    const under = surfaceAt(x, z), way = deckWay(x, z);
+    if (under === 'ice') return null;
+    if (way && !isWinter() && (way === 'planks' || bridgeLook(way).type === 'timber')) return 'wood';
+    return under === 'road' ? 'asphalt' : isWinter() ? 'snow' : under;
+  };
+  audioSystem.surroundings = createSoundscape({
+    ground: groundHeight, winter: isWinter, minute: () => gameClock.minute, rain: () => audioSystem.weather.rain,
+    event: () => eventWorld?.part?.live?.set
+  });
+  audioSystem.pastures = () => grazing(isWinter(), gameClock.minute);
   const soundState = document.getElementById('sound-state');
   function updateSoundButton() {
     if (!soundButton) return;
@@ -1768,6 +1785,7 @@ async function initApp() {
   const casino = buildCasino({
     scene, controllerManager, cameraSystem, missions, mapSystem, gta, actions, clock: gameClock, wallet: missions.wallet, say: sideIncome.say, audio: audioSystem, touch: touchControls
   });
+  audioSystem.sources.lines = vbd.buses;
   audioSystem.sources.worn = () => gta?.takeover?.body ?? null; // (which engine and which horn the player's car has: js/audio-engines.js)
   // «Hochsaison» (js/story-world.js): the story's chapters over the money, the missions and the homes; a thread, no mode
   const story = buildStory({ missions, wallet: missions.wallet, homebase, say: sideIncome.say, teleport: userTeleport });

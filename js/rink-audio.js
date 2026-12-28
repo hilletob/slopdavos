@@ -12,6 +12,10 @@ const SHOTS = { ice: 14, stands: 10 }, SHOTS_PHONE = { ice: 8, stands: 6 };
 /** The parts beside each other, measured against the goal horn (rinkSound 'horn', -24 dB over 100 ms): nothing is louder, the
  *  resting hall lies 10 dB under it. wet: the echo, crowdWet: the stands' share in it */
 const MIX = { ice: 1, crowd: 0.2, wet: 0.55, crowdWet: 0.4, murmur: 0.92, roar: 1.15, applause: 1.8, blade: 0.22 };
+// Seconds in ice-hockey.mp3. Each sound follows its own event, with the rest of the rink still live.
+const ICE_CUES = {
+  shot: [3.93, 0.63, 0.85], pass: [8.31, 0.18, 1.05], stop: [6.57, 0.86, 0.65]
+};
 const BUILD_MS = 2.5, BUILD_MS_PHONE = 1.5; // of a frame at most for making the crowd's voices
 
 /** A parameter that goes gently to a value, told only when the value has changed */
@@ -44,6 +48,10 @@ export class RinkAudio {
       verb.buffer = b;
       const wet = gain(MIX.wet, this.out); verb.connect(wet);
       this.ice.connect(verb); this.stands.connect(gain(MIX.crowdWet, verb));
+    }
+    if (this.hall) {
+      this.audio.audio.effects.get('ice-hockey');
+      this.audio.audio.effects.get('applause');
     }
     this.duck = new Glide(this.stands.gain, 0.25);
     // one noise for all the blades: each hears another band of it
@@ -104,14 +112,26 @@ export class RinkAudio {
       if (v && v.level > 0.002) { b.hz.to(v.hz, now); b.pan.to(v.pan, now); }
     }
     this.under.gain.to(ice ? ice.under * 0.16 : 0, now);
-    this.spray.gain.to(ice ? ice.spray * 0.24 : 0, now); if (ice) this.spray.pan.to(ice.sprayPan, now);
+    // A single scrape on a hard stop. A turn held across many frames must not retrigger it.
+    if (this.hall && ice?.spray > 0.32 && !this.braking && now >= (this.nextStop || 0)) {
+      this.braking = true;
+      if (this.cue('stop', ice.spray, ice.sprayPan, 1)) this.nextStop = now + 0.85;
+    }
+    if (!ice || ice.spray < 0.12) this.braking = false;
+    this.spray.gain.to(ice ? ice.spray * (this.nextStop > now ? 0.09 : 0.24) : 0, now); if (ice) this.spray.pan.to(ice.sprayPan, now);
     this.slide.gain.to(ice ? ice.slide * 0.22 : 0, now); if (ice) { this.slide.hz.to(ice.slideHz, now); this.slide.pan.to(ice.slidePan, now); }
     this.duck.to(MIX.crowd * (talking ? 0.6 : 1), now);
     if (this.wind) { this.wind.gain.to(0.05 + 0.13 * crowd.gust, now); this.wind.hz.to(240 + 260 * crowd.gust, now); }
     const { murmur, roar, applause } = this.loops;
     if (murmur) { murmur.gain.to(crowd.murmur * MIX.murmur, now); murmur.hz.to(1100 + 3800 * crowd.tension, now); for (const r of murmur.rates) r.glide.to(r.rate * (1 + 0.09 * crowd.tension), now); }
     if (roar) { roar.gain.to(crowd.roar * MIX.roar, now); roar.rates[0].glide.to(0.94 + 0.12 * crowd.tension, now); }
-    if (applause) applause.gain.to(crowd.applause * MIX.applause, now);
+    // The long round follows a home goal or win. The short reactions still follow the crowd model.
+    if (this.hall && crowd.clapS > 6 && crowd.clapS > (this.lastClap || 0) && (!this.round || this.round.over)) {
+      this.round = this.audio.audio.effects.play('applause', 3.6, this.stands);
+    }
+    this.lastClap = crowd.clapS;
+    if (!crowd.clapS && this.round) { this.round.stop(); this.round = null; }
+    if (applause) applause.gain.to(crowd.applause * MIX.applause * (this.round && !this.round.over ? 0.28 : 1), now);
   }
 
   // --- Single sounds ---------------------------------------------------------------------------------------------------
@@ -149,10 +169,34 @@ export class RinkAudio {
     this.start(o, [this.envelope(v, t, attack, s), p], t + s + 0.03);
   }
 
+  cue(kind, k, pan, rate) {
+    if (!this.room()) return false;
+    const buffer = this.audio.audio.effects.get('ice-hockey');
+    if (!buffer) return false;
+    const [from, length, level] = ICE_CUES[kind];
+    const c = this.ctx, at = c.currentTime, end = at + length / rate;
+    const src = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner();
+    src.buffer = buffer; src.playbackRate.value = rate; p.pan.value = pan;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(k * level, at + 0.004);
+    g.gain.setValueAtTime(k * level, end - 0.06);
+    g.gain.linearRampToValueAtTime(0, end);
+    src.start(at, from);
+    this.start(src, [g, p], end);
+    return true;
+  }
+  reset() {
+    this.round?.stop();
+    this.lastClap = this.nextStop = 0;
+    this.braking = false;
+  }
+
   /** What hits what, `k` 0..1 hard, from the side `pan` */
   hit(kind, k = 1, pan = 0) {
-    if (!this.room(2)) return;
+    if (!this.room()) return;
     const j = 0.94 + 0.12 * Math.random(); // (no two the same)
+    if (this.hall && (kind === 'shot' || kind === 'pass') && this.cue(kind, kind === 'shot' ? 0.4 + 0.6 * k : k, pan, j)) return;
+    if (!this.room(2)) return;
     switch (kind) {
       // the blade through the ice into the puck: the crack, the shaft's spring, on a slapshot the slap before it
       case 'shot': this.burst(0.24 + 0.34 * k, 0.05, 'bandpass', 2300 * j, 0.8, pan); this.ping(0.12 + 0.22 * k, 0.09, 430 * j, pan, { hz1: 260 }); if (k > 0.45) this.burst(0.5 * k, 0.13, 'lowpass', 620, 0.8, pan); break;
@@ -193,6 +237,7 @@ export class RinkAudio {
 
   dispose() {
     if (this.dead) return;
+    this.reset();
     this.dead = true; this.making = null;
     for (const s of this.sources) { try { s.stop(); } catch { /* it never ran */ } }
     for (const n of this.nodes) n.disconnect();

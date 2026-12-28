@@ -198,7 +198,7 @@ function noiseBuf(ctx) {
   return b;
 }
 /** One of the rink's sounds: 'shot' (k: the power), 'pass' (the puck on a blade), 'save', 'glove', 'post', 'boards', 'net',
- *  'skate' (a stroke), 'stop' (the blades across), 'whistle', 'buzzer', 'horn', 'cheer', 'ooh'. `to`: the node it goes to
+ *  'skate' (a stroke), 'stop' (the blades across), 'whistle', 'buzzer', 'horn', 'cheer', 'applause', 'ooh'. `to`: the node it goes to
  *  (the hockey hall's, with its echo: js/rink-atmosphere.js), else straight to the mix */
 export function rinkSound(run, kind, k = 1, to = null) {
   const A = run.audio;
@@ -237,7 +237,12 @@ export function rinkSound(run, kind, k = 1, to = null) {
       const e = ctx.createGain(); e.gain.setValueAtTime(0.0001, now + at); e.gain.exponentialRampToValueAtTime(0.07, now + at + 0.05); e.gain.setValueAtTime(0.07, now + at + dur - 0.15); e.gain.exponentialRampToValueAtTime(0.0001, now + at + dur);
       o.connect(lp).connect(e).connect(out); o.start(now + at); o.stop(now + at + dur + 0.05);
     }
-  } else if (kind === 'cheer') {
+  } else if (kind === 'cheer' || kind === 'applause') {
+    if (kind === 'applause') {
+      if (A.applause && !A.applause.over) return;
+      A.applause = A.audio.effects.play('applause', 1.35 * k, out);
+      if (A.applause) return;
+    }
     const a = noise(3.2, 'bandpass', 1100, 0.45, 0.32, 0.35);
     a.f.frequency.setValueAtTime(800, now); a.f.frequency.linearRampToValueAtTime(1300, now + 0.6);
     noise(2.6, 'bandpass', 2600, 0.7, 0.1, 0.3, now + 0.1, 1.3);

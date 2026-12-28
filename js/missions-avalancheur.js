@@ -214,6 +214,7 @@ const avalancheur = {
     w.yaw = POST.heading + clamp(a, -0.95, 0.95);
   },
   update(run, ctx, dt, cm) {
+    run.audio?.prepare?.('avalanche-roar');
     const w = run.ava, g = G(run);
     if (!g || !live(run)) return;
     avalancheur.aim(run, dt, cm);
@@ -237,7 +238,7 @@ const avalancheur = {
         const s = e.slope, D = d(s.x, s.z), big = e.share >= 0.9 || s.left <= 0;
         const send = () => {
           w.batch.avalanche(s.x, s.z, { count: Math.round((190 + 90 * s.size) * FX_SHARE * (big ? 1 : 0.5)), seconds: 6.5, spread: s.halfW * 0.8, run: AVA.pathLength, width: s.halfW * (big ? 2 : 1.2), crack: true });
-          run.audio?.rumble?.(D, { seconds: 6 + s.size, delay: 0.4 });
+          run.audio?.avalanche?.(D, { seconds: 6 + s.size, delay: 0.4 });
           w.shake.kick(CameraShake.strengthAt(D, 0.3), { delay: D / 340 + 0.8, seconds: 4 + s.size });
           const scar = buildScar(s, big ? 1 : e.share);
           run.group.add(scar.mesh, run.storage(scar.lumps)); w.scars.push(scar);

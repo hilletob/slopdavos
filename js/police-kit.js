@@ -7,6 +7,7 @@ import { carCockpit, seatOf } from './cockpit-specs.js';
 import { driveFor, releaseVehicle } from './hijack.js';
 import { AMBULANCE, givesWay, makeWay, midBlock, pullRoom, pullSide } from './missions-data-ambulance.js';
 import { AMBULANCE_FEATURES } from './missions-ambulance.js';
+import { DOUBLE_BARK } from './audio-effects.js';
 import { hornVoice } from './audio-horns.js';
 import { hudTag, timingBar } from './hud-kit.js';
 
@@ -199,6 +200,14 @@ export function honk(run) {
     const v = hornVoice(a.context, a.resources.horns, 'car-1', a.mix, { level: 0.25, seconds: len / 1000 });
     if (v) setTimeout(() => v.dispose(), len + 900);
   }, at);
+}
+/** A dog's bark at `at` { x, y, z }: `n` 1 a single one, 2 two in a row, 3 and once more. False while the recording is not there */
+export function barkAt(run, at, n = 1) {
+  const a = run.audio?.audio, fx = a?.effects, place = { x: at.x, y: at.y + 0.6, z: at.z }, far = { level: 0.4, ref: 5, range: 120 };
+  if (!fx?.get('dog-bark')) return false;
+  const heard = a.placed('dog-bark', place, { ...far, cue: n > 1 ? DOUBLE_BARK : fx.take('dog-bark') });
+  if (heard && n > 2) a.placed('dog-bark', place, { ...far, cue: fx.take('dog-bark'), after: 1 });
+  return heard;
 }
 export const chime = (run, up = true) => tone(run, up ? [[660, 0, 0.09], [990, 0.08, 0.16]] : [[330, 0, 0.12], [247, 0.1, 0.2]], { level: 0.08 });
 

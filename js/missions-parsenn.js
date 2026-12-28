@@ -160,15 +160,28 @@ function tone(run, { freqs, seconds, type = 'square', level = 0.12, cutoff = 180
   lp.connect(g).connect(A.audio.mix);
   for (const f of freqs) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(lp); o.start(now); o.stop(now + seconds + 0.05); }
 }
-// (an air horn, js/audio-horns.js, and thrown back by the slope across the valley a moment later)
+// The short signal already includes its echo. Keep the original air horn for a cold or offline start.
 function horn(run) {
   const A = run.audio;
   if (!A.live) return;
+  const pb = run.pb;
+  if (pb.horn && !pb.horn.over) return;
+  pb.horn = A.audio.effects.play('funicular-horn', 0.65);
+  if (pb.horn) return;
   const ctx = A.audio.context, out = ctx.createGain(), echo = ctx.createDelay(1), dull = ctx.createBiquadFilter(), back = ctx.createGain(), again = ctx.createGain();
   echo.delayTime.value = 0.62; dull.type = 'lowpass'; dull.frequency.value = 900; back.gain.value = 0.2; again.gain.value = 0.38;
   out.connect(A.audio.mix); out.connect(echo); echo.connect(dull).connect(back).connect(A.audio.mix); dull.connect(again).connect(echo);
   const v = hornVoice(ctx, A.audio.resources.horns, 'funicular', out, { level: 0.5, seconds: 1.2 });
-  setTimeout(() => { v?.dispose(); for (const n of [out, echo, dull, back, again]) n.disconnect(); }, 5000);
+  const fallback = pb.horn = {
+    over: false,
+    stop() {
+      if (fallback.over) return;
+      fallback.over = true;
+      v?.dispose();
+      for (const n of [out, echo, dull, back, again]) n.disconnect();
+    }
+  };
+  if (v) setTimeout(fallback.stop, 3000); else fallback.stop();
 }
 function chime(run) {
   tone(run, { freqs: [659], seconds: 0.45, type: 'sine', level: 0.12, cutoff: 4000 });
@@ -179,6 +192,7 @@ function hum(run, v, vmax, on) {
   const pb = run.pb, A = run.audio;
   if (!A.live) return;
   if (!pb.hum) {
+    A.audio.effects.get('funicular-horn');
     const ctx = A.audio.context;
     const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 48;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
@@ -347,6 +361,7 @@ const parsennCab = {
 
   reset(run) {
     const pb = run.pb, cm = run.hooks.controllerManager;
+    pb.horn?.stop();
     run.state.drive = null;
     pb.active = false;
     if (!pb.ctrls.every(Boolean)) return; // (the mountain railways left out: ?qset=skip:bergbahnen)
@@ -372,6 +387,7 @@ const parsennCab = {
     for (const c of pb.ctrls) if (c) { c.hold(false); c.hideClimbing(false); c.portalHoles(true); }
     if (pb.walker) pb.walker.visible = true;
     pb.active = false;
+    pb.horn?.stop();
     run.audio.audio?.setCabin?.(0);
     run.hooks.cameraSystem?.resetForTeleport?.();
   },

@@ -107,6 +107,7 @@ const speedDuel = {
   },
   say(run, text, kind = '', s = 1.6) { run.skt.hud.flash(text, kind, s); },
   reset(run) {
+    run.audio.prepareApplause();
     const w = run.skt, cm = run.hooks.controllerManager;
     run.state.game = createDuel(1 + Math.floor(Math.random() * 1e6));
     Object.assign(w, { push: false, out: false, cam: null, loose: [], phase: [0, 0], effort: [0, 0], cheer: 0 });
@@ -165,7 +166,7 @@ const speedDuel = {
     else if (e.kind === 'change') S(changeText({ priority: e.priority }), e.priority ? 'is-good' : 'is-gold', 2.6);
     else if (e.kind === 'hindered' || e.kind === 'wrongLane') { S(SK_TEXT.penalty(e.kind, e.ms), 'is-bad', 2.6); rinkSound(run, 'whistle'); }
     else if (e.kind === 'split' && e.n < 3) { const r = g.rivalSplits[e.n - 1]; S(SK_TEXT.split(g, e.n), r === undefined || r > e.t ? 'is-good' : '', 2.6); w.cheer = 2.5; rinkSound(run, 'cheer'); if (e.n === 2) rinkSound(run, 'post'); }
-    else if (e.kind === 'finish') { S(raceTime(e.t), e.won ? 'is-gold' : '', 6); w.cheer = 7; rinkSound(run, 'cheer'); rinkSound(run, 'horn'); }
+    else if (e.kind === 'finish') { S(raceTime(e.t), e.won ? 'is-gold' : '', 6); w.cheer = 7; rinkSound(run, 'applause'); rinkSound(run, 'horn'); }
   },
   /** The cone he ran into flies */
   kick(run, g) {

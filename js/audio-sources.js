@@ -187,7 +187,7 @@ class CityAudioSources {
         const kind = entity.type === 'car' ? engineOfBody(this.worn?.(), entity.drive?.electric) : entity.type === 'cargobike' ? 'cyclist' : entity.type;
         const helicopter = kind === 'helicopter';
         const verticalSpeed = player && helicopter ? helicopterVerticalSpeed(entity) : 0;
-        const load = player ? helicopter ? helicopterLoad(entity, keys, verticalSpeed) : driveLoad(keys, entity.speed, kind === 'cyclist') : 0;
+        const load = player ? helicopter ? helicopterLoad(entity, keys, verticalSpeed) : entity.coasting ? 0 : driveLoad(keys, entity.speed, kind === 'cyclist') : 0; // (coasting: the trail has the bike, js/missions-bike.js)
         const gain = player ? 1 : helicopter ? 0.22 : 0.5;
         const range = helicopter ? (player ? 500 : 200) : 160;
         this.motor(entity, kind, x, y + (helicopter ? 2.66 : 0.7), z, player ? entity.speed : 0, load, entity.heading,
@@ -197,6 +197,12 @@ class CityAudioSources {
 
     this.streetVehicles(this.cars, elapsed, 100);
     this.streetVehicles(this.buses, elapsed, 1000);
+    // (the buses of the lines, js/vbd.js; not those in the depot, nor the one the player has at the wheel or has left)
+    if (this.lines) for (let i = 0; i < this.lines.length; i++) {
+      const b = this.lines[i];
+      if (b.held || b.parked || b.off || b.diverted || !Number.isFinite(b.cx)) continue;
+      this.motor(b, 'bus', b.cx, b.cy + 0.7, b.cz, b.speed, b.braking > 0 ? 0 : roadLoad(b.speed, 0.4, 1.6), b.yaw, false, false, seedAt(4000 + i), false);
+    }
     if (this.extra) this.streetVehicles(this.extra, elapsed, 2000); // (the patrol cars of js/wef-pursuit-world.js)
     // (the helicopters of js/missions-heliport.js: { x, y, z, speed, load, heading } | null)
     if (this.helicopters) this.helicopters.forEach((h, i) => { if (h.on) this.motor(h, 'helicopter', h.x, h.y, h.z, h.speed, h.load, h.heading, false, false, seedAt(3000 + i), false, 0.5, 260); });

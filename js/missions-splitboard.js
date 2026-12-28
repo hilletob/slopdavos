@@ -1105,7 +1105,7 @@ function release(run, up) {
   const pb = particles(run);
   const ux = Math.sin(up), uz = Math.cos(up);
   pb.avalanche(p.x + ux * 10, p.z + uz * 10, { count: 170, seconds: 2.6, spread: 22 });
-  run.audio?.boom?.(120, 0.8);
+  run.audio?.boom?.(120, 0.8); run.audio?.avalanche?.(120, { seconds: 7, severity: 0.8 });
   if (st.risk.releases > 1) {
     st.failed = `A second avalanche: you and ${SPLIT.partner.name} get out of it, but the tour ends here. Keep to the marked line in steep ground.`;
     return;
