@@ -164,6 +164,14 @@ class PeopleCrowd {
     return (rig.who = k.i);
   }
 
+  /** Who a rig of the crowd is, in the colours they have on (js/character/spec.js person()); null: nobody yet */
+  specOf(rig) {
+    const p = this.crowd?.people[rig.who ?? -1];
+    if (!p) return null;
+    const o = p.spec.outfit, [top, legs, hat, second] = rig.tint || [-1, -1, -1, -1], or = (c, was) => (c >= 0 ? c : was);
+    return { ...p.spec, outfit: { ...o, topColours: [or(top, o.topColours[0]), or(second, o.topColours[1]), o.topColours[2]], bottomColours: [or(legs, o.bottomColours[0]), ...o.bottomColours.slice(1)], hatColours: [or(hat, o.hatColours[0]), o.hatColours[1]] } };
+  }
+
   begin() {
     this.drawn = 0;
     if (!this.lib) { this.before.begin(); return; }

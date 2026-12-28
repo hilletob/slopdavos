@@ -3,12 +3,12 @@
 // material: the body's shape mixed (woman, man, child; age, build), the face, the hair pressed under the hat, the clothes over
 // each other. Every colour is a slot of the person's palette, so that changing clothes' colours touches no geometry.
 //
-// Attributes: position, normal, uv (in the texture array's layer), boneAt & weight (4 of the 59 bones), tag ("meta" is a word of WGSL's own): the layer,
+// Attributes: position, normal, uv (in the texture array's layer), boneAt & weight (4 of the bones), tag ("meta" is a word of WGSL's own): the layer,
 // the channel (0 … 3 a grey tile, 4 a colour, +8: with the outline in the next channel), the slot, how much beard.
 // The face's vertices come first: js/character/face.js moves them.
 import * as THREE from 'three/webgpu';
 import { greyPlace, skinPlace } from './library.js';
-import { B, BONES } from './skeleton.js';
+import { B, BONES, withRibs } from './skeleton.js';
 import { fitShaft, footwear } from './footwear.js';
 import { bun, crest, hat, measureHead, press } from './headwear.js';
 import { BOTTOMS, HAIR, SHOES, SKIN_TONES, TOPS } from './wardrobe.js';
@@ -112,7 +112,7 @@ export function scalpAt(x, y, z) {
  */
 export function buildPerson(lib, spec, level = 0, { lean = false } = {}) {
   const at = (p) => (lean && level === 0 && !FACE.includes(p.kind) ? 1 : level);
-  const W = shapeWeights(lib, spec), joints = mixed(lib.joints, W), female = !!BODIES[spec.body].female, headScale = lib.headScale.reduce((s, h, i) => s + h * W[i], 0);
+  const W = shapeWeights(lib, spec), joints = withRibs(mixed(lib.joints, W)), female = !!BODIES[spec.body].female, headScale = lib.headScale.reduce((s, h, i) => s + h * W[i], 0);
   const place = (p) => { // a piece's vertices on this person
     const n = p.verts[at(p)], out = new Float32Array(n * 3), k0 = 1 / lib.scale;
     for (let i = 0; i < n * 3; i++) out[i] = p.pos[i] * k0;
@@ -210,6 +210,7 @@ export function buildPerson(lib, spec, level = 0, { lean = false } = {}) {
     if (p && FACE.includes(p.kind)) faceIndex = i0 + tri.length;
     q.from = v0; v0 += n; i0 += tri.length;
   }
+  ribs(position, boneAt, weight);
   const normal = new Float32Array(total * 3);
   computeNormals(position, index, twins, normal, 0, count, 0, total);
   // gloves: thicker than the hand; the beard: off the skin; the trousers' waist: in under the top
@@ -226,6 +227,17 @@ export function buildPerson(lib, spec, level = 0, { lean = false } = {}) {
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
   let top = 0; for (let v = 0; v < headPiece.verts[at(headPiece)]; v++) top = Math.max(top, head[v * 3 + 1]);
   return { geometry, joints, female, scale: spec.height / top, triangles: count / 3, headScale, level, face: { parts: faceParts, end: faceEnd, indexEnd: faceIndex, twins, base: position.slice(0, faceEnd * 3), scale: headScale }, eye, head: H, visor };
+}
+
+/** What the library gives the chest below the shoulder blades goes to the ribs, softly, where a vertex has a bone to spare */
+function ribs(pos, boneAt, weight) {
+  for (let v = 0; v < pos.length / 3; v++) {
+    const k = 1 - ramp(pos[v * 3 + 1], 1.2, 1.4); if (k <= 0) continue;
+    let from = -1, to = -1; for (let i = 0; i < 4; i++) { const o = v * 4 + i; if (!weight[o]) to = o; else if (boneAt[o] === B.chest) from = o; }
+    if (from < 0) continue;
+    const w = Math.round(weight[from] * k); if (!w) continue;
+    if (w === weight[from]) boneAt[from] = B.ribs; else if (to >= 0) { boneAt[to] = B.ribs; weight[to] = w; weight[from] -= w; } else if (k > 0.5) boneAt[from] = B.ribs;
+  }
 }
 
 /** Smooth normals over the seams (twins: the vertex each one lies on), for a range of the mesh */

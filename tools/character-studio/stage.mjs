@@ -21,8 +21,10 @@ import { loadPeople } from '../../js/character/library.js';
 import { GEAR } from '../../js/character/gear.js';
 import { poseSkater } from '../../js/missions-ice.js';
 import { layStick } from '../../js/character/hockey-stick.js';
-import { Life, carving, cheering, dancing, gliding, golfing, headTo, hiking, keyed, sitting, skateboarding, skating, sledging, softReach, stickhandling, swimming, trunk, wakeboarding, waving } from '../../js/character/moves.js';
+import { Life, carving, cheering, dancing, gliding, golfing, headTo, keyed, sitting, skateboarding, skating, sledging, softReach, stickhandling, swimming, trunk, wakeboarding, waving } from '../../js/character/moves.js';
 import { B } from '../../js/character/skeleton.js';
+import { Hike } from '../../js/character/hike.js';
+import { Supple } from '../../js/character/supple.js';
 
 const Q = new URLSearchParams(location.search);
 export const FLAGS = { webgl: Q.has('webgl'), phone: Q.has('phone') };
@@ -76,20 +78,8 @@ export const SPORTS = {
   wave: { label: 'Winken', group: 'Alltag', mood: 'happy', play(a, t) { const u = t % 5, p = waving(u, max(0, min(1, u * 1.8, (4.6 - u) * 1.8))); a.strike(p); return { curl: [0.25, 0.04], thumb: [0.2, 0] }; } },
   cheer: { label: 'Jubeln', group: 'Alltag', mood: 'laugh', play(a, t) { a.strike(cheering(t)); return { curl: [0.9, 0.9], thumb: [0.8, 0.8] }; } },
   dance: { label: 'Tanzen', group: 'Alltag', mood: 'happy', play(a, t) { a.strike(dancing(t)); return { curl: [0.35, 0.35] }; } },
-  hike: { label: 'Wandern', group: 'Sommer', outfit: 'wandern', gear: ['hikingPoles'], speed: 1.15, play(a, t, dt) {
-    const rig = a.poser.rig, L = 1.03 * rig.s; a.z += 1.15 * dt; rig.update(dt, 0, a.z, 0, flat);
-    const raw = max(-1, min(1, (rig.feet[0].az - rig.feet[1].az) / (0.62 * rig.s))), ease = 1 - Math.exp(-dt / 0.05), last = a.w ?? raw; a.w = last + (raw - last) * ease; const rate = (a.w - last) / max(dt, 1e-3); if (Math.abs(rate) > 0.15) a.up = rate > 0;
-    const H = hiking(t, a.w, a.up), out = { hand: [], curl: [0.85, 0.85], thumb: [0.8, 0.8] }; trunk(a.poser, H.chest, { look: H.look, follow: 0.15 });
-    a.plant ??= [null, null]; a.long ??= [L, L];
-    for (let i = 0; i < 2; i++) { // (the pole goes with the other foot: planted while that one stands, then swinging after the hand, its tip just off the ground)
-      const s = i ? -1 : 1, A = H.arms[i], hand = _w.set(A.hand[0] * rig.s, A.hand[1] * rig.s, a.z + A.hand[2] * rig.s), back = Math.sqrt(max(0.004, L * L - hand.y * hand.y));
-      softReach(a.poser, i, hand, _v.set(s * 0.16, -0.5, -1));
-      if (A.fwd) a.plant[i] = null; else a.plant[i] ??= [s * 0.3, 0, hand.z - back];
-      const tip = a.plant[i], trail = Math.acos(min(1, (hand.y - 0.05) / L)), v = tip ? [tip[0] - hand.x, tip[1] - hand.y, tip[2] - hand.z] : [s * 0.04, -cos(trail) * L, -sin(trail) * L], to = norm(v), d = a.dirs[i], q = 1 - Math.exp(-dt * (tip ? 26 : 14));
-      out.hand[i] = { along: a.dirs[i] = norm(d.map((x, n) => x + (to[n] - x) * q)) }; a.long[i] += ((tip ? min(1.12 * rig.s, Math.hypot(...v)) : L) - a.long[i]) * q;
-    }
-    return out;
-  }, after(a, t, p) { for (let i = 0; i < 2; i++) { stick(p.hikingPoles[i], a, i, a.dirs[i]); p.hikingPoles[i].scale.y = a.long[i] / 1.12; } } },
+  hike: { label: 'Wandern', group: 'Sommer', outfit: 'wandern', gear: ['hikingPoles'], speed: 1.2, play(a, t, dt) { a.z += 1.2 * dt; a.poser.rig.update(dt, 0, a.z, 0, flat); return (a.hike ??= new Hike()).step(a.poser, () => 0, dt); },
+    after(a, t, p) { a.hike.poles.forEach((P, i) => { stick(p.hikingPoles[i], a, i, P.dir.toArray()); p.hikingPoles[i].scale.y = P.long / 1.12; }); } },
   bike: { label: 'Velo', group: 'Sommer', outfit: 'velo', gear: ['bike'], speed: 6, play(a, t) {
     const b = a.props.bike[0], u = b.userData, stand = 0.5 - 0.5 * cos(Math.max(0, (t % 12) - 7) * PI * 2 / 5), crank = t * 7.4, sway = sin(crank) * 0.07 * stand;
     b.visible = true; b.rotation.set(0, 0, sway); b.position.set(0, 0, 0); u.crank.rotation.x = crank; u.rear.rotation.x = u.front.children[0].rotation.x = u.front.children[1].rotation.x = t * 6 / u.R; b.updateMatrixWorld(true);
@@ -193,6 +183,7 @@ export class Actor {
       const k = this.fade; this.poser.blend(k * k * (3 - 2 * k));
     }
     this.inner.position.set(-(this.x ?? 0), -this.dy, -this.z);
+    if (!Q.has('stiff')) (this.supple ??= new Supple(this.life.t / 50)).step(this.poser.rig, dt);
     extra = this.life.step(this.figure.full, this.poser.rig, dt, extra);
     this.figure.pose(this.poser.rig, extra, dt); S.after?.(this, this.t, this.props, extra);
   }

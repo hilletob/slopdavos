@@ -192,7 +192,6 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
       return sidewalkRise(x, z) > 0 ? 2 : 1;
     }
   });
-  if (gta?.takeover) gta.takeover.driverOut = (x, z, dx, dz) => !missions?.run && people.flee(x, z, dx, dz);
   const marker = createTargetMarker();
   marker.userData.colour.value.setHex(TAXI_COLOUR);
   group.add(marker);

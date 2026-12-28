@@ -6,6 +6,7 @@ import { POSES, STANCE, between } from './mission-people.js';
 import { chosenFigure } from './player-figure.js';
 import { missionPanel, speech } from './hud-kit.js';
 import { QUALITY } from './quality.js';
+import { Hike } from './character/hike.js';
 
 // js/missions-tour.js
 // (hud-kit)
@@ -61,6 +62,14 @@ export class PoleSet {
 
   hide(person) { for (const i of [0, 1]) { this.mesh.setMatrixAt(person * 2 + i, ZERO); this.poles[person * 2 + i].planted = false; } this.mesh.instanceMatrix.needsUpdate = true; }
 
+  /** The pole of `person`'s hand i as js/character/hike.js has it */
+  put(person, i, { hand, dir, long, tip }) {
+    const p = this.poles[person * 2 + i];
+    p.dir.copy(dir).multiplyScalar(POLE); p.planted = p.done = !!tip; if (tip) p.tip.copy(tip); // (for aim(), when another movement follows)
+    this.mesh.setMatrixAt(person * 2 + i, _m.compose(hand, _q.setFromUnitVectors(UP, _b.copy(dir).negate()), _c.set(1, long, 1)));
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
   /** The pole of `person`'s hand i (0 left) from the palm `hand`; `plant`: its turn on the ground now, the tip at `at`
    *  when it comes down; `rest` (world, a direction): where it points while it swings */
   aim(person, i, hand, plant, at, rest, ground, dt) {
@@ -83,19 +92,11 @@ export class PoleSet {
   }
 }
 
-/** The arms and the poles of someone the rig walks (fig.step() done): each pole goes with the other side's foot */
-export function poleArms(fig, poles, person, ground, dt, { k = 1 } = {}) {
-  const { rig } = fig, s = rig.s, sy = Math.sin(rig.yaw), cy = Math.cos(rig.yaw), g = clamp(rig.speed / 1.2, 0, 1), y = ground(null, fig.x, fig.z), slope = clamp(rig.slope, -0.7, 0.8);
-  for (let i = 0; i < 2; i++) {
-    const side = SIDES[i], q = (rig.phase + (i === 0 ? 0.5 : 0)) % 1, c = Math.cos(q * Math.PI * 2);
-    const ahead = (0.24 + (0.05 + 0.19 * c) * g) * s, up = (1.0 + 0.05 * g + 0.05 * c * g) * s + slope * ahead * 0.55, wide = 0.27 * s * side;
-    _d.set(fig.x + sy * ahead + cy * wide, Math.max(y, rig.pelvisY - 0.98 * s) + up, fig.z + cy * ahead - sy * wide);
-    fig.reach(i, _d, _e.set(cy * side * 0.6 - sy * 0.7, -0.7, -sy * side * 0.6 - cy * 0.7), k);
-    fig.palm(i, _w);
-    const front = (0.3 + 0.12 * g) * s, tx = fig.x + sy * front + cy * wide * 1.1, tz = fig.z + cy * front - sy * wide * 1.1;
-    const plant = g < 0.25 || q < 0.62;
-    poles.aim(person, i, _w, plant, _a.set(tx, ground(null, tx, tz), tz).clone(), _b.set(-sy * 0.45 + cy * side * 0.06, -0.9, -cy * 0.45 - sy * side * 0.06).normalize().clone(), ground, dt);
-  }
+/** The arms and the poles of someone the rig walks (fig.step() done): js/character/hike.js */
+export function poleArms(fig, poles, person, ground, dt) {
+  const hike = fig.hike ??= new Hike();
+  fig.poled = hike.step(fig, (x, z) => ground(null, x, z), dt, { look: !fig.me }); // (the player looks where the camera does)
+  hike.poles.forEach((p, i) => poles.put(person, i, p));
 }
 
 // --- On skins ------------------------------------------------------------------------------------------------------------

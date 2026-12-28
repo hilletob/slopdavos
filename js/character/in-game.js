@@ -12,6 +12,8 @@ import { press } from './headwear.js';
 import { life, lineNow, moodOf } from './life.js';
 import { CHEST, crossOn } from './material.js';
 import { loadPeople } from './library.js';
+import { Life } from './moves.js';
+import { Supple } from './supple.js';
 import { B, BONES, bindPose, qrot } from './skeleton.js';
 import { outfitFor, readOwn } from './own.js';
 import { person, randomPerson } from './spec.js';
@@ -182,11 +184,11 @@ function tuckHair(geometry, h, most = 0.97) {
 
 /**
  * One of a mission's cast on a new body: { figure (CharacterFigure), rest (the outfit's gear that is not clothes), head }.
- * o: { model, name (the outfit's), outfit, seed, tall, female, me, print (a texture), mesh, castShadow }
+ * o: { model, name (the outfit's), outfit, seed, tall, female, me, spec (somebody in particular instead), print (a texture), mesh, castShadow }
  */
-export function dressCast({ model, name, outfit, seed, tall, female, me, print, mesh, was = null }) {
+export function dressCast({ model, name, outfit, seed, tall, female, me, spec = null, print, mesh, was = null }) {
   if (was) { was.glaze(null); was.release(); mesh.material.dispose(); mesh.material = new THREE.MeshBasicMaterial(); } // (somebody dressed anew)
-  const who = somebody(model, seed, { me, female, tall, outfit });
+  const who = spec || somebody(model, seed, { me, female, tall, outfit });
   // (the gear's makers want the head it sits on: the same whatever is worn)
   const bare = buildPerson(lib, person({ ...who, outfit: { ...who.outfit, hat: 'none' } }), 1); const head = headOf(bare); bare.geometry.dispose();
   const { outfit: wear, rest } = clothes(name, outfit, outfit.gear ? outfit.gear(head) : [], who.outfit), m = marked(outfit) ? marks(outfit, print) : null;
@@ -245,6 +247,7 @@ export class PlayerCrowd {
     const h = this.figure.body.head, m = this.figure.mesh;
     m.name = 'Player';
     this.meshes = [m]; this.character = true; this.rig = null; this.last = 0; this.was = null; this.speed = 0;
+    this.supple = new Supple(); this.alive = new Life();
     this.model = { name: id, scale: this.figure.scale, female: this.figure.female, helmetFit: { y: h.y + h.ry - 1.516, z: h.z + h.rz - 0.083, s: Math.min(1.3, Math.max(0.9, (2 * h.rx + 0.04) / 0.21)) } };
   }
 
@@ -273,7 +276,9 @@ export class PlayerCrowd {
     const p = this.rig.pose, x = p[4], z = p[6], v = this.was && dt > 0 ? Math.min(40, Math.hypot(x - this.was[0], z - this.was[1]) / dt) : 0;
     this.was = [x, z]; this.speed += (v - this.speed) * (1 - Math.exp(-dt / 0.4));
     playerFace(this.figure, this.rig, this.speed);
-    this.figure.pose(this.rig, handsOf(this.rig), dt);
+    const holds = handsOf(this.rig);
+    this.supple.step(this.rig, dt);
+    this.figure.pose(this.rig, this.alive.step(this.figure.full, this.rig, dt, holds && { hand: [{}, {}], ...holds }), dt);
     life.me = this.figure.eyes();
   }
 

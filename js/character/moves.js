@@ -273,15 +273,6 @@ export function nordicStand(u, wide = 0.11) {
   return { ...p, skis: [1, -1].map((s) => ({ p: [s * wide, 0.012, s * 0.05], r: [0, 0, 0], heel: 0 })), reach: [[0.04, -0.27 + 0.01 * w, 0.34], [0.04, -0.27 - 0.01 * w, 0.34]], push: [false, false] };
 }
 
-/** Hiking with two poles, on top of the rig's gait: → { arms: [{ hand, fwd: swinging forward (else on the planted pole) }], chest, look }.
- *  w: how far the left foot is before the right one, -1 … 1; up: that is growing */
-export function hiking(t, w, up) {
-  const glance = keyed([[0, 0], [3, 0], [4, 0.42], [5.6, 0.36], [6.6, 0], [10, 0], [11, -0.34], [12.2, -0.3], [13, 0], [15, 0]], t, 15), down = keyed([[0, 0.12], [2.8, 0.14], [4, -0.02], [6, 0], [7.5, 0.16], [15, 0.12]], t, 15), mid = 1 - w * w;
-  // the arms against the legs, from the hip to before the chest, the elbows by the ribs
-  const arms = [1, -1].map((s) => { const u = -s * w, fwd = s > 0 ? !up : up; return { hand: [s * (0.25 + 0.015 * mid), 0.95 + 0.07 * max(0, u) - 0.02 * max(0, -u) + (fwd ? 0.05 : 0) * mid, 0.2 + 0.2 * u], fwd }; });
-  return { arms, chest: [0.07 + 0.03 * mid, 0.13 * w, (up ? 1 : -1) * 0.03 * mid], look: [down - 0.04, glance, 0] };
-}
-
 /** What a body does by itself: step() after the rig is posed → an `extra` for FullPose.expand(), `more` laid over it */
 export class Life {
   constructor(seed = 0.3) { this.t = seed * 50; this.arms = [0, 1].map(() => ({ q: null, flex: 0, side: 0, vf: 0, vs: 0 })); this.extra = { hand: [{ flex: 0, side: 0 }, { flex: 0, side: 0 }], curl: [0.25, 0.25], thumb: [0.2, 0.2], shrug: [0, 0] }; this.effort = 0; }

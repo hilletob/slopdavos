@@ -111,7 +111,6 @@ test('the taxi: someone waves, gets in, and the same one gets out at the place',
   people.leave({ x: 500, z: 50, yaw: 0, halfW: 0.95, halfL: 2.3 });
   assert.equal(p.state, 'stay');
   assert.ok(p.f.x < 500 && p.f.x > 496);
-  assert.ok(people.flee(20, 20, 1, 0));
   people.clear();
   assert.ok(people.all.every((q) => q.state === 'free' && !q.f.shown));
 });

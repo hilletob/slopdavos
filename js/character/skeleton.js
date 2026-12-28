@@ -1,7 +1,7 @@
 // js/character/skeleton.js
-// The people's full skeleton: 59 bones (spine, neck, collarbones, twist in the arms, wrists, every finger, eyes, a jacket's laps), driven by
+// The people's full skeleton: 60 bones (spine, ribs, neck, collarbones, twist in the arms, wrists, every finger, eyes, a jacket's laps), driven by
 // the 15 bones js/pedestrians.js PersonRig poses. The 15 stay what every gait, pose and mission writes; FullPose.expand()
-// makes the 59 of them, and of what a pose may say beyond them (`extra`: wrists, fingers, shoulders, eyes).
+// makes the 60 of them, and of what a pose may say beyond them (`extra`: wrists, fingers, shoulders, eyes).
 //
 // Two resting poses: PersonRig's bind pose (arms hanging, straight legs: its 15 matrices map from there) and the one the
 // people are modelled in (arms away from the body, elbows a little bent, js/character/body.js), which bends better at the
@@ -12,13 +12,14 @@ export const CONTROL = { PELVIS: 0, CHEST: 1, HEAD: 2, UPPER_ARM_L: 3, FOREARM_L
 const FINGER_BONES = [1, 2, 3, 4, 5].flatMap((f) => [1, 2, 3].map((j) => `finger${f}${j}`));
 const ARM_NAMES = ['clavicle', 'upperArm', 'upperArmTwist', 'forearm', 'forearmTwist', 'hand', ...FINGER_BONES];
 const LEG_NAMES = ['thigh', 'shin', 'foot', 'toe'];
-export const BONE_NAMES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'eyeL', 'eyeR', ...['L', 'R'].flatMap((s) => ARM_NAMES.map((n) => n + s)), ...['L', 'R'].flatMap((s) => LEG_NAMES.map((n) => n + s)), 'lapL', 'lapR'];
+export const BONE_NAMES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'eyeL', 'eyeR', ...['L', 'R'].flatMap((s) => ARM_NAMES.map((n) => n + s)), ...['L', 'R'].flatMap((s) => LEG_NAMES.map((n) => n + s)), 'lapL', 'lapR', 'ribs'];
 export const BONES = BONE_NAMES.length;
 export const B = Object.fromEntries(BONE_NAMES.map((n, i) => [n, i]));
 const PARENT_NAME = (n) => {
   if (n === 'pelvis') return null;
   if (n === 'spine') return 'pelvis';
-  if (n === 'chest') return 'spine';
+  if (n === 'ribs') return 'spine';
+  if (n === 'chest') return 'spine'; // (the ribs lie between the two, but come after them in the list)
   if (n === 'neck') return 'chest';
   if (n === 'head') return 'neck';
   if (n.startsWith('eye')) return 'head';
@@ -33,7 +34,7 @@ export const PARENTS = BONE_NAMES.map((n) => { const p = PARENT_NAME(n); return 
 /** Which of the 15 control bones a full bone goes with (for the bodies drawn far away with 15 bones) */
 export const CONTROL_OF = BONE_NAMES.map((n) => {
   if (n === 'pelvis' || n === 'spine') return CONTROL.PELVIS;
-  if (n === 'chest' || n.startsWith('clavicle')) return CONTROL.CHEST;
+  if (n === 'chest' || n === 'ribs' || n.startsWith('clavicle')) return CONTROL.CHEST;
   if (n === 'neck' || n === 'head' || n.startsWith('eye')) return CONTROL.HEAD;
   const s = n.at(-1), k = n.slice(0, -1);
   if (k === 'lap') return CONTROL.PELVIS; // (crowd.js shares it out between the hips and the thighs)
@@ -46,6 +47,11 @@ export const CONTROL_OF = BONE_NAMES.map((n) => {
 export const HANG = 0.14, UPPER_ARM = 0.3, FOREARM = 0.255, THIGH = 0.42, SHIN = 0.42, ANKLE = 0.08, HIP_X = 0.09, HIP_Y = 0.92;
 export const SHOULDER = [[0.185, 1.43, -0.015], [0.165, 1.415, -0.015]];
 export const HEAD_JOINT = [0, 1.52, -0.012], CHEST_JOINT = [0, 1.12, -0.01], PELVIS_JOINT = [0, 0.96, 0], TOE = [0.02, 0.135];
+// The back between the hips and the shoulder blades (m, the bind pose): one curve, not a hinge at the waist with a board on it. The spine's
+// and the ribs' part of it: the middle of what goes with them, and how far they have turned from the hips' way into the chest's
+export const BACK = { low: 0.96, high: 1.36, parts: [['spine', 1.08, 0.3], ['ribs', 1.24, 0.72]] };
+/** The joints of a modelled body (59, as the library has them) with the ribs' one, between the chest's and the neck's */
+export const withRibs = (j) => { if (j.length >= BONES * 3) return j; const out = new Float32Array(BONES * 3); out.set(j); for (let k = 0; k < 3; k++) out[B.ribs * 3 + k] = j[B.chest * 3 + k] * 0.8 + j[B.neck * 3 + k] * 0.2; return out; };
 const PALM_BACK = 0.45; // rad: PersonRig's hands hang with the palms turned from the thighs a little to the back
 
 // --- vectors & quaternions, [x, y, z, w] ----------------------------------------------------------------------------------
@@ -95,10 +101,10 @@ const CURL = [1.25, 1.55, 0.95]; // rad at a finger's three joints for a closed 
 
 export class FullPose {
   /**
-   * `joints`: the 59 joints of the modelled body, flat (m); `female`: whose bind pose the rig uses
+   * `joints`: the joints of the modelled body, flat (m); `female`: whose bind pose the rig uses
    */
   constructor(joints, female = false) {
-    this.joints = joints;
+    this.joints = joints = withRibs(joints);
     this.female = female ? 1 : 0;
     this.j = Array.from({ length: BONES }, (_, b) => [joints[b * 3], joints[b * 3 + 1], joints[b * 3 + 2]]);
     this.arms = [1, -1].map((side, i) => this.arm(side, i));
@@ -145,7 +151,7 @@ export class FullPose {
   }
 
   /**
-   * The 59 bones of the pose `c` (PersonRig.pose: 15 times quaternion, translation & scale) into `out` at `o`, in the same
+   * The 60 bones of the pose `c` (PersonRig.pose: 15 times quaternion, translation & scale) into `out` at `o`, in the same
    * form, mapping from the modelled pose. extra (all optional): hand: [left, right] each { flex, side, roll } (rad) or { along: [x, y, z],
    * bend, either, palm } (the way a held stick runs, from the thumb's side to the little finger's, or either way for a bar; bend: the most the wrist gives, rad; palm: where the palm looks), curl:
    * [l, r] 0 open … 1 a fist (0.22 at rest), thumb: [l, r], shrug: [l, r] 0 … 1, eyes: [yaw, pitch] (rad)
@@ -160,7 +166,14 @@ export class FullPose {
       this.set(b, qlerp(this.m[a].q, this.m[d].q, k), [0, 1, 2].map((i) => p[i] + (r[i] - p[i]) * k), s);
     };
     direct(B.pelvis, CONTROL.PELVIS); direct(B.chest, CONTROL.CHEST); direct(B.head, CONTROL.HEAD);
-    mix(B.spine, B.pelvis, B.chest, 0.5); mix(B.neck, B.chest, B.head, 0.5);
+    mix(B.neck, B.chest, B.head, 0.5);
+    { // the back's curve: out of the hips the way they stand, into the shoulder blades the way those do
+      const z = -0.02, P = this.at(B.pelvis, [0, BACK.low, z], s), C = this.at(B.chest, [0, BACK.high, z], s), long = (BACK.high - BACK.low) * s, p = qrot(this.m[B.pelvis].q, [0, long, 0]), c = qrot(this.m[B.chest].q, [0, long, 0]);
+      for (const [n, y, k] of BACK.parts) {
+        const u = (y - BACK.low) / (BACK.high - BACK.low), a = u * u * (3 - 2 * u), h0 = u * (1 - u) * (1 - u), h1 = u * u * (u - 1), m = this.m[B[n]], q = m.q = qlerp(this.m[B.pelvis].q, this.m[B.chest].q, k), r = qrot(q, [0, y, z]);
+        m.t = [0, 1, 2].map((i) => P[i] * (1 - a) + C[i] * a + p[i] * h0 + c[i] * h1 - r[i] * s);
+      }
+    }
     const eyes = extra?.eyes, look = eyes ? qmul(qaxis([0, 1, 0], eyes[0]), qaxis([1, 0, 0], eyes[1])) : null;
     for (const b of [B.eyeL, B.eyeR]) { if (look) this.set(b, qmul(this.m[B.head].q, look), this.at(B.head, this.j[b], s), s); else { this.m[b].q = this.m[B.head].q; this.m[b].t = this.m[B.head].t; } }
     for (let i = 0; i < 2; i++) {

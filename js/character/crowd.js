@@ -25,7 +25,8 @@ export const HOLD = {
 };
 
 // A jacket's laps with the 15 bones: mostly the thigh under them, some of the other one, the rest the hips
-const { PELVIS, THIGH_L, THIGH_R } = CONTROL, LAPS = { [B.lapL]: [[THIGH_L, 0.55], [THIGH_R, 0.2], [PELVIS, 0.25]], [B.lapR]: [[THIGH_R, 0.55], [THIGH_L, 0.2], [PELVIS, 0.25]] };
+const { PELVIS, CHEST, THIGH_L, THIGH_R } = CONTROL, LAPS = { [B.lapL]: [[THIGH_L, 0.55], [THIGH_R, 0.2], [PELVIS, 0.25]], [B.lapR]: [[THIGH_R, 0.55], [THIGH_L, 0.2], [PELVIS, 0.25]],
+  [B.spine]: [[PELVIS, 0.65], [CHEST, 0.35]], [B.ribs]: [[CHEST, 0.8], [PELVIS, 0.2]] }; // (and the back's bend over its length)
 /** Weights as whole numbers that make 255 */
 const whole = (list) => { const s = list.reduce((t, x) => t + x[1], 0) || 1; let left = 255; const out = list.map(([c, k]) => { const w = Math.min(left, Math.round((k / s) * 255)); left -= w; return [c, w]; }); if (out.length) out[0][1] += left; return out; };
 

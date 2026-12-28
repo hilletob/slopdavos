@@ -11,8 +11,9 @@ import { person } from '../js/character/spec.js';
 import { OUTFITS } from '../js/character/wardrobe.js';
 import { atWheel, handTurn, seated, wheelHolds, withoutHead } from '../js/cockpit-body.js';
 import { AMBULANCE_COCKPIT, LORRY_COCKPIT, QUAD_COCKPIT, SNOWCAT_COCKPIT, T3_COCKPIT, TIPPER_COCKPIT, busCockpit, openSeat, pv5Cockpit, upright } from '../js/cockpit-specs.js';
-import { PLAYER, ROW, ROWS, TRADES, drivenBy } from '../js/driver-glass.js';
+import { PASSERS, PLAYER, ROW, ROWS, TRADES, drivenBy, rowOf } from '../js/driver-glass.js';
 import { QUAD_MODEL } from '../js/quad.js';
+import { driverSpec } from '../js/drivers.js';
 
 const raw = zlib.gunzipSync(fs.readFileSync(new URL('../assets/models/character/people.bin.gz', import.meta.url))), lib = readPeople(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
 /** What js/character/figure.js is without its mesh: enough to be sat down */
@@ -88,4 +89,18 @@ test('every trade has a row of its own, a vehicle knows who drives it', () => {
   assert.equal(m.userData.driver, PLAYER);
   drivenBy(g, ROW.feuerwehr + 1);
   assert.equal(m.userData.driver - 1, ROW.feuerwehr);
+});
+
+test('whoever gets out of a car is the one behind its panes', () => {
+  assert.equal(rowOf({ bodyType: 'truck', paint: [1, 0, 0] }), ROW.arbeit);
+  assert.equal(rowOf({ bodyType: 'sedan', isPolice: true, paint: [1, 1, 1] }), ROW.polizei);
+  assert.equal(rowOf({}, true), ROW.chauffeur);
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) {
+    const paint = [0, 1, 2].map((k) => Math.fround((i * (0.137 + k * 0.071)) % 1)), row = rowOf({ bodyType: 'hatch', paint });
+    assert.ok(row > TRADES.length && row < ROWS); seen.add(row);
+    assert.equal(row, rowOf({ bodyType: 't3', paint: paint.map((c) => c - 0.11) }), 'the T3 takes its paint a little lighter');
+  }
+  assert.equal(seen.size, PASSERS);
+  for (let i = 1; i < ROWS; i++) { const p = person(driverSpec(i)); assert.match(p.body, /^(woman|man)$/, 'no children at the wheel'); assert.deepEqual(p, person(driverSpec(i))); }
 });

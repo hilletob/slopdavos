@@ -12,11 +12,13 @@ Skifahrer. Sie unterscheiden sich nur durch ihre Beschreibung. Lizenz: CC0, MIT 
 | `wardrobe.js` | Katalog: Oberteile, Beine, Schuhe, Kopfbedeckungen, Haare, fertige `OUTFITS`, Farben |
 | `body.js` | `buildPerson(lib, spec, level)`: Körper, Haare, Kleider als **ein** Netz; verdeckte Haut fällt weg |
 | `headwear.js`, `footwear.js`, `gear.js` | Helme, Mützen, Ski- und Langlaufschuhe, Ausrüstung aus Code |
-| `skeleton.js` | 59 Knochen, davon zwei für den Jackensaum (`lapL`, `lapR`); `FullPose.expand()` leitet sie aus den 15 Steuerknochen von `PersonRig` ab |
+| `skeleton.js` | 60 Knochen, davon zwei für den Jackensaum (`lapL`, `lapR`) und einer für die Rippen (`ribs`, zwischen Taille und Schulterblättern: der Rücken biegt sich als Bogen); `FullPose.expand()` leitet sie aus den 15 Steuerknochen von `PersonRig` ab |
 | `material.js` | das eine Material; Farben als Palette, Stoffrelief aus neutralen Bildern |
 | `face.js` | Mimik: Stimmungen (`MOODS`), Blinzeln, Blick, Mundbewegung zum Text |
 | `life.js` | wer im Spiel gerade was fühlt, sagt und anschaut |
 | `moves.js`, `hands.js` | Bewegungen der Sportarten, Griffe |
+| `hike.js` | Gehen mit zwei Stöcken, gleich im Studio, in den Wander-Missionen, am Pischahorn und bei den Winterwanderern: der Stock mit dem Fuss der anderen Seite, ab rund 12 km/h werden die Stöcke getragen |
+| `supple.js` | Was der Oberkörper von selbst macht, über jede Pose: Nachschwingen, Nachgeben beim Auftritt, Atem; die Hände bleiben, wo sie sind |
 | `jump.js`, `nordic.js`, `freeride.js`, `hockey.js` | Springen, Langlauf, Hocke und Luft auf Ski und Board, Eishockey: dieselben Bewegungen im Studio und im Spiel |
 | `hockey-stick.js` | Stock der Spieler und der Goalies; `layStick()` legt die Schaufel flach aufs Eis |
 | `crowd.js`, `street.js`, `baked.js` | viele Leute auf einmal: bewegte Mengen, Rollen, eingefrorene Körper |

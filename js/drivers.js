@@ -9,7 +9,7 @@ import { chosenFigure } from './player-figure.js';
 import { seated, wheelHolds } from './cockpit-body.js';
 import { CELL, COLUMNS, ROWS, SIZE, TRADES, UP, sheet, taken } from './driver-glass.js';
 import { CharacterFigure } from './character/figure.js';
-import { newFigures, people, playerSpec } from './character/in-game.js';
+import { newFigures, people, playerSpec, tanned } from './character/in-game.js';
 import { person, randomPerson } from './character/spec.js';
 import { OUTFITS } from './character/wardrobe.js';
 
@@ -20,6 +20,12 @@ const WEAR = {
   arbeit: OUTFITS.arbeit, rettung: OUTFITS.rettung, feuerwehr: OUTFITS.feuerwehr
 };
 const DAILY = ['alltag', 'hemd', 'herbst', 'pullover', 'hoodie', 'geschaeft', 'herbst'];
+/** Who row `i` is (js/driver-glass.js), at the wheel and when they are out of the car (js/gta-takeover.js); `wear`: the player's outfit at work */
+export function driverSpec(i, wear = null) {
+  if (!i) { const p = playerSpec(chosenFigure()); return wear ? { ...p, outfit: OUTFITS[wear] } : p; }
+  const p = randomPerson(410 + i * 7, { children: 0 }), trade = TRADES[i - 1], outfit = trade ? WEAR[trade] : OUTFITS[DAILY[(i - 1 - TRADES.length) % DAILY.length]];
+  return { ...p, skin: tanned(p.skin), outfit: { ...outfit, hat: 'none' } };
+}
 
 /** Takes the pictures: { update(wear) }, `wear`: the outfit the player is at work in (js/character/wardrobe.js), if any */
 export function createDrivers({ renderer }) {
@@ -38,13 +44,8 @@ export function createDrivers({ renderer }) {
   const wheel = { at: [0, -0.4, 0.47], rake: 0.5, radius: 0.19, ratio: 0 }, black = new THREE.MeshStandardNodeMaterial({ color: 0x15161a, roughness: 0.7 });
   const rim = new THREE.TorusGeometry(wheel.radius, 0.0165, 6, 28).rotateX(-wheel.rake).translate(...wheel.at), holds = wheelHolds(wheel);
 
-  const who = (i, wear) => {
-    if (!i) { const p = playerSpec(chosenFigure()); return wear ? { ...p, outfit: OUTFITS[wear] } : p; }
-    const p = randomPerson(410 + i * 7), trade = TRADES[i - 1];
-    return { ...p, outfit: trade ? WEAR[trade] : OUTFITS[DAILY[(i - 1 - TRADES.length) % DAILY.length]] };
-  };
   function take(i, wear) {
-    const spec = who(i, wear), figure = new CharacterFigure(people(), person({ ...spec, outfit: { ...spec.outfit, hat: 'none' } }), { level: 1, lean: SMALL, poseBuffer });
+    const spec = driverSpec(i, wear), figure = new CharacterFigure(people(), person({ ...spec, outfit: { ...spec.outfit, hat: 'none' } }), { level: 1, lean: SMALL, poseBuffer });
     seated(figure).sit([0, 0, 0], -1.1, holds);
     const all = new THREE.Group();
     for (let c = 0; c < COLUMNS; c++) {

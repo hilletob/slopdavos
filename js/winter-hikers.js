@@ -3,6 +3,7 @@ import { Fn, float, int, vec2, vec3, color, attribute, instanceIndex, varying, s
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PERSON_BONES as BONE, buildPersonGeometry, createPersonMaterial, PersonRig, poseBuffer } from './pedestrians.js';
 import { ownCrowd, peopleCrowd } from './character/street.js';
+import { Hike } from './character/hike.js';
 import { surfaceHeight, groundHeight } from './terrain.js';
 import { winter } from './season.js';
 import { winterTrails, TRAIL_LIFT } from './winter-hikes.js';
@@ -426,7 +427,7 @@ export function buildWinterHikers(scene) {
     q.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
     return out.copy(handBind[i][rig.female]).applyQuaternion(q).multiplyScalar(a[o + 7]).add(v3.set(a[o + 4], a[o + 5], a[o + 6]));
   }
-  const hand = new THREE.Vector3(), grip = new THREE.Vector3(), tip = new THREE.Vector3(), pel = new THREE.Vector3();
+  const hand = new THREE.Vector3(), grip = new THREE.Vector3(), tip = new THREE.Vector3();
 
   function placeStick(mesh, index, from, to, colour, thin) {
     dir3.subVectors(to, from);
@@ -541,20 +542,13 @@ export function buildWinterHikers(scene) {
         rig.update(dt, p.x, p.z, Math.atan2(p.hx, p.hz) - w.over, rigGround, g, 0, inView);
         active++;
         if (!inView) continue;
-        people.add(rig, distance);
-        // Trekking poles: from the fist down to the snow beside the feet, the tip trailing the hand's swing
+        // Trekking poles, set down with the steps (js/character/hike.js)
         if (w.poles && distance < POLE_DRAW) {
-          const fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw);
-          pel.set(rig.x, 0, rig.z);
-          for (let i = 0; i < 2; i++) {
-            handOf(rig, i, hand);
-            const fwd = (hand.x - pel.x) * fx + (hand.z - pel.z) * fz;
-            const side = i ? -1 : 1;
-            tip.set(hand.x + fx * (fwd * 0.9 - 0.12) + fz * side * 0.08, 0, hand.z + fz * (fwd * 0.9 - 0.12) - fx * side * 0.08);
-            tip.y = groundAt(tip.x, tip.z, g.onRoad) - 0.04;
-            if (placeStick(poleMesh, poles, grip.copy(hand).addScaledVector(UP, 0.06), tip, w.poleColor, 1)) poles++;
-          }
+          w.walk ??= { rig, reach: (i, target, pole) => rig.reachArm(i, target, pole) };
+          (w.hike ??= new Hike()).step(w.walk, (x, z) => groundAt(x, z, g.onRoad) - 0.03, dt);
+          for (const { hand, dir, long } of w.hike.poles) if (placeStick(poleMesh, poles, grip.copy(hand).addScaledVector(dir, -0.05), tip.copy(hand).addScaledVector(dir, long), w.poleColor, 1)) poles++;
         }
+        people.add(rig, distance);
       }
       // The dog: trotting a lead's length ahead of its person, a little to the outside
       if (g.dog && dogs < MAX_DOGS) {

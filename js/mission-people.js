@@ -10,6 +10,8 @@ import { dressCast, newFigures, people, peopleReady, handsOf } from './character
 import { STANDS, softBinding } from './character/footwear.js';
 import { bodies, crowdBody, crowdMaterial, frozenBody, packedWay, whenPeople } from './character/baked.js';
 import { life, moodOf, speakerOf } from './character/life.js';
+import { Life } from './character/moves.js';
+import { Supple } from './character/supple.js';
 import { QUALITY } from './quality.js';
 
 // js/mission-people.js
@@ -891,15 +893,16 @@ export function firstSteps(rig, v, dt) {
 const NOTHING = { attributes: Object.fromEntries([['position', 3], ['normal', 3], ['uv', 2], ['skin', 4]].map(([k, n]) => [k, new THREE.BufferAttribute(new Float32Array(0), n)])), index: null };
 
 // (m from the camera to where a face lives; what goes on in the mouth of somebody who is just talking)
-const FACE_FAR = 16;
+const FACE_FAR = 16, STILL = [{}, {}];
 const SMALL_TALK = ['Heute ist es wieder schön oben.', 'Ja, und morgen soll es schneien.', 'Hast du das gesehen?', 'Also ich nehme noch einen Kaffee.', 'Wir müssen dann langsam los.'];
 
 /** One of the cast. With the people of js/character/ (js/character/in-game.js) `body` is their figure and `gear` what they carry */
 class Figure extends Poser {
-  constructor(cast, slot, { model, outfit = 'own', seed = 0.3, tall = 1, female = false, me = false }) {
+  constructor(cast, slot, { model, outfit = 'own', seed = 0.3, tall = 1, female = false, me = false, spec = null }) {
     super({ seed, scale: tall * (female ? 0.975 : 1), female });
     this.cast = cast; this.slot = slot; this.id = model; this.outfit = OUTFITS[outfit]; this.tall = tall;
     this.wears = outfit; this.seed = seed; this.me = me; this.of = female; // (me: the player)
+    this.spec = spec; // (js/character/spec.js person(): somebody in particular, in their own clothes)
     this.feeling = null; // (a mood of js/character/face.js by the mission, over what js/character/life.js makes of the pose)
     this.body = this.gear = null; this.hands = null; // (hands: FullPose.expand()'s extra, js/character/skeleton.js)
     this.x = this.z = this.yaw = 0; this.speed = 0;
@@ -943,7 +946,7 @@ class Figure extends Poser {
     const { cast, outfit: o } = this;
     if (!this.mesh) this.hang(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()));
     if (this.gear) { this.gear.removeFromParent(); this.gear.geometry.dispose(); this.gear.material.dispose(); this.gear = null; }
-    const { figure, rest, head } = dressCast({ model: this.id, name: this.wears, outfit: o, seed: this.seed, tall: this.tall, female: this.of, me: this.me, print: cast.print(o.print), mesh: this.mesh, was: this.body });
+    const { figure, rest, head } = dressCast({ model: this.id, name: this.wears, outfit: o, seed: this.seed, tall: this.tall, female: this.of, me: this.me, spec: this.spec, print: cast.print(o.print), mesh: this.mesh, was: this.body });
     this.body = figure; this.mesh.userData.who = this; // (for the tests)
     this.rig.setBuild({ scale: figure.scale, female: figure.female });
     if (rest.length) {
@@ -954,6 +957,15 @@ class Figure extends Poser {
       this.mesh.geometry.addEventListener('dispose', () => { geometry.dispose(); material.dispose(); }); // (whoever puts the figure away)
     }
     this.warm = Math.max(this.warm, 3);
+  }
+
+  /** Somebody else, in their own clothes: the mesh and its material stay */
+  become(spec) {
+    this.spec = spec;
+    if (!this.body) return;
+    this.body.dress(spec);
+    this.rig.setBuild({ scale: this.body.scale, female: this.body.female });
+    if (this.clips) this.rig.setClips(this.clips.idle(!!this.rig.female));
   }
 
   hang(mesh) {
@@ -978,7 +990,11 @@ class Figure extends Poser {
         const to = this.me ? line?.speaker?.body?.eyes() : life.me;
         body.watch(to && Math.hypot(to[0] - a[4], to[2] - a[6]) < 7 ? to : null);
       }
-      body.pose(this.rig, this.hands || ((this.rig.extra || this.rig.held) && handsOf(this.rig)) || (this.show.y || this.grips ? FISTS : null), off < FACE_FAR ? dt : -1);
+      (this.supple ??= new Supple(this.seed)).step(this.rig, dt);
+      const holds = this.poled || this.hands || ((this.rig.extra || this.rig.held) && handsOf(this.rig)) || (this.show.y || this.grips ? FISTS : null);
+      this.poled = null;
+      // (what they hold is tied to the forearm: only empty hands swing loose)
+      body.pose(this.rig, off < FACE_FAR ? (this.alive ??= new Life(this.seed)).step(body.full, this.rig, dt, holds && { hand: STILL, ...holds }) : holds, off < FACE_FAR ? dt : -1);
       if (this.me) life.me = body.eyes();
     } else { body.bones.value.array.fill(0); body.bones.value.needsUpdate = true; }
   }

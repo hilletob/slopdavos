@@ -31,6 +31,14 @@ export const taken = uniform(0);
 const given = uniform(0).onObjectUpdate(({ object }) => object?.userData.driver || 0);
 /** One of the passers-by, for good the same for a paint */
 export const byPaint = (paint) => float(1 + TRADES.length).add(floor(fract(paint.r.mul(11.3).add(paint.g.mul(5.7)).add(paint.b.mul(23.9)).add(0.13)).mul(PASSERS)));
+/** The row of who drives a vehicle of the traffic (js/traffic.js: { bodyType, isPolice, paint }) or a `bus`, as its material takes it */
+export function rowOf({ bodyType, isPolice = false, paint = [0, 0, 0] }, bus = false) {
+  if (bus) return ROW.chauffeur;
+  if (bodyType === 'truck') return ROW.arbeit;
+  if (isPolice) return ROW.polizei;
+  const [r, g, b] = bodyType === 't3' ? paint.map((c) => c + 0.11) : paint, x = r * 11.3 + g * 5.7 + b * 23.9 + 0.13;
+  return 1 + TRADES.length + Math.min(PASSERS - 1, Math.floor((x - Math.floor(x)) * PASSERS));
+}
 
 /**
  * The driver behind the glass at a fragment: vec4, colour already times its share, that share. `at`: the fragment in the

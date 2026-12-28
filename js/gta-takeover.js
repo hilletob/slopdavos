@@ -27,7 +27,8 @@ import { LORRY, LORRY_WHEEL, lorryLamps } from './lorry-shape.js';
 import { BIKE_KINDS } from './bicycles.js';
 import { msg } from './messages.js';
 import { carCockpit, pv5Cockpit, busCockpit, PLOUGH_COCKPIT, QUAD_COCKPIT, seatOf, roofSeat } from './cockpit-specs.js';
-import { PLAYER, drivenBy } from './driver-glass.js';
+import { PLAYER, drivenBy, rowOf } from './driver-glass.js';
+import { driverSpec } from './drivers.js';
 
 // js/gta-takeover.js
 // The GTA mode (js/gta.js): taking over the vehicles on the road (the rules: js/hijack.js). The player's car (the
@@ -453,10 +454,11 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     hail = null;
     if (a.source !== 'garage') tally('taken');
     if (a.source === 'bike') {
-      const v = a.ref, yaw = (v.yaw || 0) + (v.yawOffset || 0);
+      const v = a.ref, yaw = (v.yaw || 0) + (v.yawOffset || 0), who = traffic?.riderSpec?.(v);
       releaseVehicle(v); // (back to the pool: it rides on elsewhere, out of sight)
-      place('cyclist', v.x, v.z, yaw, () => cm.setBikeKind?.(BIKE_KINDS[v.kind], v.paintHex));
-      flee(v.x, v.z, yaw, 0.5, false);
+      const { x, z } = v;
+      place('cyclist', x, z, yaw, () => cm.setBikeKind?.(BIKE_KINDS[v.kind], v.paintHex));
+      flee(who, x, z, yaw, 0.5, false);
       return;
     }
     if (body) leaveBody(); // (not expected: taking happens on foot)
@@ -468,7 +470,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       holdVehicle(v);
       place('car', x, z, yaw, () => setPlayerCarBody({ kind: 'traffic', v, bodyType: v.bodyType, paint: [...v.paint], police: !!v.isPolice }));
       car.speed = speed * 0.5;
-      if (!wasParked) flee(x, z, yaw, (car.dims?.halfW ?? 0.9) + 0.5, true);
+      if (!wasParked) flee(driverSpec(rowOf(v)), x, z, yaw, (car.dims?.halfW ?? 0.9) + 0.5, true, v.bodyType === 'truck' ? 3 : 0.9); // (by the cab's door)
     } else if (a.source === 'lot') {
       const c = a.ref, v = pickPoolCar(traffic.cars, c.kind, c.x, c.z);
       if (!v) return;
@@ -487,7 +489,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       holdVehicle(v);
       place('car', x, z, yaw, () => setPlayerCarBody({ kind: 'quad', quad: { v, paint: v.paintHex } }));
       car.speed = speed * 0.5;
-      if (!wasParked) flee(x, z, yaw, (car.dims?.halfW ?? 0.6) + 0.5, true, 0);
+      if (!wasParked) flee(traffic?.riderSpec?.(v), x, z, yaw, (car.dims?.halfW ?? 0.6) + 0.5, true, 0);
     } else if (a.source === 'plough') {
       const q = a.ref;
       place('car', q.x, q.z, q.heading, () => setPlayerCarBody({ kind: 'plough', plough: q }));
@@ -504,7 +506,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
       place('car', b.cx, b.cz, b.yaw, () => setPlayerCarBody({ kind: 'bus', bus: b }));
       const spot = clearSpotBeside(b.cx, b.cz, b.yaw, (x, z) => cm.isSpotClear('car', x, z, b.yaw));
       if (spot && (spot.x !== b.cx || spot.z !== b.cz)) cm.placeEntity('car', spot.x, spot.z, b.yaw);
-      if (!wasParked) flee(b.cx, b.cz, b.yaw, BUS.halfW + 0.6, true, (car.dims.halfL - 1.4));
+      if (!wasParked) flee(driverSpec(rowOf(b, true)), b.cx, b.cz, b.yaw, BUS.halfW + 0.6, true, (car.dims.halfL - 1.4));
     }
   }
 
@@ -529,12 +531,13 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
 
   // --- The driver walking off ---------------------------------------------------------------------------------------------
   const walkerGround = (_owner, x, z) => cm.getGroundHeight(x, z, 'person'), _fist = new THREE.Vector3(), _elbow = new THREE.Vector3();
-  let walker = null, driverOut = null; // (driverOut: js/stop-people.js flee, a real figure for the driver; else the simple one)
-  function flee(x, z, yaw, out, horn, along = 0.9) {
+  let walker = null;
+  /** `who`: whoever was seen in it or on it, out at the left; `along`: how far the seat is ahead of (x, z) */
+  function flee(who, x, z, yaw, out, horn, along = 0.9) {
     if (!walker) {
       const cast = Object.assign(new Cast({ group: scene, cleanups: [] }, 1), { passersBy: true });
-      walker = { cast, f: cast.add({ model: 'm02', seed: 0.58 }), t: 0 };
-    }
+      walker = { cast, f: cast.add({ model: 'm02', seed: 0.58, spec: who }), t: 0 };
+    } else if (who) walker.f.become(who);
     const lx = Math.cos(yaw), lz = -Math.sin(yaw); // the left: the driver's door
     walker.x = x + lx * out + Math.sin(yaw) * along;
     walker.z = z + lz * out + Math.cos(yaw) * along;
@@ -542,9 +545,8 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     const dx = lx * 0.8 - Math.sin(yaw) * 0.6, dz = lz * 0.8 - Math.cos(yaw) * 0.6, l = Math.hypot(dx, dz);
     walker.dx = dx / l; walker.dz = dz / l;
     walker.t = 0;
-    walker.f.shown = !driverOut?.(walker.x, walker.z, walker.dx, walker.dz);
+    walker.f.shown = true;
     walker.f.place(walker.x, walker.z, Math.atan2(-walker.dx, -walker.dz), walkerGround);
-    if (!walker.f.shown) walker.cast.flush();
     if (horn && audio?.ready && audio.enabled) {
       try { audio.emit('horn', { id: walker, x, y: car.position.y, z, heading: yaw, seed: 9 }, { intensity: 0.85, priority: true }); } catch { /* (no sound) */ }
     }
@@ -689,8 +691,6 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
     /** Did a plough or a car of the player's go back to its place since the last call? (js/gta.js: the colliders anew) */
     standsMoved() { const m = moved; moved = false; return m; },
     ploughs, garage, standIn, dropStandIn, lyingAt,
-    /** Who plays the driver walking off (js/side-income-world.js) */
-    set driverOut(fn) { driverOut = fn; },
     /** Where the pedestrian gets out of the worn body: its footprint and door (js/vehicle-depots.js exitSpots) */
     footprint() {
       if (!body || !car.dims) return null;

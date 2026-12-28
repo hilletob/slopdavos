@@ -2527,6 +2527,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     update,
     setClosures,
     setFleet,
+    /** Who rides a bike or a quad (js/character/spec.js person()); null: not seen yet */
+    riderSpec: (v) => (v?.rider ? riderCrowd.specOf(v.rider) : null),
     setCollisionListener,
     setBlowListener,
     setImpactListener(listener) { impactListener = listener; },

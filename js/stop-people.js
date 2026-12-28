@@ -97,7 +97,7 @@ export const TRAVELLERS = [
     summer: { outfit: { hem: 0.96, puff: 0, top: 0x445566, gear: () => pack(0x2f6f5a) }, tops: [null, null, 0x3a6b8a], legs: [null], carries: { pack: 0.7 } },
     winter: { outfit: { hem: 0.86, puff: 0.024, top: 0x1f8f8a, top2: 0xe9ecee, split: 1.2, legs: 0x23303f, hands: 0x17181b, shoes: 0x202329, gear: (h) => [neckRing(h, 0x1f8f8a), ...beanie(h, 0xe9ecee, 0x1f8f8a, 0xe9ecee), ...skiBoots(0xe6e8ea, 0x1f8f8a), ...uprightSkis(0xc8322a, 0xf2f3f1), ...pack(0x23303f)] }, tops: [0x1f8f8a, 0xc8322a, 0x2f55a0], legs: [0x23303f, 0x17181b], carries: { skis: 0.85, pack: 0.3 } } }
 ];
-const DRIVERS = [0, 1, 4]; // (who can have been at the wheel: not the girl, not the old lady)
+const GUESTS = [0, 1, 4]; // (who takes a taxi alone: not the girl, not the old lady)
 for (const [i, t] of TRAVELLERS.entries()) for (const season of ['summer', 'winter']) OUTFITS[`stop${i}${season}`] = t[season].outfit;
 
 // --- Where they stand --------------------------------------------------------------------------------------------------------
@@ -162,9 +162,9 @@ const _t = new THREE.Vector3(), _e = new THREE.Vector3(), _hand = new THREE.Vect
  * waitAt(front, name) the people of a stop, board(), pass(), hail(spot), enter(car), leave(car), clear(), update(dt, v).
  */
 export function createStopPeople({ group, groundAt, fit, guests = null, winter = () => false }) {
-  const all = []; // { f, i, state: 'free' | 'wait' | 'board' | 'stay' | 'hail' | 'car' | 'flee', ... }
+  const all = []; // { f, i, state: 'free' | 'wait' | 'board' | 'stay' | 'hail' | 'car', ... }
   const crowd = MOBILE && !!guests; // (no crowd to be had: nobody, rather than another set of meshes on a phone)
-  const first = DRIVERS[Math.floor(Math.random() * DRIVERS.length)] % PEOPLE; // (who is made first: the taxi's guest is not always the same)
+  const first = GUESTS[Math.floor(Math.random() * GUESTS.length)] % PEOPLE; // (who is made first: the taxi's guest is not always the same)
   let cast = null, making = 0, stop = null, wanted = 0, waiting = null, rider = null, t = 0, clips = null;
   const v = { x: 0, z: 0, y: 0, yaw: 0, half: FRONT, speed: 0, bus: false, halfW: 1.3 };
 
@@ -308,18 +308,6 @@ export function createStopPeople({ group, groundAt, fit, guests = null, winter =
       if (b) { p.x = b.x; p.z = b.z; }
       p.home = car.yaw + Math.PI / 2 - 0.4;
     },
-    /** The driver whose vehicle is taken, out at (x, z): a moment shouting after it with the fist up, then off along (dx, dz);
-     *  false: nobody to play them (js/gta-takeover.js) */
-    flee(x, z, dx, dz) {
-      if (MOBILE && !crowd) return false;
-      const p = all.find((q) => q.state === 'flee') || all.find((q) => q.state === 'free' && (crowd || DRIVERS.includes(q.i))) || (all.length < PEOPLE ? make() : all.find((q) => q.state === 'free'));
-      if (!p) return false;
-      outfit(p, `driver${Math.round(x)},${Math.round(z)}`);
-      if (p.holds || !crowd) { p.holds = null; p.f.wear({ skis: false, poles: false, pack: false }); }
-      put(p, x, z, Math.atan2(-dx, -dz), 'flee');
-      p.dx = dx; p.dz = dz; p.from = { x: x - dx * 2, y: groundAt(x, z) + 1.2, z: z - dz * 2 }; // (where the vehicle stood)
-      return true;
-    },
     /** The taxi is cancelled, a mission starts: nobody is there */
     clear() { for (const p of all) free(p); stop = waiting = rider = null; wanted = 0; },
     /** Whoever waves gives up */
@@ -380,14 +368,6 @@ export function createStopPeople({ group, groundAt, fit, guests = null, winter =
       // (the rear door on their side)
       const side = p.side * (car.halfW + 0.35), left = f.walk(dt, v.x + c * side - s * 0.75, v.z - s * side - c * 0.75, 2.6, v.yaw - p.side * Math.PI / 2, ground);
       if (left < 0.25) { free(p); return; }
-    } else if (p.state === 'flee') {
-      p.wait += dt;
-      if (p.wait < 1.3) { f.step(dt, f.x, f.z, p.home, ground); look = p.from; wave = true; } else {
-        const v0 = Math.min(1, (p.wait - 1.3) * 2) * 2.1 * dt;
-        f.step(dt, f.x + p.dx * v0, f.z + p.dz * v0, turnTowards(f.yaw, Math.atan2(p.dx, p.dz), dt * 6), ground);
-        if (p.wait % 3 > 2.2) look = p.from; // (a look back now and then)
-        if (p.wait > 9) { p.state = 'stay'; p.x = f.x; p.z = f.z; p.home = f.yaw; }
-      }
     } else {
       // standing: at ease, in talk, or with an eye on the bus
       const comes = o && p.state === 'wait' && busD < STOPS.turn && Math.abs(v.speed) > 0.3;
