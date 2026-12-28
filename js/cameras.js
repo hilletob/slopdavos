@@ -366,7 +366,8 @@ class CameraSystem {
         if (eased < 1) desiredPos.y = Math.max(cameraGround(desiredPos.x, desiredPos.z, entity.position.y) + 0.65, desiredPos.y);
 
         const cam = cameraSpec(entity.type);
-        const lookUpBias = cam.lookUpBias ?? CAMERA_DEFAULTS.lookUpBias;
+        // (a phone held upright, on foot: the view a little down, or the feet are under the screen's edge and half of it is sky)
+        const lookUpBias = entity.type === 'person' && this.camera.aspect < 0.8 ? 0 : cam.lookUpBias ?? CAMERA_DEFAULTS.lookUpBias;
         const lookAhead = cam.lookAhead ?? CAMERA_DEFAULTS.lookAhead;
         // (a touch screen on foot, walking by the camera's view, js/controllers.js _cameraSteered: the camera looks on
         // along its own view instead of ahead of the figure, so the picture stands still while the figure turns in it

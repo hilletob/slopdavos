@@ -19,7 +19,7 @@ export class BufferGeometry {
 }`);
 register(`data:text/javascript,${encodeURIComponent(`export async function resolve(s, c, next) { return s === 'three/webgpu' ? { url: 'data:text/javascript,${three}', shortCircuit: true } : next(s, c); }`)}`);
 const THREE = await import('three/webgpu');
-const { indexGeometry, flatGeometry, compactStaticGeometry, releaseRenderState, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats } = await import('../js/gpu-memory.js');
+const { indexGeometry, flatGeometry, compactStaticGeometry, releaseRenderState, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats, dropFarGeometry } = await import('../js/gpu-memory.js');
 
 // A draped strip as drapeOverlay leaves it: non-indexed triangles, every inner corner repeated (n quads, 6 corners each)
 function strip(n) {
@@ -296,4 +296,27 @@ test('dropShaderModules makes a program\'s module for the pipeline that asks and
   const after = shaderModuleStats();
   assert.equal(after.programs - before.programs, 1);
   assert.equal(after.made - before.made, 2);
+});
+
+test('dropFarGeometry takes off the GPU what is far and unseen, never what is near, shared with something near or no longer in JavaScript', () => {
+  let now = 0; const gpu = new Set(), at = (x) => ({ elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1] });
+  const attributes = { has: (a) => gpu.has(a), delete: (a) => gpu.delete(a) };
+  const renderer = { _attributes: attributes, renderObject(o) { for (const a of Object.values(o.geometry.attributes)) gpu.add(a); } };
+  const sweep = dropFarGeometry(renderer, { after: 20, beyond: 400, clock: () => now });
+  const mesh = (x, position = new THREE.BufferAttribute(new Float32Array(9), 3)) => { const geometry = new THREE.BufferGeometry().setAttribute('position', position); geometry.boundingSphere = { center: { x: 0, y: 0, z: 0 }, radius: 50 }; return { geometry, matrixWorld: at(x), position }; };
+  const near = mesh(100), far = mesh(2000), behind = mesh(300), twin = mesh(2000, near.position), gone = mesh(2000), never = mesh(2000);
+  const all = [near, far, behind, twin, gone, never], scene = { traverse: (f) => all.forEach(f) }, camera = { position: { x: 0, y: 0, z: 0 } }, draw = (o) => renderer.renderObject(o, scene, camera, o.geometry);
+  for (const o of all.slice(0, 5)) draw(o);
+  gone.position.array = new Float32Array(0);
+  assert.equal(sweep(scene, camera), 0, 'all of it just drawn');
+  now = 30; draw(near);
+  assert.equal(sweep(scene, camera), 36, 'the far one alone');
+  assert.deepEqual([near, far, behind, twin, gone].map((o) => gpu.has(o.position)), [true, false, true, true, true]);
+  draw(far); assert.ok(gpu.has(far.position), 'uploaded again when seen again');
+  // a drawn picture goes with the last of the meshes that show it, and is asked for again
+  const held = new Set(), picture = { image: { width: 10, height: 10 }, dispose() { held.delete(this); } }; held.add(picture); renderer._textures = held;
+  far.material = near.material = { userData: { drawn: picture } };
+  now = 60; draw(near); sweep(scene, camera); assert.ok(held.has(picture), 'one of them is near');
+  near.material = null; draw(far); now = 90; draw(near); assert.equal(sweep(scene, camera), 36 + 400); assert.ok(!held.has(picture) && picture.needsUpdate);
+  assert.equal(sweep(scene, camera), 0);
 });

@@ -5,6 +5,8 @@ import { SKI_PISTES } from '../js/ski-pistes-data.js';
 import { deepSnowAt } from '../js/missions-data-snow.js';
 import { inFlatRing } from '../js/ring.js';
 import { LOIPEN } from '../js/loipe-paths.js';
+import { skiHeight } from '../js/drawn-ground.js';
+import { groundHeight, surfaceHeight } from '../js/terrain.js';
 
 test('the height of the prepared snow: on the runs, on the practice slopes, on the Loipen, and gone at their edge', () => {
   const run = SKI_PISTES.runs.find((r) => r.id && r.groomed && r.pts.length > 20), i = 10, [ax, az, bx, bz] = run.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az);
@@ -46,4 +48,14 @@ test('the runs\' snow as it is drawn lies as high over the ground as the skis st
     g.dispose(); flat.dispose();
   }
   assert.ok(n > 100000 && off / n < 0.01, `${off} of ${n} pieces off the ground`);
+});
+
+test('skis stand on a summit\'s path where its bench comes up through the run, and on the run\'s snow beside it', () => {
+  // (the way out of the Jakobshorn's station, where the SOS patrol starts: skiers were in it up to the hips)
+  for (const [x, z] of [[1557.12, 2568.46], [1550, 2568]]) {
+    const g = groundHeight(x, z), path = surfaceHeight(x, z, g);
+    assert.ok(path > g + 0.4 && skiHeight(x, z) > path && skiHeight(x, z) < path + 0.15, `on the path at ${x}`);
+  }
+  const run = SKI_PISTES.runs.find((r) => r.groomed && r.pts.length > 20), x = (run.pts[10] + run.pts[12]) / 2, z = (run.pts[11] + run.pts[13]) / 2, g = groundHeight(x, z);
+  if (surfaceHeight(x, z, g) <= g + 0.02) assert.ok(Math.abs(skiHeight(x, z) - g - PISTE_LIFT) < 1e-9, 'on the run');
 });

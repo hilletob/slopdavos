@@ -822,11 +822,11 @@ const golf = {
     if (G.mode === 'address' || G.mode === 'cart' || G.mode === 'down') {
       const fx = Math.sin(r.aim), fz = Math.cos(r.aim);
       // (high enough over the ball that the arc bends away into the distance instead of standing up like a pole)
-      const back = club.putt ? 2.6 : 5.6, up = club.putt ? 1.2 : 2.5, ahead = club.putt ? Math.min(6, distanceToPin(r)) + 1 : 30;
+      // (a phone: farther back and tipped down, so that whoever swings stands over the clubs' desk, not behind it)
+      const upright = !club.putt && cam0 && (cam0.aspect < 0.8 || globalThis.innerHeight < 480), back = upright ? 8.6 : club.putt ? 2.6 : 5.6, up = upright ? 2.7 : club.putt ? 1.2 : 2.5, ahead = club.putt ? Math.min(6, distanceToPin(r)) + 1 : 30;
       ex = b.x - fx * back; ez = b.z - fz * back; ey = Math.max(turfY(ex, ez), b.y) + up;
       lx = b.x + fx * ahead; lz = b.z + fz * ahead; ly = club.putt ? turfY(lx, lz) : Math.max(b.y, turfY(lx, lz)) + 0.6;
-      // (a phone upright: the view tipped down a little, the horizon, the flag and the ring higher, clear of the HUD)
-      if (!club.putt && cam0 && cam0.aspect < 0.8) ly -= 3.2;
+      if (upright) ly = ey - (back + ahead) * Math.tan(Math.atan(up / back) - Math.atan((0.29 - 0.21 * clamp((Math.min(cam0.aspect, 1.462 - cam0.aspect) - 0.462) * 8, 0, 1)) * Math.tan(cam0.fov * Math.PI / 360)));
       rate = G.mode === 'cart' ? 2.2 : 5;
     } else if (G.mode === 'holed' && h) {
       const fx = Math.sin(G.shotHeading ?? r.aim), fz = Math.cos(G.shotHeading ?? r.aim);

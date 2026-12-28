@@ -319,7 +319,7 @@ import { dressTexts, movementActions, vehicleActions } from './game-actions.js';
 import { GRAPHICS, LIVE, QUALITY, likelyLevel, setBackend, setLevel, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
 import { FIXED, MODES, createGovernor, readSaved, save as saveGraphics } from './quality-governor.js';
 import { releaseMapLayers } from './map-layer-cache.js';
-import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats } from './gpu-memory.js';
+import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats, dropFarGeometry, farGeometryStats } from './gpu-memory.js';
 import { isWinter, onSeasonChange, setSeason, setWinterBlend } from './season.js';
 import { gameClock } from './game-clock.js';
 import { dayLine, eventAt, eventName } from './calendar.js';
@@ -457,6 +457,8 @@ async function initApp() {
   keepPipelinesOfReleasedObjects(renderer);
   // (the mobile profile, js/quality.js flatDraws: nothing drawn with an index buffer, js/gpu-memory.js)
   if (QUALITY.flatDraws) flattenDraws(renderer);
+  // (not with recorded draws, js/static-draws.js: what is replayed never passes renderObject and would count as unseen)
+  const sweepFar = QUALITY.dropFar && !QUALITY.staticDraws && renderer.backend.isWebGPUBackend ? dropFarGeometry(renderer, QUALITY.dropFar) : null;
   if (QUALITY.dropShaderModules) dropShaderModules(renderer);
   markInit('renderer');
   // (the mobile profile: every shader module numbered in the breadcrumbs, with its object, length and hash, and the
@@ -2122,6 +2124,7 @@ async function initApp() {
           cockpits, drivers,
           releasedGeometry() { return { ...releasedGeometryStats(), MB: Math.round(releasedMB) }; },
           flatDraws() { return flatDrawStats(); },
+          farGeometry() { return farGeometryStats(); },
           shaderModules() { return shaderModuleStats(); },
           drawBudget: drawBudget?.info, staticDraws, relief,
         };
@@ -2132,6 +2135,7 @@ async function initApp() {
         // (js/gpu-memory.js; what has not been drawn yet keeps its arrays until it is)
         releaseStatic();
         setInterval(releaseStatic, 5000);
+        if (sweepFar) setInterval(() => sweepFar(scene, cameraSystem.camera), 5000);
         setTimeout(buildDeferred, 2000);
         loading.progress(1);
         memHud?.startMemHud({ renderer, scene, state: () => ({ season: gameClock.season, winterScenery: winterSceneryPending() ? 'not built' : 'built' }) });

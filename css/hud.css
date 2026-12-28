@@ -26,6 +26,8 @@
 }
 /* (a phone: the strip shares its line with the toolbar, what follows has the whole width) */
 .is-compact #hud-top { top: max(var(--edge), env(safe-area-inset-top)); right: max(var(--edge), env(safe-area-inset-right)); width: auto; }
+/* (the street's sign has no room beside what the dock shows) */
+body.touch-enabled.is-compact:has(#hud-dock > :not([hidden])) #hud-location { opacity: 0; }
 .is-compact #hud-dock { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + var(--touch-clear, 0px)); }
 /* (the stick in the other corner is as high as two rows of buttons: 154px and a little air) */
 body.touch-enabled:not(.mission-own-controls) #hud-dock { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + max(var(--touch-clear, 0px), 162px)); }

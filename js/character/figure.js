@@ -78,5 +78,7 @@ export class CharacterFigure {
     v.array.set(this.data); v.clearUpdateRanges(); v.addUpdateRange(0, this.data.length); v.needsUpdate = true;
   }
 
-  dispose() { this.glaze(null); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+  dispose() { this.glaze(null); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.release(); }
+  /** Its bones off the GPU (three.js keeps a storage buffer until told so); whoever puts the mesh away itself calls it */
+  release() { this.bones.value.dispose(); }
 }

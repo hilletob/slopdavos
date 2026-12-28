@@ -54,7 +54,8 @@ export function poseBuffer(count) {
       array: data,
       clearUpdateRanges() {},
       addUpdateRange() {},
-      set needsUpdate(on) { if (on) map.needsUpdate = true; }
+      set needsUpdate(on) { if (on) map.needsUpdate = true; },
+      dispose() { map.dispose(); } // (as a buffer attribute has it: whoever is done with the people lets their bones go)
     }
   };
 }

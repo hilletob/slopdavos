@@ -1071,7 +1071,7 @@ export class Cast {
     this.blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     this.blank.needsUpdate = true;
     this.gone = false;
-    run.cleanups.push(() => { this.gone = true; this.blank.dispose(); for (const t of this.prints.values()) t.dispose(); });
+    run.cleanups.push(() => { this.gone = true; this.blank.dispose(); for (const t of this.prints.values()) t.dispose(); this.pose.value.dispose(); for (const f of this.people) f.body?.release(); });
   }
 
   print(name) {

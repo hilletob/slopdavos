@@ -276,3 +276,15 @@ test('the chase camera is pulled in front of a building behind the player and ea
   for (let i = 0; i < 60; i++) h.camera.update(1 / 60, 8 + i / 60);
   assert.ok(cam.z < 94, `free along a side wall (z ${cam.z})`);
 });
+
+test('a phone held upright: the feet of whoever walks are on the screen, clear of its edge; a car is seen as ever', () => {
+  const at = (type, aspect) => {
+    const h = cameraHarness({ position: new Vector3(0, 0, 100), heading: 0, speed: 0, type, chaseDistance: 5.2, chaseHeight: 2, cameraTargetOffset: new Vector3(0, 1.55, 0) });
+    h.camera.camera.aspect = aspect;
+    for (let i = 0; i < 240; i++) h.camera.update(1 / 60, i / 60);
+    const c = h.camera.camera, down = (y, z) => Math.atan2(c.position.y - y, z - c.position.z);
+    return Math.tan(down(0, 100) - down(c.target.y, c.target.z)) / Math.tan(c.fov * Math.PI / 360); // (0: the middle, 1: the lower edge)
+  };
+  assert.ok(at('person', 390 / 844) < 0.8, `the feet at ${at('person', 390 / 844).toFixed(2)}`);
+  assert.equal(at('car', 390 / 844), at('car', 16 / 9));
+});

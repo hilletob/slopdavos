@@ -78,7 +78,7 @@ export const breeched = (o) => o.split !== undefined && o.top2 !== undefined && 
 function clothes(name, o, gear, own) {
   const has = (w) => gear.find((g) => g.what === w), P = PIECES[name] || {}, w = { ...own };
   const puff = o.puff ?? 0.012, ski = has('skiBoots'), soft = has('softBoots'), beanie = has('beanie'), helmet = has('helmet');
-  const swaps = new Set(['collar']);
+  const swaps = new Set(['collar', 'armband']);
   if (o.top !== undefined) {
     w.top = P.top || (o.sleeves === false ? 'tee' : puff >= 0.03 ? 'fieldJacket' : puff >= 0.018 ? 'skiJacket' : puff > 0.0125 ? 'softshell' : o.top2 !== undefined ? 'softshell' : 'sweater');
     w.topColours = [o.top, P.top === 'hockeyJersey' && o.band !== undefined ? o.band : o.split === undefined && o.top2 !== undefined ? o.top2 : darker(o.top, o.split === undefined ? 0.62 : 0.93), o.band ?? darker(o.top, 0.8)];
@@ -107,7 +107,7 @@ const within = (v, a, b) => smoothstep(a.sub(0.002), a.add(0.002), v).mul(smooth
 /** js/character/material.js `paint`: (the slot's colour, the slot) → the colour here; as js/mission-people.js outfitMaterial draws them */
 function marks(o, print) {
   const colour = (hex) => uniform(new THREE.Color(hex ?? 0xffffff)), top2 = colour(o.top2 ?? o.top), legs = colour(o.legs), band = colour(o.band), v4 = (...a) => uniform(new THREE.Vector4(...a));
-  const cut = v4(o.split ?? 0, o.braces ? 1 : 0, o.legBands ? 1 : 0, o.print ? 1 : 0), bands = v4(...(o.bands || [9, 9, 9, 9])), suit = v4(o.legs !== undefined ? 1 : 0, o.crosses ? 1 : 0, 0, 0), front = v4(...(o.chest || CHEST));
+  const cut = v4(o.split ?? 0, o.braces ? 1 : 0, o.legBands ? 1 : 0, o.print ? 1 : 0), bands = v4(...(o.bands || [9, 9, 9, 9])), suit = v4(o.legs !== undefined ? 1 : 0, o.crosses ? 1 : 0, 0, 0), front = v4(...(o.chest || CHEST)), cuff = colour(o.armband), cuffed = uniform(o.armband !== undefined ? 1 : 0);
   const paint = (rgb, slot) => Fn(() => {
     const p = attribute('rest', 'vec4').toVar(), x = abs(p.x), arm = step(0.5, p.w), body = arm.oneMinus();
     const isTop = step(1.5, slot).mul(step(slot, 4.5)), isLeg = step(4.5, slot).mul(step(slot, 7.5)), trim = mix(float(1), float(0.88), step(2.5, slot));
@@ -115,10 +115,11 @@ function marks(o, print) {
     const stripes = max(max(within(p.y, bands.x, bands.y), within(p.y, bands.z, bands.w)), within(x, float(0.075), float(0.115)).mul(step(bands.y, p.y)).mul(body).mul(cut.y));
     const shin = max(within(p.y, float(0.29), float(0.335)), within(p.y, float(0.4), float(0.445))).mul(cut.z);
     const coat = mix(mix(mix(top2.mul(trim), rgb, step(cut.x, p.y)), legs, below.mul(suit.x)), band, stripes);
+    const worn = within(p.y, float(1.185), float(1.255)).mul(arm).mul(step(p.x, 0)).mul(cuffed); // (an armband on the right one: part of the sleeve, whatever the arm)
     const onBack = step(p.z, -0.03).mul(body), back = vec2(float(0.5).sub(p.x.div(0.27)), p.y.sub(1.06).div(0.27)), chest = vec2(p.x.sub(front.x).div(front.z).add(0.5), p.y.sub(front.y).div(front.w));
     const at = mix(chest, back, onBack), inside = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).mul(body).mul(cut.w);
     const mark = texture(print, vec2(at.x.clamp(0.01, 0.99).mul(0.5).add(mix(float(0.5), float(0), onBack)), at.y)).toVar();
-    return mix(mix(rgb, mix(mix(coat, mark.rgb, mark.a.mul(inside)), vec3(0.9), crossOn(p, arm).mul(suit.y)), isTop), band, isLeg.mul(shin));
+    return mix(mix(rgb, mix(mix(coat, mark.rgb, mark.a.mul(inside)), vec3(0.9), crossOn(p, arm).mul(suit.y)).mul(worn.oneMinus()).add(cuff.mul(worn)), isTop), band, isLeg.mul(shin));
   })();
   return { paint, top2, legs };
 }
@@ -184,7 +185,7 @@ function tuckHair(geometry, h, most = 0.97) {
  * o: { model, name (the outfit's), outfit, seed, tall, female, me, print (a texture), mesh, castShadow }
  */
 export function dressCast({ model, name, outfit, seed, tall, female, me, print, mesh, was = null }) {
-  if (was) { was.glaze(null); mesh.material.dispose(); mesh.material = new THREE.MeshBasicMaterial(); } // (somebody dressed anew)
+  if (was) { was.glaze(null); was.release(); mesh.material.dispose(); mesh.material = new THREE.MeshBasicMaterial(); } // (somebody dressed anew)
   const who = somebody(model, seed, { me, female, tall, outfit });
   // (the gear's makers want the head it sits on: the same whatever is worn)
   const bare = buildPerson(lib, person({ ...who, outfit: { ...who.outfit, hat: 'none' } }), 1); const head = headOf(bare); bare.geometry.dispose();

@@ -331,6 +331,58 @@ export function flattenDraws(renderer) {
   };
 }
 
+const farStats = { attributes: 0, textures: 0, bytes: 0 };
+/** What dropFarGeometry() has let go so far: { attributes, textures, bytes } */
+export const farGeometryStats = () => ({ ...farStats });
+/** m from `eye` to the sphere `s` under the matrix `m` (its elements) */
+function gapTo(s, m, eye) {
+  const { x, y, z } = s.center, size = Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]));
+  return Math.hypot(m[0] * x + m[4] * y + m[8] * z + m[12] - eye.x, m[1] * x + m[5] * y + m[9] * z + m[13] - eye.y, m[2] * x + m[6] * y + m[10] * z + m[14] - eye.z) - s.radius * size;
+}
+/**
+ * three.js keeps the vertex data of everything once drawn on the GPU for good: a phone that had been round the valley held
+ * twice what the place it stood at needs (the Tour de Suisse's village alone 15 MB, the golf course, the Flow Trail ...), and iOS
+ * ends the page by that. Returns sweep(scene, camera, now): what has not been drawn for `after` s and lies more than `beyond` m
+ * from the camera gives its buffers back, as long as JavaScript still has the data; the next draw uploads them again. Near things
+ * stay, or every turn on the spot would upload half the street. A drawn picture goes along with them where its material names
+ * it in userData.drawn (a texture whose canvas stays: the Tour's signs alone 10 MB). To be called once the renderer is initialised.
+ */
+export function dropFarGeometry(renderer, { after = 20, beyond = 400, clock = () => performance.now() / 1000 } = {}) {
+  const drawn = new WeakMap(), draw = renderer.renderObject; // geometry -> when it was drawn last (s)
+  let time = clock();
+  renderer.renderObject = function (object, scene, camera, geometry, ...rest) {
+    if (drawn.get(object.geometry) !== time) drawn.set(object.geometry, time);
+    const out = draw.call(this, object, scene, camera, geometry, ...rest);
+    if (object.geometry !== geometry) drawn.set(object.geometry, time); // (its flat copy from now on: flattenDraws)
+    return out;
+  };
+  return (scene, camera) => {
+    time = clock();
+    const attributes = renderer._attributes, keep = new Set(), far = new Set(), pictures = new Set(); let bytes = 0;
+    if (!attributes) return 0;
+    const own = (g) => (g.index ? [...Object.values(g.attributes), g.index] : Object.values(g.attributes));
+    scene.traverse((o) => {
+      const g = o.geometry, at = g && drawn.get(g);
+      if (at === undefined) return;
+      const s = o.boundingSphere || g.boundingSphere; // (an instanced mesh's: all of its instances)
+      const near = !s || time - at < after || gapTo(s, o.matrixWorld.elements, camera.position) < beyond;
+      const picture = o.material?.userData?.drawn;
+      if (near) { for (const a of own(g)) keep.add(a); if (picture) keep.add(picture); } else { far.add(g); if (picture) pictures.add(picture); }
+    });
+    for (const g of far) for (const a of own(g)) {
+      if (!a.isBufferAttribute || !a.array?.length || keep.has(a) || !attributes.has(a)) continue;
+      attributes.delete(a); bytes += a.array.byteLength; farStats.attributes++;
+    }
+    for (const t of pictures) {
+      if (keep.has(t) || !renderer._textures?.has(t)) continue;
+      t.dispose(); t.needsUpdate = true; // (a new version: what draws it next asks for it again)
+      bytes += t.image.width * t.image.height * 4; farStats.textures++;
+    }
+    farStats.bytes += bytes;
+    return bytes;
+  };
+}
+
 /** `attribute` (float, 3 a vertex) as normalized signed bytes; the same object for an attribute already quantized */
 function quantizedNormal(attribute) {
   const src = attribute.array, dst = new Int8Array(src.length);

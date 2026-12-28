@@ -136,6 +136,7 @@ function drawnMaterial(canvas) {
   material.colorNode = t.rgb;
   material.emissiveNode = t.rgb.mul(fx.x.clamp(0, 1).mul(nightGlow()).mul(1.2).add(fx.x.sub(1).clamp(0, 8).mul(1.1)).add(float(0.02)));
   material.polygonOffset = true; material.polygonOffsetFactor = -1; material.polygonOffsetUnits = -1;
+  material.userData.drawn = map; // (off the GPU while the place is far away: js/gpu-memory.js dropFarGeometry)
   return { map, material };
 }
 

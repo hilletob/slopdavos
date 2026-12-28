@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
-import { layOnSnow, snowLift } from './snow-surface.js';
+import { layOnSnow } from './snow-surface.js';
+import { skiHeight } from './drawn-ground.js';
 import { boarderPose, createRiderFigure, placeRiderFigure, polesOf, skierPose, wayOn } from './winter-sports.js';
 import { MIDDLE, boarderAloft, ducked, flying, skierAloft, tucking } from './character/freeride.js';
 import { Poser, between } from './mission-people.js';
@@ -68,7 +69,7 @@ function riderFeature(kind) {
       s.track = buildTrack(run);
       // (in a snow park, js/snow-park-data.js: on its snow and over its rails)
       const park = s.park = run.def.park?.place || run.def.snowPark || null;
-      s.height = park ? (x, z) => parkGround(x, z) + parkSnow(x, z, park) : (x, z) => groundHeight(x, z) + snowLift(x, z);
+      s.height = park ? (x, z) => parkGround(x, z) + parkSnow(x, z, park) : skiHeight;
       if (run.def.course === 'slalom') buildSlalomCourse(run, run.def.createState());
       if (run.def.snowPark) s.balance = dockPanel(run, { rows: [BALANCE], hidden: true });
       if (run.def.snowPark) s.panel = missionPanel(run, { mult: false, stats: [{ id: 'best', label: msg('Best run', 'Bester Lauf') }] });

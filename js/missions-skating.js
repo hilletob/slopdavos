@@ -7,7 +7,7 @@ import { PersonRig } from './pedestrians.js';
 import { peopleCrowd } from './character/street.js';
 import { particles } from './missions-kit.js';
 import { FX_SHARE } from './missions-fx.js';
-import { Cast, OUTFITS, BONES as B, beanie, neckRing, part, rod } from './mission-people.js';
+import { Cast, OUTFITS, BONES as B, beanie, neckRing, part, rod, tagged } from './mission-people.js';
 import { live, num, walkerBack } from './missions-blaulicht.js';
 import { missionPanel, timingBar } from './hud-kit.js';
 import { msg } from './messages.js';
@@ -30,7 +30,8 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vect
 
 const suit = (top, top2, band) => ({
   top, top2, split: 1.16, hem: 0.88, puff: 0, legs: top2, hands: top, shoes: 0x15171b,
-  gear: (h) => [...beanie(h, top, top), neckRing(h, top2, { y0: 1.45, y1: 1.51 }), part(rod([-0.196, 1.25, -0.012], [-0.203, 1.185, -0.012], 0.056, 12), band, B.UPPER_ARM_R)]
+  gear: (h) => [...beanie(h, top, top), neckRing(h, top2, { y0: 1.45, y1: 1.51 }), ...tagged('armband', [part(rod([-0.196, 1.25, -0.012], [-0.203, 1.185, -0.012], 0.056, 12), band, B.UPPER_ARM_R)])],
+  armband: band
 });
 OUTFITS.skateInner = suit(0x1f6fd6, 0x12213f, 0xffffff);
 OUTFITS.skateOuter = suit(0xf07a1a, 0x23262d, 0xd21f1b);

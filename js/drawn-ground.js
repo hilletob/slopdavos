@@ -104,5 +104,11 @@ export function snowOver(x, z, base) {
   if (_s.loipe > 0) up = Math.max(up, trodWide(x, z) - base + _s.loipe);
   return up;
 }
+const PATH_TOP = 0.08; // m: a path's own surface over its bench
+/** What skis and boards stand on at (x, z): the run's snow, the Loipe's, or a path's bench that comes up through them (a summit's) */
+export function skiHeight(x, z) {
+  const g = groundHeight(x, z), base = surfaceHeight(x, z, g);
+  return base + Math.max(snowOver(x, z, base), base > g + 0.02 ? PATH_TOP : 0);
+}
 /** A groomed trail's ground at (x, z): level over the path's bench and past its edges, a bridge's deck on one */
 export const trailHeight = (x, z) => { const g = surfaceHeight(x, z, groundHeight(x, z)), t = trodWide(x, z); return t > g ? t : g; };

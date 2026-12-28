@@ -67,6 +67,7 @@ const PROFILES = {
     reliefCulling: true, // what a mountain hides is left out (js/horizon.js), recorded or not (?qset=reliefCulling:false to compare)
     flatDraws: false, // nothing drawn with an index buffer (see the mobile profile; js/gpu-memory.js flattenDraws)
     dropShaderModules: false, // a shader module only while its pipeline is made (see the mobile profile; js/gpu-memory.js)
+    dropFar: null, // { after, beyond }: far geometry not drawn for a while off the GPU (see the mobile profile; js/gpu-memory.js)
     framesInFlight: 0, // frames on the GPU at once at most (0: as many as the browser lets; see the mobile profile)
     terrainChunk: 64, // nodes a terrain chunk side (8 m a node: 512 m); the orthophotos come in tiles of 64
     terrainBlock: 4, // far off, this many chunks a side drawn as one (js/terrain.js; 0: never)
@@ -158,6 +159,9 @@ const PROFILES = {
     // (Safari's GPU process holds ~1.7 MB a shader module for as long as the page does, and three.js holds all of
     // them: ~90 MB here for modules the pipelines no longer need; js/gpu-memory.js dropShaderModules)
     dropShaderModules: true,
+    // (what has been seen stayed on the GPU for good: 107 MB at the start, 195 after a tour of forty places; with this 175 after
+    // one round of thirty and 178 after the second. What JavaScript no longer has, releaseCpu, stays)
+    dropFar: { after: 20, beyond: 400 }, // s, m
     // (Safari's GPU process holds every frame in flight with all it draws, ~30 MB each: never more than two. One at a
     // time had the page and the GPU wait for each other: 25 ms a frame where two make 10.6. One still while the game
     // loads, and for a day after the device lost its GPU: js/frame-guard.js framesAllowed; ?qset=framesInFlight:1)

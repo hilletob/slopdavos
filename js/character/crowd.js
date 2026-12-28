@@ -146,5 +146,5 @@ export class CharacterCrowd {
     v.clearUpdateRanges(); v.addUpdateRange(0, n * L); v.needsUpdate = true;
   }
 
-  dispose() { for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } }
+  dispose() { for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } this.pose.value.dispose(); }
 }
