@@ -192,11 +192,13 @@ export const wakeHints = (when) => [
   { kind: 'hint', kbd: ['Space'], label: msg('hold and let go: jump · in the air: grab', 'halten und loslassen: springen · in der Luft: Grab'), when }
 ];
 const HOW = { landing: () => msg('Landed across!', 'Quer gelandet!'), balance: () => msg('Lost the balance', 'Balance verloren'), side: () => msg('Into the obstacle!', 'Ins Hindernis!'), behind: () => msg('That kicker is only for the way south', 'Der Kicker geht nur Richtung Süden'), rail: () => msg('Missed it!', 'Verfehlt!') };
+/** Into the water, `k` 0..1 how hard: a small, a middling, a big splash */
+export function plunge(sound, k) { if (!sound.take?.('water-splash', 0.25 + 0.35 * k, { among: [k < 0.35 ? 0 : k < 0.75 ? 1 : 2] })) sound.thump?.(0.6 * k); }
 /** What just happened, in words and sound: shared by the free ride and the mission */
 export function wakeEvent(run, view, sound, e) {
   if (e.kind === 'trick') hudSay(`${e.name}  +${e.points}${e.repeat ? ' ↻' : ''}`, e.quality === 'clean' ? 'ok' : 'gold', 1.8);
-  else if (e.kind === 'crash') { view.splash(run, 44, 1.2); sound.thump?.(0.6); hudSay(e.lost ? `${HOW[e.how]()}  −${e.lost}` : HOW[e.how](), 'bad', 2.4); }
-  else if (e.kind === 'land') { view.splash(run, 6 + e.v * 3, 0.6); sound.thump?.(clamp(e.v / 22, 0.06, 0.4)); }
+  else if (e.kind === 'crash') { view.splash(run, 44, 1.2); plunge(sound, 1); hudSay(e.lost ? `${HOW[e.how]()}  −${e.lost}` : HOW[e.how](), 'bad', 2.4); }
+  else if (e.kind === 'land') { view.splash(run, 6 + e.v * 3, 0.6); if (e.v > 3) plunge(sound, clamp(e.v / 14, 0.15, 0.6)); else sound.thump?.(0.08); }
   else if (e.kind === 'lip') { view.splash(run, 5, 0.5); if (e.k > 0.75) hudSay(msg('Perfect pop!', 'Perfekter Absprung!'), 'gold', 0.9); }
   else if (e.kind === 'on') sound.thump?.(0.18);
   else if (e.kind === 'bank' && e.points) hudSay(msg('Chain banked: +{p}  (×{m})', 'Kette gesichert: +{p}  (×{m})', { p: e.points, m: e.mult }), 'gold', 2.2);
@@ -205,7 +207,8 @@ export const WAKE_ROWS = [{ id: 'load', label: 'Rope', tone: 'info' }, BALANCE];
 export const wakeRows = (r) => ({ load: { hidden: !!r.rail || r.mode === 'swim', label: msg('Rope', 'Seilzug'), f: Math.max(r.load, 0), tone: r.load > 0.75 ? 'gold' : 'info' }, balance: r.rail ? { hidden: false, f: 0.5 - clamp(r.rail.bal, -1, 1) / 2, tone: Math.abs(r.rail.bal) > 0.6 ? 'bad' : 'ok' } : { hidden: true } });
 /** The water under the board, the grinding over an obstacle */
 export function wakeSound(run, r) {
-  (run.wakeWater ??= new SlideSound(run.audio?.audio, 'edge')).set(r.mode === 'ride' || r.mode === 'turn' ? clamp(0.12 + Math.abs(r.v) / 18 + r.load * 0.4, 0, 0.9) : 0, 0.4 + 0.25 * r.load);
+  run.audio?.prepare?.('water-splash');
+  (run.wakeWater ??= new SlideSound(run.audio?.audio, 'edge', { name: 'wake-water', level: 0.32 })).set(r.mode === 'ride' || r.mode === 'turn' ? clamp(0.12 + Math.abs(r.v) / 18 + r.load * 0.4, 0, 0.9) : 0, 0.4 + 0.25 * r.load);
   (run.wakeRail ??= new SlideSound(run.audio?.audio, 'metal')).set(r.rail ? 0.3 : 0, 0.6 + 0.2 * (r.rail?.across || 0));
 }
 

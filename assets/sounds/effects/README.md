@@ -1,10 +1,10 @@
 # Davos · Geräuschbibliothek
 
-[Alle 55 Sounds anhören](preview.html) · [Wunschliste und Vorgaben](../../../docs/sound-wunschliste.md)
+[Alle 95 Sounds anhören](preview.html) · [Wunschliste und Vorgaben](../../../docs/sound-wunschliste.md)
 
-Stand 28. Dezember 2026 sind 54 der 55 Effekte im Spiel angeschlossen, auch alle der Wunschliste. Offen ist `engine-motorbike`, dafür fehlt ein fahrbares Motorrad. Pegel und Auslösung stehen in `js/audio-effects.js`, `js/audio-system.js`, `js/soundscape.js`, `js/announcements.js` und den Missionen.
+Stand 28. Dezember 2026 sind 94 der 95 Effekte im Spiel angeschlossen, auch die **40 Sounds aus Runde 2 und 3**. Für `engine-motorbike` fehlt ein fahrbares Motorrad. Pegel und Auslösung stehen in `js/audio-effects.js`, `js/audio-system.js`, `js/soundscape.js`, `js/announcements.js` und den Missionen.
 
-Die Offline-Vorschau spielt die MP3 ab. Die WAV-Dateien liegen nur lokal und sind per `.gitignore` ausgeschlossen. Jeder Effekt liegt als WAV mit 16-Bit-PCM und als MP3 für das Spiel vor, jeweils mit 48 kHz. Von den 26 Effekten der Wunschliste sind 23 mono. `forest-birds`, `rain-roof` und `cablecar-hum` sind stereo, ebenso die 29 unveränderten Dateien der bisherigen Sammlung.
+Die Offline-Vorschau spielt die MP3 ab. Die WAV-Dateien liegen nur lokal und sind per `.gitignore` ausgeschlossen. Jeder Effekt liegt als WAV mit 16-Bit-PCM und als MP3 für das Spiel vor, jeweils mit 48 kHz. Von den 26 Effekten der ersten Runde sind 23 mono. `forest-birds`, `rain-roof` und `cablecar-hum` sind stereo, ebenso die 29 unveränderten Dateien der bisherigen Sammlung.
 
 Die Effekte stammen aus OpenAI Sound und wurden geschnitten, gemischt und im Pegel angepasst. Die drei fiktiven Einsatzhörner wurden für die vorgegebenen Tonhöhen und Wechselzeiten nachgestimmt. Die Benzinvarianten teilen sich eine Motoraufnahme, im Leerlauf kommt eine zweite Aufnahme hinzu. Die RhB-Bremse enthält auch Rollgeräusche aus `train-ride`. Die Fahrzeugklänge sind für das Spiel gestaltet. Der Polizeifunk verwendet zusätzlich `assets/sounds/voices/de/kapo-chase.mp3`.
 
@@ -15,9 +15,125 @@ Die Pfade zum Spielcode beziehen sich auf das Projektverzeichnis. In `js/audio-e
 - **Laden** — `effects.get(name)` startet bei aktivem Ton den Download und liefert zunächst `null`. Bei Bedarf erneut abrufen und bis dahin den bisherigen Klang beibehalten.
 - **Einzelgeräusche** — `effects.play(name, level, output, { cue, rate: 1 })` spielt einen Ausschnitt. Für den ganzen Clip das vierte Argument weglassen. Räumliche Quellen an den Eingang des Emitters schicken.
 - **Schleifen** — Für bewegte Quellen pro Geräusch einen `EffectLoop` anlegen und pro Frame `set(level, rate, place)` aufrufen. Für eine direkte Schleife liefert `effects.loop(name, output)` nach dem Laden einen Handle mit Anfangspegel null. Mit `handle.gain.gain.setTargetAtTime(level, context.currentTime, 0.05)` einblenden und mit `handle.stop(0.12)` beenden. Die Schleife umfasst die ganze Datei bis `buffer.duration`.
-- **Speicher** — Die 16 neuen, als Loop markierten Namen in `LOOPS` ergänzen, damit `trim()` ungenutzte Puffer freigibt. Polizei und Feuerwehr stehen schon darin. Die drei neuen Stereonamen in `WIDE` ergänzen, wenn beide Kanäle erhalten bleiben sollen.
+- **Speicher** — In `js/audio-effects.js` bestimmt `WIDE`, welche Clips in Stereo bleiben. `LOOPS` erfasst die Dateien, die `trim()` bei längerer Inaktivität freigeben darf.
 - **Motoren** — In `recordingOf` die vorhandenen Benzin- und Dieselclips für mittlere Drehzahlen behalten. Zwischen benachbarten Stufen überblenden und die berechnete Schicht entsprechend zurücknehmen. Für die ersten Tests je Stufe `playbackRate` zwischen 0.85 und 1.2 halten.
 - **Tabellen** — Pegel sind lineare Startwerte für eine einzelne nahe Quelle. Peak ist die gemessene WAV-Spitze in dBFS. Die Dauer ist gerundet. Die tatsächliche Mischung steht im Spielcode.
+
+## Neue Sounds aus Runde 2 und 3
+
+Die [Hörvorschau](preview.html) bietet 18 Loops, fünf Einzelgeräusche und 17 Dateien mit zusammen 55 separat anwählbaren Ausschnitten. Bei allen 40 neuen WAVs liegt die Spitze bei −6 dBFS. Die Pegel in den Tabellen waren Vorschläge, im Spiel gelten die Werte im Code. Ein Hörtest steht noch aus.
+
+**Für die Einbindung** sind die Dateinamen unten ohne Endung aufgeführt. Die Stereoquellen gehören in `WIDE`, die Schleifen in `LOOPS`. Bei Donner und langen Varianten können die Puffer ebenfalls über `LOOPS` freigegeben werden. Die Kategorien schliessen sich nicht gegenseitig aus.
+
+```js
+const wideAdditions = ["applause-big", "applause-loop", "clap-rhythm", "stadium-murmur", "stadium-roar", "stadium-goal", "stadium-ooh", "stadium-boo", "fan-drums", "crowd-cowbells", "crowd-winter", "crowd-indoor", "festival-crowd", "festival-tent", "thunder-near", "thunder-far"]
+const loopAdditions = ["applause-loop", "clap-rhythm", "stadium-murmur", "stadium-roar", "fan-drums", "crowd-cowbells", "crowd-winter", "crowd-indoor", "festival-crowd", "festival-tent", "festival-brass", "festival-accordion", "festival-grill", "skate-glide", "snow-blower", "plough-blade", "wake-water", "sail-flap"]
+```
+
+**Rhythmus und Musik** — Die Taktspuren `clap-rhythm` und `fan-drums` haben acht bzw. sechzehn Schläge in einem Raster von 0.5 Sekunden. Bei synchronem Start beide über denselben Web-Audio-Zeitpunkt und mit Offset 0 starten. `effects.loop()` wählt einen zufälligen Einstieg. Die beiden neu komponierten Instrumentalstücke `festival-brass` und `festival-accordion` getrennt von den Publikumsgeräuschen über die Musiklautstärke regeln.
+
+**Bearbeitung** — Für die Fankurve wurde die Trommel mit dem Mitklatschen kombiniert. Der Torjubel verwendet auch das Stadionrauschen der jubelnden Menge. Gläser aus dem Restaurant ergänzen die Festkulisse. Die Wintermenge und der Schaufelabwurf enthalten Anteile von `snow-steps`, die Kufen einen Anteil von `ski-glide`. Der Kaffeebezug kombiniert die Maschine mit Wasser aus `mountain-stream`. Einige Varianten wurden aus denselben Ausgangsaufnahmen neu geschnitten oder gemischt. Die Tierstimmen sind generierte Spielgeräusche.
+
+### Runde 2 · Applaus
+
+| Sound | Dauer (s) | Einsatz | Kanäle | Pegel | Auslösung |
+| --- | ---: | --- | --- | ---: | --- |
+| **Kleiner Applaus** [`applause-small`](applause-small.mp3) | 10.20 | Ausschnitte | Mono | 0.38 | Für Curling, Loipe und kleine Zielbereiche einen Durchgang wählen. Reihenfolge im Clip – Runde 1, Runde 2, Runde 3. |
+| **Grosser Schlussapplaus** [`applause-big`](applause-big.mp3) | 8.00 | Einzeln | Stereo | 0.34 | Jubel und Klatschen für Siege und Zieleinläufe. Beim Finale einmal starten. |
+| **Applaus am Streckenrand** [`applause-loop`](applause-loop.mp3) | 8.00 | Loop | Stereo | 0.22 | Entlang der Strecke bei Tour de Suisse und X-Trails einblenden und nach der Durchfahrt absenken. |
+| **Mitklatschen im Takt** [`clap-rhythm`](clap-rhythm.mp3) | 4.00 | Loop | Stereo | 0.24 | Acht Schläge bei 120 BPM. In der Fankurve oder beim Volksfest auf dem ersten Schlag starten. |
+
+### Runde 2 · Stadion
+
+| Sound | Dauer (s) | Einsatz | Kanäle | Pegel | Auslösung |
+| --- | ---: | --- | --- | ---: | --- |
+| **Eishalle · ruhiges Spiel** [`stadium-murmur`](stadium-murmur.mp3) | 15.00 | Loop | Stereo | 0.16 | Dichtes Grundrauschen für HCD und Spengler Cup. An murmur in CrowdMood koppeln. |
+| **Eishalle · laute Fankurve** [`stadium-roar`](stadium-roar.mp3) | 8.00 | Loop | Stereo | 0.22 | Bei Tordruck mit roar hochziehen und das ruhige Publikum gleichzeitig zurücknehmen. |
+| **Torjubel** [`stadium-goal`](stadium-goal.mp3) | 7.00 | Einzeln | Stereo | 0.36 | Beim Heimtor einmal starten. Das Torhorn ist separat, den Dauerjubel während des Ausbruchs absenken. |
+| **Knapp vorbei** [`stadium-ooh`](stadium-ooh.mp3) | 7.20 | Ausschnitte | Stereo | 0.34 | Eine Reaktion für Pfosten, Parade oder verpassten Versuch. Auch für Curling und Slopestyle. Reihenfolge im Clip – Reaktion 1, Reaktion 2, Reaktion 3. |
+| **Pfiffe und Buhrufe** [`stadium-boo`](stadium-boo.mp3) | 4.00 | Einzeln | Stereo | 0.29 | Bei einer Strafe gegen Davos einmal anspielen. Laufende Fangesänge kurz absenken. |
+| **Trommel und Klatschen** [`fan-drums`](fan-drums.mp3) | 8.00 | Loop | Stereo | 0.23 | 16 Schläge bei 120 BPM für die Fankurve. Zum Start eines neuen Takts auslösen. |
+
+### Runde 2 · Menschenmengen
+
+| Sound | Dauer (s) | Einsatz | Kanäle | Pegel | Auslösung |
+| --- | ---: | --- | --- | ---: | --- |
+| **Kurzer Jubel im Freien** [`crowd-cheer`](crowd-cheer.mp3) | 10.20 | Ausschnitte | Mono | 0.38 | Einen Rufblock für ein Rennen, eine gelungene Aktion am Schwinget oder die Wake Weeks wählen. Reihenfolge im Clip – Jubel 1, Jubel 2, Jubel 3. |
+| **Treicheln am Pistenrand** [`crowd-cowbells`](crowd-cowbells.mp3) | 10.00 | Loop | Stereo | 0.21 | An Zuschauergruppen bei Slalom, Langlauf und Tour de Suisse einblenden. |
+| **Publikum im Schnee** [`crowd-winter`](crowd-winter.mp3) | 12.00 | Loop | Stereo | 0.14 | Gedämpftes Stimmengewirr vor der Halle, am WEF und beim Saisonschluss. |
+| **Bergrestaurant** [`crowd-indoor`](crowd-indoor.mp3) | 12.00 | Loop | Stereo | 0.17 | Gäste und Geschirr in Beizen, Bars und Casino. Beim Verlassen des Raumes ausblenden. |
+
+### Runde 2 · Volksfest
+
+| Sound | Dauer (s) | Einsatz | Kanäle | Pegel | Auslösung |
+| --- | ---: | --- | --- | ---: | --- |
+| **Dorffest im Freien** [`festival-crowd`](festival-crowd.mp3) | 15.00 | Loop | Stereo | 0.20 | Für 1. August, Schwinget und X-Trails. Bei Durchsagen kurz leiser mischen. |
+| **Im Festzelt** [`festival-tent`](festival-tent.mp3) | 15.00 | Loop | Stereo | 0.19 | Dichte Tischgesellschaft im Zelt. Am Eingang mit dem Publikum draussen überblenden. |
+| **Blaskapelle · Dorfmarsch** [`festival-brass`](festival-brass.mp3) | 25.00 | Loop | Mono | 0.21 | Instrumentaler Marsch für den 1. August oder das Schwinget. Am Standort der Kapelle platzieren. |
+| **Ländler mit Schwyzerörgeli** [`festival-accordion`](festival-accordion.mp3) | 24.00 | Loop | Mono | 0.23 | Instrumentaler Tanz für Bergbeizen und Schwinget. Auf die Musikquelle im Ort begrenzen. |
+| **Bratwürste auf dem Grill** [`festival-grill`](festival-grill.mp3) | 6.00 | Loop | Mono | 0.24 | Zischen und Knistern direkt am Essensstand platzieren, mit kurzer Reichweite. |
+
+### Runde 3 · Gewitter und Hockey
+
+| Sound | Dauer (s) | Einsatz | Kanäle | Pegel | Auslösung |
+| --- | ---: | --- | --- | ---: | --- |
+| **Naher Donner** [`thunder-near`](thunder-near.mp3) | 19.20 | Ausschnitte | Stereo | 0.55 | Nach einem nahen Blitz eine Variante mit Knall und Ausrollen abspielen. Laufzeit des Schalls im Spiel berechnen. Reihenfolge im Clip – Nah 1, Nah 2, Nah 3. |
+| **Ferner Donner** [`thunder-far`](thunder-far.mp3) | 22.20 | Ausschnitte | Stereo | 0.28 | Für entfernte Blitze gedämpftes Grollen wählen und den Einsatz zur Entfernung passend verzögern. Reihenfolge im Clip – Fern 1, Fern 2, Fern 3. |
+| **Puck an der Bande** [`hockey-boards`](hockey-boards.mp3) | 4.20 | Ausschnitte | Mono | 0.41 | Bei Bandenkontakt nach Aufprallstärke zwischen den beiden Paaren wählen. Reihenfolge im Clip – Leicht 1, Leicht 2, Hart 1, Hart 2. |
+| **Bodycheck am Plexiglas** [`hockey-check`](hockey-check.mp3) | 3.60 | Ausschnitte | Mono | 0.45 | Bei Körperkontakt mit der Bande einmal spielen. Den zusätzlichen Puckschlag für dasselbe Ereignis unterdrücken. Reihenfolge im Clip – Check 1, Check 2, Check 3. |
+| **Pfostenschuss** [`hockey-post`](hockey-post.mp3) | 3.00 | Ausschnitte | Mono | 0.44 | Metallischen Treffer am Torrahmen auslösen. Die Reaktion des Publikums separat starten. Reihenfolge im Clip – Pfosten 1, Pfosten 2. |
+| **Torhüterparade** [`hockey-save`](hockey-save.mp3) | 3.80 | Ausschnitte | Mono | 0.38 | Nach Trefferzone zwischen Beinschiene und Fanghand wählen. Reihenfolge im Clip – Schiene 1, Schiene 2, Fanghand 1, Fanghand 2. |
+| **Kufen auf dem Eis** [`skate-glide`](skate-glide.mp3) | 4.00 | Loop | Mono | 0.19 | Für Hockey und Eisschnelllauf nach Geschwindigkeit und Eiskontakt regeln, beim Bremsen absenken. |
+| **Torhorn** [`goal-horn`](goal-horn.mp3) | 4.00 | Einzeln | Mono | 0.32 | Beim Heimtor zusätzlich zum Jubel einmal abspielen. Die Raumakustik übernimmt die Halle. |
+| **Schiedsrichterpfiff** [`referee-whistle`](referee-whistle.mp3) | 3.60 | Ausschnitte | Mono | 0.25 | Bei Unterbruch oder Entscheidung im Hockey und Schwingen jeweils einen Pfiff auswählen. Reihenfolge im Clip – Pfiff 1, Pfiff 2, Pfiff 3. |
+
+### Runde 3 · Winterarbeit und Seesport
+
+| Sound | Dauer (s) | Einsatz | Kanäle | Pegel | Auslösung |
+| --- | ---: | --- | --- | ---: | --- |
+| **Schneeschaufel** [`snow-shovel`](snow-shovel.mp3) | 5.80 | Ausschnitte | Mono | 0.38 | Mit der Schaufelbewegung synchronisieren. Die ersten zwei Varianten begleiten das Schieben, die letzten zwei den Abwurf. Reihenfolge im Clip – Schieben 1, Schieben 2, Abwurf 1, Abwurf 2. |
+| **Schneefräse** [`snow-blower`](snow-blower.mp3) | 6.00 | Loop | Mono | 0.26 | Bei eingeschalteter Fräse unter Last. Fahrzeugmotor entsprechend zurücknehmen. |
+| **Pflugschar auf Asphalt** [`plough-blade`](plough-blade.mp3) | 5.00 | Loop | Mono | 0.23 | Nur bei abgesenktem Schild und Fahrt einblenden. Beim Anheben sofort ausblenden. |
+| **Gischt am Brett** [`wake-water`](wake-water.mp3) | 5.00 | Loop | Mono | 0.26 | Für Wakeboard, Windsurfen und Segeln nach Fahrt und Wasserkontakt regeln. |
+| **Sturz ins Wasser** [`water-splash`](water-splash.mp3) | 5.70 | Ausschnitte | Mono | 0.44 | Beim Eintauchen nach Aufprallstärke wählen. Anschliessend die Fahrtgeräusche absenken. Reihenfolge im Clip – Klein, Mittel, Gross. |
+| **Segel im Wind** [`sail-flap`](sail-flap.mp3) | 4.00 | Loop | Mono | 0.22 | Bei losem Tuch am Segel oder am Gleitschirm am Boden einblenden. |
+
+### Runde 3 · Drinnen und Tiere
+
+| Sound | Dauer (s) | Einsatz | Kanäle | Pegel | Auslösung |
+| --- | ---: | --- | --- | ---: | --- |
+| **Nageln in der Bar** [`bar-nail`](bar-nail.mp3) | 4.20 | Ausschnitte | Mono | 0.39 | In der Tijuana Bar für Treffer einen der ersten drei Schläge nehmen, für einen Fehlschlag den vierten. Reihenfolge im Clip – Treffer 1, Treffer 2, Treffer 3, Daneben. |
+| **Espressomaschine** [`coffee-machine`](coffee-machine.mp3) | 11.20 | Ausschnitte | Mono | 0.30 | In der Barista-Mission je Arbeitsschritt nur den passenden Ausschnitt starten. Reihenfolge im Clip – Mühle, Bezug, Milchschaum. |
+| **Roulettekugel** [`roulette-ball`](roulette-ball.mp3) | 8.00 | Einzeln | Mono | 0.35 | Beim Wurf starten und die Anzeige des Resultats auf das Auslaufen der Kugel abstimmen. |
+| **Jetons und Karten** [`casino-chips`](casino-chips.mp3) | 3.80 | Ausschnitte | Mono | 0.36 | Beim Setzen einen Jeton und beim Austeilen je eine Karte abspielen. Reihenfolge im Clip – Jeton 1, Jeton 2, Karte 1, Karte 2. |
+| **Eichhörnchen am Stamm** [`squirrel-chatter`](squirrel-chatter.mp3) | 5.70 | Ausschnitte | Mono | 0.28 | In der Eichhörnchen-Mission am Baum platzieren und mit Pausen zwischen den Rufen spielen. Reihenfolge im Clip – Ruf 1, Ruf 2, Ruf 3. |
+| **Murmeltier auf der Alp** [`marmot-whistle`](marmot-whistle.mp3) | 4.20 | Ausschnitte | Mono | 0.23 | Für Sommerweiden reserviert. Im Spiel gibt es bisher kein Murmeltier. Einzelne Warnrufe mit langen Pausen einsetzen. Reihenfolge im Clip – Pfiff 1, Pfiff 2, Pfiff 3. |
+
+### Schnittmarken für Runde 2 und 3
+
+Die Bereiche sind in Sekunden als `[Start, Ende)` angegeben. Zwischen zwei Ausschnitten liegen jeweils 0.60 Sekunden Stille. Für gleichwertige Varianten die Liste in `CUES` übernehmen und über `effects.take(name)` auswählen. Für nach Stärke oder Aktion getrennte Gruppen den passenden Index oder das passende Paar aus der Tabelle verwenden. So bleibt beim Nageln der Fehlschlag dem vierten Ausschnitt vorbehalten.
+
+```json
+{
+  "applause-small": [[0, 3.0], [3.6, 6.6], [7.2, 10.2]],
+  "stadium-ooh": [[0, 2.0], [2.6, 4.6], [5.2, 7.2]],
+  "crowd-cheer": [[0, 3.0], [3.6, 6.6], [7.2, 10.2]],
+  "thunder-near": [[0, 6.0], [6.6, 12.6], [13.2, 19.2]],
+  "thunder-far": [[0, 7.0], [7.6, 14.6], [15.2, 22.2]],
+  "hockey-boards": [[0, 0.6], [1.2, 1.8], [2.4, 3.0], [3.6, 4.2]],
+  "hockey-check": [[0, 0.8], [1.4, 2.2], [2.8, 3.6]],
+  "hockey-post": [[0, 1.2], [1.8, 3.0]],
+  "hockey-save": [[0, 0.5], [1.1, 1.6], [2.2, 2.7], [3.3, 3.8]],
+  "referee-whistle": [[0, 0.8], [1.4, 2.2], [2.8, 3.6]],
+  "snow-shovel": [[0, 1.0], [1.6, 2.6], [3.2, 4.2], [4.8, 5.8]],
+  "water-splash": [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  "bar-nail": [[0, 0.6], [1.2, 1.8], [2.4, 3.0], [3.6, 4.2]],
+  "coffee-machine": [[0, 3.0], [3.6, 7.6], [8.2, 11.2]],
+  "casino-chips": [[0, 0.5], [1.1, 1.6], [2.2, 2.7], [3.3, 3.8]],
+  "squirrel-chatter": [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  "marmot-whistle": [[0, 1.0], [1.6, 2.6], [3.2, 4.2]]
+}
+```
 
 ## Wunschliste · Einsatzhörner
 
@@ -67,7 +183,7 @@ Die Pfade zum Spielcode beziehen sich auf das Projektverzeichnis. In `js/audio-e
 
 ### Schnittmarken für Schritte und Bustüren
 
-Für die drei Untergründe diese Einträge in `CUES` übernehmen. Die Zeiten sind Sekunden ab Dateianfang, das Ende ist exklusiv. Pro Bodenkontakt mit `effects.take(name)` eine Variante wählen.
+Die drei Untergründe stehen bereits in `CUES`. Die Zeiten sind Sekunden ab Dateianfang, das Ende ist exklusiv. Pro Bodenkontakt mit `effects.take(name)` eine Variante wählen.
 
 ```js
   'steps-gravel': [[0.0, 0.42], [0.62, 1.06], [1.24, 1.71], [1.86, 2.35], [2.48, 2.97], [3.1, 3.59], [3.72, 4.22], [4.34, 4.84]],

@@ -148,7 +148,7 @@ const breakaway = {
     else if (e.kind === 'crash') { S('Crash!', 'is-bad', 2.4); boom(0.9); w.fall = 1; w.side = Math.sign(g.me.off) || 1; }
     else if (e.kind === 'up') w.fall = 0;
     else if (e.kind === 'caught') { S('The field has caught you', 'is-bad', 3); }
-    else if (e.kind === 'sprint') { S(TDS_TEXT.sprint(e), 'is-bad', 2); w.cheer = 1; rinkSound(run, 'cheer'); }
+    else if (e.kind === 'sprint') { S(TDS_TEXT.sprint(e), 'is-bad', 2); w.cheer = 14; rinkSound(run, 'cheer'); }
     else if (e.kind === 'finish') { S(TDS_TEXT.finish(e), e.place === 1 ? 'is-gold' : e.place <= 5 ? 'is-good' : '', 6); rinkSound(run, 'applause'); rinkSound(run, 'horn'); }
   },
   /** The player's bike to where the race has it (js/controllers.js calls it in place of its own driving) */
@@ -178,7 +178,8 @@ const breakaway = {
   after(run, ctx, dt) {
     const w = run.tds, g = G(run);
     if (run.disposed || !g) return;
-    dt = Math.min(dt, 0.05); w.t += dt;
+    dt = Math.min(dt, 0.05); w.t += dt; w.cheer = Math.max(0, w.cheer - dt);
+    if (live(run)) run.audio.roadside(clamp(w.cheer / 2, 0, 1));
     const cam = ctx.camera.position, moving = run.phase === 'running';
     w.bikes.begin(); w.crowd.begin();
     const bike = run.hooks.controllerManager.entities.cyclist;

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { EffectLoop } from './audio-effects.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { loadPersonModel } from './person-models.js';
@@ -224,6 +225,7 @@ class Room {
     this.snow = run.scene.getObjectByName('snowfall');
   }
   camera(cam, pos, look, roll = 0) {
+    (this.guests ??= new EffectLoop(this.run.hooks.audio, 'crowd-indoor')).set(live(this.run) ? 0.24 : 0.12);
     const o = this.origin;
     cam.position.set(o.x + pos.x, o.y + pos.y, o.z + pos.z);
     cam.lookAt(o.x + look.x, o.y + look.y, o.z + look.z);
@@ -233,6 +235,7 @@ class Room {
   }
   dispose() {
     if (!this.group) return;
+    this.guests?.stop(0.5);
     this.group.removeFromParent();
     disposeTree(this.group);
     this.group = null;

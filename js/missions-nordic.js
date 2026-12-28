@@ -268,7 +268,7 @@ const skiSprint = {
   result(run, c) {
     const w = run.xcs, r = c.result, best = r.list[0].t;
     w.list.show({ title: NORDIC_TEXT.verdict(r), items: r.list.map((q, i) => ({ id: String(i), key: String(i + 1), label: q.me ? 'You' : `${q.name} ${q.nation}`, sub: i ? `+${(q.t - best).toFixed(1)} s` : NORDIC_TEXT.clock(q.t), state: q.me ? (r.through || r.round === 'final' && i < 3 ? 'right' : 'wrong') : i < 2 && r.round !== 'final' ? 'on' : '' })) });
-    rinkSound(run, r.through || r.place <= 3 ? 'cheer' : 'whistle', 0.6);
+    rinkSound(run, r.through || r.place <= 3 ? 'clap' : 'whistle', r.through || r.place <= 3 ? 1 : 0.6);
   },
   event(run, c, e) {
     const w = run.xcs, S = (x, tone = '', s = 1.6) => w.hud.flash(x, tone, s), boom = (v) => run.audio?.thump?.(v);
@@ -334,8 +334,10 @@ const skiSprint = {
     // the people: arms up when the race comes by
     const K = w.crowd.crowd, cheer = racing && h.clock > 0;
     K.begin();
-    for (const p of w.crowd.people) { const d = Math.hypot(p.x - cam.x, p.z - cam.z); if (d > 130) continue; const near = Math.hypot(p.x - ctx.x, p.z - ctx.z); poseFan(K, p, dt, p.ground, w.cheer > 0 || cheer && near < 26 ? 1 : 0, d); }
+    let by = 0; // (how many the skier has round them)
+    for (const p of w.crowd.people) { const d = Math.hypot(p.x - cam.x, p.z - cam.z); if (d > 130) continue; const near = Math.hypot(p.x - ctx.x, p.z - ctx.z); if (near < 40) by += 1 - near / 40; poseFan(K, p, dt, p.ground, w.cheer > 0 || cheer && near < 26 ? 1 : 0, d); }
     K.end();
+    if (live(run)) run.audio.roadside(w.cheer > 0 ? 1 : 0, cheer ? clamp(by / 6, 0, 1) : 0);
     // the line through the next bend, by the speed
     const b = nextBend(h, 48), show = racing && b && r.fin === null ? BENDS.findIndex((q) => q.s1 > r.s) : -1;
     w.lines.forEach((m, i) => { m.visible = i === show; });

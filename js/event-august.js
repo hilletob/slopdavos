@@ -292,6 +292,9 @@ export const august = {
     const set = new EventSet('1 August', { seed: 81, ground, atlas: 2048 }), day = new EventSet('1 August by day', { seed: 82, ground, atlas: 512 }), eve = new EventSet('1 August in the evening', { seed: 83, ground, atlas: 512 }), laidOut = new EventSet('1 August drones', { seed: 84, ground });
     deck(set); water(set); stageSide(set); tents(set); lawn(set); promenade(set); field(set); drones(laidOut);
     for (const q of FIRES) fireSite(set, q);
+    // (the brass band by day, silent for the speech before noon)
+    set.murmur = 'festival-crowd';
+    for (const hours of [[10.5, 11.3], [12.1, 18]]) set.at(STAGE.x, STAGE.z, STAGE.yaw).sound('festival-brass', 0, 2, 0, { level: 0.32, ref: 14, range: 190, hours });
     byDay(day); const held = inTheEvening(eve);
     // What moves and what comes and goes hangs on one mesh of nothing, out of reach of the set's own look round (js/event-kit.js)
     const host = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)), new THREE.MeshBasicNodeMaterial());

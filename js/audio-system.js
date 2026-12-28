@@ -316,6 +316,7 @@ class CityAudioSystem {
     this.bells ??= new EffectLoop(this, 'alpine-cowbells', { ref: 30, range: 380 });
     if (near !== this.herd) { this.bells.stop(0.5); this.herd = near; }
     if (near) this.bells.set(0.4, 1, near);
+    this.marmots(near && position, high);
     // What js/soundscape.js knows of: streams, birds, bells, crowds; looked for twice a second
     const A = this.around, now = this.context.currentTime;
     if (now >= A.next || now < A.next - 1) { A.next = now + 0.5; A.list = this.surroundings?.(position.x, position.y, position.z) || []; }
@@ -329,6 +330,18 @@ class CityAudioSystem {
     const inside = car && Math.hypot(car.x - position.x, car.y - position.y, car.z - position.z) < 4;
     (this.roof ??= new EffectLoop(this, 'rain-roof')).set(car ? 0.21 * Math.sqrt(clamp(this.weather.rain, 0, 1)) * (inside ? 1 : 0.35) * (1 - enclosure) : 0);
     return wind ? share : 0;
+  }
+
+  /** Now and then a marmot's whistle from the slopes round an alp, over the last woods */
+  marmots(position, high) {
+    const now = this.context.currentTime;
+    if (!position || position.y < 250 || this.weather.rain > 0.3) { this.marmot = 0; return; }
+    this.effects.get('marmot-whistle');
+    if (!this.marmot) this.marmot = now + 8 + 20 * Math.random();
+    if (now < this.marmot) return;
+    this.marmot = now + 25 + 50 * Math.random();
+    const a = Math.random() * 6.283, d = 70 + 90 * Math.random();
+    this.placed('marmot-whistle', { x: position.x + Math.sin(a) * d, y: position.y + 5, z: position.z + Math.cos(a) * d }, { level: 0.4 + 0.1 * high, cue: this.effects.take('marmot-whistle'), ref: 30, range: 260 });
   }
 
   reset() {
@@ -751,7 +764,9 @@ class CityAudioSystem {
   /** A lightning's thunder (js/lightning.js): late by the sound's way, duller from afar */
   thunder({ distance, pan, strength }) {
     if (!this.ready || !this.enabled || this.context?.state !== 'running' || document.hidden) return;
-    playThunder(this.context, this.resources, this.world, { distance, pan, strength });
+    // (both: a storm comes nearer and goes)
+    const buffers = { near: this.effects.get('thunder-near'), far: this.effects.get('thunder-far') }, name = distance < 1800 ? 'near' : 'far';
+    playThunder(this.context, this.resources, this.world, { distance, pan, strength, clip: buffers[name] && { buffer: buffers[name], cue: this.effects.take(`thunder-${name}`) } });
   }
 
   dispose() {

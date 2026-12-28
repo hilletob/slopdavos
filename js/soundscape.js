@@ -59,6 +59,8 @@ export const TOWERS = [
 const RINGS = [11 * 60, 19 * 60], LONG = 20; // min of the day; how long (a game minute is about a second)
 export const ringing = (minute) => Math.max(0, ...RINGS.map((at) => span(minute, at, at + 2, at + LONG - 5, at + LONG)));
 
+/** How loud each crowd's recording is with a hundred people about */
+const MURMURS = { 'crowd-murmur': 0.2, 'crowd-winter': 0.24, 'festival-crowd': 0.34, 'crowd-cowbells': 0.22 };
 const about = (hours, h) => (hours[0] < hours[1] ? h >= hours[0] && h < hours[1] : h >= hours[0] || h < hours[1]);
 /** The people of an event round (x, z): { n, x, z } the middle of those within `reach` m, or null */
 export function crowdNear(set, x, z, hour, reach = 55) {
@@ -76,8 +78,9 @@ export function createSoundscape({ ground, winter, minute, rain = () => 0, event
       if (s) out.push({ id: 'stream', name: 'mountain-stream', level: 0.28 * clamp(0.4 + s.width / 12, 0.4, 1) * (cold ? 0.6 : 1), place: { x: s.x, y: ground(s.x, s.z) + 0.3, z: s.z }, ref: 4 + Math.min(4, s.width / 3), range: HEAR });
       const song = cold ? 0 : span(m, 285, 330, 600, 690) * (1 - rain());
       if (song > 0 && inWood(x, z)) out.push({ id: 'birds', name: 'forest-birds', level: 0.23 * song });
-      const c = crowdNear(event(), x, z, m / 60);
-      if (c) out.push({ id: 'crowd', name: 'crowd-murmur', level: 0.2 * Math.min(1, 0.4 + c.n / 100), place: { x: c.x, y: ground(c.x, c.z) + 1.6, z: c.z }, ref: 12, range: 90 });
+      const set = event(), c = crowdNear(set, x, z, m / 60), name = set?.murmur || (cold ? 'crowd-winter' : 'crowd-murmur');
+      for (const s of set?.sounds || []) if (about(s.hours, m / 60) && Math.hypot(s.x - x, s.z - z) < s.range) out.push({ id: s.id, name: s.name, level: s.level, place: { x: s.x, y: s.y, z: s.z }, ref: s.ref, range: s.range });
+      if (c) out.push({ id: name, name, level: MURMURS[name] * Math.min(1, 0.4 + c.n / 100), place: { x: c.x, y: ground(c.x, c.z) + 1.6, z: c.z }, ref: 12, range: 90 });
     }
     const bells = ringing(m);
     if (bells > 0) for (const t of TOWERS) if (Math.hypot(t.x - x, t.z - z) < 700) out.push({ id: t.id, name: 'church-bells', level: 0.14 * bells, place: { x: t.x, y: ground(t.x, t.z) + t.up, z: t.z }, ref: 90, range: 700 });

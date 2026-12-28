@@ -282,7 +282,7 @@ export const xtrails = {
   places: [{ x: GATE.x, z: GATE.z }, { x: AID.x, z: AID.z }],
   build({ phase, winter = false }) {
     const set = new EventSet('Davos X-Trails', { winter, seed: 11, atlas: 2048 }), on = phase === 'on';
-    set.hours = [7, 20];
+    set.hours = [7, 20]; set.murmur = 'festival-crowd';
     ground(set, on); aid(set, on);
     if (on) runners(set);
     return set.part();

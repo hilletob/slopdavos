@@ -198,12 +198,17 @@ function noiseBuf(ctx) {
   return b;
 }
 /** One of the rink's sounds: 'shot' (k: the power), 'pass' (the puck on a blade), 'save', 'glove', 'post', 'boards', 'net',
- *  'skate' (a stroke), 'stop' (the blades across), 'whistle', 'buzzer', 'horn', 'cheer', 'applause', 'ooh'. `to`: the node it goes to
+ *  'skate' (a stroke), 'stop' (the blades across), 'whistle', 'buzzer', 'horn', 'cheer', 'applause', 'clap', 'ooh'. `to`: the node it goes to
  *  (the hockey hall's, with its echo: js/rink-atmosphere.js), else straight to the mix */
 export function rinkSound(run, kind, k = 1, to = null) {
   const A = run.audio;
   if (!A?.live) return;
   const ctx = A.audio.context, out = to || A.audio.mix, now = ctx.currentTime;
+  if (kind === 'horn' && A.audio.effects.play('goal-horn', 0.32 * Math.min(1, k), out)) return;
+  if (kind === 'whistle' && A.take('referee-whistle', 0.22 * Math.min(1, k), { out })) return;
+  if (kind === 'cheer' && A.take('crowd-cheer', 0.36 * k, { out })) return;
+  if (kind === 'ooh' && A.take('stadium-ooh', 0.32 * k, { out })) return;
+  if (kind === 'clap') { if (A.take('applause-small', 0.6 * k, { out })) return; kind = 'cheer'; } // (a handful of people)
   const noise = (dur, type, freq, q, gain, attack = 0.002, at = now, rate = 1) => {
     const src = ctx.createBufferSource(); src.buffer = noiseBuf(ctx); src.playbackRate.value = rate;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -240,7 +245,7 @@ export function rinkSound(run, kind, k = 1, to = null) {
   } else if (kind === 'cheer' || kind === 'applause') {
     if (kind === 'applause') {
       if (A.applause && !A.applause.over) return;
-      A.applause = A.audio.effects.play('applause', 1.35 * k, out);
+      A.applause = A.audio.effects.play('applause-big', 0.8 * k, out) || A.audio.effects.play('applause', 1.35 * k, out);
       if (A.applause) return;
     }
     const a = noise(3.2, 'bandpass', 1100, 0.45, 0.32, 0.35);

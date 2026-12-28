@@ -221,7 +221,7 @@ const plough = {
     sign.position.set(pt.x, ground(pt.x, pt.z), pt.z);
     sign.rotation.y = pt.heading + Math.PI; // (its face to the lorry coming up)
     run.group.add(sign);
-    run.work = { route, grid, snow, poles, poleMesh, hud: snowHud(run, { road: true, drift: 'Snow drift: take a run at it' }), shake: new CameraShake(), sound: new SlideSound(run.audio?.audio, 'blade'), deep: 0, pose: {}, prevBladeS: null, lastHit: new Map(), spawnAcc: 0, buriedNow: new Set(), wasUp: true, lit: () => 0.62 };
+    run.work = { route, grid, snow, poles, poleMesh, hud: snowHud(run, { road: true, drift: 'Snow drift: take a run at it' }), shake: new CameraShake(), sound: new SlideSound(run.audio?.audio, 'blade', { name: 'plough-blade', level: 0.26 }), deep: 0, pose: {}, prevBladeS: null, lastHit: new Map(), spawnAcc: 0, buriedNow: new Set(), wasUp: true, lit: () => 0.62 };
     // the keys: V swings the blade, F lifts it (the capture listener, key(), swallows them: F would get out, V turn the camera);
     // getting out (F) leaves the key bar and the touch buttons for the run
     run.button('use', null);

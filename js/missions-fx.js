@@ -424,10 +424,22 @@ export class MissionAudio {
   // Only events with spectators need this recording. A restart can cut a celebration short.
   prepareApplause() {
     this.applause?.stop();
-    this.audio?.effects.get('applause');
+    this.letGo ??= this.audio?.effects.hold?.('applause-big', 'applause-small', 'crowd-cheer', 'stadium-ooh', 'goal-horn', 'referee-whistle');
   }
 
-  dispose() { this.applause?.stop(); this.siren(false); }
+  /** A take of a recording (`among`: PICK of js/audio-effects.js), or null while it is not there */
+  take(name, level, { among = null, rate = 0.96 + 0.08 * Math.random(), out } = {}) {
+    const fx = this.audio?.effects;
+    return fx?.get(name) ? fx.play(name, level, out, { cue: fx.take(name, among), rate }) : null;
+  }
+
+  /** The people along the course, every frame: `clap` and `bells` 0..1 */
+  roadside(clap, bells = 0) {
+    (this.claps ??= new EffectLoop(this.audio, 'applause-loop')).set(0.6 * clap);
+    (this.cowbells ??= new EffectLoop(this.audio, 'crowd-cowbells')).set(0.24 * bells);
+  }
+
+  dispose() { this.applause?.stop(); this.claps?.stop(); this.cowbells?.stop(); this.letGo?.(); this.letGo = null; this.siren(false); }
 }
 
 // --- Something sliding: metal, rubber, ski edges --------------------------------------------------------------------------------------
@@ -443,9 +455,11 @@ const SLIDES = { //        band 1, its Q, band 2, its Q, share, loudness, flutte
 };
 let slideNoise = null;
 export class SlideSound {
-  constructor(audio, kind) { this.audio = audio; this.kind = SLIDES[kind]; this.voice = null; this.level = 0; }
+  /** `clip` { name, level }: the recording that sounds instead once it is there */
+  constructor(audio, kind, clip = null) { this.audio = audio; this.kind = SLIDES[kind]; this.voice = null; this.level = 0; this.clip = clip && Object.assign(new EffectLoop(audio, clip.name), { loud: clip.level }); }
   set(level, pitch = 1) {
     const a = this.audio, ctx = a?.context;
+    if (this.clip?.set(this.clip.loud * Math.min(1, level), 0.7 + 0.3 * pitch)) level = 0;
     if (!a?.enabled || !a.mix || ctx?.state !== 'running') return;
     this.level = level = Math.max(0, Math.min(1, level));
     const now = ctx.currentTime, K = this.kind;

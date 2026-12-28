@@ -195,6 +195,7 @@ const speedDuel = {
     w.ways.forEach((m, i) => { m.visible = !!next && next.i === i && !next.done; if (m.visible) m.material.opacity = 0.5 + 0.25 * Math.sin(w.t * 7); });
     // the spectators: turning after the race, arms up when it passes
     w.cheer = Math.max(0, (w.cheer || 0) - dt);
+    if (live(run)) run.audio.roadside(clamp(w.cheer, 0, 1));
     w.crowd.begin();
     for (const q of w.watchers) { q.rig.update(dt, q.x, q.z, q.yaw, w.ground); if (w.cheer > 0) cheerArms(q.rig, (q.ph += dt * 6), 1); w.crowd.add(q.rig, 0); }
     w.crowd.end();

@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { AudioEffects, CUES, EffectLoop, nearbyCar, recordingOf } from '../js/audio-effects.js';
-import { MissionAudio, strideSound } from '../js/missions-fx.js';
+import { AudioEffects, CUES, EffectLoop, PICK, nearbyCar, recordingOf } from '../js/audio-effects.js';
+import { MissionAudio, SlideSound, strideSound } from '../js/missions-fx.js';
 import { TOWERS, createSoundscape, crowdNear, inWood, ringing, streamNear } from '../js/soundscape.js';
 import { PASTURES, grazing } from '../js/cow-pastures.js';
 import { CityAudioSources } from '../js/audio-sources.js';
 import { CityAudioSystem } from '../js/audio-system.js';
 import { createAnnouncements } from '../js/announcements.js';
 import { Radio } from '../js/radio.js';
+import { playThunder } from '../js/audio-events.js';
+import { rinkSound } from '../js/missions-ice.js';
 import { RinkAudio } from '../js/rink-audio.js';
 
 const clips = ['applause', 'funicular-horn', 'ice-hockey', 'police-radio', 'train-ride'];
@@ -145,7 +147,7 @@ test('every recording the game asks for is there', () => {
   for (const f of readdirSync(js)) {
     if (!f.endsWith('.js')) continue;
     const s = readFileSync(new URL(f, js), 'utf8');
-    for (const m of s.matchAll(/(?:effects\??\.(?:get|play|loop|take)|fx\??\.(?:get|play|take)|\.placed|prepare\?\.|new EffectLoop\([^']*)\(?\s*'([a-z]+-[a-z-]+)'/g)) asked.add(m[1]);
+    for (const m of s.matchAll(/(?:effects\??\.(?:get|play|loop|take)|fx\??\.(?:get|play|take)|\.placed|\.take\?\.|\.hold\?\.|prepare\?\.|new EffectLoop\([^']*)\(?\s*'([a-z]+-[a-z-]+)'/g)) asked.add(m[1]);
   }
   for (const kind of ['hatch', 'bus', 't3', 'quad', 'snowcat', 'electric', 'helicopter', 'siren', 'cyclist']) for (const high of [0, 0.3, 1]) for (const q of recordingOf(kind, { player: true, speed: 9, high })) asked.add(q.name);
   assert.ok(asked.size > 40, [...asked].join());
@@ -253,4 +255,52 @@ test('what sounds round a place: streams, birds, bells, a crowd', () => {
   clock.minute = 665; assert.ok(names(TOWERS[0].x + 50, 1, TOWERS[0].z).includes('church-bells')); assert.ok(!names(9000, 1, 9000).includes('church-bells'));
   const crowd = Array.from({ length: 30 }, (_, i) => ({ x: i, z: 0 }));
   assert.equal(crowdNear({ crowd, hours: [7, 0.5] }, 0, 0, 12).n, 30); assert.equal(crowdNear({ crowd, hours: [7, 0.5] }, 0, 0, 3), null); assert.equal(crowdNear(null, 0, 0, 12), null);
+});
+
+test('every recording of the folder is used, but the motorbike', () => {
+  const js = new URL('../js/', import.meta.url), all = readdirSync(js).filter((f) => f.endsWith('.js') && f !== 'audio-effects.js').map((f) => readFileSync(new URL(f, js), 'utf8')).join('\n');
+  const home = new URL('../assets/sounds/effects/', import.meta.url);
+  for (const f of readdirSync(home).filter((n) => n.endsWith('.mp3'))) {
+    const name = f.slice(0, -4);
+    if (!/^engine-|^(quad-engine|snow-groomer|mtb-freehub|rescue-helicopter|dog-bark)$/.test(name)) assert.ok(all.includes(`'${name}'`) || all.includes(`thunder-$`) && name.startsWith('thunder-'), name);
+  }
+});
+
+test('takes: only those asked for, never twice running; what is held is not trimmed', (t) => {
+  const a = audioFor(t), fx = a.effects;
+  let was = null;
+  for (let i = 0; i < 40; i++) { const c = fx.take('hockey-save', PICK.glove); assert.ok(CUES['hockey-save'].indexOf(c) >= 2); assert.notEqual(c, was); was = c; }
+  assert.deepEqual(fx.take('bar-nail', PICK.beside), CUES['bar-nail'][3]);
+  for (const n of ['goal-horn', 'crowd-cheer']) fx.buffers.set(n, { name: n, duration: 4 });
+  const free = fx.hold('goal-horn'); fx.get('crowd-cheer');
+  fx.trim(performance.now() + 1e6); assert.ok(fx.buffers.has('goal-horn') && !fx.buffers.has('crowd-cheer'));
+  free(); free(); fx.trim(performance.now() + 1e6); assert.ok(!fx.buffers.has('goal-horn'));
+});
+
+test('a slide gives way to its recording', (t) => {
+  const a = audioFor(t), s = new SlideSound(a, 'blade', { name: 'plough-blade', level: 0.26 });
+  a.effects.buffers.set('plough-blade', { name: 'plough-blade', duration: 5 });
+  s.set(1, 1); assert.equal(a.played.length, 1); assert.equal(a.played[0].buffer.name, 'plough-blade'); assert.equal(s.voice, null);
+});
+
+test('the rink takes the recorded horn, whistle and cheer', (t) => {
+  const a = audioFor(t), run = { audio: new MissionAudio(a) };
+  for (const n of ['goal-horn', 'referee-whistle', 'crowd-cheer', 'stadium-ooh', 'applause-small', 'applause-big']) a.effects.buffers.set(n, { name: n, duration: 10 });
+  for (const k of ['horn', 'whistle', 'cheer', 'ooh', 'clap', 'applause']) rinkSound(run, k);
+  assert.deepEqual(a.played.map((v) => v.buffer.name), ['goal-horn', 'referee-whistle', 'crowd-cheer', 'stadium-ooh', 'applause-small', 'applause-big']);
+});
+
+test('the recorded thunder comes as late as the computed one', (t) => {
+  const a = audioFor(t), at = [], c = a.context;
+  c.createBiquadFilter = () => ({ connect(n) { return n; }, disconnect() {}, frequency: param(), Q: param() });
+  c.createBufferSource = () => ({ connect(n) { return n; }, disconnect() {}, playbackRate: param(), start(...p) { at.push(p); } });
+  playThunder(c, {}, a.mix, { distance: 686, clip: { buffer: {}, cue: [6.6, 12.6] } });
+  assert.equal(at[0][0], 3); assert.equal(at[0][1], 6.6); assert.ok(Math.abs(at[0][2] - 6) < 1e-9);
+});
+
+test('an event has its own crowd and what sounds at its places, at their hours', () => {
+  const crowd = Array.from({ length: 30 }, (_, i) => ({ x: 9000 + i, z: 9000 })), clock = { minute: 660 };
+  const set = { crowd, hours: [8, 20], murmur: 'festival-crowd', sounds: [{ id: 'b', name: 'festival-brass', x: 9000, y: 2, z: 9000, level: 0.4, ref: 14, range: 190, hours: [12, 18] }] };
+  const heard = createSoundscape({ ground: () => 0, winter: () => false, minute: () => clock.minute, event: () => set }), names = () => heard(9000, 1, 9000).map((q) => q.name).filter((n) => /^festival/.test(n));
+  assert.deepEqual(names(), ['festival-crowd']); clock.minute = 800; assert.deepEqual(names(), ['festival-brass', 'festival-crowd']);
 });

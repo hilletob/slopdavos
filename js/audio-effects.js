@@ -14,19 +14,44 @@ export const CUES = {
   'car-horn': [[0.03, 0.37], [0.37, 0.87]],
   'steps-gravel': [[0, 0.42], [0.62, 1.06], [1.24, 1.71], [1.86, 2.35], [2.48, 2.97], [3.1, 3.59], [3.72, 4.22], [4.34, 4.84]],
   'steps-grass': [[0, 0.58], [0.72, 1.3], [1.44, 2.02], [2.16, 2.74], [2.88, 3.46], [3.6, 4.18], [4.32, 4.9], [5.04, 5.62]],
-  'steps-wood': [[0, 0.45], [0.58, 1.03], [1.16, 1.61], [1.74, 2.19], [2.32, 2.77], [2.9, 3.35], [3.48, 3.93], [4.06, 4.51], [4.64, 5.09], [5.22, 5.67]]
+  'steps-wood': [[0, 0.45], [0.58, 1.03], [1.16, 1.61], [1.74, 2.19], [2.32, 2.77], [2.9, 3.35], [3.48, 3.93], [4.06, 4.51], [4.64, 5.09], [5.22, 5.67]],
+  'applause-small': [[0, 3], [3.6, 6.6], [7.2, 10.2]],
+  'stadium-ooh': [[0, 2], [2.6, 4.6], [5.2, 7.2]],
+  'crowd-cheer': [[0, 3], [3.6, 6.6], [7.2, 10.2]],
+  'thunder-near': [[0, 6], [6.6, 12.6], [13.2, 19.2]],
+  'thunder-far': [[0, 7], [7.6, 14.6], [15.2, 22.2]],
+  'hockey-boards': [[0, 0.6], [1.2, 1.8], [2.4, 3], [3.6, 4.2]],
+  'hockey-check': [[0, 0.8], [1.4, 2.2], [2.8, 3.6]],
+  'hockey-post': [[0, 1.2], [1.8, 3]],
+  'hockey-save': [[0, 0.5], [1.1, 1.6], [2.2, 2.7], [3.3, 3.8]],
+  'referee-whistle': [[0, 0.8], [1.4, 2.2], [2.8, 3.6]],
+  'snow-shovel': [[0, 1], [1.6, 2.6], [3.2, 4.2], [4.8, 5.8]],
+  'water-splash': [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  'bar-nail': [[0, 0.6], [1.2, 1.8], [2.4, 3], [3.6, 4.2]],
+  'coffee-machine': [[0, 3], [3.6, 7.6], [8.2, 11.2]],
+  'casino-chips': [[0, 0.5], [1.1, 1.6], [2.2, 2.7], [3.3, 3.8]],
+  'squirrel-chatter': [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  'marmot-whistle': [[0, 1], [1.6, 2.6], [3.2, 4.2]]
 };
+// Which takes of a file are what: play(…, { cue: effects.take(name, PICK.…) })
+export const PICK = { light: [0, 1], hard: [2, 3], pads: [0, 1], glove: [2, 3], shove: [0, 1], toss: [2, 3], chip: [0, 1], card: [2, 3], nail: [0, 1, 2], beside: [3] };
 export const DOUBLE_BARK = [0.21, 1.04], BLINK = { on: [0, 0.15], off: [0.3, 0.48] }, BUS_DOORS = { open: [0, 1.47], close: [1.82, 2.98] };
 export const STRIDES = 1.75; // s: the two strides of a take of cross-country-ski
 
 // These keep both channels: they play straight into the mix. All others stand somewhere in the world, where the panner
 // makes the two sides, and one channel is half the memory (a phone sits at its limit: there the wind and the like (AIRY) too have only one).
-const WIDE = new Set(['applause', 'ice-hockey', 'train-ride', 'police-radio', 'funicular-horn', 'ridge-wind', 'forest-birds', 'rain-roof', 'cablecar-hum']);
-const AIRY = new Set(['ridge-wind', 'forest-birds', 'rain-roof', 'cablecar-hum']);
+const WIDE = new Set(['applause', 'ice-hockey', 'train-ride', 'police-radio', 'funicular-horn', 'ridge-wind', 'forest-birds', 'rain-roof', 'cablecar-hum',
+  'applause-big', 'applause-loop', 'clap-rhythm', 'fan-drums', 'stadium-murmur', 'stadium-roar', 'stadium-goal', 'stadium-ooh', 'stadium-boo', 'crowd-indoor', 'thunder-near', 'thunder-far']);
+const AIRY = new Set(['ridge-wind', 'forest-birds', 'rain-roof', 'cablecar-hum',
+  'applause-big', 'applause-loop', 'clap-rhythm', 'fan-drums', 'stadium-murmur', 'stadium-roar', 'stadium-goal', 'stadium-ooh', 'stadium-boo', 'crowd-indoor', 'thunder-near', 'thunder-far']);
 // Loops, and what else is long or belongs to one place: let go of again once nobody has asked for it for so many seconds
 const LOOPS = new Set(['ridge-wind', 'alpine-cowbells', 'rescue-helicopter', 'police-siren', 'fire-engine-siren', 'fire-crackle', 'fire-hose', 'engine-petrol', 'engine-diesel', 'engine-electric', 'mtb-freehub',
   'ambulance-siren', 'engine-petrol-idle', 'engine-petrol-high', 'engine-diesel-idle', 'engine-diesel-high', 'engine-t3', 'quad-engine', 'snow-groomer', 'ski-glide', 'cablecar-hum',
-  'forest-birds', 'mountain-stream', 'rain-roof', 'crowd-murmur', 'campfire', 'church-bells', 'avalanche-roar', 'steps-gravel', 'steps-grass', 'steps-wood']);
+  'forest-birds', 'mountain-stream', 'rain-roof', 'crowd-murmur', 'campfire', 'church-bells', 'avalanche-roar', 'steps-gravel', 'steps-grass', 'steps-wood',
+  'applause-big', 'applause-loop', 'applause-small', 'clap-rhythm', 'fan-drums', 'stadium-murmur', 'stadium-roar', 'stadium-goal', 'stadium-ooh', 'stadium-boo', 'goal-horn', 'referee-whistle',
+  'hockey-boards', 'hockey-check', 'hockey-post', 'hockey-save', 'skate-glide', 'crowd-cheer', 'crowd-cowbells', 'crowd-winter', 'crowd-indoor', 'festival-crowd', 'festival-tent', 'festival-brass',
+  'festival-accordion', 'festival-grill', 'thunder-near', 'thunder-far', 'snow-shovel', 'snow-blower', 'plough-blade', 'wake-water', 'water-splash', 'sail-flap', 'bar-nail', 'coffee-machine',
+  'roulette-ball', 'casino-chips', 'squirrel-chatter', 'marmot-whistle']);
 const KEEP = 120;
 
 function toMono(context, buffer) {
@@ -45,6 +70,7 @@ export class AudioEffects {
     this.active = new Set();
     this.used = new Map();
     this.last = new Map();
+    this.held = new Map();
   }
 
   get live() {
@@ -65,18 +91,29 @@ export class AudioEffects {
 
   loading(name) { return this.pending.has(name); }
 
-  /** Drops the loops nobody plays any more */
-  trim(now = performance.now()) {
-    for (const [name, at] of this.used) if (now - at > KEEP * 1000) { this.buffers.delete(name); this.used.delete(name); }
+  /** Loads what somebody will want at any moment and keeps it until the function that comes back is called */
+  hold(...names) {
+    for (const n of names) { this.held.set(n, (this.held.get(n) || 0) + 1); this.get(n); }
+    let kept = true;
+    return () => {
+      if (!kept) return;
+      kept = false;
+      for (const n of names) { const left = this.held.get(n) - 1; if (left > 0) this.held.set(n, left); else this.held.delete(n); if (this.used.has(n)) this.used.set(n, performance.now()); }
+    };
   }
 
-  /** A take of the file, never the same one twice running */
-  take(name) {
-    const list = CUES[name], n = list.length, was = this.last.get(name);
-    let i = Math.floor(Math.random() * n);
-    if (i === was) i = (i + 1) % n;
-    this.last.set(name, i);
-    return list[i];
+  /** Drops the loops nobody plays any more */
+  trim(now = performance.now()) {
+    for (const [name, at] of this.used) if (!this.held.has(name) && now - at > KEEP * 1000) { this.buffers.delete(name); this.used.delete(name); }
+  }
+
+  /** A take of the file, never the same one twice running; `among`: only these of them (PICK) */
+  take(name, among = null) {
+    const list = CUES[name], n = (among || list).length, was = this.last.get(name), at = (k) => (among ? among[k] : k);
+    let k = Math.floor(Math.random() * n);
+    if (at(k) === was) k = (k + 1) % n;
+    this.last.set(name, at(k));
+    return list[at(k)];
   }
 
   async load(name) {
@@ -95,8 +132,8 @@ export class AudioEffects {
   }
 
   // Same stop/over contract as Voices.say, including when the city silences a playing clip.
-  // `cue`: only that take of it; `rate`: faster or slower; `after`: s from now (the whole file)
-  play(name, level, output = this.audio.mix, { cue = null, rate = 1, after = 0 } = {}) {
+  // `cue`: only that take of it; `rate`: faster or slower; `after`: s from now; `times`: the whole file so many times over
+  play(name, level, output = this.audio.mix, { cue = null, rate = 1, after = 0, times = 1 } = {}) {
     const buffer = this.get(name);
     if (!buffer) return null;
     const c = this.audio.context, src = c.createBufferSource(), gain = c.createGain();
@@ -109,16 +146,27 @@ export class AudioEffects {
       src.onended = null;
       src.disconnect(); gain.disconnect();
     };
-    const v = { over: false, stop() { if (!v.over) { src.stop(); end(); } } };
+    const v = {
+      over: false,
+      stop(fade = 0) {
+        if (v.over) return;
+        if (!fade) { src.stop(); end(); return; }
+        const now = c.currentTime;
+        v.over = true; // (what comes next need not wait for the last of it)
+        gain.gain.cancelScheduledValues(now); gain.gain.setTargetAtTime(0, now, fade / 3);
+        src.stop(now + fade);
+      }
+    };
     this.active.add(v);
     src.onended = end;
     if (rate !== 1) src.playbackRate.value = rate;
     if (cue) {
-      const now = c.currentTime, s = (cue[1] - cue[0]) / rate;
+      const now = c.currentTime + after, s = (cue[1] - cue[0]) / rate;
       fadeCue(gain.gain, level, now, s);
       src.start(now, cue[0]);
       src.stop(now + s);
-    } else if (after > 0) src.start(c.currentTime + after);
+    } else if (times > 1) { src.loop = true; src.start(c.currentTime + after); src.stop(c.currentTime + after + times * buffer.duration / rate); }
+    else if (after > 0) src.start(c.currentTime + after);
     else src.start();
     return v;
   }

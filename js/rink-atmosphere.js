@@ -58,7 +58,7 @@ export function soundsOf(e, g, arena) {
     case 'received': return [['take', 0.7]];
     case 'deke': return [['tap', 0.9]];
     case 'switch': return e.why === 'hand' ? [['tap', 0.5]] : [];
-    case 'boards': return e.body ? [arena ? ['glass', e.k] : ['body', 0.5 * e.k]] : arena ? [[g.puck.z > GLASS ? 'glass' : 'boards', 0.25 + 0.75 * e.k]] : [['boots', 0.5 * e.k]]; // (the pond's: a bank of snow)
+    case 'boards': return e.body ? [arena ? ['check', e.k] : ['body', 0.5 * e.k]] : arena ? [[g.puck.z > GLASS ? 'glass' : 'boards', 0.25 + 0.75 * e.k]] : [['boots', 0.5 * e.k]]; // (the pond's: a bank of snow)
     case 'post': return [[arena ? 'post' : 'boots', 1]];
     case 'net': return [['net', 0.8]];
     case 'bulge': return [['net', 1]];
@@ -66,7 +66,7 @@ export function soundsOf(e, g, arena) {
     case 'block': return [['pads', 0.6]];
     case 'goaliePoke': return [['sticks', 1]];
     case 'poke': return [['sticks', e.hit ? 0.9 : 0.35]];
-    case 'check': return arena ? [['body', 1], ['glass', nearBoards(g, e.on) ? 0.9 : 0]] : [['body', 0.8]];
+    case 'check': return arena ? [[nearBoards(g, e.on) ? 'check' : 'body', 1]] : [['body', 0.8]];
     case 'whistle': return [['!whistle', 1]];
     case 'periodEnd': return [['!buzzer', 1]];
     case 'goal': return arena && !e.team ? [['!horn', 1]] : [];
@@ -353,8 +353,13 @@ export class RinkAtmosphere {
   /** The chant's next eighths on the context's own clock, a quarter of a second ahead */
   sing(S) {
     const c = this.mood.chant;
-    if (c !== this.singing) { this.singing = c; this.beat = 0; this.beatAt = S.ctx.currentTime + 0.1; }
+    if (c !== this.singing) {
+      this.singing = c; this.beat = 0; this.beatAt = S.ctx.currentTime + 0.1;
+      this.fans?.stop(0.5);
+      this.fans = c?.id === 'hands' ? S.fans?.() : null; // (the recorded drum and hands, in one piece)
+    }
     if (!c) return;
+    if (this.fans) { if (this.fans.over) { this.fans = this.singing = null; this.mood.hush(); } return; }
     const { eighth, bars } = CHANTS[c.id], now = S.ctx.currentTime;
     while (this.beatAt < now + 0.25) {
       if (this.beat >= bars.length * c.times) { this.mood.hush(); this.singing = null; return; }
@@ -366,10 +371,11 @@ export class RinkAtmosphere {
       if (b.shout) S.play(b.shout, 0.5 * k, { at, rate: lerp(0.98, 1.02, Math.random()) });
     }
   }
-  reset() { this.sound.reset?.(); this.mood.reset(); this.speaker?.clear(); this.singing = null; this.welcomed = false; this.stingT = 6; }
+  reset() { this.sound.reset?.(); this.mood.reset(); this.speaker?.clear(); this.fans?.stop(); this.fans = this.singing = null; this.welcomed = false; this.stingT = 6; }
   dispose() {
     this.speaker?.clear();
     this.clips?.dispose();
+    this.fans?.stop();
     if (this.watched) this.run.audio.audio?.context?.removeEventListener?.('statechange', this.hold);
     this.sound.dispose();
   }

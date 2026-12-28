@@ -422,31 +422,32 @@ function thunderBuffer(ctx, seed, near) {
   }, 0.7);
 }
 
-/** Thunder (js/lightning.js through js/audio-system.js): `distance` metres (the delay and how dull it sounds), `pan` -1..1 */
-export function playThunder(ctx, resources, output, { distance = 2000, pan = 0, strength = 1, when = ctx.currentTime } = {}) {
-  if (!resources.thunder) {
+/** Thunder (js/lightning.js through js/audio-system.js): `distance` metres (the delay and how dull it sounds), `pan` -1..1;
+ *  `clip` { buffer, cue }: the recording there is for it */
+export function playThunder(ctx, resources, output, { distance = 2000, pan = 0, strength = 1, when = ctx.currentTime, clip = null } = {}) {
+  if (!clip && !resources.thunder) {
     resources.thunder = {
       near: [11, 12].map((seed) => thunderBuffer(ctx, seed, true)),
       far: [21, 22].map((seed) => thunderBuffer(ctx, seed, false))
     };
   }
   const near = distance < 1800;
-  const list = near ? resources.thunder.near : resources.thunder.far;
+  const list = clip ? [clip.buffer] : near ? resources.thunder.near : resources.thunder.far;
   const source = ctx.createBufferSource();
   source.buffer = list[Math.floor(Math.random() * list.length)];
   source.playbackRate.value = 0.9 + Math.random() * 0.2;
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = Math.max(260, 5200 * Math.exp(-distance / 1400));
+  filter.frequency.value = clip ? Math.max(700, 12000 * Math.exp(-distance / 1600)) : Math.max(260, 5200 * Math.exp(-distance / 1400));
   filter.Q.value = 0.5;
   const gain = ctx.createGain();
-  gain.gain.value = clamp(strength) * (near ? 0.55 : 0.12 + 0.3 * smoothstep(1 - distance / 8000));
+  gain.gain.value = clamp(strength) * (near ? 0.55 : 0.12 + 0.3 * smoothstep(1 - distance / 8000)) * (clip ? 1.5 : 1);
   const panner = ctx.createStereoPanner();
   panner.pan.value = clamp(pan, -1, 1) * 0.7;
   source.connect(filter).connect(gain).connect(panner).connect(output);
   const start = Math.max(ctx.currentTime, finite(when, ctx.currentTime)) + distance / 343;
   source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect(); };
-  source.start(start);
+  if (clip) source.start(start, clip.cue[0], clip.cue[1] - clip.cue[0]); else source.start(start);
   return source;
 }
 

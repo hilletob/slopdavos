@@ -1,4 +1,5 @@
 import { tally } from './play-stats.js';
+import { EffectLoop, PICK } from './audio-effects.js';
 import * as THREE from 'three/webgpu';
 import { Interior } from './missions-fun.js';
 import { BONES, Cast, OUTFITS, boxOf, fewer, part } from './mission-people.js';
@@ -47,8 +48,11 @@ class TableSounds {
     g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(0.0001, t + length);
     s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5); s.stop(t + length + 0.02);
   }
-  chip() { this.burst(4200, 6, 0.5, 0.05); this.burst(3100, 7, 0.35, 0.05, 0.035); }
-  card() { this.burst(1900, 0.8, 0.22, 0.11); }
+  take(among) { const fx = this.audio?.effects, out = this.out; return !!out && !!fx?.get('casino-chips') && !!fx.play('casino-chips', 0.9, out, { cue: fx.take('casino-chips', among), rate: 0.95 + 0.1 * Math.random() }); }
+  /** Every frame: the guests round the tables */
+  room() { const fx = this.audio?.effects; fx?.get('casino-chips'); fx?.get('roulette-ball'); (this.guests ??= new EffectLoop(this.audio, 'crowd-indoor')).set(0.15); }
+  chip() { if (this.take(PICK.chip)) return; this.burst(4200, 6, 0.5, 0.05); this.burst(3100, 7, 0.35, 0.05, 0.035); }
+  card() { if (this.take(PICK.card)) return; this.burst(1900, 0.8, 0.22, 0.11); }
   stop() { this.burst(420, 2, 0.8, 0.08); this.burst(1500, 3, 0.3, 0.04); }
   tick() { this.burst(2600, 9, 0.35, 0.03); }
   win() {
@@ -61,13 +65,16 @@ class TableSounds {
     const out = this.out, c = this.ctx;
     this.quiet();
     if (!out) return;
+    // (the recorded ball leaves its track 5.1 s after the throw)
+    this.ball = this.audio.effects?.play('roulette-ball', 1.3, out, { after: Math.max(0, seconds - 5.1) });
+    if (this.ball) return;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
     s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 5; f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(420, t + seconds);
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.3, t + 0.3); g.gain.linearRampToValueAtTime(0.07, t + seconds);
     s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + seconds + 0.05); this.rolling = [s, g];
   }
-  quiet() { if (this.rolling) { try { this.rolling[0].stop(); } catch { /* (it has stopped by itself) */ } this.rolling = null; } }
-  dispose() { this.quiet(); this.gain?.disconnect(); }
+  quiet() { this.ball?.stop(0.3); this.ball = null; if (this.rolling) { try { this.rolling[0].stop(); } catch { /* (it has stopped by itself) */ } this.rolling = null; } }
+  dispose() { this.quiet(); this.guests?.stop(0.4); this.gain?.disconnect(); }
 }
 
 /**
@@ -208,7 +215,7 @@ export function openCasino({ scene, hooks, actions, touch, clock, bank, evening,
       const fall = smooth((1.7 - left) / 1.25), hop = left > 0 && left < 1.0 ? Math.abs(Math.sin(left * 9)) * 0.022 * left : 0;
       wheel.ball.visible = true;
       wheel.setBall(wheel.TRACK + (wheel.POCKET - wheel.TRACK) * fall, a + way, hop);
-      if (left < 1.1 && !show.fell) { show.fell = true; sounds.tick(); } else if (left < 0.65 && show.fell && !show.fell2) { show.fell2 = true; sounds.tick(); }
+      if (left < 1.1 && !show.fell) { show.fell = true; if (!sounds.ball) sounds.tick(); } else if (left < 0.65 && show.fell && !show.fell2) { show.fell2 = true; if (!sounds.ball) sounds.tick(); }
     } else if (rest !== null) wheel.setBall(wheel.POCKET, rest - rotorAt);
   }
 
@@ -420,6 +427,7 @@ export function openCasino({ scene, hooks, actions, touch, clock, bank, evening,
   let shownNight = nightOf(clock.total);
 
   function update(dt) {
+    sounds.room();
     if (gone) return;
     dt = Math.min(dt, 0.05); now += dt;
     if (shownNight !== nightOf(clock.total)) { shownNight = nightOf(clock.total); evening.open(shownNight); }

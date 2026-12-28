@@ -2,11 +2,13 @@
 
 Stand 28. Dezember 2026 liegen alle 26 Effekte der ersten Runde als WAV und MP3 vor. Die beiden Ersatzdateien für Polizei und Feuerwehr verwenden die bisherigen Namen und sind damit im Spiel aktiv. Auch die 24 neuen Dateien sind im Spiel eingebunden.
 
+Runde 2 und 3 ergänzen 40 Sounds, alle sind im Spiel eingebunden. Die Spalte «Heute» beschreibt den Stand davor. Die [Schnittmarken](../assets/sounds/effects/README.md#schnittmarken-für-runde-2-und-3) decken 55 einzelne Varianten und Teilgeräusche ab.
+
 [Alle Effekte anhören](../assets/sounds/effects/preview.html) · [Dateinamen, Pegel und Schnittmarken](../assets/sounds/effects/README.md)
 
-## Neu gewünscht: Applaus, Stadion, Menschenmengen, Volksfest
+## Zweite Runde · Applaus, Stadion, Menschenmengen und Volksfest
 
-19 Sounds, am 28. Dezember 2026 dazugekommen, noch nicht geliefert. Schon da sind `applause`, `ice-hockey` und `crowd-murmur`.
+Alle 19 Sounds liegen als WAV und MP3 vor. Sie sind eingebunden. Schon vorher da waren `applause`, `ice-hockey` und `crowd-murmur`.
 
 - Stimmen gehören hier dazu, aber ohne verständliche Worte, Namen, Sprechchöre mit Text oder Stadionsprecher.
 - Keine Musik ausser bei `festival-brass` und `festival-accordion`. Diese zwei neu komponieren, keine bekannten Melodien.
@@ -81,7 +83,7 @@ An jeden Prompt anhängen: *Dry recording, no reverb, no announcer, no understan
 
 ## Dritte Runde: Gewitter, Hockey, Winterarbeit, Seesport, drinnen und Tiere
 
-21 Sounds, am 28. Dezember 2026 dazugekommen, noch nicht geliefert. Erst nach der Runde oben nötig. Es gelten dieselben Vorgaben, alles in Mono, nur der Donner in Stereo.
+Alle 21 Sounds liegen als WAV und MP3 vor. Sie sind eingebunden. Es gelten dieselben Vorgaben, alles in Mono, nur der Donner in Stereo.
 
 **Am meisten bringen:** `thunder-near`, `thunder-far`, `hockey-boards`, `skate-glide`, `goal-horn`.
 

@@ -16,6 +16,7 @@
 // landing field, no windsocks, no points), `run.thermalList` (the thermals the clouds and birds stand over) and
 // `run.thermals` (those that work now, the time of day's: [] at night).
 import * as THREE from 'three/webgpu';
+import { EffectLoop } from './audio-effects.js';
 import { groundHeight } from './terrain.js';
 import { t } from './i18n.js';
 import { jumpHints, touchLabel } from './missions-ice.js';
@@ -453,6 +454,8 @@ const paraglider = {
   update(run, ctx, dt) {
     const pg = run.pg, f = run.state?.flight;
     pg.time += dt;
+    // (the cloth on the ground, and as it comes up)
+    (pg.flap ??= new EffectLoop(run.hooks.audio, 'sail-flap')).set(!live(run) || !f ? 0 : f.phase === 'inflate' ? 0.5 : f.phase === 'ready' ? 0.12 : 0);
     // the clouds and birds follow the thermals' wander (the flight's own clock)
     const ft = f ? f.t : 0, py = f?.y ?? ctx.y;
     const working = !run.thermals || run.thermals.length > 0; // (the free flight at night: no thermals, no clouds over them)

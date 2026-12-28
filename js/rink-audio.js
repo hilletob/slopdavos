@@ -1,3 +1,4 @@
+import { EffectLoop, PICK } from './audio-effects.js';
 import { BANK, HALL, RATE, bank, hallResponse } from './rink-voices.js';
 
 // js/rink-audio.js
@@ -16,6 +17,16 @@ const MIX = { ice: 1, crowd: 0.2, wet: 0.55, crowdWet: 0.4, murmur: 0.92, roar: 
 const ICE_CUES = {
   shot: [3.93, 0.63, 0.85], pass: [8.31, 0.18, 1.05], stop: [6.57, 0.86, 0.65]
 };
+/** The hits that have a file of their own: its name, how loud `k` 0..1 hard, which of its takes */
+const HITS = {
+  boards: (k) => ['hockey-boards', 0.2 + 0.3 * k, k < 0.6 ? PICK.light : PICK.hard], glass: (k) => ['hockey-boards', 0.2 + 0.3 * k, k < 0.6 ? PICK.light : PICK.hard],
+  check: (k) => ['hockey-check', 0.45 * k], post: (k) => ['hockey-post', 0.44 * k], pads: (k) => ['hockey-save', 0.5 * k, PICK.pads], glove: (k) => ['hockey-save', 0.5 * k, PICK.glove]
+};
+// What the hall wants at any moment; a phone does without the drums and the boos
+const HALL_FILES = ['stadium-murmur', 'stadium-roar', 'stadium-goal', 'stadium-ooh', 'applause-big', 'goal-horn', 'referee-whistle', 'hockey-boards', 'hockey-check', 'hockey-post', 'hockey-save', 'skate-glide'];
+const HALL_MORE = ['stadium-boo', 'fan-drums', 'clap-rhythm'];
+// How loud the stands' files are at the full (the stands themselves: MIX.crowd)
+const STANDS = { murmur: 1.5, roar: 1.35, goal: 2.4, win: 3.6, ooh: 1.6, boo: 1.5, 'fan-drums': 1.2, 'clap-rhythm': 1.9 };
 const BUILD_MS = 2.5, BUILD_MS_PHONE = 1.5; // of a frame at most for making the crowd's voices
 
 /** A parameter that goes gently to a value, told only when the value has changed */
@@ -51,7 +62,10 @@ export class RinkAudio {
     }
     if (this.hall) {
       this.audio.audio.effects.get('ice-hockey');
-      this.audio.audio.effects.get('applause');
+      const audio = this.audio.audio, fx = audio.effects;
+      this.letGo = fx.hold?.(...HALL_FILES, ...(this.mobile ? [] : HALL_MORE));
+      this.crowdLoops = { murmur: new EffectLoop(audio, 'stadium-murmur', { output: this.stands }), roar: new EffectLoop(audio, 'stadium-roar', { output: this.stands }) };
+      this.skates = new EffectLoop(audio, 'skate-glide', { output: this.ice });
     }
     this.duck = new Glide(this.stands.gain, 0.25);
     // one noise for all the blades: each hears another band of it
@@ -111,7 +125,8 @@ export class RinkAudio {
       b.gain.to(v ? v.level * MIX.blade : 0, now);
       if (v && v.level > 0.002) { b.hz.to(v.hz, now); b.pan.to(v.pan, now); }
     }
-    this.under.gain.to(ice ? ice.under * 0.16 : 0, now);
+    const skates = this.skates?.set(ice ? Math.max(0.005, 0.26 * Math.min(1, ice.under * 1.6)) : 0, 0.9 + 0.25 * (ice?.under || 0));
+    this.under.gain.to(ice ? ice.under * (skates ? 0.08 : 0.16) : 0, now);
     // A single scrape on a hard stop. A turn held across many frames must not retrigger it.
     if (this.hall && ice?.spray > 0.32 && !this.braking && now >= (this.nextStop || 0)) {
       this.braking = true;
@@ -122,15 +137,18 @@ export class RinkAudio {
     this.slide.gain.to(ice ? ice.slide * 0.22 : 0, now); if (ice) { this.slide.hz.to(ice.slideHz, now); this.slide.pan.to(ice.slidePan, now); }
     this.duck.to(MIX.crowd * (talking ? 0.6 : 1), now);
     if (this.wind) { this.wind.gain.to(0.05 + 0.13 * crowd.gust, now); this.wind.hz.to(240 + 260 * crowd.gust, now); }
-    const { murmur, roar, applause } = this.loops;
-    if (murmur) { murmur.gain.to(crowd.murmur * MIX.murmur, now); murmur.hz.to(1100 + 3800 * crowd.tension, now); for (const r of murmur.rates) r.glide.to(r.rate * (1 + 0.09 * crowd.tension), now); }
-    if (roar) { roar.gain.to(crowd.roar * MIX.roar, now); roar.rates[0].glide.to(0.94 + 0.12 * crowd.tension, now); }
+    const { murmur, roar, applause } = this.loops, burst = this.round && !this.round.over, L = this.crowdLoops;
+    // (the recorded hall instead of the computed one, once it is there; under a burst of joy the roar steps back)
+    const talk = L?.murmur.set(STANDS.murmur * crowd.murmur * (1 - 0.5 * crowd.roar), 1 + 0.03 * crowd.tension), shouts = L?.roar.set(STANDS.roar * crowd.roar * (burst ? 0.5 : 1), 0.98 + 0.05 * crowd.tension) || (talk && crowd.roar < 0.02);
+    if (murmur) { murmur.gain.to(talk ? 0 : crowd.murmur * MIX.murmur, now); murmur.hz.to(1100 + 3800 * crowd.tension, now); for (const r of murmur.rates) r.glide.to(r.rate * (1 + 0.09 * crowd.tension), now); }
+    if (roar) { roar.gain.to(shouts ? 0 : crowd.roar * MIX.roar, now); roar.rates[0].glide.to(0.94 + 0.12 * crowd.tension, now); }
     // The long round follows a home goal or win. The short reactions still follow the crowd model.
     if (this.hall && crowd.clapS > 6 && crowd.clapS > (this.lastClap || 0) && (!this.round || this.round.over)) {
-      this.round = this.audio.audio.effects.play('applause', 3.6, this.stands);
+      const fx = this.audio.audio.effects, won = crowd.clapS > 12;
+      this.round = fx.play(won ? 'applause-big' : 'stadium-goal', won ? STANDS.win : STANDS.goal, this.stands) || fx.play('applause', 3.6, this.stands);
     }
     this.lastClap = crowd.clapS;
-    if (!crowd.clapS && this.round) { this.round.stop(); this.round = null; }
+    if (!crowd.clapS && this.round) { this.round.stop(0.6); this.round = null; }
     if (applause) applause.gain.to(crowd.applause * MIX.applause * (this.round && !this.round.over ? 0.28 : 1), now);
   }
 
@@ -147,6 +165,8 @@ export class RinkAudio {
   envelope(v, at, attack, s) { const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), at + attack); g.gain.exponentialRampToValueAtTime(0.0001, at + s); return g; }
   /** One of the crowd's sounds at the context's time `at` */
   play(name, v = 1, { at = 0, rate = 1, pan = 0 } = {}) {
+    if (this.hall && name === 'groan' && this.audio.take?.('stadium-ooh', STANDS.ooh * v, { out: this.stands, rate })) return;
+    if (this.hall && name === 'boo' && !this.mobile) { if (this.boos && !this.boos.over) return; this.boos = this.audio.audio.effects.play('stadium-boo', STANDS.boo * v, this.stands); if (this.boos) return; }
     if (!this.buffers[name] || v < 0.005 || !this.room(1, 'stands')) return;
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), t = Math.max(at, c.currentTime);
     s.buffer = this.buffers[name]; s.playbackRate.value = rate; g.gain.value = v; p.pan.value = pan;
@@ -169,11 +189,19 @@ export class RinkAudio {
     this.start(o, [this.envelope(v, t, attack, s), p], t + s + 0.03);
   }
 
+  /** The fans' drum and hands for eight seconds; null: not there, then the computed ones */
+  fans() {
+    if (this.mobile || !this.on) return null;
+    const drums = Math.random() < 0.65, name = drums ? 'fan-drums' : 'clap-rhythm';
+    return this.audio.audio.effects.play(name, STANDS[name], this.stands, { times: drums ? 1 : 2 });
+  }
+
   cue(kind, k, pan, rate) {
     if (!this.room()) return false;
-    const buffer = this.audio.audio.effects.get('ice-hockey');
+    const fx = this.audio.audio.effects, own = HITS[kind]?.(k), buffer = fx.get(own ? own[0] : 'ice-hockey');
     if (!buffer) return false;
-    const [from, length, level] = ICE_CUES[kind];
+    const take = own && fx.take(own[0], own[2]), [from, length, level] = own ? [take[0], take[1] - take[0], own[1]] : ICE_CUES[kind];
+    if (own) k = 1;
     const c = this.ctx, at = c.currentTime, end = at + length / rate;
     const src = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner();
     src.buffer = buffer; src.playbackRate.value = rate; p.pan.value = pan;
@@ -195,6 +223,8 @@ export class RinkAudio {
   hit(kind, k = 1, pan = 0) {
     if (!this.room()) return;
     const j = 0.94 + 0.12 * Math.random(); // (no two the same)
+    if (this.hall && HITS[kind] && this.cue(kind, k, pan, j)) return;
+    if (kind === 'check') { this.hit('body', k, pan); this.hit('glass', 0.9 * k, pan); return; }
     if (this.hall && (kind === 'shot' || kind === 'pass') && this.cue(kind, kind === 'shot' ? 0.4 + 0.6 * k : k, pan, j)) return;
     if (!this.room(2)) return;
     switch (kind) {
@@ -239,6 +269,8 @@ export class RinkAudio {
     if (this.dead) return;
     this.reset();
     this.dead = true; this.making = null;
+    for (const l of [this.crowdLoops?.murmur, this.crowdLoops?.roar, this.skates]) l?.stop();
+    this.letGo?.();
     for (const s of this.sources) { try { s.stop(); } catch { /* it never ran */ } }
     for (const n of this.nodes) n.disconnect();
     this.sources.length = this.nodes.length = 0; this.buffers = {}; this.loops = {}; this.blade = [];
