@@ -434,7 +434,7 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     if (ride) hulls.push({ x: ride.s.x, z: ride.s.z, r: 2, s: ride.s });
     if (out) sailOthers(Math.min(dt, 0.05));
     if (ride) hulls.pop();
-    if (left) { left.craft.root.visible = warm; if (!warm) drop(); else { windHere(left.s.x, left.s.z, t, wind, here); Object.assign(left.s, { luff: 1, aw: here.speed, heel: 0.03 * Math.sin(t) }); left.s.boom = clamp(-trueAngle(left.s, here) * 0.8, -1.3, 1.3); left.craft.place(left.s, WATER_Y, t); } }
+    if (left) { left.craft.root.visible = warm; if (!warm) drop(); else { windHere(left.s.x, left.s.z, t, wind, here); Object.assign(left.s, { luff: 1, aw: here.speed, heel: 0.03 * Math.sin(t) }); left.s.boom = clamp(-trueAngle(left.s, here) * 0.8, -1.3, 1.3); left.craft.place(left.s, WATER_Y, t, 0, false); } }
     if (!ride) return;
     const r = ride;
     if (cm.personDriver !== r.driver || cm.activeMode !== 'person' || missions?.active || r.jumped || !warm) { stop(false); return; }

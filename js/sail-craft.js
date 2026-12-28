@@ -153,8 +153,8 @@ export function buildCraft(kind, { colour = 0x2f77b8, look = 'white', bodies = n
   const _v = new THREE.Vector3();
   return {
     kind, root, hull, rig, sail, figures,
-    /** As the sailor `s` (js/sail-physics.js) has her, on the water at `y` */
-    place(s, y, t, calm = 0) {
+    /** As the sailor `s` (js/sail-physics.js) has her, on the water at `y`; `crewed` false: nobody aboard to hold her lines */
+    place(s, y, t, calm = 0, crewed = true) {
       const board = kind === 'windsurf', wave = (1 - 0.6 * s.plane) * (0.02 + 0.006 * Math.min(8, s.aw)) * (1 - calm), lee = s.beta > 0 ? -1 : 1;
       const lift = 0.1 * s.plane, nose = (board ? 0.09 : 0.07) * Math.min(1, Math.max(0, s.v - 1) / 1.6) * (1 - 0.55 * s.plane);
       hull.position.set(s.x, y + lift + Math.sin(t * 2.1 + s.x * 0.3) * wave - (s.over && !board ? 0.12 : 0), s.z);
@@ -165,7 +165,7 @@ export function buildCraft(kind, { colour = 0x2f77b8, look = 'white', bodies = n
       rig.rotation.set(board ? -R.rake - 0.12 * s.plane : -R.rake * 0.4, -s.boom, -tilt);
       sail.set({ belly: Math.max(-1, Math.min(1, s.boom * 6)) * (1 - s.luff) * Math.min(1, 0.45 + s.aw / 12), luff: s.over ? 0 : Math.min(1, s.luff * s.aw / 5), t });
       if (sheet) { rig.updateMatrix(); _t.set(0, 0.5, -2.5).applyMatrix4(rig.matrix); _s.set(Math.max(-0.4, Math.min(0.4, _t.x)), 0.43, -1.86); sheet.position.copy(_s); _t.sub(_s); sheet.scale.y = _t.length() || 1e-3; sheet.quaternion.setFromUnitVectors(UP, _t.normalize()); }
-      if (lines) { for (const l of lines) l.visible = !s.over; this.grip(-lee * 0.25, 0.7, -1.02, 0); this.grip(-lee * 0.23, 0.74, -0.51, 1); }
+      if (lines) { for (const l of lines) l.visible = crewed && !s.over; this.grip(-lee * 0.25, 0.7, -1.02, 0); this.grip(-lee * 0.23, 0.74, -0.51, 1); }
       if (figures) { figures[0].visible = !s.over && lee > 0; figures[1].visible = !s.over && lee < 0; }
       root.updateMatrixWorld(true);
     },

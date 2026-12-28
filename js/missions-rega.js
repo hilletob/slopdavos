@@ -538,6 +538,11 @@ const ARMS = { // (the signs as small figures: the arms' ends)
 const signSvg = (kind) => svg('rg-sign', '0 0 26 34', `<g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="13" cy="8" r="3" fill="currentColor" stroke="none"/><path d="M13 14v11M13 25l-4 8M13 25l4 8"/>${ARMS[kind]}</g>`);
 const SAYS = { yes: 'Yes: that is them!', no: 'One arm up, one down: no, they need nothing', hello: 'They only wave hello', photo: 'They film the helicopter' };
 
+/** A snowboard stuck in the snow by its tail; `low`: the phone's, without the drawing on it */
+export function plantedBoard(hex, low) {
+  const b = carvingBoard({ fine: !low, low }), colours = { top: hex, side: 0x202328, graphic: 0xe9ebee, binding: 0x2a2d33, straps: 0x17181b };
+  return mergeGeometries(Object.keys(colours).filter((k) => b[k]).map((k) => { const g = b[k].index ? b[k].toNonIndexed() : b[k]; for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); return painted(g, colours[k]); })).rotateX(-Math.PI / 2 - 0.12).rotateY(0.3).translate(0, 0.6, 0);
+}
 const regaRescue = {
   setup(run) {
     styleOnce('rg-css', CSS);
@@ -548,11 +553,7 @@ const regaRescue = {
       others: ['skier2', 'skitourer', 'hikerDay', 'tourer', 'skier2'].map((outfit, i) => cast.add({ model: few ? 'm02' : ['m02', 'f01', 'm04', 'm02', 'f02'][i], outfit, seed: 0.15 + i * 0.17, female: !few && (i === 1 || i === 4) }))
     };
     // what stands and lies about: boards in the snow, the orange bag on the mark
-    const board = (hex) => { // (stuck in the snow by its tail)
-      const b = carvingBoard({ fine: !few, low: few });
-      return mergeGeometries(Object.entries({ top: hex, side: 0x202328, graphic: 0xe9ebee, binding: 0x2a2d33, straps: 0x17181b }).map(([k, c]) => { const g = b[k].index ? b[k].toNonIndexed() : b[k]; for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); return painted(g, c); })).rotateX(-Math.PI / 2 - 0.12).rotateY(0.3).translate(0, 0.6, 0);
-    };
-    w.boards = [0xf2c014, 0x1f5fd1, 0xd8261c, 0x24a06b].map((hex) => { const m = new THREE.Mesh(board(hex), w.boardMat ??= vertexMat()); m.castShadow = true; run.group.add(m); return m; });
+    w.boards = [0xf2c014, 0x1f5fd1, 0xd8261c, 0x24a06b].map((hex) => { const m = new THREE.Mesh(plantedBoard(hex, few), w.boardMat ??= vertexMat()); m.castShadow = true; run.group.add(m); return m; });
     w.bag = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.4, 5, 12).rotateZ(Math.PI / 2).translate(0, 0.16, 0), new THREE.MeshStandardNodeMaterial({ color: 0xff7a1a, roughness: 0.6, emissive: new THREE.Color(0x5a2000) }));
     w.ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.2, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10 })); w.ring.renderOrder = 3;
     run.group.add(w.bag, w.ring);
