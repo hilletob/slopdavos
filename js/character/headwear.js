@@ -39,6 +39,7 @@ const along = (h, d, o) => [h.x + d[0] * (h.rx + o), h.y + d[1] * (h.ry + o), h.
 /** Openings in a helmet, each on both sides: [how far aside (rad from the crown), half its width, how far ahead (rad), half its length, leaning outwards ahead by, wider ahead by] */
 const ROAD = [[0, 0.1, 0.62, 0.36, 0, 0.3], [0, 0.1, -0.24, 0.3, 0, 0], [0.35, 0.1, 0.62, 0.36, 0.1, 0.35], [0.37, 0.105, -0.14, 0.27, 0.12, 0], [0.33, 0.1, -0.84, 0.3, -0.12, -0.2], [0.71, 0.1, 0.46, 0.4, 0.14, -0.3], [0.73, 0.115, -0.56, 0.42, -0.1, 0.3]];
 const TRAIL = [[0.15, 0.085, 0.6, 0.33, 0.06, 0.25], [0.5, 0.1, 0.56, 0.34, 0.16, 0.2], [0.88, 0.095, 0.36, 0.3, 0.3, -0.2], [0.17, 0.09, -0.32, 0.27, 0, -0.2], [0.62, 0.12, -0.34, 0.25, 0.25, 0.3], [0.2, 0.1, -0.98, 0.2, 0, -0.2], [0.72, 0.13, -0.92, 0.2, -0.2, 0.2]];
+const ALPINE = [[0.2, 0.045, 0.02, 0.2, 0.06, 0], [0.5, 0.05, -0.02, 0.19, 0.12, 0], [0.24, 0.05, -0.72, 0.17, -0.05, 0]];
 const SLOTS = [[0.24, 0.07, 0.52, 0.24, 0.1, -0.2], [0.82, 0.1, 0.36, 0.26, 0.3, -0.5], [0.24, 0.07, -0.72, 0.19, 0, 0], [0.8, 0.12, -0.62, 0.26, -0.35, 0.5]];
 /** > 0 on the shell, < 0 in an opening, in the direction d from the middle of the head */
 const vents = (d, list) => { const x = Math.abs(Math.atan2(d[0], d[1])), z = Math.atan2(d[2], Math.hypot(d[0], d[1])); let m = 9; for (const [x0, w, z0, l, lean, taper] of list) { const q = (z - z0) / l; m = Math.min(m, (Math.abs((x - x0 - lean * (z - z0)) / (w * Math.max(0.3, 1 + taper * q))) ** 3 + Math.abs(q) ** 3) ** (1 / 3) - 1); } return m; };
@@ -87,6 +88,7 @@ function underChin(h, from = 0.012, more = -0.046) {
 const FRONT = Math.PI / 2;
 const beanieRim = (h) => (a) => h.eyes - 0.32 - 0.05 * Math.max(0, Math.sin(a)) + 0.42 * Math.max(0, -Math.sin(a)) + 0.26 * (1 - Math.abs(Math.sin(a)));
 const helmetRim = (h) => (a) => h.eyes - 0.38 * Math.max(0, Math.sin(a)) ** 1.5 + 0.34 * Math.max(0, -Math.sin(a) + 0.3) ** 0.8 + 0.1 * (1 - Math.abs(Math.sin(a)));
+const shellRim = (h) => (a) => h.eyes - 0.38 * Math.max(0, Math.sin(a)) ** 1.5 - 0.03 * (1 - Math.abs(Math.sin(a))) + 0.36 * ramp(-Math.sin(a), 0.1, 0.8); // (a ski helmet's hard shell)
 const bikeRim = (h) => (a) => h.eyes - 0.33 + 0.05 * ramp(-Math.sin(a), -0.85, -0.4) - 0.06 * Math.exp(-(((Math.sin(a) + 0.05) / 0.25) ** 2)) + 0.2 * ramp(-Math.sin(a), 0.1, 0.8);
 const trailRim = (h) => (a) => h.eyes - 0.33 + 0.17 * ramp(-Math.sin(a), -0.8, -0.42) - 0.14 * ramp(Math.sin(a), -0.45, -0.15) * ramp(-Math.sin(a), -0.4, -0.1) + 0.4 * ramp(-Math.sin(a), 0.15, 0.6);
 const hockeyRim = (h) => (a) => { const z = Math.sin(a); return h.eyes - 0.29 + 0.27 * ramp(-z, -0.78, -0.45) - 0.19 * ramp(z, -0.42, -0.28) * ramp(-z, -0.38, -0.24) + 0.43 * ramp(-z, 0.2, 0.5); };
@@ -135,16 +137,23 @@ export function hat(kind, h, level = 0) {
     add(grid(5, 14, (i, j) => { const u = (j / 14) * 2 - 1, a = FRONT + u * 0.98, p = point(h, a, rim(a) - 0.03, 0.014 * s), k = [0, 0.5, 1, 1, 0.5, 0][i] * (1 - u * u) ** 0.45; return [p[0] * (1 + 0.05 * k), p[1] - 0.014 * s * k * (1 - 0.4 * u * u) - (i > 2 ? 0.004 * s : 0) - 0.01 * s * Math.abs(u) ** 2 * k, p[2] + 0.068 * s * k]; }, false), 0, 0.85);
     return { parts, rim, most: 1.05 };
   }
-  if (kind === 'skiHelmet') {
-    const rim = helmetRim(h);
-    add(shell(h, 0.027 * s, rim, { bulge: (a, t) => 0.004 * s * Math.sin(t * Math.PI) }), 0, 0.35);
-    add(band(h, h.eyes - 0.2, h.eyes + 0.02, 0.032 * s, Math.PI * 0.86, Math.PI * 2.14, 20), 0x17181b, 0.8);
-    // (the goggles as js/mission-people.js wears them: one bulging pane, cut out over the nose, in a padded frame)
-    const nu = [22, 14, 8, 6][level], nv = [5, 3, 2, 1][level], mid = h.eyes - 0.01, half = 0.98, edge = (u, k) => { const r = 0.29 * Math.max(0.42, (1 - Math.abs(u) ** 5) ** 0.45) * k; return [mid - r, mid + r - 0.15 * k * Math.exp(-((u / 0.17) ** 2))]; };
+  if (kind === 'skiHelmet' || kind === 'skiHelmetUp') {
+    // A hard shell down to the ears with a few openings, its edge rolled, soft pads over the ears, a strap under the chin; the goggles
+    // on the eyes or (…Up) pushed up on the shell
+    const up = kind === 'skiHelmetUp', rim = helmetRim(h), hard = shellRim(h), fine = level < 2, edge0 = (d) => vents(d, ALPINE);
+    const off = (d, t) => (0.0275 + 0.006 * ramp(-d[2], 0, 0.9) * ramp(d[1], -0.3, 0.4) + 0.003 * Math.sin(Math.min(1, t) * Math.PI) - 0.004 * ramp(t, 0.86, 1) - (fine ? 0.0025 * (1 - ramp(edge0(d), 0, 0.5)) : 0)) * s;
+    for (const g of carve(h, hard, off, { keep: fine ? edge0 : null, deep: 0.013 * s, seg: [36, 24, 12, 7][level], rows: [11, 8, 4, 2][level] })) add(g, 0, 0.32);
+    if (fine) add(shell(h, 0.0125 * s, (a) => hard(a) - 0.05, { seg: 24, rows: 6, thick: 0.3 }), 0x17181b, 0.9);
+    if (fine) { const m = [44, 28][level]; add(grid(3, m, (i, j) => { const a = (j / m) * Math.PI * 2; return point(h, a, hard(a) + [-0.045, 0.004, 0.022, 0.004][i], [0.0245 + 0.004 * ramp(-Math.sin(a), 0, 0.9), 0.0285, 0.02, 0.008][i] * s); }), 0x17181b, 0.75); }
+    if (level < 3) for (const c of [-0.08, Math.PI + 0.08]) { const m = [12, 8, 5, 4][level]; add(grid(4, m, (i, j) => { const q = (j / m) * 2 - 1, a = c + q * 0.52, l = 0.06 + 0.33 * Math.sqrt(Math.max(0, 1 - Math.abs(q) ** 2.6)); return point(h, a, hard(a) + [-0.05, 0.04, 0.6 * l, l, l][i], [0.014, 0.025, 0.028, 0.021, 0.006][i] * s); }, false), 0x1b1d21, 0.95); }
+    if (fine) add(strap(h, underChin(h), 0.007), 0x17181b, 0.8);
+    // (one bulging pane, cut out over the nose, in a padded frame, its band round the shell)
+    const mid = up ? hard(FRONT) - 0.36 : h.eyes - 0.01, more = up ? 0.024 : 0, half = 0.98, nu = [22, 14, 8, 6][level], nv = [5, 3, 2, 1][level], edge = (u, k) => { const r = 0.29 * Math.max(0.42, (1 - Math.abs(u) ** 5) ** 0.45) * k; return [mid - r, mid + r - 0.15 * k * Math.exp(-((u / 0.17) ** 2))]; };
+    const from = Math.PI * (up ? 0.74 : 0.86), to = Math.PI * (up ? 2.26 : 2.14), low = (a) => (up ? mid + 0.32 * ramp(-Math.sin(a), -0.7, 0.9) : h.eyes - 0.11); add(band(h, (a) => low(a) - 0.1, (a) => low(a) + 0.1, (up ? 0.0445 : 0.039) * s, from, to, 24), 0x17181b, 0.8);
     const n = nu, ring = [...Array(n + 1).keys()].map((i) => [(i / n) * 2 - 1, 0]).concat([...Array(n + 1).keys()].map((i) => [1 - (i / n) * 2, 1])); ring.push(ring[0]); COARSE = 1;
-    add(grid(ring.length - 1, 2, (i, j) => { const [u, low] = ring[i], [k, o] = [[1.17, 0.012], [1.15, 0.044], [0.97, 0.045]][j]; return point(h, FRONT - half * u * (1 + (k - 1) * 0.5), edge(u, k)[low], (o + (j ? 0.004 * (1 - u * u) : 0)) * s); }, false), 0x17181b, 0.7);
-    add(grid(nu, nv, (i, j) => { const u = (i / nu) * 2 - 1, v = j / nv, [a, b] = edge(u, 1); return point(h, FRONT - half * u, a + (b - a) * v, (0.04 + 0.013 * (1 - u * u) * (0.35 + 2.6 * v * (1 - v))) * s); }, false), 1, 0.08);
-    return { parts, rim, most: 1.02, goggles: true };
+    add(grid(ring.length - 1, 2, (i, j) => { const [u, low] = ring[i], [k, o] = [[1.17, 0.012], [1.15, 0.044], [0.97, 0.045]][j]; return point(h, FRONT - half * u * (1 + (k - 1) * 0.5), edge(u, k)[low], (o + more + (j ? 0.004 * (1 - u * u) : 0)) * s); }, false), 0x17181b, 0.7);
+    add(grid(nu, nv, (i, j) => { const u = (i / nu) * 2 - 1, v = j / nv, [a, b] = edge(u, 1); return point(h, FRONT - half * u, a + (b - a) * v, (0.04 + more + 0.013 * (1 - u * u) * (0.35 + 2.6 * v * (1 - v))) * s); }, false), 1, 0.08);
+    return { parts, rim, most: 1.02, goggles: !up };
   }
   if (kind === 'bikeHelmet' || kind === 'mtbHelmet') {
     // On the road: a glossy shell with slanting openings over dark foam, running out into a tail. On the trail: one deep, smooth

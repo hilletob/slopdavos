@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { instanceIndex, int, max, mix, pow, step, varying, vec3 } from 'three/tsl';
 import { SLOT, buildPerson, palette } from './body.js';
 import { personMaterial } from './material.js';
-import { BONES, CONTROL_OF, FullPose, bindPose, qrot } from './skeleton.js';
+import { B, BONES, CONTROL, CONTROL_OF, FullPose, bindPose, qrot } from './skeleton.js';
 import { person } from './spec.js';
 
 const STRIDE = 31; // (js/pedestrians.js: vec4 a person; here the last holds their colours)
@@ -24,6 +24,11 @@ export const HOLD = {
   racket: { curl: [0.3, 0.9], thumb: [0.25, 0.8] }
 };
 
+// A jacket's laps with the 15 bones: mostly the thigh under them, some of the other one, the rest the hips
+const { PELVIS, THIGH_L, THIGH_R } = CONTROL, LAPS = { [B.lapL]: [[THIGH_L, 0.55], [THIGH_R, 0.2], [PELVIS, 0.25]], [B.lapR]: [[THIGH_R, 0.55], [THIGH_L, 0.2], [PELVIS, 0.25]] };
+/** Weights as whole numbers that make 255 */
+const whole = (list) => { const s = list.reduce((t, x) => t + x[1], 0) || 1; let left = 255; const out = list.map(([c, k]) => { const w = Math.min(left, Math.round((k / s) * 255)); left -= w; return [c, w]; }); if (out.length) out[0][1] += left; return out; };
+
 /** body: buildPerson(). The same geometry standing in the rig's bind pose, `boneAt` the rig's own bones; hold: expand()'s extra */
 export function bake(body, hold) {
   const g = body.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, at = g.attributes.boneAt.array, w = g.attributes.weight.array, n = P.length / 3;
@@ -32,11 +37,11 @@ export function bake(body, hold) {
     const p = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], o = [N[v * 3], N[v * 3 + 1], N[v * 3 + 2]], a = [0, 0, 0], b = [0, 0, 0], sum = new Map();
     for (let i = 0; i < 4; i++) {
       const k = w[v * 4 + i]; if (!k) continue;
-      const bone = at[v * 4 + i], x = qrot(q[bone], p), y = qrot(q[bone], o), s = m[bone * 8 + 7], c = CONTROL_OF[bone];
+      const bone = at[v * 4 + i], x = qrot(q[bone], p), y = qrot(q[bone], o), s = m[bone * 8 + 7];
       for (let j = 0; j < 3; j++) { a[j] += (x[j] * s + m[bone * 8 + 4 + j]) * k / 255; b[j] += y[j] * k; }
-      sum.set(c, (sum.get(c) || 0) + k);
+      for (const [c, h] of LAPS[bone] || [[CONTROL_OF[bone], 1]]) sum.set(c, (sum.get(c) || 0) + k * h);
     }
-    const l = Math.hypot(...b) || 1, list = [...sum];
+    const l = Math.hypot(...b) || 1, list = whole([...sum].sort((x, y) => y[1] - x[1]).slice(0, 4));
     for (let j = 0; j < 3; j++) { P[v * 3 + j] = a[j]; N[v * 3 + j] = b[j] / l; }
     for (let i = 0; i < 4; i++) { at[v * 4 + i] = list[i]?.[0] ?? 0; w[v * 4 + i] = list[i]?.[1] ?? 0; }
   }

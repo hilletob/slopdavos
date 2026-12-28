@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import { layStick, stickGeometry, stickMaterial } from './character/hockey-stick.js';
+import { poseGolfer } from './missions-golf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { uniform } from 'three/tsl';
 import { surfaceHeight, groundHeight, sidewalkRise } from './terrain.js';
@@ -386,14 +388,14 @@ function createPutter() {
   return g;
 }
 
-/** The hockey stick: the shaft up to the hands, the blade flat on the ice */
-function createStick() {
-  const g = new THREE.Group();
-  const shaft = mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.05, 6).translate(0, 0.525, 0), new THREE.MeshStandardMaterial({ color: 0xc9a56b, roughness: 0.6 }), true);
-  const blade = mesh(new THREE.BoxGeometry(0.26, 0.05, 0.016).translate(0.11, 0.025, 0), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.7 }), true);
-  g.add(shaft, blade);
-  return g;
+/** The putter's head at `head`, square to the line, its grip in the hands */
+function layPutter(g, head, grip, yaw) {
+  _dirP.subVectors(grip, head); const long = _dirP.length() + 0.1;
+  g.position.copy(head); g.scale.y = long / 0.85; g.quaternion.setFromUnitVectors(_vUp, _dirP.normalize()); g.rotateY(yaw + Math.PI / 2);
 }
+/** A junior's hockey stick (js/character/hockey-stick.js) */
+function createStick() { const m = mesh(stickGeometry(), stickMaterial(), true); m.matrixAutoUpdate = false; return m; }
+const _half = new THREE.Vector3(0.8, 0.8, 0.8), _dirP = new THREE.Vector3();
 
 const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _plane = new THREE.Plane(), _hit = new THREE.Vector3();
 /** The game on one course (its physics, lanes and ground in the data; `look` what it is made of and how it is played) */
@@ -416,7 +418,7 @@ const minigolf = {
     });
     // the ball, the putter, the aim dots
     mg.ball = look.ball();
-    mg.putter = look.club();
+    mg.putter = look.make();
     const dotGeo = new THREE.SphereGeometry(0.018, 8, 6);
     mg.dots = new THREE.InstancedMesh(dotGeo, new THREE.MeshBasicNodeMaterial({ color: 0xffffff }), 12);
     mg.dots.frustumCulled = false;
@@ -442,9 +444,12 @@ const minigolf = {
     });
     const cm = run.hooks.controllerManager;
     cm.personDriver = (dt) => minigolf.drive(run, dt, cm);
+    cm.personPoser = (dt, p) => minigolf.pose(run, dt, p);
     run.cleanups.push(() => {
       if (cm.personDriver) cm.personDriver = null;
+      cm.personPoser = null;
       const p = cm.entities.person;
+      p.rig.extra = null;
       p.rig.placed = false;
       p.position.y = cm.getGroundHeight(p.position.x, p.position.z, 'person');
       run.hooks.cameraSystem.resetForTeleport?.();
@@ -490,10 +495,27 @@ const minigolf = {
   putt(run, power) {
     const mg = run.mg, g = run.state?.game;
     if (!g || !minigolf.ready(run)) return;
-    if (minigolfPutt(g, mg.aim, power)) { mg.blips.click(1.4); mg.power = 0; }
+    if (minigolfPutt(g, mg.aim, power)) { mg.blips.click(1.4); mg.struck = { t: 0, power }; mg.power = 0; }
   },
   key(run, e) {
     if ((e.code === 'KeyC' || e.code === 'KeyV') && !e.repeat && live(run)) { run.mg.overview = !run.mg.overview; e.preventDefault(); e.stopImmediatePropagation(); }
+  },
+  /** The putt, posed as the golfers do (js/missions-golf.js): over the ball, back with the power, through it and a moment held; the club from the hands to the felt */
+  pose(run, dt, p) {
+    const mg = run.mg, g = run.state?.game;
+    if (!g) return;
+    const st = mg.struck, f = holeFrame(g.hole, course);
+    if (st) { st.t += dt; if (st.t > 1.3 && !g.ball.moving) mg.struck = null; }
+    if (!g.ball.moving && !g.ball.holed && !(st && st.t < 0.3)) mg.spot = minigolf.world(run, g.ball.x, g.ball.y);
+    const back = 0.12 + 0.38 * (st ? st.power : mg.power), ease = (u) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v); };
+    const want = st ? back - (back * 1.9) * ease(st.t / 0.24) + back * 0.9 * ease((st.t - 0.8) / 0.5) : mg.charging || mg.drag ? 0.03 + 0.38 * (mg.drag ? mg.drag.power : mg.power) : 0;
+    mg.phi = (mg.phi || 0) + (want - (mg.phi || 0)) * Math.min(1, dt * (st ? 40 : 12));
+    const at = mg.spot || minigolf.world(run, g.ball.x, g.ball.y), a = f.heading + mg.aim, away = Math.sin(mg.phi) * 0.95 + 0.04 * (st ? 0 : 1);
+    look.club.at = _hit.set(at.x - Math.sin(a) * away, at.y + 0.95 * (1 - Math.cos(mg.phi)), at.z - Math.cos(a) * away);
+    const held = poseGolfer(p.rig, p.position.x, p.position.y, p.position.z, p.heading, look.club, mg.phi);
+    look.lay(mg.putter, look.club.at, held.grip, p.heading, at.y);
+    const along = [-held.dir.x, -held.dir.y, -held.dir.z], round = { along, bend: 0.5 };
+    p.rig.extra = { hand: [round, round], curl: [0.92, 0.92], thumb: [0.7, 0.7] };
   },
   drive(run, dt, cm) {
     const p = cm.entities.person, mg = run.mg, g = run.state?.game;
@@ -510,10 +532,10 @@ const minigolf = {
     const hole = course.holes[g.hole];
     const f = holeFrame(g.hole, course);
     const ca = Math.cos(mg.aim), sa = Math.sin(mg.aim);
-    // the aim's direction in the lane (x, y) and the player's place: 0.42 m to the left of the line, a little behind
+    // the aim's direction in the lane (x, y) and the player's place: look.stands m to the left of the line, a little behind
     const dirX = -sa, dirY = ca;
     const bx = g.ball.x, by = g.ball.y;
-    const lx = bx - dirY * 0.62 - dirX * 0.05, ly = by + dirX * 0.62 - dirY * 0.05;
+    const off = look.stands, lx = bx - dirY * off - dirX * 0.05, ly = by + dirX * off - dirY * 0.05;
     const w = holeToWorld(f, g.ball.moving ? bx - 0.6 : lx, g.ball.moving ? by - 0.8 : ly);
     if (!g.ball.moving) { p.position.x = w.x; p.position.z = w.z; }
     // (on the path beside the lane; on the lane where the target circle reaches out under the feet)
@@ -570,18 +592,8 @@ const minigolf = {
     } else bp = minigolf.world(run, g.ball.x, g.ball.y, look.ballLift);
     if (g.ball.holed && g.ball.x === hole.cup[0]) bp.y -= 0.03;
     mg.ball.position.copy(bp);
-    // the putter: behind the ball along the aim, swung back with the power while charging
     const f = holeFrame(g.hole, course);
     const dirX = -Math.sin(mg.aim), dirY = Math.cos(mg.aim);
-    const back = 0.04 + (mg.charging || mg.drag ? mg.power * 0.3 : 0);
-    const ph = minigolf.world(run, g.ball.x - dirX * back, g.ball.y - dirY * back);
-    mg.putter.visible = !g.ball.moving && !g.ball.holed;
-    mg.putter.position.copy(ph);
-    // the shaft up to the player's hands (beside the ball, at the hips' height)
-    const person = run.hooks.controllerManager.entities.person.position;
-    _hit.set(person.x + (ph.x - person.x) * 0.3, person.y + 0.82, person.z + (ph.z - person.z) * 0.3).sub(ph).normalize();
-    mg.putter.quaternion.setFromUnitVectors(_vUp, _hit);
-    mg.putter.rotateY(f.heading + mg.aim + Math.PI / 2);
     // the aim dots: along the line, as far as the power reaches
     const m4 = new THREE.Matrix4();
     const show = minigolf.ready(run);
@@ -626,14 +638,14 @@ excludeBuildings(MINIGOLF_EXCLUDE);
 const minigolf = minigolfFeature(WALDHUUS_COURSE, {
   name: 'MinigolfWaldhuus', felt: FELT, feltRoughness: 0.95, board: BOARD_COL, post: 0xd43b2a, body: 0xa8a39a, path: 0xd8d2c6, pathAcross: 6,
   ball: () => mesh(new THREE.SphereGeometry(MINIGOLF.ballR, 16, 12), new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.35 }), true),
-  ballLift: MINIGOLF.ballR, club: createPutter, button: 'Putt',
+  ballLift: MINIGOLF.ballR, make: createPutter, lay: layPutter, club: { id: 'minigolf', putt: true, length: 0.86 }, stands: 0.7, button: 'Putt',
   keys: [[['A', 'D'], 'aim'], [['Space'], 'hold, let go to putt'], [['Drag'], 'back from the ball and let go']]
 });
 // Eis-Minigolf on the Arkadenplatz: the same game on rink ice between wooden boards, with a stick and a black puck
 const iceMinigolf = minigolfFeature(ARKADENPLATZ_COURSE, {
   name: 'IceMinigolfArkadenplatz', felt: 0xdcebf4, feltRoughness: 0.25, board: 0xb98a55, post: 0x2b6fb3, body: 0xe6eef2, path: 0xeef5f9, pathAcross: 24,
   ball: () => mesh(new THREE.CylinderGeometry(ICE_MINIGOLF.ballR, ICE_MINIGOLF.ballR, 0.025, 20), new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.5 }), true),
-  ballLift: 0.0125, club: createStick, button: 'Shoot',
+  ballLift: 0.0125, make: createStick, lay: (m, head, grip, yaw, ice) => { layStick(m.matrix, head, grip, Math.sin(yaw), Math.cos(yaw), ice).scale(_half); m.matrixWorldNeedsUpdate = true; }, club: { id: 'stick', putt: true, length: 1, spread: 0.3 }, stands: 0.72, button: 'Shoot',
   keys: [[['A', 'D'], 'aim'], [['Space'], 'hold, let go to shoot'], [['Drag'], 'back from the puck and let go']]
 });
 function minigolfWorldLoop(run, y, h, t) {

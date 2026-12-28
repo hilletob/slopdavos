@@ -106,7 +106,8 @@ export function addressGeometry(rig, club) {
 /**
  * Poses `rig` as a golfer: its feet round (x, y, z) facing `yaw` (the target on its left), the club `club` swung by `phi`
  * (rad round the swing plane: > 0 the backswing, < 0 the follow-through; 0 the address). Returns the grip and the club
- * head in world space and the shaft's direction.
+ * head in world space and the shaft's direction. (`club.at`: where the head is, if that is not on the ground they stand on;
+ * `club.spread`: how far down the shaft the right hand holds it, m)
  */
 export function poseGolfer(rig, x, y, z, yaw, club, phi = 0) {
   const s = rig.s, j = rig.bind;
@@ -138,13 +139,14 @@ export function poseGolfer(rig, x, y, z, yaw, club, phi = 0) {
   const mid = W(geo.mid, new THREE.Vector3());
   const grip = W(geo.grip, new THREE.Vector3()).sub(mid).applyQuaternion(_q.setFromAxisAngle(_up, phi)).add(mid);
   const dir = Wd(geo.shaft, new THREE.Vector3()).applyQuaternion(_q.setFromAxisAngle(_up, phi + hinge)).normalize();
-  const head = grip.clone().addScaledVector(dir, geo.L);
+  if (club.at) dir.subVectors(club.at, grip).normalize();
+  const head = club.at ? club.at.clone() : grip.clone().addScaledVector(dir, geo.L);
   // the arms: the left hand on top of the grip, the right below it
   _front.set(0, 0, 1).applyQuaternion(_qC);
   for (let i = 0; i < 2; i++) {
     const side = SIDES[i];
     _sh.copy(j[LIMB.upperArm[i]]).sub(j[BONE.CHEST]).multiplyScalar(s).applyQuaternion(_qC).add(_ch);
-    _t.copy(grip).addScaledVector(dir, i === 0 ? -0.02 : 0.08);
+    _t.copy(grip).addScaledVector(dir, i === 0 ? -0.02 : club.spread ?? 0.08);
     _pole.set(side * 0.35, -1, -0.15);
     Wd(_pole, _pole);
     armIK(rig, i, _sh, _t, UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _front);

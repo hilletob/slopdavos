@@ -549,7 +549,7 @@ const ambulance = {
       const turned = Math.abs(wrapPi(c.rig.yaw - ahead)), hold = k * ease(1 - turned * 1.4) * ease((0.75 - d) * 3);
       // (each hand on the grip of its own side)
       const own = Math.cos(c.rig.yaw - bed.yaw) > 0 ? 1 : -1, bx = -Math.sin(c.rig.yaw), bz = -Math.cos(c.rig.yaw);
-      c.reach(0, grip(_v, end, own), _v2.set(bx, -0.5, bz), hold);
+      c.grips = hold > 0.5; c.reach(0, grip(_v, end, own), _v2.set(bx, -0.5, bz), hold);
       c.reach(1, grip(_v, end, -own), _v2.set(bx, -0.5, bz), hold);
       return d;
     };

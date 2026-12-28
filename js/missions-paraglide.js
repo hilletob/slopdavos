@@ -430,7 +430,7 @@ const paraglider = {
     // (a figure in a cap keeps it: js/player-figure.js FIGURES)
     // (js/character/in-game.js: the helmet is the figure's own)
     const worn = cm.entities.cyclist, bare = pov || !!p.crowd?.character || worn?.helmetFitted?.visible === false;
-    if (p.crowd?.character) { p.crowd.wear('bikeHelmet'); pg.dressed = p.crowd; }
+    if (p.crowd?.character) { p.crowd.wear('bikeHelmet', 'gliding'); pg.dressed = p.crowd; }
     const cap = p.crowd?.model && worn?.helmetFit ? worn.helmetFit : LOFTED_HEAD;
     G.dress(rig, _C, bare ? null : cap);
     for (let i = 0; i < 2; i++) G.grip(i, _hand[i]);

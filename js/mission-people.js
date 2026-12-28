@@ -7,7 +7,8 @@ import { loadPersonClips } from './person-clips.js';
 import { painted } from './missions-props.js';
 import { FISTS } from './character/hands.js';
 import { dressCast, newFigures, people, peopleReady, handsOf } from './character/in-game.js';
-import { bodies, crowdBody, crowdMaterial, frozenBody, whenPeople } from './character/baked.js';
+import { STANDS, softBinding } from './character/footwear.js';
+import { bodies, crowdBody, crowdMaterial, frozenBody, packedWay, whenPeople } from './character/baked.js';
 import { life, moodOf, speakerOf } from './character/life.js';
 import { QUALITY } from './quality.js';
 
@@ -199,6 +200,24 @@ const neckRing = (h, hex, { y0 = 1.445, y1 = 1.545, wide = 0, bone = B.CHEST, dr
   const at = (y, r, d = drop) => (a) => [Math.cos(a) * r, y - d * Math.max(0, Math.sin(a)) + 0.012 * Math.max(0, -Math.sin(a)), z + Math.sin(a) * r * 1.02];
   return tagged(wide > 0 ? 'scarf' : 'collar', [part(rings([at(y0, r0 + 0.02), at((y0 + y1) / 2, (r0 + r1) / 2 + 0.012), at(y1, r1 + 0.006), at(y1 + 0.004, r1 - 0.004), at(y1 - 0.03, r1 - 0.01)], h.low ? 9 : 20), hex, bone)])[0];
 };
+/** A hood thrown back: its bag behind the neck, the lining turned out over the shoulders to the front */
+const hoodDown = (hex, lining, low = false) => {
+  const seg = low ? 12 : 26, ring = (r, y, drop, back) => (a) => { const n = Math.sin(a), b = Math.max(0, -n), f = Math.max(0, n); return [Math.cos(a) * r * (1 - 0.2 * f), y - drop * 0.3 * f + 0.012 * b, -0.02 + n * r * (n > 0 ? 0.5 : 0.92) - back * b]; }; // (in front it is under the jacket's own collar)
+  return [part(rings([ring(0.106, 1.442, 0.05, 0.03), ring(0.138, 1.462, 0.055, 0.05), ring(0.134, 1.496, 0.05, 0.055)], seg), hex, B.CHEST), part(rings([ring(0.134, 1.496, 0.05, 0.055), ring(0.122, 1.522, 0.046, 0.042), ring(0.096, 1.52, 0.045, 0.02), ring(0.09, 1.47, 0.05, 0.01)], seg), lining, B.CHEST)];
+};
+/** Sunglasses pushed up on a cap: the frame, two mirrored lenses */
+const shadesUp = (h) => {
+  const H = { ...h, ry: h.ry + 0.012 }, m = Math.PI / 2;
+  return [part(headBand(H, 0.03, 0.76, 0.98, m - 0.78, m + 0.78, 10), 0x131418, B.HEAD), ...SIDES.map((s) => part(headBand(H, 0.036, 0.79, 0.95, m - s * 0.4 - 0.29, m - s * 0.4 + 0.29, 6), 0xe2351c, B.HEAD)),
+    ...SIDES.map((s) => part(headBand(H, 0.027, 0.84, 0.89, m - s * 1.25 - 0.5, m - s * 1.25 + 0.5, 6), 0x131418, B.HEAD))];
+};
+/** The radio's hand microphone clipped to the left of the chest, its coiled cord down to the pocket and up again */
+const handMic = (low = false) => {
+  const pts = [], n = low ? 14 : 112, way = (t) => [0.07 - 0.045 * Math.sin(t * Math.PI) + 0.012 * t, 1.325 - 0.13 * Math.sin(t * Math.PI * 0.86), 0.142 + 0.008 * Math.sin(t * Math.PI)];
+  for (let i = 0; i <= n; i++) { const t = i / n, p = way(t), a = t * Math.PI * 2 * 14, r = low ? 0 : 0.0055; pts.push(new THREE.Vector3(p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r * 0.5, p[2] + Math.sin(a) * r)); }
+  return [part(boxOf(0.044, 0.06, 0.026, 0.07, 1.355, 0.128, -0.16), 0x17181b, B.CHEST), part(boxOf(0.03, 0.026, 0.004, 0.07, 1.348, 0.142, -0.16), 0x33363c, B.CHEST), part(boxOf(0.014, 0.024, 0.012, 0.07, 1.395, 0.118, -0.16), 0x17181b, B.CHEST),
+    part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), low ? 14 : 200, 0.0027, low ? 3 : 5), 0x131418, B.CHEST)];
+};
 /** Ski boots over the shoes: the shell on the foot, the cuff on the shin, two buckles */
 const skiBoots = (hex, buckle = 0xb8bec4, kind = ALWAYS, seg = 14) => tagged('skiBoots', SIDES.flatMap((s, i) => {
   const [, shin, foot] = LEG[i], x = 0.09 * s;
@@ -226,7 +245,7 @@ const wallRow = ({ z, half, up, thick }) => [[half * 0.98, up + thick * 0.6, z],
  * A carving ski along z, its base at y = 0, the boot's middle at z = 0: a wide shovel turned up, a slim waist, thickest under
  * the boot, its top bevelled. { top: the sheet up to the shovel, shovel, side: walls and base, stripe: a line on the top, binding }
  */
-export function carvingSki({ low = false } = {}) {
+export function carvingSki({ low = false, fine = false } = {}) {
   const Z0 = -0.76, Z1 = 0.92, N = low ? 9 : 26, near = (z, a, b) => clamp01((z - a) / (b - a));
   const at = (i) => {
     const u = i / N, z = Z0 + (Z1 - Z0) * u, front = near(z, 0, 0.72), back = near(-z, 0, 0.7);
@@ -234,15 +253,21 @@ export function carvingSki({ low = false } = {}) {
     const half = (0.035 + 0.027 * front ** 1.7 + 0.018 * back ** 1.7) * round, up = 0.1 * near(z, 0.62, Z1) ** 2 + 0.014 * near(-z, 0.66, 0.76) ** 2;
     return { z, half: Math.max(0.003, half), up, thick: 0.009 + 0.012 * (1 - near(Math.abs(z), 0.12, 0.72)) };
   };
-  const cut = Math.round(N * 0.74), top = 0.021;
-  const boxes = low ? [boxOf(0.06, 0.04, 0.34, 0, top + 0.012, 0.03)] : [
-    boxOf(0.056, 0.01, 0.46, 0, top + 0.004, 0.02), boxOf(0.06, 0.034, 0.085, 0, top + 0.022, 0.215, -0.12), boxOf(0.074, 0.014, 0.03, 0, top + 0.03, 0.17), // the plate, the toe piece and its jaws
-    boxOf(0.056, 0.05, 0.1, 0, top + 0.03, -0.16, 0.16), boxOf(0.034, 0.014, 0.085, 0, top + 0.06, -0.205, -0.35) // the heel piece and its lever
+  const cut = Math.round(N * 0.74);
+  // (round the boot of js/character/footwear.js: its sole STANDS.ski - 0.076 m over the base, the blocks for the binding at 0.148 … 0.213 ahead of the ankle and 0.095 behind it)
+  const boxes = low ? [boxOf(0.06, 0.036, 0.36, 0, 0.035, 0.05), boxOf(0.056, 0.05, 0.05, 0, 0.06, 0.243), boxOf(0.056, 0.055, 0.06, 0, 0.064, -0.13)] : !fine ? [
+    boxOf(0.064, 0.036, 0.15, 0, 0.034, 0.21), boxOf(0.054, 0.05, 0.06, 0, 0.06, 0.25), boxOf(0.064, 0.036, 0.19, 0, 0.034, -0.115), boxOf(0.054, 0.056, 0.072, 0, 0.066, -0.13), boxOf(0.034, 0.011, 0.09, 0, 0.102, -0.165, 0.42)
+  ] : [
+    boxOf(0.064, 0.03, 0.15, 0, 0.03, 0.21), boxOf(0.052, 0.009, 0.05, 0, 0.0492, 0.18), // the toe's plate and the pad on it
+    boxOf(0.054, 0.042, 0.056, 0, 0.064, 0.249), boxOf(0.042, 0.026, 0.03, 0, 0.056, 0.287, 0.25), boxOf(0.05, 0.007, 0.022, 0, 0.0825, 0.215), // the toe piece, its nose and its lip over the boot's edge
+    ...SIDES.map((x) => boxOf(0.013, 0.026, 0.05, x * 0.0445, 0.068, 0.203, 0, x * 0.22)), // its jaws
+    boxOf(0.064, 0.028, 0.19, 0, 0.029, -0.115), boxOf(0.05, 0.0105, 0.05, 0, 0.0485, -0.058), // the heel's track and its pad
+    boxOf(0.054, 0.052, 0.062, 0, 0.068, -0.132), boxOf(0.046, 0.013, 0.03, 0, 0.0845, -0.1), boxOf(0.034, 0.011, 0.09, 0, 0.102, -0.165, 0.42) // the heel piece, its jaw and its lever
   ];
   return { top: along(at, 0, cut, sheetRow), shovel: along(at, cut, N, sheetRow), side: along(at, 0, N, wallRow), binding: mergeGeometries(boxes.map(plainOf)), stripe: low ? null : plainOf(boxOf(0.018, 0.002, 0.3, 0, 0.0185, 0.45, 0.012)) };
 }
 const skis = (hex, tip = hex, low = false) => SIDES.flatMap((s, i) => {
-  const foot = LEG[i][2], g = carvingSki({ low }), to = (geometry, colour) => part(geometry.translate(0.1 * s, -0.045, 0), colour, foot, SKIS);
+  const foot = LEG[i][2], g = carvingSki({ low }), to = (geometry, colour) => part(geometry.translate(0.09 * s, 0.08 - STANDS.ski, 0), colour, foot, SKIS); // (under the ankle)
   return [to(g.top, hex), to(g.shovel, tip), to(g.side, STRAP), to(g.binding, METAL), ...(g.stripe ? [to(g.stripe, METAL)] : [])];
 });
 /** Poles in the hands: with the forearms held forward they point down and back */
@@ -252,9 +277,10 @@ const poles = (hex) => SIDES.flatMap((s, i) => {
 });
 /**
  * A snowboard along z, its base at y = 0, its middle at z = 0: waisted, round at both ends and turned up there. { top, side: walls
- * and base, graphic: the drawing on its top, binding: the base plates under the feet (STANCE either side) }
+ * and base, graphic: the drawing on its top, binding: the base plates under the feet (STANCE either side),
+ * straps: their highbacks and straps, round the boots; fine: seen from close by }
  */
-export function carvingBoard({ low = false } = {}) {
+export function carvingBoard({ low = false, fine = false } = {}) {
   const N = low ? 10 : 32, E = 0.78, near = (z, a, b) => clamp01((z - a) / (b - a));
   const at = (i, wide = 1, over = 0) => {
     const z = -E + (2 * E * i) / N, d = Math.abs(z), round = Math.sqrt(Math.max(0, 1 - near(d, 0.6, E) ** 2.3));
@@ -263,21 +289,24 @@ export function carvingBoard({ low = false } = {}) {
   const flat = ({ z, half, up, thick }) => [[half, up + thick, z], [-half, up + thick, z]], g = [], n = (k) => Math.round(N * k);
   // (two bars across each end, a line from foot to foot)
   if (!low) for (const [a, b, w] of [[0.05, 0.1, 0.72], [0.13, 0.16, 0.72], [0.84, 0.87, 0.72], [0.9, 0.95, 0.72], [0.41, 0.59, 0.22]]) g.push(along((i) => at(i, w, 0.0012), n(a), Math.max(n(a) + 1, n(b)), flat));
-  const plates = [STANCE, -STANCE].map((z) => boxOf(0.23, 0.014, 0.12, 0, 0.018, z)).map(plainOf);
-  return { top: along(at, 0, N, sheetRow), side: along(at, 0, N, wallRow), graphic: g.length ? mergeGeometries(g) : null, binding: mergeGeometries(plates) };
+  // (each foot's binding stands as js/winter-sports.js boarderPose() has the feet: the toes towards -x, the rear one turned a little)
+  const under = (g, z) => plainOf(g.rotateY(z > 0 ? 0 : -0.1).translate(0, 0, BOARD_TOES).rotateY(-Math.PI / 2).translate(0, 0, z)), feet = [STANCE, -STANCE];
+  const plates = feet.map((z) => under(mergeGeometries(fine ? [boxOf(0.108, 0.018, 0.235, 0, 0.021, 0.06), boxOf(0.098, 0.006, 0.225, 0, 0.0325, 0.06)] : [boxOf(0.104, 0.024, 0.235, 0, 0.024, 0.06)]), z));
+  const straps = feet.flatMap((z) => softBinding(z > 0 ? 1 : -1, low ? 0 : fine ? 2 : 1).map(({ pos, idx }) => { const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); h.setIndex(idx); h.computeVertexNormals(); return under(h.translate(0, STANDS.board, 0), z); }));
+  return { top: along(at, 0, N, sheetRow), side: along(at, 0, N, wallRow), graphic: g.length ? mergeGeometries(g) : null, binding: mergeGeometries(plates), straps: mergeGeometries(straps) };
 }
 /** A snowboard under both feet, tied to the left one (their pose: STANCE m either side of its middle, square to it), the
  *  soft boots on it */
 export const STANCE = 0.26;
+export const BOARD_TOES = -0.055; // m: the ankles behind the board's middle line, so that the toes and the heels reach as far over its edges
 const snowboard = (hex, boots, seg) => {
-  const x0 = 0.09 - STANCE, foot = B.FOOT_L, g = carvingBoard({ low: seg < 8 }), to = (geometry, colour) => part(geometry.rotateY(Math.PI / 2).translate(x0, -0.044, 0.03), colour, foot, BOARD);
-  const p = [to(g.top, hex), to(g.side, 0x202328), to(g.binding, METAL), ...(g.graphic ? [to(g.graphic, METAL)] : [])];
+  const x0 = 0.09 - STANCE, foot = B.FOOT_L, g = carvingBoard({ low: seg < 8 }), to = (geometry, colour) => part(geometry.rotateY(Math.PI / 2).translate(x0, 0.08 - STANDS.board, -BOARD_TOES), colour, foot, BOARD);
+  const p = [to(g.top, hex), to(g.side, 0x202328), to(g.binding, METAL), to(g.straps, 0x23262c), ...(g.graphic ? [to(g.graphic, METAL)] : [])];
   SIDES.forEach((s, i) => {
     const [, shin, own] = LEG[i], x = 0.09 * s;
     const sole = (y, w, zb, zf) => (a) => { const c = Math.cos(a), n = Math.sin(a), e = (v) => Math.sign(v) * Math.abs(v) ** 0.6; return [x + 0.01 * s + e(c) * w, y, (n >= 0 ? e(n) * zf : e(n) * zb) + 0.03]; };
     p.push(part(rings([sole(-0.026, 0.066, 0.12, 0.16), sole(0.05, 0.066, 0.12, 0.16), sole(0.1, 0.06, 0.115, 0.11), sole(0.16, 0.055, 0.105, 0.05)], seg), boots, own, BOARD));
     p.push(part(rings([sole(0.12, 0.06, 0.11, 0.055), sole(0.3, 0.068, 0.11, 0.055), sole(0.305, 0.055, 0.1, 0.045)], seg), boots, shin, BOARD));
-    p.push(part(boxOf(0.15, 0.03, 0.05, x, 0.075, 0.1, 0.5), METAL, own, BOARD), part(boxOf(0.13, 0.022, 0.05, x, 0.03, 0.155, 0.35), METAL, own, BOARD), part(new THREE.CylinderGeometry(0.085, 0.07, 0.22, 7, 1, true, Math.PI * 0.62, Math.PI * 0.76).rotateX(-0.12).translate(x, 0.12, -0.035), METAL, own, BOARD)); // (the binding's straps and its highback)
   });
   return p;
 };
@@ -355,6 +384,12 @@ const splitSkis = (hex, tip) => SIDES.flatMap((s, i) => {
 
 // --- What is printed on a jacket: one small canvas, its left half the back (0.3 m square), its right half the chest ----
 const canvas2d = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+/** Where a print's right half goes on the chest: its middle and foot, how wide and high (m); an outfit's `chest` */
+const CHEST_WIDE = [0, 0.94, 0.32, 0.5];
+/** The piste rescue's clothes: the red jacket with SOS on its back and a white cross on either arm, black trousers; its gear: the hood's
+ *  black lining at the neck, the radio's microphone on its coiled cord, white touring boots buckled in orange */
+const PATROL = { top: 0xd22c14, top2: 0xc42811, hem: 0.88, puff: 0.018, legs: 0x17191d, hands: 0x17181b, shoes: 0xeeeeea, print: 'patrol', chest: CHEST_WIDE, crosses: true, glow: 0.05 };
+const patrolGear = (h) => [...hoodDown(0xd22c14, 0x1b1d21, h.low), ...handMic(h.low), ...skiBoots(0xeeeeea, 0xe0641c), ...skis(0xd21f1b, 0xf2f3f1), ...poles(0xb9c0c8)];
 const PRINTS = {
   medic(x) {
     x.fillStyle = '#1b3f9c'; x.beginPath(); x.roundRect(4, 78, 120, 34, 4); x.fill();
@@ -363,10 +398,26 @@ const PRINTS = {
     const star = (cx, cy, r) => { for (const [w, col] of [[0.44, '#ffffff'], [0.33, '#1b3f9c']]) { x.fillStyle = col; for (let i = 0; i < 3; i++) { x.save(); x.translate(cx, cy); x.rotate((i * Math.PI) / 3); x.fillRect(-r * w, -r, 2 * r * w, 2 * r); x.restore(); } } x.fillStyle = '#ffffff'; x.fillRect(cx - r * 0.07, cy - r * 0.7, r * 0.14, r * 1.4); };
     star(64, 42, 30); star(192, 64, 52);
   },
+  // the piste rescue of Davos Klosters Mountains, after photographs: SOS on the back; in front (CHEST_WIDE) the zips, the
+  // rescue service's shield on the right, the mountain railways' star on the left
   patrol(x) {
-    x.fillStyle = '#ffffff';
-    x.fillRect(47, 14, 34, 100); x.fillRect(14, 47, 100, 34); // the white cross on the back
-    x.fillRect(178, 24, 28, 80); x.fillRect(152, 50, 80, 28);
+    const sans = 'system-ui, "Helvetica Neue", Arial, sans-serif', to = (m, y) => [128 + (0.5 + m / CHEST_WIDE[2]) * 128, (1 - (y - CHEST_WIDE[1]) / CHEST_WIDE[3]) * 128]; // (metres on the chest, + to the left, height)
+    const kx = 128 / CHEST_WIDE[2], ky = 128 / CHEST_WIDE[3];
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#f7f8f8'; x.font = `800 37px ${sans}`; x.fillText('SOS', 64, 42, 92);
+    const zip = (m, y0, y1, w) => { const [X, Y] = to(m, y1); x.fillStyle = '#131418'; x.fillRect(X - (w * kx) / 2, Y, w * kx, (y1 - y0) * ky); };
+    zip(0, 0.88, 1.44, 0.007); zip(-0.036, 1.1, 1.34, 0.005); zip(0.036, 1.14, 1.3, 0.005);
+    const at = (m, y, draw) => { x.save(); x.translate(...to(m, y)); x.scale(kx / 1000, ky / 1000); draw(); x.restore(); }; // (in millimetres)
+    at(-0.082, 1.265, () => {
+      const shield = (k) => { x.beginPath(); x.moveTo(-31 * k, -34 * k); x.quadraticCurveTo(0, -42 * k, 31 * k, -34 * k); x.lineTo(30 * k, 8 * k); x.quadraticCurveTo(24 * k, 28 * k, 0, 40 * k); x.quadraticCurveTo(-24 * k, 28 * k, -30 * k, 8 * k); x.closePath(); };
+      x.fillStyle = '#f2f5f7'; shield(1.08); x.fill(); x.fillStyle = '#2b8fcb'; shield(1); x.fill(); x.save(); shield(1); x.clip();
+      x.fillStyle = '#16324f'; x.beginPath(); x.moveTo(-34, 22); x.lineTo(-14, -8); x.lineTo(-3, 6); x.lineTo(11, -13); x.lineTo(34, 20); x.lineTo(34, 44); x.lineTo(-34, 44); x.fill();
+      x.fillStyle = '#f2f5f7'; for (const [a, b] of [[-14, -8], [11, -13]]) { x.beginPath(); x.moveTo(a, b); x.lineTo(a - 9, b + 14); x.lineTo(a, b + 9); x.lineTo(a + 9, b + 13); x.fill(); } x.beginPath(); x.moveTo(-4, 42); x.lineTo(1, 14); x.lineTo(9, 42); x.fill(); x.restore();
+      x.font = `800 10px ${sans}`; x.fillText('RETTUNGSDIENST', 0, -23, 54);
+    });
+    at(0.087, 1.22, () => {
+      x.fillStyle = '#f7f8f8'; for (let i = 0; i < 5; i++) { x.save(); x.rotate((i * Math.PI * 2) / 5); x.beginPath(); x.moveTo(0, -3); x.lineTo(-4.5, -9); x.lineTo(0, -19); x.lineTo(4.5, -9); x.fill(); x.restore(); }
+      x.font = `800 11px ${sans}`; ['DAVOS', 'KLOSTERS', 'MOUNTAINS'].forEach((l, i) => x.fillText(l, 0, 25 + i * 11, 48));
+    });
   },
   // the Davoser Craft Beer's shirt: the lettering on the back, small on the chest (js/missions-local.js)
   craft(x) {
@@ -385,9 +436,10 @@ const PRINTS = {
   },
   badge(x) { x.fillStyle = '#f4f6f7'; x.beginPath(); x.roundRect(146, 34, 92, 60, 6); x.fill(); x.fillStyle = '#c8102e'; x.fillRect(156, 44, 20, 20); x.fillStyle = '#5a636b'; x.fillRect(184, 48, 44, 7); x.fillRect(156, 74, 72, 7); }
 };
+const FINE = { patrol: 4 }; // (with small writing on it: so much larger)
 function printTexture(name) {
-  const c = canvas2d(256, 128);
-  PRINTS[name](c.getContext('2d'));
+  const k = FINE[name] || 1, c = canvas2d(256 * k, 128 * k), x = c.getContext('2d');
+  x.scale(k, k); PRINTS[name](x);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -430,12 +482,10 @@ export const OUTFITS = {
   fanScarf: { top: 0x7c2b33, hem: 0.9, puff: 0.014, gear: (h) => [neckRing(h, 0xf2c200, { y0: 1.44, y1: 1.54, wide: 0.014, drop: 0.03 }), part(boxOf(0.085, 0.3, 0.02, 0.07, 1.31, 0.15, -0.05), 0xf2c200, B.CHEST), part(boxOf(0.087, 0.05, 0.021, 0.07, 1.22, 0.154, -0.05), 0x173f94, B.CHEST),
     part(boxOf(0.012, 0.15, 0.075, -0.25, 0.79, 0.02), 0x14161a, B.FOREARM_R, POLES)] }, // (the phone in her hand: wear({ poles }))
   greenJacket: { top: 0x3b6b45, hem: 0.88, puff: 0.014, gear: (h) => beanie(h, 0x2a2f36, 0x3a4048).concat(neckRing(h, 0x335d3c)) },
-  // the piste rescue: red, the yoke yellow, the white cross on the back
-  patrol: {
-    top: 0xf4c81c, top2: 0xd21f1b, split: 1.36, hem: 0.88, puff: 0.018, legs: 0x1a1c21, hands: 0x17181b, shoes: 0x202329, print: 'patrol', glow: 0.04,
-    band: 0xe3e8ec, bands: [1.345, 1.37, 0.95, 0.985],
-    gear: (h) => [neckRing(h, 0xd21f1b), ...helmet(h, 0xf2f3f1, { goggles: 0x1b1d22, stripe: 0xd21f1b }), ...skiBoots(0x24272d), ...skis(0xd21f1b, 0xf2f3f1), ...poles(0xb9c0c8)]
-  },
+  // the piste rescue (js/missions-sos.js) after photographs of Davos Klosters Mountains' own: PATROL with the ski helmet, as on every
+  // rescue; off the slope (js/missions-apres.js) with a black cap, the sunglasses pushed up on it
+  patrol: { ...PATROL, gear: (h) => [...helmet(h, 0xf2f3f1, { goggles: 0x1b1d22, lens: 0xc2391f, stripe: 0xd22c14 }), ...patrolGear(h)] },
+  patrolCap: { ...PATROL, gear: (h) => [...beanie(h, 0x15161a), ...shadesUp(h), ...patrolGear(h)] },
   // the waterslide contest's riders (js/missions-waterslide.js): the numbered bib over swimming shorts and bare legs, the banana, the marmot
   slideTrunks: { top: 0xf4f4f0, hem: 0.9, puff: 0.012, sleeves: false, legs: 0xd7a27d, shoes: 0x24272d, gear: (h) => [...SIDES.map((s, i) => part(rod([0.1 * s, 0.96, 0], [0.105 * s, 0.6, 0.005], 0.098, 12, 0.112), 0xe8452f, LEG[i][0])),
     part(boxOf(0.2, 0.17, 0.012, 0, 1.25, 0.142, -0.06), 0x16357f, B.CHEST), ...helmet(h, 0x18a2a6, { goggles: 0x1b1d22, stripe: 0xffffff })] },
@@ -615,7 +665,7 @@ function outfitMaterial(pose, slot, map, print, o, crowd = false) {
   const use = uniform(new THREE.Vector4(has(o.top), has(o.legs), has(o.hands), has(o.shoes)));
   const cut = uniform(new THREE.Vector4(o.hem ?? 0.9, o.neck ?? 1.5, o.split ?? 0, o.glow ?? 0));
   const bands = uniform(new THREE.Vector4(...(o.bands || NO_BANDS)));
-  const more = uniform(new THREE.Vector4(o.braces ? 1 : 0, o.legBands ? 1 : 0, Math.max(0, Math.log2((map.image?.width || 1) / 128)), has(o.print)));
+  const more = uniform(new THREE.Vector4(o.braces ? 1 : 0, o.legBands ? 1 : 0, Math.max(0, Math.log2((map.image?.width || 1) / 128)), has(o.print))), badge = uniform(new THREE.Vector4(...(o.chest || [0.095, 1.29, 0.085, 0.085])));
   mat.positionNode = Fn(() => {
     const skin = attribute('skin', 'vec4'), kind = attribute('zone', 'vec4').w.mul(KINDS), bone = (v) => int(v.mul(255).add(0.5)).mul(2);
     const is = (k) => step(abs(kind.sub(k)), 0.25);
@@ -652,7 +702,7 @@ function outfitMaterial(pose, slot, map, print, o, crowd = false) {
     const cloth = mix(mix(tex.rgb, mix(legs, band, shin).mul(folds), use.y), mix(tex.rgb, coat.mul(folds), use.x), jacket);
     // the print: the back's 0.3 m square, the badge on the left breast
     const onBack = step(p.z, -0.03).mul(body);
-    const back = vec2(float(0.5).sub(p.x.div(0.27)), p.y.sub(1.06).div(0.27)), chest = vec2(p.x.sub(0.095).div(0.085).add(0.5), p.y.sub(1.29).div(0.085));
+    const back = vec2(float(0.5).sub(p.x.div(0.27)), p.y.sub(1.06).div(0.27)), chest = vec2(p.x.sub(badge.x).div(badge.z).add(0.5), p.y.sub(badge.y).div(badge.w));
     const at = mix(chest, back, onBack), inside = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).mul(body).mul(more.w);
     const mark = texture(print, vec2(clamp(at.x, 0.01, 0.99).mul(0.5).add(mix(float(0.5), float(0), onBack)), at.y)).toVar();
     const printed = mix(cloth, mark.rgb.mul(folds), mark.a.mul(inside));
@@ -687,9 +737,9 @@ export const POSES = {
   // ... bent over someone on the ground before them
   tend: { hip: [0, 0.38, -0.2], hipR: [0.35, 0, 0], spine: [0.5, 0, 0], head: [0.05, 0, 0], hands: [[0.13, 0.28, 0.46], [-0.13, 0.28, 0.46]], elbows: DOWN_OUT, feet: [[0.1, 0.1, -0.36], [-0.1, 0.1, -0.36]], feetR: [[1.35, 0.1, 0], [1.35, -0.1, 0]], knees: [[0.3, 0, 1], [-0.3, 0, 1]] },
   // bent over with bent knees, the hands low: taking hold to lift
-  stoop: { hip: [0, 0.62, -0.24], hipR: [0.75, 0, 0], spine: [0.35, 0, 0], head: [-0.45, 0, 0], hands: [[0.2, 0.3, 0.42], [-0.2, 0.3, 0.42]], elbows: DOWN_OUT, feet: [[0.17, 0.08, 0.05], [-0.17, 0.08, -0.12]], feetR: [[0, 0.2, 0], [0.25, -0.2, 0]], knees: [[0.3, 0, 1], [-0.3, 0, 1]] },
+  stoop: { grips: [1], hip: [0, 0.62, -0.24], hipR: [0.75, 0, 0], spine: [0.35, 0, 0], head: [-0.45, 0, 0], hands: [[0.2, 0.3, 0.42], [-0.2, 0.3, 0.42]], elbows: DOWN_OUT, feet: [[0.17, 0.08, 0.05], [-0.17, 0.08, -0.12]], feetR: [[0, 0.2, 0], [0.25, -0.2, 0]], knees: [[0.3, 0, 1], [-0.3, 0, 1]] },
   // upright, the load at the hips
-  carry: { hip: [0, 0.92, -0.06], hipR: [0.12, 0, 0], spine: [0.1, 0, 0], head: [0.15, 0, 0], hands: [[0.2, 0.92, 0.36], [-0.2, 0.92, 0.36]], elbows: DOWN_OUT, feet: [[0.14, 0.08, 0.06], [-0.14, 0.08, -0.1]], feetR: [[0, 0.15, 0], [0, -0.15, 0]], knees: [[0.1, 0, 1], [-0.1, 0, 1]] },
+  carry: { grips: [1], hip: [0, 0.92, -0.06], hipR: [0.12, 0, 0], spine: [0.1, 0, 0], head: [0.15, 0, 0], hands: [[0.2, 0.92, 0.36], [-0.2, 0.92, 0.36]], elbows: DOWN_OUT, feet: [[0.14, 0.08, 0.06], [-0.14, 0.08, -0.1]], feetR: [[0, 0.15, 0], [0, -0.15, 0]], knees: [[0.1, 0, 1], [-0.1, 0, 1]] },
   // on the back on the ground, one knee drawn up, a hand on the chest
   lie: { hip: [0, 0.125, 0], hipR: [-Math.PI / 2, 0, 0], spine: [0.04, 0, 0], head: [0.16, 0, 0], hands: [[0.09, 0.27, -0.33], [-0.4, 0.06, -0.06]], elbows: [[1, -0.3, 0], [-1, 0, -0.4]], feet: [[0.14, 0.08, 0.5], [-0.15, 0.085, 0.86]], feetR: [[-0.1, 0.1, 0], [-1.2, 0, 0.45]], knees: [[0.15, 1, 0.2], [-0.3, 1, 0]] },
   // on the back in bed: legs straight, the arms along the sides; the same with the head end raised
@@ -698,12 +748,12 @@ export const POSES = {
   // sitting on the ground, the right leg stretched out, both hands at its knee
   sit: { hip: [0, 0.12, 0], hipR: [-0.12, 0, 0], spine: [0.42, 0, 0], head: [0.1, 0, 0], hands: [[0.03, 0.24, 0.44], [-0.17, 0.24, 0.4]], elbows: [[1, -0.2, -0.3], [-1, -0.2, -0.3]], feet: [[0.17, 0.08, 0.5], [-0.12, 0.125, 0.84]], feetR: [[-0.1, 0.2, 0], [-1.15, 0, 0.2]], knees: [[0.35, 1, 0.2], [-0.1, 1, 0]] },
   // in the rescue sledge: on the back, the arms close, the feet up the rising bow
-  sledge: { hip: [0, 0.125, 0], hipR: [-Math.PI / 2, 0, 0], spine: [0.1, 0, 0], head: [0.24, 0, 0], hands: [[0.17, 0.14, 0.13], [-0.17, 0.14, 0.13]], elbows: [[0.1, 1, 0], [-0.1, 1, 0]], feet: [[0.075, 0.19, 0.85], [-0.075, 0.19, 0.85]], feetR: [[-1.3, 0, 0], [-1.3, 0, 0]], knees: [[0, 1, 0], [0, 1, 0]] },
+  sledge: { hip: [0, 0.125, 0], hipR: [-Math.PI / 2, 0, 0], spine: [0.1, 0, 0], head: [0.24, 0, 0], hands: [[0.12, 0.25, 0.02], [-0.12, 0.25, 0.02]], elbows: [[0.05, -1, 0], [-0.05, -1, 0]], feet: [[0.075, 0.19, 0.85], [-0.075, 0.19, 0.85]], feetR: [[-1.3, 0, 0], [-1.3, 0, 0]], knees: [[0, 1, 0], [0, 1, 0]] },
   // on skis: standing, tucked low, the plough between the shafts of a sledge
   // (across a snowboard, the left shoulder ahead, looking along it; seen as the rider stands: +x the way they go)
-  board: { hip: [0, 0.76, -0.05], hipR: [0.2, 0.3, 0], spine: [0.22, 0.25, 0], head: [-0.15, 0.7, 0], hands: [[0.52, 1.02, 0.12], [-0.42, 0.98, 0.3]], elbows: [[0.2, -0.8, -0.5], [-0.3, -0.8, -0.4]], feet: [[STANCE, 0.13, 0], [-STANCE, 0.13, 0]], feetR: [[0, 0, 0], [0, -0.1, 0]], knees: [[0.25, 0, 1], [-0.25, 0, 1]] },
+  board: { hip: [0, 0.76, -0.05], hipR: [0.2, 0.3, 0], spine: [0.22, 0.25, 0], head: [-0.15, 0.7, 0], hands: [[0.52, 1.02, 0.12], [-0.42, 0.98, 0.3]], elbows: [[0.2, -0.8, -0.5], [-0.3, -0.8, -0.4]], feet: [[STANCE, STANDS.board, BOARD_TOES], [-STANCE, STANDS.board, BOARD_TOES]], feetR: [[0, 0, 0], [0, -0.1, 0]], knees: [[0.25, 0, 1], [-0.25, 0, 1]] },
   ski: { hip: [0, 0.84, -0.1], hipR: [0.36, 0, 0], spine: [0.22, 0, 0], head: [-0.32, 0, 0], hands: [[0.33, 0.92, 0.33], [-0.33, 0.92, 0.33]], elbows: [[0.7, -0.6, -0.4], [-0.7, -0.6, -0.4]], feet: [[0.13, 0.13, 0], [-0.13, 0.13, 0]], feetR: [[0, 0, 0], [0, 0, 0]], knees: [[0.05, 0, 1], [-0.05, 0, 1]] },
-  tuck: { hip: [0, 0.62, -0.24], hipR: [0.85, 0, 0], spine: [0.45, 0, 0], head: [-1.0, 0, 0], hands: [[0.13, 0.72, 0.42], [-0.13, 0.72, 0.42]], elbows: [[0.4, -1, 0], [-0.4, -1, 0]], feet: [[0.13, 0.13, 0], [-0.13, 0.13, 0]], feetR: [[0, 0, 0], [0, 0, 0]], knees: [[0.05, 0, 1], [-0.05, 0, 1]] },
+  tuck: { poles: [[0.1, -0.3, -0.95], [-0.1, -0.3, -0.95]], hip: [0, 0.62, -0.24], hipR: [0.85, 0, 0], spine: [0.45, 0, 0], head: [-1.0, 0, 0], hands: [[0.13, 0.72, 0.42], [-0.13, 0.72, 0.42]], elbows: [[0.4, -1, 0], [-0.4, -1, 0]], feet: [[0.13, 0.13, 0], [-0.13, 0.13, 0]], feetR: [[0, 0, 0], [0, 0, 0]], knees: [[0.05, 0, 1], [-0.05, 0, 1]] },
   plough: { hip: [0, 0.84, -0.12], hipR: [0.22, 0, 0], spine: [0.16, 0, 0], head: [-0.15, 0, 0], hands: [[0.27, 0.86, -0.04], [-0.27, 0.86, -0.04]], elbows: [[0.6, 0, -1], [-0.6, 0, -1]], feet: [[0.27, 0.13, 0.02], [-0.27, 0.13, 0.02]], feetR: [[0, -0.24, -0.14], [0, 0.24, 0.14]], knees: [[-0.12, 0, 1], [0.12, 0, 1]] }
 };
 const lerpList = (a, b, k) => a.map((v, i) => (Array.isArray(v) ? lerpList(v, b[i], k) : v + (b[i] - v) * k));
@@ -712,7 +762,7 @@ export function between(a, b, k) {
   if (k <= 0) return a;
   if (k >= 1) return b;
   const out = {};
-  for (const key of Object.keys(a)) out[key] = lerpList(a[key], b[key], k);
+  for (const key of Object.keys(a)) out[key] = b[key] ? lerpList(a[key], b[key], k) : a[key]; // (what only one of them says stays)
   return out;
 }
 
@@ -741,6 +791,7 @@ export class Poser {
   constructor({ seed = 0.3, scale = 1, female = false } = {}) {
     this.rig = new PersonRig({ seed, scale, female });
     this.saved = new Float32Array(STRIDE * 4);
+    this.grips = false; // (the hands closed round what they hold, until the next step)
   }
 
   /**
@@ -751,6 +802,7 @@ export class Poser {
   strike(pose, x, y, z, q, { k = 1, lean = q, hold = null } = {}) {
     if (k <= 0.001) return;
     const { rig } = this, s = rig.s, j = rig.bind, a = rig.pose;
+    this.grips = !!(hold && pose.grips); // (something to lift: the fingers close round it)
     const blend = k < 0.999 && rig.placed;
     if (blend) this.saved.set(a);
     _P.set(x, y, z);
@@ -919,7 +971,7 @@ class Figure extends Poser {
         const to = this.me ? line?.speaker?.body?.eyes() : life.me;
         body.watch(to && Math.hypot(to[0] - a[4], to[2] - a[6]) < 7 ? to : null);
       }
-      body.pose(this.rig, this.hands || (this.rig.held && handsOf(this.rig)) || (this.show.y ? FISTS : null), off < FACE_FAR ? dt : -1);
+      body.pose(this.rig, this.hands || ((this.rig.extra || this.rig.held) && handsOf(this.rig)) || (this.show.y || this.grips ? FISTS : null), off < FACE_FAR ? dt : -1);
       if (this.me) life.me = body.eyes();
     } else { body.bones.value.array.fill(0); body.bones.value.needsUpdate = true; }
   }
@@ -951,7 +1003,7 @@ class Figure extends Poser {
   step(dt, x, z, yaw, ground) {
     firstSteps(this.rig, Math.hypot(x - this.x, z - this.z) / Math.max(dt, 1e-3), dt);
     this.x = x; this.z = z; this.yaw = yaw;
-    this.rig.update(dt, x, z, yaw, ground);
+    this.rig.update(dt, x, z, yaw, ground); this.grips = false;
     // (swung round with the end of a stretcher faster than the steps follow: the foot behind is dragged along on its toes
     // rather than the leg stretched)
     const { rig } = this, most = 0.76 * rig.s;
@@ -1073,13 +1125,14 @@ export class DressedCrowd {
 
   begin() { this.count = 0; }
 
-  /** `rig` as it stands; colours as 0xRRGGBB: { jacket, second (the jacket below `split` m), split, pants, accent }, board: on a snowboard, bare: on foot, neither; poles: 0 both of them in the left hand, 1 in the right */
-  add(rig, { jacket, second = jacket, split = 0, pants, accent, board = false, bare = false, poles = -1 }) {
+  /** `rig` as it stands; colours as 0xRRGGBB: { jacket, second (the jacket below `split` m), split, pants, accent }, board: on a snowboard, bare: on foot, neither; poles: 0 both of them in the left hand, 1 in the right;
+   *  `way`: where the poles go from the hands (two unit vectors, the world's), without it along the forearms */
+  add(rig, { jacket, second = jacket, split = 0, pants, accent, board = false, bare = false, poles = -1 }, way = null) {
     if (this.count >= this.max) return false;
     const a = this.pose.value.array, o = this.count++ * CROWD_STRIDE * 4, k = o + (STRIDE - 1) * 4;
     a.set(rig.pose, o);
     a[k] = jacket; a[k + 1] = pants; a[k + 2] = accent; a[k + 3] = bare ? 2 : board ? 1 : poles >= 0 ? 3 + poles : 0;
-    a[k + 4] = second; a[k + 5] = split; a[k + 6] = a[k + 7] = 0;
+    a[k + 4] = second; a[k + 5] = split; a[k + 6] = way ? packedWay(way[0]) : 0; a[k + 7] = way ? packedWay(way[1]) : 0;
     return true;
   }
 
@@ -1182,16 +1235,16 @@ const bodyAt = (z) => {
 };
 /**
  * The blanket over someone lying as POSES.bed lies, with its straps: { blanket, straps } geometries. `half`: half the
- * bed's width (m, or a function of z), `bed(z)`: its height there, `hang`: how far the blanket falls over the edge (0: tucked in), `straps`: where they cross
+ * bed's width (m, or a function of z), `bed(z)`: its height there, `hang`: how far the blanket falls over the edge (0: tucked in; m, or a function of z), `straps`: where they cross
  */
 export function bedding({ half = 0.29, bed = () => 0, hang = 0.1, colour = 0xf2c400, turned = 0xf3f1ea, strap = 0x1b1d22, straps = [-0.12, 0.3, 0.72], size = 1 } = {}) {
   const NU = 22, NZ = 34, z0 = BODY[0][0], z1 = BODY[BODY.length - 1][0];
-  const wide = typeof half === 'function' ? half : () => half;
+  const wide = typeof half === 'function' ? half : () => half, fall = typeof hang === 'function' ? hang : () => hang;
   const surface = (u, z, off) => {
     const [h, w] = bodyAt(z), over = Math.max(0, Math.abs(u) - 0.8) / 0.2, x = Math.sign(u) * Math.min(1, Math.abs(u) / 0.8) * wide(z * size) / size * 0.995;
     const t = Math.min(1, Math.abs(x) / (w + 0.012)), folds = 0.004 * Math.sin(z * 31 + x * 17) + 0.003 * Math.sin(z * 13 - x * 41);
     const y = (h + 0.012) * Math.max(0, 1 - t ** 2.7) ** 0.5 + 0.01 + folds * (t < 1 ? 1 : 0.3);
-    return [x + Math.sign(u) * Math.sin(over * 1.4) * 0.02 * (hang ? 1 : 0) + Math.sign(u) * off * (over > 0 ? 1 : 0), bed(z * size) / size + y - over * hang + off, z];
+    return [x + Math.sign(u) * Math.sin(over * 1.4) * 0.02 * (hang && typeof hang !== 'function' ? 1 : 0) + Math.sign(u) * off * (over > 0 ? 1 : 0), bed(z * size) / size + y - over * fall(z * size) + off, z];
   };
   const sheet = (zs, off, nu) => {
     const pos = [], idx = [];

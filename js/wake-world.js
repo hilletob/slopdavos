@@ -6,6 +6,7 @@ import { QUALITY } from './quality.js';
 import { msg } from './messages.js';
 import { EventSet, container } from './event-kit.js';
 import { boarderPose } from './winter-sports.js';
+import { onBar } from './character/hands.js';
 import { plank } from './ski-theft.js';
 import { FX_SHARE, MissionAudio, SlideSound } from './missions-fx.js';
 import { particles } from './missions-kit.js';
@@ -25,6 +26,7 @@ import { WAKE, chainWorth, createWakeRider, stepWake, thinkWake, wakeBot, wakeHe
 // The board, the rope, the spray and the rider's figure (createWakeView) are the mission's too (js/missions-wake.js).
 // (hud-kit)
 
+const WAKE_FEET = [[0.26, 0.13, 0], [-0.26, 0.13, 0]]; // (on the wakeboard's own boots)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), num = (v) => (v === true ? 1 : Number(v) || 0), wrapPi = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 const WHITE = 0xf3f5f4, GREY = 0xb9c0c4, YELLOW = 0xf2c81e, ORANGE = 0xe8641e, LARCH = 0xb07a45, LARCH2 = 0xa36e3c, DARK = 0x23272b, GREEN = 0x3f8f58, BLUE = 0x1d5fae;
 const OPEN = [10 * 60, 19 * 60], REACH = 4.2, BUILD = QUALITY.mobile ? 1000 : 2000, JUMP = 30;
@@ -146,11 +148,14 @@ export function createWakeView(parent, { look = BOARD_LOOKS.night } = {}) {
   w.pose = (poser, r, t, dt) => {
     const rig = poser.rig, grab = clamp((w.reach += (r.air?.holding ? 7 : -7) * dt), 0, 1); w.reach = grab;
     Object.assign(rig, { x: w.pos.x, z: w.pos.z, yaw: wakeHeading(r), speed: 0, gait: 0, run: 0, placed: true });
+    rig.extra = null;
     if (r.mode === 'swim') { _r.setFromAxisAngle(UP, wakeHeading(r)); poser.strike(swimmerPose(), w.pos.x, WATER_Y - 1.2 + 0.05 * Math.sin(t * 2.4), w.pos.z, _r, { hold: null }); return; }
     STAND.phase = t; const deep = clamp(r.crouch * 0.85 + (r.mode === 'start' || r.mode === 'turn' ? 0.5 : 0) + (r.mode === 'rail' ? 0.25 : 0) + grab * 0.7, 0, 1), base = boarderPose(STAND, w.tilt * -0.4, 1);
-    const low = Math.max(0.42, 1 - 0.42 * deep), shape = { ...base, hip: [base.hip[0] - 0.1, (base.hip[1] + 0.07) * low, base.hip[2] - 0.1 * deep], hipR: [base.hipR[0] + 0.5 * deep, base.hipR[1], base.hipR[2]] };
+    const low = Math.max(0.42, 1 - 0.42 * deep), shape = { ...base, feet: WAKE_FEET, hip: [base.hip[0] - 0.1, (base.hip[1] + 0.07) * low, base.hip[2] - 0.1 * deep], hipR: [base.hipR[0] + 0.5 * deep, base.hipR[1], base.hipR[2]] };
     // (both hands on the handle, one down to the board for a grab)
     _X.copy(w.handle); _Y.set(-0.05, 0.12, 0.2).applyQuaternion(w.body).add(w.pos); _Z.copy(w.handle).lerp(_Y, grab); _T.set(0, 0, 1).applyQuaternion(w.quat).multiplyScalar(0.09); _X.add(_T); _Z.addScaledVector(_T, -1);
+    // (the fists round the handle; the one that reaches for the board is open)
+    const own = onBar(w.fists ??= {}, _X, _K.copy(_X).addScaledVector(_T, -2)); own.curl = [0.9, 0.9 - 0.55 * grab]; own.thumb = [0.8, 0.8 - 0.4 * grab]; rig.extra = own;
     poser.strike(shape, w.pos.x, w.pos.y + 0.02, w.pos.z, w.body, { hold: [_X, _Z] });
   };
   /** The trail, the spray off the edge; `run` for the particles (null: none) */

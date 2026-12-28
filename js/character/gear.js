@@ -1,7 +1,9 @@
 // js/character/gear.js
 // What people hold, ride and stand on in the studio's sports: simple props with their grip or their foot at the origin.
 // A stick (pole, club, paddle) runs from the hand along -y; what one stands on lies along +z.
-import { STANCE, carvingBoard, carvingSki } from '../mission-people.js';
+import { carvingBoard, carvingSki } from '../mission-people.js';
+import { stickGeometry, stickMaterial } from './hockey-stick.js';
+import { nordicBinding } from './nordic.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -24,16 +26,15 @@ const round = (t, k = 0.06) => Math.sqrt(Math.max(0, 1 - Math.max(0, (k - t) / k
 
 export const GEAR = {
   // (the game's own, js/mission-people.js: base at y = 0, the boot's middle at z = 0)
-  skis: () => { const g = carvingSki(); return [1, 2].map(() => group([g.top, mat(0xd8402a, 0.3)], [g.shovel, mat(0xf0efe8, 0.3)], [g.side, mat(0x15161a, 0.6)], [g.binding, mat(0x8e949c, 0.4, 0.5)], [g.stripe, mat(0xb9bec6, 0.35, 0.4)])); },
+  skis: () => { const g = carvingSki({ fine: true }); return [1, 2].map(() => group([g.top, mat(0xd8402a, 0.3)], [g.shovel, mat(0xf0efe8, 0.3)], [g.side, mat(0x15161a, 0.6)], [g.binding, mat(0x8e949c, 0.4, 0.5)], [g.stripe, mat(0xb9bec6, 0.35, 0.4)])); },
   skiPoles: () => [1, 2].map(() => pole(1.12, 0x23272e)),
   hikingPoles: () => [1, 2].map(() => pole(1.12, 0x2f6d8c, 0.026)),
-  xcSkis: () => [1, 2].map(() => group([plank(2, (t) => 0.044 * round(t, 0.04), (t) => 0.09 * Math.max(0, (t - 0.88) / 0.12) ** 2), mat(0xf2f2ef, 0.3)], [box(0.04, 0.014, 0.22, 0, 0.018, -0.04), mat(0xe0302a, 0.5)])),
+  xcSkis: () => [1, 2].map(() => group([plank(2, (t) => 0.044 * round(t, 0.04), (t) => 0.09 * Math.max(0, (t - 0.88) / 0.12) ** 2, 0.022, -0.54), mat(0xf2f2ef, 0.3)], [nordicBinding(1), mat(0x26292f, 0.5)])),
   xcPoles: () => [1, 2].map(() => pole(1.46, 0x1d1f24, 0.03)),
-  snowboard: () => { const g = carvingBoard(), feet = [STANCE, -STANCE]; return [group([g.top, mat(0x2b7f9e, 0.35)], [g.side, mat(0x202328, 0.6)], [g.graphic, mat(0xb9bec6, 0.4, 0.4)], [g.binding, mat(0x8e949c, 0.45, 0.4)],
-    [mergeGeometries(feet.flatMap((z) => [new THREE.CylinderGeometry(0.085, 0.07, 0.22, 12, 1, true, -0.95, 1.9).rotateY(Math.PI / 2).translate(0.075, 0.13, z), box(0.045, 0.018, 0.115, -0.1, 0.1, z), box(0.045, 0.02, 0.12, -0.03, 0.16, z)])), new THREE.MeshStandardMaterial({ color: 0x23262c, roughness: 0.6, side: THREE.DoubleSide })])]; },
+  snowboard: () => { const g = carvingBoard({ fine: true }); return [group([g.top, mat(0x2b7f9e, 0.35)], [g.side, mat(0x202328, 0.6)], [g.graphic, mat(0xb9bec6, 0.4, 0.4)], [g.binding, mat(0x8e949c, 0.45, 0.4)], [g.straps, mat(0x23262c, 0.6)])]; },
   skateboard: () => [group([plank(0.82, (t) => 0.205 * round(t, 0.16), (t) => 0.095 + 0.05 * Math.max(0, Math.abs(t * 2 - 1) - 0.66) ** 1.5 * 5, 0.012, -0.5), mat(0x8a5a34, 0.6)], [mergeGeometries([-1, 1].map((s) => box(0.11, 0.03, 0.05, 0, 0.068, s * 0.21))), mat(0xb6bcc4, 0.35, 0.9)], [mergeGeometries([-1, 1].flatMap((s) => [-1, 1].map((x) => new THREE.CylinderGeometry(0.028, 0.028, 0.034, 16).rotateZ(Math.PI / 2).translate(x * 0.088, 0.028, s * 0.21)))), mat(0xf0e9da, 0.5)])],
   blades: () => [1, 2].map(() => group([mergeGeometries([box(0.004, 0.024, 0.29, 0, -0.03, 0.045), tube([0, -0.016, -0.08], [0, -0.016, 0.17], 0.006)]), mat(0xd0d8e0, 0.2, 0.9)], [mergeGeometries([box(0.026, 0.034, 0.05, 0, -0.004, 0.12), box(0.026, 0.034, 0.05, 0, -0.004, -0.04)]), mat(0x22252b, 0.5)])),
-  hockeyStick: () => [group([tube([0, 0.32, 0], [0, -1.02, 0], 0.013, 0.013, 6), mat(0x1c1e23, 0.5)], [tube([0, 0.32, 0], [0, 0.18, 0], 0.017, 0.017, 6), mat(0xf0f0ec, 0.9)], [box(0.012, 0.07, 0.3, 0, -1.03, 0.14), mat(0xe4c328, 0.6)])],
+  hockeyStick: () => [group([stickGeometry(), stickMaterial()])], // (from its heel: js/character/hockey-stick.js layStick puts it in the hands)
   puck: () => [group([new THREE.CylinderGeometry(0.038, 0.038, 0.025, 20), mat(0x101114, 0.7)])],
   golfClub: () => [group([tube([0, 0.12, 0], [0, -0.16, 0], 0.0135, 0.012), mat(0x17181b, 0.85)], [tube([0, -0.16, 0], [0, -1, 0], 0.0055, 0.0045), mat(0xc4cad2, 0.25, 0.95)], [new THREE.SphereGeometry(0.048, 18, 12).scale(1.05, 0.62, 1.2).translate(0, -1.0, 0.035), mat(0x1c2027, 0.25)])],
   ball: () => [group([new THREE.SphereGeometry(0.0215, 16, 12), mat(0xffffff, 0.4)])],

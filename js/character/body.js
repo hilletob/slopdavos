@@ -3,7 +3,7 @@
 // material: the body's shape mixed (woman, man, child; age, build), the face, the hair pressed under the hat, the clothes over
 // each other. Every colour is a slot of the person's palette, so that changing clothes' colours touches no geometry.
 //
-// Attributes: position, normal, uv (in the texture array's layer), boneAt & weight (4 of the 57 bones), tag ("meta" is a word of WGSL's own): the layer,
+// Attributes: position, normal, uv (in the texture array's layer), boneAt & weight (4 of the 59 bones), tag ("meta" is a word of WGSL's own): the layer,
 // the channel (0 … 3 a grey tile, 4 a colour, +8: with the outline in the next channel), the slot, how much beard.
 // The face's vertices come first: js/character/face.js moves them.
 import * as THREE from 'three/webgpu';
@@ -43,8 +43,8 @@ export function wearing(spec) {
   }
   list.push({ name: o.top, slot: SLOT.TOP });
   const high = SHOES[o.shoes].high || 0, boots = high > 0, cut = boots && o.bottom !== 'skiPants' ? high - 0.06 : 0;
-  if (bottom?.over) list.push({ name: bottom.over, slot: SLOT.UNDER, one: true, above: cut, ...(o.bottom === 'skirt' ? { below: 0.71, slim: 0.6 } : { below: 0.75 }) }); // (slim: drawn in from there up, where the skirt swings over them)
-  if (o.bottom) list.push({ name: o.bottom, slot: SLOT.BOTTOM, below: top.hem + 0.045, above: cut, waist: true, tuck: cut > 0 ? high : 0 });
+  if (bottom?.over) list.push({ name: bottom.over, slot: SLOT.UNDER, one: true, above: cut, ...(o.bottom === 'skirt' ? { below: 0.71, slim: 0.6 } : { below: bottom.piece ? 0.68 : 0.75 }) }); // (slim: drawn in from there up, where the skirt swings over them)
+  if (o.bottom) list.push({ name: bottom.piece || o.bottom, slot: SLOT.BOTTOM, below: top.hem + 0.045, above: cut, waist: true, tuck: cut > 0 ? high : 0 });
   if (top.suit && cut) Object.assign(list.find((l) => l.name === o.top), { above: cut, tuck: high });
   for (const n of SHOES[o.shoes].pieces) list.push({ name: n, slot: SLOT.SHOES });
   return list;
@@ -61,7 +61,7 @@ export function palette(spec, out = new Float32Array(SLOTS * 4)) {
   for (let k = 0; k < 3; k++) { put(SLOT.TOP + k, o.topColours[k], sleek); put(SLOT.BOTTOM + k, o.bottomColours[k], o.bottom === 'skiPants' ? 0.58 : 0.86); }
   put(SLOT.SHOES, o.shoeColours[0], 0.6); put(SLOT.SHOES + 1, o.shoeColours[1], 0.85);
   put(SLOT.GLOVES, o.gloves ?? 0x17181b, 0.7);
-  put(SLOT.HAT, o.hatColours[0], /elmet/.test(o.hat) ? 0.3 : 0.92); put(SLOT.HAT + 1, o.hatColours[1], o.hat === 'skiHelmet' ? 0.12 : 0.6);
+  put(SLOT.HAT, o.hatColours[0], /elmet/.test(o.hat) ? 0.3 : 0.92); put(SLOT.HAT + 1, o.hatColours[1], o.hat.startsWith('skiHelmet') ? 0.12 : 0.6);
   put(SLOT.DARK, 0x17181b, 0.75); put(SLOT.UNDER, o.under, 0.7); put(SLOT.RAW, 0xffffff, 0.18); put(SLOT.LASH, 0x0c0a09, 0.8); put(SLOT.GLASS, 0x9fb2bf, 0.06); put(SLOT.LENS, 0x0b0d10, 0.08);
   return out;
 }

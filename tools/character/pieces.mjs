@@ -76,7 +76,7 @@ function bound(name, file, { cls = CLS.cloth, tile = name, pick = () => 0, zoneA
     });
     return out;
   };
-  return { name, cls, tile, ...w, weights: mats.map(({ v, w: k }) => blend(v.map((x, i) => [x, k[i]]))), at, texture: px.material ? diffuse(px.material) : null };
+  return softCrotch(hangFree({ name, cls, tile, ...w, weights: mats.map(({ v, w: k }) => blend(v.map((x, i) => [x, k[i]]))), at, texture: px.material ? diffuse(px.material) : null }));
 }
 // (the feet are turned straight ahead: so are the shoes' offsets)
 const turns = new WeakMap();
@@ -130,8 +130,46 @@ export function ownPieces() {
     const g = garment({ name, ...G }), uv = chartUv(g, G.layout), w = weld(g.tri.map((t, i) => [0, 1, 2].map((k) => ({ v: t[k], u: uv[i][k], z: t[3] }))));
     const weights = w.src.map((v) => blend([...g.mix[v]])), cache = new Map();
     const at = (s, P = s.pos) => { if (P !== s.pos) return null; if (!cache.has(s)) cache.set(s, g.build(s)); const R = cache.get(s); return Float64Array.from(w.src.flatMap((v) => [R[v * 3], R[v * 3 + 1], R[v * 3 + 2]])); };
-    return { name, cls: name === 'bootLegs' ? CLS.leather : CLS.cloth, tile: name, own: G, ...w, weights, at };
+    return softCrotch(hangFree({ name, cls: name === 'bootLegs' ? CLS.leather : CLS.cloth, tile: name, own: G, ...w, weights, at }));
   });
+}
+
+/**
+ * The crotch of trousers and suits: where the thighs meet, neighbours went with different bones and stood out as a crumpled fold once the
+ * hips are bent deep (tuck, sitting). Their weights flow into each other there, over the seams of the picture too, alike on both sides
+ */
+const TROUSERS = /^(jeans|suitTrousers|sportPants|skiPants|tights|shorts|hockeyPants|raceSuit|wetsuit|dungarees)$/;
+function softCrotch(p) {
+  if (!TROUSERS.test(p.name)) return p;
+  const P = p.at(man), n = P.length / 3, ids = new Map(), id = new Int32Array(n), key = (v) => `${Math.round(P[v * 3] * 5e3)},${Math.round(P[v * 3 + 1] * 5e3)},${Math.round(P[v * 3 + 2] * 5e3)}`;
+  for (let v = 0; v < n; v++) { const k = key(v); if (!ids.has(k)) ids.set(k, ids.size); id[v] = ids.get(k); }
+  const N = ids.size, near = Array.from({ length: N }, () => new Set()), at = [], soft = new Float64Array(N); let W = Array.from({ length: N }, () => new Float64Array(BONE_NAMES.length));
+  for (let v = 0; v < n; v++) { at[id[v]] = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]; W[id[v]].fill(0); for (const [b, w] of p.weights[v]) W[id[v]][b] = w; }
+  for (const t of p.tri) for (let i = 0; i < 3; i++) { const a = id[t[i]], b = id[t[(i + 1) % 3]]; if (a !== b) { near[a].add(b); near[b].add(a); } }
+  for (let v = 0; v < N; v++) { const [x, y, z] = at[v]; soft[v] = 1 - bump(Math.hypot(x / 0.11, (y - 0.84) / 0.12, (z - 0.02) / 0.22), 0.6, 1); }
+  for (let k = 0; k < 60; k++) W = W.map((w, v) => { if (!soft[v] || !near[v].size) return w; const out = new Float64Array(w.length); for (const u of near[v]) for (let b = 0; b < out.length; b++) out[b] += W[u][b] / near[v].size; for (let b = 0; b < out.length; b++) out[b] = w[b] + (out[b] - w[b]) * 0.6 * soft[v]; return out; });
+  p.weights = p.weights.map((list, v) => (soft[id[v]] ? four(new Map([...W[id[v]]].map((w, b) => [b, w]).filter(([, w]) => w > 0.002))) : list));
+  return p;
+}
+
+/**
+ * A top's skirt hangs from the hips, it is not bound to each leg like trousers: its back goes with the pelvis, its front with the laps
+ * (js/character/skeleton.js), one going over into the other across the middle
+ */
+const HANGING = new Set(['tee', 'shirt', 'fieldJacket', 'suitJacket', 'blouse']), TIGHT = new Set(['raceSuit', 'wetsuit']);
+const LEGS = BONE_NAMES.map((n, i) => (/^(pelvis|thigh|shin)/.test(n) ? i : -1)).filter((i) => i >= 0);
+function hangFree(p) {
+  if (!HANGING.has(p.name) && (p.own?.layout !== 'top' || TIGHT.has(p.name))) return p;
+  const at = p.at(man);
+  p.weights = p.weights.map((list, v) => {
+    const own = list.reduce((s, [b, w]) => s + (LEGS.includes(b) ? w : 0), 0), [x, y, z] = [at[v * 3], at[v * 3 + 1], at[v * 3 + 2]];
+    if (y > 1.08 || (own < 0.02 && y > 1)) return list;
+    const inner = p.name === 'fieldJacket' && p.zone[v] === 1 ? 0.8 : 1; // (the shirt under the open jacket stays behind it)
+    const lap = own * (1 - bump(y, 0.84, 1.06)) * bump(z, -0.08, 0.05) * inner, left = bump(x, -0.09, 0.09), m = new Map(list.filter(([b]) => !LEGS.includes(b)));
+    m.set(B.pelvis, own - lap); m.set(B.lapL, lap * left); m.set(B.lapR, lap * (1 - left)); for (const [b, w] of m) if (w < 0.002) m.delete(b);
+    return four(m);
+  });
+  return p;
 }
 
 // --- what a face can do and how faces differ ------------------------------------------------------------------------------

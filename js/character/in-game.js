@@ -3,13 +3,14 @@
 // (js/mission-people.js). Who the figures of the choice are, how the missions' OUTFITS are worn by these bodies, and a
 // player's figure that is used like a js/pedestrians.js PersonCrowd of one. ?qset=newFigures:false: the figures before.
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, float, max, mix, smoothstep, step, texture, uniform, vec2 } from 'three/tsl';
+import { Fn, abs, attribute, float, max, mix, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { QUALITY } from '../quality.js';
 import { poseBuffer } from '../pedestrians.js';
 import { SLOT, buildPerson } from './body.js';
 import { CharacterFigure } from './figure.js';
 import { press } from './headwear.js';
 import { life, lineNow, moodOf } from './life.js';
+import { CHEST, crossOn } from './material.js';
 import { loadPeople } from './library.js';
 import { B, BONES, bindPose, qrot } from './skeleton.js';
 import { outfitFor, readOwn } from './own.js';
@@ -71,6 +72,8 @@ const PIECES = {
   skateInner: RACE, skateOuter: RACE, wakeRider: WET, wakeClub: WET, hockeyHome: TEAM, hockeyAway: TEAM, goalieHome: TEAM, goalieAway: TEAM, farmer: { top: 'shirt', bottom: 'jeans', shoes: 'boots' }, robe: { top: 'fieldJacket', bottom: 'sportPants' }
 };
 const darker = (hex, k = 0.62) => [16, 8, 0].reduce((s, b) => s | (Math.round(((hex >> b) & 255) * k) << b), 0);
+/** Whether the lower part of an outfit's `top` is breeches over the trousers (js/schwinger-figures.js) */
+export const breeched = (o) => o.split !== undefined && o.top2 !== undefined && o.hem < 0.7;
 /** The clothes of an outfit `o` (named `name`), `gear` its parts: what the catalogue has instead of them is left out of `rest` */
 function clothes(name, o, gear, own) {
   const has = (w) => gear.find((g) => g.what === w), P = PIECES[name] || {}, w = { ...own };
@@ -86,15 +89,16 @@ function clothes(name, o, gear, own) {
     w.bottom = P.bottom || (ski || soft || puff >= 0.018 ? 'skiPants' : 'jeans');
     w.bottomColours = [o.legs, darker(o.legs), darker(o.legs, 0.8)]; w.under = o.legs;
   }
+  if (breeched(o)) { w.bottom = 'drill'; w.bottomColours = [o.top2, darker(o.top2, 0.8), darker(o.top2, 0.8)]; }
   if (name === 'slideTrunks') w.bottomColours = [0xe8452f, 0xb8331f];
   w.gloves = o.hands ?? null;
-  if (o.shoes !== undefined) { w.shoes = P.shoes || (puff >= 0.018 || o.top === undefined ? 'boots' : 'hikingShoes'); w.shoeColours = [o.shoes, darker(o.shoes, 0.7)]; }
+  if (o.shoes !== undefined) { w.shoes = P.shoes || (breeched(o) ? 'sneakers' : puff >= 0.018 || o.top === undefined ? 'boots' : 'hikingShoes'); w.shoeColours = [o.shoes, darker(o.shoes, 0.7)]; }
   if (ski && SHOES.skiBoots) { w.shoes = 'skiBoots'; w.shoeColours = [ski.hex, gear.find((g) => g.what === 'skiBoots' && g.hex !== ski.hex)?.hex ?? 0xb8bec4]; swaps.add('skiBoots'); }
   if (soft && SHOES.snowboardBoots) { w.shoes = 'snowboardBoots'; w.shoeColours = [soft.hex, darker(soft.hex)]; swaps.add('softBoots'); }
   if (beanie) { const c = gear.filter((g) => g.what === 'beanie'); w.hat = c.length > 2 ? 'pompom' : 'beanie'; w.hatColours = [c[0].hex, c[1]?.hex ?? c[0].hex]; swaps.add('beanie'); }
   const fire = has('fireHelmet'); if (fire) { w.hat = 'fireHelmet'; w.hatColours = [fire.hex, 0xc4c8cc]; swaps.add('fireHelmet'); }
   // (a helmet whose goggles are on the eyes or on the shell as the mission goes keeps the ones it has)
-  if (helmet?.goggles !== undefined && helmet.worn && !gear.some((g) => g.what === 'helmet' && g.kind > 1)) { w.hat = 'skiHelmet'; w.hatColours = [helmet.hex, helmet.goggles]; swaps.add('helmet'); }
+  if (helmet?.goggles !== undefined && !gear.some((g) => g.what === 'helmet' && g.kind > 1)) { w.hat = helmet.worn ? 'skiHelmet' : 'skiHelmetUp'; w.hatColours = [helmet.hex, helmet.goggles]; swaps.add('helmet'); }
   return { outfit: w, rest: gear.filter((g) => !swaps.has(g.what)) };
 }
 
@@ -103,7 +107,7 @@ const within = (v, a, b) => smoothstep(a.sub(0.002), a.add(0.002), v).mul(smooth
 /** js/character/material.js `paint`: (the slot's colour, the slot) → the colour here; as js/mission-people.js outfitMaterial draws them */
 function marks(o, print) {
   const colour = (hex) => uniform(new THREE.Color(hex ?? 0xffffff)), top2 = colour(o.top2 ?? o.top), legs = colour(o.legs), band = colour(o.band), v4 = (...a) => uniform(new THREE.Vector4(...a));
-  const cut = v4(o.split ?? 0, o.braces ? 1 : 0, o.legBands ? 1 : 0, o.print ? 1 : 0), bands = v4(...(o.bands || [9, 9, 9, 9])), suit = v4(o.legs !== undefined ? 1 : 0, 0, 0, 0);
+  const cut = v4(o.split ?? 0, o.braces ? 1 : 0, o.legBands ? 1 : 0, o.print ? 1 : 0), bands = v4(...(o.bands || [9, 9, 9, 9])), suit = v4(o.legs !== undefined ? 1 : 0, o.crosses ? 1 : 0, 0, 0), front = v4(...(o.chest || CHEST));
   const paint = (rgb, slot) => Fn(() => {
     const p = attribute('rest', 'vec4').toVar(), x = abs(p.x), arm = step(0.5, p.w), body = arm.oneMinus();
     const isTop = step(1.5, slot).mul(step(slot, 4.5)), isLeg = step(4.5, slot).mul(step(slot, 7.5)), trim = mix(float(1), float(0.88), step(2.5, slot));
@@ -111,10 +115,10 @@ function marks(o, print) {
     const stripes = max(max(within(p.y, bands.x, bands.y), within(p.y, bands.z, bands.w)), within(x, float(0.075), float(0.115)).mul(step(bands.y, p.y)).mul(body).mul(cut.y));
     const shin = max(within(p.y, float(0.29), float(0.335)), within(p.y, float(0.4), float(0.445))).mul(cut.z);
     const coat = mix(mix(mix(top2.mul(trim), rgb, step(cut.x, p.y)), legs, below.mul(suit.x)), band, stripes);
-    const onBack = step(p.z, -0.03).mul(body), back = vec2(float(0.5).sub(p.x.div(0.27)), p.y.sub(1.06).div(0.27)), chest = vec2(p.x.sub(0.095).div(0.085).add(0.5), p.y.sub(1.29).div(0.085));
+    const onBack = step(p.z, -0.03).mul(body), back = vec2(float(0.5).sub(p.x.div(0.27)), p.y.sub(1.06).div(0.27)), chest = vec2(p.x.sub(front.x).div(front.z).add(0.5), p.y.sub(front.y).div(front.w));
     const at = mix(chest, back, onBack), inside = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).mul(body).mul(cut.w);
     const mark = texture(print, vec2(at.x.clamp(0.01, 0.99).mul(0.5).add(mix(float(0.5), float(0), onBack)), at.y)).toVar();
-    return mix(mix(rgb, mix(coat, mark.rgb, mark.a.mul(inside)), isTop), band, isLeg.mul(shin));
+    return mix(mix(rgb, mix(mix(coat, mark.rgb, mark.a.mul(inside)), vec3(0.9), crossOn(p, arm).mul(suit.y)), isTop), band, isLeg.mul(shin));
   })();
   return { paint, top2, legs };
 }
@@ -202,7 +206,7 @@ export function seenFromInside(who, inside) {
   return true;
 }
 
-const DRESSED = { skiBoots: ['ski', { board: false }], snowboardBoots: ['ski', { board: true }], nordicBoots: ['nordic', {}] };
+const DRESSED = { skiBoots: ['ski', { board: false }], snowboardBoots: ['ski', { board: true }], nordicBoots: ['nordic', {}], gliding: ['bike', { gloves: true }] }; // (gliding: a paraglider's pilot, in gloves)
 /** What the player's face does (before figure.pose()), also where a mission draws them itself; speed: m/s */
 export function playerFace(figure, rig, speed = rig.speed) {
   if (!figure.face) return;
@@ -223,7 +227,7 @@ export class PlayerCrowd {
 
   /** Dressed for what they have on: a helmet ('skiHelmet', 'bikeHelmet') and boots ('skiBoots', 'snowboardBoots', 'nordicBoots'); null, null: as usual */
   wear(hat, shoes = null) {
-    const [occasion, how] = DRESSED[shoes] || (hat === 'bikeHelmet' ? ['bike', {}] : hat === 'skiHelmet' ? ['ski', {}] : [this.usual, this.how]), now = `${occasion},${how.board ? 'board' : ''}`;
+    const [occasion, how] = DRESSED[shoes] || (hat === 'bikeHelmet' ? ['bike', {}] : hat === 'skiHelmet' ? ['ski', {}] : [this.usual, this.how]), now = `${occasion},${how.board ? 'board' : how.gloves ? 'gloves' : ''}`;
     if (now === this.now) return;
     this.now = now; this.figure.dress(playerSpec(this.id, occasion, how));
   }

@@ -11,12 +11,13 @@ export const TOPS = {
 };
 export const BOTTOMS = {
   jeans: { label: 'Jeans' }, suitTrousers: { label: 'Stoffhose' }, sportPants: { label: 'Trainerhose' }, skiPants: { label: 'Skihose' }, tights: { label: 'Tights' },
-  shorts: { label: 'Kurze Hose', legs: true }, hockeyPants: { label: 'Hockeyhose', over: 'tights' }, skirt: { label: 'Jupe', over: 'tights' } // (over: worn on top of these)
+  shorts: { label: 'Kurze Hose', legs: true }, hockeyPants: { label: 'Hockeyhose', over: 'tights' }, skirt: { label: 'Jupe', over: 'tights' }, // (over: worn on top of these)
+  drill: { label: 'Schwingerhose', piece: 'shorts', over: 'jeans' } // (the wrestlers' breeches of drill)
 };
 export const SHOES = { sneakers: { label: 'Turnschuhe', pieces: ['sneakers'] }, leatherShoes: { label: 'Lederschuhe', pieces: ['leatherShoes'] }, hikingShoes: { label: 'Wanderschuhe', pieces: ['hikingShoes'] }, boots: { label: 'Winterstiefel', pieces: ['hikingShoes', 'bootLegs'], high: 0.26 },
   // (made: by js/character/footwear.js; high: trousers go into them from there down)
   skiBoots: { label: 'Skischuhe', pieces: [], made: true, high: 0.31 }, snowboardBoots: { label: 'Snowboardschuhe', pieces: [], made: true, high: 0.27 }, skates: { label: 'Schlittschuhe', pieces: [], made: true, high: 0.2 }, nordicBoots: { label: 'Langlaufschuhe', pieces: [], made: true, high: 0.2 } };
-export const HATS = { none: { label: 'Ohne' }, beanie: { label: 'Mütze' }, pompom: { label: 'Bommelmütze' }, headband: { label: 'Stirnband' }, cap: { label: 'Dächlikappe' }, skiHelmet: { label: 'Skihelm mit Brille' }, bikeHelmet: { label: 'Velohelm Strasse' }, mtbHelmet: { label: 'Velohelm Mountainbike' }, hockeyHelmet: { label: 'Hockeyhelm' }, fireHelmet: { label: 'Feuerwehrhelm' }, sunglasses: { label: 'Sonnenbrille' } };
+export const HATS = { none: { label: 'Ohne' }, beanie: { label: 'Mütze' }, pompom: { label: 'Bommelmütze' }, headband: { label: 'Stirnband' }, cap: { label: 'Dächlikappe' }, skiHelmet: { label: 'Skihelm mit Brille' }, skiHelmetUp: { label: 'Skihelm, Brille oben' }, bikeHelmet: { label: 'Velohelm Strasse' }, mtbHelmet: { label: 'Velohelm Mountainbike' }, hockeyHelmet: { label: 'Hockeyhelm' }, fireHelmet: { label: 'Feuerwehrhelm' }, sunglasses: { label: 'Sonnenbrille' } };
 export const HAIR = { none: { label: 'Kahl' }, short: { label: 'Kurz' }, messy: { label: 'Wuschel' }, fringe: { label: 'Seitenscheitel' }, slick: { label: 'Zurückgekämmt' }, curly: { label: 'Kraushaar' }, bob: { label: 'Bob' }, bobSide: { label: 'Asymmetrischer Bob' }, long: { label: 'Lang' }, ponytail: { label: 'Rossschwanz' }, braid: { label: 'Zopf' }, bun: { label: 'Dutt', piece: 'ponytail', bun: true }, buzz: { label: 'Stoppeln', piece: null }, mohawk: { label: 'Irokese', piece: null, crest: true } }; // (piece: another's, or only painted on)
 
 export const SKIN_TONES = [0xd29a7c, 0xc48a68, 0xb97f59, 0x99633f, 0x70442a, 0x4a2d1e];

@@ -19,6 +19,7 @@ import { COSTUMES, CONTEST, DEVICES, LANE, RIDE, act, doing, enough, laneAt, lan
 // game's camera behind; on the water a little level shows how the body stands. A and D pick and steer, Space pushes off and waves.
 // (hud-kit)
 
+const BOARDER = { ...POSES.board, feet: [[0.26, 0.13, 0], [-0.26, 0.13, 0]] }; // (barefoot on the lilo)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, k) => a + (b - a) * k;
 const UP = new THREE.Vector3(0, 1, 0), WEST = -Math.PI / 2;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _a = new THREE.Vector3(), _b = new THREE.Vector3();
@@ -165,7 +166,7 @@ const basin = {
     const fall = wet ? Math.min(1, after * 4) : 0, lean = _q.setFromEuler(_e.set(slope * 0.4 - p * 0.55 * (1 - fall), yaw, (q * 0.7 + side) * (1 - fall))), tuck = r.state === 'run' && at.s < LANE.l ? clamp(o === w.me[run.state.game.costume] ? run.state.input.y : 1, 0, 1) : 0;
     let pose = POSES.ski, ground = _q2.copy(D.quaternion);
     if (wet) { pose = POSES.stand; ground = lean; }
-    else if (id === 'board') { pose = tuck > 0 ? between(POSES.board, { ...POSES.board, hip: [0, 0.6, -0.12], hipR: [0.5, 0.3, 0] }, tuck) : POSES.board; const turn = new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2); ground = ground.multiply(turn); lean.multiply(turn); }
+    else if (id === 'board') { pose = tuck > 0 ? between(BOARDER, { ...BOARDER, hip: [0, 0.6, -0.12], hipR: [0.5, 0.3, 0] }, tuck) : BOARDER; const turn = new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2); ground = ground.multiply(turn); lean.multiply(turn); }
     else if (id === 'mat') pose = POSES.sit;
     else if (tuck > 0) pose = between(POSES.ski, POSES.tuck, tuck);
     // the hands: out for the balance on the water, one up to wave; both up for joy or for help

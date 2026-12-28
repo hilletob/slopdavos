@@ -30,6 +30,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { QUALITY } from './quality.js';
 import { HELMET_PART } from './bike-riders.js';
+import { flight, inTheAir, landing } from './character/jump.js';
 
 /**
  * The pose buffer of a crowd: `count` vec4s, read in the vertex stage by pose.element(i), written on the CPU into
@@ -1320,7 +1321,9 @@ function makeFoot(side) {
     ax: 0, ay: 0, az: 0, pitch: 0, toe: 0, contact: 1,
     // lift-off state and landing target during a swing
     w: 0, lx: 0, ly: 0, lz: 0, lyaw: 0, lpitch: 0, ltoe: 0, lground: 0,
-    tx: 0, ty: 0, tz: 0, tyaw: 0
+    tx: 0, ty: 0, tz: 0, tyaw: 0,
+    // from one movement into the other (a jump): how far the ankle still is from where the new one has it, dying away
+    ox: 0, oy: 0, oz: 0, op: 0, was: null
   };
 }
 
@@ -1357,6 +1360,9 @@ class PersonRig {
     this.pelvisY = 0;
     this.sway = 0;
     this.air = 0;
+    this.leap = null; // in the air: { u: how far through the jump, run, lead: the foot ahead, high, v } (js/character/jump.js)
+    this.down = null; // down again: { t: s ago, hard, run }
+    this.still = null; // what the jump asks of the trunk and the arms, and `w` how much of it shows
     this.diving = false;
     this.diveGround = 0;
     this.time = seed * 7.3;
@@ -1394,6 +1400,7 @@ class PersonRig {
     this.yaw = yaw;
     this.vx = this.vz = this.speed = 0;
     this.gait = this.run = this.sway = this.air = this.lean = this.climbing = this.rise = this.turn = this.bend = this.bank = this.stepping = 0;
+    this.leap = this.down = this.still = null;
     this.diving = false;
     this.phase = 0.05;
     this.slope = this.groundSlope(x, z, yaw, ground, owner);
@@ -1404,7 +1411,7 @@ class PersonRig {
       foot.py = ground(owner, _v.x, _v.z);
       foot.yaw = yaw + foot.side * GAIT.toeOut;
       foot.swing = false;
-      foot.pitch = foot.toe = 0;
+      foot.pitch = foot.toe = foot.ox = foot.oy = foot.oz = foot.op = 0;
       foot.contact = 1;
       this.plantOnSlope(foot, ground, owner);
       this.footAnkle(foot, 0, HEEL);
@@ -1537,26 +1544,22 @@ class PersonRig {
     if (air <= 0.03) this.slope += (this.groundSlope(x, z, this.yaw, ground, owner) - this.slope) * (1 - Math.exp(-dt / 0.15));
     const climb = Math.max(0, this.slope); // uphill
 
-    // Airborne (jumping): legs tuck under the body, feet land wherever they come down
+    // Airborne (jumping): off the ball of the foot, the knees drawn up or a long step, down onto the balls (js/character/jump.js)
+    const airWas = this.airNow || 0;
+    this.airNow = air;
     this.air += (air - this.air) * (1 - Math.exp(-dt / 0.04));
     if (air > 0.03) {
       this.bank -= this.bank * (1 - Math.exp(-dt / 0.15)); // (upright again on the way)
-      for (const foot of this.feet) {
-        this.restPoint(foot, x, z, this.yaw, _v);
-        foot.swing = false;
-        foot.px = _v.x;
-        foot.pz = _v.z;
-        foot.py = ground(owner, _v.x, _v.z) + air * 0.85 + 0.04 * s;
-        foot.yaw = this.yaw + foot.side * GAIT.toeOut;
-        foot.contact = 0;
-        foot.gp = 0;
-        this.footAnkle(foot, 0.25, HEEL);
-        foot.toe = 0;
-      }
-      this.rise = 0;
-      this.pelvisY = ground(owner, x, z) + air + ANKLE_H * s + this.legLength * 0.97 + (PELVIS_Y - HIP_Y) * s;
-      if (updatePose) this.solve();
+      this.fly(dt, x, z, air, (air - airWas) / dt, fwdSpeed, ground(owner, x, z), updatePose);
       return;
+    }
+    if (this.leap) this.touchDown(x, z, fwdSpeed, duty, ground, owner);
+    const fell = this.down && landing((this.down.t += dt), this.down.hard, this.down.run);
+    if (!fell) this.down = null;
+    if (this.still) {
+      this.still.w = fell ? fell.arm : this.still.w * Math.exp(-dt / 0.08);
+      this.still.chest = fell ? fell.chest : 0;
+      if (this.still.w < 0.004 && !fell) this.still = null;
     }
 
     // Cadence: the walking gait cycle shortens with speed (step length ~0.61 v^0.57 m); running ~1.5 cycles/s jogging,
@@ -1700,6 +1703,7 @@ class PersonRig {
         foot.stance = Math.sin(Math.PI * u);
       }
       if (foot.swing) foot.stance = 0;
+      this.settle(foot, dt);
     }
 
     // Pelvis: as high as the planted legs reach, never above a slightly bent standing height; sways over the foot
@@ -1724,9 +1728,9 @@ class PersonRig {
     // uphill, the hips forward over the leading foot, tipped into the climb
     const climbing = smooth(0, 0.6, climb) * Math.max(g, run);
     const descending = smooth(0, 0.6, -this.slope) * Math.max(g, run);
-    this.lean = 0.09 * s * climbing;
+    this.lean = 0.09 * s * climbing - (fell ? fell.back * s : 0);
     this.climbing = climbing;
-    this.pelvisTilt = 0.035 + 0.035 * g + 0.12 * run + 0.12 * climbing;
+    this.pelvisTilt = 0.035 + 0.035 * g + 0.12 * run + 0.12 * climbing + (fell ? fell.tilt : 0);
     this.spreadF = spreadF;
     this.setPelvisRotation();
 
@@ -1737,7 +1741,7 @@ class PersonRig {
     // knees all but straight standing, ~15 degrees at mid-stance; on a slope both knees bend more
     const bend = lerp(lerp(0.997, 0.989, g), 0.965, run) - 0.04 * climbing - 0.025 * descending;
     // running: the legs give under the landing (lowest at mid-stance), the body floats between steps
-    const compress = run * s * (0.125 * Math.max(left.stance || 0, right.stance || 0) - 0.03);
+    const compress = run * s * (0.125 * Math.max(left.stance || 0, right.stance || 0) - 0.03) + (fell ? fell.dip * s : 0);
     let target = groundAvg + ANKLE_H * s + this.legLength * bend + (PELVIS_Y - HIP_Y) * s - compress;
     const reach = this.legLength * 0.997;
     const hard = [Infinity, Infinity];
@@ -1776,6 +1780,85 @@ class PersonRig {
       this.rise = Math.max(-1.5, Math.min(this.rise, (cap - from) / dt));
     }
     if (updatePose) this.solve();
+  }
+
+  // What is left of the way from the movement before into this one
+  settle(foot, dt) {
+    if (foot.was) { const [x, y, z, p] = foot.was; foot.ox = x - foot.ax; foot.oy = y - foot.ay; foot.oz = z - foot.az; foot.op = p - foot.pitch; foot.was = null; }
+    if (!foot.ox && !foot.oy && !foot.oz && !foot.op) return;
+    const k = Math.exp(-dt / 0.055);
+    foot.ox *= k; foot.oy *= k; foot.oz *= k; foot.op *= k;
+    if (Math.abs(foot.ox) + Math.abs(foot.oy) + Math.abs(foot.oz) + Math.abs(foot.op) < 0.002) foot.ox = foot.oy = foot.oz = foot.op = 0;
+    foot.ax += foot.ox; foot.ay += foot.oy; foot.az += foot.oz; foot.pitch += foot.op;
+  }
+
+  /** In the air, `air` m over the ground at `floor`, going up at `v` m/s */
+  fly(dt, x, z, air, v, fwdSpeed, floor, updatePose) {
+    const s = this.s, base = floor + air, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), first = !this.leap;
+    if (first) {
+      const ahead = (f) => (f.ax - x) * sn + (f.az - z) * cs, [l, r] = this.feet;
+      // (the foot that swings goes ahead, the one on the ground pushes off)
+      const lead = l.swing !== r.swing ? (l.swing ? 0 : 1) : ahead(l) > ahead(r) ? 1 : 0;
+      this.leap = { u: 0, run: smooth(1.3, 3.4, fwdSpeed), lead, high: 0, v: 0 };
+      this.still = { arms: null, chest: 0, head: 0, w: this.still ? this.still.w : 0 };
+      this.down = null;
+      for (const f of this.feet) { f.wx = f.ax - x; f.wy = f.ay - base; f.wz = f.az - z; f.wp = f.pitch; }
+      this.hipsWere = this.pelvisY - base;
+    }
+    const L = this.leap;
+    L.v = first ? Math.max(-1, v) : lerp(L.v, v, 1 - Math.exp(-dt / 0.025));
+    L.high = Math.max(L.high, smooth(0.06, 0.55, air + (L.v > 0 ? L.v * L.v / 29 : 0)));
+    L.u = flight(L.u, L.v, air);
+    const P = inTheAir(L.u, L.run, L.lead, L.high);
+    this.gait += ((L.run > 0.5 ? 1 : 0) - this.gait) * (1 - Math.exp(-dt / 0.2));
+    for (let i = 0; i < 2; i++) {
+      const foot = this.feet[i], [ahead, up, pitch] = P.feet[i];
+      this.restPoint(foot, x, z, this.yaw, _v);
+      foot.swing = false;
+      foot.px = _v.x + sn * ahead * s;
+      foot.pz = _v.z + cs * ahead * s;
+      foot.py = base + up * s;
+      foot.yaw = this.yaw + foot.side * GAIT.toeOut;
+      foot.contact = foot.gp = foot.stance = 0;
+      this.footAnkle(foot, pitch, pitch > 0 ? TOE_JOINT : HEEL);
+      foot.toe = pitch > 0.5 ? -0.35 * (pitch - 0.5) : 0;
+      if (first) { foot.ox = foot.wx - (foot.ax - x); foot.oy = foot.wy - (foot.ay - base); foot.oz = foot.wz - (foot.az - z); foot.op = foot.wp - foot.pitch; }
+      this.settle(foot, dt);
+    }
+    const [up, tilt, chest, head] = P.body, S = this.still, soft = 1 - Math.exp(-dt / 0.06);
+    S.w += (1 - S.w) * (1 - Math.exp(-dt / 0.045));
+    S.chest += (chest - S.chest) * soft; S.head = head; S.arms = P.arms;
+    this.spreadF *= Math.exp(-dt / 0.1); this.pelvisYaw = lerp(this.pelvisYaw || 0, (L.lead ? 0.16 : -0.16) * L.run, soft); this.pelvisRoll = (this.pelvisRoll || 0) * (1 - soft);
+    this.pelvisTilt = lerp(this.pelvisTilt ?? 0.035, tilt, soft);
+    this.lean *= 1 - soft; this.sway *= 1 - soft; this.climbing *= 1 - soft; this.rise = 0;
+    const to = ANKLE_H * s + this.legLength * 0.985 + (PELVIS_Y - HIP_Y) * s + up * s;
+    this.hipsWere = first ? this.hipsWere : lerp(this.hipsWere, to, 1 - Math.exp(-dt / 0.04));
+    this.pelvisY = base + this.hipsWere;
+    if (updatePose) this.solve();
+  }
+
+  /** The ground again: out of a run onto the foot ahead, the other already on its way; else on both */
+  touchDown(x, z, fwdSpeed, duty, ground, owner) {
+    const L = this.leap, s = this.s, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), on = L.run > 0.5 && fwdSpeed > 1.2;
+    this.leap = null;
+    this.down = { t: 0, hard: Math.min(1.35, Math.max(0.15, -L.v / 5.2)) * Math.max(0.3, L.high), run: on ? 1 : 0 };
+    this.rise = Math.max(-2, L.v * 0.4);
+    if (on) this.phase = L.lead === 0 ? 0.001 : 0.501;
+    for (let i = 0; i < 2; i++) {
+      const foot = this.feet[i], ax = foot.ax, ay = foot.ay, az = foot.az, pitch = foot.pitch;
+      if (on && i !== L.lead) { // (in the middle of its swing)
+        foot.swing = true; foot.lx = ax; foot.ly = ay; foot.lz = az; foot.lyaw = foot.yaw; foot.lpitch = pitch; foot.ltoe = foot.toe; foot.lground = ground(owner, x, z);
+        foot.was = [ax, ay, az, pitch];
+        continue;
+      }
+      this.restPoint(foot, x, z, this.yaw, _v);
+      const ahead = Math.max(-0.06, Math.min(0.5, ((ax - _v.x) * sn + (az - _v.z) * cs) / s)) * (on ? 1 : 0.5) * s;
+      foot.swing = false; foot.px = _v.x + sn * ahead; foot.pz = _v.z + cs * ahead; foot.py = ground(owner, foot.px, foot.pz);
+      foot.contact = 1;
+      this.plantOnSlope(foot, ground, owner);
+      this.footAnkle(foot, 0, HEEL);
+      foot.ox = ax - foot.ax; foot.oy = Math.max(0, ay - foot.ay); foot.oz = az - foot.az; foot.op = pitch - foot.pitch;
+    }
   }
 
   // How far the hips are towards the inside of the bend (the feet stay outside)
@@ -1942,19 +2025,20 @@ class PersonRig {
     this.writeBone(BONE.PELVIS, _qPelvis, _pelvis);
 
     // Chest counter-rotates against the pelvis, leans into the walk; the head stays level, looking ahead
+    const still = this.still; // (a jump's own)
     const idle = 1 - g;
     // the eyes go into a turn first, the shoulders after them, the hips last
     const lead = Math.max(-0.5, Math.min(0.5, this.turn * 0.16));
     const breathe = Math.sin(this.time * 1.7) * 0.008 * idle;
     _qChest.copy(_qPelvis)
       .multiply(qY(_q, -1.75 * this.pelvisYaw + lead * 0.35))
-      .multiply(qX(_q, 0.015 + 0.03 * g + 0.14 * run + 0.16 * this.climbing + breathe))
+      .multiply(qX(_q, lerp(0.015 + 0.03 * g + 0.14 * run + 0.16 * this.climbing + breathe, 0, still && this.leap ? still.w : 0) + (still ? still.chest : 0)))
       .multiply(qZ(_q, -0.8 * this.pelvisRoll - this.bank * 0.45));
     _chest.copy(j[BONE.CHEST]).sub(j[BONE.PELVIS]).multiplyScalar(s).applyQuaternion(_qPelvis).add(_pelvis);
     this.writeBone(BONE.CHEST, _qChest, _chest);
 
     const look = Math.sin(this.time * 0.37 + this.seed) * 0.25 * idle * idle;
-    qY(_qa, yaw + look + lead).multiply(qZ(_q, -this.bank * 0.35)).multiply(qX(_q, 0.05 - 0.1 * run));
+    qY(_qa, yaw + look + lead).multiply(qZ(_q, -this.bank * 0.35)).multiply(qX(_q, 0.05 - 0.1 * run + (still ? still.head * still.w : 0)));
     _v.copy(j[BONE.HEAD]).sub(j[BONE.CHEST]).multiplyScalar(s).applyQuaternion(_qChest).add(_chest);
     this.writeBone(BONE.HEAD, _qa, _v);
     if (this.trackHead) { // (a mission's headlamp, js/missions-hike.js)
@@ -1966,12 +2050,13 @@ class PersonRig {
     const swingAmp = 0.42 * this.armSwing * g * (1 + run * 0.6);
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i];
-      const flex = 0.06 - side * this.spreadF * swingAmp + idle * 0.02;
-      const abduction = 0.1 + (this.girth - 1) * 0.35 + run * 0.08;
+      let flex = 0.06 - side * this.spreadF * swingAmp + idle * 0.02;
+      let abduction = 0.1 + (this.girth - 1) * 0.35 + run * 0.08;
+      let elbow = 0.2 + 0.55 * Math.max(0, flex) + 0.1 * g + run * 1.05;
+      if (still?.arms) { const [up, out, bend] = still.arms[i]; flex = lerp(flex, up, still.w); abduction = lerp(abduction, out, still.w); elbow = lerp(elbow, bend, still.w); }
       _shoulder.copy(j[LIMB.upperArm[i]]).sub(j[BONE.CHEST]).multiplyScalar(s).applyQuaternion(_qChest).add(_chest);
       _qUpper.copy(_qChest).multiply(qZ(_q, side * (abduction - ARM_BIND_ABDUCTION))).multiply(qX(_q, -flex));
       this.writeBone(LIMB.upperArm[i], _qUpper, _shoulder);
-      const elbow = 0.2 + 0.55 * Math.max(0, flex) + 0.1 * g + run * 1.05;
       _v.copy(j[LIMB.forearm[i]]).sub(j[LIMB.upperArm[i]]).multiplyScalar(s).applyQuaternion(_qUpper).add(_shoulder);
       _q2.copy(_qUpper).multiply(qX(_q, -elbow));
       this.writeBone(LIMB.forearm[i], _q2, _v);
@@ -2003,8 +2088,8 @@ class PersonRig {
 
   // The clips' time & weights, every update: the weight follows standing (no gait, not in the air or a dive)
   advanceClips(dt) {
-    const target = this.clips && !this.diving && this.air <= 0.001 ? Math.max(0, 1 - this.gait * 4) * (1 - this.stepping) : 0;
-    this.clipW += (target - this.clipW) * (1 - Math.exp(-dt / lerp(0.22, 0.09, this.stepping)));
+    const target = this.clips && !this.diving && !this.leap && !this.down && this.air <= 0.001 ? Math.max(0, 1 - this.gait * 4) * (1 - this.stepping) : 0;
+    this.clipW += (target - this.clipW) * (1 - Math.exp(-dt / (this.leap || this.airNow > 0.03 ? 0.03 : lerp(0.22, 0.09, this.stepping))));
     if (target === 0 && this.clipW < 0.001) {
       this.clipA = this.clipB = null; // (a fresh clip the next time it stands)
       return;

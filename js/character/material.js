@@ -82,3 +82,11 @@ export function personMaterial(map, pose, { first = 0, colours, near = true, str
   return mat;
 }
 const fractNoise = (p) => { const s = p.x.floor().mul(12.9898).add(p.y.floor().mul(78.233)).sin().mul(43758.5453); return s.fract(); };
+
+/** Where an outfit's print goes on the chest unless it says otherwise: a badge on the left (js/mission-people.js `chest`) */
+export const CHEST = [0.095, 1.29, 0.085, 0.085];
+/** The white cross on the outside of either upper arm, `p` in the resting pose (the arms hanging), `arm` 0 … 1 */
+export const crossOn = (p, arm) => {
+  const y = abs(p.y.sub(1.33)), z = abs(p.z.add(0.022)), within = (v, w) => smoothstep(w - 0.0015, w + 0.0015, v).oneMinus();
+  return max(within(y, 0.046).mul(within(z, 0.0145)), within(y, 0.0145).mul(within(z, 0.042))).mul(smoothstep(0.2, 0.215, abs(p.x))).mul(arm);
+};

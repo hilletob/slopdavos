@@ -86,7 +86,7 @@ test('nobody is ever without clothes', () => {
 test('a description survives being stored', () => { for (let i = 0; i < 40; i++) { const p = randomPerson(i * 0.137); assert.deepEqual(person(JSON.parse(JSON.stringify(p))), p); assert.deepEqual(randomPerson(i * 0.137), p); } });
 
 test('the wardrobe names only pieces there are', () => {
-  for (const n of [...Object.keys(TOPS), ...Object.keys(BOTTOMS), ...Object.values(SHOES).flatMap((s) => s.pieces)]) assert.ok(lib.pieces[n], n);
+  for (const n of [...Object.keys(TOPS), ...Object.entries(BOTTOMS).flatMap(([n, b]) => [b.piece || n, b.over || 'jeans']), ...Object.values(SHOES).flatMap((s) => s.pieces)]) assert.ok(lib.pieces[n], n);
   for (const [n, o] of Object.entries(OUTFITS)) { assert.ok(TOPS[o.top], n); assert.ok(SHOES[o.shoes], n); assert.ok(!o.hat || HATS[o.hat], n); if (!TOPS[o.top].suit) assert.ok(BOTTOMS[o.bottom], n); }
   for (const b in BODIES) assert.equal(lib.faces[b], FACES[b]);
   assert.deepEqual(lib.expressions, EXPRESSIONS);
@@ -112,7 +112,7 @@ for (const [name, list] of Object.entries({ outfits: Object.keys(OUTFITS).map((o
 
 test('every haircut, under every hat, and the lean body for a phone', () => {
   assert.ok(Object.keys(HAIR).length >= 13); // (twelve and none)
-  for (const hair of Object.keys(HAIR)) for (const hat of ['none', 'beanie', 'headband', 'skiHelmet', 'mtbHelmet']) {
+  for (const hair of Object.keys(HAIR)) for (const hat of ['none', 'beanie', 'headband', 'skiHelmet', 'skiHelmetUp', 'mtbHelmet']) {
     const p = person({ body: 'woman', hair, outfit: { ...OUTFITS.winter, hat } }), lean = buildPerson(lib, p, 0, { lean: true }), all = buildPerson(lib, p, 0);
     assert.ok(lean.triangles < 11200 && lean.triangles < all.triangles * 0.78, `${hair} ${hat}: ${lean.triangles} of ${all.triangles}`);
     for (const b of [lean, all]) { const g = b.geometry, n = g.attributes.position.count; assert.ok(g.attributes.position.array.every(Number.isFinite)); assert.ok(g.index.array.every((v) => v < n)); }
@@ -179,9 +179,10 @@ test('no arm turns over about itself in any movement', () => {
   }
 });
 
+const { STANDS } = await import('../js/character/footwear.js');
 test('the crawl goes forward over the water, and both skis stay on the snow', () => {
   for (let t = 0; t < 4; t += 1 / 60) { const a = swimming(t, 1), b = swimming(t + 1 / 60, 1); for (let i = 0; i < 2; i++) if (a.hands[i][1] > 1.03) assert.ok(b.hands[i][2] > a.hands[i][2] - 0.004, `hand ${i} at ${t.toFixed(2)}`); }
-  for (let l = -0.62; l <= 0.62; l += 0.04) { const A = Math.atan(l), p = carving(l), on = (f) => f[1] * Math.cos(A) - f[0] * Math.sin(A) - 0.125 * Math.cos(A) - 0.045 * Math.abs(Math.sin(A)); for (const f of p.feet) near(on(f), 0.006, 1e-6, `ski at ${l.toFixed(2)}`); }
+  for (let l = -0.62; l <= 0.62; l += 0.04) { const A = Math.atan(l), p = carving(l), on = (f) => f[1] * Math.cos(A) - f[0] * Math.sin(A) - STANDS.ski * Math.cos(A) - 0.045 * Math.abs(Math.sin(A)); for (const f of p.feet) near(on(f), 0.006, 1e-6, `ski at ${l.toFixed(2)}`); }
 });
 
 test('boots stand on the ground, are carried whole and stay under ski trousers', async () => {
@@ -199,7 +200,7 @@ test('boots stand on the ground, are carried whole and stay under ski trousers',
 test('helmets sit outside the skull, with openings one sees through', async () => {
   const { hat, measureHead } = await import('../js/character/headwear.js');
   const pos = []; for (let i = 0; i < 3000; i++) { const y = 1 - (2 * i) / 3000, r = Math.sqrt(1 - y * y), a = i * 2.4; pos.push(Math.cos(a) * r * 0.075, 1.68 + y * 0.11, 0.03 + Math.sin(a) * r * 0.095); }
-  for (const kind of ['skiHelmet', 'bikeHelmet', 'mtbHelmet', 'hockeyHelmet', 'fireHelmet']) for (const level of [0, 1, 2, 3]) {
+  for (const kind of ['skiHelmet', 'skiHelmetUp', 'bikeHelmet', 'mtbHelmet', 'hockeyHelmet', 'fireHelmet']) for (const level of [0, 1, 2, 3]) {
     const H = measureHead(pos, 3000, [0.03, 1.66, 0.1], 1), { parts } = hat(kind, H, level), shell = parts.filter((g) => g.slot === 0);
     for (const g of parts) assert.ok(g.pos.every(Number.isFinite) && Math.max(...g.idx) < g.pos.length / 3, `${kind} ${level}`);
     for (const g of shell) for (let v = 0; v < g.pos.length; v += 3) { const d = Math.hypot((g.pos[v] - H.x) / H.rx, (g.pos[v + 1] - H.y) / H.ry, (g.pos[v + 2] - H.z) / H.rz); assert.ok(d > 1.02 && d < 2, `${kind} ${level}: ${d.toFixed(2)} of the skull`); }

@@ -123,21 +123,21 @@ export function gliding(t, b, late) {
   p.feet = [1, -1].map((s) => [s * 0.11 + swing * 1.1 + 0.02 * k, -0.86 + s * kick * 0.5, 0.45 + s * kick]); p.feetR = [1, -1].map((s) => [-0.35 + s * kick * 2, s * 0.1, 0]); p.knees = [[0.12, 1, 0.8], [-0.12, 1, 0.8]];
   return { ...p, pull };
 }
-/** Carving on skis, `lean`: tan of the angle on the edges (+ to the left), `plant` -1 … 1 the pole, `turn`: how far the skis point off the fall line (rad, + left; the hips and the shoulders go with them and lead into the turn, the eyes further still; the planted pole's shoulder ahead): both skis cut the snow at the same angle, the inner knee bent away, the shoulders level. For Poser.strike with the frame tipped by that angle */
+/** Carving on skis, `lean`: tan of the angle on the edges (+ to the left), `plant` -1 … 1 the pole, `turn`: how far the skis point off the fall line (rad, + left; the hips and the shoulders go with them and lead into the turn, the eyes further still; the planted pole's shoulder ahead): both skis cut the snow at the same angle, the inner knee bent away, the shoulders level; `poles`: which way they go from the hands. For Poser.strike with the frame tipped by that angle */
 export function carving(lean, plant = 0, t = 0, turn = 0) {
-  const A = Math.atan(lean), k = min(1, abs(A) / 0.65), sA = sin(A), cA = cos(A), p = base(), BOOT = 0.125, EDGE = 0.045, chop = 0.006 * sin(t * 19) + 0.005 * sin(t * 13.3);
+  const A = Math.atan(lean), k = min(1, abs(A) / 0.65), sA = sin(A), cA = cos(A), p = base(), BOOT = 0.13, EDGE = 0.045; p.poles = [0, 0]; const chop = 0.006 * sin(t * 19) + 0.005 * sin(t * 13.3);
   // the hips over the feet, not behind them: tall between the turns, in the turn as low as the inner knee bends while the outer leg stays long
-  p.hip = [0.05 * lean, 0.865 + chop - 0.045 * k + 0.02 * k * k, -0.055 - 0.02 * k]; p.hipR = [0.27 + 0.1 * k, 0.08 * lean - 0.12 * turn, 0.3 * A]; p.spine = [0.2 + 0.08 * k + chop * 2, 0.42 * lean - 0.06 * turn - 0.12 * plant, 0.36 * A]; p.head = [-0.3 - 0.1 * k, 0.14 * lean - 0.1 * turn + 0.1 * plant, 0.2 * A];
+  p.hip = [0.05 * lean, 0.865 + chop - 0.07 * k + 0.02 * k * k, -0.055 - 0.02 * k]; p.hipR = [0.27 + 0.1 * k, 0.08 * lean - 0.12 * turn, 0.3 * A]; p.spine = [0.2 + 0.08 * k + chop * 2, 0.42 * lean - 0.06 * turn - 0.12 * plant, 0.36 * A]; p.head = [-0.3 - 0.1 * k, 0.14 * lean - 0.1 * turn + 0.1 * plant, 0.2 * A];
   for (let i = 0; i < 2; i++) {
-    const s = i ? -1 : 1, inner = max(0, s * lean), pl = max(0, s * plant), x = s * (0.13 + 0.06 * k) + BOOT * sA, y = 0.006 + EDGE * abs(sA) + BOOT * cA;
+    const s = i ? -1 : 1, inner = max(0, s * lean), pl = max(0, s * plant), x = s * (0.13 + 0.12 * k) + BOOT * sA, y = 0.006 + EDGE * abs(sA) + BOOT * cA;
     p.feet[i] = [x * cA - y * sA, x * sA + y * cA, 0.12 * inner - 0.03 * max(0, -s * lean)]; p.feetR[i] = [0, 0, 0]; p.knees[i] = [s * 0.05 + 0.3 * lean, 0, 1];
-    p.hands[i] = [s * (0.36 - 0.04 * pl), 1.0 - 0.05 * k + s * lean * 0.2 + 0.08 * pl, 0.36 + 0.16 * pl - 0.04 * inner]; p.elbows[i] = [s * 0.8, -0.6, -0.6];
+    p.hands[i] = [s * (0.36 - 0.04 * pl), 1.0 - 0.05 * k + s * lean * 0.2 + 0.08 * pl, 0.36 + 0.16 * pl - 0.04 * inner]; p.elbows[i] = [s * 0.8, -0.6, -0.6]; p.poles[i] = [s * 0.2, -0.75, -0.72 + 0.6 * pl];
   }
   return p;
 }
 const ICE = 0.09; // m from the ice up to the boot's sole
 /** The feet of a skater's stroke at the phase `a` (rad): pushed out over the edge, lifted back in, gliding under the body */
-function strokes(p, a, wide) {
+export function strokes(p, a, wide) {
   for (let i = 0; i < 2; i++) {
     const s = i ? -1 : 1, q = a + (i ? PI : 0), sn = max(0, sin(q)), out = sn ** 1.3, lift = sin(q) > 0 && cos(q) < 0 ? max(0, sin(2 * q - PI)) * 0.07 : 0, glide = max(0, -sin(q));
     p.feet[i] = [s * (0.12 + wide * out - 0.05 * glide), ICE + 0.08 + lift, 0.06 - 0.3 * out + 0.08 * glide]; p.feetR[i] = [lift * 2.5, s * (0.08 + 0.5 * out), s * 0.34 * out]; p.knees[i] = [s * (0.12 + 0.35 * out), 0, 1];
@@ -209,17 +209,18 @@ export const poling = (u) => flow([[-0.1, 0.02, -0.17, 0.42], [0, 0.0, 0.0, 0.42
 
 const STROKE = [ // a leg's part of the skating stroke: out from under the hips · back · off the snow · on the edge · the heel up
   [-0.06, 0.04, 0.04, 0.02, 0, 0], [0, 0.03, 0.06, 0, 0, 0], [0.2, 0.05, 0.03, 0, 0.02, 0], [0.36, 0.1, 0, 0, 0.1, 0], [0.47, 0.32, -0.06, 0, 0.27, 0.03], [0.57, 0.54, -0.13, 0, 0.42, 0.18], [0.62, 0.59, -0.17, 0.015, 0.42, 0.3], [0.7, 0.48, -0.22, 0.1, 0.25, 0.3], [0.82, 0.2, -0.13, 0.1, 0.06, 0.12], [0.94, 0.04, 0.04, 0.02, 0, 0], [1, 0.03, 0.06, 0, 0, 0], [1.2, 0.05, 0.03, 0, 0.02, 0]];
-/** Cross-country skating, a stroke of the poles to each of the legs' (`u` 0 … 1: a push of both): the weight glides on one ski,
- *  sinks into the knee and is pushed over to the other, the leg stretching out over the edge; → { …pose, skis: [{ p, r }] } */
-export function snowSkating(u) {
-  const a = u * 2 * PI, sway = sin(a + 0.2), p = base(), beat = ((u * 2) % 1 + 1) % 1, bow = flow([[-0.1, 0.05], [0, 0], [0.36, 1], [0.5, 0.95], [0.9, 0.05], [1, 0], [1.1, 0.2]], beat)[0], skis = [];
+/** Cross-country skating (`u` 0 … 1: a push of both legs), a stroke of the poles to each of them or, `every` 1, to every other one: the
+ *  weight glides on one ski, sinks into the knee and is pushed over to the other, the leg stretching out over the edge; `open`: how much
+ *  wider the skis' V is (rad, uphill); → { …pose, skis: [{ p, q, r: its turns, heel }], reach, push } */
+export function snowSkating(u, every = 2, open = 0) {
+  const a = u * 2 * PI, sway = sin(a + 0.2), p = base(), b = ((u * every) % 1 + 1) % 1, beat = every > 1 ? b : b < 0.3 ? b * 1.5 : 0.45 + (b - 0.3) * 0.786, arm = poling(beat), push = beat > 0 && beat < 0.42, bow = flow([[-0.1, 0.05], [0, 0], [0.36, 1], [0.5, 0.95], [0.9, 0.05], [1, 0], [1.1, 0.2]], beat)[0], skis = [];
   p.hip = [0.15 * sway, 0.885 + 0.035 * cos(2 * a - PI - 0.3) - 0.03 * bow, -0.05 - 0.03 * bow]; p.hipR = [0.3 + 0.1 * bow, 0.1 * sway, -0.07 * sway]; p.spine = [0.14 + 0.32 * bow, -0.14 * sway, -0.03 * sway]; p.head = [-0.36 - 0.3 * bow, 0.04 * sway, 0.08 * sway];
   for (let i = 0; i < 2; i++) {
-    const s = i ? -1 : 1, w = ((u + (i ? 0.5 : 0)) % 1 + 1) % 1, [out, on, off, edge, heel] = flow(STROKE, w), r = [-off * 0.9, s * (0.2 + 0.08 * smooth(out * 2)), s * edge], q = qmul(qaxis([0, 1, 0], r[1]), qmul(qaxis([1, 0, 0], r[0]), qaxis([0, 0, 1], r[2]))), foot = qmul(q, qaxis([1, 0, 0], heel));
+    const s = i ? -1 : 1, w = ((u + (i ? 0.5 : 0)) % 1 + 1) % 1, [out, on, off, edge, heel] = flow(STROKE, w), r = [-off * 0.9, s * (0.2 + open + 0.08 * smooth(out * 2)), s * edge], q = qmul(qaxis([0, 1, 0], r[1]), qmul(qaxis([1, 0, 0], r[0]), qaxis([0, 0, 1], r[2]))), foot = qmul(q, qaxis([1, 0, 0], heel));
     const at = [p.hip[0] + s * out, 0.012 + off + 0.02 * sin(edge), on - 0.04], toe = qrot(q, [0, 0.045, 0.06]), heelTo = qrot(foot, [0, 0.06, -0.135]);
-    skis.push({ p: at, q }); p.feet[i] = at.map((x, k) => x + toe[k] + heelTo[k]); p.feetR[i] = [r[0] + heel, r[1], r[2]]; p.knees[i] = [s * (0.12 + 0.35 * out), 0, 1];
+    skis.push({ p: at, q, r, heel }); p.feet[i] = at.map((x, k) => x + toe[k] + heelTo[k]); p.feetR[i] = [r[0] + heel, r[1], r[2]]; p.knees[i] = [s * (0.12 + 0.35 * out), 0, 1];
   }
-  return { ...p, skis };
+  return { ...p, skis, reach: [arm, arm], push: [push, push] };
 }
 
 const KICK = [ // a leg's part of the diagonal stride: ahead · the binding off the snow · the heel up
@@ -227,16 +228,49 @@ const KICK = [ // a leg's part of the diagonal stride: ahead · the binding off 
 const ARM = [ // an arm's: from its shoulder out · up · ahead; planted at 0, let go behind at 0.5
   [-0.08, 0, -0.13, 0.5], [0, 0, -0.12, 0.5], [0.12, 0.03, -0.27, 0.37], [0.26, 0.08, -0.48, 0.08], [0.38, 0.1, -0.5, -0.22], [0.49, 0.1, -0.4, -0.43], [0.57, 0.1, -0.37, -0.46], [0.68, 0.11, -0.47, -0.26], [0.8, 0.08, -0.5, 0.1], [0.92, 0, -0.13, 0.5], [1, 0, -0.12, 0.5], [1.12, 0.03, -0.27, 0.37]];
 /** The diagonal stride on classic skis (`u` 0 … 1: a kick of both legs), never standing still: glide on the one ski, a quick
- *  kick back, the leg swinging out behind and forward again, the other side's arm with it; → { …pose, skis, reach } */
+ *  kick back, the leg swinging out behind and forward again, the other side's arm with it; → { …pose, skis, reach: the hands from their shoulders, push: a pole in the snow } */
 export function diagonalStride(u) {
-  const a = u * 2 * PI, p = base(), skis = [], reach = [], sway = sin(a + 0.35), go = cos(a), dip = cos(2 * a - 4.9);
+  const a = u * 2 * PI, p = base(), skis = [], reach = [], push = [], sway = sin(a + 0.35), go = cos(a), dip = cos(2 * a - 4.9);
   p.hip = [0.025 * sway, 0.865 - 0.022 * dip, 0.02 + 0.02 * sin(2 * a)]; p.hipR = [0.36 + 0.03 * dip, -0.12 * go, 0.02 * sway]; p.spine = [0.24 + 0.05 * dip, 0.23 * go, -0.05 * go]; p.head = [-0.44 - 0.05 * dip, -0.1 * go, 0.02 * go];
   for (let i = 0; i < 2; i++) {
     const s = i ? -1 : 1, w = ((u + (i ? 0.5 : 0)) % 1 + 1) % 1, [on, off, heel] = flow(KICK, w), tilt = Math.asin(off / 1.05), q = qaxis([1, 0, 0], tilt), foot = qaxis([1, 0, 0], tilt + heel); // (the ski's tip stays on the snow)
     const at = [s * 0.11, 0.012 + off, on], toe = qrot(q, [0, 0.045, 0.06]), heelTo = qrot(foot, [0, 0.06, -0.135]);
-    skis.push({ p: at, q }); p.feet[i] = at.map((x, k) => x + toe[k] + heelTo[k]); p.feetR[i] = [tilt + heel, 0, 0]; p.knees[i] = [s * 0.06, 0, 1]; reach.push(flow(ARM, (w + 0.5) % 1));
+    skis.push({ p: at, q, r: [tilt, 0, 0], heel }); p.feet[i] = at.map((x, k) => x + toe[k] + heelTo[k]); p.feetR[i] = [tilt + heel, 0, 0]; p.knees[i] = [s * 0.06, 0, 1]; reach.push(flow(ARM, (w + 0.5) % 1)); push.push((w + 0.5) % 1 < 0.5);
   }
-  return { ...p, skis, reach };
+  return { ...p, skis, reach, push };
+}
+
+const BEND = [ // double poling: the hips' height · ahead · their tilt · the chest's · the head's · the heels up
+  [-0.14, 0.905, 0.08, 0.2, 0.12, -0.2, 0.2], [0, 0.915, 0.12, 0.22, 0.16, -0.24, 0.28], [0.12, 0.885, 0.07, 0.36, 0.34, -0.42, 0.12], [0.24, 0.84, -0.03, 0.56, 0.52, -0.62, 0], [0.38, 0.815, -0.1, 0.68, 0.56, -0.68, 0], [0.5, 0.82, -0.1, 0.62, 0.5, -0.62, 0], [0.7, 0.865, -0.03, 0.36, 0.28, -0.4, 0], [0.86, 0.905, 0.08, 0.2, 0.12, -0.2, 0.2], [1, 0.915, 0.12, 0.22, 0.16, -0.24, 0.28], [1.12, 0.885, 0.07, 0.36, 0.34, -0.42, 0.12]];
+/** Double poling (`u` 0 … 1: a push): up on the toes and falling onto both poles, the trunk pressing them down, then tall again; the skis glide side by side, `wide` m from the middle */
+export function doublePoling(u, wide = 0.11) {
+  u = ((u % 1) + 1) % 1;
+  const [high, on, tilt, chest, head, heel] = flow(BEND, u), p = base(), arm = poling(u), push = u < 0.42;
+  p.hip = [0, high, on]; p.hipR = [tilt, 0, 0]; p.spine = [chest, 0, 0]; p.head = [head, 0, 0]; p.knees = [[0.05, 0, 1], [-0.05, 0, 1]];
+  return { ...p, skis: [1, -1].map((s) => ({ p: [s * wide, 0.012, s * 0.02], r: [0, 0, 0], heel })), reach: [arm, arm], push: [push, push] };
+}
+/** Up a steep slope on classic skis: in a V on their inner edges, step by step without a glide, a pole behind with each (`u` 0 … 1: a step of both); `open`: half the V (rad) */
+export function herringbone(u, open = 0.42) {
+  const a = u * 2 * PI, p = base(), skis = [], reach = [], push = [];
+  p.hip = [0.1 * sin(a), 0.88 + 0.015 * cos(2 * a), 0.07]; p.hipR = [0.3, 0.1 * cos(a), -0.05 * sin(a)]; p.spine = [0.2, -0.2 * cos(a), 0.05 * sin(a)]; p.head = [-0.3, 0.1 * cos(a), 0];
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, w = ((u + (i ? 0.5 : 0)) % 1 + 1) % 1, on = w < 0.56, e = on ? w / 0.56 : smooth((w - 0.56) / 0.44), air = on ? 0 : sin(PI * (w - 0.56) / 0.44), front = -cos(a) * s;
+    skis.push({ p: [s * (0.17 + 0.06 * air), 0.012 + 0.13 * air, on ? mix(0.2, -0.24, e) : mix(-0.24, 0.2, e)], r: [-0.05 * air, s * open, s * 0.2 * (1 - air)], heel: on ? 0.35 * smooth((w - 0.35) / 0.21) : 0.35 * (1 - e) });
+    p.knees[i] = [s * 0.4, 0, 1]; reach.push([0.1, -0.42 + 0.12 * max(0, front), 0.06 + 0.32 * front]); push.push(sin(a) * s < 0);
+  }
+  return { ...p, skis, reach, push };
+}
+/** Downhill on cross-country skis: low, the poles under the arms; `t`: any clock */
+export function nordicTuck(t, wide = 0.11) {
+  const p = base(), j = 0.008 * sin(t * 6.3);
+  p.hip = [0, 0.68 + j, -0.17]; p.hipR = [0.72, 0, 0]; p.spine = [0.46, 0, 0]; p.head = [-0.86, 0, 0]; p.knees = [[0.08, 0, 1], [-0.08, 0, 1]];
+  return { ...p, skis: [1, -1].map((s) => ({ p: [s * wide, 0.012, s * 0.03], r: [0, 0, 0], heel: 0 })), reach: [[-0.06, -0.2 + j, 0.36], [-0.06, -0.2 - j, 0.36]], push: [false, false], under: true };
+}
+/** Waiting on them, the weight going from one leg to the other (`u` 0 … 1), the poles beside the bindings */
+export function nordicStand(u, wide = 0.11) {
+  const p = base(), w = sin(u * 2 * PI);
+  p.hip = [0.035 * w, 0.915, 0]; p.hipR = [0.08, 0.05 * w, 0.03 * w]; p.spine = [0.06, -0.04 * w, -0.03 * w]; p.head = [-0.08, 0, 0];
+  return { ...p, skis: [1, -1].map((s) => ({ p: [s * wide, 0.012, s * 0.05], r: [0, 0, 0], heel: 0 })), reach: [[0.04, -0.27 + 0.01 * w, 0.34], [0.04, -0.27 - 0.01 * w, 0.34]], push: [false, false] };
 }
 
 /** Hiking with two poles, on top of the rig's gait: → { arms: [{ hand, fwd: swinging forward (else on the planted pole) }], chest, look }.

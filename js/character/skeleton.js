@@ -1,7 +1,7 @@
 // js/character/skeleton.js
-// The people's full skeleton: 57 bones (spine, neck, collarbones, twist in the arms, wrists, every finger, eyes), driven by
+// The people's full skeleton: 59 bones (spine, neck, collarbones, twist in the arms, wrists, every finger, eyes, a jacket's laps), driven by
 // the 15 bones js/pedestrians.js PersonRig poses. The 15 stay what every gait, pose and mission writes; FullPose.expand()
-// makes the 57 of them, and of what a pose may say beyond them (`extra`: wrists, fingers, shoulders, eyes).
+// makes the 59 of them, and of what a pose may say beyond them (`extra`: wrists, fingers, shoulders, eyes).
 //
 // Two resting poses: PersonRig's bind pose (arms hanging, straight legs: its 15 matrices map from there) and the one the
 // people are modelled in (arms away from the body, elbows a little bent, js/character/body.js), which bends better at the
@@ -12,7 +12,7 @@ export const CONTROL = { PELVIS: 0, CHEST: 1, HEAD: 2, UPPER_ARM_L: 3, FOREARM_L
 const FINGER_BONES = [1, 2, 3, 4, 5].flatMap((f) => [1, 2, 3].map((j) => `finger${f}${j}`));
 const ARM_NAMES = ['clavicle', 'upperArm', 'upperArmTwist', 'forearm', 'forearmTwist', 'hand', ...FINGER_BONES];
 const LEG_NAMES = ['thigh', 'shin', 'foot', 'toe'];
-export const BONE_NAMES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'eyeL', 'eyeR', ...['L', 'R'].flatMap((s) => ARM_NAMES.map((n) => n + s)), ...['L', 'R'].flatMap((s) => LEG_NAMES.map((n) => n + s))];
+export const BONE_NAMES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'eyeL', 'eyeR', ...['L', 'R'].flatMap((s) => ARM_NAMES.map((n) => n + s)), ...['L', 'R'].flatMap((s) => LEG_NAMES.map((n) => n + s)), 'lapL', 'lapR'];
 export const BONES = BONE_NAMES.length;
 export const B = Object.fromEntries(BONE_NAMES.map((n, i) => [n, i]));
 const PARENT_NAME = (n) => {
@@ -25,7 +25,7 @@ const PARENT_NAME = (n) => {
   const s = n.at(-1), k = n.slice(0, -1);
   const f = /^finger(\d)(\d)$/.exec(k);
   if (f) return f[2] === '1' ? `hand${s}` : `finger${f[1]}${+f[2] - 1}${s}`;
-  const up = { clavicle: 'chest', upperArm: `clavicle${s}`, upperArmTwist: `upperArm${s}`, forearm: `upperArm${s}`, forearmTwist: `forearm${s}`, hand: `forearm${s}`, thigh: 'pelvis', shin: `thigh${s}`, foot: `shin${s}`, toe: `foot${s}` };
+  const up = { clavicle: 'chest', upperArm: `clavicle${s}`, upperArmTwist: `upperArm${s}`, forearm: `upperArm${s}`, forearmTwist: `forearm${s}`, hand: `forearm${s}`, thigh: 'pelvis', lap: 'pelvis', shin: `thigh${s}`, foot: `shin${s}`, toe: `foot${s}` };
   return up[k];
 };
 export const PARENTS = BONE_NAMES.map((n) => { const p = PARENT_NAME(n); return p ? B[p] : -1; });
@@ -36,6 +36,7 @@ export const CONTROL_OF = BONE_NAMES.map((n) => {
   if (n === 'chest' || n.startsWith('clavicle')) return CONTROL.CHEST;
   if (n === 'neck' || n === 'head' || n.startsWith('eye')) return CONTROL.HEAD;
   const s = n.at(-1), k = n.slice(0, -1);
+  if (k === 'lap') return CONTROL.PELVIS; // (crowd.js shares it out between the hips and the thighs)
   if (k.startsWith('upperArm')) return CONTROL[`UPPER_ARM_${s}`];
   if (LEG_NAMES.includes(k)) return CONTROL[`${k.toUpperCase()}_${s}`];
   return CONTROL[`FOREARM_${s}`];
@@ -94,7 +95,7 @@ const CURL = [1.25, 1.55, 0.95]; // rad at a finger's three joints for a closed 
 
 export class FullPose {
   /**
-   * `joints`: the 57 joints of the modelled body, flat (m); `female`: whose bind pose the rig uses
+   * `joints`: the 59 joints of the modelled body, flat (m); `female`: whose bind pose the rig uses
    */
   constructor(joints, female = false) {
     this.joints = joints;
@@ -144,7 +145,7 @@ export class FullPose {
   }
 
   /**
-   * The 57 bones of the pose `c` (PersonRig.pose: 15 times quaternion, translation & scale) into `out` at `o`, in the same
+   * The 59 bones of the pose `c` (PersonRig.pose: 15 times quaternion, translation & scale) into `out` at `o`, in the same
    * form, mapping from the modelled pose. extra (all optional): hand: [left, right] each { flex, side, roll } (rad) or { along: [x, y, z],
    * bend, either, palm } (the way a held stick runs, from the thumb's side to the little finger's, or either way for a bar; bend: the most the wrist gives, rad; palm: where the palm looks), curl:
    * [l, r] 0 open … 1 a fist (0.22 at rest), thumb: [l, r], shrug: [l, r] 0 … 1, eyes: [yaw, pitch] (rad)
@@ -227,6 +228,13 @@ export class FullPose {
       }
       const leg = i ? [CONTROL.THIGH_R, CONTROL.SHIN_R, CONTROL.FOOT_R, CONTROL.TOE_R] : [CONTROL.THIGH_L, CONTROL.SHIN_L, CONTROL.FOOT_L, CONTROL.TOE_L];
       LEG_NAMES.forEach((n, k) => direct(B[n + L], leg[k]));
+    }
+    // A jacket's front below the hips (laps): it turns forward about the hip with the thigh under it, and with most of what the
+    // other thigh lifts, so that it stays one cloth over both; a leg going back it lets go
+    const qp = this.m[B.pelvis].q, legs = [B.thighL, B.thighR].map((b) => { const d = qrot(qmul(qinv(qp), this.m[b].q), [0, -1, 0]); return { up: Math.atan2(d[2], Math.max(0.02, -d[1])), out: Math.asin(Math.max(-0.7, Math.min(0.7, d[0]))) }; });
+    for (let i = 0; i < 2; i++) {
+      const own = legs[i], other = legs[1 - i], lift = (a) => (a > 0 ? a : a * 0.25), a = lift(own.up), up = a + Math.max(0, lift(other.up) - a) * 0.6, b = B[`lap${'LR'[i]}`];
+      this.set(b, qmul(qp, qmul(qaxis([0, 0, 1], own.out * 0.6), qaxis([1, 0, 0], -up))), this.at(B.pelvis, this.j[b], s), s);
     }
     for (let b = 0; b < BONES; b++) {
       const { q, t } = this.m[b], k = o + b * 8;

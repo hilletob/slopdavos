@@ -12,11 +12,13 @@ Skifahrer. Sie unterscheiden sich nur durch ihre Beschreibung. Lizenz: CC0, MIT 
 | `wardrobe.js` | Katalog: Oberteile, Beine, Schuhe, Kopfbedeckungen, Haare, fertige `OUTFITS`, Farben |
 | `body.js` | `buildPerson(lib, spec, level)`: Körper, Haare, Kleider als **ein** Netz; verdeckte Haut fällt weg |
 | `headwear.js`, `footwear.js`, `gear.js` | Helme, Mützen, Ski- und Langlaufschuhe, Ausrüstung aus Code |
-| `skeleton.js` | 57 Knochen; `FullPose.expand()` leitet sie aus den 15 Steuerknochen von `PersonRig` ab |
+| `skeleton.js` | 59 Knochen, davon zwei für den Jackensaum (`lapL`, `lapR`); `FullPose.expand()` leitet sie aus den 15 Steuerknochen von `PersonRig` ab |
 | `material.js` | das eine Material; Farben als Palette, Stoffrelief aus neutralen Bildern |
 | `face.js` | Mimik: Stimmungen (`MOODS`), Blinzeln, Blick, Mundbewegung zum Text |
 | `life.js` | wer im Spiel gerade was fühlt, sagt und anschaut |
 | `moves.js`, `hands.js` | Bewegungen der Sportarten, Griffe |
+| `jump.js`, `nordic.js`, `freeride.js`, `hockey.js` | Springen, Langlauf, Hocke und Luft auf Ski und Board, Eishockey: dieselben Bewegungen im Studio und im Spiel |
+| `hockey-stick.js` | Stock der Spieler und der Goalies; `layStick()` legt die Schaufel flach aufs Eis |
 | `crowd.js`, `street.js`, `baked.js` | viele Leute auf einmal: bewegte Mengen, Rollen, eingefrorene Körper |
 | `in-game.js` | Verbindung zum Spiel: `PlayerCrowd`, `playerSpec()`, `dressCast()`, `newFigures()` |
 | `own.js`, `editor.js` | die eigene Person: gespeichert, angezogen, zusammengestellt |
@@ -50,6 +52,17 @@ Das Netz entsteht mit `npm run build:character` aus den Quellen in `tools/data/c
   zieht wieder die Alltagskleider an. Für die Dauer einer Mission: `PlayerCrowd.dress(run, person, 'skiHelmet')`.
 - **Wer ist die Spielfigur?** `chosenFigure()` gibt immer eine der sechs alten Kennungen zurück. Wer sie wirklich ist, sagt
   `playerSpec(id, anlass)` in `in-game.js`.
+
+## Bewegungen: was man wissen muss
+
+- **Die Verschiebung eines Knochens in `rig.pose` ist nicht sein Gelenk.** Ein Punkt `p` der Ruhehaltung liegt bei `R*(s*p)+t`, das Gelenk also bei `R*(s*rig.bind[b])+t`. Was unter einen Fuss gehört (Ski, Schneeschuh), so setzen.
+- **Ski und Schuh zusammen:** Die Ski kommen dorthin, wo der Schuh nach dem Anpassen an den Schnee wirklich ist (`layFoot` in `js/ski-theft.js`). Beim Verschieben der Beine entlang des geneigten Körpers wandert der Fuss auch seitlich.
+- **Hände, die etwas halten:** `holding(poser)` für Fäuste, `onPoles()` für Stöcke, `onBar()` für eine Stange in beiden Händen; für Missionsleute `figur.rig.extra`. Die Posen `carry` und `stoop` schliessen die Hände von selbst, sobald `strike()` ein `hold` bekommt; nach `reach()` setzt man `figur.grips = true`.
+- **Zeit:** eine Uhr, die `NaN` wird, macht die ganze Figur unsichtbar.
+
+## Kleider, die nicht anliegen
+
+`hangFree` und `softCrotch` in `tools/character/pieces.mjs` lassen den Saum einer Jacke frei fallen. Danach `node tools/build-character.mjs geometry`. Eine Hose über einer anderen: `over` in `BOTTOMS` (Rock, Hockeyhose, Schwingerhose).
 
 ## Mimik
 

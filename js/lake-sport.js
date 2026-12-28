@@ -12,6 +12,7 @@ import { KEYS, readJson, writeJson } from './storage-keys.js';
 import { painted } from './missions-props.js';
 import { canvasTexture } from './building-kit.js';
 import { Poser } from './mission-people.js';
+import { FISTS, onBar } from './character/hands.js';
 import { FX_SHARE, MissionAudio, SlideSound } from './missions-fx.js';
 import { particles } from './missions-kit.js';
 import { styleOnce } from './missions-blaulicht.js';
@@ -351,6 +352,7 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     r.lee = r.lee === undefined ? lee : r.lee + (lee - r.lee) * Math.min(1, dt * 5); // (across under the sail, not at once)
     r.out += (clamp(s.crew * 0.75 + s.hike * 0.35, 0, 1) - r.out) * Math.min(1, dt * 5);
     Object.assign(rig, { x: s.x, z: s.z, speed: 0, gait: 0, run: 0, placed: true });
+    rig.extra = s.over ? null : FISTS;
     if (s.over) {
       // in the water beside the hull, hands on it; pulling, she comes up and so does the sailor
       const side = -Math.sign(s.heel || 1), up = clamp((s.right - 0.55) / 0.45, 0, 1), yaw = s.heading - side * Math.PI / 2;
@@ -369,6 +371,7 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
       const x = clamp(_p.x - _f.x * 0.42, -0.16, 0.16), z = clamp(_p.z - _f.z * 0.42, -0.95, -0.12);
       craft.local(x, 0.03, z, _p); _q.copy(craft.hull.quaternion).multiply(_y.setFromAxisAngle(UP, turn));
       if (lee > 0) { hold[0] = _b; hold[1] = _a; } else { hold[0] = _a; hold[1] = _b; }
+      rig.extra = onBar(r.fists ??= {}, hold[0], hold[1]);
       r.poser.strike(surferPose(r.out, clamp(0.4 - s.v * 0.05, 0, 0.35)), _p.x, _p.y, _p.z, _q, { hold }); rig.yaw = yaw; return;
     }
     const turn = r.lee * Math.PI / 2;

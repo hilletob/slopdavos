@@ -465,7 +465,7 @@ const regaLawine = {
     // the probe where it goes in: up and down once a stroke
     const st = w.stroke, probing = id === 'search' && st && (st.t += dt) < 0.5 && g.near === null;
     w.probe.visible = !!probing;
-    if (probing) { const y = snowTop(null, st.x, st.z); w.probe.position.set(st.x, y - 1.15 * Math.max(0, 1 - st.t * 3.4), st.z); w.me.reach(0, _a.set(st.x, w.probe.position.y + 1.75, st.z), _b.set(1, -0.4, 0), 1); w.me.reach(1, _a.set(st.x, w.probe.position.y + 1.45, st.z), _b.set(-1, -0.4, 0), 1); }
+    if (probing) { const y = snowTop(null, st.x, st.z); w.probe.position.set(st.x, y - 1.15 * Math.max(0, 1 - st.t * 3.4), st.z); w.me.grips = true; w.me.reach(0, _a.set(st.x, w.probe.position.y + 1.75, st.z), _b.set(1, -0.4, 0), 1); w.me.reach(1, _a.set(st.x, w.probe.position.y + 1.45, st.z), _b.set(-1, -0.4, 0), 1); }
     // the cable from the winch's drum over the right door, the hook, who hangs on it
     const q = g.winch, over = id === 'winch' && !!q && !!w.pick;
     w.cable.visible = w.hook.visible = w.ring.visible = over;

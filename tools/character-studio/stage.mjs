@@ -6,16 +6,22 @@ import * as THREE from 'three/webgpu';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { QUALITY } from '../../js/quality.js';
 import { PersonRig, poseBuffer } from '../../js/pedestrians.js';
-import { POSES, Poser, Cast, between } from '../../js/mission-people.js';
+import { BOARD_TOES, Poser, Cast, STANCE, between } from '../../js/mission-people.js';
 import { loadPersonClips } from '../../js/person-clips.js';
 import { SKIER_TECH, skierCadence } from '../../js/cross-country.js';
+import { STANDS } from '../../js/character/footwear.js';
+import { NordicBody } from '../../js/character/nordic.js';
+import { MIDDLE, boarderAloft, ducked, flying, skierAloft, tucking } from '../../js/character/freeride.js';
 import { boarderPose } from '../../js/winter-sports.js';
+import { poseHockeyPlayer } from '../../js/character/hockey.js';
 import { PairMotion } from '../../js/schwinger-figures.js';
 import { CharacterCrowd } from '../../js/character/crowd.js';
 import { CharacterFigure } from '../../js/character/figure.js';
 import { loadPeople } from '../../js/character/library.js';
 import { GEAR } from '../../js/character/gear.js';
-import { Life, carving, cheering, dancing, gliding, golfing, headTo, hiking, keyed, poling, sitting, skateboarding, skating, sledging, snowSkating, diagonalStride, softReach, stickhandling, swimming, trunk, wakeboarding, waving } from '../../js/character/moves.js';
+import { poseSkater } from '../../js/missions-ice.js';
+import { layStick } from '../../js/character/hockey-stick.js';
+import { Life, carving, cheering, dancing, gliding, golfing, headTo, hiking, keyed, sitting, skateboarding, skating, sledging, softReach, stickhandling, swimming, trunk, wakeboarding, waving } from '../../js/character/moves.js';
 import { B } from '../../js/character/skeleton.js';
 
 const Q = new URLSearchParams(location.search);
@@ -25,7 +31,7 @@ if (FLAGS.webgl) QUALITY.backend = 'WebGL2';
 const IDQ = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _at = new THREE.Vector3(), _m = new THREE.Matrix4();
 const yawQ = (a) => new THREE.Quaternion().setFromAxisAngle(Y, a);
-const flat = () => 0, { sin, cos, PI, max, min } = Math;
+const flat = () => 0, { sin, cos, PI, max, min, abs } = Math;
 const norm = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); };
 /** A stick from the hand `i`, running along `dir` (world) */
 function stick(prop, a, i, dir) { const g = a.figure.full.grip(i, a.figure.scale); prop.visible = true; prop.position.set(...g.p); prop.quaternion.setFromUnitVectors(DOWN, _v.set(...norm(dir))); return g; }
@@ -43,6 +49,18 @@ const turning = (speed, extra = {}) => ({ speed, play(a, t, dt) {
   const want = speed * on * max(0, min(1, (cos(e) + 0.3) / 1.3)), v = a.pace ?? 0; a.pace = v + max(-12 * dt, min((5.5 * dt * speed) / 8.2 * 1.6, want - v)); a.x = (a.x ?? 0) + sin(a.way) * a.pace * dt; a.z += cos(a.way) * a.pace * dt;
   a.clips('idle'); a.poser.rig.update(dt, a.x, a.z, a.way, flat); return extra; } });
 
+// A jump every two seconds, as js/controllers.js updatePerson makes one (off at 5.2 m/s, 14.5 m/s² down), standing or on the run
+const jumping = (speed, extra = {}) => ({ speed, play(a, t, dt) { const u = t % 2, air = max(0, 5.2 * u - 7.25 * u * u); a.z += speed * dt; if (!speed) a.clips('idle'); a.poser.rig.update(dt, 0, a.z, 0, flat, null, air > 0.02 ? air : 0); return extra; } });
+
+// One jump after the other over a kicker, 1.5 s in the air: a turn to the left, one to the right, a somersault forwards, one backwards
+const TRICKS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function leaping(a, t, dt) {
+  const T = 2.8, AIR = 1.5, u = t % T, [spin, flip] = TRICKS[Math.floor(t / T) % 4], x = (u - 0.8) / AIR, up = x > 0 && x < 1, e = max(0, min(1, (x - 0.06) / 0.74)), turned = 2 * PI * e * e * (3 - 2 * e), rate = (2 * PI * 6 * e * (1 - e)) / (0.74 * AIR), y = up ? 7.4 * x * (1 - x) : 0;
+  const sky = flying(a.sky ??= {}, { airborne: up, air: { spinRate: spin * rate, flipRate: flip * rate }, vy: (7.4 * (1 - 2 * x)) / AIR }, y, dt), q = yawQ(up ? spin * turned : 0).multiply(new THREE.Quaternion().setFromAxisAngle(_v.set(1, 0, 0), up ? flip * turned : 0));
+  const p = _v.set(0, -MIDDLE, 0).applyQuaternion(q).add(_at.set(0, y + MIDDLE, 0)).toArray(); // (round the middle of the body)
+  return { q, p, sky, low: up ? 0 : max(0, min(1, u / 0.5) * min(1, (0.85 - u) / 0.12)) * (u < 0.85 ? 0.8 : 0) };
+}
+
 /** The sports and moments: { label, group, outfit, gear, speed (the ground's), play(actor, t, dt) → extra, after(actor, t, props, extra) } */
 export const SPORTS = {
   idle: { label: 'Stehen', group: 'Alltag', play(a, t, dt) { a.clips('idle'); a.poser.rig.update(dt, 0, a.z, 0, flat); return null; } },
@@ -52,6 +70,8 @@ export const SPORTS = {
   run: { label: 'Rennen', group: 'Alltag', outfit: 'sommer', ...gait(3.7, { curl: [0.68, 0.68], thumb: [0.6, 0.6] }) },
   turns: { label: 'Gehen, Richtungswechsel', group: 'Alltag', ...turning(1.9) },
   runTurns: { label: 'Rennen, Richtungswechsel', group: 'Alltag', outfit: 'sommer', ...turning(5.5, { curl: [0.55, 0.55], thumb: [0.5, 0.5] }) },
+  jump: { label: 'Springen', group: 'Alltag', ...jumping(0) },
+  leap: { label: 'Springen aus dem Lauf', group: 'Alltag', outfit: 'sommer', ...jumping(4.6) },
   sit: { label: 'Sitzen', group: 'Alltag', gear: ['chair'], play(a, t) { a.strike(sitting(t)); return { curl: [0.3, 0.3] }; }, after(a, t, p) { p.chair[0].visible = true; } },
   wave: { label: 'Winken', group: 'Alltag', mood: 'happy', play(a, t) { const u = t % 5, p = waving(u, max(0, min(1, u * 1.8, (4.6 - u) * 1.8))); a.strike(p); return { curl: [0.25, 0.04], thumb: [0.2, 0] }; } },
   cheer: { label: 'Jubeln', group: 'Alltag', mood: 'laugh', play(a, t) { a.strike(cheering(t)); return { curl: [0.9, 0.9], thumb: [0.8, 0.8] }; } },
@@ -100,17 +120,36 @@ export const SPORTS = {
     const n = sin(t * 2.15), lean = 0.8 * n * (1.2 - 0.2 * n * n), c = cos(t * 2.15 + 0.25), plant = Math.abs(c) ** 8 * Math.sign(c), turn = -0.5 * cos(t * 2.15), q = yawQ(turn), tip = new THREE.Quaternion().setFromAxisAngle(_v.set(0, 0, 1), -Math.atan(lean)); a.turn = turn; a.lean = lean;
     a.strike(carving(lean, plant, t, turn), 0, turn, q.clone().multiply(tip)); const d = (s) => { const v = _v.set(s * 0.2, -0.75, -0.72 + 0.6 * max(0, s * plant)).applyQuaternion(q); return [v.x, v.y, v.z]; }; a.dirs = [d(1), d(-1)];
     return { hand: a.dirs.map((x) => ({ along: x })), curl: [0.9, 0.9], thumb: [0.8, 0.8] };
-  }, after(a, t, p) { for (let i = 0; i < 2; i++) { under(p.skis[i], a, i ? B.footR : B.footL, -0.045, 0.0); stick(p.skiPoles[i], a, i, a.dirs[i]); } } },
-  tuck: { label: 'Ski Schuss', group: 'Winter', outfit: 'ski', gear: ['skis', 'skiPoles'], speed: 22, mood: 'focus', play(a, t) { const j = 0.012 * sin(t * 17); const p = between(POSES.tuck, POSES.ski, 0.12 + 0.05 * sin(t)); a.strike({ ...p, hip: [p.hip[0], p.hip[1] + j, p.hip[2]] }); a.dirs = [[0.1, 0.12, -1], [-0.1, 0.12, -1]]; return { hand: a.dirs.map((x) => ({ along: x })), curl: [0.95, 0.95], thumb: [0.8, 0.8] }; }, after(a, t, p) { SPORTS.ski.after(a, t, p); } },
-  snowboard: { label: 'Snowboard', group: 'Winter', outfit: 'snowboard', gear: ['snowboard'], speed: 9, play(a, t) { const lean = 0.6 * sin(t * 1.8), turn = 0.4 * cos(t * 1.8), q = yawQ(turn), tip = new THREE.Quaternion().setFromAxisAngle(_v.set(0, 0, 1), Math.atan(lean)); a.boardQ = q.clone().multiply(tip); a.strike(boarderPose({ phase: t * 1.8 }, lean, 1), 0.135 * Math.abs(sin(Math.atan(lean))), 0, a.boardQ.clone().multiply(yawQ(-PI / 2))); return { curl: [0.3, 0.3] }; }, after(a, t, p) { const b = p.snowboard[0], f = a.figure.full, s = a.figure.scale, l = f.at(B.footL, [f.j[B.footL][0], -0.044, f.j[B.footL][2] + 0.03], s), r = f.at(B.footR, [f.j[B.footR][0], -0.044, f.j[B.footR][2] + 0.03], s); b.visible = true; b.position.set((l[0] + r[0]) / 2, (l[1] + r[1]) / 2, (l[2] + r[2]) / 2); b.quaternion.copy(a.boardQ); } },
+  }, after(a, t, p) { for (let i = 0; i < 2; i++) { under(p.skis[i], a, i ? B.footR : B.footL, 0.08 - STANDS.ski, 0.0); stick(p.skiPoles[i], a, i, a.dirs[i]); } } },
+  tuck: { label: 'Ski Hocke mit Kurven', group: 'Winter', outfit: 'ski', gear: ['skis', 'skiPoles'], speed: 18, mood: 'focus', play(a, t) {
+    const n = sin(t * 1.7), lean = 0.75 * n * (1.2 - 0.2 * n * n), turn = -0.35 * cos(t * 1.7), q = yawQ(turn), p = { ...tucking(lean, t), feet: carving(lean, 0, t, turn).feet }; a.lean = lean; a.strike(p, 0, turn, q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(_v.set(0, 0, 1), -Math.atan(lean))));
+    a.dirs = p.poles.map((d) => { const v = _v.set(...d).applyQuaternion(q); return [v.x, v.y, v.z]; }); return { hand: a.dirs.map((x) => ({ along: x })), curl: [0.95, 0.95], thumb: [0.8, 0.8] }; }, after(a, t, p) { SPORTS.ski.after(a, t, p); } },
+  skiAir: { label: 'Ski Sprünge', group: 'Winter', outfit: 'ski', gear: ['skis', 'skiPoles'], speed: 12, mood: 'focus', play(a, t, dt) {
+    const { q, p: [x, y, z], sky, low } = leaping(a, t, dt), p = skierAloft(between(carving(0, 0, t, 0), tucking(0, t), low), sky); a.poser.rig.yaw = 0; a.poser.strike(p, x, y, z, q); a.ease(p, x, y, z, q);
+    a.dirs = p.poles.map((d) => { const v = _v.set(...d).applyQuaternion(q); return [v.x, v.y, v.z]; }); return { hand: a.dirs.map((x) => ({ along: x })), curl: [0.95, 0.95], thumb: [0.8, 0.8] }; }, after(a, t, p) { SPORTS.ski.after(a, t, p); } },
+  boardAir: { label: 'Snowboard Sprünge', group: 'Winter', outfit: 'snowboard', gear: ['snowboard'], speed: 10, mood: 'focus', play(a, t, dt) {
+    const { q, p: [x, y, z], sky, low } = leaping(a, t, dt), p = boarderAloft(ducked(boarderPose({ phase: t }, 0, 1), low), sky); a.boardQ = q; const b = q.clone().multiply(yawQ(-PI / 2)); a.poser.rig.yaw = 0; a.poser.strike(p, x, y, z, b); a.ease(p, x, y, z, b); return { curl: [0.3, 0.3] }; }, after(a, t, p) { SPORTS.snowboard.after(a, t, p); } },
+  snowboard: { label: 'Snowboard', group: 'Winter', outfit: 'snowboard', gear: ['snowboard'], speed: 9, play(a, t) { const lean = 0.6 * sin(t * 1.8), turn = 0.4 * cos(t * 1.8), q = yawQ(turn), tip = new THREE.Quaternion().setFromAxisAngle(_v.set(0, 0, 1), Math.atan(lean)); a.boardQ = q.clone().multiply(tip); a.strike(boarderPose({ phase: t * 1.8 }, lean, 1), 0.135 * Math.abs(sin(Math.atan(lean))), 0, a.boardQ.clone().multiply(yawQ(-PI / 2))); return { curl: [0.3, 0.3] }; }, after(a, t, p) { const b = p.snowboard[0], f = a.figure.full, s = a.figure.scale, l = f.at(B.footL, [f.j[B.footL][0], 0.08 - STANDS.board, f.j[B.footL][2] - BOARD_TOES], s); b.visible = true; b.quaternion.copy(a.boardQ); b.position.set(...l).add(_v.set(0, 0, -STANCE * s).applyQuaternion(a.boardQ)); } },
   classic: { label: 'Langlauf klassisch', group: 'Winter', outfit: 'langlauf', gear: ['xcSkis', 'xcPoles'], speed: 3.6, play(a, t, dt) { return a.nordic(SKIER_TECH.DIAGONAL, 3.6, 0.03, 'classic', dt); }, after(a, t, p) { a.nordicGear(p); } },
   skating: { label: 'Langlauf Skating', group: 'Winter', outfit: 'langlauf', gear: ['xcSkis', 'xcPoles'], speed: 5.2, play(a, t, dt) { return a.nordic(SKIER_TECH.V2, 5.2, 0.01, 'skate', dt); }, after(a, t, p) { a.nordicGear(p); } },
+  offset: { label: 'Langlauf Skating bergauf', group: 'Winter', outfit: 'langlauf', gear: ['xcSkis', 'xcPoles'], speed: 3.4, play(a, t, dt) { return a.nordic(SKIER_TECH.V2_ALT, 3.4, 0.06, 'skate', dt); }, after(a, t, p) { a.nordicGear(p); } },
+  doublePole: { label: 'Langlauf Doppelstock', group: 'Winter', outfit: 'langlauf', gear: ['xcSkis', 'xcPoles'], speed: 5.2, play(a, t, dt) { return a.nordic(SKIER_TECH.DOUBLE_POLE, 5.2, 0, 'classic', dt); }, after(a, t, p) { a.nordicGear(p); } },
+  herringbone: { label: 'Langlauf Grätenschritt', group: 'Winter', outfit: 'langlauf', gear: ['xcSkis', 'xcPoles'], speed: 1.3, play(a, t, dt) { return a.nordic(SKIER_TECH.HERRINGBONE, 1.3, 0.2, 'classic', dt); }, after(a, t, p) { a.nordicGear(p); } },
+  xcTuck: { label: 'Langlauf Abfahrt', group: 'Winter', outfit: 'langlauf', gear: ['xcSkis', 'xcPoles'], speed: 8, play(a, t, dt) { return a.nordic(SKIER_TECH.TUCK, 8, -0.1, 'classic', dt); }, after(a, t, p) { a.nordicGear(p); } },
+  xcWait: { label: 'Langlauf Warten', group: 'Winter', outfit: 'langlauf', gear: ['xcSkis', 'xcPoles'], speed: 0.01, play(a, t, dt) { return a.nordic(SKIER_TECH.STAND, 0.01, 0, 'classic', dt); }, after(a, t, p) { a.nordicGear(p); } },
+  speed: { label: 'Eisschnelllauf', group: 'Winter', outfit: 'langlauf', hat: 'none', gear: ['blades'], speed: 9, play(a, t) { poseSkater(a.poser.rig, 0, 0, 0, 0, { crouch: 0.9, phase: t * 3, push: 1, lean: 0, arms: 'swing' }); return { curl: [0.3, 0.3] }; }, after(a, t, p) { SPORTS.ice.after(a, t, p); } },
   ice: { label: 'Eislauf', group: 'Winter', outfit: 'pullover', hat: 'headband', gear: ['blades'], speed: 4.4, play(a, t) { a.strike(skating(t)); return { curl: [0.3, 0.3] }; }, after(a, t, p) { for (let i = 0; i < 2; i++) under(p.blades[i], a, i ? B.footR : B.footL); } },
   hockey: { label: 'Eishockey', group: 'Winter', outfit: 'hockey', gear: ['blades', 'hockeyStick', 'puck'], speed: 5, mood: 'focus', play(a, t) {
     const p = a.now = stickhandling(t), d = p.dir.map((x) => -x); a.fix ??= [0, 0, 0]; p.hands[0] = p.hands[0].map((x, k) => x + a.fix[k]); a.strike(p); return { hand: [{ along: d, bend: 0.55 }, { along: d, bend: 0.55 }], curl: [0.92, 0.92], thumb: [0.7, 0.7] }; // (both thumbs towards the blade)
-  }, after(a, t, p) { SPORTS.ice.after(a, t, p); const g = a.figure.full.grip(1, a.figure.scale).p, h = p.hockeyStick[0], n = a.now, d = [n.blade[0] - g[0], n.blade[1] - g[1], n.blade[2] - 0.12 - g[2]], push = Math.sign(cos(t * 4.6)); h.visible = true; h.position.set(...g); h.quaternion.setFromUnitVectors(DOWN, _v.set(...norm(d))); h.scale.setScalar(Math.hypot(...d) / 1.05);
+  }, after(a, t, p) { SPORTS.ice.after(a, t, p); const g = a.figure.full.grip(1, a.figure.scale).p, h = p.hockeyStick[0], n = a.now, d = [n.blade[0] - g[0], n.blade[1] - g[1], n.blade[2] - 0.12 - g[2]], push = Math.sign(cos(t * 4.6)); h.visible = true; h.matrixAutoUpdate = false; layStick(h.matrix, _at.set(g[0] + d[0], g[1] + d[1], g[2] + d[2]), _v.set(...g), 0, 1, 0);
     const l = a.figure.full.grip(0, a.figure.scale).p, u = norm(d); a.fix = a.fix.map((x, k) => max(-0.16, min(0.16, x + (g[k] + u[k] * 0.3 - l[k]) * 0.35))); // (the lower hand onto the stick where it is)
     a.puck = (a.puck ?? 0) + (push * 0.05 - (a.puck ?? 0)) * 0.25; p.puck[0].visible = true; p.puck[0].position.set(n.blade[0] + a.puck, 0.013, n.blade[2] + 0.02); } },
+  hockeyPlay: { label: 'Eishockey im Spiel', group: 'Winter', outfit: 'hockey', gear: ['blades', 'hockeyStick', 'puck'], speed: 5, mood: 'focus', play(a, t, dt) {
+    // (what the match asks for, one after the other: skating, a turn, the puck led, the wind-up and the shot, a poke, the stop, a check, the cheer)
+    const u = t % 17, k = (x, y, e = 0.25) => max(0, min(1, (u - x) / e)) * max(0, min(1, (y - u) / e)), led = u > 5 && u < 8.6, f = a.poser; f.blade ??= new THREE.Vector3(1e6, 0, 0);
+    a.beat = (a.beat || 0) + dt * (3 + 3 * k(0, 5) + 1.5 * k(5, 8)); const side = 0.48 * sin(t * 4.2), puck = led && u < 7.7 ? _at.set(-side, 0.03, 1.0 - 0.3 * abs(side)).clone() : null; a.puckAt = puck;
+    a.now = poseHockeyPlayer(f, 0, 0, 0, 0, { phase: a.beat * 1.2, push: 1 * k(0, 8, 0.6), speed: k(0, 8, 0.8), lean: 0.42 * k(2, 4.6, 0.5), wind: k(7.7, 8.55, 0.7) > 0 && u < 8.5 ? min(1, (u - 7.7) / 0.6) : 0, swing: u > 8.5 && u < 8.9 ? 1 - (u - 8.5) * 2.6 : u >= 8.9 && u < 9 ? max(0, 1 - (u - 8.5) * 2.6) : 0, power: 1, poke: u > 9.8 && u < 10.4 ? sin(((u - 9.8) / 0.6) * PI) : 0, turn: -1.15 * k(11, 12.2), fall: k(12.8, 14.2, 0.45), party: u > 14.8 && u < 16.8 ? (u - 14.8) * 6 : null, t }, puck, dt);
+    return f.rig.extra; }, after(a, t, p) { SPORTS.ice.after(a, t, p); const h = p.hockeyStick[0], n = a.now; h.visible = true; h.matrixAutoUpdate = false; layStick(h.matrix, n.blade, n.top, 0, 1, 0); p.puck[0].visible = !!a.puckAt; if (a.puckAt) p.puck[0].position.set(a.puckAt.x, 0.013, a.puckAt.z); } },
   sled: { label: 'Schlitteln', group: 'Winter', outfit: 'winter', gear: ['sled'], speed: 7, mood: 'laugh', play(a, t) { a.now = sledging(t); a.strike(a.now); return { curl: [0.85, 0.85], thumb: [0.6, 0.6] }; }, after(a, t, p) { const s = p.sled[0]; s.visible = true; s.position.y = 0.006 * sin(t * 23); s.rotation.set(0, a.now.turn * 0.08, -a.now.turn * 0.05); } }
 };
 
@@ -139,21 +178,11 @@ export class Actor {
   /** Where the skis or the board point (rad off +z) */
   course() { return this.move === 'ski' ? this.turn || 0 : this.move === 'snowboard' ? 0.4 * cos(this.t * 1.8) : this.way ?? 0; }
   nordic(tech, v, grade, style, dt) {
-    const r = this.poser.rig; this.phase = ((this.phase || 0) + skierCadence(tech, v, grade) * dt) % 1; r.yaw = 0; r.speed = 0;
-    const p = style === 'classic' ? diagonalStride(this.phase) : snowSkating(this.phase); this.strike(p);
-    r.hands ??= [new THREE.Vector3(), new THREE.Vector3()]; r.skis ??= [new THREE.Matrix4(), new THREE.Matrix4()]; p.skis.forEach((k, i) => r.skis[i].compose(_v.set(...k.p).multiplyScalar(r.s), _q.set(...k.q), _w.set(1, 1, 1)));
-    for (let i = 0; i < 2; i++) { const b = i ? 5 : 3, o = b * 8, [out, up, on] = p.reach?.[i] || poling(this.phase * 2); r.hands[i].copy(r.bind[b]).multiplyScalar(r.s).applyQuaternion(_q.set(...r.pose.subarray(o, o + 4))).add(_v.set(...r.pose.subarray(o + 4, o + 7))).add(_v.set((i ? -out : out) * r.s, up * r.s, on * r.s)); }
-    for (let i = 0; i < 2; i++) softReach(this.poser, i, r.hands[i], null, 0.4);
-    // the poles: in the snow while the hand comes back, the tip left behind with it; then swinging forward after the hand
-    const L = this.poleL = (style === 'classic' ? 1.45 : 1.58) * r.s; this.tips ??= [null, null]; this.lastZ ??= [0, 0];
-    for (let i = 0; i < 2; i++) {
-      const h = r.hands[i], s = i ? -1 : 1, back = h.z < this.lastZ[i] - 1e-5; this.lastZ[i] = h.z;
-      if (back && this.tips[i] === null && h.z > 0.2) this.tips[i] = [h.x + s * 0.08, -0.02, h.z - Math.sqrt(max(0, L * L - h.y * h.y)) * 0.92];
-      let tip = this.tips[i]; if (tip) { tip[2] -= v * dt; if (!back || Math.hypot(tip[0] - h.x, tip[1] - h.y, tip[2] - h.z) > L * 1.05) tip = this.tips[i] = back ? false : null; } else if (!back) this.tips[i] = tip = null;
-      const beta = max(Math.acos(min(1, h.y / L)) + 0.03, 0.85 - 0.45 * max(-0.6, min(1, (h.z - 0.13) / 0.5))), to = norm(tip ? [tip[0] - h.x, tip[1] - h.y, tip[2] - h.z] : [s * 0.1, -cos(beta), -sin(beta)]), d = this.dirs[i], q = 1 - Math.exp(-dt * (tip ? 30 : 10));
-      this.dirs[i] = norm(d.map((x, n) => x + (to[n] - x) * q));
-    }
-    return { hand: this.dirs.map((d) => ({ along: d })), curl: this.dirs.map((d, i) => 0.3 + 0.58 * min(1, max(0, (r.hands[i].z + 0.3) / 0.3))), thumb: [0.6, 0.6] };
+    const r = this.poser.rig, slip = (this.slip ?? 0) + v * dt; this.slip = slip; this.phase = ((this.phase || 0) + skierCadence(tech, v, grade) * dt) % 1; r.yaw = 0; r.speed = 0;
+    // (the ground runs under them: the poles' tips with it)
+    const body = this.snow ??= new NordicBody(r); for (const p of body.poles) p.tip.z -= v * dt;
+    body.pose({ tech, u: this.phase, v, grade, style, x: 0, z: 0, ground: flat, dt }); this.dirs = body.poles.map((p) => [p.dir.x, p.dir.y, p.dir.z]);
+    return body.extra;
   }
   nordicGear(p) { const r = this.poser.rig; for (let i = 0; i < 2; i++) { const s = p.xcSkis[i]; s.visible = true; r.skis[i].decompose(s.position, s.quaternion, _v); stick(p.xcPoles[i], this, i, this.dirs[i]); } }
   update(dt) {

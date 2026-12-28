@@ -29,9 +29,10 @@ export function rememberOwn(o) {
 
 const mixed = (hex, to, k) => [16, 8, 0].reduce((s, b) => s | (Math.round(((hex >> b) & 255) * (1 - k) + ((to >> b) & 255) * k) << b), 0);
 /** What a player wears for `occasion`: their own choice, else sports clothes in the colours of their everyday ones; board: on a snowboard, trail: on a mountain bike */
-export function outfitFor(p, occasion, { board = false, trail = false } = {}) {
+export function outfitFor(p, occasion, { board = false, trail = false, gloves = false } = {}) {
   const w = p.outfit, own = p.sport?.[occasion], main = w.topColours[0], second = mixed(main, 0x0c0e12, 0.62);
   if (!SPORTS.includes(occasion)) return w;
+  if (occasion === 'bike' && gloves) { const o = outfitFor(p, occasion); return { ...o, gloves: o.gloves ?? 0x1d2023 }; }
   if (occasion === 'bike') return own || (w.hat === 'cap' ? w : { ...w, hat: trail ? 'mtbHelmet' : 'bikeHelmet', hatColours: OUTFITS[trail ? 'mountainbike' : 'velo'].hatColours });
   if (occasion === 'nordic') return own || { ...OUTFITS.langlauf, topColours: [main, mixed(main, 0xffffff, 0.62), 0xffffff], hatColours: [mixed(main, 0xffffff, 0.62), 0xffffff] };
   const ski = own || { ...OUTFITS.ski, topColours: [main, second, 0xffffff], hatColours: [0xf2f3f1, 0xf07a1a] };

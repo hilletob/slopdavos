@@ -129,13 +129,14 @@ function hang(Q, at, count) {
  * zone]] colour zones, collar: { rise, out, zone }, hood: { zone }, hemIn: m the hems turn in, tile: how its grey tile is drawn }
  * → { mix, at, tri, build(shape) → positions } with the turned-in hems, the collar and the hood as triangles of their own
  */
+const NAPE = 1.528;
 export function garment(o) {
   const down = o.skirt || 0;
   const m = clothMesh();
   // what it covers
   if (o.sleeve === null) cut(m, (v) => 0.5 - v.w[1] + (o.armhole || 0)); else cut(m, (v) => (v.part === 1 ? o.sleeve - v.d : 1));
   if (o.leg === null) cut(m, (v) => (v.w[1] > 0.4 ? 1 : v.p[1] - (typeof o.hem === 'function' ? o.hem(v) : o.hem))); else cut(m, (v) => (v.w[1] > 0.4 ? 1 : v.p[1] - o.leg));
-  cut(m, (v) => (v.w[1] > 0.6 ? 1 : o.neck < 1.3 ? o.neck - v.p[1] : Math.max(1.44 - v.p[1], Math.hypot(v.p[0], v.p[2] + 0.012) - o.neck + 1.4)));
+  cut(m, (v) => (v.w[1] > 0.6 ? 1 : o.neck < 1.3 ? o.neck - v.p[1] : Math.max(1.44 - v.p[1], Math.hypot(v.p[0], v.p[2] + 0.012) - o.neck + 1.4, NAPE - (o.neck - 1.479) * 2.5 - v.p[1] - 0.15 * ramp(v.p[2] + 0.012, -0.05, -0.005)))); // (round the neck, and up to the nape behind: the neck leans forward, a radius alone would dip there)
   cut(m, (v) => v.w[1] - 0.5, { keep: false }); cut(m, legField, { keep: false }); // (edges where sleeves and trouser legs are sewn on)
   largest(m); compact(m);
   for (const [field, zone] of o.bands || []) cut(m, field, { keep: false, zone: (z) => (typeof zone === 'function' ? zone(z) : zone) });
@@ -158,8 +159,8 @@ export function garment(o) {
       let last = loop; front.forEach((f, i) => { last = addRow(loop, last, { hood: [f, back[i]] }, i > 4 ? 1 : 0); });
     } else if (isNeck && o.collar) {
       const { rise = 0.05, out = 0.004, lean = 0.012, zone } = o.collar;
-      const a = addRow(loop, loop, { up: rise * 0.5, out: out + 0.002 }, zone), b = addRow(loop, a, { up: rise, out: out - lean }, zone), d = addRow(loop, b, { up: rise + 0.002, out: out - lean - 0.007 }, zone);
-      addRow(loop, d, { up: rise * 0.2, out: out - 0.012 }, zone);
+      const a = addRow(loop, loop, { up: 0.5, rise, out: out + 0.002 }, zone), b = addRow(loop, a, { up: 1, rise, out: out - lean }, zone), d = addRow(loop, b, { up: 1.02, rise, out: out - lean - 0.007 }, zone);
+      addRow(loop, d, { up: 0.2, rise, out: out - 0.012 }, zone);
     } else {
       const t = o.hemIn ?? 0.008, d = c[1] < 1 && Math.abs(c[0]) < 0.05 ? down : 0, s = d ? addRow(loop, loop, { in: -0.004, back: 0, down: d }) : loop, a = addRow(loop, s, { in: t, back: -0.001, down: d });
       addRow(loop, a, { in: t * 1.4, back: 0.02, down: d });
@@ -188,6 +189,7 @@ export function garment(o) {
     const R = new Float64Array(m.mix.length * 3); R.set(Q);
     for (const { loop, ids, how } of rows) {
       const c = [0, 1, 2].map((k) => loop.reduce((s, v) => s + Q[v * 3 + k], 0) / loop.length);
+      const ahead = loop.filter((v) => { const x = Q[v * 3] - c[0], z = Q[v * 3 + 2] - c[2]; return z > 0.85 * Math.hypot(x, z); }), front = ahead.reduce((s, v) => s + Q[v * 3 + 1], 0) / (ahead.length || 1); // (the edge's height in front)
       // (the way back into the garment: from the edge towards the vertices behind it)
       let ways = loop.map((v) => { const inner = T.near[v].filter((x) => !T.rim.has(x)); return inner.length ? V.unit([0, 1, 2].map((k) => inner.reduce((s, x) => s + Q[x * 3 + k], 0) / inner.length - Q[v * 3 + k])) : [0, 0, 0]; });
       for (let r = 0; r < 8; r++) ways = ways.map((w, i) => { const a = ways[(i + 1) % ways.length], z = ways[(i + ways.length - 1) % ways.length]; return V.unit([0, 1, 2].map((k) => w[k] + a[k] + z[k])); });
@@ -197,7 +199,11 @@ export function garment(o) {
         if (how.hood) {
           const h = V.unit([p[0] - c[0], 0, p[2] - c[2]]), t = ramp(-h[2], -0.35, 0.8), [f, r] = how.hood, out = f[0] + (r[0] - f[0]) * t, up = f[1] + (r[1] - f[1]) * t * (r[1] < f[1] ? 0.35 + 0.65 * ramp(-h[2], 0.3, 1) : 1);
           q = [p[0] + h[0] * out, p[1] + up, p[2] + h[2] * out];
-        } else if (how.up !== undefined) { const h = V.unit([p[0] - c[0], 0, p[2] - c[2]]); q = [p[0] + h[0] * how.out, p[1] + how.up, p[2] + h[2] * how.out + how.up * 0.12]; } else { q = p.map((x, k) => x - n[k] * how.in + b[k] * how.back); q[1] -= how.down || 0; }
+        } else if (how.up !== undefined) { const h = V.unit([p[0] - c[0], 0, p[2] - c[2]]); 
+          // (a high collar's upper edge is one even line, a little higher behind: over the shoulders, where the jacket itself climbs the neck, less of it stands up)
+          const tall = how.rise > 0.036, side = 1 - Math.abs(h[2]), rise = tall ? Math.max(how.rise * 0.42, front + how.rise + 0.05 * ramp(-h[2], -1, 0.35) - p[1]) : how.rise, up = how.up * rise, out = how.out - (tall ? 0.012 * side * Math.min(1, how.up) : 0);
+          q = [p[0] + h[0] * out, p[1] + up, p[2] + h[2] * out + up * 0.12];
+        } else { q = p.map((x, k) => x - n[k] * how.in + b[k] * how.back); q[1] -= how.down || 0; }
         R.set(q, ids[i] * 3);
       });
     }

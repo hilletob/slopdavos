@@ -1,15 +1,16 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { layOnSnow, snowLift } from './snow-surface.js';
-import { boarderPose, createRiderFigure, placeRiderFigure, skierPose } from './winter-sports.js';
-import { POSES, Poser, between } from './mission-people.js';
+import { boarderPose, createRiderFigure, placeRiderFigure, polesOf, skierPose, wayOn } from './winter-sports.js';
+import { MIDDLE, boarderAloft, ducked, flying, skierAloft, tucking } from './character/freeride.js';
+import { Poser, between } from './mission-people.js';
 import { GRAB, buildGear, disposeGear, drawnSnow, setMatrix, setPole } from './ski-theft.js';
 import { chosenFigure } from './player-figure.js';
 import { poseBuffer } from './pedestrians.js';
 import { QUALITY } from './quality.js';
 import { bodies } from './character/baked.js';
 import { CharacterFigure } from './character/figure.js';
-import { FISTS } from './character/hands.js';
+import { onPoles } from './character/hands.js';
 import { playerSpec } from './character/in-game.js';
 import { life, moodOf } from './character/life.js';
 import { parkFrame, parkSnow } from './snow-park-data.js';
@@ -192,12 +193,13 @@ const wrapNear = (a, ref) => a - Math.round((a - ref) / (Math.PI * 2)) * Math.PI
 function ownRider(run, board) {
   const group = new THREE.Group(), gear = buildGear(board ? 'board' : 'ski', null, board ? 0xf0c419 : 0xd7261e);
   const figure = new CharacterFigure(bodies(), playerSpec(chosenFigure(), 'ski', { board }), { level: 0, lean: !!QUALITY.mobile, poseBuffer, seed: 0.3 });
-  const poser = new Poser({ scale: figure.scale, female: figure.female }), stance = { style: 'carve', skill: 1, lean: 0, plant: 0, phase: 0 };
+  const poser = new Poser({ scale: figure.scale, female: figure.female }), stance = { style: 'carve', skill: 1, lean: 0, plant: 0, turn: 0, t: 0, phase: 0 }, ways = [new THREE.Vector3(), new THREE.Vector3()], fists = {};
   group.name = board ? 'Player snowboarder' : 'Player skier';
   group.add(figure.mesh, gear.group);
   run.cleanups.push(() => { figure.dispose(); disposeGear(gear); });
   const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3(), H = new THREE.Vector3(), D = new THREE.Vector3(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), M = new THREE.Matrix4();
-  let last = 0, grabbed = 0, time = 0;
+  let last = 0, grabbed = 0, time = 0, course = null;
+  const sky = {};
   /** How far the snow as it is drawn lies over what is in the frame at (fx, 0, fz) m, a ski or the board of `half` its length */
   const lay = {}, over = (fx, fz, half, y0) => { H.set(fx, 0, fz).applyQuaternion(Q).add(P); const l = Math.hypot(Z.x, Z.z) || 1; return clamp(layOnSnow((a, b) => drawnSnow(a, b, y0), H.x, H.z, Z.x / l, Z.z / l, half, lay).y - H.y, -0.3, 0.6); };
   /** `tuck` 0 … 1, `grab`: held; the rest as placeRiderFigure() */
@@ -209,37 +211,37 @@ function ownRider(run, board) {
     X.set(Math.cos(yaw), 0, -Math.sin(yaw)); Y.crossVectors(Z, X).normalize().addScaledVector(X, Math.tan(lean)).normalize();
     X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y).normalize();
     if (flip) { T.setFromAxisAngle(X, -flip); Y.applyQuaternion(T); Z.applyQuaternion(T); }
-    P.set(x, y, z); Q.setFromRotationMatrix(M.makeBasis(X, Y, Z));
+    P.set(x, y, z); if (flip) { P.y += MIDDLE; P.addScaledVector(Y, -MIDDLE); }
+    Q.setFromRotationMatrix(M.makeBasis(X, Y, Z));
     const onSnow = across !== null && !flip;
-    stance.lean = Math.tan(clamp(lean, -0.8, 0.8)); stance.phase = time * 1.5; stance.plant = plant;
+    stance.lean = Math.tan(clamp(lean, -0.8, 0.8)); stance.phase = time * 1.5; stance.plant = plant; stance.t = time;
+    course = wayOn(course ?? r.heading, r.heading, dt); stance.turn = onSnow ? clamp(r.heading - course, -0.9, 0.9) : 0;
+    flying(sky, { airborne: r.airborne, air: r.air, vy: r.vy, crashed: r.crashT > 0 }, r.airborne ? r.y - run.snow.height(r.x, r.z) : 0, dt);
     const held = (shape, to) => (grabbed > 0.02 ? between(shape, { ...shape, ...to }, grabbed) : shape);
     if (board) {
       if (onSnow) P.y += over(0, 0, 0.6, y);
       T.setFromRotationMatrix(M.makeBasis(Z, Y, D.copy(X).negate()));
-      const shape = boarderPose(stance, -stance.lean, 1);
-      poser.strike(held(tuck > 0.03 ? between(shape, { ...shape, hip: [shape.hip[0], shape.hip[1] - 0.16, shape.hip[2] - 0.05], hipR: [shape.hipR[0] + 0.3, shape.hipR[1], shape.hipR[2]] }, tuck) : shape, GRAB.board), x, P.y, z, T);
+      poser.strike(held(boarderAloft(ducked(boarderPose(stance, -stance.lean, 1), tuck), sky), GRAB.board), P.x, P.y, P.z, T);
       setMatrix(gear.feet[0], P, Q);
     } else {
       let shape = skierPose(stance);
-      if (tuck > 0.03) shape = between(shape, POSES.tuck, tuck);
-      shape = held(shape, GRAB.ski);
+      if (tuck > 0.03) shape = between(shape, tucking(stance.lean, time), tuck);
+      shape = held(skierAloft(shape, sky), GRAB.ski);
       // (each ski where the snow is under it, the boot with it)
       const rise = shape.feet.map((f) => (onSnow ? over(f[0] * k, f[2] * k, 0.7, y) : 0)), up = (rise[0] + rise[1]) / 2;
       P.y += up;
-      for (let i = 0; i < 2; i++) rise[i] = clamp((rise[i] - up) / k, -0.2, 0.2);
+      for (let i = 0; i < 2; i++) rise[i] = clamp((rise[i] - up) / (k * Math.max(0.5, Y.y)), -0.28, 0.28);
       shape = { ...shape, feet: shape.feet.map((f, i) => [f[0], f[1] + rise[i], f[2]]) };
-      poser.strike(shape, x, P.y, z, Q);
+      poser.strike(shape, P.x, P.y, P.z, Q); polesOf(shape, Q, ways);
       for (let i = 0; i < 2; i++) {
-        const side = i ? -1 : 1;
         setMatrix(gear.feet[i], H.set(shape.feet[i][0] * k, rise[i] * k, shape.feet[i][2] * k).applyQuaternion(Q).add(P), Q);
         H.set(...shape.hands[i]).multiplyScalar(k).applyQuaternion(Q).add(P);
-        D.set(side * 0.1, -0.8 + 0.5 * tuck, -0.6 + 0.75 * Math.max(0, side * plant)).normalize().applyQuaternion(Q);
-        setPole(gear.poles[i], H, D, gear.length * k);
+        setPole(gear.poles[i], H, ways[i], gear.length * k);
       }
     }
     // (what is in the face: a fall, the air under them; else what js/character/life.js says)
     if (figure.face) figure.face.feel(...(r.crashT > 0 ? ['pain', 1] : r.airborne && r.air?.time > 0.35 ? ['happy', 1] : moodOf(poser.rig, { me: true, speed: Math.hypot(r.vx, r.vz), light: false })));
-    figure.pose(poser.rig, board ? null : FISTS, dt);
+    figure.pose(poser.rig, board ? null : onPoles(fists, ways), dt);
     life.me = figure.eyes();
   };
   return group;
@@ -261,7 +263,7 @@ function poseFigure(run) {
   const plant = s.board || r.airborne ? 0 : clamp(r.omega * 0.6, -1, 1) * (Math.abs(r.lean) < 0.25 ? 1 : 0);
   // (the snow's rise to the left: both skis stay on it in the turn)
   const lx = Math.cos(yaw) * 0.3, lz = -Math.sin(yaw) * 0.3, across = r.airborne || r.rail || r.crashT > 0 ? null : (s.height(r.x + lx, r.z + lz) - s.height(r.x - lx, r.z - lz)) / 0.6;
-  if (fig.pose) fig.pose({ x: r.x, y: r.y + 0.03, z: r.z, yaw, grade, lean, flip: air?.flip || 0, plant, across, r, grab, tuck: r.airborne ? 0.35 : clamp(Math.max(r.tuck * 0.9, r.spring || 0), 0, 1) });
+  if (fig.pose) fig.pose({ x: r.x, y: r.y + 0.03, z: r.z, yaw, grade, lean, flip: air?.flip || 0, plant, across, r, grab, tuck: r.airborne ? 0 : clamp(Math.max(r.tuck * 0.9, r.spring || 0), 0, 1) });
   else placeRiderFigure(fig, { x: r.x, y: r.y + 0.03, z: r.z, yaw, grade, lean, flip: air?.flip || 0, crouch, plant, across });
   fig.visible = true;
 }

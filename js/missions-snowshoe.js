@@ -273,9 +273,9 @@ const hareTrack = {
     w.low = clamp(w.low + (g.card ? dt / 0.4 : -dt / 0.35), 0, 1);
     const k = ease(w.low), sneak = (w.sneakKey || w.sneakBtn) && Math.abs(p.speed) > 0.1 ? 1 : 0; void sneak;
     if (k > 0) P.strike(POSES.stoop, x, y, z, _q.setFromAxisAngle(UP, p.heading), { k });
-    // (the snowshoes under the feet, however these stand)
+    // (the snowshoes under the soles, however the feet stand; a bone's place in the pose is where the body's origin goes with it, the foot itself is at rig.bind)
     const a = rig.pose;
-    [B.FOOT_L, B.FOOT_R].forEach((b, i) => { const o = b * 8, m = w.shoes[i]; m.quaternion.set(a[o], a[o + 1], a[o + 2], a[o + 3]); m.position.set(0, -0.092, 0.035).applyQuaternion(m.quaternion); m.position.x += a[o + 4]; m.position.y += a[o + 5]; m.position.z += a[o + 6]; });
+    [B.FOOT_L, B.FOOT_R].forEach((b, i) => { const o = b * 8, m = w.shoes[i]; m.quaternion.set(a[o], a[o + 1], a[o + 2], a[o + 3]); m.position.set(rig.bind[b].x, -0.004, rig.bind[b].z + 0.045).multiplyScalar(rig.s).applyQuaternion(m.quaternion); m.position.x += a[o + 4]; m.position.y += a[o + 5]; m.position.z += a[o + 6]; });
   },
   update(run, ctx, dt, cm) {
     const w = run.work, g = run.state.game, p = cm.entities.person, k = cm.keys;

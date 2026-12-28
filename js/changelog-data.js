@@ -7,6 +7,38 @@ export const CHANGELOG = [
     date: '2026-12-28',
     models: [
       {
+        id: 'rettungsschlitten', shots: ['rettungsschlitten-kleider', 'rettungsschlitten-ruecken', 'rettungsschlitten-wand'],
+        title: { de: 'Rettungsschlitten und Kleidung des SOS-Teams', en: 'Rescue sledge and clothes of the SOS team' },
+        text: {
+          de: 'Der Schlitten der Mission «SOS Jakobshorn» ist nach Fotos der Schlitten an der Gipfelstation neu gebaut: genietete rote Schale, Holzleisten, lange Holme mit Seilknoten, Ketten und Gurte. Weitere lehnen jetzt an der Wand der Station. Das Team trägt die rote Jacke mit «SOS» auf dem Rücken, dazu Helm, Funkgerät und weisse Tourenschuhe.',
+          en: 'The sledge of the mission “SOS Jakobshorn” is rebuilt after photographs of those at the summit station: a riveted red shell, wooden strips, long shafts tied with rope, chains and straps. More of them now lean against the station\'s wall. The team wears the red jacket with “SOS” on its back, a helmet, a radio and white touring boots.'
+        }
+      },
+      {
+        id: 'eishockey', shots: ['eishockey-ausholen'],
+        title: { de: 'Eishockey: Bewegungen und Stöcke', en: 'Ice hockey: movements and sticks' },
+        text: {
+          de: 'Beim Eishockey holen die Spieler mit dem ganzen Körper aus und schwingen nach dem Schuss durch. Sie übersetzen in den Kurven, stoppen mit quer gestellten Kufen und führen den Puck auf Vor- und Rückhand. Die Stöcke haben jetzt Griffband, Aufdruck und eine gebogene, getapte Kelle, die Torhüter einen eigenen breiten Stock.',
+          en: 'In ice hockey the players wind up with the whole body and follow through after the shot. They cross over in the turns, stop with the skates across and lead the puck on the forehand and the backhand. The sticks now have a taped grip, a print and a curved, taped blade, the goalkeepers a broad stick of their own.'
+        }
+      },
+      {
+        id: 'ski-salto', shots: ['ski-hocke'],
+        title: { de: 'Sprünge und Kurven auf Ski und Snowboard', en: 'Jumps and turns on skis and snowboard' },
+        text: {
+          de: 'In der Luft zieht sich die Figur zusammen und dreht sich um die Körpermitte statt um die Füsse. Vor der Landung streckt sie die Beine. In der Hocke legt sie sich jetzt in die Kurve.',
+          en: 'In the air the figure pulls itself together and turns about the middle of its body instead of its feet. Before landing it stretches its legs. In the tuck it now leans into the turn.'
+        }
+      },
+      {
+        id: 'jackenkragen', shots: ['jackenkragen-helm'],
+        title: { de: 'Jacken und Skihelme', en: 'Jackets and ski helmets' },
+        text: {
+          de: 'Die Kragen aller Jacken stehen jetzt rundum gleichmässig, im Nacken etwas höher als vorne. Unten fallen die Jacken frei über die Beine, statt wie eine Hose anzuliegen. Die Skihelme haben eine kürzere Schale mit Lüftung, weiche Ohrpolster und einen Kinnriemen. Die Brille lässt sich auch hochgeschoben tragen.',
+          en: 'The collars of all jackets now stand evenly all round, a little higher at the nape than in front. At the bottom the jackets hang freely over the legs instead of clinging to them like trousers. The ski helmets have a shorter shell with vents, soft ear pads and a chin strap. The goggles can also be worn pushed up.'
+        }
+      },
+      {
         id: 'figuren', shots: ['figuren-spielfigur', 'figuren-velo', 'figuren-ski', 'figuren-langlauf'],
         title: { de: 'Eine Figur für alle Menschen im Spiel', en: 'One figure for everybody in the game' },
         text: {

@@ -6,14 +6,14 @@
 //   crowdBody(), crowdMaterial()  the body of a DressedCrowd: the bones of everybody from one buffer, each in their own colours
 //   whenPeople()  what was built before the library was there is built once more
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, float, instanceIndex, int, max, mix, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, attribute, cross, dot, float, instanceIndex, int, max, mix, normalize, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { QUALITY } from '../quality.js';
 import { loadPersonModel } from '../person-models.js';
 import { SLOT, buildPerson, palette } from './body.js';
-import { bake } from './crowd.js';
+import { HOLD, bake } from './crowd.js';
 import { press } from './headwear.js';
-import { newFigures, people, peopleReady, tanned } from './in-game.js';
-import { personMaterial } from './material.js';
+import { breeched, newFigures, people, peopleReady, tanned } from './in-game.js';
+import { CHEST, crossOn, personMaterial } from './material.js';
 import { person, randomPerson } from './spec.js';
 
 /** The library if the new people are on and it is there, else null */
@@ -91,12 +91,13 @@ export function wearOf(name, o, gear, { board = false } = {}) {
   const top = o.top ?? 0x3a4654, legs = o.legs ?? 0x2b3340, second = o.top2 ?? dim(top, 0.62), outfit = {
     top: W.top || (o.sleeves === false ? 'tee' : puff >= 0.03 ? 'fieldJacket' : puff >= 0.018 ? 'skiJacket' : puff > 0.0125 || o.top2 !== undefined ? 'softshell' : 'sweater'), topColours: [top, second, o.band ?? dim(top, 0.8)],
     bottom: W.bottom || (ski || soft || puff >= 0.018 ? 'skiPants' : 'jeans'), bottomColours: [legs, dim(legs, 0.62), dim(legs, 0.8)], under: legs,
-    shoes: W.shoes || (puff >= 0.018 ? 'boots' : 'hikingShoes'), shoeColours: [o.shoes ?? 0x24262a, dim(o.shoes ?? 0x24262a, 0.7)], gloves: o.hands ?? null, hat: 'none', hatColours: [0x2a2d33, 0x2a2d33]
+    shoes: W.shoes || (breeched(o) ? 'sneakers' : puff >= 0.018 ? 'boots' : 'hikingShoes'), shoeColours: [o.shoes ?? 0x24262a, dim(o.shoes ?? 0x24262a, 0.7)], gloves: o.hands ?? null, hat: 'none', hatColours: [0x2a2d33, 0x2a2d33]
   };
+  if (breeched(o)) Object.assign(outfit, { bottom: 'drill', bottomColours: [o.top2, dim(o.top2, 0.8), dim(o.top2, 0.8)] });
   if (soft && (board || !ski)) Object.assign(outfit, { shoes: 'snowboardBoots', shoeColours: [plain(soft.hex, 0x3a332c), 0x4a443c] });
   else if (ski) Object.assign(outfit, { shoes: 'skiBoots', shoeColours: [plain(ski.hex, 0x2a2d33), 0xb8bec4] });
-  const goggles = helmet?.goggles !== undefined && helmet.worn && !gear.some((g) => g.what === 'helmet' && g.kind > 1);
-  if (goggles) Object.assign(outfit, { hat: 'skiHelmet', hatColours: [plain(helmet.hex, 0xf2f2f0), 0xb4541a] });
+  const goggles = helmet?.goggles !== undefined && !gear.some((g) => g.what === 'helmet' && g.kind > 1);
+  if (goggles) Object.assign(outfit, { hat: helmet.worn ? 'skiHelmet' : 'skiHelmetUp', hatColours: [plain(helmet.hex, 0xf2f2f0), 0xb4541a] });
   else if (cap) Object.assign(outfit, { hat: gear.filter((g) => g.what === 'beanie').length > 2 ? 'pompom' : 'beanie', hatColours: [plain(cap.hex, 0x2a2f36), plain(gear.filter((g) => g.what === 'beanie')[1]?.hex ?? cap.hex, 0x2a2f36)] });
   // (a collar in the accent's colour is a scarf: it stays, except under a ski jacket's own)
   return { outfit, swaps: (g) => (g.what === 'helmet' ? goggles : SWAPPED.has(g.what) && !(g.what === 'collar' && g.hex === -2 && outfit.top !== 'skiJacket')) };
@@ -152,13 +153,14 @@ function dressed(lib, name, o, { female = false, level = 2, low = true, board = 
 /** js/mission-people.js bakeFigure's roles: 0 the jacket, 1 the trousers, 2 the accent, 3 skin, 4 dark, 5 metal, 6 the goggles' lens */
 const ROLE = (slot, helmet) => (slot >= SLOT.TOP && slot < SLOT.BOTTOM ? 0 : slot >= SLOT.BOTTOM && slot < SLOT.SHOES ? 1 : slot === SLOT.UNDER ? 1 : slot === SLOT.HAT ? 2 : slot === SLOT.HAT + 1 ? (helmet ? 6 : 2) : slot === SLOT.SKIN ? 3 : 4);
 const turned = (q, i, x, y, z) => { const a = q[i], b = q[i + 1], c = q[i + 2], w = q[i + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); return [x + w * tx + b * tz - c * ty, y + w * ty + c * tx - a * tz, z + w * tz + a * ty - b * tx]; };
+const inHand = (rest) => (rest.some((g) => g.kind === 3) ? HOLD.poles : undefined); // (fists for whoever has poles)
 /**
  * The body in an outfit, in the pose of a rig's 15 bones: { position, normal, role, count } (corners, no index), rest and
  * head for what else the outfit has. `level` 2 or 3 (js/character/body.js)
  */
 export function frozenBody(lib, name, o, pose, how = {}) {
-  const { body, rest, head, outfit } = dressed(lib, name, o, { ...how, frozen: true }), g = bake(body), P = g.attributes.position.array, N = g.attributes.normal.array, at = g.attributes.boneAt.array, w = g.attributes.weight.array, tag = g.attributes.tag.array, index = g.index.array, n = P.length / 3;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), covered = outfit.hat !== 'none' || rest.some((q) => q.bone === 2), helmet = outfit.hat === 'skiHelmet', short = outfit.bottom === 'shorts';
+  const { body, rest, head, outfit } = dressed(lib, name, o, { ...how, frozen: true }), g = bake(body, inHand(rest)), P = g.attributes.position.array, N = g.attributes.normal.array, at = g.attributes.boneAt.array, w = g.attributes.weight.array, tag = g.attributes.tag.array, index = g.index.array, n = P.length / 3;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), covered = outfit.hat !== 'none' || rest.some((q) => q.bone === 2), helmet = outfit.hat.startsWith('skiHelmet'), short = outfit.bottom === 'shorts';
   for (let v = 0; v < n; v++) for (let i = 0; i < 4; i++) {
     const k = w[v * 4 + i] / 255; if (!k) continue;
     const b = at[v * 4 + i] * 8, p = turned(pose, b, P[v * 3], P[v * 3 + 1], P[v * 3 + 2]), q = turned(pose, b, N[v * 3], N[v * 3 + 1], N[v * 3 + 2]), s = pose[b + 7];
@@ -222,7 +224,7 @@ const KIND = { 1: ON.ALWAYS, 2: ON.SKIS, 5: ON.ALWAYS, 6: ON.BOARD }; // (js/mis
  */
 export function crowdBody(lib, name, o, { female = false } = {}) {
   const level = QUALITY.mobile ? 2 : 1, how = { female, level, low: !!QUALITY.mobile }, one = dressed(lib, name, o, how), both = one.outfit.shoes === 'skiBoots' && one.rest.some((g) => g.kind === 6);
-  const two = both ? dressed(lib, name, o, { ...how, board: true }) : null, meshes = [one, two].filter(Boolean).map((d) => bake(d.body));
+  const two = both ? dressed(lib, name, o, { ...how, board: true }) : null, meshes = [one, two].filter(Boolean).map((d) => bake(d.body, inHand(d.rest)));
   for (const g of two?.rest || []) g.geometry.dispose();
   const legs = (tag, y, v) => { const s = tag[v * 4 + 2]; return (s >= SLOT.BOTTOM && s < SLOT.GLOVES) || s === SLOT.UNDER || (s === SLOT.DARK && y[v * 3 + 1] < 0.5); };
   let total = meshes.reduce((s, g) => s + g.attributes.position.count, 0); const bodyEnd = total; for (const g of one.rest) total += g.geometry.attributes.position.count;
@@ -256,18 +258,37 @@ export function crowdBody(lib, name, o, { female = false } = {}) {
 }
 const hatDyed = (o, head) => { const parts = o.gear(head), on = parts.some((g) => (g.what === 'helmet' || g.what === 'beanie') && g.hex === -2); for (const g of parts) g.geometry.dispose(); return on; };
 
+/** A direction in one float (its octahedron, 12 bits each way; never 0): js/mission-people.js DressedCrowd.add; wayOf() reads it in the shader */
+export function packedWay({ x, y, z }) {
+  const l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1; let u = x / l, v = z / l;
+  if (y < 0) [u, v] = [(1 - Math.abs(v)) * (u < 0 ? -1 : 1), (1 - Math.abs(u)) * (v < 0 ? -1 : 1)];
+  return Math.round((u * 0.5 + 0.5) * 4095) * 4096 + Math.round((v * 0.5 + 0.5) * 4095) + 1;
+}
+/** The same back again (the shader's wayOf() in plain numbers, for the tests) */
+export function unpackedWay(c) {
+  let u = (Math.floor((c - 1) / 4096) / 4095) * 2 - 1, v = (((c - 1) % 4096) / 4095) * 2 - 1; const y = 1 - Math.abs(u) - Math.abs(v), t = Math.max(-y, 0);
+  u -= t * (u < 0 ? -1 : 1); v -= t * (v < 0 ? -1 : 1); const l = Math.hypot(u, y, v);
+  return { x: u / l, y: y / l, z: v / l };
+}
+const wayOf = (c) => {
+  const n = c.sub(1), u = n.div(4096).floor().div(4095).mul(2).sub(1), v = n.mod(4096).div(4095).mul(2).sub(1), y = float(1).sub(abs(u)).sub(abs(v)), t = max(y.negate(), 0), sg = (e) => step(0, e).mul(2).sub(1);
+  return normalize(vec3(u.sub(t.mul(sg(u))), y, v.sub(t.mul(sg(v)))));
+};
+const spun = (q, v) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
+const GRIPPED = [0.265, 0.82, 0.045], POLE_WAY = [0.027, 0.306, -0.9517]; // the left pole in the bind pose: where the fist is, which way it goes (js/mission-people.js poles())
+
 const unpacked = (c) => vec3(c.div(65536).floor(), c.div(256).floor().mod(256), c.mod(256)).add(0.001).div(255).pow(vec3(2.2));
 const within = (v, a, b) => smoothstep(a.sub(0.002), a.add(0.002), v).mul(smoothstep(b.add(0.002), b.sub(0.002), v));
 /**
  * Everybody of a DressedCrowd: their bones from `pose`, `stride` vec4 each, the last two of them the colours (jacket,
- * trousers, accent, what they are on; the jacket's lower part, where it begins). `print`: what the outfit has on its back
+ * trousers, accent, what they are on; the jacket's lower part, where it begins, the ways of the two poles). `print`: what the outfit has on its back
  */
 export function crowdMaterial(lib, { spec, dyedHat }, o, pose, stride, print = null) {
   const own = (k) => pose.element(int(instanceIndex).mul(stride).add(stride - 2 + k));
   // (a pipeline hands on sixteen values at most: the colours go over as they are packed)
   const flat = (v) => varying(v).setInterpolation('flat'), dyes = flat(own(0)), lower = flat(own(1).xy);
-  const jacket = unpacked(dyes.x), pants = unpacked(dyes.y), accent = unpacked(dyes.z), second = unpacked(lower.x), split = lower.y, hat = uniform(dyedHat ? 1 : 0), helmet = uniform(spec.outfit.hat === 'skiHelmet' ? 1 : 0);
-  const bands = uniform(new THREE.Vector4(...(o.bands || [9, 9, 9, 9]))), band = uniform(new THREE.Color(o.band ?? 0xffffff)), more = uniform(new THREE.Vector4(o.braces ? 1 : 0, o.legBands ? 1 : 0, print ? 1 : 0, 0));
+  const jacket = unpacked(dyes.x), pants = unpacked(dyes.y), accent = unpacked(dyes.z), second = unpacked(lower.x), split = lower.y, hat = uniform(dyedHat ? 1 : 0), helmet = uniform(spec.outfit.hat.startsWith('skiHelmet') ? 1 : 0);
+  const bands = uniform(new THREE.Vector4(...(o.bands || [9, 9, 9, 9]))), band = uniform(new THREE.Color(o.band ?? 0xffffff)), more = uniform(new THREE.Vector4(o.braces ? 1 : 0, o.legBands ? 1 : 0, print ? 1 : 0, o.crosses ? 1 : 0)), front = uniform(new THREE.Vector4(...(o.chest || CHEST)));
   const own4 = flat(vec4(attribute('kit', 'uvec4'))), kit = own4.xyz.div(255), code = own4.w;
   const paint = (rgb, slot) => Fn(() => {
     // (the body is in the rig's own bind pose: where something is on the clothes is where it is in the geometry)
@@ -278,10 +299,11 @@ export function crowdMaterial(lib, { spec, dyedHat }, o, pose, stride, print = n
     const shin = max(within(p.y, float(0.29), float(0.335)), within(p.y, float(0.4), float(0.445))).mul(more.y);
     const coat = mix(mix(second, jacket, step(split, p.y)).mul(trim), band, stripes).toVar();
     if (print) {
-      const onBack = step(p.z, -0.03).mul(body), back = vec2(float(0.5).sub(p.x.div(0.27)), p.y.sub(1.06).div(0.27)), chest = vec2(p.x.sub(0.095).div(0.085).add(0.5), p.y.sub(1.29).div(0.085)), at = mix(chest, back, onBack);
+      const onBack = step(p.z, -0.03).mul(body), back = vec2(float(0.5).sub(p.x.div(0.27)), p.y.sub(1.06).div(0.27)), chest = vec2(p.x.sub(front.x).div(front.z).add(0.5), p.y.sub(front.y).div(front.w)), at = mix(chest, back, onBack);
       const inside = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).mul(body), mark = texture(print, vec2(at.x.clamp(0.01, 0.99).mul(0.5).add(mix(float(0.5), float(0), onBack)), at.y)).toVar();
       coat.assign(mix(coat, mark.rgb, mark.a.mul(inside)));
     }
+    if (o.crosses) coat.assign(mix(coat, vec3(0.9), crossOn(p, arm).mul(more.w)));
     const cloth = mix(mix(mix(rgb, coat, isTop), mix(pants.mul(trim), band, shin), isLeg), accent, isHat.mul(mix(float(1), step(slot, SLOT.HAT + 0.5), helmet)));
     const gear = step(63.5, code), whose = code.sub(64).div(8).floor(), piece = mix(mix(kit.mul(kit), jacket, step(abs(whose.sub(1)), 0.5)), accent, step(abs(whose.sub(2)), 0.5));
     return mix(cloth, piece, gear);
@@ -291,7 +313,18 @@ export function crowdMaterial(lib, { spec, dyedHat }, o, pose, stride, print = n
   const k = float(attribute('kit', 'uvec4').w).mod(8), is = (v) => step(abs(k.sub(v)), 0.25), w = own(0).w, boards = step(abs(w.sub(1)), 0.5), foot = step(abs(w.sub(2)), 0.5), skis = boards.add(foot).oneMinus();
   const shown = is(ON.ALWAYS).add(is(ON.SKIER).mul(boards.oneMinus())).add(is(ON.BOARDER).add(is(ON.BOARD)).mul(boards)).add(is(ON.SKIS).mul(skis))
     .add(is(ON.POLE_L).mul(skis).mul(step(abs(w.sub(4)), 0.5).oneMinus())).add(is(ON.POLE_R).mul(skis).mul(step(abs(w.sub(3)), 0.5).oneMinus()));
-  mat.positionNode = mat.positionNode.mul(shown);
+  // the poles about the fist, to where they are held
+  const put = mat.positionNode;
+  mat.positionNode = Fn(() => {
+    const P = put.toVar(), left = is(ON.POLE_L), pole = left.add(is(ON.POLE_R)), c = mix(own(1).w, own(1).z, left), s = left.mul(2).sub(1);
+    If(pole.mul(step(0.5, c)).greaterThan(0.5), () => {
+      const i = int(instanceIndex).mul(stride).add(int(attribute('boneAt', 'uvec4').x).mul(2)), q = pose.element(i), t = pose.element(i.add(1));
+      const grip = spun(q, vec3(s.mul(GRIPPED[0]), GRIPPED[1], GRIPPED[2])).mul(t.w).add(t.xyz), a = spun(q, vec3(s.mul(POLE_WAY[0]), POLE_WAY[1], POLE_WAY[2])), d = wayOf(c);
+      const r = normalize(vec4(cross(a, d), max(dot(a, d).add(1), 0.001)));
+      P.assign(spun(r, P.sub(grip)).add(grip));
+    });
+    return P.mul(shown);
+  })();
   const lit = uniform(0), glow = uniform(o.glow ?? 0);
   mat.emissiveNode = mat.emissiveNode.add(mat.colorNode.mul(lit.add(glow)));
   mat.userData.lit = lit;

@@ -113,3 +113,29 @@ export function footwear(kind, joints, level = 0, covered = false, near = level 
   }
   return parts;
 }
+
+/** How high the ankle's joint stands over the base of what is under the boot (m), the sole on its binding: a carving ski, a snowboard; the
+ *  cross-country boot hangs by the bar at its toes: where that is from the ankle [up, ahead] */
+export const STANDS = { ski: 0.13, board: 0.112, nordicBar: [-0.0725, 0.176] };
+/**
+ * What holds a snowboard boot besides the base plate, made round the boot itself: the heel's loop with the highback, a strap over the
+ * instep and one over the toes. → [{ pos, idx }], the ankle's joint at (0, 0, 0), + ahead along z; the left foot's or, side -1, the right's
+ */
+export function softBinding(side = 1, detail = 2) {
+  const F = SOFT, place = ([x, y, z]) => [side * x, stand(y) - 0.08, z], out = [];
+  /** A sheet with its two faces and its rim: f(i, j, off) for i 0 … m, j 0 … n */
+  const sheet = (m, n, f, near, far) => {
+    const pos = [], idx = [], N = (m + 1) * (n + 1), id = (i, j, k) => k * N + i * (n + 1) + j, quad = (a, b, c, d) => { if (side > 0) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c); };
+    for (const off of [far, near]) for (let i = 0; i <= m; i++) for (let j = 0; j <= n; j++) pos.push(...place(f(i / m, j / n, off)));
+    for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) { quad(id(i, j, 0), id(i + 1, j, 0), id(i + 1, j + 1, 0), id(i, j + 1, 0)); quad(id(i, j, 1), id(i, j + 1, 1), id(i + 1, j + 1, 1), id(i + 1, j, 1)); }
+    for (let j = 0; j < n; j++) { quad(id(0, j, 0), id(0, j + 1, 0), id(0, j + 1, 1), id(0, j, 1)); quad(id(m, j, 0), id(m, j, 1), id(m, j + 1, 1), id(m, j + 1, 0)); }
+    for (let i = 0; i < m; i++) { quad(id(i, 0, 0), id(i, 0, 1), id(i + 1, 0, 1), id(i + 1, 0, 0)); quad(id(i, n, 0), id(i + 1, n, 0), id(i + 1, n, 1), id(i, n, 1)); }
+    out.push({ pos, idx });
+  };
+  const m = [1, 1, 5][detail], n = [3, 3, 12][detail], back = -PI / 2;
+  // (it leans on the calf, a trouser leg over the boot between them)
+  sheet(m, n, (t, u, off) => { const v = u * 2 - 1, y = 0.055 + (0.215 - 0.05 * v ** 4) * t, p = at(F, y, back + v * (1.12 - 0.3 * t), off + 0.012 * t); p[2] += 0.034 * t; return p; }, 0.009, 0.015);
+  sheet(1, n, (t, u, off) => { const v = u * 2 - 1; return at(F, -0.024 + (0.03 + 0.052 * (1 - v * v)) * t, back + v * 1.5, off); }, 0.009, 0.0155);
+  for (const [cut, wide, from, less] of [[[0.098, 0.112, 0.85], 0.05, -0.35, 0], [[0.03, 0.172, 0.95], 0.03, -0.1, 0.0045]]) sheet(1, n, (t, u, off) => slanted(F, cut[0] + (t - 0.5) * wide * 0.75, cut[1] - (t - 0.5) * wide * 0.65, cut[2], from + (PI - 2 * from) * u, off - less), 0.0075, 0.0135);
+  return out;
+}

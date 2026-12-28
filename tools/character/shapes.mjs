@@ -42,18 +42,18 @@ const GROUPS = (() => {
   return map;
 })();
 const R = rig();
-/** Per base vertex: [[bone, weight] …] of the 57, the four strongest, summing to 1 */
+/** Per base vertex: [[bone, weight] …] of the 59, the four strongest, summing to 1 */
 export const WEIGHTS = (() => {
   const n = baseMesh().pos.length / 3, all = Array.from({ length: n }, () => new Map());
   for (const [name, list] of R.weights) { const b = GROUPS.get(name) ?? B.head; for (const [v, w] of list) all[v].set(b, (all[v].get(b) || 0) + w); }
   return all.map((m) => { const l = [...m].sort((a, b) => b[1] - a[1]).slice(0, 4), s = l.reduce((t, x) => t + x[1], 0) || 1; return l.length ? l.map(([b, w]) => [b, w / s]) : [[B.chest, 1]]; });
 })();
-// Where each of the 57 joints is on the MakeHuman body
+// Where each of the 59 joints is on the MakeHuman body
 const JOINT_OF = (n) => {
   const s = n.at(-1), k = n.slice(0, -1), f = /^finger(\d)(\d)$/.exec(k);
   if (f) return `finger${f[1]}-${f[2]}.${s}`;
   return { pelvis: 'spine05', spine: 'spine03', chest: 'spine02', neck: 'neck01', head: 'head', eyeL: 'eye.L', eyeR: 'eye.R' }[n]
-    || `${{ clavicle: 'clavicle', upperArm: 'upperarm01', upperArmTwist: 'upperarm02', forearm: 'lowerarm01', forearmTwist: 'lowerarm02', hand: 'wrist', thigh: 'upperleg01', shin: 'lowerleg01', foot: 'foot', toe: 'toe2-1' }[k]}.${s}`;
+    || `${{ clavicle: 'clavicle', upperArm: 'upperarm01', upperArmTwist: 'upperarm02', forearm: 'lowerarm01', forearmTwist: 'lowerarm02', hand: 'wrist', thigh: 'upperleg01', lap: 'upperleg01', shin: 'lowerleg01', foot: 'foot', toe: 'toe2-1' }[k]}.${s}`;
 };
 
 const sub = (a, b) => a.map((x, k) => x - b[k]), add = (a, b) => a.map((x, k) => x + b[k]), mul = (a, s) => a.map((x) => x * s), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a) => Math.hypot(...a), unit = (a) => mul(a, 1 / len(a));
@@ -93,6 +93,7 @@ export function fitted(shape, more = {}) {
     const hp = j('thigh'), kn = j('shin'), an = j('foot'), down = [0, -1, 0], t = sub(kn, hp), c = sub(an, kn);
     map[B[`thigh${s}`]] = limb(hp, unit(t), [side * HIP_X, HIP_Y, 0], down, THIGH / len(t), g * 0.95);
     map[B[`shin${s}`]] = limb(kn, unit(c), [side * HIP_X, ANKLE + SHIN, 0], down, SHIN / len(c), g);
+    map[B[`lap${s}`]] = map[B[`thigh${s}`]];
     const toe = j('toe'), td = [toe[0] - an[0], 0, toe[2] - an[2]], a = Math.atan2(td[0], td[2]), kz = TOE[1] / len(td), ky = ANKLE / (an[1] - floor), ca = Math.cos(a), sa = Math.sin(a);
     const foot = (p) => { const d = sub(p, an); return [side * HIP_X + (d[0] * ca - d[2] * sa) * g, ANKLE + d[1] * ky, (d[0] * sa + d[2] * ca) * kz]; };
     map[B[`foot${s}`]] = map[B[`toe${s}`]] = foot;
