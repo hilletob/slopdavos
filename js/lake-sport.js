@@ -12,14 +12,15 @@ import { KEYS, readJson, writeJson } from './storage-keys.js';
 import { painted } from './missions-props.js';
 import { canvasTexture } from './building-kit.js';
 import { Poser } from './mission-people.js';
-import { FISTS, onBar } from './character/hands.js';
+import { FISTS, onBar, onPoles } from './character/hands.js';
+import { PlayerCrowd } from './character/in-game.js';
 import { FX_SHARE, MissionAudio, SlideSound } from './missions-fx.js';
 import { particles } from './missions-kit.js';
 import { styleOnce } from './missions-blaulicht.js';
 import { hudSay, missionPanel } from './hud-kit.js';
 import { BUOYS, DECK_Y, DINGHY_RACK, JETTIES, LAUNCH, MOORED, RACK, RAFT, WATER_Y, WIND, beaufort, gustPatch, keepAfloat, lakeWind, nearestShore, rounding, stormWarning, windHere } from './lake-sport-data.js';
 import { bumpSailor, createSailor, helmTo, pointOfSail, stepSailor, trueAngle } from './sail-physics.js';
-import { FoamTrail, buildCraft, craftMaterials, crewBodies, foamLight, lyingHull, sailorPose, standingSail, surferPose, swimmerPose } from './sail-craft.js';
+import { BLOCK, FoamTrail, TILLER, buildCraft, craftMaterials, crewBodies, foamLight, lyingHull, sailorPose, standingSail, surferPose, swimmerPose } from './sail-craft.js';
 
 // js/lake-sport.js
 // Windsurfing and sailing on the Davosersee, in the open world and in summer only: the Strandbad's jetties, the boats at the wall, the
@@ -230,6 +231,7 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     p.set(s.x, WATER_Y, s.z); e.heading = s.heading; e.speed = 0; e.verticalVel = 0;
     e.chaseDistance = kind === 'windsurf' ? 8.6 : 11; e.chaseHeight = kind === 'windsurf' ? 3 : 3.8;
     r.driver = (dt) => drive(r, dt); r.pose = (dt, who) => pose(r, dt, who);
+    PlayerCrowd.dress(r, e, null, 'wetsuit');
     cm.personDriver = r.driver; cm.personPoser = r.pose;
     const ok = () => s.v < OFF_SPEED && !s.over && r.shoreD < OFF_REACH;
     cm.snowGear = { kind, calm: false, get ashore() { const q = landing(s.x, s.z); return { x: q.x, y: DECK_Y, z: q.z }; }, action: () => ({ kind: 'exit', ok: ok(), reason: s.v >= OFF_SPEED ? msg('Let the sail fly to slow down first (S)', 'Zuerst das Segel fieren und langsamer werden (S)') : msg('Sail to the shore or a jetty first', 'Zuerst ans Ufer oder an einen Steg segeln'), label: msg('Get off', 'Absteigen'), tap: msg('Get off', 'Absteigen'), run: () => stop() }) };
@@ -344,7 +346,7 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
   function splash(r, n, big) { const { s } = r; for (let i = 0; i < n * FX_SHARE; i++) { const a = Math.random() * 6.283, v = (0.6 + Math.random() * 2.6) * big; particles(r).spawn({ x: s.x + Math.cos(a) * 0.6, y: WATER_Y + 0.05, z: s.z + Math.sin(a) * 0.6, vx: Math.cos(a) * v, vy: (1.4 + Math.random() * 3) * big, vz: Math.sin(a) * v, gravity: 9, life: 0.5 + Math.random() * 0.5, size0: 0.1, size1: 0.34, r: 0.85 * foamLight.value, g: 0.93 * foamLight.value, b: foamLight.value, alpha: 0.75 }); } }
 
   // --- The player's figure on her --------------------------------------------------------------------------------------------------------------
-  const _q = new THREE.Quaternion(), _y = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _p = new THREE.Vector3(), _f = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), hold = [_a, _b];
+  const _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _y = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _p = new THREE.Vector3(), _f = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), hold = [_a, _b];
   function pose(r, dt, who) {
     const { s, craft } = r, rig = who.rig, lee = s.beta > 0 ? -1 : 1, board = r.kind === 'windsurf';
     craft.place(s, WATER_Y, t);
@@ -376,7 +378,11 @@ export function buildLakeSport({ scene, controllerManager: cm, actions = null, m
     }
     const turn = r.lee * Math.PI / 2;
     craft.local(-r.lee * 0.12, 0.02, -0.75, _p); _q.copy(craft.hull.quaternion).multiply(_y.setFromAxisAngle(UP, turn));
-    craft.local(-lee * 0.12, 0.56, -1.12, _a); craft.local(-lee * 0.16, 0.62, -0.5, _b); // (the tiller's end, the sheet)
+    // (the tiller's extension in the after hand, the sheet in the other, before the chest however far they hang out)
+    const x = -lee * (0.3 + 0.3 * r.out), y = 0.72 - 0.04 * r.out;
+    craft.grip(x, y, -1.0, 0); craft.grip(x, y + 0.04, -0.52, 1); craft.root.updateMatrixWorld(true);
+    craft.local(x, y, -1.0, _a); craft.local(x, y + 0.04, -0.52, _b); craft.local(TILLER.x, TILLER.y, TILLER.z, _d1).sub(_a).normalize(); craft.local(BLOCK.x, BLOCK.y, BLOCK.z, _d2).sub(_b).normalize();
+    rig.extra = onPoles(r.fists ??= {}, lee > 0 ? [_d1, _d2] : [_d2, _d1]);
     if (lee > 0) { hold[0] = _a; hold[1] = _b; } else { hold[0] = _b; hold[1] = _a; }
     r.poser.strike(sailorPose(r.out), _p.x, _p.y, _p.z, _q, { hold }); rig.yaw = s.heading + turn;
   }

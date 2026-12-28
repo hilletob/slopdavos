@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-28',
     models: [
       {
+        id: 'schneeschuhe',
+        title: { de: 'Schneeschuhe', en: 'Snowshoes' },
+        text: {
+          de: 'Die Schneeschuhe sind nach Fotos eines Modells von MSR neu gebaut: gezackter Rahmen, rote Bindung mit Netz und Fersenriemen, Krallen unter dem Fussballen. Beim Gehen hängt das Heck nach und schleift im Schnee. Die Figur geht damit breiter und trägt Wanderschuhe.',
+          en: 'The snowshoes are rebuilt after photographs of a model by MSR: a toothed frame, a red binding with a net and a heel strap, claws under the ball of the foot. In walking the tail hangs behind and drags in the snow. The figure walks with its feet further apart and wears hiking boots.'
+        }
+      },
+      {
         id: 'rettungsschlitten', shots: ['rettungsschlitten-kleider', 'rettungsschlitten-ruecken', 'rettungsschlitten-wand'],
         title: { de: 'Rettungsschlitten und Kleidung des SOS-Teams', en: 'Rescue sledge and clothes of the SOS team' },
         text: {

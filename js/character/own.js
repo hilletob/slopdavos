@@ -31,6 +31,8 @@ const mixed = (hex, to, k) => [16, 8, 0].reduce((s, b) => s | (Math.round(((hex 
 /** What a player wears for `occasion`: their own choice, else sports clothes in the colours of their everyday ones; board: on a snowboard, trail: on a mountain bike */
 export function outfitFor(p, occasion, { board = false, trail = false, gloves = false } = {}) {
   const w = p.outfit, own = p.sport?.[occasion], main = w.topColours[0], second = mixed(main, 0x0c0e12, 0.62);
+  if (occasion === 'snowshoe') return { ...w, shoes: 'hikingShoes', shoeColours: OUTFITS.herbst.shoeColours, gloves: w.gloves ?? 0x1d2023 }; // (their own clothes, in hiking boots and gloves)
+  if (occasion === 'water') return { ...OUTFITS.wasser, topColours: [OUTFITS.wasser.topColours[0], main] }; // (a wetsuit with a stripe of their colour)
   if (!SPORTS.includes(occasion)) return w;
   if (occasion === 'bike' && gloves) { const o = outfitFor(p, occasion); return { ...o, gloves: o.gloves ?? 0x1d2023 }; }
   if (occasion === 'bike') return own || (w.hat === 'cap' ? w : { ...w, hat: trail ? 'mtbHelmet' : 'bikeHelmet', hatColours: OUTFITS[trail ? 'mountainbike' : 'velo'].hatColours });

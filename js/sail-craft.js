@@ -60,6 +60,8 @@ const RIGS = {
   windsurf: { z: 0.12, y: 0.13, foot: 0.32, head: 4.35, chord: 1.95, top: 0.3, round: 0.32, clew: 1.32, rake: 0.1, parts: () => [rod([0, 0, 0], [0, 4.4, 0.02], 0.022, CARBON, 8), rod([0, 1.36, 0.05], [0.24, 1.36, -0.75], 0.016, DARK), rod([0.24, 1.36, -0.75], [0, 1.34, -2.02], 0.016, DARK), rod([0, 1.36, 0.05], [-0.24, 1.36, -0.75], 0.016, DARK), rod([-0.24, 1.36, -0.75], [0, 1.34, -2.02], 0.016, DARK), rod([0, 1.32, 0.06], [0, 0.06, 0.1], 0.012, 0xe8641e, 5), arch(0.13, -0.2, 0.007, 0xe2c02c, 0.25, 1.35, -0.8, Math.PI / 2), arch(0.13, -0.2, 0.007, 0xe2c02c, -0.25, 1.35, -0.8, Math.PI / 2)] },
   dinghy: { z: 1.1, y: 0.42, foot: 0.62, head: 5.9, chord: 2.62, top: 0.16, round: 0.3, clew: 0.66, rake: 0.05, parts: () => [rod([0, -0.1, 0], [0, 6, 0], 0.03, ALU, 8), rod([0, 0.58, 0], [0, 0.62, -2.72], 0.027, ALU, 8), rod([0, 0.12, 0], [0, 0.58, -0.7], 0.012, ALU), rod([0, 6, 0], [0, 6.35, 0], 0.006, DARK, 4), box(0.008, 0.09, 0.26, 0xd8342c, 0, 6.29, -0.13), box(0.05, 0.09, 0.07, DARK, 0, 0.55, -2.5)] }
 };
+/** Where the dinghy's helm begins: the tiller's end, the sheet's block in the cockpit */
+export const TILLER = new THREE.Vector3(0, 0.55, -1.15), BLOCK = new THREE.Vector3(0, 0.4, -0.2);
 const NU = 7, NV = 9; // (the sail's points: along the chord, up the mast)
 
 /** The sail's colours over u (luff 0 … leech 1) and v (foot 0 … head 1) */
@@ -105,7 +107,7 @@ export function surferPose(out, crouch = 0) {
 /** On the dinghy's side deck, the feet under the straps, facing the sail: upright (0) … right out over the water (1) */
 export function sailorPose(out) {
   return { ...POSES.stand, hip: [0, 0.44, -0.42 - 0.22 * out], hipR: [-0.1 - 0.75 * out, 0, 0], spine: [0.28 - 0.12 * out, 0, 0], head: [-0.05 + 0.5 * out, 0.35, 0],
-    hands: [[0.32, 0.62, 0.05], [-0.3, 0.52, -0.1]], elbows: [[0.5, -0.6, -0.4], [-0.5, -0.6, -0.4]], feet: [[0.12, 0.2, 0.2], [-0.12, 0.2, 0.2]], feetR: [[-0.3, 0.1, 0], [-0.3, -0.1, 0]], knees: [[0.1, 1, 0.3], [-0.1, 1, 0.3]] };
+    hands: [[0.27, 0.68, -0.06 - 0.2 * out], [-0.24, 0.72, -0.04 - 0.2 * out]], elbows: [[0.5, -0.6, -0.4], [-0.5, -0.6, -0.4]], feet: [[0.12, 0.42, 0.3 - 0.1 * out], [-0.12, 0.42, 0.3 - 0.1 * out]], feetR: [[-0.2, 0.1, 0], [-0.2, -0.1, 0]], knees: [[0.1, 1, 0.3], [-0.1, 1, 0.3]] };
 }
 const WET = { ...POSES.stand, hands: [[0.38, 1.28, 0.34], [-0.38, 1.28, 0.34]], elbows: [[0.8, -0.4, 0], [-0.8, -0.4, 0]] };
 /** In the water beside the hull, holding on to it; `up`: climbing back */
@@ -143,6 +145,8 @@ export function buildCraft(kind, { colour = 0x2f77b8, look = 'white', bodies = n
   // (the dinghy's sheet, from the boom's end to the traveller: it goes over with the sail)
   const sheet = kind === 'dinghy' ? new THREE.Mesh(clean(painted(new THREE.CylinderGeometry(0.009, 0.009, 1, 4, 1).translate(0, 0.5, 0), 0xe8641e)), M.paint) : null;
   if (sheet) hull.add(sheet);
+  // (the tiller's extension and the sheet's end, from the hull into the sailor's hands: grip(), by itself as the others' bodies hold them)
+  const lines = kind === 'dinghy' ? [[0.011, 0x1b1d21, TILLER], [0.006, 0xe8641e, BLOCK]].map(([r, hex, from]) => { const m = new THREE.Mesh(clean(painted(new THREE.CylinderGeometry(r, r, 1, 6, 1).translate(0, 0.5, 0), hex)), M.paint); m.position.copy(from); m.castShadow = true; hull.add(m); return m; }) : null;
   const _s = new THREE.Vector3(), _t = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   // (the others' bodies: one for each side, to be shown by the wind's)
   const figures = bodies?.map((g) => { const m = new THREE.Mesh(g, M.paint); m.castShadow = true; m.visible = false; hull.add(m); return m; }) || null;
@@ -161,9 +165,12 @@ export function buildCraft(kind, { colour = 0x2f77b8, look = 'white', bodies = n
       rig.rotation.set(board ? -R.rake - 0.12 * s.plane : -R.rake * 0.4, -s.boom, -tilt);
       sail.set({ belly: Math.max(-1, Math.min(1, s.boom * 6)) * (1 - s.luff) * Math.min(1, 0.45 + s.aw / 12), luff: s.over ? 0 : Math.min(1, s.luff * s.aw / 5), t });
       if (sheet) { rig.updateMatrix(); _t.set(0, 0.5, -2.5).applyMatrix4(rig.matrix); _s.set(Math.max(-0.4, Math.min(0.4, _t.x)), 0.43, -1.86); sheet.position.copy(_s); _t.sub(_s); sheet.scale.y = _t.length() || 1e-3; sheet.quaternion.setFromUnitVectors(UP, _t.normalize()); }
+      if (lines) { for (const l of lines) l.visible = !s.over; this.grip(-lee * 0.25, 0.7, -1.02, 0); this.grip(-lee * 0.23, 0.74, -0.51, 1); }
       if (figures) { figures[0].visible = !s.over && lee > 0; figures[1].visible = !s.over && lee < 0; }
       root.updateMatrixWorld(true);
     },
+    /** The dinghy's tiller extension (0) or sheet (1) up to a hand at (x, y, z) of the hull; `past`: m it goes on beyond */
+    grip(x, y, z, i, past = i ? 0.02 : 0.09) { const l = lines[i]; _t.set(x, y, z).sub(l.position); l.scale.y = _t.length() + past; l.quaternion.setFromUnitVectors(UP, _t.normalize()); },
     /** A point on the boom `r` m aft of the mast, on the side of the sailor, in the world */
     boomAt(r, side, out) { return kind === 'windsurf' ? out.set(side * 0.24 * (r < 0.75 ? r / 0.75 : (2.02 - r) / 1.27), 1.36, -r).applyMatrix4(rig.matrixWorld) : out.set(0, 0.6, -r).applyMatrix4(rig.matrixWorld); },
     local(x, y, z, out = _v) { return out.set(x, y, z).applyMatrix4(hull.matrixWorld); },

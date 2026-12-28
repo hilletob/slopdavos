@@ -1202,6 +1202,7 @@ const GAIT = {
   twist: 0.5, // how far the body turns over a planted foot before that pivots on its ball
   spread: 0.074, // each foot's distance from the line of travel
   toeOut: 0.09,
+  flick: 0.3, // m a running foot comes up behind (`footing` of a rig: spread, toeOut and this one's own, stiff: soles that do not bend at the toes, js/snowshoe.js)
   heelStrike: -0.26, // foot pitch at heel strike (toes up) and toe-off (heel up)
   toeOff: 0.72,
   heelRoll: 0.14, // share of the stance spent rolling onto the sole, and when the heel comes up
@@ -1342,6 +1343,7 @@ class PersonRig {
     this.hair = hair;
     this.armSwing = armSwing;
     this.stride = stride;
+    this.stand();
     this.bind = BIND[this.female];
     this.grip = grip;
     this.placed = false;
@@ -1409,7 +1411,7 @@ class PersonRig {
       foot.px = _v.x;
       foot.pz = _v.z;
       foot.py = ground(owner, _v.x, _v.z);
-      foot.yaw = yaw + foot.side * GAIT.toeOut;
+      foot.yaw = yaw + foot.side * this.footing.toeOut;
       foot.swing = false;
       foot.pitch = foot.toe = foot.ox = foot.oy = foot.oz = foot.op = 0;
       foot.contact = 1;
@@ -1430,8 +1432,11 @@ class PersonRig {
     return Number.isFinite(rise) ? Math.max(-1.5, Math.min(1.5, rise)) : 0;
   }
 
+  /** What is under the feet makes them go apart, straight ahead or stiff (GAIT.flick); none: shoes */
+  stand(footing = null) { this.footing = footing || GAIT; }
+
   restPoint(foot, x, z, yaw, out) {
-    const d = foot.side * GAIT.spread * this.s;
+    const d = foot.side * this.footing.spread * this.s;
     return out.set(x + Math.cos(yaw) * d, 0, z - Math.sin(yaw) * d);
   }
 
@@ -1576,7 +1581,7 @@ class PersonRig {
       for (const foot of this.feet) {
         this.restPoint(foot, x, z, this.yaw, _v);
         if (Math.hypot(foot.px - _v.x, foot.pz - _v.z) > 0.07 * s) unsettled = true;
-        if (Math.abs(wrap(foot.yaw - this.yaw - foot.side * GAIT.toeOut)) > 0.25) unsettled = true;
+        if (Math.abs(wrap(foot.yaw - this.yaw - foot.side * this.footing.toeOut)) > 0.25) unsettled = true;
         if (foot.swing) unsettled = true;
       }
       if (unsettled) f = GAIT.minCadence;
@@ -1630,11 +1635,11 @@ class PersonRig {
         const sn = Math.sin(yawPred);
         const cs = Math.cos(yawPred);
         const lead = fwdSpeed * tStance * landFrac;
-        const lat = foot.side * GAIT.spread * s;
+        const lat = foot.side * this.footing.spread * s;
         foot.tx = x + this.vx * tRem + sn * lead + cs * lat;
         foot.tz = z + this.vz * tRem + cs * lead - sn * lat;
         foot.ty = ground(owner, foot.tx, foot.tz);
-        foot.tyaw = yawPred + foot.side * GAIT.toeOut;
+        foot.tyaw = yawPred + foot.side * this.footing.toeOut;
         // the ground's pitch where it lands, from the body's slope (planted, it is lifted clear: plantOnSlope)
         const tgp = Math.max(-SLOPE_PITCH_MAX, Math.min(SLOPE_PITCH_MAX, -Math.atan(this.slope * Math.cos(foot.tyaw - this.yaw))));
 
@@ -1661,7 +1666,7 @@ class PersonRig {
         // much again as the step rises over the slope the body walks on
         const rise = foot.ty - foot.lground - this.slope * ((foot.tx - foot.px) * sinY + (foot.tz - foot.pz) * cosY);
         const clearance =
-          (0.03 + 0.055 * Math.min(1, stepLen / (0.9 * s))) * s * (1 - run) + run * 0.3 * s + Math.max(0, rise) * 1.15;
+          (0.03 + 0.055 * Math.min(1, stepLen / (0.9 * s))) * s * (1 - run) + run * this.footing.flick * s + Math.max(0, rise) * 1.15;
         const bump = lerp(Math.sin(Math.PI * w) * (1.12 - 0.3 * w), Math.sin(Math.PI * Math.pow(w, 0.6)), run);
         foot.ax = lerp(foot.lx, ex, e);
         foot.ay = lerp(foot.ly, ey, e) + clearance * bump;
@@ -1674,7 +1679,7 @@ class PersonRig {
         // Stance: roll onto the sole, then up onto the toes (handing the body's weight over to the other foot)
         const u = clamp01(lp / duty);
         // the body turned far over it: the foot turns after it, on its ball
-        const over = wrap(foot.yaw - this.yaw - foot.side * GAIT.toeOut);
+        const over = wrap(foot.yaw - this.yaw - foot.side * this.footing.toeOut);
         if (Math.abs(over) > GAIT.twist) {
           const by = (Math.abs(over) - GAIT.twist) * -Math.sign(over) * (1 - Math.exp(-dt / 0.05));
           const ball = TOE_JOINT.z * s;
@@ -1696,7 +1701,7 @@ class PersonRig {
           pivot = TOE_JOINT;
         }
         this.footAnkle(foot, pitch, pivot);
-        foot.toe = pitch > 0 ? -pitch : 0;
+        foot.toe = pitch > 0 && !this.footing.stiff ? -pitch : 0;
         foot.swingYaw = foot.yaw;
         // running, a foot carries the body only until mid-stance; behind the hips the leg just pushes off
         foot.contact = 1 - 0.75 * smooth(lerp(GAIT.heelOff, 0.3, run), lerp(1, 0.62, run), u) * Math.max(g, run);
@@ -1818,7 +1823,7 @@ class PersonRig {
       foot.px = _v.x + sn * ahead * s;
       foot.pz = _v.z + cs * ahead * s;
       foot.py = base + up * s;
-      foot.yaw = this.yaw + foot.side * GAIT.toeOut;
+      foot.yaw = this.yaw + foot.side * this.footing.toeOut;
       foot.contact = foot.gp = foot.stance = 0;
       this.footAnkle(foot, pitch, pitch > 0 ? TOE_JOINT : HEEL);
       foot.toe = pitch > 0.5 ? -0.35 * (pitch - 0.5) : 0;

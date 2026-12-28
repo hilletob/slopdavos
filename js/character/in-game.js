@@ -149,7 +149,29 @@ const CROWN = 0.014; // (m: their caps were made to sit on the hair)
 const THICK = ['skiJacket', 'downJacket', 'softshell', 'fieldJacket', 'hoodie'];
 /** What hangs on the trunk (straps, belts, a radio) out onto a thick jacket */
 function overJacket(gear, by = 0.02) {
-  for (const g of gear) if (g.bone < 2) { const p = g.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setZ(i, z + by * Math.max(-1, Math.min(1, z / 0.05))); if (g.bone === 0) p.setX(i, x + by * Math.max(-1, Math.min(1, x / 0.08))); } }
+  for (const g of gear) if (g.bone < 2 && g.what !== 'belt') { const p = g.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setZ(i, z + by * Math.max(-1, Math.min(1, z / 0.05))); if (g.bone === 0) p.setX(i, x + by * Math.max(-1, Math.min(1, x / 0.08))); } }
+}
+/** The belts of `gear` drawn round what is worn at their height: a tight line round it, not into its hollows */
+export function girdle(gear, geometry) {
+  const belts = gear.filter((g) => g.what === 'belt'); if (!belts.length) return;
+  const own = geometry.attributes.position, ring = belts[0].geometry.attributes.position; let low = 9, high = -9;
+  for (let i = 0; i < ring.count; i++) { low = Math.min(low, ring.getY(i)); high = Math.max(high, ring.getY(i)); }
+  const pts = []; for (let i = 0; i < own.count; i++) { const x = own.getX(i), y = own.getY(i), z = own.getZ(i); if (y > low - 0.025 && y < high + 0.025 && Math.abs(x) < 0.23) pts.push([x, z]); }
+  if (pts.length < 8) return;
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (list) => { const h = []; for (const p of list) { while (h.length > 1 && turn(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  const hull = [...half(pts), ...half(pts.reverse())], reach = (c, s) => { let r = 9; hull.forEach((a, i) => { const b = hull[(i + 1) % hull.length], nx = b[1] - a[1], nz = a[0] - b[0], d = nx * c + nz * s; if (d > 1e-9) r = Math.min(r, (nx * a[0] + nz * a[1]) / d); }); return r; };
+  const front = reach(0, 1);
+  belts.forEach((g, k) => {
+    const p = g.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      if (k) { p.setZ(i, z - 0.136 + front + 0.007); continue; } // (its buckle)
+      const c0 = Math.sign(x) * (Math.abs(x) / 0.17) ** 1.25, s0 = Math.sign(z) * (Math.abs(z) / 0.13) ** 1.25, l = Math.hypot(c0, s0) || 1, c = c0 / l, s = s0 / l, r = reach(c, s) + (l > 1.02 ? 0.009 : -0.004);
+      p.setX(i, c * r); p.setZ(i, s * r);
+    }
+    p.needsUpdate = true; g.geometry.computeVertexNormals();
+  });
 }
 /** The hair pressed under a cap that is not one of the wardrobe's */
 function tuckHair(geometry, h, most = 0.97) {
@@ -169,10 +191,10 @@ export function dressCast({ model, name, outfit, seed, tall, female, me, print, 
   const { outfit: wear, rest } = clothes(name, outfit, outfit.gear ? outfit.gear(head) : [], who.outfit), m = marked(outfit) ? marks(outfit, print) : null;
   overJacket(rest, THICK.includes(wear.top) ? 0.02 : 0.012);
   const capped = wear.hat === 'none' && rest.some((g) => g.bone === 2);
-  const lit = uniform(0), glow = uniform(outfit.glow ?? 0);
+  const lit = uniform(0), glow = uniform(outfit.glow ?? 0); let girded = false;
   const figure = new CharacterFigure(lib, { ...who, outfit: wear }, {
     level: me ? 0 : 1, lean: lean(), poseBuffer, seed, mesh, paint: m?.paint,
-    onBody: (body, full) => { if (capped) tuckHair(body.geometry, body.head); if (m) addRest(body.geometry, full); body.geometry.userData.head = headOf(body); },
+    onBody: (body, full) => { if (!girded) { girded = true; girdle(rest, body.geometry); } if (capped) tuckHair(body.geometry, body.head); if (m) addRest(body.geometry, full); body.geometry.userData.head = headOf(body); },
     onMaterial: (mat) => {
       const tone = (k) => ({ value: { setHex(hex) { const c = new THREE.Color(hex); mat.userData.tones[k].set(c.r, c.g, c.b, mat.userData.tones[k].w); } } });
       mat.emissiveNode = mat.emissiveNode.add(mat.colorNode.mul(lit.add(glow)));
@@ -206,7 +228,7 @@ export function seenFromInside(who, inside) {
   return true;
 }
 
-const DRESSED = { skiBoots: ['ski', { board: false }], snowboardBoots: ['ski', { board: true }], nordicBoots: ['nordic', {}], gliding: ['bike', { gloves: true }] }; // (gliding: a paraglider's pilot, in gloves)
+const DRESSED = { skiBoots: ['ski', { board: false }], snowboardBoots: ['ski', { board: true }], nordicBoots: ['nordic', {}], gliding: ['bike', { gloves: true }], snowshoes: ['snowshoe', {}], wetsuit: ['water', {}] }; // (gliding: a paraglider's pilot, in gloves)
 /** What the player's face does (before figure.pose()), also where a mission draws them itself; speed: m/s */
 export function playerFace(figure, rig, speed = rig.speed) {
   if (!figure.face) return;

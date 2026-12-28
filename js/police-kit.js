@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { painted, createPoliceCar } from './missions-props.js';
 import { VEHICLES } from './missions-kit.js';
-import { BONES as B, OUTFITS, boxOf, neckRing, part, shell } from './mission-people.js';
+import { BONES as B, OUTFITS, belt, boxOf, headBand, neckRing, part, rod, shell, tourPack } from './mission-people.js';
 import { BODY_SPECS, setLightbar } from './actor-models.js';
 import { carCockpit, seatOf } from './cockpit-specs.js';
 import { driveFor, releaseVehicle } from './hijack.js';
@@ -35,19 +35,25 @@ const cap = (h, hex, badge = 0xe9ecef) => [
   part(new THREE.CylinderGeometry(0.088, 0.094, 0.012, 20, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 1.05).rotateX(0.16).translate(0, h.y + 0.022, h.z + 0.062), DARK, B.HEAD),
   part(boxOf(0.034, 0.03, 0.008, 0, h.y + 0.06, h.z + h.rz + 0.012, -0.3), badge, B.HEAD)
 ];
-const belt = () => [part(boxOf(0.35, 0.045, 0.27, 0, 0.99, 0.0), DARK, B.PELVIS), part(boxOf(0.05, 0.13, 0.05, -0.2, 0.93, 0.02), DARK, B.PELVIS), part(boxOf(0.06, 0.08, 0.05, 0.19, 0.96, 0.05), DARK, B.PELVIS), part(boxOf(0.05, 0.1, 0.03, 0.1, 1.32, 0.15, -0.12), DARK, B.CHEST)];
-OUTFITS.kapo = { top: NAVY, hem: 0.95, puff: 0.012, legs: 0x20283a, shoes: 0x121317, print: 'polizei', gear: (h) => [neckRing(h, NAVY), ...cap(h, NAVY), ...belt()] };
-OUTFITS.kapoVis = { top: 0xe9ee2c, hem: 0.9, puff: 0.018, legs: 0x20283a, shoes: 0x121317, glow: 0.07, print: 'polizeiVis', band: SILVER, bands: [1.0, 1.05, 9, 9], braces: true, gear: (h) => [neckRing(h, NAVY), ...cap(h, NAVY), ...belt().slice(1)] };
-OUTFITS.kapoWinter = { top: 0xe9ee2c, top2: NAVY, split: 1.03, glow: 0.08, hem: 0.88, puff: 0.022, legs: 0x20283a, hands: 0x15161a, shoes: 0x121317, print: 'polizeiVis', band: SILVER, bands: [1.03, 1.075, 9, 9], braces: true, gear: (h) => [neckRing(h, 0x141b2b), ...cap(h, 0x141b2b), ...belt().slice(1)] };
+const dutyBelt = () => [...belt(DARK, { buckle: null }), part(boxOf(0.05, 0.13, 0.05, -0.2, 0.93, 0.02), DARK, B.PELVIS), part(boxOf(0.06, 0.08, 0.05, 0.19, 0.96, 0.05), DARK, B.PELVIS), part(boxOf(0.05, 0.1, 0.03, 0.1, 1.32, 0.15, -0.12), DARK, B.CHEST)];
+OUTFITS.kapo = { top: NAVY, hem: 0.95, puff: 0.012, legs: 0x20283a, shoes: 0x121317, print: 'polizei', gear: (h) => [neckRing(h, NAVY), ...cap(h, NAVY), ...dutyBelt()] };
+OUTFITS.kapoVis = { top: 0xe9ee2c, hem: 0.9, puff: 0.018, legs: 0x20283a, shoes: 0x121317, glow: 0.07, print: 'polizeiVis', band: SILVER, bands: [1.0, 1.05, 9, 9], braces: true, gear: (h) => [neckRing(h, NAVY), ...cap(h, NAVY), ...dutyBelt().slice(1)] };
+OUTFITS.kapoWinter = { top: 0xe9ee2c, top2: NAVY, split: 1.03, glow: 0.08, hem: 0.88, puff: 0.022, legs: 0x20283a, hands: 0x15161a, shoes: 0x121317, print: 'polizeiVis', band: SILVER, bands: [1.03, 1.075, 9, 9], braces: true, gear: (h) => [neckRing(h, 0x141b2b), ...cap(h, 0x141b2b), ...dutyBelt().slice(1)] };
 // the riders: dark leather with a coloured yoke, the armour at the shoulders
 const leather = (hex, extra = () => []) => ({ top: hex, top2: 0x17181c, split: 1.3, hem: 0.92, puff: 0.014, legs: 0x1b1c20, hands: 0x141519, shoes: 0x111215, gear: (h) => [neckRing(h, 0x17181c), ...extra(h)] });
 const splint = () => [part(new THREE.CylinderGeometry(0.1, 0.086, 0.5, 12, 1, true).translate(-0.097, 0.36, -0.012), 0xe06a1c, B.SHIN_R, 4), ...[0.17, 0.34, 0.52].map((y) => part(new THREE.CylinderGeometry(0.104, 0.104, 0.03, 12, 1, true).translate(-0.097, y, -0.012), 0x17181b, B.SHIN_R, 4))];
 OUTFITS.biker = leather(0xb3271f, splint);
 OUTFITS.biker2 = leather(0x2f5f9a);
+// (a flight helmet's smoked visor pushed up on the brow, its cover, the cups over the ears and the microphone)
+const flightVisor = (h) => {
+  const F = Math.PI / 2, n = h.low ? 6 : 14, x = h.rx + 0.03;
+  return [part(headBand(h, 0.04, 0.6, 1.2, F - 1.02, F + 1.02, n), 0x20242a, B.HEAD), part(headBand(h, 0.045, 0.5, 0.78, F - 1.1, F + 1.1, n), 0xf2f3f1, B.HEAD), part(headBand(h, 0.0425, 1.17, 1.22, F - 1.0, F + 1.0, n), 0x0f1114, B.HEAD),
+    ...[1, -1].map((s) => part(new THREE.CylinderGeometry(0.04, 0.044, 0.03, h.low ? 8 : 16).rotateZ(-s * F).translate(s * x, h.y - 0.028, h.z - 0.012), 0xd9dcdd, B.HEAD)),
+    part(rod([x, h.y - 0.05, h.z + 0.01], [0.045, h.y - 0.098, h.z + h.rz + 0.022], 0.0035, 5), 0x17181b, B.HEAD), part(boxOf(0.026, 0.014, 0.014, 0.034, h.y - 0.099, h.z + h.rz + 0.024), 0x17181b, B.HEAD)];
+};
 OUTFITS.regaCrew = {
   top: 0xd2231c, top2: 0xb81d17, split: 1.2, hem: 0.88, puff: 0.014, legs: 0xc4201a, hands: 0x2e6fd6, shoes: 0x17181b, print: 'medic', glow: 0.05, band: SILVER, bands: [1.145, 1.195, 0.985, 1.03], legBands: true,
-  gear: (h) => [neckRing(h, 0xb81d17), part(shell(h, 0.028, (a) => 1.6 - 0.3 * Math.max(0, Math.sin(a)) + 0.35 * Math.max(0, -Math.sin(a) + 0.3)), 0xf2f3f1, B.HEAD), part(boxOf(0.19, 0.075, 0.02, 0, h.y + 0.045, h.z + 0.122, -0.4), DARK, B.HEAD), part(boxOf(0.055, 0.1, 0.03, -0.1, 1.31, 0.15, -0.12), DARK, B.CHEST),
-    part(new THREE.CapsuleGeometry(0.15, 0.22, 4, 10).scale(0.95, 1, 0.55).translate(0, 1.23, -0.215), 0xe8e02a, B.CHEST, 5), part(boxOf(0.2, 0.13, 0.05, 0, 1.13, -0.3), 0xd2231c, B.CHEST, 5)]
+  gear: (h) => [neckRing(h, 0xb81d17), part(shell(h, 0.028, (a) => 1.6 - 0.3 * Math.max(0, Math.sin(a)) + 0.35 * Math.max(0, -Math.sin(a) + 0.3)), 0xf2f3f1, B.HEAD), ...flightVisor(h), part(boxOf(0.055, 0.1, 0.03, -0.1, 1.31, 0.15, -0.12), DARK, B.CHEST), ...tourPack(0xe8e02a, 0xc4201a)]
 };
 
 // --- The patrol car -----------------------------------------------------------------------------------------------------------

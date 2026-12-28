@@ -60,6 +60,14 @@ Das Netz entsteht mit `npm run build:character` aus den Quellen in `tools/data/c
 - **Hände, die etwas halten:** `holding(poser)` für Fäuste, `onPoles()` für Stöcke, `onBar()` für eine Stange in beiden Händen; für Missionsleute `figur.rig.extra`. Die Posen `carry` und `stoop` schliessen die Hände von selbst, sobald `strike()` ein `hold` bekommt; nach `reach()` setzt man `figur.grips = true`.
 - **Zeit:** eine Uhr, die `NaN` wird, macht die ganze Figur unsichtbar.
 
+## Schneeschuhe, Boot und Gürtel
+
+- `rig.stand(footing)` ändert, wie breit und wie weit ausgedreht jemand geht (`SNOWSHOE_FOOTING` in `js/snowshoe.js`); ohne Angabe gilt wieder `GAIT`. Wer es setzt, stellt es beim Aufräumen zurück.
+- `js/snowshoe.js` zeichnet das Paar: Die Bindung folgt dem Fussknochen, das Deck hängt am Fussballen und legt sich mit `hang()` auf den Schnee.
+- `PlayerCrowd.dress(run, person, hat, shoes)` kennt auch `'snowshoes'` (eigene Kleider, Wanderschuhe) und `'wetsuit'` (Segeln, Surfen).
+- Gürtel mit `belt()` aus `js/mission-people.js` bauen, nicht als Kasten: `girdle()` in `js/character/in-game.js` legt sie um den Körper, der sie trägt.
+- Hält jemand etwas über `reach()` oder `strike()`, danach `figur.grips = true` setzen, sonst bleibt die Hand offen.
+
 ## Kleider, die nicht anliegen
 
 `hangFree` und `softCrotch` in `tools/character/pieces.mjs` lassen den Saum einer Jacke frei fallen. Danach `node tools/build-character.mjs geometry`. Eine Hose über einer anderen: `over` in `BOTTOMS` (Rock, Hockeyhose, Schwingerhose).

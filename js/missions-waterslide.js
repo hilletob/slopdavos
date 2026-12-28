@@ -4,7 +4,7 @@ import { t as tr } from './i18n.js';
 import { painted } from './missions-props.js';
 import { particles } from './missions-kit.js';
 import { FX_SHARE, edgeSound, snowPuff, snowSpray } from './missions-fx.js';
-import { Cast, POSES, between } from './mission-people.js';
+import { Cast, POSES, between, carvingBoard, carvingSki } from './mission-people.js';
 import { blip } from './missions-local.js';
 import { live, rescueHud, styleOnce } from './missions-blaulicht.js';
 import { chime, num, tone, whistle } from './police-kit.js';
@@ -35,10 +35,9 @@ const el = (tag, cls, parent) => { const e = document.createElement(tag); if (cl
 
 /** What is ridden, lying along +z, its top at y 0 */
 function deviceGeometry(id) {
-  const box = (w, h, d, x, y, z, hex, rx = 0) => painted(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), hex);
   let list;
-  if (id === 'board') list = [box(0.28, 0.018, 1.16, 0, 0.09, 0, 0x7a3fc2), box(0.27, 0.017, 0.24, 0, 0.118, 0.68, 0xf0c419, -0.26), box(0.27, 0.017, 0.24, 0, 0.118, -0.68, 0xf0c419, 0.26), box(0.24, 0.05, 0.13, 0, 0.12, 0.26, 0x17181b), box(0.24, 0.05, 0.13, 0, 0.12, -0.26, 0x17181b)];
-  else if (id === 'ski') list = [-0.13, 0.13].flatMap((x) => [box(0.08, 0.016, 1.5, x, 0.09, 0.05, 0x1f9be0), box(0.09, 0.015, 0.22, x, 0.117, 0.89, 0xffffff, -0.26), box(0.07, 0.04, 0.3, x, 0.11, 0, 0x17181b)]);
+  if (id === 'board') { const b = carvingBoard({ fine: true }), colours = { top: 0x7a3fc2, side: 0x202328, graphic: 0xf0c419, binding: 0xb9bec3 }; b.straps.dispose(); list = Object.entries(colours).map(([k, hex]) => painted(b[k].translate(0, 0.085, 0), hex)); } // (their boots are bathing shoes: no straps)
+  else if (id === 'ski') list = [-0.13, 0.13].flatMap((x) => { const k = carvingSki({ fine: true }), colours = { top: 0x1f9be0, shovel: 0xf4f6f7, side: 0x202328, stripe: 0xf4f6f7 }; k.binding.dispose(); return Object.entries(colours).map(([n, hex]) => painted(k[n].translate(x, 0.082, 0), hex)); });
   else list = Array.from({ length: 5 }, (_, i) => painted(new THREE.CapsuleGeometry(0.085, 1.62, 4, 10).rotateX(Math.PI / 2).translate((i - 2) * 0.155, 0.09, 0.1), i % 2 ? 0xffffff : 0xe8452f)).concat(painted(new THREE.CapsuleGeometry(0.11, 0.6, 4, 10).rotateZ(Math.PI / 2).translate(0, 0.17, -0.72), 0xffd23a));
   return mergeGeometries(list.map((g) => { const o = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(o.attributes)) if (!['position', 'normal', 'color'].includes(k)) o.deleteAttribute(k); return o; }));
 }

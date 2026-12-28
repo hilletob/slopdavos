@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAINT, container } from './event-kit.js';
 import { LooseProps, looseMovers } from './event-loose-props.js';
 import { createBoom, stepBoom } from './event-loose-physics.js';
-import { BONES, OUTFITS, boxOf, neckRing, beanie, part, rod, shell } from './mission-people.js';
+import { BONES, OUTFITS, belt, boxOf, neckRing, beanie, part, rod, shell } from './mission-people.js';
 import { QUALITY } from './quality.js';
 
 // js/event-wef-gates.js
@@ -36,7 +36,7 @@ OUTFITS.wefWarden ??= {
 };
 OUTFITS.wefSoldier ??= {
   top: 0x59604a, top2: 0x474c38, split: 1.16, hem: 0.86, puff: 0.02, legs: 0x4a4b38, hands: 0x23251f, shoes: 0x17150f,
-  gear: (h) => [neckRing(h, 0x3b3f30), lid(h, 0x4a4f3a, 0.3), part(boxOf(0.34, 0.05, 0.26, 0, 1.0, 0), 0x2f3226, BONES.PELVIS),
+  gear: (h) => [neckRing(h, 0x3b3f30), lid(h, 0x4a4f3a, 0.3), ...belt(0x2f3226, { y: 1, tall: 0.05, buckle: 0x1b1d17 }),
     ...[[0.09, 1.2], [-0.09, 1.2], [0, 1.1]].map(([x, y]) => part(boxOf(0.12, 0.11, 0.05, x, y, 0.155, -0.08), 0x3a3e2c, BONES.CHEST)),
     // (patches of the camouflage: brown and black on the back and the chest)
     ...[[0.1, 1.36, -0.15, 0x6b4c31], [-0.1, 1.27, -0.165, 0x22251d], [0.06, 1.14, -0.16, 0x6b4c31], [-0.12, 1.37, 0.125, 0x6b4c31]].map(([x, y, z, c]) => part(boxOf(0.1, 0.07, 0.014, x, y, z, 0, 0, x * 3), c, BONES.CHEST))]

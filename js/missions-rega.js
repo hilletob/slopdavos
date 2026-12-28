@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceHeight } from './terrain.js';
 import { painted, drapeRing } from './missions-props.js';
 import { CameraShake, FX_SHARE, ParticleBatch } from './missions-fx.js';
-import { Cast, POSES, fewer, groundFrame, waveElbow, waveTarget } from './mission-people.js';
+import { Cast, POSES, carvingBoard, fewer, groundFrame, waveElbow, waveTarget } from './mission-people.js';
 import { Badges, Dressed, boxAt, chime, handBar, live, num, tone, vertexMat, wrapPi } from './police-kit.js';
 import { createDog } from './police-dog.js';
 import { snowHud } from './missions-snowhud.js';
@@ -548,7 +548,10 @@ const regaRescue = {
       others: ['skier2', 'skitourer', 'hikerDay', 'tourer', 'skier2'].map((outfit, i) => cast.add({ model: few ? 'm02' : ['m02', 'f01', 'm04', 'm02', 'f02'][i], outfit, seed: 0.15 + i * 0.17, female: !few && (i === 1 || i === 4) }))
     };
     // what stands and lies about: boards in the snow, the orange bag on the mark
-    const board = (hex) => mergeGeometries([boxAt(0.27, 1.5, 0.02, hex, 0, 0.6, 0, -0.12, 0.3), boxAt(0.2, 0.05, 0.08, 0x1b1d22, 0, 0.85, 0.05, -0.12, 0.3), boxAt(0.2, 0.05, 0.08, 0x1b1d22, 0, 0.35, 0.09, -0.12, 0.3)]);
+    const board = (hex) => { // (stuck in the snow by its tail)
+      const b = carvingBoard({ fine: !few, low: few });
+      return mergeGeometries(Object.entries({ top: hex, side: 0x202328, graphic: 0xe9ebee, binding: 0x2a2d33, straps: 0x17181b }).map(([k, c]) => { const g = b[k].index ? b[k].toNonIndexed() : b[k]; for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); return painted(g, c); })).rotateX(-Math.PI / 2 - 0.12).rotateY(0.3).translate(0, 0.6, 0);
+    };
     w.boards = [0xf2c014, 0x1f5fd1, 0xd8261c, 0x24a06b].map((hex) => { const m = new THREE.Mesh(board(hex), w.boardMat ??= vertexMat()); m.castShadow = true; run.group.add(m); return m; });
     w.bag = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.4, 5, 12).rotateZ(Math.PI / 2).translate(0, 0.16, 0), new THREE.MeshStandardNodeMaterial({ color: 0xff7a1a, roughness: 0.6, emissive: new THREE.Color(0x5a2000) }));
     w.ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.2, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10 })); w.ring.renderOrder = 3;

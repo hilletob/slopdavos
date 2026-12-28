@@ -310,6 +310,13 @@ const snowboard = (hex, boots, seg) => {
   });
   return p;
 };
+/** A belt round the hips at height y with its buckle; js/character/in-game.js lays it round the body that wears it (`angles`: each vertex's way round, `off`: m over the cloth) */
+const belt = (hex, { y = 0.99, tall = 0.045, buckle = METAL } = {}) => {
+  const seg = 32, rows = [[-0.5, 0], [-0.5, 0.006], [0.5, 0.006], [0.5, 0]], at = ([k, off]) => (t) => { const c = Math.cos(t), n = Math.sin(t); return [Math.sign(c) * Math.abs(c) ** 0.8 * (0.17 + off), y + k * tall, Math.sign(n) * Math.abs(n) ** 0.8 * (0.13 + off)]; };
+  const out = [part(rings(rows.map(at), seg), hex, B.PELVIS)];
+  if (buckle !== null) out.push(part(boxOf(tall * 1.15, tall * 1.1, 0.006, 0, y, 0.139), buckle, B.PELVIS));
+  return tagged('belt', out);
+};
 /** A rucksack on the back with its straps */
 const pack = (hex, cross = null) => {
   const p = [part(new THREE.CapsuleGeometry(0.15, 0.2, 4, 10).scale(0.95, 1, 0.55).translate(0, 1.23, -0.215), hex, B.CHEST, PACK), part(boxOf(0.2, 0.13, 0.05, 0, 1.13, -0.3), hex, B.CHEST, PACK)];
@@ -329,7 +336,7 @@ const tourPack = (hex, trim, { reflect = 0xdfe5ea, tall = 1 } = {}) => {
     part(boxOf(0.27, 0.05, 0.02, 0, 1.04, 0.135), STRAP, B.PELVIS, PACK), part(boxOf(0.05, 0.036, 0.012, 0, 1.04, 0.15), METAL, B.PELVIS, PACK)
   ];
   for (const s of SIDES) {
-    p.push(part(rod([0.09 * s, 1.44, -0.12], [0.105 * s, 1.5, -0.02], 0.02, 6), STRAP, B.CHEST, PACK), part(rod([0.105 * s, 1.5, -0.02], [0.11 * s, 1.4, 0.105], 0.02, 6), STRAP, B.CHEST, PACK));
+    p.push(part(rod([0.09 * s, 1.45, -0.14], [0.105 * s, 1.535, -0.035], 0.02, 6), STRAP, B.CHEST, PACK), part(rod([0.105 * s, 1.535, -0.035], [0.107 * s, 1.515, 0.04], 0.02, 6), STRAP, B.CHEST, PACK), part(rod([0.107 * s, 1.515, 0.04], [0.11 * s, 1.4, 0.105], 0.02, 6), STRAP, B.CHEST, PACK));
     p.push(part(rod([0.11 * s, 1.4, 0.105], [0.125 * s, 1.2, 0.135], 0.018, 6), STRAP, B.CHEST, PACK), part(rod([0.125 * s, 1.2, 0.135], [0.165 * s, 1.1, -0.06], 0.013, 5), STRAP, B.CHEST, PACK));
     p.push(part(rod([0.13 * s, 1.06, -0.2], [0.13 * s, 1.4, -0.2], 0.012, 5), trim, B.CHEST, PACK), part(rod([0.15 * s, 1.04, 0.1], [0.16 * s, 1.04, -0.1], 0.02, 5), STRAP, B.PELVIS, PACK));
   }
@@ -1271,4 +1278,4 @@ export const turnTowards = (a, b, most) => wrap(a + Math.max(-most, Math.min(mos
 /** Fewer different figures on a phone: each is a texture of its own */
 export const fewer = () => !!QUALITY.mobile;
 // (what js/stop-people.js makes its travellers' clothes and its people of)
-export { ACCENT, Figure, JACKET, B as BONES, part, boxOf, rod, rings, shell, neckRing, beanie, skiBoots, pack, tagged };
+export { ACCENT, Figure, JACKET, B as BONES, part, boxOf, rod, rings, shell, belt, headBand, tourPack, neckRing, beanie, skiBoots, pack, tagged };

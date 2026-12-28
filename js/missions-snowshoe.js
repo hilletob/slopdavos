@@ -2,6 +2,7 @@ import { holding } from './character/hands.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from './terrain.js';
+import { snowLift } from './snow-surface.js';
 import { routePoint } from './missions-data-work.js';
 import { multiplier } from './missions-data-snowwork.js';
 import {
@@ -11,7 +12,9 @@ import {
 import { createDeer, createGrouse, createHare } from './wild-animals.js';
 import { particles } from './missions-kit.js';
 import { FX_SHARE } from './missions-fx.js';
-import { BONES as B, POSES, Poser } from './mission-people.js';
+import { POSES, Poser } from './mission-people.js';
+import { PlayerCrowd } from './character/in-game.js';
+import { SNOWSHOE_FOOTING, createSnowshoes, drawSnowshoePrint } from './snowshoe.js';
 import { onScreen, rescueHud, styleOnce } from './missions-blaulicht.js';
 import { pickCard } from './missions-lens.js';
 import { Badges, chime, live, num, tone } from './police-kit.js';
@@ -79,10 +82,10 @@ function printsMesh(marks, mat) {
   return m;
 }
 /** One's own way: a ring of prints */
-const OWN = 700, STEP = 0.6;
+const OWN = 700;
 function ownPrints() {
   const c = document.createElement('canvas'); c.width = 48; c.height = 96;
-  const x = c.getContext('2d'); x.fillStyle = 'rgba(66,92,132,.6)'; x.beginPath(); x.ellipse(24, 48, 21, 45, 0, 0, 7); x.fill(); x.strokeStyle = 'rgba(38,56,92,.7)'; x.lineWidth = 2.5; for (let y = 16; y < 86; y += 12) { x.beginPath(); x.moveTo(8, y); x.lineTo(40, y); x.stroke(); }
+  drawSnowshoePrint(c.getContext('2d'), 48, 96);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const pos = new Float32Array(OWN * 12), uv = new Float32Array(OWN * 8), idx = new Uint16Array(OWN * 6), g = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
   for (let i = 0; i < OWN; i++) { uv.set([0, 0, 1, 0, 1, 1, 0, 1], i * 8); const v = i * 4; idx.set([v, v + 1, v + 2, v, v + 2, v + 3], i * 6); }
@@ -91,14 +94,9 @@ function ownPrints() {
   let next = 0;
   return {
     mesh,
-    stamp(px, pz, yaw) { const s = Math.sin(yaw), k = Math.cos(yaw); [[-0.15, -0.31], [0.15, -0.31], [0.15, 0.31], [-0.15, 0.31]].forEach(([a, b], j) => { const qx = px + k * a + s * b, qz = pz - s * a + k * b; pos.set([qx, groundHeight(qx, qz) + OVER + 0.014, qz], next * 12 + j * 3); }); next = (next + 1) % OWN; at.needsUpdate = true; },
+    stamp(px, pz, yaw) { const s = Math.sin(yaw), k = Math.cos(yaw); [[-0.105, -0.363], [0.105, -0.363], [0.105, 0.272], [-0.105, 0.272]].forEach(([a, b], j) => { const qx = px + k * a + s * b, qz = pz - s * a + k * b; pos.set([qx, groundHeight(qx, qz) + Math.max(OVER + 0.014, snowLift(qx, qz) + 0.012), qz], next * 12 + j * 3); }); next = (next + 1) % OWN; at.needsUpdate = true; },
     clear() { pos.fill(0); next = 0; at.needsUpdate = true; }
   };
-}
-function shoeGeometry() {
-  const parts = [painted(new THREE.CylinderGeometry(1, 1, 0.02, 24).scale(0.125, 1, 0.32), 0x1e6a92), painted(new THREE.TorusGeometry(1, 0.055, 6, 32).rotateX(Math.PI / 2).scale(0.135, 0.3, 0.335), 0x12171d), painted(new THREE.BoxGeometry(0.17, 0.03, 0.05).translate(0, 0.03, 0.05), 0x12171d), painted(new THREE.BoxGeometry(0.16, 0.03, 0.04).translate(0, 0.03, -0.07), 0x12171d), painted(new THREE.BoxGeometry(0.09, 0.012, 0.26).translate(0, 0.016, 0), 0x2b3138)];
-  const g = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p))); for (const p of parts) p.dispose();
-  return g;
 }
 
 /** The zone: posts, a cord with small flags, signs that face outwards */
@@ -143,12 +141,13 @@ function buildCard(run, pick) {
     sel: c.sel, right: c.answer ? c.choices.indexOf(c.answer.what) : null, wrong: c.answer && !c.answer.right ? c.sel : null }) };
 }
 
-const snowGround = (_o, x, z) => groundHeight(x, z);
+// (what the soles stand on: the frames' teeth in the snow, also where it is groomed)
+const walked = (cm, x, z) => Math.max(cm.getGroundHeight(x, z, 'person') - 0.028, groundHeight(x, z) + snowLift(x, z) + 0.032);
 const hareTrack = {
   setup(run) {
     styleOnce('hare-track-css', CSS);
     const cm = run.hooks.controllerManager, root = new THREE.Group(); root.name = 'HareTrack'; run.group.add(root);
-    const w = run.work = { root, t: 0, poser: new Poser(), low: 0, view: 0, lens: null, key: false, sneakKey: false, sneakBtn: false, walked: 0, side: 1, stick: false, eye: new THREE.Vector3(), aim: new THREE.Vector3(), stood: { x: 0, z: 0 } };
+    const w = run.work = { root, t: 0, poser: new Poser(), low: 0, view: 0, lens: null, key: false, sneakKey: false, sneakBtn: false, stick: false, eye: new THREE.Vector3(), aim: new THREE.Vector3(), stood: { x: 0, z: 0 } };
     // the prints: those there from the start, those the hare makes in its flight
     const mat = new THREE.MeshStandardNodeMaterial({ map: printAtlas(), transparent: true, depthWrite: false, roughness: 0.95, side: THREE.DoubleSide }), of = (route, what, seed, old, s0, s1) => marksAlong(route, what, seed, s0, s1).map((m) => ({ ...m, kind: what, old: !!old }));
     const marks = TRAILS.flatMap((tr, i) => of(tr.route, tr.what, i + 1, tr.old));
@@ -161,7 +160,7 @@ const hareTrack = {
     // the animals
     w.hare = createHare(); w.deer = DEER.map(() => createDeer()); w.birds = GROUSE.map(() => createGrouse());
     for (const a of [w.hare, ...w.deer, ...w.birds]) root.add(a.group);
-    const shoeGeo = shoeGeometry(), shoeMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6 }); w.shoes = [0, 1].map(() => { const m = new THREE.Mesh(shoeGeo, shoeMat); m.castShadow = true; root.add(m); return m; });
+    w.shoes = createSnowshoes(root); w.landed = [true, true]; PlayerCrowd.dress(run, cm.entities.person, null, 'snowshoes');
     // the page
     w.card = buildCard(run, (i) => { const g = run.state?.game; if (g?.card && live(run)) answerCard(g, i); });
     w.glass = el('div', 'hz-lens'); for (let i = 0; i < 4; i++) w.glass.append(el('i')); w.glass.append(el('b')); w.white = el('u'); w.glass.append(w.white); w.glass.hidden = true; document.body.append(w.glass); run.cleanups.push(() => w.glass.remove());
@@ -179,7 +178,7 @@ const hareTrack = {
     run.listen(window, 'blur', () => { w.sneakKey = w.sneakBtn = false; });
     cm.personDriver = (dt) => hareTrack.drive(run, dt, cm);
     cm.personPoser = holding((dt, p) => hareTrack.pose(run, dt, p, cm));
-    run.cleanups.push(() => { hareTrack.toggle(run, false); cm.personDriver = null; cm.personPoser = null; const p = cm.entities.person; p.rig.placed = false; p.speed = 0; p.position.y = cm.getGroundHeight(p.position.x, p.position.z, 'person'); });
+    run.cleanups.push(() => { hareTrack.toggle(run, false); cm.personDriver = null; cm.personPoser = null; w.rig?.stand(); const p = cm.entities.person; p.rig.placed = false; p.speed = 0; p.position.y = cm.getGroundHeight(p.position.x, p.position.z, 'person'); });
   },
   reset(run) {
     const w = run.work, g = run.state.game, p = run.hooks.controllerManager.entities.person;
@@ -252,11 +251,11 @@ const hareTrack = {
       p.position.x += (tx - x) * q; p.position.z += (tz - z) * q; p.heading += wrap(Math.atan2(C.x - tx, C.z - tz) - p.heading) * q; W.heading = p.heading;
     } else { p.position.x += Math.sin(W.heading) * W.speed * dt; p.position.z += Math.cos(W.heading) * W.speed * dt; cm.resolveHorizontalCollision(p.position, 0.48, null, p); }
     p.position.y = cm.getGroundHeight(p.position.x, p.position.z, 'person', p.position.y); p.verticalVel = 0;
-    w.walked += Math.abs(W.speed) * dt;
-    if (w.walked < STEP) return;
-    w.walked -= STEP; w.side = -w.side;
-    const rx = Math.cos(W.heading) * 0.17 * w.side, rz = -Math.sin(W.heading) * 0.17 * w.side, px = p.position.x + rx, pz = p.position.z + rz, loud = clamp(W.noise, 0.05, 1);
-    w.own.stamp(px, pz, W.heading); hareTrack.crunch(run, loud);
+  },
+  /** A foot sets down: the crunch, what it throws up (its print shows once it is lifted) */
+  land(run, foot, p) {
+    const W = run.state.game.walker, loud = clamp(W.noise, 0.05, 1), s = Math.sin(foot.yaw), c = Math.cos(foot.yaw), px = foot.px + s * 0.135, pz = foot.pz + c * 0.135, rx = c * 0.17 * foot.side, rz = -s * 0.17 * foot.side;
+    hareTrack.crunch(run, loud);
     if (loud > 0.3) { const pb = particles(run); for (let i = 0; i < 3 * FX_SHARE; i++) pb.spawn({ x: px, y: p.position.y + 0.1, z: pz, vx: rx * 3 + (Math.random() - 0.5) * 0.6, vy: 0.7 + 0.5 * Math.random(), vz: rz * 3 + (Math.random() - 0.5) * 0.6, gravity: 3.4, life: 0.5, size0: 0.1, size1: 0.34, alpha: 0.6, r: 1, g: 1, b: 1 }); }
   },
   crunch(run, loud) {
@@ -266,16 +265,15 @@ const hareTrack = {
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 1500 + 900 * loud; f.Q.value = 0.6; g.gain.value = 0.03 + 0.17 * loud; src.connect(f).connect(g).connect(a.mix); src.start(now);
   },
   pose(run, dt, p, cm) {
-    const w = run.work, g = run.state?.game, rig = p.rig, P = w.poser, x = p.position.x, z = p.position.z, y = p.position.y;
-    rig.update(dt, x, z, p.heading, snowGround, cm, 0); P.rig = rig;
-    const on = cm.activeMode === 'person'; w.shoes.forEach((m) => { m.visible = on; });
+    const w = run.work, g = run.state?.game, rig = p.rig, P = w.poser, x = p.position.x, z = p.position.z;
+    rig.stand(SNOWSHOE_FOOTING); rig.update(dt, x, z, p.heading, walked, cm, 0); P.rig = rig; w.rig = rig;
+    const on = cm.activeMode === 'person'; w.shoes.show(on);
+    rig.feet.forEach((f, i) => { if (on && g && f.swing === w.landed[i]) { if (f.swing) w.own.stamp(f.px + Math.sin(f.yaw) * 0.135, f.pz + Math.cos(f.yaw) * 0.135, f.yaw); else hareTrack.land(run, f, p); } w.landed[i] = !f.swing; });
     if (!g || !on) return;
     w.low = clamp(w.low + (g.card ? dt / 0.4 : -dt / 0.35), 0, 1);
     const k = ease(w.low), sneak = (w.sneakKey || w.sneakBtn) && Math.abs(p.speed) > 0.1 ? 1 : 0; void sneak;
-    if (k > 0) P.strike(POSES.stoop, x, y, z, _q.setFromAxisAngle(UP, p.heading), { k });
-    // (the snowshoes under the soles, however the feet stand; a bone's place in the pose is where the body's origin goes with it, the foot itself is at rig.bind)
-    const a = rig.pose;
-    [B.FOOT_L, B.FOOT_R].forEach((b, i) => { const o = b * 8, m = w.shoes[i]; m.quaternion.set(a[o], a[o + 1], a[o + 2], a[o + 3]); m.position.set(rig.bind[b].x, -0.004, rig.bind[b].z + 0.045).multiplyScalar(rig.s).applyQuaternion(m.quaternion); m.position.x += a[o + 4]; m.position.y += a[o + 5]; m.position.z += a[o + 6]; });
+    if (k > 0) { const sx = Math.cos(p.heading) * 0.17, sz = -Math.sin(p.heading) * 0.17, y = Math.max(walked(cm, x + sx, z + sz), walked(cm, x - sx, z - sz)); P.strike(POSES.stoop, x, y, z, _q.setFromAxisAngle(UP, p.heading), { k }); }
+    w.shoes.place(rig, (u, v) => walked(cm, u, v), dt);
   },
   update(run, ctx, dt, cm) {
     const w = run.work, g = run.state.game, p = cm.entities.person, k = cm.keys;
@@ -357,7 +355,7 @@ const hareTrack = {
       if (cam.fov !== L.fov) { cam.fov = L.fov; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld(); w.white.style.opacity = L.flash > 0.24 ? String((L.flash - 0.24) * 7) : '0'; w.glass.classList.toggle('is-calm', g.walker.breath < 0.35);
     }
-    cm.entities.person.mesh.visible = !L; w.shoes.forEach((m) => { m.visible = m.visible && !L; });
+    cm.entities.person.mesh.visible = !L; if (L) w.shoes.show(false);
     const here = live(run) && !C && !L ? printHere(g, p.x, p.z) : null, q = here && routePoint(here.trail.route, here.s, 0), at = q && { x: q.x, y: groundHeight(q.x, q.z) + 0.35, z: q.z };
     w.badges.show('print', cam, at && onScreen(_a.set(at.x, at.y, at.z), cam) ? at : null, { text: 'Read the track', key: 'Space', tone: 'blue' }, () => hareTrack.use(run));
     const d = g.deer.find((o) => o.state === 'rest' && !o.shot), dp = d && w.deerAt[g.deer.indexOf(d)], far = dp ? Math.hypot(dp.x - p.x, dp.z - p.z) : 99;
