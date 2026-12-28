@@ -380,8 +380,8 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
   } else if (kind === 'crash') {
     const severity = clamp(finite(options.severity, intensity));
     const variant = Math.floor(random() * resources.crashes.body.length);
-    const rate = (1.16 - severity * 0.24) * (0.96 + random() * 0.08), share = clip ? 0.5 : 1;
-    if (clip) play(clip.buffer, start, 0.95 + random() * 0.1, clip.level / levels.crash);
+    const rate = (1.16 - severity * 0.24) * (0.96 + random() * 0.08), share = clip ? 0.4 : 1;
+    if (clip) play(clip.buffer, start, 0.95 + random() * 0.1, clip.level / levels.crash, clip.cue);
     play(resources.crashes.body[variant], start, rate, (0.9 + severity * 0.1) * share);
     play(resources.crashes.metal[variant], start + 0.003, rate, (0.04 + severity ** 1.4 * 0.56) * share);
     if (severity > 0.6 && !clip) {

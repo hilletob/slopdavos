@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { AudioEffects, CUES, EffectLoop, PICK, nearbyCar, recordingOf } from '../js/audio-effects.js';
 import { MissionAudio, SlideSound, strideSound } from '../js/missions-fx.js';
-import { TOWERS, createSoundscape, crowdNear, inWood, ringing, streamNear } from '../js/soundscape.js';
+import { ChurchClocks, TOWERS, createSoundscape, crowdNear, inWood, ringing, streamNear, struck } from '../js/soundscape.js';
 import { PASTURES, grazing } from '../js/cow-pastures.js';
 import { CityAudioSources } from '../js/audio-sources.js';
-import { CityAudioSystem } from '../js/audio-system.js';
+import { CityAudioSystem, crashSound } from '../js/audio-system.js';
 import { createAnnouncements } from '../js/announcements.js';
 import { Radio } from '../js/radio.js';
 import { playThunder } from '../js/audio-events.js';
+import { Vario } from '../js/missions-paraglide.js';
 import { rinkSound } from '../js/missions-ice.js';
 import { RinkAudio } from '../js/rink-audio.js';
 
@@ -255,6 +256,39 @@ test('what sounds round a place: streams, birds, bells, a crowd', () => {
   clock.minute = 665; assert.ok(names(TOWERS[0].x + 50, 1, TOWERS[0].z).includes('church-bells')); assert.ok(!names(9000, 1, 9000).includes('church-bells'));
   const crowd = Array.from({ length: 30 }, (_, i) => ({ x: i, z: 0 }));
   assert.equal(crowdNear({ crowd, hours: [7, 0.5] }, 0, 0, 12).n, 30); assert.equal(crowdNear({ crowd, hours: [7, 0.5] }, 0, 0, 3), null); assert.equal(crowdNear(null, 0, 0, 12), null);
+});
+
+test('the church towers strike the hours: twelve at midnight, none after a jump or where the bells ring', (t) => {
+  assert.deepEqual([[1439.9, 0.1], [59.9, 60], [779.5, 780.2], [659.9, 660.1], [30, 31], [300, 900], [60, 60]].map((q) => struck(...q)), [12, 1, 1, 0, 0, 0, 0]);
+  const a = audioFor(t), c = a.context, clock = { minute: 1439.9 }, made = [];
+  c.sampleRate = 8000; c.createBuffer = (n, length) => { const d = new Float32Array(length); return { getChannelData: () => d }; };
+  a.listener = {}; a.spatial = () => { const e = { input: {}, update() {}, dispose() { this.gone = true; } }; made.push(e); return e; };
+  const clocks = new ChurchClocks(a, { minute: () => clock.minute, ground: () => 0 }), at = TOWERS.find((q) => q.id === 'st-theodul');
+  clocks.update(at.x, at.z); clock.minute = 0.1;
+  for (let i = 0; i < 400; i++) { clocks.update(at.x, at.z); c.currentTime += 0.1; }
+  assert.equal(a.played.length, 12); assert.ok(made.length === 1 && made[0].gone && !clocks.jobs.length);
+  // (by night: eleven at 23:00, half a minute later the twelve of midnight, the last of the eleven still ringing out)
+  a.played.length = 0; clock.minute = 1379.9; clocks.was = null; clocks.update(at.x, at.z);
+  for (let i = 0; i < 700; i++) { clock.minute = (1379.9 + i * 0.2) % 1440; if (i * 0.2 < 119) clocks.update(at.x, at.z); c.currentTime += 0.1; }
+  assert.equal(a.played.length, 23);
+});
+
+test('a blow has the recording of what was struck', () => {
+  const name = (q, light, severity) => crashSound({ speed: 10, ...q }, light, severity)?.name, box = (hx, hz, h) => ({ obb: { hx, hz }, minY: 0, maxY: h });
+  assert.equal(name({ kind: 'vehicle' }, false, 0.1), 'crash-light'); assert.equal(name({ kind: 'vehicle' }, false, 0.6), 'crash-heavy');
+  assert.equal(name({ kind: 'building', b: box(8, 6, 9) }, false, 0.5), 'crash-wall'); assert.equal(name({ kind: 'building', b: box(8, 6, 9) }, false, 0.1), 'crash-light');
+  assert.equal(name({ kind: 'building', b: box(4, 0.06, 1.1) }, false, 0.5), 'crash-barrier'); assert.equal(name({ kind: 'post', b: {} }, false, 0.3), 'crash-barrier');
+  assert.equal(name({ kind: 'building', b: { tree: true } }, false, 0.3), 'crash-wood'); assert.equal(name({ kind: 'building', b: { ...box(1, 2, 2), vehicle: {} } }, false, 0.5), 'crash-heavy');
+  assert.equal(name({ kind: 'vehicle' }, true, 0.3), 'crash-bike'); assert.equal(name({ b: {} }, false, 0.1), undefined);
+});
+
+test('the recorded vario: higher and quicker with the climb, the low tone sinking hard', (t) => {
+  const a = audioFor(t), v = new Vario(a), heard = (climb) => { a.played.length = 0; a.context.currentTime += 2; v.next = v.nextBuzz = 0; v.update(climb, true); return a.played[0]; };
+  for (const n of ['vario-climb', 'vario-sink', 'vario-near']) a.effects.buffers.set(n, { name: n, duration: 2 });
+  const weak = heard(0.3), strong = heard(4);
+  assert.ok(weak.offset === 0 && strong.offset === 1.5); assert.ok(Math.abs(700 * weak.playbackRate.value - 671) < 1 && Math.abs(1400 * strong.playbackRate.value - 1300) < 1);
+  assert.equal(heard(0).buffer.name, 'vario-near'); assert.equal(heard(-3).buffer.name, 'vario-sink'); assert.equal(heard(-1), undefined);
+  v.dispose();
 });
 
 test('every recording of the folder is used, but the motorbike', () => {

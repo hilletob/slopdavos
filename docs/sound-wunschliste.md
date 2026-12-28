@@ -87,7 +87,7 @@ Alle 21 Sounds liegen als WAV und MP3 vor. Sie sind eingebunden. Es gelten diese
 
 **Am meisten bringen:** `thunder-near`, `thunder-far`, `hockey-boards`, `skate-glide`, `goal-horn`.
 
-Nicht nötig: Schuss, Pass und Bremsen im Hockey (schon in `ice-hockey`) und das Vario des Gleitschirms, das auch in echt ein elektronischer Ton ist.
+Nicht nötig: Schuss, Pass und Bremsen im Hockey (schon in `ice-hockey`) und in dieser Runde das Vario des Gleitschirms. Die Vorgaben dafür stehen in Runde 4.
 
 ### Gewitter und Hockey
 
@@ -150,6 +150,62 @@ An jeden Prompt anhängen: *Dry recording, no reverb, no music, no voices.*
 - `casino-chips`: *Casino table sounds, two takes of clay chips being placed on felt, then two takes of a playing card being dealt on felt, four separate takes with half a second of silence between them.*
 - `squirrel-chatter`: *European red squirrel chattering softly with claws scratching on tree bark, three separate takes with half a second of silence between them, no birds.*
 - `marmot-whistle`: *Alpine marmot alarm whistle, single very sharp high calls, three separate takes with half a second of silence between them, no wind.*
+
+## Vierte Runde: Unfälle, Vario und Stundenschlag
+
+Alles in Mono, 48 kHz, WAV und MP3, Spitze um −6 dBFS. Bei Varianten mindestens 0,5 s Stille dazwischen und die Schnittmarken ins README. Alle 13 Dateien liegen vor. Sie sind im Spiel eingebunden, die Spalte «Heute» beschreibt den Stand davor. Die [Schnittmarken für Runde 4](../assets/sounds/effects/README.md#schnittmarken-für-runde-4) enthalten 30 Ausschnitte.
+
+**Am meisten bringen:** `crash-light`, `crash-heavy`, `crash-barrier`, `vario-climb`.
+
+### Unfälle
+
+Heute gibt es eine einzige Aufnahme, `car-impact`, für jeden harten Zusammenstoss mit dem Auto. Alles andere ist berechnet. `car-impact` bleibt als weitere Variante für harte Unfälle.
+
+| Name | Art, Länge | Was | Wo im Spiel | Heute |
+| --- | --- | --- | --- | --- |
+| `crash-light` | 4 Varianten, je 1 s | Parkrempler: dumpfer Schlag auf Stossstange und Blech, kein Glas | langsames Anstossen an Autos und Mauern | berechnet |
+| `crash-heavy` | 4 Varianten, je 2,5 s | schwerer Aufprall, Blech faltet sich, Scheibe splittert, Teile fallen nach | harte Zusammenstösse zwischen Fahrzeugen | `car-impact`, immer dieselbe |
+| `crash-wall` | 3 Varianten, je 2 s | Auto gegen Beton oder Hauswand: kurz, hart, mit bröckelnden Steinchen | Häuser, Stützmauern, Tunnelwände | `car-impact` oder berechnet |
+| `crash-barrier` | 3 Varianten, je 1,5 s | Auto gegen Leitplanke: Metall auf Metall, langes Scheppern | Leitplanken und Geländer an den Passstrassen | `car-impact` oder berechnet |
+| `crash-wood` | 3 Varianten, je 1,5 s | Auto gegen Baum oder Holzzaun: dumpfer Schlag, Holz bricht | Bäume, Zäune, Hütten | `car-impact` oder berechnet |
+| `crash-snow` | 3 Varianten, je 1,5 s | Auto in den Schneehaufen: weicher, gedämpfter Aufprall, Schnee rutscht nach | Schneewälle im Winter | `car-impact` oder berechnet |
+| `crash-bike` | 3 Varianten, je 1,5 s | Velo oder Motorrad stürzt: Rahmen scheppert, Lenker schlägt auf | Velos und Cargobikes im Verkehr | berechnet |
+| `car-rollover` | 2 Varianten, je 3 s | Auto kippt und rollt aufs Dach, mehrere Schläge, Glas | umkippende Fahrzeuge | berechnet |
+| `metal-scrape` | Loop, 4 s | Blech schleift gleichmässig über Asphalt, ohne Schläge | Fahrzeug rutscht auf der Seite oder an einer Mauer entlang | stumm |
+
+### Vario beim Gleitschirm
+
+Das Vario zeigt an, ob man Höhe gewinnt oder verliert, und piepst dazu. Das Spiel ändert Tonhöhe und Tempo laufend mit den Metern pro Sekunde. Darum braucht es saubere Einzeltöne ohne eingebaute Melodie, das Spiel wiederholt sie selbst.
+
+| Name | Art, Länge | Was | Wo im Spiel | Heute |
+| --- | --- | --- | --- | --- |
+| `vario-climb` | 3 Töne, je 0,15 s | ein einzelner Piepser fürs Steigen: schwach 700 Hz, mittel 1000 Hz, stark 1400 Hz | ab 0,15 m/s Steigen, je stärker, desto höher und schneller | berechnet |
+| `vario-sink` | Loop, 2 s | tiefer, gleichmässiger Dauerton fürs Sinken, 220 Hz | ab 2,6 m/s Sinken, je stärker, desto tiefer | berechnet |
+| `vario-near` | Einzeln, 0,08 s | ganz kurzer, leiser Ticker, 380 Hz | am Rand der Thermik, kurz vor dem Steigen | berechnet |
+
+### Stundenschlag
+
+| Name | Art, Länge | Was | Wo im Spiel | Heute |
+| --- | --- | --- | --- | --- |
+| `church-strike` | 2 Varianten, je 6 s | ein einzelner Schlag auf eine grosse Kirchenglocke, ganz ausklingend, ohne Geläut | Stundenschlag der Kirchen | berechnet |
+
+### Prompts der vierten Runde
+
+An jeden Prompt anhängen: *Dry recording, no reverb, no music, no voices.*
+
+- `crash-light`: *Low-speed parking bump between two cars, dull thud on plastic bumper and sheet metal, no glass, no engine, four separate takes with half a second of silence between them.*
+- `crash-heavy`: *Violent high-speed car crash, heavy impact with crumpling sheet metal, shattering glass and falling debris, no engine, no tyre squeal, four separate takes with half a second of silence between them.*
+- `crash-wall`: *Car hitting a solid concrete wall, short hard impact with crushed metal and small crumbling stones, no engine, three separate takes with half a second of silence between them.*
+- `crash-barrier`: *Car hitting a steel highway guardrail, metal on metal impact with long rattling vibration, no engine, three separate takes with half a second of silence between them.*
+- `crash-wood`: *Car hitting a tree and a wooden fence, deep thud with cracking and splintering wood, no engine, three separate takes with half a second of silence between them.*
+- `crash-snow`: *Car driving into a large snowbank, soft muffled impact with snow compressing and sliding down, no engine, three separate takes with half a second of silence between them.*
+- `crash-bike`: *Bicycle falling onto asphalt, rattling frame, chain and handlebar hitting the ground, three separate takes with half a second of silence between them.*
+- `car-rollover`: *Car rolling over onto its roof, several heavy metal impacts in a row with breaking glass and settling debris, no engine, two separate takes with half a second of silence between them.*
+- `metal-scrape`: *Sheet metal of a car body scraping steadily over asphalt, constant speed, no impacts, no engine, seamless loop.*
+- `vario-climb`: *Paraglider variometer beep, clean electronic tone, three single short beeps of 0.15 seconds at 700, 1000 and 1400 hertz with half a second of silence between them.*
+- `vario-sink`: *Paraglider variometer sink alarm, constant low electronic tone at 220 hertz, steady pitch and volume, seamless loop.*
+- `vario-near`: *Paraglider variometer thermal sniffer, one very short soft electronic tick at 380 hertz.*
+- `church-strike`: *Single stroke of a large church tower bell, deep tone ringing out completely, two separate takes with half a second of silence between them, no peal, no birds, no wind.*
 
 ## Ursprüngliche Vorgaben
 

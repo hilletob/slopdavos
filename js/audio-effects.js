@@ -31,7 +31,17 @@ export const CUES = {
   'coffee-machine': [[0, 3], [3.6, 7.6], [8.2, 11.2]],
   'casino-chips': [[0, 0.5], [1.1, 1.6], [2.2, 2.7], [3.3, 3.8]],
   'squirrel-chatter': [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
-  'marmot-whistle': [[0, 1], [1.6, 2.6], [3.2, 4.2]]
+  'marmot-whistle': [[0, 1], [1.6, 2.6], [3.2, 4.2]],
+  'crash-light': [[0, 1], [1.6, 2.6], [3.2, 4.2], [4.8, 5.8]],
+  'crash-heavy': [[0, 2.5], [3.1, 5.6], [6.2, 8.7], [9.3, 11.8]],
+  'crash-wall': [[0, 2], [2.6, 4.6], [5.2, 7.2]],
+  'crash-barrier': [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  'crash-wood': [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  'crash-snow': [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  'crash-bike': [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  'car-rollover': [[0, 3], [3.6, 6.6]],
+  'vario-climb': [[0, 0.15], [0.75, 0.9], [1.5, 1.65]],
+  'church-strike': [[0, 6], [6.6, 12.6]]
 };
 // Which takes of a file are what: play(…, { cue: effects.take(name, PICK.…) })
 export const PICK = { light: [0, 1], hard: [2, 3], pads: [0, 1], glove: [2, 3], shove: [0, 1], toss: [2, 3], chip: [0, 1], card: [2, 3], nail: [0, 1, 2], beside: [3] };
@@ -51,7 +61,8 @@ const LOOPS = new Set(['ridge-wind', 'alpine-cowbells', 'rescue-helicopter', 'po
   'applause-big', 'applause-loop', 'applause-small', 'clap-rhythm', 'fan-drums', 'stadium-murmur', 'stadium-roar', 'stadium-goal', 'stadium-ooh', 'stadium-boo', 'goal-horn', 'referee-whistle',
   'hockey-boards', 'hockey-check', 'hockey-post', 'hockey-save', 'skate-glide', 'crowd-cheer', 'crowd-cowbells', 'crowd-winter', 'crowd-indoor', 'festival-crowd', 'festival-tent', 'festival-brass',
   'festival-accordion', 'festival-grill', 'thunder-near', 'thunder-far', 'snow-shovel', 'snow-blower', 'plough-blade', 'wake-water', 'water-splash', 'sail-flap', 'bar-nail', 'coffee-machine',
-  'roulette-ball', 'casino-chips', 'squirrel-chatter', 'marmot-whistle']);
+  'roulette-ball', 'casino-chips', 'squirrel-chatter', 'marmot-whistle',
+  'crash-light', 'crash-heavy', 'crash-wall', 'crash-barrier', 'crash-wood', 'crash-snow', 'crash-bike', 'car-rollover', 'metal-scrape', 'vario-climb', 'vario-sink', 'vario-near', 'church-strike']);
 const KEEP = 120;
 
 function toMono(context, buffer) {

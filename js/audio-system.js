@@ -1,4 +1,4 @@
-import { AudioEffects, BLINK, BUS_DOORS, EffectLoop, nearbyCar, recordingOf } from './audio-effects.js';
+import { AudioEffects, BLINK, BUS_DOORS, CUES, EffectLoop, nearbyCar, recordingOf } from './audio-effects.js';
 import { createSynthResources, createMotorVoice, engineSound, setControlRate } from './audio-synthesis.js';
 import { hornOf, hornVoice, loadHorns } from './audio-horns.js';
 import { ENGINES } from './audio-engines.js';
@@ -90,6 +90,20 @@ class SpatialEmitter {
 
 /** What a closed cabin leaves of the world outside: { gain, cutoff (Hz) }, for `share` 0 (outdoors) .. 1 (in a tunnel) */
 export const cabinSound = (share) => ({ gain: (1 - clamp(share, 0, 1)) ** 1.5, cutoff: 20000 * 0.02 ** clamp(share, 0, 1) });
+
+/** Which recording a blow has: { name, level }, null for none. `kind`: 'vehicle', 'post', 'building' (anything that stands), `b`: what was
+ *  struck; `light`: a bicycle in it; `severity` 0..1 */
+function crashSound({ kind, b, speed }, light, severity) {
+  if (light) return speed > 2.5 ? { name: 'crash-bike', level: 0.3 + 0.2 * severity } : null;
+  if (kind === 'vehicle' || b?.vehicle || b?.loose) return severity < 0.25 ? { name: 'crash-light', level: 0.24 + 0.6 * severity } : { name: 'crash-heavy', level: 0.62 * (0.6 + 0.4 * severity) };
+  if (b?.tree) return { name: 'crash-wood', level: 0.3 + 0.25 * severity };
+  if (kind === 'post') return { name: 'crash-barrier', level: 0.28 + 0.3 * severity };
+  if (kind !== 'building') return null;
+  // (a railing: thin and no higher than one leans on)
+  const o = b?.obb, thin = o ? Math.min(o.hx, o.hz) : Math.min(b?.maxX - b?.minX, b?.maxZ - b?.minZ) / 2;
+  if (thin < 0.2 && b.maxY - (b.minY ?? 0) < 1.6) return { name: 'crash-barrier', level: 0.26 + 0.3 * severity };
+  return severity < 0.18 ? { name: 'crash-light', level: 0.22 + 0.6 * severity } : { name: 'crash-wall', level: 0.6 * (0.6 + 0.4 * severity) };
+}
 
 const STEPS = { snow: 'snow-steps', gravel: 'steps-gravel', grass: 'steps-grass', wood: 'steps-wood' };
 class CityAudioSystem {
@@ -317,6 +331,7 @@ class CityAudioSystem {
     if (near !== this.herd) { this.bells.stop(0.5); this.herd = near; }
     if (near) this.bells.set(0.4, 1, near);
     this.marmots(near && position, high);
+    this.clocks?.update(position.x, position.z);
     // What js/soundscape.js knows of: streams, birds, bells, crowds; looked for twice a second
     const A = this.around, now = this.context.currentTime;
     if (now >= A.next || now < A.next - 1) { A.next = now + 0.5; A.list = this.surroundings?.(position.x, position.y, position.z) || []; }
@@ -540,11 +555,14 @@ class CityAudioSystem {
     return true;
   }
 
-  /** Sheet metal and glass, where a car is hit hard */
-  crashClip({ kind }, light, severity) {
-    if (light || severity < (kind === 'vehicle' ? 0.25 : 0.4)) return null;
-    const buffer = this.effects.get('car-impact');
-    return buffer && { buffer, level: 0.66 * (0.6 + 0.4 * severity) };
+  /** The recording for a blow, by what was struck and how hard; null: the computed one alone */
+  crashClip(impact, light, severity) {
+    const q = crashSound(impact, light, severity), fx = this.effects;
+    if (!q) return null;
+    // (among the hard ones the first recording of all, now and then)
+    const name = q.name === 'crash-heavy' && fx.buffers.has('car-impact') && Math.random() < 0.2 ? 'car-impact' : q.name;
+    const buffer = fx.get(name);
+    return buffer && { buffer, level: q.level, cue: CUES[name] ? fx.take(name) : null };
   }
 
   /** A stroke of a level crossing's bell (js/level-crossings.js): { id, x, y, z, seed } */
@@ -717,7 +735,7 @@ class CityAudioSystem {
         state.signal = when + (source.walk ? 0.5 : 1);
       }
     }
-    if (this.sources.controllers.activeMode === 'car') { this.effects.get('car-impact'); this.effects.get('turn-signal'); } // (there when it is needed)
+    if (this.sources.controllers.activeMode === 'car') { for (const name of this.limits.motors > 6 ? ['car-impact', 'crash-light', 'crash-heavy', 'crash-wall', 'crash-barrier'] : ['crash-light', 'crash-heavy']) this.effects.get(name); this.effects.get('turn-signal'); } // (there when it is needed)
     this.effects.trim();
     this.busDoors(now);
     for (const source of sources.motors) {
@@ -786,4 +804,4 @@ class CityAudioSystem {
   }
 }
 
-export { CityAudioSystem };
+export { CityAudioSystem, crashSound };

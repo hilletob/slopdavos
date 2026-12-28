@@ -1,8 +1,8 @@
 # Davos · Geräuschbibliothek
 
-[Alle 95 Sounds anhören](preview.html) · [Wunschliste und Vorgaben](../../../docs/sound-wunschliste.md)
+[Alle 108 Sounds anhören](preview.html) · [Wunschliste und Vorgaben](../../../docs/sound-wunschliste.md)
 
-Stand 28. Dezember 2026 sind 94 der 95 Effekte im Spiel angeschlossen, auch die **40 Sounds aus Runde 2 und 3**. Für `engine-motorbike` fehlt ein fahrbares Motorrad. Pegel und Auslösung stehen in `js/audio-effects.js`, `js/audio-system.js`, `js/soundscape.js`, `js/announcements.js` und den Missionen.
+Stand 28. Dezember 2026 sind 107 der 108 Effekte im Spiel angeschlossen, auch die 13 Sounds aus Runde 4. Für `engine-motorbike` fehlt ein fahrbares Motorrad. Pegel und Auslösung stehen in `js/audio-effects.js`, `js/audio-system.js`, `js/soundscape.js`, `js/announcements.js` und den Missionen.
 
 Die Offline-Vorschau spielt die MP3 ab. Die WAV-Dateien liegen nur lokal und sind per `.gitignore` ausgeschlossen. Jeder Effekt liegt als WAV mit 16-Bit-PCM und als MP3 für das Spiel vor, jeweils mit 48 kHz. Von den 26 Effekten der ersten Runde sind 23 mono. `forest-birds`, `rain-roof` und `cablecar-hum` sind stereo, ebenso die 29 unveränderten Dateien der bisherigen Sammlung.
 
@@ -19,7 +19,55 @@ Die Pfade zum Spielcode beziehen sich auf das Projektverzeichnis. In `js/audio-e
 - **Motoren** — In `recordingOf` die vorhandenen Benzin- und Dieselclips für mittlere Drehzahlen behalten. Zwischen benachbarten Stufen überblenden und die berechnete Schicht entsprechend zurücknehmen. Für die ersten Tests je Stufe `playbackRate` zwischen 0.85 und 1.2 halten.
 - **Tabellen** — Pegel sind lineare Startwerte für eine einzelne nahe Quelle. Peak ist die gemessene WAV-Spitze in dBFS. Die Dauer ist gerundet. Die tatsächliche Mischung steht im Spielcode.
 
-## Neue Sounds aus Runde 2 und 3
+## Runde 4 · Unfälle, Vario und Stundenschlag
+
+Die 13 Dateien sind mono, mit 48 kHz und einer WAV-Spitze von −6 dBFS. Zehn Dateien enthalten zusammen 30 einzeln anwählbare Ausschnitte. Zwischen ihnen liegen jeweils 0.60 s Stille. Die beiden Loops umfassen die ganze Datei. Die Pegel sind Startwerte für die Mischung.
+
+| Sound | Dauer (s) | Einsatz | Pegel | Beschreibung und Auslöser |
+| --- | ---: | --- | ---: | --- |
+| **Parkrempler** [`crash-light`](crash-light.mp3) | 5.80 | 4 Ausschnitte | 0.32 | Vier dumpfe Kontakte mit Stossstange und Blech ohne Glas. Für langsames Anstossen. |
+| **Schwerer Aufprall** [`crash-heavy`](crash-heavy.mp3) | 11.80 | 4 Ausschnitte | 0.62 | Vier Kollisionen mit verformtem Blech, Glasbruch und nachfallenden Teilen. Mit dem bestehenden `car-impact` abwechseln. |
+| **Beton und Hauswand** [`crash-wall`](crash-wall.mp3) | 7.20 | 3 Ausschnitte | 0.54 | Kurzer harter Schlag mit nachrieselnden Steinchen. Für Häuser, Stützmauern und Tunnel. |
+| **Leitplanke** [`crash-barrier`](crash-barrier.mp3) | 5.70 | 3 Ausschnitte | 0.51 | Heller Metallschlag mit nachschwingender Schiene. Bei einem Treffer am Geländer oder an der Leitplanke. |
+| **Baum und Holzzaun** [`crash-wood`](crash-wood.mp3) | 5.70 | 3 Ausschnitte | 0.49 | Dumpfer Schlag mit brechendem Holz. Für Bäume, Zäune und Holzhütten. |
+| **Schneewall** [`crash-snow`](crash-snow.mp3) | 5.70 | 3 Ausschnitte | 0.35 | Gedämpfter Aufprall mit nachrutschendem Schnee. Für den Kontakt mit einem Schneehaufen. |
+| **Velosturz** [`crash-bike`](crash-bike.mp3) | 5.70 | 3 Ausschnitte | 0.40 | Rahmen und Lenker auf Asphalt, danach rasselt die Kette. Für Velos und Cargobikes. |
+| **Überschlag** [`car-rollover`](car-rollover.mp3) | 6.60 | 2 Ausschnitte | 0.57 | Mehrere Schläge, Glas und auslaufendes Scheppern. Einmal pro Überschlag starten. |
+| **Blech auf Asphalt** [`metal-scrape`](metal-scrape.mp3) | 4.00 | Loop | 0.19 | Anhaltendes Schaben aus überblendeten Reibgeräuschen. Während des Rutschens mit der Geschwindigkeit regeln. |
+| **Vario · Steigen** [`vario-climb`](vario-climb.mp3) | 1.65 | 3 Ausschnitte | 0.10 | Drei einzelne Piepser zu je 150 ms in aufsteigender Reihenfolge. Pro Steigimpuls einen auswählen. |
+| **Vario · Sinken** [`vario-sink`](vario-sink.mp3) | 2.00 | Loop | 0.045 | Gleichmässiger Dauerton bei 220 Hz. Unter −2.6 m/s einblenden und bei stärkerem Sinken tiefer abspielen. |
+| **Vario · Thermikrand** [`vario-near`](vario-near.mp3) | 0.08 | Einzeln | 0.03 | Kurzer Ticker bei 380 Hz für den Bereich zwischen −0.6 und +0.15 m/s. Leise in den Instrumentenmix legen. |
+| **Kirche · Stundenschlag** [`church-strike`](church-strike.mp3) | 12.60 | 2 Ausschnitte | 0.32 | Zwei einzelne Glockenschläge mit je sechs Sekunden Ausklang. Pro Turm eine Klangfarbe wählen. Das bestehende Geläut `church-bells` bleibt separat. |
+
+### Schnittmarken für Runde 4
+
+Zeitangaben in Sekunden als `[Start, Ende)` für `CUES` in `js/audio-effects.js`. Bei Unfällen jeweils mit `effects.take(name)` einen Ausschnitt wählen. Beim Vario bestimmt die gewünschte Frequenz den Index.
+
+```json
+{
+  "crash-light": [[0, 1.0], [1.6, 2.6], [3.2, 4.2], [4.8, 5.8]],
+  "crash-heavy": [[0, 2.5], [3.1, 5.6], [6.2, 8.7], [9.3, 11.8]],
+  "crash-wall": [[0, 2.0], [2.6, 4.6], [5.2, 7.2]],
+  "crash-barrier": [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  "crash-wood": [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  "crash-snow": [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  "crash-bike": [[0, 1.5], [2.1, 3.6], [4.2, 5.7]],
+  "car-rollover": [[0, 3.0], [3.6, 6.6]],
+  "vario-climb": [[0, 0.15], [0.75, 0.9], [1.5, 1.65]],
+  "church-strike": [[0, 6.0], [6.6, 12.6]]
+}
+```
+
+### Hinweise zur Einbindung
+
+Der Verwendungstest in `tests/audio-effects.test.mjs` prüft die MP3-Namen im Spielcode ausserhalb von `js/audio-effects.js`. Solange Runde 4 noch aussteht, meldet er zuerst `car-rollover`. Nach der Einbindung mit `node --test tests/audio-*.test.mjs tests/rink-atmosphere.test.mjs` erneut prüfen.
+
+- **Unfälle** — In `js/audio-system.js` steht `light` in `crashClip` für Velos und Cargobikes. Für Parkrempler ist die Aufprallstärke massgeblich. Bei einer Datei mit Varianten auch `cue` zurückgeben. In `js/audio-events.js` im Zweig `kind === 'crash'` an `play` als fünftes Argument `clip.cue` übergeben, sonst laufen alle Varianten hintereinander. Für `car-impact` bleibt das Feld leer.
+- **Schleifen** — `metal-scrape` und `vario-sink` in `LOOPS` ergänzen. Schleifen bei Kontaktende bzw. beim Verlassen des Sinkbereichs kurz ausblenden. Die neuen Quellen brauchen keinen Eintrag in `WIDE`.
+- **Vario** — Die erzeugten Signale wurden aus ihren gemittelten Wellenformen auf die Sollfrequenzen gestimmt. In `Vario.update` in `js/missions-paraglide.js` für Steigen ab +0.15 m/s die nächstliegende Basis aus 700, 1000 und 1400 Hz wählen. Für die vorhandene Tonhöhenkurve gilt `rate = (620 + climb * 170) / basisHz`. Den Takt des Spiels beibehalten und bei kurzen Perioden den Piepser passend kürzen. Für Sinken gilt `rate = (240 + climb * 12) / 220`, für den Ticker `rate = (380 + climb * 120) / 380`.
+- **Stundenschlag** — In `ChurchClocks` in `js/soundscape.js` einen Ausschnitt mit dem bestehenden Zeitabstand von 2.1 s pro Schlag starten. Ausklänge dürfen sich überlagern. Die Zahl der Schläge und die Pausen während des Geläuts steuert weiterhin die Spieluhr.
+
+## Sounds aus Runde 2 und 3
 
 Die [Hörvorschau](preview.html) bietet 18 Loops, fünf Einzelgeräusche und 17 Dateien mit zusammen 55 separat anwählbaren Ausschnitten. Bei allen 40 neuen WAVs liegt die Spitze bei −6 dBFS. Die Pegel in den Tabellen waren Vorschläge, im Spiel gelten die Werte im Code. Ein Hörtest steht noch aus.
 

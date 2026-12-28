@@ -306,7 +306,7 @@ import { createHorizon, hideBehindRelief } from './horizon.js';
 import { CityAudioSystem } from './audio-system.js';
 import { surfaceAt } from './ground-grip.js';
 import { grazing } from './cow-pastures.js';
-import { createSoundscape } from './soundscape.js';
+import { ChurchClocks, createSoundscape } from './soundscape.js';
 import { bridgeLook } from './bridges.js';
 import { CarRadio } from './car-radio.js';
 import { createFrameGuard, createGpuFrameLoop, framesAllowed, createSceneryQueue, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
@@ -1122,6 +1122,7 @@ async function initApp() {
     ground: groundHeight, winter: isWinter, minute: () => gameClock.minute, rain: () => audioSystem.weather.rain,
     event: () => eventWorld?.part?.live?.set
   });
+  audioSystem.clocks = new ChurchClocks(audioSystem, { minute: () => gameClock.minute, ground: groundHeight });
   audioSystem.pastures = () => grazing(isWinter(), gameClock.minute);
   const soundState = document.getElementById('sound-state');
   function updateSoundButton() {
@@ -1944,7 +1945,7 @@ async function initApp() {
     bergbahnen.update(dt, cameraSystem.camera.position); // (the cabins far from the camera move every fourth frame)
     vbd.update(dt, { player: controllerManager.getActiveEntity().position, barriers: levelCrossings.bodies, camera: cameraSystem.camera.position, traffic: trafficSystem });
     levelCrossings.update(dt, { traffic: trafficSystem, buses: vbd.bodies, player: controllerManager.getActiveEntity(), mode: controllerManager.activeMode, camera: cameraSystem.camera.position,
-      ring: (at) => audioSystem.ring(at), knocked: (x, y, z, speed) => audioSystem.crash({ a: controllerManager.getActiveEntity(), b: levelCrossings.group, x, y, z, speed: Math.min(speed, 6) }) });
+      ring: (at) => audioSystem.ring(at), knocked: (x, y, z, speed) => audioSystem.crash({ a: controllerManager.getActiveEntity(), b: levelCrossings.group, kind: 'post', x, y, z, speed: Math.min(speed, 6) }) });
     controllerManager.update(dt, elapsed);
     stepParkedCars(dt); // the parked cars the player has shoved slide on (js/loose-cars.js)
     constrainToTunnel(controllerManager.getActiveEntity().position);

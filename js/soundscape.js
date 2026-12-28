@@ -3,6 +3,7 @@ import { STREAMS } from './streams-data.js';
 import { ST_JOHANN } from './st-johann-data.js';
 import { ST_THEODUL } from './st-theodul-data.js';
 import { MARIENKIRCHE } from './marienkirche-data.js';
+import { CUES } from './audio-effects.js';
 
 // js/soundscape.js
 // What sounds round a place without being a vehicle or a person: the nearest stream, the birds of a wood on a summer's
@@ -49,15 +50,70 @@ export function inWood(x, z) {
   return woods.some((w) => inBox(w, x, z) && inRing(w.pts, x, z) && !w.holes.some((h) => inRing(h, x, z)));
 }
 
-/** The bell towers: `up` m over the ground. They ring at eleven and at seven in the evening */
+/** The bell towers: `up` m over the ground, `hz` the note of the bell that strikes the hours. They ring at eleven and at seven in the evening */
 export const TOWERS = [
-  { id: 'st-johann', x: ST_JOHANN.centre[0], z: ST_JOHANN.centre[1], up: 38 },
-  { id: 'st-theodul', x: ST_THEODUL.origin[0], z: ST_THEODUL.origin[1], up: 18 },
-  { id: 'marienkirche', x: MARIENKIRCHE.origin[0], z: MARIENKIRCHE.origin[1], up: 24 },
-  { id: 'monstein', x: -4188.6, z: 9424.8, up: 12 }
+  { id: 'st-johann', x: ST_JOHANN.centre[0], z: ST_JOHANN.centre[1], up: 38, hz: 233 },
+  { id: 'st-theodul', x: ST_THEODUL.origin[0], z: ST_THEODUL.origin[1], up: 18, hz: 392 },
+  { id: 'marienkirche', x: MARIENKIRCHE.origin[0], z: MARIENKIRCHE.origin[1], up: 24, hz: 311 },
+  { id: 'monstein', x: -4188.6, z: 9424.8, up: 12, hz: 440 }
 ];
 const RINGS = [11 * 60, 19 * 60], LONG = 20; // min of the day; how long (a game minute is about a second)
 export const ringing = (minute) => Math.max(0, ...RINGS.map((at) => span(minute, at, at + 2, at + LONG - 5, at + LONG)));
+
+/** The hour struck between two looks at the clock (min of the day): 1..12 strokes, 0 for none. Not after a jump of the
+ *  clock or in a time lapse, and not where the bells ring at that hour */
+export function struck(was, minute) {
+  const step = (minute - was + 1440) % 1440, hour = Math.floor(minute / 60);
+  if (!(step > 0 && step < 5) || Math.floor(was / 60) === hour || RINGS.includes(hour * 60)) return 0;
+  return hour % 12 || 12;
+}
+
+// A bell struck once: its partials to the strike note [ratio, level, s to die away], the pairs beating a little
+const PARTIALS = [[0.5, 0.5, 2.2], [0.502, 0.3, 2.1], [1, 0.8, 1.5], [1.183, 0.6, 1.2], [1.187, 0.35, 1.2], [1.506, 0.25, 0.8], [2, 0.9, 0.9], [2.008, 0.4, 0.9], [2.514, 0.3, 0.45], [2.662, 0.2, 0.4], [3.011, 0.35, 0.35], [4.166, 0.2, 0.2], [5.433, 0.12, 0.1]];
+const TOLL = 6, EVERY = 2.1; // s: how long a stroke sounds, from one to the next
+const NOTE = 326; // Hz: the strike note of church-strike.mp3 (its loudest partial, an octave up, at 652)
+function strokeOf(ctx, hz) {
+  const rate = ctx.sampleRate, buffer = ctx.createBuffer(1, Math.round(rate * TOLL), rate), d = buffer.getChannelData(0);
+  for (const [ratio, level, decay] of PARTIALS) {
+    const w = 2 * Math.PI * hz * ratio / rate, fall = Math.exp(-1 / (decay * rate));
+    for (let i = 0, e = level; i < d.length; i++, e *= fall) d[i] += e * Math.sin(w * i + ratio);
+  }
+  let top = 0;
+  for (let i = 0; i < d.length; i++) { d[i] *= Math.min(1, i / (0.003 * rate), (d.length - i) / (0.3 * rate)); top = Math.max(top, Math.abs(d[i])); }
+  for (let i = 0; i < d.length; i++) d[i] *= 0.8 / top;
+  return buffer;
+}
+
+/** The hours struck by the church towers within hearing: update() every look of js/audio-system.js ambience() */
+export class ChurchClocks {
+  constructor(audio, { minute, ground }) { Object.assign(this, { audio, minute, ground, was: null, jobs: [], strokes: new Map() }); }
+  update(x, z) {
+    const a = this.audio, ctx = a.context, now = ctx.currentTime, m = this.minute(), n = this.was === null ? 0 : struck(this.was, m);
+    this.was = m;
+    if (m % 60 > 50 && TOWERS.some((t) => Math.hypot(t.x - x, t.z - z) < 700)) a.effects?.get('church-strike');
+    if (n) for (const t of TOWERS) if (Math.hypot(t.x - x, t.z - z) < 700) {
+      for (const j of this.jobs) if (j.t === t) j.left = 0; // (the hour before may still ring out: by night an hour is half a minute)
+      const recorded = !!a.effects?.get('church-strike');
+      if (!recorded && !this.strokes.has(t.id)) this.strokes.set(t.id, strokeOf(ctx, t.hz));
+      const emitter = a.spatial(90);
+      // (no two clocks strike at quite the same moment)
+      this.jobs.push({ t, recorded, emitter, left: n, next: now + 0.05 + 1.3 * TOWERS.indexOf(t), fresh: true, place: { x: t.x, y: this.ground(t.x, t.z) + t.up, z: t.z } });
+    }
+    this.jobs = this.jobs.filter((j) => {
+      if (!j.left && now > j.next + TOLL * 1.5) { j.emitter.dispose(); return false; }
+      j.emitter.update(j.place, a.listener, now, 700, j.fresh); j.fresh = false;
+      if (j.left && now >= j.next - 0.15) {
+        const at = Math.max(now, j.next);
+        j.left--; j.next = at + EVERY;
+        if (j.recorded) { a.effects.play('church-strike', 0.42, j.emitter.input, { cue: CUES['church-strike'][TOWERS.indexOf(j.t) % 2], rate: j.t.hz / NOTE, after: at - now }); return true; }
+        const src = ctx.createBufferSource(), gain = ctx.createGain();
+        src.buffer = this.strokes.get(j.t.id); gain.gain.value = 0.3;
+        src.connect(gain).connect(j.emitter.input); src.onended = () => gain.disconnect(); src.start(at);
+      }
+      return true;
+    });
+  }
+}
 
 /** How loud each crowd's recording is with a hundred people about */
 const MURMURS = { 'crowd-murmur': 0.2, 'crowd-winter': 0.24, 'festival-crowd': 0.34, 'crowd-cowbells': 0.22 };

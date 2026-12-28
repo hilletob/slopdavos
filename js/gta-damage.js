@@ -311,6 +311,8 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     showAt = clock + SHOW_DELAY;
     refresh(false);
     tally('rollover');
+    const soft = isWinter() && !cm.groundUnder(car.position.x, car.position.z, under)?.paved, name = soft ? 'crash-snow' : 'car-rollover';
+    audio?.placed?.(name, { x: car.position.x, y: car.position.y + 0.6, z: car.position.z }, { level: soft ? 0.5 : 0.57, cue: audio.effects.take(name), ref: 9, range: 150 });
     if (!isWreck(d) || !missionRun()) say?.(msg('Over on its side!', 'Umgekippt!'), !e.tip?.stays ? null : missionRun() ? msg('Call the tow truck', 'Ruf den Abschleppdienst') : msg('Call the tow truck, or get out and find another car', 'Ruf den Abschleppdienst, oder steig aus und such dir ein anderes Auto'), 4200);
     actions?.notify();
   };
@@ -369,7 +371,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
   }
   // On its side and sliding: sparks and grit from under the sheet metal
   let grind = 0;
-  const scraping = new SlideSound(audio, 'metal'), squeal = new SlideSound(audio, 'tyre');
+  const scraping = new SlideSound(audio, 'metal', { name: 'metal-scrape', level: 0.24 }), squeal = new SlideSound(audio, 'tyre');
   const under = {};
   // Sideways on its wheels over a hard dry road: the tyres
   function stepSqueal() {
@@ -389,8 +391,24 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
     const base = (car.drive?.wheelbase ?? 2.46) / 2, y = car.position.y;
     (marks ??= new TyreMarks(scene)).step(dt, car, { half: (car.dims?.halfW ?? 0.93) * 0.8, axle: base, ground: (x, z) => cm.getGroundHeight(x, z, 'car', y), on, spawn: puff, share: FX_SHARE });
   }
+  // Off the cleared road into the snow beside it, at speed
+  let onRoad = true, plunged = -9;
+  function stepSnow() {
+    if (cm.activeMode !== 'car' || !isWinter() || car.airborne) { onRoad = true; return; }
+    audio?.effects?.get('crash-snow');
+    const paved = cm.groundUnder(car.position.x, car.position.z, under)?.paved ?? true, v = Math.hypot(car.speed, car.vx || 0, car.vz || 0);
+    if (onRoad && !paved && v > 7 && clock - plunged > 5) {
+      plunged = clock;
+      audio?.placed?.('crash-snow', { x: car.position.x, y: car.position.y + 0.4, z: car.position.z }, { level: Math.min(0.45, 0.12 + v / 60), cue: audio.effects.take('crash-snow'), ref: 7, range: 90 });
+    }
+    onRoad = paved;
+  }
   function stepGrind(dt) {
     const v = Math.hypot(car.speed, car.vx || 0, car.vz || 0), side = car.tip?.down;
+    car.rub = Math.max(0, (car.rub || 0) - dt);
+    // (over already, or nearly: its recording at hand)
+    if (cm.activeMode === 'car' && Math.abs(car.tip?.a || 0) > 0.15) audio?.effects?.get('car-rollover');
+    if (!side && car.rub && v > 2.5 && cm.activeMode === 'car') scraping.set(0.12 + v / 26, 0.8 + Math.min(1, v / 18) * 0.4);
     if (side && v > 0.8 && cm.activeMode === 'car') scraping.set(0.25 + v / 14, 0.75 + Math.min(1, v / 18) * 0.5);
     if (!side || v < 1.5 || cm.activeMode !== 'car') { grind = 0; return; }
     smoke ??= new ParticleBatch(scene, { max: QUALITY.mobile ? 24 : 110 });
@@ -552,6 +570,7 @@ export function createDamage({ scene, cm, traffic = null, missions = null, actio
       stepRammed();
       stepGrind(dt);
       stepSqueal();
+      stepSnow();
       stepMarks(dt);
       stepSmoke(dt, camera);
       renderPrompt();
