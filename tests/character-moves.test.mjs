@@ -51,7 +51,11 @@ test('the trunk follows the hips and leaves the hands where they are', () => {
     assert.ok(Math.abs(len(sub(joint(rig, C.FOREARM_L), joint(rig, C.UPPER_ARM_L))) - rig.bind[C.FOREARM_L].distanceTo(rig.bind[C.UPPER_ARM_L]) * rig.s) < 1e-3);
   }
   assert.ok(most > 0.008 && most < 0.09, `the head goes ${most} m`);
-  const held = rig.pose.slice(); s.step(rig, 1 / 60); assert.deepEqual(rig.pose, held, 'not twice on the same pose');
+  // left in a pose they go on breathing and shift their weight, about where they were: nothing adds up
+  const from = joint(rig, C.HEAD), held = [hand(rig, 0), hand(rig, 1)]; let far = 0, fast = 0, was = from;
+  for (let i = 0; i < 1800; i++) { s.step(rig, 1 / 60); const h = joint(rig, C.HEAD); far = Math.max(far, len(sub(h, from))); fast = Math.max(fast, len(sub(h, was)) * 60); was = h; }
+  assert.ok(far > 0.008 && far < 0.09, `the head goes ${far} m in a pose held`); assert.ok(fast < 0.25, `${fast} m/s`);
+  [0, 1].forEach((k) => assert.ok(len(sub(hand(rig, k), held[k])) < 0.03, `hand ${k} stays`));
 });
 
 test('walking with poles: set down with the other side\'s foot, still while on the ground; at a run they are carried', () => {

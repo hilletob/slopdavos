@@ -1205,9 +1205,9 @@ const GAIT = {
   toeOut: 0.09,
   flick: 0.3, // m a running foot comes up behind (`footing` of a rig: spread, toeOut and this one's own, stiff: soles that do not bend at the toes, js/snowshoe.js; walk: m a whole cycle is long at most, and only the quickest is a run, js/character/hike.js)
   heelStrike: -0.26, // foot pitch at heel strike (toes up) and toe-off (heel up)
-  toeOff: 0.72,
+  toeOff: 0.95,
   heelRoll: 0.14, // share of the stance spent rolling onto the sole, and when the heel comes up
-  heelOff: 0.5
+  heelOff: 0.45
 };
 const HEEL = new THREE.Vector3(0, -ANKLE_H, -0.07); // heel contact, from the ankle
 const TOE_JOINT = new THREE.Vector3(0, 0.02 - ANKLE_H, 0.135);
@@ -1375,7 +1375,7 @@ class PersonRig {
     this.clipW = 0;
     this.clipFade = 1;
     this.twist = this.aside = this.nod = this.swing = 0; // the trunk in the gait: the shoulders against the hips, the hips' and the back's sideways bend, forward (rad); the arms' swing
-    this.turn = this.bend = this.bank = this.stepping = this.rise = 0; // turning (rad/s; smoothed), the lean into it, stepping on the spot
+    this.turn = this.bend = this.bank = this.stepping = this.rise = this.ahead = 0; // turning (rad/s; smoothed), the lean into it, stepping on the spot
     this.pose = new Float32Array(STRIDE * 4);
     this.pose.set([seed, this.female, girth + kit * 10, Math.min(1, Math.max(0, hair)) + hairstyle * 2], (STRIDE - 1) * 4);
   }
@@ -1540,6 +1540,7 @@ class PersonRig {
     const turned = Math.abs(this.turn * dt) > Math.abs(yawErr) && this.turn * yawErr >= 0 ? yawErr : this.turn * dt;
     this.yaw = wrap(this.yaw + turned);
     this.bend += (this.turn - this.bend) * (1 - Math.exp(-dt / 0.13));
+    this.ahead += (Math.max(-0.5, Math.min(0.5, this.turn * 0.16)) - this.ahead) * (1 - Math.exp(-dt / 0.09)); // (the eyes)
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
     const fwdSpeed = this.vx * sinY + this.vz * cosY;
@@ -1602,7 +1603,7 @@ class PersonRig {
     this.phase = (this.phase + f * dt) % 1;
     const tSwing = f > 0 ? (1 - duty) / f : 0.4;
     const tStance = f > 0 ? duty / f : 0.6;
-    const landFrac = lerp(0.33, 0.33, run); // feet land a third of the stance's travel ahead of the hips
+    const landFrac = lerp(0.36, 0.33, run); // feet land a good third of the stance's travel ahead of the hips
     const g = this.gait;
 
     for (let i = 0; i < 2; i++) {
@@ -1670,7 +1671,7 @@ class PersonRig {
         // much again as the step rises over the slope the body walks on
         const rise = foot.ty - foot.lground - this.slope * ((foot.tx - foot.px) * sinY + (foot.tz - foot.pz) * cosY);
         const clearance =
-          (0.03 + 0.055 * Math.min(1, stepLen / (0.9 * s))) * s * (1 - run) + run * this.footing.flick * s + Math.max(0, rise) * 1.15;
+          (0.03 + 0.055 * Math.min(1, stepLen / (0.9 * s))) * s * (1 - run) + run * this.footing.flick * s * (1 - smooth(0.2, 0.42, (foot.ly - foot.lground) / s)) + Math.max(0, rise) * 1.15; // (one that is up already, down from a leap, comes up no further)
         const bump = lerp(Math.sin(Math.PI * w) * (1.12 - 0.3 * w), Math.sin(Math.PI * Math.pow(w, 0.6)), run);
         foot.ax = lerp(foot.lx, ex, e);
         foot.ay = lerp(foot.ly, ey, e) + clearance * bump;
@@ -1842,7 +1843,8 @@ class PersonRig {
       this.settle(foot, dt);
     }
     const [up, tilt, chest, head] = P.body, S = this.still, soft = 1 - Math.exp(-dt / 0.06);
-    S.w += (1 - S.w) * (1 - Math.exp(-dt / 0.045));
+    L.t = (L.t || 0) + dt;
+    S.w += (1 - S.w) * (1 - Math.exp((-dt / 0.065) * smooth(-0.02, 0.1, L.t))); // (the arms and the head set off, they are not there at once)
     S.chest += (chest - S.chest) * soft; S.head = head; S.arms = P.arms;
     this.spreadF *= Math.exp(-dt / 0.1); this.pelvisYaw = lerp(this.pelvisYaw || 0, (L.lead ? 0.16 : -0.16) * L.run, soft); this.pelvisRoll = this.aside *= 1 - soft; this.nod *= 1 - soft; this.swing = this.spreadF; this.twist = lerp(this.twist, -1.75 * this.pelvisYaw, soft);
     this.pelvisTilt = lerp(this.pelvisTilt ?? 0.035, tilt, soft);
@@ -1933,12 +1935,15 @@ class PersonRig {
     const l2 = SHIN * s;
     _v.subVectors(ankleTarget, hip);
     let dist = _v.length();
-    const dn = _v.divideScalar(dist || 1);
+    const dn = _v.divideScalar(dist || 1), dist0 = dist;
     dist = Math.max(Math.abs(l1 - l2) + 1e-3, Math.min((l1 + l2) * 0.9999, dist));
     _pole.set(Math.sin(footYaw) + Math.sin(this.yaw), 0, Math.cos(footYaw) + Math.cos(this.yaw));
     _pole.addScaledVector(dn, -_pole.dot(dn));
     if (_pole.lengthSq() < 1e-8) _pole.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     _pole.normalize();
+    // (a leg that carries nothing is never quite straight: at its full length a knee is stiff, and snaps as it comes off it)
+    const loose = 1 - smooth(0.5, 0.97, this.feet[i].contact), most = (l1 + l2) * (1 - 0.025 * loose), near = (l1 + l2) * (1 - 0.1 * loose);
+    if (loose > 0.001 && dist0 > near) dist = Math.min(dist, most - (most - near) * Math.exp((near - dist0) / (most - near)));
     const cosA = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
     const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
     _knee.copy(hip).addScaledVector(dn, l1 * cosA).addScaledVector(_pole, l1 * sinA);
@@ -1949,6 +1954,14 @@ class PersonRig {
     this.writeBone(LIMB.thigh[i], this.basis(_v2.subVectors(hip, _knee), front, _q), hip);
     this.writeBone(LIMB.shin[i], this.basis(_v2.subVectors(_knee, _ankle), front, _q), _knee);
     return _ankle;
+  }
+
+  // A foot in the air hangs from its shin (after solveLeg(): _knee): it comes up towards it no further than an ankle bends
+  hang(foot, ankle, footYaw) {
+    const free = 1 - smooth(0.3, 0.9, foot.contact);
+    if (free <= 0) return foot.pitch;
+    const shin = Math.atan2((_knee.x - ankle.x) * Math.sin(footYaw) + (_knee.z - ankle.z) * Math.cos(footYaw), _knee.y - ankle.y), up = shin - foot.pitch;
+    return up > 0.1 ? foot.pitch + (up - 0.1 - 0.25 * (1 - Math.exp((0.1 - up) / 0.25))) * free : foot.pitch;
   }
 
   // Grounded escape animation, independent of the walking gait and evaluated only for visible people.
@@ -2044,7 +2057,7 @@ class PersonRig {
     const still = this.still; // (a jump's own)
     const idle = 1 - g;
     // the eyes go into a turn first, the shoulders after them, the hips last
-    const lead = Math.max(-0.5, Math.min(0.5, this.turn * 0.16));
+    const lead = this.ahead;
     const breathe = Math.sin(this.time * 1.7) * 0.008 * idle;
     _qChest.copy(_qPelvis)
       .multiply(qY(_q, this.twist + lead * 0.5))
@@ -2084,11 +2097,11 @@ class PersonRig {
       const footYaw = foot.swing ? foot.swingYaw : foot.yaw;
       _hip.copy(j[LIMB.thigh[i]]).sub(j[BONE.PELVIS]).multiplyScalar(s).applyQuaternion(_qPelvis).add(_pelvis);
       _target.set(foot.ax, foot.ay, foot.az);
-      const ankle = this.solveLeg(i, _hip, _target, footYaw);
-      qY(_qa, footYaw).multiply(qX(_q, foot.pitch));
+      const ankle = this.solveLeg(i, _hip, _target, footYaw), pitch = this.hang(foot, ankle, footYaw);
+      qY(_qa, footYaw).multiply(qX(_q, pitch));
       this.writeBone(LIMB.foot[i], _qa, ankle);
       _v.copy(j[LIMB.toe[i]]).sub(j[LIMB.foot[i]]).multiplyScalar(s).applyQuaternion(_qa).add(ankle);
-      qY(_q2, footYaw).multiply(qX(_q, foot.pitch + foot.toe));
+      qY(_q2, footYaw).multiply(qX(_q, pitch + foot.toe));
       this.writeBone(LIMB.toe[i], _q2, _v);
     }
     if (this.clipW > 0.001 && this.clipA) this.applyClip();
@@ -2105,7 +2118,7 @@ class PersonRig {
   // The clips' time & weights, every update: the weight follows standing (no gait, not in the air or a dive)
   advanceClips(dt) {
     const target = this.clips && !this.diving && !this.leap && !this.down && this.air <= 0.001 ? Math.max(0, 1 - this.gait * 4) * (1 - this.stepping) : 0;
-    this.clipW += (target - this.clipW) * (1 - Math.exp(-dt / (this.leap || this.airNow > 0.03 ? 0.03 : lerp(0.22, 0.09, this.stepping))));
+    this.clipW += (target - this.clipW) * (1 - Math.exp(-dt / (this.leap ? 0.06 / smooth(-0.02, 0.1, this.leap.t || 0) : this.airNow > 0.03 ? 0.075 : lerp(0.22, 0.09, this.stepping))));
     if (target === 0 && this.clipW < 0.001) {
       this.clipA = this.clipB = null; // (a fresh clip the next time it stands)
       return;
@@ -2342,7 +2355,7 @@ class PersonRig {
     // pedals go round bottom, back, top, front as `crank` grows (pedalling forwards)
     const a = crank + (i === 0 ? 0 : Math.PI);
     const pedal = _v.set(side * pedalHalf, bracket.y - Math.cos(a) * crankLength, bracket.z - Math.sin(a) * crankLength);
-    const footPitch = 0.16 + 0.16 * Math.cos(a) - 0.1 * Math.sin(a);
+    const footPitch = 0.36 + 0.04 * Math.cos(a) + 0.26 * Math.sin(a); // (nearly flat as it pushes ahead, the heel up as it comes round behind)
     qX(_q2, footPitch);
     // ball of the foot on the pedal: ankle = pedal - R * (ball offset from the ankle)
     _v2.set(0, TOE_JOINT.y * s - 0.012, TOE_JOINT.z * s * 0.85).applyQuaternion(_q2);

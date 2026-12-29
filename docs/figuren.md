@@ -102,11 +102,15 @@ Regel: Eine Figur trägt immer Oberteil, Beinkleid und Schuhe; das Netz enthält
 - **Gesichter, die sich bewegen** (Stufe 0 und 1): Position und Normale haben `StreamDrawUsage`. Nicht `DynamicDrawUsage`: das lädt three.js in jedem Bild ganz hoch.
 - **Geometrie, die noch einmal gefüllt wird** (`refilled()` in `js/character/baked.js`, z. B. Liftfahrer): `userData.unfinished`, bis die Bibliothek da ist.
 
+Was sie in WebKit kosten (M1 Pro, 28. Dezember 2026): Knochen einer vollen Figur (`expand`) 24 µs, `Supple` 8 µs, ein Gesicht, das sich verformt, 105 µs. Auf dem Handy verformt es sich darum nur jedes zweite Bild. Die Leute auf der Strasse zusammen rund 0,4 ms je Bild.
+
+Wer eine Pose hält, steht nicht still: `Supple` merkt, dass niemand sie neu setzt, und lässt sie atmen, das Gewicht verlagern und umherschauen.
+
 ## Wer am Steuer sitzt
 
 - **Von innen** (`js/cockpit-body.js`): die Spielfigur ohne Kopf sitzt im Cockpit, die Hände am Lenkrad. `wheelHolds(wheel)` führt sie mit dem Kranz; ein Cockpit mit Hebeln gibt eigene `holds` zurück (Zug, Helikopter, Pistenfahrzeug). Reicht ein Arm nicht, lehnt sich der Körper vor und dreht die Schulter mit. Arbeitskleider: `wear` in `js/cockpit-specs.js`.
 - **Velo, Quad, offene Maschinen**: dort sieht man die ganze Figur; Kopf und Kragen verschwinden, solange die Kamera in ihr sitzt (`seenFromInside`, `headless`). `upright(sitz, innen, zurück)` setzt sie aufrechter hin. Hat die Maschine ein Lenkrad, steht es als `seat.wheel` (`at`, `rake`, `radius`) beim Modell, und `atWheel(rig, seat)` schliesst beide Hände darum.
-- **Von aussen** (`js/drivers.js`, `js/driver-glass.js`): die neuen Figuren werden beim Start am Steuer fotografiert, aus zwölf Richtungen, eine Zeile je Bild. Die Scheiben der Fahrzeuge zeigen das passende Bild. Zeile 0 ist die Spielfigur, dann je Beruf eine (`TRADES`), dann Leute im Verkehr. `drivenBy(root, ROW.x + 1)` bestimmt, wer fährt. Parkierte Autos sind leer.
+- **Von aussen** (`js/drivers.js`, `js/driver-glass.js`): die neuen Figuren werden beim Start am Steuer fotografiert, aus zwölf Richtungen, eine Zeile je Bild, mit Lenkrad und Sitz (Lehne und Kopfstütze verdecken von hinten den Rücken). Die Scheiben der Fahrzeuge zeigen das passende Bild. Zeile 0 ist die Spielfigur, dann je Beruf eine (`TRADES`), dann Leute im Verkehr. `drivenBy(root, ROW.x + 1)` bestimmt, wer fährt. Parkierte Autos sind leer.
 - Nicht dabei: Führerstand der RhB von aussen, Begleitfahrzeuge der Tour de Suisse, Körper in VR.
 
 ## Wer eine Zeile spricht

@@ -72,22 +72,24 @@ export function dancing(t) {
 export function cheering(t) {
   const u = t % 0.86 / 0.86, air = u > 0.32 ? sin(((u - 0.32) / 0.68) * PI) : 0, low = u < 0.32 ? sin((u / 0.32) * PI) : 0, p = base(), y = 0.2 * air;
   p.hip = [0, 0.94 - 0.15 * low + y, -0.05 * low]; p.hipR = [0.05 + 0.25 * low, 0, 0]; p.spine = [-0.06 + 0.12 * low, 0.08 * sin(t * 2), 0]; p.head = [-0.18, 0, 0];
-  p.hands = [[0.34 - 0.03 * low, 1.94 - 0.32 * low + y, 0.1], [-0.34 + 0.03 * low, 1.94 - 0.28 * low + y, 0.12]]; p.elbows = [[1, 0, 0.1], [-1, 0, 0.1]];
+  const arm = 0.5 - 0.5 * cos((u - 0.2) * 2 * PI), aside = sin(t * 2.6);
+  p.hands = [[0.36 - 0.05 * aside, 1.66 + 0.26 * arm + y, 0.14 - 0.05 * arm], [-0.36 - 0.05 * aside, 1.7 + 0.22 * arm + y, 0.16 - 0.05 * arm]]; p.elbows = [[1, 0, 0.1], [-1, 0, 0.1]];
   p.feet = [[0.13, 0.08 + y + 0.03 * air, -0.05 * air], [-0.13, 0.08 + y + 0.05 * air, -0.1 * air]]; p.feetR = [[0.6 * air, 0.15, 0], [0.7 * air, -0.15, 0]];
   return p;
 }
 /** Waving with the right hand */
 export function waving(t, up = smooth(t * 2.2)) {
   const p = base(), w = sin(t * 8.4), in1 = smooth(up);
-  p.hip = [0.03 * in1, 0.945, 0]; p.hipR = [0.02, 0, -0.03 * in1]; p.spine = [0, 0.05 * in1, 0.05 * in1 + 0.012 * w * in1]; p.head = [-0.04 * in1, 0.02, 0.05 * in1];
+  const slow = sin(t * 1.9), late = sin(t * 8.4 - 0.7);
+  p.hip = [(0.045 + 0.012 * slow) * in1, 0.938, 0]; p.hipR = [0.02, 0.05 * slow * in1, (-0.05 - 0.012 * slow) * in1]; p.spine = [0.02 * slow * in1, (0.12 + 0.05 * late) * in1, (0.1 + 0.035 * late) * in1]; p.head = [-0.05 * in1, (-0.08 - 0.03 * slow) * in1, (-0.03 - 0.03 * late) * in1]; p.hands[0][2] += 0.03 * late * in1; p.knees[0] = [0.2, 0, 1];
   p.hands[1] = [mix(-0.27, -0.4 - 0.075 * w, in1), mix(0.86, 1.72, in1), mix(0.08, 0.17, in1) + 0.12 * in1 * (1 - in1) * 4]; p.elbows[1] = [-1, -0.7, mix(-1, 0, in1)];
   return { ...p, w };
 }
 /** On a chair, now and then moving a little */
 export function sitting(t) {
-  const p = base(), l = sin(t * 0.5) * 0.02;
-  p.hip = [l, 0.545, -0.08]; p.hipR = [-0.06, 0, 0]; p.spine = [0.1 + 0.015 * sin(t * 1.4), 0.06 * sin(t * 0.35), 0]; p.head = [0, 0.16 * sin(t * 0.4), 0];
-  p.hands = [[0.12, 0.62, 0.3], [-0.13, 0.62, 0.28]]; p.elbows = [[0.8, -0.3, -0.7], [-0.8, -0.3, -0.7]]; p.feet = [[0.13, 0.08, 0.4], [-0.14, 0.08, 0.34]]; p.feetR = [[0, 0.16, 0], [0, -0.16, 0]]; p.knees = [[0.12, 1, 0.8], [-0.12, 1, 0.8]];
+  const p = base(), l = sin(t * 0.5) * 0.02, fore = keyed([[0, 0], [4, 0], [5.2, 1], [9, 1], [10.2, 0], [15, 0]], t, 15), look = keyed([[0, 0], [2, 0.45], [4, 0.4], [5, -0.1], [8, -0.4], [9.6, -0.35], [10.6, 0.1], [15, 0]], t, 15), hand = keyed([[0, 0], [11, 0], [11.8, 1], [13.2, 1], [14, 0], [15, 0]], t, 15);
+  p.hip = [l, 0.545, -0.08]; p.hipR = [-0.06 + 0.12 * fore, 0, 1.5 * l]; p.spine = [0.1 + 0.16 * fore + 0.02 * sin(t * 1.4), 0.22 * look, -2.4 * l]; p.head = [0.02 - 0.2 * fore + 0.03 * sin(t * 0.9), 0.8 * look, 1.5 * l];
+  p.hands = [[0.12 - 0.03 * fore, 0.62 + 0.012 * sin(t * 1.1), 0.3 + 0.07 * fore], [-0.13 - 0.09 * hand, 0.62 + 0.2 * hand + 0.03 * hand * sin(t * 6), 0.28 + 0.06 * fore + 0.08 * hand]]; p.elbows = [[0.8, -0.3, -0.7], [-0.8, -0.3, -0.7]]; p.feet = [[0.13, 0.08, 0.4], [-0.14, 0.08, 0.34]]; p.feetR = [[0, 0.16, 0], [0, -0.16, 0]]; p.knees = [[0.12, 1, 0.8], [-0.12, 1, 0.8]];
   return p;
 }
 /** The head of a posed rig turned as the quaternion `q` (world), on the neck where it is */
@@ -262,14 +264,14 @@ export function herringbone(u, open = 0.42) {
 }
 /** Downhill on cross-country skis: low, the poles under the arms; `t`: any clock */
 export function nordicTuck(t, wide = 0.11) {
-  const p = base(), j = 0.008 * sin(t * 6.3);
-  p.hip = [0, 0.68 + j, -0.17]; p.hipR = [0.72, 0, 0]; p.spine = [0.46, 0, 0]; p.head = [-0.86, 0, 0]; p.knees = [[0.08, 0, 1], [-0.08, 0, 1]];
+  const p = base(), j = 0.012 * sin(t * 6.3) + 0.006 * sin(t * 12.6 + 1), w = sin(t * 3.15);
+  p.hip = [0.02 * w, 0.68 + j, -0.17]; p.hipR = [0.72 - j, 0.03 * w, 0.03 * w]; p.spine = [0.46 + 1.6 * j, -0.05 * w, -0.03 * w]; p.head = [-0.86 - j, 0.06 * w, 0]; p.knees = [[0.08, 0, 1], [-0.08, 0, 1]];
   return { ...p, skis: [1, -1].map((s) => ({ p: [s * wide, 0.012, s * 0.03], r: [0, 0, 0], heel: 0 })), reach: [[-0.06, -0.2 + j, 0.36], [-0.06, -0.2 - j, 0.36]], push: [false, false], under: true };
 }
 /** Waiting on them, the weight going from one leg to the other (`u` 0 … 1), the poles beside the bindings */
 export function nordicStand(u, wide = 0.11) {
   const p = base(), w = sin(u * 2 * PI);
-  p.hip = [0.035 * w, 0.915, 0]; p.hipR = [0.08, 0.05 * w, 0.03 * w]; p.spine = [0.06, -0.04 * w, -0.03 * w]; p.head = [-0.08, 0, 0];
+  p.hip = [0.045 * w, 0.91, 0]; p.hipR = [0.08, 0.08 * w, 0.05 * w]; p.spine = [0.08 + 0.03 * sin(u * 4 * PI), -0.1 * w, -0.07 * w]; p.head = [-0.08, 0.2 * sin(u * 2 * PI + 0.8), 0];
   return { ...p, skis: [1, -1].map((s) => ({ p: [s * wide, 0.012, s * 0.05], r: [0, 0, 0], heel: 0 })), reach: [[0.04, -0.27 + 0.01 * w, 0.34], [0.04, -0.27 - 0.01 * w, 0.34]], push: [false, false] };
 }
 

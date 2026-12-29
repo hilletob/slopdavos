@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-28',
     models: [
       {
+        id: 'fahrersitz', shots: ['fahrersitz-seite'],
+        title: { de: 'Fahrersitz hinter den Scheiben', en: 'The driver\'s seat behind the panes' },
+        text: {
+          de: 'Wer am Steuer sitzt, hat jetzt einen Sitz mit Lehne und Kopfstütze. Von hinten sah man durch die Heckscheibe bisher den ganzen Rücken.',
+          en: 'Whoever is at the wheel now has a seat with a backrest and a headrest. From behind one used to see their whole back through the rear window.'
+        }
+      },
+      {
         id: 'schneeschuhe',
         title: { de: 'Schneeschuhe', en: 'Snowshoes' },
         text: {

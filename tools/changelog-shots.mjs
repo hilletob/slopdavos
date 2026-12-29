@@ -23,6 +23,8 @@ const car = (kinds, paint, police = false) => `${ROAD} globalThis.OWN = null; ${
   Object.assign(v, { edge: null, parked: true, held: false, x: p.x, prevX: p.x, z: p.z, prevZ: p.z, yaw, yawOffset: 0, blink: 0, pitch: 0, roll: 0, tx: Math.sin(yaw), tz: Math.cos(yaw), y: y + 0.02 });
   v.paint?.splice?.(0, 3, ...${JSON.stringify(paint)}); globalThis.KEEP = setInterval(() => { v.kerbLift = 0; }, 50);
   return { x: p.x, y, z: p.z, yaw };`;
+// (… with somebody at the wheel: standing still, but not parked where it is drawn)
+const driven = (...a) => car(...a).replace('return { x: p.x', `Object.defineProperty(v, 'parked', { get: () => !/renderCar/.test(new Error().stack.split('\\n')[2]), set() {} }); return { x: p.x`);
 const HOMES = { v: 1, owned: { talstrasse: {}, dorf: {}, matta: {}, kongress: {} }, rented: { frauenkirch: true }, owed: 0, minutes: 0, rent: 0, salary: 0 };
 const garage = (id) => `const d = __slopdavos; globalThis.OWN = null; d.trafficSystem.group.visible = false; const o = d.scene.getObjectByName('GarageCar_${id}');
   if (!o) return null; for (const c of o.parent.children) if (c !== o) Object.defineProperty(c, 'visible', { get: () => false, set() {} }); const y = o.rotation.y; return { x: o.position.x, y: o.position.y, z: o.position.z, yaw: y };`;
@@ -159,6 +161,9 @@ const SUBJECTS = {
   'crash-bus': { near: 'road', stage: crashedBus(16.5), eye: [4.6, 1.9, 13.2], at: [0.2, 1.55, 4], fov: 30 },
   hatch: { near: 'road', stage: car(['hatch'], [0.55, 0.08, 0.06]), ...CLOSE },
   suv: { near: 'road', stage: car(['suv'], [0.5, 0.52, 0.54]), ...CLOSE },
+  // (through the rear window: the driver's seat)
+  fahrersitz: { near: 'road', stage: driven(['hatch'], [0.55, 0.08, 0.06]), eye: [0.5, 1.62, -4.2], at: [0.2, 1.05, 0], fov: 20 },
+  'fahrersitz-seite': { near: 'road', stage: driven(['suv'], [0.5, 0.52, 0.54]), eye: [3.2, 1.6, -2.2], at: [0.3, 1.2, 0.1], fov: 26 },
   taxi: { near: 'road', stage: car(['taxi'], [0.02, 0.02, 0.025]), ...CLOSE },
   police: { near: 'road', stage: car(['sedan'], [0.85, 0.86, 0.87], true), ...CLOSE },
   lorry: { near: 'road', stage: car(['truck'], [0.12, 0.2, 0.42]), ...LORRY },

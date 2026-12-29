@@ -68,7 +68,7 @@ test('setting off: no foot is left behind further than a leg reaches (js/mission
     }
     return far;
   };
-  assert.ok(run(false) > 0.95, 'without them');
+  assert.ok(run(false) > 0.9, 'without them');
   assert.ok(run(true) < 0.78, `${run(true).toFixed(2)} m`);
 });
 

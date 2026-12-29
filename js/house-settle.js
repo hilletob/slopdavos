@@ -28,21 +28,42 @@ const inside = (r, x, z) => {
   return c;
 };
 const off = (r, x, z) => {
-  let best = Infinity;
+  let best = Infinity, bx = 0, bz = 0;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const dx = r[i][0] - r[j][0], dz = r[i][1] - r[j][1], t = Math.max(0, Math.min(1, ((x - r[j][0]) * dx + (z - r[j][1]) * dz) / (dx * dx + dz * dz || 1)));
-    best = Math.min(best, Math.hypot(x - r[j][0] - dx * t, z - r[j][1] - dz * t));
+    const px = r[j][0], pz = r[j][1], dx = r[i][0] - px, dz = r[i][1] - pz, t = Math.max(0, Math.min(1, ((x - px) * dx + (z - pz) * dz) / (dx * dx + dz * dz || 1)));
+    const ex = x - px - dx * t, ez = z - pz - dz * t, q = ex * ex + ez * ez;
+    if (q < best) { best = q; bx = ex; bz = ez; }
   }
-  return best;
+  return Math.hypot(bx, bz);
 };
+// (a house is built again and again as one goes about, and every triangle of it asks: the box round a ring first)
+const BOXES = new WeakMap();
+function boxOf(ring) {
+  let b = BOXES.get(ring);
+  if (!b) { b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of ring) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); } BOXES.set(ring, b); }
+  return b;
+}
+const within = (r, x, z) => { const b = boxOf(r); return x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && inside(r, x, z); };
+/** How far (x, z) is from each region; from one further away than 6 m and than the nearest and a bit: only that it is */
+function distances(regions, x, z) {
+  const d = regions.map(({ ring }) => { const b = boxOf(ring); return Math.hypot(Math.max(0, b[0] - x, x - b[2]), Math.max(0, b[1] - z, z - b[3])); }), known = d.map(() => false);
+  const know = (i) => { known[i] = true; d[i] = inside(regions[i].ring, x, z) ? 0 : off(regions[i].ring, x, z); };
+  let least = Infinity;
+  for (let i = 0; i < d.length; i++) if (d[i] < least) { know(i); least = Math.min(least, d[i]); }
+  const most = Math.max(6, least + 0.5) + 1e-6;
+  for (let i = 0; i < d.length; i++) if (!known[i] && d[i] <= most) know(i);
+  return { d, least };
+}
 /** The region a point of the walls or the roof belongs to: `y` the highest of its triangle, `n` the wall's normal [x, z] */
 export function regionAt(regions, x, z, y, n = null) {
   const pick = (list) => list.reduce((a, b) => (!a ? b : Math.abs(b.top - y) < 0.03 && Math.abs(a.top - y) >= 0.03 ? b : Math.abs(a.top - y) < 0.03 ? a
     : a.top < y - 0.3 ? (b.top > a.top ? b : a) : b.top >= y - 0.3 && b.top < a.top ? b : a), null);
-  const d = regions.map((r) => (inside(r.ring, x, z) ? 0 : off(r.ring, x, z))), least = Math.min(...d);
+  let far = null;
+  const away = () => (far ??= distances(regions, x, z));
   // (what is well over the roof it lies on: the eaves of a taller part beside it)
-  const eaves = (own) => (own.top < y - 2 ? regions.filter((r, i) => d[i] <= 6 && r.top > y - 0.5).reduce((a, b) => (a === own || b.top < a.top ? b : a), own) : own);
-  if (n) { const own = pick(regions.filter((r) => inside(r.ring, x - n[0] * 0.35, z - n[1] * 0.35))); if (own) return eaves(own); }
+  const eaves = (own) => (own.top < y - 2 ? regions.filter((r, i) => away().d[i] <= 6 && r.top > y - 0.5).reduce((a, b) => (a === own || b.top < a.top ? b : a), own) : own);
+  if (n) { const own = pick(regions.filter((r) => within(r.ring, x - n[0] * 0.35, z - n[1] * 0.35))); if (own) return eaves(own); }
+  const { d, least } = away();
   // (before the walls: what stands low on the ground stays; a canopy or a post is the house's, not its low annexe's)
   if (least > 0.15 && y < groundHeight(x, z) + 3) return STAYS;
   if (least > 0.4) return regions.filter((r, i) => d[i] <= Math.max(2.5, least + 0.5)).reduce((a, b) => (b.top > a.top ? b : a));
@@ -100,7 +121,17 @@ function settleFlags(geometry, regions) {
 function settleGeometry(geometry, regions) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
   const names = Object.keys(g.attributes), at = names.map((k) => g.attributes[k]), P = names.indexOf('position');
-  const out = names.map(() => []), A = g.attributes.position;
+  const A = g.attributes.position, sizes = at.map((a) => a.itemSize);
+  // (what comes out, corner by corner: about as many as go in)
+  let room = A.count + 96, n = 0, out = at.map((a) => new a.array.constructor(room * a.itemSize));
+  const grow = (more) => { if (n + more <= room) return; room = Math.ceil((n + more) * 1.5); out = out.map((o, k) => { const w = new o.constructor(room * sizes[k]); w.set(o); return w; }); };
+  // (a triangle that is not cut, as it is but for its heights)
+  const whole = (i, map) => {
+    grow(3);
+    for (let k = 0; k < at.length; k++) { const a = at[k].array, c = sizes[k], o = out[k]; for (let q = 0; q < 3 * c; q++) o[n * c + q] = a[i * c + q]; }
+    const o = out[P]; for (let q = 0; q < 3; q++) { const y = (n + q) * 3 + 1; o[y] = settleY(map, A.array[(i + q) * 3 + 1]); }
+    n += 3;
+  };
   const corner = (i) => at.map((a) => { const v = []; for (let k = 0; k < a.itemSize; k++) v.push(a.array[i * a.itemSize + k]); return v; });
   const mix = (p, q, t) => p.map((v, i) => v.map((w, k) => w + (q[i][k] - w) * t));
   const half = (poly, y, up) => {
@@ -114,21 +145,25 @@ function settleGeometry(geometry, regions) {
   };
   const push = (poly, map) => {
     const moved = poly.map((p) => p.map((v, i) => (i === P ? [v[0], settleY(map, v[1]), v[2]] : v)));
-    for (let i = 1; i + 1 < moved.length; i++) for (const p of [moved[0], moved[i], moved[i + 1]]) p.forEach((v, k) => out[k].push(...v));
+    for (let i = 1; i + 1 < moved.length; i++) for (const p of [moved[0], moved[i], moved[i + 1]]) {
+      grow(1);
+      for (let k = 0; k < out.length; k++) for (let c = 0; c < sizes[k]; c++) out[k][n * sizes[k] + c] = p[k][c];
+      n++;
+    }
   };
   for (let i = 0; i < A.count; i += 3) {
-    const t = [corner(i), corner(i + 1), corner(i + 2)], [a, b, c] = t.map((p) => p[P]);
-    const lo = Math.min(a[1], b[1], c[1]), hi = Math.max(a[1], b[1], c[1]);
-    let nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const v = A.array, j = i * 3, ax = v[j], ay = v[j + 1], az = v[j + 2], bx = v[j + 3], by = v[j + 4], bz = v[j + 5], cx = v[j + 6], cy = v[j + 7], cz = v[j + 8];
+    const lo = Math.min(ay, by, cy), hi = Math.max(ay, by, cy);
+    const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay), nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     const l = Math.hypot(nx, nz);
-    const { map } = regionAt(regions, (a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3, hi, hi - lo > 0.01 && l > 0 ? [nx / l, nz / l] : null);
-    if (hi <= map[0][0]) { push(t, map); continue; }
+    const { map } = regionAt(regions, (ax + bx + cx) / 3, (az + bz + cz) / 3, hi, hi - lo > 0.01 && l > 0 ? [nx / l, nz / l] : null);
+    if (hi <= map[0][0] || lo >= map[map.length - 1][0]) { whole(i, map); continue; }
     if (hi - lo < 0.5) { // (a small piece: moved whole, gone with a storey whose middle it lies in)
       const m = (hi + lo) / 2, k = map.findIndex((q) => q[0] > m);
-      if (!(k > 0 && map[k][1] - map[k - 1][1] < 1e-6)) push(t, map);
+      if (!(k > 0 && map[k][1] - map[k - 1][1] < 1e-6)) whole(i, map);
       continue;
     }
-    const cuts = [-Infinity, ...map.map((k) => k[0]), Infinity];
+    const t = [corner(i), corner(i + 1), corner(i + 2)], cuts = [-Infinity, ...map.map((k) => k[0]), Infinity];
     for (let k = 1; k < cuts.length; k++) {
       const [y0, y1] = [cuts[k - 1], cuts[k]];
       if (hi < y0 || lo > y1 || (hi === y0 && lo < y0) || (lo === y1 && hi > y1)) continue;
@@ -141,7 +176,7 @@ function settleGeometry(geometry, regions) {
     }
   }
   const res = new THREE.BufferGeometry();
-  names.forEach((k, i) => res.setAttribute(k, new THREE.BufferAttribute(new at[i].array.constructor(out[i]), at[i].itemSize, at[i].normalized)));
+  names.forEach((k, i) => res.setAttribute(k, new THREE.BufferAttribute(out[i].slice(0, n * sizes[i]), at[i].itemSize, at[i].normalized)));
   return res;
 }
 

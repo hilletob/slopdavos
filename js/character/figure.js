@@ -70,7 +70,7 @@ export class CharacterFigure {
   /** The rig's pose on the body; extra: FullPose.expand()'s; dt: the face lives on (< 0: too far off to be seen, it rests) */
   pose(rig, extra = null, dt = 0) {
     let e = extra;
-    if (this.face && dt >= 0) { const eyes = this.face.step(dt); this.face.apply(); e = { eyes, ...(extra || {}) }; }
+    if (this.face && dt >= 0) { const eyes = this.face.step(dt); if (!this.lean || !(dt > 0) || (this.odd = !this.odd)) this.face.apply(); /* (three times the work of all the bones: on a phone every other frame) */ e = { eyes, ...(extra || {}) }; }
     this.full.expand(rig.pose, e, this.data);
     if (this.veil?.value.w) { const h = this.full.at(B.neck, this.full.j[B.neck], this.scale); this.veil.value.set(h[0], h[1], h[2], 1); }
     if (this.visor) { this.visor.visible = !this.veil?.value.w; const m = this.full.m[B.head]; this.visor.quaternion.set(...m.q); this.visor.position.set(...m.t); this.visor.scale.setScalar(this.scale); }

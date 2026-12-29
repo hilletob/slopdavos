@@ -3,6 +3,7 @@
 // each, from all sides round; one row a frame once the figures are there, the player's again whenever they look different.
 import * as THREE from 'three/webgpu';
 import { texture, uv } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { poseBuffer } from './pedestrians.js';
 import { QUALITY } from './quality.js';
 import { chosenFigure } from './player-figure.js';
@@ -44,6 +45,11 @@ export function createDrivers({ renderer }) {
   const wheel = { at: [0, -0.4, 0.47], rake: 0.5, radius: 0.19, ratio: 0 }, black = new THREE.MeshStandardNodeMaterial({ color: 0x15161a, roughness: 0.7 });
   const rim = new THREE.TorusGeometry(wheel.radius, 0.0165, 6, 28).rotateX(-wheel.rake).translate(...wheel.at), holds = wheelHolds(wheel);
 
+  // the seat they lean on, the head's rest over it: from behind one sees it, not their back
+  const slab = (w, h, d, y, z) => { const g = new THREE.CapsuleGeometry(d / 2, h - d, 3, 14).rotateY(Math.PI / 2); g.scale(w / d, 1, 1); return g.translate(0, y, z); };
+  const seat = mergeGeometries([slab(0.5, 0.68, 0.13, -0.5, -0.2), slab(0.27, 0.2, 0.1, -0.02, -0.225), slab(0.018, 0.16, 0.018, -0.15, -0.21).translate(0.06, 0, 0), slab(0.018, 0.16, 0.018, -0.15, -0.21).translate(-0.06, 0, 0)]);
+  const cloth = new THREE.MeshStandardNodeMaterial({ color: 0x2a2c31, roughness: 0.9 });
+
   function take(i, wear) {
     const spec = driverSpec(i, wear), figure = new CharacterFigure(people(), person({ ...spec, outfit: { ...spec.outfit, hat: 'none' } }), { level: 1, lean: SMALL, poseBuffer });
     seated(figure).sit([0, 0, 0], -1.1, holds);
@@ -51,7 +57,7 @@ export function createDrivers({ renderer }) {
     for (let c = 0; c < COLUMNS; c++) {
       const one = new THREE.Group(), body = c ? new THREE.Mesh(figure.mesh.geometry, figure.mesh.material) : figure.mesh;
       body.frustumCulled = false; body.visible = true;
-      one.add(body, new THREE.Mesh(rim, black));
+      one.add(body, new THREE.Mesh(rim, black), new THREE.Mesh(seat, cloth));
       one.rotation.set(0.14, (-c / COLUMNS) * Math.PI * 2, 0); // (from a little above, as the camera behind a car sees it)
       one.position.x = (c + 0.5) * SIZE - half;
       all.add(one);

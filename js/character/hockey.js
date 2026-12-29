@@ -77,6 +77,18 @@ export function hockeyPose({ phase = 0, push = 0, speed = 0, lean = 0, turn = 0,
   return { ...p, blade: b, top, grip, off, free };
 }
 
+const toward = (a, b, k) => (Array.isArray(b) ? b.map((v, i) => toward(a[i], v, k)) : a + (b - a) * k);
+/** The pose `p` a moment after the one before (kept in `f`): no wind-up, shot or cheer sets in from one picture to the next */
+function eased(f, p, party, dt) {
+  const { blade, ...body } = p, m = f.eased; // (the blade has its own pace)
+  if (!m || !(dt > 0) || dt > 0.25) { f.eased = { body, party, since: 9 }; return p; }
+  m.since = m.party === party ? m.since + dt : 0; m.party = party;
+  const k = 1 - Math.exp(-dt / (0.035 + 0.1 * (1 - ease(m.since / 0.6)))), out = {};
+  for (const key of Object.keys(body)) out[key] = toward(m.body[key], body[key], k);
+  m.body = out;
+  return { ...out, blade };
+}
+
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _t = new THREE.Vector3(), _e = new THREE.Vector3(), _d = new THREE.Vector3(), _b = new THREE.Vector3(), _w = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, 0, 1);
 /**
  * `f` (a js/mission-people.js Poser with { blade: Vector3 }) posed at (x, y: the ice, z), looking `yaw`, as hockeyPose(o). `puck`: where the blade
@@ -86,7 +98,7 @@ export function poseHockeyPlayer(f, x, y, z, yaw, o, puck, dt, quick = 26) {
   const { rig } = f, s = rig.s, c = cos(yaw), n = sin(yaw), turn = o.turn || 0;
   // (the puck in the frame of the way they look, not of the skates that go across)
   const local = puck ? [((puck.x - x) * c - (puck.z - z) * n) / s, ((puck.x - x) * n + (puck.z - z) * c) / s] : null;
-  const p = hockeyPose({ ...o, blade: local });
+  const p = eased(f, hockeyPose({ ...o, blade: local }), (o.party ?? null) !== null, dt);
   Object.assign(rig, { x, z, yaw, placed: true, gait: 0, run: 0, speed: 0 });
   _q.setFromAxisAngle(UP, yaw); _q2.copy(_q);
   _q.setFromAxisAngle(UP, yaw + turn).multiply(_q3.setFromAxisAngle(AHEAD, -(o.lean || 0)));
@@ -96,6 +108,9 @@ export function poseHockeyPlayer(f, x, y, z, yaw, o, puck, dt, quick = 26) {
     at([p.top[0], p.top[1] * s, p.top[2]], _t); bladeWay(puck, _t, n, c, _d); const face = 0.042 * Math.tanh((0.15 - local[0]) * 9);
     _b.copy(puck).addScaledVector(_d, -0.17); _b.x -= _d.z * face; _b.z += _d.x * face;
   } else at(p.blade, _b);
+  // (a puck come to them or gone: the stick sets off after it; out of the wind-up it gathers way as well)
+  const back = o.wind > 0.01; if (f.led !== !!puck) { f.led = !!puck; f.ledFor = 0; } else if (f.drawn && !back) f.ledFor = 0.09; else f.ledFor += dt; f.drawn = back;
+  quick *= 0.12 + 0.88 * ease(min(1, f.ledFor / 0.3));
   if (f.blade.distanceToSquared(_b) > 9) f.blade.copy(_b); else f.blade.lerp(_b, min(1, dt * quick));
   // the upper hand on the line, as far from the blade as the stick is long (no further than the arm gives), the lower one down the shaft
   const top = at([p.top[0], p.top[1] * s, p.top[2]], _t); _d.subVectors(top, f.blade); const L = min(SHAFT, _d.length()); _d.normalize(); top.copy(f.blade).addScaledVector(_d, L);
