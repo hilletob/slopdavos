@@ -1231,7 +1231,7 @@ function drive(run, dt, cm) {
     p.speed = riderSpeed(r);
     p.verticalVel = r.vy;
     if (st && run.phase === 'running') st.topSpeed = Math.max(st.topSpeed, p.speed);
-    if (!r.airborne) addTrack(s.track, s.track.me, r.x, r.z, groundHeight, 0.32, [0]); else s.track.me.last = null;
+    if (!r.airborne) addTrack(s.track, s.track.me, r.x, r.z, groundHeight, 0.32, [0], true); else s.track.me.last = null;
     snowSpray(particles(run), r, dt, s.spray[0], s.steerSide);
     edgeSound(run, r);
     for (const l of s.landings.splice(0)) {

@@ -177,7 +177,7 @@ function drive(run, dt, cm) {
   const back = live && comeRound(r, dt);
   p.heading = live ? followHeading(p.heading, viewHeading(r, back), dt, 4.2) : r.heading;
   r.heading = wrapNear(r.heading, p.heading);
-  if (r.airborne || r.rail || !live) s.track.me.last = null; else addTrack(s.track, s.track.me, r.x, r.z, s.height, s.board ? 0.3 : 0.12, s.board ? [0] : [0.12, -0.12]);
+  if (r.airborne || r.rail || !live) s.track.me.last = null; else addTrack(s.track, s.track.me, r.x, r.z, s.height, s.board ? 0.3 : 0.12, s.board ? [0] : [0.12, -0.12], true);
   flushTrack(s.track);
   p.speed = riderSpeed(r);
   p.verticalVel = r.vy;

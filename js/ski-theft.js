@@ -446,7 +446,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     const slid = !r.held && comeRound(s, dt);
     e.heading = r.held ? s.heading : followHeading(e.heading, viewHeading(s, slid), dt);
     const board = r.gear.kind === 'board';
-    if (s.airborne || s.rail || r.held) r.track.me.last = null; else addTrack(r.track, r.track.me, s.x, s.z, height, board ? 0.3 : 0.12, board ? [0] : [0.12, -0.12]);
+    if (s.airborne || s.rail || r.held) r.track.me.last = null; else addTrack(r.track, r.track.me, s.x, s.z, height, board ? 0.3 : 0.12, board ? [0] : [0.12, -0.12], true);
     flushTrack(r.track);
     s.heading = e.heading + wrapPi(s.heading - e.heading);
     e.speed = riderSpeed(s);

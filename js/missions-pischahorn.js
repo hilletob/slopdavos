@@ -537,7 +537,7 @@ function drive(run, dt, cm) {
     // (the camera swings with the turns only a little: down the slope one sees where it goes)
     p.heading += wrapPi((r.airborne || r.crashT > 0 ? travel : r.heading) - p.heading) * (1 - Math.exp(-dt * 3.2));
     p.speed = riderSpeed(r); p.verticalVel = r.vy;
-    if (!r.airborne) addTrack(s.track, s.track.me, r.x, r.z, groundHeight, 0.14, [0.13, -0.13]); else s.track.me.last = null;
+    if (!r.airborne) addTrack(s.track, s.track.me, r.x, r.z, groundHeight, 0.14, [0.13, -0.13], true); else s.track.me.last = null;
     snowSpray(particles(run), r, dt, s.spray[0], s.side);
     edgeSound(run, r);
     if (S.kind === 'ski') { s.replay.push({ t: g.run, x: r.x, y: r.y, z: r.z, heading: r.heading, lean: r.lean, tuck: r.tuck, brake: r.brake, omega: r.omega, v: p.speed }); if (s.replay.length > 6000) s.replay.shift(); }
