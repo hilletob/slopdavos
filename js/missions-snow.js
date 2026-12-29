@@ -2,8 +2,8 @@ import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { layOnSnow } from './snow-surface.js';
 import { skiHeight } from './drawn-ground.js';
-import { boarderPose, createRiderFigure, placeRiderFigure, polesOf, skierPose, wayOn } from './winter-sports.js';
-import { MIDDLE, boarderAloft, ducked, flying, skierAloft, tucking } from './character/freeride.js';
+import { createRiderFigure, eitherBoarder, placeRiderFigure, polesOf, skierPose, wayOn } from './winter-sports.js';
+import { MIDDLE, backwards, boarderAloft, ducked, flying, skierAloft, tucking, turnToCome } from './character/freeride.js';
 import { Poser, between } from './mission-people.js';
 import { GRAB, buildGear, disposeGear, drawnSnow, setMatrix, setPole } from './ski-theft.js';
 import { chosenFigure } from './player-figure.js';
@@ -14,6 +14,7 @@ import { CharacterFigure } from './character/figure.js';
 import { onPoles } from './character/hands.js';
 import { playerSpec } from './character/in-game.js';
 import { life, moodOf } from './character/life.js';
+import { Supple } from './character/supple.js';
 import { parkFrame, parkSnow } from './snow-park-data.js';
 import { stepParkRider } from './snow-park-ride.js';
 import { BALANCE, balanceRow, parkGround, railSound } from './snow-park.js';
@@ -199,7 +200,8 @@ function ownRider(run, board) {
   group.add(figure.mesh, gear.group);
   run.cleanups.push(() => { figure.dispose(); disposeGear(gear); });
   const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3(), H = new THREE.Vector3(), D = new THREE.Vector3(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), M = new THREE.Matrix4();
-  let last = 0, grabbed = 0, time = 0, course = null;
+  const supple = new Supple();
+  let last = 0, grabbed = 0, time = 0, course = null, back = 0;
   const sky = {};
   /** How far the snow as it is drawn lies over what is in the frame at (fx, 0, fz) m, a ski or the board of `half` its length */
   const lay = {}, over = (fx, fz, half, y0) => { H.set(fx, 0, fz).applyQuaternion(Q).add(P); const l = Math.hypot(Z.x, Z.z) || 1; return clamp(layOnSnow((a, b) => drawnSnow(a, b, y0), H.x, H.z, Z.x / l, Z.z / l, half, lay).y - H.y, -0.3, 0.6); };
@@ -216,13 +218,15 @@ function ownRider(run, board) {
     Q.setFromRotationMatrix(M.makeBasis(X, Y, Z));
     const onSnow = across !== null && !flip;
     stance.lean = Math.tan(clamp(lean, -0.8, 0.8)); stance.phase = time * 1.5; stance.plant = plant; stance.t = time;
-    course = wayOn(course ?? r.heading, r.heading, dt); stance.turn = onSnow ? clamp(r.heading - course, -0.9, 0.9) : 0;
+    back = backwards(back, r, dt); const on = r.heading + (back > 0.5 ? Math.PI : 0);
+    course = wayOn(course ?? on, on, dt); stance.turn = onSnow ? clamp(wrapNear(on, course) - course, -0.9, 0.9) : 0;
+    poser.rig.gaze = 'riding'; poser.rig.toTurn = turnToCome(r, run.snow.height);
     flying(sky, { airborne: r.airborne, air: r.air, vy: r.vy, crashed: r.crashT > 0 }, r.airborne ? r.y - run.snow.height(r.x, r.z) : 0, dt);
     const held = (shape, to) => (grabbed > 0.02 ? between(shape, { ...shape, ...to }, grabbed) : shape);
     if (board) {
       if (onSnow) P.y += over(0, 0, 0.6, y);
       T.setFromRotationMatrix(M.makeBasis(Z, Y, D.copy(X).negate()));
-      poser.strike(held(boarderAloft(ducked(boarderPose(stance, -stance.lean, 1), tuck), sky), GRAB.board), P.x, P.y, P.z, T);
+      poser.strike(held(boarderAloft(ducked(eitherBoarder(stance, -stance.lean, back), tuck), sky, back > 0.5 ? -1 : 1), GRAB.board), P.x, P.y, P.z, T);
       setMatrix(gear.feet[0], P, Q);
     } else {
       let shape = skierPose(stance);
@@ -242,6 +246,7 @@ function ownRider(run, board) {
     }
     // (what is in the face: a fall, the air under them; else what js/character/life.js says)
     if (figure.face) figure.face.feel(...(r.crashT > 0 ? ['pain', 1] : r.airborne && r.air?.time > 0.35 ? ['happy', 1] : moodOf(poser.rig, { me: true, speed: Math.hypot(r.vx, r.vz), light: false })));
+    supple.step(poser.rig, dt); // (the eyes on the way, js/character/gaze.js)
     figure.pose(poser.rig, board ? null : onPoles(fists, ways), dt);
     life.me = figure.eyes();
   };

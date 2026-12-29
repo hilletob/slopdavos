@@ -37,6 +37,21 @@ export function flying(m, { airborne, air, vy = 0, crashed = false }, gap, dt) {
   return m;
 }
 
+/** What the eyes go by (js/character/gaze.js), of a rider `r` of js/missions-data-snow.js: how far they still turn before the snow is there (rad, + left; null: on it) */
+export function turnToCome(r, height) {
+  if (!r.airborne || !r.air) return null;
+  let t = 0;
+  for (let i = 0; i < 2; i++) { const gap = Math.max(0, r.y - height(r.x + r.vx * t, r.z + r.vz * t)); t = Math.min(4, (r.vy + Math.sqrt(r.vy * r.vy + 2 * 9.81 * gap)) / 9.81); if (!(t >= 0)) return null; }
+  return r.air.spinRate * t;
+}
+/** 0 … 1 (`was` a moment later): do they ride backwards, the other end first */
+export function backwards(was, r, dt) {
+  const speed = Math.hypot(r.vx, r.vz), busy = r.airborne && Math.abs(r.air?.spinRate || 0) > 1.5;
+  if (busy || speed < 1.2 || r.crashT > 0) return was;
+  const to = Math.sin(r.heading) * r.vx + Math.cos(r.heading) * r.vz < -0.2 * speed ? 1 : 0;
+  return was + (to - was) * (1 - Math.exp(-dt * 7));
+}
+
 // On skis in the air: light, the knees a little drawn up; ready for the snow; round a turn; over forwards; over backwards
 const FLOAT = { hip: [0, 0.73, -0.12], hipR: [0.46, 0, 0], spine: [0.26, 0, 0], head: [-0.42, 0, 0], hands: both((s) => [s * 0.45, 0.93, 0.3]), elbows: both((s) => [s * 0.9, -0.5, -0.4]), poles: both((s) => [s * 0.35, -0.5, -0.8]) };
 const READY = { hip: [0, 0.85, -0.05], hipR: [0.26, 0, 0], spine: [0.24, 0, 0], head: [-0.12, 0, 0], hands: both((s) => [s * 0.43, 1.0, 0.36]), poles: both((s) => [s * 0.25, -0.6, -0.75]) };

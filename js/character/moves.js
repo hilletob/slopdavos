@@ -129,7 +129,7 @@ export function gliding(t, b, late) {
 export function carving(lean, plant = 0, t = 0, turn = 0) {
   const A = Math.atan(lean), k = min(1, abs(A) / 0.65), sA = sin(A), cA = cos(A), p = base(), BOOT = 0.13, EDGE = 0.045; p.poles = [0, 0]; const chop = 0.006 * sin(t * 19) + 0.005 * sin(t * 13.3);
   // the hips over the feet, not behind them: tall between the turns, in the turn as low as the inner knee bends while the outer leg stays long
-  p.hip = [0.05 * lean, 0.865 + chop - 0.07 * k + 0.02 * k * k, -0.055 - 0.02 * k]; p.hipR = [0.27 + 0.1 * k, 0.08 * lean - 0.12 * turn, 0.3 * A]; p.spine = [0.2 + 0.08 * k + chop * 2, 0.42 * lean - 0.06 * turn - 0.12 * plant, 0.36 * A]; p.head = [-0.3 - 0.1 * k, 0.14 * lean - 0.1 * turn + 0.1 * plant, 0.2 * A];
+  p.hip = [0.05 * lean, 0.865 + chop - 0.07 * k + 0.02 * k * k, -0.055 - 0.02 * k]; p.hipR = [0.27 + 0.1 * k, 0.08 * lean - 0.12 * turn, 0.3 * A]; p.spine = [0.2 + 0.08 * k + chop * 2, 0.42 * lean - 0.06 * turn - 0.12 * plant, 0.36 * A]; p.head = [-0.3 - 0.1 * k, 0.32 * lean - 0.4 * turn + 0.1 * plant, 0.2 * A];
   for (let i = 0; i < 2; i++) {
     const s = i ? -1 : 1, inner = max(0, s * lean), pl = max(0, s * plant), x = s * (0.13 + 0.12 * k) + BOOT * sA, y = 0.006 + EDGE * abs(sA) + BOOT * cA;
     p.feet[i] = [x * cA - y * sA, x * sA + y * cA, 0.12 * inner - 0.03 * max(0, -s * lean)]; p.feetR[i] = [0, 0, 0]; p.knees[i] = [s * 0.05 + 0.3 * lean, 0, 1];

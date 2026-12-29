@@ -19,6 +19,7 @@ Skifahrer. Sie unterscheiden sich nur durch ihre Beschreibung. Lizenz: CC0, MIT 
 | `moves.js`, `hands.js` | Bewegungen der Sportarten, Griffe |
 | `hike.js` | Gehen mit zwei Stöcken, gleich im Studio, in den Wander-Missionen, am Pischahorn und bei den Winterwanderern: der Stock mit dem Fuss der anderen Seite, ab rund 12 km/h werden die Stöcke getragen |
 | `supple.js` | Was der Oberkörper von selbst macht, über jede Pose: Nachschwingen, Nachgeben beim Auftritt, Atem; die Hände bleiben, wo sie sind |
+| `gaze.js` | Wohin der Kopf schaut, wer unterwegs ist: in Fahrtrichtung, in die Kurve voraus, in einer Drehung über die vordere Schulter und dann fest auf die Landung. `rig.toTurn` (wie weit es bis zum Schnee noch dreht) entscheidet bei 180, 360 … über die Seite, rückwärts geht der Blick über die Schulter. Läuft in `supple.js` über jede Pose; `rig.gaze = false`: die Pose weiss es selbst (Eishockey) |
 | `jump.js`, `nordic.js`, `freeride.js`, `hockey.js` | Springen, Langlauf, Hocke und Luft auf Ski und Board, Eishockey: dieselben Bewegungen im Studio und im Spiel |
 | `hockey-stick.js` | Stock der Spieler und der Goalies; `layStick()` legt die Schaufel flach aufs Eis |
 | `crowd.js`, `street.js`, `baked.js` | viele Leute auf einmal: bewegte Mengen, Rollen, eingefrorene Körper |

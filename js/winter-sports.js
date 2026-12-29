@@ -326,13 +326,20 @@ export function boarderPose(a, lean, g) {
   // (over the toes the hips forward and the back arched, over the heels as on a chair)
   set3(p.hipR, 0.16 - 0.5 * up + 0.22 * heel, 0.32 * g, 0);
   set3(p.spine, 0.18 - 0.14 * up + 0.1 * heel, 0.26 * g, 0);
-  set3(p.head, -0.12 - 0.1 * k, 0.66 * g, 0);
+  set3(p.head, -0.12 - 0.1 * k, (0.8 - 0.4 * lean) * g, 0); // (along the way, and into the turn)
   const lead = g > 0 ? 0 : 1, rear = 1 - lead, sway = 0.06 * Math.sin(a.phase * 2);
   set3(p.hands[lead], 0.56 * g, 1.02 - low + sway, 0.12 + 0.1 * heel);
   set3(p.hands[rear], -0.46 * g, 1.0 - low - sway, 0.28 + 0.14 * heel - 0.1 * toe);
   for (let i = 0; i < 2; i++) { const s = i ? -1 : 1; set3(p.feet[i], s * STANCE, STANDS.board, BOARD_TOES); set3(p.knees[i], s * 0.25 - 0.1 * g * k, 0, 1); }
   p.elbows = POSES.board.elbows; p.feetR = FEET_BOARD;
   return p;
+}
+
+/** The same for whoever rides a board either end first, `back` 0 … 1 the way over from the left foot ahead to the right */
+export function eitherBoarder(a, lean, back) {
+  if (back < 0.01) return boarderPose(a, lean, 1);
+  const p = structuredClone(boarderPose(a, lean, 1));
+  return between(p, boarderPose(a, lean, -1), back * back * (3 - 2 * back));
 }
 
 /** The two crowds of posed people, their models fetched: add(agent), begin() and end() round a frame's */

@@ -59,6 +59,7 @@ const TRICKS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 function leaping(a, t, dt) {
   const T = 2.8, AIR = 1.5, u = t % T, [spin, flip] = TRICKS[Math.floor(t / T) % 4], x = (u - 0.8) / AIR, up = x > 0 && x < 1, e = max(0, min(1, (x - 0.06) / 0.74)), turned = 2 * PI * e * e * (3 - 2 * e), rate = (2 * PI * 6 * e * (1 - e)) / (0.74 * AIR), y = up ? 7.4 * x * (1 - x) : 0;
   const sky = flying(a.sky ??= {}, { airborne: up, air: { spinRate: spin * rate, flipRate: flip * rate }, vy: (7.4 * (1 - 2 * x)) / AIR }, y, dt), q = yawQ(up ? spin * turned : 0).multiply(new THREE.Quaternion().setFromAxisAngle(_v.set(1, 0, 0), up ? flip * turned : 0));
+  a.poser.rig.gaze = 'riding'; a.poser.rig.toTurn = up ? spin * (2 * PI - turned) : null;
   const p = _v.set(0, -MIDDLE, 0).applyQuaternion(q).add(_at.set(0, y + MIDDLE, 0)).toArray(); // (round the middle of the body)
   return { q, p, sky, low: up ? 0 : max(0, min(1, u / 0.5) * min(1, (0.85 - u) / 0.12)) * (u < 0.85 ? 0.8 : 0) };
 }
@@ -158,7 +159,7 @@ export class Actor {
     this.old.set(this.poser.rig.pose); this.oldZ = this.z; this.oldY = this.dy; this.fade = this.move ? 0 : 1; this.move = move; this.dy = 0; this.plant = null;
     for (const k in this.props) for (const g of this.props[k]) { g.visible = false; g.scale.setScalar(1); }
     for (const k of SPORTS[move].gear || []) if (!this.props[k]) { this.props[k] = GEAR[k](); this.inner.add(...this.props[k]); }
-    this.poser.rig.setClips(null); this.poser.rig.placed = false; this.z = this.x = 0; this.way = this.pace = undefined;
+    this.poser.rig.setClips(null); this.poser.rig.placed = false; this.poser.rig.gaze = undefined; this.poser.rig.toTurn = null; this.z = this.x = 0; this.way = this.pace = undefined;
     return this;
   }
   clips(kind) { if (this.stage.clips) this.poser.rig.setClips(this.stage.clips[kind](this.figure.female)); }
@@ -166,7 +167,7 @@ export class Actor {
   ease(pose, x, y, z, q) { const s = this.poser.rig.s; for (let i = 0; i < 2; i++) softReach(this.poser, i, _w.set(...pose.hands[i]).multiplyScalar(s).applyQuaternion(q).add(_at.set(x, y, z)), _v.set(...pose.elbows[i]).applyQuaternion(q)); }
   frame(b) { this.dummy ??= new THREE.Object3D(); this.dummy.position.copy(b.position); this.dummy.quaternion.copy(b.quaternion); this.dummy.updateMatrixWorld(true); return this.dummy; }
   /** Where the skis or the board point (rad off +z) */
-  course() { return this.move === 'ski' ? this.turn || 0 : this.move === 'snowboard' ? 0.4 * cos(this.t * 1.8) : this.way ?? 0; }
+  course() { return this.move === 'ski' ? this.turn || 0 : this.move === 'snowboard' ? 0.4 * cos(this.t * 1.8) : this.move === 'tuck' ? -0.35 * cos(this.t * 1.7) : this.way ?? 0; }
   nordic(tech, v, grade, style, dt) {
     const r = this.poser.rig, slip = (this.slip ?? 0) + v * dt; this.slip = slip; this.phase = ((this.phase || 0) + skierCadence(tech, v, grade) * dt) % 1; r.yaw = 0; r.speed = 0;
     // (the ground runs under them: the poles' tips with it)
@@ -183,7 +184,7 @@ export class Actor {
       const k = this.fade; this.poser.blend(k * k * (3 - 2 * k));
     }
     this.inner.position.set(-(this.x ?? 0), -this.dy, -this.z);
-    if (!Q.has('stiff')) (this.supple ??= new Supple(this.life.t / 50)).step(this.poser.rig, dt);
+    if (!Q.has('stiff')) (this.supple ??= new Supple(this.life.t / 50)).step(this.poser.rig, dt, 1, this.x || this.z ? null : [Math.sin(this.course()) * (S.speed || 0), Math.cos(this.course()) * (S.speed || 0)]);
     extra = this.life.step(this.figure.full, this.poser.rig, dt, extra);
     this.figure.pose(this.poser.rig, extra, dt); S.after?.(this, this.t, this.props, extra);
   }

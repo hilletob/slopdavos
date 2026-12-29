@@ -14,8 +14,8 @@ import { isWinter } from './season.js';
 import { msg } from './messages.js';
 import { t } from './i18n.js';
 import { onPoles } from './character/hands.js';
-import { boarderPose, polesOf, skierPose, wayOn } from './winter-sports.js';
-import { MIDDLE, boarderAloft, ducked, flying, skierAloft, tucking } from './character/freeride.js';
+import { eitherBoarder, polesOf, skierPose, wayOn } from './winter-sports.js';
+import { MIDDLE, backwards, boarderAloft, ducked, flying, skierAloft, tucking, turnToCome } from './character/freeride.js';
 import { nordicBinding } from './character/nordic.js';
 import { poseSkierRig, skierCadence, SKIER_TECH } from './cross-country.js';
 import { trailPoint } from './cross-country-routes.js';
@@ -500,17 +500,18 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     _qf.setFromRotationMatrix(_m.makeBasis(_X, _Y, _Z)); // the skis' frame
     stance.lean = Math.tan(clamp(lean, -0.8, 0.8));
     stance.phase = r.t * 1.5; stance.t += dt * clamp(Math.hypot(s.vx, s.vz) / 12, 0, 1);
-    r.course = wayOn(r.course ?? s.heading, s.heading, dt); stance.turn = s.airborne || r.held ? 0 : clamp(s.heading - r.course, -0.9, 0.9); // (the shoulders stay with the way down)
+    r.back = backwards(r.back || 0, s, dt); const on = s.heading + (r.back > 0.5 ? Math.PI : 0);
+    r.course = wayOn(r.course ?? on, on, dt); stance.turn = s.airborne || r.held ? 0 : clamp(on - r.course - Math.round((on - r.course) / (2 * Math.PI)) * 2 * Math.PI, -0.9, 0.9); // (the shoulders stay with the way down)
     stance.plant = s.airborne || r.held ? 0 : clamp(s.omega * 0.6, -1, 1) * (Math.abs(s.lean) < 0.25 ? 1 : 0);
     r.grab = clamp((r.grab || 0) + (s.airborne && num(cm.keys.up) ? 7 : -7) * dt, 0, 1);
     const onSnow = !s.airborne && !s.rail && !(s.crashT > 0);
     const poser = poserOf(r, rig), k = rig.s, tuck = s.airborne ? 0 : clamp(Math.max(s.tuck * 0.9, s.spring || 0), 0, 1);
     const sky = flying(r.sky ??= {}, { airborne: s.airborne, air: s.air, vy: s.vy, crashed: s.crashT > 0 }, s.airborne ? s.y - height(s.x, s.z) : 0, dt);
-    Object.assign(rig, { x: s.x, z: s.z, yaw: s.heading, speed: 0, gait: 0, run: 0, placed: true });
+    Object.assign(rig, { x: s.x, z: s.z, yaw: s.heading, speed: 0, gait: 0, run: 0, placed: true, gaze: 'riding', toTurn: turnToCome(s, height) });
     if (g.kind === 'board') {
       _q.setFromRotationMatrix(_m.makeBasis(_Z, _Y, _d.copy(_X).negate()));
       const up = onSnow ? layFoot(r, 0, _foot.set(0, 0, 0), 0.6, 0.145, 0.75) : 0;
-      poser.strike(grabbing(boarderAloft(ducked(boarderPose(stance, -stance.lean, 1), tuck), sky), GRAB.board, r.grab), _P.x, _P.y + up, _P.z, _q);
+      poser.strike(grabbing(boarderAloft(ducked(eitherBoarder(stance, -stance.lean, r.back), tuck), sky, r.back > 0.5 ? -1 : 1), GRAB.board, r.grab), _P.x, _P.y + up, _P.z, _q);
       if (!onSnow) setMatrix(g.feet[0], _P, _qf);
       return;
     }

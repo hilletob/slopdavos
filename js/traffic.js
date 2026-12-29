@@ -2086,7 +2086,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const lit = q.edge ? 1 : 0;
     if (quadSet.lamp.array[q.slot] !== lit) { quadSet.lamp.array[q.slot] = lit; quadSet.lamp.needsUpdate = true; }
     if (!q.edge) return; // (left standing by the player: nobody on it)
-    QUAD_SEAT.look = Math.sin(clock * 0.3 + q.slot) * 0.25;
+    QUAD_SEAT.look = Math.sin(clock * 0.3 + q.slot) * 0.25 + clamp((q.steer || 0) * 1.5, -0.5, 0.5);
     q.rider.ride(dummy, 0, QUAD_SEAT);
     riderCrowd.add(q.rider, Math.hypot(q.x - camX, q.y - camY, q.z - camZ));
   }

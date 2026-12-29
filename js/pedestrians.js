@@ -1540,7 +1540,7 @@ class PersonRig {
     const turned = Math.abs(this.turn * dt) > Math.abs(yawErr) && this.turn * yawErr >= 0 ? yawErr : this.turn * dt;
     this.yaw = wrap(this.yaw + turned);
     this.bend += (this.turn - this.bend) * (1 - Math.exp(-dt / 0.13));
-    this.ahead += (Math.max(-0.5, Math.min(0.5, this.turn * 0.16)) - this.ahead) * (1 - Math.exp(-dt / 0.09)); // (the eyes)
+    this.ahead += (Math.max(-0.75, Math.min(0.75, this.turn * 0.24)) - this.ahead) * (1 - Math.exp(-dt / 0.09)); // (the eyes)
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
     const fwdSpeed = this.vx * sinY + this.vz * cosY;
@@ -2066,7 +2066,7 @@ class PersonRig {
     _chest.copy(j[BONE.CHEST]).sub(j[BONE.PELVIS]).multiplyScalar(s).applyQuaternion(_qPelvis).add(_pelvis);
     this.writeBone(BONE.CHEST, _qChest, _chest);
 
-    const look = Math.sin(this.time * 0.37 + this.seed) * 0.25 * idle * idle;
+    const look = Math.sin(this.time * 0.37 + this.seed) * 0.25 * idle * idle + 0.15 * g * (1 - run) * Math.tanh(2.6 * (0.6 * Math.sin(this.time * 0.53 + this.seed * 9) + 0.5 * Math.sin(this.time * 0.91 + this.seed * 23))); // (who walks looks about too)
     qY(_qa, yaw + look + lead + 0.2 * (this.twist + this.pelvisYaw)).multiply(qZ(_q, -this.bank * 0.35 - 0.25 * this.aside)).multiply(qX(_q, 0.05 - 0.1 * run + 0.35 * this.nod + (still ? still.head * still.w : 0)));
     _v.copy(j[BONE.HEAD]).sub(j[BONE.CHEST]).multiplyScalar(s).applyQuaternion(_qChest).add(_chest);
     this.writeBone(BONE.HEAD, _qa, _v);

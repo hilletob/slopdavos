@@ -99,7 +99,7 @@ export function poseHockeyPlayer(f, x, y, z, yaw, o, puck, dt, quick = 26) {
   // (the puck in the frame of the way they look, not of the skates that go across)
   const local = puck ? [((puck.x - x) * c - (puck.z - z) * n) / s, ((puck.x - x) * n + (puck.z - z) * c) / s] : null;
   const p = eased(f, hockeyPose({ ...o, blade: local }), (o.party ?? null) !== null, dt);
-  Object.assign(rig, { x, z, yaw, placed: true, gait: 0, run: 0, speed: 0 });
+  Object.assign(rig, { x, z, yaw, placed: true, gait: 0, run: 0, speed: 0, gaze: false }); // (the eyes: on the puck and the goal, as the pose has them)
   _q.setFromAxisAngle(UP, yaw); _q2.copy(_q);
   _q.setFromAxisAngle(UP, yaw + turn).multiply(_q3.setFromAxisAngle(AHEAD, -(o.lean || 0)));
   f.strike(p, x, y, z, _q); rig.pelvisY = y + p.hip[1] * s;
