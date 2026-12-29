@@ -174,8 +174,9 @@ const REACH = PHONE ? 22 : 60;
  * platform stands in the walkway's place
  */
 export function buildFunicularWay(group, lines, inHall = () => false) {
-  const parts = new Map(), under = new Kit(), posts = [], ropes = [], close = [];
+  const parts = new Map(), posts = [], ropes = [], close = [];
   const bed = bedMaterial(), ties = tiesMaterial(), grating = gratingMaterial(), rail = new THREE.MeshStandardNodeMaterial({ color: 0xa8acb0, roughness: 0.3, metalness: 0.85 });
+  let under = new Kit();
   const add = (material, g) => { if (!parts.has(material)) parts.set(material, []); parts.get(material).push(g); };
   const tmp = {};
   for (const { f, paths, steel } of lines) {
@@ -210,7 +211,9 @@ export function buildFunicularWay(group, lines, inHall = () => false) {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+  parts.clear();
   const base = new THREE.Mesh(under.geometry(), liftMaterial({ stone: true }));
+  under = null; // (update() would hold on to the 8 MB they are made from)
   base.name = 'Funicular substructure';
   base.castShadow = base.receiveShadow = true;
   group.add(base);

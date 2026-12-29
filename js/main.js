@@ -27,7 +27,7 @@ import { createDispatch } from './radio.js';
 import { buildFlowTrail } from './flow-trail-world.js';
 import { buildSnowPark } from './snow-park.js';
 import { buildWinterHikers } from './winter-hikers.js';
-import { buildGolf } from './golf.js';
+import { buildGolf, golfReach } from './golf.js';
 import { buildHelipad, HELIPAD } from './helipad.js';
 import { buildSkiPistes } from './ski-pistes.js';
 import { buildWinterSports } from './winter-sports.js';
@@ -640,8 +640,10 @@ async function initApp() {
   let golfCourse = null; // (js/golf.js, for its reach on the phone)
   const scenery = QUALITY.name === 'mobile' ? createSceneryQueue() : null;
   const deferred = [];
-  const buildLater = (name, build) => (QUALITY.deferScenery ? deferred.push({ name, build }) : build());
-  if (!skipped('golf')) buildLater('golf', () => buildGolf(scene, scenery?.wait));
+  const buildLater = (name, build, wanted = null) => (QUALITY.deferScenery ? deferred.push({ name, build, wanted }) : build()); // (`wanted()`: not before it holds)
+  // (not under the snow, nor from afar: that build was the phone's peak of memory after every start)
+  const golfNear = QUALITY.golfReach > 0 ? golfReach() : null;
+  if (!skipped('golf')) buildLater('golf', () => buildGolf(scene, scenery?.wait), golfNear && (() => winter.value < 1 && golfNear(cameraSystem.camera.position)));
   // the vector ground: the sports grounds' tartan, turf and clay and their lines, traced from the full-resolution aerial
   // photo (js/vector-ground.js), sharp where the orthophoto is not; cell by cell round the player on the phone
   if (!skipped('ground') && !world) buildLater('ground', () => buildVectorGround(scene).group);
@@ -1171,8 +1173,8 @@ async function initApp() {
   let releasedMB = 0;
   // The deferred scenery (see buildLater), once the town is on screen
   const buildDeferred = async () => {
-    const job = deferred.shift();
-    if (!job) return;
+    const next = deferred.findIndex((j) => !j.wanted || j.wanted()), [job] = next < 0 ? [] : deferred.splice(next, 1);
+    if (!job) { if (deferred.length) setTimeout(buildDeferred, 2000); return; }
     if (scenery) await scenery.wait();
     boot.checkpoint(job.name);
     try {

@@ -353,7 +353,7 @@ export function buildGolf(scene, waitForFrame) {
 
 // How near the camera has to be to the course's bounds on the phone (js/quality.js golfReach, and 4 m more for every metre up; 0: drawn from everywhere): seen
 // from the town behind its houses, it took 5 MB of the graphics memory
-function golfReach() {
+export function golfReach() {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const a of GOLF.areas) for (let i = 0; i < a.ring.length; i += 2) { minX = Math.min(minX, a.ring[i]); maxX = Math.max(maxX, a.ring[i]); minZ = Math.min(minZ, a.ring[i + 1]); maxZ = Math.max(maxZ, a.ring[i + 1]); }
   const reach = QUALITY.golfReach;
