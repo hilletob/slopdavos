@@ -26,15 +26,19 @@ import { ANKLE_H, BONE_COUNT, DRIVER, HIP_Y, TGT, avatarRig, loadFbx } from './r
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = path.join(root, 'tools/data/cache/rocketbox');
-const OUT = path.join(root, 'assets/models/person-clips.bin');
+const OUT = process.env.OUT || path.join(root, 'assets/models/person-clips.bin');
 const FPS = 20;
+const CALM = 10; // (who only stands: the frames in between are the game's own, half the bytes)
 const MAX_SECONDS = 30; // (longer clips cut: the next one follows anyway)
 const REFERENCE = { m: 'Police_Male_01', f: 'Business_Female_01' };
 const CLIPS = [
   'm_idle_neutral_03', 'm_idle_look_around_03', 'm_idle_scratch_head_02', 'm_idle_breathe_03',
   'f_idle_neutral_02', 'f_idle_look_around_01', 'f_idle_touch_hair_01', 'f_idle_breathe_02',
   'm_gestic_talk_neutral_03', 'm_gestic_listen_neutral_02', 'f_gestic_talk_neutral_02', 'f_gestic_listen_neutral_03',
-  'm_documents_note'
+  'm_documents_note',
+  // (from here on at CALM frames a second)
+  'm_idle_waiting_01', 'm_idle_waiting_02', 'm_idle_nervous_03', 'm_idle_shake_leg_01', 'm_gestic_talk_relaxed_01', 'm_gestic_talk_excited_01', 'm_gestic_listen_relaxed_01', 'm_gestic_laugh_low',
+  'f_idle_waiting_01', 'f_idle_neutral_06', 'f_idle_neutral_09', 'f_idle_move_leg_01', 'f_gestic_talk_relaxed_01', 'f_gestic_talk_excited_01', 'f_gestic_listen_relaxed_01', 'f_gestic_laugh_low'
 ];
 
 // The game's skeleton as a chain (js/pedestrians.js PersonRig.applyClip chains the same way)
@@ -53,7 +57,8 @@ const rigFor = (sex) => (rigs[sex] ??= avatarRig(loadFbx(path.join(CACHE, REFERE
 
 const out = [];
 let offset = 0;
-for (const name of CLIPS) {
+for (const name of process.env.ONLY ? process.env.ONLY.split(',') : CLIPS) {
+  const FPS = CLIPS.indexOf(name) >= 0 && CLIPS.indexOf(name) < 13 ? 20 : CALM;
   const file = path.join(CACHE, 'animations', `${name}.fbx`);
   const rig = rigFor(name[0]);
   const bindQ = DRIVER.map((d) => rig.bindQuaternion(d));
@@ -68,7 +73,7 @@ for (const name of CLIPS) {
   const srcHip = thighs.map((o) => rig.joint(o.name.slice(6)));
   const srcHipCentre = srcHip[0].clone().add(srcHip[1]).multiplyScalar(0.5);
 
-  const frames = Math.max(2, Math.floor(Math.min(clip.duration, MAX_SECONDS) * FPS));
+  const frames = Math.max(2, Math.floor(Math.min(clip.duration, /_gestic_/.test(name) && FPS === CALM ? 20 : MAX_SECONDS) * FPS));
   const data = new Float32Array(frames * (BONE_COUNT * 4 + 3));
   const prev = [];
   const q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
@@ -109,7 +114,7 @@ for (const name of CLIPS) {
     i16[o + BONE_COUNT * 4 + 1] = Math.round((data[o + BONE_COUNT * 4 + 1] + lift) * 1000);
     i16[o + BONE_COUNT * 4 + 2] = Math.round(data[o + BONE_COUNT * 4 + 2] * 1000);
   }
-  out.push({ name, frames, offset, buf: Buffer.from(i16.buffer) });
+  out.push({ name, frames, offset, fps: FPS, buf: Buffer.from(i16.buffer) });
   offset += i16.length;
   console.log(`${name}: ${(frames / FPS).toFixed(1)} s, ${frames} frames, ankle lift ${(lift * 100).toFixed(1)} cm, ref ${REFERENCE[name[0]]}`);
 }
@@ -117,7 +122,7 @@ for (const name of CLIPS) {
 const header = Buffer.from(JSON.stringify({
   fps: FPS, bones: BONE_COUNT,
   source: 'Microsoft Rocketbox Avatar Library animations (MIT, Copyright (c) Microsoft Corporation), https://github.com/microsoft/Microsoft-Rocketbox',
-  clips: out.map(({ name, frames, offset: o }) => ({ name, frames, offset: o }))
+  clips: out.map(({ name, frames, offset: o, fps }) => ({ name, frames, offset: o, ...(fps === FPS ? {} : { fps }) }))
 }), 'utf8');
 const len = Buffer.alloc(4);
 len.writeUInt32LE(header.length, 0);

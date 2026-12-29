@@ -38,3 +38,45 @@ test('pedalling: the heel comes up behind, no ankle is bent up too far all the w
   }
   assert.ok(up < 42 && down > -60, `${down.toFixed(0)} to ${up.toFixed(0)} degrees`);
 });
+
+/** Walks at vel(t) towards head(t) down `slope`; the most a leg's bone changes its turning speed within a frame (degrees a second), and the chest's lean */
+function goes({ T, vel, head = () => 0, slope = 0, from = 0.6 }) {
+  const ground = (_o, _x, z) => z * slope, rig = new PersonRig({ seed: 0.4 }); rig.reset(0, 0, 0, ground);
+  let x = 0, z = 0, was = null, w0 = null, jerk = 0; const lean = [];
+  for (let i = 0; i < T * 60; i++) {
+    const t = i / 60, h = head(t), v = vel(t); x += Math.sin(h) * v / 60; z += Math.cos(h) * v / 60; rig.update(1 / 60, x, z, h, ground);
+    const now = LEGS.flat().map((b) => quat(rig, b)), w = was && now.map((q, k) => q.angleTo(was[k]) * DEG * 60);
+    if (w0 && t > from) w.forEach((a, k) => { jerk = Math.max(jerk, Math.abs(a - w0[k])); });
+    was = now; w0 = w;
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(quat(rig, 1)); lean.push(Math.atan2(up.x * Math.sin(rig.yaw) + up.z * Math.cos(rig.yaw), up.y) * DEG);
+  }
+  return { jerk, lean: (t) => lean[Math.round(t * 60)] };
+}
+
+test('running, turning round and going down a steep slope: no leg whips round', () => {
+  for (const [what, o, most] of [
+    ['running', { T: 4, vel: () => 4 }, 600],
+    ['turning round at a walk', { T: 4, vel: (t) => (t > 2 && t < 2.45 ? 0.3 : 1.4), head: (t) => (t > 2 ? Math.PI : 0) }, 1000],
+    ['turning round at a run', { T: 4, vel: (t) => (t > 2 && t < 2.35 ? 1 : 5), head: (t) => (t > 2 ? Math.PI : 0) }, 1100],
+    ['walking down 30 degrees', { T: 5, vel: () => 1.4, slope: -Math.tan(30 / DEG) }, 700],
+    ['running down 30 degrees', { T: 5, vel: () => 3.5, slope: -Math.tan(30 / DEG) }, 1300]
+  ]) { const { jerk } = goes(o); assert.ok(jerk < most, `${what}: ${jerk.toFixed(0)} degrees a second within a frame`); }
+});
+
+test('setting off one leans into it, braking one leans back', () => {
+  const { lean } = goes({ T: 5, vel: (t) => Math.max(0, Math.min(6, (t - 1) * 5.5, 6 - (t - 3) * 12)) });
+  assert.ok(lean(1.5) > lean(0.9) + 9, `${lean(0.9)} → ${lean(1.5)}`);
+  assert.ok(lean(3.45) < lean(2.9) - 12, `${lean(2.9)} → ${lean(3.45)}`);
+  assert.ok(Math.abs(lean(4.9) - lean(0.9)) < 3);
+});
+
+test('hands kept in the pockets get there softly, stay while walking, and hang again on the run', () => {
+  const rig = new PersonRig({ seed: 0.4 }); rig.reset(0, 0, 0, flat); rig.setHabits(['pockets']); rig.holdT = 0.01;
+  const wrist = (k) => { const q = quat(rig, k ? 6 : 4), o = (k ? 6 : 4) * 8, j = rig.bind[k ? 6 : 4]; return new THREE.Vector3(j.x, j.y - 0.32, j.z).applyQuaternion(q).add(new THREE.Vector3(rig.pose[o + 4], rig.pose[o + 5], rig.pose[o + 6])); };
+  let was = null, most = 0, z = 0;
+  for (let i = 0; i < 180; i++) { rig.holdT = Math.max(rig.holdT, i > 1 ? 5 : 0); rig.update(1 / 60, 0, 0, 0, flat); const w = wrist(0); if (was) most = Math.max(most, w.distanceTo(was) * 60); was = w; }
+  assert.equal(rig.hold, 'pockets'); assert.ok(rig.holdW > 0.99); assert.ok(most < 1.6, `${most} m/s`);
+  assert.ok(Math.abs(was.x) < 0.2 && was.z > 0, `${was.toArray()}`);
+  for (let i = 0; i < 120; i++) { rig.holdT = 5; z += 1.3 / 60; rig.update(1 / 60, 0, z, 0, flat); } assert.ok(rig.holdW > 0.99);
+  for (let i = 0; i < 180; i++) { z += 4 / 60; rig.update(1 / 60, 0, z, 0, flat); } assert.ok(rig.holdW < 0.01, `${rig.holdW}`);
+});

@@ -6,7 +6,7 @@
 let library = null;
 
 /**
- * The clips, once (a promise): { byName: Map, idle(female), talk(female), listen(female) } — the sets are the same
+ * The clips, once (a promise): { byName: Map, idle(female), street(female), talk(female), listen(female) } — the sets are the same
  * arrays every call (PersonRig.setClips compares them)
  */
 export function loadPersonClips() {
@@ -24,9 +24,9 @@ export function loadPersonClips() {
       for (const c of header.clips) {
         byName.set(c.name, {
           name: c.name,
-          fps: header.fps,
+          fps: c.fps || header.fps,
           frames: c.frames,
-          duration: (c.frames - 1) / header.fps,
+          duration: (c.frames - 1) / (c.fps || header.fps),
           data: new Int16Array(buf, start + c.offset * 2, c.frames * stride)
         });
       }
@@ -34,12 +34,16 @@ export function loadPersonClips() {
       const sets = {
         idle: [set('m_idle_neutral_03', 'm_idle_look_around_03', 'm_idle_scratch_head_02', 'm_idle_breathe_03'),
           set('f_idle_neutral_02', 'f_idle_look_around_01', 'f_idle_touch_hair_01', 'f_idle_breathe_02')],
-        talk: [set('m_gestic_talk_neutral_03'), set('f_gestic_talk_neutral_02')],
-        listen: [set('m_gestic_listen_neutral_02'), set('f_gestic_listen_neutral_03')]
+        // (whoever waits or stands about with nothing in their hands: a hand on the hip, a leg shaken out, looking round)
+        street: [set('m_idle_neutral_03', 'm_idle_look_around_03', 'm_idle_waiting_01', 'm_idle_waiting_02', 'm_idle_nervous_03', 'm_idle_shake_leg_01', 'm_idle_breathe_03', 'm_idle_scratch_head_02'),
+          set('f_idle_neutral_02', 'f_idle_look_around_01', 'f_idle_waiting_01', 'f_idle_neutral_06', 'f_idle_neutral_09', 'f_idle_move_leg_01', 'f_idle_breathe_02', 'f_idle_touch_hair_01')],
+        talk: [set('m_gestic_talk_neutral_03', 'm_gestic_talk_relaxed_01', 'm_gestic_talk_excited_01'), set('f_gestic_talk_neutral_02', 'f_gestic_talk_relaxed_01', 'f_gestic_talk_excited_01')],
+        listen: [set('m_gestic_listen_neutral_02', 'm_gestic_listen_relaxed_01', 'm_gestic_laugh_low'), set('f_gestic_listen_neutral_03', 'f_gestic_listen_relaxed_01', 'f_gestic_laugh_low')]
       };
       return {
         byName,
         idle: (female) => sets.idle[female ? 1 : 0],
+        street: (female) => sets.street[female ? 1 : 0],
         talk: (female) => sets.talk[female ? 1 : 0],
         listen: (female) => sets.listen[female ? 1 : 0]
       };

@@ -128,7 +128,7 @@ async function applyPerson(cm, id, mine) {
     if (crowdKey === 'crowd' && ent.dressedFor) crowd.wear(...ent.dressedFor); // (in the middle of a mission)
     rig.setBuild({ scale: crowd.model.scale, female: crowd.model.female });
     if (ent.ridesBike) rig.grip = GRIP;
-    if (rigKey === 'rig' && clips) rig.setClips(clips.idle(crowd.model.female));
+    if (rigKey === 'rig' && clips) rig.setClips(clips.street(crowd.model.female));
     if (ent.helmet) { // (the helmet is the figure's own)
       if (ent.helmet.isMesh) ent.helmet.material.visible = false;
       for (const c of ent.helmet.children) c.visible = false;
@@ -170,7 +170,7 @@ export async function applyFigure(cm, id) {
     ent[crowdKey] = crowd;
     ent[rigKey].setBuild({ scale: model.scale, female: model.female });
     if (riding) ent[rigKey].grip = riding.userData.grip;
-    if (rigKey === 'rig' && clips) ent[rigKey].setClips(clips.idle(model.female));
+    if (rigKey === 'rig' && clips) ent[rigKey].setClips(clips.street(model.female));
     // the bikes' helmet: the fitted one in the old one's place (the same object, js/main.js updates its matrix; its own
     // shell hidden), placed by js/controllers.js poseCharacters from ent.helmetFit
     if (ent.helmet && helmet) {

@@ -1,9 +1,10 @@
 import { blockAt } from './city-config.js';
 import { surfaceHeight, ROAD_TOP, SIDEWALK_TOP, sidewalkRise } from './terrain.js';
 import { createPedestrianRoutes, swayAt } from './pedestrian-routes.js';
-import { PersonRig, PEDESTRIAN_DIVE_DURATION, rollHairstyle } from './pedestrians.js';
+import { PersonRig, habitsOf, PEDESTRIAN_DIVE_DURATION, rollHairstyle } from './pedestrians.js';
 import { peopleCrowd } from './character/street.js';
 import { loadPersonClips } from './person-clips.js';
+import { life } from './character/life.js';
 import { QUALITY, LIVE } from './quality.js';
 import { gwrCount } from './gwr.js';
 
@@ -557,8 +558,11 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       if (!p.node && p.nextRoute) atCurb(p);
     }
     if (!p.node && p.route?.edge && p.t > 6 && p.t < p.len - 6 && clock >= p.restTime) {
-      p.pause = 1.5 + Math.random() * 3;
-      p.restTime = clock + 35 + Math.random() * 55;
+      // (some only stop for a moment, some stand a while and look at something beside the way)
+      const stays = Math.random() < 0.55;
+      p.pause = stays ? 6 + Math.random() * 11 : 1.5 + Math.random() * 3;
+      p.aside = stays ? (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.8) : 0;
+      p.restTime = clock + 20 + Math.random() * 40;
     }
     let vMax = avoiding ? p.avoidSpeed : p.pause > 0 || p.conversation ? 0 : p.speed;
     if (dodging || diving) p.v = vMax = 0;
@@ -730,13 +734,13 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     const diving = diveTime < PEDESTRIAN_DIVE_DURATION;
     const heading = diving ? p.diveHeading : p.leap ? p.leap.heading : partner ? Math.atan2(partner.x - p.x, partner.z - p.z)
       : Math.abs(sideStep) > 0.01 ? Math.atan2(p.uz * Math.sign(sideStep), -p.ux * Math.sign(sideStep))
-      : Math.atan2(p.ux * p.dir, p.uz * p.dir);
+      : Math.atan2(p.ux * p.dir, p.uz * p.dir) + (p.pause > 0.9 && p.v < 0.05 ? p.aside || 0 : 0);
     // (out of sight every eighth frame: a few metres' walk at most)
     if (draw || p.surfaceY === undefined || !(--p.groundIn > 0)) { p.surfaceY = surfaceHeight(p.x, p.z, p.surfaceY); p.groundIn = 8; }
     if (clips) {
       const f = p.rig.female;
-      const want = partner ? (p.conversation.a === p ? clips.talk(f) : clips.listen(f)) : clips.idle(f);
-      if (p.rig.clips !== want) p.rig.setClips(want);
+      const want = partner ? (p.conversation.a === p ? clips.talk(f) : clips.listen(f)) : clips.street(f);
+      if (p.rig.clips !== want) { p.rig.setClips(want); p.rig.setHabits(partner && p.conversation.a === p ? null : habitsOf(p.rig.seed, life.cold)); } // (who talks needs their hands)
     }
     p.rig.update(dt, p.x, p.z, heading, pedGround, p, 0, draw, diving ? diveTime : -1);
     if (!draw) return;

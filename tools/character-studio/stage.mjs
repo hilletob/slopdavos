@@ -51,6 +51,9 @@ const turning = (speed, extra = {}) => ({ speed, play(a, t, dt) {
   const want = speed * on * max(0, min(1, (cos(e) + 0.3) / 1.3)), v = a.pace ?? 0; a.pace = v + max(-12 * dt, min((5.5 * dt * speed) / 8.2 * 1.6, want - v)); a.x = (a.x ?? 0) + sin(a.way) * a.pace * dt; a.z += cos(a.way) * a.pace * dt;
   a.clips('idle'); a.poser.rig.update(dt, a.x, a.z, a.way, flat); return extra; } });
 
+// Off at a run and to a stop again, every five seconds, as the player goes (5.5 and 12 m/s²)
+const halting = (speed) => ({ speed, play(a, t, dt) { const u = t % 5, v = max(0, min(speed, (u - 0.8) * 5.5, speed - (u - 2.9) * 12)); a.z += v * dt; a.clips('street'); a.poser.rig.update(dt, 0, a.z, 0, flat); return null; } });
+
 // A jump every two seconds, as js/controllers.js updatePerson makes one (off at 5.2 m/s, 14.5 m/s² down), standing or on the run
 const jumping = (speed, extra = {}) => ({ speed, play(a, t, dt) { const u = t % 2, air = max(0, 5.2 * u - 7.25 * u * u); a.z += speed * dt; if (!speed) a.clips('idle'); a.poser.rig.update(dt, 0, a.z, 0, flat, null, air > 0.02 ? air : 0); return extra; } });
 
@@ -67,9 +70,11 @@ function leaping(a, t, dt) {
 /** The sports and moments: { label, group, outfit, gear, speed (the ground's), play(actor, t, dt) → extra, after(actor, t, props, extra) } */
 export const SPORTS = {
   idle: { label: 'Stehen', group: 'Alltag', play(a, t, dt) { a.clips('idle'); a.poser.rig.update(dt, 0, a.z, 0, flat); return null; } },
+  wait: { label: 'Warten in der Stadt', group: 'Alltag', play(a, t, dt) { a.clips('street'); a.poser.rig.setHabits(['pockets', 'folded', 'back', 'front']); a.poser.rig.update(dt, 0, a.z, 0, flat); return null; } },
   talk: { label: 'Reden', group: 'Alltag', speech: true, play(a, t, dt) { a.clips('talk'); a.poser.rig.update(dt, 0, a.z, 0, flat); return null; } },
   listen: { label: 'Zuhören', group: 'Alltag', play(a, t, dt) { a.clips('listen'); a.poser.rig.update(dt, 0, a.z, 0, flat); return null; } },
   walk: { label: 'Gehen', group: 'Alltag', ...gait(1.38) },
+  halts: { label: 'Anlaufen und bremsen', group: 'Alltag', ...halting(6.5) },
   run: { label: 'Rennen', group: 'Alltag', outfit: 'sommer', ...gait(3.7, { curl: [0.68, 0.68], thumb: [0.6, 0.6] }) },
   turns: { label: 'Gehen, Richtungswechsel', group: 'Alltag', ...turning(1.9) },
   runTurns: { label: 'Rennen, Richtungswechsel', group: 'Alltag', outfit: 'sommer', ...turning(5.5, { curl: [0.55, 0.55], thumb: [0.5, 0.5] }) },
@@ -159,7 +164,7 @@ export class Actor {
     this.old.set(this.poser.rig.pose); this.oldZ = this.z; this.oldY = this.dy; this.fade = this.move ? 0 : 1; this.move = move; this.dy = 0; this.plant = null;
     for (const k in this.props) for (const g of this.props[k]) { g.visible = false; g.scale.setScalar(1); }
     for (const k of SPORTS[move].gear || []) if (!this.props[k]) { this.props[k] = GEAR[k](); this.inner.add(...this.props[k]); }
-    this.poser.rig.setClips(null); this.poser.rig.placed = false; this.poser.rig.gaze = undefined; this.poser.rig.toTurn = null; this.z = this.x = 0; this.way = this.pace = undefined;
+    this.poser.rig.setClips(null); this.poser.rig.setHabits(null); this.poser.rig.hold = null; this.poser.rig.holdW = 0; this.poser.rig.placed = false; this.poser.rig.gaze = undefined; this.poser.rig.toTurn = null; this.z = this.x = 0; this.way = this.pace = undefined;
     return this;
   }
   clips(kind) { if (this.stage.clips) this.poser.rig.setClips(this.stage.clips[kind](this.figure.female)); }

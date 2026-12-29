@@ -3,7 +3,8 @@ import {
   Cast, Figure, OUTFITS, Poser, BONES as B, turnTowards, waveElbow, waveTarget,
   part, boxOf, rod, rings, shell, neckRing, beanie, skiBoots, pack
 } from './mission-people.js';
-import { PersonRig, rollHairstyle } from './pedestrians.js';
+import { PersonRig, habitsOf, rollHairstyle } from './pedestrians.js';
+import { life } from './character/life.js';
 import { loadPersonModel } from './person-models.js';
 import { loadPersonClips } from './person-clips.js';
 import { DOORS } from './citaro.js';
@@ -343,8 +344,8 @@ export function createStopPeople({ group, groundAt, fit, guests = null, winter =
       if (p.colours && p.dyed !== f.mesh.material) dye(p);
       f.mesh.castShadow = d < 70;
       // (with skis or a stick in the hand only the quiet stance: the clips' gestures want both hands)
-      if (f.clips && p.steady !== !!p.holds) { p.steady = !!p.holds; f.rig.setClips(p.holds ? [f.clips.idle(!!f.rig.female)[3]] : f.clips.idle(!!f.rig.female)); f.moodNow = 'idle'; }
-    } else if (f.clips && !f.rig.clips) f.rig.setClips(f.clips.idle(!!f.rig.female));
+      if (f.clips && p.steady !== !!p.holds) { p.steady = !!p.holds; f.rig.setClips(p.holds ? [f.clips.idle(!!f.rig.female)[3]] : f.clips.street(!!f.rig.female)); f.rig.setHabits(p.holds ? null : habitsOf(f.rig.seed, life.cold)); f.moodNow = 'idle'; }
+    } else if (f.clips && !f.rig.clips) { f.rig.setClips(f.clips.street(!!f.rig.female)); f.rig.setHabits(habitsOf(f.rig.seed, life.cold)); }
     const busD = o ? Math.hypot(v.x - f.x, v.z - f.z) : Infinity, toBus = Math.atan2(v.x + Math.sin(v.yaw) * (v.half - 1) - f.x, v.z + Math.cos(v.yaw) * (v.half - 1) - f.z);
     let look = null, yaw = p.home, wave = false;
     if (p.state === 'board' && o && Math.abs(v.speed) > 0.9) p.state = 'stay'; // (off without them)

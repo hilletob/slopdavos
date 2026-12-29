@@ -57,20 +57,22 @@ test('hidden pedestrians finish their dive without drawing or changing the escap
 });
 
 test('standing pedestrians get the idle clips, a conversation talks and listens (js/person-clips.js)', () => {
-  const sets = { idle: [['idle-m'], ['idle-f']], talk: [['talk-m'], ['talk-f']], listen: [['listen-m'], ['listen-f']] };
-  const clips = { idle: (f) => sets.idle[f], talk: (f) => sets.talk[f], listen: (f) => sets.listen[f] };
+  const sets = { street: [['idle-m'], ['idle-f']], talk: [['talk-m'], ['talk-f']], listen: [['listen-m'], ['listen-f']] };
+  const clips = { street: (f) => sets.street[f], talk: (f) => sets.talk[f], listen: (f) => sets.listen[f] };
   const person = (female) => ({ x: 0, z: 0, ux: 0, uz: 1, dir: 1, dodge: 0, dodgeTarget: 0, diveStart: -Infinity,
-    rig: { female, clips: null, setClips(c) { this.clips = c; }, update() {} } });
+    rig: { female, clips: null, setClips(c) { this.clips = c; }, setHabits(h) { this.habits = h; }, update() {} } });
   const a = person(0), b = person(1), c = person(1);
   a.conversation = b.conversation = { a, b };
   const renderPed = productionFunction('renderPed', {
     hasView: false, visible: () => true, pedGround: () => 0, focusX: 0, focusZ: 0, clock: 0, PEDESTRIAN_DIVE_DURATION: 2.5,
-    clips, pedCrowd: { add() {} }
+    clips, pedCrowd: { add() {} }, habitsOf: () => ['pockets'], life: { cold: 1 }
   });
   for (const p of [a, b, c]) renderPed(p, 1 / 60);
+  assert.equal(a.rig.habits, null); // (who talks needs their hands)
+  assert.deepEqual(c.rig.habits, ['pockets']);
   assert.equal(a.rig.clips, sets.talk[0]);
   assert.equal(b.rig.clips, sets.listen[1]);
-  assert.equal(c.rig.clips, sets.idle[1]);
+  assert.equal(c.rig.clips, sets.street[1]);
 });
 
 function sparkHarness(updates = 3) {
