@@ -1,3 +1,4 @@
+import { finishedPicture } from './gpu-memory.js';
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cos, float, fract, fwidth, mix, positionGeometry, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { logoIndex, logoImage, drawLogo } from './logos.js';
@@ -195,6 +196,7 @@ function letteringTexture(destinations) {
     drawLogo(g, img, aspect, 0, 0, 800, 800 / aspect, { tint: '#ffffff' });
     names(e);
     atlas.needsUpdate = true;
+    finishedPicture(atlas);
   })).catch((error) => console.warn('[rhb] logo', error));
   return atlas;
 }

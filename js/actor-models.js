@@ -1,3 +1,4 @@
+import { finishedPicture } from './gpu-memory.js';
 import * as THREE from 'three/webgpu';
 import { cityUniforms } from './tsl-materials.js';
 import { plateAtlasTexture, PLATE_COUNT, PLATE_ATLAS, POLICE_PLATE } from './plates.js';
@@ -1466,7 +1467,7 @@ function createRegaDecalTexture() {
   g.fillRect(cx - a, cy - w, 2 * a, 2 * w);
   g.font = '700 56px Arial, Helvetica, sans-serif';
   g.fillText('HB-ZQO', 700, 192);
-  const t = new THREE.CanvasTexture(c);
+  const t = finishedPicture(new THREE.CanvasTexture(c));
   t.anisotropy = 8;
   return t;
 }

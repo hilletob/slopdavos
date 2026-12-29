@@ -1,3 +1,4 @@
+import { finishedPicture } from './gpu-memory.js';
 import * as THREE from 'three/webgpu';
 import { abs, attribute, float, fract, fwidth, mix, positionLocal, smoothstep, step, texture, uv, vec3, vec4 } from 'three/tsl';
 import { nightGlow } from './building-kit.js';
@@ -337,7 +338,7 @@ function lettering() {
   const g = c.getContext('2d', QUALITY.softCanvases ? { willReadFrequently: true } : undefined);
   g.scale(s, s);
   drawLetters(g);
-  letters = new THREE.CanvasTexture(c);
+  letters = finishedPicture(new THREE.CanvasTexture(c));
   letters.colorSpace = THREE.SRGBColorSpace;
   letters.anisotropy = QUALITY.mobile ? 1 : 8;
   return letters;

@@ -37,6 +37,7 @@ function keyboardHarness(nyc = {}) {
     imports: {
       'three/webgpu': {},
       './city-config.js': config,
+      './int-map.js': require('../js/int-map.js'),
       './ring.js': require('../js/ring.js'),
       ...flatTerrainImports,
       'three/tsl': {},

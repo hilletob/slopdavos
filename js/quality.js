@@ -53,6 +53,8 @@ const PROFILES = {
     lampSegments: [8, 5], // the Davos streetlights' swan neck: tube segments along and around (street-details.js)
     cars: 100, bikes: 225, pedestrians: 260, skiers: 72, crossCountrySkiers: 48,
     atlasScale: 1, // the canvas atlases (shop signs, road signs)
+    tidyEvery: 0, // s between two clear-ups of JavaScript's memory (js/tidy-memory.js; 0: the browser's own time)
+    tidyLoading: 2, // s, the same while the town is being built
     golfReach: 0, // m: the golf course is drawn this near to it (js/golf.js; 0: from everywhere)
     fitSlack: 0, // m: how far the streets may lie under the terrain's exact shape (an eighth of it over), to be cut into fewer pieces (js/terrain.js easeCuts)
     drapeScale: 1, // overlays draped on the terrain (golf, rails, trails) split down to edges this much longer (at most 8 m)
@@ -134,6 +136,8 @@ const PROFILES = {
     lampSegments: [4, 3],
     cars: 40, bikes: 60, pedestrians: 90, skiers: 24, crossCountrySkiers: 16,
     atlasScale: 0.25,
+    tidyEvery: 5, // (12 let it climb to 1650 MB as soon as somebody plays, 5 keeps it at 1350: Safari puts its own clearing up off while the page is touched)
+    tidyLoading: 2,
     golfReach: 450,
     fitSlack: 0.04,
     drapeScale: 2,

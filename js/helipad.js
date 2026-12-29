@@ -1,3 +1,4 @@
+import { finishedPicture } from './gpu-memory.js';
 import * as THREE from 'three/webgpu';
 import { attribute, mix, smoothstep, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -45,7 +46,7 @@ function padTexture() {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText('H', h, h + 0.1 * m);
-  const tex = new THREE.CanvasTexture(c);
+  const tex = finishedPicture(new THREE.CanvasTexture(c));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;

@@ -701,8 +701,9 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
   // the icons over the beams: a sprite each, its canvas redrawn when the mission is completed
   for (const pin of pins) {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = ICON_PX;
+    canvas.width = canvas.height = 1; // (drawn once the pin is near, paintIcon)
     const tex = new THREE.CanvasTexture(canvas);
+    if (QUALITY.mobile) tex.onUpdate = () => { canvas.width = canvas.height = 1; }; // (on the GPU: a phone keeps no second copy)
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.SpriteNodeMaterial({ map: tex, transparent: true, depthWrite: false });
     const sprite = new THREE.Sprite(mat);
@@ -717,9 +718,11 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
     drawMissionIcon(ctx, pin.def, !!progress.entry(pin.def.id), x, y, r);
     if (pin.closed) ctx.restore();
   };
-  const drawIcon = (pin) => {
+  const drawIcon = (pin) => { pin.stale = true; }; // (when it is next seen)
+  const paintIcon = (pin) => {
+    pin.stale = false;
+    pin.canvas.width = pin.canvas.height = ICON_PX; // (clears it)
     const ctx = pin.canvas.getContext('2d');
-    ctx.clearRect(0, 0, ICON_PX, ICON_PX);
     drawPinIcon(ctx, pin, ICON_PX / 2, ICON_PX / 2, ICON_PX / 2 - 4);
     pin.tex.needsUpdate = true;
   };
@@ -922,6 +925,8 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
         const d = Math.hypot(pin.x - p.x, pin.z - p.z);
         const near = d <= PIN_RADIUS;
         pin.sprite.visible = near;
+        if (near && pin.stale) paintIcon(pin);
+        else if (!pin.stale && d > PIN_RADIUS + 60) { pin.stale = true; pin.tex.dispose(); } // (out of sight: drawn again on the way back)
         if (near) {
           // the icon keeps a readable size far off, small up close
           const s = Math.min(18, Math.max(3.2, d * 0.03));

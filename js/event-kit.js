@@ -1,3 +1,4 @@
+import { finishedPicture } from './gpu-memory.js';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, float, mix, positionLocal, texture, uv, vec2, vec3 } from 'three/tsl';
@@ -209,7 +210,8 @@ export class EventSet {
     // (a picture out of a file, `art.when()`: drawn again once it has come)
     let gone = false;
     const late = A.draws.filter((d) => d.art.when);
-    if (late.length) Promise.all(late.map((d) => d.art.when())).then(() => { if (!gone) { late.forEach(paint); map.needsUpdate = true; } }).catch(() => {});
+    if (late.length) Promise.all(late.map((d) => d.art.when())).then(() => { if (!gone) { late.forEach(paint); map.needsUpdate = true; finishedPicture(map); } }).catch(() => {});
+    else finishedPicture(map);
     this.disposals.push(() => { gone = true; map.dispose(); m.dispose(); });
     return m;
   }

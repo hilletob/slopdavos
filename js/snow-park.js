@@ -1,3 +1,4 @@
+import { finishedPicture } from './gpu-memory.js';
 import * as THREE from 'three/webgpu';
 import { abs, attribute, cameraPosition, distance, fract, mix, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -102,7 +103,7 @@ function banner(text, w, h, back, fore = '#fff') {
   const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round((1024 * h) / w);
   const g = c.getContext('2d'); g.fillStyle = back; g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = fore; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${c.height * 0.66}px "Avenir Next", Outfit, Helvetica, Arial, sans-serif`; g.fillText(text, 512, c.height * 0.54, 960);
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const map = finishedPicture(new THREE.CanvasTexture(c)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   // (to be read from both sides)
   const rear = new THREE.PlaneGeometry(w, h).rotateY(Math.PI).translate(0, 0, -0.03);
   return new THREE.Mesh(mergeGeometries([new THREE.PlaneGeometry(w, h), rear]), new THREE.MeshStandardNodeMaterial({ map, roughness: 0.6 }));

@@ -18,6 +18,16 @@ const PULL_LIMIT = 1500; // ms
   document.getElementById('loading-overlay')?.classList.add(winter ? 'is-winter' : 'is-summer');
 }
 
+// The map's big tables as JSON, their text for the modules that hold them (filled in when the site is published,
+// tools/data-json.mjs; here in development they are modules like any other). One that fails is read by its module.
+const DATA_FILES = [];
+const tables = Promise.all(DATA_FILES.map(async (file) => {
+  try {
+    const r = await fetch(new URL(file, import.meta.url));
+    if (r.ok) (globalThis.slopdavosData ??= {})[file] = await r.text();
+  } catch { /* (the module tries again) */ }
+}));
+
 let signedIn = false, firstVisit = false;
 try {
   signedIn = !!localStorage.getItem(SESSION_KEY);
@@ -89,6 +99,7 @@ async function refetchGameFiles(limit = 20000) {
   await Promise.all(Array.from({ length: 8 }, worker));
 }
 try {
+  await tables;
   await import('./main.js');
 } catch (error) {
   console.error('[start]', error);

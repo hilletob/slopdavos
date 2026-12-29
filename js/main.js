@@ -1,3 +1,4 @@
+import { keepTidy, tidies, tidyMemory } from './tidy-memory.js';
 import { getLanguage, setLocalizedText, setTextDress, t } from './i18n.js';
 import * as THREE from 'three/webgpu';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, vec3, smoothstep } from 'three/tsl';
@@ -421,6 +422,9 @@ addEventListener('error', (e) => boot.error(errorText(e.error, e.message, e.file
 addEventListener('unhandledrejection', (e) => boot.error('unhandled: ' + errorText(e.reason)));
 
 async function initApp() {
+  // (on a phone with Safari's engine: JavaScript's memory cleared up in good time, while loading too, js/tidy-memory.js)
+  const tidying = QUALITY.tidyEvery > 0 && tidies();
+  let tidier = tidying ? keepTidy(QUALITY.tidyLoading) : 0;
   const container = document.getElementById('canvas-container');
   // The loading screen (js/loading-screen.js): its line, its bar, the notes on a last start that went wrong
   const loading = createLoadingScreen({ previous: boot.previous, gpuLog: previousGpuLog(), skip: skipLabel() });
@@ -542,7 +546,7 @@ async function initApp() {
   const flatWorld = new Set(scene.children);
   // (the mobile profile: a breath between the heavy builders, in which the browser's idle-time garbage collection can
   // free the hundreds of MB of temporary arrays each leaves behind before the next piles more on top)
-  const breathe = () => (QUALITY.mobile ? new Promise((resolve) => setTimeout(resolve, 60)) : null);
+  const breathe = () => (tidying ? tidyMemory() : QUALITY.mobile ? new Promise((resolve) => setTimeout(resolve, 60)) : null);
   // The part of the valley built in detail (the mobile profile: QUALITY.worldRadius around where the player starts)
   {
     let start = FIRST_START; // (a first visit starts on foot or by bike, see below)
@@ -1183,6 +1187,7 @@ async function initApp() {
     } catch (error) {
       console.warn('[deferred]', error);
     }
+    if (tidying) await tidyMemory(); // (its build's garbage)
     setTimeout(buildDeferred, 1500);
   };
   const releaseStatic = () => {
@@ -2161,6 +2166,7 @@ async function initApp() {
         setInterval(releaseStatic, 5000);
         if (sweepFar) setInterval(() => sweepFar(scene, cameraSystem.camera), 5000);
         setTimeout(buildDeferred, 2000);
+        if (tidying) { clearInterval(tidier); tidyMemory(); tidier = keepTidy(QUALITY.tidyEvery); }
         loading.progress(1);
         memHud?.startMemHud({ renderer, scene, state: () => ({ season: gameClock.season, winterScenery: winterSceneryPending() ? 'not built' : 'built' }) });
       }, (error) => {

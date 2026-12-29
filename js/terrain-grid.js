@@ -26,6 +26,7 @@
 //
 // The channels (grid.channels, optional: the 'CHN1' section after those): the streams' beds cut into this surface
 // (js/channels.js). gridHeight() and gridNormal() have them in; plainHeight() is the surface without.
+import { IntMap } from './int-map.js';
 import { decodeChannels, indexChannels, channelHeight, inChannel } from './channels.js';
 export const WALL_KINDS = ['concrete', 'rubble', 'rock'];
 export function parseTerrain(buffer) {
@@ -43,7 +44,7 @@ export function parseTerrain(buffer) {
   if (buffer.byteLength >= at + 10 && String.fromCharCode(view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2), view.getUint8(at + 3)) === 'FIN1') {
     const R = view.getUint16(at + 4, true), count = view.getUint32(at + 6, true), V = (R + 1) * (R + 1);
     at += 10;
-    const fine = { R, mask: new Uint8Array((cols * rows + 7) >> 3), slot: new Map(), res: new Float32Array(count * V) };
+    const fine = { R, mask: new Uint8Array((cols * rows + 7) >> 3), slot: new IntMap(count), res: new Float32Array(count * V) };
     for (let c = 0; c < count; c++) {
       const k = view.getUint32(at + c * 4, true);
       fine.mask[k >> 3] |= 1 << (k & 7);

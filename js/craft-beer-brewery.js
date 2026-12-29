@@ -1,3 +1,4 @@
+import { finishedPicture } from './gpu-memory.js';
 import * as THREE from 'three/webgpu';
 import { attribute, texture } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -92,7 +93,7 @@ function breweryAtlas() {
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.anisotropy = 4;
   Promise.all(['davoser-craft-beer-emblem.png', 'davoser-craft-beer.png'].map((file) => logoImage({ file })))
-    .then(([emblem, wide]) => { drawAtlas(x, emblem, wide); atlas.needsUpdate = true; }).catch(() => {});
+    .then(([emblem, wide]) => { drawAtlas(x, emblem, wide); atlas.needsUpdate = true; finishedPicture(atlas); }).catch(() => {});
   return atlas;
 }
 export function breweryMaterial() {

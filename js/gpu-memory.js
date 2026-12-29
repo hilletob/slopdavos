@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { QUALITY } from './quality.js';
 
 // js/gpu-memory.js
 // Static scenery doesn't need its vertex data in JavaScript once the GPU has it: three.js keeps every BufferAttribute's
@@ -158,6 +159,7 @@ export function releaseImageAfterUpload(texture) {
     t.image = standIn;
     if (t.mipmaps?.length) t.mipmaps = t.mipmaps.map((m) => (ArrayBuffer.isView(m.data) ? { width: m.width, height: m.height, data: new m.data.constructor(0) } : m));
     if (typeof image.close === 'function') image.close(); // (ImageBitmap)
+    if (typeof image.getContext === 'function') image.width = image.height = 0; // (a canvas: its pixels go now, not when it is collected)
     Object.defineProperty(t, 'needsUpdate', {
       configurable: true,
       set(value) { if (value) console.warn('[gpu-memory] update of a released texture ignored:', t.name || t.uuid); }
@@ -165,6 +167,9 @@ export function releaseImageAfterUpload(texture) {
   };
   return texture;
 }
+
+/** A canvas drawn once and for all (letters, signs): on a phone its pixels go once they are on the GPU */
+export const finishedPicture = (texture) => (QUALITY.mobile ? releaseImageAfterUpload(texture) : texture);
 
 // --- Compact vertex data (the mobile profile, js/quality.js) --------------------------------------------------------------
 // The draped ground layers, streams and golf course are built non-indexed (subdivided triangles, each with its own three

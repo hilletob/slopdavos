@@ -1,3 +1,4 @@
+import { IntMap } from './int-map.js';
 import * as THREE from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
 import { surfaceHeight, groundHeight, deckHeight, streamAt, ROAD_TOP, SIDEWALK_TOP, sidewalkRise } from './terrain.js';
@@ -1983,7 +1984,7 @@ class ThirdPersonControllerManager {
     }
     const order = Array.from(keys.keys()).sort((a, b) => keys[a] - keys[b]);
     const data = new Float32Array(order.length * 3);
-    const cells = new Map();
+    const cells = new IntMap();
     order.forEach((i, k) => {
       data[k * 3] = values[i * 3]; data[k * 3 + 1] = values[i * 3 + 1]; data[k * 3 + 2] = values[i * 3 + 2];
       const span = cells.get(keys[i]);

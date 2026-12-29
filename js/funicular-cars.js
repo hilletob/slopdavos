@@ -1,3 +1,4 @@
+import { finishedPicture } from './gpu-memory.js';
 import * as THREE from 'three/webgpu';
 import { KIND, Kit, STEEL, paint } from './lift-parts.js';
 import { QUALITY } from './quality.js';
@@ -270,7 +271,7 @@ export const CAR_SHEET = { key: 'funicular', map() {
   c.width = W * s; c.height = H * s;
   const g = c.getContext('2d', QUALITY.softCanvases ? { willReadFrequently: true } : undefined);
   g.scale(s, s); draw(g);
-  map = new THREE.CanvasTexture(c);
+  map = finishedPicture(new THREE.CanvasTexture(c));
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = QUALITY.mobile ? 1 : 8;
   return map;
 } };
