@@ -415,6 +415,18 @@ function growCut() {
   p.set(outPos); w.set(outW); q.set(outSrc);
   outPos = p; outW = w; outSrc = q;
 }
+/** Lets go of them again (14 MB after the start; a street built later needs a fraction) */
+export function releaseCutBuffers() {
+  cutCap = 3 << 12; outPos = new Float32Array(cutCap); outW = new Float32Array(cutCap); outSrc = new Uint32Array(cutCap / 3);
+}
+/** Whole numbers for `n` places nearly all of which stay 0: memory only for the stretches of 128 that hold something */
+export function sparseArray(Type, n) {
+  const parts = new Array((n >> 7) + 1).fill(null);
+  return {
+    get(k) { const p = parts[k >> 7]; return p === null ? 0 : p[k & 127]; },
+    set(k, v) { const p = parts[k >> 7] || (v ? (parts[k >> 7] = new Type(128)) : null); if (p) p[k & 127] = v; }
+  };
+}
 export function cutToGrid(grid, positions) {
   const { cols, rows, cell, minX, minZ, fine } = grid;
   let n = 0;

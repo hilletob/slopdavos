@@ -2,6 +2,7 @@
 // The people's pieces (assets/models/character/, tools/build-character.mjs): geometry, joints, faces and expressions as
 // typed arrays, and their pictures in one texture array that every figure shares (one material, one draw a figure).
 import * as THREE from 'three/webgpu';
+import { releaseImageAfterUpload } from '../gpu-memory.js';
 
 const HOME = new URL('../../assets/models/character/', import.meta.url);
 
@@ -83,6 +84,7 @@ export function loadPeople({ scale = 1 } = {}) {
     if (h[0] === 0x1f && h[1] === 0x8b) raw = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const lib = readPeople(raw);
     lib.map = await pictures(lib, scale);
+    if (scale < 1) releaseImageAfterUpload(lib.map); // (a phone: its 6 MB of pixels once more in the page)
     return lib;
   })().catch((e) => { library = null; throw e; });
   return library;

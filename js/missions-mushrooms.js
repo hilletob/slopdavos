@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { parkTreeSites } from './city-grid.js';
+import { treeSitesIn } from './city-grid.js';
 import { sunVector } from './solar.js';
 import { surfaceHeight as survey } from './terrain.js';
 import { TLM_TREES } from './tlm-trees-data.js';
@@ -48,7 +48,7 @@ function forest() {
 let _trees = null;
 function lit(x, z) {
   const F = SHROOM.field, S = lit.sun ||= sunVector(14 * 60, 0, {});
-  _trees ||= (parkTreeSites || []).filter((q) => q.scale > 0.4 && q.x > F.x0 - 25 && q.x < F.x1 + 25 && q.z > F.z0 - 25 && q.z < F.z1 + 25).map((q) => ({ x: q.x, z: q.z, y: survey(q.x, q.z), h: 15 * q.scale, r: 3.2 * q.scale }));
+  _trees ||= treeSitesIn(F.x0 - 25, F.z0 - 25, F.x1 + 25, F.z1 + 25).filter((q) => q.scale > 0.4).map((q) => ({ x: q.x, z: q.z, y: survey(q.x, q.z), h: 15 * q.scale, r: 3.2 * q.scale }));
   const y0 = survey(x, z);
   return !_trees.some((q) => {
     if (Math.hypot(q.x - x, q.z - z) > 22) return false;

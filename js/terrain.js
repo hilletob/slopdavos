@@ -1,6 +1,6 @@
 import { lakeFloor } from './davos-lake.js';
 import * as THREE from 'three/webgpu';
-import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, lowerGround, plainHeight, plainHeightOn } from './terrain-grid.js';
+import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, lowerGround, plainHeight, plainHeightOn, sparseArray } from './terrain-grid.js';
 import { cutAtGrid } from './ground-geometry.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
@@ -925,7 +925,7 @@ export function carveDepths(strips, depth = 0.3) {
 // The roads' carving as it changes while playing (js/world-stream.js builds and removes the streets cell by cell): per
 // node, how many strips sink it (ROAD_CARVE m while any does); the chunks touched are rebuilt (refreshTerrainChunks)
 const ROAD_CARVE_MM = 300;
-let roadCarve = null; // Uint8Array(cols * rows), made on first use
+let roadCarve = null; // (sparse: 5 MB for the whole valley otherwise)
 const dirtyChunks = new Set(); // "i0/j0" keys of the chunks whose nodes' carving changed since they were last built
 const CHUNK = QUALITY.terrainChunk || 64; // nodes a chunk side (buildTerrainMeshes; js/quality.js: 128 on a phone)
 /**
@@ -935,7 +935,7 @@ const CHUNK = QUALITY.terrainChunk || 64; // nodes a chunk side (buildTerrainMes
  */
 export function carveRoads(strips, sign = 1) {
   const { cols, rows, cell, minX, minZ } = TERRAIN;
-  if (!roadCarve) roadCarve = new Uint8Array(cols * rows);
+  if (!roadCarve) roadCarve = sparseArray(Uint8Array, cols * rows);
   let changed = 0;
   for (const { a, b, half } of strips) {
     if (half <= 0) continue;
@@ -948,9 +948,9 @@ export function carveRoads(strips, sign = 1) {
       const x = minX + i * cell, z = minZ + j * cell;
       const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L2));
       if (Math.hypot(a.x + t * dx - x, a.z + t * dz - z) > half) continue;
-      const k = j * cols + i, was = roadCarve[k];
-      roadCarve[k] = sign > 0 ? Math.min(255, was + 1) : Math.max(0, was - 1);
-      if ((was > 0) !== (roadCarve[k] > 0)) { touched = true; changed++; }
+      const k = j * cols + i, was = roadCarve.get(k), is = sign > 0 ? Math.min(255, was + 1) : Math.max(0, was - 1);
+      roadCarve.set(k, is);
+      if ((was > 0) !== (is > 0)) { touched = true; changed++; }
     }
     if (!touched) continue;
     // (a node on a chunk's border belongs to the chunk before it too)
@@ -961,8 +961,8 @@ export function carveRoads(strips, sign = 1) {
   return changed;
 }
 /** The carving at node k (mm): the ground layers' (buildTerrainMeshes `carve`, `depths`) or the roads' */
-const cutAt = (k) => Math.max(baseCut ? baseCut[k] : 0, roadCarve && roadCarve[k] ? ROAD_CARVE_MM : 0);
-let baseCut = null;
+const cutAt = (k) => Math.max(baseCut ? baseCut.get(k) : 0, roadCarve && roadCarve.get(k) ? ROAD_CARVE_MM : 0);
+let baseCut = null; // (sparse: 10 MB otherwise)
 
 // --- Terrain mesh (same triangulation as gridHeight), in square chunks for culling ---------------------------------------
 const LOD_STEPS = [1, 2, 4, 8];
@@ -1348,10 +1348,10 @@ export const clearFineGround = (x0, x1, z0, z1) => clearFine(TERRAIN, x0, x1, z0
 const LATE_CHUNKS = QUALITY.terrainBlock > 1 && !QUALITY.mobile;
 export function buildTerrainMeshes(material, { chunk = CHUNK, carve = null, depths = null } = {}) {
   const { cols, rows, cell, minX, minZ } = TERRAIN;
-  baseCut = new Uint16Array(cols * rows);
+  baseCut = sparseArray(Uint16Array, cols * rows);
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const k = j * cols + i, d = Math.max(carve ? carve(minX + i * cell, minZ + j * cell) : 0, depths ? depths[k] : 0);
-    if (d > 0) baseCut[k] = Math.min(65535, Math.round(d * 1000));
+    if (d > 0) baseCut.set(k, Math.min(65535, Math.round(d * 1000)));
   }
   const meshes = [];
   for (let j0 = 0; j0 < rows - 1; j0 += chunk) for (let i0 = 0; i0 < cols - 1; i0 += chunk) {

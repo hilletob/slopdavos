@@ -9,7 +9,7 @@ import { Cast, Figure, POSES, Poser, between } from './mission-people.js';
 import { onScreen, rescueHud } from './missions-blaulicht.js';
 import { Badges, chime, handBar, live, num, tone, vertexMat, wrapPi } from './police-kit.js';
 import { painted } from './missions-props.js';
-import { parkTreeSites } from './city-grid.js';
+import { treeSitesIn } from './city-grid.js';
 import { msg } from './messages.js';
 
 // js/missions-squirrel.js
@@ -52,7 +52,7 @@ function buildArc(run) {
 
 /** Each to the tree of the wood nearest to its own place, or to a dead larch there: which of the six need one */
 function homes(list) {
-  const near = (parkTreeSites || []).filter((q) => Math.hypot(q.x - SQ.place.x, q.z - SQ.place.z) < 20 && q.scale > 0.55 && offPath(q) > 2.2), taken = new Set();
+  const near = treeSitesIn(SQ.place.x - 20, SQ.place.z - 20, SQ.place.x + 20, SQ.place.z + 20).filter((q) => Math.hypot(q.x - SQ.place.x, q.z - SQ.place.z) < 20 && q.scale > 0.55 && offPath(q) > 2.2), taken = new Set();
   return list.filter((s) => {
     const q = near.filter((o) => !taken.has(o) && Math.hypot(o.x - s.tree.x, o.z - s.tree.z) < 7).sort((a, b) => Math.hypot(a.x - s.tree.x, a.z - s.tree.z) - Math.hypot(b.x - s.tree.x, b.z - s.tree.z))[0];
     if (!q) return true;

@@ -1252,7 +1252,16 @@ function createTreeField(scene, sites) {
 
   // Per-tree transform & data
   const N = sites.length;
-  const mats = new Float32Array(N * 16);
+  // (a tree only turns about its trunk: of its matrix's sixteen numbers, 0 2 5 8 10 and the place 12 13 14 are kept)
+  const mats = new Float32Array(N * 8);
+  const matrixTo = (to, at, i) => {
+    const o = i * 8;
+    to[at] = mats[o]; to[at + 1] = 0; to[at + 2] = mats[o + 1]; to[at + 3] = 0;
+    to[at + 4] = 0; to[at + 5] = mats[o + 2]; to[at + 6] = 0; to[at + 7] = 0;
+    to[at + 8] = mats[o + 3]; to[at + 9] = 0; to[at + 10] = mats[o + 4]; to[at + 11] = 0;
+    to[at + 12] = mats[o + 5]; to[at + 13] = mats[o + 6]; to[at + 14] = mats[o + 7]; to[at + 15] = 1;
+    return to;
+  };
   const data = new Float32Array(N * 4);
   const px = new Float32Array(N);
   const py = new Float32Array(N);
@@ -1296,7 +1305,8 @@ function createTreeField(scene, sites) {
     dummy.rotation.set(0, t.yaw ?? r2 * Math.PI * 2, 0);
     dummy.scale.set(s * (0.9 + r3 * 0.2) * (t.sx || 1), s * (0.88 + r1 * 0.24), s * (0.9 + r2 * 0.2) * (t.sz || 1));
     dummy.updateMatrix();
-    dummy.matrix.toArray(mats, i * 16);
+    const m = dummy.matrix.elements, o = i * 8;
+    mats[o] = m[0]; mats[o + 1] = m[2]; mats[o + 2] = m[5]; mats[o + 3] = m[8]; mats[o + 4] = m[10]; mats[o + 5] = m[12]; mats[o + 6] = m[13]; mats[o + 7] = m[14];
     tint.setHex(SPECIES[sp].tints[Math.floor(r3 * 2.999)]).multiplyScalar(0.82 + r1 * 0.36);
     // w: species + (variant 1: 0.5) + a random fraction
     data[i * 4] = tint.r; data[i * 4 + 1] = tint.g; data[i * 4 + 2] = tint.b; data[i * 4 + 3] = sp + variant * 0.5 + r2 * 0.499;
@@ -1401,14 +1411,14 @@ function createTreeField(scene, sites) {
         const c = counts[mi]++;
         if (c === 0) allocate(mi);
         const mesh = instanced[mi];
-        mesh.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), c * 16);
+        matrixTo(mesh.instanceMatrix.array, c * 16, i);
         mesh.geometry.attributes.aTreeData.array.set(data.subarray(i * 4, i * 4 + 4), c * 4);
         if (l !== FAR) continue;
         // (the cards are a metre wide and high: the picture's size on top of the tree's)
         const picture = farTrees[Math.floor(data[i * 4 + 3])][nearOf[i]], to = mesh.instanceMatrix.array, o = c * 16;
         for (let k = 0; k < 3; k++) { to[o + k] *= picture.w; to[o + 4 + k] *= picture.h; to[o + 8 + k] *= picture.w; }
         const tiles = mesh.geometry.attributes.aTiles.array;
-        tiles[c * 4] = picture.tiles[0]; tiles[c * 4 + 1] = picture.tiles[1]; tiles[c * 4 + 2] = mats[i * 16 + 12]; tiles[c * 4 + 3] = mats[i * 16 + 14];
+        tiles[c * 4] = picture.tiles[0]; tiles[c * 4 + 1] = picture.tiles[1]; tiles[c * 4 + 2] = mats[i * 8 + 5]; tiles[c * 4 + 3] = mats[i * 8 + 7];
       }
       let visible = false;
       for (const mi of cell.meshes.values()) {
@@ -1581,19 +1591,19 @@ function createTreeField(scene, sites) {
     }
     if (cutAt) {
       for (let i = 0; i < N; i++) {
-        const type = meshes[meshOf[i * LEVELS]].type, bb = type.geo.boundingBox, o = i * 16;
-        const sx = Math.hypot(mats[o], mats[o + 1], mats[o + 2]), sy = Math.hypot(mats[o + 4], mats[o + 5], mats[o + 6]);
+        const type = meshes[meshOf[i * LEVELS]].type, bb = type.geo.boundingBox, o = i * 8, y = mats[o + 6];
+        const sx = Math.hypot(mats[o], mats[o + 1]), sy = Math.abs(mats[o + 2]);
         const reach = Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) * sx;
         const cut = cleared[i] ? null : cutAt(px[i], pz[i], reach);
         if (cut == null) continue;
         pruned[i] = 1;
         if (lod[i] !== 255) dirtyCells.add(cellOf[i * LEVELS + lod[i]]);
-        if (cut > mats[o + 13] + bb.max.y * sy - 1) continue; // (a shrub or a young tree wholly under the cut: cleared away, no stump left)
-        const geo = prunedGeometry(type.geo, (cut - mats[o + 13]) / sy);
+        if (cut > y + bb.max.y * sy - 1) continue; // (a shrub or a young tree wholly under the cut: cleared away, no stump left)
+        const geo = prunedGeometry(type.geo, (cut - y) / sy);
         geo.setAttribute('aTreeData', new THREE.InstancedBufferAttribute(data.slice(i * 4, i * 4 + 4), 4));
         const mesh = new THREE.InstancedMesh(geo, material, 1);
-        if (template) mesh.instanceMatrix = new template.instanceMatrix.constructor(mats.slice(o, o + 16), 16);
-        else mesh.instanceMatrix.array.set(mats.subarray(o, o + 16));
+        if (template) mesh.instanceMatrix = new template.instanceMatrix.constructor(matrixTo(new Float32Array(16), 0, i), 16);
+        else matrixTo(mesh.instanceMatrix.array, 0, i);
         mesh.name = `${type.name}_pruned`;
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.frustumCulled = false;

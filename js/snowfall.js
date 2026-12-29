@@ -15,26 +15,13 @@ const BOX = 70; // metres, the cube of snow around the camera
 // a change of wind times the time since the start would throw the whole field sideways
 const WIND = new THREE.Vector2(1.4, 0.5);
 
-// One quad per flake: the corners in `position` (±0.5), the flake's seed (four randoms) in `seed`
+// One quad for all the flakes: the corners in `position` (±0.5); per flake its seed (four randoms) in `seed`
 function flakeGeometry(count) {
-  const positions = new Float32Array(count * 12), seeds = new Float32Array(count * 16), uvs = new Float32Array(count * 8);
-  const index = new Uint32Array(count * 6);
-  const corners = [-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5];
-  for (let i = 0; i < count; i++) {
-    const s = [Math.random(), Math.random(), Math.random(), Math.random()];
-    for (let k = 0; k < 4; k++) {
-      const v = i * 4 + k;
-      positions.set([corners[k * 2], corners[k * 2 + 1], 0], v * 3);
-      uvs.set([corners[k * 2] + 0.5, corners[k * 2 + 1] + 0.5], v * 2);
-      seeds.set(s, v * 4);
-    }
-    index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  g.setAttribute('seed', new THREE.BufferAttribute(seeds, 4));
-  g.setIndex(new THREE.BufferAttribute(index, 1));
+  const quad = new THREE.PlaneGeometry(1, 1).toNonIndexed(), g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', quad.attributes.position);
+  g.setAttribute('uv', quad.attributes.uv);
+  g.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, Math.random), 4));
+  g.instanceCount = count;
   // (the vertex shader places the flakes around the camera; the mesh is never frustum culled)
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), BOX);
   return g;

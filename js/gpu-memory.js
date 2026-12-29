@@ -153,6 +153,7 @@ export function releaseImageAfterUpload(texture) {
     const image = t.image;
     if (!image || image.released) return;
     const standIn = { width: image.width, height: image.height, released: true };
+    if (image.depth) standIn.depth = image.depth; // (a texture array's layers)
     if (ArrayBuffer.isView(image.data)) standIn.data = new image.data.constructor(0);
     t.image = standIn;
     if (t.mipmaps?.length) t.mipmaps = t.mipmaps.map((m) => (ArrayBuffer.isView(m.data) ? { width: m.width, height: m.height, data: new m.data.constructor(0) } : m));

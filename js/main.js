@@ -5,7 +5,7 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { createPostProcessing } from './post-processing.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { getLocationLabel, isTypingInField, ROADS, TOWN_LANDMARKS, TELEPORT_LOCATIONS } from './city-config.js';
-import { buildCityGrid, parkTreeSites } from './city-grid.js';
+import { buildCityGrid, packTreeSites, parkTreeSites } from './city-grid.js';
 import { buildLandmarks } from './landmarks.js';
 import { buildCityBlocks } from './buildings.js';
 import { streamSwissBuildings } from './swissbuildings3d.js';
@@ -324,7 +324,8 @@ import { GRAPHICS, LIVE, QUALITY, likelyLevel, setBackend, setLevel, skipped, sk
 import { FIXED, MODES, createGovernor, readSaved, save as saveGraphics } from './quality-governor.js';
 import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats, dropFarGeometry, farGeometryStats } from './gpu-memory.js';
-import { isWinter, onSeasonChange, setSeason, setWinterBlend } from './season.js';
+import { releaseCutBuffers } from './terrain-grid.js';
+import { isWinter, onSeasonChange, setSeason, setWinterBlend, winter } from './season.js';
 import { gameClock } from './game-clock.js';
 import { dayLine, eventAt, eventName } from './calendar.js';
 import { createEventWorld, eventOverlay } from './event-world.js';
@@ -1044,6 +1045,7 @@ async function initApp() {
   const parkingTraffic = skipped('parkingTraffic') ? null : createParkingTraffic({ traffic: trafficSystem, cm: controllerManager, trafficBodies });
   if (!skipped('winter')) buildParkedResurfacers(scene, controllerManager); // an ice resurfacer by the Seehof Seeli and one at the Eisstadion, in winter (js/missions-rink.js)
   controllerManager.setTrees(streetDetails.trees); // ... and the driven one stops at the trees
+  streetDetails.trees = null; packTreeSites(); // (all have planted from them)
   // The lamp posts and sign posts stop the player, and go down under a vehicle at speed (controllers.js knockOverPost)
   controllerManager.setKnockablePosts([...streetDetails.knockablePosts, ...trafficSigns.knockablePosts, ...winterHikePosts]);
   controllerManager.entities.cargobike.mesh.visible = false; // the cargo bike is no longer offered in Davos
@@ -2002,7 +2004,7 @@ async function initApp() {
     summitLabels?.update(cameraSystem.camera, dt, !mapSystem.isFullMapOpen);
     radio.sync();
     if (warmedUp || drawBudget) updateSceneCulling(cameraSystem.camera.position);
-    if (QUALITY.golfReach > 0) { const golf = (golfCourse ||= scene.getObjectByName('Golf Club Davos')); if (golf) golf.visible = golf.userData.reach(cameraSystem.camera.position); }
+    if (QUALITY.golfReach > 0) { const golf = (golfCourse ||= scene.getObjectByName('Golf Club Davos')); if (golf) golf.visible = winter.value < 1 && golf.userData.reach(cameraSystem.camera.position); } // (under the snow it was still drawn: 76,000 triangles nobody saw)
     swissStream?.updateRoofDetail(cameraSystem.camera.position); // sharp roof crops near the camera
     parking.update(cameraSystem.camera.position); // parked cars: full near the camera, proxies farther
     groundMarkings.update(cameraSystem.camera.position); // the traced road paint near the camera
@@ -2150,6 +2152,7 @@ async function initApp() {
         initTimings = null;
         loading.done();
         audioSystem.ready = true;
+        releaseCutBuffers();
         // From now on, every few seconds: the static scenery's vertex data leaves JavaScript once it is on the GPU
         // (js/gpu-memory.js; what has not been drawn yet keeps its arrays until it is)
         releaseStatic();

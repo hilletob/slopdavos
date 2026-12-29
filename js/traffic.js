@@ -464,6 +464,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   QUAD_SEAT.grips = [1, -1].map((side) => ({ at: new THREE.Vector3(side * QUAD_SEAT.gripHalf, QUAD_SEAT.bars.y, QUAD_SEAT.bars.z), dir: new THREE.Vector3(side, 0, -0.25).normalize() }));
   const quadSet = createQuadInstances(NUM_QUADS);
   const quadInst = quadSet.mesh, quadWheelInst = quadSet.wheels;
+  let quadsShown = false; // any of them in this frame
   for (const m of [quadInst, quadWheelInst]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; }
   const quadWheelM = new THREE.Matrix4(), quadWheelR = new THREE.Euler(0, 0, 0, 'YXZ');
   const quadPalette = [...QUAD_PAINTS, 0x3a3d42];
@@ -2060,6 +2061,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   }
 
   // A quad on its four wheels, its rider sitting on it (slot by slot: a quad out of sight or off the road is a zero matrix)
+  const QUAD_REACH = QUALITY.mobile ? 300 : Infinity; // m: 24,000 triangles each, on a phone a few pixels beyond
   function hideQuad(q) {
     quadInst.setMatrixAt(q.slot, zero);
     for (let k = 0; k < 4; k++) quadWheelInst.setMatrixAt(q.slot * 4 + k, zero);
@@ -2070,7 +2072,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const step = ((q.x - q.prevX) * Math.sin(rotY) + (q.z - q.prevZ) * Math.cos(rotY)) / QUAD_MODEL.wheelRadius;
     q.wheelSpin = (q.wheelSpin + Math.sign(step) * Math.min(Math.abs(step), 0.48)) % (Math.PI * 2);
     elevate(q, QUAD_MODEL.wheelZ); // (one left standing has its height from the player's car, js/gta-takeover.js)
-    if (hasView && !visible(q.x, q.z, 6, q.y)) { hideQuad(q); return; }
+    if (hasView && (!visible(q.x, q.z, 6, q.y) || Math.hypot(q.x - camX, q.z - camZ) > QUAD_REACH)) { hideQuad(q); return; }
+    quadsShown = true;
     dummy.position.set(q.x, q.y, q.z);
     dummy.rotation.set(q.pitch + q.slope, rotY, q.roll, 'YXZ');
     dummy.scale.set(1, 1, 1);
@@ -2427,6 +2430,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       else if (v.bike) renderBike(v, dt);
       else renderCar(v);
     }
+    quadInst.visible = quadWheelInst.visible = quadsShown;
+    quadsShown = false;
     quadInst.instanceMatrix.needsUpdate = true;
     quadWheelInst.instanceMatrix.needsUpdate = true;
     const hideEmpty = ++updates > 2;

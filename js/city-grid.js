@@ -54,7 +54,7 @@ import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
 import { arch, bridgeLook, bridgeMaterials, girder, pieceBuilder, railBridgeLook, railing, span } from './bridges.js';
 
 // Live construction data consumed by the building and street-detail builders after buildCityGrid().
-let parkTreeSites;
+let parkTreeSites; // null once packTreeSites() has run
 let mappedStreetSites = [];
 
 const CITY_MERGE_CELL = 1000; // m: tiles of the merged ground layers (roads, sidewalks, curbs, lawns, paint, water)
@@ -1493,6 +1493,22 @@ async function buildMappedCityGrid(scene) {
   parkTreeSites.length = kept;
   scene.add(group);
   return { group, sidewalks, footprints, highwayLanes: [], colliders, terrainMeshes };
+}
+
+let packedSites = null; // [x, z, scale] a tree
+/** Once everybody has planted from parkTreeSites: 174,000 objects on a phone (~15 MB) become 2 MB, for treeSitesIn */
+export function packTreeSites() {
+  if (!parkTreeSites) return;
+  packedSites = new Float32Array(parkTreeSites.length * 3);
+  parkTreeSites.forEach((t, i) => { packedSites[i * 3] = t.x; packedSites[i * 3 + 1] = t.z; packedSites[i * 3 + 2] = t.scale; });
+  parkTreeSites = null;
+}
+/** The trees planted between x0, z0 and x1, z1: [{ x, z, scale }] */
+export function treeSitesIn(x0, z0, x1, z1) {
+  const inside = (x, z) => x > x0 && x < x1 && z > z0 && z < z1, S = packedSites, out = [];
+  if (parkTreeSites) return parkTreeSites.filter((t) => inside(t.x, t.z));
+  for (let i = 0; S && i < S.length; i += 3) if (inside(S[i], S[i + 1])) out.push({ x: S[i], z: S[i + 1], scale: S[i + 2] });
+  return out;
 }
 
 /**

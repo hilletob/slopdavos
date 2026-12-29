@@ -29,6 +29,7 @@ const SHOWS = 0.03; // m the ground may stand over a bench's profile and the ben
 const STEEP = 0.3, MOUTH = 0.4; // m of cross fall from which the narrow way opens that far through the uphill verge (the drawn hillside covers it)
 const OVERLAP = 0.04; // m the narrower way still reaches in over the wider one's edge
 const REACH = 2; // m beyond a bench's edge that heightAt's `pad` may ask for
+const LINES = 48; // ways whose samples' places are kept at once
 // On the steepest slopes the fill would stand as a wall (a metre-wide path across a 40° face: 0.85 m, a track 2 m and
 // more): the bench's downhill edge stands no higher than this over its ground — [a base, per metre of width]: 1.1 m for
 // a track — and the slope takes the bench's uphill edge back instead (the way narrows). A path up to NARROW m wide is
@@ -64,16 +65,25 @@ export function createBenches(roads, grid) {
     }
   }
 
-  // The highest ground across the way at each sample, every DENSE m along it and at its vertices
-  const raws = new Map();
+  // The samples of a way, every DENSE m along it and at its vertices: where they lie (line), and the highest ground across
+  // the way there (raw). The heights are kept, the places only of the ways last asked for (a phone sits at its limit, and
+  // everything for the whole valley was 90 MB): they are quickly made again, and the same
+  const raws = new Map(), lines = new Map();
+  const line = (r) => {
+    if (!lines.has(r)) sample(r, !raws.has(r));
+    return lines.get(r);
+  };
   const raw = (r) => {
-    let out = raws.get(r);
-    if (out) return out;
+    if (!raws.has(r)) sample(r, true);
+    return raws.get(r);
+  };
+  const sample = (r, ground) => {
     const p = r.pts, half = benchHalf(r), X = [], Z = [], H = [], S = [], SEG = [], first = [];
     const fill = r.kind === 'path' && half * 2 <= NARROW ? TRODDEN_FILL : r.kind === 'track' && half * 2 <= WIDE && !LEVEL.has(r.name) ? TRACK_FILL : 0, maxFill = MAX_FILL[0] + MAX_FILL[1] * half * 2, T = [];
     let lean = 0; // (of the cross section last read: its rise per metre to the left)
     const across = half > 1 ? [-1, -0.5, 0, 0.5, 1] : [-1, 0, 1];
     const top = (x, z, ux, uz) => {
+      if (!ground) return 0;
       if (fill) {
         const l = gridHeight(grid, x - uz * half, z + ux * half), q = gridHeight(grid, x + uz * half, z - ux * half);
         lean = (Math.sign(l - q) * Math.max(0, Math.abs(l - q) - fill)) / (2 * half);
@@ -102,24 +112,25 @@ export function createBenches(roads, grid) {
       }
       s += L; lastU = [ux, uz];
     }
-    out = { X, Z, H, T, S, SEG, first, half, length: s, ok: !!lastU };
-    raws.set(r, out);
-    return out;
+    if (ground) raws.set(r, { H: Float64Array.from(H), T: T.some((v) => v !== 0) ? Float64Array.from(T) : null, first: Uint32Array.from(first), half });
+    if (lines.size >= LINES) lines.delete(lines.keys().next().value);
+    lines.set(r, { X, Z, S, SEG, first, half, ok: !!lastU });
   };
-  // The sampled height of way r's bench at the foot of (x, z) on its segment `seg`, or NaN beyond its width (+ pad)
-  const rawAt = (r, seg, x, z, pad, heights) => {
+  // The sampled height of way r's bench at the foot of (x, z) on its segment `seg`, or NaN beyond its width (+ pad);
+  // `R`: its heights, raw(r) or laid(r)
+  const rawAt = (r, seg, x, z, pad, R) => {
     const p = r.pts, i = seg * 2, ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz;
     if (L2 < 1e-6) return NaN;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-    const d = Math.hypot(ax + t * dx - x, az + t * dz - z), R = raw(r);
+    const d = Math.hypot(ax + t * dx - x, az + t * dz - z);
     if (d > R.half + pad) return NaN;
-    const H = heights || R.H;
+    const H = R.H;
     // (the samples of a segment are evenly spaced from its start)
-    const k0 = R.first[seg], k1 = seg + 1 < R.first.length ? R.first[seg + 1] : R.X.length - 1;
+    const k0 = R.first[seg], k1 = seg + 1 < R.first.length ? R.first[seg + 1] : H.length - 1;
     const f = t * (k1 - k0), m = Math.min(k1 - k0 - 1, Math.floor(f)), k = k0 + m;
     rawAt.d = d;
     if (k1 <= k0) return H[k0];
-    const lean = R.T[k] + (R.T[k + 1] - R.T[k]) * (f - m);
+    const lean = R.T ? R.T[k] + (R.T[k + 1] - R.T[k]) * (f - m) : 0;
     const left = lean ? Math.max(-R.half, Math.min(R.half, ((z - az) * dx - (x - ax) * dz) / Math.sqrt(L2))) : 0;
     return H[k] + (H[k + 1] - H[k]) * (f - m) + lean * left;
   };
@@ -129,31 +140,33 @@ export function createBenches(roads, grid) {
   };
 
   // The sampled profile with the way's ends raised to the benches they meet (never lowered: the bench stays on the
-  // highest ground across it), eased back over JOIN m
+  // highest ground across it), eased back over JOIN m: as raw(r)
   const laids = new Map();
   const laid = (r) => {
-    let H = laids.get(r);
-    if (H) return H;
-    const R = raw(r);
-    H = Float64Array.from(R.H);
+    let out = laids.get(r);
+    if (out) return out;
+    out = raw(r);
+    const R = line(r), low = out.H;
     if (R.ok && R.X.length > 1) {
       for (const end of [0, R.X.length - 1]) {
-        let meet = H[end];
+        let meet = out.H[end];
         near(R.X[end], R.Z[end], (o, seg) => {
           if (o === r) return;
-          const h = rawAt(o, seg, R.X[end], R.Z[end], R.half);
+          const h = rawAt(o, seg, R.X[end], R.Z[end], R.half, raw(o));
           if (h > meet) meet = h;
         });
-        const rise = meet - R.H[end];
+        const rise = meet - low[end];
         if (!(rise > 0.005)) continue;
+        if (out.H === low) out = { ...out, H: low.slice() };
+        const { H } = out;
         for (let k = 0; k < R.X.length; k++) {
           const d = Math.abs(R.S[k] - R.S[end]);
-          if (d < JOIN) H[k] = Math.max(H[k], R.H[k] + rise * (1 - d / JOIN));
+          if (d < JOIN) H[k] = Math.max(H[k], low[k] + rise * (1 - d / JOIN));
         }
       }
     }
-    laids.set(r, H);
-    return H;
+    laids.set(r, out);
+    return out;
   };
 
   const profiles = new Map();
@@ -161,7 +174,7 @@ export function createBenches(roads, grid) {
     if (!isBenched(r)) return null;
     let P = profiles.get(r);
     if (P !== undefined) return P;
-    const R = raw(r), H = laid(r), N = R.X.length;
+    const { H, T } = laid(r), R = line(r), N = R.X.length, leanAt = (k) => (T ? T[k] : 0);
     if (!R.ok || N < 2) { profiles.set(r, null); return null; }
     // Kept: the way's vertices, and between them whatever the straight line between kept samples would miss by more
     // than TOLERANCE (the terrain's 8 m facets make a few metres of even grade at a time), no more than MAX_STEP m apart
@@ -171,7 +184,7 @@ export function createBenches(roads, grid) {
       let worst = 0, at = -1;
       for (let k = a + 1; k < b; k++) {
         const f = (R.S[k] - R.S[a]) / (R.S[b] - R.S[a]);
-        const e = Math.abs(H[k] - (H[a] + (H[b] - H[a]) * f)) + Math.abs(R.T[k] - (R.T[a] + (R.T[b] - R.T[a]) * f)) * R.half;
+        const e = Math.abs(H[k] - (H[a] + (H[b] - H[a]) * f)) + Math.abs(leanAt(k) - (leanAt(a) + (leanAt(b) - leanAt(a)) * f)) * R.half;
         if (e > worst) { worst = e; at = k; }
       }
       if (worst <= TOLERANCE) {
@@ -189,7 +202,7 @@ export function createBenches(roads, grid) {
     P = { n, half: R.half, x: new Float32Array(n), z: new Float32Array(n), h: new Float32Array(n), lean: new Float32Array(n), nx: new Float32Array(n), nz: new Float32Array(n), s: new Float32Array(n), seg: new Uint16Array(n) };
     for (let m = 0; m < n; m++) {
       const k = idx[m];
-      P.x[m] = R.X[k]; P.z[m] = R.Z[k]; P.h[m] = H[k]; P.lean[m] = R.T[k]; P.s[m] = R.S[k]; P.seg[m] = R.SEG[k];
+      P.x[m] = R.X[k]; P.z[m] = R.Z[k]; P.h[m] = H[k]; P.lean[m] = leanAt(k); P.s[m] = R.S[k]; P.seg[m] = R.SEG[k];
     }
     // The edges: square to the way, mitered where it bends
     const dir = (a, b) => { const dx = P.x[b] - P.x[a], dz = P.z[b] - P.z[a], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
@@ -221,11 +234,11 @@ export function createBenches(roads, grid) {
   // stops at them: drawn on to its end, the narrow way's edges and its fill slope cut through the wider one as splinters
   // (`skip(x, z)`: the wider bench itself is not drawn there)
   const widerAt = (r, skip = () => false) => {
-    const R = raw(r), out = [];
+    const R = line(r), out = [];
     if (!R.ok || R.X.length < 2) return out;
     for (const end of [0, R.X.length - 1]) {
       const x = R.X[end], z = R.Z[end], wider = new Set();
-      near(x, z, (o, seg) => { if (o !== r && benchHalf(o) > R.half + 0.01 && rawAt(o, seg, x, z, 0) === rawAt(o, seg, x, z, 0)) wider.add(o); });
+      near(x, z, (o, seg) => { if (o !== r && benchHalf(o) > R.half + 0.01 && !Number.isNaN(rawAt(o, seg, x, z, 0, raw(o)))) wider.add(o); });
       const quads = [];
       for (const o of wider) {
         const P = profile(o), half = P ? P.half - OVERLAP : 0;

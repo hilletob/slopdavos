@@ -320,3 +320,10 @@ test('dropFarGeometry takes off the GPU what is far and unseen, never what is ne
   near.material = null; draw(far); now = 90; draw(near); assert.equal(sweep(scene, camera), 36 + 400); assert.ok(!held.has(picture) && picture.needsUpdate);
   assert.equal(sweep(scene, camera), 0);
 });
+
+test('a sparse array holds what a whole one would', async () => {
+  const { sparseArray } = await import('../js/terrain-grid.js');
+  const whole = new Uint16Array(1000), sparse = sparseArray(Uint16Array, 1000);
+  for (const [k, v] of [[0, 3], [127, 9], [128, 70000], [999, 5], [127, 0], [500, 0]]) { whole[k] = v; sparse.set(k, v); }
+  for (let k = 0; k < 1000; k++) assert.equal(sparse.get(k), whole[k]);
+});

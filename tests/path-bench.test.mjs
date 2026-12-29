@@ -100,3 +100,13 @@ test('a polygon less a quad: nothing where it lies inside, all of it where they 
     assert.ok(Math.abs(area(outsideQuads([[5, 0, 5], [15, 0, 5], [15, 0, 6], [5, 0, 6]], [q])) - 5) < 1e-9);
   }
 });
+
+test('a bench is the same whether its samples are still at hand or made again', () => {
+  // (more ways than are kept in full: js/path-bench.js LINES)
+  const many = Array.from({ length: 120 }, (_, i) => way('footway', [20 + i * 2, 30, 24 + i * 2, 90, 18 + i * 2, 150], { id: `n${i}` }));
+  const A = createBenches(many, grid), first = many.map((r) => A.profile(r)), at = many.map((r) => A.heightAt(r.pts[2], r.pts[3]));
+  const B = createBenches(many, grid), later = many.map((r) => B.heightAt(r.pts[2], r.pts[3]));
+  assert.deepEqual(later, at);
+  assert.deepEqual([...many].reverse().map((r) => B.profile(r)).reverse(), first);
+  assert.ok(at.every(Number.isFinite));
+});
