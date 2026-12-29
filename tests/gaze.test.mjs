@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Gaze, NECK } from '../js/character/gaze.js';
-import { facing } from '../js/character/supple.js';
+import { Supple, facing } from '../js/character/supple.js';
 import { qaxis, qmul } from '../js/character/skeleton.js';
 import { backwards, turnToCome } from '../js/character/freeride.js';
 import { FREE_BOARD_PARAMS, FREE_SKI_PARAMS, createRider, stepRider } from '../js/missions-data-snow.js';
@@ -71,4 +71,32 @@ for (const [name, P, board] of [['skis', FREE_SKI_PARAMS, false], ['a board', FR
 
 test('which way a chest faces holds from bent back to a deep tuck down a slope', () => {
   for (const yaw of [-2.5, 0.4, 3]) for (const pitch of [-0.8, 0, 1.2, 1.7, 1.95]) assert.ok(Math.abs(wrap(facing(qmul(qaxis([0, 1, 0], yaw), qaxis([1, 0, 0], pitch))) - yaw)) < 1e-6, `${yaw} ${pitch}`);
+});
+
+// A whole body that travels along +z, its pelvis bent forward by pitch(t) and everything facing `yaw` off the way; → where the head faces
+function travel({ v, dts, pitch = () => 0, yaw = 0.6, look = 0 }) {
+  const N = 15, bind = Array.from({ length: N }, (_, i) => ({ x: i > 2 ? 0.1 * (i % 2 ? 1 : -1) : 0, y: [0.96, 1.12, 1.52, 1.4, 1.15, 1.4, 1.15][i] ?? 0.4, z: 0 })), rig = { s: 1, bind, pose: new Float32Array(N * 8) }, S = new Supple(0.3), out = [];
+  let z = 0, t = 0;
+  for (const dt of dts) {
+    z += v * dt; t += dt;
+    for (let b = 0; b < N; b++) { // (the head level, the trunk bent)
+      const q = b === 2 ? qaxis([0, 1, 0], yaw) : qmul(qaxis([0, 1, 0], yaw), qaxis([1, 0, 0], pitch(t))); rig.pose.set(q, b * 8);
+      rig.pose.set([0, 0, z], b * 8 + 4);
+    }
+    rig.look = look; S.step(rig, dt); out.push(facing([...rig.pose.subarray(16, 20)]));
+  }
+  return out;
+}
+const steady = (n, dt = DT) => Array(n).fill(dt), jumps = (l) => Math.max(...l.slice(1).map((x, i) => Math.abs(wrap(x - l[i]))));
+
+test('a frame that hangs, or few frames at speed, does not let go of the way', () => {
+  const l = travel({ v: 20, dts: [...steady(120), 0.1, ...steady(30)] }); assert.ok(jumps(l.slice(100)) < 0.1, `jumps ${jumps(l.slice(100))}`);
+  assert.ok(Math.abs(travel({ v: 32, dts: steady(80, 0.05) }).at(-1)) < 0.3);
+});
+test('in a tuck down a steep slope the eyes stay on the way; a somersault does not jerk the head', () => {
+  for (const p of [1.2, 1.3, 1.45]) assert.ok(Math.abs(travel({ v: 20, dts: steady(180), pitch: () => p }).at(-1)) < 0.35, `bent ${p}`);
+  const flip = travel({ v: 12, dts: steady(200), pitch: (t) => Math.max(0, Math.min(2 * Math.PI, (t - 1.5) * 6)) }); assert.ok(jumps(flip.slice(60)) < 0.25, `jumps ${jumps(flip.slice(60))}`);
+});
+test('who looks at somebody as they run keeps looking at them', () => {
+  assert.ok(Math.abs(travel({ v: 5, dts: steady(180), look: 1 }).at(-1) - 0.6) < 0.08);
 });

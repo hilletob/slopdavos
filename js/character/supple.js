@@ -21,7 +21,7 @@ export const facing = (q) => { const f = qrot(q, [0, 0, 1]), u = qrot(q, [0, 1, 
 export class Supple {
   constructor(seed = 0.3) { this.t = seed * 40; this.x = [0, 0, 0]; this.v = [0, 0, 0]; this.at = null; this.out = null; this.raw = new Float32Array(MOVED.length * 8); this.rest = 0; this.gaze = new Gaze(seed); }
 
-  /** After the rig is posed, once a frame; much: how much of it (0 … 1); carry: [x, z] m/s the ground goes by under a rig that stays (the studio). rig.gaze false: the pose knows where to look (a puck); 'riding', rig.toTurn: js/character/gaze.js */
+  /** After the rig is posed, once a frame; much: how much of it (0 … 1); carry: [x, z] m/s the ground goes by under a rig that stays (the studio). rig.gaze false: the pose knows where to look (a puck); 'riding', rig.toTurn: js/character/gaze.js; rig.look 0 … 1: they look at somebody */
   step(rig, dt, much = 1, carry = null) {
     const a = rig.pose, s = rig.s;
     if (!(dt > 0)) return;
@@ -37,15 +37,16 @@ export class Supple {
     const at = (b, x) => { const r = qrot(Q(b), x); return [r[0] * s + a[b * 8 + 4], r[1] * s + a[b * 8 + 5], r[2] * s + a[b * 8 + 6]]; };
     const set = (b, q, p) => { const r = qrot(q, J(b)), k = b * 8; for (let i = 0; i < 4; i++) a[k + i] = q[i]; for (let i = 0; i < 3; i++) a[k + 4 + i] = p[i] - r[i] * s; };
     this.t += dt;
-    const qp = Q(C.PELVIS), p = at(C.PELVIS, J(C.PELVIS)), ahead = qrot(qp, [0, 0, 1]), up = qrot(qp, [0, 1, 0])[1], yaw = Math.atan2(ahead[0], ahead[2]), flat = Math.hypot(ahead[0], ahead[2]);
+    const qp = Q(C.PELVIS), p = at(C.PELVIS, J(C.PELVIS)), ahead = qrot(qp, [0, 0, 1]), up = qrot(qp, [0, 1, 0])[1], yaw = facing(qp), flat = Math.hypot(ahead[0], ahead[2]);
     const stands = Math.max(0, Math.min(1, (up - 0.35) / 0.35)), move = this.at ? sub(p, this.at) : [9, 9, 9], h = Math.min(dt, 0.05);
     let to = [0, 0, 0];
-    if (len(move) > 1.5 || flat < 0.3) { this.speed = this.turned = null; this.gaze.clear(); } else {
+    if (len(move) > Math.max(1.5, 70 * dt)) { // (put somewhere else, not only fast on a slow phone)
+      this.speed = this.turned = null; this.gaze.clear(); } else {
       // how the hips set off, stop and come down, softly (the frames are not even)
       const v = move.map((x) => clamp(x / dt, 60)), k = 1 - Math.exp(-dt / 0.06), was = this.speed || v, now = was.map((x, i) => x + (v[i] - x) * k), acc = now.map((x, i) => clamp((x - was[i]) / dt, 14));
       let d = yaw - this.yaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
-      const rate = clamp(d / dt, 9), turn = (this.turned ?? rate) + (rate - (this.turned ?? rate)) * k, c = Math.cos(yaw), n = Math.sin(yaw);
-      to = [clamp(-0.014 * (acc[0] * n + acc[2] * c) + 0.008 * acc[1], 0.13), clamp(-0.035 * turn, 0.16), clamp(0.013 * (acc[0] * c - acc[2] * n), 0.11)];
+      const rate = flat < 0.3 ? 0 : clamp(d / dt, 9), turn = (this.turned ?? rate) + (rate - (this.turned ?? rate)) * k, c = Math.cos(yaw), n = Math.sin(yaw);
+      if (flat >= 0.3) to = [clamp(-0.014 * (acc[0] * n + acc[2] * c) + 0.008 * acc[1], 0.13), clamp(-0.035 * turn, 0.16), clamp(0.013 * (acc[0] * c - acc[2] * n), 0.11)];
       this.speed = now; this.turned = turn;
     }
     this.at = p; this.yaw = yaw;
@@ -57,8 +58,8 @@ export class Supple {
     let look = 0;
     if (this.speed && rig.gaze !== false) {
       const v = [this.speed[0] + (carry?.[0] || 0), this.speed[2] + (carry?.[1] || 0)];
-      look = much * this.gaze.step(dt, { v, chest: facing(Q(C.CHEST)), head: facing(Q(C.HEAD)), spin: this.turned, upright: Math.max(0, Math.min(1, (up + 0.05) / 0.35)), toTurn: rig.toTurn ?? null, riding: rig.gaze === 'riding' });
-      rig.toTurn = null; if (rig.gaze === 'riding') rig.gaze = undefined; // (said anew every frame by who poses a rider)
+      look = much * (1 - (rig.look || 0)) * this.gaze.step(dt, { v, chest: facing(Q(C.CHEST)), head: facing(Q(C.HEAD)), spin: this.turned, upright: Math.max(0, Math.min(1, (up + 0.05) / 0.35)), toTurn: rig.toTurn ?? null, riding: rig.gaze === 'riding' });
+      rig.toTurn = null; rig.look = 0; if (rig.gaze === 'riding') rig.gaze = undefined; // (said anew every frame by who poses a rider)
       x[1] += 0.12 * look + 0.5 * Math.sign(look) * Math.max(0, Math.abs(look) - 0.9);
     }
     // the chest about its joint in its own axes, the head carried with it, looking where it did

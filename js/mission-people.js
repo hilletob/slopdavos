@@ -1064,6 +1064,7 @@ class Figure extends Poser {
     this.lookW += (want - this.lookW) * e;
     this.lookYaw += (Math.max(-1.15, Math.min(1.15, yaw)) - this.lookYaw) * e;
     this.lookPitch += (Math.max(-0.7, Math.min(0.6, pitch)) - this.lookPitch) * e;
+    rig.look = this.lookW; // (js/character/supple.js: not on the way then)
     if (this.lookW < 0.01) return;
     rig.writeBone(B.HEAD, _qh.slerp(_qa.copy(_qc).multiply(turn(_q, [this.lookPitch, this.lookYaw, 0])), this.lookW), _v);
   }

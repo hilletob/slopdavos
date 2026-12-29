@@ -501,7 +501,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     stance.lean = Math.tan(clamp(lean, -0.8, 0.8));
     stance.phase = r.t * 1.5; stance.t += dt * clamp(Math.hypot(s.vx, s.vz) / 12, 0, 1);
     r.back = backwards(r.back || 0, s, dt); const on = s.heading + (r.back > 0.5 ? Math.PI : 0);
-    r.course = wayOn(r.course ?? on, on, dt); stance.turn = s.airborne || r.held ? 0 : clamp(on - r.course - Math.round((on - r.course) / (2 * Math.PI)) * 2 * Math.PI, -0.9, 0.9); // (the shoulders stay with the way down)
+    r.course = wayOn(r.course ?? on, on, dt); stance.turn += ((s.airborne || r.held ? 0 : clamp(on - r.course - Math.round((on - r.course) / (2 * Math.PI)) * 2 * Math.PI, -0.9, 0.9)) - stance.turn) * (1 - Math.exp(-dt / 0.09)); // (the shoulders stay with the way down)
     stance.plant = s.airborne || r.held ? 0 : clamp(s.omega * 0.6, -1, 1) * (Math.abs(s.lean) < 0.25 ? 1 : 0);
     r.grab = clamp((r.grab || 0) + (s.airborne && num(cm.keys.up) ? 7 : -7) * dt, 0, 1);
     const onSnow = !s.airborne && !s.rail && !(s.crashT > 0);
@@ -511,7 +511,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     if (g.kind === 'board') {
       _q.setFromRotationMatrix(_m.makeBasis(_Z, _Y, _d.copy(_X).negate()));
       const up = onSnow ? layFoot(r, 0, _foot.set(0, 0, 0), 0.6, 0.145, 0.75) : 0;
-      poser.strike(grabbing(boarderAloft(ducked(eitherBoarder(stance, -stance.lean, r.back), tuck), sky, r.back > 0.5 ? -1 : 1), GRAB.board, r.grab), _P.x, _P.y + up, _P.z, _q);
+      poser.strike(grabbing(boarderAloft(ducked(eitherBoarder(stance, -stance.lean, r.back), tuck), sky, 1 - 2 * r.back), GRAB.board, r.grab), _P.x, _P.y + up, _P.z, _q);
       if (!onSnow) setMatrix(g.feet[0], _P, _qf);
       return;
     }

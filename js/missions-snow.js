@@ -219,14 +219,14 @@ function ownRider(run, board) {
     const onSnow = across !== null && !flip;
     stance.lean = Math.tan(clamp(lean, -0.8, 0.8)); stance.phase = time * 1.5; stance.plant = plant; stance.t = time;
     back = backwards(back, r, dt); const on = r.heading + (back > 0.5 ? Math.PI : 0);
-    course = wayOn(course ?? on, on, dt); stance.turn = onSnow ? clamp(wrapNear(on, course) - course, -0.9, 0.9) : 0;
+    course = wayOn(course ?? on, on, dt); stance.turn += ((onSnow ? clamp(wrapNear(on, course) - course, -0.9, 0.9) : 0) - stance.turn) * (1 - Math.exp(-dt / 0.09));
     poser.rig.gaze = 'riding'; poser.rig.toTurn = turnToCome(r, run.snow.height);
     flying(sky, { airborne: r.airborne, air: r.air, vy: r.vy, crashed: r.crashT > 0 }, r.airborne ? r.y - run.snow.height(r.x, r.z) : 0, dt);
     const held = (shape, to) => (grabbed > 0.02 ? between(shape, { ...shape, ...to }, grabbed) : shape);
     if (board) {
       if (onSnow) P.y += over(0, 0, 0.6, y);
       T.setFromRotationMatrix(M.makeBasis(Z, Y, D.copy(X).negate()));
-      poser.strike(held(boarderAloft(ducked(eitherBoarder(stance, -stance.lean, back), tuck), sky, back > 0.5 ? -1 : 1), GRAB.board), P.x, P.y, P.z, T);
+      poser.strike(held(boarderAloft(ducked(eitherBoarder(stance, -stance.lean, back), tuck), sky, 1 - 2 * back), GRAB.board), P.x, P.y, P.z, T);
       setMatrix(gear.feet[0], P, Q);
     } else {
       let shape = skierPose(stance);
