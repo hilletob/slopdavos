@@ -80,3 +80,54 @@ test('hands kept in the pockets get there softly, stay while walking, and hang a
   for (let i = 0; i < 120; i++) { rig.holdT = 5; z += 1.3 / 60; rig.update(1 / 60, 0, z, 0, flat); } assert.ok(rig.holdW > 0.99);
   for (let i = 0; i < 180; i++) { z += 4 / 60; rig.update(1 / 60, 0, z, 0, flat); } assert.ok(rig.holdW < 0.01, `${rig.holdW}`);
 });
+
+test('sprinting: the trailing heel folds up and the knee comes through before the foot reaches out', () => {
+  for (const scale of [0.75, 1, 1.1]) {
+    const rig = new PersonRig({ scale });
+    rig.reset(0, 0, 0, flat);
+    let heel = 0, knee = 0, miss = 0;
+    for (let i = 1; i <= 240; i++) {
+      rig.reachError = 0;
+      rig.update(1 / 60, 0, i * 6.5 / 60, 0, flat);
+      if (i < 150) continue;
+      miss = Math.max(miss, rig.reachError / scale);
+      for (const [j, [, shin, foot]] of LEGS.entries()) {
+        const f = rig.feet[j];
+        if (!f.swing) continue;
+        const height = (b) => rig.bind[b].clone().applyQuaternion(quat(rig, b)).y + rig.pose[b * 8 + 5] / scale;
+        if (f.w < 0.5) heel = Math.max(heel, height(foot));
+        if (f.w < 0.75) knee = Math.max(knee, height(shin));
+      }
+    }
+    assert.ok(heel > 0.5 && knee > 0.7, `scale ${scale}: heel ${heel}, knee ${knee}`);
+    assert.ok(miss < 0.15, `scale ${scale}: ankle target ${miss} m out of reach`);
+  }
+});
+
+test('jumping between strides keeps the leading leg and resumes the run without a snap', () => {
+  for (const fps of [30, 60, 120]) for (const speed of [4.6, 8.2]) {
+    const rig = new PersonRig({}), dt = 1 / fps;
+    rig.reset(0, 0, 0, flat);
+    let z = 0;
+    const step = (air) => { z += speed * dt; rig.update(dt, 0, z, 0, flat, null, air); };
+    for (let i = 0; i < fps * 2; i++) step(0);
+    for (const lead of [0, 1]) {
+      for (let i = 0; i < fps; i++) {
+        if (rig.feet.every((f) => f.swing) && rig.feet[lead].az > rig.feet[1 - lead].az) break;
+        step(0);
+      }
+      assert.ok(rig.feet.every((f) => f.swing));
+      const bones = LEGS.flat();
+      let last = bones.map((b) => quat(rig, b)), fastest = 0;
+      for (let i = 1; i <= fps; i++) {
+        const t = i * dt;
+        step(Math.max(0, 5.2 * t - 7.25 * t * t));
+        if (t > 0.05 && t < 0.68) assert.equal(rig.leap.lead, lead);
+        const now = bones.map((b) => quat(rig, b));
+        now.forEach((q, j) => { fastest = Math.max(fastest, last[j].angleTo(q) * DEG * fps); });
+        last = now;
+      }
+      assert.ok(fastest < 1250, `${speed} m/s, ${fps} fps: ${fastest.toFixed(0)} degrees/s`);
+    }
+  }
+});

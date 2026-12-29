@@ -277,10 +277,13 @@ export function nordicStand(u, wide = 0.11) {
 
 /** What a body does by itself: step() after the rig is posed → an `extra` for FullPose.expand(), `more` laid over it */
 export class Life {
-  constructor(seed = 0.3) { this.t = seed * 50; this.arms = [0, 1].map(() => ({ q: null, flex: 0, side: 0, vf: 0, vs: 0 })); this.extra = { hand: [{ flex: 0, side: 0 }, { flex: 0, side: 0 }], curl: [0.25, 0.25], thumb: [0.2, 0.2], shrug: [0, 0] }; this.effort = 0; }
+  constructor(seed = 0.3) { this.t = seed * 50; this.breath = this.t * 1.5; this.arms = [0, 1].map(() => ({ q: null, flex: 0, side: 0, vf: 0, vs: 0 })); this.extra = { hand: [{ flex: 0, side: 0 }, { flex: 0, side: 0 }], curl: [0.25, 0.25], thumb: [0.2, 0.2], shrug: [0, 0] }; this.effort = 0; }
   step(full, rig, dt, more = null) {
     this.t += dt;
-    const fast = clamp(rig.speed / 5), breath = sin(this.t * mix(1.5, 4.2, max(fast, this.effort))) * mix(0.05, 0.12, max(fast, this.effort)), E = this.extra;
+    const fast = clamp(rig.speed / 5), effort = max(fast, this.effort), E = this.extra;
+    // Speed changes the breathing rate without skipping ahead in the breath.
+    this.breath += dt * mix(1.5, 4.2, effort);
+    const breath = sin(this.breath) * mix(0.05, 0.12, effort);
     for (let i = 0; i < 2; i++) {
       const a = this.arms[i], q = full.arms[i].qf, held = more?.hand?.[i];
       let wf = 0, ws = 0;

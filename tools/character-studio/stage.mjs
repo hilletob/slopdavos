@@ -26,7 +26,7 @@ import { B } from '../../js/character/skeleton.js';
 import { Hike } from '../../js/character/hike.js';
 import { Supple } from '../../js/character/supple.js';
 
-const Q = new URLSearchParams(location.search);
+const Q = new URLSearchParams(globalThis.location?.search);
 export const FLAGS = { webgl: Q.has('webgl'), phone: Q.has('phone') };
 if (FLAGS.webgl) QUALITY.backend = 'WebGL2';
 
@@ -46,16 +46,28 @@ const gait = (speed, extra = {}, slope = 0) => ({ speed, play(a, t, dt) { const 
 
 // Another way every other second, a stop and a turn on the spot: [until (s), the way (rad), the pace's share], as js/controllers.js walks the player
 const WAYS = [[2, 0, 1], [4, 1.57, 1], [6, -1.57, 1], [8, 0.6, 1], [9.4, 0.6, 0], [10.4, 3.1, 0], [11.4, 1.2, 0], [13, 1.2, 1], [15, 4.3, 1]];
-const turning = (speed, extra = {}) => ({ speed, play(a, t, dt) {
+const turning = (speed, extra = {}) => ({ speed, timed: true, play(a, t, dt) {
   const u = t % 15, [, to, on] = WAYS.find((w) => u < w[0]); let e = to - (a.way ?? 0); e -= Math.round(e / (2 * Math.PI)) * 2 * Math.PI; const spin = on ? 14 : 2.6; a.way = (a.way ?? 0) + max(-spin * dt, min(spin * dt, e));
   const want = speed * on * max(0, min(1, (cos(e) + 0.3) / 1.3)), v = a.pace ?? 0; a.pace = v + max(-12 * dt, min((5.5 * dt * speed) / 8.2 * 1.6, want - v)); a.x = (a.x ?? 0) + sin(a.way) * a.pace * dt; a.z += cos(a.way) * a.pace * dt;
   a.clips('idle'); a.poser.rig.update(dt, a.x, a.z, a.way, flat); return extra; } });
 
 // Off at a run and to a stop again, every five seconds, as the player goes (5.5 and 12 m/s²)
-const halting = (speed) => ({ speed, play(a, t, dt) { const u = t % 5, v = max(0, min(speed, (u - 0.8) * 5.5, speed - (u - 2.9) * 12)); a.z += v * dt; a.clips('street'); a.poser.rig.update(dt, 0, a.z, 0, flat); return null; } });
+const halting = (speed) => ({ speed, timed: true, play(a, t, dt) {
+  const u = t % 5;
+  a.pace = max(0, min(speed, (u - 0.8) * 5.5, speed - (u - 2.9) * 12));
+  a.z += a.pace * dt;
+  a.clips('street'); a.poser.rig.update(dt, 0, a.z, 0, flat);
+  return null;
+} });
 
-// A jump every two seconds, as js/controllers.js updatePerson makes one (off at 5.2 m/s, 14.5 m/s² down), standing or on the run
-const jumping = (speed, extra = {}) => ({ speed, play(a, t, dt) { const u = t % 2, air = max(0, 5.2 * u - 7.25 * u * u); a.z += speed * dt; if (!speed) a.clips('idle'); a.poser.rig.update(dt, 0, a.z, 0, flat, null, air > 0.02 ? air : 0); return extra; } });
+// Leave a second for the run-up, then jump every two seconds as in js/controllers.js updatePerson.
+const jumping = (speed) => ({ speed, timed: true, play(a, t, dt) {
+  const u = (t + 1) % 2, air = max(0, 5.2 * u - 7.25 * u * u);
+  a.z += speed * dt;
+  if (!speed) a.clips('idle');
+  a.poser.rig.update(dt, 0, a.z, 0, flat, null, air > 0.02 ? air : 0);
+  return null;
+} });
 
 // One jump after the other over a kicker, 1.5 s in the air: a turn to the left, one to the right, a somersault forwards, one backwards
 const TRICKS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -75,9 +87,9 @@ export const SPORTS = {
   listen: { label: 'Zuhören', group: 'Alltag', play(a, t, dt) { a.clips('listen'); a.poser.rig.update(dt, 0, a.z, 0, flat); return null; } },
   walk: { label: 'Gehen', group: 'Alltag', ...gait(1.38) },
   halts: { label: 'Anlaufen und bremsen', group: 'Alltag', ...halting(6.5) },
-  run: { label: 'Rennen', group: 'Alltag', outfit: 'sommer', ...gait(3.7, { curl: [0.68, 0.68], thumb: [0.6, 0.6] }) },
+  run: { label: 'Rennen', group: 'Alltag', outfit: 'sommer', ...gait(3.7) },
   turns: { label: 'Gehen, Richtungswechsel', group: 'Alltag', ...turning(1.9) },
-  runTurns: { label: 'Rennen, Richtungswechsel', group: 'Alltag', outfit: 'sommer', ...turning(5.5, { curl: [0.55, 0.55], thumb: [0.5, 0.5] }) },
+  runTurns: { label: 'Rennen, Richtungswechsel', group: 'Alltag', outfit: 'sommer', ...turning(5.5) },
   jump: { label: 'Springen', group: 'Alltag', ...jumping(0) },
   leap: { label: 'Springen aus dem Lauf', group: 'Alltag', outfit: 'sommer', ...jumping(4.6) },
   sit: { label: 'Sitzen', group: 'Alltag', gear: ['chair'], play(a, t) { a.strike(sitting(t)); return { curl: [0.3, 0.3] }; }, after(a, t, p) { p.chair[0].visible = true; } },
@@ -155,12 +167,14 @@ export class Actor {
     this.stage = stage; this.root = new THREE.Group(); this.root.position.set(x, 0, z); this.root.rotation.y = yaw; this.inner = new THREE.Group(); this.root.add(this.inner); stage.scene.add(this.root);
     this.figure = new CharacterFigure(stage.lib, spec, { level, lean: FLAGS.phone, poseBuffer, seed }); this.inner.add(this.figure.mesh);
     this.poser = new Poser({ seed, scale: this.figure.scale, female: this.figure.female }); this.life = new Life(seed);
-    this.props = {}; this.dirs = [[0, -1, 0], [0, -1, 0]]; this.t = seed * 7; this.z = 0; this.dy = 0; this.fade = 1; this.old = new Float32Array(31 * 4); this.freeze = false;
+    this.props = {}; this.dirs = [[0, -1, 0], [0, -1, 0]]; this.t = seed * 7; this.z = 0; this.dy = 0; this.fade = 1; this.old = new Float32Array(31 * 4); this.posed = false;
     this.poser.rig.reset(0, 0, 0, flat); this.start(move);
   }
-  dress(spec) { this.figure.dress(spec); this.poser.rig.setBuild({ scale: this.figure.scale, female: this.figure.female }); this.golf = null; this.poser.rig._ski = null; }
+  dress(spec) { this.figure.dress(spec); this.poser.rig.setBuild({ scale: this.figure.scale, female: this.figure.female }); this.golf = null; this.poser.rig._ski = null; this.posed = false; }
   start(move) {
     if (this.move === move) return this;
+    if (SPORTS[move].timed) this.t = 0;
+    this.posed = false;
     this.old.set(this.poser.rig.pose); this.oldZ = this.z; this.oldY = this.dy; this.fade = this.move ? 0 : 1; this.move = move; this.dy = 0; this.plant = null;
     for (const k in this.props) for (const g of this.props[k]) { g.visible = false; g.scale.setScalar(1); }
     for (const k of SPORTS[move].gear || []) if (!this.props[k]) { this.props[k] = GEAR[k](); this.inner.add(...this.props[k]); }
@@ -182,6 +196,8 @@ export class Actor {
   }
   nordicGear(p) { const r = this.poser.rig; for (let i = 0; i < 2; i++) { const s = p.xcSkis[i]; s.visible = true; r.skis[i].decompose(s.position, s.quaternion, _v); stick(p.xcPoles[i], this, i, this.dirs[i]); } }
   update(dt) {
+    if (dt === 0 && this.posed) return;
+    this.posed = true;
     const S = SPORTS[this.move]; this.t += dt; this.fade = min(1, this.fade + dt / 0.45);
     let extra = this.pairPlayed ? { curl: [0.75, 0.75], thumb: [0.6, 0.6] } : S.play(this, this.t, dt);
     if (this.fade < 1) { // (from the last movement into this one)
@@ -189,7 +205,7 @@ export class Actor {
       const k = this.fade; this.poser.blend(k * k * (3 - 2 * k));
     }
     this.inner.position.set(-(this.x ?? 0), -this.dy, -this.z);
-    if (!Q.has('stiff')) (this.supple ??= new Supple(this.life.t / 50)).step(this.poser.rig, dt, 1, this.x || this.z ? null : [Math.sin(this.course()) * (S.speed || 0), Math.cos(this.course()) * (S.speed || 0)]);
+    if (!Q.has('stiff')) (this.supple ??= new Supple(this.life.t / 50)).step(this.poser.rig, dt, 1, this.x || this.z || this.pace !== undefined ? null : [Math.sin(this.course()) * (S.speed || 0), Math.cos(this.course()) * (S.speed || 0)]);
     extra = this.life.step(this.figure.full, this.poser.rig, dt, extra);
     this.figure.pose(this.poser.rig, extra, dt); S.after?.(this, this.t, this.props, extra);
   }
@@ -197,7 +213,7 @@ export class Actor {
 }
 
 export class Stage {
-  constructor(canvas) { this.canvas = canvas; this.actors = []; this.time = 1; this.run = 0; this.view = { yaw: 0.35, pitch: 0.08, dist: 5, at: new THREE.Vector3(0, 0.95, 0), fov: 28 }; }
+  constructor(canvas) { this.canvas = canvas; this.actors = []; this.time = 1; this.run = this.aside = 0; this.view = { yaw: 0.35, pitch: 0.08, dist: 5, at: new THREE.Vector3(0, 0.95, 0), fov: 28 }; }
   async init() {
     const r = this.renderer = new THREE.WebGPURenderer({ canvas: this.canvas, antialias: true, forceWebGL: FLAGS.webgl });
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; await r.init();
@@ -228,7 +244,7 @@ export class Stage {
     c.addEventListener('wheel', (e) => { e.preventDefault(); v.dist = max(0.35, min(30, v.dist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
   }
   add(spec, o) { const a = new Actor(this, spec, o); this.actors.push(a); return a; }
-  clear() { this.cells = null; this.floor.position.x = this.water.position.x = 0; for (const a of this.actors) a.dispose(); this.actors = []; this.many?.c.dispose(); this.many = null; this.pair = null; this.old?.group.removeFromParent(); this.old = null; }
+  clear() { this.run = this.aside = 0; this.cells = null; this.floor.position.x = this.water.position.x = 0; for (const a of this.actors) a.dispose(); this.actors = []; this.many?.c.dispose(); this.many = null; this.pair = null; this.old?.group.removeFromParent(); this.old = null; }
   look(at, dist, yaw = this.view.yaw, pitch = this.view.pitch) { const v = this.view; v.at.set(...at); v.dist = dist; v.yaw = yaw; v.pitch = pitch; }
   /** Two wrestlers from the first two actors */
   wrestle(a, b) { this.pair = { m: new PairMotion({}), a, b, i: 0 }; this.pair.m.pose('grip', { fade: 0 }); a.pairPlayed = b.pairPlayed = true; }
@@ -239,10 +255,10 @@ export class Stage {
       const r = (k) => Math.abs(sin(i * 12.9 + k * 78.2) * 43758.5) % 1, who = i % specs.length, p = c.people[who], rig = new PersonRig({ seed: r(1), scale: p.scale, female: p.female }), o = { rig, who, x: (r(2) - 0.5) * 22, z: 5 - r(3) * 38, dir: r(4) < 0.5 ? 0 : Math.PI, v: 1.1 + r(5) * 0.5 };
       if (this.clips) rig.setClips(this.clips.idle(p.female)); rig.reset(o.x, o.z, o.dir, flat); return o;
     });
-    this.many = { c, list };
+    this.many = { c, list, fresh: true };
   }
   /** The people of before, js/mission-people.js, in a row */
-  async before(list) { const run = { group: new THREE.Group(), cleanups: [] }; this.scene.add(run.group); const cast = new Cast(run, list.length); this.old = { group: run.group, cast, list: list.map(({ x, z = 0, ...o }) => { const f = cast.add(o); f.shown = true; f.place(x, z, 0, flat); return { f, x, z }; }) }; }
+  async before(list) { const run = { group: new THREE.Group(), cleanups: [] }; this.scene.add(run.group); const cast = new Cast(run, list.length); this.old = { group: run.group, cast, fresh: true, list: list.map(({ x, z = 0, ...o }) => { const f = cast.add(o); f.shown = true; f.place(x, z, 0, flat); return { f, x, z }; }) }; }
   /** Everybody in a picture of their own: cells = [{ actor, at: the height looked at, dist }], `cols` to a row */
   grid() {
     const r = this.renderer, c = this.camera, w = this.canvas.clientWidth, h = this.canvas.clientHeight, cols = this.cols, rows = Math.ceil(this.cells.length / cols), cw = w / cols, ch = (h - this.top) / rows, v = this.view;
@@ -256,17 +272,29 @@ export class Stage {
     });
     r.setScissorTest(false); r.setViewport(0, 0, w, h); r.autoClear = true; c.aspect = w / h; c.layers.set(0);
   }
-  frame(dt) {
-    const v = this.view, S = this.actors[0] ? SPORTS[this.actors[0].move] : null;
-    const way = this.actors.length === 1 ? this.actors[0].course?.() || 0 : 0; const pace = (this.actors.length === 1 ? this.actors[0].pace : undefined) ?? S?.speed ?? 0; this.run += pace * Math.cos(way) * dt; this.aside = (this.aside || 0) + pace * Math.sin(way) * dt; this.floorMap.offset.set(this.aside % 1, -(this.run % 1)); // (away under them the way they go)
+  // Advance the simulation separately so pausing still allows orbiting and zooming.
+  advance(dt) {
+    if (!dt && this.actors.every((a) => a.posed) && !this.many?.fresh && !this.old?.fresh) return;
+    if (this.many) this.many.fresh = false;
+    if (this.old) this.old.fresh = false;
     if (this.pair) { const P = this.pair, m = P.m; P.clock = (P.clock || 0) + dt; if (P.clock > 2.4 && m.clip.kind === 'pose') { m.move(['kurz', 'huefter', 'uebersprung', 'brienzer'][P.i++ % 4]); } if (m.done) { m.t2 = (m.t2 || 0) + dt; if (m.t2 > 1.3) { m.t2 = 0; P.clock = 0; m.at = { x: 0, y: 0, z: 0, yaw: 0 }; m.turn = 0; m.pose('grip', { fade: 0 }); } } m.update(dt); (m.strike ? m.strike(P.a.poser, P.b.poser) : m.poser.strike(P.a.poser, P.b.poser, m.at, m.turn)); }
     for (const a of this.actors) a.update(dt);
+    // Read this frame's heading and pace after the movement has chosen them.
+    const actor = this.actors[0], solo = this.actors.length === 1;
+    const way = solo ? actor.course() : 0, pace = (solo ? actor.pace : undefined) ?? SPORTS[actor?.move]?.speed ?? 0;
+    this.run += pace * cos(way) * dt;
+    this.aside += pace * sin(way) * dt;
+    this.floorMap.offset.set(this.aside % 1, -(this.run % 1));
     if (this.many) {
       const { c, list } = this.many; c.begin();
       for (const o of list) { o.z += cos(o.dir) * o.v * dt; if (o.z > 6 || o.z < -34) { o.z = o.z > 6 ? 6 : -34; o.dir = Math.PI - o.dir; } o.rig.update(dt, o.x, o.z, o.dir, flat); c.add(o.rig, o.who, Math.hypot(o.x - this.camera.position.x, o.z - this.camera.position.z)); }
       c.end();
     }
     if (this.old) { for (const o of this.old.list) o.f.step(dt, o.x, o.z, 0, flat); this.old.cast.flush(); }
+  }
+  frame(dt) {
+    const v = this.view, S = SPORTS[this.actors[0]?.move];
+    this.advance(dt);
     const w = S?.water; this.water.visible = w !== undefined; if (this.water.visible) this.water.position.y = w; this.floor.visible = !S?.air; this.floor.position.y = w ? w - 1.6 : 0;
     const c = this.camera; c.fov = v.fov; c.position.set(v.at.x + sin(v.yaw) * cos(v.pitch) * v.dist, v.at.y + sin(v.pitch) * v.dist, v.at.z + cos(v.yaw) * cos(v.pitch) * v.dist); c.lookAt(v.at); c.updateProjectionMatrix();
     // whoever is near looks at the viewer

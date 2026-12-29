@@ -1,9 +1,11 @@
 // js/person-clips.js
 // Motion-captured clips for the people (assets/models/person-clips.bin, tools/build-person-clips.mjs: Microsoft
 // Rocketbox animations, MIT, retargeted to the 15 bones of js/pedestrians.js), played by PersonRig.setClips while a
-// person stands: idling, talking & listening in a conversation, writing a ticket.
+// person stands. The gait also samples the walk, jog and sprint by foot phase.
 
 let library = null;
+// Shared by the studio and the game. Stay procedural while loading or with an older clip file.
+export let gaitCycles = null;
 
 /**
  * The clips, once (a promise): { byName: Map, idle(female), street(female), talk(female), listen(female) } — the sets are the same
@@ -31,6 +33,8 @@ export function loadPersonClips() {
         });
       }
       const set = (...names) => names.map((n) => byName.get(n)).filter(Boolean);
+      const cycles = ['m', 'f'].map((sex) => set(`${sex}_walk_neutral`, `${sex}_run_neutral`, `${sex}_run_fast_01`));
+      if (cycles.every((group) => group.length === 3)) gaitCycles = cycles;
       const sets = {
         idle: [set('m_idle_neutral_03', 'm_idle_look_around_03', 'm_idle_scratch_head_02', 'm_idle_breathe_03'),
           set('f_idle_neutral_02', 'f_idle_look_around_01', 'f_idle_touch_hair_01', 'f_idle_breathe_02')],

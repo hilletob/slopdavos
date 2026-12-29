@@ -10,14 +10,23 @@ OUTFITS.schwinger ??= { ...OUTFITS.hemd, topColours: [0xe9e6dd], bottom: 'suitTr
 const VIEWS = { person: 'Figur', moods: 'Mimik', faces: 'Gesichter', clothes: 'Kleider', sports: 'Alle Sportarten', levels: 'Detailstufen', group: 'Gruppe', crowd: 'Menge', before: 'Alt gegen neu' };
 const TEXT = 'Grüezi mitenand! Heute fährt die Parsennbahn, und auf dem Weissfluhjoch scheint die Sonne. Nehmen Sie einen Helm, bitte.';
 const state = { view: Q.get('view') || 'person', move: Q.get('move') || 'idle', mood: Q.get('mood') || 'neutral', speak: Q.has('speak') };
+let playbackRate = 1;
 let spec = Q.has('seed') ? randomPerson(+Q.get('seed') / 97, { body: Q.get('body') }) : person({ body: Q.get('body') || 'woman', face: +(Q.get('face') || 1), hair: Q.get('hair') || 'ponytail', hairColour: HAIR_COLOURS[Q.get('haircolour')] ?? HAIR_COLOURS.kastanie, eyes: +(Q.get('eyes') || 2), skin: +(Q.get('skin') || 0.4), age: +(Q.get('age') || 0), build: +(Q.get('build') || 0), beard: +(Q.get('beard') || 0), outfit: Q.get('outfit') || 'pullover' });
 const stage = globalThis.__studio = new Stage($('view'));
 await stage.init();
+if (Q.has('t')) stage.time = 0;
 const labels = []; // [text, Vector3]
 const people = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 
+const isJump = () => state.move === 'jump' || state.move === 'leap';
 const SHOW = {
-  person() { const a = stage.add(spec, { move: state.move }); play(a); stage.shadowSpan(3); const f = Q.get('at') === 'face'; stage.look(f ? [0, spec.height * 0.915, 0.05] : [0, spec.height * (+Q.get('height') || 0.52), 0], +(Q.get('dist') || (f ? 1.15 : 4.4)), +(Q.get('yaw') || 0.35), +(Q.get('pitch') || 0.06)); },
+  person() {
+    const a = stage.add(spec, { move: state.move }); play(a); stage.shadowSpan(3);
+    const face = Q.get('at') === 'face';
+    const span = spec.height + (isJump() ? 1 : 0);
+    const height = Q.has('height') ? spec.height * +Q.get('height') : span * 0.52;
+    stage.look(face ? [0, spec.height * 0.915, 0.05] : [0, height, 0], +(Q.get('dist') || (face ? 1.15 : span * 2.55)), +(Q.get('yaw') || 0.35), +(Q.get('pitch') || 0.06));
+  },
   moods() { heads(Object.entries(MOODS).map(([k, m]) => [{ ...spec, outfit: { ...spec.outfit, hat: 'none' } }, m.label, (a) => { a.figure.face.feel(k); if (Q.has('t')) a.figure.face.nextBlink = 1e9; }]), 4); },
   faces() {
     heads(Object.entries(FACES).flatMap(([b, n]) => people(n, (i) => [b, i])).map(([body, face], i) => {
@@ -32,7 +41,7 @@ const SHOW = {
   },
   phases() { // (?view=phases&move=skiAir&from=0.9&to=2.6&n=10&t=0: one movement at several moments, side by side)
     const n = Math.min(30, +(Q.get('n') || 10)), a0 = +(Q.get('from') || 0), a1 = +(Q.get('to') || 3), S = SPORTS[state.move]; stage.cols = +(Q.get('cols') || Math.ceil(n / 2)); stage.top = 0; stage.view.yaw = +(Q.get('yaw') || 0.5); stage.view.pitch = +(Q.get('pitch') || 0.1); stage.shadowSpan(40);
-    stage.cells = people(n, (i) => { const time = a0 + ((a1 - a0) * i) / Math.max(1, n - 1), actor = stage.add(person({ ...spec, outfit: OUTFITS[Q.get('outfit') || S.outfit] || spec.outfit }), { x: (i - n / 2) * 2.4, seed: 0.3, move: state.move }); for (let k = 0; k < Math.round(time * 60); k++) actor.update(1 / 60); return { actor, at: +(Q.get('height') || 0.9), dist: +(Q.get('dist') || 4.2), label: Q.has('plain') ? '' : `${time.toFixed(2)} s` }; });
+    stage.cells = people(n, (i) => { const time = a0 + ((a1 - a0) * i) / Math.max(1, n - 1), actor = stage.add(person({ ...spec, outfit: OUTFITS[Q.get('outfit') || S.outfit] || spec.outfit }), { x: (i - n / 2) * 2.4, seed: 0.3, move: state.move }); for (let k = 0; k < Math.round(time * 60); k++) actor.update(1 / 60); return { actor, at: +(Q.get('height') || (isJump() ? 1.35 : 0.9)), dist: +(Q.get('dist') || (isJump() ? 6.6 : 4.2)), label: Q.has('plain') ? '' : `${time.toFixed(2)} s` }; });
   },
   helmets() { // (?view=helmets&hat=skiHelmet,skiHelmetUp&body=man&t=1: from the front, the side, behind)
     const l = (Q.get('hat') || 'skiHelmet,skiHelmetUp').split(','), yaws = [0.3, 1.3, 2.7], who = (Q.get('body') || 'man,woman').split(','); stage.cols = yaws.length * who.length; stage.top = 0; stage.view.yaw = 0; stage.view.pitch = +(Q.get('pitch') || 0.08); stage.shadowSpan(40);
@@ -65,15 +74,17 @@ function play(a) {
   if (state.speak || S.speech) a.figure.face.say(TEXT);
 }
 function show() {
-  labels.length = 0; stage.clear(); 
+  labels.length = 0; stage.clear();
   const S = SPORTS[state.move]; if (state.view === 'person' && S.outfit && !Q.has('keep')) spec = person({ ...spec, outfit: OUTFITS[S.outfit] }); if (S.hat && state.view === 'person') spec.outfit.hat = S.hat;
-  SHOW[state.view](); $('labels').replaceChildren(...(stage.cells || labels).map((l) => el('span', { textContent: l.label ?? l[0] }))); chips(); form(); for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.id === state.view);
+  chips(); stage.resize();
+  SHOW[state.view](); $('labels').replaceChildren(...(stage.cells || labels).map((l) => el('span', { textContent: l.label ?? l[0] }))); form(); for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.id === state.view);
 }
 function chips() {
   const box = $('chips'), out = [];
   if (['person', 'levels'].includes(state.view)) { let group = ''; for (const [k, S] of Object.entries(SPORTS)) { if (S.pair && state.view === 'levels') continue; if (S.group !== group) { group = S.group; out.push(el('span', { textContent: group })); } out.push(el('button', { type: 'button', textContent: S.label, onclick: () => { state.move = k; show(); }, ariaCurrent: k === state.move })); } }
   if (state.view === 'group') out.push(el('button', { type: 'button', textContent: 'Andere Leute', onclick: () => { Q.set('g', Math.random() * 90); show(); } }), ...['winter', 'summer'].map((s) => el('button', { type: 'button', textContent: s === 'winter' ? 'Winter' : 'Sommer', onclick: () => { Q.set('season', s); show(); } })));
   box.replaceChildren(...out);
+  box.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 // --- the controls ---------------------------------------------------------------------------------------------------------
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
@@ -83,13 +94,26 @@ function form() {
   const slide = (now, lo, hi, on, step = 0.01) => el('input', { type: 'range', min: lo, max: hi, step, value: now, oninput: (e) => on(+e.target.value) }), sw = (list, now, on) => el('div', { className: 'swatches' }, ...list.map(([v, c, title]) => el('button', { type: 'button', title: title || '', style: `background:${hex(c)}`, ariaPressed: String(v === now), onclick: () => { on(v); form(); } })));
   const cols = (key, n) => el('div', { className: 'colours' }, ...Array.from({ length: n }, (_, i) => el('input', { type: 'color', value: hex(spec.outfit[key][i]), oninput: (e) => { const l = [...spec.outfit[key]]; l[i] = parseInt(e.target.value.slice(1), 16); wear({ [key]: l }); } })));
   const child = BODIES[spec.body].child, part = (title, ...rows) => el('fieldset', {}, el('legend', { textContent: title }), ...rows.filter(Boolean)), o = spec.outfit, names = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [i, `Gesicht ${i + 1}`]));
+  const pause = el('button', { type: 'button', className: 'btn' });
+  const playback = (running) => {
+    stage.time = running ? playbackRate : 0;
+    pause.textContent = running ? 'Pause' : 'Abspielen';
+  };
+  pause.onclick = () => playback(!stage.time);
+  playback(stage.time > 0);
+  const step = el('button', { type: 'button', className: 'btn', textContent: 'Einzelbild +', title: 'Um 1/60 Sekunde weiter', onclick: () => {
+    playback(false);
+    stage.advance(1 / 60);
+  } });
   $('form').replaceChildren(
+    part('Wiedergabe', el('div', { className: 'row' }, pause, step),
+      row('Tempo', slide(playbackRate, 0.05, 1.5, (v) => { playbackRate = v; if (stage.time) stage.time = v; }, 0.05))),
     el('button', { type: 'button', className: 'btn main', textContent: 'Zufällige Person', onclick: () => { spec = randomPerson(Math.random() * 90); refresh(); form(); } }),
     part('Person', row('Wer', pick(BODIES, spec.body, (body) => { set({ body, height: BODIES[body].height, face: 0 }); form(); })), row('Grösse', slide(spec.height, child ? 1 : 1.5, child ? 1.5 : 2.02, (height) => set({ height }))), !child && row('Alter', slide(spec.age, 0, 1, (age) => set({ age }))), !child && row('Statur', slide(spec.build, -1, 1, (build) => set({ build }))), row('Haut', slide(spec.skin, 0, SKIN_TONES.length - 1, (skin) => set({ skin })))),
     part('Gesicht', row('Gesicht', pick(names(FACES[spec.body]), spec.face, (v) => set({ face: +v }))), row('Augen', pick({ 0: 'Braun', 1: 'Blau', 2: 'Grün', 3: 'Grau' }, spec.eyes, (v) => set({ eyes: +v }))), row('Brauen', slide(spec.brows, 0, 3, (brows) => set({ brows }), 1)), row('Haare', pick(HAIR, spec.hair, (hair) => set({ hair }))), row('Haarfarbe', sw(Object.entries(HAIR_COLOURS).map(([n, c]) => [c, c, n]), spec.hairColour, (hairColour) => set({ hairColour }))), !child && !BODIES[spec.body].female && row('Bart', slide(spec.beard, 0, 1, (beard) => set({ beard }))),
       row('Stimmung', pick(MOODS, state.mood, (v) => { state.mood = v; stage.actors[0]?.figure.face?.feel(v); })), el('button', { type: 'button', className: 'btn', textContent: 'Sprechen lassen', onclick: () => stage.actors[0]?.figure.face?.say(TEXT) })),
     part('Kleider', row('Garderobe', pick({ '': 'Auswählen …', ...Object.fromEntries(Object.keys(OUTFITS).map((k) => [k, k[0].toUpperCase() + k.slice(1)])) }, '', (v) => { if (v) { set({ outfit: v }); form(); } })), row('Oberteil', pick(TOPS, o.top, (top) => { wear({ top, bottom: o.bottom || 'jeans' }); form(); })), row('Farben', cols('topColours', 3)), !TOPS[o.top].suit && row('Unterteil', pick(BOTTOMS, o.bottom, (bottom) => wear({ bottom }))), !TOPS[o.top].suit && row('Farben', cols('bottomColours', 3)), row('Schuhe', pick(SHOES, o.shoes, (shoes) => wear({ shoes }))), row('Farben', cols('shoeColours', 2)), row('Kopf', pick(HATS, o.hat, (hat) => wear({ hat }))), row('Farben', cols('hatColours', 2)), row('Handschuhe', pick({ 0: 'Ohne', 1: 'Mit' }, o.gloves === null ? 0 : 1, (v) => wear({ gloves: +v ? 0x1d1f24 : null })))),
-    part('Ansicht', row('Tempo', slide(stage.time, 0, 1.5, (v) => { stage.time = v; }))));
+  );
 }
 let later = 0;
 function refresh() { clearTimeout(later); later = setTimeout(() => { if (state.view === 'person') { stage.actors[0]?.dress(spec); } else if (['levels', 'moods'].includes(state.view)) show(); }, 30); }
@@ -104,5 +128,5 @@ stage.after = () => {
 };
 const frame = stage.frame.bind(stage); stage.frame = (dt) => { frame(dt); stage.after(); };
 // for pictures: run to a moment and stand still there
-if (Q.has('t')) { stage.time = 0; const T = +Q.get('t'); for (let i = 0; i < Math.round(T * 60); i++) for (const a of stage.actors) a.update(1 / 60); if (stage.pair || stage.many) for (let i = 0; i < T * 60; i++) stage.frame(1 / 60); }
+if (Q.has('t')) for (let i = 0; i < Math.round(+Q.get('t') * 60); i++) stage.advance(1 / 60);
 const from = stage.frames || 0; const wait = setInterval(() => { if (stage.frames > from + 12) { clearInterval(wait); document.title = 'ok'; if (!Q.has('t') && !Q.has('bare')) document.title = 'Figuren-Studio · GTA Davos'; stage.ready = true; } }, 100);

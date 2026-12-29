@@ -1,5 +1,5 @@
 // Builds assets/models/person-clips.bin: motion-captured clips for the game's people (standing idles, talking,
-// listening, writing a ticket), played by PersonRig.setClips (js/pedestrians.js) on the lofted crowds and the converted
+// listening, writing a ticket, walking and running), played by PersonRig.setClips (js/pedestrians.js) on the lofted crowds and the converted
 // Rocketbox figures alike; loaded by js/person-clips.js.
 //
 // Source: the Microsoft Rocketbox Avatar Library's animations, https://github.com/microsoft/Microsoft-Rocketbox
@@ -31,6 +31,9 @@ const FPS = 20;
 const CALM = 10; // (who only stands: the frames in between are the game's own, half the bytes)
 const MAX_SECONDS = 30; // (longer clips cut: the next one follows anyway)
 const REFERENCE = { m: 'Police_Male_01', f: 'Business_Female_01' };
+// One cycle each from all_animations_max_motextr_xy (same cache and licence as above).
+// Frame of left contact at 30 Hz. PersonRig places the left foot at phase 0 and the right at 0.5.
+const CONTACT = { m_walk_neutral: 5, f_walk_neutral: 7, m_run_neutral: 7, f_run_neutral: 6, m_run_fast_01: 14, f_run_fast_01: 5 };
 const CLIPS = [
   'm_idle_neutral_03', 'm_idle_look_around_03', 'm_idle_scratch_head_02', 'm_idle_breathe_03',
   'f_idle_neutral_02', 'f_idle_look_around_01', 'f_idle_touch_hair_01', 'f_idle_breathe_02',
@@ -38,7 +41,8 @@ const CLIPS = [
   'm_documents_note',
   // (from here on at CALM frames a second)
   'm_idle_waiting_01', 'm_idle_waiting_02', 'm_idle_nervous_03', 'm_idle_shake_leg_01', 'm_gestic_talk_relaxed_01', 'm_gestic_talk_excited_01', 'm_gestic_listen_relaxed_01', 'm_gestic_laugh_low',
-  'f_idle_waiting_01', 'f_idle_neutral_06', 'f_idle_neutral_09', 'f_idle_move_leg_01', 'f_gestic_talk_relaxed_01', 'f_gestic_talk_excited_01', 'f_gestic_listen_relaxed_01', 'f_gestic_laugh_low'
+  'f_idle_waiting_01', 'f_idle_neutral_06', 'f_idle_neutral_09', 'f_idle_move_leg_01', 'f_gestic_talk_relaxed_01', 'f_gestic_talk_excited_01', 'f_gestic_listen_relaxed_01', 'f_gestic_laugh_low',
+  ...Object.keys(CONTACT)
 ];
 
 // The game's skeleton as a chain (js/pedestrians.js PersonRig.applyClip chains the same way)
@@ -58,7 +62,8 @@ const rigFor = (sex) => (rigs[sex] ??= avatarRig(loadFbx(path.join(CACHE, REFERE
 const out = [];
 let offset = 0;
 for (const name of process.env.ONLY ? process.env.ONLY.split(',') : CLIPS) {
-  const FPS = CLIPS.indexOf(name) >= 0 && CLIPS.indexOf(name) < 13 ? 20 : CALM;
+  const cycle = Object.hasOwn(CONTACT, name);
+  const FPS = cycle ? 30 : CLIPS.indexOf(name) >= 0 && CLIPS.indexOf(name) < 13 ? 20 : CALM;
   const file = path.join(CACHE, 'animations', `${name}.fbx`);
   const rig = rigFor(name[0]);
   const bindQ = DRIVER.map((d) => rig.bindQuaternion(d));
@@ -73,7 +78,7 @@ for (const name of process.env.ONLY ? process.env.ONLY.split(',') : CLIPS) {
   const srcHip = thighs.map((o) => rig.joint(o.name.slice(6)));
   const srcHipCentre = srcHip[0].clone().add(srcHip[1]).multiplyScalar(0.5);
 
-  const frames = Math.max(2, Math.floor(Math.min(clip.duration, /_gestic_/.test(name) && FPS === CALM ? 20 : MAX_SECONDS) * FPS));
+  const frames = cycle ? Math.round(clip.duration * FPS) : Math.max(2, Math.floor(Math.min(clip.duration, /_gestic_/.test(name) && FPS === CALM ? 20 : MAX_SECONDS) * FPS));
   const data = new Float32Array(frames * (BONE_COUNT * 4 + 3));
   const prev = [];
   const q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
@@ -104,6 +109,23 @@ for (const name of process.env.ONLY ? process.env.ONLY.split(',') : CLIPS) {
       joints[b].copy(BIND[b]).sub(BIND[a]).applyQuaternion(qs[a]).add(joints[a]);
     }
     lowest = Math.min(lowest, joints[9].y, joints[13].y);
+  }
+  if (cycle) {
+    // Use the opposite half-stride to reduce bias from the reference pose, retaining asymmetry.
+    // Reflect rotations across the sagittal plane, swapping the left and right limbs.
+    const mirror = [0, 1, 2, 5, 6, 3, 4, 11, 12, 13, 14, 7, 8, 9, 10];
+    const raw = data.slice(), stride = BONE_COUNT * 4 + 3;
+    const at = (f, b) => new THREE.Quaternion().fromArray(raw, (f % frames) * stride + b * 4);
+    for (let f = 0; f < frames; f++) {
+      const i = f + CONTACT[name], j = i + Math.floor(frames / 2);
+      for (let b = 0; b < BONE_COUNT; b++) {
+        const other = at(j, mirror[b]).slerp(at(j + 1, mirror[b]), (frames % 2) * 0.5);
+        other.y *= -1; other.z *= -1;
+        at(i, b).slerp(other, 0.33).toArray(data, f * stride + b * 4);
+      }
+      // The game owns travel and ground height. Keep only the vertical rhythm of the recording.
+      data.set([0, raw[(i % frames) * stride + 61], 0], f * stride + 60);
+    }
   }
   const lift = ANKLE_H - lowest;
   const i16 = new Int16Array(data.length);

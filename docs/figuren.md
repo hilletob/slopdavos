@@ -21,7 +21,7 @@ Skifahrer. Sie unterscheiden sich nur durch ihre Beschreibung. Lizenz: CC0, MIT 
 | `supple.js` | Was der Oberkörper von selbst macht, über jede Pose: Nachschwingen, Nachgeben beim Auftritt, Atem; die Hände bleiben, wo sie sind |
 | `../pedestrians.js` Gang | `push`/`into`: Vorlage beim Anlaufen, Rücklage beim Bremsen; der Schwungfuss geht zu einem neuen Ziel hinüber statt zu springen (`foot.aimed`), das Knie nimmt Gewicht fliessend auf (`foot.bears`) |
 | `../pedestrians.js` Hände | `setHabits(habitsOf(seed, Kälte))`: Taschen, verschränkt, auf dem Rücken, vor dem Körper (`HOLDS`). Nur für Leute, die nichts tragen; `null`: Arme hängen |
-| `../person-clips.js` | `street`: Standaufnahmen für Leute in der Stadt, `idle`: ruhigere für Missionen. Neue Aufnahmen: `tools/build-person-clips.mjs` |
+| `../person-clips.js` | `street`: Standaufnahmen für Leute in der Stadt, `idle`: ruhigere für Missionen. `gaitCycles` enthält je drei Aufnahmen für Gehen, Joggen und Sprinten aus Microsoft Rocketbox (MIT). `tools/build-person-clips.mjs` richtet sie am linken Fussaufsatz aus |
 | `gaze.js` | Wohin der Kopf schaut, wer unterwegs ist: in Fahrtrichtung, in die Kurve voraus, in einer Drehung über die vordere Schulter und dann fest auf die Landung. `rig.toTurn` (wie weit es bis zum Schnee noch dreht) entscheidet bei 180, 360 … über die Seite, rückwärts geht der Blick über die Schulter. Läuft in `supple.js` über jede Pose; `rig.gaze = false`: die Pose weiss es selbst (Eishockey) |
 | `jump.js`, `nordic.js`, `freeride.js`, `hockey.js` | Springen, Langlauf, Hocke und Luft auf Ski und Board, Eishockey: dieselben Bewegungen im Studio und im Spiel |
 | `hockey-stick.js` | Stock der Spieler und der Goalies; `layStick()` legt die Schaufel flach aufs Eis |
@@ -66,6 +66,8 @@ Das Netz entsteht mit `npm run build:character` aus den Quellen in `tools/data/c
 - **Hände, die etwas halten:** `holding(poser)` für Fäuste, `onPoles()` für Stöcke, `onBar()` für eine Stange in beiden Händen; für Missionsleute `figur.rig.extra`. Die Posen `carry` und `stoop` schliessen die Hände von selbst, sobald `strike()` ein `hold` bekommt; nach `reach()` setzt man `figur.grips = true`.
 - **Zeit:** eine Uhr, die `NaN` wird, macht die ganze Figur unsichtbar.
 
+Der Gang folgt der Schrittphase. `PersonRig` mischt die Aufnahmen je nach Tempo und übernimmt die Bewegung von Becken, Schultern und Armen. Der freie Fuss folgt während des Schwungs teilweise der Aufnahme. Am Boden, auf Stufen und mit Schneeschuhen bestimmt die Geländeabfrage die Fussposition. Ohne Aufnahmen funktioniert der berechnete Gang weiter.
+
 ## Lange Haare
 
 `overClothes()` in `js/character/body.js` legt Haar, das unter das Kinn reicht, beim Bauen der Figur auf die Oberfläche der Kleider. Offenes langes Haar steckt beim Kapuzenpulli in der Kapuze. Ansehen: Studio mit `?view=collars&hair=long&yaw=2.3&t=1`.
@@ -94,7 +96,9 @@ Läuft ohne Zutun der Mission:
 ## Prüfen
 
 - Studio ohne Stadt: `tools/character-studio/` über den Dev-Server, Ansichten `?view=person|faces|moods|clothes|sports|levels|film`.
-- Tests: `node --test tests/character*.test.mjs tests/drivers.test.mjs`.
+- Unter **Wiedergabe** hält **Pause** die Pose fest. Die Kamera lässt sich weiter drehen. **Einzelbild +** geht jeweils 1/60 Sekunde vor, **Abspielen** übernimmt das eingestellte Tempo.
+- Mit `?move=halts&yaw=1.5` sieht man Anlaufen, Sprint und Bremsen von der Seite. Bei `?move=leap&yaw=1.5` springt die Figur nach einer Sekunde Anlauf. Die Folge vom Absprung bis zum nächsten Schritt zeigt `?view=phases&move=leap&from=0.9&to=1.95&n=10&yaw=1.55&t=0&bare`.
+- Tests: `node --test tests/character*.test.mjs tests/gait-smooth.test.mjs tests/person-slope.test.mjs tests/drivers.test.mjs`.
 - `?qset=newFigures:false` zeigt die alten Figuren, `?qset=playerModel:<id>` eine bestimmte.
 
 Regel: Eine Figur trägt immer Oberteil, Beinkleid und Schuhe; das Netz enthält unter den Kleidern keinen Körper.
