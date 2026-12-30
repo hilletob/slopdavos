@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   FLUEELASTRASSE, STYLE, floorAt, floorsTop, footprints, onWall, outwardRing, roofEdges, roofY, sideWall, stretch, wallFrame, wallTop, walls
 } from './flueelastrasse-data.js';
@@ -75,10 +76,12 @@ function materials() {
   const open = step(abs(bay.mul(G.bay)).add(wHalf).add(shutters.mul(0.5)).add(0.4), half).mul(step(0, V));
   // a soft rectangle in the bay (its measures nodes: no plain-number maths on them)
   const rect = (hw, y0, y1, e = 0.012) => smoothstep(hw.add(e), hw.sub(e), abs(bu)).mul(smoothstep(y0.sub(e), y0.add(e), fv)).mul(smoothstep(y1.add(e), y1.sub(e), fv));
-  const win = rect(wHalf, lo, hi).mul(open);
-  const pane = rect(wHalf.sub(0.07), lo.add(0.07), hi.sub(0.07)).mul(open);
-  const sill = rect(wHalf.add(0.07), lo.sub(0.08), lo).mul(open).mul(near);
-  const cross = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(lo.add(hi.sub(lo).mul(0.62)))))).mul(bars).mul(near);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: wHalf, lo: lo, hi: hi, sill: { half: wHalf.add(0.07), lo: lo.sub(0.08), hi: lo } });
+  const win = sunk.win;
+  const pane = sunk.rect(wHalf.sub(0.07), lo.add(0.07), hi.sub(0.07)).mul(open);
+  const sill = sunk.flat(rect(wHalf.add(0.07), lo.sub(0.08), lo).mul(open).mul(near));
+  const cross = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(lo.add(hi.sub(lo).mul(0.62)))))).mul(bars).mul(near);
   const shutter = rect(wHalf.add(0.5), lo, hi).sub(rect(wHalf.add(0.05), lo.sub(0.1), hi.add(0.1))).max(0).mul(shutters).mul(open);
   const slats = smoothstep(0.35, 0.5, abs(fract(fv.div(0.09)).sub(0.5))).mul(fine).mul(0.35);
   // the render: the house's colour (its vertices), weathered; grooves of the boards on the clad house
@@ -88,7 +91,7 @@ function materials() {
   // roller blinds drawn in some windows
   const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
   const drawn = step(0.55, id).mul(mix(float(0.3), float(1), step(0.85, id)));
-  const blind = step(hi.sub(0.07).sub(drawn.mul(hi.sub(lo).sub(0.14))), fv).mul(pane).mul(near);
+  const blind = step(hi.sub(0.07).sub(drawn.mul(hi.sub(lo).sub(0.14))), sunk.v).mul(pane).mul(near);
   const glassC = mix(vec3(0.02, 0.026, 0.032), vec3(0.08, 0.1, 0.115), worldNoise(0.07));
   let c = mix(wall, colour.mul(0.82), sill);
   c = mix(c, vec3(...SHUTTER).mul(float(1).sub(slats)), shutter);
@@ -96,13 +99,14 @@ function materials() {
   c = mix(c, glassC, pane.mul(float(1).sub(cross)));
   c = mix(c, vec3(0.42, 0.42, 0.4), blind);
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
-  m.colorNode = c;
+  sunk.finish(m, c, colour.mul(0.82));
   const shiny = pane.mul(float(1).sub(blind)).mul(float(1).sub(cross));
   m.roughnessNode = mix(float(0.9), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   // (flats: lit in the evening here and there, fewer towards midnight)
   m.emissiveNode = litWindow(bay, storey.add(half.mul(3.7)), 23, { share: 0.42, late: 0.1, tone: twoTones([1.0, 0.72, 0.42], [0.85, 0.9, 1.0], 0.85) })
     .mul(shiny.add(blind.mul(0.35))).mul(glow.mul(1.05));
+  sunk.mirror(m, shiny, id);
   M.walls = m;
   return M;
 }

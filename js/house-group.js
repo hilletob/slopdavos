@@ -8,6 +8,7 @@ import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { LIFT_COVERS } from './lift-sites.js';
 import { isBare } from './oberhoefji-photo.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 
 // The engine of the quarters rebuilt by hand house by house from swissBUILDINGS3D (js/bedraweg.js and the thirty-five
 // like it: each a thin module of its name, its data module js/<quarter>-data.js and a few options). Each house's surveyed
@@ -126,15 +127,17 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     const shC = mix(mix(mix(vec3(0.06, 0.16, 0.08), vec3(0.58, 0.58, 0.55), step(1.5, kind)), vec3(0.17, 0.085, 0.045), step(2.5, kind)),
       vec3(0.3, 0.045, 0.035), step(3.5, kind)).mul(float(1).sub(slats));
     // a window: a frame (white, anthracite on the houses of today), a post and a rail (four panes), a sill, a curtain in some
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.07, lo: WIN.lo - 0.09, hi: WIN.lo }, shutters });
+    const win = sunk.win;
     const rail = WIN.lo + (WIN.hi - WIN.lo) * 0.62;
-    const bars = smoothstep(0.035, 0.02, abs(bu)).max(smoothstep(0.03, 0.018, abs(fv.sub(rail))));
-    const pane = rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(bars.mul(fine))).mul(open);
-    const sill = rect(WIN.half + 0.07, WIN.lo - 0.09, WIN.lo).mul(open).mul(near);
+    const bars = smoothstep(0.035, 0.02, abs(sunk.u)).max(smoothstep(0.03, 0.018, abs(sunk.v.sub(rail))));
+    const pane = sunk.rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(bars.mul(fine))).mul(open);
+    const sill = sunk.flat(rect(WIN.half + 0.07, WIN.lo - 0.09, WIN.lo).mul(open).mul(near));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(hi.mul(13.1)));
     const drawn = step(0.6, id).mul(mix(float(0.3), float(0.7), step(0.85, id)));
     const span = WIN.hi - WIN.lo - 0.14;
-    const curtain = step(float(WIN.hi - 0.07).sub(drawn.mul(span)), fv).mul(pane).mul(near);
+    const curtain = step(float(WIN.hi - 0.07).sub(drawn.mul(span)), sunk.v).mul(pane).mul(near);
     const glassC = mix(vec3(0.02, 0.024, 0.028), vec3(0.06, 0.075, 0.09), worldNoise(0.07));
     const frameC = mix(vec3(...FRAME_C), vec3(0.07, 0.075, 0.08), step(4.5, kind));
     let c = mix(wall, shC, sh);
@@ -142,13 +145,14 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     c = mix(c, frameC, win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.55, 0.52, 0.46), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(0.3, 0.29, 0.27));
     const shiny = pane.mul(float(1).sub(curtain));
     m.roughnessNode = mix(float(0.88), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     // (flats and holiday flats: a window lit here and there in the evening, fewer towards midnight)
     m.emissiveNode = litWindow(bay.add(hi.mul(31)), storey, 73, { share: 0.28, late: 0.08, tone: twoTones([1.0, 0.82, 0.6], [0.9, 0.92, 1.0], 0.75) })
       .mul(pane).mul(mix(float(1), float(0.55), curtain)).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.walls = m;
     return M;
   }

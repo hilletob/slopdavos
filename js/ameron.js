@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { AMERON, bays, colliderWalls, isClosed, isGlazed, onWall, outwardRing, part, wallFrame } from './ameron-data.js';
 
 export { AMERON };
@@ -54,10 +55,12 @@ function materials() {
   // glass rail across its foot; a larch panel of vertical boards to its right; the slab's band at every floor's foot
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
-    const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: AMERON.open });
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-    const post = smoothstep(0.04, 0.025, abs(bu));
-    const pane = rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(post.mul(near))).mul(open);
+    const { half, bay, bu, storey, fv, open } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: AMERON.open });
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi });
+    const win = sunk.win;
+    const post = smoothstep(0.04, 0.025, abs(sunk.u));
+    const pane = sunk.rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(post.mul(near))).mul(open);
     const rail = smoothstep(0.035, 0.015, abs(fv.sub(WIN.lo + WIN.rail))).mul(win).mul(near);
     const balustrade = step(fv, WIN.lo + WIN.rail).mul(pane);
     const panel = rectMask(bu.sub(PANEL.at), fv, PANEL.half, WIN.lo, WIN.hi).mul(open);
@@ -67,7 +70,7 @@ function materials() {
     const wall = mix(vec3(...PLASTER).mul(0.94), vec3(...PLASTER).mul(1.05), worldNoise(0.3));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.6, id).mul(mix(float(0.3), float(0.9), step(0.85, id)));
-    const curtain = step(float(WIN.hi - 0.07).sub(drawn.mul(WIN.hi - WIN.lo - 0.14)), fv).mul(pane).mul(near);
+    const curtain = step(float(WIN.hi - 0.07).sub(drawn.mul(WIN.hi - WIN.lo - 0.14)), sunk.v).mul(pane).mul(near);
     const glassC = mix(vec3(0.02, 0.026, 0.032), vec3(0.075, 0.09, 0.1), worldNoise(0.07));
     let c = mix(wall, vec3(0.34, 0.33, 0.31), slab);
     c = mix(c, larch, panel);
@@ -76,12 +79,13 @@ function materials() {
     c = mix(c, vec3(0.5, 0.47, 0.42), curtain);
     c = mix(c, c.mul(1.25).add(vec3(0.02, 0.03, 0.03)), balustrade.mul(near).mul(0.6));
     c = mix(c, vec3(0.3, 0.3, 0.3), rail);
-    m.colorNode = c;
+    sunk.finish(m, c);
     const shiny = pane.mul(float(1).sub(curtain));
     m.roughnessNode = mix(mix(float(0.92), float(0.75), panel), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.55);
     // (a hotel: most rooms lit in the evening, fewer towards midnight)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 29, { share: 0.55, late: 0.15, tone: twoTones([1.0, 0.76, 0.48], [0.96, 0.9, 0.78], 0.7) }).mul(pane).mul(mix(float(1), float(0.45), curtain)).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The shop's and the restaurant's glazing: bronze mullions every 1.5 m, a transom 2.6 m up, a few panes lit at night

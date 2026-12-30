@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   EDELWEISS, bulgeEdge, eaveRing, flights, groundOutlines, mainRing, onWall, outwardRing, pointInRing, postStations, southFrame, upperRing, wallFrame
 } from './edelweiss-data.js';
@@ -88,25 +89,28 @@ function materials() {
     // rectangle is made with the nodes' own add and sub; with rectMask the walls came out black)
     const e = 0.012;
     const rect = (hw, l, h) => smoothstep(hw.add(e), hw.sub(e), abs(bu)).mul(smoothstep(l.sub(e), l.add(e), fv)).mul(smoothstep(h.add(e), h.sub(e), fv));
-    const win = rect(wh, lo, hi).mul(open);
-    const post = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(hi.sub(0.5)))).mul(door.oneMinus()));
-    const pane = rect(wh.sub(0.08), lo.add(0.08), hi.sub(0.08)).mul(float(1).sub(post.mul(near))).mul(open);
-    const sill = rect(wh.add(0.07), lo.sub(0.08), lo).mul(open).mul(near).mul(door.oneMinus());
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: wh, lo: lo, hi: hi, sill: { half: wh.add(0.07), lo: lo.sub(0.08), hi: lo } });
+    const win = sunk.win;
+    const post = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(hi.sub(0.5)))).mul(door.oneMinus()));
+    const pane = sunk.rect(wh.sub(0.08), lo.add(0.08), hi.sub(0.08)).mul(float(1).sub(post.mul(near))).mul(open);
+    const sill = sunk.flat(rect(wh.add(0.07), lo.sub(0.08), lo).mul(open).mul(near).mul(door.oneMinus()));
     const wall = tint.mul(mix(float(0.93), float(1.05), worldNoise(0.35)));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.55, id).mul(mix(float(0.3), float(0.9), step(0.85, id)));
-    const blind = step(hi.sub(0.08).sub(drawn.mul(hi.sub(lo).sub(0.16))), fv).mul(pane).mul(near);
+    const blind = step(hi.sub(0.08).sub(drawn.mul(hi.sub(lo).sub(0.16))), sunk.v).mul(pane).mul(near);
     const glassC = mix(vec3(0.02, 0.028, 0.034), vec3(0.08, 0.1, 0.115), worldNoise(0.07));
     let c = mix(wall, vec3(...C.white), sill);
     c = mix(c, vec3(...C.frame), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.5, 0.47, 0.4), blind);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(...C.white), float(1).mul(door.oneMinus()));
     const shiny = pane.mul(float(1).sub(blind));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     // (a hotel: rooms lit here and there in the evening, fewer towards midnight)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 23, { share: 0.35, late: 0.1, tone: warm }).mul(pane).mul(mix(float(1), float(0.45), blind)).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The timber: vertical larch boards, weathered, the windows in dark frames
@@ -117,17 +121,20 @@ function materials() {
     const bay = floor(U.div(TWIN.bay).add(0.5)), bu = U.sub(bay.mul(TWIN.bay));
     const storey = floor(v.div(TSTOREY)), fv = v.sub(storey.mul(TSTOREY));
     const open = step(abs(bay.mul(TWIN.bay)).add(TWIN.half + 0.3), half).mul(float(1).sub(closed));
-    const win = rectMask(bu, fv, TWIN.half, TWIN.lo, TWIN.hi).mul(open);
-    const pane = rectMask(bu, fv, TWIN.half - 0.07, TWIN.lo + 0.07, TWIN.hi - 0.07).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: TWIN.half, lo: TWIN.lo, hi: TWIN.hi });
+    const win = sunk.win;
+    const pane = sunk.rect(TWIN.half - 0.07, TWIN.lo + 0.07, TWIN.hi - 0.07).mul(open);
     const board = floor(U.div(0.14));
     const joint = smoothstep(0.42, 0.48, abs(fract(U.div(0.14)).sub(0.5))).mul(fine);
     const grain = hash(board.mul(17.3)).mul(0.25).add(0.85).mul(mix(float(0.9), float(1.08), worldNoise(0.6)));
     let c = vec3(0.3, 0.16, 0.07).mul(grain).mul(float(1).sub(joint.mul(0.45)));
     c = mix(c, vec3(...C.timberEave), win);
     c = mix(c, mix(vec3(0.02, 0.028, 0.034), vec3(0.08, 0.1, 0.115), worldNoise(0.07)), pane);
-    m.colorNode = c;
+    sunk.finish(m, c);
     m.roughnessNode = mix(float(0.85), float(0.12), pane);
     m.emissiveNode = litWindow(bay, storey.add(half.mul(2.1)), 41, { share: 0.4, late: 0.12, tone: warm }).mul(pane).mul(glow);
+    sunk.mirror(m, pane, bay);
     M.timber = m;
   }
   // The plinth's rubble: grey stones of two sizes, a little mottled, darker joints near by

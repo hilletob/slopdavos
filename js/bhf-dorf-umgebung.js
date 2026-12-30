@@ -8,6 +8,7 @@ import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   DORF_UMGEBUNG, TINT, balconyDepth, building, coveredHeight, floorFeet, onList, onWall, outwardRing, pointInRing, ringArea2, wallFrame
 } from './bhf-dorf-umgebung-data.js';
@@ -75,26 +76,29 @@ function materials() {
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-    const post = smoothstep(0.04, 0.025, abs(bu)).mul(near);
-    const pane = rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(post)).mul(open);
-    const sill = rect(WIN.half + 0.07, WIN.lo - 0.08, WIN.lo).mul(open).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.07, lo: WIN.lo - 0.08, hi: WIN.lo } });
+    const win = sunk.win;
+    const post = smoothstep(0.04, 0.025, abs(sunk.u)).mul(near);
+    const pane = sunk.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(post)).mul(open);
+    const sill = sunk.flat(rect(WIN.half + 0.07, WIN.lo - 0.08, WIN.lo).mul(open).mul(near));
     const stain = rect(WIN.half, WIN.lo - 0.7, WIN.lo - 0.08, 0.2).mul(open).mul(0.05);
     const wall = tint.mul(mix(float(0.93), float(1.05), worldNoise(0.3))).mul(float(1).sub(stain)).mul(float(1).sub(smoothstep(0.03, 0.012, fv).mul(fine).mul(0.05)));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.62, id).mul(mix(float(0.35), float(1), step(0.9, id)));
-    const blind = step(float(WIN.hi - 0.08).sub(drawn.mul(WIN.hi - WIN.lo - 0.16)), fv).mul(pane).mul(near);
+    const blind = step(float(WIN.hi - 0.08).sub(drawn.mul(WIN.hi - WIN.lo - 0.16)), sunk.v).mul(pane).mul(near);
     const glassC = mix(vec3(0.02, 0.026, 0.032), vec3(0.07, 0.09, 0.105), worldNoise(0.07));
     let c = mix(wall, tint.mul(1.12).min(vec3(0.75)), sill);
     c = mix(c, vec3(0.62, 0.62, 0.6), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.42, 0.42, 0.4), blind);
-    m.colorNode = c;
+    sunk.finish(m, c, tint.mul(1.12).min(vec3(0.75)));
     const shiny = pane.mul(float(1).sub(blind));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.1)), 23, { share: 0.38, late: 0.1, tone: twoTones([1.0, 0.74, 0.45], [0.86, 0.9, 1.0], 0.85) })
       .mul(pane).mul(mix(float(1), float(0.4), blind)).mul(glow.mul(1.05));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The grey blocks: grey render, tall windows each a little off the bay's middle (another way on every floor), a red
@@ -104,9 +108,11 @@ function materials() {
     const { half, bay, bu, storey, fv, open } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: GWIN.half + 0.3 });
     const id = hash(bay.mul(53.1).add(storey.mul(17.9)).add(half.mul(7.7)));
     const x = bu.sub(id.sub(0.5).mul(0.6)); // (the offset: ±0.3 m)
-    const win = rectMask(x, fv, GWIN.half, GWIN.lo, GWIN.hi).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu: x, fv: fv, open, half: GWIN.half, lo: GWIN.lo, hi: GWIN.hi });
+    const win = sunk.win;
     const reveal = rectMask(x.add(GWIN.half - 0.07), fv, 0.07, GWIN.lo, GWIN.hi).mul(open);
-    const pane = rectMask(x.add(0.04), fv, GWIN.half - 0.1, GWIN.lo + 0.05, GWIN.hi - 0.06).mul(open);
+    const pane = rectMask(sunk.u.add(0.04), sunk.v, GWIN.half - 0.1, GWIN.lo + 0.05, GWIN.hi - 0.06).mul(open);
     const rail = smoothstep(0.035, 0.02, abs(fv.sub(GWIN.lo + 0.95))).mul(pane).mul(near);
     const shutter = step(0.66, hash(id.mul(311.3))).mul(pane);
     const wall = tint.mul(mix(float(0.92), float(1.06), worldNoise(0.25))).mul(float(1).sub(smoothstep(0.03, 0.012, fv).mul(fine).mul(0.06)));
@@ -116,12 +122,13 @@ function materials() {
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.3, 0.305, 0.31), shutter);
     c = mix(c, vec3(0.12, 0.13, 0.14), rail);
-    m.colorNode = c;
+    sunk.finish(m, c);
     const shiny = pane.mul(float(1).sub(shutter));
     m.roughnessNode = mix(float(0.9), float(0.1), shiny);
     m.metalnessNode = shiny.mul(0.5);
     m.emissiveNode = litWindow(bay, storey.add(half.mul(2.3)), 41, { share: 0.5, late: 0.14, tone: twoTones([1.0, 0.76, 0.48], [0.88, 0.92, 1.0], 0.75) })
       .mul(shiny).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.grey = m;
   }
   // The flats' render: windows in dark frames, each a little off its bay's middle (another way on every floor), some
@@ -162,18 +169,21 @@ function materials() {
     const bay = floor(U.div(HALL_BAY).add(0.5)), bu = U.sub(bay.mul(HALL_BAY));
     const fv = fract(v.div(HALL_STOREY)).mul(HALL_STOREY);
     const open = step(abs(bay.mul(HALL_BAY)).add(HWIN.half + 0.4), half);
-    const win = rectMask(bu, fv, HWIN.half, HALL_UP, HALL_UP + HWIN.h).mul(open);
-    const pane = rectMask(bu, fv, HWIN.half - 0.08, HALL_UP + 0.08, HALL_UP + HWIN.h - 0.08).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: HWIN.half, lo: HALL_UP, hi: HALL_UP + HWIN.h });
+    const win = sunk.win;
+    const pane = sunk.rect(HWIN.half - 0.08, HALL_UP + 0.08, HALL_UP + HWIN.h - 0.08).mul(open);
     const lights = abs(fract(bu.div(HWIN.half / 2).add(0.5)).sub(0.5)).mul(HWIN.half / 2);
-    const bar = smoothstep(0.045, 0.03, lights).max(smoothstep(0.045, 0.03, abs(fv.sub(HALL_UP + 2.6)))).mul(pane).mul(near);
+    const bar = smoothstep(0.045, 0.03, lights).max(smoothstep(0.045, 0.03, abs(sunk.v.sub(HALL_UP + 2.6)))).mul(pane).mul(near);
     const wall = tint.mul(mix(float(0.93), float(1.04), worldNoise(0.2)));
     let c = mix(wall, vec3(0.03, 0.032, 0.035), win);
     c = mix(c, mix(vec3(0.03, 0.035, 0.04), vec3(0.09, 0.1, 0.11), worldNoise(0.1)), pane);
     c = mix(c, vec3(0.03, 0.032, 0.035), bar);
-    m.colorNode = c;
+    sunk.finish(m, c);
     m.roughnessNode = mix(float(0.93), float(0.15), pane);
     m.metalnessNode = pane.mul(0.4);
     m.emissiveNode = litWindow(bay, half, 61, { share: 0.12, late: 0.04, tone: twoTones([0.9, 0.95, 1.0], [1.0, 0.8, 0.55], 0.6) }).mul(pane).mul(glow.mul(0.8));
+    sunk.mirror(m, pane, bay);
     M.hall = m;
   }
   // The shops' glazing: dark frames every 1.5 m and a transom at 2.6 m, shut at night but for a faint glow and a few lit

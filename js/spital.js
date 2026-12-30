@@ -6,6 +6,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { SPITAL, SPITAL_ENTRANCE, hallFrame, onWall, outwardRing, wallFrame, wallStretches } from './spital-data.js';
 
 export { SPITAL, SPITAL_ENTRANCE };
@@ -52,9 +53,11 @@ function materials() {
   // drawn part of the way down some of them
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
-    const { half, v, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-    const pane = rect(WIN.half - 0.1, WIN.lo + 0.1, WIN.hi - 0.1).mul(float(1).sub(smoothstep(0.05, 0.03, abs(bu)).mul(near))).mul(open);
+    const { half, v, bay, bu, storey, fv, open } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi });
+    const win = sunk.win;
+    const pane = sunk.rect(WIN.half - 0.1, WIN.lo + 0.1, WIN.hi - 0.1).mul(float(1).sub(smoothstep(0.05, 0.03, abs(sunk.u)).mul(near))).mul(open);
     // the concrete: the boards' marks every 12 cm, a joint under every floor and between the bays, weathered streaks
     const boards = smoothstep(0.4, 0.5, abs(fract(v.div(0.12)).sub(0.5))).mul(fine);
     const joint = smoothstep(0.035, 0.015, fv).max(smoothstep(0.03, 0.012, abs(abs(bu).sub(BAY / 2))).mul(step(0.5, half))).mul(fine);
@@ -63,19 +66,20 @@ function materials() {
     // the window: larch frame, dark glass, the blind
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.55, id).mul(mix(float(0.35), float(1), step(0.85, id))); // none, a third, all the way
-    const blind = step(WIN.hi - 0.1 - (WIN.hi - WIN.lo - 0.2), fv).mul(step(float(WIN.hi - 0.1).sub(drawn.mul(WIN.hi - WIN.lo - 0.2)), fv)).mul(pane).mul(near);
+    const blind = step(WIN.hi - 0.1 - (WIN.hi - WIN.lo - 0.2), sunk.v).mul(step(float(WIN.hi - 0.1).sub(drawn.mul(WIN.hi - WIN.lo - 0.2)), sunk.v)).mul(pane).mul(near);
     const slats = smoothstep(0.3, 0.5, abs(fract(fv.div(0.08)).sub(0.5))).mul(fine);
     const glassC = mix(vec3(0.02, 0.026, 0.032), vec3(0.07, 0.085, 0.1), worldNoise(0.07));
     const frameC = mix(vec3(0.33, 0.17, 0.07), vec3(0.4, 0.22, 0.1), id);
     let c = mix(conc, frameC, win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.62, 0.62, 0.6).mul(float(1).sub(slats.mul(0.18))), blind);
-    m.colorNode = c;
+    sunk.finish(m, c);
     const shiny = pane.mul(float(1).sub(blind));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.55);
     // (a hospital: more of them lit late at night than a house has)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 5, { share: 0.42, late: 0.42 * 0.8, tone: twoTones([1.0, 0.72, 0.42], [0.8, 0.86, 1.0], 0.7) }).mul(pane).mul(mix(float(1), float(0.45), blind)).mul(glow.mul(1.15));
+    sunk.mirror(m, shiny, id);
     M.concrete = m;
   }
   // The hall's curtain wall: anthracite posts every 1.25 m, a rail every 1.1 m, the panes mirroring the sky; lit at night

@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { LOGGIA_BAY, MAIN_SD, YOUTHPALACE, floorY, frontFrame, groundOutline, loggiaBays, onWall, parts, sd, wallFrame } from './youthpalace-data.js';
 
 export { YOUTHPALACE };
@@ -60,21 +61,24 @@ function materials() {
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-    const bars = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(WIN.hi - 0.5))));
-    const pane = rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(bars.mul(near))).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi });
+    const win = sunk.win;
+    const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(WIN.hi - 0.5))));
+    const pane = sunk.rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(bars.mul(near))).mul(open);
     const sill = rect(WIN.half + 0.07, WIN.lo - 0.08, WIN.lo).mul(open).mul(near);
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
-    const curtain = step(0.7, id).mul(smoothstep(0.17, 0.13, abs(abs(bu).sub(WIN.half - 0.2)))).mul(pane).mul(near);
+    const curtain = step(0.7, id).mul(smoothstep(0.17, 0.13, abs(abs(sunk.u).sub(WIN.half - 0.2)))).mul(pane).mul(near);
     let c = mix(plaster(1), vec3(...WHITE), sill.max(win));
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.42, 0.2, 0.12), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c);
     const shiny = pane.mul(float(1).sub(curtain));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     // (a youth hostel: rooms lit here and there in the evening, fewer towards midnight)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 23, { share: 0.38, late: 0.1, tone }).mul(pane).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The loggias' back wall: a French window in every bay (white frame, two leaves, a transom), an awning drawn down in
@@ -82,20 +86,23 @@ function materials() {
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: LOGGIA_BAY, storey: STOREY, closed: CLOSED, winHalf: DOOR.half });
-    const win = rect(DOOR.half, DOOR.lo, DOOR.hi).mul(open);
-    const bars = smoothstep(0.045, 0.03, abs(bu)).max(smoothstep(0.04, 0.025, abs(fv.sub(DOOR.hi - 0.45))));
-    const pane = rect(DOOR.half - 0.08, DOOR.lo + 0.1, DOOR.hi - 0.08).mul(float(1).sub(bars.mul(near))).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: DOOR.half, lo: DOOR.lo, hi: DOOR.hi });
+    const win = sunk.win;
+    const bars = smoothstep(0.045, 0.03, abs(sunk.u)).max(smoothstep(0.04, 0.025, abs(sunk.v.sub(DOOR.hi - 0.45))));
+    const pane = sunk.rect(DOOR.half - 0.08, DOOR.lo + 0.1, DOOR.hi - 0.08).mul(float(1).sub(bars.mul(near))).mul(open);
     const id = hash(bay.mul(19.3).add(storey.mul(57.1)).add(half.mul(7.7)));
     const awning = step(0.78, id).mul(rect(1.55, DOOR.hi - 1.05, DOOR.hi + 0.25)).mul(open);
     const stripes = smoothstep(0.45, 0.55, abs(fract(bu.div(0.32)).sub(0.5)).mul(2)).mul(fine);
     let c = mix(plaster(0.96), vec3(...WHITE), win);
     c = mix(c, glassC, pane);
     c = mix(c, mix(vec3(0.62, 0.46, 0.12), vec3(0.62, 0.6, 0.52), stripes), awning);
-    m.colorNode = c;
+    sunk.finish(m, c);
     const shiny = pane.mul(float(1).sub(awning));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     m.emissiveNode = litWindow(bay, storey.add(half.mul(2.1)), 41, { share: 0.32, late: 0.08, tone }).mul(pane).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.loggia = m;
   }
   // The glazing (the corner bays, the glazed floor over the arcade, the stair's strip, the oriel, the porch): white

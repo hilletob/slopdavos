@@ -7,6 +7,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { HOTEL_ALTE_POST, firstWindowFloor, groundOutlines, isShared, isTimber, onWall, outwardRing, wallFrame } from './hotel-alte-post-data.js';
 
 export { HOTEL_ALTE_POST };
@@ -55,24 +56,27 @@ function materials() {
   const windowOf = (W, bay, seed, trim = 0.1) => {
     const { half, bay: b, bu, storey, fv, open, rect } = windowGrid({ bay, storey: STOREY, closed: CLOSED, winHalf: W.half });
     const frame = rect(W.half + trim, W.lo - trim, W.hi + trim).mul(open);
-    const sash = rect(W.half, W.lo, W.hi).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: W.half, lo: W.lo, hi: W.hi });
+    const sash = sunk.win;
     const sill = rect(W.half + trim + 0.06, W.lo - trim - 0.06, W.lo - trim + 0.04).mul(open).mul(near);
-    const post = smoothstep(0.04, 0.025, abs(bu)).mul(near);
-    const pane = rect(W.half - 0.06, W.lo + 0.06, W.hi - 0.06).mul(float(1).sub(post)).mul(open);
-    const curtain = smoothstep(W.half - 0.36, W.half - 0.33, abs(bu)).mul(pane).mul(near.mul(0.8).add(0.2));
+    const post = smoothstep(0.04, 0.025, abs(sunk.u)).mul(near);
+    const pane = sunk.rect(W.half - 0.06, W.lo + 0.06, W.hi - 0.06).mul(float(1).sub(post)).mul(open);
+    const curtain = smoothstep(W.half - 0.36, W.half - 0.33, abs(sunk.u)).mul(pane).mul(near.mul(0.8).add(0.2));
     const lit = litWindow(b, storey.add(half.mul(3.3)), seed, { share: 0.42, late: 0.1, tone: twoTones([1.0, 0.72, 0.42], [1.0, 0.86, 0.64], 0.6) });
-    return { frame, sash, sill, pane, curtain, fv, emissive: lit.mul(pane).mul(mix(float(1), float(0.55), curtain)).mul(glow.mul(1.1)) };
+    return { sunk, bay: b, frame, sash, sill, pane, curtain, fv, emissive: lit.mul(pane).mul(mix(float(1), float(0.55), curtain)).mul(glow.mul(1.1)) };
   };
   const paint = (m, wall, w, sashC = null) => {
     let c = mix(wall, vec3(...WHITE), w.frame.max(w.sill));
     if (sashC) c = mix(c, vec3(...sashC), w.sash);
     c = mix(c, glassC, w.pane);
     c = mix(c, curtainC, w.curtain);
-    m.colorNode = c;
+    w.sunk.finish(m, c);
     const shiny = w.pane.mul(float(1).sub(w.curtain));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     m.emissiveNode = w.emissive;
+    w.sunk.mirror(m, shiny, w.bay);
   };
   // The pink plaster: a little weathering, a shade darker at the foot of a floor
   {

@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { SCHULEN, groundOutlines, onWall, outwardRing, wallFrame, windowsFrom } from './schulen-platz-data.js';
 
 export { SCHULEN };
@@ -91,10 +92,12 @@ function materials() {
   {
     const S = SKIN.mid, m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: S.bay, storey: S.storey, closed: closed('mid'), winHalf: S.half });
-    const win = rect(S.half, S.lo, S.hi).mul(open);
-    const bars = smoothstep(0.04, 0.025, abs(bu)).mul(near);
-    const pane = rect(S.half - 0.08, S.lo + 0.08, S.hi - 0.08).mul(float(1).sub(bars)).mul(open);
-    const sill = rect(S.half + 0.07, S.lo - 0.08, S.lo).mul(open).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: S.half, lo: S.lo, hi: S.hi, sill: { half: S.half + 0.07, lo: S.lo - 0.08, hi: S.lo } });
+    const win = sunk.win;
+    const bars = smoothstep(0.04, 0.025, abs(sunk.u)).mul(near);
+    const pane = sunk.rect(S.half - 0.08, S.lo + 0.08, S.hi - 0.08).mul(float(1).sub(bars)).mul(open);
+    const sill = sunk.flat(rect(S.half + 0.07, S.lo - 0.08, S.lo).mul(open).mul(near));
     const plaster = mix(vec3(0.46, 0.42, 0.32), vec3(0.56, 0.52, 0.4), worldNoise(0.35));
     // the rubble stone: courses of 0.32 m, stones of 0.3–0.8 m staggered by course, a stone's tone of its own
     const stoneMask = step(V, -1.5 * closed('mid'));
@@ -104,17 +107,18 @@ function materials() {
     const joint = smoothstep(0.38, 0.47, abs(fract(sv.div(0.32)).sub(0.5))).max(smoothstep(0.4, 0.48, abs(fract(su).sub(0.5)))).mul(fine);
     const stone = mix(mix(vec3(0.17, 0.16, 0.14), vec3(0.32, 0.3, 0.26), stoneId), vec3(0.4, 0.39, 0.36), joint.mul(0.8));
     const { id, tone, lit } = glassOf(bay, storey, half, 33);
-    const blind = step(float(S.hi - 0.08).sub(step(0.6, id).mul(0.8)), fv).mul(pane).mul(near);
+    const blind = step(float(S.hi - 0.08).sub(step(0.6, id).mul(0.8)), sunk.v).mul(pane).mul(near);
     let c = mix(plaster, vec3(0.52, 0.5, 0.45), sill);
     c = mix(c, vec3(0.09, 0.055, 0.035), win);
     c = mix(c, tone, pane);
     c = mix(c, vec3(0.5, 0.47, 0.4), blind);
     c = mix(c, stone, stoneMask);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(0.52, 0.5, 0.45));
     const shiny = pane.mul(float(1).sub(blind));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     m.emissiveNode = lit.mul(pane).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, bay);
     M.mid = m;
   }
   // The Primarschule: grey-brown concrete, a band of windows per floor, every other bay closed by dark brown louvres

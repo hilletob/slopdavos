@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   FOOTPRINTS, HALL, HALL_RING, JAKOBSHORN_BERG, bandsFor, bulgeChain, hallLocal, hallTop, hallWorld, isOpenEnd, offsetChain, onWall,
   outwardRing, part, pointInRing, stretchesOf, wallFrame
@@ -74,25 +75,28 @@ function materials() {
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
     const tone = attribute('color', 'vec3');
-    const { bay, bu, storey, half, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
+    const { bay, bu, storey, half, open, rect, fv: up } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
     // the sawtooth: teeth 0.6 m apart hanging 0.5 m from the band's top quarter (their mean far off)
     const isFrieze = step(V, -1.5 * CLOSED), fv = V.add(FRIEZE), tri = abs(fract(U.div(0.6)).sub(0.5)).mul(2);
     const tooth = smoothstep(-0.015, 0.015, fv.sub(tri.mul(0.5).add(0.05)));
     const teeth = mix(float(0.55), tooth, fade(40, 160)).mul(isFrieze);
     const wall = mix(tone, vec3(...TONES.pink), teeth).mul(worldNoise(0.35).mul(0.12).add(0.94));
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-    const post = smoothstep(0.035, 0.02, abs(bu)).mul(near);
-    const pane = rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(open).mul(float(1).sub(post));
-    const sill = rect(WIN.half + 0.07, WIN.lo - 0.08, WIN.lo).mul(open).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv: up, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.07, lo: WIN.lo - 0.08, hi: WIN.lo } });
+    const win = sunk.win;
+    const post = smoothstep(0.035, 0.02, abs(sunk.u)).mul(near);
+    const pane = sunk.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(open).mul(float(1).sub(post));
+    const sill = sunk.flat(rect(WIN.half + 0.07, WIN.lo - 0.08, WIN.lo).mul(open).mul(near));
     const glassC = mix(vec3(0.025, 0.03, 0.036), vec3(0.08, 0.1, 0.115), worldNoise(0.07));
     let c = mix(wall, vec3(0.5, 0.5, 0.48), sill);
     c = mix(c, vec3(...C.frame), win);
     c = mix(c, glassC, pane);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(0.5, 0.5, 0.48));
     m.roughnessNode = mix(float(0.9), float(0.12), pane);
     m.metalnessNode = pane.mul(0.5);
     // (the staff's rooms: lit here and there in the evening)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 23, { share: 0.3, late: 0.08, tone: twoTones([1.0, 0.74, 0.44], [0.86, 0.9, 1.0], 0.85) }).mul(pane).mul(glow.mul(1.1));
+    sunk.mirror(m, pane, bay);
     M.plaster = m;
   }
   // The glazed ribbons (the restaurant round the drum, the top storey): a post every 1.3 m, a rail at the foot, the head

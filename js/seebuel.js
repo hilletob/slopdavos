@@ -8,6 +8,7 @@ import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   SEEBUEL, bays, coverAt, groundOutlines, onWall, part, roofY, staffOutlines, topAt, wallFrame, wallOf, wallStyle, wallTops, TINTS
 } from './seebuel-data.js';
@@ -61,32 +62,35 @@ function materials() {
   // A window in the bay: its white frame, a post and a rail in it, the panes, a curtain drawn in some; lit here and
   // there at night
   const windowOf = (g, seed) => {
-    const win = g.rect(WIN.half, WIN.lo, WIN.hi).mul(g.open);
-    const bars = smoothstep(0.035, 0.02, abs(g.bu)).max(smoothstep(0.035, 0.02, abs(g.fv.sub(WIN.hi - 0.5))));
-    const pane = g.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(bars.mul(near))).mul(g.open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu: g.bu, fv: g.fv, open: g.open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.08, lo: WIN.lo - 0.08, hi: WIN.lo } });
+    const win = sunk.win;
+    const bars = smoothstep(0.035, 0.02, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(WIN.hi - 0.5))));
+    const pane = sunk.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(bars.mul(near))).mul(g.open);
     const id = hash(g.bay.mul(37.7).add(g.storey.mul(91.3)).add(g.half.mul(13.1)));
-    const curtain = smoothstep(0.62, 0.64, id).mul(smoothstep(0.3, 0.28, abs(g.bu.div(WIN.half)).sub(0.55))).mul(pane).mul(near);
+    const curtain = smoothstep(0.62, 0.64, id).mul(smoothstep(0.3, 0.28, abs(sunk.u.div(WIN.half)).sub(0.55))).mul(pane).mul(near);
     const glassC = mix(vec3(0.02, 0.026, 0.03), vec3(0.08, 0.09, 0.1), worldNoise(0.07));
     // (a hotel: rooms lit here and there in the evening, fewer towards midnight)
     const lit = litWindow(g.bay, g.storey.add(g.half.mul(3.3)), seed, { share: 0.35, late: 0.1, tone: twoTones([1.0, 0.74, 0.46], [1.0, 0.86, 0.68], 0.7) });
-    return { win, pane, curtain, glassC, lit };
+    return { sunk, id, win, pane, curtain, glassC, lit };
   };
   // Plaster in the vertex colour's shade (the chalet's warm grey, the annexes' white): a window per bay and floor in a
   // white frame with a light sill
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const g = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, up: UP, winHalf: WIN.half });
-    const { win, pane, curtain, glassC, lit } = windowOf(g, 31);
-    const sill = g.rect(WIN.half + 0.08, WIN.lo - 0.08, WIN.lo).mul(g.open).mul(near);
+    const { sunk, id, win, pane, curtain, glassC, lit } = windowOf(g, 31);
+    const sill = sunk.flat(g.rect(WIN.half + 0.08, WIN.lo - 0.08, WIN.lo).mul(g.open).mul(near));
     const wall = vec3(...PLASTER).mul(tint).mul(worldNoise(0.3).mul(0.1).add(0.94));
     let c = mix(wall, vec3(0.5, 0.5, 0.48), sill);
     c = mix(c, vec3(...FRAME), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.5, 0.48, 0.44), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(0.5, 0.5, 0.48));
     m.roughnessNode = mix(float(0.92), float(0.12), pane.mul(float(1).sub(curtain)));
     m.metalnessNode = pane.mul(float(1).sub(curtain)).mul(0.5);
     m.emissiveNode = lit.mul(pane).mul(mix(float(1), float(0.5), curtain)).mul(glow.mul(1.1));
+    sunk.mirror(m, pane, id);
     M.plaster = m;
   }
   // Boards in the vertex colour's shade (the wing's red-brown, the gables' dark brown): vertical boards of a shade each
@@ -94,17 +98,18 @@ function materials() {
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
     const g = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, up: UP, winHalf: WIN.half });
-    const { win, pane, curtain, glassC, lit } = windowOf(g, 37);
+    const { sunk, id, win, pane, curtain, glassC, lit } = windowOf(g, 37);
     const board = floor(U.div(0.15));
     const joint = smoothstep(0.42, 0.5, abs(fract(U.div(0.15)).sub(0.5))).mul(fine).mul(0.45);
     const wood = vec3(...TIMBER).mul(tint).mul(mix(float(0.85), float(1.18), hash(board.mul(17.3).add(floor(V.div(3.1)).mul(5.1))))).mul(float(1).sub(joint));
     let c = mix(wood, vec3(...FRAME), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.5, 0.48, 0.44), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c);
     m.roughnessNode = mix(float(0.85), float(0.12), pane.mul(float(1).sub(curtain)));
     m.metalnessNode = pane.mul(float(1).sub(curtain)).mul(0.5);
     m.emissiveNode = lit.mul(pane).mul(mix(float(1), float(0.5), curtain)).mul(glow.mul(1.1));
+    sunk.mirror(m, pane, id);
     M.timber = m;
   }
   // The café's glazing and the entrance's doors: larch posts every 1.4 m, a rail 2.4 m up; at night the café is shut,

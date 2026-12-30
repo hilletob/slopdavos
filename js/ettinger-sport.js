@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   ETTINGER_SPORT, balconyFrame, frontOf, groundOutlines, isClosed, isTimber, isWall, offsetRing, onWall, outwardRing, partAt, wallFrame
 } from './ettinger-sport-data.js';
@@ -60,12 +61,14 @@ function materials() {
   const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
   // A window per bay and floor: a frame, a post in its middle, a sill; a curtain drawn in some; lit here and there at
   // night (flats over the shops)
-  const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-  const pane = rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(smoothstep(0.04, 0.025, abs(bu)).mul(near))).mul(open);
-  const sill = rect(WIN.half + 0.07, WIN.lo - 0.08, WIN.lo).mul(open).mul(near);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.07, lo: WIN.lo - 0.08, hi: WIN.lo } });
+  const win = sunk.win;
+  const pane = sunk.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(smoothstep(0.04, 0.025, abs(sunk.u)).mul(near))).mul(open);
+  const sill = sunk.flat(rect(WIN.half + 0.07, WIN.lo - 0.08, WIN.lo).mul(open).mul(near));
   const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
   const drawn = step(0.62, id).mul(mix(float(0.35), float(1), step(0.9, id)));
-  const blind = step(float(WIN.hi - 0.08).sub(drawn.mul(WIN.hi - WIN.lo - 0.16)), fv).mul(pane).mul(near);
+  const blind = step(float(WIN.hi - 0.08).sub(drawn.mul(WIN.hi - WIN.lo - 0.16)), sunk.v).mul(pane).mul(near);
   const glassC = mix(vec3(0.02, 0.026, 0.032), vec3(0.07, 0.085, 0.1), worldNoise(0.07));
   const lit = litWindow(bay, storey.add(half.mul(3.3)), 23, { share: 0.45, late: 0.1, tone: twoTones([1.0, 0.74, 0.46], [0.9, 0.9, 0.98], 0.8) })
     .mul(pane).mul(mix(float(1), float(0.4), blind)).mul(glow.mul(1.1));
@@ -76,10 +79,11 @@ function materials() {
     c = mix(c, vec3(...frame), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.5, 0.48, 0.42), blind);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(...sillC));
     m.roughnessNode = mix(float(0.9), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     m.emissiveNode = lit;
+  sunk.mirror(m, shiny, id);
     return m;
   };
   // Cream plaster, a little weathering, a shade darker under the sills; white frames

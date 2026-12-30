@@ -7,6 +7,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { onWall, outwardRing, wallFrame } from './spital-data.js';
 import { RAETIA, RAETIA_ENTRANCE, annexFrame, dormerFrame, frontFrame, gableFrame, toLocal } from './raetia-center-data.js';
 
@@ -56,19 +57,22 @@ function materials() {
   // The plaster of the blocks behind: a window in a light frame per bay and floor, a few lit at night
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.93, metalness: 0 });
-    const { half, bay, bu, storey, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-    const pane = rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(smoothstep(0.04, 0.025, abs(bu)).mul(near))).mul(open);
+    const { half, bay, bu, storey, open, fv } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi });
+    const win = sunk.win;
+    const pane = sunk.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(smoothstep(0.04, 0.025, abs(sunk.u)).mul(near))).mul(open);
     const weather = worldNoise(0.4).mul(0.65).add(mx_noise_float(positionWorld.mul(vec3(1.4, 0.1, 1.4))).mul(0.18).add(0.18));
     const plaster = mix(vec3(0.29, 0.265, 0.21), vec3(0.37, 0.34, 0.27), weather);
     const glassC = mix(vec3(0.02, 0.026, 0.032), vec3(0.07, 0.085, 0.1), worldNoise(0.07));
     let c = mix(plaster, vec3(0.62, 0.62, 0.6), win);
     c = mix(c, glassC, pane);
-    m.colorNode = c;
+    sunk.finish(m, c);
     m.roughnessNode = mix(float(0.93), float(0.12), pane);
     m.metalnessNode = pane.mul(0.5);
     const lit = litWindow(bay, storey.add(half.mul(3.3)), 3, { share: 0.4, late: 0.12, tone: twoTones([1.0, 0.7, 0.4], [0.85, 0.88, 1.0], 0.6), vary: false });
     m.emissiveNode = lit.mul(pane).mul(glow.mul(1.05));
+    sunk.mirror(m, pane, bay);
     M.wall = m;
   }
   // The sheet metal: the vertex's colour (zinc, copper, dark sheet), a standing seam every 60 cm across u, each sheet a

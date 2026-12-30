@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { BHF_WEST, footprint, garageFront, garageRing, onWall, outwardRing, part, pointInRing, towerRing, wallFrame, wallOver } from './bhf-west-data.js';
 
 export { BHF_WEST };
@@ -54,10 +55,12 @@ function materials() {
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.93, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-    const post = smoothstep(0.05, 0.035, abs(bu)).mul(near);
-    const pane = rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(post)).mul(open);
-    const sill = rect(WIN.half + 0.06, WIN.lo - 0.07, WIN.lo).mul(open).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.06, lo: WIN.lo - 0.07, hi: WIN.lo } });
+    const win = sunk.win;
+    const post = smoothstep(0.05, 0.035, abs(sunk.u)).mul(near);
+    const pane = sunk.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(post)).mul(open);
+    const sill = sunk.flat(rect(WIN.half + 0.06, WIN.lo - 0.07, WIN.lo).mul(open).mul(near));
     // the reveal's shadow along the frame's top and its left side (the plaster stands proud of the frame)
     const reveal = rect(WIN.half, WIN.hi - 0.12, WIN.hi).max(smoothstep(-WIN.half + 0.1, -WIN.half + 0.04, bu)).mul(win).mul(near).mul(0.35);
     // the plaster: weathered a little, darker streaks under the sills, a shade at the foot of each floor
@@ -66,20 +69,21 @@ function materials() {
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.72, id).mul(mix(float(0.25), float(0.55), step(0.9, id)));
     const span = WIN.hi - WIN.lo - 0.16;
-    const curtain = step(float(WIN.hi - 0.08).sub(drawn.mul(span)), fv).mul(pane).mul(near);
+    const curtain = step(float(WIN.hi - 0.08).sub(drawn.mul(span)), sunk.v).mul(pane).mul(near);
     const glassC = mix(vec3(0.018, 0.024, 0.03), vec3(0.07, 0.085, 0.1), worldNoise(0.07));
     let c = mix(wall, vec3(0.3, 0.3, 0.29), sill);
     c = mix(c, vec3(...FRAME), win);
     c = mix(c, vec3(...FRAME).mul(0.55), reveal);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.15, 0.14, 0.12), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(0.3, 0.3, 0.29));
     const shiny = pane.mul(float(1).sub(curtain));
     m.roughnessNode = mix(float(0.93), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     // (flats and offices: a share of the rooms lit in the evening, few towards midnight)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.1)), 23, { share: 0.4, late: 0.1, tone: twoTones([1.0, 0.72, 0.42], [0.85, 0.9, 1.0], 0.8) })
       .mul(pane).mul(mix(float(1), float(0.45), curtain)).mul(glow.mul(1.05));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The annex's concrete: board-marked in bands of 0.5 m (faded out with distance), weathered

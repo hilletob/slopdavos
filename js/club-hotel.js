@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { CLUB_HOTEL, balconyWalls, entranceWall, floorFeet, onWall, outwardRing, walls } from './club-hotel-data.js';
 
 export { CLUB_HOTEL };
@@ -54,28 +55,31 @@ function materials() {
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-    const post = smoothstep(0.04, 0.025, abs(bu)).mul(near);
-    const pane = rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(post)).mul(open);
-    const sill = rect(WIN.half + 0.06, WIN.lo - 0.07, WIN.lo).mul(open).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.06, lo: WIN.lo - 0.07, hi: WIN.lo } });
+    const win = sunk.win;
+    const post = smoothstep(0.04, 0.025, abs(sunk.u)).mul(near);
+    const pane = sunk.rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(post)).mul(open);
+    const sill = sunk.flat(rect(WIN.half + 0.06, WIN.lo - 0.07, WIN.lo).mul(open).mul(near));
     // the plaster: a little weathering, a shade darker under the sills and at the foot of a floor
     const stain = rect(WIN.half, WIN.lo - 0.7, WIN.lo - 0.07, 0.2).mul(open).mul(0.05);
     const wall = mix(vec3(0.53, 0.53, 0.51), vec3(...PLASTER).mul(1.04), worldNoise(0.3)).mul(float(1).sub(stain)).mul(float(1).sub(smoothstep(0.03, 0.012, fv).mul(fine).mul(0.05)));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.55, id).mul(mix(float(0.35), float(1), step(0.85, id)));
     const span = WIN.hi - WIN.lo - 0.14;
-    const curtain = step(float(WIN.hi - 0.07).sub(drawn.mul(span)), fv).mul(pane).mul(near);
+    const curtain = step(float(WIN.hi - 0.07).sub(drawn.mul(span)), sunk.v).mul(pane).mul(near);
     const glassC = mix(vec3(0.02, 0.026, 0.03), vec3(0.07, 0.085, 0.1), worldNoise(0.07));
     let c = mix(wall, vec3(0.42, 0.42, 0.41), sill);
     c = mix(c, vec3(...FRAME), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.46, 0.43, 0.38), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(0.42, 0.42, 0.41));
     const shiny = pane.mul(float(1).sub(curtain));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     // (a hotel: rooms lit here and there in the evening, fewer towards midnight)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 23, { share: 0.38, late: 0.1, tone: twoTones([1.0, 0.76, 0.46], [0.9, 0.92, 1.0], 0.82) }).mul(pane).mul(mix(float(1), float(0.45), curtain)).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The lobby's glazing: dark posts every 1.4 m, a transom at 2.4 m, warm light behind at night

@@ -8,6 +8,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   BAY, CLOSED, HOUSES, KIND, PAIR, STOREY, UP, WINDOWS, groundOutlines, halfCode, onWall, outerWalls, outwardRing, uOf, vOf, wallAt,
   pointInRing, wallFrame, wallLook, wallQuads, walls
@@ -71,8 +72,10 @@ function materials() {
   const e = 0.012, fw = perHouse((h) => float(h.surround ?? 0.07));
   const rect = (hw, l, h) => smoothstep(hw.add(e), hw.sub(e), abs(bu)).mul(smoothstep(l.sub(e), l.add(e), fv)).mul(smoothstep(h.add(e), h.sub(e), fv));
   const storey = floor(V.div(STOREY)), fv = V.sub(storey.mul(STOREY));
-  const win = rect(wHalf, lo, hiY).mul(open);
-  const pane = rect(wHalf.sub(fw), lo.add(fw), hiY.sub(fw)).mul(open);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: wHalf, lo: lo, hi: hiY, sill: { half: wHalf.add(0.07), lo: lo.sub(0.09), hi: lo } });
+  const win = sunk.win;
+  const pane = sunk.rect(wHalf.sub(fw), lo.add(fw), hiY.sub(fw)).mul(open);
   // the render with a little weathering, the plinth's vertex colour as it is
   const base = attribute('color', 'vec3');
   const wall = base.mul(mix(float(0.95), float(1.04), worldNoise(0.35)));
@@ -86,7 +89,7 @@ function materials() {
   const bars = mix(mix(mix(bar0, bar1, k1), bar2, k2), bar4, k4).mul(fine);
   // the wide windows: a grey blind down over the left pane in some; curtains drawn in the others
   const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(hi.mul(13.1)));
-  const blind = k1.mul(step(bu, wHalf.mul(0.2))).mul(step(0.35, id)).mul(pane);
+  const blind = k1.mul(step(sunk.u, wHalf.mul(0.2))).mul(step(0.35, id)).mul(pane);
   // roller blinds down a part of the way (or all of it) in a house's share of the punched windows, grey blinds in the
   // ribbons' 1.5 m stretches
   const id2 = hash(bay.mul(17.1).add(storey.mul(53.7)).add(hi.mul(7.7)).add(step(0, bc).mul(3.3)));
@@ -95,8 +98,8 @@ function materials() {
   const id3 = hash(floor(U.div(1.5)).mul(11.3).add(storey.mul(29.1)).add(hi.mul(5.1)));
   const ribBlind = k2.mul(step(0.3, id3)).mul(down(mix(float(0.15), float(1), fract(id3.mul(13.7)))));
   const drawn = step(0.6, id).mul(mix(float(0.3), float(0.7), step(0.85, id)));
-  const curtain = step(hiY.sub(0.07).sub(drawn.mul(hiY.sub(lo).sub(0.14))), fv).mul(pane).mul(near).mul(float(1).sub(k1)).mul(float(1).sub(k3));
-  const sill = rect(wHalf.add(0.07), lo.sub(0.09), lo).mul(open).mul(near).mul(float(1).sub(rib)).mul(float(1).sub(k3));
+  const curtain = step(hiY.sub(0.07).sub(drawn.mul(hiY.sub(lo).sub(0.14))), sunk.v).mul(pane).mul(near).mul(float(1).sub(k1)).mul(float(1).sub(k3));
+  const sill = sunk.flat(rect(wHalf.add(0.07), lo.sub(0.09), lo).mul(open).mul(near).mul(float(1).sub(rib)).mul(float(1).sub(k3)));
   // the frames by house (js/einzelbauten-6-data.js), the garage's doors ribbed
   const frameC = perHouse((h) => vec3(...h.frame));
   const ribs = smoothstep(0.06, 0.0, abs(fract(fv.div(0.3)).sub(0.5)).sub(0.42)).mul(fine).mul(0.3);
@@ -112,13 +115,14 @@ function materials() {
   const shut = roller.add(ribBlind).min(1);
   c = mix(c, perHouse((h) => vec3(...(h.blinds?.colour ?? [0.3, 0.31, 0.31]))).mul(float(1).sub(ribs.mul(0.6))), roller);
   c = mix(c, vec3(0.3, 0.31, 0.31).mul(float(1).sub(ribs.mul(0.5))), ribBlind);
-  m.colorNode = c;
+  sunk.finish(m, c, vec3(0.3, 0.29, 0.27), float(1).mul(float(1).sub(rib)).mul(float(1).sub(k3)));
   const shiny = pane.mul(float(1).sub(curtain)).mul(float(1).sub(blind)).mul(float(1).sub(k3)).mul(float(1).sub(shut));
   m.roughnessNode = mix(float(0.9), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   // (flats: a window lit here and there in the evening, the hotel and the hall more; no garage)
   m.emissiveNode = litWindow(bay.add(hi.mul(31)), storey, 83, { share: 0.4, late: 0.1, tone: twoTones([1.0, 0.8, 0.56], [0.9, 0.92, 1.0], 0.75) })
     .mul(pane).mul(float(1).sub(k3)).mul(float(1).sub(blind)).mul(float(1).sub(shut)).mul(mix(float(1), float(0.55), curtain)).mul(glow.mul(1.1));
+  sunk.mirror(m, shiny, id);
   M.walls = m;
   return M;
 }

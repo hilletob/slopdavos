@@ -8,6 +8,7 @@ import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   ATLAS, ATLAS_SIZE, EXCLUDE, HOUSES, LOOKS, SHOPFRONTS, SHOP_NODES, at350, bandRing, gableFrame, groundOutlines, houseOf,
   local350, lookOf, onWall, outerFrame, outwardRing, partOf, partRing, partTopAt, pointInRing, saddleY, wallFrame
@@ -73,26 +74,28 @@ function wallMaterial() {
   const surrounded = step(STYLE, 1.5).add(style3);
   // the punched windows: one per bay where it fits in the wall
   const openP = step(abs(bay.mul(BAY)).add(WH).add(0.4), half).mul(openV).mul(step(0.5, STYLE)).mul(float(1).sub(ribbon));
-  const win = rect(bu, fv, WH, LO, HI).mul(openP);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open: openP, half: WH, lo: LO, hi: HI, sill: { half: WH.add(0.1), lo: LO.sub(0.1), hi: LO } });
+  const win = sunk.win;
   const mid = LO.add(HI.sub(LO).mul(0.72));
-  const bars = smoothstep(0.035, 0.02, abs(bu)).max(smoothstep(0.03, 0.018, abs(fv.sub(mid))));
-  const pane = rect(bu, fv, WH.sub(0.07), LO.add(0.07), HI.sub(0.07)).mul(float(1).sub(bars.mul(fine))).mul(openP);
+  const bars = smoothstep(0.035, 0.02, abs(sunk.u)).max(smoothstep(0.03, 0.018, abs(sunk.v.sub(mid))));
+  const pane = sunk.rect(WH.sub(0.07), LO.add(0.07), HI.sub(0.07)).mul(float(1).sub(bars.mul(fine))).mul(openP);
   const surround = rect(bu, fv, WH.add(0.15), LO.sub(0.15), HI.add(0.15)).mul(openP).mul(surrounded).sub(win).max(0);
-  const sill = rect(bu, fv, WH.add(0.1), LO.sub(0.1), LO).mul(openP).mul(near);
+  const sill = sunk.flat(rect(bu, fv, WH.add(0.1), LO.sub(0.1), LO).mul(openP).mul(near));
   const id = hash(bay.mul(37.7).add(st.mul(91.3)).add(half.mul(13.1)).add(SEED));
   // roller blinds (style 4): drawn down some way in most windows, their boxes over them
   const drawn = step(0.35, id).mul(mix(float(0.25), float(0.95), hash(id.mul(71.3))));
-  const blind = step(HI.sub(0.07).sub(drawn.mul(HI.sub(LO).sub(0.14))), fv).mul(pane).mul(style4).mul(near);
+  const blind = step(HI.sub(0.07).sub(drawn.mul(HI.sub(LO).sub(0.14))), sunk.v).mul(pane).mul(style4).mul(near);
   const blindBox = rect(bu, fv, WH.add(0.04), HI, HI.add(0.24)).mul(openP).mul(style4);
   // shutters each side (style 3)
   const shutter = rect(abs(bu).sub(WH.mul(1.5).add(0.06)), fv, WH.mul(0.5), LO, HI).mul(openP).mul(style3).mul(step(abs(bay.mul(BAY)).add(WH.mul(2)).add(0.5), half));
   // a curtain drawn in some windows (styles 1 and 3)
-  const curtain = step(0.7, id).mul(step(HI.sub(0.07).sub(HI.sub(LO).mul(0.35)), fv)).mul(pane).mul(float(1).sub(style4)).mul(near);
+  const curtain = step(0.7, id).mul(step(HI.sub(0.07).sub(HI.sub(LO).mul(0.35)), sunk.v)).mul(pane).mul(float(1).sub(style4)).mul(near);
   // the ribbon windows (style 2): a band along the wall but its ends, mullions every bay, timber sliding shutters
   // drawn over some panes
   const openR = step(2.6, half).mul(openV).mul(ribbon);
   const winR = rect(U, fv, half.sub(0.9), LO, HI).mul(openR);
-  const post = smoothstep(BAY.mul(0.5).sub(0.06), BAY.mul(0.5).sub(0.03), abs(bu)).max(smoothstep(0.03, 0.015, abs(fv.sub(LO.add(0.08)))));
+  const post = smoothstep(BAY.mul(0.5).sub(0.06), BAY.mul(0.5).sub(0.03), abs(sunk.u)).max(smoothstep(0.03, 0.015, abs(sunk.v.sub(LO.add(0.08)))));
   const paneR = winR.mul(float(1).sub(post.mul(fine).max(post.mul(0.6))));
   const slide = step(0.45, id).mul(paneR);
   const batten = smoothstep(0.3, 0.5, abs(bu.mul(14).fract().sub(0.5)).mul(2)).mul(fine).mul(0.25);
@@ -110,13 +113,14 @@ function wallMaterial() {
   c = mix(c, vec3(0.5, 0.48, 0.44), blind);
   c = mix(c, vec3(0.55, 0.52, 0.46), curtain);
   c = mix(c, timberC, slide);
-  m.colorNode = c;
+  sunk.finish(m, c, vec3(0.42, 0.41, 0.39), float(1).mul(openP));
   const shiny = pane.max(paneR).mul(float(1).sub(blind)).mul(float(1).sub(curtain)).mul(float(1).sub(slide));
   m.roughnessNode = mix(float(0.9), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   // (houses of flats: a window lit here and there in the evening, fewer towards midnight)
   const lit = litWindow(bay, st.add(half.mul(3.3)), SEED, { share: 0.3, late: 0.1, tone: twoTones([1.0, 0.82, 0.6], [0.9, 0.92, 1.0], 0.75) });
   m.emissiveNode = lit.mul(pane.max(paneR)).mul(float(1).sub(blind)).mul(mix(float(1), float(0.5), curtain.max(slide))).mul(glow.mul(1.1));
+  sunk.mirror(m, shiny, id);
   return m;
 }
 

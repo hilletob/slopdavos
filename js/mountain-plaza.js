@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   MOUNTAIN_PLAZA, coverAt, entranceFrame, faceKind, frontFrame, groundOutlines, isEntrance, isGlazed, onTower, onWall, outwardRing, roofSignFrame, topLine, wallBays,
   wallFrame
@@ -66,8 +67,10 @@ function materials() {
     // to the faces' ends, where the next face or a fin stands)
     const { half, bay, bu, storey, fv, open } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: -1.4 });
     const balc = step(19.5, storey);
-    const win = rectMask(bu.sub(WIN.at), fv, WIN.half, WIN.lo, WIN.hi).mul(open);
-    const pane = rectMask(bu.sub(WIN.at), fv, WIN.half - 0.07, WIN.lo + 0.06, WIN.hi - 0.07).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu: bu.sub(WIN.at), fv: fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi });
+    const win = sunk.win;
+    const pane = sunk.rect(WIN.half - 0.07, WIN.lo + 0.06, WIN.hi - 0.07).mul(open);
     const sash = smoothstep(0.035, 0.02, abs(bu.sub(WIN.at))).mul(fine);
     const panel = rectMask(bu.sub(PANEL.at), fv, PANEL.half, WIN.lo - 0.02, WIN.hi).mul(open).mul(balc);
     const boards = smoothstep(0.4, 0.47, abs(fract(U.div(0.14)).sub(0.5))).mul(fine);
@@ -80,27 +83,31 @@ function materials() {
     c = mix(c, timber.mul(shade), panel);
     c = mix(c, vec3(...FRAME).mul(mix(float(1), shade, balc)), win);
     c = mix(c, glassC, pane.mul(float(1).sub(sash)));
-    m.colorNode = c;
+    sunk.finish(m, c);
     const shiny = pane.mul(float(1).sub(sash));
     m.roughnessNode = mix(float(0.88), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     // (a hotel: rooms lit here and there in the evening, fewer towards midnight)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 41, { share: 0.38, late: 0.1, tone: tones }).mul(shiny).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, bay);
     M.balcony = m;
   }
   // The plaster walls: white, a window per bay and floor in a dark frame
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
-    const { half, bay, storey, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: PUN.half });
-    const win = rect(PUN.half, PUN.lo, PUN.hi).mul(open);
-    const pane = rect(PUN.half - 0.06, PUN.lo + 0.06, PUN.hi - 0.06).mul(open);
+    const { half, bay, storey, open, bu, fv } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: PUN.half });
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: PUN.half, lo: PUN.lo, hi: PUN.hi });
+    const win = sunk.win;
+    const pane = sunk.rect(PUN.half - 0.06, PUN.lo + 0.06, PUN.hi - 0.06).mul(open);
     const wall = mix(vec3(...PLASTER).mul(0.93), vec3(...PLASTER).mul(1.04), worldNoise(0.3));
     let c = mix(wall, vec3(0.1, 0.065, 0.045), win);
     c = mix(c, glassC, pane);
-    m.colorNode = c;
+    sunk.finish(m, c);
     m.roughnessNode = mix(float(0.92), float(0.12), pane);
     m.metalnessNode = pane.mul(0.5);
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 43, { share: 0.32, late: 0.08, tone: tones }).mul(pane).mul(glow);
+    sunk.mirror(m, pane, bay);
     M.plaster = m;
   }
   // The pavilion's glazing: white frames every 1.5 m; at night a faint glow behind most panes, some lit (the

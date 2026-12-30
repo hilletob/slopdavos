@@ -8,6 +8,7 @@ import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   JSCHALP, ROPES, S1, S2, STOREY, bellyY, eavesOf, groundOutlines, onWall, outwardRing, part, pointInRing, roofAt, topAt, wallFacing, wallFrame
 } from './jschalp-data.js';
@@ -51,10 +52,12 @@ function plasterMaterial(skin, base) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
   const near = fade(60, 260), glow = nightGlow();
   const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: W.bay, storey: STOREY[skin], closed: CLOSED(skin), winHalf: W.half });
-  const win = rect(W.half, W.lo, W.hi).mul(open);
-  const pane = rect(W.half - 0.08, W.lo + 0.08, W.hi - 0.08).mul(open);
-  const bars = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(W.hi - 0.55)))).mul(near);
-  const sill = rect(W.half + 0.07, W.lo - 0.08, W.lo).mul(open).mul(near);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: W.half, lo: W.lo, hi: W.hi, sill: { half: W.half + 0.07, lo: W.lo - 0.08, hi: W.lo } });
+  const win = sunk.win;
+  const pane = sunk.rect(W.half - 0.08, W.lo + 0.08, W.hi - 0.08).mul(open);
+  const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(W.hi - 0.55)))).mul(near);
+  const sill = sunk.flat(rect(W.half + 0.07, W.lo - 0.08, W.lo).mul(open).mul(near));
   const wall = mix(vec3(...base).mul(0.9), vec3(...base).mul(1.06), worldNoise(0.35));
   // (the restaurant's: grey shutters folded back beside each window, their louvres fading with distance)
   let c = mix(wall, vec3(0.5, 0.5, 0.48), sill);
@@ -66,13 +69,14 @@ function plasterMaterial(skin, base) {
   c = mix(c, shutters ? vec3(0.62, 0.62, 0.6) : vec3(0.05, 0.05, 0.05), win);
   const glass = mix(vec3(0.02, 0.026, 0.032), vec3(0.08, 0.1, 0.12), worldNoise(0.08));
   c = mix(c, glass, pane.mul(float(1).sub(bars)));
-  m.colorNode = c;
+  sunk.finish(m, c, vec3(0.5, 0.5, 0.48));
   const shiny = pane.mul(float(1).sub(bars));
   m.roughnessNode = mix(float(0.92), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   // (a mountain restaurant and a station: shut at night, a few rooms lit, a faint glow behind the others)
   const lit = litWindow(bay, storey.add(half.mul(3.3)), skin === 'yellow' ? 31 : 37, { share: 0.3, late: 0.08, tone: twoTones([1.0, 0.72, 0.42], [0.88, 0.92, 1.0], 0.85) });
   m.emissiveNode = lit.add(vec3(0.06, 0.045, 0.03)).mul(shiny).mul(glow.mul(1.1));
+  sunk.mirror(m, shiny, bay);
   return m;
 }
 // (a soft-edged rectangle |x| < hw, lo < y < hi)

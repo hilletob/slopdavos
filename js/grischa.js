@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { GRISCHA, canopyEdges, groundRings, onWall, outwardRing, part, wallFrame, wallKind } from './grischa-data.js';
 
 export { GRISCHA };
@@ -56,13 +57,15 @@ function materials() {
   // some; lit here and there at night (a hotel: many rooms in the evening, fewer towards midnight)
   const windows = (wall, frameC, seed) => {
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-    const post = smoothstep(0.045, 0.028, abs(bu));
-    const pane = rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(post.mul(near))).mul(open);
-    const sill = rect(WIN.half + 0.07, WIN.lo - 0.08, WIN.lo).mul(open).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.07, lo: WIN.lo - 0.08, hi: WIN.lo } });
+    const win = sunk.win;
+    const post = smoothstep(0.045, 0.028, abs(sunk.u));
+    const pane = sunk.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(post.mul(near))).mul(open);
+    const sill = sunk.flat(rect(WIN.half + 0.07, WIN.lo - 0.08, WIN.lo).mul(open).mul(near));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.55, id).mul(mix(float(0.35), float(0.95), step(0.85, id)));
-    const curtain = step(float(WIN.hi - 0.08).sub(drawn.mul(WIN.hi - WIN.lo - 0.16)), fv).mul(pane).mul(near);
+    const curtain = step(float(WIN.hi - 0.08).sub(drawn.mul(WIN.hi - WIN.lo - 0.16)), sunk.v).mul(pane).mul(near);
     const glassC = mix(vec3(0.02, 0.026, 0.032), vec3(0.075, 0.09, 0.1), worldNoise(0.07));
     let c = mix(wall, vec3(...WHITE).mul(0.85), sill);
     c = mix(c, vec3(...frameC), win);
@@ -71,17 +74,18 @@ function materials() {
     const shiny = pane.mul(float(1).sub(curtain));
     const emissive = litWindow(bay, storey.add(half.mul(3.3)), seed, { share: 0.5, late: 0.14, tone: twoTones([1.0, 0.75, 0.46], [0.96, 0.9, 0.78], 0.7) })
       .mul(pane).mul(mix(float(1), float(0.45), curtain)).mul(glow.mul(1.1));
-    return { c, shiny, emissive, fv };
+    return { sunk, id, c, shiny, emissive, fv };
   };
   // Red plaster, a little weathered, a shade darker under the sills; white frames
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const wall = mix(vec3(...PLASTER).mul(0.92), vec3(...PLASTER).mul(1.07), worldNoise(0.3));
-    const { c, shiny, emissive } = windows(wall, WHITE, 37);
-    m.colorNode = c;
+    const { sunk, id, c, shiny, emissive } = windows(wall, WHITE, 37);
+    sunk.finish(m, c, vec3(...WHITE).mul(0.85));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.55);
     m.emissiveNode = emissive;
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The attic: dark panels with joints every 1.3 m (fading out with distance), dark frames
@@ -89,11 +93,12 @@ function materials() {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.7, metalness: 0.15 });
     const joint = smoothstep(0.47, 0.49, abs(fract(U.div(1.3)).sub(0.5))).mul(fine);
     const wall = mix(vec3(...PANEL).mul(0.9), vec3(...PANEL).mul(1.1), worldNoise(0.2)).mul(float(1).sub(joint.mul(0.5)));
-    const { c, shiny, emissive } = windows(wall, DARK, 53);
-    m.colorNode = c;
+    const { sunk, id, c, shiny, emissive } = windows(wall, DARK, 53);
+    sunk.finish(m, c, vec3(...WHITE).mul(0.85));
     m.roughnessNode = mix(float(0.7), float(0.12), shiny);
     m.metalnessNode = mix(float(0.15), float(0.55), shiny);
     m.emissiveNode = emissive;
+    sunk.mirror(m, shiny, id);
     M.attic = m;
   }
   // The shops' and the podium's glazing: dark mullions every 1.5 m, a transom 2.6 m up; at night the shops are shut, a

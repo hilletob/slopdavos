@@ -8,6 +8,7 @@ import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, litWindow, nightGlow, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   ATLAS, ATLAS_SIZE, BOARDS, DOORS, EXCLUDE, HOUSES, SHOPFRONTS, SHOP_NODES, groundOutlines, houseOf, lookOf, nearestWall, onWall,
   outerWalls, pointInRing, profileAt, roofHeights, shopWall, upperWalls, wallProfile
@@ -80,13 +81,15 @@ function wallMaterial() {
   const surrounded = step(STYLE, 1.5);
   // one window per bay where it fits in the wall
   const openP = step(abs(bay.mul(BAY)).add(WH).add(0.4), half).mul(openV);
-  const win = rect(bu, fv, WH, LO, HI).mul(openP);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open: openP, half: WH, lo: LO, hi: HI, sill: { half: WH.add(0.1), lo: LO.sub(0.1), hi: LO } });
+  const win = sunk.win;
   const frameW = mix(float(0.07), float(0.05), style5);
   const mid = LO.add(HI.sub(LO).mul(0.72));
-  const bars = smoothstep(0.035, 0.02, abs(bu)).max(smoothstep(0.03, 0.018, abs(fv.sub(mid))).mul(float(1).sub(style5)));
-  const pane = rect(bu, fv, WH.sub(frameW), LO.add(frameW), HI.sub(frameW)).mul(float(1).sub(bars.mul(fine))).mul(openP);
+  const bars = smoothstep(0.035, 0.02, abs(sunk.u)).max(smoothstep(0.03, 0.018, abs(sunk.v.sub(mid))).mul(float(1).sub(style5)));
+  const pane = sunk.rect(WH.sub(frameW), LO.add(frameW), HI.sub(frameW)).mul(float(1).sub(bars.mul(fine))).mul(openP);
   const surround = rect(bu, fv, WH.add(0.15), LO.sub(0.15), HI.add(0.15)).mul(openP).mul(surrounded).sub(win).max(0);
-  const sill = rect(bu, fv, WH.add(0.1), LO.sub(0.1), LO).mul(openP).mul(near).mul(float(1).sub(style5));
+  const sill = sunk.flat(rect(bu, fv, WH.add(0.1), LO.sub(0.1), LO).mul(openP).mul(near).mul(float(1).sub(style5)));
   const id = hash(bay.mul(37.7).add(st.mul(91.3)).add(half.mul(13.1)).add(SEED));
   // shutters each side (style 3), in the frame colour, slats across them near by
   const shutter = rect(abs(bu).sub(WH.mul(1.5).add(0.06)), fv, WH.mul(0.5), LO, HI).mul(openP).mul(style3).mul(step(abs(bay.mul(BAY)).add(WH.mul(2)).add(0.5), half));
@@ -96,10 +99,10 @@ function wallMaterial() {
   const orange = step(0.66, hash(id.mul(19.7)));
   // their blinds: drawn down some way in most windows, the slats near by
   const drawn = step(0.3, id).mul(mix(float(0.2), float(0.9), hash(id.mul(71.3))));
-  const blind = step(HI.sub(frameW).sub(drawn.mul(HI.sub(LO))), fv).mul(pane).mul(style5);
+  const blind = step(HI.sub(frameW).sub(drawn.mul(HI.sub(LO))), sunk.v).mul(pane).mul(style5);
   const blindSlats = smoothstep(0.35, 0.0, fract(fv.div(0.08))).mul(0.25).mul(fine);
   // a curtain drawn in some windows (styles 1 and 3)
-  const curtain = step(0.7, id).mul(step(HI.sub(0.07).sub(HI.sub(LO).mul(0.35)), fv)).mul(pane).mul(float(1).sub(style5)).mul(near);
+  const curtain = step(0.7, id).mul(step(HI.sub(0.07).sub(HI.sub(LO).mul(0.35)), sunk.v)).mul(pane).mul(float(1).sub(style5)).mul(near);
   // the render: its colour, weathered
   const render = COL.mul(mix(float(0.94), float(1.04), worldNoise(0.35)));
   const glassC = mix(vec3(0.02, 0.025, 0.03), vec3(0.07, 0.085, 0.1), worldNoise(0.07));
@@ -112,13 +115,14 @@ function wallMaterial() {
   c = mix(c, glassC, pane);
   c = mix(c, vec3(0.55, 0.52, 0.46), curtain);
   c = mix(c, vec3(0.5, 0.5, 0.48).mul(float(1).sub(blindSlats)), blind);
-  m.colorNode = c;
+  sunk.finish(m, c, vec3(0.42, 0.41, 0.39), float(1).mul(openP).mul(float(1).sub(style5)));
   const shiny = pane.mul(float(1).sub(blind)).mul(float(1).sub(curtain));
   m.roughnessNode = mix(float(0.9), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   // (houses of flats and offices: a window lit here and there in the evening, fewer towards midnight)
   const lit = litWindow(bay, st.add(half.mul(3.3)), SEED, { share: 0.3, late: 0.1, tone: twoTones([1.0, 0.82, 0.6], [0.9, 0.92, 1.0], 0.75) });
   m.emissiveNode = lit.mul(pane).mul(mix(float(1), float(0.45), blind.max(curtain))).mul(glow.mul(1.1));
+  sunk.mirror(m, shiny, id);
   return m;
 }
 

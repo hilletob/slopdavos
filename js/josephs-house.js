@@ -8,6 +8,7 @@ import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { JOSEPHS_HOUSE, floorsUnder, groundOutlines, loggiaAt, loggiaBays, onWall, outwardRing, pitchedPart, roofAt, roofTriangles, roofWalls, wallFrame } from './josephs-house-data.js';
 
 export { JOSEPHS_HOUSE };
@@ -114,19 +115,22 @@ function materials() {
     const opening = (r) => rectMask(bu, fv, r, -1, 2.05).max(smoothstep(r + 0.015, r - 0.015, length(vec2(bu, fv.sub(2.05)))).mul(step(2.05, fv)));
     const face = arched.mul(float(1).sub(opening(1.2)));
     const rim = arched.mul(opening(1.32).sub(opening(1.2)));
-    const frame = rectMask(bu, fv, 0.62, 0.08, 2.68).mul(float(1).sub(face));
-    const pane = rectMask(bu, fv, 0.54, 0.16, 2.6).mul(float(1).sub(face));
-    const bars = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(2.0)))).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open: float(1).sub(face), half: 0.62, lo: 0.08, hi: 2.68 });
+    const frame = sunk.win;
+    const pane = sunk.rect(0.54, 0.16, 2.6).mul(float(1).sub(face));
+    const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(2.0)))).mul(near);
     let c = mix(wall, vec3(...WHITE), frame);
     const glass = pane.mul(float(1).sub(bars));
     c = mix(c, glassC, glass);
     c = c.mul(float(1).sub(arched.mul(0.4)));
     c = mix(c, ochre, face);
     c = mix(c, vec3(...WHITE), rim);
-    m.colorNode = c;
+    sunk.finish(m, c);
     m.roughnessNode = mix(float(0.9), float(0.12), glass);
     m.metalnessNode = glass.mul(0.5);
     m.emissiveNode = litWindow(bay, storey.add(arched.mul(11)), 57, { share: 0.35, late: 0.08, tone }).mul(glass).mul(glow.mul(1.1));
+    sunk.mirror(m, pane, bay);
     M.loggia = m;
   }
   return M;

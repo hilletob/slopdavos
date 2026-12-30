@@ -5,6 +5,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { onWall, outwardRing, wallFrame } from './spital-data.js';
 import { ALTE_POST, ALTE_POST_ENTRANCE, frontFrame, frontWindows } from './alte-post-data.js';
 
@@ -43,8 +44,10 @@ function materials() {
   const gy = vv.add(GROUND_FLOOR); // (on the ground floor: metres over the ground)
   // the upper floors: a window of two lights in a white frame, a stone surround
   const surround = rectMask(bu, fv, WIN.half + SURROUND, WIN.lo - SURROUND, WIN.hi + SURROUND).mul(open).mul(upper);
-  const win = rectMask(bu, fv, WIN.half, WIN.lo, WIN.hi).mul(open).mul(upper);
-  const light = rectMask(abs(bu).sub(WIN.half / 2), fv, WIN.half / 2 - 0.09, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(smoothstep(0.03, 0.015, abs(fv.sub(WIN.hi - 0.5))).mul(near))).mul(open).mul(upper);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open: open.mul(upper), half: WIN.half, lo: WIN.lo, hi: WIN.hi });
+  const win = sunk.win;
+  const light = rectMask(abs(sunk.u).sub(WIN.half / 2), sunk.v, WIN.half / 2 - 0.09, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(smoothstep(0.03, 0.015, abs(sunk.v.sub(WIN.hi - 0.5))).mul(near))).mul(win).mul(upper);
   // the ground floor: a smaller window behind bars
   const gWin = rectMask(bu, gy, 0.8, 1.7, 3.5).mul(open).mul(float(1).sub(upper));
   const bars = smoothstep(0.34, 0.42, abs(fract(bu.div(0.17)).sub(0.5))).mul(near);
@@ -63,12 +66,13 @@ function materials() {
   c = mix(c, glassC, light);
   c = mix(c, mix(glassC, vec3(0.05, 0.05, 0.055), bars), gPane);
   c = mix(c, stone, gWin.sub(gPane).max(0));
-  m.colorNode = c;
+  sunk.finish(m, c);
   const shiny = light.max(gPane.mul(float(1).sub(bars)));
   m.roughnessNode = mix(float(0.93), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   // (a library and museums: few of them lit late)
   m.emissiveNode = litWindow(bayI, storey.add(half.mul(3.3)), 9, { share: 0.4, late: 0.4 * 0.35, tone: twoTones([1.0, 0.66, 0.36], [1.0, 0.8, 0.55], 0.5) }).mul(light).mul(glow.mul(1.1));
+  sunk.mirror(m, shiny, bayI);
   M.plaster = m;
   return M;
 }

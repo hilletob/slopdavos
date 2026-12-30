@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { BUENDNERHOF, balconiesOf, groundOutlines, isBalconyWall, isEntrance, onWall, outwardRing, part, pointInRing, wallFrame, wallStretches } from './buendnerhof-data.js';
 
 export { BUENDNERHOF };
@@ -41,10 +42,12 @@ const PLASTER = [0.46, 0.25, 0.21], FRAME = [0.06, 0.036, 0.022], TIMBER = [0.15
 function windowedWall(w, { sill, transom }, near, fine, glow, seed) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
   const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: w.half });
-  const win = rect(w.half, w.lo, w.hi).mul(open);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: w.half, lo: w.lo, hi: w.hi });
+  const win = sunk.win;
   let bars = smoothstep(0.04, 0.025, abs(bu));
   if (transom) bars = bars.max(smoothstep(0.04, 0.025, abs(fv.sub(w.hi - 0.45))));
-  const pane = rect(w.half - 0.07, w.lo + 0.07, w.hi - 0.07).mul(float(1).sub(bars.mul(near))).mul(open);
+  const pane = sunk.rect(w.half - 0.07, w.lo + 0.07, w.hi - 0.07).mul(float(1).sub(bars.mul(near))).mul(open);
   const sl = sill ? rect(w.half + 0.07, w.lo - 0.08, w.lo).mul(open).mul(near) : float(0);
   // the plaster: weathered a little, a shade darker under the sills and along a floor's foot
   const stain = rect(w.half, w.lo - 0.7, w.lo - 0.08, 0.2).mul(open).mul(sill ? 0.06 : 0);
@@ -52,19 +55,20 @@ function windowedWall(w, { sill, transom }, near, fine, glow, seed) {
     .mul(float(1).sub(stain)).mul(float(1).sub(smoothstep(0.03, 0.012, fv).mul(fine).mul(0.05)));
   const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)).add(seed));
   const drawn = step(0.55, id).mul(mix(float(0.35), float(1), step(0.86, id)));
-  const blind = step(float(w.hi - 0.07).sub(drawn.mul(w.hi - w.lo - 0.14)), fv).mul(pane).mul(near);
+  const blind = step(float(w.hi - 0.07).sub(drawn.mul(w.hi - w.lo - 0.14)), sunk.v).mul(pane).mul(near);
   const glassC = mix(vec3(0.02, 0.026, 0.032), vec3(0.07, 0.085, 0.1), worldNoise(0.07));
   let c = mix(wall, vec3(0.5, 0.47, 0.44), sl);
   c = mix(c, vec3(...FRAME), win);
   c = mix(c, glassC, pane);
   c = mix(c, vec3(0.5, 0.46, 0.4), blind);
-  m.colorNode = c;
+  sunk.finish(m, c);
   const shiny = pane.mul(float(1).sub(blind));
   m.roughnessNode = mix(float(0.92), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   // (a hotel: rooms lit here and there in the evening, fewer towards midnight)
   m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), seed, { share: 0.4, late: 0.1, tone: twoTones([1.0, 0.74, 0.46], [0.96, 0.88, 0.74], 0.7) })
     .mul(pane).mul(mix(float(1), float(0.45), blind)).mul(glow.mul(1.1));
+  sunk.mirror(m, shiny, id);
   return m;
 }
 

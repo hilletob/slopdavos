@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   AO_FOUNDATION, BAY, RIDGE, STOREY, WIN, dormerSpots, fromRidge, groundOutlines, onWall, roofOutlines, roofY, wallPieces, walls
 } from './ao-foundation-data.js';
@@ -42,19 +43,22 @@ function windowed(wall, seed) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
   const near = fade(20, 70), glow = nightGlow();
   const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
-  const frame = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-  const pane = rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(open);
-  const bars = smoothstep(0.035, 0.02, abs(bu)).max(smoothstep(0.03, 0.017, abs(fv.sub(WIN.hi - 0.45)))).mul(near);
-  const sill = rect(WIN.half + 0.05, WIN.lo - 0.07, WIN.lo).mul(open).mul(near);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.05, lo: WIN.lo - 0.07, hi: WIN.lo } });
+  const frame = sunk.win;
+  const pane = sunk.rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(open);
+  const bars = smoothstep(0.035, 0.02, abs(sunk.u)).max(smoothstep(0.03, 0.017, abs(sunk.v.sub(WIN.hi - 0.45)))).mul(near);
+  const sill = sunk.flat(rect(WIN.half + 0.05, WIN.lo - 0.07, WIN.lo).mul(open).mul(near));
   let c = mix(wall, vec3(0.42, 0.42, 0.4), sill);
   c = mix(c, vec3(...FRAME), frame);
   const shiny = pane.mul(float(1).sub(bars));
   c = mix(c, GLASS(), shiny);
-  m.colorNode = c;
+  sunk.finish(m, c, vec3(0.42, 0.42, 0.4));
   m.roughnessNode = mix(float(0.88), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   const lit = litWindow(bay, storey.add(half.mul(3.3)), seed, { share: 0.3, late: 0.05, tone: twoTones([1.0, 0.78, 0.5], [0.88, 0.92, 1.0], 0.6) });
   m.emissiveNode = lit.add(vec3(0.05, 0.04, 0.03)).mul(shiny).mul(glow.mul(1.1));
+  sunk.mirror(m, shiny, bay);
   return m;
 }
 

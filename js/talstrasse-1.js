@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   BAY, HOUSES, KINDS, STOREY, WIN, allParts, alsoOutlines, groundOutlines, hips, onWall, outwardRing, partTop, pointInRing, roofFrame,
   roofY, upperFloors, wallFrame, wallOut, at
@@ -88,19 +89,21 @@ function materials() {
   const shC = mix(vec3(0.42, 0.06, 0.04), vec3(0.17, 0.085, 0.045), is(KINDS.brownShutters)).mul(float(1).sub(slats));
   // a window: its frame (white, aluminium, light grey or dark by the kind), a post and a rail (the loggias' posts
   // every 1.3 m), a sill under it, a curtain drawn in some; blinds lowered some way in the wide ones
-  const win = rect(wh, LO, top).mul(open);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: wh, lo: LO, hi: top, sill: { half: wh.add(0.07), lo: LO.sub(0.09), hi: LO } });
+  const win = sunk.win;
   const rail = WIN.lo + (WIN.hi - WIN.lo) * 0.62;
-  const posts = smoothstep(0.035, 0.02, abs(bu)).max(smoothstep(0.035, 0.02, abs(abs(bu).sub(0.65))).mul(band));
-  const bars = posts.max(smoothstep(0.03, 0.018, abs(fv.sub(rail))).mul(float(1).sub(band)).mul(float(1).sub(blinds)));
-  const pane = rect(wh.sub(0.07), LO.add(0.07), top.sub(0.07)).mul(float(1).sub(bars.mul(fine))).mul(open);
-  const sill = rect(wh.add(0.07), LO.sub(0.09), LO).mul(open).mul(near).mul(float(1).sub(band));
+  const posts = smoothstep(0.035, 0.02, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(abs(sunk.u).sub(0.65))).mul(band));
+  const bars = posts.max(smoothstep(0.03, 0.018, abs(sunk.v.sub(rail))).mul(float(1).sub(band)).mul(float(1).sub(blinds)));
+  const pane = sunk.rect(wh.sub(0.07), LO.add(0.07), top.sub(0.07)).mul(float(1).sub(bars.mul(fine))).mul(open);
+  const sill = sunk.flat(rect(wh.add(0.07), LO.sub(0.09), LO).mul(open).mul(near).mul(float(1).sub(band)));
   const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(hi.mul(13.1)));
   const drawn = step(0.6, id).mul(mix(float(0.3), float(0.7), step(0.85, id)));
   const span = top.sub(LO).sub(0.14);
-  const curtain = step(top.sub(0.07).sub(drawn.mul(span)), fv).mul(pane).mul(near).mul(float(1).sub(blinds));
+  const curtain = step(top.sub(0.07).sub(drawn.mul(span)), sunk.v).mul(pane).mul(near).mul(float(1).sub(blinds));
   const drop = hash(id.mul(71.3)).mul(0.75).add(0.1);
   const slat = smoothstep(0.25, 0.5, abs(fract(fv.div(0.08)).sub(0.5))).mul(fine).mul(0.3);
-  const blind = step(top.sub(0.07).sub(drop.mul(span)), fv).mul(pane).mul(blinds);
+  const blind = step(top.sub(0.07).sub(drop.mul(span)), sunk.v).mul(pane).mul(blinds);
   const dpanel = rect(wh.add(0.04), float(0.02), LO.sub(0.02)).mul(open).mul(panel);
   const frameC = mix(mix(mix(vec3(0.6, 0.6, 0.57), vec3(0.34, 0.35, 0.36), blinds), vec3(0.5, 0.5, 0.49), band), vec3(0.06, 0.045, 0.035), dark.max(panel));
   const glassC = mix(mix(vec3(0.02, 0.024, 0.028), vec3(0.06, 0.075, 0.09), worldNoise(0.07)), vec3(0.11, 0.15, 0.18), band);
@@ -111,13 +114,14 @@ function materials() {
   c = mix(c, glassC, pane);
   c = mix(c, vec3(0.55, 0.52, 0.46), curtain);
   c = mix(c, vec3(0.42, 0.42, 0.4).mul(float(1).sub(slat)), blind);
-  m.colorNode = c;
+  sunk.finish(m, c, vec3(0.3, 0.29, 0.27), float(1).mul(float(1).sub(band)));
   const shiny = pane.mul(float(1).sub(curtain)).mul(float(1).sub(blind));
   m.roughnessNode = mix(float(0.88), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   // (houses of flats and offices: a window lit here and there in the evening, fewer towards midnight)
   m.emissiveNode = litWindow(bay.add(hi.mul(31)), storey, 61, { share: 0.3, late: 0.1, tone: twoTones([1.0, 0.82, 0.6], [0.9, 0.92, 1.0], 0.75) })
     .mul(pane).mul(mix(float(1), float(0.55), curtain.add(blind).min(1))).mul(glow.mul(1.1));
+  sunk.mirror(m, shiny, id);
   M.walls = m;
   return M;
 }

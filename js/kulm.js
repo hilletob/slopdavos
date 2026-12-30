@@ -8,6 +8,7 @@ import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { KULM, groundOutlines, kulmColliders, offsetRing, oldDecals, onWall, outwardRing, part, stretchesOf as stretches, terraceRails, wallFrame } from './kulm-data.js';
 
 export { KULM };
@@ -61,26 +62,29 @@ function materials() {
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi });
+    const win = sunk.win;
     const surround = rect(WIN.half + 0.11, WIN.lo - 0.12, WIN.hi + 0.09).mul(open).mul(near);
     const p0 = WIN.hi + 0.13, pH = 0.3;
     const ped = step(p0, fv).mul(step(fv, p0 + pH)).mul(step(abs(bu), float(WIN.half + 0.16).mul(float(1).sub(fv.sub(p0).div(pH))))).mul(open).mul(near);
-    const bars = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(WIN.hi - 0.5))));
-    const pane = rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(bars.mul(near))).mul(open);
+    const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(WIN.hi - 0.5))));
+    const pane = sunk.rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(bars.mul(near))).mul(open);
     const wall = mix(vec3(...WHITE).mul(0.93), vec3(...WHITE).mul(1.04), worldNoise(0.3));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
-    const curtain = step(0.55, id).mul(smoothstep(WIN.half - 0.3, WIN.half - 0.28, abs(bu))).mul(pane).mul(near);
+    const curtain = step(0.55, id).mul(smoothstep(WIN.half - 0.3, WIN.half - 0.28, abs(sunk.u))).mul(pane).mul(near);
     let c = mix(wall, vec3(0.34, 0.35, 0.35), surround.max(ped));
     c = mix(c, vec3(0.07, 0.04, 0.022), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.5, 0.48, 0.44), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c);
     const shiny = pane.mul(float(1).sub(curtain));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     // (a hotel: rooms lit here and there in the evening, fewer towards midnight)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 23, { share: 0.4, late: 0.1, tone: twoTones([1.0, 0.74, 0.44], [0.95, 0.86, 0.72], 0.7) })
       .mul(pane).mul(mix(float(1), float(0.6), curtain)).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The new wing's slats: 11.5 cm each, dark gaps between them (fading out from 8 m, or they shimmer), each a shade of

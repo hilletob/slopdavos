@@ -8,6 +8,7 @@ import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { BUENDA, atFront, fenceRuns, frontFrame, groundOutlines, onWall, roofY, stuebliRing, topAt, wallFrame, wallPart, wallTops } from './buenda-data.js';
 
 export { BUENDA };
@@ -58,33 +59,36 @@ function materials() {
   const glow = nightGlow();
   // A window in the bay: its white frame, a post and a rail in it, the panes; the panes lit here and there at night
   const windowOf = (g, seed) => {
-    const win = g.rect(WIN.half, WIN.lo, WIN.hi).mul(g.open);
-    const bars = smoothstep(0.035, 0.02, abs(g.bu)).max(smoothstep(0.035, 0.02, abs(g.fv.sub(WIN.hi - 0.45))));
-    const pane = g.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(bars.mul(near))).mul(g.open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu: g.bu, fv: g.fv, open: g.open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.08, lo: WIN.lo - 0.08, hi: WIN.lo } });
+    const win = sunk.win;
+    const bars = smoothstep(0.035, 0.02, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(WIN.hi - 0.45))));
+    const pane = sunk.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(bars.mul(near))).mul(g.open);
     const glassC = mix(vec3(0.02, 0.026, 0.03), vec3(0.08, 0.09, 0.1), worldNoise(0.07));
     // (a hotel: rooms lit here and there in the evening, fewer towards midnight)
     const lit = litWindow(g.bay, g.storey.add(g.half.mul(3.3)), seed, { share: 0.3, late: 0.08, tone: twoTones([1.0, 0.74, 0.46], [1.0, 0.86, 0.68], 0.7) });
-    return { win, pane, glassC, lit };
+    return { sunk, win, pane, glassC, lit };
   };
   // White plaster: a window per bay and floor between its dark brown shutters (their boards fading out with distance),
   // a light sill under it
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const g = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, up: UP, winHalf: WIN_OUT });
-    const { win, pane, glassC, lit } = windowOf(g, 23);
+    const { sunk, win, pane, glassC, lit } = windowOf(g, 23);
     const shutter = smoothstep(0.012, -0.012, abs(abs(g.bu).sub(WIN.half + 0.04 + WIN.shutter / 2)).sub(WIN.shutter / 2))
       .mul(smoothstep(WIN.lo - 0.02, WIN.lo, g.fv)).mul(smoothstep(WIN.hi + 0.02, WIN.hi, g.fv)).mul(g.open);
     const slats = smoothstep(0.36, 0.5, abs(fract(g.fv.div(0.07)).sub(0.5))).mul(fine).mul(0.35);
-    const sill = g.rect(WIN.half + 0.08, WIN.lo - 0.08, WIN.lo).mul(g.open).mul(near);
+    const sill = sunk.flat(g.rect(WIN.half + 0.08, WIN.lo - 0.08, WIN.lo).mul(g.open).mul(near));
     const wall = mix(vec3(...PLASTER).mul(0.93), vec3(...PLASTER).mul(1.04), worldNoise(0.3));
     let c = mix(wall, vec3(0.5, 0.49, 0.47), sill);
     c = mix(c, vec3(...SHUTTER).mul(float(1).sub(slats)), shutter);
     c = mix(c, vec3(...FRAME), win);
     c = mix(c, glassC, pane);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(0.5, 0.49, 0.47));
     m.roughnessNode = mix(mix(float(0.92), float(0.7), shutter), float(0.12), pane);
     m.metalnessNode = pane.mul(0.5);
     m.emissiveNode = lit.mul(pane).mul(glow.mul(1.1));
+    sunk.mirror(m, pane, g.bay);
     M.plaster = m;
   }
   // Dark timber: vertical boards of a shade each (their joints fading out with distance), a window per bay and floor in
@@ -92,16 +96,17 @@ function materials() {
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
     const g = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, up: UP, winHalf: WIN.half });
-    const { win, pane, glassC, lit } = windowOf(g, 29);
+    const { sunk, win, pane, glassC, lit } = windowOf(g, 29);
     const board = floor(U.div(0.16));
     const joint = smoothstep(0.42, 0.5, abs(fract(U.div(0.16)).sub(0.5))).mul(fine).mul(0.45);
     const wood = mix(vec3(...TIMBER).mul(0.85), vec3(...TIMBER).mul(1.2), hash(board.mul(17.3).add(floor(V.div(3.1)).mul(5.1)))).mul(float(1).sub(joint));
     let c = mix(wood, vec3(...FRAME), win);
     c = mix(c, glassC, pane);
-    m.colorNode = c;
+    sunk.finish(m, c);
     m.roughnessNode = mix(float(0.85), float(0.12), pane);
     m.metalnessNode = pane.mul(0.5);
     m.emissiveNode = lit.mul(pane).mul(glow.mul(1.1));
+    sunk.mirror(m, pane, g.bay);
     M.timber = m;
   }
   // The Stübli's glazing: small panes in dark brown bars, a warm glow behind at night (shut: faint)

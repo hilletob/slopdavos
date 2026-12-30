@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { TURMHOTEL_VICTORIA, bays, groundOutlines, inTower, offsetRing, onWall, outwardRing, part, pointInRing, staffDoor, towerBay, towerPoint, towerU, wallFrame } from './turmhotel-victoria-data.js';
 
 export { TURMHOTEL_VICTORIA };
@@ -58,26 +59,29 @@ function materials() {
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
-    const win = rect(WIN.half, WIN.lo, WIN.hi).mul(open);
-    const bars = smoothstep(0.04, 0.025, abs(bu)).mul(step(fv, WIN.hi - 0.45)).max(smoothstep(0.04, 0.025, abs(fv.sub(WIN.hi - 0.45))));
-    const pane = rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(bars.mul(near))).mul(open);
-    const sill = rect(WIN.half + 0.06, WIN.lo - 0.08, WIN.lo).mul(open).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.06, lo: WIN.lo - 0.08, hi: WIN.lo } });
+    const win = sunk.win;
+    const bars = smoothstep(0.04, 0.025, abs(sunk.u)).mul(step(sunk.v, WIN.hi - 0.45)).max(smoothstep(0.04, 0.025, abs(sunk.v.sub(WIN.hi - 0.45))));
+    const pane = sunk.rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08).mul(float(1).sub(bars.mul(near))).mul(open);
+    const sill = sunk.flat(rect(WIN.half + 0.06, WIN.lo - 0.08, WIN.lo).mul(open).mul(near));
     const stain = rect(WIN.half, WIN.lo - 0.7, WIN.lo - 0.08, 0.2).mul(open).mul(0.05);
     const wall = mix(vec3(...PLASTER).mul(0.93), vec3(...PLASTER).mul(1.04), worldNoise(0.3)).mul(float(1).sub(stain));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.55, id).mul(mix(float(0.35), float(1), step(0.85, id)));
     const span = WIN.hi - WIN.lo - 0.16;
-    const curtain = step(float(WIN.hi - 0.08).sub(drawn.mul(span)), fv).mul(pane).mul(near);
+    const curtain = step(float(WIN.hi - 0.08).sub(drawn.mul(span)), sunk.v).mul(pane).mul(near);
     let c = mix(wall, vec3(0.5, 0.49, 0.47), sill);
     c = mix(c, vec3(...TIMBER), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.52, 0.48, 0.42), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(0.5, 0.49, 0.47));
     const shiny = pane.mul(float(1).sub(curtain));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     // (a hotel: rooms lit here and there in the evening, fewer towards midnight)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 41, { share: 0.4, late: 0.1, tone: twoTones([1.0, 0.74, 0.46], [0.95, 0.88, 0.76], 0.7) }).mul(pane).mul(mix(float(1), float(0.45), curtain)).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The tower: white plaster, round it every 60° a pair of arched windows between two shutters striped red and white
