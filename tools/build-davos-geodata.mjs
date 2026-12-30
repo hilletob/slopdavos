@@ -3,6 +3,7 @@
 //   tools/data/cache/osm_davos.json        OpenStreetMap, query tools/data/q_davos.overpassql
 //   tools/data/cache/osm_davos_areas.json  OpenStreetMap quarters (Quartiere), query tools/data/q_davos_areas.overpassql
 //   tools/data/cache/geoadmin_tlm_strassen.json  swissTLM3D's roads, for the widths (tools/fetch-tlm-roads.mjs)
+//   tools/data/survey-widths.json          the streets' widths and pavements in the cadastral survey (tools/measure-survey-widths.mjs)
 //   tools/data/street-widths.json          the settlements' streets on the orthophoto (tools/measure-street-widths.mjs)
 //   tools/data/cache/davos_trees.json      Stadt Zürich tree cadastre (tools/fetch-davos-trees.mjs)
 // Frame: js/davos-frame.js (LV95 offset: x = east, z = south, metres). Buildings are drawn from swisstopo's
@@ -275,6 +276,39 @@ const TLM_WIDTHS = tlmRoadWidths(readJson('geoadmin_tlm_strassen.json').results,
   osm.elements.filter((e) => e.type === 'way' && e.tags?.highway && e.geometry).map((e) => ({ id: e.id, name: e.tags.name, nodes: e.nodes, pts: geomPts(e.geometry) })),
   buildings.map((b) => { let x = 0, z = 0; for (let i = 0; i < b.ring.length; i += 2) { x += b.ring[i]; z += b.ring[i + 1]; } return [(2 * x) / b.ring.length, (2 * z) / b.ring.length]; }),
   JSON.parse(fs.readFileSync(path.join(DIR, 'data', 'street-widths.json'), 'utf8')));
+// The streets the cadastral survey has as an area, as wide as it measured them, and its pavements (tools/measure-survey-widths.mjs)
+const SURVEYED = JSON.parse(fs.readFileSync(path.join(DIR, 'data', 'survey-widths.json'), 'utf8'));
+const TWO_WAY = 5.5; // m a through road with traffic both ways keeps at least: two buses pass
+const BUS_BACK = 6; // m one with a bus lane against the traffic: the lanes 1.5 m off the middle
+// The survey's width where the street is narrower than taken so far: wider ones keep theirs (the survey's area takes in verges and
+// forecourts, the terrain's bed ends there and the signs' posts stand beside it), and none gets narrower than `least`
+const surveyedWidth = (w, taken, least) => Math.min(taken, Math.max(least, w));
+const walkWays = osm.elements.filter((e) => e.type === 'way' && e.tags?.footway === 'sidewalk' && e.geometry).map((e) => geomPts(e.geometry));
+/** Whether a pavement mapped as a way of its own runs along the side (-1 left, 1 right) of the line `pts` */
+function walkBeside(pts, side, half) {
+  let n = 0, own = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], dx = pts[i][0] - ax, dz = pts[i][1] - az, L = Math.hypot(dx, dz) || 1, o = side * (half + 1), x = ax + dx / 2 - (dz / L) * o, z = az + dz / 2 + (dx / L) * o;
+    n += L;
+    if (walkWays.some((w) => w.some((q, k) => {
+      if (!k) return false;
+      const [px, pz] = w[k - 1], ex = q[0] - px, ez = q[1] - pz, f = Math.max(0, Math.min(1, ((x - px) * ex + (z - pz) * ez) / (ex * ex + ez * ez || 1)));
+      return Math.hypot(px + ex * f - x, pz + ez * f - z) < 2.5;
+    }))) own += L;
+  }
+  return own > 0.3 * n;
+}
+/** The pavements [left, right]: where the survey has one its width, else as tagged */
+function pavementsOf(t, base, pts, width, surveyed) {
+  const tagged = sidewalksOf(t, base);
+  if (!surveyed || (base === 'service' && !tagged)) return tagged;
+  const out = [0, 1].map((k) => {
+    const w = surveyed[1 + k];
+    if (w < 1.2 || t[`sidewalk:${k ? 'right' : 'left'}`] === 'separate' || t['sidewalk:both'] === 'separate' || t.sidewalk === 'separate') return tagged?.[k] || 0;
+    return tagged?.[k] || !walkBeside(pts, k ? 1 : -1, width / 2) ? r1(Math.min(3.5, Math.max(1.5, w))) : 0;
+  });
+  return out[0] || out[1] ? out : null;
+}
 const drivable = [];
 const deckWays = []; // every rendered bridge way: { record, nodes, pts (full), kept (indices of the simplified points), minor }
 // Nodes of rendered ways at ground level. Paths & steps often hang off a bridge's side (stairs down to the street or the
@@ -383,8 +417,10 @@ for (const e of osm.elements) {
   // (a lane each way: ~6.5 m curb to curb, as on the Promenade's one-way stretches)
   const trail = trailOf(t, kind);
   const mapped = num(t.width) ?? trail?.width ?? (busBack ? 6.5 : Math.max(WIDTH[base] ?? 3, lanes * 3));
-  const width = (!tunnel && TLM_WIDTHS.widthOf(e.id, kind, mapped, num(t.width) != null)) || mapped;
-  const sidewalk = sidewalksOf(t, base);
+  const surveyed = !tunnel && !bridge && SURVEYED[e.id];
+  const paved = (!tunnel && TLM_WIDTHS.widthOf(e.id, kind, mapped, num(t.width) != null)) || 0;
+  const width = surveyed ? surveyedWidth(surveyed[0], paved || mapped, busBack ? BUS_BACK : !oneway && /^(primary|secondary|tertiary)$/.test(base) ? TWO_WAY : 0) : paved || mapped;
+  const sidewalk = pavementsOf(t, base, pts, width, surveyed);
   // Tram streets (none in Davos): the tracks share the carriageway (OSM railway=tram ways run along them)
   const rounded = !bridge && !tunnel && kind !== 'steps' && e.nodes && e.nodes.length === pts.length ? roundBends(pts, e.nodes, kind) : null;
   const kept = rounded ? rounded.map((q) => q.p) : rdp(pts, 0.5);

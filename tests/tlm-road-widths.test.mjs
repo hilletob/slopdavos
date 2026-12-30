@@ -47,7 +47,8 @@ test('the geodata has the roads as wide as surveyed', () => {
   assert.equal(width('w41952830'), 3.5, 'Bahnhofstrasse, Wiesen');
   assert.equal(width('w26127865'), 4.2, 'Mattawaldstrasse');
   assert.equal(width('w213211117'), 3.1, 'Hitzenbodenstrasse');
-  assert.equal(width('w26149612'), 6.5, 'Hertistrasse: as tagged');
+  assert.equal(width('w26149612'), 5, 'Hertistrasse: 5 m of carriageway and 1.5 m of pavement, the 6.5 m of paving on the aerial image');
+  assert.equal(width('w37352306'), 5, 'Obere Strasse, as the cadastral survey has it');
 });
 
 test('the traffic still reaches Jenisberg, its lanes nearer the middle of the narrow roads', () => {
