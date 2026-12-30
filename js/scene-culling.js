@@ -335,6 +335,13 @@ function cullInstanced(mesh, { cell = 500, maxDistance = Infinity } = {}) {
   return chunks;
 }
 
+/** Shows an instanced mesh (its bounding sphere computed) only from `from` to `to` metres off the camera: the levels of a model of its own */
+function cullBetween(mesh, from, to) {
+  mesh.updateWorldMatrix(true, false);
+  const sphere = mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);
+  state.culled.push({ mesh, x: sphere.center.x, y: sphere.center.y, z: sphere.center.z, r: sphere.radius, d: to, from });
+}
+
 // Per frame (after the warm-up frame, which must see everything): hide the chunks beyond their cull distance
 function updateSceneCulling(cameraPosition) {
   const { x, y, z } = cameraPosition;
@@ -342,7 +349,8 @@ function updateSceneCulling(cameraPosition) {
     const dx = c.x - x;
     const dy = c.y - y;
     const dz = c.z - z;
-    c.mesh.visible = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r < c.d;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r;
+    c.mesh.visible = d < c.d && !(c.from > 0 && d < c.from);
   }
 }
 
@@ -398,4 +406,4 @@ function chunkedMeshes(geometry, material, { cell = 400, maxDistance = Infinity,
   });
 }
 
-export { setupSceneCulling, updateSceneCulling, SHADOW_PROXY_LAYER, chunkedMeshes, cullInstanced };
+export { setupSceneCulling, updateSceneCulling, SHADOW_PROXY_LAYER, chunkedMeshes, cullInstanced, cullBetween };

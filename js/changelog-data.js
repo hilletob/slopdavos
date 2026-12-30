@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-30',
     models: [
       {
+        id: 'lawinenverbauung', shots: ['lawinenverbauung-dorfberg'],
+        title: { de: 'Lawinenverbauungen am Schiahorn und am Dorfberg', en: 'Avalanche barriers on the Schiahorn and the Dorfberg' },
+        text: {
+          de: 'Rund 30 Kilometer Schneebrücken stehen jetzt an den Hängen über Davos, jede Reihe dort, wo die amtliche Vermessung sie eingemessen hat: rostbraune Stahlwerke, graue Einzelwerke und niedrige Böcke gegen das Schneegleiten. Im Winter liegt der Schnee bergseits an den Rosten.',
+          en: 'Some 30 kilometres of snow bridges now stand on the slopes over Davos, each row where the cadastral survey measured it: rusty steel works, grey single ones and low trestles against gliding snow. In winter the snow lies against their uphill side.'
+        }
+      },
+      {
         id: 'haus-dorf', shots: ['haus-edelweiss', 'haus-junkerboden'],
         title: { de: 'Geschlossene Häuser, ganze Fenster', en: 'Closed houses, whole windows' },
         text: {
