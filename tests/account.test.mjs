@@ -46,7 +46,7 @@ test('the SDK is pinned and stays out of a guest\'s start', () => {
 test('the login page is deployed, and its code never reaches the cache', () => {
   assert.match(read('.github/workflows/pages.yml'), /cp -R .*\bprivacy\.html\b.*\bauth\b.* _site\//);
   const sw = read('sw.js');
-  assert.ok(sw.indexOf("'auth/'") > 0 && sw.indexOf("'auth/'") < sw.indexOf('event.respondWith(fetch(request)'), 'auth/ goes by before the caching');
+  assert.ok(sw.indexOf("'auth/'") > 0 && sw.indexOf("'auth/'") < sw.indexOf('const answer = fetch(request).then((r) => keep('), 'auth/ goes by before the caching');
 });
 
 test('every provider has a label to show, and the texts are in both languages', () => {

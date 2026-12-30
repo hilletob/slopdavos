@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#1b1b1b" />
+  <title>GTA Davos</title>
+  <link rel="icon" type="image/png" href="./assets/icons/icon-192.png" />
+  <!-- Between two towns: the game's page goes here before it loads again somewhere else (js/moving.js). It stays this
+       small on purpose: nothing is built until the old town has left the memory. -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #060607; }
+    p { position: fixed; inset: auto 0 calc(18% + env(safe-area-inset-bottom)); margin: 0; text-align: center; color: #fff; font: 16px/1.4 system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <p id="moving-status" role="status">Moving the town…</p>
+  <noscript><a href="./play.html">GTA Davos</a></noscript>
+  <script type="module" src="./js/moving.js"></script>
+</body>
+</html>
