@@ -19,20 +19,28 @@ test('IntMap holds what a Map holds, through growth and deletions', () => {
 });
 
 test('the clear-up allocates until an old object has gone, once at a time, and gives up in the end', async () => {
-  let made = 0, left = 3;
-  class Ref { deref() { return --left > 0 ? {} : undefined; } }
-  const o = { Ref, wait: async () => {}, make: () => { made++; return new ArrayBuffer(8); } };
+  let made = 0;
+  const o = { watch: () => () => made >= 24, wait: async () => {}, make: () => { made++; return new ArrayBuffer(8); } };
   const first = tidyMemory(o);
   assert.equal(tidyMemory(o), first);
   assert.equal(await first, true);
   assert.equal(made, 24);
-  assert.equal(await tidyMemory({ ...o, Ref: class { deref() { return {}; } } }), false);
+  assert.equal(await tidyMemory({ ...o, watch: () => () => false }), false);
   assert.equal(await tidyMemory({ ...o, make: () => { throw new RangeError('no room'); } }), false);
   assert.deepEqual([tidyStats().runs, tidyStats().done], [3, 1]);
 });
 
 test('only Safari\'s engine is helped along', () => {
-  assert.ok(tidies({ navigator: { vendor: 'Apple Computer, Inc.' }, WeakRef }));
-  assert.ok(!tidies({ navigator: { vendor: 'Google Inc.' }, WeakRef }));
+  assert.ok(tidies({ navigator: { vendor: 'Apple Computer, Inc.' }, FinalizationRegistry }));
+  assert.ok(!tidies({ navigator: { vendor: 'Google Inc.' }, FinalizationRegistry }));
   assert.ok(!tidies({ navigator: { vendor: 'Apple Computer, Inc.' } }));
+});
+
+test('the creeks built a few at a time are the ones built at once', async () => {
+  const THREE = await import('three/webgpu'), { buildStreams, buildStreamsCalmly } = await import('../js/streams.js');
+  const shape = (group) => group.children.map((m) => [m.name, m.geometry?.attributes.position.count]);
+  let waits = 0;
+  const calm = await buildStreamsCalmly(new THREE.Scene(), async () => { waits++; });
+  assert.ok(waits > 5, `${waits} breaks`);
+  assert.deepEqual(shape(calm), shape(buildStreams(new THREE.Scene())));
 });

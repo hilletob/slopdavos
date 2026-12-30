@@ -80,3 +80,30 @@ test('hands kept in the pockets get there softly, stay while walking, and hang a
   for (let i = 0; i < 120; i++) { rig.holdT = 5; z += 1.3 / 60; rig.update(1 / 60, 0, z, 0, flat); } assert.ok(rig.holdW > 0.99);
   for (let i = 0; i < 180; i++) { z += 4 / 60; rig.update(1 / 60, 0, z, 0, flat); } assert.ok(rig.holdW < 0.01, `${rig.holdW}`);
 });
+
+test('in a bend every foot stays on its own side, walking and running, to the left and to the right', () => {
+  for (const [speed, spin, least] of [[1.4, 1.2, 0.07], [1.4, 2.6, 0.07], [2.2, 2.6, 0.03], [5.5, 1.2, 0.05], [5.5, 2, -0.02]]) for (const side of [1, -1]) {
+    const rig = new PersonRig({ seed: 0.4 }); rig.reset(0, 0, 0, flat);
+    let x = 0, z = 0, h = 0, gap = 9;
+    for (let i = 0; i < 360; i++) {
+      if (i > 90) h += side * spin / 60;
+      x += Math.sin(h) * speed / 60; z += Math.cos(h) * speed / 60; rig.update(1 / 60, x, z, h, flat);
+      const [l, r] = rig.feet.map((f) => (f.ax - x) * Math.cos(rig.yaw) - (f.az - z) * Math.sin(rig.yaw));
+      if (i > 150) gap = Math.min(gap, l - r);
+    }
+    assert.ok(gap > least, `${speed} m/s, ${side * spin} rad/s: ${(gap * 100).toFixed(0)} cm`);
+  }
+});
+
+test('up a steep slope one climbs on the ball: no ankle folded; down it no leg is left up behind', () => {
+  for (const [k, speed] of [[0.2, 1.4], [0.35, 1.4], [0.5, 1.4], [-0.2, 1.4], [-0.4, 1.4]]) {
+    const ground = (_o, _x, z) => z * k, rig = new PersonRig({ seed: 0.4 }); rig.reset(0, 0, 0, ground);
+    let up = -90, knee = 0;
+    for (let i = 0; i < 300; i++) {
+      rig.update(1 / 60, 0, i * speed / 60, 0, ground);
+      if (i > 90) for (const [t, s, f] of LEGS) { up = Math.max(up, ankle(rig, s, f)); knee = Math.max(knee, quat(rig, t).angleTo(quat(rig, s)) * DEG); }
+    }
+    assert.ok(up < 40, `slope ${k}: an ankle bent up ${up.toFixed(0)} degrees`);
+    if (k < 0) assert.ok(knee < 82, `slope ${k}: a knee bent ${knee.toFixed(0)} degrees`);
+  }
+});

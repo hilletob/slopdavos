@@ -160,3 +160,14 @@ test('deviceGone reloads once and tells the player when it happens again at once
   t += RELOAD_GAP;
   assert.equal(deviceGone('gone', opts), 'reloaded');
 });
+
+test('the scenery\'s builders wait while what they left behind is cleared up', async () => {
+  let done = null, tidied = 0, built = 0;
+  const queue = createSceneryQueue({ tidy: () => { tidied++; return new Promise((resolve) => { done = resolve; }); }, every: () => 3 });
+  const frames = (n) => { for (let i = 0; i < n; i++) queue.frame(0, () => { built++; return true; }, null); };
+  frames(60);
+  assert.deepEqual([built, tidied], [3, 1]);
+  done(); await new Promise((resolve) => setTimeout(resolve, 0));
+  frames(60);
+  assert.deepEqual([built, tidied], [6, 2]);
+});

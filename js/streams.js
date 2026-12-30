@@ -398,6 +398,19 @@ function solidMesh(parts, material, name) {
 }
 
 export function buildStreams(scene) {
+  const steps = streamSteps(scene);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+/** The same a few creeks at a time, `wait()` (a promise) between them: all at once it left ~200 MB behind on a phone */
+export async function buildStreamsCalmly(scene, wait) {
+  const steps = streamSteps(scene);
+  let step = steps.next();
+  while (!step.done) { await wait(); step = steps.next(); }
+  return step.value;
+}
+function* streamSteps(scene) {
   const group = new THREE.Group();
   group.name = 'Streams';
   group.userData.terrain = 'absolute';
@@ -405,7 +418,7 @@ export function buildStreams(scene) {
   const WATER = { uv: 2, aFlow: 2 };
   // (two sets of water and banks: the small creeks, snowed under in winter, and the larger streams that stay open)
   const sets = [false, true].map((small) => ({ small, water: list(WATER), bank: list({ uv: 2 }) })), stones = list({ normal: 3, uv: 2, aSide: 3 });
-  if (TERRAIN.channels) for (let o = 0; o < TERRAIN.channels.list.length; o++) channelWater(o, sets[0].water, stones);
+  if (TERRAIN.channels) for (let o = 0; o < TERRAIN.channels.list.length; o++) { yield; channelWater(o, sets[0].water, stones); }
   // (the mobile profile, js/quality.js worldRadius: only the stretches near the start)
   const near = [];
   for (const s of streams) {
@@ -418,7 +431,9 @@ export function buildStreams(scene) {
       } else run = null;
     }
   }
+  let points = 0;
   for (const s of near) {
+    if ((points += s.pts.length) > 600) { points = 0; yield; }
     const set = sets[s.width < SMALL ? 1 : 0];
     for (const line of openStretches(s)) creek(line, s.width, set.water, s.kind !== 'ditch' && s.kind !== 'drain' ? set.bank : null);
   }
@@ -430,9 +445,11 @@ export function buildStreams(scene) {
     triangles += attrs.size.length;
   };
   for (const { small, water, bank } of sets) {
+    yield;
     add(water, createStreamMaterial({ small }), 'Stream water', 3, small);
     add(bank, createBankMaterial({ small }), 'Stream banks', 2, small);
   }
+  yield;
   add(stones, createStoneMaterial(), 'Stream stones', 2);
   const planks = [];
   footbridges(planks);
