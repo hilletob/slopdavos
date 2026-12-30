@@ -22,6 +22,7 @@ import {
   createRoadPaintMaterial
 } from './tsl-materials.js';
 import { LANDMARK_EXCLUSIONS, BERGHAIN_TREE_SITES, SURVEYED_FOOTPRINTS } from './landmarks.js';
+import { LAMP_ROADS, LAMP_SITES } from './lamp-sites-data.js';
 import { mappedPoints, mappedBounds, mappedPolygonGeometry, mappedStrip, mappedRoadSegments, mappedGeometryGroups } from './mapped-geometry.js';
 import { CROSSWALKS } from './crosswalks-data.js';
 import { streetCorners, cornersIn, convexPlanes, inCornerCut } from './street-corners.js';
@@ -37,7 +38,7 @@ import { SPECIES_INDEX as TREE, SPECIES_HEIGHT, plantedTree, plantedAt } from '.
 export const SLED_AISLES = [[-1328.5, -51.6, -1304.8, -36], [-1215.7, -138.5, -1209.8, -95], [-1265.5, 177.5, -1248.1, 214.1]];
 import { QUALITY, REGION_ALL, WORLD } from './quality.js';
 import { indexGeometry } from './gpu-memory.js';
-import { inParkingBay, withoutTraced } from './ground-markings-area.js';
+import { withoutTraced } from './ground-markings-area.js';
 import { busBaySegments, streetBaySegments } from './bus-bays.js';
 import { FRAME } from './davos-frame.js';
 import { offTheRails, onCrossingRails } from './level-crossing-sites.js';
@@ -299,42 +300,20 @@ async function mergeCollections({ collections, onDeck, absolute }, { mergeCell =
   collections.clear();
   return meshes;
 }
-const streetSiteKeys = new Set(); // (the lamps' sites along the streets, one per 14 m square, never twice)
-// Where the street lamps end on a road leaving the town (its last houses, like an Ortsende): on the roads whose name
-// matches, no lamp beyond the line through (x, z) across (dx, dz), the direction away from the town. The Flüelastrasse
-// is lit through Davos Dorf up to Stilli; past the hamlet's last houses by the road (the two commercial buildings at
-// x ≈ 1900, just after the bus terminus) it climbs the Flüelatal to the pass unlit (Flüelapassstrasse, Via Pass dal
-// Flüela: the only carriageway up the valley). Nothing hangs off a missing mast either: the site carries the street-name
-// plate and the light (js/street-details.js), so the road beyond keeps neither. The Dischmastrasse likewise runs unlit
-// into the Dischma from Duchli on (x ≈ 1550, where it leaves Davos Dorf's last houses heading east).
-const UNLIT_BEYOND = [
-  { road: /Flüela/, x: 1920, z: -1765, dx: 0.97, dz: 0.24 },
-  { road: /Dischma/, x: 1550, z: -210, dx: 0.99, dz: 0.12 }
-];
-const beyondStreetLamps = (road, x, z) => UNLIT_BEYOND.some((e) => e.road.test(road.name || '') && (x - e.x) * e.dx + (z - e.z) * e.dz > 0);
-
-const LAMP_STREETS = /^(motorway|trunk|primary|secondary|tertiary)(_link)?$|^(residential|unclassified)$/;
+const streetSiteKeys = new Set(); // (the lamps that stand already, never twice)
+/** A lamp of js/lamp-sites-data.js: its foot, the way it looks (nx, nz) and along the street (ux, uz), its street and kind */
+const roadsById = new Map(TOWN_DATA.roads.map((r) => [r.id, r]));
+const lampSite = ([x, z, deg, road, kind]) => {
+  const nx = Math.cos(deg * Math.PI / 180), nz = Math.sin(deg * Math.PI / 180), r = roadsById.get(LAMP_ROADS[road]);
+  return r ? { x, z, nx, nz, ux: -nz, uz: nx, name: r.name || '', road: r, kind } : null;
+};
 /**
- * The street lamps outside the part of the valley that is built in detail (the mobile profile, js/quality.js
- * worldRadius): their places alone, for their light (js/town-lamps.js); no mast stands there. As buildGroundLayers sets
- * them, but without its look at the crossing streets.
+ * The street lamps outside the part of the valley that is built in detail (the mobile profile, js/quality.js worldRadius):
+ * their places alone, for their light (js/town-lamps.js); no mast stands there.
  */
 function lampSitesBeyond() {
-  const sites = [], keys = new Set(streetSiteKeys);
-  if (WORLD.radius === Infinity) return sites;
-  for (const s of mappedRoadSegments()) {
-    if (s.len < 12 || !LAMP_STREETS.test(s.road.kind) || isBenched(s.road)) continue;
-    const count = Math.max(1, Math.floor(s.len / 34));
-    for (let k = 0; k < count; k++) for (const side of [-1, 1]) {
-      const t = (k + 0.5) / count, nx = -s.uz * side, nz = s.ux * side;
-      const x = s.a.x + s.ux * s.len * t + nx * (s.width / 2 + 1.3), z = s.a.z + s.uz * s.len * t + nz * (s.width / 2 + 1.3);
-      const key = `${Math.round(x / 14)}/${Math.round(z / 14)}`;
-      if (keys.has(key) || beyondStreetLamps(s.road, x, z)) continue;
-      keys.add(key);
-      sites.push({ x, z, nx: -nx, nz: -nz });
-    }
-  }
-  return sites;
+  if (WORLD.radius === Infinity) return [];
+  return LAMP_SITES.filter((l) => !streetSiteKeys.has(l)).map(lampSite).filter(Boolean);
 }
 
 /**
@@ -478,14 +457,6 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   };
   // Does (x, z) stand on the asphalt of a carriageway other than `source`'s way (its rectangle grown by `pad`), or
   // on the asphalt of a rounded corner?
-  const onOtherCarriageway = (x, z, source, pad = 0) => {
-    const p = { x, z };
-    for (const o of nearbyCarriageways(p, p, pad)) {
-      if (o.road === source.road || o.bridge !== source.bridge) continue;
-      if (roadPlanes(o, pad).every(([nx, nz, c]) => nx * x + nz * z - c >= 0)) return true;
-    }
-    return !source.bridge && inCornerCut(corners, x, z);
-  };
   const stripPoints = (s, half, offset = 0) => [
     edgePoint(s, 0, offset - half), edgePoint(s, 1, offset - half), edgePoint(s, 1, offset + half), edgePoint(s, 0, offset + half),
   ];
@@ -746,7 +717,6 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       }
     }
     collect(mappedPolygonGeometry(stripPoints(s, width / 2), [], y), roadMat);
-    const nx = -s.uz, nz = s.ux;
     // Sidewalks along the street ([left, right] of the way: offsets -, +), from the curb (width / 2 .. + 0.16 m) out,
     // clipped out of the other carriageways (junctions, driveways)
     if (s.road.sidewalk && !deckContext) {
@@ -786,22 +756,12 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         curbRuns++;
       }
     }
-    // (a narrow deck without pavements, `verge`, has no room for a mast: it would stand beside it in the river)
-    if (streetSites && s.len >= (deckContext ? 24 : 12) && s.road.verge === undefined && s.road.kind !== 'service' && !s.road.bay) {
-      const count = Math.max(1, Math.floor(s.len / 34));
-      for (let k = 0; k < count; k++) for (const side of [-1, 1]) {
-        const t = (k + 0.5) / count, x = s.a.x + s.ux * s.len * t + nx * side * (width / 2 + 1.3),
-          z = s.a.z + s.uz * s.len * t + nz * side * (width / 2 + 1.3);
-        // (never on another carriageway: at a junction the crossing road's asphalt, or the rounded corner's, reaches
-        // past this road's pavement; the mast stands 0.6 m clear of any curb)
-        if (onOtherCarriageway(x, z, s, 0.6)) continue;
-        if (beyondStreetLamps(s.road, x, z) || inParkingBay(x, z, 0.3)) continue;
-        const key = `${Math.round(x / 14)}/${Math.round(z / 14)}`;
-        if (streetSiteKeys.has(key)) continue;
-        streetSiteKeys.add(key);
-        mappedStreetSites.push({ x, z, nx: -nx * side, nz: -nz * side, ux: s.ux, uz: s.uz, name: s.road.name || '', road: s.road });
-      }
-    }
+  }
+  // The street lamps (tools/build-lamp-sites.mjs)
+  if (streetSites) for (const l of LAMP_SITES) {
+    if (streetSiteKeys.has(l) || !region.owns(l[0], l[1]) || inCornerCut(corners, l[0], l[1])) continue;
+    const site = lampSite(l);
+    if (site) { streetSiteKeys.add(l); mappedStreetSites.push(site); }
   }
   collector.deckContext = false;
   await buildPause();

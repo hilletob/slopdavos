@@ -13,6 +13,7 @@
     "data:decks": "node tools/fetch-bridge-decks.mjs",
     "data:av": "node tools/fetch-av.mjs",
     "data:barriers": "node tools/build-avalanche-barriers.mjs",
+    "data:lamps": "node tools/fetch-lamps.mjs && node tools/build-lamp-sites.mjs",
     "data:tlm-roads": "node tools/fetch-tlm-roads.mjs",
     "data:street-widths": "node tools/measure-street-widths.mjs",
     "data:geo": "node tools/build-davos-geodata.mjs",

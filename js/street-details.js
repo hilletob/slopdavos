@@ -14,7 +14,7 @@ import { nearestMappedRoad } from './mapped-geometry.js';
 import { groundHeight, surfaceHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
 import { winter } from './season.js';
-import { LAMP_DECAY } from './lamp-map.js';
+import { LAMP_ANGLE, LAMP_DECAY } from './lamp-map.js';
 import { LAMP_COLOUR, createTownLamps } from './town-lamps.js';
 
 // js/street-details.js
@@ -165,6 +165,8 @@ function buildStreetDetails(scene) {
   // silver round mast (~9 m) bending over in a swan neck to a small flat LED head, ~4000 K at night (LAMP_COLOUR); local
   // +x along the arm (towards the road), the lens 2.05 m out at 8.93 m. Mast, neck and head in one geometry.
   const DAVOS_LAMP = { reach: 2.05, y: 8.93 };
+  // … as tall as that on the main streets, lower in the quarters and along the footways (js/lamp-sites-data.js kind)
+  const LAMP_SIZE = [1, 0.78, 0.55];
   const davosMastMat = new THREE.MeshStandardNodeMaterial({ color: 0xb4b9bd, roughness: 0.38, metalness: 0.72 });
   const davosLampGlow = new THREE.MeshBasicNodeMaterial();
   davosLampGlow.colorNode = mix(color(0x9a9d9f), color(LAMP_COLOUR).mul(2.4), smoothstep(0.4, 1.1, cityUniforms.uInteriorGlow)); // (the same white as its spot below)
@@ -189,12 +191,11 @@ function buildStreetDetails(scene) {
   const signalIntersections = [];
   const davosMastMatrices = []; // the swan-neck masts
   const davosMastSites = []; // their light sites, by instance (put out when one is knocked over)
-  // No lamp on the hotels' side of the Promenade before these ([x, z]: the hotels, OSM tourism=hotel, and the Parsennbahn's
-  // valley station): the masts across the street light it (the user, 2026-12-25: there are no old candelabras there)
-  const NO_LAMP_BEFORE = [[699, -1511], [672, -1389], [668, -1440], [544, -1165], [551, -963], [318, -735], [187, -619],
-    [166, -667], [-266, -532], [-604, -121], [-590, 73], [-622, 204]];
   const cobraLampSites = [];
-  const lampHead = (s) => ({ x: s.x + s.nx * DAVOS_LAMP.reach, y: DAVOS_LAMP.y - 0.05, z: s.z + s.nz * DAVOS_LAMP.reach, tx: s.x + s.nx * 3.6, tz: s.z + s.nz * 3.6 });
+  const lampHead = (s) => {
+    const k = LAMP_SIZE[s.kind] ?? 1, reach = DAVOS_LAMP.reach * k;
+    return { x: s.x + s.nx * reach, y: (DAVOS_LAMP.y - 0.05) * k, z: s.z + s.nz * reach, tx: s.x + s.nx * 3.6 * k, tz: s.z + s.nz * 3.6 * k };
+  };
   // Only nearby poles can conflict, even with street furniture across the whole island.
   const POLE_CELL = 8;
   const poleCells = new Map();
@@ -207,7 +208,7 @@ function buildStreetDetails(scene) {
     addFootprint(x, z, width, width, true);
   }
 
-  const streetSignMatrices = new Map();
+  const streetSignMatrices = new Map(), signNth = new Map(); // (a street's name on every third of its lamps)
   {
     const expansionStreetSigns = new Set(['Schlesische Straße', 'Skalitzer Straße', 'Kreuzbergstraße', 'Kottbusser Damm',
       'Oranienstraße', 'Bergmannstraße', 'Karl-Marx-Allee', 'Frankfurter Allee', 'Warschauer Straße', 'Boxhagener Straße',
@@ -221,15 +222,17 @@ function buildStreetDetails(scene) {
       if (waterAt(s.x, s.z) && !s.road.bridge) continue;
       const block = blockAt(s.x, s.z);
       if (block && !block.sidewalk && !block.id?.toString().startsWith('sidewalk') && block.source && !block.park) continue;
-      if (s.name === 'Promenade' && NO_LAMP_BEFORE.some(([hx, hz]) => Math.hypot(hx - s.x, hz - s.z) < 32 && (hx - s.x) * s.nx + (hz - s.z) * s.nz < 0)) continue;
       const yaw = Math.atan2(-s.nz, s.nx);
-      setMatrix(davosMastMatrices, s.x, 0, s.z, 1, 1, 1, yaw);
+      const size = LAMP_SIZE[s.kind] ?? 1;
+      setMatrix(davosMastMatrices, s.x, 0, s.z, size, size, size, yaw);
       cobraLampSites.push(lampHead(s));
       davosMastSites.push(cobraLampSites[cobraLampSites.length - 1]);
       addPole(s.x, s.z, 0.15);
-      if (s.name && i % 4 === 0 && (streetSignMatrices.has(s.name) || streetSignMatrices.size < 70 || expansionStreetSigns.has(s.name))) {
+      const nth = s.name ? signNth.get(s.name) || 0 : 0;
+      signNth.set(s.name, nth + 1);
+      if (s.name && nth % 3 === 0 && (streetSignMatrices.has(s.name) || streetSignMatrices.size < 70 || expansionStreetSigns.has(s.name))) {
         if (!streetSignMatrices.has(s.name)) streetSignMatrices.set(s.name, []);
-        setMatrix(streetSignMatrices.get(s.name), s.x, 3.25, s.z, 1.8, 0.33, 0.055, -Math.atan2(s.uz, s.ux));
+        setMatrix(streetSignMatrices.get(s.name), s.x, 3.25 * Math.max(0.8, size), s.z, 1.8, 0.33, 0.055, -Math.atan2(s.uz, s.ux));
       }
     }
     const signalKeys = new Set();
@@ -445,10 +448,9 @@ function buildStreetDetails(scene) {
   const streetlightSpotPool = [];
   for (let i = 0; i < STREETLIGHT_SPOT_POOL; i++) {
     // Cobra-head LED luminaire: wide downward spread (0.96 rad half-angle) illuminating both road and sidewalk.
-    // Davos: the masts' flat LED heads (~4000 K) spread their light wide: ~28 m across at the cone's edge
-    // from 8.9 m up (1.0 rad half-angle), brightest straight below and fading the whole way out (penumbra 0.9), so the
+    // Davos: the masts' flat LED heads (~4000 K) spread their light wide (js/lamp-map.js LAMP_ANGLE), brightest straight below and fading the whole way out (penumbra 0.9), so the
     // pools of neighbouring masts meet in a dim glow instead of standing as hard white discs on black asphalt.
-    const spot = new THREE.SpotLight(LAMP_COLOUR, 0, 34, 1.0, 0.9, LAMP_DECAY);
+    const spot = new THREE.SpotLight(LAMP_COLOUR, 0, 34, LAMP_ANGLE, 0.9, LAMP_DECAY);
     spot.position.set(0, -1000, 0);
     spot.target.position.set(0, -1001, 0);
     streetLightsGroup.add(spot, spot.target);
@@ -456,7 +458,7 @@ function buildStreetDetails(scene) {
   }
 
   // Every lamp's light beyond the pools (and on a phone, which has no real lights, all of it): js/town-lamps.js
-  const LAMP_CANDELA = 20;
+  const LAMP_CANDELA = 30;
   const townLamps = createTownLamps(scene, { masts: [...cobraLampSites, ...lampSitesBeyond().map(lampHead)], candela: LAMP_CANDELA, height: surfaceHeight });
 
   // Source positions are static. Query nearby cells instead of scanning the island every frame.

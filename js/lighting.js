@@ -359,7 +359,8 @@ class LightingSystem {
     cityUniforms.uSkyTopColor.value.setRGB(s.skyTopR, s.skyTopG, s.skyTopB, THREE.SRGBColorSpace);
     cityUniforms.uSkyHorizonColor.value.setRGB(s.skyHorizonR, s.skyHorizonG, s.skyHorizonB, THREE.SRGBColorSpace);
     cityUniforms.uInteriorGlow.value = s.interiorGlow;
-    cityUniforms.uRoadWetness.value = wx ? Math.max(s.roadWetness, wx.wet) : s.roadWetness;
+    // (the weather alone makes puddles, from 0.1 on: on a dry night they lay in the lamps' light as black holes)
+    cityUniforms.uRoadWetness.value = wx ? Math.max(Math.min(s.roadWetness, 0.1), wx.wet) : s.roadWetness;
     if (cityUniforms.uCanyonBounce) cityUniforms.uCanyonBounce.value = s.canyonBounce;
 
     const b = this.baked;

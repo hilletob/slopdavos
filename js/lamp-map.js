@@ -16,6 +16,8 @@ export const TILE_COLUMNS = 32;
 export const REACH = 26; // m: how far from its foot a lamp is in the map
 /** The masts' decay: far less than the 2 of a bare point, or a white van's roof 6 m under the lamp burns out over a dark street */
 export const LAMP_DECAY = 0.5;
+/** The masts' cone (rad from its middle): wide, for one row lights the whole street and the next lamp stands ~35 m on */
+export const LAMP_ANGLE = 1.2;
 export const LIGHT_FULL = 0.8; // the ground's light at 255, per candela of the lamp
 export const SOFT_FULL = 0.33;
 
@@ -35,7 +37,7 @@ export function groundLight(lamp, dx, dz) {
   const d = Math.hypot(dx, dz, lamp.y), cos = lamp.y / d;
   if (lamp.warm) return lamp.share * cos * falloff(d, lamp.reach, 1.35);
   const l = Math.hypot(lamp.ax, lamp.az, lamp.y), along = (dx * lamp.ax + dz * lamp.az + lamp.y * lamp.y) / (d * l);
-  return cos * falloff(d, 34, LAMP_DECAY) * smooth(Math.cos(1), Math.cos(0.1), along);
+  return cos * falloff(d, 34, LAMP_DECAY) * smooth(Math.cos(LAMP_ANGLE), Math.cos(LAMP_ANGLE * 0.1), along);
 }
 
 /** The light the street under a lamp throws back round it, at d m from its foot, per candela */
