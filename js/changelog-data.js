@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-30',
     models: [
       {
+        id: 'mauern', shots: ['mauern-strela'],
+        title: { de: 'Garten- und Stützmauern zwischen Promenade und Schatzalp', en: 'Garden and retaining walls between the Promenade and the Schatzalp' },
+        text: {
+          de: 'Rund acht Kilometer Mauern stehen jetzt um Gärten, Höfe und Terrassen, dort und so dick, wie die amtliche Vermessung sie eingemessen hat: Beton zwischen den Häusern, Bruchstein am Hang. Dazu kommen die ersten Treppen im Freien. Das Quartier ist ein Versuch, der Rest der Stadt folgt vielleicht.',
+          en: 'Some eight kilometres of walls now stand round gardens, yards and terraces, where and as thick as the cadastral survey measured them: concrete among the houses, rubble stone on the slope. The first outdoor stairs come with them. This quarter is a trial, the rest of the town may follow.'
+        }
+      },
+      {
         id: 'lawinenverbauung', shots: ['lawinenverbauung-dorfberg'],
         title: { de: 'Lawinenverbauungen am Schiahorn und am Dorfberg', en: 'Avalanche barriers on the Schiahorn and the Dorfberg' },
         text: {

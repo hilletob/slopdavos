@@ -17,17 +17,19 @@ import { KIND, wallColliders, wallLines, wallTriangles } from './street-walls-da
 const TILE = QUALITY.mobile ? 1536 : 512; // (a phone draws few and larger ones: 60 draws a frame for 20k triangles)
 
 // --- Material ------------------------------------------------------------------------------------------------------------
-// Concrete: light grey, the formwork's boards every 0.5 m up the face, panels of 2.5 m a shade apart, damp streaks down
+// Concrete: the grey of a weathered wall (a new one's would pass for a plastered house), the formwork's boards every 0.5 m up the face, panels of 2.5 m a shade apart, damp streaks down
 // it. Rubble: grey-brown stones in uneven courses with dark joints (as js/level-lots.js). Rock: grey with a brownish
 // cast, in rough benches. The coping: a paler, smooth concrete.
-function wallMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
+let material = null;
+export function wallMaterial() {
+  if (material) return material; // (js/survey-walls.js has it too)
+  const m = material = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   // (into the shadow map with its back faces: the face, lit at a glancing angle, does not shade itself in stripes)
   m.shadowSide = THREE.BackSide;
   const kind = attribute('aKind', 'float');
   const is = (k) => step(k - 0.5, kind).mul(step(kind, k + 0.5));
   const rubble = is(KIND.rubble), rock = is(KIND.rock), coping = is(KIND.coping);
-  const CONCRETE = vec3(0.55, 0.55, 0.53), RUBBLE = vec3(0.31, 0.295, 0.27), ROCK = vec3(0.4, 0.38, 0.34), COPING = vec3(0.62, 0.62, 0.6);
+  const CONCRETE = vec3(0.34, 0.335, 0.315), RUBBLE = vec3(0.31, 0.295, 0.27), ROCK = vec3(0.4, 0.38, 0.34), COPING = vec3(0.42, 0.415, 0.395);
   if (QUALITY.simpleMaterials) {
     m.colorNode = mix(mix(mix(CONCRETE, RUBBLE, rubble), ROCK, rock), COPING, coping);
     return m;
