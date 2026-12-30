@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, attribute, float, floor, fract, hash, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, uv, vec3 } from 'three/tsl';
 import { winter } from './season.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -285,5 +286,5 @@ export function buildRaetiaCenter(scene) {
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders: [] };
+  return settled('raetia-center', { group: root, colliders: [] });
 }

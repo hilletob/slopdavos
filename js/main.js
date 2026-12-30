@@ -37,7 +37,7 @@ import { buildRainfall } from './rainfall.js';
 import { buildLightning } from './lightning.js';
 import { createWeather, weatherSwitch, weatherText } from './weather.js';
 import { msg } from './messages.js';
-import { buildStreams } from './streams.js';
+import { buildStreams, buildStreamsCalmly } from './streams.js';
 import { buildShops } from './shops.js';
 import { buildBergbahnen, FUNICULAR_CONTROLS } from './bergbahnen.js';
 import { LIFT_CONTROLS, TRAM_CONTROLS } from './lift-lines.js';
@@ -424,6 +424,7 @@ addEventListener('unhandledrejection', (e) => boot.error('unhandled: ' + errorTe
 async function initApp() {
   // (on a phone with Safari's engine: JavaScript's memory cleared up in good time, while loading too, js/tidy-memory.js)
   const tidying = QUALITY.tidyEvery > 0 && tidies();
+  let calmAt = Infinity; // (a while after the start most of what is built later stands)
   let tidier = tidying ? keepTidy(QUALITY.tidyLoading) : 0;
   const container = document.getElementById('canvas-container');
   // The loading screen (js/loading-screen.js): its line, its bar, the notes on a last start that went wrong
@@ -627,7 +628,7 @@ async function initApp() {
     if (worldHooks.controllers) worldHooks.controllers.addKnockablePosts(posts); else winterHikePosts = posts; // (their signposts are solid)
   };
   const winterSceneryPending = () => !skipped('winter') && !winterSceneryBuilt;
-  if (skipped('winter')) { /* (no pistes, trails or winter hikes) */ } else if (!QUALITY.lazyWinter || isWinter()) buildWinterScenery();
+  if (skipped('winter')) { /* (no pistes, trails or winter hikes) */ } else if (!QUALITY.lazyWinter || isWinter()) { buildWinterScenery(); await breathe(); }
   else {
     const stop = onSeasonChange((on) => {
       if (!on) return;
@@ -642,7 +643,7 @@ async function initApp() {
   // (the mobile profile, js/quality.js: the golf course and the streams are built a few seconds after the first frame,
   // one at a time: their build allocates ~1.5 GB of short-lived arrays, which then never adds to the start's peak)
   let golfCourse = null; // (js/golf.js, for its reach on the phone)
-  const scenery = QUALITY.name === 'mobile' ? createSceneryQueue() : null;
+  const scenery = QUALITY.name === 'mobile' ? createSceneryQueue({ tidy: tidying ? () => { releaseStatic(); return tidyMemory(); } : null, every: () => (performance.now() < calmAt ? 4 : 40) }) : null;
   const deferred = [];
   const buildLater = (name, build, wanted = null) => (QUALITY.deferScenery ? deferred.push({ name, build, wanted }) : build()); // (`wanted()`: not before it holds)
   // (not under the snow, nor from afar: that build was the phone's peak of memory after every start)
@@ -656,7 +657,7 @@ async function initApp() {
   // the road paint and the yards traced from the aerial photo, cell by cell near the camera (js/vector-ground.js)
   const groundMarkings = skipped('ground') ? { update: NOOP } : streamGroundMarkings(scene);
   const winterSports = skipped('winter') ? { update: NOOP } : buildWinterSports(scene); // skiers and snowboarders on the runs near the camera, in winter
-  if (!skipped('streams')) buildLater('streams', () => buildStreams(scene)); // the Landwasser's open stretches, the Dischmabach and the side creeks
+  if (!skipped('streams')) buildLater('streams', () => (scenery ? buildStreamsCalmly(scene, async () => { await scenery.wait(); if (tidying) await tidyMemory(); }) : buildStreams(scene))); // the Landwasser's open stretches, the Dischmabach and the side creeks
   const shops = skipped('shops') ? { refine: NOOP } : buildShops(scene); // the businesses' signs (js/shops-data.js)
   const parking = skipped('parking') || world ? { colliders: [], update: NOOP } : buildParking(scene); // the car parks' bays and parked cars (js/parking-data.js)
   if (world && !skipped('parking')) world.addBuilder(parkingBuilder()); // (cell by cell round the player instead)
@@ -941,6 +942,7 @@ async function initApp() {
   const vbd = skipped('traffic') ? noVehicles() : buildVBD(scene); // the Verkehrsbetrieb Davos buses on their lines
   const levelCrossings = skipped('rhb') ? noVehicles() : buildLevelCrossings(scene, rhb); // booms and flashing lights where roads cross the RhB
   markInit('trams');
+  await breathe();
   const { colliders: landmarkColliders } = buildLandmarks(scene);
   const wiesenerViadukt = skipped('wiesenerViadukt') ? { colliders: [] } : buildWiesenerViadukt(scene); // the RhB's stone viaduct over the Landwasser gorge at Davos Wiesen, the track on its surveyed deck (js/wiesener-viadukt.js)
   const streetWalls = skipped('walls') ? { colliders: [] } : buildStreetWalls(scene); // the retaining walls along the streets, standing in the terrain's cuts (js/street-walls.js)
@@ -990,9 +992,11 @@ async function initApp() {
   const cityBlocks = buildCityBlocks(scene, { bag: !!swissBuildings || skipped('buildings'), covered: residential?.covered });
   if (skipped('buildings')) scene.remove(cityBlocks.group); // (the colliders stay)
   markInit('blocks');
+  await breathe();
   if (world) await world.settle(); // (the track bed and the car parks of the start's cells: their colliders below)
   const allColliders = liftColliders([...landmarkColliders, ...seehornColliders(), ...(bergbahnen.colliders || []), ...cityBlocks.colliders, ...(cityGrid.colliders || []), ...parking.colliders, ...detailHouses.colliders, ...landmarkBuildings.colliders, ...wiesenerViadukt.colliders, ...streetWalls.colliders, ...pfadiheim.colliders, ...spital.colliders, ...samd.colliders, ...kongressHotel.colliders, ...unold.colliders, ...kirchnerMuseum.colliders, ...centralSporthotel.colliders, ...seehof.colliders, ...ameron.colliders, ...schweizerhof.colliders, ...hiltonGardenInn.colliders, ...meierhof.colliders, ...montana.colliders, ...sportHotelParsenn.colliders, ...symondpark.colliders, ...buendnerhof.colliders, ...hotelPostMorosani.colliders, ...grischa.colliders, ...casaBellina.colliders, ...stTheodul.colliders, ...turmhotelVictoria.colliders, ...gredighaus.colliders, ...villaVecchia.colliders, ...schneiders.colliders, ...hotelAltePost.colliders, ...hausFrohsinn.colliders, ...schneidersChalet.colliders, ...pischa.colliders, ...weber.colliders, ...migrosDorf.colliders, ...sparDorf.colliders, ...bubenbrunnen.colliders, ...parsennbahnTal.colliders, ...feuerwehrDorf.colliders, ...parsennGada.colliders, ...talstrasseBlock.colliders, ...talstrasseChalet.colliders, ...felina.colliders, ...kuenzli.colliders, ...sunnabelle.colliders, ...duchliStall.colliders, ...davosBiogas.colliders, ...solariapark.colliders, ...ettingerSport.colliders, ...seeliPark.colliders, ...hardRockHotel.colliders, ...tinzenblick.colliders, ...pauluskirche.colliders, ...schweizerhaus.colliders, ...fegDavos.colliders, ...pischaTerminal.colliders, ...clubHotel.colliders, ...bristol.colliders, ...hofmaenner.colliders, ...europeBlock.colliders, ...promenadeMansard.colliders, ...clubHotelTower.colliders, ...dischmaRowA.colliders, ...dischmaRowB.colliders, ...schulenPlatz.colliders, ...promenadePlatz.colliders, ...promenadeDorf.colliders, ...promenadeNord.colliders, ...promenadeMitte.colliders, ...talstrasse2.colliders, ...talstrasse1.colliders, ...talstrasse3.colliders, ...talstrasse4.colliders, ...mattastrasse1.colliders, ...mattastrasse2.colliders, ...obereStrasse2.colliders, ...obereStrasse1.colliders, ...ettingerPlatz.colliders, ...schuleBuenda.colliders, ...promenadeWest.colliders, ...promenadePlatzNord.colliders, ...promenadeMitte2.colliders, ...promenadePlatz2.colliders, ...promenadeDorfNord.colliders, ...altePost.colliders, ...postCoop.colliders, ...raetiaCenter.colliders, ...belvedere.colliders, ...marienkirche.colliders, ...bhfWest.colliders, ...jakobshornBerg.colliders, ...weissfluhjoch.colliders, ...jschalp.colliders, ...schatzalp.colliders, ...schatzalpSolarien.colliders, ...schatzalpBergstation.colliders, ...buenda.colliders, ...alpengold.colliders, ...waldhotel.colliders, ...flueela.colliders, ...herzJesu.colliders, ...rathaus.colliders, ...slf.colliders, ...pmod.colliders, ...concordia.colliders, ...mountainPlaza.colliders, ...tobelmuehle.colliders, ...national.colliders, ...faerbi.colliders, ...seebuel.colliders, ...edelweiss.colliders, ...josephsHouse.colliders, ...kulm.colliders, ...bolgenPlaza.colliders, ...aoFoundation.colliders, ...youthpalace.colliders, ...flueelaHospiz.colliders, ...rhbStations.colliders, ...hoehenweg.colliders, ...pischaDeck.colliders, ...langlaufzentrum.colliders, ...bhfDorfUmgebung.colliders, ...flueelastrasse.colliders, ...herti.colliders, ...buendaWest.colliders, ...buendaOst.colliders, ...museumstrasse.colliders, ...zentrumRest.colliders, ...dorfstrasse.colliders, ...einzelbauten6.colliders, ...hohePromenade.colliders, ...boertjistrasse.colliders, ...hofstrasse.colliders, ...hoehwaldstrasse.colliders, ...gruenistrasse.colliders, ...skistrasse.colliders, ...wolfgang.colliders, ...seeufer.colliders, ...hochgebirgsklinik.colliders, ...dorfNord.colliders, ...dorfOst.colliders, ...dorfWest.colliders, ...schiaweg.colliders, ...turbanstrasse.colliders, ...edenstrasse.colliders, ...albertistrasse.colliders, ...tobelmuehlestrasse.colliders, ...jenatschstrasse.colliders, ...rossweidstrasse.colliders, ...wildenerstrasse.colliders, ...bolgenstrasse.colliders, ...landwasserstrasse.colliders, ...laerchenring.colliders, ...riedstrasse.colliders, ...hertistrasse.colliders, ...alteinring.colliders, ...spinnelenweg.colliders, ...panoramaHotel.colliders, ...seewiesenstrasse.colliders, ...nachzuegler.colliders, ...anemonenweg.colliders, ...erbalpweg.colliders, ...bobbahnstrasse.colliders, ...arbaweg.colliders, ...crestannes.colliders, ...eggastrasse.colliders, ...spitalweg.colliders, ...obereHofstrasse.colliders, ...talstrasse.colliders, ...foehrenweg.colliders, ...mattastrasse.colliders, ...schwarzhornweg.colliders, ...bedraweg.colliders, ...mattawaldstrasse.colliders, ...daehlenwaldstrasse.colliders, ...strelaalpstrasse.colliders, ...oberhoefji.colliders, ...bueelweg.colliders, ...clavadeleralp.colliders, ...inDenBueelen.colliders, ...dischmaweg.colliders, ...staflerstrasse.colliders, ...laerchenweg.colliders, ...lengmattastrasse.colliders, ...bordweg.colliders, ...gadenstattweg.colliders, ...bruechweg.colliders, ...eggaBodenstrasse.colliders, ...junkerbodenstrasse.colliders, ...baerentalerstrasse.colliders, ...hitzenbodenstrasse.colliders, ...chegelplatz.colliders, ...ortolfistrasse.colliders, ...chummastrasse.colliders, ...riedweg.colliders, ...spinerstrasse.colliders, ...leidbachalpstrasse.colliders, ...aussergasse.colliders, ...obergasse.colliders, ...wiesenHauptstrasse.colliders, ...chruezaweg.colliders, ...bodaweg.colliders, ...jenisberg.colliders, ...obererSchluochtweg.colliders, ...tschuggen.colliders, ...wiesnerAlpweg.colliders, ...flueelamederweg.colliders, ...oberalpstrasse.colliders, ...guferstrasse.colliders, ...kirchenstrasse.colliders, ...schmelzboden.colliders, ...hautweg.colliders, ...inneralpstrasse.colliders, ...stafelalp.colliders, ...sertigerstrasse.colliders, ...dischmaUnten.colliders, ...dischmaOben.colliders, ...sertigDoerfli.colliders, ...chueealp.colliders, ...arosastrasse.colliders, ...schluochtstrasse.colliders, ...langwiesDorf.colliders, ...fondeierstrasse.colliders, ...underwis.colliders, ...medergerstrasse.colliders, ...sapuen.colliders, ...sapuenerstrasse.colliders, ...(world ? world.colliders() : [])]);
 
+  await breathe();
   const streetDetails = skipped('details')
     ? { footprints: [], signalIntersections: [], trees: [], knockablePosts: [], audioSignals: [], signalClock: { value: 0 }, update: null }
     : buildStreetDetails(scene);
@@ -1001,6 +1005,7 @@ async function initApp() {
   const terrainStats = { rigid: 0, instances: 0, draped: 0, displaced: 0 };
   for (const root of scene.children.filter((o) => !flatWorld.has(o))) placeOnTerrain(root, terrainStats);
   markInit('terrain');
+  await breathe();
   // Buildings turned along non-grid streets have oriented colliders whose world bounds reach past their lots: they stay
   // inside the property line anyway, so the road network (lanes & sidewalks) doesn't need them.
   // Elevated building sections that clear even a bus don't obstruct ground traffic.
@@ -1011,6 +1016,7 @@ async function initApp() {
   ], streetDetails.signalIntersections);
   if (skipped('traffic')) scene.remove(trafficSystem.group); // (?qset=skip:traffic: they drive unseen)
   markInit('traffic');
+  await breathe();
   const trafficBodies = [...trams.bodies, ...rhb.bodies, ...vbd.bodies, ...levelCrossings.bodies]; // (+ the parked snow groomer, below)
   trafficSystem.setTramBodies(trafficBodies);
   trafficSystem.setGates(levelCrossings.gates || []); // (the people wait at the closed level crossings too)
@@ -1027,6 +1033,7 @@ async function initApp() {
   const trafficSigns = skipped('signs') ? { colliders: [], knockablePosts: [], update: NOOP } : buildTrafficSigns(scene, { network: trafficSystem.network, night: lightingSystem.uNightFactor });
   allColliders.push(...trafficSigns.colliders);
   markInit('trafficSigns');
+  await breathe();
 
   // 4. Initialize Third-Person Controllers (Person, Car, Cyclist, Helicopter, Snowcat, RhB) & Multi-Camera System
   const controllerManager = new ThirdPersonControllerManager(scene, allColliders);
@@ -1874,6 +1881,7 @@ async function initApp() {
     gear: skiTheft.kind || (flowTrail.sledging ? 'sledge' : null) || lakeSport.kind || wakeWorld.kind
   });
   markInit('ui');
+  await breathe();
 
   // The loading screen stays up while the shaders compile (precompileShaders() & the warm-up frame, see the loop) and
   // until the first frame is on screen
@@ -1890,6 +1898,7 @@ async function initApp() {
   }
   // (the mobile profile: what the precompile uploaded leaves JavaScript before the first frame adds its own)
   if (QUALITY.mobile) releaseStatic();
+  await breathe();
   markInit('compile');
 
   // 6. Animation Loop
@@ -1899,6 +1908,7 @@ async function initApp() {
   let fpsTimer = 0;
   let nextPlayerSave = 0;
   let warmedUp = false; // see the first frame below
+  let tidiedAt = 0; // (while the first view is being drawn piece by piece)
   let nextCheckpoint = 0;
   // Look a little way down the street without growing the detail radius.
   // Keep the ground under the camera in range even when looking back.
@@ -2100,6 +2110,7 @@ async function initApp() {
       }
       if (!warmedUp && deferredDraws) {
         loading.say(msg('Preparing the first view…', 'Die erste Ansicht wird aufgebaut …'));
+        if (tidying && now - tidiedAt > 700) { tidiedAt = now; releaseStatic(); tidyMemory(); } // (what is on the GPU by now, and the materials' garbage)
         return;
       }
     }
@@ -2112,6 +2123,10 @@ async function initApp() {
       // compiled), i.e. until the city is actually on screen
       const device = renderer.backend.device;
       Promise.resolve(device && device.queue.onSubmittedWorkDone()).then(() => {
+        if (!tidying) return null;
+        releaseStatic(); // (before the streaming, the sound and the account add theirs)
+        return tidyMemory();
+      }).then(() => {
         markInit('gpu');
         boot.done(!!scenery);
         swissStream?.resumeDistant();
@@ -2166,7 +2181,7 @@ async function initApp() {
         setInterval(releaseStatic, 5000);
         if (sweepFar) setInterval(() => sweepFar(scene, cameraSystem.camera), 5000);
         setTimeout(buildDeferred, 2000);
-        if (tidying) { clearInterval(tidier); tidyMemory(); tidier = keepTidy(QUALITY.tidyEvery); }
+        if (tidying) { clearInterval(tidier); tidyMemory(); tidier = keepTidy(QUALITY.tidyLoading); calmAt = performance.now() + 40000; setTimeout(() => { clearInterval(tidier); tidier = keepTidy(QUALITY.tidyEvery); }, 40000); }
         loading.progress(1);
         memHud?.startMemHud({ renderer, scene, state: () => ({ season: gameClock.season, winterScenery: winterSceneryPending() ? 'not built' : 'built' }) });
       }, (error) => {

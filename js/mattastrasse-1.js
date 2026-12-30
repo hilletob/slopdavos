@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { stepWalls } from './house-gaps.js';
 import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -409,6 +410,7 @@ export function buildMattastrasse1(scene) {
     for (const R of house.roofs || []) roof(B, R);
     const Cn = house.cornice;
     if (Cn) house.parts.forEach((p, pi) => { if (p.top !== undefined && (!Cn.parts || Cn.parts.includes(pi))) slab(B, p, Cn.out, Cn.thick, Cn.colour, p.top); });
+    stepWalls(B, house, (y) => vOf(house, y) - CLOSED);
     for (const Bl of house.balconies || []) balcony(B, house, Bl);
     for (const Sp of house.shops || []) shopFront(B, house, Sp);
     for (const G of house.gableWindows || []) {

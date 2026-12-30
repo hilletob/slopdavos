@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, max, mix, mx_noise_float, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -453,7 +454,7 @@ export function buildBelvedere(scene) {
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders };
+  return settled('belvedere', { group: root, colliders });
 }
 
 /** (for the tests) the old house's frame of a world point */

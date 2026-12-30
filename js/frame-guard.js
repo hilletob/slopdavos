@@ -115,10 +115,17 @@ export function createGpuFrameLoop({ queue, draw, onFailure, most = () => 1, now
 }
 
 /** On phones, let the first view settle before background builders take turns.
- * Only rendered views advance the queue. No accumulated credits after a GPU stall or a hidden tab. */
-export function createSceneryQueue() {
+ * Only rendered views advance the queue. No accumulated credits after a GPU stall or a hidden tab.
+ * `tidy()` (a promise; js/tidy-memory.js) clears up what the builders left behind, after `every()` of their turns; they wait for it. */
+export function createSceneryQueue({ tidy = null, every = () => 12 } = {}) {
   const waiting = [];
-  let remaining = 12, turn = 0;
+  let remaining = 12, turn = 0, turns = 0, tidying = false;
+  const took = () => {
+    if (!tidy || ++turns < every()) return;
+    turns = 0; tidying = true;
+    const on = () => { tidying = false; };
+    tidy().then(on, on);
+  };
   return {
     wait: () => new Promise((resolve) => waiting.push(resolve)),
     frame(deferred, updateNearby, updateLandmarks) {
@@ -126,16 +133,16 @@ export function createSceneryQueue() {
         remaining = Math.max(remaining, 2);
         return;
       }
-      if (--remaining > 0) return;
+      if (tidying || --remaining > 0) return;
       remaining = 2;
       // Rotate street details, individual models and the background queue
       // (including swissBUILDINGS3D). Skip empty turns without banking them.
       for (let i = 0; i < 3; i++) {
         const current = turn;
         turn = (turn + 1) % 3;
-        if (current === 0 && updateNearby()) return;
-        if (current === 1 && updateLandmarks?.()) return;
-        if (current === 2 && waiting.length) { waiting.shift()(); return; }
+        if (current === 0 && updateNearby()) { took(); return; }
+        if (current === 1 && updateLandmarks?.()) { took(); return; }
+        if (current === 2 && waiting.length) { waiting.shift()(); took(); return; }
       }
     }
   };

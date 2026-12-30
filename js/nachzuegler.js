@@ -4,6 +4,7 @@ import { winter } from './season.js';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
+import { stepWalls } from './house-gaps.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, lateNight, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
@@ -646,6 +647,7 @@ export function buildNachzuegler(scene) {
       if (part.railing) terrace(B, part);
     });
     for (const R of house.roofs) roof(B, R);
+    stepWalls(B, house, (y) => vOf(house, y) - CLOSED);
     for (const Bl of house.balconies || []) balcony(B, house, Bl);
     for (const Dr of house.doors || []) door(B, house, Dr);
     for (const Ch of house.chimneys || []) chimney(B, house, Ch);

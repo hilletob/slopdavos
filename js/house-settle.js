@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
 import { HOUSE_SETTLE } from './house-settle-data.js';
+import { closeGapsOf } from './house-gaps.js';
 
 // The houses built one by one stood too high: their data hold the survey's heights, whose bodies begin some 3 m under the
 // ground (js/house-heights.js has the rows of houses, whose data share one shape). What they are made of differs from
@@ -183,7 +184,8 @@ function settleGeometry(geometry, regions) {
 /** What a builder returns, settled: `slug` the module's name; { group, colliders } with world coordinates in its meshes */
 export function settled(slug, built) {
   const regions = HOUSE_SETTLE[slug];
-  if (!regions || globalThis.HOUSES_AS_SURVEYED) return built;
+  if (globalThis.HOUSES_AS_SURVEYED) return built;
+  if (!regions) { closeGapsOf(slug, built.group); return built; }
   built.group.traverse((m) => {
     if (!m.isMesh || !m.geometry?.attributes?.position) return;
     const old = m.geometry;
@@ -197,6 +199,7 @@ export function settled(slug, built) {
     for (const k of ['minY', 'baseY']) if (Number.isFinite(c[k])) r[k] = settleY(map, c[k]);
     return r;
   });
+  closeGapsOf(slug, built.group);
   return built;
 }
 /** A height on a settled house (a roof something stands on): the new y of `y` at (x, z) */

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, float, floor, fract, hash, materialColor, materialEmissive, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, step, texture, time, uniform, uv, vec3 } from 'three/tsl';
+import { abs, attribute, float, floor, Fn, fract, hash, materialColor, materialEmissive, mix, mod, mx_noise_float, normalWorld, positionWorld, smoothstep, step, texture, time, uniform, uv, vec3 } from 'three/tsl';
 import { groundHeight, addRaisedSidewalk, TERRAIN } from './terrain.js';
 import { snowyRoof, snowLies, winter } from './season.js';
 import { cityUniforms } from './tsl-materials.js';
@@ -70,12 +70,17 @@ export const SIMPLE_SKINS = {
    * middles at u = `at` + k·bay (u is metres from the wall's middle on the Builder's walls and the street rows', so the
    * bays lie symmetric about it, as the desktop's windowGrid lays them). `bay` 0: no columns, a band along the wall
    * (ribbon windows, loggias, a screen). The measures are uniforms like the rest: one program for every wall.
+   * On a wall that carries aHalf (half its length, + thousands for its kind: windowGrid) only the windows that fit on it,
+   * as on the desktop: else each corner of a house has one cut in two.
    */
   windowed(rgb, h, lo, hi, roughness, strength, { bay = 2.6, half = 0.6, at = 0 } = {}) {
     const U = uv().x, V = uv().y, f = fract(V.div(uniform(h)));
     // (no columns: bay 1 with a window 1 each side covers every u: |d| <= 0.5)
     const B = uniform(bay || 1), d = abs(fract(U.sub(uniform(at)).div(B).add(0.5)).sub(0.5)).mul(B);
-    const b = step(0, V).mul(step(uniform(lo), f)).mul(step(f, uniform(hi))).mul(step(d, uniform(bay ? half : 1)));
+    const w = uniform(half), wide = uniform(bay ? 1 : 0), middle = floor(U.sub(uniform(at)).div(B).add(0.5)).mul(B);
+    const room = Fn((builder) => (builder.geometry?.hasAttribute('aHalf')
+      ? step(abs(middle).add(w).add(0.4).mul(wide), mod(attribute('aHalf', 'float').add(0.5), 1000).sub(0.5)) : float(1)))();
+    const b = step(0, V).mul(step(uniform(lo), f)).mul(step(f, uniform(hi))).mul(step(d, uniform(bay ? half : 1))).mul(room);
     const m = SIMPLE_SKINS.plain(rgb, roughness);
     m.colorNode = mix(materialColor, vec3(0.03, 0.035, 0.04), b);
     m.emissive = linear([1.0, 0.66, 0.36]).multiplyScalar(strength);

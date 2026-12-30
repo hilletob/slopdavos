@@ -3,6 +3,7 @@
 // each part of its houses with the surface model (swissSURFACE3D of 2020, tools/fetch-surface.py) and draws up the part's map.
 // By hand: tools/data/house-settle-by-hand.json { slug: { skip, drop, storey, whole (no
 // storey taken out: a church), houses: { name: drop }, parts: { index: drop } } }.
+// (then tools/join-house-settle.mjs and tools/build-house-gaps.mjs)
 // usage: node tools/build-house-settle.mjs [--list] [slug …]   (with slugs: prints only, writes nothing)
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

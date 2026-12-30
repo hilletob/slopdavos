@@ -3,6 +3,7 @@ import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, v
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
+import { stepWalls } from './house-gaps.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
@@ -407,6 +408,7 @@ export function buildTalstrasse2(scene) {
     for (const R of house.roofs || []) roof(B, R);
     const Co = house.cornice;
     if (Co) house.parts.forEach((p, pi) => { if (p.top !== undefined && (!Co.parts || Co.parts.includes(pi))) slab(B, p, Co.out, Co.thick, Co.colour, p.top); });
+    stepWalls(B, house, (y) => vOf(house, y) - CLOSED);
     for (const Bl of house.balconies || []) balcony(B, house, Bl);
     for (const Sp of house.shops || []) shopFront(B, house, Sp);
     for (const Cp of house.canopies || []) canopy(B, house, Cp);

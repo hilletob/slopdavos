@@ -3,6 +3,7 @@ import { abs, attribute, float, floor, fract, hash, mix, smoothstep, sqrt, step,
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
+import { stepWalls } from './house-gaps.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
@@ -557,6 +558,7 @@ export function buildDischmaRowA(scene) {
     if (C) house.parts.forEach((p, pi) => { if (p.top !== undefined && (!C.parts || C.parts.includes(pi))) slab(B, p, C.out, C.thick, C.colour, p.top); });
     for (const Sl of house.slabs || []) slab(B, house.parts[Sl.part], Sl.out, Sl.thick, Sl.colour, Sl.y);
     for (const D of house.dormers || []) dormer(B, hi, house, house.parts[0], D);
+    stepWalls(B, house, (y) => vOf(house, y) - CLOSED);
     for (const Bl of house.balconies || []) balcony(B, house, Bl);
     for (const Sp of house.shops || []) shopFront(B, house, Sp);
     for (const Dr of house.doors || []) door(B, house, Dr);
