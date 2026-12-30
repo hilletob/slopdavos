@@ -1,4 +1,4 @@
-import { abs, uniform, renderGroup, float, vec3, mix, max, min, dot, sin, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
+import { abs, uniform, renderGroup, float, vec3, mix, max, min, dot, sin, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, normalViewGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
 import { QUALITY } from './quality.js';
 import { gameClock, applyClockSwitches } from './game-clock.js';
 import { applyEventSwitch } from './calendar.js';
@@ -176,13 +176,15 @@ export function freezeWater(material, { all = false, still: stillNode = null } =
 // Streets in winter (the engine's own road, sidewalk, plaza and curb materials; wraps the nodes in place): packed snow
 // worn into darker, wet slush in patches and along the wheel paths; `cover` how much of the surface lies under snow,
 // `top` to keep the snow to the upward faces (curbs). Road markings: `paint` fades them out under the snow instead.
-export function snowyStreet(material, { cover = 0.75, top = false, paint = false } = {}) {
+export function snowyStreet(material, { cover = 0.75, top = false, paint = false, even = 0 } = {}) {
   if (paint) {
     if (material.opacityNode) material.opacityNode = material.opacityNode.mul(float(1).sub(winter.mul(0.85)));
     material.needsUpdate = true;
     return material;
   }
   if (!material.colorNode) return material;
+  // (`even`: how much of the ground's relief the trodden snow fills: gravel's, lit by a low sun, shows as a quilt on it)
+  if (even && material.normalNode) material.normalNode = normalize(mix(material.normalNode, normalViewGeometry, winter.mul(even)));
   if (SIMPLE()) {
     const lies = top ? smoothstep(0.5, 0.8, normalWorld.y) : float(1);
     material.colorNode = mix(material.colorNode, vec3(0.62, 0.64, 0.68), winter.mul(lies).mul(cover * 0.8));
