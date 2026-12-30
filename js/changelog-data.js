@@ -4,6 +4,19 @@
 // one picture each instead of the pair (assets/changelog/<id>.webp). Every text German and English.
 export const CHANGELOG = [
   {
+    date: '2026-12-30',
+    models: [
+      {
+        id: 'haus-dorf', shots: ['haus-edelweiss', 'haus-junkerboden'],
+        title: { de: 'Geschlossene Häuser, ganze Fenster', en: 'Closed houses, whole windows' },
+        text: {
+          de: 'An vielen Häusern fehlte die Wand, wo ein Dach über einem anderen steht, und man sah hinein. Diese Wände sind jetzt da. Fenster, die ein Dach, der Boden oder die Hausecke angeschnitten hat, sind gekürzt oder weggelassen.',
+          en: 'Many houses had no wall where one roof stands over another, and one could see inside. Those walls are there now. Windows that a roof, the ground or the corner of the house cut into are shortened or left out.'
+        }
+      }
+    ]
+  },
+  {
     date: '2026-12-28',
     models: [
       {

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settled } from './house-settle.js';
 import { abs, float, floor, fract, hash, max, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -362,5 +363,5 @@ export function buildWaldhotel(scene) {
   M.decal = decalMaterial(atlasTexture(), { roughness: 0.4 });
   root.add(...B.meshes(M));
   scene.add(root);
-  return { group: root, colliders: [] };
+  return settled('waldhotel', { group: root, colliders: [] });
 }

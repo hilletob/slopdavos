@@ -1,4 +1,5 @@
 import { HOUSE_HEIGHTS } from './house-heights-data.js';
+import { closeGaps } from './house-gaps.js';
 
 // The hand-built houses' heights put right. Their volumes were read from swissBUILDINGS3D with each building's floor set on
 // the lowest ground under it; the survey's bodies reach some three metres under the ground, so nearly every roof stood a
@@ -188,12 +189,12 @@ export function lowerHouse(h, drop, parts, storey, fit = {}) {
 /** Takes the houses of the quarter `slug` to their measured heights, once (js/<slug>-data.js calls it after its HOUSES) */
 export function lowerHouses(slug, houses, storey) {
   if (globalThis.HOUSES_AS_SURVEYED) return;
-  const table = HOUSE_HEIGHTS[slug];
-  if (!table) return;
+  const table = HOUSE_HEIGHTS[slug] || {};
   houseKeys(houses).forEach((k, i) => {
     const e = table[k];
     if (e === undefined) return;
     const [drop, parts, fit] = Array.isArray(e) ? e : [e];
     lowerHouse(houses[i], drop, parts || undefined, houses[i].storey || storey, fit);
   });
+  closeGaps(slug, houses); // (the walls missing between their roofs)
 }

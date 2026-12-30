@@ -42,6 +42,7 @@ export async function landmarkKeys() {
 // Yields each model as the phone would build it nearby. Transparent meshes are
 // left out of the distant views but still count towards the box.
 export async function* buildLandmarks() {
+  globalThis.HOUSES_WITH_CUT_WINDOWS = true; // (from afar the walls have no windows: js/house-covers-data.js covers none there)
   Object.assign(QUALITY, QUALITY_PROFILES.mobile);
   stubCanvas();
   for (const { key, builder, path } of await landmarkKeys()) {

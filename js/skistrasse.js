@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { stepWalls } from './house-gaps.js';
 import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -576,6 +577,7 @@ export function buildSkistrasse(scene) {
     const Cn = house.cornice;
     if (Cn) house.parts.forEach((p, pi) => { if (p.top !== undefined && (!Cn.parts || Cn.parts.includes(pi))) slab(B, p, p.eaves ?? Cn.out, Cn.thick, Cn.colour, p.top); });
     if (house.pent) pent(B, house, house.pent);
+    stepWalls(B, house, (y) => vOf(house, y) - CLOSED);
     for (const Bl of house.balconies || []) balcony(B, house, Bl);
     if (house.gallery) gallery(B, house, house.gallery);
     for (const Dr of house.doors || []) door(B, house, Dr);

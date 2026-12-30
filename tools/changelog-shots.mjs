@@ -209,7 +209,11 @@ const SUBJECTS = {
   ...Object.fromEntries(Object.entries(COCKPITS).map(([k, stage]) => [`cockpit-${k}`, { near: k === 'groomer' ? 'groomer' : 'road', query: k === 'groomer' ? 'winter' : 'summer', stage, pov: true }])),
   river: { near: 'road', stage: river(670.3, -12.6, -870, -0.12), eye: [-8, 5.2, 0], at: [0.5, 0.4, 22], fov: 50 },
   'river-bridge': { near: 'road', stage: river(686, -10.7, -996, -0.13), eye: [-7, 4.2, 0], at: [0, 0.6, 18], fov: 50 },
-  groomer: { query: 'winter', near: 'groomer', stage: `const d = __slopdavos, e = d.controllerManager.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`, eye: [-6.2, 3, -8.6], at: [0, 1.15, -0.6], fov: 40 }
+  groomer: { query: 'winter', near: 'groomer', stage: `const d = __slopdavos, e = d.controllerManager.getActiveEntity(); return { x: e.position.x, y: e.position.y, z: e.position.z, yaw: e.heading };`, eye: [-6.2, 3, -8.6], at: [0, 1.15, -0.6], fov: 40 },
+  // (houses that stood open where one roof stands over another: `spot` the player's place)
+  'haus-dorf': { spot: [925, -2075], stage: 'return { x: 891, y: 74.7, z: -2039.3, yaw: 0 };', eye: [10, 8, -24], at: [0, 0, 0], fov: 45 },
+  'haus-edelweiss': { spot: [285, -915], stage: 'return { x: 323.6, y: 31.2, z: -877, yaw: 0 };', eye: [-17, 12, -18], at: [0, 0, 0], fov: 55 },
+  'haus-junkerboden': { spot: [-935, 3120], stage: 'return { x: -895.8, y: 130.3, z: 3145.1, yaw: 0 };', eye: [-24, 12, 4], at: [0, 0, 0], fov: 50 }
 };
 const names = which === 'all' ? Object.keys(SUBJECTS) : which.split(',');
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
@@ -237,6 +241,7 @@ try {
       if (near === 'groomer') { d.mode('snowcat'); d.controllerManager.placeEntity('snowcat', 905, -1080, 2.6); return; } // (the Bünda, in the sun)
       if (near === 'road') { const p = d.vbd.pointAt(d.vbd.routes.find((r) => r.ref === '301'), road, {}); d.teleportXZ(p.x + p.dz * -45, p.z + p.dx * 45, 0); } else if (near === 'platz') d.teleport('platz'); else if (near === 'plough') d.teleportXZ(782, -1090, 0);
     }, { near: s.near, road: 9350, lift: s.lift, track: s.track }).catch((e) => console.log(name, e.message));
+    if (s.spot) await page.evaluate(([x, z]) => __slopdavos.teleportXZ(x, z, 0), s.spot);
     if (s.mode) await page.evaluate((m) => __slopdavos.mode(m), s.mode);
     if (s.mission) { await page.waitForTimeout(3000); await page.keyboard.press('Enter'); }
     if (s.home) {
