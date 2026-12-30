@@ -101,6 +101,7 @@ npm run data
 | --- | --- | --- |
 | `data:osm`, `data:areas` | `tools/overpass.sh` + `tools/data/q_davos*.overpassql` | OpenStreetMap (Overpass API) |
 | `data:terrain` | `tools/build-davos-terrain.mjs` | swisstopo swissALTI3D (STAC, cloud-optimised GeoTIFF) |
+| `data:av` | `tools/fetch-av.mjs` | cadastral survey (amtliche Vermessung, © Kanton Graubünden) from the WFS of geodienste.ch, into the cache |
 | `data:decks` | `tools/fetch-bridge-decks.mjs` | swisstopo swissSURFACE3D Raster (HTTP range reads around the bridges) |
 | `data:geo` | `tools/build-davos-geodata.mjs` | all of the above → `js/davos-geodata.js` |
 | `data:surroundings` | `tools/build-davos-surroundings.mjs` | swisstopo swissALTIRegio (cloud-optimised GeoTIFF overviews) |

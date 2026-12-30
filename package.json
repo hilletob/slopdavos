@@ -11,6 +11,7 @@
     "hud:check": "node tools/hud-lab/shoot.mjs",
     "check:roads": "node tools/check-road-smoothness.mjs",
     "data:decks": "node tools/fetch-bridge-decks.mjs",
+    "data:av": "node tools/fetch-av.mjs",
     "data:tlm-roads": "node tools/fetch-tlm-roads.mjs",
     "data:street-widths": "node tools/measure-street-widths.mjs",
     "data:geo": "node tools/build-davos-geodata.mjs",
