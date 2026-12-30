@@ -24,9 +24,12 @@ const PROFILES = {
   desktop: {
     name: 'desktop',
     mobile: false,
-    pixelRatio: 1,
+    pixelRatio: 1.5, // canvas pixels per CSS pixel at most, never more than the screen has (pixelRatioNow() below)
     antialias: true,
     ssr: true,
+    ao: true, // the shade in corners and under things (js/ambient-occlusion.js; from the normals kept for the reflections, so not without ssr)
+    windowDepth: true, // the windows sit in their walls (js/window-depth.js; ?qset=windowDepth:false to compare)
+    surfaceTextures: true, // the grain of asphalt, plaster and wood from pictures (js/surface-textures.js)
     bloomScale: 0.5,
     shadows: true,
     shadowMapSize: 0, // 0: by the device (lighting.js: 3072, or 2048 where textures can't be that large)
@@ -101,6 +104,9 @@ const PROFILES = {
     pixelRatio: 1,
     antialias: false,
     ssr: false,
+    ao: false,
+    windowDepth: false,
+    surfaceTextures: false,
     bloomScale: 0.25,
     shadows: false,
     shadowMapSize: 1024,
@@ -264,16 +270,17 @@ if (globalThis.location) {
     QUALITY[key] = raw === 'true' ? true : raw === 'false' ? false : Number.isFinite(+raw) ? +raw : raw;
   }
 }
+if (!QUALITY.ssr) QUALITY.ao = false;
 if (QUALITY.softCanvases) softCanvases(globalThis);
 
 // --- The level: how much of the profile this device manages (js/quality-governor.js measures it, js/main.js) -----------------------
 /** The shares of a level, 3 (all of the profile) down to 0: the people, the traffic; how far parked cars, trees, houses in detail and the
- *  sun's shadows reach */
+ *  sun's shadows reach; `pixels` how much of the profile's pixelRatio */
 export const LEVELS = [
-  { people: 0.35, traffic: 0.5, parked: 0.45, trees: 0.6, detail: 0.5, shadow: 0.45 },
-  { people: 0.6, traffic: 0.7, parked: 0.65, trees: 0.8, detail: 0.7, shadow: 0.65 },
-  { people: 0.8, traffic: 0.85, parked: 0.8, trees: 0.9, detail: 0.85, shadow: 0.8 },
-  { people: 1, traffic: 1, parked: 1, trees: 1, detail: 1, shadow: 1 }
+  { people: 0.35, traffic: 0.5, parked: 0.45, trees: 0.6, detail: 0.5, shadow: 0.45, pixels: 0.6 },
+  { people: 0.6, traffic: 0.7, parked: 0.65, trees: 0.8, detail: 0.7, shadow: 0.65, pixels: 0.67 },
+  { people: 0.8, traffic: 0.85, parked: 0.8, trees: 0.9, detail: 0.85, shadow: 0.8, pixels: 0.84 },
+  { people: 1, traffic: 1, parked: 1, trees: 1, detail: 1, shadow: 1, pixels: 1 }
 ];
 const SHADOW_FAR = QUALITY.shadowFarMax;
 /** The shares in force now: read each time they are needed (one shared object), they change while one plays */
@@ -282,11 +289,16 @@ export function setLevel(level) {
   Object.assign(LIVE, LEVELS[level], { level });
   QUALITY.shadowFarMax = SHADOW_FAR * LIVE.shadow; // (js/lighting.js reads it every frame)
 }
+/** The canvas pixels per CSS pixel at the level in force: a sharp screen gets more than one, no screen more than it has, and none less than
+ *  one but where there are too many even so (`fewer`, js/quality-governor.js) */
+export function pixelRatioNow(fewer = false, screen = globalThis.devicePixelRatio || 1) {
+  return Math.max(1, Math.min(screen, QUALITY.pixelRatio * LIVE.pixels)) * (fewer ? 0.8 : 1);
+}
 /** What only a start can change, for the levels below the middle: the reflections, the smoothed edges. The desktop's only: the phone
  *  has none of it */
 function buildFor(level) {
   if (QUALITY.mobile || QUALITY.xr) return;
-  if (level <= 1) QUALITY.ssr = false;
+  if (level <= 1) QUALITY.ssr = QUALITY.ao = false;
   if (level <= 0) { QUALITY.antialias = false; QUALITY.bloomScale = Math.min(QUALITY.bloomScale, 0.25); }
 }
 /** The level to begin with where nothing has been measured yet */

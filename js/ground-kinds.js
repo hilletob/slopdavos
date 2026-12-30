@@ -1,5 +1,6 @@
 import { Fn, abs, dot, float, floor, fract, max, mix, mx_noise_float, smoothstep, step, vec2, vec3 } from 'three/tsl';
 import { GROUND_KIND_INDEX as I } from './ground-kind-names.js';
+import { asphaltGrain } from './surface-textures.js';
 
 // js/ground-kinds.js — the kinds of ground the vector ground (js/vector-ground.js) lays where the orthophoto's pixels
 // are too coarse: each a procedural TSL colour of the world position (grain, blotches, mowing), its albedo the mean of
@@ -42,7 +43,7 @@ export const GROUND_KINDS = {
   'sand': { index: I['sand'], roughness: 1, colour: ({ p }) => mix(vec3(0.36, 0.28, 0.17), vec3(0.45, 0.36, 0.23), grain(p, 2).mul(0.6).add(grain(p, 0.15).mul(0.4))) },
   // (asphalt in the streets' tone, js/tsl-materials.js createRoadSurfaceMaterial 0x2b2e33–0x464a51: the photo's sunlit
   // mean read far too pale beside the streets' dark asphalt)
-  'asphalt': { index: I['asphalt'], roughness: 0.9, colour: ({ p }) => mix(ASPHALT_DARK, ASPHALT_LIGHT, grain(p, 4).mul(0.6).add(grain(p, 0.1).mul(0.4))) },
+  'asphalt': { index: I['asphalt'], roughness: 0.9, colour: ({ p }) => mix(ASPHALT_DARK, ASPHALT_LIGHT, grain(p, 4).mul(0.6).add(grain(p, 0.1).mul(0.4))).mul(asphaltGrain(p)) },
   // Grass: the photo's own (a natural pitch carries only its lines); listed so that its records are valid
   'grass': { index: I.grass, roughness: 1, colour: () => vec3(0.06, 0.13, 0.04), lines: true },
   // Paving: concrete and slabs, a calm mid grey
@@ -50,7 +51,7 @@ export const GROUND_KINDS = {
   'gravel': { index: I.gravel, roughness: 1, colour: ({ p }) => mix(vec3(0.3, 0.24, 0.17), vec3(0.39, 0.31, 0.23), grain(p, 8).mul(0.6).add(grain(p, 0.2).mul(0.4))) },
   // Yards, forecourts and car parks: asphalt a little weathered, in the streets' dark tone (the photo's sunlit mean, a
   // light grey, set the town's paved ground apart from its streets), patched and stained
-  'yard': { index: I.yard, roughness: 0.9, colour: ({ p }) => mix(ASPHALT_DARK, ASPHALT_LIGHT, grain(p, 6).mul(0.45).add(grain(p, 0.25).mul(0.55))) }
+  'yard': { index: I.yard, roughness: 0.9, colour: ({ p }) => mix(ASPHALT_DARK, ASPHALT_LIGHT, grain(p, 6).mul(0.45).add(grain(p, 0.25).mul(0.55))).mul(asphaltGrain(p)) }
 };
 
 export const GROUND_KIND_NAMES = Object.keys(GROUND_KINDS).sort((a, b) => GROUND_KINDS[a].index - GROUND_KINDS[b].index);
@@ -100,7 +101,7 @@ export function groundCover({ hard, detail, natural, p, px, simple = false }) {
   const bare = mix(natural, GRAVEL, earth.mul(0.85));
   const green = bare.mul(patchy.add(grainy).add(1)).mul(mix(vec3(1, 1, 1), vec3(1.1, 1.0, 0.82), mid.mul(low).mul(float(1).sub(earth))));
   // asphalt in the streets' tone, stained and patched; paving in its slabs, their joints only close by
-  const asphalt = mix(ASPHALT_DARK, ASPHALT_LIGHT, low.mul(0.45).add(mix(float(0.5), fine, near).mul(0.35)).add(mid.mul(0.2)).add(blade.sub(0.5).mul(nearer).mul(0.7)));
+  const asphalt = mix(ASPHALT_DARK, ASPHALT_LIGHT, low.mul(0.45).add(mix(float(0.5), fine, near).mul(0.35)).add(mid.mul(0.2)).add(blade.sub(0.5).mul(nearer).mul(0.7))).mul(simple ? float(1) : asphaltGrain(p));
   let paving = mix(PAVING_DARK, PAVING_LIGHT, low.mul(0.4).add(mid.mul(0.25)).add(mix(float(0.5), fine, near).mul(0.35)));
   if (!simple) {
     const cell = p.div(vec2(1.5, 1)), slab = cheapNoise(floor(cell).mul(7.7)).sub(0.5).mul(0.12), joint = abs(fract(cell).sub(0.5)).mul(-1).add(0.5).mul(vec2(1.5, 1));

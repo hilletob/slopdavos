@@ -60,6 +60,7 @@ import {
   waterAt
 } from './city-config.js';
 import { QUALITY, skipped } from './quality.js';
+import { asphaltGrain, asphaltRelief } from './surface-textures.js';
 
 // js/tsl-materials.js
 // Photorealistic TSL (Three.js Shading Language) procedural shaders for Three.js r186 WebGPURenderer
@@ -69,7 +70,7 @@ import { QUALITY, skipped } from './quality.js';
 // - True 3D Slab Ray-Marched Room & Retail Storefront Interiors (walls, ceiling lamps, floors, rugs, doors, art, shelves, curtains)
 // - Window Air-Conditioner Units with Louver Relief & Grimy Soda-Lime Window Glazing
 // - Crown-Sphere Foliage Normal Relief, Radial Interior Canopy AO & Cast-Iron Tree Grate Shading
-// - Occlusion-Aware Urban Canyon Global Illumination (aoNode + Warm Terracotta/Limestone Bounce)
+// - Warm Terracotta/Limestone Bounce in the streets
 
 // Shared live uniforms controlled by lighting / time-of-day presets
 const cityUniforms = {
@@ -157,17 +158,10 @@ const filteredPulse = Fn(([x, a, b, w]) => {
   return integral(p.add(hw)).sub(integral(p.sub(hw))).div(hw.mul(2.0));
 });
 
-/**
- * Occlusion-Aware Urban Canyon Sky Visibility (aoNode)
- * Models how street canyons occlude overhead sky irradiance near the street floor (y = 0..65m),
- * opening up on the upper storeys.
- */
-const canyonSkyAONode = Fn(() => {
-  const wp = positionWorld;
-  const heightOpenness = smoothstep(0.0, 68.0, wp.y);
-  const streetCrevice = smoothstep(0.0, 7.5, wp.y).mul(0.22).add(0.78);
-  return mix(float(0.44), float(1.0), heightOpenness).mul(streetCrevice);
-});
+// How much of the sky the streets, the trees and the generic houses see. (It was New York's: by the height over y = 0, a third at a
+// street's floor and all of it 68 m up; y = 0 is the lake here, so that the valley's floor lay in the dark and the Schatzalp did not.)
+// On the desktop the corners get their shade from what stands there (js/ambient-occlusion.js); without it a little less light all over
+const openSky = () => float(QUALITY.ao ? 1 : 0.85);
 
 // Material caches to prevent duplicate WebGPU WGSL shader compilation across blocks & landmarks
 const _curtainWallCache = new Map();
@@ -517,7 +511,7 @@ function createCurtainWallMaterial(opts = {}) {
   const cWarmLight = color(0xffe1a6);
   const cCanyonBounce = color(0xe89c68);
 
-  mat.aoNode = canyonSkyAONode();
+  mat.aoNode = openSky();
 
   // The facade cell and the apartment behind each pane are built once and shared by every output below, so the
   // shader carries a single copy of them (and evaluates the interior mapping once per pixel)
@@ -725,7 +719,7 @@ function createPreWarBuildingMaterial(opts = {}) {
   const halfWinX = (1.0 - windowRatioX) * 0.5;
   const halfWinY = (1.0 - windowRatioY) * 0.5;
 
-  mat.aoNode = canyonSkyAONode();
+  mat.aoNode = openSky();
 
   // The facade cell, the window opening and the apartment behind it are built once and shared by every output below,
   // so the shader carries a single copy of them (and evaluates the interior mapping once per pixel)
@@ -1244,9 +1238,9 @@ function createTreeMaterial(leafAtlas) {
   // Card normals are crown-shell normals on both faces: no back-face flip
   mat.normalNode = normalViewGeometry;
 
-  // Sky light: street-canyon occlusion, deep inside the crown far less
+  // Sky light: deep inside the crown far less
   // (a quarter at the innermost left the whole shaded side of a spruce black)
-  mat.aoNode = canyonSkyAONode().mul(crownAO.mul(0.5).add(0.5));
+  mat.aoNode = openSky().mul(crownAO.mul(0.5).add(0.5));
 
   // Light through the leaves: yellow-green, strongest out on the thin shell
   mat.translucencyNode = aData.xyz.mul(vec3(1.0, 1.2, 0.45)).mul(leaf.r.mul(1.5)).mul(crownAO.mul(0.8).add(0.2)).mul(isLeaf);
@@ -1294,7 +1288,7 @@ function createParkPavingMaterial() {
     roughness: 0.86
   });
 
-  mat.aoNode = canyonSkyAONode();
+  mat.aoNode = openSky();
 
   mat.colorNode = Fn(() => {
     const wx = positionWorld.x;
@@ -1476,8 +1470,8 @@ function createRoadSurfaceMaterial() {
     roughness: 0.48
   });
 
-  const cAsphaltDark = color(0x2b2e33);
-  const cAsphaltLight = color(0x464a51);
+  const cAsphaltDark = color(0x2d2e30);
+  const cAsphaltLight = color(0x494a4b);
   const cManhole = color(0x4a433c);
 
   // Puddle field & wetness masks shared by every channel below (each node is generated once per fragment)
@@ -1491,7 +1485,7 @@ function createRoadSurfaceMaterial() {
   const viewDir = normalize(cameraPosition.sub(positionWorld));
   const waterFresnel = pow(float(1.0).sub(clamp(viewDir.y, 0.0, 1.0)), 5.0).mul(0.98).add(0.02);
 
-  mat.aoNode = canyonSkyAONode();
+  mat.aoNode = openSky();
 
   mat.colorNode = Fn(() => {
     const wx = positionWorld.x;
@@ -1512,7 +1506,8 @@ function createRoadSurfaceMaterial() {
       fineGrain.mul(0.36).add(microAggregate.mul(0.22)).add(patchNoise.mul(0.26))
     )
       .mul(float(1.0).sub(oilyStain.mul(0.32)))
-      .mul(float(1.0).sub(tarSeam));
+      .mul(float(1.0).sub(tarSeam))
+      .mul(asphaltGrain(positionWorld.xz));
 
     // Circular cast-iron ConEd / NYC Sewer manhole covers scattered over the roadway (one 14 m cell in three)
     const mhCell = floor(vec2(wx, wz).div(14.0));
@@ -1545,7 +1540,7 @@ function createRoadSurfaceMaterial() {
 
     const coarseGrit = noise2D(vec2(wx.mul(8.5), wz.mul(8.5))).sub(0.5).mul(0.0032).mul(coarseFade);
     const fineGrit = noise2D(vec2(wx.mul(36.0), wz.mul(36.0))).sub(0.5).mul(0.0016).mul(fineFade);
-    return bumpNormal(coarseGrit.add(fineGrit).mul(float(1.0).sub(puddle)));
+    return asphaltRelief(bumpNormal(coarseGrit.add(fineGrit).mul(float(1.0).sub(puddle))), positionWorld.xz, float(1.0).sub(puddle).mul(float(1.0).sub(film.mul(0.6))));
   })();
 
   mat.emissiveNode = Fn(() => {
@@ -1612,7 +1607,7 @@ function createRoadPaintMaterial() {
   const wet = roadWetMasks(roadPuddleField(positionWorld.x, positionWorld.z)); // same pools & film as the asphalt
   mat.colorNode = vec3(mix(float(1.0), float(0.72), wet.y).mul(mix(float(1.0), float(0.86), wet.z)));
   mat.roughnessNode = mix(mix(float(0.62), float(0.42), wet.z), float(0.2), wet.y);
-  mat.aoNode = canyonSkyAONode();
+  mat.aoNode = openSky();
 
   return mat;
 }
@@ -1642,7 +1637,7 @@ function createSidewalkMaterial({ asphalt = false } = {}) {
   const swFresnel = pow(float(1.0).sub(clamp(normalize(cameraPosition.sub(positionWorld)).y, 0.0, 1.0)), 5.0).mul(0.98).add(0.02);
   const pixelSize = length(fwidth(positionWorld.xz));
 
-  mat.aoNode = canyonSkyAONode();
+  mat.aoNode = openSky();
 
   mat.colorNode = Fn(() => {
     const wx = positionWorld.x;
@@ -1665,7 +1660,7 @@ function createSidewalkMaterial({ asphalt = false } = {}) {
       .mul(mix(float(1.0), float(0.72), max(swWet.x, swPuddle)))
       .mul(mix(float(1.0), float(0.8), swWet.z));
 
-    return baseConcrete.mul(float(1.0).sub(joints.mul(0.45)));
+    return baseConcrete.mul(float(1.0).sub(joints.mul(0.45))).mul(asphaltGrain(positionWorld.xz, 1.5));
   })();
 
   mat.roughnessNode = Fn(() => {
@@ -1687,7 +1682,7 @@ function createSidewalkMaterial({ asphalt = false } = {}) {
     const joints = max(gridLine(wx, 1.5, 0.042), gridLine(wz, 1.5, 0.042)).mul(scored);
     const grain = noise2D(vec2(wx.mul(asphalt ? 9.0 : 4.5), wz.mul(asphalt ? 9.0 : 4.5))).sub(0.5).mul(0.003);
     const height = grain.sub(joints.mul(0.012)).mul(detail).mul(float(1.0).sub(swPuddle));
-    return bumpNormal(height);
+    return asphaltRelief(bumpNormal(height), positionWorld.xz, float(1.0).sub(swPuddle).mul(0.8));
   })();
 
   return mat;
@@ -1704,7 +1699,7 @@ function createCurbMaterial() {
     roughness: 0.72
   });
 
-  mat.aoNode = canyonSkyAONode();
+  mat.aoNode = openSky();
 
   mat.colorNode = Fn(() => {
     const wx = positionWorld.x;

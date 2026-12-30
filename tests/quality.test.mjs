@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { detectProfile, QUALITY_PROFILES } from '../js/quality.js';
+import { detectProfile, pixelRatioNow, QUALITY, QUALITY_PROFILES, setLevel } from '../js/quality.js';
 
 const env = ({ ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/141.0', touch = 0, memory, search = '', coarse = false, fine = true, screen = [1512, 982] } = {}) => ({
   navigator: { userAgent: ua, maxTouchPoints: touch, ...(memory !== undefined ? { deviceMemory: memory } : {}) },
@@ -81,4 +81,21 @@ test('every profile streams the house groups: the phone the next streets, the he
   assert.equal(quest.residentialDetailRadius, 300);
   assert.equal(desktop.residentialDetailRadius, 500);
   assert.ok(mobile.residentialDetailRadius < quest.residentialDetailRadius && quest.residentialDetailRadius < desktop.residentialDetailRadius);
+});
+
+test('occlusion and the grain of the surfaces are the desktop\'s only', () => {
+  const { desktop, mobile } = QUALITY_PROFILES;
+  assert.equal(desktop.ao, true); assert.equal(desktop.surfaceTextures, true); assert.equal(desktop.windowDepth, true);
+  assert.equal(mobile.ao, false); assert.equal(mobile.surfaceTextures, false); assert.equal(mobile.windowDepth, false);
+});
+
+test('the canvas: sharper on a sharp screen, never more than the screen has nor under one pixel, fewer at a low level', () => {
+  try {
+    setLevel(3);
+    assert.equal(pixelRatioNow(false, 1), 1);
+    assert.equal(pixelRatioNow(false, 2), QUALITY.pixelRatio);
+    const full = pixelRatioNow(false, 2);
+    setLevel(0);
+    assert.ok(pixelRatioNow(false, 2) <= full && pixelRatioNow(false, 2) >= 1);
+  } finally { setLevel(3); }
 });

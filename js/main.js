@@ -4,6 +4,8 @@ import * as THREE from 'three/webgpu';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, vec3, smoothstep } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { createPostProcessing } from './post-processing.js';
+import { loadSurfaces } from './surface-textures.js';
+import { createAmbientOcclusion } from './ambient-occlusion.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { getLocationLabel, isTypingInField, ROADS, TOWN_LANDMARKS, TELEPORT_LOCATIONS } from './city-config.js';
 import { buildCityGrid, packTreeSites, parkTreeSites } from './city-grid.js';
@@ -321,7 +323,7 @@ import { createLocationSign } from './hud-location.js';
 import { bindRadioBadge } from './hud-radio.js';
 import { bindKeyBar } from './hud-keybar.js';
 import { dressTexts, movementActions, vehicleActions } from './game-actions.js';
-import { GRAPHICS, LIVE, QUALITY, likelyLevel, setBackend, setLevel, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
+import { GRAPHICS, LIVE, pixelRatioNow, QUALITY, likelyLevel, setBackend, setLevel, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
 import { FIXED, MODES, createGovernor, readSaved, save as saveGraphics } from './quality-governor.js';
 import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats, dropFarGeometry, farGeometryStats } from './gpu-memory.js';
@@ -444,7 +446,7 @@ async function initApp() {
     forceWebGL: QUALITY.forceWebGL,
     multiview: QUALITY.xr && QUALITY.xrMultiview // (a VR headset: both eyes in one pass where the browser can, js/xr.js)
   });
-  renderer.setPixelRatio(QUALITY.pixelRatio);
+  renderer.setPixelRatio(pixelRatioNow());
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   // (the mobile profile, js/quality.js: no point and spot lights in the shaders at all, js/gpu-diagnostics.js; the
@@ -463,7 +465,7 @@ async function initApp() {
   };
 
   loading.say(msg('Starting the renderer…', 'Die Grafik wird gestartet …'));
-  await renderer.init();
+  await Promise.all([renderer.init(), loadSurfaces()]);
   keepPipelinesOfReleasedObjects(renderer);
   // (the mobile profile, js/quality.js flatDraws: nothing drawn with an index buffer, js/gpu-memory.js)
   if (QUALITY.flatDraws) flattenDraws(renderer);
@@ -1290,11 +1292,13 @@ async function initApp() {
   }
 
   const scenePassColor = scenePass.getTextureNode('output');
-  let reflections = vec3(0);
+  let reflections = vec3(0), occlusion = null;
   if (QUALITY.ssr) {
     const scenePassDepth = scenePass.getTextureNode('depth');
     const scenePassNormal = scenePass.getTextureNode('normal');
     const scenePassMetalRough = scenePass.getTextureNode('metalRough');
+
+    if (QUALITY.ao) occlusion = createAmbientOcclusion({ depth: scenePassDepth, normal: scenePassNormal, camera: cameraSystem.camera });
 
     const ssrPass = ssr(scenePassColor, scenePassDepth, scenePassNormal, {
       metalnessNode: scenePassMetalRough.r,
@@ -1316,7 +1320,7 @@ async function initApp() {
     reflections = ssrPass.mul(reflectionMask);
   }
   // (?qset=skip:postfx: no bloom, colour grade or tone mapping; the scene straight to the screen)
-  const colorGrade = skipped('postfx') ? { applyLook: NOOP } : createPostProcessing(renderer, scenePassColor, reflections);
+  const colorGrade = skipped('postfx') ? { applyLook: NOOP } : createPostProcessing(renderer, scenePassColor, reflections, occlusion);
   const renderPipeline = skipped('postfx')
     ? { render: () => renderer.render(scene, cameraSystem.camera) }
     : new THREE.RenderPipeline(renderer, colorGrade.outputNode);
@@ -1845,7 +1849,7 @@ async function initApp() {
   function drawLess({ level, pixels = false }) {
     setLevel(level);
     residential?.reach(LIVE.detail);
-    renderer.setPixelRatio(QUALITY.pixelRatio * (pixels ? 0.8 : 1));
+    renderer.setPixelRatio(pixelRatioNow(pixels));
     keepGraphics();
   }
   if (LIVE.level < 3) residential?.reach(LIVE.detail);
@@ -2156,7 +2160,7 @@ async function initApp() {
           // (a weather held, as ?weather=: clear, fair, cloudy, overcast, fog, rain, snow; 'run' lets the clock's course go on)
           weather(id) { weather.hold(id === 'run' ? null : id); applyClock(true); return weatherNow; },
           lightning(hold = 0) { lightning.strikeNow(cameraSystem.camera, hold); },
-          clock: gameClock, applyClock, light: lightingSystem, fastForward,
+          clock: gameClock, applyClock, light: lightingSystem, colorGrade, occlusion, fastForward,
           setCamera(px, py, pz, tx, ty, tz) {
             cameraSystem.fixedPos = new THREE.Vector3(px, py, pz); cameraSystem.fixedLook = new THREE.Vector3(tx, ty, tz);
             selectCamera('fixed', true);

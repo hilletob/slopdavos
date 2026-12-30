@@ -4,6 +4,7 @@ import { abs, attribute, float, floor, hash, mix, mx_noise_float, positionView, 
 import { cityUniforms } from './tsl-materials.js';
 import { onWall } from './spital-data.js';
 import { QUALITY } from './quality.js';
+import { grainyWall } from './surface-textures.js';
 import { flagMaterial, flyAt } from './flag-wave.js';
 
 // The scaffolding the buildings rebuilt by hand share (js/spital.js, js/alte-post.js, js/raetia-center.js,
@@ -130,6 +131,9 @@ export function disposeBuildingMaterial(material) {
 // One mesh per material: quads pushed as two triangles, counter-clockwise seen from their front. `atlas` the decals'
 // cells ([x, y, w, h] px) in a canvas of `atlasSize` [w, h], `walls` the bucket (or buckets) whose mesh carries aHalf
 // (windowGrid), `name` the meshes' prefix
+// (the buckets whose material is plaster, boards or stone: they get its grain, js/surface-textures.js)
+const GRAINY = new Set(['walls', 'wall', 'trim', 'wood', 'timber', 'boards', 'plinth', 'concrete']);
+
 export class Builder {
   constructor({ atlas = {}, atlasSize = [1024, 1024], walls = 'none', name = 'building' } = {}) {
     this.buckets = new Map();
@@ -215,6 +219,7 @@ export class Builder {
       if (b.col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
       if (b.fly.length) g.setAttribute('aFly', new THREE.Float32BufferAttribute(b.fly, 2));
       const mesh = new THREE.Mesh(g, M[name] ??= name === 'flag' ? ofAtlas(M.decal) : name === 'cloth' ? flagMaterial() : undefined);
+      if (GRAINY.has(name)) grainyWall(mesh.material);
       mesh.name = `${this.name} ${name}`;
       mesh.castShadow = name !== 'decal' && name !== 'flag';
       mesh.receiveShadow = true;

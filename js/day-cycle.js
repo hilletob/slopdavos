@@ -14,21 +14,21 @@ export const TIME_PRESETS = {
     id: 'golden', name: 'Golden Hour · 17:45',
     // Crisp canyon sun slicing across the streets so buildings, cars, trees & pedestrians cast sharp shadows
     sunColor: 0xffca92, sunIntensity: 5.8,
-    hemiSky: 0x9abbe6, hemiGround: 0xb89a7a, hemiIntensity: 1.35, // (warm terracotta / limestone bounce)
+    hemiSky: 0xb4c6e0, hemiGround: 0xb89a7a, hemiIntensity: 2.1, // (warm terracotta / limestone bounce)
     skyTop: 0x2c568c, skyHorizon: 0xebd1b5, fogColor: 0xdcc5ae, fogDensity: 0.00024,
     interiorGlow: 0.48, roadWetness: 0.28, envIntensity: 0.35, canyonBounce: 0.52,
     turbidity: 8.0, rayleigh: 2.8, mieCoefficient: 0.008, mieDirectionalG: 0.88, cloudCoverage: 0.36, cloudDensity: 0.38,
     skyExposure: 0.50, nightFactor: 0.0,
-    exposure: 1.04, contrast: 1.12, saturation: 1.08, balanceR: 1.045, balanceG: 1.00, balanceB: 0.955, bloom: 0.24, threshold: 1.20,
+    exposure: 1.12, contrast: 1.06, saturation: 1.06, balanceR: 1.045, balanceG: 1.00, balanceB: 0.955, bloom: 0.24, threshold: 1.20,
     wHaze: 0.40, wTurbidity: 2.6, wRayleigh: 2.8, wMieCoefficient: 0.0060, wCloudCoverage: 0.24,
     wExposure: 0.84, wContrast: 1.05, wSaturation: 1.00, wBloomGate: 0.50
   },
   midday: {
     id: 'midday', name: 'Sunny Midday · 13:30',
-    sunColor: 0xfff5e8, sunIntensity: 4.6,
-    hemiSky: 0xaad2ff, hemiGround: 0xb89678, hemiIntensity: 1.4, // (warm sunlit masonry & pavement bounce)
+    sunColor: 0xfff5e8, sunIntensity: 5.0,
+    hemiSky: 0xc9d6e6, hemiGround: 0xb89b7c, hemiIntensity: 1.35, // (warm sunlit masonry & pavement bounce)
     skyTop: 0x225ea8, skyHorizon: 0xc8dff5, fogColor: 0xc6dcf2, fogDensity: 0.00018,
-    interiorGlow: 0.24, roadWetness: 0.08, envIntensity: 0.30, canyonBounce: 0.58,
+    interiorGlow: 0.24, roadWetness: 0.08, envIntensity: 0.26, canyonBounce: 0.58,
     turbidity: 6.5, rayleigh: 2.4, mieCoefficient: 0.006, mieDirectionalG: 0.86, cloudCoverage: 0.32, cloudDensity: 0.35,
     skyExposure: 0.30, nightFactor: 0.0,
     exposure: 1.00, contrast: 1.10, saturation: 1.06, balanceR: 1.015, balanceG: 1.00, balanceB: 0.985, bloom: 0.18, threshold: 1.35,
@@ -118,7 +118,7 @@ const GLOW = [[-12, 1.55], [4, 1.25], [10, 0.55], [16, 0.46], [30, 0.24]];
 // The direct light: the sun down to the horizon, then nothing for a moment, then the moon as the sky darkens. A low sun meets
 // the walls head on, and a high one the ground: what matters is the larger of intensity * cos(height) and * sin(height),
 // so that the light walls keep their shade at 09:00 as the plazas do at noon.
-const SUN_LIGHT = [[0, 0], [2, 1.6], [8, 2.5], [15, 2.6], [30, 2.6], [45, 3.2], [60, 4.6]];
+const SUN_LIGHT = [[0, 0], [2, 1.6], [8, 2.5], [15, 2.6], [30, 2.6], [45, 3.5], [60, 5.0]];
 const MOON_LIGHT = [[-12, 1.15], [-6, 0.8], [-1, 0]];
 const MOON_COLOUR = TIME_PRESETS.midnight.sunColor; // (whatever the sky does at dusk: an orange moon turned the walls pink)
 const MOON_R = ((MOON_COLOUR >> 16) & 255) / 255, MOON_G = ((MOON_COLOUR >> 8) & 255) / 255, MOON_B = (MOON_COLOUR & 255) / 255;
@@ -133,7 +133,7 @@ const SKY_EXPOSURE = [[-12, 0.022], [-9, 0.06], [-6, 0.2], [-3, 0.45], [1, 0.9],
 const SKY_MIE = [[-6, 0], [-1, 0.12], [3, 0.25], [14, 0.3], [30, 0.55], [50, 1]];
 const SKY_MIN_SIN = Math.sin(Math.PI / 180);
 // The environment map is that sky, so the light it gives must not rise with its exposure (the anchors' values at their heights)
-const ENV_LIGHT = [[-12, 0.30], [-3, 0.50], [8, 0.35], [14, 0.32], [30, 0.30], [45, 0.42], [65, 0.58]];
+const ENV_LIGHT = [[-12, 0.30], [-3, 0.50], [8, 0.35], [14, 0.30], [30, 0.26], [45, 0.34], [65, 0.46]];
 // Round sunset the model's sky turns green, between its orange horizon and a blue it can no longer make: what it leaves out
 // is the blue of the ozone, seen when the sun is low (added above the horizon, js/lighting.js)
 const TWILIGHT_BLUE = [[-12, 0], [-6, 0.6], [0, 1], [8, 0.6], [20, 0]];
