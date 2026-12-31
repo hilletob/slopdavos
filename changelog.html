@@ -32,6 +32,7 @@
   <link rel="preload" href="./assets/welcome/fonts/anton-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="./assets/welcome/fonts/signika-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="modulepreload" href="./js/changelog-data.js" />
+  <link rel="modulepreload" href="./js/changelog-pages.js" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -101,15 +102,61 @@
     article h3 { font-size: clamp(30px, 3.6vw, 58px); line-height: 1.14; }
     article header p { max-width: 42em; color: #cfd8e2; }
     @media (min-width: 900px) { article header { grid-template-columns: 5fr 7fr; align-items: end; } }
-    .pair + .pair { margin-top: 18px; }
+    article { scroll-margin-top: calc(var(--bar) + 20px); }
+    #log { outline: 0; min-width: 0; scroll-margin-top: calc(var(--bar) + 20px); }
+    .link { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -8px 0; vertical-align: middle; color: #8d9bab !important; }
+    .link:is(:hover, :focus-visible) { color: var(--yellow) !important; }
+    .more { width: 100%; margin-top: 12px; padding: 14px; border: 1px solid #2b3644; background: #0c1219; color: #fff; font: 600 16px/1.2 var(--body); cursor: pointer; }
+    .more:hover { border-color: var(--yellow); }
+    .pairs { display: grid; gap: 18px; margin-top: 18px; }
 
-    /* What is new has nothing before it: its pictures as they are, the first large, the others beside each other under it. */
-    .views { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
-    .views figure { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #141b25; }
-    .views figure:first-child, .views figure:last-child:nth-child(even) { grid-column: 1 / -1; }
-    .views img { display: block; width: 100%; height: 100%; object-fit: cover; }
-    .views .tag { position: absolute; top: 14px; left: 14px; padding: 7px 11px 6px; background: var(--yellow); color: #0a0a0b; font: 400 14px/1 var(--display); text-transform: uppercase; letter-spacing: 0.04em; }
-    @media (max-width: 600px) { .views { grid-template-columns: 1fr; gap: 12px; } .views figure { grid-column: 1 / -1; } .views .tag { top: 8px; left: 8px; font-size: 12px; } }
+    /* The contents: beside the entries on a wide screen, a drawer under the bar on a narrow one */
+    #toc { background: #000; }
+    #toc > summary { display: flex; align-items: center; justify-content: space-between; padding: 14px 0 12px; font: 400 20px/1.1 var(--display); text-transform: uppercase; cursor: pointer; list-style: none; }
+    #toc summary::-webkit-details-marker { display: none; }
+    #contents { overflow: auto; overscroll-behavior: contain; font-size: 16px; line-height: 1.35; }
+    #contents details { border-top: 1px solid #2b3644; }
+    #contents summary { display: flex; justify-content: space-between; gap: 12px; padding: 11px 6px 11px 0; font-weight: 600; cursor: pointer; list-style: none; }
+    #contents summary b { color: #8d9bab; font-weight: 500; font-variant-numeric: tabular-nums; }
+    #contents details[open] > summary { color: var(--yellow); }
+    #contents ul { padding-bottom: 10px; }
+    #contents li a { display: block; padding: 7px 8px 7px 12px; border-left: 3px solid transparent; color: #cfd8e2; text-decoration: none; }
+    #contents li a:hover { color: #fff; }
+    #contents li a[aria-current] { border-left-color: var(--yellow); color: #fff; background: #141b25; }
+    @media (min-width: 1120px) {
+      .columns { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: clamp(32px, 4vw, 72px); align-items: start; }
+      #toc { position: sticky; top: calc(var(--bar) + 16px); }
+      #toc > summary { cursor: default; }
+      #contents { max-height: calc(100vh - var(--bar) - 90px); }
+    }
+    @media (max-width: 1119px) {
+      #toc { position: sticky; z-index: 10; top: var(--bar); margin: 0 calc(-1 * var(--side)) 28px; padding-inline: var(--side); border-block: 1px solid #2b3644; }
+      #toc > summary::after { content: ''; width: 11px; height: 11px; margin: -6px 4px 0; border: solid var(--yellow); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+      #toc[open] > summary::after { margin-top: 6px; transform: rotate(225deg); }
+      #contents { max-height: 65vh; max-height: 65dvh; }
+      #contents li a { padding-block: 10px; }
+      article, #log { scroll-margin-top: calc(var(--bar) + 70px); }
+    }
+
+    #pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 12px 0 72px; font-weight: 600; }
+    #pager > * { display: grid; place-items: center; min-width: 46px; height: 46px; padding: 0 12px; }
+    #pager > a { border: 1px solid #2b3644; color: #fff; text-decoration: none; }
+    #pager > a:hover { border-color: var(--yellow); }
+    #pager > a[aria-current] { background: var(--yellow); border-color: var(--yellow); color: #0a0a0b; }
+    #pager > span { color: #5d6a79; }
+    #pager .gap { min-width: 0; padding: 0 2px; }
+    @media (max-width: 600px) { #pager { gap: 6px; } #pager > * { min-width: 42px; padding: 0 8px; } }
+    #toast { position: fixed; z-index: 30; bottom: 28px; left: 50%; padding: 12px 20px; background: var(--yellow); color: #0a0a0b; font-weight: 600; transform: translate(-50%, 90px); visibility: hidden; transition: transform 180ms ease, visibility 180ms; }
+    #toast.on { transform: translate(-50%, 0); visibility: visible; }
+    @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+
+    /* What is new has nothing before it: its pictures as they are, the further ones beside each other. */
+    .view { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #141b25; }
+    .view img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .view .tag { position: absolute; top: 14px; left: 14px; padding: 7px 11px 6px; background: var(--yellow); color: #0a0a0b; font: 400 14px/1 var(--display); text-transform: uppercase; letter-spacing: 0.04em; }
+    .views { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 18px; outline: 0; }
+    .views .view:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    @media (max-width: 600px) { .views { grid-template-columns: 1fr; gap: 12px; } .view .tag { top: 8px; left: 8px; font-size: 12px; } }
 
     /* The slider: the picture after, over it the one before, cut off at --at; a range input over the whole of it takes the
        pointer and the arrow keys. */
@@ -158,9 +205,16 @@
   <main class="wrap">
     <div class="intro">
       <h1>Changelog</h1>
-      <p data-t="intro">Neue Missionen kommen dazu, und Fahrzeuge, Häuser und Figuren werden laufend nach dem Vorbild überarbeitet. Zieh den Regler, um vorher und nachher zu vergleichen.</p>
+      <p id="intro">Neue Missionen kommen dazu, und Fahrzeuge, Häuser und Figuren werden laufend nach dem Vorbild überarbeitet. Zieh den Regler, um vorher und nachher zu vergleichen.</p>
     </div>
-    <div id="log"></div>
+    <div class="columns">
+      <details id="toc"><summary id="contents-title">Inhalt</summary><nav id="contents" aria-labelledby="contents-title"></nav></details>
+      <div>
+        <div id="log" tabindex="-1"></div>
+        <nav id="pager" aria-label="Seiten"></nav>
+      </div>
+    </div>
+    <div id="toast" role="status"></div>
     <noscript><p>Diese Seite braucht JavaScript. · This page needs JavaScript.</p></noscript>
   </main>
   <footer>
@@ -172,57 +226,6 @@
     <a href="https://github.com/hilletob/slopdavos"><span data-l="de">Quellcode</span><span data-l="en">Source code</span></a>
   </footer>
   <script src="./js/site-menu.js" defer></script>
-  <script type="module">
-    import { CHANGELOG } from './js/changelog-data.js';
-
-    const KEY = 'slopdavos-language'; // (the game's and the front page's)
-    const TEXT = {
-      de: { title: 'Changelog: Was in GTA Davos neu ist, vorher und nachher', intro: 'Neue Missionen kommen dazu, und Fahrzeuge, Häuser und Figuren werden laufend nach dem Vorbild überarbeitet. Zieh den Regler, um vorher und nachher zu vergleichen.', privacy: 'Datenschutz', source: 'Quellcode', before: 'Vorher', after: 'Nachher', fresh: 'Neue Mission', news: 'Neu', slider: 'Vorher und nachher vergleichen' },
-      en: { title: 'Changelog: what is new in GTA Davos, before and after', intro: 'New missions are added, and vehicles, houses and figures are reworked all the time after the real ones. Drag the slider to compare before and after.', privacy: 'Privacy', source: 'Source code', before: 'Before', after: 'After', fresh: 'New mission', news: 'New', slider: 'Compare before and after' }
-    };
-    const make = (tag, className, ...children) => { const e = document.createElement(tag); if (className) e.className = className; e.append(...children); return e; };
-
-    function pair(id, title, t) {
-      const image = (when) => Object.assign(new Image(1600, 900), { src: `./assets/changelog/${id}-${when}.webp`, alt: `${title}, ${t[when].toLowerCase()}`, loading: 'lazy', decoding: 'async', draggable: false });
-      const after = image('after'), before = image('before');
-      before.className = 'before';
-      const input = Object.assign(make('input'), { type: 'range', min: 0, max: 100, step: 0.5, value: 50 });
-      input.setAttribute('aria-label', `${title}: ${t.slider}`);
-      const was = make('span', 'tag was', t.before), now = make('span', 'tag now', t.after);
-      const figure = make('figure', 'pair', after, before, input, make('span', 'bar', make('i')), was, now);
-      input.addEventListener('input', () => {
-        figure.style.setProperty('--at', `${input.value}%`);
-        was.classList.toggle('off', input.value < 14);
-        now.classList.toggle('off', input.value > 86);
-      });
-      return figure;
-    }
-    /** A new mission, or something else new: its pictures, `<id>.webp` (nothing to compare them with) */
-    function views(ids, title, t, tag = t.fresh) {
-      const box = make('div', 'views', ...ids.map((id) => make('figure', '', Object.assign(new Image(1600, 900), { src: `./assets/changelog/${id}.webp`, alt: title, loading: 'lazy', decoding: 'async' }))));
-      box.firstChild.append(make('span', 'tag', tag));
-      return box;
-    }
-    function show(lang) {
-      const t = TEXT[lang];
-      document.documentElement.lang = lang;
-      document.title = t.title;
-      for (const e of document.querySelectorAll('[data-label-de]')) e.setAttribute('aria-label', e.dataset[lang === 'de' ? 'labelDe' : 'labelEn']);
-      for (const e of document.querySelectorAll('[data-t]')) e.textContent = t[e.dataset.t];
-      for (const b of document.querySelectorAll('[data-set-lang]')) b.setAttribute('aria-pressed', String(b.dataset.setLang === lang));
-      document.getElementById('log').replaceChildren(...CHANGELOG.map(({ date, models }) => make('section', '',
-        make('h2', 'day', new Intl.DateTimeFormat(lang === 'de' ? 'de-CH' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(date))),
-        ...models.map((m) => {
-          const article = make('article', '', make('header', '', make('h3', '', m.title[lang]), make('p', '', m.text[lang])), ...(m.fresh ? [views([m.id, ...(m.shots || [])], m.title[lang], t, m.fresh === 'news' ? t.news : t.fresh)] : [m.id, ...(m.shots || [])].map((id) => pair(id, m.title[lang], t))));
-          article.id = m.id;
-          return article;
-        }))));
-    }
-    let lang = /^de(?:-|$)/i.test(navigator.language || '') ? 'de' : 'en';
-    try { const saved = localStorage.getItem(KEY); if (saved === 'de' || saved === 'en') lang = saved; } catch { /* (storage blocked) */ }
-    for (const b of document.querySelectorAll('[data-set-lang]')) b.addEventListener('click', () => { show(b.dataset.setLang); try { localStorage.setItem(KEY, b.dataset.setLang); } catch { /* */ } });
-    show(lang);
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  </script>
+  <script type="module" src="./js/changelog-page.js"></script>
 </body>
 </html>

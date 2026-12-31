@@ -48,7 +48,9 @@ from PIL import Image
 for w in ('before', 'after'): Image.open(f'<scratchpad>/changelog/<id>-{w}.png').convert('RGB').save(f'assets/changelog/<id>-{w}.webp', quality=82, method=6)"
 ```
 
-An entry in `js/changelog-data.js`, newest day first, the most striking model first in its day; several models of one day
+Then `npm run build:changelog`: the phones' small pictures (`assets/changelog/small`), without which the test fails.
+
+An entry in `js/changelog-data.js`, strictly in time, newest on top, within a day too (the user, 2026-12-31); several models of one day
 share the day. Title and one to three plain sentences, German (Swiss: ss, never ß) and English: what is different now and
 what it was built after. No superlatives, no file names, no triangle counts. Credits of foreign models belong into
 `play.html` and `README.md`, not here.

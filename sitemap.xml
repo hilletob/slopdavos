@@ -3,7 +3,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://davos.tschopp.cloud/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/welcome/og-image.jpg</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/welcome/c-ankunft-w-1600.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/welcome/c-ankunft-s-1600.webp</image:loc></image:image>
@@ -74,19 +74,244 @@
   </url>
   <url>
     <loc>https://davos.tschopp.cloud/statistik.html</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/welcome/og-statistik.jpg</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/welcome/c-tal-w-1600.webp</image:loc></image:image>
   </url>
   <url>
     <loc>https://davos.tschopp.cloud/heatmap.html</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/welcome/og-heatmap.jpg</image:loc></image:image>
   </url>
   <url>
     <loc>https://davos.tschopp.cloud/changelog.html</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/welcome/og-changelog.jpg</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/strassenlampen-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/strassenlampen-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/strassenlampen-dorf-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/strassenlampen-dorf-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/trottoirs-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/trottoirs-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/mauern-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/mauern-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/mauern-strela-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/mauern-strela-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/lawinenverbauung-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/lawinenverbauung-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/lawinenverbauung-dorfberg-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/lawinenverbauung-dorfberg-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/fenster-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/fenster-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/fenster-sims-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/fenster-sims-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/haus-dorf-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/haus-dorf-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/haus-edelweiss-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/haus-edelweiss-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/haus-junkerboden-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/haus-junkerboden-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/fahrersitz-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/fahrersitz-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/fahrersitz-seite-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/fahrersitz-seite-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schneeschuhe-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schneeschuhe-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rettungsschlitten-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rettungsschlitten-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rettungsschlitten-kleider-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rettungsschlitten-kleider-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rettungsschlitten-ruecken-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rettungsschlitten-ruecken-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rettungsschlitten-wand-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rettungsschlitten-wand-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/eishockey-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/eishockey-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/eishockey-ausholen-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/eishockey-ausholen-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/ski-salto-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/ski-salto-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/ski-hocke-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/ski-hocke-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/jackenkragen-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/jackenkragen-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/jackenkragen-helm-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/jackenkragen-helm-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-spielfigur-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-spielfigur-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-velo-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-velo-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-ski-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-ski-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-langlauf-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-langlauf-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-editor.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-editor-kleider.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/figuren-editor-mimik.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/fahrer-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/fahrer-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-haende-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-haende-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/feuerwehrhelm-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/feuerwehrhelm-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/ski-carving-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/ski-carving-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/ski-carving-b-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/ski-carving-b-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/hockey-visier-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/hockey-visier-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/hockey-visier-gast-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/hockey-visier-gast-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/snowboard-winter-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/snowboard-winter-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/islen-bruecken-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/islen-bruecken-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/islen-bruecken-loipe-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/islen-bruecken-loipe-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/seehorn-galerie-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/seehorn-galerie-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/seehorn-galerie-portal-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/seehorn-galerie-portal-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rhb-scheinwerfer.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/plonta-chesa-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/plonta-chesa-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/waldstrassen-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/waldstrassen-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/waldstrassen-wanderweg-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/waldstrassen-wanderweg-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-jatz-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-jatz-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-jatzmeder-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-jatzmeder-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-strelapass-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-strelapass-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-gipfel-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-gipfel-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-clavadel-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-clavadel-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-pischa-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bergbeizen-pischa-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/chalet-gueggel-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/chalet-gueggel-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/chalet-gueggel-bahn-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/chalet-gueggel-bahn-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/garage-unold-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/garage-unold-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/garage-unold-strasse-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/garage-unold-strasse-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/zonen-und-schilder.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/zonen-boje.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/zonen-surfbrett.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/davosersee-segeln.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/davosersee-surfen.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/davosersee-strandbad.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/wake-weeks.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/wake-weeks-anlage.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/wake-weeks-tube.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/drohnenwache.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/drohnenwache-netz.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/drohnenwache-traeger.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/oberhoefji-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/oberhoefji-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/stall-flueelastrasse-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/stall-flueelastrasse-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schlepplifte-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schlepplifte-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bruecke-dischmastrasse-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/bruecke-dischmastrasse-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/davos-nordic.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/davos-nordic-start.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/davos-nordic-ziel.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/flueela-lager-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/flueela-lager-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/flueela-lager-haus-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/flueela-lager-haus-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/loipe-dischma-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/loipe-dischma-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/loipe-dischma-huette-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/loipe-dischma-huette-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/slopestyle.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/slopestyle-rail.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/slopestyle-kicker.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/big-air-bolgen.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schatzalp-station-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schatzalp-station-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schatzalp-solarien-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schatzalp-solarien-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schatzalp-solarien-ost-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schatzalp-solarien-ost-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/snow-blower-rolba-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/snow-blower-rolba-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/snow-blower-rolba-front-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/snow-blower-rolba-front-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/road-widths-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/road-widths-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/road-widths-track-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/road-widths-track-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/house-heights-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/house-heights-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/house-heights-station-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/house-heights-station-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/kongress-hotel-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/kongress-hotel-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/berufsfachschule-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/berufsfachschule-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/davoserhof-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/davoserhof-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/hoehenklinik-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/hoehenklinik-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/valbella-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/valbella-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/gkb-davos-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/gkb-davos-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/studio-dischma-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/studio-dischma-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/chueggelibahn-trail-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/chueggelibahn-trail-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/eichhoernchen-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/eichhoernchen-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/eichhoernchen-winter-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/eichhoernchen-winter-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rinerhorn-run-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rinerhorn-run-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schatzalpbahn-top-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schatzalpbahn-top-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/jakobshornbahn-valley-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/jakobshornbahn-valley-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/chueggelibahn-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/chueggelibahn-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/chueggelibahn-jump-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/chueggelibahn-jump-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/casino-davos-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/casino-davos-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/casino-davos-night-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/casino-davos-night-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/wef-helis-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/wef-helis-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/wef-helis-army-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/wef-helis-army-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/hofstrasse-underpass-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/hofstrasse-underpass-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/hofstrasse-underpass-inside-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/hofstrasse-underpass-inside-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/dischma-nr2-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/dischma-nr2-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/dischma-nr2-winter-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/dischma-nr2-winter-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/dischma-chalet-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/dischma-chalet-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/walserhuus-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/walserhuus-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/walserhuus-north-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/walserhuus-north-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/sertig-doerfli-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/sertig-doerfli-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/sertig-church-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/sertig-church-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/sertig-bergfuehrer-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/sertig-bergfuehrer-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rope-carriages-after.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rope-carriages-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/rope-carriages-jakobshorn-after.webp</image:loc></image:image>
@@ -103,10 +328,6 @@
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/ski-helmet-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/pischa-top-hall-after.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/pischa-top-hall-before.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-navi-after.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-navi-before.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-navi-suv-after.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-navi-suv-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-coaches-after.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-coaches-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-coaches-street-after.webp</image:loc></image:image>
@@ -115,6 +336,10 @@
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/camper-roof-t3-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/camper-roof-pv5-after.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/camper-roof-pv5-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-navi-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-navi-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-navi-suv-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-navi-suv-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/craft-beer-stand.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/craft-beer-stand-winter.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/davoser-jahr.webp</image:loc></image:image>
@@ -128,18 +353,18 @@
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/silberberg-wasserrad-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/anlass-leute-after.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/anlass-leute-before.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-de-suisse.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-ziel.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-fans.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/x-trails.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/x-trails-platz.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/x-trails-podium.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/sertig-schwinget.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schwinget-handschlag.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/schwinget-sieger.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/erster-august.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/drohnenshow.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/erster-august-abend.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-de-suisse.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-ziel.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-fans.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/x-trails.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/x-trails-platz.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/x-trails-podium.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/saisonschluss.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/saisonschluss-anlauf.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/netnode-haus.webp</image:loc></image:image>
@@ -255,10 +480,6 @@
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/langlauf-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/langlauf-skating-after.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/langlauf-skating-before.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/crash-after.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/crash-before.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/crash-bus-after.webp</image:loc></image:image>
-    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/crash-bus-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-bus-after.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-bus-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-t3-after.webp</image:loc></image:image>
@@ -277,6 +498,10 @@
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-groomer-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-taxi-after.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/cockpit-taxi-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/crash-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/crash-before.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/crash-bus-after.webp</image:loc></image:image>
+    <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/crash-bus-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-reto-after.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-reto-before.webp</image:loc></image:image>
     <image:image><image:loc>https://davos.tschopp.cloud/assets/changelog/tour-board-after.webp</image:loc></image:image>

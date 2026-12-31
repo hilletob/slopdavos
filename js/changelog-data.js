@@ -1,11 +1,19 @@
-// js/changelog-data.js — what changelog.html shows: the 3D models that were rebuilt, newest first, each with a picture
+// js/changelog-data.js — what changelog.html shows: the 3D models that were rebuilt, newest first (within a day too: a new entry goes to the very top), each with a picture
 // before and after (assets/changelog/<id>-before.webp and -after.webp, 1600 x 900, taken by tools/changelog-shots.mjs from
 // the same place with the same camera). `shots`: further pairs of the same model. `fresh: true`: a new mission, `'news'`: something else new, with nothing before it:
 // one picture each instead of the pair (assets/changelog/<id>.webp). Every text German and English.
 export const CHANGELOG = [
   {
-    date: '2026-12-30',
+    date: '2026-12-31',
     models: [
+      {
+        id: 'strassenlampen', shots: ['strassenlampen-dorf'],
+        title: { de: 'Strassenlampen nur noch, wo es sie gibt', en: 'Street lamps only where there are any' },
+        text: {
+          de: 'Rund 900 Strassenlampen statt 4700: Sie stehen jetzt dort, wo Strassenbilder oder die Laserdaten von swisstopo einen Mast zeigen. Dazu kommen einzelne in kurzen Lücken einer Reihe. Wo der Mast gemessen ist, stimmt auch seine Höhe. Viele Quartiere sind nachts deshalb dunkler.',
+          en: 'Some 900 street lamps instead of 4700: they now stand where street pictures or swisstopo’s laser data show a mast, plus single ones in short gaps of a row. Where the mast was measured, its height is right too. Many quarters are darker at night for it.'
+        }
+      },
       {
         id: 'trottoirs',
         title: { de: 'Trottoirs, Plätze und Verkehrsinseln nach Vermessung', en: 'Pavements, squares and traffic islands as surveyed' },
@@ -21,13 +29,26 @@ export const CHANGELOG = [
           de: 'Fast hundert Kilometer Mauern stehen jetzt um Gärten, Höfe und Terrassen, dort und so dick, wie die amtliche Vermessung sie eingemessen hat: Beton zwischen den Häusern, Bruchstein am Hang. Dazu kommen hundert Treppen im Freien, von Laret bis Wiesen.',
           en: 'Nearly a hundred kilometres of walls now stand round gardens, yards and terraces, where and as thick as the cadastral survey measured them: concrete among the houses, rubble stone on the slope. A hundred outdoor stairs come with them, from Laret to Wiesen.'
         }
-      },
+      }
+    ]
+  },
+  {
+    date: '2026-12-30',
+    models: [
       {
         id: 'lawinenverbauung', shots: ['lawinenverbauung-dorfberg'],
         title: { de: 'Lawinenverbauungen am Schiahorn und am Dorfberg', en: 'Avalanche barriers on the Schiahorn and the Dorfberg' },
         text: {
           de: 'Rund 30 Kilometer Schneebrücken stehen jetzt an den Hängen über Davos, jede Reihe dort, wo die amtliche Vermessung sie eingemessen hat: rostbraune Stahlwerke, graue Einzelwerke und niedrige Böcke gegen das Schneegleiten. Im Winter liegt der Schnee bergseits an den Rosten.',
           en: 'Some 30 kilometres of snow bridges now stand on the slopes over Davos, each row where the cadastral survey measured it: rusty steel works, grey single ones and low trestles against gliding snow. In winter the snow lies against their uphill side.'
+        }
+      },
+      {
+        id: 'fenster', shots: ['fenster-sims'],
+        title: { de: 'Fenster mit Tiefe, Fassaden mit Struktur', en: 'Windows with depth, façades with texture' },
+        text: {
+          de: 'Die Fenster sitzen jetzt in der Wand statt darauf, mit Laibung und vorstehendem Sims, an den Häusern im ganzen Ort. Auf dem Computer haben Putz, Holz und Asphalt eine feine Struktur, und wo Bauteile zusammenstossen, liegt ein weicher Schatten.',
+          en: 'The windows now sit in the wall instead of on it, with a reveal and a sill that stands out, on houses all over town. On the computer plaster, wood and asphalt have a fine grain, and a soft shadow lies where parts meet.'
         }
       },
       {
@@ -41,7 +62,7 @@ export const CHANGELOG = [
     ]
   },
   {
-    date: '2026-12-28',
+    date: '2026-12-29',
     models: [
       {
         id: 'fahrersitz', shots: ['fahrersitz-seite'],
@@ -50,7 +71,12 @@ export const CHANGELOG = [
           de: 'Wer am Steuer sitzt, hat jetzt einen Sitz mit Lehne und Kopfstütze. Von hinten sah man durch die Heckscheibe bisher den ganzen Rücken.',
           en: 'Whoever is at the wheel now has a seat with a backrest and a headrest. From behind one used to see their whole back through the rear window.'
         }
-      },
+      }
+    ]
+  },
+  {
+    date: '2026-12-28',
+    models: [
       {
         id: 'schneeschuhe',
         title: { de: 'Schneeschuhe', en: 'Snowshoes' },
@@ -422,11 +448,11 @@ export const CHANGELOG = [
         }
       },
       {
-        id: 'casino-davos', shots: ['casino-davos-night'],
-        title: { de: 'Das Casino am Arkadenplatz', en: 'The casino on the Arkadenplatz' },
+        id: 'chueggelibahn-trail', shots: [],
+        title: { de: 'Die Chüggelibahn', en: 'The Chüggelibahn' },
         text: {
-          de: 'Das Casino Davos steht jetzt dort, wo es seit Dezember 2025 ist: im Nordflügel am Arkadenplatz, mit schwarzer Front, Glastür und Licht unter den Arkaden. Drinnen gibt es Roulette, Black Jack und Automaten, gespielt wird mit dem Geld aus dem Spiel. Vom Hotel Europe ist der alte Schriftzug verschwunden.',
-          en: 'The Casino Davos now stands where it has been since December 2025: in the north wing on the Arkadenplatz, with its black front, the glass door and light under the arcade. Inside there are roulette, blackjack and slot machines, played with the money from the game. The old lettering is gone from the Hotel Europe.'
+          de: 'Der Flowtrail von der Ischalp hinunter zum Bolgen steht jetzt den ganzen Sommer da, nicht nur im Rennen: mit Steilwänden, Wellen und Sprüngen. Roll mit dem Velo hinein und fahr ihn, wann du willst.',
+          en: 'The flow trail from the Ischalp down to Bolgen is there all summer now, not just in the race: with its banked walls, rollers and jumps. Roll onto it on a bike and ride it whenever you like.'
         }
       },
       {
@@ -435,14 +461,6 @@ export const CHANGELOG = [
         text: {
           de: 'Die sechs vom Eichhörnliplatz sind jetzt richtige europäische Eichhörnchen: schmal, mit weissem Bauch und buschigem Schwanz, von fuchsrot bis fast schwarz. Im Winter tragen sie lange Ohrpinsel. Sie rennen in Sprüngen und klettern kopfüber den Stamm hinunter.',
           en: 'The six of the Eichhörnliplatz are proper European red squirrels now: slight, with a white belly and a bushy tail, from fox red to nearly black. In winter they have long ear tufts. They run in bounds and climb down the trunk head first.'
-        }
-      },
-      {
-        id: 'chueggelibahn-trail', shots: [],
-        title: { de: 'Die Chüggelibahn', en: 'The Chüggelibahn' },
-        text: {
-          de: 'Der Flowtrail von der Ischalp hinunter zum Bolgen steht jetzt den ganzen Sommer da, nicht nur im Rennen: mit Steilwänden, Wellen und Sprüngen. Roll mit dem Velo hinein und fahr ihn, wann du willst.',
-          en: 'The flow trail from the Ischalp down to Bolgen is there all summer now, not just in the race: with its banked walls, rollers and jumps. Roll onto it on a bike and ride it whenever you like.'
         }
       },
       {
@@ -475,6 +493,14 @@ export const CHANGELOG = [
         text: {
           de: 'Im Bikerennen ist aus dem flachen Weg ein Flowtrail geworden: 47 Steilwandkurven, 87 Wellen und 17 Sprünge auf Holzrampen, von der Ischalp bis zur Bolgen Plaza.',
           en: 'In the bike race the flat path has become a flow trail: 47 banked bends, 87 waves and 17 jumps off wooden lips, from the Ischalp down to Bolgen Plaza.'
+        }
+      },
+      {
+        id: 'casino-davos', shots: ['casino-davos-night'],
+        title: { de: 'Das Casino am Arkadenplatz', en: 'The casino on the Arkadenplatz' },
+        text: {
+          de: 'Das Casino Davos steht jetzt dort, wo es seit Dezember 2025 ist: im Nordflügel am Arkadenplatz, mit schwarzer Front, Glastür und Licht unter den Arkaden. Drinnen gibt es Roulette, Black Jack und Automaten, gespielt wird mit dem Geld aus dem Spiel. Vom Hotel Europe ist der alte Schriftzug verschwunden.',
+          en: 'The Casino Davos now stands where it has been since December 2025: in the north wing on the Arkadenplatz, with its black front, the glass door and light under the arcade. Inside there are roulette, blackjack and slot machines, played with the money from the game. The old lettering is gone from the Hotel Europe.'
         }
       },
       {
@@ -579,14 +605,6 @@ export const CHANGELOG = [
         }
       },
       {
-        id: 'cockpit-navi', shots: ['cockpit-navi-suv'],
-        title: { de: 'Cockpit: Navi mit der echten Karte, Radio mit dem Sender', en: 'Cockpit: the real map on the navigation, the station on the radio' },
-        text: {
-          de: 'In der Sicht vom Fahrersitz zeigt das Navi jetzt die Karte rund um dein Fahrzeug, die Strasse, auf der du bist, und den Weg zum Ziel der Mission. Im Radio steht der Sender. Ein Klick aufs Radio schaltet weiter, ein Klick auf die Karte öffnet die grosse. Der VW T3 und die Lastwagen haben dafür ein kleines Navi an der Scheibe.',
-          en: 'From the driver\'s seat the navigation now shows the map round your vehicle, the street you are on and the way to the mission\'s goal. The radio shows its station. A click on the radio goes on to the next one, a click on the map opens the big one. The VW T3 and the lorries have a small navigation at the windscreen for it.'
-        }
-      },
-      {
         id: 'tour-coaches', shots: ['tour-coaches-street'],
         title: { de: 'Tour de Suisse: Teambusse und Mannschaftsfahrzeuge', en: 'Tour de Suisse: team coaches and support vehicles' },
         text: {
@@ -600,6 +618,14 @@ export const CHANGELOG = [
         text: {
           de: 'Bei den Campern geht das Dach jetzt auf, und du kannst darin schlafen: anhalten, T drücken, und die Nacht zieht im Zeitraffer vorbei. Auf den Campingplätzen am Davosersee, in Glaris, in Frauenkirch und beim Sunstar ist das erlaubt. Überall sonst kostet es eine Busse, wenn nachts gerade eine Streife vorbeifährt und dich sieht.',
           en: 'The roof of the camper vans now goes up, and you can sleep under it: stop, press T, and the night passes as a time-lapse. On the campsites by Lake Davos, in Glaris, in Frauenkirch and at the Sunstar this is allowed. Anywhere else it costs a fine if a patrol happens to drive past at night and sees you.'
+        }
+      },
+      {
+        id: 'cockpit-navi', shots: ['cockpit-navi-suv'],
+        title: { de: 'Cockpit: Navi mit der echten Karte, Radio mit dem Sender', en: 'Cockpit: the real map on the navigation, the station on the radio' },
+        text: {
+          de: 'In der Sicht vom Fahrersitz zeigt das Navi jetzt die Karte rund um dein Fahrzeug, die Strasse, auf der du bist, und den Weg zum Ziel der Mission. Im Radio steht der Sender. Ein Klick aufs Radio schaltet weiter, ein Klick auf die Karte öffnet die grosse. Der VW T3 und die Lastwagen haben dafür ein kleines Navi an der Scheibe.',
+          en: 'From the driver\'s seat the navigation now shows the map round your vehicle, the street you are on and the way to the mission\'s goal. The radio shows its station. A click on the radio goes on to the next one, a click on the map opens the big one. The VW T3 and the lorries have a small navigation at the windscreen for it.'
         }
       },
       {
@@ -642,31 +668,6 @@ export const CHANGELOG = [
           de: 'Am WEF, im Festzelt, am 1. August und an allen anderen Anlässen haben die Leute jetzt Gesichter. Sie reden miteinander, trinken, schauen sich nach dir um, machen Platz und springen weg, wenn ein Auto kommt. Danach gehen sie an ihren Platz zurück.',
           en: 'At the WEF, in the marquee, on 1 August and at every other event the people now have faces. They talk to each other, drink, look round at you, step aside and leap out of the way of a car. Then they walk back to their place.'
         }
-      }
-    ]
-  },
-  {
-    date: '2026-12-24',
-    models: [
-      {
-        id: 'tour-de-suisse',
-        shots: ['tour-ziel', 'tour-fans'],
-        fresh: 'news',
-        title: { de: 'Neu: Die Tour de Suisse kommt nach Davos', en: 'New: The Tour de Suisse comes to Davos' },
-        text: {
-          de: 'Am zweiten Tag des Jahres endet die Etappe auf der Talstrasse: Zielportal mit Uhr, Videowand, Banden voller Leute, Podium, Teambusse und die Werbekarawane. An der Flüelastrasse stehen die Fans. Neue Mission: im gelben Trikot als Ausreisser vom Flüela herunter, Windschatten nutzen, die Kraft einteilen und im Sprint vor dem Feld im Ziel sein.',
-          en: 'On the second day of the year the stage ends on the Talstrasse: the finish gantry with its clock, a video wall, barriers full of people, the podium, the team buses and the publicity caravan. The fans stand along the Flüela road. New mission: in the yellow jersey, in the breakaway down from the Flüela, sit in the slipstream, spare your strength and win the sprint before the bunch is back.'
-        }
-      },
-      {
-        id: 'x-trails',
-        shots: ['x-trails-platz', 'x-trails-podium'],
-        fresh: 'news',
-        title: { de: 'Neu: Die Davos X-Trails', en: 'New: The Davos X-Trails' },
-        text: {
-          de: 'Am vierten Tag laufen 420 Leute vom Stadion hinauf nach Clavadel und zurück. Start und Ziel stehen beim Sportzentrum, dazu Bühne, Festgelände, Hüpfburgen und unterwegs ein Verpflegungsposten. Die Talstrasse ist gesperrt, der Verkehr nimmt die Promenade.',
-          en: 'On the fourth day 420 people run from the stadium up to Clavadel and back. Start and finish stand at the sports centre, with a stage, a festival ground, bouncy castles and an aid station on the way. The Talstrasse is closed, the traffic takes the Promenade.'
-        }
       },
       {
         id: 'sertig-schwinget',
@@ -689,13 +690,38 @@ export const CHANGELOG = [
         }
       },
       {
+        id: 'tour-de-suisse',
+        shots: ['tour-ziel', 'tour-fans'],
+        fresh: 'news',
+        title: { de: 'Neu: Die Tour de Suisse kommt nach Davos', en: 'New: The Tour de Suisse comes to Davos' },
+        text: {
+          de: 'Am zweiten Tag des Jahres endet die Etappe auf der Talstrasse: Zielportal mit Uhr, Videowand, Banden voller Leute, Podium, Teambusse und die Werbekarawane. An der Flüelastrasse stehen die Fans. Neue Mission: im gelben Trikot als Ausreisser vom Flüela herunter, Windschatten nutzen, die Kraft einteilen und im Sprint vor dem Feld im Ziel sein.',
+          en: 'On the second day of the year the stage ends on the Talstrasse: the finish gantry with its clock, a video wall, barriers full of people, the podium, the team buses and the publicity caravan. The fans stand along the Flüela road. New mission: in the yellow jersey, in the breakaway down from the Flüela, sit in the slipstream, spare your strength and win the sprint before the bunch is back.'
+        }
+      },
+      {
+        id: 'x-trails',
+        shots: ['x-trails-platz', 'x-trails-podium'],
+        fresh: 'news',
+        title: { de: 'Neu: Die Davos X-Trails', en: 'New: The Davos X-Trails' },
+        text: {
+          de: 'Am vierten Tag laufen 420 Leute vom Stadion hinauf nach Clavadel und zurück. Start und Ziel stehen beim Sportzentrum, dazu Bühne, Festgelände, Hüpfburgen und unterwegs ein Verpflegungsposten. Die Talstrasse ist gesperrt, der Verkehr nimmt die Promenade.',
+          en: 'On the fourth day 420 people run from the stadium up to Clavadel and back. Start and finish stand at the sports centre, with a stage, a festival ground, bouncy castles and an aid station on the way. The Talstrasse is closed, the traffic takes the Promenade.'
+        }
+      },
+      {
         id: 'saisonschluss', shots: ['saisonschluss-anlauf'], fresh: 'news',
         title: { de: 'Saisonschluss am Bolgen', en: 'The season\'s end at the Bolgen' },
         text: {
           de: 'Am letzten Tag des Winters steht am Fuss des Bolgen ein Becken voll Eiswasser: Anlauf aus Schnee, blaue Blache, Liegestühle, Iglu-Bar und Musik, nach Bildern des Contests auf Parsenn. Neue Mission: der Waterslide-Contest, sechs Leute, jede Runde weniger Anlauf, mit Gerät und Kostüm nach Wahl.',
           en: 'On winter\'s last day a basin of ice water stands at the foot of the Bolgen: a run-in of snow, the blue tarpaulin, deckchairs, igloo bar and music, after pictures of the contest on the Parsenn. New mission: the waterslide contest, six riders, less run-in every round, device and costume of your choice.'
         }
-      },
+      }
+    ]
+  },
+  {
+    date: '2026-12-24',
+    models: [
       {
         id: 'netnode-haus', shots: ['netnode-haus-nacht'], fresh: 'news',
         title: { de: 'NETNODE am WEF', en: 'NETNODE at the WEF' },
@@ -1046,19 +1072,19 @@ export const CHANGELOG = [
         }
       },
       {
-        id: 'crash', shots: ['crash-bus'],
-        title: { de: 'Schäden und Fahrverhalten', en: 'Damage and handling' },
-        text: {
-          de: 'Ein Aufprall hinterlässt jetzt Spuren, auch in den Missionen: Beulen, Kratzer, kaputte Lampen und gesprungene Scheiben, am eigenen Auto, an gerammten Autos und am Linienbus. Ein beschädigtes Fahrzeug zieht und bremst schlechter, repariert wird es gegen Franken in den Garagen auf der Karte. Neu spüren die Fahrzeuge auch den Hang, je nach Motor und Gewicht, heben über Kuppen kurz ab und können umkippen. Auch der Rega-Helikopter nimmt bei harten Landungen und Zusammenstössen Schaden.',
-          en: 'An impact now leaves its marks, in the missions too: dents, scratches, broken lamps and cracked windows, on your own car, on cars you ram and on the line bus. A damaged vehicle pulls and brakes less well, and the garages on the map repair it for francs. Vehicles now also feel the slope, depending on their engine and weight, take off briefly over crests and can tip over. The Rega helicopter takes damage from hard landings and collisions too.'
-        }
-      },
-      {
         id: 'cockpit-bus', shots: ['cockpit-t3', 'cockpit-hatch', 'cockpit-train', 'cockpit-heli', 'cockpit-gt', 'cockpit-van', 'cockpit-groomer', 'cockpit-taxi'],
         title: { de: 'Armaturen der Fahrzeuge', en: 'The vehicles’ dashboards' },
         text: {
           de: 'Bisher sass man überall vor demselben grauen Kasten. Jetzt hat jede Fahrzeugart ihre eigenen Armaturen, nach Fotos echter Cockpits: der Linienbus sein rundes Pult, der Zug den Führertisch, der Helikopter drei Bildschirme, dazu Taxi, Sportwagen, Lastwagen, Schneepflug und Pistenfahrzeug. Im VW T3 sitzen Tacho, Drehzahlmesser und Digitaluhr wie im Original, und die Uhr zeigt die Spielzeit.',
           en: 'Until now every driver sat behind the same grey box. Each kind of vehicle now has its own dashboard, after photographs of real cockpits: the line bus its curved desk, the train its driver’s desk, the helicopter three displays, and likewise the taxi, the sports car, the lorry, the snow plough and the groomer. In the VW T3 the speedometer, the rev counter and the digital clock sit as in the original, and the clock shows the game’s time.'
+        }
+      },
+      {
+        id: 'crash', shots: ['crash-bus'],
+        title: { de: 'Schäden und Fahrverhalten', en: 'Damage and handling' },
+        text: {
+          de: 'Ein Aufprall hinterlässt jetzt Spuren, auch in den Missionen: Beulen, Kratzer, kaputte Lampen und gesprungene Scheiben, am eigenen Auto, an gerammten Autos und am Linienbus. Ein beschädigtes Fahrzeug zieht und bremst schlechter, repariert wird es gegen Franken in den Garagen auf der Karte. Neu spüren die Fahrzeuge auch den Hang, je nach Motor und Gewicht, heben über Kuppen kurz ab und können umkippen. Auch der Rega-Helikopter nimmt bei harten Landungen und Zusammenstössen Schaden.',
+          en: 'An impact now leaves its marks, in the missions too: dents, scratches, broken lamps and cracked windows, on your own car, on cars you ram and on the line bus. A damaged vehicle pulls and brakes less well, and the garages on the map repair it for francs. Vehicles now also feel the slope, depending on their engine and weight, take off briefly over crests and can tip over. The Rega helicopter takes damage from hard landings and collisions too.'
         }
       },
       {
@@ -1084,12 +1110,7 @@ export const CHANGELOG = [
           de: 'An den Haltestellen warten jetzt richtige Personen statt blauer Einheitsfiguren. Sie schauen dem Bus entgegen und steigen nacheinander ein, sobald die Türen offen sind.',
           en: 'Real people now wait at the stops instead of identical blue figures. They look towards the bus and get in one after the other once the doors are open.'
         }
-      }
-    ]
-  },
-  {
-    date: '2026-12-22',
-    models: [
+      },
       {
         id: 'river', shots: ['river-bridge'],
         title: { de: 'Landwasser und Bäche', en: 'Landwasser and streams' },
@@ -1097,7 +1118,12 @@ export const CHANGELOG = [
           de: 'Das Landwasser liegt jetzt in einem vertieften Bachbett statt auf gleicher Höhe mit der Wiese, dazu Dischmabach, Flüelabach, Sertigbach und die Dorfbäche. Tiefe und Ufer stammen aus dem Höhenmodell von swisstopo. Am Ufer liegen Blocksteine, und unter den Brücken ist Luft.',
           en: 'The Landwasser now runs in a sunken bed instead of level with the meadow, and so do the Dischmabach, Flüelabach, Sertigbach and the village streams. Depth and banks come from swisstopo’s height model. Stone blocks line the banks, and there is air under the bridges.'
         }
-      },
+      }
+    ]
+  },
+  {
+    date: '2026-12-22',
+    models: [
       {
         id: 'jakobshorn-cabin', shots: ['jakobshorn-station'],
         title: { de: 'Jakobshornbahn', en: 'Jakobshorn cable car' },
