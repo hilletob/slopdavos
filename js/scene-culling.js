@@ -335,11 +335,14 @@ function cullInstanced(mesh, { cell = 500, maxDistance = Infinity } = {}) {
   return chunks;
 }
 
-/** Shows an instanced mesh (its bounding sphere computed) only from `from` to `to` metres off the camera: the levels of a model of its own */
-function cullBetween(mesh, from, to) {
-  mesh.updateWorldMatrix(true, false);
-  const sphere = mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);
-  state.culled.push({ mesh, x: sphere.center.x, y: sphere.center.y, z: sphere.center.z, r: sphere.radius, d: to, from });
+/**
+ * Shows an instanced mesh (its bounding sphere computed) only from `from` to `to` metres off the camera: the levels of a model of its own.
+ * `by`: the distance is that to this mesh's sphere (the large tile a small one belongs to) besides its own, `below` m of it
+ */
+function cullBetween(mesh, from, to, by = null, below = Infinity) {
+  const ball = (m) => { m.updateWorldMatrix(true, false); return m.boundingSphere.clone().applyMatrix4(m.matrixWorld); };
+  const { center, radius } = ball(mesh);
+  state.culled.push({ mesh, x: center.x, y: center.y, z: center.z, r: radius, d: to, from, by: by && { ...ball(by), below } });
 }
 
 // Per frame (after the warm-up frame, which must see everything): hide the chunks beyond their cull distance
@@ -350,7 +353,7 @@ function updateSceneCulling(cameraPosition) {
     const dy = c.y - y;
     const dz = c.z - z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r;
-    c.mesh.visible = d < c.d && !(c.from > 0 && d < c.from);
+    c.mesh.visible = d < c.d && !(c.from > 0 && d < c.from) && !(c.by && Math.hypot(c.by.center.x - x, c.by.center.y - y, c.by.center.z - z) - c.by.radius >= c.by.below);
   }
 }
 

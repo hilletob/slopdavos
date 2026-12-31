@@ -18,8 +18,8 @@ export const WORKS = [
   { width: 4, gap: 0.6, height: 2.8, name: 'grey' },
   { width: 1.7, gap: 0.3, height: 1.1, name: 'trestle' }
 ];
-const LEAN = 15 * Math.PI / 180, CELL = 200, WALL = 1.4;
-const NEAR = QUALITY.mobile ? 70 : 200, FAR = QUALITY.mobile ? 2200 : 6000;
+const LEAN = 15 * Math.PI / 180, CELL = 200, TILE = 1000, WALL = 1.4;
+const NEAR = QUALITY.mobile ? 70 : 200, FAR = QUALITY.mobile ? 2200 : 6000, APART = NEAR + 50;
 
 /** Stretches of `width` with `gap` between them along a flat line [x, z, …]: [ax, az, bx, bz]; they fill it, a little wider or narrower */
 export function stretches(line, width, gap = 0) {
@@ -148,7 +148,7 @@ export function buildAvalancheBarriers(scene) {
   group.name = 'Avalanche barriers';
   group.userData.terrain = 'absolute';
   // The fields by colour and cell
-  const cells = new Map();
+  const cells = new Map(), tiles = new Map();
   for (const [kind, ...line] of BARRIER_LINES) {
     const work = WORKS[kind];
     for (const f of stretches(line, work.width, work.gap)) {
@@ -164,26 +164,36 @@ export function buildAvalancheBarriers(scene) {
   drifts.name = 'Snow at the avalanche barriers';
   group.add(drifts);
   let fields = 0;
+  const instanced = (geometry, m, list, into, name) => {
+    const mesh = new THREE.InstancedMesh(geometry, m, list.length);
+    list.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+    mesh.name = name; mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    into.add(mesh);
+    return mesh;
+  };
+  // (over the valley, from where all of them are seen, by the tile: the small cells were seventy draws a frame in the town)
   for (const [key, list] of cells) {
-    const colour = Number(key[0]);
-    fields += list.length;
-    const instanced = (geometry, m, into, name) => {
-      const mesh = new THREE.InstancedMesh(geometry, m, list.length);
-      list.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
-      mesh.name = name; mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
-      into.add(mesh);
-      return mesh;
-    };
-    const whole = instanced(near, works[colour], group, 'Avalanche barriers');
-    whole.castShadow = true;
-    cullBetween(whole, 0, NEAR);
-    cullBetween(instanced(far, planes[colour], group, 'Avalanche barriers from afar'), NEAR, FAR);
-    cullBetween(instanced(snow, snowMaterial, drifts, 'Snow at the avalanche barriers'), 0, FAR / 2);
+    const [colour, i, j] = key.split('/').map(Number), k = `${colour}/${Math.floor((i * CELL) / TILE)}/${Math.floor((j * CELL) / TILE)}`;
+    if (!tiles.has(k)) tiles.set(k, { list: [], keys: [] });
+    tiles.get(k).list.push(...list); tiles.get(k).keys.push(key);
+  }
+  for (const [k, { list: all, keys }] of tiles) {
+    const colour = Number(k[0]);
+    fields += all.length;
+    const wide = instanced(far, planes[colour], all, group, 'Avalanche barriers over the valley'), wideSnow = instanced(snow, snowMaterial, all, drifts, 'Snow at the barriers over the valley');
+    cullBetween(wide, APART, FAR); cullBetween(wideSnow, APART, FAR / 2);
+    for (const key of keys) {
+      const list = cells.get(key), whole = instanced(near, works[colour], list, group, 'Avalanche barriers');
+      whole.castShadow = true;
+      cullBetween(whole, 0, NEAR, wide, APART);
+      cullBetween(instanced(far, planes[colour], list, group, 'Avalanche barriers from afar'), NEAR, FAR, wide, APART);
+      cullBetween(instanced(snow, snowMaterial, list, drifts, 'Snow at the avalanche barriers'), 0, FAR / 2, wide, APART);
+    }
   }
   drifts.visible = isWinter();
   onSeasonChange((on) => { drifts.visible = on; });
   group.add(wallMesh());
   scene.add(group);
-  return { group, colliders: barrierColliders(), stats: { fields, cells: cells.size } };
+  return { group, colliders: barrierColliders(), stats: { fields, cells: cells.size, tiles: tiles.size } };
 }
