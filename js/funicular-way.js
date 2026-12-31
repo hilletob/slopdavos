@@ -78,14 +78,16 @@ function gratingMaterial() {
 
 // --- Under the rails ----------------------------------------------------------------------------------------------------------------
 // One kit for all the lines, in the world frame
+/** A face given as one goes round it looking out from within (up the way, then up): turned to be seen from outside */
+const skin = (k, points, m, at = null) => k.face([...points].reverse(), m, at && [...at].reverse());
 function underneath(k, p, half, steel) {
   const tmp = {}, pts = p.pts, n = pts.length;
   const side = pts.map((q, i) => { const d = flat(at(p, p.cum[i], tmp)), ux = d.dx / d.h, uz = d.dz / d.h, e = (o) => [q.x - uz * o, q.z + ux * o], L = e(-half), R = e(half); return { L, R, ux, uz, gl: groundHeight(...L), gr: groundHeight(...R) }; });
   const high = pts.map((q, i) => q.y - Math.min(side[i].gl, side[i].gr));
   const both = (i, yl0, yl1, yr0, yr1, m) => { // the flanks from i − 1 to i between depths (at the left, at the right)
     const a = side[i - 1], b = side[i], s0 = p.cum[i - 1], s1 = p.cum[i], U = (y0, y1) => [[s0, y0[0]], [s1, y0[1]], [s1, y1[1]], [s0, y1[0]]];
-    k.face([[a.L[0], yl0[0], a.L[1]], [b.L[0], yl0[1], b.L[1]], [b.L[0], yl1[1], b.L[1]], [a.L[0], yl1[0], a.L[1]]], m, U(yl0, yl1));
-    k.face([[b.R[0], yr0[1], b.R[1]], [a.R[0], yr0[0], a.R[1]], [a.R[0], yr1[0], a.R[1]], [b.R[0], yr1[1], b.R[1]]], m, [U(yr0, yr1)[1], U(yr0, yr1)[0], U(yr0, yr1)[3], U(yr0, yr1)[2]]);
+    skin(k, [[a.L[0], yl0[0], a.L[1]], [b.L[0], yl0[1], b.L[1]], [b.L[0], yl1[1], b.L[1]], [a.L[0], yl1[0], a.L[1]]], m, U(yl0, yl1));
+    skin(k, [[b.R[0], yr0[1], b.R[1]], [a.R[0], yr0[0], a.R[1]], [a.R[0], yr1[0], a.R[1]], [b.R[0], yr1[1], b.R[1]]], m, [U(yr0, yr1)[1], U(yr0, yr1)[0], U(yr0, yr1)[3], U(yr0, yr1)[2]]);
   };
   if (steel) {
     // two longitudinal girders, and every 5.4 m a bent: two legs on their footings with a cross beam
@@ -112,7 +114,7 @@ function underneath(k, p, half, steel) {
       for (const [A, B, f, turn] of [[a.L, b.L, fl, false], [a.R, b.R, fr, true]]) {
         const P = (t, y) => [mix(A[0], B[0], t), y, mix(A[1], B[1], t)], y = (h, t) => mix(h[0], h[1], t);
         const v = [P(t0, y(f, t0)), P(t1, y(f, t1)), P(t1, y(u, t1)), P(t0, y(u, t0))], w = [[s0, y(f, t0)], [s1, y(f, t1)], [s1, y(u, t1)], [s0, y(u, t0)]];
-        k.face(turn ? [v[1], v[0], v[3], v[2]] : v, masonry, turn ? [w[1], w[0], w[3], w[2]] : w);
+        skin(k, turn ? [v[1], v[0], v[3], v[2]] : v, masonry, turn ? [w[1], w[0], w[3], w[2]] : w);
       }
     }
   };
@@ -125,7 +127,7 @@ function underneath(k, p, half, steel) {
     const len = p.cum[e] - p.cum[i];
     if (len >= BAY) {
       const cut = baysOf(p.cum[i], p.cum[e], roads);
-      for (let b = 1; b < cut.length; b++) arch(k, p, cut[b - 1], cut[b] - cut[b - 1], half, b === cut.length - 1);
+      for (let b = 1; b < cut.length; b++) arch(k, p, cut[b - 1], cut[b] - cut[b - 1], half, b === 1, b === cut.length - 1);
       for (let j = i + 1; j <= e; j++) arched[j] = 1;
     }
     i = e;
@@ -134,7 +136,7 @@ function underneath(k, p, half, steel) {
     if (pts[i - 1].tunnel || pts[i].tunnel) continue;
     const a = side[i - 1], b = side[i], t = [pts[i - 1].y + 0.05, pts[i].y + 0.05], u = [t[0] - BEAM, t[1] - BEAM], foot = (g, y) => Math.min(g - 0.35, y);
     both(i, u, t, u, t, concrete);
-    if (arched[i]) { k.face([[a.L[0], u[0], a.L[1]], [a.R[0], u[0], a.R[1]], [b.R[0], u[1], b.R[1]], [b.L[0], u[1], b.L[1]]], concrete); continue; }
+    if (arched[i]) { skin(k, [[a.L[0], u[0], a.L[1]], [a.R[0], u[0], a.R[1]], [b.R[0], u[1], b.R[1]], [b.L[0], u[1], b.L[1]]], concrete); continue; }
     if (u[0] - Math.min(a.gl, a.gr) > -0.1 || u[1] - Math.min(b.gl, b.gr) > -0.1) masonryUnder(i, [foot(a.gl, u[0]), foot(b.gl, u[1])], [foot(a.gr, u[0]), foot(b.gr, u[1])], u);
   }
 }
@@ -167,26 +169,41 @@ export function baysOf(s0, s1, roads) {
   if (s1 - cut.at(-1) >= 4 || cut.length === 1) fill(s1); else cut[cut.length - 1] = s1;
   return cut;
 }
-// A bay from s: its pier, the round arch over the opening, the spandrels over it up to the beam
-function arch(k, p, s, len, half, last) {
-  const N = PHONE ? 4 : 7, pier = PIER, r = (len - pier) / 2, q = {}, w = half * 0.96;
+// A bay from s: its half piers, the round arch over the opening with its ring of cut stones, the spandrels over it up to the beam.
+// The stones run on over the pieces: metres along the track and over the sea
+const ring = paint(0xa39b8b, 0.9, 0, KIND.STONE);
+function arch(k, p, s, len, half, first, last) {
+  const N = PHONE ? 4 : 12, pier = PIER, r = (len - pier) / 2, q = {}, w = half * 0.96;
   const P = (t, o, y) => { const d = flat(at(p, s + t, q)); return [d.x - (d.dz / d.h) * o, y, d.z + (d.dx / d.h) * o]; };
   const top = (t) => at(p, s + t, q).y + 0.05 - BEAM, foot = (t, o) => { const v = P(t, o, 0); return groundHeight(v[0], v[2]) - 0.6; };
-  const post = (a, b) => {
-    const y = [top(a), top(b)], g = (t, o) => Math.min(foot(t, o), top(t) - 0.2);
-    k.face([P(a, -w, g(a, -w)), P(b, -w, g(b, -w)), P(b, -w, y[1]), P(a, -w, y[0])], masonry, [[a, 0], [b, 0], [b, 6], [a, 6]]);
-    k.face([P(b, w, g(b, w)), P(a, w, g(a, w)), P(a, w, y[0]), P(b, w, y[1])], masonry, [[b, 0], [a, 0], [a, 6], [b, 6]]);
-    k.face([P(b, -w, g(b, -w)), P(b, w, g(b, w)), P(b, w, y[1]), P(b, -w, y[1])], masonry, [[0, 0], [2 * w, 0], [2 * w, 6], [0, 6]]);
-    k.face([P(a, w, g(a, w)), P(a, -w, g(a, -w)), P(a, -w, y[0]), P(a, w, y[0])], masonry, [[0, 0], [2 * w, 0], [2 * w, 6], [0, 6]]);
+  /** Between ta and tb on the flank at o, from ya, yb up to za, zb */
+  const flank = (o, ta, tb, ya, yb, za, zb, m = masonry) => {
+    const v = [P(ta, o, ya), P(tb, o, yb), P(tb, o, zb), P(ta, o, za)], u = [[s + ta, ya], [s + tb, yb], [s + tb, zb], [s + ta, za]];
+    if (o > 0) skin(k, [v[1], v[0], v[3], v[2]], m, [u[1], u[0], u[3], u[2]]); else skin(k, v, m, u);
   };
-  post(0, pier / 2); post(len - pier / 2, len);
-  if (last) { /* (the last bay ends on its own half pier) */ }
+  const post = (a, b, before, behind) => {
+    const g = (t, o) => Math.min(foot(t, o), top(t) - 0.2);
+    for (const o of [-w, w]) flank(o, a, b, g(a, o), g(b, o), top(a), top(b));
+    for (const [t, e] of [[a, before && -1], [b, behind && 1]]) if (e) skin(k, [P(t, -w * e, g(t, -w * e)), P(t, w * e, g(t, w * e)), P(t, w * e, top(t)), P(t, -w * e, top(t))], masonry, [[0, g(t, -w * e)], [2 * w, g(t, w * e)], [2 * w, top(t)], [0, top(t)]]);
+  };
+  post(0, pier / 2, first, true); post(len - pier / 2, len, true, last);
   const rise = Math.min(r, 2.6), crown = 0.35, curve = (t) => top(t) - crown - rise * (1 - Math.sqrt(Math.max(0, 1 - ((t - len / 2) / r) ** 2)));
+  // (even steps round the arch, not along it: it stands upright on its piers)
+  const T = Array.from({ length: N + 1 }, (_, i) => len / 2 - r * Math.cos((Math.PI * i) / N));
   for (let i = 0; i < N; i++) {
-    const a = pier / 2 + (2 * r * i) / N, b = pier / 2 + (2 * r * (i + 1)) / N, ya = curve(a), yb = curve(b);
-    k.face([P(a, -w, ya), P(b, -w, yb), P(b, -w, top(b)), P(a, -w, top(a))], masonry, [[a, ya], [b, yb], [b, top(b)], [a, top(a)]]);
-    k.face([P(b, w, yb), P(a, w, ya), P(a, w, top(a)), P(b, w, top(b))], masonry, [[b, yb], [a, ya], [a, top(a)], [b, top(b)]]);
-    k.face([P(a, -w, ya), P(a, w, ya), P(b, w, yb), P(b, -w, yb)], masonry, [[0, a], [2 * w, a], [2 * w, b], [0, b]]);
+    const a = T[i], b = T[i + 1], ya = curve(a), yb = curve(b);
+    for (const o of [-w, w]) flank(o, a, b, ya, yb, top(a), top(b));
+    skin(k, [P(a, -w, ya), P(a, w, ya), P(b, w, yb), P(b, -w, yb)], masonry, [[0, s + a], [2 * w, s + a], [2 * w, s + b], [0, s + b]]);
+  }
+  if (PHONE) return;
+  // the ring: a stone each step, a hand's width proud of the wall, their joints pointing to the middle
+  const cx = len / 2, thick = 0.42, out = 0.035, at1 = (i) => { const a = (Math.PI * i) / N, c = -Math.cos(a), n = Math.sin(a), t = cx + r * c, y = curve(t), k1 = thick / r, tt = cx + r * c * (1 + k1); return { t, y, tt: Math.max(0, Math.min(len, tt)), yy: Math.min(top(t) - 0.02, y + thick * Math.max(0.12, n)) }; };
+  for (const e of [-1, 1]) for (let i = 0; i < N; i++) {
+    const A = at1(i), B = at1(i + 1), o = e * (w + out), v = [P(A.t, o, A.y), P(B.t, o, B.y), P(B.tt, o, B.yy), P(A.tt, o, A.yy)], c = s * 3 + i * 0.6, u = [[c + 0.03, 0.03], [c + 0.57, 0.03], [c + 0.57, 0.39], [c + 0.03, 0.39]];
+    skin(k, e > 0 ? [v[1], v[0], v[3], v[2]] : v, ring, e > 0 ? [u[1], u[0], u[3], u[2]] : u);
+    // (its edge under the arch and over it)
+    const under = [P(A.t, e * w, A.y), P(A.t, o, A.y), P(B.t, o, B.y), P(B.t, e * w, B.y)], over = [P(A.tt, e * w, A.yy), P(B.tt, e * w, B.yy), P(B.tt, o, B.yy), P(A.tt, o, A.yy)];
+    skin(k, e > 0 ? under : [...under].reverse(), ring, u); skin(k, e > 0 ? over : [...over].reverse(), ring, u);
   }
 }
 

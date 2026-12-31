@@ -372,11 +372,11 @@ export function liftMaterial({ glass = false, poses = false, plates = false, sto
   // rough masonry: stones of a course's height, each its own grey, the joints between; and a shell of big sheets
   const detail = float(1).sub(smoothstep(0.08, 0.3, fwidth(at.x)));
   if (stone) {
-    const sx = at.x.add(at.y.mul(6.1).add(at.x.mul(2.3)).sin().mul(0.1)), sy = at.y.add(at.x.mul(4.7).add(1.3).sin().mul(0.075)); // (no two stones alike)
+    const sx = at.x.add(at.y.mul(6.1).add(at.x.mul(2.3)).sin().mul(0.035)), sy = at.y.add(at.x.mul(4.7).add(1.3).sin().mul(0.028)); // (no two stones alike)
     const course = sy.div(0.42).floor(), slide = course.mul(0.37).sin().mul(4.7), cell = sx.add(slide).div(course.mul(1.7).sin().mul(0.16).add(0.6)), id = cell.floor();
-    const edge = smoothstep(0.03, 0.12, fract(cell).min(fract(cell).oneMinus()).mul(0.62)).mul(smoothstep(0.03, 0.12, fract(sy.div(0.42)).min(fract(sy.div(0.42)).oneMinus()).mul(0.42)));
+    const edge = smoothstep(0.008, 0.04, fract(cell).min(fract(cell).oneMinus()).mul(0.62)).mul(smoothstep(0.008, 0.04, fract(sy.div(0.42)).min(fract(sy.div(0.42)).oneMinus()).mul(0.42)));
     const tone = fract(id.mul(12.9898).add(course.mul(78.233)).sin().mul(43758.5));
-    base = mix(base, mix(base.mul(1.15), base.mul(tone.mul(0.55).add(0.4)), edge), is(KIND.STONE).mul(detail));
+    base = mix(base, mix(base.mul(0.62), base.mul(tone.mul(0.42).add(0.66)).mul(vec3(1).add(vec3(0.05, 0, -0.07).mul(fract(tone.mul(17.3)).sub(0.4)))), edge), is(KIND.STONE).mul(detail));
     const row = at.y.div(1.15), sheetId = at.x.div(2.4).add(row.floor().mul(0.5)), seam = smoothstep(0.0, 0.05, fract(row).min(fract(row).oneMinus()).mul(1.15)).mul(smoothstep(0.0, 0.05, fract(sheetId).min(fract(sheetId).oneMinus()).mul(2.4)));
     base = base.mul(mix(1, seam.mul(0.35).add(0.65).mul(fract(sheetId.floor().mul(7.13).add(row.floor().mul(3.7)).sin().mul(911.3)).mul(0.1).add(0.95)), is(KIND.TILES).mul(detail)));
   }
