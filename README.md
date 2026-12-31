@@ -103,7 +103,7 @@ npm run data
 | `data:terrain` | `tools/build-davos-terrain.mjs` | swisstopo swissALTI3D (STAC, cloud-optimised GeoTIFF) |
 | `data:av` | `tools/fetch-av.mjs` | cadastral survey (amtliche Vermessung, © Kanton Graubünden) from the WFS of geodienste.ch, into the cache |
 | `data:barriers` | `tools/build-avalanche-barriers.mjs` | the avalanche barriers of `data:av`, their kind from SWISSIMAGE |
-| `data:walls` | `tools/build-survey-walls.mjs` | garden walls and outdoor stairs of `data:av` in the trial quarter; run again after the terrain changed |
+| `data:walls` | `tools/build-survey-walls.mjs` | garden walls and outdoor stairs of `data:av` (`data/survey-walls.bin`); run again after the terrain changed |
 | `data:survey-widths` | `tools/measure-survey-widths.mjs` | the streets' widths and pavements of `data:av`, for `data:geo` |
 | `data:lamps` | `tools/fetch-lamps.mjs` + `tools/build-lamp-sites.mjs` | street lamps seen by Mapillary (CC BY-SA 4.0) and OpenStreetMap, the gaps by the rule of each street |
 | `data:decks` | `tools/fetch-bridge-decks.mjs` | swisstopo swissSURFACE3D Raster (HTTP range reads around the bridges) |

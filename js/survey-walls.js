@@ -1,15 +1,17 @@
-// js/survey-walls.js — the garden, yard and terrace walls and the outdoor stairs of the cadastral survey (js/survey-walls-data.js,
-// tools/build-survey-walls.mjs), on the ground as it lies: beside the streets' retaining walls, which stand in cuts of the terrain
+// js/survey-walls.js — the garden, yard and terrace walls and the outdoor stairs of the cadastral survey (data/survey-walls.bin,
+// js/survey-walls-data.js, tools/build-survey-walls.mjs), on the ground as it lies: beside the streets' retaining walls, which stand in cuts of the terrain
 // (js/street-walls.js), and of the same concrete and rubble stone. Not where something solid stands already: the houses built by hand
-// bring their own forecourts, ramps and stairs. One mesh per tile; solid for the player and the vehicles.
+// bring their own forecourts, ramps and stairs. Solid for the player and the vehicles. Some 120 km of them in the whole valley: only the
+// file's bytes are kept (0.7 MB), a cell of 250 m is built when the camera comes near and goes again behind it.
 import * as THREE from 'three/webgpu';
+import { releaseRenderState } from './gpu-memory.js';
 import { QUALITY } from './quality.js';
 import { KIND } from './street-walls-data.js';
 import { wallMaterial } from './street-walls.js';
-import { SURVEY_STAIRS, SURVEY_WALLS } from './survey-walls-data.js';
+import { CELL, decodeSurveyWalls } from './survey-walls-data.js';
 import { groundHeight } from './terrain.js';
 
-const TILE = QUALITY.mobile ? 1024 : 256, BURY = 0.6, COPE = 0.1, TREAD = 0.05;
+const RADIUS = QUALITY.mobile ? 260 : 900, KEEP = QUALITY.mobile ? 90 : 200, BURY = 0.6, COPE = 0.1, TREAD = 0.05;
 
 /** Whether a solid thing of `colliders` stands at (x, z), at the height y */
 export function solidAt(colliders, cell = 24) {
@@ -27,18 +29,6 @@ export function solidAt(colliders, cell = 24) {
   });
 }
 
-/** Triangles with their walls' running metre and kind, tile by tile */
-function tiles() {
-  const all = new Map();
-  return {
-    all,
-    at(x, z) {
-      const k = `${Math.floor(x / TILE)}/${Math.floor(z / TILE)}`;
-      if (!all.has(k)) all.set(k, { p: [], uv: [], kind: [] });
-      return all.get(k);
-    }
-  };
-}
 const V = () => new THREE.Vector3(), e1 = V(), e2 = V(), n = V();
 /** A quad a b c d (round its outline), turned to face `out` */
 function quad(t, a, b, c, d, out, kind, u0 = 0, u1 = 1) {
@@ -85,30 +75,62 @@ export function wallColliders(list, ground = groundHeight) {
   });
 }
 
-/** Into `scene`, clear of `solids` (the colliders of everything else, at world heights): { group, colliders, stats } */
-export function buildSurveyWalls(scene, solids = []) {
+/** One cell's mesh (null where nothing stands), its colliders */
+function buildCell({ walls: all, stairs: flights }, solid) {
+  const walls = standing(all, solid), t = { p: [], uv: [], kind: [] };
+  let s = 0;
+  for (const w of walls) { wall(t, w, groundHeight, s); s = (s + Math.hypot(w[2] - w[0], w[3] - w[1])) % 1000; }
+  for (const f of flights) if (!solid(f[0], f[1], groundHeight(f[0], f[1]) + 0.3)) flight(t, f, groundHeight);
+  if (!t.p.length) return { mesh: null, colliders: [] };
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(t.uv, 2));
+  g.setAttribute('aKind', new THREE.Float32BufferAttribute(t.kind, 1));
+  g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, wallMaterial());
+  mesh.name = 'Survey walls';
+  mesh.castShadow = mesh.receiveShadow = true;
+  return { mesh, colliders: wallColliders(walls) };
+}
+
+/**
+ * The walls round the camera: await prime(x, z) builds those of the start, update(position) every frame at most one cell more. `solids`: the
+ * colliders of everything else, at world heights; `onAdded(objects, colliders)`, `onRemoved(objects, colliders)`: a cell came or went.
+ * Without the file there are none.
+ */
+export function streamSurveyWalls(scene, { solids = [], onAdded = () => {}, onRemoved = () => {}, load = () => fetch(new URL('../data/survey-walls.bin', import.meta.url)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`)))) } = {}) {
   const group = new THREE.Group();
   group.name = 'Survey walls';
   group.userData.terrain = 'absolute';
-  const solid = solidAt(solids), walls = standing(SURVEY_WALLS, solid), stairs = SURVEY_STAIRS.filter(([x, z]) => !solid(x, z, groundHeight(x, z) + 0.3));
-  const t = tiles();
-  let s = 0;
-  for (const w of walls) { wall(t.at(w[0], w[1]), w, groundHeight, s); s = (s + Math.hypot(w[2] - w[0], w[3] - w[1])) % 1000; }
-  for (const f of stairs) flight(t.at(f[0], f[1]), f, groundHeight);
-  const material = wallMaterial();
-  let triangles = 0;
-  for (const [key, { p, uv, kind }] of t.all) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
-    g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
-    const mesh = new THREE.Mesh(g, material);
-    mesh.name = `Survey walls ${key}`;
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-    triangles += p.length / 9;
-  }
   scene.add(group);
-  return { group, colliders: wallColliders(walls), stats: { walls: walls.length, of: SURVEY_WALLS.length, stairs: stairs.length, triangles, meshes: t.all.size } };
+  const live = new Map(), stats = { cells: 0, built: 0, colliders: 0, triangles: 0 };
+  let cells = [], solid = null, last = -Infinity;
+  const distance = (c, x, z) => Math.hypot(Math.max(c.i * CELL - x, 0, x - (c.i + 1) * CELL), Math.max(c.j * CELL - z, 0, z - (c.j + 1) * CELL));
+  const build = (c) => {
+    const part = buildCell(c.read(), solid);
+    live.set(c, part);
+    stats.cells++; stats.built++; stats.colliders += part.colliders.length;
+    if (part.mesh) { stats.triangles += part.mesh.geometry.attributes.position.count / 3; part.triangles = part.mesh.geometry.attributes.position.count / 3; group.add(part.mesh); part.mesh.updateMatrixWorld(true); }
+    onAdded(part.mesh ? [part.mesh] : [], part.colliders);
+  };
+  const drop = (c, part) => {
+    live.delete(c);
+    stats.cells--; stats.colliders -= part.colliders.length; stats.triangles -= part.triangles || 0;
+    if (part.mesh) { part.mesh.removeFromParent(); part.mesh.geometry.dispose(); releaseRenderState(part.mesh); }
+    onRemoved(part.mesh ? [part.mesh] : [], part.colliders);
+  };
+  const ready = load().then((buffer) => { cells = decodeSurveyWalls(buffer); solid = solidAt(solids); }).catch((error) => console.warn('[survey walls]', error));
+  return {
+    group, stats,
+    async prime(x, z) { await ready; for (const c of cells) if (!live.has(c) && distance(c, x, z) < RADIUS) build(c); },
+    update({ x, z }) {
+      const now = performance.now();
+      if (now - last < 150) return;
+      last = now;
+      for (const [c, part] of live) if (distance(c, x, z) > RADIUS + KEEP) drop(c, part);
+      let next = null, best = RADIUS;
+      for (const c of cells) if (!live.has(c)) { const d = distance(c, x, z); if (d < best) { best = d; next = c; } }
+      if (next) build(next);
+    }
+  };
 }
