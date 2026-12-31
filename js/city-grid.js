@@ -74,7 +74,7 @@ function cityMaterials() {
   // In winter (season.js) the streets lie under packed snow and slush, the lakes freeze over
   const roadMat = snowyStreet(createRoadSurfaceMaterial(), { cover: 0.7 });
   const sidewalkMat = snowyStreet(createSidewalkMaterial(), { cover: 0.9 });
-  const walkMat = snowyStreet(createSidewalkMaterial({ asphalt: true }), { cover: 0.9 }); // the raised sidewalks
+  const walkMat = snowyStreet(createRoadSurfaceMaterial({ manholes: false }), { cover: 0.9 }); // the raised sidewalks, in the street's asphalt
   const curbMat = snowyStreet(createCurbMaterial(), { cover: 0.95, top: true });
   // (the road bridges' slabs, parapets and piers and the overpasses' abutments: cast concrete)
   const concreteMat = snowyStreet(new THREE.MeshStandardNodeMaterial({ color: 0x8c8b84, roughness: 0.96 }), { cover: 0.95, top: true });
@@ -597,8 +597,8 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     }
     return parts;
   };
-  // Raised sidewalks (OSM sidewalk=*, roads[].sidewalk; and the sidewalks mapped as ways of their own): a slab of light
-  // asphalt SIDEWALK_TOP over the ground (the roadway: 0.11 m, the curbs' top 0.17 m), its edges dropping to the ground
+  // Raised sidewalks (OSM sidewalk=*, roads[].sidewalk; and the sidewalks mapped as ways of their own): a slab of the
+  // street's asphalt SIDEWALK_TOP over the ground (the roadway: 0.11 m, the curbs' top 0.17 m), its edges dropping to the ground
   // in faces of curb stone. `piece`: a convex polygon (flat, [{x, z}]); `joins`: [[point, direction]] lines (the miters
   // to the next piece of the same way) along which no edge face is needed.
   const SIDEWALK_TOP = RAISED_SIDEWALK_TOP, SKIRT_DEPTH = 0.14;

@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'trottoir-asphalt', shots: ['trottoir-asphalt-talstrasse'],
+        title: { de: 'Trottoirs im Belag der Strasse', en: 'Pavements in the surface of the street' },
+        text: {
+          de: 'Die Trottoirs haben jetzt denselben Asphalt wie die Strasse daneben. Vorher waren sie heller und wirkten gepflästert. Getrennt werden beide durch den Randstein, und bei Regen liegen auch auf dem Trottoir Pfützen, die spiegeln.',
+          en: 'The pavements now have the same asphalt as the street beside them. Before, they were paler and looked cobbled. The kerb sets the two apart, and in the rain there are puddles on the pavement too that mirror.'
+        }
+      },
+      {
         id: 'haeuser-holzkeile', shots: ['haeuser-dachwand', 'haeuser-stall'],
         title: { de: 'Häuser ohne Holzkeile und offene Wände', en: 'Houses without timber wedges and open walls' },
         text: {

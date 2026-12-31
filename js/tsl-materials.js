@@ -1459,6 +1459,24 @@ function roadWetMasks(field, drainage = 0.0) {
   return vec3(damp, puddle, film);
 }
 
+// The streets' asphalt, dry, at `p` (world x, z): two-scale aggregate grit, patchwork pours, oily wear stains and tar crack seams.
+// The raised sidewalks and the pavements flush with the street (js/ground-kinds.js) are laid in the same (user, 2026-12-31)
+const streetAsphalt = (p, pixelSize, detail) => {
+  const microAggregate = mix(float(0.5), noise2D(p.mul(16.0)), smoothstep(0.06, 0.02, pixelSize));
+  const fineGrain = mix(float(0.5), noise2D(p.mul(3.2)), smoothstep(0.4, 0.12, pixelSize));
+  const patchNoise = noise2D(p.mul(0.18));
+  const oilyStain = smoothstep(0.52, 0.84, noise2D(p.mul(0.42))).mul(detail);
+  const tarSeam = float(1.0).sub(smoothstep(0.0, 0.04, abs(patchNoise.sub(0.52)))).mul(0.42).mul(detail);
+  return mix(color(0x2d2e30), color(0x494a4b), fineGrain.mul(0.36).add(microAggregate.mul(0.22)).add(patchNoise.mul(0.26)))
+    .mul(float(1.0).sub(oilyStain.mul(0.32)))
+    .mul(float(1.0).sub(tarSeam))
+    .mul(asphaltGrain(p));
+};
+// Water filling the pores darkens the surface: damp stains & pools most, the overall wet film a little (`wet`: roadWetMasks)
+const wetAsphalt = (wet) => mix(mix(float(1.0), float(0.72), wet.x), float(0.6), wet.y).mul(mix(float(1.0), float(0.8), wet.z));
+/** The same with its wetness, for a material that has only a colour of its own (js/ground-kinds.js) */
+const streetAsphaltAt = (p) => streetAsphalt(p, length(fwidth(p)), smoothstep(240.0, 22.0, length(positionWorld.sub(cameraPosition)))).mul(wetAsphalt(roadWetMasks(roadPuddleField(p.x, p.y))));
+
 /**
  * Unified Manhattan Roadway Asphalt, Footprint-Filtered Aggregate `bumpNormal`, Scattered Manholes
  * & Post-Rain Wetness (upgraded with techniques from CityGenerator.js `createRoadMaterial`).
@@ -1467,14 +1485,12 @@ function roadWetMasks(field, drainage = 0.0) {
  * (as for the rivers), so puddles reflect the street through SSR at grazing angles yet only darken seen from above.
  * Lane markings are separate geometry built from the road network (js/road-paint.js).
  */
-function createRoadSurfaceMaterial() {
+function createRoadSurfaceMaterial({ manholes = true } = {}) {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.24,
     roughness: 0.48
   });
 
-  const cAsphaltDark = color(0x2d2e30);
-  const cAsphaltLight = color(0x494a4b);
   const cManhole = color(0x4a433c);
 
   // Puddle field & wetness masks shared by every channel below (each node is generated once per fragment)
@@ -1496,21 +1512,7 @@ function createRoadSurfaceMaterial() {
     const camDist = length(positionWorld.sub(cameraPosition));
     const detail = smoothstep(240.0, 22.0, camDist);
 
-    // Two-scale aggregate grit, patchwork pours, oily wear stains & tar crack seams
-    const microAggregate = mix(float(0.5), noise2D(vec2(wx.mul(16.0), wz.mul(16.0))), smoothstep(0.06, 0.02, pixelSize));
-    const fineGrain = mix(float(0.5), noise2D(vec2(wx.mul(3.2), wz.mul(3.2))), smoothstep(0.4, 0.12, pixelSize));
-    const patchNoise = noise2D(vec2(wx.mul(0.18), wz.mul(0.18)));
-    const oilyStain = smoothstep(0.52, 0.84, noise2D(vec2(wx.mul(0.42), wz.mul(0.42)))).mul(detail);
-    const tarSeam = float(1.0).sub(smoothstep(0.0, 0.04, abs(patchNoise.sub(0.52)))).mul(0.42).mul(detail);
-
-    const baseAsphalt = mix(
-      cAsphaltDark,
-      cAsphaltLight,
-      fineGrain.mul(0.36).add(microAggregate.mul(0.22)).add(patchNoise.mul(0.26))
-    )
-      .mul(float(1.0).sub(oilyStain.mul(0.32)))
-      .mul(float(1.0).sub(tarSeam))
-      .mul(asphaltGrain(positionWorld.xz));
+    const baseAsphalt = streetAsphalt(positionWorld.xz, pixelSize, detail);
 
     // Circular cast-iron ConEd / NYC Sewer manhole covers scattered over the roadway (one 14 m cell in three)
     const mhCell = floor(vec2(wx, wz).div(14.0));
@@ -1519,9 +1521,8 @@ function createRoadSurfaceMaterial() {
     const isManhole = float(1.0).sub(smoothstep(0.52, 0.60, mhDist)).mul(step(0.66, hash2D(mhCell))).mul(detail);
     const mhRings = sin(mhDist.mul(36.0)).mul(0.15).add(0.85);
 
-    // Water filling the pores darkens the surface: damp stains & pools most, the overall wet film a little
-    const wetDarkening = mix(mix(float(1.0), float(0.72), damp), float(0.6), puddle).mul(mix(float(1.0), float(0.8), film));
-    return mix(baseAsphalt, cManhole.mul(mhRings), isManhole).mul(wetDarkening);
+    const wetDarkening = wetAsphalt(wet);
+    return (manholes ? mix(baseAsphalt, cManhole.mul(mhRings), isManhole) : baseAsphalt).mul(wetDarkening);
   })();
 
   mat.roughnessNode = Fn(() => {
@@ -1621,16 +1622,14 @@ function createRoadPaintMaterial() {
  * that follow cityUniforms.uRoadWetness like the roadway (better drained: fewer, smaller pools)
  * (Ported from SidewalkGenerator.js)
  */
-// `asphalt`: a Swiss sidewalk's fine, light asphalt (no scored flags; js/city-grid.js lays it along the streets)
-function createSidewalkMaterial({ asphalt = false } = {}) {
+function createSidewalkMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.0,
     roughness: 0.88
   });
 
-  const cConcreteA = color(asphalt ? 0x6e6d69 : 0x8e8d85);
-  const cConcreteB = color(asphalt ? 0x5a5a57 : 0x73726b);
-  const scored = asphalt ? 0.0 : 1.0;
+  const cConcreteA = color(0x8e8d85);
+  const cConcreteB = color(0x73726b);
 
   // Damp patches & pools on the flags, shared by every channel below (own field; drains better than the roadway)
   const swField = noise2D(vec2(positionWorld.x.mul(0.14).add(7.4), positionWorld.z.mul(0.14).sub(13.1))).mul(0.65)
@@ -1649,12 +1648,12 @@ function createSidewalkMaterial({ asphalt = false } = {}) {
     const detail = smoothstep(190.0, 16.0, camDist);
 
     const panel = 1.5; // 5 ft NYC concrete sidewalk flags
-    const panelHash = hash2D(floor(vec2(wx.div(panel), wz.div(panel)))).sub(0.5).mul(scored).add(0.5);
+    const panelHash = hash2D(floor(vec2(wx.div(panel), wz.div(panel))));
     const tone = noise2D(vec2(wx.mul(0.48), wz.mul(0.48)));
     const grit = noise2D(vec2(wx.mul(14.0), wz.mul(14.0))).sub(0.5).mul(0.08).mul(detail).mul(smoothstep(0.07, 0.02, pixelSize));
 
     // Filter-width anti-aliased 1.5m scored joints
-    const joints = max(gridLine(wx, panel, 0.042), gridLine(wz, panel, 0.042)).mul(detail).mul(scored);
+    const joints = max(gridLine(wx, panel, 0.042), gridLine(wz, panel, 0.042)).mul(detail);
 
     // Post-rain damp patches, pools & the overall wet film darken the flags
     const baseConcrete = mix(cConcreteB, cConcreteA, tone)
@@ -1682,8 +1681,8 @@ function createSidewalkMaterial({ asphalt = false } = {}) {
     const camDist = length(positionWorld.sub(cameraPosition));
     const detail = smoothstep(140.0, 14.0, camDist);
 
-    const joints = max(gridLine(wx, 1.5, 0.042), gridLine(wz, 1.5, 0.042)).mul(scored);
-    const grain = noise2D(vec2(wx.mul(asphalt ? 9.0 : 4.5), wz.mul(asphalt ? 9.0 : 4.5))).sub(0.5).mul(0.003);
+    const joints = max(gridLine(wx, 1.5, 0.042), gridLine(wz, 1.5, 0.042));
+    const grain = noise2D(vec2(wx.mul(4.5), wz.mul(4.5))).sub(0.5).mul(0.003);
     const height = grain.sub(joints.mul(0.012)).mul(detail).mul(float(1.0).sub(swPuddle));
     return asphaltRelief(bumpNormal(height), positionWorld.xz, float(1.0).sub(swPuddle).mul(0.8));
   })();
@@ -2304,6 +2303,7 @@ export {
   createTreeMaterial,
   createParkPavingMaterial,
   createTrailMaterial,
+  streetAsphaltAt,
   createRoadSurfaceMaterial,
   createRoadPaintMaterial,
   createSidewalkMaterial,
