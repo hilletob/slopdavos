@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'haeuser-zwei-waende', fresh: 'text',
+        title: { de: 'Zwei weitere Häuser geschlossen', en: 'Two more houses closed' },
+        text: {
+          de: 'An einem Haus an der Dischmastrasse fehlte die Giebelwand über der Fensterreihe, an einem an der Seewiesenstrasse klaffte ein Schlitz im Giebel. Beide sind jetzt zu.',
+          en: 'On a house in the Dischmastrasse the gable wall over the row of windows was missing, on one in the Seewiesenstrasse there was a slit in the gable. Both are closed now.'
+        }
+      },
+      {
         id: 'perrondaecher', shots: ['perrondaecher-dorf'],
         title: { de: 'Perrondächer in Davos Platz und Davos Dorf', en: 'Platform roofs in Davos Platz and Davos Dorf' },
         text: {

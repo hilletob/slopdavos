@@ -22,6 +22,10 @@ const BY_HAND = {
   'mattastrasse-2': [[22.19, 96.42, 19.03, 92.94, -10.6, -11.33, -13.09, -13.09, 'Mattastrasse 2 timber']],
   // (the cattle barn: its lower roof came down under the foot of the gable wall behind it)
   seeufer: [[1870.06, -3440.77, 1879.9, -3439.72, 16.8, 20.3, 15.6, 19], [1879.9, -3439.72, 1882.19, -3439.48, 20.3, 19.6, 19, 18.3]],
+  // (Seewiesenstrasse: 60 cm between the two halves of the gable wall)
+  seewiesenstrasse: [[1386.34, -1900.58, 1386.47, -1901.24, 12.8, 12.75, 8, 8], [1384.3, -1907.28, 1383.92, -1907.7, 13.85, 13.82, 10, 10]],
+  // (Dischmastrasse: the gable over the row of windows, the roof's edge half a metre behind that wall)
+  'dischma-row-b': [[869.69, -810.12, 868.82, -811.5, -4.35, -3.7, -8, -8, 'Dischmastrasse B plaster'], [868.82, -811.5, 867.04, -814.25, -3.7, -2.35, -8, -8, 'Dischmastrasse B plaster'], [867.04, -814.25, 864.2, -819.26, -2.35, -4.65, -8, -8, 'Dischmastrasse B plaster']],
   // (the Esplanade: 16 cm of wall missing in the corner behind its front)
   edenstrasse: [[-847.45, -46.94, -847.72, -46.86, 57.7, 57.7, 44.2, 44.2]],
   // (the old children's clinic: a hand's breadth between the wing and the tower)
@@ -33,6 +37,7 @@ const FEET = { seeufer: [[1680, -3512, 13]], bordweg: [[-2726, 3891, 11]] };
 // Walls the survey leaves out altogether, seen on pictures: [ax, az, bx, bz, the mesh whose skin it has], left to right from outside; from
 // the roof behind the line down to the lower one before it, wherever nothing stands yet (curtain)
 const LINES = {
+  'dischma-row-b': [[862.6, -812.5, 859.39, -817.62, 'Dischmastrasse B plaster']],
   bordweg: [[-2727.4, 3895.7, -2722.9, 3889.9]],
   'mattastrasse-2': [[18.6, 95.2, 18.6, 101.9, 'Mattastrasse 2 timber'], [18.6, 101.9, 9.6, 101.9, 'Mattastrasse 2 timber']]
 };
@@ -316,12 +321,13 @@ for (const [slug, fn] of mods.filter((_, i) => i % PARTS === part)) {
     if (patches.length) { caps.push(...patches); tris = await build(); }
   }
   const wall = ([ax, az, bx, bz, ta, tb, ba, bb]) => [[ax, ba, az, bx, bb, bz, bx, tb, bz], [ax, ba, az, bx, tb, bz, ax, ta, az]].map((p) => ({ p, both: false, mesh: 'wall' }));
-  const hand = BY_HAND[slug] || [], stood = [...tris, ...hand.flatMap(wall)];
+  const hand = [...(BY_HAND[slug] || [])];
+  for (const l of LINES[slug] || []) hand.push(...curtain([...tris, ...hand.flatMap(wall)], l));
+  const stood = [...tris, ...hand.flatMap(wall)];
   const all = gridOf(stood), g = gapsOf(stood, rings).filter((p) => p[4] > p[6] && p[5] > p[7] && matters(all, p) && Math.hypot(p[2] - p[0], p[3] - p[1]) * ((p[4] + p[5] - p[6] - p[7]) / 2) > 0.5);
   g.push(...hand);
   const shut = [...tris, ...g.flatMap(wall)], still = gridOf(shut);
   const near = FEET[slug] || [], feet = !near.length ? [] : feetOf(shut).filter((p) => p[8] !== 'wall' && near.some(([x, z, d]) => Math.hypot(p[0] - x, p[1] - z) < d) && matters(still, p) && Math.hypot(p[2] - p[0], p[3] - p[1]) * ((p[4] + p[5] - p[6] - p[7]) / 2) > 0.25);
-  for (const l of LINES[slug] || []) feet.push(...curtain([...shut, ...feet.flatMap(wall)], l));
   if (rings.length && !own) for (const p of feet) p.length = 8;
   g.push(...feet);
   if (rings.length && !own) for (const p of g) p.length = 8; // (a quarter's walls take their skin from the house)
