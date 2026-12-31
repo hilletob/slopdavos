@@ -46,10 +46,11 @@ export const PISCHA_TERMINAL = {
     // along the footway
     northwest: { a: [730.3, -1368.6], b: [725.1, -1362.5], eave: 0.53 }
   },
-  // The stair head behind the open end (m in from the south-west side): the landing, then the stairwell down to the
-  // dark back wall; the posts at the corners, the lintel under the soffit, the rail across the left half of the opening
+  // The stair head behind the open end (m in from the south-west side): the threshold, then the flight down into the
+  // footway (js/subways-data.js `dorf`: 18 steps, a landing under the pavilion's far half) to the dark back wall, which hangs
+  // over the landing (`lift` m under the floor); the posts at the corners, the lintel under the soffit, the rail across the left half of the opening
   // (s m from the west corner) and along the landing's edge
-  hall: { landing: 1.1, depth: 2.7, post: 0.2, lintel: 0.22, rail: 1.0, frontRail: [0.2, 1.75] },
+  hall: { landing: 0.25, depth: 5.0, lift: 0.75, post: 0.2, lintel: 0.22, rail: 1.0, frontRail: [0.2, 1.75] },
   // the blue board on the back wall (s from the west corner; y over the floor: low, down the stairs)
   board: { s0: 0.55, s1: 3.1, y0: 0.25, y1: 1.35 },
   // The south-east side's vitrines (s m from its south-west end): between the corner piers and thin posts

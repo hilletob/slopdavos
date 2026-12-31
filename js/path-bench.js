@@ -270,20 +270,20 @@ export function createBenches(roads, grid) {
 const extent = (p) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[2] - q[0] * p[i][2]; } return Math.abs(a) / 2; }; // m² from above
 /**
  * A polygon ([[x, y, z, …]], any further values are interpolated with it) without what lies over the convex `quads`
- * ([x, z] corners): the pieces left, seen from above
+ * ([x, z] corners, four or three): the pieces left, seen from above
  */
 export function outsideQuads(polygon, quads) {
   let pieces = [polygon];
   for (const quad of quads) {
     let area = 0;
-    for (let i = 0; i < 4; i++) { const a = quad[i], b = quad[(i + 1) % 4]; area += a[0] * b[1] - b[0] * a[1]; }
+    for (let i = 0; i < quad.length; i++) { const a = quad[i], b = quad[(i + 1) % quad.length]; area += a[0] * b[1] - b[0] * a[1]; }
     if (Math.abs(area) < 1e-6) continue;
     const next = [];
     for (const piece of pieces) {
       const kept = [];
       let rest = piece;
-      for (let i = 0; i < 4 && rest.length; i++) {
-        const a = quad[i], b = quad[(i + 1) % 4], sgn = Math.sign(area), inner = [], outer = [];
+      for (let i = 0; i < quad.length && rest.length; i++) {
+        const a = quad[i], b = quad[(i + 1) % quad.length], sgn = Math.sign(area), inner = [], outer = [];
         const side = (p) => sgn * ((b[0] - a[0]) * (p[2] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
         for (let k = 0; k < rest.length; k++) {
           const p = rest[k], q = rest[(k + 1) % rest.length], dp = side(p), dq = side(q);

@@ -10,7 +10,9 @@
 // player and the vehicles.
 import * as THREE from 'three/webgpu';
 import { attribute, float, floor, fract, hash, mix, mx_noise_float, positionWorld, select, smoothstep, step, uv, vec3 } from 'three/tsl';
-import { TERRAIN, OVERPASSES } from './terrain.js';
+import { TERRAIN, OVERPASSES, inOpening } from './terrain.js';
+import { TOWN_DATA } from './city-config.js';
+import { inWayUnder } from './underpass-parts.js';
 import { QUALITY } from './quality.js';
 import { KIND, wallColliders, wallLines, wallTriangles } from './street-walls-data.js';
 
@@ -71,7 +73,10 @@ export function buildStreetWalls(scene) {
     const dx = x - o.x, dz = z - o.z, s = dx * o.ux + dz * o.uz, v = -dx * o.uz + dz * o.ux;
     return Math.abs(s) <= o.along + 16 && Math.abs(v) <= o.wall + 4;
   });
-  const lines = wallLines(TERRAIN, { blunt });
+  // (none across a way cut into the ground, js/subways.js, or a street under the tracks, js/underpass-parts.js: it has walls of its own)
+  // (its end a hand into the bank)
+  const skip = (x, z) => [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]].every(([a, b]) => inOpening(x + a, z + b)) || inWayUnder(TOWN_DATA.underpasses, x, z);
+  const lines = wallLines(TERRAIN, { blunt, skip });
   const stats = { walls: lines.length, metres: 0, triangles: 0, meshes: 0 };
   if (!lines.length) return { group, colliders: [], stats };
   // per tile of the wall's first point

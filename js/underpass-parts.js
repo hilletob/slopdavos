@@ -22,6 +22,13 @@ export function onLid(u, x, z, m = 0) {
   return s > m && s < u.len - m && v > -u.left + m && v < u.right - m && !(u.corner && v > u.corner.v - m && s > u.corner.s - m);
 }
 
+/** Does (x, z) lie on the carriageway or its kerbs in one of the `list`'s underpasses, or a few metres before it? No wall of the survey's or
+ *  the terrain's there: it has its own */
+export const inWayUnder = (list, x, z) => (list || []).some((u) => {
+  const s = (x - u.ax) * u.ux + (z - u.az) * u.uz, v = -(x - u.ax) * u.uz + (z - u.az) * u.ux;
+  return s > -3 && s < u.len + 3 && Math.abs(v) < u.half + UNDERPASS.verge - 0.1;
+});
+
 /** The street's middle line past the end (x, z) of the underpass, `reach` m outward along whichever way of the same name begins there */
 export function rampLine(u, roads, end, reach) {
   const x = end ? u.ax + u.ux * u.len : u.ax, z = end ? u.az + u.uz * u.len : u.az;

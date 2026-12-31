@@ -291,6 +291,14 @@ export const DORF = {
 // plate on the north-east block, "Rhätische Bahn" over the hall's doors and the kiosk at the north-east end.
 export const PLATZ = {
   base: { h: 3.95, ring: [-628.1, 424.9, -613.3, 434.8, -621.6, 447.1, -620.9, 447.6, -628.1, 458.9, -629.1, 458.3, -642.9, 478.6, -647.0, 475.9, -652.8, 483.2, -661.6, 477.0] },
+  // The base's south-west end stands open under its roof: the stairs to the subway come up there (js/subways-data.js `platz`;
+  // the survey's steps lie half under it, the aerial photograph shows the roof whole). `ring`: that end; its first side on
+  // the track and its second are open between piers, `closed`: the walls behind, `under`: the footprint left closed
+  porch: {
+    ring: [-647.0, 475.9, -652.8, 483.2, -661.6, 477.0, -656.7, 469.4, -654.0, 471.2],
+    closed: [[-661.6, 477.0, -656.7, 469.4], [-656.7, 469.4, -654.0, 471.2], [-654.0, 471.2, -642.9, 478.6]], piers: [[-647.2, 476.2], [-652.8, 482.9], [-657.1, 479.9], [-661.3, 476.9]],
+    under: [-628.1, 424.9, -613.3, 434.8, -621.6, 447.1, -620.9, 447.6, -628.1, 458.9, -629.1, 458.3, -642.9, 478.6, -654.0, 471.2, -656.7, 469.4]
+  },
   blocks: [
     { kind: 'block', h: 8.3, ring: [-613.3, 434.8, -621.6, 447.1, -633.7, 439.4, -625.3, 426.8] },
     { kind: 'hall', h: 11.7, ring: [-636.0, 437.9, -620.9, 447.6, -628.1, 458.9, -643.3, 449.2] },

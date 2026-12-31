@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, exp, float, fract, mix, smoothstep, uv, vec3 } from 'three/tsl';
-import { groundHeight } from './terrain.js';
+import { groundHeight, inOpening } from './terrain.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
@@ -203,10 +203,13 @@ function buildConcrete(R, K, colliders) {
   const C = COLOURS.concrete, H = 0.17;
   const under = (w) => topAt(R, w) - SOFFIT - RAFTER, s = Math.sign(R.parts[0][2] - R.outer);
   for (const [u, w] of posts(R)) {
-    const wi = innerAt(R, u), [x, z] = at(R, u, w), g = groundHeight(x, z) - 0.15, HALF = 0.24;
-    colliders.push({ minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25, baseY: g, minY: g, maxY: under(w) });
+    // (over the stairs and the ramp of the island platform, js/subways.js, a post either side of them; by the house's
+    // ramp it stands on their middle wall, its foot down beside it)
+    const wi = innerAt(R, u), [x0, z0] = at(R, u, w), HALF = 0.24, open = inOpening(x0, z0, 0.3), apart = open && R.id === 'island' ? 1.52 : 0;
+    const g = groundHeight(x0, z0) - (open && !apart ? 2.4 : 0.15), feet = apart ? [w + Math.sign(R.outer - w) * apart, w - Math.sign(R.outer - w) * apart] : [w, w];
+    for (const f of apart ? feet : [w]) { const [x, z] = at(R, u, f); colliders.push({ minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25, baseY: g, minY: g, maxY: under(f) }); }
     // one outline: along the beams' top, down to a tip, back in to the curve, down the post, and the same on the other side
-    const side = (e) => {
+    const side = (e, w) => {
       const d = Math.sign(e - w), reach = Math.abs(e - w) - HALF, r = Math.min(1.25, Math.max(0, reach)), tip = 0.24, root = 0.5;
       if (reach < 0.25) return [[w + d * HALF, under(w)], [w + d * HALF, g]];
       const low = (v) => under(v) - tip - (root - tip) * (1 - (Math.abs(v - w) - HALF) / reach), a = w + d * (HALF + r), pts = [[e, under(e)], [e, low(e)]];
@@ -214,8 +217,9 @@ function buildConcrete(R, K, colliders) {
       for (let i = 0; i <= 7; i++) { const t = (i / 7) * Math.PI / 2; pts.push([w + d * (HALF + r * (1 - Math.sin(t))), y0 - drop * (1 - Math.cos(t))]); }
       return [...pts, [w + d * HALF, g]];
     };
-    const [p, q] = [side(R.outer + s * 0.45), side(wi - s * 0.3)];
-    K.plate([[w, under(w)], ...p, ...q.reverse()], u - H, u + H, C);
+    const [p, q] = [side(R.outer + s * 0.45, feet[0]), side(wi - s * 0.3, feet[1])];
+    const gate = apart ? [0, 1].flatMap((i) => { const v = feet[i] - Math.sign(feet[i] - w) * HALF, leg = [[v, g], [v, under(v) - 0.42]]; return i ? leg.reverse() : leg; }) : [];
+    K.plate([[w, under(w)], ...p, ...gate, ...q.reverse()], u - H, u + H, C);
   }
   // the beam along, 0.9 m in from the edge over the track, and the one over the posts
   for (const [w, h] of [[R.outer + s * 0.9, 0.26], ...(R.id === 'island' ? [[R.post + s * 2.2, 0.26]] : [])]) {

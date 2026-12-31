@@ -6,7 +6,7 @@ import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
 import { tunnelProfile, openRuns, runRects, sideRects, isDrivableTunnel, isGallery, GALLERY_FOOT, SEEHORN_GALLERY } from './tunnel-profile.js';
 import { funicularTunnels } from './funicular-track.js';
-import { createBenches } from './path-bench.js';
+import { createBenches, outsideQuads } from './path-bench.js';
 import { deckLimit, fitBridgeEnds } from './bridge-ends.js';
 import { channelAt, channelGround, stretchCorners, subtractQuads } from './channels.js';
 import { inFlatRing } from './ring.js';
@@ -299,7 +299,7 @@ export function funicularEnclosedAt(x, z) {
 // Buildings one drives or walks through on two levels: a deck over a floor of its own that the terrain is cut out of (the
 // Pischabahn's parking deck, js/pischa-deck.js). { minX, maxX, minZ, maxZ, deck(x, z), floor(x, z) (NaN outside), cuts }
 const STOREYS = [];
-export function addStorey(s) { STOREYS.push(s); }
+export function addStorey(s) { STOREYS.push(s); openQuads = null; }
 /** The storey at (x, z): { deck, floor } (NaN where it has none), or null outside every one */
 export function storeyAt(x, z) {
   for (const s of STOREYS) {
@@ -311,6 +311,45 @@ export function storeyAt(x, z) {
 }
 /** The rectangles (terrain-grid.js cutTriangles) these are cut out of the ground with, near a box */
 export const storeyCuts = (x0, z0, x1, z1) => STOREYS.filter((s) => s.minX <= x1 && s.maxX >= x0 && s.minZ <= z1 && s.maxZ >= z0).flatMap((s) => s.cuts);
+// Where the ground lies open to a way below it (`quads` of a storey, js/subways.js): nothing laid over the ground covers it
+let openQuads = null;
+const openings = () => openQuads || (openQuads = STOREYS.flatMap((s) => (s.quads || []).map((ring) => { const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]); return { ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }; })));
+/** The openings' quads touching a box */
+export const openingsIn = (x0, x1, z0, z1) => openings().filter((q) => q.maxX > x0 && q.minX < x1 && q.maxZ > z0 && q.minZ < z1).map((q) => q.ring);
+/** Whether (x, z) lies in (or within `pad` m of the box of) an opening: nothing grows or stands there */
+/** The floor of a way under a street that a Loipe takes (a storey's `trail`, js/subways.js), NaN elsewhere */
+export function trailFloor(x, z) {
+  for (const s of STOREYS) if (s.trail && x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ) { const y = s.floor(x, z); if (y === y) return y; }
+  return NaN;
+}
+/** Whether (x, z) lies in an opening, `pad` m about it too */
+export const inOpening = (x, z, pad = 0) => openings().some((q) => x > q.minX - pad && x < q.maxX + pad && z > q.minZ - pad && z < q.maxZ + pad && (pad > 0 || inFlatRing(q.ring.flat(), x, z)));
+/** Triangles (positions, weights, sources, nudge as terrain-grid.js splits them) without what lies over an opening; null: none does */
+function outOfOpenings({ positions: p, weights: w, sources, nudge }) {
+  if (!openings().length) return null;
+  const P = [], W = [], S = [], N = [];
+  let any = false, last = 0;
+  const keep = (from, to) => { for (let v = from; v < to; v++) { P.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]); W.push(w[v * 3], w[v * 3 + 1], w[v * 3 + 2]); S.push(sources[v]); if (nudge) N.push(nudge[v * 2], nudge[v * 2 + 1]); } };
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < p.length; i += 3) { if (p[i] < x0) x0 = p[i]; if (p[i] > x1) x1 = p[i]; if (p[i + 2] < z0) z0 = p[i + 2]; if (p[i + 2] > z1) z1 = p[i + 2]; }
+  const near = openings().filter((q) => q.maxX > x0 && q.minX < x1 && q.maxZ > z0 && q.minZ < z1);
+  if (!near.length) return null;
+  const n = p.length / 3;
+  for (let v = 0; v < n; v += 3) {
+    const i = v * 3, ax = Math.min(p[i], p[i + 3], p[i + 6]), bx = Math.max(p[i], p[i + 3], p[i + 6]), az = Math.min(p[i + 2], p[i + 5], p[i + 8]), bz = Math.max(p[i + 2], p[i + 5], p[i + 8]);
+    const over = near.filter((q) => q.maxX > ax && q.minX < bx && q.maxZ > az && q.minZ < bz);
+    if (!over.length) continue;
+    const tri = [0, 1, 2].map((k) => { const o = v + k; return [p[o * 3], p[o * 3 + 1], p[o * 3 + 2], w[o * 3], w[o * 3 + 1], w[o * 3 + 2], nudge ? nudge[o * 2] : 0, nudge ? nudge[o * 2 + 1] : 0]; });
+    const left = outsideQuads(tri, over.map((q) => q.ring));
+    if (left.length === 1 && left[0] === tri) continue;
+    any = true;
+    keep(last, v); last = v + 3;
+    for (const poly of left) for (let k = 2; k < poly.length; k++) for (const q of [poly[0], poly[k - 1], poly[k]]) { P.push(q[0], q[1], q[2]); W.push(q[3], q[4], q[5]); S.push(sources[v]); if (nudge) N.push(q[6], q[7]); }
+  }
+  if (!any) return null;
+  keep(last, n);
+  return { positions: Float32Array.from(P), weights: Float32Array.from(W), sources: Uint32Array.from(S), nudge: nudge ? Float32Array.from(N) : null };
+}
 const tunnelCuts = () => cutRects || (cutRects = [...allTunnels(), ...getFunicularTunnels()].flatMap((t) => [
   ...runRects(t, tunnelOpenRuns(t), t.width / 2 + 0.1),
   // (a gallery: GALLERY_FOOT m more on its valley side, where js/tunnels.js lays the foot of its wall)
@@ -1574,7 +1613,9 @@ export function drapeOverlay(geometry, { deck = false, surface = 'ground', maxEd
   // (along a retaining wall, terrain-grid.js splitAtCuts: split on its line, each side lying on its own ground)
   const split = surface !== 'water' && !deck ? splitAtCuts(TERRAIN, positions, weights, sources) : null;
   if (split) ({ positions, weights, sources } = split);
-  const nudge = split ? split.nudge : null;
+  let nudge = split ? split.nudge : null;
+  const open = deck || surface === 'water' ? null : outOfOpenings({ positions, weights, sources, nudge });
+  if (open) ({ positions, weights, sources, nudge } = open);
   const normals = new Float32Array(positions.length);
   const n = { x: 0, y: 1, z: 0 };
   for (let v = 0; v < positions.length; v += 3) {

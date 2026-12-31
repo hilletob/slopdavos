@@ -46,12 +46,12 @@ import { isBenched, outsideQuads } from './path-bench.js';
 import { nearFlowTrail } from './missions-data-bike.js';
 import { nearHornRun } from './missions-data-rinerhorn.js';
 import { nearSnowPark } from './snow-park-data.js';
-import { PATH_BENCHES } from './terrain.js';
+import { PATH_BENCHES, inOpening, openingsIn } from './terrain.js';
 import { snowLifts } from './snow-surface.js';
 import { TERRAIN, bankHeight, streamAt, BANK, stillWater, naturalBank, inWaterBody, bedCut, apronTriangles, bankStones } from './terrain.js';
 import { buildTerrainMeshes, carveRoads, drapeOverlay, fitEdge, displaceGeometry, groundHeight, waterSurfaceHeight, deckHeight, deckHalfWidth, pierClear, addRaisedSidewalk, RAISED_SIDEWALK_TOP, OVERPASSES } from './terrain.js';
 import { inFlatRing as inRing, inPairRing } from './ring.js';
-import { onLid, underpassParts } from './underpass-parts.js';
+import { UNDERPASS, onLid, rampLine, underpassParts } from './underpass-parts.js';
 import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
 import { arch, bridgeLook, bridgeMaterials, girder, pieceBuilder, railBridgeLook, railing, span } from './bridges.js';
 
@@ -132,10 +132,11 @@ function benchGeometries(r, owned, skip) {
     corner(o, p, nx, ny, nz); corner(o, q, nx, ny, nz); corner(o, w, nx, ny, nz);
   };
   const junctions = PATH_BENCHES.widerAt(r, skip);
+  const xs = r.pts.filter((_, i) => !(i % 2)), zs = r.pts.filter((_, i) => i % 2), open = openingsIn(Math.min(...xs) - 4, Math.max(...xs) + 4, Math.min(...zs) - 4, Math.max(...zs) + 4); // (where the ground lies open to a way below)
   const quad = (o, a, b, c, d) => {
-    if (!junctions.length) { tri(o, a, b, c); tri(o, a, c, d); return; }
+    if (!junctions.length && !open.length) { tri(o, a, b, c); tri(o, a, c, d); return; }
     for (const t of [[a, b, c], [a, c, d]]) {
-      const wide = junctions.filter((j) => t.some((p) => Math.hypot(p[0] - j.x, p[2] - j.z) < 14)).flatMap((j) => j.quads);
+      const wide = junctions.filter((j) => t.some((p) => Math.hypot(p[0] - j.x, p[2] - j.z) < 14)).flatMap((j) => j.quads).concat(open);
       if (!wide.length) { tri(o, ...t); continue; }
       for (const piece of outsideQuads(t, wide)) for (let i = 2; i < piece.length; i++) tri(o, piece[0], piece[i - 1], piece[i]);
     }
@@ -621,6 +622,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       const cut = fitEdge([p.x, p.z, q.x, q.z]);
       for (let k = 2; k < cut.length; k += 2) {
         const x0 = cut[k - 2], z0 = cut[k - 1], x1 = cut[k], z1 = cut[k + 1], t0 = Math.hypot(x0 - p.x, z0 - p.z) / L, t1 = Math.hypot(x1 - p.x, z1 - p.z) / L;
+        if (inOpening((x0 + x1) / 2, (z0 + z1) / 2, 0.2)) continue;
         const g0 = groundHeight(x0, z0), g1 = groundHeight(x1, z1);
         const A = [x0, g0 + SIDEWALK_TOP, z0], B = [x1, g1 + SIDEWALK_TOP, z1], C = [x1, g1 - SKIRT_DEPTH, z1], D = [x0, g0 - SKIRT_DEPTH, z0];
         // (wound to face out: A D C faces right of p -> q)
@@ -756,6 +758,8 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         const cut = deckContext ? [a.x + (b.x - a.x) * start, a.z + (b.z - a.z) * start, a.x + (b.x - a.x) * end, a.z + (b.z - a.z) * end]
           : fitEdge([a.x + (b.x - a.x) * start, a.z + (b.z - a.z) * start, a.x + (b.x - a.x) * end, a.z + (b.z - a.z) * end]);
         for (let k = 2; k < cut.length; k += 2) {
+          // (none over the ways cut into the ground, js/subways.js)
+          if ([0, 0.5, 1].some((t) => inOpening(cut[k - 2] + (cut[k] - cut[k - 2]) * t, cut[k - 1] + (cut[k + 1] - cut[k - 1]) * t, 0.2))) continue;
           collect(kerbStone(cut[k - 2], cut[k - 1], cut[k], cut[k + 1], k === 2, k === cut.length - 2), curbMat);
         }
         curbRuns++;
@@ -782,7 +786,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       const x0 = c.O.x + Math.cos(p0) * r, z0 = c.O.z + Math.sin(p0) * r, x1 = c.O.x + Math.cos(p1) * r, z1 = c.O.z + Math.sin(p1) * r;
       // (none across a bus bay or the parking bays at the corner: the arc is the street's alone)
       if (bayPieces.some((s) => { const dx = (x0 + x1) / 2 - s.a.x, dz = (z0 + z1) / 2 - s.a.z, t = dx * s.ux + dz * s.uz; return t > -0.2 && t < s.len + 0.2 && Math.abs(dx * s.uz - dz * s.ux) < s.width / 2 + 0.1; })) continue;
-      if (onCrossingRails((x0 + x1) / 2, (z0 + z1) / 2)) continue;
+      if (onCrossingRails((x0 + x1) / 2, (z0 + z1) / 2) || inOpening((x0 + x1) / 2, (z0 + z1) / 2, 0.2)) continue;
       const geometry = new THREE.BoxGeometry(Math.hypot(x1 - x0, z1 - z0) + 0.02, 0.18, 0.16);
       geometry.rotateY(-Math.atan2(z1 - z0, x1 - x0));
       geometry.translate((x0 + x1) / 2, 0.08, (z0 + z1) / 2);
@@ -959,6 +963,11 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   const partMats = { wall: concreteMat, kerb: curbMat, steel: UNDERPASS_MATS.steel, lamp: UNDERPASS_MATS.lamp };
   for (const u of TOWN_DATA.underpasses || []) {
     if (!region.owns(u.ax + u.ux * u.len / 2, u.az + u.uz * u.len / 2)) continue;
+    // (asphalt from wall to wall, out along the ramps: the carriageway alone left grass showing at its sides)
+    const wayUnder = [[u.ax, u.az], [u.ax + u.ux * u.len, u.az + u.uz * u.len]];
+    for (const line of [wayUnder, rampLine(u, TOWN_DATA.roads, 0, UNDERPASS.wing), rampLine(u, TOWN_DATA.roads, 1, UNDERPASS.wing)]) for (let i = 1; i < line.length; i++) {
+      collect(mappedStrip({ x: line[i - 1][0], z: line[i - 1][1] }, { x: line[i][0], z: line[i][1] }, u.half + UNDERPASS.verge, 0.052), roadMat);
+    }
     for (const b of underpassParts(u, TOWN_DATA.roads, groundHeight, crossesLid)) {
       const g = new THREE.BoxGeometry(b.L, b.y1 - b.y0, b.W), hx = b.L / 2, hz = b.W / 2, cs = b.ux, sn = -b.uz;
       if (b.y2 !== undefined) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, (p.getX(i) > 0 ? b.y2 : b.y1) - (b.y0 + b.y1) / 2); g.computeVertexNormals(); }
@@ -1333,14 +1342,14 @@ async function buildMappedCityGrid(scene) {
   // (no tree of the national map on a plot built over since, js/cleared-sites.js)
   let tlmSingle = 0, tlmShrubs = 0;
   for (const [x, z, height, evergreen] of TLM_TREES?.trees || []) {
-    if (!plantedAt(x, z) || !clearSite(x, z, 0.8) || inSurveyed(x, z) || inCleared(x, z)) continue;
+    if (!plantedAt(x, z) || !clearSite(x, z, 0.8) || inSurveyed(x, z) || inCleared(x, z) || inOpening(x, z, 0.8)) continue;
     const species = pickTreeSpecies(x, z, evergreen), r = tlmHash(x, z, 13);
     const scale = height > 0 ? Math.max(0.2, Math.min(1.7, height / TREE_HEIGHT[species])) : 0.6 + r * 0.5;
     parkTreeSites.push({ x, z, y: 0.09, scale, species, yaw: r * Math.PI * 2 });
     tlmSingle++;
   }
   for (const [x, z, height, evergreen] of TLM_TREES?.shrubs || []) {
-    if (!clearSite(x, z, 0.4) || inCleared(x, z)) continue;
+    if (!clearSite(x, z, 0.4) || inCleared(x, z) || inOpening(x, z, 0.8)) continue;
     // (evergreen scrub: a young conifer; else the multi-stemmed shrub)
     const species = evergreen ? conifer(x, z, tlmHash(x, z, 23), 0) : TREE.shrub, r = tlmHash(x, z, 14);
     const scale = evergreen ? Math.max(0.08, Math.min(0.35, (height || 2.5) / TREE_HEIGHT[species])) : Math.max(0.5, Math.min(1.4, (height || 2.5) / TREE_HEIGHT[species]));
@@ -1404,7 +1413,7 @@ async function buildMappedCityGrid(scene) {
       const zc = gz * spec.step, xs = crossed[gz - g0].sort((p, q) => p - q);
       for (let k = 0; k + 1 < xs.length; k += 2) for (let gx = Math.ceil(xs[k] / spec.step); gx * spec.step <= xs[k + 1]; gx++) {
         const x = gx * spec.step + (hash(gx, gz, 1) - 0.5) * spec.step * 0.7, z = zc + (hash(gx, gz, 2) - 0.5) * spec.step * 0.7;
-        if (!plantedAt(x, z) || nearbyTree(x, z, spec.step * 0.45) || !clearSite(x, z, 2) || inSurveyed(x, z) || inCleared(x, z)) continue;
+        if (!plantedAt(x, z) || nearbyTree(x, z, spec.step * 0.45) || !clearSite(x, z, 2) || inSurveyed(x, z) || inCleared(x, z) || inOpening(x, z, 0.8)) continue;
         // spruce ~70 % and larch ~30 % below the stone-pine belt; scrub half shrubs (green alder), half young conifers
         const h = hash(gx, gz, 3), sp = conifer(x, z, hash(gx, gz, 6), 0.28), shrub = area.kind === 'scrub' && h < 0.5;
         const scale = shrub ? 0.6 + h * 0.8 : spec.scale[0] + h * (spec.scale[1] - spec.scale[0]);
@@ -1420,7 +1429,7 @@ async function buildMappedCityGrid(scene) {
     for (let gx = Math.ceil(bounds.minX / 14); gx <= Math.floor(bounds.maxX / 14); gx++) {
       for (let gz = Math.ceil(bounds.minZ / 14); gz <= Math.floor(bounds.maxZ / 14); gz++) {
         const x = gx * 14 + (hash(gx, gz, 1) - 0.5) * 10, z = gz * 14 + (hash(gx, gz, 2) - 0.5) * 10;
-        if (!pointInPoly(ring, x, z) || holes.some(h => pointInPoly(h, x, z)) || nearbyTree(x, z) || waterAt(x, z) || inBed(x, z) || inSurveyed(x, z) || inCleared(x, z)) continue;
+        if (!pointInPoly(ring, x, z) || holes.some(h => pointInPoly(h, x, z)) || nearbyTree(x, z) || waterAt(x, z) || inBed(x, z) || inSurveyed(x, z) || inCleared(x, z) || inOpening(x, z, 0.8)) continue;
         if (LANDMARK_EXCLUSIONS.some(b => x > b.minX - 4 && x < b.maxX + 4 && z > b.minZ - 4 && z < b.maxZ + 4)) continue;
         if (nearestRoads(x, z, 20).some(q => q.dist < q.road.w / 2 + 3)) continue;
         const block = blockAt(x, z); if (block && !block.park && !block.sidewalk) continue;

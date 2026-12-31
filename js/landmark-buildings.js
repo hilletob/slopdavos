@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, float, floor, Fn, fract, hash, materialColor, materialEmissive, mix, mod, mx_noise_float, normalWorld, positionWorld, smoothstep, step, texture, time, uniform, uv, vec3 } from 'three/tsl';
-import { groundHeight, addRaisedSidewalk, TERRAIN } from './terrain.js';
+import { groundHeight, addRaisedSidewalk, openingsIn, TERRAIN } from './terrain.js';
+import { outsideQuads } from './path-bench.js';
 import { snowyRoof, snowLies, winter } from './season.js';
 import { cityUniforms } from './tsl-materials.js';
 import { fade, litWindow, nightGlow, worldNoise } from './building-kit.js';
@@ -40,7 +41,7 @@ excludeBuildings(LANDMARK_EXCLUSIONS);
   const points = (r) => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i], r[2 * i + 1]]);
   SURVEYED_FOOTPRINTS.set('w758933266', [points(DORF.station.ring)]);
   SURVEYED_FOOTPRINTS.set('w111016579', [points(DORF.block.ring), points(DORF.link.ring)]);
-  SURVEYED_FOOTPRINTS.set('w712452961', [points(PLATZ.base.ring)]);
+  SURVEYED_FOOTPRINTS.set('w712452961', [points(PLATZ.porch.under)]);
 }
 
 // --- Materials (linear colours) ----------------------------------------------------------------------------------------------
@@ -1130,13 +1131,28 @@ function buildPlatz(B, colliders) {
   let u = 0, front = null;
   for (let i = 0; i < base.length; i++) {
     const a = base[i], b = base[(i + 1) % base.length], n = outward(base, a, b), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (!onBlock(a, b)) {
+    // (the open end: a beam under the roof's edge)
+    const open = i === 7 || i === 8;
+    if (open) B.wall('platz', a[0], a[1], b[0], b[1], roofY - 0.62, roofY - 0.62, roofY, roofY, n, u, roofY - 50);
+    if (!open && !onBlock(a, b)) {
       const gEdge = Math.min(groundHeight(a[0], a[1]), groundHeight(b[0], b[1]));
       B.wall('platz', a[0], a[1], b[0], b[1], gEdge - 1, gEdge - 1, roofY - 0.5, roofY - 0.5, n, u, baseY - 2000);
       wallCollider(colliders, a, b, gEdge - 1, roofY);
     }
     if (street(n) > 0.9 && (!front || L > front.L)) front = { a, b, n, L };
     u += L;
+  }
+  const W = P.porch, room = ringPoints(W.ring), mid = room.reduce((s, p) => [s[0] + p[0] / room.length, s[1] + p[1] / room.length], [0, 0]);
+  B.cap('platz', room, roofY - 0.5, -1);
+  W.closed.forEach(([ax, az, bx, bz], k) => {
+    const L = Math.hypot(bx - ax, bz - az), n = [-(bz - az) / L, (bx - ax) / L], s = Math.sign((mid[0] - ax) * n[0] + (mid[1] - az) * n[1]), g = Math.min(groundHeight(ax, az), groundHeight(bx, bz)) - 1;
+    B.wall('platz', ax + n[0] * s * 0.02, az + n[1] * s * 0.02, bx + n[0] * s * 0.02, bz + n[1] * s * 0.02, g, g, roofY - 0.5, roofY - 0.5, [n[0] * s, n[1] * s], 0, roofY - 50);
+    if (k) wallCollider(colliders, [ax, az], [bx, bz], g, roofY);
+  });
+  for (const [x, z] of W.piers) {
+    const g = groundHeight(x, z) - 0.2, h = 0.2, c = [[x - h, z - h], [x + h, z - h], [x + h, z + h], [x - h, z + h]];
+    c.forEach((p, k) => { const q = c[(k + 1) % 4]; B.wall('platz', p[0], p[1], q[0], q[1], g, g, roofY - 0.5, roofY - 0.5, outward(c, p, q), 0, roofY - 50); });
+    colliders.push({ minX: x - h, maxX: x + h, minZ: z - h, maxZ: z + h, baseY: g, minY: g, maxY: roofY });
   }
   // its flat roof, overhanging the street by a metre, a cream fascia
   B.cap('roofGravel', base, roofY);
@@ -1419,7 +1435,18 @@ function buildPlatforms(B) {
     const top = (x, z) => groundHeight(x, z) + R + 0.02;
     const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
     for (const [i, j, k] of tris) {
-      const a = pts[i], b = pts[j], c = pts[k];
+      // (open over the stairs and ramps of the station's subway, js/subways.js)
+      const t = [pts[i], pts[j], pts[k]], X = t.map((p) => p[0]), Z = t.map((p) => p[1]), open = openingsIn(Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z));
+      if (open.length) {
+        for (const q of outsideQuads(t.map(([x, z]) => [x, 0, z]), open)) for (let n = 2; n < q.length; n++) {
+          const v = [q[0], q[n - 1], q[n]].map(([x, , z]) => [x, z]), up = (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[1][1] - v[0][1]) * (v[2][0] - v[0][0]);
+          if (Math.abs(up) < 1e-4) continue;
+          const [a, b, c] = up > 0 ? [v[0], v[2], v[1]] : v;
+          B.tri('platform', [a[0], top(a[0], a[1]), a[1]], [b[0], top(b[0], b[1]), b[1]], [c[0], top(c[0], c[1]), c[1]], a, b, c, [0, 1, 0]);
+        }
+        continue;
+      }
+      const [a, b, c] = t;
       B.tri('platform', [a[0], top(a[0], a[1]), a[1]], [b[0], top(b[0], b[1]), b[1]], [c[0], top(c[0], c[1]), c[1]], a, b, c, [0, 1, 0]);
     }
     let u = 0;

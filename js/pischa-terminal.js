@@ -205,19 +205,18 @@ function buildHall(B, floorY, base) {
   // the landing (concrete, a threshold out under the eave) and the stairwell beyond it, dark, down to the back wall
   B.box('trim', F, t, L - t, -H.landing, 0.3, base, floorY, C.concrete);
   const P = (s, o, y) => { const [x, z] = onWall(F, s, o); return [x, y, z]; };
-  B.quad('trim', P(t, -H.landing, floorY - 0.02), P(L - t, -H.landing, floorY - 0.02), P(L - t, -H.depth, floorY - 0.02), P(t, -H.depth, floorY - 0.02), undefined, { colour: C.stair });
+  // (the footway's landing under the far half: a ceiling at the back wall's foot; the flight itself is js/subways.js's)
+  B.quad('trim', P(t, -H.depth, floorY - H.lift), P(L - t, -H.depth, floorY - H.lift), P(L - t, -sideFrame('southeast').len + 0.1, floorY - H.lift), P(t, -sideFrame('southeast').len + 0.1, floorY - H.lift), undefined, { colour: C.dark });
   // (the landing's edge over the stairs: a lighter nosing)
   B.box('trim', F, t, L - t, -H.landing - 0.02, -H.landing + 0.05, floorY - 0.04, floorY + 0.01, C.metal);
-  face(B, 'trim', F, t - 0.02, L - t + 0.02, -H.depth, floorY - 0.3, top, floorY, false, C.dark);
+  face(B, 'trim', F, t - 0.02, L - t + 0.02, -H.depth, floorY - H.lift, top, floorY, false, C.dark);
   const Bo = T.board;
   B.box('trim', F, Bo.s0 - 0.04, Bo.s1 + 0.04, -H.depth, -H.depth + 0.03, floorY + Bo.y0 - 0.04, floorY + Bo.y1 + 0.04, C.frame);
   B.decal(F, Bo.s0, Bo.s1, -H.depth + 0.035, floorY + Bo.y0, floorY + Bo.y1, 'board');
-  // the rail across the left half of the opening (light timber) and along the landing's edge (metal)
+  // the rail across the left half of the opening (light timber): one goes down past it
   const [r0, r1] = H.frontRail, ry = floorY + H.rail;
   B.box('trim', F, r0, r1, -0.1, -0.02, ry - 0.07, ry, C.light);
   for (const s of [r0 + 0.02, (r0 + r1) / 2, r1 - 0.06]) B.box('trim', F, s, s + 0.06, -0.09, -0.03, floorY, ry - 0.07, C.light);
-  B.box('trim', F, t, L - t, -H.landing - 0.03, -H.landing + 0.02, ry - 0.05, ry, C.metal);
-  for (const s of [t + 0.05, L / 2, L - t - 0.1]) B.box('trim', F, s, s + 0.05, -H.landing - 0.025, -H.landing + 0.015, floorY, ry - 0.05, C.metal);
   // the lamp under the ceiling over the stairs
   const mid = (H.landing + H.depth) / 2;
   B.box('lamp', F, L / 2 - 0.3, L / 2 + 0.3, -mid - 0.09, -mid + 0.09, top - 0.07, top - 0.005);
@@ -304,6 +303,8 @@ export function buildPischaTerminal(scene) {
   root.add(...B.meshes(M));
   scene.add(root);
   const top = floorY + T.roof, g = groundOutline();
-  const colliders = g.map((a, i) => wallCollider(a, g[(i + 1) % g.length], base, top));
+  // (the open end is walked through, but for the rail across its left half)
+  const S = sideFrame('southwest'), [r0, r1] = T.hall.frontRail;
+  const colliders = g.map((a, i) => (i < 3 ? wallCollider(a, g[i + 1], base, top) : wallCollider(onWall(S, r0, -0.06), onWall(S, r1, -0.06), base, floorY + T.hall.rail)));
   return { group: root, colliders };
 }

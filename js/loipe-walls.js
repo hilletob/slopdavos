@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mix, mx_noise_float, positionLocal, positionWorld, vec3 } from 'three/tsl';
-import { groundHeight } from './terrain.js';
+import { groundHeight, inOpening } from './terrain.js';
 import { mappedRoadAt } from './mapped-geometry.js';
 import { winter } from './season.js';
 import { QUALITY } from './quality.js';
@@ -71,7 +71,7 @@ export function buildLoipeWalls(trails) {
       if (n[k] >= MAX || CLEARED.test?.(p.x, p.z)) continue;
       const y = groundHeight(p.x, p.z), a = groundHeight(p.x - p.ux * 1.2, p.z - p.uz * 1.2), b = groundHeight(p.x + p.ux * 1.2, p.z + p.uz * 1.2);
       // (none over a brook, on a bridge, across a street)
-      if (!(Math.abs(y - groundHeight(p.cx, p.cz)) < 0.8) || Math.abs(b - a) > 1.2 || mappedRoadAt(p.x, p.z, DRIVEN)) continue;
+      if (!(Math.abs(y - groundHeight(p.cx, p.cz)) < 0.8) || Math.abs(b - a) > 1.2 || mappedRoadAt(p.x, p.z, DRIVEN) || inOpening(p.x, p.z, 0.7)) continue; // (none in a cutting to an underpass, js/subways.js)
       way.set(p.ux * 2.4, b - a, p.uz * 2.4).normalize().multiplyScalar(p.side);
       out.set(-p.uz * p.side, 0, p.ux * p.side); // (away from the trail)
       up.crossVectors(way, out);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PISCHA_TERMINAL as T, floorOf, groundOutline, onWall, outwardRing, pointInRing, ringArea2, roofOutline, sideFrame, vitrines, wallFrame } from '../js/pischa-terminal-data.js';
+import { PISCHA_TERMINAL as T, alongLongSide, floorOf, groundOutline, onWall, outwardRing, pointInRing, ringArea2, roofOutline, sideFrame, vitrines, wallFrame } from '../js/pischa-terminal-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { PARKING_DATA } from '../js/parking-data.js';
 import { lotRowsOf, rowBays } from '../js/ground-markings-area.js';
@@ -85,7 +85,7 @@ test('the heights: the photographs\' pavilion (under four metres), the floor on 
 
 test('the stair head: the landing and the stairwell inside the walls, the steps of OpenStreetMap under the pavilion', () => {
   const H = T.hall, g = groundOutline();
-  assert.ok(H.landing > 0.8 && H.depth > H.landing + 1 && H.depth < sideFrame('southeast').len - 2);
+  assert.ok(H.landing > 0.2 && H.depth > H.landing + 1 && H.depth < sideFrame('southeast').len - 2);
   // the walls' outline: the open end replaced by the landing's edge, inside the walls
   assert.equal(g.length, 4);
   for (const [x, z] of g) assert.ok(pointInRing(T.ring, x, z) || T.ring.some((q, i) => segDist([x, z], q, T.ring[(i + 1) % 4]) < 0.02));
@@ -117,14 +117,15 @@ test('the vitrines fit the south-east side between the piers; the door fits the 
 });
 
 test('the Talstrasse, the service roads, the footways and the parking bays stay clear', () => {
-  const roof = roofOutline();
+  // (the closed walls: the footway sets out from the head of the stairs in the open end)
+  const roof = roofOutline(), closed = [alongLongSide('southeast', 1.1), T.ring[1], T.ring[2], alongLongSide('northwest', 1.1)];
   for (const r of DAVOS_DATA.roads) {
     if (r.layer < 0 || r.tunnel) continue;
     const { line } = road(r.id);
     if (!line.some(([x, z]) => Math.hypot(x - 729, z + 1364) < 80)) continue;
     // the carriageways clear of the roof by a metre, the footways' middles outside the closed walls (the footway from
     // the stair head starts on its landing)
-    const d = ringToLine(r.kind === 'footway' || r.kind === 'path' ? groundOutline() : roof, line);
+    const d = ringToLine(r.kind === 'footway' || r.kind === 'path' ? closed : roof, line);
     const need = r.kind === 'footway' || r.kind === 'path' ? 0.2 : r.width / 2 + 1;
     assert.ok(d > need, `${r.id} ${r.name} (${r.kind}) ${d.toFixed(2)} m off`);
   }
@@ -191,10 +192,12 @@ test('the pavilion in Node: six meshes, every vertex finite, its outline registe
   // a collider on every side of the walls' outline, at world heights
   const g = groundOutline();
   assert.equal(colliders.length, g.length);
-  g.forEach((a, i) => {
-    const b = g[(i + 1) % g.length], c = colliders[i];
+  // (the fourth: the rail across the open end's left half, one walks down the stairs past it)
+  const S = sideFrame('southwest'), rail = T.hall.frontRail;
+  g.forEach((p, i) => {
+    const [a, b] = i < 3 ? [p, g[i + 1]] : [onWall(S, rail[0], -0.06), onWall(S, rail[1], -0.06)], c = colliders[i];
     for (const k of ['minX', 'maxX', 'minZ', 'maxZ', 'baseY', 'maxY']) assert.ok(Number.isFinite(c[k]), k);
-    assert.ok(c.maxY > floor + T.wall && c.baseY < floor);
+    assert.ok(c.maxY > floor + (i < 3 ? T.wall : 0.9) && c.baseY < floor);
     assert.ok(Math.abs(c.obb.cs ** 2 + c.obb.sn ** 2 - 1) < 1e-9);
     assert.ok(near([c.obb.cx, c.obb.cz], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.01) && Math.abs(c.obb.hx * 2 - Math.hypot(b[0] - a[0], b[1] - a[1])) < 0.01);
     assert.ok(Math.abs(c.obb.cs * (b[0] - a[0]) - c.obb.sn * (b[1] - a[1])) / (c.obb.hx * 2) > 0.999);

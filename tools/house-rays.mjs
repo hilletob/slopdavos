@@ -16,6 +16,7 @@ export function modules(only = []) {
   const files = new Map([...main.matchAll(/import \{ (build\w+)[^}]*\} from '\.\/([^']+)\.js'/g)].map((m) => [m[1], m[2]]));
   return [...new Set([...main.matchAll(/(?:model\('\w+', |: )(build\w+)(?:\)|\(scene)/g)].map((m) => m[1]))].filter((f) => files.has(f)).map((f) => [files.get(f), f])
     .filter(([slug]) => { const p = path.join(ROOT, 'js', `${slug}.js`); return existsSync(p) && /building-kit|house-group|landmark-buildings/.test(readFileSync(p, 'utf8')); })
+    .filter(([slug]) => slug !== 'subways') // (no houses: the ways under the railway are open)
     .filter(([slug]) => !only.length || only.includes(slug));
 }
 /** The triangles of a scene in the world: { p (9 numbers), both (drawn from both sides), mesh (its name) } */

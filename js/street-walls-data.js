@@ -19,12 +19,27 @@ export const KIND = { concrete: 0, rubble: 1, rock: 2, coping: 3 };
  * at the foot and behind the wall there, the coping's height (smoothTop), (hx, hz) the unit normal towards the top, s the
  * distance along the wall.
  */
-export function wallLines(grid, { blunt = () => false } = {}) {
+// What is left of a chord where a way runs across it (`skip`): the wall ends on either side of it
+function outside(c, skip) {
+  const n = Math.max(1, Math.ceil(Math.hypot(c.bx - c.ax, c.bz - c.az) / 0.25)), at = (t) => [c.ax + (c.bx - c.ax) * t, c.az + (c.bz - c.az) * t], free = Array.from({ length: n }, (_, i) => !skip(...at((i + 0.5) / n)));
+  if (free.every(Boolean)) return [c];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    if (!free[i]) continue;
+    let e = i; while (e + 1 < n && free[e + 1]) e++;
+    const a = i ? at(i / n) : [c.ax, c.az], b = e < n - 1 ? at((e + 1) / n) : [c.bx, c.bz];
+    out.push({ ...c, ax: a[0], az: a[1], bx: b[0], bz: b[1] });
+    i = e;
+  }
+  return out;
+}
+
+export function wallLines(grid, { blunt = () => false, skip = () => false } = {}) {
   const cuts = grid.fine?.cuts;
   if (!cuts || !cuts.size) return [];
   const byWall = new Map();
   for (const cut of cuts.values()) {
-    for (const c of cut.chords) {
+    for (const c of cut.chords.flatMap((chord) => outside(chord, skip))) {
       if (!byWall.has(c.wall)) byWall.set(c.wall, []);
       byWall.get(c.wall).push(c);
     }

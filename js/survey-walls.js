@@ -9,7 +9,12 @@ import { QUALITY } from './quality.js';
 import { KIND } from './street-walls-data.js';
 import { wallMaterial } from './street-walls.js';
 import { CELL, decodeSurveyWalls } from './survey-walls-data.js';
-import { groundHeight } from './terrain.js';
+import { groundHeight, inOpening } from './terrain.js';
+import { TOWN_DATA } from './city-config.js';
+import { inWayUnder } from './underpass-parts.js';
+
+// A way cut into the ground (js/subways.js) or a street under the tracks has walls of its own
+const taken = (x, z) => inOpening(x, z, 0.5) || inWayUnder(TOWN_DATA.underpasses, x, z);
 
 const RADIUS = QUALITY.mobile ? 260 : 900, KEEP = QUALITY.mobile ? 90 : 200, BURY = 0.6, COPE = 0.1, TREAD = 0.05;
 
@@ -77,10 +82,11 @@ export function wallColliders(list, ground = groundHeight) {
 
 /** One cell's mesh (null where nothing stands), its colliders */
 function buildCell({ walls: all, stairs: flights }, solid) {
-  const walls = standing(all, solid), t = { p: [], uv: [], kind: [] };
+  // (none by a way under the ground: js/subways.js builds its walls and its stairs)
+  const walls = standing(all, solid).filter(([ax, az, bx, bz]) => ![0.1, 0.5, 0.9].some((f) => taken(ax + (bx - ax) * f, az + (bz - az) * f))), t = { p: [], uv: [], kind: [] };
   let s = 0;
   for (const w of walls) { wall(t, w, groundHeight, s); s = (s + Math.hypot(w[2] - w[0], w[3] - w[1])) % 1000; }
-  for (const f of flights) if (!solid(f[0], f[1], groundHeight(f[0], f[1]) + 0.3)) flight(t, f, groundHeight);
+  for (const f of flights) if (!taken(f[0], f[1]) && !solid(f[0], f[1], groundHeight(f[0], f[1]) + 0.3)) flight(t, f, groundHeight);
   if (!t.p.length) return { mesh: null, colliders: [] };
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3));

@@ -677,6 +677,14 @@ export function cutTriangles(positions, normals, index, start, count, rects) {
     return out;
   };
   const planes = rects.map((r) => {
+    // (`ring`: any convex quad, js/subways.js)
+    if (r.ring) {
+      const xs = r.ring.map((p) => p[0]), zs = r.ring.map((p) => p[1]);
+      let area = 0; r.ring.forEach((a, i) => { const b = r.ring[(i + 1) % r.ring.length]; area += a[0] * b[1] - b[0] * a[1]; });
+      const sgn = area < 0 ? 1 : -1;
+      return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs),
+        outside: r.ring.map((a, i) => { const b = r.ring[(i + 1) % r.ring.length]; return (p) => sgn * ((b[0] - a[0]) * (p[2] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])); }) };
+    }
     const dx = r.bx - r.ax, dz = r.bz - r.az, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
     const along = (p) => (p[0] - r.ax) * ux + (p[2] - r.az) * uz, across = (p) => (p[0] - r.ax) * -uz + (p[2] - r.az) * ux;
     const reach = len + r.half + 1;
