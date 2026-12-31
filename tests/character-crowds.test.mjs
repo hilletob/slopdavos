@@ -123,3 +123,17 @@ test('a crowd is only drawn where its people are: the sphere holds every one of 
   stage[4] = NaN;
   assert.equal(around(stage, [0], sphere).radius, Infinity);
 });
+
+test('who is far off casts the shadow of a shared body in their own pose, who is near their own', () => {
+  const crowd = peopleCrowd(30, { role: 'passers' in ROLES ? 'passers' : Object.keys(ROLES).find((k) => ROLES[k].people('summer').length > 6) }), rigs = Array.from({ length: 24 }, (_, i) => new PersonRig({ seed: 0.013 + i * 0.041, female: i % 2 }));
+  const run = (far) => { crowd.begin(); rigs.forEach((r, i) => crowd.add(r, i % 3 ? far : 10)); crowd.end(); return crowd.crowd; };
+  const c = run(200);
+  if (!c) return;
+  const S = 31, own = c.people.flatMap((p) => p.lods), shadows = new Array(30).fill(0), drawn = new Array(30).fill(0);
+  for (const l of own) if (l.mesh.visible) for (let i = 0; i < l.mesh.count; i++) { const at = l.first.value / S + i; drawn[at]++; if (l.mesh.castShadow) shadows[at]++; }
+  assert.equal(c.stands.length, 2);
+  for (const s of c.stands) if (s.mesh.visible) for (let i = 0; i < s.mesh.count; i++) shadows[s.first.value / S + i]++;
+  assert.deepEqual(drawn.slice(0, 24), new Array(24).fill(1)); assert.deepEqual(shadows, drawn, 'everybody one shadow');
+  assert.ok(c.stands.some((s) => s.mesh.visible));
+  assert.ok(run(30).stands.every((s) => !s.mesh.visible), 'at 30 m their own');
+});

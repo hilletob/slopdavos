@@ -100,6 +100,7 @@ function tinting(pose) {
 
 /** The sphere round those of `list` (their places in `stage`): only the passes that see it draw the mesh, the view and each of the two shadow maps
  *  (13 kinds of people far off were 39 draws a frame in Davos Dorf). A person's first bone, the hips, gives its place to within a metre */
+const AFAR = 60; // m: from here on a shared body casts their shadows (standIn)
 const REACH = 3.5; // m: from there to the farthest hand, foot or hat, lying or leaping too
 export function around(stage, list, sphere) {
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
@@ -135,6 +136,18 @@ export class CharacterCrowd {
       return { spec, hold: s.hold, scale: shapes[0].scale, female: shapes[0].female, lods };
     });
     this.meshes = this.people.flatMap((p) => p.lods.map((l) => l.mesh));
+    this.stands = castShadow && levels.length > 1 && specs.length > 6 ? [0, 1].map((sex) => this.standIn(sex)).filter(Boolean) : [];
+    this.meshes.push(...this.stands.map((s) => s.mesh));
+  }
+
+  // One body per sex that casts the shadow of all who are farther off than AFAR, each in their own pose: there a coat or a cap is
+  // no longer to be told in a shadow, and every kind of people was a draw of its own in each of the two shadow maps
+  standIn(sex) {
+    const grown = this.people.filter((p) => +!!p.female === sex && !/girl|boy/.test(p.spec.body)), one = grown.find((p) => p.spec.outfit.hat === 'none') || grown[0];
+    if (!one) return null;
+    const material = personMaterial(this.lib.map, this.pose, { colours: palette(one.spec), near: false, stride: STRIDE }), mesh = new THREE.Mesh(shapeOf(this.lib, one.spec, this.levels.at(-1), one.hold).geometry, material);
+    mesh.name = 'CharactersShadow'; mesh.count = 1; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity); mesh.castShadow = true; mesh.shadowOnly = true; // (the view leaves it out: js/static-draws.js leanWalk)
+    return { sex, mesh, first: material.userData.first, list: [] };
   }
 
   /** The who-th of them in other clothes, on the meshes and materials they have (nothing compiles) */
@@ -151,7 +164,7 @@ export class CharacterCrowd {
     });
   }
 
-  begin() { this.count = 0; for (const p of this.people) for (const l of p.lods) l.list.length = 0; }
+  begin() { this.count = 0; for (const p of this.people) for (const l of p.lods) { l.list.length = 0; l.nearest = Infinity; } }
 
   /** who: 0 … people.length - 1; their rig has that one's sex. rig.tint: [top, legs, hat, second] (tinting()) */
   add(rig, who, distance = 0) {
@@ -159,19 +172,34 @@ export class CharacterCrowd {
     const { lods } = this.people[who], l = lods[distance > this.far ? lods.length - 1 : 0], at = this.count++, o = at * STRIDE * 4, t = rig.tint, k = o + (STRIDE - 1) * 4;
     this.stage.set(rig.pose, o);
     for (let i = 0; i < 4; i++) this.stage[k + i] = t?.[i] ?? -1;
-    l.list.push(at);
+    l.list.push(at); if (distance < l.nearest) l.nearest = distance;
   }
 
   // (everybody's pose behind one another in one buffer, those of a mesh together)
   end() {
     const v = this.pose.value, L = STRIDE * 4;
     let n = 0;
-    for (const p of this.people) for (const { mesh, first, list } of p.lods) {
+    const later = [];
+    for (const s of this.stands) s.list.length = 0;
+    for (const p of this.people) for (const l of p.lods) {
+      const { mesh, first, list } = l, stand = this.stands.length && l.nearest > AFAR && list.length && !/girl|boy/.test(p.spec.body) ? this.stands.find((s) => s.sex === +!!p.female) : null;
+      if (this.stands.length) mesh.castShadow = !stand;
+      if (stand) { l.stand = stand; later.push(l); stand.list.push(...list); continue; } // (behind the others, those of a sex together)
       mesh.count = list.length; mesh.visible = list.length > 0;
       if (!list.length) continue;
       first.value = n * STRIDE;
       around(this.stage, list, mesh.boundingSphere);
       for (const at of list) v.array.set(this.stage.subarray(at * L, (at + 1) * L), n++ * L);
+    }
+    for (const s of this.stands) {
+      s.mesh.count = s.list.length; s.mesh.visible = s.list.length > 0;
+      if (!s.list.length) continue;
+      s.first.value = n * STRIDE; around(this.stage, s.list, s.mesh.boundingSphere);
+      for (const l of later) {
+        if (l.stand !== s) continue;
+        l.mesh.count = l.list.length; l.mesh.visible = true; l.first.value = n * STRIDE; around(this.stage, l.list, l.mesh.boundingSphere);
+        for (const at of l.list) v.array.set(this.stage.subarray(at * L, (at + 1) * L), n++ * L);
+      }
     }
     if (!n) return;
     v.clearUpdateRanges(); v.addUpdateRange(0, n * L); v.needsUpdate = true;

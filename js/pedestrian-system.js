@@ -743,7 +743,11 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       const want = partner ? (p.conversation.a === p ? clips.talk(f) : clips.listen(f)) : clips.street(f);
       if (p.rig.clips !== want) { p.rig.setClips(want); p.rig.setHabits(partner && p.conversation.a === p ? null : habitsOf(p.rig.seed, life.cold)); } // (who talks needs their hands)
     }
-    p.rig.update(dt, p.x, p.z, heading, pedGround, p, 0, draw, diving ? diveTime : -1);
+    // (out of sight the gait goes on in steps of four frames, 0.08 s at most; whoever comes into view is caught up at once)
+    const step = dt + (p.owed || 0);
+    if (!draw && !diving && p.rig.placed && step < 0.08 && (p.waits = (p.waits ?? Math.floor(p.rig.seed * 97)) + 1) % 4) { p.owed = step; return; }
+    p.owed = 0;
+    p.rig.update(step, p.x, p.z, heading, pedGround, p, 0, draw, diving ? diveTime : -1);
     if (!draw) return;
     pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
   }

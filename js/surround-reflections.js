@@ -66,7 +66,8 @@ export function createSurround({ renderer, lighting }) {
   const R = S.rings.length, W = S.spokes + 1, relief = new THREE.BufferGeometry(), index = [];
   for (let r = 0; r < R - 1; r++) for (let k = 0; k < S.spokes; k++) { const a = r * W + k; index.push(a, a + 1, a + W, a + 1, a + W + 1, a + W); }
   relief.setIndex(index);
-  const own = (g, name, n) => { const a = new THREE.BufferAttribute(new Float32Array(n * 3), 3); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a.array; };
+  // (not DynamicDrawUsage: three.js sends such a buffer anew and whole with every pass that draws it, 4.5 MB a picture, and the frame waited up to 0.4 s for that)
+  const own = (g, name, n) => { const a = new THREE.BufferAttribute(new Float32Array(n * 3), 3); g.setAttribute(name, a); return a.array; };
   const land = { position: own(relief, 'position', R * W), normal: own(relief, 'normal', R * W), kind: own(relief, 'kind', R * W) };
   const kind = attribute('kind', 'vec3'); // (wood, rock, a street near by)
   const summer = mix(mix(mix(vec3(0.075, 0.1, 0.04), vec3(0.025, 0.035, 0.02), kind.x), vec3(0.12, 0.115, 0.11), kind.y), vec3(0.035), kind.z);

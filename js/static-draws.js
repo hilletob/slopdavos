@@ -50,6 +50,7 @@ export function leanWalk(renderer) {
   const walk = function (object, camera, groupOrder, renderList, clippingContext) {
     if (object.visible === false || object.recorded === true) return;
     if (object.behindRelief === true && !camera.isOrthographicCamera) { if (gather && depth === 1) casters.push(object); return; }
+    if (object.shadowOnly === true && !shadow) { if (gather && depth === 1) casters.push(object); return; } // (js/character/crowd.js)
     const { children } = object;
     if (object.isMesh === true || object.isSprite === true || object.isLine === true || object.isPoints === true) {
       if (gather && depth === 1 && (object.castShadow === true || children.length)) casters.push(object);
