@@ -9,6 +9,7 @@ export const life = {
   line: null, // what is being said: { text, who, until (s), speaker (a figure, once found), n }
   end: null, // the mission that has just ended: { won, until }
   cold: 0, // how cold it is out here, 0 … 1 (js/main.js)
+  climate: null, // what the passers-by dress for (js/character/climate.js; js/main.js)
   own: null // the player's mood by a mission: { mood, until }
 };
 const seconds = () => performance.now() / 1000;

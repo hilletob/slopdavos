@@ -52,6 +52,9 @@ Das Netz entsteht mit `npm run build:character` aus den Quellen in `tools/data/c
 - **Viele Leute, die sich bewegen:** `peopleCrowd(anzahl, { role })` aus `street.js`, gebraucht wie früher `PersonCrowd`
   (`begin()`, `add(rig)`, `end()`, `meshes`). Die Rollen und ihre Kleider stehen in `ROLES`. Wenige vorbereitete Körper
   teilen sich viele Leute, jede Person mit eigenen Farben.
+- **Kleider der Passanten:** `climate.js` sagt, was bei welchem Wetter getragen wird (`hot`, `mild`, `rain`, `winter`, `snow`; `life.climate` setzt `js/main.js`).
+  Rollen mit `seasons` haben jede Person doppelt: Der Zwilling wird umgezogen, gewechselt wird nur ausser Sicht (`changeClothes()`), alle auf einmal nur bei einem
+  Zeitsprung. Schirme: `js/umbrella.js`, Haltung `umbrella` in `js/pedestrians.js` (`rig.brolly`).
 - **Leute, die sich nicht bewegen** (Lift, Ränge, Fahrerkabine): `bakeFigure(outfit, pose, …)`; die Körper kommen aus
   `baked.js`. Wer baut, bevor die Bibliothek geladen ist, meldet sich mit `whenPeople()` für den Tausch an.
 - **Die laufende Figur umziehen:** `person.crowd.wear?.(helm, schuhe)`, z. B. `wear(null, 'nordicBoots')`; `wear(null, null)`

@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'kleider-wetter', shots: ['kleider-wetter-trottoir'],
+        title: { de: 'Passanten passend zum Wetter angezogen, mit Regenschirm', en: 'Passers-by dressed for the weather, with umbrellas' },
+        text: {
+          de: 'Die Leute auf der Strasse tragen jetzt, was zu Jahreszeit und Wetter passt: T-Shirt, kurze Hosen und Sonnenbrille an einem schönen Sommertag, Pulli oder leichte Jacke, wenn es kühl ist, Regenjacke und Stiefel im Regen, Daunenjacke, Mütze und Handschuhe im Winter. Regnet es, geht ein Schirm nach dem anderen auf. Niemand zieht sich vor den Augen der anderen um: Wer im Bild ist, bleibt wie er ist, und die Strasse kommt nach und nach nach.',
+          en: 'The people in the street now wear what suits the season and the weather: a T-shirt, shorts and sunglasses on a fine summer day, a sweater or a light jacket when it is cool, a rain jacket and boots in the rain, a down jacket, hat and gloves in winter. When it rains, one umbrella after the other goes up. Nobody changes in front of everybody: whoever is in sight stays as they are, and the street follows bit by bit.'
+        }
+      },
+      {
+        id: 'pfuetzen',
+        title: { de: 'Pfützen spiegeln wieder', en: 'Puddles mirror again' },
+        text: {
+          de: 'Seit dem feineren Asphalt waren die Pfützen bei Regen schwarze Flecken. Jetzt spiegeln sie wieder den Himmel und die Häuser.',
+          en: 'Since the finer asphalt, puddles had been black patches in the rain. Now they mirror the sky and the houses again.'
+        }
+      },
+      {
         id: 'handy-pisten', shots: ['handy-pisten-loipe'],
         title: { de: 'Pisten und Loipen am Handy im ganzen Tal', en: 'Runs and cross-country trails on the phone throughout the valley' },
         text: {

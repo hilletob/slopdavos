@@ -320,6 +320,7 @@ import { markWorldReady } from './world-ready.js';
 import { createWorldDrawBudget, precompileShaders, renderEmptyFrame } from './shader-warmup.js';
 import { bindHudSize } from './hud-size.js';
 import { life } from './character/life.js';
+import { climateOf } from './character/climate.js';
 import { setupCompactMenu, setupPopovers, setupFigureMenu, setupCredits, blurClickedButtons } from './hud-dialogs.js';
 import { createLoadingScreen } from './loading-screen.js';
 import { createLocationSign } from './hud-location.js';
@@ -1496,6 +1497,7 @@ async function initApp() {
     lakeView?.update();
     weatherNow = weather.at(gameClock.total);
     snowfall.setAmount?.(weatherNow.snow);
+    life.climate = climateOf({ winter: gameClock.isWinter, minute: gameClock.minute, weather: weatherNow }, life.climate); // (what the passers-by have on)
     snowfall.setWind?.(weatherNow.wind);
     rainfall.setAmount?.(weatherNow.rain);
     rainfall.setWind?.(weatherNow.wind);

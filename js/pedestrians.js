@@ -1296,7 +1296,8 @@ const HOLDS = {
   pockets: { at: [[0.118, 0.93, 0.062], [0.118, 0.93, 0.062]], elbow: [0.6, -0.1, -0.8], wide: 0.12, walks: true },
   folded: { chest: true, at: [[-0.12, 1.225, 0.185], [-0.1, 1.175, 0.2]], elbow: [0.75, -0.75, 0.1], wide: 0.05 },
   back: { at: [[0.0, 0.99, -0.16], [0.03, 0.955, -0.175]], elbow: [0.9, 0, -0.45], wide: 0.02 },
-  front: { at: [[0.0, 0.945, 0.17], [0.015, 0.965, 0.185]], elbow: [0.95, -0.1, -0.3], wide: 0.02 }
+  front: { at: [[0.0, 0.945, 0.17], [0.015, 0.965, 0.185]], elbow: [0.95, -0.1, -0.3], wide: 0.02 },
+  umbrella: { chest: true, at: [null, [0.165, 1.19, 0.215]], elbow: [0.35, -1, -0.25], wide: 0.05 } // (in the right hand, js/umbrella.js; the left one free)
 };
 /** What somebody with `seed` does with their hands (setHabits); `cold` 0 … 1: more and more of them in the pockets */
 function habitsOf(seed, cold = 0) {
@@ -1415,6 +1416,7 @@ class PersonRig {
     this.clipW = this.cycleW = 0;
     this.clipFade = 1;
     this.habits = null; // (setHabits)
+    this.brolly = false; this.handAt = this.handQ = null; // an umbrella up, and where the hand is that holds it
     this.hold = null; this.holdW = 0; this.holdT = 2 + 9 * frac(seed * 41.7); // where the hands are kept, how far they are there, how long yet
     this.twist = this.aside = this.nod = this.swing = 0; // the trunk in the gait: the shoulders against the hips, the hips' and the back's sideways bend, forward (rad); the arms' swing
     this.push = this.fwdWas = 0; // how hard it sets off (+) or brakes (-) along its way (m/s², smoothed)
@@ -2304,7 +2306,14 @@ class PersonRig {
   setHabits(habits) { this.habits = habits && habits.length ? habits : null; }
 
   advanceHands(dt) {
-    if (!this.habits && !this.holdW) return;
+    if (!this.habits && !this.holdW && !this.brolly) return;
+    if (this.brolly || this.hold === 'umbrella') { // (up for as long as it rains, walking or standing)
+      const up = this.brolly && !this.diving && !this.leap && !this.down;
+      if (up && this.held !== 'umbrella' && this.holdW > 0.01) { this.holdW = Math.max(0, this.holdW - dt / 0.4); return; } // (first out of the pockets)
+      if (up) { this.hold = this.held = 'umbrella'; this.holdT = 2; } else this.hold = null;
+      this.holdW += Math.max(-dt / 0.4, Math.min(dt / 0.8, (up ? 1 : 0) - this.holdW));
+      if (up || this.brolly) return;
+    }
     const free = !this.habits || this.diving || this.leap || this.down || this.run > 0.15 || (this.hold && !HOLDS[this.hold].walks && this.gait > 0.12);
     if ((this.holdT -= dt) < 0 || (free && this.hold && this.holdT > 1.2)) {
       const r = frac(Math.sin(this.time * 7.31 + this.seed * 51.7) * 9173.13);
@@ -2321,10 +2330,12 @@ class PersonRig {
   keepHands() {
     const h = HOLDS[this.held], a = this.pose, s = this.s, w = this.holdW * this.holdW * (3 - 2 * this.holdW), j = this.bind, o = (h.chest ? BONE.CHEST : BONE.PELVIS) * 8;
     for (let i = 0; i < 2; i++) {
+      if (!h.at[i]) continue;
       const side = SIDES[i], [x, y, z] = h.at[i], [ex, ey, ez] = h.elbow, u = LIMB.upperArm[i], f = LIMB.forearm[i];
       _clipQ[u].fromArray(a, u * 8); _clipQ[f].fromArray(a, f * 8);
       _qRoot.fromArray(a, o);
       _holdAt.set(side * (x + (this.girth - 1) * h.wide), y, z).multiplyScalar(s).applyQuaternion(_qRoot); _holdAt.x += a[o + 4]; _holdAt.y += a[o + 5]; _holdAt.z += a[o + 6];
+      if (this.held === 'umbrella') { (this.handAt ??= new THREE.Vector3()).copy(_holdAt); (this.handQ ??= new THREE.Quaternion()).copy(_qRoot); }
       this.reachArm(i, _holdAt, _holdPole.set(side * ex, ey, ez).applyQuaternion(_qRoot));
       if (w > 0.999) continue;
       const S = _clipJ[u].copy(_shoulder);

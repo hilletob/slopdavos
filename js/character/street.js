@@ -11,6 +11,9 @@ import { CharacterCrowd } from './crowd.js';
 import { GRIP, PlayerCrowd, madeFigure, newFigures, people, peopleReady, tanned } from './in-game.js';
 import { randomPerson } from './spec.js';
 import { OUTFITS } from './wardrobe.js';
+import { DYES, asClimate, clothesFor, hasUmbrella, umbrellaUp } from './climate.js';
+import { life } from './life.js';
+import { Umbrellas } from '../umbrella.js';
 
 const PHONE = !!QUALITY.mobile, FAR = PHONE ? 14 : 26;
 const CHILD = 0.06; // one in so many of the passers-by
@@ -21,12 +24,12 @@ const from = (list, rig, salt) => list[Math.floor(part(rig.seed * salt) * list.l
 // The i-th woman, man, girl or boy of the valley: the same in every role, so that two crowds in the same clothes have the
 // same bodies in memory. (every one is a draw of its own: few on a phone)
 const ORDER = { woman: 0, man: 8, girl: 16, boy: 17 };
-const native = (body, i, season = 'winter') => { const p = randomPerson((ORDER[body] + i) * 1.37 + 2.2, { season, body }); return { ...p, skin: tanned(p.skin) }; };
+const native = (body, i, season = 'winter') => { const p = randomPerson((ORDER[body] + i) * 1.37 + 2.2, { season: 'winter', body }), climate = asClimate(season); return { ...p, skin: tanned(p.skin), outfit: clothesFor(body, i, climate, p.skin), umbrella: hasUmbrella(body, i) }; };
 const dressed = (body, i, outfit, more = {}) => ({ ...native(body, i), ...more, outfit: { ...(OUTFITS[outfit] || {}), ...(typeof outfit === 'object' ? outfit : {}), ...more.outfit } });
 const both = (n, f) => ['woman', 'man'].flatMap((body) => Array.from({ length: n }, (_, i) => f(body, i)));
 const passersBy = (n, season) => both(n, (body, i) => native(body, i, season));
 
-const COATS = [0x24557d, 0x7d2430, 0x2f3338, 0x8c7a5a, 0x3f5c46, 0xb9b2a3, 0x553a63, 0xc06a2a, 0x1f2c44, 0x9c3a2a], TROUSERS = [0x25303f, 0x3b5474, 0x2b2c30, 0x4d463c, 0x1f2530];
+const COATS = DYES.winter[0], TROUSERS = DYES.winter[1];
 const BRIGHT = [0xc4262e, 0x1e2f55, 0x4a5a3a, 0x6e1f33, 0x0f6f78, 0xd09a1e, 0xd8d5cd, 0xd8591c, 0x7d5a9a, 0x2b6cb0, 0x3a3c40], DARK = [0x16171b, 0x24272e, 0x2c3442, 0x3b3a36, 0x1c2433];
 const RACING = [0xd3202a, 0x1d5bc4, 0xe2b414, 0x13a07a, 0xea5b0c, 0x7a2fc0, 0x23262c, 0xe2407a, 0x0aa0cc, 0xe4e4dd, 0x8fc41f], HELMETS = [0xe4e5e4, 0x1b1d20, 0x54646f, 0x9aa3a6, 0xb5342a, 0x7d8f86, 0xc9ccc9];
 const HATS = [0xc4262e, 0x16171b, 0xe0ded8, 0x2b6cb0, 0xd09a1e, 0x8a8f99, 0x6e1f33, 0x0f6f78];
@@ -38,16 +41,17 @@ const CYCLING = {
   race: { top: 'jersey', topColours: [0xc4232a, 0x17191c, 0xffffff], bottom: 'tights', bottomColours: [0x17181b], shoes: 'sneakers', shoeColours: [0xf0f0ee, 0xf0f0ee], hat: 'bikeHelmet', hatColours: [0xf1f1ee, 0x17181b], gloves: 0x1a1b1e }
 };
 const ROCK = { top: 'tee', topColours: [0x1a1a1d], bottom: 'jeans', bottomColours: [0x1e2126], shoes: 'boots', shoeColours: [0x1c1a19, 0x151515] };
-const mixed = (r) => [from(COATS, r, 5.13), from(TROUSERS, r, 11.7), from(COATS, r, 23.9), -1];
+const mixed = (r, climate) => { const [tops, legs, hats] = DYES[asClimate(climate)]; return [from(tops, r, 5.13), from(legs, r, 11.7), from(hats, r, 23.9), -1]; };
 
 /**
  * people(season): the bodies; `hold` their hands (crowd.js HOLD), `kit` those of a rig's kit. tint(rig): the colours
- * [top, legs, hat, the top's second] of whoever it is. seasons: dressed anew with the season. Children only where there
+ * [top, legs, hat, the top's second] of whoever it is. seasons: dressed by the season and the weather (js/character/climate.js),
+ * people() and tint() get the climate; umbrellas: some of them have one up in the rain. Children only where there
  * is a child's body, for rigs that are one (rig.child) or, among passers-by, may be one (rig.passerBy)
  */
 export const ROLES = {
   street: {
-    seasons: true, tint: mixed,
+    seasons: true, umbrellas: true, tint: mixed,
     people: (season) => [...passersBy(PHONE ? 4 : 8, season), ...(PHONE ? [] : [native('girl', 0, season), native('boy', 0, season)])]
   },
   // (who stands about at a race or marches: the passers-by's own bodies)
@@ -113,12 +117,17 @@ export function ownCrowd(max, near, lod) {
 }
 
 // --- The crowd ---------------------------------------------------------------------------------------------------------------
+const climateNow = () => life.climate || asClimate(gameClock.season);
+const seconds = () => performance.now() / 1000;
+const UNSEEN = 8; // s out of sight before somebody may come back in other clothes
+const NEAR = 80; // m: farther off somebody is a few pixels tall and counts as out of sight
+const LEAP = 45; // game minutes from one look to the next
 class PeopleCrowd {
   constructor(count, { role = 'onlookers', cast = null, me = null, tint = null, farDistance, castShadow = true, receiveShadow = true, dress, shape = null, close = false, glow = null, before = null } = {}) {
     Object.assign(this, { role: tint ? { ...ROLES[role], tint } : ROLES[role], cast, me, count, lib: null, crowd: null, player: null, season: null, look: 0, drawn: 0 });
     this.how = { castShadow, receiveShadow, close, glow, far: Math.min(farDistance ?? FAR, FAR), levels: close ? (PHONE ? [2] : [1]) : [2, 3] };
     this.box = new THREE.Group(); this.box.name = 'People';
-    if (newFigures() && people()) { this.lib = people(); this.before = null; this.meshes = [this.box]; this.dress(gameClock.season); return; }
+    if (newFigures() && people()) { this.lib = people(); this.before = null; this.meshes = [this.box]; this.dress(climateNow()); return; }
     this.before = before ? before() : new PersonCrowd(count, { farDistance, castShadow, dress, shape });
     if (!before) for (const m of this.before.meshes) { m.receiveShadow = receiveShadow; if (glow) m.material.emissiveNode = glow(m.material.colorNode); }
     this.meshes = [...this.before.meshes, this.box];
@@ -128,8 +137,10 @@ class PeopleCrowd {
   // (in the season's clothes; the same people in both)
   dress(season) {
     const { cast, me, how, role } = this;
-    this.season = season; this.crowd?.dispose();
-    const specs = cast ? cast.map((c) => c.spec) : role.people(season).map((p) => ({ hold: role.hold, ...p }));
+    this.season = season; this.crowd?.dispose(); this.next = null; this.early = !life.climate; // (before the weather is known)
+    const specs = cast ? cast.map((c) => c.spec) : role.people(season).map((p) => ({ hold: role.hold, ...p, ...(role.umbrellas && p.umbrella ? { hold: 'racket' } : {}) }));
+    const n = specs.length, twice = !!(role?.seasons && !cast);
+    if (twice) specs.push(...specs);
     this.crowd = new CharacterCrowd(this.lib, specs, { count: this.count, poseBuffer, ...how });
     this.box.add(...this.crowd.meshes);
     if (me && !this.player) {
@@ -139,8 +150,44 @@ class PeopleCrowd {
       if (how.glow) m.material.emissiveNode = m.material.emissiveNode.add(how.glow(m.material.colorNode));
       this.box.add(m);
     }
-    this.kinds = this.crowd.people.map((p, i) => ({ i, female: +p.female, child: /girl|boy/.test(p.spec.body), hold: p.hold, kit: specs[i].kit }));
+    this.kinds = this.crowd.people.map((p, i) => ({ i, female: +p.female, child: /girl|boy/.test(p.spec.body), hold: role?.umbrellas ? role.hold : p.hold, kit: specs[i].kit, climate: season, umbrella: !!(role?.umbrellas && specs[i].umbrella), seen: -Infinity, live: i < n, twin: twice ? (i + n) % (2 * n) : i }));
+    this.since = -Infinity;
+    if (role?.umbrellas && !this.umbrellas) this.box.add((this.umbrellas = new Umbrellas(this.count)).mesh);
     if (this.before) { for (const m of this.before.meshes) { m.removeFromParent(); m.material.dispose(); } this.before = null; }
+  }
+
+  // Other weather, other clothes, and nobody is ever seen to change. Every one of the people is there twice (nothing is drawn
+  // that nobody has on): the twin gets dressed for the weather, and whoever was out of sight for a while, or comes along from
+  // farther off, has the twin's clothes on. Who is in sight stays as they are. Only where the clock leaps (a mission, a time
+  // chosen) all of them change at once.
+  changeClothes() {
+    const now = seconds();
+    if (--this.look < 0) {
+      this.look = 60;
+      const climate = climateNow(), leap = (this.early && life.climate) || Math.abs(gameClock.total - (this.clock ?? gameClock.total)) > LEAP;
+      this.clock = gameClock.total; if (life.climate) this.early = false;
+      if (climate !== this.season) { this.season = climate; this.next = this.role.people(climate); this.since = now; }
+      if (leap && this.next) { for (const k of this.kinds) if (k.climate !== climate) this.wear(k); this.since = -Infinity; }
+    }
+    if (this.look % 4 || !this.next) return;
+    const k = this.kinds.find((q) => q.live && q.climate !== this.season && now - this.kinds[q.twin].seen > UNSEEN);
+    if (!k) return;
+    const twin = this.kinds[k.twin];
+    if (twin.climate !== this.season) this.wear(twin);
+    twin.live = true; k.live = false; twin.used = k.used;
+  }
+  wear(k) {
+    const p = this.next[k.i % this.next.length];
+    k.climate = this.season;
+    this.crowd.wear(k.i, p, k.umbrella ? 'racket' : p.hold || this.role.hold);
+  }
+
+  // Their umbrella: up one after the other as the rain sets in, at once for whoever comes round the corner
+  umbrella(rig, k, fresh, now) {
+    if (!k.umbrella) { rig.brolly = false; return; }
+    const up = umbrellaUp(this.season, part(rig.seed * 5.31));
+    if (up !== rig.brolly && (fresh || now - this.since > part(rig.seed * 9.7) * 25)) rig.brolly = up;
+    if (rig.held === 'umbrella' && rig.handAt) this.umbrellas.add(rig);
   }
 
   /** Which of the people a rig is, for good: of their sex, with their kit and hands */
@@ -152,7 +199,7 @@ class PeopleCrowd {
     if (cast) { const i = Math.max(0, cast.findIndex((c) => c.rig === rig)), p = crowd.people[i]; rig.setBuild({ scale: p.scale * (cast[i].tall || 1), female: p.female }); return (rig.who = i); }
     const small = !!(rig.child || (rig.passerBy && part(rig.seed * 3.71) < CHILD)), hold = rig.holds || role.hold || 'open';
     const fits = [(k) => k.child === small, (k) => k.female === +!!rig.female, (k) => (k.hold || 'open') === hold, (k) => k.kit === undefined || k.kit === (rig.kit || 0)];
-    let list = this.kinds;
+    let list = this.kinds.filter((k) => k.live);
     for (const f of fits) { const l = list.filter(f); if (l.length) list = l; } // (none like that: somebody else rather than nobody)
     // (few people in one place: nobody twice while there are others)
     if (this.count <= 12) { const least = Math.min(...list.map((k) => k.used || 0)); list = list.filter((k) => (k.used || 0) === least); }
@@ -160,7 +207,7 @@ class PeopleCrowd {
     k.used = (k.used || 0) + 1;
     if (k.child) rig.setBuild({ scale: rig.child ? Math.min(rig.s, p.scale) : p.scale * (0.94 + 0.12 * a), female: p.female });
     else if (+!!rig.female !== k.female) rig.setBuild({ female: p.female });
-    rig.tint ??= role.tint?.(rig) ?? null;
+    rig.tint ??= role.tint?.(rig, k.climate) ?? null;
     return (rig.who = k.i);
   }
 
@@ -175,17 +222,29 @@ class PeopleCrowd {
   begin() {
     this.drawn = 0;
     if (!this.lib) { this.before.begin(); return; }
-    if (--this.look < 0) { this.look = 120; if (!this.crowd || (this.role.seasons && !this.cast && gameClock.season !== this.season)) this.dress(gameClock.season); }
-    this.crowd.begin(); this.player?.begin();
+    if (!this.crowd) this.dress(climateNow());
+    else if (this.role.seasons && !this.cast) this.changeClothes();
+    this.crowd.begin(); this.player?.begin(); this.umbrellas?.begin();
   }
   add(rig, distance = 0) {
     this.drawn++;
     if (!this.crowd) { this.before.add(rig, distance); return; }
+    const now = seconds(), away = now - (rig.seen ?? -Infinity); // (s since they were last in sight)
+    if (rig.who >= 0 && away > UNSEEN && !this.kinds[rig.who].live) rig.who = this.kinds[rig.who].twin;
     const who = rig.who ?? this.who(rig);
-    if (who < 0) this.player.add(rig); else this.crowd.add(rig, who, distance);
+    if (who < 0) { this.player.add(rig); return; }
+    const k = this.kinds[who];
+    if (this.role?.seasons && !this.cast) {
+      const near = distance < NEAR;
+      if (near) k.seen = now;
+      if (rig.climate !== k.climate) { rig.climate = k.climate; rig.tint = this.role.tint?.(rig, k.climate) ?? null; }
+      if (this.umbrellas) this.umbrella(rig, k, away > 3, now);
+      if (near) rig.seen = now;
+    }
+    this.crowd.add(rig, who, distance);
   }
-  end() { (this.crowd || this.before).end(); this.player?.end(); }
-  dispose() { this.crowd?.dispose(); this.player?.dispose(); this.before?.meshes.forEach((m) => m.material.dispose()); this.box.removeFromParent(); }
+  end() { (this.crowd || this.before).end(); this.player?.end(); this.umbrellas?.end(); }
+  dispose() { this.crowd?.dispose(); this.umbrellas?.dispose(); this.player?.dispose(); this.before?.meshes.forEach((m) => m.material.dispose()); this.box.removeFromParent(); }
 }
 
 /**

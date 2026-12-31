@@ -105,7 +105,7 @@ export class CharacterCrowd {
    * room); glow: (the colour here) → what they shine by themselves
    */
   constructor(lib, specs, { max = 24, count = max * specs.length, far = 34, levels = [2, 3], poseBuffer, castShadow = true, receiveShadow = true, close = false, glow = null }) {
-    this.far = far; this.max = count; this.count = 0;
+    this.lib = lib; this.levels = levels; this.far = far; this.max = count; this.count = 0;
     this.pose = poseBuffer(count * STRIDE);
     this.stage = new Float32Array(count * STRIDE * 4);
     this.people = specs.map((s) => {
@@ -115,11 +115,25 @@ export class CharacterCrowd {
         tint.first = material.userData.first;
         if (glow) material.emissiveNode = material.emissiveNode.add(glow(material.colorNode));
         mesh.name = i ? 'CharactersFar' : 'Characters'; mesh.count = 1; mesh.frustumCulled = false; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow; // (one, degenerate, until the first frame: the pipelines compile up front)
-        return { mesh, first: tint.first, list: [], triangles: shape.triangles };
+        return { mesh, first: tint.first, tones: material.userData.tones, list: [], triangles: shape.triangles };
       });
       return { spec, hold: s.hold, scale: shapes[0].scale, female: shapes[0].female, lods };
     });
     this.meshes = this.people.flatMap((p) => p.lods.map((l) => l.mesh));
+  }
+
+  /** The who-th of them in other clothes, on the meshes and materials they have (nothing compiles) */
+  wear(who, spec, hold) {
+    const p = this.people[who];
+    p.spec = person(spec);
+    const colours = palette(p.spec);
+    p.lods.forEach((l, i) => {
+      const shape = shapeOf(this.lib, p.spec, this.levels[i], hold), old = l.mesh.geometry;
+      for (let k = 0; k < l.tones.length; k++) l.tones[k].fromArray(colours, k * 4);
+      l.triangles = shape.triangles;
+      if (shape.geometry === old) return;
+      l.mesh.geometry = shape.geometry; old.dispose(); // (the graphics card's copy; somebody else's comes back with their next frame)
+    });
   }
 
   begin() { this.count = 0; for (const p of this.people) for (const l of p.lods) l.list.length = 0; }

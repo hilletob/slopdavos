@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, cameraViewMatrix, clamp, cross, dot, float, mix, normalWorldGeometry, normalize, positionWorld, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
+import { abs, cameraViewMatrix, clamp, cross, dot, float, mix, normalWorldGeometry, normalize, positionWorld, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { QUALITY } from './quality.js';
 
 // js/surface-textures.js
@@ -44,7 +44,7 @@ export const asphaltGrain = (p, k = 1.9) => (on ? twice(maps.asphalt, p, 2.6).r.
 export const asphaltRelief = (n, p, k) => {
   if (!on) return n;
   const r = twice(maps.asphalt, p, 2.6).yz.sub(0.502).mul(3).mul(k);
-  return normalize(n.add(cameraViewMatrix.transformDirection(vec3(r.x, 0, r.y.negate())).mul(r.length())));
+  return normalize(n.add(cameraViewMatrix.mul(vec4(r.x, 0, r.y.negate(), 0)).xyz)); // (not transformDirection: it divides by the length, 0 under a puddle)
 };
 
 /**
