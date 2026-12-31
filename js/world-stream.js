@@ -7,6 +7,11 @@ import { buildRoadPaint } from './road-paint.js';
 import { buildTrackBed } from './trams.js';
 import { buildParking } from './parking.js';
 import { buildVectorGround } from './vector-ground.js';
+import { loipeSurfaces } from './loipen.js';
+import { pisteSurfaces } from './ski-pistes.js';
+import { hikeSurfaces } from './winter-hikes.js';
+import { winter } from './season.js';
+import { worldReady } from './world-ready.js';
 import { carveRoads, addRaisedSidewalk, removeRaisedSidewalks, drapeOverlay, liftColliders } from './terrain.js';
 
 // js/world-stream.js
@@ -260,6 +265,21 @@ export function vectorGroundBuilder() {
       return { objects: [ground.group], dispose: ground.dispose };
     }
   };
+}
+
+/**
+ * The winter's prepared snow round the player: the Loipen, the runs and the winter hiking trails, in cells of 1 km (they are
+ * to be seen from farther off than the streets, and are a few strips each). Built once at the start they ended 1.3 km from
+ * it: no run at the top of a lift.
+ */
+export function streamWinterSnow(scene, onAdded) {
+  const stream = new WorldStreamer({ scene, radius: 1000, hysteresis: 300, cell: 1000, name: 'WinterSnow', centerWorld: false, onAdded });
+  for (const [name, surfaces] of [['loipen', loipeSurfaces], ['pistes', (region) => pisteSurfaces(region).objects], ['hikes', hikeSurfaces]]) {
+    stream.addBuilder({ name, async build(region) { await yieldNow(); return { objects: surfaces(region) }; } });
+  }
+  // (not drawn in summer; drawn while the loading screen compiles the shaders, as js/loipen.js)
+  Object.defineProperty(stream.root, 'visible', { get: () => winter.value > 0 || !worldReady(), set() {} });
+  return stream;
 }
 
 export { WORLD_CELL, cellsAround };

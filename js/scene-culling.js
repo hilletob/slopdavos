@@ -388,6 +388,20 @@ function chunkGeometry(geometry, cell) {
   return parts;
 }
 
+/** The triangles of `geometry` (flat, before it is draped) whose middle the region owns, or null: neighbouring regions share them out */
+export function ownedTriangles(geometry, region) {
+  const p = geometry.attributes.position.array, from = geometry.index?.array, n = from ? from.length : p.length / 3, index = [];
+  for (let t = 0; t + 2 < n; t += 3) {
+    const a = from ? from[t] : t, b = from ? from[t + 1] : t + 1, c = from ? from[t + 2] : t + 2;
+    if (region.owns((p[a * 3] + p[b * 3] + p[c * 3]) / 3, (p[a * 3 + 2] + p[b * 3 + 2] + p[c * 3 + 2]) / 3)) index.push(a, b, c);
+  }
+  if (!index.length) return null;
+  const g = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(geometry.attributes)) g.setAttribute(name, attr);
+  g.setIndex(index);
+  return g;
+}
+
 function chunkedMeshes(geometry, material, { cell = 400, maxDistance = Infinity, setup = null } = {}) {
   const parts = chunkGeometry(geometry, cell);
   geometry.dispose();

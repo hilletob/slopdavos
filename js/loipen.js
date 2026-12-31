@@ -6,7 +6,7 @@ import { drapeTrail, groundHeight } from './terrain.js';
 import { LOIPE_LIFT } from './snow-surface.js';
 import { winter, packedSnow } from './season.js';
 import { snowDepth } from './ski-pistes.js';
-import { QUALITY, segmentInWorld } from './quality.js';
+import { QUALITY, REGION_ALL } from './quality.js';
 import { chunkedMeshes } from './scene-culling.js';
 import { bumpedNormal, FULL_DAY, groomSample, loipeBase, trackMarks, wearSince } from './groom-map.js';
 import { SETTER } from './track-setter.js';
@@ -38,7 +38,7 @@ export const LAYOUT = { // (also the skiers' lanes, js/cross-country-routes.js)
 const PAIR = SETTER.spacing / 2; // a classic track's grooves either side of its middle
 
 // Strips along each trail: uv.x across (0 left edge, 1 right edge), uv.y along in metres
-function strips(trails, width) {
+function strips(trails, width, region) {
   const geometries = [];
   for (const r of trails) {
     const positions = [], uvs = [], n = r.pts.length / 2;
@@ -54,7 +54,7 @@ function strips(trails, width) {
       const ax = r.pts[i * 2 - 2], az = r.pts[i * 2 - 1], bx = r.pts[i * 2], bz = r.pts[i * 2 + 1];
       const L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
-      if (!segmentInWorld(ax, az, bx, bz, 20)) { along += L; continue; } // (the mobile profile: near the start only)
+      if (!region.all && !region.ownsSegment(ax, az, bx, bz)) { along += L; continue; } // (the mobile profile: a cell's own)
       const p = (s, side) => { const [nx, nz] = edge[s ? i : i - 1]; return [(s ? bx : ax) + nx * side * width / 2, 0, (s ? bz : az) + nz * side * width / 2]; };
       const t = (s, side) => [(side + 1) / 2, along + (s ? L : 0)];
       // (counter-clockwise seen from above, so that the strips face up)
@@ -240,26 +240,35 @@ function buildWarning() {
   return group;
 }
 
-export function buildLoipen(scene) {
-  const group = new THREE.Group();
-  group.name = 'Loipen';
-  group.userData.terrain = 'absolute'; // draped above
-  const trails = LOIPEN;
+const materials = new Map(); // (kind -> its material, one for all cells)
+/** The trails' surfaces in the region (all at once, or a cell of the phone's: js/world-stream.js winterBuilders) */
+export function loipeSurfaces(region = REGION_ALL) {
+  const out = [];
   for (const [kind, layout] of Object.entries(LAYOUT)) {
-    const list = trails.filter((t) => (LAYOUT[t.grooming] ? t.grooming : 'classic+skating') === kind);
-    const geometry = list.length ? strips(list, layout.width) : null;
+    const list = LOIPEN.filter((t) => (LAYOUT[t.grooming] ? t.grooming : 'classic+skating') === kind);
+    const geometry = list.length ? strips(list, layout.width, region) : null;
     if (!geometry) continue;
-    const material = createLoipeMaterial(layout);
-    const surfaces = chunkedMeshes(geometry, material, { cell: 2500, setup: (mesh) => {
+    if (!materials.has(kind)) materials.set(kind, createLoipeMaterial(layout));
+    const surfaces = chunkedMeshes(geometry, materials.get(kind), { cell: 2500, setup: (mesh) => {
       mesh.name = `Loipen ${kind}`;
       mesh.receiveShadow = true;
       mesh.renderOrder = 2;
     } });
-    group.add(...surfaces, ...snowDepth(surfaces, smoothstep(layout.width / 2, layout.width / 2 - 1.2, uv().x.sub(0.5).mul(layout.width).abs()).mul(packedSnow), LOIPE_LIFT));
+    out.push(...surfaces, ...snowDepth(surfaces, smoothstep(layout.width / 2, layout.width / 2 - 1.2, uv().x.sub(0.5).mul(layout.width).abs()).mul(packedSnow), LOIPE_LIFT));
   }
+  return out;
+}
+
+/** `streamed`: without the surfaces, which come cell by cell */
+export function buildLoipen(scene, { streamed = false } = {}) {
+  const group = new THREE.Group();
+  group.name = 'Loipen';
+  group.userData.terrain = 'absolute'; // draped above
+  const trails = LOIPEN;
+  if (!streamed) group.add(...loipeSurfaces());
   const posts = buildPosts(trails);
   if (posts) group.add(posts);
-  const walls = buildLoipeWalls(trails.filter((t) => segmentInWorld(t.pts[0], t.pts[1], t.pts.at(-2), t.pts.at(-1), 400)).map((t) => ({ pts: t.pts, half: (LAYOUT[t.grooming] || LAYOUT['classic+skating']).width / 2 })));
+  const walls = buildLoipeWalls(trails.map((t) => ({ pts: t.pts, half: (LAYOUT[t.grooming] || LAYOUT['classic+skating']).width / 2 })));
   group.add(walls.group, buildWarning());
   group.userData.update = walls.update;
   group.userData.stats = { trails: trails.length, posts: posts ? posts.count : 0 };

@@ -36,7 +36,7 @@ import { BERGBAHNEN } from './bergbahnen-data.js';
 import { SPECIES_INDEX as TREE, SPECIES_HEIGHT, plantedTree, plantedAt } from './trees.js';
 // (the sled run's forest aisles, js/missions-data-fondue.js: [x0, z0, x1, z1] each)
 export const SLED_AISLES = [[-1328.5, -51.6, -1304.8, -36], [-1215.7, -138.5, -1209.8, -95], [-1265.5, 177.5, -1248.1, 214.1]];
-import { QUALITY, REGION_ALL, WORLD, inFirstWorld } from './quality.js';
+import { QUALITY, REGION_ALL, WORLD } from './quality.js';
 import { indexGeometry } from './gpu-memory.js';
 import { withoutTraced } from './ground-markings-area.js';
 import { busBaySegments, streetBaySegments } from './bus-bays.js';
@@ -94,7 +94,7 @@ function cityMaterials() {
 const BENCH_LIFT = 0.07; // m the bench lies over its profile (the profile's own tolerance, and the chords between samples)
 const SKIRT_MIN = 0.12; // m: an edge standing less than this over the ground has no fill slope drawn
 const TRAIL_SURFACE = { g: 0, d: 1, r: 2, w: 3 };
-// Added to the surface's number where a Loipe lies (on the phone those near the start, no others are built): how far the way
+// Added to the surface's number where a Loipe lies: how far the way
 // sinks in winter, js/tsl-materials.js createTrailMaterial
 const UNDER_LOIPE = 0.4;
 const _lifts = {};
@@ -116,7 +116,7 @@ function benchGeometries(r, owned, skip) {
     if (o.n + 11 > o.data.length) { const grown = new Float32Array(o.data.length * 2); grown.set(o.data); o.data = grown; }
     const D = o.data;
     let n = o.n;
-    D[n++] = v[0]; D[n++] = v[1]; D[n++] = v[2]; D[n++] = nx; D[n++] = ny; D[n++] = nz; D[n++] = v[3]; D[n++] = v[4]; D[n++] = half; D[n++] = surface + (inFirstWorld(v[0], v[2]) && snowLifts(v[0], v[2], _lifts).loipe > 0 ? UNDER_LOIPE : 0); D[n++] = overgrown;
+    D[n++] = v[0]; D[n++] = v[1]; D[n++] = v[2]; D[n++] = nx; D[n++] = ny; D[n++] = nz; D[n++] = v[3]; D[n++] = v[4]; D[n++] = half; D[n++] = surface + (snowLifts(v[0], v[2], _lifts).loipe > 0 ? UNDER_LOIPE : 0); D[n++] = overgrown;
     o.n = n;
   };
   const top = make(), side = sealed ? make() : top;

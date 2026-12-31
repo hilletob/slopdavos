@@ -5,8 +5,8 @@ import { WINTER_HIKES } from './winter-hikes-data.js';
 import { drapeOverlay, groundHeight } from './terrain.js';
 import { winter, isWinter } from './season.js';
 import { knockablePosts } from './post-fall.js';
-import { chunkedMeshes } from './scene-culling.js';
-import { boxInWorld } from './quality.js';
+import { chunkedMeshes, ownedTriangles } from './scene-culling.js';
+import { REGION_ALL } from './quality.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { bayRoads } from './bus-bays.js';
 import { signpostObstacles, signpostSpot, stakeObstacles, stakeSpot } from './signpost-sites.js';
@@ -56,7 +56,7 @@ function openStretches(t) {
 }
 
 // Indexed strips with mitred joins along the open stretches; uv.x across (-1 left edge .. +1 right edge), uv.y along (m)
-function trailStrips(trails) {
+function trailStrips(trails, region) {
   const geometries = [];
   const hw = TRAIL_WIDTH / 2;
   for (const t of trails) {
@@ -89,9 +89,9 @@ function trailStrips(trails) {
       g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       g.setIndex(index);
       g.computeBoundingBox();
-      const box = g.boundingBox; // (the mobile profile, js/quality.js worldRadius: near the start only)
-      if (!boxInWorld(box.min.x, box.max.x, box.min.z, box.max.z)) { g.dispose(); continue; }
-      geometries.push(drapeOverlay(g, { maxEdge: 3, lift: TRAIL_LIFT, surface: 'trod' }));
+      const box = g.boundingBox, own = region.all ? g : region.box(box.min.x, box.max.x, box.min.z, box.max.z) ? ownedTriangles(g, region) : null; // (the mobile profile: a cell's own)
+      if (own) geometries.push(drapeOverlay(own, { maxEdge: 3, lift: TRAIL_LIFT, surface: 'trod' }));
+      if (own !== g) own?.dispose();
       g.dispose();
     }
   }
@@ -235,20 +235,28 @@ function markerMesh(geometry, material, sites, name, sink) {
   return clearable(mesh, sites);
 }
 
-export function buildWinterHikes(scene) {
+let trailMaterial = null; // (one for all cells)
+/** The trodden snow in the region (all at once, or a cell of the phone's: js/world-stream.js winterBuilders) */
+export function hikeSurfaces(region = REGION_ALL) {
+  const geometry = trailStrips(winterTrails(), region);
+  if (!geometry) return [];
+  trailMaterial ??= createTrailMaterial();
+  // (1.5 km cells, each dropped beyond 2.5 km, where the 4 m strip is under a pixel wide)
+  return chunkedMeshes(geometry, trailMaterial, { cell: 1500, maxDistance: region.all ? 2500 : Infinity, setup: (mesh) => {
+    mesh.name = 'Winterwanderwege';
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 2;
+  } });
+}
+
+/** `streamed`: without the trodden snow, which comes cell by cell */
+export function buildWinterHikes(scene, { streamed = false } = {}) {
   const group = new THREE.Group();
   group.name = 'WinterHikes';
   group.userData.terrain = 'absolute'; // draped above
   const trails = winterTrails();
-  const geometry = trailStrips(trails);
-  if (geometry) {
-    // (1.5 km cells, each dropped beyond 2.5 km, where the 4 m strip is under a pixel wide)
-    group.add(...chunkedMeshes(geometry, createTrailMaterial(), { cell: 1500, maxDistance: 2500, setup: (mesh) => {
-      mesh.name = 'Winterwanderwege';
-      mesh.receiveShadow = true;
-      mesh.renderOrder = 2;
-    } }));
-  }
+  const surfaces = streamed ? [] : hikeSurfaces();
+  if (surfaces.length) group.add(...surfaces);
   const { stakes, signs } = markerSites(trails);
   if (stakes.length) group.add(markerMesh(stakeGeometry(), createMarkerMaterial({ stake: true }), stakes, 'Winterwanderweg stakes', 0.4));
   if (signs.length) group.add(markerMesh(signGeometry(), createMarkerMaterial({ stake: false }), signs, 'Winterwanderweg signposts', 0.3));

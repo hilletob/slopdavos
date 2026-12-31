@@ -6,8 +6,8 @@ import { PARK_BANDS } from './snow-park-data.js';
 import { PISTE_LIFT } from './snow-surface.js';
 import { drapeOverlay, surfaceHeight } from './terrain.js';
 import { winter, packedSnow } from './season.js';
-import { QUALITY, boxInWorld } from './quality.js';
-import { chunkedMeshes } from './scene-culling.js';
+import { QUALITY, REGION_ALL } from './quality.js';
+import { chunkedMeshes, ownedTriangles } from './scene-culling.js';
 import { bumpedNormal, groomSample, pisteBase, TILLER_HALF, trackMarks, wearSince } from './groom-map.js';
 import { worldReady } from './world-ready.js';
 
@@ -321,35 +321,38 @@ const flatPistes = (runs, areas) => [...runBands(runs), ...areaGeometries(areas)
 export const groomedPistes = () => flatPistes([...SKI_PISTES.runs.filter((r) => r.groomed), ...PARK_BANDS], SKI_PISTES.areas.filter((a) => a.groomed));
 export const PISTE_DRAPE = { fit: true, lift: PISTE_LIFT }; // (cut along the terrain's own triangles: chords of 8 m lay up to half a metre over a hollow, and the skis under them)
 
-export function buildSkiPistes(scene) {
+let pisteMaterial = null; // (one for all cells)
+/** The prepared snow in the region (all at once, or a cell of the phone's: js/world-stream.js winterBuilders) */
+export function pisteSurfaces(region = REGION_ALL) {
+  const draped = [];
+  for (const g of groomedPistes()) { // (and the snow parks' lines, js/snow-park.js)
+    g.computeBoundingBox();
+    const b = g.boundingBox, own = region.all ? g : region.box(b.min.x, b.max.x, b.min.z, b.max.z) ? ownedTriangles(g, region) : null;
+    if (own) draped.push(drapeOverlay(own, PISTE_DRAPE));
+    if (own !== g) own?.dispose();
+    g.dispose();
+  }
+  if (!draped.length) return { objects: [], triangles: 0 };
+  const merged = mergeGeometries(draped, false);
+  draped.forEach((g) => g.dispose());
+  const triangles = merged.attributes.position.count / 3;
+  pisteMaterial ??= createPisteMaterial();
+  const surfaces = chunkedMeshes(merged, pisteMaterial, { cell: 2500, setup: (mesh) => {
+    mesh.name = 'Ski piste surface';
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 2;
+  } });
+  return { objects: [...surfaces, ...snowDepth(surfaces, pisteMaterial.opacityNode)], triangles };
+}
+
+/** `streamed`: without the prepared snow, which comes cell by cell */
+export function buildSkiPistes(scene, { streamed = false } = {}) {
   const group = new THREE.Group();
   group.name = 'Ski pistes';
   group.userData.terrain = 'absolute'; // draped above
   const runs = SKI_PISTES.runs || [], areas = SKI_PISTES.areas || [];
-  const groomed = [...runs.filter((r) => r.groomed), ...PARK_BANDS]; // (and the snow parks' lines, js/snow-park.js)
-  const flatGeometries = flatPistes(groomed, areas.filter((a) => a.groomed));
-  // (the mobile profile, js/quality.js worldRadius: only the runs near the start)
-  const near = flatGeometries.filter((g) => {
-    g.computeBoundingBox();
-    const b = g.boundingBox;
-    if (boxInWorld(b.min.x, b.max.x, b.min.z, b.max.z)) return true;
-    g.dispose();
-    return false;
-  });
-  const draped = near.map((g) => { const d = drapeOverlay(g, PISTE_DRAPE); g.dispose(); return d; });
-  let triangles = 0;
-  if (draped.length) {
-    const merged = mergeGeometries(draped, false);
-    draped.forEach((g) => g.dispose());
-    triangles = merged.attributes.position.count / 3;
-    const material = createPisteMaterial();
-    const surfaces = chunkedMeshes(merged, material, { cell: 2500, setup: (mesh) => {
-      mesh.name = 'Ski piste surface';
-      mesh.receiveShadow = true;
-      mesh.renderOrder = 2;
-    } });
-    group.add(...surfaces, ...snowDepth(surfaces, material.opacityNode));
-  }
+  const { objects, triangles } = streamed ? { objects: [], triangles: 0 } : pisteSurfaces();
+  if (objects.length) group.add(...objects);
   const poles = buildPoles(runs);
   if (poles) group.add(poles);
   const boards = buildBoards(runs);

@@ -291,7 +291,7 @@ import { buildMedergerstrasse } from './medergerstrasse.js';
 import { buildSapuen } from './sapuen.js';
 import { buildSapuenerstrasse } from './sapuenerstrasse.js';
 import { placeOnTerrain, liftColliders, streamTerrain, placeTerrainBlocks, groundHeight, surfaceHeight, deckWay, TERRAIN, releaseWaterLevel, refreshTerrainChunks, constrainToTunnel } from './terrain.js';
-import { WorldStreamer, groundBuilder, paintBuilder, trackBuilder, parkingBuilder, vectorGroundBuilder } from './world-stream.js';
+import { streamWinterSnow, WorldStreamer, groundBuilder, paintBuilder, trackBuilder, parkingBuilder, vectorGroundBuilder } from './world-stream.js';
 import { createLandmarkStream, loadLandmarkData } from './landmark-stream.js';
 import { createResidentialBuildings } from './residential-buildings.js';
 import { buildVectorGround, groundCoverage, streamGroundMarkings } from './vector-ground.js';
@@ -599,9 +599,8 @@ async function initApp() {
   // playing. Each part built gets what the start-up build gives the static scenery below: compacted, its instances in
   // storage buffers, its matrices set (the scene's are frozen), its colliders with the controllers
   const worldHooks = { controllers: null };
-  // Limit the phone's rolling street cells independently of the ski runs and trails built once at the start.
-  const world = QUALITY.worldRadius > 0 ? new WorldStreamer({
-    scene, radius: Math.max(500, QUALITY.worldRadius - (QUALITY.name === 'mobile' ? 700 : 300)), hysteresis: 300,
+  // Limit the phone's rolling street cells independently of the snow of the ski runs and trails (streamWinterSnow).
+  const townHooks = {
     onAdded: (objects, colliders) => {
       compact(objects);
       for (const root of objects) {
@@ -611,7 +610,8 @@ async function initApp() {
       if (colliders.length) worldHooks.controllers?.addColliders(colliders);
     },
     onRemoved: (objects, colliders) => { if (colliders.length) worldHooks.controllers?.removeColliders(colliders); }
-  }) : null;
+  };
+  const world = QUALITY.worldRadius > 0 ? new WorldStreamer({ scene, radius: Math.max(500, QUALITY.worldRadius - (QUALITY.name === 'mobile' ? 700 : 300)), hysteresis: 300, ...townHooks }) : null;
   if (world) {
     world.addBuilder(groundBuilder());
     await world.prime(WORLD.x, WORLD.z);
@@ -634,17 +634,19 @@ async function initApp() {
   // it is ~4 MB of vertex data, and building it again would allocate ~50 MB of arrays and about as much again of objects
   // each time, on a phone whose trouble is such peaks
   let winterSceneryBuilt = false;
-  let winterHikePosts = [], loipen = null;
+  let winterHikePosts = [], loipen = null, winterSnow = null;
   const buildWinterScenery = () => {
     if (winterSceneryBuilt) return;
     winterSceneryBuilt = true;
-    loipen = buildLoipen(scene); // cross-country ski trails, shown in winter
-    buildSkiPistes(scene); // the groomed downhill runs with their edge poles, shown in winter
-    const { posts } = buildWinterHikes(scene).userData; // the signposted winter hiking trails with their pink markers, shown in winter
+    const streamed = !!world;
+    if (world) winterSnow = streamWinterSnow(scene, townHooks.onAdded); // (their snow, on the phone: round the player)
+    loipen = buildLoipen(scene, { streamed }); // cross-country ski trails, shown in winter
+    buildSkiPistes(scene, { streamed }); // the groomed downhill runs with their edge poles, shown in winter
+    const { posts } = buildWinterHikes(scene, { streamed }).userData; // the signposted winter hiking trails with their pink markers, shown in winter
     if (worldHooks.controllers) worldHooks.controllers.addKnockablePosts(posts); else winterHikePosts = posts; // (their signposts are solid)
   };
   const winterSceneryPending = () => !skipped('winter') && !winterSceneryBuilt;
-  if (skipped('winter')) { /* (no pistes, trails or winter hikes) */ } else if (!QUALITY.lazyWinter || isWinter()) { buildWinterScenery(); await breathe(); }
+  if (skipped('winter')) { /* (no pistes, trails or winter hikes) */ } else if (!QUALITY.lazyWinter || isWinter()) { buildWinterScenery(); await winterSnow?.prime(WORLD.x, WORLD.z); await breathe(); }
   else {
     const stop = onSeasonChange((on) => {
       if (!on) return;
@@ -1202,7 +1204,7 @@ async function initApp() {
   // repacked), the moving vehicles, the signs (rebuilt by shops.refine) or the rail crossings (lamp attributes); the
   // buildings once the shop signs have been moved onto their facades (a raycast).
   const STATIC_ROOTS = new Set(['TownGround', 'StreetDetails', 'surroundings', 'Ski pistes', 'Loipen', 'WinterHikes', 'Golf Club Davos',
-    'Streams', 'Parking', 'DavosTrains', 'Bergbahnen', 'ShadowProxy', 'RoadMarkings', 'WorldCells', 'VectorGround', 'VectorGroundMarkings', 'Survey walls']);
+    'Streams', 'Parking', 'DavosTrains', 'Bergbahnen', 'ShadowProxy', 'RoadMarkings', 'WorldCells', 'WinterSnow', 'VectorGround', 'VectorGroundMarkings', 'Survey walls']);
   compact(scene.children.filter((o) => STATIC_ROOTS.has(o.name)));
   STATIC_ROOTS.add('ResidentialShells');
   STATIC_ROOTS.add('ResidentialDetails');
@@ -2066,6 +2068,7 @@ async function initApp() {
     if (world) {
       const p = controllerManager.getActiveEntity().position;
       world.update(p.x, p.z, cameraSystem.camera.position);
+      if (winter.value > 0) winterSnow?.update(p.x, p.z);
     }
     winterSports.keepOut?.(missions?.run?.slopes || eventWorld.slopes); // (a mission's course at the foot of a run: js/missions-nordic.js)
     winterSports.update(dt, cameraSystem.camera, skiBodies.bodies, skiersOut(gameClock.minute, gameClock.winterBlend)); // skiers and snowboarders near the camera (winter only)

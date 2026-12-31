@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'handy-pisten', shots: ['handy-pisten-loipe'],
+        title: { de: 'Pisten und Loipen am Handy im ganzen Tal', en: 'Runs and cross-country trails on the phone throughout the valley' },
+        text: {
+          de: 'Am Handy gab es präparierte Pisten, Loipen und Winterwanderwege nur in der Nähe des Startpunkts. Wer mit der Bahn auf den Berg fuhr, stand dort im leeren Schnee. Jetzt kommen sie überall mit, wohin man geht.',
+          en: 'On the phone there were groomed runs, cross-country trails and winter hiking trails only near the starting point. Whoever took a lift up the mountain found nothing but empty snow. Now they come along wherever you go.'
+        }
+      },
+      {
         id: 'strassenluecken',
         title: { de: 'Lücken in den Strassen geschlossen', en: 'Gaps in the streets closed' },
         text: {
