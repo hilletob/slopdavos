@@ -23,11 +23,15 @@ const REFRESH_FRAMES = 24;
 const SCAN_OBJECTS = 1200; // scene objects looked at per frame for new static meshes
 const RECORD_CELLS = 8; // cells that may take in new meshes per frame
 const TAKE_MESHES = 100; // and meshes at most
-const CHECK_FRAMES = 2; // whether what was recorded still holds is asked of each mesh once in this many frames
-const MOVED_FRAMES = 4; // what is recorded is looked over for having moved once in this many frames
+const CHECK_FRAMES = 4; // whether what was recorded still holds is asked of each mesh once in this many frames
+const MOVED_FRAMES = 8; // what is recorded is looked over for having moved once in this many frames
 const SETTLE_FRAMES = 20; // a mesh stands unchanged this long before it is taken in
 
 const proto = THREE.Object3D.prototype;
+
+/** Whether a plain group holds nothing but recorded meshes (`recordedKids`: how many of its children are, kept by recordStaticDraws): then
+ *  nobody need look at them one by one. The ground alone has ~1500 */
+const allRecorded = (o) => o.recordedKids > 0 && o.recordedKids === o.children.length && o.isMesh !== true;
 
 /**
  * three.js' walk over the scene for a render's list, without what costs most of it: it called itself (and the frustum
@@ -57,7 +61,7 @@ export function leanWalk(renderer) {
     } else if (object.isGroup === true && object.layers.test(camera.layers)) groupOrder = object.renderOrder;
     for (let i = 0, l = children.length; i < l; i++) {
       const child = children[i];
-      if (child.visible === true && child.recorded !== true) walk.call(this, child, camera, groupOrder, renderList, clippingContext);
+      if (child.visible === true && child.recorded !== true && !allRecorded(child)) walk.call(this, child, camera, groupOrder, renderList, clippingContext);
     }
   };
   renderer._projectObject = function (object, camera, groupOrder, renderList, clippingContext) {
@@ -134,7 +138,8 @@ export function shownIn(scene, o) {
  * position) once a frame before rendering.
  */
 export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = null, cell = STATIC_CELL } = {}) {
-  const entries = new Map(); // mesh -> { mesh, geometry, material, version, start, count, cell }
+  const entries = new Map(); // mesh -> { mesh, parent, geometry, material, version, start, count, cell }
+  let ordered = null; // the entries as an array, until one comes or goes
   const cells = new Map(); // key -> { key, group, meshes: Set, sphere, dirty, cast, layers }
   const candidates = new Map(); // mesh -> { geometry, material, since }
   const texturesOf = new WeakMap(); // texture -> Set(cell)
@@ -196,11 +201,13 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
     c.box.union(worldBox(mesh, _box));
     judge(c);
     const e = {
-      mesh, geometry: mesh.geometry, material: mesh.material, version: mesh.material.version,
+      mesh, parent: mesh.parent, geometry: mesh.geometry, material: mesh.material, version: mesh.material.version,
       start: mesh.geometry.drawRange.start, count: mesh.geometry.drawRange.count, instances: mesh.count, cast: mesh.castShadow, levels: ground, cell: c,
       placed: mesh.instanceMatrix?.version, x: at[12], y: at[13], z: at[14], turnX: at[0], turnZ: at[2]
     };
     entries.set(mesh, e);
+    ordered = null;
+    e.parent.recordedKids = (e.parent.recordedKids || 0) + 1;
     // (its buffers gone, its bundle must not be replayed once more: at once, not when its turn comes)
     e.gone = () => { if (entries.get(mesh) === e) giveBack(e); };
     mesh.geometry.addEventListener('dispose', e.gone);
@@ -225,6 +232,8 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
   const giveBack = (e) => {
     const c = e.cell;
     e.mesh.recorded = false;
+    e.parent.recordedKids--;
+    ordered = null;
     e.geometry.removeEventListener('dispose', e.gone);
     usersOf.get(e.material)?.delete(e);
     entries.delete(e.mesh);
@@ -243,7 +252,7 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
   };
   const changed = (e) => {
     const { mesh, geometry } = e;
-    return mesh.geometry !== geometry || mesh.material !== e.material || e.material.version !== e.version || mesh.count !== e.instances ||
+    return mesh.geometry !== geometry || mesh.parent !== e.parent || mesh.material !== e.material || e.material.version !== e.version || mesh.count !== e.instances ||
       (!e.levels && (geometry.drawRange.start !== e.start || geometry.drawRange.count !== e.count)) || mesh.castShadow !== e.cast || !shown(mesh);
   };
 
@@ -508,11 +517,11 @@ export function recordStaticDraws(renderer, scene, { isStaticRoot, horizon = nul
       frame++;
       for (const k of Object.keys(stats)) stats[k] = 0;
       parentsShown.clear();
-      let turn = 0;
-      for (const e of entries.values()) {
+      const list = ordered ??= [...entries.values()];
+      for (let turn = (CHECK_FRAMES - (frame % CHECK_FRAMES)) % CHECK_FRAMES; turn < list.length; turn += CHECK_FRAMES) {
+        const e = list[turn], at = turn + frame;
+        if (e.mesh.recorded !== true) continue; // (given back meanwhile)
         // (whether it moved after all, an exception, in turn: each within MOVED_FRAMES)
-        const at = turn++ + frame;
-        if (at % CHECK_FRAMES) continue;
         if (at % MOVED_FRAMES === 0 && moved(e)) {
           const n = (moves.get(e.mesh) || 0) + 1;
           moves.set(e.mesh, n);

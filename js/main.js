@@ -1258,7 +1258,8 @@ async function initApp() {
   // What stands still is recorded once and replayed (js/static-draws.js): most of a frame's draws cost no JavaScript then
   const RECORDED_ROOTS = new Set(['TownGround', 'TownBlocks', 'StreetDetails', 'ShadowProxy', 'ResidentialDetails', 'ResidentialShells',
     'swissbuildings3d', 'LandmarkBuildings', 'DetailHouses', 'Pfadiheim', 'Landwasser and RhB tunnels', 'HikingSignposts', 'AirObstacles', 'RoadMarkings',
-    'Street walls', 'Survey walls', 'VectorGround', 'VectorGroundMarkings', 'Golf Club Davos', 'Streams', 'Parking', 'DavosTrains', 'Bergbahnen', 'surroundings']);
+    'Street walls', 'Survey walls', 'VectorGround', 'VectorGroundMarkings', 'Golf Club Davos', 'Streams', 'Parking', 'DavosTrains', 'Bergbahnen', 'surroundings',
+    'FlowTrail', 'Avalanche barriers', 'St. Johann', 'TrafficSigns']);
   leanWalk(renderer);
   const staticDraws = QUALITY.staticDraws && renderer.backend.isWebGPUBackend
     ? recordStaticDraws(renderer, scene, { isStaticRoot: (o) => RECORDED_ROOTS.has(o.name) || bespokeBuildings.has(o), horizon: createHorizon(TERRAIN) }) : null;

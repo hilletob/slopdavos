@@ -98,6 +98,21 @@ function tinting(pose) {
   return box;
 }
 
+/** The sphere round those of `list` (their places in `stage`): only the passes that see it draw the mesh, the view and each of the two shadow maps
+ *  (13 kinds of people far off were 39 draws a frame in Davos Dorf). A person's first bone, the hips, gives its place to within a metre */
+const REACH = 3.5; // m: from there to the farthest hand, foot or hat, lying or leaping too
+export function around(stage, list, sphere) {
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (const at of list) {
+    const o = at * STRIDE * 4 + 4, x = stage[o], y = stage[o + 1], z = stage[o + 2];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  const r = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + REACH;
+  sphere.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); sphere.radius = r;
+  if (!Number.isFinite(r + sphere.center.x)) { sphere.center.set(0, 0, 0); sphere.radius = Infinity; } // (nobody knows where: always drawn)
+  return sphere;
+}
+
 export class CharacterCrowd {
   /**
    * specs: who there is, each with `hold` (HOLD) if their hands are closed; count: most of them at once (or max: most of
@@ -114,7 +129,7 @@ export class CharacterCrowd {
         const tint = tinting(this.pose), material = personMaterial(lib.map, this.pose, { colours, near: close && !i, stride: STRIDE, paint: tint.paint }), mesh = new THREE.Mesh(shape.geometry, material);
         tint.first = material.userData.first;
         if (glow) material.emissiveNode = material.emissiveNode.add(glow(material.colorNode));
-        mesh.name = i ? 'CharactersFar' : 'Characters'; mesh.count = 1; mesh.frustumCulled = false; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow; // (one, degenerate, until the first frame: the pipelines compile up front)
+        mesh.name = i ? 'CharactersFar' : 'Characters'; mesh.count = 1; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity); mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow; // (one, degenerate, until the first frame: the pipelines compile up front)
         return { mesh, first: tint.first, tones: material.userData.tones, list: [], triangles: shape.triangles };
       });
       return { spec, hold: s.hold, scale: shapes[0].scale, female: shapes[0].female, lods };
@@ -155,6 +170,7 @@ export class CharacterCrowd {
       mesh.count = list.length; mesh.visible = list.length > 0;
       if (!list.length) continue;
       first.value = n * STRIDE;
+      around(this.stage, list, mesh.boundingSphere);
       for (const at of list) v.array.set(this.stage.subarray(at * L, (at + 1) * L), n++ * L);
     }
     if (!n) return;

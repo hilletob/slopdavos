@@ -113,3 +113,13 @@ test('a few people in a room are different ones', () => {
   pub.lib = lib; pub.begin(); for (const r of rigs) pub.add(r, 2); pub.end();
   assert.equal(new Set(rigs.map((r) => r.who)).size, 6); pub.dispose();
 });
+
+test('a crowd is only drawn where its people are: the sphere holds every one of them, unknown places are always drawn', async () => {
+  const { around } = await import('../js/character/crowd.js'), S = 31 * 4, stage = new Float32Array(S * 3), sphere = new THREE.Sphere();
+  [[100, 5, -40], [130, 9, -80], [90, 2, -20]].forEach((p, i) => stage.set(p, i * S + 4));
+  around(stage, [0, 1, 2], sphere);
+  for (const p of [[100, 5, -40], [130, 9, -80], [90, 2, -20]]) assert.ok(sphere.center.distanceTo(new THREE.Vector3(...p)) + 2 < sphere.radius);
+  assert.ok(around(stage, [0], sphere).radius < 4);
+  stage[4] = NaN;
+  assert.equal(around(stage, [0], sphere).radius, Infinity);
+});

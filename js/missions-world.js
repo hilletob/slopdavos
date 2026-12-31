@@ -25,6 +25,7 @@ import { francsText, francsNumber, payLineText, sortHintText } from './economy.j
 // opens: Enter doesn't start it, U (or a tap on the prompt) fast-forwards until it does.
 
 const PIN_RADIUS = QUALITY.mobile ? 500 : 800; // m: the markers drawn round the player
+const RING_RADIUS = 320; // m: the circle on the ground at the beam's foot, a line of 60 cm, is drawn this near only (up to 27 of them were in view)
 const BEAM_HEIGHT = QUALITY.mobile ? 18 : 26;
 const ICON_PX = 128;
 const ARROW = 'M12 2.5 19 20l-7-4-7 4z';
@@ -934,14 +935,15 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
           pin.sprite.position.set(pin.x, pin.y + BEAM_HEIGHT * 0.45 + s * 0.5, pin.z);
         }
         beams.setMatrixAt(i, near ? _m.makeTranslation(pin.x, pin.y, pin.z) : hidden);
-        if (near && !pin.ring) {
+        const close = near && d <= RING_RADIUS;
+        if (close && !pin.ring) {
           pin.ring = createStartRing(pin);
           paintStartRing(pin.ring, pin.closed ? 0x4a4f57 : pin.def.colour || '#3fd6ff');
           group.add(pin.ring);
         }
         if (pin.ring) {
-          pin.ring.visible = near;
-          if (near && pin.ring.userData.y !== pin.y) {
+          pin.ring.visible = close;
+          if (close && pin.ring.userData.y !== pin.y) {
             pin.ring.position.set(pin.x, pin.y, pin.z);
             drapeRing(pin.ring, pin.x, pin.y, pin.z, 1, 0.4);
             pin.ring.userData.y = pin.y;
