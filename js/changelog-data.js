@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'haeuser-holzkeile', shots: ['haeuser-dachwand', 'haeuser-stall'],
+        title: { de: 'Häuser ohne Holzkeile und offene Wände', en: 'Houses without timber wedges and open walls' },
+        text: {
+          de: 'An einem Haus an der Mattastrasse zogen sich dunkle Holzkeile durch die weisse Fassade; jetzt ist nur noch der Giebel aus Holz. Bei sechs Häusern fehlte ein Stück Wand und man sah durch das Haus hindurch: am Bordweg, an der Mattastrasse, am Esplanade, an der alten Kinderklinik, am Haus Sunnesyn und am Viehstall an der Prättigauerstrasse. Diese Wände stehen jetzt.',
+          en: 'On a house in the Mattastrasse dark timber wedges ran through the white front; now only the gable is timber. On six houses a piece of wall was missing and one saw right through the house: in the Bordweg, in the Mattastrasse, on the Esplanade, on the old clinic for children, on the house Sunnesyn and on the cattle barn in the Prättigauerstrasse. These walls now stand.'
+        }
+      },
+      {
         id: 'kleider-wetter', shots: ['kleider-wetter-trottoir'],
         title: { de: 'Passanten passend zum Wetter angezogen, mit Regenschirm', en: 'Passers-by dressed for the weather, with umbrellas' },
         text: {

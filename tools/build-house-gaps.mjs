@@ -17,7 +17,25 @@ const pi = args.indexOf('--part'), part = pi < 0 ? null : +args.splice(pi, 2)[1]
 // (houses built on their own whose outlines in js/house-settle-data.js are close enough to say where a wall must stand; most are not)
 const OUTLINED = new Set(['casa-bellina', 'einzelbauten-6', 'gredighaus', 'promenade-mitte', 'talstrasse-4']);
 // (over the low wing's roof, which came down further than the block above it: too deep for the search)
-const BY_HAND = { 'promenade-mansard': [[504.5, -905.2, 500.4, -906.3, 11.25, 11.25, 8.1, 8.1, 'Promenade mansard house plaster'], [495.6, -907.7, 492.6, -908.5, 11.25, 11.25, 8.1, 8.1, 'Promenade mansard house plaster']] };
+const BY_HAND = {
+  // (a hole in the timber wall over the porch's roof)
+  'mattastrasse-2': [[22.19, 96.42, 19.03, 92.94, -10.6, -11.33, -13.09, -13.09, 'Mattastrasse 2 timber']],
+  // (the cattle barn: its lower roof came down under the foot of the gable wall behind it)
+  seeufer: [[1870.06, -3440.77, 1879.9, -3439.72, 16.8, 20.3, 15.6, 19], [1879.9, -3439.72, 1882.19, -3439.48, 20.3, 19.6, 19, 18.3]],
+  // (the Esplanade: 16 cm of wall missing in the corner behind its front)
+  edenstrasse: [[-847.45, -46.94, -847.72, -46.86, 57.7, 57.7, 44.2, 44.2]],
+  // (the old children's clinic: a hand's breadth between the wing and the tower)
+  rossweidstrasse: [[-16.8, -802.34, -17.35, -802.23, 41, 41, 19.5, 19.5]],
+  'promenade-mansard': [[504.5, -905.2, 500.4, -906.3, 11.25, 11.25, 8.1, 8.1, 'Promenade mansard house plaster'], [495.6, -907.7, 492.6, -908.5, 11.25, 11.25, 8.1, 8.1, 'Promenade mansard house plaster']] };
+// Where walls end in the air over a lower roof, seen on pictures: [x, z, how far round it] (feetOf; not everywhere, it also
+// finds recesses and open porches)
+const FEET = { seeufer: [[1680, -3512, 13]], bordweg: [[-2726, 3891, 11]] };
+// Walls the survey leaves out altogether, seen on pictures: [ax, az, bx, bz, the mesh whose skin it has], left to right from outside; from
+// the roof behind the line down to the lower one before it, wherever nothing stands yet (curtain)
+const LINES = {
+  bordweg: [[-2727.4, 3895.7, -2722.9, 3889.9]],
+  'mattastrasse-2': [[18.6, 95.2, 18.6, 101.9, 'Mattastrasse 2 timber'], [18.6, 101.9, 9.6, 101.9, 'Mattastrasse 2 timber']]
+};
 const r2 = (v) => Math.round(v * 100) / 100;
 
 if (part === null) {
@@ -130,6 +148,71 @@ export function gapsOf(tris, rings = []) {
   return out;
 }
 
+/** The walls that end in the air over a lower roof (it came down further than they did): a piece from their foot down into it */
+export function feetOf(tris) {
+  const ray = gridOf(tris), out = [];
+  for (const { p, mesh } of tris) {
+    if (SKIN.test(mesh) || /roof/i.test(mesh)) continue;
+    const ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2], bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
+    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = Math.hypot(nx, ny, nz), f = Math.hypot(nx, nz);
+    if (l < 0.02 || Math.abs(ny) / l > 0.1) continue;
+    const o = [nx / f, nz / f];
+    for (let i = 0; i < 3; i++) {
+      const A = p.slice(i * 3, i * 3 + 3), j = (i + 1) % 3, B = p.slice(j * 3, j * 3 + 3), c = p.slice(((i + 2) % 3) * 3, ((i + 2) % 3) * 3 + 3), L = Math.hypot(B[0] - A[0], B[2] - A[2]);
+      if (L < 0.3) continue;
+      const u = [(B[0] - A[0]) / L, (B[2] - A[2]) / L], sc = (c[0] - A[0]) * u[0] + (c[2] - A[2]) * u[1];
+      if (c[1] < A[1] + ((B[1] - A[1]) * sc) / L) continue; // (its upper edge)
+      const m = Math.max(1, Math.round(L / 0.4)), w = L / m;
+      let run = null;
+      const end = () => { if (run && run.k1 - run.k0 >= 0) { const T = (q) => A[1] + ((B[1] - A[1]) * q) / L + 0.04, at = (q) => [A[0] + u[0] * q + o[0] * 0.004, A[2] + u[1] * q + o[1] * 0.004], [q0, q1] = [run.k0 * w, (run.k1 + 1) * w], n = run.low.length, foot = (q) => { const k = Math.min(n - 1, Math.max(0, Math.round((q - q0) / w - 0.5))); return run.low[k] - 0.3; };
+        // (left to right, seen from outside)
+        const e = u[1] * o[0] - u[0] * o[1] > 0 ? [q1, q0] : [q0, q1];
+        out.push([...at(e[0]).map(r2), ...at(e[1]).map(r2), r2(T(e[0])), r2(T(e[1])), r2(foot(e[0])), r2(foot(e[1])), mesh]); } run = null; };
+      for (let k = 0; k < m; k++) {
+        const q = (k + 0.5) * w, x = A[0] + u[0] * q, z = A[2] + u[1] * q, y = A[1] + ((B[1] - A[1]) * q) / L, X = x + o[0] * 0.06, Z = z + o[1] * 0.06, under = below(ray, X, y - 0.03, Z), low = under && !under.back && /roof/i.test(under.tri.mesh) ? y - 0.03 - under.t : null;
+        let open = false;
+        if (low !== null && y - low > 0.2 && y - low < 5 && low > groundHeight(X, Z) + 1) {
+          const h = seen(ray, X, (y + low) / 2, Z, -o[0], 0, -o[1], 40), over = ray(x - o[0] * 0.5, (y + low) / 2, z - o[1] * 0.5, 0, 1, 0, 30);
+          open = (!h || h.back || h.t > 0.6) && !!over;
+        }
+        if (open) { run ??= { k0: k, low: [] }; run.k1 = k; run.low.push(low); } else end();
+      }
+      end();
+    }
+  }
+  return out;
+}
+
+/** The pieces of a wall missing along a line (LINES) */
+export function curtain(tris, [ax, az, bx, bz, mesh = null]) {
+  const ray = gridOf(tris), L = Math.hypot(bx - ax, bz - az), u = [(bx - ax) / L, (bz - az) / L], o = [-u[1], u[0]], m = Math.round(L / 0.25), w = L / m, out = [];
+  for (let k = 0; k < m; k++) {
+    const at = (q) => [ax + u[0] * q, az + u[1] * q];
+    const roof = (q, d) => { const [x, z] = at(q).map((v, i) => v + o[i] * d), g = groundHeight(x, z); for (let y = g + 60, i = 0; i < 20; i++) { const h = ray(x, y, z, 0, -1, 0, y - g); if (!h) break; y -= h.t + 0.01; if (/roof|slate|brown|tiles/i.test(h.tri.mesh) && !h.back) return y; } return undefined; };
+    // (the lower one beyond the upper one's eaves)
+    const roofs = (q) => { const t = roof(q, 0); let l; for (const d of [0.3, 0.5, 0.7, 0.9, 1.2]) { const y = roof(q, d); if (y !== undefined && y < t - 0.5) { l = y; break; } } return [t, l]; };
+    // (in a corner the upper roof lies before the line too: as deep as beside it)
+    const beside = (q) => { for (let d = w; d < 2.6; d += w) for (const e of [q - d, q + d]) if (e > 0 && e < L) { const l = roofs(e)[1]; if (l !== undefined) return l; } return undefined; };
+    const [x, z] = at((k + 0.5) * w), [top, under] = roofs((k + 0.5) * w), low = under ?? beside((k + 0.5) * w);
+    if (top === undefined || low === undefined) continue;
+    const shut = [0.25, 0.6, 0.85].map((f) => { const y = low + (top - low) * f, h = seen(ray, x + o[0] * 0.8, y, z + o[1] * 0.8, -o[0], 0, -o[1], 1.2); return !!h && !h.back && !SKIN.test(h.tri.mesh); });
+    if (shut.every(Boolean)) continue;
+    const e = [k * w, (k + 1) * w].map((q) => { const [t, l] = roofs(q); return l === undefined ? [top, low] : [t, l]; });
+    out.push([...at(k * w).map(r2), ...at((k + 1) * w).map(r2), r2(e[0][0] - 0.06), r2(e[1][0] - 0.06), r2(e[0][1] - 0.6), r2(e[1][1] - 0.6), mesh]);
+  }
+  // (what runs straight on in one piece)
+  const joined = [];
+  for (const p of out.filter((q) => q[4] - q[6] > 0.35 && q[5] - q[7] > 0.35)) {
+    const c = joined.at(-1), len = (q) => Math.hypot(q[2] - q[0], q[3] - q[1]);
+    if (c && c[2] === p[0] && c[3] === p[1]) {
+      const f = len(c) / (len(c) + len(p)), mid = (a, b) => a + (b - a) * f;
+      if (Math.abs(mid(c[4], p[5]) - c[5]) < 0.12 && Math.abs(mid(c[4], p[5]) - p[4]) < 0.12 && Math.abs(mid(c[6], p[7]) - c[7]) < 0.2 && Math.abs(mid(c[6], p[7]) - p[6]) < 0.2) { [c[2], c[3], c[5], c[7]] = [p[2], p[3], p[5], p[7]]; continue; }
+    }
+    joined.push([...p]);
+  }
+  return joined;
+}
+
 /** Whether a piece can be seen from the open, and shuts something: a way out from its front, and no wall just behind it */
 function matters(ray, [ax, az, bx, bz, ta, tb, ba, bb]) {
   const L = Math.hypot(bx - ax, bz - az), n = [(az - bz) / L, (bx - ax) / L], c = Math.SQRT1_2;
@@ -232,8 +315,15 @@ for (const [slug, fn] of mods.filter((_, i) => i % PARTS === part)) {
     for (const [i, ri, ...t] of patches) HOUSES[i].roofs[ri].tris.push(t);
     if (patches.length) { caps.push(...patches); tris = await build(); }
   }
-  const all = gridOf(tris), g = gapsOf(tris, rings).filter((p) => p[4] > p[6] && p[5] > p[7] && matters(all, p) && Math.hypot(p[2] - p[0], p[3] - p[1]) * ((p[4] + p[5] - p[6] - p[7]) / 2) > 0.5);
-  g.push(...(BY_HAND[slug] || []));
+  const wall = ([ax, az, bx, bz, ta, tb, ba, bb]) => [[ax, ba, az, bx, bb, bz, bx, tb, bz], [ax, ba, az, bx, tb, bz, ax, ta, az]].map((p) => ({ p, both: false, mesh: 'wall' }));
+  const hand = BY_HAND[slug] || [], stood = [...tris, ...hand.flatMap(wall)];
+  const all = gridOf(stood), g = gapsOf(stood, rings).filter((p) => p[4] > p[6] && p[5] > p[7] && matters(all, p) && Math.hypot(p[2] - p[0], p[3] - p[1]) * ((p[4] + p[5] - p[6] - p[7]) / 2) > 0.5);
+  g.push(...hand);
+  const shut = [...tris, ...g.flatMap(wall)], still = gridOf(shut);
+  const near = FEET[slug] || [], feet = !near.length ? [] : feetOf(shut).filter((p) => p[8] !== 'wall' && near.some(([x, z, d]) => Math.hypot(p[0] - x, p[1] - z) < d) && matters(still, p) && Math.hypot(p[2] - p[0], p[3] - p[1]) * ((p[4] + p[5] - p[6] - p[7]) / 2) > 0.25);
+  for (const l of LINES[slug] || []) feet.push(...curtain([...shut, ...feet.flatMap(wall)], l));
+  if (rings.length && !own) for (const p of feet) p.length = 8;
+  g.push(...feet);
   if (rings.length && !own) for (const p of g) p.length = 8; // (a quarter's walls take their skin from the house)
   if (g.length || caps.length) res[slug] = { g, caps };
 }

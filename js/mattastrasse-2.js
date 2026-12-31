@@ -202,7 +202,13 @@ function houseContext(h) {
   for (const r of h.rings) for (const [x, z] of r) gMax = Math.max(gMax, groundHeight(x, z));
   if (!Number.isFinite(gMax)) gMax = h.base;
   const L = h.look, g0 = gMax + 0.15;
-  return { h, L, g0, plaster: D.plaster[L.plaster ?? 0], wood: D.wood[L.wood ?? 0], timberY: L.kind === 'chalet' ? g0 + (L.floors ?? 1) * STOREY : Infinity };
+  // (the eaves under its gables: the lowest top of the walls that end within a gable's height of the house's highest)
+  let eavesY = Infinity;
+  if (L.gable === 'timber') {
+    const M = h.walls.map((w) => wallMeasures(w)), top = Math.max(...M.map((m) => m.maxTop)), high = top - STOREY * 0.9;
+    eavesY = Math.min(top - 1, ...M.filter((m) => m.minTop > high && m.maxTop - m.minTop > 0.5).map((m) => m.minTop));
+  }
+  return { h, L, g0, eavesY, plaster: D.plaster[L.plaster ?? 0], wood: D.wood[L.wood ?? 0], timberY: L.kind === 'chalet' ? g0 + (L.floors ?? 1) * STOREY : Infinity };
 }
 const vOf = (cx, y) => y - cx.g0 + UP;
 const insideHouse = (h, x, z) => h.rings.some((r) => pointInRing(r, x, z));
@@ -224,7 +230,9 @@ function wallOf(B, cx, w) {
   const openTop = m.minTop - gl >= WIN.hi + 0.3 ? m.minTop - 0.02 : gl;
   const hall = cx.L.kind === 'hall' && F.len < 8;
   const windows = F.len >= 2.2 && openTop > win0 + WIN.hi && !hall;
-  const timberY = cx.L.kind === 'chalet' ? cx.timberY : cx.L.gable === 'timber' && gable ? openTop : Infinity;
+  // (a wall whose top falls more steeply or deeper than a roof is only a piece of one, the survey's triangle: timber from the house's eaves up, as beside it)
+  const rise = m.maxTop - m.minTop, steep = rise > STOREY && rise > m.len * 0.45;
+  const timberY = cx.L.kind === 'chalet' ? cx.timberY : cx.L.gable === 'timber' && gable ? (steep ? cx.eavesY : openTop) : Infinity;
   const cuts = [...new Set([win0, openTop, timberY].filter((y) => y > m.foot && y < m.maxTop))].sort((a, b) => a - b);
   const ys = [-Infinity, ...cuts, Infinity];
   const mid = F.len / 2;
