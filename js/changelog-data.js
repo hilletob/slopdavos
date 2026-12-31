@@ -8,6 +8,46 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'seile-ueber-pisten',
+        title: { de: 'Seile, die über der Piste hängen', en: 'Ropes that hang over the piste' },
+        text: {
+          de: 'Wo ein Seil einer Bahn aus der Sicht der Kamera vor einer Piste oder einer Loipe hing, war es wie abgeschnitten und schien im Schnee zu verschwinden. Jetzt ist es durchgehend zu sehen, ebenso die Stromleitungen.',
+          en: 'Where the rope of a lift hung before a piste or a cross-country trail as the camera saw it, it was cut off and seemed to vanish into the snow. Now it can be seen all the way, and so can the power lines.'
+        }
+      },
+      {
+        id: 'rueckwaerts-fahren', fresh: 'text',
+        title: { de: 'Rückwärts mit der Schneefräse und allen anderen Fahrzeugen', en: 'Backwards with the snow blower and every other vehicle' },
+        text: {
+          de: 'Auf dem Handy hielt die Bremse das Fahrzeug nur an, zurück ging es erst nach einem zweiten Druck. Wer sie gedrückt hält, fährt jetzt nach einem kurzen Halt rückwärts, wie mit S auf der Tastatur. Beim Schneeverlad kommt die Fräse ausserdem wieder vom Lastwagen weg, wenn sie ihn berührt hat.',
+          en: 'On the phone the brake only stopped the vehicle, it backed up after a second press. Keep it pressed and it now backs up after a short halt, as with S on the keyboard. When loading snow, the blower also gets away from the truck again once it has touched it.'
+        }
+      },
+      {
+        id: 'kirche-st-johann', shots: ['kirche-st-johann-turm'],
+        title: { de: 'Die Kirche St. Johann, ganz nach Fotos', en: 'The church of St. Johann, all of it after photographs' },
+        text: {
+          de: 'Bisher stimmte nur der Turm. Jetzt stehen auch das Schiff mit dem grünen Blechdach und den Rundbogenfenstern, der Chor mit den Spitzbogenfenstern, das alte Türmchen aus Bruchstein mit seinem Kranz aus dunklen Brettern, die Anbauten und das Giebelhaus zum Rathaus hin. Der Friedhof liegt eben hinter seiner Bruchsteinmauer. Der grosse Turm ist nach dem Laserscan von swisstopo 8 Meter tiefer. Die Nordseite war auf den Fotos nur zum Teil zu sehen.',
+          en: 'So far only the tower was right. Now there is the nave with its green metal roof and round-arched windows, the choir with its pointed ones, the small old tower of rubble stone with its crown of dark boards, the low parts and the gabled house towards the town hall. The churchyard lies level behind its rubble wall. The large tower is 8 metres lower, after the laser scan of swisstopo. The north side was only partly to be seen in the photographs.'
+        }
+      },
+      {
+        id: 'bahnhofsuhren',
+        title: { de: 'Bahnhofsuhren, die laufen', en: 'Station clocks that run' },
+        text: {
+          de: 'Auf den Perrons von Davos Platz und Davos Dorf hängen jetzt zehn richtige Bahnhofsuhren statt drei flacher Bilder, die immer zehn nach zehn zeigten. Stunden- und Minutenzeiger zeigen die Zeit im Spiel, der rote Sekundenzeiger wartet oben auf die volle Minute. Nachts leuchten die Zifferblätter.',
+          en: 'On the platforms of Davos Platz and Davos Dorf there now hang ten real station clocks in place of three flat pictures that always showed ten past ten. The hour and minute hands show the time in the game, the red second hand waits at the top for the full minute. At night the dials are lit.'
+        }
+      },
+      {
+        id: 'haus-skistrasse',
+        title: { de: 'Das Haus mit dem Sportgeschäft an der Talstrasse', en: 'The house with the sports shop on the Talstrasse' },
+        text: {
+          de: 'Nach Fotos von 2021 und 2026: keine Fensterläden, dafür vier durchgehende Balkone aus verwitterten Brettern, ein dunkles, weit vorstehendes Dach, das Schaufenster um die Ecke und der Eingang zu den Wohnungen. Dort ist jetzt auch die Tür zum Studio.',
+          en: 'After photographs of 2021 and 2026: no shutters but four balconies of weathered boards right across the front, a dark roof that stands well out, the shop window round the corner and the way in to the flats. The door to the studio is there now too.'
+        }
+      },
+      {
         id: 'unterfuehrungen', shots: ['unterfuehrungen-paluedastrasse', 'unterfuehrungen-clavadel'],
         title: { de: 'Unterführungen zum Durchgehen', en: 'Underpasses to walk through' },
         text: {

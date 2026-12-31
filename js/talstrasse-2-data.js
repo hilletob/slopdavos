@@ -313,25 +313,33 @@ export const HOUSES = [
     ]
   },
   {
-    // The white block with the ibex at the Skistrasse (batch 4 of 11/1745/1007): seven storeys to −1.7, the low shops
-    // along its north side and by its west corner (−12.0) and east of it (−15.18, in w1530254981, built and walled here). 2013 from
-    // the north (209610027321773): white render, the low white shops with blue signs; 2026 from the south-west
-    // (1360125209534863) balconies with flowers; 2019 (224524136141402, 920214645421258). The painted ibex on its
-    // north wall is left out.
+    // The white block with the ibex at the Skistrasse (batch 4 of 11/1745/1007), at the heights of swissSURFACE3D: a shop
+    // floor and four storeys under a dark flat roof at −5.6, the low shops along its north side and by its west corner
+    // and east of it (in w1530254981, built and walled here). From the south-west 2021 (1079391932464866) and September
+    // 2026 (2503872363466247, 1360125209534863): white render, no shutters, a balcony of weathered upright boards right
+    // across each storey, a roof that stands well out, below them the sports shop's glass between brown posts round the
+    // west corner, a white wall and the dark way in to the flats under the shop's roof. 2013 from the north
+    // (209610027321773): the low white shops with blue signs. The painted ibex on its north wall is left out.
     id: 'w116881286', name: 'the white block at the Skistrasse',
     exclude: [{ x: -458.7, z: 279.5, r: 3 }],
-    floor: -20.6, base: -23.6, colour: C.white, shutters: SHUTTERS.grey, bay: 1.0, plinth: 0.4,
+    floor: -21.3, storey: 2.6, base: -23.6, colour: C.white, shutters: SHUTTERS.none, bay: 1.0, plinth: 0.4,
     parts: [
-      { ring: [[-469.5, 271.6], [-475.7, 284.1], [-459.3, 292.3], [-453.1, 279.8]], top: -1.7 },
-      { ring: [[-451.7, 274.8], [-467.3, 267.1], [-469.5, 271.6], [-454, 279.4]], top: -12.02 },
-      { ring: [[-477.3, 287.2], [-468.4, 291.6], [-466.9, 288.5], [-475.7, 284.1]], top: -12.02 },
-      { ring: [[-446.7, 286.3], [-454.4, 282.4], [-453.1, 279.8], [-454, 279.4], [-451.7, 274.8], [-439.9, 280.7]], top: -15.18 }
+      { ring: [[-469.5, 271.6], [-475.7, 284.1], [-459.3, 292.3], [-453.1, 279.8]], top: -5.6 },
+      { ring: [[-451.7, 274.8], [-467.3, 267.1], [-469.5, 271.6], [-454, 279.4]], top: -15.92 },
+      { ring: [[-477.3, 287.2], [-468.4, 291.6], [-466.9, 288.5], [-475.7, 284.1]], top: -16.2, closed: true },
+      { ring: [[-446.7, 286.3], [-454.4, 282.4], [-453.1, 279.8], [-454, 279.4], [-451.7, 274.8], [-439.9, 280.7]], top: -18.38 }
     ],
-    cornice: { out: 0.4, thick: 0.3, colour: [0.55, 0.55, 0.53] },
+    cornice: { out: 0.9, thick: 0.28, colour: [0.075, 0.06, 0.05] },
     shops: [
-      { on: [[-451.7, 274.8], [-467.3, 267.1]], s0: 0.6, s1: 16.8, top: -15.6, piers: C.white, fascia: [0.06, 0.16, 0.42] }
+      { on: [[-451.7, 274.8], [-467.3, 267.1]], s0: 0.6, s1: 16.8, top: -16.05, piers: C.white, fascia: [0.06, 0.16, 0.42] },
+      { on: [[-469.5, 271.6], [-475.7, 284.1]], s0: 0.3, s1: 13.7, top: -16.4, piers: [0.12, 0.07, 0.045] },
+      { on: [[-475.7, 284.1], [-477.3, 287.2]], s0: 0.2, s1: 3.3, top: -16.45, piers: [0.12, 0.07, 0.045] },
+      { on: [[-477.3, 287.2], [-468.4, 291.6]], s0: 0.2, s1: 5.6, top: -16.45, piers: [0.12, 0.07, 0.045] }
     ],
-    balconies: [{ on: [[-475.7, 284.1], [-459.3, 292.3]], s0: 1.0, s1: 17.3, floors: [-11.9, -9.0, -6.1], depth: 1.3, rail: 'glass' }]
+    canopies: [{ on: [[-475.7, 284.1], [-459.3, 292.3]], s0: 9.9, s1: 13.4, y: -16.75, depth: 3.4, colour: [0.55, 0.55, 0.53] }],
+    claddings: [{ on: [[-475.7, 284.1], [-459.3, 292.3]], s0: 10.2, s1: 13.1, y0: -19.9, y1: -16.8, colour: [0.06, 0.045, 0.038] }],
+    doors: [{ on: [[-475.7, 284.1], [-459.3, 292.3]], s: 12.1, w: 1.1, colour: [0.2, 0.22, 0.23] }],
+    balconies: [{ on: [[-475.7, 284.1], [-459.3, 292.3]], s0: 0.1, s1: 18.2, floors: [-16.1, -13.5, -10.9, -8.3], depth: 1.5, rail: 'weathered' }]
   },
   {
     // The chalet north-west of the Ochsen (batch 2 of 11/1745/1008): a saddle roof (ridge −0.7, eaves −7) running

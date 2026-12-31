@@ -66,9 +66,9 @@ test('the outlines: of some size, simple, the walls facing out', () => {
   // the features' walls face out of their house, their stretches on their walls
   for (const h of HOUSES) for (const f of [...(h.balconies || []), ...(h.shops || []), ...(h.canopies || []), ...(h.claddings || []), ...(h.doors || [])]) {
     const F = wallOut(h, f.on[0], f.on[1]);
-    // (a balcony may stand over a lower part before its wall)
+    // (a balcony may stand over a lower part before its wall; half the front at the Skistrasse has the shop before it)
     const lowest = f.floors ? Math.min(...f.floors) : -Infinity;
-    assert.ok(!h.parts.some((p) => (p.top ?? Infinity) > lowest && pointInRing(p.ring, ...onWall(F, F.len / 2, 0.5))), `${h.id}: a feature facing in`);
+    assert.ok(!h.parts.some((p) => (p.top ?? Infinity) > lowest && pointInRing(p.ring, ...onWall(F, h.id === 'w116881286' ? f.s ?? (f.s0 + Math.min(f.s1, F.len)) / 2 : F.len / 2, 0.5))), `${h.id}: a feature facing in`);
     assert.ok(h.parts.some((p) => p.ring.some((q) => Math.hypot(q[0] - f.on[0][0], q[1] - f.on[0][1]) < 0.01)), `${h.id}: a feature off its outline`);
     if (f.s0 !== undefined) assert.ok(f.s0 >= 0 && f.s1 <= F.len + 0.01 && f.s1 - f.s0 > 1, `${h.id}: a feature's stretch ${f.s0}–${f.s1} on a wall of ${F.len.toFixed(1)}`);
   }
@@ -116,7 +116,7 @@ test('the floors add up: the balconies on storeys\' feet, the shops under their 
       assert.ok(y < Math.max(...h.parts.map((p) => p.top ?? h.roofs[0].eaves)) - 1, `${h.id}: a balcony over the roof`);
     }
     for (const s of h.shops || []) assert.ok(s.top > h.floor + 2 && s.top < Math.max(...h.parts.map((p) => p.top ?? -Infinity), h.floor + 10), `${h.id}: a shop's top at ${s.top}`);
-    for (const c of h.canopies || []) assert.ok((h.shops || []).some((s) => Math.abs(s.top - c.y) < 0.01), `${h.id}: a canopy over no shop`);
+    for (const c of h.canopies || []) assert.ok((h.shops || []).some((s) => Math.abs(s.top - c.y) < 0.01) || (h.doors || []).some((d) => String(d.on) === String(c.on) && d.s > c.s0 && d.s < c.s1), `${h.id}: a canopy over no shop and no door`);
   }
 });
 

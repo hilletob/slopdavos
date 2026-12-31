@@ -328,11 +328,12 @@ function balcony(B, house, Bl) {
     timber: { slab: TRIM.timber, panel: TRIM.timber },
     orange: { slab: TRIM.concrete, panel: TRIM.orange },
     glass: { slab: TRIM.concrete, panel: TRIM.glassRail },
-    metal: { slab: TRIM.concrete, panel: TRIM.metal }
+    metal: { slab: TRIM.concrete, panel: TRIM.metal },
+    weathered: { slab: TRIM.concrete, panel: [0.21, 0.145, 0.1] }
   };
   const K = kinds[Bl.rail] || kinds.timber;
   for (const y of Bl.floors) {
-    B.box('trim', F, s0, s1, 0, d, y - 0.2, y, K.slab);
+    B.box('trim', F, s0, s1, 0, d, y - 0.2, y, K.slab, { back: false });
     const sides = [
       { G: F, a: s0, b: s1, o: d },
       { G: wallFrame(onWall(F, s0, 0), onWall(F, s0, d)), a: 0, b: d, o: 0 },
@@ -355,14 +356,14 @@ function shopFront(B, house, Sp) {
   const P = (s, y, o) => { const [x, z] = onWall(F, s, o); return [x, y, z]; };
   const y0 = g + 0.3;
   if (fa - y0 < 1.2) return;
-  B.box('trim', F, s0 - 0.1, s1 + 0.1, 0, 0.12, house.base, y0, TRIM.sill);
+  B.box('trim', F, s0 - 0.1, s1 + 0.1, 0, 0.12, house.base, y0, TRIM.sill, { back: false });
   B.quad('glass', P(s0, y0, 0.04), P(s1, y0, 0.04), P(s1, fa, 0.04), P(s0, fa, 0.04));
   const n = Math.max(1, Math.round((s1 - s0) / 3.2));
   for (let k = 0; k <= n; k++) {
     const s = s0 + ((s1 - s0) * k) / n;
-    B.box('trim', F, s - 0.16, s + 0.16, 0, 0.15, y0, fa, Sp.piers);
+    B.box('trim', F, s - 0.16, s + 0.16, 0, 0.15, y0, fa, Sp.piers, { back: false });
   }
-  B.box('trim', F, s0 - 0.2, s1 + 0.2, 0, 0.18, fa, top, Sp.fascia || Sp.piers);
+  B.box('trim', F, s0 - 0.2, s1 + 0.2, 0, 0.18, fa, top, Sp.fascia || Sp.piers, { back: false });
 }
 
 // A flat canopy along a wall (the timber blocks' over their shops, the Spar's): a slab with a grey edge, its underside

@@ -168,13 +168,13 @@ export class Builder {
     });
   }
   /** A box in a wall's frame: s along it, o out of it, y up; `colour` (the trim) or uv in metres (s or o, y) */
-  box(name, F, s0, s1, o0, o1, y0, y1, colour = null, { top = name } = {}) {
+  box(name, F, s0, s1, o0, o1, y0, y1, colour = null, { top = name, back = true } = {}) {
     const P = (s, o, y) => { const [x, z] = onWall(F, s, o); return [x, y, z]; };
     const opt = { colour };
     const face = (a, b, c, d, w, h, bucket = name) => this.quad(bucket, a, b, c, d, [[0, 0], [w, 0], [w, h], [0, h]], bucket === name ? opt : {});
     const L = s1 - s0, D = o1 - o0, H = y1 - y0;
     face(P(s0, o1, y0), P(s1, o1, y0), P(s1, o1, y1), P(s0, o1, y1), L, H); // the front (out of the wall)
-    face(P(s1, o0, y0), P(s0, o0, y0), P(s0, o0, y1), P(s1, o0, y1), L, H); // the back
+    if (back) face(P(s1, o0, y0), P(s0, o0, y0), P(s0, o0, y1), P(s1, o0, y1), L, H); // the back (`back: false`: it lies against a wall, nobody sees it)
     face(P(s0, o0, y0), P(s0, o1, y0), P(s0, o1, y1), P(s0, o0, y1), D, H); // the ends
     face(P(s1, o1, y0), P(s1, o0, y0), P(s1, o0, y1), P(s1, o1, y1), D, H);
     face(P(s0, o1, y1), P(s1, o1, y1), P(s1, o0, y1), P(s0, o0, y1), L, D, top); // the top

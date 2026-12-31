@@ -6,6 +6,7 @@ import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, worldNoise } from './building-kit.js';
 import { onWall } from './spital-data.js';
 import { ST_JOHANN, spireRing, towerSides } from './st-johann-data.js';
+import { buildChurch } from './st-johann-church.js';
 
 export { ST_JOHANN };
 
@@ -15,7 +16,7 @@ export { ST_JOHANN };
 // eighth of a turn up to its tip, the gilt ball; a dial on each side, two pointed sound openings in each gable and a
 // slit under the dial from one small canvas atlas. The dials' hands show the game's time: the eight of them are one
 // mesh, turned about their axes in the vertex shader by two uniforms (setTime). The masonry and the ball are one
-// vertex-coloured material, the shingles another, the decals a third. (The nave keeps its streamed volume.)
+// vertex-coloured material, the shingles another, the decals a third. (The nave, the choir and the churchyard: js/st-johann-church.js.)
 
 excludeBuildings([ST_JOHANN.exclude]);
 
@@ -24,10 +25,10 @@ function materials() {
   const M = {};
   M.trim = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
   if (QUALITY.simpleMaterials) {
-    M.shingles = SIMPLE_SKINS.plain([0.2, 0.1, 0.055], 0.8);
+    M.shingles = SIMPLE_SKINS.plain([0.125, 0.092, 0.07], 0.85);
     return M;
   }
-  // Larch shingles gone red-brown: rows of 22 cm, every shingle a shade of its own, the rows' shadow lines
+  // Larch shingles gone grey-brown: rows of 22 cm, every shingle a shade of its own, the rows' shadow lines
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0 });
   const U = uv().x, V = uv().y;
   const fine = fade(30, 110);
@@ -35,7 +36,7 @@ function materials() {
   const shade = hash(row.mul(57.3).add(col.mul(131.7))).sub(0.5).mul(0.35).mul(fine);
   const edge = smoothstep(0.12, 0.0, fract(V.div(0.22))).mul(fine);
   const weather = worldNoise(0.5);
-  m.colorNode = mix(vec3(0.17, 0.08, 0.045), vec3(0.27, 0.135, 0.07), weather.add(shade)).mul(float(1).sub(edge.mul(0.4)));
+  m.colorNode = mix(vec3(0.1, 0.075, 0.058), vec3(0.19, 0.138, 0.102), weather.add(shade)).mul(float(1).sub(edge.mul(0.4)));
   M.shingles = m;
   return M;
 }
@@ -118,11 +119,11 @@ function handsMesh(sides) {
 }
 
 // --- Geometry ------------------------------------------------------------------------------------------------------------
-const C = { plaster: [0.34, 0.315, 0.265], course: [0.27, 0.25, 0.21], gilt: [0.75, 0.52, 0.12], rod: [0.12, 0.12, 0.13] };
+const C = { plaster: [0.41, 0.345, 0.245], course: [0.33, 0.275, 0.19], gilt: [0.75, 0.52, 0.12], rod: [0.12, 0.12, 0.13] };
 
 /**
- * Builds the tower into `scene`. Returns { group, colliders, setTime } (no colliders: the walls are OpenStreetMap's
- * footprint's, js/buildings.js); setTime(minute of the day) turns the dials' hands.
+ * Builds the church into `scene`. Returns { group, colliders, setTime } (the colliders: the churchyard's wall; the
+ * church's own stand on its surveyed outlines, js/landmarks.js); setTime(minute of the day) turns the dials' hands.
  */
 export function buildStJohann(scene) {
   const T = ST_JOHANN;
@@ -189,5 +190,5 @@ export function buildStJohann(scene) {
   scene.add(root);
   const setTime = (minute) => { [hourAngle.value, minuteAngle.value] = handAngles(minute); };
   setTime(10 * 60 + 10);
-  return { group: root, colliders: [], setTime };
+  return { group: root, colliders: buildChurch(root, M.shingles), setTime };
 }

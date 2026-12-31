@@ -105,7 +105,7 @@ export const BASES = [
   },
   {
     id: 'talstrasse', name: 'Studio on the Talstrasse', de: 'Studio an der Talstrasse', place: 'Talstrasse · Davos Platz',
-    price: 45000, perHour: 110, door: { x: -474.9, z: 290.3, yaw: 2.618 },
+    price: 45000, perHour: 110, door: { x: -465.7, z: 291.3, yaw: 2.678 },
     cars: [car('estate', [0.5, 0.52, 0.55], -480.98, 301.31, 0.987)]
   },
   {

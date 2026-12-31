@@ -7,12 +7,13 @@ import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, nightGlow } from './building-kit.js';
 import { PLATFORM_RISE } from './landmark-buildings-data.js';
+import { buildStationClocks } from './station-clocks.js';
 import { CANOPIES, TUBES, at, innerAt, posts, topAt } from './station-canopies-data.js';
 
 // js/station-canopies.js — the platform roofs of Davos Dorf and Davos Platz, the house platforms' and the island's
 // (sources and shapes: js/station-canopies-data.js). A roof is its sheet, snowy in winter, a copper edge over a white
 // board, white boards beneath on rafters, and the frames that carry it: steel with purlins and ties in Davos Dorf,
-// concrete curving from the post into the beam in Davos Platz; under it the lights, the blue name boards and a clock.
+// concrete curving from the post into the beam in Davos Platz; under it the lights, the blue name boards and the clocks (js/station-clocks.js).
 
 for (const R of CANOPIES) if (R.exclude) excludeBuildings(R.exclude);
 // (OSM's hut on the island platform: nothing was ever drawn there, only its walls stood in the way, 9 m high)
@@ -24,7 +25,7 @@ const COLOURS = {
 };
 const EDGE = 0.1, BOARD = 0.24; // (m down from the surface: the copper, the white board under it)
 const SOFFIT = 0.16, RAFTER = 0.12;
-const ATLAS = { dorf: [0, 0, 384, 64], platz: [0, 64, 384, 64], clock: [384, 0, 128, 128] }, ATLAS_SIZE = [512, 128];
+const ATLAS = { dorf: [0, 0, 384, 64], platz: [0, 64, 384, 64] }, ATLAS_SIZE = [384, 128];
 
 function atlasTexture() {
   const { canvas, g, cell } = atlasCanvas(ATLAS_SIZE, ATLAS);
@@ -32,17 +33,6 @@ function atlasTexture() {
   for (const [key, text] of [['dorf', 'Davos Dorf'], ['platz', 'Davos Platz']]) cell(key, (w, h) => {
     g.fillStyle = '#1b3486'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffffff'; g.font = 'bold 42px Helvetica, Arial, sans-serif'; g.fillText(text, w / 2, h / 2 + 2, w - 24);
-  });
-  cell('clock', (w, h) => {
-    const r = w / 2 - 2, hand = (a, l, width, colour) => { g.strokeStyle = colour; g.lineWidth = width; g.beginPath(); g.moveTo(w / 2, h / 2); g.lineTo(w / 2 + Math.sin(a) * r * l, h / 2 - Math.cos(a) * r * l); g.stroke(); };
-    g.fillStyle = '#22262c'; g.beginPath(); g.arc(w / 2, h / 2, r, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#f6f6f2'; g.beginPath(); g.arc(w / 2, h / 2, r - 5, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#111';
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2, l = i % 3 ? 0.7 : 0.62;
-      g.lineWidth = i % 3 ? 4 : 7; g.beginPath(); g.moveTo(w / 2 + Math.sin(a) * r * l, h / 2 - Math.cos(a) * r * l); g.lineTo(w / 2 + Math.sin(a) * r * 0.86, h / 2 - Math.cos(a) * r * 0.86); g.stroke();
-    }
-    hand((10 + 10 / 60) / 12 * Math.PI * 2, 0.5, 9, '#111'); hand((10 / 60) * Math.PI * 2, 0.76, 7, '#111'); hand((40 / 60) * Math.PI * 2, 0.66, 3, '#c8141c');
   });
   return canvasTexture(canvas);
 }
@@ -249,45 +239,52 @@ function buildWallPlates(R, K) {
   }
 }
 
-/** The blue name boards and the clocks hanging under a roof, read from both ways along the platform */
-function buildSigns(B, R, K) {
+/** The blue name boards hanging under a roof, read from both ways along the platform; the clocks' places into `clocks` */
+function buildSigns(B, R, K, clocks) {
   const s = Math.sign(R.parts[0][2] - R.outer), [W, H] = ATLAS_SIZE;
   const hang = (key, u, w, half, y0, y1) => {
     const [x, y, a, b] = ATLAS[key], v = [1 - (y + b) / H, 1 - y / H], top = topAt(R, w) - SOFFIT - RAFTER;
-    if (key !== 'clock') K.bar([u, w - half - 0.02, (y0 + y1) / 2], [u, w + half + 0.02, (y0 + y1) / 2], 0.1, y1 - y0 + 0.04, COLOURS.blue);
-    for (const o of key === 'clock' ? [0] : [-half * 0.7, half * 0.7]) K.bar([u - 0.02, w + o, (top + y1) / 2], [u + 0.02, w + o, (top + y1) / 2], 0.04, top - y1, COLOURS.hanger);
+    K.bar([u, w - half - 0.02, (y0 + y1) / 2], [u, w + half + 0.02, (y0 + y1) / 2], 0.1, y1 - y0 + 0.04, COLOURS.blue);
+    for (const o of [-half * 0.7, half * 0.7]) K.bar([u - 0.02, w + o, (top + y1) / 2], [u + 0.02, w + o, (top + y1) / 2], 0.04, top - y1, COLOURS.hanger);
     for (const d of [1, -1]) {
       // (left to right for whoever stands before it)
       const n = [K.P([u + d, w, 0]), K.P([u, w, 0])], dx = n[0][0] - n[1][0], dz = n[0][2] - n[1][2], e = K.P([u, w + 1, 0]), right = Math.sign((e[0] - n[1][0]) * dz - (e[2] - n[1][2]) * dx);
-      const at4 = [[-1, y0], [1, y0], [1, y1], [-1, y1]].map(([k, h]) => K.P([u + d * (key === 'clock' ? 0.05 : 0.06), w + k * right * half, h]));
+      const at4 = [[-1, y0], [1, y0], [1, y1], [-1, y1]].map(([k, h]) => K.P([u + d * 0.06, w + k * right * half, h]));
       B.quad('decal', ...at4, [[x / W, v[0]], [(x + a) / W, v[0]], [(x + a) / W, v[1]], [x / W, v[1]]]);
     }
   };
   const w = R.outer + s * 2.6, y = topAt(R, w) - 1.15;
   for (const u of R.signs) hang(R.name, u, w, 1.2, y - 0.2, y + 0.2);
-  for (const u of R.clocks) hang('clock', u, R.outer + s * 1.7, 0.36, y - 0.36, y + 0.36);
+  for (const u of R.clocks) {
+    const v = R.outer + s * 1.9, top = topAt(R, v) - SOFFIT - RAFTER, p = K.P([u, v, top - 0.75]), q = K.P([u + 1, v, 0]);
+    clocks.push({ at: p, along: [q[0] - p[0], q[2] - p[2]], top });
+  }
 }
 
-/** Builds the roofs into `scene`: { group, colliders } (the posts') */
+/** Builds the roofs into `scene`: { group, colliders (the posts'), setTime(minute of the day, seconds): the clocks' hands } */
 export function buildStationCanopies(scene) {
   const root = new THREE.Group(), colliders = [], near = !QUALITY.simpleMaterials;
   root.name = 'Station canopies';
   root.userData.terrain = 'absolute';
   const M = materials();
+  let setTime = null;
   // (a set of meshes per station: each is left out of the picture by itself)
   for (const [name, roofs] of [['Davos Dorf', CANOPIES.filter((R) => R.id === 'dorf')], ['Davos Platz', CANOPIES.filter((R) => R.id !== 'dorf')]]) {
-    const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, name: `${name} canopy` });
+    const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, name: `${name} canopy` }), clocks = [], own = new THREE.Group();
     for (const R of roofs) {
       const K = frameOf(B, R);
       buildSheet(R, K); buildRafters(R, K, near);
       (R.kind === 'steel' ? buildSteel : buildConcrete)(R, K, colliders, near);
       buildWallPlates(R, K);
       if (near) buildPools(R, K);
-      buildSigns(B, R, K);
+      buildSigns(B, R, K, clocks);
     }
     root.add(...B.meshes(M));
+    own.name = `${name} clocks`;
+    ({ setTime } = buildStationClocks(own, clocks)); // (both stations' hands turn by the same angles)
+    root.add(own);
     for (const m of root.children) if (m.material === M.pool) { m.castShadow = m.receiveShadow = false; m.renderOrder = 2; }
   }
   scene.add(root);
-  return { group: root, colliders };
+  return { group: root, colliders, setTime };
 }

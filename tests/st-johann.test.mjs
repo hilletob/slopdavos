@@ -40,7 +40,7 @@ test('the spire turns an eighth of a turn and narrows to its tip', () => {
 
 test('every vertex of the tower is finite; the shingles face out and up', async () => {
   const doc = globalThis.document;
-  const ctx = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? (t[k] ??= () => {}) : undefined), set: () => true });
+  const ctx = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? (t[k] ??= () => ({ addColorStop() {} })) : undefined), set: () => true });
   globalThis.document = { createElement: () => ({ getContext: () => ctx, width: 0, height: 0 }) };
   try {
     const { buildStJohann } = await import('../js/st-johann.js');
@@ -52,14 +52,14 @@ test('every vertex of the tower is finite; the shingles face out and up', async 
     assert.ok(close(handAngles(15 * 60 + 30)[0], (3.5 / 12) * Math.PI * 2) && close(handAngles(15 * 60 + 30)[1], Math.PI), 'half past three in the afternoon');
     assert.ok(close(handAngles(0)[0], 0) && close(handAngles(720)[0], 0), 'midnight and noon at twelve');
     assert.doesNotThrow(() => setTime(555));
-    assert.deepEqual(colliders, []);
+    assert.ok(colliders.length > 8 && colliders.every((c) => c.maxY > c.minY + 1 && Number.isFinite(c.baseY)), 'the churchyard\'s wall is solid');
     let meshes = 0;
     group.traverse((o) => {
       if (!o.geometry) return;
-      meshes++;
+      if (!o.name.startsWith('St. Johann church')) meshes++;
       const p = o.geometry.attributes.position.array, n = o.geometry.attributes.normal.array;
       for (let i = 0; i < p.length; i++) assert.ok(Number.isFinite(p[i]), `${o.name}: vertex ${Math.floor(i / 3)} is not finite`);
-      if (!o.name.endsWith('shingles')) return;
+      if (o.name !== 'St. Johann shingles') return;
       for (let i = 0; i < p.length; i += 3) {
         const out = (p[i] - T.centre[0]) * n[i] + (p[i + 2] - T.centre[1]) * n[i + 2];
         // (the verges' faces lean along their side, not out of the tower: a metre's worth of slack)
@@ -72,4 +72,24 @@ test('every vertex of the tower is finite; the shingles face out and up', async 
   } finally {
     globalThis.document = doc;
   }
+});
+
+test('the church beside the tower: every part under its roof, the windows in their walls, the yard level on its wall', async () => {
+  const { CHURCH: D, WALLS, at, groundOutlines, inYard, naveRoof, outline, wallOf, yardHeight, yardLevel } = await import('../js/st-johann-church-data.js');
+  // the windows inside their walls and under the roof
+  for (const key of ['south', 'north', 'link', 'corner']) {
+    const F = wallOf(...WALLS[key].on), eaves = key === 'south' || key === 'north' ? naveRoof(WALLS[key].on[0][1]) - 0.12 : key === 'link' ? D.link.ridge[1] : D.corner.eaves + 0.25;
+    for (const h of WALLS[key].holes) for (const [s, y] of outline(h, 0.17)) assert.ok(s > 0 && s < F.len && y < eaves && y > D.base, `${key}: ${h}`);
+  }
+  for (const h of WALLS.choir) for (const [, y] of outline(h)) assert.ok(y < D.choir.top);
+  // every outline's walls face out
+  for (const R of groundOutlines()) assert.ok(R.length > 3 && R.every((p) => p.every(Number.isFinite)));
+  const S = wallOf(...WALLS.south.on);
+  assert.ok(!groundOutlines().some((R) => pointInRing(R, ...onWall(S, 15, 0.3))) && pointInRing(groundOutlines()[0], ...onWall(S, 15, -0.3)));
+  // the ridge over the eaves, the tower through the roof, the old tower over the ridge
+  assert.ok(D.nave.ridge[1] > naveRoof(10.5) + 8 && T.eaves > D.nave.ridge[1] + 8 && D.turret.spire.at(-1)[0] > D.nave.ridge[1] + 10);
+  // the yard: level behind its wall, on the ground at its way in
+  assert.ok(inYard(...at(10, 13)) && inYard(...at(29.5, 0)) && !inYard(...at(10, 22)));
+  assert.equal(yardHeight(-540, 294, -12), yardLevel(-540));
+  assert.ok(Math.abs(yardHeight(-578, 284, -6.4) - -6.37) < 1e-9);
 });
