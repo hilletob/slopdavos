@@ -10,6 +10,7 @@ import { bakeFigure } from './mission-people.js';
 import { refilled } from './character/baked.js';
 import { SETTER, createSetter } from './track-setter.js';
 import { QUALITY } from './quality.js';
+import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 
 // js/snowcat.js
 // The player's Pistenfahrzeug, a Loipe and piste groomer after photographs of the PistenBully 100 and 400 (built in code,
@@ -297,7 +298,7 @@ function movePart(parts) {
 // The body's material: everything comes from the vertex attributes; the lamp channels glow with lampGlow (0 by day,
 // 1 at night while driven), the beacons' domes with a bright lobe that turns with beamDir (their reflectors)
 function createBodyMaterial({ lampGlow, beaconOn, beamDir }, parts = null) {
-  const m = new THREE.MeshStandardNodeMaterial();
+  const m = vehicleMaterial();
   if (parts) m.positionNode = movePart(parts);
   const surf = attribute('surf', 'vec4'), ch = surf.z;
   const channel = (k) => float(1).sub(ch.sub(k).abs().min(1));
@@ -309,6 +310,7 @@ function createBodyMaterial({ lampGlow, beaconOn, beamDir }, parts = null) {
   m.colorNode = attribute('tint', 'vec3');
   m.roughnessNode = surf.x;
   m.metalnessNode = surf.y;
+  mirrorsSurround(m);
   m.emissiveNode = vec3(0.93, 0.96, 1).mul(channel(1)).mul(lampGlow.mul(6).add(0.05))
     .add(vec3(1, 0.04, 0.03).mul(channel(2)).mul(lampGlow.min(1).mul(2.2).add(0.03)))
     .add(vec3(1, 0.42, 0).mul(channel(3)).mul(beaconOn.mul(lobe.mul(16).add(0.9)).add(0.05)))

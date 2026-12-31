@@ -10,6 +10,7 @@ import { cov, line, rect, path } from './vehicle-kit.js';
 import { T3, T3_LOOKS, PART, GROOVE, t3Body, t3Far, t3Wheel, t3Panes } from './vw-t3-body.js';
 import { T3_COCKPIT } from './cockpit-specs.js';
 import { behindGlass, byPaint, driverSeen } from './driver-glass.js';
+import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 
 // js/vw-t3.js
 // The VW T3 (Transporter / Caravelle bus, 1979-92), the shape of js/vw-t3-body.js: a few of them drive in the street
@@ -303,13 +304,14 @@ function createVwT3Material() {
   const amber = color(0xff9014).mul(max(turnLamp, amberTail).mul(blink).mul(2.4)), back = color(0xf0f6ff).mul(whiteTail.mul(reversing).mul(1.9));
   const plateLight = plateColour.mul(is.PLATE_R.mul(night).mul(lampsOn).mul(0.3));
 
-  const mat = new THREE.MeshStandardNodeMaterial();
+  const mat = vehicleMaterial();
   mat.name = 'VW T3';
   mat.positionNode = positionLocal.mul(gone.min(1).oneMinus());
   const open = max(lining, max(is.FRONT, max(is.SIDE, is.BACK)).mul(step(0.5, raw.x)));
   mat.colorNode = QUALITY.mobile ? c : Fn(() => { Discard(max(glass.mul(open), is.GUY.mul(step(driver.a, 0.4))).greaterThan(0.5)); return c; })();
   mat.roughnessNode = rough;
   mat.metalnessNode = metal;
+  mirrorsSurround(mat);
   // (it is dim in there, and in the seams)
   mat.aoNode = one.sub(max(cloth.sub(is.CURTAIN.mul(0.6)).mul(0.45), gaps.mul(0.75)));
   mat.emissiveNode = head.add(red).add(amber).add(back).add(plateLight);

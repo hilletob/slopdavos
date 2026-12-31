@@ -5,6 +5,7 @@ import { QUALITY } from './quality.js';
 import { paintPlate, onPlateArms } from './plates.js';
 import { ROW, behindGlass, driverSeen } from './driver-glass.js';
 import { clipTriangles, roundedRectProfile } from './bus-joint.js';
+import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 
 // js/citaro.js
 // The Mercedes-Benz Citaro (C2) of the Verkehrsbetrieb Davos (js/vbd.js), built here: the 12 m bus with three doors and
@@ -530,10 +531,11 @@ export function createCitaroMaterial() {
   const head = color(0xf4f7ff).mul(lampGlass).mul(on).mul(max(lensEye, second).mul(night.mul(3.4).add(0.7)).add(strip.mul(night.mul(0.6).add(0.7))));
   const small = color(0xf0f6ff).mul(reverseBlock.mul(reversing).mul(2).add(markers.mul(night).mul(on).mul(0.8))).add(decal.rgb.mul(show).mul(inkIs(1)).mul(isRear).mul(night).mul(on).mul(0.35));
 
-  const m = new THREE.MeshStandardNodeMaterial();
+  const m = vehicleMaterial();
   m.colorNode = col;
   m.roughnessNode = rough;
   m.metalnessNode = metal;
+  mirrorsSurround(m);
   // (the black glass mirrors less of the sky's brightness than the open sky gives: there are houses on the other side)
   m.aoNode = one.sub(mix(band, glassLeaf, door).mul(0.5)).sub(isDark.mul(0.6));
   m.emissiveNode = redLit.add(amber).add(head).add(small);

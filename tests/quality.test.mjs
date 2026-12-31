@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { detectProfile, pixelRatioNow, QUALITY, QUALITY_PROFILES, setLevel } from '../js/quality.js';
+import { detectProfile, pixelRatioNow, QUALITY, QUALITY_PROFILES, setLevel, ULTRA } from '../js/quality.js';
 
 const env = ({ ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/141.0', touch = 0, memory, search = '', coarse = false, fine = true, screen = [1512, 982] } = {}) => ({
   navigator: { userAgent: ua, maxTouchPoints: touch, ...(memory !== undefined ? { deviceMemory: memory } : {}) },
@@ -25,7 +25,8 @@ test('?quality=mobile|desktop overrides the detection', () => {
   assert.equal(detectProfile(env({ search: '?quality=mobile' })).name, 'mobile');
   const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
   assert.equal(detectProfile(env({ ua: iPhone, search: '?quality=desktop' })).name, 'desktop');
-  assert.equal(detectProfile(env({ ua: iPhone, search: '?quality=ultra' })).name, 'mobile', 'unknown values are ignored');
+  assert.equal(detectProfile(env({ ua: iPhone, search: '?quality=best' })).name, 'mobile', 'unknown values are ignored');
+  assert.equal(detectProfile(env({ search: '?quality=ultra' })).name, 'desktop', 'Ultra is laid over the desktop profile');
 });
 
 test('the mobile profile never loads the high-resolution data and draws less', () => {
@@ -98,4 +99,21 @@ test('the canvas: sharper on a sharp screen, never more than the screen has nor 
     setLevel(0);
     assert.ok(pixelRatioNow(false, 2) <= full && pixelRatioNow(false, 2) >= 1);
   } finally { setLevel(3); }
+});
+
+test('Ultra: only settings the desktop profile has, none of them less; never chosen by itself, and kept as chosen', async () => {
+  const { desktop } = QUALITY_PROFILES, { createGovernor, readSaved, save } = await import('../js/quality-governor.js');
+  for (const [k, v] of Object.entries(ULTRA)) { assert.ok(k in desktop, k); assert.ok(+v >= +desktop[k], k); }
+  assert.equal(desktop.fineOrtho, false); assert.equal(QUALITY_PROFILES.mobile.fineOrtho, false);
+  assert.equal(createGovernor({ level: 3 }).level, 3);
+  const box = new Map(), storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+  save(storage, 'q', { profile: 'desktop', mode: 'ultra', level: 2 });
+  assert.deepEqual([readSaved(storage, 'q', 'desktop').mode, readSaved(storage, 'q', 'desktop').level], ['ultra', 3]);
+});
+
+test('the finer aerial pictures: outside the ground drawn from its cover only, every file there', async () => {
+  const { readFileSync, existsSync } = await import('node:fs'), read = (p) => JSON.parse(readFileSync(new URL(`../data/${p}`, import.meta.url), 'utf8'));
+  const fine = read('ortho-fine/index.json').tiles, covered = new Set(read('ground-classes/index.json').tiles.map((t) => `${t.i0}/${t.j0}`));
+  assert.ok(fine.length > 900);
+  for (const t of fine) { assert.ok(!covered.has(`${t.i0}/${t.j0}`), t.f); assert.ok(existsSync(new URL(`../data/ortho-fine/${t.f}`, import.meta.url)), t.f); }
 });

@@ -6,6 +6,7 @@ import { paintPlate, onPlateArms } from './plates.js';
 import { AMBULANCE_COCKPIT } from './cockpit-specs.js';
 import { ROW, behindGlass, driverSeen } from './driver-glass.js';
 import { Hull, both, smooth, through, cov, line, rect, path, convex, curve } from './vehicle-kit.js';
+import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 
 // js/ambulance-body.js
 // The outside of the ambulance of js/missions-ambulance.js, built in code after photographs of the rescue service's of the
@@ -362,8 +363,9 @@ function ambulancePaint() {
   const blink = max(lamps.y.mul(step(0, x)), lamps.z.mul(step(x, 0)));
   // (the blue lamps: one half after the other; behind and in the wings the other way round than ahead)
   const ahead = step(0, z), half = mix(one.sub(left), left, ahead), flash = mix(blue.y, blue.x, half);
-  const m = new THREE.MeshStandardNodeMaterial();
+  const m = vehicleMaterial();
   m.colorNode = c; m.roughnessNode = rough; m.metalnessNode = metal;
+  mirrorsSurround(m);
   m.aoNode = one.sub(max(screen, side).mul(0.35));
   m.emissiveNode = color(0xf4f7ff).mul(on).mul(guide.mul(night.mul(1.2).add(1)).add(lens.mul(night).mul(high.mul(2.4).add(2.8))))
     .add(color(0xff0a12).mul(is.TAIL).mul(lamps.x.mul(2.1).add(night.mul(on).mul(0.55))))

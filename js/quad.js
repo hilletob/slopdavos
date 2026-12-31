@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, uniform, mix } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mirrorsSurround } from './surround-reflections.js';
 
 // js/quad.js
 // The quad: a utility ATV (2.25 m long, 1.13 m wide, the seat 0.85 m up) with racks, a rear cage and a bull bar.
@@ -323,6 +324,7 @@ export function createQuadMaterial(paintHex = QUAD_PAINTS[0], { instanced = fals
   const surf = attribute('surf', 'vec4'), base = attribute('color', 'vec3');
   material.colorNode = mix(base, paint, surf.x);
   material.roughnessNode = surf.y;
+  mirrorsSurround(material);
   const glow = base.mul(surf.z.mul(head).add(surf.w.mul(tail)));
   material.emissiveNode = instanced ? glow.mul(attribute('quadLamp', 'float')) : glow;
   return { material, paint, head, tail };

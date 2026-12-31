@@ -8,7 +8,7 @@ const { flatTerrainImports } = require('./helpers/flat-terrain.cjs');
 const source = readFileSync(join(__dirname, '../js/controllers.js'), 'utf8');
 // The snow groomer's model module: only its constants are needed here (the builders want three.js)
 const snowcat = loadModule(readFileSync(join(__dirname, '../js/snowcat.js'), 'utf8'), {
-  imports: { 'three/webgpu': {}, 'three/tsl': {}, 'three/addons/utils/BufferGeometryUtils.js': {}, 'three/addons/geometries/RoundedBoxGeometry.js': {}, './mission-people.js': {}, './character/baked.js': {}, './quality.js': { QUALITY: {} }, './track-setter.js': require('../js/track-setter.js'), './vehicle-specs.js': require('../js/vehicle-specs.js') }
+  imports: { 'three/webgpu': {}, 'three/tsl': {}, 'three/addons/utils/BufferGeometryUtils.js': {}, 'three/addons/geometries/RoundedBoxGeometry.js': {}, './surround-reflections.js': {}, './mission-people.js': {}, './character/baked.js': {}, './quality.js': { QUALITY: {} }, './track-setter.js': require('../js/track-setter.js'), './vehicle-specs.js': require('../js/vehicle-specs.js') }
 });
 
 function eventTarget() {

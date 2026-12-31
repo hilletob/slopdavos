@@ -7,6 +7,7 @@ import { buildSteerableWheelGeo, taxiLettering } from './actor-models.js';
 import { buildDoorMirrors, lampCode as lamps } from './vw-t3.js';
 import { PV5, PV5_KINDS, PV5_MIRROR, CAB_SHIFT, FLARES, FLARE_POWER } from './kia-pv5-shape.js';
 import { behindGlass, byPaint, driverSeen } from './driver-glass.js';
+import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 
 // js/kia-pv5.js
 // The Kia PV5, the electric van of the street traffic (js/traffic.js), the car parks (js/parking.js) and the Post
@@ -382,10 +383,11 @@ export function createPv5Material() {
   const back = color(0xf0f6ff).mul(white.mul(reversing).mul(1.8));
   const small = plateRearColour.mul(plateR.mul(night).mul(on).mul(0.3)).add(color(0xffe28a).mul(isSign.mul(on).mul(one.sub(signText)).mul(night.mul(0.75).add(0.2))));
 
-  const mat = new THREE.MeshStandardNodeMaterial();
+  const mat = vehicleMaterial();
   mat.colorNode = col;
   mat.roughnessNode = rough;
   mat.metalnessNode = metal;
+  mirrorsSurround(mat);
   mat.emissiveNode = day.add(head).add(redLit).add(amber).add(back).add(small);
   mat.userData.shared = true; // (the traffic's, the car parks' and the missions': nobody's to dispose)
   material = mat;

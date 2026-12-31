@@ -6,6 +6,7 @@ import { Hull, both, smooth, cov, line, rect, path, convex, curve } from './vehi
 import { CAB, LORRY, LORRY_WHEEL, PLOUGH_LORRY, BIO_LORRY } from './lorry-shape.js';
 import { LORRY_COCKPIT } from './cockpit-specs.js';
 import { ROW, behindGlass, driverSeen } from './driver-glass.js';
+import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 
 // js/lorry.js
 // The lorries with a cab of their own, built in code after photographs of a modern 12-tonne distribution lorry (no
@@ -658,10 +659,11 @@ export function createLorryMaterial() {
   const turning = color(0xff8a10).mul(is.BEACON).mul(beacons).mul(round.mul(night.mul(4).add(3.4)).add(0.35));
   const lit = vec3(0.95, 0.97, 1).mul(is.REVERSE.mul(reversing).mul(1.8).add(is.WORK.mul(working).mul(night.mul(3.5).add(0.6)))).add(plateColour.mul(is.PLATE_R).mul(night).mul(on).mul(0.3));
 
-  const m = new THREE.MeshStandardNodeMaterial();
+  const m = vehicleMaterial();
   m.colorNode = c;
   m.roughnessNode = rough;
   m.metalnessNode = metal;
+  mirrorsSurround(m);
   m.aoNode = one.sub(max(screen, window).mul(0.35));
   m.emissiveNode = head.add(red).add(amber).add(turning).add(lit);
   m.name = 'Lorry';

@@ -83,10 +83,10 @@ export function createGovernor({ level, ceiling = 3, G = GOVERNOR }) {
   return g;
 }
 
-/** What is kept: { v, profile, mode ('auto' | 'high' | 'medium' | 'low'), level, ceiling }: the level and the ceiling are always the measured
+/** What is kept: { v, profile, mode ('auto' | 'ultra' | 'high' | 'medium' | 'low'), level, ceiling }: the level and the ceiling are always the measured
  *  ones, whatever the mode is set to. readSaved: `level` the one to draw, `measured` that one (null: never measured on this profile) */
-export const MODES = ['auto', 'high', 'medium', 'low'];
-export const FIXED = { high: 3, medium: 1, low: 0 };
+export const MODES = ['auto', 'ultra', 'high', 'medium', 'low']; // ('ultra': js/quality.js ULTRA, never chosen by itself)
+export const FIXED = { ultra: 3, high: 3, medium: 1, low: 0 };
 export function readSaved(storage, key, profile) {
   try {
     const s = JSON.parse(storage?.getItem(key) || 'null');

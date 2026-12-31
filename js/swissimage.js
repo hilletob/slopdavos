@@ -13,8 +13,9 @@ import { groundCover } from './ground-kinds.js';
 // its north edge, z0).
 
 const INDEX_URL = new URL('../data/swissimage/index.json', import.meta.url);
-// The optional high-resolution profile (npm run data:hires: 0.25 m on the valley floor; generated locally, not in git)
-const HIRES_URL = new URL('../data/hires/swissimage/index.json', import.meta.url);
+// The finer images for Ultra (js/quality.js ULTRA): twice as sharp, 0.25 m low down to 1 m on the mountains, only where no ground cover
+// is drawn in their place, so not in the town (tools/fine-ortho.mjs)
+const HIRES_URL = new URL('../data/ortho-fine/index.json', import.meta.url);
 let indexPromise = null, hiresPromise = null;
 
 // The index ({ chunk, margin, tiles, byChunk }), or null when the orthophotos are missing
@@ -26,9 +27,9 @@ export function orthophotoIndex() {
   return indexPromise;
 }
 
-// The high-resolution index (same chunks and extents, sharper images), or null when it was not generated
+// The high-resolution index (same chunks and extents, sharper images), or null
 export function hiresOrthophotoIndex() {
-  if (!QUALITY.hires) return Promise.resolve(null); // (never on the mobile profile, js/quality.js)
+  if (!QUALITY.fineOrtho) return Promise.resolve(null);
   hiresPromise ??= fetch(HIRES_URL)
     .then((res) => (res.ok ? res.json() : null))
     .then((index) => index && { ...index, base: HIRES_URL, byChunk: new Map(index.tiles.map((t) => [`${t.i0}/${t.j0}`, t])) })
@@ -240,7 +241,7 @@ const groundMaterial = () => {
 // distance from the camera (with hysteresis, so that a chunk on the boundary doesn't flip back and forth; js/ortho-levels.js):
 //   0: the light image decoded at 1/8 of its linear size (~0.1 MB on the GPU)        beyond orthoFullFar (1600 m)
 //   1: the light image (0.5-2 m, up to 1152 px square: ~7 MB)                         within orthoFullNear (1200 m)
-//   2: the high-resolution image (npm run data:hires, 0.25 m: ~28 MB), when generated within HIRES_NEAR
+//   2: the finer image (Ultra: 0.25-1 m, up to ~28 MB), outside the town within HIRES_NEAR
 // Loads go nearest first, a few at a time; the replaced texture is disposed once the new one is in.
 // A chunk with a ground cover shows that at level 1, whatever finer photograph there is (a covered chunk: `cover`).
 // (the distances and sizes come from the device profile, js/quality.js: the mobile one shows level 1 at half its linear

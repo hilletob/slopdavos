@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'spiegelungen',
+        title: { de: 'Fahrzeuge spiegeln ihre Umgebung', en: 'Vehicles mirror what is around them' },
+        text: {
+          de: 'Lack und Scheiben von Autos, Bussen und Lastwagen zeigen jetzt die Häuser, den Boden und die Berge ringsum. Vorher spiegelte sich fast nur der Himmel, und der Lack wirkte matt. Gilt am Computer.',
+          en: 'The paint and panes of cars, buses and lorries now show the houses, the ground and the mountains about them. Before, there was hardly more than the sky in them, and the paint looked dull. On computers.'
+        }
+      },
+      {
+        id: 'grafik-ultra', fresh: 'text',
+        title: { de: 'Grafikstufe Ultra', en: 'Ultra graphics' },
+        text: {
+          de: 'Im Menü gibt es unter «Grafik» neu die Stufe Ultra für schnelle Computer und für Filmaufnahmen: mehr Bildpunkte, feinere Schatten, mehr Details in der Ferne und ausserhalb der Orte ein doppelt so scharfes Luftbild. Sie gilt ab dem nächsten Start.',
+          en: 'The menu has a new setting under “Graphics”: Ultra, for fast computers and for filming. More pixels, finer shadows, more detail in the distance and, outside the towns, an aerial picture twice as sharp. It comes with the next start.'
+        }
+      },
+      {
         id: 'wald-schnee',
         title: { de: 'Weisser Waldboden im Winter', en: 'White forest floor in winter' },
         text: {

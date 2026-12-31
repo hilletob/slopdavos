@@ -34,7 +34,10 @@ const PROFILES = {
     shadows: true,
     shadowMapSize: 0, // 0: by the device (lighting.js: 3072, or 2048 where textures can't be that large)
     shadowFarMax: 720, // the sun's shadow range (m) at the most (from the air); 200 m at street level
-    hires: true, // the optional high-resolution orthophotos and roof crops (npm run data:hires), when present
+    hires: true, // the optional high-resolution roof crops (npm run data:hires), when present
+    fineOrtho: false, // the finer orthophotos outside the settled ground (data/ortho-fine/; ULTRA below)
+    ssrScale: 0.5, ssrQuality: 0.25, // the reflections' resolution and how closely their rays are followed (js/main.js)
+    surroundReflections: true, // the vehicles mirror the houses and mountains about them (js/surround-reflections.js)
     orthoFullNear: 1200, orthoFullFar: 1600, orthoFullScale: 1, orthoSmall: 1 / 8, orthoLoads: 3,
     // winter: no high-resolution image, the light one at half its size (the snow covers the photo; js/ortho-levels.js);
     // a chunk the vector ground covers to orthoSkipCoverage keeps the small image only (2: never, not used yet)
@@ -112,6 +115,9 @@ const PROFILES = {
     shadowMapSize: 1024,
     shadowFarMax: 240,
     hires: false,
+    fineOrtho: false,
+    ssrScale: 0.5, ssrQuality: 0.25,
+    surroundReflections: false,
     orthoFullNear: 450, orthoFullFar: 650, orthoFullScale: 0.5, orthoSmall: 1 / 8, orthoLoads: 1,
     orthoWinterLevel: 1, orthoWinterScale: 0.25, orthoSkipCoverage: 2,
     // the ground cover at 1 m a pixel, two bytes each: 3.5 MB a chunk of 1 km where its photograph takes 6.3 MB. Shown by
@@ -241,6 +247,7 @@ export function detectProfile(env = globalThis) {
   const nav = env.navigator || {};
   const loc = env.location;
   const forced = loc ? new URLSearchParams(loc.search).get('quality') : null;
+  if (forced === 'ultra') return { name: 'desktop', reason: '?quality=ultra' };
   if (forced === 'mobile' || forced === 'desktop' || forced === 'quest') return { name: forced, reason: `?quality=${forced}` };
   const vr = loc ? new URLSearchParams(loc.search).get('vr') : null;
   const ua = nav.userAgent || '';
@@ -257,10 +264,33 @@ export function detectProfile(env = globalThis) {
   return { name: 'desktop', reason: 'default' };
 }
 
+/**
+ * Ultra: what a fast computer has to spare, and what a film of the game wants (the menu's Graphics, or ?quality=ultra; the desktop's
+ * only). Laid over the desktop profile at the start: chosen while one plays, it comes with the next start. Much more on the GPU than
+ * the desktop profile on a sharp screen
+ */
+export const ULTRA = {
+  pixelRatio: 2, ssrQuality: 0.4, bloomScale: 1, // (reflections in full resolution too: 12 ms a frame for hardly a difference)
+  shadowMapSize: 4096, shadowFarMax: 1100,
+  fineOrtho: true, orthoFullNear: 2000, orthoFullFar: 2500, orthoLoads: 6, orthoWinterScale: 1,
+  sharpRoofNear: 700, sharpRoofFar: 1000,
+  treeDistance: 1.6, treeDetail: 1.7, parkedFar: 2400, residentialDetailRadius: 800
+};
+
 const detected = detectProfile();
 
 /** The active profile's settings (one shared object: read it when building, it doesn't change afterwards) */
 export const QUALITY = { ...PROFILES[detected.name], reason: detected.reason, backend: 'WebGPU' };
+
+/** Whether this start was built as Ultra */
+export const BUILT_ULTRA = QUALITY.name === 'desktop' && wantsUltra(globalThis, detected);
+if (BUILT_ULTRA) Object.assign(QUALITY, ULTRA);
+function wantsUltra(env, { reason }) {
+  if (reason === '?quality=ultra') return true;
+  const search = new URLSearchParams(env.location?.search || '');
+  if (!env.location || search.has('quality') || search.has('qset')) return false;
+  try { return readSaved(env.localStorage, KEYS.quality, 'desktop').mode === 'ultra'; } catch { return false; }
+}
 
 // Single settings can be overridden for testing: ?qset=ssr:true,shadowMapSize:2048
 if (globalThis.location) {

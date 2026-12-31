@@ -7,6 +7,7 @@ import { plateAtlasTexture, liveryAtlasTexture, PLATE_COUNT, PLATE_ATLAS, POLICE
 import { CAR_PART, carShape, signPlace } from './car-bodies.js';
 import { carCockpit } from './cockpit-specs.js';
 import { ROW, behindGlass, byPaint, driverSeen } from './driver-glass.js';
+import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 
 // js/car-material.js
 // The paint of the passenger cars (js/car-bodies.js): one TSL material draws everything a body does not have as a shape,
@@ -83,11 +84,12 @@ export function createCarWheelMaterial(radius) {
   if (wheelMaterials.has(radius)) return wheelMaterials.get(radius);
   const p = attribute('position', 'vec3'), n = attribute('normal', 'vec3'), partId = attribute('partId', 'float');
   const w = wheelPaint((id) => step(abs(partId.sub(id)), 0.25), vec2(p.z, p.y).div(uniform(radius)), n), liner = step(abs(partId.sub(CAR_PART.LINER)), 0.25);
-  const mat = new THREE.MeshStandardNodeMaterial();
+  const mat = vehicleMaterial();
   mat.name = 'Car wheels';
   mat.colorNode = mix(w.colour, color(0x0b0c0d), liner);
   mat.roughnessNode = w.rough;
   mat.metalnessNode = w.metal;
+  mirrorsSurround(mat);
   mat.userData.shared = true; // (the traffic's, the garage's and the missions': nobody's to dispose)
   wheelMaterials.set(radius, mat);
   return mat;
@@ -317,11 +319,12 @@ export function createCarMaterial(spec) {
   // (the foil is luminous by day and throws the street's light back at night, the plates' lamp is on with the others)
   const glow = color(POLICE_ORANGE).mul(foil.mul(off(textA)).mul(off(max(max(lamp, tail), max(max(grille, frame), arch)))).mul(night.mul(0.12).add(0.16))).add(rearPlate.mul(onRear).mul(night).mul(lit).mul(0.1));
 
-  const mat = new THREE.MeshStandardNodeMaterial();
+  const mat = vehicleMaterial();
   mat.name = `Car ${spec.name}`;
   mat.colorNode = col;
   mat.roughnessNode = rough;
   mat.metalnessNode = metal;
+  mirrorsSurround(mat);
   mat.emissiveNode = day.add(beam).add(red).add(turn).add(white).add(signLight).add(glow);
   materials.set(spec.name, mat);
   return mat;

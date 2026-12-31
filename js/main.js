@@ -33,6 +33,7 @@ import { buildWinterHikers } from './winter-hikers.js';
 import { buildGolf, golfReach } from './golf.js';
 import { buildHelipad, HELIPAD } from './helipad.js';
 import { buildSkiPistes } from './ski-pistes.js';
+import { createSurround } from './surround-reflections.js';
 import { buildWinterSports } from './winter-sports.js';
 import { buildSnowfall } from './snowfall.js';
 import { buildRainfall } from './rainfall.js';
@@ -325,7 +326,7 @@ import { createLocationSign } from './hud-location.js';
 import { bindRadioBadge } from './hud-radio.js';
 import { bindKeyBar } from './hud-keybar.js';
 import { dressTexts, movementActions, vehicleActions } from './game-actions.js';
-import { GRAPHICS, LIVE, pixelRatioNow, QUALITY, likelyLevel, setBackend, setLevel, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
+import { BUILT_ULTRA, GRAPHICS, LIVE, pixelRatioNow, QUALITY, likelyLevel, setBackend, setLevel, skipped, skipLabel, setWorldCenter, inWorld, WORLD } from './quality.js';
 import { FIXED, MODES, createGovernor, readSaved, save as saveGraphics } from './quality-governor.js';
 import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats, dropFarGeometry, farGeometryStats } from './gpu-memory.js';
@@ -531,6 +532,7 @@ async function initApp() {
   const drawBudget = QUALITY.stagedDraws && shaderLog ? createWorldDrawBudget(renderer, scene, () => shaderLog.modules) : null;
   globalThis.__slopdavosBuild = { scene, renderer }; // (for the memory probes: the scene while it is still being built)
   const lightingSystem = new LightingSystem(scene, renderer);
+  const surround = createSurround({ renderer, lighting: lightingSystem }); // (before any vehicle's material is made: what they mirror)
   // (?qset=skip:a+b, js/quality.js: whole systems left out, to find what a device can't take; NOOP stands in for
   // their per-frame hooks)
   const NOOP = () => {};
@@ -1064,6 +1066,9 @@ async function initApp() {
   // (nobody arrives inside a building; a landmark's floor plan stands in for the OSM footprints it `replaces`)
   const replaced = new Set((landmarkBuildings.interiors || []).flatMap((b) => b.replaces || []));
   controllerManager.setBuildingInteriors(liftColliders([...(cityBlocks.interiors || []).filter((b) => !replaced.has(b.id)), ...(landmarkBuildings.interiors || [])]));
+  surround?.setBuildings(controllerManager.buildingInteriors);
+  // (about the player, or about the camera where it has gone its own way)
+  const mirrorsAt = () => { const p = controllerManager.getActiveEntity().position, c = cameraSystem.currentPos; return p.distanceToSquared(c) < 3600 ? p : c; };
   worldHooks.controllers = controllerManager; // (the cells built from now on hand their colliders over directly)
   if (!skipped('rhb')) controllerManager.setRailway(rhb); // the rhb mode drives one of the trains
   // The lifts one can ride (js/lift-rides.js)
@@ -1325,12 +1330,12 @@ async function initApp() {
       roughnessNode: scenePassMetalRough.g,
       camera: cameraSystem.camera
     });
-    ssrPass.resolutionScale = 0.5;
+    ssrPass.resolutionScale = QUALITY.ssrScale;
     ssrPass.blurQuality = 1;
     ssrPass.maxDistance.value = 42;
     ssrPass.thickness.value = 0.85;
     // Fewer coarse steps, then refine detected hits to keep reflection edges precise.
-    ssrPass.quality.value = 0.25;
+    ssrPass.quality.value = QUALITY.ssrQuality;
     ssrPass.binaryRefine = true;
     ssrPass.intensity.value = 0.50;
     ssrPass.screenEdgeFadeBlack = true;
@@ -1873,9 +1878,9 @@ async function initApp() {
     keepGraphics();
   }
   if (LIVE.level < 3) residential?.reach(LIVE.detail);
-  const showGraphics = () => { if (graphicsState) setLocalizedText(graphicsState, { auto: msg('Automatic', 'Automatisch'), high: msg('High', 'Hoch'), medium: msg('Medium', 'Mittel'), low: msg('Low', 'Niedrig') }[graphicsMode]); };
+  const showGraphics = () => { if (graphicsState) setLocalizedText(graphicsState, { auto: msg('Automatic', 'Automatisch'), ultra: BUILT_ULTRA ? 'Ultra' : msg('Ultra (from the next start)', 'Ultra (ab dem nächsten Start)'), high: msg('High', 'Hoch'), medium: msg('Medium', 'Mittel'), low: msg('Low', 'Niedrig') }[graphicsMode]); };
   graphicsButton?.addEventListener('click', () => {
-    graphicsMode = MODES[(MODES.indexOf(graphicsMode) + 1) % MODES.length];
+    do graphicsMode = MODES[(MODES.indexOf(graphicsMode) + 1) % MODES.length]; while (graphicsMode === 'ultra' && QUALITY.name !== 'desktop'); // (Ultra: the desktop's only)
     if (governor) measured = { level: governor.keep, ceiling: governor.ceiling };
     if (graphicsMode === 'auto') measured.level ??= likelyLevel();
     governor = graphicsMode === 'auto' ? createGovernor(measured) : null;
@@ -2029,6 +2034,7 @@ async function initApp() {
     cityBlocks.update(cameraSystem.currentPos.x, cameraSystem.currentPos.z);
     if (streetDetails.update) streetDetails.update(cameraSystem.camera);
     lightingSystem.update(cameraSystem.currentPos);
+    surround?.update(mirrorsAt());
     snowfall.update(cameraSystem.camera);
     stepFlags(dt, weatherNow.wind); // the flags wave (js/flag-wave.js)
     rainfall.update(cameraSystem.camera);
@@ -2181,7 +2187,7 @@ async function initApp() {
           // (a weather held, as ?weather=: clear, fair, cloudy, overcast, fog, rain, snow; 'run' lets the clock's course go on)
           weather(id) { weather.hold(id === 'run' ? null : id); applyClock(true); return weatherNow; },
           lightning(hold = 0) { lightning.strikeNow(cameraSystem.camera, hold); },
-          clock: gameClock, applyClock, light: lightingSystem, colorGrade, occlusion, fastForward,
+          clock: gameClock, applyClock, light: lightingSystem, surround, colorGrade, occlusion, fastForward,
           setCamera(px, py, pz, tx, ty, tz) {
             cameraSystem.fixedPos = new THREE.Vector3(px, py, pz); cameraSystem.fixedLook = new THREE.Vector3(tx, ty, tz);
             selectCamera('fixed', true);
