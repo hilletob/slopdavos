@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   BAY, HOUSES, STOREY, STYLES, WIN, groundOutlines, onWall, outwardRing, partTop, pointInRing, roofEdges, solid, wallFrame, wallOut
 } from './hochgebirgsklinik-data.js';
@@ -66,19 +67,27 @@ function materials() {
   const openBay = step(abs(bay.mul(BAY)).add(WIN.half + 0.4), half).mul(step(0.5, half));
   const openBand = step(abs(U), half.sub(0.3)).mul(step(0.5, half));
   const rect = (hw, lo, hiY) => rectMask(bu, fv, hw, lo, hiY);
+  // sunk into the wall (js/window-depth.js): the punched windows and the French ones each by itself, the ribbons, the glazing and the
+  // depot's windows as bands
+  const ones = is(0).add(is(1)).add(is(8)), bands = is(3).add(is(6)).add(is(7));
+  const of = (window, french, ribbon, glazing, depot) => ones.mul(window).add(is(2).mul(french)).add(is(3).mul(ribbon)).add(is(6).mul(glazing)).add(is(7).mul(depot));
+  const top = of(WIN.hi, 2.45, 2.45, 2.9, 2.8), foot = of(WIN.lo, 0.06, 0.85, 0.12, 1.95);
+  const sunk = windowDepth({ bu, fv, open: openBay.mul(ones.add(is(2))).add(openBand.mul(bands)).mul(float(1).sub(rail)), half: mix(float(BAY / 2), of(WIN.half, 0.85, 0, 0, 0), float(1).sub(bands)),
+    lo: foot, hi: top, ribbon: BAY, joined: bands, sill: { half: WIN.half + 0.07, lo: WIN.lo - 0.09, hi: WIN.lo } });
+  const win = sunk.win, inner = (hw, lo, hiY) => sunk.rect(hw, lo, hiY), Us = U.add(sunk.shift);
   // (a mullion every `pitch` m along the wall, `w` wide)
-  const mullion = (pitch, w) => smoothstep(w, w * 0.6, abs(fract(U.div(pitch).add(0.5)).sub(0.5)).mul(pitch));
+  const mullion = (pitch, w) => smoothstep(w, w * 0.6, abs(fract(Us.div(pitch).add(0.5)).sub(0.5)).mul(pitch));
   const base = attribute('color', 'vec3');
   const render = base.mul(mix(float(0.95), float(1.05), worldNoise(0.4)));
   const glassC = mix(vec3(0.02, 0.024, 0.028), vec3(0.06, 0.075, 0.09), worldNoise(0.07));
   const frameW = vec3(...WHITE_FRAME), frameD = vec3(0.07, 0.075, 0.08);
-  const post = smoothstep(0.035, 0.02, abs(bu));
+  const post = smoothstep(0.035, 0.02, abs(sunk.u));
 
   // punched windows (0, 1, 8): a white frame, a post and a rail, a sill; green or brown shutters beside them (1, 8)
-  const pWin = rect(WIN.half, WIN.lo, WIN.hi).mul(openBay);
-  const pPane = rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(openBay)
-    .mul(float(1).sub(post.max(smoothstep(0.03, 0.018, abs(fv.sub(WIN.lo + (WIN.hi - WIN.lo) * 0.62)))).mul(fine)));
-  const sill = rect(WIN.half + 0.07, WIN.lo - 0.09, WIN.lo).mul(openBay).mul(near);
+  const pWin = win;
+  const pPane = inner(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07)
+    .mul(float(1).sub(post.max(smoothstep(0.03, 0.018, abs(sunk.v.sub(WIN.lo + (WIN.hi - WIN.lo) * 0.62)))).mul(fine)));
+  const sill = sunk.flat(rect(WIN.half + 0.07, WIN.lo - 0.09, WIN.lo).mul(openBay).mul(near));
   const sh = rect(WIN.half + 0.5, WIN.lo, WIN.hi).sub(rect(WIN.half + 0.06, WIN.lo - 0.02, WIN.hi + 0.02)).max(0).mul(openBay).mul(is(1).add(is(8)));
   const slats = smoothstep(0.02, 0.0, abs(fract(fv.div(0.09)).sub(0.5)).sub(0.4)).mul(fine).mul(0.25);
   const shC = mix(vec3(0.06, 0.16, 0.08), vec3(0.17, 0.085, 0.045), is(8)).mul(float(1).sub(slats));
@@ -87,11 +96,11 @@ function materials() {
   punched = mix(punched, frameW, pWin);
   punched = mix(punched, glassC, pPane);
   // French windows behind the balconies (2): a door's height, two leaves and a transom, white frames
-  const bWin = rect(0.85, 0.06, 2.45).mul(openBay);
-  const bPane = rect(0.78, 0.12, 2.38).mul(openBay).mul(float(1).sub(post.max(smoothstep(0.03, 0.018, abs(fv.sub(2.0)))).mul(fine)));
+  const bWin = win;
+  const bPane = inner(0.78, 0.12, 2.38).mul(float(1).sub(post.max(smoothstep(0.03, 0.018, abs(sunk.v.sub(2.0)))).mul(fine)));
   const balconyC = mix(mix(render, frameW, bWin), glassC, bPane);
   // ribbons (3): a band of glass along each storey, a pale grey mullion every 1.5 m
-  const rBand = rectMask(float(0), fv, 1, 0.85, 2.45).mul(openBand);
+  const rBand = win;
   const rPane = rBand.mul(float(1).sub(mullion(1.5, 0.05).mul(fine.mul(0.8).add(0.2))));
   const ribbonC = mix(mix(render, vec3(0.42, 0.42, 0.41), rBand), glassC, rPane);
   // the screen (4): white slats every 0.2 m over a ribbon from 0.5 to 2.8 m (their mean far off)
@@ -106,13 +115,13 @@ function materials() {
   const lamellaC = mix(render, mix(glassC, vec3(0.62, 0.62, 0.6), lamMix), lamOpen);
   const lPane = lamOpen.mul(float(1).sub(lamMix));
   // glazing (6): storey-high glass in dark frames, a mullion every 1.5 m
-  const gBand = rectMask(float(0), fv, 1, 0.12, 2.9).mul(openBand);
+  const gBand = win;
   const gPane = gBand.mul(float(1).sub(mullion(1.5, 0.06)));
   const glassWallC = mix(mix(render, frameD, gBand), glassC, gPane);
   // the depot (7): upright boards (a dark joint every 0.16 m), a band of windows under the storey's top
   const joint = smoothstep(0.012, 0.0, abs(fract(U.div(0.16)).sub(0.5)).sub(0.45)).mul(fine).mul(0.4);
   const boards = render.mul(float(1).sub(joint));
-  const dBand = rectMask(float(0), fv, 1, 1.95, 2.8).mul(openBand);
+  const dBand = win;
   const dPane = dBand.mul(float(1).sub(mullion(1.5, 0.06)));
   const depotC = mix(mix(boards, frameD, dBand), glassC, dPane);
 
@@ -128,12 +137,13 @@ function materials() {
   c = mix(c, mix(vec3(0.05, 0.05, 0.05), base, bars), rail);
   const pane = pPane.mul(is(0).add(is(1)).add(is(8))).add(bPane.mul(is(2))).add(rPane.mul(is(3))).add(scPane.mul(is(4)))
     .add(lPane.mul(is(5))).add(gPane.mul(is(6))).add(dPane.mul(is(7))).mul(float(1).sub(rail));
-  m.colorNode = c;
+  sunk.finish(m, c, vec3(0.3, 0.29, 0.27), ones);
   m.roughnessNode = mix(float(0.88), float(0.12), pane);
   m.metalnessNode = pane.mul(0.5);
   // (rooms and offices: a window lit here and there in the evening, fewer towards midnight; a cell per bay and storey)
   m.emissiveNode = litWindow(bay.add(hi.mul(31)), storey, 59, { share: 0.32, late: 0.1, tone: twoTones([1.0, 0.82, 0.6], [0.9, 0.93, 1.0], 0.7) })
     .mul(pane).mul(glow.mul(1.05));
+  sunk.mirror(m, pane, bay.add(sunk.over).add(storey.mul(7.3)));
   M.walls = m;
   return M;
 }

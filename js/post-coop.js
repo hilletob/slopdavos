@@ -8,6 +8,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, decalMaterial } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { onWall } from './spital-data.js';
 import { POST_COOP, canopyInner, inCoopGlass, lowerForecourt, outwardRing, partTop, postRoofY, shopfrontFrame, upperBucket, wallFrame } from './post-coop-data.js';
 
@@ -57,7 +58,6 @@ function materials() {
     return mix(vec3(1.0, 0.8, 0.56), vec3(0.85, 0.9, 1.0), step(0.6, hash(h.mul(733)))).mul(on).mul(hash(h.mul(41)).mul(0.4).add(0.8));
   };
   const half = attribute('aHalf', 'float'); // half the wall's length; 0: a closed wall
-  const box = (x, y, hw, lo, hi, e = 0.012) => smoothstep(hw + e, hw - e, abs(x)).mul(smoothstep(lo - e, lo + e, y)).mul(smoothstep(hi + e, hi - e, y));
   const glassC = mix(vec3(0.025, 0.032, 0.04), vec3(0.08, 0.1, 0.115), noise(0.07));
   // A wall: its colour, a window per bay and floor (`G`: the floors' grid, `v0` its first floor's foot in v, `only`:
   // windows below (−1) or over (+1) the square), the frame's colour
@@ -68,8 +68,9 @@ function materials() {
     const storey = floor(vv.div(G.storey)), fv = vv.sub(storey.mul(G.storey));
     const zone = only < 0 ? step(V, SQ - 0.05).mul(step(0.2, V)) : step(SQ, V);
     const open = step(abs(bay.mul(G.bay)).add(G.window.half + 0.35), half).mul(zone);
-    const win = box(bu, fv, G.window.half, G.window.lo, G.window.hi).mul(open);
-    const pane = box(bu, fv, G.window.half - 0.07, G.window.lo + 0.07, G.window.hi - 0.07).mul(float(1).sub(smoothstep(0.035, 0.02, abs(bu)).mul(near))).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: G.window.half, lo: G.window.lo, hi: G.window.hi });
+    const win = sunk.win, pane = sunk.shape(0.07).mul(float(1).sub(smoothstep(0.035, 0.02, abs(sunk.u)).mul(near)));
     const weather = noise(0.3).mul(0.6).add(mx_noise_float(positionWorld.mul(vec3(1.5, 0.12, 1.5))).mul(0.2).add(0.2));
     let c = mix(colour[0], colour[1], weather);
     if (tiles) {
@@ -80,10 +81,11 @@ function materials() {
     }
     c = mix(c, frame, win);
     c = mix(c, glassC, pane);
-    m.colorNode = c;
+    sunk.finish(m, c);
     m.roughnessNode = mix(float(0.85), float(0.1), pane);
     m.metalnessNode = pane.mul(0.55);
     m.emissiveNode = lit(bay, storey.add(half.mul(3.3)), seed, share).mul(pane).mul(glow.mul(1.1));
+    sunk.mirror(m, pane, bay.add(storey.mul(7.3)));
     return m;
   };
   // The ceramic panels: shop windows in the floors under the square, closed over it

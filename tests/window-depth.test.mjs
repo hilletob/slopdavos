@@ -23,7 +23,7 @@ function check(root) {
 const build = (bounds) => {
   const m = new THREE.MeshStandardNodeMaterial();
   const sunk = windowDepth({ bu: uv().x, fv: uv().y, open: float(1), ...bounds });
-  const pane = sunk.rect(0.5, 1, 2);
+  const pane = sunk.rect(0.5, 1, 2).max(sunk.shape(0.07)).mul(sunk.over.add(1));
   sunk.finish(m, vec3(sunk.win), vec3(0.3), float(1));
   sunk.mirror(m, pane, float(3));
   return { m, sunk, pane };
@@ -36,7 +36,7 @@ test('a window in its wall: every input of its nodes is a node, with bounds in n
   try {
     for (const on of [true, false]) {
       QUALITY.windowDepth = QUALITY.surfaceTextures = on;
-      for (const bounds of [NUMBERS, NODES]) {
+      for (const bounds of [NUMBERS, NODES, { ...NUMBERS, arch: 1 }, { ...NODES, arch: a }, { ...NUMBERS, ribbon: 3 }]) {
         const { m, sunk, pane } = build(bounds);
         assert.equal(sunk.on, on);
         check(m.colorNode); check(sunk.win); check(pane);

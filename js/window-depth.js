@@ -1,4 +1,4 @@
-import { abs, cameraPosition, clamp, float, fwidth, hash, length, max, min, mix, normalWorldGeometry, normalize, positionView, positionWorld, pow, reflect, sign, smoothstep, step, vec2, vec3 } from 'three/tsl';
+import { abs, cameraPosition, clamp, float, floor, fwidth, hash, length, max, min, mix, normalWorldGeometry, normalize, positionView, positionWorld, pow, reflect, sign, smoothstep, step, vec2, vec3 } from 'three/tsl';
 import { cityUniforms } from './tsl-materials.js';
 import { QUALITY } from './quality.js';
 
@@ -17,15 +17,25 @@ const softRect = (x, y, hw, lo, hi, e = 0.012) => smoothstep(N(hw).add(e), N(hw)
 /**
  * `bu`, `fv`: metres along the wall from the window's middle and up its storey (nodes); `open`: 1 where a window stands; `half`, `lo`,
  * `hi`: the opening (numbers or nodes); `sill`: { half, lo, hi } of it, `out` m before the wall; `shutters`: 1 where the house has them.
- * Returns u, v (where the look ends), win (the frame and glass), rect(hw, lo, hi) a rectangle on their plane, flat(x): x where the
+ * `arch`: 1 where the opening ends in a half circle under `hi` (a number or a node), nothing for square ones; `ribbon`: the windows' spacing
+ * where they join into a band (no sides between them; `joined`: 1 where they do, `over`: how many bays on the look ends, for what a pane has of its own).
+ * Returns u, v (where the look ends), shift (how far along the wall that is), win (the frame and glass), rect(hw, lo, hi) a rectangle on their plane, shape(d) the opening drawn in by d m, flat(x): x where the
  * windows are flat, else nothing (the sill drawn on the wall); finish(material, colour, sill's colour, sill's mask) sets the colour, the
  * reveal's light and the shadows; mirror(material, shiny, id) adds the sky in the glass, after the material's own emissive.
  */
-export function windowDepth({ bu, fv, open, half, lo, hi, depth = 0.2, sill = null, out: stand = 0.08, shutters = null, leaf = 0.44 }) {
+export function windowDepth({ bu, fv, open, half, lo, hi, depth = 0.2, sill = null, out: stand = 0.08, shutters = null, leaf = 0.44, arch = null, ribbon = 0, joined = 1 }) {
   half = N(half); lo = N(lo); hi = N(hi);
+  // how far inside the opening drawn in by `d` a point is (negative outside)
+  const within = (x, y, d = 0) => {
+    const w = half.sub(d), foot = y.sub(lo.add(d)), beside = w.sub(abs(x)), square = min(min(ribbon ? mix(beside, float(1e3), joined) : beside, foot), hi.sub(d).sub(y));
+    if (arch === null) return square;
+    const over = y.sub(hi.sub(half));
+    return mix(square, mix(min(w.sub(abs(x)), foot), w.sub(length(vec2(x, over))), step(0, over)), arch);
+  };
+  const drawn = (x, y, d, e) => smoothstep(-e, e, within(x, y, d));
   if (!QUALITY.windowDepth || !QUALITY.surfaceTextures) {
-    const rect = (hw, a, b, e) => softRect(bu, fv, hw, a, b, e);
-    return { on: false, u: bu, v: fv, rect, win: rect(half, lo, hi).mul(open), flat: (x) => x, finish(m, c) { m.colorNode = c; }, mirror() {} };
+    const rect = (hw, a, b, e) => softRect(bu, fv, hw, a, b, e), shape = (d = 0, e = 0.012) => drawn(bu, fv, d, e).mul(open);
+    return { on: false, u: bu, v: fv, over: float(0), shift: float(0), rect, shape, win: shape(), flat: (x) => x, finish(m, c) { m.colorNode = c; }, mirror() {} };
   }
   const n = normalWorldGeometry, along = normalize(vec3(n.z, 0, n.x.negate()));
   // (flat again far off, where a reveal is under a pixel)
@@ -35,19 +45,29 @@ export function windowDepth({ bu, fv, open, half, lo, hi, depth = 0.2, sill = nu
   const at = vec2(bu, fv).toVar(), mid = lo.add(hi).mul(0.5), tall = hi.sub(lo).mul(0.5);
   // (every edge a pixel wide: the canvas's own smoothing sees only the triangles')
   const px = max(max(fwidth(bu), fwidth(fv)), 1e-4).mul(0.75).min(0.1).toVar(), edge = (d) => smoothstep(px.negate(), px, d);
-  const inside = edge(min(half.sub(abs(at.x)), tall.sub(abs(at.y.sub(mid))))).mul(open).toVar();
+  const inside = edge(within(at.x, at.y)).mul(open).toVar();
   // how deep the look gets before a side stops it
-  const sideX = half.sub(at.x.mul(sign(slant.x))).div(max(abs(slant.x), 1e-3)).toVar();
+  const beside = half.sub(at.x.mul(sign(slant.x))).div(max(abs(slant.x), 1e-3)), sideX = (ribbon ? mix(beside, float(1e3), joined) : beside).toVar();
   const sideY = tall.sub(at.y.sub(mid).mul(sign(slant.y))).div(max(abs(slant.y), 1e-3)).toVar();
-  const stop = max(min(sideX, sideY), 0).toVar(), deep = min(stop, D).toVar(), reveal = edge(D.sub(stop).mul(steep)).toVar();
+  let first = min(sideX, sideY), round = null;
+  const spring = hi.sub(half);
+  if (arch !== null) {
+    // (the round head: the far side of the circle, where the look leaves by it)
+    const c = at.sub(vec2(0, spring)), a = max(slant.dot(slant), 1e-4), b = c.dot(slant), root = b.mul(b).sub(a.mul(c.dot(c).sub(half.mul(half))));
+    const far = root.max(0).sqrt().sub(b).div(a).toVar();
+    round = step(spring, at.y.add(slant.y.mul(far))).mul(step(0, root)).mul(arch).toVar();
+    first = mix(first, far, round);
+  }
+  const stop = max(first, 0).toVar(), deep = min(stop, D).toVar(), reveal = edge(D.sub(stop).mul(steep)).toVar();
   const hit = at.add(slant.mul(deep)).toVar();
-  const side = mix(vec3(0, sign(slant.y).negate(), 0), along.mul(sign(slant.x).negate()), step(sideX, sideY));
+  let side = mix(vec3(0, sign(slant.y).negate(), 0), along.mul(sign(slant.x).negate()), step(sideX, sideY));
+  if (round) side = mix(side, along.mul(hit.x.negate()).add(vec3(0, 1, 0).mul(spring.sub(hit.y))).div(half), round);
 
   // the sun from there: does it come in through the opening?
   const sun = normalize(cityUniforms.uSkySunDir), out = max(sun.dot(n), 0.04), rise = vec2(sun.dot(along), sun.y).div(out).toVar();
   const from = hit.add(rise.mul(deep)), soft = 0.012;
   const box = (p, x0, x1, y0, y1) => smoothstep(-soft, soft, min(min(p.x.sub(x0), N(x1).sub(p.x)), min(p.y.sub(y0), N(y1).sub(p.y))));
-  const through = box(from, half.negate(), half, lo, hi);
+  const through = smoothstep(-soft, soft, within(from.x, from.y));
   let cast = float(0);
   if (shutters) {
     const beside = at.add(rise.mul(0.045)), x0 = half.add(0.06), x1 = x0.add(leaf);
@@ -73,12 +93,14 @@ export function windowDepth({ bu, fv, open, half, lo, hi, depth = 0.2, sill = nu
   if (ledge) lit = mix(lit, float(1), ledge);
 
   // the light of the sky reaches less far into the corners
-  const corner = min(half.sub(abs(hit.x)), tall.sub(abs(hit.y.sub(mid))));
+  const corner = within(hit.x, hit.y);
   const shade = mix(float(1), mix(mix(float(0.6), float(1), smoothstep(0, 0.2, corner)), float(0.8).sub(clamp(deep.div(depth), 0, 1).mul(0.42)), reveal), inside.mul(near));
   const win = inside.mul(float(1).sub(reveal)).toVar();
+  const over = (ribbon ? floor(hit.x.div(ribbon).add(0.5)).mul(joined) : float(0)).toVar(), u = ribbon ? hit.x.sub(over.mul(ribbon)) : hit.x;
   return {
-    on: true, u: hit.x, v: hit.y, win,
-    rect: (hw, a, b, e) => softRect(hit.x, hit.y, hw, a, b, e).mul(win),
+    on: true, u, v: hit.y, over, shift: hit.x.sub(bu), win,
+    rect: (hw, a, b, e) => softRect(u, hit.y, hw, a, b, e).mul(win),
+    shape: (d = 0, e = 0.012) => drawn(u, hit.y, d, e).mul(win),
     flat: () => float(0),
     finish(m, c, sillColour = null, sillMask = float(1)) {
       let colour = vec3(c).mul(shade), mask = reveal.mul(inside), normal = side;

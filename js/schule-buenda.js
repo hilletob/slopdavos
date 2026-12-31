@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { OSM_IDS, SCHULE_BUENDA, canopyRing, coverRuns, groundOutlines, newOpenings, onWall, outwardRing, partById, wallFrame, windowsFrom } from './schule-buenda-data.js';
 
 export { SCHULE_BUENDA };
@@ -68,24 +69,27 @@ function materials() {
   {
     const S = ALT, m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: S.bay, storey: S.storey, closed: CLOSED, winHalf: S.half });
-    const band = rect(S.half, S.lo, S.hi).mul(open);
-    const post = smoothstep(S.bay / 2 - 0.06, S.bay / 2 - 0.035, abs(bu)).mul(near);
-    const pane = rect(S.half, S.lo + 0.06, S.hi - 0.06).mul(float(1).sub(post)).mul(open);
+    // sunk into the wall, one band (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: S.half, lo: S.lo, hi: S.hi, ribbon: S.bay, sill: { half: 1e3, lo: S.lo - 0.1, hi: S.lo - 0.01 } });
+    const band = sunk.win;
+    const post = smoothstep(S.bay / 2 - 0.06, S.bay / 2 - 0.035, abs(sunk.u)).mul(near);
+    const pane = sunk.rect(S.half, S.lo + 0.06, S.hi - 0.06).mul(float(1).sub(post));
     const plaster = mix(vec3(0.5, 0.5, 0.48), vec3(0.58, 0.58, 0.555), worldNoise(0.4));
-    const sill = rect(S.half + 0.05, S.lo - 0.1, S.lo - 0.01).mul(open).mul(near);
+    const sill = sunk.flat(rect(S.half + 0.05, S.lo - 0.1, S.lo - 0.01).mul(open).mul(near));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)).add(57));
     const tone = mix(vec3(0.02, 0.026, 0.03), vec3(0.07, 0.085, 0.095), worldNoise(0.07));
     const lit = litWindow(bay, storey.add(half.mul(3.3)), 57, { share: 0.06, late: 0.02, tone: GLOW_TONE });
-    const blind = step(float(S.hi - 0.06).sub(step(0.6, id).mul(0.8)), fv).mul(pane).mul(near);
+    const blind = step(float(S.hi - 0.06).sub(step(0.6, id).mul(0.8)), sunk.v).mul(pane).mul(near);
     let c = mix(plaster, vec3(0.36, 0.36, 0.35), sill);
     c = mix(c, vec3(0.05, 0.05, 0.05), band);
     c = mix(c, tone, pane);
     c = mix(c, vec3(0.5, 0.48, 0.42), blind);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(0.36, 0.36, 0.35));
     const shiny = pane.mul(float(1).sub(blind));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     m.emissiveNode = lit.mul(pane).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.alt = m;
   }
   // The sports hall: vertical grey ribs of 0.3 m, a concrete base, dark glazing bands with mullions on the walls that

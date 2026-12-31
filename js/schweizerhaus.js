@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   SCHWEIZERHAUS, arcadePosts, crossOutline, crossRoofY, groundOutline, loggiaPosts, mainRoofY, northGable, onWall, toWorld, wallFrame, westFront
 } from './schweizerhaus-data.js';
@@ -55,14 +56,17 @@ function wallMaterial({ bay: BAY, single, pair, shutter, seed }) {
   const isPair = step(abs(bay), 0.5);
   const casing = mix(float(single), float(pair), isPair);
   const open = step(abs(bay.mul(BAY)).add(casing).add(shutter + 0.3), half);
-  const win = box(bu, fv, casing, WIN.lo, WIN.hi).mul(open);
+  // sunk into the wall (js/window-depth.js)
+  const beside = shutter > 0 ? { shutters: float(1), leaf: shutter } : {};
+  const sunk = windowDepth({ bu, fv, open, half: casing, lo: WIN.lo, hi: WIN.hi, sill: { half: casing.add(0.06), lo: WIN.lo - 0.09, hi: WIN.lo }, ...beside });
+  const win = sunk.win;
   // the sashes: one in a single, two in a pair (a post of the casing between them)
   const pc = casing.sub(0.01).mul(0.5);
-  const xs = mix(bu, abs(bu).sub(pc), isPair), hs = mix(casing.sub(0.07), casing.sub(0.13).mul(0.5), isPair);
-  const sash = box(xs, fv, hs, WIN.lo + 0.07, WIN.hi - 0.07).mul(open);
+  const xs = mix(sunk.u, abs(sunk.u).sub(pc), isPair), hs = mix(casing.sub(0.07), casing.sub(0.13).mul(0.5), isPair);
+  const sash = box(xs, sunk.v, hs, WIN.lo + 0.07, WIN.hi - 0.07).mul(win);
   const tr = WIN.lo + (WIN.hi - WIN.lo) * 0.7;
-  const bars = smoothstep(0.035, 0.022, abs(xs)).max(smoothstep(0.035, 0.022, abs(fv.sub(tr))));
-  const pane = box(xs, fv, hs.sub(0.06), WIN.lo + 0.13, WIN.hi - 0.13).mul(float(1).sub(bars.mul(fine))).mul(open);
+  const bars = smoothstep(0.035, 0.022, abs(xs)).max(smoothstep(0.035, 0.022, abs(sunk.v.sub(tr))));
+  const pane = box(xs, sunk.v, hs.sub(0.06), WIN.lo + 0.13, WIN.hi - 0.13).mul(float(1).sub(bars.mul(fine))).mul(win);
   // the shutters folded back beside the casing, their louvres fading out with distance
   let shut = float(0);
   if (shutter > 0) {
@@ -71,7 +75,7 @@ function wallMaterial({ bay: BAY, single, pair, shutter, seed }) {
     shut = box(xo, fv, float(shutter / 2 - 0.015), WIN.lo + 0.02, WIN.hi - 0.02).mul(open).mul(float(1).sub(louvre));
   }
   const hood = box(bu, fv, casing.add(0.1), WIN.hi + 0.02, WIN.hi + 0.2).mul(open).mul(near);
-  const sill = box(bu, fv, casing.add(0.06), WIN.lo - 0.09, WIN.lo).mul(open).mul(near);
+  const sill = sunk.flat(box(bu, fv, casing.add(0.06), WIN.lo - 0.09, WIN.lo).mul(open).mul(near));
   // the plaster: weathering, the floors' bands, the lower floors darker
   const low = step(38.5, storey).mul(step(storey, 40.5));
   const band = step(40.5, storey).mul(smoothstep(0.16, 0.13, fv)).mul(near);
@@ -83,12 +87,13 @@ function wallMaterial({ bay: BAY, single, pair, shutter, seed }) {
   const glassC = mix(vec3(0.02, 0.024, 0.028), vec3(0.06, 0.075, 0.09), worldNoise(0.07));
   c = mix(c, glassC, pane);
   c = mix(c, vec3(...SHUTTER), shut);
-  m.colorNode = c;
+  sunk.finish(m, c, vec3(0.36, 0.33, 0.27));
   m.roughnessNode = mix(float(0.9), float(0.12), pane);
   m.metalnessNode = pane.mul(0.5);
   // (a library and offices: a window lit here and there in the evening, few towards midnight)
   m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), seed, { share: 0.3, late: 0.06, tone: twoTones([1.0, 0.8, 0.56], [0.88, 0.92, 1.0], 0.8) })
     .mul(pane).mul(glow.mul(1.1));
+  sunk.mirror(m, pane, bay.add(storey.mul(7.3)));
   return m;
 }
 

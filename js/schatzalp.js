@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
-import { abs, float, fract, hash, length, mix, smoothstep, step, uv, vec2, vec3 } from 'three/tsl';
+import { abs, float, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { SCHATZALP, frontFrame, galleryStretch, groundOutlines, onFront, onWall, outwardRing, porchStretch, wallFrame } from './schatzalp-data.js';
 
 export { SCHATZALP };
@@ -64,39 +65,42 @@ function materials() {
   // a light sill; on the ground floor tall arched windows; curtains drawn in some; hotel rooms lit here and there
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
-    const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
+    const { half, bay, bu, storey, fv, open } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
     const isG = step(abs(storey.sub(GROUND)), 0.5);
-    const arch = (hw, lo) => rect(hw, lo, ARCH.spring).max(smoothstep(hw + 0.012, hw - 0.012, length(vec2(bu, fv.sub(ARCH.spring)))).mul(step(ARCH.spring, fv)));
-    const win = mix(rect(WIN.half, WIN.lo, WIN.hi), arch(WIN.half, ARCH.lo), isG).mul(open);
-    const inner = mix(rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08), arch(WIN.half - 0.08, ARCH.lo + 0.08), isG).mul(open);
-    const rail = mix(float(WIN.hi - 0.55), float(ARCH.spring), isG);
-    const bars = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(rail))));
-    const pane = inner.mul(float(1).sub(bars.mul(near)));
     const lo = mix(float(WIN.lo), float(ARCH.lo), isG);
-    const sill = rectSill(bu, fv, lo).mul(open).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo, hi: mix(float(WIN.hi), float(ARCH.spring + WIN.half), isG), arch: isG, sill: { half: WIN.half + 0.08, lo: lo.sub(0.09), hi: lo } });
+    const win = sunk.win, inner = sunk.shape(0.08);
+    const rail = mix(float(WIN.hi - 0.55), float(ARCH.spring), isG);
+    const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(rail))));
+    const pane = inner.mul(float(1).sub(bars.mul(near)));
+    const sill = sunk.flat(rectSill(bu, fv, lo).mul(open).mul(near));
     const wall = mix(vec3(...PLASTER).mul(0.92), vec3(...PLASTER).mul(1.05), worldNoise(0.3)).mul(float(1).sub(smoothstep(0.04, 0.015, fv).mul(fine).mul(0.07)));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.62, id).mul(mix(float(0.35), float(0.9), step(0.85, id)));
-    const blind = step(rail.sub(drawn.mul(rail.sub(lo))), fv).mul(step(fv, rail)).mul(pane).mul(near);
+    const blind = step(rail.sub(drawn.mul(rail.sub(lo))), sunk.v).mul(step(sunk.v, rail)).mul(pane).mul(near);
     let c = mix(wall, vec3(...WHITE).mul(0.9), sill);
     c = mix(c, vec3(...WHITE), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.5, 0.47, 0.4), blind);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(...WHITE).mul(0.9));
     const shiny = pane.mul(float(1).sub(blind));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 23, { share: 0.32, late: 0.08, tone }).mul(pane).mul(mix(float(1), float(0.45), blind)).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The lying halls' back wall: plaster in the shade, a tall door per bay (white frame, glazed leaves, a transom),
   // the ceiling's shadow at the top of each floor
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
-    const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: DOOR.half });
-    const door = rect(DOOR.half, DOOR.lo, DOOR.hi).mul(open);
-    const bars = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(DOOR.hi - 0.5))));
-    const pane = rect(DOOR.half - 0.08, DOOR.lo + 0.1, DOOR.hi - 0.08).mul(float(1).sub(bars.mul(near))).mul(open);
+    const { half, bay, bu, storey, fv, open } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: DOOR.half });
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: DOOR.half, lo: DOOR.lo, hi: DOOR.hi });
+    const door = sunk.win;
+    const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(DOOR.hi - 0.5))));
+    const pane = sunk.rect(DOOR.half - 0.08, DOOR.lo + 0.1, DOOR.hi - 0.08).mul(float(1).sub(bars.mul(near))).mul(open);
     const shade = smoothstep(STOREY - 0.9, STOREY - 0.1, fv).mul(0.25).add(smoothstep(0.3, 0, fv).mul(0.1));
     const wall = mix(vec3(...SHADED).mul(0.94), vec3(...SHADED).mul(1.04), worldNoise(0.3)).mul(float(1).sub(shade));
     const id = hash(bay.mul(41.3).add(storey.mul(17.9)).add(half.mul(7.7)));
@@ -104,11 +108,12 @@ function materials() {
     let c = mix(wall, vec3(...WHITE).mul(0.85), door);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.52, 0.48, 0.4), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c);
     const shiny = pane.mul(float(1).sub(curtain));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
     m.emissiveNode = litWindow(bay, storey.add(half.mul(2.1)), 29, { share: 0.3, late: 0.08, tone }).mul(pane).mul(mix(float(1), float(0.5), curtain)).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.loggia = m;
   }
   // The railings' bars: white balusters 14 cm apart, from 8 m on fading into a veil (no shimmer)

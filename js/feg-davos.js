@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   FEG_DAVOS, bays, choirFaces, choirRoofY, groundOutlines, naveRoofY, naveWall, onWall, outwardRing, parts, pointInRing, porchRoofY, sacristyRoofY, toLocal,
   toWorld, wallFrame
@@ -60,11 +61,12 @@ function materials() {
     return max(side, top).mul(open);
   };
   const surround = arch(WIN.half + 0.16, WIN.lo - 0.14);
-  const win = arch(WIN.half, WIN.lo);
-  const pane = arch(WIN.half - 0.07, WIN.lo + 0.07);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.spring + WIN.half, arch: 1, depth: 0.35 });
+  const win = sunk.win, pane = sunk.shape(0.07), gu = sunk.u, gv = sunk.v;
   // the leads: a lattice of lozenges, a bar across every metre (fading out with distance)
-  const la = abs(fract(bu.add(fv).div(0.32)).sub(0.5)), lb = abs(fract(bu.sub(fv).div(0.32)).sub(0.5));
-  const lead = smoothstep(0.44, 0.48, max(la, lb)).max(smoothstep(0.47, 0.485, abs(fract(fv).sub(0.5)))).mul(fine);
+  const la = abs(fract(gu.add(gv).div(0.32)).sub(0.5)), lb = abs(fract(gu.sub(gv).div(0.32)).sub(0.5));
+  const lead = smoothstep(0.44, 0.48, max(la, lb)).max(smoothstep(0.47, 0.485, abs(fract(gv).sub(0.5)))).mul(fine);
   // the rubble stone: courses of ~0.3 m, each stone of a length and a shade of its own, the mortar's joints
   const U = bu.add(bay.mul(D.bay)); // (metres along the wall from its middle)
   const course = floor(v.div(0.3)), cv = fract(v.div(0.3));
@@ -77,15 +79,16 @@ function materials() {
   c = mix(c, vec3(...SURROUND).mul(mix(float(0.96), float(1.04), shade)), surround.mul(near));
   c = mix(c, vec3(0.05, 0.045, 0.04), win);
   // the glass: dark, each light of the lattice a little tinted (amber, green, blue)
-  const tint = hash(floor(bu.add(fv).div(0.32)).mul(7.3).add(floor(bu.sub(fv).div(0.32)).mul(3.1)));
+  const tint = hash(floor(gu.add(gv).div(0.32)).mul(7.3).add(floor(gu.sub(gv).div(0.32)).mul(3.1)));
   const glassC = mix(mix(vec3(0.05, 0.045, 0.03), vec3(0.03, 0.05, 0.04), step(0.5, tint)), vec3(0.03, 0.04, 0.065), step(0.8, tint));
   c = mix(c, mix(glassC, vec3(0.04, 0.04, 0.04), lead), pane);
-  m.colorNode = c;
+  sunk.finish(m, c);
   m.roughnessNode = mix(float(0.93), float(0.2), pane);
   m.metalnessNode = pane.mul(0.3);
   // (a church: a few windows faintly lit of an evening, warm through the coloured lights)
   m.emissiveNode = litWindow(bay, half.mul(3.3), 53, { share: 0.25, late: 0.05, tone: twoTones([1.0, 0.72, 0.4], [1.0, 0.85, 0.6], 0.6), vary: false })
     .mul(pane).mul(float(1).sub(lead.mul(0.8))).mul(tint.mul(0.5).add(0.5)).mul(glow.mul(0.8));
+  sunk.mirror(m, pane, bay);
   M.walls = m;
   return M;
 }

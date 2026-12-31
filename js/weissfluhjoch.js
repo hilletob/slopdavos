@@ -9,6 +9,7 @@ import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { funicularTrack } from './funicular-track.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   WEISSFLUHJOCH, footprints, skinOf, hallBoxes, onWall, outFrame, outwardRing, partAt, partById, roofAt, ropeCrossing, segmentInBox, wallFrame
 } from './weissfluhjoch-data.js';
@@ -105,8 +106,32 @@ function wallMaterial() {
   const grid = (w, hw) => { const bay = floor(U.div(w).add(0.5)); return { bay, bu: U.sub(bay.mul(w)), open: step(abs(bay.mul(w)).add(hw + 0.4), half) }; };
   // rows of storeys `h` m from `base`: the storey and metres up from its foot
   const rows = (base, h) => { const sv = y.sub(base - Y0), st = floor(sv.div(h)); return { st, fv: sv.sub(st.mul(h)) }; };
+  // The windows of all nine, sunk into the wall (js/window-depth.js): where they stand, chosen by the skin before the skins are drawn
+  // ([mask, along the bay, up the storey, half width, foot, head, 1 where there is one, 1 for a band of them])
+  const openings = () => {
+    const S = W.slf, P = W.parsenn, St = W.station, Y = W.yellow.storey, all = [];
+    const add = (k, zone, g, fv, hw, lo, hi, some = one, joined = 0) => all.push({ on: is(k).mul(zone), bu: g.bu, fv, hw, lo, hi, open: g.open.mul(some), joined });
+    const g0 = grid(3.0, 0.62), larch = band(S.larch, S.solar2), white = step(S.white - Y0, y);
+    add(0, one.sub(step(S.solar1 - Y0, y)), g0, rows(S.stone, S.storey).fv, 0.5, 0.9, 2.3);
+    add(0, larch, g0, y.sub(S.larch - Y0), 0.62, 0.55, 2.45); add(0, white, g0, rows(S.white, S.whiteStorey).fv, 0.6, 0.8, 2.35);
+    add(1, step(0, y).mul(one.sub(step(W.tower.head - Y0 - 0.4, y))), grid(3.2, 0.42), rows(Y0, W.tower.storey).fv, 0.42, 1.1, 2.2);
+    const gP = grid(2.6, 1.05), glazed = band(P.terrace, P.glazed), upper = step(P.band - Y0, y), uf = rows(P.band, P.storey).fv;
+    for (const k of [2, 8]) add(k, glazed, gP, y.sub(P.terrace - Y0), 1.12, 0.12, 3.3);
+    add(2, upper, gP, uf, 1.0, 0.35, 2.75);
+    add(8, upper, { bu: gP.bu, open: step(abs(U).add(0.7), half) }, uf, 1.3, 0.45, 2.65, one, 1);
+    const sr = rows(St.floor, St.storey), s = grid(5.6, 1.15), yr = rows(Y0, Y), g6 = grid(3.0, 0.5);
+    add(3, one, grid(2.8, 0.75), sr.fv, 0.75, 0.95, 2.45);
+    add(4, one, s, sr.fv, 1.15, 0.85, 2.45, step(0.55, hash(s.bay.mul(13.7).add(sr.st.mul(7.1)))).mul(step(7.5, y)));
+    add(5, one, grid(2.6, 0.55), yr.fv, 0.55, 0.9, 2.3);
+    add(6, one, g6, yr.fv, 0.5, 1.0, 2.2, step(0.75, hash(g6.bay.mul(17.3).add(yr.st.mul(5.9)))));
+    add(7, one, grid(2.8, 0.6), yr.fv, 0.6, 0.9, 2.2);
+    const sum = (f) => all.reduce((a, o) => a.add(o.on.mul(f(o))), float(0)).toVar();
+    // (where no window can be, one of a metre that is shut)
+    return { bu: sum((o) => o.bu), fv: sum((o) => o.fv), open: sum((o) => o.open), half: sum((o) => o.hw).max(0.1), lo: sum((o) => o.lo), hi: sum((o) => o.hi).max(0.2), joined: sum((o) => o.joined) };
+  };
+  const sunk = windowDepth({ ...openings(), ribbon: 2.6 });
   // a window: its outline (with the frame) and its pane
-  const win = (bu, fv, hw, lo, hi, f = 0.07) => [rectMask(bu, fv, hw, lo, hi), rectMask(bu, fv, hw - f, lo + f, hi - f)];
+  const win = (f = 0.07) => [sunk.win, sunk.shape(f)];
   const glassC = mix(vec3(0.02, 0.026, 0.032), vec3(0.075, 0.09, 0.1), worldNoise(0.08));
   const warm = twoTones([1.0, 0.74, 0.46], [0.86, 0.9, 1.0], 0.7);
 
@@ -128,9 +153,9 @@ function wallMaterial() {
     const S = W.slf, g = grid(3.0, 0.62);
     const stone = one.sub(step(S.solar1 - Y0, y));
     const solar = band(S.solar1, S.larch).add(band(S.solar2, S.white)), larch = band(S.larch, S.solar2), white = step(S.white - Y0, y);
-    const sr = rows(S.stone, S.storey), [so, sp] = win(g.bu, sr.fv, 0.5, 0.9, 2.3);
-    const [lo, lp] = win(g.bu, y.sub(S.larch - Y0), 0.62, 0.55, 2.45);
-    const wr = rows(S.white, S.whiteStorey), [wo, wp] = win(g.bu, wr.fv, 0.6, 0.8, 2.35);
+    const sr = rows(S.stone, S.storey), [so, sp] = win();
+    const [lo, lp] = win();
+    const [wo, wp] = win();
     const outer = so.mul(stone).add(lo.mul(larch)).add(wo.mul(white)).mul(g.open);
     const pane = sp.mul(stone).add(lp.mul(larch)).add(wp.mul(white)).mul(g.open);
     // (the shutters: two leaves of orange-brown boards, their slats across)
@@ -162,7 +187,7 @@ function wallMaterial() {
   {
     const T = W.tower, g = grid(3.2, 0.42), tr = rows(Y0, T.storey);
     const head = step(T.head - Y0, y), low = step(0, y).mul(one.sub(step(T.head - Y0 - 0.4, y)));
-    const [o, p] = win(g.bu, tr.fv, 0.42, 1.1, 2.2);
+    const [o, p] = win();
     // (the head: a cube clad in light blue-grey sheet, tall panels with standing seams every 1.2 m and a joint every
     // 2.4 m up, as the photographs show it under the emblem)
     const seams = smoothstep(0.455, 0.49, abs(fract(U.div(1.2)).sub(0.5))).max(smoothstep(0.47, 0.495, abs(fract(y.div(2.4)).sub(0.5)))).mul(mid);
@@ -181,9 +206,9 @@ function wallMaterial() {
   let c2, r2, m2, e2;
   {
     const P = W.parsenn, g = grid(2.6, 1.05);
-    const plinth = one.sub(step(P.terrace - Y0, y)), glazed = band(P.terrace, P.glazed), upper = step(P.band - Y0, y), ur = rows(P.band, P.storey);
-    const [, gp] = win(g.bu, y.sub(P.terrace - Y0), 1.12, 0.12, 3.3, 0.1);
-    const [uo, up] = win(g.bu, ur.fv, 1.0, 0.35, 2.75, 0.06);
+    const plinth = one.sub(step(P.terrace - Y0, y)), glazed = band(P.terrace, P.glazed), upper = step(P.band - Y0, y);
+    const [, gp] = win(0.1);
+    const [uo, up] = win(0.06);
     const boards = one.sub(smoothstep(0.4, 0.47, abs(fract(y.div(0.18)).sub(0.5))).mul(fine).mul(0.35));
     const timber = mix(vec3(0.1, 0.06, 0.032), vec3(0.16, 0.095, 0.05), worldNoise(0.6)).mul(boards);
     const pane = gp.mul(glazed).add(up.mul(upper)).mul(g.open);
@@ -211,15 +236,15 @@ function wallMaterial() {
     const concrete = mix(vec3(0.43, 0.43, 0.415), vec3(0.56, 0.555, 0.535), worldNoise(0.25).mul(0.55).add(streak.mul(0.45)))
       .mul(formwork).mul(one.sub(tie.mul(0.35))).mul(one.sub(slab.mul(0.1)));
     const wall = mix(concrete, rubble, one.sub(step(7.5, y)));
-    const [o, p] = win(g.bu, sr.fv, 0.75, 0.95, 2.45, 0.08);
+    const [o, p] = win(0.08);
     const bandOuter = o.mul(g.open), bandPane = p.mul(g.open);
     c3 = mix(mix(concrete, vec3(0.08, 0.08, 0.085), bandOuter), glassC, bandPane);
     r3 = mix(float(0.92), float(0.12), bandPane);
     m3 = bandPane.mul(0.5);
     e3 = litWindow(g.bay, sr.st, 59, { share: 0.22, late: 0.06, tone: warm }).mul(bandPane).mul(glow);
     const s = grid(5.6, 1.15), some = step(0.55, hash(s.bay.mul(13.7).add(sr.st.mul(7.1)))).mul(step(7.5, y)).mul(s.open);
-    const [so, sp] = win(s.bu, sr.fv, 1.15, 0.85, 2.45, 0.1);
-    const mullion = smoothstep(0.06, 0.04, abs(s.bu));
+    const [so, sp] = win(0.1);
+    const mullion = smoothstep(0.06, 0.04, abs(sunk.u));
     const outer = so.mul(some), pane = sp.mul(some).mul(one.sub(mullion));
     // (the dirt running down under each opening)
     const drip = rectMask(s.bu, sr.fv, 1.1, 0.0, 0.85).mul(streak).mul(some).mul(0.18);
@@ -231,7 +256,7 @@ function wallMaterial() {
   // 5 the institute's north front: yellow plaster, a white-framed window in every bay of every storey
   let c5, r5, m5, e5;
   {
-    const g = grid(2.6, 0.55), yr = rows(Y0, W.yellow.storey), [o, p] = win(g.bu, yr.fv, 0.55, 0.9, 2.3, 0.08);
+    const g = grid(2.6, 0.55), yr = rows(Y0, W.yellow.storey), [o, p] = win(0.08);
     const yellow = mix(vec3(0.48, 0.32, 0.045), vec3(0.58, 0.41, 0.07), worldNoise(0.3));
     const outer = o.mul(g.open), pane = p.mul(g.open);
     c5 = mix(mix(yellow, vec3(0.6, 0.6, 0.58), outer), glassC, pane);
@@ -247,14 +272,14 @@ function wallMaterial() {
     const oxblood = mix(vec3(0.16, 0.038, 0.026), vec3(0.24, 0.06, 0.04), worldNoise(0.3)).mul(seams);
     const yr = rows(Y0, W.yellow.storey);
     const g = grid(3.0, 0.5), few = step(0.75, hash(g.bay.mul(17.3).add(yr.st.mul(5.9)))).mul(g.open);
-    const [o, p] = win(g.bu, yr.fv, 0.5, 1.0, 2.2, 0.06);
+    const [o, p] = win(0.06);
     const pane6 = p.mul(few);
     c6 = mix(mix(oxblood, vec3(0.05, 0.05, 0.055), o.mul(few)), glassC, pane6);
     r6 = mix(float(0.55), float(0.12), pane6);
     m6 = mix(float(0.3), float(0.5), pane6);
     e6 = litWindow(g.bay, yr.st, 71, { share: 0.2, late: 0.05, tone: warm }).mul(pane6).mul(glow);
     const R = W.redblock, h = grid(2.8, 0.6), up = step(R.upper - Y0, y);
-    const [o7, p7] = win(h.bu, yr.fv, 0.6, 0.9, 2.2, 0.07);
+    const [o7, p7] = win();
     const pane7 = p7.mul(h.open);
     const light = mix(vec3(0.42, 0.42, 0.4), vec3(0.5, 0.5, 0.48), worldNoise(0.3));
     c7 = mix(mix(mix(light, oxblood, up), mix(vec3(0.58, 0.58, 0.56), vec3(0.06, 0.05, 0.05), up), o7.mul(h.open)), glassC, pane7);
@@ -269,12 +294,11 @@ function wallMaterial() {
   {
     const P = W.parsenn, g = grid(2.6, 1.05);
     const plinth = one.sub(step(P.terrace - Y0, y)), glazed = band(P.terrace, P.glazed), stoneBand = band(P.glazed, P.band), upper = step(P.band - Y0, y);
-    const ur = rows(P.band, P.storey), ends = step(abs(U).add(0.7), half);
-    const [, gp] = win(g.bu, y.sub(P.terrace - Y0), 1.12, 0.12, 3.3, 0.1);
+    const [, gp] = win(0.1);
     // (the ribbon: a red band the length of the wall, panes between red mullions every 1.3 m)
-    const ribbon = rectMask(float(0), ur.fv, 1e4, 0.45, 2.65).mul(ends).mul(upper);
-    const mull = smoothstep(0.05, 0.07, abs(fract(U.div(1.3).add(0.5)).sub(0.5)).mul(1.3));
-    const rp = rectMask(float(0), ur.fv, 1e4, 0.6, 2.5).mul(mull).mul(ends).mul(upper);
+    const ribbon = sunk.win.mul(upper);
+    const mull = smoothstep(0.05, 0.07, abs(fract(U.add(sunk.shift).div(1.3).add(0.5)).sub(0.5)).mul(1.3));
+    const rp = sunk.shape(0.15).mul(mull).mul(upper);
     const boards = one.sub(smoothstep(0.4, 0.47, abs(fract(y.div(0.18)).sub(0.5))).mul(fine).mul(0.35));
     const timber = mix(vec3(0.12, 0.07, 0.035), vec3(0.2, 0.12, 0.06), worldNoise(0.6)).mul(boards);
     const pane = gp.mul(glazed).mul(g.open).add(rp);
@@ -286,10 +310,12 @@ function wallMaterial() {
     e8 = vec3(1.0, 0.72, 0.42).mul(0.05).add(litWindow(floor(U.div(1.3)), floor(y.div(3.3)), 49, { share: 0.15, late: 0.03, tone: warm })).mul(pane).mul(glow);
   }
   const pick = (...k) => k.slice(1).reduce((acc, n, i) => mix(acc, n, is(i + 1)), k[0]);
-  m.colorNode = pick(c0, c1, c2, c3, c4, c5, c6, c7, c8);
+  sunk.finish(m, pick(c0, c1, c2, c3, c4, c5, c6, c7, c8));
   m.roughnessNode = pick(r0, r1, r2, r3, r4, r5, r6, r7, r8);
   m.metalnessNode = pick(m0, m1, m2, m3, m4, m5, m6, m7, m8);
   m.emissiveNode = pick(e0, e1, e2, e3, e4, e5, e6, e7, e8);
+  // (the metal of a wall's sheets is no glass)
+  sunk.mirror(m, sunk.shape(0.1), floor(U.div(2.6)).add(floor(y.div(3.1)).mul(7.3)));
   return m;
 }
 

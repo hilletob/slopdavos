@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
-import { abs, attribute, float, floor, fract, hash, length, mix, smoothstep, step, uv, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   MONTANA, atticStretch, bays, gableRoof, groundOutlines, hotelV, insideOther, onWall, outwardRing, part, wallFrame, wallNear, wallStretches,
   windowedTop
@@ -53,13 +54,6 @@ const CREAM = [0.46, 0.4, 0.27], OXBLOOD = [0.2, 0.062, 0.042], BROWN = [0.08, 0
 
 /** A soft-edged rectangle |x| < hw, lo < y < hi (all nodes or numbers) */
 const box2 = (x, y, hw, lo, hi, e = 0.012) => smoothstep(float(hw).add(e), float(hw).sub(e), abs(x)).mul(smoothstep(float(lo).sub(e), float(lo).add(e), y)).mul(smoothstep(float(hi).add(e), float(hi).sub(e), y));
-/** A window's opening: a rectangle, its head round-arched where `arch` is 1 */
-function opening(bu, fv, hw, lo, hi, arch, e = 0.012) {
-  const spring = float(hi).sub(float(hw).mul(arch));
-  const rect = box2(bu, fv, hw, lo, spring, e);
-  const round = smoothstep(float(hw).add(e), float(hw).sub(e), length(vec2(bu, fv.sub(spring)))).mul(step(spring, fv)).mul(arch);
-  return rect.max(round);
-}
 
 function materials() {
   const M = {};
@@ -94,25 +88,26 @@ function materials() {
     const lo = mix(float(WIN.lo), mix(float(HW.upLo), float(HW.lo), gf), hall);
     const hi = mix(float(WIN.hi).add(arch.mul(0.2)), mix(float(HW.upHi), float(HW.hi), gf), hall);
     const open = step(abs(bay.mul(bayW)).add(hw).add(0.4), half);
-    const win = opening(bu, fv, hw, lo, hi, arch).mul(open);
-    const pane = opening(bu, fv, hw.sub(0.08), lo.add(0.08), hi.sub(0.08), arch).mul(open);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: hw, lo, hi, arch, sill: { half: hw.add(0.1), lo: lo.sub(0.12), hi: lo } });
+    const win = sunk.win, pane = sunk.shape(0.08);
     const transomAt = mix(hi.sub(0.55), float(HW.hi - HW.half - 0.05), gf);
-    const bars = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.04, 0.025, abs(fv.sub(transomAt)))).mul(near);
+    const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.04, 0.025, abs(sunk.v.sub(transomAt)))).mul(near);
     const glassM = pane.mul(float(1).sub(bars));
-    const sill = box2(bu, fv, hw.add(0.1), lo.sub(0.12), lo, 0.01).mul(open).mul(near);
+    const sill = sunk.flat(box2(bu, fv, hw.add(0.1), lo.sub(0.12), lo, 0.01).mul(open).mul(near));
     const plinth = mix(step(v, hotelV(FLOOR + 0.7)), step(v, 0.7), hall);
     const wall = mix(vec3(...CREAM).mul(0.93), vec3(...CREAM).mul(1.06), worldNoise(0.3));
     const red = mix(vec3(...OXBLOOD).mul(0.9), vec3(...OXBLOOD).mul(1.1), worldNoise(0.5));
     // (curtains half drawn in some of the rooms)
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.55, id).mul(mix(float(0.35), float(0.9), step(0.85, id))).mul(float(1).sub(hall));
-    const curtain = step(hi.sub(0.1).sub(drawn.mul(hi.sub(lo).sub(0.2))), fv).mul(glassM).mul(near);
+    const curtain = step(hi.sub(0.1).sub(drawn.mul(hi.sub(lo).sub(0.2))), sunk.v).mul(glassM).mul(near);
     let c = mix(wall, red, plinth);
     c = mix(c, vec3(...WHITE), sill);
     c = mix(c, vec3(...BROWN), win);
     c = mix(c, glassC, glassM);
     c = mix(c, vec3(0.5, 0.46, 0.38), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(...WHITE));
     const shiny = glassM.mul(float(1).sub(curtain));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
@@ -120,6 +115,7 @@ function materials() {
     const rooms = litWindow(bay, storey.add(half.mul(3.1)), 37, { share: 0.38, late: 0.1, tone: twoTones([1.0, 0.74, 0.46], [0.95, 0.88, 0.76], 0.75) });
     const hallLit = vec3(1.0, 0.8, 0.55).mul(float(0.08).add(litWindow(bay, gf.add(half.mul(2.3)), 41, { share: 0.3, late: 0.05, tone: () => vec3(0.9, 0.7, 0.45), vary: false }).x));
     m.emissiveNode = mix(rooms, hallLit, hall).mul(pane).mul(mix(float(1), float(0.4), curtain)).mul(glow.mul(1.05));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The bar's and the Stube's walls: red-brown plaster, the ground floor's big windows in white frames with a transom,
@@ -131,14 +127,15 @@ function materials() {
     const bay = floor(U.div(AW.bay).add(0.5)), bu = U.sub(bay.mul(AW.bay));
     const hw = mix(float(AW.upHalf), float(AW.half), gf), lo = mix(float(AW.upLo), float(AW.lo), gf), hi = mix(float(AW.upHi), float(AW.hi), gf);
     const open = step(abs(bay.mul(AW.bay)).add(hw).add(0.4), half);
-    const win = box2(bu, v, hw, lo, hi).mul(open);
-    const pane = box2(bu, v, hw.sub(0.09), lo.add(0.09), hi.sub(0.09)).mul(open);
-    const bars = smoothstep(0.05, 0.035, abs(v.sub(mix(hi.sub(0.6), float(AW.transom), gf)))).max(smoothstep(0.04, 0.025, abs(bu)).mul(float(1).sub(gf))).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv: v, open, half: hw, lo, hi });
+    const win = sunk.win, pane = sunk.shape(0.09);
+    const bars = smoothstep(0.05, 0.035, abs(sunk.v.sub(mix(hi.sub(0.6), float(AW.transom), gf)))).max(smoothstep(0.04, 0.025, abs(sunk.u)).mul(float(1).sub(gf))).mul(near);
     const glassM = pane.mul(float(1).sub(bars));
     const wall = mix(vec3(...OXBLOOD).mul(0.9), vec3(...OXBLOOD).mul(1.12), worldNoise(0.4));
     let c = mix(wall, vec3(...WHITE), win);
     c = mix(c, glassC, glassM);
-    m.colorNode = c;
+    sunk.finish(m, c);
     m.roughnessNode = mix(float(0.9), float(0.12), glassM);
     m.metalnessNode = glassM.mul(0.5);
     // (at night the bar is shut but for a faint glow and a lamp here and there; the rooms over it lit now and then)
@@ -146,6 +143,7 @@ function materials() {
     const shop = vec3(1.0, 0.78, 0.5).mul(mix(float(0.05), float(0.4), step(0.72, id)));
     const rooms = litWindow(bay, half.mul(5.3), 43, { share: 0.3, late: 0.08, tone: twoTones([1.0, 0.74, 0.46], [0.95, 0.88, 0.76], 0.7) });
     m.emissiveNode = mix(rooms, shop, gf).mul(glassM).mul(glow);
+    sunk.mirror(m, glassM, id);
     M.annex = m;
   }
   // The veranda's glass: white posts every 1.1 m, a transom 2.4 m up, a faint glow at night

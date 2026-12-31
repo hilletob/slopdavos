@@ -7,6 +7,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { onWall, outwardRing, pointInRing, wallFrame } from './spital-data.js';
 import { BELVEDERE, balconyBays, clearStretches, facesFront, isOldFront, nameFrame, part, toOld, wallStretches } from './belvedere-data.js';
 
@@ -50,18 +51,21 @@ function wallMaterial({ storey, bay, window: WIN }, plaster, arch) {
     return max(rect, smoothstep(hw + e, hw - e, r).mul(step(hi, fv)));
   };
   const win = shape(WIN.half + 0.1, WIN.lo - 0.1, WIN.hi).mul(open);
-  const pane = shape(WIN.half - 0.04, WIN.lo, WIN.hi).mul(float(1).sub(smoothstep(0.035, 0.02, abs(bu)).mul(near))).mul(open);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: arch ? WIN.hi + WIN.half : WIN.hi, arch: arch ? 1 : null });
+  const pane = sunk.shape(0.05).mul(float(1).sub(smoothstep(0.035, 0.02, abs(sunk.u)).mul(near)));
   const weather = worldNoise(0.35).mul(0.6).add(mx_noise_float(positionWorld.mul(vec3(1.4, 0.1, 1.4))).mul(0.2).add(0.2));
   const base = vec3(...plaster);
   const wall = mix(base.mul(0.9), base, weather);
   const glassC = mix(vec3(0.02, 0.026, 0.034), vec3(0.08, 0.095, 0.11), worldNoise(0.07));
   let c = mix(wall, vec3(0.78, 0.78, 0.76), win);
   c = mix(c, glassC, pane);
-  m.colorNode = c;
+  sunk.finish(m, c);
   m.roughnessNode = mix(float(0.9), float(0.12), pane);
   m.metalnessNode = pane.mul(0.5);
   const lit = litWindow(b, st.add(half.mul(3.3)), 7, { share: 0.45, late: 0.12, tone: twoTones([1.0, 0.72, 0.42], [0.88, 0.9, 1.0], 0.7), vary: false });
   m.emissiveNode = lit.mul(pane).mul(glow.mul(1.05));
+  sunk.mirror(m, pane, b.add(st.mul(7.3)));
   return m;
 }
 

@@ -8,6 +8,7 @@ import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   BOLGEN_PLAZA, FRONT, STOREY, WIN, coverAt, fromFront, groundOutlines, lineOf, onWall, outwardRing, part, roofAt, topAt, wallFrame
 } from './bolgen-plaza-data.js';
@@ -48,21 +49,23 @@ function windowed(skin, wall, frameC, { surround = null, rows = 2, seed = 7, sha
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
   const near = fade(20, 70), glow = nightGlow();
   const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: W.bay, storey: S, closed: CLOSED(skin), winHalf: W.half });
-  const frame = rect(W.half, W.lo, W.hi).mul(open);
-  const pane = rect(W.half - 0.07, W.lo + 0.07, W.hi - 0.07).mul(open);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: W.half, lo: W.lo, hi: W.hi });
+  const frame = sunk.win, pane = sunk.shape(0.07);
   const h = (W.hi - W.lo) / (rows + 1);
-  let bars = smoothstep(0.035, 0.02, abs(bu));
-  for (let k = 1; k <= rows; k++) bars = bars.max(smoothstep(0.03, 0.017, abs(fv.sub(W.lo + k * h))));
+  let bars = smoothstep(0.035, 0.02, abs(sunk.u));
+  for (let k = 1; k <= rows; k++) bars = bars.max(smoothstep(0.03, 0.017, abs(sunk.v.sub(W.lo + k * h))));
   bars = bars.mul(near);
   let c = wall;
   if (surround) c = mix(c, vec3(...surround), rect(W.half + 0.13, W.lo - 0.14, W.hi + 0.13).mul(open));
   c = mix(c, vec3(...frameC), frame);
   const shiny = pane.mul(float(1).sub(bars));
-  m.colorNode = mix(c, GLASS(), shiny);
+  sunk.finish(m, mix(c, GLASS(), shiny));
   m.roughnessNode = mix(float(0.88), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   const lit = litWindow(bay, storey.add(half.mul(3.3)), seed, { share, late: 0.06, tone: twoTones([1.0, 0.72, 0.42], [1.0, 0.86, 0.64], 0.7) });
   m.emissiveNode = lit.add(vec3(0.07, 0.05, 0.03)).mul(shiny).mul(glow.mul(1.1));
+  sunk.mirror(m, shiny, bay.add(storey.mul(7.3)));
   return m;
 }
 

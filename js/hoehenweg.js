@@ -13,6 +13,7 @@ import { funicularTrack } from './funicular-track.js';
 import { buildSnowFences } from './snow-fences.js';
 import { inFlatRing } from './ring.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   HOEHENWEG, DECK, FLOOR, coveredTo, cornerTop, deckRing, frontStretches, hallBoxes, hallPaths, inBox, isFront, onWall, outFrame,
   outwardRing, partById, portalBoxes, restaurantOutline, segmentInBox, tablePlaces, wallFrame
@@ -101,12 +102,11 @@ function materials() {
   const storey = floor(rel.div(ST)), fv = rel.sub(storey.mul(ST));
   const bay = floor(U.div(BAY).add(0.5)), bu = U.sub(bay.mul(BAY));
   const open = step(abs(bay.mul(BAY)).add(WH).add(0.4), half).mul(step(0, rel));
-  // (a soft-edged rectangle in the bay; its measures are nodes here: rectMask in js/building-kit.js takes numbers)
-  const box = (hw, lo, hi, e = 0.015) => smoothstep(hw.add(e), hw.sub(e), abs(bu)).mul(smoothstep(lo.sub(e), lo.add(e), fv)).mul(smoothstep(hi.add(e), hi.sub(e), fv));
-  const win = box(WH, LO, HI).mul(open);
-  const pane = box(WH.sub(0.08), LO.add(0.08), HI.sub(0.08)).mul(open);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: WH, lo: LO, hi: HI });
+  const win = sunk.win, pane = sunk.shape(0.08);
   // the timber windows: a post in the middle and a rail under the top light
-  const bars = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(HI.sub(0.55))))).mul(isT).mul(near);
+  const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(HI.sub(0.55))))).mul(isT).mul(near);
   const glassOn = pane.mul(float(1).sub(bars));
   // The walls: red boards (horizontal, a groove every 16 cm), board-marked concrete, red cladding with a seam every 0.6 m
   const groove = smoothstep(0.43, 0.5, abs(fract(y.div(0.16)).sub(0.5))).mul(near).mul(isT).mul(0.45);
@@ -117,12 +117,13 @@ function materials() {
   const frame = pick3([0.56, 0.56, 0.54], [0.33, 0.04, 0.03], [0.09, 0.09, 0.09]);
   const glass = mix(vec3(0.025, 0.032, 0.04), vec3(0.08, 0.1, 0.12), worldNoise(0.08));
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
-  m.colorNode = mix(mix(wall, frame, win), glass, glassOn);
+  sunk.finish(m, mix(mix(wall, frame, win), glass, glassOn));
   m.roughnessNode = mix(mix(float(0.88), float(0.45), isR), float(0.12), glassOn);
   m.metalnessNode = glassOn.mul(0.5).add(isR.mul(0.25));
   // At night: the restaurant shut (a faint glow behind the panes, a few lit), the station's rooms lit here and there
   const lit = litWindow(bay, storey.add(half.mul(3.3)).add(skin.mul(17)), 29, { share: 0.22, late: 0.06, tone: twoTones([1.0, 0.74, 0.44], [0.86, 0.9, 1.0], 0.75) });
   m.emissiveNode = lit.add(vec3(0.05, 0.035, 0.02)).mul(glassOn).mul(glow);
+  sunk.mirror(m, glassOn, bay.add(storey.mul(7.3)));
   M.walls = m;
   return M;
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
-import { abs, float, floor, fract, hash, length, mix, smoothstep, step, uv, vec2, vec3 } from 'three/tsl';
+import { abs, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { MEIERHOF, entranceAt, frontFrame, gableSpan, groundOutlines, onWall, outwardRing, part, pointInRing, ridge, wallFrame } from './meierhof-data.js';
 
 export { MEIERHOF };
@@ -57,30 +58,30 @@ function materials() {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const { half, bay, bu, storey, fv, open, rect } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
     const top = step(38.5, storey).mul(step(storey, 39.5));
-    const spring = WIN.hi - WIN.half; // (where a round head springs)
-    const disc = (r) => smoothstep(r + 0.012, r - 0.012, length(vec2(bu, fv.sub(spring)))).mul(step(spring, fv));
-    const arched = (inset) => rect(WIN.half - inset, WIN.lo + inset, spring).max(disc(WIN.half - inset));
-    const win = mix(rect(WIN.half, WIN.lo, WIN.hi), arched(0), top).mul(open);
-    const bars = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(WIN.hi - 0.5))).mul(float(1).sub(top)));
-    const pane = mix(rect(WIN.half - 0.08, WIN.lo + 0.08, WIN.hi - 0.08), arched(0.08), top).mul(float(1).sub(bars.mul(near))).mul(open);
-    const sill = rect(WIN.half + 0.08, WIN.lo - 0.09, WIN.lo).mul(open).mul(near);
+    // sunk into the wall (js/window-depth.js)
+    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, arch: top, sill: { half: WIN.half + 0.08, lo: WIN.lo - 0.09, hi: WIN.lo } });
+    const win = sunk.win;
+    const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(WIN.hi - 0.5))).mul(float(1).sub(top)));
+    const pane = sunk.shape(0.08).mul(float(1).sub(bars.mul(near)));
+    const sill = sunk.flat(rect(WIN.half + 0.08, WIN.lo - 0.09, WIN.lo).mul(open).mul(near));
     // the plaster: a little weathering, a shade darker under the sills
     const stain = rect(WIN.half, WIN.lo - 0.75, WIN.lo - 0.09, 0.2).mul(open).mul(0.05);
     const wall = mix(vec3(...PLASTER).mul(0.92), vec3(...PLASTER).mul(1.04), worldNoise(0.3)).mul(float(1).sub(stain)).mul(float(1).sub(smoothstep(0.03, 0.012, fv).mul(fine).mul(0.04)));
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
     const drawn = step(0.6, id).mul(mix(float(0.35), float(0.9), step(0.86, id)));
-    const curtain = step(float(WIN.hi - 0.08).sub(drawn.mul(WIN.hi - WIN.lo - 0.16)), fv).mul(pane).mul(near);
+    const curtain = step(float(WIN.hi - 0.08).sub(drawn.mul(WIN.hi - WIN.lo - 0.16)), sunk.v).mul(pane).mul(near);
     const glassC = mix(vec3(0.02, 0.026, 0.03), vec3(0.075, 0.09, 0.1), worldNoise(0.07));
     let c = mix(wall, vec3(0.5, 0.5, 0.48), sill);
     c = mix(c, vec3(...FRAME), win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.55, 0.5, 0.42), curtain);
-    m.colorNode = c;
+    sunk.finish(m, c, vec3(0.5, 0.5, 0.48));
     const shiny = pane.mul(float(1).sub(curtain));
     m.roughnessNode = mix(float(0.92), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.55);
     // (a hotel: rooms lit here and there in the evening, fewer towards midnight)
     m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 37, { share: 0.45, late: 0.12, tone: twoTones([1.0, 0.75, 0.46], [0.95, 0.88, 0.76], 0.75) }).mul(pane).mul(mix(float(1), float(0.45), curtain)).mul(glow.mul(1.1));
+    sunk.mirror(m, shiny, id);
     M.plaster = m;
   }
   // The garden room's glazing: dark brown posts every 1.2 m, a rail 1.1 m up, a faint glow at night and a few panes lit

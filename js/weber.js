@@ -8,6 +8,7 @@ import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { WEBER, annexRing, facesBack, frontOn, groundOutlines, onWall, outwardRing, partAt, wallFrame, wallStretches } from './weber-data.js';
 
 export { WEBER };
@@ -52,11 +53,13 @@ function plasterMaterial(rgb, glow, near, fine) {
     return mix(rect(hw, WIN.lo + WIN.half - hw, WIN.hi + hw - WIN.half), smoothstep(hw + 0.012, hw - 0.012, r).mul(step(WIN.lo + WIN.half - hw, fv)), arched);
   };
   const surround = archMask(WIN.half + 0.12).mul(open);
-  const win = archMask(WIN.half).mul(open);
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, arch: arched, sill: { half: WIN.half + 0.16, lo: WIN.lo - 0.1, hi: WIN.lo } });
+  const win = sunk.win;
   // (white frames: two casements and a transom a third down)
-  const bars = smoothstep(0.04, 0.025, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(WIN.hi - 0.62))).mul(float(1).sub(arched)));
-  const pane = archMask(WIN.half - 0.07).mul(float(1).sub(bars.mul(near))).mul(open);
-  const sill = rect(WIN.half + 0.16, WIN.lo - 0.1, WIN.lo).mul(open).mul(near);
+  const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(WIN.hi - 0.62))).mul(float(1).sub(arched)));
+  const pane = sunk.shape(0.07).mul(float(1).sub(bars.mul(near)));
+  const sill = sunk.flat(rect(WIN.half + 0.16, WIN.lo - 0.1, WIN.lo).mul(open).mul(near));
   // (three small knobs over each surround, as the photo's windows have)
   const knobs = rect(0.05, WIN.hi + 0.17, WIN.hi + 0.25).max(rect(0.24, WIN.hi + 0.17, WIN.hi + 0.22).mul(step(0.16, abs(bu))))
     .mul(float(1).sub(arched)).mul(open).mul(near);
@@ -65,19 +68,20 @@ function plasterMaterial(rgb, glow, near, fine) {
   const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(half.mul(13.1)));
   const drawn = step(0.55, id).mul(mix(float(0.35), float(1), step(0.85, id)));
   const span = WIN.hi - WIN.lo - 0.14;
-  const curtain = step(float(WIN.hi - 0.07).sub(drawn.mul(span)), fv).mul(pane).mul(near);
+  const curtain = step(float(WIN.hi - 0.07).sub(drawn.mul(span)), sunk.v).mul(pane).mul(near);
   const glassC = mix(vec3(0.02, 0.026, 0.03), vec3(0.07, 0.085, 0.095), worldNoise(0.07));
   let c = mix(wall, vec3(...SURROUND), surround.max(sill).max(knobs));
   c = mix(c, vec3(...FRAME), win);
   c = mix(c, glassC, pane);
   c = mix(c, vec3(0.6, 0.58, 0.54), curtain);
-  m.colorNode = c;
+  sunk.finish(m, c, vec3(...SURROUND));
   const shiny = pane.mul(float(1).sub(curtain));
   m.roughnessNode = mix(float(0.92), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   // (flats over the shop: windows lit here and there in the evening, fewer towards midnight)
   m.emissiveNode = litWindow(bay, storey.add(half.mul(3.3)), 41, { share: 0.4, late: 0.1, tone: twoTones([1.0, 0.74, 0.46], [0.9, 0.88, 0.82], 0.75) })
     .mul(pane).mul(mix(float(1), float(0.45), curtain)).mul(glow.mul(1.05));
+  sunk.mirror(m, shiny, id);
   return m;
 }
 function materials() {

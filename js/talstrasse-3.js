@@ -7,6 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import {
   ATLAS, ATLAS_SIZE, EXCLUDE, HOUSES, KIND, allParts, baseOf, faceWall, faceWalls, groundOutlines, lookFor, onWall, pointInRing,
   roofRingOf, saddleFrame, saddleY, wallFrame, wallTopOf, wallsOf
@@ -45,7 +46,7 @@ class RowBuilder extends Builder {
     super.tri(name, a, b, c, uvs, opt);
     this.more(name, 3, opt);
   }
-  more(name, n, { win = [0, 0, 0, 0], skin = [0, 1] } = {}) {
+  more(name, n, { win = [0, 0, 0, 0], skin = [0, 1, 3] } = {}) {
     if (name !== 'walls') return;
     for (let i = 0; i < n; i++) { this.extra.win.push(...win); this.extra.skin.push(...skin); }
   }
@@ -54,7 +55,7 @@ class RowBuilder extends Builder {
     for (const m of out) {
       if (m.name !== `${this.name} walls`) continue;
       m.geometry.setAttribute('aWin', new THREE.Float32BufferAttribute(this.extra.win, 4));
-      m.geometry.setAttribute('aSkin', new THREE.Float32BufferAttribute(this.extra.skin, 2));
+      m.geometry.setAttribute('aSkin', new THREE.Float32BufferAttribute(this.extra.skin, 3));
     }
     return out;
   }
@@ -77,7 +78,7 @@ function materials() {
   }
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
   const U = uv().x, V = uv().y;
-  const half = attribute('aHalf', 'float'), W = attribute('aWin', 'vec4'), S = attribute('aSkin', 'vec2');
+  const half = attribute('aHalf', 'float'), W = attribute('aWin', 'vec4'), S = attribute('aSkin', 'vec3'); // (S.y, S.z: metres a bay, a storey)
   const base = attribute('color', 'vec3');
   const fine = fade(8, 28), near = fade(40, 160), glow = nightGlow();
   // the skin: plaster (a little uneven), horizontal boards, vertical boards or ribbed metal, logs
@@ -99,11 +100,14 @@ function materials() {
   const kind = W.w, ribbon = is(kind, 3), blindsK = is(kind, 4), shutters = is(kind, 1).add(is(kind, 2));
   const open = step(0, V).mul(step(abs(bay).add(0.5), half.add(0.001)));
   const wx = W.x, lo = W.y, hi = W.z;
-  const frame = rectN(bu, fv, wx, lo, hi, float(0.006)).mul(open);
-  const pane = rectN(bu, fv, wx.sub(0.03), lo.add(0.025), hi.sub(0.025), float(0.004)).mul(open);
-  const post = smoothstep(0.014, 0.007, abs(bu)).mul(float(1).sub(ribbon)).mul(fine);
+  // sunk into the wall (js/window-depth.js, in metres), the ribbons as one band
+  const sunk = windowDepth({ bu: bu.mul(S.y), fv: fv.mul(S.z), open, half: wx.mul(S.y), lo: lo.mul(S.z), hi: hi.mul(S.z), ribbon: S.y, joined: ribbon,
+    sill: { half: wx.add(0.03).mul(S.y), lo: lo.sub(0.03).mul(S.z), hi: lo.mul(S.z) } });
+  const frame = sunk.win, gu = sunk.u.div(S.y), gv = sunk.v.div(S.z);
+  const pane = rectN(gu, gv, wx.sub(0.03), lo.add(0.025), hi.sub(0.025), float(0.004)).mul(frame);
+  const post = smoothstep(0.014, 0.007, abs(gu)).mul(float(1).sub(ribbon)).mul(fine);
   const glass = pane.mul(float(1).sub(post));
-  const sill = rectN(bu, fv, wx.add(0.03), lo.sub(0.03), lo, float(0.004)).mul(open).mul(float(1).sub(ribbon)).mul(near);
+  const sill = sunk.flat(rectN(bu, fv, wx.add(0.03), lo.sub(0.03), lo, float(0.004)).mul(open).mul(float(1).sub(ribbon)).mul(near));
   // shutters beside the window, their louvres
   const shutter = rectN(abs(bu).sub(wx.mul(1.5).add(0.012)), fv, wx.mul(0.5), lo, hi, float(0.006)).mul(open).mul(shutters);
   const louvre = smoothstep(0.35, 0.5, fract(fv.mul(40))).mul(fine).mul(0.3);
@@ -112,9 +116,9 @@ function materials() {
   const id = hash(bay.mul(37.7).add(st.mul(91.3)).add(half.mul(13.1)).add(lo.mul(71.9)));
   const drawn = step(0.35, id).mul(id).mul(0.85);
   const span = hi.sub(lo).sub(0.05);
-  const blind = step(hi.sub(0.025).sub(drawn.mul(span)), fv).mul(glass).mul(blindsK);
-  const blindC = vec3(0.33, 0.31, 0.28).mul(float(1).sub(smoothstep(0.4, 0.5, fract(fv.mul(55))).mul(fine).mul(0.25)));
-  const curtain = step(0.7, id).mul(step(hi.sub(0.025).sub(mix(float(0.25), float(0.6), step(0.88, id)).mul(span)), fv)).mul(glass)
+  const blind = step(hi.sub(0.025).sub(drawn.mul(span)), gv).mul(glass).mul(blindsK);
+  const blindC = vec3(0.33, 0.31, 0.28).mul(float(1).sub(smoothstep(0.4, 0.5, fract(gv.mul(55))).mul(fine).mul(0.25)));
+  const curtain = step(0.7, id).mul(step(hi.sub(0.025).sub(mix(float(0.25), float(0.6), step(0.88, id)).mul(span)), gv)).mul(glass)
     .mul(float(1).sub(blindsK)).mul(float(1).sub(ribbon)).mul(near);
   const glassC = mix(vec3(0.02, 0.024, 0.028), vec3(0.07, 0.085, 0.1), worldNoise(0.07));
   let c = mix(wall, vec3(0.3, 0.29, 0.27), sill);
@@ -123,13 +127,14 @@ function materials() {
   c = mix(c, glassC, glass);
   c = mix(c, blindC, blind);
   c = mix(c, vec3(0.55, 0.52, 0.46), curtain);
-  m.colorNode = c;
+  sunk.finish(m, c, vec3(0.3, 0.29, 0.27), float(1).sub(ribbon));
   const shiny = glass.mul(float(1).sub(blind)).mul(float(1).sub(curtain));
   m.roughnessNode = mix(float(0.88), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   // (houses of flats and a hotel: a window lit here and there in the evening, fewer towards midnight)
   m.emissiveNode = litWindow(bay, st.add(half.mul(3.3)).add(lo.mul(17.0)), 61, { share: 0.3, late: 0.1, tone: twoTones([1.0, 0.82, 0.6], [0.9, 0.92, 1.0], 0.75) })
     .mul(glass).mul(float(1).sub(blind.mul(0.6))).mul(mix(float(1), float(0.55), curtain)).mul(glow.mul(1.1));
+  sunk.mirror(m, shiny, id);
   M.walls = m;
   return M;
 }
@@ -278,7 +283,7 @@ function buildWall(B, house, part, F, topAt, seg) {
         if (Math.max(ha - z.lo, hb - z.lo) < 0.005) continue;
         const la = Math.min(z.lo, ha), lb = Math.min(z.lo, hb);
         const v = (y) => (y - fl) / st + UP - (z.open ? 0 : CLOSED);
-        const opt = { half: z.open ? halfBays : 0, colour: z.look.colour, win: z.look.win, skin: [z.look.skin, bay] };
+        const opt = { half: z.open ? halfBays : 0, colour: z.look.colour, win: z.look.win, skin: [z.look.skin, bay, st] };
         B.quad('walls', P(a, la), P(b, lb), P(b, hb), P(a, ha), [[(a - mid) / bay, v(la)], [(b - mid) / bay, v(lb)], [(b - mid) / bay, v(hb)], [(a - mid) / bay, v(ha)]], opt);
       }
     }

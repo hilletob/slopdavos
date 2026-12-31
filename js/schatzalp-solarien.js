@@ -6,6 +6,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { windowDepth } from './window-depth.js';
 import { SOLARIEN, onWall, outwardRing, solariumOutlines, wallFrame, wallsOf } from './schatzalp-solarien-data.js';
 
 export { SOLARIEN };
@@ -49,11 +50,14 @@ function materials() {
   const { v, bay, bu, storey, fv, open } = windowGrid({ bay: BAY, storey: STOREY, closed: CLOSED, winHalf: WIN.half });
   // the distance to the window's outline, a rectangle with round corners (negative inside)
   const hh = (WIN.hi - WIN.lo) / 2, mid = (WIN.hi + WIN.lo) / 2;
-  const q = abs(vec2(bu, fv.sub(mid))).sub(vec2(WIN.half - WIN.round, hh - WIN.round));
+  // sunk into the wall (js/window-depth.js)
+  const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, depth: 0.12 });
+  const q = abs(vec2(sunk.u, sunk.v.sub(mid))).sub(vec2(WIN.half - WIN.round, hh - WIN.round));
   const d = length(max(q, vec2(0, 0))).add(min(max(q.x, q.y), float(0))).sub(WIN.round);
-  const frame = smoothstep(0.012, -0.012, d).mul(open);
-  const inner = smoothstep(0.012, -0.012, d.add(WIN.frame)).mul(open);
-  const bars = smoothstep(0.045, 0.03, abs(bu)).max(smoothstep(0.035, 0.02, abs(fv.sub(WIN.hi - 0.62))));
+  // (the red frame fills the opening's corners)
+  const frame = sunk.win;
+  const inner = smoothstep(0.012, -0.012, d.add(WIN.frame)).mul(sunk.win);
+  const bars = smoothstep(0.045, 0.03, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(WIN.hi - 0.62))));
   const pane = inner.mul(float(1).sub(bars.mul(near)));
   // the boards: a joint every 16 cm
   const joint = smoothstep(0.42, 0.5, abs(fract(v.div(0.16)).sub(0.5))).mul(fine);
@@ -63,12 +67,13 @@ function materials() {
   let c = mix(wall, vec3(...RED), frame);
   c = mix(c, glass, pane);
   c = mix(c, vec3(0.5, 0.47, 0.4), curtain.mul(0.8));
-  m.colorNode = c;
+  sunk.finish(m, c);
   const shiny = pane.mul(float(1).sub(curtain));
   m.roughnessNode = mix(float(0.85), float(0.12), shiny);
   m.metalnessNode = shiny.mul(0.5);
   m.emissiveNode = litWindow(bay, storey, 31, { share: 0.3, late: 0.06, tone: twoTones([1.0, 0.74, 0.44], [1.0, 0.86, 0.64], 0.6) })
     .mul(pane).mul(mix(float(1), float(0.5), curtain)).mul(nightGlow());
+  sunk.mirror(m, shiny, bay.add(storey.mul(7.3)));
   M.boards = m;
   return M;
 }
