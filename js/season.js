@@ -202,8 +202,9 @@ export function streetSnow(colour, roughness, { cover = 0.75, lies = float(1) } 
 
 // Streets in winter (the engine's own road, sidewalk, plaza and curb materials; wraps the nodes in place): packed snow
 // worn into darker, wet slush in patches and along the wheel paths; `cover` how much of the surface lies under snow,
-// `top` to keep the snow to the upward faces (curbs). Road markings: `paint` fades them out under the snow instead.
-export function snowyStreet(material, { cover = 0.75, top = false, paint = false, even = 0 } = {}) {
+// `top` to keep the snow to the upward faces, `sides` how much of it the upright ones hold all the same (the kerbs: what the
+// plough pushed against them; bare, they ran as black lines along the white streets). Road markings: `paint` fades them out under the snow instead.
+export function snowyStreet(material, { cover = 0.75, top = false, sides = 0, paint = false, even = 0 } = {}) {
   if (paint) {
     if (material.opacityNode) material.opacityNode = material.opacityNode.mul(float(1).sub(winter.mul(0.85)));
     material.needsUpdate = true;
@@ -212,7 +213,7 @@ export function snowyStreet(material, { cover = 0.75, top = false, paint = false
   if (!material.colorNode) return material;
   // (`even`: how much of the ground's relief the trodden snow fills: gravel's, lit by a low sun, shows as a quilt on it)
   if (even && material.normalNode) material.normalNode = normalize(mix(material.normalNode, normalViewGeometry, winter.mul(even)));
-  const lies = top ? smoothstep(0.5, 0.8, normalWorld.y) : float(1);
+  const lies = top ? smoothstep(0.5, 0.8, normalWorld.y).mul(1 - sides).add(sides) : float(1);
   const under = streetSnow(material.colorNode, material.roughnessNode, { cover, lies });
   material.colorNode = under.colour;
   if (material.roughnessNode) material.roughnessNode = under.roughness;

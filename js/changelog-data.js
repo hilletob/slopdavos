@@ -5,6 +5,35 @@
 // (assets/sounds/<file>.mp3), with pictures or without. Every text German and English.
 export const CHANGELOG = [
   {
+    date: '2027-01-01',
+    models: [
+      {
+        id: 'winter-randsteine', fresh: 'text',
+        title: { de: 'Keine schwarzen Linien mehr im Schnee', en: 'No more black lines in the snow' },
+        text: {
+          de: 'Die Seiten der Randsteine blieben im Winter dunkel und liefen als schwarze Striche den verschneiten Strassen entlang. Jetzt liegt auch an ihnen Schnee. Der graue Schleier am unteren Bildrand ist viel schwächer.',
+          en: 'The sides of the kerbs stayed dark in winter and ran as black strokes along the snowy streets. Now snow lies against them too. The grey veil at the lower edge of the picture is much weaker.'
+        }
+      },
+      {
+        id: 'gang-in-kurven', fresh: 'text',
+        title: { de: 'Sicherer Gang in Kurven und am Hang', en: 'A surer walk in bends and on slopes' },
+        text: {
+          de: 'In engen Kurven setzen die Figuren die Füsse wieder vor sich auf und drehen sich mit dem Weg, statt ihm nachzuhinken. Quer zum Hang liegen die Sohlen flach auf dem Boden, bergauf und bergab knicken die Knie nicht mehr ruckartig. Auch rückwärts, beim Anhalten und vor einer Wand stimmen die Schritte.',
+          en: 'In tight bends the figures set their feet down ahead of them again and turn with the way instead of lagging behind it. Across a slope the soles lie flat on the ground, uphill and downhill the knees no longer snap. The steps are right backwards, when stopping and in front of a wall as well.'
+        }
+      },
+      {
+        id: 'parsennbahn-viadukt', shots: ['parsennbahn-viadukt-nah'],
+        title: { de: 'Das Viadukt der Parsennbahn', en: 'The viaduct of the Parsennbahn' },
+        text: {
+          de: 'Man sah durch die Vorderseiten der Pfeiler hindurch auf ihre Rückwände, dazu standen Mauerstücke frei in der Luft. Jetzt sind Pfeiler und Bögen geschlossen, die Bögen rund und mit einem Kranz aus behauenen Steinen, und das Mauerwerk läuft in Schichten durch.',
+          en: 'One looked through the fronts of the piers at their far walls, and pieces of masonry stood free in the air. Now piers and arches are closed, the arches round with a ring of cut stones, and the masonry runs through in courses.'
+        }
+      }
+    ]
+  },
+  {
     date: '2026-12-31',
     models: [
       {

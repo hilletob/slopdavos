@@ -75,7 +75,7 @@ function cityMaterials() {
   const roadMat = snowyStreet(createRoadSurfaceMaterial(), { cover: 0.7 });
   const sidewalkMat = snowyStreet(createSidewalkMaterial(), { cover: 0.9 });
   const walkMat = snowyStreet(createRoadSurfaceMaterial({ manholes: false }), { cover: 0.9 }); // the raised sidewalks, in the street's asphalt
-  const curbMat = snowyStreet(createCurbMaterial(), { cover: 0.95, top: true });
+  const curbMat = snowyStreet(createCurbMaterial(), { cover: 0.95, top: true, sides: 0.8 });
   // (the road bridges' slabs, parapets and piers and the overpasses' abutments: cast concrete)
   const concreteMat = snowyStreet(new THREE.MeshStandardNodeMaterial({ color: 0x8c8b84, roughness: 0.96 }), { cover: 0.95, top: true });
   // (`waterStill` on the water's vertices: 1 on still water, which freezes wherever it lies, js/terrain.js)
