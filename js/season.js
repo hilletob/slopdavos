@@ -70,6 +70,9 @@ export function snowLies(fine = float(0.5)) {
   const goes = patches.mul(0.32).add(broad.mul(0.5).add(0.5).mul(0.08)).add(fine.mul(0.1)).add(low.mul(0.32)).add(sunny.mul(0.18)); // (0: the last to melt, 1: the first)
   return winter.mul(1 + EDGE).sub(goes).div(EDGE).clamp(0, 1);
 }
+// 1 in the woods round the camera, 0 where only the photograph's dark canopy says that there are any (m)
+const woodsClose = () => smoothstep(340, 110, positionWorld.sub(cameraPosition).length());
+
 /** Packed snow (pistes, Loipen): it lies to the end of the thaw */
 export const packedSnow = smoothstep(0.01, 0.12, winter);
 // What the snow lets go of: last year's grass, flat and straw-coloured, not the summer's green (`lum`: the photo's light and shade)
@@ -92,7 +95,8 @@ export function snowyGround(base, { slope = normalWorld.y } = {}) {
     const forest = smoothstep(0.12, 0.06, lum);
     const snow = SNOW.mul(mix(float(0.8), float(1.03), smoothstep(0.02, 0.3, lum)));
     const woodsCover = smoothstep(0.28, 0.52, slope); // (see below: the woods hold their snow on steeper ground)
-    const woods = mix(max(base.mul(0.7), WOODS_FLOOR), snow.mul(0.86), woodsCover.mul(0.55));
+    const amongThem = woodsClose();
+    const woods = mix(max(base.mul(0.7), WOODS_FLOOR), mix(snow.mul(0.86), SNOW.mul(0.97), amongThem), woodsCover.mul(mix(float(0.55), float(0.92), amongThem)));
     const winterColour = mix(mix(base, snow, cover), woods, forest);
     return mix(uncovered(base, lum), winterColour, snowLies());
   }
@@ -126,7 +130,11 @@ export function snowyGround(base, { slope = normalWorld.y } = {}) {
   // black there) kept 0.7 of that black and drew a soot-like smudge in the snowy forest above Davos Platz. And the
   // floor between the trees never goes darker than shaded needle litter (WOODS_FLOOR), whatever the photo's shade.
   const woodsCover = smoothstep(lowEdge.sub(0.22), highEdge.sub(0.2), slope.add(drift.sub(0.5).mul(0.12))).mul(float(1).sub(rocky));
-  const woods = mix(max(base.mul(0.7), WOODS_FLOOR), snow.mul(0.86), woodsCover.mul(underTrees).mul(fine.mul(0.4).add(0.7)).min(1));
+  // (close by the trees stand there themselves and throw their own shade: the floor between them is snowed in, but for a little litter)
+  const amongThem = woodsClose();
+  const woodsSnow = mix(snow.mul(0.86), snow.div(relief).mul(0.97), amongThem);
+  const held = mix(underTrees.mul(fine.mul(0.4).add(0.7)), fine.mul(0.16).add(0.88), amongThem);
+  const woods = mix(max(base.mul(0.7), WOODS_FLOOR), woodsSnow, woodsCover.mul(held).min(1));
   // (the photo's asphalt, in the gaps between the drawn streets and yards: their trodden snow, streetSnow, not a grey of its own)
   const slush = mix(base, mix(vec3(0.6, 0.62, 0.66), vec3(0.8, 0.82, 0.86), fine), cover.mul(0.82));
   const winterColour = mix(mix(open, slush, paved), woods, forest);

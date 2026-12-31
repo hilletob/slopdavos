@@ -40,7 +40,7 @@ export function createLiftFigure(lifts) {
     } else {
       const side = line.kind === 'funicular' ? 0.5 : line.kind === 'tram' ? -0.7 : 0;
       // (waiting for the chair one stands on the snow as anywhere, on skis on top of it)
-      const floor = towed ? at.y + 0.08 + 0.18 * (1 - deepSnowAt(at.x, at.z)) : at.pose === 'wait' ? cm.getGroundHeight(at.x, at.z, 'person', at.y) + (cm.snowGear ? 0.24 : 0.08) : at.y - line.drop;
+      const floor = towed ? at.y + 0.08 + 0.18 * (1 - deepSnowAt(at.x, at.z)) : at.pose === 'wait' ? cm.getGroundHeight(at.x, at.z, 'person', at.y) - cm.lastLift + (cm.snowGear ? 0.35 : Math.max(0.19, cm.lastLift)) : at.y - line.drop;
       seat.set(at.pose === 'wait' || towed ? 0 : side, 0, 0).applyQuaternion(q).add(hands[0].set(at.x, floor, at.z));
     }
     Object.assign(rig, { x: seat.x, z: seat.z, yaw: at.heading, speed: 0, gait: 0, run: 0, placed: true });

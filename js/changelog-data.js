@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'wald-schnee',
+        title: { de: 'Weisser Waldboden im Winter', en: 'White forest floor in winter' },
+        text: {
+          de: 'Zwischen den Bäumen liegt jetzt richtig Schnee. Vorher war der Boden im Wald grau, besonders neben den Loipen.',
+          en: 'There is proper snow between the trees now. Before, the forest floor was grey, most of all beside the cross-country trails.'
+        }
+      },
+      {
+        id: 'im-schnee', shots: ['im-schnee-raupe'],
+        title: { de: 'Menschen und Fahrzeuge stehen richtig im Schnee', en: 'People and vehicles stand properly in the snow' },
+        text: {
+          de: 'Auf Pisten, Loipen, Trottoirs und Plätzen steht man jetzt genau auf dem sichtbaren Boden. Vorher steckten die Füsse bis zu 20 cm im Schnee und schimmerten durch, auf offenen Wiesen schwebte man leicht. Räder und Raupen passen sich Buckeln an und sinken ein wenig ein.',
+          en: 'On runs, cross-country trails, pavements and squares one now stands exactly on the ground one sees. Before, feet were up to 20 cm deep in the snow and showed through it, and over open meadows one floated a little. Wheels and tracks follow the bumps and sink in a little.'
+        }
+      },
+      {
         id: 'wolken', shots: ['wolken-abend'],
         title: { de: 'Wolken über dem Tal', en: 'Clouds over the valley' },
         text: {
@@ -29,14 +45,6 @@ export const CHANGELOG = [
         text: {
           de: 'Auch die Fenster von 18 bekannten Häusern sitzen jetzt in der Mauer, mit Laibung, Sims und Schatten: Rundbogen am Hotel Meierhof, am Central Sporthotel, am Montana und auf der Schatzalp, Fensterbänder an der Talstation der Parsennbahn und am Schulhaus Bünda. Dazu kommen unter anderem das Belvédère, die Hochgebirgsklinik und das Weissfluhjoch.',
           en: 'The windows of 18 well-known houses now sit in the wall too, with reveal, sill and shadow: round arches at the Hotel Meierhof, the Central Sporthotel, the Montana and on the Schatzalp, ribbons at the Parsennbahn valley station and the Bünda school. The Belvédère, the Hochgebirgsklinik and the Weissfluhjoch are among the others.'
-        }
-      },
-      {
-        id: 'changelog-seiten', fresh: 'text',
-        title: { de: 'Dieses Changelog in Seiten', en: 'This changelog in pages' },
-        text: {
-          de: 'Das Changelog lädt jetzt zwölf Einträge auf einmal, streng nach der Zeit geordnet. Daneben steht das Inhaltsverzeichnis, und jeder Eintrag hat einen Link zum Kopieren. Neu stehen hier auch Änderungen ohne Bild und Töne zum Anhören.',
-          en: 'The changelog now loads twelve entries at a time, strictly in order of time. The contents stand beside it, and every entry has a link to copy. Changes without a picture and sounds to listen to have their place here now as well.'
         }
       },
       {

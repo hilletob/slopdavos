@@ -1,6 +1,6 @@
 import { surfaceHeight, groundHeight, trodWide, sidewalkRise, ROAD_TOP } from './terrain.js';
-import { snowLifts } from './snow-surface.js';
-import { mappedRoadAt, onSegment } from './mapped-geometry.js';
+import { snowLift, snowLifts } from './snow-surface.js';
+import { mappedRoadAt, mappedRoadSegments, onSegment } from './mapped-geometry.js';
 import { inCornerCut, streetCorners, isCarriageway } from './street-corners.js';
 import { busBaySegments, streetBaySegments } from './bus-bays.js';
 import { TOWN_DATA } from './city-config.js';
@@ -11,23 +11,37 @@ import { pointInSurface, ringBounds } from './ground-geometry.js';
 
 // js/drawn-ground.js
 // The ground as it is drawn: how far its asphalt, slabs and yards lie over the terrain at a point, for what stands
-// still on it and is looked at from close by (the cars of the player's homes, js/gta-garage.js). What drives and walks
-// reads js/controllers.js getGroundHeight instead, which knows the streets' height and the raised sidewalks only and
-// takes the engine's old block grid for the rest: under a car on a yard it steps by the street's 11 cm from one wheel
-// to the next. The heights are those of the drawing modules: raised sidewalks and platforms their own rise
+// still on it and is looked at from close by (the cars of the player's homes, js/gta-garage.js), and for all that walks and drives
+// (standLift: js/controllers.js getGroundHeight, js/pedestrian-system.js), in winter with the runs' and the Loipen's snow. The heights are those of the drawing modules: raised sidewalks and platforms their own rise
 // (js/terrain.js sidewalkRise) > the streets 0.11 (js/city-grid.js, with their rounded corners, the bus bays and the
-// asphalt of the bays beside them) > the car parks 0.09 (js/parking.js) > the yards 0.06 (js/vector-ground.js).
+// asphalt of the bays beside them) > the car parks 0.09 (js/parking.js) > the
+// surveyed pavements 0.07 and the yards 0.06, the traffic islands 0.125 over the street (js/vector-ground.js PAVED_LIFT).
 // The yards lie in the cells of the traced ground (data/ground-markings/<cell>.json), fetched for the drawing and not
 // kept: loadYards() fetches (from the browser's cache) and keeps the cell of a point; until then the painted bays count
 // as yards.
 
-const LOT_TOP = 0.09, YARD_TOP = 0.06;
+const LOT_TOP = 0.09, YARD_TOP = 0.06, KIND_TOP = { pavement: 0.07, island: 0.125 }, WAY_TOP = 0.105; // (a footway's slabs)
+const PATH_TOP = 0.08; // m: a path's own surface over its bench
+const KEPT_CELLS = 24; // the cells whose yards stay in memory
 
 let lots = null;
 /** The car parks with an asphalt of their own (js/parking.js lotSurface: the traced ones lie on their yard's) */
 const lotList = () => lots || (lots = (PARKING_DATA || []).filter((l) => l.kind !== 'traced' && l.ring?.length >= 6).map((l) => ({ ring: l.ring, box: ringBounds(l.ring) })));
 const inBox = (b, x, z) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3];
-const cellAt = (x, z) => (GROUND_MARKINGS.cells || []).find((c) => x >= c.box[0] && x < c.box[2] && z >= c.box[1] && z < c.box[3]) || null;
+let cellGrid = null;
+function cellAt(x, z) {
+  if (!cellGrid) {
+    cellGrid = new Map();
+    for (const c of GROUND_MARKINGS.cells || []) for (let i = Math.floor(c.box[0] / 120); i * 120 < c.box[2]; i++) for (let j = Math.floor(c.box[1] / 120); j * 120 < c.box[3]; j++) {
+      const k = i * 65536 + j;
+      if (!cellGrid.has(k)) cellGrid.set(k, []);
+      cellGrid.get(k).push(c);
+    }
+  }
+  const list = cellGrid.get(Math.floor(x / 120) * 65536 + Math.floor(z / 120));
+  if (list) for (const c of list) if (x >= c.box[0] && x < c.box[2] && z >= c.box[1] && z < c.box[3]) return c;
+  return null;
+}
 
 const yards = new Map(); // cell id -> [{ ring, holes, box }] | a promise of them
 const URL_BASE = new URL('../data/ground-markings/', import.meta.url);
@@ -37,17 +51,21 @@ export async function loadYards(x, z) {
   if (!cell || cell.empty || yards.has(cell.id)) return false;
   const load = fetch(new URL(`${cell.id}.json`, URL_BASE))
     .then((res) => (res.ok ? res.json() : null))
-    .then((file) => (file ? decodeMarkingsCell(cell.id, file).surfaces.map((s) => ({ ring: s.ring, holes: s.holes, box: ringBounds(s.ring) })) : []));
+    .then((file) => (file ? decodeMarkingsCell(cell.id, file).surfaces.map((s) => ({ top: KIND_TOP[s.kind] || YARD_TOP, ring: s.ring, holes: s.holes, box: ringBounds(s.ring) })) : []));
   yards.set(cell.id, load);
+  for (const id of yards.keys()) { if (yards.size <= KEPT_CELLS) break; if (Array.isArray(yards.get(id))) yards.delete(id); } // (the oldest go)
   try { yards.set(cell.id, await load); } catch { yards.delete(cell.id); return false; } // (no network: asked for again)
   return true;
 }
-function onYard(x, z) {
+/** The height of the highest yard, pavement or island at (x, z), 0 without one */
+function yardTop(x, z) {
   const cell = cellAt(x, z);
-  if (!cell) return false;
+  if (!cell) return 0;
   const known = yards.get(cell.id);
-  if (Array.isArray(known)) return known.some((s) => inBox(s.box, x, z) && pointInSurface(s, x, z));
-  return inParkingBay(x, z, 0.3);
+  if (!Array.isArray(known)) return inParkingBay(x, z, 0.3) ? YARD_TOP : 0;
+  let top = 0;
+  for (const s of known) if (s.top > top && inBox(s.box, x, z) && pointInSurface(s, x, z)) top = s.top;
+  return top;
 }
 
 // The streets' asphalt: the carriageways, their rounded corners, the bays beside them (js/bus-bays.js)
@@ -58,9 +76,39 @@ const onStreet = (x, z) => !!mappedRoadAt(x, z, isCarriageway) || inCornerCut(st
 export function drawnLift(x, z) {
   const rise = sidewalkRise(x, z);
   if (rise > 0) return rise;
+  const yard = yardTop(x, z);
+  if (yard > ROAD_TOP) return yard; // (an island)
   if (onStreet(x, z)) return ROAD_TOP;
   if (lotList().some((l) => inBox(l.box, x, z) && pointInSurface(l, x, z))) return LOT_TOP;
-  return onYard(x, z) ? YARD_TOP : 0;
+  return yard;
+}
+
+// The footways, paths and unsealed roads by 32 m square (mappedRoadAt knows the streets only)
+let ways = null;
+function onWay(x, z) {
+  if (!ways) {
+    ways = new Map();
+    for (const s of mappedRoadSegments()) {
+      if (isCarriageway(s.road)) continue;
+      const pad = s.width / 2;
+      for (let i = Math.floor((Math.min(s.a.x, s.b.x) - pad) / 32); i <= Math.floor((Math.max(s.a.x, s.b.x) + pad) / 32); i++) {
+        for (let j = Math.floor((Math.min(s.a.z, s.b.z) - pad) / 32); j <= Math.floor((Math.max(s.a.z, s.b.z) + pad) / 32); j++) {
+          const k = i * 65536 + j, list = ways.get(k);
+          if (list) list.push(s); else ways.set(k, [s]);
+        }
+      }
+    }
+  }
+  const list = ways.get(Math.floor(x / 32) * 65536 + Math.floor(z / 32));
+  if (list) for (const s of list) if (onSegment(s, x, z)) return true;
+  return false;
+}
+/** How far what one walks and drives on at (x, z) lies over `base` (js/terrain.js surfaceHeight there): the drawn ground, a path, in
+ *  `winter` a run's or a Loipe's snow; the bare meadow 0 */
+export function standLift(x, z, base, winter = false) {
+  let lift = drawnLift(x, z);
+  if (!lift && onWay(x, z)) lift = base > groundHeight(x, z) + 0.02 ? PATH_TOP : WAY_TOP;
+  return winter ? Math.max(lift, snowOver(x, z, base)) : lift;
 }
 /** The height of the drawn ground at (x, z) for something at about `nearY` */
 export const drawnHeight = (x, z, nearY) => surfaceHeight(x, z, nearY) + drawnLift(x, z);
@@ -104,7 +152,6 @@ export function snowOver(x, z, base) {
   if (_s.loipe > 0) up = Math.max(up, trodWide(x, z) - base + _s.loipe);
   return up;
 }
-const PATH_TOP = 0.08; // m: a path's own surface over its bench
 /** What skis and boards stand on at (x, z): the run's snow, the Loipe's, or a path's bench that comes up through them (a summit's) */
 export function skiHeight(x, z) {
   const g = groundHeight(x, z), base = surfaceHeight(x, z, g);
@@ -112,3 +159,6 @@ export function skiHeight(x, z) {
 }
 /** A groomed trail's ground at (x, z): level over the path's bench and past its edges, a bridge's deck on one */
 export const trailHeight = (x, z) => { const g = surfaceHeight(x, z, groundHeight(x, z)), t = trodWide(x, z); return t > g ? t : g; };
+
+/** Whether loose or groomed snow lies at (x, z) in winter, which gives under a wheel or a track: not on the streets, yards and ways, cleared and driven hard */
+export const softSnow = (x, z) => snowLift(x, z) > 0.1 || (!drawnLift(x, z) && !onWay(x, z));

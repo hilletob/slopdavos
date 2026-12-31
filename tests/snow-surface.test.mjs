@@ -5,7 +5,7 @@ import { SKI_PISTES } from '../js/ski-pistes-data.js';
 import { deepSnowAt } from '../js/missions-data-snow.js';
 import { inFlatRing } from '../js/ring.js';
 import { LOIPEN } from '../js/loipe-paths.js';
-import { skiHeight } from '../js/drawn-ground.js';
+import { skiHeight, softSnow, standLift } from '../js/drawn-ground.js';
 import { groundHeight, surfaceHeight } from '../js/terrain.js';
 
 test('the height of the prepared snow: on the runs, on the practice slopes, on the Loipen, and gone at their edge', () => {
@@ -58,4 +58,16 @@ test('skis stand on a summit\'s path where its bench comes up through the run, a
   }
   const run = SKI_PISTES.runs.find((r) => r.groomed && r.pts.length > 20), x = (run.pts[10] + run.pts[12]) / 2, z = (run.pts[11] + run.pts[13]) / 2, g = groundHeight(x, z);
   if (surfaceHeight(x, z, g) <= g + 0.02) assert.ok(Math.abs(skiHeight(x, z) - g - PISTE_LIFT) < 1e-9, 'on the run');
+});
+
+test('what one stands on is what is drawn: a run\'s and a Loipe\'s snow in winter only, the street, the bare meadow', () => {
+  const run = SKI_PISTES.runs.find((r) => r.id === 'w31065233').pts, x = (run[0] + run[2]) / 2, z = (run[1] + run[3]) / 2, base = surfaceHeight(x, z);
+  assert.ok(Math.abs(standLift(x, z, base, true) - PISTE_LIFT) < 0.01);
+  assert.ok(standLift(x, z, base, false) < PISTE_LIFT - 0.1, 'no snow in summer');
+  assert.ok(softSnow(x, z), 'a run gives under the tracks');
+  const street = [-1041.8, 273.6];
+  assert.equal(standLift(...street, surfaceHeight(...street), true), standLift(...street, surfaceHeight(...street), false));
+  assert.ok(standLift(...street, surfaceHeight(...street), true) > 0.05);
+  assert.ok(!softSnow(...street), 'a street is driven hard');
+  assert.equal(standLift(-9000, -4000, surfaceHeight(-9000, -4000), true), 0);
 });

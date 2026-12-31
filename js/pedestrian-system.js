@@ -1,5 +1,7 @@
 import { blockAt } from './city-config.js';
-import { surfaceHeight, ROAD_TOP, SIDEWALK_TOP, sidewalkRise } from './terrain.js';
+import { surfaceHeight, ROAD_TOP } from './terrain.js';
+import { standLift } from './drawn-ground.js';
+import { isWinter } from './season.js';
 import { createPedestrianRoutes, swayAt } from './pedestrian-routes.js';
 import { PersonRig, habitsOf, PEDESTRIAN_DIVE_DURATION, rollHairstyle } from './pedestrians.js';
 import { peopleCrowd } from './character/street.js';
@@ -714,13 +716,12 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   // Walking surface around a pedestrian: Zurich's terrain or the bridge deck it walks on (terrain.js; p.surfaceY keeps
   // to the level it is on): the sidewalk is the terrain, the crosswalks are painted on the roadway laid over it, and
   // crosswalk tracks start and end with 2 m of sidewalk (the rig steps over the curbs)
-  const SIDEWALK_Y = SIDEWALK_TOP;
   const CROSSWALK_Y = ROAD_TOP + 0.012;
   function pedGround(p, x, z) {
     const surface = surfaceHeight(x, z, p.surfaceY);
-    if (!p.node) return surface + SIDEWALK_Y + sidewalkRise(x, z); // (up on the raised sidewalks, js/city-grid.js)
+    if (!p.node) return surface + standLift(x, z, surface, isWinter()); // (what is drawn there: the raised sidewalks, the pavements, a yard, js/drawn-ground.js)
     const t = (x - p.ax) * p.ux + (z - p.az) * p.uz;
-    return surface + (t > 2 && t < p.len - 2 ? CROSSWALK_Y : SIDEWALK_Y + sidewalkRise(x, z));
+    return surface + (t > 2 && t < p.len - 2 ? CROSSWALK_Y : standLift(x, z, surface, isWinter()));
   }
 
   // Every rig's gait advances every frame; only those the camera may see (or whose shadow it may see) solve their

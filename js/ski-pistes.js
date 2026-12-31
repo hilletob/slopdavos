@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, distance, dot, float, fract, max, min, mix, mx_noise_float, normalize, normalWorldGeometry, positionGeometry, positionLocal, positionWorld, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, cameraFar, cameraNear, cameraPosition, distance, dot, float, fract, max, min, mix, mx_noise_float, normalize, normalWorldGeometry, positionGeometry, positionLocal, positionView, positionWorld, smoothstep, texture, uv, vec2, vec3, viewZToReversedPerspectiveDepth } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { PARK_BANDS } from './snow-park-data.js';
@@ -107,7 +107,7 @@ function fixWinding(g) {
 }
 
 function createPisteMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.72, metalness: 0, transparent: true, depthWrite: false });
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.72, metalness: 0, transparent: true, depthWrite: false }); // (no depth: where two runs overlap, the soft edge of one would cut a wedge out of the other)
   m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -6;
   const info = attribute('pisteInfo', 'vec2');
   const hw = info.x, isArea = info.y;
@@ -139,7 +139,7 @@ function createPisteMaterial() {
   // (the mobile profile, js/quality.js simpleMaterials: groomed snow with its passes and berms, no wear, bumps or noise)
   if (QUALITY.simpleMaterials) {
     m.colorNode = pressed(mix(vec3(0.62, 0.64, 0.665).mul(float(1.0).sub(stripe)), vec3(0.36, 0.41, 0.5), max(max(ridges, seam), berm)));
-    m.opacityNode = mix(smoothstep(float(1), float(1).sub(float(2.5).div(hw.max(1))), abs(uv().x)), float(1), isArea).mul(packedSnow).mul(0.96);
+    m.opacityNode = mix(smoothstep(float(1), float(1).sub(float(2.5).div(hw.max(1))), abs(uv().x)), float(1), isArea).mul(packedSnow);
     return m;
   }
   const drift = mx_noise_float(positionWorld.xz.mul(0.04)).mul(0.5).add(0.5);
@@ -169,7 +169,7 @@ function createPisteMaterial() {
   m.roughnessNode = mix(mix(float(0.72), float(0.4), ice), float(0.9), pile);
   // Soft edges into the snow around (the runs; the areas have their mapped edges); only in winter
   const edge = mix(smoothstep(float(1), float(1).sub(float(2.5).div(hw.max(1))), abs(uv().x)), float(1), isArea);
-  m.opacityNode = edge.mul(packedSnow).mul(0.96);
+  m.opacityNode = edge.mul(packedSnow);
   return m;
 }
 
@@ -296,6 +296,26 @@ function buildBoards(runs) {
   return mesh;
 }
 
+/**
+ * The prepared snow's depth, written after its colour and only where it is whole: what sinks into it must not show in the shade
+ * of corners (js/ambient-occlusion.js goes by the depth), and written with the colour, the soft edge of one run would cut a
+ * wedge out of another it crosses. The meshes to add for `meshes` of a material whose snow is `opacity` thick
+ */
+export function snowDepth(meshes, opacity, lift = PISTE_LIFT) {
+  if (!QUALITY.ao || QUALITY.backend !== 'WebGPU') return []; // (the depth reversed: js/main.js)
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, colorWrite: false });
+  // (down to the terrain where the snow thins out at its edge, along the line of sight: a step there would be shaded as one)
+  const down = positionWorld.sub(cameraPosition).normalize().y.abs().max(0.05);
+  m.depthNode = viewZToReversedPerspectiveDepth(positionView.z.sub(float(lift).mul(opacity.oneMinus()).div(down)), cameraNear, cameraFar);
+  m.maskNode = opacity.greaterThan(0.02);
+  return meshes.map((from) => {
+    const mesh = new THREE.Mesh(from.geometry, m);
+    mesh.name = `${from.name} depth`;
+    mesh.renderOrder = 2.5;
+    return mesh;
+  });
+}
+
 /** The runs' and areas' bands, flat (y = 0), and one of them laid on the terrain */
 const flatPistes = (runs, areas) => [...runBands(runs), ...areaGeometries(areas)];
 export const groomedPistes = () => flatPistes([...SKI_PISTES.runs.filter((r) => r.groomed), ...PARK_BANDS], SKI_PISTES.areas.filter((a) => a.groomed));
@@ -322,11 +342,13 @@ export function buildSkiPistes(scene) {
     const merged = mergeGeometries(draped, false);
     draped.forEach((g) => g.dispose());
     triangles = merged.attributes.position.count / 3;
-    group.add(...chunkedMeshes(merged, createPisteMaterial(), { cell: 2500, setup: (mesh) => {
+    const material = createPisteMaterial();
+    const surfaces = chunkedMeshes(merged, material, { cell: 2500, setup: (mesh) => {
       mesh.name = 'Ski piste surface';
       mesh.receiveShadow = true;
       mesh.renderOrder = 2;
-    } }));
+    } });
+    group.add(...surfaces, ...snowDepth(surfaces, material.opacityNode));
   }
   const poles = buildPoles(runs);
   if (poles) group.add(poles);

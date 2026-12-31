@@ -5,6 +5,7 @@ import { LOIPEN } from './loipe-paths.js';
 import { drapeTrail, groundHeight } from './terrain.js';
 import { LOIPE_LIFT } from './snow-surface.js';
 import { winter, packedSnow } from './season.js';
+import { snowDepth } from './ski-pistes.js';
 import { QUALITY, segmentInWorld } from './quality.js';
 import { chunkedMeshes } from './scene-culling.js';
 import { bumpedNormal, FULL_DAY, groomSample, loipeBase, trackMarks, wearSince } from './groom-map.js';
@@ -248,11 +249,13 @@ export function buildLoipen(scene) {
     const list = trails.filter((t) => (LAYOUT[t.grooming] ? t.grooming : 'classic+skating') === kind);
     const geometry = list.length ? strips(list, layout.width) : null;
     if (!geometry) continue;
-    group.add(...chunkedMeshes(geometry, createLoipeMaterial(layout), { cell: 2500, setup: (mesh) => {
+    const material = createLoipeMaterial(layout);
+    const surfaces = chunkedMeshes(geometry, material, { cell: 2500, setup: (mesh) => {
       mesh.name = `Loipen ${kind}`;
       mesh.receiveShadow = true;
       mesh.renderOrder = 2;
-    } }));
+    } });
+    group.add(...surfaces, ...snowDepth(surfaces, smoothstep(layout.width / 2, layout.width / 2 - 1.2, uv().x.sub(0.5).mul(layout.width).abs()).mul(packedSnow), LOIPE_LIFT));
   }
   const posts = buildPosts(trails);
   if (posts) group.add(posts);

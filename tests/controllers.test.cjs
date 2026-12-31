@@ -40,6 +40,8 @@ function keyboardHarness(nyc = {}) {
       './int-map.js': require('../js/int-map.js'),
       './ring.js': require('../js/ring.js'),
       ...flatTerrainImports,
+      './drawn-ground.js': { loadYards() {}, softSnow: () => false, standLift: () => 0 },
+      './season.js': { isWinter: () => false },
       'three/tsl': {},
       './tsl-materials.js': {},
       './actor-models.js': {},

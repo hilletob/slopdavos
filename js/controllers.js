@@ -1,12 +1,13 @@
 import { IntMap } from './int-map.js';
 import * as THREE from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
-import { surfaceHeight, groundHeight, deckHeight, streamAt, ROAD_TOP, SIDEWALK_TOP, sidewalkRise } from './terrain.js';
+import { surfaceHeight, groundHeight, deckHeight, streamAt, ROAD_TOP, SIDEWALK_TOP } from './terrain.js';
+import { loadYards, softSnow, standLift } from './drawn-ground.js';
+import { isWinter } from './season.js';
 import {
   TOWN_BOUNDS,
   getTownBoundsAtZ,
   isTypingInField,
-  blockAt,
   defaultSpawn,
   waterAt
 } from './city-config.js';
@@ -110,6 +111,8 @@ const SNOWCAT_DRIVE = {
   speed: 6.9, reverseSpeed: 3.6, acceleration: 2.4, brake: 5.5, coast: 1.6,
   turnRate: 1.05, maxGrade: 1.0, length: 2.3, track: 1.5 // half length & half track width over which it pitches & rolls (m)
 };
+// m: how far they sink into snow that gives (the groomer's bars bite in, its belts press the snow down)
+const SNOW_SINK = { car: 0.04, cyclist: 0.025, cargobike: 0.025, snowcat: 0.11 };
 const SETTER_PLATE_Z = ARM.joint[1]; // m: where its plates lie on the snow
 // Night lights of the driven vehicle (only the active one is lit, and only from dusk on; `L` toggles the high beam).
 // All are plain unshadowed spots, so they stay clustered (no shader rebuild when toggled) and at most 3 burn at once.
@@ -1579,17 +1582,15 @@ class ThirdPersonControllerManager {
     e.pov.eye = seat.pose === 'sit' ? 0.78 : 1.62;
   }
 
-  isPointOnSidewalk(x, z) {
-    const b = blockAt(x, z);
-    return !!b && !(b.park > 0.6 && !b.median);
-  }
-
   // The surface under a wheel (the slope a vehicle leans by): a mission's floor over the water, else the terrain's
   slopeHeight(x, z, y) {
     if (this.groundPatch) { const g = this.groundPatch(x, z); if (Number.isFinite(g)) return g; }
     if (this.trailGround) { const g = this.trailGround(x, z); if (Number.isFinite(g)) return g; }
     return surfaceHeight(x, z, y);
   }
+
+  // On a ground of a mission's or a built trail's own (NaN beside them)
+  onOwnGround(x, z) { return Number.isFinite(this.groundPatch?.(x, z)) || Number.isFinite(this.trailGround?.(x, z)); }
 
   // The water, unless a bridge deck carries whoever is up on it (at about height `y`; there is no going under it)
   isUnbridgedWater(x, z, y) {
@@ -1603,10 +1604,21 @@ class ThirdPersonControllerManager {
   // Height of what stands at (x, z): Davos' terrain or a bridge deck (whichever is nearest `nearY`, the entity's current
   // height, so that streets under the Hardbrücke stay under it), on the sidewalk or on the roadway laid over it.
   getGroundHeight(x, z, mode = 'person', nearY) {
+    this.lastLift = 0;
     if (this.groundPatch) { const y = this.groundPatch(x, z); if (Number.isFinite(y)) return y; }
     if (this.trailGround && mode !== 'helicopter') { const y = this.trailGround(x, z); if (Number.isFinite(y)) return y; }
-    // (up on the raised sidewalks along the streets, js/city-grid.js)
-    return surfaceHeight(x, z, nearY) + Math.max(this.isPointOnSidewalk(x, z) ? SIDEWALK_TOP : ROAD_TOP, sidewalkRise(x, z));
+    // (up on the raised sidewalks along the streets, the yards, pavements and islands beside them, and in winter on the runs' and the Loipen's snow: js/drawn-ground.js)
+    const base = surfaceHeight(x, z, nearY);
+    return base + (this.lastLift = standLift(x, z, base, isWinter()));
+  }
+  // The same for a vehicle `e` rolling along: a step in the drawn ground (off the asphalt onto the meadow, up on a run) is taken over
+  // a tenth of a second or so, not from one frame to the next
+  rollHeight(e, mode, dt) {
+    const { x, y, z } = e.position, ground = this.getGroundHeight(x, z, mode, y), lift = this.lastLift, was = e._roll;
+    if (!was || Math.hypot(x - was.x, z - was.z) > 8) { e._roll = { x, z, lift }; return ground; }
+    was.x = x; was.z = z;
+    was.lift += (lift - was.lift) * (1 - Math.exp(-dt / 0.07));
+    return ground - lift + was.lift;
   }
 
   // Colliders that come and go while playing (js/world-stream.js: the parapets and parked cars of the cells built
@@ -2044,6 +2056,12 @@ class ThirdPersonControllerManager {
   }
 
   update(dt, elapsed) {
+    // (the yards and pavements round the player, whose height one stands on: their cells, 120 m each, as they come near)
+    const here = this.getActiveEntity()?.position;
+    if (here && (this._yardsIn = (this._yardsIn || 0) - dt) <= 0) {
+      this._yardsIn = 0.6;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) loadYards(here.x + i * 90, here.z + j * 90);
+    }
     // (on foot by the camera: whenever that begins or ends, a mission's skis or another camera, the held stick lets go
     // once and its next move speaks the other way)
     const byCamera = this._cameraSteered();
@@ -2109,10 +2127,12 @@ class ThirdPersonControllerManager {
         const pitch = Math.atan2(back - front, 2 * half);
         e.slopePitch = (e.slopePitch ?? pitch) + (pitch - (e.slopePitch ?? pitch)) * Math.min(1, dt * 12);
         e.mesh.rotation.x = e.slopePitch;
+        let bend = (front + back) / 2; // (the ground under its ends, and under its sides below, over that under its middle)
         if (track) {
           const left = this.slopeHeight(e.position.x + fz * track, e.position.z - fx * track, y);
           const right = this.slopeHeight(e.position.x - fz * track, e.position.z + fx * track, y);
           const roll = Math.atan2(left - right, 2 * track);
+          bend += (left + right) / 2;
           e.slopeRoll = (e.slopeRoll ?? roll) + (roll - (e.slopeRoll ?? roll)) * Math.min(1, dt * 12);
           e.mesh.rotation.z = e.slopeRoll;
           if (e.type === 'car' && e.tip?.a) { // (about the outer wheels, which stay where they are)
@@ -2123,6 +2143,12 @@ class ThirdPersonControllerManager {
             e.mesh.position.y += w * Math.abs(Math.sin(a));
           }
         }
+        // On its wheels or its tracks, not on its middle: down over a hump, up in a hollow; and a little into the snow that gives
+        const free = !e.hop && !e.airborne, middle = this.slopeHeight(e.position.x, e.position.z, y);
+        const set = !free ? 0 : Math.max(-0.25, Math.min(0.25, (bend - middle * (track ? 2 : 1)) * (e.type === 'snowcat' ? 0.5 : 1)))
+          - (isWinter() && !this.onOwnGround(e.position.x, e.position.z) && softSnow(e.position.x, e.position.z) ? SNOW_SINK[e.type] : 0);
+        e.settled = (e.settled ?? set) + (set - (e.settled ?? set)) * Math.min(1, dt * 12);
+        e.mesh.position.y += e.settled;
       }
     }
 
@@ -2393,7 +2419,7 @@ class ThirdPersonControllerManager {
       if (may) { c.heaveVel -= 0.32 * hard; c.pitchVel += 0.05 * hard; }
       return;
     }
-    p.y = this.getGroundHeight(x, z, 'car', p.y);
+    p.y = this.rollHeight(c, 'car', dt);
     if (!may || Math.abs(c.speed) < HOP.minSpeed) return;
     const dx = Math.sin(c.heading) * c.speed * HOP.look, dz = Math.cos(c.heading) * c.speed * HOP.look, y = p.y;
     const v = takeOff(c.speed, this.slopeHeight(x - dx, z - dz, y), this.slopeHeight(x, z, y), this.slopeHeight(x + dx, z + dz, y));
@@ -2598,7 +2624,7 @@ class ThirdPersonControllerManager {
       const moved = (s.position.x - x0) * Math.sin(s.heading) + (s.position.z - z0) * Math.cos(s.heading);
       s.speed = Math.abs(moved) < Math.abs(s.speed * dt) * 0.5 ? s.speed * 0.3 : s.speed;
     }
-    s.position.y = this.getGroundHeight(s.position.x, s.position.z, 'snowcat', s.position.y);
+    s.position.y = this.rollHeight(s, 'snowcat', dt);
 
     // The belts run with the ground; turning drives them in opposite directions
     const forward = (s.position.x - x0) * Math.sin(s.heading) + (s.position.z - z0) * Math.cos(s.heading);
@@ -2695,7 +2721,7 @@ class ThirdPersonControllerManager {
     b.position.z += Math.cos(b.heading) * b.speed * dt;
     this.resolveHorizontalCollision(b.position, 0.65, null, b);
     this.keepOutOfBuildings(b.position, 0.65);
-    b.position.y = this.getGroundHeight(b.position.x, b.position.z, mode, b.position.y);
+    b.position.y = this.rollHeight(b, mode, dt);
 
     const targetLean = -turnInput * Math.min(1.0, Math.abs(b.speed) / 9.0) * 0.34;
     b.leanAngle += (targetLean - b.leanAngle) * Math.min(1, dt * 9);
