@@ -2363,10 +2363,16 @@ class ThirdPersonControllerManager {
     const acceleration = accelerating ? 5.5 * Math.abs(targetSpeed) / maxSpeed : 12;
     p.speed += Math.max(-acceleration * dt, Math.min(acceleration * dt, targetSpeed - p.speed));
 
+    const fromX = p.position.x, fromZ = p.position.z;
     p.position.x += Math.sin(p.heading) * p.speed * dt;
     p.position.z += Math.cos(p.heading) * p.speed * dt;
     this.resolveHorizontalCollision(p.position, 0.48, null, p);
     this.keepOutOfBuildings(p.position, 0.48);
+    // (against a wall nobody runs on the spot: the pace is what there is of way)
+    if (dt > 0 && Math.abs(p.speed) > 0.5) {
+      const went = ((p.position.x - fromX) * Math.sin(p.heading) + (p.position.z - fromZ) * Math.cos(p.heading)) / dt * Math.sign(p.speed);
+      if (went < Math.abs(p.speed) * 0.7) p.speed += (Math.max(0, went) * Math.sign(p.speed) - p.speed) * (1 - Math.exp(-dt / 0.06));
+    }
 
     // The feet keep to the ground: whoever stood on it and has not jumped goes down with it over a slope, a kerb or a
     // stair (WALK.stepDown at once), instead of falling anew from rest in every frame and trailing over the hill
