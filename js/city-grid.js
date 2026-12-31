@@ -301,11 +301,11 @@ async function mergeCollections({ collections, onDeck, absolute }, { mergeCell =
   return meshes;
 }
 const streetSiteKeys = new Set(); // (the lamps that stand already, never twice)
-/** A lamp of js/lamp-sites-data.js: its foot, the way it looks (nx, nz) and along the street (ux, uz), its street and kind */
+/** A lamp of js/lamp-sites-data.js: its foot, the way it looks (nx, nz) and along the street (ux, uz), its street, kind and measured height (m, 0: none) */
 const roadsById = new Map(TOWN_DATA.roads.map((r) => [r.id, r]));
-const lampSite = ([x, z, deg, road, kind]) => {
+const lampSite = ([x, z, deg, road, kind, dm]) => {
   const nx = Math.cos(deg * Math.PI / 180), nz = Math.sin(deg * Math.PI / 180), r = roadsById.get(LAMP_ROADS[road]);
-  return r ? { x, z, nx, nz, ux: -nz, uz: nx, name: r.name || '', road: r, kind } : null;
+  return r ? { x, z, nx, nz, ux: -nz, uz: nx, name: r.name || '', road: r, kind, tall: dm ? dm / 10 : 0 } : null;
 };
 /**
  * The street lamps outside the part of the valley that is built in detail (the mobile profile, js/quality.js worldRadius):

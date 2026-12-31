@@ -35,3 +35,8 @@ test('the Promenade and the Talstrasse are lit from end to end, the quarters by 
   assert.ok(at('Promenade').length > 60 && at('Talstrasse').length > 60);
   assert.ok(at('Obere Strasse').length > 25 && at('Obere Strasse').every((l) => l[4] === 1));
 });
+
+test('the masts measured in the laser points: hundreds, of a lamp\'s height', () => {
+  const tall = LAMP_SITES.filter((l) => l.length > 5).map((l) => l[5] / 10);
+  assert.ok(tall.length > 900 && tall.every((h) => h >= 5 && h <= 13), `${tall.length}`);
+});

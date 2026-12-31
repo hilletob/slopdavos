@@ -2,12 +2,15 @@
 // the light map, the desktop's and the phone's alike).
 //   1. The lamps somebody has seen (tools/fetch-lamps.mjs: Mapillary, OpenStreetMap), each moved to the edge of its street on the side it
 //      was seen on (their places are good to 2–5 m). Not those in tunnels and galleries, nor a single find out in the open country.
-//   2. The gaps between them, street by street: at the street's own spacing and on its own side where enough of its lamps were
+//      Where a mast was measured there (tools/find-poles.mjs: swisstopo's laser points of 2020), at its place and of its height.
+//   2. The masts measured where nobody has seen a lamp: as tall as one, alone, beside a lit street (47 % of the lamps seen have such a
+//      mast within 5 m, 3 % by chance). On the main streets from 7.5 m, in the quarters from 5 m: what is lower is mostly a sign.
+//   3. The gaps between them, street by street: at the street's own spacing and on its own side where enough of its lamps were
 //      seen, else by its kind. One row, as the photos show it all over Davos; only the wide main streets change sides.
 //      Only where houses stand: the open road between the villages is dark.
 // A lamp stands behind the pavement or 1 m off the carriageway, clear of other carriageways, bays, houses, walls and stairs (cadastral survey).
-// © Mapillary contributors (CC BY-SA 4.0), OpenStreetMap contributors (ODbL), Kanton Graubünden (amtliche Vermessung).
-// usage: node tools/build-lamp-sites.mjs   (after npm run data:av and data:lamps)
+// © Mapillary contributors (CC BY-SA 4.0), OpenStreetMap contributors (ODbL), Kanton Graubünden (amtliche Vermessung), swisstopo (swissSURFACE3D).
+// usage: node tools/build-lamp-sites.mjs   (after npm run data:av, data:lamps and data:poles)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,9 +91,25 @@ function put(site, closest = CLOSEST) {
 // --- 1. The lamps seen ---------------------------------------------------------------------------------------------------------------------
 const found = read('lamps_found.json'), lit = (r) => LIT.test(r.kind) && !r.bay && r.verge === undefined && !isBenched(r);
 const seenOn = new Map(), dropped = { tunnel: 0, alone: 0, off: 0, blocked: 0 };
+const poles = read('poles_found.json').filter((p) => p.h >= 5), poleAt = grid();
+for (const p of poles) poleAt.add(p.x, p.z, p.x, p.z, p);
+const MAIN_MAST = 7.5; // m
+/** The lit street beside (x, z): { s, t, off, side } */
+const streetBy = (x, z, reach) => {
+  let best = null;
+  for (const s of segments.near(x, z, 14)) {
+    if (!lit(s.road)) continue;
+    const { t, d } = toSegment(x, z, s.ax, s.az, s.bx, s.bz), off = d - s.road.width / 2;
+    if (off < reach && (!best || off < best.off)) best = { s, t, off, side: (x - s.ax) * s.uz - (z - s.az) * s.ux > 0 ? -1 : 1 };
+  }
+  return best;
+};
+const note = (site, k) => { if (!seenOn.has(k)) seenOn.set(k, []); seenOn.get(k).push(site); };
+let measured = 0;
 for (const l of found) {
   if (enclosed(l.x, l.z)) { dropped.tunnel++; continue; }
   if (!housesNear(l.x, l.z, 60) && found.filter((o) => o !== l && Math.hypot(o.x - l.x, o.z - l.z) < 90).length < 2) { dropped.alone++; continue; }
+  const pole = [...poleAt.near(l.x, l.z, 5)].map((p) => ({ p, d: Math.hypot(p.x - l.x, p.z - l.z) })).filter((q) => q.d < 5 && !q.p.used).sort((a, b) => b.p.h - a.p.h)[0]?.p;
   let best = null, way = null;
   for (const s of segments.near(l.x, l.z, 14)) {
     const { t, d } = toSegment(l.x, l.z, s.ax, s.az, s.bx, s.bz), off = d - s.road.width / 2;
@@ -98,13 +117,22 @@ for (const l of found) {
     if (lit(s.road)) { if (off < 8 && (!best || off < best.off)) best = c; } else if (WAY.test(s.road.kind) && off < 5 && (!way || off < way.off)) way = c;
   }
   if (best) {
-    const site = put(place(best.s, best.t, best.side), 9);
-    if (site) { site.seen = true; const k = best.s.road.id; if (!seenOn.has(k)) seenOn.set(k, []); seenOn.get(k).push(site); } else dropped.blocked++;
-  } else if (way) { const site = put(place(way.s, way.t, way.side, 0.5), 9); if (site) { site.seen = true; site.kind = 2; } else dropped.blocked++; } else dropped.off++;
+    const at = pole && streetBy(pole.x, pole.z, 4.8), by = at || best, site = put(place(by.s, by.t, by.side, at && at.off > 0.3 ? at.off : null), 9);
+    if (site) { note(site, by.s.road.id); if (at) { site.h = pole.h; pole.used = true; measured++; } } else dropped.blocked++;
+  } else if (way) { const site = put(place(way.s, way.t, way.side, 0.5), 9); if (site) site.kind = 2; else dropped.blocked++; } else dropped.off++;
 }
 const seenCount = sites.length;
 
-// --- 2. The streets, their ways joined end to end by name, and the gaps along them ---------------------------------------------------------------
+// --- 2. The masts measured ------------------------------------------------------------------------------------------------------------------
+for (const p of poles.filter((q) => !q.used).sort((a, b) => b.h - a.h)) {
+  const by = streetBy(p.x, p.z, 4.8);
+  if (!by || enclosed(p.x, p.z) || (MAIN.test(by.s.road.kind) && p.h < MAIN_MAST) || !housesNear(p.x, p.z, 60)) continue;
+  const site = put(place(by.s, by.t, by.side, by.off > 0.3 ? by.off : null), 16);
+  if (site) { site.h = p.h; note(site, by.s.road.id); }
+}
+const poleCount = sites.length - seenCount;
+
+// --- 3. The streets, their ways joined end to end by name, and the gaps along them ---------------------------------------------------------------
 const pool = new Set(DAVOS_DATA.roads.filter((r) => !r.tunnel && lit(r))), ends = new Map(), key = (x, z) => `${Math.round(x * 2)}/${Math.round(z * 2)}`;
 for (const r of pool) for (const k of [key(r.pts[0], r.pts[1]), key(r.pts[r.pts.length - 2], r.pts[r.pts.length - 1])]) { if (!ends.has(k)) ends.set(k, []); ends.get(k).push(r); }
 const chains = [];
@@ -145,7 +173,9 @@ const plan = chains.map((chain) => {
   seen.sort((a, b) => a.s - b.s);
   return { chain, segs, length, seen, name: chain[0].road.name, main: MAIN.test(chain[0].road.kind) };
 });
-for (const { segs, length, seen, name, main } of plan) {
+/** The middle height of a street's measured masts (undefined: too few) */
+const chainHeights = (chain) => { const h = chain.flatMap(({ road }) => seenOn.get(road.id) || []).map((l) => l.h).filter(Boolean).sort((a, b) => a - b); return h.length >= 3 ? h[h.length >> 1] : undefined; };
+for (const { chain, segs, length, seen, name, main } of plan) {
   if (length < 25) continue;
   // The street's own spacing (the closer half of what was seen: a gap may be a lamp nobody saw) and side
   const steps = seen.slice(1).map((l, i) => l.s - seen[i].s).filter((d) => d > 15 && d < 60).sort((a, b) => a - b);
@@ -157,6 +187,7 @@ for (const { segs, length, seen, name, main } of plan) {
   const home = oneSide || (walks[1] !== walks[0] ? (walks[1] > walks[0] ? 1 : -1) : seen.length ? seen[0].side : 1);
   // Between two seen lamps, and out to the street's ends, as many as fit
   const stops = [{ s: -spacing / 2, side: home }, ...seen, { s: length + spacing / 2, side: home }];
+  const tall = chainHeights(chain);
   let flip = home;
   for (let i = 1; i < stops.length; i++) {
     const a = stops[i - 1], b = stops[i], n = Math.round((b.s - a.s) / spacing) - 1;
@@ -166,7 +197,8 @@ for (const { segs, length, seen, name, main } of plan) {
       flip = wide && !oneSide ? -flip : home;
       const t = (at - g.s) / g.L, x = g.ax + g.ux * g.L * t, z = g.az + g.uz * g.L * t;
       if (housesNear(x, z, main ? 40 : 45) < 2) continue;
-      if (put(place(g, t, flip) || place(g, t, -flip))) rule++;
+      const site = put(place(g, t, flip) || place(g, t, -flip));
+      if (site) { rule++; site.h = tall; }
     }
   }
 }
@@ -177,20 +209,23 @@ for (const { segs, name, length } of plan) {
   const gaps = at.slice(1).map((v, i) => [Math.round(v - at[i]), segs.find((g) => at[i] <= g.s + g.L)]).filter(([d]) => d > 60).map(([d, g]) => `${d} m at ${Math.round(g.ax)}/${Math.round(g.az)}`);
   log(`${name} ${Math.round(length)} m: ${at.length} lamps${gaps.length ? `, gaps ${gaps.join(', ')}` : ''}`);
 }
-log(`seen ${seenCount} (left out: ${JSON.stringify(dropped)}), by the rule ${rule}, together ${sites.length}`);
+for (const { chain } of plan) { const tall = chainHeights(chain); for (const { road } of chain) for (const l of seenOn.get(road.id) || []) l.h ??= tall; }
+log(`seen ${seenCount}, ${measured} of them measured (left out: ${JSON.stringify(dropped)}), measured alone ${poleCount}, by the rule ${rule}, together ${sites.length}`);
 log(bySpacing.join(', '));
 
-// --- Out: [x, z, the way it looks (°, 0 = +x, 90 = +z), road, kind], kind 0 main street, 1 quarter, 2 footway -------------------------------------
+// --- Out: [x, z, the way it looks (°, 0 = +x, 90 = +z), road, kind], kind 0 main street, 1 quarter, 2 footway, height (dm)? -------------------------------------
 const roads = [], index = new Map(), rows = sites.sort((a, b) => a.x - b.x || a.z - b.z).map((l) => {
   const id = l.road.id;
   if (!index.has(id)) { index.set(id, roads.length); roads.push(id); }
-  return `[${Math.round(l.x * 10) / 10},${Math.round(l.z * 10) / 10},${Math.round(Math.atan2(l.nz, l.nx) * 180 / Math.PI)},${index.get(id)},${l.kind ?? (MAIN.test(l.road.kind) ? 0 : 1)}]`;
+  return `[${Math.round(l.x * 10) / 10},${Math.round(l.z * 10) / 10},${Math.round(Math.atan2(l.nz, l.nx) * 180 / Math.PI)},${index.get(id)},${l.kind ?? (MAIN.test(l.road.kind) ? 0 : 1)}${l.h ? `,${Math.round(l.h * 10)}` : ''}]`;
 });
 const lines = [];
 for (let i = 0; i < rows.length; i += 8) lines.push(rows.slice(i, i + 8).join(','));
 fs.writeFileSync(path.join(DIR, '..', 'js', 'lamp-sites-data.js'), `// js/lamp-sites-data.js — GENERATED by tools/build-lamp-sites.mjs, do not edit by hand.
-// The street lamps: ${seenCount} seen (© Mapillary contributors, CC BY-SA 4.0; © OpenStreetMap contributors, ODbL), ${rule} by the rule of their street.
-// [x, z, the way it looks (degrees, 0 = +x, 90 = +z), its road in LAMP_ROADS, kind: 0 main street, 1 quarter street, 2 footway]
+// The street lamps: ${seenCount} seen (© Mapillary contributors, CC BY-SA 4.0; © OpenStreetMap contributors, ODbL), ${poleCount} by their mast
+// in the laser points (© swisstopo, swissSURFACE3D), ${rule} by the rule of their street.
+// [x, z, the way it looks (degrees, 0 = +x, 90 = +z), its road in LAMP_ROADS, kind: 0 main street, 1 quarter street, 2 footway,
+//  the mast's height (dm) where it was measured, there or on the same street]
 export const LAMP_ROADS = ${JSON.stringify(roads)};
 export const LAMP_SITES = [
 ${lines.join(',\n')}

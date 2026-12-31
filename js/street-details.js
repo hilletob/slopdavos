@@ -166,7 +166,7 @@ function buildStreetDetails(scene) {
   // +x along the arm (towards the road), the lens 2.05 m out at 8.93 m. Mast, neck and head in one geometry.
   const DAVOS_LAMP = { reach: 2.05, y: 8.93 };
   // … as tall as that on the main streets, lower in the quarters and along the footways (js/lamp-sites-data.js kind)
-  const LAMP_SIZE = [1, 0.78, 0.55];
+  const LAMP_SIZE = [1, 0.78, 0.55], MAST = 9.12, sizeOf = (s) => (s.tall ? s.tall / MAST : LAMP_SIZE[s.kind] ?? 1); // (or as tall as it was measured)
   const davosMastMat = new THREE.MeshStandardNodeMaterial({ color: 0xb4b9bd, roughness: 0.38, metalness: 0.72 });
   const davosLampGlow = new THREE.MeshBasicNodeMaterial();
   davosLampGlow.colorNode = mix(color(0x9a9d9f), color(LAMP_COLOUR).mul(2.4), smoothstep(0.4, 1.1, cityUniforms.uInteriorGlow)); // (the same white as its spot below)
@@ -193,7 +193,7 @@ function buildStreetDetails(scene) {
   const davosMastSites = []; // their light sites, by instance (put out when one is knocked over)
   const cobraLampSites = [];
   const lampHead = (s) => {
-    const k = LAMP_SIZE[s.kind] ?? 1, reach = DAVOS_LAMP.reach * k;
+    const k = sizeOf(s), reach = DAVOS_LAMP.reach * k;
     return { x: s.x + s.nx * reach, y: (DAVOS_LAMP.y - 0.05) * k, z: s.z + s.nz * reach, tx: s.x + s.nx * 3.6 * k, tz: s.z + s.nz * 3.6 * k };
   };
   // Only nearby poles can conflict, even with street furniture across the whole island.
@@ -223,7 +223,7 @@ function buildStreetDetails(scene) {
       const block = blockAt(s.x, s.z);
       if (block && !block.sidewalk && !block.id?.toString().startsWith('sidewalk') && block.source && !block.park) continue;
       const yaw = Math.atan2(-s.nz, s.nx);
-      const size = LAMP_SIZE[s.kind] ?? 1;
+      const size = sizeOf(s);
       setMatrix(davosMastMatrices, s.x, 0, s.z, size, size, size, yaw);
       cobraLampSites.push(lampHead(s));
       davosMastSites.push(cobraLampSites[cobraLampSites.length - 1]);

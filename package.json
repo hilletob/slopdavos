@@ -13,6 +13,8 @@
     "data:decks": "node tools/fetch-bridge-decks.mjs",
     "data:av": "node tools/fetch-av.mjs",
     "data:barriers": "node tools/build-avalanche-barriers.mjs",
+    "data:poles": "python3 tools/fetch-poles.py $(node tools/find-poles.mjs --tiles) && node tools/find-poles.mjs",
+    "data:grounds": "node tools/survey-grounds.mjs",
     "data:lamps": "node tools/fetch-lamps.mjs && node tools/build-lamp-sites.mjs",
     "data:walls": "node tools/build-survey-walls.mjs",
     "data:tlm-roads": "node tools/fetch-tlm-roads.mjs",

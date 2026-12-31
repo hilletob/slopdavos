@@ -105,7 +105,9 @@ npm run data
 | `data:barriers` | `tools/build-avalanche-barriers.mjs` | the avalanche barriers of `data:av`, their kind from SWISSIMAGE |
 | `data:walls` | `tools/build-survey-walls.mjs` | garden walls and outdoor stairs of `data:av` (`data/survey-walls.bin`); run again after the terrain changed |
 | `data:survey-widths` | `tools/measure-survey-widths.mjs` | the streets' widths and pavements of `data:av`, for `data:geo` |
-| `data:lamps` | `tools/fetch-lamps.mjs` + `tools/build-lamp-sites.mjs` | street lamps seen by Mapillary (CC BY-SA 4.0) and OpenStreetMap, the gaps by the rule of each street |
+| `data:grounds` | `tools/survey-grounds.mjs` | yards, street mouths, pavements and islands of `data:av` into `data/ground-markings`; run again after `trace-ground.mjs --layer markings` |
+| `data:poles` | `tools/fetch-poles.py` + `tools/find-poles.mjs` | masts beside the lit streets out of swisstopo's laser points (swissSURFACE3D), before `data:lamps` |
+| `data:lamps` | `tools/fetch-lamps.mjs` + `tools/build-lamp-sites.mjs` | street lamps seen by Mapillary (CC BY-SA 4.0) and OpenStreetMap or measured (`data:poles`), the gaps by the rule of each street |
 | `data:decks` | `tools/fetch-bridge-decks.mjs` | swisstopo swissSURFACE3D Raster (HTTP range reads around the bridges) |
 | `data:geo` | `tools/build-davos-geodata.mjs` | all of the above → `js/davos-geodata.js` |
 | `data:surroundings` | `tools/build-davos-surroundings.mjs` | swisstopo swissALTIRegio (cloud-optimised GeoTIFF overviews) |
