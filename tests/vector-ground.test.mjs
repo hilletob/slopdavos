@@ -126,7 +126,7 @@ import { GROUND_SPORTS } from '../js/ground-sports-data.js';
 import { WORLD_BOUNDS } from '../js/davos-frame.js';
 import { orthoLevel, orthoScale } from '../js/ortho-levels.js';
 
-const KINDS = ['tartan-red', 'tartan-blue', 'tartan-green', 'clay', 'turf', 'sand', 'asphalt', 'grass', 'yard'];
+const KINDS = ['tartan-red', 'tartan-blue', 'tartan-green', 'clay', 'turf', 'sand', 'asphalt', 'grass', 'yard', 'pavement', 'island'];
 
 test('the sports grounds: valid surfaces and lines inside their sites, in the map', () => {
   assert.ok(GROUND_SPORTS.sites.length >= 5, `${GROUND_SPORTS.sites.length} sites`);
@@ -184,7 +184,7 @@ import { readFileSync as readCell, existsSync as cellExists } from 'node:fs';
 test('the road paint drawn anew over the town: a file per cell, lines and shapes inside it, the game\'s own markings stepping back there', () => {
   const cells = GROUND_MARKINGS.cells;
   assert.ok(cells.length >= 200, `${cells.length} cells`);
-  let strokes = 0, yellow = 0, files = 0, yards = 0, crossings = 0, dashed = 0, bytes = 0;
+  let strokes = 0, yellow = 0, files = 0, yards = 0, walks = 0, crossings = 0, dashed = 0, bytes = 0;
   for (const c of cells) {
     const url = new URL(`../data/ground-markings/${c.id}.json`, import.meta.url);
     assert.equal(cellExists(url), !c.empty, `${c.id}: its file`);
@@ -207,9 +207,9 @@ test('the road paint drawn anew over the town: a file per cell, lines and shapes
       strokes++; if (l.c === 'y') yellow++;
     }
     for (const f of site.fills) assert.ok(f.ring.length >= 6 && f.ring.every(Number.isFinite), `${c.id} fill`);
-    for (const f of site.surfaces) { assert.equal(f.kind, 'yard'); yards++; }
+    for (const f of site.surfaces) { assert.ok(['yard', 'pavement', 'island'].includes(f.kind) && f.ring.length >= 6 && f.ring.every(Number.isFinite), `${c.id} ${f.kind}`); if (f.kind === 'yard') yards++; else walks++; }
   }
-  assert.ok(files >= 200 && strokes > 300 && yellow > 150 && yards > 200, `${files} files, ${strokes} strokes, ${yellow} yellow, ${yards} yards`);
+  assert.ok(files >= 200 && strokes > 300 && yellow > 150 && yards > 200 && walks > 350, `${files} files, ${strokes} strokes, ${yellow} yellow, ${yards} yards`);
   assert.ok(crossings >= 240 && dashed >= 100, `${crossings / 4} crossings, ${dashed} dashed lines`);
   assert.ok(bytes < 2.5e6, `${bytes} bytes`);
   // the crossings of OSM in the traced cells are all there (js/crosswalks-data.js)

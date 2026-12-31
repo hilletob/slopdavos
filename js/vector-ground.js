@@ -33,6 +33,7 @@ import { inCleared } from './cleared-sites.js';
 
 export const GROUND_LAYERS = [GROUND_SPORTS, SEEGALERIE_GROUND]; // (the campers' gravel pitches below the Seegalerie laid by hand, js/seegalerie-lot.js)
 // (built whole, or per cell of js/world-stream.js; the markings: streamGroundMarkings)
+const PAVED_LIFT = { yard: 0.06, pavement: 0.07, island: 0.125 }; // (a pavement over the yards, an island over the street)
 const SURFACE_LIFT = 0.06, LINE_LIFT = 0.085, ROAD_PAINT_LIFT = 0.13, SURFACE_EDGE = 4;
 // (over the fine level's cells the surfaces split to FINE_EDGE m: by a retaining wall's slope a 4 m chord sags under the
 // ground's crest, and the surface shows through it in shards)
@@ -205,7 +206,7 @@ export function pavedGeometry(ring, holes, lift) {
 // A yard: its edge crisp (it reaches under the streets, the walls and the car parks beside it; tools/markings-yards.mjs,
 // which leaves the water and the cleared plots out too)
 function yardGeometry(s) {
-  const draped = pavedGeometry(s.ring, s.holes || [], SURFACE_LIFT);
+  const draped = pavedGeometry(s.ring, s.holes || [], PAVED_LIFT[s.kind]);
   if (!draped) return null;
   const g = withoutCuts(draped), n = g.attributes.position.count;
   if (!n) return null;
@@ -218,7 +219,7 @@ function yardGeometry(s) {
 }
 
 function surfaceGeometry(s, heading) {
-  if (s.kind === 'yard') return yardGeometry(s);
+  if (PAVED_LIFT[s.kind]) return yardGeometry(s);
   const flat = polygonGeometry(s.ring, s.holes || []);
   const g = withoutWater(withoutCuts(drapeOverlay(flat, { maxEdge: SURFACE_EDGE, lift: SURFACE_LIFT, fineEdge: FINE_EDGE })));
   flat.dispose();

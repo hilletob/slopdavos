@@ -7,6 +7,14 @@ export const CHANGELOG = [
     date: '2026-12-30',
     models: [
       {
+        id: 'trottoirs',
+        title: { de: 'Trottoirs, Plätze und Verkehrsinseln nach Vermessung', en: 'Pavements, squares and traffic islands as surveyed' },
+        text: {
+          de: 'Die Trottoirs folgen jetzt den Umrissen der amtlichen Vermessung, um die Ecken und über die Plätze hinweg. Einmündungen und Vorplätze haben ihre wahre Form, die Verkehrsinseln sind da, und der Asphalt, der auf Gärten und Wiesen lag, ist weg.',
+          en: 'The pavements now follow the outlines of the cadastral survey, round the corners and across the squares. Street mouths and forecourts have their true shape, the traffic islands are there, and the asphalt that lay on gardens and lawns is gone.'
+        }
+      },
+      {
         id: 'mauern', shots: ['mauern-strela'],
         title: { de: 'Garten- und Stützmauern in ganz Davos', en: 'Garden and retaining walls all over Davos' },
         text: {

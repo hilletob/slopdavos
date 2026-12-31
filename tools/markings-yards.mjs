@@ -73,9 +73,9 @@ function distances(a, w, h) {
   for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = out[y * w + x]; line(w); for (let x = 0; x < w; x++) out[y * w + x] = d[x]; }
   return out;
 }
-const grown = (a, w, h, r) => { const d = distances(a, w, h), out = new Uint8Array(w * h), q = (r / RES) ** 2; for (let i = 0; i < out.length; i++) out[i] = d[i] <= q ? 1 : 0; return out; };
+export const grown = (a, w, h, r) => { const d = distances(a, w, h), out = new Uint8Array(w * h), q = (r / RES) ** 2; for (let i = 0; i < out.length; i++) out[i] = d[i] <= q ? 1 : 0; return out; };
 const inverse = (a) => { const out = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) out[i] = a[i] ? 0 : 1; return out; };
-const shrunk = (a, w, h, r) => inverse(grown(inverse(a), w, h, r));
+export const shrunk = (a, w, h, r) => inverse(grown(inverse(a), w, h, r));
 
 /** A raster over [x0, z0] + n pixels of RES: fill(ring), stroke(pts, half) set its pixels */
 export function raster(x0, z0, n) {

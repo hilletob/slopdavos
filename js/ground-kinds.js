@@ -17,6 +17,7 @@ const stripes = (coord, width, soft = 0.2) => smoothstep(0.5 - soft, 0.5 + soft,
 const PAVING_DARK = vec3(0.128, 0.127, 0.122), PAVING_LIGHT = vec3(0.182, 0.18, 0.172);
 // (the streets' asphalt, js/tsl-materials.js createRoadSurfaceMaterial 0x2b2e33–0x464a51)
 const ASPHALT_DARK = vec3(0.026, 0.0265, 0.028), ASPHALT_LIGHT = vec3(0.053, 0.0535, 0.055);
+const pavement = (p) => mix(vec3(0.102, 0.102, 0.095), vec3(0.156, 0.153, 0.141), grain(p, 0.5).mul(0.5).add(grain(p, 5).mul(0.5))).mul(asphaltGrain(p));
 
 export const GROUND_KINDS = {
   // Polyurethane tartan: an even, finely granular red, a little patchy where worn
@@ -51,7 +52,10 @@ export const GROUND_KINDS = {
   'gravel': { index: I.gravel, roughness: 1, colour: ({ p }) => mix(vec3(0.3, 0.24, 0.17), vec3(0.39, 0.31, 0.23), grain(p, 8).mul(0.6).add(grain(p, 0.2).mul(0.4))) },
   // Yards, forecourts and car parks: asphalt a little weathered, in the streets' dark tone (the photo's sunlit mean, a
   // light grey, set the town's paved ground apart from its streets), patched and stained
-  'yard': { index: I.yard, roughness: 0.9, colour: ({ p }) => mix(ASPHALT_DARK, ASPHALT_LIGHT, grain(p, 6).mul(0.45).add(grain(p, 0.25).mul(0.55))).mul(asphaltGrain(p)) }
+  'yard': { index: I.yard, roughness: 0.9, colour: ({ p }) => mix(ASPHALT_DARK, ASPHALT_LIGHT, grain(p, 6).mul(0.45).add(grain(p, 0.25).mul(0.55))).mul(asphaltGrain(p)) },
+  // Pavements flush with the street, the islands on it: the raised sidewalks' light asphalt (js/tsl-materials.js createSidewalkMaterial)
+  'pavement': { index: I.pavement, roughness: 0.88, colour: ({ p }) => pavement(p) },
+  'island': { index: I.island, roughness: 0.88, colour: ({ p }) => pavement(p).mul(1.25) }
 };
 
 export const GROUND_KIND_NAMES = Object.keys(GROUND_KINDS).sort((a, b) => GROUND_KINDS[a].index - GROUND_KINDS[b].index);
