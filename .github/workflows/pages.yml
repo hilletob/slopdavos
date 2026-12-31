@@ -39,7 +39,7 @@ jobs:
       - name: Assemble the site
         run: |
           mkdir _site
-          cp -R index.html play.html statistik.html heatmap.html changelog.html robots.txt sitemap.xml manifest.webmanifest sw.js privacy.html .nojekyll auth welcome css js assets data _site/
+          cp -R index.html play.html moving.html statistik.html heatmap.html changelog.html robots.txt sitemap.xml manifest.webmanifest sw.js privacy.html .nojekyll auth welcome css js assets data _site/
           node tools/data-json.mjs _site/js
           node tools/small-js.mjs _site/js
           node tools/ascii-js.mjs _site/js

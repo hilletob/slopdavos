@@ -492,7 +492,17 @@ async function initApp() {
     try { renderer.backend.device?.destroy?.(); } catch { /* the navigation frees it anyway */ }
     try { sessionStorage.setItem(MOVING_KEY, String(breath)); } catch { /* (storage may be off: the new page just builds at once) */ }
   };
-  const reloadAfterGone = () => { leavePage(GONE_BREATH); setTimeout(() => window.location.reload(), 50); };
+  // The game's page loads again: on a phone by way of moving.html (js/moving.js), which waits until this page has left the
+  // memory. Straight away when that page can't be had (offline and never kept)
+  const loadAgain = async () => {
+    let way = false;
+    if (QUALITY.mobile) {
+      try { way = (await fetch('./moving.html', { signal: AbortSignal.timeout(3000) })).ok; } catch { /* (then without) */ }
+    }
+    if (way) window.location.replace(`./moving.html${window.location.search}${window.location.hash}`);
+    else window.location.reload();
+  };
+  const reloadAfterGone = () => { leavePage(GONE_BREATH); setTimeout(loadAgain, 50); };
   // What a lost or silent GPU does (js/frame-guard.js deviceGone): the player is saved and the page reloads, or, when it
   // just did, a message with a reload button
   const whenGone = {
@@ -1560,7 +1570,7 @@ async function initApp() {
       if (status) status.textContent = 'Moving the town…';
       document.getElementById('loading-overlay')?.classList.remove('hidden', 'is-gone');
       leavePage();
-      setTimeout(() => window.location.reload(), 50);
+      setTimeout(loadAgain, 50);
     }
     return destination;
   }
