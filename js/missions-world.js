@@ -25,7 +25,7 @@ import { francsText, francsNumber, payLineText, sortHintText } from './economy.j
 // opens: Enter doesn't start it, U (or a tap on the prompt) fast-forwards until it does.
 
 const PIN_RADIUS = QUALITY.mobile ? 500 : 800; // m: the markers drawn round the player
-const RING_RADIUS = 320; // m: the circle on the ground at the beam's foot, a line of 60 cm, is drawn this near only (up to 27 of them were in view)
+const RING_RADIUS = 320; // m: the beam and the circle at its foot are drawn this near only, the icon over them as far as PIN_RADIUS
 const BEAM_HEIGHT = QUALITY.mobile ? 18 : 26;
 const ICON_PX = 128;
 const ARROW = 'M12 2.5 19 20l-7-4-7 4z';
@@ -660,7 +660,8 @@ function createBeams(count) {
   mat.colorNode = color(0xffffff); // (times the instance's colour)
   // the column fades with height and as the camera comes close (standing in it, it is barely there)
   const near = smoothstep(6, 45, positionWorld.xz.sub(cameraPosition.xz).length());
-  mat.opacityNode = smoothstep(BEAM_HEIGHT, 0.5, y).mul(0.24).mul(pulse.mul(0.4).add(0.6)).mul(near.mul(0.85).add(0.15));
+  const far = smoothstep(RING_RADIUS - 80, RING_RADIUS - 10, positionWorld.xz.sub(cameraPosition.xz).length()).oneMinus(); // (gone before it is taken away)
+  mat.opacityNode = smoothstep(BEAM_HEIGHT, 0.5, y).mul(0.24).mul(pulse.mul(0.4).add(0.6)).mul(near.mul(0.85).add(0.15)).mul(far);
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   mesh.name = 'MissionPins';
   mesh.renderOrder = 978;
@@ -934,8 +935,8 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
           pin.sprite.scale.set(s, s, 1);
           pin.sprite.position.set(pin.x, pin.y + BEAM_HEIGHT * 0.45 + s * 0.5, pin.z);
         }
-        beams.setMatrixAt(i, near ? _m.makeTranslation(pin.x, pin.y, pin.z) : hidden);
         const close = near && d <= RING_RADIUS;
+        beams.setMatrixAt(i, close ? _m.makeTranslation(pin.x, pin.y, pin.z) : hidden);
         if (close && !pin.ring) {
           pin.ring = createStartRing(pin);
           paintStartRing(pin.ring, pin.closed ? 0x4a4f57 : pin.def.colour || '#3fd6ff');
