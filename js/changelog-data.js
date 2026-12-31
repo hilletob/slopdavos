@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'perrondaecher', shots: ['perrondaecher-dorf'],
+        title: { de: 'Perrondächer in Davos Platz und Davos Dorf', en: 'Platform roofs in Davos Platz and Davos Dorf' },
+        text: {
+          de: 'Die Dächer über den Perrons sind nach Fotos und den vermessenen Höhen neu gebaut. In Davos Platz tragen helle Betonstützen, die oben im Bogen in die Träger übergehen, ein Dach mit weissen Brettern und Kupferrand. Auch der Mittelperron hat jetzt eines. In Davos Dorf ist es eine dunkle Stahlkonstruktion, deren Dach zu beiden Rändern ansteigt. Darunter hängen Bahnhofsuhren und blaue Ortsschilder, und nachts erhellen Leuchtröhren die Perrons. Zudem stehen keine unsichtbaren Wände mehr vor den Bahnhöfen.',
+          en: 'The roofs over the platforms are built anew after photographs and the surveyed heights. In Davos Platz pale concrete posts that curve into their beams carry a roof with white boards and a copper edge. The island platform now has one too. In Davos Dorf it is a dark steel frame whose roof rises towards both edges. Station clocks and blue name boards hang beneath, and at night light tubes brighten the platforms. There are also no more unseen walls in front of the stations.'
+        }
+      },
+      {
         id: 'trottoir-asphalt', shots: ['trottoir-asphalt-talstrasse'],
         title: { de: 'Trottoirs im Belag der Strasse', en: 'Pavements in the surface of the street' },
         text: {

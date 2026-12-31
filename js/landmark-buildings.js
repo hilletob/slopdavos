@@ -35,6 +35,13 @@ import {
 excludeBuildings(LANDMARK_EXCLUSIONS);
 // (the casino's arcade can be walked: the player's walls stand behind it, js/landmarks.js)
 { const [osm, ring] = casinoGround(); SURVEYED_FOOTPRINTS.set(osm, [ring]); }
+// (the stations' walls where they were surveyed: OSM's outlines stood up to 1.4 m out on the platforms, an unseen wall)
+{
+  const points = (r) => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i], r[2 * i + 1]]);
+  SURVEYED_FOOTPRINTS.set('w758933266', [points(DORF.station.ring)]);
+  SURVEYED_FOOTPRINTS.set('w111016579', [points(DORF.block.ring), points(DORF.link.ring)]);
+  SURVEYED_FOOTPRINTS.set('w712452961', [points(PLATZ.base.ring)]);
+}
 
 // --- Materials (linear colours) ----------------------------------------------------------------------------------------------
 // The mobile profile (js/quality.js simpleMaterials): every skin in its mean colour, the windowed ones with a plain dark
@@ -170,7 +177,6 @@ function simpleMaterials() {
   }
   M.brick = plain([0.36, 0.11, 0.065], 0.9);
   M.redSquare = plain([0.46, 0.15, 0.1], 0.8);
-  M.canopy = plain([0.46, 0.47, 0.48], 0.55, 0.3);
   M.platform = make(snowRoof(mix(mix(vec3(0.1, 0.1, 0.102), vec3(0.42, 0.41, 0.39), step(4000, V)), vec3(0.8, 0.8, 0.78), step(5500, V))), 0.9);
   return M;
 }
@@ -519,13 +525,6 @@ function materials() {
     c = mix(c, vec3(0.8, 0.8, 0.78), step(5500, V));
     m.colorNode = snowyRoof(c, float(0.6));
     M.platform = m;
-  }
-  // The platform canopies' undersides and fascias: light grey steel, a cross beam every 1.5 m
-  {
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0.3 });
-    const beam = smoothstep(0.4, 0.46, abs(fract(U.div(1.5)).sub(0.5))).mul(near);
-    m.colorNode = mix(vec3(0.5, 0.51, 0.52), vec3(0.3, 0.31, 0.32), beam);
-    M.canopy = m;
   }
   return M;
 }
@@ -1017,80 +1016,6 @@ const distToSeg = (p, a, b) => {
   const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2));
   return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t);
 };
-// A canopy from the survey's top triangles (flat x, y, z): its top, its underside `thick` lower, a fascia round its
-// free edges; uv along `dir`. Returns the triangles and the free edges
-function canopyFromTris(B, flat, dir, { thick = 0.4, top = 'metal' } = {}) {
-  const T = [];
-  for (let i = 0; i < flat.length; i += 9) T.push([[flat[i], flat[i + 1], flat[i + 2]], [flat[i + 3], flat[i + 4], flat[i + 5]], [flat[i + 6], flat[i + 7], flat[i + 8]]]);
-  const uvOf = (p) => [p[0] * dir[0] + p[2] * dir[1], p[0] * dir[1] - p[2] * dir[0]];
-  const key = (p) => `${p[0].toFixed(1)},${p[2].toFixed(1)}`, edges = new Map();
-  for (const t of T) {
-    B.tri(top, t[0], t[1], t[2], uvOf(t[0]), uvOf(t[1]), uvOf(t[2]), [0, 1, 0]);
-    const d = (p) => [p[0], p[1] - thick, p[2]];
-    B.tri('canopy', d(t[0]), d(t[1]), d(t[2]), uvOf(t[0]), uvOf(t[1]), uvOf(t[2]), [0, -1, 0]);
-    for (let k = 0; k < 3; k++) {
-      const a = t[k], b = t[(k + 1) % 3], o = t[(k + 2) % 3], id = [key(a), key(b)].sort().join('|');
-      const e = edges.get(id);
-      if (e) e.n++; else edges.set(id, { a, b, o, n: 1 });
-    }
-  }
-  const free = [];
-  for (const { a, b, o, n } of edges.values()) {
-    if (n !== 1) continue;
-    let nx = b[2] - a[2], nz = a[0] - b[0];
-    const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L;
-    if ((o[0] - a[0]) * nx + (o[2] - a[2]) * nz > 0) { nx = -nx; nz = -nz; }
-    B.wall('canopy', a[0], a[2], b[0], b[2], a[1] - thick, b[1] - thick, a[1] + 0.06, b[1] + 0.06, [nx, nz], uvOf(a)[0], a[1], false);
-    free.push([[a[0], a[2]], [b[0], b[2]]]);
-  }
-  return { T, free };
-}
-// The height of the triangles' surface at (x, z), or null
-function trisHeight(T, x, z) {
-  for (const [a, b, c] of T) {
-    const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
-    if (Math.abs(d) < 1e-9) continue;
-    const l1 = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, l2 = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d, l3 = 1 - l1 - l2;
-    if (l1 >= -1e-6 && l2 >= -1e-6 && l3 >= -1e-6) return l1 * a[1] + l2 * b[1] + l3 * c[1];
-  }
-  return null;
-}
-// Steel posts under a canopy: a row along `dir` every `step` m, each where the canopy is widest across (furthest from
-// its free edges), none inside the buildings (`avoid` rings); a Y of two raking struts on each
-function canopyPosts(B, { T, free }, dir, avoid, { step = 9, thick = 0.4, minEdge = 1.6, colliders } = {}) {
-  const P = T.flat(), us = P.map((p) => p[0] * dir[0] + p[2] * dir[1]), ws = P.map((p) => p[0] * dir[1] - p[2] * dir[0]);
-  const u0 = Math.min(...us), u1 = Math.max(...us), w0 = Math.min(...ws), w1 = Math.max(...ws);
-  const at = (u, w) => [u * dir[0] + w * dir[1], u * dir[1] - w * dir[0]];
-  const across = [dir[1], -dir[0]];
-  for (let u = u0 + step / 2; u < u1; u += step) {
-    let run = null;
-    const flush = () => {
-      if (run && run.d >= minEdge) {
-        const [x, z] = run.p, y = trisHeight(T, x, z) - thick, g = groundHeight(x, z);
-        if (y - g > 2.5) {
-          B.add('metal', new THREE.CylinderGeometry(0.11, 0.14, y - 1.1 - g, 8).translate(x, g + (y - 1.1 - g) / 2, z));
-          for (const s of [1, -1]) {
-            const L = Math.hypot(1.1, 1.6), mid = new THREE.Vector3(x + across[0] * s * 0.8, y - 0.55, z + across[1] * s * 0.8);
-            const strut = new THREE.BoxGeometry(0.12, L, 0.12);
-            strut.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(across[0] * s * 1.6, 1.1, across[1] * s * 1.6).normalize()));
-            B.add('metal', strut.translate(mid.x, mid.y, mid.z));
-          }
-          colliders?.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, baseY: g, minY: g, maxY: y });
-        }
-      }
-      run = null;
-    };
-    for (let w = w0; w <= w1; w += 0.5) {
-      const p = at(u, w);
-      const inside = trisHeight(T, p[0], p[1]) !== null && !avoid.some((r) => pointInRing(r, p[0], p[1]));
-      if (!inside) { flush(); continue; }
-      const d = Math.min(...free.map(([a, b]) => distToSeg(p, a, b)), ...avoid.flatMap((r) => r.map((a, i) => distToSeg(p, a, r[(i + 1) % r.length]))));
-      if (!run || d > run.d) run = { p, d: d };
-    }
-    flush();
-  }
-}
-
 // --- Bahnhof Davos Dorf ----------------------------------------------------------------------------------------------------
 // A box in a wall's frame (a: the wall's start, u along it, n out of it): s along, o out, y up (absolute), into `mat`;
 // uv in metres along and up
@@ -1192,24 +1117,7 @@ function buildDorf(B, colliders) {
     // (a blade standing out of the wall)
     plateAt(B, [c[0] + Fp.n[0] * (S.w / 2 + 0.05), c[1] + Fp.n[1] * (S.w / 2 + 0.05)], [Fp.u[0], Fp.u[1]].map((v) => -v), S.w, gy + S.y0, gy + S.y1, PARSENN_ATLAS.stationSign, 0.02);
   }
-  // The canopy over the house platform, on its posts in front of the walls
-  const dir = [0.549, -0.836];
-  const canopy = canopyFromTris(B, D.canopy, dir, { thick: 0.45 });
-  canopyPosts(B, canopy, dir, parts.map((p) => p.pts), { step: 9.5, thick: 0.45, minEdge: 1.2, colliders });
-  // The blue name plate hanging under the canopy in front of the station building, the clock at the block's corner
-  const stf = fronts.station, bl = fronts.block;
-  if (stf) {
-    const c = along([stf.a, stf.b], 0.55), y = trisHeight(canopy.T, c[0] + stf.n[0] * 1.6, c[1] + stf.n[1] * 1.6) ?? baseY + 6.8;
-    plateAt(B, c, stf.n, 2.6, y - 1.45, y - 0.95, PARSENN_ATLAS.dorfName, 1.6);
-    B.add('metal', new THREE.BoxGeometry(0.04, 0.5, 0.04).translate(c[0] + stf.n[0] * 1.6, y - 0.7, c[1] + stf.n[1] * 1.6));
-  }
-  if (bl) {
-    const c = along([bl.a, bl.b], 0.1), y = baseY + 4.6;
-    for (const s of [1, -1]) {
-      const r = [bl.n[1] * s, -bl.n[0] * s];
-      plateAt(B, [c[0] + bl.n[0] * 1.2, c[1] + bl.n[1] * 1.2], r, 0.75, y - 0.375, y + 0.375, PARSENN_ATLAS.clock, 0.02);
-    }
-  }
+  // (the roof over the house platform: js/station-canopies.js)
 }
 
 // --- Bahnhof Davos Platz ---------------------------------------------------------------------------------------------------
@@ -1275,10 +1183,7 @@ function buildPlatz(B, colliders) {
     const k = along([a, b], tk);
     plateAt(B, [k[0] + n[0] * 1.1, k[1] + n[1] * 1.1], n, 3.0, roofY - 0.45, roofY - 0.06, PARSENN_ATLAS.kiosk, 0.03);
   }
-  // The platform canopies the survey draws with the station, on their posts
-  const dir = [-0.55, 0.835];
-  const canopy = canopyFromTris(B, P.canopy, dir, { thick: 0.35, top: 'roofGravel' });
-  canopyPosts(B, canopy, dir, [base, ...blocks.map((b) => b.pts)], { step: 10, thick: 0.35, minEdge: 1.5, colliders });
+  // (the roofs over the platforms: js/station-canopies.js)
 }
 
 // A surface laid exactly on the terrain, `lift` over it: the terrain's own triangles (its 8 m grid, each cell split like
