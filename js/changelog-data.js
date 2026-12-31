@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'startseite-bilder', fresh: 'text',
+        title: { de: 'Neue Bilder auf der Startseite', en: 'New pictures on the front page' },
+        text: {
+          de: 'Alle 48 Bilder der Startseite sind neu im Spiel aufgenommen und zeigen Davos, wie es jetzt aussieht: mit den neuen Figuren, Fenstern, Perrondächern und Spiegelungen, im Sommer und im Winter.',
+          en: 'All 48 pictures of the front page were taken anew in the game and show Davos as it looks now: with the new figures, windows, platform roofs and reflections, in summer and in winter.'
+        }
+      },
+      {
         id: 'seile-ueber-pisten',
         title: { de: 'Seile, die über der Piste hängen', en: 'Ropes that hang over the piste' },
         text: {
