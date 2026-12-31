@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { msg } from './messages.js';
 import { QUALITY } from './quality.js';
 
 // js/shader-warmup.js
@@ -9,6 +10,7 @@ import { QUALITY } from './quality.js';
 // pipelines one after another: ~25 s with a cold shader cache.)
 const _sphere = new THREE.Sphere();
 const PRECOMPILE_RADIUS = 600; // m (the mobile profile)
+const SLOW_AFTER = 15000; // ms of compiling: with the shaders kept from the last start it is over by then
 const nextTask = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0)));
 
 export function renderEmptyFrame(renderPipeline, scene) {
@@ -154,6 +156,7 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
   };
   let next = 0;
   let done = 0;
+  const began = performance.now();
   // (the first lit one by itself: building it sets the sun's shadows up, which changes every later one's key)
   const lit = jobs.find((job) => job[0].isMesh && job[0].receiveShadow && job[0].material?.isMeshStandardNodeMaterial);
   if (lit) await compile(lit[0]);
@@ -171,7 +174,11 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
       for (const object of job) await compile(object);
       done++;
       if (status) {
-        const message = done < jobs.length * 0.75 ? 'Bringing Davos to life…' : 'Your ride is almost ready…';
+        // (a browser that has not kept these shaders yet, on a first visit or after an update, needs a minute and more for them:
+        // the line counts on, or the start looks stuck)
+        const share = { done: Math.floor((done / jobs.length) * 100) };
+        const message = performance.now() - began < SLOW_AFTER ? msg('Preparing the graphics: {done} %', 'Die Grafik wird vorbereitet: {done} %', share)
+          : msg('Preparing the graphics: {done} % · the first start takes longer', 'Die Grafik wird vorbereitet: {done} % · der erste Start dauert länger', share);
         if (status.textContent !== message) status.textContent = message;
       }
     }

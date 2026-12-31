@@ -69,8 +69,13 @@ export function mappedRoadSegments() {
   for (const road of TOWN_DATA.roads || []) {
     if (road.tunnel || !road.pts) continue;
     const points = mappedPoints(road.pts);
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1], b = points[i], len = Math.hypot(b.x - a.x, b.z - a.z);
+    // (a corner less than 0.8 m after the last one is left out, the way's two ends never: its pieces join on, without the
+    // slot across the street that leaving out the short piece alone would leave)
+    const kept = points.slice(0, 1), last = points[points.length - 1];
+    for (let i = 1; i < points.length; i++) if (Math.hypot(points[i].x - kept[kept.length - 1].x, points[i].z - kept[kept.length - 1].z) >= 0.8) kept.push(points[i]);
+    if (kept.length > 1) kept[kept.length - 1] = last;
+    for (let i = 1; i < kept.length; i++) {
+      const a = kept[i - 1], b = kept[i], len = Math.hypot(b.x - a.x, b.z - a.z);
       if (len < 0.8) continue;
       const s = { a, b, len, road, width: road.width || 6, ux: (b.x - a.x) / len, uz: (b.z - a.z) / len,
         pedestrian: MAPPED_PEDESTRIAN_WAYS.has(road.kind), bridge: !!road.bridge };

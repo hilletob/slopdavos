@@ -400,10 +400,14 @@ export function setBackend(isWebGPU) {
  * its centre before building, the builders ask inWorld() / boxInWorld() for what to leave out.
  */
 export const WORLD = { x: 0, z: 0, radius: Infinity };
+let first = null;
 export function setWorldCenter(x, z) {
   WORLD.x = x; WORLD.z = z;
   WORLD.radius = QUALITY.worldRadius > 0 ? QUALITY.worldRadius : Infinity;
+  first ??= { ...WORLD };
 }
+/** Whether (x, z) lies within the part built in detail at the start: what is built once and does not follow the player (the Loipen) is there */
+export const inFirstWorld = (x, z) => !first || first.radius === Infinity || Math.hypot(x - first.x, z - first.z) <= first.radius;
 /** Whether (x, z) lies within the detailed part of the valley (`pad` metres beyond its edge too) */
 export const inWorld = (x, z, pad = 0) => WORLD.radius === Infinity || Math.hypot(x - WORLD.x, z - WORLD.z) <= WORLD.radius + pad;
 /** Whether the box reaches into the detailed part of the valley */

@@ -60,6 +60,7 @@ import {
   waterAt
 } from './city-config.js';
 import { QUALITY, skipped } from './quality.js';
+import { winter } from './season.js';
 import { asphaltGrain, asphaltRelief } from './surface-textures.js';
 
 // js/tsl-materials.js
@@ -1351,6 +1352,8 @@ function createParkPavingMaterial() {
 function createTrailMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.0, roughness: 0.95 });
   const trail = attribute('trail', 'vec3');
+  // (in winter the way sinks 0.6 m where a Loipe lies on it, or its bench stands through the snow: js/city-grid.js UNDER_LOIPE)
+  mat.positionNode = positionLocal.sub(vec3(0, fract(trail.y).mul(1.5).mul(winter), 0));
 
   // (bare ground 0..1, and the noises shared with the bump)
   const wear = Fn(() => {

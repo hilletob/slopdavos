@@ -194,7 +194,7 @@ class LightingSystem {
     }
 
     this.scene.add(this.sky);
-    this.nightSky = createNightSky(this.scene, { reversed: !!renderer?.reversedDepthBuffer });
+    this.nightSky = createNightSky(this.scene, { reversed: !!renderer?.reversedDepthBuffer, through: this.clouds.through });
 
     // Reusable PMREMGenerator & offscreen envScene (mirrors webgpu_generator_city.html)
     this.pmremGenerator = renderer ? new THREE.PMREMGenerator(renderer) : null;

@@ -8,6 +8,38 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'strassenluecken',
+        title: { de: 'Lücken in den Strassen geschlossen', en: 'Gaps in the streets closed' },
+        text: {
+          de: 'In engen Kurven und an Kreuzungen klafften kleine Schlitze im Belag, durch die Gras zu sehen war, zum Beispiel beim Seehof in Davos Dorf. Sie sind im ganzen Tal geschlossen, rund tausend Stellen auf Strassen und Wegen.',
+          en: 'In tight bends and at junctions there were small slots in the paving with grass showing through, for example by the Seehof in Davos Dorf. They are closed throughout the valley, about a thousand of them on streets and paths.'
+        }
+      },
+      {
+        id: 'sterne-wolken',
+        title: { de: 'Wolken verdecken Sterne und Mond', en: 'Clouds hide the stars and the moon' },
+        text: {
+          de: 'Nachts schienen die Sterne durch die Wolken hindurch. Jetzt sind sie nur noch dort zu sehen, wo der Himmel offen ist. Hinter einer Wolke bleibt vom Mond ein schwacher Schein.',
+          en: 'At night the stars shone right through the clouds. Now they are only to be seen where the sky is open. Behind a cloud, a faint glow is left of the moon.'
+        }
+      },
+      {
+        id: 'loipe-weg',
+        title: { de: 'Keine Wege mehr in der Loipe', en: 'No more paths in the cross-country trails' },
+        text: {
+          de: 'Wo eine Loipe über einem Wanderweg liegt, ragten graue Stücke des Weges durch die Spur, am Handy besonders deutlich. Der Weg liegt im Winter dort jetzt unter dem Schnee.',
+          en: 'Where a cross-country trail runs over a hiking path, grey pieces of the path stood through the track, most of all on the phone. In winter the path now lies under the snow there.'
+        }
+      },
+      {
+        id: 'ladeanzeige', fresh: 'text',
+        title: { de: 'Ladeanzeige zählt mit', en: 'The loading screen counts along' },
+        text: {
+          de: 'Beim ersten Start richtet der Browser die Grafik ein, das kann über eine Minute dauern. Bisher sah das aus, als hinge das Spiel. Jetzt zeigt der Ladebildschirm den Fortschritt in Prozent.',
+          en: 'On the first start the browser prepares the graphics, which can take over a minute. Until now it looked as if the game had stopped. The loading screen now shows the progress in per cent.'
+        }
+      },
+      {
         id: 'seilschatten',
         title: { de: 'Seile werfen Schatten', en: 'Ropes cast shadows' },
         text: {

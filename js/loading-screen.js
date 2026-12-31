@@ -1,4 +1,3 @@
-import { QUALITY } from './quality.js';
 import { KEYS } from './storage-keys.js';
 import { msg } from './messages.js';
 
@@ -25,7 +24,7 @@ export function createLoadingScreen({ previous = null, gpuLog = null, skip = '' 
   if (track) {
     let last = NaN;
     try { last = Number(localStorage.getItem(LOAD_TIME_KEY)); } catch { /* (storage off: the default) */ }
-    const expected = last >= 3000 && last <= 600000 ? last : (QUALITY.mobile ? 80000 : 45000);
+    const expected = last >= 3000 && last <= 600000 ? last : 80000; // (a first start compiles every shader)
     track.style.setProperty('--load-time', `${Math.round(expected)}ms`);
     track.classList.remove('is-indeterminate');
     track.classList.add('is-timed');

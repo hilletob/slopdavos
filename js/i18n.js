@@ -18,7 +18,6 @@ const pairs = [
   ['Opening the streets…', 'Die Strassen werden geöffnet …'],
   ['Moving the town…', 'Die Stadt wird verschoben …'],
   ['Bringing Davos to life…', 'Davos wird zum Leben erweckt …'],
-  ['Your ride is almost ready…', 'Deine Fahrt kann gleich beginnen …'],
   ['Davos couldn’t open this time. Please try again.', 'Davos konnte nicht geöffnet werden. Bitte versuche es erneut.'],
   ['Davos emblem', 'Davos-Wappen'],
   ['3D Interactive GTA Davos Viewport', 'Interaktive 3D-Ansicht von GTA Davos'],

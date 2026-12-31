@@ -61,5 +61,19 @@ export function createClouds() {
     colour = mix(colour, light.div(max(float(1).sub(through), 0.001)), taken);
     return { colour, taken: min(taken.add(veil.mul(0.4)), 1), bank, heap: heapAt(low.mul(0.45)) };
   }
-  return { over, cover, ice, sunColour, skyColour, picture };
+  /** How much of what stands behind them (a star, the moon) shines through along `dir`: over()'s heaps and veil, without their light */
+  function through(dir) {
+    const up = max(dir.y, 0), along = dir.xz.div(up.add(BEND)), at = cameraPosition.xz.add(vec2(...WIND).mul(time)), low = at.add(along.mul(BASE));
+    const veil = smoothstep(0.5, 1.0, texture(picture, at.mul(0.4).add(along.mul(ICE_HEIGHT)).div(ICE_TILE), 0).a).mul(ice).mul(smoothstep(0.02, 0.22, up)).mul(0.55);
+    const edge = float(1).sub(cover.mul(texture(picture, low.div(FIELD_TILE), 0).b.mul(1.15).add(0.3))), curls = texture(picture, low.div(TILE * 0.31), 0).g.sub(0.45).mul(0.16);
+    const deeper = dir.xz.div(up.add(0.24)).mul(THICK), looks = QUALITY.mobile ? 1 : 4;
+    let thick = float(0);
+    for (let i = 0; i < looks; i++) {
+      const h = looks === 1 ? 0.35 : i / (looks - 1);
+      thick = thick.add(max(texture(picture, low.add(deeper.mul(h)).div(TILE), 0).r.add(curls.mul(0.6 + h)).sub(edge).sub(h * h * 0.24), 0));
+    }
+    const heaps = float(1).sub(exp(thick.mul(looks === 1 ? -16 : -60 / looks))).mul(smoothstep(0.012, 0.13, up));
+    return heaps.oneMinus().mul(veil.oneMinus());
+  }
+  return { over, through, cover, ice, sunColour, skyColour, picture };
 }

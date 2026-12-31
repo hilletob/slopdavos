@@ -29,7 +29,8 @@ function skyMaterial() {
   return m;
 }
 
-export function createNightSky(scene, { reversed = false } = {}) {
+/** `through(dir)`: how much of the light from there the clouds let by (js/sky-clouds.js) */
+export function createNightSky(scene, { reversed = false, through = () => float(1) } = {}) {
   const uTurn = uniform(new THREE.Matrix3()), uStars = uniform(0);
   const uMoon = uniform(new THREE.Vector3(0, 1, 0)), uMoonlight = uniform(0);
 
@@ -55,13 +56,14 @@ export function createNightSky(scene, { reversed = false } = {}) {
   const flicker = varying(sin(time.mul(l.z.add(4)).add(l.z.mul(5))).mul(mix(float(0.28), float(0.08), smoothstep(0.1, 0.8, direction.y))).add(1));
   const starColour = mix(mix(vec3(1), vec3(0.68, 0.8, 1), tint.negate().clamp(0, 1)), vec3(1, 0.74, 0.5), tint.clamp(0, 1));
   const from = length(varying(positionGeometry.xy)).mul(2);
-  starMaterial.colorNode = starColour.mul(shine).mul(flicker).mul(low).mul(uStars).mul(exp(from.mul(from).mul(-4.5)));
+  starMaterial.colorNode = starColour.mul(shine).mul(flicker).mul(low).mul(varying(through(direction))).mul(uStars).mul(exp(from.mul(from).mul(-4.5)));
   const stars = new THREE.Mesh(starGeometry, starMaterial);
   stars.name = 'Stars';
   stars.count = list.length;
 
   const moonMaterial = skyMaterial();
   const p = varying(positionGeometry.xy).mul(2 * HALO), r = length(p); // (in the moon's radii)
+  const veiled = varying(through(uMoon));
   moonMaterial.vertexNode = Fn(() => onTheSky(uMoon, vec2(cameraProjectionMatrix.element(0).x, cameraProjectionMatrix.element(1).y).mul(MOON_RADIUS * HALO), reversed))();
   moonMaterial.colorNode = Fn(() => {
     // the seas: dark, soft-edged, mostly on one half; the limb hardly darker, as a full moon's is
@@ -70,7 +72,8 @@ export function createNightSky(scene, { reversed = false } = {}) {
     const face = mix(float(1), float(0.52), smoothstep(0.02, 0.3, seas)).add(grain).mul(sqrt(float(1).sub(r.mul(r).min(1))).mul(0.2).add(0.8));
     const disc = smoothstep(1.04, 0.96, r);
     const halo = exp(r.sub(1).max(0).mul(-1.5)).mul(0.13).add(exp(r.sub(1).max(0).mul(-0.5)).mul(0.035)).mul(smoothstep(HALO, HALO * 0.6, r));
-    return vec3(1, 0.965, 0.89).mul(face).mul(disc).mul(1.25).add(vec3(0.6, 0.72, 1).mul(halo)).mul(uMoonlight);
+    // (behind a cloud its disc is gone, a glow of the halo stays in it)
+    return vec3(1, 0.965, 0.89).mul(face).mul(disc).mul(1.25).mul(veiled).add(vec3(0.6, 0.72, 1).mul(halo).mul(veiled.mul(0.65).add(0.35))).mul(uMoonlight);
   })();
   const moon = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), moonMaterial);
   moon.name = 'Moon';
