@@ -7,7 +7,7 @@ const roads = new Map(DAVOS_DATA.roads.map((r) => [r.id, r]));
 const at = (name) => LAMP_SITES.filter((l) => roads.get(LAMP_ROADS[l[3]]).name === name);
 
 test('every lamp stands by a street there is, beside its carriageway and looking at it', () => {
-  assert.ok(LAMP_SITES.length > 1500 && LAMP_SITES.length < 2600, `${LAMP_SITES.length}`);
+  assert.ok(LAMP_SITES.length > 800 && LAMP_SITES.length < 1300, `${LAMP_SITES.length}`);
   let askew = 0; // (by a hairpin the other leg may be the nearer one)
   for (const [x, z, deg, road, kind] of LAMP_SITES) {
     const r = roads.get(LAMP_ROADS[road]);
@@ -31,12 +31,13 @@ test('no two lamps on one spot, the roads out of the town are dark', () => {
   assert.ok(!LAMP_SITES.some((l) => /Dischma/.test(roads.get(LAMP_ROADS[l[3]]).name) && l[0] > 1700));
 });
 
-test('the Promenade and the Talstrasse are lit from end to end, the quarters by one row', () => {
+test('the Promenade and the Talstrasse are lit, the quarters by one row; no lamp by rule on a street without evidence', () => {
   assert.ok(at('Promenade').length > 60 && at('Talstrasse').length > 60);
+  assert.ok(!at('Sertigerstrasse').length && !at('Börtjistrasse').length);
   assert.ok(at('Obere Strasse').length > 25 && at('Obere Strasse').every((l) => l[4] === 1));
 });
 
 test('the masts measured in the laser points: hundreds, of a lamp\'s height', () => {
   const tall = LAMP_SITES.filter((l) => l.length > 5).map((l) => l[5] / 10);
-  assert.ok(tall.length > 900 && tall.every((h) => h >= 5 && h <= 13), `${tall.length}`);
+  assert.ok(tall.length > 700 && tall.every((h) => h >= 5 && h <= 13), `${tall.length}`);
 });
