@@ -1,11 +1,44 @@
 // js/changelog-data.js — what changelog.html shows: the 3D models that were rebuilt, newest first (within a day too: a new entry goes to the very top), each with a picture
 // before and after (assets/changelog/<id>-before.webp and -after.webp, 1600 x 900, taken by tools/changelog-shots.mjs from
 // the same place with the same camera). `shots`: further pairs of the same model. `fresh: true`: a new mission, `'news'`: something else new, with nothing before it:
-// one picture each instead of the pair (assets/changelog/<id>.webp). Every text German and English.
+// one picture each instead of the pair (assets/changelog/<id>.webp). `'text'`: a change without a picture. `sounds`: recordings to listen to
+// (assets/sounds/<file>.mp3), with pictures or without. Every text German and English.
 export const CHANGELOG = [
   {
     date: '2026-12-31',
     models: [
+      {
+        id: 'wolken', shots: ['wolken-abend'],
+        title: { de: 'Wolken über dem Tal', en: 'Clouds over the valley' },
+        text: {
+          de: 'Am Himmel stehen jetzt Haufenwolken mit flachem, dunklem Boden und hellen Kuppen, darüber dünne Schleier. Sie ziehen mit dem Wind, werden mit dem Wetter dichter und färben sich am Abend. Vorher war der Himmel fast leer.',
+          en: 'Heaped clouds now stand in the sky, flat and dark below, bright on top, with thin veils above them. They drift with the wind, thicken with the weather and take the colours of the evening. Before, the sky was almost empty.'
+        }
+      },
+      {
+        id: 'schnee-trottoirs',
+        title: { de: 'Trottoirs und Plätze im Winter', en: 'Pavements and squares in winter' },
+        text: {
+          de: 'Trottoirs, Vorplätze und Verkehrsinseln liegen im Winter unter demselben festgetretenen Schnee wie die Strassen. Vorher blieben viele davon grau, mit harten Kanten neben dem weissen Schnee.',
+          en: 'In winter the pavements, forecourts and traffic islands lie under the same trodden snow as the streets. Before, many of them stayed grey, with hard edges beside the white snow.'
+        }
+      },
+      {
+        id: 'fenster-bogen', shots: ['fenster-bogen-podium', 'fenster-bogen-band'],
+        title: { de: 'Rundbogen und Fensterbänder mit Tiefe', en: 'Arched and ribbon windows with depth' },
+        text: {
+          de: 'Auch die Fenster von 18 bekannten Häusern sitzen jetzt in der Mauer, mit Laibung, Sims und Schatten: Rundbogen am Hotel Meierhof, am Central Sporthotel, am Montana und auf der Schatzalp, Fensterbänder an der Talstation der Parsennbahn und am Schulhaus Bünda. Dazu kommen unter anderem das Belvédère, die Hochgebirgsklinik und das Weissfluhjoch.',
+          en: 'The windows of 18 well-known houses now sit in the wall too, with reveal, sill and shadow: round arches at the Hotel Meierhof, the Central Sporthotel, the Montana and on the Schatzalp, ribbons at the Parsennbahn valley station and the Bünda school. The Belvédère, the Hochgebirgsklinik and the Weissfluhjoch are among the others.'
+        }
+      },
+      {
+        id: 'changelog-seiten', fresh: 'text',
+        title: { de: 'Dieses Changelog in Seiten', en: 'This changelog in pages' },
+        text: {
+          de: 'Das Changelog lädt jetzt zwölf Einträge auf einmal, streng nach der Zeit geordnet. Daneben steht das Inhaltsverzeichnis, und jeder Eintrag hat einen Link zum Kopieren. Neu stehen hier auch Änderungen ohne Bild und Töne zum Anhören.',
+          en: 'The changelog now loads twelve entries at a time, strictly in order of time. The contents stand beside it, and every entry has a link to copy. Changes without a picture and sounds to listen to have their place here now as well.'
+        }
+      },
       {
         id: 'strassenlampen', shots: ['strassenlampen-dorf'],
         title: { de: 'Strassenlampen nur noch, wo es sie gibt', en: 'Street lamps only where there are any' },
@@ -77,6 +110,19 @@ export const CHANGELOG = [
   {
     date: '2026-12-28',
     models: [
+      {
+        id: 'toene', fresh: 'text',
+        sounds: [
+          { file: 'effects/church-bells', name: { de: 'Kirchenglocken', en: 'Church bells' } },
+          { file: 'effects/funicular-horn', name: { de: 'Horn der Standseilbahn', en: 'Funicular horn' } },
+          { file: 'effects/mountain-stream', name: { de: 'Bergbach', en: 'Mountain stream' } }
+        ],
+        title: { de: 'Über hundert neue Töne', en: 'More than a hundred new sounds' },
+        text: {
+          de: 'Motoren, Schritte, Sirenen, Bahnen, Applaus, Wasser und Wetter haben jetzt eigene Geräusche, erzeugt mit KI und von Hand geschnitten. Die Kirchen schlagen die Stunden, und ein Aufprall tönt nach dem, was getroffen wird. Drei davon zum Anhören:',
+          en: 'Engines, steps, sirens, lifts, applause, water and weather now have sounds of their own, made with AI and cut by hand. The churches strike the hours, and a crash sounds like what is hit. Three of them to listen to:'
+        }
+      },
       {
         id: 'schneeschuhe',
         title: { de: 'Schneeschuhe', en: 'Snowshoes' },

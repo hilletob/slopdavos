@@ -15,8 +15,10 @@ test('the changelog: newest day first, every model with both languages and both 
     for (const m of models) {
       for (const lang of ['de', 'en']) assert.ok(m.title[lang] && m.text[lang], `${m.id}: ${lang}`);
       assert.doesNotMatch(m.title.de + m.text.de, /ß/);
+      for (const { file, name } of m.sounds || []) assert.ok(name.de && name.en && existsSync(at(`assets/sounds/${file}.mp3`)), `${m.id}: ${file}`);
       for (const id of [m.id, ...(m.shots || [])]) {
         assert.ok(!ids.has(id), `${id} twice`); ids.add(id);
+        if (m.fresh === 'text') { assert.ok(!m.shots, m.id); continue; } // (a change without a picture)
         // (a new mission, `fresh`: one picture each, there is no before)
         for (const name of m.fresh ? [id] : [`${id}-before`, `${id}-after`]) for (const file of [`${name}.webp`, `small/${name}.webp`]) assert.ok(existsSync(at(`assets/changelog/${file}`)), `${file} (npm run build:changelog)`);
       }

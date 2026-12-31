@@ -20,7 +20,7 @@ export function imagesOf(html) {
   }
   return [...new Set(list)];
 }
-const changelogImages = () => CHANGELOG.flatMap(({ models }) => models.flatMap((m) => [m.id, ...(m.shots || [])].flatMap((id) => (m.fresh ? [id] : [`${id}-after`, `${id}-before`])))).map((name) => `assets/changelog/${name}.webp`);
+const changelogImages = () => CHANGELOG.flatMap(({ models }) => models.filter((m) => m.fresh !== 'text').flatMap((m) => [m.id, ...(m.shots || [])].flatMap((id) => (m.fresh ? [id] : [`${id}-after`, `${id}-before`])))).map((name) => `assets/changelog/${name}.webp`);
 const FILMS = [
   { id: 'winter', title: 'GTA Davos: der Trailer im Winter', text: 'Vom Wiesener Viadukt bis zum WEF: ein Winter in GTA Davos, aufgenommen im Spiel.' },
   { id: 'summer', title: 'GTA Davos: der Trailer im Sommer', text: 'Tour de Suisse, Gleitschirm, Schwinget und 1. August: ein Sommer in GTA Davos, aufgenommen im Spiel.' }

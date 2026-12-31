@@ -47,6 +47,7 @@ function pair(id, title, t) {
 }
 /** An entry's pictures: the first, and a button for the others */
 function pictures(m, t) {
+  if (m.fresh === 'text') return [];
   const title = m.title[lang], shots = m.shots || [];
   const first = m.fresh ? make('figure', 'view', picture(m.id, title), make('span', 'tag', m.fresh === 'news' ? t.news : t.fresh)) : pair(m.id, title, t);
   if (!shots.length) return [first];
@@ -58,6 +59,16 @@ function pictures(m, t) {
     next.focus({ preventScroll: true });
   });
   return [first, more];
+}
+/** An entry's sounds, each with its player; nothing of them is loaded before it is played */
+function sounds(m) {
+  if (!m.sounds) return [];
+  return [make('ul', 'sounds', ...m.sounds.map(({ file, name }) => {
+    const player = Object.assign(new Audio(), { controls: true, preload: 'none', src: `./assets/sounds/${file}.mp3` });
+    player.setAttribute('aria-label', name[lang]);
+    player.addEventListener('play', () => { for (const a of log.querySelectorAll('audio')) if (a !== player) a.pause(); });
+    return make('li', '', make('span', '', name[lang]), player);
+  }))];
 }
 function say(text) {
   toast.textContent = text; toast.classList.add('on');
@@ -72,7 +83,7 @@ function entry(m, t) {
   link.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4L12 18.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   link.setAttribute('aria-label', `${t.copy}: ${m.title[lang]}`);
   link.addEventListener('click', (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); copyLink(m.id, t); });
-  const article = make('article', '', make('header', '', make('h3', '', m.title[lang], ' ', link), make('p', '', m.text[lang])), ...pictures(m, t));
+  const article = make('article', '', make('header', '', make('h3', '', m.title[lang], ' ', link), make('p', '', m.text[lang])), ...pictures(m, t), ...sounds(m));
   article.id = m.id;
   return article;
 }

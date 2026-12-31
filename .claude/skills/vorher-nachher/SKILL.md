@@ -68,3 +68,9 @@ The user's rule (24 December 2026): new missions get an entry too. There is no b
 pictures are `assets/changelog/<id>.webp` (1600 x 900, no HUD), `shots` for further ones: the first large, the others in pairs
 below it, best an odd number in all. Take them while a bot of tests/helpers plays the mission. The page puts «Neue Mission» on
 the first.
+
+## 6. Text changes and sounds
+
+The user's rule (31 December 2026): changes of texts only and new audio get an entry too. `fresh: 'text'` is an entry without a
+picture. `sounds: [{ file: 'effects/church-bells', name: { de, en } }]` puts players under it (assets/sounds/<file>.mp3), with
+pictures or without; three good examples are enough.
