@@ -309,7 +309,7 @@ import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
 import { LightingSystem } from './lighting.js';
 import { MapSystem } from './town-map.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
-import { leanWalk, recordStaticDraws } from './static-draws.js';
+import { allowManyDraws, leanWalk, recordStaticDraws } from './static-draws.js';
 import { createHorizon, hideBehindRelief } from './horizon.js';
 import { CityAudioSystem } from './audio-system.js';
 import { surfaceAt } from './ground-grip.js';
@@ -472,6 +472,7 @@ async function initApp() {
 
   loading.say(msg('Starting the renderer…', 'Die Grafik wird gestartet …'));
   await Promise.all([renderer.init(), loadSurfaces()]);
+  if (!QUALITY.mobile) allowManyDraws(renderer); // (before anybody is made: js/character/crowd.js)
   keepPipelinesOfReleasedObjects(renderer);
   // (the mobile profile, js/quality.js flatDraws: nothing drawn with an index buffer, js/gpu-memory.js)
   if (QUALITY.flatDraws) flattenDraws(renderer);

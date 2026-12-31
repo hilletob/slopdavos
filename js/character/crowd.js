@@ -1,11 +1,12 @@
 // js/character/crowd.js
 // Many people at once, from a few prepared ones: each a mesh of its own per level (js/character/body.js), drawn for
-// everybody who looks like them. Their bodies are baked into the 15 bones of a PersonRig, so that a passer-by needs
+// everybody who looks like them; on the desktop all of a level in one (Merged). Their bodies are baked into the 15 bones of a PersonRig, so that a passer-by needs
 // nothing but the rig's pose: used like js/pedestrians.js PersonCrowd (begin, add, end). Everybody may wear colours of
 // their own (rig.tint). A body once baked serves every crowd that has somebody of that shape (SHAPES).
 import * as THREE from 'three/webgpu';
-import { instanceIndex, int, max, mix, pow, step, varying, vec3 } from 'three/tsl';
-import { SLOT, buildPerson, palette } from './body.js';
+import { attribute, float, instanceIndex, int, max, mix, pow, step, varying, vec3 } from 'three/tsl';
+import { manyDraws } from '../static-draws.js';
+import { SLOT, SLOTS, buildPerson, palette } from './body.js';
 import { personMaterial } from './material.js';
 import { B, BONES, CONTROL, CONTROL_OF, FullPose, bindPose, qrot } from './skeleton.js';
 import { person } from './spec.js';
@@ -114,6 +115,51 @@ export function around(stage, list, sphere) {
   return sphere;
 }
 
+/**
+ * The bodies of all kinds of people at one level behind one another in one geometry, drawn as one mesh (js/static-draws.js
+ * allowManyDraws): `who` tells the shader whose colours a corner has. Each has some room to spare, for other clothes (put())
+ */
+class Merged {
+  constructor(crowd, level, { near, glow, castShadow, receiveShadow }) {
+    const { people } = crowd;
+    this.level = level; this.slots = []; this.tones = crowd.tones;
+    const tint = tinting(crowd.pose), whose = varying(float(attribute('who', 'uint'))).setInterpolation('flat');
+    const material = personMaterial(crowd.lib.map, crowd.pose, { colours: palette(people[0].spec), near, stride: STRIDE, paint: tint.paint, toneAt: (slot) => crowd.tones.element(int(whose.add(0.5)).mul(SLOTS).add(slot)) });
+    this.first = tint.first = material.userData.first;
+    if (glow) material.emissiveNode = material.emissiveNode.add(glow(material.colorNode));
+    const mesh = this.mesh = new THREE.Mesh(this.build(people.map((p) => p.lods[level].shape.geometry)), material);
+    mesh.name = level ? 'CharactersFar' : 'Characters'; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity); mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
+    mesh.drawList = [0, this.slots[0].indices, 1]; mesh.count = 1; // (one, degenerate, until the first frame)
+  }
+  build(shapes) {
+    this.shapes = shapes;
+    const size = (g) => [g.attributes.position.count, g.index.count], all = shapes.map(size), mean = [0, 1].map((i) => all.reduce((t, s) => t + s[i], 0) / all.length);
+    let v = 0, n = 0;
+    this.slots = all.map((s) => { const room = s.map((k, i) => Math.ceil(Math.max(k, mean[i]) * 1.2 / 12) * 12), slot = { v, n, room, indices: s[1] }; v += room[0]; n += room[1]; return slot; });
+    const g = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(shapes[0].attributes)) g.setAttribute(name, new THREE.BufferAttribute(new a.array.constructor(v * a.itemSize), a.itemSize, a.normalized));
+    g.setAttribute('who', new THREE.BufferAttribute(new Uint32Array(v), 1)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(n), 1));
+    this.slots.forEach((s, i) => { g.attributes.who.array.fill(i, s.v, s.v + s.room[0]); this.copy(g, i); });
+    return g;
+  }
+  copy(g, i) {
+    const s = this.slots[i], from = this.shapes[i];
+    for (const [name, a] of Object.entries(from.attributes)) g.attributes[name].array.set(a.array, s.v * a.itemSize);
+    for (let k = 0, to = g.index.array, at = from.index.array; k < at.length; k++) to[s.n + k] = at[k] + s.v;
+    s.indices = from.index.count;
+  }
+  /** Another body for the i-th */
+  put(i, shape) {
+    const g = this.mesh.geometry, s = this.slots[i], next = shape.geometry;
+    if (this.shapes[i] === next) return;
+    this.shapes[i] = next;
+    if (next.attributes.position.count > s.room[0] || next.index.count > s.room[1]) { this.mesh.geometry = this.build(this.shapes); g.dispose(); return; }
+    this.copy(g, i);
+    for (const [name, a] of Object.entries(next.attributes)) { g.attributes[name].addUpdateRange(s.v * a.itemSize, a.array.length); g.attributes[name].needsUpdate = true; }
+    g.index.addUpdateRange(s.n, next.index.count); g.index.needsUpdate = true;
+  }
+}
+
 export class CharacterCrowd {
   /**
    * specs: who there is, each with `hold` (HOLD) if their hands are closed; count: most of them at once (or max: most of
@@ -124,8 +170,11 @@ export class CharacterCrowd {
     this.lib = lib; this.levels = levels; this.far = far; this.max = count; this.count = 0;
     this.pose = poseBuffer(count * STRIDE);
     this.stage = new Float32Array(count * STRIDE * 4);
+    this.merged = null;
+    const many = manyDraws.on && specs.length > 2; // (all kinds of people as one mesh a level)
     this.people = specs.map((s) => {
       const spec = person(s), colours = palette(spec), shapes = levels.map((level) => shapeOf(lib, spec, level, s.hold));
+      if (many) return { spec, hold: s.hold, scale: shapes[0].scale, female: shapes[0].female, lods: shapes.map((shape) => ({ shape, list: [], triangles: shape.triangles })) };
       const lods = shapes.map((shape, i) => {
         const tint = tinting(this.pose), material = personMaterial(lib.map, this.pose, { colours, near: close && !i, stride: STRIDE, paint: tint.paint }), mesh = new THREE.Mesh(shape.geometry, material);
         tint.first = material.userData.first;
@@ -135,6 +184,13 @@ export class CharacterCrowd {
       });
       return { spec, hold: s.hold, scale: shapes[0].scale, female: shapes[0].female, lods };
     });
+    if (many) {
+      this.tones = poseBuffer(specs.length * SLOTS);
+      this.people.forEach((p, i) => this.tones.value.array.set(palette(p.spec), i * SLOTS * 4));
+      this.merged = levels.map((_, i) => new Merged(this, i, { near: close && !i, glow, castShadow, receiveShadow }));
+      this.stands = []; this.meshes = this.merged.map((m) => m.mesh);
+      return;
+    }
     this.meshes = this.people.flatMap((p) => p.lods.map((l) => l.mesh));
     this.stands = castShadow && levels.length > 1 && specs.length > 6 ? [0, 1].map((sex) => this.standIn(sex)).filter(Boolean) : [];
     this.meshes.push(...this.stands.map((s) => s.mesh));
@@ -155,6 +211,12 @@ export class CharacterCrowd {
     const p = this.people[who];
     p.spec = person(spec);
     const colours = palette(p.spec);
+    if (this.merged) {
+      const t = this.tones.value;
+      t.array.set(colours, who * SLOTS * 4); t.addUpdateRange(who * SLOTS * 4, SLOTS * 4); t.needsUpdate = true;
+      p.lods.forEach((l, i) => { l.shape = shapeOf(this.lib, p.spec, this.levels[i], hold); l.triangles = l.shape.triangles; this.merged[i].put(who, l.shape); });
+      return;
+    }
     p.lods.forEach((l, i) => {
       const shape = shapeOf(this.lib, p.spec, this.levels[i], hold), old = l.mesh.geometry;
       for (let k = 0; k < l.tones.length; k++) l.tones[k].fromArray(colours, k * 4);
@@ -179,9 +241,10 @@ export class CharacterCrowd {
   end() {
     const v = this.pose.value, L = STRIDE * 4;
     let n = 0;
+    if (this.merged) n = this.endMerged(v, L);
     const later = [];
     for (const s of this.stands) s.list.length = 0;
-    for (const p of this.people) for (const l of p.lods) {
+    if (!this.merged) for (const p of this.people) for (const l of p.lods) {
       const { mesh, first, list } = l, stand = this.stands.length && l.nearest > AFAR && list.length && !/girl|boy/.test(p.spec.body) ? this.stands.find((s) => s.sex === +!!p.female) : null;
       if (this.stands.length) mesh.castShadow = !stand;
       if (stand) { l.stand = stand; later.push(l); stand.list.push(...list); continue; } // (behind the others, those of a sex together)
@@ -205,5 +268,23 @@ export class CharacterCrowd {
     v.clearUpdateRanges(); v.addUpdateRange(0, n * L); v.needsUpdate = true;
   }
 
-  dispose() { for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } this.pose.value.dispose(); }
+  endMerged(v, L) {
+    let n = 0;
+    this.merged.forEach(({ mesh, first, slots }, level) => {
+      const draws = mesh.drawList, all = [];
+      draws.length = 0;
+      first.value = n * STRIDE;
+      this.people.forEach((p, i) => {
+        const { list } = p.lods[level];
+        if (!list.length) return;
+        draws.push(slots[i].n, slots[i].indices, list.length);
+        for (const at of list) { v.array.set(this.stage.subarray(at * L, (at + 1) * L), n++ * L); all.push(at); }
+      });
+      mesh.count = all.length; mesh.visible = all.length > 0;
+      if (all.length) around(this.stage, all, mesh.boundingSphere);
+    });
+    return n;
+  }
+
+  dispose() { this.tones?.value.dispose?.(); for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } this.pose.value.dispose(); }
 }

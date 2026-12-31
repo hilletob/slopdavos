@@ -137,3 +137,29 @@ test('who is far off casts the shadow of a shared body in their own pose, who is
   assert.ok(c.stands.some((s) => s.mesh.visible));
   assert.ok(run(30).stands.every((s) => !s.mesh.visible), 'at 30 m their own');
 });
+
+test('all kinds of people in one mesh a level: everybody drawn once, with their own body and colours, also in other clothes', async () => {
+  const { manyDraws } = await import('../js/static-draws.js'), S = 31, role = ROLES[Object.keys(ROLES).find((k) => ROLES[k].people('summer').length > 6)], specs = role.people('summer');
+  manyDraws.on = true;
+  try {
+    const c = new CharacterCrowd(lib, specs, { count: 40, poseBuffer, far: 26 });
+    assert.equal(c.meshes.length, 2);
+    const rigs = Array.from({ length: 30 }, (_, i) => new PersonRig({ seed: 0.01 + i * 0.03 }));
+    const check = () => {
+      c.begin(); rigs.forEach((r, i) => { r.pose[4] = i; c.add(r, i % specs.length, i % 3 ? 100 : 10); }); c.end();
+      const seen = [];
+      c.merged.forEach((m, level) => {
+        let at = m.first.value / S;
+        for (let k = 0; k < m.mesh.drawList.length; k += 3) for (let j = 0; j < m.mesh.drawList[k + 2]; j++, at++) {
+          const i = c.pose.value.array[at * S * 4 + 4], who = i % specs.length, g = m.mesh.geometry, from = m.mesh.drawList[k], own = c.people[who].lods[level].shape.geometry;
+          seen.push(i); assert.equal(level, i % 3 ? 1 : 0); assert.equal(m.mesh.drawList[k + 1], own.index.count);
+          for (const e of [0, own.index.count - 1]) { const v = g.index.array[from + e]; assert.equal(g.attributes.who.array[v], who); assert.equal(g.attributes.position.array[v * 3 + 1], own.attributes.position.array[own.index.array[e] * 3 + 1]); }
+        }
+      });
+      assert.deepEqual(seen.sort((a, b) => a - b), rigs.map((_, i) => i));
+    };
+    check();
+    role.people('winter').slice(0, specs.length).forEach((p, i) => c.wear(i, { hold: role.hold, ...p }, p.hold)); check();
+    c.dispose();
+  } finally { manyDraws.on = false; }
+});

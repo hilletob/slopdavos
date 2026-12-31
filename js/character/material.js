@@ -29,8 +29,9 @@ export function visorMaterial() {
 
 /** veil: vec4 uniform, for somebody one looks out of (js/character/figure.js headless()): the joint of the neck, and 1: a camera within an arm's
  *  length of it does not see the head (the sun does: their shadow has one).
+ *  toneAt: (slot) → its colour, for bodies of several people in one mesh (js/character/crowd.js Merged); else `colours`.
  *  paint: (a slot's colour, the slot) → the colour here, for clothes with marks of their own (js/character/in-game.js) */
-export function personMaterial(map, pose, { first = 0, colours, near = true, stride = 0, paint = null, veil = null } = {}) {
+export function personMaterial(map, pose, { first = 0, colours, near = true, stride = 0, paint = null, veil = null, toneAt = null } = {}) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   mat.name = near ? 'PersonNear' : 'Person';
   const values = Array.from({ length: SLOTS }, (_, i) => new THREE.Vector4(...colours.subarray(i * 4, i * 4 + 4))), tones = uniformArray(values, 'vec4'), from = uniform(first, 'int');
@@ -52,7 +53,7 @@ export function personMaterial(map, pose, { first = 0, colours, near = true, str
   })();
   const meta = attribute('tag', 'uvec4'), layer = varying(float(meta.x)).setInterpolation('flat'), code = varying(float(meta.y)).setInterpolation('flat'), slot = varying(float(meta.z)).setInterpolation('flat'), beard = varying(float(meta.w).div(255));
   const tex = texture(map, uv()).depth(int(layer.add(0.5))), cut = step(7.5, code), ch = code.sub(cut.mul(8)), coloured = step(abs(ch.sub(4)), 0.5), plain = step(4.5, ch);
-  const grey = mix(near ? pick(tex, ch) : max(pick(tex, ch), 0.34), float(0.62), plain), tone = tones.element(int(slot.add(0.5)));
+  const grey = mix(near ? pick(tex, ch) : max(pick(tex, ch), 0.34), float(0.62), plain), at = toneAt || ((i) => tones.element(i)), tone = at(int(slot.add(0.5)));
   const is = (s) => step(abs(slot.sub(s)), 0.5), skin = is(SLOT.SKIN);
   // teeth: enamel, evenly bright (their picture has black gaps), gums and tongue darker, everything dark towards the throat
   const enamel = smoothstep(0.4, 0.62, tex.g.div(max(tex.r, 0.02))), mouth = mix(vec3(0.2, 0.05, 0.045), vec3(0.76, 0.71, 0.62).mul(mix(float(0.72), float(1), smoothstep(0.2, 0.75, tex.g))), enamel).mul(beard.oneMinus().mul(0.94).add(0.06));
@@ -60,7 +61,7 @@ export function personMaterial(map, pose, { first = 0, colours, near = true, str
     const c = tex.rgb, own = pow(c, vec3(2.2)), ratio = pow(c.mul(255 / 178), vec3(2.2));
     const cloth = min((paint ? paint(tone.rgb, slot) : tone.rgb).mul(pow(grey.div(mix(float(0.62), float(0.47), cut)), mix(float(1.7), float(1.0), cut))), 0.82); // (no cloth is brighter in the sun: bright vests with a light relief glowed)
     const bare = tone.rgb.mul(ratio), dull = dot(own, vec3(0.3, 0.6, 0.1)), raw = mix(bare, mix(vec3(dull), own, 0.6), is(SLOT.RAW));
-    const strand = fractNoise(uv().mul(vec3(1900, 700, 0).xy)), hairs = tones.element(SLOT.HAIR).rgb.mul(strand.mul(0.8).add(0.5));
+    const strand = fractNoise(uv().mul(vec3(1900, 700, 0).xy)), hairs = at(int(SLOT.HAIR)).rgb.mul(strand.mul(0.8).add(0.5));
     const grown = mix(raw, hairs, smoothstep(0.12, 0.75, beard.mul(strand.mul(0.36).add(0.82))).mul(0.94).mul(skin));
     return mix(mix(cloth, grown, coloured), mouth.mul(0.5), is(SLOT.TEETH));
   })();

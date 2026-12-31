@@ -42,6 +42,7 @@ function keyboardHarness(nyc = {}) {
       ...flatTerrainImports,
       './drawn-ground.js': { loadYards() {}, softSnow: () => false, standLift: () => 0 },
       './season.js': { isWinter: () => false },
+      'three/addons/utils/BufferGeometryUtils.js': {},
       'three/tsl': {},
       './tsl-materials.js': {},
       './actor-models.js': {},

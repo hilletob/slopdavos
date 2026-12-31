@@ -114,3 +114,14 @@ test('see-through cells: by their order, on the ground the wide layers under the
   const drawn = cells.map(([name, order, size, z]) => ({ name, order, size, z })).sort(laidFirst).map((c) => c.name);
   assert.deepEqual(drawn, ['far sign', 'near sign', 'turf', 'farther yard', 'ice', 'water']);
 });
+
+test('a mesh with several stretches: three.js binds it once and draws nothing, the draws follow with their instances behind one another', async () => {
+  const { allowManyDraws, manyDraws } = await import('../js/static-draws.js'), said = [], pass = { drawIndexed: (...a) => said.push(a) }, info = { update: () => {} };
+  const backend = { isWebGPUBackend: true, _draw(ro) { said.push(ro.object.isBatchedMesh ? `bound ${ro.object._multiDrawCount}` : 'plain'); } };
+  allowManyDraws({ backend });
+  const object = { drawList: [30, 12, 2, 90, 6, 5] }, draw = (o) => backend._draw({ object: o }, info, 0, 0, 0, 0, 0, pass);
+  draw(object); draw({});
+  assert.deepEqual(said, ['bound 0', [12, 2, 30, 0, 0], [6, 5, 90, 0, 2], 'plain']);
+  assert.equal(object.isBatchedMesh, false);
+  manyDraws.on = false;
+});

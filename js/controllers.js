@@ -1,6 +1,7 @@
 import { IntMap } from './int-map.js';
 import * as THREE from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceHeight, groundHeight, deckHeight, streamAt, ROAD_TOP, SIDEWALK_TOP } from './terrain.js';
 import { loadYards, softSnow, standLift } from './drawn-ground.js';
 import { isWinter } from './season.js';
@@ -1399,6 +1400,16 @@ class ThirdPersonControllerManager {
       return m;
     });
     tiltPivot.add(navRed, navGreen, navTail, ...strobes);
+
+    // What never moves on it and is of the same metal (duct, vanes, winch, turret) is one mesh: nine draws a frame less
+    const still = [];
+    tiltPivot.updateMatrixWorld(true);
+    tiltPivot.traverse((o) => { if (o.isMesh && o.material === darkMetal) still.push(o); });
+    const back = tiltPivot.matrixWorld.clone().invert();
+    const fittings = new THREE.Mesh(mergeGeometries(still.map((o) => o.geometry.clone().applyMatrix4(back.clone().multiply(o.matrixWorld)))), darkMetal);
+    for (const o of still) { o.removeFromParent(); o.geometry.dispose(); }
+    winch.removeFromParent();
+    tiltPivot.add(fittings);
 
     this.scene.add(root);
 

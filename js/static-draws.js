@@ -29,6 +29,32 @@ const SETTLE_FRAMES = 20; // a mesh stands unchanged this long before it is take
 
 const proto = THREE.Object3D.prototype;
 
+/**
+ * Lets one mesh draw several stretches of its index buffer, each with instances of its own, behind one another (`drawList`: [first index,
+ * how many, instances, …], filled by js/character/crowd.js): prepared once by three.js, where each on its own costs it ~12 us in every
+ * pass. While three.js sets it up the mesh passes for a BatchedMesh without anything in it, which binds all there is and draws
+ * nothing; the draws themselves follow here. WebGPU only (instanceIndex counts on over the stretches there).
+ */
+export const manyDraws = { on: false };
+export function allowManyDraws(renderer) {
+  const { backend } = renderer, draw = backend?._draw;
+  if (backend?.isWebGPUBackend !== true || typeof draw !== 'function') return;
+  backend._draw = function (renderObject, ...rest) {
+    const { object } = renderObject;
+    const { drawList } = object;
+    if (drawList === undefined) { draw.call(this, renderObject, ...rest); return; }
+    object.isBatchedMesh = true; object._multiDrawCount = 0;
+    try { draw.call(this, renderObject, ...rest); } finally { object.isBatchedMesh = false; }
+    const info = rest[0], pass = rest[6];
+    for (let i = 0, first = 0; i < drawList.length; i += 3) {
+      pass.drawIndexed(drawList[i + 1], drawList[i + 2], drawList[i], 0, first);
+      info.update(object, drawList[i + 1], drawList[i + 2]);
+      first += drawList[i + 2];
+    }
+  };
+  manyDraws.on = true;
+}
+
 /** Whether a plain group holds nothing but recorded meshes (`recordedKids`: how many of its children are, kept by recordStaticDraws): then
  *  nobody need look at them one by one. The ground alone has ~1500 */
 const allRecorded = (o) => o.recordedKids > 0 && o.recordedKids === o.children.length && o.isMesh !== true;

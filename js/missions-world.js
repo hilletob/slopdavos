@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, color, positionGeometry, positionWorld, sin, smoothstep, time } from 'three/tsl';
+import { cameraPosition, color, instancedBufferAttribute, positionGeometry, positionWorld, sin, smoothstep, texture, time, uv, vec2 } from 'three/tsl';
 import { MISSIONS, formatDistance, relativeBearing } from './missions-data.js';
 import { missionPin, missionInReach, START_RADIUS, startText, pinHoverText } from './missions-progress.js';
 import { setMissionStartInReach } from './missions-manager.js';
@@ -671,6 +671,37 @@ function createBeams(count) {
   return mesh;
 }
 
+// The icons over the beams as one sprite with an instance each (the desktop: up to 27 draws less), their pictures side by side in one
+// canvas: paint(i, draw) draws the i-th, lay(list) puts up [{ i, x, y, z, s }], the farthest first
+function createIconSheet(count) {
+  const cols = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / cols), canvas = document.createElement('canvas');
+  canvas.width = cols * ICON_PX; canvas.height = rows * ICON_PX;
+  const ctx = canvas.getContext('2d'), tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const at = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4), cell = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2), place4 = instancedBufferAttribute(at, 'vec4');
+  const mat = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
+  mat.positionNode = place4.xyz;
+  mat.scaleNode = vec2(place4.w);
+  const texel = texture(tex, uv().add(instancedBufferAttribute(cell, 'vec2')).div(vec2(cols, rows)));
+  mat.colorNode = texel;
+  const mesh = new THREE.Sprite(mat);
+  mesh.name = 'MissionIcons'; mesh.renderOrder = 979; mesh.frustumCulled = false; mesh.count = 1;
+  return {
+    mesh,
+    paint(i, draw) {
+      const x = (i % cols) * ICON_PX, y = Math.floor(i / cols) * ICON_PX;
+      ctx.clearRect(x, y, ICON_PX, ICON_PX);
+      draw(ctx, x + ICON_PX / 2, y + ICON_PX / 2);
+      tex.needsUpdate = true;
+    },
+    lay(list) {
+      list.forEach((p, k) => { at.setXYZW(k, p.x, p.y, p.z, p.s); cell.setXY(k, p.i % cols, rows - 1 - Math.floor(p.i / cols)); });
+      mesh.count = list.length; mesh.visible = list.length > 0;
+      at.needsUpdate = cell.needsUpdate = true;
+    }
+  };
+}
+
 // The start circles at the beams' feet: one mesh each (made when its pin first comes near), laid onto the ground
 // (drapeRing: a flat ring on a slope would cut into the hillside), in the pin's colour; one shared material
 let ringMaterial = null;
@@ -701,7 +732,9 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
   beams.instanceColor.needsUpdate = true;
 
   // the icons over the beams: a sprite each, its canvas redrawn when the mission is completed
-  for (const pin of pins) {
+  const sheet = QUALITY.mobile ? null : createIconSheet(pins.length); // (a phone has the pictures of those near by only)
+  if (sheet) group.add(sheet.mesh);
+  else for (const pin of pins) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1; // (drawn once the pin is near, paintIcon)
     const tex = new THREE.CanvasTexture(canvas);
@@ -723,6 +756,7 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
   const drawIcon = (pin) => { pin.stale = true; }; // (when it is next seen)
   const paintIcon = (pin) => {
     pin.stale = false;
+    if (sheet) { sheet.paint(pins.indexOf(pin), (g, x, y) => drawPinIcon(g, pin, x, y, ICON_PX / 2 - 4)); return; }
     pin.canvas.width = pin.canvas.height = ICON_PX; // (clears it)
     const ctx = pin.canvas.getContext('2d');
     drawPinIcon(ctx, pin, ICON_PX / 2, ICON_PX / 2, ICON_PX / 2 - 4);
@@ -922,18 +956,20 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
     if (!active && frameN % 30 === 0) refreshWindows();
     // the markers within reach (re-placed when the set changes: a few times a second is enough)
     if (!active && (frameN++ % 10 === 0)) {
+      const icons = [];
       pins.forEach((pin, i) => {
         pin.y = surfaceHeight(pin.x, pin.z); // (cheap; the streamed terrain may sharpen after the start)
         const d = Math.hypot(pin.x - p.x, pin.z - p.z);
         const near = d <= PIN_RADIUS;
-        pin.sprite.visible = near;
+        if (!sheet) pin.sprite.visible = near;
         if (near && pin.stale) paintIcon(pin);
-        else if (!pin.stale && d > PIN_RADIUS + 60) { pin.stale = true; pin.tex.dispose(); } // (out of sight: drawn again on the way back)
+        else if (!pin.stale && d > PIN_RADIUS + 60) { pin.stale = true; pin.tex?.dispose(); } // (out of sight: drawn again on the way back)
         if (near) {
           // the icon keeps a readable size far off, small up close
           const s = Math.min(18, Math.max(3.2, d * 0.03));
-          pin.sprite.scale.set(s, s, 1);
-          pin.sprite.position.set(pin.x, pin.y + BEAM_HEIGHT * 0.45 + s * 0.5, pin.z);
+          const y = pin.y + BEAM_HEIGHT * 0.45 + s * 0.5;
+          if (sheet) icons.push({ i, d, x: pin.x, y, z: pin.z, s });
+          else { pin.sprite.scale.set(s, s, 1); pin.sprite.position.set(pin.x, y, pin.z); }
         }
         const close = near && d <= RING_RADIUS;
         beams.setMatrixAt(i, close ? _m.makeTranslation(pin.x, pin.y, pin.z) : hidden);
@@ -952,6 +988,7 @@ export function buildMissionWorld(scene, { manager, progress, wallet = null, map
         }
       });
       beams.instanceMatrix.needsUpdate = true;
+      sheet?.lay(icons.sort((a, b) => b.d - a.d));
       group.updateMatrixWorld(true); // (the scene's matrices are not updated automatically: js/main.js)
     }
     // the start circle the player stands in
