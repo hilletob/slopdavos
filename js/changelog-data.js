@@ -16,11 +16,11 @@ export const CHANGELOG = [
         }
       },
       {
-        id: 'spiegelungen',
+        id: 'spiegelungen', shots: ['spiegelungen-heli'],
         title: { de: 'Fahrzeuge spiegeln ihre Umgebung', en: 'Vehicles mirror what is around them' },
         text: {
-          de: 'Lack und Scheiben von Autos, Bussen und Lastwagen zeigen jetzt die Häuser, den Boden und die Berge ringsum. Vorher spiegelte sich fast nur der Himmel, und der Lack wirkte matt. Gilt am Computer.',
-          en: 'The paint and panes of cars, buses and lorries now show the houses, the ground and the mountains about them. Before, there was hardly more than the sky in them, and the paint looked dull. On computers.'
+          de: 'Lack und Scheiben von Autos, Bussen, Lastwagen und vom Rega-Helikopter zeigen jetzt die Häuser, den Boden und die Berge ringsum. Vorher spiegelte sich fast nur der Himmel, und der Lack wirkte matt. Gilt am Computer.',
+          en: 'The paint and panes of cars, buses, lorries and the Rega helicopter now show the houses, the ground and the mountains about them. Before, there was hardly more than the sky in them, and the paint looked dull. On computers.'
         }
       },
       {

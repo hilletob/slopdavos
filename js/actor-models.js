@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { cityUniforms } from './tsl-materials.js';
 import { plateAtlasTexture, PLATE_COUNT, PLATE_ATLAS, POLICE_PLATE } from './plates.js';
 import { CAR_SPECS, CAR_PART, smoothCurve, buildCarBody as buildCar, buildCarFar, buildCarWheel, buildCarLightbar, carHalfWidthAt } from './car-bodies.js';
+import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 import { OWN_PLATE, LAMPS_OUT, createCarMaterial, createCarWheelMaterial, taxiLettering } from './car-material.js';
 import {
   Fn,
@@ -1505,7 +1506,7 @@ let _heliLoftedMat = null;
 function createLoftedHelicopterMaterial() {
   if (_heliLoftedMat) return _heliLoftedMat;
 
-  const mat = new THREE.MeshStandardNodeMaterial();
+  const mat = vehicleMaterial();
   const regaDecals = createRegaDecalTexture();
 
   const evaluateHeliSurface = Fn(() => {
@@ -1636,6 +1637,7 @@ function createLoftedHelicopterMaterial() {
     return mix(mix(float(0.35), float(0.88), isGlass), float(0.82), isExhaust);
   })();
 
+  mirrorsSurround(mat);
   _heliLoftedMat = mat;
   return mat;
 }

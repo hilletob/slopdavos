@@ -58,6 +58,11 @@ const flying = `const m = globalThis.__slopdavosMission, d = __slopdavos, cm = d
   cm.personDriver = () => { p.position.set(x, y, z); p.heading = h; p.speed = 0; }; m.update = () => { m.group.updateMatrixWorld(true); globalThis.HOLD?.(); };
   for (const n of ['MissionWorld', 'SideIncome']) { const o = d.scene.getObjectByName(n); if (o) Object.defineProperty(o, 'visible', { get: () => false, set() {} }); }
   await new Promise((r) => setTimeout(r, 6000)); return { x, y, z, yaw: h };`;
+// (the player's helicopter held `up` m over the ground, nobody flying it)
+const hover = (x, z, up, yaw) => `const d = __slopdavos, cm = d.controllerManager, h = cm.entities.helicopter; globalThis.OWN = null; cm.setEntityHidden('helicopter', false); cm.placeEntity('helicopter', ${x}, ${z}, ${yaw});
+  const y = cm.getGroundHeight(${x}, ${z}, 'car') + ${up}; globalThis.KEEP = setInterval(() => { h.position.set(${x}, y, ${z}); h.heading = ${yaw}; }, 5);
+  d.scene.traverse((o) => { if (o.isSprite || /Mission|Marker|Pins/i.test(o.name)) Object.defineProperty(o, 'visible', { get: () => false, set() {} }); });
+  await new Promise((r) => setTimeout(r, 1500)); return { x: ${x}, y, z: ${z}, yaw: ${yaw} };`;
 // (the snow plough standing ready by the Dischmastrasse in winter, js/gta-plough.js)
 const plough = `const d = __slopdavos; globalThis.OWN = null; d.trafficSystem.group.visible = false;
   let o = null; for (let i = 0; i < 40 && !o; i++) { o = d.scene.getObjectByName('GtaPloughs')?.children.find((c) => Math.hypot(c.position.x - 782.5, c.position.z + 1062.1) < 5); if (!o) await new Promise((r) => setTimeout(r, 500)); }
@@ -176,6 +181,8 @@ const SUBJECTS = {
   blower: { mission: 'snow-blower', stage: mission, ...LORRY },
   mower: { mission: 'lawn-mowing', stage: mission, ...CLOSE },
   quad: { mission: 'quad-heldstab', stage: mission, ...CLOSE },
+  // (the Rega's helicopter in the air over Davos Platz)
+  'spiegelungen-heli': { query: 'winter', spot: [-640, 300], stage: hover(-640, 300, 70, 0.6), eye: [-9.6, 1.5, 8.2], at: [0, 1.5, -1.4], fov: 34 },
   rega: { mission: 'rega-rettung', stage: mission, eye: [6.5, 2.4, 9.5], at: [0, 1.4, -1], fov: 42 },
   'bus-front': { near: 'road', stage: bus('301'), eye: [5.6, 1.8, 13.5], at: [0.3, 1.6, 2.2], fov: 30 },
   'bus-rear': { near: 'road', stage: bus('303'), eye: [4.8, 2.3, -14.5], at: [0, 1.6, -3.2], fov: 27 },
