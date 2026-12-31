@@ -1130,7 +1130,7 @@ test('the helicopter keeps its height over an opening valley: the ceiling is a h
   assert.ok(h.position.y < ceiling + 100 && h.position.y > ceiling + 98, `sinks gently, got ${h.position.y - ceiling}`);
 });
 
-test('a touch screen\'s pedals: the gas drives, the brake stops a rolling vehicle and holds it, pressed while standing it backs up', () => {
+test('a touch screen\'s pedals: the gas drives, the brake stops a rolling vehicle, held on it backs up, pressed while standing at once', () => {
   const { controller } = keyboardHarness();
   const car = { speed: 0 };
   controller.entities = { car, person: { speed: 0, heading: 0 } };
@@ -1144,13 +1144,19 @@ test('a touch screen\'s pedals: the gas drives, the brake stops a rolling vehicl
   assert.equal(controller.keys.forward, false, 'the brake wins over the gas');
   assert.equal(controller.keys.backward, 1, 'rolling ahead: braked with the reverse throttle');
   car.speed = 0.1;
-  controller._syncPedals(); // (every frame while a pedal is held: update())
+  controller._syncPedals(0.5); // (every frame while a pedal is held: update())
   assert.equal(controller.keys.forward, false);
-  assert.equal(controller.keys.backward, false, 'it stands and stays: a brake held from the roll does not back up');
-  assert.equal(controller.brakeReverses(), false, 'for as long as it is held');
+  assert.equal(controller.keys.backward, false, 'it stands: a brake held from the roll holds it a moment');
+  assert.equal(controller.brakeReverses(), false);
   car.speed = -3;
   controller._syncPedals();
   assert.equal(controller.keys.forward, 1, 'rolling back: braked with the throttle');
+  car.speed = 0;
+  controller._syncPedals(0.5);
+  assert.equal(controller.keys.backward, false, 'the moment starts anew');
+  controller._syncPedals(0.5);
+  assert.equal(controller.keys.backward, 1, 'held on, it backs up as S does on the keyboard');
+  assert.equal(controller.brakeReverses(), true, 'and the button says so');
   controller.setBrake(false);
   assert.equal(controller.keys.forward, 1, 'let go: the gas drives again');
   controller.setGas(false);

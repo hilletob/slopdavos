@@ -651,6 +651,8 @@ export function blowerHitsTruck(p, a, truck, L = LOADER, B = BLOWER) {
   }
   return true;
 }
+/** Does the step from `from` to `to` ({ x, z }) bring the blower closer to the truck's middle? */
+export const nearsTruck = (from, to, truck) => Math.hypot(to.x - truck.x, to.z - truck.z) <= Math.hypot(from.x - truck.x, from.z - truck.z) + 1e-4;
 /** Is (x, z) inside the flat ring [x0, z0, x1, z1, ...]? */
 /** Is the chute's snow, landing at `land` (s, d), on the truck's bed? */
 export function onBed(land, truck, L = LOADER) {

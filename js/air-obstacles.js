@@ -119,6 +119,7 @@ export function buildAirObstacles(scene) {
   lineMaterial.opacityNode = float(0.9).mul(float(1).sub(smoothstep(700, 2600, positionView.z.negate())));
   const lines = new THREE.LineSegments(lineGeometry, lineMaterial);
   lines.name = 'Power lines and cables';
+  lines.renderOrder = 2.8; // (over the pistes and the road paint, as the ropeways' ropes: js/lift-lines.js)
   group.add(lines);
 
   // Marker balls on the cables' long spans, every ~70 m

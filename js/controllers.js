@@ -89,6 +89,7 @@ const airObstacleCollider = { type: 'air-obstacle' }; // a mast, a conductor or 
 // (exponent STEER_CURVE) keeps the first part of a key's or a gamepad's travel fine. The bird's-eye stick steering
 // (applyStickSteering) is a control loop of its own and is passed through as it is.
 const STEER_IN = 0.35, STEER_OUT = 0.1, STEER_CURVE = 1.5;
+const BRAKE_HOLD = 0.8; // s: how long a touch screen's brake, held from the roll, holds the standing vehicle before it backs up
 // Walking by the camera's view (a touch screen, _cameraSteered): how fast the camera swings toward the side the stick
 // is held to (rad/s at the full stick)
 const CAMERA_SWING = 0.9;
@@ -512,9 +513,9 @@ class ThirdPersonControllerManager {
   }
 
   // A touch screen's pedals (the actions 'gas' and 'brake', js/main.js): in a wheeled vehicle the stick only steers
-  // and the two buttons drive. The gas is the throttle. The brake, pressed while rolling, brakes to a stand and holds
-  // it, whichever way the vehicle rolls and whatever else asks for throttle; pressed while standing, it backs up for
-  // as long as it is held (brakeReverses says which a press does: the button's label).
+  // and the two buttons drive. The gas is the throttle. The brake, pressed while rolling, brakes to a stand, whichever
+  // way the vehicle rolls and whatever else asks for throttle, holds it for BRAKE_HOLD s and then backs up, as S does on
+  // the keyboard; pressed while standing, it backs up at once (brakeReverses says which it does now: the button's label).
   setGas(on) {
     this._gasHeld = !!on;
     this._syncPedals();
@@ -522,7 +523,7 @@ class ThirdPersonControllerManager {
 
   setBrake(on) {
     on = !!on;
-    if (on && !this._brakeHeld) this._brakeBacks = this.brakeReverses();
+    if (on && !this._brakeHeld) { this._brakeBacks = this.brakeReverses(); this._stoodFor = 0; }
     this._brakeHeld = on;
     this._syncPedals();
   }
@@ -533,10 +534,11 @@ class ThirdPersonControllerManager {
     return this._wheeled() && Math.abs(this.getActiveEntity()?.speed || 0) <= (this.pedalStill ? 1 : 0.5);
   }
 
-  _syncPedals() {
+  _syncPedals(dt = 0) {
     const wheeled = this._wheeled();
     if (this._brakeHeld && wheeled) {
       const speed = this.getActiveEntity()?.speed || 0;
+      if (!this._brakeBacks && (this._stoodFor = Math.abs(speed) <= 0.3 ? (this._stoodFor || 0) + dt : 0) > BRAKE_HOLD) { this._brakeBacks = true; this.onPedalChange?.(); }
       this._brake = this._brakeBacks ? { forward: 0, backward: 1 } : { forward: speed < -0.3 ? 1 : 0, backward: speed > 0.3 ? 1 : 0 };
     } else this._brake = null;
     this._pedalKeys = this._gasHeld && wheeled ? { forward: 1 } : {};
@@ -2070,7 +2072,7 @@ class ThirdPersonControllerManager {
       if (this._stickDirections.touch) this._dropStick('touch');
     }
     if (this.directionalSteering || byCamera) this.applyStickSteering(dt);
-    if (this._brakeHeld || this._gasHeld) this._syncPedals();
+    if (this._brakeHeld || this._gasHeld) this._syncPedals(dt);
     // (standing or rolling, with some play between the two so the brake pedal's label does not flicker)
     const still = this._wheeled() && Math.abs(this.getActiveEntity()?.speed || 0) <= (this.pedalStill ? 1 : 0.5);
     if (still !== this.pedalStill) { this.pedalStill = still; this.onPedalChange?.(); }

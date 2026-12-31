@@ -220,6 +220,7 @@ export function buildRopes(group, ropes) {
   m.castShadowPositionNode = p.add(a.xyz.cross(cameraWorldMatrix.element(2).xyz).normalize().mul(shade).mul(a.w.sign()));
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'Ropeway ropes';
+  mesh.renderOrder = 2.8; // (after the pistes, the Loipen and the road paint, see-through as it is: they do not know that a rope hangs over them and would paint it out)
   mesh.frustumCulled = false;
   mesh.castShadow = true;
   group.add(mesh);

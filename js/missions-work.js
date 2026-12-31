@@ -7,7 +7,7 @@ import { DAVOS_DATA } from './davos-geodata.js';
 import {
   BLOWER, stepBlower, chuteLanding, routePoint, projectRoute, augerTake,
   CRANE, CRANE_WING, craneNextText, createCraneSite, craneSurface, createCrane, stepCrane, stepCraneLoad, craneHookAction, craneNextMove, craneHook, craneTrolley, craneWind, swingOf,
-  LOADER, TIP_SPOT, createLoaderRoute, createLoaderGrid, createLoaderTruck, stepLoaderTruck, stepChute, shedInBend, tipPose, stepTip, blowerHitsTruck, depositHeap, inRingXZ
+  LOADER, TIP_SPOT, createLoaderRoute, createLoaderGrid, createLoaderTruck, stepLoaderTruck, stepChute, shedInBend, tipPose, stepTip, blowerHitsTruck, nearsTruck, depositHeap, inRingXZ
 } from './missions-data-work.js';
 import { VEHICLES, holdButton, bindHold, holdKey, holding, createToast, particles, lump, GridMesh } from './missions-kit.js';
 import { TIPPER_COCKPIT, TIPPER_SHELL, upright, workSeat } from './cockpit-specs.js';
@@ -756,8 +756,8 @@ const snowLoad = {
         // (in the truck's own frame: the road's corners do not count)
         const dx = car.position.x - (T.x ?? car.position.x + 99), dz = car.position.z - (T.z ?? car.position.z), th = T.heading ?? car.heading, sn = Math.sin(th), cs = Math.cos(th);
         if (blowerHitsTruck({ s: dx * sn + dz * cs, d: dz * sn - dx * cs }, wrapPi(car.heading - th), { s: 0, d: 0 })) {
-          car.position.x = w.prev.x; car.position.z = w.prev.z;
-          car.speed = Math.min(0, car.speed) * 0.3; car.vx = car.vz = 0;
+          // (backing off is free, or it would hang on the truck for good; only what brings the two closer is taken back)
+          if (nearsTruck(w.prev, car.position, T)) { car.position.x = w.prev.x; car.position.z = w.prev.z; car.speed = Math.min(0, car.speed); car.vx = car.vz = 0; }
           const now = performance.now();
           if (now - w.lastHit > 2500 && run.phase === 'running') {
             w.lastHit = now; st.hits++;

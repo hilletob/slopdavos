@@ -7,7 +7,7 @@ import {
   CRANE, CRANE_WING, CRANE_HOTEL, CRANE_LOADS, CRANE_MISSION, createCraneSite, craneSurface, stepPendulum, swingOf, craneWind, createCrane, craneTrolley, stepCrane,
   createCraneState, craneLoadHits, craneLanding, craneScore, stepCraneLoad, craneHookAction, craneNextMove, CRANE_MOVES, craneHook,
   LOADER, SNOW_ROUTE, TIP_SPOT, SNOW_HAUL_MISSION, createLoaderRoute, createLoaderGrid, createLoaderTruck, stepLoaderTruck, truckPace, onBed, stepChute, shedInBend,
-  tipPose, stepTip, snowScore, createSnowState, nextOnRoute, blowerHitsTruck, inRingXZ
+  tipPose, stepTip, snowScore, createSnowState, nextOnRoute, blowerHitsTruck, nearsTruck, inRingXZ
 } from '../js/missions-data-work.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor, missionMedals } from '../js/missions-progress.js';
@@ -394,6 +394,8 @@ test('snow haul: the start and the truck on the Bündastrasse are clear of build
   // the two lanes fit on the road side by side
   assert.ok(!blowerHitsTruck({ s: 10, d: LOADER.blowerD }, 0, { s: 10, d: LOADER.truckD + 0.22 }));
   assert.ok(blowerHitsTruck({ s: 10, d: 0.5 }, 0, { s: 10, d: LOADER.truckD }));
+  // against the truck: forwards is taken back, backing off is free
+  assert.ok(nearsTruck({ x: 0, z: 0 }, { x: 0, z: 0.1 }, { x: 0, z: 5 }) && nearsTruck({ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 5 }) && !nearsTruck({ x: 0, z: 0 }, { x: 0, z: -0.05 }, { x: 0, z: 5 }));
   assert.ok(!blowerHitsTruck({ s: 10, d: LOADER.blowerD }, 0.2, { s: 10, d: LOADER.truckD }), 'a little turned, still clear');
   // the low throw lands on the bed from the blower's lane
   const land = chuteLanding({ s: 50, d: LOADER.blowerD }, 0, 1, LOADER);

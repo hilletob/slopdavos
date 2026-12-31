@@ -34,7 +34,7 @@ export function vehicleActions({ controllerManager, actions, radio, honk }) {
   const cat = () => controllerManager.entities.snowcat;
   return [
     // (a touch screen's pedals: in a wheeled vehicle the stick only steers, js/touch-controls.js. The gas drives; the
-    // brake brakes to a stand, and pressed while standing it backs up, js/controllers.js setBrake. The keyboard and
+    // brake brakes to a stand and, held on or pressed while standing, backs up, js/controllers.js setBrake. The keyboard and
     // the gamepad have their own: W and S, the triggers)
     { id: 'gas', kind: 'hold', primary: true, label: 'Gas', icon: 'i-gas', className: 'touch-gas', hint: false, when: is('car', 'cyclist', 'cargobike', 'snowcat'), run: (on) => controllerManager.setGas(on) },
     { id: 'brake', kind: 'hold', primary: true, label: () => (controllerManager.brakeReverses() ? 'Reverse' : 'Brake'), icon: 'i-brake', className: 'touch-brake', hint: false, when: is('car', 'cyclist', 'cargobike', 'snowcat'), run: (on) => controllerManager.setBrake(on) },
