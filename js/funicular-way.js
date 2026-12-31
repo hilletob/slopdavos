@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { float, fract, mix, mx_noise_float, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundHeight } from './terrain.js';
+import { groundHeight, inOpening } from './terrain.js';
 import { KIND, Kit, STEEL, liftMaterial, paint } from './lift-parts.js';
 import { at, polyline } from './lift-track.js';
+import { mappedRoadSegments } from './mapped-geometry.js';
 import { QUALITY } from './quality.js';
 
 // js/funicular-way.js
@@ -17,7 +18,7 @@ import { QUALITY } from './quality.js';
 const PHONE = QUALITY.mobile;
 const concrete = paint(0xb1aca0, 0.95, 0), masonry = paint(0x8f8779, 0.95, 0, KIND.STONE), beam = paint(0x70767a, 0.5, 0.45);
 const BEAM = 0.8; // the concrete beam's depth
-const BAY = 7, HIGH = 2.6; // the arches' spacing, and how high over the ground the track must run for them
+const BAY = 7, PIER = 1.5, HIGH = 2.6; // the arches' spacing, and how high over the ground the track must run for them
 
 const flat = (d) => { d.h = Math.hypot(d.dx, d.dz) || 1; return d; };
 /** The path moved `o` to the right of the way up */
@@ -101,16 +102,30 @@ function underneath(k, p, half, steel) {
     }
     return;
   }
+  // the masonry flanks, open where a way passes under the track (js/subways.js)
+  const masonryUnder = (i, fl, fr, u) => {
+    const a = side[i - 1], b = side[i], n = 8, mix = (p, q, t) => p + (q - p) * t, way = (t) => inOpening(mix(pts[i - 1].x, pts[i].x, t), mix(pts[i - 1].z, pts[i].z, t));
+    if (!Array.from({ length: n + 1 }, (_, m) => m / n).some(way)) { both(i, fl, u, fr, u, masonry); return; }
+    for (let m = 0; m < n; m++) {
+      const t0 = m / n, t1 = (m + 1) / n; if (way((t0 + t1) / 2)) continue;
+      const s0 = mix(p.cum[i - 1], p.cum[i], t0), s1 = mix(p.cum[i - 1], p.cum[i], t1);
+      for (const [A, B, f, turn] of [[a.L, b.L, fl, false], [a.R, b.R, fr, true]]) {
+        const P = (t, y) => [mix(A[0], B[0], t), y, mix(A[1], B[1], t)], y = (h, t) => mix(h[0], h[1], t);
+        const v = [P(t0, y(f, t0)), P(t1, y(f, t1)), P(t1, y(u, t1)), P(t0, y(u, t0))], w = [[s0, y(f, t0)], [s1, y(f, t1)], [s1, y(u, t1)], [s0, y(u, t0)]];
+        k.face(turn ? [v[1], v[0], v[3], v[2]] : v, masonry, turn ? [w[1], w[0], w[3], w[2]] : w);
+      }
+    }
+  };
   // The stretches high enough for arches, whole bays of them; else the beam's flank and the masonry under it to the ground
-  const arched = new Uint8Array(n);
+  const arched = new Uint8Array(n), roads = roadsUnder(p);
   for (let i = 1; i < n; i++) {
     if (pts[i].tunnel || !(high[i] > HIGH || (pts[i].bridge && high[i] > 1.9))) continue;
     let e = i;
     while (e + 1 < n && !pts[e + 1].tunnel && (high[e + 1] > HIGH || (pts[e + 1].bridge && high[e + 1] > 1.9))) e++;
-    const len = p.cum[e] - p.cum[i], bays = Math.floor(len / BAY);
-    if (bays >= 1) {
-      const from = p.cum[i], step1 = len / bays;
-      for (let b = 0; b < bays; b++) arch(k, p, from + b * step1, step1, half, b === bays - 1);
+    const len = p.cum[e] - p.cum[i];
+    if (len >= BAY) {
+      const cut = baysOf(p.cum[i], p.cum[e], roads);
+      for (let b = 1; b < cut.length; b++) arch(k, p, cut[b - 1], cut[b] - cut[b - 1], half, b === cut.length - 1);
       for (let j = i + 1; j <= e; j++) arched[j] = 1;
     }
     i = e;
@@ -120,12 +135,41 @@ function underneath(k, p, half, steel) {
     const a = side[i - 1], b = side[i], t = [pts[i - 1].y + 0.05, pts[i].y + 0.05], u = [t[0] - BEAM, t[1] - BEAM], foot = (g, y) => Math.min(g - 0.35, y);
     both(i, u, t, u, t, concrete);
     if (arched[i]) { k.face([[a.L[0], u[0], a.L[1]], [a.R[0], u[0], a.R[1]], [b.R[0], u[1], b.R[1]], [b.L[0], u[1], b.L[1]]], concrete); continue; }
-    if (u[0] - Math.min(a.gl, a.gr) > -0.1 || u[1] - Math.min(b.gl, b.gr) > -0.1) both(i, [foot(a.gl, u[0]), foot(b.gl, u[1])], u, [foot(a.gr, u[0]), foot(b.gr, u[1])], u, masonry);
+    if (u[0] - Math.min(a.gl, a.gr) > -0.1 || u[1] - Math.min(b.gl, b.gr) > -0.1) masonryUnder(i, [foot(a.gl, u[0]), foot(b.gl, u[1])], [foot(a.gr, u[0]), foot(b.gr, u[1])], u);
   }
+}
+// The streets a track crosses: { s: where along it, room: how much of its length each takes up }
+function roadsUnder(p) {
+  const out = [], T = p.pts;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const t of T) { x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x); z0 = Math.min(z0, t.z); z1 = Math.max(z1, t.z); }
+  for (const { a, b, width, road } of mappedRoadSegments()) {
+    if (width < 2.8 || road.bridge || road.tunnel || Math.max(a.x, b.x) < x0 || Math.min(a.x, b.x) > x1 || Math.max(a.z, b.z) < z0 || Math.min(a.z, b.z) > z1) continue;
+    for (let i = 1; i < T.length; i++) {
+      const u = T[i - 1], v = T[i], dx = v.x - u.x, dz = v.z - u.z, ex = b.x - a.x, ez = b.z - a.z, det = dx * ez - dz * ex;
+      if (Math.abs(det) < 1e-9) continue;
+      const t = ((a.x - u.x) * ez - (a.z - u.z) * ex) / det, w = ((a.x - u.x) * dz - (a.z - u.z) * dx) / det;
+      if (t < 0 || t >= 1 || w < 0 || w >= 1) continue;
+      out.push({ s: p.cum[i - 1] + (p.cum[i] - p.cum[i - 1]) * t, room: (width * Math.hypot(dx, dz) * Math.hypot(ex, ez)) / Math.abs(det) });
+    }
+  }
+  return out.sort((a, b) => a.s - b.s);
+}
+/** The bays' ends from s0 to s1: every street in the middle of an opening of its own, the rest shared out evenly */
+export function baysOf(s0, s1, roads) {
+  const cut = [s0], fill = (to) => { const a = cut.at(-1), m = Math.max(1, Math.floor((to - a) / BAY)); for (let i = 1; i <= m; i++) cut.push(a + ((to - a) * i) / m); };
+  for (const { s, room } of roads) {
+    const len = Math.max(BAY, Math.min(12, room + PIER + 0.8)), a = s - (len + PIER) / 2, b = a + len;
+    if (a < cut.at(-1) - 1e-6 || b > s1) continue;
+    if (a - cut.at(-1) >= 4) fill(a);
+    cut.push(b);
+  }
+  if (s1 - cut.at(-1) >= 4 || cut.length === 1) fill(s1); else cut[cut.length - 1] = s1;
+  return cut;
 }
 // A bay from s: its pier, the round arch over the opening, the spandrels over it up to the beam
 function arch(k, p, s, len, half, last) {
-  const N = PHONE ? 4 : 7, pier = 1.5, r = (len - pier) / 2, q = {}, w = half * 0.96;
+  const N = PHONE ? 4 : 7, pier = PIER, r = (len - pier) / 2, q = {}, w = half * 0.96;
   const P = (t, o, y) => { const d = flat(at(p, s + t, q)); return [d.x - (d.dz / d.h) * o, y, d.z + (d.dx / d.h) * o]; };
   const top = (t) => at(p, s + t, q).y + 0.05 - BEAM, foot = (t, o) => { const v = P(t, o, 0); return groundHeight(v[0], v[2]) - 0.6; };
   const post = (a, b) => {

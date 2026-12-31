@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'unterfuehrungen', shots: ['unterfuehrungen-paluedastrasse', 'unterfuehrungen-clavadel'],
+        title: { de: 'Unterführungen zum Durchgehen', en: 'Underpasses to walk through' },
+        text: {
+          de: 'Achtzehn Unterführungen und kurze Tunnel, die bisher fehlten oder zugeschüttet waren, sind jetzt offen: an den Bahnhöfen Davos Platz und Davos Dorf mit Treppen, Rampen und Licht, am See, in Wolfgang, an der oberen Palüdastrasse, an der Clavadelerstrasse, in Monstein, an der Flüelastrasse, unter der Parsennbahn, bei Wiesen und an der alten Zügenstrasse. Lage und Breite stammen aus der amtlichen Vermessung und dem Höhenmodell; wo die Tiefe nicht vermessen ist, ist sie geschätzt. Bei der Clavadelerstrasse führt im Winter die Loipe unten durch.',
+          en: 'Eighteen underpasses and short tunnels that were missing or filled in are open now: at the stations Davos Platz and Davos Dorf with stairs, ramps and light, by the lake, in Wolfgang, in the upper Palüdastrasse, in the Clavadelerstrasse, in Monstein, in the Flüelastrasse, under the Parsennbahn, near Wiesen and on the old Zügenstrasse. Place and width come from the cadastral survey and the height model; where the depth is not surveyed it is estimated. At the Clavadelerstrasse the cross-country trail goes through below in winter.'
+        }
+      },
+      {
+        id: 'durchfahrten', shots: ['durchfahrten-hofstrasse'],
+        title: { de: 'Freie Fahrt unter der Parsennbahn und in der Hofstrasse', en: 'A clear way under the Parsennbahn and in the Hofstrasse' },
+        text: {
+          de: 'In der Stockenstrasse und der Palüdastrasse stand je ein Pfeiler der Parsennbahn auf der Fahrbahn. Die Bögen sind jetzt so verteilt, dass die Strasse mitten durch einen davon führt. In der Unterführung der Hofstrasse liegt kein Gras mehr auf dem Asphalt, und an der Büdemjistrasse ist der Weg unter der Bahn frei.',
+          en: 'In the Stockenstrasse and the Palüdastrasse a pier of the Parsennbahn stood on the roadway. The arches are now spaced so that the street runs through the middle of one. In the underpass of the Hofstrasse no grass lies on the asphalt any more, and in the Büdemjistrasse the way under the railway is clear.'
+        }
+      },
+      {
         id: 'haeuser-zwei-waende', fresh: 'text',
         title: { de: 'Zwei weitere Häuser geschlossen', en: 'Two more houses closed' },
         text: {
