@@ -127,7 +127,8 @@ export function snowyGround(base, { slope = normalWorld.y } = {}) {
   // floor between the trees never goes darker than shaded needle litter (WOODS_FLOOR), whatever the photo's shade.
   const woodsCover = smoothstep(lowEdge.sub(0.22), highEdge.sub(0.2), slope.add(drift.sub(0.5).mul(0.12))).mul(float(1).sub(rocky));
   const woods = mix(max(base.mul(0.7), WOODS_FLOOR), snow.mul(0.86), woodsCover.mul(underTrees).mul(fine.mul(0.4).add(0.7)).min(1));
-  const slush = mix(base, vec3(0.42, 0.44, 0.47), cover.mul(0.55));
+  // (the photo's asphalt, in the gaps between the drawn streets and yards: their trodden snow, streetSnow, not a grey of its own)
+  const slush = mix(base, mix(vec3(0.6, 0.62, 0.66), vec3(0.8, 0.82, 0.86), fine), cover.mul(0.82));
   const winterColour = mix(mix(open, slush, paved), woods, forest);
   return mix(uncovered(base, lum), winterColour, snowLies(fine));
 }
@@ -173,6 +174,24 @@ export function freezeWater(material, { all = false, still: stillNode = null } =
   return material;
 }
 
+/** A street's colour and roughness (nodes) under winter's packed snow and slush; `cover` (a number or a node) how much of
+ *  it the snow takes, `lies` where it lies at all */
+export function streetSnow(colour, roughness, { cover = 0.75, lies = float(1) } = {}) {
+  const amount = winter.mul(lies), share = float(cover);
+  if (SIMPLE()) return { colour: mix(colour, vec3(0.62, 0.64, 0.68), amount.mul(share).mul(0.8)), roughness: roughness && mix(roughness, float(0.7), amount) };
+  const patches = mx_noise_float(positionWorld.xz.mul(0.12)).mul(0.5).add(0.5);
+  const ruts = mx_noise_float(positionWorld.xz.mul(0.9)).mul(0.5).add(0.5);
+  const fine = mx_noise_float(positionWorld.xz.mul(2.3)).mul(0.5).add(0.5);
+  const packed = mix(vec3(0.6, 0.62, 0.66), vec3(0.8, 0.82, 0.86), fine);
+  const slush = mix(vec3(0.16, 0.17, 0.19), vec3(0.3, 0.31, 0.33), fine);
+  // Snow where the patches rise above 1 - cover; slush between
+  const bare = float(1).sub(share), snowy = smoothstep(bare.sub(0.12), bare.add(0.12), patches.mul(0.7).add(ruts.mul(0.3)));
+  return {
+    colour: mix(colour, mix(slush, packed, snowy), amount.mul(snowy.mul(0.6).add(0.4))),
+    roughness: roughness && mix(roughness, mix(float(0.35), float(0.85), snowy), amount)
+  };
+}
+
 // Streets in winter (the engine's own road, sidewalk, plaza and curb materials; wraps the nodes in place): packed snow
 // worn into darker, wet slush in patches and along the wheel paths; `cover` how much of the surface lies under snow,
 // `top` to keep the snow to the upward faces (curbs). Road markings: `paint` fades them out under the snow instead.
@@ -185,25 +204,10 @@ export function snowyStreet(material, { cover = 0.75, top = false, paint = false
   if (!material.colorNode) return material;
   // (`even`: how much of the ground's relief the trodden snow fills: gravel's, lit by a low sun, shows as a quilt on it)
   if (even && material.normalNode) material.normalNode = normalize(mix(material.normalNode, normalViewGeometry, winter.mul(even)));
-  if (SIMPLE()) {
-    const lies = top ? smoothstep(0.5, 0.8, normalWorld.y) : float(1);
-    material.colorNode = mix(material.colorNode, vec3(0.62, 0.64, 0.68), winter.mul(lies).mul(cover * 0.8));
-    if (material.roughnessNode) material.roughnessNode = mix(material.roughnessNode, float(0.7), winter.mul(lies));
-    material.needsUpdate = true;
-    return material;
-  }
-  const patches = mx_noise_float(positionWorld.xz.mul(0.12)).mul(0.5).add(0.5);
-  const ruts = mx_noise_float(positionWorld.xz.mul(0.9)).mul(0.5).add(0.5);
-  const fine = mx_noise_float(positionWorld.xz.mul(2.3)).mul(0.5).add(0.5);
-  const packed = mix(vec3(0.6, 0.62, 0.66), vec3(0.8, 0.82, 0.86), fine);
-  const slush = mix(vec3(0.16, 0.17, 0.19), vec3(0.3, 0.31, 0.33), fine);
-  // Snow where the patches rise above 1 - cover; slush between
-  const snowy = smoothstep(float(1 - cover).sub(0.12), float(1 - cover).add(0.12), patches.mul(0.7).add(ruts.mul(0.3)));
   const lies = top ? smoothstep(0.5, 0.8, normalWorld.y) : float(1);
-  const amount = winter.mul(lies);
-  const surface = mix(slush, packed, snowy);
-  material.colorNode = mix(material.colorNode, surface, amount.mul(snowy.mul(0.6).add(0.4)));
-  if (material.roughnessNode) material.roughnessNode = mix(material.roughnessNode, mix(float(0.35), float(0.85), snowy), amount);
+  const under = streetSnow(material.colorNode, material.roughnessNode, { cover, lies });
+  material.colorNode = under.colour;
+  if (material.roughnessNode) material.roughnessNode = under.roughness;
   material.needsUpdate = true;
   return material;
 }

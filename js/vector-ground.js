@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, mx_noise_float, normalize, positionWorld, smoothstep } from 'three/tsl';
+import { attribute, float, mix, mx_noise_float, normalize, positionWorld, smoothstep, step } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { polygonGeometry } from './golf.js';
 import { drapeOverlay, fitLine, onMappedWater, storeyCuts, streamAt, terrainTiles } from './terrain.js';
 import { cutTriangles } from './terrain-grid.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { createRoadPaintMaterial } from './tsl-materials.js';
-import { snowyGround, snowyStreet, winter } from './season.js';
+import { snowyGround, snowyStreet, streetSnow, winter } from './season.js';
 import { QUALITY, worldRegion } from './quality.js';
 import { GROUND_KINDS, groundKindNodes } from './ground-kinds.js';
 import { strokePolyline, linePoints, ringDistance, ringBounds, chunkCoverage, tiledPolygon } from './ground-geometry.js';
@@ -61,8 +61,11 @@ function surfaceMaterial() {
   m.name = 'VectorGroundSurface';
   const kind = attribute('groundKind', 'float'), edge = attribute('groundEdge', 'float'), dir = normalize(attribute('groundDir', 'vec2'));
   const { colour, roughness } = groundKindNodes(kind, { p: positionWorld.xz, dir, edge });
-  m.colorNode = snowyGround(colour);
-  m.roughnessNode = roughness;
+  // (yards, pavements and islands lie under the streets' trodden snow, not under the meadows': else a pavement that is flush with its
+  // street stays grey beside the white raised one, with a hard edge between them)
+  const paved = step(GROUND_KINDS.yard.index - 0.5, kind), trodden = streetSnow(colour, roughness, { cover: mix(float(0.85), float(0.9), step(GROUND_KINDS.pavement.index - 0.5, kind)) });
+  m.colorNode = mix(snowyGround(colour), trodden.colour, paved);
+  m.roughnessNode = mix(roughness, trodden.roughness, paved);
   m.opacityNode = smoothstep(0, 0.3, edge); // (a soft edge into the photo)
   surfaceMat = m;
   return m;

@@ -23,7 +23,8 @@ import {
   exp,
   abs,
   select,
-  smoothstep
+  smoothstep,
+  step
 } from 'three/tsl';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
@@ -33,10 +34,11 @@ import { winter } from './season.js';
 import { QUALITY } from './quality.js';
 import { TIME_PRESETS, createSample, sampleDay, sampleSun, aimLight, MOON_BELOW, presetMinute } from './day-cycle.js';
 import { createNightSky } from './night-sky.js';
+import { createClouds } from './sky-clouds.js';
 import { STORM_CLOUD_BASE, STORM_CLOUD_DENSITY, STORM_CLOUD_RAMP, STORM_SHADE_DOWN, STORM_SHADE_SKY, stormFogHeight } from './storm-air.js';
 
 // js/lighting.js
-// Physically-Based Atmospheric Sky (Preetham SkyMesh + Beer-Powder Clouds),
+// Physically-Based Atmospheric Sky (Preetham SkyMesh + the clouds of js/sky-clouds.js),
 // Live PMREMGenerator IBL Cubemap, Three.js r186 SunLight (2-Cascade CSM),
 // and Occlusion-Aware Urban Canyon Global Illumination for Three.js r186 WebGPURenderer
 
@@ -92,6 +94,8 @@ const MIN_BAKE_MS = 8000;
 const BAKE_SUN_COS = Math.cos(4 * Math.PI / 180);
 // Where the sky's radiance leaves off rising in a straight line, and where it ends
 const SKY_KNEE = 1.0, SKY_TOP = 2.4;
+const SKY_DEEP = vec3(0.76, 0.9, 1.08); // (overhead the mountain sky is a deeper blue than the model's)
+const CLOUDS_FULL = 2.5, CLOUD_LIGHT = 1.35, CLOUD_SHADE = 0.86; // the direct light at which the clouds stand in full light; their lit and their shaded side
 const GLINT_FULL = 2.5; // the direct light at which glints reach full strength
 // In a bore (the camera under the mountain) neither sun nor sky reach anyone: the fill light takes the lamps' colour (the
 // lining itself is lit by its own shader, js/tunnels.js), or the cars are black silhouettes against it at night. Metres of
@@ -131,7 +135,7 @@ class LightingSystem {
     // which would otherwise clear Cascade 0 when rendering Cascade 1 in SunShadowNode!
     this.scene.background = null;
 
-    // Physical Preetham SkyMesh + Beer-Powder Clouds (from three/addons/objects/SkyMesh.js). Its unit box must contain
+    // Physical Preetham SkyMesh (from three/addons/objects/SkyMesh.js), its clouds js/sky-clouds.js. Its unit box must contain
     // the camera wherever it flies over the 1:1 harbour (Manhattan alone is 13.6 km long; it renders at the far plane
     // whatever its size)
     this.sky = new SkyMesh();
@@ -140,11 +144,8 @@ class LightingSystem {
     this.sky.rayleigh.value = 2.8;
     this.sky.mieCoefficient.value = 0.008;
     this.sky.mieDirectionalG.value = 0.88;
-    this.sky.cloudScale.value = 0.00018;
-    this.sky.cloudSpeed.value = 0.000015;
-    this.sky.cloudCoverage.value = 0.36;
-    this.sky.cloudDensity.value = 0.38;
-    this.sky.cloudElevation.value = 0.52;
+    this.sky.cloudCoverage.value = 0; // (the model's own thin clouds stay off: js/sky-clouds.js)
+    this.clouds = createClouds();
 
     // Calibrate SkyMesh raw radiance (EE=1000 * 0.04) into standard exposure=1.0 HDR range
     this.uSkyExposure = uniform(0.148);
@@ -162,17 +163,21 @@ class LightingSystem {
     const rawSkyNode = this.sky.material.colorNode;
     this.sky.material.colorNode = Fn(() => {
       const raw = rawSkyNode;
-      const up = normalize(positionWorld.sub(cameraPosition)).y;
+      const dir = normalize(positionWorld.sub(cameraPosition)).toVar(), up = dir.y;
       const dayCol = raw.rgb.mul(this.uSkyExposure).add(vec3(0.01, 0.028, 0.10).mul(this.uTwilightBlue).mul(smoothstep(0.02, 0.4, up))).toVar();
       // The sky round the sun and the disc, without limit in the model, end in a soft shoulder (scaled together, so that
       // they keep their colour): a bright glow and a small bloom, not a white wall over half the view
       const peak = max(max(dayCol.r, dayCol.g), dayCol.b).toVar();
       const limited = float(SKY_KNEE).add(float(SKY_TOP - SKY_KNEE).mul(float(1).sub(exp(peak.sub(SKY_KNEE).div(SKY_TOP - SKY_KNEE).negate())))).div(peak);
-      const shaped = dayCol.mul(select(peak.greaterThan(SKY_KNEE), limited, float(1))).toVar();
-      const luma = shaped.r.mul(0.2126).add(shaped.g.mul(0.7152)).add(shaped.b.mul(0.0722));
+      const blue = dayCol.mul(select(peak.greaterThan(SKY_KNEE), limited, float(1))).mul(mix(vec3(1), SKY_DEEP, smoothstep(0.0, 0.65, up))).toVar();
+      const clouds = this.clouds.over(blue, dir, normalize(this.sky.sunPosition));
+      const shaped = mix(blue, clouds.colour, step(0, up)).toVar();
+      // (the closed grey sky keeps the model's brightness, in broad darker and lighter folds)
+      const folds = clouds.heap.sub(0.5).mul(0.2).add(clouds.bank.sub(0.5).mul(0.16)).mul(smoothstep(0.03, 0.3, up)).add(1);
+      const luma = blue.r.mul(0.2126).add(blue.g.mul(0.7152)).add(blue.b.mul(0.0722));
       // (in a storm the cloud's base overhead is dark, the horizon lighter, where the light comes in under it)
       const stormShade = float(1).sub(this.uStorm.mul(STORM_SHADE_SKY).mul(smoothstep(-0.05, 0.6, up).mul(0.5).add(0.5)));
-      const grey = vec3(0.93, 0.95, 1.0).mul(min(luma, OVERCAST_SKY_MAX)).mul(float(1).sub(max(up, 0).mul(0.2))).mul(stormShade);
+      const grey = vec3(0.93, 0.95, 1.0).mul(min(luma, OVERCAST_SKY_MAX)).mul(float(1).sub(max(up, 0).mul(0.2))).mul(stormShade).mul(folds);
       const night = mix(this.uNightHorizon, this.uNightSkyColor, smoothstep(-0.02, 0.62, up).pow(0.6)).mul(this.uOvercast.mul(-0.35).add(1));
       const finalSky = mix(mix(shaped, grey, this.uOvercast.mul(0.92)), night, this.uNightFactor);
       return vec4(finalSky.add(vec3(0.55, 0.6, 0.8).mul(this.uFlash)), float(1.0));
@@ -340,9 +345,12 @@ class LightingSystem {
     sky.rayleigh.value = s.rayleigh + (s.wRayleigh - s.rayleigh) * w;
     sky.mieCoefficient.value = (s.mieCoefficient + (s.wMieCoefficient - s.mieCoefficient) * w) * s.skyMie;
     const cover = s.cloudCoverage + (s.wCloudCoverage - s.cloudCoverage) * w;
-    sky.cloudCoverage.value = wx ? Math.min(1, Math.max(0.04, cover + wx.cloud - 0.4)) : cover;
+    const { clouds } = this;
+    clouds.cover.value = wx ? Math.min(1, Math.max(0.04, cover + wx.cloud - 0.4)) + Math.max(0, o - 0.5) * 3 : cover; // (a grey day's closes)
+    clouds.ice.value = 0.7 - 0.5 * w * (1 - o);
+    clouds.sunColour.value.copy(this.sunLight.color).multiplyScalar(Math.min(1, s.sunIntensity / CLOUDS_FULL) * CLOUD_LIGHT * (1 - 0.4 * o));
+    clouds.skyColour.value.copy(this.hemiSky).multiplyScalar(Math.min(1, s.sunIntensity / CLOUDS_FULL) * CLOUD_SHADE);
     sky.mieDirectionalG.value = s.mieDirectionalG;
-    sky.cloudDensity.value = s.cloudDensity + (0.9 - s.cloudDensity) * o;
     const veiled = Math.min(1, Math.max(0, (o - 0.4) / 0.5));
     this.sunDisc = s.sunDisc * (1 - veiled * veiled * (3 - 2 * veiled));
     sky.showSunDisc.value = this.sunDisc;
