@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { PAINT, barriers, container, fence, flag, standing, truck, walk } from './event-kit.js';
-import { PAINTS, heliGlass, heliParts, letterColour } from './heli-shapes.js';
+import { surroundNode } from './surround-reflections.js';
+import { PAINTS, heliGlass, heliParts, heliSkin, letterColour } from './heli-shapes.js';
 import { QUALITY } from './quality.js';
 import { DUTY, FACING, FIELD, MINE, NOSE, RINGS, lagoAt, toField } from './missions-data-heliport.js';
 
@@ -33,11 +34,11 @@ function paint(set, pts, w, hex, lift = 0.07, glow = 0) {
 /** One standing on its place: its rotor at rest, chocks and covers on; `ready`: the crew in it, nothing covered */
 export function standHelicopter(f, name, { ready = false } = {}) {
   const [kind, look] = PAINTS[name], P = heliParts(kind, look, { still: true, crew: ready });
-  (f.set.panes ||= {}).glass = heliGlass();
+  Object.assign(f.set.panes ||= {}, { glass: heliGlass(), ...(surroundNode() && { lacquer: heliSkin(true) }) });
   for (const geometry of P.glass) f.put(geometry, 0x22323d, 0, 0, 0, { bucket: 'glass' });
   if (P.reg) for (const q of P.reg.spots) f.sign(q.w, q.h, q.x, q.y, q.z, { text: P.reg.text, bg: `#${look.hull.toString(16).padStart(6, '0')}`, fg: letterColour(look.hull), weight: 700 }, { yaw: q.yaw, glow: 0 });
   if (!ready && !QUALITY.mobile) covered(f, P);
-  for (const { geometry, hex, glow } of P.body) f.put(geometry, hex, 0, 0, 0, { glow });
+  for (const { geometry, hex, glow, gloss } of P.body) f.put(geometry, hex, 0, 0, 0, { glow, ...(gloss && f.set.panes.lacquer && { bucket: 'lacquer' }) });
   for (const { geometry, hex } of P.blades) f.put(geometry, hex, ...P.hub);
   for (const { geometry, hex } of P.tail) f.put(geometry, hex, ...P.tailHub);
   const { w, front, back } = P.size;

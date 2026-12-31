@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted } from './missions-props.js';
+import { attribute, mix, smoothstep } from 'three/tsl';
+import { mirrorsSurround, surroundNode, vehicleMaterial } from './surround-reflections.js';
 
 // js/motorbike.js
 // A touring enduro of the kind that fills the Alpine passes in summer, no maker's model: 2.2 m long, wheels of 19 and 17
@@ -37,6 +39,13 @@ function wheel(z, r, wide, discs) {
   p.push(painted(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 14).rotateX(Math.PI / 2), BLACK));
   for (const s of discs) p.push(painted(new THREE.RingGeometry(0.095, 0.148, 30).translate(0, 0, s * 0.062), STEEL), painted(new THREE.RingGeometry(0.095, 0.148, 30).rotateY(Math.PI).translate(0, 0, s * 0.06), STEEL));
   return p.map((g) => g.rotateY(Math.PI / 2).translate(0, r, z));
+}
+
+/** Paint and metal; where it mirrors what is about it, the tyres, the seat and the black plastic stay dull (told by their colour) */
+function skin() {
+  const m = vehicleMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.35, side: THREE.DoubleSide });
+  if (surroundNode()) { const c = attribute('color', 'vec3'); m.roughnessNode = mix(0.6, 0.26, smoothstep(0.03, 0.08, c.r.max(c.g).max(c.b))); }
+  return mirrorsSurround(m);
 }
 
 export function createTourer({ paint = 0xc8281e, dark = 0x24282d, steer = 0, broken = false } = {}) {
@@ -81,10 +90,10 @@ export function createTourer({ paint = 0xc8281e, dark = 0x24282d, steer = 0, bro
   parts.push(...front.map(turn)); glass.push(...glassFront.map(turn));
   const group = new THREE.Group();
   group.name = 'Motorbike';
-  const body = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.35, side: THREE.DoubleSide }));
+  const body = new THREE.Mesh(mergeGeometries(parts), skin());
   body.castShadow = body.receiveShadow = true;
   group.add(body);
-  if (glass.length) group.add(new THREE.Mesh(mergeGeometries(glass), new THREE.MeshStandardNodeMaterial({ vertexColors: true, transparent: true, opacity: 0.35, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false })));
+  if (glass.length) group.add(new THREE.Mesh(mergeGeometries(glass), mirrorsSurround(vehicleMaterial({ vertexColors: true, transparent: true, opacity: 0.35, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false }), { outside: true })));
   for (const g of parts.concat(glass)) g.dispose();
   return group;
 }

@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'seilschatten',
+        title: { de: 'Seile werfen Schatten', en: 'Ropes cast shadows' },
+        text: {
+          de: 'Die Seile der Gondelbahnen, Luftseilbahnen, Sessel- und Skilifte zeichnen jetzt ihren Schatten auf den Schnee. Vorher lagen dort nur die Schatten der Masten und Kabinen. Gilt am Computer.',
+          en: 'The ropes of the gondolas, cable cars, chairlifts and ski lifts now draw their shadows on the snow. Before, only the pylons and cabins had one. On computers.'
+        }
+      },
+      {
+        id: 'spiegelungen-zug', shots: ['spiegelungen-wefheli'],
+        title: { de: 'Spiegelungen auch an Zug, Kabinen und Helikoptern', en: 'Trains, cabins and helicopters mirror their surroundings too' },
+        text: {
+          de: 'Nach den Autos spiegeln nun auch der Zug der Rhätischen Bahn, die Kabinen der Gondel- und Standseilbahnen, die Helikopter vom WEF und die eigenen ihre Umgebung. Die Helikopter der Armee bleiben matt. Gilt am Computer.',
+          en: 'After the cars, the train of the Rhaetian Railway, the cabins of the gondolas and funiculars, the WEF helicopters and those you own now mirror what is around them. The helicopters of the air force stay dull. On computers.'
+        }
+      },
+      {
         id: 'thermik',
         title: { de: 'Sichtbare Thermik beim Gleitschirmfliegen', en: 'Thermals to be seen when paragliding' },
         text: {

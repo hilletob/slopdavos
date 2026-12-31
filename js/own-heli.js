@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PAINTS, heliGlass, heliParts, letterColour } from './heli-shapes.js';
+import { PAINTS, heliBody, heliGlass, heliParts, heliSkin, letterColour } from './heli-shapes.js';
 import { groundHeight } from './terrain.js';
 import { painted } from './missions-props.js';
 
@@ -11,7 +11,7 @@ import { painted } from './missions-props.js';
 
 const merged = (list) => mergeGeometries(list.map(({ geometry, hex }) => { const g = painted(geometry.index ? geometry.toNonIndexed() : geometry, hex); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); return g; }));
 const looks = new Map();
-let body = null, rotor = null;
+let rotor = null;
 
 function letters({ text, spots }, hull) {
   const c = document.createElement('canvas'); c.width = 336; c.height = 80;
@@ -25,11 +25,10 @@ export const regOf = (look) => PAINTS[look][1].reg;
 export function heliModel(look) {
   if (!looks.has(look)) {
     const [kind, paint] = PAINTS[look], P = heliParts(kind, paint, { crew: false });
-    looks.set(look, { hull: merged(P.body), blades: merged(P.blades), tail: merged(P.tail), glass: P.glass.length ? mergeGeometries(P.glass) : null, letters: P.reg ? letters(P.reg, paint.hull) : null, hub: P.hub, tailHub: P.tailHub });
+    looks.set(look, { hull: heliBody(P.body, merged), blades: merged(P.blades), tail: merged(P.tail), glass: P.glass.length ? mergeGeometries(P.glass) : null, letters: P.reg ? letters(P.reg, paint.hull) : null, hub: P.hub, tailHub: P.tailHub });
   }
-  body ??= new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.15, side: THREE.DoubleSide });
   rotor ??= new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide });
-  const L = looks.get(look), group = new THREE.Group(), hull = new THREE.Mesh(L.hull, body), blades = new THREE.Mesh(L.blades, rotor), tail = new THREE.Mesh(L.tail, rotor);
+  const L = looks.get(look), group = new THREE.Group(), hull = new THREE.Mesh(L.hull, heliSkin()), blades = new THREE.Mesh(L.blades, rotor), tail = new THREE.Mesh(L.tail, rotor);
   group.name = `OwnHeli_${look}`;
   blades.position.set(...L.hub); tail.position.set(...L.tailHub);
   group.add(hull, blades, tail);

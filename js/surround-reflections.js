@@ -5,7 +5,7 @@
 // with rows of windows. It is lit by hand with the light that is there, drawn into a cube of 128 px with the sky behind, and blurred
 // for every roughness (PMREM). Anew when the player has gone a few metres or the light has changed, twice a second at most.
 import * as THREE from 'three/webgpu';
-import { attribute, float, fract, mix, pmremTexture, smoothstep, step, uniform, vec3 } from 'three/tsl';
+import { attribute, faceDirection, float, fract, mix, pmremTexture, saturation, smoothstep, step, uniform, vec3 } from 'three/tsl';
 import { cityUniforms } from './tsl-materials.js';
 import { groundHeight } from './terrain.js';
 import { winter } from './season.js';
@@ -19,14 +19,16 @@ let node = null;
 /** The environment of a vehicle's material (a TSL node), or null: then the scene's own */
 export const surroundNode = () => node;
 /** A vehicle's material: one that can wear a clear coat where there is something about it to mirror */
-export const vehicleMaterial = () => (node ? new THREE.MeshPhysicalNodeMaterial() : new THREE.MeshStandardNodeMaterial());
+export const vehicleMaterial = (options) => (node ? new THREE.MeshPhysicalNodeMaterial(options) : new THREE.MeshStandardNodeMaterial(options));
 /** Gives a vehicle's finished material (its roughness is set) what is about it to mirror: what is smooth, paint and panes, throws back
- *  as much as lacquer over paint does (GLOSS) and more sharply; rubber and plastic stay as they are */
-export function mirrorsSurround(material) {
+ *  as much as lacquer over paint does (GLOSS) and more sharply; rubber and plastic stay as they are. `outside`: only the faces' front
+ *  sides, for panes one looks out through as well; `gloss`: less than GLOSS for long flat walls, which else take on the meadow's colour; `hue`: how
+ *  much of its colours the picture keeps (a train stands on ballast and at platforms, of which this small world knows nothing) */
+export function mirrorsSurround(material, { outside = false, gloss = GLOSS, hue = 1 } = {}) {
   if (!node) return material;
-  const rough = material.roughnessNode ?? float(material.roughness), matt = smoothstep(0.34, 0.5, rough);
-  material.envNode = node;
-  if (material.isMeshPhysicalNodeMaterial) material.iorNode = mix(float(GLOSS), float(1.5), matt);
+  const rough = material.roughnessNode ?? float(material.roughness), dull = smoothstep(0.34, 0.5, rough), matt = outside ? dull.max(step(faceDirection, 0)) : dull;
+  material.envNode = hue < 1 ? saturation(node.rgb, float(hue)) : node;
+  if (material.isMeshPhysicalNodeMaterial) material.iorNode = mix(float(gloss), float(1.5), matt);
   material.roughnessNode = rough.mul(mix(float(0.22), float(1), matt));
   return material;
 }

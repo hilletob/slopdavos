@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, float, mix, screenSize, smoothstep, vec3, varying } from 'three/tsl';
+import { attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, float, mix, screenSize, smoothstep, step, vec3, varying } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { DAVOS_DATA } from './davos-geodata.js';
@@ -213,9 +213,15 @@ export function buildRopes(group, ropes) {
   const share = varying(real.div(half)), far = varying(dist);
   m.opacityNode = share.pow(0.62).mul(float(1).sub(smoothstep(900, 3200, far)));
   m.colorNode = mix(vec3(0.075, 0.08, 0.088), vec3(0.012, 0.014, 0.018), nightGlow());
+  // Their shadow on the snow: the same ribbon turned to the sun, no narrower than the shadow map can hold (its texel, by the
+  // shadow camera's own frame); where that would be a beam, from the air, there is none
+  const texel = float(2 / (QUALITY.shadowMapSize || 3072)).div(cameraProjectionMatrix.element(0).x.abs());
+  const shade = real.max(texel.mul(0.5)).mul(step(texel, 0.2));
+  m.castShadowPositionNode = p.add(a.xyz.cross(cameraWorldMatrix.element(2).xyz).normalize().mul(shade).mul(a.w.sign()));
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'Ropeway ropes';
   mesh.frustumCulled = false;
+  mesh.castShadow = true;
   group.add(mesh);
 }
 

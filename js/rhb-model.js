@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cos, float, fract, fwidth, mix, positionGeometry, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { logoIndex, logoImage, drawLogo } from './logos.js';
 import { cityUniforms } from './tsl-materials.js';
+import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 
 // js/rhb-model.js
 // The RhB's ABe 4/16 "Capricorn" (Stadler, 2019-, nos. 3111-3172) built in code: no freely licensed model of it exists.
@@ -564,7 +565,7 @@ let material = null;
 /** The one material of all the cars. `destinations`: the texts of aTrain.x 0 and 1 */
 export function capricornMaterial(destinations) {
   if (material) return material;
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.3, metalness: 0 });
+  const m = vehicleMaterial({ roughness: 0.3, metalness: 0 });
   m.name = 'RhB Capricorn';
   const P = positionGeometry, x = P.x, y = P.y, z = P.z, t = uv();
   const part = attribute('aPart', 'vec3'), train = attribute('aTrain', 'vec4');
@@ -675,9 +676,9 @@ export function capricornMaterial(destinations) {
     .add(sideDest.mul(is(KIND.DISPLAY)).mul(1.3)).add(destInk.mul(1.6)).add(lamps)
     .add(vec3(0.01, 0.011, 0.013).mul(destPane).mul(day));
   const glazed = pane.mul(is(KIND.GLASS)).max(doorPane.mul(is(KIND.DOOR))).max(mask).max(flankGlass).max(housing);
-  m.roughnessNode = mix(mix(float(0.27), float(0.62), is(KIND.GEAR).max(is(KIND.BELLOWS)).max(is(KIND.ROOF).mul(0.7)).max(is(KIND.GRILLE)).max(opening)), float(0.06), glazed);
+  m.roughnessNode = mix(mix(float(0.27), float(0.62), is(KIND.GEAR).max(is(KIND.BELLOWS)).max(is(KIND.ROOF).mul(0.7)).max(is(KIND.GRILLE)).max(is(KIND.STEEL)).max(opening)), float(0.06), glazed);
   m.metalnessNode = is(KIND.STEEL).mul(0.6).add(is(KIND.ROOF).mul(0.25));
-  return (material = m);
+  return (material = mirrorsSurround(m, { gloss: 1.9, hue: 0.25 }));
 }
 
 // --- The saloon from within ---------------------------------------------------------------------------------------------

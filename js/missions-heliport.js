@@ -8,7 +8,7 @@ import { Cast, OUTFITS, Poser } from './mission-people.js';
 import { live, rescueHud } from './missions-blaulicht.js';
 import { chime, num, tone, whistle, wrapPi } from './police-kit.js';
 import { CarPool } from './mission-cars.js';
-import { PAINTS, heliGlass, heliParts, heliSize, letterColour } from './heli-shapes.js';
+import { PAINTS, heliBody, heliGlass, heliParts, heliSize, heliSkin, letterColour } from './heli-shapes.js';
 import { msg } from './messages.js';
 import { DUTY, FACING, NOSE, holding, lagoAt, offer, press, spotOf } from './missions-data-heliport.js';
 
@@ -38,8 +38,8 @@ function letters({ text, spots }, hull) {
 const lago = {
   setup(run) {
     const cm = run.hooks.controllerManager, w = run.lago = { t: 0, looks: {}, helis: [], down: false, arms: [0, 0, 0], blow: 0 }, rig = cm.entities.person.rig;
-    const body = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.15, side: THREE.DoubleSide }), rotor = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide });
-    for (const who of new Set(DUTY.flights.map((f) => f[1]))) { const [kind, look] = PAINTS[who], P = heliParts(kind, look); w.looks[who] = { hull: merged(P.body), blades: merged(P.blades), tail: merged(P.tail), glass: P.glass.length ? mergeGeometries(P.glass.map((g) => (g.index ? g.toNonIndexed() : g))) : null, letters: P.reg ? letters(P.reg, look.hull) : null, hub: P.hub, tailHub: P.tailHub, size: heliSize(kind) }; }
+    const body = heliSkin(), rotor = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide });
+    for (const who of new Set(DUTY.flights.map((f) => f[1]))) { const [kind, look] = PAINTS[who], P = heliParts(kind, look); w.looks[who] = { hull: heliBody(P.body, merged), blades: merged(P.blades), tail: merged(P.tail), glass: P.glass.length ? mergeGeometries(P.glass.map((g) => (g.index ? g.toNonIndexed() : g))) : null, letters: P.reg ? letters(P.reg, look.hull) : null, hub: P.hub, tailHub: P.tailHub, size: heliSize(kind) }; }
     w.helis = DUTY.flights.map(([, who], i) => {
       const L = w.looks[who], g = new THREE.Group(), hull = new THREE.Mesh(L.hull, body), blades = new THREE.Mesh(L.blades, rotor), tail = new THREE.Mesh(L.tail, rotor);
       blades.position.set(...L.hub); tail.position.set(...L.tailHub); g.rotation.order = 'YXZ'; g.add(hull, blades, tail);

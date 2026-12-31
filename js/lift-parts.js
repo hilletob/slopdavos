@@ -4,6 +4,7 @@ import { abs, attribute, float, fract, fwidth, mix, positionLocal, smoothstep, s
 import { nightGlow } from './building-kit.js';
 import { winter } from './season.js';
 import { QUALITY } from './quality.js';
+import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 
 // js/lift-parts.js
 // What the mountain lifts are built of (js/lift-chairs.js, js/lift-cabins.js, js/lift-pylons.js, js/lift-stations.js): a
@@ -357,7 +358,7 @@ const materials = new Map();
 export function liftMaterial({ glass = false, poses = false, plates = false, stone = false, sheet = null } = {}) {
   const key = `${glass}${poses}${plates}${stone}${sheet?.key || ''}`;
   if (materials.has(key)) return materials.get(key);
-  const m = new THREE.MeshStandardNodeMaterial({ transparent: glass, side: glass ? THREE.DoubleSide : THREE.FrontSide });
+  const m = glass ? vehicleMaterial({ transparent: true, side: THREE.DoubleSide }) : new THREE.MeshStandardNodeMaterial(); // (with panes: the cabins, the funiculars' cars and the chairs near by)
   m.name = `Lifts${glass ? ' glass' : ''}${plates ? ' pylons' : ''}`;
   const t = attribute('tint', 'vec4'), look = attribute('look', 'vec4'), kind = look.z.mul(255), at = uv();
   const is = (k) => float(1).sub(smoothstep(0.3, 0.6, abs(kind.sub(k))));
@@ -412,6 +413,7 @@ export function liftMaterial({ glass = false, poses = false, plates = false, sto
     const dy = y.mul(c).add(z.mul(s)).sub(y), dz = z.mul(c).sub(y.mul(s)).sub(z);
     m.positionNode = positionLocal.add(vec3(pose.y.mul(dz), dy, pose.x.mul(dz)));
   }
+  if (glass) mirrorsSurround(m, { outside: true, gloss: 2.2 });
   materials.set(key, m);
   return m;
 }

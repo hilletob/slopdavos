@@ -1,17 +1,19 @@
 import * as THREE from 'three/webgpu';
+import { attribute, mix } from 'three/tsl';
 import { QUALITY } from './quality.js';
 import { POSES, bakeFigure } from './mission-people.js';
 import { bodies } from './character/baked.js';
+import { mirrorsSurround, surroundNode, vehicleMaterial } from './surround-reflections.js';
 
 // js/heli-shapes.js
 // The helicopters of the WEF's week, as coloured pieces round their own origin (on the ground, the nose along +z): the
 // air force's big transport helicopter, a business one and a light one, after pictures of the heliport by the Davosersee.
 // js/event-wef-heliport.js stands them on their pads, js/missions-heliport.js flies them.
-//   heliParts(kind, { hull, belly, stripe }, { still, crew, detail }) → { body: [{ geometry, hex, glow? }], glass: [geometry], blades: […], tail: […],
+//   heliParts(kind, { hull, belly, stripe }, { still, crew, detail }) → { body: [{ geometry, hex, glow?, gloss }], glass: [geometry], blades: […], tail: […],
 //   hub: [x, y, z], tailHub, size, reg: { text, spots } }
 // `blades` and `tail` turn round the hubs (about y and about x) and lie round the origin. `glass`: the panes one sees through, for a
 // transparent material of the caller's. `still`: the blades hang down as they do at rest, instead of coning up; `crew`: the two in the
-// cockpit; `detail` false (the phone): dark panes painted on and nothing small.
+// cockpit; `gloss`: the lacquered skin (heliSkin; the air force's paint is dull); `detail` false (the phone): dark panes painted on and nothing small.
 
 const ease = (k) => k * k * (3 - 2 * k);
 /** A hull through sections [z, half width, y below, y above, how square (2 round … 4)] */
@@ -96,7 +98,7 @@ const HELMET = 0xe8e6df, SUIT = 0x4a5140, SEAT = 0x25282c, BELT = 0x8a8f94, SCRE
 
 export function heliParts(kind, { hull: paint = 0x4b5239, belly = paint, stripe = null, cross = false, reg = null } = {}, { still = false, crew = !still, detail = !QUALITY.mobile } = {}) {
   const T = TYPES[kind], H = hull(T.sections), E = hull(T.engine), body = [], glass = [], z0 = T.sections[0][0], z1 = T.sections[T.sections.length - 1][0];
-  const add = (geometry, hex, glow = 0) => body.push({ geometry, hex, glow }), both = (fn) => { for (const s of [-1, 1]) fn(s); };
+  const add = (geometry, hex, glow = 0) => body.push({ geometry, hex, glow, gloss: !cross && (hex === paint || hex === belly || hex === stripe) }), both = (fn) => { for (const s of [-1, 1]) fn(s); };
   // the panes: over the nose, beside the pilots, along the cabin; mirrored to the other side (0: the left, a half turn: the right)
   const panes = [];
   for (const [a, b, t0, t1] of T.glass) { panes.push([a, b, t0, t1]); if (t1 < 1.5) panes.push([a, b, Math.PI - t1, Math.PI - t0]); }
@@ -256,6 +258,24 @@ export const PAINTS = {
 
 /** The glazing one looks through, for all of them */
 let pane = null;
-export const heliGlass = () => (pane ??= new THREE.MeshStandardNodeMaterial({ color: 0x22323d, roughness: 0.04, metalness: 0.25, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }));
+export const heliGlass = () => (pane ??= mirrorsSurround(vehicleMaterial({ color: 0x22323d, roughness: 0.04, metalness: 0.25, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }), { outside: true }));
+/** The body's colours in one mesh; where the vehicles mirror what is about them, with the skin's `gloss` a vertex (heliSkin) */
+export function heliBody(body, merged) {
+  const g = merged(body);
+  if (surroundNode()) {
+    const a = new Float32Array(g.attributes.position.count); let i = 0;
+    for (const { geometry, gloss } of body) { const n = geometry.index?.count ?? geometry.attributes.position.count; if (gloss) a.fill(1, i, i + n); i += n; }
+    g.setAttribute('gloss', new THREE.BufferAttribute(a, 1));
+  }
+  return g;
+}
+const skins = {};
+/** The body's material, for all of them. `whole`: every piece of it is the lacquered skin (js/event-wef-heliport.js), no `gloss` a vertex */
+export function heliSkin(whole = false) {
+  if (skins[whole]) return skins[whole];
+  const m = vehicleMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.15, side: THREE.DoubleSide });
+  if (surroundNode()) { if (whole) m.roughness = 0.25; else m.roughnessNode = mix(0.5, 0.25, attribute('gloss', 'float')); }
+  return (skins[whole] = mirrorsSurround(m, { outside: true, gloss: 1.9 }));
+}
 /** Light letters on a dark hull, dark ones on a light one */
 export const letterColour = (hex) => ((((hex >> 16) & 255) * 0.3 + ((hex >> 8) & 255) * 0.59 + (hex & 255) * 0.11) > 120 ? '#15181c' : '#e9e7df');
