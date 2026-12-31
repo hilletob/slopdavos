@@ -25,6 +25,8 @@ import { PG, LAUNCH, FIELD, THERMALS, H0, stepFlight, flightScore, thermalCentre
 import { el } from './dom.js';
 import { hudSay, missionPanel, setText } from './hud-kit.js';
 import { styleOnce } from './missions-blaulicht.js';
+import { ThermalView, nearestThermal, setThermalView, thermalViewOn } from './thermal-view.js';
+import { msg } from './messages.js';
 import { ParagliderModel, seatPilot, hairTucked, RING } from './paraglider-model.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
@@ -42,6 +44,7 @@ const CSS = `
 .pg-led { position: absolute; right: 0; bottom: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--well); }
 .pg-led[data-tone='ok'], .pg-led[data-tone='bad'] { background: var(--tone); box-shadow: 0 0 7px var(--tone); }
 .pg-wind { display: flex; align-items: center; gap: 4px; } .pg-wind > i { font-style: normal; color: var(--info); }
+.pg-to { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--text-2); } .pg-to[hidden] { display: none; } .pg-to > i { font-style: normal; color: #ff9a3d; } .pg-to > span:last-child { color: var(--text); font-weight: 600; }
 .is-compact .pg-vbar { height: 32px; } .is-compact .pg-led { position: static; }
 /* (the free flight has no mission's strip: under the toolbar) */
 .is-compact:not(.is-short) .pg-free { margin-top: calc(var(--bar-h) + 6px); }
@@ -320,6 +323,14 @@ const paraglider = {
     }
     const hints = [[['A', 'D'], 'steer'], [['W'], 'speed bar'], [['S'], 'brakes'], [['Space'], 'flare']];
     if (run.free) run.hints(hints); else jumpHints(run, hints);
+    // the thermals made visible (js/thermal-view.js): a mode, switched with T or the touch button while flying
+    pg.view = new ThermalView(cloudThermals(run).length); pg.viewOn = thermalViewOn(); pg.nearT = 0;
+    run.group.add(pg.view.group);
+    run.actions([{
+      id: 'thermals', kind: 'toggle', label: msg('Show thermals', 'Thermik anzeigen'), touchLabel: msg('Thermals', 'Thermik'), glyph: '♨', keys: ['KeyT'], pad: 'up',
+      when: () => run.state?.flight?.phase === 'air', state: () => pg.viewOn,
+      run: () => { pg.viewOn = !pg.viewOn; setThermalView(pg.viewOn); paraglider.flash(run, pg.viewOn ? msg('Thermals shown', 'Thermik sichtbar') : msg('Thermals hidden', 'Thermik ausgeblendet')); }
+    }], { replace: false });
     // the panel: the vario's line, the flight's numbers under it (the free flight scores nothing)
     const panel = missionPanel(run, { points: false, hidden: true, stats: [{ id: 'agl', label: 'Above ground', unit: 'm' }, { id: 'time', label: 'Airtime' }, { id: 'dist', label: 'Distance' }, ...(run.free ? [] : [{ id: 'pts', label: 'Points' }])] });
     const box = el('div', 'hud-own pg-vario'), line = el('div', 'hud-stats'), ui = pg.ui = { panel, bar: el('div', 'pg-vbar'), fill: el('span'), led: el('span', 'pg-led') };
@@ -327,9 +338,13 @@ const paraglider = {
     ui.alt = stat('Altitude'); ui.climb = stat('Climb');
     ui.arrow = el('i', null, '↑'); ui.windT = el('span', null, '–');
     stat('Wind', ui.arrow, ui.windT).v.className = 'pg-wind';
+    ui.toArrow = el('i', null, '↑'); ui.toT = el('span', null, '–');
+    // (a line of its own under the numbers: the panel is no wider than the vario's)
+    ui.to = el('div', 'hud-own pg-to'); ui.to.append(el('span', null, t('Thermal')), ui.toArrow, ui.toT); ui.to.hidden = true;
     ui.bar.append(ui.fill);
     box.append(ui.bar, line, ui.led);
     panel.root.prepend(box);
+    panel.root.append(ui.to);
     panel.root.classList.toggle('pg-free', !!run.free);
     // the walker is the pilot: driven and posed by the flight
     cm.personDriver = (dt) => paraglider.drive(run, dt, cm);
@@ -496,6 +511,10 @@ const paraglider = {
       }
     });
     pg.birds.instanceMatrix.needsUpdate = true;
+    // the thermals to be seen, and the nearest of them for the instrument's arrow
+    const list = flightThermals(run), flying = f?.phase === 'air';
+    if ((pg.nearT -= dt) <= 0) { pg.nearT = 0.1; pg.near = flying && pg.viewOn ? nearestThermal(list, f, groundHeight, _cc) : null; }
+    pg.view.update(dt, { on: pg.viewOn && flying, thermals: list, f, near: pg.near, groundAt: groundHeight });
     // the windsocks: down the wind, fuller the stronger it blows, a flutter
     windAt(ft, 0, pg.wind);
     for (const [i, sock] of pg.socks.entries()) {
@@ -532,6 +551,13 @@ const paraglider = {
     setText(ui.windT, `${Math.round(w.speed * 3.6)} km/h`);
     // the arrow: where the wind blows to, as seen in the pilot's heading (up: a tailwind; the heading grows to the left)
     ui.arrow.style.transform = `rotate(${((f.heading - w.toward) * 180 / Math.PI).toFixed(0)}deg)`;
+    // the way to the nearest thermal's middle (the mode on), an arrow like the wind's
+    if (ui.to.hidden === (air && pg.viewOn)) ui.to.hidden = !(air && pg.viewOn);
+    if (!ui.to.hidden) {
+      ui.toArrow.hidden = !pg.near;
+      setText(ui.toT, pg.near ? fmtDist(Math.round(pg.near.d / 10) * 10) : t(msg('none', 'keine')));
+      if (pg.near) ui.toArrow.style.transform = `rotate(${((f.heading - pg.near.bearing) * 180 / Math.PI).toFixed(0)}deg)`;
+    }
     const s = Math.round(f.airtime);
     ui.panel.update(dt, { stats: { agl: String(Math.max(0, Math.round(f.y - groundHeight(f.x, f.z)))), time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, dist: fmtDist(f.maxDist), ...(run.free ? null : { pts: String(flightScore(f)) }) } });
   },

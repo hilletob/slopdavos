@@ -48,7 +48,7 @@ test('the launch, the landing field and every thermal lie well inside the map, i
   for (const th of THERMALS) {
     const g = groundHeight(th.x, th.z);
     assert.ok(PG.cloudBase - g > 450, `${th.name}: room to climb`);
-    assert.ok(th.w >= 2.5 && th.w <= 4 && th.r >= 40 && th.r <= 80, th.name);
+    assert.ok(th.w >= 2.5 && th.w <= 5.5 && th.r >= 40 && th.r <= 80, th.name);
   }
 });
 

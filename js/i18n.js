@@ -285,6 +285,7 @@ const pairs = [
   ['balance', 'balancieren'],
   ['clip', 'einhängen'],
   ['speed bar', 'Beschleuniger'],
+  ['Thermal', 'Thermik'],
   ['brakes', 'bremsen'],
   ['flare', 'ausflaren'],
   ['hold: stride · let go downhill: tuck', 'halten: laufen · bergab loslassen: Hocke'],

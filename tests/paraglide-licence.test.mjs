@@ -114,7 +114,7 @@ test('the free flight\'s thermals: the mission\'s and more over the valley, on s
   for (const th of FREE_THERMALS) {
     assert.ok(th.x > WORLD_BOUNDS[0] + 1500 && th.x < WORLD_BOUNDS[2] - 1500 && th.z > WORLD_BOUNDS[1] + 1500 && th.z < WORLD_BOUNDS[3] - 1500, th.id);
     assert.ok(PG.cloudBase - groundHeight(th.x, th.z) > 450, `${th.id}: room to climb`);
-    assert.ok(th.w >= 2.5 && th.w <= 4 && th.r >= 40 && th.r <= 80, th.id);
+    assert.ok(th.w >= 2.5 && th.w <= 5.5 && th.r >= 40 && th.r <= 80, th.id);
     if (!THERMALS.includes(th)) for (const o of FREE_THERMALS) if (o !== th) assert.ok(Math.hypot(o.x - th.x, o.z - th.z) > 1500, `${th.id} / ${o.id}`);
   }
   // the time of day: none at night, the most in the afternoon, half of it in winter

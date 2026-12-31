@@ -38,6 +38,7 @@ export const STORAGE = {
   language: { key: 'slopdavos-language', cloud: null, what: '\'de\' or \'en\' (js/i18n.js, also index.html, auth/callback.html, js/heatmap-page.js)' },
   sound: { key: 'nyc-sound', cloud: null, what: '\'off\': the sound muted (js/audio-system.js)' },
   quality: { key: 'slopdavos-quality', cloud: null, what: 'the graphics: automatic or fixed, and the level this device manages (js/quality.js, js/quality-governor.js)' },
+  thermalView: { key: 'slopdavos-thermal-view', cloud: null, what: '\'off\': the thermals not shown under the paraglider (js/thermal-view.js)' },
   radio: { key: 'davos-radio', cloud: null, what: 'the car radio\'s station id (js/car-radio.js)' },
   radioOff: { key: 'davos-radio-off', cloud: null, what: '\'1\': the car radio switched off (js/car-radio.js)' },
   live: { key: 'slopdavos-live', cloud: null, what: '\'off\': not shown on the live map (js/live-beacon.js)' },

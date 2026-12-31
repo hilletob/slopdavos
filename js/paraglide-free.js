@@ -100,6 +100,11 @@ export function buildFreeFlight({ scene, controllerManager: cm, cameraSystem = n
       if (off) r0.cleanups.push(off);
       return off || (() => {});
     };
+    run.actions = (list) => {
+      const off = actions?.layer('free flight:view', list, { rank: 10 });
+      if (off) r0.cleanups.push(off);
+      return off || (() => {});
+    };
     run.button = (id, label) => {
       if (!actions) return () => {};
       actions.relabel(id, label);

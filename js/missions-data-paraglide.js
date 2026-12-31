@@ -59,14 +59,14 @@ export const LAUNCH = { x: -820, z: 6780, heading: -86 * Math.PI / 180, name: 'R
 export const FIELD = { x: -3710, z: 5745, r: 60, out: 0, name: 'Glaris landing field' }; // (out: the way down the valley, open for a circuit)
 /** The thermals: where, how wide (the core's radius, m), how strong (m/s in the core); they wander a little round their spot */
 export const THERMALS = [
-  { id: 'rinerhorn', name: 'Rinerhorn west face', x: -1250, z: 6750, r: 60, w: 3.6, phase: 0.3 },
-  { id: 'nuellisch', name: 'Below the Nüllischgrat', x: -1500, z: 7500, r: 65, w: 4.0, phase: 1.7 },
-  { id: 'chummer', name: 'Above Glaris', x: -2000, z: 6500, r: 55, w: 3.4, phase: 4.1 },
-  { id: 'leidbach', name: 'Leidbachhorn', x: -2000, z: 9000, r: 60, w: 3.8, phase: 2.6 },
-  { id: 'monstein', name: 'Above Monstein', x: -3250, z: 8500, r: 55, w: 3.4, phase: 5.2 },
-  { id: 'baerentaler', name: 'Bärentaler Alp', x: -4850, z: 5100, r: 60, w: 3.5, phase: 0.9 },
-  { id: 'sertig', name: 'Sertig flank', x: 1750, z: 6500, r: 60, w: 3.7, phase: 3.4 },
-  { id: 'clavadel', name: 'Clavadeler Alp', x: 1000, z: 4250, r: 60, w: 3.7, phase: 2.1 }
+  { id: 'rinerhorn', name: 'Rinerhorn west face', x: -1250, z: 6750, r: 69, w: 4.3, phase: 0.3 },
+  { id: 'nuellisch', name: 'Below the Nüllischgrat', x: -1500, z: 7500, r: 75, w: 4.8, phase: 1.7 },
+  { id: 'chummer', name: 'Above Glaris', x: -2000, z: 6500, r: 63, w: 4.1, phase: 4.1 },
+  { id: 'leidbach', name: 'Leidbachhorn', x: -2000, z: 9000, r: 69, w: 4.6, phase: 2.6 },
+  { id: 'monstein', name: 'Above Monstein', x: -3250, z: 8500, r: 63, w: 4.1, phase: 5.2 },
+  { id: 'baerentaler', name: 'Bärentaler Alp', x: -4850, z: 5100, r: 69, w: 4.2, phase: 0.9 },
+  { id: 'sertig', name: 'Sertig flank', x: 1750, z: 6500, r: 69, w: 4.4, phase: 3.4 },
+  { id: 'clavadel', name: 'Clavadeler Alp', x: 1000, z: 4250, r: 69, w: 4.4, phase: 2.1 }
 ];
 export const DRIFT = { amp: 28, period: 260 }; // m and s of a thermal's wander
 
@@ -117,6 +117,19 @@ export function thermalLift(th, x, y, z, agl, t) {
   const core = Math.exp(-k * k * 1.6);
   const rim = -0.32 * Math.exp(-(((k - 1.55) / 0.45) ** 2));
   return th.w * thermalStrength(t) * (core + rim) * top * low;
+}
+
+const CIRCLING_SINK = 1.3; // m/s: what the wing loses circling at trim
+/** How far from its middle a thermal still carries the wing up (m; 0: too weak to climb in): the width js/thermal-view.js shows */
+export function climbRadius(th, t) {
+  const k = (th.w * thermalStrength(t)) / CIRCLING_SINK;
+  return k > 1.05 ? th.r * Math.sqrt(Math.log(k) / 1.6) : 0;
+}
+/** The middle of the thermal at the height `y` (thermalLift reckons its lean by the height over the ground right there) */
+export function thermalAxis(th, t, y, groundAt, out = { x: 0, z: 0 }) {
+  thermalCentre(th, t, out);
+  for (let i = 0; i < 3 && y > -1e6; i++) thermalCentre(th, t, out, Math.max(0, y - groundAt(out.x, out.z)));
+  return out;
 }
 
 /** The sun's breeze up a face turned to it (midday: the sun in the south, +z), close over the ground */
@@ -388,12 +401,12 @@ export const licencePassed = (f) => f?.phase === 'landed' && !!f.landing && !f.l
  *  terrain: facing south, a grade over 0.45, 550 m and more under the cloud base) */
 export const FREE_THERMALS = [
   ...THERMALS,
-  { id: 'schatzalp', name: 'Above the Schatzalp', x: -900, z: -1600, r: 60, w: 3.6, phase: 0.6 },
-  { id: 'strela', name: 'West of the Strela', x: -2900, z: -2600, r: 60, w: 3.8, phase: 2.3 },
-  { id: 'dorf', name: 'Above Davos Dorf', x: 2900, z: -2200, r: 55, w: 3.5, phase: 4.4 },
-  { id: 'platz-east', name: 'East of Davos Platz', x: 3000, z: 500, r: 55, w: 3.2, phase: 1.1 },
-  { id: 'chummerhuereli', name: 'Over the Frauenkirch flank', x: -4500, z: -900, r: 60, w: 3.7, phase: 3.0 },
-  { id: 'spina', name: 'Above Spina', x: -3500, z: 3000, r: 55, w: 3.4, phase: 5.6 }
+  { id: 'schatzalp', name: 'Above the Schatzalp', x: -900, z: -1600, r: 69, w: 4.3, phase: 0.6 },
+  { id: 'strela', name: 'West of the Strela', x: -2900, z: -2600, r: 69, w: 4.6, phase: 2.3 },
+  { id: 'dorf', name: 'Above Davos Dorf', x: 2900, z: -2200, r: 63, w: 4.2, phase: 4.4 },
+  { id: 'platz-east', name: 'East of Davos Platz', x: 3000, z: 500, r: 63, w: 3.8, phase: 1.1 },
+  { id: 'chummerhuereli', name: 'Over the Frauenkirch flank', x: -4500, z: -900, r: 69, w: 4.4, phase: 3.0 },
+  { id: 'spina', name: 'Above Spina', x: -3500, z: 3000, r: 63, w: 4.1, phase: 5.6 }
 ];
 
 /** How much the sun drives the thermals at the game's minute of the day: nothing before 9:30 and after 18:30, the most

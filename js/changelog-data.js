@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2026-12-31',
     models: [
       {
+        id: 'thermik',
+        title: { de: 'Sichtbare Thermik beim Gleitschirmfliegen', en: 'Thermals to be seen when paragliding' },
+        text: {
+          de: 'Aufwinde stehen jetzt als leuchtende Säulen über den Hängen: orange die schwachen, rot die starken, genau so breit, wie der Schirm darin steigt. Ein Pfeil im Instrument zeigt zur nächsten Thermik. Mit T oder dem Knopf «Thermik» lässt sich die Anzeige aus- und einschalten. Die Aufwinde sind ausserdem etwas stärker und breiter.',
+          en: 'Rising air now stands over the slopes as glowing columns: orange where it is weak, red where it is strong, exactly as wide as the wing climbs in it. An arrow on the instrument points to the nearest thermal. T or the button “Thermals” switches the display off and on. The thermals are a little stronger and wider, too.'
+        }
+      },
+      {
         id: 'spiegelungen',
         title: { de: 'Fahrzeuge spiegeln ihre Umgebung', en: 'Vehicles mirror what is around them' },
         text: {
