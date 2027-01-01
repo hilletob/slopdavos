@@ -82,7 +82,7 @@ const P2 = (...pts) => planeThrough(...pts.map(([x, z, y]) => [...S2.world(x, z)
 // window per bay and floor (the floors' tops at `line` and every `storey` under it), timber boards with a row of windows
 // from `sill` to `head`, the hall's metal (`colour`). `trim`: the colour of the roof's edge and soffit.
 // The walls where a neighbour stands against them reach down only to its roof.
-export const STOREY = { yellow: 3.3, white: 3.2 };
+export const STOREY = { yellow: 2.65, white: 3.2 };
 // The Sektion 1 hall's roof after a photograph (Wikimedia Commons) and SWISSIMAGE: red sheets between round shoulders in the
 // walls' green metal. The shoulders follow the red portal's corners, two planes each: [x, how far under the roof] at the wall,
 // a metre in and where they meet the sheets; `fall` the roof's height at the hall's two ends, `z` theirs
@@ -108,17 +108,18 @@ export const JSCHALP = {
       ring: W1([[-10.6, -5.8], [7.4, -5.8], [7.4, 8.9], [-10.6, 8.9]]), planes: roundHall(8.9, 389.5, -5.0, 385.1),
       bands: [{ skin: 'metal', to: 374.4, colour: [0.2, 0.2, 0.19] }, { skin: 'metal', to: Infinity, colour: [0.19, 0.23, 0.15] }], trim: [0.19, 0.23, 0.15] },
     // The restaurant (batch 4): yellow plaster, three floors under a dark timber storey, the gable roof's ridge across
-    // the middle (384.9), its eaves to the north-west (381.6) and the south-east (380.9)
+    // the middle (382.6), its eaves to the north-west (379.3) and the south-east (378.6): at swissSURFACE3D's heights (2020), as
+    // the terrace and the annex (swissBUILDINGS3D's bodies, standing 3 m in the ground, had been set on it)
     { id: 'restaurant', osm: 'w117012254', floor: 366.2,
       ring: [[250.0, 967.5], [264.3, 976.7], [259.4, 984.3], [245.1, 975.1]],
       eaves: [[249.8, 966.5], [265.3, 976.5], [259.6, 985.4], [244.1, 975.3]],
-      planes: [planeThrough([244.1, 975.3, 381.6], [249.8, 966.5, 381.6], [257.3, 971.3, 384.9]), planeThrough([265.3, 976.5, 380.9], [259.6, 985.4, 380.9], [252.0, 979.5, 384.9])],
-      bands: [{ skin: 'yellow', to: 376.4, line: 376.4 }, { skin: 'timber', to: Infinity, sill: 377.1, head: 378.8 }], trim: [0.2, 0.1, 0.045] },
+      planes: [planeThrough([244.1, 975.3, 379.3], [249.8, 966.5, 379.3], [257.3, 971.3, 382.6]), planeThrough([265.3, 976.5, 378.6], [259.6, 985.4, 378.6], [252.0, 979.5, 382.6])],
+      bands: [{ skin: 'yellow', to: 374.1, line: 374.1 }, { skin: 'timber', to: Infinity, sill: 374.8, head: 376.5 }], trim: [0.2, 0.1, 0.045] },
     // The terrace block before it (batch 9): two floors of yellow, the timber fascia with the name, the restaurant's
-    // window storey, the deck (the survey's 380.1 is the railing's top)
-    { id: 'terrace', osm: 'w117012254', floor: 366.9, deck: 378.9, rail: 380.1,
-      ring: [[235.3, 992.0], [245.9, 975.6], [257.1, 982.8], [246.5, 999.2]], planes: [flat(378.9)],
-      bands: [{ skin: 'yellow', to: 373.4, line: 373.4 }, { skin: 'timber', to: Infinity, sill: 375.2, head: 377.3 }], trim: [0.2, 0.1, 0.045] },
+    // window storey, the deck (the surface's 378.1 is the railing's top)
+    { id: 'terrace', osm: 'w117012254', floor: 366.9, deck: 376.9, rail: 378.1,
+      ring: [[235.3, 992.0], [245.9, 975.6], [257.1, 982.8], [246.5, 999.2]], planes: [flat(376.9)],
+      bands: [{ skin: 'yellow', to: 371.4, line: 371.4 }, { skin: 'timber', to: Infinity, sill: 373.2, head: 375.3 }], trim: [0.2, 0.1, 0.045] },
     // The Sektion 2 station (batches 10, 6, 2 and 999/0). Its main block under one roof rising from 379.6 (north-west)
     // to 386.8 (south-east): white, the timber band of small windows under the eaves
     { id: 's2-main', osm: 'w117012174', floor: 364.7,
@@ -143,8 +144,8 @@ export const JSCHALP = {
     { id: 's2-annex', osm: 'w117012174', floor: 364.5,
       ring: W2([[-6.5, -0.8], [-16.18, -0.77], [-16.27, -5.02], [-16.98, -4.96], [-17.11, -12.12], [-6.6, -12.3]]),
       eaves: W2([[-6.5, -13.8], [-6.5, -3.6], [-7.4, -3.6], [-7.4, 0.6], [-17.6, 0.78], [-18.66, -13.54]]),
-      planes: [P2([-6.69, -13.82, 377.4], [-6.35, 0.42, 377.4], [-17.61, 0.78, 375.0])],
-      bands: [{ skin: 'white', to: 373.2, line: 373.2 }, { skin: 'timber', to: Infinity, sill: 999, head: 1000 }], trim: [0.2, 0.1, 0.045] },
+      planes: [P2([-6.69, -13.82, 375.1], [-6.35, 0.42, 375.1], [-17.61, 0.78, 372.7])],
+      bands: [{ skin: 'white', to: 370.9, line: 370.9 }, { skin: 'timber', to: Infinity, sill: 999, head: 1000 }], trim: [0.2, 0.1, 0.045] },
     // The long white building north-east of the hall (11/1750 batch 3): two parts with flat roofs, white under a timber band (the
     // roofs at swissSURFACE3D's heights, 2020)
     { id: 'long-west', osm: 'w117012247', floor: 367.1,
@@ -168,7 +169,7 @@ export const JSCHALP = {
   // The opening the Sektion 2 ropes leave by, in the exit hall's south-east face (in its rope's frame)
   exit: { z: 15.6, x0: -6.95, x1: 6.95, y0: 374.8, y1: 390.1 },
   // The lettering on the terrace's timber fascia (north-west face), the station's sign on the Sektion 2 block
-  name: { part: 'terrace', y0: 373.45, y1: 374.45, w: 9.6 },
+  name: { part: 'terrace', y0: 371.45, y1: 372.45, w: 9.6 },
   sign: { part: 's2-main', y0: 373.0, y1: 374.2, w: 4.2 }
 };
 
