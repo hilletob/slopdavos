@@ -7,23 +7,33 @@ const hash = (x, y, s) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 66826
 const wrap = (i, n) => ((i % n) + n) % n;
 const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 
-/** Gradient noise of nx × ny cells that repeats after them, at u, v in 0..1: about -0.7 .. 0.7 */
-function gradient(u, v, nx, ny, seed) {
-  const x = u * nx, y = v * ny, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
-  const at = (i, j) => { const a = hash(wrap(x0 + i, nx), wrap(y0 + j, ny), seed) * Math.PI * 2; return Math.cos(a) * (fx - i) + Math.sin(a) * (fy - j); };
-  const sx = ease(fx), a = at(0, 0), b = at(1, 0), c = at(0, 1), d = at(1, 1);
-  const top = a + (b - a) * sx, low = c + (d - c) * sx;
-  return top + (low - top) * ease(fy);
+/** Gradient noise of nx × ny cells that repeats after them, at u, v in 0..1: about -0.7 .. 0.7. Returns the function of u, v
+ *  (the lattice's directions worked out once: every pixel asks for the four round it, each a cosine and a sine) */
+function gradient(nx, ny, seed) {
+  const X = new Float64Array(nx * ny), Y = new Float64Array(nx * ny);
+  for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) { const a = hash(i, j, seed) * Math.PI * 2; X[k] = Math.cos(a); Y[k] = Math.sin(a); }
+  return (u, v) => {
+    const x = u * nx, y = v * ny, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    const i0 = wrap(x0, nx), i1 = wrap(x0 + 1, nx), j0 = wrap(y0, ny) * nx, j1 = wrap(y0 + 1, ny) * nx;
+    const sx = ease(fx), a = X[j0 + i0] * fx + Y[j0 + i0] * fy, b = X[j0 + i1] * (fx - 1) + Y[j0 + i1] * fy;
+    const c = X[j1 + i0] * fx + Y[j1 + i0] * (fy - 1), d = X[j1 + i1] * (fx - 1) + Y[j1 + i1] * (fy - 1);
+    const top = a + (b - a) * sx, low = c + (d - c) * sx;
+    return top + (low - top) * ease(fy);
+  };
 }
-/** How near the nearest of the n × n scattered points is: 1 on it, 0 a cell away (round heaps) */
-function heaps(u, v, n, seed) {
-  const x = u * n, y = v * n, x0 = Math.floor(x), y0 = Math.floor(y);
-  let best = 9;
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-    const cx = wrap(x0 + i, n), cy = wrap(y0 + j, n), dx = x0 + i + hash(cx, cy, seed) - x, dy = y0 + j + hash(cx, cy, seed + 1) - y;
-    best = Math.min(best, dx * dx + dy * dy);
-  }
-  return 1 - Math.min(1, Math.sqrt(best));
+/** How near the nearest of the n × n scattered points is: 1 on it, 0 a cell away (round heaps). Returns the function of u, v */
+function heaps(n, seed) {
+  const X = new Float64Array(n * n), Y = new Float64Array(n * n);
+  for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) { X[k] = hash(i, j, seed); Y[k] = hash(i, j, seed + 1); }
+  return (u, v) => {
+    const x = u * n, y = v * n, x0 = Math.floor(x), y0 = Math.floor(y);
+    let best = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const k = wrap(y0 + j, n) * n + wrap(x0 + i, n), dx = x0 + i + X[k] - x, dy = y0 + j + Y[k] - y, q = dx * dx + dy * dy;
+      if (q < best) best = q;
+    }
+    return 1 - Math.min(1, Math.sqrt(best));
+  };
 }
 /** The values of `a` replaced by their rank among them, 0..1 */
 function evened(a) {
@@ -38,15 +48,17 @@ function evened(a) {
 /** The picture, size × size, as RGBA bytes */
 export function cloudNoise(size) {
   const n = size * size, heap = new Float32Array(n), curl = new Float32Array(n), field = new Float32Array(n), ice = new Float32Array(n);
+  const g0 = gradient(4, 4, 1), g1 = gradient(9, 9, 2), g2 = gradient(19, 19, 3), g3 = gradient(90, 90, 31), g4 = gradient(3, 3, 41), g5 = gradient(7, 7, 43), g6 = gradient(3, 3, 53), g7 = gradient(3, 14, 59), g8 = gradient(6, 37, 61), g9 = gradient(13, 90, 67), g10 = gradient(3, 4, 71);
+  const h0 = heaps(7, 11), h1 = heaps(15, 13), h2 = heaps(31, 17), h3 = heaps(24, 23), h4 = heaps(53, 29);
   for (let j = 0, k = 0; j < size; j++) for (let i = 0; i < size; i++, k++) {
     const u = i / size, v = j / size;
-    const soft = gradient(u, v, 4, 4, 1) + gradient(u, v, 9, 9, 2) * 0.5 + gradient(u, v, 19, 19, 3) * 0.25;
-    heap[k] = soft * 0.9 + heaps(u, v, 7, 11) * 0.5 + heaps(u, v, 15, 13) * 0.26 + heaps(u, v, 31, 17) * 0.13;
-    curl[k] = heaps(u, v, 24, 23) * 0.55 + heaps(u, v, 53, 29) * 0.3 + gradient(u, v, 90, 90, 31) * 0.2;
-    field[k] = gradient(u, v, 3, 3, 41) + gradient(u, v, 7, 7, 43) * 0.4;
+    const soft = g0(u, v) + g1(u, v) * 0.5 + g2(u, v) * 0.25;
+    heap[k] = soft * 0.9 + h0(u, v) * 0.5 + h1(u, v) * 0.26 + h2(u, v) * 0.13;
+    curl[k] = h3(u, v) * 0.55 + h4(u, v) * 0.3 + g3(u, v) * 0.2;
+    field[k] = g4(u, v) + g5(u, v) * 0.4;
     // (streaks along u, bent by a slow wave)
-    const bend = v + gradient(u, v, 3, 3, 53) * 0.09;
-    ice[k] = gradient(u, bend, 3, 14, 59) + gradient(u, bend, 6, 37, 61) * 0.6 + gradient(u, bend, 13, 90, 67) * 0.35 + gradient(u, v, 3, 4, 71) * 1.1;
+    const bend = v + g6(u, v) * 0.09;
+    ice[k] = g7(u, bend) + g8(u, bend) * 0.6 + g9(u, bend) * 0.35 + g10(u, v) * 1.1;
   }
   const out = new Uint8Array(n * 4), H = evened(heap), F = evened(field), I = evened(ice);
   for (let k = 0; k < n; k++) {
