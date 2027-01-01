@@ -45,7 +45,13 @@ const bbox = [
   Math.max(...corners.map((c) => c.lon)), Math.max(...corners.map((c) => c.lat))
 ].join(',');
 const latest = new Map();
-for (let url = `${STAC}?bbox=${bbox}&limit=100`; url;) {
+// (TERRAIN_OFFLINE=1: the newest of each tile that is in the cache already, nothing asked or fetched)
+if (process.env.TERRAIN_OFFLINE) for (const name of fs.readdirSync(CACHE)) {
+  const m = /_(\d{4})_(\d{4})-(\d{4})_2_2056_5728\.tif$/.exec(name), key = m && `${m[2]}-${m[3]}`;
+  if (!m || +m[2] * 1000 + 1000 < minE || +m[2] * 1000 > maxE || +m[3] * 1000 + 1000 < minN || +m[3] * 1000 > maxN) continue;
+  if (!latest.has(key) || latest.get(key).year < +m[1]) latest.set(key, { year: +m[1], e: +m[2], n: +m[3], href: `https://cached/${name}` });
+}
+for (let url = process.env.TERRAIN_OFFLINE ? null : `${STAC}?bbox=${bbox}&limit=100`; url;) {
   const page = await (await fetch(url)).json();
   for (const f of page.features) {
     const m = /_(\d{4})_(\d{4})-(\d{4})$/.exec(f.id);
@@ -893,6 +899,9 @@ writeGrid(OUT, H, FINE);
 if (process.env.TERRAIN_CHANNELS !== '0') execFileSync(process.execPath, [path.join(DIR, 'build-channels.mjs'), OUT, OUT], { stdio: 'inherit' });
 // (then no cones of grass by the houses, tools/smooth-teeth.mjs)
 if (process.env.TERRAIN_TEETH !== '0') execFileSync(process.execPath, [path.join(DIR, 'smooth-teeth.mjs'), OUT, OUT], { stdio: 'inherit' });
+// (and the streets that lie metres off the survey, onto it, tools/streets-onto-survey.mjs: only when asked for, TERRAIN_SURVEY=1. It still leaves a wave in
+// the track by Glaris, and most stretches wait for the houses beside them to be set on the new ground)
+if (process.env.TERRAIN_SURVEY === '1') execFileSync(process.execPath, [path.join(DIR, 'streets-onto-survey.mjs'), OUT, OUT], { stdio: 'inherit' });
 // (and the main road beside the RhB's track without waves, tools/smooth-carriageway.mjs)
 if (process.env.TERRAIN_CARRIAGEWAY !== '0') execFileSync(process.execPath, [path.join(DIR, 'smooth-carriageway.mjs'), OUT, OUT], { stdio: 'inherit' });
 // (and the railway's own bed level across, the same tool)
