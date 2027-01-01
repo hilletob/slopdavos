@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TERRAIN, groundHeight } from '../js/terrain.js';
+import fs from 'node:fs';
+import { ringCuts, ringHole } from '../js/terrain-around.js';
 import { cutToGrid, gridLevels } from '../js/terrain-grid.js';
 
 test('the ground goes on past the edge as the relief does, not level from the edge', () => {
@@ -53,4 +55,19 @@ test('the railway goes evenly over the map\'s edge, no bank across its bed and n
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (s) => groundHeight(a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L);
     for (let s = 2; s < L; s += 2) assert.ok(Math.abs(at(s) - at(s - 2)) < 0.36, `${(at(s) - at(s - 2)).toFixed(2)} m within 2 m at ${s} m`);
   }
+});
+
+test('every tile of the relief round the map has its aerial picture, over the whole of it', () => {
+  const dir = new URL('../data/swissimage-around/', import.meta.url), { tiles } = JSON.parse(fs.readFileSync(new URL('index.json', dir), 'utf8'));
+  const v = new DataView(TERRAIN.aroundFile), ring = { cols: v.getUint16(4, true), rows: v.getUint16(6, true), cell: v.getFloat32(8, true), minX: v.getFloat32(12, true), minZ: v.getFloat32(16, true) };
+  const { xs, zs } = ringCuts(ring, TERRAIN), h = ringHole(ring, TERRAIN);
+  let n = 0;
+  for (let j = 0; j + 1 < zs.length; j++) for (let i = 0; i + 1 < xs.length; i++) {
+    if (xs[i] >= h.i0 && xs[i + 1] <= h.i1 && zs[j] >= h.j0 && zs[j + 1] <= h.j1) continue;
+    const t = tiles.find((k) => k.i0 === xs[i] && k.j0 === zs[j]);
+    assert.ok(t && fs.existsSync(new URL(t.f, dir)), `no picture at ${xs[i]}/${zs[j]}`);
+    assert.ok(t.x0 <= ring.minX + xs[i] * ring.cell && t.x1 >= ring.minX + xs[i + 1] * ring.cell && t.z0 <= ring.minZ + zs[j] * ring.cell && t.z1 >= ring.minZ + zs[j + 1] * ring.cell, `${t.f} is too small`);
+    n++;
+  }
+  assert.equal(n, tiles.length);
 });

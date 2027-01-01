@@ -48,6 +48,7 @@ const PROFILES = {
     groundClasses: true,
     coverReach: 0, coverReachFar: 0, coverMost: 0, // (0: as near as the photographs; see the mobile profile)
     orthoWhenSeen: false,
+    orthoAround: 1, // the aerial picture of the land round the map: of its full size, 5 m a pixel (0: none, painted meadows and woods)
     roofOrthophotos: true, // the buildings' roofs drape the orthophoto of their terrain chunk
     sharpRoofs: true, sharpRoofNear: 420, sharpRoofFar: 700, // the sharp roof crops (data/roofs) near the camera
     treeShare: 1, // share of the forest's trees planted (the town's are always)
@@ -129,6 +130,7 @@ const PROFILES = {
     // (a terrain chunk's image only once the chunk is drawn: an ImageBitmap is closed after its upload, and one for each of
     // the ~1300 chunks kept ~1.3 MB of graphics memory each in Safari's web process, far more than its pixels)
     orthoWhenSeen: true,
+    orthoAround: 0.3, // (16 m a pixel)
     roofOrthophotos: false,
     sharpRoofs: false, sharpRoofNear: 0, sharpRoofFar: 0,
     treeShare: 0.25,

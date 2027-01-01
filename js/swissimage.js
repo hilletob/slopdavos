@@ -205,7 +205,7 @@ const PLACEHOLDER = (() => {
   t.needsUpdate = true;
   return t;
 })();
-let ground = null;
+let ground = null, groundAround = null;
 // The ground in winter (season.js snowyGround), and the streams' banks (js/terrain.js BANK_NORMAL: their vertices' normals
 // are shorter): steeper than the snow lies elsewhere, they stayed the summer's green; here the snow holds on them too, dead
 // brown grass and dark stone showing through where it has slid off
@@ -265,15 +265,19 @@ const rockFace = Fn(([base]) => {
   });
   return out;
 });
-const groundMaterial = () => {
-  if (ground) return ground;
+// `around`: the land round the map, which has no ground cover to work out (a shader of its own; the phone takes the terrain's for
+// both, a shader costs it more than it saves)
+const groundMaterial = (around = false) => {
+  around &&= QUALITY.groundClasses && !QUALITY.simpleMaterials;
+  const built = around ? groundAround : ground;
+  if (built) return built;
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0 });
   const rect = uniform(new THREE.Vector4()).onObjectUpdate(({ object }, self) => object.userData.orthoRect && self.value.copy(object.userData.orthoRect));
   const mapUV = vec2(positionWorld.x.sub(rect.x).mul(rect.z), float(1).sub(positionWorld.z.sub(rect.y).mul(rect.w)));
   const node = texture(PLACEHOLDER, mapUV).onObjectUpdate(({ object }) => object.userData.orthoMap || PLACEHOLDER);
   // summer as photographed; snow in winter (season.js), with the player groomer's tracks in it (groom-map.js)
   let base = mountainGround(woodsFloor(node.rgb));
-  if (QUALITY.groundClasses) {
+  if (QUALITY.groundClasses && !around) {
     // the ground cover, where the chunk shows it (its orthoMap is then the natural ground's colour): one more texture read
     const covered = uniform(0).onObjectUpdate(({ object }, self) => { self.value = object.userData.classMap ? 1 : 0; });
     const cover = texture(CLASS_NONE, mapUV).onObjectUpdate(({ object }) => object.userData.classMap || CLASS_NONE);
@@ -284,8 +288,8 @@ const groundMaterial = () => {
   material.colorNode = groomedGround(bankInWinter(face.rgb, face.a));
   material.roughnessNode = groomedRoughness(0.96);
   if (!QUALITY.simpleMaterials) material.normalNode = normalize(normalViewGeometry.add(cameraViewMatrix.mul(vec4(rockTilt, 0)).xyz));
-  material.name = 'TerrainOrthophoto';
-  return (ground = material);
+  material.name = around ? 'TerrainOrthophotoAround' : 'TerrainOrthophoto';
+  return around ? (groundAround = material) : (ground = material);
 };
 
 // --- Streaming the terrain's images by distance ----------------------------------------------------------------------
@@ -356,6 +360,31 @@ function load(c, level) {
     .then((map) => show(c, level, scale, map))
     .catch((error) => { console.warn('[swissimage]', tile.f, error); if (level === 2) c.hires = null; })
     .finally(() => { c.loading = -1; loads--; });
+}
+
+// The land round the mapped area (js/surroundings.js, its tiles' userData.ring): its own aerial picture (data/swissimage-around/,
+// tools/fetch-swissimage-around.mjs, 5 m a pixel, kept for good), in the terrain's material: the same colours, woods and snow on both
+// sides of the map's edge. Without it a tile keeps the painted meadows and woods it was built with.
+const AROUND_URL = new URL('../data/swissimage-around/index.json', import.meta.url);
+export async function drapeSurroundings(meshes) {
+  const scale = QUALITY.orthoAround;
+  if (!scale) return;
+  const tiles = meshes.filter((m) => m.userData.ring), painted = new Map(tiles.map((m) => [m, m.material]));
+  for (const m of tiles) { m.userData.orthoRect = new THREE.Vector4(); m.material = groundMaterial(true); } // (now, for the shaders' precompile pass)
+  const index = await fetch(AROUND_URL).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+  const byRing = new Map(index?.tiles.map((t) => [`${t.i0}/${t.j0}`, t]));
+  for (const m of tiles) { // (one after the other: nothing here is in a hurry)
+    const t = byRing.get(m.userData.ring);
+    try {
+      if (!t) throw new Error('none');
+      const [w, h] = pixels(t), map = await loadTexture(new URL(t.f, AROUND_URL).href, scale < 1 ? [Math.max(16, Math.round(w * scale)), Math.max(16, Math.round(h * scale))] : null);
+      m.userData.orthoRect.set(t.x0, t.z0, 1 / (t.x1 - t.x0), 1 / (t.z1 - t.z0));
+      m.userData.orthoMap = map;
+    } catch (error) {
+      console.warn('[swissimage] around', m.userData.ring, error.message);
+      m.material = painted.get(m);
+    }
+  }
 }
 
 const SEEN_FOR = 2000; // ms since a chunk was last drawn, for it to count as in sight (js/quality.js orthoWhenSeen)

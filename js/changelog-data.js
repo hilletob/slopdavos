@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'ferne-luftbild', shots: ['ferne-luftbild-langwies'],
+        title: { de: 'Luftbild rund um die Karte', en: 'Aerial picture round the map' },
+        text: {
+          de: 'Ausserhalb der Karte war die Landschaft in zwei Grüntönen gemalt, mit einer harten Kante am Rand. Jetzt liegt dort bis zu vier Kilometer weit das Luftbild von swisstopo, im Winter verschneit wie der Rest. Die Berge dahinter sind weiterhin gemalt, aber in den gemessenen Farben von Wiese, Wald und Fels, und der Wald steht dort, wo er auch in Wirklichkeit eher wächst: an steilen Hängen und unter der Baumgrenze.',
+          en: 'Outside the map the land was painted in two shades of green, with a hard line at the edge. Now the aerial picture by swisstopo lies there for up to four kilometres, under snow in winter like the rest. The mountains beyond are still painted, but in the measured colours of meadow, wood and rock, and the woods stand where they tend to grow in reality: on steep slopes and below the tree line.'
+        }
+      },
+      {
         id: 'kartenrand', shots: ['kartenrand-wiesner-alp'],
         title: { de: 'Landschaft am Kartenrand', en: 'The land at the edge of the map' },
         text: {

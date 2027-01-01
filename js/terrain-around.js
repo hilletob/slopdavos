@@ -14,6 +14,23 @@ export const curvatureDrop = (x, z, inner) => {
 /** How far out the land is level: to the mapped area's farthest corner, or the relief met it up to 0.9 m too low there */
 export const levelRadius = (grid) => Math.hypot(Math.max(-grid.minX, grid.maxX), Math.max(-grid.minZ, grid.maxZ));
 
+/** The mapped area `hole` ({ minX, maxX, minZ, maxZ }) in a ring's cells */
+export const ringHole = ({ cell, minX, minZ }, hole) => ({
+  i0: Math.round((hole.minX - minX) / cell), i1: Math.round((hole.maxX - minX) / cell), j0: Math.round((hole.minZ - minZ) / cell), j1: Math.round((hole.maxZ - minZ) / cell)
+});
+/** Where a ring is cut into tiles: each axis at the hole's edges, then into near-equal runs of `tile` cells at most (js/surroundings.js, tools/fetch-swissimage-around.mjs) */
+export function ringCuts(ring, hole, tile = 96) {
+  const { i0, i1, j0, j1 } = ringHole(ring, hole), cuts = (n, a, b) => {
+    const out = [0];
+    for (const [p, q] of [[0, a], [a, b], [b, n]]) {
+      const parts = Math.ceil((q - p) / tile);
+      for (let k = 1; k <= parts; k++) out.push(Math.round(p + ((q - p) * k) / parts));
+    }
+    return [...new Set(out)].sort((p, q) => p - q);
+  };
+  return { xs: cuts(ring.cols - 1, i0, i1), zs: cuts(ring.rows - 1, j0, j1) };
+}
+
 function rings(buffer) {
   const out = [];
   for (let at = 0; at < buffer.byteLength;) {

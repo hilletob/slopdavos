@@ -1,13 +1,14 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, float, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import { parseTerrain, gridHeight, gridLevels, pickLevel } from './terrain-grid.js';
 import { TERRAIN, groundHeight, drawLevel } from './terrain.js';
-import { curvatureDrop, levelRadius } from './terrain-around.js';
+import { curvatureDrop, levelRadius, ringHole, ringCuts } from './terrain-around.js';
 import { createWaterMaterial } from './tsl-materials.js';
 import { FRAME } from './davos-frame.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { winter, freezeWater } from './season.js';
 import { QUALITY } from './quality.js';
+import { drapeSurroundings } from './swissimage.js';
 
 // The relief around the mapped city (data/davos-surroundings.bin, tools/build-davos-surroundings.mjs, swissALTIRegio):
 // a mid ring (±12 km at 50 m: the Weissfluh, the Pischa, the Flüela and Sertig peaks) and a far ring (±91 km at 275 m:
@@ -104,17 +105,7 @@ async function ringMeshes(grid, hole, innerHeight, materials, skirt, { tile = 96
     lakes[k] = flat ? 1 : 0;
   }
   // The hole on the grid, and the tiles: each axis cut at the hole's edges, then into near-equal runs of <= `tile` cells
-  const hi0 = Math.round((hole.minX - minX) / cell), hi1 = Math.round((hole.maxX - minX) / cell);
-  const hj0 = Math.round((hole.minZ - minZ) / cell), hj1 = Math.round((hole.maxZ - minZ) / cell);
-  const cuts = (n, a, b) => {
-    const out = [0];
-    for (const [p, q] of [[0, a], [a, b], [b, n]]) {
-      const parts = Math.ceil((q - p) / tile);
-      for (let k = 1; k <= parts; k++) out.push(Math.round(p + ((q - p) * k) / parts));
-    }
-    return [...new Set(out)].sort((p, q) => p - q);
-  };
-  const xs = cuts(cols - 1, hi0, hi1), zs = cuts(rows - 1, hj0, hj1);
+  const { i0: hi0, i1: hi1, j0: hj0, j1: hj1 } = ringHole(grid, hole), { xs, zs } = ringCuts(grid, hole, tile);
   const meshes = [];
   // A block of the ring's nodes [i0, i1] x [j0, j1] as geometry (positions, shading normals, altitude, lake)
   const block = (i0, i1, j0, j1) => {
@@ -159,6 +150,7 @@ async function ringMeshes(grid, hole, innerHeight, materials, skirt, { tile = 96
     land.userData.lodLevels = levels;
     land.userData.lodTolerance = LOD_TOLERANCE;
     land.onBeforeRender = drawLevel;
+    land.userData.ring = `${i0}/${j0}`; // (its aerial picture, js/swissimage.js drapeSurroundings)
     meshes.push(land);
     if (secondary.length) {
       const w = new THREE.BufferGeometry();
@@ -196,25 +188,27 @@ async function ringMeshes(grid, hole, innerHeight, materials, skirt, { tile = 96
   return meshes;
 }
 
-// Meadows and larch-and-spruce woods up to the tree line (~2100 m around Davos), rock above it, snow on the gentler slopes of the high Alps, lakes
-// (colours in linear space)
+// Meadows and larch-and-spruce woods up to the tree line (~2100 m around Davos), rock above it, snow on the gentler slopes of the high Alps, lakes.
+// The colours (linear) and how much of the land is wooded at which height and steepness are measured in the aerial picture of the land round
+// the map (data/swissimage-around/), which this goes on from: of the steep slopes below 1900 m some 70 %, of the level ground a third.
 function createMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
   const altitude = attribute('aAltitude', 'float').add(FRAME.H0);
   const lake = smoothstep(0.6, 1.0, attribute('aLake', 'float'));
-  const patches = mx_noise_float(positionWorld.xz.mul(0.002)).mul(0.5).add(0.5);
-  const fine = mx_noise_float(positionWorld.xz.mul(0.006)).mul(0.5).add(0.5);
-  const slope = float(1).sub(normalWorld.y);
-  const meadow = mix(vec3(0.07, 0.12, 0.035), vec3(0.11, 0.15, 0.05), fine);
-  const forest = vec3(0.025, 0.05, 0.02);
-  const lowland = mix(meadow, forest, smoothstep(0.45, 0.6, patches.add(slope.mul(1.4))));
-  const rock = mix(vec3(0.13, 0.12, 0.11), vec3(0.2, 0.19, 0.17), fine);
+  const broad = mx_noise_float(positionWorld.xz.mul(0.0017)), middle = mx_noise_float(positionWorld.xz.mul(0.006)), fine = middle.mul(0.5).add(0.5);
+  const slope = float(1).sub(normalWorld.y), away = positionWorld.sub(cameraPosition).length();
+  // (small clearings and tongues of wood, as far as they can be told apart; none on the phone)
+  const grain = QUALITY.simpleMaterials ? float(0) : mx_noise_float(positionWorld.xz.mul(0.021)).mul(smoothstep(30000, 9000, away));
+  const wood = smoothstep(-0.05, 0.05, broad.mul(0.55).add(middle.mul(0.45)).add(grain.mul(0.3)).add(smoothstep(0.0, 0.16, slope).mul(0.26)).sub(0.1).sub(smoothstep(1800, 2250, altitude).mul(0.55)));
+  const meadow = mix(vec3(0.1, 0.15, 0.06), vec3(0.15, 0.205, 0.105), fine), alp = mix(vec3(0.115, 0.125, 0.07), vec3(0.16, 0.165, 0.11), fine);
+  const lowland = mix(mix(meadow, alp, smoothstep(1750, 2100, altitude)), vec3(0.03, 0.036, 0.025), wood);
+  const rock = mix(vec3(0.115, 0.114, 0.097), vec3(0.17, 0.168, 0.145), fine);
   // Winter (season.js): the snowline drops to the valley floors; woods (the dark patches below ~2100 m) keep a dusting only
   // (in summer only the glaciers' height is white: the peaks round Davos are bare, as the aerial picture beside them has them)
   const lineLow = mix(float(3050), float(700), winter), lineHigh = mix(float(3350), float(1100), winter);
   const snowline = smoothstep(lineLow, lineHigh, altitude.add(fine.mul(250))).mul(smoothstep(mix(float(0.55), float(0.75), winter), 0.3, slope));
-  const wooded = smoothstep(0.45, 0.6, patches.add(slope.mul(1.4))).mul(smoothstep(2200, 1900, altitude)).mul(winter).mul(0.6);
-  const ground = mix(mix(lowland, rock, smoothstep(2150, 2550, altitude.add(fine.mul(200)))), vec3(0.85, 0.88, 0.92), snowline.mul(float(1).sub(wooded)));
+  const wooded = wood.mul(winter).mul(0.6);
+  const ground = mix(mix(lowland, rock, smoothstep(2250, 2700, altitude.add(fine.mul(200)))), vec3(0.85, 0.88, 0.92), snowline.mul(float(1).sub(wooded)));
   // (the lakes further off, where the water material gives way to this one: frozen and snowed over in winter, freezeWater)
   m.colorNode = mix(ground, mix(vec3(0.03, 0.07, 0.09), vec3(0.62, 0.67, 0.72), winter), lake);
   m.roughnessNode = mix(float(0.95), mix(float(0.12), float(0.55), winter), lake);
@@ -256,7 +250,9 @@ export async function buildSurroundings(scene, waitForFrame) {
   group.userData.terrain = 'absolute';
   const frame = { minX: TERRAIN.minX, maxX: TERRAIN.maxX, minZ: TERRAIN.minZ, maxZ: TERRAIN.maxZ };
   const midBox = { minX: mid.minX, maxX: mid.maxX, minZ: mid.minZ, maxZ: mid.maxZ };
-  group.add(...await ringMeshes(mid, frame, groundHeight, materials, 15, { inUse: QUALITY.surroundingsFull ? null : usedCells(mid, frame), waitForFrame }));
+  const near = await ringMeshes(mid, frame, groundHeight, materials, 15, { inUse: QUALITY.surroundingsFull ? null : usedCells(mid, frame), waitForFrame });
+  group.add(...near);
+  drapeSurroundings(near); // (the pictures come in by and by)
   if (waitForFrame) await waitForFrame();
   group.add(...await ringMeshes(far, midBox, (x, z) => gridHeight(mid, x, z), materials, 40, { steps: [1, 2, 4, 8, 16], waitForFrame }));
   // (one shader per material: the precompile pass builds it once, main.js)

@@ -28,6 +28,7 @@
     "test": "node --test tests/*.cjs tests/*.mjs",
     "lint": "eslint js tools tests sw.js",
     "data:swissimage": "node tools/fetch-swissimage.mjs",
+    "data:swissimage-around": "node tools/fetch-swissimage-around.mjs",
     "data:roofs": "node tools/build-roof-atlases.mjs",
     "data:vbd": "node tools/fetch-vbd.mjs",
     "data:shops": "node tools/fetch-shops.mjs",
