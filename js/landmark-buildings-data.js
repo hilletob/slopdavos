@@ -1,5 +1,6 @@
 import { inPairRing as pointInRing } from './ring.js';
 import { FILISUR_PLATFORMS } from './filisur-station-data.js';
+import { LARET_PLATFORMS } from './laret-station-data.js';
 export { pointInRing };
 // Landmark buildings of Davos Platz rebuilt by hand (js/landmark-buildings.js): the Eisstadion (Vaillant Arena / the HCD's
 // arena), the Kongresszentrum with the Kongress Hotel, the eau-là-là pool beside it, and the Natureisbahn. Pure data and
@@ -384,7 +385,7 @@ export const PLATFORMS = [
   { ring: [881.1, -1525.4, 992.01, -1695.19, 993.49, -1694.44, 882.25, -1524.66], track: [0, 2] },
   { ring: [-668.9, 541.6, -663.9, 544.9, -600.1, 447.3, -594.9, 438.5, -591.3, 431.5, -584.6, 417.5, -587, 416.1], track: [1, 2, 3, 4, 6] },
   { ring: [-577.6, 388.5, -689.9, 558.9, -694.92, 555.62, -648.62, 486.92, -644.12, 479.52, -582.62, 385.22], track: [0] },
-  ...FILISUR_PLATFORMS
+  ...FILISUR_PLATFORMS, ...LARET_PLATFORMS
 ];
 
 // Every swissBUILDINGS3D building the landmarks replace (js/swissbuildings3d.js excludeBuildings)

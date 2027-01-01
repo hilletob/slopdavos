@@ -1,3 +1,4 @@
+import { GROUND, along } from '../js/laret-station-data.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
@@ -203,8 +204,8 @@ async function build(simple) {
 test('the stations in Node: five meshes over the four up the valley, Filisur\'s own, every vertex finite, every normal unit length, heights within the survey\'s', async () => {
   const { group, colliders } = await build(false);
   assert.equal(group.userData.terrain, 'absolute');
-  assert.deepEqual(group.children.map((m) => m.name).sort(), [...['decal', 'glass', 'light', 'pool', 'sheet', 'soffit', 'tiles', 'trim', 'wall'].map((n) => `RhB station Filisur ${n}`), 'RhB stations decal', 'RhB stations glass', 'RhB stations roof', 'RhB stations trim', 'RhB stations wall']);
-  assert.ok(group.children.length <= 14);
+  assert.deepEqual(group.children.map((m) => m.name).sort(), [...['decal', 'glass', 'light', 'pool', 'sheet', 'soffit', 'tiles', 'trim', 'wall'].map((n) => `RhB station Filisur ${n}`), ...['decal', 'light', 'pool', 'sheet', 'soffit', 'trim'].map((n) => `RhB station Laret ${n}`), 'RhB stations decal', 'RhB stations glass', 'RhB stations roof', 'RhB stations trim', 'RhB stations wall']);
+  assert.ok(group.children.length <= 20);
   assert.ok(colliders.length > 40); // (the piers, posts, benches on Filisur's platforms)
   for (const c of colliders) assert.ok([c.minX, c.maxX, c.minZ, c.maxZ, c.baseY, c.maxY].every(Number.isFinite) && c.maxY > c.baseY);
   let tris = 0;
@@ -217,13 +218,14 @@ test('the stations in Node: five meshes over the four up the valley, Filisur\'s 
     // each vertex near one station, within its heights (the plinths' feet under the ground, the roofs' tops)
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      if (m.name.startsWith('RhB station Laret')) { const [u, w] = along(x, z); assert.ok(u > -76 && u < 152 && w > -1 && w < 46 && y > GROUND - 1 && y < GROUND + 4.4, `${m.name}: a vertex at ${u}, ${w}, ${y}`); continue; }
       const st = STATIONS.find((s) => Math.hypot(x - s.parts[0].ring[0][0], z - s.parts[0].ring[0][1]) < (s.own ? 190 : 30));
       assert.ok(st, `${m.name}: a vertex by a station`);
       assert.ok(y > st.floor - 3 && y <= SURVEY_TOP[st.id] + (st.own ? 1.3 : 0.05), // (its chimneys)
         `${m.name}: a height of ${y} at ${st.id}`);
     }
   }
-  assert.ok(tris < 16000, `${tris} triangles`);
+  assert.ok(tris < 19000, `${tris} triangles`);
 });
 
 test('the atlas: its cells within it, none over another', async () => {

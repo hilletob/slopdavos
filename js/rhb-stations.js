@@ -8,6 +8,7 @@ import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, nightGlow, worldNoise } from './building-kit.js';
 import { buildFilisurPlatforms, TUBE_EVERY, TUBE_OFF } from './filisur-station.js';
+import { buildLaret } from './laret-station.js';
 import { STATIONS, frameOf, onWall, outwardRing, pointInRing, wallFrame, wallTop, topAt, roofY } from './rhb-stations-data.js';
 
 export { STATIONS };
@@ -101,7 +102,7 @@ export const ATLAS = {
   wolfgang: [0, 0, 512, 64], frauenkirch: [512, 0, 512, 64], glaris: [0, 64, 512, 64], monstein: [512, 64, 512, 64],
   blueWolfgang: [0, 128, 512, 64], blueFrauenkirch: [512, 128, 512, 64], blueGlaris: [0, 192, 512, 64], blueMonstein: [512, 192, 512, 64],
   clock: [0, 256, 128, 128], timetable: [128, 256, 96, 128], poster: [224, 256, 96, 128], machine: [320, 256, 96, 160], post: [416, 256, 64, 80],
-  flowers: [480, 256, 256, 48], fretwork: [480, 320, 256, 48], rhbFilisur: [0, 424, 480, 88]
+  flowers: [480, 256, 256, 48], fretwork: [480, 320, 256, 48], rhbFilisur: [0, 424, 480, 88], rhbLaret: [488, 424, 536, 88]
 };
 
 function atlasTexture() {
@@ -131,11 +132,11 @@ function atlasTexture() {
       g.fillText(text, w / 2, h / 2 + 2, w - 30);
     });
   }
-  // Filisur's: the railway's name on red, the station's on blue
-  cell('rhbFilisur', (w, h) => {
+  // Filisur's and Laret's: the railway's name on red, the station's on blue
+  for (const [key, name] of [['rhbFilisur', 'Filisur'], ['rhbLaret', 'Davos Laret']]) cell(key, (w, h) => {
     g.fillStyle = '#d3121b'; g.fillRect(0, 0, w * 0.47, h); g.fillStyle = '#1f3d9c'; g.fillRect(w * 0.47, 0, w * 0.53, h);
     g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.strokeRect(w * 0.47 + 5, 5, w * 0.53 - 10, h - 10); g.lineWidth = 5; g.beginPath(); g.moveTo(18, h * 0.72); g.lineTo(w * 0.43, h * 0.72); g.stroke();
-    g.fillStyle = '#ffffff'; g.font = 'bold italic 44px Helvetica, Arial, sans-serif'; g.fillText('RhB', w * 0.24, h * 0.42); g.font = 'bold 56px Helvetica, Arial, sans-serif'; g.fillText('Filisur', w * 0.735, h / 2 + 3, w * 0.48);
+    g.fillStyle = '#ffffff'; g.font = 'bold italic 44px Helvetica, Arial, sans-serif'; g.fillText('RhB', w * 0.24, h * 0.42); g.font = 'bold 56px Helvetica, Arial, sans-serif'; g.fillText(name, w * 0.735, h / 2 + 3, w * 0.48);
   });
   // the station clock: a white dial, black strokes, the hands at ten past ten
   cell('clock', (w, h) => {
@@ -452,8 +453,11 @@ export function buildRhbStations(scene) {
   const f = STATIONS.find((st) => st.own), BF = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls: 'none', name: 'RhB station Filisur' });
   buildStation(BF, f);
   const colliders = buildFilisurPlatforms(BF, f, { C, beam: (...a) => beam(BF, ...a), bench: (...a) => buildBench(BF, ...a), machine: (...a) => buildMachine(BF, ...a) });
+  // (and Davos Laret, at the other end, as it is being rebuilt: js/laret-station.js)
+  const BL = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls: 'none', name: 'RhB station Laret' }), laret = buildLaret(BL, { bench: (...a) => buildBench(BL, ...a), machine: (...a) => buildMachine(BL, ...a) });
+  colliders.push(...laret.colliders);
   M.decal = decalMaterial(atlasTexture());
-  root.add(...B.meshes(M), ...BF.meshes(M));
+  root.add(...B.meshes(M), ...BF.meshes(M), ...BL.meshes(M));
   for (const m of root.children) if (/ (pool|light)$/.test(m.name)) m.castShadow = false;
   scene.add(root);
   return settled('rhb-stations', { group: root, colliders });

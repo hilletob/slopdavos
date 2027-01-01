@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { FRAME, inMap } from '../js/davos-frame.js';
 import { deckHeight, railSurfaceHeight } from '../js/terrain.js';
+import { GANTRIES, at as laretAt, along as laretAlong } from '../js/laret-station-data.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), POLES = path.join(ROOT, 'tools', 'data', 'cache', 'poles');
 const ACROSS = 27, STEP = 0.2, THICK = 0.34, BEAM = [6.5, 9.1], GAP = 1.5, C = 4, APART = 3.2;
@@ -125,6 +126,9 @@ for (const q of kept) {
   if (L - Math.max(...at) > 10.6) put(L - 0.2);
   q.posts.sort((a, b) => l(a.p) - l(b.p));
 }
+// Davos Laret is being rebuilt: what the laser saw there goes with the old station, the new one's gantries stand behind its platforms
+for (let i = kept.length - 1; i >= 0; i--) { const [u, w] = laretAlong(...kept[i].a); if (u > -100 && u < 165 && Math.abs(w) < 75) kept.splice(i, 1); }
+for (const [u, w0, w1] of GANTRIES) kept.push({ h: 8.1, a: laretAt(u, w0), b: laretAt(u, w1), posts: [w0, w1].map((w, i) => ({ p: laretAt(u, w), top: i ? 8.6 : 10.6, feeder: !i })) });
 kept.sort((a, b) => a.a[1] - b.a[1]);
 // (out on the line a beam over more than one track's width is no support: a street's bridge, a roof)
 const atStation = ([x, z]) => DAVOS_DATA.stations.some((s) => Math.hypot(s.x - x, s.z - z) < 400);

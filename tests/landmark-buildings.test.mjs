@@ -180,7 +180,7 @@ test('the stations\' platforms: clear of the trains (1.45 m from every track\'s 
     return Math.hypot(x - ax - dx * t, z - az - dz * t);
   }));
   assert.ok(PLATFORM_RISE > 0.2 && PLATFORM_RISE < 0.6);
-  assert.equal(PLATFORMS.length, 6); // (Davos Dorf's, Davos Platz's, Filisur's)
+  assert.equal(PLATFORMS.length, 8); // (Davos Dorf's, Davos Platz's, Filisur's, Davos Laret's)
   for (const P of PLATFORMS) {
     const ring = ringPoints(P.ring);
     assert.ok(Math.abs(ringArea(ring)) > 150);

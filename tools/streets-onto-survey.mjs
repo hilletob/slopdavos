@@ -6,7 +6,8 @@
 // the railway, down to the river). The track's own ground, a stream's bed and the heads of bridges and tunnels stay. A
 // stretch that comes out rougher than it was is left as the build had it (squeezed between a track and a river at another
 // height it wants a wall, which tools/part-streets.mjs cuts), and so is one whose ground a house stands on.
-// usage: node tools/streets-onto-survey.mjs [in.bin] [out.bin] [--list]
+// usage: node tools/streets-onto-survey.mjs [in.bin] [out.bin] [--list] [--area=x0,z0,x1,z1 (only there)] [--houses (not minding them: where none is
+// built by hand on the ground as it was)] [--all (every stretch, however rough: a whole village at once meets itself)]
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +16,7 @@ import { channelAt } from '../js/channels.js';
 import { cutRegion, plainHeight } from '../js/terrain-grid.js';
 import { loadModel, model, readTerrain, terrainBytes } from './terrain-file.mjs';
 
-const DIR = path.dirname(fileURLToPath(import.meta.url)), LIST = process.argv.includes('--list'), files = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const DIR = path.dirname(fileURLToPath(import.meta.url)), LIST = process.argv.includes('--list'), HOUSES = process.argv.includes('--houses'), ALL = process.argv.includes('--all'), AREA = process.argv.find((a) => a.startsWith('--area='))?.slice(7).split(',').map(Number), files = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const IN = files[0] || path.join(DIR, '..', 'data', 'davos-terrain.bin'), OUT = files[1] || IN;
 const DRIVE = /^(motorway|trunk|primary|secondary|tertiary)(_link)?$|^(residential|unclassified|living_street|service)$/;
 const STEP = 2, OFF = 1, STILL_OFF = 0.5, LEAST = 12, PART = 50, ROUND = 30, JOINT = 0.9, FOOT = 0.25, WILD = 7, EVEN = 0.45, SIGMA = 7, EASE = 26, SIDE = 13, OVER = 0.6, CROSSFALL = 0.05, HEAD = 10, HEAD_EASE = 14, BALLAST = 2.3, SLEEPERS = 1.2, CHUNK_LINE = 64, WORSE = 4, WORSE_PART = 0.06; // m
@@ -61,6 +62,7 @@ const bare = { ...B, channels: null }, streets = [], built = (p, o = 0) => plain
 for (const r of DAVOS_DATA.roads) {
   if (!DRIVE.test(r.kind) || r.bridge || r.tunnel) continue;
   const half = r.width / 2, P = along(r.pts).filter(inside);
+  if (AREA && !P.some((p) => p.x > AREA[0] && p.z > AREA[1] && p.x < AREA[2] && p.z < AREA[3])) continue;
   if (P.length < 4) continue;
   for (const p of P) {
     p.half = half; p.was = mid([-0.6, -0.3, 0, 0.3, 0.6].map((o) => built(p, o * half)));
@@ -196,7 +198,8 @@ let take = runs, out = null;
 const before = new Map(runs.map((r) => [r, rough(B, r)])), left = [];
 for (let round = 0; round < 8; round++) {
   out = lay(take);
-  const bad = take.filter((r) => { const now = rough(out.grid, r), was = before.get(r); r.now = now; return now.rough > was.rough + Math.max(WORSE, WORSE_PART * metres([r])) || now.off > was.off - 0.2 || pulls(out.grid, r); });
+  if (ALL) { for (const q of take) q.now = rough(out.grid, q); break; }
+  const bad = take.filter((r) => { const now = rough(out.grid, r), was = before.get(r); r.now = now; return now.rough > was.rough + Math.max(WORSE, WORSE_PART * metres([r])) || now.off > was.off - 0.2 || (!HOUSES && pulls(out.grid, r)); });
   if (!bad.length) break;
   // (nor a part beside one that is left where they would meet in a ramp)
   for (let i = 0; i < bad.length; i++) for (const r of take) if (r.P === bad[i].P && !bad.includes(r)) {

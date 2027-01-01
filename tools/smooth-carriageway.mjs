@@ -236,6 +236,6 @@ for (const [k, { W, C, o, c }] of abs) {
   }
 }
 // (the crossfall is evened out: where a bank reached into the carriageway a pit may be left, filled as in the build before)
-const bytes = terrainBytes(raw, grid, channels?.list), filled = EDGE_ONLY ? {} : fillStreetHoles(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); // (not on the packed file)
+const bytes = terrainBytes(raw, grid, channels?.list), filled = EDGE_ONLY || process.argv.includes('--packed') ? {} : fillStreetHoles(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); // (not on the packed file)
 fs.writeFileSync(OUT, filled.moved ? Buffer.from(filled.buffer) : bytes);
 console.log(`[${TRACKS ? 'tracks' : 'carriageway'}] ${roads.length} pieces, ${added} cells made fine, ${want.size} vertices under them, ${count} moved (mean ${(sum / Math.max(1, count)).toFixed(2)} m, the most ${most.toFixed(2)} m); wrote ${OUT}`);

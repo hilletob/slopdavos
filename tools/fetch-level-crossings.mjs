@@ -13,7 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { lonLatToWorld } from '../js/davos-frame.js';
+import { lonLatToWorld, worldToLonLat } from '../js/davos-frame.js';
+import { CROSSING } from '../js/laret-station-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { buildLine, routePoint, project } from '../js/rhb-route.js';
 
@@ -28,6 +29,9 @@ if (process.argv.includes('--refresh') || !fs.existsSync(CACHE)) {
   execFileSync('bash', [path.join(DIR, 'overpass.sh'), CACHE, QUERY, '6'], { stdio: 'inherit' });
 }
 const osm = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
+// (Davos Laret's as the station is being rebuilt)
+osm.elements = osm.elements.filter((e) => !CROSSING.gone.includes(e.id));
+for (const e of osm.elements) if (e.id === CROSSING.node) Object.assign(e, worldToLonLat(...CROSSING.at));
 const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations || []);
 if (!line) throw new Error('no RhB line in js/davos-geodata.js');
 

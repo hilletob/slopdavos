@@ -79,7 +79,9 @@ const woodsClose = () => smoothstep(340, 110, positionWorld.sub(cameraPosition).
  *  lie there near the camera: gravel, here and there blocks, and the turf in tussocks */
 export const ALPINE_TONE = { from: 440, to: 620, dark: 0.34, lo: 0.08, hi: 0.36 };
 export function mountainGround(base) {
-  const A = ALPINE_TONE, lum = dot(base, vec3(0.2126, 0.7152, 0.0722)), high = smoothstep(A.from, A.to, positionWorld.y).mul(float(1).sub(winter));
+  const A = ALPINE_TONE, lum = dot(base, vec3(0.2126, 0.7152, 0.0722)), steep = smoothstep(0.95, 0.84, normalWorldGeometry.y);
+  // (below the heights the steep slopes only: railway cuttings, gorges, clearings in a wood, pale and blurred beside its dark floor)
+  const high = max(smoothstep(A.from, A.to, positionWorld.y), steep.mul(0.85)).mul(float(1).sub(winter));
   const toned = base.mul(mix(float(1), float(A.dark), smoothstep(A.lo, A.hi, lum).mul(high)));
   const stones = screeTexture(SIMPLE() ? 256 : 512);
   if (SIMPLE()) { // (the phone: the picture at half the size, read once)

@@ -43,6 +43,7 @@ import { WINTER_HIKES } from '../js/winter-hikes-data.js';
 import { loadModel, model } from './terrain-file.mjs';
 
 const EDGE = 60; // (nothing at the map's very edge)
+const EVEN = 5, TURN = 0.85;
 const PARAPET = 1.1, LOW = 0.25, PIECE = 3, STEP = 0.32, ALONE = 4;
 const DIR = path.dirname(fileURLToPath(import.meta.url)), log = (...a) => console.log('[survey-walls]', ...a);
 const read = (l) => JSON.parse(fs.readFileSync(path.join(DIR, 'data', 'cache', `av_${l}.json`), 'utf8'));
@@ -206,6 +207,26 @@ for (const p of parts) {
   if (Math.max(ya - la, yb - lb) < LOW) { left.low += L; continue; }
   metres += L;
   rows.push([p.ax, p.az, p.bx, p.bz, p.t, ya, yb].map(r2).concat(hold > 0.6 || p.t > 0.45 ? 0 : 1));
+}
+
+// The top of a wall runs as a mason lays it, not up and down with the 4 m triangles of the ground beside it: along every line of pieces
+// that go on straight (TURN), an even line through the heights there, EVEN m wide, lifted by what the ground rises over it beside it
+{
+  const key = (x, z) => `${Math.round(x / 0.4)},${Math.round(z / 0.4)}`, ends = new Map(), around = (x, z) => [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => ends.get(`${Math.round(x / 0.4) + a},${Math.round(z / 0.4) + b}`) || [])).filter((e) => Math.hypot(e.x - x, e.z - z) < 0.35);
+  rows.forEach((r, i) => { const L = Math.hypot(r[2] - r[0], r[3] - r[1]) || 1, ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L; for (const e of [0, 1]) { const x = r[e * 2], z = r[e * 2 + 1], k = key(x, z), o = { i, e, x, z, L, ux: e ? -ux : ux, uz: e ? -uz : uz, y: r[5 + e] }; if (!ends.has(k)) ends.set(k, []); ends.get(k).push(o); } });
+  // (from an end along its piece and on: [metres off, height] up to FAR)
+  const FAR = EVEN * 2.5, walk = (from) => { const out = []; let s = 0, at = from; for (let n = 0; n < 60 && s < FAR; n++) { s += at.L; const r = rows[at.i], x = r[(1 - at.e) * 2], z = r[(1 - at.e) * 2 + 1], y = r[5 + 1 - at.e]; out.push([s, y]); const next = around(x, z).filter((e) => e.i !== at.i && e.ux * at.ux + e.uz * at.uz > TURN).sort((p, q) => (q.ux * at.ux + q.uz * at.uz) - (p.ux * at.ux + p.uz * at.uz))[0]; if (!next || next.i === from.i) break; at = next; } return out; };
+  const now = rows.map((r) => [r[5], r[6]]);
+  for (const list of ends.values()) for (const e of list) {
+    const back = around(e.x, e.z).filter((o) => o.i !== e.i && o.ux * e.ux + o.uz * e.uz < -TURN)[0], P = [[0, e.y], ...walk(e), ...(back ? [[0, back.y], ...walk(back).map(([s, y]) => [-s, y])] : [])];
+    let w0 = 0, w1 = 0, w2 = 0, h0 = 0, h1 = 0;
+    for (const [s, y] of P) { const w = Math.exp((-s * s) / (2 * EVEN * EVEN)); w0 += w; w1 += w * s; w2 += w * s * s; h0 += w * y; h1 += w * s * y; }
+    const det = w0 * w2 - w1 * w1, fit = det > 1e-6 && P.length > 2, slope = fit ? (w0 * h1 - w1 * h0) / det : 0, y = fit ? (h0 * w2 - h1 * w1) / det : e.y;
+    const over = fit ? P.filter(([s]) => Math.abs(s) < EVEN).reduce((m, [s, h]) => Math.max(m, h - y - slope * s), 0) : 0;
+    now[e.i][e.e] = Math.min(e.y + 0.8, Math.max(e.y, groundHeight(e.x, e.z) + 6.2), y + Math.min(0.5, over * 0.6));
+  }
+  // (and every joint at one height)
+  for (const list of ends.values()) for (const e of list) { const all = around(e.x, e.z); rows[e.i][5 + e.e] = r2(all.reduce((t, o) => t + now[o.i][o.e], 0) / all.length); }
 }
 
 // (what stands alone and short — a remainder between two obstacles, a plinth — would be a block in the grass)

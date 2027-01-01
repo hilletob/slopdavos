@@ -11,6 +11,7 @@
 // heights hold to the ends (else an open end stops where its floor meets the ground); `rise`: it comes up on a platform, so
 // much over the ground; `portals`: at these mouths only (0: the first, 1: the second); `closed`: a wall across that end.
 import { FILISUR_SUBWAY } from './filisur-station-data.js';
+import { LARET_SUBWAY } from './laret-station-data.js';
 export const BANK = 1.2; // (m) out for a metre up
 export const COVER = 0.25; // (m) a roof's slab where the ground is lower than it
 
@@ -58,6 +59,8 @@ export const SUBWAYS = [
     { pts: [[-631.9, 490.2, -21.5], [-634.3, 493.9, -21.45], [-651.4, 520.3, -17.55]], half: 1.1, roof: [[-631.9, 490.2], [-635.9, 496.4]], clear: 2.6, rise: 0.35, fixed: true, portals: [1] }] },
   // Filisur, from below the Bahnhofplatz to both platforms (js/filisur-station-data.js)
   FILISUR_SUBWAY,
+  // Davos Laret, between its two platforms (js/laret-station-data.js)
+  LARET_SUBWAY,
   // Davos Dorf, from the car park to the station under the Talstrasse and the RhB (survey: an underground structure,
   // 19.4 x 3 m; OSM: 18 steps down under the Pischa pavilion, js/pischa-terminal.js, which stands over the flight and its
   // landing). The stairs at the east end are laid out as the aerial photograph's little roof lies

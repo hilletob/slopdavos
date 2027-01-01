@@ -4,7 +4,7 @@
 // that side's points only (the model keeps a wall as a bank two metres wide), and cut along the walls of the cadastral survey
 // (js/terrain-grid.js fine.cuts), where js/street-walls.js stands them. On the build's file, once: a second run would ease the
 // ground round a place towards it again.
-// usage: node tools/part-streets.mjs [in.bin] [out.bin]
+// usage: node tools/part-streets.mjs [in.bin] [out.bin] [--only=<place>]
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -12,13 +12,16 @@ import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { PARKING_DATA } from '../js/parking-data.js';
 import { cutRegion, plainHeight } from '../js/terrain-grid.js';
 import { loadModel, model, readTerrain, terrainBytes } from './terrain-file.mjs';
+import { laret } from './laret-ground.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const IN = process.argv[2] || path.join(DIR, '..', 'data', 'davos-terrain.bin'), OUT = process.argv[3] || IN;
+const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7), files = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const IN = files[0] || path.join(DIR, '..', 'data', 'davos-terrain.bin'), OUT = files[1] || IN;
 /**
  * `area`: the ground laid anew, eased into the ground around over `ease` m; `walls`: their lines (`top`: the side that lies higher, left or right of the line as js/terrain-grid.js chordLeft has it); `bars`: walls others
  * stand (a car park's, js/level-lots.js), which part the model's points too; `lots`: level car parks, the ground kept under their decks; `level`: a
  * way beside a railway laid level with its bed, every triangle it lies on; the ballast stays as it is,
+ * (or `plan`, `share` and `box` instead of an area: a place laid out as it is being built, not as the model has it);
  * the slope begins behind the last of those triangles and is no steeper than `slope` (else the 4 m grid makes teeth of it).
  */
 export const PLACES = [
@@ -83,14 +86,17 @@ function chordsOf(pts) {
 
 const moved = new Set();
 let most = 0, metres = 0;
-for (const place of PLACES) {
-  const { area, ease } = place, xs = area.filter((_, i) => i % 2 === 0), zs = area.filter((_, i) => i % 2), box = [Math.min(...xs) - ease, Math.max(...xs) + ease, Math.min(...zs) - ease, Math.max(...zs) + ease];
-  await loadModel(box[0] - REACH, box[1] + REACH, box[2] - REACH, box[3] + REACH);
+// (the ground as it came in, its fine level too: `fine` is written over below while a place still asks for it)
+const cameIn = { ...wasGrid, fine: { ...fine, mask: fine.mask.slice(), res: fine.res.slice(), cuts: new Map(fine.cuts), cutMask: fine.cutMask.slice() } }; // (its `slot` and `cutRes` are replaced, never written to)
+for (const place of [...PLACES, laret((x, z) => plainHeight(cameIn, x, z))]) {
+  if (ONLY && place.name !== ONLY) continue;
+  const { ease, plan } = place, area = place.area || [], xs = area.filter((_, i) => i % 2 === 0), zs = area.filter((_, i) => i % 2), box = place.box || [Math.min(...xs) - ease, Math.max(...xs) + ease, Math.min(...zs) - ease, Math.max(...zs) + ease];
+  if (!plan) await loadModel(box[0] - REACH, box[1] + REACH, box[2] - REACH, box[3] + REACH);
   const houses = DAVOS_DATA.buildings.filter((b) => b.ring.some((v, i) => i % 2 === 0 && v > box[0] - 20 && v < box[1] + 20 && b.ring[i + 1] > box[2] - 20 && b.ring[i + 1] < box[3] + 20)).map((b) => b.ring);
   const bars = [...place.walls.map((w) => w.pts), ...place.bars];
   // The model's points of the place: in the open, off the walls
   const points = [];
-  for (let x = Math.floor((box[0] - REACH) / 2) * 2 + 1; x < box[1] + REACH; x += 2) for (let z = Math.floor((box[2] - REACH) / 2) * 2 + 1; z < box[3] + REACH; z += 2) {
+  if (!plan) for (let x = Math.floor((box[0] - REACH) / 2) * 2 + 1; x < box[1] + REACH; x += 2) for (let z = Math.floor((box[2] - REACH) / 2) * 2 + 1; z < box[3] + REACH; z += 2) {
     const y = model(x, z);
     if (Number.isFinite(y) && !houses.some((r) => inRing(r, x, z)) && bars.every((b) => nearest(b, x, z).d > OFF_WALL)) points.push({ x, z, y });
   }
@@ -113,7 +119,7 @@ for (const place of PLACES) {
   };
   // The walls into the cells; what the build cut there before goes
   const chords = new Map(), top0 = Math.max(...[...fine.cuts.values()].flatMap((c) => c.chords.map((h) => h.wall)));
-  const inArea = (x, z) => inRing(area, x, z);
+  const inArea = (x, z) => (plan ? place.share(x, z) >= 1 : inRing(area, x, z));
   const before = [...fine.cuts.values()].filter((c) => c.chords.every((h) => inArea((h.ax + h.bx) / 2, (h.az + h.bz) / 2))), ours = new Set(before.flatMap((c) => c.chords.map((h) => h.wall)));
   const gone = new Set([...fine.cuts.values()].filter((c) => c.chords.every((h) => ours.has(h.wall))).map((c) => c.k));
   const free = [...ours].sort((a, b) => a - b);
@@ -123,13 +129,13 @@ for (const place of PLACES) {
     chords.get(c.k).push({ ...c, wall: free[n] ?? top0 + 1 + n, seq, left: w.top === 'left', kind: w.kind, line: w, last: null });
     metres += Math.hypot(c.bx - c.ax, c.bz - c.az);
   }));
-  for (const [k, list] of chords) if (list.length > 2 || fine.cuts.has(k)) throw new Error(`cell ${k} of ${place.name}: more walls than it can hold`);
+  for (const [k, list] of chords) if (list.length > 2 || fine.cuts.has(k)) throw new Error(`cell ${k} of ${place.name} (${minX + (k % cols) * cell}, ${minZ + Math.floor(k / cols) * cell}): more walls than it can hold, ${list.length} of ${[...new Set(list.map((c) => c.line.id))]}${fine.cuts.has(k) ? ' and one that was there' : ''}`);
   const ends = new Set(place.walls.flatMap((w) => { const c = chordsOf(w.pts); return [`${c[0].ax},${c[0].az}`, `${c.at(-1).bx},${c.at(-1).bz}`]; }));
 
   // How much of the new ground at a point: all of it in the area, none `ease` m out, nor in a cell another wall is cut through
   const kept = new Set();
   for (const k of fine.cuts.keys()) for (let v = 0; v < V * V; v++) kept.add(vert(k, v % V, (v / V) | 0));
-  const share = (x, z) => (inArea(x, z) ? 1 : Math.max(0, 1 - nearest(area, x, z, true).d / ease));
+  const share = (x, z) => (plan ? place.share(x, z) : inArea(x, z) ? 1 : Math.max(0, 1 - nearest(area, x, z, true).d / ease));
   const lotGround = (x, z, y) => {
     for (const [id, lot] of Object.entries(place.lots)) {
       const ring = PARKING_DATA.find((l) => l.id === id).ring;
@@ -140,7 +146,7 @@ for (const place of PLACES) {
     return y;
   };
   // (`from`: where the ground is looked at from, for the far side of a wall)
-  const ground = (q, from = null) => { const x = px(q), z = pz(q); return lotGround(x, z, seen(x, z, from || { x, z })); };
+  const ground = (q, from = null) => { const x = px(q), z = pz(q); if (plan) return plan(x, z, from || { x, z }); return lotGround(x, z, seen(x, z, from || { x, z })); };
   // The vertices of the triangles a way lies on, at the height of the rails beside it
   const level = new Map(), { rail, way, half, ballast, slope } = place.level || {}, line = rail && DAVOS_DATA.railways.find((r) => r.id === rail).pts;
   const offRail = (x, z) => { const e = nearest(line, x, z); return { e, d: Math.abs((x - e.x) * -e.uz + (z - e.z) * e.ux) }; };
@@ -193,6 +199,11 @@ for (const place of PLACES) {
         const f = flips.map((c) => ({ c, e: nearest(c.line.pts, x, z) })).sort((m, n) => n.e.d - m.e.d)[0], s = (x - f.e.x) * -f.e.uz + (z - f.e.z) * f.e.ux > 0 ? -1 : 1;
         const t = ground(q, { x: f.e.x - f.e.uz * 1.2 * s, z: f.e.z + f.e.ux * 1.2 * s });
         if (Number.isFinite(t)) y = t;
+      }
+      // (a point all but on a wall: the chord, straight through its cell, says which side it is on, not the wall's bend)
+      if (plan && !flips.length && !closed) {
+        const f = list.map((c, n) => ({ n, e: nearest(c.line.pts, x, z) })).sort((m, n) => m.e.d - n.e.d)[0], s = (own >> f.n) & 1 ? 1 : -1;
+        if (f.e.d < 0.8) y = ground(q, { x: f.e.x - f.e.uz * 1.2 * s, z: f.e.z + f.e.ux * 1.2 * s });
       }
       cutRes.push(!flips.length && isPlain(k, i, j, a, b) ? 0 : Math.round((y - base(k, a, b)) * 100) / 100);
     }

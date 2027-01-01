@@ -922,6 +922,12 @@ if (process.env.TERRAIN_PARTED !== '0') execFileSync(process.execPath, [path.joi
 if (process.env.TERRAIN_PASSAGES !== '0') execFileSync(process.execPath, [path.join(DIR, 'ways-under-bridges.mjs'), OUT, OUT], { stdio: 'inherit' });
 // (and of all that the mapped fields only)
 if (process.env.TERRAIN_WHOLE !== '1') { const { raw, grid } = readTerrain(OUT), channels = keepFields(grid, grid.channels?.list); fs.writeFileSync(OUT, terrainBytes(raw, grid, channels)); }
+// (at last the railway's grade where it had steps no railway has, the ground off the bridges' decks and a few streets' steps, and the tracks level across once more)
+if (process.env.TERRAIN_GRADES !== '0') {
+  execFileSync(process.execPath, [path.join(DIR, 'rail-grade.mjs'), OUT, OUT], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(DIR, 'even-ground.mjs'), OUT, OUT], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(DIR, 'smooth-carriageway.mjs'), OUT, OUT, 'tracks', '--packed'], { stdio: 'inherit' });
+}
 log(`wrote ${OUT}: ${cols}x${rows} @ ${cell} m, ${(fs.statSync(OUT).size / 1048576).toFixed(2)} MB, ` +
   `heights ${lo.toFixed(1)}..${hi.toFixed(1)} m a.s.l., ${missing} missing`);
 
