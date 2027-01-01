@@ -212,7 +212,12 @@ function wall(B, hi, house, pi, F) {
   };
   const snaps = new Map();
   for (const s of sK) if (!snaps.has(bayOf(s))) snaps.set(bayOf(s), snapOf(bayOf(s)));
-  const bandAt = (s) => (part.closed ? -Infinity : snaps.get(bayOf(s)) + W.hi + 0.2);
+  // (the bay a staircase's glass runs up has no windows behind it)
+  const glassed = new Set((house.stairs || []).map((St) => {
+    const [x, z] = onWall(wallOut(house, St.on[0], St.on[1]), St.s, 0), dx = x - F.a[0], dz = z - F.a[1], s = dx * F.u[0] + dz * F.u[1];
+    return Math.abs(dx * F.n[0] + dz * F.n[1]) > 0.3 || s < 0 || s > F.len ? null : bayOf(s);
+  }));
+  const bandAt = (s) => (part.closed || glassed.has(bayOf(s)) ? -Infinity : snaps.get(bayOf(s)) + W.hi + 0.2);
   const snap = Math.max(...snaps.values());
   const bands = (house.bands || []).map(([y]) => y);
   // runs where top and foot are straight

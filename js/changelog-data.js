@@ -8,6 +8,30 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'treppenhaus-skistrasse',
+        title: { de: 'Treppenhäuser an der Skistrasse', en: 'Staircases on the Skistrasse' },
+        text: {
+          de: 'An den Häusern Skistrasse 9 und 11 schauten neben dem verglasten Treppenhaus halbe Fensterläden hervor, weil dahinter noch gewöhnliche Fenster gezeichnet waren. Jetzt steht das Glas allein in der Wand.',
+          en: 'On the houses at Skistrasse 9 and 11 halves of shutters stuck out beside the glazed staircase, because ordinary windows were still drawn behind it. Now the glass stands alone in the wall.'
+        }
+      },
+      {
+        id: 'startseite-filme', fresh: 'text',
+        title: { de: 'Neue Filme auf der Startseite', en: 'New films on the front page' },
+        text: {
+          de: 'Die beiden Trailer und die Filme zuoberst auf der Startseite sind neu im Spiel gedreht, im Sommer und im Winter. Auch viele Bilder sind ausgetauscht.',
+          en: 'Both trailers and the films at the top of the front page were shot anew in the game, in summer and in winter. Many of the pictures have been replaced as well.'
+        }
+      },
+      {
+        id: 'stehen-und-schlagschuss', fresh: 'text',
+        title: { de: 'Ruhiger stehen, sauberer schiessen', en: 'Standing calmly, shooting cleanly' },
+        text: {
+          de: 'Wer herumsteht, wechselt ab und zu die Haltung. Dabei sprangen Kopf und Arme in einem einzigen Bild um, jetzt geht eine Bewegung fliessend in die nächste über. Beim Eishockey schlug der linke Arm vor dem Schlagschuss um. Jetzt schwingt er mit dem Stock durch. Auch beim Schwingen kippen keine Ellbogen mehr um, und wer aufsteht und sich umdreht, verdreht dabei die Beine nicht mehr.',
+          en: 'People standing about change their posture now and then. Head and arms used to jump over in a single picture, now one movement flows into the next. In ice hockey the left arm flipped over before the slap shot. Now it swings through with the stick. In Swiss wrestling no elbow flips over any more either, and whoever gets up and turns round no longer twists their legs.'
+        }
+      },
+      {
         id: 'gras-wiese', shots: ['gras-waldboden'],
         title: { de: 'Gras auf den Wiesen, Nadeln im Wald', en: 'Grass on the meadows, needles in the woods' },
         text: {
